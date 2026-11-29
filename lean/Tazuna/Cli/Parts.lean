@@ -63,7 +63,7 @@ private def stages {v : ServiceV} (o : StepOut v) : List (String × List Term) :
     | .answer a => [("input", [a.hit, a.events] ++ a.rules.map (·.2) ++ eventsTerms a.after)]
     | .command c => [("input", [c.callerOk, c.decided.ok, c.decided.rejection] ++ c.rules.map (·.2) ++
         c.decided.ensures.map (·.2))]
-    | .clock k => [("input", [k.forward, k.found])]
+    | .clock k => [("input", [k.forward, k.timely, k.found])]
     | _ => []
   match o.finish? with
   | none => pre

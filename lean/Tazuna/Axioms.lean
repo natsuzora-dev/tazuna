@@ -212,7 +212,7 @@ elab "#check_tazuna_reach" : command => do
     ``Tazuna.Explore.pair_trace,
     -- explore covers what it reports (Explore.unreached, Explore.notViolated): every transition of a run of the
     -- scope's inputs within the reported coverage shows only classes and faults the search keeps, and no such run
-    -- with timely clock lines violates a response the search did not see broken (`ResponseV.Violated`). Their chain:
+    -- violates a response the search did not see broken (`ResponseV.Violated`). Their chain:
     -- `key_link` (equal keys give a renaming that keeps the counters' order), `link_move` (such nodes move alike,
     -- through `step_ren`), `levels_spec` (the breadth-first levels), `watchBreaks_of` (the watch misses no violation).
     ``Tazuna.Explore.explore_sound, ``Tazuna.Explore.explore_response_sound,
@@ -237,11 +237,12 @@ elab "#check_tazuna_reach" : command => do
     -- the break step of such a run holds its assertions).
     ``Tazuna.Smt.breakCert_sound,
     -- T7, a response by induction over steps (Lamport sec 3.3): where every input kind's response target question is
-    -- unsat, no run on valid inputs with timely clock lines whose steps stay within the slots, the response's functions
+    -- unsat, no run on valid inputs whose steps stay within the slots, the response's functions
     -- included, violates it (Prove.withinBounds); where every bound question and response bound question is unsat too
     -- and every input and the initial state fit, no such run at all, at any length (Prove.proved). The target question
     -- asks whether a step opens a trigger with no deadline in time, lets a waiting deadline go or move later without its
-    -- answer, or is a timely clock line moving time past one; `not_violated` turns those one-step facts into the run's.
+    -- answer, or is a clock line the step takes moving time past one; `not_violated` turns those one-step facts into
+    -- the run's.
     ``Tazuna.Smt.response_scoped, ``Tazuna.Smt.response_holds,
     -- Check's wireType rule reads every wire type, so a user's spec never fails `Checked.wire`: a function on the wire
     -- is Illegal.wireType, and only a loader bug is left to break it (exit 4).

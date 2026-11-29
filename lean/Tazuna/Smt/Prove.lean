@@ -89,7 +89,7 @@ def StepOut.reached {v : ServiceV} : StepOut v → Term
   | .command o => andT o.callerOk (andT (allT (o.rules.map (·.2)))
       (andT o.decided.ok (allT (o.decided.ensures.map (·.2)))))
   | .answer o => allT (o.rules.map (·.2))
-  | .clock o => andT o.forward o.found
+  | .clock o => o.taken
   | _ => tt
 
 /-- The end of the step, where it has one. -/

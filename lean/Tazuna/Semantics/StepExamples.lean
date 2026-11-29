@@ -83,7 +83,7 @@ def watch : MachineV .int .int :=
         (.cons (.ctor (vs := [[.point .ms], []]) ⟨0, by decide⟩ (.cons .bind .nil))
           (timerE (.var .here) (.tuple (.cons (.int 5) (.cons (someE (.var .here)) .nil))))
           (.cons (.ctor (vs := [[.point .ms], []]) ⟨1, by decide⟩ .nil) noTimerE .nil)) ⟨4, rfl⟩) noTimerE)),
-    firing := .lateByAtMost 0, effect := .closed (.lam (iteE (.bin (.eq rfl) (countE (mctxE "state" 1 (.var .here))) (.int 5)) (someE pingE) noneE)),
+    firing := .lateByAtMost 2, effect := .closed (.lam (iteE (.bin (.eq rfl) (countE (mctxE "state" 1 (.var .here))) (.int 5)) (someE pingE) noneE)),
     invariants := .closed (.lam (.list .nil)) }
 
 private def addAccepts : Expr [] [] (Ty.fn [.int] Ty.rules) := .lam (ruleE "small" (.bin .lt (.var .here) (.int 100)))
@@ -148,9 +148,12 @@ def ring (t : Int) : Input svc := .clock t (some ⟨⟨0, by decide⟩, (0 : Int
   s.machines.toSigma.map (·.2.map fun i => (timerOf s.records i).map (·.1)) == [[some 10]]
 -- A clock line that names the timer before its deadline is Invalid; one at the deadline that names no timer only
 -- moves time, and the timer stays due; one that names it fires it: the instance enters 5, whose effect sends a request.
+-- `watch` fires at most 2 ms late, so a clock line may move time to 12 without firing it, and not to 13.
 #guard summary (after s0 [cmd 1 5, cmd 1 1]) (ring 9) == "refused timerNotDue"
 #guard (step prelude svc (after s0 [cmd 1 5, cmd 1 1]) (wait 10)).out.length == 0
 #guard (step prelude svc (after s0 [cmd 1 5, cmd 1 1, wait 12]) (ring 12)).out.map (·.name) == ["ping"]
+#guard summary (after s0 [cmd 1 5, cmd 1 1]) (wait 13) == "refused timerLate"
+#guard summary (after s0 [cmd 1 5, cmd 1 1]) (ring 13) == "refused timerLate"
 #guard (step prelude svc (after s0 [cmd 1 5, cmd 1 1]) (ring 10)).out.map (·.name) == ["ping"]
 -- A timer fires once: after it fired, a line that names it again is Invalid.
 #guard summary (after s0 [cmd 1 5, cmd 1 1, ring 10]) (ring 10) == "refused timerNotDue"

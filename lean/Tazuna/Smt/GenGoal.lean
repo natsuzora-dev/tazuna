@@ -430,8 +430,8 @@ theorem step_quiet (s : State v) (x : Input v) (h : (step T v s x).outcome ≠ .
     simp only [step] at h ⊢
     split
     · exact ⟨rfl, rfl⟩
-    · rename_i hlt
-      simp only [hlt, ite_false] at h
+    · rename_i hcr
+      simp only [hcr] at h
       split
       · exact ⟨rfl, rfl⟩
       · rename_i hf; simp only [hf] at h; exact finish_quiet _ _ h
@@ -497,10 +497,11 @@ theorem rel_finished {n : Nat} {hc : v.caller.isData = true} {inp : SymInput v (
     | clock o =>
       simp only [StepOut.finish?, Option.some.injEq] at hfo
       subst hfo
-      simp only [StepOut.reached, holds_andT] at hre
-      obtain ⟨hfw, hfd⟩ := hre
+      simp only [StepOut.reached, ClockOut.taken, holds_andT] at hre
+      obtain ⟨hfw, hti, hfd⟩ := hre
       simp only [StepOut.Rel, show (o.forward.denote M).toBool = true from hfw,
-        show (o.found.denote M).toBool = true from hfd, ite_true] at hrel
+        show (o.timely.denote M).toBool = true from hti, show (o.found.denote M).toBool = true from hfd,
+        ite_true] at hrel
       exact ⟨_, _, rfl, rfl, hrel⟩
     | _ => simp only [StepOut.Rel] at hrel
 
@@ -582,10 +583,13 @@ theorem rel_end {n : Nat} {hc : v.caller.isData = true} {inp : SymInput v (shape
         split at hrel
         · rename_i hfw
           split at hrel
-          · rename_i hfd
-            refine ⟨_, rfl, ?_⟩
-            simp only [StepOut.reached, holds_andT]
-            exact ⟨hfw, hfd⟩
+          · rename_i hti
+            split at hrel
+            · rename_i hfd
+              refine ⟨_, rfl, ?_⟩
+              simp only [StepOut.reached, ClockOut.taken, holds_andT]
+              exact ⟨hfw, hti, hfd⟩
+            · subst hrel; cases hacc
           · subst hrel; cases hacc
         · subst hrel; cases hacc
       | _ => simp only [StepOut.Rel] at hrel

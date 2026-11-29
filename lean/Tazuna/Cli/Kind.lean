@@ -26,8 +26,9 @@ inductive Tazuna.ProveKind : Type
   the slots the model's scope gives, while every input and the initial state fit them; so every state a run reaches is within
   the slots, and the line speaks of every run. For a response: the line's step opens each trigger it does not answer
   with a deadline in time, keeps each waiting deadline no later until its answer, and as a clock line passes no
-  waiting deadline; where every kind's line reads so, no run on valid inputs with timely clock lines violates the
-  response, at any length. -/
+  waiting deadline; where every kind's line reads so, no run on valid inputs violates the response, at any length. A
+  run's clock lines keep the machines' firing bounds, which the line's `assumes` lists, since the step refuses one that
+  does not. -/
   | proved
   /-- No step of the input kind from a state of the right shape breaks the target while its evaluation stays within
   the slots, but such a step can go past them: the line names every bound a step of the service can go past (its
@@ -282,6 +283,7 @@ def Ir.NotEnabled.fields : Ir.NotEnabled → List (String × Json)
   | .answerBreaks rs => [("cause", Json.str "answerBreaks"), ("rules", namesJson rs)]
   | .clockBackwards => [("cause", Json.str "clockBackwards")]
   | .timerNotDue => [("cause", Json.str "timerNotDue")]
+  | .timerLate => [("cause", Json.str "timerLate")]
 
 /-- What a fault names, as fields beside its kind. -/
 def Ir.Fault.fields : Ir.Fault → List (String × Json)

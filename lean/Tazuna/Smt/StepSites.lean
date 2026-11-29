@@ -185,6 +185,7 @@ theorem step_sites {P : List AnySite} {v : ServiceV} (senv : StepEnv L (shapes v
     obtain ⟨_, -, hcl⟩ := bind_ok.1 hcl
     obtain ⟨_, -, hcl⟩ := bind_ok.1 hcl
     obtain ⟨_, -, hcl⟩ := bind_ok.1 hcl
+    obtain ⟨_, -, hcl⟩ := bind_ok.1 hcl
     obtain ⟨⟨fo, cf, cfx⟩, hf, hcl⟩ := bind_ok.1 hcl
     cases pure_ok.1 hcl
     exact finish_codes hf

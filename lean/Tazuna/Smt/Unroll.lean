@@ -119,7 +119,7 @@ def StepOut.after {v : ServiceV} {n : Nat} (S : SymState v) : StepOut v → SymI
   | .unmatched _, _ => (.bool false, S)
   | .event o, _ => (o.finish.ok, o.finish.state S.now)
   | .clock o, .clock time _ =>
-    (.or (.not (andT o.forward o.found)) o.finish.ok, SymState.ite (andT o.forward o.found) (o.finish.state time) S)
+    (.or (.not o.taken) o.finish.ok, SymState.ite o.taken (o.finish.state time) S)
   | .clock _, _ => (.bool false, S)
 
 section

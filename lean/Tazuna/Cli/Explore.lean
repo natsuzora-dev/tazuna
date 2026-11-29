@@ -18,28 +18,21 @@ section
 variable {P : List AnySite} {E : List AnyEffectSite} {T : List TypeDecl} {v : ServiceV}
 
 /-- The trace explore writes for a run that breaks the response: the run's trace (`foundTrace`) where, run in Lean
-from the initial state, its clock lines pass no waiting timer and its steps violate the response. -/
+from the initial state, its steps violate the response. -/
 def responseTrace (chk : Smt.Checked P E T v) (resp : ResponseV v.records v.event) (xs : List (Input v)) :
     Except String TraceFile :=
-  if TimelyRun T (State.init v) xs then
-    if ResponseV.violatedBy T resp (State.init v) xs then foundTrace chk xs
-    else .error "does not violate the response"
-  else .error "has a clock line past a waiting timer"
+  if ResponseV.violatedBy T resp (State.init v) xs then foundTrace chk xs
+  else .error "does not violate the response"
 
 /-- A trace explore writes for a response reads as the spec, so verify replays it as passed unless it runs out of
-tries, and its run from the initial state has timely clock lines and violates the response as the semantics defines
-it (`ResponseV.Violated`). -/
+tries, and its run from the initial state violates the response as the semantics defines it (`ResponseV.Violated`). -/
 theorem response_trace {chk : Smt.Checked P E T v} (hv : v.Equivariant) {resp : ResponseV v.records v.event}
     {xs : List (Input v)} {tr : TraceFile} (h : responseTrace chk resp xs = .ok tr) :
-    Reads T v (State.init v) {} tr.numbered ∧ TimelyRun T (State.init v) xs ∧
-      resp.Violated ((run T v (State.init v) xs).2.map Result.moment) := by
+    Reads T v (State.init v) {} tr.numbered ∧ resp.Violated ((run T v (State.init v) xs).2.map Result.moment) := by
   unfold responseTrace at h
   split at h
-  · rename_i ht
-    split at h
-    · rename_i hvi
-      exact ⟨foundTrace_reads hv h, ht, (resp.violated_iff _).1 hvi⟩
-    · cases h
+  · rename_i hvi
+    exact ⟨foundTrace_reads hv h, (resp.violated_iff _).1 hvi⟩
   · cases h
 
 /-- Whether a step's outcome is `accepted`. -/
@@ -230,7 +223,7 @@ def exploreStage (cm : CheckedModel) (name dir : String) (opts : Options) (deadl
     let scope := exploreScope name v sc cov
     let common (t : Target) := [("service", Json.str v.name), ("target", t.json)]
     let chk := c.checked v sv.mem
-    let assumes (as : List Assumption) := ("assumes", Json.arr (as.map (Json.str ·.text)).toArray)
+    let assumes (texts : List String) := ("assumes", Json.arr ((texts ++ v.firingTexts).map Json.str).toArray)
     printLine (.explore .covered) [("service", Json.str v.name), ("scope", Json.mkObj scope),
       ("states", Json.arr (cov.levels.map Lean.toJson).toArray), ("transitions", Lean.toJson cov.transitions)]
     -- A target explore did not reach or break goes on to search where its route does and search runs next; search
@@ -254,7 +247,7 @@ def exploreStage (cm : CheckedModel) (name dir : String) (opts : Options) (deadl
           | .error m => return ← stop s!"service {v.name}, {t.text}: the run explore found {m}"
         | none =>
           verdicts := verdicts.push (v.name, t, .explore .unreached)
-          printLine (.explore .unreached) (common t ++ [("scope", Json.mkObj scope), assumes Assumption.ofRuns])
+          printLine (.explore .unreached) (common t ++ [("scope", Json.mkObj scope), assumes (Assumption.ofRuns.map (·.text))])
           if ← unmet pr file then left := left.push (v.name, t)
       | .fault g =>
         match earliest (found.faults.filterMap fun (f, h) => if g.covers f then some h else none) with
@@ -269,7 +262,7 @@ def exploreStage (cm : CheckedModel) (name dir : String) (opts : Options) (deadl
         | none =>
           verdicts := verdicts.push (v.name, t, .explore .notViolated)
           printLine (.explore .notViolated) (common t ++ [("scope", Json.mkObj scope),
-            ("assumes", Json.arr #[Json.str Assumption.validInputs.text, Json.str "no step before the last faults or is refused"])])
+            assumes [Assumption.validInputs.text, "no step before the last faults or is refused"]])
           if ← unmet pr file then left := left.push (v.name, t)
       | .response n =>
         let some (resp, j) := v.responses.zipIdx.find? (·.1.name == n)
@@ -287,7 +280,7 @@ def exploreStage (cm : CheckedModel) (name dir : String) (opts : Options) (deadl
           unwriteTrace dir file
           verdicts := verdicts.push (v.name, t, .explore .notViolated)
           printLine (.explore .notViolated) (common t ++ [("scope", Json.mkObj scope),
-            assumes [.validInputs, .taken, .timelyClock]])
+            assumes [Assumption.validInputs.text, Assumption.taken.text]])
       | .pair a b =>
         let kinds := common t
         match found.pairs.get? (a, b) with
@@ -326,7 +319,7 @@ def exploreStage (cm : CheckedModel) (name dir : String) (opts : Options) (deadl
           unwriteTrace dir file
           verdicts := verdicts.push (v.name, t, .explore .notViolated)
           printLine (.explore .notViolated) (common t ++ [("scope", Json.mkObj scope),
-            assumes [.validInputs, .taken]])
+            assumes [Assumption.validInputs.text, Assumption.taken.text]])
   return some { left := left.toList, unfinished := unfinished.toList, verdicts := verdicts.toList }
 
 /-- The `explore` command: the prove stage, then the explore stage for the targets prove left. -/

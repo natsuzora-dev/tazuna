@@ -1,5 +1,6 @@
 {"cause":"unmatched","kind":"Verify.differs","line":19,"trace":"traces/answered-twice.jsonl"}
 {"actual":["{\"external\":\"mail\",\"id\":\"0\",\"input\":7,\"name\":\"send\",\"out\":\"request\",\"time\":10}"],"cause":"window","expected":["{\"external\":\"mail\",\"id\":\"?r1\",\"input\":6,\"name\":\"send\",\"out\":\"request\",\"time\":10}"],"kind":"Verify.differs","line":15,"trace":"traces/basic.jsonl"}
 {"cause":"clockBackwards","kind":"Verify.differs","line":3,"trace":"traces/clock-backwards.jsonl"}
+{"cause":"timerLate","kind":"Verify.differs","line":14,"trace":"traces/timer-late.jsonl"}
 {"cause":"timerNotDue","kind":"Verify.differs","line":19,"trace":"traces/timer-not-due.jsonl"}
 {"actual":["{\"out\":\"answer\",\"outcome\":\"accepted\",\"time\":0,\"to\":\"1\"}","{\"out\":\"event\",\"time\":0,\"value\":{\"amount\":5,\"tag\":\"Added\"}}"],"cause":"window","expected":["{\"out\":\"answer\",\"outcome\":\"accepted\",\"time\":0,\"to\":\"1\"}","{\"out\":\"event\",\"time\":0,\"value\":{\"amount\":5,\"tag\":\"Added\"}}","{\"out\":\"event\",\"time\":0,\"value\":{\"id\":{\"fresh\":\"?id1\"},\"tag\":\"Tagged\"}}"],"kind":"Verify.differs","line":2,"trace":"traces/unbound-id.jsonl"}

@@ -767,29 +767,21 @@ theorem path_breaks {P : List AnySite} {E : List AnyEffectSite} (chk : Smt.Check
     (hr : v.responses[r]? = some resp) : {n : Node v} → {xs : List (Input v)} → Path T sc n xs → {k : Nat} →
     Reach T sc k n → (k + xs.length ≤ (search T v sc depth cap checks).coverage.depth ∨
       (search T v sc depth cap checks).coverage.exhausted = true) →
-    TimelyRun T n.state xs → {ws : List (List (v.event.den0 × Int))} → n.watch = some ws →
-    ws.length = v.responses.length → {trs : List (v.event.den0 × Int)} → ws[r]? = some trs →
+    n.watch.length = v.responses.length → {trs : List (v.event.den0 × Int)} → n.watch[r]? = some trs →
     watchBreaks resp trs ((run T v n.state xs).2.map Result.moment) = true →
     ∃ h, (r, h) ∈ (search T v sc depth cap checks).responses
-  | _, [], .nil _, _, _, _, _, _, _, _, _, _, hb => by simp [run, watchBreaks] at hb
-  | n, x :: xs, .cons hx hn hp, k, hk, hcov, ht, ws, hw, hlen, trs, htrs, hb => by
-    have hsteps : ((v.responses.zip ws).map fun (resp, trs) => watchStep resp (step T v n.state x).moment trs)[r]? =
-        some (watchStep resp (step T v n.state x).moment trs) := by
+  | _, [], .nil _, _, _, _, _, _, _, hb => by simp [run, watchBreaks] at hb
+  | n, x :: xs, .cons hx hn hp, k, hk, hcov, hlen, trs, htrs, hb => by
+    have hsteps : ((v.responses.zip n.watch).map fun (resp, trs) =>
+        watchStep resp (step T v n.state x).moment trs)[r]? = some (watchStep resp (step T v n.state x).moment trs) := by
       simp only [List.getElem?_map]
       rw [(List.getElem?_zip_eq_some (z := (resp, trs))).2 ⟨hr, htrs⟩]
       rfl
-    have htime : timelyAt n.state x = true := ht.1
-    have hwn : watchNext n x (step T v n.state x) = (((((v.responses.zip ws).map fun (resp, trs) =>
-          watchStep resp (step T v n.state x).moment trs).zipIdx.filter (·.1.1)).map (·.2)),
-        some (((v.responses.zip ws).map fun (resp, trs) => watchStep resp (step T v n.state x).moment trs).map
-          (·.2))) := by
-      simp only [watchNext, hw, htime, ↓reduceIte]
     simp only [run, List.map_cons, watchBreaks, Bool.or_eq_true] at hb
     rcases hb with hb | hb
     · have hbr : r ∈ (move T n x).broken := by
-        show r ∈ (watchNext n x (step T v n.state x)).1
-        rw [hwn]
-        simp only [List.mem_map, List.mem_filter]
+        show r ∈ (watchNext n (step T v n.state x)).1
+        simp only [watchNext, List.mem_map, List.mem_filter]
         refine ⟨((watchStep resp (step T v n.state x).moment trs), r), ?_, rfl⟩
         refine ⟨List.mem_iff_getElem?.2 ⟨r, ?_⟩, hb⟩
         rw [List.getElem?_zipIdx, hsteps]
@@ -803,22 +795,22 @@ theorem path_breaks {P : List AnySite} {E : List AnyEffectSite} (chk : Smt.Check
       · cases hn'
       · cases hn'
         refine path_breaks chk hv sc depth cap hr hp (.step hk hx hn)
-          (hcov.imp_left fun h => by simp only [List.length_cons] at h; omega) ht.2
-          (by rw [hwn]) (by simp [hlen]) ?_ hb
-        simp only [List.getElem?_map, hsteps]
+          (hcov.imp_left fun h => by simp only [List.length_cons] at h; omega)
+          (by simp [watchNext, hlen]) ?_ hb
+        simp only [watchNext, List.getElem?_map, hsteps]
         rfl
 
 /-- explore's responses cover what it reports: no run of the scope's inputs within the coverage, from the initial
-state, faulting nowhere and with timely clock lines, violates a response the search did not see broken, as
-`ResponseV.Violated` defines it. -/
+state and faulting nowhere, violates a response the search did not see broken, as `ResponseV.Violated` defines it. A
+clock line past a firing bound is refused, so it leaves the state and the moments as they were. -/
 theorem explore_response_sound {P : List AnySite} {E : List AnyEffectSite} (chk : Smt.Checked P E T v)
     (hv : v.Equivariant) (sc : ScopeV) (depth cap : Nat) {xs : List (Input v)} (hp : Path T sc (Node.init v) xs)
     (hcov : xs.length ≤ (search T v sc depth cap checks).coverage.depth ∨ (search T v sc depth cap checks).coverage.exhausted = true)
-    (ht : TimelyRun T (State.init v) xs) {r : Nat} {resp : ResponseV v.records v.event}
+    {r : Nat} {resp : ResponseV v.records v.event}
     (hr : v.responses[r]? = some resp) (hviol : resp.Violated ((run T v (State.init v) xs).2.map Result.moment)) :
     ∃ h, (r, h) ∈ (search T v sc depth cap checks).responses :=
-  path_breaks chk hv sc depth cap hr hp .init (by simpa using hcov) ht rfl (by simp)
-    (by simp [List.getElem?_map, hr]) (watchBreaks_of resp _ [] (.inl hviol))
+  path_breaks chk hv sc depth cap hr hp .init (by simpa using hcov) (by simp [Node.init])
+    (by simp [Node.init, List.getElem?_map, hr]) (watchBreaks_of resp _ [] (.inl hviol))
 
 end Sim
 

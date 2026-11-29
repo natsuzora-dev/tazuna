@@ -11,7 +11,8 @@ namespace Tazuna.Ir.Step
 variable (T : List TypeDecl) {v : ServiceV}
 
 /-- Where a step from `s` on `x` starts its cascade (`Begins`), or none where it starts none: an accepted command, a
-matched answer whose `ensures` holds, an event, or a clock line not before the state's time whose timer is due, each
+matched answer whose `ensures` holds, an event, or a clock line the state does not refuse (`clockRefusal`) whose timer
+is due, each
 where its events apply without a fault. -/
 def begins (s : State v) : Input v → Option (Acc v)
   | .command i caller input =>
@@ -30,7 +31,9 @@ def begins (s : State v) : Input v → Option (Acc v)
             (p.request.onAnswer.fn (h ▸ value, ()))).toOption
   | .event i value => (applyEvents T { state := s } [(v.subscribes.get i).wrap.fn (value, ())]).toOption
   | .clock time t =>
-    if time < s.now then none else
+    match clockRefusal s time with
+    | some _ => none
+    | none =>
     match fire { s with now := time } t with
     | none => none
     | some (s', effs) => (start { state := s' } effs).toOption
@@ -150,7 +153,9 @@ def stepStates (s : State v) : Input v → Result v × List (Acc v)
           finishStates T s (applyEvents T { state := s' } (p.request.onAnswer.fn (h ▸ value, ()))) .accepted
   | .event i value => finishStates T s (applyEvents T { state := s } [(v.subscribes.get i).wrap.fn (value, ())]) .accepted
   | .clock time t =>
-    if time < s.now then (step T v s (.clock time t), []) else
+    match clockRefusal s time with
+    | some _ => (step T v s (.clock time t), [])
+    | none =>
     match fire { s with now := time } t with
     | none => (step T v s (.clock time t), [])
     | some (s', effs) => finishStates T s (start { state := s' } effs) .accepted
@@ -183,9 +188,10 @@ theorem stepStates_eq (s : State v) (x : Input v) :
     simp only [stepStates, step, begins]
     split
     · rfl
-    · cases hf : fire { s with now := time } t with
-      | none => rfl
-      | some y => obtain ⟨s', effs⟩ := y; simp only; rw [finishStates_eq]
+    · rename_i hcr
+      cases hf : fire { s with now := time } t with
+      | none => simp only [hcr]; rfl
+      | some y => obtain ⟨s', effs⟩ := y; simp only [hcr]; rw [finishStates_eq]
 
 section Ren
 variable {T} {R : Ren}
@@ -261,13 +267,11 @@ theorem begins_ren {s s' : State v} (hs : StateRen R s s') {x x' : Input v} (hx 
       (AccRen.ofState hs))
   | @clock t t' tm tm' ht htm =>
     simp only [begins]
-    have hlt := (PBij.point_ms_iff ht hs.2.2.2.1).2.2
-    by_cases h : t < s.now
-    · have h' : t' < s'.now := hlt.1 h
-      simp only [h, h', ↓reduceIte]
-      exact .none
-    · have h' : ¬ t' < s'.now := fun h' => h (hlt.2 h')
-      simp only [h, h', ↓reduceIte]
+    rw [clockRefusal_rel ho hs ht]
+    cases clockRefusal s' t' with
+    | some _ => exact .none
+    | none =>
+      simp only
       have hf := fire_ren ho (s := { s with now := t }) (s' := { s' with now := t' })
         ⟨hs.1, hs.2.1, hs.2.2.1, ht, hs.2.2.2.2⟩ htm
       revert hf

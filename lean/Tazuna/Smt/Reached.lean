@@ -193,7 +193,9 @@ theorem within_stepRel {shs : List (PendingShape v.event)} (he : Embeddable v sh
   · exact within_finished he h hs
   · split at h
     · split at h
-      · exact within_finished he h (within_congr hs rfl rfl rfl)
+      · split at h
+        · exact within_finished he h (within_congr hs rfl rfl rfl)
+        · subst h; exact hs
       · subst h; exact hs
     · subst h; exact hs
 

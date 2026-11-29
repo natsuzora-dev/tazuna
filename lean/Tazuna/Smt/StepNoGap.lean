@@ -832,17 +832,20 @@ theorem encodeFires_sound (hL : SortedLayout L) :
     exact sound_bind (encodeFire_sound hL hm.1 hfx _ _ _ _ _) fun _ _ =>
       sound_bind (encodeFires_sound hL ms (fun m' hm' => h m' (by simp [hm'])) xs tmss sels _ _) fun _ _ => trivial
 
-theorem dueAll_sound (hL : SortedLayout L) : (ms : List (MachineV r e)) → (∀ m ∈ ms, MachineGot L m) →
-    (xs : PerMachine (fun _ => Term) ms) → (tmss : PerMachine (fun _ => List Term) ms) → (now : Term) →
-    Sound (fun _ => True) (dueAll L ms xs tmss now)
+theorem lateAll_sound (hL : SortedLayout L) : (ms : List (MachineV r e)) → (∀ m ∈ ms, MachineGot L m) →
+    (xs : PerMachine (fun _ => Term) ms) → (tmss : PerMachine (fun _ => List Term) ms) → (time : Term) →
+    Sound (fun _ => True) (lateAll L ms xs tmss time)
   | [], _, .nil, .nil, _ => trivial
-  | m :: ms, h, .cons x xs, .cons tms tmss, now => by
+  | m :: ms, h, .cons x xs, .cons tms tmss, time => by
     have hm := h m (by simp)
-    simp only [dueAll]
-    refine sound_bind (collD_table_sound hL hm) fun _ _ => ?_
-    refine sound_bind (findE_sound hL (avail_of_got hm.timer) has_find) fun _ _ => ?_
-    refine sound_bind (findE_sound hL (avail_of_got hm.timerOne) has_find) fun _ _ => ?_
-    exact sound_bind (dueAll_sound hL ms (fun m' hm' => h m' (by simp [hm'])) xs tmss now) fun _ _ => trivial
+    have IH := lateAll_sound hL ms (fun m' hm' => h m' (by simp [hm'])) xs tmss time
+    simp only [lateAll]
+    split
+    · exact IH
+    · refine sound_bind (collD_table_sound hL hm) fun _ _ => ?_
+      refine sound_bind (findE_sound hL (avail_of_got hm.timer) has_find) fun _ _ => ?_
+      refine sound_bind (findE_sound hL (avail_of_got hm.timerOne) has_find) fun _ _ => ?_
+      exact sound_bind IH fun _ _ => trivial
 
 theorem roundStarts_sound (hL : SortedLayout L) {shs : List (PendingShape e)} (senv : StepEnv L shs)
     (hent : Got L (pendingEntry shs)) : (ms : List (MachineV r e)) →
@@ -873,6 +876,7 @@ theorem encodeClock_sound {shs : List (PendingShape v.event)} (h : ServiceGot L 
     Sound (fun _ => True) (encodeClock L T P live v shs senv apply inv S time tm) := by
   unfold encodeClock
   refine sound_bind (timersAll_sound h.sorted _ (fun m hm => (h.machines m hm).1) _ _) fun _ _ => ?_
+  refine sound_bind (lateAll_sound h.sorted _ (fun m hm => (h.machines m hm).1.1) _ _ _) fun _ _ => ?_
   refine sound_bind (encodeFires_sound h.sorted _ (fun m hm => (h.machines m hm).1) _ _ _ _ _) fun _ _ => ?_
   refine sound_bind (roundStarts_sound h.sorted senv h.entry _ (fun m hm => (h.machines m hm).2) _ _ _) fun _ _ => ?_
   exact sound_bind (encodeFinish_sound h T senv happ hinv _ _ _ _) fun _ _ => trivial

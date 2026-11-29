@@ -350,27 +350,37 @@ theorem after_rel_matched {n : Nat} {hc : v.caller.isData = true} {S : SymState 
     | clock o =>
       generalize step T v s _ = r at hrel ⊢
       simp only [StepOut.Rel] at hrel
-      simp only [StepOut.after, holds_or, holds_not, holds_andT]
+      have htk : Holds M o.taken ↔ Holds M o.forward ∧ Holds M o.timely ∧ Holds M o.found := by
+        simp only [ClockOut.taken, holds_andT]
+      simp only [StepOut.after, ClockOut.taken, holds_or, holds_not, holds_andT]
       split at hrel
       · rename_i hfw
         have hfw' : Holds M o.forward := hfw
         split at hrel
-        · rename_i hfd
-          have hfd' : Holds M o.found := hfd
-          have hc : Holds M (andT o.forward o.found) := (holds_andT _ _).2 ⟨hfw', hfd'⟩
-          have fin := finished_after hrel (fun f h => nomatch h) (now := st) hst
-          exact ⟨⟨fun h => fin.1.1 (h.resolve_left (fun h' => h' ⟨hfw', hfd'⟩)), fun h => .inr (fin.1.2 h)⟩,
-            fun h => stateRel_ite_pos hc _ (fin.2 (h.resolve_left (fun h' => h' ⟨hfw', hfd'⟩)))⟩
-        · rename_i hfd
+        · rename_i hti
+          have hti' : Holds M o.timely := hti
+          split at hrel
+          · rename_i hfd
+            have hfd' : Holds M o.found := hfd
+            have hc : Holds M o.taken := htk.2 ⟨hfw', hti', hfd'⟩
+            have fin := finished_after hrel (fun f h => nomatch h) (now := st) hst
+            exact ⟨⟨fun h => fin.1.1 (h.resolve_left (fun h' => h' ⟨hfw', hti', hfd'⟩)), fun h => .inr (fin.1.2 h)⟩,
+              fun h => stateRel_ite_pos hc _ (fin.2 (h.resolve_left (fun h' => h' ⟨hfw', hti', hfd'⟩)))⟩
+          · rename_i hfd
+            subst hrel
+            have hn : ¬ (Holds M o.forward ∧ Holds M o.timely ∧ Holds M o.found) := fun h => hfd h.2.2
+            exact ⟨⟨(fun _ f h => by cases h), fun _ => .inl hn⟩,
+              fun _ => stateRel_ite_neg (fun h => hn (htk.1 h)) _ hR⟩
+        · rename_i hti
           subst hrel
-          have hn : ¬ (Holds M o.forward ∧ Holds M o.found) := fun h => hfd h.2
+          have hn : ¬ (Holds M o.forward ∧ Holds M o.timely ∧ Holds M o.found) := fun h => hti h.2.1
           exact ⟨⟨(fun _ f h => by cases h), fun _ => .inl hn⟩,
-            fun _ => stateRel_ite_neg (fun h => hn ((holds_andT _ _).1 h)) _ hR⟩
+            fun _ => stateRel_ite_neg (fun h => hn (htk.1 h)) _ hR⟩
       · rename_i hfw
         subst hrel
-        have hn : ¬ (Holds M o.forward ∧ Holds M o.found) := fun h => hfw h.1
+        have hn : ¬ (Holds M o.forward ∧ Holds M o.timely ∧ Holds M o.found) := fun h => hfw h.1
         exact ⟨⟨(fun _ f h => by cases h), fun _ => .inl hn⟩,
-          fun _ => stateRel_ite_neg (fun h => hn ((holds_andT _ _).1 h)) _ hR⟩
+          fun _ => stateRel_ite_neg (fun h => hn (htk.1 h)) _ hR⟩
     | unmatched u => exact absurd rfl (hnu u)
     | _ => simp only [StepOut.Rel] at hrel
 

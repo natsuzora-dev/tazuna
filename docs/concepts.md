@@ -92,7 +92,7 @@ A service has:
 A step takes one input and gives one outcome: accepted, answered, rejected, invalid, refused, or fault.
 Invalid answers a request the service does not admit: `callers` does not list its origin (cause `callers`), or its input breaks `accepts` rules (cause `rules`).
 Admission's own cause is no rule, so a rule named "callers" is never mistaken for it.
-Refused is an input of another kind that the state does not enable: an answer to no pending request, an answer that breaks what its query ensures, a clock line that moves time back, or one that names a timer that is not due.
+Refused is an input of another kind that the state does not enable: an answer to no pending request, an answer that breaks what its query ensures, a clock line that moves time back, one that comes past a firing bound, or one that names a timer that is not due.
 Both leave the state as it was.
 An invalid answer shows on the wire, while no correct outside sends a refused input, so `verify` reads one in a log as `Verify.differs` and a scenario step that is one as `Test.badStep`.
 A fault is a bug in the spec, never a rejection: a broken invariant or `ensures` rule, more internal steps than `cascade`, or an own effect that asks for what its target does not accept.
@@ -111,6 +111,15 @@ On each event an instance stays or enters a state.
 A clock line names at most one timer, by its machine and its instance's key, and naming a timer that is not due is refused.
 `timer` sees no time, so a deadline is a time the records keep, and a timer whose time has passed stays due until a clock line names it.
 Entering a state may start an effect.
+
+No real scheduler fires a timer at its deadline, so every machine says how late its timers fire, and `firing` has no default.
+`tazuna.late_by_at_most(duration)` says each timer fires somewhere between its deadline and its deadline plus the duration: a clock line that moves time past that point while the timer waits is refused, as Lamport's "Real Time is Really Simple" bounds `now` with `MaxTime` and UPPAAL bounds a location with an invariant.
+A clock line that keeps the time is never refused for it, so a timer that starts already past its bound can still fire.
+`tazuna.no_bound()` says nothing of when a timer fires, so time may pass a waiting deadline.
+The bound is part of what the spec means, for every target alike: `prove`, `explore` and `search` judge invariants and responses on runs that keep it, each of their lines lists the bounds in `assumes`, and `verify` reads a log line that breaks one as `Verify.differs` with cause `timerLate`.
+A response or an invariant that needs a timer of a `no_bound` machine to fire by some time is violated, and `explore` shows the run.
+A response that a timer answers allows for the bound: its `deadline` and `within` reach the timer's deadline plus the bound.
+A deadline that a command checks when it runs, by comparing `ctx.now` with a time the records keep, needs no machine and no bound.
 
 A command makes new ids with `tazuna.fresh` from its context.
 An `Id` compares with `==` only, and an id from outside the service comes by its name, which a scenario writes with `tazuna.outside_id("alice")`.

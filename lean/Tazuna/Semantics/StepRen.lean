@@ -576,6 +576,59 @@ theorem fire_ren (ho : Ordered T v) {s s' : State v} (hs : StateRen R s s') {t t
     obtain ⟨hrec, -, hpend, hnow, hf, hn⟩ := hs
     exact .some ⟨⟨hrec, h.1, hpend, hnow, hf, hn⟩, h.2⟩
 
+theorem timely_rel (ho : Ordered T v) {s s' : State v} (hs : StateRen R s s') {t t' : Int}
+    (ht : R.ctr.point .ms t t') : timely s t = timely s' t' := by
+  unfold timely
+  have key : ∀ {ms : List (MachineV v.records v.event)}, (∀ m ∈ ms, m.Equi) → ∀ {l l' : Machines ms},
+      Machines.Ren R.ctr l l' →
+      (l.toSigma.all fun ⟨m, insts⟩ => match m.firing with
+        | .lateByAtMost b => insts.all fun i => match timerOf s.records i with
+          | some (d, _) => decide (Stays s.now t (d + b)) | none => true
+        | .noBound => true) =
+      (l'.toSigma.all fun ⟨m, insts⟩ => match m.firing with
+        | .lateByAtMost b => insts.all fun i => match timerOf s'.records i with
+          | some (d, _) => decide (Stays s'.now t' (d + b)) | none => true
+        | .noBound => true) := by
+    intro ms hms l l' hl
+    induction ms with
+    | nil => cases l; cases l'; rfl
+    | cons m ms ih =>
+      cases l with
+      | cons x xs => cases l' with
+        | cons y ys =>
+          simp only [PerMachine.toSigma_cons, List.all_cons]
+          rw [ih (fun m' h' => hms m' (List.mem_cons_of_mem _ h')) hl.2]
+          congr 1
+          cases m.firing with
+          | noBound => rfl
+          | lateByAtMost b =>
+            refine forall2_all_eq (fun i i' hi => ?_) hl.1
+            have htm := timerAt_rel (hms m List.mem_cons_self) hs.1 hi.1 hi.2
+            unfold timerOf
+            revert htm
+            generalize m.timerAt s.records i.key i.state = a
+            generalize m.timerAt s'.records i'.key i'.state = c
+            intro htm
+            cases htm with
+            | none => rfl
+            | some hab =>
+              rw [Bool.eq_iff_iff, decide_eq_true_eq, decide_eq_true_eq]
+              have e1 := PBij.point_ms_eq ht
+              have e2 := PBij.point_ms_eq hab.1
+              have e3 := PBij.point_ms_eq hs.2.2.2.1
+              omega
+  exact key ho.equi.machines hs.2.1
+
+theorem clockRefusal_rel (ho : Ordered T v) {s s' : State v} (hs : StateRen R s s') {t t' : Int}
+    (ht : R.ctr.point .ms t t') : clockRefusal s t = clockRefusal s' t' := by
+  have h := (PBij.point_ms_iff ht hs.2.2.2.1).2.2
+  unfold clockRefusal
+  rw [timely_rel ho hs ht]
+  by_cases hlt : t < s.now
+  · simp [hlt, h.1 hlt]
+  · have hlt' : ¬ t' < s'.now := fun h' => hlt (h.2 h')
+    simp [hlt, hlt']
+
 /-- Inputs related by `R`: an answer names the pending request `R` relates. -/
 inductive Input.Ren (R : Ren) : Input v → Input v → Prop
   | command (i : Fin v.commands.length) {c c' : v.caller.den0} {x x' : (v.commands.get i).input.den0} :
@@ -679,13 +732,11 @@ theorem step_ren (ho : Ordered T v) (hmo : R.ctr.Mono) {s s' : State v} (hs : St
         (AccRen.ofState ⟨hrec, hmach, hpend, hnow, hfr, hn⟩)) (o := .accepted) (o' := .accepted) trivial
   | @clock t t' tm tm' ht htm =>
     simp only [step]
-    have hlt := (PBij.point_ms_iff ht hs.2.2.2.1).2.2
-    by_cases h : t < s.now
-    · have h' : t' < s'.now := hlt.1 h
-      simp only [h, h', ↓reduceIte]
-      exact ⟨hs, rfl, trivial, trivial⟩
-    · have h' : ¬ t' < s'.now := fun h' => h (hlt.2 h')
-      simp only [h, h', ↓reduceIte]
+    rw [clockRefusal_rel ho hs ht]
+    cases clockRefusal s' t' with
+    | some _ => exact ⟨hs, rfl, trivial, trivial⟩
+    | none =>
+      simp only
       have hf := fire_ren ho (s := { s with now := t }) (s' := { s' with now := t' })
         ⟨hs.1, hs.2.1, hs.2.2.1, ht, hs.2.2.2.2⟩ htm
       revert hf

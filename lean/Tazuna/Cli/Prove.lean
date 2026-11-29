@@ -147,6 +147,8 @@ structure ServiceItems where
   /-- The commute targets whose two own kinds no input kind's cascade can have waiting together (`CommuteOk`), which
   get no question and leave explore nothing to check. -/
   apart : List Target
+  /-- The firing bounds the service's machines state (`ServiceV.firingTexts`), which every step line assumes. -/
+  firing : List String
 
 section
 variable (solver : Solver) (c : CheckedSpec) (v : ServiceV)
@@ -490,7 +492,8 @@ def serviceItems (sv : CheckedService c) (only : String → Bool) : Except Strin
     fits
     initHolds
     widened := widenedAt
-    apart }
+    apart
+    firing := v.firingTexts }
 end
 
 
@@ -508,7 +511,8 @@ did not read unsat. A bound question prints no line of its own: it decides wheth
 or within the bounds, and a response's whether its lines do. A commute line says within every bound of the service:
 `run_lines` holds where every order of the cascade stays within the slots, which no question proves. -/
 def lineOf (m : RunModel) (unproved : List Target) (past : LineStep → Option (List Json)) (whole : List Json)
-    (respLeft : Target → Bool) (widened : List (Target × List OwnName)) : Report → Option (Kind × List (String × Json))
+    (respLeft : Target → Bool) (widened : List (Target × List OwnName)) (firing : List String) :
+    Report → Option (Kind × List (String × Json))
   | .unsat s step (some g) =>
     let common := [("service", Json.str s), ("target", g.json), ("step", Json.str step.text), assumes step g] ++
       widenedField g
@@ -535,16 +539,16 @@ where
   widenedField (g : Target) : List (String × Json) :=
     (widened.find? (·.1 == g)).toList.map fun (_, ws) => ("widened", Json.arr (ws.map (·.json)).toArray)
   /-- What a line's question assumes: for a step's, valid inputs (`Step.Assumption.validInputs`), which keep every
-  name of a state below its counter as the question's state has them (`fault_sound`), and the invariants on the state
-  before the step; for the initial state's, no input assumption, as no input led there; for a commute line's, valid inputs,
-  which `run_lines` rests on, and no invariant. -/
+  name of a state below its counter as the question's state has them (`fault_sound`), the machines' firing bounds,
+  which the step keeps, and the invariants on the state before the step; for the initial state's, no input assumption,
+  as no input led there; for a commute line's, valid inputs, which `run_lines` rests on, and no invariant. -/
   assumes (step : LineStep) (g : Target) : String × Json :=
     let held : List String := match g, step with
       | .commute .., _ => [Step.Assumption.validInputs.text]
-      | .response _, _ => [Step.Assumption.validInputs.text, Step.Assumption.timelyClock.text] ++
+      | .response _, _ => [Step.Assumption.validInputs.text] ++ firing ++
         nameSet ((unproved.filter (·.isInvariant)).map (·.text))
       | _, .init => nameSet (((unproved.filter fun g' => g'.isInvariant && g' != g)).map (·.text))
-      | _, _ => [Step.Assumption.validInputs.text] ++
+      | _, _ => [Step.Assumption.validInputs.text] ++ firing ++
         nameSet (((unproved.filter fun g' => g'.isInvariant && g' != g)).map (·.text))
     ("assumes", Json.arr (held.map Json.str).toArray)
 
@@ -771,7 +775,7 @@ def proveStage (cm : CheckedModel) (name : String) (opts : Options) (deadline : 
       | some (.prove .proved) | some (.prove .withinBounds) => false
       | _ => true).map (·.target)
     for r in rs do
-      if let some (kind, fields) := lineOf rm unproved past sc.scope respLeft sc.widened r then printLine kind fields
+      if let some (kind, fields) := lineOf rm unproved past sc.scope respLeft sc.widened sc.firing r then printLine kind fields
     judged := judged ++ [(s, sc, proveds, reach, boundOpen)]
   -- A dead target is a fact, not a verdict: only where every kind's question is unsat (`unshown_sound` at any depth,
   -- else `unshown_within`); a model or no answer says nothing, and stops its family's questions.
@@ -782,13 +786,13 @@ def proveStage (cm : CheckedModel) (name : String) (opts : Options) (deadline : 
       | some (.ok d) => pure d
       | some (.error m) => return ← stop m
       | none => return ← stop "a question's job never ran"
-    let some (_, _, _, reach, boundOpen) := judged.find? (·.1 == s)
+    let some (_, sc, _, reach, boundOpen) := judged.find? (·.1 == s)
       | return ← stop s!"service {s} has dead questions and no scope"
     -- Unknown whether the steps stay within the slots: the target is open, as where a question of its family has a
     -- model or no answer.
     if isDead && !boundOpen then
       let fields := [("service", Json.str s), ("target", (Target.behavior g).json),
-        ("assumes", Json.arr (Step.Assumption.ofRuns.map (Json.str ·.text)).toArray)]
+        ("assumes", Json.arr ((Step.Assumption.ofRuns.map (·.text) ++ sc.firing).map Json.str).toArray)]
       match reach false with
       | none =>
         printLine (.prove .unreachable) fields

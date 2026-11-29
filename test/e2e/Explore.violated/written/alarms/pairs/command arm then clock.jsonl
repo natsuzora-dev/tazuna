@@ -6,4 +6,4 @@
 {"caller":{"tag":"Opener"},"id":"2","in":"request","input":1,"name":"arm","time":60}
 {"out":"answer","outcome":"accepted","time":60,"to":"2"}
 {"out":"event","time":60,"value":{"key":1,"tag":"Armed"}}
-{"in":"clock","time":70}
+{"in":"clock","time":60}

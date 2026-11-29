@@ -214,11 +214,11 @@ The target question asks for such a state, input and trigger, with the response'
 
 1. The step applies a trigger, no event of the same step answers it, and after the step its deadline is missing or later than the step's time plus `within`.
 2. The trigger had the deadline `d` before the step, no event of the step answers it, and after the step its deadline is missing or later than `d`. This part is asked only where every machine's `instances` fits the slots at the records, so the instance shape holds in full.
-3. The step is a timely clock line that moves the time past the trigger's deadline `d`; one that keeps the time passes no deadline. A clock line is timely when it keeps the time or moves it to no later than every waiting timer's deadline, so the line that keeps the time to fire an overdue timer is timely and time goes on after it. This part also needs `instances` to fit.
+3. The step is a clock line the step takes that moves the time past the trigger's deadline `d`; one that keeps the time passes no deadline. The step refuses a clock line that moves time past a waiting timer's deadline plus its machine's `late_by_at_most` bound, and a refused line moves no time, so a response a timer answers holds when its deadline allows for the bound. A machine with `no_bound` lets time pass, so this part finds the clock line that does. This part also needs `instances` to fit.
 
 A response is judged per step, so a `then` event in the same step as its trigger counts.
 
-- `Prove.proved`: `response_holds` (T7): where every kind's target question, response bound question and step bound question is unsat, and every input and the initial state fit the slots, no run from the initial state on inputs that satisfy `validInputs`, with timely clock lines, violates the response, at any length.
+- `Prove.proved`: `response_holds` (T7): where every kind's target question, response bound question and step bound question is unsat, and every input and the initial state fit the slots, no run from the initial state on inputs that satisfy `validInputs` violates the response, at any length.
 - `Prove.withinBounds`: `response_scoped` (T7): where every kind's target question is unsat, the same of every run whose steps stay within the slots, the response's functions included.
 - A bound question, the response's or a step's, with no answer leaves the response undecided, as it does a target a fault breaks.
 - `Prove.unproved`: the step breaks one of the three parts, recomputed in Lean from the solver model's state, input and trigger; every model of the target question breaks one (`resp_cti`). Like a step line's counterexample, it comes from a state of the right shape, which no run may reach; another invariant can rule it out (a machine invariant may read `now`). `search` looks for no run for it, and `explore` watches it on concrete runs: a reachable state that breaks a part violates the response only once a later step passes the trigger's time plus `within` unanswered.
@@ -270,9 +270,9 @@ A faulted step ends its run.
 The search stops after `explore_depth` inputs or once it keeps `explore_states` states, never by wall time, so its lines are a function of the spec and the model.
 `Explore.covered` gives the states first reached at each depth, and every scoped line names the coverage: `depth`, every run of at most that many inputs, and `exhausted`, every state the inputs reach was seen, so runs of the scope's inputs of any length are covered.
 
-- `Explore.reached` and `Explore.violated` write the first run found, one of the fewest inputs, so `reach_trace` and `break_trace` hold of them. A response's trace is `response_trace`'s: its clock lines pass no waiting timer and its run violates the response as the semantics defines it.
+- `Explore.reached` and `Explore.violated` write the first run found, one of the fewest inputs, so `reach_trace` and `break_trace` hold of them. A response's trace is `response_trace`'s: its run violates the response as the semantics defines it.
 - `Explore.unreached` and `Explore.notViolated` speak of every run the line's coverage names. `explore_sound`: every transition of a run of the scope's inputs whose steps before it fault nowhere, from a state reached within `depth` inputs, or at any depth where `exhausted`, shows only classes and faults the search kept, so a target none of them breaks is broken by no such run.
-- `explore_response_sound`: no run of the scope's inputs within the coverage, faulting nowhere and with timely clock lines, violates a response as `ResponseV.Violated` defines it unless the search saw it broken. The search watches each trigger a step applies and does not answer until a step answers it or comes past its deadline, and `watchBreaks_of` shows that watch misses no violation.
+- `explore_response_sound`: no run of the scope's inputs within the coverage, faulting nowhere, violates a response as `ResponseV.Violated` defines it unless the search saw it broken. The search watches each trigger a step applies and does not answer until a step answers it or comes past its deadline, and `watchBreaks_of` shows that watch misses no violation.
 
 ## explore: pairs of inputs
 
@@ -336,15 +336,17 @@ After 100,000 tries it prints `Undecided.limit`.
 
 ## Assumptions
 
-Three assumptions appear in `assumes`, in these words.
+Two assumptions appear in `assumes`, in these words.
 `Assumption.text` in `Semantics/Valid.lean` defines each text beside its meaning, so the two cannot part.
 `Search.unsettled` and `Explore.notViolated` of a target a fault breaks also print `no step before the last faults or is refused`, since its run ends in a fault.
+Every line that judges steps or runs of a service also prints each firing bound its machines state, as `machine <name> fires each timer at most <n> ms after its deadline` (`ServiceV.firingTexts`).
+The step refuses a clock line that breaks one, so the bound is part of what the spec means rather than an assumption about the run, and the line names it because the verdict holds only for an implementation that keeps it, which `verify` checks.
+A machine with `no_bound` prints nothing.
 
 | Text in `assumes` | Lines that print it |
 | --- | --- |
 | `ids the service made are used only after they appeared on an out line` | step lines, commute lines, responses, `Prove.unreachable`, `Prove.unreachableWithinBounds`, `Search.unreached`, `Search.unsettled`, `Explore.unreached`, `Explore.notViolated` |
 | `no step of the run faults or is refused` | `Prove.unreachable`, `Prove.unreachableWithinBounds`, `Search.unreached`, `Explore.unreached`, `Explore.notViolated` of a response |
-| `each clock line keeps the time or moves it to no later than every waiting timer's deadline` | responses |
 
 The first leaves ids from outside the service unrestricted.
 

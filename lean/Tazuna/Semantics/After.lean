@@ -8,7 +8,7 @@ namespace Tazuna.Ir.Step
 variable (T : List TypeDecl) {v : ServiceV}
 
 /-- What a step's events and internal steps leave before the invariant check, or none when the step ends before
-it: Invalid, rejected, a fault, a query, time moving back, a timer not due. -/
+it: Invalid, rejected, a fault, a query, a refused clock line, a timer not due. -/
 def settled (s : State v) : Input v → Option (Acc v)
   | .command i caller input =>
     match execCommand T { state := s } (v.commands.get i) (outside caller) input with
@@ -27,7 +27,9 @@ def settled (s : State v) : Input v → Option (Acc v)
   | .event i value =>
     (applyEvents T { state := s } [(v.subscribes.get i).wrap.fn (value, ())] >>= settle T v.cascadeNat).toOption
   | .clock time t =>
-    if time < s.now then none else
+    match clockRefusal s time with
+    | some _ => none
+    | none =>
     match fire { s with now := time } t with
     | none => none
     | some (s', effs) => (start { state := s' } effs >>= settle T v.cascadeNat).toOption
@@ -87,11 +89,11 @@ theorem step_settled (T : List TypeDecl) {v : ServiceV} (s : State v) (x : Input
     simp only [Step.settled] at h
     split at h
     · cases h
-    · rename_i hlt
+    · rename_i hcr
       split at h
       · cases h
       · rename_i s' effs hf
-        simp only [step, hlt, ite_false, hf]
+        simp only [step, hcr, hf]
         rw [fin _ _ _ h]
         split <;> rfl
 

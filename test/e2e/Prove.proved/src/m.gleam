@@ -1,10 +1,12 @@
 import gleam/option.{type Option, None, Some}
-import tazuna.{type Ctx, type Id}
+import tazuna.{type Ctx, type Id, type TimerCtx}
 import tazuna/calendar.{
   December, February, March, Thursday, Wednesday, YearMonthDay,
 }
 import tazuna/date.{type Date, from_epoch_day}
 import tazuna/duration
+import tazuna/instant.{type Instant}
+import tazuna/table.{type Table}
 
 pub type Records {
   Records(total: Int)
@@ -201,8 +203,126 @@ fn calendar_checks() -> tazuna.Service {
   )
 }
 
+pub type JobRecords {
+  JobRecords(queued: Table(Int, Instant))
+}
+
+pub type JobEvent {
+  Queued(key: Int)
+  Ran(key: Int)
+}
+
+pub type JobCaller {
+  Scheduler
+}
+
+pub type JobPhase {
+  Due
+  Running
+}
+
+fn job_apply(ctx: tazuna.ApplyCtx(JobRecords), e: JobEvent) -> JobRecords {
+  case e {
+    Queued(k) ->
+      JobRecords(queued: table.insert(ctx.records.queued, k, ctx.now))
+    Ran(k) -> JobRecords(queued: table.remove(ctx.records.queued, k))
+  }
+}
+
+fn queue() -> tazuna.Command(JobRecords, JobEvent, JobCaller, Int, tazuna.Never) {
+  tazuna.command(
+    name: "queue",
+    callers: [tazuna.Outside(Scheduler)],
+    accepts: fn(_k: Int) { [] },
+    decide: fn(c: Ctx(JobRecords, Int, JobCaller)) {
+      case table.size(c.records.queued) {
+        0 -> Ok([Queued(c.input)])
+        _ -> Ok([])
+      }
+    },
+    ensures: fn(_c, _r) { [] },
+  )
+}
+
+fn run() -> tazuna.Command(JobRecords, JobEvent, JobCaller, Int, tazuna.Never) {
+  tazuna.command(
+    name: "run",
+    callers: [tazuna.Own],
+    accepts: fn(_k: Int) { [] },
+    decide: fn(c: Ctx(JobRecords, Int, JobCaller)) { Ok([Ran(c.input)]) },
+    ensures: fn(_c, _r) { [] },
+  )
+}
+
+/// Runs a job 10 ms after it is queued, at most 5 ms late, so no job waits
+/// past 15 ms: the invariant holds only because the machine states its bound.
+fn runner() -> tazuna.Machine(JobRecords, JobEvent) {
+  tazuna.machine(
+    name: "runner",
+    instances: fn(r: JobRecords) { table.keys(r.queued) },
+    initial: Due,
+    on: fn(_c, _e) { tazuna.Stay },
+    timer: fn(c: TimerCtx(Int, JobPhase, JobRecords)) {
+      case c.state, table.get(c.records.queued, c.key) {
+        Due, Some(at) ->
+          Some(tazuna.Timer(
+            at: instant.add(at, duration.milliseconds(10)),
+            enter: Running,
+          ))
+        _, _ -> None
+      }
+    },
+    firing: tazuna.late_by_at_most(duration.milliseconds(5)),
+    effect: fn(c: tazuna.MachineCtx(Int, JobPhase, JobRecords)) {
+      case c.state {
+        Running ->
+          Some(
+            tazuna.send_command(command: run(), input: c.key, on_answer: fn(_a) {
+              []
+            }),
+          )
+        Due -> None
+      }
+    },
+    invariants: fn(c: tazuna.MachineCtx(Int, JobPhase, JobRecords)) {
+      [
+        #(
+          "a due job waits at most 15 ms",
+          case c.state, table.get(c.records.queued, c.key) {
+            Due, Some(at) ->
+              !instant.is_after(
+                c.now,
+                instant.add(at, duration.milliseconds(15)),
+              )
+            _, _ -> True
+          },
+        ),
+      ]
+    },
+  )
+}
+
+fn jobs() -> tazuna.Service {
+  tazuna.service(
+    name: "jobs",
+    init: JobRecords(queued: table.new()),
+    apply: job_apply,
+    subscribes: [],
+    declares: [tazuna.declare_command(queue()), tazuna.declare_command(run())],
+    machines: [runner()],
+    reactions: [],
+    invariants: fn(_r: JobRecords) { [] },
+    responses: [],
+    cascade: 1,
+    scenarios: [],
+  )
+}
+
 pub fn spec() -> tazuna.Spec {
-  tazuna.spec(services: [counter(), marks(), calendar_checks()], externals: [])
+  tazuna.spec(
+    services: [counter(), marks(), calendar_checks(), jobs()],
+    externals: [],
+  )
 }
 
 pub fn model() -> tazuna.Model {
@@ -222,6 +342,18 @@ pub fn model() -> tazuna.Model {
       creates: [],
       others_at_most: 2,
       steps: 3,
+      explore_depth: 0,
+      explore_states: 1,
+      waits: [],
+      values: [],
+    ),
+    tazuna.scope(
+      service: jobs(),
+      creates: [
+        tazuna.create(table: fn(r: JobRecords) { r.queued }, at_most: 1),
+      ],
+      others_at_most: 1,
+      steps: 1,
       explore_depth: 0,
       explore_states: 1,
       waits: [],

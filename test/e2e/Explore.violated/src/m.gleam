@@ -298,12 +298,175 @@ fn ledger() -> tazuna.Service {
   )
 }
 
+pub type ReplyRecords {
+  ReplyRecords(asked: Table(Int, Instant))
+}
+
+pub type ReplyEvent {
+  Asked(key: Int)
+  Replied(key: Int)
+}
+
+pub type ReplyCaller {
+  Asker
+}
+
+pub type Reply {
+  Pending
+  Replying
+}
+
+fn reply_apply(
+  ctx: tazuna.ApplyCtx(ReplyRecords),
+  e: ReplyEvent,
+) -> ReplyRecords {
+  case e {
+    Asked(k) -> ReplyRecords(asked: table.insert(ctx.records.asked, k, ctx.now))
+    Replied(k) -> ReplyRecords(asked: table.remove(ctx.records.asked, k))
+  }
+}
+
+fn ask() -> tazuna.Command(
+  ReplyRecords,
+  ReplyEvent,
+  ReplyCaller,
+  Int,
+  tazuna.Never,
+) {
+  tazuna.command(
+    name: "ask",
+    callers: [tazuna.Outside(Asker)],
+    accepts: fn(_k: Int) { [] },
+    decide: fn(c: Ctx(ReplyRecords, Int, ReplyCaller)) {
+      case table.get(c.records.asked, c.input) {
+        Some(_) -> Ok([])
+        None -> Ok([Asked(c.input)])
+      }
+    },
+    ensures: fn(_c, _r) { [] },
+  )
+}
+
+fn reply() -> tazuna.Command(
+  ReplyRecords,
+  ReplyEvent,
+  ReplyCaller,
+  Int,
+  tazuna.Never,
+) {
+  tazuna.command(
+    name: "reply",
+    callers: [tazuna.Own],
+    accepts: fn(_k: Int) { [] },
+    decide: fn(c: Ctx(ReplyRecords, Int, ReplyCaller)) {
+      Ok([Replied(c.input)])
+    },
+    ensures: fn(_c, _r) { [] },
+  )
+}
+
+/// Replies 10 ms after an ask, but says nothing of how late its timer may
+/// fire, so nothing keeps the clock from passing the reply's deadline.
+fn replier() -> tazuna.Machine(ReplyRecords, ReplyEvent) {
+  tazuna.machine(
+    name: "replier",
+    instances: fn(r: ReplyRecords) { table.keys(r.asked) },
+    initial: Pending,
+    on: fn(_c, _e) { tazuna.Stay },
+    timer: fn(c: TimerCtx(Int, Reply, ReplyRecords)) {
+      case c.state, table.get(c.records.asked, c.key) {
+        Pending, Some(at) ->
+          Some(tazuna.Timer(
+            at: instant.add(at, duration.milliseconds(10)),
+            enter: Replying,
+          ))
+        _, _ -> None
+      }
+    },
+    firing: tazuna.no_bound(),
+    effect: fn(c: tazuna.MachineCtx(Int, Reply, ReplyRecords)) {
+      case c.state {
+        Replying ->
+          Some(
+            tazuna.send_command(
+              command: reply(),
+              input: c.key,
+              on_answer: fn(_a) { [] },
+            ),
+          )
+        Pending -> None
+      }
+    },
+    invariants: fn(_c) { [] },
+  )
+}
+
+fn replies() -> tazuna.Service {
+  tazuna.service(
+    name: "replies",
+    init: ReplyRecords(asked: table.new()),
+    apply: reply_apply,
+    subscribes: [],
+    declares: [tazuna.declare_command(ask()), tazuna.declare_command(reply())],
+    machines: [replier()],
+    reactions: [],
+    invariants: fn(_r: ReplyRecords) { [] },
+    responses: [
+      tazuna.response(
+        name: "an ask is replied to",
+        after: fn(e: ReplyEvent) {
+          case e {
+            Asked(_) -> True
+            Replied(_) -> False
+          }
+        },
+        then: fn(t: ReplyEvent, e: ReplyEvent) {
+          case t, e {
+            Asked(k), Replied(j) -> k == j
+            _, _ -> False
+          }
+        },
+        within: duration.milliseconds(10),
+        deadline: fn(r: ReplyRecords, t: ReplyEvent) {
+          case t {
+            Asked(k) ->
+              case table.get(r.asked, k) {
+                Some(at) -> Some(instant.add(at, duration.milliseconds(10)))
+                None -> None
+              }
+            Replied(_) -> None
+          }
+        },
+      ),
+    ],
+    cascade: 1,
+    scenarios: [],
+  )
+}
+
 pub fn spec() -> tazuna.Spec {
-  tazuna.spec(services: [counter(), alarms(), ledger()], externals: [])
+  tazuna.spec(
+    services: [counter(), alarms(), ledger(), replies()],
+    externals: [],
+  )
 }
 
 pub fn model() -> tazuna.Model {
   tazuna.model(resource_limit: 50_000_000, scopes: [
+    tazuna.scope(
+      service: replies(),
+      creates: [
+        tazuna.create(table: fn(r: ReplyRecords) { r.asked }, at_most: 1),
+      ],
+      others_at_most: 1,
+      steps: 3,
+      explore_depth: 3,
+      explore_states: 100,
+      waits: [duration.milliseconds(5)],
+      values: [
+        tazuna.values(of: tazuna.declare_command(ask()), try: [tazuna.ints([1])]),
+      ],
+    ),
     tazuna.scope(
       service: counter(),
       creates: [],

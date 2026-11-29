@@ -346,26 +346,20 @@ instance EachStep.decidable {p : State v → Input v → Prop} [hp : ∀ s x, De
 /-- Inputs each valid at the state the run has reached when it comes. -/
 abbrev ValidRun : State v → List (Input v) → Prop := EachStep T fun s x => x.Valid s
 
-/-- Whether a clock moving from `now` to `time` passes no deadline `d`: it keeps the time, or moves it to `d` at the
-latest. A clock line that keeps the time can still fire a timer whose deadline is already past. -/
-abbrev Stays (now time d : Int) : Prop := time ≤ d ∨ time = now
-
-/-- Whether a clock line at `time` keeps the time or passes no timer that waits:
-`time = now ∨ ∀ waiting d, time ≤ d`, written per timer (`Stays`). -/
-def timely (s : State v) (time : Int) : Bool :=
-  s.machines.toSigma.all fun ⟨_, insts⟩ => insts.all fun i => match timerOf s.records i with
-    | some (d, _) => decide (Stays s.now time d)
-    | none => true
-
-/-- Whether the input is timely at `s` (`timely` for a clock line); other inputs ask nothing. -/
-def timelyAt (s : State v) : Input v → Bool
-  | .clock time _ => timely s time
-  | _ => true
-
-/-- Clock lines each timely at the state the run has reached when they come. Without it the environment breaks every
-timed response by moving the clock past the timer that would answer in time, since a timer fired late carries the late
-time (timed automata block time from passing a deadline in the same way). -/
-abbrev TimelyRun : State v → List (Input v) → Prop := EachStep T fun s x => timelyAt s x = true
+/-- A clock line that is not timely is refused, and leaves the state as it was. -/
+theorem step_untimely {s : State v} {x : Input v} (h : timelyAt s x = false) :
+    ∃ why, step T v s x = ⟨s, .refused why, [], []⟩ := by
+  cases x with
+  | clock time t =>
+    simp only [timelyAt] at h
+    have : ∃ why, clockRefusal s time = some why := by
+      unfold clockRefusal
+      split
+      · exact ⟨_, rfl⟩
+      · simp [h]
+    obtain ⟨why, hw⟩ := this
+    exact ⟨why, by simp only [step, hw]⟩
+  | _ => simp [timelyAt] at h
 
 /-- The step took place: it neither faults nor is refused. -/
 def _root_.Tazuna.Ir.Outcome.taken : Outcome → Bool
@@ -431,22 +425,25 @@ inductive Assumption where
   /-- Ids the service made are used only after they appeared on an out line; outside ids are unrestricted
   (`ShownRun` from the initial state, which implies `ValidRun`, the weaker condition the inductive proofs read). -/
   | validInputs
-  /-- Each clock line of a run keeps the time or moves it to no later than every waiting timer's deadline
-  (`TimelyRun`). -/
-  | timelyClock
   /-- Every step of a run takes place: none faults, none is refused (`TakenRun`). -/
   | taken
 
 def Assumption.text : Assumption → String
   | .validInputs => "ids the service made are used only after they appeared on an out line"
-  | .timelyClock => "each clock line keeps the time or moves it to no later than every waiting timer's deadline"
   | .taken => "no step of the run faults or is refused"
 
 /-- What the assumption says of the run from `s` on `xs`. -/
 def Assumption.Holds : Assumption → State v → List (Input v) → Prop
   | .validInputs => ShownRun T []
-  | .timelyClock => TimelyRun T
   | .taken => TakenRun T
+
+/-- The firing bounds the spec states, as a line's `assumes` names them: one per machine whose timers fire at most a
+bound late. The step refuses a clock line that breaks one (`NotEnabled.timerLate`), so every verdict on runs rests on
+them; a machine with no bound states nothing. -/
+def _root_.Tazuna.Ir.ServiceV.firingTexts (v : ServiceV) : List String :=
+  v.machines.filterMap fun m => match m.firing with
+    | .lateByAtMost b => some s!"machine {m.name} fires each timer at most {b} ms after its deadline"
+    | .noBound => none
 
 /-- What a search over the runs from the initial state assumes of them: search's and explore's unreached targets rest on it. -/
 def Assumption.ofRuns : List Assumption := [.validInputs, .taken]

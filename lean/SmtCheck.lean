@@ -1740,7 +1740,7 @@ def dueTimerE : Expr [] [] (.fn [Ty.timerCtx .int dueT recordsT] (Ty.option (Ty.
 def dueM : MachineV recordsT .int :=
   { name := "due", key := .int, state := dueT, instances := reactM.instances, initial := .inr (.inl ()),
     on := .closed (.lam (.ctor (vs := [[], [dueT]]) ⟨0, by decide⟩ .nil)), timer := .closed dueTimerE,
-    firing := .lateByAtMost 0, effect := .closed (startEffectOf dueT), invariants := .closed (.lam (.list .nil)) }
+    firing := .lateByAtMost 20, effect := .closed (startEffectOf dueT), invariants := .closed (.lam (.list .nil)) }
 
 def startSvc : ServiceV := { querySvc with name := "st", queries := [], machines := [startM] }
 
@@ -2142,7 +2142,8 @@ one request pending at wire id 2, next id 40, now 50; the line's time is 100 and
 in v10. Key 3 fires and key 7 stays due, though its deadline is earlier: the step is accepted, and the decoded pending
 table, next id and instance table must be the step's (key 3's request at 40); naming key 7 must not pass the
 comparison. A line at 90 that names key 3, not yet due, must be one whose timer the script does not find, and the step
-Invalid. -/
+Invalid. `due` fires at most 20 ms late, so the line at 100 keeps key 7's bound and one at 101 does not: the script
+must call it late, and the step refuse it. -/
 
 def clockFireSvc : ServiceV := { writeSvcOf dueM with name := "k", cascade := 2 }
 
@@ -2215,6 +2216,7 @@ def clockFireCheck (solver : Solver) : IO Bool := do
           | [⟨m, insts⟩] => view m insts
           | _ => []
         if r.outcome.summary != "accepted" then ok ← fail s!"the step says {r.outcome.summary}"
+        if !(o.timely.denote M).toBool then ok ← fail "the script calls the line at 100 late"
         if !(o.found.denote M).toBool then ok ← fail "the script does not find the timer"
         if sorted pend' != sorted r.state.pending || n' != r.state.nextId then
           ok ← fail s!"the model's pending table holds {sorted pend'} and next id {n'}, the step {sorted r.state.pending} and {r.state.nextId}"
@@ -2238,6 +2240,19 @@ def clockFireCheck (solver : Solver) : IO Bool := do
         if r.outcome.summary != "refused timerNotDue" then ok ← fail s!"at 90 the step says {r.outcome.summary}"
       | none => ok ← fail "the model does not decode"
     | a => ok ← fail s!"not due: {repr a}"
+  match clockFireScript 3 (goal 101) with
+  | .error m => ok ← fail m
+  | .ok (script, o) =>
+    match ← solver.run script with
+    | .sat vs =>
+      let M := modelOf vs
+      match (SymState.vars 0).decode M L (v := clockFireSvc) prelude clockShapes with
+      | some s =>
+        let r := step prelude clockFireSvc s (ring 101 3)
+        if (o.timely.denote M).toBool then ok ← fail "the script calls a line past key 7's bound timely"
+        if r.outcome.summary != "refused timerLate" then ok ← fail s!"at 101 the step says {r.outcome.summary}"
+      | none => ok ← fail "the model does not decode"
+    | a => ok ← fail s!"late: {repr a}"
   return ok
 
 /-! A list of effects where no effect kind exists, as a reaction of a service that requests nothing returns: the

@@ -614,10 +614,13 @@ theorem rel_faults {shs : List (PendingShape v.event)} {s : State v} {o : StepOu
       split at hrel
       · rename_i hfw
         split at hrel
-        · rename_i hfound
-          refine breaks_of_finished rfl ?_ hrel ho
-          simp only [StepOut.reached]
-          exact (holds_andT _ _).2 ⟨hfw, by simpa [Holds] using hfound⟩
+        · rename_i hti
+          split at hrel
+          · rename_i hfound
+            refine breaks_of_finished rfl ?_ hrel ho
+            simp only [StepOut.reached, ClockOut.taken]
+            exact (holds_andT _ _).2 ⟨hfw, (holds_andT _ _).2 ⟨hti, by simpa [Holds] using hfound⟩⟩
+          · subst hrel; cases ho
         · subst hrel; cases ho
       · subst hrel; cases ho
     | _ => cases hrel

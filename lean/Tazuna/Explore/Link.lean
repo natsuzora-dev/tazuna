@@ -13,9 +13,8 @@ open Tazuna.Ir Tazuna.Ir.Step
 variable {v : ServiceV}
 
 /-- Waiting triggers related by `R`, item by item, the times moved by its shift. -/
-def WatchRel (R : PBij) : Option (List (List (v.event.den0 × Int))) → Option (List (List (v.event.den0 × Int))) →
-    Prop :=
-  Option.Rel (Forall2 (Forall2 fun a b => Ty.rel0 R v.event a.1 b.1 ∧ R.point .ms a.2 b.2))
+def WatchRel (R : PBij) : List (List (v.event.den0 × Int)) → List (List (v.event.den0 × Int)) → Prop :=
+  Forall2 (Forall2 fun a b => Ty.rel0 R v.event a.1 b.1 ∧ R.point .ms a.2 b.2)
 
 /-- Nodes related by `R`: their states, their shown ids and their waiting triggers. -/
 structure NodeRen (R : Ren) (a b : Node v) : Prop where
@@ -31,17 +30,8 @@ variable {R : Ren}
 
 theorem nodeRen_inv {a b : Node v} (h : NodeRen R a b) : NodeRen R.inv b a := by
   refine ⟨stateRen_inv h.state, forall2_flip_imp (fun _ _ => IdV.rel_inv.1) h.shown, ?_⟩
-  have hw := h.watch
-  unfold WatchRel at hw ⊢
-  revert hw
-  generalize a.watch = wa
-  generalize b.watch = wb
-  intro hw
-  cases hw with
-  | none => exact .none
-  | some h =>
-    exact .some (forall2_flip_imp (fun _ _ => forall2_flip_imp (fun _ _ hp =>
-      ⟨Ty.rel0_inv.1 hp.1, PBij.point_inv.1 hp.2⟩)) h)
+  exact forall2_flip_imp (fun _ _ => forall2_flip_imp (fun _ _ hp =>
+    ⟨Ty.rel0_inv.1 hp.1, PBij.point_inv.1 hp.2⟩)) h.watch
 
 /-- Linked nodes are linked the other way round, by the inverse renaming. -/
 theorem Link.symm {a b : Node v} (h : Link a b) : Link b a :=
@@ -208,10 +198,9 @@ theorem ctrs_shown {x : IdV} (hx : x ∈ n.shown) (h : c ∈ ctrsIn .id x) : c �
   simp only [Node.ctrs, List.mem_append]
   exact .inr (List.mem_flatMap.2 ⟨x, hx, h⟩)
 
-theorem ctrs_watch {ws : List (List (v.event.den0 × Int))} (hw : n.watch = some ws) {trs : List (v.event.den0 × Int)}
-    (htrs : trs ∈ ws) {e : v.event.den0 × Int} (he : e ∈ trs) (h : c ∈ ctrsIn v.event e.1) : c ∈ n.ctrs := by
-  simp only [Node.ctrs, hw, List.mem_append, List.mem_flatMap, Option.map_some, Option.toList_some,
-    List.flatten_cons, List.flatten_nil, List.append_nil]
+theorem ctrs_watch {trs : List (v.event.den0 × Int)} (htrs : trs ∈ n.watch) {e : v.event.den0 × Int} (he : e ∈ trs)
+    (h : c ∈ ctrsIn v.event e.1) : c ∈ n.ctrs := by
+  simp only [Node.ctrs, List.mem_append, List.mem_flatMap]
   exact .inl (.inr ⟨trs, htrs, e, he, h⟩)
 
 end Ctrs
@@ -276,20 +265,13 @@ theorem key_link {P : List AnySite} {E : List AnyEffectSite} {T : List TypeDecl}
     rw [renameBelow_from, renameBelow_from, hws]
   · exact forall2_of_map_eq2 hshown fun x hx y hy e =>
       keyBy_read hR hsh .id rfl x y (fun c h => hA c (ctrs_shown hx h)) (fun c h => hB c (ctrs_shown hy h)) e
-  · revert hwatch
-    cases hwa' : a.watch <;> cases hwb' : b.watch <;> intro hwatch
-    · exact .none
-    · simp at hwatch
-    · simp at hwatch
-    · rename_i ws ws'
-      simp only [Erl.list.injEq] at hwatch
-      refine .some (forall2_of_map_eq2 hwatch fun trs htrs trs' htrs' e => forall2_of_map_eq2 (Erl.list.inj e)
-        fun x hx y hy e' => ?_)
-      simp only [Erl.tuple.injEq, List.cons.injEq, Erl.int.injEq, and_true] at e'
-      refine ⟨keyBy_read hR hsh v.event hcmp.2 _ _ (fun c h => hA c (ctrs_watch hwa' htrs hx h))
-        (fun c h => hB c (ctrs_watch hwb' htrs' hy h)) e'.1, ?_⟩
-      show R.ctr.point .ms x.2 y.2
-      simp only [PBij.point, hsh]
-      omega
+  · refine forall2_of_map_eq2 hwatch fun trs htrs trs' htrs' e => forall2_of_map_eq2 (Erl.list.inj e)
+      fun x hx y hy e' => ?_
+    simp only [Erl.tuple.injEq, List.cons.injEq, Erl.int.injEq, and_true] at e'
+    refine ⟨keyBy_read hR hsh v.event hcmp.2 _ _ (fun c h => hA c (ctrs_watch htrs hx h))
+      (fun c h => hB c (ctrs_watch htrs' hy h)) e'.1, ?_⟩
+    show R.ctr.point .ms x.2 y.2
+    simp only [PBij.point, hsh]
+    omega
 
 end Tazuna.Explore

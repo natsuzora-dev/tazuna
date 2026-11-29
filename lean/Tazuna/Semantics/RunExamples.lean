@@ -4,7 +4,7 @@ import Tazuna.Semantics.Valid
 import Tazuna.Semantics.GenTarget
 
 /-! Examples of what runs mean beyond one step, on hand-written steps and on runs of the example service `sum`:
-responses, the timely-clock assumption, and the behavior targets. -/
+responses, timer firing bounds, and the behavior targets. -/
 
 namespace Tazuna.Ir.RunExamples
 
@@ -51,14 +51,22 @@ def at_ (t : Int) (evs : List Int) : Moment .int := ⟨t, evs⟩
 -- is not.
 #guard (resp 5 99).violatedBy prelude s0 [cmd 1 5, .clock 11 none]
 #guard !(resp 5 99).violatedBy prelude s0 [cmd 1 5, .clock 10 none]
--- After `add 5` and `add 1`, the machine waits for its timer due at 10: a clock line at 10 is timely, one at 11 is not.
-#guard Step.timely (after s0 [cmd 1 5, cmd 1 1]) 10
-#guard !Step.timely (after s0 [cmd 1 5, cmd 1 1]) 11
--- Once a clock line has come past that timer, it is overdue: the clock line that keeps the time and fires it is timely,
--- so time can go on after it; a clock line that moves time further first is not.
-#guard Step.timelyAt (after s0 [cmd 1 5, cmd 1 1, .clock 11 none]) (ring 11)
-#guard !Step.timely (after s0 [cmd 1 5, cmd 1 1, .clock 11 none]) 12
-#guard decide (Step.TimelyRun prelude (after s0 [cmd 1 5, cmd 1 1, .clock 11 none]) [ring 11, .clock 30 none])
+-- After `add 5` and `add 1`, the machine waits for its timer due at 10 and fires at most 2 ms late: a clock line at 12
+-- is timely, one at 13 is not.
+#guard Step.timely (after s0 [cmd 1 5, cmd 1 1]) 12
+#guard !Step.timely (after s0 [cmd 1 5, cmd 1 1]) 13
+-- In a state already past that bound (no run on timely clock lines reaches it, but a timer can start overdue), the
+-- clock line that keeps the time and fires the timer is timely, so time can go on after it; one that moves time
+-- further first is refused.
+def overdue : State svc := { after s0 [cmd 1 5, cmd 1 1] with now := 20 }
+#guard Step.timelyAt overdue (ring 20)
+#guard summary overdue (ring 20) == "accepted"
+#guard summary overdue (wait 21) == "refused timerLate"
+#guard summary (after overdue [ring 20]) (wait 30) == "accepted"
+-- A machine with no bound lets time pass its waiting timer.
+def lax : ServiceV := { svc with machines := [{ watch with firing := .noBound }] }
+#guard StepExamples.last lax [.command ⟨0, by decide⟩ (1 : Int) (5 : Int), .command ⟨0, by decide⟩ (1 : Int) (1 : Int),
+  .clock 100 none] == "accepted"
 
 /-- `sum`'s rule names: `add` names `small`; `total` names none. -/
 def rules : RuleNames := fun n => if n == "add" then ["small"] else []

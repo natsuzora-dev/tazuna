@@ -116,6 +116,9 @@ inductive NotEnabled where
   | clockBackwards
   /-- A clock line that names a timer not due at its time: the instance has no timer, or a later deadline. -/
   | timerNotDue
+  /-- A clock line that moves time past a waiting timer's deadline plus its machine's `late_by_at_most` bound: the
+  timer would fire later than the spec says it does (`Step.timely`). -/
+  | timerLate
 deriving DecidableEq, Hashable
 
 /-- Why an own effect's target does not accept it: the service's own command or query refuses it as a request
@@ -167,6 +170,7 @@ def Outcome.summary : Outcome → String
   | .refused (.answerBreaks rs) => s!"refused answerBreaks {rs}"
   | .refused .clockBackwards => "refused clockBackwards"
   | .refused .timerNotDue => "refused timerNotDue"
+  | .refused .timerLate => "refused timerLate"
   | .fault (.invariant bs) => s!"fault invariant {bs.map InvariantRule.text}"
   | .fault (.ensures c ns) => s!"fault ensures {c} {ns}"
   | .fault .cascadeLimit => "fault cascadeLimit"
@@ -454,6 +458,37 @@ def fireSel {r e : Ty} (records : r.den0) (now : Int) :
     (fireOne _ records now k insts).bind fun x =>
       (fireSel records now ks rest).map fun y => (.cons x.1 y.1, x.2 ++ y.2)
 
+/-- Whether a clock moving from `now` to `time` keeps a timer whose latest firing time is `d`: it keeps the time, or
+moves it to `d` at the latest. A clock line that keeps the time can still fire a timer already past `d`. -/
+abbrev Stays (now time d : Int) : Prop := time ≤ d ∨ time = now
+
+/-- Whether a clock line at `time` keeps every waiting timer's firing bound: for each machine that fires at most `b`
+late, `time = now ∨ time ≤ d + b` for each of its timers waiting with the deadline `d` (`Stays`); a machine with no
+bound asks nothing. Real Time is Really Simple (Lamport) states timeliness the same way, as a bound the spec writes
+on how far `now` may pass a deadline. -/
+def timely (s : State v) (time : Int) : Bool :=
+  s.machines.toSigma.all fun ⟨m, insts⟩ => match m.firing with
+    | .lateByAtMost b => insts.all fun i => match timerOf s.records i with
+      | some (d, _) => decide (Stays s.now time (d + b))
+      | none => true
+    | .noBound => true
+
+/-- Whether the input is timely at `s` (`timely` for a clock line); other inputs ask nothing. -/
+def timelyAt (s : State v) : Input v → Bool
+  | .clock time _ => timely s time
+  | _ => true
+
+/-- Why a clock line to `time` is refused before any timer fires: it moves time back, or it is not `timely`. -/
+def clockRefusal (s : State v) (time : Int) : Option NotEnabled :=
+  if time < s.now then some .clockBackwards else if timely s time then none else some .timerLate
+
+theorem clockRefusal_none {s : State v} {time : Int} :
+    clockRefusal s time = none ↔ ¬ time < s.now ∧ timely s time = true := by
+  unfold clockRefusal
+  by_cases h : time < s.now
+  · simp [h]
+  · cases timely s time <;> simp [h]
+
 /-- Fires the timer a clock line names, if any. A timer is read off the records and the instance's state, so one whose
 deadline a step left in the past is due at every later clock line until one names it. None where the instance the
 line names has no timer due at the state's time. -/
@@ -491,7 +526,9 @@ def step (T : List TypeDecl) (v : ServiceV) (s : State v) : Input v → Result v
           finish T s (applyEvents T { state := s' } (p.request.onAnswer.fn (h ▸ value, ()))) .accepted
   | .event i value => finish T s (applyEvents T { state := s } [(v.subscribes.get i).wrap.fn (value, ())]) .accepted
   | .clock time t =>
-    if time < s.now then ⟨s, .refused .clockBackwards, [], []⟩ else
+    match clockRefusal s time with
+    | some why => ⟨s, .refused why, [], []⟩
+    | none =>
     match fire { s with now := time } t with
     | none => ⟨s, .refused .timerNotDue, [], []⟩
     | some (s', effs) => finish T s (start { state := s' } effs) .accepted
@@ -516,7 +553,7 @@ inductive Begins (s : State v) : Input v → Acc v → Prop
   | event (i : Fin v.subscribes.length) (value : (v.subscribes.get i).event.den0) (a : Acc v) :
       applyEvents T { state := s } [(v.subscribes.get i).wrap.fn (value, ())] = .ok a → Begins s (.event i value) a
   | clock (time : Int) (t : Option (TimerRef v)) (s' : State v) (effs : List (Sender × EffectV v.event)) (a : Acc v) :
-      ¬ time < s.now → fire { s with now := time } t = some (s', effs) → start { state := s' } effs = .ok a →
+      clockRefusal s time = none → fire { s with now := time } t = some (s', effs) → start { state := s' } effs = .ok a →
       Begins s (.clock time t) a
 
 end Step

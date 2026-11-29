@@ -1,9 +1,9 @@
 {"assumes":[],"kind":"Prove.proved","service":"counter","step":"init","target":{"rule":"not negative","tag":"invariant"}}
-{"assumes":["ids the service made are used only after they appeared on an out line","each clock line keeps the time or moves it to no later than every waiting timer's deadline"],"kind":"Prove.proved","service":"counter","step":"command add","target":{"response":"an add shows its own amount","tag":"response"}}
+{"assumes":["ids the service made are used only after they appeared on an out line"],"kind":"Prove.proved","service":"counter","step":"command add","target":{"response":"an add shows its own amount","tag":"response"}}
 {"assumes":["ids the service made are used only after they appeared on an out line"],"kind":"Prove.proved","service":"counter","step":"command add","target":{"rule":"not negative","tag":"invariant"}}
 {"assumes":["ids the service made are used only after they appeared on an out line"],"kind":"Prove.proved","service":"counter","step":"command add","target":{"command":"add","rule":"grows","tag":"ensures"}}
 {"assumes":["ids the service made are used only after they appeared on an out line"],"kind":"Prove.proved","service":"counter","step":"command add","target":{"tag":"cascade"}}
-{"assumes":["ids the service made are used only after they appeared on an out line","each clock line keeps the time or moves it to no later than every waiting timer's deadline"],"kind":"Prove.proved","service":"counter","step":"clock","target":{"response":"an add shows its own amount","tag":"response"}}
+{"assumes":["ids the service made are used only after they appeared on an out line"],"kind":"Prove.proved","service":"counter","step":"clock","target":{"response":"an add shows its own amount","tag":"response"}}
 {"assumes":["ids the service made are used only after they appeared on an out line"],"kind":"Prove.proved","service":"counter","step":"clock","target":{"rule":"not negative","tag":"invariant"}}
 {"assumes":["ids the service made are used only after they appeared on an out line"],"kind":"Prove.proved","service":"counter","step":"clock","target":{"tag":"cascade"}}
 {"assumes":["ids the service made are used only after they appeared on an out line"],"kind":"Prove.proved","service":"marks","step":"command go","target":{"request":"mark","tag":"effect"}}

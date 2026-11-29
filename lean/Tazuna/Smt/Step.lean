@@ -151,8 +151,10 @@ def StepOut.Rel (shs : List (PendingShape v.event)) (s : State v) :
   | .event o, .event .., r => Finished M L T shs o.finish s { state := s } .accepted r
   | .clock o, .clock time _, r =>
     if (o.forward.denote M).toBool then
-      if (o.found.denote M).toBool then Finished M L T shs o.finish s { state := { s with now := time } } .accepted r
-      else r = ⟨s, .refused .timerNotDue, [], []⟩
+      if (o.timely.denote M).toBool then
+        if (o.found.denote M).toBool then Finished M L T shs o.finish s { state := { s with now := time } } .accepted r
+        else r = ⟨s, .refused .timerNotDue, [], []⟩
+      else r = ⟨s, .refused .timerLate, [], []⟩
     else r = ⟨s, .refused .clockBackwards, [], []⟩
   | _, _, _ => False
 
@@ -265,7 +267,7 @@ theorem step_encode {P : List AnySite} {E : List AnyEffectSite} {v : ServiceV} (
       (fun _ _ _ hf h => liveJ_clock chk.reach _ _ hf h) hcl hcs
     refine ⟨ex.1, ex.2.1, fun hcond a hb => ?_⟩
     cases hb with
-    | clock _ _ s' effs _ hlt hf h => exact ex.2.2 hcond hlt s' effs hf a h
+    | clock _ _ s' effs _ hcr hf h => exact ex.2.2 hcond (Step.clockRefusal_none.1 hcr).1 s' effs hf a h
 
 
 /-- The cascade a step of a kind starts keeps what the kind's encoding reads of it (`SymInput.LiveJ`): its own effects

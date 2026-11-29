@@ -15,14 +15,14 @@ step, from a state of the right shape whose invariants hold, does one of three t
   moves later);
 * is a timely clock line that moves the time past `d` while the item of `tr` is open with the deadline `d` (the
   clock cannot pass a deadline that waits; `Step.Stays`, as `ResponseV.Keeps.clock` reads it). A timely clock line
-  keeps the time or comes to every waiting timer's deadline at the latest (`Step.timely`), so a clock line that keeps
-  the time to fire an overdue timer is one, and the run goes on after it.
+  keeps the time or comes to each waiting timer's deadline plus its machine's firing bound at the latest
+  (`Step.timely`); the step refuses any other, so it moves no time.
 
 `tr` is a free variable after the state's and the input's: a question speaks of every trigger value at once. The
 last two are asked only where every machine's `instances` fits at the records, so the instance shape holds in full; a
 step within the slots leaves records where it does (`Ended.fits`), and they are needed only after the trigger's step.
-Where every kind's question has no model, no run on valid inputs with timely clock lines violates the response,
-whatever its length (`response_scoped`, `response_holds`). -/
+Where every kind's question has no model, no run on valid inputs violates the response, whatever its length
+(`response_scoped`, `response_holds`). -/
 
 namespace Tazuna.Smt
 
@@ -59,13 +59,12 @@ def kindHitsT (pred : Term → Except Refusal (Term × Term)) (out : StepOut v) 
 section
 variable (L : Layout)
 
-/-- A clock line at `time` from `S` is timely: it keeps the time, or no timer is due at `time - 1`, where every
-`timer` fits. Other kinds ask nothing. -/
+/-- A clock line at `time` from `S` is timely (`timelyT`), where every `timer` fits. Other kinds ask nothing. -/
 def kindTimelyT (S : SymState v) : SymInput v (shapes v) n → Except Refusal Term
   | .clock time _ => do
     let (tmss, ct) ← timersAll L v.machines S.machines S.records
-    let dues ← dueAll L v.machines S.machines tmss (.sub time (.int 1))
-    pure (andT ct (.or (.eq time S.now) (.not (minDueT dues).1)))
+    let lates ← lateAll L v.machines S.machines tmss time
+    pure (andT ct (timelyT S.now time lates))
   | _ => pure tt
 
 end
@@ -212,26 +211,6 @@ theorem kindHitsT_iff {pred : Term → Except Refusal (Term × Term)} {p : v.eve
     rw [hnil]
     simp [tt, ff, Holds, Term.denote, Val.toBool]
 
-theorem holds_eq_of {M : Model} {a b : Term} {x y : Int} (ha : a.denote M = .int x) (hb : b.denote M = .int y) :
-    Holds M (.eq a b) ↔ x = y := by
-  show (Val.beq _ _ : Bool) = true ↔ _
-  simp [ha, hb, Val.beq]
-
-theorem timely_iff_dues (s : State v) (time : Int) :
-    Step.timely s time = true ↔ time = s.now ∨ Step.dues s.records s.machines.toSigma (time - 1) = [] := by
-  by_cases hn : time = s.now
-  · simp only [hn, true_or, iff_true, Step.timely, List.all_eq_true]
-    intro _ _ i _
-    cases Step.timerOf s.records i with
-    | none => rfl
-    | some p => simp
-  simp only [hn, false_or, Step.timely, Step.dues, List.all_eq_true, List.flatMap_eq_nil_iff,
-    List.filterMap_eq_nil_iff]
-  refine forall_congr' fun ⟨m, insts⟩ => imp_congr_right fun _ => forall_congr' fun i => imp_congr_right fun _ => ?_
-  cases Step.timerOf s.records i with
-  | none => simp
-  | some p => obtain ⟨d, _⟩ := p; simp [hn]; omega
-
 theorem kindTimelyT_iff {hc : v.caller.isData = true} {S : SymState v} {s : State v}
     (hR : StateRel M L T (shapes v) S s) {inp : SymInput v (shapes v) n} {x : Input v} (hx : inp.decode M L hc = some x)
     {t : Term} (henc : kindTimelyT L S inp = .ok t) :
@@ -240,20 +219,12 @@ theorem kindTimelyT_iff {hc : v.caller.isData = true} {S : SymState v} {s : Stat
   | clock tm timer =>
     obtain ⟨time, t, rfl, htm, -⟩ := decode_clock hx
     obtain ⟨⟨tmss, ct⟩, h0, henc⟩ := bind_ok.1 henc
-    obtain ⟨dues, h1, henc⟩ := bind_ok.1 henc
+    obtain ⟨lates, h1, henc⟩ := bind_ok.1 henc
     cases pure_ok.1 henc
     have ET := timersAll_encode (T := T) s.records hR.records v.machines S.machines s.machines hR.machines h0
-    show Holds M (andT ct (Term.or _ (Term.not _))) ↔ timersFit L.count s.records s.machines ∧ Step.timely s time = true
+    show Holds M (andT ct (timelyT S.now tm lates)) ↔ timersFit L.count s.records s.machines ∧ Step.timely s time = true
     rw [holds_andT, ET.1]
-    refine and_congr_right fun htf => ?_
-    have hnow : (Term.sub tm (.int 1)).denote M = .int (time - 1) := by simp [Term.denote, htm, Val.toInt]
-    obtain ⟨os, hF, hP⟩ := dueAll_rel (T := T) s.records hnow v.machines S.machines s.machines hR.machines
-      (ET.2 (ET.1.2 htf)) h1
-    obtain ⟨hhas, -⟩ := minDue_den hF
-    rw [min?_perm hP] at hhas
-    rw [holds_or, holds_not, timely_iff_dues]
-    rw [holds_eq_of htm hR.now]
-    simp only [Holds, hhas, Val.toBool, Option.isSome_iff_ne_none, ne_eq, List.min?_eq_none_iff, Decidable.not_not]
+    exact and_congr_right fun htf => timelyT_holds hR htm h0 (ET.1.2 htf) h1
   | command i a b =>
     obtain ⟨_, _, rfl, -⟩ := decode_command hx; cases pure_ok.1 henc
     exact iff_of_true holds_tt ⟨trivial, rfl⟩
@@ -320,7 +291,7 @@ theorem kindTimelyT_sound {L : Layout} {P : List AnySite} {ds : List (String × 
     (hm : ∀ m ∈ v.machines, MachineGot L m ∧ MachineCodes L P ds H m) (S : SymState v) :
     (inp : SymInput v (shapes v) n) → Sound (fun _ => True) (kindTimelyT L S inp)
   | .clock _ _ => sound_bind (timersAll_sound hL _ hm _ _) fun _ _ =>
-      sound_bind (dueAll_sound hL _ (fun m h => (hm m h).1) _ _ _) fun _ _ => trivial
+      sound_bind (lateAll_sound hL _ (fun m h => (hm m h).1) _ _ _) fun _ _ => trivial
   | .command .. | .query .. | .answer .. | .unmatched .. | .event .. => trivial
 
 /-! The response question. -/
@@ -366,7 +337,7 @@ def lateOpenAt (out : StepOut v) (records now ev : Term) : Except Refusal (Term 
 
 /-- The response's goal for one input kind's step from `S` on `inp`, with the trigger variable `tr`, in two parts:
 the step opens a trigger late; the step closes or delays the item of `tr`, or is a timely clock line that moves the
-time past its deadline (not `Step.Stays`). Both read only accepted steps. The last term is the condition that the
+time past its deadline (not `Step.Stays`), which the step takes. Both read only accepted steps. The last term is the condition that the
 response's functions are exact there. -/
 def respGoalT {shs : List (PendingShape v.event)} {n : Nat} (S : SymState v) (inp : SymInput v shs n) (out : StepOut v)
     (tr : Term) : Except Refusal (Term × Term × Term) := do
@@ -554,10 +525,13 @@ theorem rel_reached {n : Nat} {hc : v.caller.isData = true} {inp : SymInput v (s
       split at hrel
       · rename_i hfw
         split at hrel
-        · rename_i hfd
-          refine ⟨_, rfl, ?_, _, _, by exact htm, hrel⟩
-          simp only [StepOut.reached, holds_andT]
-          exact ⟨hfw, hfd⟩
+        · rename_i hti
+          split at hrel
+          · rename_i hfd
+            refine ⟨_, rfl, ?_, _, _, by exact htm, hrel⟩
+            simp only [StepOut.reached, ClockOut.taken, holds_andT]
+            exact ⟨hfw, hti, hfd⟩
+          · subst hrel; cases hacc
         · subst hrel; cases hacc
       · subst hrel; cases hacc
     | _ => simp only [StepOut.Rel] at hrel
@@ -667,7 +641,9 @@ theorem rel_quiet {n : Nat} {hc : v.caller.isData = true} {inp : SymInput v (sha
       simp only [StepOut.Rel] at hrel
       split at hrel
       · split at hrel
-        · exact fin rfl hrel hna
+        · split at hrel
+          · exact fin rfl hrel hna
+          · subst hrel; exact ⟨rfl, rfl⟩
         · subst hrel; exact ⟨rfl, rfl⟩
       · subst hrel; exact ⟨rfl, rfl⟩
     | _ => simp only [StepOut.Rel] at hrel
@@ -696,7 +672,9 @@ theorem clockFits_of {s : State v} {x : Input v} (hst : stepFits L.count T (shap
   | clock time t =>
     have hle : s.now ≤ time := by
       refine Classical.byContradiction fun hlt => ?_
-      simp only [step, show time < s.now by omega, ite_true] at hacc
+      have hcr : Step.clockRefusal s time = some .clockBackwards := by
+        unfold Step.clockRefusal; simp [show time < s.now by omega]
+      simp only [step, hcr] at hacc
       cases hacc
     exact (hst hle).1.1
   | _ => trivial
@@ -1000,8 +978,7 @@ theorem state_keeps (chk : Checked P E T v) (senv : StepEnv L (shapes v)) {resp 
       step T v s x = ⟨s, .refused .unmatched, [], []⟩)
     (hfit : StepFits L T P v s x ∨ ∀ inp ∈ stepInputs v (shapes v) senv.nT (stateWidth v), BoundUnsat L T P v senv inp)
     (hrf : (∀ tr, (embedV L v.event (Ty.up _ v.event_data tr)).isSome → RespFits L T resp s x tr) ∨
-      ∀ inp ∈ stepInputs v (shapes v) senv.nT (stateWidth v), RespBoundUnsat L T P senv resp inp)
-    (htime : Step.timelyAt s x = true) :
+      ∀ inp ∈ stepInputs v (shapes v) senv.nT (stateWidth v), RespBoundUnsat L T P senv resp inp) :
     resp.Keeps T (instFitsAt L.count v.machines) (fun tr => (embedV L v.event (Ty.up _ v.event_data tr)).isSome)
       s x := by
   have hevE : v.event.embeddable = true := (stateTys_iff.1 chk.stateTys).2.2.2.2.1.1
@@ -1016,6 +993,10 @@ theorem state_keeps (chk : Checked P E T v) (senv : StepEnv L (shapes v)) {resp 
     rcases h with h | h
     · exact h
     · exact absurd hq h
+  by_cases htime : Step.timelyAt s x = true
+  case neg =>
+    obtain ⟨why, hw⟩ := Step.step_untimely T (Bool.eq_false_iff.2 htime)
+    exact quiet (by rw [hw]; simp) (by rw [hw]) (by rw [hw])
   by_cases hxs : (inputVals L chk.callerData x).isSome
   case neg =>
     have hu := hx.resolve_left hxs
@@ -1129,29 +1110,29 @@ theorem eachStep_keeps (chk : Checked P E T v) (he : v.Equivariant) (senv : Step
     {resp : ResponseV v.records v.event}
     (hl : ∀ inp ∈ stepInputs v (shapes v) senv.nT (stateWidth v), RespLine L T P senv resp inp) :
     (xs : List (Input v)) → (s : State v) → Step.Inv P s → Step.StateSupp s → Step.invariants s = [] →
-    Step.KeysOk T s → Step.ValidRun T s xs → Step.TimelyRun T s xs →
+    Step.KeysOk T s → Step.ValidRun T s xs →
     Step.EachStep T (RespScope L T P senv chk.callerData resp) s xs →
     Step.EachStep T (resp.Keeps T (instFitsAt L.count v.machines)
       (fun tr => (embedV L v.event (Ty.up _ v.event_data tr)).isSome)) s xs
-  | [], _, _, _, _, _, _, _, _ => trivial
-  | x :: xs, s, hinv, hsupp, hheld, hkeys, ⟨hx, hxs⟩, ⟨ht, hts⟩, ⟨⟨hW, hin, hfit, hrf⟩, hsc⟩ =>
-    ⟨state_keeps chk senv hl hinv hsupp hheld hkeys hW hin hfit hrf ht,
+  | [], _, _, _, _, _, _, _ => trivial
+  | x :: xs, s, hinv, hsupp, hheld, hkeys, ⟨hx, hxs⟩, ⟨⟨hW, hin, hfit, hrf⟩, hsc⟩ =>
+    ⟨state_keeps chk senv hl hinv hsupp hheld hkeys hW hin hfit hrf,
       eachStep_keeps chk he senv hl xs _ (step_inv T chk.reach s hinv x) (Step.step_supp T he hsupp hinv.below x hx)
-        (step_invariants T s x hheld) (step_keys T s hkeys x) hxs hts hsc⟩
+        (step_invariants T s x hheld) (step_keys T s hkeys x) hxs hsc⟩
 
 /-- A response within the bounds: where every input kind's response target question is unsat, no run on valid inputs
-with timely clock lines from an initial state whose invariants hold violates the response, as long as every step of
-the run stays within the slots (`RespScope`). -/
+from an initial state whose invariants hold violates the response, as long as every step of the run stays within the
+slots (`RespScope`). A clock line past a firing bound is refused, so it moves no time. -/
 theorem response_scoped (chk : Checked P E T v) (he : v.Equivariant) (senv : StepEnv L (shapes v))
     {resp : ResponseV v.records v.event}
     (hl : ∀ inp ∈ stepInputs v (shapes v) senv.nT (stateWidth v), RespLine L T P senv resp inp)
     (hinit : Step.invariants (Step.State.init v) = []) (xs : List (Input v))
-    (hvalid : Step.ValidRun T (Step.State.init v) xs) (htimely : Step.TimelyRun T (Step.State.init v) xs)
+    (hvalid : Step.ValidRun T (Step.State.init v) xs)
     (hscope : Step.EachStep T (RespScope L T P senv chk.callerData resp) (Step.State.init v) xs) :
     ¬ resp.Violated ((run T v (Step.State.init v) xs).2.map Result.moment) := by
   have hord : ∀ m ∈ v.machines, m.key.ordered T = true := fun m hm => (chk.keys m hm).2
   exact not_violated T resp _ _ xs _ (eachStep_keeps chk he senv hl xs _ Step.init_inv (Step.init_supp he) hinit
-    (Step.init_keys T hord chk.idle) hvalid htimely hscope)
+    (Step.init_keys T hord chk.idle) hvalid hscope)
 
 /-- Every step of a run stays within the slots where every input kind's bound question and response bound question
 are unsat, every input fits and the state the run starts from is within them. -/
@@ -1170,20 +1151,19 @@ theorem scope_of_bounds (chk : Checked P E T v) (he : v.Equivariant) (senv : Ste
         hxs⟩
 
 /-- A response proved by induction over steps (Prove.proved): where every input kind's response questions and bound
-question are unsat and the initial state and every value an input can carry fit the slots, no run on valid inputs with
-timely clock lines from an initial state whose invariants hold violates the response, at any length. -/
+question are unsat and the initial state and every value an input can carry fit the slots, no run on valid inputs from
+an initial state whose invariants hold violates the response, at any length. -/
 theorem response_holds (chk : Checked P E T v) (he : v.Equivariant) (senv : StepEnv L (shapes v))
     {resp : ResponseV v.records v.event}
     (hl : ∀ inp ∈ stepInputs v (shapes v) senv.nT (stateWidth v), RespLine L T P senv resp inp)
     (hrb : ∀ inp ∈ stepInputs v (shapes v) senv.nT (stateWidth v), RespBoundUnsat L T P senv resp inp)
     (hb : ∀ inp ∈ stepInputs v (shapes v) senv.nT (stateWidth v), BoundUnsat L T P v senv inp)
     (hinit : Step.invariants (Step.State.init v) = []) (h0 : initFits L v = true) (hin : inputsFit L v = true)
-    (xs : List (Input v)) (hvalid : Step.ValidRun T (Step.State.init v) xs)
-    (htimely : Step.TimelyRun T (Step.State.init v) xs) :
+    (xs : List (Input v)) (hvalid : Step.ValidRun T (Step.State.init v) xs) :
     ¬ resp.Violated ((run T v (Step.State.init v) xs).2.map Result.moment) := by
   have hord : ∀ m ∈ v.machines, m.key.ordered T = true := fun m hm => (chk.keys m hm).2
   exact not_violated T resp _ _ xs _ (eachStep_keeps chk he senv hl xs _ Step.init_inv (Step.init_supp he) hinit
-    (Step.init_keys T hord chk.idle) hvalid htimely (scope_of_bounds chk he senv hin hb hrb xs _ Step.init_inv
+    (Step.init_keys T hord chk.idle) hvalid (scope_of_bounds chk he senv hin hb hrb xs _ Step.init_inv
       (Step.init_supp he) hinit (Step.init_keys T hord chk.idle) (within_init h0) hvalid))
 
 end

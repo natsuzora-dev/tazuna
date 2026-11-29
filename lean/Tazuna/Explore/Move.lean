@@ -413,6 +413,33 @@ theorem timers_rel {records records' : v.records.den0} (hrec : Ty.rel0 R.ctr v.r
     | none => exact .none
     | some hxy => exact .some hxy.1
 
+theorem bounds_rel {records records' : v.records.den0} (hrec : Ty.rel0 R.ctr v.records records records') :
+    {ms : List (MachineV v.records v.event)} → (∀ m ∈ ms, m.Equi) → {l l' : Machines ms} → Machines.Ren R.ctr l l' →
+    Forall2 (R.ctr.point .ms)
+      (l.toSigma.flatMap fun ⟨m, insts⟩ => match m.firing with
+        | .lateByAtMost b => insts.filterMap fun i => (timerOf records i).map (·.1 + b)
+        | .noBound => [])
+      (l'.toSigma.flatMap fun ⟨m, insts⟩ => match m.firing with
+        | .lateByAtMost b => insts.filterMap fun i => (timerOf records' i).map (·.1 + b)
+        | .noBound => [])
+  | [], _, .nil, .nil, _ => trivial
+  | m :: _, hms, .cons _ _, .cons _ _, h => by
+    simp only [PerMachine.toSigma_cons, List.flatMap_cons]
+    refine forall2_append ?_ (bounds_rel hrec (fun m' h' => hms m' (List.mem_cons_of_mem _ h')) h.2)
+    cases hf : m.firing with
+    | noBound => trivial
+    | lateByAtMost b =>
+      refine forall2_filterMap (fun i i' hi => ?_) h.1
+      have ht := timerAt_rel (hms m List.mem_cons_self) hrec hi.1 hi.2
+      unfold timerOf
+      revert ht
+      generalize m.timerAt records i.key i.state = x
+      generalize m.timerAt records' i'.key i'.state = y
+      intro ht
+      cases ht with
+      | none => exact .none
+      | some hxy => exact .some (point_add hxy.1 b)
+
 theorem eraseDups_sort_rel {P : PBij} {l l' : List Int} (h : Forall2 (P.point .ms) l l') :
     Forall2 (P.point .ms) ((l.mergeSort (· ≤ ·)).eraseDups) ((l'.mergeSort (· ≤ ·)).eraseDups) :=
   forall2_eraseDups (fun _ _ _ _ ha hb => PBij.point_beq ha hb) _ _
@@ -425,24 +452,20 @@ theorem clockTimes_rel (ho : Ordered T v) (sc : ScopeV) {a b : Node v} (h : Node
   have hnow := h.state.2.2.2.1
   unfold clockTimes
   simp only
-  refine eraseDups_sort_rel (forall2_map2 (fun x y hxy => ?_) (forall2_append
+  refine eraseDups_sort_rel (forall2_map2 (fun x y hxy => ?_) (forall2_append (forall2_append
     (forall2_map2 (fun w w' (e : w = w') => by subst e; exact point_add hnow w)
       (forall2_refl_of sc.waits fun _ _ => rfl))
     (forall2_flatMap2 (f := fun d => [d, d + 1]) (g := fun d => [d, d + 1])
       (fun x y hxy => ⟨hxy, point_add hxy 1, trivial⟩) (forall2_append
-      (timers_rel h.state.1 ho.equi.machines h.state.2.1) ?_))))
+      (timers_rel h.state.1 ho.equi.machines h.state.2.1) ?_)))
+    (bounds_rel h.state.1 ho.equi.machines h.state.2.1)))
   · have e1 := PBij.point_ms_eq hnow
     have e2 := PBij.point_ms_eq hxy
     exact PBij.point_ms_of (by rw [e1, e2]; omega)
-  · have hw := h.watch
-    revert hw
-    cases a.watch <;> cases b.watch <;> intro hw <;> cases hw
-    · trivial
-    · rename_i ws ws' hws
-      refine forall2_flatMap2 (fun x y hxy => ?_) (forall2_zip_same v.responses hws)
-      obtain ⟨hr, htrs⟩ := hxy
-      rw [hr]
-      exact forall2_map2 (fun e e' he => point_add he.2 _) htrs
+  · refine forall2_flatMap2 (fun x y hxy => ?_) (forall2_zip_same v.responses h.watch)
+    obtain ⟨hr, htrs⟩ := hxy
+    rw [hr]
+    exact forall2_map2 (fun e e' he => point_add he.2 _) htrs
 
 end Nodes
 
@@ -587,45 +610,6 @@ theorem classes_rel {x x' : Input v} (hx : Input.Ren R x x') {r r' : Result v} (
     | (cases ‹Inadmissible› <;> rfl)
     | (rename_i h _ _ _ _ _ _ _; simp only [answerClasses, variantOf_rel h])
 
-theorem timely_rel {s s' : State v} (hs : StateRen R s s') {t t' : Int} (ht : R.ctr.point .ms t t')
-    (hms : ∀ m ∈ v.machines, m.Equi) : timely s t = timely s' t' := by
-  unfold timely
-  have key : ∀ {ms : List (MachineV v.records v.event)}, (∀ m ∈ ms, m.Equi) → ∀ {l l' : Machines ms},
-      Machines.Ren R.ctr l l' →
-      (l.toSigma.all fun ⟨_, insts⟩ => insts.all fun i => match timerOf s.records i with
-        | some (d, _) => decide (Stays s.now t d) | none => true) =
-      (l'.toSigma.all fun ⟨_, insts⟩ => insts.all fun i => match timerOf s'.records i with
-        | some (d, _) => decide (Stays s'.now t' d) | none => true) := by
-    intro ms hms l l' hl
-    induction ms with
-    | nil => cases l; cases l'; rfl
-    | cons m ms ih =>
-      cases l with
-      | cons x xs => cases l' with
-        | cons y ys =>
-          simp only [PerMachine.toSigma_cons, List.all_cons]
-          rw [ih (fun m' h' => hms m' (List.mem_cons_of_mem _ h')) hl.2]
-          congr 1
-          refine forall2_all_eq (fun i i' hi => ?_) hl.1
-          have htm := timerAt_rel (hms m List.mem_cons_self) hs.1 hi.1 hi.2
-          unfold timerOf
-          revert htm
-          generalize m.timerAt s.records i.key i.state = a
-          generalize m.timerAt s'.records i'.key i'.state = b
-          intro htm
-          cases htm with
-          | none => rfl
-          | some hab =>
-            rw [Bool.eq_iff_iff, decide_eq_true_eq, decide_eq_true_eq]
-            exact or_congr (PBij.point_ms_iff ht hab.1).2.1 (PBij.point_ms_iff ht hs.2.2.2.1).1
-  exact key hms hs.2.1
-
-theorem timelyAt_rel {s s' : State v} (hs : StateRen R s s') {x x' : Input v} (hx : Input.Ren R x x')
-    (hms : ∀ m ∈ v.machines, m.Equi) : timelyAt s x = timelyAt s' x' := by
-  cases hx with
-  | clock ht _ => exact timely_rel hs ht hms
-  | _ => rfl
-
 /-- Waiting triggers related by `R`. -/
 abbrev TrigRel (R : PBij) (a b : v.event.den0 × Int) : Prop := Ty.rel0 R v.event a.1 b.1 ∧ R.point .ms a.2 b.2
 
@@ -662,32 +646,21 @@ theorem zipIdx_filter_eq {α β : Type} {r : (Bool × α) → (Bool × β) → P
     split <;> simp only [List.map_cons, zipIdx_filter_eq h1 (k + 1) h]
   | [], _ :: _, _, h | _ :: _, [], _, h => h.elim
 
-theorem watchNext_rel (ho : Ordered T v) {a b : Node v} (h : NodeRen R a b) {x x' : Input v}
-    (hx : Input.Ren R x x') {r r' : Result v} (hr : ResultRen R r r') :
-    (watchNext a x r).1 = (watchNext b x' r').1 ∧ WatchRel R.ctr (watchNext a x r).2 (watchNext b x' r').2 := by
-  have htime := timelyAt_rel h.state hx ho.equi.machines
-  have hw := h.watch
+theorem watchNext_rel (ho : Ordered T v) {a b : Node v} (h : NodeRen R a b) {r r' : Result v}
+    (hr : ResultRen R r r') :
+    (watchNext a r).1 = (watchNext b r').1 ∧ WatchRel R.ctr (watchNext a r).2 (watchNext b r').2 := by
   unfold watchNext
-  revert hw
-  cases a.watch <;> cases b.watch <;> intro hw <;> cases hw
-  · exact ⟨rfl, .none⟩
-  · rename_i ws ws' hws
-    rw [htime]
-    by_cases hc : timelyAt b.state x' = true
-    · simp only [hc, ↓reduceIte]
-      have hsteps : Forall2 (fun p q => p.1 = q.1 ∧ Forall2 (TrigRel R.ctr) p.2 q.2)
-          ((v.responses.zip ws).map fun (resp, trs) => watchStep resp r.moment trs)
-          ((v.responses.zip ws').map fun (resp, trs) => watchStep resp r'.moment trs) :=
-        forall2_map_mem (fun p hp q hpq => by
-          obtain ⟨resp, trs⟩ := p; obtain ⟨resp', trs'⟩ := q
-          obtain ⟨hr1, hr2⟩ := hpq
-          simp only at hr1 hr2 ⊢
-          subst hr1
-          exact watchStep_rel ho (List.of_mem_zip hp).1 hr.1.2.2.2.1 hr.2.2.1 hr2)
-          (forall2_zip_same v.responses hws)
-      exact ⟨zipIdx_filter_eq (fun _ _ h => h.1) 0 hsteps, .some (forall2_map2 (fun _ _ h => h.2) hsteps)⟩
-    · simp only [hc, Bool.false_eq_true, ↓reduceIte]
-      exact ⟨trivial, .none⟩
+  have hsteps : Forall2 (fun p q => p.1 = q.1 ∧ Forall2 (TrigRel R.ctr) p.2 q.2)
+      ((v.responses.zip a.watch).map fun (resp, trs) => watchStep resp r.moment trs)
+      ((v.responses.zip b.watch).map fun (resp, trs) => watchStep resp r'.moment trs) :=
+    forall2_map_mem (fun p hp q hpq => by
+      obtain ⟨resp, trs⟩ := p; obtain ⟨resp', trs'⟩ := q
+      obtain ⟨hr1, hr2⟩ := hpq
+      simp only at hr1 hr2 ⊢
+      subst hr1
+      exact watchStep_rel ho (List.of_mem_zip hp).1 hr.1.2.2.2.1 hr.2.2.1 hr2)
+      (forall2_zip_same v.responses h.watch)
+  exact ⟨zipIdx_filter_eq (fun _ _ h => h.1) 0 hsteps, forall2_map2 (fun _ _ h => h.2) hsteps⟩
 
 theorem shownIds_rel {r r' : Result v} (hr : ResultRen R r r') :
     Multi (IdV.Rel R.ctr) (r.shownIds T) (r'.shownIds T) := by
@@ -722,7 +695,7 @@ theorem move_rel (ho : Ordered T v) (hmo : R.ctr.Mono) {a b : Node v} (h : NodeR
       inputKind T v a.state x = inputKind T v b.state x' ∧
       ∀ k1 k2, (commuteBreak T a.state x k1 k2).isSome = (commuteBreak T b.state x' k1 k2).isSome := by
   have hr := step_ren ho hmo h.state hx
-  have hw := watchNext_rel ho h hx hr
+  have hw := watchNext_rel ho h hr
   have hro := hr.2.1
   refine ⟨classes_rel hx hr, fun f => ?_, hw.1, ?_, ?_, inputKind_rel h.state hx,
     commuteBreak_ren ho hmo h.state hx⟩

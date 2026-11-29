@@ -24,12 +24,11 @@ structure Node (v : ServiceV) where
   an input may carry (`Assumption.validInputs`). -/
   shown : List IdV
   /-- Per response, in the service's order, each trigger that waits for its answer with the time of the step that
-  applied it; none once a clock line was not timely, as no response claims anything of such a run
-  (`Assumption.timelyClock`). -/
-  watch : Option (List (List (v.event.den0 × Int)))
+  applied it. -/
+  watch : List (List (v.event.den0 × Int))
 
 /-- The initial node: the initial state, no id shown, no trigger waiting. -/
-def Node.init (v : ServiceV) : Node v := ⟨State.init v, [], some (v.responses.map fun _ => [])⟩
+def Node.init (v : ServiceV) : Node v := ⟨State.init v, [], v.responses.map fun _ => []⟩
 
 /-- The order on ids explore keeps its lists in: the service's own before outside ones, each by its parts. -/
 def IdV.le : IdV → IdV → Bool
@@ -124,19 +123,22 @@ def untried (sc : ScopeV) (v : ServiceV) : List (String × List Leaf) :=
 /-- Whether a request kind is a command's: it has a rejection type. -/
 def requestKind {e : Ty} (r : RequestV e) : String := if r.rejection.isSome then "external command" else "external query"
 
-/-- The times explore moves the clock to from the node, ascending: the state's time plus each wait, and each deadline
-the state holds and the millisecond after it, where a deadline is a timer's or the end of a waiting trigger's
-`within`. A timer comes due, and a response comes due, only as time reaches or passes such a deadline, so these times
-tell apart every set of due timers a clock line can name one of and every response it can break (the region
-construction of timed automata, Alur and Dill 1994). A time before the state's moves to the state's time. -/
+/-- The times explore moves the clock to from the node, ascending: the state's time plus each wait, each deadline the
+state holds and the millisecond after it, where a deadline is a timer's or the end of a waiting trigger's `within`,
+and each timer's deadline plus its machine's firing bound, the latest time a clock line may come to while it waits. A
+timer comes due, a response comes due, and a clock line comes past a firing bound only as time reaches or passes such
+a time, so these times tell apart every set of due timers a clock line can name one of, every response it can break
+and every bound it can keep (the region construction of timed automata, Alur and Dill 1994). A time before the
+state's moves to the state's time. -/
 def clockTimes (sc : ScopeV) (n : Node v) : List Int :=
   let s := n.state
   let timers := s.machines.toSigma.flatMap fun ⟨_, insts⟩ => insts.filterMap fun i =>
     (timerOf s.records i).map (·.1)
-  let dues := match n.watch with
-    | none => []
-    | some ws => (v.responses.zip ws).flatMap fun (resp, trs) => trs.map fun (_, t) => t + (resp.withinNat : Int)
-  let times := sc.waits.map (s.now + ·) ++ (timers ++ dues).flatMap fun d => [d, d + 1]
+  let bounds := s.machines.toSigma.flatMap fun ⟨m, insts⟩ => match m.firing with
+    | .lateByAtMost b => insts.filterMap fun i => (timerOf s.records i).map (·.1 + b)
+    | .noBound => []
+  let dues := (v.responses.zip n.watch).flatMap fun (resp, trs) => trs.map fun (_, t) => t + (resp.withinNat : Int)
+  let times := sc.waits.map (s.now + ·) ++ (timers ++ dues).flatMap (fun d => [d, d + 1]) ++ bounds
   ((times.map (max s.now)).mergeSort (· ≤ ·)).eraseDups
 
 /-- The clock lines explore tries to the time `t`: one that names no timer, and one that names each timer due at `t`,
@@ -183,31 +185,25 @@ structure Move (v : ServiceV) where
   broken : List Nat
   next : Option (Node v)
 
-/-- The responses a step from the node on the input with the result `r` breaks (by index), and what they wait for
-after it: none once a clock line is not timely. -/
-def watchNext (n : Node v) (x : Input v) (r : Result v) : List Nat × Option (List (List (v.event.den0 × Int))) :=
-  match n.watch with
-  | none => ([], none)
-  | some ws =>
-    if timelyAt n.state x then
-      let steps := (v.responses.zip ws).map fun (resp, trs) => watchStep resp r.moment trs
-      ((steps.zipIdx.filter (·.1.1)).map (·.2), some (steps.map (·.2)))
-    else ([], none)
+/-- The responses a step from the node with the result `r` breaks (by index), and what they wait for after it. -/
+def watchNext (n : Node v) (r : Result v) : List Nat × List (List (v.event.den0 × Int)) :=
+  let steps := (v.responses.zip n.watch).map fun (resp, trs) => watchStep resp r.moment trs
+  ((steps.zipIdx.filter (·.1.1)).map (·.2), steps.map (·.2))
 
 /-- The ids shown after a step from the node with the result `r`: those shown before and those its out lines show
 that the service made, while the state still holds them. -/
 def shownNext (n : Node v) (r : Result v) : List IdV :=
   sortIds ((n.shown ++ (r.shownIds T).filter (!IdV.isNamed ·)).filter (stateIds r.state).contains)
 
-/-- The transition from the node on the input whose step's result is `r`. -/
-def moveOf (n : Node v) (x : Input v) (r : Result v) : Move v :=
-  let w := watchNext n x r
+/-- The transition from the node by a step whose result is `r`. -/
+def moveOf (n : Node v) (r : Result v) : Move v :=
+  let w := watchNext n r
   ⟨r, w.1, match r.outcome with
     | .fault _ => none
     | _ => some ⟨r.state, shownNext T n r, w.2⟩⟩
 
 /-- The transition from the node on the input. -/
-def move (n : Node v) (x : Input v) : Move v := moveOf T n x (step T v n.state x)
+def move (n : Node v) (x : Input v) : Move v := moveOf T n (step T v n.state x)
 
 /-- The transition from the node on the input, and the places in `checks` of the commute targets an accepted step's
 cascade breaks (`commuteBreaks`), read off the one run of the step (`Step.stepStates`). -/
@@ -216,11 +212,11 @@ def moveChecked (checks : List (Smt.OwnKey × Smt.OwnKey)) (n : Node v) (x : Inp
   | [] => (move T n x, [])
   | _ :: _ =>
     let r := Step.stepStates T n.state x
-    (moveOf T n x r.1, match r.1.outcome with
+    (moveOf T n r.1, match r.1.outcome with
       | .accepted => breaksIn T checks r.2
       | _ => [])
 
-theorem moveOf_result (n : Node v) (x : Input v) (r : Result v) : (moveOf T n x r).result = r := rfl
+theorem moveOf_result (n : Node v) (r : Result v) : (moveOf T n r).result = r := rfl
 
 theorem moveChecked_eq (checks : List (Smt.OwnKey × Smt.OwnKey)) (n : Node v) (x : Input v) :
     moveChecked T checks n x = (move T n x, match checks, (move T n x).result.outcome with
@@ -236,7 +232,7 @@ end
 
 /-- The step counters the node holds: in its state, in its waiting triggers and in its shown ids. -/
 def Node.ctrs (n : Node v) : List Nat :=
-  stateCtrs n.state ++ (n.watch.map fun ws => ws.flatMap fun trs => trs.flatMap fun (ev, _) => ctrsIn v.event ev).toList.flatten ++
+  stateCtrs n.state ++ n.watch.flatMap (fun trs => trs.flatMap fun (ev, _) => ctrsIn v.event ev) ++
     n.shown.flatMap (ctrsIn .id)
 
 /-- How the node's key renames counters. -/
@@ -259,10 +255,7 @@ def Node.key (n : Node v) : Erl :=
       .list (insts.map fun i => .tuple [keyBy σ δ m.key i.key, keyBy σ δ m.state i.state])),
     .list (s.pending.map (pendingKey σ ω δ)),
     .list (n.shown.map (keyBy σ δ .id)),
-    match n.watch with
-    | none => .atom "untimely"
-    | some ws => .list (ws.map fun trs =>
-        .list (trs.map fun (ev, t) => .tuple [keyBy σ δ v.event ev, .int (t + δ)]))]
+    .list (n.watch.map fun trs => .list (trs.map fun (ev, t) => .tuple [keyBy σ δ v.event ev, .int (t + δ)]))]
 
 /-- A structural hash of a term. -/
 partial def Erl.hash : Erl → UInt64

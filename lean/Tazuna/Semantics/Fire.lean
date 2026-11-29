@@ -240,10 +240,13 @@ def Machines.get {r e : Ty} : {ms : List (MachineV r e)} → Machines ms → (j 
   | _, .cons insts _, ⟨0, _⟩ => insts
   | _, .cons _ rest, ⟨j + 1, h⟩ => Machines.get rest ⟨j, Nat.lt_of_succ_lt_succ h⟩
 
-/-- The deadlines of the timers due at `now`, at the records. -/
-def dues (records : r.den0) (machines : List (MachineState r e)) (now : Int) : List Int :=
-  machines.flatMap fun ⟨_, insts⟩ => insts.filterMap fun i =>
-    (timerOf records i).bind fun (d, _) => if d ≤ now then some d else none
+/-- The deadlines of the timers a clock line to `time` would fire late past their machine's bound, at the records: of
+each machine that fires at most `b` late, the timers due at `time - (b + 1)`. A machine with no bound has none. -/
+def lates (records : r.den0) (machines : List (MachineState r e)) (time : Int) : List Int :=
+  machines.flatMap fun ⟨m, insts⟩ => match m.firing with
+    | .lateByAtMost b => insts.filterMap fun i =>
+      (timerOf records i).bind fun (d, _) => if d ≤ time - (b + 1) then some d else none
+    | .noBound => []
 
 /-- A clock line's firing changes only the machines. -/
 theorem fire_state {v : ServiceV} {s : State v} {t : Option (TimerRef v)} {s' : State v}
