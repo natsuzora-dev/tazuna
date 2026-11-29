@@ -60,6 +60,8 @@ def name : Field := ⟨"name", "the kind explained"⟩
 def means : Field := ⟨"means", "what a line of the kind means"⟩
 def exit : Field := ⟨"exit", "the exit code a line of the kind gives; a command exits with its worst line's"⟩
 def backedBy : Field := ⟨"backedBy", "the theorems the line rests on, as lean/Tazuna/Axioms.lean names its roots"⟩
+def basis : Field := ⟨"basis", "what backs a line of the kind: theorems (backedBy), definitional (a Lean definition computes what it says), unguaranteed (no theorem yet; reason says what is not guaranteed), or notAVerdict (it judges nothing)"⟩
+def reason : Field := ⟨"reason", "for a definitional or unguaranteed basis, why the kind names no theorem"⟩
 def fields : Field := ⟨"fields", "each field a line of the kind can carry, with what it holds"⟩
 def version : Field := ⟨"version", "the version"⟩
 def states : Field := ⟨"states", "for explore, the states first reached at each depth, from depth 0"⟩
@@ -68,10 +70,26 @@ def targets : Field := ⟨"targets", "the targets the run left unfinished, each 
 
 end Field
 
+/-- What backs a kind of line: the theorems it rests on, or why it rests on none. Every kind says which, so a new
+kind cannot ship without one (lean/Tazuna/Axioms.lean also rejects an empty list of theorems). -/
+inductive Backing where
+  /-- The roots of lean/Tazuna/Axioms.lean the line rests on. -/
+  | theorems (names : List Name)
+  /-- The line states what a Lean definition computes, so the definition is its meaning. -/
+  | definitional (why : String)
+  /-- The line judges nothing: it describes the run, the command or the engine. -/
+  | notAVerdict
+  /-- No theorem yet backs the line's claim: what is not guaranteed, as guarantees.md lists it. -/
+  | unguaranteed (why : String)
+
+def Backing.names : Backing → List Name
+  | .theorems ns => ns
+  | _ => []
+
 /-- What `explain` says of a kind besides its exit code. -/
 structure Explanation where
   means : String
-  backedBy : List Name := []
+  backedBy : Backing
   fields : List Field
 
 open Field
@@ -83,15 +101,15 @@ def pairFields : List Field := [fromField, state, first, second, firstThenSecond
 def questionFields : List Field := [service, target, step]
 
 def InternalKind.explanation : InternalKind → Explanation
-  | .invalidIr => ⟨docOf% InternalKind.invalidIr, [], [file, line, col, message]⟩
-  | .convert => ⟨docOf% InternalKind.convert, [], [file, line, col, message]⟩
+  | .invalidIr => ⟨docOf% InternalKind.invalidIr, .notAVerdict, [file, line, col, message]⟩
+  | .convert => ⟨docOf% InternalKind.convert, .notAVerdict, [file, line, col, message]⟩
   | .engine => ⟨docOf% InternalKind.engine,
-    [`Tazuna.Smt.questions_decode, `Tazuna.Smt.pair_decode, `Tazuna.Smt.resp_decode,
+    .theorems [`Tazuna.Smt.questions_decode, `Tazuna.Smt.pair_decode, `Tazuna.Smt.resp_decode,
       `Tazuna.Smt.search_sound], [message]⟩
 
 def UsageKind.explanation : UsageKind → Explanation
-  | .arguments => ⟨docOf% UsageKind.arguments, [], [message]⟩
-  | .system => ⟨docOf% UsageKind.system, [], [message]⟩
+  | .arguments => ⟨docOf% UsageKind.arguments, .notAVerdict, [message]⟩
+  | .system => ⟨docOf% UsageKind.system, .notAVerdict, [message]⟩
 
 def Restricted.means : Restricted → String
   | .float => docOf% Restricted.float
@@ -142,65 +160,79 @@ def Ir.Illegal.means : Ir.Illegal → String
 
 /-- A fault's line comes from test (at a scenario step) or verify (at a trace line). -/
 def FaultKind.explanation : FaultKind → Explanation
-  | .invariant => ⟨docOf% Ir.Fault.invariant, [], at_ ++ [rule]⟩
-  | .ensures => ⟨docOf% Ir.Fault.ensures, [], at_ ++ [rule]⟩
-  | .cascadeLimit => ⟨docOf% Ir.Fault.cascadeLimit, [], at_⟩
-  | .answerUnmatched => ⟨docOf% Ir.Fault.answerUnmatched, [], at_⟩
-  | .invalidEffect => ⟨docOf% Ir.Fault.invalidEffect, [], at_ ++ [request, rules]⟩
+  | .invariant => ⟨docOf% Ir.Fault.invariant, ran, at_ ++ [rule]⟩
+  | .ensures => ⟨docOf% Ir.Fault.ensures, ran, at_ ++ [rule]⟩
+  | .cascadeLimit => ⟨docOf% Ir.Fault.cascadeLimit, ran, at_⟩
+  | .answerUnmatched => ⟨docOf% Ir.Fault.answerUnmatched, ran, at_⟩
+  | .invalidEffect => ⟨docOf% Ir.Fault.invalidEffect, ran, at_ ++ [request, rules]⟩
 where
   at_ : List Field := [service, scenario, step, trace, line]
+  ran : Backing := .definitional "Lean runs the step (`Step.step`), and the fault is the one it ends with"
 
 def TestKind.explanation : TestKind → Explanation
-  | .passed => ⟨docOf% TestKind.passed, [`Tazuna.Trace.TraceFile.read_wires, `Tazuna.Trace.replay_iff],
+  | .passed => ⟨docOf% TestKind.passed, .theorems [`Tazuna.Trace.TraceFile.read_wires, `Tazuna.Trace.replay_iff],
     [service, scenario]⟩
-  | .changed => ⟨docOf% TestKind.changed, [`Tazuna.Trace.TraceFile.read_wires],
+  | .changed => ⟨docOf% TestKind.changed, .theorems [`Tazuna.Trace.TraceFile.read_wires],
     [service, scenario, path, line, expected, actual]⟩
-  | .written => ⟨docOf% TestKind.written, [`Tazuna.Trace.TraceFile.read_wires, `Tazuna.Trace.replay_iff],
+  | .written => ⟨docOf% TestKind.written, .theorems [`Tazuna.Trace.TraceFile.read_wires, `Tazuna.Trace.replay_iff],
     [service, scenario, path]⟩
-  | .badStep => ⟨docOf% TestKind.badStep, [], [service, scenario, step, message]⟩
+  | .badStep => ⟨docOf% TestKind.badStep,
+    .definitional "Lean runs the scenario's steps, and this one has no step in the semantics",
+    [service, scenario, step, message]⟩
 
 def ProveKind.explanation : ProveKind → Explanation
-  | .proved => ⟨docOf% ProveKind.proved, [`Tazuna.Smt.proved_sound, `Tazuna.Smt.response_holds],
-    questionFields ++ [assumes, widened]⟩
+  | .proved => ⟨docOf% ProveKind.proved, .theorems [`Tazuna.Smt.proved_sound, `Tazuna.Smt.response_holds],
+    questionFields ++ [assumes]⟩
   | .withinBounds => ⟨docOf% ProveKind.withinBounds,
-    [`Tazuna.Smt.fault_sound, `Tazuna.Smt.run_lines, `Tazuna.Smt.response_scoped, `Tazuna.Smt.boundReached_iff],
+    .theorems [`Tazuna.Smt.fault_sound, `Tazuna.Smt.run_lines, `Tazuna.Smt.response_scoped,
+      `Tazuna.Smt.boundReached_iff],
     questionFields ++ [assumes, scope, widened]⟩
-  | .violated => ⟨docOf% ProveKind.violated, [], questionFields ++ [fromField, state, Field.violated, assumes]⟩
+  | .violated => ⟨docOf% ProveKind.violated,
+    .definitional "Lean evaluates the service's invariants at its initial state (`Step.invariants`), where every run \
+      starts",
+    questionFields ++ [fromField, state, Field.violated, assumes]⟩
   | .unproved => ⟨docOf% ProveKind.unproved,
-    [`Tazuna.Smt.cti_sound, `Tazuna.Ir.step_settled, `Tazuna.Smt.pair_violates],
+    .theorems [`Tazuna.Smt.cti_sound, `Tazuna.Ir.step_settled, `Tazuna.Smt.pair_violates],
     questionFields ++ [fromField, state, input, after, outcome, out, first, second,
       firstThenSecond, secondThenFirst, trigger, Field.violated, assumes, widened]⟩
-  | .unreachable => ⟨docOf% ProveKind.unreachable, [`Tazuna.Smt.unshown_sound], [service, target, assumes]⟩
-  | .unreachableWithinBounds => ⟨docOf% ProveKind.unreachableWithinBounds, [`Tazuna.Smt.unshown_within],
+  | .unreachable => ⟨docOf% ProveKind.unreachable, .theorems [`Tazuna.Smt.unshown_sound], [service, target, assumes]⟩
+  | .unreachableWithinBounds => ⟨docOf% ProveKind.unreachableWithinBounds, .theorems [`Tazuna.Smt.unshown_within],
     [service, target, assumes, scope]⟩
 
 def SearchKind.explanation : SearchKind → Explanation
   | .reached => ⟨docOf% SearchKind.reached,
-    [`Tazuna.Cli.reach_trace, `Tazuna.Ir.targets_cover, `Tazuna.Cli.targetFile_inj],
+    .theorems [`Tazuna.Cli.reach_trace, `Tazuna.Ir.targets_cover, `Tazuna.Cli.targetFile_inj],
     [service, target, written, steps]⟩
-  | .unreached => ⟨docOf% SearchKind.unreached, [`Tazuna.Smt.noModel_cubes],
+  | .unreached => ⟨docOf% SearchKind.unreached, .theorems [`Tazuna.Smt.noModel_cubes],
     [service, target, scope, assumes]⟩
-  | .violated => ⟨docOf% SearchKind.violated, [`Tazuna.Cli.break_trace], [service, target, written, steps, outcome]⟩
-  | .unsettled => ⟨docOf% SearchKind.unsettled, [`Tazuna.Smt.noModel_breaks],
+  | .violated => ⟨docOf% SearchKind.violated, .theorems [`Tazuna.Cli.break_trace],
+    [service, target, written, steps, outcome]⟩
+  | .unsettled => ⟨docOf% SearchKind.unsettled, .theorems [`Tazuna.Smt.noModel_breaks],
     [service, target, scope, assumes]⟩
 
 def ExploreKind.explanation : ExploreKind → Explanation
-  | .reached => ⟨docOf% ExploreKind.reached, [`Tazuna.Cli.reach_trace, `Tazuna.Ir.targets_cover,
+  | .reached => ⟨docOf% ExploreKind.reached, .theorems [`Tazuna.Cli.reach_trace, `Tazuna.Ir.targets_cover,
     `Tazuna.Cli.targetFile_inj], [service, target, written, steps]⟩
-  | .unreached => ⟨docOf% ExploreKind.unreached, [`Tazuna.Explore.explore_sound], [service, target, scope, assumes]⟩
-  | .violated => ⟨docOf% ExploreKind.violated, [`Tazuna.Cli.break_trace, `Tazuna.Explore.response_trace],
+  | .unreached => ⟨docOf% ExploreKind.unreached, .theorems [`Tazuna.Explore.explore_sound],
+    [service, target, scope, assumes]⟩
+  | .violated => ⟨docOf% ExploreKind.violated, .theorems [`Tazuna.Cli.break_trace, `Tazuna.Explore.response_trace],
     [service, target, written, steps, outcome]⟩
   | .notViolated => ⟨docOf% ExploreKind.notViolated,
-    [`Tazuna.Explore.explore_sound, `Tazuna.Explore.explore_response_sound], [service, target, scope, assumes]⟩
-  | .pairReached => ⟨docOf% ExploreKind.pairReached, [`Tazuna.Explore.pair_trace, `Tazuna.Cli.pairFile_inj],
+    .theorems [`Tazuna.Explore.explore_sound, `Tazuna.Explore.explore_response_sound],
+    [service, target, scope, assumes]⟩
+  | .pairReached => ⟨docOf% ExploreKind.pairReached, .theorems [`Tazuna.Explore.pair_trace, `Tazuna.Cli.pairFile_inj],
     [service, target, first, second, written, steps]⟩
-  | .pairUnseen => ⟨docOf% ExploreKind.pairUnseen, [], [service, target, first, second, scope]⟩
-  | .covered => ⟨docOf% ExploreKind.covered, [], [service, scope, states, transitions]⟩
+  | .pairUnseen => ⟨docOf% ExploreKind.pairUnseen,
+    .unguaranteed ("No theorem yet says that `Explore.pairUnseen` misses no run of its coverage that takes the pair. " ++
+      "The search keeps the transitions that count for a pair, but `explore_sound` speaks only of classes, faults " ++
+      "and responses."),
+    [service, target, first, second, scope]⟩
+  | .covered => ⟨docOf% ExploreKind.covered, .notAVerdict, [service, scope, states, transitions]⟩
 
 def UndecidedKind.explanation : UndecidedKind → Explanation
-  | .unknown => ⟨docOf% UndecidedKind.unknown, [], questionFields ++ [depth, why, scope]⟩
-  | .timeout => ⟨docOf% UndecidedKind.timeout, [], questionFields ++ [depth, why]⟩
-  | .limit => ⟨docOf% UndecidedKind.limit, [`Tazuna.Trace.replay_iff],
+  | .unknown => ⟨docOf% UndecidedKind.unknown, .notAVerdict, questionFields ++ [depth, why, scope]⟩
+  | .timeout => ⟨docOf% UndecidedKind.timeout, .notAVerdict, questionFields ++ [depth, why]⟩
+  | .limit => ⟨docOf% UndecidedKind.limit, .theorems [`Tazuna.Trace.replay_iff],
     questionFields ++ [scenario, trace, line, Field.limit] ++ pairFields ++ [input, after, outcome, out, trigger]⟩
 
 namespace Kind
@@ -208,31 +240,55 @@ namespace Kind
 def explanation : Kind → Explanation
   | internal k => k.explanation
   | usage k => k.explanation
-  | restricted k => ⟨k.means, [], [file, line, col, message]⟩
-  | illegal k => ⟨k.means, if k = .wireType then [`Tazuna.Smt.wireTys_wire] else [], [message]⟩
-  | checkPassed => ⟨docOf% Kind.checkPassed, [`Tazuna.Smt.wireTys_wire], [service]⟩
+  | restricted k => ⟨k.means,
+    .definitional "the launcher reads the Gleam source against its table of what the spec subset leaves out",
+    [file, line, col, message]⟩
+  | illegal k => ⟨k.means, if k = .wireType then .theorems [`Tazuna.Smt.wireTys_wire]
+    else .definitional "the rule's definition in `Tazuna.Ir.Illegal` is its meaning", [message]⟩
+  | checkPassed => ⟨docOf% Kind.checkPassed, .theorems [`Tazuna.Smt.wireTys_wire], [service]⟩
   | fault k => k.explanation
   | test k => k.explanation
-  | verifyPassed => ⟨docOf% Kind.verifyPassed, [`Tazuna.Trace.replay_iff], [trace]⟩
-  | verifyDiffers => ⟨docOf% Kind.verifyDiffers, [`Tazuna.Trace.replay_iff], [trace, line, expected, actual]⟩
-  | traceInvalid => ⟨docOf% Kind.traceInvalid, [`Tazuna.Trace.replay_iff], [trace, line, message]⟩
+  | verifyPassed => ⟨docOf% Kind.verifyPassed, .theorems [`Tazuna.Trace.replay_iff], [trace]⟩
+  | verifyDiffers => ⟨docOf% Kind.verifyDiffers, .theorems [`Tazuna.Trace.replay_iff],
+    [trace, line, expected, actual]⟩
+  | traceInvalid => ⟨docOf% Kind.traceInvalid, .theorems [`Tazuna.Trace.replay_iff], [trace, line, message]⟩
   | prove k => k.explanation
   | search k => k.explanation
   | explore k => k.explanation
   | undecided k => k.explanation
-  | explain => ⟨docOf% Kind.explain, [], [Field.name, Field.means, Field.exit, Field.backedBy, Field.fields]⟩
-  | version => ⟨docOf% Kind.version, [], [Field.version]⟩
-  | unfinished => ⟨docOf% Kind.unfinished, [], [Field.targets]⟩
+  | explain => ⟨docOf% Kind.explain, .notAVerdict,
+    [Field.name, Field.means, Field.exit, Field.basis, Field.backedBy, Field.reason, Field.fields]⟩
+  | version => ⟨docOf% Kind.version, .notAVerdict, [Field.version]⟩
+  | unfinished => ⟨docOf% Kind.unfinished, .notAVerdict, [Field.targets]⟩
 
 /-- Every theorem `explain` names: lean/Tazuna/Axioms.lean fails the build unless each is one of its roots. -/
-def backing : List Name := all.flatMap (·.explanation.backedBy)
+def backing : List Name := all.flatMap (·.explanation.backedBy.names)
+
+/-- The kinds with nothing behind them: an empty list of theorems or reason, or a violation that claims to judge
+nothing. lean/Tazuna/Axioms.lean fails the build unless there is none. -/
+def bare : List String := all.filterMap fun k =>
+  match k.explanation.backedBy, k.exit with
+  | .theorems [], _ | .definitional "", _ | .unguaranteed "", _ | .notAVerdict, .violation => some k.name
+  | _, _ => none
+
+/-- What guarantees.md lists as not guaranteed of the kinds no theorem backs yet. -/
+def unguaranteed : List String := all.filterMap fun k =>
+  match k.explanation.backedBy with
+  | .unguaranteed why => some why
+  | _ => none
 
 /-- The line `explain` prints for the kind. -/
 def explainFields (k : Kind) : List (String × Json) :=
   let e := k.explanation
+  let (basis, reason) : String × Option String := match e.backedBy with
+    | .theorems _ => ("theorems", none)
+    | .definitional why => ("definitional", some why)
+    | .notAVerdict => ("notAVerdict", none)
+    | .unguaranteed why => ("unguaranteed", some why)
   [("name", Json.str k.name), ("means", Json.str e.means), ("exit", Json.num k.exit.code.toNat),
-    ("backedBy", Json.arr (e.backedBy.map (Json.str ·.toString)).toArray),
-    ("fields", Json.mkObj (e.fields.map fun f => (f.key, Json.str f.holds)))]
+    ("basis", Json.str basis), ("backedBy", Json.arr (e.backedBy.names.map (Json.str ·.toString)).toArray)] ++
+    (reason.map fun r => ("reason", Json.str r)).toList ++
+    [("fields", Json.mkObj (e.fields.map fun f => (f.key, Json.str f.holds)))]
 
 end Kind
 

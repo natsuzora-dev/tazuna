@@ -221,6 +221,12 @@ elab "#check_tazuna_reach" : command => do
     | .error e => throwError "could not read the theorems explain names: {e}"
   let notRoots := backing.eraseDups.filter (!roots.contains ·)
   unless notRoots.isEmpty do throwError "explain names theorems that are no roots: {notRoots}"
+  -- Every kind names its theorems or why it has none (`Backing`), so no verdict ships with nothing behind it.
+  let bare ← match unsafe env.evalConst (List String) (← getOptions) ``Tazuna.Kind.bare with
+    | .ok b => pure b
+    | .error e => throwError "could not read which kinds explain backs with nothing: {e}"
+  unless bare.isEmpty do
+    throwError "these kinds name no theorem and no reason, or judge nothing while exiting as a violation: {bare}"
   let mut used : NameSet := {}
   let mut usedByOther : NameSet := {}
   let mut todo := roots

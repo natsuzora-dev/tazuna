@@ -1,6 +1,6 @@
 import Tazuna.Ir.Builtin
 import Tazuna.Ir.Literal
-import Tazuna.Cli.Kind
+import Tazuna.Cli.Explain
 
 -- Generated Gleam text: an unnamed type or label prints a placeholder.
 set_option linter.tazuna.silentDefault false
@@ -217,8 +217,25 @@ def kindModule : String :=
   "fn outcome(kind: Kind) -> #(Int, Int) {\n  case kind {\n" ++
   String.join (launcherGroups.flatMap fun (g, ks) => ks.map (outcome g)) ++ "  }\n}\n"
 
+/-- The markers around the bullets of docs/guarantees.md that gen-dsl writes. -/
+def unguaranteedStart : String :=
+  "<!-- Kinds no theorem backs yet: generated from lean/Tazuna/Cli/Explain.lean by `lake exe gen-dsl --write ..` in " ++
+  "lean/. -->\n"
+def unguaranteedEnd : String := "<!-- End of the generated kinds. -->\n"
+
+/-- docs/guarantees.md with the Not-guaranteed bullet of each kind `explain` backs with no theorem yet
+(`Backing.unguaranteed`) between the markers; none where the markers are missing. -/
+def guaranteesText (text : String) : Option String :=
+  match text.splitOn unguaranteedStart with
+  | [before, rest] => match rest.splitOn unguaranteedEnd with
+    | [_, after] =>
+      some (before ++ unguaranteedStart ++ String.join (Tazuna.Kind.unguaranteed.map (s!"- {·}\n")) ++
+        unguaranteedEnd ++ after)
+    | _ => none
+  | _ => none
+
 /-- Checks that the DSL modules match Lean's table and that the launcher's copy of them is current, or rewrites them
-with `--write`. -/
+with `--write`; likewise the kinds docs/guarantees.md lists as not guaranteed. -/
 def main (args : List String) : IO UInt32 := do
   let parsed : Option (Bool × String) := match args with
     | ["--write", root] => some (true, root)
@@ -231,6 +248,10 @@ def main (args : List String) : IO UInt32 := do
     [(root ++ "/gleam/src/tazuna/internal/dsl_source.gleam", embedded texts),
       (root ++ "/gleam/src/tazuna/internal/kind.gleam", kindModule)]
   let read (p : String) : IO String := do if ← System.FilePath.pathExists p then IO.FS.readFile p else pure ""
+  let guarantees := root ++ "/docs/guarantees.md"
+  let some docs := guaranteesText (← read guarantees)
+    | do IO.eprintln s!"{guarantees} lacks the markers around the kinds it lists as not guaranteed"; return 1
+  let files := files ++ [(guarantees, docs)]
   let stale ← files.filterM fun (path, text) => do pure ((← read path) != text)
   if stale.isEmpty then return 0
   if write then
