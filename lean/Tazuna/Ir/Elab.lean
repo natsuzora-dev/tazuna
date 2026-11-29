@@ -339,11 +339,10 @@ structure Cx (T : List TypeDecl) (G : List Ty) where
   sigs : List (String × Sig)
   glob : String → List Ty → Option ((t : Ty) × Var G t)
 
-/-- What fills a parameter or field: an expression from the source, a piped value already elaborated, or a `use`
-callback with its patterns and the rest of the block. -/
+/-- What fills a parameter or field: an expression from the source, a piped value among them, or a `use` callback with
+its patterns and the rest of the block. Both come from source, so a kept parameter closes over either alike. -/
 inductive Slot (T : List TypeDecl) (G : List Ty) (Γ : List Ty) where
   | expr (e : Surface.Expr)
-  | typed (pos : At) (t : Ty) (e : Expr G Γ t)
   | callback (pos : At) (patterns : List (Surface.Pat × Option STy)) (rest : List Surface.Stmt)
 
 section Exprs
@@ -521,8 +520,7 @@ partial def elabExpr (sc : Scope) : Surface.Expr → E ((t : Ty) × Expr G (ctx 
       pure ⟨.adt i targs [fs], .update re p⟩
     | .call f args => elabCall sc pos f args [] []
     | .pipe left right =>
-      let ⟨lt, le⟩ ← elabExpr sc left
-      let piped := Slot.typed left.pos lt le
+      let piped := Slot.expr left
       match right with
       | .mk rpos rann (.call f args) =>
         let ⟨ft, _⟩ ← elabExpr sc f
@@ -630,66 +628,80 @@ partial def holdsFn : Ty → Bool
   | .table k v => holdsFn k || holdsFn v
   | _ => false
 
-/-- A function a structure built-in keeps, closed over the variables it uses: `e` elaborated again in a scope of
-only those, so its source needs no renaming. `close` builds the node from the site, the captured variables and the
-source. -/
-partial def elabKept {r : Ty} (sc : Scope) (u : Ty) (e : Surface.Expr)
+/-- A function a structure built-in keeps, closed over the variables it uses: its source, which `source` elaborates in a
+scope, elaborated again in a scope of only those, so it needs no renaming. `close` builds the node from the site, the
+captured variables and the source. -/
+partial def elabKept {r : Ty} (sc : Scope) (u : Ty) (pos : At) (src : Slot T G (ctx sc))
     (close : {Γ' : List Ty} → SiteId → Exprs G (ctx sc) Γ' → (Ty.tuple Γ').isData = true → Expr G Γ' u →
       E (Expr G (ctx sc) r)) : E (Expr G (ctx sc) r) := do
-  let ⟨u0, x⟩ ← elabExpr sc e
-  let x ← coerce cx e.pos u u0 x
-  let used := usesE 0 x
+  let source (sc : Scope) : E (Expr G (ctx sc) u) := match src with
+    | .expr e => do
+      let ⟨u0, x⟩ ← elabExpr sc e
+      coerce cx e.pos u u0 x
+    | .callback pos pats rest => do
+      let .fn ps ret := u | fail pos s!"use callback where {showTy T u} is expected"
+      coerce cx pos u (.fn ps ret) (← elabUse sc pos pats rest ps ret)
+  let used := usesE 0 (← source sc)
   let bs := sc.zipIdx.filter fun (_, i) => used.contains i
   let sc' : Scope := bs.map (·.1)
-  let ⟨u1, body⟩ ← elabExpr sc' e
-  let body ← coerce cx e.pos u u1 body
-  let env ← varsAt e.pos bs
-  let env ← castList (F := fun Γ' => Exprs G (ctx sc) Γ') e.pos env (b := ctx sc')
+  let body ← source sc'
+  let env ← varsAt pos bs
+  let env ← castList (F := fun Γ' => Exprs G (ctx sc) Γ') pos env (b := ctx sc')
   if let some (n, _) := sc'.find? (holdsFn ·.2) then
-    if let .mk _ _ (.var x) := e then
-      refuse .keptCapture e.pos s!"the function kept here is the local function `{x}`, which Lean cannot keep as \
+    if let .expr (.mk _ _ (.var x)) := src then
+      refuse .keptCapture pos s!"the function kept here is the local function `{x}`, which Lean cannot keep as \
         data: define it at the top level and pass it by name"
-    refuse .keptCapture e.pos s!"a function the spec keeps captures `{n}`, which holds a function Lean cannot keep as \
+    refuse .keptCapture pos s!"a function the spec keeps captures `{n}`, which holds a function Lean cannot keep as \
       data: define the function at the top level and call it by name"
-  if hΓ : (Ty.tuple (ctx sc')).isData = true then close (cx.site e.pos) env hΓ body
+  if hΓ : (Ty.tuple (ctx sc')).isData = true then close (cx.site pos) env hΓ body
   else
     let (n, t) := (sc'.find? (!·.2.isData)).getD ("", .int)
-    refuse .keptCapture e.pos s!"a function the spec keeps captures `{n}`, which holds a {showTy T t}, a structure \
+    refuse .keptCapture pos s!"a function the spec keeps captures `{n}`, which holds a {showTy T t}, a structure \
       value Lean cannot keep as data: capture only the data the function reads"
 
-partial def elabSlot (sc : Scope) (t : Ty) : Slot T G (ctx sc) → E (Expr G (ctx sc) t)
-  | .expr e => do
-    if let .dsl .closure [u] := t then
-      let k ← elabKept sc u e fun site env hΓ body =>
-        if ht : u.isData = true then pure (.close site env hΓ ht body)
-        else refuse .structureValue e.pos s!"a function the spec keeps has the type {showTy T u}, which holds a \
-          structure value, and a structure value has no constant"
-      return ← coerce cx e.pos t (.dsl .closure [u]) k
-    if let .dsl .effectClosure [.fn ps r] := t then
-      let k ← elabKept sc (.fn ps r) e fun site env hΓ body =>
-        if hps : (Ty.tuple ps).isData = true then pure (.closeEffect site env hΓ hps body)
-        else refuse .structureValue e.pos s!"a function the spec keeps takes {showTy T (.tuple ps)}, which holds a \
-          structure value, and a structure value has no constant"
-      return ← coerce cx e.pos t (.dsl .effectClosure [.fn ps r]) k
+/-- `use pats <- f(..)` and the rest of the block, as the callback it passes: `fn(pats) { rest }`. -/
+partial def elabUse (sc : Scope) (pos : At) (pats : List (Surface.Pat × Option STy)) (rest : List Surface.Stmt)
+    (ps : List Ty) (r : Ty) : E (Expr G (ctx sc) (.fn ps r)) := do
+  unless ps.length == pats.length do fail pos s!"use binds {pats.length} values; the callback takes {ps.length}"
+  for ((_, ann), t) in pats.zip ps do
+    if let some a := ann then
+      unless annotationFits T cx.σ a t do fail pos s!"use pattern annotated with a type that is not {showTy T t}"
+  let named := pats.mapIdx fun k (p, _) => match p with
+    | .mk _ _ (.var n) => (n, none)
+    | .mk _ _ (.discard _) => ("", none)
+    | p => (s!"use pattern {k}", some p)
+  let lets := named.filterMap fun (n, p) => p.map fun p => Surface.Stmt.let_ pos p none (.mk pos (.hole "_") (.var n))
+  let pl : Scope := (named.map (·.1)).zip ps
+  let ⟨bt, be⟩ ← elabBlock (pl ++ sc) pos (lets ++ rest)
+  let be ← coerce cx pos r bt be
+  let be ← castList (F := fun Γ => Expr G Γ r) pos be (b := ps ++ ctx sc)
+  pure (.lam be)
+
+/-- What fills a parameter of type `t`: a kept parameter closes over its source, which a pipe or a `use` callback
+fills as an argument does. -/
+partial def elabSlot (sc : Scope) (t : Ty) (src : Slot T G (ctx sc)) : E (Expr G (ctx sc) t) := do
+  let pos := match src with
+    | .expr e => e.pos
+    | .callback pos .. => pos
+  if let .dsl .closure [u] := t then
+    let k ← elabKept sc u pos src fun site env hΓ body =>
+      if ht : u.isData = true then pure (.close site env hΓ ht body)
+      else refuse .structureValue pos s!"a function the spec keeps has the type {showTy T u}, which holds a \
+        structure value, and a structure value has no constant"
+    return ← coerce cx pos t (.dsl .closure [u]) k
+  if let .dsl .effectClosure [.fn ps r] := t then
+    let k ← elabKept sc (.fn ps r) pos src fun site env hΓ body =>
+      if hps : (Ty.tuple ps).isData = true then pure (.closeEffect site env hΓ hps body)
+      else refuse .structureValue pos s!"a function the spec keeps takes {showTy T (.tuple ps)}, which holds a \
+        structure value, and a structure value has no constant"
+    return ← coerce cx pos t (.dsl .effectClosure [.fn ps r]) k
+  match src with
+  | .expr e =>
     let ⟨u, x⟩ ← elabExpr sc e
     coerce cx e.pos t u x
-  | .typed pos u x => coerce cx pos t u x
-  | .callback pos pats rest => do
+  | .callback pos pats rest =>
     let .fn ps r := t | fail pos s!"use callback where {showTy T t} is expected"
-    unless ps.length == pats.length do fail pos s!"use binds {pats.length} values; the callback takes {ps.length}"
-    for ((_, ann), t) in pats.zip ps do
-      if let some a := ann then
-        unless annotationFits T cx.σ a t do fail pos s!"use pattern annotated with a type that is not {showTy T t}"
-    let named := pats.mapIdx fun k (p, _) => match p with
-      | .mk _ _ (.var n) => (n, none)
-      | .mk _ _ (.discard _) => ("", none)
-      | p => (s!"use pattern {k}", some p)
-    let lets := named.filterMap fun (n, p) => p.map fun p => Surface.Stmt.let_ pos p none (.mk pos (.hole "_") (.var n))
-    let pl : Scope := (named.map (·.1)).zip ps
-    let ⟨bt, be⟩ ← elabBlock (pl ++ sc) pos (lets ++ rest)
-    let be ← coerce cx pos r bt be
-    let be ← castList (F := fun Γ => Expr G Γ r) pos be (b := ps ++ ctx sc)
-    coerce cx pos t (.fn ps r) (.lam be)
+    coerce cx pos t (.fn ps r) (← elabUse sc pos pats rest ps r)
 
 partial def elabSlots (sc : Scope) (pos : At) :
     (ts : List Ty) → List (Option (Slot T G (ctx sc))) → E (Exprs G (ctx sc) ts)

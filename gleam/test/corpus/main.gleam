@@ -194,3 +194,18 @@ pub fn rules(n: Int, wait: Duration) -> tazuna.Rules {
 pub fn library() -> Bool {
   calendar.weekday(date.from_epoch_day(0)) == calendar.Thursday
 }
+
+/// A kept parameter that a pipe or a `use` callback fills closes over its
+/// source as an argument does.
+pub fn kept_fills(
+  n: Int,
+) -> #(tazuna.Query(Int, Nil, Int, Int), tazuna.Query(Int, Nil, Int, Int)) {
+  let piped =
+    fn(i: Int) { [#("big", i > n)] }
+    |> tazuna.query(name: "piped", callers: [], resolve: fn(c) { c.input })
+  let used = {
+    use c <- tazuna.query(name: "used", callers: [], accepts: fn(_) { [] })
+    c.input + n
+  }
+  #(piped, used)
+}
