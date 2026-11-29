@@ -139,9 +139,13 @@ def senderIds : Sender → List IdV
   | .machine _ ⟨t, k⟩ => idsIn t k
   | .reaction _ => []
 
-/-- The ids a pending request holds as data: in its sender and its value. The values its kept functions captured are
-read only by the step that answers it. -/
-def pendingIds {e : Ty} (p : Pending e) : List IdV := senderIds p.sender ++ idsIn p.request.input p.request.value
+/-- The ids a kept function captured. -/
+def funIds {t : Ty} (f : Fun t) : List IdV := idsIn (.tuple f.Γ) f.env
+
+/-- The ids a pending request holds: in its sender, its value and the values its kept functions captured. -/
+def pendingIds {e : Ty} (p : Pending e) : List IdV :=
+  senderIds p.sender ++ idsIn p.request.input p.request.value ++ (p.request.ensures.toList.flatMap funIds) ++
+    funIds p.request.onAnswer
 
 variable {v : ServiceV}
 

@@ -93,12 +93,23 @@ theorem pendingIds_rel {e : Ty} {p q : Pending e} (h : Pending.Rel R p q) :
   obtain ⟨id, snd, ext, req⟩ := p
   obtain ⟨id', snd', ext', req'⟩ := q
   obtain ⟨-, hs, -, hr⟩ := h
-  refine Multi.append ?_ ?_
+  have hfun : ∀ {t : Ty} {f g : Fun t}, Fun.Rel R.ctr f g → Multi (IdV.Rel R.ctr) (funIds f) (funIds g) := by
+    intro t f g hf
+    obtain ⟨env', rfl, he⟩ := hf
+    exact idsIn_rel _ _ _ he
+  refine ((Multi.append ?_ ?_).append ?_).append ?_
   · cases hs with
     | machine n hk => cases hk with | mk hk => exact idsIn_rel _ _ _ hk
     | reaction n => exact Multi.nil
   · cases hr with
     | mk _ _ _ _ hv _ _ => exact idsIn_rel _ _ _ hv
+  · cases hr with
+    | mk _ _ _ _ _ he _ =>
+      cases he with
+      | none => exact Multi.nil
+      | some he => simpa using hfun he
+  · cases hr with
+    | mk _ _ _ _ _ _ ha => exact hfun ha
 
 theorem stateIds_rel {s s' : State v} (h : StateRen R s s') :
     Multi (IdV.Rel R.ctr) (stateIds s) (stateIds s') :=
