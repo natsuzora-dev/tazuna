@@ -364,7 +364,7 @@ def sig : Prim → PrimSig :=
       params := [l "query" (.dsl .query [a, param 2, param 3, param 4]), l "caller" (param 2), l "input" (param 3)],
       ret := .dsl .step [a, b, param 2] }
   | .stepWait =>
-    { name := "step_wait", doc := "A step: time moves on by the duration. No timer fires: `step_timer` fires one.",
+    { name := "step_wait", doc := "A step: time moves on by the duration. No timer fires: `step_timer` fires one. A wait past a waiting timer's deadline plus its machine's `late_by_at_most` bound makes the step `Test.badStep`.",
       tvars := ["records", "event", "caller"], dataArgs := true,
       params := [⟨some "for", "duration", .int⟩], ret := .dsl .step [a, b, param 2] }
   | .stepTimer =>

@@ -440,7 +440,7 @@ pub fn step_query(
   panic as "tazuna's built-ins run only in the engine"
 }
 
-/// A step: time moves on by the duration. No timer fires: `step_timer` fires one.
+/// A step: time moves on by the duration. No timer fires: `step_timer` fires one. A wait past a waiting timer's deadline plus its machine's `late_by_at_most` bound makes the step `Test.badStep`.
 pub fn step_wait(for _duration: Duration) -> Step(records, event, caller) {
   panic as "tazuna's built-ins run only in the engine"
 }
