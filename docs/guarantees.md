@@ -23,7 +23,7 @@ So `explore` prints what `prove` prints and then its own lines, and `search` pri
 
 `prove` leaves each target in one of three states (`Leaves`):
 
-- settled: its lines end it. A target a fault breaks or a response reads proved (every input kind's lines read proved, or no kind's step can break it, and no step can leave the slots), the initial state breaks it, or a behavior target no step shows at any depth (`Prove.unreachable`). A commute target is always settled: no later stage checks one.
+- settled: its lines end it. A target a fault breaks or a response reads proved (every input kind's lines read proved, or no kind's step can break it, and no step can leave the slots), the initial state breaks it, or a behavior target no step shows at any depth (`Prove.unreachable`).
 - past the slots: it holds, or no step shows it, only within the slots (`Prove.withinBounds`, `Prove.unreachableWithinBounds`). `explore`'s states have no slots; `search`'s runs stay within them.
 - open: a step line has a counterexample or no answer, `--only` left a question out, the initial state breaks another invariant so the service has no step line, or `prove` asks nothing about it (a behavior target some step may show, a pair of input kinds).
 
@@ -34,10 +34,10 @@ The target's kind and that state decide which stage ends it (`Target.route`):
 | a target a fault breaks | `prove` | `explore` | `explore`, then `search` where `explore` finds no run |
 | a response | `prove` | `explore` | `explore` |
 | a behavior target | `prove` | `explore` | `explore`, then `search` where `explore` finds no run |
-| a commute target | `prove` | | |
+| a commute target | | `explore` | `explore` |
 | a pair of input kinds | | | `explore` |
 
-`search` encodes no response and no pair of input kinds.
+`search` encodes no response, no commute target and no pair of input kinds.
 `explore` and `search` print exactly one line for each target they take.
 A command runs the stages up to its own, so a target's final line is the last line of the last stage it runs that takes the target: under `prove` a target `explore` would take ends at its `prove` lines, and under `explore` one `search` would take ends at `explore`'s.
 An earlier stage's line stays as what that stage showed, and the exit code reads every line, so a target whose step line reads `Prove.unproved` keeps exit 2 unless a run breaks it.
@@ -183,12 +183,21 @@ Timers leave no order to check: a clock line fires one timer, the one it names, 
 
 `run_lines` (T5): take a run from the initial state whose inputs satisfy `validInputs`, and a cascade that one of its steps starts at a state and an input within the slots.
 Where every state the cascade reaches in any order fits the slots, and every step line and commute line reads proved or within the bounds, every order of the cascade ends as the semantics' order does, up to renaming the ids the cascade made, or both orders fault.
-`run_within` keeps the states between inputs within the slots, but no theorem yet keeps the states of a cascade's other orders there, so a commute line whose question is unsat reads `Prove.withinBounds`, and its `scope` lists every bound of the service.
+`run_within` keeps the states between inputs within the slots, but no theorem yet keeps the states of a cascade's other orders there, so a commute line whose question is unsat reads `Prove.withinBounds`, and its `scope` lists every bound of the service. `explore` then checks the target on the cascades it runs, below.
 The proof composes the commutation of one step with another, so two effects whose orders meet again only after later steps reads as not commuting.
 
 A commute line's `widened` names an own kind that a send with no handle or `on_answer` written in place makes.
 
 A commute line with a counterexample reads `Prove.unproved`, since its state is any state of the right shape. Lean reruns the two orders from it and compares them as the question does, so every model the solver returns is a counterexample and the kind does not depend on which one it returns. Where one order faults or disables the other step and the other order does not, or both orders finish and still differ with the two effects' counters swapped, the wire ids the two effects sent compared without their numbers, `violated` says `steps do not commute`, and the line rests on `commute_violates`: those are every renaming `Same` allows (`same_meets`), so the two effects do not commute from that state. Where the two orders end with the same data and keep functions written at different sites or capturing different values, `violated` says so too.
+
+### explore: commute targets on reached cascades
+
+A commute target `prove` leaves within the bounds or open goes to `explore`, which checks it on the states a run reaches, as TLC checks a property on the states it reaches.
+At every accepted transition it runs from a state it keeps, `explore` runs the step's cascade in the semantics' order and, at each step in progress the cascade passes, reruns every two waiting own effects of the target's kinds in both orders with `commuteOrders`, the reading `prove`'s commute lines use.
+The two orders must end the same, as the question asks; orders that meet again only after later steps still read as not commuting.
+
+- `Explore.violated` writes the run to `<dir>/<service>/violated/commute <first> and <second>.jsonl`. `commute_trace`: the written trace reads as the spec, its run faults nowhere, and the cascade its last step starts passes two waiting own effects of the target's kinds whose orders Lean reads as not commuting, which `commute_violates` says they do not. A run reaches that state, so the outcome depends on the order the semantics picks, and the fix writes the order into the spec. The commute line `prove` printed earlier stays as it was.
+- `Explore.notViolated` names the coverage. `explore_commute_covers`: every state a run of the scope's inputs reaches within the coverage renames, by a chain of the renamings `step_ren` takes, to a state `explore` kept, whose accepted transitions all had their cascades checked.
 
 ## prove: responses (T7)
 
@@ -226,6 +235,7 @@ Where `decide` writes every rejection in place as a constructor, in `require`, `
 `targets_cover`: every class of out line a step can show is aimed at by one of these targets.
 
 A run that reaches a behavior target is written to `<dir>/<service>/<target>.jsonl`, one that breaks a target to `<dir>/<service>/violated/<target>.jsonl`, up to the last step's `in` line, and one that takes a pair of input kinds to `<dir>/<service>/pairs/<a> then <b>.jsonl`.
+A commute target's own kind reads `own command <name>`, with `in <function>` where another own kind has the name, and one `#` per place where that function sends the name more than once: `violated/commute own command write in m%2Ecopy # and own command write in m%2Ecopy ##.jsonl`.
 The file's words name the target, each name in them form-encoded, and a word a name could spell kept apart: a rule name the spec computes is `(computed)`, which no encoded name spells.
 `traceFile_inj`: two targets never share a file, so no written trace overwrites another's.
 `reach_trace` (T6): a written trace that reaches its target reads as the spec from the initial state, so `verify` replays it as passed unless it runs out of tries, and the last step of its run shows the target.
@@ -358,6 +368,7 @@ Everything between them is proved or checked.
 <!-- Kinds no theorem backs yet: generated from lean/Tazuna/Cli/Explain.lean by `lake exe gen-dsl --write ..` in lean/. -->
 <!-- End of the generated kinds. -->
 - No theorem yet says that a commute question's counterexample is one whose orders Lean finds different as the question compares them. Where Lean finds them the same, the engine reports a bug.
+- No theorem yet says that `commuteOrders` reads two states the renamings of `step_ren` relate alike. `explore` checks a commute target at the states it keeps, so a run through a state it did not keep is checked only at the kept state it renames to.
 - No theorem yet says that a response question's model breaks one of the three parts in Lean. Where Lean, rerunning the step from the model's state, input and trigger, finds none broken, the line reads `Undecided.limit`, and which of that and `Prove.unproved` a response line reads can depend on the model Z3 returns.
 - No theorem yet shows that the clock lines `explore` tries stand for the others. The regions argument covers the due timers of one clock line; a later time can depend on the time a clock line picked, through `now` plus a wait or a timer set from `now`. So `explore`'s lines speak only of runs whose clock lines go to the times it tries.
 - No theorem yet shows that one new outside id per input stands for every id the state does not hold. An input with two id fields never carries two different such ids, so `explore` tries no input that names two outside ids no step has seen.

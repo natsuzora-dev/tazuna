@@ -385,7 +385,7 @@ def Target.json : Target → Json
   | .fault g => g.json
   | .response n => .mkObj [("tag", .str "response"), ("response", .str n)]
   | .behavior g => g.json
-  | .commute a b _ => .mkObj [("tag", .str "commute"), ("first", a.json), ("second", b.json)]
+  | .commute a b => .mkObj [("tag", .str "commute"), ("first", a.json), ("second", b.json)]
   | .pair a b => .mkObj [("tag", .str "pair"), ("first", a.json), ("second", b.json)]
 
 /-- A target as `--only` reads it. -/
@@ -393,7 +393,7 @@ def Target.text : Target → String
   | .fault g => g.text
   | .response n => "response " ++ n
   | .behavior g => g.text
-  | .commute a b _ => a.text ++ " and " ++ b.text ++ " commute"
+  | .commute a b => a.text ++ " and " ++ b.text ++ " commute"
   | .pair a b => a.text ++ " then " ++ b.text
 
 section

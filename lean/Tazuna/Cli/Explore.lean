@@ -77,6 +77,39 @@ theorem pair_trace {chk : Smt.Checked P E T v} (hv : v.Equivariant) {a b : Input
       exact ⟨foundTrace_reads hv htr, hp⟩
     · cases h
 
+/-- The trace explore writes for a commute target: the trace of the run on `ys` and `x` (`foundTrace`) where, run in
+Lean from the initial state, no step faults and the cascade of the step on `x` breaks the target (`commuteBreak`). -/
+def commuteTrace (chk : Smt.Checked P E T v) (k1 k2 : Smt.OwnKey) (ys : List (Input v)) (x : Input v) :
+    Except String TraceFile := do
+  let tr ← foundTrace chk (ys ++ [x])
+  if TakenRun T (State.init v) (ys ++ [x]) ∧ (commuteBreak T (run T v (State.init v) ys).1 x k1 k2).isSome then .ok tr
+  else .error "breaks no commute target of these kinds"
+
+/-- A trace explore writes for a commute target reads as the spec, so verify replays it as passed unless it runs out
+of tries, its run from the initial state faults nowhere, and the cascade its last step starts passes, in the
+semantics' order, a step in progress with two waiting own effects of the target's kinds whose orders show that they
+do not commute from it (`commute_violates`): a run reaches the state, so the order of own steps changes an outcome of
+the spec. -/
+theorem commute_trace {chk : Smt.Checked P E T v} (hv : v.Equivariant) {k1 k2 : Smt.OwnKey} {ys : List (Input v)}
+    {x : Input v} {tr : TraceFile} (h : commuteTrace chk k1 k2 ys x = .ok tr) :
+    Reads T v (State.init v) {} tr.numbered ∧ TakenRun T (State.init v) (ys ++ [x]) ∧
+      ∃ a, Begins T (run T v (State.init v) ys).1 x a ∧ ∃ b ∈ cascadeStates T v.cascadeNat a, ∃ i j,
+        ∃ (hi : i < b.own.length) (hj : j < b.own.length), i ≠ j ∧ ownKindOf k1 b.own[i] = true ∧
+          ownKindOf k2 b.own[j] = true ∧
+          (Smt.commuteOrders T { b with own := dropTwo b.own i j } b.own[i] b.own[j]).violated = true := by
+  simp only [commuteTrace, bind, Except.bind] at h
+  split at h
+  · cases h
+  · rename_i tr' htr
+    split at h
+    · rename_i hp
+      cases h
+      obtain ⟨hr, hb⟩ := hp
+      obtain ⟨⟨b, i, j⟩, hbij⟩ := Option.isSome_iff_exists.1 hb
+      obtain ⟨a, ha, hb', hi, hj, hij, h1, h2, hc⟩ := commuteBreak_sound hbij
+      exact ⟨foundTrace_reads hv htr, hr, a, ha, b, hb', i, j, hi, hj, hij, h1, h2, hc⟩
+    · cases h
+
 end
 
 end Tazuna.Explore
@@ -158,7 +191,18 @@ def exploreStage (cm : CheckedModel) (name dir : String) (opts : Options) (deadl
       if d ≤ (← IO.monoMsNow) then
         unfinished := cutOff
         continue
-    let task ← IO.asTask (prio := .dedicated) (pure (search c.T v sc sc.exploreDepth.toNat sc.exploreStates.toNat))
+    -- Each commute target explore takes, by its two own kinds, checked on the cascades the search runs.
+    let owns := sv.L.ownsOf v.event
+    let mut commutes : Array (Target × Smt.OwnKey × Smt.OwnKey) := #[]
+    for pr in taken do
+      if let .commute n1 n2 := pr.target then
+        let some (k1, k2) := (sv.L.commutePlaces v.event).find? (fun (k1, k2) =>
+            ownName owns owns[k1] == n1 && ownName owns owns[k2] == n2)
+          | return ← stop s!"service {v.name}, {pr.target.text}: explore finds no own kinds of the commute target"
+        commutes := commutes.push (pr.target, owns[k1], owns[k2])
+    let checks := commutes.toList.map (·.2)
+    let task ← IO.asTask (prio := .dedicated)
+      (pure (search c.T v sc sc.exploreDepth.toNat sc.exploreStates.toNat checks))
     let found? ← match deadline with
       | none => pure (some (← IO.ofExcept (← IO.wait task)))
       | some d =>
@@ -254,7 +298,23 @@ def exploreStage (cm : CheckedModel) (name dir : String) (opts : Options) (deadl
           unwriteTrace dir file
           verdicts := verdicts.push (v.name, t, .explore .pairUnseen)
           printLine (.explore .pairUnseen) (kinds ++ [("scope", Json.mkObj scope)])
-      | .commute .. => return ← stop s!"service {v.name}, {t.text}: a commute target is routed to explore"
+      | .commute .. =>
+        let some (cix, k1, k2) := commutes.toList.zipIdx.findSome? (fun ((t', k1, k2), c) =>
+            if t' == t then some (c, k1, k2) else none)
+          | return ← stop s!"service {v.name}, {t.text}: explore checked no own kinds of the commute target"
+        match found.commutes.lookup cix with
+        | some h =>
+          match commuteTrace chk k1 k2 (found.path h.node) h.input with
+          | .ok tr =>
+            writeTrace dir file tr
+            verdicts := verdicts.push (v.name, t, .explore .violated)
+            printLine (.explore .violated) (common t ++ [("file", Json.str file), ("steps", Lean.toJson h.depth)])
+          | .error m => return ← stop s!"service {v.name}, {t.text}: the run explore found {m}"
+        | none =>
+          unwriteTrace dir file
+          verdicts := verdicts.push (v.name, t, .explore .notViolated)
+          printLine (.explore .notViolated) (common t ++ [("scope", Json.mkObj scope),
+            assumes [.validInputs, .taken]])
   return some { left := left.toList, unfinished := unfinished.toList, verdicts := verdicts.toList }
 
 /-- The `explore` command: the prove stage, then the explore stage for the targets prove left. -/

@@ -1,4 +1,5 @@
 import Tazuna.Explore.Key
+import Tazuna.Explore.CommuteCheck
 import Tazuna.Semantics.InputKind
 import Tazuna.Semantics.Response
 
@@ -198,13 +199,38 @@ that the service made, while the state still holds them. -/
 def shownNext (n : Node v) (r : Result v) : List IdV :=
   sortIds ((n.shown ++ (r.shownIds T).filter (!IdV.isNamed ·)).filter (stateIds r.state).contains)
 
-/-- The transition from the node on the input. -/
-def move (n : Node v) (x : Input v) : Move v :=
-  let r := step T v n.state x
+/-- The transition from the node on the input whose step's result is `r`. -/
+def moveOf (n : Node v) (x : Input v) (r : Result v) : Move v :=
   let w := watchNext n x r
   ⟨r, w.1, match r.outcome with
     | .fault _ => none
     | _ => some ⟨r.state, shownNext T n r, w.2⟩⟩
+
+/-- The transition from the node on the input. -/
+def move (n : Node v) (x : Input v) : Move v := moveOf T n x (step T v n.state x)
+
+/-- The transition from the node on the input, and the places in `checks` of the commute targets an accepted step's
+cascade breaks (`commuteBreaks`), read off the one run of the step (`Step.stepStates`). -/
+def moveChecked (checks : List (Smt.OwnKey × Smt.OwnKey)) (n : Node v) (x : Input v) : Move v × List Nat :=
+  match checks with
+  | [] => (move T n x, [])
+  | _ :: _ =>
+    let r := Step.stepStates T n.state x
+    (moveOf T n x r.1, match r.1.outcome with
+      | .accepted => breaksIn T checks r.2
+      | _ => [])
+
+theorem moveOf_result (n : Node v) (x : Input v) (r : Result v) : (moveOf T n x r).result = r := rfl
+
+theorem moveChecked_eq (checks : List (Smt.OwnKey × Smt.OwnKey)) (n : Node v) (x : Input v) :
+    moveChecked T checks n x = (move T n x, match checks, (move T n x).result.outcome with
+      | _ :: _, .accepted => commuteBreaks T checks n.state x
+      | _, _ => []) := by
+  cases checks with
+  | nil => rfl
+  | cons =>
+    simp only [moveChecked, Step.stepStates_eq, move, commuteBreaks, moveOf_result]
+    cases (step T v n.state x).outcome <;> rfl
 
 end
 
@@ -269,13 +295,14 @@ structure Coverage where
   transitions : Nat
 
 /-- What explore found: each node it kept with the node and input it came from, the first transition per class of
-out line, per fault and per broken response (by index), per pair of input kinds the first run's node and input of
-its first kind (`kindPairs`), and what it covered. -/
+out line, per fault, per broken response (by index) and per broken commute target (by its place in the checks), per
+pair of input kinds the first run's node and input of its first kind (`kindPairs`), and what it covered. -/
 structure Found (v : ServiceV) where
   nodes : Array (Node v × Nat × Option (Input v))
   classes : List (OutClass × Hit v)
   faults : List (Fault × Hit v)
   responses : List (Nat × Hit v)
+  commutes : List (Nat × Hit v)
   pairs : Std.HashMap (InputKind × InputKind) (Nat × Input v)
   coverage : Coverage
 
@@ -292,7 +319,9 @@ def Found.hitPath (f : Found v) (h : Hit v) : List (Input v) := f.path h.node ++
 with the order classes and faults were first met in, how many hits were taken, whether the current level hit the
 state cap, and the transitions run. For pairs of input kinds: per key of a state a transition reached, each kind of
 an accepted input that reached it from a node of another key, first with the node and input it came from
-(`pairIn`), and per key of a node the kinds of the inputs from it whose step does not fault (`pairOut`). -/
+(`pairIn`), and per key of a node the kinds of the inputs from it whose step does not fault (`pairOut`). For the
+commute targets explore checks (`checks`, each by its two own kinds): the first accepted transition whose cascade
+breaks each (`byCommute`, by its place in `checks`). -/
 structure SearchSt (v : ServiceV) where
   nodes : Array (Node v × Nat × Option (Input v))
   seen : Std.HashSet Erl
@@ -301,6 +330,8 @@ structure SearchSt (v : ServiceV) where
   byFault : Std.HashMap Fault (Hit v)
   faultOrder : Array Fault
   byResp : Std.HashMap Nat (Hit v)
+  checks : List (Smt.OwnKey × Smt.OwnKey)
+  byCommute : Std.HashMap Nat (Hit v)
   order : Nat
   full : Bool
   transitions : Nat
@@ -326,21 +357,24 @@ def keep (cap i : Nat) (x : Input v) (st : SearchSt v) :
 -- A key or node with no entry has seen no kind yet: the empty list is the meaning.
 set_option linter.tazuna.silentDefault false in
 /-- The search after running the transition from the node `n` at `i` of level `k`, whose key is `nk`, on the input
-`x`: each class, fault and broken response it is the first to show is kept with it, and the node it reaches is kept
-(`keep`). -/
+`x`: each class, fault, broken response and broken commute target it is the first to show is kept with it, and the
+node it reaches is kept (`keep`). -/
 def visit (T : List TypeDecl) (cap k i : Nat) (n : Node v) (nk : Erl) (st : SearchSt v) (x : Input v) : SearchSt v :=
-  let mv := move T n x
+  let mc := moveChecked T st.checks n x
+  let mv := mc.1
   let hit : Hit v := ⟨k + 1, st.order, i, x⟩
   let cls := (classes T v x mv.result).foldl (addHit hit) (st.byClass, st.classOrder, false)
   let flt := match mv.result.outcome with
     | .fault f => addHit hit (st.byFault, st.faultOrder, false) f
     | _ => (st.byFault, st.faultOrder, false)
   let rsp := mv.broken.foldl (addHit hit) (st.byResp, #[], false)
+  let cmt := mc.2.foldl (addHit hit) (st.byCommute, #[], false)
   let kept := keep cap i x st mv.next
   let kind := inputKind T v n.state x
   { nodes := kept.1, seen := kept.2.1, byClass := cls.1, classOrder := cls.2.1, byFault := flt.1,
-    faultOrder := flt.2.1, byResp := rsp.1, full := kept.2.2,
-    order := if cls.2.2 || flt.2.2 || rsp.2.2 then st.order + 1 else st.order, transitions := st.transitions + 1
+    faultOrder := flt.2.1, byResp := rsp.1, checks := st.checks, byCommute := cmt.1, full := kept.2.2,
+    order := if cls.2.2 || flt.2.2 || rsp.2.2 || cmt.2.2 then st.order + 1 else st.order,
+    transitions := st.transitions + 1
     pairIn := match kind, mv.result.outcome, mv.next with
       | some a, .accepted, some n' =>
         let key := n'.key
@@ -376,11 +410,11 @@ def levels (T : List TypeDecl) (sc : ScopeV) (depth cap k : Nat) (st : SearchSt 
   else (st, sizes, k, lo = hi, false)
 termination_by depth - k
 
-/-- The search's start: the initial node kept, nothing found. -/
-def SearchSt.init (v : ServiceV) : SearchSt v :=
+/-- The search's start: the initial node kept, nothing found, the commute targets `checks` to check. -/
+def SearchSt.init (v : ServiceV) (checks : List (Smt.OwnKey × Smt.OwnKey)) : SearchSt v :=
   { nodes := #[(Node.init v, 0, none)], seen := ({} : Std.HashSet Erl).insert (Node.init v).key, byClass := {},
-    classOrder := #[], byFault := {}, faultOrder := #[], byResp := {}, order := 0, full := false, transitions := 0,
-    pairIn := {}, pairOut := {} }
+    classOrder := #[], byFault := {}, faultOrder := #[], byResp := {}, checks, byCommute := {}, order := 0,
+    full := false, transitions := 0, pairIn := {}, pairOut := {} }
 
 -- A node's key with no entry was reached by no accepted input yet: the empty list is the meaning.
 set_option linter.tazuna.silentDefault false in
@@ -397,13 +431,16 @@ def kindPairs (st : SearchSt v) : Std.HashMap (InputKind × InputKind) (Nat × I
         | none => acc.insert (a, b) (i, x)) acc) acc
     | none => acc) {}
 
-/-- Searches from the initial node, at most `depth` inputs deep, keeping at most `cap` nodes. -/
-def search (T : List TypeDecl) (v : ServiceV) (sc : ScopeV) (depth cap : Nat) : Found v :=
-  let (st, sizes, covered, exhausted, capped) := levels T sc depth cap 0 (SearchSt.init v) 0 1 #[1]
+/-- Searches from the initial node, at most `depth` inputs deep, keeping at most `cap` nodes, and checks the commute
+targets `checks` on the cascades it runs. -/
+def search (T : List TypeDecl) (v : ServiceV) (sc : ScopeV) (depth cap : Nat) (checks : List (Smt.OwnKey × Smt.OwnKey)) :
+    Found v :=
+  let (st, sizes, covered, exhausted, capped) := levels T sc depth cap 0 (SearchSt.init v checks) 0 1 #[1]
   { nodes := st.nodes
     classes := st.classOrder.toList.filterMap fun c => (st.byClass.get? c).map (c, ·)
     faults := st.faultOrder.toList.filterMap fun f => (st.byFault.get? f).map (f, ·)
     responses := st.byResp.toList.mergeSort fun a b => a.1 ≤ b.1
+    commutes := st.byCommute.toList.mergeSort fun a b => a.1 ≤ b.1
     pairs := kindPairs st
     coverage := { depth := covered, exhausted, capped, levels := sizes.toList, transitions := st.transitions } }
 

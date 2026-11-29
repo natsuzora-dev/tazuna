@@ -728,7 +728,7 @@ theorem move_rel (ho : Ordered T v) (hmo : R.ctr.Mono) {a b : Node v} (h : NodeR
     revert hro
     cases (step T v a.state x).outcome <;> cases (step T v b.state x').outcome <;> intro hro <;> cases hro <;>
       simp
-  · unfold move
+  · unfold move moveOf
     simp only
     revert hro hr hw
     generalize step T v a.state x = ra

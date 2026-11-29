@@ -34,9 +34,8 @@ inductive Target where
   /-- A class of out line, which a run reaches. -/
   | behavior (g : GenTarget)
   /-- Two waiting own effects of these kinds, `first` running first, ending otherwise than the other order (T5's
-  `Step.Commutes`). `widened` names those of the two that only a send whose handle or `on_answer` is not written
-  in place makes: such a send stands for every handle or site of its type, so no send may make the kind. -/
-  | commute (first second : OwnName) (widened : List OwnName)
+  `Step.Commutes`). -/
+  | commute (first second : OwnName)
   /-- An input of kind `second` right after one of kind `first`, which a run takes. -/
   | pair (first second : InputKind)
 deriving DecidableEq, Repr
@@ -381,6 +380,81 @@ theorem paren_not_mem_escName (s : String) : '(' ∉ escName s := by
   simp only [escName, List.mem_flatMap, not_exists, not_and]
   exact fun b _ => paren_not_mem_escByte b.toNat b.toNat_lt
 
+/-- A name as a word of a commute target's file: its escaped name, with the `a` escaped where that spells `and`, so
+it never reads as the word that parts the two own kinds. -/
+def andName (s : String) : List Char := if escName s = "and".toList then "%61nd".toList else escName s
+
+theorem escName_ne_a61 (s : String) : escName s ≠ "%61nd".toList := by
+  intro h
+  unfold escName at h
+  cases hb : s.toUTF8.data.toList with
+  | nil => rw [hb] at h; cases h
+  | cons b bs =>
+    rw [hb, List.flatMap_cons] at h
+    have h1 := unescOne_escByte b.toNat_lt (bs.flatMap (escByte ·.toNat))
+    rw [h] at h1
+    have hv : b.toNat = 97 := by
+      have : unescOne "%61nd".toList = some (97, "nd".toList) := by decide
+      rw [this] at h1; simp only [Option.some.injEq, Prod.mk.injEq] at h1; exact h1.1.symm
+    rw [hv] at h
+    have : escByte 97 = ['a'] := by decide
+    rw [this] at h; cases h
+
+theorem andName_inj {a b : String} (h : andName a = andName b) : a = b := by
+  unfold andName at h
+  split at h <;> split at h
+  · exact escName_inj (by rename_i h1 h2; rw [h1, h2])
+  · exact absurd h.symm (escName_ne_a61 b)
+  · exact absurd h (escName_ne_a61 a)
+  · exact escName_inj h
+
+theorem andName_ne_and (s : String) : andName s ≠ "and".toList := by
+  unfold andName; split
+  · decide
+  · assumption
+
+theorem not_mem_andName (s : String) : ∀ c ∈ [' ', '.', '/'], c ∉ andName s := by
+  unfold andName; split
+  · intro c hc; simp only [List.mem_cons, List.not_mem_nil, or_false] at hc; rcases hc with rfl | rfl | rfl <;> decide
+  · exact not_mem_escName s
+
+/-- Which send of its name in the function that writes its `on_answer` an own kind is, as that many `#`. -/
+def nthWord (k : Nat) : List Char := List.replicate k '#'
+
+/-- The words of an own kind in a commute target's file: what its text reads, with each name escaped (`andName`). -/
+def OwnName.words (o : OwnName) : List (List Char) :=
+  ["own".toList, (match o.kind with | .command => "command" | .query => "query").toList, andName o.name] ++
+    match o.answeredIn with
+    | none => []
+    | some (g, none) => ["in".toList, andName g]
+    | some (g, some k) => ["in".toList, andName g, nthWord k]
+
+theorem OwnName.words_inj {a b : OwnName} (h : a.words = b.words) : a = b := by
+  have an : ∀ {x y}, andName x = andName y ↔ x = y := ⟨andName_inj, fun h => h ▸ rfl⟩
+  have nw : ∀ {k k'}, nthWord k = nthWord k' ↔ k = k' :=
+    ⟨fun h => by simpa [nthWord] using congrArg List.length h, fun h => h ▸ rfl⟩
+  obtain ⟨ka, na, _ | ⟨ga, _ | ia⟩⟩ := a <;> obtain ⟨kb, nb, _ | ⟨gb, _ | ib⟩⟩ := b <;>
+    cases ka <;> cases kb <;>
+    simp (config := {decide := true}) only [OwnName.words, List.cons_append, List.nil_append, List.cons.injEq,
+      List.cons_ne_nil, an, nw, and_true, and_false, false_and, reduceCtorEq, OwnName.mk.injEq,
+      Option.some.injEq, Prod.mk.injEq] at h ⊢
+  all_goals simp_all
+
+theorem OwnName.words_clean (o : OwnName) : ∀ w ∈ o.words, ' ' ∉ w ∧ '/' ∉ w ∧ "and".toList ≠ w := by
+  have a := fun s => And.intro (not_mem_andName s ' ' (by simp)) (not_mem_andName s '/' (by simp))
+  have ne : ∀ s, ¬ ['a', 'n', 'd'] = andName s := fun s h => andName_ne_and s (Eq.symm h)
+  have nt : ∀ k, ' ' ∉ nthWord k ∧ '/' ∉ nthWord k ∧ ¬ ['a', 'n', 'd'] = nthWord k := fun k => by
+    refine ⟨fun h => ?_, fun h => ?_, fun h => ?_⟩
+    · simp [nthWord, List.mem_replicate] at h
+    · simp [nthWord, List.mem_replicate] at h
+    · have : 'a' ∈ nthWord k := h ▸ (by decide : 'a' ∈ ['a', 'n', 'd'])
+      simp [nthWord, List.mem_replicate] at this
+  obtain ⟨k, n, _ | ⟨g, _ | i⟩⟩ := o <;> cases k <;>
+    simp (config := {decide := true}) [OwnName.words, a, ne, nt]
+
+theorem OwnName.words_sep (o : OwnName) : ∀ w ∈ o.words, ' ' ∉ w ∧ '/' ∉ w :=
+  fun w hw => ⟨(o.words_clean w hw).1, (o.words_clean w hw).2.1⟩
+
 /-- A rule's name as a word: its escaped name, or `(computed)` for every name the spec computes, which no escaped
 name spells, as `(` is escaped. -/
 def ruleWord : Option String → List Char
@@ -413,41 +487,53 @@ def breakWords : Target → List (List Char)
   | .fault .cascade => ["cascade".toList, "bound".toList]
   | .fault (.effect c) => ["effect".toList, escName c, "accepted".toList]
   | .response n => ["response".toList, escName n]
+  | .commute a b => "commute".toList :: (a.words ++ "and".toList :: b.words)
   | _ => []
 
-/-- Whether a run breaks the target: a target a fault breaks or a response. -/
+/-- Whether a run breaks the target: a target a fault breaks, a response or a commute target. -/
 def Target.breakable : Target → Bool
-  | .fault _ | .response _ => true
+  | .fault _ | .response _ | .commute .. => true
   | _ => false
 
 theorem breakWords_spaceless (t : Target) : ∀ w ∈ breakWords t, ' ' ∉ w ∧ '/' ∉ w := by
   have e := fun s => And.intro (not_mem_escName s ' ' (by simp)) (not_mem_escName s '/' (by simp))
   have r := fun o => And.intro (not_mem_ruleWord o ' ' (by simp)) (not_mem_ruleWord o '/' (by simp))
-  rcases t with ((_ | m) | ⟨c, _⟩ | _ | c) | n | _ | _ | _ <;>
+  rcases t with ((_ | m) | ⟨c, _⟩ | _ | c) | n | _ | ⟨a, b⟩ | _ <;>
     simp (config := {decide := true}) [breakWords, e, r]
+  rintro w (hw | rfl | hw)
+  · exact a.words_sep w hw
+  · decide
+  · exact b.words_sep w hw
 
 theorem breakWords_inj {t t' : Target} (ht : t.breakable = true) (ht' : t'.breakable = true)
     (h : breakWords t = breakWords t') : t = t' := by
   have esc : ∀ {a b}, escName a = escName b ↔ a = b := ⟨escName_inj, fun h => h ▸ rfl⟩
-  rcases t with ((_ | m) | ⟨c, _⟩ | _ | c) | n | _ | _ | _ <;>
-  rcases t' with ((_ | m') | ⟨c', _⟩ | _ | c') | n' | _ | _ | _ <;>
+  have own : ∀ {a b a' b' : OwnName}, a.words ++ "and".toList :: b.words = a'.words ++ "and".toList :: b'.words →
+      a = a' ∧ b = b' := by
+    intro a b a' b' h
+    have na : ∀ o : OwnName, "and".toList ∉ o.words := fun o hm => (o.words_clean _ hm).2.2 rfl
+    obtain ⟨h1, h2⟩ := sep_inj (na a) (na a') h
+    exact ⟨OwnName.words_inj h1, OwnName.words_inj h2⟩
+  rcases t with ((_ | m) | ⟨c, _⟩ | _ | c) | n | _ | ⟨a, b⟩ | _ <;>
+  rcases t' with ((_ | m') | ⟨c', _⟩ | _ | c') | n' | _ | ⟨a', b'⟩ | _ <;>
   simp (config := {decide := true}) only [Target.breakable, breakWords, List.cons.injEq, esc, ruleWord_inj,
-    and_true, and_false, false_and, reduceCtorEq, Bool.false_eq_true] at h ht ht' ⊢ <;>
-  simp_all
+    and_true, and_false, false_and, reduceCtorEq, Bool.false_eq_true, Target.commute.injEq] at h ht ht' ⊢
+  all_goals first
+    | exact own (by simpa using h)
+    | simp_all
 
-/-- The directory under a service's a target's trace is written to, and the words of its file: none for a commute
-target, which no run shows. -/
+/-- The directory under a service's a target's trace is written to, and the words of its file. -/
 def Target.traceWords : Target → Option (List Char × List (List Char))
   | .behavior g => some ([], g.words)
   | .fault g => some ("violated/".toList, breakWords (.fault g))
   | .response n => some ("violated/".toList, breakWords (.response n))
   | .pair a b => some ("pairs/".toList, pairWords a b)
-  | .commute .. => none
+  | .commute a b => some ("violated/".toList, breakWords (.commute a b))
 
 /-- Where explore and search write a target's trace, relative to their directory: the service's escaped name, a slash,
 the target's directory (none for a behavior target, `violated/` for a target a run breaks, `pairs/` for a pair of input
-kinds), its words joined by spaces, `.jsonl`; none for a commute target. Each name is escaped as HTML forms encode a
-URL's query, and a word that a name could spell is kept apart (`leadName`, `pairName`, `ruleWord`), so distinct targets
+kinds), its words joined by spaces, `.jsonl`. Each name is escaped as HTML forms encode a
+URL's query, and a word that a name could spell is kept apart (`leadName`, `pairName`, `andName`, `ruleWord`), so distinct targets
 of distinct services get distinct files (`traceFile_inj`) and no trace overwrites or removes another. -/
 def traceFile (service : String) (t : Target) : Option String :=
   t.traceWords.map fun (d, ws) => String.ofList (escName service ++ '/' :: d ++ joinWords ws ++ ".jsonl".toList)
@@ -474,11 +560,12 @@ theorem traceFile_inj {s s' : String} {t t' : Target} {f : String} (h : traceFil
   have slashless : ∀ {u : Target} {d ws}, u.traceWords = some (d, ws) → '/' ∉ joinWords ws := by
     intro u d ws hu
     refine not_mem_joinWords (by decide) ?_
-    rcases u with g | n | g | _ | ⟨a, b⟩ <;> simp only [Target.traceWords, Option.some.injEq, Prod.mk.injEq,
-      reduceCtorEq] at hu <;> obtain ⟨rfl, rfl⟩ := hu
+    rcases u with g | n | g | _ | ⟨a, b⟩ <;> simp only [Target.traceWords, Option.some.injEq, Prod.mk.injEq]
+      at hu <;> obtain ⟨rfl, rfl⟩ := hu
     · exact fun w hw => (breakWords_spaceless _ w hw).2
     · exact fun w hw => (breakWords_spaceless _ w hw).2
     · exact g.words_slashless
+    · exact fun w hw => (breakWords_spaceless _ w hw).2
     · intro w hw
       simp only [pairWords, List.mem_append, List.mem_cons] at hw
       have p : ∀ k : InputKind, ∀ w ∈ k.words, '/' ∉ w := InputKind.words_slashless
@@ -489,16 +576,17 @@ theorem traceFile_inj {s s' : String} {t t' : Target} {f : String} (h : traceFil
   have nonempty : ∀ {u : Target} {d ws}, u.traceWords = some (d, ws) → ws ≠ [] := by
     intro u d ws hu
     rcases u with ((_ | m) | ⟨c, _⟩ | _ | c) | n | g | _ | ⟨a, b⟩ <;> simp only [Target.traceWords,
-      Option.some.injEq, Prod.mk.injEq, reduceCtorEq] at hu <;> obtain ⟨rfl, rfl⟩ := hu <;>
+      Option.some.injEq, Prod.mk.injEq] at hu <;> obtain ⟨rfl, rfl⟩ := hu <;>
       simp [breakWords, pairWords]
     cases g <;> simp [GenTarget.words] <;> split <;> simp
   have spaceless : ∀ {u : Target} {d ws}, u.traceWords = some (d, ws) → ∀ w ∈ ws, ' ' ∉ w := by
     intro u d ws hu
-    rcases u with g | n | g | _ | ⟨a, b⟩ <;> simp only [Target.traceWords, Option.some.injEq, Prod.mk.injEq,
-      reduceCtorEq] at hu <;> obtain ⟨rfl, rfl⟩ := hu
+    rcases u with g | n | g | _ | ⟨a, b⟩ <;> simp only [Target.traceWords, Option.some.injEq, Prod.mk.injEq]
+      at hu <;> obtain ⟨rfl, rfl⟩ := hu
     · exact fun w hw => (breakWords_spaceless _ w hw).1
     · exact fun w hw => (breakWords_spaceless _ w hw).1
     · exact g.words_spaceless
+    · exact fun w hw => (breakWords_spaceless _ w hw).1
     · exact pairWords_spaceless a b
   -- The directories: none, `violated/` or `pairs/`; two files agree only with one directory.
   have dirs : d = d' ∧ ws = ws' := by
@@ -507,8 +595,8 @@ theorem traceFile_inj {s s' : String} {t t' : Target} {f : String} (h : traceFil
     have hd : ∀ {u : Target} {d ws}, u.traceWords = some (d, ws) →
         d = [] ∨ d = "violated/".toList ∨ d = "pairs/".toList := by
       intro u d ws hu
-      rcases u with g | n | g | _ | ⟨a, b⟩ <;> simp only [Target.traceWords, Option.some.injEq, Prod.mk.injEq,
-        reduceCtorEq] at hu <;> obtain ⟨rfl, rfl⟩ := hu <;> simp
+      rcases u with g | n | g | _ | ⟨a, b⟩ <;> simp only [Target.traceWords, Option.some.injEq, Prod.mk.injEq]
+        at hu <;> obtain ⟨rfl, rfl⟩ := hu <;> simp
     have key : ∀ {d1 d2 : List Char} {j1 j2 : List Char},
         (d1 = [] ∨ d1 = "violated/".toList ∨ d1 = "pairs/".toList) →
         (d2 = [] ∨ d2 = "violated/".toList ∨ d2 = "pairs/".toList) →
@@ -530,7 +618,7 @@ theorem traceFile_inj {s s' : String} {t t' : Target} {f : String} (h : traceFil
     exact ⟨hdd.symm, (joinWords_inj (spaceless hw') (spaceless hw) (nonempty hw') (nonempty hw) hj).symm⟩
   obtain ⟨rfl, rfl⟩ := dirs
   rcases t with g | n | g | _ | ⟨a, b⟩ <;> rcases t' with g' | n' | g' | _ | ⟨a', b'⟩ <;>
-    simp only [Target.traceWords, Option.some.injEq, Prod.mk.injEq, reduceCtorEq] at hw hw' <;>
+    simp only [Target.traceWords, Option.some.injEq, Prod.mk.injEq] at hw hw' <;>
     obtain ⟨rfl, rfl⟩ := hw <;> (try obtain ⟨hd, hws⟩ := hw') <;> (try cases hw')
   all_goals first
     | exact breakWords_inj rfl rfl hws.symm
@@ -547,6 +635,8 @@ theorem traceFile_inj {s s' : String} {t t' : Target} {f : String} (h : traceFil
 #guard traceFile "s" (.fault (.invariant none (some "(computed)"))) == some "s/violated/invariant %28computed%29.jsonl"
 #guard traceFile "s" (.fault (.ensures "a b" (some "c"))) == some "s/violated/ensures a+b c.jsonl"
 #guard traceFile "s" (.response "late") == some "s/violated/response late.jsonl"
+#guard traceFile "s" (.commute ⟨.command, "and", none⟩ ⟨.command, "take", some ("m.f", some 2)⟩) ==
+  some "s/violated/commute own command %61nd and own command take in m%2Ef ##.jsonl"
 
 -- Names that read like the words around them stay apart.
 #guard traceFile "counter" (.behavior (.accepted "add")) == some "counter/add accepted.jsonl"

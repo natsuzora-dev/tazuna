@@ -205,8 +205,100 @@ fn alarms() -> tazuna.Service {
   )
 }
 
+pub type LedgerRecords {
+  LedgerRecords(last: Int)
+}
+
+pub type LedgerEvent {
+  Put(amount: Int)
+  Written(amount: Int)
+}
+
+pub type LedgerCaller {
+  Clerk
+}
+
+fn ledger_apply(
+  _ctx: tazuna.ApplyCtx(LedgerRecords),
+  e: LedgerEvent,
+) -> LedgerRecords {
+  case e {
+    Put(_) -> LedgerRecords(last: 0)
+    Written(n) -> LedgerRecords(last: n)
+  }
+}
+
+fn put() -> tazuna.Command(
+  LedgerRecords,
+  LedgerEvent,
+  LedgerCaller,
+  Int,
+  tazuna.Never,
+) {
+  tazuna.command(
+    name: "put",
+    callers: [tazuna.Outside(Clerk)],
+    accepts: fn(_n: Int) { [] },
+    decide: fn(c: Ctx(LedgerRecords, Int, LedgerCaller)) { Ok([Put(c.input)]) },
+    ensures: fn(_c, _r) { [] },
+  )
+}
+
+fn write() -> tazuna.Command(
+  LedgerRecords,
+  LedgerEvent,
+  LedgerCaller,
+  Int,
+  tazuna.Never,
+) {
+  tazuna.command(
+    name: "write",
+    callers: [tazuna.Own],
+    accepts: fn(_n: Int) { [] },
+    decide: fn(c: Ctx(LedgerRecords, Int, LedgerCaller)) {
+      Ok([Written(c.input)])
+    },
+    ensures: fn(_c, _r) { [] },
+  )
+}
+
+fn copy() -> tazuna.Reaction(LedgerRecords, LedgerEvent) {
+  tazuna.reaction(
+    name: "copy",
+    react: fn(_c: tazuna.ReactionCtx(LedgerRecords), e: LedgerEvent) {
+      case e {
+        Put(n) -> [
+          tazuna.send_command(command: write(), input: n, on_answer: fn(_a) {
+            []
+          }),
+          tazuna.send_command(command: write(), input: n + 1, on_answer: fn(_a) {
+            []
+          }),
+        ]
+        Written(_) -> []
+      }
+    },
+  )
+}
+
+fn ledger() -> tazuna.Service {
+  tazuna.service(
+    name: "ledger",
+    init: LedgerRecords(last: 0),
+    apply: ledger_apply,
+    subscribes: [],
+    declares: [tazuna.declare_command(put()), tazuna.declare_command(write())],
+    machines: [],
+    reactions: [copy()],
+    invariants: fn(_r: LedgerRecords) { [] },
+    responses: [],
+    cascade: 2,
+    scenarios: [],
+  )
+}
+
 pub fn spec() -> tazuna.Spec {
-  tazuna.spec(services: [counter(), alarms()], externals: [])
+  tazuna.spec(services: [counter(), alarms(), ledger()], externals: [])
 }
 
 pub fn model() -> tazuna.Model {
@@ -239,6 +331,18 @@ pub fn model() -> tazuna.Model {
           tazuna.ints([1]),
         ]),
         tazuna.values(of: tazuna.declare_command(arm()), try: [tazuna.ints([1])]),
+      ],
+    ),
+    tazuna.scope(
+      service: ledger(),
+      creates: [],
+      others_at_most: 1,
+      steps: 2,
+      explore_depth: 1,
+      explore_states: 10,
+      waits: [],
+      values: [
+        tazuna.values(of: tazuna.declare_command(put()), try: [tazuna.ints([1])]),
       ],
     ),
   ])

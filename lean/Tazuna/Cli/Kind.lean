@@ -86,11 +86,14 @@ inductive Tazuna.ExploreKind : Type
   | unreached
   /-- A run from the initial state on the scope's inputs whose steps before the last fault nowhere and whose last
   step faults by a fault the target covers, or, for a response, a run whose clock lines pass no waiting timer and
-  whose steps violate it: its trace is written, and verify replays it, to that fault at its last line for a fault. -/
+  whose steps violate it, or, for a commute target, a run that faults nowhere and whose last step's cascade, in the
+  semantics' order, has two waiting own effects of the target's kinds whose two orders end differently: its trace is
+  written, and verify replays it, to that fault at its last line for a fault. -/
   | violated
   /-- No run explore covered breaks the target: as `unreached`, of the runs whose steps before the last fault
-  nowhere, and for a response of those whose clock lines pass no waiting timer. Not "proved": other inputs or a longer
-  run may break it. -/
+  nowhere, and for a response of those whose clock lines pass no waiting timer. For a commute target, explore checked
+  the cascade of every accepted transition it ran from a state it kept, and a run through a state it did not keep is
+  checked at the kept state it renames to. Not "proved": other inputs or a longer run may break it. -/
   | notViolated
   /-- A run from the initial state on the scope's inputs whose last two steps take an input of the pair's first kind,
   which the service accepts and which changes its state, and then one of its second kind, and no step of which faults:

@@ -137,6 +137,12 @@ structure ServiceItems where
   /-- Whether the initial state keeps every invariant, which every theorem behind a step line starts from; where it
   does not, `items` holds only the `init` lines. -/
   initHolds : Bool
+  /-- Each commute target with an own kind that only a send whose handle or `on_answer` is not written in place
+  makes, with those kinds: such a send stands for every handle or site of its type, so no send may make the kind. -/
+  widened : List (Target × List OwnName)
+  /-- The commute targets whose two own kinds no input kind's cascade can have waiting together (`CommuteOk`), which
+  get no question and leave explore nothing to check. -/
+  apart : List Target
 
 section
 variable (solver : Solver) (c : CheckedSpec) (v : ServiceV)
@@ -429,18 +435,22 @@ def serviceItems (sv : CheckedService c) (only : String → Bool) : Except Strin
   let owns := L.ownsOf v.event
   let exact := Layout.exactOwns c.program.defs.parts v
   let mut commutes : List Target := []
+  let mut widenedAt : List (Target × List OwnName) := []
+  let mut apart : List Target := []
   for (k1, k2) in L.commutePlaces v.event do
     let key1 := owns[k1]
     let key2 := owns[k2]
     let widened := [key1, key2].filterMap fun k =>
       if exact.any (OwnKey.same k) then none else some (ownName owns k)
-    let g := Target.commute (ownName owns key1) (ownName owns key2) widened.eraseDups
+    let g := Target.commute (ownName owns key1) (ownName owns key2)
     commutes := commutes ++ [g]
+    unless widened.isEmpty do widenedAt := widenedAt ++ [(g, widened.eraseDups)]
     let step := LineStep.commute ((ownName owns key1).text ++ " and " ++ (ownName owns key2).text)
     -- Two effects no input kind's step can have waiting together never run in either order (`CommuteOk`, `run_lines`):
     -- the target gets no target question, and no question at all where neither kind is the other's.
     let ask := L.commuteAsk c.P v senv k1 k2
     if ask = .none then
+      apart := apart ++ [g]
       items := items ++ [if only (v.name ++ "/" ++ g.text ++ "/" ++ step.text) then .ready (.unsat v.name step (some g))
         else .skipped v.name step g]
       continue
@@ -466,7 +476,9 @@ def serviceItems (sv : CheckedService c) (only : String → Bool) : Except Strin
     kinds := (stepInputs v (shapes v) senv.nT b).length
     refused
     fits
-    initHolds }
+    initHolds
+    widened := widenedAt
+    apart }
 end
 
 
@@ -482,8 +494,8 @@ def targetOf : Report → Option Target
 past (none: the bound question was unsat) and every bound of the service. A bound question prints no line of its own:
 it decides whether its kind's target lines say proved or within the bounds. A commute line says within every bound of
 the service: `run_lines` holds where every order of the cascade stays within the slots, which no question proves. -/
-def lineOf (m : RunModel) (unproved : List Target) (past : LineStep → Option (List Json)) (whole : List Json) :
-    Report → Option (Kind × List (String × Json))
+def lineOf (m : RunModel) (unproved : List Target) (past : LineStep → Option (List Json)) (whole : List Json)
+    (widened : List (Target × List OwnName)) : Report → Option (Kind × List (String × Json))
   | .unsat s step (some g) =>
     let common := [("service", Json.str s), ("target", g.json), ("step", Json.str step.text), assumes step g] ++
       widenedField g
@@ -506,9 +518,8 @@ def lineOf (m : RunModel) (unproved : List Target) (past : LineStep → Option (
       [("step", Json.str step.text)] ++ fields ++ g.toList.flatMap widenedField))
 where
   /-- A commute line's own kinds that stand for any handle or site of their type, where it has any. -/
-  widenedField : Target → List (String × Json)
-    | .commute _ _ (w :: ws) => [("widened", Json.arr ((w :: ws).map (·.json)).toArray)]
-    | _ => []
+  widenedField (g : Target) : List (String × Json) :=
+    (widened.find? (·.1 == g)).toList.map fun (_, ws) => ("widened", Json.arr (ws.map (·.json)).toArray)
   /-- What a line's question assumes: for a step's, valid inputs (`Step.Assumption.validInputs`), which keep every
   name of a state below its counter as the question's state has them (`fault_sound`), and the invariants on the state
   before the step; for the initial state's, no input assumption, as no input led there; for a commute line's, valid inputs,
@@ -537,8 +548,7 @@ def Placed.service : Placed → String
 
 /-- What prove's lines leave of a target to explore and search. -/
 inductive Leaves where
-  /-- Its lines end it: proved, violated by the initial state, unreachable, or a commute target, which no later
-  stage takes. -/
+  /-- Its lines end it: proved, violated by the initial state, or unreachable. -/
   | settled
   /-- It holds, or no step shows it, within the slots: explore looks past them, and search, whose runs stay within
   them, has nothing to add. -/
@@ -556,14 +566,13 @@ inductive Route where
   | search
 deriving DecidableEq
 
-/-- Which stage ends a target, by its kind and what prove's lines leave of it. A commute target is prove's alone, a
-pair of input kinds explore's alone, search encodes no response, and search's runs stay within the slots, so a target
-that holds within them goes to explore alone. -/
+/-- Which stage ends a target, by its kind and what prove's lines leave of it. A pair of input kinds is explore's alone,
+search encodes no response and no commute target, and search's runs stay within the slots, so a target that holds
+within them goes to explore alone. -/
 def Target.route : Target → Leaves → Route
-  | .commute .., _ => .prove
   | .pair .., _ => .explore
   | _, .settled => .prove
-  | .response _, _ => .explore
+  | .response _, _ | .commute .., _ => .explore
   | _, .pastSlots => .explore
   | .fault _, .open | .behavior _, .open => .search
 
@@ -725,19 +734,19 @@ def proveStage (cm : CheckedModel) (name : String) (opts : Options) (deadline : 
           | none => (.settled, some (.prove .proved))
           | some _ => (.pastSlots, some (.prove .withinBounds))
       | .commute .. =>
-        if !sc.initHolds || skippedAny t then (.settled, none)
+        if !sc.initHolds || skippedAny t then (.open, none)
         else match (lines t).head? with
-          | some (.violated ..) => (.settled, some (.prove .unproved))
-          | some (.undecided k ..) => (.settled, some k)
-          | some _ => (.settled, some (.prove .withinBounds))
-          | none => (.settled, none)
+          | some (.violated ..) => (.open, some (.prove .unproved))
+          | some (.undecided k ..) => (.open, some k)
+          | some _ => (if sc.apart.contains t then .settled else .pastSlots, some (.prove .withinBounds))
+          | none => (.open, none)
       | .behavior _ | .pair .. => (.open, none)
     let proveds := sc.targets.map fun t => let (l, k) := verdict t; ({ target := t, leaves := l, verdict := k } : Proved)
     let unproved := (proveds.filter fun p => match p.verdict with
       | some (.prove .proved) | some (.prove .withinBounds) => false
       | _ => true).map (·.target)
     for r in rs do
-      if let some (kind, fields) := lineOf rm unproved past sc.scope r then printLine kind fields
+      if let some (kind, fields) := lineOf rm unproved past sc.scope sc.widened r then printLine kind fields
     judged := judged ++ [(s, sc, proveds, reach)]
   -- A dead target is a fact, not a verdict: only where every kind's question is unsat (`unshown_sound` at any depth,
   -- else `unshown_within`); a model or no answer says nothing, and stops its family's questions.

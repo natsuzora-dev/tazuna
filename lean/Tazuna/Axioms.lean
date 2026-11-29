@@ -161,9 +161,9 @@ elab "#check_tazuna_reach" : command => do
     -- reads within the bounds. A clock line fires the one timer it names, so timers leave no order. Its chain: `cascade_lines` (Smt/Lines), `Step.cascade_agrees` (Semantics),
     -- `Diamond.runs_agree` (Semantics/Diamond).
     ``Tazuna.Smt.run_lines,
-    -- A commute line's counterexample is honest: the two effects do not commute. Its orders show a disabling, a fault in one
-    -- order only, or different ends under both renamings of the two effects' counters, with the wire ids they sent compared
-    -- without their numbers, which meet wherever `Same` relates them (`same_meets`).
+    -- A commute line's counterexample is honest, and so is explore's: the two effects do not commute. Its orders show a
+    -- disabling, a fault in one order only, or different ends under both renamings of the two effects' counters, with
+    -- the wire ids they sent compared without their numbers, which meet wherever `Same` relates them (`same_meets`).
     ``Tazuna.Smt.commute_violates,
     -- No unsat answer is free and none is out of reach: `Unsat` asks that the sorts hold values, and the sorts of every
     -- question an encoder builds in a layout whose datatypes have sorts (as `Layout.ofParts`'s, `sorted_ofParts`) do:
@@ -213,6 +213,13 @@ elab "#check_tazuna_reach" : command => do
     -- is a pair the search kept. Its chain adds `Link.symm` (a renaming read backwards) and the kind and acceptance of
     -- related transitions (`link_move`, `inputKind_rel`).
     ``Tazuna.Explore.explore_pairs_sound,
+    -- A run explore writes for a commute target (Explore.violated) is a counterexample a run reaches: its trace reads
+    -- as the spec, no step faults, and the cascade its last step starts passes, in the semantics' order, two waiting
+    -- own effects of the target's kinds whose orders Lean reads as not commuting (`commuteBreak_sound`), which
+    -- `commute_violates` says they do not. explore checks
+    -- every accepted transition it runs from a kept node (Explore.notViolated), so every node a run reaches within the
+    -- coverage renames to a kept node whose cascades were checked (`explore_commute_covers`).
+    ``Tazuna.Explore.commute_trace, ``Tazuna.Explore.explore_commute_covers,
     -- search's "unsettled within k steps" (Search.unsettled): where its break cubes at a depth cover it with no
     -- model, or the step question whether a step breaks the target is unsat for every kind of a cube's last pick, no
     -- run of that many valid inputs within the slots whose steps before the last fault nowhere faults at its last step
