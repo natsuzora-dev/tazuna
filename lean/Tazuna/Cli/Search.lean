@@ -91,7 +91,7 @@ breaks, the search is for a run that breaks it (`BreakCover`): a cube's last fix
 breaks the target is not unsat. -/
 def searchDepths {α : Type} (what : String) (ds : Array (Task (Option (Depth s.v s.senv.nT))))
     (live : Option (List Nat) := none)
-    (ruledOut : SymInput s.v (shapes s.v) s.senv.nT → Bool := fun _ => false) (brk : Option Target := none)
+    (ruledOut : SymInput s.v (shapes s.v) s.senv.nT → Bool := fun _ => false) (brk : Option FaultTarget := none)
     (goal : List (UnrollStep s.v s.senv.nT) → Except Refused Term) (play : List (Input s.v) → Except String α) :
     IO (Except String (SearchResult α)) := do
   let fail (m : String) : Except String (SearchResult α) := .error s!"service {s.v.name}, {what}: {m}"
@@ -275,7 +275,7 @@ def searchStage (cm : CheckedModel) (name dir : String) (opts : Options) (deadli
     let bs := dedupBy (·.text == ·.text) ((kinds.flatMap fun (inp, r) => match r with
       | .ok a => (a.t.out.targets inp.command?).filter fun g =>
           (a.t.out.breaks inp.command? g).const?.map Val.toBool != some false
-      | .error _ => []).filter fun g => g.byFault && takes g.text)
+      | .error _ => []).filter fun g => takes g.text)
     if gs.isEmpty && bs.isEmpty then continue
     let (bjs, ds) ← depthJobs solver sv pool sv.b.stepsNat
     builds := builds ++ bjs

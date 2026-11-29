@@ -3,6 +3,7 @@ import Tazuna.Smt.Break
 import Std.Sync.Semaphore
 import Lean.Util.ShareCommon
 import Tazuna.Smt.Bounds
+import Tazuna.Cli.TargetFile
 import Tazuna.Smt.PairOrders
 import Tazuna.Smt.Reached
 import Tazuna.Smt.Boundary
@@ -325,14 +326,12 @@ theorem foundTrace_reads {P : List AnySite} {E : List AnyEffectSite} {T : List T
     · cases h
   · cases h
 
-def _root_.Tazuna.Smt.Target.text : Target → String
+def _root_.Tazuna.Ir.FaultTarget.text : FaultTarget → String
   | .invariant none r => "invariant " ++ ruleText r
   | .invariant (some m) r => m ++ " invariant " ++ ruleText r
   | .ensures c r => c ++ " ensures " ++ ruleText r
   | .cascade => "cascade bound"
   | .effect c => "effect " ++ c ++ " accepted"
-  | .pair a b _ => a ++ " and " ++ b ++ " commute"
-  | .response n => "response " ++ n
 where
   ruleText : Option String → String
     | some r => r
@@ -349,6 +348,24 @@ def _root_.Tazuna.Ir.GenTarget.text : GenTarget → String
   | .event (some k) => "event " ++ k
   | .event none => "event"
   | .request x n => "request " ++ x ++ "." ++ n
+
+/-- An own kind as a line's text reads it: `own command <name>`, then `answered in <global>` and `#<n>` where needed. -/
+def OwnName.text (o : OwnName) : String :=
+  let word := match o.kind with
+    | .command => "command"
+    | .query => "query"
+  match o.answeredIn with
+  | none => s!"own {word} {o.name}"
+  | some (g, none) => s!"own {word} {o.name} answered in {g}"
+  | some (g, some k) => s!"own {word} {o.name} answered in {g}#{k}"
+
+/-- A target as `--only` reads it, and as `Run.unfinished` and the explain texts name it. -/
+def Target.text : Target → String
+  | .fault g => g.text
+  | .response n => "response " ++ n
+  | .behavior g => g.text
+  | .pair a b _ => a.text ++ " and " ++ b.text ++ " commute"
+  | .inputs a b => a.text ++ " then " ++ b.text
 
 section
 variable (T : List TypeDecl) (v : ServiceV) (rules : RuleNames) (g : GenTarget)
@@ -400,7 +417,7 @@ theorem reach_trace {P : List AnySite} {E : List AnyEffectSite} {chk : Checked P
 end
 
 section
-variable (T : List TypeDecl) (v : ServiceV) (g : Target)
+variable (T : List TypeDecl) (v : ServiceV) (g : FaultTarget)
 
 /-- The trace explore and search write for a run that breaks the target, with the fault: the run on `xs` from the initial state,
 run in Lean, faults nowhere before its last step and faults there by a fault the target covers, and verify replays its

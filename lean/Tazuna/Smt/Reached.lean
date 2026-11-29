@@ -403,7 +403,7 @@ slots and every value an input can carry fits them, no step of any run on valid 
 invariants hold faults with a fault `g` covers. The bound questions keep every state a run reaches within the slots (`run_within`), where the lines'
 questions cover every step. -/
 theorem proved_sound {E : List AnyEffectSite} (chk : Checked P E T v) (he : v.Equivariant) (senv : StepEnv L (shapes v))
-    (g : Target) (f : Fault) (hf : g.covers f = true) (hinit : Step.invariants (Step.State.init v) = [])
+    (g : FaultTarget) (f : Fault) (hf : g.covers f = true) (hinit : Step.invariants (Step.State.init v) = [])
     (h0 : initFits L v = true) (hin : inputsFit L v = true)
     (hq : ∀ inp ∈ stepInputs v (shapes v) senv.nT (stateWidth v), FaultLine L T P v senv g False inp)
     (is : List (Input v)) (hvalid : Step.ValidRun T (Step.State.init v) is) (x : Input v) :

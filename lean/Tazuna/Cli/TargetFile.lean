@@ -1,4 +1,5 @@
 import Tazuna.Semantics.InputKind
+import Tazuna.Semantics.FaultTarget
 
 /-! The file explore and search write a target's trace to: `<service>/<target words>.jsonl`, where the words read as the target's
 text (`place accepted`, `event Created`, `request mail.send`, `open+tasks answered`) and each name in them is
@@ -8,6 +9,37 @@ services get distinct files (`targetFile_inj`), so no target's trace overwrites 
 
 namespace Tazuna.Cli
 open Tazuna.Ir
+
+/-- Whether an own effect asks for a command or a query. -/
+inductive RequestKind where
+  | command
+  | query
+deriving DecidableEq, Repr
+
+/-- An own kind as a pair names it: its command or query by name, and where another own kind has the same name, the
+function that writes its `on_answer` (`SiteId.global`), with, where that function writes several of the name's, which
+one in source order, from 1. So no source position names it, and a kept function added elsewhere renames nothing. -/
+structure OwnName where
+  kind : RequestKind
+  name : String
+  answeredIn : Option (String × Option Nat) := none
+deriving DecidableEq, Repr
+
+/-- What a line is about. Every line of `prove`, `explore` and `search` about a target names one of these. -/
+inductive Target where
+  /-- A rule, an own effect's acceptance or the cascade bound, which a fault breaks. -/
+  | fault (g : FaultTarget)
+  /-- A response, which a run breaks by answering late. -/
+  | response (name : String)
+  /-- A class of out line, which a run reaches. -/
+  | behavior (g : GenTarget)
+  /-- Two waiting own effects of these kinds, `first` running first, ending otherwise than the other order (T5's
+  `Step.PairCommutes`). `widened` names those of the two that only a send whose handle or `on_answer` is not written
+  in place makes: such a send stands for every handle or site of its type, so no send may make the kind. -/
+  | pair (first second : OwnName) (widened : List OwnName)
+  /-- An input of kind `second` right after one of kind `first`, which a run takes. -/
+  | inputs (first second : InputKind)
+deriving DecidableEq, Repr
 
 /-- Whether a file name writes the byte as itself: an ASCII letter or digit, `_` or `-`. -/
 def plainByte (n : Nat) : Bool :=

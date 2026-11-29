@@ -371,21 +371,21 @@ theorem instBrokenT_mono {g : Option String} {cs cs' : List InstCheck} (hsub : �
   exact ⟨_, List.mem_map_of_mem (hsub c hc), hh⟩
 
 /-- Every rule the fault `f` names is met by some target of `gs` that `br` holds of. -/
-def BreaksAll (f : Fault) (gs : List Target) (br : Target → Prop) : Prop :=
+def BreaksAll (f : Fault) (gs : List FaultTarget) (br : FaultTarget → Prop) : Prop :=
   ∀ a ∈ f.atoms, ∃ g ∈ gs, g.meets a = true ∧ br g
 
-theorem BreaksAll.mono {f : Fault} {gs gs' : List Target} {br br' : Target → Prop} (h : BreaksAll f gs br)
+theorem BreaksAll.mono {f : Fault} {gs gs' : List FaultTarget} {br br' : FaultTarget → Prop} (h : BreaksAll f gs br)
     (hg : ∀ g ∈ gs, br g → g ∈ gs' ∧ br' g) : BreaksAll f gs' br' := fun a ha => by
   obtain ⟨g, hmem, hm, hb⟩ := h a ha
   exact ⟨g, (hg g hmem hb).1, hm, (hg g hmem hb).2⟩
 
 /-- A fault of one own effect is broken where that effect's target is. -/
-theorem breaksAll_effect {name : String} {why : Unaccepted} {gs : List Target} {br : Target → Prop}
+theorem breaksAll_effect {name : String} {why : Unaccepted} {gs : List FaultTarget} {br : FaultTarget → Prop}
     (hmem : .effect name ∈ gs) (hb : br (.effect name)) : BreaksAll (.invalidEffect name why) gs br := by
   intro a ha
   simp only [Fault.atoms, List.mem_singleton] at ha
   subst ha
-  exact ⟨_, hmem, by simp [Target.meets], hb⟩
+  exact ⟨_, hmem, by simp [FaultTarget.meets], hb⟩
 
 /-- An internal step's fault breaks its kind's targets, as the kind's terms say. -/
 theorem kind_breaks {f : Fault} : (k : OwnKindOut v) → k.fault? M = some f →
@@ -408,7 +408,7 @@ theorem kind_breaks {f : Fault} : (k : OwnKindOut v) → k.fault? M = some f →
           simp only [Fault.atoms, List.mem_map] at ha
           obtain ⟨r, hr, rfl⟩ := ha
           obtain ⟨g, hg, hmem, hb⟩ := brokenT_of_mem (M := M) (r := r) (by rw [hens]; exact hr)
-          refine ⟨.ensures name g, by simp [OwnKindOut.targets, hmem], by rcases hg with rfl | rfl <;> simp [Target.meets], ?_⟩
+          refine ⟨.ensures name g, by simp [OwnKindOut.targets, hmem], by rcases hg with rfl | rfl <;> simp [FaultTarget.meets], ?_⟩
           simp only [OwnKindOut.breaks, ite_true]
           exact (holds_andT _ _).2 ⟨by simpa [Holds] using hcall, (holds_andT _ _).2 ⟨(holds_allT_rules _).2 hl,
             (holds_andT _ _).2 ⟨by simpa [Holds] using hok, hb⟩⟩⟩
@@ -438,7 +438,7 @@ theorem kind_breaks {f : Fault} : (k : OwnKindOut v) → k.fault? M = some f →
     subst h
     exact breaksAll_effect (by simp [OwnKindOut.targets]) (by simp [OwnKindOut.breaks, holds_tt])
 
-theorem kind_breaks_ne {k : OwnKindOut v} {g : Target} (h : Holds M (k.breaks g)) : g ≠ .cascade ∧ ∀ m r, g ≠ .invariant m r := by
+theorem kind_breaks_ne {k : OwnKindOut v} {g : FaultTarget} (h : Holds M (k.breaks g)) : g ≠ .cascade ∧ ∀ m r, g ≠ .invariant m r := by
   refine ⟨?_, fun m r => ?_⟩ <;> rintro rfl <;> cases k <;> simp [OwnKindOut.breaks, Holds, Term.denote, Val.toBool] at h
 
 /-- The cascade's fault breaks one of its targets, as its terms say: an internal step it runs breaks one of its
@@ -473,7 +473,7 @@ theorem settle_breaks {f : Fault} (o : SettleOut v) (h : o.fault? M = some f) :
       exact ⟨.cascade, by simp [SettleOut.targets], rfl, hover⟩
     · cases h
 
-theorem settle_targets_ne {o : SettleOut v} {g : Target} (h : g ∈ o.targets) : ∀ m r, g ≠ .invariant m r := by
+theorem settle_targets_ne {o : SettleOut v} {g : FaultTarget} (h : g ∈ o.targets) : ∀ m r, g ≠ .invariant m r := by
   intro m r hg
   subst hg
   simp only [SettleOut.targets, List.mem_append, List.mem_flatMap, List.mem_singleton] at h
@@ -513,11 +513,11 @@ theorem finished_faults {shs : List (PendingShape v.event)} {fo : FinishOut v} {
       · obtain ⟨n, hn, rfl⟩ := List.mem_map.1 h
         obtain ⟨g, hg, hmemg, hb⟩ := brokenT_of_mem hn
         refine ⟨.invariant none g, List.mem_append_left _ (List.mem_map_of_mem hmemg), ?_, none, g, rfl, hb⟩
-        rcases hg with rfl | rfl <;> simp [Target.meets]
+        rcases hg with rfl | rfl <;> simp [FaultTarget.meets]
       · obtain ⟨mc, hmc, hmach, g, hg, hmemg, hb⟩ := instBrokenT_of_mem v.machines fo.checks h
         refine ⟨.invariant (some mc.1.name) g,
           List.mem_append_right _ (List.mem_flatMap.2 ⟨mc, hmc, List.mem_map_of_mem hmemg⟩), ?_, some mc.1.name, g, rfl, ?_⟩
-        · rcases hg with rfl | rfl <;> simp [Target.meets, hmach]
+        · rcases hg with rfl | rfl <;> simp [FaultTarget.meets, hmach]
         · refine instBrokenT_mono (fun c hc => ?_) hb
           simp only [machineChecks, List.mem_flatMap]
           exact ⟨mc, hmc, by simp [hc]⟩
@@ -568,7 +568,7 @@ theorem rel_faults {shs : List (PendingShape v.event)} {s : State v} {o : StepOu
               obtain ⟨r, hr, rfl⟩ := ht
               obtain ⟨g, hg, hmem, hb⟩ := brokenT_of_mem (M := M) (r := r) (by rw [hens]; exact hr)
               refine ⟨.ensures (v.commands.get i).name g, by simp [StepOut.targets, StepOut.topTargets, hc, hmem],
-                by rcases hg with rfl | rfl <;> simp [Target.meets], ?_⟩
+                by rcases hg with rfl | rfl <;> simp [FaultTarget.meets], ?_⟩
               simp only [StepOut.breaks, StepOut.topBreaks, hc, ite_true]
               exact (holds_anyT _).2 ⟨_, List.mem_append_left _ (List.mem_singleton_self _),
                 (holds_andT _ _).2 ⟨hcall, (holds_andT _ _).2 ⟨(holds_allT_rules _).2 hrules,
@@ -858,13 +858,13 @@ satisfies the kind's bound question nowhere or the step fits the slots, the step
 covers. -/
 theorem question_fault {P : List AnySite} {E : List AnyEffectSite} (chk : Checked P E T v)
     (senv : StepEnv L (shapes v)) (inp : SymInput v (shapes v) senv.nT)
-    {gs : List Target} {qs : List (Question v (shapes v) senv.nT)} (hq : questions L T P v senv inp = .ok (gs, qs))
+    {gs : List FaultTarget} {qs : List (Question v (shapes v) senv.nT)} (hq : questions L T P v senv inp = .ok (gs, qs))
     {s : State v} (hS : (SymState.vars (v := v) 0).decode M L T (shapes v) = some s)
     (hinv : Step.Inv P s) (hsupp : Step.StateSupp s) (hkeys : Step.KeysOk T s) (hheld : Step.invariants s = [])
     {hc : v.caller.isData = true} {x : Input v} (hx : inp.decode M L hc = some x)
     (hcase : ∀ t, encodeStep L T P v senv (SymState.vars 0) inp = .ok t → Holds M t.out.case)
     (hb : (∀ q ∈ qs, q.target = none → ∃ a ∈ q.script.asserts, ¬ Holds M a) ∨ StepFits L T P v s x)
-    (g0 : Target) (f : Fault) (hf : g0.covers f = true)
+    (g0 : FaultTarget) (f : Fault) (hf : g0.covers f = true)
     (hun : ∀ q ∈ qs, (∃ g, q.target = some g ∧ g.meets g0 = true) → ∃ a ∈ q.script.asserts, ¬ Holds M a) :
     (step T v s x).outcome ≠ .fault f := by
   intro hfault
@@ -875,7 +875,7 @@ theorem question_fault {P : List AnySite} {E : List AnyEffectSite} (chk : Checke
     (hb.imp (fun h => h _ (List.mem_cons_self ..) rfl) id)
   obtain ⟨at0, hat, hm0⟩ := List.any_eq_true.1 hf
   obtain ⟨g, hg, hm, hbr⟩ := rel_faults (command?_of_decode hx) hrel hfault at0 hat
-  have hn : g.meets g0 = true := Target.meets_of_atom hat hm0 hm
+  have hn : g.meets g0 = true := FaultTarget.meets_of_atom hat hm0 hm
   have hkeep : ((a.t.out.breaks inp.command? g).const?.map Val.toBool != some false) = true := by
     cases hk : (a.t.out.breaks inp.command? g).const? with
     | none => rfl
@@ -892,7 +892,7 @@ the case the questions ask about, the step's codes, the cascade's codes and the 
 stays within the slots. -/
 theorem bound_cond {P : List AnySite} {E : List AnyEffectSite} (chk : Checked P E T v)
     (senv : StepEnv L (shapes v)) (inp : SymInput v (shapes v) senv.nT)
-    {gs : List Target} {qs : List (Question v (shapes v) senv.nT)} (hq : questions L T P v senv inp = .ok (gs, qs))
+    {gs : List FaultTarget} {qs : List (Question v (shapes v) senv.nT)} (hq : questions L T P v senv inp = .ok (gs, qs))
     {s : State v} (hS : (SymState.vars (v := v) 0).decode M L T (shapes v) = some s)
     (hinv : Step.Inv P s) (hsupp : Step.StateSupp s) (hkeys : Step.KeysOk T s) (hheld : Step.invariants s = [])
     {hc : v.caller.isData = true} {x : Input v} (hx : inp.decode M L hc = some x)
@@ -932,8 +932,8 @@ questions cover. The questions assume every invariant, proved or not, of the sta
 because every state such a run reaches has them (`run_invariants`: a step that breaks one leaves the state it began
 with). -/
 theorem verdict_covered {P : List AnySite} {E : List AnyEffectSite} (chk : Checked P E T v) (senv : StepEnv L (shapes v))
-    (g0 : Target) (f : Fault) (hf : g0.covers f = true) (hinit : Step.invariants (Step.State.init v) = [])
-    (inp : SymInput v (shapes v) senv.nT) {gs : List Target} {qs : List (Question v (shapes v) senv.nT)}
+    (g0 : FaultTarget) (f : Fault) (hf : g0.covers f = true) (hinit : Step.invariants (Step.State.init v) = [])
+    (inp : SymInput v (shapes v) senv.nT) {gs : List FaultTarget} {qs : List (Question v (shapes v) senv.nT)}
     (hq : questions L T P v senv inp = .ok (gs, qs))
     (hun : ∀ q ∈ qs, (q.target = none ∨ ∃ g, q.target = some g ∧ g.meets g0 = true) →
       Unsat L q.ask)

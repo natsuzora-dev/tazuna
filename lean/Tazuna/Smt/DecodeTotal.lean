@@ -154,7 +154,7 @@ variable {M : Model} {L : Layout} {T : List TypeDecl} {P : List AnySite} {v : Se
 /-- An input kind's step and bound questions never yield a model that does not decode: a model of their context
 whose variables hold values of their sorts decodes to a state and an input. -/
 theorem questions_decode (senv : StepEnv L (shapes v)) {inp : SymInput v (shapes v) senv.nT}
-    (hmem : inp ∈ stepInputs v (shapes v) senv.nT (stateWidth v)) (hc : v.caller.isData = true) {gs : List Target}
+    (hmem : inp ∈ stepInputs v (shapes v) senv.nT (stateWidth v)) (hc : v.caller.isData = true) {gs : List FaultTarget}
     {qs : List (Question v (shapes v) senv.nT)} (hq : questions L T P v senv inp = .ok (gs, qs))
     {q : Question v (shapes v) senv.nT} (hqm : q ∈ qs)
     (hM : ∀ n (h : n < q.ask.tys.length), VarSorted L q.ask.tys[n] (M.vars n)) (hctx : ∀ a ∈ q.ask.context, Holds M a) :

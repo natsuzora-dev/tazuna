@@ -2,6 +2,7 @@ import Tazuna.Smt.Step
 import Tazuna.Smt.Solver
 import Tazuna.Smt.Names
 import Tazuna.Smt.Shape
+import Tazuna.Semantics.FaultTarget
 
 /-! The questions `prove` asks the solver. A target is one named rule: a service invariant, a machine's instance
 invariant, or a command's `ensures`. For each kind of input that can break it, one question asks for a state of the
@@ -155,62 +156,6 @@ theorem Term.constF_denote (M : Model) : (f : Nat) → (t : Term) → {w : Val} 
 theorem Term.const?_denote (M : Model) (t : Term) {w : Val} (h : t.const? = some w) : t.denote M = w :=
   Term.constF_denote M 256 t h
 
-/-- What `prove` shows a step never does: fault by breaking one named rule, or by a spec bug the cascade can make. A
-rule is named by the literal the spec gives it; `none` stands for every rule whose name the spec computes from
-values. -/
-inductive Target where
-  /-- A service invariant (`machine` none) or an instance invariant of the machine `machine`. -/
-  | invariant (machine : Option String) (rule : Option String)
-  /-- An `ensures` rule of the command, run as the input or as an internal step. -/
-  | ensures (command : String) (rule : Option String)
-  /-- More internal steps than the cascade bound: `Fault.cascadeLimit`. -/
-  | cascade
-  /-- An own effect asking the service's command or query `name` for what it does not accept, or the service lacking
-  it: `Fault.invalidEffect`. -/
-  | effect (name : String)
-  /-- Two waiting own effects of these kinds, `first` running first, ending otherwise than the other order (T5's
-  `Step.PairCommutes`). `widened` names those of the two that only a send whose handle or `on_answer` is not written
-  in place makes: such a send stands for every handle or site of its type, so no send may make the kind. -/
-  | pair (first second : String) (widened : List String)
-  /-- The response `name`'s step question (`respStep`): the step opens a trigger with no deadline in time, lets an
-  open trigger's deadline go or move later without its answer, or is a timely clock line moving time past an open
-  deadline. -/
-  | response (name : String)
-deriving DecidableEq, Repr
-
-/-- Whether some fault falls under both targets: the same kind of fault and the same owner (the machine, the
-command, the own effect), and the same rule where both name one. -/
-def Target.meets : Target → Target → Bool
-  | .invariant m r, .invariant m' r' | .ensures m r, .ensures m' r' => m == m' && (r.isNone || r'.isNone || r == r')
-  | .cascade, .cascade => true
-  | .effect c, .effect c' => c == c'
-  | _, _ => false
-
-/-- What a fault breaks, one target per rule it names, each naming its owner and rule: every rule, not the first, so
-which targets a step breaks does not depend on the order the spec lists its rules in. -/
-def _root_.Tazuna.Ir.Fault.atoms : Fault → List Target
-  | .invariant bs => bs.map fun b => .invariant b.machine (some b.rule)
-  | .ensures c rs => rs.map fun r => .ensures c (some r)
-  | .cascadeLimit => [.cascade]
-  | .invalidEffect c _ => [.effect c]
-
-/-- Whether a step that faults with `f` breaks the target: the fault names a rule of the target's owner, the target's
-rule where it names one. -/
-def Target.covers (g : Target) (f : Fault) : Bool := f.atoms.any g.meets
-
-/-- Two targets that meet one rule a fault names meet each other: that rule's target names its rule. -/
-theorem Target.meets_of_atom {g g' a : Target} {f : Fault} (ha : a ∈ f.atoms) (h : g.meets a = true)
-    (h' : g'.meets a = true) : g'.meets g = true := by
-  have hat : (∃ m r, a = .invariant m (some r)) ∨ (∃ c r, a = .ensures c (some r)) ∨ a = .cascade ∨
-      ∃ c, a = .effect c := by
-    cases f <;> simp only [Fault.atoms, List.mem_map, List.mem_singleton] at ha
-    · obtain ⟨b, -, rfl⟩ := ha; exact .inl ⟨_, _, rfl⟩
-    · obtain ⟨r, -, rfl⟩ := ha; exact .inr (.inl ⟨_, _, rfl⟩)
-    · exact .inr (.inr (.inl ha))
-    · exact .inr (.inr (.inr ⟨_, ha⟩))
-  rcases hat with ⟨m, r, rfl⟩ | ⟨c, r, rfl⟩ | rfl | ⟨c, rfl⟩ <;>
-    cases g <;> cases g' <;> revert h h' <;> simp only [Target.meets] <;> grind
-
 /-- The name a rule's terms give it: none for a rule that holds in every model, the literal, or `some none` for a
 name the model decides. -/
 def ruleName? (rule : Term × Term) : Option (Option String) :=
@@ -241,7 +186,7 @@ def instHoldT (checks : List InstCheck) : Term :=
 /-- The invariant targets of a step's end: the names of the service's rules, then each machine's. They are read from
 the end, not from the state before, since a rule broken there is what the step's fault names. -/
 def invariantTargets {v : ServiceV} (rules : List (Term × Term)) (checks : PerMachine (fun _ => List InstCheck) v.machines) :
-    List Target :=
+    List FaultTarget :=
   (ruleNames rules).map (.invariant none) ++
     checks.toSigma.flatMap fun ⟨m, cs⟩ => (ruleNames (cs.flatMap (·.rules))).map (.invariant (some m.name))
 
@@ -315,7 +260,7 @@ def FinishOut.broken {v : ServiceV} (fo : FinishOut v) (mach rule : Option Strin
   | some m => instBrokenT rule (machineChecks m fo.checks)
 
 /-- The invariant targets of a step's terms: those of its end. -/
-def StepOut.invTargets {v : ServiceV} (o : StepOut v) : List Target :=
+def StepOut.invTargets {v : ServiceV} (o : StepOut v) : List FaultTarget :=
   match o.finish? with
   | some fo => invariantTargets fo.invariants fo.checks
   | none => []
@@ -324,12 +269,12 @@ section
 variable {v : ServiceV}
 
 /-- What an own kind's internal step can break: its `ensures` rules, and its input, caller or presence. -/
-def OwnKindOut.targets : OwnKindOut v → List Target
+def OwnKindOut.targets : OwnKindOut v → List FaultTarget
   | .command name o => (ruleNames o.decided.ensures).map (.ensures name) ++ [.effect name]
   | .query name _ | .missing name => [.effect name]
 
 /-- Whether the internal step breaks the target, as its fault names it (`OwnKindOut.fault?`). -/
-def OwnKindOut.breaks : OwnKindOut v → Target → Term
+def OwnKindOut.breaks : OwnKindOut v → FaultTarget → Term
   | .command name o, .ensures c rule =>
     if name = c then andT o.callerOk (andT (allT (o.rules.map (·.2))) (andT o.decided.ok (brokenT rule o.decided.ensures)))
     else .bool false
@@ -341,29 +286,29 @@ def OwnKindOut.breaks : OwnKindOut v → Target → Term
 /-- What the cascade can break: each own kind's targets, and its bound. Every own kind lists its targets, in the order of
 the kinds, those the step cannot queue too, so the step's lines do not depend on what the code rules out; the kinds the
 faults read follow, which `dedup` drops again. -/
-def SettleOut.targets (o : SettleOut v) : List Target :=
+def SettleOut.targets (o : SettleOut v) : List FaultTarget :=
   o.steps.flatMap (fun st => (st.2.listed ++ st.2.kinds).flatMap (·.2.targets)) ++ [.cascade]
 
 /-- Whether the cascade faults by the target: a place past the bound is occupied, or an internal step that runs
 breaks it in the kind its effect is. -/
-def SettleOut.breaks (o : SettleOut v) : Target → Term
+def SettleOut.breaks (o : SettleOut v) : FaultTarget → Term
   | .cascade => o.over
   | g => anyT (o.steps.map fun st => andT st.1 (anyT (st.2.kinds.map fun k => andT k.1 (k.2.breaks g))))
 
 /-- `SettleOut.breaks` with the own kinds the step cannot queue taken in: `prove` lists a target its terms do not rule
 out, as it did before the cascade left those kinds out. Only `Term.const?` reads it; no script holds it. -/
-def SettleOut.listed (o : SettleOut v) : Target → Term
+def SettleOut.listed (o : SettleOut v) : FaultTarget → Term
   | .cascade => o.over
   | g => anyT (o.steps.map fun st => andT st.1 (anyT (st.2.listed.map fun k => andT k.1 (k.2.breaks g))))
 
 /-- What the input itself can break, where it is the command `cmd`: the command's `ensures` rules. -/
-def StepOut.topTargets (o : StepOut v) (cmd : Option String) : List Target :=
+def StepOut.topTargets (o : StepOut v) (cmd : Option String) : List FaultTarget :=
   match o, cmd with
   | .command co, some c => (ruleNames co.decided.ensures).map (.ensures c)
   | _, _ => []
 
 /-- Whether the input itself breaks the target. -/
-def StepOut.topBreaks (o : StepOut v) (cmd : Option String) : Target → List Term
+def StepOut.topBreaks (o : StepOut v) (cmd : Option String) : FaultTarget → List Term
   | .ensures c rule => match o with
     | .command co => if cmd = some c then
         [andT co.callerOk (andT (allT (co.rules.map (·.2))) (andT co.decided.ok (brokenT rule co.decided.ensures)))]
@@ -372,14 +317,14 @@ def StepOut.topBreaks (o : StepOut v) (cmd : Option String) : Target → List Te
   | _ => []
 
 /-- What the step can break, where its input is the command `cmd`. -/
-def StepOut.targets (o : StepOut v) (cmd : Option String) : List Target :=
+def StepOut.targets (o : StepOut v) (cmd : Option String) : List FaultTarget :=
   o.invTargets ++ o.topTargets cmd ++ match o.finish? with
     | some fo => fo.settle.targets
     | none => []
 
 /-- Whether the step breaks the target, where its input is the command `cmd`: an invariant at the step's end, or a
 fault of the input itself or of the cascade once the step gets to its end. -/
-def StepOut.breaks (o : StepOut v) (cmd : Option String) : Target → Term
+def StepOut.breaks (o : StepOut v) (cmd : Option String) : FaultTarget → Term
   | .invariant mach rule => match o.finish? with
     | some fo => andT o.reached (andT (.not fo.settle.faultT) (fo.broken mach rule))
     | none => .bool false
@@ -388,7 +333,7 @@ def StepOut.breaks (o : StepOut v) (cmd : Option String) : Target → Term
     | none => [])
 
 /-- `StepOut.breaks` with `SettleOut.listed` for the cascade: whether `prove` lists the target for the step. -/
-def StepOut.listed (o : StepOut v) (cmd : Option String) : Target → Term
+def StepOut.listed (o : StepOut v) (cmd : Option String) : FaultTarget → Term
   | .invariant mach rule => o.breaks cmd (.invariant mach rule)
   | g => anyT (o.topBreaks cmd g ++ match o.finish? with
     | some fo => [andT o.reached (fo.settle.listed g)]
@@ -422,7 +367,7 @@ def TypedScript.contextScript (q : TypedScript) : Script := { q.script with asse
 the kind can leave the slots or a side condition fail), and its script. -/
 structure Question (v : ServiceV) (shs : List (PendingShape v.event)) (n : Nat) where
   input : SymInput v shs n
-  target : Option Target
+  target : Option FaultTarget
   ask : TypedScript
   /-- The goal is false in every model, so the question has none (`questions_decided`) and needs no solver. -/
   decided : Bool
@@ -513,7 +458,7 @@ def StepAsk.ask {w : ServiceV} (a : StepAsk w) (goal : Term) : TypedScript := a.
 question that the step breaks it. So where every question is unsat, no state of that shape with its invariants
 holding has a step of the kind that breaks the target. -/
 def questions (inp : SymInput v (shapes v) senv.nT) :
-    Except Refusal (List Target × List (Question v (shapes v) senv.nT)) := do
+    Except Refusal (List FaultTarget × List (Question v (shapes v) senv.nT)) := do
   let a ← stepAsk L T P v senv inp
   let cmd := inp.command?
   let targets := (dedup (a.t.out.targets cmd)).filter fun g =>
@@ -522,7 +467,7 @@ def questions (inp : SymInput v (shapes v) senv.nT) :
     ⟨inp, some g, a.ask (a.t.out.breaks cmd g), (a.t.out.breaks cmd g).const?.map Val.toBool == some false⟩)
 
 /-- A decided question has no model: its goal is false in every one. -/
-theorem questions_decided {inp : SymInput v (shapes v) senv.nT} {gs : List Target}
+theorem questions_decided {inp : SymInput v (shapes v) senv.nT} {gs : List FaultTarget}
     {qs : List (Question v (shapes v) senv.nT)} (hq : questions L T P v senv inp = .ok (gs, qs)) :
     ∀ q ∈ qs, q.decided = true → ∀ M, ∃ a ∈ q.script.asserts, ¬ Holds M a := by
   simp only [questions] at hq
@@ -571,7 +516,7 @@ theorem stepAsk_dts {inp : SymInput v (shapes v) senv.nT} {a : StepAsk v} (ha : 
   cases pure_ok.1 ha
   exact need_ok.1 hdts
 
-theorem questions_dts {inp : SymInput v (shapes v) senv.nT} {gs : List Target} {qs : List (Question v (shapes v) senv.nT)}
+theorem questions_dts {inp : SymInput v (shapes v) senv.nT} {gs : List FaultTarget} {qs : List (Question v (shapes v) senv.nT)}
     (hq : questions L T P v senv inp = .ok (gs, qs)) : ∀ q ∈ qs, L.datatypes? = some q.ask.datatypes := by
   simp only [questions] at hq
   obtain ⟨a, ha, hq⟩ := bind_ok.1 hq
@@ -592,7 +537,7 @@ theorem stepAsk_vars {inp : SymInput v (shapes v) senv.nT} {a : StepAsk v} (ha :
   cases pure_ok.1 ha
   exact mapM_need hvars
 
-theorem questions_vars {inp : SymInput v (shapes v) senv.nT} {gs : List Target}
+theorem questions_vars {inp : SymInput v (shapes v) senv.nT} {gs : List FaultTarget}
     {qs : List (Question v (shapes v) senv.nT)} (hq : questions L T P v senv inp = .ok (gs, qs)) :
     ∀ q ∈ qs, q.ask.tys.mapM L.srt? = some q.ask.vars := by
   simp only [questions] at hq
@@ -604,7 +549,7 @@ theorem questions_vars {inp : SymInput v (shapes v) senv.nT} {gs : List Target}
   · exact stepAsk_vars L T P v senv ha _
   · exact stepAsk_vars L T P v senv ha _
 
-theorem questions_tys {inp : SymInput v (shapes v) senv.nT} {gs : List Target} {qs : List (Question v (shapes v) senv.nT)}
+theorem questions_tys {inp : SymInput v (shapes v) senv.nT} {gs : List FaultTarget} {qs : List (Question v (shapes v) senv.nT)}
     (hq : questions L T P v senv inp = .ok (gs, qs)) : ∀ q ∈ qs, q.ask.tys = stateTys v (shapes v) ++ inp.tys := by
   simp only [questions] at hq
   obtain ⟨a, ha, hq⟩ := bind_ok.1 hq

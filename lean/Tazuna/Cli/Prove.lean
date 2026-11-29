@@ -18,8 +18,8 @@ namespace Tazuna.Cli
 open Lean (Json)
 open Tazuna.Ir Tazuna.Ir.Step Tazuna.Smt Tazuna.Trace
 
-def _root_.Tazuna.Smt.Target.isInvariant : Target → Bool
-  | .invariant .. => true
+def Target.isInvariant : Target → Bool
+  | .fault (.invariant ..) => true
   | _ => false
 
 /-- Wire forms of values, naming ids in order of appearance; a value without a wire form shows as null. -/
@@ -61,7 +61,7 @@ def inputWire (T : List TypeDecl) {v : ServiceV} : Input v → Show Wire
     pure (.obj [("clock", .num time), ("machine", .str m.name), ("key", ← wireOf T m.key t.key)])
 
 /-- The rules of the target the state `s` breaks, by the spec's functions. -/
-def brokenAt {v : ServiceV} (s : State v) : Target → List String
+def brokenAt {v : ServiceV} (s : State v) : FaultTarget → List String
   | .invariant none _ => broken (v.invariants.fn (s.records, ()))
   | .invariant (some name) _ => s.machines.toSigma.flatMap fun ⟨m, insts⟩ =>
     if m.name = name then insts.flatMap fun i => broken (m.invariants.fn (.inl (i.key, i.state, s.records, s.now, ()), ()))
@@ -122,7 +122,7 @@ def initReports (targets : List Target) : List Report :=
   let s := Step.State.init v
   let broken := Step.broken (v.invariants.fn (s.records, ()))
   targets.filterMap fun g => match g with
-    | .invariant none r =>
+    | .fault (.invariant none r) =>
       let hit := match r with
         | some r => broken.contains r
         | none => !broken.isEmpty
@@ -141,9 +141,10 @@ def answerReport (L : Layout) (senv : StepEnv L (shapes v)) (hc : v.caller.isDat
     (q : Question v (shapes v) senv.nT) (a : Smt.Answer) : Except String Report :=
   let name := q.input.text
   match a with
-  | .unsat => .ok (.unsat v.name name q.target)
-  | .unknown why => .ok (.undecided (.undecided .unknown) v.name name q.target [("why", Json.str why)])
-  | .timeout ms => .ok (.undecided (.undecided .timeout) v.name name q.target [("why", Json.str (timeoutWhy ms))])
+  | .unsat => .ok (.unsat v.name name (q.target.map .fault))
+  | .unknown why => .ok (.undecided (.undecided .unknown) v.name name (q.target.map .fault) [("why", Json.str why)])
+  | .timeout ms =>
+    .ok (.undecided (.undecided .timeout) v.name name (q.target.map .fault) [("why", Json.str (timeoutWhy ms))])
   | .sat vs =>
     let M := modelOf vs
     match (SymState.vars (v := v) 0).decode M L c.T (shapes v), q.input.decode M L hc with
@@ -170,7 +171,7 @@ def answerReport (L : Layout) (senv : StepEnv L (shapes v)) (hc : v.caller.isDat
           | _, .fault (.ensures _ ns) => ns
           | _, .fault (.invalidEffect _ (.inadmissible (.rules rs))) => rs
           | _, _ => []
-        .ok (.violated v.name name g (fields ++ [("violated", Json.arr ((nameSet violated).map Json.str).toArray)]))
+        .ok (.violated v.name name (.fault g) (fields ++ [("violated", Json.arr ((nameSet violated).map Json.str).toArray)]))
     -- Unreachable while the solver answers as SMT-LIB says (`questions_decode`).
     | _, _ => .error s!"a model of {name} does not decode"
 
@@ -247,19 +248,17 @@ def respReport (L : Layout) (senv : StepEnv L (shapes v)) (hc : v.caller.isData 
         .ok (.violated v.name name g (fields ++ shownTrigger ++ [("violated", Json.arr (bs.map Json.str).toArray)]))
     | _, _, _ => .error s!"a model of {name} does not decode"
 
-/-- An own kind as a line names it: its command or query, and where another own kind has the same name, the function
-that writes its `on_answer` (`SiteId`), and where that function writes several of the name's, which one in source
-order. So no source position names it, and a kept function added elsewhere in the function renames nothing. -/
-def ownText (owns : List OwnKey) (key : OwnKey) : String :=
-  let word := match key with
-    | .command .. => "command"
-    | .query .. => "query"
+/-- An own kind's name (`OwnName`) among the service's own kinds `owns`. -/
+def ownName (owns : List OwnKey) (key : OwnKey) : OwnName :=
+  let kind : RequestKind := match key with
+    | .command .. => .command
+    | .query .. => .query
   let a := key.answer.site
   let same := owns.filter (·.name == key.name)
   let here := ((same.map (·.answer.site)).filter (·.global == a.global) |>.map (·.ordinal)).mergeSort.eraseDups
-  if same.length ≤ 1 then s!"own {word} {key.name}"
-  else if here.length ≤ 1 then s!"own {word} {key.name} answered in {a.global}"
-  else s!"own {word} {key.name} answered in {a.global}#{here.idxOf a.ordinal + 1}"
+  if same.length ≤ 1 then { kind, name := key.name }
+  else if here.length ≤ 1 then { kind, name := key.name, answeredIn := some (a.global, none) }
+  else { kind, name := key.name, answeredIn := some (a.global, some (here.idxOf a.ordinal + 1)) }
 
 def effectWire (T : List TypeDecl) {e : Ty} : EffectV e → Show Wire
   | .request r => do pure (.obj [("request", .str r.name), ("input", ← wireOf T r.input r.value)])
@@ -385,7 +384,7 @@ def serviceItems (sv : CheckedService c) (only : String → Bool) : ServiceItems
       | .error why => return { internal := some why }
     | .ok ⟨(gs, qs), _⟩ =>
       for g in gs do
-        unless targets.contains g do targets := targets ++ [g]
+        unless targets.contains (.fault g) do targets := targets ++ [.fault g]
       let kept := qs.filter fun q => match q.target with
         | some g => only (v.name ++ "/" ++ g.text ++ "/" ++ step)
         | none => true
@@ -393,10 +392,10 @@ def serviceItems (sv : CheckedService c) (only : String → Bool) : ServiceItems
       -- the bounds (`proved_sound`), so each is asked whatever `--only` keeps.
       let asked := if kept.any (·.target.isSome) then kept else kept.filter (·.target.isNone)
       -- A decided question has no model (`questions_decided`): its line is the one an unsat answer gives.
-      items := items ++ asked.map (fun q => if q.decided then .ready (.unsat v.name step q.target) else .ask ⟨match q.target with
+      items := items ++ asked.map (fun q => if q.decided then .ready (.unsat v.name step (q.target.map .fault)) else .ask ⟨match q.target with
           | some g => ["target", v.name, g.text, inp.place]
           | none => ["bound", v.name, "", inp.place], q.script, L.ids, answerReport c v L senv sv.callerData q⟩) ++
-        (qs.filterMap fun q => q.target.bind fun g => if kept.any (·.target == some g) then none else some g).map
+        (qs.filterMap fun q => q.target.bind fun g => if kept.any (·.target == some g) then none else some (.fault g)).map
           (.skipped v.name)
   let owns := L.ownsOf v.event
   let exact := Layout.exactOwns c.program.defs.parts v
@@ -404,9 +403,9 @@ def serviceItems (sv : CheckedService c) (only : String → Bool) : ServiceItems
     let key1 := owns[k1]
     let key2 := owns[k2]
     let widened := [key1, key2].filterMap fun k =>
-      if exact.any (OwnKey.same k) then none else some (ownText owns k)
-    let g := Target.pair (ownText owns key1) (ownText owns key2) widened.eraseDups
-    let step := ownText owns key1 ++ " then " ++ ownText owns key2
+      if exact.any (OwnKey.same k) then none else some (ownName owns k)
+    let g := Target.pair (ownName owns key1) (ownName owns key2) widened.eraseDups
+    let step := (ownName owns key1).text ++ " then " ++ (ownName owns key2).text
     -- Two effects no input kind's step can have waiting together never run in either order (`PairOk`, `run_lines`):
     -- the pair gets no target question, and no question at all where neither kind is the other's.
     let ask := L.pairAsk c.P v senv k1 k2
@@ -481,7 +480,7 @@ def lineOf (m : RunModel) (unproved : String → List Target) (past : String →
 where
   /-- A pair line's own kinds that stand for any handle or site of their type, where it has any. -/
   widenedField : Target → List (String × Json)
-    | .pair _ _ (w :: ws) => [("widened", Json.arr ((w :: ws).map Json.str).toArray)]
+    | .pair _ _ (w :: ws) => [("widened", Json.arr ((w :: ws).map (Json.str ·.text)).toArray)]
     | _ => []
   /-- What a line's question assumes: for a step's, valid inputs (`Step.Assumption.validInputs`), which keep every
   name of a state below its counter as the question's state has them (`fault_sound`), and the invariants on the state
@@ -530,7 +529,7 @@ deriving BEq
 structure Proven where
   /-- How prove leaves a behavior target of a service. -/
   behavior : String → GenTarget → Leaves
-  /-- How prove leaves a target a fault or a late answer breaks, by its text. -/
+  /-- How prove leaves a target a fault or a late answer breaks. -/
   fault : String → Target → Leaves
   /-- The services a question the deadline cut off kept from printing, whose targets are listed as unfinished. -/
   cut : List String

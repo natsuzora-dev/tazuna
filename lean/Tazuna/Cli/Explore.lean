@@ -89,7 +89,7 @@ open Tazuna.Ir Tazuna.Ir.Step Tazuna.Smt Tazuna.Trace Tazuna.Explore
 /-- The targets a fault breaks, read off the service's code: each rule name of its invariants and its machines'
 invariants (none for a name the code computes), each rule name of each command's `ensures`, the cascade bound, and
 each own command or query its sends can name. -/
-def faultTargets (v : ServiceV) : List Target :=
+def faultTargets (v : ServiceV) : List FaultTarget :=
   dedupBy (· == ·) <|
     (v.invariants.ruleNames.map (.invariant none ·)) ++
     (v.machines.flatMap fun m => m.invariants.ruleNames.map (.invariant (some m.name) ·)) ++
@@ -131,7 +131,7 @@ def unwriteTrace (dir file : String) : IO Unit := do
 
 /-- The explore stage: for each service, the search over its states where prove left a target to it, and one line
 per such target. A target prove settled gets no line, and its trace goes. A target explore reaches or breaks ends
-here; one it does not ends here too unless prove left it open, search can look for it (`Target.byFault`: not a
+here; one it does not ends here too unless prove left it open, search can look for it (a target a fault breaks, not a
 response) and `searches` says search runs next, which then owns its trace. -/
 def exploreStage (cm : CheckedModel) (name dir : String) (opts : Options) (deadline : Option Nat) (p : Proven)
     (searches : Bool) : Cmd (Option Explored) := do
@@ -149,11 +149,11 @@ def exploreStage (cm : CheckedModel) (name dir : String) (opts : Options) (deadl
     for g in gs do
       if p.behavior v.name g == .settled then unwriteTrace dir (targetFile v.name g)
     for g in bs do
-      if p.fault v.name g == .settled then unwriteTrace dir (breakFile v.name g.text)
+      if p.fault v.name (.fault g) == .settled then unwriteTrace dir (breakFile v.name g.text)
     for (r, _) in rs do
       if p.fault v.name (.response r.name) == .settled then unwriteTrace dir (breakFile v.name (Target.response r.name).text)
     let gs := gs.filter (p.behavior v.name · != .settled)
-    let bs := bs.filter (p.fault v.name · != .settled)
+    let bs := bs.filter fun g => p.fault v.name (.fault g) != .settled
     let rs := rs.filter fun (r, _) => p.fault v.name (.response r.name) != .settled
     let pairText (ab : InputKind × InputKind) := ab.1.text ++ " then " ++ ab.2.text
     let ps := (inputPairs c.T v).filter (keeps <| pairText ·)
@@ -215,7 +215,7 @@ def exploreStage (cm : CheckedModel) (name dir : String) (opts : Options) (deadl
       | none =>
         printLine (.explore .notViolated) (common g.text ++ [("scope", Json.mkObj scope),
           ("assumes", Json.arr #[Json.str Assumption.validInputs.text, Json.str "no step before the last faults or is refused"])])
-        if pass g.text (p.fault v.name g) g.byFault then left := left.push (v.name ++ "/" ++ g.text)
+        if pass g.text (p.fault v.name (.fault g)) true then left := left.push (v.name ++ "/" ++ g.text)
         else unwriteTrace dir file
     for (resp, j) in rs do
       let text := (Target.response resp.name).text

@@ -13,55 +13,35 @@ namespace Tazuna.Smt
 
 open Tazuna.Ir
 
-/-- Whether a fault breaks the target, so explore and search look for a run that breaks it: an invariant, an `ensures` rule,
-an own effect's acceptance, the cascade bound. A response's and a pair's line is about deadlines and orders, which no
-fault of one step shows. -/
-def Target.byFault : Target → Bool
-  | .invariant .. | .ensures .. | .cascade | .effect _ => true
-  | .pair .. | .response _ => false
-
-theorem Target.byFault_of_meets {g g' : Target} (h : g'.meets g = true) : g'.byFault = g.byFault := by
-  cases g <;> cases g' <;> simp_all [Target.meets, Target.byFault]
-
-theorem Target.byFault_of_covers {g : Target} {f : Fault} (h : g.covers f = true) : g.byFault = true := by
-  obtain ⟨a, ha, hm⟩ := List.any_eq_true.1 h
-  rw [Target.byFault_of_meets hm]
-  cases f <;> simp only [Fault.atoms, List.mem_map, List.mem_singleton] at ha
-  · obtain ⟨b, -, rfl⟩ := ha; rfl
-  · obtain ⟨r, -, rfl⟩ := ha; rfl
-  · subst ha; rfl
-  · subst ha; rfl
-
 section
 variable {v : ServiceV} {shs : List (PendingShape v.event)} {n : Nat}
 
 /-- Whether a step of the kind faults by a fault that falls under `g`, by its terms: it breaks one of its targets that
 meets `g` (`StepOut.breaks`, the terms prove's questions ask about). -/
-def breakT (g : Target) (inp : SymInput v shs n) (out : StepOut v) : Term :=
+def breakT (g : FaultTarget) (inp : SymInput v shs n) (out : StepOut v) : Term :=
   anyT (((out.targets inp.command?).filter (·.meets g)).map (out.breaks inp.command?))
 
 /-- Where a step's terms say what its result is and the result faults by a fault `g` covers, the step's break term
 holds. -/
 theorem breakT_holds {M : Model} {L : Layout} {T : List TypeDecl} {s : State v} {out : StepOut v}
-    {inp : SymInput v shs n} {x : Input v} {f : Fault} {g : Target}
+    {inp : SymInput v shs n} {x : Input v} {f : Fault} {g : FaultTarget}
     (hcmd : ∀ i c y, x = .command i c y → inp.command? = some (v.commands.get i).name)
     (hrel : out.Rel M L T shs s x (step T v s x)) (ho : (step T v s x).outcome = .fault f) (hg : g.covers f = true) :
     Holds M (breakT g inp out) := by
   obtain ⟨a, ha, hm⟩ := List.any_eq_true.1 hg
   obtain ⟨g', hg', hm', hb⟩ := rel_faults hcmd hrel ho a ha
-  exact (holds_anyT _).2 ⟨_, List.mem_map_of_mem (List.mem_filter.2 ⟨hg', Target.meets_of_atom ha hm hm'⟩), hb⟩
+  exact (holds_anyT _).2 ⟨_, List.mem_map_of_mem (List.mem_filter.2 ⟨hg', FaultTarget.meets_of_atom ha hm hm'⟩), hb⟩
 
 /-- Whether a step of the kind faults by a fault that falls under any target a fault breaks, by its terms. One question
 with this goal per input kind rules the kind out for every such target at once where it is unsat. -/
 def breakAnyT (inp : SymInput v shs n) (out : StepOut v) : Term :=
-  anyT (((out.targets inp.command?).filter (·.byFault)).map (out.breaks inp.command?))
+  anyT ((out.targets inp.command?).map (out.breaks inp.command?))
 
-theorem breakAnyT_holds {M : Model} {g : Target} {inp : SymInput v shs n} {out : StepOut v} (hg : g.byFault = true)
+theorem breakAnyT_holds {M : Model} {g : FaultTarget} {inp : SymInput v shs n} {out : StepOut v}
     (h : Holds M (breakT g inp out)) : Holds M (breakAnyT inp out) := by
   obtain ⟨t, ht, hh⟩ := (holds_anyT _).1 h
   obtain ⟨g', hg', rfl⟩ := List.mem_map.1 ht
-  obtain ⟨hmem, hm⟩ := List.mem_filter.1 hg'
-  exact (holds_anyT _).2 ⟨_, List.mem_map_of_mem (List.mem_filter.2 ⟨hmem, (Target.byFault_of_meets hm).trans hg⟩), hh⟩
+  exact (holds_anyT _).2 ⟨_, List.mem_map_of_mem (List.mem_filter.1 hg').1, hh⟩
 
 end
 
@@ -72,7 +52,7 @@ variable (L : Layout) (T : List TypeDecl) (P : List AnySite) (v : ServiceV) (sen
 `shown`: the kind and the condition that it is the one taken, and the assertion that where it is taken its step from
 `S` holds with a well-formed input of valid names whose made ids are shown, stays within the slots and breaks `g`;
 or the refusal of its encoding. `unrollKind` with `breakT` in place of the step not faulting. -/
-def breakKind (S : SymState v) (shown : List (Term × Term)) (sel : Term) (g : Target)
+def breakKind (S : SymState v) (shown : List (Term × Term)) (sel : Term) (g : FaultTarget)
     (inp : SymInput v (shapes v) senv.nT) :
     Except (SymInput v (shapes v) senv.nT × Refusal) ((SymInput v (shapes v) senv.nT × EncodedStep v) × Term × Term) :=
   match encodeStep L T P v senv S inp, inp.validT L S.fresh, need (lacksDatas inp.dataTys) (inp.wf L) with
@@ -86,7 +66,7 @@ def breakKind (S : SymState v) (shown : List (Term × Term)) (sel : Term) (g : T
 /-- A break step, step `i` (from 0) from `S` after steps whose out lines show `shown`, with its selector at the constant
 `b` and its pick fixed to `p` where one is: `unrollOne` whose kinds assert that the step breaks `g` (`breakKind`). Its
 constants are those of an unrolled step (`breakOne_tys`). The state after it is never read: no step follows. -/
-def breakOne (S : SymState v) (shown : List (Term × Term)) (i b : Nat) (p : Option Nat) (g : Target) :
+def breakOne (S : SymState v) (shown : List (Term × Term)) (i b : Nat) (p : Option Nat) (g : FaultTarget) :
     List Ty × List Term × UnrollStep v senv.nT × List (SymInput v (shapes v) senv.nT × Refusal) :=
   let sel : Term := .var b
   let (inps, _) := placeKinds (unrollKinds v (shapes v) senv.nT (i != 0)) (b + 1)
@@ -100,7 +80,7 @@ def breakOne (S : SymState v) (shown : List (Term × Term)) (i b : Nat) (p : Opt
 set_option linter.tazuna.silentDefault false in
 /-- The break step after the run `B`, from the state its last step leaves (`S0`, the initial state, where it has none),
 with its pick fixed to `k`. -/
-def breakAfter (S0 : SymState v) (B : UnrollBase v senv.nT) (k : Nat) (g : Target) :
+def breakAfter (S0 : SymState v) (B : UnrollBase v senv.nT) (k : Nat) (g : FaultTarget) :
     List Ty × List Term × UnrollStep v senv.nT × List (SymInput v (shapes v) senv.nT × Refusal) :=
   breakOne L T P v senv ((B.steps.getLast?.map (·.after)).getD S0) (B.steps.flatMap (·.shows)) B.steps.length
     B.tys.length (some k) g
@@ -115,7 +95,7 @@ def breakGoal {v : ServiceV} {n : Nat} (Bj B : UnrollBase v n) (brk : List Term)
 section
 variable {L : Layout} {T : List TypeDecl} {P : List AnySite} {v : ServiceV} {senv : StepEnv L (shapes v)}
 
-theorem breakKind_ok {S : SymState v} {shown : List (Term × Term)} {sel : Term} {g : Target}
+theorem breakKind_ok {S : SymState v} {shown : List (Term × Term)} {sel : Term} {g : FaultTarget}
     {inp : SymInput v (shapes v) senv.nT} {x : (SymInput v (shapes v) senv.nT × EncodedStep v) × Term × Term}
     (h : breakKind L T P v senv S shown sel g inp = .ok x) :
     ∃ t valid wf, encodeStep L T P v senv S inp = .ok t ∧ inp.validT L S.fresh = .ok valid ∧ inp.wf L = some wf ∧
@@ -131,7 +111,7 @@ theorem breakKind_ok {S : SymState v} {shown : List (Term × Term)} {sel : Term}
   all_goals cases h
 
 /-- A break step's constants are an unrolled step's. -/
-theorem breakOne_tys (S : SymState v) (shown : List (Term × Term)) (i b : Nat) (p : Option Nat) (g : Target) :
+theorem breakOne_tys (S : SymState v) (shown : List (Term × Term)) (i b : Nat) (p : Option Nat) (g : FaultTarget) :
     (breakOne L T P v senv S shown i b p g).1 = (unrollOne L T P v senv S shown i b p).1 := rfl
 
 end
@@ -143,7 +123,7 @@ variable {M : Model} {L : Layout} {T : List TypeDecl} {v : ServiceV} {P : List A
 /-- A break step from terms that denote the run's state `s`, whose constants hold the values of a step `x` can take
 that faults by a fault `g` covers, holds its assertions and decodes to `x` (`unrollOne_covers` for a break step). -/
 theorem breakOne_covers (hL : SortedLayout L) (S : SymState v) (shown : List (Term × Term)) (i b : Nat) (f : Option Nat)
-    (g : Target) {s : State v} {seen : List IdV} (hR : StateRel M L T (shapes v) S s) (hinv : Step.Inv P s)
+    (g : FaultTarget) {s : State v} {seen : List IdV} (hR : StateRel M L T (shapes v) S s) (hinv : Step.Inv P s)
     (h0 : i = 0 → s.pending = []) (hs : IdsExact M L shown seen)
     (hsrt : ∀ t ∈ (breakOne L T P v senv S shown i b f g).1, (L.srt? t).isSome = true)
     (hnr : (breakOne L T P v senv S shown i b f g).2.2.2 = []) {x : Input v}
@@ -346,7 +326,7 @@ at most `d`) at depth `d` for the target `g`: it has no model, as an unsat answe
 `breakGoal`) or a goal false by its shape says, and refuses no input kind; or for every kind of its last pick, the step
 question (`stepAsk`) whether its step breaks `g` (`breakT`), or any target a fault breaks (`breakAnyT`), is unsat, or
 `breakT` is false by its terms; or it splits on the step before its fixed ones, into one cube per pick. -/
-inductive BreakCover (senv : StepEnv L (shapes v)) (g : Target) (d : Nat) : List Nat → Prop
+inductive BreakCover (senv : StepEnv L (shapes v)) (g : FaultTarget) (d : Nat) : List Nat → Prop
   | leaf {ps : List Nat} {k : Nat} {Bj Bd B : UnrollBase v senv.nT} {S0 : SymState v} {ls : List String} :
     ps.length ≤ d → ps.getLast? = some k →
     unrollBase L T P v senv (List.replicate (d - ps.length) none) = .ok Bj →
@@ -400,7 +380,7 @@ no run from the initial state of `d` inputs that fit the slots and are valid, wh
 whose steps before the last fault nowhere, faults at its last step by a fault `g` covers. search's "unsettled within
 k steps" is this at every depth up to k. -/
 theorem noModel_breaks (chk : Checked P E T v) (senv : StepEnv L (shapes v)) (hL : SortedLayout L)
-    {g : Target} {d : Nat} (hc : BreakCover (T := T) (P := P) senv g d [])
+    {g : FaultTarget} {d : Nat} (hc : BreakCover (T := T) (P := P) senv g d [])
     {ys : List (Input v)} {x : Input v} (hlen : ys.length + 1 = d)
     (hin : RunIn L T P v chk.callerData (Step.State.init v) (ys ++ [x]))
     (hshown : Step.ShownRun T [] (Step.State.init v) (ys ++ [x]))
@@ -559,7 +539,7 @@ theorem noModel_breaks (chk : Checked P E T v) (senv : StepEnv L (shapes v)) (hL
             (stepAsk_vars L T P v senv ha _) M (fun n h => varSorted_of_sorted (hM n h)) hsel)
       rcases hun hpk with hu | hu | hf0
       · exact hnone _ hu hbrk
-      · exact hnone _ hu (breakAnyT_holds (Target.byFault_of_covers hg) hbrk)
+      · exact hnone _ hu (breakAnyT_holds hbrk)
       · cases hk : (breakT g inp a.t.out).const? with
         | none => rw [hk] at hf0; cases hf0
         | some w =>

@@ -451,7 +451,7 @@ question about a target that meets `g` (`g` itself, or the rules of its owner wh
 and its bound question is unsat (`Prove.proved`) or `F` holds, the fit of the step the line's scope names
 (`Prove.withinBounds`). -/
 def FaultLine (L : Layout) (T : List TypeDecl) (P : List AnySite) (v : ServiceV) (senv : StepEnv L (shapes v))
-    (g : Target) (F : Prop) (inp : SymInput v (shapes v) senv.nT) : Prop :=
+    (g : FaultTarget) (F : Prop) (inp : SymInput v (shapes v) senv.nT) : Prop :=
   ∃ gs qs, questions L T P v senv inp = .ok (gs, qs) ∧
     (∀ q ∈ qs, (∃ g', q.target = some g' ∧ g'.meets g = true) → Unsat L q.ask) ∧
     ((∀ q ∈ qs, q.target = none → Unsat L q.ask) ∨ F)
@@ -461,7 +461,7 @@ slots, no step of a run on valid inputs from an initial state whose invariants h
 wherever the state the run reached and the input fit the slots. A fault names every rule the step breaks, so this
 holds of `g` whatever other rules the same step breaks and whatever their lines read. -/
 theorem fault_sound {E : List AnyEffectSite} (chk : Checked P E T v) (he : v.Equivariant) (senv : StepEnv L (shapes v))
-    (g : Target) (f : Fault) (hf : g.covers f = true) (hinit : Step.invariants (Step.State.init v) = [])
+    (g : FaultTarget) (f : Fault) (hf : g.covers f = true) (hinit : Step.invariants (Step.State.init v) = [])
     (is : List (Input v)) (hvalid : Step.ValidRun T (Step.State.init v) is) (x : Input v)
     (hq : ∀ inp ∈ stepInputs v (shapes v) senv.nT (stateWidth v),
       FaultLine L T P v senv g (StepFits L T P v (run T v (Step.State.init v) is).1 x) inp)

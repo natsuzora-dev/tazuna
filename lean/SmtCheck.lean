@@ -3482,10 +3482,10 @@ def directCheck (solver : Solver) : IO Bool := do
 question is sat, and the step from the state and input the model decodes to reaches its end in a state that breaks the
 target's rule (`Step.settled`). On the cascade service `c`, whose reaction queues an own `put (ev + 10)` that accepts
 only positive inputs, the cascade's targets: with bound 1 the own effect `put` can be Invalid, and with bound 0 the
-queued `put` is past the bound; each question's decoded step faults as the target says (`Target.covers`). A question
+queued `put` is past the bound; each question's decoded step faults as the target says (`FaultTarget.covers`). A question
 asking the target's terms not to hold must not pass that comparison. -/
 
-def settledBreaks (v : ServiceV) (s : State v) (x : Input v) : Target → Bool
+def settledBreaks (v : ServiceV) (s : State v) (x : Input v) : FaultTarget → Bool
   | .invariant none (some r) => match Step.settled prelude s x with
     | some a => (Step.broken (v.invariants.fn (a.state.records, ()))).contains r
     | none => false
@@ -3499,7 +3499,7 @@ def settledBreaks (v : ServiceV) (s : State v) (x : Input v) : Target → Bool
     | _ => false
 
 def proveCase (solver : Solver) (name : String) (v : ServiceV) (hc : v.caller.isData = true) (P : List AnySite)
-    (i : Fin v.subscribes.length) (want asked : List Target) : IO Bool := do
+    (i : Fin v.subscribes.length) (want asked : List FaultTarget) : IO Bool := do
   let fail (m : String) : IO Bool := do IO.println s!"smt-check: prove's questions, {name}: {m}"; return false
   let L := svcLayout v 3
   let .ok senv := StepEnv.of L (shapes v) | fail "no step environment"

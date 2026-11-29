@@ -116,12 +116,12 @@ def partsOf (c : CheckedSpec) (sv : CheckedService c) : IO Unit := do
   for (k1, k2) in L.ownPairs v.event do
     let ask := L.pairAsk c.P v senv k1 k2
     if ask = .none then
-      row [("service", Json.str v.name), ("pair", Json.str (ownText owns owns[k1] ++ " then " ++ ownText owns owns[k2])),
+      row [("service", Json.str v.name), ("pair", Json.str ((ownName owns owns[k1]).text ++ " then " ++ (ownName owns owns[k2]).text)),
         ("apart", Json.bool true), ("bytes", Lean.toJson 0)]
       continue
     match pairQuestions L c.T c.P v senv k1 k2 with
     | .ok (q1, q2) => row [("service", Json.str v.name),
-        ("pair", Json.str (ownText owns owns[k1] ++ " then " ++ ownText owns owns[k2])),
+        ("pair", Json.str ((ownName owns owns[k1]).text ++ " then " ++ (ownName owns owns[k2]).text)),
         ("bytes", Lean.toJson (textBytes L.ids q1 + if ask = .bound then 0 else textBytes L.ids q2))]
     | .error _ => pure ()
 
