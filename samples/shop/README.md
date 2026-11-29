@@ -145,7 +145,7 @@ gleam run -m tazuna -- search shop_spec inputs --jobs 4
 ```
 
 `search` runs `prove`, then `explore`, then its own stage.
-It takes about 13 seconds, and `explore` takes about 5 of them.
+It takes about 37 seconds, and `explore` takes about 28 of them.
 
 `explore` runs the service from its initial state, tries every input from each state it reaches, and keeps going for six inputs.
 For a field that holds a number or a string, it tries the values `model()` lists for that input.
@@ -154,7 +154,7 @@ For `place order`, that is the quantities 0, 1, 10, and 11, around the rule `eac
 
 | Service | States per depth | Transitions | Note |
 | --- | --- | --- | --- |
-| orders | 1, 1, 5, 75, 795, 9123 | 94,161 | stops at its cap of 10,000 states, at depth 5 |
+| orders | 1, 1, 5, 75, 795, 9165, 9958 | 1,229,811 | stops at its cap of 20,000 states |
 | inventory | 1, 2, 4, 10, 21, 44, 93 | 6,108 | |
 | payments | 1, 1, 5, 12, 40, 112, 353 | 8,993 | |
 
@@ -163,9 +163,9 @@ For example, `inputs/payments/event RefundDone.jsonl` charges an order, receives
 
 One run per class shows each kind of input in one order only, so `explore` also writes, for each pair of input kinds, a run that takes the second right after the first, to `inputs/<service>/pairs/`.
 A kind is a command, a query, an answer to a request, an event of a subscription, or a clock line, with the constructor of its value where there are several: `event order OrderCancelled then answer payment gateway.charge Ok` cancels an order while its charge is at the gateway, and then the gateway takes the money.
-190 pairs read `Explore.pairReached`.
-74 read `Explore.pairUnseen`, each for a reason in the spec or the model: inventory and payments try no clock line, since their `waits` is empty and they have no timer; payments ignores `OrderPlaced` and `OrderConfirmed`, and inventory `PaymentDue`, so these never change the state, which a pair's first input must; a mail answer right after `set price`, or two mails or two refunds waiting at once, take more inputs or values than the model gives; and in orders, eight pairs need six inputs, past depth 5, where orders reaches its cap.
-Each payment deadline gives `explore` one more time to try, the deadline plus its minute of lateness, so orders has more states per depth than it would with a zero bound.
+198 pairs read `Explore.pairReached`.
+66 read `Explore.pairUnseen`, each for a reason in the spec or the model: inventory and payments try no clock line, since their `waits` is empty and they have no timer; payments ignores `OrderPlaced` and `OrderConfirmed`, and inventory `PaymentDue`, so these never change the state, which a pair's first input must; a mail answer right after `set price`, or two mails or two refunds waiting at once, take more inputs or values than the model gives.
+Each payment deadline gives `explore` one more time to try, the deadline plus its minute of lateness, so orders has more states per depth than it would with a zero bound, and its cap of 20,000 states lets `explore` finish depth 5 and reach the eight pairs that need six inputs.
 
 The 18 targets that a fault or a late answer breaks read `Explore.notViolated`: no run of up to six inputs breaks them, five in orders.
 They include `no cancelled order keeps its money`, whichever comes first of the cancellation and the gateway's answer, and the response that a placed order is confirmed or cancelled within 16 minutes.

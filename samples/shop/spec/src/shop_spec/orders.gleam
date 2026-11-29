@@ -576,7 +576,7 @@ pub fn scope() -> tazuna.Scope {
     others_at_most: 2,
     steps: 3,
     explore_depth: 6,
-    explore_states: 10_000,
+    explore_states: 20_000,
     waits: [],
     values: [
       tazuna.values(of: tazuna.declare_command(set_price()), try: [
