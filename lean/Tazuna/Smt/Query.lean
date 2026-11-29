@@ -96,16 +96,16 @@ def encodeQuery {r c : Ty} {v : ServiceV} (q : QueryV r c) (qc : QueryCode q) (c
 end
 
 /-- What the outcome terms say in the model: Invalid with the reasons, or none for Answered. -/
-def QueryOut.invalid (M : Model) (o : QueryOut) : Option (List String) :=
+def QueryOut.invalid (M : Model) (o : QueryOut) : Option Inadmissible :=
   if (o.callerOk.denote M).toBool then
     match brokenIn M o.rules with
     | [] => none
-    | n :: ns => some (n :: ns)
-  else some ["callers"]
+    | n :: ns => some (.rules (n :: ns))
+  else some .callers
 
 /-- The outcome terms denote the outcome: the same reasons for Invalid, or an output the output term codes. -/
 def QueryOut.Rel (M : Model) (L : Layout) {output : Ty} (hout : output.isData = true) (o : QueryOut) : Outcome → Prop
-  | .invalid ns => o.invalid M = some ns
+  | .invalid w => o.invalid M = some w
   | .answered ⟨t, y⟩ => o.invalid M = none ∧ ∃ h : t = output, RelV L output (Ty.up _ hout (h ▸ y)) (o.output.denote M)
   | _ => False
 

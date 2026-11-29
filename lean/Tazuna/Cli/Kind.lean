@@ -3,7 +3,7 @@ import Tazuna.Cli.Restricted
 
 /-- A step that cannot happen in a correct spec, by kind (`Tazuna.Ir.Fault` without its details). -/
 inductive Tazuna.FaultKind : Type
-  | invariant | ensures | cascadeLimit | answerUnmatched | invalidEffect
+  | invariant | ensures | cascadeLimit | invalidEffect
 deriving DecidableEq
 
 /-- What `test` found for one scenario. -/
@@ -14,7 +14,8 @@ inductive Tazuna.TestKind : Type
   | changed
   /-- `test --update` wrote the snapshot, a trace verify passes. -/
   | written
-  /-- A step cannot run, such as an answer that matches no pending request. -/
+  /-- A step cannot run: it names what the service does not list, matches no single pending request, waits a
+  negative time, or is an input the state does not enable, such as a timer that is not due. -/
   | badStep
 deriving DecidableEq
 
@@ -219,7 +220,7 @@ def Exit.rank : Exit → Nat
 /-- The worse of two outcomes. -/
 def Exit.max (a b : Exit) : Exit := if a.rank < b.rank then b else a
 
-def FaultKind.all : List FaultKind := [.invariant, .ensures, .cascadeLimit, .answerUnmatched, .invalidEffect]
+def FaultKind.all : List FaultKind := [.invariant, .ensures, .cascadeLimit, .invalidEffect]
 
 theorem FaultKind.mem_all (k : FaultKind) : k ∈ FaultKind.all := by cases k <;> simp [FaultKind.all]
 
@@ -227,14 +228,12 @@ def FaultKind.name : FaultKind → String
   | .invariant => "invariant"
   | .ensures => "ensures"
   | .cascadeLimit => "cascadeLimit"
-  | .answerUnmatched => "answerUnmatched"
   | .invalidEffect => "invalidEffect"
 
 def Ir.Fault.kind : Ir.Fault → FaultKind
   | .invariant _ => .invariant
   | .ensures .. => .ensures
   | .cascadeLimit => .cascadeLimit
-  | .answerUnmatched => .answerUnmatched
   | .invalidEffect .. => .invalidEffect
 
 section
@@ -257,19 +256,36 @@ def Ir.InvariantRule.json (b : Ir.InvariantRule) : Json := match b.machine with
   | some m => .mkObj [("machine", Json.str m), ("rule", Json.str b.rule)]
   | none => .mkObj [("rule", Json.str b.rule)]
 
+def namesJson (ns : List String) : Json := Json.arr ((nameSet ns).map Json.str).toArray
+
+/-- Why a request is Invalid, as fields: `cause` and, for rules, `rules`. -/
+def Ir.Inadmissible.fields : Ir.Inadmissible → List (String × Json)
+  | .callers => [("cause", Json.str "callers")]
+  | .rules rs => [("cause", Json.str "rules"), ("rules", namesJson rs)]
+
+/-- Why a step refuses an input, as fields: `cause` and, for an answer that breaks its query's ensures, `rules`. -/
+def Ir.NotEnabled.fields : Ir.NotEnabled → List (String × Json)
+  | .unmatched => [("cause", Json.str "unmatched")]
+  | .answerBreaks rs => [("cause", Json.str "answerBreaks"), ("rules", namesJson rs)]
+  | .clockBackwards => [("cause", Json.str "clockBackwards")]
+  | .timerNotDue => [("cause", Json.str "timerNotDue")]
+
 /-- What a fault names, as fields beside its kind. -/
 def Ir.Fault.fields : Ir.Fault → List (String × Json)
   | .invariant bs => [("rules", Json.arr ((Ir.InvariantRule.set bs).map (·.json)).toArray)]
-  | .ensures c rs => [("command", Json.str c), ("rules", Json.arr ((nameSet rs).map Json.str).toArray)]
-  | .cascadeLimit | .answerUnmatched => []
-  | .invalidEffect n rs => [("request", Json.str n), ("rules", Json.arr ((nameSet rs).map Json.str).toArray)]
+  | .ensures c rs => [("command", Json.str c), ("rules", namesJson rs)]
+  | .cascadeLimit => []
+  | .invalidEffect n (.inadmissible w) => [("request", Json.str n)] ++ w.fields
+  | .invalidEffect n .unlisted => [("request", Json.str n), ("cause", Json.str "unlisted")]
+  | .invalidEffect n .undeclared => [("request", Json.str n), ("cause", Json.str "undeclared")]
 
 /-- A step's outcome as an output line shows it: a tag and its fields. An answer's value shows on its out line. -/
 def Ir.Outcome.json : Ir.Outcome → Json
   | .accepted => .mkObj [("tag", Json.str "accepted")]
   | .answered _ => .mkObj [("tag", Json.str "answered")]
   | .rejected _ => .mkObj [("tag", Json.str "rejected")]
-  | .invalid rs => .mkObj [("tag", Json.str "invalid"), ("rules", Json.arr ((nameSet rs).map Json.str).toArray)]
+  | .invalid w => .mkObj ([("tag", Json.str "invalid")] ++ w.fields)
+  | .refused w => .mkObj ([("tag", Json.str "refused")] ++ w.fields)
   | .fault f => .mkObj ([("tag", Json.str "fault"), ("fault", Json.str f.kind.name)] ++ f.fields)
 
 end

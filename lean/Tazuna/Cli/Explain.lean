@@ -31,6 +31,11 @@ def step : Field := ⟨"step", "for test, the scenario step, from 1; for prove, 
 def trace : Field := ⟨"trace", "the trace file"⟩
 def request : Field := ⟨"request", "the request the effect asked for"⟩
 def command : Field := ⟨"command", "the command whose ensures rules broke"⟩
+def cause : Field := ⟨"cause", "why, as a tag. Invalid: callers (the origin is not listed) or rules (broken accepts rules, in rules). A refused input, which the state does not enable: unmatched (an answer to no pending request of its type), answerBreaks (an answer that breaks what its query ensures, in rules), clockBackwards (a clock line before the time) or timerNotDue (a clock line naming a timer not due). An own effect: also unlisted (the service lists no such command or query) or undeclared (no external lists it). A scenario step: also unlisted or otherType (it names a command, query, machine or source, in what and handle, that the service does not list or lists with another type), pendingMatches (an answer matching count pending requests, not one) or negativeWait (in ms)"⟩
+def what : Field := ⟨"what", "the kind of handle a scenario step names: command, query, machine or source"⟩
+def handle : Field := ⟨"handle", "the name a scenario step gives the handle"⟩
+def count : Field := ⟨"count", "how many pending requests an answer step matches"⟩
+def ms : Field := ⟨"ms", "the time a wait step waits, in milliseconds"⟩
 def rules : Field := ⟨"rules", "every rule broken, each once and in byte order (the order the spec lists them in shows nowhere): for an invariant, objects naming the rule and, for a machine's, the machine; otherwise the names"⟩
 def path : Field := ⟨"path", "the snapshot file"⟩
 def expected : Field := ⟨"expected", "the line or lines the snapshot or the spec has there, null for none"⟩
@@ -43,7 +48,7 @@ def fromField : Field := ⟨"from", "init: from the initial state; validState: f
 def state : Field := ⟨"state", "the state before the step, as wire values"⟩
 def input : Field := ⟨"input", "the input of the step"⟩
 def after : Field := ⟨"after", "the state the step reaches before its invariant check"⟩
-def outcome : Field := ⟨"outcome", "how the step ended, as tag (accepted, answered, rejected, invalid, fault) and fields: for a fault, fault (its kind) and the fields of that kind's line; for explore and search, the last step of the trace"⟩
+def outcome : Field := ⟨"outcome", "how the step ended, as tag (accepted, answered, rejected, invalid, refused, fault) and fields: for invalid and refused, cause; for a fault, fault (its kind) and the fields of that kind's line; for explore and search, the last step of the trace"⟩
 def out : Field := ⟨"out", "the out lines of the step"⟩
 def violated : Field := ⟨"violated", "the rules broken, each once and in byte order"⟩
 def first : Field := ⟨"first", "a pair's first step: for prove, an own kind; for explore, an input kind"⟩
@@ -163,8 +168,7 @@ def FaultKind.explanation : FaultKind → Explanation
   | .invariant => ⟨docOf% Ir.Fault.invariant, ran, at_ ++ [rules]⟩
   | .ensures => ⟨docOf% Ir.Fault.ensures, ran, at_ ++ [command, rules]⟩
   | .cascadeLimit => ⟨docOf% Ir.Fault.cascadeLimit, ran, at_⟩
-  | .answerUnmatched => ⟨docOf% Ir.Fault.answerUnmatched, ran, at_⟩
-  | .invalidEffect => ⟨docOf% Ir.Fault.invalidEffect, ran, at_ ++ [request, rules]⟩
+  | .invalidEffect => ⟨docOf% Ir.Fault.invalidEffect, ran, at_ ++ [request, cause, rules]⟩
 where
   at_ : List Field := [service, scenario, step, trace, line]
   ran : Backing := .definitional "Lean runs the step (`Step.step`), and the fault is the one it ends with, naming every rule the step broke"
@@ -177,8 +181,8 @@ def TestKind.explanation : TestKind → Explanation
   | .written => ⟨docOf% TestKind.written, .theorems [`Tazuna.Trace.TraceFile.read_wires, `Tazuna.Trace.replay_iff],
     [service, scenario, path]⟩
   | .badStep => ⟨docOf% TestKind.badStep,
-    .definitional "Lean runs the scenario's steps, and this one has no step in the semantics",
-    [service, scenario, step, message]⟩
+    .definitional "Lean runs the scenario's steps, and this one names what the service does not list or is an input the state does not enable (`Trace.BadStep`)",
+    [service, scenario, step, cause, what, handle, count, ms, rules]⟩
 
 def ProveKind.explanation : ProveKind → Explanation
   | .proved => ⟨docOf% ProveKind.proved, .theorems [`Tazuna.Smt.proved_sound, `Tazuna.Smt.response_holds],

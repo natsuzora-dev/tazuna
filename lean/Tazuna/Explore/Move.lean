@@ -548,6 +548,7 @@ theorem classes_rel {x x' : Input v} (hx : Input.Ren R x x') {r r' : Result v} (
   cases r.outcome <;> cases r'.outcome <;> intro ho <;> cases ho <;> cases hx <;> try rfl
   all_goals first
     | (simp only [answerClasses]; done)
+    | (cases ‹Inadmissible› <;> rfl)
     | (rename_i h _ _ _ _ _ _ _; simp only [answerClasses, variantOf_rel h])
 
 theorem timely_rel {s s' : State v} (hs : StateRen R s s') {t t' : Int} (ht : R.ctr.point .ms t t')

@@ -26,10 +26,10 @@ theorem holds_nameIsT {M : Model} (n : Term) (r : String) : Holds M (nameIsT n r
 def brokenAnyT (rules : List (Term × Term)) (want : Term → Term) : Term :=
   anyT (rules.map fun r => andT (.not r.2) (want r.1))
 
-/-- An Invalid answer naming the rule `r` (none: a rule whose name is none of the literals `lits`): admission's
-`callers`, or a broken `accepts` rule. -/
+/-- An Invalid answer naming the broken `accepts` rule `r` (none: a rule whose name is none of the literals `lits`) of
+an admitted origin. -/
 def invalidT (lits : List String) (callerOk : Term) (rules : List (Term × Term)) : Option String → Term
-  | some r => .or (andT (.not callerOk) (.bool (r == "callers"))) (andT callerOk (brokenAnyT rules (nameIsT · r)))
+  | some r => andT callerOk (brokenAnyT rules (nameIsT · r))
   | none => andT callerOk (brokenAnyT rules fun n => allT (lits.map fun l => .not (nameIsT n l)))
 
 /-- The value `x` of the type `t` is built with the constructor named `V` (none for a type with no constructors). -/
@@ -103,12 +103,14 @@ def answerHitT {shs : List (PendingShape v.event)} {n : Nat} : SymInput v shs n 
     | .rejected c V =>
       if c == x.name then andT admitted (andT (.not o.decided.ok) (variantT L T x.rejection V o.decided.rejection))
       else ff
+    | .invalidCaller c => if c == x.name then .not o.callerOk else ff
     | .invalid c r => if c == x.name then invalidT (rules.literals c) o.callerOk o.rules r else ff
     | _ => ff
   | .query i _ _, .query o =>
     let q := v.queries.get i
     match g with
     | .answered c => if c == q.name then andT o.callerOk (allT (o.rules.map (·.2))) else ff
+    | .invalidCaller c => if c == q.name then .not o.callerOk else ff
     | .invalid c r => if c == q.name then invalidT (rules.literals c) o.callerOk o.rules r else ff
     | _ => ff
   | _, _ => ff
@@ -185,39 +187,25 @@ theorem variantT_holds (t : Ty) (h : t.isData = true) (y : t.den0) {x : Term} (h
   | .fn _ _, _, _, _ | .param _, _, _, _ | .bag _, _, _, _ | .table _ _, _, _, _ | .dsl _ _, _, _, _ =>
     simp [variantT, variantOf, Holds, Term.denote, Val.toBool]
 
-theorem invalidT_holds {lits : List String} {callerOk : Term} {rules : List (Term × Term)} {ns : List String}
-    (hns : ns = if (callerOk.denote M).toBool then brokenIn M rules else ["callers"]) {r : Option String} {r' : String}
-    (hr : r' ∈ ns) (hcov : (match r with | some r => r == r' | none => !lits.contains r') = true)
-    (hlit : "callers" ∈ lits) : Holds M (invalidT lits callerOk rules r) := by
-  by_cases hc : Holds M callerOk
-  · simp only [show (callerOk.denote M).toBool = true from hc, ite_true] at hns
-    subst hns
-    obtain ⟨p, hp, hnb, hname⟩ := mem_brokenIn hr
-    cases r with
-    | some r =>
-      simp only [beq_iff_eq] at hcov
-      subst hcov
-      refine (holds_or _ _).2 (.inr ((holds_andT _ _).2 ⟨hc, (holds_anyT _).2 ⟨_, List.mem_map_of_mem hp, ?_⟩⟩))
-      exact (holds_andT _ _).2 ⟨(holds_not _).2 hnb, (holds_nameIsT _ _).2 hname⟩
-    | none =>
-      refine (holds_andT _ _).2 ⟨hc, (holds_anyT _).2 ⟨_, List.mem_map_of_mem hp, ?_⟩⟩
-      refine (holds_andT _ _).2 ⟨(holds_not _).2 hnb, (holds_allT _).2 fun t ht => ?_⟩
-      obtain ⟨l, hl, rfl⟩ := List.mem_map.1 ht
-      refine (holds_not _).2 fun hn => ?_
-      rw [holds_nameIsT, hname] at hn
-      subst hn
-      simp [hl] at hcov
-  · simp only [show (callerOk.denote M).toBool = false by simpa [Holds] using hc, Bool.false_eq_true, ite_false]
-      at hns
-    subst hns
-    simp only [List.mem_singleton] at hr
-    subst hr
-    cases r with
-    | some r =>
-      simp only [beq_iff_eq] at hcov
-      subst hcov
-      exact (holds_or _ _).2 (.inl ((holds_andT _ _).2 ⟨(holds_not _).2 hc, by simp [Holds, Term.denote, Val.toBool]⟩))
-    | none => simp [hlit] at hcov
+theorem invalidT_holds {lits : List String} {callerOk : Term} {rules : List (Term × Term)} (hc : Holds M callerOk)
+    {r : Option String} {r' : String} (hr : r' ∈ brokenIn M rules)
+    (hcov : (match r with | some r => r == r' | none => !lits.contains r') = true) :
+    Holds M (invalidT lits callerOk rules r) := by
+  obtain ⟨p, hp, hnb, hname⟩ := mem_brokenIn hr
+  cases r with
+  | some r =>
+    simp only [beq_iff_eq] at hcov
+    subst hcov
+    refine (holds_andT _ _).2 ⟨hc, (holds_anyT _).2 ⟨_, List.mem_map_of_mem hp, ?_⟩⟩
+    exact (holds_andT _ _).2 ⟨(holds_not _).2 hnb, (holds_nameIsT _ _).2 hname⟩
+  | none =>
+    refine (holds_andT _ _).2 ⟨hc, (holds_anyT _).2 ⟨_, List.mem_map_of_mem hp, ?_⟩⟩
+    refine (holds_andT _ _).2 ⟨(holds_not _).2 hnb, (holds_allT _).2 fun t ht => ?_⟩
+    obtain ⟨l, hl, rfl⟩ := List.mem_map.1 ht
+    refine (holds_not _).2 fun hn => ?_
+    rw [holds_nameIsT, hname] at hn
+    subst hn
+    simp [hl] at hcov
 
 theorem brokenIn_mem {rules : List (Term × Term)} {rule : Term × Term} (hm : rule ∈ rules) (hb : ¬ Holds M rule.2) :
     (rule.1.denote M).toStr ∈ brokenIn M rules :=
@@ -263,33 +251,25 @@ theorem variantT_sound (t : Ty) (h : t.isData = true) (y : t.den0) {x : Term} {V
     simp only [variantT, variantOf, Holds, Term.denote, Val.toBool, beq_iff_eq] at hv ⊢
     exact hv.symm
 
-/-- The invalid term holds only where the step names a rule the target aims at: admission's `callers`, else a broken
-rule. -/
+/-- The invalid term holds only where the origin is admitted and the step names a broken rule the target aims at. -/
 theorem invalidT_sound {lits : List String} {callerOk : Term} {rules : List (Term × Term)} {r : Option String}
     (h : Holds M (invalidT lits callerOk rules r)) :
-    ∃ r' ∈ (if (callerOk.denote M).toBool then brokenIn M rules else ["callers"]),
-      (match r with | some r => r == r' | none => !lits.contains r') = true := by
-  have hrule : ∀ {want : Term → Term}, Holds M callerOk → Holds M (brokenAnyT rules want) →
-      ∃ rule ∈ rules, (rule.1.denote M).toStr ∈ brokenIn M rules ∧ Holds M (want rule.1) := fun hc hb => by
+    Holds M callerOk ∧ ∃ r' ∈ brokenIn M rules, (match r with | some r => r == r' | none => !lits.contains r') = true := by
+  have hrule : ∀ {want : Term → Term}, Holds M (brokenAnyT rules want) →
+      ∃ rule ∈ rules, (rule.1.denote M).toStr ∈ brokenIn M rules ∧ Holds M (want rule.1) := fun hb => by
     obtain ⟨_, hm1, ht⟩ := (holds_anyT _).1 hb
     obtain ⟨rule, hm2, rfl⟩ := List.mem_map.1 hm1
     obtain ⟨hnb, hw⟩ := (holds_andT _ _).1 ht
     exact ⟨rule, hm2, brokenIn_mem hm2 ((holds_not _).1 hnb), hw⟩
   cases r with
   | some r =>
-    rcases (holds_or _ _).1 h with h | h
-    · obtain ⟨hnc, hr⟩ := (holds_andT _ _).1 h
-      have hf : (callerOk.denote M).toBool = false := by simpa [Holds] using (holds_not _).1 hnc
-      simp only [Holds, Term.denote, Val.toBool] at hr
-      exact ⟨"callers", by simp [hf], hr⟩
-    · obtain ⟨hc, hb⟩ := (holds_andT _ _).1 h
-      obtain ⟨rule, -, hm, hn⟩ := hrule hc hb
-      refine ⟨_, by simpa [show (callerOk.denote M).toBool = true from hc] using hm, ?_⟩
-      simp [(holds_nameIsT _ _).1 hn]
+    obtain ⟨hc, hb⟩ := (holds_andT _ _).1 h
+    obtain ⟨rule, -, hm, hn⟩ := hrule hb
+    exact ⟨hc, _, hm, by simp [(holds_nameIsT _ _).1 hn]⟩
   | none =>
     obtain ⟨hc, hb⟩ := (holds_andT _ _).1 h
-    obtain ⟨rule, -, hm, hn⟩ := hrule hc hb
-    refine ⟨_, by simpa [show (callerOk.denote M).toBool = true from hc] using hm, ?_⟩
+    obtain ⟨rule, -, hm, hn⟩ := hrule hb
+    refine ⟨hc, _, hm, ?_⟩
     simp only [Bool.not_eq_true', List.contains_eq_any_beq, List.any_eq_false, beq_iff_eq]
     intro l hl heq
     have := (holds_allT _).1 hn _ (List.mem_map_of_mem hl)
@@ -320,7 +300,7 @@ theorem hits_event {rules : RuleNames} {V : Option String} {x : Input v} {r : Re
   simp only [Hits, classes, List.mem_append, List.mem_map]
   constructor
   · rintro ⟨c, (hc | ⟨ev, hev, rfl⟩) | ⟨o, -, rfl⟩, hcov⟩
-    · cases x <;> cases hr : r.outcome <;> simp [answerClasses, hr] at hc <;>
+    · cases x <;> rcases hr : r.outcome with _ | _ | _ | (_ | _) | _ | _ <;> simp [answerClasses, hr] at hc <;>
         first | (subst hc; simp [GenTarget.covers] at hcov) | (obtain ⟨_, -, rfl⟩ := hc; simp [GenTarget.covers] at hcov)
     · exact ⟨ev, hev, (by simpa [GenTarget.covers] using hcov : V = _).symm⟩
     · simp [GenTarget.covers] at hcov
@@ -332,7 +312,7 @@ theorem hits_request {rules : RuleNames} {e n : String} {x : Input v} {r : Resul
   simp only [Hits, classes, List.mem_append, List.mem_map]
   constructor
   · rintro ⟨c, (hc | ⟨ev, -, rfl⟩) | ⟨o, ho, rfl⟩, hcov⟩
-    · cases x <;> cases hr : r.outcome <;> simp [answerClasses, hr] at hc <;>
+    · cases x <;> rcases hr : r.outcome with _ | _ | _ | (_ | _) | _ | _ <;> simp [answerClasses, hr] at hc <;>
         first | (subst hc; simp [GenTarget.covers] at hcov) | (obtain ⟨_, -, rfl⟩ := hc; simp [GenTarget.covers] at hcov)
     · simp [GenTarget.covers] at hcov
     · simp only [GenTarget.covers, Bool.and_eq_true, beq_iff_eq] at hcov
@@ -349,6 +329,10 @@ theorem covers_invalid {rules : RuleNames} {g : GenTarget} {q r' : String}
     · obtain ⟨rfl, h2⟩ := h; exact ⟨none, rfl, h2⟩
     · obtain ⟨rfl, h2⟩ := h; exact ⟨some _, rfl, by simpa using h2⟩
   | _ => simp [GenTarget.covers] at h
+
+theorem covers_invalidCaller {rules : RuleNames} {g : GenTarget} {q : String}
+    (h : g.covers rules (.invalidCaller q) = true) : g = .invalidCaller q := by
+  cases g <;> simp_all [GenTarget.covers]
 
 theorem finished_outcome {shs : List (PendingShape v.event)} {fo : FinishOut v} {s0 : State v} {a : Step.Acc v}
     {outcome : Outcome} {r : Result v} (hf : Finished M L T shs fo s0 a outcome r) (hno : ∀ f, r.outcome ≠ .fault f) :
@@ -368,7 +352,6 @@ theorem answerHitT_holds {rules : RuleNames} {g : GenTarget} {n : Nat} {hc : v.c
     (hno : ∀ f, (step T v s x).outcome ≠ .fault f) (hhit : AnswerHits T v rules g x (step T v s x)) :
     Holds M (answerHitT L T rules g inp out) := by
   obtain ⟨c, hcm, hcov⟩ := hhit
-  have hlit : ∀ name, "callers" ∈ rules.literals name := fun _ => List.mem_cons_self ..
   generalize step T v s x = r at hrel hno hcm
   cases inp with
   | command i sc si =>
@@ -387,7 +370,7 @@ theorem answerHitT_holds {rules : RuleNames} {g : GenTarget} {n : Nat} {hc : v.c
           obtain ⟨r', hr', rfl⟩ := hcm
           obtain ⟨rr, rfl, hrr⟩ := covers_invalid hcov
           simp only [beq_self_eq_true, ite_true]
-          exact invalidT_holds (by simp only [hcall, ite_true, hr]) hr' hrr (hlit _)
+          exact invalidT_holds hcall' (by rw [hr]; exact hr') hrr
         · rename_i hr
           have hrules : Holds M (allT (o.rules.map (·.2))) := (holds_allT_rules _).2 hr
           split at hrel
@@ -414,12 +397,11 @@ theorem answerHitT_holds {rules : RuleNames} {g : GenTarget} {n : Nat} {hc : v.c
       · rename_i hcall
         have hcall' : ¬ Holds M o.callerOk := hcall
         subst hrel
-        simp only [answerClasses, List.mem_map, List.mem_singleton, exists_eq_left] at hcm
+        simp only [answerClasses, List.mem_singleton] at hcm
         subst hcm
-        obtain ⟨rr, rfl, hrr⟩ := covers_invalid hcov
+        rw [covers_invalidCaller hcov]
         simp only [beq_self_eq_true, ite_true]
-        have hf : (o.callerOk.denote M).toBool = false := by simpa using hcall
-        exact invalidT_holds (by simp only [hf, Bool.false_eq_true, ite_false]) (List.mem_singleton_self _) hrr (hlit _)
+        exact (holds_not _).2 hcall'
     | _ => simp only [StepOut.Rel] at hrel
   | query i sc si =>
     obtain ⟨caller, input, rfl, -, -⟩ := decode_query hx
@@ -427,26 +409,28 @@ theorem answerHitT_holds {rules : RuleNames} {g : GenTarget} {n : Nat} {hc : v.c
     | query o =>
       obtain ⟨-, hq⟩ := hrel
       simp only [answerHitT]
-      have hinv : ∀ ns, o.invalid M = some ns → ns = if (o.callerOk.denote M).toBool then brokenIn M o.rules else ["callers"] :=
-        fun ns h => by
-          simp only [QueryOut.invalid] at h
-          split at h
-          · rename_i hcall
-            have hcall' : Holds M o.callerOk := hcall
-            split at h
-            · cases h
-            · rename_i m ms hb; cases h; simp only [hcall, ite_true, hb]
-          · rename_i hcall
-            have hf : (o.callerOk.denote M).toBool = false := by simpa using hcall
-            cases h; simp only [hf, Bool.false_eq_true, ite_false]
       cases hro : r.outcome with
-      | invalid ns =>
+      | invalid w =>
         rw [hro] at hq hcm
-        simp only [answerClasses, List.mem_map] at hcm
-        obtain ⟨r', hr', rfl⟩ := hcm
-        obtain ⟨rr, rfl, hrr⟩ := covers_invalid hcov
-        simp only [beq_self_eq_true, ite_true]
-        exact invalidT_holds (hinv ns hq) hr' hrr (hlit _)
+        simp only [QueryOut.Rel, QueryOut.invalid] at hq
+        split at hq
+        · rename_i hcall
+          split at hq
+          · cases hq
+          · rename_i m ms hb
+            cases hq
+            simp only [answerClasses, List.mem_map] at hcm
+            obtain ⟨r', hr', rfl⟩ := hcm
+            obtain ⟨rr, rfl, hrr⟩ := covers_invalid hcov
+            simp only [beq_self_eq_true, ite_true]
+            exact invalidT_holds hcall (by rw [hb]; exact hr') hrr
+        · rename_i hcall
+          cases hq
+          simp only [answerClasses, List.mem_singleton] at hcm
+          subst hcm
+          rw [covers_invalidCaller hcov]
+          simp only [beq_self_eq_true, ite_true]
+          exact (holds_not _).2 hcall
       | answered w =>
         rw [hro] at hq hcm
         obtain ⟨t, y⟩ := w
@@ -497,18 +481,23 @@ theorem answerHitT_sound {rules : RuleNames} {g : GenTarget} {n : Nat} {hc : v.c
           Holds M (invalidT (rules.literals c) o.callerOk o.rules rr) → AnswerHits T v rules g (.command i caller input) r :=
         fun {c rr} hg hcn hi => by
           subst hg hcn
-          obtain ⟨r', hr', hcov⟩ := invalidT_sound hi
+          obtain ⟨hcall, r', hr', hcov⟩ := invalidT_sound hi
           refine ⟨.invalid (v.commands.get i).name r', ?_, by cases rr <;> simpa [GenTarget.covers] using hcov⟩
+          simp only [show (o.callerOk.denote M).toBool = true from hcall, ite_true] at hrel
           split at hrel
-          · rename_i hcall
-            simp only [hcall, ite_true] at hr'
-            split at hrel
-            · rename_i m ms hb; subst hrel; rw [hb] at hr'; simpa [answerClasses] using hr'
-            · rename_i hb; rw [hb] at hr'; cases hr'
-          · rename_i hcall
-            simp only [hcall, Bool.false_eq_true, ite_false] at hr'
-            subst hrel; simpa [answerClasses] using hr'
+          · rename_i m ms hb; subst hrel; rw [hb] at hr'; simpa [answerClasses] using hr'
+          · rename_i hb; rw [hb] at hr'; cases hr'
       cases g with
+      | invalidCaller c =>
+        simp only [answerHitT] at hh
+        split at hh
+        · rename_i hcn
+          have hf : (o.callerOk.denote M).toBool = false := by simpa [Holds] using (holds_not _).1 hh
+          simp only [hf, Bool.false_eq_true, ite_false] at hrel
+          subst hrel
+          exact ⟨.invalidCaller (v.commands.get i).name, by simp [answerClasses],
+            by simpa [GenTarget.covers] using hcn⟩
+        · exact absurd hh hff
       | invalid c rr =>
         simp only [answerHitT] at hh
         split at hh
@@ -563,22 +552,37 @@ theorem answerHitT_sound {rules : RuleNames} {g : GenTarget} {n : Nat} {hc : v.c
           | invalid ns => rw [hro] at hq; simp only [QueryOut.Rel] at hq; rw [hnone] at hq; cases hq
           | _ => rw [hro] at hq; exact hq.elim
         · exact absurd hh hff
+      | invalidCaller c =>
+        simp only [answerHitT] at hh
+        split at hh
+        · rename_i hcn
+          have hf : (o.callerOk.denote M).toBool = false := by simpa [Holds] using (holds_not _).1 hh
+          have hsome : o.invalid M = some .callers := by simp [QueryOut.invalid, hf]
+          cases hro : r.outcome with
+          | invalid w =>
+            rw [hro] at hq
+            simp only [QueryOut.Rel, hsome, Option.some.injEq] at hq
+            subst hq
+            exact ⟨.invalidCaller (v.queries.get i).name, by simp [answerClasses, hro],
+              by simpa [GenTarget.covers] using hcn⟩
+          | answered w =>
+            obtain ⟨t, y⟩ := w
+            rw [hro] at hq; obtain ⟨hq, -⟩ := hq; rw [hsome] at hq; cases hq
+          | _ => rw [hro] at hq; exact hq.elim
+        · exact absurd hh hff
       | invalid c rr =>
         simp only [answerHitT] at hh
         split at hh
         · rename_i hcn
-          obtain ⟨r', hr', hcov⟩ := invalidT_sound hh
-          have hsome : o.invalid M = some (if (o.callerOk.denote M).toBool then brokenIn M o.rules else ["callers"]) := by
-            simp only [QueryOut.invalid]
-            split
-            · rename_i hcall
-              simp only [hcall, ite_true] at hr' ⊢
-              split
-              · rename_i hb; rw [hb] at hr'; cases hr'
-              · rename_i m ms hb; rw [hb]
-            · rename_i hcall; simp
+          obtain ⟨hcall, r', hr', hcov⟩ := invalidT_sound hh
+          obtain ⟨m, ms, hb⟩ : ∃ m ms, brokenIn M o.rules = m :: ms := by
+            cases hb : brokenIn M o.rules with
+            | nil => rw [hb] at hr'; cases hr'
+            | cons m ms => exact ⟨m, ms, rfl⟩
+          have hsome : o.invalid M = some (.rules (brokenIn M o.rules)) := by
+            simp [QueryOut.invalid, show (o.callerOk.denote M).toBool = true from hcall, hb]
           cases hro : r.outcome with
-          | invalid ns =>
+          | invalid w =>
             rw [hro] at hq
             simp only [QueryOut.Rel, hsome, Option.some.injEq] at hq
             subst hq
@@ -982,7 +986,7 @@ theorem kindHitT_holds {rules : RuleNames} {g : GenTarget} {n : Nat}
     obtain ⟨p, hpm, rfl⟩ := List.mem_map.1 ho
     simp only [kindHitT, endHitT, hfo]
     exact (holds_andT _ _).2 ⟨hre, requestHitT_holds hN hW hpm⟩
-  | accepted _ | rejected _ _ | invalid _ _ | answered _ =>
+  | accepted _ | rejected _ _ | invalidCaller _ | invalid _ _ | answered _ =>
     exact answerHitT_holds hx hrel hno ((hits_answer (fun _ h => by cases h) (fun _ _ h => by cases h)).1 hhit)
 
 /-- The converse of `kindHitT_holds`: where a kind's terms say what the step's result is and the step does not fault,
@@ -1013,7 +1017,7 @@ theorem kindHitT_sound {rules : RuleNames} {g : GenTarget} {n : Nat} {hc : v.cal
       obtain ⟨p, hpm, rfl, rfl⟩ := requestHitT_sound hN hW hrq
       exact hits_request.2 ⟨p.line, by rw [hout, hao, List.nil_append]; exact List.mem_map_of_mem hpm, rfl, rfl⟩
     · simp [ff, Holds, Term.denote, Val.toBool] at hh
-  | accepted _ | rejected _ _ | invalid _ _ | answered _ =>
+  | accepted _ | rejected _ _ | invalidCaller _ | invalid _ _ | answered _ =>
     simp only [kindHitT] at hh
     obtain ⟨c, hc, hcov⟩ := answerHitT_sound hx hrel hno hh
     exact ⟨c, List.mem_append_left _ (List.mem_append_left _ hc), hcov⟩

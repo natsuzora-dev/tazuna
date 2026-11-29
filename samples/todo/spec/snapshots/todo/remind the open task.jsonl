@@ -1,6 +1,6 @@
 {"service":"todo","trace":1}
 {"caller":{"tag":"User"},"id":"1","in":"request","input":"","name":"add","time":0}
-{"out":"answer","outcome":"invalid","rules":["title is not empty"],"time":0,"to":"1"}
+{"cause":"rules","out":"answer","outcome":"invalid","rules":["title is not empty"],"time":0,"to":"1"}
 {"caller":{"tag":"User"},"id":"2","in":"request","input":"Buy milk","name":"add","time":0}
 {"out":"answer","outcome":"accepted","time":0,"to":"2"}
 {"out":"event","time":0,"value":{"tag":"Added","task":"id1","title":"Buy milk"}}

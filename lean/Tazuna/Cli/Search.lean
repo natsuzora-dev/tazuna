@@ -162,10 +162,11 @@ def searchDepths {α : Type} (what : String) (ds : Array (Task (Option (Depth s.
         return .ok (.open (.undecided .timeout) [("depth", Lean.toJson d), ("why", Json.str (timeoutWhy ms))])
       | .sat vs =>
         -- `unroll_decode`: every model's unrolled steps decode to a run that faults nowhere; a break step's input is
-        -- the kind it takes, decoded, and `play` runs the whole run in Lean.
+        -- the kind it takes, decoded, and `play` runs the whole run in Lean. A refused step is a stutter in the
+        -- unrolled run, which a trace does not write.
         let some xs := steps.mapM (·.decode (modelOf vs) L s.callerData)
           | return .error (fail s!"a model of depth {d} does not decode")
-        match play xs with
+        match play (dropRefused c.T (State.init s.v) xs) with
         | .ok a => return .ok (.found a)
         | .error why => return .error (fail s!"a model of depth {d} {why}")
     let splits (ps : List Nat) : List (List Nat) := (List.range (pickCount s.v)).map (· :: ps)
@@ -366,7 +367,7 @@ def searchStage (cm : CheckedModel) (name dir : String) (opts : Options) (deadli
       unwriteTrace dir job.file
       printLine (.search .unsettled) (common ++ [rm.field [("bounds", Json.arr job.scope.toArray),
         ("steps", Lean.toJson k)],
-        ("assumes", Json.arr #[Json.str Step.Assumption.validInputs.text, Json.str "no step before the last faults"])])
+        ("assumes", Json.arr #[Json.str Step.Assumption.validInputs.text, Json.str "no step before the last faults or is refused"])])
     | .reach (.undecided kind fields) | .brk (.undecided kind fields) =>
       unwriteTrace dir job.file
       printLine kind (rm.undecided kind (common ++ fields))

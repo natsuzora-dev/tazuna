@@ -730,8 +730,8 @@ theorem clock_encode {P : List AnySite} {E : List AnyEffectSite} (chk : Checked 
     (Holds M cond →
       if (o.forward.denote M).toBool then
         if (o.found.denote M).toBool then Finished M L T shs o.finish s { state := { s with now := time } } .accepted r
-        else r = ⟨s, .invalid ["the timer is due"], [], []⟩
-      else r = ⟨s, .invalid ["time moves forward"], [], []⟩) ∧
+        else r = ⟨s, .refused .timerNotDue, [], []⟩
+      else r = ⟨s, .refused .clockBackwards, [], []⟩) ∧
     (Holds M cond → ¬ time < s.now → ∀ s' effs,
       Step.fire { s with now := time } t = some (s', effs) →
       ∀ a, Step.start { state := s' } effs = .ok a → QueueCoded L a) := by

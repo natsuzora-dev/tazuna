@@ -279,7 +279,7 @@ def sig : Prim → PrimSig :=
       ret := .dsl .effect [a] }
   | .requestQuery =>
     { name := "request_query",
-      doc := "An effect: the request to an external's query, and the events its answer becomes. An answer that breaks the query's `ensures` is Invalid.",
+      doc := "An effect: the request to an external's query, and the events its answer becomes. An answer that breaks the query's `ensures` is refused, and the request stays pending.",
       tvars := ["event", "input", "output"], dataArgs := true,
       params := [l "query" (.dsl .externalQuery [b, param 2]), l "input" b,
         l "on_answer" (kept (.fn [param 2] (.list a)))],
@@ -356,7 +356,7 @@ def sig : Prim → PrimSig :=
       params := [⟨some "for", "duration", .int⟩], ret := .dsl .step [a, b, param 2] }
   | .stepTimer =>
     { name := "step_timer",
-      doc := "A step: the timer of the machine's instance whose key is `key` fires, at the scenario's time, where it is due then.",
+      doc := "A step: the timer of the machine's instance whose key is `key` fires, at the scenario's time. A timer not due then makes the step `Test.badStep`.",
       tvars := ["records", "event", "caller", "key"], dataArgs := true,
       params := [l "machine" (.dsl .machine [a, b]), l "key" (param 3)], ret := .dsl .step [a, b, param 2] }
   | .stepAnswerCommand =>

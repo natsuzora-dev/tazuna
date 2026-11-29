@@ -97,6 +97,36 @@ def InvariantRule.text (b : InvariantRule) : String := match b.machine with
   | some m => m ++ " " ++ b.rule
   | none => b.rule
 
+/-- Why a command or query refuses a request, which answers it Invalid: the origin is not among its `callers`, or the
+input breaks its `accepts` rules (every broken rule). Admission's own reason is no rule, so a rule a spec happens to
+name "callers" is never it. -/
+inductive Inadmissible where
+  | callers
+  | rules (names : List String)
+deriving DecidableEq, Hashable
+
+/-- Why a step refuses an input that is no request: the state does not enable it. -/
+inductive NotEnabled where
+  /-- An answer that names no pending request, or not with the types that request has. The answer's in line names
+  the request, so the reason carries no id: wire ids are names, compared only up to renaming. -/
+  | unmatched
+  /-- An answer that breaks what its external's query ensures (every broken rule): the request stays pending. -/
+  | answerBreaks (rules : List String)
+  /-- A clock line before the state's time. -/
+  | clockBackwards
+  /-- A clock line that names a timer not due at its time: the instance has no timer, or a later deadline. -/
+  | timerNotDue
+deriving DecidableEq, Hashable
+
+/-- Why an own effect's target does not accept it: the service's own command or query refuses it as a request
+(`Own` not among its callers, or broken `accepts` rules), the service lists no such command or query, or no external
+of the spec lists the external's command or query with these types. -/
+inductive Unaccepted where
+  | inadmissible (why : Inadmissible)
+  | unlisted
+  | undeclared
+deriving DecidableEq, Hashable
+
 /-- A step that cannot happen in a correct spec. A fault names every rule the step breaks, not the first: which rule
 comes first is the order the spec lists them in, and no verdict may depend on it. -/
 inductive Fault where
@@ -107,35 +137,42 @@ inductive Fault where
   | ensures (command : String) (rules : List String)
   /-- The step took more internal steps than `cascade`. -/
   | cascadeLimit
-  /-- An answer names no pending request, or not with the types that request has. The answer's in line names the
-  request, so the fault carries no id: wire ids are names, compared only up to renaming. -/
-  | answerUnmatched
-  /-- An effect asked for what its target does not accept: a command or query of the service's own that was Invalid
-  (the rules broken, as Invalid names them; `callers` when it does not list `Own`) or that the service does not list
-  (`service`), or an external's command or query that no external of the spec lists with these types (`declared`).
-  Check's unknownHandle rule keeps the last two out of checked specs, and its callers rule keeps out `callers` for
-  every send whose handle it can pin down; a send it cannot (a handle passed as a value, or a function that makes
-  more than one) can still run without `Own` listed. The step is defined for every service, so they stay faults. -/
-  | invalidEffect (name : String) (rules : List String)
+  /-- An own effect asked for what its target does not accept (`Unaccepted`). Check's unknownHandle rule keeps a
+  target the spec does not list out of checked specs, and its callers rule keeps out an unlisted `Own` for every send
+  whose handle it can pin down; a send it cannot (a handle passed as a value, or a function that makes more than one)
+  can still run without `Own` listed. The step is defined for every service, so they stay faults. -/
+  | invalidEffect (name : String) (why : Unaccepted)
 deriving DecidableEq, Hashable
 
+/-- The outcome of a step. `invalid` answers a request line, and the answer shows on the wire; `refused` is an input
+of another kind that the state does not enable, which no correct outside sends. Both leave the state as it was. -/
 inductive Outcome where
   | accepted
   | answered (output : WireVal)
   | rejected (rejection : WireVal)
-  | invalid (rules : List String)
+  | invalid (why : Inadmissible)
+  | refused (why : NotEnabled)
   | fault (f : Fault)
+
+def Inadmissible.summary : Inadmissible → String
+  | .callers => "callers"
+  | .rules rs => s!"rules {rs}"
 
 def Outcome.summary : Outcome → String
   | .accepted => "accepted"
   | .answered _ => "answered"
   | .rejected _ => "rejected"
-  | .invalid rs => s!"invalid {rs}"
+  | .invalid w => s!"invalid {w.summary}"
+  | .refused .unmatched => "refused unmatched"
+  | .refused (.answerBreaks rs) => s!"refused answerBreaks {rs}"
+  | .refused .clockBackwards => "refused clockBackwards"
+  | .refused .timerNotDue => "refused timerNotDue"
   | .fault (.invariant bs) => s!"fault invariant {bs.map InvariantRule.text}"
   | .fault (.ensures c ns) => s!"fault ensures {c} {ns}"
   | .fault .cascadeLimit => "fault cascadeLimit"
-  | .fault .answerUnmatched => "fault answerUnmatched"
-  | .fault (.invalidEffect n rs) => s!"fault invalidEffect {n} {rs}"
+  | .fault (.invalidEffect n (.inadmissible w)) => s!"fault invalidEffect {n} {w.summary}"
+  | .fault (.invalidEffect n .unlisted) => s!"fault invalidEffect {n} unlisted"
+  | .fault (.invalidEffect n .undeclared) => s!"fault invalidEffect {n} undeclared"
 
 /-- What one step yields: the next state, the outcome, every event it applied in order, and the out lines. -/
 structure Result (v : ServiceV) where
@@ -243,7 +280,7 @@ def _root_.Tazuna.Ir.EffectV.isRequest {e : Ty} : EffectV e → Bool
 def start (a : Acc v) (effs : List (Sender × EffectV v.event)) : Except Fault (Acc v) :=
   effs.foldlM (fun a (snd, eff) => match eff with
     | .request r => match r.ownerIn v.declared with
-      | none => .error (.invalidEffect r.name ["declared"])
+      | none => .error (.invalidEffect r.name .undeclared)
       | some x =>
         let s := a.state
         .ok { a with state := { s with pending := s.pending ++ [⟨s.nextId, snd, x, r⟩], nextId := s.nextId + 1 },
@@ -271,11 +308,14 @@ def queryCtx {r i c : Ty} (s : State v) (records : r.den0) (caller : (Ty.origin 
     (Ty.queryCtx r i c).den0 :=
   .inl (records, input, caller, s.now, ())
 
-/-- Why a request is Invalid: an origin it does not list, or the input's broken `accepts` rules. -/
+/-- Why a request is Invalid, if it is: an origin it does not list, or the input's broken `accepts` rules. -/
 def admit {i : Ty} (callers : List (Ty.origin v.caller).den0) (accepts : Fun (Ty.fn [i] Ty.rules))
-    (caller : (Ty.origin v.caller).den0) (input : i.den0) : List String :=
-  if callers.any ((Ty.semWith Dsl.base (Ty.origin v.caller)).2 caller) then broken (accepts.fn (input, ()))
-  else ["callers"]
+    (caller : (Ty.origin v.caller).den0) (input : i.den0) : Option Inadmissible :=
+  if callers.any ((Ty.semWith Dsl.base (Ty.origin v.caller)).2 caller) then
+    match broken (accepts.fn (input, ())) with
+    | [] => none
+    | r :: rs => some (.rules (r :: rs))
+  else some .callers
 
 def okNil {j : Ty} : (Ty.result Ty.nil j).den0 := .inl (.inl (), ())
 
@@ -283,7 +323,7 @@ def okNil {j : Ty} : (Ty.result Ty.nil j).den0 := .inl (.inl (), ())
 advanced), or accepted with its events applied and `ensures` holding. Applying the events may fault, and a broken
 `ensures` rule is a fault. -/
 inductive Ran (v : ServiceV) (j : Ty) where
-  | invalid (rules : List String)
+  | invalid (why : Inadmissible)
   | rejected (a : Acc v) (rejection : j.den0)
   | accepted (a : Acc v)
 
@@ -292,8 +332,8 @@ def execCommand (a : Acc v) (x : CommandV v.records v.event v.caller) (caller : 
     (input : x.input.den0) :
     Except Fault (Ran v x.rejection) :=
   match admit x.callers x.accepts caller input with
-  | r :: rs => .ok (.invalid (r :: rs))
-  | [] =>
+  | some w => .ok (.invalid w)
+  | none =>
     let cx := ctx a.state a.state.records caller input
     let a := { a with state := { a.state with fresh := a.state.fresh + 1 } }
     match x.decide.fn (cx, ()) with
@@ -306,17 +346,17 @@ def execCommand (a : Acc v) (x : CommandV v.records v.event v.caller) (caller : 
 
 /-- Runs a query at the state `s`: its answer, or the broken rules that make it Invalid. -/
 def execQuery (s : State v) (x : QueryV v.records v.caller) (caller : (Ty.origin v.caller).den0) (input : x.input.den0) :
-    Except (List String) x.output.den0 :=
+    Except Inadmissible x.output.den0 :=
   match admit x.callers x.accepts caller input with
-  | r :: rs => .error (r :: rs)
-  | [] => .ok (x.resolve.fn (queryCtx s s.records caller input, ()))
+  | some w => .error w
+  | none => .ok (x.resolve.fn (queryCtx s s.records caller input, ()))
 
 /-- Runs an own command as an internal step: its answer's events are applied after it runs. -/
 def runCommand (a : Acc v) (x : CommandV v.records v.event v.caller) (caller : (Ty.origin v.caller).den0)
     (input : x.input.den0)
     (onAnswer : Fun (Ty.fn [Ty.result Ty.nil x.rejection] (.list v.event))) : Except Fault (Acc v) := do
   match ← execCommand T a x caller input with
-  | .invalid rs => .error (.invalidEffect x.name rs)
+  | .invalid w => .error (.invalidEffect x.name (.inadmissible w))
   | .accepted a => applyEvents T a (onAnswer.fn (okNil, ()))
   | .rejected a j => applyEvents T a (onAnswer.fn (.inr (.inl (j, ())), ()))
 
@@ -324,7 +364,7 @@ def runCommand (a : Acc v) (x : CommandV v.records v.event v.caller) (caller : (
 def runQuery (a : Acc v) (x : QueryV v.records v.caller) (caller : (Ty.origin v.caller).den0) (input : x.input.den0)
     (onAnswer : Fun (Ty.fn [x.output] (.list v.event))) : Except Fault (Acc v) :=
   match execQuery a.state x caller input with
-  | .error rs => .error (.invalidEffect x.name rs)
+  | .error w => .error (.invalidEffect x.name (.inadmissible w))
   | .ok o => applyEvents T { a with state := { a.state with fresh := a.state.fresh + 1 } } (onAnswer.fn (o, ()))
 
 /-- The command the service lists by the name and types an effect gives. -/
@@ -349,11 +389,11 @@ def runOwn (a : Acc v) : OwnEffectV v.event → Except Fault (Acc v)
   | .command name c i j value onAnswer =>
     match Ty.same c v.caller, ownCommand (v := v) name i j with
     | some _, some ⟨x, hi, hj⟩ => runCommand T a x own (cast (congrArg Ty.den0 hi) value) (hj ▸ onAnswer)
-    | _, _ => .error (.invalidEffect name ["service"])
+    | _, _ => .error (.invalidEffect name .unlisted)
   | .query name c i o value onAnswer =>
     match Ty.same c v.caller, ownQuery (v := v) name i o with
     | some _, some ⟨x, hi, ho⟩ => runQuery T a x own (cast (congrArg Ty.den0 hi) value) (ho ▸ onAnswer)
-    | _, _ => .error (.invalidEffect name ["service"])
+    | _, _ => .error (.invalidEffect name .unlisted)
 
 /-- Runs the waiting own commands and queries in order, one internal step each, until none waits; more than `fuel`
 internal steps is a fault. -/
@@ -430,31 +470,30 @@ def step (T : List TypeDecl) (v : ServiceV) (s : State v) : Input v → Result v
     let c := v.commands.get i
     let s' := { s with fresh := s.fresh + 1 }
     match execCommand T { state := s } c (outside caller) input with
-    | .ok (.invalid rs) => ⟨s', .invalid rs, [], []⟩
+    | .ok (.invalid w) => ⟨s', .invalid w, [], []⟩
     | .ok (.rejected _ j) => ⟨s', .rejected ⟨c.rejection, j⟩, [], []⟩
     | .error f => ⟨s', .fault f, [], []⟩
     | .ok (.accepted a) => finish T s' (.ok a) .accepted
   | .query i caller input =>
     let q := v.queries.get i
     match execQuery s q (outside caller) input with
-    | .error rs => ⟨s, .invalid rs, [], []⟩
+    | .error w => ⟨s, .invalid w, [], []⟩
     | .ok o => ⟨s, .answered ⟨q.output, o⟩, [], []⟩
   | .answer to ⟨t, value⟩ =>
     match s.pending.find? (·.id == to) with
-    | none => ⟨s, .fault .answerUnmatched, [], []⟩
+    | none => ⟨s, .refused .unmatched, [], []⟩
     | some p => match Ty.same t (answerTy p.request.output p.request.rejection) with
-      | none => ⟨s, .fault .answerUnmatched, [], []⟩
+      | none => ⟨s, .refused .unmatched, [], []⟩
       | some ⟨h⟩ => match broken (p.request.holds (h ▸ value)) with
-        -- The external broke what its query ensures: the answer is refused and the request stays pending.
-        | r :: rs => ⟨s, .invalid (r :: rs), [], []⟩
+        | r :: rs => ⟨s, .refused (.answerBreaks (r :: rs)), [], []⟩
         | [] =>
           let s' := { s with pending := s.pending.filter (·.id != to) }
           finish T s (applyEvents T { state := s' } (p.request.onAnswer.fn (h ▸ value, ()))) .accepted
   | .event i value => finish T s (applyEvents T { state := s } [(v.subscribes.get i).wrap.fn (value, ())]) .accepted
   | .clock time t =>
-    if time < s.now then ⟨s, .invalid ["time moves forward"], [], []⟩ else
+    if time < s.now then ⟨s, .refused .clockBackwards, [], []⟩ else
     match fire { s with now := time } t with
-    | none => ⟨s, .invalid ["the timer is due"], [], []⟩
+    | none => ⟨s, .refused .timerNotDue, [], []⟩
     | some (s', effs) => finish T s (start { state := s' } effs) .accepted
 
 namespace Step

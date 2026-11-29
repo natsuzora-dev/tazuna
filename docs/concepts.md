@@ -89,8 +89,13 @@ A service has:
 - invariants and responses, which `prove` checks. A response says "after each event `trigger`, an event that answers it within `within` ms". Its `deadline` reads the deadline the records keep for a trigger that waits for its answer, so `prove` checks the response step by step, as it checks an invariant. Whatever answers a trigger must change what `deadline` reads.
 - `cascade`, the most internal steps one input may take, and scenarios.
 
-A step takes one input and gives one outcome: accepted, answered, rejected, invalid, or fault.
-A fault is a bug in the spec, never a rejection: a broken invariant or `ensures` rule, more internal steps than `cascade`, an own effect that asks for what its target does not accept, or an answer that names no pending request.
+A step takes one input and gives one outcome: accepted, answered, rejected, invalid, refused, or fault.
+Invalid answers a request the service does not admit: `callers` does not list its origin (cause `callers`), or its input breaks `accepts` rules (cause `rules`).
+Admission's own cause is no rule, so a rule named "callers" is never mistaken for it.
+Refused is an input of another kind that the state does not enable: an answer to no pending request, an answer that breaks what its query ensures, a clock line that moves time back, or one that names a timer that is not due.
+Both leave the state as it was.
+An invalid answer shows on the wire, while no correct outside sends a refused input, so `verify` reads one in a log as `Trace.invalid` and a scenario step that is one as `Test.badStep`.
+A fault is a bug in the spec, never a rejection: a broken invariant or `ensures` rule, more internal steps than `cascade`, or an own effect that asks for what its target does not accept.
 A fault names every rule the step breaks, each by its owner and name, so no outcome depends on the order a spec lists its rules in.
 A step that faults leaves the state as it was.
 
@@ -102,7 +107,7 @@ A command or query of the service's own waits in a queue and runs as one interna
 A machine has one instance per key that its `instances` function returns from the records.
 On each event an instance stays or enters a state.
 `timer` gives the timer an instance waits for, read off its state and the records: a clock line at or after the timer's `at` that names the instance enters the timer's state.
-A clock line names at most one timer, by its machine and its instance's key, and naming a timer that is not due is Invalid.
+A clock line names at most one timer, by its machine and its instance's key, and naming a timer that is not due is refused.
 `timer` sees no time, so a deadline is a time the records keep, and a timer whose time has passed stays due until a clock line names it.
 Entering a state may start an effect.
 

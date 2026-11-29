@@ -1,1 +1,1 @@
-{"kind":"Test.badStep","message":"0 pending requests to send match the sender","scenario":"basic","service":"counter","step":2}
+{"cause":"pendingMatches","count":0,"handle":"send","kind":"Test.badStep","scenario":"basic","service":"counter","step":2}

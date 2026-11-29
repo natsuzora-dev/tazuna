@@ -10,6 +10,14 @@ namespace Tazuna.Cli
 open Lean (Json)
 open Tazuna.Ir Tazuna.Trace
 
+/-- Why a scenario step cannot run, as fields: `cause` and what it names. -/
+def _root_.Tazuna.Trace.BadStep.fields : BadStep → List (String × Json)
+  | .unlisted what name => [("cause", Json.str "unlisted"), ("what", Json.str what), ("handle", Json.str name)]
+  | .otherType what name => [("cause", Json.str "otherType"), ("what", Json.str what), ("handle", Json.str name)]
+  | .pendingMatches name n => [("cause", Json.str "pendingMatches"), ("handle", Json.str name), ("count", Json.num n)]
+  | .negativeWait ms => [("cause", Json.str "negativeWait"), ("ms", Json.num ms)]
+  | .refused w => w.fields
+
 def textLines (text : String) : List String := (text.splitOn "\n").filter (!·.isEmpty)
 
 /-- Why verify would not pass a trace, in words. -/
@@ -31,8 +39,10 @@ def testScenario (T : List TypeDecl) (v : ServiceV) (sc : ScenarioV v.records v.
   match runScenario T v sc.steps with
   | .error (.fault k f _) =>
     printLine (.fault f.kind) (at_ ++ [("step", Json.num k)] ++ f.fields)
-  | .error (.badStep k m) =>
-    printLine (.test .badStep) (at_ ++ [("step", Json.num k), ("message", Json.str m)])
+  | .error (.badStep k w) =>
+    printLine (.test .badStep) (at_ ++ [("step", Json.num k)] ++ w.fields)
+  | .error (.internal k m) =>
+    internal s!"service {v.name}, scenario {sc.name}, step {k}: {m}"
   | .ok tr =>
     let lines := tr.wires.map Wire.text
     let dir : System.FilePath := "snapshots" / v.name

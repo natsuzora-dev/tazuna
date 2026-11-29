@@ -26,7 +26,7 @@ theorem Target.byFault_of_meets {g g' : Target} (h : g'.meets g = true) : g'.byF
 theorem Target.byFault_of_covers {g : Target} {f : Fault} (h : g.covers f = true) : g.byFault = true := by
   obtain ⟨a, ha, hm⟩ := List.any_eq_true.1 h
   rw [Target.byFault_of_meets hm]
-  cases f <;> simp only [Fault.atoms, List.mem_map, List.mem_singleton, List.not_mem_nil] at ha
+  cases f <;> simp only [Fault.atoms, List.mem_map, List.mem_singleton] at ha
   · obtain ⟨b, -, rfl⟩ := ha; rfl
   · obtain ⟨r, -, rfl⟩ := ha; rfl
   · subst ha; rfl
@@ -155,8 +155,8 @@ theorem breakOne_covers (hL : SortedLayout L) (S : SymState v) (shown : List (Te
       (breakOne L T P v senv S shown i b f g).2.2.1.decode M L chk.callerData = some x := by
   have hc := chk.callerData
   obtain ⟨hval, hkn⟩ := hsh
-  have hno : (step T v s x).outcome ≠ .fault .answerUnmatched := by
-    rw [ho]; intro h; cases h; rw [Target.covers_unmatched] at hg; cases hg
+  have hno : (step T v s x).outcome ≠ .refused .unmatched := by
+    rw [ho]; intro h; cases h
   obtain ⟨vs, hvs'⟩ := Option.isSome_iff_exists.1 hvs
   obtain ⟨hcf, hsf, -, -, -, hstf⟩ := hfit
   have hterms := unrollKinds_terms senv (ans := i != 0)
@@ -404,7 +404,7 @@ theorem noModel_breaks (chk : Checked P E T v) (senv : StepEnv L (shapes v)) (hL
     {ys : List (Input v)} {x : Input v} (hlen : ys.length + 1 = d)
     (hin : RunIn L T P v chk.callerData (Step.State.init v) (ys ++ [x]))
     (hshown : Step.ShownRun T [] (Step.State.init v) (ys ++ [x]))
-    (hno : Step.NoFaultRun T (Step.State.init v) ys) {f : Fault}
+    (hno : Step.TakenRun T (Step.State.init v) ys) {f : Fault}
     (hf : (step T v (run T v (Step.State.init v) ys).1 x).outcome = .fault f) : g.covers f = false := by
   have hxl : (ys ++ [x]).length = d := by simp [hlen]
   obtain ⟨hinYs, hinX⟩ := eachStep_last ys _ hin
@@ -545,7 +545,6 @@ theorem noModel_breaks (chk : Checked P E T v) (senv : StepEnv L (shapes v)) (hL
     have hord : ∀ m ∈ v.machines, m.key.ordered T = true := fun m hm => (chk.keys m hm).2
     have hsupp := Step.run_supp T he chk.reach _ Step.init_inv (Step.init_supp he) ys hshYs.valid
     have hkeys := run_keys T _ (Step.init_keys T hord chk.idle) ys
-    have hfault : f ≠ .answerUnmatched := by rintro rfl; rw [Target.covers_unmatched] at hg; cases hg
     obtain ⟨ivs, hivs⟩ := Option.isSome_iff_exists.1 (inputVals_isSome hinX.1)
     rcases covered chk senv hkeys hW x hivs with ⟨inp, hmem, hc, M, hM, hsel, hS, hxd, hcase⟩ | h
     · have hpk : inp.pick = k := (SymInput.pick_of_decode hxd).trans hxk
@@ -568,7 +567,7 @@ theorem noModel_breaks (chk : Checked P E T v) (senv : StepEnv L (shapes v)) (hL
           simp only [Option.map_some, Option.some.injEq] at hf0
           simp only [Holds, Term.const?_denote M _ hk, hf0] at hbrk
           cases hbrk
-    · exact h.1 f hfault hf
+    · exact h.1 f hf
   | @split ps hp _ ih =>
     intro hx
     have hj : 0 < d - ps.length := by omega

@@ -17,6 +17,9 @@ inductive Answer where
   | accepted
   | answered (output : Wire)
   | rejected (rejection : Wire)
+  /-- Invalid: `callers` does not list the origin. -/
+  | invalidCaller
+  /-- Invalid: the input breaks these `accepts` rules. -/
   | invalid (rules : List String)
 deriving Inhabited, DecidableEq
 
@@ -57,8 +60,10 @@ def Line.toWire : Line → Wire
       ("outcome", .str "answered"), ("output", v)]
   | .answered t to (.rejected v) => .obj [("time", .num t), ("out", .str "answer"), ("to", .str to),
       ("outcome", .str "rejected"), ("rejection", v)]
+  | .answered t to .invalidCaller => .obj [("time", .num t), ("out", .str "answer"), ("to", .str to),
+      ("outcome", .str "invalid"), ("cause", .str "callers")]
   | .answered t to (.invalid rs) => .obj [("time", .num t), ("out", .str "answer"), ("to", .str to),
-      ("outcome", .str "invalid"), ("rules", .arr (rs.map .str))]
+      ("outcome", .str "invalid"), ("cause", .str "rules"), ("rules", .arr (rs.map .str))]
   | .applied t v => .obj [("time", .num t), ("out", .str "event"), ("value", v)]
   | .sent t id x n i => .obj [("time", .num t), ("out", .str "request"), ("id", .str id), ("external", .str x),
       ("name", .str n), ("input", i)]
@@ -97,7 +102,10 @@ def Line.ofWire : Wire → Option Line
       | some "accepted" => pure (.answered t to .accepted)
       | some "answered" => pure (.answered t to (.answered (← field "output")))
       | some "rejected" => pure (.answered t to (.rejected (← field "rejection")))
-      | some "invalid" => pure (.answered t to (.invalid (← (field "rules").bind Wire.strs?)))
+      | some "invalid" => match str "cause" with
+        | some "callers" => pure (.answered t to .invalidCaller)
+        | some "rules" => pure (.answered t to (.invalid (← (field "rules").bind Wire.strs?)))
+        | _ => none
       | _ => none
     | none, some "event" => pure (.applied t (← field "value"))
     | none, some "request" => pure (.sent t (← str "id") (← str "external") (← str "name") (← field "input"))

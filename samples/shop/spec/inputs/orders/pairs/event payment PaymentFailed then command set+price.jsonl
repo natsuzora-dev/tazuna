@@ -10,4 +10,4 @@
 {"out":"event","time":0,"value":{"order":"id1","reason":{"tag":"PaymentFailed"},"tag":"OrderCancelled"}}
 {"external":"mailer","id":"r1","input":{"subject":"Your order is cancelled","tag":"Mail","to":"MUG"},"name":"send","out":"request","time":0}
 {"caller":{"tag":"Customer"},"id":"3","in":"request","input":{"price":0,"sku":"","tag":"NewPrice"},"name":"set price","time":0}
-{"out":"answer","outcome":"invalid","rules":["callers"],"time":0,"to":"3"}
+{"cause":"callers","out":"answer","outcome":"invalid","time":0,"to":"3"}

@@ -304,8 +304,7 @@ theorem within_init (h : initFits L v = true) : Within L (shapes v) (Step.State.
 it was. -/
 theorem inputs_fit {E : List AnyEffectSite} (chk : Checked P E T v) (hin : inputsFit L v = true) {s : State v}
     (hW : Within L (shapes v) s) (x : Input v) :
-    (inputVals L chk.callerData x).isSome ∨
-      ((step T v s x).outcome = .fault .answerUnmatched ∧ (step T v s x).state = s) := by
+    (inputVals L chk.callerData x).isSome ∨ step T v s x = ⟨s, .refused .unmatched, [], []⟩ := by
   have hall : ∀ t ∈ inputTys v, t.isData = true ∧ fitsAll L t = true := fun t ht => by
     simpa only [Bool.and_eq_true] using List.all_eq_true.1 hin t ht
   have hfit : ∀ t ∈ inputTys v, ∀ (h : t.isData = true) (y : t.den0), (embedV L t (Ty.up t h y)).isSome :=
@@ -366,7 +365,7 @@ theorem within_step {E : List AnyEffectSite} (chk : Checked P E T v) (senv : Ste
     {s : State v} (hinv : Step.Inv P s) (hsupp : Step.StateSupp s) (hheld : Step.invariants s = [])
     (hkeys : Step.KeysOk T s) (hW : Within L (shapes v) s) (x : Input v) : Within L (shapes v) (step T v s x).state := by
   have hord : ∀ m ∈ v.machines, m.key.ordered T = true := fun m hm => (chk.keys m hm).2
-  rcases inputs_fit chk hin hW x with hx | ⟨-, h⟩
+  rcases inputs_fit chk hin hW x with hx | hu
   · obtain ⟨ivs, hivs⟩ := Option.isSome_iff_exists.1 hx
     rcases covered chk senv hkeys hW x hivs with ⟨inp, hmem, _, M, hM, hsel, hS, hxd, hcase⟩ | h
     · obtain ⟨gs, qs, hqs, hun⟩ := hb inp hmem
@@ -377,7 +376,7 @@ theorem within_step {E : List AnyEffectSite} (chk : Checked P E T v) (senv : Ste
       have E := (step_encode chk senv (decode_state hS) hinv hxd ht).2 hcodes hsites (hcase t ht)
       exact within_stepRel chk.embeddable (E.2.1 hcond) hW
     · rw [h.2.2.1]; exact hW
-  · rw [h]; exact hW
+  · rw [hu]; exact hW
 
 /-- Every state a run on valid inputs reaches from the initial state is within the slots, where the initial state is, every input
 fits, and every input kind's bound question has no model. -/
@@ -410,13 +409,12 @@ theorem proved_sound {E : List AnyEffectSite} (chk : Checked P E T v) (he : v.Eq
     (is : List (Input v)) (hvalid : Step.ValidRun T (Step.State.init v) is) (x : Input v) :
     (step T v (run T v (Step.State.init v) is).1 x).outcome ≠ .fault f := by
   have hord : ∀ m ∈ v.machines, m.key.ordered T = true := fun m hm => (chk.keys m hm).2
-  have hnu : f ≠ .answerUnmatched := fun hu => by rw [hu, Target.covers_unmatched] at hf; cases hf
   have hb : ∀ inp ∈ stepInputs v (shapes v) senv.nT (stateWidth v), BoundUnsat L T P v senv inp := fun inp hm => by
     obtain ⟨gs, qs, hqs, -, hor⟩ := hq inp hm
     exact ⟨gs, qs, hqs, hor.resolve_right id⟩
   have hW := run_within chk he senv hin hb hinit h0 is hvalid
   have hsupp := Step.run_supp T he chk.reach _ Step.init_inv (Step.init_supp he) is hvalid
-  rcases inputs_fit chk hin hW x with hx | ⟨hu, -⟩
+  rcases inputs_fit chk hin hW x with hx | hu
   · obtain ⟨ivs, hivs⟩ := Option.isSome_iff_exists.1 hx
     have hkeys := run_keys T _ (Step.init_keys T hord chk.idle) is
     rcases covered chk senv hkeys hW x hivs with ⟨inp, hmem, hcov⟩ | h
@@ -425,8 +423,8 @@ theorem proved_sound {E : List AnyEffectSite} (chk : Checked P E T v) (he : v.Eq
       rcases h with h | h
       · exact hor.resolve_right id q hq' h
       · exact htg q hq' h
-    · exact h.1 f hnu
-  · rw [hu]; exact fun h => hnu (Outcome.fault.inj h).symm
+    · exact h.1 f
+  · rw [hu]; exact fun h => nomatch h
 
 end
 

@@ -6,4 +6,4 @@
 {"out":"answer","outcome":"accepted","time":0,"to":"2"}
 {"out":"event","time":0,"value":{"email":"MUG","lines":[{"quantity":1,"sku":"MUG","tag":"Line"},{"quantity":1,"sku":"MUG","tag":"Line"}],"order":"id1","tag":"Placed","total":2}}
 {"caller":{"tag":"Customer"},"id":"3","in":"request","input":{"price":0,"sku":"","tag":"NewPrice"},"name":"set price","time":0}
-{"out":"answer","outcome":"invalid","rules":["callers"],"time":0,"to":"3"}
+{"cause":"callers","out":"answer","outcome":"invalid","time":0,"to":"3"}

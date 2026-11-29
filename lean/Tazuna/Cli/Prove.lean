@@ -168,7 +168,7 @@ def answerReport (L : Layout) (senv : StepEnv L (shapes v)) (hc : v.caller.isDat
         let violated := match g, r.outcome with
           | .invariant .., _ => (after.map fun (a : Acc v) => brokenAt a.state g).getD []
           | _, .fault (.ensures _ ns) => ns
-          | _, .fault (.invalidEffect _ rs) => rs
+          | _, .fault (.invalidEffect _ (.inadmissible (.rules rs))) => rs
           | _, _ => []
         .ok (.violated v.name name g (fields ++ [("violated", Json.arr ((nameSet violated).map Json.str).toArray)]))
     -- Unreachable while the solver answers as SMT-LIB says (`questions_decode`).

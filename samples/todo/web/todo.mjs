@@ -32,11 +32,11 @@ export function createTodo(record) {
     request({ id: to, name, caller, input, time }) {
       now = time;
       if (!publicRequests.has(name) || caller.tag !== "User") {
-        return answer(to, { outcome: "invalid", rules: ["callers"] });
+        return answer(to, { outcome: "invalid", cause: "callers" });
       }
       switch (name) {
         case "add": {
-          if (input === "") return answer(to, { outcome: "invalid", rules: ["title is not empty"] });
+          if (input === "") return answer(to, { outcome: "invalid", cause: "rules", rules: ["title is not empty"] });
           const task = `task-${++taskCount}`;
           tasks.set(task, { title: input, dueAt: now + hour });
           answer(to, { outcome: "accepted" });

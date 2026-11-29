@@ -133,7 +133,7 @@ def StepOut.Rel (shs : List (PendingShape v.event)) (s : State v) :
     let s' := { s with fresh := s.fresh + 1 }
     if (o.callerOk.denote M).toBool then
       match brokenIn M o.rules with
-      | n :: ns => r = ⟨s', .invalid (n :: ns), [], []⟩
+      | n :: ns => r = ⟨s', .invalid (.rules (n :: ns)), [], []⟩
       | [] =>
         if (o.decided.ok.denote M).toBool then
           match brokenIn M o.decided.ensures with
@@ -141,19 +141,19 @@ def StepOut.Rel (shs : List (PendingShape v.event)) (s : State v) :
           | [] => Finished M L T shs o.finish s' { state := s' } .accepted r
         else r.state = s' ∧ ∃ j, r.outcome = .rejected ⟨(v.commands.get i).rejection, j⟩ ∧
           RelV L _ (Ty.up _ ((v.commands.get i).data).rejection j) (o.decided.rejection.denote M)
-    else r = ⟨s', .invalid ["callers"], [], []⟩
+    else r = ⟨s', .invalid .callers, [], []⟩
   | .query o, .query i _ _, r => r.state = s ∧ o.Rel M L ((v.queries.get i).data).output r.outcome
   | .answer o, .answer to _, r =>
     match brokenIn M o.rules with
-    | n :: ns => r = ⟨s, .invalid (n :: ns), [], []⟩
+    | n :: ns => r = ⟨s, .refused (.answerBreaks (n :: ns)), [], []⟩
     | [] => Finished M L T shs o.finish s { state := { s with pending := s.pending.filter (·.id != to) } } .accepted r
-  | .unmatched _, .answer .., r => r = ⟨s, .fault .answerUnmatched, [], []⟩
+  | .unmatched _, .answer .., r => r = ⟨s, .refused .unmatched, [], []⟩
   | .event o, .event .., r => Finished M L T shs o.finish s { state := s } .accepted r
   | .clock o, .clock time _, r =>
     if (o.forward.denote M).toBool then
       if (o.found.denote M).toBool then Finished M L T shs o.finish s { state := { s with now := time } } .accepted r
-      else r = ⟨s, .invalid ["the timer is due"], [], []⟩
-    else r = ⟨s, .invalid ["time moves forward"], [], []⟩
+      else r = ⟨s, .refused .timerNotDue, [], []⟩
+    else r = ⟨s, .refused .clockBackwards, [], []⟩
   | _, _, _ => False
 
 end

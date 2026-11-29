@@ -286,14 +286,14 @@ def allUnsat (solver : Solver) (cache : System.FilePath) (inputs : List String) 
 instance (o : Outcome) : Decidable (∀ f, o ≠ .fault f) :=
   match o with
   | .fault f => isFalse fun h => h f rfl
-  | .accepted | .answered _ | .rejected _ | .invalid _ => isTrue nofun
+  | .accepted | .answered _ | .rejected _ | .invalid _ | .refused _ => isTrue nofun
 
 /-- The trace of a run a search found; else an engine bug. A run that faults nowhere and whose inputs carry only ids
 from outside or ones an earlier out line showed, as `unroll_decode` proves of every model's run, always writes
 (`traceOf_ok`), and its trace reads as the spec (`foundTrace_reads`). -/
 def foundTrace {P : List AnySite} {E : List AnyEffectSite} {T : List TypeDecl} {v : ServiceV}
     (chk : Smt.Checked P E T v) (xs : List (Input v)) : Except String TraceFile :=
-  if hnf : NoFaultRun T (State.init v) xs then
+  if hnf : TakenRun T (State.init v) xs then
     if knownRun T [] (State.init v) xs then
       match h : traceOf T v xs with
       | .ok tr => .ok tr
@@ -342,6 +342,7 @@ def _root_.Tazuna.Ir.GenTarget.text : GenTarget → String
   | .accepted c => c ++ " accepted"
   | .rejected c (some k) => c ++ " rejected " ++ k
   | .rejected c none => c ++ " rejected"
+  | .invalidCaller q => q ++ " invalid (not in callers)"
   | .invalid q (some r) => q ++ " invalid " ++ r
   | .invalid q none => q ++ " invalid (a computed name)"
   | .answered q => q ++ " answered"
@@ -410,7 +411,7 @@ def breakTrace (xs : List (Input v)) : Except String (Except String (TraceFile �
   match xs.getLast? with
   | none => .error "is empty"
   | some x =>
-    if NoFaultRun T (State.init v) xs.dropLast then
+    if TakenRun T (State.init v) xs.dropLast then
       match (step T v (run T v (State.init v) xs.dropLast).1 x).outcome with
       | .fault f =>
         if g.covers f then
@@ -432,7 +433,7 @@ before its last step and faults there by a fault the target covers, and verify r
 fault at its last line. -/
 theorem break_trace {xs : List (Input v)} {tr : TraceFile} {f : Fault}
     (h : breakTrace T v g xs = .ok (.ok (tr, f))) :
-    ∃ ys x, xs = ys ++ [x] ∧ NoFaultRun T (State.init v) ys ∧
+    ∃ ys x, xs = ys ++ [x] ∧ TakenRun T (State.init v) ys ∧
       (step T v (run T v (State.init v) ys).1 x).outcome = .fault f ∧ g.covers f = true ∧
       ∃ f', replay T v tr.numbered = .fault (tr.lines.length + 1) f' ∧ g.covers f' = true := by
   unfold breakTrace at h

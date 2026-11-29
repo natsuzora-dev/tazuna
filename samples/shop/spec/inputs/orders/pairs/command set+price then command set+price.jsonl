@@ -3,4 +3,4 @@
 {"out":"answer","outcome":"accepted","time":0,"to":"1"}
 {"out":"event","time":0,"value":{"price":1,"sku":"MUG","tag":"PriceSet"}}
 {"caller":{"tag":"Customer"},"id":"2","in":"request","input":{"price":0,"sku":"","tag":"NewPrice"},"name":"set price","time":0}
-{"out":"answer","outcome":"invalid","rules":["callers"],"time":0,"to":"2"}
+{"cause":"callers","out":"answer","outcome":"invalid","time":0,"to":"2"}

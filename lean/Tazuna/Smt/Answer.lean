@@ -4,7 +4,7 @@ import Tazuna.Smt.Finish
 `to` holds the request as an entry of one shape, so the step runs that shape's sites at the captured values the entry
 holds: its query's `ensures` on the input and the answer, then its `on_answer`, whose events run through the events
 loop (machines and reactions react) before the step ends (`encodeFinish`). The request leaves the table. An answer
-that names no request of a shape with its type is `Fault.answerUnmatched` (`answer_unmatched`), so the two cases
+that names no request of a shape with its type is refused (`answer_unmatched`), so the two cases
 cover every answer of a given type. -/
 
 namespace Tazuna.Smt
@@ -225,11 +225,11 @@ theorem unmatched_types (s : State v) {shs : List (PendingShape v.event)} (to : 
     simp [Val.toBool] at hs'
 
 /-- T2 for an answer that names no request of a shape whose answers have its type: wherever the term holds, the step
-is `Fault.answerUnmatched`, whatever the records. -/
+is refused as unmatched, whatever the records. -/
 theorem answer_unmatched (s : State v) {shs : List (PendingShape v.event)} (to : Nat) (t : Ty) (value : t.den0)
     {pending toT : Term} (hpend : PendingRel L shs (pending.denote M) s.pending)
     (hto : toT.denote M = .int (Int.ofNat to)) (senv : StepEnv L shs) (hu : Holds M (answerUnmatchedT L senv t pending toT)) :
-    step T v s (.answer to ⟨t, value⟩) = ⟨s, .fault .answerUnmatched, [], []⟩ := by
+    step T v s (.answer to ⟨t, value⟩) = ⟨s, .refused .unmatched, [], []⟩ := by
   cases hf : s.pending.find? (·.id == to) with
   | none => simp only [step, hf]
   | some p => simp only [step, hf, unmatched_types s to t hpend hto senv hu p hf]
@@ -359,7 +359,7 @@ theorem answer_encode {P : List AnySite} {E : List AnyEffectSite} (chk : Checked
       ∀ p, s.pending.find? (·.id == to) = some p → answerFits L.count T shs s p to ⟨_, value⟩)) ∧
     (Holds M cond → Holds M o.hit →
       (match brokenIn M o.rules with
-      | n :: ns => r = ⟨s, .invalid (n :: ns), [], []⟩
+      | n :: ns => r = ⟨s, .refused (.answerBreaks (n :: ns)), [], []⟩
       | [] => Finished M L T shs o.finish s { state := { s with pending := s.pending.filter (·.id != to) } }
           .accepted r) ∧
       ∀ p, s.pending.find? (·.id == to) = some p →
@@ -674,7 +674,7 @@ theorem answer_encode {P : List AnySite} {E : List AnyEffectSite} (chk : Checked
       rw [find?_perm_ids hlist (pendingList_ids _ tbl.1 tbl.2), ← hpo, ← hkey]
       exact find_pending (sh0 :: rest) tbl.1 tbl.2 y (hperm.mem_iff.1 hy)
     have hstep : step T v s (.answer to ⟨_, value⟩) = match Step.broken ((sh.pending to fx).request.holds value) with
-        | r :: rs => ⟨s, .invalid (r :: rs), [], []⟩
+        | r :: rs => ⟨s, .refused (.answerBreaks (r :: rs)), [], []⟩
         | [] => Step.finish T s (Step.applyEvents T { state := { s with pending := s.pending.filter (·.id != to) } }
             ((sh.pending to fx).request.onAnswer.fn (value, ()))) .accepted := by
       have e : (answerTy sh.output sh.rejection).same

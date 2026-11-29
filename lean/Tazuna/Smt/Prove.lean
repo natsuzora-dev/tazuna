@@ -192,7 +192,6 @@ def _root_.Tazuna.Ir.Fault.atoms : Fault → List Target
   | .invariant bs => bs.map fun b => .invariant b.machine (some b.rule)
   | .ensures c rs => rs.map fun r => .ensures c (some r)
   | .cascadeLimit => [.cascade]
-  | .answerUnmatched => []
   | .invalidEffect c _ => [.effect c]
 
 /-- Whether a step that faults with `f` breaks the target: the fault names a rule of the target's owner, the target's
@@ -204,16 +203,13 @@ theorem Target.meets_of_atom {g g' a : Target} {f : Fault} (ha : a ∈ f.atoms) 
     (h' : g'.meets a = true) : g'.meets g = true := by
   have hat : (∃ m r, a = .invariant m (some r)) ∨ (∃ c r, a = .ensures c (some r)) ∨ a = .cascade ∨
       ∃ c, a = .effect c := by
-    cases f <;> simp only [Fault.atoms, List.mem_map, List.mem_singleton, List.not_mem_nil] at ha
+    cases f <;> simp only [Fault.atoms, List.mem_map, List.mem_singleton] at ha
     · obtain ⟨b, -, rfl⟩ := ha; exact .inl ⟨_, _, rfl⟩
     · obtain ⟨r, -, rfl⟩ := ha; exact .inr (.inl ⟨_, _, rfl⟩)
     · exact .inr (.inr (.inl ha))
     · exact .inr (.inr (.inr ⟨_, ha⟩))
   rcases hat with ⟨m, r, rfl⟩ | ⟨c, r, rfl⟩ | rfl | ⟨c, rfl⟩ <;>
     cases g <;> cases g' <;> revert h h' <;> simp only [Target.meets] <;> grind
-
-theorem Target.covers_unmatched (g : Target) : g.covers .answerUnmatched = false := by
-  simp [Target.covers, Fault.atoms]
 
 /-- The name a rule's terms give it: none for a rule that holds in every model, the literal, or `some none` for a
 name the model decides. -/

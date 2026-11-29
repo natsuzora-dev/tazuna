@@ -9,4 +9,4 @@
 {"out":"event","time":0,"value":{"news":{"order":"id1","tag":"StockHeld"},"tag":"StockNews"}}
 {"out":"event","time":0,"value":{"amount":2,"order":"id1","tag":"PaymentDue"}}
 {"caller":{"tag":"Customer"},"id":"3","in":"request","input":{"price":0,"sku":"","tag":"NewPrice"},"name":"set price","time":0}
-{"out":"answer","outcome":"invalid","rules":["callers"],"time":0,"to":"3"}
+{"cause":"callers","out":"answer","outcome":"invalid","time":0,"to":"3"}

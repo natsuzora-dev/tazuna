@@ -262,8 +262,8 @@ theorem execCommand_ren (ho : Ordered T v) (hmo : R.ctr.Mono) {a a' : Acc v} (ha
   unfold execCommand
   rw [admit_rel ho.equi hcl hacc hc hi]
   cases admit x.callers x.accepts c' i' with
-  | cons r rs => rfl
-  | nil =>
+  | some _ => rfl
+  | none =>
     dsimp only
     have hcx : Ty.rel0 R.ctr (Ty.ctx v.records x.input v.caller) (ctx a.state a.state.records c i)
         (ctx a'.state a'.state.records c' i') := ⟨ha.1.1, hi, hc, ha.1.2.2.2.1, from_zero ha.1.2.2.2.2.1, trivial⟩
@@ -326,8 +326,8 @@ theorem execQuery_ren (ho : Ordered T v) {s s' : State v} (hs : StateRen R s s')
   unfold execQuery
   rw [admit_rel ho.equi hcl hacc hc hi]
   cases admit x.callers x.accepts c' i' with
-  | cons r rs => rfl
-  | nil =>
+  | some _ => rfl
+  | none =>
     exact hres (queryCtx s s.records c i, ()) (queryCtx s' s'.records c' i', ())
       ⟨⟨hs.1, hi, hc, hs.2.2.2.1, trivial⟩, trivial⟩
 
@@ -429,7 +429,8 @@ def Outcome.Ren (R : Ren) : Outcome → Outcome → Prop
   | .accepted, .accepted => True
   | .answered w, .answered w' => WireVal.Rel R.ctr w w'
   | .rejected w, .rejected w' => WireVal.Rel R.ctr w w'
-  | .invalid rs, .invalid rs' => rs = rs'
+  | .invalid w, .invalid w' => w = w'
+  | .refused w, .refused w' => w = w'
   | .fault f, .fault f' => f = f'
   | _, _ => False
 

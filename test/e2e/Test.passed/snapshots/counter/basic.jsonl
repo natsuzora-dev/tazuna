@@ -9,7 +9,7 @@
 {"caller":{"tag":"User"},"id":"3","in":"request","input":null,"name":"total","time":0}
 {"out":"answer","outcome":"answered","output":5,"time":0,"to":"3"}
 {"caller":{"tag":"User"},"id":"4","in":"request","input":0,"name":"add","time":0}
-{"out":"answer","outcome":"invalid","rules":["positive"],"time":0,"to":"4"}
+{"cause":"rules","out":"answer","outcome":"invalid","rules":["positive"],"time":0,"to":"4"}
 {"caller":{"tag":"User"},"id":"5","in":"request","input":1,"name":"add","time":0}
 {"out":"answer","outcome":"accepted","time":0,"to":"5"}
 {"out":"event","time":0,"value":{"amount":1,"tag":"Added"}}

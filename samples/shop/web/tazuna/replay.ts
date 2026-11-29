@@ -69,7 +69,7 @@ async function replay(lines: Json[], service: string): Promise<Line[]> {
           // The app has no route for a command that only the service runs, so no outside caller can reach it.
           await recorder.input(async () => {
             recorder.write({ in: "request", id: line.id, name: line.name, caller: line.caller, input });
-            recorder.write({ out: "answer", to: line.id, outcome: "invalid", rules: ["callers"] });
+            recorder.write({ out: "answer", to: line.id, outcome: "invalid", cause: "callers" });
           });
           break;
         }

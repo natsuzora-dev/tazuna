@@ -708,24 +708,33 @@ theorem answerLine_reads {ns : Names} (hg : ns.Good) {t : Int} {to : String} {o 
     have hb : Expect.body T v (.answered to .accepted) = some [] := rfl
     exact ⟨(OutNames.refl hg).congr fun k => by simp [keys_of hb, Tree.leavess],
       fun β _ => treeW_of hb rfl rfl trivial, rfl, by simp [outcomeIds]⟩
-  | .invalid rs, .invalid rs', ho =>
-    have ho : rs = rs' := ho
+  | .invalid w, .invalid w', ho =>
+    have ho : w = w' := ho
     subst ho
     simp only [answerLine, Prod.mk.injEq, Option.some.injEq] at hw
     obtain ⟨rfl, rfl⟩ := hw
-    have hb : Expect.body T v (.answered to (.invalid rs)) = some [.bag (rs.map (.atom ∘ .bin))] := rfl
-    have hm : rs.map (Tree.atom (α := Key) ∘ Erl.bin) = (rs.map Erl.bin).map Tree.atom := by simp
-    refine ⟨(OutNames.refl hg).congr fun k => ?_, fun β _ => treeW_of hb rfl rfl ⟨?_, trivial⟩, rfl,
-      by simp [outcomeIds]⟩
-    · rw [keys_of hb]
-      simp only [Tree.leavess, Tree.leaves, hm, leavess_atoms]
-      simp
-    · have e : (Tree.bag (rs.map (Tree.atom (α := Key) ∘ Erl.bin))).map β = .bag (rs.map (Tree.atom ∘ Erl.bin)) := by
-        rw [hm]
-        simp only [Tree.map, Tree.maps_eq, List.map_map]
+    cases w with
+    | callers =>
+      have hb : Expect.body T v (.answered to (.invalid .callers)) = some [.atom (.atom "callers")] := rfl
+      refine ⟨(OutNames.refl hg).congr fun k => ?_,
+        fun β _ => treeW_of hb rfl rfl ⟨by simp [Tree.Same, Tree.map, Tree.erl], trivial⟩, rfl, by simp [outcomeIds]⟩
+      rw [keys_of hb]
+      simp [Tree.leavess, Tree.leaves]
+    | rules rs =>
+      have hb : Expect.body T v (.answered to (.invalid (.rules rs))) =
+          some [.atom (.atom "rules"), .bag (rs.map (.atom ∘ .bin))] := rfl
+      have hm : rs.map (Tree.atom (α := Key) ∘ Erl.bin) = (rs.map Erl.bin).map Tree.atom := by simp
+      refine ⟨(OutNames.refl hg).congr fun k => ?_,
+        fun β _ => treeW_of hb rfl rfl ⟨by simp [Tree.Same, Tree.map, Tree.erl], ?_, trivial⟩, rfl, by simp [outcomeIds]⟩
+      · rw [keys_of hb]
+        simp only [Tree.leavess, Tree.leaves, hm, leavess_atoms]
+        simp
+      · have e : (Tree.bag (rs.map (Tree.atom (α := Key) ∘ Erl.bin))).map β = .bag (rs.map (Tree.atom ∘ Erl.bin)) := by
+          rw [hm]
+          simp only [Tree.map, Tree.maps_eq, List.map_map]
+          rfl
+        rw [e]
         rfl
-      rw [e]
-      rfl
   | .answered ⟨ty, x⟩, .answered w', ho =>
     obtain ⟨x', rfl, hs⟩ := wireVal_rel_inv ho
     simp only [answerLine] at hw
@@ -942,6 +951,7 @@ theorem finish'_reads {run : Run v} (hg : run.names.Good) {input : Input v} {inL
   rcases hq : outLines T v run.names answerTo r with ⟨ns, outs⟩
   cases ho : r.outcome with
   | fault f => simp only [ho] at hw; cases hw
+  | refused w => simp only [ho] at hw; cases hw
   | _ =>
     all_goals
       simp only [ho, hq] at hw
@@ -1311,7 +1321,7 @@ structure Sim (P : List AnySite) (A : List String) (w : Run v) (s : State v) (se
 /-- One input the writer writes reads as the spec under its names: its in line reads as the writer's input up to
 order, the binding grows to the writer's names after its out lines, which write the spec's expected lines. -/
 theorem input_reads (chk : Smt.Checked P E T v) (ho : Ordered T v) {A : List String} {w : Run v} {s : State v}
-    {seen : List IdV} (hsim : Sim P A w s seen) (x : Input v) (hnf : ∀ f, (step T v w.state x).outcome ≠ .fault f)
+    {seen : List IdV} (hsim : Sim P A w s seen) (x : Input v) (hnf : (step T v w.state x).outcome.taken = true)
     (hknown : ∀ i ∈ x.ids T, i.Known seen) (hcov : Covers A (x.ids T ++ (step T v w.state x).shownIds T)) {k : Nat}
     {w' : Run v} (hw : w.input T v k x = .ok w') :
     ∃ inLine outs r' ids es, w'.lines = w.lines ++ inLine :: outs ∧ inLine.isIn = true ∧
@@ -1333,19 +1343,19 @@ theorem input_reads (chk : Smt.Checked P E T v) (ho : Ordered T v) {A : List Str
   rw [← hna] at g1 s1 ww1
   obtain ⟨outs, hlines, hstate, -, on, lw, hout, hshown, hwires⟩ := finish'_reads g1 hfin (hst ▸ hrs) (hst ▸ hans)
     (by rw [hst, s1.avoid, hsim.avoid]; exact hcs)
-  have hnf' : ∀ f, (step T v s x').outcome ≠ .fault f := fun f hf => by
+  have hnf' : (step T v s x').outcome.taken = true := by
     have h := hrs.2.1
-    rw [hf] at h
-    cases hc : (step T v w.state x).outcome <;> rw [hc] at h
-    case fault g => exact hnf g hc
-    all_goals exact h.elim
+    revert h hnf
+    cases (step T v w.state x).outcome <;> cases (step T v s x').outcome <;> intro hn h <;>
+      first | rfl | exact h.elim | cases hn
   have hstep : ∀ n, stepIn T v s w.names.bindOf n inLine = .ok (step T v s x', x'.ids T, expects v answerTo (step T v s x')) :=
     fun n => by
       unfold stepIn
       rw [hread]
       dsimp only
       split
-      · rename_i f hf; exact absurd hf (hnf' f)
+      · rename_i f hf; rw [hf] at hnf'; cases hnf'
+      · rename_i w hw; rw [hw] at hnf'; cases hnf'
       · rfl
   have hst' : (step T v run1.state x) = step T v w.state x := by rw [hst]
   refine ⟨inLine, outs, step T v s x', x'.ids T, expects v answerTo (step T v s x'), by simp [hlines, hli], hin, hout,
@@ -1467,7 +1477,7 @@ names. -/
 theorem run_reads (chk : Smt.Checked P E T v) (ho : Ordered T v) {A : List String} :
     (xs : List (Input v)) → (w : Run v) → (k : Nat) → (s : State v) → (seen : List IdV) → Sim P A w s seen →
     Covers A (xs.flatMap (·.ids T) ++ (Tazuna.Ir.run T v w.state xs).2.flatMap (·.shownIds T)) →
-    knownRun T seen w.state xs = true → NoFaultRun T w.state xs →
+    knownRun T seen w.state xs = true → TakenRun T w.state xs →
     ∀ r, xs.foldlM (fun (run, k) x => do pure (← run.input T v (k + 1) x, k + 1)) (w, k) = .ok r →
     ∃ L, r.1.lines = w.lines ++ L ∧ (∀ l ∈ L.head?, l.isIn = true) ∧
       ∀ m, Reads T v s w.names.bindOf (numberFrom m L)
@@ -1529,7 +1539,7 @@ theorem init_same (hc : v.records.comparable = true) : StateSame (State.init v) 
 it runs out of tries (`replay_iff`): where no step of the run faults and each input carries only ids from outside and
 ids an earlier out line showed. -/
 theorem traceOf_reads (chk : Smt.Checked P E T v) (ho : Ordered T v) {xs : List (Input v)}
-    (hnf : NoFaultRun T (State.init v) xs) (hkn : knownRun T [] (State.init v) xs = true) {tr : TraceFile}
+    (hnf : TakenRun T (State.init v) xs) (hkn : knownRun T [] (State.init v) xs = true) {tr : TraceFile}
     (h : traceOf T v xs = .ok tr) : Reads T v (State.init v) {} tr.numbered := by
   unfold traceOf at h
   simp only [bind, Except.bind] at h

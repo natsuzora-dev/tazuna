@@ -5,7 +5,7 @@ import Tazuna.Smt.SrtVal
 /-! The questions cover every step within the slots: a state a run reaches whose values fit its slots and an input
 whose values fit theirs are some well-sorted model's, in the case one of the input kind's questions asks about. For
 an answer that case is the shape and the slot that hold the request it names; an answer that names no request of its
-type is `Fault.answerUnmatched`, and a query never faults. So T4 needs no hypothesis about models: where the solver
+type is refused, and a query never faults. So T4 needs no hypothesis about models: where the solver
 answers unsat, no step within the slots of a run from an initial state whose invariants hold faults naming the rule
 (`fault_sound`). -/
 
@@ -297,17 +297,16 @@ def CoveredWith (L : Layout) (T : List TypeDecl) (P : List AnySite) (v : Service
     ∀ j (h : j < ws.length), M.vars (stateWidth v + inp.tys.length + j) = ws[j]
 
 /-- The questions cover every step within the slots from a state whose instances are in the step's form: either some
-input kind's questions cover the state and the input, or the step faults by nothing but `answerUnmatched` (an answer
-that names no request of its type, or a query), starts no cascade and leaves the state as it was: its input is a
-query, or it faults with `answerUnmatched`. -/
+input kind's questions cover the state and the input, or the step does not fault, starts no cascade and leaves the
+state as it was: its input is a query, or an answer refused as naming no request of its type. -/
 theorem covered_with {E : List AnyEffectSite} (chk : Checked P E T v) (senv : StepEnv L (shapes v)) {s : State v}
     (hkeys : Step.KeysOk T s) (hs : Within L (shapes v) s) (x : Input v) {ivs : List Val}
     (hx : inputVals L chk.callerData x = some ivs) (etys : List Ty) (ws : List Val) (hws : Forall2 (Sorted L) etys ws)
     (hwv : Forall2 (SrtVal L) etys ws) (hed : ∀ t ∈ etys, t.isData = true) :
     (∃ inp ∈ stepInputs v (shapes v) senv.nT (stateWidth v), CoveredWith L T P v senv etys ws inp s x) ∨
-      (∀ f, f ≠ .answerUnmatched → (step T v s x).outcome ≠ .fault f) ∧ (∀ a, ¬ Step.Begins T s x a) ∧
+      (∀ f, (step T v s x).outcome ≠ .fault f) ∧ (∀ a, ¬ Step.Begins T s x a) ∧
         (step T v s x).state = s ∧
-        ((∃ i c y, x = .query i c y) ∨ (step T v s x).outcome = .fault .answerUnmatched) := by
+        ((∃ i c y, x = .query i c y) ∨ step T v s x = ⟨s, .refused .unmatched, [], []⟩) := by
   obtain ⟨pv, hpv, hsome⟩ := hs
   obtain ⟨vals, hvals⟩ := Option.isSome_iff_exists.1 hsome
   have hlen : vals.length = stateWidth v := by
@@ -348,7 +347,7 @@ theorem covered_with {E : List AnyEffectSite} (chk : Checked P E T v) (senv : St
     simp [SymInput.decode, Term.denote, h0, h1, decode_embed _ _ _ hc', Ty.down_up]
     exact ⟨_, decode_embed _ _ _ hw, Ty.down_up _ _ _⟩
   | query i caller input =>
-    refine .inr ⟨fun f _ => query_no_fault T s i caller input f, fun _ hb => (nomatch hb), ?_, .inl ⟨_, _, _, rfl⟩⟩
+    refine .inr ⟨fun f => query_no_fault T s i caller input f, fun _ hb => (nomatch hb), ?_, .inl ⟨_, _, _, rfl⟩⟩
     simp only [step]
     split <;> rfl
   | event i value =>
@@ -399,14 +398,14 @@ theorem covered_with {E : List AnyEffectSite} (chk : Checked P E T v) (senv : St
       obtain ⟨w, hw, rfl⟩ := map_some.1 hx
       cases hf : s.pending.find? (·.id == to) with
       | none =>
-        refine .inr ⟨fun f hf' => by simp only [step, hf]; simpa using hf'.symm, fun _ hb => ?_, by simp only [step, hf],
+        refine .inr ⟨fun f => by simp [step, hf], fun _ hb => ?_, by simp only [step, hf],
           .inr (by simp only [step, hf])⟩
         cases hb with
         | answer _ _ p _ _ hp _ _ => rw [hf] at hp; cases hp
       | some p =>
         cases hsame : Ty.same t (answerTy p.request.output p.request.rejection) with
         | none =>
-          refine .inr ⟨fun f hf' => by simp only [step, hf, hsame]; simpa using hf'.symm, fun _ hb => ?_,
+          refine .inr ⟨fun f => by simp [step, hf, hsame], fun _ hb => ?_,
             by simp only [step, hf, hsame], .inr (by simp only [step, hf, hsame])⟩
           cases hb with
           | answer _ _ p' h _ hp _ _ =>
@@ -439,9 +438,9 @@ theorem covered {E : List AnyEffectSite} (chk : Checked P E T v) (senv : StepEnv
     (hkeys : Step.KeysOk T s) (hs : Within L (shapes v) s) (x : Input v) {ivs : List Val}
     (hx : inputVals L chk.callerData x = some ivs) :
     (∃ inp ∈ stepInputs v (shapes v) senv.nT (stateWidth v), Covered L T P v senv inp s x) ∨
-      (∀ f, f ≠ .answerUnmatched → (step T v s x).outcome ≠ .fault f) ∧ (∀ a, ¬ Step.Begins T s x a) ∧
+      (∀ f, (step T v s x).outcome ≠ .fault f) ∧ (∀ a, ¬ Step.Begins T s x a) ∧
         (step T v s x).state = s ∧
-        ((∃ i c y, x = .query i c y) ∨ (step T v s x).outcome = .fault .answerUnmatched) := by
+        ((∃ i c y, x = .query i c y) ∨ step T v s x = ⟨s, .refused .unmatched, [], []⟩) := by
   rcases covered_with chk senv hkeys hs x hx [] [] trivial trivial (by simp) with
     ⟨inp, hmem, hc, M, hM, hsel, hS, hxd, hcase, -⟩ | h
   · exact .inl ⟨inp, hmem, hc, M, by simpa using hM, by simpa using hsel, hS, hxd, hcase⟩
@@ -485,7 +484,7 @@ theorem fault_sound {E : List AnyEffectSite} (chk : Checked P E T v) (he : v.Equ
         (Tazuna.Ir.run_invariants T _ is hinit) hxd hcase (.inr hfit) g f hf fun q hq' hg =>
           (htg q hq' hg).noModel_at (questions_tys L T P v senv hqs q hq') (questions_dts L T P v senv hqs q hq')
             (questions_vars L T P v senv hqs q hq') M (fun n h => varSorted_of_sorted (hM n h)) hsel
-  · exact h.1 f fun hu => by rw [hu, Target.covers_unmatched] at hf; cases hf
+  · exact h.1 f
 
 end
 

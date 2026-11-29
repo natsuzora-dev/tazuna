@@ -54,13 +54,13 @@ const invalidPaths = (status: number, body: Body) =>
 
 /** The spec's answer to a request, read off the HTTP response. */
 function specAnswer(op: RequestOp, status: number, body: Body): Line {
-  if (status === 401 || status === 403) return { outcome: "invalid", rules: ["callers"] };
+  if (status === 401 || status === 403) return { outcome: "invalid", cause: "callers" };
   const paths = invalidPaths(status, body);
   if (paths.length > 0) {
     const rules = (op.rules ?? [])
       .filter(([pattern]) => paths.some((path) => pattern.test(path)))
       .map(([, rule]) => rule);
-    return { outcome: "invalid", rules };
+    return { outcome: "invalid", cause: "rules", rules };
   }
   if (op.output) return { outcome: "answered", output: op.output(status, body) };
   if (status < 300) return { outcome: "accepted" };

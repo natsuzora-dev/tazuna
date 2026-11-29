@@ -380,7 +380,7 @@ theorem BreaksAll.mono {f : Fault} {gs gs' : List Target} {br br' : Target → P
   exact ⟨g, (hg g hmem hb).1, hm, (hg g hmem hb).2⟩
 
 /-- A fault of one own effect is broken where that effect's target is. -/
-theorem breaksAll_effect {name : String} {why : List String} {gs : List Target} {br : Target → Prop}
+theorem breaksAll_effect {name : String} {why : Unaccepted} {gs : List Target} {br : Target → Prop}
     (hmem : .effect name ∈ gs) (hb : br (.effect name)) : BreaksAll (.invalidEffect name why) gs br := by
   intro a ha
   simp only [Fault.atoms, List.mem_singleton] at ha
@@ -600,7 +600,7 @@ theorem rel_faults {shs : List (PendingShape v.event)} {s : State v} {o : StepOu
     | _ => cases hrel
   | unmatched u =>
     cases x with
-    | answer to value => simp only [StepOut.Rel] at hrel; subst hrel; cases ho; simp [BreaksAll, Fault.atoms]
+    | answer to value => simp only [StepOut.Rel] at hrel; subst hrel; cases ho
     | _ => cases hrel
   | event eo =>
     cases x with

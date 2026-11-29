@@ -861,8 +861,8 @@ theorem runCommand_rel (T : List TypeDecl) (hv : v.Equivariant) {R : Ren} {a a' 
   unfold runCommand execCommand
   rw [admit_rel hv hcl hacc hc hi]
   cases admit x.callers x.accepts c' i' with
-  | cons r rs => exact lifted_error
-  | nil =>
+  | some _ => exact lifted_error
+  | none =>
     dsimp only
     have hcx : Ty.rel0 R.ctr (Ty.ctx v.records x.input v.caller) (ctx a.state a.state.records c i)
         (ctx a'.state a'.state.records c' i') := ⟨ha.1.1, hi, hc, ha.1.2.2.2.1, hctr, trivial⟩
@@ -899,8 +899,8 @@ theorem runQuery_rel (T : List TypeDecl) (hv : v.Equivariant) {R : Ren} {a a' : 
   unfold runQuery execQuery
   rw [admit_rel hv hcl hacc hc hi]
   cases admit x.callers x.accepts c' i' with
-  | cons r rs => exact lifted_error
-  | nil =>
+  | some _ => exact lifted_error
+  | none =>
     have hcx : Ty.rel0 R.ctr (Ty.queryCtx v.records x.input v.caller) (queryCtx a.state a.state.records c i)
         (queryCtx a'.state a'.state.records c' i') := ⟨ha.1.1, hi, hc, ha.1.2.2.2.1, trivial⟩
     obtain ⟨hst, hevs0, hout, ho, ho', hown⟩ := ha

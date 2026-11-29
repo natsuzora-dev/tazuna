@@ -128,23 +128,29 @@ def Expect.toLine (now : Int) (ids : List (IdV × String)) (wires : List (Nat ×
     | .accepted => some (.answered now to .accepted)
     | .answered ⟨t, x⟩ => (enc T (ids.lookup ·) t x).map fun w => .answered now to (.answered w)
     | .rejected ⟨t, x⟩ => (enc T (ids.lookup ·) t x).map fun w => .answered now to (.rejected w)
-    | .invalid rs => some (.answered now to (.invalid rs))
-    | .fault _ => none
+    | .invalid w => some (.answered now to w.answer)
+    | .refused _ | .fault _ => none
   | .applied ev => (enc T (ids.lookup ·) v.event ev).map (.applied now)
   | .sent id x n ⟨t, i⟩ => (enc T (ids.lookup ·) t i).map (.sent now ((wires.lookup id).getD s!"?{id}") x n)
+
+/-- The trees an Invalid answer shows after its head: its reason, and for broken rules the rules as a bag. -/
+def Inadmissible.trees {κ : Type} : Inadmissible → List (Tree κ)
+  | .callers => [.atom (.atom "callers")]
+  | .rules rs => [.atom (.atom "rules"), .bag (rs.map (.atom ∘ .bin))]
 
 def outcomeTag : Outcome → String
   | .accepted => "accepted"
   | .answered _ => "answered"
   | .rejected _ => "rejected"
   | .invalid _ => "invalid"
+  | .refused _ => "refused"
   | .fault _ => "fault"
 
 def answerTag : Answer → String
   | .accepted => "accepted"
   | .answered _ => "answered"
   | .rejected _ => "rejected"
-  | .invalid _ => "invalid"
+  | .invalidCaller | .invalid _ => "invalid"
 
 /-- What an expected line shows beside its values: its kind, its time and the names it carries as data. -/
 def Expect.head (now : Int) : Expect v → List Erl
@@ -163,8 +169,8 @@ def Expect.ty : Expect v → Option Ty
 def Expect.body : Expect v → Option (List (Tree Key))
   | .answered _ .accepted => some []
   | .answered _ (.answered ⟨t, x⟩) | .answered _ (.rejected ⟨t, x⟩) => (valTree T t x).map ([·])
-  | .answered _ (.invalid rs) => some [.bag (rs.map (.atom ∘ .bin))]
-  | .answered _ (.fault _) => none
+  | .answered _ (.invalid w) => some (Inadmissible.trees w)
+  | .answered _ (.refused _) | .answered _ (.fault _) => none
   | .applied ev => (valTree T v.event ev).map ([·])
   | .sent id _ _ ⟨t, i⟩ => (valTree T t i).map fun tr => [.leaf (.wire id), tr]
 
@@ -188,7 +194,8 @@ def Line.body (ty : Option Ty) : Line → Option (List (Tree Name))
   | .answered _ _ .accepted => some []
   | .answered _ _ (.answered w) | .answered _ _ (.rejected w) | .applied _ w =>
     ty.bind fun t => (wireTree T t w).map ([·])
-  | .answered _ _ (.invalid rs) => some [.bag (rs.map (.atom ∘ .bin))]
+  | .answered _ _ .invalidCaller => some (Inadmissible.trees .callers)
+  | .answered _ _ (.invalid rs) => some (Inadmissible.trees (.rules rs))
   | .sent _ id _ _ w => ty.bind fun t => (wireTree T t w).map fun tr => [.leaf (.wire id), tr]
   | _ => none
 

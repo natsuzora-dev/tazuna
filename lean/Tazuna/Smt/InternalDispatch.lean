@@ -55,19 +55,19 @@ def OwnKindOut.fault? {v : ServiceV} (M : Model) : OwnKindOut v → Option Fault
   | .command name o =>
     if (o.callerOk.denote M).toBool then
       match brokenIn M o.rules with
-      | n :: ns => some (.invalidEffect name (n :: ns))
+      | n :: ns => some (.invalidEffect name (.inadmissible (.rules (n :: ns))))
       | [] =>
         match (o.decided.ok.denote M).toBool, brokenIn M o.decided.ensures with
         | true, n :: ns => some (.ensures name (n :: ns))
         | _, _ => none
-    else some (.invalidEffect name ["callers"])
+    else some (.invalidEffect name (.inadmissible .callers))
   | .query name o =>
     if (o.callerOk.denote M).toBool then
       match brokenIn M o.rules with
-      | n :: ns => some (.invalidEffect name (n :: ns))
+      | n :: ns => some (.invalidEffect name (.inadmissible (.rules (n :: ns))))
       | [] => none
-    else some (.invalidEffect name ["callers"])
-  | .missing name => some (.invalidEffect name ["service"])
+    else some (.invalidEffect name (.inadmissible .callers))
+  | .missing name => some (.invalidEffect name .unlisted)
 
 /-- What an internal step leaves: whether it faults, the events loop's terms after it (any terms on a fault), with
 the news, own and event slots of every loop it ran, and the fresh counter. -/

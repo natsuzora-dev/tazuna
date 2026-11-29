@@ -135,7 +135,7 @@ A line reads proved only where both fit; otherwise it reads `Prove.withinBounds`
 `run_within` gives its induction over the run: each step from a state within the slots leaves a state within them, and an answer that fits no slot names no pending request of its type, so it changes nothing.
 `fault_sound` (T4): where every input kind's lines about a target read proved or within the bounds, no step of a run from the initial state on inputs that satisfy `validInputs` faults with a fault that names the target's rule, wherever the step's evaluation stays within the slots (`StepFits`).
 Both proofs are by induction, so they also need the initial state's invariants to hold, which the `init` lines check: where one reads `Prove.violated`, the service prints no step line.
-`Fault.answerUnmatched` is no target, because an answer that names no request is the outside's mistake.
+A refused input is no fault and no target: it leaves the state as it was.
 
 A step line's `assumes` lists `validInputs` and the invariants the induction took as holding that this run did not prove: the unproved ones, the undecided ones, and the ones `--only` left out.
 The semantics discharges them itself: a step that breaks an invariant faults and leaves the state as it was, so every state a run reaches keeps every invariant (`run_invariants`). The list matters for an implementation that does not roll a faulting step back.
@@ -213,10 +213,11 @@ The proof reads only the records, so whatever answers a trigger must change the 
 
 ## Behavior targets
 
-`explore` and `search` aim at each class of out line a service can show: `<command> accepted`, `<command> rejected <Variant>`, `<request> invalid <rule>`, `<query> answered`, `event <Variant>`, and `request <external>.<name>`.
+`explore` and `search` aim at each class of out line a service can show: `<command> accepted`, `<command> rejected <Variant>`, `<request> invalid (not in callers)`, `<request> invalid <rule>`, `<query> answered`, `event <Variant>`, and `request <external>.<name>`.
 Answers are to request lines, which come from outside, so the targets follow `callers`.
-A command or query that lists no `Outside` caller has only `<request> invalid callers`: an outside request must be refused.
-`<request> invalid callers` is left out when `callers` lists `Outside` of every value of a caller type whose variants have no fields, since no request line can then be refused for its caller.
+A command or query that lists no `Outside` caller has only `<request> invalid (not in callers)`: an outside request must be refused.
+That target is left out when `callers` lists `Outside` of every value of a caller type whose variants have no fields, since no request line can then be refused for its caller.
+It is its own class, not a rule, so a rule whose name the spec computes is never it.
 A command gets `<command> rejected <Variant>` only for the constructors its `decide` may return.
 Where `decide` writes every rejection in place as a constructor, in `require`, `lookup` or `Error(..)`, through `let` and `case`, those are the constructors it names (`Expr.rejects_sound`); anywhere else, such as a rejection held in a variable or returned by a helper function, every constructor of the rejection type stays a target.
 `targets_cover`: every class of out line a step can show is aimed at by one of these targets.
@@ -310,12 +311,12 @@ After 100,000 tries it prints `Undecided.limit`.
 
 Three assumptions appear in `assumes`, in these words.
 `Assumption.text` in `Semantics/Valid.lean` defines each text beside its meaning, so the two cannot part.
-`Search.unsettled` and `Explore.notViolated` of a target a fault breaks also print `no step before the last faults`, since its run ends in a fault.
+`Search.unsettled` and `Explore.notViolated` of a target a fault breaks also print `no step before the last faults or is refused`, since its run ends in a fault.
 
 | Text in `assumes` | Lines that print it |
 | --- | --- |
 | `ids the service made are used only after they appeared on an out line` | step lines, pair lines, responses, `Prove.unreachable`, `Prove.unreachableWithinBounds`, `Search.unreached`, `Search.unsettled`, `Explore.unreached`, `Explore.notViolated` |
-| `no step of the run faults` | `Prove.unreachable`, `Prove.unreachableWithinBounds`, `Search.unreached`, `Explore.unreached`, `Explore.notViolated` of a response |
+| `no step of the run faults or is refused` | `Prove.unreachable`, `Prove.unreachableWithinBounds`, `Search.unreached`, `Explore.unreached`, `Explore.notViolated` of a response |
 | `each clock line keeps the time or moves it to no later than every waiting timer's deadline` | responses |
 
 The first leaves ids from outside the service unrestricted.

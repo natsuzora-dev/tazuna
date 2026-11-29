@@ -201,14 +201,29 @@ def Names.answerWire (ns : Names) (T : List TypeDecl) (o : Ty) :
   | some j, .inr (.inl (x, ())) => let (ns, w) := ns.enc T j x; (ns, w.map .error)
   | none, x => let (ns, w) := ns.enc T o x; (ns, w.map .ok)
 
+/-- Why a scenario step cannot run: what the scenario wrote, never an engine state. -/
+inductive BadStep where
+  /-- The step names a command, query, machine or subscribed source (`what`) the service does not list. -/
+  | unlisted (what name : String)
+  /-- The step names a command, query, machine or subscribed source (`what`) the service lists with another type. -/
+  | otherType (what name : String)
+  /-- An answer step matches `count` pending requests to `name`, not exactly one. -/
+  | pendingMatches (name : String) (count : Nat)
+  /-- A wait step waits a negative time. -/
+  | negativeWait (ms : Int)
+  /-- The service refuses the step's input: the state does not enable it. -/
+  | refused (why : NotEnabled)
+
 /-- Why a scenario stopped before its end. -/
 inductive Stop where
   /-- The spec faulted at step `step`; `lines` are the trace's lines up to that step's in lines, which no out line
   follows. -/
   | fault (step : Nat) (f : Fault) (lines : List Line)
-  /-- Step `step` cannot run: its answer matches no pending request or more than one, it waits a negative time, it
-  sends a request the service does not list, or a value has no wire form. -/
-  | badStep (step : Nat) (message : String)
+  /-- Step `step` cannot run (`BadStep`). -/
+  | badStep (step : Nat) (why : BadStep)
+  /-- Step `step` reached a state the engine's facts rule out (a value with no wire form in a checked spec, an answer
+  to a request no longer pending): an engine bug. -/
+  | internal (step : Nat) (message : String)
 
 def _root_.Tazuna.Ir.Sender.matches : Sender → Sender → Bool
   | .machine n ⟨t, k⟩, .machine n' ⟨t', k'⟩ =>
@@ -232,13 +247,19 @@ def writeAll {α : Type} (f : Names → α → Names × Option Line) : Names →
     | (ns, some l) => let r := writeAll f ns as; (r.1, r.2.map (l :: ·))
     | (ns, none) => (ns, none)
 
-/-- The line answering the request named `to` with the outcome, at time `t`; none for a fault, which no line writes. -/
+/-- An Invalid answer as its out line writes it. -/
+def _root_.Tazuna.Ir.Inadmissible.answer : Inadmissible → Answer
+  | .callers => .invalidCaller
+  | .rules rs => .invalid rs
+
+/-- The line answering the request named `to` with the outcome, at time `t`; none for a fault, which no line writes,
+and for a refusal, which no request line gets. -/
 def answerLine (ns : Names) (t : Int) (to : String) : Outcome → Names × Option Line
   | .accepted => (ns, some (.answered t to .accepted))
   | .answered ⟨ty, x⟩ => let (ns, w) := ns.enc T ty x; (ns, w.map fun w => .answered t to (.answered w))
   | .rejected ⟨ty, x⟩ => let (ns, w) := ns.enc T ty x; (ns, w.map fun w => .answered t to (.rejected w))
-  | .invalid rules => (ns, some (.answered t to (.invalid rules)))
-  | .fault _ => (ns, none)
+  | .invalid w => (ns, some (.answered t to w.answer))
+  | .refused _ | .fault _ => (ns, none)
 
 /-- An applied event's line at time `t`. -/
 def eventLine (t : Int) (ns : Names) (ev : v.event.den0) : Names × Option Line :=
@@ -275,9 +296,12 @@ structure Run where
 def Run.finish' (run : Run v) (input : Input v) (inLines : List Line) (answerTo : Option String) (k : Nat) :
     Except Stop (Run v) := do
   let r := step T v run.state input
-  if let .fault f := r.outcome then throw (.fault k f (run.lines ++ inLines))
+  match r.outcome with
+  | .fault f => throw (.fault k f (run.lines ++ inLines))
+  | .refused w => throw (.badStep k (.refused w))
+  | _ => pure ()
   let (ns, outs) := outLines T v run.names answerTo r
-  let some outs := outs | throw (.badStep k "an output has no wire form")
+  let some outs := outs | throw (.internal k "an output has no wire form")
   pure { run with state := r.state, names := ns, lines := run.lines ++ inLines ++ outs }
 
 /-- One input, written as its in line, run, and its out lines: what scenarios and the traces explore and search write share, so the two
@@ -287,49 +311,49 @@ def Run.input (run : Run v) (k : Nat) : Input v → Except Stop (Run v)
   | .command i caller input => request (v.commands.get i).name (.command i caller input) caller ⟨_, input⟩
   | .query i caller input => request (v.queries.get i).name (.query i caller input) caller ⟨_, input⟩
   | .answer to ⟨ty, value⟩ => do
-    let some p := run.state.pending.find? (·.id == to) | throw (.badStep k s!"no pending request has wire id {to}")
+    let some p := run.state.pending.find? (·.id == to) | throw (.internal k s!"no pending request has wire id {to}")
     let some ⟨h⟩ := Ty.same ty (answerTy p.request.output p.request.rejection)
-      | throw (.badStep k s!"the answer's type is not the type of answers to {p.external}.{p.request.name}")
+      | throw (.internal k s!"the answer's type is not the type of answers to {p.external}.{p.request.name}")
     let (ns, w) := run.names.wire p.id
     let (ns, a) := ns.answerWire T p.request.output p.request.rejection (h ▸ value)
-    let some a := a | throw (.badStep k "the answer has no wire form")
+    let some a := a | throw (.internal k "the answer has no wire form")
     { run with names := ns }.finish' T v (.answer to ⟨ty, value⟩) [.answer run.state.now w a] none k
   | .event i value => do
     let sub := v.subscribes.get i
     let (ns, w) := run.names.enc T sub.event value
-    let some w := w | throw (.badStep k "the event has no wire form")
+    let some w := w | throw (.internal k "the event has no wire form")
     { run with names := ns }.finish' T v (.event i value) [.event run.state.now sub.source sub.name w] none k
   | .clock t none => run.finish' T v (.clock t none) [.clock t none] none k
   | .clock t (some tm) => do
     let m := v.machines.get tm.machine
     let (ns, w) := run.names.enc T m.key tm.key
-    let some w := w | throw (.badStep k "the timer's key has no wire form")
+    let some w := w | throw (.internal k "the timer's key has no wire form")
     { run with names := ns }.finish' T v (.clock t (some tm)) [.clock t (some (m.name, w))] none k
 where
   request (name : String) (input : Input v) (caller : v.caller.den0) (value : WireVal) : Except Stop (Run v) := do
     let id := toString (run.requests + 1)
     let (ns, c) := run.names.enc T v.caller caller
     let (ns, i) := ns.enc T value.1 value.2
-    let (some c, some i) := (c, i) | throw (.badStep k "the request has no wire form")
+    let (some c, some i) := (c, i) | throw (.internal k "the request has no wire form")
     { run with names := ns, requests := run.requests + 1 }.finish' T v input
       [.request run.state.now id name c i] (some id) k
 
 /-- One scenario step: the input it names, through `Run.input`. -/
 def Run.step (run : Run v) (k : Nat) : StepV v.records v.event v.caller → Except Stop (Run v)
   | .command x caller input _ => do
-    let some i := finIdx v.commands fun c => c.name == x.name | throw (.badStep k s!"{v.name} lists no command {x.name}")
-    let some ⟨h⟩ := Ty.same x.input (v.commands.get i).input | throw (.badStep k s!"{x.name} has another input type")
+    let some i := finIdx v.commands fun c => c.name == x.name | throw (.badStep k (.unlisted "command" x.name))
+    let some ⟨h⟩ := Ty.same x.input (v.commands.get i).input | throw (.badStep k (.otherType "command" x.name))
     run.input T v k (.command i caller (h ▸ input))
   | .query x caller input => do
-    let some i := finIdx v.queries fun q => q.name == x.name | throw (.badStep k s!"{v.name} lists no query {x.name}")
-    let some ⟨h⟩ := Ty.same x.input (v.queries.get i).input | throw (.badStep k s!"{x.name} has another input type")
+    let some i := finIdx v.queries fun q => q.name == x.name | throw (.badStep k (.unlisted "query" x.name))
+    let some ⟨h⟩ := Ty.same x.input (v.queries.get i).input | throw (.badStep k (.otherType "query" x.name))
     run.input T v k (.query i caller (h ▸ input))
   | .wait ms => do
-    if ms < 0 then throw (.badStep k "a step waits a negative time")
+    if ms < 0 then throw (.badStep k (.negativeWait ms))
     run.input T v k (.clock (run.state.now + ms) none)
   | .timer name ⟨ty, x⟩ => do
-    let some j := finIdx v.machines fun m => m.name == name | throw (.badStep k s!"{v.name} lists no machine {name}")
-    let some ⟨h⟩ := Ty.same ty (v.machines.get j).key | throw (.badStep k s!"{name} has another key type")
+    let some j := finIdx v.machines fun m => m.name == name | throw (.badStep k (.unlisted "machine" name))
+    let some ⟨h⟩ := Ty.same ty (v.machines.get j).key | throw (.badStep k (.otherType "machine" name))
     run.input T v k (.clock run.state.now (some ⟨j, h ▸ x⟩))
   | .answer name input output rejection snd w => do
     let same (a b : Ty) := (Ty.same a b).isSome
@@ -339,12 +363,13 @@ def Run.step (run : Run v) (k : Nat) : StepV v.records v.event v.caller → Exce
           | some a, some b => same a b
           | none, none => true
           | _, _ => false) && p.sender.matches snd
-    let [p] := ps | throw (.badStep k s!"{ps.length} pending requests to {name} match the sender")
+    let [p] := ps | throw (.badStep k (.pendingMatches name ps.length))
     run.input T v k (.answer p.id w)
   | .event name ⟨ty, x⟩ => do
     let some i := finIdx v.subscribes fun sub => sub.name == name && (Ty.same ty sub.event).isSome
-      | throw (.badStep k s!"{v.name} subscribes to no source {name} of this event type")
-    let some ⟨h⟩ := Ty.same ty (v.subscribes.get i).event | throw (.badStep k s!"{name} has another type")
+      | throw (.badStep k (.unlisted "source" name))
+    let some ⟨h⟩ := Ty.same ty (v.subscribes.get i).event
+      | throw (.internal k s!"the subscription to {name} found by its event type has another type")
     run.input T v k (.event i (h ▸ x))
 
 end
@@ -396,7 +421,7 @@ def traceOf (T : List TypeDecl) (v : ServiceV) (xs : List (Input v)) : Except St
     (({ state := State.init v, names := { avoid := outsideNames T (State.init v) xs } } : Run v), 0)
   pure ⟨v.name, run.lines⟩
 
-instance : Inhabited Stop := ⟨.badStep 0 ""⟩
+instance : Inhabited Stop := ⟨.internal 0 ""⟩
 
 /-- Runs the steps in order, numbering them from `k + 1`; the steps a command hands on run right after it. A
 continuation is a function the spec wrote, so nothing bounds how deep it nests and the run is `partial`. -/

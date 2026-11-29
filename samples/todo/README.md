@@ -103,7 +103,7 @@ It also writes, for each pair of input kinds, a run that takes the second right 
 All 42 pairs read `Explore.pairReached`.
 
 `remind` lists only `tazuna.Own` in `callers`, so only the service itself runs it, through the `reminder` machine.
-Its one target, `remind invalid callers`, is an outside request that the implementation must refuse.
+Its one target, `remind invalid (not in callers)`, is an outside request that the implementation must refuse.
 
 The seven targets a fault or a late answer breaks read `Prove.withinBounds`, so `explore` also looks for runs past the slots that break them, and reads `Explore.notViolated` for runs of up to six inputs.
 

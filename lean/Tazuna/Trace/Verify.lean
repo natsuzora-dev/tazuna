@@ -121,7 +121,6 @@ def decAnswer (b : Bind) (o : Ty) : (rj : Option Ty) → Except Wire Wire → Op
 
 /-- The input an in line writes, read with the binding so far, the id its answer names, and the ids it holds. -/
 def readIn (s : State v) (b : Bind) : Line → Except String (Input v × Option String × List IdV)
-  -- A clock line before the state's time is the step's own Invalid, as the semantics reads it, not a misread line.
   | .clock t none => .ok (.clock t none, none, [])
   | .clock t (some (name, w)) => do
     let some k := finIdx v.machines (·.name == name) | throw s!"{v.name} has no machine {name}"
@@ -144,8 +143,7 @@ def readIn (s : State v) (b : Bind) : Line → Except String (Input v × Option 
     if t != s.now then throw s!"the answer is at {t}, but a clock line brought time only to {s.now}"
     let some id := b.wire? to | throw s!"the answer names {to}, which no request the service sent had"
     match s.pending.find? (·.id == id) with
-    -- The step itself faults on an answer to no pending request.
-    | none => .ok (.answer id ⟨Ty.nil, .inl ()⟩, none, [])
+    | none => .error s!"the answer names {to}, whose request has its answer already"
     | some p =>
       match decAnswer T b p.request.output p.request.rejection res with
       | some x => .ok (.answer id ⟨_, x⟩, none, idsOf T _ x)
@@ -166,6 +164,14 @@ def window (more : List (Nat × Line)) : List Line := (more.takeWhile (!·.2.isI
 /-- The lines after the window. -/
 def afterWindow (more : List (Nat × Line)) : List (Nat × Line) := more.dropWhile (!·.2.isIn)
 
+/-- Why the spec refuses an in line, in words. A refused line is no input a correct outside sends, so verify reads it
+as a malformed log. -/
+def refusedText : NotEnabled → String
+  | .unmatched => "the answer matches no pending request"
+  | .answerBreaks rs => s!"the answer breaks what its request's query ensures: {rs}"
+  | .clockBackwards => "the clock line moves time back"
+  | .timerNotDue => "the clock line names a timer that is not due at its time"
+
 /-- What the spec steps to from `s` on the in line `l`, read under `b`: the result, the ids the line holds, and the out
 lines the spec expects; or how the line failed. -/
 def stepIn (s : State v) (b : Bind) (n : Nat) (l : Line) : Except Verdict (Result v × List IdV × List (Expect v)) :=
@@ -175,6 +181,7 @@ def stepIn (s : State v) (b : Bind) (n : Nat) (l : Line) : Except Verdict (Resul
     let r := step T v s input
     match r.outcome with
     | .fault f => .error (.fault n f)
+    | .refused w => .error (.invalid n (refusedText w))
     | _ => .ok (r, ids, expects v answerTo r)
 
 -- An expected line with no tree has no keys; no trace line writes it.
@@ -195,7 +202,8 @@ def LineW (b : Bind) (now : Int) : Expect v → Line → Prop
   | .answered to o, .answered t to' a => t = now ∧ to' = to ∧ match o, a with
     | .accepted, .accepted => True
     | .answered ⟨ty, x⟩, .answered w | .rejected ⟨ty, x⟩, .rejected w => b.Writes T ty x w
-    | .invalid rs, .invalid rs' => rs.Perm rs'
+    | .invalid w, .invalidCaller => w = .callers
+    | .invalid w, .invalid rs' => ∃ rs, w = .rules rs ∧ rs.Perm rs'
     | _, _ => False
   | .applied ev, .applied t w => t = now ∧ b.Writes T v.event ev w
   | .sent id x n ⟨ty, i⟩, .sent t wn x' n' w => t = now ∧ x' = x ∧ n' = n ∧ b.wire? wn = some id ∧ b.Writes T ty i w
@@ -972,10 +980,20 @@ theorem lineW_of_treeW {b : Bind} (hone : b.OneToOne) {now : Int} {e : Expect v}
       simp only [Line.body, Expect.ty, Option.bind_some, Option.map_eq_some_iff] at hl
       obtain ⟨tl, htl, rfl⟩ := hl
       exact writes_of_tree hone (hc ty rfl) hte htl hs.1 (by simpa [Tree.leavess] using hk)
-    · simp only [Expect.body, Option.some.injEq] at hb
+    · rename_i w
+      simp only [Expect.body, Option.some.injEq] at hb
       simp only [Line.body, Option.some.injEq] at hl
       subst hb hl
-      exact same_rules.1 hs.1
+      cases w with
+      | callers => rfl
+      | rules rs => simp [Inadmissible.trees, Forall2] at hs
+    · rename_i w rs'
+      simp only [Expect.body, Option.some.injEq] at hb
+      simp only [Line.body, Option.some.injEq] at hl
+      subst hb hl
+      cases w with
+      | callers => simp [Inadmissible.trees, Forall2] at hs
+      | rules rs => exact ⟨rs, rfl, same_rules.1 hs.2.1⟩
   | applied ev =>
     cases l <;> simp [Line.head, Expect.head] at hh
     rename_i t w
@@ -1023,7 +1041,10 @@ theorem treeW_of_lineW {b : Bind} (hone : b.OneToOne) {now : Int} {e : Expect v}
       obtain ⟨te, tl, h1, h2, h3⟩ := tree_of_writes hone h
       exact treeW_of (b := [te]) (bl := [tl]) (by simp [Expect.body, h1]) rfl (by simp [Line.body, Expect.ty, h2])
         ⟨h3, trivial⟩
-    · exact treeW_of rfl rfl rfl ⟨same_rules.2 h, trivial⟩
+    · subst h
+      exact treeW_of rfl rfl rfl ⟨by simp [Tree.Same, Tree.map, Tree.erl], trivial⟩
+    · obtain ⟨rs, rfl, hp⟩ := h
+      exact treeW_of rfl rfl rfl ⟨by simp [Tree.Same, Tree.map, Tree.erl], same_rules.2 hp, trivial⟩
   | applied ev =>
     cases l <;> simp only [LineW] at h
     obtain ⟨rfl, h⟩ := h
@@ -1251,6 +1272,7 @@ theorem stepIn_error {s : State v} {b : Bind} {n : Nat} {l : Line} {e : Verdict}
   · dsimp only at h
     split at h
     · cases h; rfl
+    · cases h; rfl
     · cases h
 
 end
@@ -1373,6 +1395,7 @@ theorem stepIn_ok {s : State v} {b : Bind} {n : Nat} {l : Line} {r : Result v} {
   · rename_i input answerTo ids' _
     dsimp only at h
     split at h
+    · cases h
     · cases h
     · cases h; exact ⟨input, answerTo, rfl, rfl⟩
 

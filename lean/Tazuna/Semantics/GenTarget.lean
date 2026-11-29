@@ -9,7 +9,8 @@ The targets are enumerated from the spec's declarations (`targets`), a command's
 source may return (`rejectionsOf`); `classes_covered` says the enumeration misses no class a step can show. Rule names
 are the one part a spec can compute: a rule whose name is no literal is aimed at as "a rule of a computed name"
 (`GenTarget.invalid _ none`), and the literal names are read off the checked IR's `accepts` sources (`ruleNamesOf`),
-so every target exists whether or not a step's encoding is refused (`targets_cover`). -/
+so every target exists whether or not a step's encoding is refused (`targets_cover`). An origin `callers` does not
+list is its own class (`invalidCaller`), no rule, so no rule name can be it. -/
 
 namespace Tazuna.Ir
 
@@ -128,7 +129,9 @@ inductive OutClass where
   | accepted (command : String)
   /-- The answer `rejected` to the command, with the constructor of its rejection. -/
   | rejected (command : String) (variant : Option String)
-  /-- The answer `invalid` to the command or query, naming the rule. -/
+  /-- The answer `invalid` to the command or query whose `callers` does not list the origin. -/
+  | invalidCaller (request : String)
+  /-- The answer `invalid` to the command or query, naming the broken rule. -/
   | invalid (request : String) (rule : String)
   /-- The answer `answered` to the query. -/
   | answered (query : String)
@@ -143,6 +146,7 @@ whose name is no literal. -/
 inductive GenTarget where
   | accepted (command : String)
   | rejected (command : String) (variant : Option String)
+  | invalidCaller (request : String)
   | invalid (request : String) (rule : Option String)
   | answered (query : String)
   | event (variant : Option String)
@@ -150,16 +154,17 @@ inductive GenTarget where
 deriving DecidableEq, Repr
 
 /-- The rule names a command's or query's answers can name, by its name: each literal, and none where some rule's
-name is computed. Admission's own rule `callers` is always one. -/
+name is computed. -/
 abbrev RuleNames := String → List (Option String)
 
 /-- The literal rule names of a command or query. -/
-def RuleNames.literals (rules : RuleNames) (request : String) : List String := "callers" :: (rules request).filterMap id
+def RuleNames.literals (rules : RuleNames) (request : String) : List String := (rules request).filterMap id
 
 /-- Whether the target aims at the class. -/
 def GenTarget.covers (rules : RuleNames) : GenTarget → OutClass → Bool
   | .accepted c, .accepted c' => c == c'
   | .rejected c k, .rejected c' k' => c == c' && k == k'
+  | .invalidCaller q, .invalidCaller q' => q == q'
   | .invalid q (some r), .invalid q' r' => q == q' && r == r'
   | .invalid q none, .invalid q' r' => q == q' && !(rules.literals q).contains r'
   | .answered q, .answered q' => q == q'
@@ -175,9 +180,11 @@ for other inputs, which get no answer line. -/
 def answerClasses : Input v → Outcome → List OutClass
   | .command i .., .accepted => [.accepted (v.commands.get i).name]
   | .command i .., .rejected w => [.rejected (v.commands.get i).name (variantOf T w.1 w.2)]
-  | .command i .., .invalid rs => rs.map (.invalid (v.commands.get i).name)
+  | .command i .., .invalid .callers => [.invalidCaller (v.commands.get i).name]
+  | .command i .., .invalid (.rules rs) => rs.map (.invalid (v.commands.get i).name)
   | .query i .., .answered _ => [.answered (v.queries.get i).name]
-  | .query i .., .invalid rs => rs.map (.invalid (v.queries.get i).name)
+  | .query i .., .invalid .callers => [.invalidCaller (v.queries.get i).name]
+  | .query i .., .invalid (.rules rs) => rs.map (.invalid (v.queries.get i).name)
   | _, _ => []
 
 /-- The classes of out line a step's result `r` on the input `x` shows: the answer, each event applied, each request
@@ -186,13 +193,12 @@ def classes (x : Input v) (r : Result v) : List OutClass :=
   answerClasses T v x r.outcome ++ r.events.map (fun ev => .event (variantOf T v.event ev)) ++
     r.out.map fun o => .request o.external o.name
 
-/-- The invalid targets of a command or query listing `callers`, whose outside callers are of the type `c`:
-admission's `callers` unless every outside caller is listed (`coversOutside`) and no rule's name is computed (one may
-compute that name), then each rule name when an outside caller is listed, since no outside request runs the rules
-otherwise. -/
+/-- The invalid targets of a command or query listing `callers`, whose outside callers are of the type `c`: an origin
+it does not list unless every outside caller is listed (`coversOutside`), then each rule name when an outside caller
+is listed, since no outside request runs the rules otherwise. -/
 def invalidTargets (rules : RuleNames) (request : String) (c : Ty) (callers : List (Ty.origin c).den0) :
     List GenTarget :=
-  (if coversOutside c callers && !(rules request).contains none then [] else [.invalid request (some "callers")]) ++
+  (if coversOutside c callers then [] else [.invalidCaller request]) ++
   (if hasOutside callers then (rules request).map (.invalid request) else [])
 
 /-- The constructors of its rejection a command's answers can name: those its `decide`'s source names
@@ -206,7 +212,7 @@ def rejectionsOf {r e c : Ty} (x : CommandV r e c) : List (Option String) :=
 constructor its answers can name (`rejectionsOf`) when an outside caller is listed, and its invalid targets; per query
 its answered target likewise, and its invalid targets; an event per constructor; a request per external command or
 query some sender can send (`shapes`), once however many senders can. Targets are answers to request lines, so a
-request only the service sends has only the Invalid `callers` one: an outside request must be refused. -/
+request only the service sends has only the `invalidCaller` one: an outside request must be refused. -/
 def targets (rules : RuleNames) : List GenTarget :=
   (v.commands.flatMap fun x =>
     (if hasOutside x.callers then .accepted x.name :: (rejectionsOf T x).map (.rejected x.name) else []) ++
@@ -470,8 +476,8 @@ theorem execCommand_sent {base : List (Pending v.event)} (a : Acc v) (x : Comman
   have ha : Sent base ({ a with state := { a.state with fresh := a.state.fresh + 1 } } : Acc v) := h
   unfold execCommand
   cases had : admit x.callers x.accepts c i with
-  | cons r rs => exact ⟨fun _ hb => by simp at hb, fun _ _ hb => by simp at hb⟩
-  | nil =>
+  | some w => exact ⟨fun _ hb => by simp at hb, fun _ _ hb => by simp at hb⟩
+  | none =>
     simp only
     generalize x.decide.fn (ctx a.state a.state.records c i, ()) = d
     match d with
@@ -653,12 +659,12 @@ theorem finish_outcome (s0 : State v) (r : Except Fault (Acc v)) (o : Outcome) :
 /-- A command's answer: Invalid with admission's rules, or rejected with a value of its rejection type, or accepted,
 or a fault. -/
 theorem execCommand_invalid {a : Acc v} {x : CommandV v.records v.event v.caller} {c : (Ty.origin v.caller).den0}
-    {i : x.input.den0} {rs : List String} (h : execCommand T a x c i = .ok (.invalid rs)) :
-    rs = admit x.callers x.accepts c i := by
+    {i : x.input.den0} {w : Inadmissible} (h : execCommand T a x c i = .ok (.invalid w)) :
+    admit x.callers x.accepts c i = some w := by
   unfold execCommand at h
   cases had : admit x.callers x.accepts c i with
-  | cons r rs' => simp only [had, Except.ok.injEq, Ran.invalid.injEq] at h; exact h.symm
-  | nil =>
+  | some w' => simp only [had, Except.ok.injEq, Ran.invalid.injEq] at h; rw [h]
+  | none =>
     simp only [had] at h
     generalize x.decide.fn (ctx a.state a.state.records c i, ()) = d at h
     match d with
@@ -675,8 +681,8 @@ theorem execCommand_rejected {a b : Acc v} {x : CommandV v.records v.event v.cal
     ∃ cx, x.decide.fn (cx, ()) = .inr (.inl (j, ())) := by
   unfold execCommand at h
   cases had : admit x.callers x.accepts c i with
-  | cons r rs' => simp [had] at h
-  | nil =>
+  | some w => simp [had] at h
+  | none =>
     simp only [had] at h
     refine ⟨ctx a.state a.state.records c i, ?_⟩
     generalize x.decide.fn (ctx a.state a.state.records c i, ()) = d at h ⊢
@@ -690,8 +696,8 @@ theorem execCommand_rejected {a b : Acc v} {x : CommandV v.records v.event v.cal
 
 theorem step_command_outcome (s : State v) (i : Fin v.commands.length) (caller : v.caller.den0)
     (input : (v.commands.get i).input.den0) :
-    (∀ rs, (step T v s (.command i caller input)).outcome = .invalid rs →
-      rs = admit (v.commands.get i).callers (v.commands.get i).accepts (outside caller) input) ∧
+    (∀ w, (step T v s (.command i caller input)).outcome = .invalid w →
+      admit (v.commands.get i).callers (v.commands.get i).accepts (outside caller) input = some w) ∧
     (∀ w, (step T v s (.command i caller input)).outcome = .rejected w →
       ∃ cx j, w = ⟨(v.commands.get i).rejection, j⟩ ∧
         (v.commands.get i).decide.fn (cx, ()) = .inr (.inl (j, ()))) := by
@@ -714,90 +720,91 @@ theorem step_command_outcome (s : State v) (i : Fin v.commands.length) (caller :
 
 /-- A query's answer: Invalid with admission's rules, or answered. -/
 theorem step_query_outcome (s : State v) (i : Fin v.queries.length) (caller : v.caller.den0)
-    (input : (v.queries.get i).input.den0) (rs : List String)
-    (h : (step T v s (.query i caller input)).outcome = .invalid rs) :
-    rs = admit (v.queries.get i).callers (v.queries.get i).accepts (outside caller) input := by
+    (input : (v.queries.get i).input.den0) (w : Inadmissible)
+    (h : (step T v s (.query i caller input)).outcome = .invalid w) :
+    admit (v.queries.get i).callers (v.queries.get i).accepts (outside caller) input = some w := by
   simp only [step] at h
   split at h
-  · rename_i rs' he
+  · rename_i w' he
     cases h
     unfold execQuery at he
     split at he
-    · cases he; rename_i had; exact had.symm
+    · cases he; rename_i had; exact had
     · cases he
   · cases h
 
 
-theorem admit_cases {i : Ty} {callers : List (Ty.origin v.caller).den0} {accepts : Fun (Ty.fn [i] Ty.rules)}
-    {caller : (Ty.origin v.caller).den0} {input : i.den0} {n : String} (h : n ∈ admit callers accepts caller input) :
-    (n = "callers" ∧ callers.any ((Ty.semWith Dsl.base (Ty.origin v.caller)).2 caller) = false) ∨
-      (callers.any ((Ty.semWith Dsl.base (Ty.origin v.caller)).2 caller) = true ∧
-        n ∈ broken (accepts.fn (input, ()))) := by
+/-- Admission refuses an origin only where `callers` does not list it. -/
+theorem admit_callers {i : Ty} {callers : List (Ty.origin v.caller).den0} {accepts : Fun (Ty.fn [i] Ty.rules)}
+    {caller : (Ty.origin v.caller).den0} {input : i.den0} (h : admit callers accepts caller input = some .callers) :
+    callers.any ((Ty.semWith Dsl.base (Ty.origin v.caller)).2 caller) = false := by
   unfold admit at h
   split at h
-  · rename_i ha; exact .inr ⟨ha, h⟩
-  · rename_i ha; exact .inl ⟨List.mem_singleton.1 h, by simpa using ha⟩
+  · split at h <;> cases h
+  · rename_i ha; simpa using ha
+
+/-- Admission names broken rules only where `callers` lists the origin, and only the input's broken `accepts`
+rules. -/
+theorem admit_rules {i : Ty} {callers : List (Ty.origin v.caller).den0} {accepts : Fun (Ty.fn [i] Ty.rules)}
+    {caller : (Ty.origin v.caller).den0} {input : i.den0} {rs : List String}
+    (h : admit callers accepts caller input = some (.rules rs)) :
+    callers.any ((Ty.semWith Dsl.base (Ty.origin v.caller)).2 caller) = true ∧ rs = broken (accepts.fn (input, ())) := by
+  unfold admit at h
+  split at h
+  · rename_i ha
+    split at h
+    · cases h
+    · rename_i hb; cases h; exact ⟨ha, hb.symm⟩
+  · cases h
 
 /-- A command step whose answer is not Invalid admitted its outside caller. -/
 theorem step_command_admitted (s : State v) (i : Fin v.commands.length) (caller : v.caller.den0)
-    (input : (v.commands.get i).input.den0) (h : ∀ rs, (step T v s (.command i caller input)).outcome ≠ .invalid rs) :
+    (input : (v.commands.get i).input.den0) (h : ∀ w, (step T v s (.command i caller input)).outcome ≠ .invalid w) :
     (v.commands.get i).callers.any ((Ty.semWith Dsl.base (Ty.origin v.caller)).2 (outside caller)) = true := by
   cases hany : (v.commands.get i).callers.any ((Ty.semWith Dsl.base (Ty.origin v.caller)).2 (outside caller))
-  · have had : admit (v.commands.get i).callers (v.commands.get i).accepts (outside caller) input = ["callers"] := by
+  · have had : admit (v.commands.get i).callers (v.commands.get i).accepts (outside caller) input = some .callers := by
       unfold admit; rw [hany]; rfl
-    have hex : execCommand T { state := s } (v.commands.get i) (outside caller) input = .ok (.invalid ["callers"]) := by
+    have hex : execCommand T { state := s } (v.commands.get i) (outside caller) input = .ok (.invalid .callers) := by
       unfold execCommand; rw [had]
-    exact absurd (by simp only [step, hex]) (h ["callers"])
+    exact absurd (by simp only [step, hex]) (h .callers)
   · rfl
 
 /-- A query step whose answer is not Invalid admitted its outside caller. -/
 theorem step_query_admitted (s : State v) (i : Fin v.queries.length) (caller : v.caller.den0)
-    (input : (v.queries.get i).input.den0) (h : ∀ rs, (step T v s (.query i caller input)).outcome ≠ .invalid rs) :
+    (input : (v.queries.get i).input.den0) (h : ∀ w, (step T v s (.query i caller input)).outcome ≠ .invalid w) :
     (v.queries.get i).callers.any ((Ty.semWith Dsl.base (Ty.origin v.caller)).2 (outside caller)) = true := by
   cases hany : (v.queries.get i).callers.any ((Ty.semWith Dsl.base (Ty.origin v.caller)).2 (outside caller))
-  · have had : admit (v.queries.get i).callers (v.queries.get i).accepts (outside caller) input = ["callers"] := by
+  · have had : admit (v.queries.get i).callers (v.queries.get i).accepts (outside caller) input = some .callers := by
       unfold admit; rw [hany]; rfl
-    have hex : execQuery s (v.queries.get i) (outside caller) input = .error ["callers"] := by
+    have hex : execQuery s (v.queries.get i) (outside caller) input = .error .callers := by
       unfold execQuery; rw [had]
-    exact absurd (by simp only [step, hex]) (h ["callers"])
+    exact absurd (by simp only [step, hex]) (h .callers)
   · rfl
 
 end
 
-theorem invalid_covered {rules : RuleNames} {name n : String} {c : Ty} {callers : List (Ty.origin c).den0}
-    {x : c.den0}
-    (hn : (n = "callers" ∧ callers.any ((Ty.semWith Dsl.base (Ty.origin c)).2 (Step.outside x)) = false) ∨
-      (callers.any ((Ty.semWith Dsl.base (Ty.origin c)).2 (Step.outside x)) = true ∧
-        (some n ∈ rules name ∨ none ∈ rules name))) :
-    ∃ g ∈ invalidTargets rules name c callers, g.covers rules (.invalid name n) = true := by
-  have hcallers : (coversOutside c callers && !(rules name).contains none) = false →
-      GenTarget.invalid name (some "callers") ∈ invalidTargets rules name c callers := fun h => by
-    simp only [invalidTargets, h]
-    exact List.mem_append_left _ List.mem_cons_self
-  have hrule : hasOutside callers = true → ∀ o ∈ rules name,
-      GenTarget.invalid name o ∈ invalidTargets rules name c callers := fun h o ho => by
-    simp only [invalidTargets, h, ↓reduceIte]
-    exact List.mem_append_right _ (List.mem_map.2 ⟨o, ho, rfl⟩)
-  rcases hn with ⟨rfl, hany⟩ | ⟨hany, hn⟩
-  · have hc : coversOutside c callers = false := by
-      cases hcv : coversOutside c callers
-      · rfl
-      · rw [coversOutside_sound c hcv x] at hany; cases hany
-    exact ⟨_, hcallers (by simp [hc]), by simp [GenTarget.covers]⟩
-  · have ho := hasOutside_of_any hany
-    by_cases hs : some n ∈ rules name
-    · exact ⟨_, hrule ho _ hs, by simp [GenTarget.covers]⟩
-    · have hnone : none ∈ rules name := hn.resolve_left hs
-      by_cases hl : n ∈ rules.literals name
-      · rcases List.mem_cons.1 hl with rfl | hl
-        · refine ⟨_, hcallers ?_, by simp [GenTarget.covers]⟩
-          simp [hnone]
-        · obtain ⟨o, ho', he⟩ := List.mem_filterMap.1 hl
-          simp only [id] at he
-          subst he
-          exact absurd ho' hs
-      · exact ⟨_, hrule ho _ hnone, by simp [GenTarget.covers, hl]⟩
+/-- An origin `callers` does not list is aimed at: no `coversOutside` then. -/
+theorem invalidCaller_covered {rules : RuleNames} {name : String} {c : Ty} {callers : List (Ty.origin c).den0}
+    {x : c.den0} (hany : callers.any ((Ty.semWith Dsl.base (Ty.origin c)).2 (Step.outside x)) = false) :
+    ∃ g ∈ invalidTargets rules name c callers, g.covers rules (.invalidCaller name) = true := by
+  have hc : coversOutside c callers = false := by
+    cases hcv : coversOutside c callers
+    · rfl
+    · rw [coversOutside_sound c hcv x] at hany; cases hany
+  exact ⟨.invalidCaller name, by simp [invalidTargets, hc], by simp [GenTarget.covers]⟩
 
+/-- A broken rule of an admitted outside request is aimed at by its literal's target or the computed names'. -/
+theorem invalidRule_covered {rules : RuleNames} {name n : String} {c : Ty} {callers : List (Ty.origin c).den0}
+    {x : c.den0} (hany : callers.any ((Ty.semWith Dsl.base (Ty.origin c)).2 (Step.outside x)) = true)
+    (hn : some n ∈ rules name ∨ none ∈ rules name) :
+    ∃ g ∈ invalidTargets rules name c callers, g.covers rules (.invalid name n) = true := by
+  have ho := hasOutside_of_any hany
+  have hrule : ∀ o ∈ rules name, GenTarget.invalid name o ∈ invalidTargets rules name c callers := fun o ho' => by
+    simp only [invalidTargets, ho, ↓reduceIte]
+    exact List.mem_append_right _ (List.mem_map.2 ⟨o, ho', rfl⟩)
+  by_cases hs : some n ∈ rules name
+  · exact ⟨_, hrule _ hs, by simp [GenTarget.covers]⟩
+  · exact ⟨_, hrule _ (hn.resolve_left hs), by simp [GenTarget.covers, RuleNames.literals, hs]⟩
 
 /-- The targets miss no class: every class of out line a step from a state the step invariant holds of shows is aimed
 at by some target, given rule names that list every rule an admission can name. -/
@@ -816,7 +823,7 @@ theorem classes_covered (T : List TypeDecl) {P : List AnySite} {E : List AnyEffe
           invalidTargets rules (v.commands.get i).name v.caller (v.commands.get i).callers → g ∈ targets T v rules :=
         fun g hg => List.mem_append_left _ (List.mem_append_left _ (List.mem_append_left _
           (List.mem_flatMap.2 ⟨_, List.get_mem _ _, hg⟩)))
-      have hout : (∀ rs, (step T v s (.command i caller input)).outcome ≠ .invalid rs) →
+      have hout : (∀ w, (step T v s (.command i caller input)).outcome ≠ .invalid w) →
           hasOutside (v.commands.get i).callers = true :=
         fun h => hasOutside_of_any (step_command_admitted (T := T) s i caller input h)
       cases ho : (step T v s (.command i caller input)).outcome with
@@ -837,15 +844,22 @@ theorem classes_covered (T : List TypeDecl) {P : List AnySite} {E : List AnyEffe
           by simp [GenTarget.covers]⟩
         simp only [hO, ↓reduceIte]
         exact List.mem_cons_of_mem _ (List.mem_map.2 ⟨_, rejected_mem T _ cx j hd, rfl⟩)
-      | invalid rs =>
+      | invalid w =>
         rw [ho] at hc
-        simp only [answerClasses] at hc
-        obtain ⟨n, hn, rfl⟩ := List.mem_map.1 hc
-        rw [hinv rs ho] at hn
-        obtain ⟨g, hg, hcov⟩ := invalid_covered ((admit_cases hn).imp id fun h => ⟨h.1, hr.1 i input n h.2⟩)
-        exact ⟨g, inCmd _ (List.mem_append_right _ hg), hcov⟩
-      | answered _ => rw [ho] at hc; simp [answerClasses] at hc
-      | fault _ => rw [ho] at hc; simp [answerClasses] at hc
+        have had := hinv w ho
+        cases w with
+        | callers =>
+          simp only [answerClasses, List.mem_singleton] at hc
+          subst hc
+          obtain ⟨g, hg, hcov⟩ := invalidCaller_covered (rules := rules) (admit_callers had)
+          exact ⟨g, inCmd _ (List.mem_append_right _ hg), hcov⟩
+        | rules rs =>
+          simp only [answerClasses] at hc
+          obtain ⟨n, hn, rfl⟩ := List.mem_map.1 hc
+          obtain ⟨hany, rfl⟩ := admit_rules had
+          obtain ⟨g, hg, hcov⟩ := invalidRule_covered hany (hr.1 i input n hn)
+          exact ⟨g, inCmd _ (List.mem_append_right _ hg), hcov⟩
+      | answered _ | refused _ | fault _ => rw [ho] at hc; simp [answerClasses] at hc
     | query i caller input =>
       have inQ : ∀ g, g ∈ (if hasOutside (v.queries.get i).callers then [GenTarget.answered (v.queries.get i).name]
           else []) ++ invalidTargets rules (v.queries.get i).name v.caller (v.queries.get i).callers →
@@ -857,19 +871,25 @@ theorem classes_covered (T : List TypeDecl) {P : List AnySite} {E : List AnyEffe
         rw [ho] at hc
         simp only [answerClasses, List.mem_singleton] at hc
         subst hc
-        have hO := hasOutside_of_any (step_query_admitted (T := T) s i caller input fun rs h => by rw [ho] at h; cases h)
+        have hO := hasOutside_of_any (step_query_admitted (T := T) s i caller input fun w h => by rw [ho] at h; cases h)
         refine ⟨.answered (v.queries.get i).name, inQ _ (List.mem_append_left _ ?_), by simp [GenTarget.covers]⟩
         simp only [hO, ↓reduceIte]; exact List.mem_cons_self
-      | invalid rs =>
+      | invalid w =>
         rw [ho] at hc
-        simp only [answerClasses] at hc
-        obtain ⟨n, hn, rfl⟩ := List.mem_map.1 hc
-        rw [step_query_outcome (T := T) s i caller input rs ho] at hn
-        obtain ⟨g, hg, hcov⟩ := invalid_covered ((admit_cases hn).imp id fun h => ⟨h.1, hr.2 i input n h.2⟩)
-        exact ⟨g, inQ _ (List.mem_append_right _ hg), hcov⟩
-      | accepted => rw [ho] at hc; simp [answerClasses] at hc
-      | rejected _ => rw [ho] at hc; simp [answerClasses] at hc
-      | fault _ => rw [ho] at hc; simp [answerClasses] at hc
+        have had := step_query_outcome (T := T) s i caller input w ho
+        cases w with
+        | callers =>
+          simp only [answerClasses, List.mem_singleton] at hc
+          subst hc
+          obtain ⟨g, hg, hcov⟩ := invalidCaller_covered (rules := rules) (admit_callers had)
+          exact ⟨g, inQ _ (List.mem_append_right _ hg), hcov⟩
+        | rules rs =>
+          simp only [answerClasses] at hc
+          obtain ⟨n, hn, rfl⟩ := List.mem_map.1 hc
+          obtain ⟨hany, rfl⟩ := admit_rules had
+          obtain ⟨g, hg, hcov⟩ := invalidRule_covered hany (hr.2 i input n hn)
+          exact ⟨g, inQ _ (List.mem_append_right _ hg), hcov⟩
+      | accepted | rejected _ | refused _ | fault _ => rw [ho] at hc; simp [answerClasses] at hc
     | answer _ _ | event _ _ | clock _ _ => simp [answerClasses] at hc
   · exact ⟨.event (variantOf T v.event ev), List.mem_append_left _ (List.mem_append_right _
       (List.mem_map.2 ⟨_, variantOf_mem T _ ev, rfl⟩)), by simp [GenTarget.covers]⟩

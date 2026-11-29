@@ -67,8 +67,8 @@ def targetTexts : List GenTarget := targets prelude svc rules
 
 -- Per command its outcomes (String rejections have no constructor), per query its own, an event of a type with no
 -- constructors, and the request the machine can send.
-#guard targetTexts == [.accepted "add", .rejected "add" none, .invalid "add" (some "callers"),
-  .invalid "add" (some "small"), .answered "total", .invalid "total" (some "callers"), .event none,
+#guard targetTexts == [.accepted "add", .rejected "add" none, .invalidCaller "add",
+  .invalid "add" (some "small"), .answered "total", .invalidCaller "total", .event none,
   .request "mail" "ping"]
 
 /-- Whether some target aims at each class the last input's step shows. -/

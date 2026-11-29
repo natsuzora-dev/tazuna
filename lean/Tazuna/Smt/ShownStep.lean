@@ -326,7 +326,7 @@ theorem shown_exact {v : ServiceV} {n : Nat} {hc : v.caller.isData = true}
           exact (neg _ (by rw [holds_allT_rules, hb]; nofun) _).congr (by simp [Result.shownIds])
         · rename_i hb
           exact (finish_exact hrel hnf rfl rfl).guard ((holds_allT_rules _).2 hb)
-      · rw [hrel] at hnf; exact absurd rfl (hnf _)
+      · rw [hrel]; constructor <;> simp [StepOut.shownT, Result.shownIds]
     · cases hdec
   | event i value =>
     simp only [SymInput.decode] at hdec

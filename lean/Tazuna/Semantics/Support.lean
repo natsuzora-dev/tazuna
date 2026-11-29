@@ -261,8 +261,8 @@ theorem runCommand_self (hv : v.Equivariant) {a : Acc v}
     below_fresh ha
   unfold runCommand execCommand at h
   cases had : admit x.callers x.accepts c i with
-  | cons r rs => simp [had, bind, Except.bind] at h
-  | nil =>
+  | some _ => simp [had, bind, Except.bind] at h
+  | none =>
     simp only [had] at h
     revert hdec h
     generalize x.decide.fn (ctx a.state a.state.records c i, ()) = d
@@ -305,8 +305,8 @@ theorem runQuery_self (hv : v.Equivariant) {a : Acc v}
   intro b h
   unfold runQuery execQuery at h
   cases had : admit x.callers x.accepts c i with
-  | cons r rs => simp [had] at h
-  | nil =>
+  | some _ => simp [had] at h
+  | none =>
     simp only [had] at h
     have hans : ∀ ev ∈ (show List v.event.den0 from f.fn (x.resolve.fn (queryCtx a.state a.state.records c i, ()), ())),
         ∀ P : PBij,
@@ -357,8 +357,8 @@ theorem runCommand_fresh {a b : Acc v} {x : CommandV v.records v.event v.caller}
     (h : runCommand T a x c i f = .ok b) : b.state.fresh = a.state.fresh + 1 := by
   unfold runCommand execCommand at h
   cases had : admit x.callers x.accepts c i with
-  | cons r rs => simp [had, bind, Except.bind] at h
-  | nil =>
+  | some _ => simp [had, bind, Except.bind] at h
+  | none =>
     simp only [had] at h
     generalize x.decide.fn (ctx a.state a.state.records c i, ()) = d at h
     match d with

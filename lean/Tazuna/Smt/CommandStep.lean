@@ -96,7 +96,7 @@ theorem command_encode {P : List AnySite} {E : List AnyEffectSite} {v : ServiceV
     (Holds M cond →
       if (o.callerOk.denote M).toBool then
         match brokenIn M o.rules with
-        | n :: ns => r = ⟨s', .invalid (n :: ns), [], []⟩
+        | n :: ns => r = ⟨s', .invalid (.rules (n :: ns)), [], []⟩
         | [] =>
           if (o.decided.ok.denote M).toBool then
             match brokenIn M o.decided.ensures with
@@ -104,7 +104,7 @@ theorem command_encode {P : List AnySite} {E : List AnyEffectSite} {v : ServiceV
             | [] => Finished M L T shs o.finish s' { state := s' } .accepted r
           else r.state = s' ∧ ∃ j, r.outcome = .rejected ⟨(v.commands.get i).rejection, j⟩ ∧
             RelV L _ (Ty.up _ ((v.commands.get i).data).rejection j) (o.decided.rejection.denote M)
-      else r = ⟨s', .invalid ["callers"], [], []⟩) ∧
+      else r = ⟨s', .invalid .callers, [], []⟩) ∧
     (Holds M cond → ∀ a, Step.execCommand T { state := s } x (Step.outside caller) input = .ok (.accepted a) →
       QueueCoded L a) := by
   intro x ctx r s'
@@ -243,7 +243,9 @@ theorem command_encode {P : List AnySite} {E : List AnyEffectSite} {v : ServiceV
       · rw [Step.admit, h] at hadm; cases hadm
       · rfl
     have hb : Step.broken ((v.commands.get i).accepts.fn (input, ())) = [] := by
-      rw [Step.admit, hin] at hadm; exact hadm
+      cases hbb : Step.broken ((v.commands.get i).accepts.fn (input, ())) with
+      | nil => rfl
+      | cons r rs => rw [Step.admit, hin, ite_eq_left rfl, hbb] at hadm; cases hadm
     have hc' : Holds M (andT c1 (.ite (allT (adm.rules.map (·.2)))
         (andT cd (.ite (.and dc.ok (allT (dc.ensures.map (·.2)))) cf tt)) tt)) := by
       simpa only [Holds, Term.denote, hok, hin, Val.toBool, ite_true] using hc

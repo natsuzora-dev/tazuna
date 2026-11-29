@@ -900,7 +900,7 @@ theorem state_keeps (chk : Checked P E T v) (senv : StepEnv L (shapes v)) {resp 
     {s : State v} (hinv : Step.Inv P s) (hsupp : Step.StateSupp s) (hheld : Step.invariants s = [])
     (hkeys : Step.KeysOk T s) (hW : Within L (shapes v) s) {x : Input v}
     (hx : (inputVals L chk.callerData x).isSome ∨
-      ((step T v s x).outcome = .fault .answerUnmatched ∧ (step T v s x).state = s))
+      step T v s x = ⟨s, .refused .unmatched, [], []⟩)
     (hfit : StepFits L T P v s x ∨ ∀ inp ∈ stepInputs v (shapes v) senv.nT (stateWidth v), BoundUnsat L T P v senv inp)
     (htime : Step.timelyAt s x = true) :
     resp.Keeps T (instFitsAt L.count v.machines) (fun tr => (embedV L v.event (Ty.up _ v.event_data tr)).isSome)
@@ -919,8 +919,8 @@ theorem state_keeps (chk : Checked P E T v) (senv : StepEnv L (shapes v)) {resp 
     · exact absurd hq h
   by_cases hxs : (inputVals L chk.callerData x).isSome
   case neg =>
-    obtain ⟨hf, hst⟩ := hx.resolve_left hxs
-    exact quiet (by rw [hf]; simp) (by rw [hst]) (by rw [hst])
+    have hu := hx.resolve_left hxs
+    exact quiet (by rw [hu]; simp) (by rw [hu]) (by rw [hu])
   obtain ⟨ivs, hivs⟩ := Option.isSome_iff_exists.1 hxs
   -- The bound question of a kind, in a model that holds the state and the input, fails some assertion or the step fits.
   have bnd : ∀ inp ∈ stepInputs v (shapes v) senv.nT (stateWidth v), ∀ (a : StepAsk v) (M : Model) (more : List Ty)
@@ -1012,7 +1012,7 @@ names no request and leaves the state), and the step fits them (or every bound q
 def RespScope (L : Layout) (T : List TypeDecl) (P : List AnySite) (senv : StepEnv L (shapes v)) (hc : v.caller.isData = true)
     (s : State v) (x : Input v) : Prop :=
   Within L (shapes v) s ∧
-    ((inputVals L hc x).isSome ∨ ((step T v s x).outcome = .fault .answerUnmatched ∧ (step T v s x).state = s)) ∧
+    ((inputVals L hc x).isSome ∨ step T v s x = ⟨s, .refused .unmatched, [], []⟩) ∧
     (StepFits L T P v s x ∨ ∀ inp ∈ stepInputs v (shapes v) senv.nT (stateWidth v), BoundUnsat L T P v senv inp)
 
 theorem eachStep_keeps (chk : Checked P E T v) (he : v.Equivariant) (senv : StepEnv L (shapes v))

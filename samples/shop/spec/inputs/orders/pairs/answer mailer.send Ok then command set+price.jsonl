@@ -11,4 +11,4 @@
 {"external":"mailer","id":"r1","input":{"subject":"Your order is cancelled","tag":"Mail","to":"MUG"},"name":"send","out":"request","time":0}
 {"in":"answer","ok":null,"time":0,"to":"r1"}
 {"caller":{"tag":"Customer"},"id":"4","in":"request","input":{"price":0,"sku":"","tag":"NewPrice"},"name":"set price","time":0}
-{"out":"answer","outcome":"invalid","rules":["callers"],"time":0,"to":"4"}
+{"cause":"callers","out":"answer","outcome":"invalid","time":0,"to":"4"}

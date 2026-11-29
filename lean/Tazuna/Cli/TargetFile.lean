@@ -152,6 +152,7 @@ def _root_.Tazuna.Ir.GenTarget.words : GenTarget → List (List Char)
   | .accepted c => [leadName c, "accepted".toList]
   | .rejected c (some k) => [leadName c, "rejected".toList, escName k]
   | .rejected c none => [leadName c, "rejected".toList]
+  | .invalidCaller q => [leadName q, "invalid".toList, "%28not".toList, "in".toList, "callers%29".toList]
   | .invalid q (some r) => [leadName q, "invalid".toList, escName r]
   | .invalid q none => [leadName q, "invalid".toList, "%28a".toList, "computed".toList, "name%29".toList]
   | .answered q => [leadName q, "answered".toList]
@@ -189,8 +190,8 @@ theorem _root_.Tazuna.Ir.GenTarget.words_inj {g g' : GenTarget} (h : g.words = g
     refine ⟨fun h => ?_, fun ⟨h1, h2⟩ => h1 ▸ h2 ▸ rfl⟩
     obtain ⟨h1, h2⟩ := sep_inj (not_mem_escName x '.' (by simp)) (not_mem_escName x' '.' (by simp)) h
     exact ⟨escName_inj h1, escName_inj h2⟩
-  rcases g with c | ⟨c, _ | k⟩ | ⟨q, _ | r⟩ | q | (_ | k) | ⟨x, n⟩ <;>
-  rcases g' with c' | ⟨c', _ | k'⟩ | ⟨q', _ | r'⟩ | q' | (_ | k') | ⟨x', n'⟩ <;>
+  rcases g with c | ⟨c, _ | k⟩ | q | ⟨q, _ | r⟩ | q | (_ | k) | ⟨x, n⟩ <;>
+  rcases g' with c' | ⟨c', _ | k'⟩ | q' | ⟨q', _ | r'⟩ | q' | (_ | k') | ⟨x', n'⟩ <;>
   simp (config := {decide := true}) only [GenTarget.words, List.cons.injEq, List.cons_ne_nil, lead, esc, ev, ev',
     dotted, dot (w := "accepted".toList) (by decide), dot (w := "rejected".toList) (by decide),
     dot (w := "invalid".toList) (by decide), dot (w := "answered".toList) (by decide),

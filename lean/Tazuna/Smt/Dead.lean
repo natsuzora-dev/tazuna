@@ -23,7 +23,7 @@ open Tazuna.Ir
 /-- Whether only a query's answer shows the target's class. -/
 def _root_.Tazuna.Ir.GenTarget.byQuery (v : ServiceV) : GenTarget → Bool
   | .answered _ => true
-  | .invalid c _ => v.queries.any (·.name == c)
+  | .invalidCaller c | .invalid c _ => v.queries.any (·.name == c)
   | _ => false
 
 section
@@ -80,19 +80,25 @@ theorem query_unshown {rules : RuleNames} {g : GenTarget} (hg : g.byQuery v = fa
   rintro ⟨cl, hcl, hcov⟩
   have hq : (v.queries.get i).name ∈ v.queries.map (·.name) := List.mem_map_of_mem (List.get_mem _ _)
   simp only [step] at hcl
-  split at hcl <;>
-  · simp only [classes, answerClasses, List.map_nil, List.append_nil, List.mem_cons, List.not_mem_nil, or_false,
-      List.mem_map] at hcl
-    first
-    | (subst hcl
-       cases g <;> simp_all [GenTarget.covers, GenTarget.byQuery])
-    | (obtain ⟨r, -, rfl⟩ := hcl
-       cases g with
-       | invalid q r' =>
-         cases r' <;> simp only [GenTarget.covers, Bool.and_eq_true, beq_iff_eq] at hcov <;>
-           (obtain ⟨rfl, -⟩ := hcov; simp [GenTarget.byQuery] at hg
-            exact hg _ (List.get_mem _ _) rfl)
-       | _ => simp [GenTarget.covers] at hcov)
+  split at hcl
+  · rename_i w _
+    cases w <;>
+    · simp only [classes, answerClasses, List.map_nil, List.append_nil, List.mem_cons, List.not_mem_nil, or_false,
+        List.mem_map] at hcl
+      first
+      | (subst hcl
+         cases g <;> simp_all [GenTarget.covers, GenTarget.byQuery]
+         exact hg _ (List.getElem_mem _) rfl)
+      | (obtain ⟨r, -, rfl⟩ := hcl
+         cases g with
+         | invalid q r' =>
+           cases r' <;> simp only [GenTarget.covers, Bool.and_eq_true, beq_iff_eq] at hcov <;>
+             (obtain ⟨rfl, -⟩ := hcov; simp [GenTarget.byQuery] at hg
+              exact hg _ (List.get_mem _ _) rfl)
+         | _ => simp [GenTarget.covers] at hcov)
+  · simp only [classes, answerClasses, List.map_nil, List.append_nil, List.mem_cons, List.not_mem_nil, or_false] at hcl
+    subst hcl
+    cases g <;> simp_all [GenTarget.covers, GenTarget.byQuery]
 
 section
 variable {v : ServiceV} {shs : List (PendingShape v.event)} {n : Nat} {M : Model} {L : Layout} (T : List TypeDecl)
@@ -241,7 +247,7 @@ theorem unshown_at (chk : Checked P E T v) (he : v.Equivariant) (senv : StepEnv 
       · cases hq
   · obtain ⟨i, c, y, rfl⟩ := hq
     exact query_unshown hg _ i c y
-  · exact (hno _ hf).elim
+  · rw [hf]; rintro ⟨c, hc, -⟩; simp [classes, answerClasses] at hc
 
 /-- Dead targets within the slots: where every input kind's dead-target answers about a target that not only a query
 shows read unsat, with each bound question unsat or the step fitting the slots, no step of a run on valid inputs from
@@ -272,9 +278,9 @@ theorem unshown_sound (chk : Checked P E T v) (he : v.Equivariant) (senv : StepE
     obtain ⟨a, ha, -, hor⟩ := hl inp hm
     exact boundUnsat_of_ask ha (hor.resolve_right id)
   have hW := run_within chk he senv hin hb hinit h0 is hvalid
-  rcases inputs_fit chk hin hW x with hx | ⟨hu, -⟩
+  rcases inputs_fit chk hin hW x with hx | hu
   · exact unshown_at chk he senv hg hinit is hvalid x False.elim hl hW hx hno
-  · exact (hno _ hu).elim
+  · rw [hu]; rintro ⟨c, hc, -⟩; simp [classes, answerClasses] at hc
 
 end
 

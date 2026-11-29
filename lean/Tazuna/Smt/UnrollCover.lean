@@ -142,7 +142,7 @@ variable {M : Model} {L : Layout} {T : List TypeDecl} {v : ServiceV}
 
 /-- An answer that names a request names a pending request whose answers have its type. -/
 theorem answer_found {s : State v} {to : Nat} {t : Ty} {value : t.den0}
-    (hno : (step T v s (.answer to ⟨t, value⟩)).outcome ≠ .fault .answerUnmatched) :
+    (hno : (step T v s (.answer to ⟨t, value⟩)).outcome ≠ .refused .unmatched) :
     ∃ p, s.pending.find? (·.id == to) = some p ∧ t = answerTy p.request.output p.request.rejection := by
   cases hf : s.pending.find? (·.id == to) with
   | none => exact absurd (by simp only [step, hf]) hno
@@ -188,7 +188,7 @@ subscription or clock line has, and an answer kind's case holds only at the slot
 names, a request whose answers have the answer's type where the answer names a request. -/
 theorem isOf_of_picks {ans : Bool} {p : Nat × (Nat → SymInput v (shapes v) senv.nT)}
     (hp : p ∈ unrollKinds v (shapes v) senv.nT ans) (c : Nat) {S : SymState v} {s : State v}
-    (hR : StateRel M L T (shapes v) S s) {x : Input v} (hno : (step T v s x).outcome ≠ .fault .answerUnmatched)
+    (hR : StateRel M L T (shapes v) S s) {x : Input v} (hno : (step T v s x).outcome ≠ .refused .unmatched)
     (hv : (unrollVals L hc x).isSome = true)
     (hvars : ∀ q (h : q < (kindVals L hc x (p.2 c)).length), M.vars (c + q) = (kindVals L hc x (p.2 c))[q])
     {b : Nat} (hb : M.vars b = .int (x.pick : Int)) {t : EncodedStep v}
@@ -621,7 +621,7 @@ noncomputable def stepVals (n i b : Nat) (x : Input v) : List Val :=
 fit the slots, the step stays within the slots, the input is valid and carries only ids from outside or shown
 (`Input.Shown`), and the step does not fault. -/
 def RunStep (seen : List IdV) (s : State v) (x : Input v) : Prop :=
-  (unrollVals L hc x).isSome ∧ StepFits L T P v s x ∧ x.Shown T seen s ∧ ∀ f, (step T v s x).outcome ≠ .fault f
+  (unrollVals L hc x).isSome ∧ StepFits L T P v s x ∧ x.Shown T seen s ∧ (step T v s x).outcome.taken = true
 
 end
 
@@ -649,6 +649,7 @@ theorem unrollOne_covers (hL : SortedLayout L) (S : SymState v) (shown : List (T
       (unrollOne L T P v senv S shown i b f).2.2.1.decode M L chk.callerData = some x := by
   have hc := chk.callerData
   obtain ⟨hvs, hfit, ⟨hval, hkn⟩, hno⟩ := hx
+  have hnu : (step T v s x).outcome ≠ .refused .unmatched := fun h => by rw [h] at hno; cases hno
   obtain ⟨vs, hvs'⟩ := Option.isSome_iff_exists.1 hvs
   obtain ⟨hcf, hsf, -, -, -, hstf⟩ := hfit
   have hterms := unrollKinds_terms senv (ans := i != 0)
@@ -709,7 +710,7 @@ theorem unrollOne_covers (hL : SortedLayout L) (S : SymState v) (shown : List (T
       Holds M (selectsT (.var b) (inp, t)) → inp.decode M L hc = some x := by
     intro inp hi t ht hpk
     obtain ⟨p, hpk', c, rfl, hv, -⟩ := hplaced inp hi
-    exact decode_of_isOf hc hpk' c hvs' hv (isOf_of_picks hc senv hpk' c hR (hno _) hvs hv hb ht hpk)
+    exact decode_of_isOf hc hpk' c hvs' hv (isOf_of_picks hc senv hpk' c hR hnu hvs hv hb ht hpk)
   have hassert : ∀ y ∈ oks, Holds M y.2.2.1 := by
     intro y hy
     obtain ⟨inp, hi, hu⟩ := hok y hy
@@ -718,7 +719,7 @@ theorem unrollOne_covers (hL : SortedLayout L) (S : SymState v) (shown : List (T
     by_cases hpk : Holds M (selectsT (.var b) (inp, t))
     · right
       obtain ⟨p, hpk', c, rfl, hv, hs'⟩ := hplaced inp hi
-      have hio := isOf_of_picks hc senv hpk' c hR (hno _) hvs hv hb ht hpk
+      have hio := isOf_of_picks hc senv hpk' c hR hnu hvs hv hb ht hpk
       have hdec := decode_of_isOf hc hpk' c hvs' hv hio
       have ex := step_encode chk senv hR hinv hdec ht
       have hcodes := ex.1.2 (codesFit_of_decode hdec hcf)
@@ -726,7 +727,7 @@ theorem unrollOne_covers (hL : SortedLayout L) (S : SymState v) (shown : List (T
       have hcase := ((holds_andT _ _).1 hpk).2
       have hcond := ((ex.2 hcodes hsites hcase).1).2 hstf
       have hrel := ((ex.2 hcodes hsites hcase).2.1) hcond
-      have hokH := (after_rel hR hdec hrel).1.2 hno
+      have hokH := (after_rel hR hdec hrel).2.1 hno
       have hvalid := valid_of_isOf hc hL hpk' c hvs' hv hio hs' hval hR.fresh hvt
       have hknown := known_of_isOf hc T hpk' c hvs' hv hio hs hkn
       simp only [holds_andT]
@@ -765,7 +766,7 @@ theorem unrollOne_covers (hL : SortedLayout L) (S : SymState v) (shown : List (T
         exact ⟨_, hc', rfl, hone _ rfl (by simp) (by simp)⟩
     | answer to w =>
       obtain ⟨ty, value⟩ := w
-      obtain ⟨p0, hf, hty⟩ := answer_found (hno _)
+      obtain ⟨p0, hf, hty⟩ := answer_found hnu
       have hi0 : (i != 0) = true := by
         cases i with
         | zero => rw [h0 rfl] at hf; cases hf
@@ -850,7 +851,7 @@ abbrev RunIn : State v → List (Input v) → Prop :=
 /-- A run within the slots whose inputs `Step.ShownRun` allows after `seen`, with no step faulting, is one an unrolled
 run can take. -/
 theorem runFits_shown : (seen : List IdV) → (s : State v) → (xs : List (Input v)) → RunIn L T P v hc s xs →
-    Step.ShownRun T seen s xs → Step.NoFaultRun T s xs → RunFits L T P v hc seen s xs
+    Step.ShownRun T seen s xs → Step.TakenRun T s xs → RunFits L T P v hc seen s xs
   | _, _, [], _, _, _ => trivial
   | _, _, _ :: xs, ⟨hin, hins⟩, ⟨hx, hxs⟩, hn => ⟨⟨hin.1, hin.2, hx, hn.1⟩, runFits_shown _ _ xs hins hxs hn.2⟩
 
@@ -858,7 +859,7 @@ theorem runFits_shown : (seen : List IdV) → (s : State v) → (xs : List (Inpu
 theorem runFits_of (s : State v) (xs : List (Input v)) (hin : RunIn L T P v hc s xs)
     (hA : ∀ a ∈ Step.Assumption.ofRuns, a.Holds T s xs) : RunFits L T P v hc [] s xs :=
   runFits_shown L T P v hc [] s xs hin (hA .validInputs (by simp [Step.Assumption.ofRuns]))
-    (hA .noFault (by simp [Step.Assumption.ofRuns]))
+    (hA .taken (by simp [Step.Assumption.ofRuns]))
 
 /-- The values of an unrolled run's constants, from step `i` with its selector at the constant `b`, in the model of the
 run on the inputs `xs`. -/

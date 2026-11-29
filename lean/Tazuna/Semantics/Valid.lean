@@ -92,8 +92,8 @@ theorem command_begin (hv : v.Equivariant) {s : State v} (hs : StateSupp s) (hb 
     below_fresh (ha0.mono (Nat.le_succ _))
   unfold execCommand at h
   cases had : admit x.callers x.accepts c i with
-  | cons r rs => simp [had] at h
-  | nil =>
+  | some _ => simp [had] at h
+  | none =>
     simp only [had] at h
     revert hdec h
     generalize x.decide.fn (ctx s s.records c i, ()) = d
@@ -367,9 +367,26 @@ timed response by moving the clock past the timer that would answer in time, sin
 time (timed automata block time from passing a deadline in the same way). -/
 abbrev TimelyRun : State v → List (Input v) → Prop := EachStep T fun s x => timelyAt s x = true
 
-/-- No step of the run faults. A fault is a spec bug that prove reports on its own; a search over runs leaves runs
-through one out. -/
-abbrev NoFaultRun : State v → List (Input v) → Prop := EachStep T fun s x => ∀ f, (step T v s x).outcome ≠ .fault f
+/-- The step took place: it neither faults nor is refused. -/
+def _root_.Tazuna.Ir.Outcome.taken : Outcome → Bool
+  | .refused _ | .fault _ => false
+  | _ => true
+
+theorem _root_.Tazuna.Ir.Outcome.taken_fault {o : Outcome} (h : o.taken = true) (f : Fault) : o ≠ .fault f := by
+  rintro rfl; cases h
+
+/-- The run with every refused step left out: a refused input leaves the state as it was and shows no out line, so
+the run left keeps every state and every line of the run. -/
+def dropRefused : State v → List (Input v) → List (Input v)
+  | _, [] => []
+  | s, x :: xs => match (step T v s x).outcome with
+    | .refused _ => dropRefused s xs
+    | _ => x :: dropRefused (step T v s x).state xs
+
+/-- Every step of the run takes place: none faults, none is refused. A fault is a spec bug that prove reports on its
+own, and a search over runs leaves runs through one out; a refused input leaves the state as it was and shows no out
+line, so leaving it out loses no state and no line. -/
+abbrev TakenRun : State v → List (Input v) → Prop := EachStep T fun s x => (step T v s x).outcome.taken = true
 
 /-- The ids an input carries, in the order its in line writes them: a request's caller and input, an answer's value,
 an event's value, the key of the timer a clock line names. -/
@@ -417,22 +434,22 @@ inductive Assumption where
   /-- Each clock line of a run keeps the time or moves it to no later than every waiting timer's deadline
   (`TimelyRun`). -/
   | timelyClock
-  /-- No step of a run faults (`NoFaultRun`). -/
-  | noFault
+  /-- Every step of a run takes place: none faults, none is refused (`TakenRun`). -/
+  | taken
 
 def Assumption.text : Assumption → String
   | .validInputs => "ids the service made are used only after they appeared on an out line"
   | .timelyClock => "each clock line keeps the time or moves it to no later than every waiting timer's deadline"
-  | .noFault => "no step of the run faults"
+  | .taken => "no step of the run faults or is refused"
 
 /-- What the assumption says of the run from `s` on `xs`. -/
 def Assumption.Holds : Assumption → State v → List (Input v) → Prop
   | .validInputs => ShownRun T []
   | .timelyClock => TimelyRun T
-  | .noFault => NoFaultRun T
+  | .taken => TakenRun T
 
 /-- What a search over the runs from the initial state assumes of them: search's and explore's unreached targets rest on it. -/
-def Assumption.ofRuns : List Assumption := [.validInputs, .noFault]
+def Assumption.ofRuns : List Assumption := [.validInputs, .taken]
 
 
 theorem machines_empty (P : PBij) : (ms : List (MachineV v.records v.event)) →

@@ -267,7 +267,7 @@ theorem covers_flatMap {α : Type} {A : List String} {f : α → List IdV} {l : 
 /-- The out lines of a result that faults nowhere, whose values are of wire types and whose outside ids the names
 avoid, are written. -/
 theorem outLines_ok (chk : Smt.Checked P E T v) {ns : Names} (h : ns.Ok) (answerTo : Option String) (r : Result v)
-    (hnf : ∀ f, r.outcome ≠ .fault f) (hans : ∀ w, r.outcome = .answered w → w.1 ∈ v.wireTys)
+    (hnf : r.outcome.taken = true) (hans : ∀ w, r.outcome = .answered w → w.1 ∈ v.wireTys)
     (hrej : ∀ w, r.outcome = .rejected w → w.1 ∈ v.wireTys) (hout : ∀ o ∈ r.out, o.input.1 ∈ v.wireTys)
     (hcov : Covers ns.avoid (r.shownIds T)) :
     (outLines T v ns answerTo r).1.Ok ∧ (outLines T v ns answerTo r).1.avoid = ns.avoid ∧
@@ -314,7 +314,7 @@ theorem outLines_ok (chk : Smt.Checked P E T v) {ns : Names} (h : ns.Ok) (answer
       revert hnf hans hrej hca
       cases r.outcome with
       | accepted | invalid => intros; exact ⟨h, rfl, rfl⟩
-      | fault f => intro hnf; exact absurd rfl (hnf f)
+      | refused _ | fault _ => intro hnf; cases hnf
       | answered w =>
         obtain ⟨t, x⟩ := w
         intro _ hans _ hca
@@ -354,10 +354,10 @@ theorem answerWire_ok {ns : Names} (h : ns.Ok) (o : Ty) (rj : Option Ty) (ho : o
     have := Names.enc_ok h ho x hc
     simpa [Names.answerWire] using this
 
-/-- A run's step that faults nowhere writes its out lines. -/
+/-- A run's step that takes place writes its out lines. -/
 theorem finish'_ok (chk : Smt.Checked P E T v) {run : Run v} (hinv : Inv P run.state) (hok : run.names.Ok)
     (input : Input v) (inLines : List Line) (answerTo : Option String) (k : Nat)
-    (hnf : ∀ f, (step T v run.state input).outcome ≠ .fault f)
+    (hnf : (step T v run.state input).outcome.taken = true)
     (hcov : Covers run.names.avoid ((step T v run.state input).shownIds T)) :
     ∃ run', run.finish' T v input inLines answerTo k = .ok run' ∧ run'.state = (step T v run.state input).state ∧
       run'.names.Ok ∧ run'.names.avoid = run.names.avoid := by
@@ -371,7 +371,8 @@ theorem finish'_ok (chk : Smt.Checked P E T v) {run : Run v} (hinv : Inv P run.s
   generalize step T v run.state input = r
   intro hnf hw
   cases ho : r.outcome with
-  | fault f => exact absurd ho (hnf f)
+  | fault f => rw [ho] at hnf; cases hnf
+  | refused w => rw [ho] at hnf; cases hnf
   | _ =>
     all_goals
       simp only [pure, Except.pure]
@@ -380,6 +381,7 @@ theorem finish'_ok (chk : Smt.Checked P E T v) {run : Run v} (hinv : Inv P run.s
       obtain ⟨ns, outs⟩ := q
       intro hw
       obtain ⟨outs, rfl⟩ := Option.isSome_iff_exists.1 hw.2.2
+      simp only [ho]
       exact ⟨_, rfl, rfl, hw.1, hw.2.1⟩
 
 end
@@ -409,9 +411,9 @@ theorem key_wire (j : Fin v.machines.length) : (v.machines.get j).key ∈ v.wire
   exact List.mem_cons_of_mem _ (List.mem_cons_of_mem _ (List.mem_append_right _
     (List.mem_map.2 ⟨_, List.get_mem _ _, rfl⟩)))
 
-/-- One input of a run that faults nowhere is written: its in line, its step and its out lines. -/
+/-- One input of a run that faults nowhere and is refused nowhere is written: its in line, its step and its out lines. -/
 theorem runInput_ok (chk : Smt.Checked P E T v) {run : Run v} (hinv : Inv P run.state) (hok : run.names.Ok)
-    (k : Nat) (x : Input v) (hnf : ∀ f, (step T v run.state x).outcome ≠ .fault f)
+    (k : Nat) (x : Input v) (hnf : (step T v run.state x).outcome.taken = true)
     (hcov : Covers run.names.avoid (x.ids T ++ (step T v run.state x).shownIds T)) :
     ∃ run', run.input T v k x = .ok run' ∧ run'.state = (step T v run.state x).state ∧ run'.names.Ok ∧
       run'.names.avoid = run.names.avoid := by
@@ -419,7 +421,7 @@ theorem runInput_ok (chk : Smt.Checked P E T v) {run : Run v} (hinv : Inv P run.
   -- A request: its caller and input are written, then the step.
   have request : ∀ (name : String) (caller : v.caller.den0) (value : WireVal), value.1 ∈ v.wireTys →
       Covers run.names.avoid (idsOf T v.caller caller ++ idsOf T value.1 value.2) →
-      ∀ inp : Input v, (∀ f, (step T v run.state inp).outcome ≠ .fault f) →
+      ∀ inp : Input v, (step T v run.state inp).outcome.taken = true →
       Covers run.names.avoid ((step T v run.state inp).shownIds T) →
       ∃ run', Run.input.request T v run k name inp caller value = .ok run' ∧
         run'.state = (step T v run.state inp).state ∧ run'.names.Ok ∧ run'.names.avoid = run.names.avoid := by
@@ -454,16 +456,16 @@ theorem runInput_ok (chk : Smt.Checked P E T v) {run : Run v} (hinv : Inv P run.
     dsimp only
     cases hp : run.state.pending.find? (·.id == to) with
     | none =>
-      have : (step T v run.state (.answer to ⟨ty, value⟩)).outcome = .fault .answerUnmatched := by
+      have : (step T v run.state (.answer to ⟨ty, value⟩)).outcome = .refused .unmatched := by
         simp [step, hp]
-      exact absurd this (hnf _)
+      rw [this] at hnf; cases hnf
     | some p =>
       dsimp only
       cases hty : Ty.same ty (answerTy p.request.output p.request.rejection) with
       | none =>
-        have : (step T v run.state (.answer to ⟨ty, value⟩)).outcome = .fault .answerUnmatched := by
+        have : (step T v run.state (.answer to ⟨ty, value⟩)).outcome = .refused .unmatched := by
           simp [step, hp, hty]
-        exact absurd this (hnf _)
+        rw [this] at hnf; cases hnf
       | some e =>
         obtain ⟨e⟩ := e
         subst e
@@ -525,7 +527,7 @@ variable {T : List TypeDecl} {v : ServiceV} {P : List AnySite} {E : List AnyEffe
 theorem foldInputs_ok (chk : Smt.Checked P E T v) : (xs : List (Input v)) → (w : Run v) → (k : Nat) →
     Inv P w.state → w.names.Ok →
     Covers w.names.avoid (xs.flatMap (·.ids T) ++ (Tazuna.Ir.run T v w.state xs).2.flatMap (·.shownIds T)) →
-    NoFaultRun T w.state xs →
+    TakenRun T w.state xs →
     ∃ r, xs.foldlM (fun (run, k) x => do pure (← run.input T v (k + 1) x, k + 1)) (w, k) = .ok r
   | [], w, k, _, _, _, _ => ⟨(w, k), rfl⟩
   | x :: xs, w, k, hinv, hok, hcov, ⟨hnf, hrest⟩ => by
@@ -556,9 +558,9 @@ theorem contains_outside {l : List IdV} {s : Str} (h : IdV.named s ∈ l) :
     (l.filterMap fun | .named s => some s.1 | .fresh .. => none).contains s.1 = true :=
   List.elem_iff.2 (List.mem_filterMap.2 ⟨_, h, rfl⟩)
 
-/-- A run from the initial state that faults nowhere writes a trace: check's facts make every value it writes have a
+/-- A run from the initial state whose every step takes place writes a trace: check's facts make every value it writes have a
 wire form, and its names avoid every outside name it writes. -/
-theorem traceOf_ok (chk : Smt.Checked P E T v) {xs : List (Input v)} (hnf : NoFaultRun T (State.init v) xs) :
+theorem traceOf_ok (chk : Smt.Checked P E T v) {xs : List (Input v)} (hnf : TakenRun T (State.init v) xs) :
     ∃ tr, traceOf T v xs = .ok tr := by
   obtain ⟨r, hr⟩ := foldInputs_ok chk xs { state := State.init v, names := { avoid := outsideNames T (State.init v) xs } }
     0 init_inv (Names.ok_avoid _) (fun s hs => contains_outside hs) hnf

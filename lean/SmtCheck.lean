@@ -717,7 +717,7 @@ def clockCase (solver : Solver) (name : String) (goal : List Term) : IO Bool := 
       | some s, some x@(.clock time _), some pend', some (.int n') =>
         let r := step prelude eventSvc s x
         let ok := match (M.vars 5).toBool, (M.vars 8).toBool, brokenIn M [(.var 7, .var 6)], r.outcome with
-          | false, _, _, .invalid ["time moves forward"] => r.state.now == s.now
+          | false, _, _, .refused .clockBackwards => r.state.now == s.now
           | true, true, n :: ns, .fault (.invariant bs) => bs == (n :: ns).map (InvariantRule.mk none) &&
               r.state.now == s.now
           | true, true, [], .accepted => r.state.now == time && sameAs L recordsT rfl r.state.records (vs.lookup 0) &&
@@ -816,8 +816,8 @@ def commandCase (solver : Solver) (name : String) (goal : List Term) : IO Bool :
         let one (n h : Nat) := brokenIn M [(.var n, .var h)]
         let ok := r.state.fresh == s.fresh + 1 && match (M.vars 6).toBool, one 8 7, (M.vars 9).toBool, one 13 12,
             one 16 15, r.outcome with
-          | false, _, _, _, _, .invalid ["callers"] => true
-          | true, n :: ns, _, _, _, .invalid ms => n :: ns == ms
+          | false, _, _, _, _, .invalid .callers => true
+          | true, n :: ns, _, _, _, .invalid (.rules ms) => n :: ns == ms
           | true, [], false, _, _, .rejected ⟨t, j⟩ =>
             match Ty.same t .str with
             | some ⟨h⟩ => sameAs L .str rfl (h ▸ j) (vs.lookup 10)
@@ -1127,11 +1127,11 @@ def answerAgrees (vs : List (Nat × Val)) (unmatched : Bool) : Bool :=
   match (SymState.vars 0).decode M L (v := pendingSvc) prelude pendingShapes, natOf (M.vars 5), intOf (M.vars 6) with
   | some s, some to, some value =>
     let r := step prelude pendingSvc s (.answer to ⟨.int, value⟩)
-    if unmatched then r.outcome.summary == "fault answerUnmatched" && r.state.pending.length == s.pending.length
+    if unmatched then r.outcome.summary == "refused unmatched" && r.state.pending.length == s.pending.length
     else
       let one (n h : Nat) := brokenIn M [(.var n, .var h)]
       match one 9 8, one 13 12, r.outcome with
-      | n :: _, _, .invalid [n'] => n == n' && r.state.pending.length == s.pending.length
+      | n :: _, _, .refused (.answerBreaks [n']) => n == n' && r.state.pending.length == s.pending.length
       | [], n :: ns, .fault (.invariant bs) => bs == (n :: ns).map (InvariantRule.mk none)
       | [], [], .accepted =>
         let pendingAfter := decodePending L pendingShapes (M.vars 14)
@@ -2229,7 +2229,7 @@ def clockFireCheck (solver : Solver) : IO Bool := do
       | some s =>
         let r := step prelude clockFireSvc s (ring 90 3)
         if (o.found.denote M).toBool then ok ← fail "the script finds a timer not yet due"
-        if r.outcome.summary != "invalid [the timer is due]" then ok ← fail s!"at 90 the step says {r.outcome.summary}"
+        if r.outcome.summary != "refused timerNotDue" then ok ← fail s!"at 90 the step says {r.outcome.summary}"
       | none => ok ← fail "the model does not decode"
     | a => ok ← fail s!"not due: {repr a}"
   return ok

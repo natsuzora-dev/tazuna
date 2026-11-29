@@ -362,7 +362,7 @@ theorem noModel_cubes (chk : Checked P E T v) (senv : StepEnv L (shapes v)) (hL 
     obtain ⟨hinYs, hinX⟩ := eachStep_last ys _ hin
     have hshown : Step.ShownRun T [] (Step.State.init v) (ys ++ [x]) := has .validInputs (by simp [Step.Assumption.ofRuns])
     obtain ⟨hvalidYs, -⟩ := eachStep_last ys _ hshown.valid
-    obtain ⟨-, hnoX⟩ := eachStep_last ys _ (has .noFault (by simp [Step.Assumption.ofRuns]))
+    obtain ⟨-, hnoX⟩ := eachStep_last ys _ (has .taken (by simp [Step.Assumption.ofRuns]))
     have hasks' := fun inp hm => (hasks inp hm).imp fun _ h => h.1
     have hW := within_runIn chk he senv hasks' hinit h0 ys hvalidYs hinYs
     have hord : ∀ m ∈ v.machines, m.key.ordered T = true := fun m hm => (chk.keys m hm).2
@@ -373,7 +373,7 @@ theorem noModel_cubes (chk : Checked P E T v) (senv : StepEnv L (shapes v)) (hL 
     · obtain ⟨a, ha, hshow⟩ := hasks inp hmem
       have hpk : inp.pick = k := (SymInput.pick_of_decode hxd).trans hxk
       refine step_unshown chk senv ha (fun q hq => ?_) hS (run_inv T chk.reach _ Step.init_inv ys) hsupp hkeys
-        (Tazuna.Ir.run_invariants T _ ys hinit) hxd hcase (.inr hinX.2) hnoX hhit
+        (Tazuna.Ir.run_invariants T _ ys hinit) hxd hcase (.inr hinX.2) (Outcome.taken_fault hnoX) hhit
       have hq' := hq
       simp only [showsAsk] at hq'
       split at hq'
@@ -385,7 +385,7 @@ theorem noModel_cubes (chk : Checked P E T v) (senv : StepEnv L (shapes v)) (hL 
       · cases hq'
     · obtain ⟨i, c, y, rfl⟩ := hq
       exact query_unshown hg _ i c y hhit
-    · exact hnoX _ hf
+    · rw [hf] at hnoX; cases hnoX
   | @split ps hp _ ih =>
     intro hx
     have hj : 0 < d - ps.length := by omega

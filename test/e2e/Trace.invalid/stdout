@@ -1,2 +1,4 @@
-{"kind":"Trace.invalid","line":4,"message":"the request is at 5, but a clock line brought time only to 10","trace":"traces/basic.jsonl"}
+{"kind":"Trace.invalid","line":19,"message":"the answer names r-9, whose request has its answer already","trace":"traces/answered-twice.jsonl"}
+{"kind":"Trace.invalid","line":3,"message":"the clock line moves time back","trace":"traces/basic.jsonl"}
+{"kind":"Trace.invalid","line":19,"message":"the clock line names a timer that is not due at its time","trace":"traces/timer-not-due.jsonl"}
 {"kind":"Trace.invalid","line":2,"message":"the string \"𰀀\" holds a code point above U+2FFFF, outside tazuna's strings","trace":"traces/wide.jsonl"}

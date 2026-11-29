@@ -305,7 +305,7 @@ pub fn request_command(
   panic as \"tazuna's built-ins run only in the engine\"
 }
 
-/// An effect: the request to an external's query, and the events its answer becomes. An answer that breaks the query's `ensures` is Invalid.
+/// An effect: the request to an external's query, and the events its answer becomes. An answer that breaks the query's `ensures` is refused, and the request stays pending.
 pub fn request_query(
   query _query: ExternalQuery(input, output),
   input _input: input,
@@ -421,7 +421,7 @@ pub fn step_wait(for _duration: Duration) -> Step(records, event, caller) {
   panic as \"tazuna's built-ins run only in the engine\"
 }
 
-/// A step: the timer of the machine's instance whose key is `key` fires, at the scenario's time, where it is due then.
+/// A step: the timer of the machine's instance whose key is `key` fires, at the scenario's time. A timer not due then makes the step `Test.badStep`.
 pub fn step_timer(
   machine _machine: Machine(records, event),
   key _key: key,

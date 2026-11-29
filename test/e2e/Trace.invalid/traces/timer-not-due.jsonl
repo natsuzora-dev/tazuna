@@ -6,7 +6,7 @@
 {"caller":{"tag":"User"},"id":"2","in":"request","input":null,"name":"total","time":0}
 {"out":"answer","outcome":"answered","output":5,"time":0,"to":"2"}
 {"caller":{"tag":"User"},"id":"3","in":"request","input":0,"name":"add","time":0}
-{"out":"answer","outcome":"invalid","rules":["positive"],"time":0,"to":"3"}
+{"cause":"rules","out":"answer","outcome":"invalid","rules":["positive"],"time":0,"to":"3"}
 {"caller":{"tag":"User"},"id":"4","in":"request","input":1,"name":"add","time":0}
 {"out":"answer","outcome":"accepted","time":0,"to":"4"}
 {"out":"event","time":0,"value":{"amount":1,"tag":"Added"}}
@@ -16,4 +16,4 @@
 {"external":"mail","id":"r-9","input":6,"name":"send","out":"request","time":10}
 {"in":"answer","ok":null,"time":10,"to":"r-9"}
 {"out":"event","time":10,"value":{"tag":"Pinged"}}
-{"in":"answer","ok":null,"time":10,"to":"r-9"}
+{"in":"clock","key":0,"machine":"watch","time":10}

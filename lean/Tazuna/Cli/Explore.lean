@@ -54,7 +54,7 @@ def pairTrace (chk : Smt.Checked P E T v) (a b : InputKind) (ys : List (Input v)
   let tr ← foundTrace chk (ys ++ [x, y])
   let s := (run T v (State.init v) ys).1
   let r := step T v s x
-  if NoFaultRun T (State.init v) (ys ++ [x, y]) ∧ inputKind T v s x = some a ∧ r.outcome.isAccepted = true ∧
+  if TakenRun T (State.init v) (ys ++ [x, y]) ∧ inputKind T v s x = some a ∧ r.outcome.isAccepted = true ∧
       inputKind T v r.state y = some b then .ok tr
   else .error "does not take the pair's kinds in a row"
 
@@ -63,7 +63,7 @@ and its run from the initial state faults nowhere and ends with an accepted inpu
 an input of its second. -/
 theorem pair_trace {chk : Smt.Checked P E T v} (hv : v.Equivariant) {a b : InputKind} {ys : List (Input v)}
     {x y : Input v} {tr : TraceFile} (h : pairTrace chk a b ys x y = .ok tr) :
-    Reads T v (State.init v) {} tr.numbered ∧ NoFaultRun T (State.init v) (ys ++ [x, y]) ∧
+    Reads T v (State.init v) {} tr.numbered ∧ TakenRun T (State.init v) (ys ++ [x, y]) ∧
       inputKind T v (run T v (State.init v) ys).1 x = some a ∧
       (step T v (run T v (State.init v) ys).1 x).outcome.isAccepted = true ∧
       inputKind T v (step T v (run T v (State.init v) ys).1 x).state y = some b := by
@@ -214,7 +214,7 @@ def exploreStage (cm : CheckedModel) (name dir : String) (opts : Options) (deadl
         | .ok (.error m) | .error m => return ← stop s!"service {v.name}, {g.text}: the run explore found {m}"
       | none =>
         printLine (.explore .notViolated) (common g.text ++ [("scope", Json.mkObj scope),
-          ("assumes", Json.arr #[Json.str Assumption.validInputs.text, Json.str "no step before the last faults"])])
+          ("assumes", Json.arr #[Json.str Assumption.validInputs.text, Json.str "no step before the last faults or is refused"])])
         if pass g.text (p.fault v.name g) g.byFault then left := left.push (v.name ++ "/" ++ g.text)
         else unwriteTrace dir file
     for (resp, j) in rs do
@@ -231,7 +231,7 @@ def exploreStage (cm : CheckedModel) (name dir : String) (opts : Options) (deadl
       | none =>
         unwriteTrace dir file
         printLine (.explore .notViolated) (common text ++ [("scope", Json.mkObj scope),
-          assumes [.validInputs, .noFault, .timelyClock]])
+          assumes [.validInputs, .taken, .timelyClock]])
     for (a, b) in ps do
       let file := pairFile v.name a b
       let kinds := common (pairText (a, b)) ++ [("first", Json.str a.text), ("second", Json.str b.text)]
