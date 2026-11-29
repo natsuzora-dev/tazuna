@@ -291,12 +291,14 @@ theorem pair_decode (hL : SortedLayout L) (senv : StepEnv L (shapes v)) {k1 k2 :
   obtain ⟨names, -, hq⟩ := bind_ok.1 hq
   obtain ⟨w1, hw1, hq⟩ := bind_ok.1 hq
   obtain ⟨w2, hw2, hq⟩ := bind_ok.1 hq
+  obtain ⟨n1, -, hq⟩ := bind_ok.1 hq
+  obtain ⟨n2, -, hq⟩ := bind_ok.1 hq
   obtain ⟨vars, -, hq⟩ := bind_ok.1 hq
   obtain ⟨dts, -, hq⟩ := bind_ok.1 hq
   cases pure_ok.1 hq
   have htys : q.tys = pairQTys v := by rcases hqm with rfl | rfl <;> rfl
   have hcx : q.context = [wf, below, names] ++ [Term.is senv.dE (L.ownCtor v.event k1) (.var (pairVar v)),
-      .is senv.dE (L.ownCtor v.event k2) (.var (pairVar v + 1))] ++ [w1, w2] ++
+      .is senv.dE (L.ownCtor v.event k2) (.var (pairVar v + 1))] ++ [w1, w2, n1, n2] ++
       (if ownFound P L v.event k1 && ownFound P L v.event k2 then [] else [Term.bool false]) := by
     rcases hqm with rfl | rfl <;> rfl
   rw [hcx] at hctx

@@ -307,7 +307,6 @@ def pairViolated (T : List TypeDecl) (a0 : Acc v) (e1 e2 : OwnEffectV v.event) :
   let r := pairOrders T a0 e1 e2
   match r, r.impossible with
   | _, some why => .error why
-  | .sameSwapped, none => .ok ["the orders differ as the question compares them, and end the same only with the pair's two counters swapped: an effect holds an id made after its step"]
   | _, none =>
     let keptOnly := match runOwn T a0 e1 >>= (runOwn T · e2), canonPair T a0 e1 e2 with
       | .ok A, .ok C => sameDataUpToPair a0.state.fresh a0.state.nextId A C

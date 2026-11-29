@@ -88,10 +88,9 @@ inductive PairOrders where
   | faultsInOneOrder
   /-- Both end, and differ under both counter renamings. -/
   | differ
-  /-- `A` ends as `C` once the pair's two counters are swapped, but not as `D`: an effect holds a name made from one of
-  the pair's counters, which no waiting effect holds, so `D` is no renaming of `C`. -/
-  | sameSwapped
-  /-- `A` ends as `C` or as `D` with every counter kept, as the question compares them. -/
+  /-- `A` ends as `C` under one of the counter renamings, or as `D`: the question compares `A` with `C` and with `D`,
+  which is `C` with the counters swapped where the effects hold only names made before their step, as the question
+  assumes. -/
   | sameAsAsked
   | firstFaults
   | secondFaultsInBoth
@@ -113,13 +112,11 @@ def pairOrders (T : List TypeDecl) (a0 : Step.Acc v) (e1 e2 : OwnEffectV v.event
       let asD := match Step.runOwn T a0 e2 >>= (Step.runOwn T · e1) with
         | .ok D => pairTerm id n0 D == pairTerm id n0 A
         | .error _ => false
-      if pairTerm id n0 C == pairTerm id n0 A || asD then .sameAsAsked
-      else if sameUpToPair a0.state.fresh n0 A C then .sameSwapped
-      else .differ
+      if sameUpToPair a0.state.fresh n0 A C || asD then .sameAsAsked else .differ
 
 /-- What no counterexample of a pair's target question gives, as an engine bug's words. -/
 def PairOrders.impossible : PairOrders → Option String
-  | .disabled | .faultsInOneOrder | .differ | .sameSwapped => none
+  | .disabled | .faultsInOneOrder | .differ => none
   | .sameAsAsked => some "ends the same in both orders as its question compares them, which its question rules out"
   | .firstFaults => some "faults in its first step"
   | .secondFaultsInBoth => some "has the second step fault in both orders"
@@ -128,7 +125,7 @@ def PairOrders.impossible : PairOrders → Option String
 /-- Whether the orders show that the pair does not commute (`pair_violates`). -/
 def PairOrders.violated : PairOrders → Bool
   | .disabled | .faultsInOneOrder | .differ => true
-  | .sameSwapped | .sameAsAsked | .firstFaults | .secondFaultsInBoth | .bothFault => false
+  | .sameAsAsked | .firstFaults | .secondFaultsInBoth | .bothFault => false
 
 section Complete
 
@@ -321,7 +318,6 @@ theorem pair_violates (T : List TypeDecl) {a0 : Step.Acc v} {e1 e2 : OwnEffectV 
       (hc1 c rfl).elim id fun h => h.1.elim
     have hf : A.state.fresh = a0.state.fresh + 2 := by
       rw [runOwn_fresh T h3, runOwn_fresh T h1]
-    simp only [same_meets hs hf, ite_true] at hr
-    split at hr <;> split at hr <;> simp [PairOrders.violated] at hr
+    simp [same_meets hs hf, PairOrders.violated] at hr
 
 end Tazuna.Smt

@@ -797,4 +797,14 @@ theorem Fun.Rel.fn {t : Ty} {f g : Fun t} (h : Fun.Rel R f g) : Ty.rel0 R t f.fn
   obtain ⟨env', rfl, he⟩ := h
   exact Ty.rel0_down f.ht (Expr.eval_rel f.defs (Defs.eval_rel f.defs) f.body ((Ty.relsV_up f.Γ f.hΓ f.env env').2 he))
 
+/-- A kept function related to itself has its captured values related to themselves. -/
+theorem Fun.Rel.self_env {t : Ty} {f : Fun t} (h : Fun.Rel R f f) : Ty.rel0 R (.tuple f.Γ) f.env f.env := by
+  obtain ⟨env', he, hr⟩ := h
+  obtain ⟨site, G, defs, Γ, env, hΓ, ht, body⟩ := f
+  have e : env = env' := by
+    simp only [Fun.mk.injEq, heq_eq_eq, true_and] at he
+    exact he.1
+  subst e
+  exact hr
+
 end Tazuna.Ir

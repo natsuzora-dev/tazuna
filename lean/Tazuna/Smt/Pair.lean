@@ -50,6 +50,11 @@ its caller, its input and its `on_answer`'s captured values, so a model's effect
 def ownWf (L : Layout) (e : Ty) (dE : Nat) (k : OwnPlace L e) (z : Term) : Option Term :=
   ((L.ownsOf e)[k].fields.zipIdx.mapM fun (t, j) => wfT L t (.sel dE (L.ownCtor e k) j z)).map allT
 
+/-- The fields of the own kind `k`'s variant of the effect at `z` hold only names below `n`: its input and its
+`on_answer`'s captured values, as a waiting effect's do (`Step.Supp`). -/
+def ownNames (L : Layout) (e : Ty) (dE : Nat) (k : OwnPlace L e) (n z : Term) : Option Term :=
+  ((L.ownsOf e)[k].fields.zipIdx.mapM fun (t, j) => namesT L n t (.sel dE (L.ownCtor e k) j z)).map allT
+
 /-- The type of an own kind's `on_answer`: it takes the command's result or the query's output. -/
 def OwnKey.answerFn (e : Ty) : OwnKey → Ty
   | .command _ _ _ _ rj _ => Ty.fn [Ty.result Ty.nil rj] (.list e)
@@ -192,7 +197,7 @@ def ownPat (k : OwnPlace L v.event) (n : Nat) : List Term :=
   else []
 
 /-- A pair's two questions, over a well-formed state whose names are below its counter and pending ids below its next
-id, and well-formed effects of the two kinds: the bound question, whether the codes' condition or a step reached leaves the
+id, and well-formed effects of the two kinds whose names are below the counter too: the bound question, whether the codes' condition or a step reached leaves the
 slots; and the target question, whether the two orders do not commute where everything fits and each effect has an
 input its site sends (`ownPat`). A pair with a kind the
 program never builds (`ownFound`) asserts false: no effect of it exists, so both questions are unsat and no model of
@@ -207,11 +212,13 @@ def pairQuestions (k1 k2 : OwnPlace L v.event) : Except Refusal (TypedScript × 
   let tests := [Term.is senv.dE (L.ownCtor v.event k1) (.var n), .is senv.dE (L.ownCtor v.event k2) (.var (n + 1))]
   let w1 ← need (lacksDatas (L.ownsOf v.event)[k1].fields) (ownWf L v.event senv.dE k1 (.var n))
   let w2 ← need (lacksDatas (L.ownsOf v.event)[k2].fields) (ownWf L v.event senv.dE k2 (.var (n + 1)))
+  let n1 ← need (lacksDatas (L.ownsOf v.event)[k1].fields) (ownNames L v.event senv.dE k1 S.fresh (.var n))
+  let n2 ← need (lacksDatas (L.ownsOf v.event)[k2].fields) (ownNames L v.event senv.dE k2 S.fresh (.var (n + 1)))
   let vars ← (pairQTys v).mapM fun ty => need (lacks ty) (L.srt? ty)
   let dts ← need (.layout (.type v.records)) L.datatypes?
   let found := if ownFound P L v.event k1 && ownFound P L v.event k2 then [] else [Term.bool false]
   let script (asserts : List Term) : TypedScript :=
-    ⟨dts, pairQTys v, vars, [wf, below, names] ++ tests ++ [w1, w2] ++ found, asserts⟩
+    ⟨dts, pairQTys v, vars, [wf, below, names] ++ tests ++ [w1, w2, n1, n2] ++ found, asserts⟩
   pure (script [.or (.not o.codes) (.not o.cond)],
     script ([o.codes, o.cond, o.viol] ++ ownPat L P v senv k1 n ++ ownPat L P v senv k2 (n + 1)))
 
@@ -381,6 +388,70 @@ theorem ownWf_holds (hL : SortedLayout L) {d n : Nat} (hd : L.find? (.dsl .effec
       simp [Term.denote, hz, hzj, Layout.ownCtor]
     obtain ⟨y', hy', -⟩ := decode_of_relV htc (relD_up t (Ty.isData_of_comparable t htc) y z hy)
     exact wfT_of_decodeV hcj (by rw [hden]; exact hy')
+
+/-- The fields of an own kind's variant that codes an own effect related to itself by `P` code data related to itself
+by `P`. -/
+theorem ownFields_self {e : Ty} {key : OwnKey} {x : OwnEffectV e} {vals : List Val} {P : PBij}
+    (hh : key.Holds L x.effect vals) (hb : OwnEffectV.Rel P x x) :
+    Forall2 (fun t z => ∃ y, RelD L t y z ∧ Ty.rel0 P t y y) key.fields vals := by
+  cases key with
+  | command e' name c i j a =>
+    cases x with
+    | query => exact hh.elim
+    | command name' c' i' j' value onAnswer =>
+      have hself : Ty.rel0 P i' value value ∧ Fun.Rel P onAnswer onAnswer := by
+        cases hb with | command _ _ _ _ h1 h2 => exact ⟨h1, h2⟩
+      obtain ⟨-, rfl, rfl, -, -, hΓ, vi, va, rfl, hi, hcap⟩ := hh
+      have hv : ∃ y, RelD L (.tuple onAnswer.Γ) y va ∧ Ty.rel0 P (.tuple onAnswer.Γ) y y :=
+        ⟨_, hcap, hself.2.self_env⟩
+      rw [hΓ] at hv
+      exact ⟨⟨_, hi, hself.1⟩, hv, trivial⟩
+  | query e' name c i o a =>
+    cases x with
+    | command => exact hh.elim
+    | query name' c' i' o' value onAnswer =>
+      have hself : Ty.rel0 P i' value value ∧ Fun.Rel P onAnswer onAnswer := by
+        cases hb with | query _ _ _ _ h1 h2 => exact ⟨h1, h2⟩
+      obtain ⟨-, rfl, rfl, -, -, hΓ, vi, va, rfl, hi, hcap⟩ := hh
+      have hv : ∃ y, RelD L (.tuple onAnswer.Γ) y va ∧ Ty.rel0 P (.tuple onAnswer.Γ) y y :=
+        ⟨_, hcap, hself.2.self_env⟩
+      rw [hΓ] at hv
+      exact ⟨⟨_, hi, hself.1⟩, hv, trivial⟩
+
+/-- A model's value of an own kind's variant that codes an own effect whose names are below `N` makes the effect's
+names term (`ownNames`) hold. -/
+theorem ownNames_holds (hL : SortedLayout L) {d n : Nat} (hd : L.find? (.dsl .effect [v.event]) = some (d, n))
+    {k : OwnPlace L v.event} {x : OwnEffectV v.event} {i : Nat} (hx : RelV L (.dsl .effect [v.event]) x.effect (M.vars i))
+    (ht : Holds M (.is d (L.ownCtor v.event k) (.var i))) {N : Nat} {nt : Term} (hN : nt.denote M = .int (N : Int))
+    (hb : OwnEffectV.Rel (PBij.below N) x x) {c : Term} (hw : ownNames L v.event d k nt (.var i) = some c) :
+    Holds M c := by
+  obtain ⟨d', n', hd', hr⟩ := hx
+  rw [hd] at hd'
+  cases hd'
+  rcases hr with ⟨k0, key, vals, hk0, hz, -⟩ | ⟨k0, key, vals, hk0, hz, hh⟩
+  · have hlt : k0 < (L.effectsOf v.event).length := (List.getElem?_eq_some_iff.1 hk0).1
+    simp [Holds, Term.denote, hz, Val.toBool, Layout.ownCtor] at ht
+    omega
+  · have hk : k0 = k.val := by
+      simp [Holds, Term.denote, hz, Val.toBool, Layout.ownCtor] at ht
+      omega
+    subst hk
+    have hkey : (L.ownsOf v.event)[k] = key := by
+      rw [List.getElem?_eq_getElem k.isLt] at hk0; exact Option.some.inj hk0
+    have hcmp := hL.ownsComparable (hkey ▸ List.getElem_mem k.isLt)
+    unfold ownNames at hw
+    rw [hkey] at hw
+    obtain ⟨cs, hcs, rfl⟩ := map_some.1 hw
+    rw [holds_allT]
+    intro c' hc'
+    obtain ⟨⟨t, j⟩, hmem, hcj⟩ := forall2_mem_left (mapM_forall2 (E := fun c q => namesT L nt q.1
+      (.sel d (L.ownCtor v.event k) q.2 (.var i)) = some c) (fun _ _ h => h) _ _ hcs) c' hc'
+    have hj : key.fields[j]? = some t := List.mem_zipIdx_iff_getElem?.1 hmem
+    obtain ⟨z, hzj, y, hy, hyy⟩ := forall2_getElem? (ownFields_self hh hb) hj
+    have htc : t.comparable = true := hcmp t (List.mem_of_getElem? hj)
+    have hden : (Term.sel d (L.ownCtor v.event k) j (.var i)).denote M = z := by
+      simp [Term.denote, hz, hzj, Layout.ownCtor]
+    exact (names_rel0 hN htc hcj (by rw [hden]; exact relD_up t (Ty.isData_of_comparable t htc) y z hy)).2 hyy
 
 /-- An effect that reaches `P` and is coded at an own kind's variant has a kind the program builds. -/
 theorem ownFound_of_reach {P : List AnySite} {d n : Nat} (hd : L.find? (.dsl .effect [v.event]) = some (d, n))
@@ -958,7 +1029,8 @@ theorem pair_unfold {P : List AnySite} {E : List AnyEffectSite} (chk : Checked P
     (hsel : LayoutSorted L (pairQTys v) M) {s : State v}
     (hS : (SymState.vars (v := v) 0).decode M L T (shapes v) = some s)
     (hbelow : ∀ p ∈ s.pending, p.id < s.nextId) (hsupp : Step.StateSupp s)
-    {x1 x2 : OwnEffectV v.event} (hx1 : RelV L (.dsl .effect [v.event]) x1.effect (M.vars (pairVar v)))
+    {x1 x2 : OwnEffectV v.event} (hb1 : OwnEffectV.Rel (PBij.below s.fresh) x1 x1)
+    (hb2 : OwnEffectV.Rel (PBij.below s.fresh) x2 x2) (hx1 : RelV L (.dsl .effect [v.event]) x1.effect (M.vars (pairVar v)))
     (hx2 : RelV L (.dsl .effect [v.event]) x2.effect (M.vars (pairVar v + 1)))
     (ht1 : Holds M (.is senv.dE (L.ownCtor v.event k1) (.var (pairVar v))))
     (ht2 : Holds M (.is senv.dE (L.ownCtor v.event k2) (.var (pairVar v + 1))))
@@ -974,6 +1046,8 @@ theorem pair_unfold {P : List AnySite} {E : List AnyEffectSite} (chk : Checked P
   obtain ⟨names, hnames, hq⟩ := bind_ok.1 hq
   obtain ⟨w1, hw1, hq⟩ := bind_ok.1 hq
   obtain ⟨w2, hw2, hq⟩ := bind_ok.1 hq
+  obtain ⟨n1, hn1, hq⟩ := bind_ok.1 hq
+  obtain ⟨n2, hn2, hq⟩ := bind_ok.1 hq
   obtain ⟨vars, hvars, hq⟩ := bind_ok.1 hq
   obtain ⟨dts, hdts, hq⟩ := bind_ok.1 hq
   cases pure_ok.1 hq
@@ -982,11 +1056,11 @@ theorem pair_unfold {P : List AnySite} {E : List AnyEffectSite} (chk : Checked P
   have hf1 := ownFound_of_reach senv.hE hx1 ht1 hreach1
   have hf2 := ownFound_of_reach senv.hE hx2 ht2 hreach2
   have hpre : ∀ a ∈ [wf, below, names] ++ [Term.is senv.dE (L.ownCtor v.event k1) (.var (pairVar v)),
-      .is senv.dE (L.ownCtor v.event k2) (.var (pairVar v + 1))] ++ [w1, w2] ++
+      .is senv.dE (L.ownCtor v.event k2) (.var (pairVar v + 1))] ++ [w1, w2, n1, n2] ++
       (if ownFound P L v.event k1 && ownFound P L v.event k2 then [] else [Term.bool false]), Holds M a := by
     simp only [hf1, hf2, Bool.and_self, ite_true, List.append_nil, List.cons_append, List.nil_append, List.mem_cons,
       List.not_mem_nil, or_false]
-    rintro a (rfl | rfl | rfl | rfl | rfl | rfl | rfl)
+    rintro a (rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl)
     · exact wf_of_decodeState (need_ok.1 hwf) hS
     · exact (pendingBelow_iff hR.pending hR.nextId hbl).2 hbelow
     · exact stateSupp_names hR hsupp chk.recordsComparable chk.machinesComparable (need_ok.1 hnames)
@@ -994,6 +1068,8 @@ theorem pair_unfold {P : List AnySite} {E : List AnyEffectSite} (chk : Checked P
     · exact ht2
     · exact ownWf_holds hL senv.hE hx1 ht1 (need_ok.1 hw1)
     · exact ownWf_holds hL senv.hE hx2 ht2 (need_ok.1 hw2)
+    · exact ownNames_holds hL senv.hE hx1 ht1 hR.fresh hb1 (need_ok.1 hn1)
+    · exact ownNames_holds hL senv.hE hx2 ht2 hR.fresh hb2 (need_ok.1 hn2)
   refine ⟨o, ho, fun hbq => ?_, fun htq hp1 hp2 hc hd hv => ?_⟩
   · obtain ⟨a, ha, hna⟩ := hbq.noModel M hM hW
     rcases List.mem_append.1 ha with ha | ha
@@ -1091,7 +1167,8 @@ theorem pair_sound {P : List AnySite} {E : List AnyEffectSite} (chk : Checked P 
     simpa only [Holds, Term.denote, hvars ws _ (show pairVar v < pairVar v + 2 by omega)] using ht1
   have ht2w : ∀ ws, Holds (Mw ws) (.is senv.dE (L.ownCtor v.event k2) (.var (pairVar v + 1))) := fun ws => by
     simpa only [Holds, Term.denote, hvars ws _ (show pairVar v + 1 < pairVar v + 2 by omega)] using ht2
-  have hunfold := fun ws => pair_unfold chk hL senv hq (hM ws) (hsel ws) (hS ws) hbelow hsupp (hx1w ws) (hx2w ws)
+  have hunfold := fun ws => pair_unfold chk hL senv hq (hM ws) (hsel ws) (hS ws) hbelow hsupp
+    (hb1 _ (PBij.below_fixes _)) (hb2 _ (PBij.below_fixes _)) (hx1w ws) (hx2w ws)
     (ht1w ws) (ht2w ws) hreach1 hreach2
   obtain ⟨o, ho, -, -⟩ := hunfold fun _ => 0
   obtain ⟨hlen, hlt⟩ := encodePair_bags ho

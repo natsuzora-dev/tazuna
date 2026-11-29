@@ -1000,6 +1000,14 @@ theorem pairQuestions_ofService (k1 k2 : OwnPlace (Layout.ofService c.program.de
       simp only [ownWf, Option.isSome_map]
       exact mapM_some_of fun x hx => wfT_isSome x.1 (hown k x.1 (List.fst_mem_of_mem_zipIdx hx))
         (hf x.1 (List.fst_mem_of_mem_zipIdx hx)).1 (hf x.1 (List.fst_mem_of_mem_zipIdx hx)).2 _
+  have hnm : ∀ (k : OwnPlace (Layout.ofService c.program.defs v bnd) v.event) n z,
+      Sound (fun a => ownNames (Layout.ofService c.program.defs v bnd) v.event senv.dE k n z = some a)
+        (need (lacksDatas ((Layout.ofService c.program.defs v bnd).ownsOf v.event)[k].fields)
+          (ownNames (Layout.ofService c.program.defs v bnd) v.event senv.dE k n z)) := fun k n z =>
+    sound_lacksDatas_of fun hf => by
+      simp only [ownNames, Option.isSome_map]
+      exact mapM_some_of fun x hx => namesT_isSome n x.1 (hown k x.1 (List.fst_mem_of_mem_zipIdx hx))
+        (hf x.1 (List.fst_mem_of_mem_zipIdx hx)).1 _
   unfold pairQuestions encodePair
   refine sound_bind (p := fun _ => True) (sound_bind h.apply fun ⟨apply, ca⟩ happ => ?_) fun o _ => ?_
   · have step := fun records fresh n q eff xs (k : OwnPlace (Layout.ofService c.program.defs v bnd) v.event) j =>
@@ -1032,6 +1040,8 @@ theorem pairQuestions_ofService (k1 k2 : OwnPlace (Layout.ofService c.program.de
     simp [namesStateT, h1, h2] at hn) fun _ _ => ?_
   refine sound_bind (hwf k1 _) fun _ _ => ?_
   refine sound_bind (hwf k2 _) fun _ _ => ?_
+  refine sound_bind (hnm k1 _ _) fun _ _ => ?_
+  refine sound_bind (hnm k2 _ _) fun _ _ => ?_
   refine sound_bind (sound_mapM _ fun ty hty => sound_mono (sound_srt (by
     simp only [pairQTys, pairTys, List.mem_append, List.mem_cons, List.not_mem_nil, or_false, List.mem_replicate] at hty
     rcases hty with (hty | rfl | rfl) | ⟨-, rfl⟩
