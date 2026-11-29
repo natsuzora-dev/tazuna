@@ -50,26 +50,13 @@ def moduleHead (m : DslModule) : String :=
 /-- A type as Gleam writes it inside the `tazuna` module, with `tvars` naming the type variables. -/
 partial def gleamTy (tvars : List String) : Ty → String
   | .list (.tuple [.str, .adt 0 [] _]) => "Rules"
-  | .int => "Int"
-  | .str => "String"
-  | .list t => s!"List({gleamTy tvars t})"
   | .tuple ts => "#(" ++ ", ".intercalate (ts.map (gleamTy tvars)) ++ ")"
   | .fn ps r => "fn(" ++ ", ".intercalate (ps.map (gleamTy tvars)) ++ ") -> " ++ gleamTy tvars r
-  | .adt i args _ =>
-    let full := (prelude[i]?.map (·.name)).getD s!"type{i}"
-    let n := (full.splitOn ".").getLast!
-    if args.isEmpty then n else n ++ "(" ++ ", ".intercalate (args.map (gleamTy tvars)) ++ ")"
   | .param k => tvars[k]?.getD s!"t{k}"
-  | .bag t => s!"Bag({gleamTy tvars t})"
-  | .table k v => s!"Table({gleamTy tvars k}, {gleamTy tvars v})"
-  | .point .day => "Date"
-  | .point .ms => "Instant"
-  | .span => "Duration"
-  | .id => "Id"
   | .dsl .closure [t] | .dsl .effectClosure [t] => gleamTy tvars t
-  | .dsl k args =>
-    let n := k.name
-    if args.isEmpty then n else n ++ "(" ++ ", ".intercalate (args.map (gleamTy tvars)) ++ ")"
+  | t => match t.head? prelude with
+    | some (n, args) => applied (shortName n) (args.map (gleamTy tvars))
+    | none => reprStr t
 
 /-- A type as an alias's body writes it. -/
 partial def surfaceTy : Surface.STy → String

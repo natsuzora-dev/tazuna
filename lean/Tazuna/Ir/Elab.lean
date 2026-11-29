@@ -89,25 +89,13 @@ def typeIndex (name : String) : Option Nat := T.findIdx? (·.name == name)
 -- Message text: a type index past the table prints as `type<i>`.
 set_option linter.tazuna.silentDefault false in
 partial def showTy : Ty → String
-  | .int => "Int"
-  | .str => "String"
-  | .list t => s!"List({showTy t})"
   | .tuple ts => "#(" ++ ", ".intercalate (ts.map showTy) ++ ")"
   | .fn ps r => "fn(" ++ ", ".intercalate (ps.map showTy) ++ ") -> " ++ showTy r
-  | .adt i args _ =>
-    let n := (T[i]?.map (·.name)).getD s!"type{i}"
-    if args.isEmpty then n else n ++ "(" ++ ", ".intercalate (args.map showTy) ++ ")"
   | .param k => s!"param{k}"
-  | .bag t => s!"tazuna/bag.Bag({showTy t})"
-  | .table k v => s!"tazuna/table.Table({showTy k}, {showTy v})"
-  | .point .day => "tazuna/date.Date"
-  | .point .ms => "tazuna/instant.Instant"
-  | .span => "tazuna/duration.Duration"
-  | .id => "tazuna.Id"
   | .dsl .closure [t] | .dsl .effectClosure [t] => showTy t
-  | .dsl k args =>
-    let n := "tazuna." ++ k.name
-    if args.isEmpty then n else n ++ "(" ++ ", ".intercalate (args.map showTy) ++ ")"
+  | t => match t.head? T with
+    | some (n, args) => applied n (args.map showTy)
+    | none => reprStr t
 
 /-- Converts a type written in the IR, with `σ` giving the type variables in scope. -/
 partial def toTy (σ : List (String × Ty)) : STy → Except String Ty
@@ -136,17 +124,9 @@ partial def annotationFits (σ : List (String × Ty)) : STy → Ty → Bool
   | .var n, t => match σ.lookup n with
     | some u => (Ty.same u t).isSome
     | none => true
-  | .con "Int" [], .int | .con "String" [], .str => true
-  | .con "List" [a], .list t => annotationFits σ a t
-  | .con "tazuna/bag.Bag" [a], .bag t => annotationFits σ a t
-  | .con "tazuna/table.Table" [a, b], .table k v => annotationFits σ a k && annotationFits σ b v
-  | .con "tazuna/date.Date" [], .point .day | .con "tazuna/instant.Instant" [], .point .ms
-  | .con "tazuna/duration.Duration" [], .span
-  | .con "tazuna.Id" [], .id => true
-  | .con n args, .dsl k ts => n == "tazuna." ++ k.name && args.length == ts.length &&
-    (args.zip ts).all fun (a, t) => annotationFits σ a t
-  | .con n args, .adt i ts _ =>
-    typeIndex T n == some i && args.length == ts.length && (args.zip ts).all fun (a, t) => annotationFits σ a t
+  | .con n args, t => match t.head? T with
+    | some (m, ts) => n == m && args.length == ts.length && (args.zip ts).all fun (a, t) => annotationFits σ a t
+    | none => false
   | .fn ps r, .fn qs u =>
     ps.length == qs.length && (ps.zip qs).all (fun (a, t) => annotationFits σ a t) && annotationFits σ r u
   | .tuple as, .tuple ts => as.length == ts.length && (as.zip ts).all fun (a, t) => annotationFits σ a t

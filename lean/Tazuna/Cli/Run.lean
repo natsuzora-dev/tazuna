@@ -79,25 +79,14 @@ end
 -- A type the table does not declare shows by its index.
 set_option linter.tazuna.silentDefault false in
 /-- A type as Gleam writes it. -/
-def tyText (T : List TypeDecl) : Ty → String
-  | .int => "Int"
-  | .str => "String"
-  | .list t => s!"List({tyText T t})"
+partial def tyText (T : List TypeDecl) : Ty → String
   | .tuple ts => s!"#({", ".intercalate (ts.map (tyText T))})"
   | .fn ps r => s!"fn({", ".intercalate (ps.map (tyText T))}) -> {tyText T r}"
-  | .adt i args _ =>
-    let name := (T[i]?.map (·.name)).getD s!"type {i}"
-    if args.isEmpty then name else s!"{name}({", ".intercalate (args.map (tyText T))})"
   | .param k => s!"t{k}"
-  | .bag t => s!"Bag({tyText T t})"
-  | .table k v => s!"Table({tyText T k}, {tyText T v})"
-  | .point .day => "Date"
-  | .point .ms => "Instant"
-  | .span => "Duration"
-  | .id => "Id"
-  | .dsl k args =>
-    let name := k.decl.1
-    if args.isEmpty then name else s!"{name}({", ".intercalate (args.map (tyText T))})"
+  | t => match t.head? T, t with
+    | some (n, args), .adt .. => applied n (args.map (tyText T))
+    | some (n, args), _ => applied (shortName n) (args.map (tyText T))
+    | none, _ => reprStr t
 
 def _root_.Tazuna.Smt.Limit.text (T : List TypeDecl) : Limit → String
   | .function t => s!"a value of {tyText T t} is a function where a term is needed"

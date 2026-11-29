@@ -58,6 +58,33 @@ def opaqueTypes : List OpaqueType :=
 def opaqueTy? (name : String) (args : List Ty) : Option Ty :=
   (opaqueTypes.find? (fun t => t.module.name ++ "." ++ t.name == name)).bind (·.make args)
 
+-- Message text: a type index past the table prints as `type<i>`.
+set_option linter.tazuna.silentDefault false in
+/-- The global name a type's head goes by and the arguments it applies to, the inverse of the tables that read a
+written type (`opaqueTy?`, the built-in `Int`, `String` and `List`, the type table `T`), so each name is written once.
+A tuple, a function and a type variable have no name. -/
+def Ty.head? (T : List TypeDecl) : Ty → Option (String × List Ty)
+  | .int => some ("Int", [])
+  | .str => some ("String", [])
+  | .list t => some ("List", [t])
+  | .adt i args _ => some ((T[i]?.map (·.name)).getD s!"type{i}", args)
+  | .dsl k args => some (DslModule.tazuna.name ++ "." ++ k.name, args)
+  | .tuple _ | .fn .. | .param _ => none
+  | t =>
+    let args := match t with
+      | .bag a => [a]
+      | .table k v => [k, v]
+      | _ => []
+    (opaqueTypes.find? fun o => (o.make args).any fun u => (Ty.same u t).isSome).map fun o =>
+      (o.module.name ++ "." ++ o.name, args)
+
+/-- A global name without its module, as code inside the module, or one that imports the type unqualified, writes it. -/
+def shortName (n : String) : String := (n.splitOn ".").getLast!
+
+/-- A name applied to the written arguments, as Gleam writes a type. -/
+def applied (n : String) (args : List String) : String :=
+  if args.isEmpty then n else n ++ "(" ++ ", ".intercalate args ++ ")"
+
 /-- The documentation of the prelude's types that `tazuna` declares, by name. -/
 def preludeDocs : List (String × String) :=
   [ ("tazuna.Origin", "Who runs a command or query: `Outside(caller)` for a request line from outside, whose `caller` is the value the line names, or `Own` for the service itself, through a machine's or reaction's `send_command` or `send_query`. A `callers` list holds origins, and `ctx.caller` is the one that ran."),
