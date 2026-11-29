@@ -120,8 +120,10 @@ inductive Tazuna.UndecidedKind : Type
   /-- The solver ran past the wall-clock safety net before its resource limit stopped it: a solver fault, and the one
   line whose verdict may depend on the machine. -/
   | timeout
-  /-- The spec uses what the encoding has no terms for, or verify ran out of tries to bind the trace's names to the
-  spec's ids. -/
+  /-- The spec uses what the encoding has no terms for, verify ran out of tries to bind the trace's names to the
+  spec's ids, or search's solver model failed its replay in Lean: the run it decodes to does not reach the target,
+  because the goal read z3's own values for division by zero, a declared function or a selector on another
+  constructor. -/
   | limit
 deriving DecidableEq
 
@@ -132,7 +134,7 @@ inductive Tazuna.InternalKind : Type
   /-- The converter could not make sense of a module that `gleam build` accepted: a converter bug. -/
   | convert
   /-- The engine met a state its proofs rule out, or that it checks at run time where no proof exists yet: a search's
-  job never ran, a solver's model does not decode, an encoder refused for a case the loaded program's types rule out
+  job never ran, an encoder refused for a case the loaded program's types rule out
   (`Smt.Unexpected`), or loading built types or sites that check validates and no theorem yet derives: two kept
   functions with one site, or a type no rule of check's reads that has no SMT value. -/
   | engine

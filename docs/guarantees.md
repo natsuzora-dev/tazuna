@@ -298,10 +298,10 @@ Its last input is the first of kind `b`, in the order explore tries inputs, that
 
 `search <root> <dir>` runs `prove` and `explore`, then searches runs from the initial state for each target they left to it, one input longer each time, up to `steps` inputs.
 It splits each length into cubes that fix the input kinds of the last steps: one cube per kind of the last step, and a cube the solver leaves undecided splits again on the step before (cube and conquer).
-Cubes are asked a fixed number at a time, and the first in order with a solver model wins, so the questions and the trace do not depend on `--jobs`.
+Cubes are asked four at a time, in split order, and the first of a batch with a solver model wins, even over an earlier cube of the batch that would split; so the questions and the trace do not depend on `--jobs`, but a different batch size could find another run of the same length.
 A cube needs no question where the code rules out that its last step's kinds show the target.
 
-- `Search.reached` writes the trace of the shortest run it found. `search_sound`: every model the solver gives decodes to inputs that satisfy `validInputs` whose run faults nowhere and reaches the target.
+- `Search.reached` writes the trace of the shortest run it found. `reach_trace` is its root: the solver's model is decoded to inputs and the run is replayed in Lean, as CBMC and Kani re-run a counterexample, and only a run whose replay reaches the target is written. A model whose replay misses the target (the goal read Z3's own values for division by zero, a declared function or a selector on another constructor, where Lean reads defaults) leaves its cube open, so it splits again or the target prints `Undecided.limit` with the reason.
 - `Search.unreached`: `noModel_cubes` (T6b): no run of at most `steps` inputs within the slots, on which the line's `assumes` hold, shows the target's class at any step. Every input's kind is one a split lists, so cubes with no model at a length leave no run of that length.
 
 For a target a fault breaks, `search` looks for a run whose steps fault nowhere until the last, which faults by a fault the target covers.

@@ -176,13 +176,9 @@ elab "#check_tazuna_reach" : command => do
     -- of their sorts decodes to the state, input or effects the report shows, so prove's "does not decode" lines are
     -- unreachable.
     ``Tazuna.Smt.questions_decode, ``Tazuna.Smt.commute_decode, ``Tazuna.Smt.resp_decode,
-    -- A model search finds is a run to its target: every model's steps decode to inputs whose run from the
-    -- initial state takes the kinds the model picks and faults nowhere, each input carrying only ids from outside or
-    -- ones an earlier out line showed (`unroll_decode`, `Step.ShownRun`), and its last step answers in the target's
-    -- class.
-    ``Tazuna.Smt.search_sound,
     -- T6: a trace explore or search writes reaches its target: its lines read as the spec, so verify replays them as passed
-    -- unless out of tries, and its last step answers in the target's class. Its chain: `traceOf_reads` (Trace/ReplayOk),
+    -- unless out of tries, and its last step answers in the target's class. search writes a solver model's run only
+    -- after this Lean replay passes, as CBMC and Kani re-run a counterexample, so the model itself is not trusted. Its chain: `traceOf_reads` (Trace/ReplayOk),
     -- on `dec_enc` and `Step.step_same`.
     ``Tazuna.Cli.reach_trace,
     -- T6b: search's "unreached within k steps": where its cubes at a depth cover it and have no model, no run of

@@ -5,8 +5,7 @@ import Tazuna.Smt.Cover
 `StepOut.after` reads off the terms denotes the result's state exactly when the step does not fault (`after_rel`). The
 denotation is `StateRel`, with the pending requests as a multiset, so the next step's theorems start from the run's own
 state: no decoding between steps and no step congruence is needed. The initial state's constants denote the initial
-state (`init_rel`), so by induction every model of an unrolled run is a run of the inputs it decodes to
-(`unroll_decode`). -/
+state (`init_rel`). search does not rest on decoding a model: it replays the decoded run in Lean (`reach_trace`). -/
 
 namespace Tazuna.Smt
 
@@ -697,55 +696,6 @@ end
 section
 variable {M : Model} {L : Layout} {T : List TypeDecl} {v : ServiceV} {P : List AnySite} {E : List AnyEffectSite}
   (chk : Checked P E T v) (senv : StepEnv L (shapes v))
-
-theorem unrollSteps_run (hL : SortedLayout L) : (fs : List (Option Nat)) → (S : SymState v) → (shown : List (Term × Term)) →
-    (i b : Nat) → {s : State v} → {seen : List IdV} → StateRel M L T (shapes v) S s → Step.Inv P s →
-    IdsExact M L shown seen → (∀ t ∈ (unrollSteps L T P v senv S shown i b fs).1, (L.srt? t).isSome = true) →
-    (∀ a ∈ (unrollSteps L T P v senv S shown i b fs).2.1, Holds M a) →
-    (∀ st ∈ (unrollSteps L T P v senv S shown i b fs).2.2.1, ∃ x, st.decode M L chk.callerData = some x) →
-    ∃ xs, UnrollRun L T M chk.callerData s (unrollSteps L T P v senv S shown i b fs).2.2.1 xs ∧ Step.ShownRun T seen s xs
-  | [], _, _, _, _, _, _, _, _, _, _, _, _ => ⟨[], trivial, trivial⟩
-  | f :: fs, S, shown, i, b, s, seen, hR, hinv, hs, hsrt, hA, hD => by
-    rcases h1 : unrollOne L T P v senv S shown i b f with ⟨tys, asserts, st0, refused, b'⟩
-    rcases h2 : unrollSteps L T P v senv st0.after (shown ++ st0.shows) (i + 1) b' fs with ⟨tys', asserts', sts, refused'⟩
-    simp only [unrollSteps, h1, h2] at hA hD hsrt ⊢
-    obtain ⟨x, hx⟩ := hD st0 (List.mem_cons_self ..)
-    have hat := unrollOne_at chk senv hL S shown i b f hR hinv hs
-      (by rw [h1]; exact fun t ht => hsrt t (List.mem_append_left _ ht))
-      (by rw [h1]; exact fun a ha => hA a (List.mem_append_left _ ha)) (by rw [h1]; exact hx)
-    rw [h1] at hat
-    obtain ⟨hat, hshown, hshows⟩ := hat
-    have ih := unrollSteps_run hL fs st0.after (shown ++ st0.shows) (i + 1) b' hat.2.2.1 (step_inv T chk.reach s hinv x)
-      (hs.append hshows)
-      (by rw [h2]; exact fun t ht => hsrt t (List.mem_append_right _ ht))
-      (by rw [h2]; exact fun a ha => hA a (List.mem_append_right _ ha))
-      (by rw [h2]; exact fun st hst => hD st (List.mem_cons_of_mem _ hst))
-    rw [h2] at ih
-    obtain ⟨xs, hxs, hsr⟩ := ih
-    exact ⟨x :: xs, ⟨hx, hat, hxs⟩, hshown, hsr⟩
-
-/-- A model of an unrolled run is a run: in every model of the script whose variables hold values of their sorts,
-the steps decode to inputs whose run from the initial state takes, at each step, a kind whose terms say what the step
-is, faults nowhere, and leaves the state the step's end terms denote; and every id an input carries that the service
-made appeared on an earlier step's out line (`Step.ShownRun`, what `validInputs` names). So search's playback of a
-model always replays, its "does not decode" line is unreachable, and a found run is one the assumption allows. -/
-theorem unroll_decode (hL : SortedLayout L) {fs : List (Option Nat)} {B : UnrollBase v senv.nT}
-    (hB : unrollBase L T P v senv fs = .ok B)
-    (hM : ∀ n (h : n < B.tys.length), VarSorted L B.tys[n] (M.vars n)) (hA : ∀ a ∈ B.asserts, Holds M a) :
-    ∃ xs, UnrollRun L T M chk.callerData (Step.State.init v) B.steps xs ∧ Step.ShownRun T [] (Step.State.init v) xs := by
-  have hD := unroll_inputs_decode senv chk.callerData hB hM hA
-  simp only [unrollBase] at hB
-  obtain ⟨S0, hS0, hB⟩ := bind_ok.1 hB
-  obtain ⟨dts, -, hB⟩ := bind_ok.1 hB
-  rcases hr : unrollSteps L T P v senv S0 [] 0 0 fs with ⟨tys, asserts, steps, refused⟩
-  rw [hr] at hB
-  obtain ⟨vars, hvars, hB⟩ := bind_ok.1 hB
-  cases pure_ok.1 hB
-  have hsrt : ∀ t ∈ tys, (L.srt? t).isSome = true := mapM_some_mem (by rw [mapM_need hvars]; rfl)
-  have h := unrollSteps_run chk senv hL fs S0 [] 0 0 (init_rel (need_ok.1 hS0)) Step.init_inv IdsExact.nil
-    (by rw [hr]; exact hsrt) (by rw [hr]; exact hA) (by rw [hr]; exact hD)
-  rw [hr] at h
-  exact h
 
 end
 

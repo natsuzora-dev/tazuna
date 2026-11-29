@@ -8,8 +8,7 @@ holds of every value exactly when its string is the name, so the goal misses no 
 event slots of the step's end and a request's off its news slots (`Finished` relates them to the events applied and
 the requests written), where the step reaches its end. With
 `runs_covered` this gives T6b (`generate_unreached`): steps with no model have no run of that many valid inputs,
-each of the kind its step fixes, within the slots and faulting nowhere, whose last step shows the target's class. The goal reads the kind the step
-takes, the one decoding reads, so it holds only of runs that show that class (`search_sound`). -/
+each of the kind its step fixes, within the slots and faulting nowhere, whose last step shows the target's class. -/
 
 namespace Tazuna.Smt
 
@@ -207,74 +206,6 @@ theorem invalidT_holds {lits : List String} {callerOk : Term} {rules : List (Ter
     subst hn
     simp [hl] at hcov
 
-theorem brokenIn_mem {rules : List (Term × Term)} {rule : Term × Term} (hm : rule ∈ rules) (hb : ¬ Holds M rule.2) :
-    (rule.1.denote M).toStr ∈ brokenIn M rules :=
-  List.mem_filterMap.2 ⟨rule, hm, by simp only [Holds] at hb; simp [hb]⟩
-
-/-- The variant term holds only of the constructor a value is built with. -/
-theorem variantT_sound (t : Ty) (h : t.isData = true) (y : t.den0) {x : Term} {V : Option String}
-    (hr : RelV L t (Ty.up _ h y) (x.denote M)) (hv : Holds M (variantT L T t V x)) : variantOf T t y = V := by
-  match t, h, y, hr with
-  | .adt 0 a vs, h, y, hr =>
-    obtain ⟨rfl, hx⟩ := hr
-    simp only [variantT, variantOf] at hv ⊢
-    obtain ⟨_, hm, ht⟩ := (holds_anyT _).1 hv
-    obtain ⟨k, hk, hkt⟩ := List.mem_filterMap.1 hm
-    split at hkt
-    · rename_i hV
-      cases hkt
-      simp only [Holds, Term.denote, hx, altsBool_up, Val.toBool, BEq.beq, Val.beq] at ht
-      have hk2 := List.mem_range.1 hk
-      have hy2 := altIndex_lt [[], []] y
-      have : k = altIndex [[], []] y := by
-        simp only [List.length_cons, List.length_nil] at hy2
-        revert ht; generalize altIndex [[], []] y = m at hy2 ⊢
-        rcases k with _ | _ | k <;> rcases m with _ | _ | m <;> simp <;> omega
-      subst this
-      simpa using hV
-    · cases hkt
-  | .adt (i + 1) a vs, h, y, hr =>
-    obtain ⟨d, n, hf, hra⟩ := hr
-    obtain ⟨vals, hval⟩ := altIndex_rel 0 (i + 1) a vs h y hra
-    simp only [variantT, variantOf, hf] at hv ⊢
-    obtain ⟨_, hm, ht⟩ := (holds_anyT _).1 hv
-    obtain ⟨k, -, hkt⟩ := List.mem_filterMap.1 hm
-    split at hkt
-    · rename_i hV
-      cases hkt
-      simp only [Holds, Term.denote, hval, Val.toBool, beq_self_eq_true, Bool.true_and, beq_iff_eq, Nat.zero_add] at ht
-      subst ht
-      simpa using hV
-    · cases hkt
-  | .int, _, _, _ | .str, _, _, _ | .point _, _, _, _ | .id, _, _, _ | .list _, _, _, _ | .tuple _, _, _, _
-  | .fn _ _, _, _, _ | .param _, _, _, _ | .bag _, _, _, _ | .table _ _, _, _, _ | .dsl _ _, _, _, _ =>
-    simp only [variantT, variantOf, Holds, Term.denote, Val.toBool, beq_iff_eq] at hv ⊢
-    exact hv.symm
-
-/-- The invalid term holds only where the origin is admitted and the step names a broken rule the target aims at. -/
-theorem invalidT_sound {lits : List String} {callerOk : Term} {rules : List (Term × Term)} {r : Option String}
-    (h : Holds M (invalidT lits callerOk rules r)) :
-    Holds M callerOk ∧ ∃ r' ∈ brokenIn M rules, (match r with | some r => r == r' | none => !lits.contains r') = true := by
-  have hrule : ∀ {want : Term → Term}, Holds M (brokenAnyT rules want) →
-      ∃ rule ∈ rules, (rule.1.denote M).toStr ∈ brokenIn M rules ∧ Holds M (want rule.1) := fun hb => by
-    obtain ⟨_, hm1, ht⟩ := (holds_anyT _).1 hb
-    obtain ⟨rule, hm2, rfl⟩ := List.mem_map.1 hm1
-    obtain ⟨hnb, hw⟩ := (holds_andT _ _).1 ht
-    exact ⟨rule, hm2, brokenIn_mem hm2 ((holds_not _).1 hnb), hw⟩
-  cases r with
-  | some r =>
-    obtain ⟨hc, hb⟩ := (holds_andT _ _).1 h
-    obtain ⟨rule, -, hm, hn⟩ := hrule hb
-    exact ⟨hc, _, hm, by simp [(holds_nameIsT _ _).1 hn]⟩
-  | none =>
-    obtain ⟨hc, hb⟩ := (holds_andT _ _).1 h
-    obtain ⟨rule, -, hm, hn⟩ := hrule hb
-    refine ⟨hc, _, hm, ?_⟩
-    simp only [Bool.not_eq_true', List.contains_eq_any_beq, List.any_eq_false, beq_iff_eq]
-    intro l hl heq
-    have := (holds_allT _).1 hn _ (List.mem_map_of_mem hl)
-    exact (holds_not _).1 this ((holds_nameIsT _ _).2 heq)
-
 /-- Whether the step's answer is in a class the target aims at. -/
 def AnswerHits (T : List TypeDecl) (v : ServiceV) (rules : RuleNames) (g : GenTarget) (x : Input v) (r : Result v) : Prop :=
   ∃ c ∈ answerClasses T v x r.outcome, g.covers rules c = true
@@ -462,171 +393,6 @@ theorem answerHitT_holds {rules : RuleNames} {g : GenTarget} {n : Nat} {hc : v.c
     obtain ⟨time, t, rfl, -, -⟩ := decode_clock hx
     simp [answerClasses] at hcm
 
-/-- The converse of `answerHitT_holds`: where a kind's terms say what the step's result is and the step does not fault,
-the kind's hit term holds only when the answer is in a class the target aims at. -/
-theorem answerHitT_sound {rules : RuleNames} {g : GenTarget} {n : Nat} {hc : v.caller.isData = true}
-    {inp : SymInput v (shapes v) n} {out : StepOut v} {s : State v} {x : Input v}
-    (hx : inp.decode M L hc = some x) (hrel : out.Rel M L T (shapes v) s x (step T v s x))
-    (hno : ∀ f, (step T v s x).outcome ≠ .fault f) (hh : Holds M (answerHitT L T rules g inp out)) :
-    AnswerHits T v rules g x (step T v s x) := by
-  generalize step T v s x = r at hrel hno
-  have hff : ¬ Holds M ff := by simp [ff, Holds, Term.denote, Val.toBool]
-  cases inp with
-  | command i sc si =>
-    obtain ⟨caller, input, rfl, -, -⟩ := decode_command hx
-    cases out with
-    | command o =>
-      simp only [StepOut.Rel] at hrel
-      have hinv : ∀ {c rr}, g = .invalid c rr → c = (v.commands.get i).name →
-          Holds M (invalidT (rules.literals c) o.callerOk o.rules rr) → AnswerHits T v rules g (.command i caller input) r :=
-        fun {c rr} hg hcn hi => by
-          subst hg hcn
-          obtain ⟨hcall, r', hr', hcov⟩ := invalidT_sound hi
-          refine ⟨.invalid (v.commands.get i).name r', ?_, by cases rr <;> simpa [GenTarget.covers] using hcov⟩
-          simp only [show (o.callerOk.denote M).toBool = true from hcall, ite_true] at hrel
-          split at hrel
-          · rename_i m ms hb; subst hrel; rw [hb] at hr'; simpa [answerClasses] using hr'
-          · rename_i hb; rw [hb] at hr'; cases hr'
-      cases g with
-      | invalidCaller c =>
-        simp only [answerHitT] at hh
-        split at hh
-        · rename_i hcn
-          have hf : (o.callerOk.denote M).toBool = false := by simpa [Holds] using (holds_not _).1 hh
-          simp only [hf, Bool.false_eq_true, ite_false] at hrel
-          subst hrel
-          exact ⟨.invalidCaller (v.commands.get i).name, by simp [answerClasses],
-            by simpa [GenTarget.covers] using hcn⟩
-        · exact absurd hh hff
-      | invalid c rr =>
-        simp only [answerHitT] at hh
-        split at hh
-        · rename_i hcn
-          exact hinv rfl (by simpa using hcn) hh
-        · exact absurd hh hff
-      | accepted c =>
-        simp only [answerHitT] at hh
-        split at hh
-        · rename_i hcn
-          obtain ⟨⟨hcall, hrules⟩, hok, hens⟩ := by simpa only [holds_andT] using hh
-          simp only [show (o.callerOk.denote M).toBool = true from hcall, ite_true,
-            (holds_allT_rules _).1 hrules, show (o.decided.ok.denote M).toBool = true from hok,
-            (holds_allT_rules _).1 hens] at hrel
-          refine ⟨.accepted (v.commands.get i).name, ?_, by simpa [GenTarget.covers] using hcn⟩
-          rw [finished_outcome hrel hno]
-          simp [answerClasses]
-        · exact absurd hh hff
-      | rejected c V =>
-        simp only [answerHitT] at hh
-        split at hh
-        · rename_i hcn
-          obtain ⟨⟨hcall, hrules⟩, hok, hv⟩ := by simpa only [holds_andT, holds_not] using hh
-          have hok' : (o.decided.ok.denote M).toBool = false := by simpa [Holds] using hok
-          simp only [show (o.callerOk.denote M).toBool = true from hcall, ite_true,
-            (holds_allT_rules _).1 hrules, hok', Bool.false_eq_true, ite_false] at hrel
-          obtain ⟨-, j, hj, hjr⟩ := hrel
-          refine ⟨.rejected (v.commands.get i).name (variantOf T _ j), by simp [hj, answerClasses], ?_⟩
-          simp only [GenTarget.covers, Bool.and_eq_true, beq_iff_eq]
-          exact ⟨by simpa using hcn, (variantT_sound _ _ j hjr hv).symm⟩
-        · exact absurd hh hff
-      | _ => exact absurd hh hff
-    | _ => simp only [StepOut.Rel] at hrel
-  | query i sc si =>
-    obtain ⟨caller, input, rfl, -, -⟩ := decode_query hx
-    cases out with
-    | query o =>
-      obtain ⟨-, hq⟩ := hrel
-      cases g with
-      | answered c =>
-        simp only [answerHitT] at hh
-        split at hh
-        · rename_i hcn
-          obtain ⟨hcall, hrules⟩ := (holds_andT _ _).1 hh
-          have hnone : o.invalid M = none := by
-            simp only [QueryOut.invalid, show (o.callerOk.denote M).toBool = true from hcall, ite_true,
-              (holds_allT_rules _).1 hrules]
-          cases hro : r.outcome with
-          | answered w =>
-            exact ⟨.answered (v.queries.get i).name, by simp [answerClasses, hro],
-              by simpa [GenTarget.covers] using hcn⟩
-          | invalid ns => rw [hro] at hq; simp only [QueryOut.Rel] at hq; rw [hnone] at hq; cases hq
-          | _ => rw [hro] at hq; exact hq.elim
-        · exact absurd hh hff
-      | invalidCaller c =>
-        simp only [answerHitT] at hh
-        split at hh
-        · rename_i hcn
-          have hf : (o.callerOk.denote M).toBool = false := by simpa [Holds] using (holds_not _).1 hh
-          have hsome : o.invalid M = some .callers := by simp [QueryOut.invalid, hf]
-          cases hro : r.outcome with
-          | invalid w =>
-            rw [hro] at hq
-            simp only [QueryOut.Rel, hsome, Option.some.injEq] at hq
-            subst hq
-            exact ⟨.invalidCaller (v.queries.get i).name, by simp [answerClasses, hro],
-              by simpa [GenTarget.covers] using hcn⟩
-          | answered w =>
-            obtain ⟨t, y⟩ := w
-            rw [hro] at hq; obtain ⟨hq, -⟩ := hq; rw [hsome] at hq; cases hq
-          | _ => rw [hro] at hq; exact hq.elim
-        · exact absurd hh hff
-      | invalid c rr =>
-        simp only [answerHitT] at hh
-        split at hh
-        · rename_i hcn
-          obtain ⟨hcall, r', hr', hcov⟩ := invalidT_sound hh
-          obtain ⟨m, ms, hb⟩ : ∃ m ms, brokenIn M o.rules = m :: ms := by
-            cases hb : brokenIn M o.rules with
-            | nil => rw [hb] at hr'; cases hr'
-            | cons m ms => exact ⟨m, ms, rfl⟩
-          have hsome : o.invalid M = some (.rules (brokenIn M o.rules)) := by
-            simp [QueryOut.invalid, show (o.callerOk.denote M).toBool = true from hcall, hb]
-          cases hro : r.outcome with
-          | invalid w =>
-            rw [hro] at hq
-            simp only [QueryOut.Rel, hsome, Option.some.injEq] at hq
-            subst hq
-            refine ⟨.invalid (v.queries.get i).name r', ?_,
-              by cases rr <;> simpa [GenTarget.covers, beq_iff_eq.1 hcn] using hcov⟩
-            simp only [answerClasses, hro, List.mem_map]
-            exact ⟨r', hr', rfl⟩
-          | answered w =>
-            obtain ⟨t, y⟩ := w
-            rw [hro] at hq; obtain ⟨hq, -⟩ := hq; rw [hsome] at hq; cases hq
-          | _ => rw [hro] at hq; exact hq.elim
-        · exact absurd hh hff
-      | _ => exact absurd hh hff
-    | _ => simp only [StepOut.Rel] at hrel
-  | answer k j to w => cases out <;> exact absurd hh hff
-  | unmatched t to w => cases out <;> exact absurd hh hff
-  | event i w => cases out <;> exact absurd hh hff
-  | clock w => cases out <;> exact absurd hh hff
-
-/-- Some occupied slot meets `Q`: then some item the slots hold is one whose slot's items meet it. -/
-theorem anySlots_sound {w : Nat} {α : Type} {E : α → List Val → Prop} (Q : SlotItems w → Term) :
-    {S : List (Slot w)} → {sv : List (Bool × List Val)} → {ys : List α} → SlotsDen M S sv → Holds2 E ys sv →
-    Holds M (anyT (S.map fun sl => andT sl.1 (Q sl.2))) → ∃ y ∈ ys, ∃ xs : SlotItems w, E y (Term.denotes M xs.1) ∧
-      Holds M (Q xs)
-  | [], [], _, _, _, h => by simp [holds_anyT] at h
-  | (f, xs) :: S, (b, vs) :: sv, ys, ⟨hf, hx, hS⟩, he, h => by
-    simp only [List.map_cons, holds_anyT, List.mem_cons] at h
-    obtain ⟨t, ht | ht, hh⟩ := h
-    · subst ht
-      obtain ⟨hfh, hq⟩ := (holds_andT _ _).1 hh
-      have hb : b = true := by simpa [Holds, hf, Val.toBool] using hfh
-      subst hb
-      simp only [Holds2, occupied, ite_true, List.filterMap_cons] at he
-      match ys, he with
-      | y :: _, ⟨hy, _⟩ => exact ⟨y, List.mem_cons_self .., xs, by rw [hx]; exact hy, hq⟩
-    · have hrest : Holds M (anyT (S.map fun sl => andT sl.1 (Q sl.2))) := (holds_anyT _).2 ⟨t, ht, hh⟩
-      cases b
-      · exact anySlots_sound Q hS (by simpa [Holds2, occupied] using he) hrest
-      · simp only [Holds2, occupied, ite_true, List.filterMap_cons] at he
-        match ys, he with
-        | _ :: ys', ⟨_, he'⟩ =>
-          obtain ⟨y, hy, r⟩ := anySlots_sound Q hS he' hrest
-          exact ⟨y, List.mem_cons_of_mem _ hy, r⟩
-
 /-- An item the slots hold whose slot's items meet `Q` makes some occupied slot meet it. -/
 theorem anySlots_holds {w : Nat} {α : Type} {E : α → List Val → Prop} (Q : SlotItems w → Term) {y : α}
     (hq : ∀ xs : SlotItems w, E y (Term.denotes M xs.1) → Holds M (Q xs)) :
@@ -649,17 +415,6 @@ theorem anySlots_holds {w : Nat} {α : Type} {E : α → List Val → Prop} (Q :
         · exact ⟨_, .inl rfl, (holds_andT _ _).2 ⟨by simp [Holds, hf, Val.toBool], hq xs (by rw [hx]; exact hy')⟩⟩
         · obtain ⟨t, ht, hh⟩ := (holds_anyT _).1 (anySlots_holds Q hq hS he' hy)
           exact ⟨t, .inr ht, hh⟩
-
-theorem eventsHitT_sound {S : List (Slot 1)} {evs : List v.event.den0} (h : EventsRel M L S evs) {V : Option String}
-    (hh : Holds M (eventsHitT L T v S V)) : ∃ ev ∈ evs, variantOf T v.event ev = V := by
-  obtain ⟨sv, hS, h2⟩ := h
-  unfold eventsHitT at hh
-  obtain ⟨y, hy, xs, ⟨z, hz, hr⟩, hq⟩ := anySlots_sound (fun xs : SlotItems 1 => variantT L T v.event V xs[0]) hS h2 hh
-  obtain ⟨ev, hev, rfl⟩ := List.mem_map.1 hy
-  obtain ⟨a, rfl⟩ := SlotItems.one xs
-  simp only [Term.denotes, List.cons.injEq, and_true] at hz
-  subst hz
-  exact ⟨ev, hev, variantT_sound _ _ ev hr hq⟩
 
 theorem eventsHitT_holds {S : List (Slot 1)} {evs : List v.event.den0} (h : EventsRel M L S evs) {ev : v.event.den0}
     (hev : ev ∈ evs) : Holds M (eventsHitT L T v S (variantOf T v.event ev)) := by
@@ -911,40 +666,6 @@ theorem entry_shape {z : (Ty.dsl .fresh []).den × (pendingEntry (shapes v)).den
   obtain ⟨j, sh, fx, vals, hj, hzv, -, hpo⟩ := relAlts_pending (L := L) z.1 (shapes v) 0 z.2 zv hra
   exact ⟨d, n, j, sh, fx, vals, hf, hj, by simpa using hzv, hpo⟩
 
-theorem requestHitT_sound {news : List PendingSlot} {effs : List (Sender × EffectV v.event)} {n0 : Nat}
-    {ps : List (Step.Pending v.event)} (hN : NewsRel M L (shapes v) v.declared news effs n0)
-    (hW : Forall2 (Step.Writes v.declared) (effs.zipIdx n0) ps) {e n : String}
-    (hh : Holds M (requestHitT L v news e n)) : ∃ p ∈ ps, p.external = e ∧ p.request.name = n := by
-  obtain ⟨sv, zs, hS, -, h2, xs, hp, hq⟩ := hN
-  unfold requestHitT at hh
-  obtain ⟨z, hz, items, ⟨zk, zv, hvs, -, hzv⟩, hQ⟩ := anySlots_sound (fun xs : SlotItems 2 => shapeIsT L v e n xs[1])
-    hS h2 hh
-  obtain ⟨a, b, rfl⟩ := SlotItems.two items
-  simp only [Term.denotes, List.cons.injEq, and_true] at hvs
-  obtain ⟨-, rfl⟩ := hvs
-  obtain ⟨dP, nP, j, sh, fx, vals, hf, hj, hzv', hpo⟩ := entry_shape hzv
-  simp only [shapeIsT, hf, SlotItems.getElem_mk, List.getElem_cons_succ, List.getElem_cons_zero] at hQ
-  obtain ⟨_, hm, ht⟩ := (holds_anyT _).1 hQ
-  obtain ⟨k, -, hk⟩ := List.mem_filterMap.1 hm
-  split at hk
-  · rename_i sh' hsh'
-    split at hk
-    · rename_i hc
-      cases hk
-      simp only [Holds, Term.denote, hzv', Val.toBool, beq_self_eq_true, Bool.true_and, beq_iff_eq] at ht
-      subst ht
-      rw [hj] at hsh'
-      cases hsh'
-      obtain ⟨x, hx, hxz⟩ := forall2_mem_right hq z hz
-      obtain ⟨p, hpm, hwp⟩ := forall2_mem_left hW x (hp.mem_iff.1 hx)
-      have := writes_det hwp hxz.2
-      rw [hpo] at this
-      subst this
-      simp only [Bool.and_eq_true, beq_iff_eq] at hc
-      exact ⟨_, hpm, by simp [PendingShape.pending, hc.1], by simp [PendingShape.pending, hc.2]⟩
-    · cases hk
-  · cases hk
-
 theorem requestHitT_holds {news : List PendingSlot} {effs : List (Sender × EffectV v.event)} {n0 : Nat}
     {ps : List (Step.Pending v.event)} (hN : NewsRel M L (shapes v) v.declared news effs n0)
     (hW : Forall2 (Step.Writes v.declared) (effs.zipIdx n0) ps) {p : Step.Pending v.event} (hpm : p ∈ ps) :
@@ -996,39 +717,6 @@ theorem kindHitT_holds {rules : RuleNames} {g : GenTarget} {n : Nat}
   | accepted _ | rejected _ _ | invalidCaller _ | invalid _ _ | answered _ =>
     exact answerHitT_holds hx hrel hno ((hits_answer (fun _ h => by cases h) (fun _ _ h => by cases h)).1 hhit)
 
-/-- The converse of `kindHitT_holds`: where a kind's terms say what the step's result is and the step does not fault,
-the kind's hit term holds only when the step shows a class the target aims at. -/
-theorem kindHitT_sound {rules : RuleNames} {g : GenTarget} {n : Nat} {hc : v.caller.isData = true}
-    {inp : SymInput v (shapes v) n} {out : StepOut v} {s : State v} {x : Input v}
-    (hx : inp.decode M L hc = some x) (hrel : out.Rel M L T (shapes v) s x (step T v s x))
-    (hno : ∀ f, (step T v s x).outcome ≠ .fault f) (hh : Holds M (kindHitT L T rules g inp out)) :
-    Hits T v rules g x (step T v s x) := by
-  cases g with
-  | event V =>
-    simp only [kindHitT, endHitT] at hh
-    split at hh
-    · rename_i fo hfo
-      obtain ⟨hre, hev⟩ := (holds_andT _ _).1 hh
-      obtain ⟨s0, a, hae, -, hf⟩ := (rel_end hx hrel hno).1 fo hfo hre
-      obtain ⟨evs, hevs, hE⟩ := finished_events hf hno
-      obtain ⟨ev, hm, rfl⟩ := eventsHitT_sound hE hev
-      exact hits_event.2 ⟨ev, by rw [hevs, hae, List.nil_append]; exact hm, rfl⟩
-    · simp [ff, Holds, Term.denote, Val.toBool] at hh
-  | request e n =>
-    simp only [kindHitT, endHitT] at hh
-    split at hh
-    · rename_i fo hfo
-      obtain ⟨hre, hrq⟩ := (holds_andT _ _).1 hh
-      obtain ⟨s0, a, -, hao, hf⟩ := (rel_end hx hrel hno).1 fo hfo hre
-      obtain ⟨ps, effs, hout, hN, hW⟩ := finished_out hf hno
-      obtain ⟨p, hpm, rfl, rfl⟩ := requestHitT_sound hN hW hrq
-      exact hits_request.2 ⟨p.line, by rw [hout, hao, List.nil_append]; exact List.mem_map_of_mem hpm, rfl, rfl⟩
-    · simp [ff, Holds, Term.denote, Val.toBool] at hh
-  | accepted _ | rejected _ _ | invalidCaller _ | invalid _ _ | answered _ =>
-    simp only [kindHitT] at hh
-    obtain ⟨c, hc, hcov⟩ := answerHitT_sound hx hrel hno hh
-    exact ⟨c, List.mem_append_left _ (List.mem_append_left _ hc), hcov⟩
-
 end
 
 section
@@ -1069,46 +757,6 @@ theorem generate_unreached (chk : Checked P E T v) (senv : StepEnv L (shapes v))
   obtain ⟨st, hlast, ⟨k, hk, hdec, hrel⟩, hno, -⟩ := unrollRun_last x ys _ _ hrun
   simp only [genGoal, hlast]
   exact (holds_takenT _ _).2 ⟨k, hk, kindHitT_holds hdec hrel hno hhit⟩
-
-theorem unrollRun_decode {M : Model} {hc : v.caller.isData = true} {n : Nat} :
-    (s : State v) → (sts : List (UnrollStep v n)) → (xs : List (Input v)) → UnrollRun L T M hc s sts xs →
-    sts.mapM (·.decode M L hc) = some xs
-  | _, [], [], _ => rfl
-  | _, [], _ :: _, h => h.elim
-  | _, _ :: _, [], h => h.elim
-  | s, st :: sts, x :: xs, ⟨hd, _, h⟩ => by
-    simp only [List.mapM_cons, hd, unrollRun_decode _ sts xs h]; rfl
-
-/-- Goal soundness: in every model of search's script for the target at depth `d` whose variables hold values of
-their sorts, the steps decode to inputs that `validInputs` allows (`Step.ShownRun`) whose run from the initial state
-answers at its last step in a class the target aims at. So a found model always replays to its target; search's
-check of that is never the one that fails. -/
-theorem search_sound (chk : Checked P E T v) (senv : StepEnv L (shapes v)) (hL : SortedLayout L) {M : Model}
-    {rules : RuleNames} {g : GenTarget} {fs : List (Option Nat)} {B : UnrollBase v senv.nT}
-    (hB : unrollBase L T P v senv fs = .ok B)
-    (hM : ∀ n (h : n < B.tys.length), VarSorted L B.tys[n] (M.vars n))
-    (hA : ∀ a ∈ (B.withGoal (genGoal L T rules g B.steps)).ask.script.asserts, Holds M a) :
-    ∃ ys x, B.steps.mapM (·.decode M L chk.callerData) = some (ys ++ [x]) ∧
-      Step.ShownRun T [] (Step.State.init v) (ys ++ [x]) ∧
-      Hits T v rules g x (step T v (run T v (Step.State.init v) ys).1 x) := by
-  obtain ⟨hA, hgoal⟩ := (B.holds_withGoal _).1 hA
-  obtain ⟨xs, hrun, hshown⟩ := unroll_decode chk senv hL hB hM hA
-  have hdec := unrollRun_decode _ _ _ hrun
-  cases hx : xs.getLast? with
-  | none =>
-    obtain rfl := List.getLast?_eq_none_iff.1 hx
-    cases hs : B.steps with
-    | nil => simp [genGoal, hs, ff, Holds, Term.denote, Val.toBool] at hgoal
-    | cons st sts => rw [hs] at hrun; exact hrun.elim
-  | some x =>
-    obtain ⟨ys, rfl⟩ := List.getLast?_eq_some_iff.1 hx
-    refine ⟨ys, x, hdec, hshown, ?_⟩
-    obtain ⟨st, hlast, ⟨k, hk, hkd, hrel⟩, hno, -⟩ := unrollRun_last x ys _ _ hrun
-    simp only [genGoal, hlast] at hgoal
-    obtain ⟨k', hk', hh⟩ := (holds_takenT _ _).1 hgoal
-    rw [hk] at hk'
-    cases hk'
-    exact kindHitT_sound hkd hrel hno hh
 
 end
 

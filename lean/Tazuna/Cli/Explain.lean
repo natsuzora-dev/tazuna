@@ -115,7 +115,7 @@ def InternalKind.explanation : InternalKind → Explanation
   | .convert => ⟨docOf% InternalKind.convert, .notAVerdict, [file, line, col, message]⟩
   | .engine => ⟨docOf% InternalKind.engine,
     .theorems [`Tazuna.Smt.questions_decode, `Tazuna.Smt.commute_decode, `Tazuna.Smt.resp_decode,
-      `Tazuna.Smt.resp_cti, `Tazuna.Smt.search_sound], [message]⟩
+      `Tazuna.Smt.resp_cti], [message]⟩
 
 def UsageKind.explanation : UsageKind → Explanation
   | .arguments => ⟨docOf% UsageKind.arguments, .notAVerdict, [message]⟩

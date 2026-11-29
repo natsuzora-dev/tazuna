@@ -81,8 +81,9 @@ variable (solver : Solver) (cache : System.FilePath) {c : CheckedSpec} (s : Chec
 for a model of the goal each depth's steps give, stopping at the first, whose decoded run `play` reads. A depth is
 asked as cubes (`CubesCover`): one per pick of its last step, and a cube with no answer splits on the step before its
 fixed ones, in pick order. A cube whose last step takes only kinds `ruledOut` rules out needs no question, nor one
-whose last pick is not among those `live` gives. The cubes are asked `cubeChunk` at a time, and the first in order
-with a model is the one taken, so the questions and the run found do not depend on timing. A depth whose cubes all
+whose last pick is not among those `live` gives. The cubes are asked `cubeChunk` at a time, and the first of a batch
+with a model is the one taken, even over an earlier cube of the batch that would split, so the questions and the run
+found do not depend on timing but do on `cubeChunk`. A depth whose cubes all
 have no model is unreached; a cube with every step fixed and no answer leaves the depth undecided. A refused encoding
 of the run or of the goal ends the search undecided; a refused input kind (which the script then lacks) leaves it
 undecided unless a model is found. `what` names the search in an engine bug's message. With `brk`, a target a fault
@@ -161,14 +162,17 @@ def searchDepths {α : Type} (what : String) (ds : Array (Task (Option (Depth s.
       | .timeout ms =>
         return .ok (.open (.undecided .timeout) [("depth", Lean.toJson d), ("why", Json.str (timeoutWhy ms))])
       | .sat vs =>
-        -- `unroll_decode`: every model's unrolled steps decode to a run that faults nowhere; a break step's input is
-        -- the kind it takes, decoded, and `play` runs the whole run in Lean. A refused step is a stutter in the
-        -- unrolled run, which a trace does not write.
-        let some xs := steps.mapM (·.decode (modelOf vs) L s.callerData)
-          | return .error (fail s!"a model of depth {d} does not decode")
+        -- The model's steps decoded, a break step's as the kind it takes, and the run replayed in Lean (`play`): a
+        -- written trace rests on that replay (`reach_trace`, `break_trace`), as CBMC and Kani re-run a solver's
+        -- counterexample, not on the model. A model the replay rejects read z3's own values where `modelOf` reads
+        -- defaults (division by zero, a declared function, a selector on another constructor), so the cube stays
+        -- open. A refused step is a stutter in the unrolled run, which a trace does not write.
+        let rejected (why : String) : CubeAnswer α :=
+          .open (.undecided .limit) [("limit", Json.str s!"a solver model of {d} steps {why}")]
+        let some xs := steps.mapM (·.decode (modelOf vs) L s.callerData) | return .ok (rejected "does not decode")
         match play (dropRefused c.T (State.init s.v) xs) with
         | .ok a => return .ok (.found a)
-        | .error why => return .error (fail s!"a model of depth {d} {why}")
+        | .error why => return .ok (rejected why)
     let splits (ps : List Nat) : List (List Nat) := (List.range (pickCount s.v)).map (· :: ps)
     let mut todo := splits []
     let mut open? : Option (Kind × List (String × Json)) := none
@@ -280,8 +284,6 @@ def searchStage (cm : CheckedModel) (name dir : String) (opts : Options) (deadli
           | some xs => pure ((← breakAnyDead solver cache inputs L.ids v.name xs).map some)
         anyDead.resolve r)
     for g in gs do
-      -- `search_sound`: the decoded run's last step shows the target, so "misses the target" is unreachable unless
-      -- the goal read z3's values for division by zero or a selector on another constructor (`lastHits`).
       let (j, r) ← Job.of do
         return (← searchDepths solver cache sv g.text ds none (!mayShow c.P c.T g ·) none
           (fun sts => .ok (genGoal L c.T rules g sts)) (reachTrace c.T v rules g (c.checked v sv.mem))).map .reach

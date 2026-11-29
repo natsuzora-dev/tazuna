@@ -268,9 +268,9 @@ instance (o : Outcome) : Decidable (∀ f, o ≠ .fault f) :=
   | .fault f => isFalse fun h => h f rfl
   | .accepted | .answered _ | .rejected _ | .invalid _ | .refused _ => isTrue nofun
 
-/-- The trace of a run a search found; else an engine bug. A run that faults nowhere and whose inputs carry only ids
-from outside or ones an earlier out line showed, as `unroll_decode` proves of every model's run, always writes
-(`traceOf_ok`), and its trace reads as the spec (`foundTrace_reads`). -/
+/-- The trace of a run a search found, or why it has none. A run that faults nowhere and whose inputs carry only ids
+from outside or ones an earlier out line showed always writes (`traceOf_ok`), and its trace reads as the spec
+(`foundTrace_reads`). -/
 def foundTrace {P : List AnySite} {E : List AnyEffectSite} {T : List TypeDecl} {v : ServiceV}
     (chk : Smt.Checked P E T v) (xs : List (Input v)) : Except String TraceFile :=
   if hnf : TakenRun T (State.init v) xs then
@@ -278,12 +278,12 @@ def foundTrace {P : List AnySite} {E : List AnyEffectSite} {T : List TypeDecl} {
       match h : traceOf T v xs with
       | .ok tr => .ok tr
       | .error _ => absurd h (by obtain ⟨tr, h'⟩ := traceOf_ok chk hnf; rw [h']; nofun)
-    else .error "carries an id no earlier out line showed, which unroll_decode rules out"
+    else .error "carries an id no earlier out line showed"
   else
     let k := (run T v (State.init v) xs).2.findIdx fun r => match r.outcome with
       | .fault _ => true
       | _ => false
-    .error s!"faults at step {k + 1}, which unroll_decode rules out"
+    .error s!"faults at step {k + 1}"
 
 /-- A found run's trace reads as the spec from the initial state, so verify replays it as passed unless it runs out
 of tries (`replay_iff`). -/
@@ -400,11 +400,9 @@ section
 variable (T : List TypeDecl) (v : ServiceV) (rules : RuleNames) (g : GenTarget)
 
 /-- Whether the last step of the run on `xs` from the initial state shows a class the target aims at, by running the
-decoded run in Lean. It stays because the solver's model is not the model the decoded run is read in: `modelOf` sets
-`(div a 0)`, `(mod a 0)` and a selector on a value of another constructor to fixed defaults, where z3 picks its own
-values, and no theorem shows a goal's assertions never read them. `search_sound` needs every assertion to hold in the
-model it reads, which z3's answer gives only under z3's own values, so this check is what keeps a written trace from
-missing its target. -/
+run in Lean. A written trace rests on this replay (`reach_trace`), not on the solver's model: `modelOf` reads
+`(div a 0)`, `(mod a 0)`, a declared function and a selector on a value of another constructor as fixed defaults,
+where z3 picks its own values. -/
 def lastHits (xs : List (Input v)) : Bool :=
   match xs.getLast? with
   | some x => (classes T v x (step T v (run T v (State.init v) xs.dropLast).1 x)).any (g.covers rules)

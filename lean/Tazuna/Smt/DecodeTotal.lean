@@ -2,8 +2,7 @@ import Tazuna.Smt.Sorts
 import Tazuna.Smt.Unroll
 
 /-! Decoding never fails on a model the solver may give: for every question family whose models `prove` reads
-back (an input kind's step and bound questions, a timer machine's, a commute target's), and for the unrolled run
-search reads (`unroll_inputs_decode`), every model whose variables
+back (an input kind's step and bound questions, a timer machine's, a commute target's), every model whose variables
 hold values of their sorts and that satisfies the family's context decodes. The context asserts the well-formedness
 of each value it reads (`SymState.wf`, `SymInput.wf`, `wfT`, `ownWf`), and for values of the right sort
 well-formedness is exactly decoding (`wf_iff`). So the CLI's "does not decode" lines are unreachable while the solver
@@ -432,34 +431,6 @@ theorem unrollOne_next (S : SymState v) (shown : List (Term × Term)) (i b : Nat
   have e1 : (inps.flatMap fun x => x.tys).length = (inps.flatMap SymInput.tys).length := rfl
   omega
 
-/-- Each step of an unrolled run is one `unrollOne` at a base constant, whose types sit at that base in the run's
-types and whose assertions are among the run's. -/
-theorem unrollSteps_at : (fs : List (Option Nat)) → (S : SymState v) → (shown : List (Term × Term)) → (i b : Nat) →
-    ∀ st ∈ (unrollSteps L T P v senv S shown i b fs).2.2.1, ∃ S' shown' i' bs f, b ≤ bs ∧
-      (unrollOne L T P v senv S' shown' i' bs f).2.2.1 = st ∧
-      (∀ p (h : p < (unrollOne L T P v senv S' shown' i' bs f).1.length),
-        (unrollSteps L T P v senv S shown i b fs).1[bs - b + p]? = some (unrollOne L T P v senv S' shown' i' bs f).1[p]) ∧
-      ∀ a ∈ (unrollOne L T P v senv S' shown' i' bs f).2.1, a ∈ (unrollSteps L T P v senv S shown i b fs).2.1
-  | [], _, _, _, _, st, h => by cases h
-  | f :: fs, S, shown, i, b, st, h => by
-    have hn := unrollOne_next (T := T) (P := P) senv S shown i b f
-    rcases h1 : unrollOne L T P v senv S shown i b f with ⟨tys, asserts, st0, refused, b'⟩
-    rw [h1] at hn
-    simp only at hn
-    have ih := unrollSteps_at fs st0.after (shown ++ st0.shows) (i + 1) b'
-    rcases h2 : unrollSteps L T P v senv st0.after (shown ++ st0.shows) (i + 1) b' fs with ⟨tys', asserts', sts, refused'⟩
-    rw [h2] at ih
-    simp only [unrollSteps, h1, h2, List.mem_cons] at h ⊢
-    rcases h with rfl | h
-    · refine ⟨S, shown, i, b, f, Nat.le_refl _, by rw [h1], fun p hp => ?_, fun a ha => ?_⟩
-      · have hp' : p < tys.length := by rw [h1] at hp; exact hp
-        simp [h1, List.getElem?_append_left hp']
-      · rw [h1] at ha; exact List.mem_append_left _ ha
-    · obtain ⟨S', shown', i', bs, f', hle, hst, hty, has⟩ := ih st h
-      refine ⟨S', shown', i', bs, f', by omega, hst, fun p hp => ?_, fun a ha => List.mem_append_right _ (has a ha)⟩
-      rw [List.getElem?_append_right (by omega), show bs - b + p - tys.length = bs - b' + p by omega]
-      exact hty p hp
-
 theorem unrollKind_ok {S : SymState v} {shown : List (Term × Term)} {sel : Term} {inp : SymInput v (shapes v) senv.nT}
     {x : (SymInput v (shapes v) senv.nT × EncodedStep v) × Term × Term × SymState v}
     (h : unrollKind L T P v senv S shown sel inp = .ok x) :
@@ -475,88 +446,6 @@ theorem unrollKind_ok {S : SymState v} {shown : List (Term × Term)} {sel : Term
     cases h
     exact ⟨t, valid, wf, he, hv, need_ok.1 hw, rfl⟩
   all_goals cases h
-
-/-- An unrolled run never yields a model whose inputs do not decode: in a model of its assertions whose variables
-hold values of their sorts, the input each step's selector picks decodes. -/
-theorem unroll_inputs_decode (hc : v.caller.isData = true) {fs : List (Option Nat)} {B : UnrollBase v senv.nT}
-    (hB : unrollBase L T P v senv fs = .ok B)
-    (hM : ∀ n (h : n < B.tys.length), VarSorted L B.tys[n] (M.vars n)) (hA : ∀ a ∈ B.asserts, Holds M a) :
-    ∀ st ∈ B.steps, ∃ x, st.decode M L hc = some x := by
-  simp only [unrollBase] at hB
-  obtain ⟨S0, -, hB⟩ := bind_ok.1 hB
-  obtain ⟨dts, -, hB⟩ := bind_ok.1 hB
-  rcases hr : unrollSteps L T P v senv S0 [] 0 0 fs with ⟨tys, asserts, steps, refused⟩
-  have hat := unrollSteps_at (T := T) (P := P) senv fs S0 [] 0 0
-  rw [hr] at hB hat
-  obtain ⟨vars, -, hB⟩ := bind_ok.1 hB
-  cases pure_ok.1 hB
-  intro st hst
-  obtain ⟨S, shown, i, bs, f, -, hst, hty, has⟩ := hat st hst
-  subst hst
-  simp only [Nat.sub_zero] at hty
-  have hk := placeKinds_at (unrollKinds v (shapes v) senv.nT (i != 0)) (bs + 1) (unrollKinds_terms senv)
-  rcases hp : placeKinds (unrollKinds v (shapes v) senv.nT (i != 0)) (bs + 1) with ⟨inps, e⟩
-  rw [hp] at hk
-  simp only [unrollOne, hp] at hty has ⊢
-  have hsorted : ∀ q (h : q < ([Ty.int] ++ inps.flatMap (·.tys)).length),
-      ∀ t, ([Ty.int] ++ inps.flatMap (·.tys))[q]? = some t → t.isData = true →
-        Sorted L t (M.vars (bs + q)) := by
-    intro q h t ht hd
-    have hq := hty q h
-    rw [List.getElem?_eq_getElem h] at ht
-    cases ht
-    have hlt : bs + q < tys.length := (List.getElem?_eq_some_iff.1 hq).1
-    have := hM (bs + q) (by simpa using hlt)
-    simp only at this
-    rw [(List.getElem?_eq_some_iff.1 hq).2] at this
-    exact sorted_of_varSorted hd this
-  let rs := (inps.filter fun inp => f.all (· == inp.pick)).map fun inp => unrollKind L T P v senv S shown (.var bs) inp
-  let oks := rs.filterMap fun | .ok x => some x | .error _ => none
-  have hany : Holds M (anyT (oks.map (·.2.1))) :=
-    hA _ (has _ (List.mem_append_right _ (List.mem_singleton.2 rfl)))
-  obtain ⟨_, hx, hxe⟩ := (holds_anyT _).1 hany
-  obtain ⟨x, hxo, rfl⟩ := List.mem_map.1 hx
-  have hok : ∀ y ∈ oks, ∃ inp ∈ inps, unrollKind L T P v senv S shown (.var bs) inp = .ok y := fun y hy => by
-    obtain ⟨r, hrm, hro⟩ := List.mem_filterMap.1 hy
-    obtain ⟨inp, hi, rfl⟩ := List.mem_map.1 hrm
-    refine ⟨inp, (List.mem_filter.1 hi).1, ?_⟩
-    cases hu : unrollKind L T P v senv S shown (.var bs) inp with
-    | error _ => simp [hu] at hro
-    | ok x0 => simp [hu] at hro; rw [hro]
-  have hpick : ∀ y ∈ oks, y.2.1 = selectsT (.var bs) y.1 := fun y hy => by
-    obtain ⟨inp, -, hu⟩ := hok y hy
-    obtain ⟨t, -, -, -, -, -, rfl⟩ := unrollKind_ok senv hu
-    rfl
-  obtain ⟨y, hy⟩ : ∃ y, (oks.map (·.1)).find? (fun k => ((selectsT (.var bs) k).denote M).toBool) = some y :=
-    Option.isSome_iff_exists.1 (List.find?_isSome.2 ⟨x.1, List.mem_map_of_mem hxo, by rw [← hpick x hxo]; exact hxe⟩)
-  have hyp := List.find?_some hy
-  obtain ⟨x', hx'o, rfl⟩ := List.mem_map.1 (List.mem_of_find?_eq_some hy)
-  obtain ⟨inp, hik, hkind⟩ := hok x' hx'o
-  obtain ⟨t, valid, wf, -, -, hwf, hx'⟩ := unrollKind_ok senv hkind
-  have hassert : Holds M x'.2.2.1 := hA _ (has _ (List.mem_append_left _ (List.mem_map_of_mem hx'o)))
-  subst hx'
-  have hwfH : Holds M wf := by
-    simp only [holds_or, holds_not, holds_andT] at hassert
-    rcases hassert with h | h
-    · exact (h hyp).elim
-    · exact h.1
-  obtain ⟨⟨p, hpk, c, rfl⟩, j, hterms, hflat⟩ := hk.2 _ hik
-  have hdata := (unrollKinds_shape hc hpk c).2.2
-  have hs : ∀ q (h : q < (p.2 c).tys.length), Sorted L (p.2 c).tys[q] (M.vars (bs + 1 + j + q)) := by
-    intro q h
-    have hf : (inps.flatMap (·.tys))[j + q]? = some (p.2 c).tys[q] := hflat q h
-    have hlt := (List.getElem?_eq_some_iff.1 hf).1
-    have hget : ([Ty.int] ++ inps.flatMap (·.tys))[1 + (j + q)]? = some (p.2 c).tys[q] := by
-      rw [List.singleton_append, show 1 + (j + q) = (j + q) + 1 by omega, List.getElem?_cons_succ]
-      exact hf
-    have := hsorted (1 + (j + q)) (List.getElem?_eq_some_iff.1 hget).1 _ hget (hdata _ (List.getElem_mem h))
-    simpa [Nat.add_assoc] using this
-  obtain ⟨z, hz⟩ := SymInput.decode_total hc hdata hwf hwfH (hterms ▸ forall2_vars _ (bs + 1 + j) hs)
-  refine ⟨z, ?_⟩
-  change UnrollStep.decode M L hc ⟨.var bs, S, _, oks.map (·.1), _⟩ = some z
-  simp only [UnrollStep.decode, UnrollStep.taken, UnrollStep.picks]
-  rw [hy]
-  exact hz
 
 end
 
