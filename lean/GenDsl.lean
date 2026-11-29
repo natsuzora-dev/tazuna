@@ -30,7 +30,7 @@ def dslModules : List DslModule :=
     ⟨"tazuna/bag", "tazuna/bag.gleam", "Bags: multisets, whose items have no order.", ""⟩,
     ⟨"tazuna/table", "tazuna/table.gleam", "Tables: finite maps from keys to values.",
       "import gleam/option.{type Option}\nimport tazuna/bag.{type Bag}\n\n"⟩,
-    ⟨"tazuna/date", "tazuna/date.gleam", "Dates: days without a calendar.", ""⟩,
+    ⟨"tazuna/date", "tazuna/date.gleam", "Dates: days numbered from 1970-01-01.", ""⟩,
     ⟨"tazuna/duration", "tazuna/duration.gleam", "Durations: lengths of time, each written with its unit.", ""⟩,
     ⟨"tazuna/instant", "tazuna/instant.gleam", "Instants: points in time a spec cannot write, only move and compare.",
       "import tazuna/duration.{type Duration}\n\n"⟩ ]

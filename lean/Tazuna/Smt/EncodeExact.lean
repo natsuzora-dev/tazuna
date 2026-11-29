@@ -422,7 +422,7 @@ theorem primCode_exact (p : Prim) (args : List Ty) (hp : p.ok args = true) (s : 
   case length =>
     simp only [primCode] at h; cases h
     exact frel_tt rfl fun ss s c hr => by cases hr; rfl
-  case dateAddDays =>
+  case dateFromEpochDay | dateAddDays =>
     simp only [primCode] at h; cases h
     exact frel_tt rfl fun ss s c hr => by cases hr; rfl
   case dateDaysBetween =>

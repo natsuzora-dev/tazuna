@@ -1947,7 +1947,7 @@ theorem primCode_agrees (p : Prim) (args : List Ty) (hp : p.ok args = true) (s :
     show Rel M L .int _ (Term.sub sy sx)
     simp only [Rel, RelV] at hx hy ⊢
     simp [Term.denote, hx, hy, Val.toInt]; rfl
-  case durationMilliseconds | durationToMilliseconds =>
+  case dateFromEpochDay | durationMilliseconds | durationToMilliseconds =>
     simp only [primCode] at h; cases h
     intro ⟨x, ()⟩ ⟨sx, ()⟩ ⟨hx, _⟩ r c hr _
     cases hr

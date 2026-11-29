@@ -826,6 +826,7 @@ def ownT (key : OwnKey) (input : Term) (answer : List Term) : Except Refusal Ter
 def primCode (p : Prim) (args : List Ty) (h : p.ok args = true) : Except Refusal (Code (p.ty.inst args)) :=
   match p, args, h with
   | .length, _, _ => .ok fun (s, ()) => .ok (.len s, tt)
+  | .dateFromEpochDay, _, _ => .ok fun (n, ()) => .ok (n, tt)
   | .dateAddDays, _, _ => .ok fun (d, n, ()) => .ok (.add d n, tt)
   | .dateDaysBetween, _, _ => .ok fun (a, b, ()) => .ok (.sub b a, tt)
   | .durationMilliseconds, _, _ | .durationToMilliseconds, _, _ => .ok fun (n, ()) => .ok (n, tt)

@@ -3,8 +3,8 @@ import Tazuna.Ir.Ty
 
 /-! Everything the `tazuna` Gleam module declares: its types, its aliases and its built-in functions. This table is the
 one source: elaboration reads the signatures, `Tazuna.Semantics.Builtin` gives each function its meaning, and
-`lake exe gen-dsl` writes the Gleam declarations, whose bodies only panic. The set stays general: no calendars, time
-zones or formats. -/
+`lake exe gen-dsl` writes the Gleam declarations, whose bodies only panic. The set stays general: a date is a day
+number, with no calendar rules, time zones or formats. -/
 
 namespace Tazuna.Ir
 
@@ -22,7 +22,7 @@ def opaqueTypes : List OpaqueType :=
       fun | [t] => some (.bag t) | _ => none⟩,
     ⟨"tazuna/table", "Table", ["k", "v"], "A finite map from keys to values; at most one value per key. A table in the records, a machine state, a type that crosses the wire or what a kept function captures has a plain key: Int, String, Date, Id, or a custom type or tuple of these.",
       fun | [k, v] => some (.table k v) | _ => none⟩,
-    ⟨"tazuna/date", "Date", [], "A day. Dates have no calendar: a spec adds days and counts the days between two dates.",
+    ⟨"tazuna/date", "Date", [], "A day of the proleptic Gregorian calendar, held as its day number since 1970-01-01. A spec makes one from its day number, adds days and counts the days between two dates.",
       fun | [] => some (.point .day) | _ => none⟩,
     ⟨"tazuna/duration", "Duration", [], "A length of time, to the millisecond. Only `milliseconds`, `seconds`, `minutes` and `hours` make one, so every length a spec writes names its unit.",
       fun | [] => some .int | _ => none⟩,
@@ -64,7 +64,7 @@ inductive Prim where
   | bagMinBy | bagMaxBy
   | tableNew | tableFromList | tableInsert | tableRemove | tableGet | tableSize | tableKeys | tableValues
   | tableFilter | tableMap | tableCount | tableAny | tableAll
-  | dateAddDays | dateDaysBetween
+  | dateFromEpochDay | dateAddDays | dateDaysBetween
   | durationMilliseconds | durationSeconds | durationMinutes | durationHours | durationToMilliseconds
   | instantAdd | instantDiff | instantIsBefore | instantIsAfter
   | require | tableLookup
@@ -152,6 +152,8 @@ def sig : Prim → PrimSig :=
       [p "table" (.table k v), l "satisfying" (.fn [k, v] .bool)], .bool, [], false⟩
   | .tableAll => ⟨"all", "Whether every entry satisfies the predicate.", ["k", "v"],
       [p "table" (.table k v), l "satisfying" (.fn [k, v] .bool)], .bool, [], false⟩
+  | .dateFromEpochDay => ⟨"from_epoch_day", "The date that many days after 1970-01-01 (before it when negative).", [],
+      [p "days" .int], .point .day, [], false⟩
   | .dateAddDays => ⟨"add_days", "The date that many days later (earlier when negative).", [],
       [p "date" (.point .day), p "days" .int], .point .day, [], false⟩
   | .dateDaysBetween => ⟨"days_between", "The days from the first date to the second: negative when it is earlier.",
@@ -397,7 +399,7 @@ def sig : Prim → PrimSig :=
 def all : List Prim :=
   [.length, .bagFromList, .bagInsert, .bagSize, .bagFilter, .bagMap, .bagCount, .bagSum, .bagAny, .bagAll,
    .bagContains, .bagMinBy, .bagMaxBy, .tableNew, .tableFromList, .tableInsert, .tableRemove, .tableGet, .tableSize,
-   .tableKeys, .tableValues, .tableFilter, .tableMap, .tableCount, .tableAny, .tableAll, .dateAddDays,
+   .tableKeys, .tableValues, .tableFilter, .tableMap, .tableCount, .tableAny, .tableAll, .dateFromEpochDay, .dateAddDays,
    .dateDaysBetween, .durationMilliseconds, .durationSeconds, .durationMinutes, .durationHours,
    .durationToMilliseconds, .instantAdd, .instantDiff, .instantIsBefore, .instantIsAfter, .require, .tableLookup, .spec,
    .service, .command, .query, .machine, .reaction,
@@ -427,7 +429,7 @@ def module : Prim → String
   | .bagContains | .bagMinBy | .bagMaxBy => "tazuna/bag"
   | .tableNew | .tableFromList | .tableInsert | .tableRemove | .tableGet | .tableSize | .tableKeys | .tableValues
   | .tableFilter | .tableMap | .tableCount | .tableAny | .tableAll | .tableLookup => "tazuna/table"
-  | .dateAddDays | .dateDaysBetween => "tazuna/date"
+  | .dateFromEpochDay | .dateAddDays | .dateDaysBetween => "tazuna/date"
   | .durationMilliseconds | .durationSeconds | .durationMinutes | .durationHours | .durationToMilliseconds =>
     "tazuna/duration"
   | .instantAdd | .instantDiff | .instantIsBefore | .instantIsAfter => "tazuna/instant"

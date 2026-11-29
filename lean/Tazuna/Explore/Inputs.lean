@@ -5,8 +5,8 @@ import Tazuna.Smt.NameCode
 kind, every value its type allows over the leaves the model and the state give (`Domain`). An Int or String field
 takes the kind's value set (`tazuna.values`), an id one the service made that an out line showed and the state still
 holds, an outside id the state holds, or one new outside id, an instant the state's time or that time plus a wait,
-and a list, bag or table at most `others_at_most` items. A Date and a fresh-id source take none: no wire value
-carries a Date the spec could not write itself, and a source never crosses the wire. Every choice is a list in a
+and a list, bag or table at most `others_at_most` items. A Date and a fresh-id source take none: a model gives
+no dates, and a source never crosses the wire. Every choice is a list in a
 fixed order, so the inputs and their order are a function of the state. -/
 
 namespace Tazuna.Explore

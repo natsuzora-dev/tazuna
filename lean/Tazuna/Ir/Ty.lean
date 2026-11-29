@@ -88,8 +88,9 @@ inductive Ty where
   | bag (t : Ty)
   /-- A finite map: equal when it has the same keys, each with an equal value. -/
   | table (k v : Ty)
-  /-- A point in time at the grain `u`, on a line with no origin a spec can name: only moving it by a length and the
-  length between two points have meaning. `Date` is a day, `Instant` a millisecond. -/
+  /-- A point in time at the grain `u`. `Date` is a day, numbered from 1970-01-01, which a spec can name. `Instant` is a
+  millisecond on a line with no origin a spec can name: only moving it by a length and the length between two
+  instants have meaning. -/
   | point (u : TimeUnit)
   /-- An identifier a step makes fresh; only `==` has meaning. -/
   | id

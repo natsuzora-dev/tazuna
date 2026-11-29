@@ -146,6 +146,7 @@ def Prim.den : (p : Prim) → (args : List Ty) → p.ok args = true → (p.ty.in
   | .tableCount, _, _ => fun (t, f, ()) => ((t.1.filter fun (k, v) => Ty.toBool (f (k, v, ()))).length : Int)
   | .tableAny, _, _ => fun (t, f, ()) => Ty.ofBool (t.1.any fun (k, v) => Ty.toBool (f (k, v, ())))
   | .tableAll, _, _ => fun (t, f, ()) => Ty.ofBool (t.1.all fun (k, v) => Ty.toBool (f (k, v, ())))
+  | .dateFromEpochDay, _, _ => fun (n, ()) => n
   | .dateAddDays, _, _ => fun (d, n, ()) => @HAdd.hAdd Int Int Int _ d n
   | .dateDaysBetween, _, _ => fun (a, b, ()) => @HSub.hSub Int Int Int _ b a
   | .durationMilliseconds, _, _ | .durationToMilliseconds, _, _ => fun (n, ()) => n
@@ -343,6 +344,7 @@ example : (Prim.tableMap.den [.int, .str, .int] rfl (table, fun (_, v, ()) => (v
 example : Prim.tableCount.den [.int, .str] rfl (table, fun (k, _, ()) => pos k, ()) = (2 : Int) := rfl
 example : toBool (Prim.tableAny.den [.int, .str] rfl (table, fun (k, _, ()) => pos (I k - 1), ())) = true := rfl
 example : toBool (Prim.tableAll.den [.int, .str] rfl (table, fun (k, _, ()) => pos (I k - 1), ())) = false := rfl
+example : Prim.dateFromEpochDay.den [] rfl ((-1 : Int), ()) = (-1 : Int) := rfl
 example : Prim.dateAddDays.den [] rfl ((100 : Int), (-3 : Int), ()) = (97 : Int) := rfl
 example : Prim.dateDaysBetween.den [] rfl ((100 : Int), (97 : Int), ()) = (-3 : Int) := rfl
 -- `use <- require(holds, r)` continues when it holds and rejects with r otherwise.

@@ -866,7 +866,7 @@ theorem primCode_sound (hC : Covers L P ds) (p : Prim) (args : List Ty) (h : p.o
   have hL := hC.sorted
   match p, args, h with
   | .length, _, _ => intro _ _ _; exact avail_int
-  | .dateAddDays, _, _ => intro _ _ _; exact avail_date
+  | .dateFromEpochDay, _, _ | .dateAddDays, _, _ => intro _ _ _; exact avail_date
   | .dateDaysBetween, _, _ => intro _ _ _; exact avail_int
   | .durationMilliseconds, _, _ | .durationSeconds, _, _ | .durationMinutes, _, _ | .durationHours, _, _
   | .durationToMilliseconds, _, _ => intro _ _ _; exact avail_int
