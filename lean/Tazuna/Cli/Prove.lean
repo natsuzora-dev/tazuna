@@ -453,15 +453,19 @@ def blocks (service : String) (g : Target) : Report → Bool
   | .undecided _ s _ none _ => s == service
   | .undecided _ s _ (some g') _ => s == service && g' == g
 
-/-- The line of a report, given the targets not proved and the bounds each input kind's step can go past (none: the
-bound question was unsat). A bound question prints no line of its own: it decides whether its kind's target lines say
-proved or within the bounds. -/
-def lineOf (m : RunModel) (unproved : String → List Target) (past : String → String → Option (List Json)) :
-    Report → Option (Kind × List (String × Json))
+/-- The line of a report, given the targets not proved, the bounds each input kind's step can go past (none: the
+bound question was unsat) and every bound of each service. A bound question prints no line of its own: it decides
+whether its kind's target lines say proved or within the bounds. A pair's line says within every bound of the
+service: `run_lines` holds where every order of the cascade stays within the slots, which no question proves. -/
+def lineOf (m : RunModel) (unproved : String → List Target) (past : String → String → Option (List Json))
+    (whole : String → List Json) : Report → Option (Kind × List (String × Json))
   | .unsat s step (some g) =>
     let common := [("service", Json.str s), ("target", Json.str g.text), ("step", Json.str step), assumes s step g] ++
       widenedField g
-    some <| match past s step with
+    let bounds := match g with
+      | .pair .. => some (whole s)
+      | _ => past s step
+    some <| match bounds with
       | none => (.prove .proved, common)
       | some bs => (.prove .withinBounds, common ++ [m.field [("bounds", Json.arr bs.toArray)]])
   | .unsat _ _ none | .boundReached .. => none
@@ -632,7 +636,7 @@ def proveStage (cm : CheckedModel) (name : String) (opts : Options) (deadline : 
   let past (s step : String) : Option (List Json) :=
     if step == "init" then none else reach s (left s (· == step))
   for r in reports do
-    if let some (kind, fields) := lineOf rm unproved past r then printLine kind fields
+    if let some (kind, fields) := lineOf rm unproved past scope r then printLine kind fields
   -- A dead target is a fact, not a verdict: only where every kind's question is unsat (`unshown_sound` at any depth,
   -- else `unshown_within`); a model or no answer says nothing, and stops its family's questions.
   let mut dead : List (String × GenTarget × Leaves) := []

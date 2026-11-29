@@ -36,8 +36,8 @@ Each kind of final line, by the path that ends in it:
 | --- | --- | --- | --- |
 | `Prove.violated` | an invariant of the service | the initial state breaks it | 1 |
 | none | a pair of own kinds | the initial state breaks an invariant, so `prove` prints no step line | 1, from the `init` line |
-| `Prove.proved` | any but a behavior target | every step line reads proved | 0 |
-| `Prove.withinBounds` | a pair | every step line reads proved or within the bounds | 0 |
+| `Prove.proved` | any but a behavior target or a pair | every step line reads proved | 0 |
+| `Prove.withinBounds` | a pair | its question is unsat, or it needs none | 0 |
 | `Prove.unproved` | a pair | a step line has a counterexample | 2 |
 | `Prove.unreachable` | a behavior target | no step shows it, at any depth | 0 |
 | `Explore.violated` | a fault's, a response | `prove` did not prove it; `explore` found a run that breaks it | 1 |
@@ -174,6 +174,7 @@ Timers leave no order to check: a clock line fires one timer, the one it names, 
 
 `run_lines` (T5): take a run from the initial state whose inputs satisfy `validInputs`, and a cascade that one of its steps starts at a state and an input within the slots.
 Where every state the cascade reaches in any order fits the slots, and every step line and pair line reads proved or within the bounds, every order of the cascade ends as the semantics' order does, up to renaming the ids the cascade made, or both orders fault.
+`run_within` keeps the states between inputs within the slots, but no theorem yet keeps the states of a cascade's other orders there, so a pair line whose question is unsat reads `Prove.withinBounds`, and its `scope` lists every bound of the service.
 The proof composes the commutation of one step with another, so a pair whose orders meet again only after later steps reads as not commuting.
 
 A pair line's `widened` names an own kind that a send with no handle or `on_answer` written in place makes.
@@ -339,7 +340,6 @@ Everything between them is proved or checked.
 
 ## Not guaranteed
 
-- A pair line that reads `Prove.proved` covers every run only where every order of a cascade stays within the slots. `run_within` keeps the states between inputs within them, but no theorem yet keeps the cascade's other orders there.
 - No theorem yet says that a pair question's counterexample is one Lean finds different under every renaming. Where Lean finds the two orders the same up to renaming, an effect of the counterexample holds an id made from one of the pair's counters, which no waiting effect holds, and the line reads `Undecided.limit`; anywhere else the engine reports a bug. A pair counterexample whose orders differ only in the functions they keep, or that sends more requests than Lean searches the renamings of, also reads `Undecided.limit`, and which of these a pair line reads can depend on the counterexample Z3 returns.
 - No theorem yet says that `Explore.pairUnseen` misses no run of its coverage that takes the pair. The search keeps the transitions that count for a pair, but `explore_sound` speaks only of classes, faults and responses.
 - The `bounds` list in `scope` over-states lists. Every list type of the layout appears with its longest literal, though a list that only literals build cannot grow.

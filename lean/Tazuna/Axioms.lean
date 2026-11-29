@@ -152,9 +152,9 @@ elab "#check_tazuna_reach" : command => do
     ``Tazuna.Smt.cti_sound,
     -- T5 for runs, scoped to the slots: from the initial state on valid inputs, where each step and pair line reads
     -- proved, or within the bounds where the steps it names fit (a pair of own kinds no input kind's cascade can have
-    -- waiting together reads proved with no question), every order of every cascade a step starts ends as the
-    -- semantics' order does, up to renaming, or both fault. A clock line fires the one timer it names, so timers
-    -- leave no order. Its chain: `cascade_lines` (Smt/Lines), `Step.cascade_agrees` (Semantics),
+    -- waiting together needs no question), every order of every cascade a step starts ends as the semantics' order
+    -- does, up to renaming, or both fault, wherever every order of the cascade stays within the slots, so a pair line
+    -- reads within the bounds. A clock line fires the one timer it names, so timers leave no order. Its chain: `cascade_lines` (Smt/Lines), `Step.cascade_agrees` (Semantics),
     -- `Diamond.runs_agree` (Semantics/Diamond).
     ``Tazuna.Smt.run_lines,
     -- A pair line's counterexample is honest: the pair does not commute. Its orders show a disabling, a fault in one
