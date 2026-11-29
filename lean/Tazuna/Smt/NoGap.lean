@@ -125,7 +125,7 @@ def DslOk : (k : Dsl) → (a : List Ty) → DslCode k a → Prop
   | .model, a, _ => Avail L (.dsl .model a)
   | .scope, a, _ => Avail L (.dsl .scope a)
   | .values, a, _ => Avail L (.dsl .values a)
-  | .leaves, a, _ => Avail L (.dsl .leaves a)
+  | .domain, a, _ => Avail L (.dsl .domain a)
   | .create, a, _ => Avail L (.dsl .create a)
   | .response, a, _ => Avail L (.dsl .response a)
   | .scenario, a, _ => Avail L (.dsl .scenario a)
@@ -327,7 +327,7 @@ theorem defaultT_isSome (hL : SortedLayout L) {t : Ty} (h : L.Has t) (hs : t.sor
   | .effect, [], hks, _ | .effect, _ :: _ :: _, hks, _ => simp [Ty.sorted] at hks
   | .spec, _, hks, _ | .service, _, hks, _ | .command, _, hks, _ | .query, _, hks, _ | .machine, _, hks, _
   | .reaction, _, hks, _ | .external, _, hks, _ | .externalCommand, _, hks, _ | .externalQuery, _, hks, _
-  | .source, _, hks, _ | .declared, _, hks, _ | .subscription, _, hks, _ | .model, _, hks, _ | .scope, _, hks, _ | .values, _, hks, _ | .leaves, _, hks, _ | .create, _, hks, _
+  | .source, _, hks, _ | .declared, _, hks, _ | .subscription, _, hks, _ | .model, _, hks, _ | .scope, _, hks, _ | .values, _, hks, _ | .domain, _, hks, _ | .create, _, hks, _
   | .response, _, hks, _ | .scenario, _, hks, _ | .step, _, hks, _ | .sender, _, hks, _ | .closure, _, hks, _
   | .effectClosure, _, hks, _ => simp [Ty.sorted] at hks
 
@@ -1729,7 +1729,7 @@ theorem allSorted_addTys (slots : Ty → Nat) (L : Layout) (hL : AllSorted L L)
     exact allSorted_push (allSorted_fold _ _ (by rw [hf]; exact hk e) L' h') (by simpa [Ty.sortable, Ty.sorted] using hka) _
   | .effect, [] | .effect, _ :: _ :: _ | .spec, _ | .service, _ | .command, _ | .query, _ | .machine, _
   | .reaction, _ | .external, _ | .externalCommand, _ | .externalQuery, _ | .source, _ | .declared, _
-  | .subscription, _ | .model, _ | .scope, _ | .values, _ | .leaves, _ | .create, _ | .response, _ | .scenario, _ | .step, _ | .sender, _
+  | .subscription, _ | .model, _ | .scope, _ | .values, _ | .domain, _ | .create, _ | .response, _ | .scenario, _ | .step, _ | .sender, _
   | .closure, _ | .effectClosure, _ | .fresh, _ => exact h'
 
 end Layout

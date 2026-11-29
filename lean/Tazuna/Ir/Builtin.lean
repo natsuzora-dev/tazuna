@@ -320,11 +320,11 @@ def sig : Prim → PrimSig :=
     { name := "values",
       doc := "The values `explore` tries for each Int, String and Date field of an input of the kind `of`, one list per leaf type in `try`: a command or query the service declares, a source it subscribes to, or an external command or query whose answers it receives. A Duration field takes the Ints as milliseconds. A kind tries no input that holds a field of a leaf type `try` gives no values of, and each explore line lists such kinds under `untried`.",
       tvars := ["records", "event", "caller"], dataArgs := true,
-      params := [l "of" (.dsl .declared [a, b, param 2]), l "try" (.list (.dsl .leaves []))],
+      params := [l "of" (.dsl .declared [a, b, param 2]), l "try" (.list (.dsl .domain []))],
       ret := .dsl .values [] }
-  | .ints => ⟨"ints", "The Ints `values` tries.", [], [p "values" (.list .int)], .dsl .leaves [], [], false⟩
-  | .strings => ⟨"strings", "The Strings `values` tries.", [], [p "values" (.list .str)], .dsl .leaves [], [], false⟩
-  | .dates => ⟨"dates", "The Dates `values` tries.", [], [p "values" (.list (.point .day))], .dsl .leaves [], [], false⟩
+  | .ints => ⟨"ints", "The Ints `values` tries.", [], [p "values" (.list .int)], .dsl .domain [], [], false⟩
+  | .strings => ⟨"strings", "The Strings `values` tries.", [], [p "values" (.list .str)], .dsl .domain [], [], false⟩
+  | .dates => ⟨"dates", "The Dates `values` tries.", [], [p "values" (.list (.point .day))], .dsl .domain [], [], false⟩
   | .create =>
     { name := "create",
       doc := "At most this many records in the table that `table` reads, a table field of the records, at any time.",

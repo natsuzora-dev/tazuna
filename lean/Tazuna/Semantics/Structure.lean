@@ -210,7 +210,7 @@ structure ScenarioV (r e c : Ty) where
   steps : List (StepV r e c)
 
 /-- The values of one leaf type that `explore` tries: Ints, Strings, or Dates as day numbers. -/
-inductive LeavesV where
+inductive DomainV where
   | ints (xs : List Int)
   | strings (xs : List Str)
   | dates (xs : List Int)
@@ -227,7 +227,7 @@ def Leaf.name : Leaf → String
   | .date => "Date"
 
 /-- The leaf type the values are of. -/
-def LeavesV.leaf : LeavesV → Leaf
+def DomainV.leaf : DomainV → Leaf
   | .ints _ => .int
   | .strings _ => .string
   | .dates _ => .date
@@ -235,16 +235,16 @@ def LeavesV.leaf : LeavesV → Leaf
 /-- The values `explore` tries for one input kind's Int, String and Date fields, as the model lists them. -/
 structure ValuesV where
   input : DeclaredV
-  leaves : List LeavesV
+  domains : List DomainV
 
 /-- The Ints the value set tries. -/
-def ValuesV.ints (vs : ValuesV) : List Int := vs.leaves.flatMap fun | .ints xs => xs | _ => []
+def ValuesV.ints (vs : ValuesV) : List Int := vs.domains.flatMap fun | .ints xs => xs | _ => []
 
 /-- The Strings the value set tries. -/
-def ValuesV.strings (vs : ValuesV) : List Str := vs.leaves.flatMap fun | .strings xs => xs | _ => []
+def ValuesV.strings (vs : ValuesV) : List Str := vs.domains.flatMap fun | .strings xs => xs | _ => []
 
 /-- The Dates the value set tries, as day numbers. -/
-def ValuesV.dates (vs : ValuesV) : List Int := vs.leaves.flatMap fun | .dates xs => xs | _ => []
+def ValuesV.dates (vs : ValuesV) : List Int := vs.domains.flatMap fun | .dates xs => xs | _ => []
 
 /-- Whether the value set tries some value of the leaf type. -/
 def ValuesV.gives (vs : ValuesV) : Leaf → Bool
@@ -339,7 +339,7 @@ def Dsl.val : Dsl → List Ty → Sem
       | .model, _ => ModelV
       | .scope, _ => ScopeV
       | .values, _ => ValuesV
-      | .leaves, _ => LeavesV
+      | .domain, _ => DomainV
       | .create, [r] => CreateV r
       | .response, [r, e] => ResponseV r e
       | .scenario, [r, e, c] => ScenarioV r e c

@@ -247,7 +247,7 @@ def Prim.den : (p : Prim) → (args : List Ty) → p.ok args = true → (p.ty.in
   | .scope, args, _ => fun ((v : ServiceV), creates, items, steps, exploreDepth, exploreStates, waits, vs, ()) =>
     { service := v.name, records := (Ty.param 0).inst args, creates, items, steps, exploreDepth, exploreStates,
       waits, values := vs }
-  | .values, _, _ => fun (input, leaves, ()) => { input, leaves }
+  | .values, _, _ => fun (input, domains, ()) => { input, domains }
   | .ints, _, _ => fun (xs, ()) => .ints xs
   | .strings, _, _ => fun (xs, ()) => .strings xs
   | .dates, _, _ => fun (xs, ()) => .dates xs

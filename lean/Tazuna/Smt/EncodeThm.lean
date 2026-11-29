@@ -158,7 +158,7 @@ def DslRel : (k : Dsl) → (a : List Ty) → (Ty.dsl k a).den → DslCode k a �
   | .model, a, x, s => RelV L (.dsl .model a) x (Term.denote M s)
   | .scope, a, x, s => RelV L (.dsl .scope a) x (Term.denote M s)
   | .values, a, x, s => RelV L (.dsl .values a) x (Term.denote M s)
-  | .leaves, a, x, s => RelV L (.dsl .leaves a) x (Term.denote M s)
+  | .domain, a, x, s => RelV L (.dsl .domain a) x (Term.denote M s)
   | .create, a, x, s => RelV L (.dsl .create a) x (Term.denote M s)
   | .response, a, x, s => RelV L (.dsl .response a) x (Term.denote M s)
   | .scenario, a, x, s => RelV L (.dsl .scenario a) x (Term.denote M s)

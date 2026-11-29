@@ -80,7 +80,7 @@ pub type Scope
 pub type Values
 
 /// The values of one leaf type that `explore` tries: Ints, Strings or Dates.
-pub type Leaves
+pub type Domain
 
 /// At most how many records one table of the records holds at any time.
 pub type Create(records)
@@ -369,23 +369,23 @@ pub fn scope(
 /// The values `explore` tries for each Int, String and Date field of an input of the kind `of`, one list per leaf type in `try`: a command or query the service declares, a source it subscribes to, or an external command or query whose answers it receives. A Duration field takes the Ints as milliseconds. A kind tries no input that holds a field of a leaf type `try` gives no values of, and each explore line lists such kinds under `untried`.
 pub fn values(
   of _of: Declared(records, event, caller),
-  try _try: List(Leaves),
+  try _try: List(Domain),
 ) -> Values {
   panic as \"tazuna's built-ins run only in the engine\"
 }
 
 /// The Ints `values` tries.
-pub fn ints(_values: List(Int)) -> Leaves {
+pub fn ints(_values: List(Int)) -> Domain {
   panic as \"tazuna's built-ins run only in the engine\"
 }
 
 /// The Strings `values` tries.
-pub fn strings(_values: List(String)) -> Leaves {
+pub fn strings(_values: List(String)) -> Domain {
   panic as \"tazuna's built-ins run only in the engine\"
 }
 
 /// The Dates `values` tries.
-pub fn dates(_values: List(Date)) -> Leaves {
+pub fn dates(_values: List(Date)) -> Domain {
   panic as \"tazuna's built-ins run only in the engine\"
 }
 

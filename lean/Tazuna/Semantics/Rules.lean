@@ -560,7 +560,7 @@ def ModelV.illegal (T : List TypeDecl) (spec : SpecV) (m : ModelV) : List (Illeg
           (Illegal.model, s!"{v.name}: the values of the {vs.input.kind} {vs.input.name} are of no input kind of the service")) ++
         (duplicates (sc.values.map fun vs => vs.input.kind ++ " " ++ vs.input.name)).map (fun n =>
           (Illegal.model, s!"{v.name}: more than one value set is of the {n}")) ++
-        sc.values.flatMap fun vs => (duplicates (vs.leaves.map (·.leaf.name))).map fun t =>
+        sc.values.flatMap fun vs => (duplicates (vs.domains.map (·.leaf.name))).map fun t =>
           (Illegal.model, s!"{v.name}: the values of the {vs.input.kind} {vs.input.name} try {t}s more than once")
       let b := sc.boundsOf v
       let probes := tableProbes T v.records

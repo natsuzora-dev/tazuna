@@ -9,14 +9,14 @@ built-ins and never looks inside them. `fresh` is the source of new ids a step h
 inductive Dsl where
   | spec | service | command | query | machine | reaction | external
   | externalCommand | externalQuery | source | declared | effect | subscription
-  | model | scope | values | leaves | create | response | scenario | step | sender | fresh | closure | effectClosure
+  | model | scope | values | domain | create | response | scenario | step | sender | fresh | closure | effectClosure
 deriving Repr, DecidableEq, Inhabited
 
 namespace Dsl
 
 def all : List Dsl :=
   [.spec, .service, .command, .query, .machine, .reaction, .external, .externalCommand, .externalQuery,
-   .source, .declared, .effect, .subscription, .model, .scope, .values, .leaves, .create, .response,
+   .source, .declared, .effect, .subscription, .model, .scope, .values, .domain, .create, .response,
    .scenario, .step, .sender, .fresh, .closure, .effectClosure]
 
 theorem mem_all (k : Dsl) : k ∈ all := by cases k <;> simp [all]
@@ -46,7 +46,7 @@ def decl : Dsl → String × List String × String
       "The scope prove, explore and search check the root module's `spec()` in. The scope changes which answers they can give, never what the spec means.")
   | .scope => ("Scope", [], "How far prove, explore and search look in one service: slots, run length, explore caps, values.")
   | .values => ("Values", [], "The values `explore` tries for one input kind's fields, by leaf type.")
-  | .leaves => ("Leaves", [], "The values of one leaf type that `explore` tries: Ints, Strings or Dates.")
+  | .domain => ("Domain", [], "The values of one leaf type that `explore` tries: Ints, Strings or Dates.")
   | .create => ("Create", ["records"], "At most how many records one table of the records holds at any time.")
   | .response => ("Response", ["records", "event"], "After one event, another within a time, by a deadline the records keep.")
   | .scenario => ("Scenario", ["records", "event", "caller"],
@@ -306,7 +306,7 @@ def Ty.rules : Ty := .list (.tuple [.str, .bool])
 returns one: they choose how far prove, explore and search look, and no service reads them. -/
 def Ty.ofModel : Ty → Bool
   | .fn _ r => r.ofModel
-  | .dsl k _ => k == .model || k == .scope || k == .values || k == .leaves
+  | .dsl k _ => k == .model || k == .scope || k == .values || k == .domain
   | _ => false
 
 /-- Whether a definition of the type builds a scenario, its steps or a step's sender, or is a function that returns
