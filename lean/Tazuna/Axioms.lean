@@ -194,6 +194,10 @@ elab "#check_tazuna_reach" : command => do
     -- A run explore reports as breaking a response does (Explore.violated): its trace reads as the spec, its clock
     -- lines pass no waiting timer, and its steps violate the response as `ResponseV.Violated` defines it.
     ``Tazuna.Explore.response_trace,
+    -- A scenario's trace, which test writes or compares (Test.written, Test.passed), reads as the spec, so verify
+    -- replays it as passed unless out of tries: its inputs are each taken and carry only ids an out line showed, and
+    -- `traceOf` writes them as it writes every trace.
+    ``Tazuna.Cli.scenarioTrace_reads,
     -- A run explore writes for a pair of input kinds (Explore.pairReached) takes them in a row: its trace reads as the
     -- spec, no step faults, and its last two inputs are an accepted one of the first kind and one of the second; each
     -- pair has its own file.

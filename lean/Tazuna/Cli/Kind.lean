@@ -15,7 +15,8 @@ inductive Tazuna.TestKind : Type
   /-- `test --update` wrote the snapshot, a trace verify passes. -/
   | written
   /-- A step cannot run: it names what the service does not list, matches no single pending request, waits a
-  negative time, or is an input the state does not enable, such as a timer that is not due. -/
+  negative time, is an input the state does not enable, such as a timer that is not due, or carries an id the service
+  made that no out line has shown yet. -/
   | badStep
 deriving DecidableEq
 
@@ -117,19 +118,19 @@ inductive Tazuna.UndecidedKind : Type
   | timeout
   /-- The spec uses what the encoding has no terms for, or a pair's counterexample needs a search for a renaming
   larger than prove runs, a comparison of the functions its two orders keep, or effects holding names not made yet, or
-  verify, or test replaying a scenario's trace, ran out of tries to bind the trace's names to the spec's ids. -/
+  verify ran out of tries to bind the trace's names to the spec's ids. -/
   | limit
 deriving DecidableEq
 
-/-- A bug of tazuna's own: no spec reaches it. -/
+/-- A bug of tazuna's own: a spec that reaches it has found a tazuna bug, to report. -/
 inductive Tazuna.InternalKind : Type
-  /-- The IR the launcher handed over does not load: a converter bug. -/
+  /-- The IR the launcher handed over does not load, though it breaks no rule of the spec subset: a converter bug. -/
   | invalidIr
   /-- The converter could not make sense of a module that `gleam build` accepted: a converter bug. -/
   | convert
   /-- The engine met a state its proofs rule out, or that it checks at run time where no proof exists yet: a search's
   job never ran, a solver's model does not decode, an encoder refused for a case the loaded program's types rule out
-  (`Smt.Unexpected`), or verify would not pass the trace of one of tazuna's own scenario runs. -/
+  (`Smt.Unexpected`), or loading named two kept functions by one site. -/
   | engine
 deriving DecidableEq
 

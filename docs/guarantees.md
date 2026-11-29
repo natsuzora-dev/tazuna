@@ -106,12 +106,13 @@ The other rules have no theorem beyond their definition in `Tazuna.Ir.Illegal`.
 
 ## test
 
-`test` runs each scenario in the semantics, from `init` at time 0, and compares its trace with `snapshots/<service>/<scenario>.jsonl` line by line as text.
-Before comparing or writing (`test --update`), `test` replays the trace with the same function `verify` runs on a file.
-No theorem says that a scenario's trace passes, so a trace that does not pass is a tazuna bug: `test` prints `Internal.engine`.
+`test` evaluates each scenario's steps in the semantics, from `init` at time 0, to the inputs they name, and compares their trace with `snapshots/<service>/<scenario>.jsonl` line by line as text.
+A step that faults is a `Fault.*` line; a step that names no input the state takes, or whose input carries an id the service made that no out line has shown yet, is `Test.badStep`.
+The trace is written by `traceOf`, the writer of every trace explore and search write.
 
+`scenarioTrace_reads`: a scenario's trace reads as the spec from the initial state.
 `TraceFile.read_wires`: reading a written trace back gives its header and lines back.
-So with `replay_iff` (see verify), a snapshot that `test` wrote or passed is one `verify` passes.
+So with `replay_iff` (see verify), a snapshot that `test` wrote or passed is one `verify` passes unless it runs out of tries.
 
 ## prove: invariants, ensures, and the cascade (T4)
 

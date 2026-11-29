@@ -180,14 +180,16 @@ where
   ran : Backing := .definitional "Lean runs the step (`Step.step`), and the fault is the one it ends with, naming every rule the step broke"
 
 def TestKind.explanation : TestKind → Explanation
-  | .passed => ⟨docOf% TestKind.passed, .theorems [`Tazuna.Trace.TraceFile.read_wires, `Tazuna.Trace.replay_iff],
+  | .passed => ⟨docOf% TestKind.passed, .theorems [`Tazuna.Trace.TraceFile.read_wires, `Tazuna.Cli.scenarioTrace_reads,
+      `Tazuna.Trace.replay_iff],
     [service, scenario]⟩
   | .changed => ⟨docOf% TestKind.changed, .theorems [`Tazuna.Trace.TraceFile.read_wires],
     [service, scenario, path, line, expected, actual]⟩
-  | .written => ⟨docOf% TestKind.written, .theorems [`Tazuna.Trace.TraceFile.read_wires, `Tazuna.Trace.replay_iff],
+  | .written => ⟨docOf% TestKind.written, .theorems [`Tazuna.Trace.TraceFile.read_wires, `Tazuna.Cli.scenarioTrace_reads,
+      `Tazuna.Trace.replay_iff],
     [service, scenario, path]⟩
   | .badStep => ⟨docOf% TestKind.badStep,
-    .definitional "Lean runs the scenario's steps, and this one names what the service does not list or is an input the state does not enable (`Trace.BadStep`)",
+    .definitional "Lean runs the scenario's steps, and this one names what the service does not list, is an input the state does not enable, or carries an id no out line showed (`Trace.BadStep`)",
     [service, scenario, step, cause, what, handle, count, ms, rules]⟩
 
 def ProveKind.explanation : ProveKind → Explanation
@@ -243,7 +245,7 @@ def UndecidedKind.explanation : UndecidedKind → Explanation
   | .unknown => ⟨docOf% UndecidedKind.unknown, .notAVerdict, questionFields ++ [depth, why, scope]⟩
   | .timeout => ⟨docOf% UndecidedKind.timeout, .notAVerdict, questionFields ++ [depth, why]⟩
   | .limit => ⟨docOf% UndecidedKind.limit, .theorems [`Tazuna.Trace.replay_iff],
-    questionFields ++ [scenario, trace, line, Field.limit] ++ pairFields ++ [input, after, outcome, out, trigger]⟩
+    questionFields ++ [trace, line, Field.limit] ++ pairFields ++ [input, after, outcome, out, trigger]⟩
 
 namespace Kind
 

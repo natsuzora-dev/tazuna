@@ -213,6 +213,9 @@ inductive BadStep where
   | negativeWait (ms : Int)
   /-- The service refuses the step's input: the state does not enable it. -/
   | refused (why : NotEnabled)
+  /-- The step's input carries an id the service made that no out line has shown yet, so a trace could not name it
+  as the id a reader saw. -/
+  | unshownId
 
 /-- Why a scenario stopped before its end. -/
 inductive Stop where
@@ -338,39 +341,74 @@ where
     { run with names := ns, requests := run.requests + 1 }.finish' T v input
       [.request run.state.now id name c i] (some id) k
 
-/-- One scenario step: the input it names, through `Run.input`. -/
-def Run.step (run : Run v) (k : Nat) : StepV v.records v.event v.caller → Except Stop (Run v)
+/-- The input a scenario step names at the state `s`, or why it names none. -/
+def stepInput (s : State v) : StepV v.records v.event v.caller → Except BadStep (Input v)
   | .command x caller input _ => do
-    let some i := finIdx v.commands fun c => c.name == x.name | throw (.badStep k (.unlisted "command" x.name))
-    let some ⟨h⟩ := Ty.same x.input (v.commands.get i).input | throw (.badStep k (.otherType "command" x.name))
-    run.input T v k (.command i caller (h ▸ input))
+    let some i := finIdx v.commands fun c => c.name == x.name | throw (.unlisted "command" x.name)
+    let some ⟨h⟩ := Ty.same x.input (v.commands.get i).input | throw (.otherType "command" x.name)
+    pure (.command i caller (h ▸ input))
   | .query x caller input => do
-    let some i := finIdx v.queries fun q => q.name == x.name | throw (.badStep k (.unlisted "query" x.name))
-    let some ⟨h⟩ := Ty.same x.input (v.queries.get i).input | throw (.badStep k (.otherType "query" x.name))
-    run.input T v k (.query i caller (h ▸ input))
-  | .wait ms => do
-    if ms < 0 then throw (.badStep k (.negativeWait ms))
-    run.input T v k (.clock (run.state.now + ms) none)
+    let some i := finIdx v.queries fun q => q.name == x.name | throw (.unlisted "query" x.name)
+    let some ⟨h⟩ := Ty.same x.input (v.queries.get i).input | throw (.otherType "query" x.name)
+    pure (.query i caller (h ▸ input))
+  | .wait ms => if ms < 0 then throw (.negativeWait ms) else pure (.clock (s.now + ms) none)
   | .timer name ⟨ty, x⟩ => do
-    let some j := finIdx v.machines fun m => m.name == name | throw (.badStep k (.unlisted "machine" name))
-    let some ⟨h⟩ := Ty.same ty (v.machines.get j).key | throw (.badStep k (.otherType "machine" name))
-    run.input T v k (.clock run.state.now (some ⟨j, h ▸ x⟩))
+    let some j := finIdx v.machines fun m => m.name == name | throw (.unlisted "machine" name)
+    let some ⟨h⟩ := Ty.same ty (v.machines.get j).key | throw (.otherType "machine" name)
+    pure (.clock s.now (some ⟨j, h ▸ x⟩))
   | .answer name input output rejection snd w => do
     let same (a b : Ty) := (Ty.same a b).isSome
-    let ps := run.state.pending.filter fun p =>
+    let ps := s.pending.filter fun p =>
       p.request.name == name && same p.request.input input && same p.request.output output &&
         (match p.request.rejection, rejection with
           | some a, some b => same a b
           | none, none => true
           | _, _ => false) && p.sender.matches snd
-    let [p] := ps | throw (.badStep k (.pendingMatches name ps.length))
-    run.input T v k (.answer p.id w)
+    let [p] := ps | throw (.pendingMatches name ps.length)
+    pure (.answer p.id w)
   | .event name ⟨ty, x⟩ => do
     let some i := finIdx v.subscribes fun sub => sub.name == name && (Ty.same ty sub.event).isSome
-      | throw (.badStep k (.unlisted "source" name))
-    let some ⟨h⟩ := Ty.same ty (v.subscribes.get i).event
-      | throw (.internal k s!"the subscription to {name} found by its event type has another type")
-    run.input T v k (.event i (h ▸ x))
+      | throw (.unlisted "source" name)
+    let some ⟨h⟩ := Ty.same ty (v.subscribes.get i).event | throw (.unlisted "source" name)
+    pure (.event i (h ▸ x))
+
+/-- Why a scenario gives no run: step `step` faults, or names no input the state takes. -/
+inductive ScenarioStop where
+  | fault (step : Nat) (f : Fault)
+  | badStep (step : Nat) (why : BadStep)
+
+instance : Inhabited ScenarioStop := ⟨.badStep 0 (.negativeWait 0)⟩
+
+/-- A scenario's steps from the state `s` on, numbered from `k + 1`, as the inputs they name, each taken, and the
+number of the last; the steps a command hands on come right after it. A continuation is a function the spec wrote,
+so nothing bounds how deep it nests and the evaluation is `partial`. -/
+partial def scenarioFrom (s : State v) (k : Nat) :
+    List (StepV v.records v.event v.caller) → Except ScenarioStop { r : List (Input v) × Nat // TakenRun T s r.1 }
+  | [] => pure ⟨([], k), trivial⟩
+  | st :: rest => do
+    let x ← (stepInput v s st).mapError (.badStep (k + 1))
+    let r := step T v s x
+    match hr : r.outcome with
+    | .fault f => throw (.fault (k + 1) f)
+    | .refused w => throw (.badStep (k + 1) (.refused w))
+    | .accepted | .answered _ | .rejected _ | .invalid _ =>
+      have hx : r.outcome.taken = true := by rw [hr]; rfl
+      let ⟨(ys, k1), hys⟩ ← match st with
+        | .command _ _ _ next => scenarioFrom r.state (k + 1) (next s.fresh)
+        | _ => pure ⟨([], k + 1), trivial⟩
+      let ⟨(zs, k2), hzs⟩ ← scenarioFrom (run T v r.state ys).1 k1 rest
+      have append : ∀ (s : State v) (xs ys : List (Input v)), TakenRun T s xs → TakenRun T (run T v s xs).1 ys →
+          TakenRun T s (xs ++ ys) := by
+        intro s xs
+        induction xs generalizing s with
+        | nil => intro ys _ h; exact h
+        | cons x xs ih => intro ys ⟨hx, hxs⟩ h; exact ⟨hx, ih _ ys hxs (by simpa [run] using h)⟩
+      pure ⟨(x :: (ys ++ zs), k2), ⟨hx, append _ ys zs hys hzs⟩⟩
+
+/-- The inputs a scenario names from the initial state, each taken, or why it stops. -/
+def scenarioInputs (steps : List (StepV v.records v.event v.caller)) :
+    Except ScenarioStop { xs : List (Input v) // TakenRun T (State.init v) xs } :=
+  (scenarioFrom T v (State.init v) 0 steps).map fun ⟨(xs, _), h⟩ => ⟨xs, h⟩
 
 end
 
@@ -419,28 +457,6 @@ id the run names later (`Names.bind_ok`). -/
 def traceOf (T : List TypeDecl) (v : ServiceV) (xs : List (Input v)) : Except Stop TraceFile := do
   let (run, _) ← xs.foldlM (fun (run, k) x => do pure (← run.input T v (k + 1) x, k + 1))
     (({ state := State.init v, names := { avoid := outsideNames T (State.init v) xs } } : Run v), 0)
-  pure ⟨v.name, run.lines⟩
-
-instance : Inhabited Stop := ⟨.internal 0 ""⟩
-
-/-- Runs the steps in order, numbering them from `k + 1`; the steps a command hands on run right after it. A
-continuation is a function the spec wrote, so nothing bounds how deep it nests and the run is `partial`. -/
-partial def runSteps (T : List TypeDecl) (v : ServiceV) (run : Run v) (k : Nat) :
-    List (StepV v.records v.event v.caller) → Except Stop (Run v × Nat)
-  | [] => pure (run, k)
-  | st :: rest => do
-    let fresh := run.state.fresh
-    let run ← run.step T v (k + 1) st
-    match st with
-    | .command _ _ _ next =>
-      let (run, k) ← runSteps T v run (k + 1) (next fresh)
-      runSteps T v run k rest
-    | _ => runSteps T v run (k + 1) rest
-
-/-- The trace of a scenario, or why it stopped. -/
-def runScenario (T : List TypeDecl) (v : ServiceV) (steps : List (StepV v.records v.event v.caller)) :
-    Except Stop TraceFile := do
-  let (run, _) ← runSteps T v ({ state := State.init v } : Run v) 0 steps
   pure ⟨v.name, run.lines⟩
 
 end Tazuna.Trace

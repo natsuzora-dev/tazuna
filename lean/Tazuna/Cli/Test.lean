@@ -1,5 +1,4 @@
-import Tazuna.Cli.Check
-import Tazuna.Trace.Verify
+import Tazuna.Cli.Run
 
 /-! The `test` and `verify` commands. `test` runs each scenario and compares its trace with the snapshot
 `snapshots/<service>/<scenario>.jsonl`, or writes the snapshot with `--update`. `verify` replays each trace in a
@@ -47,47 +46,92 @@ def _root_.Tazuna.Trace.BadStep.fields : BadStep → List (String × Json)
   | .pendingMatches name n => [("cause", Json.str "pendingMatches"), ("handle", Json.str name), ("count", Json.num n)]
   | .negativeWait ms => [("cause", Json.str "negativeWait"), ("ms", Json.num ms)]
   | .refused w => w.fields
+  | .unshownId => [("cause", Json.str "unshownId")]
 
 def textLines (text : String) : List String := (text.splitOn "\n").filter (!·.isEmpty)
 
-/-- Why verify would not pass a trace, in words. -/
-def Verdict.why : Trace.Verdict → String
-  | .passed => "it passes"
-  | .differs n .. => s!"the window after line {n} differs from the spec's out lines"
-  | .invalid n w => s!"line {n} does not read: {(Json.mkObj w.fields).compress}"
-  | .fault n f => s!"line {n} faults: {(Outcome.fault f).summary}"
-  | .limit n => s!"verify ran out of tries at line {n}"
+section Scenario
+open Tazuna.Ir.Step
+variable {P : List AnySite} {E : List AnyEffectSite} {T : List TypeDecl} {v : ServiceV}
+
+variable (T) in
+/-- The number of the first input, from `k`, that carries an id the service made that no out line before it showed:
+where `knownRun` fails. -/
+def firstUnshown : List IdV → State v → List (Input v) → Nat → Option Nat
+  | _, _, [], _ => none
+  | seen, s, x :: xs, k =>
+    if (x.ids T).all (fun
+      | .named _ => true
+      | i => seen.contains i) then firstUnshown (seen ++ (step T v s x).shownIds T) (step T v s x).state xs (k + 1)
+    else some k
+
+theorem knownRun_of_firstUnshown : (seen : List IdV) → (s : State v) → (xs : List (Input v)) → (k : Nat) →
+    firstUnshown T seen s xs k = none → knownRun T seen s xs = true
+  | _, _, [], _, _ => rfl
+  | seen, s, x :: xs, k, h => by
+    unfold firstUnshown at h
+    split at h
+    · rename_i hx
+      unfold knownRun
+      rw [Bool.and_eq_true]
+      refine ⟨?_, knownRun_of_firstUnshown _ _ xs (k + 1) h⟩
+      rw [List.all_eq_true] at hx ⊢
+      intro i hi
+      cases i <;> first | rfl | exact hx _ hi
+    · cases h
+
+/-- The trace of a scenario, written by the writer of every trace tazuna writes (`traceOf`), or why there is none:
+a step that faults or names no input the state takes, or an input that carries an id no out line showed yet. -/
+def scenarioTrace (chk : Smt.Checked P E T v) (steps : List (StepV v.records v.event v.caller)) :
+    Except ScenarioStop TraceFile := do
+  let ⟨xs, hnf⟩ ← scenarioInputs T v steps
+  match hk : firstUnshown T [] (State.init v) xs 1 with
+  | some k => throw (.badStep k .unshownId)
+  | none =>
+    match h : traceOf T v xs with
+    | .ok tr => pure tr
+    | .error _ => absurd h (by obtain ⟨tr, h'⟩ := traceOf_ok chk hnf; rw [h']; nofun)
+
+/-- A scenario's trace reads as the spec from the initial state, so verify replays it as passed unless it runs out of
+tries (`replay_iff`). -/
+theorem scenarioTrace_reads {chk : Smt.Checked P E T v} (hv : v.Equivariant) {steps : List (StepV v.records v.event v.caller)}
+    {tr : TraceFile} (h : scenarioTrace chk steps = .ok tr) : Reads T v (State.init v) {} tr.numbered := by
+  unfold scenarioTrace at h
+  simp only [bind, Except.bind] at h
+  split at h
+  · cases h
+  · rename_i r _
+    obtain ⟨xs, hnf⟩ := r
+    dsimp only at h
+    split at h
+    · cases h
+    · rename_i hk
+      split at h
+      · rename_i tr' htr
+        cases h
+        exact traceOf_reads chk ⟨hv, fun m hm => (chk.keys m hm).2⟩ hnf (knownRun_of_firstUnshown _ _ _ _ hk) htr
+      · rename_i htr
+        obtain ⟨tr'', h''⟩ := traceOf_ok chk hnf
+        rw [h''] at htr; cases htr
+
+end Scenario
 
 -- Report text: an absent line shows as empty or null.
 set_option linter.tazuna.silentDefault false in
-/-- Runs one scenario and compares or writes its snapshot. The trace is first replayed as verify replays a file, so a
-snapshot test writes or passes is one verify passes (`replay_iff` says what passing means). A scenario can name an
-outside id the way the trace names a fresh one, which verify reads as the fresh one. -/
-def testScenario (T : List TypeDecl) (v : ServiceV) (sc : ScenarioV v.records v.event v.caller) (update : Bool) :
-    Cmd Unit := do
+/-- Runs one scenario and compares or writes its snapshot. Its trace is written by `traceOf`, so verify reads a
+snapshot test writes or passes as the spec (`scenarioTrace_reads`). -/
+def testScenario (c : Smt.CheckedSpec) (v : ServiceV) (hv : v ∈ c.spec.services)
+    (sc : ScenarioV v.records v.event v.caller) (update : Bool) : Cmd Unit := do
   let at_ := [("service", Json.str v.name), ("scenario", Json.str sc.name)]
-  match runScenario T v sc.steps with
-  | .error (.fault k f _) =>
+  match scenarioTrace (c.checked v hv) sc.steps with
+  | .error (.fault k f) =>
     printLine (.fault f.kind) (at_ ++ [("step", Json.num k)] ++ f.fields)
   | .error (.badStep k w) =>
     printLine (.test .badStep) (at_ ++ [("step", Json.num k)] ++ w.fields)
-  | .error (.internal k m) =>
-    internal s!"service {v.name}, scenario {sc.name}, step {k}: {m}"
   | .ok tr =>
     let lines := tr.wires.map Wire.text
     let dir : System.FilePath := "snapshots" / v.name
     let path := dir / (sc.name ++ ".jsonl")
-    match replay T v tr.numbered with
-    | .passed => pure ()
-    | .limit n =>
-      let why := s!"verify made {tryCap} tries to bind the scenario's trace's names to the spec's ids, and no binding \
-        read every window"
-      printLine (.undecided .limit) (at_ ++ [("line", Json.num n), ("limit", Json.str why)])
-      return
-    | r =>
-      internal s!"service {v.name}, scenario {sc.name}: verify would not pass the scenario's trace ({Verdict.why r}). \
-        That a scenario's trace replays as passed is not proved (runScenario has no theorem), and this run breaks it."
-      return
     if update then
       IO.FS.createDirAll dir
       IO.FS.writeFile path (String.intercalate "\n" lines ++ "\n")
@@ -107,9 +151,9 @@ def testScenario (T : List TypeDecl) (v : ServiceV) (sc : ScenarioV v.records v.
 
 def test (root path : String) (update : Bool) : Cmd Unit := do
   let some c ← loadSpec root path | return
-  for v in c.spec.services do
+  for ⟨v, hv⟩ in c.spec.services.attach do
     for sc in v.scenarios do
-      testScenario c.T v sc update
+      testScenario c v hv sc update
 
 /-- Reads the lines of a trace after its header, each with its line number, and the service it names. -/
 def readTrace (spec : SpecV) (text : String) : Except (Nat × TraceFileError) ((_ : ServiceV) × List (Nat × Line)) := do
