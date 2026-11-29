@@ -332,7 +332,7 @@ pub fn subscribe(
   panic as "tazuna's built-ins run only in the engine"
 }
 
-/// A model: the spec, the scope prove, explore and search check each of its services in, and the solver's resource limit per question, z3's deterministic `rlimit`, which decides the same answers on every machine. A model function is a function of the root module that takes nothing and returns a `Model`; `--model <name>` picks one, and with a single one it is the one. Each line whose verdict rests on the scope names the model and the values it rests on.
+/// A model: the spec, the scope prove, explore and search check each of its services in, and the solver's resource limit per question, z3's deterministic `rlimit`, with which one z3 build decides the same answers on every machine. A model function is a function of the root module that takes nothing and returns a `Model`; `--model <name>` picks one, and with a single one it is the one. Each line whose verdict rests on the scope names the model and the values it rests on.
 pub fn model(
   spec _spec: Spec,
   scopes _scopes: List(Scope),

@@ -12,8 +12,8 @@ namespace Tazuna.Smt
 
 structure Solver where
   path : String
-  /-- z3's deterministic resource limit, so the same script gets the same verdict on any machine. prove and search
-  take it from the model (`resource_limit`); this default is smt-check's. -/
+  /-- z3's deterministic resource limit, so one z3 build gives the same script the same verdict on any machine. prove
+  and search take it from the model (`resource_limit`); this default is smt-check's. -/
   rlimit : Nat := 50000000
   /-- z3's random seeds, fixed so the same script gets the same answer, model included, on every run (Boogie sets
   the same two options). -/
@@ -93,10 +93,27 @@ where
     finally
       if let some r := s.running then r.modify (· - 1)
 
-/-- What the solver says its version is: the cache keeps each version's answers apart. -/
-def Solver.version (s : Solver) : IO String := do
+/-- Strings joined so the parts can be read back: each prefixed by its length. -/
+def frame (parts : List String) : String := String.join (parts.map fun p => s!"{p.length}:{p}")
+
+/-- The executable `s.path` names: itself where it has a directory part, else the first one on PATH, as starting the
+process finds it. -/
+def Solver.executable (s : Solver) : IO System.FilePath := do
+  let path : System.FilePath := s.path
+  if path.components.length > 1 then return path
+  let some dirs ← IO.getEnv "PATH" | throw (.userError s!"{s.path} has no directory and PATH is not set")
+  for d in dirs.splitOn System.SearchPath.separator.toString do
+    let candidate := System.FilePath.mk d / path
+    if ← candidate.pathExists then return candidate
+  throw (.userError s!"{s.path} is not on PATH")
+
+/-- Which z3 build answers, for the cache directory that keeps its answers apart from every other build's: the
+SHA-256 of its executable and of the version it prints, which also tells apart builds that load their solver from a
+shared library. -/
+def Solver.digest (s : Solver) : IO String := do
+  let binary := Sha256.hex (← IO.FS.readBinFile (← s.executable))
   let out ← IO.Process.output { cmd := s.path, args := #["-version"] }
-  return out.stdout.trimAscii.toString
+  return Sha256.hex (frame [binary, out.stdout.trimAscii.toString]).toUTF8
 
 -- A script's answer reports every variable it declares, so the default is never read.
 set_option linter.tazuna.silentDefault false in
@@ -119,9 +136,6 @@ def Solver.run (s : Solver) (script : Script) : IO Answer := do
   | .ok out => return Answer.parse out
   | .error a => return a
 
-/-- Strings joined so the parts can be read back: each prefixed by its length. -/
-def frame (parts : List String) : String := String.join (parts.map fun p => s!"{p.length}:{p}")
-
 /-- A script's text with the cache key its answer is kept under. A key is the SHA-256 of exactly the parts that print
 the text, so equal keys mean equal texts unless SHA-256 collides: built only here, by `Script.keyed` and
 `ScriptPrefix.ask`. -/
@@ -137,7 +151,7 @@ def Script.keyed (s : Script) (header : List String) : Option Keyed :=
 
 /-- Runs the keyed script, or reads its answer from the cache directory `dir` under its key, as ccache and Bazel key
 results by a digest of their inputs, so the cache keeps no script. The text holds the solver's header (resource limit,
-seeds) and `dir` is the solver version's, so a raised limit or another z3 asks again. Only a decided answer is kept
+seeds) and `dir` is the z3 build's (`Solver.digest`), so a raised limit or another z3 asks again. Only a decided answer is kept
 (`Answer.decided`): never a timeout nor output that does not read. -/
 def Solver.runKeyed (s : Solver) (dir : System.FilePath) (q : Keyed) : IO Answer := do
   let answerFile := dir / (q.key ++ ".answer")

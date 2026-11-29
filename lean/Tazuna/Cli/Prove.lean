@@ -538,6 +538,7 @@ def proveStage (cm : CheckedModel) (name : String) (opts : Options) (deadline : 
   let solver := { (← Solver.find) with rlimit := model.rlimit.toNat, deadline }
   -- The engine's own digest names this build in the direct keys; it is read while the questions are built.
   let engine ← IO.asTask (prio := .dedicated) do return Sha256.hex (← IO.FS.readBinFile (← IO.appPath))
+  let z3 ← IO.asTask (prio := .dedicated) solver.digest
   let mut items : List Item := []
   let mut scopes : List (String × ServiceItems) := []
   for sv in cm.services do
@@ -545,8 +546,7 @@ def proveStage (cm : CheckedModel) (name : String) (opts : Options) (deadline : 
     if let some m := r.internal then return ← stop m
     items := items ++ r.items
     scopes := scopes ++ [(sv.v.name, { r with items := [] })]
-  let version ← solver.version
-  let cache := opts.cache / Sha256.hex version.toUTF8
+  let cache := opts.cache / (← IO.ofExcept (← IO.wait z3))
   -- What builds every question's script, for the direct keys: the engine and the program it loaded, from which it
   -- computes everything else a script holds, the solver's header included.
   let inputs := [← IO.ofExcept (← IO.wait engine), Sha256.hex c.program.canonical.toUTF8]

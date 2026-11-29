@@ -109,8 +109,8 @@ deriving Repr
 /-- Why an answer is unknown when the solver itself printed unknown. -/
 def solverUnknown : String := "the solver answered unknown"
 
-/-- Whether the answer is a function of the script's text and the solver's version alone: sat, unsat, or the solver's
-own unknown, which its resource limit and seeds, set in the text's header, decide the same way on every machine. A
+/-- Whether the answer is a function of the script's text and the z3 build alone: sat, unsat, or the solver's own
+unknown, which its resource limit and seeds, set in the text's header, decide the same way on every machine. A
 crash's output and a run past the wall clock depend on the machine. -/
 def Answer.decided : Answer → Bool
   | .sat _ | .unsat => true
