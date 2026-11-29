@@ -232,8 +232,9 @@ A command gets `<command> rejected <Variant>` only for the constructors its `dec
 Where `decide` writes every rejection in place as a constructor, in `require`, `lookup` or `Error(..)`, through `let` and `case`, those are the constructors it names (`Expr.rejects_sound`); anywhere else, such as a rejection held in a variable or returned by a helper function, every constructor of the rejection type stays a target.
 `targets_cover`: every class of out line a step can show is aimed at by one of these targets.
 
-A run that reaches a behavior target is written to `<dir>/<service>/<target>.jsonl`, and one that breaks a target to `<dir>/<service>/violated/<target>.jsonl`, up to the last step's `in` line.
-`targetFile_inj`: two targets never share a file, so no written trace overwrites another's.
+A run that reaches a behavior target is written to `<dir>/<service>/<target>.jsonl`, one that breaks a target to `<dir>/<service>/violated/<target>.jsonl`, up to the last step's `in` line, and one that takes a pair of input kinds to `<dir>/<service>/pairs/<a> then <b>.jsonl`.
+The file's words name the target, each name in them form-encoded, and a word a name could spell kept apart: a rule name the spec computes is `(computed)`, which no encoded name spells.
+`traceFile_inj`: two targets never share a file, so no written trace overwrites another's.
 `reach_trace` (T6): a written trace that reaches its target reads as the spec from the initial state, so `verify` replays it as passed unless it runs out of tries, and the last step of its run shows the target.
 `break_trace`: the run of a written trace that breaks its target, in Lean, faults nowhere before its last step and faults there by a fault the target covers, and `verify` replays the trace to such a fault at its last line.
 A command that writes traces removes the file of each target it ends without a run, so the directory holds exactly the runs its lines name.
@@ -285,7 +286,7 @@ A transition of kind `a` counts for the kept state it reaches, a state already k
 Of the runs that take a pair, it writes the one whose first input leaves the earliest state, so one of the fewest inputs.
 Its last input is the first of kind `b`, in the order explore tries inputs, that changes the state, or the first that does not fault where none of its kind changes it.
 
-- `Explore.pairReached` writes the run to `<dir>/<service>/pairs/<a> then <b>.jsonl`, each name in it form-encoded as a target's file is. `pair_trace`: the written trace reads as the spec, so `verify` replays it as passed unless it runs out of tries, its run faults nowhere, and its last two inputs are an accepted input of kind `a` and one of kind `b`. `pairFile_inj`: distinct pairs of distinct services get distinct files.
+- `Explore.pairReached` writes the run to the pair's file. `pair_trace`: the written trace reads as the spec, so `verify` replays it as passed unless it runs out of tries, its run faults nowhere, and its last two inputs are an accepted input of kind `a` and one of kind `b`.
 - `Explore.pairUnseen` names explore's coverage, as an `Explore.unreached` line does, and removes the pair's file.
 
 ## search (T6)

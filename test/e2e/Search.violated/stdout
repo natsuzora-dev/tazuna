@@ -19,4 +19,4 @@
 {"file":"counter/add accepted.jsonl","kind":"Search.reached","service":"counter","steps":1,"target":"add accepted"}
 {"file":"counter/add invalid positive.jsonl","kind":"Search.reached","service":"counter","steps":1,"target":"add invalid positive"}
 {"file":"counter/event Added.jsonl","kind":"Search.reached","service":"counter","steps":1,"target":"event Added"}
-{"file":"counter/violated/invariant+under+50.jsonl","kind":"Search.violated","outcome":{"fault":"invariant","rules":[{"rule":"under 50"}],"tag":"fault"},"service":"counter","steps":1,"target":"invariant under 50"}
+{"file":"counter/violated/invariant under+50.jsonl","kind":"Search.violated","outcome":{"fault":"invariant","rules":[{"rule":"under 50"}],"tag":"fault"},"service":"counter","steps":1,"target":"invariant under 50"}

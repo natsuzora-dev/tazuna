@@ -118,18 +118,9 @@ def unwriteTrace (dir file : String) : IO Unit := do
   let path := System.FilePath.mk dir / file
   if ← path.pathExists then IO.FS.removeFile path
 
-/-- The file a target's trace is written to, where its kind has one: none for a pair of own kinds, which no run
-shows. -/
-def traceFileOf (service : String) : Target → Option String
-  | .behavior g => some (targetFile service g)
-  | .fault g => some (breakFile service g.text)
-  | .response n => some (breakFile service (Target.response n).text)
-  | .inputs a b => some (pairFile service a b)
-  | .pair .. => none
-
 /-- Removes the trace of a target, where it has a file. -/
 def unwriteTarget (dir service : String) (t : Target) : IO Unit := do
-  if let some f := traceFileOf service t then unwriteTrace dir f
+  if let some f := traceFile service t then unwriteTrace dir f
 
 /-- The explore stage: for each service, the search over its states where prove left a target to it, and one line
 per such target. A target whose route ends at prove (`Target.route`) gets no line, and its trace goes. A target explore
@@ -187,9 +178,9 @@ def exploreStage (cm : CheckedModel) (name dir : String) (opts : Options) (deadl
       return false
     for pr in taken do
       let t := pr.target
+      let some file := traceFile v.name t | return ← stop s!"service {v.name}, {t.text}: explore takes a target with no file"
       match t with
       | .behavior g =>
-        let file := targetFile v.name g
         match earliest (found.classes.filterMap fun (cl, h) => if g.covers rules cl then some h else none) with
         | some h =>
           match reachTrace c.T v rules g chk (found.hitPath h) with
@@ -201,7 +192,6 @@ def exploreStage (cm : CheckedModel) (name dir : String) (opts : Options) (deadl
           printLine (.explore .unreached) (common t ++ [("scope", Json.mkObj scope), assumes Assumption.ofRuns])
           if ← unmet pr file then left := left.push (v.name, t)
       | .fault g =>
-        let file := breakFile v.name g.text
         match earliest (found.faults.filterMap fun (f, h) => if g.covers f then some h else none) with
         | some h =>
           match breakTrace c.T v g (found.hitPath h) with
@@ -215,7 +205,6 @@ def exploreStage (cm : CheckedModel) (name dir : String) (opts : Options) (deadl
             ("assumes", Json.arr #[Json.str Assumption.validInputs.text, Json.str "no step before the last faults or is refused"])])
           if ← unmet pr file then left := left.push (v.name, t)
       | .response n =>
-        let file := breakFile v.name t.text
         let some (resp, j) := v.responses.zipIdx.find? (·.1.name == n)
           | return ← stop s!"service {v.name} has no response named {n}"
         match found.responses.lookup j with
@@ -231,7 +220,6 @@ def exploreStage (cm : CheckedModel) (name dir : String) (opts : Options) (deadl
           printLine (.explore .notViolated) (common t ++ [("scope", Json.mkObj scope),
             assumes [.validInputs, .taken, .timelyClock]])
       | .inputs a b =>
-        let file := pairFile v.name a b
         let kinds := common t ++ [("first", Json.str a.text), ("second", Json.str b.text)]
         match found.pairs.get? (a, b) with
         | some (i, x) =>

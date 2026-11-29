@@ -263,19 +263,6 @@ theorem _root_.Tazuna.Ir.GenTarget.words_spaceless (g : GenTarget) : ∀ w ∈ g
   | event k => cases k <;> simp (config := {decide := true}) [GenTarget.words, e]
   | _ => simp (config := {decide := true}) [GenTarget.words, e, l]
 
-/-- Where explore and search write a target's trace, relative to its directory: the service's escaped name, a slash, and the
-target's words, `.jsonl`. Distinct services' distinct targets get distinct files (`targetFile_inj`). -/
-def targetFile (service : String) (g : GenTarget) : String :=
-  String.ofList (escName service ++ '/' :: joinWords g.words ++ ".jsonl".toList)
-
-theorem targetFile_inj {s s' : String} {g g' : GenTarget} (h : targetFile s g = targetFile s' g') : s = s' ∧ g = g' := by
-  have h := String.ofList_inj.1 h
-  simp only [List.cons_append, List.append_assoc] at h
-  obtain ⟨h1, h2⟩ := sep_inj (not_mem_escName s '/' (by simp)) (not_mem_escName s' '/' (by simp)) h
-  refine ⟨escName_inj h1, GenTarget.words_inj ?_⟩
-  have ne : ∀ g : GenTarget, g.words ≠ [] := fun g => by cases g <;> simp [GenTarget.words] <;> split <;> simp
-  exact joinWords_inj g.words_spaceless g'.words_spaceless (ne g) (ne g') (List.append_cancel_right h2)
-
 /-- A name as a word of a pair's file: its escaped name, with the `t` escaped where that spells `then`, so it never
 reads as the word that parts the two kinds. -/
 def pairName (s : String) : List Char := if escName s = "then".toList then "%74hen".toList else escName s
@@ -347,6 +334,12 @@ theorem _root_.Tazuna.Ir.InputKind.words_spaceless (a : InputKind) : ∀ w ∈ a
   rcases a with ⟨c, _ | k⟩ | ⟨c, _ | k⟩ | ⟨x, n, _ | k⟩ | ⟨c, _ | k⟩ | (_ | m) <;>
   simp (config := {decide := true}) [InputKind.words, InputKind.words.variantWords, p, e]
 
+theorem _root_.Tazuna.Ir.InputKind.words_slashless (a : InputKind) : ∀ w ∈ a.words, '/' ∉ w := by
+  have p := fun s => not_mem_pairName s '/' (by simp)
+  have e := fun s => not_mem_escName s '/' (by simp)
+  rcases a with ⟨c, _ | k⟩ | ⟨c, _ | k⟩ | ⟨x, n, _ | k⟩ | ⟨c, _ | k⟩ | (_ | m) <;>
+  simp (config := {decide := true}) [InputKind.words, InputKind.words.variantWords, p, e]
+
 theorem _root_.Tazuna.Ir.InputKind.then_not_mem (a : InputKind) : "then".toList ∉ a.words := by
   have p : ∀ s, ¬['t', 'h', 'e', 'n'] = pairName s := fun s h => pairName_ne_then s (Eq.symm h)
   have d : ∀ x n, ¬['t', 'h', 'e', 'n'] = escName x ++ '.' :: escName n := fun x n h =>
@@ -357,51 +350,212 @@ theorem _root_.Tazuna.Ir.InputKind.then_not_mem (a : InputKind) : "then".toList 
 /-- The words of a pair's file: the first kind's words, `then`, and the second kind's. -/
 def pairWords (a b : InputKind) : List (List Char) := a.words ++ "then".toList :: b.words
 
-/-- Where explore writes the trace of a run that takes an input of kind `b` right after one of kind `a`, relative to
-its directory: the service's escaped name, `/pairs/`, the pair's words, `.jsonl`, such as
-`payments/pairs/event order OrderCancelled then answer payment+gateway.charge Ok.jsonl`. Distinct pairs of distinct
-services get distinct files (`pairFile_inj`), and no behavior target's file is under a directory, so none is
-overwritten. -/
-def pairFile (service : String) (a b : InputKind) : String :=
-  String.ofList (escName service ++ '/' :: "pairs/".toList ++ joinWords (pairWords a b) ++ ".jsonl".toList)
+theorem pairWords_spaceless (a b : InputKind) : ∀ w ∈ pairWords a b, ' ' ∉ w := fun w hw => by
+  simp only [pairWords, List.mem_append, List.mem_cons] at hw
+  rcases hw with hw | rfl | hw
+  · exact a.words_spaceless w hw
+  · decide
+  · exact b.words_spaceless w hw
 
-theorem pairFile_inj {s s' : String} {a b a' b' : InputKind} (h : pairFile s a b = pairFile s' a' b') :
-    s = s' ∧ a = a' ∧ b = b' := by
-  have h := String.ofList_inj.1 h
-  simp only [List.cons_append, List.append_assoc] at h
-  obtain ⟨h1, h2⟩ := sep_inj (not_mem_escName s '/' (by simp)) (not_mem_escName s' '/' (by simp)) h
-  have h2 := List.append_cancel_right (List.append_cancel_left h2)
-  have sp : ∀ a b, ∀ w ∈ pairWords a b, ' ' ∉ w := fun a b w hw => by
-    simp only [pairWords, List.mem_append, List.mem_cons] at hw
-    rcases hw with hw | rfl | hw
-    · exact a.words_spaceless w hw
-    · decide
-    · exact b.words_spaceless w hw
-  have ne : ∀ a b, pairWords a b ≠ [] := fun _ _ => by simp [pairWords]
-  have hw := joinWords_inj (sp a b) (sp a' b') (ne a b) (ne a' b') h2
-  obtain ⟨ha, hb⟩ := sep_inj a.then_not_mem a'.then_not_mem hw
-  exact ⟨escName_inj h1, InputKind.words_inj ha, InputKind.words_inj hb⟩
+theorem pairWords_inj {a b a' b' : InputKind} (h : pairWords a b = pairWords a' b') : a = a' ∧ b = b' := by
+  obtain ⟨ha, hb⟩ := sep_inj a.then_not_mem a'.then_not_mem h
+  exact ⟨InputKind.words_inj ha, InputKind.words_inj hb⟩
 
-#guard pairFile "payments" (.event "order" (some "OrderCancelled")) (.answer "payment gateway" "charge" (some "Ok")) ==
-  "payments/pairs/event order OrderCancelled then answer payment+gateway.charge Ok.jsonl"
-#guard pairFile "s" (.command "then" none) (.clock (some "then")) == "s/pairs/command %74hen then clock firing %74hen.jsonl"
+theorem not_mem_leadName_slash (s : String) : '/' ∉ leadName s := by
+  unfold leadName; split
+  · decide
+  · exact not_mem_escName s '/' (by simp)
 
-/-- Where explore and search write the trace of a run that breaks one of prove's targets, relative to its directory: the service's
-escaped name, `/violated/`, and the target's text escaped, `.jsonl`. No behavior target's file is under a directory,
-so none is overwritten. -/
-def breakFile (service target : String) : String :=
-  String.ofList (escName service ++ "/violated/".toList ++ escName target ++ ".jsonl".toList)
+theorem _root_.Tazuna.Ir.GenTarget.words_slashless (g : GenTarget) : ∀ w ∈ g.words, '/' ∉ w := by
+  have e := fun s => not_mem_escName s '/' (by simp)
+  have l := not_mem_leadName_slash
+  cases g with
+  | rejected c k => cases k <;> simp (config := {decide := true}) [GenTarget.words, e, l]
+  | invalid q r => cases r <;> simp (config := {decide := true}) [GenTarget.words, e, l]
+  | event k => cases k <;> simp (config := {decide := true}) [GenTarget.words, e]
+  | _ => simp (config := {decide := true}) [GenTarget.words, e, l]
 
-#guard breakFile "counter" "invariant under 50" == "counter/violated/invariant+under+50.jsonl"
+theorem paren_not_mem_escByte : ∀ n < 256, '(' ∉ escByte n := by decide +kernel
+
+theorem paren_not_mem_escName (s : String) : '(' ∉ escName s := by
+  simp only [escName, List.mem_flatMap, not_exists, not_and]
+  exact fun b _ => paren_not_mem_escByte b.toNat b.toNat_lt
+
+/-- A rule's name as a word: its escaped name, or `(computed)` for every name the spec computes, which no escaped
+name spells, as `(` is escaped. -/
+def ruleWord : Option String → List Char
+  | some r => escName r
+  | none => "(computed)".toList
+
+theorem ruleWord_inj {a b : Option String} : ruleWord a = ruleWord b ↔ a = b := by
+  refine ⟨fun h => ?_, fun h => h ▸ rfl⟩
+  have hp : '(' ∈ "(computed)".toList := by decide
+  cases a <;> cases b <;> simp only [ruleWord] at h
+  · rfl
+  · exact absurd (h ▸ hp) (paren_not_mem_escName _)
+  · exact absurd (h.symm ▸ hp) (paren_not_mem_escName _)
+  · rw [escName_inj h]
+
+theorem not_mem_ruleWord (r : Option String) : ∀ c ∈ [' ', '/'], c ∉ ruleWord r := by
+  intro c hc
+  cases r with
+  | some r =>
+    refine not_mem_escName r c ?_
+    simp only [List.mem_cons, List.not_mem_nil, or_false] at hc ⊢
+    rcases hc with rfl | rfl <;> simp
+  | none => simp only [List.mem_cons, List.not_mem_nil, or_false] at hc; rcases hc with rfl | rfl <;> decide
+
+/-- The words of a target a run breaks: a word naming its kind first, then its names, each escaped. -/
+def breakWords : Target → List (List Char)
+  | .fault (.invariant none r) => ["invariant".toList, ruleWord r]
+  | .fault (.invariant (some m) r) => ["machine".toList, escName m, "invariant".toList, ruleWord r]
+  | .fault (.ensures c r) => ["ensures".toList, escName c, ruleWord r]
+  | .fault .cascade => ["cascade".toList, "bound".toList]
+  | .fault (.effect c) => ["effect".toList, escName c, "accepted".toList]
+  | .response n => ["response".toList, escName n]
+  | _ => []
+
+/-- Whether a run breaks the target: a target a fault breaks or a response. -/
+def Target.breakable : Target → Bool
+  | .fault _ | .response _ => true
+  | _ => false
+
+theorem breakWords_spaceless (t : Target) : ∀ w ∈ breakWords t, ' ' ∉ w ∧ '/' ∉ w := by
+  have e := fun s => And.intro (not_mem_escName s ' ' (by simp)) (not_mem_escName s '/' (by simp))
+  have r := fun o => And.intro (not_mem_ruleWord o ' ' (by simp)) (not_mem_ruleWord o '/' (by simp))
+  rcases t with ((_ | m) | ⟨c, _⟩ | _ | c) | n | _ | _ | _ <;>
+    simp (config := {decide := true}) [breakWords, e, r]
+
+theorem breakWords_inj {t t' : Target} (ht : t.breakable = true) (ht' : t'.breakable = true)
+    (h : breakWords t = breakWords t') : t = t' := by
+  have esc : ∀ {a b}, escName a = escName b ↔ a = b := ⟨escName_inj, fun h => h ▸ rfl⟩
+  rcases t with ((_ | m) | ⟨c, _⟩ | _ | c) | n | _ | _ | _ <;>
+  rcases t' with ((_ | m') | ⟨c', _⟩ | _ | c') | n' | _ | _ | _ <;>
+  simp (config := {decide := true}) only [Target.breakable, breakWords, List.cons.injEq, esc, ruleWord_inj,
+    and_true, and_false, false_and, reduceCtorEq, Bool.false_eq_true] at h ht ht' ⊢ <;>
+  simp_all
+
+/-- The directory under a service's a target's trace is written to, and the words of its file: none for a pair of own
+kinds, which no run shows. -/
+def Target.traceWords : Target → Option (List Char × List (List Char))
+  | .behavior g => some ([], g.words)
+  | .fault g => some ("violated/".toList, breakWords (.fault g))
+  | .response n => some ("violated/".toList, breakWords (.response n))
+  | .inputs a b => some ("pairs/".toList, pairWords a b)
+  | .pair .. => none
+
+/-- Where explore and search write a target's trace, relative to their directory: the service's escaped name, a slash,
+the target's directory (none for a behavior target, `violated/` for a target a run breaks, `pairs/` for a pair of input
+kinds), its words joined by spaces, `.jsonl`; none for a pair of own kinds. Each name is escaped as HTML forms encode a
+URL's query, and a word that a name could spell is kept apart (`leadName`, `pairName`, `ruleWord`), so distinct targets
+of distinct services get distinct files (`traceFile_inj`) and no trace overwrites or removes another. -/
+def traceFile (service : String) (t : Target) : Option String :=
+  t.traceWords.map fun (d, ws) => String.ofList (escName service ++ '/' :: d ++ joinWords ws ++ ".jsonl".toList)
+
+theorem not_mem_joinWords {c : Char} (hc : c ≠ ' ') : {ws : List (List Char)} → (∀ w ∈ ws, c ∉ w) → c ∉ joinWords ws
+  | [], _ => by simp [joinWords]
+  | [w], h => by simpa [joinWords] using h w (by simp)
+  | w :: w' :: ws, h => by
+    simp only [joinWords, List.mem_append, List.mem_cons, not_or]
+    exact ⟨h w (by simp), fun h' => hc h', not_mem_joinWords hc fun u hu => h u (.tail _ hu)⟩
+
+theorem traceFile_inj {s s' : String} {t t' : Target} {f : String} (h : traceFile s t = some f)
+    (h' : traceFile s' t' = some f) : s = s' ∧ t = t' := by
+  unfold traceFile at h h'
+  obtain ⟨⟨d, ws⟩, hw, rfl⟩ := Option.map_eq_some_iff.1 h
+  obtain ⟨⟨d', ws'⟩, hw', he⟩ := Option.map_eq_some_iff.1 h'
+  have he := String.ofList_inj.1 he
+  simp only [List.cons_append, List.append_assoc] at he
+  obtain ⟨h1, h2⟩ := sep_inj (not_mem_escName s' '/' (by simp)) (not_mem_escName s '/' (by simp)) he
+  refine ⟨(escName_inj h1).symm, ?_⟩
+  have h2 : d' ++ joinWords ws' = d ++ joinWords ws := by
+    simpa only [List.append_assoc] using List.append_cancel_right (by simpa only [List.append_assoc] using h2)
+  -- A file's words hold no slash, so its directory is the part before its last slash.
+  have slashless : ∀ {u : Target} {d ws}, u.traceWords = some (d, ws) → '/' ∉ joinWords ws := by
+    intro u d ws hu
+    refine not_mem_joinWords (by decide) ?_
+    rcases u with g | n | g | _ | ⟨a, b⟩ <;> simp only [Target.traceWords, Option.some.injEq, Prod.mk.injEq,
+      reduceCtorEq] at hu <;> obtain ⟨rfl, rfl⟩ := hu
+    · exact fun w hw => (breakWords_spaceless _ w hw).2
+    · exact fun w hw => (breakWords_spaceless _ w hw).2
+    · exact g.words_slashless
+    · intro w hw
+      simp only [pairWords, List.mem_append, List.mem_cons] at hw
+      have p : ∀ k : InputKind, ∀ w ∈ k.words, '/' ∉ w := InputKind.words_slashless
+      rcases hw with hw | rfl | hw
+      · exact p a w hw
+      · decide
+      · exact p b w hw
+  have nonempty : ∀ {u : Target} {d ws}, u.traceWords = some (d, ws) → ws ≠ [] := by
+    intro u d ws hu
+    rcases u with ((_ | m) | ⟨c, _⟩ | _ | c) | n | g | _ | ⟨a, b⟩ <;> simp only [Target.traceWords,
+      Option.some.injEq, Prod.mk.injEq, reduceCtorEq] at hu <;> obtain ⟨rfl, rfl⟩ := hu <;>
+      simp [breakWords, pairWords]
+    cases g <;> simp [GenTarget.words] <;> split <;> simp
+  have spaceless : ∀ {u : Target} {d ws}, u.traceWords = some (d, ws) → ∀ w ∈ ws, ' ' ∉ w := by
+    intro u d ws hu
+    rcases u with g | n | g | _ | ⟨a, b⟩ <;> simp only [Target.traceWords, Option.some.injEq, Prod.mk.injEq,
+      reduceCtorEq] at hu <;> obtain ⟨rfl, rfl⟩ := hu
+    · exact fun w hw => (breakWords_spaceless _ w hw).1
+    · exact fun w hw => (breakWords_spaceless _ w hw).1
+    · exact g.words_spaceless
+    · exact pairWords_spaceless a b
+  -- The directories: none, `violated/` or `pairs/`; two files agree only with one directory.
+  have dirs : d = d' ∧ ws = ws' := by
+    have hs := slashless hw
+    have hs' := slashless hw'
+    have hd : ∀ {u : Target} {d ws}, u.traceWords = some (d, ws) →
+        d = [] ∨ d = "violated/".toList ∨ d = "pairs/".toList := by
+      intro u d ws hu
+      rcases u with g | n | g | _ | ⟨a, b⟩ <;> simp only [Target.traceWords, Option.some.injEq, Prod.mk.injEq,
+        reduceCtorEq] at hu <;> obtain ⟨rfl, rfl⟩ := hu <;> simp
+    have key : ∀ {d1 d2 : List Char} {j1 j2 : List Char},
+        (d1 = [] ∨ d1 = "violated/".toList ∨ d1 = "pairs/".toList) →
+        (d2 = [] ∨ d2 = "violated/".toList ∨ d2 = "pairs/".toList) →
+        '/' ∉ j1 → '/' ∉ j2 → d1 ++ j1 = d2 ++ j2 → d1 = d2 ∧ j1 = j2 := by
+      intro d1 d2 j1 j2 hd1 hd2 hj1 hj2 he
+      have v : '/' ∈ "violated/".toList := by decide
+      have pp : '/' ∈ "pairs/".toList := by decide
+      rcases hd1 with rfl | rfl | rfl <;> rcases hd2 with rfl | rfl | rfl <;> (try simp only [List.nil_append] at he)
+      · exact ⟨rfl, he⟩
+      · exact absurd (he ▸ List.mem_append_left _ v) hj1
+      · exact absurd (he ▸ List.mem_append_left _ pp) hj1
+      · exact absurd (he.symm ▸ List.mem_append_left _ v) hj2
+      · exact ⟨rfl, List.append_cancel_left he⟩
+      · simp at he
+      · exact absurd (he.symm ▸ List.mem_append_left _ pp) hj2
+      · simp at he
+      · exact ⟨rfl, List.append_cancel_left he⟩
+    obtain ⟨hdd, hj⟩ := key (hd hw') (hd hw) hs' hs h2
+    exact ⟨hdd.symm, (joinWords_inj (spaceless hw') (spaceless hw) (nonempty hw') (nonempty hw) hj).symm⟩
+  obtain ⟨rfl, rfl⟩ := dirs
+  rcases t with g | n | g | _ | ⟨a, b⟩ <;> rcases t' with g' | n' | g' | _ | ⟨a', b'⟩ <;>
+    simp only [Target.traceWords, Option.some.injEq, Prod.mk.injEq, reduceCtorEq] at hw hw' <;>
+    obtain ⟨rfl, rfl⟩ := hw <;> (try obtain ⟨hd, hws⟩ := hw') <;> (try cases hw')
+  all_goals first
+    | exact breakWords_inj rfl rfl hws.symm
+    | exact absurd hd (by decide)
+    | (rw [GenTarget.words_inj hws.symm])
+    | (obtain ⟨rfl, rfl⟩ := pairWords_inj hws.symm; rfl)
+
+#guard traceFile "payments" (.inputs (.event "order" (some "OrderCancelled")) (.answer "payment gateway" "charge" (some "Ok"))) ==
+  some "payments/pairs/event order OrderCancelled then answer payment+gateway.charge Ok.jsonl"
+#guard traceFile "s" (.inputs (.command "then" none) (.clock (some "then"))) ==
+  some "s/pairs/command %74hen then clock firing %74hen.jsonl"
+#guard traceFile "counter" (.fault (.invariant none (some "under 50"))) == some "counter/violated/invariant under+50.jsonl"
+#guard traceFile "s" (.fault (.invariant none none)) == some "s/violated/invariant (computed).jsonl"
+#guard traceFile "s" (.fault (.invariant none (some "(computed)"))) == some "s/violated/invariant %28computed%29.jsonl"
+#guard traceFile "s" (.fault (.ensures "a b" (some "c"))) == some "s/violated/ensures a+b c.jsonl"
+#guard traceFile "s" (.response "late") == some "s/violated/response late.jsonl"
 
 -- Names that read like the words around them stay apart.
-#guard targetFile "counter" (.accepted "add") == "counter/add accepted.jsonl"
-#guard targetFile "s" (.invalid "q" none) == "s/q invalid %28a computed name%29.jsonl"
-#guard targetFile "s" (.invalid "q" (some "(a computed name)")) == "s/q invalid %28a+computed+name%29.jsonl"
-#guard targetFile "s" (.answered "open tasks") == "s/open+tasks answered.jsonl"
-#guard targetFile "s" (.answered "a+b") == "s/a%2Bb answered.jsonl"
-#guard targetFile "s" (.accepted "event") == "s/%65vent accepted.jsonl"
-#guard targetFile "s" (.request "a.b" "c") == "s/request a%2Eb.c.jsonl"
-#guard targetFile "s" (.event (some "é")) == "s/event %C3%A9.jsonl"
+#guard traceFile "counter" (.behavior (.accepted "add")) == some "counter/add accepted.jsonl"
+#guard traceFile "s" (.behavior (.invalid "q" none)) == some "s/q invalid %28a computed name%29.jsonl"
+#guard traceFile "s" (.behavior (.invalid "q" (some "(a computed name)"))) == some "s/q invalid %28a+computed+name%29.jsonl"
+#guard traceFile "s" (.behavior (.answered "open tasks")) == some "s/open+tasks answered.jsonl"
+#guard traceFile "s" (.behavior (.answered "a+b")) == some "s/a%2Bb answered.jsonl"
+#guard traceFile "s" (.behavior (.accepted "event")) == some "s/%65vent accepted.jsonl"
+#guard traceFile "s" (.behavior (.request "a.b" "c")) == some "s/request a%2Eb.c.jsonl"
+#guard traceFile "s" (.behavior (.event (some "é"))) == some "s/event %C3%A9.jsonl"
 
 end Tazuna.Cli

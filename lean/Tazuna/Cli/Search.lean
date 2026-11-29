@@ -286,7 +286,8 @@ def searchStage (cm : CheckedModel) (name dir : String) (opts : Options) (deadli
         return (← searchDepths solver cache sv g.text ds none (!mayShow c.P c.T g ·) none
           (fun sts => .ok (genGoal L c.T rules g sts)) (reachTrace c.T v rules g (c.checked v sv.mem))).map .reach
       searches := searches.push j
-      jobs := jobs.push ⟨v.name, .behavior g, targetFile v.name g, scope, r⟩
+      let some file := traceFile v.name (.behavior g) | return ← stop s!"service {v.name}, {g.text}: no file"
+      jobs := jobs.push ⟨v.name, .behavior g, file, scope, r⟩
     for g in bs do
       -- The picks of the kinds whose step question whether the step breaks `g` is not unsat (`BreakCover.deadLast`);
       -- every pick where `stepAsks` gives none.
@@ -316,7 +317,8 @@ def searchStage (cm : CheckedModel) (name dir : String) (opts : Options) (deadli
         | .ok ks => return (← searchDepths solver cache sv g.text ds ks (brk := some g)
             (goal := fun _ => .ok ff) (play := breakTrace c.T v g)).map .brk
       searches := searches.push j
-      jobs := jobs.push ⟨v.name, .fault g, breakFile v.name g.text, scope, r⟩
+      let some file := traceFile v.name (.fault g) | return ← stop s!"service {v.name}, {g.text}: no file"
+      jobs := jobs.push ⟨v.name, .fault g, file, scope, r⟩
   -- One pool: the builds first, so a search waits only on a build some worker runs. Its workers mostly wait on
   -- their cubes, so there are enough of them to keep every solver busy.
   runAll solver (opts.jobs * cubeChunk) (builds ++ searches)

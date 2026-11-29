@@ -214,26 +214,27 @@ def ProveKind.explanation : ProveKind → Explanation
 
 def SearchKind.explanation : SearchKind → Explanation
   | .reached => ⟨docOf% SearchKind.reached,
-    .theorems [`Tazuna.Cli.reach_trace, `Tazuna.Ir.targets_cover, `Tazuna.Cli.targetFile_inj],
+    .theorems [`Tazuna.Cli.reach_trace, `Tazuna.Ir.targets_cover, `Tazuna.Cli.traceFile_inj],
     [service, target, written, steps]⟩
   | .unreached => ⟨docOf% SearchKind.unreached, .theorems [`Tazuna.Smt.noModel_cubes],
     [service, target, scope, assumes]⟩
-  | .violated => ⟨docOf% SearchKind.violated, .theorems [`Tazuna.Cli.break_trace],
+  | .violated => ⟨docOf% SearchKind.violated, .theorems [`Tazuna.Cli.break_trace, `Tazuna.Cli.traceFile_inj],
     [service, target, written, steps, outcome]⟩
   | .unsettled => ⟨docOf% SearchKind.unsettled, .theorems [`Tazuna.Smt.noModel_breaks],
     [service, target, scope, assumes]⟩
 
 def ExploreKind.explanation : ExploreKind → Explanation
   | .reached => ⟨docOf% ExploreKind.reached, .theorems [`Tazuna.Cli.reach_trace, `Tazuna.Ir.targets_cover,
-    `Tazuna.Cli.targetFile_inj], [service, target, written, steps]⟩
+    `Tazuna.Cli.traceFile_inj], [service, target, written, steps]⟩
   | .unreached => ⟨docOf% ExploreKind.unreached, .theorems [`Tazuna.Explore.explore_sound],
     [service, target, scope, assumes]⟩
-  | .violated => ⟨docOf% ExploreKind.violated, .theorems [`Tazuna.Cli.break_trace, `Tazuna.Explore.response_trace],
+  | .violated => ⟨docOf% ExploreKind.violated, .theorems [`Tazuna.Cli.break_trace, `Tazuna.Explore.response_trace,
+    `Tazuna.Cli.traceFile_inj],
     [service, target, written, steps, outcome]⟩
   | .notViolated => ⟨docOf% ExploreKind.notViolated,
     .theorems [`Tazuna.Explore.explore_sound, `Tazuna.Explore.explore_response_sound],
     [service, target, scope, assumes]⟩
-  | .pairReached => ⟨docOf% ExploreKind.pairReached, .theorems [`Tazuna.Explore.pair_trace, `Tazuna.Cli.pairFile_inj],
+  | .pairReached => ⟨docOf% ExploreKind.pairReached, .theorems [`Tazuna.Explore.pair_trace, `Tazuna.Cli.traceFile_inj],
     [service, target, first, second, written, steps]⟩
   | .pairUnseen => ⟨docOf% ExploreKind.pairUnseen,
     .unguaranteed ("No theorem yet says that `Explore.pairUnseen` misses no run of its coverage that takes the pair. " ++
