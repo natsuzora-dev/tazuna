@@ -43,8 +43,7 @@ fn watch() -> tazuna.Machine(Records, Event, Int, Watch) {
     instances: fn(r: Records) { table.keys(r.tasks) },
     initial: Watching,
     on: fn(_c, _e) { tazuna.Stay },
-    timer: fn(_c) { None },
-    firing: tazuna.no_bound(),
+    timer: tazuna.no_timer(),
     effect: fn(_c) { None },
     invariants: fn(_c) { [] },
   )

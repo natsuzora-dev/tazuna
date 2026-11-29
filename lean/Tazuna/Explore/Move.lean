@@ -416,19 +416,19 @@ theorem timers_rel {records records' : v.records.den0} (hrec : Ty.rel0 R.ctr v.r
 theorem bounds_rel {records records' : v.records.den0} (hrec : Ty.rel0 R.ctr v.records records records') :
     {ms : List (MachineV v.records v.event)} → (∀ m ∈ ms, m.Equi) → {l l' : Machines ms} → Machines.Ren R.ctr l l' →
     Forall2 (R.ctr.point .ms)
-      (l.toSigma.flatMap fun ⟨m, insts⟩ => match m.firing with
-        | .lateByAtMost b => insts.filterMap fun i => (timerOf records i).map (·.1 + b)
-        | .noBound => [])
-      (l'.toSigma.flatMap fun ⟨m, insts⟩ => match m.firing with
-        | .lateByAtMost b => insts.filterMap fun i => (timerOf records' i).map (·.1 + b)
-        | .noBound => [])
+      (l.toSigma.flatMap fun ⟨m, insts⟩ => match m.bound with
+        | some b => insts.filterMap fun i => (timerOf records i).map (·.1 + b)
+        | none => [])
+      (l'.toSigma.flatMap fun ⟨m, insts⟩ => match m.bound with
+        | some b => insts.filterMap fun i => (timerOf records' i).map (·.1 + b)
+        | none => [])
   | [], _, .nil, .nil, _ => trivial
   | m :: _, hms, .cons _ _, .cons _ _, h => by
     simp only [PerMachine.toSigma_cons, List.flatMap_cons]
     refine forall2_append ?_ (bounds_rel hrec (fun m' h' => hms m' (List.mem_cons_of_mem _ h')) h.2)
-    cases hf : m.firing with
-    | noBound => trivial
-    | lateByAtMost b =>
+    cases hf : m.bound with
+    | none => trivial
+    | some b =>
       refine forall2_filterMap (fun i i' hi => ?_) h.1
       have ht := timerAt_rel (hms m List.mem_cons_self) hrec hi.1 hi.2
       unfold timerOf

@@ -365,7 +365,7 @@ theorem Dsl.rel0_inv {R : PBij} : ∀ k a x y, Dsl.rel0 R k a x y ↔ Dsl.rel0 R
   | .reaction, _, _, _ | .external, _, _, _ | .externalCommand, _, _, _ | .externalQuery, _, _, _
   | .source, _, _, _ | .declared, _, _, _ | .effect, _, _, _ | .subscription, _, _, _ | .firing, _, _, _ | .model, _, _, _ | .scope, _, _, _ | .values, _, _, _ | .domain, _, _, _
   | .create, _, _, _ | .response, _, _, _ | .scenario, _, _, _ | .step, _, _, _ | .sender, _, _, _
-  | .closure, _, _, _ | .effectClosure, _, _, _ | .anyService, _, _, _ | .anyMachine, _, _, _ => Iff.rfl
+  | .closure, _, _, _ | .effectClosure, _, _, _ | .anyService, _, _, _ | .anyMachine, _, _, _ | .machineTimer, _, _, _ => Iff.rfl
 
 theorem Ty.rel0_inv {R : PBij} {t : Ty} {x y : t.den0} : Ty.rel0 R t x y ↔ Ty.rel0 R.inv t y x :=
   Ty.relWith_inv Dsl.rel0_inv t x y
@@ -767,7 +767,7 @@ structure QueryV.Self (x : QueryV r c) : Prop where
 structure MachineV.Self (m : MachineV r e) : Prop where
   instances : Fun.Rel R m.instances m.instances
   on : Fun.Rel R m.on m.on
-  timer : Fun.Rel R m.timer m.timer
+  timer : ∀ t ∈ m.timer, Fun.Rel R t.due t.due
   initial : Ty.rel0 R m.state m.initial m.initial
   effect : Ty.rel0 R (.tuple m.effect.Γ) m.effect.env m.effect.env
   invariants : Fun.Rel R m.invariants m.invariants
@@ -806,6 +806,9 @@ def SubscriptionV.stripped {e : Ty} (s : SubscriptionV e) : SubscriptionV e := {
 def ServiceV.stripped (v : ServiceV) : ServiceV :=
   { v with declared := [], subscribes := v.subscribes.map SubscriptionV.stripped }
 
+/-- A machine's timers, the same on both sides, keep their `due` related to itself. -/
+def TimerV.Rel (R : PBij) {k s r : Ty} (x y : Option (TimerV k s r)) : Prop := x = y → ∀ t ∈ x, Fun.Rel R t.due t.due
+
 /-- What structure values relate by. A command, query, machine or reaction is read by a step through its name, so
 related ones have the same name; a structure value that is the same on both sides keeps parts related to themselves,
 which is all a closed program's spec gives, since evaluating it relates it to itself. A service relates once `spec`'s
@@ -826,6 +829,7 @@ def Dsl.relV (R : PBij) : (k : Dsl) → (a : List Ty) → (Dsl.val k a).1 → (D
   | .query, [_, _, _, _], x, y => x.1.name = y.1.name ∧ (x = y → x.1.Self R)
   | .machine, [_, _, _, _], x, y => x.1.name = y.1.name ∧ (x.1 = y.1 → x.1.Self R)
   | .anyMachine, [_, _], x, y => x.name = y.name ∧ (x = y → x.Self R)
+  | .machineTimer, [_, _, _], x, y => TimerV.Rel R x y
   | .reaction, [_, _], x, y => x.name = y.name ∧ (x = y → ReactionV.Self R x)
   | .response, [_, _], x, y => x = y → x.Self R
   | .externalCommand, [_, _, _], x, y => x = y

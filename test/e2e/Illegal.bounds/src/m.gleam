@@ -40,8 +40,10 @@ fn remind() -> tazuna.Machine(Records, Event, Int, Phase) {
     instances: fn(r: Records) { table.keys(r.tasks) },
     initial: Idle,
     on: fn(_c, _e) { tazuna.Stay },
-    timer: fn(_c: tazuna.TimerCtx(Int, Phase, Records)) { None },
-    firing: tazuna.late_by_at_most(duration.milliseconds(-1)),
+    timer: tazuna.timer(
+      due: fn(_c: tazuna.TimerCtx(Int, Phase, Records)) { None },
+      firing: tazuna.late_by_at_most(duration.milliseconds(-1)),
+    ),
     effect: fn(_c: tazuna.MachineCtx(Int, Phase, Records)) { None },
     invariants: fn(_c: tazuna.MachineCtx(Int, Phase, Records)) { [] },
   )

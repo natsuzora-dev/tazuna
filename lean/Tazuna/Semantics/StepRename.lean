@@ -638,8 +638,12 @@ theorem timerVal_rel {st : Ty} {x y : (Ty.option (Ty.timer st)).den0}
 theorem timerAt_rel {m : MachineV r e} (hm : m.Equi) {records records' : r.den0} (hrec : Ty.rel0 R r records records')
     {k k' : m.key.den0} (hk : Ty.rel0 R m.key k k') {st st' : m.state.den0} (hst : Ty.rel0 R m.state st st') :
     Option.Rel (fun a b => R.point .ms a.1 b.1 ∧ Ty.rel0 R m.state a.2 b.2) (m.timerAt records k st)
-      (m.timerAt records' k' st') :=
-  timerVal_rel ((hm.self R).timer.fn _ _ ⟨⟨hk, hst, hrec, trivial⟩, trivial⟩)
+      (m.timerAt records' k' st') := by
+  have hself := (hm.self R).timer
+  unfold MachineV.timerAt MachineV.timerFn
+  cases ht : m.timer with
+  | none => exact .none
+  | some t => exact timerVal_rel ((hself t ht).fn _ _ ⟨⟨hk, hst, hrec, trivial⟩, trivial⟩)
 
 theorem enter_rel {m : MachineV r e} (hm : m.Equi) {records records' : r.den0} (hrec : Ty.rel0 R r records records')
     {now now' : Int} (hnow : R.point .ms now now') {k k' : m.key.den0} (hk : Ty.rel0 R m.key k k')

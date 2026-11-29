@@ -139,9 +139,9 @@ def clockTimes (sc : ScopeV) (n : Node v) : List Int :=
   let s := n.state
   let timers := s.machines.toSigma.flatMap fun ⟨_, insts⟩ => insts.filterMap fun i =>
     (timerOf s.records i).map (·.1)
-  let bounds := s.machines.toSigma.flatMap fun ⟨m, insts⟩ => match m.firing with
-    | .lateByAtMost b => insts.filterMap fun i => (timerOf s.records i).map (·.1 + b)
-    | .noBound => []
+  let bounds := s.machines.toSigma.flatMap fun ⟨m, insts⟩ => match m.bound with
+    | some b => insts.filterMap fun i => (timerOf s.records i).map (·.1 + b)
+    | none => []
   let dues := (v.responses.zip n.watch).flatMap fun (resp, trs) => trs.map fun (_, t) => t + (resp.withinNat : Int)
   let times := sc.waits.map (s.now + ·) ++ (timers ++ dues).flatMap (fun d => [d, d + 1]) ++ bounds
   ((times.map (max s.now)).mergeSort (· ≤ ·)).eraseDups

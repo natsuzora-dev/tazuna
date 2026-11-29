@@ -160,7 +160,7 @@ structure MachineCodes (L : Layout) (P : List AnySite) (ds : List (String × Dec
     (m : MachineV r e) : Prop where
   instances : Sound (fun p => CodeOk L P ds H _ p.1) (m.instances.code L)
   on : Sound (fun p => CodeOk L P ds H _ p.1) (m.on.code L)
-  timer : Sound (fun p => CodeOk L P ds H _ p.1) (m.timer.code L)
+  timer : Sound (fun p => CodeOk L P ds H _ p.1) (m.timerCode L)
   effect : Sound (fun p => CodeOk L P ds H _ p.1) (m.effect.code L)
   invariants : Sound (fun p => CodeOk L P ds H _ p.1) (m.invariants.code L)
 
@@ -1210,7 +1210,7 @@ theorem rootUses_sub : ∀ r ∈ rootUses v, ∀ s ∈ r.1, s ∈ c.P := by
   intro r hr
   simp only [rootUses, List.mem_append, List.mem_cons, List.mem_flatMap, List.mem_map, List.not_mem_nil, or_false,
     or_assoc] at hr
-  rcases hr with rfl | rfl | ⟨x, hx, rfl | rfl | rfl⟩ | ⟨q, hq, rfl | rfl⟩ | ⟨m, hm, rfl | rfl | rfl | rfl | rfl⟩ |
+  rcases hr with rfl | rfl | ⟨x, hx, rfl | rfl | rfl⟩ | ⟨q, hq, rfl | rfl⟩ | ⟨m, hm, rfl | rfl | ⟨t, ht, rfl⟩ | rfl | rfl⟩ |
     ⟨x, hx, rfl⟩ | ⟨x, hx, rfl⟩ | ⟨x, hx, rfl | rfl | rfl⟩
   · exact Fun.uses_sub hv chk.reach.apply
   · exact Fun.uses_sub hv chk.reach.invariants
@@ -1221,7 +1221,7 @@ theorem rootUses_sub : ∀ r ∈ rootUses v, ∀ s ∈ r.1, s ∈ c.P := by
   · exact Fun.uses_sub hv (chk.reach.queries q hq).resolve
   · exact Fun.uses_sub hv (chk.reach.machines m hm).instances
   · exact Fun.uses_sub hv (chk.reach.machines m hm).on
-  · exact Fun.uses_sub hv (chk.reach.machines m hm).timer
+  · exact Fun.uses_sub hv ((chk.reach.machines m hm).timer t (Option.mem_toList.1 ht))
   · exact Fun.uses_sub hv (chk.reach.machines m hm).invariants
   · exact EffectFun.uses_sub hv (chk.reach.machines m hm).effect.site
   · exact EffectFun.uses_sub hv (chk.reach.reactions x hx).site
@@ -1345,6 +1345,19 @@ theorem answerOk_ofService {sh : PendingShape v.event} (hsh : sh ∈ shapes v) :
     Site.code_ofService c hv _ hin.1 ⟨r, hr, hr1.1⟩,
     fun s hs => Site.code_ofService c hv _ (hin.2 s hs) ⟨r, hr, hr1.2 s hs⟩⟩
 
+/-- A machine's timer code has no gap behind it: its `due`'s, as any kept function's, or the none a machine without
+timers gives, whose type the layout has for every machine (`useTys`). -/
+theorem timerCode_ofService {m : MachineV v.records v.event} (hm : m ∈ v.machines) :
+    Sound (fun p => CodeOk (Layout.ofService c.program.defs v bnd) c.P v.declared c.program.defs.handles _ p.1)
+      (m.timerCode (Layout.ofService c.program.defs v bnd)) := by
+  have hr := (c.checked v hv).reach.machines m hm
+  unfold MachineV.timerCode
+  split
+  · rename_i t ht
+    exact Fun.code_ofService c hv _ (hr.timer t ht) ((root_machine hm).2.2.1 t ht)
+  · exact sound_bind (findE_sound (sorted_ofParts _ v) (avail_of_got (machineGot_ofService hv hm).timer) has_find)
+      fun _ _ _ _ hr' => hr'
+
 theorem serviceGot_ofService :
     ServiceGot (Layout.ofService c.program.defs v bnd) c.P v.declared c.program.defs.handles v (shapes v) := by
   have chk := c.checked v hv
@@ -1371,7 +1384,7 @@ theorem serviceGot_ofService :
       simp only [MachineV.table, Ty.sorted, Bool.and_eq_true] at ht; exact ht.1
     have hm' := root_machine hm
     refine ⟨⟨machineGot_ofService hv hm, Fun.code_ofService c hv _ hr.instances hm'.1,
-      Fun.code_ofService c hv _ hr.on hm'.2.1, Fun.code_ofService c hv _ hr.timer hm'.2.2.1,
+      Fun.code_ofService c hv _ hr.on hm'.2.1, timerCode_ofService hv hm,
       EffectFun.code_ofService c hv _ hr.effect.site hm'.2.2.2.2 rfl, Fun.code_ofService c hv _ hr.invariants hm'.2.2.2.1⟩,
       got_of_avail (avail_stepTy c v (List.mem_append_right _ (List.mem_map_of_mem (f := fun m => Ty.tuple [m.key]) hm)))
         (by simp [Ty.sorted, Ty.sorteds, hkey]), ?_⟩

@@ -262,17 +262,19 @@ fn runner() -> tazuna.Machine(JobRecords, JobEvent, Int, JobPhase) {
     instances: fn(r: JobRecords) { table.keys(r.queued) },
     initial: Due,
     on: fn(_c, _e) { tazuna.Stay },
-    timer: fn(c: TimerCtx(Int, JobPhase, JobRecords)) {
-      case c.state, table.get(c.records.queued, c.key) {
-        Due, Some(at) ->
-          Some(tazuna.Timer(
-            at: instant.add(at, duration.milliseconds(10)),
-            enter: Running,
-          ))
-        _, _ -> None
-      }
-    },
-    firing: tazuna.late_by_at_most(duration.milliseconds(5)),
+    timer: tazuna.timer(
+      due: fn(c: TimerCtx(Int, JobPhase, JobRecords)) {
+        case c.state, table.get(c.records.queued, c.key) {
+          Due, Some(at) ->
+            Some(tazuna.Timer(
+              at: instant.add(at, duration.milliseconds(10)),
+              enter: Running,
+            ))
+          _, _ -> None
+        }
+      },
+      firing: tazuna.late_by_at_most(duration.milliseconds(5)),
+    ),
     effect: fn(c: tazuna.MachineCtx(Int, JobPhase, JobRecords)) {
       case c.state {
         Running ->
@@ -320,7 +322,12 @@ fn jobs() -> tazuna.Service(JobRecords) {
 
 pub fn spec() -> tazuna.Spec {
   tazuna.spec(
-    services: [tazuna.erase_service(counter()), tazuna.erase_service(marks()), tazuna.erase_service(calendar_checks()), tazuna.erase_service(jobs())],
+    services: [
+      tazuna.erase_service(counter()),
+      tazuna.erase_service(marks()),
+      tazuna.erase_service(calendar_checks()),
+      tazuna.erase_service(jobs()),
+    ],
     externals: [],
   )
 }

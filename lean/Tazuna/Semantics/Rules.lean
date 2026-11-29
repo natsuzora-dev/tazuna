@@ -517,10 +517,9 @@ def SpecV.illegal (T : List TypeDecl) (s : SpecV) (handles : List HandleSite) (c
     let keys := v.machines.filterMap fun m => if m.key.orderable && m.key.ordered T then none else
       some (Illegal.machineKey, s!"{v.name}.{m.name}: the instance key type has no canonical order the solver can compare; use Int, String, Date, Id, Bool, an enumeration, or a tuple or one-variant record of these")
     let negative := (if v.cascade < 0 then [(Illegal.bounds, s!"{v.name}: the cascade bound is negative")] else []) ++
-      v.machines.filterMap fun m => match m.firing with
-        | .lateByAtMost b => if b < 0 then some (Illegal.bounds, s!"{v.name}.{m.name}: the firing bound is negative")
-          else none
-        | .noBound => none
+      v.machines.filterMap fun m => match m.bound with
+        | some b => if b < 0 then some (Illegal.bounds, s!"{v.name}.{m.name}: the firing bound is negative") else none
+        | none => none
     let scenarioNames := (duplicates (v.scenarios.map (·.name))).map fun n =>
       (Illegal.scenario, s!"{v.name}/{n} names more than one scenario")
     let perScenario := v.scenarios.flatMap fun sc =>

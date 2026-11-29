@@ -215,11 +215,12 @@ def Prim.den : (p : Prim) → (args : List Ty) → p.ok args = true → (p.ty.in
   | .declareExternalQuery, args, _ => fun ((name, holds), ()) =>
     .externalQuery name ((Ty.param 0).inst args) ((Ty.param 1).inst args) holds
   | .machine, args, h => let d := Prim.dataOf h rfl
-    fun (name, instances, initial, on, timer, firing, effect, invariants, ()) =>
+    fun (name, instances, initial, on, tm, effect, invariants, ()) =>
     Subtype.mk (p := fun (m : MachineV _ _) => m.key = (Ty.param 2).inst args ∧ m.state = (Ty.param 3).inst args)
     { name := name.1, key := (Ty.param 2).inst args, state := (Ty.param 3).inst args,
-      instances, initial := Prim.dn d (.param 3) rfl initial, on, timer, firing,
-      effect, invariants } ⟨rfl, rfl⟩
+      instances, initial := Prim.dn d (.param 3) rfl initial, on, timer := tm, effect, invariants } ⟨rfl, rfl⟩
+  | .timer, _, _ => fun (due, firing, ()) => some ⟨due, firing⟩
+  | .noTimer, _, _ => fun () => none
   | .erase, _, _ => fun (m, ()) => m.1
   | .lateByAtMost, _, _ => fun (bound, ()) => .lateByAtMost bound
   | .noBound, _, _ => fun () => .noBound

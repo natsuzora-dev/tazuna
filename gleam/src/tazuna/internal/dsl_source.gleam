@@ -46,7 +46,7 @@ pub type Query(records, caller, input, output)
 /// State kept per instance; an instance lives while its key is among the machine's instances.
 pub type Machine(records, event, key, state)
 
-/// How late a machine's timers may fire after their deadline: a bound the spec states, or none.
+/// How late a machine's timer may fire after its deadline: a bound the spec states, or none.
 pub type Firing
 
 /// Effects for each event, without state of its own.
@@ -109,6 +109,9 @@ pub type AnyService
 /// A machine with its key and state types erased, so that a service lists machines of different keys and states: `erase` makes one.
 pub type AnyMachine(records, event)
 
+/// Whether a machine's instances wait for timers, and if they do, the timer each waits for and how late it fires: `timer` or `no_timer` makes one.
+pub type MachineTimer(key, state, records)
+
 pub type Ctx(records, input, caller) {
   Ctx(
     records: records,
@@ -155,7 +158,7 @@ pub type ApplyCtx(records) {
   ApplyCtx(records: records, now: Instant)
 }
 
-/// What `timer` sees of one instance: its key and state and the records, but no time, so a timer it gives cannot move on with the clock.
+/// What `due` sees of one instance: its key and state and the records, but no time, so a timer it gives cannot move on with the clock.
 pub type TimerCtx(key, state, records) {
   TimerCtx(key: key, state: state, records: records)
 }
@@ -230,14 +233,13 @@ pub fn query(
   panic as \"tazuna's built-ins run only in the engine\"
 }
 
-/// A machine: one instance per key in `instances`, starting at `initial` when its key appears; `on` reacts to each event with `Stay` or `Enter`. `timer` gives the timer an instance waits for, read off its state and the records: a clock line at or after the timer's `at` that names the instance enters its state, one timer per clock line. `timer` sees no time, so a deadline is a time the records keep, which `apply` writes. `firing` states how late after its deadline a timer fires (`late_by_at_most` or `no_bound`): no real scheduler fires on time, so the spec says what its implementation meets. Each entry into a state, the start included, runs `effect` once; `Stay` runs nothing, and `Enter` of the current state runs it again. A machine's instances react, start and fire in Erlang term order of their keys, so the key type is Int, String, Date, Id, Bool, an enumeration, or a tuple or one-variant record of these.
+/// A machine: one instance per key in `instances`, starting at `initial` when its key appears; `on` reacts to each event with `Stay` or `Enter`. `timer` says whether instances wait for timers: `no_timer()`, or `timer(due:, firing:)`, whose `due` gives the timer an instance waits for, read off its state and the records: a clock line at or after the timer's `at` that names the instance enters its state, one timer per clock line. Each entry into a state, the start included, runs `effect` once; `Stay` runs nothing, and `Enter` of the current state runs it again. A machine's instances react, start and fire in Erlang term order of their keys, so the key type is Int, String, Date, Id, Bool, an enumeration, or a tuple or one-variant record of these.
 pub fn machine(
   name _name: String,
   instances _instances: fn(records) -> Bag(key),
   initial _initial: state,
   on _on: fn(MachineCtx(key, state, records), event) -> Next(state),
-  timer _timer: fn(TimerCtx(key, state, records)) -> Option(Timer(state)),
-  firing _firing: Firing,
+  timer _timer: MachineTimer(key, state, records),
   effect _effect: fn(MachineCtx(key, state, records)) -> Option(Effect(event)),
   invariants _invariants: fn(MachineCtx(key, state, records)) -> Rules,
 ) -> Machine(records, event, key, state) {
@@ -248,6 +250,19 @@ pub fn machine(
 pub fn erase(
   _machine: Machine(records, event, key, state),
 ) -> AnyMachine(records, event) {
+  panic as \"tazuna's built-ins run only in the engine\"
+}
+
+/// A machine's instances wait for timers: `due` gives the timer an instance waits for, read off its state and the records, and `firing` states how late after its deadline the timer fires (`late_by_at_most` or `no_bound`): no real scheduler fires on time, so the spec says what its implementation meets. `due` sees no time, so a deadline is a time the records keep, which `apply` writes.
+pub fn timer(
+  due _due: fn(TimerCtx(key, state, records)) -> Option(Timer(state)),
+  firing _firing: Firing,
+) -> MachineTimer(key, state, records) {
+  panic as \"tazuna's built-ins run only in the engine\"
+}
+
+/// A machine's instances wait for no timer, so no clock line names them and the machine states no firing bound.
+pub fn no_timer() -> MachineTimer(key, state, records) {
   panic as \"tazuna's built-ins run only in the engine\"
 }
 
@@ -1083,6 +1098,8 @@ pub const builtins = [
   "tazuna.query",
   "tazuna.machine",
   "tazuna.erase",
+  "tazuna.timer",
+  "tazuna.no_timer",
   "tazuna.late_by_at_most",
   "tazuna.no_bound",
   "tazuna.reaction",

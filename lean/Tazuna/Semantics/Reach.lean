@@ -71,11 +71,14 @@ def DeclaredV.Reach : DeclaredV → Prop
   | .query _ _ x => x.Reach P
   | _ => True
 
+/-- A machine's timers, if it has them, keep a `due` that is a record of `P`. -/
+def TimerV.Reach {k s r : Ty} (x : Option (TimerV k s r)) : Prop := ∀ t ∈ x, t.due.asSite ∈ P
+
 structure MachineV.Reach {r e : Ty} (m : MachineV r e) : Prop where
   effect : m.effect.Reach P E
   instances : m.instances.asSite ∈ P
   on : m.on.asSite ∈ P
-  timer : m.timer.asSite ∈ P
+  timer : TimerV.Reach P m.timer
   invariants : m.invariants.asSite ∈ P
 
 def ReactionV.Reach {r e : Ty} (x : ReactionV r e) : Prop := x.react.Reach P E
@@ -121,6 +124,7 @@ def Reach : (t : Ty) → t.den → Prop
   | .dsl .model _, m => ∀ sc ∈ (m : ModelV).scopes, ∀ x ∈ sc.creates, x.table.asSite ∈ P
   | .dsl .machine [_, _, _, _], m => MachineV.Reach P E m.1
   | .dsl .anyMachine [_, _], m => MachineV.Reach P E m
+  | .dsl .machineTimer [_, _, _], x => TimerV.Reach P x
   | .dsl .reaction [_, _], x => ReactionV.Reach P E x
   | .dsl .service [_], v => ServiceV.Reach P E v.1
   | .dsl .anyService _, v => ServiceV.Reach P E v
@@ -360,8 +364,13 @@ theorem Prim.reach (p : Prim) (args : List Ty) (h : p.ok args = true) : Reach P 
       exact hn (e.2, ()) ⟨(ht e he).2, trivial⟩
     | none => exact ⟨hr, trivial⟩
   case machine =>
-    rintro ⟨name, inst, init, on, timer, fir, eff, inv, ⟨⟩⟩ ⟨-, hi, -, ho, ha, -, he, hv, -⟩
-    exact ⟨he, hi, ho, ha, hv⟩
+    rintro ⟨name, inst, init, on, tm, eff, inv, ⟨⟩⟩ ⟨-, hi, -, ho, ht, he, hv, -⟩
+    exact ⟨he, hi, ho, ht, hv⟩
+  case timer =>
+    rintro ⟨f, fir, ⟨⟩⟩ ⟨hf, -, -⟩ t ht
+    obtain rfl := Option.some.inj ht
+    exact hf
+  case noTimer => intro _ _ t ht; cases ht
   case erase => rintro ⟨m, ⟨⟩⟩ ⟨hm, -⟩; exact hm
   case eraseService => rintro ⟨v, ⟨⟩⟩ ⟨hv, -⟩; exact hv
   case reaction =>

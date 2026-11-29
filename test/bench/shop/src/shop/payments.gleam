@@ -349,14 +349,16 @@ fn gateway_call() -> tazuna.Machine(Records, Event, Id, Call) {
         _ -> tazuna.Stay
       }
     },
-    timer: fn(ctx: TimerCtx(Id, Call, Records)) {
-      case ctx.state, table.get(ctx.records.payments, ctx.key) {
-        Calling, Some(payment) ->
-          Some(tazuna.Timer(at: payment.call_by, enter: TimedOut))
-        _, _ -> None
-      }
-    },
-    firing: tazuna.late_by_at_most(duration.milliseconds(0)),
+    timer: tazuna.timer(
+      due: fn(ctx: TimerCtx(Id, Call, Records)) {
+        case ctx.state, table.get(ctx.records.payments, ctx.key) {
+          Calling, Some(payment) ->
+            Some(tazuna.Timer(at: payment.call_by, enter: TimedOut))
+          _, _ -> None
+        }
+      },
+      firing: tazuna.late_by_at_most(duration.milliseconds(0)),
+    ),
     effect: fn(ctx: MachineCtx(Id, Call, Records)) {
       let order = ctx.key
       case ctx.state, table.get(ctx.records.payments, order) {

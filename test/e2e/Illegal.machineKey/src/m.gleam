@@ -28,8 +28,7 @@ fn watch() -> tazuna.Machine(Records, Event, List(Int), Phase) {
     on: fn(_c: tazuna.MachineCtx(List(Int), Phase, Records), _e: Event) {
       tazuna.Stay
     },
-    timer: fn(_c: tazuna.TimerCtx(List(Int), Phase, Records)) { None },
-    firing: tazuna.no_bound(),
+    timer: tazuna.no_timer(),
     effect: fn(_c: tazuna.MachineCtx(List(Int), Phase, Records)) { None },
     invariants: fn(_c: tazuna.MachineCtx(List(Int), Phase, Records)) { [] },
   )

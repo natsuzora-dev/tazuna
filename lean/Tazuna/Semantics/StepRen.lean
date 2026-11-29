@@ -581,14 +581,14 @@ theorem timely_rel (ho : Ordered T v) {s s' : State v} (hs : StateRen R s s') {t
   unfold timely
   have key : ∀ {ms : List (MachineV v.records v.event)}, (∀ m ∈ ms, m.Equi) → ∀ {l l' : Machines ms},
       Machines.Ren R.ctr l l' →
-      (l.toSigma.all fun ⟨m, insts⟩ => match m.firing with
-        | .lateByAtMost b => insts.all fun i => match timerOf s.records i with
+      (l.toSigma.all fun ⟨m, insts⟩ => match m.bound with
+        | some b => insts.all fun i => match timerOf s.records i with
           | some (d, _) => decide (Stays s.now t (d + b)) | none => true
-        | .noBound => true) =
-      (l'.toSigma.all fun ⟨m, insts⟩ => match m.firing with
-        | .lateByAtMost b => insts.all fun i => match timerOf s'.records i with
+        | none => true) =
+      (l'.toSigma.all fun ⟨m, insts⟩ => match m.bound with
+        | some b => insts.all fun i => match timerOf s'.records i with
           | some (d, _) => decide (Stays s'.now t' (d + b)) | none => true
-        | .noBound => true) := by
+        | none => true) := by
     intro ms hms l l' hl
     induction ms with
     | nil => cases l; cases l'; rfl
@@ -599,9 +599,9 @@ theorem timely_rel (ho : Ordered T v) {s s' : State v} (hs : StateRen R s s') {t
           simp only [PerMachine.toSigma_cons, List.all_cons]
           rw [ih (fun m' h' => hms m' (List.mem_cons_of_mem _ h')) hl.2]
           congr 1
-          cases m.firing with
-          | noBound => rfl
-          | lateByAtMost b =>
+          cases m.bound with
+          | none => rfl
+          | some b =>
             refine forall2_all_eq (fun i i' hi => ?_) hl.1
             have htm := timerAt_rel (hms m List.mem_cons_self) hs.1 hi.1 hi.2
             unfold timerOf

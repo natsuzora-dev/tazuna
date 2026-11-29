@@ -63,7 +63,7 @@ def preludeDocs : List (String × String) :=
   [ ("tazuna.Origin", "Who runs a command or query: `Outside(caller)` for a request line from outside, whose `caller` is the value the line names, or `Own` for the service itself, through a machine's or reaction's `send_command` or `send_query`. A `callers` list holds origins, and `ctx.caller` is the one that ran."),
     ("tazuna.ApplyCtx", "What `apply` sees: the records before the event, and the time of the step that applies it."),
     ("tazuna.Timer", "A timer an instance waits for: a clock line at or after `at` that names the instance enters the state `enter`."),
-    ("tazuna.TimerCtx", "What `timer` sees of one instance: its key and state and the records, but no time, so a timer it gives cannot move on with the clock."),
+    ("tazuna.TimerCtx", "What `due` sees of one instance: its key and state and the records, but no time, so a timer it gives cannot move on with the clock."),
     ("tazuna.Never", "A type with no values. As a command's rejection type it says the command never rejects: `decide` can return no `Error`, and no rejected outcome exists to reach.") ]
 
 /-- Aliases `tazuna` declares, with their documentation. -/
@@ -89,7 +89,8 @@ inductive Prim where
   | durationMilliseconds | durationSeconds | durationMinutes | durationHours | durationToMilliseconds
   | instantAdd | instantDiff | instantIsBefore | instantIsAfter
   | require | tableLookup
-  | spec | service | eraseService | command | query | machine | erase | lateByAtMost | noBound | reaction
+  | spec | service | eraseService | command | query | machine | erase | timer | noTimer | lateByAtMost | noBound
+  | reaction
   | external | externalCommand | externalQuery | source
   | declareCommand | declareQuery | declareSource | declareExternalCommand | declareExternalQuery
   | requestCommand | requestQuery | sendCommand | sendQuery | subscribe | model | scope | values | ints | strings | dates
@@ -240,12 +241,11 @@ def sig : Prim → PrimSig :=
       ret := .dsl .query [a, b, param 2, param 3] }
   | .machine =>
     { name := "machine",
-      doc := "A machine: one instance per key in `instances`, starting at `initial` when its key appears; `on` reacts to each event with `Stay` or `Enter`. `timer` gives the timer an instance waits for, read off its state and the records: a clock line at or after the timer's `at` that names the instance enters its state, one timer per clock line. `timer` sees no time, so a deadline is a time the records keep, which `apply` writes. `firing` states how late after its deadline a timer fires (`late_by_at_most` or `no_bound`): no real scheduler fires on time, so the spec says what its implementation meets. Each entry into a state, the start included, runs `effect` once; `Stay` runs nothing, and `Enter` of the current state runs it again. A machine's instances react, start and fire in Erlang term order of their keys, so the key type is Int, String, Date, Id, Bool, an enumeration, or a tuple or one-variant record of these.",
+      doc := "A machine: one instance per key in `instances`, starting at `initial` when its key appears; `on` reacts to each event with `Stay` or `Enter`. `timer` says whether instances wait for timers: `no_timer()`, or `timer(due:, firing:)`, whose `due` gives the timer an instance waits for, read off its state and the records: a clock line at or after the timer's `at` that names the instance enters its state, one timer per clock line. Each entry into a state, the start included, runs `effect` once; `Stay` runs nothing, and `Enter` of the current state runs it again. A machine's instances react, start and fire in Erlang term order of their keys, so the key type is Int, String, Date, Id, Bool, an enumeration, or a tuple or one-variant record of these.",
       tvars := ["records", "event", "key", "state"], dataArgs := true, needsEq := [2],
       params := [l "name" .str, l "instances" (kept (.fn [a] (.bag (param 2)))), l "initial" (param 3),
         l "on" (kept (.fn [.machineCtx (param 2) (param 3) a, b] (.next (param 3)))),
-        l "timer" (kept (.fn [.timerCtx (param 2) (param 3) a] (.option (.timer (param 3))))),
-        l "firing" (.dsl .firing []),
+        l "timer" (.dsl .machineTimer [param 2, param 3, a]),
         l "effect" (keptEffects (.fn [.machineCtx (param 2) (param 3) a] (.option (.dsl .effect [b])))),
         l "invariants" (kept (.fn [.machineCtx (param 2) (param 3) a] Ty.rules))],
       ret := .dsl .machine [a, b, param 2, param 3] }
@@ -254,6 +254,17 @@ def sig : Prim → PrimSig :=
       doc := "The machine with its key and state types erased, for a service's list of machines, whose keys and states differ.",
       tvars := ["records", "event", "key", "state"], dataArgs := true,
       params := [p "machine" (.dsl .machine [a, b, param 2, param 3])], ret := .dsl .anyMachine [a, b] }
+  | .timer =>
+    { name := "timer",
+      doc := "A machine's instances wait for timers: `due` gives the timer an instance waits for, read off its state and the records, and `firing` states how late after its deadline the timer fires (`late_by_at_most` or `no_bound`): no real scheduler fires on time, so the spec says what its implementation meets. `due` sees no time, so a deadline is a time the records keep, which `apply` writes.",
+      tvars := ["key", "state", "records"], dataArgs := true,
+      params := [l "due" (kept (.fn [.timerCtx a b (param 2)] (.option (.timer b)))), l "firing" (.dsl .firing [])],
+      ret := .dsl .machineTimer [a, b, param 2] }
+  | .noTimer =>
+    { name := "no_timer",
+      doc := "A machine's instances wait for no timer, so no clock line names them and the machine states no firing bound.",
+      tvars := ["key", "state", "records"], dataArgs := true,
+      params := [], ret := .dsl .machineTimer [a, b, param 2] }
   | .lateByAtMost =>
     { name := "late_by_at_most",
       doc := "A machine's timers each fire at most `bound` after their deadline: no clock line moves time past a waiting timer's deadline plus `bound` without firing it, and a clock line that keeps the time may still fire it. prove, explore and search judge every target on runs that keep the bound, and verify reads a log that breaks it as differing from the spec.",
@@ -450,7 +461,7 @@ def all : List Prim :=
    .tableKeys, .tableValues, .tableFilter, .tableMap, .tableCount, .tableAny, .tableAll, .dateFromEpochDay, .dateAddDays,
    .dateDaysBetween, .durationMilliseconds, .durationSeconds, .durationMinutes, .durationHours,
    .durationToMilliseconds, .instantAdd, .instantDiff, .instantIsBefore, .instantIsAfter, .require, .tableLookup, .spec,
-   .service, .eraseService, .command, .query, .machine, .erase, .lateByAtMost, .noBound, .reaction,
+   .service, .eraseService, .command, .query, .machine, .erase, .timer, .noTimer, .lateByAtMost, .noBound, .reaction,
    .external, .externalCommand, .externalQuery, .source, .declareCommand, .declareQuery, .declareSource,
    .declareExternalCommand, .declareExternalQuery, .requestCommand, .requestQuery,
    .sendCommand, .sendQuery, .subscribe, .model, .scope, .values, .ints, .strings, .dates, .create, .response, .scenario, .stepCommand, .stepQuery, .stepWait, .stepTimer,
@@ -480,8 +491,8 @@ def module : Prim → DslModule
   | .dateFromEpochDay | .dateAddDays | .dateDaysBetween => .date
   | .durationMilliseconds | .durationSeconds | .durationMinutes | .durationHours | .durationToMilliseconds => .duration
   | .instantAdd | .instantDiff | .instantIsBefore | .instantIsAfter => .instant
-  | .length | .require | .spec | .service | .eraseService | .command | .query | .machine | .erase | .lateByAtMost
-  | .noBound | .reaction
+  | .length | .require | .spec | .service | .eraseService | .command | .query | .machine | .erase | .timer | .noTimer
+  | .lateByAtMost | .noBound | .reaction
   | .external | .externalCommand | .externalQuery | .source | .declareCommand | .declareQuery | .declareSource
   | .declareExternalCommand | .declareExternalQuery | .requestCommand | .requestQuery | .sendCommand | .sendQuery
   | .subscribe | .model | .scope | .values | .ints | .strings | .dates | .create | .response | .scenario

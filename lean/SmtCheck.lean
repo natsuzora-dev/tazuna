@@ -326,8 +326,8 @@ def svcParts (v : ServiceV) : ProgramParts :=
   joinParts ([funParts v.apply, funParts v.invariants] ++ v.subscribes.map (funParts ·.wrap) ++
     v.commands.flatMap (fun c => [funParts c.accepts, funParts c.decide, funParts c.ensures]) ++
     v.queries.flatMap (fun q => [funParts q.accepts, funParts q.resolve]) ++
-    v.machines.flatMap (fun m => [funParts m.instances, funParts m.on, funParts m.timer, effParts m.effect,
-      funParts m.invariants]) ++
+    v.machines.flatMap (fun m => [funParts m.instances, funParts m.on] ++ m.timer.toList.map (funParts ·.due) ++
+      [effParts m.effect, funParts m.invariants]) ++
     v.reactions.map (effParts ·.react))
 
 /-- The listed origins `[Outside("alice"), Own]` as a spec writes them. -/
@@ -585,8 +585,8 @@ def evM : MachineV recordsT evT :=
   { name := "calm", key := .int, state := .int,
     instances := .closed (.lam (.call (.prim .tableKeys [.int, .int] rfl) (.cons (.var .here) .nil))),
     initial := (0 : Int), on := .closed evOnE,
-    timer := .closed (.lam (.ctor (vs := [[Ty.timer .int], []]) ⟨1, by decide⟩ .nil)),
-    firing := .lateByAtMost 0, effect := .closed (.lam (.ctor (vs := [[Ty.dsl .effect [evT]], []]) ⟨1, by decide⟩ .nil)),
+    timer := some ⟨.closed (.lam (.ctor (vs := [[Ty.timer .int], []]) ⟨1, by decide⟩ .nil)), .lateByAtMost 0⟩,
+    effect := .closed (.lam (.ctor (vs := [[Ty.dsl .effect [evT]], []]) ⟨1, by decide⟩ .nil)),
     invariants := .closed evInvE }
 
 def evMSvc : ServiceV := { eventSvc with name := "em", machines := [evM] }
@@ -962,7 +962,7 @@ well-formed. -/
 def doorM : MachineV recordsT .int :=
   { name := "door", key := .int, state := .int, instances := .closed (.lam (.call (.prim .tableKeys [.int, .int] rfl)
       (.cons (.var .here) .nil))), initial := (0 : Int), on := .closed (.lam (.ctor (vs := [[], [.int]]) ⟨0, by decide⟩ .nil)),
-    timer := .closed (.lam (.ctor (vs := [[Ty.timer .int], []]) ⟨1, by decide⟩ .nil)), firing := .lateByAtMost 0, effect := .closed (.lam (.ctor (vs := [[Ty.dsl .effect [.int]], []]) ⟨1, by decide⟩ .nil)),
+    timer := some ⟨.closed (.lam (.ctor (vs := [[Ty.timer .int], []]) ⟨1, by decide⟩ .nil)), .lateByAtMost 0⟩, effect := .closed (.lam (.ctor (vs := [[Ty.dsl .effect [.int]], []]) ⟨1, by decide⟩ .nil)),
     invariants := .closed (.lam (.list .nil)) }
 
 def doorSvc : ServiceV := { querySvc with name := "d", queries := [], machines := [doorM] }
@@ -1464,7 +1464,7 @@ def machineEffectE : Expr [] [] (.fn [mctxT] (Ty.option (.dsl .effect [.int]))) 
 def effectM : MachineV .int .int :=
   { name := "m", key := .int, state := .int, instances := .closed (.lam (.call (.prim .bagFromList [.int] rfl)
       (.cons (.list .nil) .nil))), initial := (0 : Int), on := .closed (.lam (.ctor (vs := [[], [.int]]) ⟨0, by decide⟩ .nil)),
-    timer := .closed (.lam (.ctor (vs := [[Ty.timer .int], []]) ⟨1, by decide⟩ .nil)), firing := .lateByAtMost 0, effect := .closed machineEffectE,
+    timer := some ⟨.closed (.lam (.ctor (vs := [[Ty.timer .int], []]) ⟨1, by decide⟩ .nil)), .lateByAtMost 0⟩, effect := .closed machineEffectE,
     invariants := .closed (.lam (.list .nil)) }
 
 def machineEffectLayout : Layout :=
@@ -1739,8 +1739,8 @@ def dueTimerE : Expr [] [] (.fn [Ty.timerCtx .int dueT recordsT] (Ty.option (Ty.
 
 def dueM : MachineV recordsT .int :=
   { name := "due", key := .int, state := dueT, instances := reactM.instances, initial := .inr (.inl ()),
-    on := .closed (.lam (.ctor (vs := [[], [dueT]]) ⟨0, by decide⟩ .nil)), timer := .closed dueTimerE,
-    firing := .lateByAtMost 20, effect := .closed (startEffectOf dueT), invariants := .closed (.lam (.list .nil)) }
+    on := .closed (.lam (.ctor (vs := [[], [dueT]]) ⟨0, by decide⟩ .nil)), timer := some ⟨.closed dueTimerE, .lateByAtMost 20⟩,
+    effect := .closed (startEffectOf dueT), invariants := .closed (.lam (.list .nil)) }
 
 def startSvc : ServiceV := { querySvc with name := "st", queries := [], machines := [startM] }
 
@@ -1821,7 +1821,7 @@ def fireCheck (solver : Solver) : IO Bool := do
   let some msrt := L.srt? fireM.table | fail "no table sort"
   let some psrt := L.srt? (noPending querySvc) | fail "no pending sort"
   let some dts := L.datatypes? | fail "no datatypes"
-  match fireM.timer.code L >>= fun (tc, c0) => fireM.effect.code L >>= fun (fx, c1) =>
+  match fireM.timerCode L >>= fun (tc, c0) => fireM.effect.code L >>= fun (fx, c1) =>
       encodeTimers L fireM tc (.var 5) (.var 0) >>= fun (tms, ct) => Code.ofDataE .int (.var 7) >>= fun kc =>
       (encodeFire L fireM fx tms (.var 5) (some kc) (.var 0) (.var 1)).map fun (o, c) =>
         (o, andT c0 (andT c1 (andT ct c))) with

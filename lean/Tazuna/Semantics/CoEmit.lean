@@ -507,7 +507,7 @@ theorem ok_true : (t : Ty) → (x : t.den) → Ok i (fun _ => True) t x
     | .effectClosure, [.fn _ r], _ => exact fun _ _ => ok_true r _
     | .spec, _, _ | .service, _, _ | .command, _, _ | .query, _, _ | .machine, _, _
     | .reaction, _, _ | .external, _, _ | .externalCommand, _, _ | .externalQuery, _, _
-    | .source, _, _ | .declared, _, _ | .subscription, _, _ | .firing, _, _ | .anyService, _, _ | .anyMachine, _, _ | .model, _, _ | .scope, _, _ | .values, _, _ | .domain, _, _
+    | .source, _, _ | .declared, _, _ | .subscription, _, _ | .firing, _, _ | .anyService, _, _ | .anyMachine, _, _ | .machineTimer, _, _ | .model, _, _ | .scope, _, _ | .values, _, _ | .domain, _, _
     | .create, _, _ | .response, _, _ | .scenario, _, _ | .step, _, _ | .sender, _, _ | .fresh, _, _ => trivial
     | .closure, [], _ | .closure, _ :: _ :: _, _ | .effect, [], _ | .effect, _ :: _ :: _, _
     | .effectClosure, [], _ => trivial

@@ -153,16 +153,18 @@ fn reminder() -> tazuna.Machine(Records, Event, Id, Phase) {
     instances: fn(records: Records) { table.keys(records.tasks) },
     initial: Waiting,
     on: fn(_ctx, _event) { tazuna.Stay },
-    timer: fn(ctx: TimerCtx(Id, Phase, Records)) {
-      case ctx.state, table.get(ctx.records.tasks, ctx.key) {
-        Waiting, Some(task) ->
-          Some(tazuna.Timer(at: task.remind_at, enter: Due))
-        _, _ -> None
-      }
-    },
-    // A reminder job runs once a minute, so a reminder goes out at most a
-    // minute after its time.
-    firing: tazuna.late_by_at_most(duration.minutes(1)),
+    timer: tazuna.timer(
+      due: fn(ctx: TimerCtx(Id, Phase, Records)) {
+        case ctx.state, table.get(ctx.records.tasks, ctx.key) {
+          Waiting, Some(task) ->
+            Some(tazuna.Timer(at: task.remind_at, enter: Due))
+          _, _ -> None
+        }
+      },
+      // A reminder job runs once a minute, so a reminder goes out at most a
+      // minute after its time.
+      firing: tazuna.late_by_at_most(duration.minutes(1)),
+    ),
     effect: fn(ctx: MachineCtx(Id, Phase, Records)) {
       case ctx.state {
         Waiting -> None

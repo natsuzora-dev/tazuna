@@ -154,17 +154,19 @@ fn alarm() -> tazuna.Machine(AlarmRecords, AlarmEvent, Int, Phase) {
     instances: fn(r: AlarmRecords) { table.keys(r.armed) },
     initial: Waiting,
     on: fn(_c, _e) { tazuna.Stay },
-    timer: fn(c: TimerCtx(Int, Phase, AlarmRecords)) {
-      case c.state, table.get(c.records.opened, c.key) {
-        Waiting, Some(at) ->
-          Some(tazuna.Timer(
-            at: instant.add(at, duration.milliseconds(50)),
-            enter: Rang,
-          ))
-        _, _ -> None
-      }
-    },
-    firing: tazuna.late_by_at_most(duration.milliseconds(0)),
+    timer: tazuna.timer(
+      due: fn(c: TimerCtx(Int, Phase, AlarmRecords)) {
+        case c.state, table.get(c.records.opened, c.key) {
+          Waiting, Some(at) ->
+            Some(tazuna.Timer(
+              at: instant.add(at, duration.milliseconds(50)),
+              enter: Rang,
+            ))
+          _, _ -> None
+        }
+      },
+      firing: tazuna.late_by_at_most(duration.milliseconds(0)),
+    ),
     effect: fn(_c) { None },
     invariants: fn(_c) { [] },
   )
@@ -373,17 +375,19 @@ fn replier() -> tazuna.Machine(ReplyRecords, ReplyEvent, Int, Reply) {
     instances: fn(r: ReplyRecords) { table.keys(r.asked) },
     initial: Pending,
     on: fn(_c, _e) { tazuna.Stay },
-    timer: fn(c: TimerCtx(Int, Reply, ReplyRecords)) {
-      case c.state, table.get(c.records.asked, c.key) {
-        Pending, Some(at) ->
-          Some(tazuna.Timer(
-            at: instant.add(at, duration.milliseconds(10)),
-            enter: Replying,
-          ))
-        _, _ -> None
-      }
-    },
-    firing: tazuna.no_bound(),
+    timer: tazuna.timer(
+      due: fn(c: TimerCtx(Int, Reply, ReplyRecords)) {
+        case c.state, table.get(c.records.asked, c.key) {
+          Pending, Some(at) ->
+            Some(tazuna.Timer(
+              at: instant.add(at, duration.milliseconds(10)),
+              enter: Replying,
+            ))
+          _, _ -> None
+        }
+      },
+      firing: tazuna.no_bound(),
+    ),
     effect: fn(c: tazuna.MachineCtx(Int, Reply, ReplyRecords)) {
       case c.state {
         Replying ->
@@ -446,7 +450,12 @@ fn replies() -> tazuna.Service(ReplyRecords) {
 
 pub fn spec() -> tazuna.Spec {
   tazuna.spec(
-    services: [tazuna.erase_service(counter()), tazuna.erase_service(alarms()), tazuna.erase_service(ledger()), tazuna.erase_service(replies())],
+    services: [
+      tazuna.erase_service(counter()),
+      tazuna.erase_service(alarms()),
+      tazuna.erase_service(ledger()),
+      tazuna.erase_service(replies()),
+    ],
     externals: [],
   )
 }

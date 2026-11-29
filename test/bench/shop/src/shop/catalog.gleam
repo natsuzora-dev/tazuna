@@ -308,13 +308,15 @@ fn sale_clock() -> tazuna.Machine(Records, Event, String, SalePhase) {
     on: fn(_ctx: MachineCtx(String, SalePhase, Records), _event: Event) {
       tazuna.Stay
     },
-    timer: fn(ctx: TimerCtx(String, SalePhase, Records)) {
-      case ctx.state, table.get(ctx.records.sales, ctx.key) {
-        Running, Some(sale) -> Some(tazuna.Timer(at: sale.ends, enter: Over))
-        _, _ -> None
-      }
-    },
-    firing: tazuna.late_by_at_most(duration.milliseconds(0)),
+    timer: tazuna.timer(
+      due: fn(ctx: TimerCtx(String, SalePhase, Records)) {
+        case ctx.state, table.get(ctx.records.sales, ctx.key) {
+          Running, Some(sale) -> Some(tazuna.Timer(at: sale.ends, enter: Over))
+          _, _ -> None
+        }
+      },
+      firing: tazuna.late_by_at_most(duration.milliseconds(0)),
+    ),
     effect: fn(ctx: MachineCtx(String, SalePhase, Records)) {
       case ctx.state {
         Running -> None

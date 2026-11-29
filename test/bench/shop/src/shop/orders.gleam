@@ -307,14 +307,16 @@ fn payment_deadline() -> tazuna.Machine(Records, Event, Id, Deadline) {
     on: fn(_ctx: MachineCtx(Id, Deadline, Records), _event: Event) {
       tazuna.Stay
     },
-    timer: fn(ctx: TimerCtx(Id, Deadline, Records)) {
-      case ctx.state, table.get(ctx.records.orders, ctx.key) {
-        Open, Some(order) ->
-          Some(tazuna.Timer(at: order.pay_by, enter: Expired))
-        _, _ -> None
-      }
-    },
-    firing: tazuna.late_by_at_most(duration.milliseconds(0)),
+    timer: tazuna.timer(
+      due: fn(ctx: TimerCtx(Id, Deadline, Records)) {
+        case ctx.state, table.get(ctx.records.orders, ctx.key) {
+          Open, Some(order) ->
+            Some(tazuna.Timer(at: order.pay_by, enter: Expired))
+          _, _ -> None
+        }
+      },
+      firing: tazuna.late_by_at_most(duration.milliseconds(0)),
+    ),
     effect: fn(ctx: MachineCtx(Id, Deadline, Records)) {
       case ctx.state {
         Open -> None

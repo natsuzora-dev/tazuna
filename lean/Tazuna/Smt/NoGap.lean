@@ -121,6 +121,7 @@ def DslOk : (k : Dsl) → (a : List Ty) → DslCode k a → Prop
   | .firing, a, _ => Avail L (.dsl .firing a)
   | .anyService, a, _ => Avail L (.dsl .anyService a)
   | .anyMachine, a, _ => Avail L (.dsl .anyMachine a)
+  | .machineTimer, a, _ => Avail L (.dsl .machineTimer a)
   | .reaction, a, _ => Avail L (.dsl .reaction a)
   | .external, a, _ => Avail L (.dsl .external a)
   | .source, a, _ => Avail L (.dsl .source a)
@@ -332,7 +333,7 @@ theorem defaultT_isSome (hL : SortedLayout L) {t : Ty} (h : L.Has t) (hs : t.sor
   | .effect, [], hks, _ | .effect, _ :: _ :: _, hks, _ => simp [Ty.sorted] at hks
   | .spec, _, hks, _ | .service, _, hks, _ | .command, _, hks, _ | .query, _, hks, _ | .machine, _, hks, _
   | .reaction, _, hks, _ | .external, _, hks, _ | .externalCommand, _, hks, _ | .externalQuery, _, hks, _
-  | .source, _, hks, _ | .declared, _, hks, _ | .subscription, _, hks, _ | .firing, _, hks, _ | .anyService, _, hks, _ | .anyMachine, _, hks, _ | .model, _, hks, _ | .scope, _, hks, _ | .values, _, hks, _ | .domain, _, hks, _ | .create, _, hks, _
+  | .source, _, hks, _ | .declared, _, hks, _ | .subscription, _, hks, _ | .firing, _, hks, _ | .anyService, _, hks, _ | .anyMachine, _, hks, _ | .machineTimer, _, hks, _ | .model, _, hks, _ | .scope, _, hks, _ | .values, _, hks, _ | .domain, _, hks, _ | .create, _, hks, _
   | .response, _, hks, _ | .scenario, _, hks, _ | .step, _, hks, _ | .sender, _, hks, _ | .closure, _, hks, _
   | .effectClosure, _, hks, _ => simp [Ty.sorted] at hks
 
@@ -1047,7 +1048,8 @@ theorem primCode_sound (hC : Covers L P ds) (p : Prim) (args : List Ty) (h : p.o
     simp only at hsite hΓ hs hd ⊢
     subst hsite hΓ
     exact (hany rfl).2 name _ _ _ _ _ hn s hs' hs hd
-  | .spec, _, _ | .service, _, _ | .eraseService, _, _ | .machine, _, _ | .erase, _, _ | .lateByAtMost, _, _ | .noBound, _, _ | .reaction, _, _
+  | .spec, _, _ | .service, _, _ | .eraseService, _, _ | .machine, _, _ | .erase, _, _ | .timer, _, _ | .noTimer, _, _ | .lateByAtMost, _, _
+  | .noBound, _, _ | .reaction, _, _
   | .external, _, _ | .source, _, _ | .declareCommand, _, _ | .declareQuery, _, _ | .declareSource, _, _ | .declareExternalCommand, _, _
   | .declareExternalQuery, _, _ | .subscribe, _, _ | .model, _, _ | .scope, _, _ | .values, _, _ | .ints, _, _ | .strings, _, _ | .dates, _, _ | .create, _, _ | .response, _, _
   | .scenario, _, _ | .stepCommand, _, _ | .stepQuery, _, _ | .stepWait, _, _ | .stepTimer, _, _ | .stepAnswerCommand, _, _
@@ -1738,7 +1740,7 @@ theorem allSorted_addTys (slots : Ty → Nat) (L : Layout) (hL : AllSorted L L)
     exact allSorted_push (allSorted_fold _ _ (by rw [hf]; exact hk e) L' h') (by simpa [Ty.sortable, Ty.sorted] using hka) _
   | .effect, [] | .effect, _ :: _ :: _ | .spec, _ | .service, _ | .command, _ | .query, _ | .machine, _
   | .reaction, _ | .external, _ | .externalCommand, _ | .externalQuery, _ | .source, _ | .declared, _
-  | .subscription, _ | .firing, _ | .anyService, _ | .anyMachine, _ | .model, _ | .scope, _ | .values, _ | .domain, _ | .create, _ | .response, _ | .scenario, _ | .step, _ | .sender, _
+  | .subscription, _ | .firing, _ | .anyService, _ | .anyMachine, _ | .machineTimer, _ | .model, _ | .scope, _ | .values, _ | .domain, _ | .create, _ | .response, _ | .scenario, _ | .step, _ | .sender, _
   | .closure, _ | .effectClosure, _ | .fresh, _ => exact h'
 
 end Layout
@@ -2555,7 +2557,7 @@ theorem rootUses_form {v : ServiceV} : ∀ r ∈ rootUses v, UsesForm r := by
   intro r hr
   simp only [rootUses, List.mem_append, List.mem_cons, List.mem_flatMap, List.mem_map, List.not_mem_nil, or_false,
     or_assoc] at hr
-  rcases hr with rfl | rfl | ⟨_, -, rfl | rfl | rfl⟩ | ⟨_, -, rfl | rfl⟩ | ⟨_, -, rfl | rfl | rfl | rfl | rfl⟩ |
+  rcases hr with rfl | rfl | ⟨_, -, rfl | rfl | rfl⟩ | ⟨_, -, rfl | rfl⟩ | ⟨_, -, rfl | rfl | ⟨_, -, rfl⟩ | rfl | rfl⟩ |
     ⟨_, -, rfl⟩ | ⟨_, -, rfl⟩ | ⟨_, -, rfl | rfl | rfl⟩ <;> exact ⟨_, _, _, _, _, rfl⟩
 
 section
@@ -2577,13 +2579,16 @@ theorem root_query {q : QueryV v.records v.caller} (hq : q ∈ v.queries) :
   exact ⟨.inr (.inr (.inr (.inl ⟨q, hq, .inl rfl⟩))), .inr (.inr (.inr (.inl ⟨q, hq, .inr rfl⟩)))⟩
 
 theorem root_machine {m : MachineV v.records v.event} (hm : m ∈ v.machines) :
-    m.instances.uses ∈ rootUses v ∧ m.on.uses ∈ rootUses v ∧ m.timer.uses ∈ rootUses v ∧
+    m.instances.uses ∈ rootUses v ∧ m.on.uses ∈ rootUses v ∧ (∀ t ∈ m.timer, t.due.uses ∈ rootUses v) ∧
       m.invariants.uses ∈ rootUses v ∧ m.effect.uses ∈ rootUses v := by
-  simp only [rootUses, List.mem_append, List.mem_cons, List.mem_flatMap, List.not_mem_nil, or_false, or_assoc]
-  exact ⟨.inr (.inr (.inr (.inr (.inl ⟨m, hm, .inl rfl⟩)))), .inr (.inr (.inr (.inr (.inl ⟨m, hm, .inr (.inl rfl)⟩)))),
-    .inr (.inr (.inr (.inr (.inl ⟨m, hm, .inr (.inr (.inl rfl))⟩)))),
-    .inr (.inr (.inr (.inr (.inl ⟨m, hm, .inr (.inr (.inr (.inl rfl)))⟩)))),
-    .inr (.inr (.inr (.inr (.inl ⟨m, hm, .inr (.inr (.inr (.inr rfl)))⟩))))⟩
+  have hin : ∀ u ∈ [m.instances.uses, m.on.uses] ++ m.timer.toList.map (·.due.uses) ++
+      [m.invariants.uses, m.effect.uses], u ∈ rootUses v := fun u hu => by
+    unfold rootUses
+    exact List.mem_append.2 (.inl (List.mem_append.2 (.inl (List.mem_append.2 (.inl (List.mem_append.2
+      (.inr (List.mem_flatMap.2 ⟨m, hm, hu⟩))))))))
+  exact ⟨hin _ (by simp), hin _ (by simp),
+    fun t ht => hin _ (List.mem_append.2 (.inl (List.mem_append.2 (.inr (List.mem_map.2
+      ⟨t, by rw [Option.mem_def] at ht; simp [ht], rfl⟩))))), hin _ (by simp), hin _ (by simp)⟩
 
 theorem root_reaction {x : ReactionV v.records v.event} (hx : x ∈ v.reactions) : x.react.uses ∈ rootUses v := by
   simp only [rootUses, List.mem_append, List.mem_cons, List.mem_flatMap, List.mem_map, List.not_mem_nil, or_false,

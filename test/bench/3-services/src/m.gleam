@@ -97,13 +97,15 @@ fn watch1() -> tazuna.Machine(R1, E1, Int, Phase) {
         _, _ -> tazuna.Stay
       }
     },
-    timer: fn(c: tazuna.TimerCtx(Int, Phase, R1)) {
-      case c.state, table.get(c.records.items, c.key) {
-        Waiting, Some(at) -> Some(tazuna.Timer(at: at, enter: Pinging))
-        _, _ -> None
-      }
-    },
-    firing: tazuna.late_by_at_most(duration.milliseconds(0)),
+    timer: tazuna.timer(
+      due: fn(c: tazuna.TimerCtx(Int, Phase, R1)) {
+        case c.state, table.get(c.records.items, c.key) {
+          Waiting, Some(at) -> Some(tazuna.Timer(at: at, enter: Pinging))
+          _, _ -> None
+        }
+      },
+      firing: tazuna.late_by_at_most(duration.milliseconds(0)),
+    ),
     effect: fn(c: tazuna.MachineCtx(Int, Phase, R1)) {
       case c.state {
         Pinging ->
@@ -280,13 +282,15 @@ fn watch2() -> tazuna.Machine(R2, E2, Int, Phase) {
         _, _ -> tazuna.Stay
       }
     },
-    timer: fn(c: tazuna.TimerCtx(Int, Phase, R2)) {
-      case c.state, table.get(c.records.items, c.key) {
-        Waiting, Some(at) -> Some(tazuna.Timer(at: at, enter: Pinging))
-        _, _ -> None
-      }
-    },
-    firing: tazuna.late_by_at_most(duration.milliseconds(0)),
+    timer: tazuna.timer(
+      due: fn(c: tazuna.TimerCtx(Int, Phase, R2)) {
+        case c.state, table.get(c.records.items, c.key) {
+          Waiting, Some(at) -> Some(tazuna.Timer(at: at, enter: Pinging))
+          _, _ -> None
+        }
+      },
+      firing: tazuna.late_by_at_most(duration.milliseconds(0)),
+    ),
     effect: fn(c: tazuna.MachineCtx(Int, Phase, R2)) {
       case c.state {
         Pinging ->
@@ -463,13 +467,15 @@ fn watch3() -> tazuna.Machine(R3, E3, Int, Phase) {
         _, _ -> tazuna.Stay
       }
     },
-    timer: fn(c: tazuna.TimerCtx(Int, Phase, R3)) {
-      case c.state, table.get(c.records.items, c.key) {
-        Waiting, Some(at) -> Some(tazuna.Timer(at: at, enter: Pinging))
-        _, _ -> None
-      }
-    },
-    firing: tazuna.late_by_at_most(duration.milliseconds(0)),
+    timer: tazuna.timer(
+      due: fn(c: tazuna.TimerCtx(Int, Phase, R3)) {
+        case c.state, table.get(c.records.items, c.key) {
+          Waiting, Some(at) -> Some(tazuna.Timer(at: at, enter: Pinging))
+          _, _ -> None
+        }
+      },
+      firing: tazuna.late_by_at_most(duration.milliseconds(0)),
+    ),
     effect: fn(c: tazuna.MachineCtx(Int, Phase, R3)) {
       case c.state {
         Pinging ->
@@ -573,12 +579,19 @@ fn s3() -> tazuna.Service(R3) {
 }
 
 pub fn spec() -> tazuna.Spec {
-  tazuna.spec(services: [tazuna.erase_service(s1()), tazuna.erase_service(s2()), tazuna.erase_service(s3())], externals: [
-    tazuna.external(name: "mail", declares: [
-      tazuna.declare_external_command(send()),
-      tazuna.declare_source(tick()),
-    ]),
-  ])
+  tazuna.spec(
+    services: [
+      tazuna.erase_service(s1()),
+      tazuna.erase_service(s2()),
+      tazuna.erase_service(s3()),
+    ],
+    externals: [
+      tazuna.external(name: "mail", declares: [
+        tazuna.declare_external_command(send()),
+        tazuna.declare_source(tick()),
+      ]),
+    ],
+  )
 }
 
 pub fn model() -> tazuna.Model {

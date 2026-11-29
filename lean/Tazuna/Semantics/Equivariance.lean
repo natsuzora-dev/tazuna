@@ -466,14 +466,21 @@ theorem Prim.den_rel (p : Prim) (args : List Ty) (h : p.ok args = true) :
     have hc := Ty.rel0_down (Ty.isData_inst (Prim.dataOf h rfl) (.list (.origin (.param 1))) rfl) hcl
     exact ⟨(congrArg (Ty.rel0 R _ _) hcl').mpr hc, hacc, hres⟩
   | machine =>
-    rintro ⟨n, ins, ini, on, aft, fir, eff, inv, ⟨⟩⟩ ⟨n', ins', ini', on', aft', fir', eff', inv', ⟨⟩⟩
-      ⟨hn, hins, hini, hon, haft, -, heff, hinv, -⟩
+    rintro ⟨n, ins, ini, on, tm, eff, inv, ⟨⟩⟩ ⟨n', ins', ini', on', tm', eff', inv', ⟨⟩⟩
+      ⟨hn, hins, hini, hon, htm, heff, hinv, -⟩
     refine ⟨congrArg Subtype.val hn, fun he => ?_⟩
     simp only [Prim.den] at he
-    obtain ⟨-, -, -, hins', hini', hon', haft', -, heff', hinv'⟩ := MachineV.mk.inj he
-    cases eq_of_heq hins'; cases eq_of_heq hon'; cases eq_of_heq haft'; cases eq_of_heq heff'; cases eq_of_heq hinv'
+    obtain ⟨-, -, -, hins', hini', hon', htm', heff', hinv'⟩ := MachineV.mk.inj he
+    cases eq_of_heq hins'; cases eq_of_heq hon'; cases eq_of_heq htm'; cases eq_of_heq heff'; cases eq_of_heq hinv'
     have hi := Ty.rel0_down (Ty.isData_inst (Prim.dataOf h rfl) (.param 3) rfl) hini
-    exact ⟨hins, hon, haft, (congrArg (Ty.rel0 R _ _) (eq_of_heq hini')).mpr hi, heff rfl, hinv⟩
+    exact ⟨hins, hon, htm rfl, (congrArg (Ty.rel0 R _ _) (eq_of_heq hini')).mpr hi, heff rfl, hinv⟩
+  | timer =>
+    rintro ⟨f, fir, ⟨⟩⟩ ⟨f', fir', ⟨⟩⟩ ⟨hf, -, -⟩ he t ht
+    simp only [Prim.den, Option.some.injEq] at he
+    obtain ⟨rfl, rfl⟩ := TimerV.mk.inj he
+    obtain rfl := Option.some.inj ht
+    exact hf
+  | noTimer => intro _ _ _ _ t ht; cases ht
   | reaction =>
     rintro ⟨n, x, ⟨⟩⟩ ⟨n', x', ⟨⟩⟩ ⟨hn, hx, -⟩
     refine ⟨congrArg Subtype.val hn, fun h => ?_⟩

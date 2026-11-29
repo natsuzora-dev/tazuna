@@ -97,13 +97,15 @@ fn watch1() -> tazuna.Machine(R1, E1, Int, Phase) {
         _, _ -> tazuna.Stay
       }
     },
-    timer: fn(c: tazuna.TimerCtx(Int, Phase, R1)) {
-      case c.state, table.get(c.records.items, c.key) {
-        Waiting, Some(at) -> Some(tazuna.Timer(at: at, enter: Pinging))
-        _, _ -> None
-      }
-    },
-    firing: tazuna.late_by_at_most(duration.milliseconds(0)),
+    timer: tazuna.timer(
+      due: fn(c: tazuna.TimerCtx(Int, Phase, R1)) {
+        case c.state, table.get(c.records.items, c.key) {
+          Waiting, Some(at) -> Some(tazuna.Timer(at: at, enter: Pinging))
+          _, _ -> None
+        }
+      },
+      firing: tazuna.late_by_at_most(duration.milliseconds(0)),
+    ),
     effect: fn(c: tazuna.MachineCtx(Int, Phase, R1)) {
       case c.state {
         Pinging ->

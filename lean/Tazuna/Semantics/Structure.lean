@@ -122,7 +122,13 @@ inductive FiringV where
   | noBound
 deriving DecidableEq
 
-/-- A machine. Its functions are kept, so the step encoding applies their codes. -/
+/-- The timers of a machine whose instances wait for them: the timer each waits for, and how late it fires. -/
+structure TimerV (key state r : Ty) where
+  due : Fun (Ty.fn [Ty.timerCtx key state r] (Ty.option (Ty.timer state)))
+  firing : FiringV
+
+/-- A machine. Its functions are kept, so the step encoding applies their codes. A machine without timers has no
+firing bound to state. -/
 structure MachineV (r e : Ty) where
   name : String
   key : Ty
@@ -130,10 +136,16 @@ structure MachineV (r e : Ty) where
   instances : Fun (Ty.fn [r] (.bag key))
   initial : state.den0
   on : Fun (Ty.fn [Ty.machineCtx key state r, e] (Ty.next state))
-  timer : Fun (Ty.fn [Ty.timerCtx key state r] (Ty.option (Ty.timer state)))
-  firing : FiringV
+  timer : Option (TimerV key state r)
   effect : EffectFun [Ty.machineCtx key state r] (Ty.option (.dsl .effect [e]))
   invariants : Fun (Ty.fn [Ty.machineCtx key state r] Ty.rules)
+
+/-- How late after its deadline the machine's timer fires at most: none for a machine without timers or one whose timer
+has no bound. -/
+def MachineV.bound {r e : Ty} (m : MachineV r e) : Option Int :=
+  match m.timer with
+  | some ⟨_, .lateByAtMost b⟩ => some b
+  | _ => none
 
 structure ReactionV (r e : Ty) where
   name : String
@@ -339,6 +351,7 @@ def Dsl.val : Dsl → List Ty → Sem
       | .machine, [r, e, k, s] => { m : MachineV r e // m.key = k ∧ m.state = s }
       | .anyMachine, [r, e] => MachineV r e
       | .firing, _ => FiringV
+      | .machineTimer, [k, s, r] => Option (TimerV k s r)
       | .reaction, [r, e] => ReactionV r e
       | .external, _ => ExternalV
       | .externalCommand, [_, _, _] => String

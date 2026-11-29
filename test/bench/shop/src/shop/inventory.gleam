@@ -294,8 +294,7 @@ fn low_stock() -> tazuna.Machine(Records, Event, String, Level) {
         _, _ -> tazuna.Stay
       }
     },
-    timer: fn(_ctx: tazuna.TimerCtx(String, Level, Records)) { None },
-    firing: tazuna.no_bound(),
+    timer: tazuna.no_timer(),
     effect: fn(ctx: MachineCtx(String, Level, Records)) {
       case ctx.state {
         Plenty -> None

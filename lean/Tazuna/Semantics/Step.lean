@@ -197,11 +197,18 @@ def timerVal {st : Ty} : (Ty.option (Ty.timer st)).den0 → Option (Int × st.de
   | .inl (.inl (d, target, ()), ()) => some ((show Int from d), target)
   | _ => none
 
-/-- The timer the instance of `key` in `st` waits for at the records: `timer`'s, read off the state and the records, so
+/-- The timer `due` gives at a timer context; none for a machine without timers. -/
+def _root_.Tazuna.Ir.MachineV.timerFn {r e : Ty} (m : MachineV r e) :
+    (Ty.fn [Ty.timerCtx m.key m.state r] (Ty.option (Ty.timer m.state))).den0 :=
+  match m.timer with
+  | some t => t.due.fn
+  | none => fun _ => .inr (.inl ())
+
+/-- The timer the instance of `key` in `st` waits for at the records: `due`'s, read off the state and the records, so
 nothing but them sets it. -/
 def _root_.Tazuna.Ir.MachineV.timerAt {r e : Ty} (m : MachineV r e) (records : r.den0) (key : m.key.den0)
     (st : m.state.den0) : Option (Int × m.state.den0) :=
-  timerVal (m.timer.fn (.inl (key, st, records, ()), ()))
+  timerVal (m.timerFn (.inl (key, st, records, ()), ()))
 
 /-- The timer an instance waits for at the records. -/
 abbrev timerOf {r e : Ty} {m : MachineV r e} (records : r.den0) (i : Instance m) : Option (Int × m.state.den0) :=
@@ -467,11 +474,11 @@ late, `time = now ∨ time ≤ d + b` for each of its timers waiting with the de
 bound asks nothing. Real Time is Really Simple (Lamport) states timeliness the same way, as a bound the spec writes
 on how far `now` may pass a deadline. -/
 def timely (s : State v) (time : Int) : Bool :=
-  s.machines.toSigma.all fun ⟨m, insts⟩ => match m.firing with
-    | .lateByAtMost b => insts.all fun i => match timerOf s.records i with
+  s.machines.toSigma.all fun ⟨m, insts⟩ => match m.bound with
+    | some b => insts.all fun i => match timerOf s.records i with
       | some (d, _) => decide (Stays s.now time (d + b))
       | none => true
-    | .noBound => true
+    | none => true
 
 /-- Whether the input is timely at `s` (`timely` for a clock line); other inputs ask nothing. -/
 def timelyAt (s : State v) : Input v → Bool

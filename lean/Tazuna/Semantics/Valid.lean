@@ -442,11 +442,11 @@ def Assumption.Holds : Assumption → State v → List (Input v) → Prop
   | .taken => TakenRun T
   | .noFaultBeforeLast => fun s xs => TakenRun T s xs.dropLast
 
-/-- The firing each machine states, as a line's `assumes` names it: one text per machine. The step refuses a clock
-line that breaks a bound (`NotEnabled.timerLate`), so every verdict on runs rests on the bounds; a machine with no bound
-is named too, so a line shows every timing its verdict rests on. -/
+/-- The firing each machine with timers states, as a line's `assumes` names it: one text per such machine. The step
+refuses a clock line that breaks a bound (`NotEnabled.timerLate`), so every verdict on runs rests on the bounds; a timer
+with no bound is named too, so a line shows every timing its verdict rests on. A machine without timers fires none. -/
 def _root_.Tazuna.Ir.ServiceV.firingTexts (v : ServiceV) : List String :=
-  v.machines.map fun m => match m.firing with
+  v.machines.filterMap fun m => m.timer.map fun t => match t.firing with
     | .lateByAtMost b => s!"machine {m.name} fires each timer at most {b} ms after its deadline"
     | .noBound => s!"machine {m.name} fires each timer with no bound on how late after its deadline"
 

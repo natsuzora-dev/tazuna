@@ -144,7 +144,7 @@ theorem dueSlots_rel (m : MachineV r e) {dopt n1 dtm n2 : Nat}
         · show (Term.and f (.and (.is dopt 0 tm) (.le _ now))).denote M = _
           rw [hand, hand, hf, his]
           unfold dueOf Step.timerOf MachineV.timerAt
-          cases htm : Step.timerVal (m.timer.fn (.inl ((instOfD m y).key, (instOfD m y).state, recs, ()), ())) with
+          cases htm : Step.timerVal (m.timerFn (.inl ((instOfD m y).key, (instOfD m y).state, recs, ()), ())) with
           | none => simp [Val.toBool]
           | some p =>
             obtain ⟨dl, tg⟩ := p
@@ -154,7 +154,7 @@ theorem dueSlots_rel (m : MachineV r e) {dopt n1 dtm n2 : Nat}
               Option.bind_some]
             by_cases hle : dl ≤ tnow <;> simp [hle]
         · unfold dueOf Step.timerOf MachineV.timerAt at hd
-          cases htm : Step.timerVal (m.timer.fn (.inl ((instOfD m y).key, (instOfD m y).state, recs, ()), ())) with
+          cases htm : Step.timerVal (m.timerFn (.inl ((instOfD m y).key, (instOfD m y).state, recs, ()), ())) with
           | none => rw [htm] at hd; cases hd
           | some p =>
             obtain ⟨dl, tg⟩ := p
@@ -177,7 +177,7 @@ def timersAll : (ms : List (MachineV r e)) → PerMachine (fun _ => Term) ms →
     Except Refusal (PerMachine (fun _ => List Term) ms × Term)
   | [], .nil, _ => pure (.nil, tt)
   | m :: ms, .cons x xs, records => do
-    let (tc, c0) ← m.timer.code L
+    let (tc, c0) ← m.timerCode L
     let (tms, c) ← encodeTimers L m tc x records
     let (rest, cs) ← timersAll ms xs records
     pure (.cons tms rest, andT c0 (andT c cs))
@@ -187,9 +187,9 @@ machine that fires at most `b` late, the slots due at `time - (b + 1)`; a machin
 def lateAll : (ms : List (MachineV r e)) → PerMachine (fun _ => Term) ms → PerMachine (fun _ => List Term) ms → Term →
     Except Refusal (List (Term × Term))
   | [], .nil, .nil, _ => pure []
-  | m :: ms, .cons x xs, .cons tms tmss, time => match m.firing with
-    | .noBound => lateAll ms xs tmss time
-    | .lateByAtMost b => do
+  | m :: ms, .cons x xs, .cons tms tmss, time => match m.bound with
+    | none => lateAll ms xs tmss time
+    | some b => do
       let (dd, n, dt) ← collD L m.table [m.key, m.state]
       let (dopt, _) ← L.findE (Ty.option (Ty.timer m.state))
       let (dtm, _) ← L.findE (Ty.timer m.state)
@@ -215,8 +215,8 @@ def TimersRel (M : Model) (L : Layout) {r e : Ty} (recs : r.den0) : (ms : List (
 /-- Whether every machine's `timer` fits: its source, and at every instance at the records. -/
 def timersFit (S : Ty → Nat) {r e : Ty} (recs : r.den0) : {ms : List (MachineV r e)} → Step.Machines ms → Prop
   | _, .nil => True
-  | m :: _, .cons insts rest => (m.timer.fits S).1 ∧
-      (∀ i ∈ insts, m.timer.appFits S (.inl (i.key, i.state, recs, ()), ())) ∧ timersFit S recs rest
+  | m :: _, .cons insts rest => m.timerFits S ∧
+      (∀ i ∈ insts, m.timerAppFits S (.inl (i.key, i.state, recs, ()))) ∧ timersFit S recs rest
 
 /-- Every machine's timers: the condition holds exactly when every `timer` fits (`timersFit`), and wherever it holds
 the timer terms denote the instances' timers. -/
@@ -237,7 +237,7 @@ theorem timersAll_encode (recs : v.records.den0) {records : Term}
     cases pure_ok.1 henc
     subst hsm
     have hrec' : RelV L v.records (Ty.up _ m.records_data recs) (records.denote M) := hrec
-    have e0 := (m.timer.code_exact (M := M) h1).1
+    have e0 := m.timerCode_exact (M := M) h1
     have ih := timersAll_encode recs hrec ms xs sms hrest h3
     refine ⟨?_, fun hc => ?_⟩
     · simp only [timersFit]
@@ -264,14 +264,14 @@ theorem lateAll_rel (recs : v.records.den0) {time : Term} {t : Int} (htime : tim
     exact ⟨[], trivial, by simp [Step.lates]⟩
   | m :: ms, .cons x xs, .cons insts sms, ⟨⟨tbl, htbl, hsm⟩, hrest⟩, .cons tms tmss, ⟨ht, htr⟩, lates, henc => by
     have hsig : (PerMachine.cons insts sms : Step.Machines (m :: ms)).toSigma = ⟨m, insts⟩ :: sms.toSigma := rfl
-    cases hfir : m.firing with
-    | noBound =>
+    cases hfir : m.bound with
+    | none =>
       simp only [lateAll, hfir] at henc
       obtain ⟨os, hf, he⟩ := lateAll_rel recs htime ms xs sms hrest htr henc
       refine ⟨os, hf, ?_⟩
       simp only [hsig, Step.lates, List.flatMap_cons, hfir, List.nil_append]
       exact he
-    | lateByAtMost b =>
+    | some b =>
     simp only [lateAll, hfir] at henc
     have hnow : (Term.sub time (.int (b + 1))).denote M = .int (t - (b + 1)) := by
       simp [Term.denote, htime, Val.toInt]
@@ -299,9 +299,9 @@ theorem timely_iff_lates (s : State v) (time : Int) :
   by_cases hn : time = s.now
   · simp only [hn, true_or, iff_true, Step.timely, List.all_eq_true]
     rintro ⟨m, insts⟩ _
-    cases m.firing with
-    | noBound => rfl
-    | lateByAtMost b =>
+    cases m.bound with
+    | none => rfl
+    | some b =>
       simp only [List.all_eq_true]
       intro i _
       cases Step.timerOf s.records i with
@@ -309,9 +309,9 @@ theorem timely_iff_lates (s : State v) (time : Int) :
       | some p => simp
   simp only [hn, false_or, Step.timely, Step.lates, List.all_eq_true, List.flatMap_eq_nil_iff]
   refine forall_congr' fun ⟨m, insts⟩ => imp_congr_right fun _ => ?_
-  cases m.firing with
-  | noBound => simp
-  | lateByAtMost b =>
+  cases m.bound with
+  | none => simp
+  | some b =>
     simp only [List.all_eq_true, List.filterMap_eq_nil_iff]
     refine forall_congr' fun i => imp_congr_right fun _ => ?_
     cases Step.timerOf s.records i with

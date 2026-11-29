@@ -10,7 +10,7 @@ inductive Dsl where
   | spec | service | command | query | machine | firing | reaction | external
   | externalCommand | externalQuery | source | declared | effect | subscription
   | model | scope | values | domain | create | response | scenario | step | sender | fresh | closure | effectClosure
-  | anyService | anyMachine
+  | anyService | anyMachine | machineTimer
 deriving Repr, DecidableEq, Inhabited
 
 namespace Dsl
@@ -18,7 +18,7 @@ namespace Dsl
 def all : List Dsl :=
   [.spec, .service, .command, .query, .machine, .firing, .reaction, .external, .externalCommand, .externalQuery,
    .source, .declared, .effect, .subscription, .model, .scope, .values, .domain, .create, .response,
-   .scenario, .step, .sender, .fresh, .closure, .effectClosure, .anyService, .anyMachine]
+   .scenario, .step, .sender, .fresh, .closure, .effectClosure, .anyService, .anyMachine, .machineTimer]
 
 theorem mem_all (k : Dsl) : k ∈ all := by cases k <;> simp [all]
 
@@ -34,7 +34,7 @@ def decl : Dsl → String × List String × String
   | .machine => ("Machine", ["records", "event", "key", "state"],
       "State kept per instance; an instance lives while its key is among the machine's instances.")
   | .firing => ("Firing", [],
-      "How late a machine's timers may fire after their deadline: a bound the spec states, or none.")
+      "How late a machine's timer may fire after its deadline: a bound the spec states, or none.")
   | .reaction => ("Reaction", ["records", "event"], "Effects for each event, without state of its own.")
   | .external => ("External", [], "A service outside the spec, known by what it accepts and sends.")
   | .externalCommand => ("ExternalCommand", ["input", "output", "rejection"], "A command an external accepts.")
@@ -65,6 +65,8 @@ def decl : Dsl → String × List String × String
       "A service with its records type erased, so that a spec lists services of different records: `erase_service` makes one.")
   | .anyMachine => ("AnyMachine", ["records", "event"],
       "A machine with its key and state types erased, so that a service lists machines of different keys and states: `erase` makes one.")
+  | .machineTimer => ("MachineTimer", ["key", "state", "records"],
+      "Whether a machine's instances wait for timers, and if they do, the timer each waits for and how late it fires: `timer` or `no_timer` makes one.")
 
 def name (k : Dsl) : String := (decl k).1
 

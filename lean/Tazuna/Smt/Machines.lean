@@ -597,9 +597,7 @@ theorem ctx_rel (m : MachineV r e) {key st records now ctxT : Term} {k : m.key.d
   exact (rel_ofTerm hcx _).2 hctx
 
 theorem _root_.Tazuna.Ir.MachineV.tctx_data (m : MachineV r e) : (Ty.timerCtx m.key m.state r).isData = true := by
-  have h := m.timer.ht
-  simp only [Ty.isData, Ty.isDatas, Bool.and_eq_true] at h
-  exact h.1.1
+  simp [Ty.timerCtx, Ty.isData, Ty.isDatas, Ty.isDatass, m.key_data, m.state_data, m.records_data]
 
 /-- The timer context of an instance, read at the level codes relate to. -/
 theorem up_tctx (m : MachineV r e) (k : m.key.den0) (st : m.state.den0) (recs : r.den0) :
@@ -634,11 +632,12 @@ theorem tctx_rels (m : MachineV r e) {x : (Ty.timerCtx m.key m.state r).den0} {c
   show Smt.Rel M L _ (Ty.up (.tuple [Ty.timerCtx m.key m.state r]) h (x, ())).1 cx ∧ True
   erw [Ty.up_tuple _ _ _ m.tctx_data rfl]; exact ⟨hcx, trivial⟩
 
-/-- The timer code applied to an instance's timer context. -/
-theorem timer_app (m : MachineV r e) {tc : Code (Ty.fn [Ty.timerCtx m.key m.state r] (Ty.option (Ty.timer m.state)))}
-    (htc : Smt.Rel M L _ (Ty.up _ m.timer.ht m.timer.fn) tc) {x : (Ty.timerCtx m.key m.state r).den0}
+/-- A `due` code applied to an instance's timer context. -/
+theorem due_app (m : MachineV r e) (t : TimerV m.key m.state r)
+    {tc : Code (Ty.fn [Ty.timerCtx m.key m.state r] (Ty.option (Ty.timer m.state)))}
+    (htc : Smt.Rel M L _ (Ty.up _ t.due.ht t.due.fn) tc) {x : (Ty.timerCtx m.key m.state r).den0}
     {cx : Code _} (hcx : Smt.Rel M L _ (Ty.up _ m.tctx_data x) cx) {a : Code _} {c : Term}
-    (h : tc (cx, ()) = .ok (a, c)) (hc : Holds M c) : Smt.Rel M L _ (Ty.up _ m.timer_data (m.timer.fn (x, ()))) a := by
+    (h : tc (cx, ()) = .ok (a, c)) (hc : Holds M c) : Smt.Rel M L _ (Ty.up _ m.timer_data (t.due.fn (x, ()))) a := by
   have hargs : (Ty.tuple [Ty.timerCtx m.key m.state r]).isData = true := by simp [Ty.isData, Ty.isDatas, m.tctx_data]
   have := htc _ _ (tctx_rels m hcx hargs) a c h hc
   erw [Ty.up_fn _ _ _ hargs m.timer_data] at this
