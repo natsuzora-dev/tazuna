@@ -31,19 +31,6 @@ inductive Limit where
   /-- A value the spec writes of the type (a listed caller, a machine's initial state) holds a collection with more
   items than the type's slots: a bound is below it. -/
   | slots (t : Ty)
-  /-- Two own steps whose orders differ with each keeping the names it made sent more requests than the search for
-  a renaming of their wire ids takes (`wireSearchCap`), so whether the orders end the same is not known. Never an
-  encoder's refusal: prove reads it from a pair's counterexample. -/
-  | renamings (sends : Nat)
-  /-- Two own steps whose orders end with the same data up to renaming keep different functions (by site or captured
-  values), and what functions do is not compared, so whether the orders end the same is not known. Never an encoder's
-  refusal: prove reads it from a pair's counterexample. -/
-  | keptFunctions
-  /-- A pair's counterexample whose two orders end the same once the pair's two counters are swapped. The question
-  compares A with the other order run both ways, which covers that renaming wherever the two effects hold no name made
-  from those counters; a model may give an effect such a name before it is made, a waiting effect never holds one.
-  Never an encoder's refusal: prove reads it from a pair's counterexample. -/
-  | unmadeNames
   /-- A value of the type, written or decoded as a whole, holds a table whose key is no plain value, so its
   well-formedness (distinct keys) has no term. -/
   | tableKey (t : Ty)

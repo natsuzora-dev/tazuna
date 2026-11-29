@@ -3644,11 +3644,11 @@ def pairEffect (L : Layout) : Val → Option (OwnEffectV evT)
   | _ => none
 
 /-- What a fixture's pair question must give: unsat, or a model whose two orders Lean finds not commuting
-(`PairOrders.violated`), or one whose orders Lean finds the same in data but keeping different functions. -/
+(`PairOrders.violated`), from any state or from records with no row. -/
 inductive PairWant where
   | commutes
   | violated
-  | keptDiffer
+  | violatedFromNoRow
 
 /-- The pair questions of `v`'s own kinds in its layout at 3 slots: each listed pair's target question must give what
 the case wants. -/
@@ -3664,24 +3664,18 @@ def pairCases (solver : Solver) (v : ServiceV) (sites : List AnySite) (cases : L
     | .error r => ok ← fail s!"{name}: no questions: {repr r}"
     | .ok (_, tq) =>
       let empty : List Term := match want, L.find? recordsT, L.find? (.tuple [Ty.bool, .int, .int]) with
-        | .keptDiffer, some (d, n), some (dt, _) => [allT ((slotsOf d dt n 2 (.var 0)).map fun x => .not x.1)]
+        | .violatedFromNoRow, some (d, n), some (dt, _) => [allT ((slotsOf d dt n 2 (.var 0)).map fun x => .not x.1)]
         | _, _, _ => []
       match ← solver.run { tq.script with asserts := tq.script.asserts ++ empty }, want with
       | .unsat, .commutes => pure ()
-      | .sat vs, .violated | .sat vs, .keptDiffer =>
+      | .sat vs, .violated | .sat vs, .violatedFromNoRow =>
         let M := modelOf vs
         let n := pairVar v
         match (SymState.vars (v := v) 0).decode M L prelude (shapes v), pairEffect L (M.vars n),
             pairEffect L (M.vars (n + 1)) with
         | some s, some e1, some e2 =>
-          let got := (pairOrders prelude { state := s } (hev ▸ e1) (hev ▸ e2)).toOption
-          match want with
-          | .keptDiffer =>
-            unless got.any (fun | .keptDiffer => true | _ => false) do
-              ok ← fail s!"{name}: the model's orders do not differ only in kept functions in Lean"
-          | _ =>
-            unless got.any (·.violated) do
-              ok ← fail s!"{name}: the model's effects commute in Lean"
+          unless (pairOrders prelude { state := s } (hev ▸ e1) (hev ▸ e2)).violated do
+            ok ← fail s!"{name}: the model's effects commute in Lean"
         | _, _, _ => ok ← fail s!"{name}: the model does not decode"
       | a, _ => ok ← fail s!"{name}: {repr a}"
   return ok
@@ -3727,9 +3721,8 @@ Two `ins` with `echo` commute: the two orders send the same requests, read as a 
 the question is unsat. With `count`, from records with no row, the first `ins` sends one row fewer than it does after
 the other `ins`, so the two orders send the same counts, but each count's `on_answer` captures the other key, and the
 question, which compares a request with its captured values, is sat. (From a row with one of the keys, the counts
-differ in data, and the solver may pick such a model, so the case asks from no row.) `on_answer` ignores the key, so
-the orders behave alike, but Lean does not compare what functions do: the model must read as differing only in kept
-functions, never as not commuting. -/
+differ in data, and the solver may pick such a model, so the case asks from no row.) `on_answer` ignores the key, but
+kept functions relate by their site and captured values, so the model must read in Lean as not commuting. -/
 
 def reqCtxT : Ty := Ty.reactionCtx recordsT
 
@@ -3771,7 +3764,7 @@ def pairCheck (solver : Solver) : IO Bool := do
     ("ins cap", 0, 2, .violated)] rfl
   let b ← pairCases solver (reqSvc "echo" echoE) (reqSites (reqSvc "echo" echoE)) [("ins ins", 0, 0, .commutes)] rfl
   let c ← pairCases solver (reqSvc "count" countE) (reqSites (reqSvc "count" countE))
-    [("ins ins", 0, 0, .keptDiffer)] rfl
+    [("ins ins", 0, 0, .violatedFromNoRow)] rfl
   return a && b && c
 
 /-! Every question family can be sat (a sort with no value, or a context no model meets, would make every question of

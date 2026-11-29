@@ -64,7 +64,7 @@ def trigger : Field := ⟨"trigger", "for a response, the waiting trigger whose 
 def written : Field := ⟨"file", "the trace file written, under the directory given"⟩
 def why : Field := ⟨"why", "what the solver said"⟩
 def depth : Field := ⟨"depth", "the number of inputs of the run searched when the solver gave up"⟩
-def limit : Field := ⟨"limit", "what the encoding or the search has no room for"⟩
+def limit : Field := ⟨"limit", "why there is no verdict: a construct the encoding has no terms for, a response model in which Lean finds nothing broken, or verify running out of tries"⟩
 def name : Field := ⟨"name", "the kind explained"⟩
 def means : Field := ⟨"means", "what a line of the kind means"⟩
 def exit : Field := ⟨"exit", "the exit code a line of the kind gives; a command exits with its worst line's"⟩
@@ -248,7 +248,7 @@ def UndecidedKind.explanation : UndecidedKind → Explanation
   | .unknown => ⟨docOf% UndecidedKind.unknown, .notAVerdict, questionFields ++ [depth, why, scope]⟩
   | .timeout => ⟨docOf% UndecidedKind.timeout, .notAVerdict, questionFields ++ [depth, why]⟩
   | .limit => ⟨docOf% UndecidedKind.limit, .theorems [`Tazuna.Trace.replay_iff],
-    questionFields ++ [trace, line, Field.limit] ++ pairFields ++ [input, after, outcome, out, trigger]⟩
+    questionFields ++ [trace, line, Field.limit, fromField, state, input, after, outcome, out, trigger]⟩
 
 namespace Kind
 

@@ -4,7 +4,6 @@ import Std.Sync.Semaphore
 import Lean.Util.ShareCommon
 import Tazuna.Smt.Bounds
 import Tazuna.Cli.TargetFile
-import Tazuna.Smt.PairOrders
 import Tazuna.Smt.Reached
 import Tazuna.Smt.Boundary
 import Tazuna.Trace.ReplayOk
@@ -107,9 +106,6 @@ def _root_.Tazuna.Smt.Limit.text (T : List TypeDecl) : Limit → String
   | .effectClosure => "a kept function returns effects"
   | .unsortable t => s!"a value of {tyText T t} holds a type variable or a structure value"
   | .slots t => s!"a value the spec writes of {tyText T t} holds more items than its bounds give"
-  | .renamings n => s!"the two steps sent {n} requests, more than the {wireSearchCap} whose renamings are searched"
-  | .keptFunctions => "the two orders end with the same data but keep different functions, whose results are not compared"
-  | .unmadeNames => "an effect holds a name made from a counter the pair has not used yet, and the two orders end the same only with the pair's two counters swapped"
   | .tableKey t => s!"a value of {tyText T t} holds a table whose key is no plain value"
 
 /-- Every bound of the service's layout among the types `keep` holds: each table, bag and list type, and the pending

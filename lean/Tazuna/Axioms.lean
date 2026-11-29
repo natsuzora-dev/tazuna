@@ -162,8 +162,8 @@ elab "#check_tazuna_reach" : command => do
     -- `Diamond.runs_agree` (Semantics/Diamond).
     ``Tazuna.Smt.run_lines,
     -- A pair line's counterexample is honest: the pair does not commute. Its orders show a disabling, a fault in one
-    -- order only, or different data under every renaming the search tries, which is every renaming `Same` allows
-    -- (`data_of_same`); a search past its cap is no violation.
+    -- order only, or different ends under both renamings of the pair's counters, with the wire ids it sent compared
+    -- without their numbers, which meet wherever `Same` relates them (`same_meets`).
     ``Tazuna.Smt.pair_violates,
     -- No unsat answer is free and none is out of reach: `Unsat` asks that the sorts hold values, and the sorts of every
     -- question an encoder builds in a layout whose datatypes have sorts (as `Layout.ofParts`'s, `sorted_ofParts`) do:

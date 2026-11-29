@@ -116,9 +116,8 @@ inductive Tazuna.UndecidedKind : Type
   /-- The solver ran past the wall-clock safety net before its resource limit stopped it: a solver fault, and the one
   line whose verdict may depend on the machine. -/
   | timeout
-  /-- The spec uses what the encoding has no terms for, or a pair's counterexample needs a search for a renaming
-  larger than prove runs, a comparison of the functions its two orders keep, or effects holding names not made yet, or
-  verify ran out of tries to bind the trace's names to the spec's ids. -/
+  /-- The spec uses what the encoding has no terms for, or a response question's model breaks nothing when Lean reruns
+  its step, or verify ran out of tries to bind the trace's names to the spec's ids. -/
   | limit
 deriving DecidableEq
 

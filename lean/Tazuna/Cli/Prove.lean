@@ -233,8 +233,8 @@ def respBroken (resp : ResponseV v.records v.event) (s : State v) (x : Input v) 
 -- A step that does not reach its end shows no state after it; out lines without a wire form show as none.
 set_option linter.tazuna.silentDefault false in
 /-- The report of a response's step question (`respStep`): a model is a state, an input and a trigger whose step
-breaks the response, recomputed in Lean (`respBroken`). A model where Lean finds nothing broken has the response's
-functions outside their slots. -/
+breaks the response, recomputed in Lean (`respBroken`). No theorem yet says that Lean finds a part broken at every
+model, so a model where it finds none is undecided. -/
 def respReport (L : Layout) (senv : StepEnv L (shapes v)) (hc : v.caller.isData = true)
     (resp : ResponseV v.records v.event) (here : LineStep) (inp : SymInput v (shapes v) senv.nT) (a : Smt.Answer) :
     Except String Report :=
@@ -267,7 +267,7 @@ def respReport (L : Layout) (senv : StepEnv L (shapes v)) (hc : v.caller.isData 
       let (fields, trigger) : List (String × Json) × (String × Json) := shown.run' {}
       match respBroken c v resp s x tr with
       | [] => .ok (.undecided (.undecided .limit) v.name here (some g)
-          (fields ++ [trigger, ("limit", Json.str "a function of the response reads past its slots")]))
+          (fields ++ [trigger, ("limit", Json.str "Lean finds no part of the response broken at the solver's model")]))
       | bs =>
         -- The trigger is the waiting one the second and third parts read; the first part's trigger is in `out`.
         let shownTrigger := if bs == [respOpens] then [] else [trigger]
@@ -301,12 +301,26 @@ def orderWire (T : List TypeDecl) {v : ServiceV} : Except Fault (Acc v) → Show
     pure (.mkObj [("outcome", Outcome.accepted.json), ("state", st.toJson), ("events", .arr (evs.map (·.toJson)).toArray),
       ("queued", .arr (own.map (·.toJson)).toArray)])
 
+/-- What a pair line's `violated` says of the two orders `pairOrders` reads, or the engine bug's words: every outcome a
+model of the target question gives is a counterexample, and the line says which. -/
+def pairViolated (T : List TypeDecl) (a0 : Acc v) (e1 e2 : OwnEffectV v.event) : Except String (List String) :=
+  let r := pairOrders T a0 e1 e2
+  match r, r.impossible with
+  | _, some why => .error why
+  | .sameSwapped, none => .ok ["the orders differ as the question compares them, and end the same only with the pair's two counters swapped: an effect holds an id made after its step"]
+  | _, none =>
+    let keptOnly := match runOwn T a0 e1 >>= (runOwn T · e2), canonPair T a0 e1 e2 with
+      | .ok A, .ok C => sameDataUpToPair a0.state.fresh a0.state.nextId A C
+      | _, _ => false
+    .ok (if keptOnly then
+        ["steps do not commute", "the orders keep functions written at different sites or capturing different values"]
+      else ["steps do not commute"])
+
 /-- The report of a pair's target question (`pairQuestions`): a model is a state and two own effects whose two orders
-the solver finds different under every renaming of the names the pair made. Lean runs both orders from the model's
-state (`pairOrders`): where they differ in data, or one faults, the line is violated (`pair_violates`); where they
-differ only in the functions they keep, or Lean cannot search the renamings, it is undecided. Lean finds them the same
-up to renaming only where an effect holds a name made from one of the pair's counters (`Limit.unmadeNames`); anywhere
-else that is an engine bug. -/
+the solver finds different, the other order run with the effects' counters as they get them in the first order and
+as they get them in the other. Lean runs the orders from the model's state and compares them as the question does
+(`pairOrders`), so every model is a counterexample; where they also differ with the pair's counters swapped, the pair
+does not commute (`pair_violates`). An outcome no model of the question gives is an engine bug. -/
 def pairReport (L : Layout) (k1 k2 : OwnPlace L v.event) (g : Target) (step : LineStep) (a : Smt.Answer) : Except String Report :=
   match a with
   | .unsat => .ok (.unsat v.name step (some g))
@@ -318,28 +332,18 @@ def pairReport (L : Layout) (k1 k2 : OwnPlace L v.event) (g : Target) (step : Li
         decodeOwn L c.P v k2 (M.vars (pairVar v + 1)) with
     | some s, some e1, some e2 =>
       let a0 : Acc v := { state := s }
-      let shown (more : List (String × Json)) : List (String × Json) := (do
-        let st ← stateWire c.T s
-        let w1 ← effectWire c.T e1.effect
-        let w2 ← effectWire c.T e2.effect
-        let o1 ← orderWire c.T (runOwn c.T a0 e1 >>= fun b => runOwn c.T b e2)
-        let o2 ← orderWire c.T (canonPair c.T a0 e1 e2)
-        pure ([("from", Json.str "validState"), ("state", st.toJson), ("first", w1.toJson), ("second", w2.toJson),
-          ("firstThenSecond", o1), ("secondThenFirst", o2)] ++ more) : Show _).run' {}
-      match pairOrders c.T a0 e1 e2 with
+      match pairViolated v c.T a0 e1 e2 with
       | .error why => .error s!"a model of {step.text} {why}"
-      | .ok r =>
-        if r.violated then
-          .ok (Report.violated v.name step g (shown [("violated", Json.arr #[Json.str "steps do not commute"])]))
-        else match r with
-          | .capped n =>
-            .ok (.undecided (.undecided .limit) v.name step (some g) (shown [("limit", Json.str ((Limit.renamings n).text c.T))]))
-          | .keptDiffer =>
-            .ok (.undecided (.undecided .limit) v.name step (some g) (shown [("limit", Json.str (Limit.keptFunctions.text c.T))]))
-          | _ =>
-            if holdsUnmade s.fresh e1 || holdsUnmade s.fresh e2 then
-              .ok (.undecided (.undecided .limit) v.name step (some g) (shown [("limit", Json.str (Limit.unmadeNames.text c.T))]))
-            else .error s!"a model of {step.text} ends the same in both orders up to renaming, which its question rules out"
+      | .ok why =>
+        let shown : List (String × Json) := (do
+          let st ← stateWire c.T s
+          let w1 ← effectWire c.T e1.effect
+          let w2 ← effectWire c.T e2.effect
+          let o1 ← orderWire c.T (runOwn c.T a0 e1 >>= fun b => runOwn c.T b e2)
+          let o2 ← orderWire c.T (canonPair c.T a0 e1 e2)
+          pure [("from", Json.str "validState"), ("state", st.toJson), ("first", w1.toJson), ("second", w2.toJson),
+            ("firstThenSecond", o1), ("secondThenFirst", o2)] : Show _).run' {}
+        .ok (Report.violated v.name step g (shown ++ [("violated", Json.arr (why.map Json.str).toArray)]))
     -- Unreachable while the solver answers as SMT-LIB says (`pair_decode`).
     | _, _, _ => .error s!"a model of {step.text} does not decode"
 
