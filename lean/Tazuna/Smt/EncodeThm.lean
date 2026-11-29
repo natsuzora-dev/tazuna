@@ -2389,6 +2389,16 @@ theorem primCode_agrees (p : Prim) (args : List Ty) (hp : p.ok args = true) (s :
     show Val.ctor d 0 (Term.denotes M [ss, si]) = idVal d (.fresh step index)
     simp only [Term.denotes, hs, hi, idVal]
     rfl
+  case outsideId =>
+    simp only [primCode] at h; cases h
+    intro ⟨name, ()⟩ ⟨sn, ()⟩ ⟨hn, _⟩ r c hr _
+    obtain ⟨⟨d, n⟩, h1, hr⟩ := bind_ok.1 hr
+    cases pure_ok.1 hr
+    change RelV L .str name (sn.denote M) at hn
+    simp only [RelV] at hn
+    refine ⟨d, n, need_ok.1 h1, ?_⟩
+    show Val.ctor d 1 (Term.denotes M [sn]) = idVal d (.named name)
+    simp only [Term.denotes, hn, idVal]
   case externalCommand =>
     simp only [primCode] at h; cases h
     intro ⟨x, ()⟩ ⟨sx, ()⟩ ⟨hx, _⟩ r c hr _

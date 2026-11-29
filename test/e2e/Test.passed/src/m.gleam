@@ -177,6 +177,7 @@ fn basic() -> tazuna.Scenario(Records, Event, Caller) {
         ),
       ]
     },
+    tazuna.step_command(command: tag(), caller: User, input: tazuna.outside_id("id1")),
     tazuna.step_query(query: total(), caller: User, input: Nil),
     tazuna.step_command(command: add(), caller: User, input: 0),
     tazuna.step_command(command: add(), caller: User, input: 1),

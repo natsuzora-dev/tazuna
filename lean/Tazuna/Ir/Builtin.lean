@@ -74,7 +74,7 @@ inductive Prim where
   | declareCommand | declareQuery | declareSource | declareExternalCommand | declareExternalQuery
   | requestCommand | requestQuery | sendCommand | sendQuery | subscribe | model | scope | values | ints | strings | dates
   | create | response
-  | scenario | stepCommand | stepQuery | stepWait | stepTimer | stepAnswerCommand | stepAnswerQuery | stepEvent | fromMachine | fromReaction | fresh | stepCommandThen
+  | scenario | stepCommand | stepQuery | stepWait | stepTimer | stepAnswerCommand | stepAnswerQuery | stepEvent | fromMachine | fromReaction | fresh | outsideId | stepCommandThen
 deriving Repr, DecidableEq
 
 structure PrimParam where
@@ -393,6 +393,10 @@ def sig : Prim → PrimSig :=
   | .fresh =>
     { name := "fresh", doc := "The `index`-th new id of this step: ids from different steps or indices differ.",
       tvars := [], params := [p "source" (.dsl .fresh []), p "index" .int], ret := .id }
+  | .outsideId =>
+    { name := "outside_id",
+      doc := "The id from outside the service named `name`, as a trace writes it: one name is one id, and no id a step makes fresh is one. A scenario step names with it an id a caller or another service brings.",
+      tvars := [], params := [p "name" .str], ret := .id }
   | .stepCommandThen =>
     { name := "step_command_then",
       doc := "A step: the caller sends the command, and `then` gives the steps after it. `then` receives the source of the command's new ids, so `fresh(source, index)` is the id the command made with `fresh(ctx.fresh, index)`; written with `use`, the source is a variable gleam checks.",
@@ -411,7 +415,7 @@ def all : List Prim :=
    .external, .externalCommand, .externalQuery, .source, .declareCommand, .declareQuery, .declareSource,
    .declareExternalCommand, .declareExternalQuery, .requestCommand, .requestQuery,
    .sendCommand, .sendQuery, .subscribe, .model, .scope, .values, .ints, .strings, .dates, .create, .response, .scenario, .stepCommand, .stepQuery, .stepWait, .stepTimer,
-   .stepAnswerCommand, .stepAnswerQuery, .stepEvent, .fromMachine, .fromReaction, .fresh, .stepCommandThen]
+   .stepAnswerCommand, .stepAnswerQuery, .stepEvent, .fromMachine, .fromReaction, .fresh, .outsideId, .stepCommandThen]
 
 theorem mem_all (p : Prim) : p ∈ all := by cases p <;> simp [all]
 

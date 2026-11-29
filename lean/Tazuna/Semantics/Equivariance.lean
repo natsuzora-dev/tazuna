@@ -443,6 +443,10 @@ theorem Prim.den_rel (p : Prim) (args : List Ty) (h : p.ok args = true) :
     rintro ⟨s, i, ⟨⟩⟩ ⟨s', i', ⟨⟩⟩ ⟨hs, hi, -⟩
     obtain rfl : i = i' := hi
     exact .inr ⟨s, s', i, hs, rfl, rfl⟩
+  | outsideId =>
+    rintro ⟨n, ⟨⟩⟩ ⟨n', ⟨⟩⟩ ⟨hn, -⟩
+    obtain rfl : n = n' := hn
+    exact .inl ⟨n, rfl, rfl⟩
   | command =>
     rintro ⟨n, cl, acc, dec, ens, ⟨⟩⟩ ⟨n', cl', acc', dec', ens', ⟨⟩⟩ ⟨hn, hcl, hacc, hdec, hens, -⟩
     refine ⟨congrArg Subtype.val hn, fun he => ?_⟩

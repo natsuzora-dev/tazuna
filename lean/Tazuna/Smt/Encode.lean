@@ -977,6 +977,9 @@ def primCode (p : Prim) (args : List Ty) (h : p.ok args = true) : Except Refusal
   | .fresh, _, _ => .ok fun (step, index, ()) => do
     let (d, _) ← L.findE .id
     pure (.ctor d 0 [step, index], tt)
+  | .outsideId, _, _ => .ok fun (name, ()) => do
+    let (d, _) ← L.findE .id
+    pure (.ctor d 1 [name], tt)
   | .externalCommand, _, _ => .ok fun (name, ()) => match name with
     | .str n => .ok (n, tt)
     | _ => .error (.limit .dynamicName)

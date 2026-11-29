@@ -1000,6 +1000,9 @@ theorem primCode_sound (hC : Covers L P ds) (p : Prim) (args : List Ty) (h : p.o
   | .fresh, _, _ =>
     intro ⟨st, ix, ()⟩ _ hr
     exact sound_bind (findE_sound hL hr fun h => h) fun _ _ => hr
+  | .outsideId, _, _ =>
+    intro ⟨nm, ()⟩ _ hr
+    exact sound_bind (findE_sound hL hr fun h => h) fun _ _ => hr
   | .externalCommand, _, _ | .externalQuery, _, _ | .command, _, _ | .query, _, _ => simp [handleOf] at hp
   | .requestCommand, args, _ =>
     intro ⟨name, input, oa, ()⟩ ⟨hn, _, ho, _⟩ hr

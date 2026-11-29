@@ -619,7 +619,7 @@ theorem primCode_exact (p : Prim) (args : List Ty) (hp : p.ok args = true) (s : 
     refine frel_tt rfl fun ss s c hr => ?_
     repeat (obtain ⟨_, -, hr⟩ := bind_ok.1 hr)
     cases pure_ok.1 hr; rfl
-  case fresh =>
+  case fresh | outsideId =>
     simp only [primCode] at h; cases h
     refine frel_tt rfl fun ss s c hr => ?_
     repeat (obtain ⟨_, -, hr⟩ := bind_ok.1 hr)

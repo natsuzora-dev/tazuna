@@ -113,7 +113,7 @@ A clock line names at most one timer, by its machine and its instance's key, and
 Entering a state may start an effect.
 
 A command makes new ids with `tazuna.fresh` from its context.
-An `Id` compares with `==` only, and an id from outside the service comes by its name.
+An `Id` compares with `==` only, and an id from outside the service comes by its name, which a scenario writes with `tazuna.outside_id("alice")`.
 Where `prove`, `explore` or `search` picks an id from outside, it names it by a number, in the order of ids: `0`, `7`, `~42`, and `-8` for one before `0`.
 An external is a service outside the spec, known by the commands, queries, and events it declares.
 

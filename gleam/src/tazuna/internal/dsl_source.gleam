@@ -491,6 +491,11 @@ pub fn fresh(_source: Fresh, _index: Int) -> Id {
   panic as \"tazuna's built-ins run only in the engine\"
 }
 
+/// The id from outside the service named `name`, as a trace writes it: one name is one id, and no id a step makes fresh is one. A scenario step names with it an id a caller or another service brings.
+pub fn outside_id(_name: String) -> Id {
+  panic as \"tazuna's built-ins run only in the engine\"
+}
+
 /// A step: the caller sends the command, and `then` gives the steps after it. `then` receives the source of the command's new ids, so `fresh(source, index)` is the id the command made with `fresh(ctx.fresh, index)`; written with `use`, the source is a variable gleam checks.
 pub fn step_command_then(
   command _command: Command(records, event, caller, input, rejection),
@@ -1078,5 +1083,6 @@ pub const builtins = [
   "tazuna.from_machine",
   "tazuna.from_reaction",
   "tazuna.fresh",
+  "tazuna.outside_id",
   "tazuna.step_command_then",
 ]
