@@ -31,10 +31,12 @@ def internal (message : String) : Cmd Unit := printLine (.internal .engine) [("m
 
 -- An error without a position has no line or column fields.
 set_option linter.tazuna.silentDefault false in
+/-- Prints why the IR did not load: the spec-subset rule the spec breaks, else the converter's bug. -/
 def invalidIr (e : Ir.Elab.LoadError) : Cmd Unit :=
-  printLine (.internal .invalidIr) ((e.file.map fun f => ("file", Json.str f)).toList ++
-    (e.pos.map fun p => [("line", Json.num p.line), ("col", Json.num p.col)]).getD [] ++
-    [("message", Json.str e.message)])
+  printLine (match e.restricted with | some k => .restricted k | none => .internal .invalidIr)
+    ((e.file.map fun f => ("file", Json.str f)).toList ++
+      (e.pos.map fun p => [("line", Json.num p.line), ("col", Json.num p.col)]).getD [] ++
+      [("message", Json.str e.message)])
 
 /-- The IR at `path` as JSON, when it reads and its root module is `root`; otherwise none, and the line is printed. -/
 def readIr (root path : String) : Cmd (Option Json) := do
@@ -43,9 +45,9 @@ def readIr (root path : String) : Cmd (Option Json) := do
     | .ok j => match j.getObjValAs? String "root" with
       | .ok r =>
         if r == root ++ ".spec" then .ok j
-        else .error ⟨none, none, s!"the IR's root is {r}, but the launcher was asked for {root}"⟩
-      | .error e => .error ⟨none, none, s!"no root: {e}"⟩
-    | .error e => .error ⟨none, none, s!"not JSON: {e}"⟩
+        else .error ⟨none, none, s!"the IR's root is {r}, but the launcher was asked for {root}", none⟩
+      | .error e => .error ⟨none, none, s!"no root: {e}", none⟩
+    | .error e => .error ⟨none, none, s!"not JSON: {e}", none⟩
   match result with
   | .ok j => return some j
   | .error e =>
@@ -79,17 +81,17 @@ def checkedOf {r : Ir.Ty} (p : Ir.Program r) (s : Ir.SpecV) (m : Option Ir.Model
             Smt.handles_ok h, hself⟩
         else
           invalidIr ⟨none, none,
-            "a wire type has a type variable, a variant without a key per field, or no canonical order"⟩
+            "a wire type has a type variable, a variant without a key per field, or no canonical order", none⟩
           return none
       else
         invalidIr ⟨none, none,
-          "a state, event or caller type has a type variable, an ADT 0 that is not Bool or a table with no plain key"⟩
+          "a state, event or caller type has a type variable, an ADT 0 that is not Bool or a table with no plain key", none⟩
         return none
     | findings =>
       report (findings ++ callerFindings ++ modelFindings)
       return none
   else
-    invalidIr ⟨none, none, "two kept functions share a site id"⟩
+    invalidIr ⟨none, none, "two kept functions share a site id", none⟩
     return none
 
 /-- The spec `spec()` gives, with what check established of it, when the IR `j` loads and the structure breaks no
@@ -138,7 +140,7 @@ def loadNamedModel (j : Json) (name : String) : Cmd (Option CheckedModel) := do
     match modelBounds m c.spec with
     | some bounds => return some ⟨c, m, bounds⟩
     | none =>
-      invalidIr ⟨none, none, s!"model {name}(): a service has no scope after check"⟩
+      invalidIr ⟨none, none, s!"model {name}(): a service has no scope after check", none⟩
       return none
 
 /-- The checked model `--model` names, or of the root module's one model function where it names none;

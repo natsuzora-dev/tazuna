@@ -1,5 +1,5 @@
 import Tazuna.Semantics.Step
-import Tazuna.Cli.Restricted
+import Tazuna.Ir.Restricted
 
 /-- A step that cannot happen in a correct spec, by kind (`Tazuna.Ir.Fault` without its details). -/
 inductive Tazuna.FaultKind : Type
@@ -148,7 +148,8 @@ deriving DecidableEq
 inductive Tazuna.Kind : Type
   | internal (k : Tazuna.InternalKind)
   | usage (k : Tazuna.UsageKind)
-  /-- Gleam outside the spec subset, which the launcher reports before Lean sees the spec: the spec must change. -/
+  /-- Gleam outside the spec subset, which the launcher reports before Lean sees the spec, or elaboration where meaning
+  decides it: the spec must change. -/
   | restricted (k : Tazuna.Restricted)
   /-- The spec's structure breaks a rule: the spec must change. -/
   | illegal (k : Tazuna.Ir.Illegal)
@@ -387,11 +388,12 @@ theorem mem_all (k : Kind) : k ∈ all := by
   | undecided k => simp [all, UndecidedKind.mem_all]
   | _ => simp [all]
 
-/-- Whether test/e2e has a case of the kind. A Restricted kind has its unit test in gleam/test/convert_test.gleam
-instead, one per kind of the launcher's generated table; a converter bug has no input that reaches it, and a solver
-past the wall clock none that reaches it on every machine. -/
+/-- Whether test/e2e has a case of the kind. A Restricted kind the converter reports has its unit test in
+gleam/test/convert_test.gleam instead, one per kind of the launcher's generated table; a converter bug has no input that
+reaches it, and a solver past the wall clock none that reaches it on every machine. -/
 def e2e : Kind → Bool
-  | restricted _ | internal .convert | internal .engine | undecided .timeout => false
+  | restricted k => k.byEngine
+  | internal .convert | internal .engine | undecided .timeout => false
   | internal .invalidIr | usage _ | illegal _ | checkPassed | fault _ | test _ | verifyPassed | verifyDiffers | traceInvalid | prove _
   | search _ | explore _ | undecided .unknown | undecided .limit
   | explain | version | unfinished => true

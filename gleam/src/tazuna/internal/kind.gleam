@@ -25,7 +25,6 @@ pub type Usage {
 pub type Restricted {
   UnreadSyntax
   Float
-  HighCodePoint
   BitArray
   Panic
   Todo
@@ -40,8 +39,6 @@ pub type Restricted {
   ForeignType
   Recursion
   RecursiveType
-  Incomparable
-  KeptCapture
   ShadowedImport
   MixedReference
   MultiVariantUpdate
@@ -51,11 +48,10 @@ pub type Restricted {
   RootSpec
 }
 
-/// Every Restricted kind.
+/// Every Restricted kind the converter reports.
 pub const restricted = [
   UnreadSyntax,
   Float,
-  HighCodePoint,
   BitArray,
   Panic,
   Todo,
@@ -70,8 +66,6 @@ pub const restricted = [
   ForeignType,
   Recursion,
   RecursiveType,
-  Incomparable,
-  KeptCapture,
   ShadowedImport,
   MixedReference,
   MultiVariantUpdate,
@@ -91,7 +85,6 @@ pub fn name(kind: Kind) -> String {
     Usage(System) -> "Usage.system"
     Restricted(UnreadSyntax) -> "Restricted.unreadSyntax"
     Restricted(Float) -> "Restricted.float"
-    Restricted(HighCodePoint) -> "Restricted.highCodePoint"
     Restricted(BitArray) -> "Restricted.bitArray"
     Restricted(Panic) -> "Restricted.panic"
     Restricted(Todo) -> "Restricted.todo"
@@ -106,8 +99,6 @@ pub fn name(kind: Kind) -> String {
     Restricted(ForeignType) -> "Restricted.foreignType"
     Restricted(Recursion) -> "Restricted.recursion"
     Restricted(RecursiveType) -> "Restricted.recursiveType"
-    Restricted(Incomparable) -> "Restricted.incomparable"
-    Restricted(KeptCapture) -> "Restricted.keptCapture"
     Restricted(ShadowedImport) -> "Restricted.shadowedImport"
     Restricted(MixedReference) -> "Restricted.mixedReference"
     Restricted(MultiVariantUpdate) -> "Restricted.multiVariantUpdate"
@@ -141,7 +132,6 @@ fn outcome(kind: Kind) -> #(Int, Int) {
     Usage(System) -> #(4, 3)
     Restricted(UnreadSyntax) -> #(2, 1)
     Restricted(Float) -> #(2, 1)
-    Restricted(HighCodePoint) -> #(2, 1)
     Restricted(BitArray) -> #(2, 1)
     Restricted(Panic) -> #(2, 1)
     Restricted(Todo) -> #(2, 1)
@@ -156,8 +146,6 @@ fn outcome(kind: Kind) -> #(Int, Int) {
     Restricted(ForeignType) -> #(2, 1)
     Restricted(Recursion) -> #(2, 1)
     Restricted(RecursiveType) -> #(2, 1)
-    Restricted(Incomparable) -> #(2, 1)
-    Restricted(KeptCapture) -> #(2, 1)
     Restricted(ShadowedImport) -> #(2, 1)
     Restricted(MixedReference) -> #(2, 1)
     Restricted(MultiVariantUpdate) -> #(2, 1)

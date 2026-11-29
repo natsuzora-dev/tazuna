@@ -140,6 +140,7 @@ def Restricted.means : Restricted → String
   | .recursiveType => docOf% Restricted.recursiveType
   | .incomparable => docOf% Restricted.incomparable
   | .keptCapture => docOf% Restricted.keptCapture
+  | .structureValue => docOf% Restricted.structureValue
   | .shadowedImport => docOf% Restricted.shadowedImport
   | .mixedReference => docOf% Restricted.mixedReference
   | .multiVariantUpdate => docOf% Restricted.multiVariantUpdate
@@ -250,7 +251,8 @@ def explanation : Kind → Explanation
   | internal k => k.explanation
   | usage k => k.explanation
   | restricted k => ⟨k.means,
-    .definitional "the launcher reads the Gleam source against its table of what the spec subset leaves out",
+    .definitional (if k.byEngine then "elaboration refuses the program where it gives the spec no meaning"
+      else "the launcher reads the Gleam source against its table of what the spec subset leaves out"),
     [file, line, col, message]⟩
   | illegal k => ⟨k.means, if k = .wireType then .theorems [`Tazuna.Smt.wireTys_wire]
     else .definitional "the rule's definition in `Tazuna.Ir.Illegal` is its meaning", [message]⟩

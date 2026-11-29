@@ -1,7 +1,8 @@
 import Tazuna.Linter
 
-/-- Gleam the converter finds outside the subset Lean gives meaning to, by kind. The launcher reports these: Lean never
-sees such a spec, so the spec must change. The launcher's copy of this table is generated (`lake exe gen-dsl`). -/
+/-- Gleam outside the subset Lean gives meaning to, by kind: the spec must change. The converter reports what it reads
+off the syntax, and elaboration (`Tazuna.Ir.Elab`) what meaning decides (`byEngine`), so each rule is decided in one
+place. The launcher's copy of the converter's kinds is generated (`lake exe gen-dsl`). -/
 inductive Tazuna.Restricted : Type
   /-- Syntax that `gleam build` accepts but the converter's Gleam parser does not read, such as syntax newer than the
   parser: write it another way. -/
@@ -38,12 +39,17 @@ inductive Tazuna.Restricted : Type
   | recursion
   /-- A type that holds itself, directly or through others. -/
   | recursiveType
-  /-- `==` or `!=` on a type holding functions, also through a generic function: Gleam compares functions by
-  reference, which means nothing in a spec. -/
+  /-- `==` or `!=` on a type holding functions, also inside a generic function at the type it is called at, or a
+  built-in that compares values of such a type, such as a table's keys: Gleam compares functions by reference, which
+  means nothing in a spec. -/
   | incomparable
   /-- A function the spec keeps (a handler, a rule, an `on_answer`) captures a local that a kept function's values
-  cannot hold; the message names the fix. -/
+  cannot hold, a local function or a structure value, or is itself a local function; the message names the fix. -/
   | keptCapture
+  /-- A structure value (a `Spec`, `Service`, `Command`, `Effect`, ...) where a structure built-in needs data: in a type
+  argument of the built-in, such as a command's input type, or in what a function the spec keeps takes or returns. A
+  structure value holds functions, so it has no constant. -/
+  | structureValue
   /-- A name defined in a module and also imported unqualified into it: each name means one thing. -/
   | shadowedImport
   /-- A module's value or type referred to both qualified and unqualified in one module: write it one way. -/
@@ -67,7 +73,7 @@ namespace Tazuna.Restricted
 
 def all : List Restricted :=
   [unreadSyntax, float, highCodePoint, bitArray, panic, todo, echo, letAssert, assert, listSpread, listPattern, stringPrefixPattern, external,
-    foreignFunction, foreignType, recursion, recursiveType, incomparable, keptCapture, shadowedImport, mixedReference,
+    foreignFunction, foreignType, recursion, recursiveType, incomparable, keptCapture, structureValue, shadowedImport, mixedReference,
     multiVariantUpdate, variantField, constructorValue, annotationNeeded, rootSpec]
 
 theorem mem_all (k : Restricted) : k ∈ all := by cases k <;> simp [all]
@@ -92,6 +98,7 @@ def name : Restricted → String
   | recursiveType => "recursiveType"
   | incomparable => "incomparable"
   | keptCapture => "keptCapture"
+  | structureValue => "structureValue"
   | shadowedImport => "shadowedImport"
   | mixedReference => "mixedReference"
   | multiVariantUpdate => "multiVariantUpdate"
@@ -99,5 +106,13 @@ def name : Restricted → String
   | constructorValue => "constructorValue"
   | annotationNeeded => "annotationNeeded"
   | rootSpec => "rootSpec"
+
+/-- Whether elaboration reports the kind, not the converter: rules about types and captures, which the elaborated
+program decides. -/
+def byEngine : Restricted → Bool
+  | highCodePoint | incomparable | keptCapture | structureValue => true
+  | unreadSyntax | float | bitArray | panic | todo | echo | letAssert | assert | listSpread | listPattern
+  | stringPrefixPattern | external | foreignFunction | foreignType | recursion | recursiveType | shadowedImport
+  | mixedReference | multiVariantUpdate | variantField | constructorValue | annotationNeeded | rootSpec => false
 
 end Tazuna.Restricted

@@ -156,28 +156,16 @@ def embedded (texts : List String) : String :=
     s!"  #(\n    {Tazuna.Ir.Literal.printStr name},\n    {Tazuna.Ir.Literal.printStr path},\n" ++
     s!"    {Tazuna.Ir.Literal.printStr text},\n  ),\n") ++ "]\n\n" ++
   "/// The functions of the modules that are built-ins; a spec calls no other.\n" ++
-  "pub const builtins = [\n" ++ String.join (Prim.all.map fun p => s!"  {Tazuna.Ir.Literal.printStr p.global},\n") ++ "]\n\n" ++
-  "/// The built-ins whose type variables, by name, must be types `==` works on.\n" ++
-  "pub const needs_equality = [\n" ++
-  String.join ((Prim.all.filter (!·.sig.needsEq.isEmpty)).map fun p =>
-    let vs := p.sig.needsEq.map fun k => Tazuna.Ir.Literal.printStr (p.sig.tvars[k]?.getD "")
-    s!"  #({Tazuna.Ir.Literal.printStr p.global}, [" ++ ", ".intercalate vs ++ "]),\n") ++ "]\n\n" ++
-  "/// The function parameters built-ins keep as closure records: the\n" ++
-  "/// built-in, the parameter's position and its label.\n" ++
-  "pub const kept = [\n" ++
-  String.join (Prim.all.flatMap fun p => (p.sig.params.zipIdx.filter (·.1.ty matches .dsl .closure _ | .dsl .effectClosure _)).map
-    fun (q, k) => s!"  #({Tazuna.Ir.Literal.printStr p.global}, {k}, {Tazuna.Ir.Literal.printStr (q.label.getD q.name)}),\n") ++
-  "]\n\n" ++
-  "/// The types whose values are structure values, not data.\n" ++
-  "pub const structure_types = [\n" ++
-  String.join ((Dsl.all.filter fun k => k != .fresh && !k.kept).map fun k =>
-    s!"  {Tazuna.Ir.Literal.printStr ("tazuna." ++ k.name)},\n") ++ "]\n"
+  "pub const builtins = [\n" ++ String.join (Prim.all.map fun p => s!"  {Tazuna.Ir.Literal.printStr p.global},\n") ++ "]\n"
+
+/-- The Restricted kinds the converter reports; elaboration reports the others. -/
+def converterRestricted : List Restricted := Restricted.all.filter (!·.byEngine)
 
 /-- The groups of kinds the launcher prints lines of, each with its kinds: the Gleam type of each group has a variant per
 kind. -/
 def launcherGroups : List (String × List Tazuna.Kind) :=
   [("Internal", InternalKind.all.map .internal), ("Usage", UsageKind.all.map .usage),
-    ("Restricted", Restricted.all.map .restricted)]
+    ("Restricted", converterRestricted.map .restricted)]
 
 /-- The Gleam variant of a kind: its name after the group, capitalized. -/
 def variantOf (k : Tazuna.Kind) : String :=
@@ -200,8 +188,8 @@ def kindModule : String :=
   "import gleam/list\n\n" ++
   "pub type Kind {\n" ++ String.join (launcherGroups.map fun (g, _) => s!"  {g}({g})\n") ++ "}\n\n" ++
   String.join (launcherGroups.map group) ++
-  "/// Every Restricted kind.\n" ++
-  "pub const restricted = [\n" ++ String.join (Restricted.all.map fun k => s!"  {variantOf (.restricted k)},\n") ++
+  "/// Every Restricted kind the converter reports.\n" ++
+  "pub const restricted = [\n" ++ String.join (converterRestricted.map fun k => s!"  {variantOf (.restricted k)},\n") ++
   "]\n\n" ++
   "/// The name a line of the kind carries as its `kind`.\n" ++
   "pub fn name(kind: Kind) -> String {\n  case kind {\n" ++

@@ -1,5 +1,6 @@
 import Tazuna.Ir.Core
 import Tazuna.Ir.Literal
+import Tazuna.Ir.Restricted
 import Tazuna.Ir.Surface
 
 /-! Elaboration of the converter's IR into typed terms. This is where Gleam's surface syntax gets its meaning:
@@ -23,22 +24,36 @@ namespace Tazuna.Ir.Elab
 
 open Surface (STy At)
 
-/-- An error inside one global, at a position when one is known. -/
-abbrev E := Except (Option At × String)
+/-- Why elaborating one global stops, at a position when one is known: a rule of the spec subset the spec breaks
+(`restricted`), which the spec must change, or else an IR no converter writes, a converter bug. -/
+structure Failure where
+  pos : Option At
+  message : String
+  restricted : Option Restricted
+deriving Inhabited
 
-def fail {α} (pos : At) (msg : String) : E α := throw (some pos, msg)
+abbrev E := Except Failure
 
-/-- A String token's value; the converter refuses one above U+2FFFF (`Restricted.highCodePoint`). -/
+/-- An IR the converter should not have written. -/
+def fail {α} (pos : At) (msg : String) : E α := throw ⟨some pos, msg, none⟩
+
+/-- A spec outside the subset Lean gives meaning to, which the spec must change. -/
+def refuse {α} (k : Restricted) (pos : At) (msg : String) : E α := throw ⟨some pos, msg, some k⟩
+
+/-- A String token's value. -/
 def strLit (pos : At) (text : String) : E Str := do
   let some s := Literal.parseStr text | fail pos s!"not a Gleam String literal: {text}"
-  let some s := Str.of? s | fail pos s!"a String literal above U+2FFFF: {text}"
+  let some s := Str.of? s
+    | refuse .highCodePoint pos s!"the String literal {text} holds a code point above U+2FFFF, where SMT-LIB strings stop"
   pure s
 
-/-- A failure to load an IR. It is always a converter bug, so the engine reports it as an internal error. -/
+/-- A failure to load an IR: a rule of the spec subset the spec breaks (`restricted`), else a converter bug, which the
+engine reports as an internal error. -/
 structure LoadError where
   file : Option String
   pos : Option At
   message : String
+  restricted : Option Restricted
 
 def nodup (xs : List String) : Option String :=
   match xs with
@@ -262,7 +277,7 @@ partial def elabPats : (ts : List Ty) → List Surface.Pat → E ((Δ : Scope) �
     let ⟨Δ', ps'⟩ ← elabPats ts ps
     let r ← castList (F := Pats (t :: ts)) (match p with | .mk pos .. => pos) (Pats.cons p' ps')
     pure ⟨Δ ++ Δ', r⟩
-  | _, _ => throw (none, "internal: pattern count")
+  | _, _ => throw ⟨none, "internal: pattern count", none⟩
 end
 
 /-- The pattern's variables, checked to be distinct. -/
@@ -382,7 +397,8 @@ def elabBin {Γ : List Ty} (pos : At) (op : String) (a : Ty) (l : Expr G Γ a) (
     if h : a.comparable = true then
       let r ← coerce cx pos a b r
       return ⟨.bool, Expr.bin (if op == "==" then .eq h else .ne h) l r⟩
-    else fail pos s!"{op} on {showTy T a}, whose values include functions"
+    else refuse .incomparable pos s!"`{op}` on {showTy T a}, which holds functions: Gleam compares functions by \
+      reference, which means nothing in a spec"
   | _ => fail pos s!"unknown operator {op}"
 
 def shorthand (pos : At) (label : String) : Surface.Expr := .mk pos (.hole "_") (.var label)
@@ -443,8 +459,15 @@ partial def elabExpr (sc : Scope) : Surface.Expr → E ((t : Ty) × Expr G (ctx 
           | some t => toTyAt cx pos t
           | none => fail pos s!"missing type argument {v}"
         if h : p.ok args = true then pure ⟨_, .prim p args h⟩
-        else fail pos s!"{n} needs == on the type arguments [{", ".intercalate (p.sig.needsEq.map fun k =>
-          (args[k]?.map (showTy T)).getD "?")}], whose values include functions"
+        else
+          let named := (p.sig.tvars.zip args).map fun (v, t) => s!"{v} = {showTy T t}"
+          if let some k := p.sig.needsEq.find? fun k => !(args[k]?.map Ty.comparable).getD false then
+            refuse .incomparable pos s!"{n} compares values of its type {(p.sig.tvars[k]?).getD "?"}, here \
+              {(args[k]?.map (showTy T)).getD "?"}, which holds functions"
+          else if let some t := args.find? (!·.isData) then
+            refuse .structureValue pos s!"{n} keeps its values as data, but {showTy T t} holds a structure value, \
+              which has no constant ({", ".intercalate named})"
+          else fail pos s!"{n} takes {p.sig.tvars.length} type arguments, given {args.length}"
       else
       let some sig := cx.sigs.lookup n | fail pos s!"unknown global {n}"
       let keys := targs.map (·.1)
@@ -598,7 +621,7 @@ partial def applyTo (sc : Scope) (pos : At) (f : Surface.Expr) (arg : Slot T G (
   pure ⟨r, .call fe (.cons (← elabSlot sc p arg) .nil)⟩
 
 /-- Whether values of a type hold a function, which a kept function cannot capture: its code writes each captured
-value as a constant. The converter reports such a capture as `Restricted.keptCapture` first. -/
+value as a constant. -/
 partial def holdsFn : Ty → Bool
   | .fn .. => true
   | .list t | .bag t => holdsFn t
@@ -623,22 +646,30 @@ partial def elabKept {r : Ty} (sc : Scope) (u : Ty) (e : Surface.Expr)
   let env ← varsAt e.pos bs
   let env ← castList (F := fun Γ' => Exprs G (ctx sc) Γ') e.pos env (b := ctx sc')
   if let some (n, _) := sc'.find? (holdsFn ·.2) then
-    fail e.pos s!"a function a structure value keeps captures the function {n}, which has no constant"
+    if let .mk _ _ (.var x) := e then
+      refuse .keptCapture e.pos s!"the function kept here is the local function `{x}`, which Lean cannot keep as \
+        data: define it at the top level and pass it by name"
+    refuse .keptCapture e.pos s!"a function the spec keeps captures `{n}`, which holds a function Lean cannot keep as \
+      data: define the function at the top level and call it by name"
   if hΓ : (Ty.tuple (ctx sc')).isData = true then close (cx.site e.pos) env hΓ body
-  else fail e.pos s!"a function a structure value keeps captures a value that is not data: {", ".intercalate
-    ((sc'.filter fun (_, t) => !t.isData).map (·.1))}"
+  else
+    let (n, t) := (sc'.find? (!·.2.isData)).getD ("", .int)
+    refuse .keptCapture e.pos s!"a function the spec keeps captures `{n}`, which holds a {showTy T t}, a structure \
+      value Lean cannot keep as data: capture only the data the function reads"
 
 partial def elabSlot (sc : Scope) (t : Ty) : Slot T G (ctx sc) → E (Expr G (ctx sc) t)
   | .expr e => do
     if let .dsl .closure [u] := t then
       let k ← elabKept sc u e fun site env hΓ body =>
         if ht : u.isData = true then pure (.close site env hΓ ht body)
-        else fail e.pos s!"a structure value keeps a function of {showTy T u}, which holds no data"
+        else refuse .structureValue e.pos s!"a function the spec keeps has the type {showTy T u}, which holds a \
+          structure value, and a structure value has no constant"
       return ← coerce cx e.pos t (.dsl .closure [u]) k
     if let .dsl .effectClosure [.fn ps r] := t then
       let k ← elabKept sc (.fn ps r) e fun site env hΓ body =>
         if hps : (Ty.tuple ps).isData = true then pure (.closeEffect site env hΓ hps body)
-        else fail e.pos s!"a structure value keeps a function that takes {showTy T (.tuple ps)}, which holds no data"
+        else refuse .structureValue e.pos s!"a function the spec keeps takes {showTy T (.tuple ps)}, which holds a \
+          structure value, and a structure value has no constant"
       return ← coerce cx e.pos t (.dsl .effectClosure [.fn ps r]) k
     let ⟨u, x⟩ ← elabExpr sc e
     coerce cx e.pos t u x

@@ -81,10 +81,6 @@ fn example(k: Restricted) -> #(String, Int) {
   case k {
     kind.UnreadSyntax -> #("pub fn f() -> Int {\n  1 +\n}", 3)
     kind.Float -> #("pub fn f() -> Int {\n  let _ = 1.5\n  2\n}", 2)
-    kind.HighCodePoint -> #(
-      "pub fn f(s: String) -> Int {\n  case s {\n    \"a\\u{30000}\" -> 1\n    _ -> 0\n  }\n}",
-      3,
-    )
     kind.BitArray -> #("pub fn f() -> Int {\n  let _ = <<1>>\n  1\n}", 2)
     kind.Panic -> #("pub fn f() -> Int {\n  panic\n}", 2)
     kind.Todo -> #("pub fn f() -> Int {\n  todo\n}", 2)
@@ -125,14 +121,6 @@ fn example(k: Restricted) -> #(String, Int) {
     kind.RecursiveType -> #(
       "pub type Tree {\n  Leaf\n  Node(Forest)\n}\n\npub type Forest {\n  Forest(trees: List(Tree))\n}",
       1,
-    )
-    kind.Incomparable -> #(
-      "import tazuna/table\n\npub fn f(t: table.Table(fn() -> Int, Int)) -> Int {\n  table.size(table.remove(t, fn() { 1 }))\n}",
-      4,
-    )
-    kind.KeptCapture -> #(
-      "import tazuna\n\npub fn f() -> tazuna.Query(Int, Int, Int, Int) {\n  let twice = fn(n) { n * 2 }\n  tazuna.query(name: \"q\", callers: [], accepts: fn(_) { [] }, resolve: fn(cx) {\n    twice(cx.input)\n  })\n}",
-      6,
     )
     kind.ShadowedImport -> #(
       "import gleam/int.{to_string}\n\npub fn to_string() -> Int {\n  1\n}",
@@ -183,24 +171,6 @@ pub fn each_restricted_kind_is_found_where_it_is_written_test() {
   })
 }
 
-pub fn high_code_points_are_found_raw_or_escaped_test() {
-  let kinds = fn(literal) {
-    let text = "pub fn f() -> String {\n  " <> literal <> "\n}"
-    case convert.convert([Source("m", "src/m.gleam", text)], "m") {
-      Ok(_) -> []
-      Error(findings) ->
-        list.map(findings, fn(f) {
-          let convert.Finding(found, ..) = f
-          kind.name(found)
-        })
-    }
-  }
-  assert kinds("\"\u{30000}\"") == ["Restricted.highCodePoint"]
-  assert kinds("\"a\\u{2FFFF}\\u{30000}\"") == ["Restricted.highCodePoint"]
-  assert kinds("\"\u{2FFFF}\"") == []
-  assert kinds("\"\\\\u{30000}\"") == []
-}
-
 pub fn a_constant_whose_value_leaves_its_type_open_needs_its_type_test() {
   let text = "pub const empty = []"
   let assert Error([f]) =
@@ -223,64 +193,4 @@ pub fn tazuna_functions_besides_built_ins_are_foreign_test() {
     convert.convert([Source("m", "src/m.gleam", text)], "m")
   assert kind.name(f.kind) == "Restricted.foreignFunction"
   assert f.at == Some(ir.At(4, 3))
-}
-
-/// A generic function that compares its arguments passes the demand to the
-/// type it is called at, so the call holding functions is the one refused.
-pub fn equality_demands_flow_through_generic_functions_test() {
-  let text =
-    "pub fn same(a: x, b: x) -> Bool {\n  a == b\n}\n\npub fn twice(a: y) -> Bool {\n  same(a, a)\n}\n\npub fn ints() -> Bool {\n  twice(1)\n}\n\npub fn fns() -> Bool {\n  twice(ints)\n}"
-  let assert Error([f]) =
-    convert.convert([Source("m", "src/m.gleam", text)], "m")
-  assert kind.name(f.kind) == "Restricted.incomparable"
-  assert f.at == Some(ir.At(14, 3))
-}
-
-fn kept_findings(body: String) -> List(#(Int, String)) {
-  let text =
-    "import tazuna\n\npub fn f(s: tazuna.Service, n: Int) -> tazuna.Query(Int, Int, Int, Int) {\n"
-    <> body
-    <> "\n}"
-  let assert Error(findings) =
-    convert.convert([Source("m", "src/m.gleam", text)], "m")
-  list.map(findings, fn(f) {
-    let assert Some(at) = f.at
-    assert kind.name(f.kind) == "Restricted.keptCapture"
-    #(at.line, f.message)
-  })
-}
-
-/// A kept function may capture data; a structure value, a local function
-/// passed by its label alone, or one captured inside a piped call or a `use`
-/// callback, is refused where it is written, with the fix.
-pub fn kept_captures_name_the_fix_test() {
-  let ok =
-    "import tazuna\n\npub fn f(n: Int) -> tazuna.Query(Int, Int, Int, Int) {\n  tazuna.query(name: \"q\", callers: [], accepts: fn(_) { [] }, resolve: fn(cx) {\n    cx.input + n\n  })\n}"
-  let assert Ok(_) = convert.convert([Source("m", "src/m.gleam", ok)], "m")
-  assert kept_findings(
-      "  tazuna.query(name: \"q\", callers: [], accepts: fn(_) { [] }, resolve: fn(_) {\n    let _ = s\n    n\n  })",
-    )
-    == [
-      #(
-        5,
-        "resolve of tazuna.query captures `s`, which holds a tazuna.Service, a structure value Lean cannot keep as data: capture only the data the function reads",
-      ),
-    ]
-  assert kept_findings(
-      "  let resolve = fn(_) { n }\n  tazuna.query(name: \"q\", callers: [], accepts: fn(_) { [] }, resolve:)",
-    )
-    == [
-      #(
-        5,
-        "resolve of tazuna.query is kept with the local function `resolve`, which Lean cannot keep as data: define it at the top level and pass it by name",
-      ),
-    ]
-  let assert [#(5, _)] =
-    kept_findings(
-      "  let g = fn(x) { x }\n  \"q\" |> tazuna.query([], fn(_) { [] }, fn(cx) { g(cx.input) })",
-    )
-  let assert [#(5, _), #(6, _)] =
-    kept_findings(
-      "  let g = fn(x) { x }\n  use cx <- tazuna.query(name: \"q\", callers: [], accepts: fn(i) { [#(\"ok\", g(i) > 0)] })\n  g(cx.input)",
-    )
 }

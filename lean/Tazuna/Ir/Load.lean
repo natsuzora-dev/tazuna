@@ -77,17 +77,17 @@ def Ctx.file (c : Ctx) (global : String) : Option String := c.sources.lookup (mo
 def inGlobal {α T} {G0 : List Ty} {base : Defs G0} (c : Ctx) (g : String) (e : E α) : M T base α :=
   match e with
   | .ok a => pure a
-  | .error (pos, msg) => throw ⟨c.file g, pos, s!"{g}: {msg}"⟩
+  | .error f => throw ⟨c.file g, f.pos, s!"{g}: {f.message}", f.restricted⟩
 
 /-- Elaborates `g` at the type arguments `args`, after every instance its body refers to. Terminates because the
 references are acyclic (checked before). -/
 partial def demand {T : List TypeDecl} {G0 : List Ty} {base : Defs G0} (c : Ctx) (name : String) (args : List Ty) :
     M T base Unit := do
   if ((← get).glob name args).isSome then return
-  let some g := c.globals.find? (·.name == name) | throw ⟨none, none, s!"internal: unknown global {name}"⟩
+  let some g := c.globals.find? (·.name == name) | throw ⟨none, none, s!"internal: unknown global {name}", none⟩
   let σ := g.sig.tvars.zip args
   for (n, pos, targs) in g.refs do
-    let some h := c.globals.find? (·.name == n) | throw ⟨c.file g.name, some pos, s!"{g.name}: unknown global {n}"⟩
+    let some h := c.globals.find? (·.name == n) | throw ⟨c.file g.name, some pos, s!"{g.name}: unknown global {n}", none⟩
     let args' ← inGlobal c g.name <| h.sig.tvars.mapM fun v => match targs.lookup v with
       | some t => match toTy T σ t with | .ok t => pure t | .error e => fail pos e
       | none => fail pos s!"{n} needs the type argument {v}"
@@ -130,8 +130,8 @@ partial def findCycle (c : Ctx) : Except LoadError Unit := do
     for (n, pos, _) in g.refs do
       if n == g.name || path.contains n then
         let cycle := (path.reverse.dropWhile (· != n)) ++ [g.name, n]
-        throw ⟨c.file g.name, some pos, s!"{g.name}: {n} depends on itself: {" -> ".intercalate cycle}"⟩
-      let some h := c.globals.find? (·.name == n) | throw ⟨c.file g.name, some pos, s!"{g.name}: unknown global {n}"⟩
+        throw ⟨c.file g.name, some pos, s!"{g.name}: {n} depends on itself: {" -> ".intercalate cycle}", none⟩
+      let some h := c.globals.find? (·.name == n) | throw ⟨c.file g.name, some pos, s!"{g.name}: unknown global {n}", none⟩
       finished ← visit (g.name :: path) finished h
     return g.name :: finished
   discard <| c.globals.foldlM (fun finished g => visit [] finished g) []
@@ -148,8 +148,8 @@ type that refers to itself, directly or through others, is refused: its values w
 def userTypes (fileOf : String → Option String) (types : List Surface.TypeDef) (aliases : List Surface.AliasDef) :
     Except LoadError (List TypeDecl) := do
   let names := prelude.map (·.name) ++ types.map (·.name) ++ aliases.map (·.name)
-  if let some n := nodup names then throw ⟨none, none, s!"type {n} is declared twice or is built in"⟩
-  let err (t : Surface.TypeDef) (msg : String) : LoadError := ⟨fileOf t.name, some t.pos, s!"{t.name}: {msg}"⟩
+  if let some n := nodup names then throw ⟨none, none, s!"type {n} is declared twice or is built in", none⟩
+  let err (t : Surface.TypeDef) (msg : String) : LoadError := ⟨fileOf t.name, some t.pos, s!"{t.name}: {msg}", none⟩
   let deps (t : Surface.TypeDef) : List String :=
     (t.variants.flatMap fun (_, fs) => fs.flatMap fun (_, s) => namedTypes s).filter fun n => types.any (·.name == n)
   -- Depth-first: `path` holds the types being visited, so meeting one again closes a cycle.
@@ -167,8 +167,8 @@ def userTypes (fileOf : String → Option String) (types : List Surface.TypeDef)
   let order ← types.foldlM (fun o t => visit (types.length + 1) [] o t.name) []
   let shells : List TypeDecl := prelude ++ types.map fun t => { name := t.name, params := t.params, variants := [] }
   let filled ← order.foldlM (init := shells) fun T n => do
-    let some t := types.find? (·.name == n) | throw ⟨none, none, s!"internal: type {n}"⟩
-    let some i := T.findIdx? (·.name == n) | throw ⟨none, none, s!"internal: type {n}"⟩
+    let some t := types.find? (·.name == n) | throw ⟨none, none, s!"internal: type {n}", none⟩
+    let some i := T.findIdx? (·.name == n) | throw ⟨none, none, s!"internal: type {n}", none⟩
     if builtinName t.name || ownedByTazuna t.name then throw (err t "this type belongs to Lean")
     if let some p := nodup t.params then throw (err t s!"type parameter {p} is declared twice")
     if let some v := nodup (t.variants.map (·.1)) then throw (err t s!"variant {v} is declared twice")
@@ -190,7 +190,7 @@ them, and its expansion free of cycles and well formed. -/
 def checkAliases (fileOf : String → Option String) (T : List TypeDecl) (aliases : List Surface.AliasDef) :
     Except LoadError Unit :=
   aliases.forM fun a => do
-    let err (msg : String) : LoadError := ⟨fileOf a.name, some a.pos, s!"{a.name}: {msg}"⟩
+    let err (msg : String) : LoadError := ⟨fileOf a.name, some a.pos, s!"{a.name}: {msg}", none⟩
     if builtinName a.name || ownedByTazuna a.name then throw (err "this type belongs to Lean")
     if let some p := nodup a.params then throw (err s!"type parameter {p} is declared twice")
     if let some v := (tvarsOf [] a.ty).find? (!a.params.contains ·) then throw (err s!"unbound type variable {v}")
@@ -204,15 +204,15 @@ def checkAliases (fileOf : String → Option String) (T : List TypeDecl) (aliase
 def globalsOf (fileOf : String → Option String) (p : Surface.Program) : Except LoadError (List Global) := do
   let fns ← p.functions.mapM fun f => do
     let labels := f.params.map (·.1)
-    if let some l := nodup (labels.filterMap id) then throw ⟨fileOf f.name, some f.pos, s!"{f.name}: label {l} is declared twice"⟩
+    if let some l := nodup (labels.filterMap id) then throw ⟨fileOf f.name, some f.pos, s!"{f.name}: label {l} is declared twice", none⟩
     let ty := STy.fn (f.params.map (·.2.2)) f.ret
     pure { name := f.name, pos := f.pos, sig := { tvars := tvarsOf [] ty, labels := some labels, ty },
            body := .fn f.params f.ret f.body : Global }
   let consts ← p.constants.mapM fun c => do
-    unless (tvarsOf [] c.ty).isEmpty do throw ⟨fileOf c.name, some c.pos, s!"{c.name}: a constant's type has type variables"⟩
+    unless (tvarsOf [] c.ty).isEmpty do throw ⟨fileOf c.name, some c.pos, s!"{c.name}: a constant's type has type variables", none⟩
     pure { name := c.name, pos := c.pos, sig := { tvars := [], labels := none, ty := c.ty }, body := .const c.ty c.value }
   let all := fns ++ consts
-  if let some n := nodup (all.map (·.name)) then throw ⟨none, none, s!"global {n} is defined twice"⟩
+  if let some n := nodup (all.map (·.name)) then throw ⟨none, none, s!"global {n} is defined twice", none⟩
   return all
 
 /-- The program the IR holds, its declarations by name: Gleam gives top-level declarations no order, so nothing the
@@ -222,7 +222,7 @@ def read (j : Lean.Json) : Except LoadError Surface.Program :=
   | .ok p => pure { p with
       types := p.types.mergeSort (·.name ≤ ·.name), aliases := p.aliases.mergeSort (·.name ≤ ·.name),
       functions := p.functions.mergeSort (·.name ≤ ·.name), constants := p.constants.mergeSort (·.name ≤ ·.name) }
-  | .error e => throw ⟨none, e.pos, match e.global with | some g => s!"{g}: {e.message}" | none => e.message⟩
+  | .error e => throw ⟨none, e.pos, match e.global with | some g => s!"{g}: {e.message}" | none => e.message, none⟩
 
 /-- The model functions of the root module, by their names in it: functions that take nothing and return a
 `tazuna.Model`. -/
@@ -248,7 +248,7 @@ program holds only its roots and the instances they demand: a copy at type varia
 and handles would give the pending table and the layout types that have no value. -/
 def prepare (p : Surface.Program) (root : String) : Except LoadError Prepared := do
   unless p.version == irVersion do
-    throw ⟨none, none, s!"IR version {p.version}; this engine reads version {irVersion}"⟩
+    throw ⟨none, none, s!"IR version {p.version}; this engine reads version {irVersion}", none⟩
   let fileOf (g : String) := p.sources.lookup (moduleOf g)
   let user ← userTypes fileOf p.types p.aliases
   let T := prelude ++ user
@@ -256,7 +256,7 @@ def prepare (p : Surface.Program) (root : String) : Except LoadError Prepared :=
   let globals ← globalsOf fileOf p
   let c : Ctx := { sources := p.sources, globals }
   findCycle c
-  unless globals.any (·.name == root) do throw ⟨none, none, s!"root {root} is not defined"⟩
+  unless globals.any (·.name == root) do throw ⟨none, none, s!"root {root} is not defined", none⟩
   let all : M T Defs.nil Unit := do
     for g in globals do
       demand c g.name (g.sig.tvars.zipIdx.map fun (_, k) => Ty.param k)
@@ -267,15 +267,15 @@ def prepare (p : Surface.Program) (root : String) : Except LoadError Prepared :=
 `st`: the state it ends in, which keeps `st`'s definitions as its prefix, and the root among its globals. -/
 def elabRoot (pr : Prepared) {G0 : List Ty} {base : Defs G0} (st : St pr.T base) (name : String) (rootTy : Ty) :
     Except LoadError ((st' : St pr.T base) × Var st'.G rootTy) := do
-  let some root := pr.c.globals.find? (·.name == name) | throw ⟨none, none, s!"root {name} is not defined"⟩
+  let some root := pr.c.globals.find? (·.name == name) | throw ⟨none, none, s!"root {name} is not defined", none⟩
   unless root.sig.tvars.isEmpty && root.sig.labels.isSome do
-    throw ⟨pr.c.file root.name, some root.pos, s!"root {root.name} must be a function without type variables"⟩
+    throw ⟨pr.c.file root.name, some root.pos, s!"root {root.name} must be a function without type variables", none⟩
   let ((), st) ← (demand pr.c name [] : M pr.T base Unit).run st
-  let some ⟨t, v⟩ := st.glob name [] | throw ⟨none, none, "internal: root not elaborated"⟩
+  let some ⟨t, v⟩ := st.glob name [] | throw ⟨none, none, "internal: root not elaborated", none⟩
   match Ty.same t rootTy with
   | some ⟨h⟩ => pure ⟨st, h ▸ v⟩
   | none => throw ⟨pr.c.file root.name, some root.pos,
-      s!"root {root.name} has type {showTy pr.T t}; it must be {showTy pr.T rootTy}"⟩
+      s!"root {root.name} has type {showTy pr.T t}; it must be {showTy pr.T rootTy}", none⟩
 
 /-- Loads the program `p` with its root, which must be a function of type `rootTy`. -/
 def loadRoot (rootTy : Ty) (p : Surface.Program) : Except LoadError (Program rootTy) := do
