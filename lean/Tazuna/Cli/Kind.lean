@@ -176,9 +176,13 @@ inductive Tazuna.Kind : Type
   /-- The engine's version, which is the Gleam package's: `tazuna-engine` with no arguments prints it. -/
   | version
   /-- The run's `--timeout` passed before every target was done: the lines before this one are the ones a run without
-  the flag prints for the finished targets, and this line lists the targets left, each as `--only` names it. Which
-  targets finish depends on the machine; what a printed line says does not. -/
+  the flag prints for the finished targets, and this line lists the targets left. Which targets finish depends on the
+  machine; what a printed line says does not. -/
   | unfinished
+  /-- A target's verdict as the run leaves it: the kind its lines in the last stage that took it give it. A command
+  ends with one such line per target a stage it ran judged, after every other line, and none for a target `--only`
+  kept only some lines of or the run left unfinished. -/
+  | final
 
 namespace Tazuna
 
@@ -370,11 +374,12 @@ def name : Kind → String
   | explain => "Explain.kind"
   | version => "Engine.version"
   | unfinished => "Run.unfinished"
+  | final => "Target.final"
 
 def all : List Kind :=
   InternalKind.all.map internal ++ UsageKind.all.map usage ++ Restricted.all.map restricted ++ Ir.Illegal.all.map illegal ++ [checkPassed] ++ FaultKind.all.map fault ++ TestKind.all.map test ++
     [verifyPassed, verifyDiffers, traceInvalid] ++ ProveKind.all.map prove ++
-    SearchKind.all.map search ++ ExploreKind.all.map explore ++ UndecidedKind.all.map undecided ++ [explain, version, unfinished]
+    SearchKind.all.map search ++ ExploreKind.all.map explore ++ UndecidedKind.all.map undecided ++ [explain, version, unfinished, final]
 
 theorem mem_all (k : Kind) : k ∈ all := by
   cases k with
@@ -398,7 +403,7 @@ def e2e : Kind → Bool
   | internal .convert | internal .engine | undecided .timeout => false
   | internal .invalidIr | usage _ | illegal _ | checkPassed | fault _ | test _ | verifyPassed | verifyDiffers | traceInvalid | prove _
   | search _ | explore _ | undecided .unknown | undecided .limit
-  | explain | version | unfinished => true
+  | explain | version | unfinished | final => true
 
 /-- The outcome a line of the kind gives its command; the command exits with its worst line's (`Exit.max`). -/
 def exit : Kind → Exit
@@ -419,6 +424,7 @@ def exit : Kind → Exit
   | explore .violated => .violation
   | undecided _ => .undecided
   | unfinished => .unfinished
+  | final => .ok
 
 end Kind
 

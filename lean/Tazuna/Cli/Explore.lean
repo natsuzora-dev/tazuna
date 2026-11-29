@@ -106,6 +106,8 @@ def exploreScope (name : String) (sc : ScopeV) (c : Coverage) : List (String × 
 structure Explored where
   left : List (String × Target)
   unfinished : List (String × Target)
+  /-- The kind of each line explore printed about a target. -/
+  verdicts : List (String × Target × Kind)
 
 /-- Writes a trace to `file` under `dir`. -/
 def writeTrace (dir file : String) (tr : TraceFile) : IO Unit := do
@@ -131,6 +133,7 @@ def exploreStage (cm : CheckedModel) (name dir : String) (opts : Options) (deadl
   let c := cm.checked
   let mut unfinished : Array (String × Target) := #[]
   let mut left : Array (String × Target) := #[]
+  let mut verdicts : Array (String × Target × Kind) := #[]
   -- A service prove did not finish keeps every pair of input kinds unfinished too: prove lists the rest.
   for (s, t) in (cm.services.filter (p.cut.contains ·.v.name)).flatMap fun sv =>
       (inputPairs c.T sv.v).map fun (a, b) => (sv.v.name, Target.inputs a b) do
@@ -165,7 +168,7 @@ def exploreStage (cm : CheckedModel) (name dir : String) (opts : Options) (deadl
     let some found := found? | return ← stop s!"service {v.name}: explore's search gave nothing"
     let cov := found.coverage
     let scope := exploreScope name sc cov
-    let common (t : Target) := [("service", Json.str v.name), ("target", Json.str t.text)]
+    let common (t : Target) := [("service", Json.str v.name), ("target", t.json)]
     let chk := c.checked v sv.mem
     let assumes (as : List Assumption) := ("assumes", Json.arr (as.map (Json.str ·.text)).toArray)
     printLine (.explore .covered) [("service", Json.str v.name), ("scope", Json.mkObj scope),
@@ -186,9 +189,11 @@ def exploreStage (cm : CheckedModel) (name dir : String) (opts : Options) (deadl
           match reachTrace c.T v rules g chk (found.hitPath h) with
           | .ok tr =>
             writeTrace dir file tr
+            verdicts := verdicts.push (v.name, t, .explore .reached)
             printLine (.explore .reached) (common t ++ [("file", Json.str file), ("steps", Lean.toJson h.depth)])
           | .error m => return ← stop s!"service {v.name}, {t.text}: the run explore found {m}"
         | none =>
+          verdicts := verdicts.push (v.name, t, .explore .unreached)
           printLine (.explore .unreached) (common t ++ [("scope", Json.mkObj scope), assumes Assumption.ofRuns])
           if ← unmet pr file then left := left.push (v.name, t)
       | .fault g =>
@@ -197,10 +202,12 @@ def exploreStage (cm : CheckedModel) (name dir : String) (opts : Options) (deadl
           match breakTrace c.T v g (found.hitPath h) with
           | .ok (.ok (tr, f)) =>
             writeTrace dir file tr
+            verdicts := verdicts.push (v.name, t, .explore .violated)
             printLine (.explore .violated) (common t ++ [("file", Json.str file), ("steps", Lean.toJson h.depth),
               ("outcome", (Outcome.fault f).json)])
           | .ok (.error m) | .error m => return ← stop s!"service {v.name}, {t.text}: the run explore found {m}"
         | none =>
+          verdicts := verdicts.push (v.name, t, .explore .notViolated)
           printLine (.explore .notViolated) (common t ++ [("scope", Json.mkObj scope),
             ("assumes", Json.arr #[Json.str Assumption.validInputs.text, Json.str "no step before the last faults or is refused"])])
           if ← unmet pr file then left := left.push (v.name, t)
@@ -212,15 +219,17 @@ def exploreStage (cm : CheckedModel) (name dir : String) (opts : Options) (deadl
           match responseTrace chk resp (found.hitPath h) with
           | .ok tr =>
             writeTrace dir file tr
+            verdicts := verdicts.push (v.name, t, .explore .violated)
             printLine (.explore .violated) (common t ++ [("file", Json.str file), ("steps", Lean.toJson h.depth),
               ("outcome", Json.str "late")])
           | .error m => return ← stop s!"service {v.name}, {t.text}: the run explore found {m}"
         | none =>
           unwriteTrace dir file
+          verdicts := verdicts.push (v.name, t, .explore .notViolated)
           printLine (.explore .notViolated) (common t ++ [("scope", Json.mkObj scope),
             assumes [.validInputs, .taken, .timelyClock]])
       | .inputs a b =>
-        let kinds := common t ++ [("first", Json.str a.text), ("second", Json.str b.text)]
+        let kinds := common t
         match found.pairs.get? (a, b) with
         | some (i, x) =>
           let ys := found.path i
@@ -234,19 +243,22 @@ def exploreStage (cm : CheckedModel) (name dir : String) (opts : Options) (deadl
           match pairTrace chk a b ys x y with
           | .ok tr =>
             writeTrace dir file tr
+            verdicts := verdicts.push (v.name, t, .explore .pairReached)
             printLine (.explore .pairReached) (kinds ++ [("file", Json.str file), ("steps", Lean.toJson (ys.length + 2))])
           | .error m => return ← stop s!"service {v.name}, {t.text}: the run explore found {m}"
         | none =>
           unwriteTrace dir file
+          verdicts := verdicts.push (v.name, t, .explore .pairUnseen)
           printLine (.explore .pairUnseen) (kinds ++ [("scope", Json.mkObj scope)])
       | .pair .. => return ← stop s!"service {v.name}, {t.text}: a pair of own kinds is routed to explore"
-  return some { left := left.toList, unfinished := unfinished.toList }
+  return some { left := left.toList, unfinished := unfinished.toList, verdicts := verdicts.toList }
 
 /-- The `explore` command: the prove stage, then the explore stage for the targets prove left. -/
 def explore (root dir path : String) (opts : Options) : Cmd Unit := do
   let some (cm, name, deadline) ← startRun root path opts | return
   let some p ← proveStage cm name opts deadline | return
   let some e ← exploreStage cm name dir opts deadline p false | return
+  printFinals opts p e.verdicts (p.unfinished ++ e.unfinished)
   finish deadline (p.unfinished ++ e.unfinished)
 
 end Tazuna.Cli

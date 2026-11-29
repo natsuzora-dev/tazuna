@@ -359,7 +359,57 @@ def OwnName.text (o : OwnName) : String :=
   | some (g, none) => s!"own {word} {o.name} answered in {g}"
   | some (g, some k) => s!"own {word} {o.name} answered in {g}#{k}"
 
-/-- A target as `--only` reads it, and as `Run.unfinished` and the explain texts name it. -/
+/-- A rule's name as a target's field: its literal, or null for every name the spec computes. -/
+def ruleJson : Option String → Json
+  | some r => .str r
+  | none => .null
+
+/-- A variant as a field, where the kind or class names one. -/
+def variantField : Option String → List (String × Json)
+  | some k => [("variant", .str k)]
+  | none => []
+
+def _root_.Tazuna.Ir.FaultTarget.json : FaultTarget → Json
+  | .invariant m r => .mkObj ([("tag", .str "invariant")] ++ (m.map (("machine", Json.str ·))).toList ++ [("rule", ruleJson r)])
+  | .ensures c r => .mkObj [("tag", .str "ensures"), ("command", .str c), ("rule", ruleJson r)]
+  | .cascade => .mkObj [("tag", .str "cascade")]
+  | .effect c => .mkObj [("tag", .str "effect"), ("request", .str c)]
+
+def _root_.Tazuna.Ir.GenTarget.json : GenTarget → Json
+  | .accepted c => .mkObj [("tag", .str "accepted"), ("command", .str c)]
+  | .rejected c k => .mkObj ([("tag", .str "rejected"), ("command", .str c)] ++ variantField k)
+  | .invalidCaller q => .mkObj [("tag", .str "invalid"), ("request", .str q), ("cause", .str "callers")]
+  | .invalid q r => .mkObj [("tag", .str "invalid"), ("request", .str q), ("cause", .str "rules"), ("rule", ruleJson r)]
+  | .answered q => .mkObj [("tag", .str "answered"), ("query", .str q)]
+  | .event k => .mkObj ([("tag", .str "event")] ++ variantField k)
+  | .request x n => .mkObj [("tag", .str "request"), ("external", .str x), ("name", .str n)]
+
+def _root_.Tazuna.Ir.InputKind.json : InputKind → Json
+  | .command c k => .mkObj ([("tag", .str "command"), ("name", .str c)] ++ variantField k)
+  | .query q k => .mkObj ([("tag", .str "query"), ("name", .str q)] ++ variantField k)
+  | .answer x n k => .mkObj ([("tag", .str "answer"), ("external", .str x), ("name", .str n)] ++ variantField k)
+  | .event src k => .mkObj ([("tag", .str "event"), ("source", .str src)] ++ variantField k)
+  | .clock m => .mkObj ([("tag", .str "clock")] ++ (m.map (("machine", Json.str ·))).toList)
+
+def OwnName.json (o : OwnName) : Json :=
+  let kind := match o.kind with
+    | .command => "command"
+    | .query => "query"
+  .mkObj ([("request", .str kind), ("name", .str o.name)] ++ match o.answeredIn with
+    | none => []
+    | some (g, none) => [("answeredIn", .str g)]
+    | some (g, some k) => [("answeredIn", .str g), ("nth", Lean.toJson k)])
+
+/-- A target as a line's `target` field: a tag naming its kind, and each name as its own field, so names holding
+spaces or parentheses never make two targets read alike. -/
+def Target.json : Target → Json
+  | .fault g => g.json
+  | .response n => .mkObj [("tag", .str "response"), ("response", .str n)]
+  | .behavior g => g.json
+  | .pair a b _ => .mkObj [("tag", .str "pair"), ("first", a.json), ("second", b.json)]
+  | .inputs a b => .mkObj [("tag", .str "inputs"), ("first", a.json), ("second", b.json)]
+
+/-- A target as `--only` reads it. -/
 def Target.text : Target → String
   | .fault g => g.text
   | .response n => "response " ++ n

@@ -167,5 +167,5 @@ cmp -s "$work/ab/sorted" "$work/ba/sorted" ||
   { echo "determinism: listing two rules in the other order changed search's lines:"; diff "$work/ab/sorted" "$work/ba/sorted" || true; exit 1; }
 diff -r "$work/ab/written" "$work/ba/written" >/dev/null ||
   { echo "determinism: listing two rules in the other order changed the files search wrote"; exit 1; }
-grep -q '"kind":"Search.violated".*"target":"invariant b"' "$work/ab/out.jsonl" ||
+grep -q '"kind":"Search.violated".*"target":{"rule":"b","tag":"invariant"}' "$work/ab/out.jsonl" ||
   { echo "determinism: the run that breaks both rules is not reported as breaking the second"; exit 1; }

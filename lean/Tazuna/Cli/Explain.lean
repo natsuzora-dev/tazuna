@@ -44,7 +44,7 @@ def rules : Field := ⟨"rules", "every rule broken, each once and in byte order
 def path : Field := ⟨"path", "the snapshot file"⟩
 def expected : Field := ⟨"expected", "the line or lines the snapshot or the spec has there, null for none"⟩
 def actual : Field := ⟨"actual", "the line or lines the run or the trace has there, null for none"⟩
-def target : Field := ⟨"target", "the target: an invariant, an ensures rule, an effect, a pair, a response"⟩
+def target : Field := ⟨"target", "the target, as tag and fields: invariant (rule, and machine for a machine's), ensures (command, rule), cascade, effect (request), response (response); a behavior target: accepted (command), rejected (command, variant), invalid (request, cause callers or rules, rule), answered (query), event (variant), request (external, name); pair (first and second, each an own kind: request command or query, name, and answeredIn and nth where another own kind has its name); inputs (first and second, each an input kind: tag command, query, answer, event or clock, with name, external, source, machine and variant as it has them). A rule is null where the spec computes its name"⟩
 def assumes : Field := ⟨"assumes", "what the verdict assumes: the stated assumptions and the invariants it took as holding"⟩
 def widened : Field := ⟨"widened", "a pair's own kinds that stand for any handle or site of their type"⟩
 def scope : Field := ⟨"scope", "the model the verdict rests on and the values of it the verdict reads: model, its name; bounds, each bound a step or a run can go past (its type, where its slots come from, how many, and the machines whose instances it holds); steps, the most inputs searched; resourceLimit, the solver's resource limit per question; for explore, depth, the most inputs of every run covered, exhausted, whether every state the inputs reach was seen (then runs of any length are covered), exploreDepth and exploreStates, its caps, and waits, othersAtMost, values and ids, what its inputs try"⟩
@@ -55,8 +55,8 @@ def after : Field := ⟨"after", "the state the step reaches before its invarian
 def outcome : Field := ⟨"outcome", "how the step ended, as tag (accepted, answered, rejected, invalid, refused, fault) and fields: for invalid and refused, cause; for a fault, fault (its kind) and the fields of that kind's line; for explore and search, the last step of the trace"⟩
 def out : Field := ⟨"out", "the out lines of the step"⟩
 def violated : Field := ⟨"violated", "the rules broken, each once and in byte order"⟩
-def first : Field := ⟨"first", "a pair's first step: for prove, an own kind; for explore, an input kind"⟩
-def second : Field := ⟨"second", "a pair's second step: for prove, an own kind; for explore, an input kind"⟩
+def first : Field := ⟨"first", "a pair's first own effect, as the counterexample holds it"⟩
+def second : Field := ⟨"second", "a pair's second own effect, as the counterexample holds it"⟩
 def firstThenSecond : Field := ⟨"firstThenSecond", "how the first step then the second ends"⟩
 def secondThenFirst : Field := ⟨"secondThenFirst", "how the second step then the first ends"⟩
 def steps : Field := ⟨"steps", "the number of inputs of the run, or the most searched"⟩
@@ -75,7 +75,8 @@ def fields : Field := ⟨"fields", "each field a line of the kind can carry, wit
 def version : Field := ⟨"version", "the version"⟩
 def states : Field := ⟨"states", "for explore, the states first reached at each depth, from depth 0"⟩
 def transitions : Field := ⟨"transitions", "for explore, the steps it ran and checked"⟩
-def targets : Field := ⟨"targets", "the targets the run left unfinished, each as `<service>/<target>`, the name `--only` keeps"⟩
+def targets : Field := ⟨"targets", "the targets the run left unfinished, each an object with service and target"⟩
+def verdict : Field := ⟨"verdict", "the kind of the target's verdict, as the lines of the last stage that took it give it: for prove, the kind every input kind's lines come to (violated, unproved, an undecided kind, within the bounds, proved; unreachable for a behavior target), else the stage's one line's"⟩
 
 end Field
 
@@ -235,12 +236,12 @@ def ExploreKind.explanation : ExploreKind → Explanation
     .theorems [`Tazuna.Explore.explore_sound, `Tazuna.Explore.explore_response_sound],
     [service, target, scope, assumes]⟩
   | .pairReached => ⟨docOf% ExploreKind.pairReached, .theorems [`Tazuna.Explore.pair_trace, `Tazuna.Cli.traceFile_inj],
-    [service, target, first, second, written, steps]⟩
+    [service, target, written, steps]⟩
   | .pairUnseen => ⟨docOf% ExploreKind.pairUnseen,
     .unguaranteed ("No theorem yet says that `Explore.pairUnseen` misses no run of its coverage that takes the pair. " ++
       "The search keeps the transitions that count for a pair, but `explore_sound` speaks only of classes, faults " ++
       "and responses."),
-    [service, target, first, second, scope]⟩
+    [service, target, scope]⟩
   | .covered => ⟨docOf% ExploreKind.covered, .notAVerdict, [service, scope, states, transitions]⟩
 
 def UndecidedKind.explanation : UndecidedKind → Explanation
@@ -276,6 +277,9 @@ def explanation : Kind → Explanation
     [Field.name, Field.means, Field.exit, Field.basis, Field.backedBy, Field.reason, Field.fields]⟩
   | version => ⟨docOf% Kind.version, .notAVerdict, [Field.version]⟩
   | unfinished => ⟨docOf% Kind.unfinished, .notAVerdict, [Field.targets]⟩
+  | final => ⟨docOf% Kind.final, .definitional
+      "it repeats the verdict of the target's last stage: a prove verdict of a target a fault breaks is faultVerdict's, which the theorems behind Prove.proved and Prove.withinBounds read; any other is the kind of its stage's line",
+      [Field.service, Field.target, Field.verdict]⟩
 
 /-- Every theorem `explain` names: lean/Tazuna/Axioms.lean fails the build unless each is one of its roots. -/
 def backing : List Name := all.flatMap (·.explanation.backedBy.names)

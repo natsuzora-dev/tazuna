@@ -242,7 +242,7 @@ structure TargetJob where
 /-- The search stage: for each target explore left to it (`Explored.left`), the search for the shortest run that
 reaches or breaks it, and one line per target; the targets the deadline left. -/
 def searchStage (cm : CheckedModel) (name dir : String) (opts : Options) (deadline : Option Nat) (p : Proven)
-    (e : Explored) : Cmd (Option (List (String × Target))) := do
+    (e : Explored) : Cmd (Option (List (String × Target) × List (String × Target × Kind))) := do
   let c := cm.checked
   let model := cm.model
   let rm : RunModel := ⟨name, model⟩
@@ -324,8 +324,9 @@ def searchStage (cm : CheckedModel) (name dir : String) (opts : Options) (deadli
   runAll solver (opts.jobs * cubeChunk) (builds ++ searches)
   let cut ← solver.past
   let mut unfinished : Array (String × Target) := #[]
+  let mut verdicts : Array (String × Target × Kind) := #[]
   for job in jobs do
-    let common := [("service", Json.str job.service), ("target", Json.str job.target.text)]
+    let common := [("service", Json.str job.service), ("target", job.target.json)]
     let res ← match ← job.result.get with
       | none =>
         -- A target the run's deadline cut off keeps whatever file it had: no line speaks for it.
@@ -338,31 +339,37 @@ def searchStage (cm : CheckedModel) (name dir : String) (opts : Options) (deadli
     match res with
     | .reach (.found d tr) =>
       writeTrace dir job.file tr
+      verdicts := verdicts.push (job.service, job.target, .search .reached)
       printLine (.search .reached) (common ++ [("file", Json.str job.file), ("steps", Lean.toJson d)])
     -- T6b (`noModel_cubes`) at each depth up to `k`: no run of at most `k` inputs, within the bounds, shows the
     -- target at its last step.
     | .reach (.noModel k) =>
       unwriteTrace dir job.file
+      verdicts := verdicts.push (job.service, job.target, .search .unreached)
       printLine (.search .unreached) (common ++ [rm.field [("bounds", Json.arr job.scope.toArray),
         ("steps", Lean.toJson k)], ("assumes", Json.arr (Step.Assumption.ofRuns.map (Json.str ·.text)).toArray)])
     | .brk (.found d (.ok (tr, f))) =>
       writeTrace dir job.file tr
+      verdicts := verdicts.push (job.service, job.target, .search .violated)
       printLine (.search .violated) (common ++ [("file", Json.str job.file), ("steps", Lean.toJson d),
         ("outcome", (Outcome.fault f).json)])
     | .brk (.found d (.error why)) =>
       unwriteTrace dir job.file
+      verdicts := verdicts.push (job.service, job.target, .undecided .limit)
       printLine (.undecided .limit) (common ++ [("limit", Json.str s!"the run of {d} steps found {why}")])
     -- `noModel_breaks` at each depth up to `k`: no run of at most `k` inputs, within the bounds, whose steps before
     -- the last fault nowhere, breaks the target at its last step.
     | .brk (.noModel k) =>
       unwriteTrace dir job.file
+      verdicts := verdicts.push (job.service, job.target, .search .unsettled)
       printLine (.search .unsettled) (common ++ [rm.field [("bounds", Json.arr job.scope.toArray),
         ("steps", Lean.toJson k)],
         ("assumes", Json.arr #[Json.str Step.Assumption.validInputs.text, Json.str "no step before the last faults or is refused"])])
     | .reach (.undecided kind fields) | .brk (.undecided kind fields) =>
       unwriteTrace dir job.file
+      verdicts := verdicts.push (job.service, job.target, kind)
       printLine kind (rm.undecided kind (common ++ fields))
-  return some unfinished.toList
+  return some (unfinished.toList, verdicts.toList)
 
 /-- The `search` command: the prove stage, the explore stage for the targets prove left, then the search stage for the
 targets explore left. -/
@@ -370,7 +377,8 @@ def search (root dir path : String) (opts : Options) : Cmd Unit := do
   let some (cm, name, deadline) ← startRun root path opts | return
   let some p ← proveStage cm name opts deadline | return
   let some e ← exploreStage cm name dir opts deadline p true | return
-  let some u ← searchStage cm name dir opts deadline p e | return
+  let some (u, found) ← searchStage cm name dir opts deadline p e | return
+  printFinals opts p (e.verdicts ++ found) (p.unfinished ++ e.unfinished ++ u)
   finish deadline (p.unfinished ++ e.unfinished ++ u)
 
 end Tazuna.Cli

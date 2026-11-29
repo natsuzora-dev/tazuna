@@ -482,7 +482,7 @@ the service: `run_lines` holds where every order of the cascade stays within the
 def lineOf (m : RunModel) (unproved : List Target) (past : LineStep → Option (List Json)) (whole : List Json) :
     Report → Option (Kind × List (String × Json))
   | .unsat s step (some g) =>
-    let common := [("service", Json.str s), ("target", Json.str g.text), ("step", Json.str step.text), assumes step g] ++
+    let common := [("service", Json.str s), ("target", g.json), ("step", Json.str step.text), assumes step g] ++
       widenedField g
     let bounds := match g with
       | .pair .. => some whole
@@ -496,15 +496,15 @@ def lineOf (m : RunModel) (unproved : List Target) (past : LineStep → Option (
     let kind : ProveKind := match step with
       | .init => .violated
       | _ => .unproved
-    some (.prove kind, [("service", Json.str s), ("target", Json.str g.text), ("step", Json.str step.text)] ++ fields ++
+    some (.prove kind, [("service", Json.str s), ("target", g.json), ("step", Json.str step.text)] ++ fields ++
       [assumes step g] ++ widenedField g)
   | .undecided k s step g fields =>
-    some (k, m.undecided k ([("service", Json.str s)] ++ (g.map fun g => ("target", Json.str g.text)).toList ++
+    some (k, m.undecided k ([("service", Json.str s)] ++ (g.map fun g => ("target", g.json)).toList ++
       [("step", Json.str step.text)] ++ fields ++ g.toList.flatMap widenedField))
 where
   /-- A pair line's own kinds that stand for any handle or site of their type, where it has any. -/
   widenedField : Target → List (String × Json)
-    | .pair _ _ (w :: ws) => [("widened", Json.arr ((w :: ws).map (Json.str ·.text)).toArray)]
+    | .pair _ _ (w :: ws) => [("widened", Json.arr ((w :: ws).map (·.json)).toArray)]
     | _ => []
   /-- What a line's question assumes: for a step's, valid inputs (`Step.Assumption.validInputs`), which keep every
   name of a state below its counter as the question's state has them (`fault_sound`), and the invariants on the state
@@ -747,7 +747,7 @@ def proveStage (cm : CheckedModel) (name : String) (opts : Options) (deadline : 
       | none => return ← stop "a question's job never ran"
     let some (_, _, _, reach) := judged.find? (·.1 == s) | return ← stop s!"service {s} has dead questions and no scope"
     if isDead then
-      let fields := [("service", Json.str s), ("target", Json.str g.text),
+      let fields := [("service", Json.str s), ("target", (Target.behavior g).json),
         ("assumes", Json.arr (Step.Assumption.ofRuns.map (Json.str ·.text)).toArray)]
       match reach false with
       | none =>
@@ -771,11 +771,23 @@ def proveStage (cm : CheckedModel) (name : String) (opts : Options) (deadline : 
 cut-off explore search is pure and cannot be stopped, and the deadline's timer sleeps on. -/
 def finish (deadline : Option Nat) (unfinished : List (String × Target)) : Cmd Unit := do
   unless unfinished.isEmpty do
-    printLine .unfinished [("targets", Json.arr ((unfinished.map fun (s, t) => s ++ "/" ++ t.text).eraseDups.map
-      Json.str).toArray)]
+    printLine .unfinished [("targets", Json.arr (unfinished.eraseDups.map fun (s, t) =>
+      Json.mkObj [("service", Json.str s), ("target", t.json)]).toArray)]
   if deadline.isSome then
     (← IO.getStdout).flush
     IO.Process.exit (← (← read).get).code.toUInt8
+
+/-- Prints a `Target.final` line for each target a stage of the run judged: the verdict of the last stage that took it,
+`later` holding the explore and search stages' in the order they printed them, else prove's. A target `--only` kept
+only some lines of has no prove verdict, and an unfinished one gets none. -/
+def printFinals (opts : Options) (p : Proven) (later : List (String × Target × Kind))
+    (unfinished : List (String × Target)) : Cmd Unit := do
+  for (s, proveds) in p.services do
+    for pr in proveds do
+      if !opts.keeps (s ++ "/" ++ pr.target.text) || unfinished.contains (s, pr.target) then continue
+      let last := (later.filter fun (s', t, _) => s' == s && t == pr.target).getLast?.map (·.2.2)
+      if let some k := last.or pr.verdict then
+        printLine .final [("service", Json.str s), ("target", pr.target.json), ("verdict", Json.str k.name)]
 
 /-- The model the run checks in, and when its wall clock ends: none where it does not load, and the lines are printed. -/
 def startRun (root path : String) (opts : Options) : Cmd (Option (CheckedModel × String × Option Nat)) := do
@@ -786,6 +798,7 @@ def startRun (root path : String) (opts : Options) : Cmd (Option (CheckedModel �
 def prove (root path : String) (opts : Options) : Cmd Unit := do
   let some (cm, name, deadline) ← startRun root path opts | return
   let some p ← proveStage cm name opts deadline | return
+  printFinals opts p [] p.unfinished
   finish deadline p.unfinished
 
 end Tazuna.Cli

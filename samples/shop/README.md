@@ -74,10 +74,10 @@ It asks 291 questions and takes about 10 seconds.
 The six invariants hold in the initial state:
 
 ```json
-{"assumes":[],"kind":"Prove.proved","service":"payments","step":"init","target":"invariant no cancelled order keeps its money"}
+{"assumes":[],"kind":"Prove.proved","service":"payments","step":"init","target":{"rule":"no cancelled order keeps its money","tag":"invariant"}}
 ```
 
-178 lines read `Prove.withinBounds`: no input breaks the target in any state that fits the model, such as three orders and two prices in orders.
+148 lines read `Prove.withinBounds`: no input breaks the target in any state that fits the model, such as three orders and two prices in orders.
 Each line's `scope` lists those bounds.
 
 ### What prove found

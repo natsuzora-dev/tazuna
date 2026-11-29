@@ -47,15 +47,21 @@ The targets here are the invariant `every title is not empty`, the reminder's in
 The first line says that the initial records keep the invariant:
 
 ```json
-{"assumes":[],"kind":"Prove.proved","service":"todo","step":"init","target":"invariant every title is not empty"}
+{"assumes":[],"kind":"Prove.proved","service":"todo","step":"init","target":{"rule":"every title is not empty","tag":"invariant"}}
 ```
 
-The other 34 lines read `Prove.withinBounds`, and the command exits 0.
+The other 33 step lines read `Prove.withinBounds`, and the command exits 0.
 No step breaks its target while the state fits the model's slots, but a step can grow the task table past the two tasks that `creates` allows.
 Each line's `scope` names the model and lists those bounds.
 
 The response `an added task is reminded or done within an hour` reads `Prove.withinBounds` as well, at each input kind.
 Its `deadline` reads a task's `remind_at` until the reminder goes out, which `apply` writes down as `reminded`; `prove` checks each step against it, so the line holds for runs of any length within the slots.
+
+The run ends with one `Target.final` line per target, its verdict across every input kind:
+
+```json
+{"kind":"Target.final","service":"todo","target":{"response":"an added task is reminded or done within an hour","tag":"response"},"verdict":"Prove.withinBounds"}
+```
 
 ## Test the scenario
 
@@ -96,7 +102,7 @@ The search stops at `explore_depth`, six inputs:
 `explore` reaches every class of output, such as `add accepted` or `request mailer.send`, and writes one trace for each to `inputs/todo/`:
 
 ```json
-{"file":"todo/add accepted.jsonl","kind":"Explore.reached","service":"todo","steps":1,"target":"add accepted"}
+{"file":"todo/add accepted.jsonl","kind":"Explore.reached","service":"todo","steps":1,"target":{"command":"add","tag":"accepted"}}
 ```
 
 It also writes, for each pair of input kinds, a run that takes the second right after the first, to `inputs/todo/pairs/`, such as `command complete then clock firing reminder.jsonl`, so an implementation sees both orders of any two kinds.

@@ -21,41 +21,32 @@ Three stages answer it, as the TLA+ tools do: `prove` by induction from one step
 Each stage takes only the targets the stages before it left open, and each command runs the stages up to its own, as a build tool's phases do: `prove` the first, `explore` the first two, `search` all three.
 So `explore` prints what `prove` prints and then its own lines, and `search` prints what `explore` prints and then its own.
 
-`prove` settles a target with its lines where every step line reads proved, the initial state breaks it, or it is unreachable.
-It leaves a target to `explore` where it holds only within the slots, since `explore`'s states have no slots, and where a step line has a counterexample or no answer.
-Every proof of a step line starts from the initial state's invariants, so where the initial state breaks one, `prove` prints only that service's `init` lines and leaves each of its other targets to `explore`.
-`explore` ends every target it takes where it finds a run.
-Where it finds none, `search` takes the target only where `prove` left it open, not merely within the slots, since `search`'s runs stay within the slots too, and only where `search` encodes the target: a behavior target or a target a fault breaks, not a response.
-`explore` and `search` print exactly one line for each target they take.
-Only `explore` takes a pair of input kinds: `prove` asks nothing about one, and `search` encodes none, so `explore`'s line ends it.
+`prove` leaves each target in one of three states (`Leaves`):
 
-A target's last line is its verdict, its final line.
-An earlier stage's line stays as what that stage showed, and the exit code reads every line, so a target whose step line reads `Prove.unproved` keeps exit 2 unless a run breaks it.
-Each kind of final line, by the path that ends in it:
+- settled: its lines end it. A target a fault breaks or a response reads proved (every input kind's lines read proved, or no kind's step can break it, and no step can leave the slots), the initial state breaks it, or a behavior target no step shows at any depth (`Prove.unreachable`). A pair of own kinds is always settled: no later stage checks one.
+- past the slots: it holds, or no step shows it, only within the slots (`Prove.withinBounds`, `Prove.unreachableWithinBounds`). `explore`'s states have no slots; `search`'s runs stay within them.
+- open: a step line has a counterexample or no answer, `--only` left a question out, the initial state breaks another invariant so the service has no step line, or `prove` asks nothing about it (a behavior target some step may show, a pair of input kinds).
 
-| Final line | Target | Path through the stages | Exit |
+The target's kind and that state decide which stage ends it (`Target.route`):
+
+| Target | settled | past the slots | open |
 | --- | --- | --- | --- |
-| `Prove.violated` | an invariant of the service | the initial state breaks it | 1 |
-| none | a pair of own kinds | the initial state breaks an invariant, so `prove` prints no step line | 1, from the `init` line |
-| `Prove.proved` | any but a behavior target or a pair | every step line reads proved | 0 |
-| `Prove.withinBounds` | a pair | its question is unsat, or it needs none | 0 |
-| `Prove.unproved` | a pair | a step line has a counterexample | 2 |
-| `Prove.unreachable` | a behavior target | no step shows it, at any depth | 0 |
-| `Explore.violated` | a fault's, a response | `prove` did not prove it; `explore` found a run that breaks it | 1 |
-| `Explore.notViolated` | a fault's that `prove` proved within the bounds; a response that `prove` did not prove | `explore` found no run that breaks it | 0, or 2 where a step line has a counterexample |
-| `Explore.reached` | a behavior target | `prove` did not rule it out; `explore` found a run that shows it | 0 |
-| `Explore.unreached` | a behavior target that no step shows within the slots | `explore` found no run that shows it | 0 |
-| `Explore.pairReached` | a pair of input kinds | `explore` found a run that takes them in a row | 0 |
-| `Explore.pairUnseen` | a pair of input kinds | `explore` met no run that takes them in a row | 0 |
-| `Search.violated` | a fault's that `prove` left open | `explore` found no run; `search` found one within `steps` | 1 |
-| `Search.unsettled` | a fault's that `prove` left open | neither found a run | 2 |
-| `Search.reached` | a behavior target that `prove` did not rule out | `explore` found no run; `search` found one within `steps` | 0 |
-| `Search.unreached` | a behavior target that `prove` did not rule out | neither found a run | 0 |
-| `Undecided.*` | a pair; a target `search` takes | a step line, or `search`'s solver, gave no answer | 2 |
+| a target a fault breaks | `prove` | `explore` | `explore`, then `search` where `explore` finds no run |
+| a response | `prove` | `explore` | `explore` |
+| a behavior target | `prove` | `explore` | `explore`, then `search` where `explore` finds no run |
+| a pair of own kinds | `prove` | | |
+| a pair of input kinds | | | `explore` |
+
+`search` encodes no response and no pair of input kinds.
+`explore` and `search` print exactly one line for each target they take.
+A command runs the stages up to its own, so a target's final line is the last line of the last stage it runs that takes the target: under `prove` a target `explore` would take ends at its `prove` lines, and under `explore` one `search` would take ends at `explore`'s.
+An earlier stage's line stays as what that stage showed, and the exit code reads every line, so a target whose step line reads `Prove.unproved` keeps exit 2 unless a run breaks it.
+
+Each command ends with one `Target.final` line per target a stage it ran judged, naming the target and its verdict: the kind every input kind's lines come to for a `prove` verdict, else the stage's one line's kind.
+A behavior target `prove` cannot rule out and a pair of input kinds get none under `prove`; a target `--only` kept only some lines of, or the run left unfinished, gets none.
 
 `Prove.unproved` is a counterexample to induction: a state where every invariant holds and a step from it that breaks the target, which no run may reach.
 Only the initial state, or a run from it that Lean runs and `verify` replays, makes a target violated.
-No later stage checks a pair, so its `prove` lines end it.
 Where every input kind's question whether its step breaks a target is unsat, `search` asks no cube and prints `Search.unsettled` over its `steps`, as for any target it finds no run of.
 
 ## Verdicts are scoped to the model
