@@ -333,7 +333,8 @@ def varsAt {G Γ : List Ty} (pos : At) : (bs : List ((String × Ty) × Nat)) →
 /-- What elaborating one body needs: the type table, the type variables in scope, every global's signature, and the
 instances already elaborated (all a body refers to). -/
 structure Cx (T : List TypeDecl) (G : List Ty) where
-  /-- The site of the kept function written at a position of the global elaborated (`SiteId`). -/
+  /-- The name of the kept function written at a position of the global elaborated, which loading turns into its
+  `SiteId` once the global's body is elaborated. -/
   site : At → SiteId
   σ : List (String × Ty)
   sigs : List (String × Sig)

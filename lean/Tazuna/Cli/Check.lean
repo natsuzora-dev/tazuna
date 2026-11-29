@@ -91,7 +91,7 @@ def checkedOf {r : Ir.Ty} (p : Ir.Program r) (s : Ir.SpecV) (m : Option Ir.Model
       report (findings ++ callerFindings ++ modelFindings)
       return none
   else
-    invalidIr ⟨none, none, "two kept functions share a site id", none⟩
+    internal "loading named two kept functions by one site"
     return none
 
 /-- The spec `spec()` gives, with what check established of it, when the IR `j` loads and the structure breaks no

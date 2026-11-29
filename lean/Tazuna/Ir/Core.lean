@@ -200,6 +200,55 @@ inductive Clauses (G : List Ty) : List Ty → Ty → Ty → List Shape → Type
       (rest : Clauses G Γ t r sh) : Clauses G Γ t r sh
 end
 
+section
+variable {m : Type → Type} [Monad m] (f : SiteId → m SiteId) {G : List Ty}
+
+mutual
+/-- The expression with each kept function's site replaced by what `f` gives, visiting a site before the values and
+the body it holds, and the parts of a node in order. -/
+def Expr.mapSitesM {Γ : List Ty} {t : Ty} : Expr G Γ t → m (Expr G Γ t)
+  | .int n => pure (.int n)
+  | .str s => pure (.str s)
+  | .var v => pure (.var v)
+  | .global v => pure (.global v)
+  | .ctor v es => return .ctor v (← Exprs.mapSitesM es)
+  | .field l k hk e => return .field l k hk (← Expr.mapSitesM e)
+  | .index e k => return .index (← Expr.mapSitesM e) k
+  | .update e p => return .update (← Expr.mapSitesM e) (← Patch.mapSitesM p)
+  | .call g args => return .call (← Expr.mapSitesM g) (← Exprs.mapSitesM args)
+  | .lam b => return .lam (← Expr.mapSitesM b)
+  | .let_ e b => return .let_ (← Expr.mapSitesM e) (← Expr.mapSitesM b)
+  | .case e cs hc => return .case (← Expr.mapSitesM e) (← Clauses.mapSitesM cs) hc
+  | .list items => return .list (← Items.mapSitesM items)
+  | .tuple es => return .tuple (← Exprs.mapSitesM es)
+  | .bin op l r => return .bin op (← Expr.mapSitesM l) (← Expr.mapSitesM r)
+  | .not e => return .not (← Expr.mapSitesM e)
+  | .neg e => return .neg (← Expr.mapSitesM e)
+  | .prim p args h => pure (.prim p args h)
+  | .close s env hΓ ht b => do
+    let s ← f s
+    return .close s (← Exprs.mapSitesM env) hΓ ht (← Expr.mapSitesM b)
+  | .closeEffect s env hΓ hps b => do
+    let s ← f s
+    return .closeEffect s (← Exprs.mapSitesM env) hΓ hps (← Expr.mapSitesM b)
+def Exprs.mapSitesM {Γ ts : List Ty} : Exprs G Γ ts → m (Exprs G Γ ts)
+  | .nil => pure .nil
+  | .cons e es => return .cons (← Expr.mapSitesM e) (← Exprs.mapSitesM es)
+def Items.mapSitesM {Γ : List Ty} {t : Ty} : Items G Γ t → m (Items G Γ t)
+  | .nil => pure .nil
+  | .cons e es => return .cons (← Expr.mapSitesM e) (← Items.mapSitesM es)
+def Patch.mapSitesM {Γ ts : List Ty} : Patch G Γ ts → m (Patch G Γ ts)
+  | .nil => pure .nil
+  | .keep rest => return .keep (← Patch.mapSitesM rest)
+  | .set e rest => return .set (← Expr.mapSitesM e) (← Patch.mapSitesM rest)
+def Clauses.mapSitesM {Γ : List Ty} {t r : Ty} {sh : List Shape} : Clauses G Γ t r sh → m (Clauses G Γ t r sh)
+  | .nil => pure .nil
+  | .cons p body rest => return .cons p (← Expr.mapSitesM body) (← Clauses.mapSitesM rest)
+  | .guarded p g body rest => return .guarded p (← Expr.mapSitesM g) (← Expr.mapSitesM body) (← Clauses.mapSitesM rest)
+end
+
+end
+
 /-- Global definitions in dependency order: each body sees only the definitions before it. A function is a definition
 whose body is a lambda. -/
 inductive Defs : List Ty → Type

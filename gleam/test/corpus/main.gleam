@@ -26,6 +26,7 @@ pub const both = #(limits, step)
 pub const step = shapes.unit
 
 pub fn spec() -> tazuna.Spec {
+  let _ = kept_alternatives(Closed(1))
   tazuna.spec(services: [], externals: [])
 }
 
@@ -208,4 +209,18 @@ pub fn kept_fills(
     c.input + n
   }
   #(piped, used)
+}
+
+/// Each alternative elaborates the clause's body, so the kept function is
+/// written twice and each copy is a site of its own.
+pub fn kept_alternatives(e: Event) -> tazuna.Query(Int, Nil, Int, Int) {
+  case e {
+    Opened(id: n, ..) | Closed(id: n) ->
+      tazuna.query(
+        name: "q",
+        callers: [],
+        accepts: fn(_) { [] },
+        resolve: fn(c) { c.input + n },
+      )
+  }
 }
