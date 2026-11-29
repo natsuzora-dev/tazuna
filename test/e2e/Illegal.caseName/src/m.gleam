@@ -1,0 +1,72 @@
+import tazuna.{type Ctx}
+
+pub type Records {
+  Records(total: Int)
+}
+
+pub type Event {
+  Added(amount: Int)
+}
+
+pub type Caller {
+  User
+}
+
+fn apply(ctx: tazuna.ApplyCtx(Records), e: Event) -> Records {
+  let r = ctx.records
+  case e {
+    Added(n) -> Records(total: r.total + n)
+  }
+}
+
+fn add() -> tazuna.Command(Records, Event, Caller, Int, tazuna.Never) {
+  tazuna.command(
+    name: "add",
+    callers: [tazuna.Outside(User)],
+    accepts: fn(n: Int) { [#("positive", n > 0)] },
+    decide: fn(c: Ctx(Records, Int, Caller)) { Ok([Added(c.input)]) },
+    ensures: fn(c: Ctx(Records, Int, Caller), r: Records) {
+      [#("grows", r.total > c.records.total)]
+    },
+  )
+}
+
+fn counter() -> tazuna.Service {
+  tazuna.service(
+    name: "counter",
+    init: Records(total: 0),
+    apply: apply,
+    subscribes: [],
+    declares: [tazuna.declare_command(add())],
+    machines: [],
+    reactions: [],
+    invariants: fn(r: Records) {
+      [#("in range", r.total >= 0), #("In range", r.total < 100)]
+    },
+    responses: [],
+    cascade: 1,
+    scenarios: [
+      tazuna.scenario(name: "basic", steps: []),
+      tazuna.scenario(name: "Basic", steps: []),
+    ],
+  )
+}
+
+pub fn spec() -> tazuna.Spec {
+  tazuna.spec(services: [counter()], externals: [])
+}
+
+pub fn model() -> tazuna.Model {
+  tazuna.model(resource_limit: 50_000_000, scopes: [
+    tazuna.scope(
+      service: counter(),
+      creates: [],
+      others_at_most: 1,
+      steps: 5,
+      explore_depth: 0,
+      explore_states: 1,
+      waits: [],
+      values: [],
+    ),
+  ])
+}

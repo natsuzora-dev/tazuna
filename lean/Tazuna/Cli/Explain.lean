@@ -170,6 +170,7 @@ def Ir.Illegal.means : Ir.Illegal → String
   | .ruleName => docOf% Ir.Illegal.ruleName
   | .callers => docOf% Ir.Illegal.callers
   | .tagLabel => docOf% Ir.Illegal.tagLabel
+  | .caseName => docOf% Ir.Illegal.caseName
   | .initialInstances => docOf% Ir.Illegal.initialInstances
   | .model => docOf% Ir.Illegal.model
 

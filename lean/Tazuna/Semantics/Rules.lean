@@ -56,6 +56,11 @@ inductive Illegal where
   /-- A field of a custom type is labelled `tag`: on the wire a variant's name sits under the key `tag`, beside its
   fields under their labels, so a field labelled so has no place. -/
   | tagLabel
+  /-- Two names that a trace's or a snapshot's file path holds differ only by ASCII case: services and externals, a
+  service's requests, machines, responses or scenarios, one owner's rules, an external's entries, or the variants of
+  a custom type; or a name is `event`, `then` or `and` once case is folded but not as written, so it is not escaped
+  as those words are. A file system that folds case, as macOS and Windows do by default, would hold two files as one. -/
+  | caseName
   /-- A command's or query's `callers` is empty, lists `Own` while nothing in its service can send it, or lacks `Own`
   while a send names it for certain: the list says who may run the request, and every send of the service's own is in
   its source. A send whose handle check cannot pin down (a handle passed as a value, or a function that makes more
@@ -77,7 +82,7 @@ namespace Illegal
 
 def all : List Illegal :=
   [wireName, owner, unknownSource, creates, wireType, stateType, bounds, scenario, rejection, machineKey, unknownHandle,
-    handleName, tableKey, response, ruleName, tagLabel, callers, initialInstances, model]
+    handleName, tableKey, response, ruleName, tagLabel, caseName, callers, initialInstances, model]
 
 theorem mem_all (k : Illegal) : k ∈ all := by cases k <;> simp [all]
 
@@ -98,6 +103,7 @@ def name : Illegal → String
   | response => "response"
   | ruleName => "ruleName"
   | tagLabel => "tagLabel"
+  | caseName => "caseName"
   | callers => "callers"
   | initialInstances => "initialInstances"
   | model => "model"

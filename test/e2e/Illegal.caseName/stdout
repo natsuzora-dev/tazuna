@@ -1,0 +1,2 @@
+{"kind":"Illegal.caseName","message":"counter: the scenario names basic and Basic differ only by case, so a file system that folds case holds their files as one"}
+{"kind":"Illegal.caseName","message":"counter: the invariant names in range and In range differ only by case, so a file system that folds case holds their files as one"}
