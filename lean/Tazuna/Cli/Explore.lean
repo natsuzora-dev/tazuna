@@ -157,6 +157,19 @@ def unwriteTrace (dir file : String) : IO Unit := do
   let path := System.FilePath.mk dir / file
   if ← path.pathExists then IO.FS.removeFile path
 
+/-- Removes every trace under `dir`, and each directory under it that is left empty. A run with no `--only` owns its
+directory, as a build tool owns its output tree: it writes every trace its lines name, so the directory then holds
+exactly those, and no trace of a target the spec renamed or removed stays for verify to replay. -/
+def clearTraces (dir : String) : IO Unit := do
+  let root := System.FilePath.mk dir
+  unless ← root.isDir do return
+  let paths ← root.walkDir
+  for p in paths do
+    if p.extension == some "jsonl" && !(← p.isDir) then IO.FS.removeFile p
+  -- Deepest first, so a directory whose subdirectories go is empty when its turn comes.
+  for d in (← paths.filterM (·.isDir)).qsort (·.components.length > ·.components.length) do
+    if (← d.readDir).isEmpty then IO.FS.removeDir d
+
 /-- Removes the trace of a target, where it has a file. -/
 def unwriteTarget (dir service : String) (t : Target) : IO Unit := do
   if let some f := traceFile service t then unwriteTrace dir f
@@ -321,6 +334,7 @@ def exploreStage (cm : CheckedModel) (name dir : String) (opts : Options) (deadl
 def explore (root dir path : String) (opts : Options) : Cmd Unit := do
   let some (cm, name, deadline) ← startRun root path opts | return
   let some p ← proveStage cm name opts deadline | return
+  if opts.only.isNone then clearTraces dir
   let some e ← exploreStage cm name dir opts deadline p false | return
   printFinals opts p e.verdicts (p.unfinished ++ e.unfinished)
   finish deadline (p.unfinished ++ e.unfinished)

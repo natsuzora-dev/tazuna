@@ -241,7 +241,9 @@ The file's words name the target, each name in them form-encoded, and a word a n
 `traceFile_inj`: two targets never share a file, so no written trace overwrites another's.
 `reach_trace` (T6): a written trace that reaches its target reads as the spec from the initial state, so `verify` replays it as passed unless it runs out of tries, and the last step of its run shows the target.
 `break_trace`: the run of a written trace that breaks its target, in Lean, faults nowhere before its last step and faults there by a fault the target covers, and `verify` replays the trace to such a fault at its last line.
-A command that writes traces removes the file of each target it ends without a run, so the directory holds exactly the runs its lines name.
+A run with no `--only` owns its directory: it first removes every `.jsonl` file under it, so the directory then holds exactly the runs its lines name, and no trace of a target the spec renamed or removed stays for `verify` to replay.
+Keep the directory for these traces alone.
+With `--only`, a run removes the file of each target it ran and ended without a run, and leaves every other file.
 
 ## explore
 

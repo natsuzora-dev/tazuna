@@ -332,7 +332,8 @@ def searchStage (cm : CheckedModel) (name dir : String) (opts : Options) (deadli
     let common := [("service", Json.str job.service), ("target", job.target.json)]
     let res ← match ← job.result.get with
       | none =>
-        -- A target the run's deadline cut off keeps whatever file it had: no line speaks for it.
+        -- A target the run's deadline cut off has no file in a full run, and keeps whatever file it had with
+        -- `--only`: no line speaks for it.
         if cut then
           unfinished := unfinished.push (job.service, job.target)
           continue
@@ -378,6 +379,7 @@ targets explore left. -/
 def search (root dir path : String) (opts : Options) : Cmd Unit := do
   let some (cm, name, deadline) ← startRun root path opts | return
   let some p ← proveStage cm name opts deadline | return
+  if opts.only.isNone then clearTraces dir
   let some e ← exploreStage cm name dir opts deadline p true | return
   let some (u, found) ← searchStage cm name dir opts deadline p e | return
   printFinals opts p (e.verdicts ++ found) (p.unfinished ++ e.unfinished ++ u)
