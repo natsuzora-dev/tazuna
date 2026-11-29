@@ -101,7 +101,8 @@ elab "#check_tazuna_reach" : command => do
     ``Tazuna.Ir.rootUses_eq,
     -- The bound-reached condition the step scripts ask. T2 (`step_encode`) is what the verdict theorems below rest on.
     ``Tazuna.Smt.boundReached_iff,
-    -- T3: a model's values decode to a state a run reaches.
+    -- T3, completeness: every state a run reaches, within the slots, is the decoding of any model holding its values,
+    -- so an unsat question loses no reachable state. (A model's state need not be one a run reaches.)
     ``Tazuna.Smt.decode_run,
     -- The solver reads names of ids from outside as codes (an unsat answer is the script's: `Unsat.noModel`); a model's
     -- codes read back as names in the codes' order, so the names keep what `<` said and stay distinct.

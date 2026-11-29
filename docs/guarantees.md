@@ -75,7 +75,7 @@ The model gives each service a scope, and the Z3 solver gets a fixed number of s
 
 A service's `cascade`, the most internal steps one input may take, is part of what the spec means, so it stays in `service`: an input that needs more faults in every command.
 
-A verdict speaks only of states and inputs that fit the slots.
+A verdict speaks only of steps whose evaluation stays within the slots: the state, the input, and every list, bag and table the step builds on the way.
 `Prove.withinBounds`, `Prove.unreachableWithinBounds`, `Search.unreached` and `Search.unsettled` carry a `scope` that names the model and lists in `bounds` every bound a step of the service can go past; `search`'s lines also give the `steps` they searched.
 That list is the service's static scope, the same in every run.
 `Undecided.unknown` names the model and the `resourceLimit` the solver ran out of.
@@ -127,13 +127,15 @@ The right shape also includes that each machine has an instance for exactly the 
 With no such solver model, the line reads `Prove.proved` or `Prove.withinBounds`.
 With one, it reads `Prove.unproved`, and an `init` line whose initial state breaks the invariant reads `Prove.violated`.
 
-`proved_sound` (T4): where every input kind's lines about a fault read proved, no step of any run from the initial state on inputs that satisfy `validInputs` faults with it.
+`proved_sound` (T4): where every input kind's lines about a fault read proved, and every input and the initial state fit the slots, no step of any run from the initial state on inputs that satisfy `validInputs` faults with it.
+A line reads proved only where both fit; otherwise it reads `Prove.withinBounds`.
 `run_within` gives its induction over the run: each step from a state within the slots leaves a state within them, and an answer that fits no slot names no pending request of its type, so it changes nothing.
-`fault_sound` (T4): where every input kind's lines about a fault read proved or within the bounds, no step of a run from the initial state on inputs that satisfy `validInputs` faults with it, wherever the state the run reached and the input fit the slots.
+`fault_sound` (T4): where every input kind's lines about a fault read proved or within the bounds, no step of a run from the initial state on inputs that satisfy `validInputs` faults with it, wherever the step's evaluation stays within the slots (`StepFits`).
 Both proofs are by induction, so they also need the initial state's invariants to hold, which the `init` lines check: where one reads `Prove.violated`, the service prints no step line.
 `Fault.answerUnmatched` is no target, because an answer that names no request is the outside's mistake.
 
 A step line's `assumes` lists `validInputs` and the invariants the induction took as holding that this run did not prove: the unproved ones, the undecided ones, and the ones `--only` left out.
+The semantics discharges them itself: a step that breaks an invariant faults and leaves the state as it was, so every state a run reaches keeps every invariant (`run_invariants`). The list matters for an implementation that does not roll a faulting step back.
 
 `cti_sound`, for `Prove.unproved`: the state keeps the step invariant and every invariant, and the step Lean computes from it is the one the solver's terms describe.
 `step_settled`: `after` is the state the step reaches before its invariant check.
@@ -259,6 +261,7 @@ The pairs are every first kind but a query, each with every kind.
 
 The first input of a pair must be accepted and change the state.
 One that leaves the state as it was, up to the renaming that explore's keys read, is no transition, as TLA+ reads a stuttering step, so `b` after it is `b` alone.
+The key also holds which ids out lines showed and which triggers a response waits on, so an input that changes only those counts as changing the state.
 An event the service ignores never changes the state, so its pairs read `Explore.pairUnseen`.
 The second input may leave the state as it was, because a refusal or a query's answer after `a` is what the pair checks.
 Neither input may fault.
@@ -331,6 +334,7 @@ Everything between them is proved or checked.
 - glance. The converter parses each module with it. On every conversion, the converter prints the IR back as Gleam and compares what glance reads from that text with what it read from the source.
 - The Lean kernel checks every proof, and the Lean compiler builds the engine. Where compiled code uses a faster form, a root proves the two equal: `SExp.print_eq_printFast`, `Term.denote_eq_denoteFast`, `Term.beq_eq_beqFast`, and `Defs.add_eq_addFast`.
 - Lean's JSON printer and parser stand between wire values and a trace's text.
+- The reading of answers into lines. The engine prints a line's kind from its questions' answers: proved or within the bounds only where the questions the line's theorem names as hypotheses came back unsat and the service's initial state keeps its invariants. Each theorem states those hypotheses, but no theorem says the code that collects the answers checks every one before it prints, as TLAPS trusts its proof manager to send every obligation.
 - Z3. An unsat answer is trusted. A sat answer is not, because Lean decodes the solver's model and recomputes the counterexample or replays the run. The answer cache, keyed by the SHA-256 of the script in a directory per Z3 build (the SHA-256 of its executable and of the version it prints), holds answers you trust in the same way. It also keeps an unknown answer, which the resource limit and seeds written in the script decide, but never a timeout. prove first looks a question up by a key of what builds its script, as Bazel keys an action by the digests of its inputs: the SHA-256 of the engine executable, of the program the engine loaded, and which question it is. The program is the one the engine loads for the model, `spec()` beside the model function, after elaboration, written as a canonical text with names, positions and declaration order already resolved away, so it holds the model and everything the engine computes a script from, and a rename that changes no meaning keeps every key. That key never reads the script, so it trusts the engine to build the same script from the same program, as it is deterministic. Another engine, Z3 or program misses it, and the script's own key still finds every unchanged answer.
   Z3 reads each script with the name of every id from outside as an Int code, since a step only compares such names, and the script as it is where a name meets any other operation. `code_model` proves that a model of the script gives a model of what Z3 reads, so an unsat answer is the script's (`Unsat.noModel`). A sat answer's codes read back as fixed names in the same order (`nameOf_lt`).
   Where that script holds strings, Z3 first reads an abstract variant of it: every string is an Int code, each literal a variable kept in the literals' order, `str.<` is `<`, and `str.++` and `str.len` are functions Z3 may choose freely. `abs_model` proves that a model of the script gives a model of the variant, so an unsat answer to the variant is the script's too. A sat answer to the variant may come from codes that no strings realize, so it is never read. Z3 is asked the script again with the variant's model fixed, first with each code as a string in the codes' order, then with only the values that are not strings, and Lean reads that answer as any other. Where neither finds a model, the script itself answers.

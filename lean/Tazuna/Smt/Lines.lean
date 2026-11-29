@@ -3,16 +3,15 @@ import Tazuna.Smt.Verdict
 import Tazuna.Semantics.Interleave
 
 /-! T5 from the pair lines' answers, scoped to the slots, as every verdict is: where each listed pair of own kinds
-reads `Prove.proved`, or `Prove.withinBounds` and the steps it names fit, every order of a cascade ends as `settle`
+reads `Prove.withinBounds` and the steps it names fit, every order of a cascade ends as `settle`
 does, up to renaming, or both fault, for every cascade that starts with waiting own effects some value codes and every
 state of which, in any order, fits the slots (`cascade_lines`). The pair questions are asked over a free symbolic
 state, so no order of the cascade needs encoding: what each state reached in any order must meet is the questions'
 preconditions, which the states of a cascade keep (`CascadeKeeps`): names below the counter, pending requests below
 the next id and of the program's sites, waiting effects of its sites, instances in the step's form; and its waiting
 effects stay coded (`coded_preserved`), since the bound question of each effect's pair with itself makes its step fit,
-or the line's scope does. The timer lines say the same of a clock line's timers (`timers_lines`): a timer machine's
-question is asked over a free key, state, records and time, so each timer that fires in any order needs only its
-context to fit the slots. -/
+or the line's scope does. Nothing here proves that every state of the cascade fits the slots, so a pair line reads
+`Prove.withinBounds`. A clock line fires the one timer it names, so timers leave no order. -/
 
 namespace Tazuna.Smt
 

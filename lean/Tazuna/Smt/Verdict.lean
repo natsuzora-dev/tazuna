@@ -893,9 +893,9 @@ def Covered (L : Layout) (T : List TypeDecl) (P : List AnySite) (v : ServiceV) (
 /-- T4 at the states and inputs the questions cover: where the solver answers unsat to an input kind's bound
 question and to its questions about the targets the fault `f` falls under, no step of a run from an initial state
 whose invariants hold, at a state whose names are below its counter, faults with `f` at a state and input those
-questions cover. The proved invariants are assumed of
-the state before each step, which is sound because every state such a run reaches has them (`run_invariants`: a step
-that breaks one leaves the state it began with). -/
+questions cover. The questions assume every invariant, proved or not, of the state before each step, which is sound
+because every state such a run reaches has them (`run_invariants`: a step that breaks one leaves the state it began
+with). -/
 theorem verdict_covered {P : List AnySite} {E : List AnyEffectSite} (chk : Checked P E T v) (senv : StepEnv L (shapes v))
     (f : Fault) (hf : f ≠ .answerUnmatched) (hinit : Step.invariants (Step.State.init v) = [])
     (inp : SymInput v (shapes v) senv.nT) {gs : List Target} {qs : List (Question v (shapes v) senv.nT)}

@@ -51,7 +51,7 @@ inductive Tazuna.ProveKind : Type
   | unreachable
   /-- As `unreachable`, but only within the slots: a step can go past them, or an input or the initial state does not
   fit them, and the line names those bounds. No run on valid inputs that faults nowhere shows the class while its
-  states and inputs fit them; a run past them may, so raising a bound the line names can make the target reachable. -/
+  steps' evaluation stays within them; a run past them may, so raising a bound the line names can make the target reachable. -/
   | unreachableWithinBounds
 deriving DecidableEq
 
