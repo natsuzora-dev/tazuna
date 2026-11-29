@@ -3931,11 +3931,12 @@ def genGoalCheck (solver : Solver) : IO Bool := do
       | a, _ => ok ← fail s!"{reprStr g} at depth {d}: {repr a}, want sat {want}"
   return ok
 
-/-! A response's step question (`respStep`), per input kind, on `stamp`: its records are the instant of the last
-event, which is that many ms after the time it was applied, and none at first. "After any event, the same event within
-5" is answered by its trigger, so the `stamp` question is unsat. "After any event, 99 within 5" with no deadline opens
-its trigger with none in time: sat at `stamp`. A deadline the records keep, with no trigger: `stamp` moves it and a
-clock line passes it, so both questions are sat; with `instances` fitting asked first. -/
+/-! A response's questions (`respQuestions`), per input kind, on `stamp`: its records are the instant of the last
+event, which is that many ms after the time it was applied, and none at first. Every function fits, so each bound
+question is unsat. "After any event, the same event within 5" is answered by its trigger, so the `stamp` target
+question is unsat. "After any event, 99 within 5" with no deadline opens its trigger with none in time: sat at
+`stamp`. A deadline the records keep, with no trigger: `stamp` moves it and a clock line passes it, so both target
+questions are sat; with `instances` fitting asked first. Each model breaks a part in Lean (`resp_cti`). -/
 
 abbrev stampT : Ty := Ty.option instT
 
@@ -3982,16 +3983,21 @@ def respStepCheck (solver : Solver) : IO Bool := do
     let b := stateWidth v
     for (inp, want) in [(SymInput.command ⟨0, by decide⟩ (.var b) (.var (b + 1)), wantAdd),
         (SymInput.clock (.var b) none, wantClock)] do
-      match stepAsk L prelude P v senv inp >>= fun a => respStep L resp inp a with
+      match stepAsk L prelude P v senv inp >>= fun a => respQuestions L resp inp a with
       | .error r => ok ← fail s!"{name}: {repr r}"
-      | .ok q =>
-        match ← solver.run q.script, want with
+      | .ok (bq, tq) =>
+        match ← solver.run bq.script with
+        | .unsat => pure ()
+        | a => ok ← fail s!"{name}, {inp.command?}: bound question {repr a}, want unsat"
+        match ← solver.run tq.script, want with
         | .unsat, false => pure ()
         | .sat vs, true =>
           let M := modelOf vs
           match (SymState.vars (v := v) 0).decode M L prelude (shapes v), inp.decode M L rfl,
               decodeV L .int (M.vars (trigVar inp)) with
-          | some _, some _, some _ => pure ()
+          | some s, some x, some tr =>
+            if (respBreaks prelude resp s x (Ty.down _ rfl tr)).isEmpty then
+              ok ← fail s!"{name}, {inp.command?}: the model breaks no part of the response"
           | _, _, _ => ok ← fail s!"{name}: the model does not decode"
         | a, _ => ok ← fail s!"{name}, {inp.command?}: {repr a}, want sat {want}"
   return ok

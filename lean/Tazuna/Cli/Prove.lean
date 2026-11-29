@@ -12,8 +12,9 @@ import Tazuna.Smt.VerdictOf
 import Tazuna.Semantics.FaultCover
 
 /-! The `prove` command: for each target of each service, the base case by evaluating the initial state and one
-question per input kind for the step, one line per question. A response is a target too: its question per input kind
-(`respStep`) asks whether the step breaks one of the three facts the induction over steps rests on. -/
+question per input kind for the step, one line per question. A response is a target too: its target question per input
+kind (`respQuestions`) asks whether the step breaks one of the three facts the induction over steps rests on, and its
+bound question whether the response's functions can miss their slots there. -/
 
 namespace Tazuna.Cli
 
@@ -96,6 +97,9 @@ inductive Report where
   | violated (service : String) (step : LineStep) (target : Target) (fields : List (String × Json))
   /-- A state of the right shape whose step of the kind leaves the slots. -/
   | boundReached (service : String) (step : LineStep)
+  /-- Whether a state of the right shape has a step of the kind that makes the functions of the response `target`
+  miss their slots, as its bound question answered. -/
+  | respBound (service : String) (step : LineStep) (target : Target) (reached : Bool)
   /-- No verdict: the solver's, or a refusal of the encoding. -/
   | undecided (kind : Kind) (service : String) (step : LineStep) (target : Option Target) (fields : List (String × Json))
 
@@ -213,34 +217,25 @@ def boundReport (service : String) (step : LineStep) : Smt.Answer → Except Str
   | .unknown why => .ok (.undecided (.undecided .unknown) service step none [("why", Json.str why)])
   | .timeout ms => .ok (.undecided (.undecided .timeout) service step none [("why", Json.str (timeoutWhy ms))])
 
-/-- The first part a response's question asks about, as its line names it. -/
-def respOpens : String := "a trigger has no deadline within its time"
+/-- A part of a response a step breaks, as its line names it. -/
+def _root_.Tazuna.Smt.RespPart.text : RespPart → String
+  | .opensLate => "a trigger has no deadline within its time"
+  | .movesLater => "an open deadline goes or moves later without its answer"
+  | .passes => "a clock line passes an open deadline"
 
-/-- What the step from `s` on `x` breaks of the response for the trigger `tr`, recomputed in Lean: the names of the
-three parts its question asks about. -/
-def respBroken (resp : ResponseV v.records v.event) (s : State v) (x : Input v) (tr : v.event.den0) : List String :=
-  let r := step c.T v s x
-  let late := r.events.any fun ev => resp.opens ev && !resp.answers ev r.moment &&
-    match resp.deadlineAt r.state.records ev with
-    | some d => decide (d > r.state.now + (resp.withinNat : Int))
-    | none => true
-  let moved := match resp.deadlineAt s.records tr with
-    | some d => !resp.answers tr r.moment && match resp.deadlineAt r.state.records tr with
-      | some d' => decide (d' > d)
-      | none => true
-    | none => false
-  let past := match x, resp.deadlineAt s.records tr with
-    | .clock time _, some d => !decide (Step.Stays s.now time d)
-    | _, _ => false
-  (if late then [respOpens] else []) ++
-    (if moved then ["an open deadline goes or moves later without its answer"] else []) ++
-    (if past then ["a clock line passes an open deadline"] else [])
+/-- The report of a response bound question's answer: whether a step of the kind can make the response's functions
+miss their slots. -/
+def respBoundReport (service : String) (step : LineStep) (g : Target) : Smt.Answer → Except String Report
+  | .unsat => .ok (.respBound service step g false)
+  | .sat _ => .ok (.respBound service step g true)
+  | .unknown why => .ok (.undecided (.undecided .unknown) service step (some g) [("why", Json.str why)])
+  | .timeout ms => .ok (.undecided (.undecided .timeout) service step (some g) [("why", Json.str (timeoutWhy ms))])
 
 -- A step that does not reach its end shows no state after it; out lines without a wire form show as none.
 set_option linter.tazuna.silentDefault false in
-/-- The report of a response's step question (`respStep`): a model is a state, an input and a trigger whose step
-breaks the response, recomputed in Lean (`respBroken`). No theorem yet says that Lean finds a part broken at every
-model, so a model where it finds none is undecided. -/
+/-- The report of a response's target question (`respQuestions`): a model is a state, an input and a trigger whose step
+breaks the response, recomputed in Lean (`respBreaks`). Every model breaks a part (`resp_cti`), so a model that breaks
+none is an engine bug. -/
 def respReport (L : Layout) (senv : StepEnv L (shapes v)) (hc : v.caller.isData = true)
     (resp : ResponseV v.records v.event) (here : LineStep) (inp : SymInput v (shapes v) senv.nT) (a : Smt.Answer) :
     Except String Report :=
@@ -271,13 +266,14 @@ def respReport (L : Layout) (senv : StepEnv L (shapes v)) (hc : v.caller.isData 
           ("outcome", r.outcome.json),
           ("out", Json.arr ((outs.getD []).map (·.toWire.toJson)).toArray)], ("trigger", trw.toJson))
       let (fields, trigger) : List (String × Json) × (String × Json) := shown.run' {}
-      match respBroken c v resp s x tr with
-      | [] => .ok (.undecided (.undecided .limit) v.name here (some g)
-          (fields ++ [trigger, ("limit", Json.str "Lean finds no part of the response broken at the solver's model")]))
+      match respBreaks c.T resp s x tr with
+      -- Unreachable while the solver answers as SMT-LIB says (`resp_cti`).
+      | [] => .error s!"a model of {name} breaks no part of the response"
       | bs =>
         -- The trigger is the waiting one the second and third parts read; the first part's trigger is in `out`.
-        let shownTrigger := if bs == [respOpens] then [] else [trigger]
-        .ok (.violated v.name here g (fields ++ shownTrigger ++ [("violated", Json.arr (bs.map Json.str).toArray)]))
+        let shownTrigger := if bs == [.opensLate] then [] else [trigger]
+        .ok (.violated v.name here g (fields ++ shownTrigger ++
+          [("violated", Json.arr (bs.map (Json.str ·.text)).toArray)]))
     | _, _, _ => .error s!"a model of {name} does not decode"
 
 /-- An own kind's digest: SHA-256 of what identifies it, its request, types and `on_answer` site. -/
@@ -418,15 +414,17 @@ def serviceItems (sv : CheckedService c) (only : String → Bool) : Except Strin
       | some acc, .ok ⟨a, _⟩ =>
         some (acc.map fun (g, qs) => (g, qs ++ [(inp.place, Thunk.mk fun _ => showsAsk L c.T rules g c.P a inp)]))
       | _, _ => none
-    -- Each response's question about the kind (`respStep`); where the kind's questions are refused, its line is.
+    -- Each response's questions about the kind (`respQuestions`); where the kind's questions are refused, its line is.
     if let .ok ⟨a, _⟩ := asked then
       for ⟨resp, hr⟩ in v.responses.attach do
         let g := Target.response resp.name
         if only (v.name ++ "/" ++ g.text ++ "/" ++ inp.text) then
-          match Sound.get (respStep L resp inp a) (respStep_ofService c sv.mem hr inp a) with
-          | .ok ⟨q, _⟩ =>
-            items := items ++ [.ask v.name (some g) ⟨["response", v.name, g.text, inp.place], q.script, L.ids,
-              respReport c v L senv sv.callerData resp step inp⟩]
+          match Sound.get (respQuestions L resp inp a) (respQuestions_ofService c sv.mem hr inp a) with
+          | .ok ⟨(bq, tq), _⟩ =>
+            items := items ++ [.ask v.name (some g) ⟨["bound", v.name, g.text, inp.place], bq.script, L.ids,
+                respBoundReport v.name step g⟩,
+              .ask v.name (some g) ⟨["response", v.name, g.text, inp.place], tq.script, L.ids,
+                respReport c v L senv sv.callerData resp step inp⟩]
           | .error r => items := items ++ (← refusedItems c v step (some g) r)
         else items := items ++ [.skipped v.name step g]
     match Sound.get (questions L c.T c.P v senv inp) (questions_ofService sv.mem c.T senv inp hinp) with
@@ -501,29 +499,31 @@ end
 
 
 def Report.service : Report → String
-  | .unsat s .. | .violated s .. | .boundReached s .. | .undecided _ s .. => s
+  | .unsat s .. | .violated s .. | .boundReached s .. | .respBound s .. | .undecided _ s .. => s
 
 def targetOf : Report → Option Target
   | .unsat _ _ g | .undecided _ _ _ g _ => g
   | .violated _ _ g _ => some g
-  | .boundReached .. => none
+  | .boundReached .. | .respBound .. => none
 
 /-- The line of a report, given the service's targets not proved, the bounds each of its input kinds' step can go
-past (none: the bound question was unsat) and every bound of the service. A bound question prints no line of its own:
-it decides whether its kind's target lines say proved or within the bounds. A commute line says within every bound of
-the service: `run_lines` holds where every order of the cascade stays within the slots, which no question proves. -/
+past (none: the bound question was unsat), every bound of the service, and the responses a bound question of which
+did not read unsat. A bound question prints no line of its own: it decides whether its kind's target lines say proved
+or within the bounds, and a response's whether its lines do. A commute line says within every bound of the service:
+`run_lines` holds where every order of the cascade stays within the slots, which no question proves. -/
 def lineOf (m : RunModel) (unproved : List Target) (past : LineStep → Option (List Json)) (whole : List Json)
-    (widened : List (Target × List OwnName)) : Report → Option (Kind × List (String × Json))
+    (respLeft : Target → Bool) (widened : List (Target × List OwnName)) : Report → Option (Kind × List (String × Json))
   | .unsat s step (some g) =>
     let common := [("service", Json.str s), ("target", g.json), ("step", Json.str step.text), assumes step g] ++
       widenedField g
     let bounds := match g with
       | .commute .. => some whole
+      | .response _ => if respLeft g then some whole else past step
       | _ => past step
     some <| match bounds with
       | none => (.prove .proved, common)
       | some bs => (.prove .withinBounds, common ++ [m.field [("bounds", Json.arr bs.toArray)]])
-  | .unsat _ _ none | .boundReached .. => none
+  | .unsat _ _ none | .boundReached .. | .respBound .. => none
   | .violated s step g fields =>
     -- The initial state is the one state known to be reached; any other is a counterexample to induction.
     let kind : ProveKind := match step with
@@ -617,6 +617,7 @@ structure Proven where
 def Report.status : Report → Status
   | .unsat .. => .unsat
   | .violated .. | .boundReached .. => .sat
+  | .respBound _ _ _ reached => if reached then .sat else .unsat
   | .undecided .. => .undecided
 
 /-- The prove stage: its lines, and what they leave of each target. -/
@@ -687,7 +688,8 @@ def proveStage (cm : CheckedModel) (name : String) (opts : Options) (deadline : 
       | some (.error m) => return ← stop m
       | none => return ← stop "a question's job never ran"
   if let some (s, step) := reports.findSome? (fun r => match r with
-      | .boundReached s step => if (scopes.find? (·.1 == s)).any (·.2.2.scope.isEmpty) then some (s, step) else none
+      | .boundReached s step | .respBound s step _ true =>
+        if (scopes.find? (·.1 == s)).any (·.2.2.scope.isEmpty) then some (s, step) else none
       | _ => none) then
     return ← stop s!"service {s}, {step.text}: a step left the slots of a layout with no collection"
   let mut judged : List (String × ServiceItems × List Proved × (Bool → Option (List Json))) := []
@@ -718,7 +720,7 @@ def proveStage (cm : CheckedModel) (name : String) (opts : Options) (deadline : 
         let about := (rs.filterMap fun r => match targetOf r with
             | some (.fault g) => match r with
               | .unsat _ st _ | .violated _ st _ _ | .undecided _ _ st _ _ => if here st then some (g, r.status) else none
-              | .boundReached .. => none
+              | .boundReached .. | .respBound .. => none
             | _ => none) ++
           skips.filterMap fun (st, t) => match t with
             | .fault g => if here st then some (g, .skipped) else none
@@ -729,6 +731,11 @@ def proveStage (cm : CheckedModel) (name : String) (opts : Options) (deadline : 
       | .undecided k _ st t _ => if about t || (t.isNone && st.index?.any sc.refused.contains) then some k else none
       | _ => none
     let lines (t : Target) := rs.filter (targetOf · == some t)
+    -- A response bound question with a model or no answer leaves the response's lines within the bounds.
+    let respLeft (t : Target) : Bool := rs.any fun
+      | .respBound _ _ t' reached => reached && t' == t
+      | .undecided _ _ _ (some t') _ => t' == t
+      | _ => false
     let skippedAny (t : Target) := skips.any (·.2 == t)
     let verdict (t : Target) : Leaves × Option Kind :=
       match t with
@@ -748,7 +755,7 @@ def proveStage (cm : CheckedModel) (name : String) (opts : Options) (deadline : 
         else if (lines t).any (·.status == .sat) then (.open, some (.prove .unproved))
         else if !sc.refused.isEmpty || (lines t).any (·.status == .undecided) then
           (.open, firstUndecided (· == some t))
-        else match reach false with
+        else match reach (respLeft t) with
           | none => (.settled, some (.prove .proved))
           | some _ => (.pastSlots, some (.prove .withinBounds))
       | .commute .. =>
@@ -764,7 +771,7 @@ def proveStage (cm : CheckedModel) (name : String) (opts : Options) (deadline : 
       | some (.prove .proved) | some (.prove .withinBounds) => false
       | _ => true).map (·.target)
     for r in rs do
-      if let some (kind, fields) := lineOf rm unproved past sc.scope sc.widened r then printLine kind fields
+      if let some (kind, fields) := lineOf rm unproved past sc.scope respLeft sc.widened r then printLine kind fields
     judged := judged ++ [(s, sc, proveds, reach)]
   -- A dead target is a fact, not a verdict: only where every kind's question is unsat (`unshown_sound` at any depth,
   -- else `unshown_within`); a model or no answer says nothing, and stops its family's questions.

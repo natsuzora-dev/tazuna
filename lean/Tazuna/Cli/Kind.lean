@@ -32,7 +32,8 @@ inductive Tazuna.ProveKind : Type
   /-- No step of the input kind from a state of the right shape breaks the target while its evaluation stays within
   the slots, but such a step can go past them: the line names every bound a step of the service can go past (its
   tables, bags and list types, and its pending requests where it sends any), the same for every run. For a response,
-  the same of every run whose steps' evaluation stays within the slots. For a commute target, the two orders end
+  the same of every run whose steps' evaluation, the response's functions' included, stays within the slots. For a
+  commute target, the two orders end
   alike wherever every order of the cascade stays within the slots, which no theorem yet shows, so a commute line
   names every bound of the service and never reads proved. -/
   | withinBounds
@@ -119,8 +120,8 @@ inductive Tazuna.UndecidedKind : Type
   /-- The solver ran past the wall-clock safety net before its resource limit stopped it: a solver fault, and the one
   line whose verdict may depend on the machine. -/
   | timeout
-  /-- The spec uses what the encoding has no terms for, or a response question's model breaks nothing when Lean reruns
-  its step, or verify ran out of tries to bind the trace's names to the spec's ids. -/
+  /-- The spec uses what the encoding has no terms for, or verify ran out of tries to bind the trace's names to the
+  spec's ids. -/
   | limit
 deriving DecidableEq
 

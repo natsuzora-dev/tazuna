@@ -64,7 +64,7 @@ def trigger : Field := ⟨"trigger", "for a response, the waiting trigger whose 
 def written : Field := ⟨"file", "the trace file written, under the directory given"⟩
 def why : Field := ⟨"why", "what the solver said"⟩
 def depth : Field := ⟨"depth", "the number of inputs of the run searched when the solver gave up"⟩
-def limit : Field := ⟨"limit", "why there is no verdict: a construct the encoding has no terms for, a response model in which Lean finds nothing broken, or verify running out of tries"⟩
+def limit : Field := ⟨"limit", "why there is no verdict: a construct the encoding has no terms for, or verify running out of tries"⟩
 def name : Field := ⟨"name", "the kind explained"⟩
 def means : Field := ⟨"means", "what a line of the kind means"⟩
 def exit : Field := ⟨"exit", "the exit code a line of the kind gives; a command exits with its worst line's"⟩
@@ -115,7 +115,7 @@ def InternalKind.explanation : InternalKind → Explanation
   | .convert => ⟨docOf% InternalKind.convert, .notAVerdict, [file, line, col, message]⟩
   | .engine => ⟨docOf% InternalKind.engine,
     .theorems [`Tazuna.Smt.questions_decode, `Tazuna.Smt.commute_decode, `Tazuna.Smt.resp_decode,
-      `Tazuna.Smt.search_sound], [message]⟩
+      `Tazuna.Smt.resp_cti, `Tazuna.Smt.search_sound], [message]⟩
 
 def UsageKind.explanation : UsageKind → Explanation
   | .arguments => ⟨docOf% UsageKind.arguments, .notAVerdict, [message]⟩
@@ -206,7 +206,7 @@ def ProveKind.explanation : ProveKind → Explanation
       starts",
     questionFields ++ [fromField, state, Field.violated, assumes]⟩
   | .unproved => ⟨docOf% ProveKind.unproved,
-    .theorems [`Tazuna.Smt.cti_sound, `Tazuna.Ir.step_settled, `Tazuna.Smt.commute_violates],
+    .theorems [`Tazuna.Smt.cti_sound, `Tazuna.Ir.step_settled, `Tazuna.Smt.resp_cti, `Tazuna.Smt.commute_violates],
     questionFields ++ [fromField, state, input, after, outcome, out, first, second,
       firstThenSecond, secondThenFirst, trigger, Field.violated, assumes, widened]⟩
   | .unreachable => ⟨docOf% ProveKind.unreachable, .theorems [`Tazuna.Smt.unshown_sound], [service, target, assumes]⟩
@@ -246,7 +246,7 @@ def UndecidedKind.explanation : UndecidedKind → Explanation
   | .unknown => ⟨docOf% UndecidedKind.unknown, .notAVerdict, questionFields ++ [depth, why, scope]⟩
   | .timeout => ⟨docOf% UndecidedKind.timeout, .notAVerdict, questionFields ++ [depth, why]⟩
   | .limit => ⟨docOf% UndecidedKind.limit, .theorems [`Tazuna.Trace.replay_iff],
-    questionFields ++ [trace, line, Field.limit, fromField, state, input, after, outcome, out, trigger]⟩
+    questionFields ++ [trace, line, Field.limit]⟩
 
 namespace Kind
 

@@ -205,8 +205,9 @@ A response states "after each event `trigger` satisfying `after`, an event satis
 Its `deadline` reads the deadline the records keep for a trigger while it waits for its answer, and none once it waits no more.
 `prove` proves a response by induction over steps, as Lamport's "Real Time is Really Simple" (2005, sec 3.3) proves a bounded response from an invariant on a deadline variable.
 
-A response is a target, with one line per input kind.
-The line asks the solver for a state of the right shape where every invariant holds, an input, and a trigger value, whose step does one of three things:
+A response is a target, with one line per input kind and two questions per line.
+The bound question asks the solver for a state of the right shape where every invariant holds, an input, and a trigger value, whose step makes one of the response's functions miss its slots.
+The target question asks for such a state, input and trigger, with the response's functions within their slots, whose step does one of three things:
 
 1. The step applies a trigger, no event of the same step answers it, and after the step its deadline is missing or later than the step's time plus `within`.
 2. The trigger had the deadline `d` before the step, no event of the step answers it, and after the step its deadline is missing or later than `d`. This part is asked only where every machine's `instances` fits the slots at the records, so the instance shape holds in full.
@@ -214,9 +215,9 @@ The line asks the solver for a state of the right shape where every invariant ho
 
 A response is judged per step, so a `then` event in the same step as its trigger counts.
 
-- `Prove.proved`: `response_holds` (T7): where every kind's line and bound question is unsat, and every input and the initial state fit the slots, no run from the initial state on inputs that satisfy `validInputs`, with timely clock lines, violates the response, at any length.
-- `Prove.withinBounds`: `response_scoped` (T7): where every kind's line is unsat, the same of every run whose steps stay within the slots.
-- `Prove.unproved`: the step breaks one of the three parts, recomputed in Lean from the solver model's state, input and trigger. Like a step line's counterexample, it comes from a state of the right shape, which no run may reach; another invariant can rule it out (a machine invariant may read `now`). `search` looks for no run for it, and `explore` watches it on concrete runs: a reachable state that breaks a part violates the response only once a later step passes the trigger's time plus `within` unanswered.
+- `Prove.proved`: `response_holds` (T7): where every kind's target question, response bound question and step bound question is unsat, and every input and the initial state fit the slots, no run from the initial state on inputs that satisfy `validInputs`, with timely clock lines, violates the response, at any length.
+- `Prove.withinBounds`: `response_scoped` (T7): where every kind's target question is unsat, the same of every run whose steps stay within the slots, the response's functions included.
+- `Prove.unproved`: the step breaks one of the three parts, recomputed in Lean from the solver model's state, input and trigger; every model of the target question breaks one (`resp_cti`). Like a step line's counterexample, it comes from a state of the right shape, which no run may reach; another invariant can rule it out (a machine invariant may read `now`). `search` looks for no run for it, and `explore` watches it on concrete runs: a reachable state that breaks a part violates the response only once a later step passes the trigger's time plus `within` unanswered.
 
 `not_violated` (`Semantics/Response.lean`) turns the three facts into the run's: after the trigger's step its deadline is at most its time plus `within`; each later step that does not answer keeps the deadline no later; and time moves only on clock lines, which pass no waiting deadline.
 A step within the slots ends with every machine's `instances` fitting at the records it leaves (the bound question asks it), so parts 2 and 3 hold at every step after the trigger's.
@@ -368,7 +369,6 @@ Everything between them is proved or checked.
 <!-- Kinds no theorem backs yet: generated from lean/Tazuna/Cli/Explain.lean by `lake exe gen-dsl --write ..` in lean/. -->
 <!-- End of the generated kinds. -->
 - No theorem yet says that a commute question's counterexample is one whose orders Lean finds different as the question compares them. Where Lean finds them the same, the engine reports a bug.
-- No theorem yet says that a response question's model breaks one of the three parts in Lean. Where Lean, rerunning the step from the model's state, input and trigger, finds none broken, the line reads `Undecided.limit`, and which of that and `Prove.unproved` a response line reads can depend on the model Z3 returns.
 - No theorem yet shows that the clock lines `explore` tries stand for the others. The regions argument covers the due timers of one clock line; a later time can depend on the time a clock line picked, through `now` plus a wait or a timer set from `now`. So `explore`'s lines speak only of runs whose clock lines go to the times it tries.
 - No theorem yet shows that one new outside id per input stands for every id the state does not hold. An input with two id fields never carries two different such ids, so `explore` tries no input that names two outside ids no step has seen.
 - The `bounds` list in `scope` over-states lists. A list type no value from outside or kept value holds appears with its longest literal, though only literals build it, so it cannot grow.

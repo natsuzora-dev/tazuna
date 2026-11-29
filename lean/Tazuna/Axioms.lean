@@ -127,7 +127,7 @@ elab "#check_tazuna_reach" : command => do
     ``Tazuna.Ir.Erl.cmp_eq_cmpFast,
     -- The service's layout, derived from its program: every create fits its table's slots. (The commands read every
     -- script builder through `Sound.get` with its no-gap theorem, so those are the commands' own: `unrollBase_ofService`,
-    -- `questions_ofService`, `commuteQuestions_ofService`, `respStep_ofService`.)
+    -- `questions_ofService`, `commuteQuestions_ofService`, `respQuestions_ofService`.)
     ``Tazuna.Smt.atMost_le_count,
     -- In a checked service's layout, a state within the slots embeds, so a script without a model has no state within
     -- the bounds.
@@ -161,6 +161,9 @@ elab "#check_tazuna_reach" : command => do
     -- reads within the bounds. A clock line fires the one timer it names, so timers leave no order. Its chain: `cascade_lines` (Smt/Lines), `Step.cascade_agrees` (Semantics),
     -- `Diamond.runs_agree` (Semantics/Diamond).
     ``Tazuna.Smt.run_lines,
+    -- A response line's counterexample is honest: a model of its target question decodes to a state, an input and a
+    -- trigger whose step in Lean breaks a part of the response, so prove's "breaks no part" error is unreachable.
+    ``Tazuna.Smt.resp_cti,
     -- A commute line's counterexample is honest, and so is explore's: the two effects do not commute. Its orders show a
     -- disabling, a fault in one order only, or different ends under both renamings of the two effects' counters, with
     -- the wire ids they sent compared without their numbers, which meet wherever `Same` relates them (`same_meets`).
@@ -226,12 +229,12 @@ elab "#check_tazuna_reach" : command => do
     -- run of that many valid inputs within the slots whose steps before the last fault nowhere faults at its last step
     -- by a fault the target covers (`breakOne_covers`: the break step of such a run holds its assertions).
     ``Tazuna.Smt.noModel_breaks,
-    -- T7, a response by induction over steps (Lamport sec 3.3): where every input kind's response question is unsat, no
-    -- run on valid inputs with timely clock lines whose steps stay within the slots violates it (Prove.withinBounds);
-    -- where every bound question is unsat too and every input and the initial state fit, no such run at all, at any
-    -- length (Prove.proved). The question asks whether a step opens a trigger with no deadline in time, lets a waiting
-    -- deadline go or move later without its answer, or is a timely clock line moving time past one; `not_violated` turns
-    -- those one-step facts into the run's.
+    -- T7, a response by induction over steps (Lamport sec 3.3): where every input kind's response target question is
+    -- unsat, no run on valid inputs with timely clock lines whose steps stay within the slots, the response's functions
+    -- included, violates it (Prove.withinBounds); where every bound question and response bound question is unsat too
+    -- and every input and the initial state fit, no such run at all, at any length (Prove.proved). The target question
+    -- asks whether a step opens a trigger with no deadline in time, lets a waiting deadline go or move later without its
+    -- answer, or is a timely clock line moving time past one; `not_violated` turns those one-step facts into the run's.
     ``Tazuna.Smt.response_scoped, ``Tazuna.Smt.response_holds,
     -- Check's wireType rule reads every wire type, so a user's spec never fails `Checked.wire`: a function on the wire
     -- is Illegal.wireType, and only a loader bug is left to break it (exit 4).
