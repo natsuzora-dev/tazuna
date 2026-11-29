@@ -99,6 +99,9 @@ The search stops at `explore_depth`, six inputs:
 {"file":"todo/add accepted.jsonl","kind":"Explore.reached","service":"todo","steps":1,"target":"add accepted"}
 ```
 
+It also writes, for each pair of input kinds, a run that takes the second right after the first, to `inputs/todo/pairs/`, such as `command complete then clock firing reminder.jsonl`, so an implementation sees both orders of any two kinds.
+All 42 pairs read `Explore.pairReached`.
+
 `remind` lists only `tazuna.Own` in `callers`, so only the service itself runs it, through the `reminder` machine.
 Its one target, `remind invalid callers`, is an outside request that the implementation must refuse.
 
@@ -111,7 +114,7 @@ Here no target is left for it, so `search` prints no `Search` line.
 ## Verify an implementation's log
 
 `web/todo.mjs` is the service as an implementation writes it, with its own names for tasks (`task-1`) and mail requests (`mail-1`).
-`web/replay.mjs` reads the `in` lines of each trace in a directory, feeds them to the implementation, and writes the implementation's own trace.
+`web/replay.mjs` reads the `in` lines of each trace under a directory, feeds them to the implementation, and writes the implementation's own trace.
 
 1. Replay the inputs and the snapshot:
 
@@ -136,7 +139,7 @@ The trace keeps the implementation's names, as [Traces](../../docs/concepts.md#t
 The replay script maps names the other way, because an input `search` wrote refers to tasks and requests by the spec's names.
 
 To see a failure, change `state.dueAt <= now` to `state.dueAt < now` in `web/todo.mjs`, which fires the reminder only after its deadline, and run both steps again.
-Three traces fail, because the clock line that fires the reminder is at its deadline exactly:
+33 traces fail, most of them pair traces, because the clock line that fires the reminder is at its deadline exactly:
 
 ```json
 {"actual":[],"expected":["{\"out\":\"event\",\"time\":3600000,\"value\":{\"tag\":\"ReminderDue\",\"task\":\"task-2\",\"title\":\"Call the bank\"}}","{\"external\":\"mailer\",\"id\":\"?0\",\"input\":{\"subject\":\"Call the bank\",\"tag\":\"Mail\"},\"name\":\"send\",\"out\":\"request\",\"time\":3600000}"],"kind":"Verify.differs","line":16,"trace":"traces/remind the open task.jsonl"}

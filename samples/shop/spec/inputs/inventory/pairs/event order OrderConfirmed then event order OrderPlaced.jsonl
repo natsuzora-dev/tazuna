@@ -1,0 +1,9 @@
+{"service":"inventory","trace":1}
+{"in":"event","name":"order","source":"orders","time":0,"value":{"lines":[],"order":"0","tag":"OrderPlaced"}}
+{"out":"event","time":0,"value":{"news":{"lines":[],"order":"0","tag":"OrderPlaced"},"tag":"OrderNews"}}
+{"out":"event","time":0,"value":{"lines":[],"order":"0","tag":"Held"}}
+{"in":"event","name":"order","source":"orders","time":0,"value":{"order":"0","tag":"OrderConfirmed"}}
+{"out":"event","time":0,"value":{"news":{"order":"0","tag":"OrderConfirmed"},"tag":"OrderNews"}}
+{"in":"event","name":"order","source":"orders","time":0,"value":{"lines":[],"order":"0","tag":"OrderPlaced"}}
+{"out":"event","time":0,"value":{"news":{"lines":[],"order":"0","tag":"OrderPlaced"},"tag":"OrderNews"}}
+{"out":"event","time":0,"value":{"lines":[],"order":"0","tag":"Held"}}

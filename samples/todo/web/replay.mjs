@@ -1,9 +1,9 @@
-// Feeds the in lines of each trace in a directory (search's inputs or a scenario's snapshot) to the implementation
+// Feeds the in lines of each trace under a directory (search's inputs or a scenario's snapshot) to the implementation
 // and writes the implementation's own trace of the run to another directory, for `verify`.
 // Usage: node replay.mjs <traces to replay> <directory to write>
 
 import { mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { createTodo } from "./todo.mjs";
 
 const [from, to] = process.argv.slice(2);
@@ -15,7 +15,7 @@ const made = (lines) =>
     line.out === "event" && line.value.tag === "Added" ? [line.value.task] : line.out === "request" ? [line.id] : [],
   );
 
-for (const file of readdirSync(from).filter((name) => name.endsWith(".jsonl"))) {
+for (const file of readdirSync(from, { recursive: true }).filter((name) => name.endsWith(".jsonl"))) {
   const [header, ...lines] = readFileSync(join(from, file), "utf8").trim().split("\n").map((line) => JSON.parse(line));
   const trace = [header];
   const todo = createTodo((line) => trace.push(line));
@@ -48,5 +48,6 @@ for (const file of readdirSync(from).filter((name) => name.endsWith(".jsonl"))) 
     }
   });
 
+  mkdirSync(dirname(join(to, file)), { recursive: true });
   writeFileSync(join(to, file), trace.map((line) => JSON.stringify(line)).join("\n") + "\n");
 }

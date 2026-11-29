@@ -142,7 +142,7 @@ gleam run -m tazuna -- search shop_spec inputs --jobs 4
 ```
 
 `search` runs `prove`, then `explore`, then its own stage.
-It takes about 25 seconds, and `explore` takes about 14 of them.
+It takes about 28 seconds, and `explore` takes about 16 of them.
 
 `explore` runs the service from its initial state, tries every input from each state it reaches, and keeps going for six inputs.
 For a field that holds a number or a string, it tries the values `model()` lists for that input.
@@ -157,6 +157,11 @@ For `place order`, that is the quantities 0, 1, 10, and 11, around the rule `eac
 
 `explore` reaches all 50 classes of output, such as `place order rejected UnknownProduct` or `request payment gateway.refund`, and writes one trace for each to `inputs/`.
 For example, `inputs/payments/event RefundDone.jsonl` charges an order, receives its cancellation after the gateway took the money, and refunds it.
+
+One run per class shows each kind of input in one order only, so `explore` also writes, for each pair of input kinds, a run that takes the second right after the first, to `inputs/<service>/pairs/`.
+A kind is a command, a query, an answer to a request, an event of a subscription, or a clock line, with the constructor of its value where there are several: `event order OrderCancelled then answer payment gateway.charge Ok` cancels an order while its charge is at the gateway, and then the gateway takes the money.
+198 pairs read `Explore.pairReached`.
+66 read `Explore.pairUnseen`, each for a reason in the spec or the model: inventory and payments try no clock line, since their `waits` is empty and they have no timer; payments ignores `OrderPlaced` and `OrderConfirmed`, and inventory `PaymentDue`, so these never change the state, which a pair's first input must; and a mail answer right after `set price`, or two mails or two refunds waiting at once, take more inputs or values than the model gives.
 
 The 18 targets that a fault or a late answer breaks read `Explore.notViolated`: no run of up to six inputs breaks them.
 They include `no cancelled order keeps its money`, whichever comes first of the cancellation and the gateway's answer, and the response that a placed order is confirmed or cancelled within 15 minutes.
@@ -176,7 +181,7 @@ npm run e2e
 npm run verify:e2e
 ```
 
-`npm run verify` feeds the `in` lines of each trace in `spec/inputs/` and `spec/snapshots/` to the service the trace names, records what the service does, and runs `verify` on the 53 recorded traces.
+`npm run verify` feeds the `in` lines of each trace in `spec/inputs/` and `spec/snapshots/` to the service the trace names, records what the service does, and runs `verify` on the 250 recorded traces.
 `npm run e2e` runs six Playwright tests through the browser, and records one trace per service for each test; `npm run verify:e2e` runs `verify` on those 17 traces.
 Every trace passes:
 
@@ -184,18 +189,21 @@ Every trace passes:
 {"kind":"Verify.passed","trace":"../web/traces/inputs/payments/event RefundDone.jsonl"}
 ```
 
-The two sets of traces check different runs.
-`search` writes one run for each class of output, the shortest it finds, so `inputs/payments/event RefundDone.jsonl` refunds a charge that the gateway took before the order was cancelled.
-To see what that leaves out, delete the refund from the `charge.succeeded` case in `web/src/server/payments/payments.ts`, so a charge taken after the cancellation is kept.
-All 53 replayed traces still pass.
-The trace of the end-to-end test `a payment the gateway takes after the customer cancels is refunded` fails, because the spec refunds that charge in the same step:
+The pair traces check runs that one trace per class leaves out.
+To see one, delete the refund from the `charge.succeeded` case in `web/src/server/payments/payments.ts`, so a charge taken after the cancellation is kept.
+Each trace per class still passes, since `inputs/payments/event RefundDone.jsonl` refunds a charge the gateway took before the cancellation.
+Three pair traces fail, among them the one that cancels first, because the spec refunds that charge in the same step:
 
 ```json
-{"actual":["{\"out\":\"event\",\"time\":0,\"value\":{\"order\":\"2873b2f9-53f2-4840-abf3-d4c35d03162c\",\"tag\":\"ChargeCaptured\",\"transaction\":\"txn_1\"}}"],"expected":["{\"out\":\"event\",\"time\":0,\"value\":{\"order\":\"2873b2f9-53f2-4840-abf3-d4c35d03162c\",\"tag\":\"ChargeCaptured\",\"transaction\":\"txn_1\"}}","{\"out\":\"event\",\"time\":0,\"value\":{\"order\":\"2873b2f9-53f2-4840-abf3-d4c35d03162c\",\"tag\":\"RefundStarted\",\"transaction\":\"txn_1\"}}","{\"external\":\"payment gateway\",\"id\":\"?1\",\"input\":{\"amount\":1200,\"tag\":\"Refund\",\"transaction\":\"txn_1\"},\"name\":\"refund\",\"out\":\"request\",\"time\":0}"],"kind":"Verify.differs","line":8,"trace":"../web/e2e-traces/payments/a payment the gateway takes after the customer cancels is refunded.jsonl"}
+{"actual":["{\"out\":\"event\",\"time\":0,\"value\":{\"order\":\"0\",\"tag\":\"ChargeCaptured\",\"transaction\":\"\"}}"],"expected":["{\"out\":\"event\",\"time\":0,\"value\":{\"order\":\"0\",\"tag\":\"ChargeCaptured\",\"transaction\":\"\"}}","{\"out\":\"event\",\"time\":0,\"value\":{\"order\":\"0\",\"tag\":\"RefundStarted\",\"transaction\":\"\"}}","{\"external\":\"payment gateway\",\"id\":\"?1\",\"input\":{\"amount\":1,\"tag\":\"Refund\",\"transaction\":\"\"},\"name\":\"refund\",\"out\":\"request\",\"time\":0}"],"kind":"Verify.differs","line":8,"trace":"../web/traces/inputs/payments/pairs/event order OrderCancelled then answer payment+gateway.charge Ok.jsonl"}
 ```
 
-The same holds at a limit: inventory's `Held` trace holds an order with no lines, so an implementation that refuses to hold the last units on the shelf passes every replayed trace, and fails the trace of `a paid order for the last units is confirmed`.
-So write end-to-end tests for the runs your users depend on, and verify their traces too.
+The same holds at a limit.
+Change `units <= have` to `units < have` in `web/src/server/inventory/inventory.ts`, so the last units on the shelf are never held.
+Inventory's `Held` trace holds an order with no lines and still passes, and `inputs/inventory/pairs/command restock then event order OrderPlaced.jsonl` fails: it restocks one mug and then holds it.
+That trace finds the bug only because the values `model()` lists for `restock` and for an order's quantity are both 1.
+Pairs order inputs, not values, so pick the values at each limit with the same care, write end-to-end tests for the runs your users depend on, and verify their traces too.
+The trace of the end-to-end test `a payment the gateway takes after the customer cancels is refunded` fails on the first change, and `a paid order for the last units is confirmed` on the second.
 
 ## Read a line you do not know
 
