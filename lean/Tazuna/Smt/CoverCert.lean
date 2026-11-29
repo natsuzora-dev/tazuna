@@ -1,11 +1,11 @@
 import Tazuna.Smt.Break
 
-/-! search's verdict that no run within the steps reaches or breaks a target rests on a certificate its driver writes and
-a small checker reads, as a SAT solver's unsat answer rests on a DRAT or LRAT proof a checker reads, not on the solver's
-code: a tree per depth that says how each cube was settled (`CoverCert`). The checker (`certOk`) recomputes each cube
-with the same pure function the driver asked it with (`reachCube`, `breakCube`), takes the depth's runs with their
-equations, and returns the depth's `Cover` from the solver's unsat answers alone (`certOk_cover`); a driver that skips a
-cube or splits it wrongly writes a tree that does not check. -/
+/-! search's verdict that no run within the steps reaches or breaks a target rests on a certificate its driver writes
+and a small checker reads, as a SAT solver's unsat answer rests on a DRAT or LRAT proof a checker reads, not on the
+solver's code: a tree per depth that says how each cube was settled (`CoverCert`). The checker (`certOk`) recomputes
+each cube with the same pure function the driver asked it with (`reachCube`, `breakCube`), takes the depth's runs with
+their equations, and returns the depth's `Cover` from the solver's unsat answers alone (`certOk_cover`); a driver that
+skips a cube or splits it wrongly writes a tree that does not check. -/
 
 namespace Tazuna.Smt
 
@@ -73,7 +73,8 @@ theorem CoverCert.cover (hs : ∀ ps, ps.length ≤ d → settled ps = true → 
 /-- Trees that check cover the cubes `k :: ps` they stand for. -/
 theorem CoverCert.coverAll (hs : ∀ ps, ps.length ≤ d → settled ps = true → Cover v d Leaf Dead ps)
     (ha : ∀ ps, ps.length ≤ d → asked ps = true → Answered ps → Cover v d Leaf Dead ps) :
-    (cs : List CoverCert) → (j : Nat) → (ps : List Nat) → CoverCert.checkAll (pickCount v) d settled asked cs j ps = true →
+    (cs : List CoverCert) → (j : Nat) → (ps : List Nat) →
+    CoverCert.checkAll (pickCount v) d settled asked cs j ps = true →
     (∀ q ∈ CoverCert.unsatsAll cs j ps, Answered q) → ∀ k, j ≤ k → k < j + cs.length → Cover v d Leaf Dead (k :: ps)
   | [], _, _, _, _, k, h1, h2 => by simp at h2; omega
   | c :: cs, j, ps, h, hu, k, h1, h2 => by
@@ -292,7 +293,8 @@ def breakDead (g : FaultTarget) : KindAnswers L T P v senv → Nat → Bool
 say it did. -/
 def KindsAnswered (g : FaultTarget) : KindAnswers L T P v senv → Prop
   | some (xs, any, brk) => ∀ e a b, (e, a, b) ∈ xs.1.zip (any.zip brk) →
-    (a = true → Unsat L (e.ask.ask (breakAnyT e.inp e.ask.t.out))) ∧ (b = true → Unsat L (e.ask.ask (breakT g e.inp e.ask.t.out)))
+    (a = true → Unsat L (e.ask.ask (breakAnyT e.inp e.ask.t.out))) ∧
+      (b = true → Unsat L (e.ask.ask (breakT g e.inp e.ask.t.out)))
   | none => True
 
 theorem mapM_some_exists {α β : Type} {f : α → Option β} :
@@ -332,7 +334,8 @@ theorem breakDead_dead (he : v.Equivariant) {g : FaultTarget} {asks : KindAnswer
       · cases hfe
     subst hei
     refine ⟨e.ask, e.eq, fun hk => ?_⟩
-    obtain ⟨⟨a, b⟩, hab⟩ := mem_zip_of_length (ys := any.zip brk) hex (by rw [List.length_zip, ← hla, ← hlb, Nat.min_self])
+    obtain ⟨⟨a, b⟩, hab⟩ := mem_zip_of_length (ys := any.zip brk) hex
+      (by rw [List.length_zip, ← hla, ← hlb, Nat.min_self])
     have h1 := hall _ hab
     have h2 := hans e a b hab
     simp only [hk, bne_self_eq_false, Bool.false_or, KindAsk.mayBreak, Bool.not_eq_true', Bool.and_eq_false_iff,
@@ -348,7 +351,8 @@ section
 variable {L : Layout} {T : List TypeDecl} {P : List AnySite} {v : ServiceV} {E : List AnyEffectSite}
 
 /-- A reach cube the checker reads as settled or answered unsat is a leaf of `CubesCover`. -/
-theorem reachCube_leaf {senv : StepEnv L (shapes v)} {rules : RuleNames} {g : GenTarget} (d : Nat) (ps : List Nat) (S0 : SymState v)
+theorem reachCube_leaf {senv : StepEnv L (shapes v)} {rules : RuleNames} {g : GenTarget} (d : Nat) (ps : List Nat)
+    (S0 : SymState v)
     (Bj : {B // unrollBase L T P v senv (List.replicate (d - ps.length) none) = .ok B})
     (Bd : {B // unrollBase L T P v senv (List.replicate d none) = .ok B}) (C : CubeRun v senv.nT)
     (hS0 : initState L v = some S0) (hC : reachCube L T P v senv rules g S0 Bj.1 ps = some (.ok C))
