@@ -262,36 +262,44 @@ where
 
 end
 
+/-- What an unrolled step asserts of the step its taken kind makes from the state `S`, beside its encoding: that it does
+not fault, for a step of a run (`StepGoal.taken`), or that it breaks a target, for search's break step (`breakT`). -/
+abbrev StepGoal (v : ServiceV) (n : Nat) := SymState v → SymInput v (shapes v) n → StepOut v → Term
+
+/-- A run's step does not fault (`StepOut.after`). -/
+def StepGoal.taken {v : ServiceV} {n : Nat} : StepGoal v n := fun S inp out => (out.after S inp).1
+
 section
 variable (L : Layout) (T : List TypeDecl) (P : List AnySite) (v : ServiceV) (senv : StepEnv L (shapes v))
 
 /-- What one input kind adds to a step of an unrolled run from `S` with the selector `sel`, after the steps whose out
 lines show `shown`: the kind and the condition that it is the one taken (`picks`), the assertion that where it is taken
 its step from `S` holds with a well-formed input of valid names whose made ids are shown, stays within the slots and
-does not fault, and the state its step leaves; or the refusal of its encoding. -/
-def unrollKind (S : SymState v) (shown : List (Term × Term)) (sel : Term) (inp : SymInput v (shapes v) senv.nT) :
+meets `goal`, and the state its step leaves; or the refusal of its encoding. -/
+def unrollKind (goal : StepGoal v senv.nT) (S : SymState v) (shown : List (Term × Term)) (sel : Term)
+    (inp : SymInput v (shapes v) senv.nT) :
     Except (SymInput v (shapes v) senv.nT × Refusal) ((SymInput v (shapes v) senv.nT × EncodedStep v) × Term × Term ×
       SymState v) :=
   match encodeStep L T P v senv S inp, inp.validT L S.fresh, need (lacksDatas inp.dataTys) (inp.wf L) with
   | .ok t, .ok valid, .ok wf =>
-    let (ok, after) := t.out.after S inp
     let picks := selectsT sel (inp, t)
     .ok ((inp, t), picks,
-      .or (.not picks) (andT wf (andT t.codes (andT t.sites (andT t.cond (andT ok (andT valid (inp.knownT L shown))))))),
-      after)
+      .or (.not picks)
+        (andT wf (andT t.codes (andT t.sites (andT t.cond (andT (goal S inp t.out) (andT valid (inp.knownT L shown))))))),
+      (t.out.after S inp).2)
   | .error r, _, _ | _, .error r, _ | _, _, .error r => .error (inp, r)
 
 /-- One step of an unrolled run, step `i` (from 0) from `S` after steps whose out lines show `shown`, with its selector
-at the constant `b`, then its kinds' inputs: the types of its constants, its assertions (each kind's, then that one
-kind is taken), the step, the kinds refused, and the constant after its last. The state after is the taken kind's (`S`
+at the constant `b`, then its kinds' inputs: the types of its constants, its assertions (each kind's, whose step meets
+`goal`, then that one kind is taken), the step, the kinds refused, and the constant after its last. The state after is the taken kind's (`S`
 where none is, which the last assertion rules out), and so are the ids it shows. Answers are no kind of the first
 step, since no request waits in the initial state. A step whose pick `p` is fixed encodes only the kinds of that
 pick, with every kind's constants still declared, so its constants are the same whatever the pick. -/
-def unrollOne (S : SymState v) (shown : List (Term × Term)) (i b : Nat) (p : Option Nat) :
+def unrollOne (goal : StepGoal v senv.nT) (S : SymState v) (shown : List (Term × Term)) (i b : Nat) (p : Option Nat) :
     List Ty × List Term × UnrollStep v senv.nT × List (SymInput v (shapes v) senv.nT × Refusal) × Nat :=
   let sel : Term := .var b
   let (inps, e) := placeKinds (unrollKinds v (shapes v) senv.nT (i != 0)) (b + 1)
-  let rs := (inps.filter fun inp => p.all (· == inp.pick)).map fun inp => unrollKind L T P v senv S shown sel inp
+  let rs := (inps.filter fun inp => p.all (· == inp.pick)).map fun inp => unrollKind L T P v senv goal S shown sel inp
   let oks := rs.filterMap fun | .ok x => some x | .error _ => none
   let refused := rs.filterMap fun | .error x => some x | .ok _ => none
   let S' := (oks.foldr (fun x r => SymState.ite x.2.1 x.2.2.2 r) S).share
@@ -305,7 +313,7 @@ def unrollSteps (S : SymState v) (shown : List (Term × Term)) (i b : Nat) :
     List (Option Nat) → List Ty × List Term × List (UnrollStep v senv.nT) × List (SymInput v (shapes v) senv.nT × Refusal)
   | [] => ([], [], [], [])
   | p :: fs =>
-    let (tys, asserts, st, refused, b') := unrollOne L T P v senv S shown i b p
+    let (tys, asserts, st, refused, b') := unrollOne L T P v senv .taken S shown i b p
     let (tys', asserts', sts, refused') := unrollSteps st.after (shown ++ st.shows) (i + 1) b' fs
     (tys ++ tys', asserts ++ asserts', st :: sts, refused ++ refused')
 

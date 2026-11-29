@@ -589,21 +589,21 @@ shown positions are exactly the ids `seen`, is the step from `s` on the input it
 `Input.Shown` allows after `seen`, and the step's own shown positions are exactly the ids its result shows. -/
 theorem unrollOne_at (hL : SortedLayout L) (S : SymState v) (shown : List (Term × Term)) (i b : Nat) (f : Option Nat) {s : State v}
     {seen : List IdV} (hR : StateRel M L T (shapes v) S s) (hinv : Step.Inv P s) (hs : IdsExact M L shown seen)
-    (hsrt : ∀ t ∈ (unrollOne L T P v senv S shown i b f).1, (L.srt? t).isSome = true)
-    (hA : ∀ a ∈ (unrollOne L T P v senv S shown i b f).2.1, Holds M a) {x : Input v}
-    (hx : (unrollOne L T P v senv S shown i b f).2.2.1.decode M L chk.callerData = some x) :
-    StepAt L T M chk.callerData (unrollOne L T P v senv S shown i b f).2.2.1 s x ∧ x.Shown T seen s ∧
-      IdsExact M L (unrollOne L T P v senv S shown i b f).2.2.1.shows ((step T v s x).shownIds T) := by
+    (hsrt : ∀ t ∈ (unrollOne L T P v senv .taken S shown i b f).1, (L.srt? t).isSome = true)
+    (hA : ∀ a ∈ (unrollOne L T P v senv .taken S shown i b f).2.1, Holds M a) {x : Input v}
+    (hx : (unrollOne L T P v senv .taken S shown i b f).2.2.1.decode M L chk.callerData = some x) :
+    StepAt L T M chk.callerData (unrollOne L T P v senv .taken S shown i b f).2.2.1 s x ∧ x.Shown T seen s ∧
+      IdsExact M L (unrollOne L T P v senv .taken S shown i b f).2.2.1.shows ((step T v s x).shownIds T) := by
   rcases hp : placeKinds (unrollKinds v (shapes v) senv.nT (i != 0)) (b + 1) with ⟨inps, e⟩
   simp only [unrollOne, hp] at hA hx hsrt ⊢
-  generalize hoks : ((inps.filter fun inp => f.all (· == inp.pick)).map fun inp => unrollKind L T P v senv S shown (.var b) inp).filterMap
+  generalize hoks : ((inps.filter fun inp => f.all (· == inp.pick)).map fun inp => unrollKind L T P v senv .taken S shown (.var b) inp).filterMap
     (fun | .ok x => some x | .error _ => none) = oks at hA hx ⊢
-  have hok : ∀ y ∈ oks, ∃ inp ∈ inps, unrollKind L T P v senv S shown (.var b) inp = .ok y := fun y hy => by
+  have hok : ∀ y ∈ oks, ∃ inp ∈ inps, unrollKind L T P v senv .taken S shown (.var b) inp = .ok y := fun y hy => by
     rw [← hoks] at hy
     obtain ⟨r, hrm, hro⟩ := List.mem_filterMap.1 hy
     obtain ⟨inp, hi, rfl⟩ := List.mem_map.1 hrm
     refine ⟨inp, (List.mem_filter.1 hi).1, ?_⟩
-    cases hu : unrollKind L T P v senv S shown (.var b) inp with
+    cases hu : unrollKind L T P v senv .taken S shown (.var b) inp with
     | error _ => simp [hu] at hro
     | ok x0 => simp [hu] at hro; rw [hro]
   have hpick : ∀ y ∈ oks, y.2.1 = selectsT (.var b) y.1 := fun y hy => by
@@ -646,7 +646,7 @@ theorem unrollOne_at (hL : SortedLayout L) (S : SymState v) (shown : List (Term 
     rintro ty a b' rfl
     simp only [encodeStep, pure, Except.pure, Except.ok.injEq] at henc
     subst henc
-    simp [StepOut.after, Holds, Val.toBool, Term.denote] at hokH
+    simp [StepGoal.taken, StepOut.after, Holds, Val.toBool, Term.denote] at hokH
   have hsi : ∀ ty ∈ inp'.tys, (L.srt? ty).isSome = true := fun ty hty =>
     hsrt ty (List.mem_append_right _ (List.mem_flatMap.2 ⟨inp', hinp', hty⟩))
   refine ⟨⟨⟨_, htaken, hdec, hrel⟩, hnf, stateRel_share ?_, hR⟩,

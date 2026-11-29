@@ -785,7 +785,7 @@ include hv
 
 theorem unrollKind_gap (S : SymState v) (shown : List (Term × Term)) (sel : Term) (inp : SymInput v (shapes v) senv.nT) (ha : KindAvail (bnd := bnd) c v inp)
     {x : SymInput v (shapes v) senv.nT × Refusal}
-    (h : unrollKind (Layout.ofService c.program.defs v bnd) T c.P v senv S shown sel inp = .error x) : x.2.gap = false := by
+    (h : unrollKind (Layout.ofService c.program.defs v bnd) T c.P v senv .taken S shown sel inp = .error x) : x.2.gap = false := by
   unfold unrollKind at h
   cases h1 : encodeStep (Layout.ofService c.program.defs v bnd) T c.P v senv S inp with
   | error r => simp only [h1] at h; cases h; exact sound_error (encodeStep_ofService hv T senv S inp) h1
@@ -798,7 +798,7 @@ theorem unrollKind_gap (S : SymState v) (shown : List (Term × Term)) (sel : Ter
       | ok wf => simp only [h1, h2, h3] at h; cases h
 
 theorem unrollOne_gap (S : SymState v) (shown : List (Term × Term)) (i b : Nat) (f : Option Nat) :
-    ∀ p ∈ (unrollOne (Layout.ofService c.program.defs v bnd) T c.P v senv S shown i b f).2.2.2.1, p.2.gap = false := by
+    ∀ p ∈ (unrollOne (Layout.ofService c.program.defs v bnd) T c.P v senv .taken S shown i b f).2.2.2.1, p.2.gap = false := by
   intro p hp
   simp only [unrollOne, List.mem_filterMap, List.mem_map, List.mem_filter] at hp
   obtain ⟨r, ⟨inp, ⟨hinp, -⟩, rfl⟩, hr⟩ := hp
@@ -810,7 +810,7 @@ theorem unrollOne_gap (S : SymState v) (shown : List (Term × Term)) (i b : Nat)
 
 omit hv in
 theorem unrollOne_avail (S : SymState v) (shown : List (Term × Term)) (i b : Nat) (f : Option Nat) :
-    ∀ t ∈ (unrollOne (Layout.ofService c.program.defs v bnd) T c.P v senv S shown i b f).1, Avail (Layout.ofService c.program.defs v bnd) t := by
+    ∀ t ∈ (unrollOne (Layout.ofService c.program.defs v bnd) T c.P v senv .taken S shown i b f).1, Avail (Layout.ofService c.program.defs v bnd) t := by
   intro t ht
   simp only [unrollOne, List.mem_append, List.mem_singleton, List.mem_flatMap] at ht
   rcases ht with rfl | ⟨inp, hinp, ht⟩
@@ -824,9 +824,9 @@ theorem unrollSteps_gap : (S : SymState v) → (shown : List (Term × Term)) →
         Avail (Layout.ofService c.program.defs v bnd) t
   | _, _, _, _, [] => ⟨fun _ h => (nomatch h), fun _ h => (nomatch h)⟩
   | S, shown, i, b, f :: fs => by
-    have ih := unrollSteps_gap (unrollOne (Layout.ofService c.program.defs v bnd) T c.P v senv S shown i b f).2.2.1.after
-      (shown ++ (unrollOne (Layout.ofService c.program.defs v bnd) T c.P v senv S shown i b f).2.2.1.shows) (i + 1)
-      (unrollOne (Layout.ofService c.program.defs v bnd) T c.P v senv S shown i b f).2.2.2.2 fs
+    have ih := unrollSteps_gap (unrollOne (Layout.ofService c.program.defs v bnd) T c.P v senv .taken S shown i b f).2.2.1.after
+      (shown ++ (unrollOne (Layout.ofService c.program.defs v bnd) T c.P v senv .taken S shown i b f).2.2.1.shows) (i + 1)
+      (unrollOne (Layout.ofService c.program.defs v bnd) T c.P v senv .taken S shown i b f).2.2.2.2 fs
     refine ⟨fun p hp => ?_, fun t ht => ?_⟩
     · simp only [unrollSteps, List.mem_append] at hp
       rcases hp with hp | hp

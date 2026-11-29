@@ -423,7 +423,8 @@ theorem unrollKinds_terms {ans : Bool} :
 
 /-- An unrolled step's constants: its selector, then its kinds' terms, so the next step starts past them. -/
 theorem unrollOne_next (S : SymState v) (shown : List (Term × Term)) (i b : Nat) (p : Option Nat) :
-    (unrollOne L T P v senv S shown i b p).2.2.2.2 = b + (unrollOne L T P v senv S shown i b p).1.length := by
+    (unrollOne L T P v senv .taken S shown i b p).2.2.2.2 =
+      b + (unrollOne L T P v senv .taken S shown i b p).1.length := by
   have hk := placeKinds_at (unrollKinds v (shapes v) senv.nT (i != 0)) (b + 1) (unrollKinds_terms senv)
   rcases hp : placeKinds (unrollKinds v (shapes v) senv.nT (i != 0)) (b + 1) with ⟨inps, e⟩
   rw [hp] at hk
@@ -431,13 +432,13 @@ theorem unrollOne_next (S : SymState v) (shown : List (Term × Term)) (i b : Nat
   have e1 : (inps.flatMap fun x => x.tys).length = (inps.flatMap SymInput.tys).length := rfl
   omega
 
-theorem unrollKind_ok {S : SymState v} {shown : List (Term × Term)} {sel : Term} {inp : SymInput v (shapes v) senv.nT}
-    {x : (SymInput v (shapes v) senv.nT × EncodedStep v) × Term × Term × SymState v}
-    (h : unrollKind L T P v senv S shown sel inp = .ok x) :
+theorem unrollKind_ok {goal : StepGoal v senv.nT} {S : SymState v} {shown : List (Term × Term)} {sel : Term}
+    {inp : SymInput v (shapes v) senv.nT} {x : (SymInput v (shapes v) senv.nT × EncodedStep v) × Term × Term × SymState v}
+    (h : unrollKind L T P v senv goal S shown sel inp = .ok x) :
     ∃ t valid wf, encodeStep L T P v senv S inp = .ok t ∧ inp.validT L S.fresh = .ok valid ∧ inp.wf L = some wf ∧
       x = ((inp, t), selectsT sel (inp, t),
         .or (.not (selectsT sel (inp, t)))
-          (andT wf (andT t.codes (andT t.sites (andT t.cond (andT (t.out.after S inp).1 (andT valid
+          (andT wf (andT t.codes (andT t.sites (andT t.cond (andT (goal S inp t.out) (andT valid
             (inp.knownT L shown))))))),
         (t.out.after S inp).2) := by
   unfold unrollKind at h

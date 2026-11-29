@@ -89,15 +89,16 @@ theorem unrollSteps_length (S : SymState v) (shown : List (Term × Term)) (i b :
     (fs : List (Option Nat)) → (unrollSteps L T P v senv S shown i b fs).2.2.1.length = fs.length
   | [] => rfl
   | f :: fs => by
-    rcases h1 : unrollOne L T P v senv S shown i b f with ⟨tys, asserts, st, refused, b'⟩
+    rcases h1 : unrollOne L T P v senv .taken S shown i b f with ⟨tys, asserts, st, refused, b'⟩
     have ih := unrollSteps_length st.after (shown ++ st.shows) (i + 1) b' fs
     simp only [unrollSteps, h1, List.length_cons, ih]
 
-/-- An unrolled step's constants are its kinds', whatever its state, shown ids and fixed pick. -/
-theorem unrollOne_tys (S S' : SymState v) (shown shown' : List (Term × Term)) (i b : Nat) (f f' : Option Nat) :
-    (unrollOne L T P v senv S shown i b f).1 = (unrollOne L T P v senv S' shown' i b f').1 ∧
-      (unrollOne L T P v senv S shown i b f).2.2.2.2 = (unrollOne L T P v senv S' shown' i b f').2.2.2.2 := by
-  exact ⟨rfl, rfl⟩
+/-- An unrolled step's constants are its kinds', whatever its goal, state, shown ids and fixed pick. -/
+theorem unrollOne_tys (goal goal' : StepGoal v senv.nT) (S S' : SymState v) (shown shown' : List (Term × Term))
+    (i b : Nat) (f f' : Option Nat) :
+    (unrollOne L T P v senv goal S shown i b f).1 = (unrollOne L T P v senv goal' S' shown' i b f').1 ∧
+      (unrollOne L T P v senv goal S shown i b f).2.2.2.2 = (unrollOne L T P v senv goal' S' shown' i b f').2.2.2.2 :=
+  ⟨rfl, rfl⟩
 
 /-- An unrolled run's constants depend only on its number of steps. -/
 theorem unrollSteps_tys : (fs fs' : List (Option Nat)) → fs.length = fs'.length → (S S' : SymState v) →
@@ -106,9 +107,9 @@ theorem unrollSteps_tys : (fs fs' : List (Option Nat)) → fs.length = fs'.lengt
   | [], [], _, _, _, _, _, _, _ => rfl
   | [], _ :: _, h, _, _, _, _, _, _ | _ :: _, [], h, _, _, _, _, _, _ => by simp at h
   | f :: fs, f' :: fs', h, S, S', shown, shown', i, b => by
-    have ht := unrollOne_tys (T := T) (P := P) (senv := senv) S S' shown shown' i b f f'
-    rcases h1 : unrollOne L T P v senv S shown i b f with ⟨tys, asserts, st, refused, b1⟩
-    rcases h2 : unrollOne L T P v senv S' shown' i b f' with ⟨tys', asserts', st', refused', b2⟩
+    have ht := unrollOne_tys (T := T) (P := P) (senv := senv) .taken .taken S S' shown shown' i b f f'
+    rcases h1 : unrollOne L T P v senv .taken S shown i b f with ⟨tys, asserts, st, refused, b1⟩
+    rcases h2 : unrollOne L T P v senv .taken S' shown' i b f' with ⟨tys', asserts', st', refused', b2⟩
     rw [h1, h2] at ht
     obtain ⟨rfl, rfl⟩ := ht
     have ih := unrollSteps_tys fs fs' (by simpa using h) st.after st'.after (shown ++ st.shows) (shown' ++ st'.shows)
@@ -140,7 +141,7 @@ theorem unrollSteps_append : (fs1 fs2 : List (Option Nat)) → (S : SymState v) 
   | [], fs2, S, shown, i, b => by simp [unrollSteps]
   | f :: fs1, fs2, S, shown, i, b => by
     have hn := unrollOne_next (T := T) (P := P) senv S shown i b f
-    rcases h1 : unrollOne L T P v senv S shown i b f with ⟨tys, asserts, st, refused, b'⟩
+    rcases h1 : unrollOne L T P v senv .taken S shown i b f with ⟨tys, asserts, st, refused, b'⟩
     rw [h1] at hn
     simp only at hn
     have ih := unrollSteps_append fs1 fs2 st.after (shown ++ st.shows) (i + 1) b'

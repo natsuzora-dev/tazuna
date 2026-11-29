@@ -132,7 +132,7 @@ def searchDepths {α : Type} (what : String) (ds : Array (Task (Option (Depth s.
           return .error (fail s!"cube {ps} of depth {d} refused a kind its depth's run did not")
         match brk, ps.getLast? with
         | some g, some k =>
-          let (_, asserts, st, brkRefused) := breakAfter L c.T c.P s.v s.senv S0 B k g
+          let (_, asserts, st, brkRefused, _) := breakAfter L c.T c.P s.v s.senv S0 B k g
           if !brkRefused.isEmpty && rd.refused.isEmpty then
             return .error (fail s!"break cube {ps} of depth {d} refused a kind its depth's run did not")
           let q := breakGoal rj.base B asserts

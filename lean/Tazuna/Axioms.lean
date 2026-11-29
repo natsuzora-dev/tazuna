@@ -229,7 +229,8 @@ elab "#check_tazuna_reach" : command => do
     -- search's "unsettled within k steps" (Search.unsettled): where its break cubes at a depth cover it with no
     -- model, or the step question whether a step breaks the target is unsat for every kind of a cube's last pick, no
     -- run of that many valid inputs within the slots whose steps before the last fault nowhere faults at its last step
-    -- by a fault the target covers (`breakOne_covers`: the break step of such a run holds its assertions).
+    -- by a fault the target covers (`unrollOne_covers` with the break goal: the break step of such a run holds its
+    -- assertions).
     ``Tazuna.Smt.noModel_breaks_upto,
     -- T7, a response by induction over steps (Lamport sec 3.3): where every input kind's response target question is
     -- unsat, no run on valid inputs with timely clock lines whose steps stay within the slots, the response's functions

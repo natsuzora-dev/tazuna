@@ -636,20 +636,26 @@ section
 variable {M : Model} {L : Layout} {T : List TypeDecl} {v : ServiceV} {P : List AnySite} {E : List AnyEffectSite}
   (chk : Checked P E T v) (senv : StepEnv L (shapes v))
 
-/-- One unrolled step from terms that denote the run's state `s`, whose constants hold the values of a step `x` can
-take, holds its assertions and decodes to `x`. -/
-theorem unrollOne_covers (hL : SortedLayout L) (S : SymState v) (shown : List (Term × Term)) (i b : Nat) (f : Option Nat) {s : State v}
-    {seen : List IdV} (hR : StateRel M L T (shapes v) S s) (hinv : Step.Inv P s) (h0 : i = 0 → s.pending = [])
-    (hs : IdsExact M L shown seen) (hsrt : ∀ t ∈ (unrollOne L T P v senv S shown i b f).1, (L.srt? t).isSome = true)
-    (hnr : (unrollOne L T P v senv S shown i b f).2.2.2.1 = []) {x : Input v}
-    (hx : RunStep L T P v chk.callerData seen s x) (hf : f.all (· == x.pick) = true)
+/-- One unrolled step from terms that denote the run's state `s`, whose constants hold the values of a step `x` with
+fitting values from a state within the slots, on a valid input of shown ids, that is not an unmatched answer, holds its
+assertions and decodes to `x`, where `x`'s step meets `goal` wherever a kind's terms say what it is. The state after it
+is `unrollOne_at`'s, for a step of a run. -/
+theorem unrollOne_covers (hL : SortedLayout L) (goal : StepGoal v senv.nT) (S : SymState v) (shown : List (Term × Term))
+    (i b : Nat) (f : Option Nat) {s : State v} {seen : List IdV} (hR : StateRel M L T (shapes v) S s)
+    (hinv : Step.Inv P s) (h0 : i = 0 → s.pending = []) (hs : IdsExact M L shown seen)
+    (hsrt : ∀ t ∈ (unrollOne L T P v senv goal S shown i b f).1, (L.srt? t).isSome = true)
+    (hnr : (unrollOne L T P v senv goal S shown i b f).2.2.2.1 = []) {x : Input v}
+    (hvs : (unrollVals L chk.callerData x).isSome) (hfit : StepFits L T P v s x) (hsh : x.Shown T seen s)
+    (hnu : (step T v s x).outcome ≠ .refused .unmatched)
+    (hgoal : ∀ inp t, inp.decode M L chk.callerData = some x → encodeStep L T P v senv S inp = .ok t →
+      t.out.Rel M L T (shapes v) s x (step T v s x) → Holds M (goal S inp t.out))
+    (hf : f.all (· == x.pick) = true)
     (hvars : ∀ q (h : q < (stepVals L v chk.callerData senv.nT i b x).length),
       M.vars (b + q) = (stepVals L v chk.callerData senv.nT i b x)[q]) :
-    (∀ a ∈ (unrollOne L T P v senv S shown i b f).2.1, Holds M a) ∧
-      (unrollOne L T P v senv S shown i b f).2.2.1.decode M L chk.callerData = some x := by
+    (∀ a ∈ (unrollOne L T P v senv goal S shown i b f).2.1, Holds M a) ∧
+      (unrollOne L T P v senv goal S shown i b f).2.2.1.decode M L chk.callerData = some x := by
   have hc := chk.callerData
-  obtain ⟨hvs, hfit, ⟨hval, hkn⟩, hno⟩ := hx
-  have hnu : (step T v s x).outcome ≠ .refused .unmatched := fun h => by rw [h] at hno; cases hno
+  obtain ⟨hval, hkn⟩ := hsh
   obtain ⟨vs, hvs'⟩ := Option.isSome_iff_exists.1 hvs
   obtain ⟨hcf, hsf, -, -, -, hstf⟩ := hfit
   have hterms := unrollKinds_terms senv (ans := i != 0)
@@ -688,21 +694,21 @@ theorem unrollOne_covers (hL : SortedLayout L) (S : SymState v) (shown : List (T
     simp only [e1, List.getElem_cons_succ]
     exact (List.getElem?_eq_some_iff.1 hidx).2
   generalize hfil : inps.filter (fun inp => f.all (· == inp.pick)) = kept at hnr
-  generalize hoks : (kept.map fun inp => unrollKind L T P v senv S shown (.var b) inp).filterMap
+  generalize hoks : (kept.map fun inp => unrollKind L T P v senv goal S shown (.var b) inp).filterMap
     (fun | .ok x => some x | .error _ => none) = oks
-  have hok : ∀ y ∈ oks, ∃ inp ∈ inps, unrollKind L T P v senv S shown (.var b) inp = .ok y := fun y hy => by
+  have hok : ∀ y ∈ oks, ∃ inp ∈ inps, unrollKind L T P v senv goal S shown (.var b) inp = .ok y := fun y hy => by
     rw [← hoks] at hy
     obtain ⟨r, hrm, hro⟩ := List.mem_filterMap.1 hy
     obtain ⟨inp, hi, rfl⟩ := List.mem_map.1 hrm
     refine ⟨inp, (List.mem_filter.1 (hfil ▸ hi)).1, ?_⟩
-    cases hu : unrollKind L T P v senv S shown (.var b) inp with
+    cases hu : unrollKind L T P v senv goal S shown (.var b) inp with
     | error _ => simp [hu] at hro
     | ok x0 => simp [hu] at hro; rw [hro]
-  have hall : ∀ inp ∈ kept, ∃ y, unrollKind L T P v senv S shown (.var b) inp = .ok y ∧ y ∈ oks := fun inp hi => by
-    cases hu : unrollKind L T P v senv S shown (.var b) inp with
+  have hall : ∀ inp ∈ kept, ∃ y, unrollKind L T P v senv goal S shown (.var b) inp = .ok y ∧ y ∈ oks := fun inp hi => by
+    cases hu : unrollKind L T P v senv goal S shown (.var b) inp with
     | error r =>
       have := (List.filterMap_eq_nil_iff.1 hnr) _ (List.mem_map_of_mem (f := fun inp =>
-        unrollKind L T P v senv S shown (.var b) inp) hi)
+        unrollKind L T P v senv goal S shown (.var b) inp) hi)
       simp [hu] at this
     | ok y => exact ⟨y, rfl, hoks ▸ List.mem_filterMap.2 ⟨_, List.mem_map_of_mem hi, by simp [hu]⟩⟩
   -- A kind the model picks is the input's, and decodes to it.
@@ -727,7 +733,7 @@ theorem unrollOne_covers (hL : SortedLayout L) (S : SymState v) (shown : List (T
       have hcase := ((holds_andT _ _).1 hpk).2
       have hcond := ((ex.2 hcodes hsites hcase).1).2 hstf
       have hrel := ((ex.2 hcodes hsites hcase).2.1) hcond
-      have hokH := (after_rel hR hdec hrel).2.1 hno
+      have hokH := hgoal _ t hdec ht hrel
       have hvalid := valid_of_isOf hc hL hpk' c hvs' hv hio hs' hval hR.fresh hvt
       have hknown := known_of_isOf hc T hpk' c hvs' hv hio hs hkn
       simp only [holds_andT]
@@ -892,9 +898,10 @@ variable {M : Model} {L : Layout} {T : List TypeDecl} {v : ServiceV} {P : List A
 
 /-- An unrolled step's constants and their values in a run's model: one value per constant, of its sort wherever the
 sort holds one, all data. -/
-theorem unrollOne_vals (S : SymState v) (shown : List (Term × Term)) (i b : Nat) (f : Option Nat) (x : Input v) :
-    Forall2 (SortedIf L) (unrollOne L T P v senv S shown i b f).1 (stepVals L v chk.callerData senv.nT i b x) ∧
-      ∀ t ∈ (unrollOne L T P v senv S shown i b f).1, t.isData = true := by
+theorem unrollOne_vals (goal : StepGoal v senv.nT) (S : SymState v) (shown : List (Term × Term)) (i b : Nat)
+    (f : Option Nat) (x : Input v) :
+    Forall2 (SortedIf L) (unrollOne L T P v senv goal S shown i b f).1 (stepVals L v chk.callerData senv.nT i b x) ∧
+      ∀ t ∈ (unrollOne L T P v senv goal S shown i b f).1, t.isData = true := by
   have hat := placeKinds_at _ (b + 1) (unrollKinds_terms senv (ans := i != 0))
   rcases hp : placeKinds (unrollKinds v (shapes v) senv.nT (i != 0)) (b + 1) with ⟨inps, e⟩
   rw [hp] at hat
@@ -911,8 +918,8 @@ theorem unrollOne_vals (S : SymState v) (shown : List (Term × Term)) (i b : Nat
 
 /-- The constant after an unrolled step is past its values. -/
 theorem unrollOne_next_vals (S : SymState v) (shown : List (Term × Term)) (i b : Nat) (f : Option Nat) (x : Input v) :
-    (unrollOne L T P v senv S shown i b f).2.2.2.2 = b + (stepVals L v chk.callerData senv.nT i b x).length := by
-  rw [unrollOne_next senv S shown i b f, forall2_length (unrollOne_vals chk senv S shown i b f x).1]
+    (unrollOne L T P v senv .taken S shown i b f).2.2.2.2 = b + (stepVals L v chk.callerData senv.nT i b x).length := by
+  rw [unrollOne_next senv S shown i b f, forall2_length (unrollOne_vals chk senv .taken S shown i b f x).1]
 
 theorem unrollSteps_vals : (xs : List (Input v)) → (fs : List (Option Nat)) → fs.length = xs.length →
     (S : SymState v) → (shown : List (Term × Term)) → (i b : Nat) →
@@ -921,10 +928,10 @@ theorem unrollSteps_vals : (xs : List (Input v)) → (fs : List (Option Nat)) �
   | [], [], _, _, _, _, _ => by simp [unrollSteps, runVals, Forall2]
   | [], _ :: _, h, _, _, _, _ | _ :: _, [], h, _, _, _, _ => by simp at h
   | x :: xs, f :: fs, hl, S, shown, i, b => by
-    have h1 := unrollOne_vals chk senv S shown i b f x
-    rcases ho : unrollOne L T P v senv S shown i b f with ⟨tys, asserts, st, refused, b'⟩
+    have h1 := unrollOne_vals chk senv .taken S shown i b f x
+    rcases ho : unrollOne L T P v senv .taken S shown i b f with ⟨tys, asserts, st, refused, b'⟩
     have hb' : b' = (placeKinds (unrollKinds v (shapes v) senv.nT (i != 0)) (b + 1)).2 := by
-      have : (unrollOne L T P v senv S shown i b f).2.2.2.2 = b' := by rw [ho]
+      have : (unrollOne L T P v senv .taken S shown i b f).2.2.2.2 = b' := by rw [ho]
       rw [← this]; rfl
     have ih := unrollSteps_vals xs fs (by simpa using hl) st.after (shown ++ st.shows) (i + 1) b'
     rw [ho] at h1
@@ -965,10 +972,10 @@ theorem unrollSteps_covers (hL : SortedLayout L) : (xs : List (Input v)) → (fs
     h.elim
   | x :: xs, f :: fs, ⟨hf, hfs⟩, S, shown, i, b, s, seen, hR, hinv, h0, hs, hsrt, hnr, hfits, hvars => by
     have hnext := unrollOne_next_vals chk senv S shown i b f x
-    have hlen := forall2_length (unrollOne_vals chk senv S shown i b f x).1
-    rcases ho : unrollOne L T P v senv S shown i b f with ⟨tys, asserts, st, refused, b'⟩
+    have hlen := forall2_length (unrollOne_vals chk senv .taken S shown i b f x).1
+    rcases ho : unrollOne L T P v senv .taken S shown i b f with ⟨tys, asserts, st, refused, b'⟩
     have hb' : b' = (placeKinds (unrollKinds v (shapes v) senv.nT (i != 0)) (b + 1)).2 := by
-      have : (unrollOne L T P v senv S shown i b f).2.2.2.2 = b' := by rw [ho]
+      have : (unrollOne L T P v senv .taken S shown i b f).2.2.2.2 = b' := by rw [ho]
       rw [← this]; rfl
     rw [ho] at hnext hlen
     dsimp only at hnext hlen
@@ -978,10 +985,12 @@ theorem unrollSteps_covers (hL : SortedLayout L) : (xs : List (Input v)) → (fs
         M.vars (b + q) = (stepVals L v chk.callerData senv.nT i b x)[q] := fun q h => by
       rw [hvars q (by simp; omega)]
       exact List.getElem_append_left h
-    have hsrt1 : ∀ t ∈ (unrollOne L T P v senv S shown i b f).1, (L.srt? t).isSome = true := by
+    have hsrt1 : ∀ t ∈ (unrollOne L T P v senv .taken S shown i b f).1, (L.srt? t).isSome = true := by
       rw [ho]; exact fun t ht => hsrt t (List.mem_append_left _ ht)
-    have hc1 := unrollOne_covers chk senv hL S shown i b f hR hinv h0 hs hsrt1
-      (by rw [ho]; exact (List.append_eq_nil_iff.1 hnr).1) hfit hf hvars1
+    obtain ⟨hvs, hfit1, hsh, hno⟩ := hfit
+    have hc1 := unrollOne_covers chk senv hL .taken S shown i b f hR hinv h0 hs hsrt1
+      (by rw [ho]; exact (List.append_eq_nil_iff.1 hnr).1) hvs hfit1 hsh (fun h => by rw [h] at hno; cases hno)
+      (fun _ _ hdec _ hrel => (after_rel hR hdec hrel).2.1 hno) hf hvars1
     have hat := unrollOne_at chk senv hL S shown i b f hR hinv hs hsrt1 hc1.1 hc1.2
     rw [ho] at hc1 hat
     dsimp only at hc1 hat
