@@ -89,7 +89,7 @@ inductive Prim where
   | durationMilliseconds | durationSeconds | durationMinutes | durationHours | durationToMilliseconds
   | instantAdd | instantDiff | instantIsBefore | instantIsAfter
   | require | tableLookup
-  | spec | service | command | query | machine | lateByAtMost | noBound | reaction
+  | spec | service | eraseService | command | query | machine | erase | lateByAtMost | noBound | reaction
   | external | externalCommand | externalQuery | source
   | declareCommand | declareQuery | declareSource | declareExternalCommand | declareExternalQuery
   | requestCommand | requestQuery | sendCommand | sendQuery | subscribe | model | scope | values | ints | strings | dates
@@ -206,7 +206,7 @@ def sig : Prim → PrimSig :=
   | .spec =>
     { name := "spec", doc := "The spec: its services and the externals they talk to.",
       tvars := [],
-      params := [l "services" (.list (.dsl .service [])), l "externals" (.list (.dsl .external []))],
+      params := [l "services" (.list (.dsl .anyService [])), l "externals" (.list (.dsl .external []))],
       ret := .dsl .spec [] }
   | .service =>
     { name := "service",
@@ -214,11 +214,16 @@ def sig : Prim → PrimSig :=
       tvars := ["records", "event", "caller"], dataArgs := true, needsEq := [2],
       params := [l "name" .str, l "init" a, l "apply" (kept (.fn [.applyCtx a, b] a)),
         l "subscribes" (.list (.dsl .subscription [b])), l "declares" (.list (.dsl .declared [a, b, param 2])),
-        l "machines" (.list (.dsl .machine [a, b])),
+        l "machines" (.list (.dsl .anyMachine [a, b])),
         l "reactions" (.list (.dsl .reaction [a, b])), l "invariants" (kept (.fn [a] Ty.rules)),
         l "responses" (.list (.dsl .response [a, b])), l "cascade" .int,
         l "scenarios" (.list (.dsl .scenario [a, b, param 2]))],
-      ret := .dsl .service [] }
+      ret := .dsl .service [a] }
+  | .eraseService =>
+    { name := "erase_service",
+      doc := "The service with its records type erased, for a spec's list of services, whose records differ.",
+      tvars := ["records"], dataArgs := true,
+      params := [p "service" (.dsl .service [a])], ret := .dsl .anyService [] }
   | .command =>
     { name := "command",
       doc := "A command, named by a string literal: an origin `callers` does not list or input breaking `accepts` makes it Invalid; `decide` accepts with events or rejects. `callers` lists `Outside` for each outside caller that may send it and `Own` when the service sends it itself; check rejects an empty list, `Own` with no `send_command` of it, and a `send_command` of it without `Own`. The service that lists it owns it.",
@@ -243,7 +248,12 @@ def sig : Prim → PrimSig :=
         l "firing" (.dsl .firing []),
         l "effect" (keptEffects (.fn [.machineCtx (param 2) (param 3) a] (.option (.dsl .effect [b])))),
         l "invariants" (kept (.fn [.machineCtx (param 2) (param 3) a] Ty.rules))],
-      ret := .dsl .machine [a, b] }
+      ret := .dsl .machine [a, b, param 2, param 3] }
+  | .erase =>
+    { name := "erase",
+      doc := "The machine with its key and state types erased, for a service's list of machines, whose keys and states differ.",
+      tvars := ["records", "event", "key", "state"], dataArgs := true,
+      params := [p "machine" (.dsl .machine [a, b, param 2, param 3])], ret := .dsl .anyMachine [a, b] }
   | .lateByAtMost =>
     { name := "late_by_at_most",
       doc := "A machine's timers each fire at most `bound` after their deadline: no clock line moves time past a waiting timer's deadline plus `bound` without firing it, and a clock line that keeps the time may still fire it. prove, explore and search judge every target on runs that keep the bound, and verify reads a log that breaks it as differing from the spec.",
@@ -341,7 +351,7 @@ def sig : Prim → PrimSig :=
     { name := "scope",
       doc := "How far prove, explore and search look in `service`: records per table (`creates`); items per bag and per table no create bounds (`others_at_most`), which covers bags in records and values, tables in values, each machine's table of instances, the pending requests, and lists in records, inputs, answers and events; and inputs per run that search unrolls (`steps`, at least 1). The rest is `explore`'s, which stops after `explore_depth` inputs or once it keeps `explore_states` states, and moves the clock by each of the durations `waits` and to each deadline a state holds and the millisecond after it, naming no timer or each timer due then, and tries the values of `values` for an input kind's Int, String and Date fields. prove and search name each bag and table type a bound gave slots, a machine's table by the machine.",
       tvars := ["records"], dataArgs := true,
-      params := [l "service" (.dsl .service []), l "creates" (.list (.dsl .create [a])), l "others_at_most" .int,
+      params := [l "service" (.dsl .service [a]), l "creates" (.list (.dsl .create [a])), l "others_at_most" .int,
         l "steps" .int, l "explore_depth" .int, l "explore_states" .int, l "waits" (.list .int),
         l "values" (.list (.dsl .values []))],
       ret := .dsl .scope [] }
@@ -390,8 +400,8 @@ def sig : Prim → PrimSig :=
   | .stepTimer =>
     { name := "step_timer",
       doc := "A step: the timer of the machine's instance whose key is `key` fires, at the scenario's time. A timer not due then makes the step `Test.badStep`.",
-      tvars := ["records", "event", "caller", "key"], dataArgs := true,
-      params := [l "machine" (.dsl .machine [a, b]), l "key" (param 3)], ret := .dsl .step [a, b, param 2] }
+      tvars := ["records", "event", "caller", "key", "state"], dataArgs := true,
+      params := [l "machine" (.dsl .machine [a, b, param 3, param 4]), l "key" (param 3)], ret := .dsl .step [a, b, param 2] }
   | .stepAnswerCommand =>
     { name := "step_answer_command",
       doc := "A step: the external answers the one pending request to `command` that `sender` sent.",
@@ -413,8 +423,8 @@ def sig : Prim → PrimSig :=
       ret := .dsl .step [a, b, param 2] }
   | .fromMachine =>
     { name := "from_machine", doc := "The instance of the machine whose key is `key`, as the sender of a request.",
-      tvars := ["records", "event", "key"], dataArgs := true,
-      params := [l "machine" (.dsl .machine [a, b]), l "key" (param 2)], ret := .dsl .sender [] }
+      tvars := ["records", "event", "key", "state"], dataArgs := true,
+      params := [l "machine" (.dsl .machine [a, b, param 2, param 3]), l "key" (param 2)], ret := .dsl .sender [] }
   | .fromReaction =>
     { name := "from_reaction", doc := "The reaction, as the sender of a request.",
       tvars := ["records", "event"], dataArgs := true,
@@ -440,7 +450,7 @@ def all : List Prim :=
    .tableKeys, .tableValues, .tableFilter, .tableMap, .tableCount, .tableAny, .tableAll, .dateFromEpochDay, .dateAddDays,
    .dateDaysBetween, .durationMilliseconds, .durationSeconds, .durationMinutes, .durationHours,
    .durationToMilliseconds, .instantAdd, .instantDiff, .instantIsBefore, .instantIsAfter, .require, .tableLookup, .spec,
-   .service, .command, .query, .machine, .lateByAtMost, .noBound, .reaction,
+   .service, .eraseService, .command, .query, .machine, .erase, .lateByAtMost, .noBound, .reaction,
    .external, .externalCommand, .externalQuery, .source, .declareCommand, .declareQuery, .declareSource,
    .declareExternalCommand, .declareExternalQuery, .requestCommand, .requestQuery,
    .sendCommand, .sendQuery, .subscribe, .model, .scope, .values, .ints, .strings, .dates, .create, .response, .scenario, .stepCommand, .stepQuery, .stepWait, .stepTimer,
@@ -470,7 +480,8 @@ def module : Prim → DslModule
   | .dateFromEpochDay | .dateAddDays | .dateDaysBetween => .date
   | .durationMilliseconds | .durationSeconds | .durationMinutes | .durationHours | .durationToMilliseconds => .duration
   | .instantAdd | .instantDiff | .instantIsBefore | .instantIsAfter => .instant
-  | .length | .require | .spec | .service | .command | .query | .machine | .lateByAtMost | .noBound | .reaction
+  | .length | .require | .spec | .service | .eraseService | .command | .query | .machine | .erase | .lateByAtMost
+  | .noBound | .reaction
   | .external | .externalCommand | .externalQuery | .source | .declareCommand | .declareQuery | .declareSource
   | .declareExternalCommand | .declareExternalQuery | .requestCommand | .requestQuery | .sendCommand | .sendQuery
   | .subscribe | .model | .scope | .values | .ints | .strings | .dates | .create | .response | .scenario

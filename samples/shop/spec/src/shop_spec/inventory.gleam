@@ -170,7 +170,7 @@ fn holding() -> tazuna.Reaction(Records, Event) {
   })
 }
 
-pub fn service() -> tazuna.Service {
+pub fn service() -> tazuna.Service(Records) {
   tazuna.service(
     name: "inventory",
     init: Records(stock: table.new(), holds: table.new()),

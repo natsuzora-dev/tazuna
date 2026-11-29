@@ -295,7 +295,7 @@ pub fn tracking() -> tazuna.Query(Records, Caller, Id, Option(String)) {
 }
 
 /// One instance per parcel being booked: it asks the carrier for a label.
-fn booking() -> tazuna.Machine(Records, Event) {
+fn booking() -> tazuna.Machine(Records, Event, Id, Booking) {
   tazuna.machine(
     name: "booking",
     instances: fn(records: Records) {
@@ -345,7 +345,7 @@ fn booking() -> tazuna.Machine(Records, Event) {
 
 /// One instance per parcel on its way: at its late-at time, five days after
 /// booking, it is late.
-fn delivery_watch() -> tazuna.Machine(Records, Event) {
+fn delivery_watch() -> tazuna.Machine(Records, Event, Id, Transit) {
   tazuna.machine(
     name: "delivery watch",
     instances: fn(records: Records) {
@@ -430,7 +430,7 @@ fn apologise() -> tazuna.Reaction(Records, Event) {
   )
 }
 
-pub fn service() -> tazuna.Service {
+pub fn service() -> tazuna.Service(Records) {
   tazuna.service(
     name: "shipping",
     init: Records(shipments: table.new()),
@@ -458,7 +458,7 @@ pub fn service() -> tazuna.Service {
       tazuna.declare_query(tracking()),
       tazuna.declare_source(shared.deliveries()),
     ],
-    machines: [booking(), delivery_watch()],
+    machines: [tazuna.erase(booking()), tazuna.erase(delivery_watch())],
     reactions: [apologise()],
     invariants: fn(records: Records) {
       [

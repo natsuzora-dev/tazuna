@@ -20,7 +20,7 @@ fn apply(_ctx: tazuna.ApplyCtx(Records), e: Event) -> Records {
   }
 }
 
-fn remind() -> tazuna.Machine(Records, Event) {
+fn remind() -> tazuna.Machine(Records, Event, Int, Phase) {
   tazuna.machine(
     name: "remind",
     instances: fn(r: Records) { bag.from_list(r.open) },
@@ -35,14 +35,14 @@ fn remind() -> tazuna.Machine(Records, Event) {
   )
 }
 
-fn cells(name: String) -> tazuna.Service {
+fn cells(name: String) -> tazuna.Service(Records) {
   tazuna.service(
     name: name,
     init: Records(open: [1]),
     apply: apply,
     subscribes: [],
     declares: [],
-    machines: [remind()],
+    machines: [tazuna.erase(remind())],
     reactions: [],
     invariants: fn(_r) { [] },
     responses: [],
@@ -52,5 +52,5 @@ fn cells(name: String) -> tazuna.Service {
 }
 
 pub fn spec() -> tazuna.Spec {
-  tazuna.spec(services: [cells("tasks")], externals: [])
+  tazuna.spec(services: [tazuna.erase_service(cells("tasks"))], externals: [])
 }

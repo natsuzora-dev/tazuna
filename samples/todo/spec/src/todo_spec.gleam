@@ -147,7 +147,7 @@ fn send() -> tazuna.ExternalCommand(Mail, Nil, Bounced) {
 
 /// One instance per open task. At the task's `remind_at`, the reminder runs
 /// `remind`, so the log shows the reminder as a `ReminderDue` event.
-fn reminder() -> tazuna.Machine(Records, Event) {
+fn reminder() -> tazuna.Machine(Records, Event, Id, Phase) {
   tazuna.machine(
     name: "reminder",
     instances: fn(records: Records) { table.keys(records.tasks) },
@@ -206,7 +206,7 @@ fn mail() -> tazuna.Reaction(Records, Event) {
   })
 }
 
-fn todo_service() -> tazuna.Service {
+fn todo_service() -> tazuna.Service(Records) {
   tazuna.service(
     name: "todo",
     init: Records(tasks: table.new()),
@@ -218,7 +218,7 @@ fn todo_service() -> tazuna.Service {
       tazuna.declare_command(remind()),
       tazuna.declare_query(open_tasks()),
     ],
-    machines: [reminder()],
+    machines: [tazuna.erase(reminder())],
     reactions: [mail()],
     invariants: fn(records: Records) {
       [
@@ -312,7 +312,7 @@ fn remind_the_open_task() -> tazuna.Scenario(Records, Event, Caller) {
 }
 
 pub fn spec() -> tazuna.Spec {
-  tazuna.spec(services: [todo_service()], externals: [
+  tazuna.spec(services: [tazuna.erase_service(todo_service())], externals: [
     tazuna.external(name: "mailer", declares: [
       tazuna.declare_external_command(send()),
     ]),

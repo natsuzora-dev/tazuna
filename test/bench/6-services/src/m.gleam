@@ -86,7 +86,7 @@ fn bump1() -> tazuna.Command(R1, E1, Caller, Int, Nil) {
   )
 }
 
-fn watch1() -> tazuna.Machine(R1, E1) {
+fn watch1() -> tazuna.Machine(R1, E1, Int, Phase) {
   tazuna.machine(
     name: "watch1",
     instances: fn(r: R1) { table.keys(r.items) },
@@ -139,7 +139,7 @@ fn again1() -> tazuna.Reaction(R1, E1) {
   })
 }
 
-fn s1() -> tazuna.Service {
+fn s1() -> tazuna.Service(R1) {
   tazuna.service(
     name: "s1",
     init: R1(items: table.new(), total: 0),
@@ -152,7 +152,7 @@ fn s1() -> tazuna.Service {
       tazuna.declare_command(del1()),
       tazuna.declare_command(bump1()),
     ],
-    machines: [watch1()],
+    machines: [tazuna.erase(watch1())],
     reactions: [again1()],
     invariants: fn(r: R1) {
       [
@@ -269,7 +269,7 @@ fn bump2() -> tazuna.Command(R2, E2, Caller, Int, Nil) {
   )
 }
 
-fn watch2() -> tazuna.Machine(R2, E2) {
+fn watch2() -> tazuna.Machine(R2, E2, Int, Phase) {
   tazuna.machine(
     name: "watch2",
     instances: fn(r: R2) { table.keys(r.items) },
@@ -322,7 +322,7 @@ fn again2() -> tazuna.Reaction(R2, E2) {
   })
 }
 
-fn s2() -> tazuna.Service {
+fn s2() -> tazuna.Service(R2) {
   tazuna.service(
     name: "s2",
     init: R2(items: table.new(), total: 0),
@@ -335,7 +335,7 @@ fn s2() -> tazuna.Service {
       tazuna.declare_command(del2()),
       tazuna.declare_command(bump2()),
     ],
-    machines: [watch2()],
+    machines: [tazuna.erase(watch2())],
     reactions: [again2()],
     invariants: fn(r: R2) {
       [
@@ -452,7 +452,7 @@ fn bump3() -> tazuna.Command(R3, E3, Caller, Int, Nil) {
   )
 }
 
-fn watch3() -> tazuna.Machine(R3, E3) {
+fn watch3() -> tazuna.Machine(R3, E3, Int, Phase) {
   tazuna.machine(
     name: "watch3",
     instances: fn(r: R3) { table.keys(r.items) },
@@ -505,7 +505,7 @@ fn again3() -> tazuna.Reaction(R3, E3) {
   })
 }
 
-fn s3() -> tazuna.Service {
+fn s3() -> tazuna.Service(R3) {
   tazuna.service(
     name: "s3",
     init: R3(items: table.new(), total: 0),
@@ -518,7 +518,7 @@ fn s3() -> tazuna.Service {
       tazuna.declare_command(del3()),
       tazuna.declare_command(bump3()),
     ],
-    machines: [watch3()],
+    machines: [tazuna.erase(watch3())],
     reactions: [again3()],
     invariants: fn(r: R3) {
       [
@@ -635,7 +635,7 @@ fn bump4() -> tazuna.Command(R4, E4, Caller, Int, Nil) {
   )
 }
 
-fn watch4() -> tazuna.Machine(R4, E4) {
+fn watch4() -> tazuna.Machine(R4, E4, Int, Phase) {
   tazuna.machine(
     name: "watch4",
     instances: fn(r: R4) { table.keys(r.items) },
@@ -688,7 +688,7 @@ fn again4() -> tazuna.Reaction(R4, E4) {
   })
 }
 
-fn s4() -> tazuna.Service {
+fn s4() -> tazuna.Service(R4) {
   tazuna.service(
     name: "s4",
     init: R4(items: table.new(), total: 0),
@@ -701,7 +701,7 @@ fn s4() -> tazuna.Service {
       tazuna.declare_command(del4()),
       tazuna.declare_command(bump4()),
     ],
-    machines: [watch4()],
+    machines: [tazuna.erase(watch4())],
     reactions: [again4()],
     invariants: fn(r: R4) {
       [
@@ -818,7 +818,7 @@ fn bump5() -> tazuna.Command(R5, E5, Caller, Int, Nil) {
   )
 }
 
-fn watch5() -> tazuna.Machine(R5, E5) {
+fn watch5() -> tazuna.Machine(R5, E5, Int, Phase) {
   tazuna.machine(
     name: "watch5",
     instances: fn(r: R5) { table.keys(r.items) },
@@ -871,7 +871,7 @@ fn again5() -> tazuna.Reaction(R5, E5) {
   })
 }
 
-fn s5() -> tazuna.Service {
+fn s5() -> tazuna.Service(R5) {
   tazuna.service(
     name: "s5",
     init: R5(items: table.new(), total: 0),
@@ -884,7 +884,7 @@ fn s5() -> tazuna.Service {
       tazuna.declare_command(del5()),
       tazuna.declare_command(bump5()),
     ],
-    machines: [watch5()],
+    machines: [tazuna.erase(watch5())],
     reactions: [again5()],
     invariants: fn(r: R5) {
       [
@@ -1001,7 +1001,7 @@ fn bump6() -> tazuna.Command(R6, E6, Caller, Int, Nil) {
   )
 }
 
-fn watch6() -> tazuna.Machine(R6, E6) {
+fn watch6() -> tazuna.Machine(R6, E6, Int, Phase) {
   tazuna.machine(
     name: "watch6",
     instances: fn(r: R6) { table.keys(r.items) },
@@ -1054,7 +1054,7 @@ fn again6() -> tazuna.Reaction(R6, E6) {
   })
 }
 
-fn s6() -> tazuna.Service {
+fn s6() -> tazuna.Service(R6) {
   tazuna.service(
     name: "s6",
     init: R6(items: table.new(), total: 0),
@@ -1067,7 +1067,7 @@ fn s6() -> tazuna.Service {
       tazuna.declare_command(del6()),
       tazuna.declare_command(bump6()),
     ],
-    machines: [watch6()],
+    machines: [tazuna.erase(watch6())],
     reactions: [again6()],
     invariants: fn(r: R6) {
       [
@@ -1122,7 +1122,7 @@ fn s6() -> tazuna.Service {
 }
 
 pub fn spec() -> tazuna.Spec {
-  tazuna.spec(services: [s1(), s2(), s3(), s4(), s5(), s6()], externals: [
+  tazuna.spec(services: [tazuna.erase_service(s1()), tazuna.erase_service(s2()), tazuna.erase_service(s3()), tazuna.erase_service(s4()), tazuna.erase_service(s5()), tazuna.erase_service(s6())], externals: [
     tazuna.external(name: "mail", declares: [
       tazuna.declare_external_command(send()),
       tazuna.declare_source(tick()),

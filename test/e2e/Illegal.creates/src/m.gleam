@@ -28,7 +28,7 @@ fn add() -> tazuna.Command(Records, Event, Caller, String, tazuna.Never) {
   )
 }
 
-fn tasks(name: String) -> tazuna.Service {
+fn tasks(name: String) -> tazuna.Service(Records) {
   tazuna.service(
     name: name,
     init: Records(tasks: table.new()),
@@ -45,7 +45,7 @@ fn tasks(name: String) -> tazuna.Service {
 }
 
 pub fn spec() -> tazuna.Spec {
-  tazuna.spec(services: [tasks("tasks")], externals: [])
+  tazuna.spec(services: [tazuna.erase_service(tasks("tasks"))], externals: [])
 }
 
 pub fn model() -> tazuna.Model {

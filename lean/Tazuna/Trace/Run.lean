@@ -296,9 +296,9 @@ def stepInput (s : State v) : StepV v.records v.event v.caller → Except BadSte
     let some ⟨h⟩ := Ty.same x.input (v.queries.get i).input | throw (.otherType "query" x.name)
     pure (.query i caller (h ▸ input))
   | .wait ms => if ms < 0 then throw (.negativeWait ms) else pure (.clock (s.now + ms) none)
-  | .timer name ⟨ty, x⟩ => do
-    let some j := finIdx v.machines fun m => m.name == name | throw (.unlisted "machine" name)
-    let some ⟨h⟩ := Ty.same ty (v.machines.get j).key | throw (.otherType "machine" name)
+  | .timer m x => do
+    let some j := finIdx v.machines fun m' => m'.name == m.name | throw (.unlisted "machine" m.name)
+    let some ⟨h⟩ := Ty.same m.key (v.machines.get j).key | throw (.otherType "machine" m.name)
     pure (.clock s.now (some ⟨j, h ▸ x⟩))
   | .answer name input output rejection snd w => do
     let same (a b : Ty) := (Ty.same a b).isSome

@@ -34,7 +34,7 @@ fn add() -> tazuna.Command(Records, Event, Caller, Int, tazuna.Never) {
   )
 }
 
-fn counter() -> tazuna.Service {
+fn counter() -> tazuna.Service(Records) {
   tazuna.service(
     name: "counter",
     init: Records(total: 0),
@@ -148,7 +148,7 @@ fn arm() -> tazuna.Command(
   )
 }
 
-fn alarm() -> tazuna.Machine(AlarmRecords, AlarmEvent) {
+fn alarm() -> tazuna.Machine(AlarmRecords, AlarmEvent, Int, Phase) {
   tazuna.machine(
     name: "alarm",
     instances: fn(r: AlarmRecords) { table.keys(r.armed) },
@@ -177,14 +177,14 @@ fn arming_deadline(r: AlarmRecords, trigger: AlarmEvent) -> Option(Instant) {
   }
 }
 
-fn alarms() -> tazuna.Service {
+fn alarms() -> tazuna.Service(AlarmRecords) {
   tazuna.service(
     name: "alarms",
     init: AlarmRecords(opened: table.new(), armed: table.new()),
     apply: alarm_apply,
     subscribes: [],
     declares: [tazuna.declare_command(open()), tazuna.declare_command(arm())],
-    machines: [alarm()],
+    machines: [tazuna.erase(alarm())],
     reactions: [],
     invariants: fn(_r: AlarmRecords) { [] },
     responses: [
@@ -282,7 +282,7 @@ fn copy() -> tazuna.Reaction(LedgerRecords, LedgerEvent) {
   )
 }
 
-fn ledger() -> tazuna.Service {
+fn ledger() -> tazuna.Service(LedgerRecords) {
   tazuna.service(
     name: "ledger",
     init: LedgerRecords(last: 0),
@@ -367,7 +367,7 @@ fn reply() -> tazuna.Command(
 
 /// Replies 10 ms after an ask, but says nothing of how late its timer may
 /// fire, so nothing keeps the clock from passing the reply's deadline.
-fn replier() -> tazuna.Machine(ReplyRecords, ReplyEvent) {
+fn replier() -> tazuna.Machine(ReplyRecords, ReplyEvent, Int, Reply) {
   tazuna.machine(
     name: "replier",
     instances: fn(r: ReplyRecords) { table.keys(r.asked) },
@@ -401,14 +401,14 @@ fn replier() -> tazuna.Machine(ReplyRecords, ReplyEvent) {
   )
 }
 
-fn replies() -> tazuna.Service {
+fn replies() -> tazuna.Service(ReplyRecords) {
   tazuna.service(
     name: "replies",
     init: ReplyRecords(asked: table.new()),
     apply: reply_apply,
     subscribes: [],
     declares: [tazuna.declare_command(ask()), tazuna.declare_command(reply())],
-    machines: [replier()],
+    machines: [tazuna.erase(replier())],
     reactions: [],
     invariants: fn(_r: ReplyRecords) { [] },
     responses: [
@@ -446,7 +446,7 @@ fn replies() -> tazuna.Service {
 
 pub fn spec() -> tazuna.Spec {
   tazuna.spec(
-    services: [counter(), alarms(), ledger(), replies()],
+    services: [tazuna.erase_service(counter()), tazuna.erase_service(alarms()), tazuna.erase_service(ledger()), tazuna.erase_service(replies())],
     externals: [],
   )
 }

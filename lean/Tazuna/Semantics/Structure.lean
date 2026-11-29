@@ -203,9 +203,9 @@ inductive StepV (r e c : Ty) where
   | query (x : QueryV r c) (caller : c.den0) (input : x.input.den0)
   /-- Time moves on by `ms`: a clock line that names no timer. -/
   | wait (ms : Int)
-  /-- The timer of the instance of the machine `name` whose key is `key` fires at the scenario's time: a clock line
-  that names it. -/
-  | timer (name : String) (key : WireVal)
+  /-- The timer of the instance of the machine `m` whose key is `key` fires at the scenario's time: a clock line that
+  names it. -/
+  | timer (m : MachineV r e) (key : m.key.den0)
   /-- The answer to the one pending request that `sender` sent to the external command or query `name` of these
   types (a query has no rejection type). -/
   | answer (name : String) (input output : Ty) (rejection : Option Ty) (sender : Sender) (value : WireVal)
@@ -332,10 +332,12 @@ def Dsl.val : Dsl → List Ty → Sem
   | k, args =>
     let carrier : Type := match k, args with
       | .spec, _ => SpecV
-      | .service, _ => ServiceV
+      | .service, [r] => { v : ServiceV // v.records = r }
+      | .anyService, _ => ServiceV
       | .command, [r, e, c, i, j] => CommandOf r e c i j
       | .query, [r, c, i, o] => QueryOf r c i o
-      | .machine, [r, e] => MachineV r e
+      | .machine, [r, e, k, s] => { m : MachineV r e // m.key = k ∧ m.state = s }
+      | .anyMachine, [r, e] => MachineV r e
       | .firing, _ => FiringV
       | .reaction, [r, e] => ReactionV r e
       | .external, _ => ExternalV

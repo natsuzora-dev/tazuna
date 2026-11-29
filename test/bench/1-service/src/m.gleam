@@ -86,7 +86,7 @@ fn bump1() -> tazuna.Command(R1, E1, Caller, Int, Nil) {
   )
 }
 
-fn watch1() -> tazuna.Machine(R1, E1) {
+fn watch1() -> tazuna.Machine(R1, E1, Int, Phase) {
   tazuna.machine(
     name: "watch1",
     instances: fn(r: R1) { table.keys(r.items) },
@@ -139,7 +139,7 @@ fn again1() -> tazuna.Reaction(R1, E1) {
   })
 }
 
-fn s1() -> tazuna.Service {
+fn s1() -> tazuna.Service(R1) {
   tazuna.service(
     name: "s1",
     init: R1(items: table.new(), total: 0),
@@ -152,7 +152,7 @@ fn s1() -> tazuna.Service {
       tazuna.declare_command(del1()),
       tazuna.declare_command(bump1()),
     ],
-    machines: [watch1()],
+    machines: [tazuna.erase(watch1())],
     reactions: [again1()],
     invariants: fn(r: R1) {
       [
@@ -207,7 +207,7 @@ fn s1() -> tazuna.Service {
 }
 
 pub fn spec() -> tazuna.Spec {
-  tazuna.spec(services: [s1()], externals: [
+  tazuna.spec(services: [tazuna.erase_service(s1())], externals: [
     tazuna.external(name: "mail", declares: [
       tazuna.declare_external_command(send()),
       tazuna.declare_source(tick()),

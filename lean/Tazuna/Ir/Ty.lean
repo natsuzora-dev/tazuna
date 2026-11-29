@@ -10,6 +10,7 @@ inductive Dsl where
   | spec | service | command | query | machine | firing | reaction | external
   | externalCommand | externalQuery | source | declared | effect | subscription
   | model | scope | values | domain | create | response | scenario | step | sender | fresh | closure | effectClosure
+  | anyService | anyMachine
 deriving Repr, DecidableEq, Inhabited
 
 namespace Dsl
@@ -17,20 +18,20 @@ namespace Dsl
 def all : List Dsl :=
   [.spec, .service, .command, .query, .machine, .firing, .reaction, .external, .externalCommand, .externalQuery,
    .source, .declared, .effect, .subscription, .model, .scope, .values, .domain, .create, .response,
-   .scenario, .step, .sender, .fresh, .closure, .effectClosure]
+   .scenario, .step, .sender, .fresh, .closure, .effectClosure, .anyService, .anyMachine]
 
 theorem mem_all (k : Dsl) : k ∈ all := by cases k <;> simp [all]
 
 /-- The name the `tazuna` module gives the type, its type parameters, and what it is. -/
 def decl : Dsl → String × List String × String
   | .spec => ("Spec", [], "The services a spec defines and the externals they talk to.")
-  | .service => ("Service", [],
+  | .service => ("Service", ["records"],
       "A service: its records, the events that write them, what it reacts to, and its scenarios.")
   | .command => ("Command", ["records", "event", "caller", "input", "rejection"],
       "A request that may write records through events.")
   | .query => ("Query", ["records", "caller", "input", "output"],
       "A request that answers from the records and writes nothing.")
-  | .machine => ("Machine", ["records", "event"],
+  | .machine => ("Machine", ["records", "event", "key", "state"],
       "State kept per instance; an instance lives while its key is among the machine's instances.")
   | .firing => ("Firing", [],
       "How late a machine's timers may fire after their deadline: a bound the spec states, or none.")
@@ -60,6 +61,10 @@ def decl : Dsl → String × List String × String
       "A function a structure value keeps: Gleam writes it as the function type; Lean keeps its source.")
   | .effectClosure => ("EffectClosure", ["function"],
       "A function a structure value keeps that takes data and returns effects: Gleam writes it as the function type; Lean keeps its source.")
+  | .anyService => ("AnyService", [],
+      "A service with its records type erased, so that a spec lists services of different records: `erase_service` makes one.")
+  | .anyMachine => ("AnyMachine", ["records", "event"],
+      "A machine with its key and state types erased, so that a service lists machines of different keys and states: `erase` makes one.")
 
 def name (k : Dsl) : String := (decl k).1
 

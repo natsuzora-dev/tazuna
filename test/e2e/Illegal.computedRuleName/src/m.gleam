@@ -35,7 +35,7 @@ fn label(name: String) -> String {
   "the total " <> name
 }
 
-fn counter() -> tazuna.Service {
+fn counter() -> tazuna.Service(Records) {
   tazuna.service(
     name: "counter",
     init: Records(total: 0),
@@ -55,7 +55,7 @@ fn counter() -> tazuna.Service {
 }
 
 pub fn spec() -> tazuna.Spec {
-  tazuna.spec(services: [counter()], externals: [])
+  tazuna.spec(services: [tazuna.erase_service(counter())], externals: [])
 }
 
 pub fn model() -> tazuna.Model {

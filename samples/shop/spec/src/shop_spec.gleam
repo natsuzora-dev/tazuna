@@ -8,7 +8,11 @@ import tazuna
 
 pub fn spec() -> tazuna.Spec {
   tazuna.spec(
-    services: [orders.service(), inventory.service(), payments.service()],
+    services: [
+      tazuna.erase_service(orders.service()),
+      tazuna.erase_service(inventory.service()),
+      tazuna.erase_service(payments.service()),
+    ],
     externals: [
       tazuna.external(name: "mailer", declares: [
         tazuna.declare_external_command(orders.send_mail()),

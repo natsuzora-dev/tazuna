@@ -34,7 +34,7 @@ fn see() -> tazuna.Command(Records, Event, Caller, Int, tazuna.Never) {
   )
 }
 
-fn watcher() -> tazuna.Service {
+fn watcher() -> tazuna.Service(Records) {
   tazuna.service(
     name: "watcher",
     init: Records(seen: table.new(), last: table.new()),
@@ -51,7 +51,7 @@ fn watcher() -> tazuna.Service {
 }
 
 pub fn spec() -> tazuna.Spec {
-  tazuna.spec(services: [watcher()], externals: [])
+  tazuna.spec(services: [tazuna.erase_service(watcher())], externals: [])
 }
 
 pub fn model() -> tazuna.Model {

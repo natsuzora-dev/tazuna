@@ -37,7 +37,7 @@ fn add() -> tazuna.Command(Records, Event, Caller, Int, tazuna.Never) {
   )
 }
 
-fn counter() -> tazuna.Service {
+fn counter() -> tazuna.Service(Records) {
   tazuna.service(
     name: "counter",
     init: Records(total: 0),
@@ -116,7 +116,7 @@ fn send_mark() -> tazuna.Effect(MarkEvent) {
   tazuna.send_command(command: mark(), input: Nil, on_answer: fn(_a) { [] })
 }
 
-fn marks() -> tazuna.Service {
+fn marks() -> tazuna.Service(MarkRecords) {
   tazuna.service(
     name: "marks",
     init: MarkRecords(last: None),
@@ -185,7 +185,7 @@ fn check() -> tazuna.Command(Records, Event, Caller, Date, tazuna.Never) {
   )
 }
 
-fn calendar_checks() -> tazuna.Service {
+fn calendar_checks() -> tazuna.Service(Records) {
   tazuna.service(
     name: "calendar",
     init: Records(total: 0),
@@ -202,7 +202,7 @@ fn calendar_checks() -> tazuna.Service {
 }
 
 pub fn spec() -> tazuna.Spec {
-  tazuna.spec(services: [counter(), marks(), calendar_checks()], externals: [])
+  tazuna.spec(services: [tazuna.erase_service(counter()), tazuna.erase_service(marks()), tazuna.erase_service(calendar_checks())], externals: [])
 }
 
 pub fn model() -> tazuna.Model {

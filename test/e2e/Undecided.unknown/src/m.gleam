@@ -33,7 +33,7 @@ fn set() -> tazuna.Command(Records, Event, Caller, #(Int, Int, Int), Nil) {
   )
 }
 
-fn cubes() -> tazuna.Service {
+fn cubes() -> tazuna.Service(Records) {
   tazuna.service(
     name: "cubes",
     init: Records(a: 1, b: 1, c: 1),
@@ -77,7 +77,7 @@ fn add() -> tazuna.Command(Tasks, TaskEvent, Caller, Int, tazuna.Never) {
 
 /// Its invariant needs no solver, but whether a step stays within the slots does, and the solver gives up on that
 /// bound question: the verdict is undecided, though the lines about the step say within the bounds.
-fn tasks() -> tazuna.Service {
+fn tasks() -> tazuna.Service(Tasks) {
   tazuna.service(
     name: "tasks",
     init: Tasks(tasks: table.new()),
@@ -94,7 +94,7 @@ fn tasks() -> tazuna.Service {
 }
 
 pub fn spec() -> tazuna.Spec {
-  tazuna.spec(services: [cubes(), tasks()], externals: [])
+  tazuna.spec(services: [tazuna.erase_service(cubes()), tazuna.erase_service(tasks())], externals: [])
 }
 
 pub fn model() -> tazuna.Model {

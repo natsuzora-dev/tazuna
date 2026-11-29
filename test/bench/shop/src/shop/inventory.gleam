@@ -281,7 +281,7 @@ fn allocate() -> tazuna.Reaction(Records, Event) {
 
 /// One instance per SKU stocked: staff are mailed when it drops under the
 /// low mark.
-fn low_stock() -> tazuna.Machine(Records, Event) {
+fn low_stock() -> tazuna.Machine(Records, Event, String, Level) {
   tazuna.machine(
     name: "low stock",
     instances: fn(records: Records) { table.keys(records.stock) },
@@ -324,7 +324,7 @@ fn low_stock() -> tazuna.Machine(Records, Event) {
   )
 }
 
-pub fn service() -> tazuna.Service {
+pub fn service() -> tazuna.Service(Records) {
   tazuna.service(
     name: "inventory",
     init: Records(stock: table.new(), reservations: table.new()),
@@ -346,7 +346,7 @@ pub fn service() -> tazuna.Service {
       tazuna.declare_query(stock_level()),
       tazuna.declare_source(shared.reservations()),
     ],
-    machines: [low_stock()],
+    machines: [tazuna.erase(low_stock())],
     reactions: [allocate()],
     invariants: fn(records: Records) {
       [

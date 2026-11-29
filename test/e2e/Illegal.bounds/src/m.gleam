@@ -34,7 +34,7 @@ fn add() -> tazuna.Command(Records, Event, Caller, String, tazuna.Never) {
   )
 }
 
-fn remind() -> tazuna.Machine(Records, Event) {
+fn remind() -> tazuna.Machine(Records, Event, Int, Phase) {
   tazuna.machine(
     name: "remind",
     instances: fn(r: Records) { table.keys(r.tasks) },
@@ -47,14 +47,14 @@ fn remind() -> tazuna.Machine(Records, Event) {
   )
 }
 
-fn tasks(name: String) -> tazuna.Service {
+fn tasks(name: String) -> tazuna.Service(Records) {
   tazuna.service(
     name: name,
     init: Records(tasks: table.new()),
     apply: apply,
     subscribes: [],
     declares: [tazuna.declare_command(add())],
-    machines: [remind()],
+    machines: [tazuna.erase(remind())],
     reactions: [],
     invariants: fn(_r) { [] },
     responses: [],
@@ -64,5 +64,5 @@ fn tasks(name: String) -> tazuna.Service {
 }
 
 pub fn spec() -> tazuna.Spec {
-  tazuna.spec(services: [tasks("tasks")], externals: [])
+  tazuna.spec(services: [tazuna.erase_service(tasks("tasks"))], externals: [])
 }

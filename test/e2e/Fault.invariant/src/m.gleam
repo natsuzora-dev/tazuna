@@ -68,7 +68,7 @@ fn total() -> tazuna.Query(Records, Caller, Nil, Int) {
   )
 }
 
-fn watch() -> tazuna.Machine(Records, Event) {
+fn watch() -> tazuna.Machine(Records, Event, Int, Phase) {
   tazuna.machine(
     name: "watch",
     instances: fn(r: Records) {
@@ -117,14 +117,14 @@ fn watch() -> tazuna.Machine(Records, Event) {
   )
 }
 
-fn counter() -> tazuna.Service {
+fn counter() -> tazuna.Service(Records) {
   tazuna.service(
     name: "counter",
     init: Records(total: 0, moved_at: None),
     apply: apply,
     subscribes: [],
     declares: [tazuna.declare_command(add()), tazuna.declare_query(total())],
-    machines: [watch()],
+    machines: [tazuna.erase(watch())],
     reactions: [],
     invariants: fn(r: Records) { [#("under 50", r.total < 50)] },
     responses: [],
@@ -140,7 +140,7 @@ fn basic() -> tazuna.Scenario(Records, Event, Caller) {
 }
 
 pub fn spec() -> tazuna.Spec {
-  tazuna.spec(services: [counter()], externals: [
+  tazuna.spec(services: [tazuna.erase_service(counter())], externals: [
     tazuna.external(name: "mail", declares: [
       tazuna.declare_external_command(send()),
     ]),

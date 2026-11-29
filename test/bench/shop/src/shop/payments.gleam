@@ -332,7 +332,7 @@ fn charge_flow() -> tazuna.Reaction(Records, Event) {
 /// One instance per payment waiting on the gateway. Entering `Calling` makes
 /// the call the payment's state needs; a fraud score that lets the charge go
 /// ahead enters `Calling` again for the charge.
-fn gateway_call() -> tazuna.Machine(Records, Event) {
+fn gateway_call() -> tazuna.Machine(Records, Event, Id, Call) {
   tazuna.machine(
     name: "gateway call",
     instances: fn(records: Records) {
@@ -447,7 +447,7 @@ fn gateway_call() -> tazuna.Machine(Records, Event) {
   )
 }
 
-pub fn service() -> tazuna.Service {
+pub fn service() -> tazuna.Service(Records) {
   tazuna.service(
     name: "payments",
     init: Records(payments: table.new()),
@@ -473,7 +473,7 @@ pub fn service() -> tazuna.Service {
       tazuna.declare_query(payment_state()),
       tazuna.declare_source(shared.payment_outcomes()),
     ],
-    machines: [gateway_call()],
+    machines: [tazuna.erase(gateway_call())],
     reactions: [charge_flow()],
     invariants: fn(records: Records) {
       [

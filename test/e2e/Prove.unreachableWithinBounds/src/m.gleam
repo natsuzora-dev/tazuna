@@ -37,7 +37,7 @@ fn tag() -> tazuna.Command(Records, Event, Caller, String, tazuna.Never) {
   )
 }
 
-fn tags() -> tazuna.Service {
+fn tags() -> tazuna.Service(Records) {
   tazuna.service(
     name: "tags",
     init: Records(tags: bag.from_list([])),
@@ -54,7 +54,7 @@ fn tags() -> tazuna.Service {
 }
 
 pub fn spec() -> tazuna.Spec {
-  tazuna.spec(services: [tags()], externals: [])
+  tazuna.spec(services: [tazuna.erase_service(tags())], externals: [])
 }
 
 pub fn model() -> tazuna.Model {

@@ -11,11 +11,11 @@ import tazuna
 pub fn spec() -> tazuna.Spec {
   tazuna.spec(
     services: [
-      catalog.service(),
-      orders.service(),
-      inventory.service(),
-      payments.service(),
-      shipping.service(),
+      tazuna.erase_service(catalog.service()),
+      tazuna.erase_service(orders.service()),
+      tazuna.erase_service(inventory.service()),
+      tazuna.erase_service(payments.service()),
+      tazuna.erase_service(shipping.service()),
     ],
     externals: [
       tazuna.external(name: "mailer", declares: [

@@ -59,8 +59,7 @@ fn again() -> tazuna.Reaction(Records, Event) {
 
 pub fn spec() -> tazuna.Spec {
   tazuna.spec(
-    services: [
-      tazuna.service(
+    services: [tazuna.erase_service(tazuna.service(
         name: "counter",
         init: Records(count: 0),
         apply: apply,
@@ -76,8 +75,7 @@ pub fn spec() -> tazuna.Spec {
         responses: [],
         cascade: 2,
         scenarios: [],
-      ),
-    ],
+      ))],
     externals: [],
   )
 }

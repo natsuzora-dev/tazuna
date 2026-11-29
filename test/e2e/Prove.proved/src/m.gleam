@@ -39,7 +39,7 @@ fn add() -> tazuna.Command(Records, Event, Caller, Int, tazuna.Never) {
   )
 }
 
-fn counter() -> tazuna.Service {
+fn counter() -> tazuna.Service(Records) {
   tazuna.service(
     name: "counter",
     init: Records(total: 0),
@@ -118,7 +118,7 @@ fn send_mark() -> tazuna.Effect(MarkEvent) {
   tazuna.send_command(command: mark(), input: Nil, on_answer: fn(_a) { [] })
 }
 
-fn marks() -> tazuna.Service {
+fn marks() -> tazuna.Service(MarkRecords) {
   tazuna.service(
     name: "marks",
     init: MarkRecords(last: None),
@@ -187,7 +187,7 @@ fn check() -> tazuna.Command(Records, Event, Caller, Date, tazuna.Never) {
   )
 }
 
-fn calendar_checks() -> tazuna.Service {
+fn calendar_checks() -> tazuna.Service(Records) {
   tazuna.service(
     name: "calendar",
     init: Records(total: 0),
@@ -256,7 +256,7 @@ fn run() -> tazuna.Command(JobRecords, JobEvent, JobCaller, Int, tazuna.Never) {
 
 /// Runs a job 10 ms after it is queued, at most 5 ms late, so no job waits
 /// past 15 ms: the invariant holds only because the machine states its bound.
-fn runner() -> tazuna.Machine(JobRecords, JobEvent) {
+fn runner() -> tazuna.Machine(JobRecords, JobEvent, Int, JobPhase) {
   tazuna.machine(
     name: "runner",
     instances: fn(r: JobRecords) { table.keys(r.queued) },
@@ -302,14 +302,14 @@ fn runner() -> tazuna.Machine(JobRecords, JobEvent) {
   )
 }
 
-fn jobs() -> tazuna.Service {
+fn jobs() -> tazuna.Service(JobRecords) {
   tazuna.service(
     name: "jobs",
     init: JobRecords(queued: table.new()),
     apply: job_apply,
     subscribes: [],
     declares: [tazuna.declare_command(queue()), tazuna.declare_command(run())],
-    machines: [runner()],
+    machines: [tazuna.erase(runner())],
     reactions: [],
     invariants: fn(_r: JobRecords) { [] },
     responses: [],
@@ -320,7 +320,7 @@ fn jobs() -> tazuna.Service {
 
 pub fn spec() -> tazuna.Spec {
   tazuna.spec(
-    services: [counter(), marks(), calendar_checks(), jobs()],
+    services: [tazuna.erase_service(counter()), tazuna.erase_service(marks()), tazuna.erase_service(calendar_checks()), tazuna.erase_service(jobs())],
     externals: [],
   )
 }

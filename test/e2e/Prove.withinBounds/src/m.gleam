@@ -37,7 +37,7 @@ fn add() -> tazuna.Command(Records, Event, Caller, Int, tazuna.Never) {
 }
 
 /// Its table of instances has no create, so the bounds name it by the machine.
-fn watch() -> tazuna.Machine(Records, Event) {
+fn watch() -> tazuna.Machine(Records, Event, Int, Watch) {
   tazuna.machine(
     name: "watch",
     instances: fn(r: Records) { table.keys(r.tasks) },
@@ -50,14 +50,14 @@ fn watch() -> tazuna.Machine(Records, Event) {
   )
 }
 
-fn tasks() -> tazuna.Service {
+fn tasks() -> tazuna.Service(Records) {
   tazuna.service(
     name: "tasks",
     init: Records(tasks: table.new()),
     apply: apply,
     subscribes: [],
     declares: [tazuna.declare_command(add())],
-    machines: [watch()],
+    machines: [tazuna.erase(watch())],
     reactions: [],
     invariants: fn(r: Records) { [#("at most 2", table.size(r.tasks) <= 2)] },
     responses: [
@@ -79,7 +79,7 @@ fn tasks() -> tazuna.Service {
 }
 
 pub fn spec() -> tazuna.Spec {
-  tazuna.spec(services: [tasks()], externals: [])
+  tazuna.spec(services: [tazuna.erase_service(tasks())], externals: [])
 }
 
 pub fn model() -> tazuna.Model {

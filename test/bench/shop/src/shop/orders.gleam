@@ -293,7 +293,7 @@ pub fn open_orders() -> tazuna.Query(Records, Caller, String, Int) {
 
 /// One instance per order waiting for stock or payment: at its pay-by time,
 /// the order is cancelled.
-fn payment_deadline() -> tazuna.Machine(Records, Event) {
+fn payment_deadline() -> tazuna.Machine(Records, Event, Id, Deadline) {
   tazuna.machine(
     name: "payment deadline",
     instances: fn(records: Records) {
@@ -389,7 +389,7 @@ fn follow_up() -> tazuna.Reaction(Records, Event) {
   )
 }
 
-pub fn service() -> tazuna.Service {
+pub fn service() -> tazuna.Service(Records) {
   tazuna.service(
     name: "orders",
     init: Records(orders: table.new(), prices: table.new()),
@@ -418,7 +418,7 @@ pub fn service() -> tazuna.Service {
       tazuna.declare_source(shared.order_placed()),
       tazuna.declare_source(shared.order_cancelled()),
     ],
-    machines: [payment_deadline()],
+    machines: [tazuna.erase(payment_deadline())],
     reactions: [follow_up()],
     invariants: fn(records: Records) {
       [

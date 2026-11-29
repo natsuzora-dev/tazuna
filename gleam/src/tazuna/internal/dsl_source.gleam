@@ -35,7 +35,7 @@ pub type Id
 pub type Spec
 
 /// A service: its records, the events that write them, what it reacts to, and its scenarios.
-pub type Service
+pub type Service(records)
 
 /// A request that may write records through events.
 pub type Command(records, event, caller, input, rejection)
@@ -44,7 +44,7 @@ pub type Command(records, event, caller, input, rejection)
 pub type Query(records, caller, input, output)
 
 /// State kept per instance; an instance lives while its key is among the machine's instances.
-pub type Machine(records, event)
+pub type Machine(records, event, key, state)
 
 /// How late a machine's timers may fire after their deadline: a bound the spec states, or none.
 pub type Firing
@@ -102,6 +102,12 @@ pub type Sender
 
 /// Where a command's new ids come from.
 pub type Fresh
+
+/// A service with its records type erased, so that a spec lists services of different records: `erase_service` makes one.
+pub type AnyService
+
+/// A machine with its key and state types erased, so that a service lists machines of different keys and states: `erase` makes one.
+pub type AnyMachine(records, event)
 
 pub type Ctx(records, input, caller) {
   Ctx(
@@ -174,7 +180,7 @@ pub fn require(
 
 /// The spec: its services and the externals they talk to.
 pub fn spec(
-  services _services: List(Service),
+  services _services: List(AnyService),
   externals _externals: List(External),
 ) -> Spec {
   panic as \"tazuna's built-ins run only in the engine\"
@@ -187,13 +193,18 @@ pub fn service(
   apply _apply: fn(ApplyCtx(records), event) -> records,
   subscribes _subscribes: List(Subscription(event)),
   declares _declares: List(Declared(records, event, caller)),
-  machines _machines: List(Machine(records, event)),
+  machines _machines: List(AnyMachine(records, event)),
   reactions _reactions: List(Reaction(records, event)),
   invariants _invariants: fn(records) -> Rules,
   responses _responses: List(Response(records, event)),
   cascade _cascade: Int,
   scenarios _scenarios: List(Scenario(records, event, caller)),
-) -> Service {
+) -> Service(records) {
+  panic as \"tazuna's built-ins run only in the engine\"
+}
+
+/// The service with its records type erased, for a spec's list of services, whose records differ.
+pub fn erase_service(_service: Service(records)) -> AnyService {
   panic as \"tazuna's built-ins run only in the engine\"
 }
 
@@ -229,7 +240,14 @@ pub fn machine(
   firing _firing: Firing,
   effect _effect: fn(MachineCtx(key, state, records)) -> Option(Effect(event)),
   invariants _invariants: fn(MachineCtx(key, state, records)) -> Rules,
-) -> Machine(records, event) {
+) -> Machine(records, event, key, state) {
+  panic as \"tazuna's built-ins run only in the engine\"
+}
+
+/// The machine with its key and state types erased, for a service's list of machines, whose keys and states differ.
+pub fn erase(
+  _machine: Machine(records, event, key, state),
+) -> AnyMachine(records, event) {
   panic as \"tazuna's built-ins run only in the engine\"
 }
 
@@ -368,7 +386,7 @@ pub fn model(
 
 /// How far prove, explore and search look in `service`: records per table (`creates`); items per bag and per table no create bounds (`others_at_most`), which covers bags in records and values, tables in values, each machine's table of instances, the pending requests, and lists in records, inputs, answers and events; and inputs per run that search unrolls (`steps`, at least 1). The rest is `explore`'s, which stops after `explore_depth` inputs or once it keeps `explore_states` states, and moves the clock by each of the durations `waits` and to each deadline a state holds and the millisecond after it, naming no timer or each timer due then, and tries the values of `values` for an input kind's Int, String and Date fields. prove and search name each bag and table type a bound gave slots, a machine's table by the machine.
 pub fn scope(
-  service _service: Service,
+  service _service: Service(records),
   creates _creates: List(Create(records)),
   others_at_most _others_at_most: Int,
   steps _steps: Int,
@@ -455,7 +473,7 @@ pub fn step_wait(for _duration: Duration) -> Step(records, event, caller) {
 
 /// A step: the timer of the machine's instance whose key is `key` fires, at the scenario's time. A timer not due then makes the step `Test.badStep`.
 pub fn step_timer(
-  machine _machine: Machine(records, event),
+  machine _machine: Machine(records, event, key, state),
   key _key: key,
 ) -> Step(records, event, caller) {
   panic as \"tazuna's built-ins run only in the engine\"
@@ -489,7 +507,7 @@ pub fn step_event(
 
 /// The instance of the machine whose key is `key`, as the sender of a request.
 pub fn from_machine(
-  machine _machine: Machine(records, event),
+  machine _machine: Machine(records, event, key, state),
   key _key: key,
 ) -> Sender {
   panic as \"tazuna's built-ins run only in the engine\"
@@ -1060,9 +1078,11 @@ pub const builtins = [
   "tazuna/table.lookup",
   "tazuna.spec",
   "tazuna.service",
+  "tazuna.erase_service",
   "tazuna.command",
   "tazuna.query",
   "tazuna.machine",
+  "tazuna.erase",
   "tazuna.late_by_at_most",
   "tazuna.no_bound",
   "tazuna.reaction",

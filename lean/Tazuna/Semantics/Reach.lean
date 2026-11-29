@@ -119,9 +119,11 @@ def Reach : (t : Ty) → t.den → Prop
   | .dsl .create [_], x => (x : CreateV _).table.asSite ∈ P
   | .dsl .scope _, sc => ∀ x ∈ (sc : ScopeV).creates, x.table.asSite ∈ P
   | .dsl .model _, m => ∀ sc ∈ (m : ModelV).scopes, ∀ x ∈ sc.creates, x.table.asSite ∈ P
-  | .dsl .machine [_, _], m => MachineV.Reach P E m
+  | .dsl .machine [_, _, _, _], m => MachineV.Reach P E m.1
+  | .dsl .anyMachine [_, _], m => MachineV.Reach P E m
   | .dsl .reaction [_, _], x => ReactionV.Reach P E x
-  | .dsl .service _, v => ServiceV.Reach P E v
+  | .dsl .service [_], v => ServiceV.Reach P E v.1
+  | .dsl .anyService _, v => ServiceV.Reach P E v
   | .dsl .spec _, s => ∀ v ∈ (s : SpecV).services, ServiceV.Reach P E v
   | .dsl _ _, _ => True
 def Reaches : (ts : List Ty) → Ty.dens ts → Prop
@@ -360,6 +362,8 @@ theorem Prim.reach (p : Prim) (args : List Ty) (h : p.ok args = true) : Reach P 
   case machine =>
     rintro ⟨name, inst, init, on, timer, fir, eff, inv, ⟨⟩⟩ ⟨-, hi, -, ho, ha, -, he, hv, -⟩
     exact ⟨he, hi, ho, ha, hv⟩
+  case erase => rintro ⟨m, ⟨⟩⟩ ⟨hm, -⟩; exact hm
+  case eraseService => rintro ⟨v, ⟨⟩⟩ ⟨hv, -⟩; exact hv
   case reaction =>
     rintro ⟨name, react, ⟨⟩⟩ ⟨-, hr, -⟩
     exact hr

@@ -9,7 +9,7 @@ pub type Event {
 }
 
 pub type Box {
-  Box(n: Int, s: tazuna.Service)
+  Box(n: Int, s: tazuna.AnyService)
 }
 
 pub type Caller {
@@ -35,7 +35,7 @@ fn add() -> tazuna.Command(Records, Event, Caller, Int, tazuna.Never) {
   )
 }
 
-fn other() -> tazuna.Service {
+fn other() -> tazuna.Service(Records) {
   tazuna.service(
     name: "other",
     init: Records(total: 0),
@@ -51,16 +51,16 @@ fn other() -> tazuna.Service {
   )
 }
 
-fn probe() -> tazuna.Query(Records, Caller, fn() -> tazuna.Service, Int) {
+fn probe() -> tazuna.Query(Records, Caller, fn() -> tazuna.AnyService, Int) {
   tazuna.query(
     name: "probe",
     callers: [tazuna.Outside(User)],
-    accepts: fn(_n: fn() -> tazuna.Service) { [] },
+    accepts: fn(_n: fn() -> tazuna.AnyService) { [] },
     resolve: fn(_c) { 1 },
   )
 }
 
-fn counter() -> tazuna.Service {
+fn counter() -> tazuna.Service(Records) {
   tazuna.service(
     name: "counter",
     init: Records(total: 0),
@@ -77,7 +77,7 @@ fn counter() -> tazuna.Service {
 }
 
 pub fn spec() -> tazuna.Spec {
-  tazuna.spec(services: [counter()], externals: [])
+  tazuna.spec(services: [tazuna.erase_service(counter())], externals: [])
 }
 
 pub fn model() -> tazuna.Model {

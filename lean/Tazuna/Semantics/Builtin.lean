@@ -174,23 +174,26 @@ def Prim.den : (p : Prim) → (args : List Ty) → p.ok args = true → (p.ty.in
     let E := (Ty.param 1).inst args
     let C := (Ty.param 2).inst args
     let declares : List DeclaredV := declares
-    { name := name.1, records := R, event := E, caller := C,
-      init := Prim.dn d (.param 0) rfl init, apply,
-      subscribes, machines, reactions,
-      declares,
-      commands := declares.filterMap fun
-        | .command r e c x => match Ty.same r R, Ty.same e E, Ty.same c C with
-          | some ⟨h1⟩, some ⟨h2⟩, some ⟨h3⟩ => some (h1 ▸ h2 ▸ h3 ▸ x)
-          | _, _, _ => none
-        | _ => none,
-      queries := declares.filterMap fun
-        | .query r c x => match Ty.same r R, Ty.same c C with
-          | some ⟨h1⟩, some ⟨h2⟩ => some (h1 ▸ h2 ▸ x)
-          | _, _ => none
-        | _ => none,
-      sources := declares.filterMap fun | .source n t => some (n, t) | _ => none,
-      invariants, responses, cascade, scenarios,
-      declared := [] }
+    let v : ServiceV :=
+      { name := name.1, records := R, event := E, caller := C,
+        init := Prim.dn d (.param 0) rfl init, apply,
+        subscribes, machines, reactions,
+        declares,
+        commands := declares.filterMap fun
+          | .command r e c x => match Ty.same r R, Ty.same e E, Ty.same c C with
+            | some ⟨h1⟩, some ⟨h2⟩, some ⟨h3⟩ => some (h1 ▸ h2 ▸ h3 ▸ x)
+            | _, _, _ => none
+          | _ => none,
+        queries := declares.filterMap fun
+          | .query r c x => match Ty.same r R, Ty.same c C with
+            | some ⟨h1⟩, some ⟨h2⟩ => some (h1 ▸ h2 ▸ x)
+            | _, _ => none
+          | _ => none,
+        sources := declares.filterMap fun | .source n t => some (n, t) | _ => none,
+        invariants, responses, cascade, scenarios,
+        declared := [] }
+    Subtype.mk (p := fun (v : ServiceV) => v.records = R) v rfl
+  | .eraseService, _, _ => fun (v, ()) => v.1
   | .command, args, h => let d := Prim.dataOf h rfl
     fun (name, callers, accepts, decide, ensures, ()) =>
     Subtype.mk (p := fun (x : CommandV _ _ _) => x.input = (Ty.param 3).inst args ∧ x.rejection = (Ty.param 4).inst args)
@@ -213,9 +216,11 @@ def Prim.den : (p : Prim) → (args : List Ty) → p.ok args = true → (p.ty.in
     .externalQuery name ((Ty.param 0).inst args) ((Ty.param 1).inst args) holds
   | .machine, args, h => let d := Prim.dataOf h rfl
     fun (name, instances, initial, on, timer, firing, effect, invariants, ()) =>
+    Subtype.mk (p := fun (m : MachineV _ _) => m.key = (Ty.param 2).inst args ∧ m.state = (Ty.param 3).inst args)
     { name := name.1, key := (Ty.param 2).inst args, state := (Ty.param 3).inst args,
       instances, initial := Prim.dn d (.param 3) rfl initial, on, timer, firing,
-      effect, invariants }
+      effect, invariants } ⟨rfl, rfl⟩
+  | .erase, _, _ => fun (m, ()) => m.1
   | .lateByAtMost, _, _ => fun (bound, ()) => .lateByAtMost bound
   | .noBound, _, _ => fun () => .noBound
   | .reaction, _, _ => fun (name, react, ()) => { name := name.1, react }
@@ -246,8 +251,9 @@ def Prim.den : (p : Prim) → (args : List Ty) → p.ok args = true → (p.ty.in
   | .subscribe, args, _ => fun (name, wrap, ()) =>
     { source := "", name, event := (Ty.param 1).inst args, wrap }
   | .model, _, _ => fun (scopes, rlimit, ()) => { scopes, rlimit }
-  | .scope, args, _ => fun ((v : ServiceV), creates, items, steps, exploreDepth, exploreStates, waits, vs, ()) =>
-    { service := v.name, records := (Ty.param 0).inst args, creates, items, steps, exploreDepth, exploreStates,
+  | .scope, args, _ => fun (v, creates, items, steps, exploreDepth, exploreStates, waits, vs, ()) =>
+    let v : { v : ServiceV // v.records = (Ty.param 0).inst args } := v
+    { service := v.1.name, records := (Ty.param 0).inst args, creates, items, steps, exploreDepth, exploreStates,
       waits, values := vs }
   | .values, _, _ => fun (input, domains, ()) => { input, domains }
   | .ints, _, _ => fun (xs, ()) => .ints xs
@@ -277,8 +283,9 @@ def Prim.den : (p : Prim) → (args : List Ty) → p.ok args = true → (p.ty.in
   | .stepWait, _, _ => fun (ms, ()) => .wait ms
   | .stepTimer, args, h => let d := Prim.dataOf h rfl
     fun (m, key, ()) =>
-    let m : MachineV ((Ty.param 0).inst args) ((Ty.param 1).inst args) := m
-    .timer m.name ⟨(Ty.param 3).inst args, Prim.dn d (.param 3) rfl key⟩
+    let m : { m : MachineV ((Ty.param 0).inst args) ((Ty.param 1).inst args) //
+      m.key = (Ty.param 3).inst args ∧ m.state = (Ty.param 4).inst args } := m
+    .timer m.1 (cast (congrArg Ty.den0 m.2.1.symm) (Prim.dn d (.param 3) rfl key))
   | .stepAnswerCommand, args, h => let d := Prim.dataOf h rfl
     fun (name, sender, value, ()) =>
     .answer name ((Ty.param 3).inst args) ((Ty.param 4).inst args) (some ((Ty.param 5).inst args)) sender
@@ -290,8 +297,9 @@ def Prim.den : (p : Prim) → (args : List Ty) → p.ok args = true → (p.ty.in
     fun (name, value, ()) => .event name ⟨(Ty.param 3).inst args, Prim.dn d (.param 3) rfl value⟩
   | .fromMachine, args, h => let d := Prim.dataOf h rfl
     fun (m, key, ()) =>
-    let m : MachineV ((Ty.param 0).inst args) ((Ty.param 1).inst args) := m
-    .machine m.name ⟨(Ty.param 2).inst args, Prim.dn d (.param 2) rfl key⟩
+    let m : { m : MachineV ((Ty.param 0).inst args) ((Ty.param 1).inst args) //
+      m.key = (Ty.param 2).inst args ∧ m.state = (Ty.param 3).inst args } := m
+    .machine m.1.name ⟨(Ty.param 2).inst args, Prim.dn d (.param 2) rfl key⟩
   | .fromReaction, args, _ => fun (x, ()) =>
     let x : ReactionV ((Ty.param 0).inst args) ((Ty.param 1).inst args) := x
     .reaction x.name

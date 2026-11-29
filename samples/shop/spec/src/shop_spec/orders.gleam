@@ -314,7 +314,7 @@ pub fn send_mail() -> tazuna.ExternalCommand(Mail, Nil, Undeliverable) {
 
 /// One instance per open order. When its pay-by time passes, the order is
 /// cancelled.
-fn payment_deadline() -> tazuna.Machine(Records, Event) {
+fn payment_deadline() -> tazuna.Machine(Records, Event, Id, Deadline) {
   tazuna.machine(
     name: "payment deadline",
     instances: fn(records: Records) {
@@ -415,7 +415,7 @@ fn checkout() -> tazuna.Reaction(Records, Event) {
   )
 }
 
-pub fn service() -> tazuna.Service {
+pub fn service() -> tazuna.Service(Records) {
   tazuna.service(
     name: "orders",
     init: Records(orders: table.new(), prices: table.new()),
@@ -434,7 +434,7 @@ pub fn service() -> tazuna.Service {
       tazuna.declare_query(order_status()),
       tazuna.declare_source(shared.order_events()),
     ],
-    machines: [payment_deadline()],
+    machines: [tazuna.erase(payment_deadline())],
     reactions: [checkout()],
     invariants: fn(records: Records) {
       [

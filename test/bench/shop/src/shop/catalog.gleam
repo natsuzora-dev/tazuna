@@ -300,7 +300,7 @@ pub fn price_of() -> tazuna.Query(Records, Caller, String, Option(Int)) {
 }
 
 /// Each sale runs until it ends, a day after it starts, then ends itself.
-fn sale_clock() -> tazuna.Machine(Records, Event) {
+fn sale_clock() -> tazuna.Machine(Records, Event, String, SalePhase) {
   tazuna.machine(
     name: "sale clock",
     instances: fn(records: Records) { table.keys(records.sales) },
@@ -343,7 +343,7 @@ fn sale_clock() -> tazuna.Machine(Records, Event) {
   )
 }
 
-pub fn service() -> tazuna.Service {
+pub fn service() -> tazuna.Service(Records) {
   tazuna.service(
     name: "catalog",
     init: Records(products: table.new(), sales: table.new()),
@@ -358,7 +358,7 @@ pub fn service() -> tazuna.Service {
       tazuna.declare_query(price_of()),
       tazuna.declare_source(shared.price_changes()),
     ],
-    machines: [sale_clock()],
+    machines: [tazuna.erase(sale_clock())],
     reactions: [],
     invariants: fn(records: Records) {
       [

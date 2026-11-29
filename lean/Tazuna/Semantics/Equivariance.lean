@@ -505,12 +505,16 @@ theorem Prim.den_rel (p : Prim) (args : List Ty) (h : p.ok args = true) :
       hs.invariants⟩
     obtain ⟨s0, hs0, rfl⟩ := List.mem_map.1 hs'
     exact hs.subscribes s0 hs0
+  | eraseService => rintro ⟨v, ⟨⟩⟩ ⟨w, ⟨⟩⟩ ⟨h, -⟩; exact h
+  | erase => rintro ⟨m, ⟨⟩⟩ ⟨m', ⟨⟩⟩ ⟨h, -⟩; exact h
   | service =>
     rintro ⟨n, ini, app, subs, ds, ms, xs, inv, rsp, bnd, scs, ⟨⟩⟩
       ⟨n', ini', app', subs', ds', ms', xs', inv', rsp', bnd', scs', ⟨⟩⟩
       ⟨-, hini, happ, hsubs, hds, hms, hxs, hinv, hrsp, -⟩ h
-    simp only [ServiceV.stripped, ServiceV.mk.injEq] at h
-    obtain ⟨-, -, -, -, hini', rfl, hsubs', rfl, -, -, -, rfl, rfl, rfl, rfl, -⟩ := h
+    dsimp only [Prim.den] at h
+    simp only [ServiceV.stripped] at h
+    obtain ⟨-, -, -, -, hini', rfl, hsubs', rfl, -, -, -, rfl, rfl, rfl, rfl, -⟩ := ServiceV.mk.inj h
+    clear h
     have hi := Ty.rel0_down (Ty.isData_inst (Prim.dataOf h rfl) (.param 0) rfl) hini
     exact ⟨(congrArg (Ty.rel0 R _ _) (eq_of_heq hini')).mpr hi, happ, self_of_map hsubs (eq_of_heq hsubs'),
       Self.commands_of (forall2_self hds), Self.queries_of (forall2_self hds),
@@ -547,8 +551,8 @@ theorem Prim.den_rel (p : Prim) (args : List Ty) (h : p.ok args = true) :
     exact .query _ _ _ _ (Ty.rel0_down _ hx) hf
   | fromMachine =>
     rintro ⟨m, k, ⟨⟩⟩ ⟨m', k', ⟨⟩⟩ ⟨hm, hk, -⟩
-    have hm : m.name = m'.name := hm.1
-    show Sender.Rel R (.machine m.name _) (.machine m'.name _)
+    have hm : m.1.name = m'.1.name := hm.1
+    show Sender.Rel R (.machine m.1.name _) (.machine m'.1.name _)
     rw [hm]
     exact .machine _ (.mk (Ty.rel0_down _ hk))
   | fromReaction =>

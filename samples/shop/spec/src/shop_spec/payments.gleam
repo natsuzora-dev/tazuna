@@ -244,7 +244,7 @@ fn gateway() -> tazuna.Reaction(Records, Event) {
   )
 }
 
-pub fn service() -> tazuna.Service {
+pub fn service() -> tazuna.Service(Records) {
   tazuna.service(
     name: "payments",
     init: Records(payments: table.new()),
