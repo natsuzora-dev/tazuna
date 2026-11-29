@@ -533,7 +533,7 @@ theorem Patch.reach {Γ ts : List Ty} : (p : Patch G Γ ts) → (∀ s ∈ Patch
   | .keep rest, hs, hu, he, ρ, hρ, (_, xs), hx => ⟨hx.1, Patch.reach rest hs hu he ρ hρ xs hx.2⟩
   | .set e rest, hs, hu, he, ρ, hρ, (_, xs), hx =>
     ⟨Expr.reach e (sub_l hs) (sub_l hu) (sub_l he) ρ hρ, Patch.reach rest (sub_r hs) (sub_r hu) (sub_r he) ρ hρ xs hx.2⟩
-theorem Clauses.reach {Γ : List Ty} {t r : Ty} {sh : List Shape} : (cs : Clauses G Γ t r sh) →
+theorem Clauses.reach {Γ : List Ty} {t r : Ty} {sh : List Shape} {ne : Bool} : (cs : Clauses G Γ t r sh ne) →
     (∀ s ∈ Clauses.sites D cs, s ∈ P) → GlobalsIn P D (Clauses.globals cs) →
     (∀ s ∈ Clauses.effectSites D cs, s ∈ E) → (ρ : Ty.dens Γ) →
     Reaches P E Γ ρ → (x : t.den) → Reach P E t x →

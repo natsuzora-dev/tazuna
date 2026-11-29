@@ -767,27 +767,27 @@ theorem encodeItems_length {Γ : List Ty} {t : Ty} : (items : Items G Γ t) → 
     cases pure_ok.1 h
     simp [Items.eval, encodeItems_length es σ ρ xs c2 h2]
 
-theorem clauses_eval_some {Γ : List Ty} {t r : Ty} {sh : List Shape} {Δ : List Ty} (p : Pat t Δ) (body : Expr G (Δ ++ Γ) r)
-    (rest : Clauses G Γ t r sh) (ρ : Ty.dens Γ) (x : t.den) (h : ∃ s ∈ p.shape :: sh, Shape.Matches t s x)
+theorem clauses_eval_some {Γ : List Ty} {t r : Ty} {sh : List Shape} {ne : Bool} {Δ : List Ty} (p : Pat t Δ) (body : Expr G (Δ ++ Γ) r)
+    (rest : Clauses G Γ t r sh ne) (ρ : Ty.dens Γ) (x : t.den) (h : ∃ s ∈ p.shape :: sh, Shape.Matches t s x)
     {δ : Ty.dens Δ} (hm : p.match x = some δ) :
     Clauses.eval D g (.cons p body rest) ρ x h = Expr.eval D g body (Dens.append δ ρ) := by
   simp only [Clauses.eval]; split <;> simp_all
 
-theorem clauses_eval_none {Γ : List Ty} {t r : Ty} {sh : List Shape} {Δ : List Ty} (p : Pat t Δ) (body : Expr G (Δ ++ Γ) r)
-    (rest : Clauses G Γ t r sh) (ρ : Ty.dens Γ) (x : t.den) (h : ∃ s ∈ p.shape :: sh, Shape.Matches t s x)
+theorem clauses_eval_none {Γ : List Ty} {t r : Ty} {sh : List Shape} {ne : Bool} {Δ : List Ty} (p : Pat t Δ) (body : Expr G (Δ ++ Γ) r)
+    (rest : Clauses G Γ t r sh ne) (ρ : Ty.dens Γ) (x : t.den) (h : ∃ s ∈ p.shape :: sh, Shape.Matches t s x)
     (hm : p.match x = none) :
     Clauses.eval D g (.cons p body rest) ρ x h = Clauses.eval D g rest ρ x (Clauses.skip hm h) := by
   simp only [Clauses.eval]; split <;> simp_all
 
-theorem clauses_fits_some {Γ : List Ty} {t r : Ty} {sh : List Shape} {Δ : List Ty} (p : Pat t Δ)
-    (body : Expr G (Δ ++ Γ) r) (rest : Clauses G Γ t r sh) (ρ : Ty.dens Γ) (φ : FTs Γ) (x : t.den) (fx : FT t)
+theorem clauses_fits_some {Γ : List Ty} {t r : Ty} {sh : List Shape} {ne : Bool} {Δ : List Ty} (p : Pat t Δ)
+    (body : Expr G (Δ ++ Γ) r) (rest : Clauses G Γ t r sh ne) (ρ : Ty.dens Γ) (φ : FTs Γ) (x : t.den) (fx : FT t)
     (h : ∃ s ∈ p.shape :: sh, Shape.Matches t s x) {δ : Ty.dens Δ} (hm : p.match x = some δ) :
     Clauses.fits L.count D g gf (.cons p body rest) ρ φ x fx h =
       Expr.fits L.count D g gf body (Dens.append δ ρ) (FTs.append (p.fts fx) φ) := by
   simp only [Clauses.fits]; split <;> simp_all
 
-theorem clauses_fits_none {Γ : List Ty} {t r : Ty} {sh : List Shape} {Δ : List Ty} (p : Pat t Δ)
-    (body : Expr G (Δ ++ Γ) r) (rest : Clauses G Γ t r sh) (ρ : Ty.dens Γ) (φ : FTs Γ) (x : t.den) (fx : FT t)
+theorem clauses_fits_none {Γ : List Ty} {t r : Ty} {sh : List Shape} {ne : Bool} {Δ : List Ty} (p : Pat t Δ)
+    (body : Expr G (Δ ++ Γ) r) (rest : Clauses G Γ t r sh ne) (ρ : Ty.dens Γ) (φ : FTs Γ) (x : t.den) (fx : FT t)
     (h : ∃ s ∈ p.shape :: sh, Shape.Matches t s x) (hm : p.match x = none) :
     Clauses.fits L.count D g gf (.cons p body rest) ρ φ x fx h =
       Clauses.fits L.count D g gf rest ρ φ x fx (Clauses.skip hm h) := by
@@ -907,20 +907,17 @@ theorem encode_exact {Γ : List Ty} {t : Ty} : (e : Expr G Γ t) → (σ : Codes
   | .case e cs hx, σ, ρ, φ, hσ, hφ, s, c, h => by
     simp only [encode] at h
     obtain ⟨⟨x, c1⟩, h1, h⟩ := bind_ok.1 h
-    obtain ⟨o, h2, h⟩ := bind_ok.1 h
-    cases o with
-    | none => cases h
-    | some rc =>
-      obtain ⟨r, c2⟩ := rc
-      cases pure_ok.1 h
-      have he := encode_exact e σ ρ φ hσ hφ x c1 h1
-      have hb : ∀ (hc1 : Holds M c1), _ := fun hc1 => encodeClauses_exact cs σ ρ φ hσ hφ _ _ _
-        (rel_share (encode_agrees D g gs hg e σ ρ hσ x c1 h1 hc1)) (frel_share (he.2 hc1)) (hx.sound _) _ c2 h2
-      refine ⟨?_, fun hc => (hb ((holds_andT _ _).1 hc).1).2 ((holds_andT _ _).1 hc).2⟩
-      rw [holds_andT]
-      constructor
-      · rintro ⟨hc1, hc2⟩; exact ⟨he.1.1 hc1, (hb hc1).1.1 hc2⟩
-      · rintro ⟨p1, p2⟩; have hc1 := he.1.2 p1; exact ⟨hc1, (hb hc1).1.2 p2⟩
+    obtain ⟨⟨r, c2⟩, h2, h⟩ := bind_ok.1 h
+    cases pure_ok.1 h
+    have he := encode_exact e σ ρ φ hσ hφ x c1 h1
+    have hb : ∀ (hc1 : Holds M c1), _ := fun hc1 => encodeClauses_exact cs σ ρ φ hσ hφ _ _ _
+      (rel_share (encode_agrees D g gs hg e σ ρ hσ x c1 h1 hc1)) (frel_share (he.2 hc1)) (hx.sound _) _ c2
+      (by rw [encodeClauses_case (cs := cs) (h := rfl), h2]; rfl)
+    refine ⟨?_, fun hc => (hb ((holds_andT _ _).1 hc).1).2 ((holds_andT _ _).1 hc).2⟩
+    rw [holds_andT]
+    constructor
+    · rintro ⟨hc1, hc2⟩; exact ⟨he.1.1 hc1, (hb hc1).1.1 hc2⟩
+    · rintro ⟨p1, p2⟩; have hc1 := he.1.2 p1; exact ⟨hc1, (hb hc1).1.2 p2⟩
   | @Expr.list _ _ t items, σ, ρ, φ, hσ, hφ, s, c, h => by
     obtain ⟨⟨ss, c1⟩, h1, h⟩ := bind_ok.1 h
     obtain ⟨ts, h2, h⟩ := bind_ok.1 h
@@ -1011,7 +1008,7 @@ theorem encodePatch_exact {Γ : List Ty} {ts : List Ty} : (p : Patch G Γ ts) �
     cases pure_ok.1 h
     rw [holds_andT, (encode_exact e σ ρ φ hσ hφ s c1 h1).1, encodePatch_exact rest σ ρ φ hσ hφ keep (j + 1) zs c2 h3]
     rfl
-theorem encodeClauses_exact {Γ : List Ty} {t r : Ty} {sh : List Shape} : (cs : Clauses G Γ t r sh) →
+theorem encodeClauses_exact {Γ : List Ty} {t r : Ty} {sh : List Shape} {ne : Bool} : (cs : Clauses G Γ t r sh ne) →
     (σ : Codes Γ) → (ρ : Ty.dens Γ) → (φ : FTs Γ) → Rels M L Γ ρ σ → FRels M L Γ ρ φ σ → (s : Code t) →
     (x : t.den) → (fx : FT t) → Rel M L t x s → FRel M L t x fx s → (hx : ∃ s ∈ sh, Shape.Matches t s x) →
     (v : Code r) → (c : Term) → encodeClauses L gs cs σ s = .ok (some (v, c)) →

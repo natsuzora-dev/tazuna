@@ -51,7 +51,7 @@ def Patch.sites {Γ ts : List Ty} : Patch G Γ ts → List AnySite
   | .nil => []
   | .keep rest => Patch.sites rest
   | .set e rest => Expr.sites e ++ Patch.sites rest
-def Clauses.sites {Γ : List Ty} {t r : Ty} {sh : List Shape} : Clauses G Γ t r sh → List AnySite
+def Clauses.sites {Γ : List Ty} {t r : Ty} {sh : List Shape} {ne : Bool} : Clauses G Γ t r sh ne → List AnySite
   | .nil => []
   | .cons _ body rest => Expr.sites body ++ Clauses.sites rest
   | .guarded _ g body rest => Expr.sites g ++ Expr.sites body ++ Clauses.sites rest
@@ -104,7 +104,7 @@ def Patch.effectSites {Γ ts : List Ty} : Patch G Γ ts → List AnyEffectSite
   | .nil => []
   | .keep rest => Patch.effectSites rest
   | .set e rest => Expr.effectSites e ++ Patch.effectSites rest
-def Clauses.effectSites {Γ : List Ty} {t r : Ty} {sh : List Shape} : Clauses G Γ t r sh → List AnyEffectSite
+def Clauses.effectSites {Γ : List Ty} {t r : Ty} {sh : List Shape} {ne : Bool} : Clauses G Γ t r sh ne → List AnyEffectSite
   | .nil => []
   | .cons _ body rest => Expr.effectSites body ++ Clauses.effectSites rest
   | .guarded _ g body rest => Expr.effectSites g ++ Expr.effectSites body ++ Clauses.effectSites rest
@@ -142,7 +142,7 @@ def Patch.globals {Γ ts : List Ty} : Patch G Γ ts → List Nat
   | .nil => []
   | .keep rest => Patch.globals rest
   | .set e rest => Expr.globals e ++ Patch.globals rest
-def Clauses.globals {Γ : List Ty} {t r : Ty} {sh : List Shape} : Clauses G Γ t r sh → List Nat
+def Clauses.globals {Γ : List Ty} {t r : Ty} {sh : List Shape} {ne : Bool} : Clauses G Γ t r sh ne → List Nat
   | .nil => []
   | .cons _ body rest => Expr.globals body ++ Clauses.globals rest
   | .guarded _ g body rest => Expr.globals g ++ Expr.globals body ++ Clauses.globals rest
@@ -260,7 +260,7 @@ def Patch.sends {Γ ts : List Ty} : Patch G Γ ts → List SendSite
   | .nil => []
   | .keep rest => Patch.sends rest
   | .set e rest => Expr.sends e ++ Patch.sends rest
-def Clauses.sends {Γ : List Ty} {t r : Ty} {sh : List Shape} : Clauses G Γ t r sh → List SendSite
+def Clauses.sends {Γ : List Ty} {t r : Ty} {sh : List Shape} {ne : Bool} : Clauses G Γ t r sh ne → List SendSite
   | .nil => []
   | .cons _ body rest => Expr.sends body ++ Clauses.sends rest
   | .guarded _ g body rest => Expr.sends g ++ Expr.sends body ++ Clauses.sends rest

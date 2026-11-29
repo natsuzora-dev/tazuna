@@ -750,7 +750,7 @@ theorem Patch.eval_rel (hD : Ty.relsV R G D.eval D.eval) {Γ : List Ty} {ts : Li
   | .nil, _, _, _, _, _, _ => trivial
   | .keep rest, _, _, h, _, _, ⟨h1, hx⟩ => ⟨h1, Patch.eval_rel hD rest h hx⟩
   | .set e rest, _, _, h, _, _, ⟨_, hx⟩ => ⟨Expr.eval_rel hD e h, Patch.eval_rel hD rest h hx⟩
-theorem Clauses.eval_rel (hD : Ty.relsV R G D.eval D.eval) {Γ : List Ty} {t r : Ty} {sh : List Shape} : (cs : Clauses G Γ t r sh) →
+theorem Clauses.eval_rel (hD : Ty.relsV R G D.eval D.eval) {Γ : List Ty} {t r : Ty} {sh : List Shape} {ne : Bool} : (cs : Clauses G Γ t r sh ne) →
     {ρ ρ' : Ty.dens Γ} → Ty.relsV R Γ ρ ρ' → {x y : t.den} → Ty.relV R t x y →
     (hx : ∃ s ∈ sh, Shape.Matches t s x) → (hy : ∃ s ∈ sh, Shape.Matches t s y) →
     Ty.relV R r (Clauses.eval D D.eval cs ρ x hx) (Clauses.eval D D.eval cs ρ' y hy)

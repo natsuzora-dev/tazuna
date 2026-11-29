@@ -53,7 +53,7 @@ def Expr.thenRejects {Γ : List Ty} {t : Ty} : Expr G Γ t → Option (List Nat)
   | .lam body => Expr.rejects body
   | _ => none
 /-- What the clauses' bodies may reject with. -/
-def Clauses.rejects {Γ : List Ty} {t r : Ty} {sh : List Shape} : Clauses G Γ t r sh → Option (List Nat)
+def Clauses.rejects {Γ : List Ty} {t r : Ty} {sh : List Shape} {ne : Bool} : Clauses G Γ t r sh ne → Option (List Nat)
   | .nil => some []
   | .cons _ body rest | .guarded _ _ body rest => match Expr.rejects body, Clauses.rejects rest with
     | some ks, some ks' => some (ks ++ ks')
@@ -222,11 +222,11 @@ theorem Expr.thenRejects_sound {Γ : List Ty} : {t : Ty} → (k : Expr G Γ t) �
   | _, .prim .., _, h, _, _, _, _, _, _, _ | _, .close .., _, h, _, _, _, _, _, _, _
   | _, .closeEffect .., _, h, _, _, _, _, _, _, _ => by simp [Expr.thenRejects] at h
 termination_by structural _ k => k
-theorem Clauses.rejects_sound {Γ : List Ty} {t r : Ty} : {sh : List Shape} → (cs : Clauses G Γ t r sh) →
+theorem Clauses.rejects_sound {Γ : List Ty} {t r : Ty} : {sh : List Shape} → {ne : Bool} → (cs : Clauses G Γ t r sh ne) →
     {ks : List Nat} → cs.rejects = some ks →
     ∀ ρ x hx n, errIndex r (Clauses.eval D g cs ρ x hx) = some n → n ∈ ks
-  | _, .nil, _, _, _, _, hx, _, _ => by simp at hx
-  | _, .cons p body rest, ks, h, ρ, x, hx, n, hn => by
+  | _, _, .nil, _, _, _, _, hx, _, _ => by simp at hx
+  | _, _, .cons p body rest, ks, h, ρ, x, hx, n, hn => by
     simp only [Clauses.rejects] at h
     cases hb : body.rejects <;> cases hr : rest.rejects <;> simp only [hb, hr, reduceCtorEq, Option.some.injEq] at h
     subst h
@@ -234,7 +234,7 @@ theorem Clauses.rejects_sound {Γ : List Ty} {t r : Ty} : {sh : List Shape} → 
     split at hn
     · exact List.mem_append_left _ (Expr.rejects_sound body hb _ n hn)
     · exact List.mem_append_right _ (Clauses.rejects_sound rest hr ρ x _ n hn)
-  | _, .guarded p guard body rest, ks, h, ρ, x, hx, n, hn => by
+  | _, _, .guarded p guard body rest, ks, h, ρ, x, hx, n, hn => by
     simp only [Clauses.rejects] at h
     cases hb : body.rejects <;> cases hr : rest.rejects <;> simp only [hb, hr, reduceCtorEq, Option.some.injEq] at h
     subst h
@@ -244,7 +244,7 @@ theorem Clauses.rejects_sound {Γ : List Ty} {t r : Ty} : {sh : List Shape} → 
       · exact List.mem_append_left _ (Expr.rejects_sound body hb _ n hn)
       · exact List.mem_append_right _ (Clauses.rejects_sound rest hr ρ x _ n hn)
     · exact List.mem_append_right _ (Clauses.rejects_sound rest hr ρ x _ n hn)
-termination_by structural _ cs => cs
+termination_by structural _ _ cs => cs
 end
 
 end

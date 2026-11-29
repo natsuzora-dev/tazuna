@@ -162,7 +162,7 @@ inductive Expr (G : List Ty) : List Ty → Ty → Type
   | call {Γ ps r} (f : Expr G Γ (.fn ps r)) (args : Exprs G Γ ps) : Expr G Γ r
   | lam {Γ ps r} (body : Expr G (ps ++ Γ) r) : Expr G Γ (.fn ps r)
   | let_ {Γ t r} (e : Expr G Γ t) (body : Expr G (t :: Γ) r) : Expr G Γ r
-  | case {Γ t r sh} (e : Expr G Γ t) (cs : Clauses G Γ t r sh) (hc : Exhaustive t sh) : Expr G Γ r
+  | case {Γ t r sh} (e : Expr G Γ t) (cs : Clauses G Γ t r sh true) (hc : Exhaustive t sh) : Expr G Γ r
   | list {Γ t} (items : Items G Γ t) : Expr G Γ (.list t)
   | tuple {Γ ts} (es : Exprs G Γ ts) : Expr G Γ (.tuple ts)
   | bin {Γ a b c} (op : BinOp a b c) (l : Expr G Γ a) (r : Expr G Γ b) : Expr G Γ c
@@ -190,14 +190,15 @@ inductive Patch (G : List Ty) : List Ty → List Ty → Type
   | nil {Γ} : Patch G Γ []
   | keep {Γ t ts} (rest : Patch G Γ ts) : Patch G Γ (t :: ts)
   | set {Γ t ts} (e : Expr G Γ t) (rest : Patch G Γ ts) : Patch G Γ (t :: ts)
-/-- Clauses in order; the first whose pattern matches and whose guard holds is taken. The last index lists the shapes
-of the unguarded patterns, which the exhaustiveness check reads. -/
-inductive Clauses (G : List Ty) : List Ty → Ty → Ty → List Shape → Type
-  | nil {Γ t r} : Clauses G Γ t r []
-  | cons {Γ t r sh} {Δ : List Ty} (p : Pat t Δ) (body : Expr G (Δ ++ Γ) r) (rest : Clauses G Γ t r sh) :
-      Clauses G Γ t r (p.shape :: sh)
-  | guarded {Γ t r sh} {Δ : List Ty} (p : Pat t Δ) (guard : Expr G (Δ ++ Γ) .bool) (body : Expr G (Δ ++ Γ) r)
-      (rest : Clauses G Γ t r sh) : Clauses G Γ t r sh
+/-- Clauses in order; the first whose pattern matches and whose guard holds is taken. The index `sh` lists the shapes
+of the unguarded patterns, which the exhaustiveness check reads; the last index says whether there is a clause at
+all, which a case needs, as Gleam does. -/
+inductive Clauses (G : List Ty) : List Ty → Ty → Ty → List Shape → Bool → Type
+  | nil {Γ t r} : Clauses G Γ t r [] false
+  | cons {Γ t r sh ne} {Δ : List Ty} (p : Pat t Δ) (body : Expr G (Δ ++ Γ) r) (rest : Clauses G Γ t r sh ne) :
+      Clauses G Γ t r (p.shape :: sh) true
+  | guarded {Γ t r sh ne} {Δ : List Ty} (p : Pat t Δ) (guard : Expr G (Δ ++ Γ) .bool) (body : Expr G (Δ ++ Γ) r)
+      (rest : Clauses G Γ t r sh ne) : Clauses G Γ t r sh true
 end
 
 section
@@ -241,7 +242,7 @@ def Patch.mapSitesM {Γ ts : List Ty} : Patch G Γ ts → m (Patch G Γ ts)
   | .nil => pure .nil
   | .keep rest => return .keep (← Patch.mapSitesM rest)
   | .set e rest => return .set (← Expr.mapSitesM e) (← Patch.mapSitesM rest)
-def Clauses.mapSitesM {Γ : List Ty} {t r : Ty} {sh : List Shape} : Clauses G Γ t r sh → m (Clauses G Γ t r sh)
+def Clauses.mapSitesM {Γ : List Ty} {t r : Ty} {sh : List Shape} {ne : Bool} : Clauses G Γ t r sh ne → m (Clauses G Γ t r sh ne)
   | .nil => pure .nil
   | .cons p body rest => return .cons p (← Expr.mapSitesM body) (← Clauses.mapSitesM rest)
   | .guarded p g body rest => return .guarded p (← Expr.mapSitesM g) (← Expr.mapSitesM body) (← Clauses.mapSitesM rest)

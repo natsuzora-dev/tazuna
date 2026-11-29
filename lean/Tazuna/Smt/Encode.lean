@@ -51,8 +51,7 @@ Prove and search report it as Internal.engine (exit 4), never as a spec's line. 
 theorem: each variant is excluded by a fact the loader or check establishes about the whole program, or by how the
 step encoders build their terms, and the encoders' no-gap theorems (`Sound`) take every
 non-layout refusal as allowed, so ruling these out would thread those facts through every builder's theorem (est.
-1-2k lines over Smt/NoGap and Smt/StepNoGap) or change the IR's types: a Bool type of its own for `adtZero`, a
-non-empty clause list for `emptyCase`. -/
+1-2k lines over Smt/NoGap and Smt/StepNoGap) or change the IR's types: a Bool type of its own for `adtZero`. -/
 inductive Unexpected where
   /-- A value of a type the step itself codes (the state, an input, a context, a captured value) is a function: check's
   stateType and wireType rules (`wireTys_wire`) and the converter's keptCapture rule keep functions out of those
@@ -61,9 +60,6 @@ inductive Unexpected where
   /-- ADT 0, which every program's type table declares as Bool, with other variants: the loader builds the table's
   prelude, but `Ty.adt 0` does not say it is Bool. -/
   | adtZero
-  /-- A case with no clauses. Gleam has no such case, so the converter writes none; the IR types one over a type with no
-  variants (`Exhaustive t []`). -/
-  | emptyCase
   /-- A slot a commute question compares reads a variable from its multiset comparisons' index variables on: the step
   encoders read only the state's and the two effects' variables. -/
   | slotVars
@@ -1064,9 +1060,8 @@ def encode {Γ : List Ty} {t : Ty} : Expr G Γ t → Codes Γ → Enc (Code t)
     pure (r, andT c1 c2)
   | .case e cs _, σ => do
     let (s, c1) ← encode e σ
-    match ← encodeClauses cs σ (Code.share _ s) with
-    | some (r, c2) => pure (r, andT c1 c2)
-    | none => .error (.unexpected .emptyCase)
+    let (r, c2) ← encodeCase cs rfl σ (Code.share _ s)
+    pure (r, andT c1 c2)
   | @Expr.list _ _ t items, σ => do
     let (ss, c1) ← encodeItems items σ
     let ts ← ss.mapM fun s => Code.termE t s
@@ -1117,7 +1112,7 @@ def encodePatch {Γ : List Ty} {ts : List Ty} : Patch G Γ ts → Codes Γ → (
     pure (y :: ys, andT c1 c2)
 /-- The clauses' value as a chain of `ite` over their match conditions; `none` when there is no clause. The last
 clause needs no test: exhaustiveness rules out falling past it. -/
-def encodeClauses {Γ : List Ty} {t r : Ty} {sh : List Shape} : Clauses G Γ t r sh → Codes Γ → Code t →
+def encodeClauses {Γ : List Ty} {t r : Ty} {sh : List Shape} {ne : Bool} : Clauses G Γ t r sh ne → Codes Γ → Code t →
     Except Refusal (Option (Code r × Term))
   | .nil, _, _ => .ok none
   | .cons p body rest, σ, s => do
@@ -1135,7 +1130,40 @@ def encodeClauses {Γ : List Ty} {t r : Ty} {sh : List Shape} : Clauses G Γ t r
     | some (vr, cr) =>
       pure (some (← need (.limit (.function r)) (Code.ite? r (.and m vg) vb vr),
         .ite m (andT cg (.ite vg cb cr)) cr))
+/-- The code of a case's clauses, of which there is one at least: `encodeClauses` without the empty list. -/
+def encodeCase {Γ : List Ty} {t r : Ty} {sh : List Shape} {ne : Bool} : Clauses G Γ t r sh ne → ne = true → Codes Γ →
+    Code t → Enc (Code r)
+  | .nil, h, _, _ => nomatch h
+  | .cons p body rest, _, σ, s => do
+    let (m, δ) ← encodePat L p s
+    let (vb, cb) ← encode body (Codes.append δ σ)
+    match ← encodeClauses rest σ s with
+    | none => pure (vb, cb)
+    | some (vr, cr) => pure (← need (.limit (.function r)) (Code.ite? r m vb vr), .ite m cb cr)
+  | .guarded p g body rest, _, σ, s => do
+    let (m, δ) ← encodePat L p s
+    let (vg, cg) ← encode g (Codes.append δ σ)
+    let (vb, cb) ← encode body (Codes.append δ σ)
+    match ← encodeClauses rest σ s with
+    | none => pure (vb, andT cg cb)
+    | some (vr, cr) =>
+      pure (← need (.limit (.function r)) (Code.ite? r (.and m vg) vb vr),
+        .ite m (andT cg (.ite vg cb cr)) cr)
 end
+
+/-- A case's clauses code as the list of them does, where there is one at least. -/
+theorem encodeClauses_case {Γ : List Ty} {t r : Ty} {sh : List Shape} {ne : Bool} (cs : Clauses G Γ t r sh ne)
+    (h : ne = true) (σ : Codes Γ) (s : Code t) : encodeClauses L gs cs σ s = some <$> encodeCase L gs cs h σ s := by
+  cases cs with
+  | nil => cases h
+  | cons p body rest =>
+    simp only [encodeClauses, encodeCase, map_bind]
+    congr; funext; congr; funext; congr; funext o
+    cases o <;> simp
+  | guarded p g body rest =>
+    simp only [encodeClauses, encodeCase, map_bind]
+    congr; funext; congr; funext; congr; funext; congr; funext o
+    cases o <;> simp
 
 end
 
@@ -1259,7 +1287,7 @@ def Patch.tys {Γ : List Ty} {ts : List Ty} : Patch G Γ ts → List Ty
   | .nil => []
   | .keep rest => Patch.tys rest
   | .set e rest => Expr.tys e ++ Patch.tys rest
-def Clauses.tys {Γ : List Ty} {t r : Ty} {sh : List Shape} : Clauses G Γ t r sh → List Ty
+def Clauses.tys {Γ : List Ty} {t r : Ty} {sh : List Shape} {ne : Bool} : Clauses G Γ t r sh ne → List Ty
   | .nil => []
   | .cons _ body rest => Expr.tys body ++ Clauses.tys rest
   | .guarded _ g body rest => Expr.tys g ++ Expr.tys body ++ Clauses.tys rest
@@ -1301,7 +1329,7 @@ def Patch.lits {Γ : List Ty} {ts : List Ty} : Patch G Γ ts → List (Ty × Nat
   | .nil => []
   | .keep rest => Patch.lits rest
   | .set e rest => Expr.lits e ++ Patch.lits rest
-def Clauses.lits {Γ : List Ty} {t r : Ty} {sh : List Shape} : Clauses G Γ t r sh → List (Ty × Nat)
+def Clauses.lits {Γ : List Ty} {t r : Ty} {sh : List Shape} {ne : Bool} : Clauses G Γ t r sh ne → List (Ty × Nat)
   | .nil => []
   | .cons _ body rest => Expr.lits body ++ Clauses.lits rest
   | .guarded _ g body rest => Expr.lits g ++ Expr.lits body ++ Clauses.lits rest

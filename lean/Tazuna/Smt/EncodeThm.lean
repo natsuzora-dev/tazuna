@@ -2513,8 +2513,8 @@ theorem primCode_agrees (p : Prim) (args : List Ty) (hp : p.ok args = true) (s :
 
 end
 
-theorem encodeClauses_none {L : Layout} {G : List Ty} {gs : Encs G} {Γ : List Ty} {t r : Ty} {sh : List Shape} :
-    (cs : Clauses G Γ t r sh) → (σ : Codes Γ) → (s : Code t) → encodeClauses L gs cs σ s = .ok none → sh = []
+theorem encodeClauses_none {L : Layout} {G : List Ty} {gs : Encs G} {Γ : List Ty} {t r : Ty} {sh : List Shape} {ne : Bool} :
+    (cs : Clauses G Γ t r sh ne) → (σ : Codes Γ) → (s : Code t) → encodeClauses L gs cs σ s = .ok none → sh = []
   | .nil, _, _, _ => rfl
   | .cons p body rest, σ, s, h => by
     unfold encodeClauses at h
@@ -2647,14 +2647,11 @@ theorem encode_agrees {Γ : List Ty} {t : Ty} : (e : Expr G Γ t) → (σ : Code
   | .case e cs hx, σ, ρ, hσ, s, c, h, hc => by
     simp only [encode] at h
     obtain ⟨⟨x, c1⟩, h1, h⟩ := bind_ok.1 h
-    obtain ⟨o, h2, h⟩ := bind_ok.1 h
-    cases o with
-    | none => cases h
-    | some rc =>
-      obtain ⟨r, c2⟩ := rc
-      cases pure_ok.1 h
-      obtain ⟨hc1, hc2⟩ := (holds_andT _ _).1 hc
-      exact encodeClauses_agrees cs σ ρ hσ _ _ (rel_share (encode_agrees e σ ρ hσ x c1 h1 hc1)) _ _ c2 h2 hc2
+    obtain ⟨⟨r, c2⟩, h2, h⟩ := bind_ok.1 h
+    cases pure_ok.1 h
+    obtain ⟨hc1, hc2⟩ := (holds_andT _ _).1 hc
+    exact encodeClauses_agrees cs σ ρ hσ _ _ (rel_share (encode_agrees e σ ρ hσ x c1 h1 hc1)) _ _ c2
+      (by rw [encodeClauses_case (cs := cs) (h := rfl), h2]; rfl) hc2
   | @Expr.list _ _ t items, σ, ρ, hσ, s, c, h, hc => by
     obtain ⟨⟨ss, c1⟩, h1, h⟩ := bind_ok.1 h
     obtain ⟨ts, h2, h⟩ := bind_ok.1 h
@@ -2761,7 +2758,7 @@ theorem encodePatch_agrees {Γ : List Ty} {ts : List Ty} : (p : Patch G Γ ts) �
     have : (fun i => keep (j + 1 + i)) = ((fun i => keep (j + i)) ∘ Nat.succ) := by
       funext i; simp only [Function.comp]; congr 1; omega
     rw [this]; exact hvs
-theorem encodeClauses_agrees {Γ : List Ty} {t r : Ty} {sh : List Shape} : (cs : Clauses G Γ t r sh) →
+theorem encodeClauses_agrees {Γ : List Ty} {t r : Ty} {sh : List Shape} {ne : Bool} : (cs : Clauses G Γ t r sh ne) →
     (σ : Codes Γ) → (ρ : Ty.dens Γ) → Rels M L Γ ρ σ → (s : Code t) → (x : t.den) → Rel M L t x s →
     (hx : ∃ s ∈ sh, Shape.Matches t s x) → (v : Code r) → (c : Term) →
     encodeClauses L gs cs σ s = .ok (some (v, c)) → Holds M c → Rel M L r (Clauses.eval D g cs ρ x hx) v

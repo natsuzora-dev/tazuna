@@ -239,7 +239,7 @@ def Patch.evs {Γ ts : List Ty} : Patch G Γ ts → List Nat
   | .nil => []
   | .keep rest => Patch.evs rest
   | .set e rest => Expr.evs e ++ Patch.evs rest
-def Clauses.evs {Γ : List Ty} {t r : Ty} {sh : List Shape} : Clauses G Γ t r sh → List Nat
+def Clauses.evs {Γ : List Ty} {t r : Ty} {sh : List Shape} {ne : Bool} : Clauses G Γ t r sh ne → List Nat
   | .nil => []
   | .cons _ body rest => Expr.evs body ++ Clauses.evs rest
   | .guarded _ g body rest => Expr.evs g ++ Expr.evs body ++ Clauses.evs rest
@@ -471,7 +471,7 @@ theorem Patch.ok {Γ ts : List Ty} : (p : Patch G Γ ts) → (∀ k ∈ Patch.ev
   | .nil, _, _, _, (), _ => trivial
   | .keep rest, hs, ρ, hρ, (_, xs), hx => ⟨hx.1, Patch.ok rest hs ρ hρ xs hx.2⟩
   | .set e rest, hs, ρ, hρ, (_, xs), hx => ⟨Expr.ok e (sub_l hs) ρ hρ, Patch.ok rest (sub_r hs) ρ hρ xs hx.2⟩
-theorem Clauses.ok {Γ : List Ty} {t r : Ty} {sh : List Shape} : (cs : Clauses G Γ t r sh) →
+theorem Clauses.ok {Γ : List Ty} {t r : Ty} {sh : List Shape} {ne : Bool} : (cs : Clauses G Γ t r sh ne) →
     (∀ k ∈ Clauses.evs i (D.evs i) cs, okV k) → (ρ : Ty.dens Γ) → Oks i okV Γ ρ → (x : t.den) → Ok i okV t x →
     (h : ∃ s ∈ sh, Shape.Matches t s x) → Ok i okV r (Clauses.eval D D.eval cs ρ x h)
   | .nil, _, _, _, _, _, h => False.elim (by simp at h)
@@ -1088,7 +1088,7 @@ def Expr.liveSites {Γ : List Ty} {t : Ty} : Expr G Γ t → List AnySite
   | .let_ e body => e.sites D ++ (if e.okIn i ok D then Expr.liveSites body else body.sites D)
   | .case e cs _ => e.sites D ++ (if e.okIn i ok D then Clauses.liveSites cs else Clauses.sites D cs)
   | e => e.sites D
-def Clauses.liveSites {Γ : List Ty} {t r : Ty} {sh : List Shape} : Clauses G Γ t r sh → List AnySite
+def Clauses.liveSites {Γ : List Ty} {t r : Ty} {sh : List Shape} {ne : Bool} : Clauses G Γ t r sh ne → List AnySite
   | .nil => []
   | .cons p body rest => (if p.live i ok then Expr.liveSites body else []) ++ Clauses.liveSites rest
   | .guarded p g body rest => (if p.live i ok then g.sites D ++ Expr.liveSites body else []) ++ Clauses.liveSites rest
@@ -1100,7 +1100,7 @@ def Expr.liveGlobals {Γ : List Ty} {t : Ty} : Expr G Γ t → List Nat
   | .let_ e body => e.globals ++ (if e.okIn i ok D then Expr.liveGlobals body else body.globals)
   | .case e cs _ => e.globals ++ (if e.okIn i ok D then Clauses.liveGlobals cs else Clauses.globals cs)
   | e => e.globals
-def Clauses.liveGlobals {Γ : List Ty} {t r : Ty} {sh : List Shape} : Clauses G Γ t r sh → List Nat
+def Clauses.liveGlobals {Γ : List Ty} {t r : Ty} {sh : List Shape} {ne : Bool} : Clauses G Γ t r sh ne → List Nat
   | .nil => []
   | .cons p body rest => (if p.live i ok then Expr.liveGlobals body else []) ++ Clauses.liveGlobals rest
   | .guarded p g body rest => (if p.live i ok then g.globals ++ Expr.liveGlobals body else []) ++ Clauses.liveGlobals rest
@@ -1131,7 +1131,7 @@ def Exprs.pure {Γ ts : List Ty} : Exprs G Γ ts → Bool
 def Items.pure {Γ : List Ty} {t : Ty} : Items G Γ t → Bool
   | .nil => true
   | .cons e es => Expr.pure e && Items.pure es
-def Clauses.pure {Γ : List Ty} {t r : Ty} {sh : List Shape} : Clauses G Γ t r sh → Bool
+def Clauses.pure {Γ : List Ty} {t r : Ty} {sh : List Shape} {ne : Bool} : Clauses G Γ t r sh ne → Bool
   | .nil => true
   | .cons _ body rest => Expr.pure body && Clauses.pure rest
   | .guarded _ _ body rest => Expr.pure body && Clauses.pure rest
@@ -1240,7 +1240,7 @@ theorem Items.ok_pure {Γ : List Ty} {t : Ty} : (items : Items G Γ t) → Items
     cases hx with
     | head => exact Expr.ok_pure e h.1 ρ
     | tail _ hx => exact Items.ok_pure es h.2 ρ x hx
-theorem Clauses.ok_pure {Γ : List Ty} {t r : Ty} {sh : List Shape} : (cs : Clauses G Γ t r sh) →
+theorem Clauses.ok_pure {Γ : List Ty} {t r : Ty} {sh : List Shape} {ne : Bool} : (cs : Clauses G Γ t r sh ne) →
     Clauses.pure i ok D cs = true → (ρ : Ty.dens Γ) → (x : t.den) → (h : ∃ s ∈ sh, Shape.Matches t s x) →
     Ok i okV r (Clauses.eval D D.eval cs ρ x h)
   | .nil, _, _, _, h => False.elim (by simp at h)
@@ -1325,8 +1325,8 @@ theorem Expr.reach_live {Γ : List Ty} {t : Ty} : (e : Expr G Γ t) → (∀ s �
   | .prim .., hs, hu, he, ρ, hρ, _ | .close .., hs, hu, he, ρ, hρ, _ | .closeEffect .., hs, hu, he, ρ, hρ, _ =>
     Expr.reach P D D.eval hg hDE _ hs hu he ρ hρ
 /-- The clause an allowed value takes reaches only the sites the live clauses write. -/
-theorem Clauses.reach_live {Γ : List Ty} {t r : Ty} {sh : List Shape} :
-    (cs : Clauses G Γ t r sh) → (∀ s ∈ Clauses.liveSites i ok D cs, s ∈ P) →
+theorem Clauses.reach_live {Γ : List Ty} {t r : Ty} {sh : List Shape} {ne : Bool} :
+    (cs : Clauses G Γ t r sh ne) → (∀ s ∈ Clauses.liveSites i ok D cs, s ∈ P) →
     GlobalsIn P D (Clauses.liveGlobals i ok D cs) → (∀ s ∈ Clauses.effectSites D cs, s ∈ E) → (ρ : Ty.dens Γ) →
     Reaches P E Γ ρ → Oks i okV Γ ρ → (x : t.den) → Reach P E t x → Ok i okV t x →
     (h : ∃ s ∈ sh, Shape.Matches t s x) → Reach P E r (Clauses.eval D D.eval cs ρ x h)

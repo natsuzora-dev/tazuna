@@ -135,7 +135,7 @@ def Patch.fits {Γ : List Ty} {ts : List Ty} : Patch G Γ ts → Ty.dens Γ → 
   | .keep rest, ρ, φ => Patch.fits rest ρ φ
   | .set e rest, ρ, φ => (Expr.fits e ρ φ).1 ∧ Patch.fits rest ρ φ
 /-- The clause `eval` takes: its guard's fit where its pattern matches, then its body's, or the rest's. -/
-def Clauses.fits {Γ : List Ty} {t r : Ty} {sh : List Shape} : Clauses G Γ t r sh → Ty.dens Γ → FTs Γ → (x : t.den) →
+def Clauses.fits {Γ : List Ty} {t r : Ty} {sh : List Shape} {ne : Bool} : Clauses G Γ t r sh ne → Ty.dens Γ → FTs Γ → (x : t.den) →
     FT t → (∃ s ∈ sh, Shape.Matches t s x) → Prop × FT r
   | .nil, _, _, _, _, h => False.elim (by simp at h)
   | .cons p body rest, ρ, φ, x, fx, h =>

@@ -441,7 +441,7 @@ def Patch.handles {Γ ts : List Ty} : Patch G Γ ts → List HandleSite
   | .nil => []
   | .keep rest => Patch.handles rest
   | .set e rest => Expr.handles e ++ Patch.handles rest
-def Clauses.handles {Γ : List Ty} {t r : Ty} {sh : List Shape} : Clauses G Γ t r sh → List HandleSite
+def Clauses.handles {Γ : List Ty} {t r : Ty} {sh : List Shape} {ne : Bool} : Clauses G Γ t r sh ne → List HandleSite
   | .nil => []
   | .cons _ body rest => Expr.handles body ++ Clauses.handles rest
   | .guarded _ g body rest => Expr.handles g ++ Expr.handles body ++ Clauses.handles rest

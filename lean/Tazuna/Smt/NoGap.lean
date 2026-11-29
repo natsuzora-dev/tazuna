@@ -363,6 +363,12 @@ theorem tupleD_sound (hL : SortedLayout L) {ts : List Ty} (ha : Avail L (.tuple 
     | false => exact hg
     | true => have := (ha (lacks_gap hg)).2; simp [h] at this
 
+theorem sound_of_some {α : Type} {x : Except Refusal α} {q : α → Prop}
+    (h : Sound (fun o => ∀ p, o = some p → q p) (some <$> x)) : Sound q x := by
+  cases x with
+  | error => exact h
+  | ok a => exact h a rfl
+
 theorem adtCtor_sound {i : Nat} {a : List Ty} {vs : List (List Ty)} (ha : Avail L (.adt i a vs)) (k : Nat)
     (fs : List Term) : Sound (fun _ => True) (adtCtor L i a vs k fs) := by
   unfold adtCtor; split
@@ -1463,11 +1469,10 @@ theorem encode_sound (hC : Covers L P ds) : {Γ : List Ty} → {t : Ty} → (e :
     refine sound_bind (encode_sound hC e σ hσ (fun u hu => ht u (by simp [Expr.tys, hu]))
       (fun s h => hs s (by simp [Expr.sites, h])) (fun h hm => hh h (by simp [Expr.handles, hm])) (fun x hx => hR x (by simp [Expr.sends, hx])) (fun w hw => hg w (by simp [Expr.globals, hw])))
       fun ⟨x, c⟩ hx => ?_
-    refine sound_bind (encodeClauses_sound hC cs σ hσ _ (codeOk_share _ _ hx) (fun u hu => ht u (by simp [Expr.tys, hu]))
-      (fun s h => hs s (by simp [Expr.sites, h])) (fun h hm => hh h (by simp [Expr.handles, hm])) (fun x hx => hR x (by simp [Expr.sends, hx])) (fun w hw => hg w (by simp [Expr.globals, hw]))) fun o ho => ?_
-    cases o with
-    | none => rfl
-    | some p => obtain ⟨r, c2⟩ := p; exact ho (r, c2) rfl
+    have hcs := encodeClauses_sound hC cs σ hσ _ (codeOk_share _ _ hx) (fun u hu => ht u (by simp [Expr.tys, hu]))
+      (fun s h => hs s (by simp [Expr.sites, h])) (fun h hm => hh h (by simp [Expr.handles, hm])) (fun x hx => hR x (by simp [Expr.sends, hx])) (fun w hw => hg w (by simp [Expr.globals, hw]))
+    rw [encodeClauses_case (cs := cs) (h := rfl)] at hcs
+    exact sound_bind (sound_of_some hcs) fun ⟨_, _⟩ hr => hr
   | _, _, .list items, σ, hσ, ht, hs, hh, hR, hg => by
     simp only [encode]
     refine sound_bind (encodeItems_sound hC items σ hσ (fun u hu => ht u (by simp [Expr.tys, hu]))
@@ -1559,13 +1564,13 @@ theorem encodePatch_sound (hC : Covers L P ds) : {Γ : List Ty} → {ts : List T
         sound_bind (encodePatch_sound hC rest σ hσ (fun u hu => ht u (by simp [Patch.tys, hu]))
           (fun s h => hs s (by simp [Patch.sites, h])) (fun h hm => hh h (by simp [Patch.handles, hm])) (fun x hx => hR x (by simp [Patch.sends, hx])) (fun w hw => hg w (by simp [Patch.globals, hw])) keep _)
         fun _ _ => trivial
-theorem encodeClauses_sound (hC : Covers L P ds) : {Γ : List Ty} → {t r : Ty} → {sh : List Shape} → (cs : Clauses G Γ t r sh) →
+theorem encodeClauses_sound (hC : Covers L P ds) : {Γ : List Ty} → {t r : Ty} → {sh : List Shape} → {ne : Bool} → (cs : Clauses G Γ t r sh ne) →
     (σ : Codes Γ) → CodesOk L P ds H Γ σ → (s : Code t) → CodeOk L P ds H t s → (∀ u ∈ Clauses.tys cs, Avail L u) →
     (∀ x ∈ Clauses.sites D cs, x ∈ P) → (∀ h ∈ cs.handles, HandleOk ds H h) →
     (∀ x ∈ Clauses.sends D cs, x.Covered L P H) → GlobsOk L P ds H D gs cs.globals →
     Sound (fun o => ∀ p, o = some p → CodeOk L P ds H r p.1) (encodeClauses L gs cs σ s)
-  | _, _, _, _, .nil, _, _, _, _, _, _, _, _, _ => fun _ h => nomatch h
-  | _, _, _, _, .cons p body rest, σ, hσ, s, hs0, ht, hs, hh, hR, hg => by
+  | _, _, _, _, _, .nil, _, _, _, _, _, _, _, _, _ => fun _ h => nomatch h
+  | _, _, _, _, _, .cons p body rest, σ, hσ, s, hs0, ht, hs, hh, hR, hg => by
     simp only [encodeClauses]
     refine sound_bind (encodePat_sound hC.sorted p s hs0) fun ⟨m, δ⟩ hδ => ?_
     refine sound_bind (encode_sound hC body _ (codesOk_append _ σ hδ hσ) (fun u hu => ht u (by simp [Clauses.tys, hu]))
@@ -1578,7 +1583,7 @@ theorem encodeClauses_sound (hC : Covers L P ds) : {Γ : List Ty} → {t r : Ty}
     | none => intro p hp; cases hp; exact hb
     | some q =>
       exact sound_bind sound_need_limit fun c hc => fun p hp => by cases hp; exact codeOk_ite hc hb
-  | _, _, _, _, .guarded p g body rest, σ, hσ, s, hs0, ht, hs, hh, hR, hg => by
+  | _, _, _, _, _, .guarded p g body rest, σ, hσ, s, hs0, ht, hs, hh, hR, hg => by
     simp only [encodeClauses]
     refine sound_bind (encodePat_sound hC.sorted p s hs0) fun ⟨m, δ⟩ hδ => ?_
     refine sound_bind (encode_sound hC g _ (codesOk_append _ σ hδ hσ) (fun u hu => ht u (by simp [Clauses.tys, hu]))
@@ -2044,17 +2049,17 @@ theorem Patch.inside : {Γ ts : List Ty} → (p : Patch G Γ ts) → ∀ s ∈ P
         (fun x hx => by simp [Patch.handles, hx])
     · exact (Patch.inside rest s h).mono (fun u hu => by simp [Patch.tys, hu]) (fun x hx => by simp [Patch.sites, hx])
         (fun x hx => by simp [Patch.handles, hx])
-theorem Clauses.inside : {Γ : List Ty} → {t r : Ty} → {sh : List Shape} → (cs : Clauses G Γ t r sh) →
+theorem Clauses.inside : {Γ : List Ty} → {t r : Ty} → {sh : List Shape} → {ne : Bool} → (cs : Clauses G Γ t r sh ne) →
     ∀ s ∈ Clauses.sites D cs, Inside D (Clauses.tys cs) (Clauses.sites D cs) (Clauses.handles cs) s
-  | _, _, _, _, .nil, _, h => nomatch h
-  | _, _, _, _, .cons _ body rest, s, h => by
+  | _, _, _, _, _, .nil, _, h => nomatch h
+  | _, _, _, _, _, .cons _ body rest, s, h => by
     simp only [Clauses.sites, List.mem_append] at h
     rcases h with h | h
     · exact (Expr.inside body s h).mono (fun u hu => by simp [Clauses.tys, hu])
         (fun x hx => by simp [Clauses.sites, hx]) (fun x hx => by simp [Clauses.handles, hx])
     · exact (Clauses.inside rest s h).mono (fun u hu => by simp [Clauses.tys, hu])
         (fun x hx => by simp [Clauses.sites, hx]) (fun x hx => by simp [Clauses.handles, hx])
-  | _, _, _, _, .guarded _ g body rest, s, h => by
+  | _, _, _, _, _, .guarded _ g body rest, s, h => by
     simp only [Clauses.sites, List.mem_append] at h
     rcases h with (h | h) | h
     · exact (Expr.inside g s h).mono (fun u hu => by simp [Clauses.tys, hu])
@@ -2177,17 +2182,17 @@ theorem Patch.insideE : {Γ ts : List Ty} → (p : Patch G Γ ts) → ∀ s ∈ 
         (fun x hx => by simp [Patch.handles, hx])
     · exact (Patch.insideE rest s h).mono (fun u hu => by simp [Patch.tys, hu]) (fun x hx => by simp [Patch.sites, hx])
         (fun x hx => by simp [Patch.handles, hx])
-theorem Clauses.insideE : {Γ : List Ty} → {t r : Ty} → {sh : List Shape} → (cs : Clauses G Γ t r sh) →
+theorem Clauses.insideE : {Γ : List Ty} → {t r : Ty} → {sh : List Shape} → {ne : Bool} → (cs : Clauses G Γ t r sh ne) →
     ∀ s ∈ Clauses.effectSites D cs, InsideE D (Clauses.tys cs) (Clauses.sites D cs) (Clauses.handles cs) s
-  | _, _, _, _, .nil, _, h => nomatch h
-  | _, _, _, _, .cons _ body rest, s, h => by
+  | _, _, _, _, _, .nil, _, h => nomatch h
+  | _, _, _, _, _, .cons _ body rest, s, h => by
     simp only [Clauses.effectSites, List.mem_append] at h
     rcases h with h | h
     · exact (Expr.insideE body s h).mono (fun u hu => by simp [Clauses.tys, hu])
         (fun x hx => by simp [Clauses.sites, hx]) (fun x hx => by simp [Clauses.handles, hx])
     · exact (Clauses.insideE rest s h).mono (fun u hu => by simp [Clauses.tys, hu])
         (fun x hx => by simp [Clauses.sites, hx]) (fun x hx => by simp [Clauses.handles, hx])
-  | _, _, _, _, .guarded _ g body rest, s, h => by
+  | _, _, _, _, _, .guarded _ g body rest, s, h => by
     simp only [Clauses.effectSites, List.mem_append] at h
     rcases h with (h | h) | h
     · exact (Expr.insideE g s h).mono (fun u hu => by simp [Clauses.tys, hu])
@@ -2256,13 +2261,13 @@ theorem Patch.globals_inside : {Γ ts : List Ty} → (p : Patch G Γ ts) → ∀
   | _, _, .set e rest, s, h, i, hi => by
     simp only [Patch.sites, List.mem_append] at h; simp only [Patch.globals, List.mem_append]
     exact h.elim (fun h => .inl (Expr.globals_inside e s h i hi)) (fun h => .inr (Patch.globals_inside rest s h i hi))
-theorem Clauses.globals_inside : {Γ : List Ty} → {t r : Ty} → {sh : List Shape} → (cs : Clauses G Γ t r sh) →
+theorem Clauses.globals_inside : {Γ : List Ty} → {t r : Ty} → {sh : List Shape} → {ne : Bool} → (cs : Clauses G Γ t r sh ne) →
     ∀ s ∈ Clauses.sites D cs, ∀ i ∈ Expr.globals s.2.2.body, i ∈ Clauses.globals cs
-  | _, _, _, _, .nil, _, h, _, _ => nomatch h
-  | _, _, _, _, .cons _ body rest, s, h, i, hi => by
+  | _, _, _, _, _, .nil, _, h, _, _ => nomatch h
+  | _, _, _, _, _, .cons _ body rest, s, h, i, hi => by
     simp only [Clauses.sites, List.mem_append] at h; simp only [Clauses.globals, List.mem_append]
     exact h.elim (fun h => .inl (Expr.globals_inside body s h i hi)) (fun h => .inr (Clauses.globals_inside rest s h i hi))
-  | _, _, _, _, .guarded _ g body rest, s, h, i, hi => by
+  | _, _, _, _, _, .guarded _ g body rest, s, h, i, hi => by
     simp only [Clauses.sites, List.mem_append] at h; simp only [Clauses.globals, List.mem_append]
     rcases h with (h | h) | h
     · exact .inl (.inl (Expr.globals_inside g s h i hi))

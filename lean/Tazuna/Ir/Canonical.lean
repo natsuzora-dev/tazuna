@@ -123,7 +123,7 @@ def patch {Γ ts : List Ty} : Patch G Γ ts → String → String
   | .nil, out => atom "." out
   | .keep rest, out => patch rest (atom "keep" out)
   | .set e rest, out => patch rest (expr e (atom "set" out))
-def clauses {Γ : List Ty} {t r : Ty} {sh : List Shape} : Clauses G Γ t r sh → String → String
+def clauses {Γ : List Ty} {t r : Ty} {sh : List Shape} {ne : Bool} : Clauses G Γ t r sh ne → String → String
   | .nil, out => atom "." out
   | .cons p body rest, out => clauses rest (expr body (pat p (atom "clause" out)))
   | .guarded p g body rest, out => clauses rest (expr body (expr g (pat p (atom "guarded" out))))

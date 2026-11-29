@@ -75,7 +75,7 @@ def Patch.eval {Γ : List Ty} {ts : List Ty} : Patch G Γ ts → Ty.dens Γ → 
   | .set e rest, ρ, (_, xs) => (Expr.eval e ρ, Patch.eval rest ρ xs)
 /-- The first clause whose pattern matches and whose guard holds. `h` says an unguarded clause matches, so the clauses
 never run out. -/
-def Clauses.eval {Γ : List Ty} {t r : Ty} {sh : List Shape} : Clauses G Γ t r sh → Ty.dens Γ → (x : t.den) →
+def Clauses.eval {Γ : List Ty} {t r : Ty} {sh : List Shape} {ne : Bool} : Clauses G Γ t r sh ne → Ty.dens Γ → (x : t.den) →
     (∃ s ∈ sh, Shape.Matches t s x) → r.den
   | .nil, _, _, h => False.elim (by simp at h)
   | .cons p body rest, ρ, x, h =>

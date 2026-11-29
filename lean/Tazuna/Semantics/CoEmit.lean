@@ -315,7 +315,7 @@ def Expr.co {Γ : List Ty} {t : Ty} : Expr G Γ t → Co
 def Items.co {Γ : List Ty} {t : Ty} : Items G Γ t → Co
   | .nil => Co.empty
   | .cons x xs => (x.oneCo i ok D).append (Items.co xs)
-def Clauses.co {Γ : List Ty} {t r : Ty} {sh : List Shape} : Clauses G Γ t r sh → Co
+def Clauses.co {Γ : List Ty} {t r : Ty} {sh : List Shape} {ne : Bool} : Clauses G Γ t r sh ne → Co
   | .nil => Co.empty
   | .cons p body rest => (if p.live i ok then Expr.co body else Co.empty).union (Clauses.co rest)
   | .guarded p _ body rest => (if p.live i ok then Expr.co body else Co.empty).union (Clauses.co rest)
@@ -447,8 +447,8 @@ theorem Items.co_ok {Γ : List Ty} {u : Ty} : (items : Items G Γ u) →
   | .cons x xs, he, ρ, hρ, hoρ => by
     simp only [Items.effectSites] at he
     exact CoOkL.append (Expr.oneCo_ok hDE hi hok x (sub_l he) ρ hρ hoρ) (Items.co_ok xs (sub_r he) ρ hρ hoρ)
-theorem Clauses.co_ok {Γ : List Ty} {t r : Ty} {sh : List Shape} :
-    (cs : Clauses G Γ t r sh) → (∀ s ∈ Clauses.effectSites D cs, s ∈ E) →
+theorem Clauses.co_ok {Γ : List Ty} {t r : Ty} {sh : List Shape} {ne : Bool} :
+    (cs : Clauses G Γ t r sh ne) → (∀ s ∈ Clauses.effectSites D cs, s ∈ E) →
     (ρ : Ty.dens Γ) → (∀ P, Reaches P E Γ ρ) → Oks i okV Γ ρ → (x : t.den) → t.isData = true → Ok i okV t x →
     (h : ∃ s ∈ sh, Shape.Matches t s x) → CoOkT (Clauses.co i ok D cs) r (Clauses.eval D D.eval cs ρ x h)
   | .nil, _, _, _, _, _, _, _, h => False.elim (by simp at h)

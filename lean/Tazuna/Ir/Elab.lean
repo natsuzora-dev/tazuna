@@ -299,10 +299,10 @@ partial def usesP {G Γ : List Ty} {ts : List Ty} (d : Nat) : Patch G Γ ts → 
   | .nil => []
   | .keep rest => usesP d rest
   | .set e rest => usesE d e ++ usesP d rest
-partial def usesC {G Γ : List Ty} {t r : Ty} {sh : List Shape} (d : Nat) : Clauses G Γ t r sh → List Nat
+partial def usesC {G Γ : List Ty} {t r : Ty} {sh : List Shape} {ne : Bool} (d : Nat) : Clauses G Γ t r sh ne → List Nat
   | .nil => []
-  | @Clauses.cons _ _ _ _ _ Δ _ body rest => usesE (d + Δ.length) body ++ usesC d rest
-  | @Clauses.guarded _ _ _ _ _ Δ _ g body rest => usesE (d + Δ.length) g ++ usesE (d + Δ.length) body ++ usesC d rest
+  | @Clauses.cons _ _ _ _ _ _ Δ _ body rest => usesE (d + Δ.length) body ++ usesC d rest
+  | @Clauses.guarded _ _ _ _ _ _ Δ _ g body rest => usesE (d + Δ.length) g ++ usesE (d + Δ.length) body ++ usesC d rest
 end
 
 /-- The variables at the positions `bs` gives, as expressions in `Γ`. -/
@@ -532,18 +532,20 @@ partial def elabExpr (sc : Scope) : Surface.Expr → E ((t : Ty) × Expr G (ctx 
       match subjects with
       | [s] =>
         let ⟨st, se⟩ ← elabExpr sc s
-        let ⟨sh, cs⟩ ← elabClauses sc pos st want (fun alt => match alt with
+        let ⟨sh, true, cs⟩ ← elabClauses sc pos st want (fun alt => match alt with
           | [p] => elabPatTop T cx.σ pos st p
           | _ => fail pos "a clause alternative has a pattern per subject") clauses
+          | fail pos "a case has no clauses"
         let some ⟨hc⟩ := exhaustive? st sh | fail pos "case is not exhaustive"
         pure ⟨want, .case se cs hc⟩
       | _ =>
         let ⟨sts, ses⟩ ← elabExprs sc subjects
-        let ⟨sh, cs⟩ ← elabClauses sc pos (.tuple sts) want (fun alt => do
+        let ⟨sh, true, cs⟩ ← elabClauses sc pos (.tuple sts) want (fun alt => do
           unless alt.length == sts.length do fail pos "a clause alternative has a pattern per subject"
           let ⟨Δ, ps⟩ ← elabPats T cx.σ sts alt
           if let some n := nodup (Δ.map (·.1) |>.filter (· != "")) then fail pos s!"pattern binds {n} twice"
           pure ⟨Δ, .tuple ps⟩) clauses
+          | fail pos "a case has no clauses"
         let some ⟨hc⟩ := exhaustive? (.tuple sts) sh | fail pos "case is not exhaustive"
         pure ⟨want, .case (.tuple ses) cs hc⟩
     | .list items =>
@@ -754,23 +756,23 @@ partial def elabBlock (sc : Scope) (pos : At) : List Surface.Stmt → E ((t : Ty
 
 partial def elabClauses (sc : Scope) (pos : At) (st r : Ty)
     (pat : List Surface.Pat → E ((Δ : Scope) × Pat st (ctx Δ))) :
-    List Surface.Clause → E ((sh : List Shape) × Clauses G (ctx sc) st r sh)
-  | [] => pure ⟨[], .nil⟩
+    List Surface.Clause → E ((sh : List Shape) × (ne : Bool) × Clauses G (ctx sc) st r sh ne)
+  | [] => pure ⟨[], _, .nil⟩
   | .mk alts guard body :: rest => do
     let rest ← elabClauses sc pos st r pat rest
-    let elabAlt (alt : List Surface.Pat) (rest : (sh : List Shape) × Clauses G (ctx sc) st r sh) :
-        E ((sh : List Shape) × Clauses G (ctx sc) st r sh) := do
+    let elabAlt (alt : List Surface.Pat) (rest : (sh : List Shape) × (ne : Bool) × Clauses G (ctx sc) st r sh ne) :
+        E ((sh : List Shape) × (ne : Bool) × Clauses G (ctx sc) st r sh ne) := do
       let ⟨Δ, p⟩ ← pat alt
       let ⟨bt, be⟩ ← elabExpr (Δ ++ sc) body
       let be ← coerce cx body.pos r bt be
       let be ← castList (F := fun Γ => Expr G Γ r) pos be (b := ctx Δ ++ ctx sc)
       match guard with
-      | none => pure ⟨_, .cons p be rest.2⟩
+      | none => pure ⟨_, _, .cons p be rest.2.2⟩
       | some g =>
         let ⟨gt, ge⟩ ← elabExpr (Δ ++ sc) g
         let ge ← coerce cx g.pos .bool gt ge
         let ge ← castList (F := fun Γ => Expr G Γ .bool) pos ge (b := ctx Δ ++ ctx sc)
-        pure ⟨_, .guarded p ge be rest.2⟩
+        pure ⟨_, _, .guarded p ge be rest.2.2⟩
     let bound ← alts.mapM fun alt => do
       let ⟨Δ, _⟩ ← pat alt
       pure (((Δ.filter (·.1 != "")).map fun (n, t) => (n, showTy T t)).mergeSort fun a b => a.1 ≤ b.1)
