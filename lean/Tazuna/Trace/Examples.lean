@@ -13,7 +13,7 @@ def replays (xs : List (Input svc)) : Bool :=
   match traceOf prelude svc xs with
   | .ok tr =>
     let text (w : Wire) := (Wire.parse w.text).toOption
-    let read := tr.numbered.mapM fun (k, l) => (text l.toWire >>= Line.ofWire).map (k, ·)
+    let read := tr.numbered.mapM fun (k, l) => (text l.toWire >>= (Line.ofWire · |>.toOption)).map (k, ·)
     match (text (header tr.service) >>= headerService?), read with
     | some "sum", some lines => match replay prelude svc lines with
       | .passed => true

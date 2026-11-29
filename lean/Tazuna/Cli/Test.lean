@@ -28,7 +28,7 @@ inductive TraceFileError where
   /-- The header names a service the spec does not list. -/
   | unknownService (name : String)
   /-- A line is JSON but no trace line. -/
-  | notTraceLine
+  | notTraceLine (why : LineError)
   /-- A line is not JSON: the parser's message. -/
   | notJson (message : String)
 
@@ -36,7 +36,11 @@ def TraceFileError.fields : TraceFileError → List (String × Json)
   | .empty => [("cause", Json.str "empty")]
   | .noHeader => [("cause", Json.str "noHeader")]
   | .unknownService name => [("cause", Json.str "unknownService"), ("service", Json.str name)]
-  | .notTraceLine => [("cause", Json.str "notTraceLine")]
+  | .notTraceLine .notObject => [("cause", Json.str "notObject")]
+  | .notTraceLine (.missingKey k) => [("cause", Json.str "missingKey"), ("key", Json.str k)]
+  | .notTraceLine (.keyType k t) => [("cause", Json.str "keyType"), ("key", Json.str k), ("type", Json.str t)]
+  | .notTraceLine (.unknownTag k v) => [("cause", Json.str "unknownTag"), ("key", Json.str k), ("value", Json.str v)]
+  | .notTraceLine (.extraKey k) => [("cause", Json.str "extraKey"), ("key", Json.str k)]
   | .notJson m => [("cause", Json.str "notJson"), ("message", Json.str m)]
 
 /-- Why a scenario step cannot run, as fields: `cause` and what it names. -/
@@ -163,8 +167,8 @@ def readTrace (spec : SpecV) (text : String) : Except (Nat × TraceFileError) ((
   let some v := spec.services.find? (·.name == service) | throw (n, .unknownService service)
   let lines ← rest.mapM fun (k, l) => match Wire.parse l with
     | .ok w => match Line.ofWire w with
-      | some line => pure (k, line)
-      | none => throw (k, .notTraceLine)
+      | .ok line => pure (k, line)
+      | .error e => throw (k, .notTraceLine e)
     | .error e => throw (k, .notJson e)
   pure ⟨v, lines⟩
 

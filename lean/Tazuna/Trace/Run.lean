@@ -415,10 +415,10 @@ end
 /-- The header line of a trace of `service`. -/
 def header (service : String) : Wire := .obj [("trace", .num 1), ("service", .str service)]
 
-/-- The service a header line names. -/
+/-- The service a header line names: a header has exactly the keys `trace` and `service`. -/
 def headerService? : Wire → Option String
   | .obj kvs => match kvs.lookup "trace", kvs.lookup "service" with
-    | some (.num 1), some (.str s) => some s
+    | some (.num 1), some (.str s) => if kvs.length = 2 then some s else none
     | _, _ => none
   | _ => none
 
@@ -438,11 +438,11 @@ reads as itself (`Line.ofWire_toWire`). Between the wire values and the file's t
 and parser. -/
 theorem TraceFile.read_wires (tr : TraceFile) :
     tr.wires = header tr.service :: tr.lines.map Line.toWire ∧ headerService? (header tr.service) = some tr.service ∧
-      (tr.lines.map Line.toWire).mapM Line.ofWire = some tr.lines := by
+      (tr.lines.map Line.toWire).mapM Line.ofWire = .ok tr.lines := by
   refine ⟨rfl, by simp [headerService?, header, List.lookup], ?_⟩
   induction tr.lines with
   | nil => rfl
-  | cons l ls ih => simp [List.mapM_cons, Line.ofWire_toWire, ih]
+  | cons l ls ih => simp [List.mapM_cons, Line.ofWire_toWire, ih]; rfl
 
 /-- The names of the outside ids the run from `s` on the inputs writes: those its inputs carry and those its steps
 show. -/
