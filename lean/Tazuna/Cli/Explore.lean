@@ -86,16 +86,6 @@ namespace Tazuna.Cli
 open Lean (Json)
 open Tazuna.Ir Tazuna.Ir.Step Tazuna.Smt Tazuna.Trace Tazuna.Explore
 
-/-- The targets a fault breaks, read off the service's code: each rule name of its invariants and its machines'
-invariants (none for a name the code computes), each rule name of each command's `ensures`, the cascade bound, and
-each own command or query its sends can name. -/
-def faultTargets (v : ServiceV) : List FaultTarget :=
-  dedupBy (· == ·) <|
-    (v.invariants.ruleNames.map (.invariant none ·)) ++
-    (v.machines.flatMap fun m => m.invariants.ruleNames.map (.invariant (some m.name) ·)) ++
-    (v.commands.flatMap fun c => c.ensures.ruleNames.map (.ensures c.name ·)) ++ [.cascade] ++
-    (v.sentHandles.filterMap fun h => if h.kind == "command" || h.kind == "query" then h.name.map .effect else none)
-
 /-- The earliest of the hits: fewest inputs, then first met. -/
 def earliest {v : ServiceV} (hs : List (Hit v)) : Option (Hit v) :=
   hs.foldl (fun best h => match best with
@@ -112,11 +102,10 @@ def exploreScope (name : String) (sc : ScopeV) (c : Coverage) : List (String × 
       ("ints", Json.arr (vs.ints.map Lean.toJson).toArray),
       ("strings", Json.arr (vs.strings.map (Json.str ·.1)).toArray)]).toArray)]
 
-/-- What the explore stage gives the search stage: the targets it leaves to search, each as `--only` names it, and
-the ones the deadline left. -/
+/-- What the explore stage gives the search stage: the targets it leaves to search, and the ones the deadline left. -/
 structure Explored where
-  left : List String
-  unfinished : List String
+  left : List (String × Target)
+  unfinished : List (String × Target)
 
 /-- Writes a trace to `file` under `dir`. -/
 def writeTrace (dir file : String) (tr : TraceFile) : IO Unit := do
@@ -129,40 +118,44 @@ def unwriteTrace (dir file : String) : IO Unit := do
   let path := System.FilePath.mk dir / file
   if ← path.pathExists then IO.FS.removeFile path
 
+/-- The file a target's trace is written to, where its kind has one: none for a pair of own kinds, which no run
+shows. -/
+def traceFileOf (service : String) : Target → Option String
+  | .behavior g => some (targetFile service g)
+  | .fault g => some (breakFile service g.text)
+  | .response n => some (breakFile service (Target.response n).text)
+  | .inputs a b => some (pairFile service a b)
+  | .pair .. => none
+
+/-- Removes the trace of a target, where it has a file. -/
+def unwriteTarget (dir service : String) (t : Target) : IO Unit := do
+  if let some f := traceFileOf service t then unwriteTrace dir f
+
 /-- The explore stage: for each service, the search over its states where prove left a target to it, and one line
-per such target. A target prove settled gets no line, and its trace goes. A target explore reaches or breaks ends
-here; one it does not ends here too unless prove left it open, search can look for it (a target a fault breaks, not a
-response) and `searches` says search runs next, which then owns its trace. -/
+per such target. A target whose route ends at prove (`Target.route`) gets no line, and its trace goes. A target explore
+reaches or breaks ends here; one it does not ends here too unless its route goes on to search and `searches` says
+search runs next, which then owns its trace. -/
 def exploreStage (cm : CheckedModel) (name dir : String) (opts : Options) (deadline : Option Nat) (p : Proven)
     (searches : Bool) : Cmd (Option Explored) := do
   let c := cm.checked
-  let mut unfinished : Array String := #[]
-  let mut left : Array String := #[]
+  let mut unfinished : Array (String × Target) := #[]
+  let mut left : Array (String × Target) := #[]
+  -- A service prove did not finish keeps every pair of input kinds unfinished too: prove lists the rest.
+  for (s, t) in (cm.services.filter (p.cut.contains ·.v.name)).flatMap fun sv =>
+      (inputPairs c.T sv.v).map fun (a, b) => (sv.v.name, Target.inputs a b) do
+    if opts.keeps (s ++ "/" ++ t.text) then unfinished := unfinished.push (s, t)
   for sv in cm.services do
     let v := sv.v
-    if p.cut.contains v.name then continue
+    let some (_, proveds) := p.services.find? (·.1 == v.name) | continue
     let rules := ruleNamesOf v
-    let keeps (t : String) := opts.keeps (v.name ++ "/" ++ t)
-    let gs := dedupBy (· == ·) ((targets c.T v rules).filter (keeps ·.text))
-    let bs := (faultTargets v).filter (keeps ·.text)
-    let rs := v.responses.zipIdx.filter fun (r, _) => keeps (Target.response r.name).text
-    for g in gs do
-      if p.behavior v.name g == .settled then unwriteTrace dir (targetFile v.name g)
-    for g in bs do
-      if p.fault v.name (.fault g) == .settled then unwriteTrace dir (breakFile v.name g.text)
-    for (r, _) in rs do
-      if p.fault v.name (.response r.name) == .settled then unwriteTrace dir (breakFile v.name (Target.response r.name).text)
-    let gs := gs.filter (p.behavior v.name · != .settled)
-    let bs := bs.filter fun g => p.fault v.name (.fault g) != .settled
-    let rs := rs.filter fun (r, _) => p.fault v.name (.response r.name) != .settled
-    let pairText (ab : InputKind × InputKind) := ab.1.text ++ " then " ++ ab.2.text
-    let ps := (inputPairs c.T v).filter (keeps <| pairText ·)
-    let names := gs.map (·.text) ++ bs.map (·.text) ++ (rs.map fun (r, _) => (Target.response r.name).text) ++
-      ps.map pairText
-    if names.isEmpty then continue
+    let kept := proveds.filter fun pr => opts.keeps (v.name ++ "/" ++ pr.target.text)
+    for pr in kept do
+      if pr.target.route pr.leaves == .prove then unwriteTarget dir v.name pr.target
+    let taken := kept.filter fun pr => pr.target.route pr.leaves != .prove
+    if taken.isEmpty then continue
     let sc := cm.scope v sv.mem
     -- The search is pure; past the deadline its service's lines are not printed, nor any later service's.
-    let cutOff := unfinished ++ (names.map (v.name ++ "/" ++ ·)).toArray
+    let cutOff := unfinished ++ (taken.map (v.name, ·.target)).toArray
     if let some d := deadline then
       if d ≤ (← IO.monoMsNow) then
         unfinished := cutOff
@@ -181,78 +174,84 @@ def exploreStage (cm : CheckedModel) (name dir : String) (opts : Options) (deadl
     let some found := found? | return ← stop s!"service {v.name}: explore's search gave nothing"
     let cov := found.coverage
     let scope := exploreScope name sc cov
-    let common (target : String) := [("service", Json.str v.name), ("target", Json.str target)]
+    let common (t : Target) := [("service", Json.str v.name), ("target", Json.str t.text)]
     let chk := c.checked v sv.mem
     let assumes (as : List Assumption) := ("assumes", Json.arr (as.map (Json.str ·.text)).toArray)
-    -- A target explore did not reach or break goes on to search where search runs next, prove left it open and
-    -- search can look for it; search then owns its trace.
-    let pass (t : String) (leaves : Leaves) (searchable : Bool) : Bool := searches && leaves == .open && searchable
     printLine (.explore .covered) [("service", Json.str v.name), ("scope", Json.mkObj scope),
       ("states", Json.arr (cov.levels.map Lean.toJson).toArray), ("transitions", Lean.toJson cov.transitions)]
-    for g in gs do
-      let file := targetFile v.name g
-      match earliest (found.classes.filterMap fun (cl, h) => if g.covers rules cl then some h else none) with
-      | some h =>
-        match reachTrace c.T v rules g chk (found.hitPath h) with
-        | .ok tr =>
-          writeTrace dir file tr
-          printLine (.explore .reached) (common g.text ++ [("file", Json.str file), ("steps", Lean.toJson h.depth)])
-        | .error m => return ← stop s!"service {v.name}, {g.text}: the run explore found {m}"
-      | none =>
-        printLine (.explore .unreached) (common g.text ++ [("scope", Json.mkObj scope), assumes Assumption.ofRuns])
-        if pass g.text (p.behavior v.name g) true then left := left.push (v.name ++ "/" ++ g.text)
-        else unwriteTrace dir file
-    for g in bs do
-      let file := breakFile v.name g.text
-      match earliest (found.faults.filterMap fun (f, h) => if g.covers f then some h else none) with
-      | some h =>
-        match breakTrace c.T v g (found.hitPath h) with
-        | .ok (.ok (tr, f)) =>
-          writeTrace dir file tr
-          printLine (.explore .violated) (common g.text ++ [("file", Json.str file), ("steps", Lean.toJson h.depth),
-            ("outcome", (Outcome.fault f).json)])
-        | .ok (.error m) | .error m => return ← stop s!"service {v.name}, {g.text}: the run explore found {m}"
-      | none =>
-        printLine (.explore .notViolated) (common g.text ++ [("scope", Json.mkObj scope),
-          ("assumes", Json.arr #[Json.str Assumption.validInputs.text, Json.str "no step before the last faults or is refused"])])
-        if pass g.text (p.fault v.name (.fault g)) true then left := left.push (v.name ++ "/" ++ g.text)
-        else unwriteTrace dir file
-    for (resp, j) in rs do
-      let text := (Target.response resp.name).text
-      let file := breakFile v.name text
-      match found.responses.lookup j with
-      | some h =>
-        match responseTrace chk resp (found.hitPath h) with
-        | .ok tr =>
-          writeTrace dir file tr
-          printLine (.explore .violated) (common text ++ [("file", Json.str file), ("steps", Lean.toJson h.depth),
-            ("outcome", Json.str "late")])
-        | .error m => return ← stop s!"service {v.name}, {text}: the run explore found {m}"
-      | none =>
-        unwriteTrace dir file
-        printLine (.explore .notViolated) (common text ++ [("scope", Json.mkObj scope),
-          assumes [.validInputs, .taken, .timelyClock]])
-    for (a, b) in ps do
-      let file := pairFile v.name a b
-      let kinds := common (pairText (a, b)) ++ [("first", Json.str a.text), ("second", Json.str b.text)]
-      match found.pairs.get? (a, b) with
-      | some (i, x) =>
-        let ys := found.path i
-        let some m := (ys ++ [x]).foldlM (fun n z => (move c.T n z).next) (Node.init v)
-          | return ← stop s!"service {v.name}, {pairText (a, b)}: the run explore found faults"
-        -- The second step changes the state where an input of its kind can, else it is the first that does not fault.
-        let seconds := (inputsOf sc m).filter fun y => inputKind c.T v m.state y == some b
-        let moves := seconds.filterMap fun y => ((move c.T m y).next.map (y, ·.key != m.key))
-        let second? := ((moves.find? (·.2)).or moves.head?).map (·.1)
-        let some y := second? | return ← stop s!"service {v.name}, {pairText (a, b)}: explore found no second step"
-        match pairTrace chk a b ys x y with
-        | .ok tr =>
-          writeTrace dir file tr
-          printLine (.explore .pairReached) (kinds ++ [("file", Json.str file), ("steps", Lean.toJson (ys.length + 2))])
-        | .error m => return ← stop s!"service {v.name}, {pairText (a, b)}: the run explore found {m}"
-      | none =>
-        unwriteTrace dir file
-        printLine (.explore .pairUnseen) (kinds ++ [("scope", Json.mkObj scope)])
+    -- A target explore did not reach or break goes on to search where its route does and search runs next; search
+    -- then owns its trace.
+    let unmet (pr : Proved) (file : String) : IO Bool := do
+      if searches && pr.target.route pr.leaves == .search then return true
+      unwriteTrace dir file
+      return false
+    for pr in taken do
+      let t := pr.target
+      match t with
+      | .behavior g =>
+        let file := targetFile v.name g
+        match earliest (found.classes.filterMap fun (cl, h) => if g.covers rules cl then some h else none) with
+        | some h =>
+          match reachTrace c.T v rules g chk (found.hitPath h) with
+          | .ok tr =>
+            writeTrace dir file tr
+            printLine (.explore .reached) (common t ++ [("file", Json.str file), ("steps", Lean.toJson h.depth)])
+          | .error m => return ← stop s!"service {v.name}, {t.text}: the run explore found {m}"
+        | none =>
+          printLine (.explore .unreached) (common t ++ [("scope", Json.mkObj scope), assumes Assumption.ofRuns])
+          if ← unmet pr file then left := left.push (v.name, t)
+      | .fault g =>
+        let file := breakFile v.name g.text
+        match earliest (found.faults.filterMap fun (f, h) => if g.covers f then some h else none) with
+        | some h =>
+          match breakTrace c.T v g (found.hitPath h) with
+          | .ok (.ok (tr, f)) =>
+            writeTrace dir file tr
+            printLine (.explore .violated) (common t ++ [("file", Json.str file), ("steps", Lean.toJson h.depth),
+              ("outcome", (Outcome.fault f).json)])
+          | .ok (.error m) | .error m => return ← stop s!"service {v.name}, {t.text}: the run explore found {m}"
+        | none =>
+          printLine (.explore .notViolated) (common t ++ [("scope", Json.mkObj scope),
+            ("assumes", Json.arr #[Json.str Assumption.validInputs.text, Json.str "no step before the last faults or is refused"])])
+          if ← unmet pr file then left := left.push (v.name, t)
+      | .response n =>
+        let file := breakFile v.name t.text
+        let some (resp, j) := v.responses.zipIdx.find? (·.1.name == n)
+          | return ← stop s!"service {v.name} has no response named {n}"
+        match found.responses.lookup j with
+        | some h =>
+          match responseTrace chk resp (found.hitPath h) with
+          | .ok tr =>
+            writeTrace dir file tr
+            printLine (.explore .violated) (common t ++ [("file", Json.str file), ("steps", Lean.toJson h.depth),
+              ("outcome", Json.str "late")])
+          | .error m => return ← stop s!"service {v.name}, {t.text}: the run explore found {m}"
+        | none =>
+          unwriteTrace dir file
+          printLine (.explore .notViolated) (common t ++ [("scope", Json.mkObj scope),
+            assumes [.validInputs, .taken, .timelyClock]])
+      | .inputs a b =>
+        let file := pairFile v.name a b
+        let kinds := common t ++ [("first", Json.str a.text), ("second", Json.str b.text)]
+        match found.pairs.get? (a, b) with
+        | some (i, x) =>
+          let ys := found.path i
+          let some m := (ys ++ [x]).foldlM (fun n z => (move c.T n z).next) (Node.init v)
+            | return ← stop s!"service {v.name}, {t.text}: the run explore found faults"
+          -- The second step changes the state where an input of its kind can, else it is the first that does not fault.
+          let seconds := (inputsOf sc m).filter fun y => inputKind c.T v m.state y == some b
+          let moves := seconds.filterMap fun y => ((move c.T m y).next.map (y, ·.key != m.key))
+          let second? := ((moves.find? (·.2)).or moves.head?).map (·.1)
+          let some y := second? | return ← stop s!"service {v.name}, {t.text}: explore found no second step"
+          match pairTrace chk a b ys x y with
+          | .ok tr =>
+            writeTrace dir file tr
+            printLine (.explore .pairReached) (kinds ++ [("file", Json.str file), ("steps", Lean.toJson (ys.length + 2))])
+          | .error m => return ← stop s!"service {v.name}, {t.text}: the run explore found {m}"
+        | none =>
+          unwriteTrace dir file
+          printLine (.explore .pairUnseen) (kinds ++ [("scope", Json.mkObj scope)])
+      | .pair .. => return ← stop s!"service {v.name}, {t.text}: a pair of own kinds is routed to explore"
   return some { left := left.toList, unfinished := unfinished.toList }
 
 /-- The `explore` command: the prove stage, then the explore stage for the targets prove left. -/

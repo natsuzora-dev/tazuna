@@ -56,7 +56,7 @@ Each kind of final line, by the path that ends in it:
 `Prove.unproved` is a counterexample to induction: a state where every invariant holds and a step from it that breaks the target, which no run may reach.
 Only the initial state, or a run from it that Lean runs and `verify` replays, makes a target violated.
 No later stage checks a pair, so its `prove` lines end it.
-`search` prints no line for a target where every input kind's question whether its step breaks the target is unsat; `explore`'s line then ends it.
+Where every input kind's question whether its step breaks a target is unsat, `search` asks no cube and prints `Search.unsettled` over its `steps`, as for any target it finds no run of.
 
 ## Verdicts are scoped to the model
 
@@ -132,6 +132,13 @@ With one, it reads `Prove.unproved`, and an `init` line whose initial state brea
 
 A target is a rule with its owner: an invariant of the service or of a named machine, an `ensures` rule of a named command.
 A fault names every rule the step breaks, so a step that breaks two rules breaks both targets, whichever the spec lists first.
+The targets are read off the declarations: each rule name of every invariant and `ensures`, a computed one standing for every name the spec computes, the cascade bound, and the acceptance of each own command or query a send names.
+`faultTargets_cover`: every rule a step's fault names, and the cascade bound, is one of them, so every fault a run meets is some target's; an own effect's acceptance is one where a send names its handle, which [check](#check) reads off the source.
+A target no input kind's step can break gets no step line; its verdict reads every kind's bound question alone.
+
+A target's verdict reads every input kind's question about a rule that meets it: the target itself, and the rules of its owner whose names the spec computes, which may evaluate to the target's name (`faultVerdict`).
+So a counterexample to a computed-name rule keeps every literal rule of its owner from reading proved.
+`faultVerdict_proved` and `faultVerdict_within` prove that reading names exactly the hypotheses of the two theorems below.
 
 `proved_sound` (T4): where every input kind's lines about a target read proved, and every input and the initial state fit the slots, no step of any run from the initial state on inputs that satisfy `validInputs` faults with a fault that names the target's rule.
 A line reads proved only where both fit; otherwise it reads `Prove.withinBounds`.
@@ -342,7 +349,7 @@ Everything between them is proved or checked.
 - glance. The converter parses each module with it. On every conversion, the converter prints the IR back as Gleam and compares what glance reads from that text with what it read from the source.
 - The Lean kernel checks every proof, and the Lean compiler builds the engine. Where compiled code uses a faster form, a root proves the two equal: `SExp.print_eq_printFast`, `Term.denote_eq_denoteFast`, `Term.beq_eq_beqFast`, and `Defs.add_eq_addFast`.
 - Lean's JSON printer and parser stand between wire values and a trace's text.
-- The reading of answers into lines. The engine prints a line's kind from its questions' answers: proved or within the bounds only where the questions the line's theorem names as hypotheses came back unsat and the service's initial state keeps its invariants. Each theorem states those hypotheses, but no theorem says the code that collects the answers checks every one before it prints, as TLAPS trusts its proof manager to send every obligation.
+- The collection of answers. A target a fault breaks reads proved or within the bounds from `faultVerdict`, whose theorems take each question's status as that question's answer; the code that runs the jobs and hands each answer to its status is trusted, as TLAPS trusts its proof manager to send every obligation. A response's, a pair's and a dead target's verdict is the conjunction of its own questions' answers, read by code with no theorem.
 - Z3. An unsat answer is trusted. A sat answer is not, because Lean decodes the solver's model and recomputes the counterexample or replays the run. The answer cache, keyed by the SHA-256 of the script in a directory per Z3 build (the SHA-256 of its executable and of the version it prints), holds answers you trust in the same way. It also keeps an unknown answer, which the resource limit and seeds written in the script decide, but never a timeout. prove first looks a question up by a key of what builds its script, as Bazel keys an action by the digests of its inputs: the SHA-256 of the engine executable, of the program the engine loaded, and which question it is. The program is the one the engine loads for the model, `spec()` beside the model function, after elaboration, written as a canonical text with names, positions and declaration order already resolved away, so it holds the model and everything the engine computes a script from, and a rename that changes no meaning keeps every key. That key never reads the script, so it trusts the engine to build the same script from the same program, as it is deterministic. Another engine, Z3 or program misses it, and the script's own key still finds every unchanged answer.
   Z3 reads each script with the name of every id from outside as an Int code, since a step only compares such names, and the script as it is where a name meets any other operation. `code_model` proves that a model of the script gives a model of what Z3 reads, so an unsat answer is the script's (`Unsat.noModel`). A sat answer's codes read back as fixed names in the same order (`nameOf_lt`).
   Where that script holds strings, Z3 first reads an abstract variant of it: every string is an Int code, each literal a variable kept in the literals' order, `str.<` is `<`, and `str.++` and `str.len` are functions Z3 may choose freely. `abs_model` proves that a model of the script gives a model of the variant, so an unsat answer to the variant is the script's too. A sat answer to the variant may come from codes that no strings realize, so it is never read. Z3 is asked the script again with the variant's model fixed, first with each code as a string in the codes' order, then with only the values that are not strings, and Lean reads that answer as any other. Where neither finds a model, the script itself answers.

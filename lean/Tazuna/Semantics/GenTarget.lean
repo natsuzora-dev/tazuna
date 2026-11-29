@@ -338,6 +338,18 @@ theorem Expr.lamRuleNames_listed {Γ : List Ty} {i : Ty} (ρ : Ty.dens Γ) : {t 
     exact Expr.ruleNames_listed D g _ body rfl n hn
   | _ => exact Or.inr (by simp [Expr.lamRuleNames])
 
+/-- `Expr.lamRuleNames_listed` for a function of any arity. -/
+theorem Expr.lamRuleNames_listedN {Γ : List Ty} {ps : List Ty} (ρ : Ty.dens Γ) : {t : Ty} → (e : Expr G Γ t) →
+    (h : t = .fn ps Ty.rules) → ∀ ys, ∀ n ∈ broken ((h ▸ e.eval D g ρ : (Ty.fn ps Ty.rules).den) ys : Ty.rules.den),
+      some n ∈ e.lamRuleNames ∨ none ∈ e.lamRuleNames := by
+  intro t e h ys n hn
+  cases e with
+  | lam body =>
+    injection h with h1 h2
+    subst h1; subst h2
+    exact Expr.ruleNames_listed D g _ body rfl n hn
+  | _ => exact Or.inr (by simp [Expr.lamRuleNames])
+
 end
 
 /-- The names of the rules a kept `accepts` function gives, read off its source as `Step.broken` reads them. -/

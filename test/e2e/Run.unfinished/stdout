@@ -1,1 +1,1 @@
-{"kind":"Run.unfinished","targets":["counter/invariant not negative","counter/response an add shows its own amount","counter/add ensures grows","counter/cascade bound","counter/add accepted","counter/add invalid positive","counter/event Added"]}
+{"kind":"Run.unfinished","targets":["counter/add accepted","counter/add invalid positive","counter/event Added","counter/invariant not negative","counter/add ensures grows","counter/cascade bound","counter/response an add shows its own amount"]}

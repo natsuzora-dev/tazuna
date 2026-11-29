@@ -447,13 +447,13 @@ theorem covered {E : List AnyEffectSite} (chk : Checked P E T v) (senv : StepEnv
   · exact .inr h
 
 /-- What an input kind's lines about the target `g` say, whichever verdict they read: its questions are built, each
-question about a target that meets `g` (`g` itself, or the rules of its owner whose names the spec computes) is unsat,
-and its bound question is unsat (`Prove.proved`) or `F` holds, the fit of the step the line's scope names
+question about a target that meets `g` (`g` itself, or the rules of its owner whose names the spec computes) is unsat
+or needs no solver (`Question.decided`), and its bound question is unsat (`Prove.proved`) or `F` holds, the fit of the step the line's scope names
 (`Prove.withinBounds`). -/
 def FaultLine (L : Layout) (T : List TypeDecl) (P : List AnySite) (v : ServiceV) (senv : StepEnv L (shapes v))
     (g : FaultTarget) (F : Prop) (inp : SymInput v (shapes v) senv.nT) : Prop :=
   ∃ gs qs, questions L T P v senv inp = .ok (gs, qs) ∧
-    (∀ q ∈ qs, (∃ g', q.target = some g' ∧ g'.meets g = true) → Unsat L q.ask) ∧
+    (∀ q ∈ qs, (∃ g', q.target = some g' ∧ g'.meets g = true) → Unsat L q.ask ∨ q.decided = true) ∧
     ((∀ q ∈ qs, q.target = none → Unsat L q.ask) ∨ F)
 
 /-- T4: where every input kind's lines about the target `g` read proved, or within the bounds where the step fits the
@@ -477,13 +477,15 @@ theorem fault_sound {E : List AnyEffectSite} (chk : Checked P E T v) (he : v.Equ
     rcases hor with hb | hfit
     · refine verdict_covered chk senv g f hf hinit inp hqs (fun q hq' h => ?_) is hsupp hkeys x hcov
       rcases h with h | h
-      · exact hb q hq' h
+      · exact .inl (hb q hq' h)
       · exact htg q hq' h
     · obtain ⟨hc, M, hM, hsel, hS, hxd, hcase⟩ := hcov
       exact question_fault chk senv inp hqs hS (run_inv T chk.reach _ Step.init_inv is) hsupp hkeys
         (Tazuna.Ir.run_invariants T _ is hinit) hxd hcase (.inr hfit) g f hf fun q hq' hg =>
-          (htg q hq' hg).noModel_at (questions_tys L T P v senv hqs q hq') (questions_dts L T P v senv hqs q hq')
-            (questions_vars L T P v senv hqs q hq') M (fun n h => varSorted_of_sorted (hM n h)) hsel
+          (htg q hq' hg).elim (fun hu => hu.noModel_at (questions_tys L T P v senv hqs q hq')
+            (questions_dts L T P v senv hqs q hq') (questions_vars L T P v senv hqs q hq') M
+            (fun n h => varSorted_of_sorted (hM n h)) hsel)
+            (fun hd => questions_decided L T P v senv hqs q hq' hd M)
   · exact h.1 f
 
 end

@@ -194,10 +194,10 @@ def TestKind.explanation : TestKind → Explanation
     [service, scenario, step, cause, what, handle, count, ms, rules]⟩
 
 def ProveKind.explanation : ProveKind → Explanation
-  | .proved => ⟨docOf% ProveKind.proved, .theorems [`Tazuna.Smt.proved_sound, `Tazuna.Smt.response_holds],
+  | .proved => ⟨docOf% ProveKind.proved, .theorems [`Tazuna.Smt.faultVerdict_proved, `Tazuna.Smt.response_holds],
     questionFields ++ [assumes]⟩
   | .withinBounds => ⟨docOf% ProveKind.withinBounds,
-    .theorems [`Tazuna.Smt.fault_sound, `Tazuna.Smt.run_lines, `Tazuna.Smt.response_scoped,
+    .theorems [`Tazuna.Smt.faultVerdict_within, `Tazuna.Smt.run_lines, `Tazuna.Smt.response_scoped,
       `Tazuna.Smt.boundReached_iff],
     questionFields ++ [assumes, scope, widened]⟩
   | .violated => ⟨docOf% ProveKind.violated,

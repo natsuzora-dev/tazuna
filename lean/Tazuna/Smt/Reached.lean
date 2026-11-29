@@ -421,7 +421,7 @@ theorem proved_sound {E : List AnyEffectSite} (chk : Checked P E T v) (he : v.Eq
     · obtain ⟨gs, qs, hqs, htg, hor⟩ := hq inp hmem
       refine verdict_covered chk senv g f hf hinit inp hqs (fun q hq' h => ?_) is hsupp hkeys x hcov
       rcases h with h | h
-      · exact hor.resolve_right id q hq' h
+      · exact .inl (hor.resolve_right id q hq' h)
       · exact htg q hq' h
     · exact h.1 f
   · rw [hu]; exact fun h => nomatch h

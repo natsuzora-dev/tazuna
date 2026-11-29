@@ -226,17 +226,15 @@ def breakAnyDead {v : ServiceV} {n : Nat} (solver : Solver) (cache : System.File
     | .ok u => out := out.push (inp, a, u)
   return .ok out.toList
 
-/-- What one target's job found: a behavior target's search, or a break target's, or that every kind's step question
-whether it breaks the break target is unsat. -/
+/-- What one target's job found: a behavior target's search, or a break target's. -/
 inductive Searched where
   | reach (r : SearchResult TraceFile)
   | brk (r : SearchResult (Except String (TraceFile × Fault)))
-  | settled
 
 /-- A target's job: its service, the target's text and file, the service's scope, and where its result lands. -/
 structure TargetJob where
   service : String
-  target : String
+  target : Target
   file : String
   scope : List Json
   result : IO.Ref (Option (Except String Searched))
@@ -244,7 +242,7 @@ structure TargetJob where
 /-- The search stage: for each target explore left to it (`Explored.left`), the search for the shortest run that
 reaches or breaks it, and one line per target; the targets the deadline left. -/
 def searchStage (cm : CheckedModel) (name dir : String) (opts : Options) (deadline : Option Nat) (p : Proven)
-    (e : Explored) : Cmd (Option (List String)) := do
+    (e : Explored) : Cmd (Option (List (String × Target))) := do
   let c := cm.checked
   let model := cm.model
   let rm : RunModel := ⟨name, model⟩
@@ -264,18 +262,9 @@ def searchStage (cm : CheckedModel) (name dir : String) (opts : Options) (deadli
     let v := sv.v
     let L := sv.L
     let rules := ruleNamesOf v
-    let takes (t : String) := opts.keeps (v.name ++ "/" ++ t) && e.left.contains (v.name ++ "/" ++ t)
-    -- Each target once (a rule named `callers` repeats admission's), so with `targetFile_inj` no two share a file.
-    let gs := dedupBy (· == ·) ((targets c.T v rules).filter (takes ·.text))
-    -- Each input kind's step question (`stepAsk`), and the targets a fault breaks among the kinds' targets whose break
-    -- term is not false by its terms, in the order prove's lines name them.
-    let kinds := (stepInputs v (shapes v) sv.senv.nT (stateWidth v)).attach.map fun ⟨inp, hinp⟩ =>
-      (inp, (Sound.get (stepAsk L c.T c.P v sv.senv inp) (stepAsk_ofService sv.mem c.T sv.senv inp hinp)).map
-        Subtype.val)
-    let bs := dedupBy (·.text == ·.text) ((kinds.flatMap fun (inp, r) => match r with
-      | .ok a => (a.t.out.targets inp.command?).filter fun g =>
-          (a.t.out.breaks inp.command? g).const?.map Val.toBool != some false
-      | .error _ => []).filter fun g => takes g.text)
+    let taken := (e.left.filter (·.1 == v.name)).map (·.2)
+    let gs := taken.filterMap fun | .behavior g => some g | _ => none
+    let bs := taken.filterMap fun | .fault g => some g | _ => none
     if gs.isEmpty && bs.isEmpty then continue
     let (bjs, ds) ← depthJobs solver sv pool sv.b.stepsNat
     builds := builds ++ bjs
@@ -297,7 +286,7 @@ def searchStage (cm : CheckedModel) (name dir : String) (opts : Options) (deadli
         return (← searchDepths solver cache sv g.text ds none (!mayShow c.P c.T g ·) none
           (fun sts => .ok (genGoal L c.T rules g sts)) (reachTrace c.T v rules g (c.checked v sv.mem))).map .reach
       searches := searches.push j
-      jobs := jobs.push ⟨v.name, g.text, targetFile v.name g, scope, r⟩
+      jobs := jobs.push ⟨v.name, .behavior g, targetFile v.name g, scope, r⟩
     for g in bs do
       -- The picks of the kinds whose step question whether the step breaks `g` is not unsat (`BreakCover.deadLast`);
       -- every pick where `stepAsks` gives none.
@@ -320,28 +309,28 @@ def searchStage (cm : CheckedModel) (name dir : String) (opts : Options) (deadli
             | .ok true => pure ()
             | .ok false => picks := picks.push inp.pick
           pure (.ok (some picks.toList.eraseDups))
+      -- Where every kind's question is unsat, no cube needs a question, and the search finds no model at any depth.
       let (j, r) ← Job.of do
         match ← live with
         | .error m => pure (.error m)
-        | .ok (some []) => pure (.ok .settled)
         | .ok ks => return (← searchDepths solver cache sv g.text ds ks (brk := some g)
             (goal := fun _ => .ok ff) (play := breakTrace c.T v g)).map .brk
       searches := searches.push j
-      jobs := jobs.push ⟨v.name, g.text, breakFile v.name g.text, scope, r⟩
+      jobs := jobs.push ⟨v.name, .fault g, breakFile v.name g.text, scope, r⟩
   -- One pool: the builds first, so a search waits only on a build some worker runs. Its workers mostly wait on
   -- their cubes, so there are enough of them to keep every solver busy.
   runAll solver (opts.jobs * cubeChunk) (builds ++ searches)
   let cut ← solver.past
-  let mut unfinished : Array String := #[]
+  let mut unfinished : Array (String × Target) := #[]
   for job in jobs do
-    let common := [("service", Json.str job.service), ("target", Json.str job.target)]
+    let common := [("service", Json.str job.service), ("target", Json.str job.target.text)]
     let res ← match ← job.result.get with
       | none =>
         -- A target the run's deadline cut off keeps whatever file it had: no line speaks for it.
         if cut then
-          unfinished := unfinished.push (job.service ++ "/" ++ job.target)
+          unfinished := unfinished.push (job.service, job.target)
           continue
-        return ← stop s!"service {job.service}, {job.target}: its search never ran"
+        return ← stop s!"service {job.service}, {job.target.text}: its search never ran"
       | some (.error m) => return ← stop m
       | some (.ok res) => pure res
     match res with
@@ -371,7 +360,6 @@ def searchStage (cm : CheckedModel) (name dir : String) (opts : Options) (deadli
     | .reach (.undecided kind fields) | .brk (.undecided kind fields) =>
       unwriteTrace dir job.file
       printLine kind (rm.undecided kind (common ++ fields))
-    | .settled => unwriteTrace dir job.file
   return some unfinished.toList
 
 /-- The `search` command: the prove stage, the explore stage for the targets prove left, then the search stage for the
