@@ -129,7 +129,7 @@ def loadNamedModel (j : Json) (name : String) : Cmd (Option CheckedModel) := do
   | .error e =>
     invalidIr e
     return none
-  | .ok p =>
+  | .ok (_, p) =>
     let m : Ir.ModelV := (p.eval ()).2.1
     have hs : Ir.Reach p.defs.sites p.defs.effectSites Ir.Ty.spec (p.eval ()).1 := (Ir.Program.reach p () trivial).1
     let some c ← checkedOf p (p.eval ()).1 (some m) s!"model {name}(): " hs

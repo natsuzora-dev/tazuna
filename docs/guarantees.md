@@ -61,7 +61,7 @@ No later stage checks a pair, so its `prove` lines end it.
 ## Verdicts are scoped to the model
 
 `prove`, `explore` and `search` check the root module's `spec()` in a model: a function of the root module that takes nothing and returns `tazuna.model(scopes:, resource_limit:)`.
-A model holds no spec of its own, so `prove`, `explore`, `search`, `test` and `verify` all judge the same `spec()`.
+A model holds no spec of its own, so `prove`, `explore`, `search`, `test` and `verify` all judge the same `spec()`: the model's program extends `spec()`'s own, so the two give `spec()` one value (`loadModel_spec`).
 `--model <name>` picks it; with one model function it is the one, and with none or several and no flag the command stops with `Usage.arguments`.
 `check` checks every model function, and the model's own rules are `Illegal.model`.
 The model gives each service a scope, and the Z3 solver gets a fixed number of slots per collection from it:

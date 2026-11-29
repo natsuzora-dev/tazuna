@@ -206,6 +206,17 @@ inductive Defs : List Ty → Type
   | nil : Defs []
   | snoc {G} (defs : Defs G) (t : Ty) (body : Expr G [] t) : Defs (t :: G)
 
+/-- `d` holds the definitions of `d0` and then more, so every global of `d0` is one of `d` (`Var.liftPre`). -/
+inductive Defs.Prefix {G0 : List Ty} (d0 : Defs G0) : {G : List Ty} → Defs G → Type
+  | refl : Defs.Prefix d0 d0
+  | snoc {G : List Ty} {d : Defs G} (p : Defs.Prefix d0 d) (t : Ty) (body : Expr G [] t) :
+      Defs.Prefix d0 (.snoc d t body)
+
+/-- A global of `d0` as the same global of definitions that extend it. -/
+def Var.liftPre {G0 G : List Ty} {t : Ty} {d0 : Defs G0} {d : Defs G} : Defs.Prefix d0 d → Var G0 t → Var G t
+  | .refl, x => x
+  | .snoc p _ _, x => .there (x.liftPre p)
+
 /-- A loaded program: its type table (the prelude first), its definitions, and the root definition. -/
 structure Program (rootTy : Ty) where
   types : List TypeDecl

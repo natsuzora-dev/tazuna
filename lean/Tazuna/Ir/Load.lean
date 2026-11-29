@@ -53,18 +53,20 @@ def Global.refs (g : Global) : List (String × At × List (String × STy)) :=
     | .fn _ _ b => Load.refs b
     | .const _ v => Load.refs v).filter fun (n, _, _) => (Prim.byName? n).isNone
 
-structure St (T : List TypeDecl) where
+/-- Elaboration's state, from the definitions `base` on: what it has added keeps `base` as its prefix. -/
+structure St (T : List TypeDecl) {G0 : List Ty} (base : Defs G0) where
   G : List Ty
   defs : Defs G
+  pre : Defs.Prefix base defs
   /-- Each elaborated instance: global name and type arguments, position from the bottom of `G`, type. -/
   done : List ((String × List Ty) × Nat × Ty)
 
-def St.glob {T : List TypeDecl} (st : St T) (n : String) (args : List Ty) : Option ((t : Ty) × Var st.G t) :=
+def St.glob {T : List TypeDecl} {G0 : List Ty} {base : Defs G0} (st : St T base) (n : String) (args : List Ty) : Option ((t : Ty) × Var st.G t) :=
   match st.done.find? fun ((m, a), _) => m == n && (Ty.sames a args).isSome with
   | some (_, k, t) => (Var.at? st.G (st.G.length - 1 - k) t).map fun v => ⟨t, v⟩
   | none => none
 
-abbrev M (T : List TypeDecl) := StateT (St T) (Except LoadError)
+abbrev M (T : List TypeDecl) {G0 : List Ty} (base : Defs G0) := StateT (St T base) (Except LoadError)
 
 structure Ctx where
   sources : List (String × String)
@@ -72,14 +74,15 @@ structure Ctx where
 
 def Ctx.file (c : Ctx) (global : String) : Option String := c.sources.lookup (moduleOf global)
 
-def inGlobal {α T} (c : Ctx) (g : String) (e : E α) : M T α :=
+def inGlobal {α T} {G0 : List Ty} {base : Defs G0} (c : Ctx) (g : String) (e : E α) : M T base α :=
   match e with
   | .ok a => pure a
   | .error (pos, msg) => throw ⟨c.file g, pos, s!"{g}: {msg}"⟩
 
 /-- Elaborates `g` at the type arguments `args`, after every instance its body refers to. Terminates because the
 references are acyclic (checked before). -/
-partial def demand {T : List TypeDecl} (c : Ctx) (name : String) (args : List Ty) : M T Unit := do
+partial def demand {T : List TypeDecl} {G0 : List Ty} {base : Defs G0} (c : Ctx) (name : String) (args : List Ty) :
+    M T base Unit := do
   if ((← get).glob name args).isSome then return
   let some g := c.globals.find? (·.name == name) | throw ⟨none, none, s!"internal: unknown global {name}"⟩
   let σ := g.sig.tvars.zip args
@@ -91,7 +94,7 @@ partial def demand {T : List TypeDecl} (c : Ctx) (name : String) (args : List Ty
     demand c n args'
   let st ← get
   let owner := if args.isEmpty then name else s!"{name}({", ".intercalate (args.map (showTy T))})"
-  let elabAt (site : At → SiteId) : M T ((t : Ty) × Expr st.G [] t) := inGlobal c g.name do
+  let elabAt (site : At → SiteId) : M T base ((t : Ty) × Expr st.G [] t) := inGlobal c g.name do
     let cx : Cx T st.G := { site, σ, sigs := c.globals.map fun g => (g.name, g.sig), glob := st.glob }
     let ty (s : STy) : E Ty := match toTy T σ s with | .ok t => pure t | .error e => fail g.pos e
     match g.body with
@@ -114,7 +117,10 @@ partial def demand {T : List TypeDecl} (c : Ctx) (name : String) (args : List Ty
   let ranked := ((Expr.sites st.defs body).map (·.2.2.site.ordinal) ++
     (Expr.effectSites st.defs body).map (·.2.2.2.site.ordinal)).mergeSort.eraseDups
   let ⟨t, body⟩ ← if ranked.isEmpty then pure ⟨t, body⟩ else elabAt fun p => ⟨owner, ranked.idxOf (key p) + 1⟩
-  set ({ G := t :: st.G, defs := .snoc st.defs t body, done := ((name, args), st.G.length, t) :: st.done } : St T)
+  let next : St T base :=
+    { G := t :: st.G, defs := .snoc st.defs t body, pre := Defs.Prefix.snoc st.pre t body,
+      done := ((name, args), st.G.length, t) :: st.done }
+  set next
 
 /-- Finds a global that depends on itself, reporting the reference that closes the cycle. -/
 partial def findCycle (c : Ctx) : Except LoadError Unit := do
@@ -228,8 +234,19 @@ def models (j : Lean.Json) : Except LoadError (List String) := do
     | [], .con "tazuna.Model" [] => if moduleOf f.name == module then (f.name.splitOn ".").getLast? else none
     | _, _ => none
 
-/-- Loads the program `p` with its root, which must be a function of type `rootTy`. -/
-def loadRoot (rootTy : Ty) (p : Surface.Program) : Except LoadError (Program rootTy) := do
+/-- A program's types and globals, checked: what loading reads before it elaborates a root. -/
+structure Prepared where
+  T : List TypeDecl
+  c : Ctx
+
+/-- The state elaboration starts in: no definitions yet. -/
+def St.empty {T : List TypeDecl} : St T Defs.nil := { G := [], defs := .nil, pre := .refl, done := [] }
+
+/-- Checks the IR version, the types, the aliases and the globals of `p`, that no global depends on itself and that
+`root` is a global. Every global is elaborated at its own type variables so that unused code is checked too, but a
+program holds only its roots and the instances they demand: a copy at type variables never runs, and its kept functions
+and handles would give the pending table and the layout types that have no value. -/
+def prepare (p : Surface.Program) (root : String) : Except LoadError Prepared := do
   unless p.version == irVersion do
     throw ⟨none, none, s!"IR version {p.version}; this engine reads version {irVersion}"⟩
   let fileOf (g : String) := p.sources.lookup (moduleOf g)
@@ -239,46 +256,99 @@ def loadRoot (rootTy : Ty) (p : Surface.Program) : Except LoadError (Program roo
   let globals ← globalsOf fileOf p
   let c : Ctx := { sources := p.sources, globals }
   findCycle c
-  let some root := globals.find? (·.name == p.root) | throw ⟨none, none, s!"root {p.root} is not defined"⟩
-  -- Every global is elaborated at its own type variables so that unused code is checked too, but the program holds only
-  -- the root and the instances it demands: a copy at type variables never runs, and its kept functions and handles
-  -- would give the pending table and the layout types that have no value.
-  let all : M T Unit := do
+  unless globals.any (·.name == root) do throw ⟨none, none, s!"root {root} is not defined"⟩
+  let all : M T Defs.nil Unit := do
     for g in globals do
       demand c g.name (g.sig.tvars.zipIdx.map fun (_, k) => Ty.param k)
-  discard <| all.run { G := [], defs := .nil, done := [] }
+  discard <| all.run St.empty
+  return ⟨T, c⟩
+
+/-- Elaborates the global `name`, which must be a function of type `rootTy` without type variables, from the state
+`st`: the state it ends in, which keeps `st`'s definitions as its prefix, and the root among its globals. -/
+def elabRoot (pr : Prepared) {G0 : List Ty} {base : Defs G0} (st : St pr.T base) (name : String) (rootTy : Ty) :
+    Except LoadError ((st' : St pr.T base) × Var st'.G rootTy) := do
+  let some root := pr.c.globals.find? (·.name == name) | throw ⟨none, none, s!"root {name} is not defined"⟩
   unless root.sig.tvars.isEmpty && root.sig.labels.isSome do
-    throw ⟨c.file root.name, some root.pos, s!"root {root.name} must be a function without type variables"⟩
-  let ((), st) ← (demand c root.name [] : M T Unit).run { G := [], defs := .nil, done := [] }
-  let some ⟨t, v⟩ := st.glob root.name [] | throw ⟨none, none, "internal: root not elaborated"⟩
+    throw ⟨pr.c.file root.name, some root.pos, s!"root {root.name} must be a function without type variables"⟩
+  let ((), st) ← (demand pr.c name [] : M pr.T base Unit).run st
+  let some ⟨t, v⟩ := st.glob name [] | throw ⟨none, none, "internal: root not elaborated"⟩
   match Ty.same t rootTy with
-  | some ⟨h⟩ => pure { types := T, globals := st.G, defs := st.defs, root := h ▸ v }
-  | none => throw ⟨c.file root.name, some root.pos,
-      s!"root {root.name} has type {showTy T t}; it must be {showTy T rootTy}"⟩
+  | some ⟨h⟩ => pure ⟨st, h ▸ v⟩
+  | none => throw ⟨pr.c.file root.name, some root.pos,
+      s!"root {root.name} has type {showTy pr.T t}; it must be {showTy pr.T rootTy}"⟩
+
+/-- Loads the program `p` with its root, which must be a function of type `rootTy`. -/
+def loadRoot (rootTy : Ty) (p : Surface.Program) : Except LoadError (Program rootTy) := do
+  let pr ← prepare p p.root
+  let ⟨st, v⟩ ← elabRoot pr St.empty p.root rootTy
+  return { types := pr.T, globals := st.G, defs := st.defs, root := v }
+
+/-- The root module's `spec()` as loading leaves it: the checked types and globals, the state its elaboration ended
+in, from which a model's elaboration goes on, and the root. -/
+structure SpecLoad where
+  pr : Prepared
+  st : St pr.T Defs.nil
+  root : Var st.G (.fn [] Ty.spec)
+  module : String
+
+def SpecLoad.program (s : SpecLoad) : Program (.fn [] Ty.spec) :=
+  { types := s.pr.T, globals := s.st.G, defs := s.st.defs, root := s.root }
+
+/-- Elaborates the root module's `spec() -> tazuna.Spec` from the IR `j`. -/
+def loadSpec (j : Lean.Json) : Except LoadError SpecLoad := do
+  let p ← read j
+  let module := moduleOf p.root
+  let pr ← prepare p (module ++ ".spec")
+  let ⟨st, v⟩ ← elabRoot pr St.empty (module ++ ".spec") _
+  return ⟨pr, st, v, module⟩
 
 /-- Loads the IR with the root module's `spec() -> tazuna.Spec` as its root. -/
-def load (j : Lean.Json) : Except LoadError (Program (.fn [] Ty.spec)) := do
-  let p ← read j
-  loadRoot _ { p with root := moduleOf p.root ++ ".spec" }
+def load (j : Lean.Json) : Except LoadError (Program (.fn [] Ty.spec)) := (loadSpec j).map (·.program)
 
 /-- What a model's program returns: the root module's `spec()` beside the model. -/
 abbrev modelRoot : Ty := .fn [] (.tuple [Ty.spec, .dsl .model []])
 
-/-- Loads the IR with a root that returns the root module's `spec()` beside the model function `name` of the root
-module: a model holds no spec of its own, so every model checks the one spec, as a TLA+ spec's `.cfg` files and an
-Alloy module's `run` commands do. The root is a function the engine writes, under a name no Gleam function can have. -/
-def loadModel (j : Lean.Json) (name : String) : Except LoadError (Program modelRoot) := do
-  let p ← read j
-  let module := moduleOf p.root
-  let some f := p.functions.find? (·.name == module ++ "." ++ name)
-    | throw ⟨none, none, s!"root {module}.{name} is not defined"⟩
-  let specTy := STy.con "tazuna.Spec" []
-  let modelTy := STy.con "tazuna.Model" []
-  let call (g : String) (t : STy) : Surface.Expr :=
-    .mk f.pos t (.call (.mk f.pos (.fn [] t) (.ref (module ++ "." ++ g) [])) [])
-  let pair : Surface.FunDef :=
-    { name := s!"{module}.spec and {name}", params := [], ret := .tuple [specTy, modelTy], pos := f.pos,
-      body := .mk f.pos (.tuple [specTy, modelTy]) (.tuple [call "spec" specTy, call name modelTy]) }
-  loadRoot _ { p with root := pair.name, functions := p.functions ++ [pair] }
+/-- The root of a model's program: a function that returns the global `s` beside the global `m`, each called. -/
+def pairBody {G : List Ty} (s : Var G (.fn [] Ty.spec)) (m : Var G (.fn [] (.dsl .model []))) : Expr G [] modelRoot :=
+  .lam (.tuple (.cons (.call (.global s) .nil) (.cons (.call (.global m) .nil) .nil)))
+
+/-- `spec()`'s program `p`, extended by the definitions `d` with the model function `m` among them, and a root that
+returns `spec()` beside the model. -/
+def withModel (p : Program (.fn [] Ty.spec)) {G : List Ty} {d : Defs G} (pre : Defs.Prefix p.defs d)
+    (m : Var G (.fn [] (.dsl .model []))) : Program modelRoot :=
+  { types := p.types, globals := modelRoot :: G, defs := .snoc d modelRoot (pairBody (p.root.liftPre pre) m),
+    root := .here }
+
+/-- A model's program gives `spec()` the value `spec()`'s own program gives it. -/
+theorem withModel_spec (p : Program (.fn [] Ty.spec)) {G : List Ty} {d : Defs G} (pre : Defs.Prefix p.defs d)
+    (m : Var G (.fn [] (.dsl .model []))) : ((withModel p pre m).eval ()).1 = p.eval () :=
+  congrFun (Var.get_liftPre pre p.root) ()
+
+/-- Loads the IR as `spec()`'s program and as the model function `name`'s, whose root returns the root module's
+`spec()` beside the model: a model holds no spec of its own, so every model checks the one spec, as a TLA+ spec's
+`.cfg` files and an Alloy module's `run` commands do. The model's elaboration goes on from where `spec()`'s ended, so
+its program extends `spec()`'s (`loadModel_spec`). -/
+def loadModel (j : Lean.Json) (name : String) :
+    Except LoadError (Program (.fn [] Ty.spec) × Program modelRoot) := do
+  let s ← loadSpec j
+  let ⟨st, m⟩ ← elabRoot s.pr { G := s.st.G, defs := s.st.defs, pre := .refl, done := s.st.done }
+    (s.module ++ "." ++ name) (.fn [] (.dsl .model []))
+  return (s.program, withModel s.program st.pre m)
+
+/-- prove, explore and search judge the `spec()` of a model's program, test and verify that of `load`'s: they are the
+one value. -/
+theorem loadModel_spec {j : Lean.Json} {name : String} {r : Program (.fn [] Ty.spec) × Program modelRoot}
+    (h : loadModel j name = .ok r) : load j = .ok r.1 ∧ (r.2.eval ()).1 = r.1.eval () := by
+  simp only [loadModel, bind, Except.bind] at h
+  cases hs : loadSpec j with
+  | error e => simp [hs] at h
+  | ok s =>
+    simp only [hs] at h
+    split at h
+    · cases h
+    · rename_i x _
+      obtain ⟨st, m⟩ := x
+      cases h
+      exact ⟨by simp [load, hs, Except.map], withModel_spec _ _ _⟩
 
 end Tazuna.Ir.Load

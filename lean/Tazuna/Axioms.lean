@@ -90,6 +90,9 @@ elab "#check_tazuna_reach" : command => do
     -- verify, unless out of tries, passes a trace exactly when one bijection of ids reads every window as the spec's,
     -- each out line decoding to the spec's (a date label and its day number being one value, `render_parse`).
     ``Tazuna.Trace.replay_iff,
+    -- One spec for every command: a model's program extends `spec()`'s own, so the `spec()` prove, explore and search
+    -- judge is the one test and verify judge, and verify replays their traces against it.
+    ``Tazuna.Ir.Load.loadModel_spec,
     -- A counterexample's `after` is the state the step reaches before its invariant check.
     ``Tazuna.Ir.step_settled,
     -- The behavior targets, from the checked IR's rule names and the rejections each `decide`'s source may return, miss

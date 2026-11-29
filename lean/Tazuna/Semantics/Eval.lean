@@ -134,4 +134,11 @@ def EffectFun.closed {ps : List Ty} {r : Ty} (body : Expr [] [] (.fn ps r)) (hps
 /-- The value of a loaded program's root. -/
 def Program.eval {rootTy : Ty} (p : Program rootTy) : rootTy.den := p.root.get p.defs.eval
 
+/-- Definitions that extend `d0` give each of its globals the value `d0` gives it. -/
+theorem Var.get_liftPre {G0 G : List Ty} {t : Ty} {d0 : Defs G0} {d : Defs G} (p : Defs.Prefix d0 d)
+    (x : Var G0 t) : (x.liftPre p).get d.eval = x.get d0.eval := by
+  induction p with
+  | refl => rfl
+  | snoc p _ _ ih => exact ih
+
 end Tazuna.Ir
