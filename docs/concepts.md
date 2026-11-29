@@ -17,18 +17,26 @@ An `Int` has no bound, division truncates, and `x / 0` is 0 (`Gleam.div_zero` an
 
 ## tazuna owns only what it can run, encode exactly, and prove
 
+A spec states what a service does at its boundary: the commands and queries it takes, its answers, the messages it exchanges with other services, and when each happens.
 A construct belongs in a spec only if Lean can run it, encode it exactly as SMT, and prove the encoding.
 The converter reports anything else as a `Restricted.*` line that names the construct, such as a `Float` or a recursive function.
-Domain knowledge stays outside the spec, in an external service or in the input.
+The rule is about the data, not the subject.
+Business rules are the usual content of a spec, and a lease or lock protocol fits as well, but prices computed in `Float` do not.
 
-That rule shapes the values a spec holds:
+The knowledge a spec needs comes in three kinds, and each has one place:
+
+- A rule fixed forever, such as calendar arithmetic, can be a library written in the spec language. A spec runs and proves it as its own code.
+- Data that changes over time, such as a time zone, the holidays, or whether a mailbox exists, is the answer of an external. A value written into the spec would go wrong the day the world changes, so the spec states what the service does with each answer the external can give, and `prove` checks them all.
+- The syntax of an input, such as an email address or a date written as text, is parsed at the app's boundary into a typed command, as an OpenAPI or Zod schema parses a request. A request that does not parse never reaches the service and is no input of it, so the spec sees only parsed values and holds no second copy of the format.
+
+What Lean can run, encode, and prove shapes the values a spec holds:
 
 - Numbers are integers. Hold an amount in its smallest unit, such as cents.
 - An `Instant`, from `tazuna/instant`, is a point in time to the millisecond that a spec cannot write. It comes from a context's `now` or from an input, and `instant.add`, `instant.diff`, `instant.is_before` and `instant.is_after` move and compare it. So moving every instant by the same amount changes no outcome, and a record that has no instant at `init` holds an `Option(Instant)`.
 - A `Duration`, from `tazuna/duration`, is a length of time. Only `duration.milliseconds`, `seconds`, `minutes` and `hours` make one, so every length a spec writes names its unit. `instant.add` moves an instant by a duration, `instant.diff` gives the duration between two, and `duration.to_milliseconds` reads one as an `Int`.
 - A `Date`, from `tazuna/date`, is a day of the proleptic Gregorian calendar. `date.from_epoch_day` makes one from its day number since 1970-01-01, `date.add_days` moves it, and `date.days_between` counts the days between two.
-- `tazuna/calendar` gives a date's weekday, year, month and day, the length of a month, leap years, and the date some months later. When the later month is too short for the day, the caller chooses: `add_months_clamped` takes the month's last day, and `add_months_exact` gives `None`. These rules never change and are integer arithmetic, so the library is written in the spec language, and a spec runs and proves it as its own code. Only the day number is the engine's.
-- A time zone, a holiday or a business day changes with the world, and an instant falls on a date only in a time zone. So a spec converts neither between instants and dates nor between time zones, and asks an external for these.
+- `tazuna/calendar` gives a date's weekday, year, month and day, the length of a month, leap years, and the date some months later. When the later month is too short for the day, the caller chooses: `add_months_clamped` takes the month's last day, and `add_months_exact` gives `None`. These rules are integer arithmetic that never changes, so the library is written in the spec language. Only the day number is the engine's.
+- An instant falls on a date only in a time zone, and time zones and business days change over time. So a spec converts neither between instants and dates nor between time zones, and asks an external for these.
 - A `String` supports `==`, `<>`, and `tazuna.length`, which counts code points. Its code points stop at U+2FFFF, as SMT strings do. A string that `prove` or `search` picks keeps only what the spec asks of it, so it may read as a literal of the spec with letters added.
 
 ## The spec writes every order
