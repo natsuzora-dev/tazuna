@@ -160,7 +160,7 @@ def exploreStage (cm : CheckedModel) (name dir : String) (opts : Options) (deadl
     let names := gs.map (·.text) ++ bs.map (·.text) ++ (rs.map fun (r, _) => (Target.response r.name).text) ++
       ps.map pairText
     if names.isEmpty then continue
-    let some sc := cm.model.scopeOf v | return ← stop s!"service {v.name}: no scope after check"
+    let sc := cm.scope v sv.mem
     -- The search is pure; past the deadline its service's lines are not printed, nor any later service's.
     let cutOff := unfinished ++ (names.map (v.name ++ "/" ++ ·)).toArray
     if let some d := deadline then

@@ -54,12 +54,13 @@ def readIr (root path : String) : Cmd (Option Json) := do
     invalidIr e
     return none
 
-/-- The checked spec `s` of the program `p`, when `s` breaks no structure rule and the model `m` (none for `spec()`)
-none of its own; otherwise none, and one line per finding is printed, each prefixed by `context`. Its services must
-reach only the program's sites and relate to themselves, as `p`'s root gives them. -/
-def checkedOf {r : Ir.Ty} (p : Ir.Program r) (s : Ir.SpecV) (m : Option Ir.ModelV) (context : String)
-    (hreach : ∀ v ∈ s.services, v.Reach p.defs.sites p.defs.effectSites)
-    (hself : ∀ R, ∀ v ∈ s.services, v.Self R) : Cmd (Option Smt.CheckedSpec) := do
+/-- The checked spec `s` of the program `p`, when `s` breaks no structure rule and its model has no finding of its
+own (`modelFindings`, none for `spec()`); otherwise none, and one line per finding is printed, each prefixed by
+`context`. Its services must reach only the program's sites and relate to themselves, as `p`'s root gives them. -/
+def checkedOf {r : Ir.Ty} (p : Ir.Program r) (s : Ir.SpecV) (modelFindings : List (Ir.Illegal × String))
+    (context : String) (hreach : ∀ v ∈ s.services, v.Reach p.defs.sites p.defs.effectSites)
+    (hself : ∀ R, ∀ v ∈ s.services, v.Self R) :
+    Cmd (Option { c : Smt.CheckedSpec // c.spec = s ∧ modelFindings = [] }) := do
   let report (findings : List (Ir.Illegal × String)) : Cmd Unit :=
     for (k, message) in findings do
       printLine (.illegal k) [("message", Json.str (context ++ message))]
@@ -67,26 +68,27 @@ def checkedOf {r : Ir.Ty} (p : Ir.Program r) (s : Ir.SpecV) (m : Option Ir.Model
     let captures := p.defs.sites.map fun ⟨Γ, _, s⟩ => (s.site, Γ)
     -- No proof reads the callers rule: a send it misses is still a fault, `Fault.invalidEffect`.
     let callerFindings := s.services.flatMap Ir.ServiceV.callerRules
-    let modelFindings := match m with
-      | some m => m.illegal p.types s
-      | none => []
     match h : Ir.SpecV.illegal p.types s p.defs.handles captures Ir.ServiceV.sentHandles with
     | [] =>
-      if !callerFindings.isEmpty || !modelFindings.isEmpty then
+      match hm : modelFindings with
+      | _ :: _ =>
         report (callerFindings ++ modelFindings)
         return none
-      if htys : s.services.all (·.stateTys) = true then
-        if hw : s.services.all (·.wireOk p.types) = true then
-          return some ⟨r, p, s, Smt.check_ok hP hreach (by simpa using htys) (by simpa using hw) h,
-            Smt.handles_ok h, hself⟩
-        else
-          invalidIr ⟨none, none,
-            "a wire type has a type variable, a variant without a key per field, or no canonical order", none⟩
+      | [] =>
+        if !callerFindings.isEmpty then
+          report callerFindings
           return none
-      else
-        invalidIr ⟨none, none,
-          "a state, event or caller type has a type variable, an ADT 0 that is not Bool or a table with no plain key", none⟩
-        return none
+        if htys : s.services.all (·.loadedTys) = true then
+          if hw : s.services.all (·.wireOk p.types) = true then
+            return some ⟨⟨r, p, s, Smt.check_ok hP hreach (by simpa using htys) (by simpa using hw) h,
+              Smt.handles_ok h, hself⟩, rfl, hm⟩
+          else
+            internal "loading gave a wire type a type variable, a variant without a key per field, or no canonical order"
+            return none
+        else
+          internal "loading gave a state, event or caller type a type variable or an ADT 0 that is not Bool, or a \
+            pending entry a table with no plain key"
+          return none
     | findings =>
       report (findings ++ callerFindings ++ modelFindings)
       return none
@@ -103,26 +105,25 @@ def loadSpecOf (j : Json) : Cmd (Option Smt.CheckedSpec) := do
     return none
   | .ok p =>
     have hreach : ∀ v ∈ (p.eval ()).services, v.Reach p.defs.sites p.defs.effectSites := Ir.Program.reach p () trivial
-    checkedOf p (p.eval ()) none "" hreach
-      fun R => Ir.Var.get_rel p.root (Ir.Defs.eval_rel (R := R) p.defs) () () trivial rfl
+    return (← checkedOf p (p.eval ()) [] "" hreach
+      fun R => Ir.Var.get_rel p.root (Ir.Defs.eval_rel (R := R) p.defs) () () trivial rfl).map (·.1)
 
 /-- `loadSpecOf` the IR at `path`, when it reads and `root` is its root module. -/
 def loadSpec (root path : String) : Cmd (Option Smt.CheckedSpec) := do
   let some j ← readIr root path | return none
   loadSpecOf j
 
-/-- A model that passed check: the checked spec it wraps, the model, and the slots and run length its scope gives each
-service of the spec, beside the service's meaning. -/
+/-- A model that passed check: the checked spec it wraps, the model, and the scope it gives each service of the
+spec, which check finds for every service (`ModelV.scopeOf_isSome`). -/
 structure CheckedModel where
   checked : Smt.CheckedSpec
   model : Ir.ModelV
-  bounds : ∀ v ∈ checked.spec.services, Ir.BoundsV v.records
+  scope : ∀ v ∈ checked.spec.services, Ir.ScopeV
 
-/-- The bounds the model's scopes give the spec's services, where each has a scope, as check requires. -/
-def modelBounds (m : Ir.ModelV) (s : Ir.SpecV) : Option (∀ v ∈ s.services, Ir.BoundsV v.records) :=
-  if h : s.services.all (fun v => (m.scopeOf v).isSome) = true then
-    some fun v hv => ((m.scopeOf v).get (List.all_eq_true.1 h v hv)).boundsOf v
-  else none
+/-- The slots and run length the scope gives a service, beside the service's meaning. -/
+def CheckedModel.bounds (cm : CheckedModel) (v : Ir.ServiceV) (hv : v ∈ cm.checked.spec.services) :
+    Ir.BoundsV v.records :=
+  (cm.scope v hv).boundsOf v
 
 /-- `spec()` as `loadSpec` checks it, paired with the model function `name` (`Load.loadModel`), with the model and
 its bounds; none where it does not load or breaks a rule, and the lines are printed, each naming the model. -/
@@ -134,14 +135,10 @@ def loadNamedModel (j : Json) (name : String) : Cmd (Option CheckedModel) := do
   | .ok (_, p) =>
     let m : Ir.ModelV := (p.eval ()).2.1
     have hs : Ir.Reach p.defs.sites p.defs.effectSites Ir.Ty.spec (p.eval ()).1 := (Ir.Program.reach p () trivial).1
-    let some c ← checkedOf p (p.eval ()).1 (some m) s!"model {name}(): " hs
+    let some ⟨c, hc, hm⟩ ← checkedOf p (p.eval ()).1 (m.illegal p.types (p.eval ()).1) s!"model {name}(): " hs
       fun R => (Ir.Var.get_rel p.root (Ir.Defs.eval_rel (R := R) p.defs) () () trivial).1 rfl | return none
-    -- Check gives every service one scope (`ModelV.illegal`), so only an engine bug finds none.
-    match modelBounds m c.spec with
-    | some bounds => return some ⟨c, m, bounds⟩
-    | none =>
-      invalidIr ⟨none, none, s!"model {name}(): a service has no scope after check", none⟩
-      return none
+    have hscope := Ir.ModelV.scopeOf_isSome hm
+    return some ⟨c, m, fun v hv => (m.scopeOf v).get (hscope v (hc ▸ hv))⟩
 
 /-- The checked model `--model` names, or of the root module's one model function where it names none;
 none where there is no such model or it does not check, and the lines are printed. -/

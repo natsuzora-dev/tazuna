@@ -574,4 +574,18 @@ def ModelV.illegal (T : List TypeDecl) (spec : SpecV) (m : ModelV) : List (Illeg
     | _ => [(Illegal.model, s!"{v.name} has more than one scope")]
   limit ++ unknown ++ perService
 
+/-- A model with no finding gives every service of its spec a scope. -/
+theorem ModelV.scopeOf_isSome {T : List TypeDecl} {spec : SpecV} {m : ModelV} (h : m.illegal T spec = []) :
+    ∀ v ∈ spec.services, (m.scopeOf v).isSome := by
+  intro v hv
+  simp only [ModelV.illegal] at h
+  have hv' := List.flatMap_eq_nil_iff.1 (List.append_eq_nil_iff.1 h).2 v hv
+  unfold ModelV.scopeOf
+  cases hf : m.scopes.filter (·.service == v.name) with
+  | nil => simp [hf] at hv'
+  | cons sc rest =>
+    have hsc : sc ∈ m.scopes.filter (·.service == v.name) := by simp [hf]
+    rw [List.mem_filter] at hsc
+    exact List.find?_isSome.2 ⟨sc, hsc.1, hsc.2⟩
+
 end Tazuna.Ir

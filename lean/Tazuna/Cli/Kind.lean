@@ -130,7 +130,8 @@ inductive Tazuna.InternalKind : Type
   | convert
   /-- The engine met a state its proofs rule out, or that it checks at run time where no proof exists yet: a search's
   job never ran, a solver's model does not decode, an encoder refused for a case the loaded program's types rule out
-  (`Smt.Unexpected`), or loading named two kept functions by one site. -/
+  (`Smt.Unexpected`), or loading built types or sites that check validates and no theorem yet derives: two kept
+  functions with one site, or a type no rule of check's reads that has no SMT value. -/
   | engine
 deriving DecidableEq
 

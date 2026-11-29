@@ -46,6 +46,13 @@ def _root_.Tazuna.Ir.ServiceV.stateTys (v : ServiceV) : Bool :=
   let ok (t : Ty) := t.embeddable && t.plainKeys
   ok v.records && v.machines.all (ok ·.table) && ok (pendingEntry (shapes v)) && ok v.event && ok v.caller
 
+/-- What the loader gives the types of a program's values, which no rule of check's decides: the state's, its events'
+and its callers' types have SMT values (no function, no type variable, ADT 0 only as Bool), and the pending table's
+entries have plain keys. -/
+def _root_.Tazuna.Ir.ServiceV.loadedTys (v : ServiceV) : Bool :=
+  v.records.embeddable && v.machines.all (·.table.embeddable) && (pendingEntry (shapes v)).embeddable &&
+    (pendingEntry (shapes v)).plainKeys && v.event.embeddable && v.caller.embeddable
+
 /-- The types whose values cross the wire into or out of the service: its caller, its event, its commands' inputs and
 rejections, its queries' inputs and outputs, its subscriptions' events, the inputs, outputs and rejections of what
 it may request, and its machines' keys, which clock lines name. -/
@@ -71,8 +78,13 @@ structure Checked (P : List AnySite) (E : List AnyEffectSite) (T : List TypeDecl
   stored : v.records.wire = true ∧ ∀ m ∈ v.machines, m.state.wire = true
   sends : ∀ h ∈ v.sentHandles, v.lists h = true
   /-- Not a rule of check's: the loader builds every type of a program's values from the type table, whose ADT 0 is
-  Bool, and the program from ground instances; check validates the result, so a loader bug is reported, not assumed. -/
-  stateTys : v.stateTys = true
+  Bool, and the program from ground instances; the pending entry holds wire types and captured values, whose tables
+  check's tableKey rule reads, but no theorem derives its plain keys yet. Check validates these, so a loader bug is
+  reported, not assumed. -/
+  loaded : v.loadedTys = true
+  /-- Check's tableKey rule: the records', machine states', events' and callers' tables have plain keys. -/
+  plainKeys : v.records.plainKeys = true ∧ (∀ m ∈ v.machines, m.state.plainKeys = true) ∧ v.event.plainKeys = true ∧
+    v.caller.plainKeys = true
   /-- Not a rule of check's either: check's wireType rule leaves no function or fresh-id source on the wire
   (`wireTys_wire`) and its tagLabel rule no field keyed `tag`, so only a loader bug breaks it. -/
   wire : v.wireOk T = true
@@ -84,6 +96,19 @@ structure Checked (P : List AnySite) (E : List AnyEffectSite) (T : List TypeDecl
   machineNames : (v.machines.map (·.name)).Nodup
   /-- No machine's `instances` gives a key at the initial records, which hold no instance. -/
   idle : ∀ m ∈ v.machines, m.instances.fn (v.init, ()) = []
+
+/-- The state's, events' and callers' types have SMT values whose tables have plain keys: the loader's facts and
+check's tableKey and machineKey rules. -/
+theorem Checked.stateTys {P : List AnySite} {E : List AnyEffectSite} {T : List TypeDecl} {v : ServiceV}
+    (hk : Checked P E T v) : v.stateTys = true := by
+  have hl := hk.loaded
+  obtain ⟨hr, hm, he, hc⟩ := hk.plainKeys
+  simp only [ServiceV.loadedTys, Bool.and_eq_true, List.all_eq_true] at hl
+  obtain ⟨⟨⟨⟨⟨hr', hm'⟩, hp⟩, hpk⟩, he'⟩, hc'⟩ := hl
+  simp only [ServiceV.stateTys, Bool.and_eq_true, List.all_eq_true]
+  refine ⟨⟨⟨⟨⟨hr', hr⟩, fun m hmm => ⟨hm' m hmm, ?_⟩⟩, ⟨hp, hpk⟩⟩, ⟨he', he⟩⟩, ⟨hc', hc⟩⟩
+  simp only [MachineV.table, Ty.plainKeys, Bool.and_eq_true]
+  exact ⟨Ty.plain_of_orderable _ (hk.keys m hmm).1, hm m hmm⟩
 
 theorem Checked.machines {P : List AnySite} {E : List AnyEffectSite} {T : List TypeDecl} {v : ServiceV}
     (hk : Checked P E T v) : ∀ m ∈ v.machines, m.Reach P E := hk.reach.machines
@@ -306,7 +331,7 @@ theorem wireTys_wire {T : List TypeDecl} {s : SpecV} {handles : List HandleSite}
 each fact's failure would be a finding. -/
 theorem check_ok {T : List TypeDecl} {P : List AnySite} {E : List AnyEffectSite} {s : SpecV} {handles : List HandleSite}
     {captures : List (SiteId × List Ty)} (hP : SitesUnique P) (hreach : ∀ v ∈ s.services, v.Reach P E)
-    (htys : ∀ v ∈ s.services, v.stateTys = true) (hok : ∀ v ∈ s.services, v.wireOk T = true)
+    (hloaded : ∀ v ∈ s.services, v.loadedTys = true) (hok : ∀ v ∈ s.services, v.wireOk T = true)
     (h : SpecV.illegal T s handles captures ServiceV.sentHandles = []) : ∀ v ∈ s.services, Checked P E T v := by
   intro v hv
   simp only [SpecV.illegal] at h
@@ -318,8 +343,9 @@ theorem check_ok {T : List TypeDecl} {P : List AnySite} {E : List AnyEffectSite}
   have hwire := List.filterMap_eq_nil_iff.1 (nilR (nilL (nilL (nilL (nilL (nilL (nilL (nilL (nilL hs)))))))))
   have hnames := nilR (nilL (nilL (nilL (nilL (nilL (nilL (nilL (nilL (nilL (nilL hs))))))))))
   have hinits := List.filterMap_eq_nil_iff.1 (nilL (nilL (nilL (nilL (nilL (nilL (nilL (nilL (nilL (nilL (nilL hs)))))))))))
+  have htables := List.filterMap_eq_nil_iff.1 (nilR hs)
   refine ⟨hP, hreach v hv, fun m hm => ?_, fun q hq => ?_, ⟨?_, fun m hm => ?_⟩,
-    fun x hx => ?_, htys v hv, hok v hv, ?_, ?_, ?_, fun m hm => ?_⟩
+    fun x hx => ?_, hloaded v hv, ⟨?_, fun m hm => ?_, ?_, ?_⟩, hok v hv, ?_, ?_, ?_, fun m hm => ?_⟩
   · simpa using none_of_ite (hkeys m hm)
   · exact isFn_of_wire _ (none_of_ite (hwire (q.name ++ " output", q.output)
       (List.mem_append_left _ (List.mem_append_right _ (List.mem_flatMap.2 ⟨q, hq, by simp⟩)))))
@@ -333,6 +359,11 @@ theorem check_ok {T : List TypeDecl} {P : List AnySite} {E : List AnyEffectSite}
       cases hb : v.lists x
       · simp [hb] at hu
       · rfl
+  · exact none_of_ite (htables ("records", v.records) (by simp))
+  · exact none_of_ite (htables (m.name ++ " state", m.state)
+      (List.mem_append_left _ (List.mem_append_right _ (List.mem_cons_of_mem _ (List.mem_map_of_mem hm)))))
+  · exact none_of_ite (htables ("event", v.event) (by simp))
+  · exact none_of_ite (htables ("caller", v.caller) (by simp))
   · exact nodup_of_duplicates (nilL (List.map_eq_nil_iff.1 (nilL (nilL hnames))))
   · have h2 := nilR (nilL hnames)
     split at h2
