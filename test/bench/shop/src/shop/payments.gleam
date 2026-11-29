@@ -356,6 +356,7 @@ fn gateway_call() -> tazuna.Machine(Records, Event) {
         _, _ -> None
       }
     },
+    firing: tazuna.late_by_at_most(duration.milliseconds(0)),
     effect: fn(ctx: MachineCtx(Id, Call, Records)) {
       let order = ctx.key
       case ctx.state, table.get(ctx.records.payments, order) {

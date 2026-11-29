@@ -314,6 +314,7 @@ fn sale_clock() -> tazuna.Machine(Records, Event) {
         _, _ -> None
       }
     },
+    firing: tazuna.late_by_at_most(duration.milliseconds(0)),
     effect: fn(ctx: MachineCtx(String, SalePhase, Records)) {
       case ctx.state {
         Running -> None

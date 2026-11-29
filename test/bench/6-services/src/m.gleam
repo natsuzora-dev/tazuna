@@ -103,6 +103,7 @@ fn watch1() -> tazuna.Machine(R1, E1) {
         _, _ -> None
       }
     },
+    firing: tazuna.late_by_at_most(duration.milliseconds(0)),
     effect: fn(c: tazuna.MachineCtx(Int, Phase, R1)) {
       case c.state {
         Pinging ->
@@ -285,6 +286,7 @@ fn watch2() -> tazuna.Machine(R2, E2) {
         _, _ -> None
       }
     },
+    firing: tazuna.late_by_at_most(duration.milliseconds(0)),
     effect: fn(c: tazuna.MachineCtx(Int, Phase, R2)) {
       case c.state {
         Pinging ->
@@ -467,6 +469,7 @@ fn watch3() -> tazuna.Machine(R3, E3) {
         _, _ -> None
       }
     },
+    firing: tazuna.late_by_at_most(duration.milliseconds(0)),
     effect: fn(c: tazuna.MachineCtx(Int, Phase, R3)) {
       case c.state {
         Pinging ->
@@ -649,6 +652,7 @@ fn watch4() -> tazuna.Machine(R4, E4) {
         _, _ -> None
       }
     },
+    firing: tazuna.late_by_at_most(duration.milliseconds(0)),
     effect: fn(c: tazuna.MachineCtx(Int, Phase, R4)) {
       case c.state {
         Pinging ->
@@ -831,6 +835,7 @@ fn watch5() -> tazuna.Machine(R5, E5) {
         _, _ -> None
       }
     },
+    firing: tazuna.late_by_at_most(duration.milliseconds(0)),
     effect: fn(c: tazuna.MachineCtx(Int, Phase, R5)) {
       case c.state {
         Pinging ->
@@ -1013,6 +1018,7 @@ fn watch6() -> tazuna.Machine(R6, E6) {
         _, _ -> None
       }
     },
+    firing: tazuna.late_by_at_most(duration.milliseconds(0)),
     effect: fn(c: tazuna.MachineCtx(Int, Phase, R6)) {
       case c.state {
         Pinging ->
