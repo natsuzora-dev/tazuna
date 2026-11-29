@@ -120,18 +120,26 @@ def expects (answerTo : Option String) (r : Result v) : List (Expect v) :=
   (answerTo.map fun to => [Expect.answered to r.outcome]).getD [] ++ r.events.map .applied ++
     r.out.map fun o => .sent o.id o.external o.name o.input
 
--- Message text: an unbound wire id prints as `?<id>`.
-set_option linter.tazuna.silentDefault false in
-/-- The expected out line, written with the binding so far. -/
-def Expect.toLine (now : Int) (ids : List (IdV × String)) (wires : List (Nat × String)) : Expect v → Option Line
+/-- The expected out line, written with a name for every id and wire id. None only for an outcome no out line shows
+or a value with no wire form, which check keeps out of a spec (`enc_isSome`). -/
+def Expect.toLine (now : Int) (idName : IdV → String) (wireName : Nat → String) : Expect v → Option Line
   | .answered to o => match o with
     | .accepted => some (.answered now to .accepted)
-    | .answered ⟨t, x⟩ => (enc T (ids.lookup ·) t x).map fun w => .answered now to (.answered w)
-    | .rejected ⟨t, x⟩ => (enc T (ids.lookup ·) t x).map fun w => .answered now to (.rejected w)
+    | .answered ⟨t, x⟩ => (enc T (some ∘ idName) t x).map fun w => .answered now to (.answered w)
+    | .rejected ⟨t, x⟩ => (enc T (some ∘ idName) t x).map fun w => .answered now to (.rejected w)
     | .invalid w => some (.answered now to w.answer)
     | .refused _ | .fault _ => none
-  | .applied ev => (enc T (ids.lookup ·) v.event ev).map (.applied now)
-  | .sent id x n ⟨t, i⟩ => (enc T (ids.lookup ·) t i).map (.sent now ((wires.lookup id).getD s!"?{id}") x n)
+  | .applied ev => (enc T (some ∘ idName) v.event ev).map (.applied now)
+  | .sent id x n ⟨t, i⟩ => (enc T (some ∘ idName) t i).map (.sent now (wireName id) x n)
+
+-- An outcome no out line shows holds no id.
+set_option linter.tazuna.silentDefault false in
+/-- The ids and wire ids an expected line holds, in the order its line writes them. -/
+def Expect.held : Expect v → List Key
+  | .answered _ (.answered ⟨t, x⟩) | .answered _ (.rejected ⟨t, x⟩) => (idsOf T t x).map .id
+  | .answered _ _ => []
+  | .applied ev => (idsOf T v.event ev).map .id
+  | .sent id _ _ ⟨t, i⟩ => .wire id :: (idsOf T t i).map .id
 
 /-- The trees an Invalid answer shows after its head: its reason, and for broken rules the rules as a bag. -/
 def Inadmissible.trees {κ : Type} : Inadmissible → List (Tree κ)

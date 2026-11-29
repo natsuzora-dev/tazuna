@@ -195,7 +195,7 @@ Each trace per class still passes, since `inputs/payments/event RefundDone.jsonl
 Three pair traces fail, among them the one that cancels first, because the spec refunds that charge in the same step:
 
 ```json
-{"actual":["{\"out\":\"event\",\"time\":0,\"value\":{\"order\":\"0\",\"tag\":\"ChargeCaptured\",\"transaction\":\"\"}}"],"cause":"window","expected":["{\"out\":\"event\",\"time\":0,\"value\":{\"order\":\"0\",\"tag\":\"ChargeCaptured\",\"transaction\":\"\"}}","{\"out\":\"event\",\"time\":0,\"value\":{\"order\":\"0\",\"tag\":\"RefundStarted\",\"transaction\":\"\"}}","{\"external\":\"payment gateway\",\"id\":\"?1\",\"input\":{\"amount\":1,\"tag\":\"Refund\",\"transaction\":\"\"},\"name\":\"refund\",\"out\":\"request\",\"time\":0}"],"kind":"Verify.differs","line":8,"trace":"../web/traces/inputs/payments/pairs/event order OrderCancelled then answer payment+gateway.charge Ok.jsonl"}
+{"actual":["{\"out\":\"event\",\"time\":0,\"value\":{\"order\":\"0\",\"tag\":\"ChargeCaptured\",\"transaction\":\"\"}}"],"cause":"window","expected":["{\"out\":\"event\",\"time\":0,\"value\":{\"order\":\"0\",\"tag\":\"ChargeCaptured\",\"transaction\":\"\"}}","{\"out\":\"event\",\"time\":0,\"value\":{\"order\":\"0\",\"tag\":\"RefundStarted\",\"transaction\":\"\"}}","{\"external\":\"payment gateway\",\"id\":\"?r1\",\"input\":{\"amount\":1,\"tag\":\"Refund\",\"transaction\":\"\"},\"name\":\"refund\",\"out\":\"request\",\"time\":0}"],"kind":"Verify.differs","line":8,"trace":"../web/traces/inputs/payments/pairs/event order OrderCancelled then answer payment+gateway.charge Ok.jsonl"}
 ```
 
 The same holds at a limit.

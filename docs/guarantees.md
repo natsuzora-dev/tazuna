@@ -322,6 +322,7 @@ The `out` lines up to the next `in` line form its window, which must hold the sp
 The implementation names its ids and request ids its own way.
 One binding, one to one, names the spec's ids by the trace's names, each from its first appearance on an `out` line.
 An id that an `in` line names before any `out` line showed it is an id from outside the service.
+`Verify.differs` of a window shows all of the spec's `out` lines and all of the window's, the spec's with the binding's names, and an id or request id no line has named yet as `?id1` or `?r1`, numbered by first appearance in those lines.
 
 `replay_iff`: unless `verify` runs out of tries, it prints `Verify.passed` exactly when some binding reads every window as the spec's.
 After 100,000 tries it prints `Undecided.limit`.

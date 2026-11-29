@@ -423,6 +423,19 @@ theorem get_indexIn {α : Type} [DecidableEq α] {a : α} : {l : List α} → a 
     · rename_i hx
       simpa using get_indexIn ((List.mem_cons.1 h).resolve_left (Ne.symm hx))
 
+-- A key the binding leaves unbound gets a placeholder name.
+set_option linter.tazuna.silentDefault false in
+/-- The expected lines as a Verify.differs line shows them, with the binding's names. A key the binding leaves unbound
+is written `?id<k>` or `?r<k>`: the k-th unbound id or wire id the lines hold, by first appearance, so the text never
+shows a number the engine's counters chose. -/
+def Expect.texts (now : Int) (b : Bind) (es : List (Expect v)) : List Wire :=
+  let held := (es.flatMap (Expect.held T v)).eraseDups
+  let freeIds := held.filterMap fun | .id x => if (b.ids.lookup x).isSome then none else some x | .wire _ => none
+  let freeWires := held.filterMap fun | .wire n => if (b.wires.lookup n).isSome then none else some n | .id _ => none
+  let idName (x : IdV) := (b.ids.lookup x).getD s!"?id{indexIn x freeIds + 1}"
+  let wireName (n : Nat) := (b.wires.lookup n).getD s!"?r{indexIn n freeWires + 1}"
+  (es.filterMap (·.toLine T v now idName wireName)).map Line.toWire
+
 /-- A window's line as verify compares it: its tree after the index of its value's type among the window's types
 `tys`, so a trace line read with one type meets only expected lines of that type. -/
 def winTree {α : Type} (tys : List (Option Ty)) (ty : Option Ty) (t : Tree α) : Tree α :=
@@ -1346,8 +1359,7 @@ def readFrom (fuel : Nat) (s : State v) (C : Cands) : List (Nat × Line) → Ver
       | .ok (r, ids, es) =>
         let C₀ := C.outside ids
         let now := r.state.now
-        let fail := Verdict.differs n ((es.filterMap (·.toLine T v now C₀.bind.ids C₀.bind.wires)).map Line.toWire)
-          ((window more).map Line.toWire)
+        let fail := Verdict.differs n (Expect.texts T v now C₀.bind es) ((window more).map Line.toWire)
         match expTrees T v now es with
         | none => (fail, fuel)
         | some ets => tryAll n fail fuel (fun fuel R => match C₀.addNew (Tree.leavess ets) (Tree.leavess R) with
