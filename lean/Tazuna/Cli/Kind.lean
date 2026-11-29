@@ -167,10 +167,11 @@ inductive Tazuna.Kind : Type
   | test (k : Tazuna.TestKind)
   /-- Every window of the trace equals the spec's out lines. -/
   | verifyPassed
-  /-- A window of the trace differs from the spec's out lines. -/
+  /-- The trace is not consistent with the spec: a window differs from the spec's out lines, or an in line is one
+  the state does not enable, which the spec refuses. -/
   | verifyDiffers
-  /-- A trace line does not read as a line of the service, breaks the order of time, or is an input the state does
-  not enable (a malformed log: no correct outside sends it). -/
+  /-- A trace line cannot be read: it is no JSON, has other keys than its kind, names what the service does not list,
+  holds a value not of its type, or names another time than the clock lines brought. -/
   | traceInvalid
   | prove (k : Tazuna.ProveKind)
   | search (k : Tazuna.SearchKind)

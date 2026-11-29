@@ -74,21 +74,25 @@ inductive Unread where
   | wideString (s : String)
   /-- The line's time is not the time the trace's clock lines brought. -/
   | time (time now : Int)
-  /-- An answer names a wire id that no request the service sent had. -/
-  | unknownId (to : String)
-  /-- An answer names a request that has its answer already. -/
-  | answered (to : String)
   /-- An out line stands where an in line belongs. -/
   | outLine
-  /-- The spec refuses the line: the state does not enable it. No correct outside sends it, so it is a malformed
-  log, not an outcome. -/
+
+/-- Why an in line gives the step no input: it does not read, or it is an answer to no pending request, which the
+state does not enable. -/
+inductive NoInput where
+  | unread (why : Unread)
   | refused (why : NotEnabled)
+
+instance : Coe Unread NoInput := ⟨.unread⟩
 
 /-- What replaying a trace found. -/
 inductive Verdict where
   | passed
-  /-- The window after the in line at `line` differs: the spec's out lines left unmatched and the trace's. -/
+  /-- The window after the in line at `line` differs: all of the spec's out lines and all of the window's. -/
   | differs (line : Nat) (expected actual : List Wire)
+  /-- The in line at `line` reads, but the state does not enable it, as TLA+ trace validation finds a trace not
+  consistent with the spec. -/
+  | refused (line : Nat) (why : NotEnabled)
   | invalid (line : Nat) (why : Unread)
   | fault (line : Nat) (f : Fault)
   /-- Verify made `tryCap` tries, reaching the in line at `line`, and no binding read every window. -/
@@ -97,11 +101,11 @@ inductive Verdict where
 /-- Whether the verdict ends the search: passed, or out of tries. -/
 def Verdict.settled : Verdict → Bool
   | .passed | .limit _ => true
-  | .differs .. | .invalid .. | .fault .. => false
+  | .differs .. | .refused .. | .invalid .. | .fault .. => false
 
 def Verdict.line : Verdict → Nat
   | .passed => 0
-  | .differs n .. | .invalid n _ | .fault n _ | .limit n => n
+  | .differs n .. | .refused n _ | .invalid n _ | .fault n _ | .limit n => n
 
 /-- Of two failed bindings, the one that got further, the first on a tie. -/
 def Verdict.further (v v' : Verdict) : Verdict := if v.line < v'.line then v' else v
@@ -128,10 +132,10 @@ def Wire.strsKvs : List (String × Wire) → List String
 end
 
 /-- Why a value of an in line does not read: a string outside tazuna's strings (`Str`), or else not the type. -/
-def unreadable (w : Wire) (what name : String) : Unread :=
+def unreadable (w : Wire) (what name : String) : NoInput :=
   match w.strs.find? (!inDomain ·) with
-  | some s => .wideString s
-  | none => .notType what name
+  | some s => .unread (.wideString s)
+  | none => .unread (.notType what name)
 
 /-- An answer to a request, read from its wire form: a command's output or rejection, a query's output. -/
 def decAnswer (b : Bind) (o : Ty) : (rj : Option Ty) → Except Wire Wire → Option (answerTy o rj).den0
@@ -141,15 +145,15 @@ def decAnswer (b : Bind) (o : Ty) : (rj : Option Ty) → Except Wire Wire → Op
   | none, .error _ => none
 
 /-- The input an in line writes, read with the binding so far, the id its answer names, and the ids it holds. -/
-def readIn (s : State v) (b : Bind) : Line → Except Unread (Input v × Option String × List IdV)
+def readIn (s : State v) (b : Bind) : Line → Except NoInput (Input v × Option String × List IdV)
   | .clock t none => .ok (.clock t none, none, [])
   | .clock t (some (name, w)) => do
-    let some k := finIdx v.machines (·.name == name) | throw (.unlisted "machine" name)
+    let some k := finIdx v.machines (·.name == name) | throw (.unread <| .unlisted "machine" name)
     match dec T b.id? (v.machines.get k).key w with
     | some x => .ok (.clock t (some ⟨k, x⟩), none, idsOf T _ x)
     | none => .error (unreadable w "key" name)
   | .request t id name c i => do
-    if t != s.now then throw (.time t s.now)
+    if t != s.now then throw (.unread (.time t s.now))
     let caller ← (dec T b.id? v.caller c).elim (.error (unreadable c "caller" name)) .ok
     match finIdx v.commands (·.name == name), finIdx v.queries (·.name == name) with
     | some k, _ => match dec T b.id? (v.commands.get k).input i with
@@ -158,24 +162,24 @@ def readIn (s : State v) (b : Bind) : Line → Except Unread (Input v × Option 
     | none, some k => match dec T b.id? (v.queries.get k).input i with
       | some x => .ok (.query k caller x, some id, idsOf T v.caller caller ++ idsOf T _ x)
       | none => .error (unreadable i "input" name)
-    | none, none => .error (.unlisted "request" name)
+    | none, none => .error (.unread <| .unlisted "request" name)
   | .answer t to res => do
-    if t != s.now then throw (.time t s.now)
-    let some id := b.wire? to | throw (.unknownId to)
+    if t != s.now then throw (.unread (.time t s.now))
+    let some id := b.wire? to | throw (.refused .unmatched)
     match s.pending.find? (·.id == id) with
-    | none => .error (.answered to)
+    | none => .error (.refused .unmatched)
     | some p =>
       match decAnswer T b p.request.output p.request.rejection res with
       | some x => .ok (.answer id ⟨_, x⟩, none, idsOf T _ x)
       | none => .error (unreadable (match res with | .ok w | .error w => w) "answer" (p.external ++ "." ++ p.request.name))
   | .event t src name w => do
-    if t != s.now then throw (.time t s.now)
+    if t != s.now then throw (.unread (.time t s.now))
     let some k := finIdx v.subscribes fun sub => sub.source == src && sub.name == name
-      | throw (.unlisted "source" (src ++ "." ++ name))
+      | throw (.unread <| .unlisted "source" (src ++ "." ++ name))
     match dec T b.id? (v.subscribes.get k).event w with
     | some x => .ok (.event k x, none, idsOf T _ x)
     | none => .error (unreadable w "event" (src ++ "." ++ name))
-  | _ => .error .outLine
+  | _ => .error (.unread .outLine)
 
 /-- The window an in line opens: the out lines up to the next in line. -/
 def window (more : List (Nat × Line)) : List Line := (more.takeWhile (!·.2.isIn)).map (·.2)
@@ -187,12 +191,13 @@ def afterWindow (more : List (Nat × Line)) : List (Nat × Line) := more.dropWhi
 lines the spec expects; or how the line failed. -/
 def stepIn (s : State v) (b : Bind) (n : Nat) (l : Line) : Except Verdict (Result v × List IdV × List (Expect v)) :=
   match readIn T v s b l with
-  | .error m => .error (.invalid n m)
+  | .error (.refused w) => .error (.refused n w)
+  | .error (.unread m) => .error (.invalid n m)
   | .ok (input, answerTo, ids) =>
     let r := step T v s input
     match r.outcome with
     | .fault f => .error (.fault n f)
-    | .refused w => .error (.invalid n (.refused w))
+    | .refused w => .error (.refused n w)
     | _ => .ok (r, ids, expects v answerTo r)
 
 -- An expected line with no tree has no keys; no trace line writes it.
@@ -1280,6 +1285,7 @@ theorem stepIn_error {s : State v} {b : Bind} {n : Nat} {l : Line} {e : Verdict}
   unfold stepIn at h
   split at h
   · cases h; rfl
+  · cases h; rfl
   · dsimp only at h
     split at h
     · cases h; rfl
@@ -1402,6 +1408,7 @@ theorem stepIn_ok {s : State v} {b : Bind} {n : Nat} {l : Line} {r : Result v} {
     ∃ x a, r = step T v s x ∧ es = expects v a r := by
   unfold stepIn at h
   split at h
+  · cases h
   · cases h
   · rename_i input answerTo ids' _
     dsimp only at h

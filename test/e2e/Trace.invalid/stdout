@@ -1,8 +1,5 @@
-{"cause":"answered","kind":"Trace.invalid","line":19,"to":"r-9","trace":"traces/answered-twice.jsonl"}
-{"cause":"clockBackwards","kind":"Trace.invalid","line":3,"trace":"traces/basic.jsonl"}
 {"cause":"extraKey","key":"extra","kind":"Trace.invalid","line":2,"trace":"traces/extra-key.jsonl"}
 {"cause":"noHeader","kind":"Trace.invalid","line":1,"trace":"traces/header-key.jsonl"}
 {"cause":"keyType","key":"machine","kind":"Trace.invalid","line":2,"trace":"traces/key-type.jsonl","type":"string"}
 {"cause":"missingKey","key":"key","kind":"Trace.invalid","line":2,"trace":"traces/missing-key.jsonl"}
-{"cause":"timerNotDue","kind":"Trace.invalid","line":19,"trace":"traces/timer-not-due.jsonl"}
 {"cause":"wideString","kind":"Trace.invalid","line":2,"string":"𰀀","trace":"traces/wide.jsonl"}

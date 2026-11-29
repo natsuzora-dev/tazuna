@@ -94,7 +94,7 @@ Invalid answers a request the service does not admit: `callers` does not list it
 Admission's own cause is no rule, so a rule named "callers" is never mistaken for it.
 Refused is an input of another kind that the state does not enable: an answer to no pending request, an answer that breaks what its query ensures, a clock line that moves time back, or one that names a timer that is not due.
 Both leave the state as it was.
-An invalid answer shows on the wire, while no correct outside sends a refused input, so `verify` reads one in a log as `Trace.invalid` and a scenario step that is one as `Test.badStep`.
+An invalid answer shows on the wire, while no correct outside sends a refused input, so `verify` reads one in a log as `Verify.differs` and a scenario step that is one as `Test.badStep`.
 A fault is a bug in the spec, never a rejection: a broken invariant or `ensures` rule, more internal steps than `cascade`, or an own effect that asks for what its target does not accept.
 A fault names every rule the step breaks, each by its owner and name, so no outcome depends on the order a spec lists its rules in.
 Two rules of one owner with one written name are `Illegal.ruleName`.

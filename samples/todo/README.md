@@ -148,7 +148,7 @@ To see a failure, change `state.dueAt <= now` to `state.dueAt < now` in `web/tod
 33 traces fail, most of them pair traces, because the clock line that fires the reminder is at its deadline exactly:
 
 ```json
-{"actual":[],"expected":["{\"out\":\"event\",\"time\":3600000,\"value\":{\"tag\":\"ReminderDue\",\"task\":\"task-2\",\"title\":\"Call the bank\"}}","{\"external\":\"mailer\",\"id\":\"?0\",\"input\":{\"subject\":\"Call the bank\",\"tag\":\"Mail\"},\"name\":\"send\",\"out\":\"request\",\"time\":3600000}"],"kind":"Verify.differs","line":16,"trace":"traces/remind the open task.jsonl"}
+{"actual":[],"cause":"window","expected":["{\"out\":\"event\",\"time\":3600000,\"value\":{\"tag\":\"ReminderDue\",\"task\":\"task-2\",\"title\":\"Call the bank\"}}","{\"external\":\"mailer\",\"id\":\"?0\",\"input\":{\"subject\":\"Call the bank\",\"tag\":\"Mail\"},\"name\":\"send\",\"out\":\"request\",\"time\":3600000}"],"kind":"Verify.differs","line":16,"trace":"traces/remind the open task.jsonl"}
 ```
 
 ## Read a line you do not know

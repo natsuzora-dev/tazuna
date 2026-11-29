@@ -1,1 +1,4 @@
-{"actual":["{\"external\":\"mail\",\"id\":\"0\",\"input\":7,\"name\":\"send\",\"out\":\"request\",\"time\":10}"],"expected":["{\"external\":\"mail\",\"id\":\"?0\",\"input\":6,\"name\":\"send\",\"out\":\"request\",\"time\":10}"],"kind":"Verify.differs","line":15,"trace":"traces/basic.jsonl"}
+{"cause":"unmatched","kind":"Verify.differs","line":19,"trace":"traces/answered-twice.jsonl"}
+{"actual":["{\"external\":\"mail\",\"id\":\"0\",\"input\":7,\"name\":\"send\",\"out\":\"request\",\"time\":10}"],"cause":"window","expected":["{\"external\":\"mail\",\"id\":\"?0\",\"input\":6,\"name\":\"send\",\"out\":\"request\",\"time\":10}"],"kind":"Verify.differs","line":15,"trace":"traces/basic.jsonl"}
+{"cause":"clockBackwards","kind":"Verify.differs","line":3,"trace":"traces/clock-backwards.jsonl"}
+{"cause":"timerNotDue","kind":"Verify.differs","line":19,"trace":"traces/timer-not-due.jsonl"}

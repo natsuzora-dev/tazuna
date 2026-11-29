@@ -316,7 +316,8 @@ One question per kind first asks whether its step breaks any target a fault brea
 
 `verify <root> <dir>` replays each `.jsonl` trace in the directory and its subdirectories against the spec, so `verify <root> inputs` reads what `search <root> inputs` wrote.
 Each `in` line runs as the spec's input.
-An `in` line the state does not enable (an answer to a request that has its answer, a clock line that moves time back or names a timer that is not due, an answer that breaks what its query ensures) is `Trace.invalid` with its `cause`: no correct outside sends it.
+An `in` line the state does not enable (an answer to no pending request, a clock line that moves time back or names a timer that is not due, an answer that breaks what its query ensures) is `Verify.differs` with its `cause`: the implementation did what the spec refuses, so the trace is not consistent with the spec, as TLA+ trace validation reports it.
+`Trace.invalid` is left for a line that cannot be read: no JSON, other keys than its kind's, a name the service does not list, a value not of its type, or a time the clock lines did not bring.
 The `out` lines up to the next `in` line form its window, which must hold the spec's `out` lines in some order.
 The implementation names its ids and request ids its own way.
 One binding, one to one, names the spec's ids by the trace's names, each from its first appearance on an `out` line.

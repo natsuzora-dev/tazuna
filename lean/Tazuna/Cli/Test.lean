@@ -15,10 +15,7 @@ def _root_.Tazuna.Trace.Unread.fields : Unread → List (String × Json)
   | .notType what name => [("cause", Json.str "notType"), ("what", Json.str what), ("handle", Json.str name)]
   | .wideString str => [("cause", Json.str "wideString"), ("string", Json.str str)]
   | .time t now => [("cause", Json.str "time"), ("time", Json.num t), ("now", Json.num now)]
-  | .unknownId to => [("cause", Json.str "unknownId"), ("to", Json.str to)]
-  | .answered to => [("cause", Json.str "answered"), ("to", Json.str to)]
   | .outLine => [("cause", Json.str "outLine")]
-  | .refused w => w.fields
 
 /-- Why a trace file is no trace of the spec before any of its in lines is read. -/
 inductive TraceFileError where
@@ -189,7 +186,10 @@ def verify (root dir path : String) : Cmd Unit := do
         | .passed => printLine .verifyPassed [at_]
         | .differs n expected actual =>
           let texts (ws : List Wire) := Json.arr (ws.map (Json.str ·.text)).toArray
-          printLine .verifyDiffers [at_, ("line", Json.num n), ("expected", texts expected), ("actual", texts actual)]
+          printLine .verifyDiffers [at_, ("line", Json.num n), ("cause", Json.str "window"), ("expected", texts expected),
+            ("actual", texts actual)]
+        | .refused n w =>
+          printLine .verifyDiffers ([at_, ("line", Json.num n)] ++ w.fields)
         | .invalid n w =>
           printLine .traceInvalid ([at_, ("line", Json.num n)] ++ w.fields)
         | .fault n f =>
