@@ -164,6 +164,7 @@ def Ir.Illegal.means : Ir.Illegal → String
   | .handleName => docOf% Ir.Illegal.handleName
   | .tableKey => docOf% Ir.Illegal.tableKey
   | .response => docOf% Ir.Illegal.response
+  | .ruleName => docOf% Ir.Illegal.ruleName
   | .callers => docOf% Ir.Illegal.callers
   | .tagLabel => docOf% Ir.Illegal.tagLabel
   | .initialInstances => docOf% Ir.Illegal.initialInstances

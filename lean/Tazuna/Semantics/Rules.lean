@@ -49,6 +49,10 @@ inductive Illegal where
   /-- Two responses of a service share a name, or a response's `within` is negative: a response line names its
   target by the response's name, and a deadline before the opening event is no deadline. -/
   | response
+  /-- Two rules of one owner share a name: two of the service's invariants, of a machine's, of a command's ensures,
+  or of a command's or query's accepts. A fault, a refusal and a target name a rule by its owner and its name, so
+  each name must pick one rule. -/
+  | ruleName
   /-- A field of a custom type is labelled `tag`: on the wire a variant's name sits under the key `tag`, beside its
   fields under their labels, so a field labelled so has no place. -/
   | tagLabel
@@ -73,7 +77,7 @@ namespace Illegal
 
 def all : List Illegal :=
   [wireName, owner, unknownSource, creates, wireType, stateType, bounds, scenario, rejection, machineKey, unknownHandle,
-    handleName, tableKey, response, tagLabel, callers, initialInstances, model]
+    handleName, tableKey, response, ruleName, tagLabel, callers, initialInstances, model]
 
 theorem mem_all (k : Illegal) : k ∈ all := by cases k <;> simp [all]
 
@@ -92,6 +96,7 @@ def name : Illegal → String
   | handleName => "handleName"
   | tableKey => "tableKey"
   | response => "response"
+  | ruleName => "ruleName"
   | tagLabel => "tagLabel"
   | callers => "callers"
   | initialInstances => "initialInstances"

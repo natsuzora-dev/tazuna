@@ -2,6 +2,7 @@ import Tazuna.Cli.Kind
 import Tazuna.Ir.Load
 import Tazuna.Smt.Checked
 import Tazuna.Semantics.Equivariance
+import Tazuna.Semantics.GenTarget
 
 /-! The `check` command: it loads the IR, evaluates the spec and reports each broken structure rule. Every other
 command runs it first. -/
@@ -66,8 +67,9 @@ def checkedOf {r : Ir.Ty} (p : Ir.Program r) (s : Ir.SpecV) (modelFindings : Lis
       printLine (.illegal k) [("message", Json.str (context ++ message))]
   if hP : Ir.SitesUnique p.defs.sites then
     let captures := p.defs.sites.map fun ⟨Γ, _, s⟩ => (s.site, Γ)
-    -- No proof reads the callers rule: a send it misses is still a fault, `Fault.invalidEffect`.
-    let callerFindings := s.services.flatMap Ir.ServiceV.callerRules
+    -- No proof reads the callers rule, a send it misses still being a fault (`Fault.invalidEffect`), nor the ruleName
+    -- rule.
+    let callerFindings := s.services.flatMap fun v => v.callerRules ++ v.ruleNameRules
     match h : Ir.SpecV.illegal p.types s p.defs.handles captures Ir.ServiceV.sentHandles with
     | [] =>
       match hm : modelFindings with

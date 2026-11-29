@@ -343,6 +343,17 @@ end
 /-- The names of the rules a kept `accepts` function gives, read off its source as `Step.broken` reads them. -/
 def Fun.ruleNames {t : Ty} (f : Fun t) : List (Option String) := f.body.lamRuleNames
 
+/-- The service's rules that share a literal name with another rule of their owner (`Illegal.ruleName`). No proof
+reads the rule: two such rules are one name that two conditions break, so a line naming it cannot tell which. -/
+def ServiceV.ruleNameRules (v : ServiceV) : List (Illegal × String) :=
+  let dup (owner what : String) (names : List (Option String)) : List (Illegal × String) :=
+    (duplicates (names.filterMap id)).map fun n => (Illegal.ruleName, s!"{owner}: more than one {what} is named {n}")
+  dup v.name "invariant" v.invariants.ruleNames ++
+    v.machines.flatMap (fun m => dup s!"{v.name}.{m.name}" "invariant" m.invariants.ruleNames) ++
+    v.commands.flatMap (fun c => dup s!"{v.name}.{c.name}" "accepts rule" c.accepts.ruleNames ++
+      dup s!"{v.name}.{c.name}" "ensures rule" c.ensures.ruleNames) ++
+    v.queries.flatMap fun q => dup s!"{v.name}.{q.name}" "accepts rule" q.accepts.ruleNames
+
 theorem Fun.fn_app {ps : List Ty} {r : Ty} (f : Fun (.fn ps r)) (hps : (Ty.tuple ps).isData = true)
     (hr : r.isData = true) (xs : (Ty.tuple ps).den0) : f.fn xs = Ty.down r hr (f.eval (Ty.up (.tuple ps) hps xs)) := by
   have := Ty.up_fn ps r f.ht hps hr f.fn xs

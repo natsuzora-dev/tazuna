@@ -168,7 +168,7 @@ def launcherGroups : List (String × List Tazuna.Kind) :=
     ("Restricted", converterRestricted.map .restricted)]
 
 /-- The Gleam variant of a kind: its name after the group, capitalized. -/
-def variantOf (k : Tazuna.Kind) : String :=
+def kindVariant (k : Tazuna.Kind) : String :=
   match k.name.splitOn "." with
   | [_, n] => n.capitalize
   | _ => k.name
@@ -176,11 +176,11 @@ def variantOf (k : Tazuna.Kind) : String :=
 /-- The launcher's copy of the kinds it prints, so its lines are named as Lean names them. -/
 def kindModule : String :=
   let group (g : String × List Tazuna.Kind) : String :=
-    s!"pub type {g.1} \{\n" ++ String.join (g.2.map (s!"  {variantOf ·}\n")) ++ "}\n\n"
+    s!"pub type {g.1} \{\n" ++ String.join (g.2.map (s!"  {kindVariant ·}\n")) ++ "}\n\n"
   let arm (g : String) (k : Tazuna.Kind) : String :=
-    s!"    {g}({variantOf k}) -> {Tazuna.Ir.Literal.printStr k.name}\n"
+    s!"    {g}({kindVariant k}) -> {Tazuna.Ir.Literal.printStr k.name}\n"
   let outcome (g : String) (k : Tazuna.Kind) : String :=
-    s!"    {g}({variantOf k}) -> #({k.exit.rank}, {k.exit.code})\n"
+    s!"    {g}({kindVariant k}) -> #({k.exit.rank}, {k.exit.code})\n"
   "//// The kinds of the lines the launcher prints itself, named as Lean names\n" ++
   "//// them (lean/Tazuna/Cli/Kind.lean, where `explain` reads what each means).\n" ++
   "////\n" ++
@@ -189,7 +189,7 @@ def kindModule : String :=
   "pub type Kind {\n" ++ String.join (launcherGroups.map fun (g, _) => s!"  {g}({g})\n") ++ "}\n\n" ++
   String.join (launcherGroups.map group) ++
   "/// Every Restricted kind the converter reports.\n" ++
-  "pub const restricted = [\n" ++ String.join (converterRestricted.map fun k => s!"  {variantOf (.restricted k)},\n") ++
+  "pub const restricted = [\n" ++ String.join (converterRestricted.map fun k => s!"  {kindVariant (.restricted k)},\n") ++
   "]\n\n" ++
   "/// The name a line of the kind carries as its `kind`.\n" ++
   "pub fn name(kind: Kind) -> String {\n  case kind {\n" ++
