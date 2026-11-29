@@ -1,0 +1,25 @@
+#!/bin/sh
+# Mistakes Gleam's types reject before tazuna runs: each case in cases/ must fail `gleam build` with a type mismatch
+# on the line after the one marked `// mismatch`. A case that compiles, or fails elsewhere, means a DSL type stopped saying it.
+# Usage: test/compile-fail/check
+set -eu
+here=$(cd "$(dirname "$0")" && pwd)
+root=$(cd "$here/../.." && pwd)
+work=$(mktemp -d)
+trap 'rm -rf "$work"' EXIT
+printf '%s\n' 'name = "compile_fail"' 'version = "1.0.0"' '' '[dependencies]' \
+  'gleam_stdlib = ">= 1.0.0 and < 2.0.0"' "tazuna = { path = \"$root/gleam\" }" >"$work/gleam.toml"
+mkdir "$work/src"
+status=0
+for case in "$here"/cases/*.gleam; do
+  name=$(basename "$case")
+  line=$(($(grep -n '// mismatch' "$case" | cut -d: -f1) + 1))
+  cp "$case" "$work/src/compile_fail.gleam"
+  if out=$(cd "$work" && gleam build 2>&1); then
+    echo "compile-fail: $name compiled"; status=1; continue
+  fi
+  printf '%s\n' "$out" | grep -q '^error: Type mismatch' &&
+    printf '%s\n' "$out" | grep -q "compile_fail.gleam:$line:" ||
+    { printf 'compile-fail: %s failed otherwise than at line %s\n%s\n' "$name" "$line" "$out"; status=1; }
+done
+exit $status
