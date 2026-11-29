@@ -533,4 +533,21 @@ def byName? (name : String) : Option Prim := all.find? (·.global == name)
 
 end Prim
 
+/-- Whether gen-dsl can write the type with `n` type variables in scope: each variable is one of them, each custom type
+is the prelude's, and each head has a name. -/
+partial def Ty.writable (n : Nat) : Ty → Bool
+  | .tuple ts => ts.all (Ty.writable n)
+  | .fn ps r => ps.all (Ty.writable n) && Ty.writable n r
+  | .param k => k < n
+  | .adt i args _ => i < prelude.length && args.all (Ty.writable n)
+  | t => match t.head? prelude with
+    | some (_, args) => args.all (Ty.writable n)
+    | none => false
+
+-- Every type gen-dsl writes, so its fallbacks for a type variable or a head without a name never print.
+#guard Prim.all.all fun p =>
+  (p.sig.ret :: p.sig.params.map (·.ty)).all (Ty.writable p.sig.tvars.length) &&
+    p.sig.needsEq.all (· < p.sig.tvars.length)
+#guard prelude.all fun d => d.variants.all fun v => v.fields.all fun f => f.ty.writable d.params.length
+
 end Tazuna.Ir

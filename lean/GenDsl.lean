@@ -2,7 +2,8 @@ import Tazuna.Ir.Builtin
 import Tazuna.Ir.Literal
 import Tazuna.Cli.Explain
 
--- Generated Gleam text: an unnamed type or label prints a placeholder.
+-- Generated Gleam text: a field or parameter with no label prints none; the fallbacks for a type never print, by
+-- `Ty.writable`'s guards in Tazuna/Ir/Builtin.lean.
 set_option linter.tazuna.silentDefault false
 
 open Tazuna Tazuna.Ir
