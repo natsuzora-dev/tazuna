@@ -73,7 +73,8 @@ That list is the service's static scope, the same in every run.
 
 ## Lines do not depend on the schedule
 
-What a line of `prove`, `explore` or `search` says depends on the spec, the model, the solver's resource limit and seeds, and the cache only through answers that are the same either way.
+What a line of `prove`, `explore` or `search` says depends on the spec, the model, the solver's resource limit and seeds, `--only`, and the cache only through answers that are the same either way.
+`--only <prefix>` asks only the questions whose line, named `<service>/<target>/<step>`, starts with the prefix, and every bound question: a step line's `assumes` then lists the invariants it left out, and a target it kept only some lines of goes on as open.
 It does not depend on `--jobs`, on the machine's speed, or on `--timeout`.
 Which stage takes a target depends only on the earlier stages' lines, so it does not either.
 `--timeout <seconds>` bounds the whole run's wall clock and never changes a question.
