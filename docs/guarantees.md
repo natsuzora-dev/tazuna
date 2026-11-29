@@ -197,7 +197,7 @@ At every accepted transition it runs from a state it keeps, `explore` runs the s
 The two orders must end the same, as the question asks; orders that meet again only after later steps still read as not commuting.
 
 - `Explore.violated` writes the run to `<dir>/<service>/violated/commute <first> and <second>.jsonl`. `commute_trace`: the written trace reads as the spec, its run faults nowhere, and the cascade its last step starts passes two waiting own effects of the target's kinds whose orders Lean reads as not commuting, which `commute_violates` says they do not. A run reaches that state, so the outcome depends on the order the semantics picks, and the fix writes the order into the spec. The commute line `prove` printed earlier stays as it was.
-- `Explore.notViolated` names the coverage. `explore_commute_covers`: every state a run of the scope's inputs reaches within the coverage renames, by a chain of the renamings `step_ren` takes, to a state `explore` kept, whose accepted transitions all had their cascades checked.
+- `Explore.notViolated` names the coverage. `explore_commute_covers`: from every state a run of the scope's inputs reaches within the coverage, kept or not, no accepted transition's cascade breaks the target. Such a state renames, by a chain of the renamings `step_ren` takes, to a state `explore` kept, whose accepted transitions all had their cascades checked, and related transitions break the same targets: their cascades pass related steps in progress, and `commuteOrders` reads related steps in progress and effects alike (`commuteOrders_ren`).
 
 ## prove: responses (T7)
 
@@ -368,7 +368,6 @@ Everything between them is proved or checked.
 <!-- Kinds no theorem backs yet: generated from lean/Tazuna/Cli/Explain.lean by `lake exe gen-dsl --write ..` in lean/. -->
 <!-- End of the generated kinds. -->
 - No theorem yet says that a commute question's counterexample is one whose orders Lean finds different as the question compares them. Where Lean finds them the same, the engine reports a bug.
-- No theorem yet says that `commuteOrders` reads two states the renamings of `step_ren` relate alike. `explore` checks a commute target at the states it keeps, so a run through a state it did not keep is checked only at the kept state it renames to.
 - No theorem yet says that a response question's model breaks one of the three parts in Lean. Where Lean, rerunning the step from the model's state, input and trigger, finds none broken, the line reads `Undecided.limit`, and which of that and `Prove.unproved` a response line reads can depend on the model Z3 returns.
 - No theorem yet shows that the clock lines `explore` tries stand for the others. The regions argument covers the due timers of one clock line; a later time can depend on the time a clock line picked, through `now` plus a wait or a timer set from `now`. So `explore`'s lines speak only of runs whose clock lines go to the times it tries.
 - No theorem yet shows that one new outside id per input stands for every id the state does not hold. An input with two id fields never carries two different such ids, so `explore` tries no input that names two outside ids no step has seen.

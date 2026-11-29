@@ -392,13 +392,15 @@ theorem sim_move (chk : Smt.Checked P E T v) (ho : Ordered T v) {a b : Node v} (
       (∀ f, (move T a x).result.outcome = .fault f ↔ (move T b x').result.outcome = .fault f) ∧
       (move T a x).broken = (move T b x').broken ∧ Option.Rel (Sim P) (move T a x).next (move T b x').next ∧
       ((move T a x).result.outcome = .accepted ↔ (move T b x').result.outcome = .accepted) ∧
-      inputKind T v a.state x = inputKind T v b.state x' := by
+      inputKind T v a.state x = inputKind T v b.state x' ∧
+      ∀ k1 k2, (commuteBreak T a.state x k1 k2).isSome = (commuteBreak T b.state x' k1 k2).isSome := by
   induction h with
-  | refl => exact ⟨x, hx, rfl, fun _ => Iff.rfl, rfl, option_rel_refl Sim.refl _, Iff.rfl, rfl⟩
+  | refl => exact ⟨x, hx, rfl, fun _ => Iff.rfl, rfl, option_rel_refl Sim.refl _, Iff.rfl, rfl, fun _ _ => rfl⟩
   | @tail b c h1 hl ih =>
-    obtain ⟨xb, hxb, e1, e2, e3, e4, e5, e6⟩ := ih
-    obtain ⟨xc, hxc, f1, f2, f3, f4, f5, f6⟩ := link_move chk ho sc hl.1 hl.2.1 hxb
-    refine ⟨xc, hxc, e1.trans f1, fun f => (e2 f).trans (f2 f), e3.trans f3, ?_, e5.trans f5, e6.trans f6⟩
+    obtain ⟨xb, hxb, e1, e2, e3, e4, e5, e6, e7⟩ := ih
+    obtain ⟨xc, hxc, f1, f2, f3, f4, f5, f6, f7⟩ := link_move chk ho sc hl.1 hl.2.1 hxb
+    refine ⟨xc, hxc, e1.trans f1, fun f => (e2 f).trans (f2 f), e3.trans f3, ?_, e5.trans f5, e6.trans f6,
+      fun k1 k2 => (e7 k1 k2).trans (f7 k1 k2)⟩
     have hb' : ∀ n', (move T b xb).next = some n' → Inv P n'.state := fun n' hn => by
       rw [move_next_state hn]; exact step_inv T chk.reach _ hl.2.1 _
     have hc' : ∀ n', (move T c xc).next = some n' → Inv P n'.state := fun n' hn => by
@@ -855,17 +857,18 @@ theorem levels_checks {depth cap : Nat} : (fuel k : Nat) → depth - k ≤ fuel 
         · rw [levels_checks fuel (k + 1) (by omega), level_checks]
     · rfl
 
-/-- explore's commute checks cover what they report, up to renaming: every node a run of the scope's inputs reaches
-within the coverage relates, by a chain of the renamings `step_ren` takes, to a kept node each of whose accepted
-transitions had its cascade checked, and a commute target the check found broken there is among the search's
-`commutes`. -/
+/-- explore's commute checks cover every node a run of the scope's inputs reaches within the coverage: a commute
+target the cascade of an accepted transition from such a node breaks is among the search's `commutes`. The node
+relates, by a chain of the renamings `step_ren` takes, to a kept node whose accepted transitions all had their
+cascades checked, and related transitions break the same targets (`commuteBreak_ren`). -/
 theorem explore_commute_covers {P : List AnySite} {E : List AnyEffectSite} (chk : Smt.Checked P E T v)
     (hv : v.Equivariant) (sc : ScopeV) (depth cap : Nat) {j : Nat} {m : Node v} (hm : Reach T sc j m)
     (hcov : j < (search T v sc depth cap checks).coverage.depth ∨
       (search T v sc depth cap checks).coverage.exhausted = true) :
-    ∃ e : Node v, Sim P m e ∧ ∀ x ∈ inputsOf sc e, (move T e x).result.outcome = .accepted →
-      ∀ c k1 k2, checks[c]? = some (k1, k2) → (commuteBreak T e.state x k1 k2).isSome = true →
+    ∀ x ∈ inputsOf sc m, (move T m x).result.outcome = .accepted →
+      ∀ c k1 k2, checks[c]? = some (k1, k2) → (commuteBreak T m.state x k1 k2).isSome = true →
         ∃ h, (c, h) ∈ (search T v sc depth cap checks).commutes := by
+  have ho : Ordered T v := ⟨hv, fun m hm => (chk.keys m hm).2⟩
   have hl := levels_spec_init (P := P) (checks := checks) chk hv (sc := sc) depth cap
   have hch := levels_checks (T := T) (sc := sc) (depth := depth) (cap := cap) depth 0 (by omega)
     (SearchSt.init v checks) 0 1 #[1]
@@ -877,8 +880,9 @@ theorem explore_commute_covers {P : List AnySite} {E : List AnyEffectSite} (chk 
   dsimp only at hcov hl hch ⊢
   obtain ⟨-, hc2, -⟩ := hl
   obtain ⟨e, -, hs, hrec⟩ := hc2 j m hm hcov
-  refine ⟨e.1, hs, fun x hx ha c k1 k2 hc hb => ?_⟩
-  have hcon := (hrec x hx).commutes ha c k1 k2 (by rw [hch]; exact hc) hb
+  intro x0 hx0 ha0 c k1 k2 hc hb0
+  obtain ⟨x, hx, -, -, -, -, hacc, -, hcb⟩ := sim_move chk ho hs hx0
+  have hcon := (hrec x hx).commutes (hacc.1 ha0) c k1 k2 (by rw [hch]; exact hc) ((hcb k1 k2).symm.trans hb0)
   rw [Std.HashMap.contains_eq_isSome_getElem?, Option.isSome_iff_exists] at hcon
   obtain ⟨h, hh⟩ := hcon
   exact ⟨h, (List.mergeSort_perm _ _).symm.subset (Std.HashMap.mem_toList_iff_getElem?_eq_some.2 hh)⟩
@@ -985,7 +989,7 @@ theorem explore_pairs_sound {P : List AnySite} {E : List AnyEffectSite} (chk : S
   dsimp only at hcov hl ⊢
   obtain ⟨hg, -, hc3⟩ := hl
   obtain ⟨i, hi, hs, hcl, htg⟩ := hc3 j m hm hcov
-  obtain ⟨x', hx', -, -, -, hrel, hacc', hk⟩ := sim_move chk ho hs hx
+  obtain ⟨x', hx', -, -, -, hrel, hacc', hk, -⟩ := sim_move chk ho hs hx
   rw [hn] at hrel
   revert hrel
   generalize hnext : (move T (st.nodes[i]).1 x').next = o
@@ -1005,7 +1009,7 @@ theorem explore_pairs_sound {P : List AnySite} {E : List AnyEffectSite} (chk : S
     have hinvi' := hk1.inv chk.reach
     have hs' : Sim P m' (st.nodes[i']).1 :=
       Sim.tail hsim ⟨key_link chk hv hinv'' hinvi' hkey.symm, hinv'', hinvi'⟩
-    obtain ⟨y', hy', -, hf2, -, -, -, hk2⟩ := sim_move chk ho hs' hy
+    obtain ⟨y', hy', -, hf2, -, -, -, hk2, -⟩ := sim_move chk ho hs' hy
     have hout := (hcl' y' hy').pairOut b (hk2.symm.trans hb) (fun f hf => hnf f ((hf2 f).2 hf))
     rw [← hkey] at he
     exact kindPairs_contains st hi' he hout

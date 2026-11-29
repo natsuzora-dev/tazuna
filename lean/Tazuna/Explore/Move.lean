@@ -711,19 +711,21 @@ theorem shownNext_rel (hmo : R.ctr.Mono) {a b : Node v} (h : NodeRen R a b) {r r
     ((Multi.of_forall2 h.shown).append (Multi.filter (fun x y hxy => by
       rcases hxy with ⟨s, rfl, rfl⟩ | ⟨c, c', i, -, rfl, rfl⟩ <;> rfl) (shownIds_rel hr))))
 
-/-- Related nodes on related inputs show the same classes, the same fault and the same broken responses, and reach
-related nodes. -/
+/-- Related nodes on related inputs show the same classes, the same fault and the same broken responses, reach
+related nodes, and break the same commute targets in their cascades. -/
 theorem move_rel (ho : Ordered T v) (hmo : R.ctr.Mono) {a b : Node v} (h : NodeRen R a b) {x x' : Input v}
     (hx : Input.Ren R x x') :
     classes T v x (move T a x).result = classes T v x' (move T b x').result ∧
       (∀ f, (move T a x).result.outcome = .fault f ↔ (move T b x').result.outcome = .fault f) ∧
       (move T a x).broken = (move T b x').broken ∧ Option.Rel (NodeRen R) (move T a x).next (move T b x').next ∧
       ((move T a x).result.outcome = .accepted ↔ (move T b x').result.outcome = .accepted) ∧
-      inputKind T v a.state x = inputKind T v b.state x' := by
+      inputKind T v a.state x = inputKind T v b.state x' ∧
+      ∀ k1 k2, (commuteBreak T a.state x k1 k2).isSome = (commuteBreak T b.state x' k1 k2).isSome := by
   have hr := step_ren ho hmo h.state hx
   have hw := watchNext_rel ho h hx hr
   have hro := hr.2.1
-  refine ⟨classes_rel hx hr, fun f => ?_, hw.1, ?_, ?_, inputKind_rel h.state hx⟩
+  refine ⟨classes_rel hx hr, fun f => ?_, hw.1, ?_, ?_, inputKind_rel h.state hx,
+    commuteBreak_ren ho hmo h.state hx⟩
   · show (step T v a.state x).outcome = .fault f ↔ (step T v b.state x').outcome = .fault f
     revert hro
     cases (step T v a.state x).outcome <;> cases (step T v b.state x').outcome <;> intro hro <;> cases hro <;>
@@ -750,19 +752,20 @@ theorem option_rel_mono {α β : Type} {r s : α → β → Prop} (h : ∀ a b, 
   | _, _, .some hab => .some (h _ _ hab)
 
 /-- From linked nodes, each input explore tries from the first has one it tries from the second whose transition shows
-the same classes, fault and broken responses, reaches a linked node, is accepted where the first is, and is of the
-first's kind. -/
+the same classes, fault and broken responses, reaches a linked node, is accepted where the first is, is of the
+first's kind, and breaks the same commute targets. -/
 theorem link_move {P : List AnySite} {E : List AnyEffectSite} (chk : Smt.Checked P E T v) (ho : Ordered T v)
     (sc : ScopeV) {a b : Node v} (hl : Link a b) (ha : Inv P a.state) {x : Input v} (hx : x ∈ inputsOf sc a) :
     ∃ x' ∈ inputsOf sc b, classes T v x (move T a x).result = classes T v x' (move T b x').result ∧
       (∀ f, (move T a x).result.outcome = .fault f ↔ (move T b x').result.outcome = .fault f) ∧
       (move T a x).broken = (move T b x').broken ∧ Option.Rel Link (move T a x).next (move T b x').next ∧
       ((move T a x).result.outcome = .accepted ↔ (move T b x').result.outcome = .accepted) ∧
-      inputKind T v a.state x = inputKind T v b.state x' := by
+      inputKind T v a.state x = inputKind T v b.state x' ∧
+      ∀ k1 k2, (commuteBreak T a.state x k1 k2).isSome = (commuteBreak T b.state x' k1 k2).isSome := by
   obtain ⟨R, hmo, h⟩ := hl
   obtain ⟨x', hx', hxx⟩ := forall2_mem_left (inputsOf_rel chk ho hmo sc ha h) x hx
-  obtain ⟨h1, h2, h3, h4, h5, h6⟩ := move_rel ho hmo h hxx
-  exact ⟨x', hx', h1, h2, h3, option_rel_mono (fun _ _ hn => ⟨R, hmo, hn⟩) h4, h5, h6⟩
+  obtain ⟨h1, h2, h3, h4, h5, h6, h7⟩ := move_rel ho hmo h hxx
+  exact ⟨x', hx', h1, h2, h3, option_rel_mono (fun _ _ hn => ⟨R, hmo, hn⟩) h4, h5, h6, h7⟩
 
 end Moves
 

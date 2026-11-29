@@ -79,7 +79,7 @@ elab "#check_tazuna_reach" : command => do
     -- kind, built-in and DSL type.
     ``Tazuna.Cli.check, ``Tazuna.Cli.test, ``Tazuna.Cli.verify, ``Tazuna.Cli.prove, ``Tazuna.Cli.optionsOf,
     ``Tazuna.Cli.explore, ``Tazuna.Cli.search, ``Tazuna.Cli.explain,
-    ``Tazuna.Kind.mem_all, ``Tazuna.Ir.Prim.mem_all, ``Tazuna.Ir.Dsl.mem_all,
+    ``Tazuna.Kind.mem_all, ``Tazuna.Ir.Prim.mem_all,
     -- Gleam's meaning where languages differ, and literals: reading back a printed literal gives it back.
     ``Tazuna.Gleam.div_zero, ``Tazuna.Gleam.mod_zero, ``Tazuna.Gleam.div_add_mod, ``Tazuna.Gleam.mod_neg_left,
     ``Tazuna.Gleam.mod_neg_right, ``Tazuna.Gleam.div_neg_right, ``Tazuna.Gleam.length_eq_codepoints,
@@ -217,8 +217,9 @@ elab "#check_tazuna_reach" : command => do
     -- as the spec, no step faults, and the cascade its last step starts passes, in the semantics' order, two waiting
     -- own effects of the target's kinds whose orders Lean reads as not commuting (`commuteBreak_sound`), which
     -- `commute_violates` says they do not. explore checks
-    -- every accepted transition it runs from a kept node (Explore.notViolated), so every node a run reaches within the
-    -- coverage renames to a kept node whose cascades were checked (`explore_commute_covers`).
+    -- every accepted transition it runs from a kept node (Explore.notViolated), and every node a run reaches within the
+    -- coverage renames to a kept node whose transitions break the same targets, since `commuteOrders` reads related
+    -- steps in progress alike (`explore_commute_covers`, `commuteOrders_ren`).
     ``Tazuna.Explore.commute_trace, ``Tazuna.Explore.explore_commute_covers,
     -- search's "unsettled within k steps" (Search.unsettled): where its break cubes at a depth cover it with no
     -- model, or the step question whether a step breaks the target is unsat for every kind of a cube's last pick, no

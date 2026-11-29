@@ -697,6 +697,67 @@ theorem step_ren (ho : Ordered T v) (hmo : R.ctr.Mono) {s s' : State v} (hs : St
       | some h =>
         exact finish_ren ho hmo hs (start_ren h.2 (AccRen.ofState h.1)) trivial
 
+section Inverse
+variable {R : Ren}
+
+theorem forall2_flip_imp {α β : Type} {r : α → β → Prop} {r' : β → α → Prop} (h : ∀ a b, r a b → r' b a) :
+    {xs : List α} → {ys : List β} → Forall2 r xs ys → Forall2 r' ys xs
+  | [], [], _ => trivial
+  | _ :: _, _ :: _, ⟨h1, hs⟩ => ⟨h _ _ h1, forall2_flip_imp h hs⟩
+
+theorem _root_.Tazuna.Ir.Fun.Rel.inv {P : PBij} {t : Ty} {f g : Fun t} (h : Fun.Rel P f g) : Fun.Rel P.inv g f := by
+  obtain ⟨env', rfl, he⟩ := h
+  exact ⟨f.env, rfl, Ty.rel0_inv.1 he⟩
+
+theorem _root_.Tazuna.Ir.WireVal.Rel.inv {P : PBij} {w w' : WireVal} (h : WireVal.Rel P w w') : WireVal.Rel P.inv w' w := by
+  cases h with
+  | mk h => exact .mk (Ty.rel0_inv.1 h)
+
+theorem _root_.Tazuna.Ir.Sender.Rel.inv {P : PBij} {a b : Sender} (h : Sender.Rel P a b) : Sender.Rel P.inv b a := by
+  cases h with
+  | machine n h => exact .machine n h.inv
+  | reaction n => exact .reaction n
+
+theorem _root_.Tazuna.Ir.RequestV.Rel.inv {P : PBij} {e : Ty} {r r' : RequestV e} (h : RequestV.Rel P r r') :
+    RequestV.Rel P.inv r' r := by
+  cases h with
+  | mk n i o j hv hh ho =>
+    refine .mk n i o j (Ty.rel0_inv.1 hv) ?_ ho.inv
+    cases hh with
+    | none => exact .none
+    | some h => exact .some h.inv
+
+theorem pending_rel_inv {e : Ty} {p q : Pending e} (h : Pending.Rel R p q) : Pending.Rel R.inv q p :=
+  ⟨h.1, h.2.1.inv, h.2.2.1.symm, h.2.2.2.inv⟩
+
+theorem machines_ren_inv {r e : Ty} {P : PBij} : {ms : List (MachineV r e)} → {l l' : Machines ms} →
+    Machines.Ren P l l' → Machines.Ren P.inv l' l
+  | _, .nil, .nil, _ => trivial
+  | _, .cons _ _, .cons _ _, h => by
+    obtain ⟨h, hs⟩ := h
+    exact (⟨forall2_flip_imp (r' := Instance.Rel P.inv) (fun _ _ hi => ⟨Ty.rel0_inv.1 hi.1, Ty.rel0_inv.1 hi.2⟩) h,
+      machines_ren_inv hs⟩ : _ ∧ _)
+
+theorem stateRen_inv {s s' : State v} (h : StateRen R s s') : StateRen R.inv s' s := by
+  obtain ⟨hrec, hm, hp, hnow, hf, hn⟩ := h
+  exact ⟨Ty.rel0_inv.1 hrec, machines_ren_inv hm, forall2_flip_imp (fun _ _ => pending_rel_inv) hp,
+    PBij.point_inv.1 hnow, hf, hn⟩
+
+theorem _root_.Tazuna.Ir.OwnEffectV.Rel.inv {P : PBij} {e : Ty} {a b : OwnEffectV e} (h : OwnEffectV.Rel P a b) :
+    OwnEffectV.Rel P.inv b a := by
+  cases h with
+  | command n c i j hv hf => exact .command n c i j (Ty.rel0_inv.1 hv) hf.inv
+  | query n c i o hv hf => exact .query n c i o (Ty.rel0_inv.1 hv) hf.inv
+
+theorem accRen_inv {a a' : Acc v} (h : AccRen R a a') : AccRen R.inv a' a :=
+  ⟨stateRen_inv h.1, forall2_flip_imp (fun _ _ => Ty.rel0_inv.1) h.2.1,
+    forall2_flip_imp (fun _ _ h => ⟨h.1, h.2.1.symm, h.2.2.1.symm, h.2.2.2.inv⟩) h.2.2.1,
+    forall2_flip_imp (fun _ _ h => h.inv) h.2.2.2⟩
+
+theorem mono_inv {P : PBij} (h : P.Mono) : P.inv.Mono := fun h1 h2 => (h h1 h2).symm
+
+end Inverse
+
 end Step
 
 end Tazuna.Ir

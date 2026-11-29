@@ -17,15 +17,39 @@ attribute [local instance] lexOrd
 
 variable {v : ServiceV}
 
+mutual
+/-- A type as a term, which two types share exactly when they are equal (`Ty.term_inj`). -/
+def Ty.term : Ty → Erl
+  | .int => .atom "int"
+  | .str => .atom "str"
+  | .list t => .tuple [.atom "list", Ty.term t]
+  | .tuple ts => .tuple [.atom "tuple", .list (Ty.terms ts)]
+  | .fn ps r => .tuple [.atom "fn", .list (Ty.terms ps), Ty.term r]
+  | .adt i args vs => .tuple [.atom "adt", .int i, .list (Ty.terms args), .list (Ty.termss vs)]
+  | .param k => .tuple [.atom "param", .int k]
+  | .bag t => .tuple [.atom "bag", Ty.term t]
+  | .table k v => .tuple [.atom "table", Ty.term k, Ty.term v]
+  | .point u => .tuple [.atom "point", .atom (match u with | .day => "day" | .ms => "ms")]
+  | .id => .atom "id"
+  | .dsl k args => .tuple [.atom "dsl", .int (Dsl.all.idxOf k), .list (Ty.terms args)]
+def Ty.terms : List Ty → List Erl
+  | [] => []
+  | t :: ts => Ty.term t :: Ty.terms ts
+def Ty.termss : List (List Ty) → List Erl
+  | [] => []
+  | ts :: vs => .list (Ty.terms ts) :: Ty.termss vs
+end
+
 section Terms
 variable (σ τ : Nat → Nat) (fn : {t : Ty} → Fun t → Erl)
 
 def siteTerm (s : SiteId) : Erl := .tuple [.bin s.global, .int s.ordinal]
 
-/-- A kept function by its site and captured values. -/
-def funTerm {t : Ty} (f : Fun t) : Erl := .tuple [siteTerm f.site, Ty.canonBy σ (.tuple f.Γ) f.env]
+/-- A kept function by its site and captured values. The values' types are part of the term, as in every term of a
+value whose type differs between items, so that equal terms read values of one type. -/
+def funTerm {t : Ty} (f : Fun t) : Erl := .tuple [siteTerm f.site, Ty.term (.tuple f.Γ), Ty.canonBy σ (.tuple f.Γ) f.env]
 
-def wireTerm (w : WireVal) : Erl := Ty.canonBy σ w.1 w.2
+def wireTerm (w : WireVal) : Erl := .tuple [Ty.term w.1, Ty.canonBy σ w.1 w.2]
 
 def senderTerm : Sender → Erl
   | .machine n k => .tuple [.bin n, wireTerm σ k]
@@ -33,11 +57,12 @@ def senderTerm : Sender → Erl
 
 /-- A request, with its kept functions read by `fn`. -/
 def requestTerm {e : Ty} (r : RequestV e) : Erl :=
-  .tuple [.bin r.name, Ty.canonBy σ r.input r.value, .list (r.ensures.toList.map fun f => fn f), fn r.onAnswer]
+  .tuple [.bin r.name, Ty.term r.input, Ty.canonBy σ r.input r.value, .list (r.ensures.toList.map fun f => fn f),
+    fn r.onAnswer]
 
 def ownTerm {e : Ty} : OwnEffectV e → Erl
-  | .command n _ i _ value f => .tuple [.atom "command", .bin n, Ty.canonBy σ i value, fn f]
-  | .query n _ i _ value f => .tuple [.atom "query", .bin n, Ty.canonBy σ i value, fn f]
+  | .command n _ i _ value f => .tuple [.atom "command", .bin n, Ty.term i, Ty.canonBy σ i value, fn f]
+  | .query n _ i _ value f => .tuple [.atom "query", .bin n, Ty.term i, Ty.canonBy σ i value, fn f]
 
 def instTerm {r e : Ty} {m : MachineV r e} (i : Instance m) : Erl :=
   .tuple [Ty.canonBy σ m.key i.key, Ty.canonBy σ m.state i.state]
@@ -159,7 +184,7 @@ theorem machinesTerm_rel {R : PBij} {σ σ' : Nat → Nat} (hσ : ∀ {c c'}, R.
 
 theorem wireTerm_rel {R : PBij} {σ σ' : Nat → Nat} (hσ : ∀ {c c'}, R.rel c c' → σ' c = σ c')
     (h0 : R.shift = Option.none) {x y : WireVal} (h : WireVal.Rel R x y) : wireTerm σ' x = wireTerm σ y := by
-  cases h with | mk h => exact Ty.canonBy_rel hσ h0 _ _ _ h
+  cases h with | mk h => simp only [wireTerm, Ty.canonBy_rel hσ h0 _ _ _ h]
 
 theorem funTerm_rel {R : PBij} {σ σ' : Nat → Nat} (hσ : ∀ {c c'}, R.rel c c' → σ' c = σ c')
     (h0 : R.shift = Option.none) {t : Ty} {f g : Fun t} (h : Fun.Rel R f g) : funTerm σ' f = funTerm σ g := by

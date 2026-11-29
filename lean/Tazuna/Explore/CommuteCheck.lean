@@ -1,5 +1,5 @@
 import Tazuna.Semantics.CascadeStates
-import Tazuna.Smt.CommuteOrders
+import Tazuna.Smt.CommuteOrdersRen
 import Tazuna.Smt.Encode
 
 /-! explore's check of a commute target on the cascades it runs, as TLC checks a property on the states it reaches:
@@ -94,5 +94,98 @@ theorem commuteBreak_sound {s : State v} {x : Input v} {k1 k2 : OwnKey} {b : Acc
       exact ⟨a, begins_spec T ha, hb', hi, hj, hc.1, hc.2.1, hc.2.2.1, hc.2.2.2⟩
     · cases h
   · cases h
+
+section Ren
+variable {R : Ren}
+
+theorem forall2_eraseIdx {α β : Type} {r : α → β → Prop} : {xs : List α} → {ys : List β} → Forall2 r xs ys →
+    (i : Nat) → Forall2 r (xs.eraseIdx i) (ys.eraseIdx i)
+  | [], [], _, _ => trivial
+  | _ :: _, _ :: _, ⟨_, h⟩, 0 => h
+  | _ :: _, _ :: _, ⟨h1, h⟩, i + 1 => ⟨h1, forall2_eraseIdx h i⟩
+  | [], _ :: _, h, _ | _ :: _, [], h, _ => h.elim
+
+theorem forall2_getElem?_rel {α β : Type} {r : α → β → Prop} : {xs : List α} → {ys : List β} → Forall2 r xs ys →
+    (i : Nat) → Option.Rel r xs[i]? ys[i]?
+  | [], [], _, _ => .none
+  | _ :: _, _ :: _, ⟨h1, _⟩, 0 => .some h1
+  | _ :: _, _ :: _, ⟨_, h⟩, i + 1 => forall2_getElem?_rel h i
+  | [], _ :: _, h, _ | _ :: _, [], h, _ => h.elim
+
+theorem findSome?_map_congr {α β γ : Type} {f g : α → Option β} {p : β → γ} (h : ∀ x, (f x).map p = (g x).map p) :
+    (l : List α) → (l.findSome? f).map p = (l.findSome? g).map p
+  | [] => rfl
+  | x :: l => by
+    have hx := h x
+    simp only [List.findSome?_cons]
+    cases hf : f x <;> cases hg : g x <;> simp only [hf, hg, Option.map_none, Option.map_some, reduceCtorEq] at hx ⊢
+    · exact findSome?_map_congr h l
+    · exact hx
+
+theorem findSome?_forall2 {α β γ δ : Type} {r : α → β → Prop} {f : α → Option γ} {g : β → Option γ} {p : γ → δ}
+    (h : ∀ a b, r a b → (f a).map p = (g b).map p) : {xs : List α} → {ys : List β} → Forall2 r xs ys →
+    (xs.findSome? f).map p = (ys.findSome? g).map p
+  | [], [], _ => rfl
+  | a :: xs, b :: ys, ⟨hab, hs⟩ => by
+    have hx := h a b hab
+    simp only [List.findSome?_cons]
+    cases hf : f a <;> cases hg : g b <;> simp only [hf, hg, Option.map_none, Option.map_some, reduceCtorEq] at hx ⊢
+    · exact findSome?_forall2 h hs
+    · exact hx
+  | [], _ :: _, h | _ :: _, [], h => h.elim
+
+theorem ownKindOf_rel {e : Ty} {k : OwnKey} {a b : OwnEffectV e} (h : OwnEffectV.Rel R.ctr a b) :
+    ownKindOf k a = ownKindOf k b := by
+  cases h with
+  | command n c i j hv hf => obtain ⟨_, rfl, _⟩ := hf; cases k <;> rfl
+  | query n c i o hv hf => obtain ⟨_, rfl, _⟩ := hf; cases k <;> rfl
+
+variable (ho : Step.Ordered T v) (hmo : R.ctr.Mono)
+include ho hmo
+
+/-- Related steps in progress break the same commute targets at the same places. -/
+theorem breakIn_ren {bs bs' : List (Acc v)} (h : Forall2 (AccRen R) bs bs') (k1 k2 : OwnKey) :
+    (breakIn T bs k1 k2).map (·.2) = (breakIn T bs' k1 k2).map (·.2) := by
+  unfold breakIn
+  refine findSome?_forall2 (fun b b' hb => ?_) h
+  have hown := hb.2.2.2
+  rw [forall2_length hown]
+  refine findSome?_map_congr (fun i => findSome?_map_congr (fun j => ?_) _) _
+  have hi := forall2_getElem?_rel hown i
+  have hj := forall2_getElem?_rel hown j
+  revert hi hj
+  generalize b.own[i]? = x
+  generalize b'.own[i]? = x'
+  generalize b.own[j]? = y
+  generalize b'.own[j]? = y'
+  intro hi hj
+  cases hi with
+  | none => rfl
+  | @some e1 e1' h1 =>
+    cases hj with
+    | none => rfl
+    | @some e2 e2' h2 =>
+      have hd : AccRen R { b with own := dropTwo b.own i j } { b' with own := dropTwo b'.own i j } :=
+        ⟨hb.1, hb.2.1, hb.2.2.1, forall2_eraseIdx (forall2_eraseIdx hown i) _⟩
+      simp only [ownKindOf_rel (k := k1) h1, ownKindOf_rel (k := k2) h2, commuteOrders_ren ho hmo hd h1 h2]
+      split <;> rfl
+
+/-- From related states on related inputs, the check finds the same commute targets broken. -/
+theorem commuteBreak_ren {s s' : State v} (hs : StateRen R s s') {x x' : Input v} (hx : Input.Ren R x x')
+    (k1 k2 : OwnKey) : (commuteBreak T s x k1 k2).isSome = (commuteBreak T s' x' k1 k2).isSome := by
+  unfold commuteBreak
+  have hb := begins_ren ho hmo hs hx
+  revert hb
+  generalize begins T s x = a
+  generalize begins T s' x' = a'
+  intro hb
+  cases hb with
+  | none => rfl
+  | some ha =>
+    have e := breakIn_ren ho hmo (cascadeStates_ren ho hmo v.cascadeNat ha) k1 k2
+    simp only [Option.bind_some]
+    rw [← Option.isSome_map (f := (·.2)), e, Option.isSome_map]
+
+end Ren
 
 end Tazuna.Explore
