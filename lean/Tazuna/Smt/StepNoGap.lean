@@ -103,14 +103,14 @@ theorem encodeAdmit_sound (hL : SortedLayout L) {i c : Ty} {accepts : Code (Ty.f
 theorem encodeCtx_sound {r i c : Ty} (hctx : Avail L (Ty.ctx r i c)) (records now fresh caller input : Term) :
     Sound (fun o => CodeOk L P ds H (Ty.ctx r i c) o) (encodeCtx L records now fresh caller input) := by
   unfold encodeCtx
-  refine sound_bind (adtCtor_sound hctx _ _) fun _ _ => ?_
+  refine sound_bind (ctorOf_sound hctx _ _) fun _ _ => ?_
   exact ofDataE_sound (P := P) (ds := ds) (H := H) _ hctx
 
 /-- A query's context, where its type is available, has its code available. -/
 theorem encodeQueryCtx_sound {r i c : Ty} (hctx : Avail L (Ty.queryCtx r i c)) (records now caller input : Term) :
     Sound (fun o => CodeOk L P ds H (Ty.queryCtx r i c) o) (encodeQueryCtx L records now caller input) := by
   unfold encodeQueryCtx
-  refine sound_bind (adtCtor_sound hctx _ _) fun _ _ => ?_
+  refine sound_bind (ctorOf_sound hctx _ _) fun _ _ => ?_
   exact ofDataE_sound (P := P) (ds := ds) (H := H) _ hctx
 
 /-- The service's invariants on a records term, from a code with no gap behind it, have none. -/
@@ -128,7 +128,7 @@ theorem encodeQuery_sound (hL : SortedLayout L) {r c : Ty} {v : ServiceV} (q : Q
     (callers : List Term) (S : SymState v) (caller input : Term) :
     Sound (fun _ => True) (encodeQuery L q qc callers S caller input) := by
   unfold encodeQuery
-  refine sound_bind (adtCtor_sound hc _ _) fun _ _ => ?_
+  refine sound_bind (ctorOf_sound hc _ _) fun _ _ => ?_
   refine sound_bind (encodeAdmit_sound hL hacc hc hi hr _ _ _) fun _ _ => ?_
   refine sound_bind (encodeQueryCtx_sound (P := P) (ds := ds) (H := H) hctx _ _ _ _) fun a ha => ?_
   refine sound_bind (apply_sound hres ⟨ha, trivial⟩ ho) fun _ _ => ?_
@@ -187,7 +187,7 @@ theorem collD_table_sound (hL : SortedLayout L) {m : MachineV r e} (h : MachineG
 
 theorem instCtxT_sound {m : MachineV r e} (h : MachineGot L m) (key state records now : Term) :
     Sound (fun _ => True) (instCtxT L m key state records now) :=
-  adtCtor_sound h.ctx _ _
+  ctorOf_sound h.ctx _ _
 
 theorem ordKey_sound (T : List TypeDecl) {m : MachineV r e} (h : MachineGot L m) (x y : Term) :
     Sound (fun _ => True) (need (lacks m.key) (ordT L T m.key x y)) := by
@@ -377,7 +377,7 @@ theorem encodeReactions_sound (hL : SortedLayout L) {shs : List (PendingShape e)
     have hl := hx.effects
     simp only [encodeReactions]
     refine sound_bind hx.code fun _ hrc => ?_
-    refine sound_bind (adtCtor_sound hctx _ _) fun _ _ => ?_
+    refine sound_bind (ctorOf_sound hctx _ _) fun _ _ => ?_
     refine sound_bind (ofDataE_sound (P := P) (ds := ds) (H := H) _ hctx) fun cx hcx => ?_
     refine sound_bind (ofDataE_sound (P := P) (ds := ds) (H := H) _ hev) fun evc hevc => ?_
     refine sound_bind (apply_sound hrc ⟨hcx, hevc, trivial⟩ (avail_of_got hl)) fun _ _ => ?_
@@ -466,7 +466,7 @@ theorem encodeEvents_sound {shs : List (PendingShape v.event)} (h : ServiceGot L
   | (f, ys) :: S, records, xs, n, q => by
     have hL := h.sorted
     simp only [encodeEvents]
-    refine sound_bind (adtCtor_sound h.applyCtx _ _) fun _ _ => ?_
+    refine sound_bind (ctorOf_sound h.applyCtx _ _) fun _ _ => ?_
     refine sound_bind (ofDataE_sound (P := P) (ds := ds) (H := H) _ h.applyCtx) fun rc hrc => ?_
     refine sound_bind (ofDataE_sound (P := P) (ds := ds) (H := H) _ (avail_of_got h.event)) fun ec hec => ?_
     refine sound_bind (apply_sound happ ⟨hrc, hec, trivial⟩ (avail_of_got h.records)) fun _ _ => ?_
@@ -549,9 +549,9 @@ theorem encodeOwnCommand_sound {shs : List (PendingShape v.event)} (h : ServiceG
   refine sound_bind (encodeAdmit_sound hL hacc (avail_of_got h.origin) hx.input h.rules _ _ _) fun _ _ => ?_
   refine sound_bind (encodeCtx_sound (P := P) (ds := ds) (H := H) hx.ctx _ _ _ _ _) fun a ha => ?_
   refine sound_bind (encodeDecide_sound h T senv hx hdec hens happ ha _ _ _ _ _) fun _ _ => ?_
-  refine sound_bind (adtCtor_sound hnil _ _) fun _ _ => ?_
-  refine sound_bind (adtCtor_sound hans _ _) fun _ _ => ?_
-  refine sound_bind (adtCtor_sound hans _ _) fun _ _ => ?_
+  refine sound_bind (ctorOf_sound hnil _ _) fun _ _ => ?_
+  refine sound_bind (ctorOf_sound hans _ _) fun _ _ => ?_
+  refine sound_bind (ctorOf_sound hans _ _) fun _ _ => ?_
   refine sound_bind (ofDataE_sound (P := P) (ds := ds) (H := H) _ hans) fun ac hac => ?_
   refine sound_bind (hs σ hσ) fun _ hoa => ?_
   refine sound_bind (apply_sound hoa ⟨hac, trivial⟩ (avail_of_got h.events)) fun _ _ => ?_
@@ -599,7 +599,7 @@ theorem encodeOwnKind_sound {shs : List (PendingShape v.event)} (h : ServiceGot 
     obtain ⟨hx, hg, hs, hnil, hans⟩ := ho
     refine sound_bind (commandCode_sound hx) fun _ ⟨h1, h2, h3⟩ => ?_
     refine sound_bind sound_need_limit fun _ _ => ?_
-    refine sound_bind (adtCtor_sound (avail_of_got h.origin) _ _) fun _ _ => ?_
+    refine sound_bind (ctorOf_sound (avail_of_got h.origin) _ _) fun _ _ => ?_
     refine sound_bind (findE_sound hL (avail_of_got hg) has_find_tuple) fun _ _ => ?_
     refine sound_bind (capturedCodes_sound (P := P) (ds := ds) (H := H) hg _ _) fun σ hσ => ?_
     exact sound_bind (encodeOwnCommand_sound h T senv hx h1 h2 h3 site hs hnil hans hσ happ _ _ _ _ _ _ _ _ _)
@@ -608,7 +608,7 @@ theorem encodeOwnKind_sound {shs : List (PendingShape v.event)} (h : ServiceGot 
     obtain ⟨hx, hg, hs⟩ := ho
     refine sound_bind (queryCode_sound hx) fun _ ⟨h1, h2⟩ => ?_
     refine sound_bind sound_need_limit fun _ _ => ?_
-    refine sound_bind (adtCtor_sound (avail_of_got h.origin) _ _) fun _ _ => ?_
+    refine sound_bind (ctorOf_sound (avail_of_got h.origin) _ _) fun _ _ => ?_
     refine sound_bind (findE_sound hL (avail_of_got hg) has_find_tuple) fun _ _ => ?_
     refine sound_bind (capturedCodes_sound (P := P) (ds := ds) (H := H) hg _ _) fun σ hσ => ?_
     exact sound_bind (encodeOwnQuery_sound h T senv hx h1 h2 site hs hσ happ _ _ _ _ _ _ _ _) fun _ _ => trivial
@@ -670,7 +670,7 @@ theorem encodeCommand_sound {shs : List (PendingShape v.event)} (h : ServiceGot 
     Sound (fun _ => True) (encodeCommand L T P live v shs senv x cc apply inv callers S caller input) := by
   have hL := h.sorted
   unfold encodeCommand
-  refine sound_bind (adtCtor_sound (avail_of_got h.origin) _ _) fun _ _ => ?_
+  refine sound_bind (ctorOf_sound (avail_of_got h.origin) _ _) fun _ _ => ?_
   refine sound_bind (encodeAdmit_sound hL hacc (avail_of_got h.origin) hx.input h.rules _ _ _) fun _ _ => ?_
   refine sound_bind (encodeCtx_sound (P := P) (ds := ds) (H := H) hx.ctx _ _ _ _ _) fun a ha => ?_
   refine sound_bind (encodeDecide_sound h T senv hx hdec hens happ ha _ _ _ _ _) fun _ _ => ?_
@@ -768,7 +768,7 @@ theorem encodeTimers_sound (hL : SortedLayout L) {m : MachineV r e} (h : Machine
   refine sound_bind (collD_table_sound hL h) fun _ _ => ?_
   refine sound_bind (sound_mapM _ fun ⟨f, key, st⟩ _ => ?_) fun _ _ => trivial
   simp only [timerSlot]
-  refine sound_bind (adtCtor_sound h.tctx _ _) fun _ _ => ?_
+  refine sound_bind (ctorOf_sound h.tctx _ _) fun _ _ => ?_
   refine sound_bind (ofDataE_sound (P := P) (ds := ds) (H := H) _ h.tctx) fun cx hcx => ?_
   refine sound_bind (apply_sound htc ⟨hcx, trivial⟩ (avail_of_got h.timer)) fun _ _ => ?_
   exact sound_bind (dataTermE_sound _) fun _ _ => trivial

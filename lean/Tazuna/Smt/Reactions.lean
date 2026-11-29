@@ -29,11 +29,11 @@ def reactSlots (dE dP dk : Nat) (dflt : Term) (js : List (Option Nat)) : List (S
 
 /-- The context a reaction reads: the records and the time. -/
 def reactionCtxT (records now : Term) : Except Refusal Term :=
-  adtCtor L 9 [r] [[r, .point .ms]] 0 [records, now]
+  ctorOf L (Ty.reactionCtx r) 0 [records, now]
 
 /-- The context `apply` reads: the records and the time. -/
 def applyCtxT (records now : Term) : Except Refusal Term :=
-  adtCtor L 13 [r] [[r, .point .ms]] 0 [records, now]
+  ctorOf L (Ty.applyCtx r) 0 [records, now]
 
 /-- Every reaction's effects on the event `ev`, reactions in order: the pending table slots of the requests from the
 wire id `n` and the id after them, the own slots of the own commands and queries from the queue place `q` and the place
@@ -142,7 +142,7 @@ theorem rctx_rel {i : Nat} (h : (Ty.adt i [r] [[r, .point .ms]]).isData = true) 
     {tnow : Int} {records now ctxT : Term} (hrec : RelV L r (Ty.up _ hrd recs) (records.denote M))
     (hnow : now.denote M = .int tnow) (h2 : adtCtor L i [r] [[r, .point .ms]] 0 [records, now] = .ok ctxT) :
     RelV L (Ty.adt i [r] [[r, .point .ms]]) (Ty.up _ h (.inl (recs, tnow, ()))) (ctxT.denote M) := by
-  have hctx := adtCtor_rel (L := L) (M := M) (vs := [[r, .point .ms]]) ⟨0, by simp⟩ _ _ h2
+  have hctx := ctorOf_rel (L := L) (M := M) (vs := [[r, .point .ms]]) ⟨0, by simp⟩ _ _ h2
     (Ty.up _ hrd recs, tnow, ()) ⟨_, _, rfl, hrec, _, _, rfl, hnow, rfl⟩
   rw [← up_rctx h hrd recs tnow] at hctx
   exact hctx

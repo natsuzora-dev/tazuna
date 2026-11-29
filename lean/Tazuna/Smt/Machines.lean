@@ -45,11 +45,11 @@ variable (L : Layout) (T : List TypeDecl) {r e : Ty}
 
 /-- The context a machine's functions see of the instance with these terms. -/
 def instCtxT (m : MachineV r e) (key state records now : Term) : Except Refusal Term :=
-  adtCtor L 8 [m.key, m.state, r] [[m.key, m.state, r, .point .ms]] 0 [key, state, records, now]
+  ctorOf L (Ty.machineCtx m.key m.state r) 0 [key, state, records, now]
 
 /-- The context `timer` sees of the instance with these terms: no time. -/
 def timerCtxT (m : MachineV r e) (key state records : Term) : Except Refusal Term :=
-  adtCtor L 14 [m.key, m.state, r] [[m.key, m.state, r]] 0 [key, state, records]
+  ctorOf L (Ty.timerCtx m.key m.state r) 0 [key, state, records]
 
 /-- The invariant check of one slot of an instance table, and its condition, which asks for the invariants'
 condition only where the slot holds an instance. -/
@@ -286,7 +286,7 @@ theorem inst_check (m : MachineV r e) {inv : Code (Ty.fn [Ty.machineCtx m.key m.
   refine ⟨rfl, htk, ?_⟩
   have hc1 : Holds M c1 := by
     have := (holds_ite _ _ _).1 hcj; simpa [hf, Val.toBool] using this
-  have hctx := adtCtor_rel (L := L) (M := M) (vs := [[m.key, m.state, r, .point .ms]]) ⟨0, by simp⟩ _ _ h1
+  have hctx := ctorOf_rel (L := L) (M := M) (vs := [[m.key, m.state, r, .point .ms]]) ⟨0, by simp⟩ _ _ h1
     (Ty.up _ m.key_data k0, Ty.up _ m.state_data e0, Ty.up _ m.records_data recs, tnow, ())
     ⟨_, _, rfl, htk ▸ hk, _, _, rfl, hte ▸ he, _, _, rfl, hrec, _, _, rfl, hnow, rfl⟩
   rw [← up_mctx m m.ctx_data] at hctx
@@ -590,7 +590,7 @@ theorem ctx_rel (m : MachineV r e) {key st records now ctxT : Term} {k : m.key.d
     (h : instCtxT L m key st records now = .ok ctxT) {cx : Code (Ty.machineCtx m.key m.state r)}
     (hcx : Code.ofTerm? _ ctxT = some cx) :
     Smt.Rel M L _ (Ty.up _ m.ctx_data (.inl (k, sv, recs, tnow, ()))) cx := by
-  have hctx := adtCtor_rel (L := L) (M := M) (vs := [[m.key, m.state, r, .point .ms]]) ⟨0, by simp⟩ _ _ h
+  have hctx := ctorOf_rel (L := L) (M := M) (vs := [[m.key, m.state, r, .point .ms]]) ⟨0, by simp⟩ _ _ h
     (Ty.up _ m.key_data k, Ty.up _ m.state_data sv, Ty.up _ m.records_data recs, tnow, ())
     ⟨_, _, rfl, hk, _, _, rfl, hs, _, _, rfl, hrec, _, _, rfl, hnow, rfl⟩
   rw [← up_mctx m m.ctx_data] at hctx
@@ -620,7 +620,7 @@ theorem tctx_rel (m : MachineV r e) {key st records ctxT : Term} {k : m.key.den0
     (h : timerCtxT L m key st records = .ok ctxT) {cx : Code (Ty.timerCtx m.key m.state r)}
     (hcx : Code.ofTerm? _ ctxT = some cx) :
     Smt.Rel M L _ (Ty.up _ m.tctx_data (.inl (k, sv, recs, ()))) cx := by
-  have hctx := adtCtor_rel (L := L) (M := M) (vs := [[m.key, m.state, r]]) ⟨0, by simp⟩ _ _ h
+  have hctx := ctorOf_rel (L := L) (M := M) (vs := [[m.key, m.state, r]]) ⟨0, by simp⟩ _ _ h
     (Ty.up _ m.key_data k, Ty.up _ m.state_data sv, Ty.up _ m.records_data recs, ())
     ⟨_, _, rfl, hk, _, _, rfl, hs, _, _, rfl, hrec, rfl⟩
   rw [← up_tctx m] at hctx

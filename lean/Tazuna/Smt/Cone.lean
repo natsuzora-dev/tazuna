@@ -14,7 +14,7 @@ open Tazuna.Ir
 /-- The declaration of the service's event type, where it is a custom type of the program's own. -/
 def eventDecl (v : ServiceV) : Option Nat :=
   match v.event with
-  | .adt i _ _ => if prelude.length ≤ i then some i else none
+  | .adt i _ _ => if UserDecl i then some i else none
   | _ => none
 
 section
@@ -159,7 +159,7 @@ end
 section
 variable {v : ServiceV} {shs : List (PendingShape v.event)} {n : Nat} {M : Model} {L : Layout} (T : List TypeDecl)
 
-theorem eventDecl_some {i : Nat} (h : eventDecl v = some i) : 15 ≤ i ∧ ∃ a vs, v.event = .adt i a vs := by
+theorem eventDecl_some {i : Nat} (h : eventDecl v = some i) : UserDecl i ∧ ∃ a vs, v.event = .adt i a vs := by
   unfold eventDecl at h
   split at h
   · rename_i j a vs he
@@ -292,9 +292,9 @@ theorem liveJ_apply (hv : v.Reach P E) {inp : SymInput v shs n} (s : State v) (e
     {a : Step.Acc v} (h : Step.applyEvents T { state := s } evs = .ok a) : inp.LiveJ P a := by
   intro i ns hi hns
   obtain ⟨hq, hc⟩ := evs_quiet hns
-  have hi15 := (eventDecl_some hi).1
-  exact ⟨Step.applyEvents_ok T hi15 hq hc evs (hok i ns hi hns) _ (Step.accOk_start false s) h,
-    Step.applyEvents_live T hi15 hq hc hv (fun k => ⟨List.elem_eq_true_of_mem, List.mem_of_elem_eq_true⟩) (fun _ h => h) evs
+  have hUser := (eventDecl_some hi).1
+  exact ⟨Step.applyEvents_ok T hUser hq hc evs (hok i ns hi hns) _ (Step.accOk_start false s) h,
+    Step.applyEvents_live T hUser hq hc hv (fun k => ⟨List.elem_eq_true_of_mem, List.mem_of_elem_eq_true⟩) (fun _ h => h) evs
       (hok i ns hi hns) _ (fun _ h => by cases h) h⟩
 
 theorem liveJ_clock (hv : v.Reach P E) {time : Term} {tm : Option (Fin v.machines.length × Term)} (s : State v) (t : Option (TimerRef v))
@@ -302,10 +302,10 @@ theorem liveJ_clock (hv : v.Reach P E) {time : Term} {tm : Option (Fin v.machine
     (h : Step.start { state := s' } effs = .ok a) : (SymInput.clock (shs := shs) (slots := n) time tm).LiveJ P a := by
   intro i ns hi hns
   obtain ⟨hq, hc⟩ := evs_quiet hns
-  have hi15 := (eventDecl_some hi).1
-  exact ⟨Step.start_ok _ effs (Step.accOk_start false s') (Step.fire_ok hi15 hq hc _ _ hf) (fun h => by cases h) h,
+  have hUser := (eventDecl_some hi).1
+  exact ⟨Step.start_ok _ effs (Step.accOk_start false s') (Step.fire_ok hUser hq hc _ _ hf) (fun h => by cases h) h,
     Step.start_queue _ _ h (fun _ h => by cases h)
-      (Step.fire_live hi15 hq hc hv (fun k => ⟨List.elem_eq_true_of_mem, List.mem_of_elem_eq_true⟩) (fun _ h => h) rfl _ _ hf)⟩
+      (Step.fire_live hUser hq hc hv (fun k => ⟨List.elem_eq_true_of_mem, List.mem_of_elem_eq_true⟩) (fun _ h => h) rfl _ _ hf)⟩
 
 theorem liveJ_command (hv : v.Reach P E) (k : Fin v.commands.length) {sc si : Term} (s : State v)
     (caller : (Ty.origin v.caller).den0) (input : (v.commands.get k).input.den0) {evs : List v.event.den0}
@@ -320,14 +320,14 @@ theorem liveJ_command (hv : v.Reach P E) (k : Fin v.commands.length) {sc si : Te
     have hq := quiet_facts hqb
     have hmem : v.commands.get k ∈ v.commands := List.get_mem _ _
     obtain ⟨hin, -, hΓ⟩ := hq.commands _ hmem
-    have h15 := (eventDecl_some hi).1
+    have hUser := (eventDecl_some hi).1
     simp only [List.get_eq_getElem] at hin
     have hf := Fun.ok_eval (okV := (· ∈ (v.commands.get k).decide.evs i ++ v.cascadeEvs i)) (eventDecl_some hi).1
       (v.commands.get k).decide (fun k hk => List.mem_append_left _ hk) (oks_free _ hΓ _)
     have hps : (Ty.tuple [Ty.ctx v.records (v.commands.get k).input v.caller]).isData = true := by
       have := (v.commands.get k).decide.ht; simp only [Ty.isData, Bool.and_eq_true] at this; exact this.1
     exact Step.result_events _ hps _ (hf _ (oks_free _ (by
-      simp [Ty.ctx, Ty.origin, Ty.mentionsL, Ty.mentions, Ty.mentionsLL, hin, hq.records, hq.caller]; omega) _)) hdec
+      simp [Ty.ctx, Ty.origin, Ty.mentionsL, Ty.mentions, Ty.mentionsLL, hin, hq.records, hq.caller]; have := hUser.ge; omega) _)) hdec
   · cases hns
 
 theorem liveJ_event (hv : v.Reach P E) (k : Fin v.subscribes.length) {sv : Term} (s : State v)
@@ -423,11 +423,11 @@ theorem coJ_event (hv : v.Reach P E) (k : Fin v.subscribes.length) {sv : Term} (
   case inr => cases he
   cases he
   obtain ⟨hq, -, -⟩ := cascEvs_some hcs
-  have hi15 := (eventDecl_some hi).1
+  have hUser := (eventDecl_some hi).1
   obtain ⟨casc, entry⟩ := c
   simp only at hcasc hentry
   subst hcasc hentry
-  refine Step.event_queueCo T hi15 hq hv (okV := (· ∈ (v.subscribes.get k).wrap.evs i ++ v.cascadeEvs i))
+  refine Step.event_queueCo T hUser hq hv (okV := (· ∈ (v.subscribes.get k).wrap.evs i ++ v.cascadeEvs i))
     (fun _ => ⟨List.elem_eq_true_of_mem, List.mem_of_elem_eq_true⟩)
     (fun m hm z hz => List.mem_map.2 ⟨z, by
       simp only [ServiceV.liveSites, List.mem_append, List.mem_flatMap]; exact .inl ⟨m, hm, hz⟩, rfl⟩) s _ ?_ h
@@ -437,7 +437,7 @@ theorem coJ_event (hv : v.Reach P E) (k : Fin v.subscribes.length) {sv : Term} (
   have hps : (Ty.tuple [(v.subscribes.get k).event]).isData = true := by
     have := (v.subscribes.get k).wrap.ht; simp only [Ty.isData, Bool.and_eq_true] at this; exact this.1
   erw [Fun.fn_app _ hps he, Ty.up_down]
-  exact Fun.ok_eval hi15 _ (fun k hk => List.mem_append_left _ hk) (oks_free _ hΓ _) _
+  exact Fun.ok_eval hUser _ (fun k hk => List.mem_append_left _ hk) (oks_free _ hΓ _) _
     (oks_free _ (by simp only [Ty.mentionsL, hevt]; rfl) _)
 
 /-- The cascade of a clock line starts with what its kind reads. -/
@@ -464,10 +464,10 @@ theorem coJ_pick (hv : v.Reach P E) {inp : SymInput v shs n} {a : Step.Acc v} (h
   obtain ⟨casc, entry⟩ := c
   simp only at hcasc
   subst hcasc
-  have hi15 := (eventDecl_some hi).1
-  exact Step.queueCo_pick T hi15 hq hv (okV := (· ∈ cs)) (fun _ => ⟨List.elem_eq_true_of_mem, List.mem_of_elem_eq_true⟩)
+  have hUser := (eventDecl_some hi).1
+  exact Step.queueCo_pick T hUser hq hv (okV := (· ∈ cs)) (fun _ => ⟨List.elem_eq_true_of_mem, List.mem_of_elem_eq_true⟩)
     hcas (fun z hz => List.mem_map.2 ⟨z, hz, rfl⟩) hac hj
-    (Step.effOk_of_answer hi15 hans (hqk _ (List.getElem_mem hj))) h
+    (Step.effOk_of_answer hUser hans (hqk _ (List.getElem_mem hj))) h
 
 /-- Two waiting effects at different places of a step in progress that keeps `Step.QueueCo` are answered at sites
 the kind relates. -/

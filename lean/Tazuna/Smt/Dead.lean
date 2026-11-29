@@ -129,9 +129,9 @@ theorem mayShow_sound {P : List AnySite} {g : GenTarget} {inp : SymInput v shs n
     have := v.apply.ht; simp only [Ty.isData, Ty.isDatas, Bool.and_eq_true] at this; exact this.1.2.1
   have noEvents : ∀ i, eventDecl v = some i → inp.evs P i = some [] → (step T v s x).events = [] := by
     intro i hi hns
-    obtain ⟨hi15, a, vs, hev⟩ := eventDecl_some hi
+    obtain ⟨hUser, a, vs, hev⟩ := eventDecl_some hi
     obtain ⟨hq, hcas, hent, -⟩ := evs_entry hns hx
-    have hst := Step.step_events T hi15 hq hcas s hs x hent
+    have hst := Step.step_events T hUser hq hcas s hs x hent
     cases he : (step T v s x).events with
     | nil => rfl
     | cons ev _ =>
@@ -148,10 +148,10 @@ theorem mayShow_sound {P : List AnySite} {g : GenTarget} {inp : SymInput v shs n
       · rename_i i hi
         split at hm
         · rename_i ns hns
-          obtain ⟨hi15, a, vs, hevt⟩ := eventDecl_some hi
+          obtain ⟨hUser, a, vs, hevt⟩ := eventDecl_some hi
           obtain ⟨hq, hcas, hent, -⟩ := evs_entry hns hx
           exact ok_variant T v.event hed ev ⟨a, vs, hevt⟩
-            ((Step.step_events T hi15 hq hcas s hs x hent).1 ev hev hed) hm hv
+            ((Step.step_events T hUser hq hcas s hs x hent).1 ev hev hed) hm hv
         · cases hm
       · cases hm
   | request e m =>
@@ -163,9 +163,9 @@ theorem mayShow_sound {P : List AnySite} {g : GenTarget} {inp : SymInput v shs n
     · split at hm
       · rename_i i hi
         have hns : inp.evs P i = some [] := by simpa using hm
-        obtain ⟨hi15, -, -, -⟩ := eventDecl_some hi
+        obtain ⟨hUser, -, -, -⟩ := eventDecl_some hi
         obtain ⟨hq, hcas, hent, hclk⟩ := evs_entry hns hx
-        have hout := (Step.step_events T hi15 hq hcas s hs x hent).2 (by rw [hclk, hcl])
+        have hout := (Step.step_events T hUser hq hcas s hs x hent).2 (by rw [hclk, hcl])
         rcases hout with hout | hout
         · rw [hout] at ho; cases ho
         · exact hout (noEvents i hi hns)

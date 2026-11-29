@@ -538,9 +538,12 @@ def shapes (v : ServiceV) : List (PendingShape v.event) :=
     if h : (Ty.tuple ks).isData = true then (requestShapes v sites).map fun r => { r with ks, sender := snd, hks := h }
     else []
 
+/-- The index of the type that codes pending requests: past any type table a program declares. -/
+def pendingDecl : Nat := 1000000
+
 /-- The type that codes a pending request of the shapes `shs`: one variant per shape, holding its fields. Its index
 names no type of the program; the variants tell it apart. -/
-def pendingEntry {e : Ty} (shs : List (PendingShape e)) : Ty := .adt 1000000 [] (shs.map PendingShape.fields)
+def pendingEntry {e : Ty} (shs : List (PendingShape e)) : Ty := .adt pendingDecl [] (shs.map PendingShape.fields)
 
 theorem pendingEntry_data {e : Ty} (shs : List (PendingShape e)) : (pendingEntry shs).isData = true := by
   induction shs with

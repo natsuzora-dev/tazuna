@@ -200,20 +200,20 @@ def encodeAdmit {i c : Ty} (accepts : Code (Ty.fn [i] Ty.rules)) (callers : List
   pure (⟨anyT eqs, rules⟩, c1)
 
 /-- The term of the origin `Outside(caller)`, from the caller's term. -/
-def outsideT {c : Ty} (caller : Term) : Except Refusal Term := adtCtor L 12 [c] [[c], []] 0 [caller]
+def outsideT {c : Ty} (caller : Term) : Except Refusal Term := ctorOf L (Ty.origin c) 0 [caller]
 
 /-- The term of the origin `Own`. -/
-def ownOriginT (c : Ty) : Except Refusal Term := adtCtor L 12 [c] [[c], []] 1 []
+def ownOriginT (c : Ty) : Except Refusal Term := ctorOf L (Ty.origin c) 1 []
 
 /-- The context a command's functions read, from the terms of the records, the input, the caller, the time and the
 fresh counter. -/
 def encodeCtx {r i c : Ty} (records now fresh caller input : Term) : Except Refusal (Code (Ty.ctx r i c)) := do
-  let ctx ← adtCtor L 5 [r, i, c] [[r, i, Ty.origin c, .point .ms, .dsl .fresh []]] 0 [records, input, caller, now, fresh]
+  let ctx ← ctorOf L (Ty.ctx r i c) 0 [records, input, caller, now, fresh]
   Code.ofDataE (Ty.ctx r i c) (Term.share ctx)
 
 /-- The context a query's `resolve` reads: a command's without the fresh counter, since a query makes no ids. -/
 def encodeQueryCtx {r i c : Ty} (records now caller input : Term) : Except Refusal (Code (Ty.queryCtx r i c)) := do
-  let ctx ← adtCtor L 10 [r, i, c] [[r, i, Ty.origin c, .point .ms]] 0 [records, input, caller, now]
+  let ctx ← ctorOf L (Ty.queryCtx r i c) 0 [records, input, caller, now]
   Code.ofDataE (Ty.queryCtx r i c) (Term.share ctx)
 
 end
@@ -400,7 +400,7 @@ theorem up_outside {c : Ty} (hc : c.isData = true) (h : (Ty.origin c).isData = t
 theorem outsideT_rel {c : Ty} (hc : c.isData = true) (h : (Ty.origin c).isData = true) {x : c.den0} {sc t : Term}
     (hsc : RelV L c (Ty.up _ hc x) (sc.denote M)) (ht : outsideT L (c := c) sc = .ok t) :
     RelV L (Ty.origin c) (Ty.up _ h (Step.outside x)) (t.denote M) := by
-  have hr := adtCtor_rel (L := L) (M := M) (vs := [[c], []]) ⟨0, by simp⟩ _ _ ht (Ty.up c hc x, ())
+  have hr := ctorOf_rel (L := L) (M := M) (vs := [[c], []]) ⟨0, by simp⟩ _ _ ht (Ty.up c hc x, ())
     ⟨_, _, rfl, hsc, rfl⟩
   rw [up_outside hc h]; exact hr
 
@@ -414,7 +414,7 @@ theorem up_own {c : Ty} (h : (Ty.origin c).isData = true) :
 /-- The origin term of an own effect denotes `Own`. -/
 theorem ownOriginT_rel {c : Ty} (h : (Ty.origin c).isData = true) {t : Term} (ht : ownOriginT L c = .ok t) :
     RelV L (Ty.origin c) (Ty.up _ h (Step.own (c := c))) (t.denote M) := by
-  have hr := adtCtor_rel (L := L) (M := M) (vs := [[c], []]) ⟨1, by simp⟩ _ _ ht () rfl
+  have hr := ctorOf_rel (L := L) (M := M) (vs := [[c], []]) ⟨1, by simp⟩ _ _ ht () rfl
   rw [up_own h]; exact hr
 
 theorem rels1 {a : Ty} (ha : a.isData = true) (h : (Ty.tuple [a]).isData = true) {x : a.den0} {cx : Code a}
@@ -456,7 +456,7 @@ theorem commandCtx_rel {v : ServiceV} {i : Ty} (hr : v.records.isData = true) (h
     {cx : Code (Ty.ctx v.records i v.caller)} (henc : encodeCtx L records now fresh sc si = .ok cx) :
     Smt.Rel M L _ (Ty.up _ hctx (Step.ctx s s.records caller input)) cx := by
   obtain ⟨ctx, h6, h7⟩ := bind_ok.1 henc
-  have hctxT := adtCtor_rel (L := L) (M := M) (vs := [[v.records, i, Ty.origin v.caller, .point .ms, .dsl .fresh []]])
+  have hctxT := ctorOf_rel (L := L) (M := M) (vs := [[v.records, i, Ty.origin v.caller, .point .ms, .dsl .fresh []]])
     ⟨0, by simp⟩ _ _ h6
     (Ty.up _ hr s.records, Ty.up _ hi input, Ty.up _ hc caller, s.now, s.fresh, ())
     ⟨_, _, rfl, hrec, _, _, rfl, hsi, _, _, rfl, hsc, _, _, rfl, hnow, _, _, rfl,
@@ -473,7 +473,7 @@ theorem queryCtx_rel {v : ServiceV} {i : Ty} (hr : v.records.isData = true) (hi 
     {cx : Code (Ty.queryCtx v.records i v.caller)} (henc : encodeQueryCtx L records now sc si = .ok cx) :
     Smt.Rel M L _ (Ty.up _ hctx (Step.queryCtx s s.records caller input)) cx := by
   obtain ⟨ctx, h6, h7⟩ := bind_ok.1 henc
-  have hctxT := adtCtor_rel (L := L) (M := M) (vs := [[v.records, i, Ty.origin v.caller, .point .ms]])
+  have hctxT := ctorOf_rel (L := L) (M := M) (vs := [[v.records, i, Ty.origin v.caller, .point .ms]])
     ⟨0, by simp⟩ _ _ h6
     (Ty.up _ hr s.records, Ty.up _ hi input, Ty.up _ hc caller, s.now, ())
     ⟨_, _, rfl, hrec, _, _, rfl, hsi, _, _, rfl, hsc, _, _, rfl, hnow, rfl⟩

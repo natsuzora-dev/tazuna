@@ -465,6 +465,11 @@ def adtCtor (i : Nat) (args : List Ty) (vs : List (List Ty)) (k : Nat) (fs : Lis
     | some (d, _) => .ok (.ctor d k fs)
     | none => .error (lacks (.adt (i + 1) args vs))
 
+/-- Constructor `k` of the custom type `t` at the fields `fs`, with its index and variants read off `t`. -/
+def ctorOf : Ty → Nat → List Term → Except Refusal Term
+  | .adt i args vs, k, fs => adtCtor L i args vs k fs
+  | t, _, _ => .error (lacks t)
+
 /-- Whether `x` is constructor `k` of ADT `i`, and its fields' terms. -/
 def adtView (i : Nat) (args : List Ty) (vs : List (List Ty)) (k : Fin vs.length) (x : Term) :
     Except Refusal (Term × List Term) :=
@@ -788,10 +793,10 @@ def pickCode (lt : Term → Term → Term) (a : Ty) (b : Term) (f : Codes [a] �
   let ks := R.map fun r => Term.share r.1
   let ws := ks.map fun k => Term.share (.eq (countT S (ks.map fun k' => .not (lt k k'))) (.int 1))
   let dv ← defaultE L a
-  let found ← adtCtor L 2 [a, Ty.pickError] [[a], [Ty.pickError]] 0
+  let found ← ctorOf L (Ty.result a Ty.pickError) 0
     [pickT dv (List.zipWith (fun sl w => (sl.1, w, sl.2[0])) S ws)]
-  let tie ← adtCtor L 2 [a, Ty.pickError] [[a], [Ty.pickError]] 1 [← adtCtor L 4 [] [[], []] 1 []]
-  let empty ← adtCtor L 2 [a, Ty.pickError] [[a], [Ty.pickError]] 1 [← adtCtor L 4 [] [[], []] 0 []]
+  let tie ← ctorOf L (Ty.result a Ty.pickError) 1 [← ctorOf L Ty.pickError 1 []]
+  let empty ← ctorOf L (Ty.result a Ty.pickError) 1 [← ctorOf L Ty.pickError 0 []]
   pure (.ite (anySlotT S ws) found (.ite (anySlotT S (S.map fun _ => tt)) tie empty), guardsT S (R.map (·.2)))
 
 -- No `ensures` site means no captured values: the empty list is the meaning, not a fallback.
@@ -833,7 +838,7 @@ def primCode (p : Prim) (args : List Ty) (h : p.ok args = true) : Except Refusal
     let r ← Code.termE _ rej
     let a := (Ty.param 0).inst args
     let e := (Ty.param 1).inst args
-    let err ← adtCtor L 2 [a, e] [[a], [e]] 1 [r]
+    let err ← ctorOf L (Ty.result a e) 1 [r]
     pure (.ite holds v err, .ite holds c tt)
   | .bagSize, args, _ => .ok fun (b, ()) => do
     let (d, n, dt) ← collD L (.bag ((Ty.param 0).inst args)) [(Ty.param 0).inst args]
@@ -964,7 +969,7 @@ def primCode (p : Prim) (args : List Ty) (h : p.ok args = true) : Except Refusal
     let v := (Ty.param 1).inst args
     let kt ← Code.termE _ key
     let (hit, found) ← lookupCode L ((Ty.param 0).inst args) v t kt
-    pure (.ite hit (← adtCtor L 3 [v] [[v], []] 0 [found]) (← adtCtor L 3 [v] [[v], []] 1 []), tt)
+    pure (.ite hit (← ctorOf L (Ty.option v) 0 [found]) (← ctorOf L (Ty.option v) 1 []), tt)
   | .tableLookup, args, _ => .ok fun (t, key, rej, next, ()) => do
     let kt ← Code.termE _ key
     let (hit, found) ← lookupCode L ((Ty.param 0).inst args) ((Ty.param 1).inst args) t kt
@@ -973,7 +978,7 @@ def primCode (p : Prim) (args : List Ty) (h : p.ok args = true) : Except Refusal
     let rt ← Code.termE _ rej
     let a := (Ty.param 2).inst args
     let e := (Ty.param 3).inst args
-    pure (.ite hit r (← adtCtor L 2 [a, e] [[a], [e]] 1 [rt]), .ite hit c tt)
+    pure (.ite hit r (← ctorOf L (Ty.result a e) 1 [rt]), .ite hit c tt)
   | .fresh, _, _ => .ok fun (step, index, ()) => do
     let (d, _) ← L.findE .id
     pure (.ctor d 0 [step, index], tt)

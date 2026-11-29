@@ -278,8 +278,9 @@ theorem ok_insert {k v : Ty} (key : k.den) (val : v.den) (t : (Ty.table k v).den
 
 /-- Every built-in keeps `Ok`: it builds only the prelude's types and requests, and what else it returns its arguments
 hold. -/
-theorem Prim.den_ok (hi : 15 ≤ i) (p : Prim) (args : List Ty) (h : p.ok args = true) :
+theorem Prim.den_ok (hi : UserDecl i) (p : Prim) (args : List Ty) (h : p.ok args = true) :
     Ok i okV (p.ty.inst args) (p.den args h) := by
+  have hi := hi.ge
   have hne : ∀ j, j < 15 → ∀ (Q : Prop), j = i → Q := fun j hj Q e => absurd e (by omega)
   cases p
   all_goals simp only [Prim.ty, Prim.sig, List.map, Ty.inst, Ty.insts, Ty.instss, Ty.bool]
@@ -392,13 +393,13 @@ theorem requestPrim_ok {Γ ps : List Ty} {r : Ty} (f : Expr G Γ (.fn ps r)) (hf
 
 end
 
-theorem BinOp.free {i : Nat} (hi : 15 ≤ i) {a b c : Ty} : BinOp a b c → c.mentions i = false
+theorem BinOp.free {i : Nat} (hi : UserDecl i) {a b c : Ty} : BinOp a b c → c.mentions i = false
   | .add | .sub | .mul | .div | .mod | .concat => rfl
   | .lt | .le | .gt | .ge | .and | .or | .eq _ | .ne _ => by
-    simp [Ty.bool, Ty.mentions, Ty.mentionsL, Ty.mentionsLL]; omega
+    simp [Ty.bool, Ty.mentions, Ty.mentionsL, Ty.mentionsLL]; (have := hi.ge; omega)
 
 section
-variable {i : Nat} {okV : Nat → Prop} (hi : 15 ≤ i) {G : List Ty} (D : Defs G)
+variable {i : Nat} {okV : Nat → Prop} (hi : UserDecl i) {G : List Ty} (D : Defs G)
   (hg : ∀ {t : Ty} (v : Var G t), (∀ k ∈ D.evsAt i v.idx, okV k) → Ok i okV t (v.get D.eval))
 include hi hg
 set_option linter.unusedSectionVars false
@@ -441,7 +442,7 @@ theorem Expr.ok {Γ : List Ty} {t : Ty} : (e : Expr G Γ t) → (∀ k ∈ e.evs
   | .list items, hs, ρ, hρ => Items.ok items hs ρ hρ
   | .tuple es, hs, ρ, hρ => Exprs.ok es hs ρ hρ
   | .bin op _ _, _, _, _ => ok_free _ (op.free hi) _
-  | .not _, _, _, _ => ok_free _ (by simp [Ty.bool, Ty.mentions, Ty.mentionsL, Ty.mentionsLL]; omega) _
+  | .not _, _, _, _ => ok_free _ (by simp [Ty.bool, Ty.mentions, Ty.mentionsL, Ty.mentionsLL]; (have := hi.ge; omega)) _
   | .neg _, _, _, _ => trivial
   | .prim p args h, _, _, _ => Prim.den_ok hi p args h
   | .close site env hΓ ht body, hs, ρ, hρ => by
@@ -493,19 +494,19 @@ end
 end
 
 /-- Every global is `Ok` when every constructor of the declaration its body can build is allowed. -/
-theorem Defs.ok {i : Nat} {okV : Nat → Prop} (hi : 15 ≤ i) : {G : List Ty} → (D : Defs G) → {t : Ty} →
+theorem Defs.ok {i : Nat} {okV : Nat → Prop} (hi : UserDecl i) : {G : List Ty} → (D : Defs G) → {t : Ty} →
     (v : Var G t) → (∀ k ∈ D.evsAt i v.idx, okV k) → Ok i okV t (v.get D.eval)
   | _ :: _, .snoc defs _ body, _, .here, hu => Expr.ok hi defs (fun v h => Defs.ok hi defs v h) body hu () trivial
   | _ :: _, .snoc defs _ _, _, .there v, hu => Defs.ok hi defs v hu
 
 /-- A kept function is `Ok` when every constructor of the declaration it can build is allowed and the values it
 captured are `Ok`. -/
-theorem Fun.ok_eval {i : Nat} {okV : Nat → Prop} (hi : 15 ≤ i) {t : Ty} (f : Fun t) (hf : ∀ k ∈ f.evs i, okV k)
+theorem Fun.ok_eval {i : Nat} {okV : Nat → Prop} (hi : UserDecl i) {t : Ty} (f : Fun t) (hf : ∀ k ∈ f.evs i, okV k)
     (henv : Oks i okV f.Γ (Ty.up _ f.hΓ f.env)) : Ok i okV t f.eval :=
   Expr.ok hi f.defs (Defs.ok hi f.defs) f.body hf _ henv
 
 /-- So is a kept function that returns effects. -/
-theorem EffectFun.ok_eval {i : Nat} {okV : Nat → Prop} (hi : 15 ≤ i) {ps : List Ty} {r : Ty} (f : EffectFun ps r)
+theorem EffectFun.ok_eval {i : Nat} {okV : Nat → Prop} (hi : UserDecl i) {ps : List Ty} {r : Ty} (f : EffectFun ps r)
     (hf : ∀ k ∈ f.evs i, okV k) (henv : Oks i okV f.Γ (Ty.up _ f.hΓ f.env)) : Ok i okV (.fn ps r) f.eval :=
   Expr.ok hi f.defs (Defs.ok hi f.defs) f.body hf _ henv
 
@@ -710,7 +711,7 @@ theorem start_ok {b : Bool} (a : Acc v) (effs : List (Sender × EffectV v.event)
         · simp only [List.mem_singleton] at ho; subst ho; exact hx
 
 section
-variable (hi : 15 ≤ i) (hq : Quiet i v) (hc : ∀ k ∈ v.cascadeEvs i, okV k)
+variable (hi : UserDecl i) (hq : Quiet i v) (hc : ∀ k ∈ v.cascadeEvs i, okV k)
 include hi hq hc
 
 theorem enter_ok {m : MachineV v.records v.event} (hm : m ∈ v.machines) (records : v.records.den0) (now : Int)
@@ -723,7 +724,7 @@ theorem enter_ok {m : MachineV v.records v.event} (hm : m ∈ v.machines) (recor
     simp only [ServiceV.cascadeEvs, List.mem_append, List.mem_flatMap]
     exact .inl (.inl ⟨m, hm, hk'⟩))) (oks_free _ hΓ _)
   have hy := hf (Ty.up _ m.effect.hps (.inl (key, st, records, now, ()), ())) (oks_free _ (by
-    simp [Ty.machineCtx, Ty.mentionsL, Ty.mentions, Ty.mentionsLL, hk, hs, hq.records]; omega) _)
+    simp [Ty.machineCtx, Ty.mentionsL, Ty.mentions, Ty.mentionsLL, hk, hs, hq.records]; (have := hi.ge; omega)) _)
   exact toOption_ok _ hy heff
 
 theorem reaction_ok {x : ReactionV v.records v.event} (hx : x ∈ v.reactions) (ev : v.event.den0)
@@ -733,7 +734,7 @@ theorem reaction_ok {x : ReactionV v.records v.event} (hx : x ∈ v.reactions) (
     simp only [ServiceV.cascadeEvs, List.mem_append, List.mem_flatMap]
     exact .inl (.inr ⟨x, hx, hk'⟩))) (oks_free _ (hq.reactions x hx) _)
   refine hf _ (oks_up_cons _ _ _ (fun _ => ok_free _ (by
-    simp [Ty.reactionCtx, Ty.mentionsL, Ty.mentions, Ty.mentionsLL, hq.records]; omega) _)
+    simp [Ty.reactionCtx, Ty.mentionsL, Ty.mentions, Ty.mentionsLL, hq.records]; (have := hi.ge; omega)) _)
     (fun _ => oks_up_cons _ _ _ hev (fun _ => trivial)))
 
 theorem react_ok (s : State v) (ev : v.event.den0)
@@ -818,7 +819,7 @@ theorem execCommand_ok {b : Bool} (a : Acc v) (ha : AccOk i okV b a) (x : Comman
         · cases h
           rcases ha' with h | ⟨_, h⟩ <;> cases h
           refine applyEvents_ok T hi hq hc evs (result_events x.decide hps _ (hf _ (oks_free _ (by
-            simp [Ty.ctx, Ty.origin, Ty.mentionsL, Ty.mentions, Ty.mentionsLL, hin, hq.records, hq.caller]; omega) _))
+            simp [Ty.ctx, Ty.origin, Ty.mentionsL, Ty.mentions, Ty.mentionsLL, hin, hq.records, hq.caller]; (have := hi.ge; omega)) _))
             hdec) _ ha1 h2
     · cases h; rcases ha' with h | ⟨_, h⟩ <;> cases h; exact ha1
 
@@ -863,7 +864,7 @@ theorem runCommand_notOwn (a : Acc v) (x : CommandV v.records v.event v.caller) 
   cases h
 
 section
-variable (hi : 15 ≤ i) (hq : Quiet i v) (hc : ∀ k ∈ v.cascadeEvs i, okV k)
+variable (hi : UserDecl i) (hq : Quiet i v) (hc : ∀ k ∈ v.cascadeEvs i, okV k)
 include hi hq hc
 
 theorem runOwn_ok {b : Bool} (a : Acc v) (ha : AccOk i okV b a) (eff : OwnEffectV v.event)
@@ -974,7 +975,7 @@ theorem any_outside {c : Ty} (callers : List (Ty.origin c).den0) (h : callers.an
 /-- The cone of influence of a step's events: where no value it starts from can hold an event and the functions it
 runs build only allowed constructors, every event it applies is allowed, and an out line goes out only after an
 event unless the input is a clock line. -/
-theorem step_events (hi : 15 ≤ i) (hq : Quiet i v) (hc : ∀ k ∈ v.cascadeEvs i, okV k) {P : List AnySite}
+theorem step_events (hi : UserDecl i) (hq : Quiet i v) (hc : ∀ k ∈ v.cascadeEvs i, okV k) {P : List AnySite}
     (s : State v) (hs : Inv P s) (x : Input v) (hx : EntryOk P i okV x) :
     (∀ ev ∈ (step T v s x).events, ∀ h : v.event.isData = true, Ok i okV v.event (Ty.up _ h ev)) ∧
       (x.isClock = false → (step T v s x).out = [] ∨ (step T v s x).events ≠ []) := by
@@ -1197,7 +1198,7 @@ theorem Pats.live_of_match (hok : ∀ k, okV k → ok k = true) {ts : List Ty} {
     exact ⟨Pat.live_of_match hok p x ha h.1, Pats.live_of_match hok ps xs hb h.2⟩
 end
 
-variable {G : List Ty} {D : Defs G} (hi : 15 ≤ i) (hok : ∀ k, ok k = true → okV k)
+variable {G : List Ty} {D : Defs G} (hi : UserDecl i) (hok : ∀ k, ok k = true → okV k)
 include hi hok
 
 set_option linter.unusedSectionVars false
@@ -1279,7 +1280,7 @@ section
 variable {i : Nat} {okV : Nat → Prop} {ok : Nat → Bool}
   {P : List AnySite} {E : List AnyEffectSite} {G : List Ty} {D : Defs G}
   (hg : ∀ {t : Ty} (v : Var G t), (∀ s ∈ D.usesAt sitesC v.idx, s ∈ P) → Reach P E t (v.get D.eval))
-  (hDE : ∀ s ∈ D.effectSites, s ∈ E) (hi : 15 ≤ i) (hok : ∀ k, okV k ↔ ok k = true)
+  (hDE : ∀ s ∈ D.effectSites, s ∈ E) (hi : UserDecl i) (hok : ∀ k, okV k ↔ ok k = true)
 include hg hDE hi hok
 
 set_option linter.unusedSectionVars false
@@ -1364,7 +1365,7 @@ end
 
 /-- What a function that returns effects returns for allowed arguments reaches only the sites it writes for them
 (`EffectFun.liveUses`), where the values it captured cannot hold a value of the declaration `i`. -/
-theorem EffectFun.reach_live {i : Nat} {okV : Nat → Prop} {ok : Nat → Bool} (hi : 15 ≤ i)
+theorem EffectFun.reach_live {i : Nat} {okV : Nat → Prop} {ok : Nat → Bool} (hi : UserDecl i)
     (hok : ∀ k, okV k ↔ ok k = true) {P P' : List AnySite} {E : List AnyEffectSite} {ps : List Ty} {r : Ty}
     (f : EffectFun ps r) (hf : f.Reach P E) (hP' : ∀ s ∈ f.liveUses i ok, s ∈ P')
     (hΓ : (Ty.tuple f.Γ).mentions i = false) (xs : (Ty.tuple ps).den0) (hxs : Oks i okV ps (Ty.up _ f.hps xs)) :
@@ -1403,7 +1404,7 @@ theorem EffectFun.reach_live {i : Nat} {okV : Nat → Prop} {ok : Nat → Bool} 
 /-- The declaration of a custom type of the program's own whose variants hold no value of it, and the variant a value
 of it is. -/
 def stateIndex : (t : Ty) → t.den0 → Option (Nat × Nat)
-  | .adt j _ vs, x => if prelude.length ≤ j && !Ty.mentionsLL j vs then some (j, altIndex vs x) else none
+  | .adt j _ vs, x => if decide (UserDecl j) && !Ty.mentionsLL j vs then some (j, altIndex vs x) else none
   | _, _ => none
 
 /-- For a machine whose state is such a type `j` (`stateIndex`): `j` and the states a step without a clock line can
@@ -1423,7 +1424,7 @@ def MachineV.liveSites {r e : Ty} (m : MachineV r e) (clock : Bool) : List AnySi
   | _, _ => m.effect.usedSites
 
 theorem stateIndex_some : {t : Ty} → {x : t.den0} → {j k : Nat} → stateIndex t x = some (j, k) →
-    15 ≤ j ∧ ∀ (okV : Nat → Prop), okV k → ∀ h : t.isData = true, Ok j okV t (Ty.up t h x)
+    UserDecl j ∧ ∀ (okV : Nat → Prop), okV k → ∀ h : t.isData = true, Ok j okV t (Ty.up t h x)
   | .adt j' a vs, x, j, k, hs => by
     simp only [stateIndex] at hs
     split at hs
@@ -1439,7 +1440,7 @@ theorem stateIndex_some : {t : Ty} → {x : t.den0} → {j k : Nat} → stateInd
   | .fn .., _, _, _, hs | .dsl .., _, _, _, hs => by cases hs
 
 theorem MachineV.enters_some {r e : Ty} {m : MachineV r e} {j : Nat} {ns : List Nat} (h : m.enters = some (j, ns)) :
-    15 ≤ j ∧ (∀ hs : m.state.isData = true, Ok j (· ∈ ns) m.state (Ty.up _ hs m.initial)) ∧
+    UserDecl j ∧ (∀ hs : m.state.isData = true, Ok j (· ∈ ns) m.state (Ty.up _ hs m.initial)) ∧
       m.key.mentions j = false ∧ r.mentions j = false ∧ (Ty.tuple m.effect.Γ).mentions j = false ∧
       m.on.body.pureFn j (fun n => ns.contains n) m.on.defs = true := by
   unfold MachineV.enters at h
@@ -1451,20 +1452,20 @@ theorem MachineV.enters_some {r e : Ty} {m : MachineV r e} {j : Nat} {ns : List 
     obtain ⟨rfl, rfl⟩ := h
     simp only [Bool.and_eq_true, Bool.not_eq_true'] at hc
     obtain ⟨⟨⟨hk, hr⟩, hΓ⟩, hp⟩ := hc
-    obtain ⟨h15, hok⟩ := stateIndex_some hs
-    exact ⟨h15, hok _ (List.mem_cons_self ..), hk, hr, hΓ, hp⟩
+    obtain ⟨hUser, hok⟩ := stateIndex_some hs
+    exact ⟨hUser, hok _ (List.mem_cons_self ..), hk, hr, hΓ, hp⟩
   · cases h
 
 /-- A state `on` enters is one `MachineV.enters` lists. -/
 theorem MachineV.on_enters {r e : Ty} {m : MachineV r e} {j : Nat} {ns : List Nat} (hm : m.enters = some (j, ns))
     (xs : (Ty.tuple [Ty.machineCtx m.key m.state r, e]).den0) {s : m.state.den0}
     (h : m.on.fn xs = .inr (.inl (s, ()))) (hs : m.state.isData = true) : Ok j (· ∈ ns) m.state (Ty.up _ hs s) := by
-  obtain ⟨h15, -, -, -, -, hp⟩ := MachineV.enters_some hm
+  obtain ⟨hUser, -, -, -, -, hp⟩ := MachineV.enters_some hm
   have hps : (Ty.tuple [Ty.machineCtx m.key m.state r, e]).isData = true := by
     have := m.on.ht; simp only [Ty.isData, Bool.and_eq_true] at this; exact this.1
   have hr : (Ty.next m.state).isData = true := by
     have := m.on.ht; simp only [Ty.isData, Bool.and_eq_true] at this; exact this.2
-  have hok := Expr.ok_pureFn (okV := (· ∈ ns)) h15 (fun k hk => List.mem_of_elem_eq_true hk) m.on.body hp
+  have hok := Expr.ok_pureFn (okV := (· ∈ ns)) hUser (fun k hk => List.mem_of_elem_eq_true hk) m.on.body hp
     (Ty.up _ m.on.hΓ m.on.env) (Ty.up _ hps xs)
   have hy : m.on.eval (Ty.up _ hps xs) = Ty.up _ hr (.inr (.inl (s, ()))) := by
     rw [← h, Fun.fn_app m.on hps hr, Ty.up_down]
@@ -1483,14 +1484,14 @@ theorem MachineV.reach_live_effectAt {r e : Ty} (m : MachineV r e) {P P' : List 
     (hP' : ∀ s ∈ m.effect.liveUses j (fun n => ns.contains n), s ∈ P') (key : m.key.den0) (st : m.state.den0)
     (records : r.den0) (now : Int) (hst : ∀ h : m.state.isData = true, Ok j (· ∈ ns) m.state (Ty.up _ h st)) :
     ∀ eff ∈ m.effectAt key st records now, eff.Reach P' := by
-  obtain ⟨h15, -, hk, hr, hΓ, -⟩ := MachineV.enters_some he
-  have hx := EffectFun.reach_live h15 (fun k => ⟨List.elem_eq_true_of_mem, List.mem_of_elem_eq_true⟩) m.effect hm
+  obtain ⟨hUser, -, hk, hr, hΓ, -⟩ := MachineV.enters_some he
+  have hx := EffectFun.reach_live hUser (fun k => ⟨List.elem_eq_true_of_mem, List.mem_of_elem_eq_true⟩) m.effect hm
     hP' hΓ (.inl (key, st, records, now, ()), ()) (by
       refine oks_up_cons _ _ _ (fun hc => ?_) (fun _ => trivial)
       have hfs : (Ty.tuple [m.key, m.state, r, .point .ms]).isData = true := by
         simp_all [Ty.machineCtx, Ty.isData, Ty.isDatass, Ty.isDatas]
       erw [Ty.up_inl 8 _ _ [] hc hfs]
-      refine ⟨fun h8 => absurd h8 (by omega), ?_⟩
+      refine ⟨fun h8 => absurd h8 (by (have := hUser.ge; omega)), ?_⟩
       exact oks_up_cons _ _ _ (fun _ => ok_free _ hk _) (fun _ => oks_up_cons _ _ _ hst (fun _ =>
         oks_up_cons _ _ _ (fun _ => ok_free _ hr _) (fun _ => oks_up_cons _ _ _ (fun _ => trivial) (fun _ => trivial)))))
   intro eff heff
@@ -1512,7 +1513,7 @@ variable (T : List TypeDecl) {v : ServiceV} {i : Nat} {okV : Nat → Prop} {ok :
   {P : List AnySite} {E : List AnyEffectSite}
 
 section
-variable (hi : 15 ≤ i) (hq : Quiet i v) (hc : ∀ k ∈ v.cascadeEvs i, okV k) (hv : v.Reach P E)
+variable (hi : UserDecl i) (hq : Quiet i v) (hc : ∀ k ∈ v.cascadeEvs i, okV k) (hv : v.Reach P E)
   (hok : ∀ k, okV k ↔ ok k = true) {clock : Bool} {P' : List AnySite} (hP' : ∀ s ∈ v.liveSites i ok clock, s ∈ P')
 include hi hq hc hv hok hP'
 
@@ -1561,7 +1562,7 @@ theorem react_live (s : State v) (ev : v.event.den0)
     have hr := EffectFun.reach_live hi hok y.react (hv.reactions y hy) (fun s hs => hP' s (by
       simp only [ServiceV.liveSites, List.mem_append, List.mem_flatMap]; exact .inr ⟨y, hy, hs⟩))
       (hq.reactions y hy) (.inl (records, s.now, ()), ev, ()) (oks_up_cons _ _ _ (fun _ => ok_free _ (by
-        simp [Ty.reactionCtx, Ty.mentionsL, Ty.mentions, Ty.mentionsLL, hq.records]; omega) _)
+        simp [Ty.reactionCtx, Ty.mentionsL, Ty.mentions, Ty.mentionsLL, hq.records]; (have := hi.ge; omega)) _)
         (fun _ => oks_up_cons _ _ _ hev (fun _ => trivial)))
     exact hr eff heff
 
@@ -1602,7 +1603,7 @@ theorem execCommand_live (a : Acc v) (hqa : QueueOk P' a)
         · cases h
           rcases ha' with h | ⟨_, h⟩ <;> cases h
           exact applyEvents_live T hi hq hc hv hok hP' evs (result_events x.decide hps _ (hf _ (oks_free _ (by
-            simp [Ty.ctx, Ty.origin, Ty.mentionsL, Ty.mentions, Ty.mentionsLL, hin, hq.records, hq.caller]; omega) _))
+            simp [Ty.ctx, Ty.origin, Ty.mentionsL, Ty.mentions, Ty.mentionsLL, hin, hq.records, hq.caller]; (have := hi.ge; omega)) _))
             hdec) { a with state := { a.state with fresh := a.state.fresh + 1 } } hqa h2
     · cases h; rcases ha' with h | ⟨_, h⟩ <;> cases h; exact hqa
 

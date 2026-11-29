@@ -376,6 +376,10 @@ theorem adtCtor_sound {i : Nat} {a : List Ty} {vs : List (List Ty)} (ha : Avail 
       | false => exact hg
       | true => have := (ha (lacks_gap hg)).2; simp [h] at this
 
+theorem ctorOf_sound {i : Nat} {a : List Ty} {vs : List (List Ty)} (ha : Avail L (.adt i a vs)) (k : Nat)
+    (fs : List Term) : Sound (fun _ => True) (ctorOf L (.adt i a vs) k fs) :=
+  adtCtor_sound ha k fs
+
 theorem adtView_sound (hL : SortedLayout L) {i : Nat} {a : List Ty} {vs : List (List Ty)} (ha : Avail L (.adt i a vs))
     (k : Fin vs.length) (x : Term) : Sound (fun _ => Got L (.adt i a vs)) (adtView L i a vs k x) := by
   unfold adtView; split

@@ -85,7 +85,7 @@ theorem keyable {P : List AnySite} {E : List AnyEffectSite} {T : List TypeDecl} 
   simp only [ServiceV.stateTys, Bool.and_eq_true] at hty
   have hemb : Ty.embeddabless ((shapes v).map PendingShape.fields) = true := by
     have := hty.1.1.2.1
-    simpa [pendingEntry, Ty.embeddable] using this
+    simpa [pendingEntry, pendingDecl, Ty.embeddable] using this
   obtain ⟨x, hx⟩ := hs.shaped p hp
   obtain ⟨sh, hsh, fx, e⟩ := Smt.pendingOf_mem (shapes v) p.id x
   rw [hx] at e

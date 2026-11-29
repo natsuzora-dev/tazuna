@@ -299,7 +299,7 @@ def DeclaredV.same (a b : DeclaredV) : Bool :=
 
 /-- What a rejection may be: a custom type of the spec's own, Nil, or Never for a command that never rejects. -/
 def Ty.rejectable : Ty → Bool
-  | .adt i _ _ => i == 1 || i == 11 || prelude.length ≤ i
+  | .adt i _ _ => i == PreludeTy.nil.index || i == PreludeTy.never.index || decide (UserDecl i)
   | _ => false
 
 mutual

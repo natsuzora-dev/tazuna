@@ -48,9 +48,9 @@ def encodeOwnCommand (v : ServiceV) (shs : List (PendingShape v.event)) (senv : 
   let (a, c1) ← encodeAdmit (c := Ty.origin v.caller) L cc.accepts callers caller input
   let cx ← encodeCtx L records now fresh caller input
   let (dc, cd) ← encodeDecide L T v shs senv x cc apply cx now records xs n q
-  let nil ← adtCtor L 1 [] [[]] 0 []
-  let okNil ← adtCtor L 2 [Ty.nil, x.rejection] [[Ty.nil], [x.rejection]] 0 [nil]
-  let err ← adtCtor L 2 [Ty.nil, x.rejection] [[Ty.nil], [x.rejection]] 1 [dc.rejection]
+  let nil ← ctorOf L Ty.nil 0 []
+  let okNil ← ctorOf L (Ty.result Ty.nil x.rejection) 0 [nil]
+  let err ← ctorOf L (Ty.result Ty.nil x.rejection) 1 [dc.rejection]
   let ac ← Code.ofDataE (Ty.result Ty.nil x.rejection) (Term.share (.ite dc.ok okNil err))
   let (oa, c5) ← site.code L σ
   let (evs, c6) ← oa (ac, ())
@@ -251,14 +251,14 @@ theorem ownCommand_encode {P : List AnySite} {E : List AnyEffectSite} (chk : Che
       exact loop_acc (T := T) chk hshs hshp happ hca senv a2 hnw hS2 hh2 hr hm hn2 hq2 hf h23 hc7
   have hacR : ∀ j, RelV L x.rejection (Ty.up _ x.data.rejection j) (dc.rejection.denote M) →
       dc.ok.denote M = .bool false → Smt.Rel M L _ (Ty.up _ hrn (.inr (.inl (j, ())))) ac := fun j hrj hokf => by
-    have herr := adtCtor_rel (L := L) (M := M) (vs := [[Ty.nil], [x.rejection]]) ⟨1, by simp⟩ _ _ h18
+    have herr := ctorOf_rel (L := L) (M := M) (vs := [[Ty.nil], [x.rejection]]) ⟨1, by simp⟩ _ _ h18
       (Ty.up _ x.data.rejection j, ()) ⟨_, _, rfl, hrj, rfl⟩
     rw [← up_err hrn x.data.rejection j] at herr
     exact (rel_ofTerm (need_ok.1 h19) _).2 (by simp only [Term.denote_share, Term.denote, hokf, toBool_bool]; exact herr)
   have hacA : dc.ok.denote M = .bool true → Smt.Rel M L _ (Ty.up _ hrn Step.okNil) ac := fun hokt => by
-    have hnil := adtCtor_rel (L := L) (M := M) (vs := [[]]) ⟨0, by simp⟩ _ _ h16 () (by show RelVs L [] () []; trivial)
+    have hnil := ctorOf_rel (L := L) (M := M) (vs := [[]]) ⟨0, by simp⟩ _ _ h16 () (by show RelVs L [] () []; trivial)
     rw [← up_nil rfl] at hnil
-    have hokn := adtCtor_rel (L := L) (M := M) (vs := [[Ty.nil], [x.rejection]]) ⟨0, by simp⟩ _ _ h17
+    have hokn := ctorOf_rel (L := L) (M := M) (vs := [[Ty.nil], [x.rejection]]) ⟨0, by simp⟩ _ _ h17
       (Ty.up Ty.nil rfl (.inl ()), ()) ⟨_, _, rfl, hnil, rfl⟩
     rw [← up_okNil hrn] at hokn
     exact (rel_ofTerm (need_ok.1 h19) _).2 (by simp only [Term.denote_share, Term.denote, hokt, toBool_bool]; exact hokn)

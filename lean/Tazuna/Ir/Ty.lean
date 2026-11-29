@@ -251,38 +251,7 @@ def accessor (d : TypeDecl) (label : String) : Option (Nat × Ty) :=
 
 end TypeDecl
 
-/-- The types every program has, at fixed indices: Lean owns them, the IR never declares them. -/
-def prelude : List TypeDecl :=
-  [ { name := "Bool", params := [], variants := [⟨"True", []⟩, ⟨"False", []⟩] },
-    { name := "Nil", params := [], variants := [⟨"Nil", []⟩] },
-    { name := "Result", params := ["a", "e"],
-      variants := [⟨"Ok", [⟨none, .param 0⟩]⟩, ⟨"Error", [⟨none, .param 1⟩]⟩] },
-    { name := "gleam/option.Option", params := ["a"],
-      variants := [⟨"Some", [⟨none, .param 0⟩]⟩, ⟨"None", []⟩] },
-    { name := "tazuna/bag.PickError", params := [], variants := [⟨"Empty", []⟩, ⟨"Tie", []⟩] },
-    { name := "tazuna.Ctx", params := ["records", "input", "caller"],
-      variants := [⟨"Ctx", [⟨some "records", .param 0⟩, ⟨some "input", .param 1⟩,
-        ⟨some "caller", .adt 12 [.param 2] [[.param 2], []]⟩,
-        ⟨some "now", .point .ms⟩, ⟨some "fresh", .dsl .fresh []⟩]⟩] },
-    { name := "tazuna.Next", params := ["state"], variants := [⟨"Stay", []⟩, ⟨"Enter", [⟨none, .param 0⟩]⟩] },
-    { name := "tazuna.Timer", params := ["state"],
-      variants := [⟨"Timer", [⟨some "at", .point .ms⟩, ⟨some "enter", .param 0⟩]⟩] },
-    { name := "tazuna.MachineCtx", params := ["key", "state", "records"],
-      variants := [⟨"MachineCtx", [⟨some "key", .param 0⟩, ⟨some "state", .param 1⟩, ⟨some "records", .param 2⟩,
-        ⟨some "now", .point .ms⟩]⟩] },
-    { name := "tazuna.ReactionCtx", params := ["records"],
-      variants := [⟨"ReactionCtx", [⟨some "records", .param 0⟩, ⟨some "now", .point .ms⟩]⟩] },
-    { name := "tazuna.QueryCtx", params := ["records", "input", "caller"],
-      variants := [⟨"QueryCtx", [⟨some "records", .param 0⟩, ⟨some "input", .param 1⟩,
-        ⟨some "caller", .adt 12 [.param 2] [[.param 2], []]⟩,
-        ⟨some "now", .point .ms⟩]⟩] },
-    { name := "tazuna.Never", params := [], variants := [] },
-    { name := "tazuna.Origin", params := ["caller"],
-      variants := [⟨"Outside", [⟨none, .param 0⟩]⟩, ⟨"Own", []⟩] },
-    { name := "tazuna.ApplyCtx", params := ["records"],
-      variants := [⟨"ApplyCtx", [⟨some "records", .param 0⟩, ⟨some "now", .point .ms⟩]⟩] },
-    { name := "tazuna.TimerCtx", params := ["key", "state", "records"],
-      variants := [⟨"TimerCtx", [⟨some "key", .param 0⟩, ⟨some "state", .param 1⟩, ⟨some "records", .param 2⟩]⟩] } ]
+/-! The prelude's types at their indices; `Ty.ofPrelude` below checks each against the table. -/
 
 def Ty.bool : Ty := .adt 0 [] [[], []]
 def Ty.nil : Ty := .adt 1 [] [[]]
@@ -310,6 +279,79 @@ def Ty.timerCtx (k s r : Ty) : Ty := .adt 14 [k, s, r] [[k, s, r]]
 def Ty.never : Ty := .adt 11 [] []
 /-- Named rules, as `invariants`, `accepts` and `ensures` return them. -/
 def Ty.rules : Ty := .list (.tuple [.str, .bool])
+
+/-- The types every program has, which Lean owns and the IR never declares. -/
+inductive PreludeTy where
+  | bool | nil | result | option | pickError | ctx | next | timer | machineCtx | reactionCtx | queryCtx | never | origin | applyCtx | timerCtx
+deriving Repr, DecidableEq
+
+namespace PreludeTy
+
+/-- In the order of every program's type table. -/
+def all : List PreludeTy :=
+  [.bool, .nil, .result, .option, .pickError, .ctx, .next, .timer, .machineCtx, .reactionCtx, .queryCtx, .never, .origin, .applyCtx, .timerCtx]
+
+def decl : PreludeTy → TypeDecl
+  | .bool =>
+    { name := "Bool", params := [], variants := [⟨"True", []⟩, ⟨"False", []⟩] }
+  | .nil =>
+    { name := "Nil", params := [], variants := [⟨"Nil", []⟩] }
+  | .result =>
+    { name := "Result", params := ["a", "e"],
+        variants := [⟨"Ok", [⟨none, .param 0⟩]⟩, ⟨"Error", [⟨none, .param 1⟩]⟩] }
+  | .option =>
+    { name := "gleam/option.Option", params := ["a"],
+        variants := [⟨"Some", [⟨none, .param 0⟩]⟩, ⟨"None", []⟩] }
+  | .pickError =>
+    { name := "tazuna/bag.PickError", params := [], variants := [⟨"Empty", []⟩, ⟨"Tie", []⟩] }
+  | .ctx =>
+    { name := "tazuna.Ctx", params := ["records", "input", "caller"],
+        variants := [⟨"Ctx", [⟨some "records", .param 0⟩, ⟨some "input", .param 1⟩,
+          ⟨some "caller", Ty.origin (.param 2)⟩,
+          ⟨some "now", .point .ms⟩, ⟨some "fresh", .dsl .fresh []⟩]⟩] }
+  | .next =>
+    { name := "tazuna.Next", params := ["state"], variants := [⟨"Stay", []⟩, ⟨"Enter", [⟨none, .param 0⟩]⟩] }
+  | .timer =>
+    { name := "tazuna.Timer", params := ["state"],
+        variants := [⟨"Timer", [⟨some "at", .point .ms⟩, ⟨some "enter", .param 0⟩]⟩] }
+  | .machineCtx =>
+    { name := "tazuna.MachineCtx", params := ["key", "state", "records"],
+        variants := [⟨"MachineCtx", [⟨some "key", .param 0⟩, ⟨some "state", .param 1⟩, ⟨some "records", .param 2⟩,
+          ⟨some "now", .point .ms⟩]⟩] }
+  | .reactionCtx =>
+    { name := "tazuna.ReactionCtx", params := ["records"],
+        variants := [⟨"ReactionCtx", [⟨some "records", .param 0⟩, ⟨some "now", .point .ms⟩]⟩] }
+  | .queryCtx =>
+    { name := "tazuna.QueryCtx", params := ["records", "input", "caller"],
+        variants := [⟨"QueryCtx", [⟨some "records", .param 0⟩, ⟨some "input", .param 1⟩,
+          ⟨some "caller", Ty.origin (.param 2)⟩,
+          ⟨some "now", .point .ms⟩]⟩] }
+  | .never =>
+    { name := "tazuna.Never", params := [], variants := [] }
+  | .origin =>
+    { name := "tazuna.Origin", params := ["caller"],
+        variants := [⟨"Outside", [⟨none, .param 0⟩]⟩, ⟨"Own", []⟩] }
+  | .applyCtx =>
+    { name := "tazuna.ApplyCtx", params := ["records"],
+        variants := [⟨"ApplyCtx", [⟨some "records", .param 0⟩, ⟨some "now", .point .ms⟩]⟩] }
+  | .timerCtx =>
+    { name := "tazuna.TimerCtx", params := ["key", "state", "records"],
+        variants := [⟨"TimerCtx", [⟨some "key", .param 0⟩, ⟨some "state", .param 1⟩, ⟨some "records", .param 2⟩]⟩] }
+
+/-- Its index in every program's type table. -/
+def index (p : PreludeTy) : Nat := p.ctorIdx
+
+end PreludeTy
+
+/-- The prelude's declarations, at the start of every program's type table. -/
+def prelude : List TypeDecl := PreludeTy.all.map PreludeTy.decl
+
+#guard PreludeTy.all.zipIdx.all fun (p, i) => p.index == i
+
+/-- Whether the `i`-th declaration of a program's type table is one the program declares, after the prelude. -/
+abbrev UserDecl (i : Nat) : Prop := prelude.length ≤ i
+
+theorem UserDecl.ge {i : Nat} (h : UserDecl i) : 15 ≤ i := h
 
 /-- Whether a definition of the type builds a model's values (a model, a scope or a value set), or is a function that
 returns one: they choose how far prove, explore and search look, and no service reads them. -/
@@ -348,24 +390,23 @@ def Ty.isDatass : List (List Ty) → Bool
 end
 
 
-/-- The prelude's types at fixed indices are the ones the helpers above name. -/
-example : prelude[0]?.map (fun d => Ty.adt 0 [] (d.variantTys [])) = some Ty.bool := rfl
-example : prelude[1]?.map (fun d => Ty.adt 1 [] (d.variantTys [])) = some Ty.nil := rfl
-example : prelude[4]?.map (fun d => Ty.adt 4 [] (d.variantTys [])) = some Ty.pickError := rfl
-example (r i c : Ty) : prelude[5]?.map (fun d => Ty.adt 5 [r, i, c] (d.variantTys [r, i, c])) = some (Ty.ctx r i c) := rfl
-example (s : Ty) : prelude[6]?.map (fun d => Ty.adt 6 [s] (d.variantTys [s])) = some (Ty.next s) := rfl
-example (s : Ty) : prelude[7]?.map (fun d => Ty.adt 7 [s] (d.variantTys [s])) = some (Ty.timer s) := rfl
-example (k s r : Ty) : prelude[8]?.map (fun d => Ty.adt 8 [k, s, r] (d.variantTys [k, s, r])) =
-  some (Ty.machineCtx k s r) := rfl
-example (r : Ty) : prelude[9]?.map (fun d => Ty.adt 9 [r] (d.variantTys [r])) = some (Ty.reactionCtx r) := rfl
-example (r i c : Ty) : prelude[10]?.map (fun d => Ty.adt 10 [r, i, c] (d.variantTys [r, i, c])) =
-  some (Ty.queryCtx r i c) := rfl
-example (a e : Ty) : prelude[2]?.map (fun d => Ty.adt 2 [a, e] (d.variantTys [a, e])) = some (Ty.result a e) := rfl
-example : prelude[11]?.map (fun d => Ty.adt 11 [] (d.variantTys [])) = some Ty.never := rfl
-example (c : Ty) : prelude[12]?.map (fun d => Ty.adt 12 [c] (d.variantTys [c])) = some (Ty.origin c) := rfl
-example (r : Ty) : prelude[13]?.map (fun d => Ty.adt 13 [r] (d.variantTys [r])) = some (Ty.applyCtx r) := rfl
-example (k s r : Ty) : prelude[14]?.map (fun d => Ty.adt 14 [k, s, r] (d.variantTys [k, s, r])) =
-  some (Ty.timerCtx k s r) := rfl
-example (a : Ty) : prelude[3]?.map (fun d => Ty.adt 3 [a] (d.variantTys [a])) = some (Ty.option a) := rfl
+/-- The prelude type `p` at `args`. -/
+def Ty.ofPrelude (p : PreludeTy) (args : List Ty) : Ty := .adt p.index args (p.decl.variantTys args)
+
+example : Ty.ofPrelude .bool [] = Ty.bool := rfl
+example : Ty.ofPrelude .nil [] = Ty.nil := rfl
+example (a e : Ty) : Ty.ofPrelude .result [a, e] = Ty.result a e := rfl
+example (a : Ty) : Ty.ofPrelude .option [a] = Ty.option a := rfl
+example : Ty.ofPrelude .pickError [] = Ty.pickError := rfl
+example (r i c : Ty) : Ty.ofPrelude .ctx [r, i, c] = Ty.ctx r i c := rfl
+example (s : Ty) : Ty.ofPrelude .next [s] = Ty.next s := rfl
+example (s : Ty) : Ty.ofPrelude .timer [s] = Ty.timer s := rfl
+example (k s r : Ty) : Ty.ofPrelude .machineCtx [k, s, r] = Ty.machineCtx k s r := rfl
+example (r : Ty) : Ty.ofPrelude .reactionCtx [r] = Ty.reactionCtx r := rfl
+example (r i c : Ty) : Ty.ofPrelude .queryCtx [r, i, c] = Ty.queryCtx r i c := rfl
+example : Ty.ofPrelude .never [] = Ty.never := rfl
+example (c : Ty) : Ty.ofPrelude .origin [c] = Ty.origin c := rfl
+example (r : Ty) : Ty.ofPrelude .applyCtx [r] = Ty.applyCtx r := rfl
+example (k s r : Ty) : Ty.ofPrelude .timerCtx [k, s, r] = Ty.timerCtx k s r := rfl
 
 end Tazuna.Ir

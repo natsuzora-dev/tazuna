@@ -358,7 +358,7 @@ theorem send_fits {G Γ ps : List Ty} {ev : Ty} (D : Defs G) (f : Expr G Γ (.fn
 
 section
 variable {i : Nat} {okV : Nat → Prop} {ok : Nat → Bool} {E : List AnyEffectSite} {G : List Ty} {D : Defs G}
-  (hDE : ∀ s ∈ D.effectSites, s ∈ E) (hi : 15 ≤ i) (hok : ∀ k, okV k ↔ ok k = true)
+  (hDE : ∀ s ∈ D.effectSites, s ∈ E) (hi : UserDecl i) (hok : ∀ k, okV k ↔ ok k = true)
 include hDE hi hok
 
 set_option linter.unusedSectionVars false
@@ -535,7 +535,7 @@ def EffectFun.co (i : Nat) (ok : Nat → Bool) {ps : List Ty} {r : Ty} (f : Effe
 
 /-- A function that returns effects starts, for allowed arguments, what `EffectFun.co` reads off it, where the values
 it captured are allowed. -/
-theorem EffectFun.co_ok {i : Nat} {okV : Nat → Prop} {ok : Nat → Bool} (hi : 15 ≤ i)
+theorem EffectFun.co_ok {i : Nat} {okV : Nat → Prop} {ok : Nat → Bool} (hi : UserDecl i)
     (hok : ∀ k, okV k ↔ ok k = true) {P : List AnySite} {E : List AnyEffectSite} {ps : List Ty} {r : Ty}
     (f : EffectFun ps r) (hf : f.Reach P E) (henv : Oks i okV f.Γ (Ty.up _ f.hΓ f.env))
     (xs : (Ty.tuple ps).den0) (hxs : Oks i okV ps (Ty.up _ f.hps xs)) : CoOkT (f.co i ok) r (f.apply xs) := by
@@ -600,7 +600,7 @@ theorem _root_.Tazuna.Ir.OwnEffectV.site_of_reach {P : List AnySite} {o : OwnEff
 
 section
 variable {i : Nat} {okV : Nat → Prop} {ok : Nat → Bool} {P : List AnySite} {E : List AnyEffectSite}
-  (hi : 15 ≤ i) (hq : Quiet i v) (hv : v.Reach P E) (hok : ∀ k, okV k ↔ ok k = true)
+  (hi : UserDecl i) (hq : Quiet i v) (hv : v.Reach P E) (hok : ∀ k, okV k ↔ ok k = true)
 include hi hq hv hok
 
 set_option linter.unusedSectionVars false
@@ -636,7 +636,7 @@ theorem reactions_co (ev : v.event.den0) (hev : ∀ h : v.event.isData = true, O
     exact (EffectFun.co_ok hi hok y.react (hv.reactions y hy) (oks_free _ (hq.reactions y hy) _)
       (.inl (records, now, ()), ev, ())
       (oks_up_cons _ _ _ (fun _ => ok_free _ (by
-        simp [Ty.reactionCtx, Ty.mentionsL, Ty.mentions, Ty.mentionsLL, hq.records]; omega) _)
+        simp [Ty.reactionCtx, Ty.mentionsL, Ty.mentions, Ty.mentionsLL, hq.records]; (have := hi.ge; omega)) _)
         (fun _ => oks_up_cons _ _ _ hev (fun _ => trivial)))).1 _ rfl _ rfl
 
 /-- The cascade of one event, from a step in progress with nothing waiting, starts with own effects a machine's
@@ -699,14 +699,14 @@ end
 /-- What a clock line's timer starts: one effect at most, of any machine's `effect`, in any state, as that function's
 code builds it, so no two wait together. -/
 def _root_.Tazuna.Ir.machinesCo {r e : Ty} (ms : List (MachineV r e)) : Co :=
-  ⟨ms.flatMap fun m => (m.effect.co 15 (fun _ => true)).items, []⟩
+  ⟨ms.flatMap fun m => (m.effect.co prelude.length (fun _ => true)).items, []⟩
 
 theorem effectAt_items {P : List AnySite} {E : List AnyEffectSite} (hv : v.Reach P E)
     {m : MachineV v.records v.event} (hm : m ∈ v.machines) (key : m.key.den0) (st : m.state.den0)
     (records : v.records.den0) (now : Int) : ∀ eff ∈ m.effectAt key st records now, ∀ o, eff.own? = some o →
-      ∃ p, (o.site, p) ∈ (m.effect.co 15 (fun _ => true)).items ∧ o.Fits p := by
+      ∃ p, (o.site, p) ∈ (m.effect.co prelude.length (fun _ => true)).items ∧ o.Fits p := by
   intro eff heff o ho
-  have h := (EffectFun.co_ok (i := 15) (okV := fun _ => True) (ok := fun _ => true) (by decide)
+  have h := (EffectFun.co_ok (i := prelude.length) (okV := fun _ => True) (ok := fun _ => true) (by decide)
     (fun _ => ⟨fun _ => rfl, fun _ => trivial⟩) m.effect (hv.machines m hm).effect (oks_true _ _)
     (.inl (key, st, records, now, ()), ()) (oks_true _ _)).2 _ rfl _ rfl
   exact h.1 eff (Option.mem_toList.2 heff) o ho
@@ -740,7 +740,7 @@ theorem clock_queueCo {P : List AnySite} {E : List AnyEffectSite} (hv : v.Reach 
 
 section
 variable {i : Nat} {okV : Nat → Prop} {ok : Nat → Bool} {P : List AnySite} {E : List AnyEffectSite}
-  (hi : 15 ≤ i) (hq : Quiet i v) (hv : v.Reach P E) (hok : ∀ k, okV k ↔ ok k = true)
+  (hi : UserDecl i) (hq : Quiet i v) (hv : v.Reach P E) (hok : ∀ k, okV k ↔ ok k = true)
 include hi hq hv hok
 
 set_option linter.unusedSectionVars false
@@ -781,7 +781,7 @@ def _root_.Tazuna.Ir.answerSites (P : List AnySite) (e : Ty) : List AnySite :=
 
 /-- An effect whose `on_answer` is written at an answer site that captures no value of the declaration `i` and
 builds only allowed constructors returns only allowed events. -/
-theorem effOk_of_answer {P : List AnySite} {i : Nat} {okV : Nat → Prop} (hi : 15 ≤ i)
+theorem effOk_of_answer {P : List AnySite} {i : Nat} {okV : Nat → Prop} (hi : UserDecl i)
     (hP : ∀ s ∈ answerSites P v.event, (Ty.tuple s.1).mentions i = false ∧
       ∀ k ∈ s.2.2.body.evs i (s.2.2.defs.evs i), okV k)
     {eff : OwnEffectV v.event} (h : eff.effect.Reach P) : EffOk i okV eff.effect := by
@@ -795,7 +795,7 @@ theorem effOk_of_answer {P : List AnySite} {i : Nat} {okV : Nat → Prop} (hi : 
   cases eff with
   | command n c inp j value f =>
     intro hj
-    exact key f h (by simp only [Ty.result, Ty.nil, Ty.mentions, Ty.mentionsL, Ty.mentionsLL, hj]; simp; omega)
+    exact key f h (by simp only [Ty.result, Ty.nil, Ty.mentions, Ty.mentionsL, Ty.mentionsLL, hj]; simp; (have := hi.ge; omega))
   | query n c inp o value f => exact key f h
 
 end Step
