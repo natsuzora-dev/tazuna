@@ -283,23 +283,16 @@ def OwnKindOut.breaks : OwnKindOut v → FaultTarget → Term
   | .missing name, .effect c => if name = c then tt else .bool false
   | _, _ => .bool false
 
-/-- What the cascade can break: each own kind's targets, and its bound. Every own kind lists its targets, in the order of
-the kinds, those the step cannot queue too, so the step's lines do not depend on what the code rules out; the kinds the
-faults read follow, which `dedup` drops again. -/
+/-- What the cascade can break: the targets of each own kind the step can queue (`ownLive`, the cone of influence of
+its effects), in the order of the kinds, and its bound. -/
 def SettleOut.targets (o : SettleOut v) : List FaultTarget :=
-  o.steps.flatMap (fun st => (st.2.listed ++ st.2.kinds).flatMap (·.2.targets)) ++ [.cascade]
+  o.steps.flatMap (fun st => st.2.kinds.flatMap (·.2.targets)) ++ [.cascade]
 
 /-- Whether the cascade faults by the target: a place past the bound is occupied, or an internal step that runs
 breaks it in the kind its effect is. -/
 def SettleOut.breaks (o : SettleOut v) : FaultTarget → Term
   | .cascade => o.over
   | g => anyT (o.steps.map fun st => andT st.1 (anyT (st.2.kinds.map fun k => andT k.1 (k.2.breaks g))))
-
-/-- `SettleOut.breaks` with the own kinds the step cannot queue taken in: `prove` lists a target its terms do not rule
-out, as it did before the cascade left those kinds out. Only `Term.const?` reads it; no script holds it. -/
-def SettleOut.listed (o : SettleOut v) : FaultTarget → Term
-  | .cascade => o.over
-  | g => anyT (o.steps.map fun st => andT st.1 (anyT (st.2.listed.map fun k => andT k.1 (k.2.breaks g))))
 
 /-- What the input itself can break, where it is the command `cmd`: the command's `ensures` rules. -/
 def StepOut.topTargets (o : StepOut v) (cmd : Option String) : List FaultTarget :=
@@ -330,13 +323,6 @@ def StepOut.breaks (o : StepOut v) (cmd : Option String) : FaultTarget → Term
     | none => .bool false
   | g => anyT (o.topBreaks cmd g ++ match o.finish? with
     | some fo => [andT o.reached (fo.settle.breaks g)]
-    | none => [])
-
-/-- `StepOut.breaks` with `SettleOut.listed` for the cascade: whether `prove` lists the target for the step. -/
-def StepOut.listed (o : StepOut v) (cmd : Option String) : FaultTarget → Term
-  | .invariant mach rule => o.breaks cmd (.invariant mach rule)
-  | g => anyT (o.topBreaks cmd g ++ match o.finish? with
-    | some fo => [andT o.reached (fo.settle.listed g)]
     | none => [])
 
 end
@@ -454,15 +440,16 @@ def StepAsk.bound {w : ServiceV} (a : StepAsk w) : TypedScript := a.script [.or 
 condition, does what `goal` says. -/
 def StepAsk.ask {w : ServiceV} (a : StepAsk w) (goal : Term) : TypedScript := a.script [a.side, a.held, a.t.cond, goal]
 
-/-- The targets of a service and their questions for one input kind: the bound question, and for each target a step
-question that the step breaks it. So where every question is unsat, no state of that shape with its invariants
-holding has a step of the kind that breaks the target. -/
+/-- The targets of a service and their questions for one input kind: the bound question, and for each target the
+step's terms name (`StepOut.targets`: the invariants of its end, its command's `ensures` rules, the targets of the own
+kinds its cascade can queue and the cascade bound) a step question that the step breaks it. So where every question
+is unsat, no state of that shape with its invariants holding has a step of the kind that breaks the target. Which
+targets get a question is read off the step's structure; a goal false by its terms only marks its question decided. -/
 def questions (inp : SymInput v (shapes v) senv.nT) :
     Except Refusal (List FaultTarget × List (Question v (shapes v) senv.nT)) := do
   let a ← stepAsk L T P v senv inp
   let cmd := inp.command?
-  let targets := (dedup (a.t.out.targets cmd)).filter fun g =>
-    (a.t.out.breaks cmd g).const?.map Val.toBool != some false || (a.t.out.listed cmd g).const?.map Val.toBool != some false
+  let targets := dedup (a.t.out.targets cmd)
   pure (targets, ⟨inp, none, a.bound, false⟩ :: targets.map fun g =>
     ⟨inp, some g, a.ask (a.t.out.breaks cmd g), (a.t.out.breaks cmd g).const?.map Val.toBool == some false⟩)
 

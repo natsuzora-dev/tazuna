@@ -2939,8 +2939,8 @@ def dispCheck (solver : Solver) : IO Bool := do
     match dispScriptOf 3 effect goal [deadKey] live with
     | .error m => ok ← fail s!"{name}: {m}"
     | .ok (script, nn, o) =>
-      if live.isSome && (o.kinds.length != 1 || o.listed.length != 3) then
-        ok ← fail s!"{name}: {o.kinds.length} kinds encoded of {o.listed.length} listed, not 1 of 3"
+      if live.isSome && o.kinds.length != 1 then
+        ok ← fail s!"{name}: {o.kinds.length} kinds encoded of 3, not 1"
       match ← solver.run script with
       | .sat vs =>
         let M := modelOf vs
@@ -3528,7 +3528,7 @@ def proveCase (solver : Solver) (name : String) (v : ServiceV) (hc : v.caller.is
 
 def proveCheck (solver : Solver) : IO Bool := do
   let a ← proveCase solver "machine invariants" evMSvc rfl [] evMI
-    [.invariant none (some "small"), .invariant (some "calm") (some "calm")]
+    [.invariant none (some "small"), .invariant (some "calm") (some "calm"), .cascade]
     [.invariant none (some "small"), .invariant (some "calm") (some "calm")]
   let b ← proveCase solver "cascade bound 1" (cascSvc 1) rfl cascSites ⟨0, by decide⟩
     [.invariant none (some "small"), .invariant (some "start") none, .effect "put", .cascade] [.effect "put", .cascade]

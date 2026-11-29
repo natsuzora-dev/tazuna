@@ -118,7 +118,9 @@ So with `replay_iff` (see verify), a snapshot that `test` wrote or passed is one
 
 `prove` asks about each target of each service: every service and machine invariant, each `ensures` rule, `cascade bound` (no input takes more internal steps than `cascade`), and `effect <name> accepted` (no own effect asks for what its target does not accept).
 It prints one `init` line per service invariant, from evaluating the initial state.
-For each target it prints one line per input kind: each command, each answer to a pending request, each subscribed event, a clock line that names no timer (`clock`), and, per machine, a clock line that names one of its timers (`clock firing <machine>`).
+For each target it prints one line per input kind whose step can break it: each command, each answer to a pending request, each subscribed event, a clock line that names no timer (`clock`), and, per machine, a clock line that names one of its timers (`clock firing <machine>`).
+The step's structure decides which targets a kind can break: every invariant and the cascade bound, since every step that ends checks them; its own command's `ensures` rules; and the `ensures` rules and acceptance of each own command or query its cascade can queue, read off the code it runs (the cone of influence of its effects).
+A question whose goal is false by its terms needs no solver; its line reads as an unsat answer does.
 
 A step line asks the solver for a state of the right shape where every invariant holds, and an input, whose step breaks the target.
 The right shape includes that every id the service made in the state is below its counter, so an id the step makes is new.
