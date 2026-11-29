@@ -152,7 +152,7 @@ def PendingAlike {e : Ty} (R : PBij) (p q : Step.Pending e) : Prop :=
 /-- A site's closure records with related captured values relate. -/
 theorem _root_.Tazuna.Ir.Site.fn_rel {R : PBij} {Γ : List Ty} {t : Ty} (s : Site Γ t) {env env' : (Ty.tuple Γ).den0}
     (h : Ty.rel0 R (.tuple Γ) env env') : Fun.Rel R (s.fn env) (s.fn env') :=
-  Ty.rel0_down s.ht (Expr.eval_rel s.defs (Defs.eval_rel s.defs) s.body ((Ty.relsV_up Γ s.hΓ env env').2 h))
+  ⟨env', rfl, h⟩
 
 -- No `ensures` site means no captured values: the empty list is the meaning, not a fallback.
 set_option linter.tazuna.silentDefault false in

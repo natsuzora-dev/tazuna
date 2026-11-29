@@ -85,7 +85,7 @@ theorem command_begin (hv : v.Equivariant) {s : State v} (hs : StateSupp s) (hb 
       Ty.rel0 P (Ty.result (.list v.event) x.rejection) (x.decide.fn (ctx s s.records c i, ()))
         (x.decide.fn (ctx s s.records c i, ())) := fun P hP => by
     have hA := ha0 P (hP.mono (Nat.le_succ _))
-    exact ((hv.self P).commands x hx).decide _ _
+    exact ((hv.self P).commands x hx).decide.fn _ _
       ⟨⟨hA.1.1.1, hi P (hP.mono (Nat.le_succ _)), hc P (hP.mono (Nat.le_succ _)), PBij.point_of_eq hP.1 rfl, hP.2 _ (Nat.lt_succ_self _),
         trivial⟩, trivial⟩
   have ha1 : Below Acc.Self (s.fresh + 1) ({ state := { s with fresh := s.fresh + 1 } } : Acc v) :=
@@ -129,7 +129,7 @@ theorem answer_begin (hv : v.Equivariant) {s : State v} (hs : StateSupp s) (hb :
     (hs' P hP).acc hP.1 fun q hq => hb q (List.mem_filter.1 hq).1
   have hevs : ∀ ev ∈ (show List v.event.den0 from p.request.onAnswer.fn (value, ())), ∀ P : PBij, P.Fixes s.fresh →
       Ty.rel0 P v.event ev ev := fun ev hev P hP =>
-    forall2_self (RequestV.Rel.onAnswer_self ((hs P hP).2.2 p hp).2.2.2 (value, ()) (value, ()) ⟨hval P hP, trivial⟩)
+    forall2_self ((RequestV.Rel.onAnswer_self ((hs P hP).2.2 p hp).2.2.2).fn (value, ()) (value, ()) ⟨hval P hP, trivial⟩)
       ev hev
   have hfr : a.state.fresh = s.fresh := applyEvents_fresh T _ _ happ
   rw [Supp, hfr]; exact applyEvents_self T hv _ _ _ ha0 hevs a happ
@@ -144,7 +144,7 @@ theorem event_begin (hv : v.Equivariant) {s : State v} (hs : StateSupp s) (hb : 
   have hevs : ∀ ev ∈ [(v.subscribes.get i).wrap.fn (value, ())], ∀ P : PBij, P.Fixes s.fresh →
       Ty.rel0 P v.event ev ev := fun ev hev P hP => by
     rw [List.mem_singleton] at hev; subst hev
-    exact (hv.self P).subscribes _ (List.get_mem _ _) (value, ()) (value, ()) ⟨hval P hP, trivial⟩
+    exact ((hv.self P).subscribes _ (List.get_mem _ _)).fn (value, ()) (value, ()) ⟨hval P hP, trivial⟩
   have hfr : a.state.fresh = s.fresh := applyEvents_fresh T _ _ happ
   rw [Supp, hfr]; exact applyEvents_self T hv _ _ _ ha0 hevs a happ
 

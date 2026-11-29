@@ -601,9 +601,9 @@ theorem watchStep_rel (ho : Ordered T v) {resp : ResponseV v.records v.event} (h
       Forall2 (TrigRel R.ctr) (watchStep resp m trs).2 (watchStep resp m' trs').2 := by
   have hself := (ho.equi.self R.ctr).responses resp hresp
   have hans : ∀ a a', Ty.rel0 R.ctr v.event a a' → resp.answers a m = resp.answers a' m' := fun a a' ha =>
-    forall2_any (fun e e' he => toB_rel (hself.then_ (a, e, ()) (a', e', ()) ⟨ha, he, trivial⟩)) hev
+    forall2_any (fun e e' he => toB_rel (hself.then_.fn (a, e, ()) (a', e', ()) ⟨ha, he, trivial⟩)) hev
   have hop : ∀ a a', Ty.rel0 R.ctr v.event a a' → resp.opens a = resp.opens a' := fun a a' ha =>
-    toB_rel (hself.after (a, ()) (a', ()) ⟨ha, trivial⟩)
+    toB_rel (hself.after.fn (a, ()) (a', ()) ⟨ha, trivial⟩)
   have hlate : ∀ a b : v.event.den0 × Int, TrigRel R.ctr a b → decide (m.time > a.2 + (resp.withinNat : Int)) =
       decide (m'.time > b.2 + (resp.withinNat : Int)) := fun a b hab => by
     have e1 := PBij.point_ms_eq ht

@@ -259,7 +259,7 @@ def namesMachinesT {r e : Ty} : (ms : List (MachineV r e)) → PerMachine (fun _
   | m :: ms, .cons x xs => (namesT L n m.table x).bind fun c => (namesMachinesT ms xs).map (.and c)
 
 /-- The symbolic state's records and instance tables hold only names below its counter. Pending requests are not
-read: their table's keys are wire ids, and what a request keeps is related by meaning, not by its captured values. -/
+read: their table's keys are wire ids. -/
 def namesStateT {v : ServiceV} (S : SymState v) : Option Term :=
   (namesT L S.fresh v.records S.records).bind fun c => (namesMachinesT L S.fresh v.machines S.machines).map (.and c)
 

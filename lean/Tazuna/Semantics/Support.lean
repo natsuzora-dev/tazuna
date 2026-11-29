@@ -164,7 +164,7 @@ theorem machineStep_self {m : MachineV r e} (hm : m.Equi) {records : r.den0}
     mem_of_mem_dedupBy _ _ ((List.mergeSort_perm _ _).mem_iff.1 hk)
   have hb : Multi (Ty.rel0 (PBij.below n) m.key) (show List m.key.den0 from m.instances.fn (records, ()))
       (m.instances.fn (records, ())) :=
-    (hm.self _).instances _ _ ⟨hrec _ (PBij.below_fixes n), trivial⟩
+    (hm.self _).instances.fn _ _ ⟨hrec _ (PBij.below_fixes n), trivial⟩
   obtain ⟨k', -, hkk⟩ := hb.mem_left hk0
   have hks : Ty.rel0 P m.key k k := Ty.self_of_below hP m.key hm.key hkk
   exact forall2_self (reactKey_rel hm (hl P hP) (hrec P hP) (PBij.point_of_eq hP.1 rfl) (hev P hP) hks).2 x hx
@@ -193,7 +193,7 @@ theorem react_self (hv : v.Equivariant) {s : State v}
     {ev : v.event.den0} (hev : ∀ P : PBij, P.Fixes n → Ty.rel0 P v.event ev ev) :
     ∀ x ∈ (react T s ev).2, ∀ P : PBij, P.Fixes n → Started.Rel P x x := by
   have hrec : ∀ P : PBij, P.Fixes n → Ty.rel0 P v.records (v.apply.fn (.inl (s.records, s.now, ()), ev, ())) (v.apply.fn (.inl (s.records, s.now, ()), ev, ())) :=
-    fun P hP => (hv.self P).apply _ _ ⟨⟨(hs P hP).1, PBij.point_of_eq hP.1 rfl, trivial⟩, hev P hP, trivial⟩
+    fun P hP => (hv.self P).apply.fn _ _ ⟨⟨(hs P hP).1, PBij.point_of_eq hP.1 rfl, trivial⟩, hev P hP, trivial⟩
   intro x hx P hP
   simp only [react, List.mem_append] at hx
   rcases hx with hx | hx
@@ -255,7 +255,7 @@ theorem runCommand_self (hv : v.Equivariant) {a : Acc v}
       Ty.rel0 P (Ty.result (.list v.event) x.rejection) (x.decide.fn (ctx a.state a.state.records c i, ()))
         (x.decide.fn (ctx a.state a.state.records c i, ())) := fun P hP => by
     have hA := ha P hP
-    exact ((hv.self P).commands x hx).decide _ _
+    exact ((hv.self P).commands x hx).decide.fn _ _
       ⟨⟨hA.1.1.1, hi P hP, hc P hP, PBij.point_of_eq hP.1 rfl, hP.2 _ (Nat.lt_succ_self _), trivial⟩, trivial⟩
   have ha1 : Below Acc.Self (a.state.fresh + 1) { a with state := { a.state with fresh := a.state.fresh + 1 } } :=
     below_fresh ha
@@ -285,7 +285,7 @@ theorem runCommand_self (hv : v.Equivariant) {a : Acc v}
           cases heq
           simp only at h
           have hans : ∀ ev ∈ (show List v.event.den0 from f.fn (okNil, ())), ∀ P : PBij, P.Fixes (a.state.fresh + 1) → Ty.rel0 P v.event ev ev :=
-            fun ev hev P hP => forall2_self (hf P hP (okNil, ()) (okNil, ()) ⟨okNil_rel, trivial⟩) ev hev
+            fun ev hev P hP => forall2_self ((hf P hP).fn (okNil, ()) (okNil, ()) ⟨okNil_rel, trivial⟩) ev hev
           exact applyEvents_self T hv _ _ _ hs3 hans b h
     | .inr (.inl (j, ())), hdec =>
       simp only [bind, Except.bind] at h
@@ -293,7 +293,7 @@ theorem runCommand_self (hv : v.Equivariant) {a : Acc v}
           Ty.rel0 P v.event ev ev :=
         fun ev hev P hP => by
           obtain ⟨hj, -⟩ := hdec P hP
-          exact forall2_self (hf P hP (.inr (.inl (j, ())), ()) (.inr (.inl (j, ())), ()) ⟨⟨hj, trivial⟩, trivial⟩) ev hev
+          exact forall2_self ((hf P hP).fn (.inr (.inl (j, ())), ()) (.inr (.inl (j, ())), ()) ⟨⟨hj, trivial⟩, trivial⟩) ev hev
       exact applyEvents_self T hv _ _ _ ha1 hans b h
 
 theorem runQuery_self (hv : v.Equivariant) {a : Acc v}
@@ -312,8 +312,8 @@ theorem runQuery_self (hv : v.Equivariant) {a : Acc v}
         ∀ P : PBij,
         P.Fixes (a.state.fresh + 1) → Ty.rel0 P v.event ev ev := fun ev hev P hP => by
       have hA := ha P hP
-      exact forall2_self (hf P hP (x.resolve.fn (queryCtx a.state a.state.records c i, ()), ())
-        (x.resolve.fn (queryCtx a.state a.state.records c i, ()), ()) ⟨((hv.self P).queries x hx).resolve _ _
+      exact forall2_self ((hf P hP).fn (x.resolve.fn (queryCtx a.state a.state.records c i, ()), ())
+        (x.resolve.fn (queryCtx a.state a.state.records c i, ()), ()) ⟨((hv.self P).queries x hx).resolve.fn _ _
         ⟨⟨hA.1.1.1, hi P hP, hc P hP, PBij.point_of_eq hP.1 rfl, trivial⟩, trivial⟩, trivial⟩) ev hev
     exact applyEvents_self T hv _ _ { a with state := { a.state with fresh := a.state.fresh + 1 } } (below_fresh ha) hans
       b h

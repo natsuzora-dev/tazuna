@@ -715,11 +715,7 @@ theorem Expr.eval_rel (hD : Ty.relsV R G D.eval D.eval) {Γ : List Ty} {t : Ty} 
     show @Neg.neg Int _ _ = @Neg.neg Int _ _
     rw [he]
   | .prim p args hp, _, _, _ => Prim.den_rel p args hp
-  | .close _ env hΓ ht body, _, _, h => by
-    show Ty.rel0 R _ (Fun.fn _) (Fun.fn _)
-    refine Ty.rel0_down ht (Expr.eval_rel hD body ?_)
-    erw [Ty.up_down, Ty.up_down]
-    exact Exprs.eval_rel hD env h
+  | .close _ env hΓ ht body, _, _, h => ⟨_, rfl, Ty.rel0_down hΓ (Exprs.eval_rel hD env h)⟩
   | .closeEffect _ env hΓ _ _, _, _, h => fun he => by
     obtain ⟨-, -, -, -, he, -⟩ := EffectFun.mk.inj he
     have hr := Ty.rel0_down hΓ (Exprs.eval_rel hD env h)
@@ -789,5 +785,16 @@ theorem EffectFun.apply_rel {ps : List Ty} {r : Ty} (f : EffectFun ps r) (h : Ty
     {xs ys : (Ty.tuple ps).den0} (hxy : Ty.rel0 R (.tuple ps) xs ys) : Ty.relV R r (f.apply xs) (f.apply ys) :=
   Expr.eval_rel f.defs (Defs.eval_rel f.defs) f.body ((Ty.relsV_up f.Γ f.hΓ f.env f.env).2 h) _ _
     ((Ty.relsV_up ps f.hps xs ys).2 hxy)
+
+end Tazuna.Ir
+
+namespace Tazuna.Ir
+
+variable {R : PBij}
+
+/-- Kept functions written at one site with related captured values have related meanings. -/
+theorem Fun.Rel.fn {t : Ty} {f g : Fun t} (h : Fun.Rel R f g) : Ty.rel0 R t f.fn g.fn := by
+  obtain ⟨env', rfl, he⟩ := h
+  exact Ty.rel0_down f.ht (Expr.eval_rel f.defs (Defs.eval_rel f.defs) f.body ((Ty.relsV_up f.Γ f.hΓ f.env env').2 he))
 
 end Tazuna.Ir

@@ -92,7 +92,7 @@ theorem reactKey_ren {m : MachineV r e} (hm : m.Equi) {insts insts' : List (Inst
   | none => exact enter_rel hm hrec hnow hk (hm.self _).initial
   | @some i i' hi =>
     dsimp only
-    have hon := (hm.self R).on (.inl (i.key, i.state, records, now, ()), ev, ())
+    have hon := (hm.self R).on.fn (.inl (i.key, i.state, records, now, ()), ev, ())
       (.inl (i'.key, i'.state, records', now', ()), ev', ()) ⟨⟨hi.1, hi.2, hrec, hnow, trivial⟩, hev, trivial⟩
     revert hon
     generalize m.on.fn (.inl (i.key, i.state, records, now, ()), ev, ()) = x
@@ -110,7 +110,7 @@ theorem machineStep_ren (T : List TypeDecl) (hmo : R.Mono) {m : MachineV r e} (h
       Forall2 (Started.Rel R) (machineStep T records now ev m insts).2
         (machineStep T records' now' ev' m insts').2 := by
   have hb : Multi (Ty.rel0 R m.key) (m.instances.fn (records, ())) (m.instances.fn (records', ())) :=
-    (hm.self R).instances _ _ ⟨hrec, trivial⟩
+    (hm.self R).instances.fn _ _ ⟨hrec, trivial⟩
   have hd : Multi (Ty.rel0 R m.key) (dedupBy m.key.deq0 (m.instances.fn (records, ())))
       (dedupBy m.key.deq0 (m.instances.fn (records', ()))) := by
     obtain ⟨zs, h, hz⟩ := hb
@@ -182,7 +182,7 @@ theorem react_ren (ho : Ordered T v) (hmo : R.ctr.Mono) {s s' : State v} (hs : S
   obtain ⟨hrec, hmach, hpend, hnow, hf, hn⟩ := hs
   have hrec' : Ty.rel0 R.ctr v.records (v.apply.fn (.inl (s.records, s.now, ()), ev, ()))
       (v.apply.fn (.inl (s'.records, s'.now, ()), ev', ())) :=
-    (ho.equi.self R.ctr).apply _ _ ⟨⟨hrec, hnow, trivial⟩, hev, trivial⟩
+    (ho.equi.self R.ctr).apply.fn _ _ ⟨⟨hrec, hnow, trivial⟩, hev, trivial⟩
   have hm := reactMachines_ren T hmo hrec' hnow hev (fun m hm => ⟨ho.equi.machines m hm, ho.keys m hm⟩) hmach
   unfold react
   dsimp only
@@ -267,7 +267,7 @@ theorem execCommand_ren (ho : Ordered T v) (hmo : R.ctr.Mono) {a a' : Acc v} (ha
     dsimp only
     have hcx : Ty.rel0 R.ctr (Ty.ctx v.records x.input v.caller) (ctx a.state a.state.records c i)
         (ctx a'.state a'.state.records c' i') := ⟨ha.1.1, hi, hc, ha.1.2.2.2.1, from_zero ha.1.2.2.2.2.1, trivial⟩
-    have hd := hdec (ctx a.state a.state.records c i, ()) (ctx a'.state a'.state.records c' i', ()) ⟨hcx, trivial⟩
+    have hd := hdec.fn (ctx a.state a.state.records c i, ()) (ctx a'.state a'.state.records c' i', ()) ⟨hcx, trivial⟩
     revert hd
     generalize x.decide.fn (ctx a.state a.state.records c i, ()) = dc
     generalize x.decide.fn (ctx a'.state a'.state.records c' i', ()) = dc'
@@ -288,7 +288,7 @@ theorem execCommand_ren (ho : Ordered T v) (hmo : R.ctr.Mono) {a a' : Acc v} (ha
       | .error _, .error _, h => exact h
       | .ok b, .ok b', hb =>
         show RanRen R (match broken _ with | _ :: _ => _ | [] => _) (match broken _ with | _ :: _ => _ | [] => _)
-        rw [broken_rel (hens (ctx a.state a.state.records c i, b.state.records, ())
+        rw [broken_rel (hens.fn (ctx a.state a.state.records c i, b.state.records, ())
           (ctx a'.state a'.state.records c' i', b'.state.records, ()) ⟨hcx, hb.1.1, trivial⟩)]
         cases broken (x.ensures.fn (ctx a'.state a'.state.records c' i', b'.state.records, ())) with
         | cons n ns => rfl
@@ -311,9 +311,9 @@ theorem runCommand_ren (ho : Ordered T v) (hmo : R.ctr.Mono) {a a' : Acc v} (ha 
   | .error _, .error _, h => exact h
   | .ok (.invalid _), .ok (.invalid _), h => subst h; rfl
   | .ok (.accepted b), .ok (.accepted b'), hb =>
-    exact applyEvents_ren ho hmo (hf (okNil, ()) (okNil, ()) ⟨okNil_rel, trivial⟩) hb
+    exact applyEvents_ren ho hmo (hf.fn (okNil, ()) (okNil, ()) ⟨okNil_rel, trivial⟩) hb
   | .ok (.rejected b j), .ok (.rejected b' j'), ⟨hb, hj⟩ =>
-    exact applyEvents_ren ho hmo (hf (.inr (.inl (j, ())), ()) (.inr (.inl (j', ())), ()) ⟨⟨hj, trivial⟩, trivial⟩) hb
+    exact applyEvents_ren ho hmo (hf.fn (.inr (.inl (j, ())), ()) (.inr (.inl (j', ())), ()) ⟨⟨hj, trivial⟩, trivial⟩) hb
 
 theorem execQuery_ren (ho : Ordered T v) {s s' : State v} (hs : StateRen R s s') {x : QueryV v.records v.caller}
     (hx : x ∈ v.queries) {c c' : (Ty.origin v.caller).den0} (hc : Ty.rel0 R.ctr (Ty.origin v.caller) c c')
@@ -328,7 +328,7 @@ theorem execQuery_ren (ho : Ordered T v) {s s' : State v} (hs : StateRen R s s')
   cases admit x.callers x.accepts c' i' with
   | some _ => rfl
   | none =>
-    exact hres (queryCtx s s.records c i, ()) (queryCtx s' s'.records c' i', ())
+    exact hres.fn (queryCtx s s.records c i, ()) (queryCtx s' s'.records c' i', ())
       ⟨⟨hs.1, hi, hc, hs.2.2.2.1, trivial⟩, trivial⟩
 
 theorem runQuery_ren (ho : Ordered T v) (hmo : R.ctr.Mono) {a a' : Acc v} (ha : AccRen R a a') {x : QueryV v.records v.caller}
@@ -346,7 +346,7 @@ theorem runQuery_ren (ho : Ordered T v) (hmo : R.ctr.Mono) {a a' : Acc v} (ha : 
   match y, y', he with
   | .error _, .error _, h => subst h; rfl
   | .ok o, .ok o', ho' =>
-    exact applyEvents_ren ho hmo (hf (o, ()) (o', ()) ⟨ho', trivial⟩)
+    exact applyEvents_ren ho hmo (hf.fn (o, ()) (o', ()) ⟨ho', trivial⟩)
       ⟨⟨hrec, hmach, hpend, hnow, from_succ hfr, hn⟩, hevs0, hout, hown⟩
 
 theorem runOwn_ren (ho : Ordered T v) (hmo : R.ctr.Mono) {a a' : Acc v} (ha : AccRen R a a') {eff eff' : OwnEffectV v.event}
@@ -414,7 +414,7 @@ theorem machineInvariants_ren {records records' : v.records.den0}
     simp only [PerMachine.toSigma_cons, List.flatMap_cons]
     rw [machineInvariants_ren hrec hnow (fun m' h => hms m' (List.mem_cons_of_mem _ h)) hr]
     refine congrArg (· ++ _) (congrArg (List.map _) (forall2_flatMap (fun i i' h => ?_) hi))
-    exact broken_rel (((hms m List.mem_cons_self).self R.ctr).invariants _ _
+    exact broken_rel (((hms m List.mem_cons_self).self R.ctr).invariants.fn _ _
       ⟨⟨h.1, h.2, hrec, hnow, trivial⟩, trivial⟩)
 
 theorem invariants_ren (ho : Ordered T v) {s s' : State v} (hs : StateRen R s s') :
@@ -422,7 +422,7 @@ theorem invariants_ren (ho : Ordered T v) {s s' : State v} (hs : StateRen R s s'
   obtain ⟨hrec, hmach, -, hnow, -, -⟩ := hs
   unfold invariants
   rw [machineInvariants_ren hrec hnow ho.equi.machines hmach]
-  exact congrArg (List.map _ · ++ _) (broken_rel ((ho.equi.self R.ctr).invariants _ _ ⟨hrec, trivial⟩))
+  exact congrArg (List.map _ · ++ _) (broken_rel ((ho.equi.self R.ctr).invariants.fn _ _ ⟨hrec, trivial⟩))
 
 /-- Outcomes related by `R`: the same fault on both sides, or the same outcome with related values. -/
 def Outcome.Ren (R : Ren) : Outcome → Outcome → Prop
@@ -621,7 +621,7 @@ theorem answer_ren (ho : Ordered T v) (hmo : R.ctr.Mono) {s s' : State v} (hs : 
           unfold RequestV.holds
           cases hholds with
           | none => rfl
-          | some hh => exact broken_rel (hh (value, x, ()) (value', x', ()) ⟨hval, hx, trivial⟩)
+          | some hh => exact broken_rel (hh.fn (value, x, ()) (value', x', ()) ⟨hval, hx, trivial⟩)
         rw [hb]
         cases broken (RequestV.holds ⟨name, input, output, rejection, value', holds', onAnswer'⟩ x') with
         | cons r rs => exact ⟨hs, rfl, trivial, trivial⟩
@@ -629,7 +629,7 @@ theorem answer_ren (ho : Ordered T v) (hmo : R.ctr.Mono) {s s' : State v} (hs : 
           dsimp only
           obtain ⟨hrec, hmach, hpend, hnow, hfr, hn⟩ := hs
           refine finish_ren ho hmo ⟨hrec, hmach, hpend, hnow, hfr, hn⟩
-            (applyEvents_ren ho hmo (hon (x, ()) (x', ()) ⟨hx, trivial⟩)
+            (applyEvents_ren ho hmo (hon.fn (x, ()) (x', ()) ⟨hx, trivial⟩)
               (AccRen.ofState (s := { s with pending := s.pending.filter (·.id != to) })
                 (s' := { s' with pending := s'.pending.filter (·.id != to') }) ⟨hrec, hmach, ?_, hnow, hfr, hn⟩))
             (o := .accepted) (o' := .accepted) trivial
@@ -675,7 +675,7 @@ theorem step_ren (ho : Ordered T v) (hmo : R.ctr.Mono) {s s' : State v} (hs : St
     simp only [step]
     exact finish_ren ho hmo ⟨hrec, hmach, hpend, hnow, hfr, hn⟩
       (applyEvents_ren ho hmo (evs := [_]) (evs' := [_])
-        ⟨(ho.equi.self R.ctr).subscribes _ (List.get_mem _ _) (y, ()) (y', ()) ⟨hx, trivial⟩, trivial⟩
+        ⟨((ho.equi.self R.ctr).subscribes _ (List.get_mem _ _)).fn (y, ()) (y', ()) ⟨hx, trivial⟩, trivial⟩
         (AccRen.ofState ⟨hrec, hmach, hpend, hnow, hfr, hn⟩)) (o := .accepted) (o' := .accepted) trivial
   | @clock t t' tm tm' ht htm =>
     simp only [step]

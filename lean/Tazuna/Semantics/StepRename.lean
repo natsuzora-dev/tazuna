@@ -639,7 +639,7 @@ theorem timerAt_rel {m : MachineV r e} (hm : m.Equi) {records records' : r.den0}
     {k k' : m.key.den0} (hk : Ty.rel0 R m.key k k') {st st' : m.state.den0} (hst : Ty.rel0 R m.state st st') :
     Option.Rel (fun a b => R.point .ms a.1 b.1 ∧ Ty.rel0 R m.state a.2 b.2) (m.timerAt records k st)
       (m.timerAt records' k' st') :=
-  timerVal_rel ((hm.self R).timer _ _ ⟨⟨hk, hst, hrec, trivial⟩, trivial⟩)
+  timerVal_rel ((hm.self R).timer.fn _ _ ⟨⟨hk, hst, hrec, trivial⟩, trivial⟩)
 
 theorem enter_rel {m : MachineV r e} (hm : m.Equi) {records records' : r.den0} (hrec : Ty.rel0 R r records records')
     {now now' : Int} (hnow : R.point .ms now now') {k k' : m.key.den0} (hk : Ty.rel0 R m.key k k')
@@ -695,7 +695,7 @@ theorem reactKey_rel {m : MachineV r e} (hm : m.Equi) {insts insts' : List (Inst
   | none => exact enter_rel hm hrec hnow hk (hm.self R).initial
   | @some i i' hi =>
     dsimp only
-    have hon := (hm.self R).on (.inl (i.key, i.state, records, now, ()), ev, ())
+    have hon := (hm.self R).on.fn (.inl (i.key, i.state, records, now, ()), ev, ())
       (.inl (i'.key, i'.state, records', now', ()), ev', ()) ⟨⟨hi.1, hi.2, hrec, hnow, trivial⟩, hev, trivial⟩
     revert hon
     generalize m.on.fn (.inl (i.key, i.state, records, now, ()), ev, ()) = x
@@ -724,7 +724,7 @@ theorem machineStep_rel (T : List TypeDecl) {m : MachineV r e} (hm : m.Equi) {re
     Insts.Rel R (machineStep T records now ev m insts).1 (machineStep T records' now' ev' m insts').1 ∧
       Multi (Started.Rel R) (machineStep T records now ev m insts).2 (machineStep T records' now' ev' m insts').2 := by
   have hb : Multi (Ty.rel0 R m.key) (m.instances.fn (records, ())) (m.instances.fn (records', ())) :=
-    (hm.self R).instances _ _ ⟨hrec, trivial⟩
+    (hm.self R).instances.fn _ _ ⟨hrec, trivial⟩
   have hd : Multi (Ty.rel0 R m.key) (dedupBy m.key.deq0 (m.instances.fn (records, ())))
       (dedupBy m.key.deq0 (m.instances.fn (records', ()))) := by
     obtain ⟨zs, h, hz⟩ := hb
@@ -794,7 +794,7 @@ theorem react_rel (T : List TypeDecl) (hv : v.Equivariant) {R : Ren} {s s' : Sta
   obtain ⟨hrec, hmach, hpend, hnow, hb, hb'⟩ := hs
   have hrec' : Ty.rel0 R.ctr v.records (v.apply.fn (.inl (s.records, s.now, ()), ev, ()))
       (v.apply.fn (.inl (s'.records, s'.now, ()), ev', ())) :=
-    (hv.self R.ctr).apply _ _ ⟨⟨hrec, hnow, trivial⟩, hev, trivial⟩
+    (hv.self R.ctr).apply.fn _ _ ⟨⟨hrec, hnow, trivial⟩, hev, trivial⟩
   have hm := reactMachines_rel T hrec' hnow hev hv.machines hmach
   unfold react
   dsimp only
@@ -845,7 +845,7 @@ theorem admit_rel (hv : v.Equivariant) {R : PBij} {i : Ty} {callers : List (Ty.o
   unfold admit
   rw [forall2_any (q := (Ty.origin v.caller).deq0 c')
     (fun a b hab => Ty.rel0_deq (Ty.origin v.caller) (Ty.origin_comparable hv.caller) hc hab) hcl,
-    broken_rel (hacc (x, ()) (x', ()) ⟨hx, trivial⟩)]
+    broken_rel (hacc.fn (x, ()) (x', ()) ⟨hx, trivial⟩)]
 
 theorem okNil_rel {R : PBij} {j : Ty} : Ty.rel0 R (Ty.result Ty.nil j) okNil okNil := ⟨⟨⟩, trivial⟩
 
@@ -858,6 +858,9 @@ theorem runCommand_rel (T : List TypeDecl) (hv : v.Equivariant) {R : Ren} {a a' 
     {f f' : Fun (Ty.fn [Ty.result Ty.nil x.rejection] (.list v.event))} (hf : Fun.Rel R.ctr f f') :
     Lifted R a a' (runCommand T a x c i f) (runCommand T a' x c' i' f') := by
   obtain ⟨hcl, hacc, hdec, hens⟩ := (hv.self R.ctr).commands x hx
+  replace hdec := hdec.fn
+  replace hens := hens.fn
+  replace hf := hf.fn
   unfold runCommand execCommand
   rw [admit_rel hv hcl hacc hc hi]
   cases admit x.callers x.accepts c' i' with
@@ -896,6 +899,8 @@ theorem runQuery_rel (T : List TypeDecl) (hv : v.Equivariant) {R : Ren} {a a' : 
     {f f' : Fun (Ty.fn [x.output] (.list v.event))} (hf : Fun.Rel R.ctr f f') :
     Lifted R a a' (runQuery T a x c i f) (runQuery T a' x c' i' f') := by
   obtain ⟨hcl, hacc, hres⟩ := (hv.self R.ctr).queries x hx
+  replace hres := hres.fn
+  replace hf := hf.fn
   unfold runQuery execQuery
   rw [admit_rel hv hcl hacc hc hi]
   cases admit x.callers x.accepts c' i' with
@@ -976,7 +981,9 @@ theorem Multi.inv {α β : Type} {r : α → β → Prop} {r' : β → α → Pr
     {ys : List β} (m : Multi r xs ys) : Multi r' ys xs :=
   m.flip.imp fun b a h' => h a b h'
 
-theorem Fun.rel_inv {R : PBij} {t : Ty} {f g : Fun t} (h : Fun.Rel R f g) : Fun.Rel R.inv g f := Ty.rel0_inv.1 h
+theorem Fun.rel_inv {R : PBij} {t : Ty} {f g : Fun t} (h : Fun.Rel R f g) : Fun.Rel R.inv g f := by
+  obtain ⟨env', rfl, he⟩ := h
+  exact ⟨f.env, rfl, Ty.rel0_inv.1 he⟩
 
 theorem WireVal.rel_inv {R : PBij} {x y : WireVal} (h : WireVal.Rel R x y) : WireVal.Rel R.inv y x := by
   cases h with | mk h => exact .mk (Ty.rel0_inv.1 h)

@@ -693,12 +693,14 @@ theorem Ty.relAlts0_deq {R : PBij} : (vs : List (List Ty)) → Ty.comparabless v
   | _ :: _, _, _, _, .inl _, .inr _, _, h | _ :: _, _, _, _, .inr _, .inl _, _, h => h.elim
 end
 
-/-! Structure values. A kept function relates by its meaning; an effect, a request and a sender relate when they name
-the same thing with the same types and their values and kept functions relate. These are the values a step keeps
-between internal steps. -/
+/-! Structure values. A kept function relates by where it is written and the values it captured; an effect, a request
+and a sender relate when they name the same thing with the same types and their values and kept functions relate.
+These are the values a step keeps between internal steps. -/
 
-/-- Kept functions whose meanings relate. -/
-def Fun.Rel (R : PBij) {t : Ty} (f g : Fun t) : Prop := Ty.rel0 R t f.fn g.fn
+/-- Kept functions written at one site whose captured values relate, as Erlang compares two funs: by their code and
+their environment. -/
+def Fun.Rel (R : PBij) {t : Ty} (f g : Fun t) : Prop :=
+  ∃ env', g = { f with env := env' } ∧ Ty.rel0 R (.tuple f.Γ) f.env env'
 
 inductive WireVal.Rel (R : PBij) : WireVal → WireVal → Prop
   | mk {t : Ty} {x y : t.den0} : Ty.rel0 R t x y → WireVal.Rel R ⟨t, x⟩ ⟨t, y⟩
