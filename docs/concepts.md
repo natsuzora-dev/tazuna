@@ -140,7 +140,7 @@ The inputs are requests, answers to the service's requests, subscribed events, a
 A clock line moves time to its `time`, and one with `machine` and `key` also fires that instance's timer.
 A custom type's value is an object whose `tag` names the variant.
 A bag or a table is an array, and a date is its ISO 8601 label.
-Each kind of line has exactly the keys shown for it, and the header exactly `service` and `trace`; a value's object has exactly its variant's fields beside `tag`.
+Each kind of line has exactly the keys shown for it, and the header exactly `service` and `trace`; a value's object has exactly its variant's fields beside `tag`, and no object names a key twice.
 `verify` reads any other key, or a key that holds another JSON type, as `Trace.invalid`, never as absent.
 A trace names fresh ids `id1`, `id2`, and the service's requests `r1`, `r2`, in the order they first appear.
 An implementation names them its own way, and `verify` binds its names to the spec's ids.

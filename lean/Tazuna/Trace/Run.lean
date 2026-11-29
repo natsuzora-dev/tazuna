@@ -434,8 +434,8 @@ def TraceFile.wires (tr : TraceFile) : List Wire := header tr.service :: tr.line
 def TraceFile.numbered (tr : TraceFile) : List (Nat × Line) := tr.lines.zipIdx.map fun (l, k) => (k + 2, l)
 
 /-- Reading a trace's wire values back gives what was written: the header names its service, and every line after it
-reads as itself (`Line.ofWire_toWire`). Between the wire values and the file's text stands only Lean's JSON printer
-and parser. -/
+reads as itself (`Line.ofWire_toWire`). Between the wire values and the file's text stand only Lean's JSON printer
+and `Wire.parse`. -/
 theorem TraceFile.read_wires (tr : TraceFile) :
     tr.wires = header tr.service :: tr.lines.map Line.toWire ∧ headerService? (header tr.service) = some tr.service ∧
       (tr.lines.map Line.toWire).mapM Line.ofWire = .ok tr.lines := by

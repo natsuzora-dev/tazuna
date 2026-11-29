@@ -165,21 +165,11 @@ theorem Line.ofWire_toWire (l : Line) : Line.ofWire l.toWire = .ok l := by
   | clock t tm => rcases tm with _ | ⟨m, k⟩ <;> simp [Line.toWire, Line.ofWire, Line.read, Wire.keys, List.lookup, bind, Except.bind, pure, Except.pure]
   | _ => simp [Line.toWire, Line.ofWire, Line.read, Wire.keys, List.lookup, bind, Except.bind, pure, Except.pure]
 
-/-! Text. A line of text is JSON, which Lean's JSON library reads and writes; numbers must be integers. -/
+/-! Text. A line of text is JSON, which `Wire.parse` reads with the primitives of Lean's JSON parser (strings,
+numbers, white space) and Lean's JSON library prints. Numbers must be integers, and an object holds each key once:
+Lean's own parser keeps the last of a repeated key, so a line could carry a value no reader of it sees. -/
 
 open Lean (Json JsonNumber)
-
-partial def Wire.ofJson : Json → Option Wire
-  | .null => some .null
-  | .bool b => some (.bool b)
-  | .num n =>
-    let d := (10 : Int) ^ n.exponent
-    if n.mantissa % d == 0 then some (.num (n.mantissa / d)) else none
-  | .str s => some (.str s)
-  | .arr xs => xs.toList.mapM Wire.ofJson |>.map .arr
-  | .obj kvs =>
-    let pairs : List (String × Json) := kvs.foldl (fun acc k v => acc ++ [(k, v)]) []
-    (pairs.mapM fun (kv : String × Json) => (Wire.ofJson kv.2).map (kv.1, ·)).map Wire.obj
 
 partial def Wire.toJson : Wire → Json
   | .null => .null
@@ -191,11 +181,62 @@ partial def Wire.toJson : Wire → Json
 
 def Wire.text (w : Wire) : String := w.toJson.compress
 
+section
+open Std.Internal.Parsec Std.Internal.Parsec.String
+
+mutual
+partial def wireArray (acc : Array Wire) : Parser (Array Wire) := do
+  let acc := acc.push (← wireAny)
+  let c ← any
+  if c == ']' then ws; return acc
+  else if c == ',' then ws; wireArray acc
+  else fail "unexpected character in array"
+
+partial def wireObject (acc : Array (String × Wire)) : Parser (Array (String × Wire)) := do
+  Json.Parser.lookahead (· == '"') "\""; skip
+  let k ← Json.Parser.str; ws
+  Json.Parser.lookahead (· == ':') ":"; skip; ws
+  if acc.any (·.1 == k) then fail s!"the key {k} appears twice"
+  let acc := acc.push (k, ← wireAny)
+  let c ← any
+  if c == '}' then ws; return acc
+  else if c == ',' then ws; wireObject acc
+  else fail "unexpected character in object"
+
+partial def wireAny : Parser Wire := do
+  let c ← peek!
+  if c == '[' then
+    skip; ws
+    if (← peek!) == ']' then skip; ws; return .arr []
+    return .arr (← wireArray #[]).toList
+  else if c == '{' then
+    skip; ws
+    if (← peek!) == '}' then skip; ws; return .obj []
+    return .obj (← wireObject #[]).toList
+  else if c == '"' then
+    skip
+    let s ← Json.Parser.str
+    ws
+    return .str s
+  else if c == 'f' then skipString "false"; ws; return .bool false
+  else if c == 't' then skipString "true"; ws; return .bool true
+  else if c == 'n' then skipString "null"; ws; return .null
+  else if c == '-' || ('0' <= c && c <= '9') then
+    let n ← Json.Parser.num
+    ws
+    let d := (10 : Int) ^ n.exponent
+    if n.mantissa % d == 0 then return .num (n.mantissa / d) else fail "a number is not an integer"
+  else fail "unexpected input"
+end
+
 def Wire.parse (text : String) : Except String Wire :=
-  match Json.parse text with
-  | .ok j => match Wire.ofJson j with
-    | some w => .ok w
-    | none => .error "a number is not an integer"
-  | .error e => .error e
+  Parser.run (do ws; let w ← wireAny; eof; return w) text
+
+end
+
+-- Lean's parser keeps the last of a repeated key; this one refuses the line.
+#guard (Wire.parse "{\"a\":1,\"a\":2}").toOption.isNone
+#guard Wire.parse "{\"time\":0, \"in\":\"clock\"}" == .ok (.obj [("time", .num 0), ("in", .str "clock")])
+#guard (Wire.parse "1.5").toOption.isNone && Wire.parse "2e1" == .ok (.num 20)
 
 end Tazuna.Trace
