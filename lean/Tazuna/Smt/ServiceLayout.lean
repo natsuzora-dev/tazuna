@@ -50,12 +50,12 @@ def _root_.Tazuna.Ir.RequestShape.key {e : Ty} (sh : RequestShape e) : EffectKey
 `on_answer` site of its type. Check rejects a send of a command or query the service does not list
 (`Checked.sends`), so every kind of a checked service's layout names one it lists. -/
 def ownKeys (es : List Ty) (P : List AnySite) (h : HandleSite) : List OwnKey :=
-  match h.kind, h.name, h.types with
-  | "command", some n, [_, e, c, i, j] =>
+  match h with
+  | .command (some n) _ e c i j =>
     (sitesOf P (Ty.fn [Ty.result Ty.nil j] (.list e))).map fun s => .command e n c i j ⟨s.2.site, s.1⟩
-  | "query", some n, [_, c, i, o] => es.flatMap fun e =>
+  | .query (some n) _ c i o => es.flatMap fun e =>
     (sitesOf P (Ty.fn [o] (.list e))).map fun s => .query e n c i o ⟨s.2.site, s.1⟩
-  | _, _, _ => []
+  | _ => []
 
 /-- The types a step of the service codes beyond its program's expressions: the state's, the input's, what
 `StepEnv` looks up, and the tuple of each sender's key, which a start writes whether or not a request has a shape. -/

@@ -475,15 +475,15 @@ def ServiceV.definiteSends (v : ServiceV) : List HandleSite :=
 
 /-- Whether a handle names the command, by the name and types an own effect of it carries. -/
 def _root_.Tazuna.Ir.CommandV.namedBy {r e c : Ty} (x : CommandV r e c) (h : HandleSite) : Bool :=
-  h.kind == "command" && h.name == some x.name && match h.types with
-    | [_, _, _, i, j] => (Ty.same i x.input).isSome && (Ty.same j x.rejection).isSome
-    | _ => false
+  match h with
+  | .command n _ _ _ i j => n == some x.name && (Ty.same i x.input).isSome && (Ty.same j x.rejection).isSome
+  | _ => false
 
 /-- Whether a handle names the query, by the name and types an own effect of it carries. -/
 def _root_.Tazuna.Ir.QueryV.namedBy {r c : Ty} (x : QueryV r c) (h : HandleSite) : Bool :=
-  h.kind == "query" && h.name == some x.name && match h.types with
-    | [_, _, i, o] => (Ty.same i x.input).isSome && (Ty.same o x.output).isSome
-    | _ => false
+  match h with
+  | .query n _ _ i o => n == some x.name && (Ty.same i x.input).isSome && (Ty.same o x.output).isSome
+  | _ => false
 
 /-- The findings of `Illegal.callers` for a service: `Own` listed exactly when one of its sends may name the request,
 read on `sentHandles` (every handle a send may name, so a request it lacks is never sent) and `definiteSends` (the

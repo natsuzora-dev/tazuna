@@ -125,7 +125,7 @@ def exploreScope (name : String) (v : ServiceV) (sc : ScopeV) (c : Coverage) : L
     ("capped", Json.bool c.capped), ("exploreDepth", Lean.toJson sc.exploreDepth),
     ("exploreStates", Lean.toJson sc.exploreStates), ("waits", Json.arr (sc.waits.map Lean.toJson).toArray),
     ("othersAtMost", Lean.toJson sc.items),
-    ("values", Json.arr (sc.values.map fun vs => Json.mkObj [("input", Json.str (vs.input.kind ++ " " ++ vs.input.name)),
+    ("values", Json.arr (sc.values.map fun vs => Json.mkObj [("input", Json.str (vs.input.kind.text ++ " " ++ vs.input.name)),
       ("ints", Json.arr (vs.ints.map Lean.toJson).toArray),
       ("strings", Json.arr (vs.strings.map (Json.str ·.1)).toArray),
       ("dates", Json.arr (vs.dates.map (Json.str <| Trace.renderDate ·)).toArray)]).toArray),
@@ -262,7 +262,7 @@ def exploreStage (cm : CheckedModel) (name dir : String) (opts : Options) (deadl
         | none =>
           verdicts := verdicts.push (v.name, t, .explore .notViolated)
           printLine (.explore .notViolated) (common t ++ [("scope", Json.mkObj scope),
-            assumes [Assumption.validInputs.text, "no step before the last faults or is refused"]])
+            assumes (Assumption.ofBreaks.map (·.text))])
           if ← unmet pr file then left := left.push (v.name, t)
       | .response n =>
         let some (resp, j) := v.responses.zipIdx.find? (·.1.name == n)

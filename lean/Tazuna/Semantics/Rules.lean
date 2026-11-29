@@ -254,13 +254,30 @@ def DeclaredV.name : DeclaredV → String
   | .query _ _ x => x.name
   | .externalCommand n .. | .externalQuery n .. | .source n _ => n
 
-/-- What kind of handle the entry is, as messages name it. -/
-def DeclaredV.kind : DeclaredV → String
-  | .command .. => "command"
-  | .query .. => "query"
-  | .externalCommand .. => "external command"
-  | .externalQuery .. => "external query"
-  | .source .. => "source"
+/-- What a declaration entry or a handle is. -/
+inductive DeclKind where
+  | command | query | externalCommand | externalQuery | source
+deriving DecidableEq, Repr
+
+/-- The kind as messages and lines name it. -/
+def DeclKind.text : DeclKind → String
+  | .command => "command"
+  | .query => "query"
+  | .externalCommand => "external command"
+  | .externalQuery => "external query"
+  | .source => "source"
+
+/-- Whether an external owns entries of the kind. -/
+def DeclKind.isExternal : DeclKind → Bool
+  | .externalCommand | .externalQuery => true
+  | .command | .query | .source => false
+
+def DeclaredV.kind : DeclaredV → DeclKind
+  | .command .. => .command
+  | .query .. => .query
+  | .externalCommand .. => .externalCommand
+  | .externalQuery .. => .externalQuery
+  | .source .. => .source
 
 /-- The types that, with the kind and name, make an entry the handle it is. -/
 def DeclaredV.types : DeclaredV → List Ty
@@ -341,12 +358,37 @@ def tableProbes (T : List TypeDecl) : (r : Ty) → List (String × r.den0)
 def CreateV.reads {r : Ty} (c : CreateV r) (probes : List (String × r.den0)) : List String :=
   probes.filterMap fun (label, x) => if (c.table.fn (x, ())).1.isEmpty then none else some label
 
-/-- A command, query, external command or external query handle the program makes: its kind as `DeclaredV.kind` names
-it, its name when the program writes it as a string literal, and its types. -/
-structure HandleSite where
-  kind : String
-  name : Option String
-  types : List Ty
+/-- A command, query, external command or external query handle the program makes: its name when the program writes it
+as a string literal, and its types. -/
+inductive HandleSite where
+  | command (name : Option String) (records event caller input rejection : Ty)
+  | query (name : Option String) (records caller input output : Ty)
+  | externalCommand (name : Option String) (input output rejection : Ty)
+  | externalQuery (name : Option String) (input output : Ty)
+
+namespace HandleSite
+
+def kind : HandleSite → DeclKind
+  | .command .. => .command
+  | .query .. => .query
+  | .externalCommand .. => .externalCommand
+  | .externalQuery .. => .externalQuery
+
+def name : HandleSite → Option String
+  | .command n .. | .query n .. | .externalCommand n .. | .externalQuery n .. => n
+
+/-- The types that, with the kind and name, make it the handle it is, as `DeclaredV.types` lists them. -/
+def types : HandleSite → List Ty
+  | .command _ r e c i j => [r, e, c, i, j]
+  | .query _ r c i o => [r, c, i, o]
+  | .externalCommand _ i o j => [i, o, j]
+  | .externalQuery _ i o => [i, o]
+
+/-- Whether the entry declares the handle named `n`: the same kind, name and types. -/
+def declaredBy (h : HandleSite) (n : String) (d : DeclaredV) : Bool :=
+  d.kind == h.kind && d.name == n && (Ty.sames d.types h.types).isSome
+
+end HandleSite
 
 def _root_.Tazuna.Ir.Expr.lit? {G Γ : List Ty} {t : Ty} : Expr G Γ t → Option String
   | .str s => some s
@@ -354,12 +396,12 @@ def _root_.Tazuna.Ir.Expr.lit? {G Γ : List Ty} {t : Ty} : Expr G Γ t → Optio
 
 /-- The handle `command`, `query`, `external_command` or `external_query` makes with the name `name`. -/
 def handleOf (p : Prim) (ts : List Ty) (name : Option String) : Option HandleSite :=
-  match p with
-  | .externalCommand => some ⟨"external command", name, ts⟩
-  | .externalQuery => some ⟨"external query", name, ts⟩
-  | .command => some ⟨"command", name, ts⟩
-  | .query => some ⟨"query", name, ts⟩
-  | _ => none
+  match p, ts with
+  | .externalCommand, [i, o, j] => some (.externalCommand name i o j)
+  | .externalQuery, [i, o] => some (.externalQuery name i o)
+  | .command, [r, e, c, i, j] => some (.command name r e c i j)
+  | .query, [r, c, i, o] => some (.query name r c i o)
+  | _, _ => none
 
 /-- The handle a call makes, when it calls `command`, `query`, `external_command` or `external_query`. -/
 def handleAt {G Γ : List Ty} {ps : List Ty} {r : Ty} (f : Expr G Γ (.fn ps r)) (args : Exprs G Γ ps) : Option HandleSite :=
@@ -419,13 +461,11 @@ def tableKeyAdvice : String :=
 carries, as `Step.runOwn` looks it up. Other handles name nothing of the service. -/
 def ServiceV.lists (v : ServiceV) (h : HandleSite) : Bool :=
   let same (a b : Ty) := (Ty.same a b).isSome
-  match h.name with
-  | none => true
-  | some n => match h.kind, h.types with
-    | "command", [_, _, c, i, j] =>
-      same c v.caller && v.commands.any fun x => x.name == n && same i x.input && same j x.rejection
-    | "query", [_, c, i, o] => same c v.caller && v.queries.any fun x => x.name == n && same i x.input && same o x.output
-    | _, _ => true
+  match h with
+  | .command (some n) _ _ c i j =>
+    same c v.caller && v.commands.any fun x => x.name == n && same i x.input && same j x.rejection
+  | .query (some n) _ c i o => same c v.caller && v.queries.any fun x => x.name == n && same i x.input && same o x.output
+  | _ => true
 
 /-- Every broken structure rule of `s`, whose user types are `T` and whose program makes `handles` and kept functions
 capturing values of the types `captures`, and whose service `v`'s own sends can name the handles `sent v`, with a
@@ -442,7 +482,7 @@ def SpecV.illegal (T : List TypeDecl) (s : SpecV) (handles : List HandleSite) (c
     s.externals.flatMap fun x => x.declares.map (x.name, ·)
   let sharedOwners := (entries.zipIdx.filterMap fun ((o, d), k) =>
     match (entries.take k).find? fun (o', d') => o' != o && d.same d' with
-    | some (o', _) => some (Illegal.owner, s!"{o'} and {o} both declare the {d.kind} {d.name}")
+    | some (o', _) => some (Illegal.owner, s!"{o'} and {o} both declare the {d.kind.text} {d.name}")
     | none => none)
   let sources := s.services.flatMap (fun v => v.sources.map fun (n, t) => (n, t)) ++
     s.externals.flatMap fun x => x.declares.filterMap fun | .source n t => some (n, t) | _ => none
@@ -527,16 +567,15 @@ def SpecV.illegal (T : List TypeDecl) (s : SpecV) (handles : List HandleSite) (c
   -- Each service's `declared` lists every external's declarations; reading it, not `s.externals`, checks the list the
   -- step encodes requests from.
   let unknownHandles := handles.filterMap fun h => match h.name with
-    | none => some (Illegal.handleName, s!"one {h.kind} handle's name is no string literal; write it as one, so check can see which request it names")
+    | none => some (Illegal.handleName, s!"one {h.kind.text} handle's name is no string literal; write it as one, so check can see which request it names")
     | some n =>
-      if !h.kind.startsWith "external" || s.services.all fun v =>
-        v.declared.any fun (_, d) => d.kind == h.kind && d.name == n && (Ty.sames d.types h.types).isSome then none
-      else some (Illegal.unknownHandle, s!"no external declares the {h.kind} {n} with these types; add it to an external's declares")
+      if !h.kind.isExternal || s.services.all fun v => v.declared.any fun (_, d) => h.declaredBy n d then none
+      else some (Illegal.unknownHandle, s!"no external declares the {h.kind.text} {n} with these types; add it to an external's declares")
   -- An own effect runs the command or query its service lists by the effect's name and types, so a service sends only
   -- what it lists; another service's command would run on records it does not own.
   let unlistedSends := s.services.flatMap fun v => (sent v).filterMap fun h => match h.name with
     | some n => if v.lists h then none else
-      some (Illegal.unknownHandle, s!"{v.name} sends the {h.kind} {n}, which it does not declare with these types; add it to {v.name}'s declares")
+      some (Illegal.unknownHandle, s!"{v.name} sends the {h.kind.text} {n}, which it does not declare with these types; add it to {v.name}'s declares")
     | none => none
   let capturedKeys := captures.filterMap fun (site, Γ) => if (Ty.tuple Γ).plainKeys then none else
     some (Illegal.tableKey, s!"{site.global}#{site.ordinal}: a function a structure value keeps captures a table whose key is no plain value; {tableKeyAdvice}")
@@ -572,11 +611,11 @@ def ModelV.illegal (T : List TypeDecl) (spec : SpecV) (m : ModelV) : List (Illeg
         (if sc.exploreStates < 1 then [(Illegal.model, s!"{v.name}: explore_states is below 1")] else []) ++
         (sc.waits.filter (· < 1)).map fun w => (Illegal.model, s!"{v.name}: the wait {w} is below 1")
       let values := (sc.values.filter fun vs => !v.inputKind vs.input).map (fun vs =>
-          (Illegal.model, s!"{v.name}: the values of the {vs.input.kind} {vs.input.name} are of no input kind of the service")) ++
-        (duplicates (sc.values.map fun vs => vs.input.kind ++ " " ++ vs.input.name)).map (fun n =>
+          (Illegal.model, s!"{v.name}: the values of the {vs.input.kind.text} {vs.input.name} are of no input kind of the service")) ++
+        (duplicates (sc.values.map fun vs => vs.input.kind.text ++ " " ++ vs.input.name)).map (fun n =>
           (Illegal.model, s!"{v.name}: more than one value set is of the {n}")) ++
         sc.values.flatMap fun vs => (duplicates (vs.domains.map (·.leaf.name))).map fun t =>
-          (Illegal.model, s!"{v.name}: the values of the {vs.input.kind} {vs.input.name} try {t}s more than once")
+          (Illegal.model, s!"{v.name}: the values of the {vs.input.kind.text} {vs.input.name} try {t}s more than once")
       let b := sc.boundsOf v
       let probes := tableProbes T v.records
       let reads := b.creates.map (·.reads probes)

@@ -388,7 +388,7 @@ theorem ids_rel (hmo : R.ctr.Mono) {a b : Node v} (h : NodeRen R a b) : Forall2 
 theorem point_add {P : PBij} {a b : Int} (h : P.point .ms a b) (w : Int) : P.point .ms (a + w) (b + w) :=
   PBij.point_ms_of (by rw [PBij.point_ms_eq h]; omega)
 
-theorem domainOf_rel (hmo : R.ctr.Mono) {a b : Node v} (h : NodeRen R a b) (sc : ScopeV) (kind name : String) :
+theorem domainOf_rel (hmo : R.ctr.Mono) {a b : Node v} (h : NodeRen R a b) (sc : ScopeV) (kind : DeclKind) (name : String) :
     DomRel R.ctr (domainOf sc a kind name) (domainOf sc b kind name) :=
   ⟨rfl, rfl, rfl, ids_rel hmo h, ⟨h.state.2.2.2.1, forall2_map2 (fun w w' (e : w = w') => by
     subst e; exact point_add h.state.2.2.2.1 w) (forall2_refl_of sc.waits fun _ _ => rfl)⟩, rfl⟩
@@ -534,11 +534,11 @@ theorem inputsOf_rel {P : List AnySite} {E : List AnyEffectSite} (chk : Smt.Chec
   refine forall2_append (forall2_append (forall2_append (forall2_append ?_ ?_) ?_) ?_)
     (forall2_flatMap2 (fun _ _ ht => clockLines_rel ho h ht) (clockTimes_rel ho sc h))
   · refine forall2_flatMap_same _ fun i _ => ?_
-    have hd := domainOf_rel hmo h sc "command" (v.commands.get i).name
+    have hd := domainOf_rel hmo h sc .command (v.commands.get i).name
     exact forall2_flatMap2 (r := Ty.rel0 R.ctr v.caller) (fun c c' hc => forall2_map2 (fun x x' hx => Input.Ren.command i hc hx)
       (cands_rel hd _ (hw _ (Trace.command_wire i)))) (cands_rel hd _ hcaller)
   · refine forall2_flatMap_same _ fun i _ => ?_
-    have hd := domainOf_rel hmo h sc "query" (v.queries.get i).name
+    have hd := domainOf_rel hmo h sc .query (v.queries.get i).name
     exact forall2_flatMap2 (r := Ty.rel0 R.ctr v.caller) (fun c c' hc => forall2_map2 (fun x x' hx => Input.Ren.query i hc hx)
       (cands_rel hd _ (hw _ (Trace.query_wire i)))) (cands_rel hd _ hcaller)
   · refine forall2_flatMap_mem (fun p hp q hpq => ?_) h.state.2.2.1
@@ -551,7 +551,7 @@ theorem inputsOf_rel {P : List AnySite} {E : List AnyEffectSite} (chk : Smt.Chec
       exact forall2_map2 (fun x x' hx => Input.Ren.answer hid (.mk hx)) (cands_rel (domainOf_rel hmo h sc _ name) _
         (answerTy_comparable (hw _ htys.2.1) fun j hj => hw _ (htys.2.2 j hj)))
   · refine forall2_flatMap_same _ fun i _ => ?_
-    have hd := domainOf_rel hmo h sc "source" (v.subscribes.get i).name
+    have hd := domainOf_rel hmo h sc .source (v.subscribes.get i).name
     exact forall2_map2 (fun x x' hx => Input.Ren.event i hx) (cands_rel hd _ (hw _ (Trace.subscribe_wire i)))
 
 end Inputs

@@ -427,15 +427,20 @@ inductive Assumption where
   | validInputs
   /-- Every step of a run takes place: none faults, none is refused (`TakenRun`). -/
   | taken
+  /-- Every step before the last takes place, so a run a fault target breaks ends in its fault (`TakenRun` of all but
+  the last input). -/
+  | noFaultBeforeLast
 
 def Assumption.text : Assumption → String
   | .validInputs => "ids the service made are used only after they appeared on an out line"
   | .taken => "no step of the run faults or is refused"
+  | .noFaultBeforeLast => "no step before the last faults or is refused"
 
 /-- What the assumption says of the run from `s` on `xs`. -/
 def Assumption.Holds : Assumption → State v → List (Input v) → Prop
   | .validInputs => ShownRun T []
   | .taken => TakenRun T
+  | .noFaultBeforeLast => fun s xs => TakenRun T s xs.dropLast
 
 /-- The firing each machine states, as a line's `assumes` names it: one text per machine. The step refuses a clock
 line that breaks a bound (`NotEnabled.timerLate`), so every verdict on runs rests on the bounds; a machine with no bound
@@ -447,6 +452,10 @@ def _root_.Tazuna.Ir.ServiceV.firingTexts (v : ServiceV) : List String :=
 
 /-- What a search over the runs from the initial state assumes of them: search's and explore's unreached targets rest on it. -/
 def Assumption.ofRuns : List Assumption := [.validInputs, .taken]
+
+/-- What a search for a run that ends in a fault assumes of it: search's unsettled and explore's not-violated fault
+targets rest on it. -/
+def Assumption.ofBreaks : List Assumption := [.validInputs, .noFaultBeforeLast]
 
 
 theorem machines_empty (P : PBij) : (ms : List (MachineV v.records v.event)) →

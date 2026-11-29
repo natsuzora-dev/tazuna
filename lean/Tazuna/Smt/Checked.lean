@@ -182,8 +182,7 @@ theorem Checked.machinesComparable {P : List AnySite} {E : List AnyEffectSite} {
 /-- The handle has a literal name, and an external one is declared in each service's `declared`, as check's
 unknownHandle rule compares them. -/
 def _root_.Tazuna.Ir.HandleSite.Named (s : SpecV) (h : HandleSite) : Prop :=
-  ∃ n, h.name = some n ∧ (!h.kind.startsWith "external" || s.services.all fun v =>
-    v.declared.any fun (_, d) => d.kind == h.kind && d.name == n && (Ty.sames d.types h.types).isSome) = true
+  ∃ n, h.name = some n ∧ (!h.kind.isExternal || s.services.all fun v => v.declared.any fun (_, d) => h.declaredBy n d) = true
 
 /-- A spec that passed check: its program, whose root is `spec()` or a model function, the spec it gives (a model's
 spec, whose scope stays beside it), and what check established of each of its services and of each handle the program
@@ -352,13 +351,11 @@ theorem check_ok {T : List TypeDecl} {P : List AnySite} {E : List AnyEffectSite}
   · exact none_of_ite (hstate ("records", v.records) (by simp))
   · exact none_of_ite (hstate (m.name ++ " state", m.state) (List.mem_cons_of_mem _ (List.mem_map_of_mem hm)))
   · have hu := hsent x hx
-    cases hn : x.name with
-    | none => simp [ServiceV.lists, hn]
-    | some n =>
-      simp only [hn] at hu
-      cases hb : v.lists x
-      · simp [hb] at hu
-      · rfl
+    cases hb : v.lists x
+    · cases hn : x.name with
+      | none => cases x <;> simp only [HandleSite.name] at hn <;> subst hn <;> simp [ServiceV.lists] at hb
+      | some n => simp [hn, hb] at hu
+    · rfl
   · exact none_of_ite (htables ("records", v.records) (by simp))
   · exact none_of_ite (htables (m.name ++ " state", m.state)
       (List.mem_append_left _ (List.mem_append_right _ (List.mem_cons_of_mem _ (List.mem_map_of_mem hm)))))
@@ -388,8 +385,7 @@ theorem handles_ok {T : List TypeDecl} {s : SpecV} {handles : List HandleSite} {
   | some n =>
     refine ⟨n, hn, ?_⟩
     simp only [hn] at hu
-    cases hb : (!x.kind.startsWith "external" || s.services.all fun v =>
-      v.declared.any fun (_, d) => d.kind == x.kind && d.name == n && (Ty.sames d.types x.types).isSome)
+    cases hb : (!x.kind.isExternal || s.services.all fun v => v.declared.any fun (_, d) => x.declaredBy n d)
     · simp only [hb] at hu; cases hu
     · rfl
 

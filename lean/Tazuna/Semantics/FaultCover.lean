@@ -20,7 +20,7 @@ def faultTargetsOf (v : ServiceV) : List FaultTarget :=
     (v.invariants.ruleNames.map (.invariant none ·)) ++
     (v.machines.flatMap fun m => m.invariants.ruleNames.map (.invariant (some m.name) ·)) ++
     (v.commands.flatMap fun c => c.ensures.ruleNames.map (.ensures c.name ·)) ++ [.cascade] ++
-    (v.sentHandles.filterMap fun h => if h.kind == "command" || h.kind == "query" then h.name.map .effect else none)
+    (v.sentHandles.filterMap fun h => if h.kind.isExternal then none else h.name.map .effect)
 
 /-- Every rule a function of any arity whose rules are named by literals breaks is named by one of them. -/
 theorem Fun.ruleNames_listedN {ps : List Ty} (f : Fun (.fn ps Ty.rules)) (hl : f.literal = true)
@@ -259,7 +259,7 @@ theorem faultTargets_cover (T : List TypeDecl) {v : ServiceV} (hl : v.literalRul
   have mem : ∀ g, g ∈ (v.invariants.ruleNames.map (.invariant none ·)) ++
       (v.machines.flatMap fun m => m.invariants.ruleNames.map (.invariant (some m.name) ·)) ++
       (v.commands.flatMap fun c => c.ensures.ruleNames.map (.ensures c.name ·)) ++ [.cascade] ++
-      (v.sentHandles.filterMap fun h => if h.kind == "command" || h.kind == "query" then h.name.map .effect else none) →
+      (v.sentHandles.filterMap fun h => if h.kind.isExternal then none else h.name.map .effect) →
       g ∈ faultTargetsOf v := fun g hg => (mem_dedupBy (fun _ _ => beq_iff_eq) _ _).2 hg
   have self : ∀ g : FaultTarget, g.meets g = true := fun g => by simp [FaultTarget.meets]
   match a, hfrom with

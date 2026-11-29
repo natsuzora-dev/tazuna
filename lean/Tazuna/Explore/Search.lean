@@ -42,7 +42,7 @@ def sortIds (xs : List IdV) : List IdV := (xs.mergeSort IdV.le).eraseDups
 
 /-- The scope's value set for the input kind `kind` named `name`; none where it gives none, which tries no Int, String
 or Date. -/
-def valuesOf (sc : ScopeV) (kind name : String) : Option ValuesV :=
+def valuesOf (sc : ScopeV) (kind : DeclKind) (name : String) : Option ValuesV :=
   sc.values.find? fun vs => vs.input.kind == kind && vs.input.name == name
 
 /-- An outside id's name. -/
@@ -75,11 +75,16 @@ def Node.ids (n : Node v) : List IdV :=
 -- A kind with no value set tries no Int, String or Date: the empty list is the meaning, as `tazuna.values` says.
 set_option linter.tazuna.silentDefault false in
 /-- The leaves an input of the kind tries from the node. -/
-def domainOf (sc : ScopeV) (n : Node v) (kind name : String) : Domain :=
+def domainOf (sc : ScopeV) (n : Node v) (kind : DeclKind) (name : String) : Domain :=
   let vs := valuesOf sc kind name
   { ints := (vs.map (·.ints)).getD [], strs := (vs.map (·.strings)).getD [], dates := (vs.map (·.dates)).getD [],
     ids := n.ids,
     instants := n.state.now :: sc.waits.map (n.state.now + ·), items := sc.items.toNat }
+
+/-- The kind of a request to an external: a command's has a rejection type, a query's none. -/
+def requestKindOf : Option Ty → DeclKind
+  | some _ => .externalCommand
+  | none => .externalQuery
 
 mutual
 /-- The leaf types a value set gives that occur in the type, with repeats. -/
@@ -110,18 +115,18 @@ def missingLeaves (vs : Option ValuesV) (tys : List Ty) : List Leaf :=
 types, as `kind name`: of the commands and queries an outside caller may send (caller and input), the external
 requests the service sends (the answer) and its subscriptions (the event). -/
 def untried (sc : ScopeV) (v : ServiceV) : List (String × List Leaf) :=
-  let kinds : List (String × String × List Ty) :=
-    (v.commands.filter (hasOutside ·.callers)).map (fun x => ("command", x.name, [v.caller, x.input])) ++
-    (v.queries.filter (hasOutside ·.callers)).map (fun q => ("query", q.name, [v.caller, q.input])) ++
+  let kinds : List (DeclKind × String × List Ty) :=
+    (v.commands.filter (hasOutside ·.callers)).map (fun x => (.command, x.name, [v.caller, x.input])) ++
+    (v.queries.filter (hasOutside ·.callers)).map (fun q => (.query, q.name, [v.caller, q.input])) ++
     dedupBy (fun a b => a.1 == b.1 && a.2.1 == b.2.1) ((shapes v).map fun sh =>
-      (if sh.rejection.isSome then "external command" else "external query", sh.name, [answerTy sh.output sh.rejection])) ++
-    v.subscribes.map fun sb => ("source", sb.name, [sb.event])
+      (requestKindOf sh.rejection, sh.name, [answerTy sh.output sh.rejection])) ++
+    v.subscribes.map fun sb => (.source, sb.name, [sb.event])
   kinds.filterMap fun (kind, name, tys) => match missingLeaves (valuesOf sc kind name) tys with
     | [] => none
-    | ms => some (kind ++ " " ++ name, ms)
+    | ms => some (kind.text ++ " " ++ name, ms)
 
 /-- Whether a request kind is a command's: it has a rejection type. -/
-def requestKind {e : Ty} (r : RequestV e) : String := if r.rejection.isSome then "external command" else "external query"
+def requestKind {e : Ty} (r : RequestV e) : DeclKind := requestKindOf r.rejection
 
 /-- The times explore moves the clock to from the node, ascending: the state's time plus each wait, each deadline the
 state holds and the millisecond after it, where a deadline is a timer's or the end of a waiting trigger's `within`,
@@ -153,16 +158,16 @@ then the clock lines to each of `clockTimes`. -/
 def inputsOf (sc : ScopeV) (n : Node v) : List (Input v) :=
   let s := n.state
   let commands := (List.finRange v.commands.length).flatMap fun i =>
-    let d := domainOf sc n "command" (v.commands.get i).name
+    let d := domainOf sc n .command (v.commands.get i).name
     (cands d v.caller).flatMap fun c => (cands d (v.commands.get i).input).map (.command i c ·)
   let queries := (List.finRange v.queries.length).flatMap fun i =>
-    let d := domainOf sc n "query" (v.queries.get i).name
+    let d := domainOf sc n .query (v.queries.get i).name
     (cands d v.caller).flatMap fun c => (cands d (v.queries.get i).input).map (.query i c ·)
   let answers := s.pending.flatMap fun p =>
     let t := answerTy p.request.output p.request.rejection
     (cands (domainOf sc n (requestKind p.request) p.request.name) t).map fun x => .answer p.id ⟨t, x⟩
   let events := (List.finRange v.subscribes.length).flatMap fun i =>
-    (cands (domainOf sc n "source" (v.subscribes.get i).name) (v.subscribes.get i).event).map (.event i ·)
+    (cands (domainOf sc n .source (v.subscribes.get i).name) (v.subscribes.get i).event).map (.event i ·)
   commands ++ queries ++ answers ++ events ++ (clockTimes sc n).flatMap (clockLines n)
 
 section

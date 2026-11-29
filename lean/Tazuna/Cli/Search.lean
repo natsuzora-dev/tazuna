@@ -374,8 +374,7 @@ def searchStage (cm : CheckedModel) (name dir : String) (opts : Options) (deadli
       verdicts := verdicts.push (job.service, job.target, .search .unsettled)
       printLine (.search .unsettled) (common ++ [rm.field [("bounds", Json.arr job.scope.toArray),
         ("steps", Lean.toJson k)],
-        ("assumes", Json.arr (([Step.Assumption.validInputs.text, "no step before the last faults or is refused"] ++
-          job.firing).map Json.str).toArray)])
+        ("assumes", Json.arr ((Step.Assumption.ofBreaks.map (·.text) ++ job.firing).map Json.str).toArray)])
     | .reach (.undecided kind fields) | .brk (.undecided kind fields) =>
       unwriteTrace dir job.file
       verdicts := verdicts.push (job.service, job.target, kind)

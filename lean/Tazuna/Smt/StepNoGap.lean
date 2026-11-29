@@ -1270,18 +1270,18 @@ theorem ownShape_some {key : OwnKey} (hk : key ∈ (Layout.kindsOf c.program.def
   have hl := chk.sends h (List.mem_flatMap.2 ⟨r, hr, List.mem_flatMap.2 ⟨w, hw, hh⟩⟩)
   unfold ownKeys at hk
   split at hk
-  · rename_i n e cc i j hkind hname htys
+  · rename_i n _ e cc i j
     obtain ⟨s', -, rfl⟩ := List.mem_map.1 hk
-    simp only [ServiceV.lists, hname, hkind, htys, Bool.and_eq_true] at hl
+    simp only [ServiceV.lists, Bool.and_eq_true] at hl
     obtain ⟨⟨hc⟩, ec⟩ := Option.isSome_iff_exists.1 hl.1
     obtain ⟨⟨x, hx⟩, ex⟩ := Option.isSome_iff_exists.1 (ownCommand_isSome hl.2)
     unfold ownShape
     simp only [ec, ex]
     split <;> simp
-  · rename_i n cc i o hkind hname htys
+  · rename_i n _ cc i o
     obtain ⟨e, -, hk⟩ := List.mem_flatMap.1 hk
     obtain ⟨s', -, rfl⟩ := List.mem_map.1 hk
-    simp only [ServiceV.lists, hname, hkind, htys, Bool.and_eq_true] at hl
+    simp only [ServiceV.lists, Bool.and_eq_true] at hl
     obtain ⟨⟨hc⟩, ec⟩ := Option.isSome_iff_exists.1 hl.1
     obtain ⟨⟨x, hx⟩, ex⟩ := Option.isSome_iff_exists.1 (ownQuery_isSome hl.2)
     unfold ownShape

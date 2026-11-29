@@ -421,8 +421,8 @@ theorem reachCert_sound (chk : Checked P E T v) (senv : StepEnv L (shapes v)) (h
 
 /-- search's "unsettled within k steps" (Search.unsettled): where the trees of the depths 1 to k check (`certOk` with
 `breakCube`, a pick dead as the kinds' answers say, `breakDead`) and the solver answered unsat to every cube and kind's
-question they say it did, no run from the initial state of at most `k` inputs within the slots, on valid inputs, whose
-steps before the last fault nowhere, faults at its last step by a fault the target covers (`noModel_breaks_upto`). -/
+question they say it did, no run from the initial state of at most `k` inputs within the slots on which
+`Step.Assumption.ofBreaks` holds faults at its last step by a fault the target covers (`noModel_breaks_upto`). -/
 theorem breakCert_sound (chk : Checked P E T v) (senv : StepEnv L (shapes v)) (hL : SortedLayout L)
     (hv : v.Equivariant) {g : FaultTarget} {base : DepthBases L T P v senv} {asks : KindAnswers L T P v senv}
     (hkinds : KindsAnswered g asks) {cs : List CoverCert}
@@ -430,9 +430,11 @@ theorem breakCert_sound (chk : Checked P E T v) (senv : StepEnv L (shapes v)) (h
     (hans : ∀ i c, cs[i]? = some c → ∀ ps ∈ c.unsats [], CubeAnswered (breakCube L T P v senv g) base (1 + i) ps)
     {ys : List (Input v)} {x : Input v} (hlen : ys.length + 1 ≤ cs.length)
     (hin : RunIn L T P v chk.callerData (Step.State.init v) (ys ++ [x]))
-    (hshown : Step.ShownRun T [] (Step.State.init v) (ys ++ [x]))
-    (hno : Step.TakenRun T (Step.State.init v) ys) {f : Fault}
+    (has : ∀ a ∈ Step.Assumption.ofBreaks, a.Holds T (Step.State.init v) (ys ++ [x])) {f : Fault}
     (hf : (step T v (run T v (Step.State.init v) ys).1 x).outcome = .fault f) : g.covers f = false := by
+  have hshown : Step.ShownRun T [] (Step.State.init v) (ys ++ [x]) := has .validInputs (by simp [Step.Assumption.ofBreaks])
+  have hno : Step.TakenRun T (Step.State.init v) ys := by
+    simpa [Step.Assumption.Holds] using has .noFaultBeforeLast (by simp [Step.Assumption.ofBreaks])
   have hc := certOk_cover (Leaf := BreakLeaf (T := T) (P := P) senv g) (Dead := BreakDead (T := T) (P := P) senv g)
     (fun d ps S0 Bj Bd C _ hS0 _ _ hC hr hq => breakCube_leaf d ps S0 Bj Bd C hS0 hC hr hq)
     (fun _ h => breakDead_dead hv hkinds h) 1 cs hok hans
