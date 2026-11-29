@@ -377,7 +377,7 @@ def searchStage (cm : CheckedModel) (name dir : String) (opts : Options) (deadli
 targets explore left. -/
 def search (root dir path : String) (opts : Options) : Cmd Unit := do
   let some (cm, name, deadline) ← startRun root path opts | return
-  let some p ← proveStage cm name path opts deadline | return
+  let some p ← proveStage cm name opts deadline | return
   let some e ← exploreStage cm name dir opts deadline p true | return
   let some u ← searchStage cm name dir opts deadline p e | return
   finish deadline (p.unfinished ++ e.unfinished ++ u)

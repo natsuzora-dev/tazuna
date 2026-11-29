@@ -258,7 +258,7 @@ def exploreStage (cm : CheckedModel) (name dir : String) (opts : Options) (deadl
 /-- The `explore` command: the prove stage, then the explore stage for the targets prove left. -/
 def explore (root dir path : String) (opts : Options) : Cmd Unit := do
   let some (cm, name, deadline) ← startRun root path opts | return
-  let some p ← proveStage cm name path opts deadline | return
+  let some p ← proveStage cm name opts deadline | return
   let some e ← exploreStage cm name dir opts deadline p false | return
   finish deadline (p.unfinished ++ e.unfinished)
 

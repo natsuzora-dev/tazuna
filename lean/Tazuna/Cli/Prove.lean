@@ -7,6 +7,7 @@ import Tazuna.Smt.PairOrders
 import Tazuna.Smt.Pair
 import Tazuna.Smt.Dead
 import Tazuna.Smt.RespStep
+import Tazuna.Ir.Canonical
 
 /-! The `prove` command: for each target of each service, the base case by evaluating the initial state and one
 question per input kind for the step, one line per question. A response is a target too: its question per input kind
@@ -529,7 +530,7 @@ structure Proven where
 -- Every service a report names has a scope, so the empty list is never read.
 set_option linter.tazuna.silentDefault false in
 /-- The prove stage: its lines, and what they leave of each target. -/
-def proveStage (cm : CheckedModel) (name path : String) (opts : Options) (deadline : Option Nat) :
+def proveStage (cm : CheckedModel) (name : String) (opts : Options) (deadline : Option Nat) :
     Cmd (Option Proven) := do
   let c := cm.checked
   let model := cm.model
@@ -546,9 +547,9 @@ def proveStage (cm : CheckedModel) (name path : String) (opts : Options) (deadli
     scopes := scopes ++ [(sv.v.name, { r with items := [] })]
   let version ← solver.version
   let cache := opts.cache / Sha256.hex version.toUTF8
-  -- What builds every question's script, for the direct keys: the IR is the whole spec.
-  let ir := Sha256.hex (Ir.Load.scriptInputs (← IO.ofExcept (Json.parse (← IO.FS.readFile path)))).compress.toUTF8
-  let inputs := [← IO.ofExcept (← IO.wait engine), version] ++ solver.header ++ [ir]
+  -- What builds every question's script, for the direct keys: the engine and the program it loaded, from which it
+  -- computes everything else a script holds, the solver's header included.
+  let inputs := [← IO.ofExcept (← IO.wait engine), Sha256.hex c.program.canonical.toUTF8]
   let mut names : Std.HashSet (List String) := {}
   let mut questions : Array Job := #[]
   let mut placed : Array Placed := #[]
@@ -682,7 +683,7 @@ def startRun (root path : String) (opts : Options) : Cmd (Option (CheckedModel �
 /-- The `prove` command: the prove stage alone. -/
 def prove (root path : String) (opts : Options) : Cmd Unit := do
   let some (cm, name, deadline) ← startRun root path opts | return
-  let some p ← proveStage cm name path opts deadline | return
+  let some p ← proveStage cm name opts deadline | return
   finish deadline p.unfinished
 
 end Tazuna.Cli

@@ -92,10 +92,9 @@ def checkedOf {r : Ir.Ty} (p : Ir.Program r) (s : Ir.SpecV) (m : Option Ir.Model
     invalidIr ⟨none, none, "two kept functions share a site id"⟩
     return none
 
-/-- The spec `spec()` gives, with what check established of it, when the IR at `path` loads, `root` is its root module,
-and the structure breaks no rule; otherwise none, and the lines are printed. -/
-def loadSpec (root path : String) : Cmd (Option Smt.CheckedSpec) := do
-  let some j ← readIr root path | return none
+/-- The spec `spec()` gives, with what check established of it, when the IR `j` loads and the structure breaks no
+rule; otherwise none, and the lines are printed. -/
+def loadSpecOf (j : Json) : Cmd (Option Smt.CheckedSpec) := do
   match Ir.Load.load (.fn [] Ir.Ty.spec) j "spec" with
   | .error e =>
     invalidIr e
@@ -104,6 +103,11 @@ def loadSpec (root path : String) : Cmd (Option Smt.CheckedSpec) := do
     have hreach : ∀ v ∈ (p.eval ()).services, v.Reach p.defs.sites p.defs.effectSites := Ir.Program.reach p () trivial
     checkedOf p (p.eval ()) none "" hreach
       fun R => Ir.Var.get_rel p.root (Ir.Defs.eval_rel (R := R) p.defs) () () trivial rfl
+
+/-- `loadSpecOf` the IR at `path`, when it reads and `root` is its root module. -/
+def loadSpec (root path : String) : Cmd (Option Smt.CheckedSpec) := do
+  let some j ← readIr root path | return none
+  loadSpecOf j
 
 /-- A model that passed check: the checked spec it wraps, the model, and the slots and run length its scope gives each
 service of the spec, beside the service's meaning. -/
@@ -141,7 +145,7 @@ def loadNamedModel (j : Json) (name : String) : Cmd (Option CheckedModel) := do
 none where there is no such model or it does not check, and the lines are printed. -/
 def loadModel (root path : String) (name? : Option String) : Cmd (Option (CheckedModel × String)) := do
   let some j ← readIr root path | return none
-  let some _ ← loadSpec root path | return none
+  let some _ ← loadSpecOf j | return none
   let models ← match Ir.Load.models j with
     | .ok ms => pure ms
     | .error e =>
@@ -163,8 +167,8 @@ def loadModel (root path : String) (name? : Option String) : Cmd (Option (Checke
 finding, or one line per service when there is none. Every model function of the root module is checked too, so a
 model that prove, explore or search would refuse shows here. -/
 def check (root path : String) : Cmd Unit := do
-  if let some c ← loadSpec root path then
-    let some j ← readIr root path | return
+  let some j ← readIr root path | return
+  if let some c ← loadSpecOf j then
     let models ← match Ir.Load.models j with
       | .ok ms => pure ms
       | .error e => return ← invalidIr e

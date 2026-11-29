@@ -21,7 +21,7 @@ fn send() -> tazuna.ExternalCommand(Int, Nil, Nil) {
 fn apply(ctx: tazuna.ApplyCtx(Records), e: Event) -> Records {
   let r = ctx.records
   case e {
-    Added(got) -> Records(..r, total: r.total + got)
+    Added(amount:) -> Records(..r, total: r.total + amount)
     Audited(got) -> Records(..r, last: Some(got))
   }
 }

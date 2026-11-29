@@ -1,0 +1,73 @@
+import tazuna.{type Ctx}
+import tazuna/table.{type Table}
+
+pub type Records {
+  Records(tasks: Table(Int, String))
+}
+
+pub type Event {
+  Added(key: Int)
+}
+
+pub type Caller {
+  User
+}
+
+fn apply(ctx: tazuna.ApplyCtx(Records), e: Event) -> Records {
+  case e {
+    Added(k) -> Records(tasks: table.insert(ctx.records.tasks, k, "task"))
+  }
+}
+
+fn add() -> tazuna.Command(Records, Event, Caller, Int, tazuna.Never) {
+  tazuna.command(
+    name: "add",
+    callers: [tazuna.Outside(User)],
+    accepts: fn(_k: Int) { [] },
+    decide: fn(c: Ctx(Records, Int, Caller)) { Ok([Added(c.input)]) },
+    ensures: fn(_c, _r) { [] },
+  )
+}
+
+fn tasks() -> tazuna.Service {
+  tazuna.service(
+    name: "tasks",
+    init: Records(tasks: table.new()),
+    apply: apply,
+    subscribes: [],
+    declares: [tazuna.declare_command(add())],
+    machines: [],
+    reactions: [],
+    invariants: fn(r: Records) { [#("at most 2", table.size(r.tasks) <= 2)] },
+    responses: [],
+    cascade: 1,
+    scenarios: [],
+  )
+}
+
+pub fn spec() -> tazuna.Spec {
+  tazuna.spec(services: [tasks()], externals: [])
+}
+
+fn scope(slots: Int) -> tazuna.Scope {
+  tazuna.scope(
+    service: tasks(),
+    creates: [tazuna.create(table: fn(r: Records) { r.tasks }, at_most: slots)],
+    others_at_most: 1,
+    steps: 3,
+    explore_depth: 0,
+    explore_states: 1,
+    waits: [],
+    values: [],
+  )
+}
+
+/// Two slots: no step within them breaks the invariant.
+pub fn two() -> tazuna.Model {
+  tazuna.model(spec: spec(), resource_limit: 50_000_000, scopes: [scope(2)])
+}
+
+/// Three slots and the same resource limit: a step from two tasks breaks it.
+pub fn three() -> tazuna.Model {
+  tazuna.model(spec: spec(), resource_limit: 50_000_000, scopes: [scope(3)])
+}

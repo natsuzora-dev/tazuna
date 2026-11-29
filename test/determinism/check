@@ -84,7 +84,8 @@ done
   { echo "determinism: verify did not pass the traces search wrote:"; cat "$work/gone/verify.jsonl"; exit 1; }
 
 # An edit that changes no meaning changes no output: edits/ searched as it is and with a comment and blank lines
-# added, an import added, its declarations in reverse order and a local variable renamed, each from an empty cache,
+# added, an import added, its declarations in reverse order, a local variable, a shorthand label's variable and a type
+# variable renamed, each from an empty cache,
 # must print the same lines, exit the same, write the same files and ask the same scripts under the same direct keys
 # (the cache's file names).
 mkdir -p "$work/plain" "$work/edited/src"
@@ -95,7 +96,9 @@ cp -R "$here/edits/src" "$work/plain/"
   echo 'import gleam/int'
   # One paragraph per declaration after the imports; reversed.
   sed '1d' "$here/edits/src/m.gleam" | awk 'BEGIN { RS = ""; ORS = "\n\n" } /^import/ { print; next } { p[++n] = $0 }
-    END { for (i = n; i >= 1; i--) print p[i] }' | sed -E 's/(^|[^a-z_])got([^a-z_0-9]|$)/\1amount_in\2/g'
+    END { for (i = n; i >= 1; i--) print p[i] }' | sed -E 's/(^|[^a-z_])got([^a-z_0-9]|$)/\1amount_in\2/g' |
+    sed 's/Added(amount:) -> Records(..r, total: r.total + amount)/Added(amount: n) -> Records(..r, total: r.total + n)/
+      s/_note: a)/_note: note)/'
 } >"$work/edited/src/m.gleam"
 for name in plain edited; do
   code=0
@@ -112,3 +115,37 @@ diff -r "$work/plain/written" "$work/edited/written" >/dev/null ||
   { echo "determinism: an edit that changes no meaning changed the files search wrote"; exit 1; }
 cmp -s "$work/plain/cache" "$work/edited/cache" ||
   { echo "determinism: an edit that changes no meaning changed a script or a direct key:"; diff "$work/plain/cache" "$work/edited/cache" || true; exit 1; }
+
+# A cached answer serves only the question it answered. Two models of models/ with the same resource limit and other
+# slots, and shadow/ with its helper's parameter renamed to the shorthand label's name, so that the helper returns the
+# field instead, are each proved after the other in one cache and must print what they print from an empty cache, and
+# a rerun from a full cache must print the same again.
+prove_in() {
+  dir=$1
+  shift
+  code=0
+  (cd "$work/$dir" && launch prove m "$@" >out.jsonl) || code=$?
+  echo "exit $code" >>"$work/$dir/out.jsonl"
+}
+same() {
+  cmp -s "$work/$1/out.jsonl" "$work/$2/out.jsonl" ||
+    { echo "determinism: $3:"; diff "$work/$1/out.jsonl" "$work/$2/out.jsonl" || true; exit 1; }
+}
+for dir in mcold mwarm; do mkdir "$work/$dir" && cp -R "$here/models/src" "$work/$dir/"; done
+prove_in mcold --model two
+prove_in mwarm --model three
+prove_in mwarm --model two
+same mcold mwarm "model two printed otherwise after model three in one cache"
+cp "$work/mcold/out.jsonl" "$work/mcold/first"
+prove_in mcold --model two
+cmp -s "$work/mcold/first" "$work/mcold/out.jsonl" ||
+  { echo "determinism: prove printed otherwise from a full cache"; diff "$work/mcold/first" "$work/mcold/out.jsonl" || true; exit 1; }
+for dir in scold swarm; do mkdir "$work/$dir" && cp -R "$here/shadow/src" "$work/$dir/"; done
+prove_in swarm
+for dir in scold swarm; do
+  sed 's/fn after(total: Int, e: Event)/fn after(amount: Int, e: Event)/; s/Added(amount:) -> total/Added(amount:) -> amount/' \
+    "$here/shadow/src/m.gleam" >"$work/$dir/src/m.gleam"
+done
+prove_in scold
+prove_in swarm
+same scold swarm "a helper whose variable means the field printed as the one meaning the parameter, from one cache"
