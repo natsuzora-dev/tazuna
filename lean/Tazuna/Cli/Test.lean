@@ -10,6 +10,36 @@ namespace Tazuna.Cli
 open Lean (Json)
 open Tazuna.Ir Tazuna.Trace
 
+/-- Why an in line does not read, as fields: `cause` and what it names. -/
+def _root_.Tazuna.Trace.Unread.fields : Unread → List (String × Json)
+  | .unlisted what name => [("cause", Json.str "unlisted"), ("what", Json.str what), ("handle", Json.str name)]
+  | .notType what name => [("cause", Json.str "notType"), ("what", Json.str what), ("handle", Json.str name)]
+  | .wideString str => [("cause", Json.str "wideString"), ("string", Json.str str)]
+  | .time t now => [("cause", Json.str "time"), ("time", Json.num t), ("now", Json.num now)]
+  | .unknownId to => [("cause", Json.str "unknownId"), ("to", Json.str to)]
+  | .answered to => [("cause", Json.str "answered"), ("to", Json.str to)]
+  | .outLine => [("cause", Json.str "outLine")]
+  | .refused w => w.fields
+
+/-- Why a trace file is no trace of the spec before any of its in lines is read. -/
+inductive TraceFileError where
+  | empty
+  /-- The first line is no header `{"trace":1,"service":...}`. -/
+  | noHeader
+  /-- The header names a service the spec does not list. -/
+  | unknownService (name : String)
+  /-- A line is JSON but no trace line. -/
+  | notTraceLine
+  /-- A line is not JSON: the parser's message. -/
+  | notJson (message : String)
+
+def TraceFileError.fields : TraceFileError → List (String × Json)
+  | .empty => [("cause", Json.str "empty")]
+  | .noHeader => [("cause", Json.str "noHeader")]
+  | .unknownService name => [("cause", Json.str "unknownService"), ("service", Json.str name)]
+  | .notTraceLine => [("cause", Json.str "notTraceLine")]
+  | .notJson m => [("cause", Json.str "notJson"), ("message", Json.str m)]
+
 /-- Why a scenario step cannot run, as fields: `cause` and what it names. -/
 def _root_.Tazuna.Trace.BadStep.fields : BadStep → List (String × Json)
   | .unlisted what name => [("cause", Json.str "unlisted"), ("what", Json.str what), ("handle", Json.str name)]
@@ -24,7 +54,7 @@ def textLines (text : String) : List String := (text.splitOn "\n").filter (!·.i
 def Verdict.why : Trace.Verdict → String
   | .passed => "it passes"
   | .differs n .. => s!"the window after line {n} differs from the spec's out lines"
-  | .invalid n m => s!"line {n} does not read: {m}"
+  | .invalid n w => s!"line {n} does not read: {(Json.mkObj w.fields).compress}"
   | .fault n f => s!"line {n} faults: {(Outcome.fault f).summary}"
   | .limit n => s!"verify ran out of tries at line {n}"
 
@@ -82,17 +112,16 @@ def test (root path : String) (update : Bool) : Cmd Unit := do
       testScenario c.T v sc update
 
 /-- Reads the lines of a trace after its header, each with its line number, and the service it names. -/
-def readTrace (spec : SpecV) (text : String) : Except (Nat × String) ((_ : ServiceV) × List (Nat × Line)) := do
+def readTrace (spec : SpecV) (text : String) : Except (Nat × TraceFileError) ((_ : ServiceV) × List (Nat × Line)) := do
   let raw := (text.splitOn "\n").zipIdx.filterMap fun (l, k) => if l.isEmpty then none else some (k + 1, l)
-  let (n, first) :: rest := raw | throw (1, "the trace is empty")
-  let some service := (Wire.parse first).toOption.bind headerService?
-    | throw (n, "the first line is no header {\"trace\":1,\"service\":...}")
-  let some v := spec.services.find? (·.name == service) | throw (n, s!"the spec has no service {service}")
+  let (n, first) :: rest := raw | throw (1, .empty)
+  let some service := (Wire.parse first).toOption.bind headerService? | throw (n, .noHeader)
+  let some v := spec.services.find? (·.name == service) | throw (n, .unknownService service)
   let lines ← rest.mapM fun (k, l) => match Wire.parse l with
     | .ok w => match Line.ofWire w with
       | some line => pure (k, line)
-      | none => throw (k, "the line is no trace line")
-    | .error e => throw (k, s!"the line is not JSON: {e}")
+      | none => throw (k, .notTraceLine)
+    | .error e => throw (k, .notJson e)
   pure ⟨v, lines⟩
 
 def verify (root dir path : String) : Cmd Unit := do
@@ -105,16 +134,16 @@ def verify (root dir path : String) : Cmd Unit := do
       let at_ := ("trace", Json.str file.toString)
       let text ← IO.FS.readFile file
       match readTrace c.spec text with
-      | .error (n, m) =>
-        printLine .traceInvalid [at_, ("line", Json.num n), ("message", Json.str m)]
+      | .error (n, e) =>
+        printLine .traceInvalid ([at_, ("line", Json.num n)] ++ e.fields)
       | .ok ⟨v, lines⟩ =>
         match replay c.T v lines with
         | .passed => printLine .verifyPassed [at_]
         | .differs n expected actual =>
           let texts (ws : List Wire) := Json.arr (ws.map (Json.str ·.text)).toArray
           printLine .verifyDiffers [at_, ("line", Json.num n), ("expected", texts expected), ("actual", texts actual)]
-        | .invalid n m =>
-          printLine .traceInvalid [at_, ("line", Json.num n), ("message", Json.str m)]
+        | .invalid n w =>
+          printLine .traceInvalid ([at_, ("line", Json.num n)] ++ w.fields)
         | .fault n f =>
           printLine (.fault f.kind) ([at_, ("line", Json.num n)] ++ f.fields)
         | .limit n =>

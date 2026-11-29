@@ -161,7 +161,8 @@ inductive Tazuna.Kind : Type
   | verifyPassed
   /-- A window of the trace differs from the spec's out lines. -/
   | verifyDiffers
-  /-- A trace line does not read as a line of the service, or breaks the order of time. -/
+  /-- A trace line does not read as a line of the service, breaks the order of time, or is an input the state does
+  not enable (a malformed log: no correct outside sends it). -/
   | traceInvalid
   | prove (k : Tazuna.ProveKind)
   | search (k : Tazuna.SearchKind)

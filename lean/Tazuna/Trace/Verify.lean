@@ -63,12 +63,33 @@ structure Grows (b : Bind) (ks : List Key) (b' : Bind) : Prop where
   covers : ∀ k ∈ ks, b'.Binds k
   one : b'.OneToOne
 
+/-- Why an in line does not read as an input the spec takes at the state verify reached. -/
+inductive Unread where
+  /-- The line names a machine, request or subscribed source (`what`) the service does not list. -/
+  | unlisted (what name : String)
+  /-- A value of the line (`what`: a timer's key, a request's caller or input, an answer, an event) does not read as
+  the type of the handle `name`. -/
+  | notType (what name : String)
+  /-- A string of the line holds a code point above U+2FFFF, outside tazuna's strings. -/
+  | wideString (s : String)
+  /-- The line's time is not the time the trace's clock lines brought. -/
+  | time (time now : Int)
+  /-- An answer names a wire id that no request the service sent had. -/
+  | unknownId (to : String)
+  /-- An answer names a request that has its answer already. -/
+  | answered (to : String)
+  /-- An out line stands where an in line belongs. -/
+  | outLine
+  /-- The spec refuses the line: the state does not enable it. No correct outside sends it, so it is a malformed
+  log, not an outcome. -/
+  | refused (why : NotEnabled)
+
 /-- What replaying a trace found. -/
 inductive Verdict where
   | passed
   /-- The window after the in line at `line` differs: the spec's out lines left unmatched and the trace's. -/
   | differs (line : Nat) (expected actual : List Wire)
-  | invalid (line : Nat) (message : String)
+  | invalid (line : Nat) (why : Unread)
   | fault (line : Nat) (f : Fault)
   /-- Verify made `tryCap` tries, reaching the in line at `line`, and no binding read every window. -/
   | limit (line : Nat)
@@ -107,10 +128,10 @@ def Wire.strsKvs : List (String × Wire) → List String
 end
 
 /-- Why a value of an in line does not read: a string outside tazuna's strings (`Str`), or else not the type. -/
-def unreadable (w : Wire) (notType : String) : String :=
+def unreadable (w : Wire) (what name : String) : Unread :=
   match w.strs.find? (!inDomain ·) with
-  | some s => s!"the string {(Lean.Json.str s).compress} holds a code point above U+2FFFF, outside tazuna's strings"
-  | none => notType
+  | some s => .wideString s
+  | none => .notType what name
 
 /-- An answer to a request, read from its wire form: a command's output or rejection, a query's output. -/
 def decAnswer (b : Bind) (o : Ty) : (rj : Option Ty) → Except Wire Wire → Option (answerTy o rj).den0
@@ -120,57 +141,47 @@ def decAnswer (b : Bind) (o : Ty) : (rj : Option Ty) → Except Wire Wire → Op
   | none, .error _ => none
 
 /-- The input an in line writes, read with the binding so far, the id its answer names, and the ids it holds. -/
-def readIn (s : State v) (b : Bind) : Line → Except String (Input v × Option String × List IdV)
+def readIn (s : State v) (b : Bind) : Line → Except Unread (Input v × Option String × List IdV)
   | .clock t none => .ok (.clock t none, none, [])
   | .clock t (some (name, w)) => do
-    let some k := finIdx v.machines (·.name == name) | throw s!"{v.name} has no machine {name}"
+    let some k := finIdx v.machines (·.name == name) | throw (.unlisted "machine" name)
     match dec T b.id? (v.machines.get k).key w with
     | some x => .ok (.clock t (some ⟨k, x⟩), none, idsOf T _ x)
-    | none => .error (unreadable w s!"the key does not read as {name}'s key type")
+    | none => .error (unreadable w "key" name)
   | .request t id name c i => do
-    if t != s.now then throw s!"the request is at {t}, but a clock line brought time only to {s.now}"
-    let caller ← (dec T b.id? v.caller c).elim
-      (.error (unreadable c "the caller does not read as the service's caller type")) .ok
+    if t != s.now then throw (.time t s.now)
+    let caller ← (dec T b.id? v.caller c).elim (.error (unreadable c "caller" name)) .ok
     match finIdx v.commands (·.name == name), finIdx v.queries (·.name == name) with
     | some k, _ => match dec T b.id? (v.commands.get k).input i with
       | some x => .ok (.command k caller x, some id, idsOf T v.caller caller ++ idsOf T _ x)
-      | none => .error (unreadable i s!"the input does not read as {name}'s input type")
+      | none => .error (unreadable i "input" name)
     | none, some k => match dec T b.id? (v.queries.get k).input i with
       | some x => .ok (.query k caller x, some id, idsOf T v.caller caller ++ idsOf T _ x)
-      | none => .error (unreadable i s!"the input does not read as {name}'s input type")
-    | none, none => .error s!"{v.name} has no request {name}"
+      | none => .error (unreadable i "input" name)
+    | none, none => .error (.unlisted "request" name)
   | .answer t to res => do
-    if t != s.now then throw s!"the answer is at {t}, but a clock line brought time only to {s.now}"
-    let some id := b.wire? to | throw s!"the answer names {to}, which no request the service sent had"
+    if t != s.now then throw (.time t s.now)
+    let some id := b.wire? to | throw (.unknownId to)
     match s.pending.find? (·.id == id) with
-    | none => .error s!"the answer names {to}, whose request has its answer already"
+    | none => .error (.answered to)
     | some p =>
       match decAnswer T b p.request.output p.request.rejection res with
       | some x => .ok (.answer id ⟨_, x⟩, none, idsOf T _ x)
-      | none => .error (unreadable (match res with | .ok w | .error w => w)
-          "the answer does not read as an answer to the request: an output, or a command's rejection")
+      | none => .error (unreadable (match res with | .ok w | .error w => w) "answer" (p.external ++ "." ++ p.request.name))
   | .event t src name w => do
-    if t != s.now then throw s!"the event is at {t}, but a clock line brought time only to {s.now}"
+    if t != s.now then throw (.time t s.now)
     let some k := finIdx v.subscribes fun sub => sub.source == src && sub.name == name
-      | throw s!"{v.name} subscribes to no event {src}.{name}"
+      | throw (.unlisted "source" (src ++ "." ++ name))
     match dec T b.id? (v.subscribes.get k).event w with
     | some x => .ok (.event k x, none, idsOf T _ x)
-    | none => .error (unreadable w s!"the event does not read as {src}.{name}'s type")
-  | _ => .error "an out line where an in line belongs"
+    | none => .error (unreadable w "event" (src ++ "." ++ name))
+  | _ => .error .outLine
 
 /-- The window an in line opens: the out lines up to the next in line. -/
 def window (more : List (Nat × Line)) : List Line := (more.takeWhile (!·.2.isIn)).map (·.2)
 
 /-- The lines after the window. -/
 def afterWindow (more : List (Nat × Line)) : List (Nat × Line) := more.dropWhile (!·.2.isIn)
-
-/-- Why the spec refuses an in line, in words. A refused line is no input a correct outside sends, so verify reads it
-as a malformed log. -/
-def refusedText : NotEnabled → String
-  | .unmatched => "the answer matches no pending request"
-  | .answerBreaks rs => s!"the answer breaks what its request's query ensures: {rs}"
-  | .clockBackwards => "the clock line moves time back"
-  | .timerNotDue => "the clock line names a timer that is not due at its time"
 
 /-- What the spec steps to from `s` on the in line `l`, read under `b`: the result, the ids the line holds, and the out
 lines the spec expects; or how the line failed. -/
@@ -181,7 +192,7 @@ def stepIn (s : State v) (b : Bind) (n : Nat) (l : Line) : Except Verdict (Resul
     let r := step T v s input
     match r.outcome with
     | .fault f => .error (.fault n f)
-    | .refused w => .error (.invalid n (refusedText w))
+    | .refused w => .error (.invalid n (.refused w))
     | _ => .ok (r, ids, expects v answerTo r)
 
 -- An expected line with no tree has no keys; no trace line writes it.

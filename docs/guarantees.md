@@ -299,6 +299,7 @@ One question per kind first asks whether its step breaks any target a fault brea
 
 `verify <root> <dir>` replays each `.jsonl` trace in the directory and its subdirectories against the spec, so `verify <root> inputs` reads what `search <root> inputs` wrote.
 Each `in` line runs as the spec's input.
+An `in` line the state does not enable (an answer to a request that has its answer, a clock line that moves time back or names a timer that is not due, an answer that breaks what its query ensures) is `Trace.invalid` with its `cause`: no correct outside sends it.
 The `out` lines up to the next `in` line form its window, which must hold the spec's `out` lines in some order.
 The implementation names its ids and request ids its own way.
 One binding, one to one, names the spec's ids by the trace's names, each from its first appearance on an `out` line.

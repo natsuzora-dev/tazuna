@@ -31,7 +31,11 @@ def step : Field := ⟨"step", "for test, the scenario step, from 1; for prove, 
 def trace : Field := ⟨"trace", "the trace file"⟩
 def request : Field := ⟨"request", "the request the effect asked for"⟩
 def command : Field := ⟨"command", "the command whose ensures rules broke"⟩
-def cause : Field := ⟨"cause", "why, as a tag. Invalid: callers (the origin is not listed) or rules (broken accepts rules, in rules). A refused input, which the state does not enable: unmatched (an answer to no pending request of its type), answerBreaks (an answer that breaks what its query ensures, in rules), clockBackwards (a clock line before the time) or timerNotDue (a clock line naming a timer not due). An own effect: also unlisted (the service lists no such command or query) or undeclared (no external lists it). A scenario step: also unlisted or otherType (it names a command, query, machine or source, in what and handle, that the service does not list or lists with another type), pendingMatches (an answer matching count pending requests, not one) or negativeWait (in ms)"⟩
+def cause : Field := ⟨"cause", "why, as a tag. Invalid: callers (the origin is not listed) or rules (broken accepts rules, in rules). A refused input, which the state does not enable: unmatched (an answer to no pending request of its type), answerBreaks (an answer that breaks what its query ensures, in rules), clockBackwards (a clock line before the time) or timerNotDue (a clock line naming a timer not due). An own effect: also unlisted (the service lists no such command or query) or undeclared (no external lists it). A scenario step: also unlisted or otherType (it names a command, query, machine or source, in what and handle, that the service does not list or lists with another type), pendingMatches (an answer matching count pending requests, not one) or negativeWait (in ms). A trace line that does not read: also unlisted, notType (a value, in what, that does not read as handle's type), wideString (in string), time (the line's time, not now), unknownId (an answer to a wire id no request had, in to), answered (an answer to a request that has its answer already, in to) or outLine (an out line where an in line belongs). A trace file: empty, noHeader, unknownService (in service), notTraceLine or notJson (the parser's message)"⟩
+def string : Field := ⟨"string", "a string of the line that holds a code point above U+2FFFF, outside tazuna's strings"⟩
+def time : Field := ⟨"time", "the time the line names"⟩
+def now : Field := ⟨"now", "the time the trace's clock lines brought"⟩
+def to : Field := ⟨"to", "the wire id an answer line names"⟩
 def what : Field := ⟨"what", "the kind of handle a scenario step names: command, query, machine or source"⟩
 def handle : Field := ⟨"handle", "the name a scenario step gives the handle"⟩
 def count : Field := ⟨"count", "how many pending requests an answer step matches"⟩
@@ -255,7 +259,8 @@ def explanation : Kind → Explanation
   | verifyPassed => ⟨docOf% Kind.verifyPassed, .theorems [`Tazuna.Trace.replay_iff], [trace]⟩
   | verifyDiffers => ⟨docOf% Kind.verifyDiffers, .theorems [`Tazuna.Trace.replay_iff],
     [trace, line, expected, actual]⟩
-  | traceInvalid => ⟨docOf% Kind.traceInvalid, .theorems [`Tazuna.Trace.replay_iff], [trace, line, message]⟩
+  | traceInvalid => ⟨docOf% Kind.traceInvalid, .theorems [`Tazuna.Trace.replay_iff],
+    [trace, line, cause, what, handle, string, time, now, to, rules, service, message]⟩
   | prove k => k.explanation
   | search k => k.explanation
   | explore k => k.explanation
