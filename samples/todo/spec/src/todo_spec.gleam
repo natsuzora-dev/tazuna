@@ -160,7 +160,9 @@ fn reminder() -> tazuna.Machine(Records, Event) {
         _, _ -> None
       }
     },
-    firing: tazuna.late_by_at_most(duration.milliseconds(0)),
+    // A reminder job runs once a minute, so a reminder goes out at most a
+    // minute after its time.
+    firing: tazuna.late_by_at_most(duration.minutes(1)),
     effect: fn(ctx: MachineCtx(Id, Phase, Records)) {
       case ctx.state {
         Waiting -> None
@@ -230,7 +232,7 @@ fn todo_service() -> tazuna.Service {
     },
     responses: [
       tazuna.response(
-        name: "an added task is reminded or done within an hour",
+        name: "an added task is reminded or done within 61 minutes",
         after: fn(event) {
           case event {
             Added(..) -> True
@@ -245,7 +247,8 @@ fn todo_service() -> tazuna.Service {
             _, _ -> False
           }
         },
-        within: duration.hours(1),
+        // An hour to the reminder's time, plus the minute it may run late.
+        within: duration.minutes(61),
         deadline: fn(records: Records, trigger: Event) {
           case trigger {
             Added(task:, ..) ->
@@ -253,7 +256,8 @@ fn todo_service() -> tazuna.Service {
                 Some(open) ->
                   case open.reminded {
                     True -> None
-                    False -> Some(open.remind_at)
+                    False ->
+                      Some(instant.add(open.remind_at, duration.minutes(1)))
                   }
                 None -> None
               }

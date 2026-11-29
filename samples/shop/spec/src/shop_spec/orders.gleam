@@ -89,6 +89,13 @@ fn time_to_pay() -> duration.Duration {
   duration.minutes(15)
 }
 
+/// How late the scheduler runs a passed payment deadline at most. The web
+/// app's scheduler wakes every five seconds; a minute leaves room for a slow
+/// wake-up.
+fn firing_bound() -> duration.Duration {
+  duration.minutes(1)
+}
+
 fn open(status: Status) -> Bool {
   case status {
     AwaitingStock | AwaitingPayment -> True
@@ -326,7 +333,7 @@ fn payment_deadline() -> tazuna.Machine(Records, Event) {
         _, _ -> None
       }
     },
-    firing: tazuna.late_by_at_most(duration.milliseconds(0)),
+    firing: tazuna.late_by_at_most(firing_bound()),
     effect: fn(ctx: MachineCtx(Id, Deadline, Records)) {
       case ctx.state {
         Running -> None
@@ -445,7 +452,7 @@ pub fn service() -> tazuna.Service {
     },
     responses: [
       tazuna.response(
-        name: "a placed order is confirmed or cancelled within 15 minutes",
+        name: "a placed order is confirmed or cancelled within 16 minutes",
         after: fn(event) {
           case event {
             Placed(..) -> True
@@ -459,14 +466,16 @@ pub fn service() -> tazuna.Service {
             _, _ -> False
           }
         },
-        within: time_to_pay(),
+        // The time to pay plus the firing bound: the deadline may run a
+        // minute late.
+        within: duration.minutes(16),
         deadline: fn(records: Records, trigger: Event) {
           case trigger {
             Placed(order:, ..) ->
               case table.get(records.orders, order) {
                 Some(found) ->
                   case open(found.status) {
-                    True -> Some(found.pay_by)
+                    True -> Some(instant.add(found.pay_by, firing_bound()))
                     False -> None
                   }
                 None -> None

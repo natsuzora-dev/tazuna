@@ -54,13 +54,19 @@ The other 33 step lines read `Prove.withinBounds`, and the command exits 0.
 No step breaks its target while the state fits the model's slots, but a step can grow the task table past the two tasks that `creates` allows.
 Each line's `scope` names the model and lists those bounds.
 
-The response `an added task is reminded or done within an hour` reads `Prove.withinBounds` as well, at each input kind.
-Its `deadline` reads a task's `remind_at` until the reminder goes out, which `apply` writes down as `reminded`; `prove` checks each step against it, so the line holds for runs of any length within the slots.
+The reminder runs as a job that a deployment schedules once a minute, so it goes out up to a minute after its time.
+The machine says so with `firing: tazuna.late_by_at_most(duration.minutes(1))`, and every line about the service lists that bound in `assumes`.
+A clock line that moves time more than a minute past a waiting reminder's time is refused, so `prove` and `explore` look only at runs that keep the bound, and `verify` reads a log that breaks it as a mismatch.
+
+The response `an added task is reminded or done within 61 minutes` reads `Prove.withinBounds` as well, at each input kind.
+It promises 61 minutes, not an hour: the reminder's time is an hour after the task was added, and the job may run a minute after that.
+Its `deadline` reads a task's `remind_at` plus that minute until the reminder goes out, which `apply` writes down as `reminded`; `prove` checks each step against it, so the line holds for runs of any length within the slots.
+With an hour and a `deadline` of `remind_at`, the clock lines read `Prove.unproved`: a clock line may move time past the hour while the reminder still waits.
 
 The run ends with one `Target.final` line per target, its verdict across every input kind:
 
 ```json
-{"kind":"Target.final","service":"todo","target":{"response":"an added task is reminded or done within an hour","tag":"response"},"verdict":"Prove.withinBounds"}
+{"kind":"Target.final","service":"todo","target":{"response":"an added task is reminded or done within 61 minutes","tag":"response"},"verdict":"Prove.withinBounds"}
 ```
 
 ## Test the scenario
@@ -91,12 +97,12 @@ gleam run -m tazuna -- search todo_spec inputs
 First it prints the `prove` lines above.
 Then `explore` searches the states the service reaches from its initial state breadth first, as TLC does, trying every input from each state.
 `add` takes the titles the model's `values` list, `""` and `"Buy milk"`; every id field takes the ids the state holds and one new one.
-A clock line moves time by the model's wait of an hour, and to each deadline the state holds and the millisecond after it.
+A clock line moves time by the model's wait of an hour, to each deadline the state holds and the millisecond after it, and to each reminder's time plus its minute of lateness.
 A clock line that fires a timer names one reminder that is due, so reminders due at one time fire on clock lines of their own.
 The search stops at `explore_depth`, six inputs:
 
 ```json
-{"kind":"Explore.covered","scope":{"capped":false,"depth":6,"exhausted":false,"exploreDepth":6,"exploreStates":10000,"model":"model","othersAtMost":2,"untried":[],"values":[{"dates":[],"input":"command add","ints":[],"strings":["","Buy milk"]}],"waits":[3600000]},"service":"todo","states":[1,1,5,21,72,261,927],"transitions":6252}
+{"kind":"Explore.covered","scope":{"capped":false,"depth":6,"exhausted":false,"exploreDepth":6,"exploreStates":10000,"model":"model","othersAtMost":2,"untried":[],"values":[{"dates":[],"input":"command add","ints":[],"strings":["","Buy milk"]}],"waits":[3600000]},"service":"todo","states":[1,1,7,23,77,238,710],"transitions":7801}
 ```
 
 `explore` reaches every class of output, such as `add accepted` or `request mailer.send`, and writes one trace for each to `inputs/todo/`:
@@ -148,7 +154,7 @@ To see a failure, change `state.dueAt <= now` to `state.dueAt < now` in `web/tod
 33 traces fail, most of them pair traces, because the clock line that fires the reminder is at its deadline exactly:
 
 ```json
-{"actual":[],"cause":"window","expected":["{\"out\":\"event\",\"time\":3600000,\"value\":{\"tag\":\"ReminderDue\",\"task\":\"task-2\",\"title\":\"Call the bank\"}}","{\"external\":\"mailer\",\"id\":\"?r1\",\"input\":{\"subject\":\"Call the bank\",\"tag\":\"Mail\"},\"name\":\"send\",\"out\":\"request\",\"time\":3600000}"],"kind":"Verify.differs","line":16,"trace":"traces/remind the open task.jsonl"}
+{"actual":[],"cause":"window","expected":["{\"out\":\"event\",\"time\":3600000,\"value\":{\"tag\":\"ReminderDue\",\"task\":{\"fresh\":\"task-2\"},\"title\":\"Call the bank\"}}","{\"external\":\"mailer\",\"id\":\"?r1\",\"input\":{\"subject\":\"Call the bank\",\"tag\":\"Mail\"},\"name\":\"send\",\"out\":\"request\",\"time\":3600000}"],"kind":"Verify.differs","line":16,"trace":"traces/remind the open task.jsonl"}
 ```
 
 ## Read a line you do not know
