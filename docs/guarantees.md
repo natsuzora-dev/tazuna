@@ -336,17 +336,18 @@ After 100,000 tries it prints `Undecided.limit`.
 
 ## Assumptions
 
-Two assumptions appear in `assumes`, in these words.
-`Assumption.text` in `Semantics/Valid.lean` defines each text beside its meaning, so the two cannot part.
-`Search.unsettled` and `Explore.notViolated` of a target a fault breaks also print `no step before the last faults or is refused`, since its run ends in a fault.
-Every line that judges steps or runs of a service also prints, for each of its machines, how late that machine fires its timers (`ServiceV.firingTexts`): `machine <name> fires each timer at most <n> ms after its deadline` for `late_by_at_most`, and `machine <name> fires each timer with no bound on how late after its deadline` for `no_bound`.
+Three assumptions appear in `assumes`, in these words.
+`Assumption.text` in `Semantics/Valid.lean` defines each text beside its meaning (`Assumption.Holds`), so the two cannot part.
+Every line that judges steps or runs of a service also prints, for each of its machines with timers, how late that machine fires them (`ServiceV.firingTexts`): `machine <name> fires each timer at most <n> ms after its deadline` for `late_by_at_most`, and `machine <name> fires each timer with no bound on how late after its deadline` for `no_bound`.
 The step refuses a clock line that breaks a bound, so the bound is part of what the spec means rather than an assumption about the run, and the line names it because the verdict holds only for an implementation that keeps it, which `verify` checks.
-The line names a `no_bound` machine too, so it shows every timing its verdict rests on.
+The line names a `no_bound` timer too, so it shows every timing its verdict rests on; a machine declared with `no_timer` fires nothing and is not named.
 
 | Text in `assumes` | Lines that print it |
 | --- | --- |
 | `ids the service made are used only after they appeared on an out line` | step lines, commute lines, responses, `Prove.unreachable`, `Prove.unreachableWithinBounds`, `Search.unreached`, `Search.unsettled`, `Explore.unreached`, `Explore.notViolated` |
 | `no step of the run faults or is refused` | `Prove.unreachable`, `Prove.unreachableWithinBounds`, `Search.unreached`, `Explore.unreached`, `Explore.notViolated` of a response |
+| `no step before the last faults or is refused` | `Search.unsettled` and `Explore.notViolated` of a target a fault breaks, since its run ends in the fault |
+| `machine <name> fires each timer ...` | every line that judges steps or runs of a service, once per machine with timers |
 
 The first leaves ids from outside the service unrestricted.
 

@@ -71,6 +71,8 @@ Everything a verdict depends on appears in the spec or in the output:
 
 Types and structure come first, then proof, then tests.
 `check` turns what Gleam's types cannot say into `Illegal.*` rules.
+Gleam's types say what they can: a `Machine` carries its key and state types and a `Service` its records type, so a scenario's `step_timer` with a key of another type, or a scope whose create bounds read another service's records, does not compile.
+A list that mixes them takes an explicit erase, `tazuna.erase` for a service's machines and `tazuna.erase_service` for a spec's services, as Swift's `AnyView` and Rust's `dyn` do.
 A wire name is a string literal written once, a type that crosses the wire holds no function, and a machine's key type has an order the solver can encode.
 
 tazuna applies the same rule to itself.
@@ -107,16 +109,16 @@ A command or query of the service's own waits in a queue and runs as one interna
 
 A machine has one instance per key that its `instances` function returns from the records.
 On each event an instance stays or enters a state.
-`timer` gives the timer an instance waits for, read off its state and the records: a clock line at or after the timer's `at` that names the instance enters the timer's state.
+`timer` is `tazuna.no_timer()` for a machine whose instances wait for no timer, or `tazuna.timer(due:, firing:)`, whose `due` gives the timer an instance waits for, read off its state and the records: a clock line at or after the timer's `at` that names the instance enters the timer's state.
 A clock line names at most one timer, by its machine and its instance's key, and naming a timer that is not due is refused.
-`timer` sees no time, so a deadline is a time the records keep, and a timer whose time has passed stays due until a clock line names it.
+`due` sees no time, so a deadline is a time the records keep, and a timer whose time has passed stays due until a clock line names it.
 Entering a state may start an effect.
 
-No real scheduler fires a timer at its deadline, so every machine says how late its timers fire, and `firing` has no default.
+No real scheduler fires a timer at its deadline, so a machine with timers says how late they fire, and `firing` has no default; a machine without timers has no firing to state.
 `tazuna.late_by_at_most(duration)` says each timer fires somewhere between its deadline and its deadline plus the duration: a clock line that moves time past that point while the timer waits is refused, as Lamport's "Real Time is Really Simple" bounds `now` with `MaxTime` and UPPAAL bounds a location with an invariant.
 A clock line that keeps the time is never refused for it, so a timer that starts already past its bound can still fire.
 `tazuna.no_bound()` says nothing of when a timer fires, so time may pass a waiting deadline.
-The bound is part of what the spec means, for every target alike: `prove`, `explore` and `search` judge invariants and responses on runs that keep it, each of their lines lists every machine's firing in `assumes`, `no_bound` included, and `verify` reads a log line that breaks one as `Verify.differs` with cause `timerLate`.
+The bound is part of what the spec means, for every target alike: `prove`, `explore` and `search` judge invariants and responses on runs that keep it, each of their lines lists the firing of every machine with timers in `assumes`, `no_bound` included, and `verify` reads a log line that breaks one as `Verify.differs` with cause `timerLate`.
 A response or an invariant that needs a timer of a `no_bound` machine to fire by some time is violated, and `explore` shows the run.
 A response that a timer answers allows for the bound: its `deadline` and `within` reach the timer's deadline plus the bound.
 A deadline that a command checks when it runs, by comparing `ctx.now` with a time the records keep, needs no machine and no bound.

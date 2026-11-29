@@ -55,7 +55,7 @@ No step breaks its target while the state fits the model's slots, but a step can
 Each line's `scope` names the model and lists those bounds.
 
 The reminder runs as a job that a deployment schedules once a minute, so it goes out up to a minute after its time.
-The machine says so with `firing: tazuna.late_by_at_most(duration.minutes(1))`, and every line about the service lists that bound in `assumes`.
+The machine's timer says so with `firing: tazuna.late_by_at_most(duration.minutes(1))`, and every line about the service lists that bound in `assumes`.
 A clock line that moves time more than a minute past a waiting reminder's time is refused, so `prove` and `explore` look only at runs that keep the bound, and `verify` reads a log that breaks it as a mismatch.
 
 The response `an added task is reminded or done within 61 minutes` reads `Prove.withinBounds` as well, at each input kind.

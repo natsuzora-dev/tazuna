@@ -21,7 +21,7 @@ It asks the other services for what it needs by publishing events, and it moves 
 5. Orders confirms a paid order, and mails the customer.
 
 An order that is not paid within 15 minutes of being placed is cancelled.
-No scheduler runs a job at the exact instant, so the spec states how late the cancellation may run: the machine `payment deadline` says `firing: tazuna.late_by_at_most(firing_bound())`, one minute.
+No scheduler runs a job at the exact instant, so the spec states how late the cancellation may run: the timer of the machine `payment deadline` says `firing: tazuna.late_by_at_most(firing_bound())`, one minute.
 The web app's scheduler wakes every five seconds, well inside that minute; a log where the cancellation runs later fails `verify`.
 For the same reason the response promises 16 minutes, not 15: 15 to pay, and the minute the cancellation may run late.
 So is an order whose stock is short or whose payment fails, and the customer may cancel an order that is still open.
