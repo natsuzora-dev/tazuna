@@ -14,6 +14,7 @@ def _root_.Tazuna.Trace.Unread.fields : Unread → List (String × Json)
   | .unlisted what name => [("cause", Json.str "unlisted"), ("what", Json.str what), ("handle", Json.str name)]
   | .notType what name => [("cause", Json.str "notType"), ("what", Json.str what), ("handle", Json.str name)]
   | .wideString str => [("cause", Json.str "wideString"), ("string", Json.str str)]
+  | .unshownId name => [("cause", Json.str "unshownId"), ("fresh", Json.str name)]
   | .time t now => [("cause", Json.str "time"), ("time", Json.num t), ("now", Json.num now)]
   | .outLine => [("cause", Json.str "outLine")]
 

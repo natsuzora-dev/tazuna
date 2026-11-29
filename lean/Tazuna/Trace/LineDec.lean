@@ -374,6 +374,23 @@ theorem wireAlts_head (decl : List Variant) (kvs : List (String × Wire)) (k : N
       · cases h
     · exact wireAlts_head decl kvs k (j + 1) vs tl h
 
+theorem wireTree_id {w : Wire} {tl : Tree Name} (h : wireTree T .id w = some tl) :
+    (∃ s, w = .str s ∧ tl = .atom (.bin s)) ∨ ∃ s, w = freshWire s ∧ tl = .leaf (.id s) := by
+  rcases w with _ | _ | _ | s | _ | kvs
+  · cases h
+  · cases h
+  · cases h
+  · exact .inl ⟨s, rfl, (Option.some.inj h).symm⟩
+  · cases h
+  · have h : (freshName? kvs).map (fun s => (Tree.leaf (Name.id s) : Tree Name)) = some tl := h
+    obtain ⟨s, hs, rfl⟩ := Option.map_eq_some_iff.1 h
+    exact .inr ⟨s, by rw [freshName?_eq.1 hs]; rfl, rfl⟩
+
+theorem freshOf_eq {i y : IdV} (h : freshOf (some i) = some y) : y = i ∧ ∃ a b, i = .fresh a b := by
+  rcases i with ⟨a, b⟩ | s
+  · cases h; exact ⟨rfl, a, b, rfl⟩
+  · cases h
+
 /-- `lookup` reads back each id among `ks` by the name `β` gives it. -/
 def Undoes (lookup : String → Option IdV) (β : Key → Name) (ks : List Key) : Prop :=
   ∀ i s, Key.id i ∈ ks → β (.id i) = .id s → lookup s = some i
@@ -419,12 +436,23 @@ theorem tree_dec : (t : Ty) → t.comparable = true → (x : t.den0) → (w : Wi
     simp only [Tree.map, Tree.same_atom] at hs
     cases Erl.int.inj hs
     exact ⟨_, rfl, rfl⟩
-  | .id, _, x, w, te, tl, hx, hw, hs, hu => by
-    cases w <;> simp only [wireTree, reduceCtorEq] at hw
-    simp only [valTree, Option.some.injEq] at hx hw; subst hx hw
-    rename_i s
-    simp only [Tree.map] at hs
-    exact ⟨x, hu x s (by simp [Tree.leaves]) (Tree.same_leaf.1 hs), Ty.rel0_refl .id rfl x⟩
+  | .id, _, .fresh a b, w, te, tl, hx, hw, hs, hu => by
+    simp only [valTree, Option.some.injEq] at hx; subst hx
+    rcases wireTree_id T hw with ⟨s, rfl, rfl⟩ | ⟨s, rfl, rfl⟩
+    · exact absurd (Tree.Same.tag hs) (by simp [Tree.map, Tree.tag])
+    · simp only [Tree.map] at hs
+      refine ⟨_, ?_, Ty.rel0_refl .id rfl _⟩
+      show (freshName? [("fresh", .str s)]).bind (fun s => freshOf (lookup s)) = _
+      simp only [freshName?, Option.bind_some, hu _ s (by simp [Tree.leaves]) (Tree.same_leaf.1 hs)]; rfl
+  | .id, _, .named n, w, te, tl, hx, hw, hs, _ => by
+    simp only [valTree, Option.some.injEq] at hx; subst hx
+    rcases wireTree_id T hw with ⟨s, rfl, rfl⟩ | ⟨s, rfl, rfl⟩
+    · simp only [Tree.map, Tree.same_atom] at hs
+      cases Erl.bin.inj hs
+      refine ⟨_, ?_, Ty.rel0_refl .id rfl _⟩
+      show (Str.of? n.1).map IdV.named = _
+      rw [Str.of?_val]; rfl
+    · exact absurd (Tree.Same.tag hs) (by simp [Tree.map, Tree.tag])
   | .list t, hc, xs, w, te, tl, hx, hw, hs, hu => by
     simp only [valTree, Option.map_eq_some_iff] at hx
     obtain ⟨tes, htes, rfl⟩ := hx
@@ -676,9 +704,23 @@ theorem dec_tree : (t : Ty) → (w : Wire) → (y : t.den0) → dec T lookup t w
   | .point .ms, .num n, y, h => by
     cases Option.some.inj (show some n = some y from h); exact ⟨_, _, rfl, rfl, rfl⟩
   | .id, .str s, y, h => by
-    have h : lookup s = some y := h
-    refine ⟨_, _, rfl, rfl, ?_⟩
-    simp only [Tree.map, hβ s y h]; rfl
+    have h : (Str.of? s).map IdV.named = some y := h
+    obtain ⟨n, hn, rfl⟩ := Option.map_eq_some_iff.1 h
+    have : n.1 = s := by
+      simp only [Str.of?] at hn; split at hn
+      · cases hn; rfl
+      · cases hn
+    subst this
+    exact ⟨_, _, rfl, rfl, rfl⟩
+  | .id, .obj kvs, y, h => by
+    obtain ⟨s, hs, h⟩ := Option.bind_eq_some_iff.1 (show (freshName? kvs).bind _ = some y from h)
+    cases hl : lookup s with
+    | none => rw [hl] at h; cases h
+    | some i =>
+      rw [hl] at h
+      obtain ⟨rfl, a, b, rfl⟩ := freshOf_eq h
+      refine ⟨_, _, rfl, show (freshName? kvs).map _ = _ by rw [hs]; rfl, ?_⟩
+      simp only [Tree.map, hβ s _ hl]; rfl
   | .list t, .arr ws, ys, h => by
     have h : ws.mapM (dec T lookup t) = some ys := h
     obtain ⟨tls, tes, h1, h2, h3⟩ := mapM_two (S := fun (c : Tree Name) (d : Tree Key) => Tree.Same (d.map β) c)
@@ -781,7 +823,7 @@ theorem dec_tree : (t : Ty) → (w : Wire) → (y : t.den0) → dec T lookup t w
   | .point .day, .obj _, _, h
   | .point .ms, .null, _, h | .point .ms, .bool _, _, h | .point .ms, .str _, _, h | .point .ms, .arr _, _, h
   | .point .ms, .obj _, _, h
-  | .id, .null, _, h | .id, .bool _, _, h | .id, .num _, _, h | .id, .arr _, _, h | .id, .obj _, _, h
+  | .id, .null, _, h | .id, .bool _, _, h | .id, .num _, _, h | .id, .arr _, _, h
   | .list _, .null, _, h | .list _, .bool _, _, h | .list _, .num _, _, h | .list _, .str _, _, h
   | .list _, .obj _, _, h | .bag _, .null, _, h | .bag _, .bool _, _, h | .bag _, .num _, _, h
   | .bag _, .str _, _, h | .bag _, .obj _, _, h | .tuple _, .null, _, h | .tuple _, .bool _, _, h

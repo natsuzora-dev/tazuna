@@ -77,6 +77,15 @@ fn find() -> tazuna.Query(Records, Caller, String, Int) {
   )
 }
 
+fn seen() -> tazuna.Query(Records, Caller, Id, Int) {
+  tazuna.query(
+    name: "seen",
+    callers: [tazuna.Outside(User)],
+    accepts: fn(_id) { [] },
+    resolve: fn(c: QueryCtx(Records, Id, Caller)) { c.records.total },
+  )
+}
+
 fn watch() -> tazuna.Machine(Records, Event) {
   tazuna.machine(
     name: "watch",
@@ -135,6 +144,7 @@ fn counter() -> tazuna.Service {
       tazuna.declare_command(add()),
       tazuna.declare_query(total()),
       tazuna.declare_query(find()),
+      tazuna.declare_query(seen()),
     ],
     machines: [watch()],
     reactions: [],

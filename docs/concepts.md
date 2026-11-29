@@ -142,6 +142,8 @@ A custom type's value is an object whose `tag` names the variant.
 A bag or a table is an array, and a date is its ISO 8601 label.
 Each kind of line has exactly the keys shown for it, and the header exactly `service` and `trace`; a value's object has exactly its variant's fields beside `tag`, and no object names a key twice.
 `verify` reads any other key, or a key that holds another JSON type, as `Trace.invalid`, never as absent.
+An id says where it comes from: an id from outside the service is its name as a string, and an id the service made is `{"fresh":"id1"}`.
+The tag is written, not inferred, because an implementation's own ids and outside names can be the same strings, such as a ticket numbered `1` opened for user `1`.
 A trace names fresh ids `id1`, `id2`, and the service's requests `r1`, `r2`, in the order they first appear.
 An implementation names them its own way, and `verify` binds its names to the spec's ids.
 

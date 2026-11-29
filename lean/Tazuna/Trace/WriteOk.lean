@@ -5,8 +5,8 @@ import Tazuna.Semantics.GenTarget
 
 /-! Writing never fails where check's facts hold: a value of a type that `encodes` has a wire form once every id it holds
 has a name (`enc_isSome`), every type a run writes is one of the service's wire types, whose values check found to
-encode, and the writer names every id, since its names avoid every outside name the run writes. So a run that faults
-nowhere writes a trace (`traceOf_ok`). -/
+encode, and the writer names every fresh id; an id from outside is written as itself. So a run that faults nowhere
+writes a trace (`traceOf_ok`). -/
 
 namespace Tazuna.Trace
 
@@ -35,16 +35,17 @@ theorem encs_length : (ts : List Ty) → (x : (Ty.semsWith Dsl.base ts).1) → (
 set_option linter.unusedSectionVars false
 
 mutual
-theorem enc_isSome : (t : Ty) → t.encodes T = true → (x : t.den0) → (∀ i ∈ idsOf T t x, (name i).isSome) →
-    (enc T name t x).isSome
+theorem enc_isSome : (t : Ty) → t.encodes T = true → (x : t.den0) →
+    (∀ a b, IdV.fresh a b ∈ idsOf T t x → (name (.fresh a b)).isSome) → (enc T name t x).isSome
   | .int, _, _, _ | .str, _, _, _ | .point .day, _, _, _ | .point .ms, _, _, _ => rfl
-  | .id, _, x, h => by simpa [enc] using h x (List.mem_singleton_self x)
+  | .id, _, .fresh a b, h => by simpa [enc] using h a b (List.mem_singleton_self _)
+  | .id, _, .named _, _ => rfl
   | .list t, he, xs, h => by
     simp only [enc, Option.isSome_map]
-    exact mapM_isSome xs fun x hx => enc_isSome t he x fun i hi => h i (List.mem_flatMap.2 ⟨x, hx, hi⟩)
+    exact mapM_isSome xs fun x hx => enc_isSome t he x fun a b hi => h a b (List.mem_flatMap.2 ⟨x, hx, hi⟩)
   | .bag t, he, xs, h => by
     simp only [enc, Option.isSome_map]
-    exact mapM_isSome _ fun x hx => enc_isSome t he x fun i hi => h i (List.mem_flatMap.2 ⟨x, hx, hi⟩)
+    exact mapM_isSome _ fun x hx => enc_isSome t he x fun a b hi => h a b (List.mem_flatMap.2 ⟨x, hx, hi⟩)
   | .tuple ts, he, x, h => by
     simp only [enc, Option.isSome_map]
     exact encs_isSome ts he x h
@@ -68,24 +69,25 @@ theorem enc_isSome : (t : Ty) → t.encodes T = true → (x : t.den0) → (∀ i
     simp only [Ty.encodes, Bool.and_eq_true] at he
     simp only [enc, Option.isSome_map]
     refine mapM_isSome _ fun e he' => ?_
-    have hk := enc_isSome k he.1 e.1 fun i hi => h i (List.mem_flatMap.2 ⟨e, he', List.mem_append_left _ hi⟩)
-    have hv := enc_isSome v he.2 e.2 fun i hi => h i (List.mem_flatMap.2 ⟨e, he', List.mem_append_right _ hi⟩)
+    have hk := enc_isSome k he.1 e.1 fun a b hi => h a b (List.mem_flatMap.2 ⟨e, he', List.mem_append_left _ hi⟩)
+    have hv := enc_isSome v he.2 e.2 fun a b hi => h a b (List.mem_flatMap.2 ⟨e, he', List.mem_append_right _ hi⟩)
     obtain ⟨a, ha⟩ := Option.isSome_iff_exists.1 hk
     obtain ⟨b, hb⟩ := Option.isSome_iff_exists.1 hv
     simp [ha, hb]
   | .fn .., he, _, _ | .param _, he, _, _ | .dsl .., he, _, _ => by simp [Ty.encodes] at he
 theorem encs_isSome : (ts : List Ty) → Ty.encodess T ts = true → (x : (Ty.semsWith Dsl.base ts).1) →
-    (∀ i ∈ idsOfs T ts x, (name i).isSome) → (encs T name ts x).isSome
+    (∀ a b, IdV.fresh a b ∈ idsOfs T ts x → (name (.fresh a b)).isSome) → (encs T name ts x).isSome
   | [], _, (), _ => rfl
   | t :: ts, he, (x, xs), h => by
     simp only [Ty.encodess, Bool.and_eq_true] at he
     obtain ⟨w, hw⟩ := Option.isSome_iff_exists.1
-      (enc_isSome t he.1 x fun i hi => h i (List.mem_append_left _ hi))
+      (enc_isSome t he.1 x fun a b hi => h a b (List.mem_append_left _ hi))
     obtain ⟨ws, hws⟩ := Option.isSome_iff_exists.1
-      (encs_isSome ts he.2 xs fun i hi => h i (List.mem_append_right _ hi))
+      (encs_isSome ts he.2 xs fun a b hi => h a b (List.mem_append_right _ hi))
     simp [encs, hw, hws]
 theorem encAlts_isSome : (vs : List (List Ty)) → (decl : List Variant) → (k : Nat) →
-    Ty.encodesAlts T decl k vs = true → (x : (Ty.semAltsWith Dsl.base vs).1) → (∀ i ∈ idsOfAlts T vs x, (name i).isSome) →
+    Ty.encodesAlts T decl k vs = true → (x : (Ty.semAltsWith Dsl.base vs).1) →
+    (∀ a b, IdV.fresh a b ∈ idsOfAlts T vs x → (name (.fresh a b)).isSome) →
     (encAlts T name decl k vs x).isSome
   | [], _, _, _, x, _ => nomatch x
   | fs :: _, decl, k, he, .inl x, h => by
@@ -108,41 +110,37 @@ end
 section
 variable {T : List TypeDecl} {v : ServiceV}
 
-/-- Every outside id among `ids` has its name in `A`. -/
-def Covers (A : List String) (ids : List IdV) : Prop := ∀ s, IdV.named s ∈ ids → A.contains s = true
+/-- What writing one item keeps: names that keep `Names.Ok`, and a line. -/
+def Keeps {α : Type} (f : Names → α → Names × Option Line) (a : α) : Prop :=
+  ∀ ns : Names, ns.Ok → (f ns a).1.Ok ∧ (f ns a).2.isSome
 
-/-- What writing one item keeps: names that avoid `A` and keep `Names.Ok`, and a line. -/
-def Keeps {α : Type} (A : List String) (f : Names → α → Names × Option Line) (a : α) : Prop :=
-  ∀ ns : Names, ns.Ok → ns.avoid = A → (f ns a).1.Ok ∧ (f ns a).1.avoid = A ∧ (f ns a).2.isSome
+theorem Names.enc_ok {ns : Names} (h : ns.Ok) {t : Ty} (he : t.encodes T = true) (x : t.den0) :
+    (ns.enc T t x).1.Ok ∧ (ns.enc T t x).2.isSome := by
+  obtain ⟨h1, -, h3⟩ := Names.bind_ok h (idsOf T t x)
+  exact ⟨h1, enc_isSome T _ t he x h3⟩
 
-theorem Names.enc_ok {ns : Names} (h : ns.Ok) {t : Ty} (he : t.encodes T = true) (x : t.den0)
-    (hx : Covers ns.avoid (idsOf T t x)) :
-    (ns.enc T t x).1.Ok ∧ (ns.enc T t x).1.avoid = ns.avoid ∧ (ns.enc T t x).2.isSome := by
-  obtain ⟨h1, h2, -, h4⟩ := Names.bind_ok h (idsOf T t x) hx
-  exact ⟨h1, h2, enc_isSome T _ t he x h4⟩
-
-theorem Names.wire_ok {ns : Names} (h : ns.Ok) (n : Nat) : (ns.wire n).1.Ok ∧ (ns.wire n).1.avoid = ns.avoid := by
+theorem Names.wire_ok {ns : Names} (h : ns.Ok) (n : Nat) : (ns.wire n).1.Ok := by
   unfold Names.wire
   split
-  · exact ⟨h, rfl⟩
-  · exact ⟨⟨h.avoided, h.named, h.nodup⟩, rfl⟩
+  · exact h
+  · exact ⟨h.fresh, h.nodup⟩
 
-theorem writeAll_ok {α : Type} {A : List String} {f : Names → α → Names × Option Line} :
-    (as : List α) → (∀ a ∈ as, Keeps A f a) → ∀ ns : Names, ns.Ok → ns.avoid = A →
-      (writeAll f ns as).1.Ok ∧ (writeAll f ns as).1.avoid = A ∧ (writeAll f ns as).2.isSome
-  | [], _, _, h, ha => ⟨h, ha, rfl⟩
-  | a :: as, hk, ns, h, ha => by
-    obtain ⟨h1, h2, h3⟩ := hk a List.mem_cons_self ns h ha
+theorem writeAll_ok {α : Type} {f : Names → α → Names × Option Line} :
+    (as : List α) → (∀ a ∈ as, Keeps f a) → ∀ ns : Names, ns.Ok →
+      (writeAll f ns as).1.Ok ∧ (writeAll f ns as).2.isSome
+  | [], _, _, h => ⟨h, rfl⟩
+  | a :: as, hk, ns, h => by
+    obtain ⟨h1, h3⟩ := hk a List.mem_cons_self ns h
     obtain ⟨l, hl⟩ := Option.isSome_iff_exists.1 h3
-    have ih := writeAll_ok as (fun b hb => hk b (List.mem_cons_of_mem _ hb)) _ h1 h2
+    have ih := writeAll_ok as (fun b hb => hk b (List.mem_cons_of_mem _ hb)) _ h1
     simp only [writeAll]
-    revert h1 h2 hl ih
+    revert h1 hl ih
     generalize f ns a = r
     obtain ⟨ns', l'⟩ := r
-    intro h1 h2 hl ih
+    intro h1 hl ih
     simp only at hl
     subst hl
-    exact ⟨ih.1, ih.2.1, by simp [Option.isSome_map, ih.2.2]⟩
+    exact ⟨ih.1, by simp [Option.isSome_map, ih.2]⟩
 
 theorem wire_encodes {P : List AnySite} {E : List AnyEffectSite} (chk : Smt.Checked P E T v) {t : Ty}
     (ht : t ∈ v.wireTys) : t.encodes T = true := by
@@ -258,81 +256,63 @@ end
 section
 variable {T : List TypeDecl} {v : ServiceV} {P : List AnySite} {E : List AnyEffectSite}
 
-theorem covers_append {A : List String} {l l' : List IdV} (h : Covers A (l ++ l')) : Covers A l ∧ Covers A l' :=
-  ⟨fun s hs => h s (List.mem_append_left _ hs), fun s hs => h s (List.mem_append_right _ hs)⟩
-
-theorem covers_flatMap {α : Type} {A : List String} {f : α → List IdV} {l : List α} (h : Covers A (l.flatMap f)) :
-    ∀ a ∈ l, Covers A (f a) := fun a ha s hs => h s (List.mem_flatMap.2 ⟨a, ha, hs⟩)
-
-/-- The out lines of a result that faults nowhere, whose values are of wire types and whose outside ids the names
-avoid, are written. -/
+/-- The out lines of a result that faults nowhere, whose values are of wire types, are written. -/
 theorem outLines_ok (chk : Smt.Checked P E T v) {ns : Names} (h : ns.Ok) (answerTo : Option String) (r : Result v)
     (hnf : r.outcome.taken = true) (hans : ∀ w, r.outcome = .answered w → w.1 ∈ v.wireTys)
-    (hrej : ∀ w, r.outcome = .rejected w → w.1 ∈ v.wireTys) (hout : ∀ o ∈ r.out, o.input.1 ∈ v.wireTys)
-    (hcov : Covers ns.avoid (r.shownIds T)) :
-    (outLines T v ns answerTo r).1.Ok ∧ (outLines T v ns answerTo r).1.avoid = ns.avoid ∧
-      (outLines T v ns answerTo r).2.isSome := by
-  simp only [Result.shownIds] at hcov
-  obtain ⟨hcov, hco⟩ := covers_append hcov
-  obtain ⟨hca, hce⟩ := covers_append hcov
+    (hrej : ∀ w, r.outcome = .rejected w → w.1 ∈ v.wireTys) (hout : ∀ o ∈ r.out, o.input.1 ∈ v.wireTys) :
+    (outLines T v ns answerTo r).1.Ok ∧ (outLines T v ns answerTo r).2.isSome := by
   have hev : v.event ∈ v.wireTys := List.mem_cons_of_mem _ List.mem_cons_self
-  have rest : ∀ (ns1 : Names) (a : List Line), ns1.Ok → ns1.avoid = ns.avoid →
+  have rest : ∀ (ns1 : Names) (a : List Line), ns1.Ok →
       (match writeAll (eventLine T v r.state.now) ns1 r.events with
         | (ns, none) => (ns, none)
         | (ns, some evs) => let o := writeAll (sentLine T r.state.now) ns r.out; (o.1, o.2.map (a ++ evs ++ ·))).1.Ok ∧
       (match writeAll (eventLine T v r.state.now) ns1 r.events with
         | (ns, none) => (ns, none)
         | (ns, some evs) => let o := writeAll (sentLine T r.state.now) ns r.out;
-          (o.1, o.2.map (a ++ evs ++ ·))).1.avoid = ns.avoid ∧
-      (match writeAll (eventLine T v r.state.now) ns1 r.events with
-        | (ns, none) => (ns, none)
-        | (ns, some evs) => let o := writeAll (sentLine T r.state.now) ns r.out;
           (o.1, o.2.map (a ++ evs ++ ·))).2.isSome := by
-    intro ns1 a hok1 hav1
-    have hevs := writeAll_ok (A := ns.avoid) (f := eventLine T v r.state.now) r.events (fun ev hev' ns' h' ha' => by
-      obtain ⟨h1, h2, h3⟩ := Names.enc_ok h' (wire_encodes chk hev) ev (ha' ▸ covers_flatMap hce ev hev')
-      exact ⟨h1, h2.trans ha', by simpa [eventLine] using h3⟩) ns1 hok1 hav1
+    intro ns1 a hok1
+    have hevs := writeAll_ok (f := eventLine T v r.state.now) r.events (fun ev _ ns' h' => by
+      obtain ⟨h1, h3⟩ := Names.enc_ok h' (wire_encodes chk hev) ev
+      exact ⟨h1, by simpa [eventLine] using h3⟩) ns1 hok1
     revert hevs
     generalize writeAll (eventLine T v r.state.now) ns1 r.events = q
     obtain ⟨nsq, evq⟩ := q
     intro hevs
-    obtain ⟨evs, rfl⟩ := Option.isSome_iff_exists.1 hevs.2.2
-    have houts := writeAll_ok (A := ns.avoid) (f := sentLine T r.state.now) r.out (fun o ho ns' h' ha' => by
-      obtain ⟨hw1, hw2⟩ := Names.wire_ok h' o.id
-      obtain ⟨h1, h2, h3⟩ := Names.enc_ok hw1 (wire_encodes chk (hout o ho)) o.input.2
-        (hw2.trans ha' ▸ covers_flatMap hco o ho)
-      exact ⟨h1, (h2.trans hw2).trans ha', by simpa [sentLine] using h3⟩) nsq hevs.1 hevs.2.1
-    exact ⟨houts.1, houts.2.1, by simp [Option.isSome_map, houts.2.2]⟩
+    obtain ⟨evs, rfl⟩ := Option.isSome_iff_exists.1 hevs.2
+    have houts := writeAll_ok (f := sentLine T r.state.now) r.out (fun o ho ns' h' => by
+      have hw1 := Names.wire_ok h' o.id
+      obtain ⟨h1, h3⟩ := Names.enc_ok hw1 (wire_encodes chk (hout o ho)) o.input.2
+      exact ⟨h1, by simpa [sentLine] using h3⟩) nsq hevs.1
+    exact ⟨houts.1, by simp [Option.isSome_map, houts.2]⟩
   unfold outLines
   cases answerTo with
-  | none => exact rest ns [] h rfl
+  | none => exact rest ns [] h
   | some to =>
     dsimp only
     have hl : (answerLine T ns r.state.now to r.outcome).1.Ok ∧
-        (answerLine T ns r.state.now to r.outcome).1.avoid = ns.avoid ∧
         (answerLine T ns r.state.now to r.outcome).2.isSome := by
-      revert hnf hans hrej hca
+      revert hnf hans hrej
       cases r.outcome with
-      | accepted | invalid => intros; exact ⟨h, rfl, rfl⟩
+      | accepted | invalid => intros; exact ⟨h, rfl⟩
       | refused _ | fault _ => intro hnf; cases hnf
       | answered w =>
         obtain ⟨t, x⟩ := w
-        intro _ hans _ hca
-        obtain ⟨h1, h2, h3⟩ := Names.enc_ok h (wire_encodes chk (hans _ rfl)) x hca
+        intro _ hans _
+        obtain ⟨h1, h3⟩ := Names.enc_ok h (wire_encodes chk (hans _ rfl)) x
         simp only [answerLine]
-        exact ⟨h1, h2, by simpa using h3⟩
+        exact ⟨h1, by simpa using h3⟩
       | rejected w =>
         obtain ⟨t, x⟩ := w
-        intro _ _ hrej hca
-        obtain ⟨h1, h2, h3⟩ := Names.enc_ok h (wire_encodes chk (hrej _ rfl)) x hca
+        intro _ _ hrej
+        obtain ⟨h1, h3⟩ := Names.enc_ok h (wire_encodes chk (hrej _ rfl)) x
         simp only [answerLine]
-        exact ⟨h1, h2, by simpa using h3⟩
+        exact ⟨h1, by simpa using h3⟩
     revert hl
     generalize answerLine T ns r.state.now to r.outcome = q
     obtain ⟨ns1, l⟩ := q
     intro hl
-    obtain ⟨l, rfl⟩ := Option.isSome_iff_exists.1 hl.2.2
-    exact rest ns1 [l] hl.1 hl.2.1
+    obtain ⟨l, rfl⟩ := Option.isSome_iff_exists.1 hl.2
+    exact rest ns1 [l] hl.1
 
 end
 
@@ -340,32 +320,30 @@ section
 variable {T : List TypeDecl} {v : ServiceV} {P : List AnySite} {E : List AnyEffectSite}
 
 theorem answerWire_ok {ns : Names} (h : ns.Ok) (o : Ty) (rj : Option Ty) (ho : o.encodes T = true)
-    (hj : ∀ j, rj = some j → j.encodes T = true) (x : (answerTy o rj).den0)
-    (hc : Covers ns.avoid (idsOf T (answerTy o rj) x)) :
-    (ns.answerWire T o rj x).1.Ok ∧ (ns.answerWire T o rj x).1.avoid = ns.avoid ∧ (ns.answerWire T o rj x).2.isSome := by
+    (hj : ∀ j, rj = some j → j.encodes T = true) (x : (answerTy o rj).den0) :
+    (ns.answerWire T o rj x).1.Ok ∧ (ns.answerWire T o rj x).2.isSome := by
   match rj, x with
   | some j, .inl (x, ()) =>
-    have := Names.enc_ok h ho x fun s hs => hc s (by simp [answerTy, Ty.result, idsOf, idsOfAlts, idsOfs, hs])
+    have := Names.enc_ok h ho x
     simpa [Names.answerWire] using this
   | some j, .inr (.inl (x, ())) =>
-    have := Names.enc_ok h (hj j rfl) x fun s hs => hc s (by simp [answerTy, Ty.result, idsOf, idsOfAlts, idsOfs, hs])
+    have := Names.enc_ok h (hj j rfl) x
     simpa [Names.answerWire] using this
   | none, x =>
-    have := Names.enc_ok h ho x hc
+    have := Names.enc_ok h ho x
     simpa [Names.answerWire] using this
 
 /-- A run's step that takes place writes its out lines. -/
 theorem finish'_ok (chk : Smt.Checked P E T v) {run : Run v} (hinv : Inv P run.state) (hok : run.names.Ok)
     (input : Input v) (inLines : List Line) (answerTo : Option String) (k : Nat)
-    (hnf : (step T v run.state input).outcome.taken = true)
-    (hcov : Covers run.names.avoid ((step T v run.state input).shownIds T)) :
+    (hnf : (step T v run.state input).outcome.taken = true) :
     ∃ run', run.finish' T v input inLines answerTo k = .ok run' ∧ run'.state = (step T v run.state input).state ∧
-      run'.names.Ok ∧ run'.names.avoid = run.names.avoid := by
+      run'.names.Ok := by
   have hout : ∀ o ∈ (step T v run.state input).out, o.input.1 ∈ v.wireTys := fun o ho => by
     obtain ⟨p, hp, rfl⟩ := step_outsWait T run.state input o ho
     exact (atShapes_tys ((step_inv T chk.reach run.state hinv input).shaped p hp)).1
   have hw := outLines_ok chk hok answerTo _ hnf (step_outcome_tys T run.state input).1
-    (step_outcome_tys T run.state input).2 hout hcov
+    (step_outcome_tys T run.state input).2 hout
   unfold Run.finish'
   revert hnf hw
   generalize step T v run.state input = r
@@ -380,9 +358,9 @@ theorem finish'_ok (chk : Smt.Checked P E T v) {run : Run v} (hinv : Inv P run.s
       generalize outLines T v run.names answerTo r = q
       obtain ⟨ns, outs⟩ := q
       intro hw
-      obtain ⟨outs, rfl⟩ := Option.isSome_iff_exists.1 hw.2.2
+      obtain ⟨outs, rfl⟩ := Option.isSome_iff_exists.1 hw.2
       simp only [ho]
-      exact ⟨_, rfl, rfl, hw.1, hw.2.1⟩
+      exact ⟨_, rfl, rfl, hw.1⟩
 
 end
 
@@ -413,43 +391,36 @@ theorem key_wire (j : Fin v.machines.length) : (v.machines.get j).key ∈ v.wire
 
 /-- One input of a run that faults nowhere and is refused nowhere is written: its in line, its step and its out lines. -/
 theorem runInput_ok (chk : Smt.Checked P E T v) {run : Run v} (hinv : Inv P run.state) (hok : run.names.Ok)
-    (k : Nat) (x : Input v) (hnf : (step T v run.state x).outcome.taken = true)
-    (hcov : Covers run.names.avoid (x.ids T ++ (step T v run.state x).shownIds T)) :
-    ∃ run', run.input T v k x = .ok run' ∧ run'.state = (step T v run.state x).state ∧ run'.names.Ok ∧
-      run'.names.avoid = run.names.avoid := by
-  obtain ⟨hcx, hcs⟩ := covers_append hcov
+    (k : Nat) (x : Input v) (hnf : (step T v run.state x).outcome.taken = true) :
+    ∃ run', run.input T v k x = .ok run' ∧ run'.state = (step T v run.state x).state ∧ run'.names.Ok := by
   -- A request: its caller and input are written, then the step.
   have request : ∀ (name : String) (caller : v.caller.den0) (value : WireVal), value.1 ∈ v.wireTys →
-      Covers run.names.avoid (idsOf T v.caller caller ++ idsOf T value.1 value.2) →
       ∀ inp : Input v, (step T v run.state inp).outcome.taken = true →
-      Covers run.names.avoid ((step T v run.state inp).shownIds T) →
       ∃ run', Run.input.request T v run k name inp caller value = .ok run' ∧
-        run'.state = (step T v run.state inp).state ∧ run'.names.Ok ∧ run'.names.avoid = run.names.avoid := by
-    intro name caller value hv hc inp hnf' hcs'
-    obtain ⟨hc1, hc2⟩ := covers_append hc
-    obtain ⟨h1, h2, h3⟩ := Names.enc_ok hok (wire_encodes chk caller_wire) caller hc1
-    obtain ⟨h4, h5, h6⟩ := Names.enc_ok h1 (wire_encodes chk hv) value.2 (h2 ▸ hc2)
+        run'.state = (step T v run.state inp).state ∧ run'.names.Ok := by
+    intro name caller value hv inp hnf'
+    obtain ⟨h1, h3⟩ := Names.enc_ok hok (wire_encodes chk caller_wire) caller
+    obtain ⟨h4, h6⟩ := Names.enc_ok h1 (wire_encodes chk hv) value.2
     unfold Run.input.request
-    revert h1 h2 h3 h4 h5 h6
+    revert h1 h3 h4 h6
     generalize run.names.enc T v.caller caller = q1
     obtain ⟨ns1, c⟩ := q1
-    intro h1 h2 h3
+    intro h1 h3
     obtain ⟨c, rfl⟩ := Option.isSome_iff_exists.1 h3
     dsimp only
     generalize ns1.enc T value.1 value.2 = q2
     obtain ⟨ns2, i⟩ := q2
-    intro h4 h5 h6
+    intro h4 h6
     obtain ⟨i, rfl⟩ := Option.isSome_iff_exists.1 h6
     dsimp only
-    simp only at h1 h2 h4 h5
-    obtain ⟨run', hr, hs, ho, ha⟩ := finish'_ok chk (run := { run with names := ns2, requests := run.requests + 1 })
-      hinv h4 inp _ (some (toString (run.requests + 1))) k hnf' (by simp only [h5, h2]; exact hcs')
-    exact ⟨run', hr, hs, ho, ha.trans (h5.trans h2)⟩
+    simp only at h1 h4
+    exact finish'_ok chk (run := { run with names := ns2, requests := run.requests + 1 })
+      hinv h4 inp _ (some (toString (run.requests + 1))) k hnf'
   cases x with
   | command i caller input =>
-    exact request _ caller ⟨_, input⟩ (command_wire i) hcx _ hnf hcs
+    exact request _ caller ⟨_, input⟩ (command_wire i) _ hnf
   | query i caller input =>
-    exact request _ caller ⟨_, input⟩ (query_wire i) hcx _ hnf hcs
+    exact request _ caller ⟨_, input⟩ (query_wire i) _ hnf
   | answer to w =>
     obtain ⟨ty, value⟩ := w
     unfold Run.input
@@ -472,52 +443,46 @@ theorem runInput_ok (chk : Smt.Checked P E T v) {run : Run v} (hinv : Inv P run.
         dsimp only
         have hpm := List.mem_of_find?_eq_some hp
         obtain ⟨-, hso, hsj⟩ := atShapes_tys (hinv.shaped p hpm)
-        obtain ⟨hw1, hw2⟩ := Names.wire_ok hok p.id
-        obtain ⟨h1, h2, h3⟩ := answerWire_ok hw1 p.request.output p.request.rejection (wire_encodes chk hso)
-          (fun j hj => wire_encodes chk (hsj j hj)) value (hw2 ▸ hcx)
-        revert hw1 hw2 h1 h2 h3
+        have hw1 := Names.wire_ok hok p.id
+        obtain ⟨h1, h3⟩ := answerWire_ok hw1 p.request.output p.request.rejection (wire_encodes chk hso)
+          (fun j hj => wire_encodes chk (hsj j hj)) value
+        revert hw1 h1 h3
         generalize run.names.wire p.id = q1
         obtain ⟨ns1, wn⟩ := q1
-        intro hw1 hw2
+        intro hw1
         generalize ns1.answerWire T p.request.output p.request.rejection value = q2
         obtain ⟨ns2, a⟩ := q2
-        intro h1 h2 h3
+        intro h1 h3
         obtain ⟨a, rfl⟩ := Option.isSome_iff_exists.1 h3
-        simp only at h1 h2 hw2
-        obtain ⟨run', hr, hs, ho, ha⟩ := finish'_ok chk (run := { run with names := ns2 }) hinv h1 _ _ none k hnf
-          (by simp only [h2, hw2]; exact hcs)
-        exact ⟨run', hr, hs, ho, ha.trans (h2.trans hw2)⟩
+        simp only at h1
+        exact finish'_ok chk (run := { run with names := ns2 }) hinv h1 _ _ none k hnf
   | event i value =>
     unfold Run.input
     dsimp only
-    obtain ⟨h1, h2, h3⟩ := Names.enc_ok hok (wire_encodes chk (subscribe_wire i)) value hcx
-    revert h1 h2 h3
+    obtain ⟨h1, h3⟩ := Names.enc_ok hok (wire_encodes chk (subscribe_wire i)) value
+    revert h1 h3
     generalize run.names.enc T (v.subscribes.get i).event value = q
     obtain ⟨ns1, w⟩ := q
-    intro h1 h2 h3
+    intro h1 h3
     obtain ⟨w, rfl⟩ := Option.isSome_iff_exists.1 h3
     dsimp only
-    simp only at h1 h2
-    obtain ⟨run', hr, hs, ho, ha⟩ := finish'_ok chk (run := { run with names := ns1 }) hinv h1 _ _ none k hnf
-      (by simp only [h2]; exact hcs)
-    exact ⟨run', hr, hs, ho, ha.trans h2⟩
+    simp only at h1
+    exact finish'_ok chk (run := { run with names := ns1 }) hinv h1 _ _ none k hnf
   | clock t tm =>
     rcases tm with _ | ⟨j, key⟩
     · unfold Run.input
-      exact finish'_ok chk hinv hok _ _ none k hnf hcs
+      exact finish'_ok chk hinv hok _ _ none k hnf
     · unfold Run.input
       dsimp only
-      obtain ⟨h1, h2, h3⟩ := Names.enc_ok hok (wire_encodes chk (key_wire j)) key hcx
-      revert h1 h2 h3
+      obtain ⟨h1, h3⟩ := Names.enc_ok hok (wire_encodes chk (key_wire j)) key
+      revert h1 h3
       generalize run.names.enc T (v.machines.get j).key key = q
       obtain ⟨ns1, w⟩ := q
-      intro h1 h2 h3
+      intro h1 h3
       obtain ⟨w, rfl⟩ := Option.isSome_iff_exists.1 h3
       dsimp only
-      simp only at h1 h2
-      obtain ⟨run', hr, hs, ho, ha⟩ := finish'_ok chk (run := { run with names := ns1 }) hinv h1 _ _ none k hnf
-        (by simp only [h2]; exact hcs)
-      exact ⟨run', hr, hs, ho, ha.trans h2⟩
+      simp only at h1
+      exact finish'_ok chk (run := { run with names := ns1 }) hinv h1 _ _ none k hnf
 
 end
 
@@ -525,45 +490,24 @@ section
 variable {T : List TypeDecl} {v : ServiceV} {P : List AnySite} {E : List AnyEffectSite}
 
 theorem foldInputs_ok (chk : Smt.Checked P E T v) : (xs : List (Input v)) → (w : Run v) → (k : Nat) →
-    Inv P w.state → w.names.Ok →
-    Covers w.names.avoid (xs.flatMap (·.ids T) ++ (Tazuna.Ir.run T v w.state xs).2.flatMap (·.shownIds T)) →
-    TakenRun T w.state xs →
+    Inv P w.state → w.names.Ok → TakenRun T w.state xs →
     ∃ r, xs.foldlM (fun (run, k) x => do pure (← run.input T v (k + 1) x, k + 1)) (w, k) = .ok r
-  | [], w, k, _, _, _, _ => ⟨(w, k), rfl⟩
-  | x :: xs, w, k, hinv, hok, hcov, ⟨hnf, hrest⟩ => by
-    have hc : Covers w.names.avoid (x.ids T ++ (step T v w.state x).shownIds T) := fun s hs => hcov s (by
-      simp only [List.flatMap_cons, Tazuna.Ir.run, List.mem_append] at hs ⊢
-      rcases hs with hs | hs
-      · exact .inl (.inl hs)
-      · exact .inr (.inl hs))
-    obtain ⟨w', hw, hs, ho, ha⟩ := runInput_ok chk hinv hok (k + 1) x hnf hc
-    have hcov' : Covers w'.names.avoid (xs.flatMap (·.ids T) ++
-        (Tazuna.Ir.run T v w'.state xs).2.flatMap (·.shownIds T)) := fun s hs' => by
-      rw [ha]
-      refine hcov s ?_
-      rw [hs] at hs'
-      simp only [List.flatMap_cons, Tazuna.Ir.run, List.mem_append] at hs' ⊢
-      rcases hs' with hs' | hs'
-      · exact .inl (.inr hs')
-      · exact .inr (.inr hs')
+  | [], w, k, _, _, _ => ⟨(w, k), rfl⟩
+  | x :: xs, w, k, hinv, hok, ⟨hnf, hrest⟩ => by
+    obtain ⟨w', hw, hs, ho⟩ := runInput_ok chk hinv hok (k + 1) x hnf
     have hinv' : Inv P w'.state := hs ▸ step_inv T chk.reach w.state hinv x
-    obtain ⟨r, hr⟩ := foldInputs_ok chk xs w' (k + 1) hinv' ho hcov' (hs ▸ hrest)
+    obtain ⟨r, hr⟩ := foldInputs_ok chk xs w' (k + 1) hinv' ho (hs ▸ hrest)
     refine ⟨r, ?_⟩
     rw [List.foldlM_cons]
     dsimp only
     rw [hw]
     exact hr
 
-theorem contains_outside {l : List IdV} {s : Str} (h : IdV.named s ∈ l) :
-    (l.filterMap fun | .named s => some s.1 | .fresh .. => none).contains s.1 = true :=
-  List.elem_iff.2 (List.mem_filterMap.2 ⟨_, h, rfl⟩)
-
-/-- A run from the initial state whose every step takes place writes a trace: check's facts make every value it writes have a
-wire form, and its names avoid every outside name it writes. -/
+/-- A run from the initial state whose every step takes place writes a trace: check's facts make every value it writes
+have a wire form. -/
 theorem traceOf_ok (chk : Smt.Checked P E T v) {xs : List (Input v)} (hnf : TakenRun T (State.init v) xs) :
     ∃ tr, traceOf T v xs = .ok tr := by
-  obtain ⟨r, hr⟩ := foldInputs_ok chk xs { state := State.init v, names := { avoid := outsideNames T (State.init v) xs } }
-    0 init_inv (Names.ok_avoid _) (fun s hs => contains_outside hs) hnf
+  obtain ⟨r, hr⟩ := foldInputs_ok chk xs { state := State.init v } 0 init_inv Names.ok_empty hnf
   unfold traceOf
   rw [hr]
   exact ⟨_, rfl⟩

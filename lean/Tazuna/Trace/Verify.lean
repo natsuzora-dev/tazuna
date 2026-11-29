@@ -1,10 +1,10 @@
 import Tazuna.Trace.LineDec
 
 /-! Replaying a trace against the spec. Each in line runs as the spec's input; the out lines up to the next in line
-form its window, which must be the spec's out lines in some order. An implementation names its own ids and wire ids:
-one binding, one to one, names the spec's ids and wire ids by the trace's names, each from its first appearance in an
-out line; an id an in line names before any out line showed it is an id from outside the service, called by that name
-(`Reads`). Verify does not choose a binding for alike ids a window shows: it keeps them in blocks, each a set of keys
+form its window, which must be the spec's out lines in some order. An implementation names its own fresh ids and wire
+ids: one binding, one to one, names the spec's fresh ids and wire ids by the trace's names, each from its first
+appearance in an out line (`Reads`); an id from outside the service is written as itself (`freshWire`), so it needs no
+binding. Verify does not choose a binding for alike ids a window shows: it keeps them in blocks, each a set of keys
 that are a set of names in some one-to-one way (`Cands`), narrows the blocks as later lines tell the ids apart, and
 decides a key by trying each name of its block only where a line needs it: an in line that names one, or a window whose
 items tie undecided keys. `replay_iff`: unless it runs out of tries, verify passes a trace exactly when some binding
@@ -22,18 +22,7 @@ structure Bind where
 /-- The id bound to the name, if one is. -/
 def Bind.idOf (b : Bind) (s : String) : Option IdV := (b.ids.find? (·.2 == s)).map (·.1)
 
-/-- The id an in line names: the one bound to the name, or else the outside id of that name, which is a string of
-tazuna's domain (`Str`). -/
-def Bind.id? (b : Bind) (s : String) : Option IdV := (b.idOf s).or ((Str.of? s).map .named)
-
 def Bind.wire? (b : Bind) (s : String) : Option Nat := (b.wires.find? (·.2 == s)).map (·.1)
-
-/-- The binding with each outside id among `xs` called by its name, unless the id or the name is bound already, as the
-trace writer names ids (`Names.bindOne`). -/
-def Bind.outside (b : Bind) (xs : List IdV) : Bind :=
-  xs.foldl (fun b x => match x with
-    | .named s => if b.ids.any (·.1 == x) || b.ids.any (·.2 == s.1) then b else { b with ids := b.ids ++ [(x, s.1)] }
-    | .fresh _ _ => b) b
 
 -- A key the binding leaves unbound has no name; `Reads` binds every key a window shows.
 set_option linter.tazuna.silentDefault false in
@@ -72,6 +61,9 @@ inductive Unread where
   | notType (what name : String)
   /-- A string of the line holds a code point above U+2FFFF, outside tazuna's strings. -/
   | wideString (s : String)
+  /-- The line names a fresh id, `{"fresh": name}`, that no out line before it showed: an id the service made reaches
+  an in line only after the service showed it. -/
+  | unshownId (name : String)
   /-- The line's time is not the time the trace's clock lines brought. -/
   | time (time now : Int)
   /-- An out line stands where an in line belongs. -/
@@ -131,37 +123,78 @@ def Wire.strsKvs : List (String × Wire) → List String
   | (_, w) :: kvs => w.strs ++ Wire.strsKvs kvs
 end
 
-/-- Why a value of an in line does not read: a string outside tazuna's strings (`Str`), or else not the type. -/
-def unreadable (w : Wire) (what name : String) : NoInput :=
+mutual
+/-- The names of the fresh ids a wire form holds. -/
+def Wire.freshNames : Wire → List String
+  | .arr ws => Wire.freshNamess ws
+  | .obj kvs => (freshName? kvs).toList ++ Wire.freshNamesKvs kvs
+  | .null | .bool _ | .num _ | .str _ => []
+def Wire.freshNamess : List Wire → List String
+  | [] => []
+  | w :: ws => w.freshNames ++ Wire.freshNamess ws
+def Wire.freshNamesKvs : List (String × Wire) → List String
+  | [] => []
+  | (_, w) :: kvs => w.freshNames ++ Wire.freshNamesKvs kvs
+end
+
+mutual
+theorem Wire.freshNames_strs : (w : Wire) → ∀ s ∈ w.freshNames, s ∈ w.strs
+  | .arr ws, s, h => Wire.freshNamess_strs ws s h
+  | .obj kvs, s, h => by
+    simp only [Wire.freshNames, List.mem_append, Option.mem_toList] at h
+    rcases h with h | h
+    · rw [freshName?_eq.1 h]; simp [Wire.strs, Wire.strsKvs]
+    · exact Wire.freshNamesKvs_strs kvs s h
+  | .null, _, h | .bool _, _, h | .num _, _, h | .str _, _, h => by simp [Wire.freshNames] at h
+theorem Wire.freshNamess_strs : (ws : List Wire) → ∀ s ∈ Wire.freshNamess ws, s ∈ Wire.strss ws
+  | [], _, h => by simp [Wire.freshNamess] at h
+  | w :: ws, s, h => by
+    simp only [Wire.freshNamess, List.mem_append] at h
+    simp only [Wire.strss, List.mem_append]
+    exact h.imp (Wire.freshNames_strs w s) (Wire.freshNamess_strs ws s)
+theorem Wire.freshNamesKvs_strs : (kvs : List (String × Wire)) → ∀ s ∈ Wire.freshNamesKvs kvs, s ∈ Wire.strsKvs kvs
+  | [], _, h => by simp [Wire.freshNamesKvs] at h
+  | (_, w) :: kvs, s, h => by
+    simp only [Wire.freshNamesKvs, List.mem_append] at h
+    simp only [Wire.strsKvs, List.mem_append]
+    exact h.imp (Wire.freshNames_strs w s) (Wire.freshNamesKvs_strs kvs s)
+end
+
+/-- Why a value of type `t` of an in line does not read under the binding: a string outside tazuna's strings (`Str`),
+a fresh id no out line showed where the value would read with every fresh name bound, or else not the type. -/
+def unreadable (b : Bind) (t : Ty) (w : Wire) (what name : String) : NoInput :=
   match w.strs.find? (!inDomain ·) with
   | some s => .unread (.wideString s)
-  | none => .unread (.notType what name)
+  | none =>
+    match (dec T (fun _ => some (.fresh 0 0)) t w).isSome, w.freshNames.find? fun s => (b.idOf s).isNone with
+    | true, some s => .unread (.unshownId s)
+    | _, _ => .unread (.notType what name)
 
 /-- An answer to a request, read from its wire form: a command's output or rejection, a query's output. -/
 def decAnswer (b : Bind) (o : Ty) : (rj : Option Ty) → Except Wire Wire → Option (answerTy o rj).den0
-  | some _, .ok w => (dec T b.id? o w).map fun x => .inl (x, ())
-  | some j, .error w => (dec T b.id? j w).map fun x => .inr (.inl (x, ()))
-  | none, .ok w => dec T b.id? o w
+  | some _, .ok w => (dec T b.idOf o w).map fun x => .inl (x, ())
+  | some j, .error w => (dec T b.idOf j w).map fun x => .inr (.inl (x, ()))
+  | none, .ok w => dec T b.idOf o w
   | none, .error _ => none
 
-/-- The input an in line writes, read with the binding so far, the id its answer names, and the ids it holds. -/
-def readIn (s : State v) (b : Bind) : Line → Except NoInput (Input v × Option String × List IdV)
-  | .clock t none => .ok (.clock t none, none, [])
+/-- The input an in line writes, read with the binding so far, and the id its answer names. -/
+def readIn (s : State v) (b : Bind) : Line → Except NoInput (Input v × Option String)
+  | .clock t none => .ok (.clock t none, none)
   | .clock t (some (name, w)) => do
     let some k := finIdx v.machines (·.name == name) | throw (.unread <| .unlisted "machine" name)
-    match dec T b.id? (v.machines.get k).key w with
-    | some x => .ok (.clock t (some ⟨k, x⟩), none, idsOf T _ x)
-    | none => .error (unreadable w "key" name)
+    match dec T b.idOf (v.machines.get k).key w with
+    | some x => .ok (.clock t (some ⟨k, x⟩), none)
+    | none => .error (unreadable T b (v.machines.get k).key w "key" name)
   | .request t id name c i => do
     if t != s.now then throw (.unread (.time t s.now))
-    let caller ← (dec T b.id? v.caller c).elim (.error (unreadable c "caller" name)) .ok
+    let caller ← (dec T b.idOf v.caller c).elim (.error (unreadable T b v.caller c "caller" name)) .ok
     match finIdx v.commands (·.name == name), finIdx v.queries (·.name == name) with
-    | some k, _ => match dec T b.id? (v.commands.get k).input i with
-      | some x => .ok (.command k caller x, some id, idsOf T v.caller caller ++ idsOf T _ x)
-      | none => .error (unreadable i "input" name)
-    | none, some k => match dec T b.id? (v.queries.get k).input i with
-      | some x => .ok (.query k caller x, some id, idsOf T v.caller caller ++ idsOf T _ x)
-      | none => .error (unreadable i "input" name)
+    | some k, _ => match dec T b.idOf (v.commands.get k).input i with
+      | some x => .ok (.command k caller x, some id)
+      | none => .error (unreadable T b (v.commands.get k).input i "input" name)
+    | none, some k => match dec T b.idOf (v.queries.get k).input i with
+      | some x => .ok (.query k caller x, some id)
+      | none => .error (unreadable T b (v.queries.get k).input i "input" name)
     | none, none => .error (.unread <| .unlisted "request" name)
   | .answer t to res => do
     if t != s.now then throw (.unread (.time t s.now))
@@ -170,15 +203,19 @@ def readIn (s : State v) (b : Bind) : Line → Except NoInput (Input v × Option
     | none => .error (.refused .unmatched)
     | some p =>
       match decAnswer T b p.request.output p.request.rejection res with
-      | some x => .ok (.answer id ⟨_, x⟩, none, idsOf T _ x)
-      | none => .error (unreadable (match res with | .ok w | .error w => w) "answer" (p.external ++ "." ++ p.request.name))
+      | some x => .ok (.answer id ⟨_, x⟩, none)
+      | none =>
+        let t := match p.request.rejection, res with
+          | some j, .error _ => j
+          | _, _ => p.request.output
+        .error (unreadable T b t (match res with | .ok w | .error w => w) "answer" (p.external ++ "." ++ p.request.name))
   | .event t src name w => do
     if t != s.now then throw (.unread (.time t s.now))
     let some k := finIdx v.subscribes fun sub => sub.source == src && sub.name == name
       | throw (.unread <| .unlisted "source" (src ++ "." ++ name))
-    match dec T b.id? (v.subscribes.get k).event w with
-    | some x => .ok (.event k x, none, idsOf T _ x)
-    | none => .error (unreadable w "event" (src ++ "." ++ name))
+    match dec T b.idOf (v.subscribes.get k).event w with
+    | some x => .ok (.event k x, none)
+    | none => .error (unreadable T b (v.subscribes.get k).event w "event" (src ++ "." ++ name))
   | _ => .error (.unread .outLine)
 
 /-- The window an in line opens: the out lines up to the next in line. -/
@@ -187,18 +224,18 @@ def window (more : List (Nat × Line)) : List Line := (more.takeWhile (!·.2.isI
 /-- The lines after the window. -/
 def afterWindow (more : List (Nat × Line)) : List (Nat × Line) := more.dropWhile (!·.2.isIn)
 
-/-- What the spec steps to from `s` on the in line `l`, read under `b`: the result, the ids the line holds, and the out
-lines the spec expects; or how the line failed. -/
-def stepIn (s : State v) (b : Bind) (n : Nat) (l : Line) : Except Verdict (Result v × List IdV × List (Expect v)) :=
+/-- What the spec steps to from `s` on the in line `l`, read under `b`: the result and the out lines the spec expects;
+or how the line failed. -/
+def stepIn (s : State v) (b : Bind) (n : Nat) (l : Line) : Except Verdict (Result v × List (Expect v)) :=
   match readIn T v s b l with
   | .error (.refused w) => .error (.refused n w)
   | .error (.unread m) => .error (.invalid n m)
-  | .ok (input, answerTo, ids) =>
+  | .ok (input, answerTo) =>
     let r := step T v s input
     match r.outcome with
     | .fault f => .error (.fault n f)
     | .refused w => .error (.refused n w)
-    | _ => .ok (r, ids, expects v answerTo r)
+    | _ => .ok (r, expects v answerTo r)
 
 -- An expected line with no tree has no keys; no trace line writes it.
 set_option linter.tazuna.silentDefault false in
@@ -225,14 +262,14 @@ def LineW (b : Bind) (now : Int) : Expect v → Line → Prop
   | .sent id x n ⟨ty, i⟩, .sent t wn x' n' w => t = now ∧ x' = x ∧ n' = n ∧ b.wire? wn = some id ∧ b.Writes T ty i w
   | _, _ => False
 
-/-- The trace reads as the spec from `s` under `b`: each in line reads as an input under the binding so far, with the
-outside ids it names bound to their names, and its step does not fault; the binding grows one to one by the keys the
-spec's out lines show; and the window's out lines, in some order, write the spec's out lines under it. -/
+/-- The trace reads as the spec from `s` under `b`: each in line reads as an input under the binding so far, and its
+step does not fault; the binding grows one to one by the keys the spec's out lines show; and the window's out lines,
+in some order, write the spec's out lines under it. -/
 inductive Reads : State v → Bind → List (Nat × Line) → Prop
   | nil (s : State v) (b : Bind) : Reads s b []
   | cons {s : State v} {b b' : Bind} {n : Nat} {l : Line} {more : List (Nat × Line)} {r : Result v}
-    {ids : List IdV} {es : List (Expect v)} :
-    stepIn T v s b n l = .ok (r, ids, es) → Grows (b.outside ids) (es.flatMap (Expect.keys T v r.state.now)) b' →
+    {es : List (Expect v)} :
+    stepIn T v s b n l = .ok (r, es) → Grows b (es.flatMap (Expect.keys T v r.state.now)) b' →
     Multi (LineW T v b' r.state.now) es (window more) → Reads r.state b' (afterWindow more) →
     Reads s b ((n, l) :: more)
 
@@ -255,13 +292,6 @@ def bind (C : Cands) : Bind where
   wires := C.blocks.filterMap fun
     | ([.wire n], [.wire s]) => some (n, s)
     | _ => none
-
-/-- The blocks with each outside id among `xs` decided as its name, unless the id or the name lies in a block, as
-`Bind.outside` binds them. -/
-def outside (C : Cands) (xs : List IdV) : Cands :=
-  xs.foldl (fun C x => match x with
-    | .named s => if C.keys.contains (.id x) || C.names.contains (.id s) then C else ⟨C.blocks ++ [([.id x], [.id s])]⟩
-    | .fresh _ _ => C) C
 
 /-- The first of the names that lies in an undecided block, with the block. -/
 def undecidedIn (C : Cands) (ns : List Name) : Option (Name × Block) :=
@@ -337,14 +367,21 @@ theorem dec_congr : (t : Ty) → (w : Wire) → (∀ s ∈ w.strs, f s = g s) �
       rw [dec_congr k a fun s hs => hw s (by simp [Wire.strs, Wire.strss, hs]),
         dec_congr v b fun s hs => hw s (by simp [Wire.strs, Wire.strss, hs])]
     | .null | .bool _ | .num _ | .str _ | .obj _ | .arr [] | .arr [_] | .arr (_ :: _ :: _ :: _) => rfl
-  | .id, .str s, h => h s (by simp [Wire.strs])
+  | .id, .str _, _ => rfl
+  | .id, .obj kvs, h => by
+    show (freshName? kvs).bind (fun s => freshOf (f s)) = (freshName? kvs).bind (fun s => freshOf (g s))
+    cases hk : freshName? kvs with
+    | none => rfl
+    | some s =>
+      rw [freshName?_eq.1 hk] at h
+      simp only [Option.bind_some, h s (by simp [Wire.strs, Wire.strsKvs])]
   | .int, .null, _ | .int, .bool _, _ | .int, .str _, _ | .int, .arr _, _ | .int, .obj _, _ => rfl
   | .str, .null, _ | .str, .bool _, _ | .str, .num _, _ | .str, .arr _, _ | .str, .obj _, _ => rfl
   | .point .day, .null, _ | .point .day, .bool _, _ | .point .day, .num _, _ | .point .day, .arr _, _
   | .point .day, .obj _, _ => rfl
   | .point .ms, .null, _ | .point .ms, .bool _, _ | .point .ms, .str _, _ | .point .ms, .arr _, _
   | .point .ms, .obj _, _ => rfl
-  | .id, .null, _ | .id, .bool _, _ | .id, .num _, _ | .id, .arr _, _ | .id, .obj _, _ => rfl
+  | .id, .null, _ | .id, .bool _, _ | .id, .num _, _ | .id, .arr _, _ => rfl
   | .list _, .null, _ | .list _, .bool _, _ | .list _, .num _, _ | .list _, .str _, _ | .list _, .obj _, _ => rfl
   | .bag _, .null, _ | .bag _, .bool _, _ | .bag _, .num _, _ | .bag _, .str _, _ | .bag _, .obj _, _ => rfl
   | .tuple _, .null, _ | .tuple _, .bool _, _ | .tuple _, .num _, _ | .tuple _, .str _, _ | .tuple _, .obj _, _ => rfl
@@ -467,23 +504,45 @@ theorem undecidedIn_some {C : Cands} {ns : List Name} {s : Name} {b : Block} (h 
     exact ⟨hs', List.mem_of_find?_eq_some hb', by simpa using List.find?_some hb', by assumption⟩
   · cases h'
 
+theorem find?_congr_mem {α : Type} {p q : α → Bool} : (l : List α) → (∀ a ∈ l, p a = q a) → l.find? p = l.find? q
+  | [], _ => rfl
+  | a :: l, h => by
+    simp only [List.find?_cons, h a List.mem_cons_self]
+    split
+    · rfl
+    · exact find?_congr_mem l fun x hx => h x (List.mem_cons_of_mem _ hx)
+
+theorem unreadable_congr {b b' : Bind} {t : Ty} {w : Wire} (h : ∀ x ∈ w.strs, b.idOf x = b'.idOf x) :
+    unreadable T b t w = unreadable T b' t w := by
+  funext what name
+  unfold unreadable
+  rw [find?_congr_mem (p := fun s => (b.idOf s).isNone) (q := fun s => (b'.idOf s).isNone) w.freshNames
+    fun s hs => by rw [h s (Wire.freshNames_strs w s hs)]]
+
 theorem readIn_congr (T : List TypeDecl) (v : ServiceV) {s : State v} {b b' : Bind} {l : Line}
-    (hid : ∀ x, Name.id x ∈ l.inNames → b.id? x = b'.id? x)
+    (hid : ∀ x, Name.id x ∈ l.inNames → b.idOf x = b'.idOf x)
     (hw : ∀ to, Name.wire to ∈ l.inNames → b.wire? to = b'.wire? to) : readIn T v s b l = readIn T v s b' l := by
-  have dc : ∀ {w : Wire}, (∀ x ∈ w.strs, Name.id x ∈ l.inNames) → ∀ t, dec T b.id? t w = dec T b'.id? t w :=
+  have dc : ∀ {w : Wire}, (∀ x ∈ w.strs, Name.id x ∈ l.inNames) → ∀ t, dec T b.idOf t w = dec T b'.idOf t w :=
     fun hs t => dec_congr T t _ fun x hx => hid x (hs x hx)
+  have uc : ∀ {w : Wire}, (∀ x ∈ w.strs, Name.id x ∈ l.inNames) → ∀ t, unreadable T b t w = unreadable T b' t w :=
+    fun hs _ => unreadable_congr T fun x hx => hid x (hs x hx)
   cases l with
   | clock t tm =>
     rcases tm with _ | ⟨name, w⟩
     · rfl
     · have := dc (w := w) (fun x hx => by simp [Line.inNames, hx])
-      simp only [readIn, this]
+      have u := uc (w := w) (fun x hx => by simp [Line.inNames, hx])
+      simp only [readIn, this, u]
   | request t id name c i =>
     have h1 := dc (w := c) (fun x hx => by simp [Line.inNames, hx])
     have h2 := dc (w := i) (fun x hx => by simp [Line.inNames, hx])
-    simp only [readIn, h1, h2]
+    have u1 := uc (w := c) (fun x hx => by simp [Line.inNames, hx])
+    have u2 := uc (w := i) (fun x hx => by simp [Line.inNames, hx])
+    simp only [readIn, h1, h2, u1, u2]
   | answer t to res =>
     have hto := hw to (by cases res <;> simp [Line.inNames])
+    have hu : ∀ w, (res = .ok w ∨ res = .error w) → ∀ t, unreadable T b t w = unreadable T b' t w := fun w hr =>
+      uc fun x hx => by rcases hr with rfl | rfl <;> simp [Line.inNames, hx]
     have hda : ∀ o rj, decAnswer T b o rj res = decAnswer T b' o rj res := by
       intro o rj
       cases res with
@@ -495,10 +554,13 @@ theorem readIn_congr (T : List TypeDecl) (v : ServiceV) {s : State v} {b b' : Bi
       | error w =>
         have := dc (w := w) (fun x hx => by simp [Line.inNames, hx])
         cases rj <;> simp only [decAnswer, this]
-    simp only [readIn, hto, hda]
+    cases res with
+    | ok w => simp only [readIn, hto, hda, hu w (.inl rfl)]
+    | error w => simp only [readIn, hto, hda, hu w (.inr rfl)]
   | event t src name w =>
     have := dc (w := w) (fun x hx => by simp [Line.inNames, hx])
-    simp only [readIn, this]
+    have u := uc (w := w) (fun x hx => by simp [Line.inNames, hx])
+    simp only [readIn, this, u]
   | answered | applied | sent => rfl
 
 theorem tryAll_sound {α : Type} {n : Nat} {empty : Verdict} {f : Nat → α → Verdict × Nat} (he : empty ≠ .passed) :
@@ -626,9 +688,9 @@ theorem mem_bind_wires {n : Nat} {s : String} : (n, s) ∈ C.bind.wires ↔ ([.w
 
 /-- Where a name lies in no undecided block, a binding that agrees with the blocks reads it as the decided bindings
 do. -/
-theorem id?_bind (hC : C.Ok) (h : C.Has β) {b : Bind} (ha : Agrees b β C) {x : String}
-    (hd : Name.id x ∈ C.names → ∃ k, ([k], [Name.id x]) ∈ C.blocks) : b.id? x = C.bind.id? x := by
-  simp only [Bind.id?, Bind.idOf]
+theorem idOf_bind (hC : C.Ok) (h : C.Has β) {b : Bind} (ha : Agrees b β C) {x : String}
+    (hd : Name.id x ∈ C.names → ∃ k, ([k], [Name.id x]) ∈ C.blocks) : b.idOf x = C.bind.idOf x := by
+  simp only [Bind.idOf]
   by_cases hx : Name.id x ∈ C.names
   · obtain ⟨k, hk⟩ := hd hx
     have hkm : k ∈ C.keys := mem_keys hk (by simp)
@@ -705,121 +767,9 @@ theorem Bind.name_wire {b : Bind} (h : b.OneToOne) {n : Nat} {s : String} (hn : 
   simp only [Bind.name, hs', Option.getD_some, Name.wire.injEq]
   exact h.wires n s' s (lookup_mem hs') hn
 
-theorem Bind.outside_sub (b : Bind) : (xs : List IdV) → (∀ p ∈ b.ids, p ∈ (b.outside xs).ids) ∧
-    (b.outside xs).wires = b.wires
-  | [] => ⟨fun _ h => h, rfl⟩
-  | x :: xs => by
-    simp only [Bind.outside, List.foldl_cons]
-    have step : ∀ b' : Bind, (∀ p ∈ b.ids, p ∈ b'.ids) → b'.wires = b.wires →
-        (∀ p ∈ b.ids, p ∈ (b'.outside xs).ids) ∧ (b'.outside xs).wires = b.wires := fun b' h1 h2 => by
-      obtain ⟨h3, h4⟩ := Bind.outside_sub b' xs
-      exact ⟨fun p hp => h3 p (h1 p hp), h4.trans h2⟩
-    match x with
-    | .named s =>
-      simp only
-      split
-      · exact Bind.outside_sub b xs
-      · exact step _ (fun p hp => List.mem_append_left _ hp) rfl
-    | .fresh _ _ => exact Bind.outside_sub b xs
-
 namespace Cands
 
 variable {C : Cands} {β : Key → Name}
-
-theorem cond_iff (hC : C.Ok) (h : C.Has β) {b : Bind} (ha : Agrees b β C) (x : IdV) (s : String) :
-    (b.ids.any (·.1 == x) || b.ids.any (·.2 == s)) = (C.keys.contains (.id x) || C.names.contains (.id s)) := by
-  have e1 : b.ids.any (·.1 == x) = C.keys.contains (.id x) := by
-    apply Bool.eq_iff_iff.2
-    simp only [List.any_eq_true, beq_iff_eq, List.contains_iff_mem]
-    constructor
-    · rintro ⟨⟨y, t⟩, hp, rfl⟩; exact ((ha.1 y t).1 hp).1
-    · intro hx; obtain ⟨t, ht⟩ := h.id hC hx; exact ⟨(x, t), (ha.1 x t).2 ⟨hx, ht⟩, rfl⟩
-  have e2 : b.ids.any (·.2 == s) = C.names.contains (.id s) := by
-    apply Bool.eq_iff_iff.2
-    simp only [List.any_eq_true, beq_iff_eq, List.contains_iff_mem]
-    constructor
-    · rintro ⟨⟨y, t⟩, hp, rfl⟩; have := (ha.1 y t).1 hp; rw [← this.2]; exact h.mem this.1
-    · intro hs
-      obtain ⟨k, hk, he⟩ := List.mem_map.1 (h.perm.mem_iff.2 hs)
-      have := h.spaced hC k hk; rw [he] at this
-      cases k with
-      | id y => exact ⟨(y, s), (ha.1 y s).2 ⟨hk, he⟩, rfl⟩
-      | wire _ => cases this
-  rw [e1, e2]
-
-theorem outside_ok : (xs : List IdV) → {C : Cands} → C.Ok → (C.outside xs).Ok ∧
-    (∀ b ∈ C.blocks, b ∈ (C.outside xs).blocks) ∧
-    ∀ b ∈ (C.outside xs).blocks, b ∈ C.blocks ∨ ∃ s, b = ([.id (.named s)], [.id s])
-  | [], _, hC => ⟨hC, fun _ h => h, fun _ h => .inl h⟩
-  | x :: xs, C, hC => by
-    simp only [outside, List.foldl_cons]
-    match x with
-    | .named s =>
-      simp only
-      split
-      · exact outside_ok xs hC
-      · rename_i hc
-        simp only [Bool.or_eq_true, List.contains_iff_mem, not_or] at hc
-        have hC' : Cands.Ok ⟨C.blocks ++ [([.id (.named s)], [.id s])]⟩ := by
-          refine ⟨?_, ?_, ?_, ?_⟩
-          · simp only [keys, List.flatMap_append, List.flatMap_cons, List.flatMap_nil, List.append_nil]
-            exact List.nodup_append.2 ⟨hC.keys, by simp, fun a ha b hb e => by simp at hb; subst hb; subst e; exact hc.1 ha⟩
-          · simp only [names, List.flatMap_append, List.flatMap_cons, List.flatMap_nil, List.append_nil]
-            exact List.nodup_append.2 ⟨hC.names, by simp, fun a ha b hb e => by simp at hb; subst hb; subst e; exact hc.2 ha⟩
-          · intro b hb; rcases List.mem_append.1 hb with hb | hb
-            · exact hC.len b hb
-            · simp at hb; subst hb; rfl
-          · intro b hb; rcases List.mem_append.1 hb with hb | hb
-            · exact hC.space b hb
-            · simp at hb; subst hb; simp [Key.isWire, Name.isWire]
-        obtain ⟨h1, h2, h3⟩ := outside_ok xs hC'
-        refine ⟨h1, fun b hb => h2 b (List.mem_append_left _ hb), fun b hb => ?_⟩
-        rcases h3 b hb with hb | hb
-        · rcases List.mem_append.1 hb with hb | hb
-          · exact .inl hb
-          · simp at hb; exact .inr ⟨s, hb⟩
-        · exact .inr hb
-    | .fresh _ _ => exact outside_ok xs hC
-
-theorem outside_agrees : (xs : List IdV) → {C : Cands} → C.Ok → {b : Bind} → (C.outside xs).Has β → Agrees b β C →
-    Agrees (b.outside xs) β (C.outside xs)
-  | [], _, _, _, _, ha => ha
-  | x :: xs, C, hC, b, h, ha => by
-    have hC0 : C.Has β := fun bl hbl => h bl ((outside_ok (x :: xs) hC).2.1 bl hbl)
-    simp only [outside, Bind.outside, List.foldl_cons] at h ⊢
-    match x with
-    | .named s =>
-      simp only at h ⊢
-      rw [cond_iff hC hC0 ha]
-      by_cases hc : (C.keys.contains (.id (.named s)) || C.names.contains (.id s)) = true
-      · simp only [hc, ↓reduceIte] at h ⊢
-        exact outside_agrees xs hC h ha
-      · simp only [hc, Bool.false_eq_true, ↓reduceIte] at h ⊢
-        simp only [Bool.or_eq_true, List.contains_iff_mem, not_or] at hc
-        let C' : Cands := ⟨C.blocks ++ [([.id (.named s)], [.id s])]⟩
-        have e : C.outside [.named s] = C' := by
-          simp only [outside, List.foldl_cons, List.foldl_nil, C']
-          rw [show (C.keys.contains (.id (.named s)) || C.names.contains (.id s)) = false by simp [hc.1, hc.2]]
-          rfl
-        have hC' : C'.Ok := e ▸ (outside_ok [.named s] hC).1
-        have hβ : β (.id (.named s)) = .id s := by
-          have := h ([.id (.named s)], [.id s]) ((outside_ok xs hC').2.1 ([.id (.named s)], [.id s]) (by simp [C']))
-          simpa using this
-        refine outside_agrees xs hC' h ⟨fun y t => ?_, fun n t => ?_⟩
-        · simp only [List.mem_append, List.mem_singleton, Prod.mk.injEq, keys, C', List.flatMap_append,
-            List.flatMap_cons, List.flatMap_nil, List.append_nil]
-          rw [(ha.1 y t)]
-          constructor
-          · rintro (⟨h1, h2⟩ | ⟨rfl, rfl⟩)
-            · exact ⟨.inl h1, h2⟩
-            · exact ⟨.inr (by simp), hβ⟩
-          · rintro ⟨h1 | h1, h2⟩
-            · exact .inl ⟨h1, h2⟩
-            · simp at h1; subst h1; rw [hβ] at h2; simp at h2; exact .inr ⟨rfl, h2.symm⟩
-        · simp only [keys, C', List.flatMap_append, List.flatMap_cons, List.flatMap_nil, List.append_nil,
-            List.mem_append, List.mem_singleton, reduceCtorEq, or_false]
-          exact ha.2 n t
-    | .fresh _ _ => exact outside_agrees xs hC h ha
 
 end Cands
 
@@ -1220,49 +1170,6 @@ theorem bindOf_agrees : Agrees (bindOf β C) β C := by
       | id n => simp at h
     · rintro ⟨hk, h⟩; exact ⟨_, hk, by simp [h]⟩
 
-theorem agrees_add {b : Bind} {s : Str} (ha : Agrees b β C) (hβ : β (.id (.named s)) = .id s.1) :
-    Agrees { b with ids := b.ids ++ [(.named s, s.1)] } β ⟨C.blocks ++ [([.id (.named s)], [.id s.1])]⟩ := by
-  refine ⟨fun y t => ?_, fun n t => ?_⟩
-  · simp only [List.mem_append, List.mem_singleton, Prod.mk.injEq, keys, List.flatMap_append,
-      List.flatMap_cons, List.flatMap_nil, List.append_nil]
-    rw [(ha.1 y t)]
-    constructor
-    · rintro (⟨h1, h2⟩ | ⟨rfl, rfl⟩)
-      · exact ⟨.inl h1, h2⟩
-      · exact ⟨.inr (by simp), hβ⟩
-    · rintro ⟨h1 | h1, h2⟩
-      · exact .inl ⟨h1, h2⟩
-      · simp at h1; subst h1; rw [hβ] at h2; simp at h2; exact .inr ⟨rfl, h2.symm⟩
-  · simp only [keys, List.flatMap_append, List.flatMap_cons, List.flatMap_nil, List.append_nil,
-      List.mem_append, List.mem_singleton, reduceCtorEq, or_false]
-    exact ha.2 n t
-
-/-- Where `β` binds every outside id `b.outside` binds to its name, the blocks with the outside ids decided hold `β`
-possible. -/
-theorem outside_complete : (xs : List IdV) → {C : Cands} → C.Ok → {b : Bind} → C.Has β → Agrees b β C →
-    (∀ p ∈ (b.outside xs).ids, β (.id p.1) = .id p.2) → (C.outside xs).Has β
-  | [], _, _, _, h, _, _ => h
-  | x :: xs, C, hC, b, h, ha, hp => by
-    simp only [outside, Bind.outside, List.foldl_cons] at hp ⊢
-    match x with
-    | .named s =>
-      simp only at hp ⊢
-      rw [cond_iff hC h ha] at hp
-      by_cases hc : (C.keys.contains (.id (.named s)) || C.names.contains (.id s)) = true
-      · simp only [hc, ↓reduceIte] at hp ⊢
-        exact outside_complete xs hC h ha hp
-      · simp only [hc, Bool.false_eq_true, ↓reduceIte] at hp ⊢
-        simp only [Bool.or_eq_true, List.contains_iff_mem, not_or] at hc
-        have e : C.outside [.named s] = ⟨C.blocks ++ [([.id (.named s)], [.id s])]⟩ := by
-          simp [outside, hc.1, hc.2]
-        have hβ : β (.id (.named s)) = .id s :=
-          hp _ ((Bind.outside_sub _ xs).1 _ (List.mem_append_right _ (List.mem_singleton_self _)))
-        refine outside_complete xs (e ▸ (outside_ok [.named s] hC).1) (fun bl hbl => ?_) (agrees_add ha hβ) hp
-        rcases List.mem_append.1 hbl with hbl | hbl
-        · exact h bl hbl
-        · simp at hbl; subst hbl; simp [hβ]
-    | .fresh _ _ => exact outside_complete xs hC h ha hp
-
 end Cands
 
 section
@@ -1356,13 +1263,12 @@ def readFrom (fuel : Nat) (s : State v) (C : Cands) : List (Nat × Line) → Ver
     | none =>
       match stepIn T v s C.bind n l with
       | .error e => (e, fuel)
-      | .ok (r, ids, es) =>
-        let C₀ := C.outside ids
+      | .ok (r, es) =>
         let now := r.state.now
-        let fail := Verdict.differs n (Expect.texts T v now C₀.bind es) ((window more).map Line.toWire)
+        let fail := Verdict.differs n (Expect.texts T v now C.bind es) ((window more).map Line.toWire)
         match expTrees T v now es with
         | none => (fail, fuel)
-        | some ets => tryAll n fail fuel (fun fuel R => match C₀.addNew (Tree.leavess ets) (Tree.leavess R) with
+        | some ets => tryAll n fail fuel (fun fuel R => match C.addNew (Tree.leavess ets) (Tree.leavess R) with
             | some C₁ => windowFrom fuel n fail r.state C₁ ets R (afterWindow more)
             | none => (fail, fuel)) (readings T v now es (window more))
 termination_by ls => (ls.length, 1, C.weight)
@@ -1415,14 +1321,14 @@ theorem expects_comparable {r : Result v} (hr : OutComparable v r) (a : Option S
   · simp only [Expect.ty, Option.some.injEq] at ht; subst ht; exact hr.1
   · simp only [Expect.ty, Option.some.injEq] at ht; subst ht; exact hr.2.2.2 o ho
 
-theorem stepIn_ok {s : State v} {b : Bind} {n : Nat} {l : Line} {r : Result v} {ids : List IdV}
-    {es : List (Expect v)} (h : stepIn T v s b n l = .ok (r, ids, es)) :
+theorem stepIn_ok {s : State v} {b : Bind} {n : Nat} {l : Line} {r : Result v}
+    {es : List (Expect v)} (h : stepIn T v s b n l = .ok (r, es)) :
     ∃ x a, r = step T v s x ∧ es = expects v a r := by
   unfold stepIn at h
   split at h
   · cases h
   · cases h
-  · rename_i input answerTo ids' _
+  · rename_i input answerTo _
     dsimp only at h
     split at h
     · cases h
@@ -1458,7 +1364,7 @@ theorem readFrom_sound : (lines : List (Nat × Line)) → (fuel : Nat) → (s : 
       · rename_i e he
         have := stepIn_error he
         simp only at h; subst h; cases this
-      · rename_i r ids es hstep
+      · rename_i r es hstep
         dsimp only at h
         split at h
         · cases h
@@ -1466,25 +1372,22 @@ theorem readFrom_sound : (lines : List (Nat × Line)) → (fuel : Nat) → (s : 
           obtain ⟨R, hR, fuel', h'⟩ := tryAll_sound (by simp) _ _ h
           split at h'
           · rename_i C₁ hC₁
-            have hC₀ := Cands.outside_ok ids hC
-            obtain ⟨hok₁, hsub₁, hkeys₁, hnames₁, -⟩ := Cands.addNew_ok (β := fun _ => default) hC₀.1 hC₁
+            obtain ⟨hok₁, hsub₁, hkeys₁, hnames₁, -⟩ := Cands.addNew_ok (β := fun _ => default) hC hC₁
             obtain ⟨x, a, hrx, hes⟩ := stepIn_ok T v hstep
             have hIr := hI s x hs
             rw [← hrx] at hIr
             obtain ⟨β, hβ, hsame, hr⟩ := windowFrom_sound fuel' n _ r.state hIr.1 C₁ ets R (afterWindow more) h'
               (by simp) hok₁ (fun k hk => (hkeys₁ k).2 (.inr hk)) (fun x hx => (hnames₁ x).2 (.inr hx))
-            have hβ₀ : (C.outside ids).Has β := fun bl hbl => hβ bl (hsub₁ bl hbl)
-            have hβC : C.Has β := fun bl hbl => hβ₀ bl (hC₀.2.1 bl hbl)
+            have hβC : C.Has β := fun bl hbl => hβ bl (hsub₁ bl hbl)
             refine ⟨β, hβC, fun b ha => ?_⟩
             have hst : stepIn T v s b n l = stepIn T v s C.bind n l := by
               unfold stepIn
-              rw [readIn_congr T v (fun x hx => Cands.id?_bind hC hβC ha fun hxC => Cands.undecidedIn_none hC hu hx hxC)
+              rw [readIn_congr T v (fun x hx => Cands.idOf_bind hC hβC ha fun hxC => Cands.undecidedIn_none hC hu hx hxC)
                 (fun to hto => Cands.wire?_bind hC hβC ha fun hC' => Cands.undecidedIn_none hC hu hto hC')]
-            have ha₀ := Cands.outside_agrees ids hC hβ₀ ha
             have ha₁ : Agrees (Cands.bindOf β C₁) β C₁ := Cands.bindOf_agrees
-            have hks : ∀ k, k ∈ C₁.keys ↔ k ∈ (C.outside ids).keys ∨ k ∈ es.flatMap (Expect.keys T v r.state.now) :=
+            have hks : ∀ k, k ∈ C₁.keys ↔ k ∈ C.keys ∨ k ∈ es.flatMap (Expect.keys T v r.state.now) :=
               fun k => by rw [← leavess_ets hets]; exact hkeys₁ k
-            have hg := Cands.grows_of hok₁ hβ ha₀ ha₁ hks
+            have hg := Cands.grows_of hok₁ hβ ha ha₁ hks
             refine .cons (hst.trans hstep) hg ?_ (hr _ ha₁)
             refine Multi.imp_mem (fun e he l _ hw => lineW_of_treeW hg.one
               (fun k hk => hg.covers k (List.mem_flatMap.2 ⟨e, he, hk⟩)) (expects_comparable v hIr.2 a e (hes ▸ he))
@@ -1602,7 +1505,7 @@ theorem readFrom_complete {s : State v} {b : Bind} {lines : List (Nat × Line)} 
     ∀ C β, C.Ok → C.Has β → Agrees b β C → ∀ fuel, (readFrom T v fuel s C lines).1.settled = true := by
   induction h with
   | nil => intro _ _ _ _ _ _; simp [readFrom, Verdict.settled]
-  | @cons s b b' n l more r ids es hstep hgrow hm _ ih =>
+  | @cons s b b' n l more r es hstep hgrow hm _ ih =>
     suffices key : ∀ w C β, C.weight = w → C.Ok → C.Has β → Agrees b β C →
         ∀ fuel, (readFrom T v fuel s C ((n, l) :: more)).1.settled = true from
       fun C β hC hβ ha fuel => key _ C β rfl hC hβ ha fuel
@@ -1620,29 +1523,24 @@ theorem readFrom_complete {s : State v} {b : Bind} {lines : List (Nat × Line)} 
         ((Cands.narrow_has hC hbl hk hnb).2 ⟨hβ, hkn⟩) (Cands.agrees_keys (fun x => hkeys.mem_iff.symm) ha) fuel)
         _ (List.mem_attach _ _) fuel
     · rename_i hu
-      have hst : stepIn T v s C.bind n l = .ok (r, ids, es) := by
+      have hst : stepIn T v s C.bind n l = .ok (r, es) := by
         rw [← hstep]; unfold stepIn
-        rw [readIn_congr T v (fun x hx => (Cands.id?_bind hC hβ ha fun hxC => Cands.undecidedIn_none hC hu hx hxC).symm)
+        rw [readIn_congr T v (fun x hx => (Cands.idOf_bind hC hβ ha fun hxC => Cands.undecidedIn_none hC hu hx hxC).symm)
           (fun to hto => (Cands.wire?_bind hC hβ ha fun hC' => Cands.undecidedIn_none hC hu hto hC').symm)]
       rw [hst]
       dsimp only
       have hone := hgrow.one
-      have hsub := Bind.outside_sub b ids
       have hβ' : ∀ k ∈ C.keys, β k = b'.name k := by
         intro k hk
         cases k with
         | id x =>
           obtain ⟨t, ht⟩ := hβ.id hC hk
-          rw [ht, Bind.name_id hone (hgrow.ids _ (hsub.1 _ ((ha.1 x t).2 ⟨hk, ht⟩)))]
+          rw [ht, Bind.name_id hone (hgrow.ids _ ((ha.1 x t).2 ⟨hk, ht⟩))]
         | wire m =>
           obtain ⟨t, ht⟩ := hβ.wire hC hk
-          rw [ht, Bind.name_wire hone (hgrow.wires _ (hsub.2 ▸ (ha.2 m t).2 ⟨hk, ht⟩))]
-      have hβC := Cands.Has.congr hβ' hβ
-      have haC := Cands.agrees_congr hβ' ha
-      have hβ₀ : (C.outside ids).Has b'.name :=
-        Cands.outside_complete ids hC hβC haC fun p hp => Bind.name_id hone (hgrow.ids p hp)
-      have hC₀ := Cands.outside_ok ids hC
-      have ha₀ : Agrees (b.outside ids) b'.name (C.outside ids) := Cands.outside_agrees ids hC hβ₀ haC
+          rw [ht, Bind.name_wire hone (hgrow.wires _ ((ha.2 m t).2 ⟨hk, ht⟩))]
+      have hβ₀ := Cands.Has.congr hβ' hβ
+      have ha₀ := Cands.agrees_congr hβ' ha
       obtain ⟨ets, hets, R, hR, hsame⟩ := readings_complete (Multi.imp (fun _ _ h => treeW_of_lineW hone h) hm)
       rw [hets]
       dsimp only
@@ -1651,8 +1549,8 @@ theorem readFrom_complete {s : State v} {b : Bind} {lines : List (Nat × Line)} 
       have hperm : (Tree.leavess ets).map b'.name |>.Perm (Tree.leavess R) := by
         have := hsame'.leaves
         simpa [Tree.leaves_map, Tree.leaves] using this
-      have bindsC₀ : ∀ k ∈ (C.outside ids).keys, b'.Binds k := fun k hk =>
-        Bind.binds_mono hgrow.ids hgrow.wires (Bind.binds_of_agrees hC₀.1 hβ₀ ha₀ hk)
+      have bindsC₀ : ∀ k ∈ C.keys, b'.Binds k := fun k hk =>
+        Bind.binds_mono hgrow.ids hgrow.wires (Bind.binds_of_agrees hC hβ₀ ha₀ hk)
       have bindsK : ∀ k ∈ Tree.leavess ets, b'.Binds k := fun k hk => hgrow.covers k (hks ▸ hk)
       obtain ⟨C₁, hC₁, hβ₁⟩ := Cands.addNew_complete hβ₀ (ks := Tree.leavess ets) (ns := Tree.leavess R)
         (fun a ha' c hc he => by
@@ -1664,8 +1562,8 @@ theorem readFrom_complete {s : State v} {b : Bind} {lines : List (Nat × Line)} 
           obtain ⟨k, hk, rfl⟩ := List.mem_map.1 (hperm.mem_iff.2 hx)
           exact ⟨k, List.mem_append_right _ hk, rfl⟩)
         (fun k _ => by cases k <;> rfl)
-      obtain ⟨hok₁, -, hkeys₁, -, -⟩ := Cands.addNew_ok (β := b'.name) hC₀.1 hC₁
-      have hnames₁ := (Cands.addNew_ok (β := b'.name) hC₀.1 hC₁).2.2.2.1
+      obtain ⟨hok₁, -, hkeys₁, -, -⟩ := Cands.addNew_ok (β := b'.name) hC hC₁
+      have hnames₁ := (Cands.addNew_ok (β := b'.name) hC hC₁).2.2.2.1
       have ha₁ : Agrees b' b'.name C₁ := by
         have binds1 : ∀ k ∈ C₁.keys, b'.Binds k := fun k hk => ((hkeys₁ k).1 hk).elim (bindsC₀ k) (bindsK k)
         refine ⟨fun x t => ⟨fun hp => ⟨?_, Bind.name_id hone hp⟩, fun ⟨hk, he⟩ => ?_⟩,

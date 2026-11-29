@@ -319,11 +319,11 @@ One question per kind first asks whether its step breaks any target a fault brea
 `verify <root> <dir>` replays each `.jsonl` trace in the directory and its subdirectories against the spec, so `verify <root> inputs` reads what `search <root> inputs` wrote.
 Each `in` line runs as the spec's input.
 An `in` line the state does not enable (an answer to no pending request, a clock line that moves time back or names a timer that is not due, an answer that breaks what its query ensures) is `Verify.differs` with its `cause`: the implementation did what the spec refuses, so the trace is not consistent with the spec, as TLA+ trace validation reports it.
-`Trace.invalid` is left for a line that cannot be read: no JSON, other keys than its kind's, a name the service does not list, a value not of its type, or a time the clock lines did not bring.
+`Trace.invalid` is left for a line that cannot be read: no JSON, other keys than its kind's, a name the service does not list, a value not of its type, a fresh id no `out` line showed (`unshownId`), or a time the clock lines did not bring.
 The `out` lines up to the next `in` line form its window, which must hold the spec's `out` lines in some order.
-The implementation names its ids and request ids its own way.
-One binding, one to one, names the spec's ids by the trace's names, each from its first appearance on an `out` line.
-An id that an `in` line names before any `out` line showed it is an id from outside the service.
+The implementation names its fresh ids and request ids its own way.
+One binding, one to one, names the spec's fresh ids by the trace's names, each from its first appearance on an `out` line.
+An id from outside the service is its name on the wire and compares as that string, so it needs no binding.
 `Verify.differs` of a window shows all of the spec's `out` lines and all of the window's, the spec's with the binding's names, and an id or request id no line has named yet as `?id1` or `?r1`, numbered by first appearance in those lines.
 
 `replay_iff`: unless `verify` runs out of tries, it prints `Verify.passed` exactly when some binding reads every window as the spec's.
@@ -346,7 +346,7 @@ The first leaves ids from outside the service unrestricted.
 The semantics itself assumes more, and no line prints it:
 
 - An implementation finishes an input before the next `in` line, so all of an input's `out` lines come before it. Inside a step, the cascade runs to completion.
-- Time moves and timers fire only on clock lines (`{"in":"clock"}`). A clock line fires at most one timer, the one it names by its machine and its instance's key (`{"in":"clock","key":"id1","machine":"payment deadline","time":900000}`), so timers due at one instant fire on separate clock lines, in the order the log writes them.
+- Time moves and timers fire only on clock lines (`{"in":"clock"}`). A clock line fires at most one timer, the one it names by its machine and its instance's key (`{"in":"clock","key":{"fresh":"id1"},"machine":"payment deadline","time":900000}`), so timers due at one instant fire on separate clock lines, in the order the log writes them.
 - State is durable. The inputs are requests, answers, events, and clock lines, with no restart. To specify a restart that loses state, write the loss as an event from a declared external.
 
 Moving every instant of a state and of an input by one amount moves every instant of the step's result by the same amount and changes nothing else, so no outcome depends on where time starts (`step_shift`, `Semantics/StepSame.lean`).

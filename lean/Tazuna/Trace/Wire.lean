@@ -14,8 +14,10 @@ JSON library.
   field sits under its label, or under its position (`"0"`, `"1"`) when it has none, with no other key.
 - A Date is its ISO 8601 label: `YYYY-MM-DD`, with a sign and six or more year digits outside years 0000 to 9999.
 - An Instant is a number of milliseconds, as a line's `time` is.
-- An Id is a string a binding names it by: a trace names a fresh id by its first appearance, never by the engine's
-  numbers, and an id from outside the service by its own name.
+- An Id says where it comes from. An id from outside the service is its name, a string, compared as written. An id
+  the service made fresh is `{"fresh": name}`, its name chosen by whoever writes the trace: tazuna names fresh ids by
+  their first appearance, never by the engine's numbers, and verify compares fresh ids up to a one-to-one renaming.
+  The two never meet, so no fresh id reads as an outside one.
 
 Functions and fresh-id sources never cross the wire. -/
 
@@ -103,13 +105,35 @@ def decNil : (vs : List (List Ty)) → Wire → Option (Ty.semAltsWith Dsl.base 
   | [] :: _, .null => some (.inl ())
   | _, _ => none
 
+/-- A fresh id's wire form, from its name. -/
+def freshWire (s : String) : Wire := .obj [("fresh", .str s)]
+
+/-- The name a fresh id's wire form carries, where the object is one. -/
+def freshName? : List (String × Wire) → Option String
+  | [("fresh", .str s)] => some s
+  | _ => none
+
+theorem freshName?_eq {kvs : List (String × Wire)} {s : String} : freshName? kvs = some s ↔ kvs = [("fresh", .str s)] := by
+  constructor
+  · intro h
+    unfold freshName? at h
+    split at h
+    · cases h; rfl
+    · cases h
+  · rintro rfl; rfl
+
+/-- The id where it is fresh: a name a fresh id's wire form carries reads only a fresh id. -/
+def freshOf : Option IdV → Option IdV
+  | some (.fresh a b) => some (.fresh a b)
+  | _ => none
+
 section
 variable (T : List TypeDecl) (name : IdV → Option String)
 
 -- A type index past the table has no variants, so no tag matches.
 set_option linter.tazuna.silentDefault false in
 mutual
-/-- The wire form of a value of type `t`, when it has one. `name` writes ids. -/
+/-- The wire form of a value of type `t`, when it has one. `name` names fresh ids. -/
 def enc : (t : Ty) → t.den0 → Option Wire
   | .int, n => some (.num n)
   | .str, s => some (.str s.1)
@@ -122,7 +146,8 @@ def enc : (t : Ty) → t.den0 → Option Wire
   | .table k v, x => ((Ty.sortKeys T k v x.1).mapM fun (a, b) => do pure (Wire.arr [← enc k a, ← enc v b])).map .arr
   | .point .day, d => some (.str (renderDate d))
   | .point .ms, n => some (.num n)
-  | .id, n => (name n).map .str
+  | .id, .fresh a b => (name (.fresh a b)).map freshWire
+  | .id, .named s => some (.str s.1)
   | .fn .., _ | .param _, _ | .dsl .., _ => none
 def encs : (ts : List Ty) → (Ty.semsWith Dsl.base ts).1 → Option (List Wire)
   | [], () => some []
@@ -216,7 +241,7 @@ variable (T : List TypeDecl) (lookup : String → Option IdV)
 -- A type index past the table has no variants, so no tag matches.
 set_option linter.tazuna.silentDefault false in
 mutual
-/-- The value of type `t` a wire form writes, when it writes one. `lookup` reads ids. -/
+/-- The value of type `t` a wire form writes, when it writes one. `lookup` reads fresh ids' names. -/
 def dec : (t : Ty) → Wire → Option t.den0
   | .int, .num n => some n
   | .str, .str s => Str.of? s
@@ -239,7 +264,8 @@ def dec : (t : Ty) → Wire → Option t.den0
     if h : KeysUnique (Ty.semWith Dsl.base k).2 pairs then some ⟨pairs, h⟩ else none
   | .point .day, .str s => parseDate? s
   | .point .ms, .num n => some n
-  | .id, .str s => lookup s
+  | .id, .str s => (Str.of? s).map .named
+  | .id, .obj kvs => (freshName? kvs).bind fun s => freshOf (lookup s)
   | _, _ => none
 def decs : (ts : List Ty) → List Wire → Option (Ty.semsWith Dsl.base ts).1
   | [], [] => some ()

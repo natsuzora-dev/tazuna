@@ -62,7 +62,7 @@ theorem decNil_encNil (vs : List (List Ty)) (x : (Ty.semAltsWith Dsl.base vs).1)
 
 section
 variable (T : List TypeDecl) (name : IdV → Option String) (lookup : String → Option IdV)
-  (hid : ∀ n s, name n = some s → lookup s = some n)
+  (hid : ∀ a b s, name (.fresh a b) = some s → lookup s = some (.fresh a b))
 include hid
 
 attribute [local instance] lexOrd
@@ -147,10 +147,17 @@ theorem dec_enc : (t : Ty) → t.ordered T = true → (x : t.den0) → (w : Wire
     subst h
     exact ⟨x, DateThm.parse_render x, rfl⟩
   | .point .ms, _, x, w, h => by simp only [enc, Option.some.injEq] at h; subst h; exact ⟨x, rfl, rfl⟩
-  | .id, _, x, w, h => by
+  | .id, _, .fresh a b, w, h => by
     simp only [enc, Option.map_eq_some_iff] at h
     obtain ⟨s, hs, rfl⟩ := h
-    exact ⟨x, hid x s hs, rfl⟩
+    refine ⟨_, ?_, rfl⟩
+    show freshOf (lookup s) = _
+    rw [hid a b s hs]; rfl
+  | .id, _, .named s, w, h => by
+    simp only [enc, Option.some.injEq] at h; subst h
+    refine ⟨_, ?_, rfl⟩
+    show (Str.of? s.1).map IdV.named = _
+    rw [Str.of?_val]; rfl
   | .fn .., _, _, _, h => by simp [enc] at h
   | .param _, _, _, _, h => by simp [enc] at h
   | .dsl .., _, _, _, h => by simp [enc] at h

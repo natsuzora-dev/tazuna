@@ -14,6 +14,11 @@ open Tazuna.Ir Tazuna.Ir.Step
 instance : DecidableEq Ty := fun a b =>
   if h : (Ty.same a b).isSome then isTrue (same_eq h) else isFalse fun e => h (e ▸ Ty_same_self a)
 
+/-- The fresh ids among the ids, as keys. -/
+def freshKeys (xs : List IdV) : List Key := xs.filterMap fun
+  | .fresh a b => some (.id (.fresh a b))
+  | .named _ => none
+
 /-- A Bool's or Nil's wire form as an atom. -/
 def litTree {α : Type} : Wire → Option (Tree α)
   | .bool b => some (.atom (.atom (if b then "true" else "false")))
@@ -26,7 +31,8 @@ variable (T : List TypeDecl)
 -- A type index past the table has no variants, so no tag matches.
 set_option linter.tazuna.silentDefault false in
 mutual
-/-- The tree of a value of type `t`, with its ids at the leaves, where it has a wire form. -/
+/-- The tree of a value of type `t`, with its fresh ids at the leaves, where it has a wire form: an id from outside is
+data, compared as its name. -/
 def valTree : (t : Ty) → t.den0 → Option (Tree Key)
   | .int, n => some (.atom (.int n))
   | .str, s => some (.atom (.bin s.1))
@@ -39,7 +45,8 @@ def valTree : (t : Ty) → t.den0 → Option (Tree Key)
   | .table k v, x => (x.1.mapM fun (a, b) => do pure (Tree.seq [← valTree k a, ← valTree v b])).map .bag
   | .point .day, d => some (.atom (.bin (renderDate d)))
   | .point .ms, n => some (.atom (.int n))
-  | .id, n => some (.leaf (.id n))
+  | .id, .fresh a b => some (.leaf (.id (.fresh a b)))
+  | .id, .named s => some (.atom (.bin s.1))
   | .fn .., _ | .param _, _ | .dsl .., _ => none
 def valTrees : (ts : List Ty) → (Ty.semsWith Dsl.base ts).1 → Option (List (Tree Key))
   | [], () => some []
@@ -58,7 +65,7 @@ end
 -- A type index past the table has no variants, so no tag matches.
 set_option linter.tazuna.silentDefault false in
 mutual
-/-- The tree of a wire form read as type `t`, with the names at id positions at the leaves. -/
+/-- The tree of a wire form read as type `t`, with the names of fresh ids at the leaves. -/
 def wireTree : (t : Ty) → Wire → Option (Tree Name)
   | .int, .num n => some (.atom (.int n))
   | .str, .str s => some (.atom (.bin s))
@@ -80,7 +87,8 @@ def wireTree : (t : Ty) → Wire → Option (Tree Name)
       | _ => none).map .bag
   | .point .day, .str s => some (.atom (.bin s))
   | .point .ms, .num n => some (.atom (.int n))
-  | .id, .str s => some (.leaf (.id s))
+  | .id, .str s => some (.atom (.bin s))
+  | .id, .obj kvs => (freshName? kvs).map fun s => .leaf (.id s)
   | _, _ => none
 def wireTrees : (ts : List Ty) → List Wire → Option (List (Tree Name))
   | [], [] => some []
@@ -134,12 +142,12 @@ def Expect.toLine (now : Int) (idName : IdV → String) (wireName : Nat → Stri
 
 -- An outcome no out line shows holds no id.
 set_option linter.tazuna.silentDefault false in
-/-- The ids and wire ids an expected line holds, in the order its line writes them. -/
+/-- The fresh ids and wire ids an expected line holds, in the order its line writes them. -/
 def Expect.held : Expect v → List Key
-  | .answered _ (.answered ⟨t, x⟩) | .answered _ (.rejected ⟨t, x⟩) => (idsOf T t x).map .id
+  | .answered _ (.answered ⟨t, x⟩) | .answered _ (.rejected ⟨t, x⟩) => freshKeys (idsOf T t x)
   | .answered _ _ => []
-  | .applied ev => (idsOf T v.event ev).map .id
-  | .sent id _ _ ⟨t, i⟩ => .wire id :: (idsOf T t i).map .id
+  | .applied ev => freshKeys (idsOf T v.event ev)
+  | .sent id _ _ ⟨t, i⟩ => .wire id :: freshKeys (idsOf T t i)
 
 /-- The trees an Invalid answer shows after its head: its reason, and for broken rules the rules as a bag. -/
 def Inadmissible.trees {κ : Type} : Inadmissible → List (Tree κ)

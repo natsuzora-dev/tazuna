@@ -36,12 +36,14 @@ theorem enc_tree : (t : Ty) → (x : t.den0) → (w : Wire) → enc T name t x =
     simp only [enc, Option.some.injEq] at h; subst h; exact ⟨_, _, rfl, rfl, rfl⟩
   | .point .day, x, w, h | .point .ms, x, w, h => by
     simp only [enc, Option.some.injEq] at h; subst h; exact ⟨_, _, rfl, rfl, rfl⟩
-  | .id, x, w, h => by
+  | .id, .fresh a b, w, h => by
     simp only [enc, Option.map_eq_some_iff] at h
     obtain ⟨s, hs, rfl⟩ := h
     refine ⟨_, _, rfl, rfl, ?_⟩
-    show Tree.Same (.leaf (β (.id x))) (.leaf (.id s))
-    rw [hβ x s hs]; rfl
+    show Tree.Same (.leaf (β (.id (.fresh a b)))) (.leaf (.id s))
+    rw [hβ _ s hs]; rfl
+  | .id, .named n, w, h => by
+    simp only [enc, Option.some.injEq] at h; subst h; exact ⟨_, _, rfl, rfl, rfl⟩
   | .list t, xs, w, h => by
     simp only [enc, Option.map_eq_some_iff] at h
     obtain ⟨ws, hws, rfl⟩ := h
@@ -216,26 +218,40 @@ theorem encNil_ids {vs : List (List Ty)} {x : (Ty.semAltsWith Dsl.base vs).1} {w
   | f :: _, .inr _ => cases f <;> (have h : none = some w := h; cases h)
 
 
+theorem freshKeys_append (a b : List IdV) : freshKeys (a ++ b) = freshKeys a ++ freshKeys b := List.filterMap_append
+
+theorem mem_freshKeys {k : Key} {xs : List IdV} (h : k ∈ freshKeys xs) :
+    ∃ a b, k = .id (.fresh a b) ∧ IdV.fresh a b ∈ xs := by
+  obtain ⟨i, hi, hk⟩ := List.mem_filterMap.1 h
+  rcases i with ⟨a, b⟩ | _
+  · cases hk; exact ⟨a, b, rfl, hi⟩
+  · cases hk
+
+theorem fresh_mem_freshKeys {a : Nat} {b : Int} {xs : List IdV} (h : IdV.fresh a b ∈ xs) :
+    Key.id (.fresh a b) ∈ freshKeys xs := List.mem_filterMap.2 ⟨_, h, rfl⟩
+
 theorem perm_flatMap_forall2 {α : Type} {f : α → List IdV} {r : α → Tree Key → Prop}
-    (hr : ∀ a te, r a te → te.leaves.Perm ((f a).map Key.id)) :
+    (hr : ∀ a te, r a te → te.leaves.Perm (freshKeys (f a))) :
     {xs : List α} → {tes : List (Tree Key)} → Forall2 r xs tes →
-      (Tree.leavess tes).Perm ((xs.flatMap f).map Key.id)
-  | [], [], _ => by simp [Tree.leavess]
+      (Tree.leavess tes).Perm (freshKeys (xs.flatMap f))
+  | [], [], _ => by simp [Tree.leavess, freshKeys]
   | x :: xs, te :: tes, ⟨h, hs⟩ => by
-    simp only [Tree.leavess, List.flatMap_cons, List.map_append]
+    simp only [Tree.leavess, List.flatMap_cons, freshKeys_append]
     exact (hr x te h).append (perm_flatMap_forall2 hr hs)
   | [], _ :: _, h | _ :: _, [], h => h.elim
 
 -- A type index past the table has no variants, so no tag matches.
 set_option linter.tazuna.silentDefault false in
 mutual
-/-- A value's tree holds its ids at its leaves, as often as its wire form names them. -/
+/-- A value's tree holds its fresh ids at its leaves, as often as its wire form names them. -/
 theorem valTree_leaves : (t : Ty) → (x : t.den0) → (te : Tree Key) → valTree T t x = some te →
-    te.leaves.Perm ((idsOf T t x).map Key.id)
+    te.leaves.Perm (freshKeys (idsOf T t x))
   | .int, _, te, hx | .str, _, te, hx | .point .day, _, te, hx | .point .ms, _, te, hx => by
-    simp only [valTree, Option.some.injEq] at hx; subst hx; simp [Tree.leaves, idsOf]
-  | .id, _, te, hx => by
+    simp only [valTree, Option.some.injEq] at hx; subst hx; simp [Tree.leaves, idsOf, freshKeys]
+  | .id, .fresh a b, te, hx => by
     simp only [valTree, Option.some.injEq] at hx; subst hx; exact .refl _
+  | .id, .named _, te, hx => by
+    simp only [valTree, Option.some.injEq] at hx; subst hx; simp [Tree.leaves, idsOf, freshKeys]
   | .list t, xs, te, hx => by
     simp only [valTree, Option.map_eq_some_iff] at hx
     obtain ⟨tes, htes, rfl⟩ := hx
@@ -246,7 +262,7 @@ theorem valTree_leaves : (t : Ty) → (x : t.den0) → (te : Tree Key) → valTr
     obtain ⟨tes, htes, rfl⟩ := hx
     simp only [Tree.leaves, idsOf]
     exact (perm_flatMap_forall2 (fun a te h => valTree_leaves t a te h) (mapM_forall2 htes)).trans
-      (((List.mergeSort_perm xs _).symm.flatMap_right _).map _)
+      (((List.mergeSort_perm xs _).symm.flatMap_right _).filterMap _)
   | .tuple ts, x, te, hx => by
     simp only [valTree, Option.map_eq_some_iff] at hx
     obtain ⟨tes, htes, rfl⟩ := hx
@@ -259,7 +275,7 @@ theorem valTree_leaves : (t : Ty) → (x : t.den0) → (te : Tree Key) → valTr
     obtain ⟨b, rfl⟩ := encBool_bool hw
     simp only [litTree, Option.some.injEq] at hl
     subst hl
-    simp [Tree.leaves, idsOf, encBool_ids T hw]
+    simp [Tree.leaves, idsOf, encBool_ids T hw, freshKeys]
   | .adt 1 _ vs, x, te, hx => by
     have e : valTree T (.adt 1 _ vs) x = (encNil vs x).bind litTree := rfl
     rw [e, Option.bind_eq_some_iff] at hx
@@ -267,7 +283,7 @@ theorem valTree_leaves : (t : Ty) → (x : t.den0) → (te : Tree Key) → valTr
     obtain rfl := encNil_null hw
     simp only [litTree, Option.some.injEq] at hl
     subst hl
-    simp [Tree.leaves, idsOf, encNil_ids T hw]
+    simp [Tree.leaves, idsOf, encNil_ids T hw, freshKeys]
   | .adt (i + 2) _ vs, x, te, hx => by
     simp only [idsOf]
     exact valAlts_leaves _ 0 vs x te hx
@@ -276,22 +292,23 @@ theorem valTree_leaves : (t : Ty) → (x : t.den0) → (te : Tree Key) → valTr
     obtain ⟨tes, htes, rfl⟩ := hx
     simp only [Tree.leaves, idsOf]
     refine (perm_flatMap_forall2 (f := fun (e : k.den0 × v.den0) => idsOf T k e.1 ++ idsOf T v e.2)
-      (fun e te h => ?_) (mapM_forall2 htes)).trans (((List.mergeSort_perm x.1 _).symm.flatMap_right _).map _)
+      (fun e te h => ?_) (mapM_forall2 htes)).trans (((List.mergeSort_perm x.1 _).symm.flatMap_right _).filterMap _)
     simp only [Option.bind_eq_bind, Option.bind_eq_some_iff, Option.pure_def, Option.some.injEq] at h
     obtain ⟨ta, ha, tb, hb, rfl⟩ := h
-    simp only [Tree.leaves, Tree.leavess, List.append_nil, List.map_append]
+    simp only [Tree.leaves, Tree.leavess, List.append_nil, freshKeys_append]
     exact (valTree_leaves k e.1 ta ha).append (valTree_leaves v e.2 tb hb)
   | .fn .., _, _, hx | .param _, _, _, hx | .dsl .., _, _, hx => by simp [valTree] at hx
 theorem valTrees_leaves : (ts : List Ty) → (x : (Ty.semsWith Dsl.base ts).1) → (tes : List (Tree Key)) →
-    valTrees T ts x = some tes → (Tree.leavess tes).Perm ((idsOfs T ts x).map Key.id)
-  | [], (), tes, hx => by simp only [valTrees, Option.some.injEq] at hx; subst hx; simp [Tree.leavess, idsOfs]
+    valTrees T ts x = some tes → (Tree.leavess tes).Perm (freshKeys (idsOfs T ts x))
+  | [], (), tes, hx => by
+    simp only [valTrees, Option.some.injEq] at hx; subst hx; simp [Tree.leavess, idsOfs, freshKeys]
   | t :: ts, (x, xs), tes, hx => by
     simp only [valTrees, Option.bind_eq_bind, Option.bind_eq_some_iff, Option.pure_def, Option.some.injEq] at hx
     obtain ⟨te, h1, tes0, h2, rfl⟩ := hx
-    simp only [Tree.leavess, idsOfs, List.map_append]
+    simp only [Tree.leavess, idsOfs, freshKeys_append]
     exact (valTree_leaves t x te h1).append (valTrees_leaves ts xs tes0 h2)
 theorem valAlts_leaves (decl : List Variant) : (k : Nat) → (vs : List (List Ty)) → (x : (Ty.semAltsWith Dsl.base vs).1) →
-    (te : Tree Key) → valAlts T decl k vs x = some te → te.leaves.Perm ((idsOfAlts T vs x).map Key.id)
+    (te : Tree Key) → valAlts T decl k vs x = some te → te.leaves.Perm (freshKeys (idsOfAlts T vs x))
   | _, [], x, _, _ => nomatch x
   | k, fs :: _, .inl x, te, hx => by
     simp only [valAlts, Option.bind_eq_bind, Option.bind_eq_some_iff] at hx
@@ -346,16 +363,15 @@ structure Names.Good (ns : Names) : Prop where
   wkeys : (ns.wires.map (·.1)).Nodup
   wnames : ns.wires.map (·.2) = wireNames ns.wires.length
 
-/-- `ns'` names every id and wire id `ns` names as `ns` does, and avoids the same names. -/
+/-- `ns'` names every id and wire id `ns` names as `ns` does. -/
 structure Names.Sub (ns ns' : Names) : Prop where
   ids : ∀ p ∈ ns.ids, p ∈ ns'.ids
   wires : ∀ p ∈ ns.wires, p ∈ ns'.wires
-  avoid : ns'.avoid = ns.avoid
 
-theorem Names.Sub.refl (ns : Names) : ns.Sub ns := ⟨fun _ h => h, fun _ h => h, rfl⟩
+theorem Names.Sub.refl (ns : Names) : ns.Sub ns := ⟨fun _ h => h, fun _ h => h⟩
 
 theorem Names.Sub.trans {a b c : Names} (h : a.Sub b) (h' : b.Sub c) : a.Sub c :=
-  ⟨fun p hp => h'.ids p (h.ids p hp), fun p hp => h'.wires p (h.wires p hp), h'.avoid.trans h.avoid⟩
+  ⟨fun p hp => h'.ids p (h.ids p hp), fun p hp => h'.wires p (h.wires p hp)⟩
 
 theorem Names.Good.one {ns : Names} (h : ns.Good) : ns.bindOf.OneToOne where
   ids _ _ _ hs hs' := eq_of_nodup_map (g := Prod.snd) h.keys hs hs' rfl
@@ -363,37 +379,36 @@ theorem Names.Good.one {ns : Names} (h : ns.Good) : ns.bindOf.OneToOne where
   wires _ _ _ hs hs' := eq_of_nodup_map (g := Prod.snd) h.wkeys hs hs' rfl
   wireNames _ _ _ hs hs' := eq_of_nodup_map (g := Prod.fst) (h.wnames ▸ wireNames_nodup _) hs hs' rfl
 
-theorem Names.Good.id? {ns : Names} (h : ns.Good) {x : IdV} {s : String} (hx : (x, s) ∈ ns.ids) :
-    ns.bindOf.id? s = some x := by
-  simp only [Bind.id?, Bind.idOf, Names.bindOf]
-  rw [find_pair hx fun y hy => h.one.idNames y x s hy hx]; rfl
+theorem Names.Good.idOf {ns : Names} (h : ns.Good) {x : IdV} {s : String} (hx : (x, s) ∈ ns.ids) :
+    ns.bindOf.idOf s = some x := by
+  simp only [Bind.idOf, Names.bindOf]
+  rw [find_pair hx fun y hy => h.one.idNames y x s hy hx]
 
 theorem Names.Good.wire? {ns : Names} (h : ns.Good) {n : Nat} {s : String} (hn : (n, s) ∈ ns.wires) :
     ns.bindOf.wire? s = some n := by
   simp only [Bind.wire?, Names.bindOf]
   exact find_pair hn fun y hy => h.one.wireNames y n s hy hn
 
-theorem Names.bindOne_ids (ns : Names) (x : IdV) : (ns.bindOne x).wires = ns.wires ∧ (ns.bindOne x).avoid = ns.avoid ∧
-    ((ns.bindOne x).ids = ns.ids ∨ ns.ids.any (·.1 == x) = false ∧ ∃ n, (ns.bindOne x).ids = ns.ids ++ [(x, n)]) := by
+theorem Names.bindOne_ids (ns : Names) (x : IdV) : (ns.bindOne x).wires = ns.wires ∧
+    ((ns.bindOne x).ids = ns.ids ∨ ns.ids.any (·.1 == x) = false ∧ (∃ a b, x = .fresh a b) ∧
+      ∃ n, (ns.bindOne x).ids = ns.ids ++ [(x, n)]) := by
   unfold Names.bindOne
-  split
-  · exact ⟨rfl, rfl, .inl rfl⟩
-  · rename_i hx
-    simp only [Bool.not_eq_true] at hx
-    cases x with
-    | named s =>
-      dsimp only
-      split
-      · exact ⟨rfl, rfl, .inl rfl⟩
-      · exact ⟨rfl, rfl, .inr ⟨hx, s, rfl⟩⟩
-    | fresh => exact ⟨rfl, rfl, .inr ⟨hx, _, rfl⟩⟩
+  cases x with
+  | named s => exact ⟨rfl, .inl rfl⟩
+  | fresh a b =>
+    dsimp only
+    split
+    · exact ⟨rfl, .inl rfl⟩
+    · rename_i hx
+      simp only [Bool.not_eq_true] at hx
+      exact ⟨rfl, .inr ⟨hx, ⟨a, b, rfl⟩, _, rfl⟩⟩
 
 theorem Names.bindOne_good {ns : Names} (h : ns.Good) (x : IdV) :
     (ns.bindOne x).Good ∧ ns.Sub (ns.bindOne x) ∧ (ns.bindOne x).wires = ns.wires := by
-  obtain ⟨hok, -, -⟩ := Names.bindOne_ok h.ok x
-  obtain ⟨hw, hav, hi⟩ := Names.bindOne_ids ns x
-  refine ⟨⟨hok, ?_, hw ▸ h.wkeys, hw ▸ h.wnames⟩, ⟨?_, fun _ hp => hw ▸ hp, hav⟩, hw⟩
-  · rcases hi with hi | ⟨hx, n, hi⟩
+  obtain ⟨hok, -⟩ := Names.bindOne_ok h.ok x
+  obtain ⟨hw, hi⟩ := Names.bindOne_ids ns x
+  refine ⟨⟨hok, ?_, hw ▸ h.wkeys, hw ▸ h.wnames⟩, ⟨?_, fun _ hp => hw ▸ hp⟩, hw⟩
+  · rcases hi with hi | ⟨hx, -, n, hi⟩
     · rw [hi]; exact h.keys
     · rw [hi]
       simp only [List.map_append, List.map_cons, List.map_nil]
@@ -403,7 +418,7 @@ theorem Names.bindOne_good {ns : Names} (h : ns.Good) (x : IdV) :
       intro he
       have : ns.ids.any (·.1 == b) = true := List.any_eq_true.2 ⟨p, hp, by simp [he]⟩
       rw [hx] at this; cases this
-  · rcases hi with hi | ⟨-, n, hi⟩
+  · rcases hi with hi | ⟨-, -, n, hi⟩
     · rw [hi]; exact fun _ hp => hp
     · rw [hi]; exact fun _ hp => List.mem_append_left _ hp
 
@@ -418,48 +433,32 @@ theorem Names.bind_good : (xs : List IdV) → {ns : Names} → ns.Good →
 theorem Names.bind_append (ns : Names) (xs ys : List IdV) : ns.bind (xs ++ ys) = (ns.bind xs).bind ys := by
   simp [Names.bind, List.foldl_append]
 
-/-- What binding adds: ids among `xs` that had no name, an outside id by its own name, which no id had. -/
+/-- What binding adds: fresh ids among `xs` that had no name. -/
 theorem Names.bind_mem : (xs : List IdV) → (ns : Names) → ∀ p ∈ (ns.bind xs).ids, p ∈ ns.ids ∨
-    (p.1 ∈ xs ∧ ns.ids.any (·.1 == p.1) = false ∧ ∀ s, p.1 = .named s → p.2 = s ∧ ns.taken s = false)
+    (p.1 ∈ xs ∧ ns.ids.any (·.1 == p.1) = false ∧ ∃ a b, p.1 = .fresh a b)
   | [], ns, p, hp => .inl hp
   | x :: xs, ns, p, hp => by
     have ih := Names.bind_mem xs (ns.bindOne x) p hp
+    obtain ⟨-, hi⟩ := Names.bindOne_ids ns x
     have grow : ∀ q ∈ ns.ids, q ∈ (ns.bindOne x).ids := fun q hq => by
-      rcases (Names.bindOne_ids ns x).2.2 with hi | ⟨-, n, hi⟩
+      rcases hi with hi | ⟨-, -, n, hi⟩
       · rw [hi]; exact hq
       · rw [hi]; exact List.mem_append_left _ hq
     have anyF : ∀ y, (ns.bindOne x).ids.any (·.1 == y) = false → ns.ids.any (·.1 == y) = false := fun y hy => by
       simp only [List.any_eq_false, beq_iff_eq] at hy ⊢; exact fun q hq => hy q (grow q hq)
-    have takenF : ∀ s, (ns.bindOne x).taken s = false → ns.taken s = false := fun s hs => by
-      simp only [Names.taken, List.any_eq_false, beq_iff_eq] at hs ⊢; exact fun q hq => hs q (grow q hq)
     rcases ih with ih | ⟨h1, h2, h3⟩
-    · unfold Names.bindOne at ih
-      split at ih
-      · exact .inl ih
-      · rename_i hx
-        simp only [Bool.not_eq_true] at hx
-        cases x with
-        | named s =>
-          dsimp only at ih
-          split at ih
-          · exact .inl ih
-          · rename_i ht
-            rcases List.mem_append.1 ih with ih | ih
-            · exact .inl ih
-            · simp only [List.mem_singleton] at ih; subst ih
-              refine .inr ⟨List.mem_cons_self, hx, fun s' he => ?_⟩
-              cases he; exact ⟨rfl, by simpa using ht⟩
-        | fresh a b =>
-          dsimp only at ih
-          rcases List.mem_append.1 ih with ih | ih
-          · exact .inl ih
-          · simp only [List.mem_singleton] at ih; subst ih
-            exact .inr ⟨List.mem_cons_self, hx, nofun⟩
-    · exact .inr ⟨List.mem_cons_of_mem _ h1, anyF _ h2, fun s he => ⟨(h3 s he).1, takenF s (h3 s he).2⟩⟩
+    · rcases hi with hi | ⟨hx, hf, n, hi⟩
+      · rw [hi] at ih; exact .inl ih
+      · rw [hi] at ih
+        rcases List.mem_append.1 ih with ih | ih
+        · exact .inl ih
+        · simp only [List.mem_singleton] at ih; subst ih
+          exact .inr ⟨List.mem_cons_self, hx, hf⟩
+    · exact .inr ⟨List.mem_cons_of_mem _ h1, anyF _ h2, h3⟩
 
-theorem Names.bind_names {ns : Names} (h : ns.Ok) {xs : List IdV} (hc : Covers ns.avoid xs) :
-    ∀ x ∈ xs, ∃ n, (x, n) ∈ (ns.bind xs).ids := fun x hx => by
-  obtain ⟨n, hn⟩ := Option.isSome_iff_exists.1 ((Names.bind_ok h xs hc).2.2.2 x hx)
+theorem Names.bind_names {ns : Names} (h : ns.Ok) {xs : List IdV} :
+    ∀ a b, IdV.fresh a b ∈ xs → ∃ n, (IdV.fresh a b, n) ∈ (ns.bind xs).ids := fun a b hx => by
+  obtain ⟨n, hn⟩ := Option.isSome_iff_exists.1 ((Names.bind_ok h xs).2.2 a b hx)
   exact ⟨n, lookup_mem hn⟩
 
 theorem Names.wire_good {ns : Names} (h : ns.Good) (n : Nat) :
@@ -475,8 +474,8 @@ theorem Names.wire_good {ns : Names} (h : ns.Good) (n : Nat) :
       obtain ⟨p, hp, rfl⟩ := List.mem_map.1 hm
       obtain ⟨c, hc⟩ := lookup_isSome hp
       rw [hc] at hw; cases hw
-    refine ⟨⟨⟨h.ok.avoided, h.ok.named, h.ok.nodup⟩, h.keys, ?_, ?_⟩,
-      ⟨fun _ hp => hp, fun _ hp => List.mem_append_left _ hp, rfl⟩, rfl,
+    refine ⟨⟨⟨h.ok.fresh, h.ok.nodup⟩, h.keys, ?_, ?_⟩,
+      ⟨fun _ hp => hp, fun _ hp => List.mem_append_left _ hp⟩, rfl,
       List.mem_append_right _ List.mem_cons_self, fun p hp => ?_⟩
     · simp only [List.map_append, List.map_cons, List.map_nil]
       exact List.nodup_append.2 ⟨h.wkeys, List.nodup_cons.2 ⟨List.not_mem_nil, .nil⟩,
@@ -486,57 +485,6 @@ theorem Names.wire_good {ns : Names} (h : ns.Good) (n : Nat) :
     · rcases List.mem_append.1 hp with hp | hp
       · exact .inl hp
       · simp at hp; exact .inr (by rw [hp])
-
-/-- What `Bind.outside` adds: each outside id among `xs` by its own name. -/
-theorem outside_mem : (xs : List IdV) → (b : Bind) → ∀ p ∈ (b.outside xs).ids,
-    p ∈ b.ids ∨ ∃ s : Str, p = (.named s, s.1) ∧ IdV.named s ∈ xs
-  | [], b, p, hp => .inl hp
-  | x :: xs, b, p, hp => by
-    simp only [Bind.outside, List.foldl_cons] at hp
-    rcases outside_mem xs _ p hp with h | ⟨s, rfl, hs⟩
-    · cases x with
-      | named s =>
-        dsimp only at h
-        split at h
-        · exact .inl h
-        · rcases List.mem_append.1 h with h | h
-          · exact .inl h
-          · simp only [List.mem_singleton] at h; subst h; exact .inr ⟨s, rfl, List.mem_cons_self⟩
-      | fresh => exact .inl h
-    · exact .inr ⟨s, rfl, List.mem_cons_of_mem _ hs⟩
-
-/-- `Bind.outside` names each outside id among `xs` by its own name, unless the id or the name is bound. -/
-theorem outside_has : (xs : List IdV) → (b : Bind) → ∀ s : Str, IdV.named s ∈ xs →
-    (IdV.named s, s.1) ∈ (b.outside xs).ids ∨ b.ids.any (·.1 == .named s) = true ∨ b.ids.any (·.2 == s.1) = true
-  | x :: xs, b, s, hs => by
-    simp only [Bind.outside, List.foldl_cons]
-    have keep := fun (b' : Bind) => (Bind.outside_sub b' xs).1
-    by_cases hx : x = .named s
-    · subst hx
-      dsimp only
-      split
-      · rename_i hb
-        simp only [Bool.or_eq_true] at hb
-        exact .inr hb
-      · exact .inl (keep _ _ (List.mem_append_right _ List.mem_cons_self))
-    · have hs' : IdV.named s ∈ xs := by
-        rcases List.mem_cons.1 hs with h | h
-        · exact absurd h.symm hx
-        · exact h
-      cases x with
-      | fresh => exact outside_has xs b s hs'
-      | named t =>
-        have ht : t ≠ s := fun e => hx (by rw [e])
-        dsimp only
-        split
-        · exact outside_has xs b s hs'
-        · rcases outside_has xs { b with ids := b.ids ++ [(.named t, t.1)] } s hs' with ih | ih | ih
-          · exact .inl ih
-          · simp only [List.any_append, List.any_cons, List.any_nil, Bool.or_false, Bool.or_eq_true, beq_iff_eq,
-              IdV.named.injEq] at ih
-            exact .inr (.inl (by simpa using ih.resolve_right ht))
-          · simp only [List.any_append, List.any_cons, List.any_nil, Bool.or_false, Bool.or_eq_true, beq_iff_eq] at ih
-            exact .inr (.inr (by simpa using ih.resolve_right fun e => ht (Subtype.ext e)))
 
 end Names
 
@@ -598,28 +546,34 @@ theorem Names.Good.fits {ns : Names} (h : ns.Good) : ns.Fits ns.bindOf.name :=
 
 /-- A value written with names that grow `ns`, read back as the tree of a value the same up to order. -/
 theorem enc_value {ns : Names} (hg : ns.Good) {t : Ty} {x x' : t.den0} (hs : Ty.Same t x x')
-    (hc : Covers ns.avoid (idsOf T t x)) {w : Wire} (hw : (ns.enc T t x).2 = some w) :
+    {w : Wire} (hw : (ns.enc T t x).2 = some w) :
     ∃ te' tl, valTree T t x' = some te' ∧ wireTree T t w = some tl ∧
       (∀ β, (ns.enc T t x).1.Fits β → Tree.Same (te'.map β) tl) ∧ OutNames ns (ns.enc T t x).1 te'.leaves ∧
-      ∀ i ∈ idsOf T t x, Key.id i ∈ te'.leaves := by
+      ∀ a b, IdV.fresh a b ∈ idsOf T t x → Key.id (.fresh a b) ∈ te'.leaves := by
   obtain ⟨g1, s1, w1⟩ := Names.bind_good (idsOf T t x) hg
   have fit : ∀ β, (ns.bind (idsOf T t x)).Fits β → ∀ i s, (ns.bind (idsOf T t x)).name i = some s →
       β (.id i) = .id s := fun β hβ i s h => hβ.1 (i, s) (lookup_mem h)
   obtain ⟨te, tl, h1, h2, -⟩ := enc_tree T _ _ (fit _ g1.fits) t x w hw
   obtain ⟨te', h1', hte⟩ := valTree_same T t x x' hs te h1
-  have hperm : te'.leaves.Perm ((idsOf T t x).map Key.id) := (Tree.Same.leaves hte).symm.trans (valTree_leaves T t x te h1)
+  have hperm : te'.leaves.Perm (freshKeys (idsOf T t x)) :=
+    (Tree.Same.leaves hte).symm.trans (valTree_leaves T t x te h1)
+  have hmem : ∀ a b, IdV.fresh a b ∈ idsOf T t x → Key.id (.fresh a b) ∈ te'.leaves := fun a b hi =>
+    hperm.symm.mem_iff.1 (List.mem_filterMap.2 ⟨_, hi, rfl⟩)
   refine ⟨te', tl, h1', h2, fun β hβ => ?_, ⟨s1, g1, fun p hp => ?_, fun p hp => .inl (w1 ▸ hp), fun k hk => ?_⟩,
-    fun i hi => hperm.symm.mem_iff.1 (List.mem_map_of_mem hi)⟩
+    hmem⟩
   · obtain ⟨te2, tl2, h3, h4, h5⟩ := enc_tree T _ _ (fit β hβ) t x w hw
     rw [h1] at h3; cases h3
     rw [h2] at h4; cases h4
     exact (Tree.Same.map β hte).symm.trans h5
-  · rcases Names.bind_mem _ ns p hp with hp | ⟨hm, -, -⟩
+  · rcases Names.bind_mem _ ns p hp with hp | ⟨hm, -, a, b, he⟩
     · exact .inl hp
-    · exact .inr (hperm.symm.mem_iff.1 (List.mem_map_of_mem hm))
-  · obtain ⟨i, hi, rfl⟩ := List.mem_map.1 (hperm.mem_iff.1 hk)
-    obtain ⟨n, hn⟩ := Names.bind_names hg.ok hc i hi
-    exact ⟨n, hn⟩
+    · exact .inr (by rw [he]; exact hmem a b (he ▸ hm))
+  · obtain ⟨i, hi, hk⟩ := List.mem_filterMap.1 (hperm.mem_iff.1 hk)
+    rcases i with ⟨a, b⟩ | _
+    · cases hk
+      obtain ⟨n, hn⟩ := Names.bind_names hg.ok a b hi
+      exact ⟨n, hn⟩
+    · cases hk
 
 end Out
 
@@ -639,31 +593,30 @@ theorem wireVal_rel_inv {R : PBij} {t : Ty} {x : t.den0} {w : WireVal} (h : Wire
   | mk h => exact ⟨_, rfl, h⟩
 
 theorem eventLine_reads {ns : Names} (hg : ns.Good) {t : Int} {ev ev' : v.event.den0} (hs : Ty.Same v.event ev ev')
-    (hc : Covers ns.avoid (idsOf T v.event ev)) {ns1 : Names} {l : Line} (hw : eventLine T v t ns ev = (ns1, some l)) :
+    {ns1 : Names} {l : Line} (hw : eventLine T v t ns ev = (ns1, some l)) :
     OutNames ns ns1 (Expect.keys T v t (.applied ev')) ∧ (∀ β, ns1.Fits β → TreeW T v β t (.applied ev') l) ∧
-      l.isIn = false ∧ ∀ k ∈ (idsOf T v.event ev).map Key.id, k ∈ Expect.keys T v t (.applied ev') := by
+      l.isIn = false ∧ ∀ k ∈ freshKeys (idsOf T v.event ev), k ∈ Expect.keys T v t (.applied ev') := by
   simp only [eventLine] at hw
   obtain ⟨rfl, w, hw', rfl⟩ := enc_parts hw
-  obtain ⟨te', tl, h1, h2, h3, h4, h5⟩ := enc_value hg hs hc hw'
+  obtain ⟨te', tl, h1, h2, h3, h4, h5⟩ := enc_value hg hs hw'
   have hb : Expect.body T v (.applied ev') = some [te'] := by simp [Expect.body, h1]
   refine ⟨h4.congr fun k => by simp [keys_of hb, Tree.leavess], fun β hβ => treeW_of (bl := [tl]) hb rfl ?_ ⟨h3 β hβ, trivial⟩, rfl,
     fun k hk => ?_⟩
   · simp [Line.body, Expect.ty, h2]
-  · obtain ⟨i, hi, rfl⟩ := List.mem_map.1 hk
-    simpa [keys_of hb, Tree.leavess] using h5 i hi
+  · obtain ⟨a, b, rfl, hi⟩ := mem_freshKeys hk
+    simpa [keys_of hb, Tree.leavess] using h5 a b hi
 
 theorem sentLine_reads {ns : Names} (hg : ns.Good) {t : Int} {o o' : OutLine} (ho : OutLine.Rel Ren.refl o o')
-    (hc : Covers ns.avoid (idsOf T o.input.1 o.input.2)) {ns1 : Names} {l : Line}
-    (hw : sentLine T t ns o = (ns1, some l)) :
+    {ns1 : Names} {l : Line} (hw : sentLine T t ns o = (ns1, some l)) :
     OutNames ns ns1 (Expect.keys T v t (.sent o'.id o'.external o'.name o'.input)) ∧
       (∀ β, ns1.Fits β → TreeW T v β t (.sent o'.id o'.external o'.name o'.input) l) ∧ l.isIn = false ∧
-      ∀ k ∈ Key.wire o.id :: (idsOf T o.input.1 o.input.2).map Key.id,
+      ∀ k ∈ Key.wire o.id :: freshKeys (idsOf T o.input.1 o.input.2),
         k ∈ Expect.keys T v t (.sent o'.id o'.external o'.name o'.input) := by
   obtain ⟨oid, oext, oname, ⟨ty, x⟩⟩ := o
   obtain ⟨oid', oext', oname', w'⟩ := o'
   obtain ⟨hid, hext, hname, hin⟩ := ho
   have hid : oid = oid' := hid
-  simp only at hid hext hname hin hc
+  simp only at hid hext hname hin
   subst hid hext hname
   obtain ⟨x', rfl, hs⟩ := wireVal_rel_inv hin
   have hwg := Names.wire_good hg oid
@@ -672,18 +625,18 @@ theorem sentLine_reads {ns : Names} (hg : ns.Good) {t : Int} {o o' : OutLine} (h
   obtain ⟨g1, s1, i1, hm1, n1⟩ := hwg
   simp only [sentLine, hq] at hw
   obtain ⟨rfl, w, hw', rfl⟩ := enc_parts hw
-  obtain ⟨te', tl, h1, h2, h3, h4, h5⟩ := enc_value g1 hs (s1.avoid ▸ hc) hw'
+  obtain ⟨te', tl, h1, h2, h3, h4, h5⟩ := enc_value g1 hs hw'
   have hb : Expect.body T v (.sent oid oext oname ⟨ty, x'⟩) = some [.leaf (.wire oid), te'] := by
     simp [Expect.body, h1]
   have hwire : OutNames ns nsw [.wire oid] :=
     ⟨s1, g1, fun p hp => .inl (i1 ▸ hp), fun p hp => (n1 p hp).imp_right fun e => by simp [e],
       fun k hk => by simp at hk; subst hk; exact ⟨wn, hm1⟩⟩
-  have hk5 : ∀ k ∈ Key.wire oid :: (idsOf T ty x).map Key.id,
+  have hk5 : ∀ k ∈ Key.wire oid :: freshKeys (idsOf T ty x),
       k ∈ Expect.keys T v t (.sent oid oext oname ⟨ty, x'⟩) := fun k hk => by
     rcases List.mem_cons.1 hk with rfl | hk
     · simp [keys_of hb, Tree.leavess, Tree.leaves]
-    · obtain ⟨i, hi, rfl⟩ := List.mem_map.1 hk
-      simp [keys_of hb, Tree.leavess, Tree.leaves, h5 i hi]
+    · obtain ⟨a, b, rfl, hi⟩ := mem_freshKeys hk
+      simp [keys_of hb, Tree.leavess, Tree.leaves, h5 a b hi]
   refine ⟨(hwire.trans h4).congr fun k => by simp [keys_of hb, Tree.leavess, Tree.leaves], fun β hβ => ?_, rfl, hk5⟩
   refine treeW_of (bl := [.leaf (.wire wn), tl]) hb rfl (by simp [Line.body, Expect.ty, h2]) ⟨?_, h3 β hβ, trivial⟩
   show Tree.Same (.leaf (β (.wire oid))) (.leaf (.wire wn))
@@ -696,18 +649,18 @@ def outcomeIds (T : List TypeDecl) : Outcome → List IdV
   | _ => []
 
 theorem answerLine_reads {ns : Names} (hg : ns.Good) {t : Int} {to : String} {o o' : Outcome}
-    (hc : Covers ns.avoid (outcomeIds T o)) (ho : Outcome.Same o o') {ns1 : Names} {l : Line}
+    (ho : Outcome.Same o o') {ns1 : Names} {l : Line}
     (hw : answerLine T ns t to o = (ns1, some l)) :
     OutNames ns ns1 (Expect.keys T v t (.answered to o')) ∧
       (∀ β, ns1.Fits β → TreeW T v β t (.answered to o') l) ∧ l.isIn = false ∧
-      ∀ k ∈ (outcomeIds T o).map Key.id, k ∈ Expect.keys T v t (.answered to o') := by
+      ∀ k ∈ freshKeys (outcomeIds T o), k ∈ Expect.keys T v t (.answered to o') := by
   match o, o', ho with
   | .accepted, .accepted, _ =>
     simp only [answerLine, Prod.mk.injEq, Option.some.injEq] at hw
     obtain ⟨rfl, rfl⟩ := hw
     have hb : Expect.body T v (.answered to .accepted) = some [] := rfl
     exact ⟨(OutNames.refl hg).congr fun k => by simp [keys_of hb, Tree.leavess],
-      fun β _ => treeW_of hb rfl rfl trivial, rfl, by simp [outcomeIds]⟩
+      fun β _ => treeW_of hb rfl rfl trivial, rfl, by simp [outcomeIds, freshKeys]⟩
   | .invalid w, .invalid w', ho =>
     have ho : w = w' := ho
     subst ho
@@ -717,7 +670,7 @@ theorem answerLine_reads {ns : Names} (hg : ns.Good) {t : Int} {to : String} {o 
     | callers =>
       have hb : Expect.body T v (.answered to (.invalid .callers)) = some [.atom (.atom "callers")] := rfl
       refine ⟨(OutNames.refl hg).congr fun k => ?_,
-        fun β _ => treeW_of hb rfl rfl ⟨by simp [Tree.Same, Tree.map, Tree.erl], trivial⟩, rfl, by simp [outcomeIds]⟩
+        fun β _ => treeW_of hb rfl rfl ⟨by simp [Tree.Same, Tree.map, Tree.erl], trivial⟩, rfl, by simp [outcomeIds, freshKeys]⟩
       rw [keys_of hb]
       simp [Tree.leavess, Tree.leaves]
     | rules rs =>
@@ -725,7 +678,7 @@ theorem answerLine_reads {ns : Names} (hg : ns.Good) {t : Int} {to : String} {o 
           some [.atom (.atom "rules"), .bag (rs.map (.atom ∘ .bin))] := rfl
       have hm : rs.map (Tree.atom (α := Key) ∘ Erl.bin) = (rs.map Erl.bin).map Tree.atom := by simp
       refine ⟨(OutNames.refl hg).congr fun k => ?_,
-        fun β _ => treeW_of hb rfl rfl ⟨by simp [Tree.Same, Tree.map, Tree.erl], ?_, trivial⟩, rfl, by simp [outcomeIds]⟩
+        fun β _ => treeW_of hb rfl rfl ⟨by simp [Tree.Same, Tree.map, Tree.erl], ?_, trivial⟩, rfl, by simp [outcomeIds, freshKeys]⟩
       · rw [keys_of hb]
         simp only [Tree.leavess, Tree.leaves, hm, leavess_atoms]
         simp
@@ -739,43 +692,43 @@ theorem answerLine_reads {ns : Names} (hg : ns.Good) {t : Int} {to : String} {o 
     obtain ⟨x', rfl, hs⟩ := wireVal_rel_inv ho
     simp only [answerLine] at hw
     obtain ⟨rfl, w, hw', rfl⟩ := enc_parts hw
-    obtain ⟨te', tl, h1, h2, h3, h4, h5⟩ := enc_value hg hs hc hw'
+    obtain ⟨te', tl, h1, h2, h3, h4, h5⟩ := enc_value hg hs hw'
     have hb : Expect.body T v (.answered to (.answered ⟨ty, x'⟩)) = some [te'] := by simp [Expect.body, h1]
     refine ⟨h4.congr fun k => by simp [keys_of hb, Tree.leavess],
       fun β hβ => treeW_of (bl := [tl]) hb rfl (by simp [Line.body, Expect.ty, h2]) ⟨h3 β hβ, trivial⟩, rfl,
       fun k hk => ?_⟩
-    obtain ⟨i, hi, rfl⟩ := List.mem_map.1 hk
-    simpa [keys_of hb, Tree.leavess] using h5 i hi
+    obtain ⟨a, b, rfl, hi⟩ := mem_freshKeys hk
+    simpa [keys_of hb, Tree.leavess] using h5 a b hi
   | .rejected ⟨ty, x⟩, .rejected w', ho =>
     obtain ⟨x', rfl, hs⟩ := wireVal_rel_inv ho
     simp only [answerLine] at hw
     obtain ⟨rfl, w, hw', rfl⟩ := enc_parts hw
-    obtain ⟨te', tl, h1, h2, h3, h4, h5⟩ := enc_value hg hs hc hw'
+    obtain ⟨te', tl, h1, h2, h3, h4, h5⟩ := enc_value hg hs hw'
     have hb : Expect.body T v (.answered to (.rejected ⟨ty, x'⟩)) = some [te'] := by simp [Expect.body, h1]
     refine ⟨h4.congr fun k => by simp [keys_of hb, Tree.leavess],
       fun β hβ => treeW_of (bl := [tl]) hb rfl (by simp [Line.body, Expect.ty, h2]) ⟨h3 β hβ, trivial⟩, rfl,
       fun k hk => ?_⟩
-    obtain ⟨i, hi, rfl⟩ := List.mem_map.1 hk
-    simpa [keys_of hb, Tree.leavess] using h5 i hi
+    obtain ⟨a, b, rfl, hi⟩ := mem_freshKeys hk
+    simpa [keys_of hb, Tree.leavess] using h5 a b hi
   | .fault _, .fault _, _ => simp [answerLine] at hw
 
 /-- Items written in order, each read as the spec's expected line it relates to, each item's keys `G` among the
 expected lines'. -/
 theorem writeAll_reads {α γ : Type} {f : Names → α → Names × Option Line} {E : γ → Expect v} {R : α → γ → Prop}
-    {now : Int} {A : List String} {Cov : α → Prop} {G : α → List Key}
-    (hf : ∀ ns a c ns1 l, ns.Good → ns.avoid = A → R a c → Cov a → f ns a = (ns1, some l) →
+    {now : Int} {G : α → List Key}
+    (hf : ∀ ns a c ns1 l, ns.Good → R a c → f ns a = (ns1, some l) →
       OutNames ns ns1 (Expect.keys T v now (E c)) ∧ (∀ β, ns1.Fits β → TreeW T v β now (E c) l) ∧ l.isIn = false ∧
         ∀ k ∈ G a, k ∈ Expect.keys T v now (E c)) :
-    {as : List α} → {cs : List γ} → Forall2 R as cs → (∀ a ∈ as, Cov a) → {ns ns' : Names} → ns.Good → ns.avoid = A →
+    {as : List α} → {cs : List γ} → Forall2 R as cs → {ns ns' : Names} → ns.Good →
       {ls : List Line} → writeAll f ns as = (ns', some ls) →
       OutNames ns ns' ((cs.map E).flatMap (Expect.keys T v now)) ∧
         (∀ β, ns'.Fits β → Forall2 (TreeW T v β now) (cs.map E) ls) ∧ (∀ l ∈ ls, l.isIn = false) ∧
         ∀ a ∈ as, ∀ k ∈ G a, k ∈ (cs.map E).flatMap (Expect.keys T v now)
-  | [], [], _, _, ns, ns', hg, _, ls, hw => by
+  | [], [], _, ns, ns', hg, ls, hw => by
     simp only [writeAll, Prod.mk.injEq, Option.some.injEq] at hw
     obtain ⟨rfl, rfl⟩ := hw
     exact ⟨OutNames.refl hg, fun _ _ => trivial, nofun, nofun⟩
-  | a :: as, c :: cs, ⟨hr, hrs⟩, hcov, ns, ns', hg, ha, ls, hw => by
+  | a :: as, c :: cs, ⟨hr, hrs⟩, ns, ns', hg, ls, hw => by
     simp only [writeAll] at hw
     revert hw
     generalize hq : f ns a = q
@@ -784,14 +737,13 @@ theorem writeAll_reads {α γ : Type} {f : Names → α → Names × Option Line
     | none => intro hw; simp at hw
     | some l =>
       intro hw
-      obtain ⟨o1, lw1, in1, g1⟩ := hf ns a c ns1 l hg ha hr (hcov a List.mem_cons_self) hq
+      obtain ⟨o1, lw1, in1, g1⟩ := hf ns a c ns1 l hg hr hq
       dsimp only at hw
       rcases hq2 : writeAll f ns1 as with ⟨ns2, ls2⟩
       rw [hq2] at hw
       simp only [Option.map_eq_some_iff, Prod.mk.injEq] at hw
       obtain ⟨rfl, ls2', rfl, rfl⟩ := hw
-      obtain ⟨o2, lw2, in2, g2⟩ := writeAll_reads hf hrs (fun b hb => hcov b (List.mem_cons_of_mem _ hb)) o1.good
-        (o1.sub.avoid.trans ha) hq2
+      obtain ⟨o2, lw2, in2, g2⟩ := writeAll_reads hf hrs o1.good hq2
       refine ⟨by simpa using o1.trans o2, fun β hβ => ⟨lw1 β (hβ.of_sub o2.sub), lw2 β hβ⟩, fun l' hl' => ?_,
         fun b hb k hk => ?_⟩
       · rcases List.mem_cons.1 hl' with rfl | hl'
@@ -801,7 +753,7 @@ theorem writeAll_reads {α γ : Type} {f : Names → α → Names × Option Line
         rcases List.mem_cons.1 hb with rfl | hb
         · exact .inl (g1 k hk)
         · exact .inr (g2 b hb k hk)
-  | [], _ :: _, h, _, _, _, _, _, _, _ | _ :: _, [], h, _, _, _, _, _, _, _ => h.elim
+  | [], _ :: _, h, _, _, _, _, _ | _ :: _, [], h, _, _, _, _, _ => h.elim
 
 end OutLines
 
@@ -812,19 +764,14 @@ variable {T : List TypeDecl} {v : ServiceV}
 and name every id and wire id the result shows. -/
 theorem outLines_reads {ns : Names} (hg : ns.Good) {answerTo : Option String} {r r' : Result v} (hrs : ResultSame r r')
     (hans : answerTo = none → (∀ w, r.outcome ≠ .answered w) ∧ ∀ w, r.outcome ≠ .rejected w)
-    (hcov : Covers ns.avoid (r.shownIds T)) {ns' : Names} {outs : List Line}
-    (hw : outLines T v ns answerTo r = (ns', some outs)) :
+    {ns' : Names} {outs : List Line} (hw : outLines T v ns answerTo r = (ns', some outs)) :
     OutNames ns ns' ((expects v answerTo r').flatMap (Expect.keys T v r'.state.now)) ∧
       (∀ β, ns'.Fits β → Forall2 (TreeW T v β r'.state.now) (expects v answerTo r') outs) ∧
       (∀ l ∈ outs, l.isIn = false) ∧
-      (∀ i ∈ r.shownIds T, Key.id i ∈ (expects v answerTo r').flatMap (Expect.keys T v r'.state.now)) ∧
+      (∀ k ∈ freshKeys (r.shownIds T), k ∈ (expects v answerTo r').flatMap (Expect.keys T v r'.state.now)) ∧
       ∀ o ∈ r.out, Key.wire o.id ∈ (expects v answerTo r').flatMap (Expect.keys T v r'.state.now) := by
   obtain ⟨hst, hout, hev, hos⟩ := hrs
   have hnow : r.state.now = r'.state.now := hst.2.2.2.1
-  have hcov' := hcov
-  simp only [Result.shownIds] at hcov
-  obtain ⟨hcov, hco⟩ := covers_append hcov
-  obtain ⟨hca, hce⟩ := covers_append hcov
   have hsh : ∀ i ∈ r.shownIds T, i ∈ outcomeIds T r.outcome ∨ i ∈ r.events.flatMap (idsOf T v.event) ∨
       i ∈ r.out.flatMap fun o => idsOf T o.input.1 o.input.2 := fun i hi => by
     simp only [Result.shownIds, List.mem_append] at hi
@@ -833,10 +780,10 @@ theorem outLines_reads {ns : Names} (hg : ns.Good) {answerTo : Option String} {r
     · exact .inr (.inl hi)
     · exact .inr (.inr hi)
   -- The events' and the sent requests' lines, after the answer's.
-  have rest : ∀ (ns1 : Names) (a : List Line) (Ea : List (Expect v)), ns1.Good → ns1.avoid = ns.avoid →
+  have rest : ∀ (ns1 : Names) (a : List Line) (Ea : List (Expect v)), ns1.Good →
       OutNames ns ns1 (Ea.flatMap (Expect.keys T v r'.state.now)) →
       (∀ β, ns1.Fits β → Forall2 (TreeW T v β r'.state.now) Ea a) → (∀ l ∈ a, l.isIn = false) →
-      (∀ i ∈ outcomeIds T r.outcome, Key.id i ∈ Ea.flatMap (Expect.keys T v r'.state.now)) →
+      (∀ k ∈ freshKeys (outcomeIds T r.outcome), k ∈ Ea.flatMap (Expect.keys T v r'.state.now)) →
       (match writeAll (eventLine T v r.state.now) ns1 r.events with
         | (ns, none) => (ns, none)
         | (ns, some evs) => let o := writeAll (sentLine T r.state.now) ns r.out; (o.1, o.2.map (a ++ evs ++ ·))) =
@@ -845,11 +792,11 @@ theorem outLines_reads {ns : Names} (hg : ns.Good) {answerTo : Option String} {r
           r'.out.map fun (o : OutLine) => Expect.sent o.id o.external o.name o.input).flatMap (Expect.keys T v r'.state.now)) ∧
         (∀ β, ns'.Fits β → Forall2 (TreeW T v β r'.state.now) (Ea ++ r'.events.map Expect.applied ++
           r'.out.map fun (o : OutLine) => Expect.sent o.id o.external o.name o.input) outs) ∧ (∀ l ∈ outs, l.isIn = false) ∧
-        (∀ i ∈ r.shownIds T, Key.id i ∈ (Ea ++ r'.events.map Expect.applied ++
+        (∀ k ∈ freshKeys (r.shownIds T), k ∈ (Ea ++ r'.events.map Expect.applied ++
           r'.out.map fun (o : OutLine) => Expect.sent o.id o.external o.name o.input).flatMap (Expect.keys T v r'.state.now)) ∧
         ∀ o ∈ r.out, Key.wire o.id ∈ (Ea ++ r'.events.map Expect.applied ++
           r'.out.map fun (o : OutLine) => Expect.sent o.id o.external o.name o.input).flatMap (Expect.keys T v r'.state.now) := by
-    intro ns1 a Ea g1 av1 o1 lw1 in1 ga hw
+    intro ns1 a Ea g1 o1 lw1 in1 ga hw
     rcases he : writeAll (eventLine T v r.state.now) ns1 r.events with ⟨ns2, evs⟩
     rw [he] at hw
     cases evs with
@@ -861,17 +808,16 @@ theorem outLines_reads {ns : Names} (hg : ns.Good) {answerTo : Option String} {r
       simp only [Option.map_eq_some_iff, Prod.mk.injEq] at hw
       obtain ⟨rfl, os, rfl, rfl⟩ := hw
       obtain ⟨o2, lw2, in2, g2⟩ := writeAll_reads (R := Ty.Same v.event) (E := Expect.applied) (now := r'.state.now)
-        (Cov := fun ev => Covers ns.avoid (idsOf T v.event ev)) (G := fun ev => (idsOf T v.event ev).map Key.id)
-        (fun ns a c ns1 l hg ha hr hc hw => by
-          rw [hnow] at hw; exact eventLine_reads hg hr (ha ▸ hc) hw)
-        hev (fun ev hev' => covers_flatMap hce ev hev') g1 av1 he
+        (G := fun ev => freshKeys (idsOf T v.event ev))
+        (fun ns a c ns1 l hg hr hw => by
+          rw [hnow] at hw; exact eventLine_reads hg hr hw)
+        hev g1 he
       obtain ⟨o3, lw3, in3, g3⟩ := writeAll_reads (v := v) (R := OutLine.Rel Ren.refl)
         (E := fun (o : OutLine) => Expect.sent o.id o.external o.name o.input) (now := r'.state.now)
-        (Cov := fun (o : OutLine) => Covers ns.avoid (idsOf T o.input.1 o.input.2))
-        (G := fun (o : OutLine) => Key.wire o.id :: (idsOf T o.input.1 o.input.2).map Key.id)
-        (fun ns a c ns1 l hg ha hr hc hw => by
-          rw [hnow] at hw; exact sentLine_reads (v := v) hg hr (ha ▸ hc) hw)
-        hos (fun o ho => covers_flatMap hco o ho) o2.good (o2.sub.avoid.trans av1) hs
+        (G := fun (o : OutLine) => Key.wire o.id :: freshKeys (idsOf T o.input.1 o.input.2))
+        (fun ns a c ns1 l hg hr hw => by
+          rw [hnow] at hw; exact sentLine_reads (v := v) hg hr hw)
+        hos o2.good hs
       have hK : ∀ k, (k ∈ Ea.flatMap (Expect.keys T v r'.state.now) ∨
           k ∈ (r'.events.map Expect.applied).flatMap (Expect.keys T v r'.state.now) ∨
           k ∈ (r'.out.map fun (o : OutLine) => Expect.sent o.id o.external o.name o.input).flatMap
@@ -884,7 +830,7 @@ theorem outLines_reads {ns : Names} (hg : ns.Good) {answerTo : Option String} {r
         · exact .inl (.inr hk)
         · exact .inr hk
       refine ⟨((o1.trans o2).trans o3).congr fun k => by simp [List.flatMap_append], fun β hβ => ?_, fun l hl => ?_,
-        fun i hi => ?_, fun o ho => hK _ (.inr (.inr (g3 o ho _ List.mem_cons_self)))⟩
+        fun k hk => ?_, fun o ho => hK _ (.inr (.inr (g3 o ho _ List.mem_cons_self)))⟩
       · have h3 := lw3 β hβ
         have h2 := lw2 β (hβ.of_sub o3.sub)
         have h1 := lw1 β (hβ.of_sub (o2.sub.trans o3.sub))
@@ -894,12 +840,13 @@ theorem outLines_reads {ns : Names} (hg : ns.Good) {answerTo : Option String} {r
         · exact in1 l hl
         · exact in2 l hl
         · exact in3 l hl
-      · rcases hsh i hi with hi | hi | hi
-        · exact hK _ (.inl (ga i hi))
+      · obtain ⟨a', b', rfl, hi⟩ := mem_freshKeys hk
+        rcases hsh _ hi with hi | hi | hi
+        · exact hK _ (.inl (ga _ (fresh_mem_freshKeys hi)))
         · obtain ⟨ev, hev', hi⟩ := List.mem_flatMap.1 hi
-          exact hK _ (.inr (.inl (g2 ev hev' _ (List.mem_map_of_mem hi))))
+          exact hK _ (.inr (.inl (g2 ev hev' _ (fresh_mem_freshKeys hi))))
         · obtain ⟨o, ho, hi⟩ := List.mem_flatMap.1 hi
-          exact hK _ (.inr (.inr (g3 o ho _ (List.mem_cons_of_mem _ (List.mem_map_of_mem hi)))))
+          exact hK _ (.inr (.inr (g3 o ho _ (List.mem_cons_of_mem _ (fresh_mem_freshKeys hi)))))
   unfold outLines at hw
   unfold expects
   cases answerTo with
@@ -907,7 +854,7 @@ theorem outLines_reads {ns : Names} (hg : ns.Good) {answerTo : Option String} {r
     have hno : outcomeIds T r.outcome = [] := by
       obtain ⟨h1, h2⟩ := hans rfl
       revert h1 h2; cases r.outcome <;> simp [outcomeIds]
-    exact rest ns [] [] hg rfl (OutNames.refl hg) (fun _ _ => trivial) nofun (by simp [hno]) hw
+    exact rest ns [] [] hg (OutNames.refl hg) (fun _ _ => trivial) nofun (by simp [hno, freshKeys]) hw
   | some to =>
     dsimp only at hw
     rcases ha : answerLine T ns r.state.now to r.outcome with ⟨ns1, l⟩
@@ -917,12 +864,10 @@ theorem outLines_reads {ns : Names} (hg : ns.Good) {answerTo : Option String} {r
     | some l =>
       dsimp only at hw
       rw [hnow] at ha
-      have hca' : Covers ns.avoid (outcomeIds T r.outcome) := fun s hs => hca s (by
-        revert hs; cases r.outcome <;> simp [outcomeIds])
-      obtain ⟨o1, lw1, in1, ga⟩ := answerLine_reads hg hca' hout ha
-      exact rest ns1 [l] [.answered to r'.outcome] o1.good o1.sub.avoid (o1.congr fun k => by simp)
+      obtain ⟨o1, lw1, in1, ga⟩ := answerLine_reads hg hout ha
+      exact rest ns1 [l] [.answered to r'.outcome] o1.good (o1.congr fun k => by simp)
         (fun β hβ => ⟨lw1 β hβ, trivial⟩) (fun l' hl' => by simp at hl'; subst hl'; exact in1)
-        (fun i hi => by simpa using ga _ (List.mem_map_of_mem hi)) hw
+        (fun k hk => by simpa using ga _ hk) hw
 
 end Finish
 
@@ -933,21 +878,20 @@ theorem finish'_reads {run : Run v} (hg : run.names.Good) {input : Input v} {inL
     {answerTo : Option String} {k : Nat} {w' : Run v} (hw : run.finish' T v input inLines answerTo k = .ok w')
     {r' : Result v} (hrs : ResultSame (step T v run.state input) r')
     (hans : answerTo = none → (∀ w, (step T v run.state input).outcome ≠ .answered w) ∧
-      ∀ w, (step T v run.state input).outcome ≠ .rejected w)
-    (hcov : Covers run.names.avoid ((step T v run.state input).shownIds T)) :
+      ∀ w, (step T v run.state input).outcome ≠ .rejected w) :
     ∃ outs, w'.lines = run.lines ++ inLines ++ outs ∧ w'.state = (step T v run.state input).state ∧
       w'.requests = run.requests ∧
       OutNames run.names w'.names ((expects v answerTo r').flatMap (Expect.keys T v r'.state.now)) ∧
       (∀ β, w'.names.Fits β → Forall2 (TreeW T v β r'.state.now) (expects v answerTo r') outs) ∧
       (∀ l ∈ outs, l.isIn = false) ∧
-      (∀ i ∈ (step T v run.state input).shownIds T,
-        Key.id i ∈ (expects v answerTo r').flatMap (Expect.keys T v r'.state.now)) ∧
+      (∀ k ∈ freshKeys ((step T v run.state input).shownIds T),
+        k ∈ (expects v answerTo r').flatMap (Expect.keys T v r'.state.now)) ∧
       ∀ o ∈ (step T v run.state input).out,
         Key.wire o.id ∈ (expects v answerTo r').flatMap (Expect.keys T v r'.state.now) := by
   unfold Run.finish' at hw
-  revert hw hrs hans hcov
+  revert hw hrs hans
   generalize step T v run.state input = r
-  intro hw hrs hans hcov
+  intro hw hrs hans
   rcases hq : outLines T v run.names answerTo r with ⟨ns, outs⟩
   cases ho : r.outcome with
   | fault f => simp only [ho] at hw; cases hw
@@ -960,49 +904,41 @@ theorem finish'_reads {run : Run v} (hg : run.names.Good) {input : Input v} {inL
       | some outs =>
         simp only [pure, Except.pure, Except.ok.injEq] at hw
         subst hw
-        obtain ⟨o1, lw1, in1, g1, g2⟩ := outLines_reads hg hrs hans hcov hq
+        obtain ⟨o1, lw1, in1, g1, g2⟩ := outLines_reads hg hrs hans hq
         exact ⟨outs, rfl, rfl, rfl, o1, lw1, in1, g1, g2⟩
 
 theorem dec_same {t : Ty} (ho : t.ordered T = true) (hc : t.comparable = true) {name : IdV → Option String}
-    {lookup : String → Option IdV} (hid : ∀ n s, name n = some s → lookup s = some n) {x : t.den0} {w : Wire}
+    {lookup : String → Option IdV} (hid : ∀ a b s, name (.fresh a b) = some s → lookup s = some (.fresh a b))
+    {x : t.den0} {w : Wire}
     (h : enc T name t x = some w) : ∃ y, dec T lookup t w = some y ∧ Ty.Same t x y := by
   obtain ⟨y, hy, he⟩ := dec_enc T name lookup hid t ho x w h
   exact ⟨y, hy, Ty.same_of_deq hc ((Ty.erl_iff T t ho x y).2 he.symm)⟩
 
 -- Any naming fits here: which ids a value holds does not depend on their names.
 set_option linter.tazuna.silentDefault false in
-/-- A value and one the same up to order hold the same ids, where the value has a wire form. -/
+/-- A value and one the same up to order hold the same fresh ids, where the value has a wire form. -/
 theorem ids_iff {t : Ty} {name : IdV → Option String} {x x' : t.den0} {w : Wire} (h : enc T name t x = some w)
-    (hs : Ty.Same t x x') (i : IdV) : i ∈ idsOf T t x ↔ i ∈ idsOf T t x' := by
+    (hs : Ty.Same t x x') (a : Nat) (b : Int) : IdV.fresh a b ∈ idsOf T t x ↔ IdV.fresh a b ∈ idsOf T t x' := by
   obtain ⟨te, -, h1, -, -⟩ := enc_tree T name (fun k => match k with
     | .id i => .id ((name i).getD "")
     | .wire _ => .wire "") (fun i s hs => by simp [hs]) t x w h
   obtain ⟨te', h1', hte⟩ := valTree_same T t x x' hs te h1
   have hp := ((valTree_leaves T t x te h1).symm.trans (Tree.Same.leaves hte)).trans (valTree_leaves T t x' te' h1')
-  have := hp.mem_iff (a := Key.id i)
-  simpa using this
+  have := hp.mem_iff (a := Key.id (.fresh a b))
+  exact ⟨fun hi => by obtain ⟨_, _, he, hm⟩ := mem_freshKeys (this.1 (fresh_mem_freshKeys hi)); cases he; exact hm,
+    fun hi => by obtain ⟨_, _, he, hm⟩ := mem_freshKeys (this.2 (fresh_mem_freshKeys hi)); cases he; exact hm⟩
 
-theorem id?_of_bind {ns : Names} (hg : ns.Good) {xs : List IdV}
-    (hk : ∀ i ∈ xs, (∀ s, i ≠ .named s) → ∃ n, (i, n) ∈ ns.ids) :
-    ∀ n s, (n, s) ∈ (ns.bind xs).ids → ns.bindOf.id? s = some n := by
+theorem idOf_of_bind {ns : Names} (hg : ns.Good) {xs : List IdV}
+    (hk : ∀ a b, IdV.fresh a b ∈ xs → ∃ n, (IdV.fresh a b, n) ∈ ns.ids) :
+    ∀ n s, (n, s) ∈ (ns.bind xs).ids → ns.bindOf.idOf s = some n := by
   intro n s hm
-  rcases Names.bind_mem xs ns _ hm with hm | ⟨hx, hb, hnamed⟩
-  · exact hg.id? hm
-  · cases n with
-    | named s' =>
-      obtain ⟨hs, ht⟩ := hnamed s' rfl
-      simp only at hs
-      subst hs
-      simp only [Bind.id?, Bind.idOf, Names.bindOf]
-      rw [find_none fun y hy => by
-        have : ns.taken s'.1 = true := List.any_eq_true.2 ⟨_, hy, by simp⟩
-        rw [ht] at this; cases this]
-      simp [Str.of?_val]
-    | fresh a b =>
-      obtain ⟨m, hm'⟩ := hk _ hx nofun
-      have : ns.ids.any (·.1 == IdV.fresh a b) = true := List.any_eq_true.2 ⟨_, hm', by simp⟩
-      simp only at hb
-      rw [hb] at this; cases this
+  rcases Names.bind_mem xs ns _ hm with hm | ⟨hx, hb, a, b, he⟩
+  · exact hg.idOf hm
+  · simp only at he hx hb
+    subst he
+    obtain ⟨m, hm'⟩ := hk _ _ hx
+    have : ns.ids.any (·.1 == IdV.fresh a b) = true := List.any_eq_true.2 ⟨_, hm', by simp⟩
+    rw [hb] at this; cases this
 
 theorem finIdx_eq {α : Type} {xs : List α} {p : α → Bool} {i : Fin xs.length} (hi : p (xs.get i) = true)
     (hu : ∀ j, p (xs.get j) = true → j = i) : finIdx xs p = some i := by
@@ -1060,23 +996,23 @@ theorem answerWire_names (ns : Names) (o : Ty) : (rj : Option Ty) → (x : (answ
 theorem answerWire_dec {ns : Names} {lookup : String → Option IdV} {o : Ty} (ho : o.ordered T = true)
     (hoc : o.comparable = true) : (rj : Option Ty) → (∀ j, rj = some j → j.ordered T = true ∧ j.comparable = true) →
     (x : (answerTy o rj).den0) → {a : Except Wire Wire} → (ns.answerWire T o rj x).2 = some a →
-    (∀ n s, (ns.answerWire T o rj x).1.name n = some s → lookup s = some n) →
-    ∃ x', (∀ b : Bind, b.id? = lookup → decAnswer T b o rj a = some x') ∧ Ty.Same (answerTy o rj) x x' ∧
-      ∀ i, i ∈ idsOf T (answerTy o rj) x ↔ i ∈ idsOf T (answerTy o rj) x'
+    (∀ a b s, (ns.answerWire T o rj x).1.name (.fresh a b) = some s → lookup s = some (.fresh a b)) →
+    ∃ x', (∀ b : Bind, b.idOf = lookup → decAnswer T b o rj a = some x') ∧ Ty.Same (answerTy o rj) x x' ∧
+      ∀ a b, IdV.fresh a b ∈ idsOf T (answerTy o rj) x ↔ IdV.fresh a b ∈ idsOf T (answerTy o rj) x'
   | some j, hj, .inl (x, ()), a, ha, hid => by
     simp only [Names.answerWire, Option.map_eq_some_iff] at ha hid
     obtain ⟨w, hw, rfl⟩ := ha
     obtain ⟨y, hy, hs⟩ := dec_same ho hoc hid hw
-    refine ⟨.inl (y, ()), fun b hb => by simp only [decAnswer, hb, hy]; rfl, ⟨hs, trivial⟩, fun i => ?_⟩
+    refine ⟨.inl (y, ()), fun b hb => by simp only [decAnswer, hb, hy]; rfl, ⟨hs, trivial⟩, fun a' b' => ?_⟩
     simp only [answerTy, Ty.result, idsOf, idsOfAlts, idsOfs, List.append_nil]
-    exact ids_iff hw hs i
+    exact ids_iff hw hs a' b'
   | some j, hj, .inr (.inl (x, ())), a, ha, hid => by
     simp only [Names.answerWire, Option.map_eq_some_iff] at ha hid
     obtain ⟨w, hw, rfl⟩ := ha
     obtain ⟨y, hy, hs⟩ := dec_same (hj j rfl).1 (hj j rfl).2 hid hw
-    refine ⟨.inr (.inl (y, ())), fun b hb => by simp only [decAnswer, hb, hy]; rfl, ⟨hs, trivial⟩, fun i => ?_⟩
+    refine ⟨.inr (.inl (y, ())), fun b hb => by simp only [decAnswer, hb, hy]; rfl, ⟨hs, trivial⟩, fun a' b' => ?_⟩
     simp only [answerTy, Ty.result, idsOf, idsOfAlts, idsOfs, List.append_nil]
-    exact ids_iff hw hs i
+    exact ids_iff hw hs a' b'
   | none, _, x, a, ha, hid => by
     simp only [Names.answerWire, Option.map_eq_some_iff] at ha hid
     obtain ⟨w, hw, rfl⟩ := ha
@@ -1127,22 +1063,22 @@ theorem enc_eq {ns ns1 : Names} {t : Ty} {x : t.den0} {c : Option Wire} (h : ns.
 to order: verify's step on it is the writer's step up to order. -/
 theorem inLine_reads (chk : Smt.Checked P E T v) {w : Run v} {s : State v} (hg : w.names.Good)
     (hsame : StateSame w.state s) (hinv : Inv P w.state) (hpend : ∀ p ∈ w.state.pending, ∃ n, (p.id, n) ∈ w.names.wires)
-    (x : Input v) (hk : ∀ i ∈ x.ids T, (∀ s, i ≠ .named s) → ∃ n, (i, n) ∈ w.names.ids)
+    (x : Input v) (hk : ∀ a b, IdV.fresh a b ∈ x.ids T → ∃ n, (IdV.fresh a b, n) ∈ w.names.ids)
     {k : Nat} {w' : Run v} (hw : w.input T v k x = .ok w') :
     ∃ inLine x' answerTo, ∃ run1 : Run v, run1.state = w.state ∧ run1.lines = w.lines ∧
       run1.names = w.names.bind (x.ids T) ∧ run1.finish' T v x [inLine] answerTo k = .ok w' ∧ inLine.isIn = true ∧
-      readIn T v s w.names.bindOf inLine = .ok (x', answerTo, x'.ids T) ∧ Input.Same x x' ∧
+      readIn T v s w.names.bindOf inLine = .ok (x', answerTo) ∧ Input.Same x x' ∧
       (answerTo = none → (∀ w', (step T v w.state x).outcome ≠ .answered w') ∧
         ∀ w', (step T v w.state x).outcome ≠ .rejected w') ∧
-      ∀ i, i ∈ x.ids T ↔ i ∈ x'.ids T := by
-  have hid := id?_of_bind hg hk
+      ∀ a b, IdV.fresh a b ∈ x.ids T ↔ IdV.fresh a b ∈ x'.ids T := by
+  have hid := idOf_of_bind hg hk
   have hnow : w.state.now = s.now := hsame.2.2.2.1
   have hreq := chk.requests
   rw [List.nodup_append] at hreq
   -- What the in line holds is written with names that grow to the names after it, which verify's binding reads.
   have named : ∀ {ns : Names}, w.names.bind (x.ids T) = ns → ∀ {ns' : Names}, ns'.Sub ns →
-      ∀ n s, ns'.name n = some s → w.names.bindOf.id? s = some n := fun hn _ hs n s h =>
-    hid n s (hn ▸ hs.ids _ (lookup_mem h))
+      ∀ a b s, ns'.name (.fresh a b) = some s → w.names.bindOf.idOf s = some (.fresh a b) := fun hn _ hs a b s h =>
+    hid _ s (hn ▸ hs.ids _ (lookup_mem h))
   cases x with
   | command i caller input =>
     unfold Run.input Run.input.request at hw
@@ -1167,11 +1103,11 @@ theorem inLine_reads (chk : Smt.Checked P E T v) {w : Run v} {s : State v} (hg :
       finIdx_eq (by simp) fun j hj => nodup_get_inj hreq.1 (by simpa using hj)
     refine ⟨.request w.state.now (toString (w.requests + 1)) (v.commands.get i).name c iw, .command i caller' input',
       some (toString (w.requests + 1)), { w with names := ns2, requests := w.requests + 1 }, rfl, rfl, hn2.symm, hw,
-      rfl, ?_, .command i hsc hsi, nofun, fun j => ?_⟩
+      rfl, ?_, .command i hsc hsi, nofun, fun a' b' => ?_⟩
     · simp only [List.get_eq_getElem] at hfin hdi
-      simp [readIn, hnow, hdc, hfin, hdi, Input.ids]; rfl
+      simp [readIn, hnow, hdc, hfin, hdi]; rfl
     · simp only [Input.ids, List.mem_append]
-      rw [ids_iff hc hsc, ids_iff hi hsi]
+      rw [ids_iff hc hsc a' b', ids_iff hi hsi a' b']
   | query i caller input =>
     unfold Run.input Run.input.request at hw
     rcases h1 : w.names.enc T v.caller caller with ⟨ns1, c⟩
@@ -1199,11 +1135,11 @@ theorem inLine_reads (chk : Smt.Checked P E T v) {w : Run v} {s : State v} (hg :
       simpa using this
     refine ⟨.request w.state.now (toString (w.requests + 1)) (v.queries.get i).name c iw, .query i caller' input',
       some (toString (w.requests + 1)), { w with names := ns2, requests := w.requests + 1 }, rfl, rfl, hn2.symm, hw,
-      rfl, ?_, .query i hsc hsi, nofun, fun j => ?_⟩
+      rfl, ?_, .query i hsc hsi, nofun, fun a' b' => ?_⟩
     · simp only [List.get_eq_getElem] at hfin hdi hnc
-      simp [readIn, hnow, hdc, hfin, hnc, hdi, Input.ids]; rfl
+      simp [readIn, hnow, hdc, hfin, hnc, hdi]; rfl
     · simp only [Input.ids, List.mem_append]
-      rw [ids_iff hc hsc, ids_iff hi hsi]
+      rw [ids_iff hc hsc a' b', ids_iff hi hsi a' b']
   | answer to wv =>
     obtain ⟨ty, value⟩ := wv
     unfold Run.input at hw
@@ -1231,7 +1167,7 @@ theorem inLine_reads (chk : Smt.Checked P E T v) {w : Run v} {s : State v} (hg :
       simp only [Input.ids]
       exact this.symm
     obtain ⟨-, hso, hsj⟩ := atShapes_tys (hinv.shaped p hpm)
-    obtain ⟨x', hdec, hsx, hids⟩ := answerWire_dec (ns := w.names) (lookup := w.names.bindOf.id?)
+    obtain ⟨x', hdec, hsx, hids⟩ := answerWire_dec (ns := w.names) (lookup := w.names.bindOf.idOf)
       (wire_ordered chk hso).1 (wire_ordered chk hso).2 p.request.rejection
       (fun j hj => wire_ordered chk (hsj j hj)) value (by rw [ha]) (by rw [ha]; exact named hn1 (.refl _))
     have hf := forall2_find? (p := (·.id == to)) (q := (·.id == to)) (fun a b h => by
@@ -1250,9 +1186,9 @@ theorem inLine_reads (chk : Smt.Checked P E T v) {w : Run v} {s : State v} (hg :
       subst hout hrej
       refine ⟨.answer w.state.now wn a, .answer to ⟨_, x'⟩, none, { w with names := ns1 }, rfl, rfl, hn1.symm, hw, rfl,
         ?_, .answer to (.mk hsx), fun _ => noAnswer w.state _ (fun _ _ _ h => nomatch h) (fun _ _ _ h => nomatch h),
-        fun i => hids i⟩
+        fun a' b' => hids a' b'⟩
       have hwire : w.names.bindOf.wire? wn = some to := hpid ▸ hg.wire? hwn
-      simp [readIn, hnow, hwire, hq, hdec _ rfl, Input.ids]
+      simp [readIn, hnow, hwire, hq, hdec _ rfl]
   | event i value =>
     unfold Run.input at hw
     rcases h1 : w.names.enc T (v.subscribes.get i).event value with ⟨ns1, ew⟩
@@ -1270,17 +1206,17 @@ theorem inLine_reads (chk : Smt.Checked P E T v) {w : Run v} {s : State v} (hg :
         (by simp only [Bool.and_eq_true, beq_iff_eq] at hj; simpa using hj)
     refine ⟨.event w.state.now (v.subscribes.get i).source (v.subscribes.get i).name ew, .event i value', none,
       { w with names := ns1 }, rfl, rfl, hn1.symm, hw, rfl, ?_, .event i hse,
-      fun _ => noAnswer w.state _ (fun _ _ _ h => nomatch h) (fun _ _ _ h => nomatch h), fun j => ?_⟩
+      fun _ => noAnswer w.state _ (fun _ _ _ h => nomatch h) (fun _ _ _ h => nomatch h), fun a' b' => ?_⟩
     · simp only [List.get_eq_getElem] at hfin hde
-      simp [readIn, hnow, hfin, hde, Input.ids]
+      simp [readIn, hnow, hfin, hde]
     · simp only [Input.ids]
-      exact ids_iff he hse j
+      exact ids_iff he hse a' b'
   | clock t tm =>
     rcases tm with _ | ⟨j, key⟩
     · simp only [Run.input] at hw
       exact ⟨.clock t none, .clock t none, none, w, rfl, rfl, by simp [Input.ids, Names.bind], hw, rfl, rfl,
         .clock (t := t) rfl .none, fun _ => noAnswer w.state _ (fun _ _ _ h => nomatch h) (fun _ _ _ h => nomatch h),
-        fun i => Iff.rfl⟩
+        fun _ _ => Iff.rfl⟩
     · unfold Run.input at hw
       rcases h1 : w.names.enc T (v.machines.get j).key key with ⟨ns1, kw⟩
       simp only [h1] at hw
@@ -1295,11 +1231,11 @@ theorem inLine_reads (chk : Smt.Checked P E T v) {w : Run v} {s : State v} (hg :
         finIdx_eq (by simp) fun i hi => nodup_get_inj chk.machineNames (by simpa using hi)
       refine ⟨.clock t (some ((v.machines.get j).name, kw)), .clock t (some ⟨j, key'⟩), none,
         { w with names := ns1 }, rfl, rfl, hn1.symm, hw, rfl, ?_, .clock rfl (.some j hse),
-        fun _ => noAnswer w.state _ (fun _ _ _ h => nomatch h) (fun _ _ _ h => nomatch h), fun i => ?_⟩
+        fun _ => noAnswer w.state _ (fun _ _ _ h => nomatch h) (fun _ _ _ h => nomatch h), fun a' b' => ?_⟩
       · simp only [List.get_eq_getElem] at hfin hde
-        simp [readIn, hfin, hde, Input.ids]
+        simp [readIn, hfin, hde]
       · simp only [Input.ids]
-        exact ids_iff he hse i
+        exact ids_iff he hse a' b'
 
 end InLineReads
 
@@ -1308,47 +1244,39 @@ variable {T : List TypeDecl} {v : ServiceV} {P : List AnySite} {E : List AnyEffe
 
 /-- What the writer's run and verify's replay keep between inputs: verify's state is the writer's up to the order bags
 and tables are stored in, verify's binding is the writer's names, every request that waits has a wire name, and every
-id an out line showed has a name. -/
-structure Sim (P : List AnySite) (A : List String) (w : Run v) (s : State v) (seen : List IdV) : Prop where
+fresh id an out line showed has a name. -/
+structure Sim (P : List AnySite) (w : Run v) (s : State v) (seen : List IdV) : Prop where
   good : w.names.Good
-  avoid : w.names.avoid = A
   same : StateSame w.state s
   inv : Inv P w.state
   pend : ∀ p ∈ w.state.pending, ∃ n, (p.id, n) ∈ w.names.wires
-  seen : ∀ i ∈ seen, ∃ n, (i, n) ∈ w.names.ids
+  seen : ∀ a b, IdV.fresh a b ∈ seen → ∃ n, (IdV.fresh a b, n) ∈ w.names.ids
   vinv : Inv P s
 
 /-- One input the writer writes reads as the spec under its names: its in line reads as the writer's input up to
 order, the binding grows to the writer's names after its out lines, which write the spec's expected lines. -/
-theorem input_reads (chk : Smt.Checked P E T v) (ho : Ordered T v) {A : List String} {w : Run v} {s : State v}
-    {seen : List IdV} (hsim : Sim P A w s seen) (x : Input v) (hnf : (step T v w.state x).outcome.taken = true)
-    (hknown : ∀ i ∈ x.ids T, i.Known seen) (hcov : Covers A (x.ids T ++ (step T v w.state x).shownIds T)) {k : Nat}
-    {w' : Run v} (hw : w.input T v k x = .ok w') :
-    ∃ inLine outs r' ids es, w'.lines = w.lines ++ inLine :: outs ∧ inLine.isIn = true ∧
-      (∀ l ∈ outs, l.isIn = false) ∧ (∀ n, stepIn T v s w.names.bindOf n inLine = .ok (r', ids, es)) ∧
-      Grows (w.names.bindOf.outside ids) (es.flatMap (Expect.keys T v r'.state.now)) w'.names.bindOf ∧
+theorem input_reads (chk : Smt.Checked P E T v) (ho : Ordered T v) {w : Run v} {s : State v}
+    {seen : List IdV} (hsim : Sim P w s seen) (x : Input v) (hnf : (step T v w.state x).outcome.taken = true)
+    (hknown : ∀ i ∈ x.ids T, i.Known seen) {k : Nat} {w' : Run v} (hw : w.input T v k x = .ok w') :
+    ∃ inLine outs r' es, w'.lines = w.lines ++ inLine :: outs ∧ inLine.isIn = true ∧
+      (∀ l ∈ outs, l.isIn = false) ∧ (∀ n, stepIn T v s w.names.bindOf n inLine = .ok (r', es)) ∧
+      Grows w.names.bindOf (es.flatMap (Expect.keys T v r'.state.now)) w'.names.bindOf ∧
       Forall2 (TreeW T v w'.names.bindOf.name r'.state.now) es outs ∧ w'.state = (step T v w.state x).state ∧
-      Sim P A w' r'.state (seen ++ (step T v w.state x).shownIds T) := by
-  obtain ⟨hcx, hcs⟩ := covers_append hcov
-  have hk : ∀ i ∈ x.ids T, (∀ s, i ≠ .named s) → ∃ n, (i, n) ∈ w.names.ids := fun i hi hn => by
-    have := hknown i hi
-    cases i with
-    | named s => exact absurd rfl (hn s)
-    | fresh a b => exact hsim.seen _ this
-  obtain ⟨inLine, x', answerTo, run1, hst, hli, hna, hfin, hin, hread, hsame, hans, hids⟩ :=
+      Sim P w' r'.state (seen ++ (step T v w.state x).shownIds T) := by
+  have hk : ∀ a b, IdV.fresh a b ∈ x.ids T → ∃ n, (IdV.fresh a b, n) ∈ w.names.ids := fun a b hi =>
+    hsim.seen a b (by simpa [IdV.Known] using hknown _ hi)
+  obtain ⟨inLine, x', answerTo, run1, hst, hli, hna, hfin, hin, hread, hsame, hans, -⟩ :=
     inLine_reads chk hsim.good hsim.same hsim.inv hsim.pend x hk hw
   have hrs := step_same ho hsim.same hsame
   obtain ⟨g1, s1, ww1⟩ := Names.bind_good (x.ids T) hsim.good
-  have hcx' : Covers w.names.avoid (x.ids T) := hsim.avoid ▸ hcx
   rw [← hna] at g1 s1 ww1
   obtain ⟨outs, hlines, hstate, -, on, lw, hout, hshown, hwires⟩ := finish'_reads g1 hfin (hst ▸ hrs) (hst ▸ hans)
-    (by rw [hst, s1.avoid, hsim.avoid]; exact hcs)
   have hnf' : (step T v s x').outcome.taken = true := by
     have h := hrs.2.1
     revert h hnf
     cases (step T v w.state x).outcome <;> cases (step T v s x').outcome <;> intro hn h <;>
       first | rfl | exact h.elim | cases hn
-  have hstep : ∀ n, stepIn T v s w.names.bindOf n inLine = .ok (step T v s x', x'.ids T, expects v answerTo (step T v s x')) :=
+  have hstep : ∀ n, stepIn T v s w.names.bindOf n inLine = .ok (step T v s x', expects v answerTo (step T v s x')) :=
     fun n => by
       unfold stepIn
       rw [hread]
@@ -1358,45 +1286,29 @@ theorem input_reads (chk : Smt.Checked P E T v) (ho : Ordered T v) {A : List Str
       · rename_i w hw; rw [hw] at hnf'; cases hnf'
       · rfl
   have hst' : (step T v run1.state x) = step T v w.state x := by rw [hst]
-  refine ⟨inLine, outs, step T v s x', x'.ids T, expects v answerTo (step T v s x'), by simp [hlines, hli], hin, hout,
-    hstep, ⟨?_, ?_, ?_, ?_, on.covers, on.good.one⟩, lw _ on.good.fits, by rw [hstate, hst'], ⟨on.good, ?_, ?_, ?_, ?_, ?_, step_inv T chk.reach s hsim.vinv x'⟩⟩
+  refine ⟨inLine, outs, step T v s x', expects v answerTo (step T v s x'), by simp [hlines, hli], hin, hout,
+    hstep, ⟨?_, ?_, ?_, ?_, on.covers, on.good.one⟩, lw _ on.good.fits, by rw [hstate, hst'],
+    ⟨on.good, ?_, ?_, ?_, ?_, step_inv T chk.reach s hsim.vinv x'⟩⟩
   · intro p hp
-    rcases outside_mem _ _ p hp with hp | ⟨s', rfl, hs'⟩
-    · exact on.sub.ids _ (s1.ids _ hp)
-    · obtain ⟨n, hn⟩ := Names.bind_names hsim.good.ok hcx' _ ((hids _).2 hs')
-      rw [← hna] at hn
-      have : n = s'.1 := g1.ok.named s' n hn
-      subst this
-      exact on.sub.ids _ hn
+    exact on.sub.ids _ (s1.ids _ hp)
   · intro p hp
-    rw [(Bind.outside_sub _ _).2] at hp
     exact on.sub.wires _ (s1.wires _ hp)
   · intro p hp
     rcases on.newIds p hp with hp | hp
     · rw [hna] at hp
-      rcases Names.bind_mem _ _ p hp with hp | ⟨hx, hb, hnamed⟩
-      · exact .inl ((Bind.outside_sub _ _).1 _ hp)
+      rcases Names.bind_mem _ _ p hp with hp | ⟨hx, hb, a, b, he⟩
+      · exact .inl hp
       · obtain ⟨i, n⟩ := p
-        cases i with
-        | fresh a b =>
-          obtain ⟨m, hm⟩ := hk _ hx nofun
-          have : w.names.ids.any (·.1 == IdV.fresh a b) = true := List.any_eq_true.2 ⟨_, hm, by simp⟩
-          simp only at hb
-          rw [hb] at this; cases this
-        | named s' =>
-          obtain ⟨hn, ht⟩ := hnamed s' rfl
-          simp only at hn
-          subst n
-          rcases outside_has _ w.names.bindOf s' ((hids _).1 hx) with h | h | h
-          · exact .inl h
-          · simp only at hb; simp only [Names.bindOf] at h; rw [hb] at h; cases h
-          · simp only [Names.taken] at ht; simp only [Names.bindOf] at h; rw [ht] at h; cases h
+        simp only at he hx hb
+        subst he
+        obtain ⟨m, hm⟩ := hk _ _ hx
+        have : w.names.ids.any (·.1 == IdV.fresh a b) = true := List.any_eq_true.2 ⟨_, hm, by simp⟩
+        rw [hb] at this; cases this
     · exact .inr hp
   · intro p hp
     rcases on.newWires p hp with hp | hp
-    · rw [(Bind.outside_sub _ _).2]; exact .inl (show p ∈ w.names.wires by rw [← ww1]; exact hp)
+    · exact .inl (show p ∈ w.names.wires by rw [← ww1]; exact hp)
     · exact .inr hp
-  · rw [on.sub.avoid, s1.avoid, hsim.avoid]
   · rw [hstate, hst']; exact hrs.1
   · rw [hstate, hst']; exact step_inv T chk.reach w.state hsim.inv x
   · intro p hp
@@ -1408,11 +1320,11 @@ theorem input_reads (chk : Smt.Checked P E T v) (ho : Ordered T v) {A : List Str
       exact ⟨n, on.sub.wires _ (s1.wires _ hn)⟩
     · have hl : p.line ∈ (step T v run1.state x).out := by rw [hst', hout']; exact List.mem_map_of_mem hp
       exact on.covers _ (hwires _ hl)
-  · intro i hi
+  · intro a b hi
     rcases List.mem_append.1 hi with hi | hi
-    · obtain ⟨n, hn⟩ := hsim.seen i hi
+    · obtain ⟨n, hn⟩ := hsim.seen a b hi
       exact ⟨n, on.sub.ids _ (s1.ids _ hn)⟩
-    · exact on.covers _ (hshown i (hst' ▸ hi))
+    · exact on.covers _ (hshown _ (fresh_mem_freshKeys (hst' ▸ hi)))
 
 end Sim
 
@@ -1474,38 +1386,25 @@ theorem known_of {seen : List IdV} {s : State v} {x : Input v} {xs : List (Input
 
 /-- The lines the writer adds for the inputs from `w` read as the spec from verify's state `s` under the writer's
 names. -/
-theorem run_reads (chk : Smt.Checked P E T v) (ho : Ordered T v) {A : List String} :
-    (xs : List (Input v)) → (w : Run v) → (k : Nat) → (s : State v) → (seen : List IdV) → Sim P A w s seen →
-    Covers A (xs.flatMap (·.ids T) ++ (Tazuna.Ir.run T v w.state xs).2.flatMap (·.shownIds T)) →
+theorem run_reads (chk : Smt.Checked P E T v) (ho : Ordered T v) :
+    (xs : List (Input v)) → (w : Run v) → (k : Nat) → (s : State v) → (seen : List IdV) → Sim P w s seen →
     knownRun T seen w.state xs = true → TakenRun T w.state xs →
     ∀ r, xs.foldlM (fun (run, k) x => do pure (← run.input T v (k + 1) x, k + 1)) (w, k) = .ok r →
     ∃ L, r.1.lines = w.lines ++ L ∧ (∀ l ∈ L.head?, l.isIn = true) ∧
       ∀ m, Reads T v s w.names.bindOf (numberFrom m L)
-  | [], w, k, s, seen, _, _, _, _, r, h => by
+  | [], w, k, s, seen, _, _, _, r, h => by
     simp only [List.foldlM_nil, pure, Except.pure, Except.ok.injEq] at h
     subst h
     exact ⟨[], by simp, nofun, fun m => .nil _ _⟩
-  | x :: xs, w, k, s, seen, hsim, hcov, hkn, ⟨hnf, hrest⟩, r, h => by
+  | x :: xs, w, k, s, seen, hsim, hkn, ⟨hnf, hrest⟩, r, h => by
     rw [List.foldlM_cons] at h
     rcases hw : w.input T v (k + 1) x with e | w'
     · simp [hw, bind, Except.bind] at h
     simp only [hw, bind, Except.bind, pure, Except.pure] at h
     obtain ⟨hknown, hkn'⟩ := known_of hkn
-    have hc1 : Covers A (x.ids T ++ (step T v w.state x).shownIds T) := fun s hs => hcov s (by
-      simp only [List.flatMap_cons, Tazuna.Ir.run, List.mem_append] at hs ⊢
-      rcases hs with hs | hs
-      · exact .inl (.inl hs)
-      · exact .inr (.inl hs))
-    obtain ⟨inLine, outs, r', ids, es, hl, hin, hout, hstep, hgrow, hlw, hstate, hsim'⟩ :=
-      input_reads chk ho hsim x hnf hknown hc1 hw
-    have hc2 : Covers A (xs.flatMap (·.ids T) ++ (Tazuna.Ir.run T v w'.state xs).2.flatMap (·.shownIds T)) :=
-      fun s hs => hcov s (by
-        rw [hstate] at hs
-        simp only [List.flatMap_cons, Tazuna.Ir.run, List.mem_append] at hs ⊢
-        rcases hs with hs | hs
-        · exact .inl (.inr hs)
-        · exact .inr (.inr hs))
-    obtain ⟨L, hL, hhead, hreads⟩ := run_reads chk ho xs w' (k + 1) r'.state _ hsim' hc2 (hstate ▸ hkn')
+    obtain ⟨inLine, outs, r', es, hl, hin, hout, hstep, hgrow, hlw, hstate, hsim'⟩ :=
+      input_reads chk ho hsim x hnf hknown hw
+    obtain ⟨L, hL, hhead, hreads⟩ := run_reads chk ho xs w' (k + 1) r'.state _ hsim' (hstate ▸ hkn')
       (hstate ▸ hrest) r h
     refine ⟨inLine :: outs ++ L, by simp [hL, hl], by simp [hin], fun m => ?_⟩
     have e : numberFrom m (inLine :: outs ++ L) =
@@ -1548,10 +1447,9 @@ theorem traceOf_reads (chk : Smt.Checked P E T v) (ho : Ordered T v) {xs : List 
   rename_i r hf
   simp only [pure, Except.pure, Except.ok.injEq] at h
   subst h
-  have hsim : Sim P (outsideNames T (State.init v) xs)
-      ({ state := State.init v, names := { avoid := outsideNames T (State.init v) xs } } : Run v) (State.init v) [] :=
-    ⟨⟨Names.ok_avoid _, .nil, .nil, rfl⟩, rfl, init_same chk.recordsComparable, init_inv, by simp [State.init], nofun, init_inv⟩
-  obtain ⟨L, hL, -, hreads⟩ := run_reads chk ho xs _ 0 _ [] hsim (fun s hs => contains_outside hs) hkn hnf r hf
+  have hsim : Sim P ({ state := State.init v } : Run v) (State.init v) [] :=
+    ⟨⟨Names.ok_empty, .nil, .nil, rfl⟩, init_same chk.recordsComparable, init_inv, by simp [State.init], nofun, init_inv⟩
+  obtain ⟨L, hL, -, hreads⟩ := run_reads chk ho xs _ 0 _ [] hsim hkn hnf r hf
   simp only [List.nil_append] at hL
   have := hreads 0
   rw [← hL] at this

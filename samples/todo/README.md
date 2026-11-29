@@ -79,7 +79,7 @@ Later runs compare the trace with that snapshot:
 ```
 
 In the snapshot, `open tasks` answers `1` after the completion.
-At 3600000 it shows two clock lines. The first only moves time; the second names the reminder it fires, `{"in":"clock","key":"id2","machine":"reminder","time":3600000}`, and is followed by one `ReminderDue` event and one request to `mailer`.
+At 3600000 it shows two clock lines. The first only moves time; the second names the reminder it fires, `{"in":"clock","key":{"fresh":"id2"},"machine":"reminder","time":3600000}`, and is followed by one `ReminderDue` event and one request to `mailer`.
 
 ## Write inputs for an implementation
 
