@@ -186,12 +186,15 @@ elab "#check_tazuna_reach" : command => do
     -- after this Lean replay passes, as CBMC and Kani re-run a counterexample, so the model itself is not trusted. Its chain: `traceOf_reads` (Trace/ReplayOk),
     -- on `dec_enc` and `Step.step_same`.
     ``Tazuna.Cli.reach_trace,
-    -- T6b: search's "unreached within k steps": where its cubes at a depth cover it and have no model, no run of
-    -- that many valid inputs within the slots that faults nowhere answers at its last step in the target's class
-    -- (`generate_unreached` per cube, from `runs_covered`: every such run of the cube's kinds is a model of every
-    -- assertion but the goal; `extendBase_ok`: a cube's script is the run on its picks). At any step of a run of at
-    -- most k inputs: such a step is the last of its prefix's run, on which the assumptions still hold.
-    ``Tazuna.Smt.noModel_upto,
+    -- T6b: search's "unreached within k steps": where the certificate its driver writes of each depth's cubes checks
+    -- (`certOk`, which recomputes every cube with the function the driver asked it with) and the solver answered
+    -- unsat where it says, the cubes cover the depth (`certOk_cover`), and where its cubes at a depth cover it and
+    -- have no model, no run of that many valid inputs within the slots that faults nowhere answers at its last step
+    -- in the target's class (`generate_unreached` per cube, from `runs_covered`: every such run of the cube's kinds
+    -- is a model of every assertion but the goal; `extendBase_ok`: a cube's script is the run on its picks). At any
+    -- step of a run of at most k inputs: such a step is the last of its prefix's run, on which the assumptions still
+    -- hold (`noModel_upto`).
+    ``Tazuna.Smt.reachCert_sound,
     -- A run explore or search reports as breaking one of prove's targets does (Explore.violated, Search.violated): run in Lean, it faults
     -- nowhere before its last step and faults there by a fault the target covers, and verify replays the written
     -- trace to such a fault at its last line.
@@ -226,12 +229,13 @@ elab "#check_tazuna_reach" : command => do
     -- coverage renames to a kept node whose transitions break the same targets, since `commuteOrders` reads related
     -- steps in progress alike (`explore_commute_covers`, `commuteOrders_ren`).
     ``Tazuna.Explore.commute_trace, ``Tazuna.Explore.explore_commute_covers,
-    -- search's "unsettled within k steps" (Search.unsettled): where its break cubes at a depth cover it with no
-    -- model, or the step question whether a step breaks the target is unsat for every kind of a cube's last pick, no
-    -- run of that many valid inputs within the slots whose steps before the last fault nowhere faults at its last step
-    -- by a fault the target covers (`unrollOne_covers` with the break goal: the break step of such a run holds its
-    -- assertions).
-    ``Tazuna.Smt.noModel_breaks_upto,
+    -- search's "unsettled within k steps" (Search.unsettled): where the certificate of each depth's break cubes
+    -- checks (`certOk`) and the solver answered unsat where it and the kinds' answers say, its break cubes at a depth
+    -- cover it with no model, or the step question whether a step breaks the target is unsat for every kind of a
+    -- cube's last pick (`breakDead_dead`), and no run of that many valid inputs within the slots whose steps before the
+    -- last fault nowhere faults at its last step by a fault the target covers (`unrollOne_covers` with the break goal:
+    -- the break step of such a run holds its assertions).
+    ``Tazuna.Smt.breakCert_sound,
     -- T7, a response by induction over steps (Lamport sec 3.3): where every input kind's response target question is
     -- unsat, no run on valid inputs with timely clock lines whose steps stay within the slots, the response's functions
     -- included, violates it (Prove.withinBounds); where every bound question and response bound question is unsat too

@@ -302,14 +302,15 @@ Cubes are asked four at a time, in split order, and the first of a batch with a 
 A cube needs no question where the code rules out that its last step's kinds show the target.
 
 - `Search.reached` writes the trace of the shortest run it found. `reach_trace` is its root: the solver's model is decoded to inputs and the run is replayed in Lean, as CBMC and Kani re-run a counterexample, and only a run whose replay reaches the target is written. A model whose replay misses the target (the goal read Z3's own values for division by zero, a declared function or a selector on another constructor, where Lean reads defaults) leaves its cube open, so it splits again or the target prints `Undecided.limit` with the reason.
-- `Search.unreached`: `noModel_upto` (T6b): no run of at most `steps` inputs within the slots, on which the line's `assumes` hold, shows the target's class at any step. Every input's kind is one a split lists, so cubes with no model at a length leave no run of that length whose last step shows the class (`noModel_cubes`), and a step of a longer run is the last of its prefix's run.
+- `Search.unreached`: `reachCert_sound` (T6b): no run of at most `steps` inputs within the slots, on which the line's `assumes` hold, shows the target's class at any step. Every input's kind is one a split lists, so cubes with no model at a length leave no run of that length whose last step shows the class (`noModel_cubes`), and a step of a longer run is the last of its prefix's run.
+  The line does not rest on the search's own code being right. The search writes a certificate of each length's cubes, saying which the solver answered unsat, which needed no question and which split; a small checker in Lean recomputes every cube from it and accepts it only where the cubes cover the length (`certOk_cover`), as a SAT solver's unsat answer rests on a DRAT proof a checker reads. A certificate the checker rejects prints `Internal.engine`, a tazuna bug.
 
 For a target a fault breaks, `search` looks for a run whose steps fault nowhere until the last, which faults by a fault the target covers.
 The last step of every cube takes only the input kinds whose step question, whether a step from a state where every invariant holds breaks the target, is not unsat.
 One question per kind first asks whether its step breaks any target a fault breaks, so most kinds need no question per target.
 
 - `Search.violated` writes the run's trace.
-- `Search.unsettled`: `noModel_breaks_upto`: no run of at most `steps` inputs within the slots, on valid inputs, whose steps before the last fault nowhere, faults at its last step by a fault the target covers.
+- `Search.unsettled`: `breakCert_sound`: no run of at most `steps` inputs within the slots, on valid inputs, whose steps before the last fault nowhere, faults at its last step by a fault the target covers. It rests on the checked certificate as `Search.unreached` does; a last step's kinds that need no cube are read from each kind's answers (`breakDead_dead`).
 
 ## verify
 

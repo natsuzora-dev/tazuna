@@ -217,11 +217,11 @@ def SearchKind.explanation : SearchKind → Explanation
   | .reached => ⟨docOf% SearchKind.reached,
     .theorems [`Tazuna.Cli.reach_trace, `Tazuna.Ir.targets_cover, `Tazuna.Cli.traceFile_inj],
     [service, target, written, steps]⟩
-  | .unreached => ⟨docOf% SearchKind.unreached, .theorems [`Tazuna.Smt.noModel_upto],
+  | .unreached => ⟨docOf% SearchKind.unreached, .theorems [`Tazuna.Smt.reachCert_sound],
     [service, target, scope, assumes]⟩
   | .violated => ⟨docOf% SearchKind.violated, .theorems [`Tazuna.Cli.break_trace, `Tazuna.Cli.traceFile_inj],
     [service, target, written, steps, outcome]⟩
-  | .unsettled => ⟨docOf% SearchKind.unsettled, .theorems [`Tazuna.Smt.noModel_breaks_upto],
+  | .unsettled => ⟨docOf% SearchKind.unsettled, .theorems [`Tazuna.Smt.breakCert_sound],
     [service, target, scope, assumes]⟩
 
 def ExploreKind.explanation : ExploreKind → Explanation
