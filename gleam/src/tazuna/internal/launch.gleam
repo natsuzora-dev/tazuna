@@ -18,7 +18,13 @@ import tazuna/internal/json
 import tazuna/internal/kind
 
 pub fn main() -> Nil {
-  exit(run(argv()))
+  exit(case guard(fn() { run(argv()) }) {
+    Ok(code) -> code
+    // A converter that crashes instead of reporting is a bug, as one that
+    // reports `Internal.convert` is.
+    Error(reason) ->
+      fail(kind.Internal(kind.Convert), "the converter crashed: " <> reason)
+  })
 }
 
 /// Runs the command and gives its exit code.
@@ -55,13 +61,17 @@ fn check(args: List(String), root: String) -> Int {
             Ok(Nil) -> run_engine(list.append(args, ["--ir", ir]))
             Error(e) ->
               fail(
-                kind.System,
+                kind.Usage(kind.System),
                 "could not write " <> ir <> ": " <> simplifile.describe_error(e),
               )
           }
         }
       }
-    _ -> fail(kind.Arguments, "There is no root module " <> path <> ".")
+    _ ->
+      fail(
+        kind.Usage(kind.Arguments),
+        "There is no root module " <> path <> ".",
+      )
   }
 }
 
@@ -104,19 +114,21 @@ fn write(path: String, text: String) -> Result(Nil, simplifile.FileError) {
 
 fn run_engine(args: List(String)) -> Int {
   case engine.locate() {
-    Error(message) -> fail(kind.System, message)
+    Error(message) -> fail(kind.Usage(kind.System), message)
     Ok(path) ->
       case spawn(path, args) {
         Ok(code) -> code
         Error(message) ->
-          fail(kind.System, "could not run " <> path <> ": " <> message)
+          fail(
+            kind.Usage(kind.System),
+            "could not run " <> path <> ": " <> message,
+          )
       }
   }
 }
 
 /// Prints the launcher's own line of the kind; the exit code it gives.
-fn fail(usage: kind.Usage, message: String) -> Int {
-  let k = kind.Usage(usage)
+fn fail(k: kind.Kind, message: String) -> Int {
   io.println(
     json.encode(
       json.Object([
@@ -135,6 +147,9 @@ fn argv() -> List(String)
 /// and its standard error inherited, and returns its exit code.
 @external(erlang, "tazuna_launch_ffi", "spawn")
 fn spawn(path: String, args: List(String)) -> Result(Int, String)
+
+@external(erlang, "tazuna_launch_ffi", "guard")
+fn guard(f: fn() -> Int) -> Result(Int, String)
 
 @external(erlang, "tazuna_launch_ffi", "exit")
 fn exit(code: Int) -> Nil

@@ -1,5 +1,5 @@
 -module(tazuna_launch_ffi).
--export([argv/0, getenv/1, spawn/2, exit/1, platform/0, download/1, sha256/1, gunzip/1, pid/0]).
+-export([argv/0, getenv/1, spawn/2, exit/1, guard/1, platform/0, download/1, sha256/1, gunzip/1, pid/0]).
 
 argv() ->
     [unicode:characters_to_binary(A) || A <- init:get_plain_arguments()].
@@ -38,6 +38,13 @@ relay(Port, Partial) ->
 
 exit(Code) ->
     erlang:halt(Code).
+
+%% Runs F, turning an exception it raises into an error that names it, on one line.
+guard(F) ->
+    try {ok, F()}
+    catch
+        Class:Reason -> {error, unicode:characters_to_binary(io_lib:format("~tw: ~tw", [Class, Reason]))}
+    end.
 
 platform() ->
     Os = case os:type() of
