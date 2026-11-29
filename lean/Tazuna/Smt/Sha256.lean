@@ -75,10 +75,18 @@ def hex (b : ByteArray) : String := Id.run do
       s := s.push (hexDigit ((x >>> (4 * (7 - i).toUInt32)) &&& 0xf))
   return s
 
--- The FIPS 180-4 examples; the 56-byte one makes the padding take a block of its own.
+-- The FIPS 180-4 examples; the 56-byte one makes the padding take a block of its own. Then messages of several
+-- blocks: one block exactly, whose padding is a block of its own; 112 bytes, two blocks before the padding's; and the
+-- FIPS 180-2 million `a`s, 15,625 blocks.
 #guard hex "".toUTF8 == "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
 #guard hex "abc".toUTF8 == "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"
 #guard hex "abcdbcdecdefdefgefghfghighijhijkijkljklmklmnlmnomnopnopq".toUTF8 ==
   "248d6a61d20638b8e5c026930c3e6039a33ce45964ff2167f6ecedd419db06c1"
+#guard hex (String.ofList (List.replicate 64 'a')).toUTF8 ==
+  "ffe054fe7ae0cb6dc65c3af9b61d5209f439851db43d0ba5997337df154668eb"
+#guard hex ("abcdefghbcdefghicdefghijdefghijkefghijklfghijklmghijklmnhijklmnoijklmnopjklmnopqklmnopqrlmnopqrsmnopqrst" ++
+  "nopqrstu").toUTF8 == "cf5b16a778af8380036ce59e7b0492370b249b11e8f07a51afac45037afee9d1"
+#guard hex (ByteArray.mk (Array.replicate 1000000 97)) ==
+  "cdc76e5c9914fb9281a1c7e284d73e67f1809a48a497200e046d39ccc7112cd0"
 
 end Tazuna.Smt.Sha256
