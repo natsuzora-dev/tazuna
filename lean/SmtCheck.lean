@@ -3411,8 +3411,9 @@ def reshared (depth : Nat) : Script :=
   { datatypes := [idDatatype], vars := [.str], asserts := [.and a b] }
 
 /-- Prints `reshared depth`, with one definition per level, and builds what the solver reads for it with and without
-names as codes, with strings as codes too, all within a second: none may compare the copies as trees (exponential in
-depth). On a timeout the process exits at once: the work still runs and might not end. -/
+names as codes, with strings as codes too: none may compare the copies as trees, which is exponential in depth and at
+40 levels never ends. Its size is the sizes budget's row; here a guard of 30 seconds, far above the milliseconds it
+takes, only stops a hang, after which the process exits at once (the work still runs), so it runs last. -/
 def reshareCheck (depth : Nat) : IO Bool := do
   let task := Task.spawn (prio := .dedicated) fun _ =>
     let s := reshared depth
@@ -3421,9 +3422,9 @@ def reshareCheck (depth : Nat) : IO Bool := do
       | none => 0, ((s.sent (some 0)).absWith (s.sent (some 0)).lits |>.isSome,
         (s.sent none).absWith (s.sent none).lits |>.isSome))
   let start ← IO.monoMsNow
-  while !(← IO.hasFinished task) && (← IO.monoMsNow) - start < 1000 do IO.sleep 10
+  while !(← IO.hasFinished task) && (← IO.monoMsNow) - start < 30000 do IO.sleep 10
   unless ← IO.hasFinished task do
-    IO.println "smt-check: re-shared chain: reading it took over 1000 ms (shared copies compared as trees?)"
+    IO.println "smt-check: re-shared chain: did not finish in 30 s (shared copies compared as trees?)"
     IO.Process.exit 1
   let (defs, coded, plain) := task.get
   if defs != depth then
@@ -3435,10 +3436,10 @@ def reshareCheck (depth : Nat) : IO Bool := do
 /-- A script whose assertion holds a reference is never sent: the shared term `x or not x` prints as `s0`, and an
 assertion reading `s0` itself would leave Lean's model free where the solver's `define-fun` fixes it, so asking it
 is an engine bug (`noText`), while the same script without that assertion gets an answer. -/
-def refCheck (solver : Solver) : IO Bool := do
+def refCheck (solver : Solver) : IO Bool := IO.FS.withTempDir fun tmp => do
   let shared := (Term.or (.var 0) (.not (.var 0))).share
   let base : Script := { vars := [.bool], asserts := [shared] }
-  let dir := (← IO.FS.createTempDir) / "cache"
+  let dir := tmp / "cache"
   let ok ← match ← solver.runCached dir none { base with asserts := base.asserts ++ [.not (.ref 0)] } with
     | .error m => pure (m == noText)
     | .ok (a, _) => IO.println s!"smt-check: an assertion holding a reference was asked: {repr a}"; pure false
@@ -3462,11 +3463,27 @@ def layoutCheck (solver : Solver) : IO Bool := do
   | a => IO.println s!"smt-check: layout: {repr a}, want sat"; ok := false
   return ok
 
+/-- An unknown answer carries the solver's reason and is kept in the cache, as the resource limit decides it on every
+machine; output that does not read is a failed answer, never kept. -/
+def unknownCheck (solver : Solver) : IO Bool := IO.FS.withTempDir fun dir => do
+  let x := Term.var 0
+  let hard : Script := { vars := [.int], asserts := [.eq (.mul (.mul x x) x) (.add (.mul x x) (.int 7))] }
+  let some k := hard.keyed { solver with rlimit := 1 }.header | IO.println "smt-check: unknown: no text"; return false
+  match ← { solver with rlimit := 1 }.runKeyed dir k with
+  | .solverUnknown r =>
+    if r.isEmpty then IO.println "smt-check: unknown: no reason"; return false
+    unless ← (dir / (k.key ++ ".answer")).pathExists do
+      IO.println "smt-check: unknown: the answer was not kept"; return false
+  | a => IO.println s!"smt-check: unknown: {repr a}, want unknown"; return false
+  match Answer.parse "Segmentation fault\n" with
+  | .failed _ => return true
+  | a => IO.println s!"smt-check: a crash's output read as {repr a}"; return false
+
 /-- prove's direct keys (`Solver.ask`, `directKey`). The second ask has the first one's key and another script, and
 no solver: it reads the first answer, as a direct key answers without building the script, which is why the key must
 name every input. With the engine's digest or the IR's changed, the key is another one, so the new script is asked. -/
-def directCheck (solver : Solver) : IO Bool := do
-  let dir := (← IO.FS.createTempDir) / "cache"
+def directCheck (solver : Solver) : IO Bool := IO.FS.withTempDir fun tmp => do
+  let dir := tmp / "cache"
   let sat : Script := { vars := [.bool], asserts := [.var 0], shows := [0] }
   let unsat : Script := { vars := [.bool], asserts := [.var 0, .not (.var 0)] }
   let inputs (engine ir : String) : List String := [engine, "z3 version"] ++ solver.header ++ [ir]
@@ -4002,7 +4019,7 @@ def respStepCheck (solver : Solver) : IO Bool := do
   return ok
 
 def check (z3 : String) : IO Bool := do
-  let solver : Solver := { path := z3, timeoutMs := 10000 }
+  let solver : Solver := { path := z3 }
   let mut ok := true
   for (slots, list) in [((bagsAndTables 3 : Ty → Nat), cases), ((bagsAndTables 3 : Ty → Nat), listCases),
       ((bagsAndTables 3 : Ty → Nat), eqCases), (reslots, reslotted)] do
@@ -4084,8 +4101,8 @@ def check (z3 : String) : IO Bool := do
   unless ← eventsCheck solver do ok := false
   unless ← twiceCheck solver do ok := false
   unless ← answerMCheck solver do ok := false
-  unless ← reshareCheck 40 do ok := false
   unless ← refCheck solver do ok := false
+  unless ← unknownCheck solver do ok := false
   unless ← layoutCheck solver do ok := false
   unless ← directCheck solver do ok := false
   unless ← mixCheck solver do ok := false
@@ -4110,6 +4127,8 @@ def check (z3 : String) : IO Bool := do
   match ← solver.run { asserts := [.bool false] } with
   | .unsat => pure ()
   | a => IO.println s!"smt-check: false is not unsat: {repr a}"; ok := false
+  -- Last: its hang guard ends the process.
+  unless ← reshareCheck 40 do ok := false
   return ok
 
 /-- A script's size as the solver reads it: the number of applications in its declarations, definitions of shared
