@@ -82,7 +82,7 @@ pub fn spec() -> tazuna.Spec {
 }
 
 pub fn model() -> tazuna.Model {
-  tazuna.model(spec: spec(), resource_limit: 50_000_000, scopes: [
+  tazuna.model(resource_limit: 50_000_000, scopes: [
     tazuna.scope(
       service: tasks(),
       creates: [tazuna.create(table: fn(r: Records) { r.tasks }, at_most: 2)],

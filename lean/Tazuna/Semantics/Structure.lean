@@ -262,9 +262,8 @@ structure SpecV where
   services : List ServiceV
   externals : List ExternalV
 
-/-- A model: the spec, a scope per service, and the solver's resource limit per question. -/
+/-- A model: a scope per service of the root module's `spec()`, and the solver's resource limit per question. -/
 structure ModelV where
-  spec : SpecV
   scopes : List ScopeV
   rlimit : Int
 

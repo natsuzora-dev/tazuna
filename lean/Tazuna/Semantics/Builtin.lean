@@ -243,7 +243,7 @@ def Prim.den : (p : Prim) → (args : List Ty) → p.ok args = true → (p.ty.in
     .query q.1.name ((Ty.param 2).inst args) _ _ (Prim.dn d (.param 3) rfl input) onAnswer
   | .subscribe, args, _ => fun (name, wrap, ()) =>
     { source := "", name, event := (Ty.param 1).inst args, wrap }
-  | .model, _, _ => fun (sp, scopes, rlimit, ()) => { spec := sp, scopes, rlimit }
+  | .model, _, _ => fun (scopes, rlimit, ()) => { scopes, rlimit }
   | .scope, args, _ => fun ((v : ServiceV), creates, items, steps, exploreDepth, exploreStates, waits, vs, ()) =>
     { service := v.name, records := (Ty.param 0).inst args, creates, items, steps, exploreDepth, exploreStates,
       waits, values := vs }

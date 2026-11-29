@@ -66,7 +66,7 @@ def checkedOf {r : Ir.Ty} (p : Ir.Program r) (s : Ir.SpecV) (m : Option Ir.Model
     -- No proof reads the callers rule: a send it misses is still a fault, `Fault.invalidEffect`.
     let callerFindings := s.services.flatMap Ir.ServiceV.callerRules
     let modelFindings := match m with
-      | some m => m.illegal p.types
+      | some m => m.illegal p.types s
       | none => []
     match h : Ir.SpecV.illegal p.types s p.defs.handles captures Ir.ServiceV.sentHandles with
     | [] =>
@@ -95,7 +95,7 @@ def checkedOf {r : Ir.Ty} (p : Ir.Program r) (s : Ir.SpecV) (m : Option Ir.Model
 /-- The spec `spec()` gives, with what check established of it, when the IR `j` loads and the structure breaks no
 rule; otherwise none, and the lines are printed. -/
 def loadSpecOf (j : Json) : Cmd (Option Smt.CheckedSpec) := do
-  match Ir.Load.load (.fn [] Ir.Ty.spec) j "spec" with
+  match Ir.Load.load j with
   | .error e =>
     invalidIr e
     return none
@@ -122,18 +122,18 @@ def modelBounds (m : Ir.ModelV) (s : Ir.SpecV) : Option (∀ v ∈ s.services, I
     some fun v hv => ((m.scopeOf v).get (List.all_eq_true.1 h v hv)).boundsOf v
   else none
 
-/-- The spec of the model function `name`, as `loadSpec` checks a spec, with the model and its bounds; none where it
-does not load or breaks a rule, and the lines are printed, each naming the model. -/
+/-- `spec()` as `loadSpec` checks it, paired with the model function `name` (`Load.loadModel`), with the model and
+its bounds; none where it does not load or breaks a rule, and the lines are printed, each naming the model. -/
 def loadNamedModel (j : Json) (name : String) : Cmd (Option CheckedModel) := do
-  match Ir.Load.load (.fn [] (.dsl .model [])) j name with
+  match Ir.Load.loadModel j name with
   | .error e =>
     invalidIr e
     return none
   | .ok p =>
-    let m : Ir.ModelV := p.eval ()
-    have hm : Ir.Reach p.defs.sites p.defs.effectSites (.dsl .model []) m := Ir.Program.reach p () trivial
-    let some c ← checkedOf p m.spec (some m) s!"model {name}(): " hm.1
-      fun R => Ir.Var.get_rel p.root (Ir.Defs.eval_rel (R := R) p.defs) () () trivial rfl | return none
+    let m : Ir.ModelV := (p.eval ()).2.1
+    have hs : Ir.Reach p.defs.sites p.defs.effectSites Ir.Ty.spec (p.eval ()).1 := (Ir.Program.reach p () trivial).1
+    let some c ← checkedOf p (p.eval ()).1 (some m) s!"model {name}(): " hs
+      fun R => (Ir.Var.get_rel p.root (Ir.Defs.eval_rel (R := R) p.defs) () () trivial).1 rfl | return none
     -- Check gives every service one scope (`ModelV.illegal`), so only an engine bug finds none.
     match modelBounds m c.spec with
     | some bounds => return some ⟨c, m, bounds⟩

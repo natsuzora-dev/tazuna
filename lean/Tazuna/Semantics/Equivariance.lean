@@ -487,6 +487,7 @@ theorem Prim.den_rel (p : Prim) (args : List Ty) (h : p.ok args = true) :
     obtain ⟨-, -, h⟩ := DeclaredV.query.inj h
     exact hx.2 (Subtype.ext (eq_of_heq h))
   | declareSource | declareExternalCommand | declareExternalQuery => intro _ _ _ _; trivial
+  | model => intro _ _ _; trivial
   | spec =>
     rintro ⟨vs, xs, ⟨⟩⟩ ⟨vs', xs', ⟨⟩⟩ ⟨hvs, -, -⟩ h
     simp only [Prim.den] at h
@@ -500,11 +501,6 @@ theorem Prim.den_rel (p : Prim) (args : List Ty) (h : p.ok args = true) :
       hs.invariants⟩
     obtain ⟨s0, hs0, rfl⟩ := List.mem_map.1 hs'
     exact hs.subscribes s0 hs0
-  | model =>
-    rintro ⟨sp, scs, rl, ⟨⟩⟩ ⟨sp', scs', rl', ⟨⟩⟩ ⟨hsp, -, -, -⟩ h
-    simp only [Prim.den] at h
-    obtain ⟨rfl, rfl, -⟩ := ModelV.mk.inj h
-    exact hsp rfl
   | service =>
     rintro ⟨n, ini, app, subs, ds, ms, xs, inv, rsp, bnd, scs, ⟨⟩⟩
       ⟨n', ini', app', subs', ds', ms', xs', inv', rsp', bnd', scs', ⟨⟩⟩

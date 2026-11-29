@@ -228,14 +228,8 @@ def models (j : Lean.Json) : Except LoadError (List String) := do
     | [], .con "tazuna.Model" [] => if moduleOf f.name == module then (f.name.splitOn ".").getLast? else none
     | _, _ => none
 
-/-- Loads the IR with the function `rootName` of the root module as its root, or the IR's own root where none is given,
-which must be a function of type `rootTy` (the engine asks for `spec() -> tazuna.Spec` or a model function's
-`fn() -> tazuna.Model`). -/
-def load (rootTy : Ty) (j : Lean.Json) (rootName : Option String := none) : Except LoadError (Program rootTy) := do
-  let p ← read j
-  let p := match rootName with
-    | some n => { p with root := moduleOf p.root ++ "." ++ n }
-    | none => p
+/-- Loads the program `p` with its root, which must be a function of type `rootTy`. -/
+def loadRoot (rootTy : Ty) (p : Surface.Program) : Except LoadError (Program rootTy) := do
   unless p.version == irVersion do
     throw ⟨none, none, s!"IR version {p.version}; this engine reads version {irVersion}"⟩
   let fileOf (g : String) := p.sources.lookup (moduleOf g)
@@ -261,5 +255,30 @@ def load (rootTy : Ty) (j : Lean.Json) (rootName : Option String := none) : Exce
   | some ⟨h⟩ => pure { types := T, globals := st.G, defs := st.defs, root := h ▸ v }
   | none => throw ⟨c.file root.name, some root.pos,
       s!"root {root.name} has type {showTy T t}; it must be {showTy T rootTy}"⟩
+
+/-- Loads the IR with the root module's `spec() -> tazuna.Spec` as its root. -/
+def load (j : Lean.Json) : Except LoadError (Program (.fn [] Ty.spec)) := do
+  let p ← read j
+  loadRoot _ { p with root := moduleOf p.root ++ ".spec" }
+
+/-- What a model's program returns: the root module's `spec()` beside the model. -/
+abbrev modelRoot : Ty := .fn [] (.tuple [Ty.spec, .dsl .model []])
+
+/-- Loads the IR with a root that returns the root module's `spec()` beside the model function `name` of the root
+module: a model holds no spec of its own, so every model checks the one spec, as a TLA+ spec's `.cfg` files and an
+Alloy module's `run` commands do. The root is a function the engine writes, under a name no Gleam function can have. -/
+def loadModel (j : Lean.Json) (name : String) : Except LoadError (Program modelRoot) := do
+  let p ← read j
+  let module := moduleOf p.root
+  let some f := p.functions.find? (·.name == module ++ "." ++ name)
+    | throw ⟨none, none, s!"root {module}.{name} is not defined"⟩
+  let specTy := STy.con "tazuna.Spec" []
+  let modelTy := STy.con "tazuna.Model" []
+  let call (g : String) (t : STy) : Surface.Expr :=
+    .mk f.pos t (.call (.mk f.pos (.fn [] t) (.ref (module ++ "." ++ g) [])) [])
+  let pair : Surface.FunDef :=
+    { name := s!"{module}.spec and {name}", params := [], ret := .tuple [specTy, modelTy], pos := f.pos,
+      body := .mk f.pos (.tuple [specTy, modelTy]) (.tuple [call "spec" specTy, call name modelTy]) }
+  loadRoot _ { p with root := pair.name, functions := p.functions ++ [pair] }
 
 end Tazuna.Ir.Load

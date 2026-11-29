@@ -118,8 +118,7 @@ def Reach : (t : Ty) → t.den → Prop
   | .dsl .response [_, _], r => (r : ResponseV _ _).after.asSite ∈ P ∧ r.then_.asSite ∈ P ∧ r.deadline.asSite ∈ P
   | .dsl .create [_], x => (x : CreateV _).table.asSite ∈ P
   | .dsl .scope _, sc => ∀ x ∈ (sc : ScopeV).creates, x.table.asSite ∈ P
-  | .dsl .model _, m => (∀ v ∈ (m : ModelV).spec.services, ServiceV.Reach P E v) ∧
-      ∀ sc ∈ m.scopes, ∀ x ∈ sc.creates, x.table.asSite ∈ P
+  | .dsl .model _, m => ∀ sc ∈ (m : ModelV).scopes, ∀ x ∈ sc.creates, x.table.asSite ∈ P
   | .dsl .machine [_, _], m => MachineV.Reach P E m
   | .dsl .reaction [_, _], x => ReactionV.Reach P E x
   | .dsl .service _, v => ServiceV.Reach P E v
@@ -374,8 +373,8 @@ theorem Prim.reach (p : Prim) (args : List Ty) (h : p.ok args = true) : Reach P 
     rintro ⟨v, creates, items, steps, depth, states, waits, vs, ⟨⟩⟩ ⟨-, hc, -⟩
     exact hc
   case model =>
-    rintro ⟨sp, scopes, rlimit, ⟨⟩⟩ ⟨hs, hc, -⟩
-    exact ⟨hs, hc⟩
+    rintro ⟨scopes, rlimit, ⟨⟩⟩ ⟨hc, -⟩
+    exact hc
   case command =>
     rintro ⟨name, callers, accepts, decide, ensures, ⟨⟩⟩ ⟨-, -, ha, hd, he, -⟩
     exact ⟨ha, hd, he⟩

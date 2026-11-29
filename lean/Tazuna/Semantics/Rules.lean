@@ -535,14 +535,14 @@ def ServiceV.inputKind (v : ServiceV) : DeclaredV → Bool
   | .source n t => v.subscribes.any fun sub => sub.name == n && (Ty.same sub.event t).isSome
   | d => v.declared.any fun (_, d') => d'.same d
 
-/-- Every broken rule of the model's own, whose user types are `T`: its scopes against its spec's services, each table
+/-- Every broken rule of the model's own, whose user types are `T`: its scopes against the services of `spec`, each table
 of a service's records with one create bound, and no bound below its least value. -/
-def ModelV.illegal (T : List TypeDecl) (m : ModelV) : List (Illegal × String) :=
-  let services := m.spec.services.map (·.name)
+def ModelV.illegal (T : List TypeDecl) (spec : SpecV) (m : ModelV) : List (Illegal × String) :=
+  let services := spec.services.map (·.name)
   let limit := if m.rlimit < 1 then [(Illegal.model, s!"the resource limit {m.rlimit} is below 1")] else []
   let unknown := (m.scopes.filter fun sc => !services.contains sc.service).map fun sc =>
     (Illegal.model, s!"a scope names {sc.service}, which the spec does not define")
-  let perService := m.spec.services.flatMap fun v =>
+  let perService := spec.services.flatMap fun v =>
     match m.scopes.filter (·.service == v.name) with
     | [] => [(Illegal.model, s!"{v.name} has no scope; give it one in the model's scopes")]
     | [sc] =>

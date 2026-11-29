@@ -141,7 +141,7 @@ def table : Json := constant "m.table" (tupT [subT, I]) (tuple 30 15 (tupT [subT
 def wellTyped : Json := program [box, shape]
   (wellTypedFns ++ [function "m.main" [] S (str 25 3 "\"a\\u{1F600}\\n\\\"\"") 25]) [table]
 
-def loaded (rootTy : Ty) (j : Json) : Except Elab.LoadError (Program rootTy) := Load.load rootTy j
+def loaded (rootTy : Ty) (j : Json) : Except Elab.LoadError (Program rootTy) := do Load.loadRoot rootTy (← Load.read j)
 
 -- Message text: an error without a file prints `?`.
 set_option linter.tazuna.silentDefault false in

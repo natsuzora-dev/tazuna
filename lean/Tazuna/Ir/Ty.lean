@@ -43,7 +43,7 @@ def decl : Dsl → String × List String × String
       "A request to an external or to a command or query of the same service; its answer becomes events.")
   | .subscription => ("Subscription", ["event"], "Another service's event, received as one of this service's.")
   | .model => ("Model", [],
-      "A spec with the scope prove, explore and search check it in. The scope changes which answers they can give, never what the spec means.")
+      "The scope prove, explore and search check the root module's `spec()` in. The scope changes which answers they can give, never what the spec means.")
   | .scope => ("Scope", [], "How far prove, explore and search look in one service: slots, run length, explore caps, values.")
   | .values => ("Values", [], "The Ints and Strings `explore` tries for one input kind.")
   | .create => ("Create", ["records"], "At most how many records one table of the records holds at any time.")
