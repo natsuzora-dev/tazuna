@@ -127,30 +127,13 @@ def boundsOf (T : List TypeDecl) (L : Layout) (v : ServiceV) (b : BoundsV v.reco
       if (shapes v).isEmpty then none else line "pending requests" (stepBound v b (L.count t) t)
     else match t with
       | .table .. | .bag _ => line (tyText T t) (stepBound v b (L.count t) t)
-      | .list _ => line (tyText T t) "longest literal"
+      | .list _ => line (tyText T t) (stepBound v b (L.count t) t)
       | _ => none
 
 /-- Every bound a step of the service can go past: each bound of its layout. A list from an input can be longer than
 every literal of its type, so lists are named too. -/
 def scopeBounds (T : List TypeDecl) (L : Layout) (v : ServiceV) (b : BoundsV v.records) : List Json :=
   boundsOf T L v b fun _ => true
-
-mutual
-/-- The lists, bags and tables a value of the type can hold, the type itself first. -/
-def Ty.collections : Ty → List Ty
-  | .list a => .list a :: Ty.collections a
-  | .bag a => .bag a :: Ty.collections a
-  | .table k w => .table k w :: Ty.collections k ++ Ty.collections w
-  | .tuple ts => Ty.collectionsOf ts
-  | .adt _ _ vs => Ty.collectionsOfAlts vs
-  | _ => []
-def Ty.collectionsOf : List Ty → List Ty
-  | [] => []
-  | t :: ts => Ty.collections t ++ Ty.collectionsOf ts
-def Ty.collectionsOfAlts : List (List Ty) → List Ty
-  | [] => []
-  | ts :: vs => Ty.collectionsOf ts ++ Ty.collectionsOfAlts vs
-end
 
 /-- The bounds an input of the service can go past: the lists, bags and tables its inputs carry. A verdict over runs
 covers every run only where every input fits them (`proved_sound`), so a line whose inputs may not fit names them. -/

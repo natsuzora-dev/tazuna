@@ -273,6 +273,12 @@ def dt : Script :=
     asserts := [.eq (.var 0) (.ctor 1 0 [.ctor 0 0 [.int (-3), .str "x"]]), .eq (.var 1) (.ctor 0 1 [])],
     shows := [0, 1] }
 
+/-- `n` slots for every bag and table type, and none beyond its literals for a list: a fixture's lists are built
+only by literals. -/
+def bagsAndTables (n : Nat) : Ty → Nat
+  | .list _ => 0
+  | _ => n
+
 /-- The script asking for a variable equal to the expression under its condition. Every collection gets at least its
 longest literal's slots. -/
 def scriptOf (slots : Ty → Nat) {t : Ty} (e : E t) : Except String (Layout × Script) := do
@@ -383,7 +389,7 @@ def querySvc : ServiceV :=
     scenarios := [], declared := [] }
 
 def queryLayout : Layout :=
-  Layout.addTys (listSlots (fun _ => 3) (Tazuna.Smt.Expr.lits acceptsE ++ Tazuna.Smt.Expr.lits resolveE)) {}
+  Layout.addTys (listSlots (bagsAndTables 3) (Tazuna.Smt.Expr.lits acceptsE ++ Tazuna.Smt.Expr.lits resolveE)) {}
     (recordsT :: .id :: noPending querySvc :: Ty.option (.dsl .effect [querySvc.event]) :: Tazuna.Smt.Expr.tys acceptsE ++ Tazuna.Smt.Expr.tys resolveE)
 
 /-- The script for one goal on the outcome terms: v0..v3 the state, v4 the caller, v5 the key, v6..v9 the outcome
@@ -489,7 +495,7 @@ def eventSvc : ServiceV :=
     scenarios := [], declared := [] }
 
 def eventLayout : Layout :=
-  Layout.addTys (listSlots (fun _ => 3) (Tazuna.Smt.Expr.lits applyE ++ Tazuna.Smt.Expr.lits invariantsE)) {}
+  Layout.addTys (listSlots (bagsAndTables 3) (Tazuna.Smt.Expr.lits applyE ++ Tazuna.Smt.Expr.lits invariantsE)) {}
     (recordsT :: evT :: noPending eventSvc :: Ty.option (.dsl .effect [evT]) :: Tazuna.Smt.Expr.tys applyE ++
       Tazuna.Smt.Expr.tys invariantsE)
 
@@ -586,7 +592,7 @@ def evM : MachineV recordsT evT :=
 def evMSvc : ServiceV := { eventSvc with name := "em", machines := [evM] }
 
 def evMLayout : Layout :=
-  Layout.addTys (listSlots (fun _ => 3)
+  Layout.addTys (listSlots (bagsAndTables 3)
       (Tazuna.Smt.Expr.lits applyE ++ Tazuna.Smt.Expr.lits invariantsE ++ Tazuna.Smt.Expr.lits evInvE)) {}
     ([recordsT, evT, evM.table, .bag .int, evCtxT, Ty.next .int, Ty.option (Ty.timer .int), Ty.timer .int,
       Ty.timerCtx .int .int recordsT, Ty.option (.dsl .effect [evT]), noPending evMSvc, .tuple [.int]] ++
@@ -771,7 +777,7 @@ def commandSvc : ServiceV := { eventSvc with name := "c", commands := [putC] }
 def commandLayout : Layout :=
   let lits := Tazuna.Smt.Expr.lits acceptsE ++ Tazuna.Smt.Expr.lits decideE ++ Tazuna.Smt.Expr.lits ensuresE ++
     Tazuna.Smt.Expr.lits applyE ++ Tazuna.Smt.Expr.lits invariantsE
-  Layout.addTys (listSlots (fun _ => 3) lits) {} (recordsT :: evT :: .id :: noPending commandSvc :: Ty.option (.dsl .effect [evT]) ::
+  Layout.addTys (listSlots (bagsAndTables 3) lits) {} (recordsT :: evT :: .id :: noPending commandSvc :: Ty.option (.dsl .effect [evT]) ::
     Tazuna.Smt.Expr.tys acceptsE ++
     Tazuna.Smt.Expr.tys decideE ++ Tazuna.Smt.Expr.tys ensuresE ++ Tazuna.Smt.Expr.tys applyE ++
     Tazuna.Smt.Expr.tys invariantsE)
@@ -879,7 +885,7 @@ def pendingShapes : List (PendingShape pendingSvc.event) := shapes pendingSvc
 def pendingLayout : Layout :=
   let lits := Tazuna.Smt.Expr.lits insertE ++ Tazuna.Smt.Expr.lits invariantsE ++ Tazuna.Smt.Expr.lits payAnswerE ++
     Tazuna.Smt.Expr.lits rateAnswerE ++ Tazuna.Smt.Expr.lits rateEnsuresE
-  Layout.addTys (listSlots (fun _ => 3) lits) {} (recordsT :: pendingTable pendingShapes :: .list .int :: .tuple [] ::
+  Layout.addTys (listSlots (bagsAndTables 3) lits) {} (recordsT :: pendingTable pendingShapes :: .list .int :: .tuple [] ::
     Ty.reactionCtx recordsT :: .list (.dsl .effect [.int]) :: Ty.option (.dsl .effect [.int]) ::
     Tazuna.Smt.Expr.tys insertE ++ Tazuna.Smt.Expr.tys invariantsE ++ Tazuna.Smt.Expr.tys payAnswerE ++
     Tazuna.Smt.Expr.tys rateAnswerE ++ Tazuna.Smt.Expr.tys rateEnsuresE)
@@ -4000,8 +4006,8 @@ def respStepCheck (solver : Solver) : IO Bool := do
 def check (z3 : String) : IO Bool := do
   let solver : Solver := { path := z3, timeoutMs := 10000 }
   let mut ok := true
-  for (slots, list) in [((fun _ => 3 : Ty → Nat), cases), ((fun _ => 3 : Ty → Nat), listCases),
-      ((fun _ => 3 : Ty → Nat), eqCases), (reslots, reslotted)] do
+  for (slots, list) in [((bagsAndTables 3 : Ty → Nat), cases), ((bagsAndTables 3 : Ty → Nat), listCases),
+      ((bagsAndTables 3 : Ty → Nat), eqCases), (reslots, reslotted)] do
     for (name, ⟨t, e⟩) in list do
       match scriptOf slots e with
       | .ok (L, script) =>
@@ -4015,7 +4021,7 @@ def check (z3 : String) : IO Bool := do
             IO.println s!"smt-check: {name}: the solver's value differs from eval's"; ok := false
         | a => IO.println s!"smt-check: {name}: {repr a}"; ok := false
       | .error m => IO.println s!"smt-check: {name}: {m}"; ok := false
-  for (slots, list) in [((fun _ => 1 : Ty → Nat), overflows), (reslots, reslotOverflows)] do
+  for (slots, list) in [((bagsAndTables 1 : Ty → Nat), overflows), (reslots, reslotOverflows)] do
     for (name, ⟨_, e⟩) in list do
       match scriptOf slots e with
       | .ok (_, script) =>

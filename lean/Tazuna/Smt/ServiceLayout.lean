@@ -25,15 +25,18 @@ def _root_.Tazuna.Ir.Expr.siteTys {Γ : List Ty} {t : Ty} (D : Defs G) (e : Expr
   (Expr.sites D e).flatMap (fun s => s.1 ++ Tazuna.Smt.Expr.tys s.2.2.body) ++
     (Expr.effectSites D e).flatMap (fun s => s.1 ++ Tazuna.Smt.Expr.tys s.2.2.2.body)
 
-/-- The type of every node of every definition, but of a model's definition (`Ty.ofModel`) only its kept functions'. -/
+/-- The type of every node of every definition, but of a model's or a scenario's definition (`Ty.outsideSteps`) only
+its kept functions'. -/
 def _root_.Tazuna.Ir.Defs.tys : {G : List Ty} → Defs G → List Ty
   | [], .nil => []
-  | _ :: _, .snoc defs t body => defs.tys ++ if t.ofModel then Expr.siteTys defs body else Tazuna.Smt.Expr.tys body
+  | _ :: _, .snoc defs t body =>
+    defs.tys ++ if t.outsideSteps then Expr.siteTys defs body else Tazuna.Smt.Expr.tys body
 
-/-- The type and length of every list literal of every definition but a model's. -/
+/-- The type and length of every list literal of every definition but a model's or a scenario's, so neither changes
+a service's slots. -/
 def _root_.Tazuna.Ir.Defs.lits : {G : List Ty} → Defs G → List (Ty × Nat)
   | [], .nil => []
-  | _ :: _, .snoc defs t body => defs.lits ++ if t.ofModel then [] else Tazuna.Smt.Expr.lits body
+  | _ :: _, .snoc defs t body => defs.lits ++ if t.outsideSteps then [] else Tazuna.Smt.Expr.lits body
 
 end
 
@@ -121,24 +124,58 @@ def useTys (v : ServiceV) (K : Layout) : List Ty :=
       | .command _ _ _ _ j a => [Ty.nil, Ty.result Ty.nil j, .tuple a.Γ]
       | .query _ _ _ _ _ a => [.tuple a.Γ]
 
-/-- The slots of a type before `listSlots` adds its literals': its bound's, and for a machine's instance table at
-least its instances bag's (`items`, or a longer literal of the keys), as it holds an instance per key of the bag; a
-records table of the same type shares its datatype. -/
+mutual
+/-- The lists, bags and tables a value of the type can hold, the type itself first. -/
+def Ty.collections : Ty → List Ty
+  | .list a => .list a :: Ty.collections a
+  | .bag a => .bag a :: Ty.collections a
+  | .table k w => .table k w :: Ty.collections k ++ Ty.collections w
+  | .tuple ts => Ty.collectionsOf ts
+  | .adt _ _ vs => Ty.collectionsOfAlts vs
+  | _ => []
+def Ty.collectionsOf : List Ty → List Ty
+  | [] => []
+  | t :: ts => Ty.collections t ++ Ty.collectionsOf ts
+def Ty.collectionsOfAlts : List (List Ty) → List Ty
+  | [] => []
+  | ts :: vs => Ty.collectionsOf ts ++ Ty.collectionsOfAlts vs
+end
+
+/-- The types of the values a step takes from outside or keeps: the records, the caller, each command's and query's
+input, each answer and subscribed event, and each machine's key and state. A list of a type none of them holds is
+built only by literals, so its longest literal bounds it. -/
+def heldTys (v : ServiceV) : List Ty :=
+  v.records :: v.caller :: v.commands.map (·.input) ++ v.queries.map (·.input) ++
+    (shapes v).map (fun sh => answerTy sh.output sh.rejection) ++ v.subscribes.map (·.event) ++
+    v.machines.flatMap fun m => [m.key, m.state]
+
+/-- Whether a value the service takes from outside or keeps can hold a collection of the type. -/
+def _root_.Tazuna.Ir.ServiceV.holds (v : ServiceV) (t : Ty) : Bool :=
+  (Ty.collectionsOf (heldTys v)).any fun u => (Ty.same u t).isSome
+
+/-- The slots of a type before `listSlots` adds its literals': its bound's; a list a held value can hold (`heldTys`)
+`items`; and for a machine's instance table at least its instances bag's (`items`, or a longer literal of the keys),
+as it holds an instance per key of the bag; a records table of the same type shares its datatype. -/
 def stepSlots (v : ServiceV) (b : BoundsV v.records) (lits : List (Ty × Nat)) : Ty → Nat
   | .table k w => if v.machines.any (fun m => (Ty.same m.table (.table k w)).isSome) then
       max (boundSlots b (.table k w)) (max b.itemsNat (longestLit lits (.bag k)))
     else boundSlots b (.table k w)
+  | .list a => if v.holds (.list a) then b.itemsNat else 0
   | t => boundSlots b t
 
 /-- The bound of the spec a type's `count` slots come from, as a line names it: `longest literal` where the bounds
-alone give fewer, `creates` where a create bounds the table and gives the slots, else `others_at_most`. -/
+alone give fewer or for a list no held value holds, `creates` where a create bounds the table and gives the slots,
+else `others_at_most`. -/
 def stepBound (v : ServiceV) (b : BoundsV v.records) (count : Nat) (t : Ty) : String :=
   let instances := v.machines.any (fun m => (Ty.same m.table t).isSome)
-  let bounded := if instances then max (boundSlots b t) b.itemsNat else boundSlots b t
+  let bounded := stepSlots v b [] t
   let created := match t with
     | .table k w => b.creates.any (·.bounds (.table k w))
     | _ => false
-  if bounded < count then "longest literal"
+  let literal := match t with
+    | .list _ => !v.holds t
+    | _ => false
+  if bounded < count || literal then "longest literal"
   else if created && !(instances && boundSlots b t < b.itemsNat) then "creates" else "others_at_most"
 
 /-- The layout of the service's scripts within the bounds `b`, from the program it came from: the datatypes of the
@@ -269,9 +306,10 @@ theorem count_of_slotted {S : Ty → Nat} {K L : Layout} (h : Slotted S K L) {t 
   exact h.1 _ (List.fst_mem_of_mem_zipIdx (List.mem_of_find?_eq_some hfind))
 
 theorem stepSlots_plain (v : ServiceV) (b : BoundsV v.records) (lits : List (Ty × Nat)) {t : Ty}
-    (ht : ∀ k w, t ≠ .table k w) : stepSlots v b lits t = boundSlots b t := by
+    (ht : ∀ k w, t ≠ .table k w) (hl : ∀ a, t ≠ .list a) : stepSlots v b lits t = boundSlots b t := by
   cases t with
   | table k w => exact absurd rfl (ht k w)
+  | list a => exact absurd rfl (hl a)
   | _ => rfl
 
 /-- A collection type the service's layout holds gets the slots of `listSlots`: its bound's (`stepSlots`), and at
@@ -286,7 +324,7 @@ theorem ofService_count {G : List Ty} (defs : Defs G) (v : ServiceV) (b : Bounds
     | bag u => exact absurd rfl (hb u)
     | list u => exact absurd rfl (hl u)
     | table k w => exact absurd rfl (ht k w)
-    | _ => simp [Layout.effectSlots, listSlots, longestLit, Ty.itemList, stepSlots_plain v b defs.lits ht, boundSlots]
+    | _ => simp [Layout.effectSlots, listSlots, longestLit, Ty.itemList, stepSlots_plain v b defs.lits ht hl, boundSlots]
   exact count_of_slotted (slotted_addTys hS (And.intro (fun p hp => nomatch hp) ⟨rfl, rfl⟩) _) hf
 
 theorem stepSlots_table_ge (v : ServiceV) (b : BoundsV v.records) (lits : List (Ty × Nat)) (k w : Ty) :

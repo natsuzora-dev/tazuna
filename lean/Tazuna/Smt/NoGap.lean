@@ -1596,7 +1596,7 @@ theorem Defs.encode_sound (hC : Covers L P ds) : {G : List Ty} → (defs : Defs 
   | _ :: _, .snoc defs u0 body, ht, _, _, .here, hs, hh, hw => by
     simp only [Defs.usesAt, Defs.uses, Var.idx, List.getD_cons_zero, Expr.usesWith, sitesC, handlesC, sendsC] at hs hh hw
     have htd : ∀ u ∈ defs.tys, Avail L u := fun u hu => ht u (by simp [Defs.tys, hu])
-    rw [show Var.here.enc (Defs.encode L (defs.snoc u0 body)) = (if u0.ofModel = true then
+    rw [show Var.here.enc (Defs.encode L (defs.snoc u0 body)) = (if u0.outsideSteps = true then
         .error (.limit (.unsortable u0)) else Smt.encode L (defs.encode L) body ()) from rfl]
     split
     · rfl
@@ -2410,7 +2410,7 @@ theorem siteOk_of : {G : List Ty} → (defs : Defs G) → DefsOk L P ds H defs �
         obtain ⟨hΓ, hb, -⟩ := Expr.inside defs body s h
         intro u hu
         apply ht u
-        cases hm : u0.ofModel
+        cases hm : u0.outsideSteps
         · rcases List.mem_append.1 hu with hu | hu
           · simp [Defs.tys, hm, hΓ u hu]
           · simp [Defs.tys, hm, hb u hu]
@@ -2445,7 +2445,7 @@ theorem effectSiteOk_of : {G : List Ty} → (defs : Defs G) → DefsOk L P ds H 
         obtain ⟨hΓ, hb, -⟩ := Expr.insideE defs body s h
         intro u hu
         apply ht u
-        cases hm : u0.ofModel
+        cases hm : u0.outsideSteps
         · rcases List.mem_append.1 hu with hu | hu
           · simp [Defs.tys, hm, hΓ u hu]
           · simp [Defs.tys, hm, hb u hu]

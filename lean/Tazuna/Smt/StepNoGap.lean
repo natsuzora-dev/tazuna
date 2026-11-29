@@ -978,7 +978,7 @@ theorem machineGot_ofService {m : MachineV v.records v.event} (hm : m ∈ v.mach
     have hany' : v.machines.any (fun m' => (Ty.same m'.table (.table m.key m.state)).isSome) = true := hany
     simp only [stepSlots, hany', ↓reduceIte]; exact Nat.le_max_right _ _
   simp only [Layout.effectSlots, listSlots, MachineV.table, stepSlots_plain v bnd c.program.defs.lits (t := .bag m.key)
-    (by simp), boundSlots]
+    (by simp) (by simp), boundSlots]
   exact Nat.le_trans hge (Nat.le_max_left _ _)
 
 end

@@ -310,7 +310,7 @@ def sig : Prim → PrimSig :=
       ret := .dsl .model [] }
   | .scope =>
     { name := "scope",
-      doc := "How far prove, explore and search look in `service`: records per table (`creates`); items per bag and per table no create bounds (`others_at_most`), which covers bags in records and values, tables in values, each machine's table of instances and the pending requests; and inputs per run that search unrolls (`steps`, at least 1). The rest is `explore`'s, which stops after `explore_depth` inputs or once it keeps `explore_states` states, and moves the clock by each of the durations `waits` and to each deadline a state holds and the millisecond after it, naming no timer or each timer due then, and tries the values of `values` for an input kind's Int, String and Date fields. prove and search name each bag and table type a bound gave slots, a machine's table by the machine.",
+      doc := "How far prove, explore and search look in `service`: records per table (`creates`); items per bag and per table no create bounds (`others_at_most`), which covers bags in records and values, tables in values, each machine's table of instances, the pending requests, and lists in records, inputs, answers and events; and inputs per run that search unrolls (`steps`, at least 1). The rest is `explore`'s, which stops after `explore_depth` inputs or once it keeps `explore_states` states, and moves the clock by each of the durations `waits` and to each deadline a state holds and the millisecond after it, naming no timer or each timer due then, and tries the values of `values` for an input kind's Int, String and Date fields. prove and search name each bag and table type a bound gave slots, a machine's table by the machine.",
       tvars := ["records"], dataArgs := true,
       params := [l "service" (.dsl .service []), l "creates" (.list (.dsl .create [a])), l "others_at_most" .int,
         l "steps" .int, l "explore_depth" .int, l "explore_states" .int, l "waits" (.list .int),
@@ -439,6 +439,12 @@ def module : Prim → String
     "tazuna/duration"
   | .instantAdd | .instantDiff | .instantIsBefore | .instantIsAfter => "tazuna/instant"
   | _ => "tazuna"
+
+/-- Whether the built-in builds a scenario, one of its steps or a step's sender, which only `test` runs. -/
+def scenarioPart : Prim → Bool
+  | .scenario | .stepCommand | .stepQuery | .stepWait | .stepTimer | .stepAnswerCommand | .stepAnswerQuery
+  | .stepEvent | .stepCommandThen | .fromMachine | .fromReaction => true
+  | _ => false
 
 /-- The global name, such as `tazuna/bag.filter`. -/
 def global (p : Prim) : String := p.module ++ "." ++ p.sig.name

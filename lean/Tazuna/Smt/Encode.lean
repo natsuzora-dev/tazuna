@@ -1143,10 +1143,10 @@ end
 /-- Each global's code, from the ones before it. -/
 def _root_.Tazuna.Ir.Defs.encode (L : Layout) : {G : List Ty} → Defs G → Encs G
   | [], .nil => ()
-  -- A model's value has no sort, and no service's function reads one.
+  -- A model's value or a scenario has no sort, and no service's step reads one.
   | _ :: _, .snoc defs t body =>
     let gs := defs.encode L
-    (if t.ofModel then .error (.limit (.unsortable t)) else Smt.encode L gs body (), gs)
+    (if t.outsideSteps then .error (.limit (.unsortable t)) else Smt.encode L gs body (), gs)
 
 /-! Layouts for scripts: the datatypes an expression meets, each after the datatypes its fields use. -/
 
@@ -1271,15 +1271,20 @@ end
 section
 variable {G : List Ty}
 
+/-- Whether the expression is a built-in that builds a scenario or one of its steps, which no step of a service runs. -/
+def _root_.Tazuna.Ir.Expr.scenarioPrim {Γ : List Ty} {t : Ty} : Expr G Γ t → Bool
+  | .prim p _ _ => p.scenarioPart
+  | _ => false
+
 mutual
-/-- The type and length of every list literal of an expression. A list type's longest literal is its slot count;
-a list from an input can be longer, so a verdict's bounds name it. -/
+/-- The type and length of every list literal of an expression but a scenario's, which no step runs. A list type's
+longest literal is its slot count; a list from an input can be longer, so a verdict's bounds name it. -/
 def Expr.lits {Γ : List Ty} {t : Ty} : Expr G Γ t → List (Ty × Nat)
   | .list items => (t, Items.len items) :: Items.lits items
   | .ctor _ es | .tuple es => Exprs.lits es
   | .field _ _ _ e | .index e _ | .lam e | .not e | .neg e => Expr.lits e
   | .update e p => Expr.lits e ++ Patch.lits p
-  | .call f args => Expr.lits f ++ Exprs.lits args
+  | .call f args => if f.scenarioPrim then [] else Expr.lits f ++ Exprs.lits args
   | .let_ e body | .bin _ e body => Expr.lits e ++ Expr.lits body
   | .case e cs _ => Expr.lits e ++ Clauses.lits cs
   | .close _ env _ _ body | .closeEffect _ env _ _ body => Exprs.lits env ++ Expr.lits body
@@ -1320,9 +1325,7 @@ def longestLit (lits : List (Ty × Nat)) (t : Ty) : Nat := match Ty.itemList t w
   | none => 0
 
 /-- The slot count of each type: every collection at least the longest literal that writes its items, so a value the
-spec writes fits, and a bag or table at least `base`, its bound. A list has no bound. -/
-def listSlots (base : Ty → Nat) (lits : List (Ty × Nat)) : Ty → Nat
-  | .list t => longestLit lits (.list t)
-  | t => max (base t) (longestLit lits t)
+spec writes fits, and at least `base`, its bound. -/
+def listSlots (base : Ty → Nat) (lits : List (Ty × Nat)) (t : Ty) : Nat := max (base t) (longestLit lits t)
 
 end Tazuna.Smt

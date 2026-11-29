@@ -309,6 +309,17 @@ def Ty.ofModel : Ty → Bool
   | .dsl k _ => k == .model || k == .scope || k == .values || k == .leaves
   | _ => false
 
+/-- Whether a definition of the type builds a scenario, its steps or a step's sender, or is a function that returns
+one: only `test` reads them, so the layout of a service's scripts leaves them out. -/
+def Ty.ofScenario : Ty → Bool
+  | .fn _ r | .list r => r.ofScenario
+  | .dsl k _ => k == .scenario || k == .step || k == .sender
+  | _ => false
+
+/-- Whether a definition of the type builds a model's values or a scenario, which no step of a service runs: the
+layout and the encoder leave it out. -/
+def Ty.outsideSteps (t : Ty) : Bool := t.ofModel || t.ofScenario
+
 mutual
 /-- Whether a type is data: it holds no structure value, so it means the same at every level. -/
 def Ty.isData : Ty → Bool
