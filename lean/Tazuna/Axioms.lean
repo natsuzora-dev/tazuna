@@ -171,6 +171,11 @@ elab "#check_tazuna_reach" : command => do
     -- No unsat answer is free and none is out of reach: `Unsat` asks that the sorts hold values, and the sorts of every
     -- question an encoder builds in a layout whose datatypes have sorts (as `Layout.ofParts`'s, `sorted_ofParts`) do:
     -- an input kind's step and bound questions, a commute target's, a response's and a search's cubes.
+    -- What prove and search send is the text of the scripts `Unsat` names: a question's context is written once
+    -- and its assertions after it (`Script.sentPrefix`), and writing a prefix then goals writes the whole script
+    -- (`extend_append`); names and strings are coded with the prefix's caches as the whole script's would be.
+    ``Tazuna.Smt.TypedScript.exact_text, ``Tazuna.Smt.TypedScript.abs_text, ``Tazuna.Smt.whole_exact_text,
+    ``Tazuna.Smt.whole_abs_text,
     ``Tazuna.Smt.questions_sorts, ``Tazuna.Smt.commute_sorts, ``Tazuna.Smt.resp_sorts, ``Tazuna.Smt.cube_sorts,
     -- Every model a question family's report reads decodes: a model of the family's context whose variables hold values
     -- of their sorts decodes to the state, input or effects the report shows, so prove's "does not decode" lines are

@@ -327,13 +327,13 @@ at most `d`) at depth `d` for the target `g`: it has no model, as an unsat answe
 question (`stepAsk`) whether its step breaks `g` (`breakT`), or any target a fault breaks (`breakAnyT`), is unsat, or
 `breakT` is false by its terms; or it splits on the step before its fixed ones, into one cube per pick. -/
 inductive BreakCover (senv : StepEnv L (shapes v)) (g : FaultTarget) (d : Nat) : List Nat → Prop
-  | leaf {ps : List Nat} {k : Nat} {Bj Bd B : UnrollBase v senv.nT} {S0 : SymState v} {ls : List String} :
+  | leaf {ps : List Nat} {k : Nat} {Bj Bd B : UnrollBase v senv.nT} {S0 : SymState v} :
     ps.length ≤ d → ps.getLast? = some k →
     unrollBase L T P v senv (List.replicate (d - ps.length) none) = .ok Bj →
     unrollBase L T P v senv (List.replicate d none) = .ok Bd → initState L v = some S0 →
     extendBase L T P v senv S0 Bj (ps.dropLast.map some) = .ok B → B.refused = [] →
     (breakAfter L T P v senv S0 B k g).2.2.2 = [] →
-    Unsat L (cubeAsk Bj Bd ls (breakGoal Bj B (breakAfter L T P v senv S0 B k g).2.1)) ∨
+    Unsat L (cubeAsk Bj Bd (breakGoal Bj B (breakAfter L T P v senv S0 B k g).2.1)) ∨
       (breakGoal Bj B (breakAfter L T P v senv S0 B k g).2.1).falsy = true →
     BreakCover senv g d ps
   | deadLast {ps : List Nat} {k : Nat} :
@@ -395,7 +395,7 @@ theorem noModel_breaks (chk : Checked P E T v) (senv : StepEnv L (shapes v)) (hL
     h [] hc (by simp; omega)
   intro ps hcov
   induction hcov with
-  | @leaf ps k Bj Bd B S0 ls hp hk hBj hBd hS0 hB hnr hnr' hun =>
+  | @leaf ps k Bj Bd B S0 hp hk hBj hBd hS0 hB hnr hnr' hun =>
     intro hx
     have hne : ps ≠ [] := by rintro rfl; cases hk
     have hp1 : 1 ≤ ps.length := List.length_pos_iff.2 hne
@@ -500,16 +500,15 @@ theorem noModel_breaks (chk : Checked P E T v) (senv : StepEnv L (shapes v)) (hL
       simp only at this
       rw [← this]; simp
     rcases hun with hun | hfal
-    · obtain ⟨a, ha, hna⟩ := hun.noModel_at (tys := Bd.tys) (by simp [cubeAsk])
+    · obtain ⟨a, ha, hna⟩ := hun.noModel_at (tys := Bd.tys) (by simp [cubeAsk, cubePrefix])
         (unrollBase_dts L T P v senv hBd) (unrollBase_vars L T P v senv hBd) M hM hS
-      refine hna ((?_ : ∀ a ∈ Bj.asserts ++ [litsFact ls, breakGoal Bj ⟨dts, tys, vars, asserts, steps, refused⟩
+      refine hna ((?_ : ∀ a ∈ Bj.asserts ++ [breakGoal Bj ⟨dts, tys, vars, asserts, steps, refused⟩
         (breakOne L T P v senv ((steps.getLast?.map (·.after)).getD S0') (steps.flatMap (·.shows)) ys.length
-          tys.length (some k) g).2.1], Holds M a) a (by simpa [cubeAsk, TypedScript.script] using ha))
+          tys.length (some k) g).2.1], Holds M a) a (by simpa [cubeAsk, cubePrefix, TypedScript.script] using ha))
       intro a ha
       simp only [List.mem_append, List.mem_cons, List.not_mem_nil, or_false] at ha
-      rcases ha with ha | rfl | rfl
+      rcases ha with ha | rfl
       · exact hA a (hBa ▸ List.mem_append_left _ ha)
-      · simp [litsFact, Holds, Term.denote, Val.toBool, tt]
       · exact hgoal
     · exact Term.not_holds_of_falsy _ hfal hgoal
   | @deadLast ps k hk he hinit h0 hasks =>

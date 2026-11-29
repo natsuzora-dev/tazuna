@@ -53,20 +53,20 @@ theorem Term.not_holds_of_falsy {M : Model} : (t : Term) → t.falsy = true → 
     · exact Term.not_holds_of_falsy a h.1
     · exact Term.not_holds_of_falsy b h.2
 
-/-- An assertion that always holds and names the literals `ls`, so a prefix shared by cubes holds every literal their
-goals may read, as the abstract variant of a prefix needs (`Solver.askGoal`). -/
-def litsFact (ls : List String) : Term := .or tt (allT (ls.map fun l => .eq (.str l) (.str l)))
-
 /-- What a cube asks after the run of its unfixed steps `Bj`: the assertions of its fixed steps, which `B` adds to
 `Bj` (`extendBase`), and the goal. -/
 def cubeGoal {v : ServiceV} {n : Nat} (Bj B : UnrollBase v n) (goal : Term) : Term :=
   andT (allT (B.asserts.drop Bj.asserts.length)) goal
 
-/-- A cube's question: the depth's declarations (`Bd`, the whole depth's run, whose constants are the cube's), the
-run of the unfixed steps `Bj` and the literals' fact as the prefix shared by every cube and target on those steps,
-then the cube's goal `q` (`cubeGoal`). -/
-def cubeAsk {v : ServiceV} {n : Nat} (Bj Bd : UnrollBase v n) (ls : List String) (q : Term) : TypedScript :=
-  ⟨Bd.datatypes, Bd.tys, Bd.vars, [], Bj.asserts ++ [litsFact ls, q]⟩
+/-- What every cube and target on the run of the unfixed steps `Bj` shares: the depth's declarations (`Bd`, the whole
+depth's run, whose constants are the cube's) and that run as the context, written once (`Script.sentPrefix`). -/
+def cubePrefix {v : ServiceV} {n : Nat} (Bj Bd : UnrollBase v n) : TypedScript :=
+  ⟨Bd.datatypes, Bd.tys, Bd.vars, Bj.asserts, []⟩
+
+/-- A cube's question: its prefix (`cubePrefix`), then the cube's goal `q` (`cubeGoal`). search sends it as the
+prefix's text and then the goal's (`TypedScript.exact_text`). -/
+def cubeAsk {v : ServiceV} {n : Nat} (Bj Bd : UnrollBase v n) (q : Term) : TypedScript :=
+  { cubePrefix Bj Bd with asserts := [q] }
 
 /-- The values a step's selector tells apart: every input's pick is below it. -/
 def pickCount (v : ServiceV) : Nat := v.commands.length + v.queries.length + 1 + v.subscribes.length + 1 + v.machines.length
@@ -258,11 +258,11 @@ that any kind its last step takes shows the target (`mayShow`), or prove's dead-
 kind of its last step's pick is unsat; or it splits on the step before its fixed ones, into
 one cube per pick. -/
 inductive CubesCover (senv : StepEnv L (shapes v)) (rules : RuleNames) (g : GenTarget) (d : Nat) : List Nat → Prop
-  | leaf {ps : List Nat} {Bj Bd B : UnrollBase v senv.nT} {S0 : SymState v} {ls : List String} :
+  | leaf {ps : List Nat} {Bj Bd B : UnrollBase v senv.nT} {S0 : SymState v} :
     ps.length ≤ d → unrollBase L T P v senv (List.replicate (d - ps.length) none) = .ok Bj →
     unrollBase L T P v senv (List.replicate d none) = .ok Bd → initState L v = some S0 →
     extendBase L T P v senv S0 Bj (ps.map some) = .ok B → B.refused = [] →
-    Unsat L (cubeAsk Bj Bd ls (cubeGoal Bj B (genGoal L T rules g B.steps))) ∨
+    Unsat L (cubeAsk Bj Bd (cubeGoal Bj B (genGoal L T rules g B.steps))) ∨
       (cubeGoal Bj B (genGoal L T rules g B.steps)).falsy = true →
     CubesCover senv rules g d ps
   | ruledOut {ps : List Nat} {Bj B : UnrollBase v senv.nT} {S0 : SymState v} :
@@ -314,7 +314,7 @@ theorem noModel_cubes (chk : Checked P E T v) (senv : StepEnv L (shapes v)) (hL 
     h [] hc (by simp; omega)
   intro ps hcov
   induction hcov with
-  | @leaf ps Bj Bd B S0 ls hp hBj hBd hS0 hB hnr hno =>
+  | @leaf ps Bj Bd B S0 hp hBj hBd hS0 hB hnr hno =>
     intro hx
     have hBc : unrollBase L T P v senv (cubeFilters d ps) = .ok B := extendBase_ok hBj hS0 hB
     refine generate_unreached chk senv hL hBc hnr (fun M hM hS => ?_) (picksFit_cube hxl hx) hin has
@@ -325,12 +325,12 @@ theorem noModel_cubes (chk : Checked P E T v) (senv : StepEnv L (shapes v)) (hL 
       obtain ⟨_, -, hB⟩ := bind_ok.1 hB
       cases pure_ok.1 hB
       simp
-    have hall : ¬ ∀ a ∈ Bj.asserts ++ [litsFact ls, cubeGoal Bj B (genGoal L T rules g B.steps)], Holds M a := by
+    have hall : ¬ ∀ a ∈ Bj.asserts ++ [cubeGoal Bj B (genGoal L T rules g B.steps)], Holds M a := by
       rcases hno with hun | hf
       · intro hh
-        obtain ⟨a, ha, hna⟩ := hun.noModel_at (tys := B.tys) (by simp [cubeAsk, htys])
+        obtain ⟨a, ha, hna⟩ := hun.noModel_at (tys := B.tys) (by simp [cubeAsk, cubePrefix, htys])
           (unrollBase_dts L T P v senv hBd) (unrollBase_vars L T P v senv hBd) M hM hS
-        exact hna (hh a (by simpa [cubeAsk, TypedScript.script] using ha))
+        exact hna (hh a (by simpa [cubeAsk, cubePrefix, TypedScript.script] using ha))
       · intro hh
         exact Term.not_holds_of_falsy _ hf (hh _ (by simp))
     refine Classical.byContradiction fun hne => hall fun a ha => ?_
@@ -338,9 +338,8 @@ theorem noModel_cubes (chk : Checked P E T v) (senv : StepEnv L (shapes v)) (hL 
       fun a ha => Classical.byContradiction fun hna => hne ⟨a, ha, hna⟩
     rw [UnrollBase.holds_withGoal] at hA
     simp only [List.mem_append, List.mem_cons, List.not_mem_nil, or_false] at ha
-    rcases ha with ha | rfl | rfl
+    rcases ha with ha | rfl
     · exact hA.1 a (hBa ▸ List.mem_append_left _ ha)
-    · simp [litsFact, Holds, Term.denote, Val.toBool, tt]
     · rw [cubeGoal, holds_andT, holds_allT]
       exact ⟨fun c hc => hA.1 c (hBa ▸ List.mem_append_right _ hc), hA.2⟩
   | @ruledOut ps Bj B S0 hp hBj hS0 hB hnr hrule =>

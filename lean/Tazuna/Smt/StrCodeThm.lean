@@ -670,16 +670,16 @@ theorem litVar_some {lits : List String} {base : Nat} {x : String} {i : Nat} (h 
   refine ⟨Nat.le_add_right _ _, ?_⟩
   rw [Nat.add_sub_cancel_left, List.getElem?_eq_getElem hl, hx]
 
-theorem Script.abs_some {s s' : Script} (h : s.abs = some s') :
-    ∃ ps, (Term.scodesC s.datatypes s.vars (litVar s.lits s.vars.length) s.asserts {}).1 = some ps ∧
+theorem Script.absWith_some {lits : List String} {s s' : Script} (h : s.absWith lits = some s') :
+    ∃ ps, (Term.scodesC s.datatypes s.vars (litVar lits s.vars.length) s.asserts {}).1 = some ps ∧
       (ps.all fun x => x.2 == Srt.bool) = true ∧
-      s' = ⟨s.datatypes.map Datatype.code, s.vars.map Srt.code ++ s.lits.map (fun _ => Srt.int), [2, 1],
-        ps.map (·.1) ++ litOrder s.lits s.vars.length, List.range (s.vars.length + s.lits.length)⟩ := by
-  unfold Script.abs at h
+      s' = ⟨s.datatypes.map Datatype.code, s.vars.map Srt.code ++ lits.map (fun _ => Srt.int), [2, 1],
+        ps.map (·.1) ++ litOrder lits s.vars.length, List.range (s.vars.length + lits.length)⟩ := by
+  unfold Script.absWith at h
   simp only [guard] at h
   by_cases h1 : s.funs.isEmpty = true
-  · by_cases h2 : s.hasStrings s.lits = true
-    · cases hps : (Term.scodesC s.datatypes s.vars (litVar s.lits s.vars.length) s.asserts {}).1 with
+  · by_cases h2 : s.hasStrings lits = true
+    · cases hps : (Term.scodesC s.datatypes s.vars (litVar lits s.vars.length) s.asserts {}).1 with
       | none => simp [h1, h2, hps] at h
       | some ps =>
         by_cases h3 : (ps.all fun x => x.2 == Srt.bool) = true
@@ -696,15 +696,14 @@ def litAtOf (lits : List String) (base n : Nat) : Option String := if base ≤ n
 declarations (`WellSorted`), every assertion of its abstract variant holds in one for the variant's, whose declared
 variables hold the model's values with strings as codes, by one coding `c` and the script's sorts, and whose literals'
 variables hold Ints. -/
-theorem abs_model {s s' : Script} (h : s.abs = some s') (M : Model) (hM : ∀ a ∈ s.asserts, (a.denote M).toBool = true)
+theorem abs_model {lits : List String} {s s' : Script} (h : s.absWith lits = some s') (M : Model) (hM : ∀ a ∈ s.asserts, (a.denote M).toBool = true)
     (hS : WellSorted s.datatypes s.vars M) :
     ∃ (M' : Model) (c : String → Int),
       (∀ n σ, s.vars[n]? = some σ → M'.vars n = scodeV s.datatypes c σ (M.vars n)) ∧
       (∀ n, s.vars.length ≤ n → ∃ i, M'.vars n = .int i) ∧
       WellSorted s'.datatypes s'.vars M' ∧ ∀ a ∈ s'.asserts, (a.denote M').toBool = true := by
-  obtain ⟨ps, hps, hall, rfl⟩ := Script.abs_some h
+  obtain ⟨ps, hps, hall, rfl⟩ := Script.absWith_some h
   rw [(Term.scodesC_ok s.asserts {} SCodeCache.ok_empty).1] at hps
-  let lits := s.lits
   let base := s.vars.length
   let S := "" :: lits ++ Term.sltStrss M s.asserts
   let litAt := litAtOf lits base

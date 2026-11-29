@@ -3403,7 +3403,7 @@ def tickClockCheck (solver : Solver) : IO Bool := do
 copies of the level below: what an encoder does when it shares a term at each use instead of where it is built.
 Comparing the two copies as trees takes time exponential in depth. Its script has one definition per level, and it
 holds a string and declares the id datatype, so what the solver reads codes names and strings in it (`Script.sent`,
-`Script.abs`). -/
+`Script.absWith`). -/
 def reshared (depth : Nat) : Script :=
   let level (p : Term × Term) : Term × Term := ((Term.and p.1 p.2).share, (Term.and p.2 p.1).share)
   let base := Term.eq (.var 0) (.str "a")
@@ -3416,9 +3416,10 @@ depth). On a timeout the process exits at once: the work still runs and might no
 def reshareCheck (depth : Nat) : IO Bool := do
   let task := Task.spawn (prio := .dedicated) fun _ =>
     let s := reshared depth
-    (match s.shared with
-      | some (_, ds) => ds.length
-      | none => 0, ((s.sent (some 0)).abs.isSome, (s.sent none).abs.isSome))
+    (match s.written [] with
+      | some p => p.defs.entries.size
+      | none => 0, ((s.sent (some 0)).absWith (s.sent (some 0)).lits |>.isSome,
+        (s.sent none).absWith (s.sent none).lits |>.isSome))
   let start ← IO.monoMsNow
   while !(← IO.hasFinished task) && (← IO.monoMsNow) - start < 1000 do IO.sleep 10
   unless ← IO.hasFinished task do

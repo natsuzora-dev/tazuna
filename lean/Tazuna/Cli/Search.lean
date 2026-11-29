@@ -16,9 +16,10 @@ def cubeChunk : Nat := 4
 
 /-- One depth's unrolled run as every goal at that depth shares it: its base, merged into one object per equal subterm
 (`shareCommon`, the identity on values) so a goal built from its steps finds its shared terms among the assertions'
-at once, with the merging's state, which merges a cube's goal into the same objects, the input kinds it refused with their refusals (no gap, by `unrollBase_ofService`), and for each smaller
-number `j` of steps the prefix its cubes with `j` unfixed steps are asked with (`cubeAsk`: the run of `j` steps, this
-depth's declarations and literals), printed once when a cube first needs it. -/
+at once, with the merging's state, which merges a cube's goal into the same objects, the input kinds it refused with
+their refusals (no gap, by `unrollBase_ofService`), and for each smaller number `j` of steps the prefix its cubes with
+`j` unfixed steps are asked with (`cubePrefix`: the run of `j` steps and this depth's declarations, with this depth's
+literals for the abstract variant), written once when a cube first needs it. -/
 structure DepthRun (v : ServiceV) (n : Nat) where
   base : UnrollBase v n
   merged : ShareCommon.State Lean.ShareCommon.persistentObjectFactory
@@ -38,11 +39,9 @@ def depthAt (ds : Array (Task (Option (Depth s.v s.senv.nT)))) (d : Nat) : Depth
     let (B, merged) := (ShareCommon.State.mk Lean.ShareCommon.persistentObjectFactory).shareCommon B
     let ls := B.script.lits
     let ids := s.L.ids
-    let shared (Bj : UnrollBase s.v s.senv.nT) : TypedScript :=
-      ⟨B.datatypes, B.tys, B.vars, [], Bj.asserts ++ [litsFact ls]⟩
     let prefixes := (List.range d).toArray.map fun j => Thunk.mk fun _ =>
       match (ds[j]?).bind (·.get) with
-      | some (.ok r) => some ((shared r.base).script.sentPrefix? ids solver.header)
+      | some (.ok r) => some ((cubePrefix r.base B).contextScript.sentPrefix ids solver.header ls)
       | _ => none
     ⟨B, merged, refused, prefixes⟩
 
@@ -148,13 +147,14 @@ def searchDepths {α : Type} (what : String) (ds : Array (Task (Option (Depth s.
           let q := cubeGoal rj.base B g
           if q.falsy then return .ok none
           return .ok (some (ps, B.steps, (rj.merged.shareCommon q).1))
-    -- A cube asked with the prefix of its unfixed steps at this depth; the exact script only once every step is fixed.
+    -- A cube asked with the prefix of its unfixed steps at this depth (`TypedScript.exact_text`: what is sent is
+    -- `cubeAsk`'s text); the exact script only once every step is fixed.
     let ask (cube : List Nat × List (UnrollStep s.v s.senv.nT) × Term) :
         IO (Except (Except String (SearchResult α)) (CubeAnswer α)) := do
       let (ps, steps, q) := cube
       let j := d - ps.length
       let some pre := (rd.prefixes[j]?.map (·.get)).join | return .error (fail s!"depth {d} has no prefix for {j} steps")
-      let some answer ← solver.askGoal cache ids pre q (fallback := j == 0)
+      let some (answer, _) ← solver.askPrefixed cache ids pre [q] (fallback := j == 0)
         | return .error (fail s!"depth {d}: {noText}")
       match answer with
       | .unsat => return .ok .none

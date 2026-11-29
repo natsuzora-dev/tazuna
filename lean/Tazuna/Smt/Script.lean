@@ -1,5 +1,6 @@
 import Tazuna.Smt.Share
 import Tazuna.Smt.Syntax
+import Tazuna.Smt.Sha256
 
 /-! A script is one question to the solver in standard SMT-LIB 2.6: declarations, definitions of its shared terms,
 assertions, a plain `(check-sat)` and, for a sat answer, the values of the variables it asks for. The answer names
@@ -42,20 +43,13 @@ structure Script where
   /-- The variables whose values a sat answer reports. -/
   shows : List Nat := []
 
-/-- The assertions with shared terms as references, and the bodies of the definitions with their sorts, in order.
-`none` when a body has no sort, which the encoding never builds, or when an assertion holds a reference itself: such a
-script is never sent, as `NoModel` records (`refFree`). Lean's runtime first merges equal subterms into one object
-(`shareCommon'`, hash-consing; it is the identity on values), so two equal shared terms are one object and
-`Term.same` answers at once, wherever and however often the encoder built them. -/
-def Script.shared (s : Script) : Option (List Term × List (Term × Srt)) := do
-  let asserts := ShareCommon.shareCommon' s.asserts
-  guard (Term.refFrees asserts)
-  let (asserts, D) := Term.extracts asserts {}
-  let sorts ← D.entries.foldlM (fun acc (_, b) => do pure (acc.push (← b.srt? s.datatypes s.vars acc))) #[]
-  pure (asserts, (D.entries.toList.map (·.2)).zip sorts.toList)
-
 /-- The line defining `s<i>` as the body `b` of the sort `srt`. -/
 def defineLine (i : Nat) (b : Term) (srt : Srt) : String := s!"(define-fun {(Name.def_ i).text} () {srt.text} {b.print})"
+
+/-- The lines defining `s<i>`, `s<i+1>`, ... as the bodies `ds` of their sorts. -/
+def defineLines : Nat → List ((Term × Term) × Srt) → List String
+  | _, [] => []
+  | i, ((_, b), srt) :: ds => defineLine i b srt :: defineLines (i + 1) ds
 
 /-- A script's text in three parts, each a run of whole lines: the header, declarations and definitions; the
 assertions; the check and the values asked for. -/
@@ -69,31 +63,62 @@ def TextParts.text (p : TextParts) : String := p.head ++ p.body ++ p.tail
 /-- Lines as text, each ended by a line break. -/
 def linesText (ls : List String) : String := String.join (ls.map (· ++ "\n"))
 
-/-- The script's text after the solver's header lines, in parts, from its shared assertions and definitions. -/
-def Script.parts (s : Script) (header : List String) (asserts : List Term) (defs : List (Term × Srt)) : TextParts :=
-  { head := linesText (header ++ ["(set-option :produce-models true)", "(set-logic ALL)"] ++
-      s.datatypes.zipIdx.map (fun (d, i) => d.text i) ++
-      s.funs.zipIdx.map (fun (n, f) => s!"(declare-fun {(Name.fn f).text} ({" ".intercalate (List.replicate n "Int")}) Int)") ++
-      s.vars.zipIdx.map (fun (srt, n) => s!"(declare-const {(Name.var n).text} {srt.text})") ++
-      defs.zipIdx.map (fun ((b, srt), i) => defineLine i b srt))
-    body := linesText (asserts.map (fun t => s!"(assert {t.print})"))
-    tail := linesText (["(check-sat)"] ++ (if s.shows.isEmpty then [] else
-      [s!"(get-value ({" ".intercalate (s.shows.map fun n => (Name.var n).text)}))"])) }
+/-- Strings joined so the parts can be read back: each prefixed by its length. -/
+def frame (parts : List String) : String := String.join (parts.map fun p => s!"{p.length}:{p}")
 
-/-- The script's text after the solver's header lines, from its shared assertions and definitions. -/
-def Script.render (s : Script) (header : List String) (asserts : List Term) (defs : List (Term × Srt)) : String :=
-  (s.parts header asserts defs).text
+/-- A script's text written so far, for scripts that add assertions to it: the script, the definitions of its shared
+terms with their sorts, its text in parts, and the SHA-256 of the framed text, the answer cache's key. A script is
+written from its declarations (`Script.start`) by adding its assertions (`ScriptPrefix.extend`), and scripts that
+share their first assertions share the prefix that writes them, so there is one way to write a script's text
+(`extend_append`). The assertions are to be merged into one object per equal subterm first (`shareCommon'`, the
+identity on values), with whatever builds the goals added later, so finding a goal's shared terms among them stops at
+equal objects. -/
+structure ScriptPrefix where
+  script : Script
+  defs : Defs
+  sorts : Array Srt
+  parts : TextParts
+  digest : String
 
-/-- The script's text after the solver's header lines; `none` as `Script.shared`. -/
-def Script.text (s : Script) (header : List String) : Option String := do
-  let (asserts, defs) ← s.shared
-  pure (s.render header asserts defs)
+/-- The script's declarations and the solver's header lines, before any assertion. -/
+def Script.start (s : Script) (header : List String) : ScriptPrefix :=
+  let parts : TextParts :=
+    { head := linesText (header ++ ["(set-option :produce-models true)", "(set-logic ALL)"] ++
+        s.datatypes.zipIdx.map (fun (d, i) => d.text i) ++
+        s.funs.zipIdx.map (fun (n, f) => s!"(declare-fun {(Name.fn f).text} ({" ".intercalate (List.replicate n "Int")}) Int)") ++
+        s.vars.zipIdx.map (fun (srt, n) => s!"(declare-const {(Name.var n).text} {srt.text})"))
+      body := ""
+      tail := linesText (["(check-sat)"] ++ (if s.shows.isEmpty then [] else
+        [s!"(get-value ({" ".intercalate (s.shows.map fun n => (Name.var n).text)}))"])) }
+  ⟨{ s with asserts := [] }, {}, #[], parts, Sha256.hex (frame [parts.head, parts.body, parts.tail]).toUTF8⟩
 
-/-- Whether the printer writes every term of the script as itself: every string lies in the SMT-LIB domain. -/
-def Script.inDomain (s : Script) : Bool :=
-  match s.shared with
-  | some (asserts, defs) => asserts.all Term.inDomain && defs.all (·.1.inDomain)
-  | none => false
+/-- The sorts of the definitions before `e` with the sort of its body. -/
+def pushSort (dts : List Datatype) (vars : List Srt) (acc : Array Srt) (e : Term × Term) : Option (Array Srt) := do
+  pure (acc.push (← e.2.srt? dts vars acc))
+
+/-- The prefix with `goals` as its next assertions: their shared terms not yet defined, defined after the prefix's
+definitions, and the goals asserted after its assertions, with shared terms as references (`Term.extracts`). The
+digest covers the prefix's digest and the two new pieces, so it names the whole text without hashing the prefix's
+again. `none` when a goal holds a reference itself or a definition has no sort, which the encoder never builds: such a
+script is never sent, as `NoModel` records (`refFree`). -/
+def ScriptPrefix.extend (p : ScriptPrefix) (goals : List Term) : Option ScriptPrefix := do
+  guard (Term.refFrees goals)
+  let (gs, D) := Term.extracts goals p.defs
+  let fresh := D.entries.toList.drop p.defs.entries.size
+  let sorts ← fresh.foldlM (pushSort p.script.datatypes p.script.vars) p.sorts
+  let defs := linesText (defineLines p.defs.entries.size (fresh.zip (sorts.toList.drop p.sorts.size)))
+  let asserts := linesText (gs.map fun g => s!"(assert {g.print})")
+  pure ⟨{ p.script with asserts := p.script.asserts ++ goals }, D, sorts,
+    ⟨p.parts.head ++ defs, p.parts.body ++ asserts, p.parts.tail⟩, Sha256.hex (frame [p.digest, defs, asserts]).toUTF8⟩
+
+/-- The script written in full: its declarations extended by its assertions, merged into one object per equal subterm
+first (`shareCommon'`, hash-consing; it is the identity on values), so two equal shared terms are one object and
+`Term.same` answers at once, wherever and however often the encoder built them; none as `ScriptPrefix.extend`. -/
+def Script.written (s : Script) (header : List String) : Option ScriptPrefix :=
+  (s.start header).extend (ShareCommon.shareCommon' s.asserts)
+
+/-- The script's text after the solver's header lines; none as `ScriptPrefix.extend`. -/
+def Script.text (s : Script) (header : List String) : Option String := (s.written header).map (·.parts.text)
 
 inductive Answer where
   /-- Satisfiable, with the value of each variable asked for. -/

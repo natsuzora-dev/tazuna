@@ -1,6 +1,6 @@
 import Tazuna.Smt.StrCode
 
-/-! Confirming a model of the abstract variant (`Script.abs`). The variant's model may be one no strings realize, so
+/-! Confirming a model of the abstract variant (`Script.absWith`). The variant's model may be one no strings realize, so
 the engine never reads it as the script's: it asks the exact script again with that model's values fixed, and reads
 that answer, a model of the exact script, as it reads any. Two fixings, tried in order: every value fixed with each
 code read as a string in the codes' order (strict; ground, so cheap), then only the values that are not strings

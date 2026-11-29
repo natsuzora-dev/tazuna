@@ -2,7 +2,7 @@ import Tazuna.Smt.NameCode
 
 /-! Strings as codes. z3's string theory is slow on most scripts of a realistic spec, though most strings there are
 only compared, or put together for an output nobody constrains. So the solver first reads an abstract variant of each
-script (`Script.abs`): every string is an Int, each literal a variable, the order `str.<` is `<`, and `str.++` and
+script (`Script.absWith`): every string is an Int, each literal a variable, the order `str.<` is `<`, and `str.++` and
 `str.len` are uninterpreted functions (`u0`, `u1`). Literal variables keep the literals' order, so a script that only
 compares strings loses nothing.
 
@@ -201,12 +201,13 @@ def litOrder (lits : List String) (base : Nat) : List Term :=
   (lits.zip (lits.drop 1)).filterMap fun (a, b) =>
     if a < b then do pure (.lt (.var (← litVar lits base a)) (.var (← litVar lits base b))) else none
 
-/-- The script with strings as codes (`Term.scode`), declaring `u0` (`str.++`) and `u1` (`str.len`) and the literals'
-variables after its own, all of which a sat answer shows; none where the script holds no strings, declares functions,
-or an assertion has no variant or is not a Bool. -/
-def Script.abs (s : Script) : Option Script := do
+/-- The script with strings as codes (`Term.scode`), declaring `u0` (`str.++`) and `u1` (`str.len`) and a variable
+for each of the literals `lits` after its own, all of which a sat answer shows; none where the script holds no
+strings, declares functions, or an assertion has no variant (a literal not among `lits` has none) or is not a Bool.
+The literals are data: prove passes the script's own (`Script.lits`), search a depth's, which every cube's goal at
+that depth reads from. -/
+def Script.absWith (lits : List String) (s : Script) : Option Script := do
   guard s.funs.isEmpty
-  let lits := s.lits
   guard (s.hasStrings lits)
   let base := s.vars.length
   let ps ← (Term.scodesC s.datatypes s.vars (litVar lits base) s.asserts {}).1

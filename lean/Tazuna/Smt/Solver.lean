@@ -1,4 +1,4 @@
-import Tazuna.Smt.NameCode
+import Tazuna.Smt.Sent
 import Tazuna.Smt.Confirm
 import Tazuna.Smt.Sha256
 import Std.Sync.Semaphore
@@ -93,9 +93,6 @@ where
     finally
       if let some r := s.running then r.modify (· - 1)
 
-/-- Strings joined so the parts can be read back: each prefixed by its length. -/
-def frame (parts : List String) : String := String.join (parts.map fun p => s!"{p.length}:{p}")
-
 /-- The executable `s.path` names: itself where it has a directory part, else the first one on PATH, as starting the
 process finds it. -/
 def Solver.executable (s : Solver) : IO System.FilePath := do
@@ -122,7 +119,7 @@ def modelOf (vs : List (Nat × Val)) : Model :=
   { vars := fun n => (vs.lookup n).getD default, divZero := fun _ => 0, modZero := fun _ => 0,
     selOther := fun _ _ _ _ => default, defs := fun _ => default, funs := fun _ _ => 0 }
 
-/-- Why a script has no text (`Script.shared`): a shared term without a sort, or an assertion holding a reference.
+/-- Why a script has no text (`ScriptPrefix.extend`): a shared term without a sort, or an assertion holding a reference.
 The encoder builds neither, but no theorem states it, so where it happens it is an engine bug, never a spec's
 undecided line. -/
 def noText : String :=
@@ -135,19 +132,6 @@ def Solver.run (s : Solver) (script : Script) : IO Answer := do
   match ← s.runText text with
   | .ok out => return Answer.parse out
   | .error a => return a
-
-/-- A script's text with the cache key its answer is kept under. A key is the SHA-256 of exactly the parts that print
-the text, so equal keys mean equal texts unless SHA-256 collides: built only here, by `Script.keyed` and
-`ScriptPrefix.ask`. -/
-structure Keyed where
-  private mk ::
-  key : String
-  /-- Printed only when the answer is not kept. -/
-  text : Unit → String
-
-/-- The script keyed by the SHA-256 of its whole text; none as `Script.text`. -/
-def Script.keyed (s : Script) (header : List String) : Option Keyed :=
-  (s.text header).map fun t => ⟨Sha256.hex t.toUTF8, fun _ => t⟩
 
 /-- Runs the keyed script, or reads its answer from the cache directory `dir` under its key, as ccache and Bazel key
 results by a digest of their inputs, so the cache keeps no script. The text holds the solver's header (resource limit,
@@ -193,21 +177,30 @@ def Solver.overApprox (s : Solver) (dir : System.FilePath) (ids : Option Nat) (d
     exact
   | _ => exact
 
-/-- Asks what the solver reads for a script (`Script.sent`, `ids` being the id datatype if the script has one): its
-abstract variant first where it holds strings (`Solver.overApprox`), else the script; each answer read from the cache
-directory `dir` where kept, with the key of the script that gave it (`Solver.overApprox`). An engine bug where a
-script has no text (`noText`). -/
+/-- Asks what the solver reads for the prefix `p`'s script with `goals` added: its abstract variant first where it
+has one (`Solver.overApprox`), else the exact script, each written by `p` (`exact_text`, `abs_text`). Without
+`fallback`, an abstract variant that decides nothing answers unknown instead of asking the exact script: a cube that
+can still split is cheaper split. Each answer read from the cache directory `dir` where kept, with the key of the
+script that gave it, names read back where `ids` is the id datatype (`Answer.uncode`); none where a script has no
+text. -/
+def Solver.askPrefixed (s : Solver) (dir : System.FilePath) (ids : Option Nat) (p : SentPrefix) (goals : List Term)
+    (fallback : Bool := true) : IO (Option (Answer × String)) := do
+  let exact : IO (Option (Answer × String)) := do
+    let some q := p.exactAsk goals | return none
+    return some ((← s.runKeyed dir q).uncode ids, q.key)
+  let some (a, k) := p.absAsk goals | exact
+  let some (q, _, _) := p.sent goals | return none
+  s.overApprox dir ids q.script.datatypes q.script.vars a.lits k (fun fixes => p.fixedAsk goals fixes)
+    (if fallback then exact else pure (some (.unknown "the abstract variant decided nothing", "")))
+
+/-- Asks what the solver reads for a script (`Script.sent`, `ids` being the id datatype if the script has one), as
+the empty prefix with all its assertions (`whole_exact_text`, `whole_abs_text`), its abstract variant naming the
+script's own literals; an engine bug where a script has no text (`noText`). -/
 def Solver.runCached (s : Solver) (dir : System.FilePath) (ids : Option Nat) (script : Script) :
     IO (Except String (Answer × String)) := do
   let e := script.sent ids
-  let exact : IO (Option (Answer × String)) := do
-    let some q := e.keyed s.header | return none
-    return some ((← s.runKeyed dir q).uncode ids, q.key)
-  let fixed (fixes : List Term) : Option Keyed := { e with asserts := e.asserts ++ fixes }.keyed s.header
-  let r ← match e.abs.bind (·.keyed s.header) with
-    | none => exact
-    | some a => s.overApprox dir ids e.datatypes e.vars e.lits a fixed exact
-  return match r with
+  let p := ({ e with asserts := [] } : Script).sentPrefix none s.header e.lits
+  return match ← s.askPrefixed dir ids p e.asserts with
     | some a => .ok a
     | none => .error noText
 
@@ -244,123 +237,6 @@ def Solver.ask (s : Solver) (dir : System.FilePath) (direct : String) (ids : Opt
       IO.FS.writeFile partFile key
       IO.FS.rename partFile entry
     return .ok a
-
-/-- A script's text parts with their shared definitions found, the definitions' sorts and the SHA-256 of the framed
-parts: what scripts that add one goal assertion share (the goals of behavior targets and of a service's responses at
-one depth). The assertions are to be merged into one object per equal subterm first (`shareCommon'`), with whatever
-builds the goals, so finding a goal's shared terms among them stops at equal objects. -/
-structure ScriptPrefix where
-  script : Script
-  defs : Defs
-  sorts : Array Srt
-  parts : TextParts
-  digest : String
-
-/-- The script `s` as the prefix of scripts that add a goal, read once; none as `Script.shared`. -/
-def Script.prefix? (s : Script) (header : List String) : Option ScriptPrefix := do
-  guard (Term.refFrees s.asserts)
-  let (asserts, D) := Term.extracts s.asserts {}
-  let sorts ← D.entries.foldlM (fun acc (_, b) => do pure (acc.push (← b.srt? s.datatypes s.vars acc))) #[]
-  let parts := s.parts header asserts (D.entries.toList.map (·.2) |>.zip sorts.toList)
-  pure ⟨s, D, sorts, parts, Sha256.hex (frame [parts.head, parts.body, parts.tail]).toUTF8⟩
-
-/-- The prefix's script with `goals` as its last assertions, keyed: the text is the prefix's parts with the goals' new
-definitions after the prefix's and their assertions after the prefix's, and the key is the SHA-256 of the prefix's
-digest and those two pieces, so the key covers exactly what prints the text without printing the prefix again. None
-as `Script.shared`. -/
-def ScriptPrefix.askAll (p : ScriptPrefix) (goals : List Term) : Option Keyed := do
-  guard (Term.refFrees goals)
-  let (gs, D) := Term.extracts goals p.defs
-  let fresh := D.entries.toList.drop p.defs.entries.size
-  let sorts ← fresh.foldlM (fun acc (_, b) => do pure (acc.push (← b.srt? p.script.datatypes p.script.vars acc))) p.sorts
-  let defs := linesText ((fresh.zip (sorts.toList.drop p.sorts.size)).zipIdx.map fun (((_, b), srt), i) =>
-    defineLine (p.defs.entries.size + i) b srt)
-  let asserts := linesText (gs.map fun g => s!"(assert {g.print})")
-  pure ⟨Sha256.hex (frame [p.digest, defs, asserts]).toUTF8,
-    fun _ => p.parts.head ++ defs ++ p.parts.body ++ asserts ++ p.parts.tail⟩
-
-/-- The prefix's script with `goal` as its last assertion, keyed (`ScriptPrefix.askAll`). -/
-def ScriptPrefix.ask (p : ScriptPrefix) (goal : Term) : Option Keyed := p.askAll [goal]
-
-/-- The abstract variant (`Script.abs`) of a prefix's script, for scripts that add a goal to it: the variant's
-prefix without the literals' order, which follows the goal as in `Script.abs`, the cache its terms were coded with, so
-a goal's shared terms code to the prefix's objects, and the script's literals and variables. A goal with a literal the
-prefix lacks has no variant here, as the literals' variables would differ. -/
-structure AbsPrefix where
-  pre : ScriptPrefix
-  cache : SCodeCache
-  lits : List String
-  order : List Term
-
-/-- The abstract variant's prefix of `s`, as `Script.abs` builds the variant of `s` with goals added. -/
-def Script.absPrefix? (s : Script) (header : List String) : Option AbsPrefix := do
-  guard s.funs.isEmpty
-  let lits := s.lits
-  guard (s.hasStrings lits)
-  let base := s.vars.length
-  let (ps, cache) := Term.scodesC s.datatypes s.vars (litVar lits base) s.asserts {}
-  let ps ← ps
-  guard (ps.all (·.2 == .bool))
-  let vars := s.vars.map Srt.code ++ lits.map fun _ => Srt.int
-  let pre ← Script.prefix? ⟨s.datatypes.map Datatype.code, vars, [2, 1], ps.map (·.1), List.range (base + lits.length)⟩
-    header
-  pure ⟨pre, cache, lits, litOrder lits base⟩
-
-/-- What the solver reads for scripts that add a goal to one script (`Script.sent`): the prefix with names as codes
-and the cache its terms were coded with, so a goal's shared terms code to the prefix's objects, where the script has
-names as codes; the prefix as it is, read only for a goal that has no codes; and the abstract variant's prefix of
-the prefix the goal is read with, asked first (`Solver.overApprox`). -/
-structure SentPrefix where
-  coded : Option (Nat × ScriptPrefix × CodeCache)
-  exact : Thunk (Option ScriptPrefix)
-  abs : Thunk (Option AbsPrefix)
-
-/-- The prefix of what the solver reads for `s` and goals added to it, `ids` being the id datatype if any. -/
-def Script.sentPrefix? (s : Script) (ids : Option Nat) (header : List String) : SentPrefix :=
-  let coded := ids.bind fun d =>
-    if s.datatypes[d]? == some idDatatype then
-      match Term.codesC d s.asserts {} with
-      | (some asserts, c) =>
-        (Script.prefix? { s with datatypes := s.datatypes.set d codedIdDatatype, asserts } header).map (d, ·, c)
-      | (none, _) => none
-    else none
-  let exact := Thunk.mk fun _ => s.prefix? header
-  { coded, exact,
-    abs := Thunk.mk fun _ => (match coded with | some (_, q, _) => some q | none => exact.get).bind
-      (·.script.absPrefix? header) }
-
-/-- What the solver reads exactly for the prefix's script with `goal` as its last assertion: with names as codes where
-the goal has codes too, the prefix and the goal so; else the prefix as it is and the goal; and whether the prefix is
-the one the abstract variant's prefix codes. -/
-def SentPrefix.sent (p : SentPrefix) (goal : Term) : Option (ScriptPrefix × Term × Bool) :=
-  match p.coded.bind fun (d, q, c) => ((goal.codeC d c).1).map (q, ·) with
-  | some (q, g) => some (q, g, true)
-  | none => p.exact.get.map (·, goal, p.coded.isNone)
-
-/-- The abstract variant of what `sent` gives (`q` with `g`, `coded` whether the variant's prefix codes `q`), keyed;
-none where the prefix has none or the goal's literals are not the prefix's. -/
-def SentPrefix.absAsk (p : SentPrefix) (q : ScriptPrefix) (g : Term) (coded : Bool) : Option (AbsPrefix × Keyed) := do
-  guard coded
-  let a ← p.abs.get
-  let (g', srt) ← (g.scodeC q.script.datatypes q.script.vars (litVar a.lits q.script.vars.length) a.cache).1
-  guard (srt == .bool)
-  pure (a, ← a.pre.askAll (g' :: a.order))
-
-/-- Asks the solver about the prefix's script with `goal` as its last assertion: the abstract variant first where the
-prefix has one and the goal's literals are the prefix's (`Solver.overApprox`), else what it reads exactly; each answer
-read from the cache directory `dir` where kept. Without `fallback`, an abstract variant that decides nothing answers
-unknown instead of asking the exact script: a cube that can still split is cheaper split. None where a script has no
-text. -/
-def Solver.askGoal (s : Solver) (dir : System.FilePath) (ids : Option Nat) (p : SentPrefix) (goal : Term)
-    (fallback : Bool := true) : IO (Option Answer) := do
-  let some (q, g, coded) := p.sent goal | return none
-  let exact : IO (Option (Answer × String)) := do
-    let some eq := q.ask g | return none
-    return some ((← s.runKeyed dir eq).uncode ids, eq.key)
-  let some (a, k) := p.absAsk q g coded | return (← exact).map (·.1)
-  let r ← s.overApprox dir ids q.script.datatypes q.script.vars a.lits k (fun fixes => q.askAll (g :: fixes))
-    (if fallback then exact else pure (some (.unknown "the abstract variant decided nothing", "")))
-  return r.map (·.1)
 
 /-- A question to the solver that owns its call: the script, the id datatype if it has one, and how its answer reads
 as a result. Nothing pairs answers with questions by position. -/
