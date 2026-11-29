@@ -116,6 +116,9 @@ fn constructors(type_: String, info: TypeInfo) -> List(#(String, Global)) {
   })
 }
 
+const unread_syntax =
+  "syntax the converter's Gleam parser does not read; write it another way: "
+
 fn load(s: Source) -> Result(Mod, Finding) {
   let bits = bit_array.from_string(s.text)
   let starts =
@@ -133,19 +136,21 @@ fn load(s: Source) -> Result(Mod, Finding) {
     )
   case g.module(s.text) {
     Ok(ast) -> Ok(Mod(..m, ast:, imports: names.imports(s.module, ast.imports)))
+    // The module passed `gleam build`, so what glance cannot parse is syntax
+    // it does not read yet, not a mistake.
     Error(g.UnexpectedEndOfInput) ->
       Error(Finding(
-        kind.Internal(kind.Convert),
+        kind.Restricted(kind.UnreadSyntax),
         s.path,
         None,
-        "glance: unexpected end of input",
+        unread_syntax <> "the input ends before glance expects it to",
       ))
     Error(g.UnexpectedToken(_, p)) ->
       Error(Finding(
-        kind.Internal(kind.Convert),
+        kind.Restricted(kind.UnreadSyntax),
         s.path,
         Some(position(m, p.byte_offset)),
-        "glance: unexpected token",
+        unread_syntax <> "glance does not expect this token here",
       ))
   }
 }

@@ -79,6 +79,7 @@ pub fn ir_json_escapes_control_characters_test() {
 /// A source that triggers the kind, and the line the finding points at.
 fn example(k: Restricted) -> #(String, Int) {
   case k {
+    kind.UnreadSyntax -> #("pub fn f() -> Int {\n  1 +\n}", 3)
     kind.Float -> #("pub fn f() -> Int {\n  let _ = 1.5\n  2\n}", 2)
     kind.HighCodePoint -> #(
       "pub fn f(s: String) -> Int {\n  case s {\n    \"a\\u{30000}\" -> 1\n    _ -> 0\n  }\n}",

@@ -23,6 +23,7 @@ pub type Usage {
 }
 
 pub type Restricted {
+  UnreadSyntax
   Float
   HighCodePoint
   BitArray
@@ -52,6 +53,7 @@ pub type Restricted {
 
 /// Every Restricted kind.
 pub const restricted = [
+  UnreadSyntax,
   Float,
   HighCodePoint,
   BitArray,
@@ -87,6 +89,7 @@ pub fn name(kind: Kind) -> String {
     Internal(Engine) -> "Internal.engine"
     Usage(Arguments) -> "Usage.arguments"
     Usage(System) -> "Usage.system"
+    Restricted(UnreadSyntax) -> "Restricted.unreadSyntax"
     Restricted(Float) -> "Restricted.float"
     Restricted(HighCodePoint) -> "Restricted.highCodePoint"
     Restricted(BitArray) -> "Restricted.bitArray"
@@ -136,6 +139,7 @@ fn outcome(kind: Kind) -> #(Int, Int) {
     Internal(Engine) -> #(5, 4)
     Usage(Arguments) -> #(4, 3)
     Usage(System) -> #(4, 3)
+    Restricted(UnreadSyntax) -> #(2, 1)
     Restricted(Float) -> #(2, 1)
     Restricted(HighCodePoint) -> #(2, 1)
     Restricted(BitArray) -> #(2, 1)

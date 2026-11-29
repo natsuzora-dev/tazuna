@@ -121,6 +121,7 @@ def UsageKind.explanation : UsageKind → Explanation
   | .system => ⟨docOf% UsageKind.system, .notAVerdict, [message]⟩
 
 def Restricted.means : Restricted → String
+  | .unreadSyntax => docOf% Restricted.unreadSyntax
   | .float => docOf% Restricted.float
   | .highCodePoint => docOf% Restricted.highCodePoint
   | .bitArray => docOf% Restricted.bitArray

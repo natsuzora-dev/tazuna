@@ -3,6 +3,9 @@ import Tazuna.Linter
 /-- Gleam the converter finds outside the subset Lean gives meaning to, by kind. The launcher reports these: Lean never
 sees such a spec, so the spec must change. The launcher's copy of this table is generated (`lake exe gen-dsl`). -/
 inductive Tazuna.Restricted : Type
+  /-- Syntax that `gleam build` accepts but the converter's Gleam parser does not read, such as syntax newer than the
+  parser: write it another way. -/
+  | unreadSyntax
   /-- A Float: SMT reals are not IEEE floats, so a spec counts in Int. -/
   | float
   /-- A String literal holding a code point above U+2FFFF: SMT-LIB strings stop there, so tazuna's strings do too. -/
@@ -63,13 +66,14 @@ deriving DecidableEq
 namespace Tazuna.Restricted
 
 def all : List Restricted :=
-  [float, highCodePoint, bitArray, panic, todo, echo, letAssert, assert, listSpread, listPattern, stringPrefixPattern, external,
+  [unreadSyntax, float, highCodePoint, bitArray, panic, todo, echo, letAssert, assert, listSpread, listPattern, stringPrefixPattern, external,
     foreignFunction, foreignType, recursion, recursiveType, incomparable, keptCapture, shadowedImport, mixedReference,
     multiVariantUpdate, variantField, constructorValue, annotationNeeded, rootSpec]
 
 theorem mem_all (k : Restricted) : k ∈ all := by cases k <;> simp [all]
 
 def name : Restricted → String
+  | unreadSyntax => "unreadSyntax"
   | float => "float"
   | highCodePoint => "highCodePoint"
   | bitArray => "bitArray"
