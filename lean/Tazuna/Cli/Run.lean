@@ -328,7 +328,7 @@ def _root_.Tazuna.Ir.GenTarget.text : GenTarget → String
   | .event none => "event"
   | .request x n => "request " ++ x ++ "." ++ n
 
-/-- An own kind as a line's text reads it: `own command <name>`, then `answered in <global>` and `#<n>` where needed. -/
+/-- An own kind as a line's text reads it: `own command <name>`, then `answered in <global>` and `~<digest>` where needed. -/
 def OwnName.text (o : OwnName) : String :=
   let word := match o.kind with
     | .command => "command"
@@ -336,7 +336,7 @@ def OwnName.text (o : OwnName) : String :=
   match o.answeredIn with
   | none => s!"own {word} {o.name}"
   | some (g, none) => s!"own {word} {o.name} answered in {g}"
-  | some (g, some k) => s!"own {word} {o.name} answered in {g}#{k}"
+  | some (g, some d) => s!"own {word} {o.name} answered in {g}~{d}"
 
 /-- A rule's name as a target's field: its literal, or null for every name the spec computes. -/
 def ruleJson : Option String → Json
@@ -377,7 +377,7 @@ def OwnName.json (o : OwnName) : Json :=
   .mkObj ([("request", .str kind), ("name", .str o.name)] ++ match o.answeredIn with
     | none => []
     | some (g, none) => [("answeredIn", .str g)]
-    | some (g, some k) => [("answeredIn", .str g), ("nth", Lean.toJson k)])
+    | some (g, some d) => [("answeredIn", .str g), ("digest", .str d)])
 
 /-- A target as a line's `target` field: a tag naming its kind, and each name as its own field, so names holding
 spaces or parentheses never make two targets read alike. -/

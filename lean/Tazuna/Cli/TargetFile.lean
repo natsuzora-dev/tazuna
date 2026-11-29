@@ -16,13 +16,14 @@ inductive RequestKind where
   | query
 deriving DecidableEq, Repr
 
-/-- An own kind as a commute target names it: its command or query by name, and where another own kind has the same name, the
-function that writes its `on_answer` (`SiteId.global`), with, where that function writes several of the name's, which
-one in source order, from 1. So no source position names it, and a kept function added elsewhere renames nothing. -/
+/-- An own kind as a commute target names it: a label read off what it is, its command or query by name and, where
+another own kind has the same name, the function that writes its `on_answer` (`SiteId.global`); where that function
+writes several of the name's, the label is shared, so each also carries a short digest of its kind (`ownDigest`), as
+Unison and git abbreviate a hash only as far as it stays unique. -/
 structure OwnName where
   kind : RequestKind
   name : String
-  answeredIn : Option (String × Option Nat) := none
+  answeredIn : Option (String × Option String) := none
 deriving DecidableEq, Repr
 
 /-- What a line is about. Every line of `prove`, `explore` and `search` about a target names one of these. -/
@@ -418,8 +419,8 @@ theorem not_mem_andName (s : String) : ∀ c ∈ [' ', '.', '/'], c ∉ andName 
   · intro c hc; simp only [List.mem_cons, List.not_mem_nil, or_false] at hc; rcases hc with rfl | rfl | rfl <;> decide
   · exact not_mem_escName s
 
-/-- Which send of its name in the function that writes its `on_answer` an own kind is, as that many `#`. -/
-def nthWord (k : Nat) : List Char := List.replicate k '#'
+/-- The digest that tells an own kind from the others of its label, as a word: `~` and the digest, escaped. -/
+def digestWord (d : String) : List Char := '~' :: escName d
 
 /-- The words of an own kind in a commute target's file: what its text reads, with each name escaped (`andName`). -/
 def OwnName.words (o : OwnName) : List (List Char) :=
@@ -427,12 +428,12 @@ def OwnName.words (o : OwnName) : List (List Char) :=
     match o.answeredIn with
     | none => []
     | some (g, none) => ["in".toList, andName g]
-    | some (g, some k) => ["in".toList, andName g, nthWord k]
+    | some (g, some d) => ["in".toList, andName g, digestWord d]
 
 theorem OwnName.words_inj {a b : OwnName} (h : a.words = b.words) : a = b := by
   have an : ∀ {x y}, andName x = andName y ↔ x = y := ⟨andName_inj, fun h => h ▸ rfl⟩
-  have nw : ∀ {k k'}, nthWord k = nthWord k' ↔ k = k' :=
-    ⟨fun h => by simpa [nthWord] using congrArg List.length h, fun h => h ▸ rfl⟩
+  have nw : ∀ {k k'}, digestWord k = digestWord k' ↔ k = k' :=
+    ⟨fun h => escName_inj (List.cons.inj h).2, fun h => h ▸ rfl⟩
   obtain ⟨ka, na, _ | ⟨ga, _ | ia⟩⟩ := a <;> obtain ⟨kb, nb, _ | ⟨gb, _ | ib⟩⟩ := b <;>
     cases ka <;> cases kb <;>
     simp (config := {decide := true}) only [OwnName.words, List.cons_append, List.nil_append, List.cons.injEq,
@@ -443,12 +444,13 @@ theorem OwnName.words_inj {a b : OwnName} (h : a.words = b.words) : a = b := by
 theorem OwnName.words_clean (o : OwnName) : ∀ w ∈ o.words, ' ' ∉ w ∧ '/' ∉ w ∧ "and".toList ≠ w := by
   have a := fun s => And.intro (not_mem_andName s ' ' (by simp)) (not_mem_andName s '/' (by simp))
   have ne : ∀ s, ¬ ['a', 'n', 'd'] = andName s := fun s h => andName_ne_and s (Eq.symm h)
-  have nt : ∀ k, ' ' ∉ nthWord k ∧ '/' ∉ nthWord k ∧ ¬ ['a', 'n', 'd'] = nthWord k := fun k => by
+  have nt : ∀ k, ' ' ∉ digestWord k ∧ '/' ∉ digestWord k ∧ ¬ ['a', 'n', 'd'] = digestWord k := fun k => by
     refine ⟨fun h => ?_, fun h => ?_, fun h => ?_⟩
-    · simp [nthWord, List.mem_replicate] at h
-    · simp [nthWord, List.mem_replicate] at h
-    · have : 'a' ∈ nthWord k := h ▸ (by decide : 'a' ∈ ['a', 'n', 'd'])
-      simp [nthWord, List.mem_replicate] at this
+    · simp only [digestWord, List.mem_cons] at h
+      exact h.elim (by decide) (not_mem_escName k ' ' (by simp))
+    · simp only [digestWord, List.mem_cons] at h
+      exact h.elim (by decide) (not_mem_escName k '/' (by simp))
+    · simp [digestWord] at h
   obtain ⟨k, n, _ | ⟨g, _ | i⟩⟩ := o <;> cases k <;>
     simp (config := {decide := true}) [OwnName.words, a, ne, nt]
 
@@ -635,8 +637,8 @@ theorem traceFile_inj {s s' : String} {t t' : Target} {f : String} (h : traceFil
 #guard traceFile "s" (.fault (.invariant none (some "(computed)"))) == some "s/violated/invariant %28computed%29.jsonl"
 #guard traceFile "s" (.fault (.ensures "a b" (some "c"))) == some "s/violated/ensures a+b c.jsonl"
 #guard traceFile "s" (.response "late") == some "s/violated/response late.jsonl"
-#guard traceFile "s" (.commute ⟨.command, "and", none⟩ ⟨.command, "take", some ("m.f", some 2)⟩) ==
-  some "s/violated/commute own command %61nd and own command take in m%2Ef ##.jsonl"
+#guard traceFile "s" (.commute ⟨.command, "and", none⟩ ⟨.command, "take", some ("m.f", some "3f9a")⟩) ==
+  some "s/violated/commute own command %61nd and own command take in m%2Ef ~3f9a.jsonl"
 
 -- Names that read like the words around them stay apart.
 #guard traceFile "counter" (.behavior (.accepted "add")) == some "counter/add accepted.jsonl"

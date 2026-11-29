@@ -280,17 +280,35 @@ def respReport (L : Layout) (senv : StepEnv L (shapes v)) (hc : v.caller.isData 
         .ok (.violated v.name here g (fields ++ shownTrigger ++ [("violated", Json.arr (bs.map Json.str).toArray)]))
     | _, _, _ => .error s!"a model of {name} does not decode"
 
-/-- An own kind's name (`OwnName`) among the service's own kinds `owns`. -/
+/-- An own kind's digest: SHA-256 of what identifies it, its request, types and `on_answer` site. -/
+def ownDigest (key : OwnKey) : String :=
+  let site (a : SiteKey) : Erl := .tuple [.bin a.site.global, .int a.site.ordinal, .list (Ty.terms a.Γ)]
+  let term : Erl := match key with
+    | .command e n c i j a => .tuple [.atom "command", Ty.term e, .bin n, Ty.term c, Ty.term i, Ty.term j, site a]
+    | .query e n c i o a => .tuple [.atom "query", Ty.term e, .bin n, Ty.term c, Ty.term i, Ty.term o, site a]
+  Sha256.hex (toString (repr term)).toUTF8
+
+-- Where every prefix starts another digest, the digests are equal, and the whole digest is the meaning.
+set_option linter.tazuna.silentDefault false in
+/-- The shortest prefix of `d`, of at least 4 characters, that starts none of `others`, as git abbreviates a hash. -/
+def abbrevDigest (d : String) (others : List String) : String :=
+  let n := ((List.range (d.length + 1)).drop 4).find? (fun k => others.all fun o => o.toList.take k != d.toList.take k)
+    |>.getD d.length
+  String.ofList (d.toList.take n)
+
+/-- An own kind's name (`OwnName`) among the service's own kinds `owns`: its label, and where another kind of its
+function shares the label, the abbreviated digest that tells it from them. -/
 def ownName (owns : List OwnKey) (key : OwnKey) : OwnName :=
   let kind : RequestKind := match key with
     | .command .. => .command
     | .query .. => .query
   let a := key.answer.site
   let same := owns.filter (·.name == key.name)
-  let here := ((same.map (·.answer.site)).filter (·.global == a.global) |>.map (·.ordinal)).mergeSort.eraseDups
+  let here := same.filter (·.answer.site.global == a.global)
+  let others := ((here.map ownDigest).filter (· != ownDigest key))
   if same.length ≤ 1 then { kind, name := key.name }
-  else if here.length ≤ 1 then { kind, name := key.name, answeredIn := some (a.global, none) }
-  else { kind, name := key.name, answeredIn := some (a.global, some (here.idxOf a.ordinal + 1)) }
+  else if others.isEmpty then { kind, name := key.name, answeredIn := some (a.global, none) }
+  else { kind, name := key.name, answeredIn := some (a.global, some (abbrevDigest (ownDigest key) others)) }
 
 def effectWire (T : List TypeDecl) {e : Ty} : EffectV e → Show Wire
   | .request r => do pure (.obj [("request", .str r.name), ("input", ← wireOf T r.input r.value)])
