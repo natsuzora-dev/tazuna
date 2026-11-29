@@ -86,6 +86,8 @@ inductive CubeAnswer (α : Type) where
   | unsat
   /-- No answer: the kind and fields of its undecided line. -/
   | open (kind : Kind) (fields : List (String × Json))
+  /-- Not asked: its abstract variant decided nothing, and a cube with a step left to fix splits instead. -/
+  | split
 
 /-- A depth's certificate (`CoverCert`) from what the driver recorded of its cubes: an unsat answer (true) or a split
 (false); a cube with no record needed no question, which the checker recomputes. The tree is at most `fuel` deep. -/
@@ -157,11 +159,15 @@ def searchDepths {α : Type} (what : String) (ds : Array (Task (Option (Depth s)
       let (ps, steps, q) := cube
       let j := d - ps.length
       let some pre := (rd.prefixes[j]?.map (·.get)).join | return .error (fail s!"depth {d} has no prefix for {j} steps")
-      let some (answer, _) ← solver.askPrefixed cache ids pre [q] (fallback := j == 0)
-        | return .error (fail s!"depth {d}: {noText}")
+      let answer ← match ← solver.askPrefixed cache ids pre [q] (fallback := j == 0) with
+        | .answered a _ => pure a
+        | .notAsked => return .ok .split
+        | .noText => return .error (fail s!"depth {d}: {noText}")
       match answer with
       | .unsat => return .ok .unsat
-      | .unknown why => return .ok (.open (.undecided .unknown) [("depth", Lean.toJson d), ("why", Json.str why)])
+      | .solverUnknown why =>
+        return .ok (.open (.undecided .unknown) [("depth", Lean.toJson d), ("why", Json.str why)])
+      | .failed out => return .error (fail (solverFailed out))
       | .sat vs =>
         -- The model's steps decoded, a break step's as the kind it takes, and the run replayed in Lean (`play`): a
         -- written trace rests on that replay (`reach_trace`, `break_trace`), as CBMC and Kani re-run a solver's
@@ -201,6 +207,11 @@ def searchDepths {α : Type} (what : String) (ds : Array (Task (Option (Depth s)
             next := next ++ splits ps
             outcomes := outcomes.insert ps false
           else if open?.isNone then open? := some (kind, fields)
+        | .ok .split =>
+          if ps.length < d then
+            next := next ++ splits ps
+            outcomes := outcomes.insert ps false
+          else return fail s!"cube {ps} of depth {d} fixes every step and was not asked"
       todo := next ++ todo
     if let some (kind, fields) := open? then return .ok (.undecided kind fields)
     certs := certs.push (certOf outcomes (pickCount s.v) (d + 1) [])

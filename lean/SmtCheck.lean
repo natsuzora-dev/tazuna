@@ -3453,7 +3453,7 @@ def layoutCheck (solver : Solver) : IO Bool := do
   let x := (Term.add (.var 0) (.int 1)).share
   let s : Script := { vars := [.int, .bool], asserts := [.and (.lt x (.int 5)) (.lt (.int 2) x), .not (.var 1)] }
   let want := "(set-option :produce-models true)\n(set-logic ALL)\n(declare-const v0 Int)\n(declare-const v1 Bool)\n" ++
-    "(define-fun s0 () Int (+ v0 1))\n(assert (and (< s0 5) (< 2 s0)))\n(assert (not v1))\n(check-sat)\n"
+    "(define-fun s0 () Int (+ v0 1))\n(assert (and (< s0 5) (< 2 s0)))\n(assert (not v1))\n(check-sat)\n(get-info :reason-unknown)\n"
   let mut ok := true
   if s.text [] != some want then
     IO.println s!"smt-check: layout: printed {repr (s.text [])}, want {repr want}"; ok := false
@@ -4112,9 +4112,10 @@ def check (z3 : String) : IO Bool := do
   | a => IO.println s!"smt-check: false is not unsat: {repr a}"; ok := false
   return ok
 
-/-- A script's size as the solver reads it: the number of applications in its text, definitions of shared terms
-and declarations included. -/
-def nodes (s : Script) : Nat := ((s.text []).getD "").foldl (fun n c => if c == '(' then n + 1 else n) 0
+/-- A script's size as the solver reads it: the number of applications in its declarations, definitions of shared
+terms and assertions, without the fixed lines that ask for the answer, its reason and the values. -/
+def nodes (s : Script) : Nat :=
+  ((s.written []).map fun p => p.parts.head ++ p.parts.body).getD "" |>.foldl (fun n c => if c == '(' then n + 1 else n) 0
 
 /-- The unrolled run of `sum` at depth `d` with no goal: each state is one shared term, which keeps it linear in `d`. -/
 def unrolledSum (d : Nat) : Except String Script := do

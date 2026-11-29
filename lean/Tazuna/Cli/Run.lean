@@ -19,6 +19,10 @@ namespace Tazuna.Cli
 open Lean (Json)
 open Tazuna.Ir Tazuna.Ir.Step Tazuna.Smt Tazuna.Trace
 
+/-- The engine bug's words for solver output that does not read as an answer (`Answer.failed`). -/
+def solverFailed (output : String) : String :=
+  s!"the solver printed what does not read as an answer: {output.trimAscii}"
+
 /-- A service of a checked spec with what its checks give the commands: its membership, so `c.checked` applies, the
 bounds its model's scope gives it, and its layout's step environment, which `stepEnv_ofService` proves is found. -/
 structure CheckedService (c : CheckedSpec) where
@@ -254,6 +258,7 @@ def allUnsat (solver : Solver) (cache : System.FilePath) (inputs : List String) 
         | none => pure none
     match answer with
     | none | some (.ok .unsat) => allUnsat solver cache inputs ids rest
+    | some (.ok (.failed out)) => pure (.error (solverFailed out))
     | some (.ok _) => pure (.ok false)
     | some (.error m) => pure (.error m)
 

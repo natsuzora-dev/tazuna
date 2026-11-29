@@ -174,7 +174,8 @@ def answerReport (L : Layout) (senv : StepEnv L (shapes v)) (hc : v.caller.isDat
   let name := q.input.text
   match a with
   | .unsat => .ok (.unsat v.name here (q.target.map .fault))
-  | .unknown why => .ok (.undecided (.undecided .unknown) v.name here (q.target.map .fault) [("why", Json.str why)])
+  | .solverUnknown why => .ok (.undecided (.undecided .unknown) v.name here (q.target.map .fault) [("why", Json.str why)])
+  | .failed out => .error (solverFailed out)
   | .sat vs =>
     let M := modelOf vs
     match (SymState.vars (v := v) 0).decode M L c.T (shapes v), q.input.decode M L hc with
@@ -209,7 +210,8 @@ def answerReport (L : Layout) (senv : StepEnv L (shapes v)) (hc : v.caller.isDat
 def boundReport (service : String) (step : LineStep) : Smt.Answer → Except String Report
   | .unsat => .ok (.unsat service step none)
   | .sat _ => .ok (.boundReached service step)
-  | .unknown why => .ok (.undecided (.undecided .unknown) service step none [("why", Json.str why)])
+  | .solverUnknown why => .ok (.undecided (.undecided .unknown) service step none [("why", Json.str why)])
+  | .failed out => .error (solverFailed out)
 
 /-- A part of a response a step breaks, as its line names it. -/
 def _root_.Tazuna.Smt.RespPart.text : RespPart → String
@@ -222,7 +224,8 @@ miss their slots. -/
 def respBoundReport (service : String) (step : LineStep) (g : Target) : Smt.Answer → Except String Report
   | .unsat => .ok (.respBound service step g false)
   | .sat _ => .ok (.respBound service step g true)
-  | .unknown why => .ok (.undecided (.undecided .unknown) service step (some g) [("why", Json.str why)])
+  | .solverUnknown why => .ok (.undecided (.undecided .unknown) service step (some g) [("why", Json.str why)])
+  | .failed out => .error (solverFailed out)
 
 -- A step that does not reach its end shows no state after it; out lines without a wire form show as none.
 set_option linter.tazuna.silentDefault false in
@@ -236,7 +239,8 @@ def respReport (L : Layout) (senv : StepEnv L (shapes v)) (hc : v.caller.isData 
   let g := Target.response resp.name
   match a with
   | .unsat => .ok (.unsat v.name here (some g))
-  | .unknown why => .ok (.undecided (.undecided .unknown) v.name here (some g) [("why", Json.str why)])
+  | .solverUnknown why => .ok (.undecided (.undecided .unknown) v.name here (some g) [("why", Json.str why)])
+  | .failed out => .error (solverFailed out)
   | .sat vs =>
     let M := modelOf vs
     match (SymState.vars (v := v) 0).decode M L c.T (shapes v), inp.decode M L hc,
@@ -335,7 +339,8 @@ do not commute (`commute_violates`). An outcome no model of the question gives i
 def commuteReport (L : Layout) (k1 k2 : OwnPlace L v.event) (g : Target) (step : LineStep) (a : Smt.Answer) : Except String Report :=
   match a with
   | .unsat => .ok (.unsat v.name step (some g))
-  | .unknown why => .ok (.undecided (.undecided .unknown) v.name step (some g) [("why", Json.str why)])
+  | .solverUnknown why => .ok (.undecided (.undecided .unknown) v.name step (some g) [("why", Json.str why)])
+  | .failed out => .error (solverFailed out)
   | .sat vs =>
     let M := modelOf vs
     match (SymState.vars (v := v) 0).decode M L c.T (shapes v), decodeOwn L c.P v k1 (M.vars (commuteVar v)),

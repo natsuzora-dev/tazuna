@@ -114,8 +114,8 @@ deriving DecidableEq
 
 /-- Why a question or a trace has no verdict. -/
 inductive Tazuna.UndecidedKind : Type
-  /-- The solver answered unknown, or ran out of its resource limit, which stops it at the same point on every
-  machine. -/
+  /-- The solver answered unknown: its resource limit, which stops it at the same point on every machine, ran out
+  (`canceled`), or its theories cannot decide the question (nonlinear arithmetic, quantifiers). -/
   | unknown
   /-- The spec uses what the encoding has no terms for, verify ran out of tries to bind the trace's names to the
   spec's ids, or search's solver model failed its replay in Lean: the run it decodes to does not reach the target,
@@ -130,8 +130,8 @@ inductive Tazuna.InternalKind : Type
   | invalidIr
   /-- The converter could not make sense of a module that `gleam build` accepted: a converter bug. -/
   | convert
-  /-- The engine met a state its proofs rule out, or that it checks at run time where no proof exists yet: a search's
-  job never ran, an encoder refused for a case the loaded program's types rule out
+  /-- The engine met a state its proofs rule out, or that it checks at run time where no proof exists yet: the solver
+  printed what does not read as an answer (it crashed or ran out of memory), a search's job never ran, an encoder refused for a case the loaded program's types rule out
   (`Smt.Unexpected`), or loading built types or sites that check validates and no theorem yet derives: two kept
   functions with one site, or a type no rule of check's reads that has no SMT value. -/
   | engine

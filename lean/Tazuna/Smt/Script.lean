@@ -3,8 +3,9 @@ import Tazuna.Smt.Syntax
 import Tazuna.Smt.Sha256
 
 /-! A script is one question to the solver in standard SMT-LIB 2.6: declarations, definitions of its shared terms,
-assertions, a plain `(check-sat)` and, for a sat answer, the values of the variables it asks for. The answer names
-each value by its variable, so a caller reads values by name, never by position. -/
+assertions, a plain `(check-sat)`, the solver's reason where it answers unknown, and, for a sat answer, the values of
+the variables it asks for. The answer names each value by its variable, so a caller reads values by name, never by
+position. -/
 
 namespace Tazuna.Smt
 
@@ -88,7 +89,7 @@ def Script.start (s : Script) (header : List String) : ScriptPrefix :=
         s.funs.zipIdx.map (fun (n, f) => s!"(declare-fun {(Name.fn f).text} ({" ".intercalate (List.replicate n "Int")}) Int)") ++
         s.vars.zipIdx.map (fun (srt, n) => s!"(declare-const {(Name.var n).text} {srt.text})"))
       body := ""
-      tail := linesText (["(check-sat)"] ++ (if s.shows.isEmpty then [] else
+      tail := linesText (["(check-sat)", "(get-info :reason-unknown)"] ++ (if s.shows.isEmpty then [] else
         [s!"(get-value ({" ".intercalate (s.shows.map fun n => (Name.var n).text)}))"])) }
   ⟨{ s with asserts := [] }, {}, #[], parts, Sha256.hex (frame [parts.head, parts.body, parts.tail]).toUTF8⟩
 
@@ -120,42 +121,69 @@ def Script.written (s : Script) (header : List String) : Option ScriptPrefix :=
 /-- The script's text after the solver's header lines; none as `ScriptPrefix.extend`. -/
 def Script.text (s : Script) (header : List String) : Option String := (s.written header).map (·.parts.text)
 
+/-- What the solver printed for a script. -/
 inductive Answer where
   /-- Satisfiable, with the value of each variable asked for. -/
   | sat (values : List (Nat × Val))
   | unsat
-  /-- No verdict: the solver said unknown (`solverUnknown`), which its resource limit decides the same way on every
-  machine, or printed something else. -/
-  | unknown (why : String)
+  /-- No verdict: the solver said unknown, with the reason it gives (`:reason-unknown`), `canceled` where its resource
+  limit stopped it. The limit and the seeds, set in the script's header, decide it the same way on every machine. -/
+  | solverUnknown (reason : String)
+  /-- Output that does not read as an answer, such as a crash's, which depends on the machine: an engine fault, never
+  a spec's undecided line. -/
+  | failed (output : String)
 deriving Repr
 
-/-- Why an answer is unknown when the solver itself printed unknown. -/
-def solverUnknown : String := "the solver answered unknown"
-
-/-- Whether the answer is a function of the script's text and the z3 build alone: sat, unsat, or the solver's own
-unknown, which its resource limit and seeds, set in the text's header, decide the same way on every machine. A
-crash's output depends on the machine. -/
+/-- Whether the answer is a function of the script's text and the z3 build alone, so the cache keeps it. -/
 def Answer.decided : Answer → Bool
-  | .sat _ | .unsat => true
-  | .unknown why => why == solverUnknown
+  | .sat _ | .unsat | .solverUnknown _ => true
+  | .failed _ => false
 
-/-- Reads the solver's output. -/
+/-- The reason in the solver's reply to `(get-info :reason-unknown)`. -/
+def reasonOf (line : String) : Option String := do
+  let t := line.trimAscii.toString
+  guard (t.startsWith "(:reason-unknown " && t.endsWith ")")
+  match lex ((t.drop "(:reason-unknown ".length).dropEnd 1).toString with
+  | some [.str r] => some r
+  | _ => none
+
+/-- Reads the solver's output: the answer on the first line, the reason line, then the values a sat answer gives. -/
 def Answer.parse (text : String) : Answer :=
-  match lex text with
-  | some (.sym "unsat" :: _) => .unsat
-  | some (.sym "unknown" :: _) => .unknown solverUnknown
-  | some [.sym "sat"] => .sat []
-  | some (.sym "sat" :: rest) =>
-    let pair : SExp → Option (Nat × Val)
-      | .list [.sym x, v] => match Name.read x.toList, Val.ofSExp v with
-        | some (.var n), some val => some (n, val)
-        | _, _ => none
-      | _ => none
-    match SExp.take rest with
-    | some (.list pairs, _) => match pairs.mapM pair with
-      | some vs => .sat vs
-      | none => .unknown s!"the solver's values do not read: {text}"
-    | _ => .unknown s!"the solver's values do not read: {text}"
-  | _ => .unknown s!"the solver printed: {text.trimAscii}"
+  match text.splitOn "\n" with
+  | verdict :: info :: rest =>
+    match verdict.trimAscii.toString, reasonOf info with
+    | "unsat", some _ => .unsat
+    | "unknown", some r => .solverUnknown r
+    | "sat", some _ =>
+      let pair : SExp → Option (Nat × Val)
+        | .list [.sym x, v] => match Name.read x.toList, Val.ofSExp v with
+          | some (.var n), some val => some (n, val)
+          | _, _ => none
+        | _ => none
+      match lex ("\n".intercalate rest) with
+      | some [] => .sat []
+      | some ts => match SExp.take ts with
+        | some (.list pairs, []) => match pairs.mapM pair with
+          | some vs => .sat vs
+          | none => .failed text
+        | _ => .failed text
+      | none => .failed text
+    | _, _ => .failed text
+  | _ => .failed text
+
+-- z3's replies: an unknown with its reason and the error its get-value gets, a sat with values, and a crash.
+#guard match Answer.parse "unknown\n(:reason-unknown \"canceled\")\n(error \"model is not available\")\n" with
+  | .solverUnknown "canceled" => true
+  | _ => false
+#guard match Answer.parse "sat\n(:reason-unknown \"\")\n((v0 1)\n (v1 true))\n" with
+  | .sat [(0, _), (1, _)] => true
+  | _ => false
+#guard match Answer.parse "unsat\n(:reason-unknown \"\")\n" with
+  | .unsat => true
+  | _ => false
+#guard match Answer.parse "unknown\n" with
+  | .failed _ => true
+  | _ => false
+#guard !(Answer.failed "Segmentation fault").decided && (Answer.solverUnknown "canceled").decided
 
 end Tazuna.Smt

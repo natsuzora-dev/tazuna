@@ -95,7 +95,7 @@ where
       let _ ← child.wait
       match out.get with
       | .ok text => return .ok text
-      | .error e => return .error (.unknown s!"the solver's output did not read: {e}")
+      | .error e => return .error (.failed s!"the solver's output did not read: {e}")
     finally
       if let some r := s.running then r.modify (· - 1)
 
@@ -134,7 +134,7 @@ def noText : String :=
 
 /-- Runs one script and reads the answer; smt-check's runner, which reads a script without text as unknown. -/
 def Solver.run (s : Solver) (script : Script) : IO Answer := do
-  let some text := script.text s.header | return .unknown noText
+  let some text := script.text s.header | return .failed noText
   match ← s.runText text with
   | .ok out => return Answer.parse out
   | .error a => return a
@@ -165,39 +165,44 @@ def Answer.uncode (ids : Option Nat) (a : Answer) : Answer :=
   | some d, .sat vs => .sat (vs.map fun (n, v) => (n, v.uncode d))
   | _, a => a
 
+/-- What asking a question gave: an answer with the key of the script that gave it, whose kept answer it is; no
+question, where the abstract variant decided nothing and the exact script was left unasked; or no text to send
+(`noText`). -/
+inductive Asked where
+  | answered (a : Answer) (key : String)
+  | notAsked
+  | noText
+
 /-- Over-approximate, confirm, fall back: asks the abstract variant `abs` of the exact script whose datatypes and
 variables are `dts` and `vars` and whose literals are `lits`; an unsat answer is the answer, as `Unsat` reads it. A sat
 answer is confirmed by the exact script with the variant's model fixed (`confirmations`, keyed by `fixed`), whose sat
-answer is the answer; where no fixing confirms it, or the variant has no verdict, the exact script answers (none: it
-has no text). Every script asked is cached by its own text, and the answer comes with the key of the script that gave
-it, whose kept answer it is with names read back (`Answer.uncode`). -/
+answer is the answer; where no fixing confirms it, or the variant has no verdict, `exact` answers. Every script asked
+is cached by its own text, and an answer's names are read back (`Answer.uncode`). -/
 def Solver.overApprox (s : Solver) (dir : System.FilePath) (ids : Option Nat) (dts : List Datatype) (vars : List Srt)
-    (lits : List String) (abs : Keyed) (fixed : List Term → Option Keyed) (exact : IO (Option (Answer × String))) :
-    IO (Option (Answer × String)) := do
+    (lits : List String) (abs : Keyed) (fixed : List Term → Option Keyed) (exact : IO Asked) : IO Asked := do
   match ← s.runKeyed dir abs with
-  | .unsat => return some (.unsat, abs.key)
+  | .unsat => return .answered .unsat abs.key
   | .sat vs =>
     for fixes in confirmations dts vars lits vs do
       if let some q := fixed fixes then
-        if let .sat ws ← s.runKeyed dir q then return some ((Answer.sat ws).uncode ids, q.key)
+        if let .sat ws ← s.runKeyed dir q then return .answered ((Answer.sat ws).uncode ids) q.key
     exact
   | _ => exact
 
 /-- Asks what the solver reads for the prefix `p`'s script with `goals` added: its abstract variant first where it
 has one (`Solver.overApprox`), else the exact script, each written by `p` (`exact_text`, `abs_text`). Without
 `fallback`, an abstract variant that decides nothing answers unknown instead of asking the exact script: a cube that
-can still split is cheaper split. Each answer read from the cache directory `dir` where kept, with the key of the
-script that gave it, names read back where `ids` is the id datatype (`Answer.uncode`); none where a script has no
-text. -/
+can still split is cheaper split (`Asked.notAsked`). Each answer read from the cache directory `dir` where kept, names
+read back where `ids` is the id datatype (`Answer.uncode`). -/
 def Solver.askPrefixed (s : Solver) (dir : System.FilePath) (ids : Option Nat) (p : SentPrefix) (goals : List Term)
-    (fallback : Bool := true) : IO (Option (Answer × String)) := do
-  let exact : IO (Option (Answer × String)) := do
-    let some q := p.exactAsk goals | return none
-    return some ((← s.runKeyed dir q).uncode ids, q.key)
+    (fallback : Bool := true) : IO Asked := do
+  let exact : IO Asked := do
+    let some q := p.exactAsk goals | return .noText
+    return .answered ((← s.runKeyed dir q).uncode ids) q.key
   let some (a, k) := p.absAsk goals | exact
-  let some (q, _, _) := p.sent goals | return none
+  let some (q, _, _) := p.sent goals | return .noText
   s.overApprox dir ids q.script.datatypes q.script.vars a.lits k (fun fixes => p.fixedAsk goals fixes)
-    (if fallback then exact else pure (some (.unknown "the abstract variant decided nothing", "")))
+    (if fallback then exact else pure .notAsked)
 
 /-- Asks what the solver reads for a script (`Script.sent`, `ids` being the id datatype if the script has one), as
 the empty prefix with all its assertions (`whole_exact_text`, `whole_abs_text`), its abstract variant naming the
@@ -207,8 +212,9 @@ def Solver.runCached (s : Solver) (dir : System.FilePath) (ids : Option Nat) (sc
   let e := script.sent ids
   let p := ({ e with asserts := [] } : Script).sentPrefix none s.header e.lits
   return match ← s.askPrefixed dir ids p e.asserts with
-    | some a => .ok a
-    | none => .error noText
+    | .answered a key => .ok (a, key)
+    | .notAsked => .error "an exact script was left unasked"
+    | .noText => .error noText
 
 /-- A question's direct key, as ccache's direct mode keys a result by a digest of the compiler, its options and the
 source files instead of the preprocessed text, and Bazel keys an action by the digests of its command and inputs: the
