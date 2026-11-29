@@ -281,7 +281,7 @@ Of the runs that take a pair, it writes the one whose first input leaves the ear
 Its last input is the first of kind `b`, in the order explore tries inputs, that changes the state, or the first that does not fault where none of its kind changes it.
 
 - `Explore.pairReached` writes the run to the pair's file. `pair_trace`: the written trace reads as the spec, so `verify` replays it as passed unless it runs out of tries, its run faults nowhere, and its last two inputs are an accepted input of kind `a` and one of kind `b`.
-- `Explore.pairUnseen` names explore's coverage, as an `Explore.unreached` line does, and removes the pair's file.
+- `Explore.pairUnseen` names explore's coverage, as an `Explore.unreached` line does, and removes the pair's file. `explore_pairs_sound`: no run of the scope's inputs within the coverage, faulting nowhere, takes an accepted input of kind `a` that changes the state and right after it an input of kind `b`. A state counts as changed when no chain of the renamings `step_ren` takes relates it to the one before, so the theorem rests on `key_link` and on `Link.symm`, which reads a renaming backwards.
 
 ## search (T6)
 
@@ -356,7 +356,6 @@ Everything between them is proved or checked.
 ## Not guaranteed
 
 <!-- Kinds no theorem backs yet: generated from lean/Tazuna/Cli/Explain.lean by `lake exe gen-dsl --write ..` in lean/. -->
-- No theorem yet says that `Explore.pairUnseen` misses no run of its coverage that takes the pair. The search keeps the transitions that count for a pair, but `explore_sound` speaks only of classes, faults and responses.
 <!-- End of the generated kinds. -->
 - No theorem yet says that a commute question's counterexample is one whose orders Lean finds different as the question compares them. Where Lean finds them the same, the engine reports a bug.
 - No theorem yet says that a response question's model breaks one of the three parts in Lean. Where Lean, rerunning the step from the model's state, input and trigger, finds none broken, the line reads `Undecided.limit`, and which of that and `Prove.unproved` a response line reads can depend on the model Z3 returns.

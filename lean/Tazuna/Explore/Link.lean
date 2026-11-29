@@ -26,6 +26,75 @@ structure NodeRen (R : Ren) (a b : Node v) : Prop where
 /-- Nodes related by a renaming that keeps the counters' order: no step tells them apart (`step_ren`). -/
 def Link (a b : Node v) : Prop := ∃ R : Ren, R.ctr.Mono ∧ NodeRen R a b
 
+section Inverse
+variable {R : Ren}
+
+theorem forall2_flip_imp {α β : Type} {r : α → β → Prop} {r' : β → α → Prop} (h : ∀ a b, r a b → r' b a) :
+    {xs : List α} → {ys : List β} → Forall2 r xs ys → Forall2 r' ys xs
+  | [], [], _ => trivial
+  | _ :: _, _ :: _, ⟨h1, hs⟩ => ⟨h _ _ h1, forall2_flip_imp h hs⟩
+
+theorem _root_.Tazuna.Ir.Fun.Rel.inv {P : PBij} {t : Ty} {f g : Fun t} (h : Fun.Rel P f g) : Fun.Rel P.inv g f := by
+  obtain ⟨env', rfl, he⟩ := h
+  exact ⟨f.env, rfl, Ty.rel0_inv.1 he⟩
+
+theorem _root_.Tazuna.Ir.WireVal.Rel.inv {P : PBij} {w w' : WireVal} (h : WireVal.Rel P w w') : WireVal.Rel P.inv w' w := by
+  cases h with
+  | mk h => exact .mk (Ty.rel0_inv.1 h)
+
+theorem _root_.Tazuna.Ir.Sender.Rel.inv {P : PBij} {a b : Sender} (h : Sender.Rel P a b) : Sender.Rel P.inv b a := by
+  cases h with
+  | machine n h => exact .machine n h.inv
+  | reaction n => exact .reaction n
+
+theorem _root_.Tazuna.Ir.RequestV.Rel.inv {P : PBij} {e : Ty} {r r' : RequestV e} (h : RequestV.Rel P r r') :
+    RequestV.Rel P.inv r' r := by
+  cases h with
+  | mk n i o j hv hh ho =>
+    refine .mk n i o j (Ty.rel0_inv.1 hv) ?_ ho.inv
+    cases hh with
+    | none => exact .none
+    | some h => exact .some h.inv
+
+theorem pending_rel_inv {e : Ty} {p q : Pending e} (h : Pending.Rel R p q) : Pending.Rel R.inv q p :=
+  ⟨h.1, h.2.1.inv, h.2.2.1.symm, h.2.2.2.inv⟩
+
+theorem machines_ren_inv {r e : Ty} {P : PBij} : {ms : List (MachineV r e)} → {l l' : Machines ms} →
+    Machines.Ren P l l' → Machines.Ren P.inv l' l
+  | _, .nil, .nil, _ => trivial
+  | _, .cons _ _, .cons _ _, h => by
+    obtain ⟨h, hs⟩ := h
+    exact (⟨forall2_flip_imp (r' := Instance.Rel P.inv) (fun _ _ hi => ⟨Ty.rel0_inv.1 hi.1, Ty.rel0_inv.1 hi.2⟩) h,
+      machines_ren_inv hs⟩ : _ ∧ _)
+
+theorem stateRen_inv {s s' : State v} (h : StateRen R s s') : StateRen R.inv s' s := by
+  obtain ⟨hrec, hm, hp, hnow, hf, hn⟩ := h
+  exact ⟨Ty.rel0_inv.1 hrec, machines_ren_inv hm, forall2_flip_imp (fun _ _ => pending_rel_inv) hp,
+    PBij.point_inv.1 hnow, hf, hn⟩
+
+theorem nodeRen_inv {a b : Node v} (h : NodeRen R a b) : NodeRen R.inv b a := by
+  refine ⟨stateRen_inv h.state, forall2_flip_imp (fun _ _ => IdV.rel_inv.1) h.shown, ?_⟩
+  have hw := h.watch
+  unfold WatchRel at hw ⊢
+  revert hw
+  generalize a.watch = wa
+  generalize b.watch = wb
+  intro hw
+  cases hw with
+  | none => exact .none
+  | some h =>
+    exact .some (forall2_flip_imp (fun _ _ => forall2_flip_imp (fun _ _ hp =>
+      ⟨Ty.rel0_inv.1 hp.1, PBij.point_inv.1 hp.2⟩)) h)
+
+theorem mono_inv {P : PBij} (h : P.Mono) : P.inv.Mono := fun h1 h2 => (h h1 h2).symm
+
+/-- Linked nodes are linked the other way round, by the inverse renaming. -/
+theorem Link.symm {a b : Node v} (h : Link a b) : Link b a :=
+  let ⟨R, hmo, hr⟩ := h
+  ⟨R.inv, mono_inv hmo, nodeRen_inv hr⟩
+
+end Inverse
+
 /-- What a pending request's key reads back from: the types of its values are comparable, and its kept functions
 are records of the sites `P` capturing values of comparable types. -/
 structure PendingKeyable (P : List AnySite) {e : Ty} (p : Pending e) : Prop where

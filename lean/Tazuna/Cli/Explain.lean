@@ -237,10 +237,7 @@ def ExploreKind.explanation : ExploreKind → Explanation
     [service, target, scope, assumes]⟩
   | .pairReached => ⟨docOf% ExploreKind.pairReached, .theorems [`Tazuna.Explore.pair_trace, `Tazuna.Cli.traceFile_inj],
     [service, target, written, steps]⟩
-  | .pairUnseen => ⟨docOf% ExploreKind.pairUnseen,
-    .unguaranteed ("No theorem yet says that `Explore.pairUnseen` misses no run of its coverage that takes the pair. " ++
-      "The search keeps the transitions that count for a pair, but `explore_sound` speaks only of classes, faults " ++
-      "and responses."),
+  | .pairUnseen => ⟨docOf% ExploreKind.pairUnseen, .theorems [`Tazuna.Explore.explore_pairs_sound],
     [service, target, scope]⟩
   | .covered => ⟨docOf% ExploreKind.covered, .notAVerdict, [service, scope, states, transitions]⟩
 

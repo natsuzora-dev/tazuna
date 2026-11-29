@@ -97,10 +97,10 @@ inductive Tazuna.ExploreKind : Type
   its trace is written, so an implementation sees both orders of two kinds of input. Of the runs explore met, one of
   the fewest inputs; its last input changes the state where one of its kind can. -/
   | pairReached
-  /-- Among the runs of the line's coverage, explore met no run that takes an input of the pair's first kind, which
-  the service accepts and which changes its state, and right after it one of the second kind, with no fault. A first
-  kind whose inputs never change the state, such as an event the service ignores, has no such run. No theorem yet
-  says that explore misses none: other inputs or a longer run may take the pair. -/
+  /-- No run of the line's coverage, on which no step faults, takes an input of the pair's first kind, which the
+  service accepts and which changes its state (no renaming of ids and instants relates the states before and after
+  it), and right after it one of the second kind. A first kind whose inputs never change the state, such as an event
+  the service ignores, has no such run. Not "never": other inputs or a longer run may take the pair. -/
   | pairUnseen
   /-- What explore covered of the service: the states it first reached at each depth (`states`, from the initial
   state's 1), the transitions it checked, and whether it saw every state the scope's inputs reach (`exhausted`) or

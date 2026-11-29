@@ -548,6 +548,30 @@ theorem variantOf_rel {P : PBij} : {t : Ty} → {x y : t.den0} → Ty.rel0 P t x
   | .int, _, _, _ | .str, _, _, _ | .list _, _, _, _ | .tuple _, _, _, _ | .fn .., _, _, _ | .param _, _, _, _
   | .bag _, _, _, _ | .table .., _, _, _ | .point _, _, _, _ | .id, _, _, _ | .dsl .., _, _, _ => rfl
 
+theorem _root_.Tazuna.Ir.RequestV.Rel.name_eq {P : PBij} {e : Ty} {r r' : RequestV e} (h : RequestV.Rel P r r') : r.name = r'.name := by
+  cases h; rfl
+
+/-- Related inputs from related states are of one kind: the kind reads names, constructors and the pending request an
+answer names, which a renaming keeps. -/
+theorem inputKind_rel {s s' : State v} (hs : StateRen R s s') {x x' : Input v} (hx : Input.Ren R x x') :
+    inputKind T v s x = inputKind T v s' x' := by
+  cases hx with
+  | command i _ hx => simp only [inputKind, kindVariant, variantOf_rel hx]
+  | query i _ hx => simp only [inputKind, kindVariant, variantOf_rel hx]
+  | event i hx => simp only [inputKind, kindVariant, variantOf_rel hx]
+  | clock _ htm => cases htm <;> rfl
+  | @answer to to' w w' hto hw =>
+    have hf := forall2_find? (p := (·.id == to)) (q := (·.id == to')) (fun _ _ h => PBij.rel_beq h.1 hto) hs.2.2.1
+    cases hw with
+    | mk hxy =>
+      simp only [inputKind]
+      revert hf
+      cases s.pending.find? (·.id == to) <;> cases s'.pending.find? (·.id == to') <;> intro hf <;> cases hf
+      · rfl
+      · rename_i hpq
+        obtain ⟨-, -, hext, hreq⟩ := hpq
+        simp only [Option.map_some, hext, hreq.name_eq, kindVariant, variantOf_rel hxy]
+
 theorem classes_rel {x x' : Input v} (hx : Input.Ren R x x') {r r' : Result v} (hr : ResultRen R r r') :
     classes T v x r = classes T v x' r' := by
   obtain ⟨-, ho, hev, hout⟩ := hr
@@ -693,11 +717,13 @@ theorem move_rel (ho : Ordered T v) (hmo : R.ctr.Mono) {a b : Node v} (h : NodeR
     (hx : Input.Ren R x x') :
     classes T v x (move T a x).result = classes T v x' (move T b x').result ∧
       (∀ f, (move T a x).result.outcome = .fault f ↔ (move T b x').result.outcome = .fault f) ∧
-      (move T a x).broken = (move T b x').broken ∧ Option.Rel (NodeRen R) (move T a x).next (move T b x').next := by
+      (move T a x).broken = (move T b x').broken ∧ Option.Rel (NodeRen R) (move T a x).next (move T b x').next ∧
+      ((move T a x).result.outcome = .accepted ↔ (move T b x').result.outcome = .accepted) ∧
+      inputKind T v a.state x = inputKind T v b.state x' := by
   have hr := step_ren ho hmo h.state hx
   have hw := watchNext_rel ho h hx hr
   have hro := hr.2.1
-  refine ⟨classes_rel hx hr, fun f => ?_, hw.1, ?_⟩
+  refine ⟨classes_rel hx hr, fun f => ?_, hw.1, ?_, ?_, inputKind_rel h.state hx⟩
   · show (step T v a.state x).outcome = .fault f ↔ (step T v b.state x').outcome = .fault f
     revert hro
     cases (step T v a.state x).outcome <;> cases (step T v b.state x').outcome <;> intro hro <;> cases hro <;>
@@ -713,6 +739,10 @@ theorem move_rel (ho : Ordered T v) (hmo : R.ctr.Mono) {a b : Node v} (h : NodeR
     dsimp only at hro ⊢
     cases oc <;> cases oc' <;>
       first | exact .none | exact .some ⟨hr.1, shownNext_rel hmo h hr, hw.2⟩ | (simp [Outcome.Ren] at hro)
+  · show (step T v a.state x).outcome = .accepted ↔ (step T v b.state x').outcome = .accepted
+    revert hro
+    cases (step T v a.state x).outcome <;> cases (step T v b.state x').outcome <;> intro hro <;> cases hro <;>
+      simp
 
 theorem option_rel_mono {α β : Type} {r s : α → β → Prop} (h : ∀ a b, r a b → s a b) :
     {x : Option α} → {y : Option β} → Option.Rel r x y → Option.Rel s x y
@@ -720,16 +750,19 @@ theorem option_rel_mono {α β : Type} {r s : α → β → Prop} (h : ∀ a b, 
   | _, _, .some hab => .some (h _ _ hab)
 
 /-- From linked nodes, each input explore tries from the first has one it tries from the second whose transition shows
-the same classes, fault and broken responses and reaches a linked node. -/
+the same classes, fault and broken responses, reaches a linked node, is accepted where the first is, and is of the
+first's kind. -/
 theorem link_move {P : List AnySite} {E : List AnyEffectSite} (chk : Smt.Checked P E T v) (ho : Ordered T v)
     (sc : ScopeV) {a b : Node v} (hl : Link a b) (ha : Inv P a.state) {x : Input v} (hx : x ∈ inputsOf sc a) :
     ∃ x' ∈ inputsOf sc b, classes T v x (move T a x).result = classes T v x' (move T b x').result ∧
       (∀ f, (move T a x).result.outcome = .fault f ↔ (move T b x').result.outcome = .fault f) ∧
-      (move T a x).broken = (move T b x').broken ∧ Option.Rel Link (move T a x).next (move T b x').next := by
+      (move T a x).broken = (move T b x').broken ∧ Option.Rel Link (move T a x).next (move T b x').next ∧
+      ((move T a x).result.outcome = .accepted ↔ (move T b x').result.outcome = .accepted) ∧
+      inputKind T v a.state x = inputKind T v b.state x' := by
   obtain ⟨R, hmo, h⟩ := hl
   obtain ⟨x', hx', hxx⟩ := forall2_mem_left (inputsOf_rel chk ho hmo sc ha h) x hx
-  obtain ⟨h1, h2, h3, h4⟩ := move_rel ho hmo h hxx
-  exact ⟨x', hx', h1, h2, h3, option_rel_mono (fun _ _ hn => ⟨R, hmo, hn⟩) h4⟩
+  obtain ⟨h1, h2, h3, h4, h5, h6⟩ := move_rel ho hmo h hxx
+  exact ⟨x', hx', h1, h2, h3, option_rel_mono (fun _ _ hn => ⟨R, hmo, hn⟩) h4, h5, h6⟩
 
 end Moves
 

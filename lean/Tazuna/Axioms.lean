@@ -208,6 +208,11 @@ elab "#check_tazuna_reach" : command => do
     -- `key_link` (equal keys give a renaming that keeps the counters' order), `link_move` (such nodes move alike,
     -- through `step_ren`), `levels_spec` (the breadth-first levels), `watchBreaks_of` (the watch misses no violation).
     ``Tazuna.Explore.explore_sound, ``Tazuna.Explore.explore_response_sound,
+    -- explore's pairs of input kinds miss no run of the coverage (Explore.pairUnseen): an accepted input that changes
+    -- the state, no chain of renamings relating the states before and after it, followed by one that does not fault,
+    -- is a pair the search kept. Its chain adds `Link.symm` (a renaming read backwards) and the kind and acceptance of
+    -- related transitions (`link_move`, `inputKind_rel`).
+    ``Tazuna.Explore.explore_pairs_sound,
     -- search's "unsettled within k steps" (Search.unsettled): where its break cubes at a depth cover it with no
     -- model, or the step question whether a step breaks the target is unsat for every kind of a cube's last pick, no
     -- run of that many valid inputs within the slots whose steps before the last fault nowhere faults at its last step

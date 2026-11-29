@@ -292,7 +292,7 @@ def Found.hitPath (f : Found v) (h : Hit v) : List (Input v) := f.path h.node ++
 with the order classes and faults were first met in, how many hits were taken, whether the current level hit the
 state cap, and the transitions run. For pairs of input kinds: per key of a state a transition reached, each kind of
 an accepted input that reached it from a node of another key, first with the node and input it came from
-(`pairIn`), and per node the kinds of the inputs from it whose step does not fault (`pairOut`). -/
+(`pairIn`), and per key of a node the kinds of the inputs from it whose step does not fault (`pairOut`). -/
 structure SearchSt (v : ServiceV) where
   nodes : Array (Node v × Nat × Option (Input v))
   seen : Std.HashSet Erl
@@ -305,7 +305,7 @@ structure SearchSt (v : ServiceV) where
   full : Bool
   transitions : Nat
   pairIn : Std.HashMap Erl (List (InputKind × Nat × Input v))
-  pairOut : Std.HashMap Nat (List InputKind)
+  pairOut : Std.HashMap Erl (List InputKind)
 
 /-- The hits after a transition that shows `c`: kept with `hit` and put last in the order unless `c` is kept already,
 with whether it was. -/
@@ -325,9 +325,10 @@ def keep (cap i : Nat) (x : Input v) (st : SearchSt v) :
 
 -- A key or node with no entry has seen no kind yet: the empty list is the meaning.
 set_option linter.tazuna.silentDefault false in
-/-- The search after running the transition from the node `n` at `i` of level `k` on the input `x`: each class,
-fault and broken response it is the first to show is kept with it, and the node it reaches is kept (`keep`). -/
-def visit (T : List TypeDecl) (cap k i : Nat) (n : Node v) (st : SearchSt v) (x : Input v) : SearchSt v :=
+/-- The search after running the transition from the node `n` at `i` of level `k`, whose key is `nk`, on the input
+`x`: each class, fault and broken response it is the first to show is kept with it, and the node it reaches is kept
+(`keep`). -/
+def visit (T : List TypeDecl) (cap k i : Nat) (n : Node v) (nk : Erl) (st : SearchSt v) (x : Input v) : SearchSt v :=
   let mv := move T n x
   let hit : Hit v := ⟨k + 1, st.order, i, x⟩
   let cls := (classes T v x mv.result).foldl (addHit hit) (st.byClass, st.classOrder, false)
@@ -344,18 +345,20 @@ def visit (T : List TypeDecl) (cap k i : Nat) (n : Node v) (st : SearchSt v) (x 
       | some a, .accepted, some n' =>
         let key := n'.key
         let es := st.pairIn.getD key []
-        if es.any (·.1 == a) || key == n.key then st.pairIn else st.pairIn.insert key (es ++ [(a, i, x)])
+        if es.any (·.1 == a) || key == nk then st.pairIn else st.pairIn.insert key (es ++ [(a, i, x)])
       | _, _, _ => st.pairIn
     pairOut := match kind, mv.result.outcome with
       | _, .fault _ | none, _ => st.pairOut
       | some b, _ =>
-        let ks := st.pairOut.getD i []
-        if ks.contains b then st.pairOut else st.pairOut.insert i (ks ++ [b]) }
+        let ks := st.pairOut.getD nk []
+        if ks.contains b then st.pairOut else st.pairOut.insert nk (ks ++ [b]) }
 
 /-- The search after running every transition from the nodes at `lo` up to `hi`, which form level `k`. -/
 def level (T : List TypeDecl) (sc : ScopeV) (cap k : Nat) (st : SearchSt v) (lo hi : Nat) : SearchSt v :=
   (List.range' lo (hi - lo)).foldl (fun st i => match st.nodes[i]? with
-    | some (n, _, _) => (inputsOf sc n).foldl (visit T cap k i n) st
+    | some (n, _, _) =>
+      let nk := n.key
+      (inputsOf sc n).foldl (visit T cap k i n nk) st
     | none => st) st
 
 /-- The search from level `k` on, whose nodes are those at `lo` up to `hi`, the last kept: it stops at `depth`
@@ -386,12 +389,13 @@ changes the key, reaching the key of a kept node from which a transition of kind
 earliest node, so the run is one of the fewest inputs among them. A transition that reaches a state already kept
 counts for the node with its key, so every two transitions in a row that the search ran count. -/
 def kindPairs (st : SearchSt v) : Std.HashMap (InputKind × InputKind) (Nat × Input v) :=
-  (List.range st.nodes.size).foldl (fun acc j => match st.pairOut.get? j, st.nodes[j]? with
-    | some bs, some (n, _, _) =>
-      (st.pairIn.getD n.key []).foldl (fun acc (a, i, x) => bs.foldl (fun acc b => match acc.get? (a, b) with
+  (List.range st.nodes.size).foldl (fun acc j => match st.nodes[j]? with
+    | some (n, _, _) =>
+      let nk := n.key
+      (st.pairIn.getD nk []).foldl (fun acc (a, i, x) => (st.pairOut.getD nk []).foldl (fun acc b => match acc.get? (a, b) with
         | some (i', _) => if i' ≤ i then acc else acc.insert (a, b) (i, x)
         | none => acc.insert (a, b) (i, x)) acc) acc
-    | _, _ => acc) {}
+    | none => acc) {}
 
 /-- Searches from the initial node, at most `depth` inputs deep, keeping at most `cap` nodes. -/
 def search (T : List TypeDecl) (v : ServiceV) (sc : ScopeV) (depth cap : Nat) : Found v :=
