@@ -538,7 +538,8 @@ def eventCase (solver : Solver) (name : String) (goal : List Term) : IO Bool := 
       | some s, some x =>
         let r := step prelude eventSvc s x
         let ok := match brokenIn M [(.var 8, .var 7)], r.outcome, r.events with
-          | n :: _, .fault (.invariant n'), [] => n == n' && sameAs L recordsT rfl r.state.records (vs.lookup 0)
+          | n :: ns, .fault (.invariant bs), [] => bs == (n :: ns).map (InvariantRule.mk none) &&
+              sameAs L recordsT rfl r.state.records (vs.lookup 0)
           | [], .accepted, [e] => sameAs L recordsT rfl r.state.records (vs.lookup 5) && sameAs L evT rfl e (vs.lookup 6)
           | _, _, _ => false
         unless ok do IO.println s!"smt-check: {name}: step says {r.outcome.summary}, the terms differ"
@@ -635,7 +636,8 @@ def evMCase (solver : Solver) (name : String) (goal : List InstCheck → List Te
       match (SymState.vars 0).decode M L (v := evMSvc) prelude [],
           (SymInput.event (shs := []) (slots := 0) evMI (.var 6)).decode M L (v := evMSvc) rfl with
       | some s, some x =>
-        let names := brokenIn M [(.var 10, .var 9)] ++ checksBroken L prelude M evMSvc.machines checks
+        let names := (brokenIn M [(.var 10, .var 9)]).map (InvariantRule.mk none) ++
+          checksBroken L prelude M evMSvc.machines checks
         let view (sms : List (Step.MachineState recordsT evT)) := sms.flatMap fun ⟨_, is⟩ => is.map fun i =>
           (intDen _ i.key, intDen _ i.state)
         let newInsts := match decodeV L evM.table ((Term.var 11).denote M) with
@@ -644,7 +646,7 @@ def evMCase (solver : Solver) (name : String) (goal : List InstCheck → List Te
         let agrees (outcome : Outcome) (records : recordsT.den0) (events : List evT.den0)
             (machines : List (Step.MachineState recordsT evT)) : Bool :=
           match names, outcome, events with
-          | n :: _, .fault (.invariant n'), [] => n == n' && sameAs L recordsT rfl records (vs.lookup 0)
+          | b :: bs, .fault (.invariant bs'), [] => b :: bs == bs' && sameAs L recordsT rfl records (vs.lookup 0)
           | [], .accepted, [e] => sameAs L recordsT rfl records (vs.lookup 7) && sameAs L evT rfl e (vs.lookup 8) &&
               newInsts == some (view machines)
           | _, _, _ => false
@@ -655,7 +657,7 @@ def evMCase (solver : Solver) (name : String) (goal : List InstCheck → List Te
           | _, _ => false
         let mut ok := true
         if !agrees r.outcome r.state.records r.events r.state.machines.toSigma then
-          ok ← fail s!"step says {r.outcome.summary}, the terms give {names}"
+          ok ← fail s!"step says {r.outcome.summary}, the terms give {names.map InvariantRule.text}"
         if names.isEmpty && !pendingOk then ok ← fail "the pending table or next id differs from the step's"
         if machineFault && names.isEmpty then ok ← fail "no instance breaks its invariant"
         if machineFault then
@@ -716,7 +718,8 @@ def clockCase (solver : Solver) (name : String) (goal : List Term) : IO Bool := 
         let r := step prelude eventSvc s x
         let ok := match (M.vars 5).toBool, (M.vars 8).toBool, brokenIn M [(.var 7, .var 6)], r.outcome with
           | false, _, _, .invalid ["time moves forward"] => r.state.now == s.now
-          | true, true, n :: _, .fault (.invariant n') => n == n' && r.state.now == s.now
+          | true, true, n :: ns, .fault (.invariant bs) => bs == (n :: ns).map (InvariantRule.mk none) &&
+              r.state.now == s.now
           | true, true, [], .accepted => r.state.now == time && sameAs L recordsT rfl r.state.records (vs.lookup 0) &&
               pend'.isEmpty && r.state.pending.isEmpty && n' == r.state.nextId
           | _, _, _, _ => false
@@ -819,8 +822,8 @@ def commandCase (solver : Solver) (name : String) (goal : List Term) : IO Bool :
             match Ty.same t .str with
             | some ⟨h⟩ => sameAs L .str rfl (h ▸ j) (vs.lookup 10)
             | none => false
-          | true, [], true, n :: _, _, .fault (.ensures n') => n == n'
-          | true, [], true, [], n :: _, .fault (.invariant n') => n == n'
+          | true, [], true, n :: ns, _, .fault (.ensures _ ns') => n :: ns == ns'
+          | true, [], true, [], n :: ns, .fault (.invariant bs) => bs == (n :: ns).map (InvariantRule.mk none)
           | true, [], true, [], [], .accepted => sameAs L recordsT rfl r.state.records (vs.lookup 14) &&
             sameAs L (.list evT) rfl r.events (vs.lookup 11)
           | _, _, _, _, _, _ => false
@@ -1129,7 +1132,7 @@ def answerAgrees (vs : List (Nat × Val)) (unmatched : Bool) : Bool :=
       let one (n h : Nat) := brokenIn M [(.var n, .var h)]
       match one 9 8, one 13 12, r.outcome with
       | n :: _, _, .invalid [n'] => n == n' && r.state.pending.length == s.pending.length
-      | [], n :: _, .fault (.invariant n') => n == n'
+      | [], n :: ns, .fault (.invariant bs) => bs == (n :: ns).map (InvariantRule.mk none)
       | [], [], .accepted =>
         let pendingAfter := decodePending L pendingShapes (M.vars 14)
         sameAs L recordsT rfl r.state.records (vs.lookup 11) && sameAs L (.list .int) rfl r.events (vs.lookup 10) &&

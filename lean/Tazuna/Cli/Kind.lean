@@ -232,10 +232,47 @@ def FaultKind.name : FaultKind → String
 
 def Ir.Fault.kind : Ir.Fault → FaultKind
   | .invariant _ => .invariant
-  | .ensures _ => .ensures
+  | .ensures .. => .ensures
   | .cascadeLimit => .cascadeLimit
   | .answerUnmatched => .answerUnmatched
   | .invalidEffect .. => .invalidEffect
+
+section
+open Lean (Json)
+
+/-- Names each once, in byte order: a fault and a refusal name rules as a set, so the order a spec lists its rules in
+shows in no output. -/
+def nameSet (ns : List String) : List String := (ns.mergeSort (· ≤ ·)).eraseDups
+
+/-- Broken invariant rules each once, the service's first, then by machine and name. -/
+def Ir.InvariantRule.set (bs : List Ir.InvariantRule) : List Ir.InvariantRule :=
+  let le (a b : Ir.InvariantRule) : Bool := match a.machine, b.machine with
+    | none, some _ => true
+    | some _, none => false
+    | none, none => a.rule ≤ b.rule
+    | some m, some m' => m < m' || (m == m' && a.rule ≤ b.rule)
+  (bs.mergeSort le).eraseDups
+
+def Ir.InvariantRule.json (b : Ir.InvariantRule) : Json := match b.machine with
+  | some m => .mkObj [("machine", Json.str m), ("rule", Json.str b.rule)]
+  | none => .mkObj [("rule", Json.str b.rule)]
+
+/-- What a fault names, as fields beside its kind. -/
+def Ir.Fault.fields : Ir.Fault → List (String × Json)
+  | .invariant bs => [("rules", Json.arr ((Ir.InvariantRule.set bs).map (·.json)).toArray)]
+  | .ensures c rs => [("command", Json.str c), ("rules", Json.arr ((nameSet rs).map Json.str).toArray)]
+  | .cascadeLimit | .answerUnmatched => []
+  | .invalidEffect n rs => [("request", Json.str n), ("rules", Json.arr ((nameSet rs).map Json.str).toArray)]
+
+/-- A step's outcome as an output line shows it: a tag and its fields. An answer's value shows on its out line. -/
+def Ir.Outcome.json : Ir.Outcome → Json
+  | .accepted => .mkObj [("tag", Json.str "accepted")]
+  | .answered _ => .mkObj [("tag", Json.str "answered")]
+  | .rejected _ => .mkObj [("tag", Json.str "rejected")]
+  | .invalid rs => .mkObj [("tag", Json.str "invalid"), ("rules", Json.arr ((nameSet rs).map Json.str).toArray)]
+  | .fault f => .mkObj ([("tag", Json.str "fault"), ("fault", Json.str f.kind.name)] ++ f.fields)
+
+end
 
 def TestKind.all : List TestKind := [.passed, .changed, .written, .badStep]
 

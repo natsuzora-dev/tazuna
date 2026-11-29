@@ -137,7 +137,7 @@ def StepOut.Rel (shs : List (PendingShape v.event)) (s : State v) :
       | [] =>
         if (o.decided.ok.denote M).toBool then
           match brokenIn M o.decided.ensures with
-          | n :: _ => r = ⟨s', .fault (.ensures n), [], []⟩
+          | n :: ns => r = ⟨s', .fault (.ensures (v.commands.get i).name (n :: ns)), [], []⟩
           | [] => Finished M L T shs o.finish s' { state := s' } .accepted r
         else r.state = s' ∧ ∃ j, r.outcome = .rejected ⟨(v.commands.get i).rejection, j⟩ ∧
           RelV L _ (Ty.up _ ((v.commands.get i).data).rejection j) (o.decided.rejection.denote M)

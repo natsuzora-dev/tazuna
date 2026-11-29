@@ -210,7 +210,7 @@ def exploreStage (cm : CheckedModel) (name dir : String) (opts : Options) (deadl
         | .ok (.ok (tr, f)) =>
           writeTrace dir file tr
           printLine (.explore .violated) (common g.text ++ [("file", Json.str file), ("steps", Lean.toJson h.depth),
-            ("outcome", Json.str (Outcome.fault f).summary)])
+            ("outcome", (Outcome.fault f).json)])
         | .ok (.error m) | .error m => return ← stop s!"service {v.name}, {g.text}: the run explore found {m}"
       | none =>
         printLine (.explore .notViolated) (common g.text ++ [("scope", Json.mkObj scope),

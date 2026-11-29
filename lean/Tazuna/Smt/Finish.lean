@@ -163,7 +163,7 @@ structure Ended (M : Model) (L : Layout) (T : List TypeDecl) (shs : List (Pendin
   fits : instFitsAt L.count v.machines e.records
 
 /-- What a step's end terms say of its result `r`: whether the cascade faults, as its term says; the cascade's fault,
-else the first broken invariant (the service's, then each machine's instances in key order), else what the step's end
+else every broken invariant (the service's, then each machine's instances in key order), else what the step's end
 leaves (`Ended`). A fault leaves `s0`. -/
 def Finished (M : Model) (L : Layout) (T : List TypeDecl)
     (shs : List (PendingShape v.event)) (fo : FinishOut v) (s0 : State v) (a : Step.Acc v) (outcome : Outcome)
@@ -171,8 +171,8 @@ def Finished (M : Model) (L : Layout) (T : List TypeDecl)
   fo.settle.faultT.denote M = .bool (fo.settle.fault? M).isSome ∧
   match fo.settle.fault? M with
   | some f => r = ⟨s0, .fault f, [], []⟩
-  | none => match brokenIn M fo.invariants ++ checksBroken L T M v.machines fo.checks with
-    | n :: _ => r = ⟨s0, .fault (.invariant n), [], []⟩
+  | none => match (brokenIn M fo.invariants).map (InvariantRule.mk none) ++ checksBroken L T M v.machines fo.checks with
+    | b :: bs => r = ⟨s0, .fault (.invariant (b :: bs)), [], []⟩
     | [] => ∃ e, Ended M L T shs fo a outcome r e
 
 /-- Whether a step's end fits, for the result `r` of its events: the internal steps the cascade runs
@@ -339,14 +339,14 @@ theorem finish_encode {P : List AnySite} {E : List AnyEffectSite} (chk : Checked
       have hinvs : Step.invariants ({ a.state with records := recs2, machines := ms2, fresh := fr2,
                                                    pending := a.state.pending ++ ps1 ++ ps2,
                                                    nextId := a.state.nextId + ps1.length + ps2.length } : State v) =
-          brokenIn M rules ++ checksBroken L T M v.machines checks := by
+          (brokenIn M rules).map (InvariantRule.mk none) ++ checksBroken L T M v.machines checks := by
         simp only [Step.invariants]
         rw [hb, hbs]
         rfl
       simp only [List.append_assoc, Nat.add_assoc] at hinvs ⊢
       rw [hl1, hl2] at hinvs ⊢
       rw [hinvs]
-      cases brokenIn M rules ++ checksBroken L T M v.machines checks with
+      cases (brokenIn M rules).map (InvariantRule.mk none) ++ checksBroken L T M v.machines checks with
       | cons n ns => rfl
       | nil =>
         refine ⟨⟨recs2, ms2, fr2, evs1 ++ evs2, ps1 ++ ps2⟩, ?_, f1, f2, f3, ?_, ⟨ps', by simpa using hperm, hrelP⟩,

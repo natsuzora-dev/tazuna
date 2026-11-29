@@ -58,7 +58,7 @@ def OwnKindOut.fault? {v : ServiceV} (M : Model) : OwnKindOut v → Option Fault
       | n :: ns => some (.invalidEffect name (n :: ns))
       | [] =>
         match (o.decided.ok.denote M).toBool, brokenIn M o.decided.ensures with
-        | true, n :: _ => some (.ensures n)
+        | true, n :: ns => some (.ensures name (n :: ns))
         | _, _ => none
     else some (.invalidEffect name ["callers"])
   | .query name o =>
@@ -380,7 +380,7 @@ theorem ownKind_encode {P : List AnySite} {E : List AnyEffectSite} (chk : Checke
           exact H
         · rename_i hne
           have hnone : (match (o.decided.ok.denote M).toBool, brokenIn M o.decided.ensures with
-              | true, n :: _ => some (Fault.ensures n)
+              | true, n :: ns => some (Fault.ensures x.name (n :: ns))
               | _, _ => none) = none := by
             split
             · rename_i n ns hok hb'; exact (hne n ns hok hb').elim

@@ -85,12 +85,26 @@ inductive Input (v : ServiceV) where
   | event (i : Fin v.subscribes.length) (value : (v.subscribes.get i).event.den0)
   | clock (time : Int) (timer : Option (TimerRef v))
 
-/-- A step that cannot happen in a correct spec. -/
+/-- An invariant rule by its owner and name: a machine's (`machine` names it) or the service's (`machine` none). Rules
+are identified by this pair alone, so two rules of one owner with one name are one rule. -/
+structure InvariantRule where
+  machine : Option String
+  rule : String
+deriving DecidableEq, Hashable, Repr
+
+/-- A rule as a message names it: the rule, after its machine where a machine owns it. -/
+def InvariantRule.text (b : InvariantRule) : String := match b.machine with
+  | some m => m ++ " " ++ b.rule
+  | none => b.rule
+
+/-- A step that cannot happen in a correct spec. A fault names every rule the step breaks, not the first: which rule
+comes first is the order the spec lists them in, and no verdict may depend on it. -/
 inductive Fault where
-  /-- A service or machine invariant is broken after the step. -/
-  | invariant (name : String)
-  /-- A command's `ensures` rule is broken once its events are applied. -/
-  | ensures (name : String)
+  /-- Service or machine invariants are broken after the step: every broken rule, the service's first, then each
+  machine's instances' in key order. -/
+  | invariant (broken : List InvariantRule)
+  /-- The command's `ensures` rules are broken once its events are applied: every broken rule. -/
+  | ensures (command : String) (rules : List String)
   /-- The step took more internal steps than `cascade`. -/
   | cascadeLimit
   /-- An answer names no pending request, or not with the types that request has. The answer's in line names the
@@ -117,8 +131,8 @@ def Outcome.summary : Outcome → String
   | .answered _ => "answered"
   | .rejected _ => "rejected"
   | .invalid rs => s!"invalid {rs}"
-  | .fault (.invariant n) => s!"fault invariant {n}"
-  | .fault (.ensures n) => s!"fault ensures {n}"
+  | .fault (.invariant bs) => s!"fault invariant {bs.map InvariantRule.text}"
+  | .fault (.ensures c ns) => s!"fault ensures {c} {ns}"
   | .fault .cascadeLimit => "fault cascadeLimit"
   | .fault .answerUnmatched => "fault answerUnmatched"
   | .fault (.invalidEffect n rs) => s!"fault invalidEffect {n} {rs}"
@@ -193,10 +207,12 @@ def react (s : State v) (ev : v.event.den0) : State v × List (Sender × EffectV
   let effs := x.2 ++ v.reactions.flatMap fun x => (x.effectsAt ev records s.now).map (.reaction x.name, ·)
   ({ s with records, machines := x.1 }, effs)
 
-/-- The broken invariants of the service and of every machine instance. -/
-def invariants (s : State v) : List String :=
-  broken (v.invariants.fn (s.records, ())) ++
-    s.machines.toSigma.flatMap fun ⟨m, insts⟩ => insts.flatMap fun i => broken (m.invariants.fn (.inl (i.key, i.state, s.records, s.now, ()), ()))
+/-- The broken invariants of the service and of every machine instance, each with its owner. -/
+def invariants (s : State v) : List InvariantRule :=
+  (broken (v.invariants.fn (s.records, ()))).map (InvariantRule.mk none) ++
+    s.machines.toSigma.flatMap fun ⟨m, insts⟩ =>
+      (insts.flatMap fun i => broken (m.invariants.fn (.inl (i.key, i.state, s.records, s.now, ()), ()))).map
+        (InvariantRule.mk (some m.name))
 
 /-- A step in progress: the state, the events applied and the out lines so far, and the own commands and queries
 waiting to run. -/
@@ -284,7 +300,7 @@ def execCommand (a : Acc v) (x : CommandV v.records v.event v.caller) (caller : 
     | .inl (events, ()) => do
       let a ← applyEvents T a events
       match broken (x.ensures.fn (cx, a.state.records, ())) with
-      | n :: _ => .error (.ensures n)
+      | n :: ns => .error (.ensures x.name (n :: ns))
       | [] => .ok (.accepted a)
     | .inr (.inl (j, ())) => .ok (.rejected a j)
 
@@ -352,7 +368,7 @@ def finish (s0 : State v) (a : Except Fault (Acc v)) (outcome : Outcome) : Resul
   match a >>= settle T v.cascadeNat with
   | .error f => ⟨s0, .fault f, [], []⟩
   | .ok a => match invariants a.state with
-    | n :: _ => ⟨s0, .fault (.invariant n), [], []⟩
+    | b :: bs => ⟨s0, .fault (.invariant (b :: bs)), [], []⟩
     | [] => ⟨a.state, outcome, a.events, a.out⟩
 
 /-- Which instance each machine fires on a clock line: at most one machine has a key. -/

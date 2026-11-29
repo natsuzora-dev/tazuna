@@ -149,3 +149,23 @@ done
 prove_in scold
 prove_in swarm
 same scold swarm "a helper whose variable means the field printed as the one meaning the parameter, from one cache"
+
+# A verdict does not depend on the order a spec lists its rules in. order/ has two invariants that one step breaks
+# together; searched with them listed in both orders, it must print the same lines (each list of rules sorted, so only
+# the line order may differ) and write the same files.
+for dir in ab ba; do mkdir -p "$work/$dir" && cp -R "$here/order/src" "$work/$dir/"; done
+sed 's/\[#("a", r.total < 50), #("b", r.total < 60)\]/[#("b", r.total < 60), #("a", r.total < 50)]/' \
+  "$here/order/src/m.gleam" >"$work/ba/src/m.gleam"
+cmp -s "$here/order/src/m.gleam" "$work/ba/src/m.gleam" && { echo "determinism: order/ lost its two invariants"; exit 1; }
+for dir in ab ba; do
+  code=0
+  (cd "$work/$dir" && launch search m written >out.jsonl) || code=$?
+  echo "exit $code" >>"$work/$dir/out.jsonl"
+  sort "$work/$dir/out.jsonl" >"$work/$dir/sorted"
+done
+cmp -s "$work/ab/sorted" "$work/ba/sorted" ||
+  { echo "determinism: listing two rules in the other order changed search's lines:"; diff "$work/ab/sorted" "$work/ba/sorted" || true; exit 1; }
+diff -r "$work/ab/written" "$work/ba/written" >/dev/null ||
+  { echo "determinism: listing two rules in the other order changed the files search wrote"; exit 1; }
+grep -q '"kind":"Search.violated".*"target":"invariant b"' "$work/ab/out.jsonl" ||
+  { echo "determinism: the run that breaks both rules is not reported as breaking the second"; exit 1; }

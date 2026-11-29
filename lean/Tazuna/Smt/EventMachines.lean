@@ -41,10 +41,11 @@ def encodeInstChecks : (ms : List (MachineV r e)) → PerMachine (fun _ => Term)
     let (rest, c2) ← encodeInstChecks ms xs records now
     pure (.cons cs rest, andT c0 (andT c1 c2))
 
-/-- The names of the broken instance invariants the checks read from the model, machines in order. -/
-def checksBroken (M : Model) : (ms : List (MachineV r e)) → PerMachine (fun _ => List InstCheck) ms → List String
+/-- The broken instance invariants the checks read from the model, each with its machine, machines in order. -/
+def checksBroken (M : Model) :
+    (ms : List (MachineV r e)) → PerMachine (fun _ => List InstCheck) ms → List InvariantRule
   | [], .nil => []
-  | m :: ms, .cons cs rest => instBroken L T M m.key cs ++ checksBroken M ms rest
+  | m :: ms, .cons cs rest => (instBroken L T M m.key cs).map (InvariantRule.mk (some m.name)) ++ checksBroken M ms rest
 
 end
 
@@ -93,8 +94,10 @@ variable {L : Layout} {T : List TypeDecl} {M : Model} {v : ServiceV}
 /-- The broken invariants of machines' instances, machines in order and instances in key order, as the step lists
 them. -/
 def instancesBroken (recs : v.records.den0) (tnow : Int) {ms : List (MachineV v.records v.event)} (sms : Step.Machines ms) :
-    List String :=
-  sms.toSigma.flatMap fun ⟨m, insts⟩ => insts.flatMap fun i => Step.broken (m.invariants.fn (.inl (i.key, i.state, recs, tnow, ()), ()))
+    List InvariantRule :=
+  sms.toSigma.flatMap fun ⟨m, insts⟩ =>
+    (insts.flatMap fun i => Step.broken (m.invariants.fn (.inl (i.key, i.state, recs, tnow, ()), ()))).map
+      (InvariantRule.mk (some m.name))
 
 end
 

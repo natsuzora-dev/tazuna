@@ -399,17 +399,18 @@ theorem run_within {E : List AnyEffectSite} (chk : Checked P E T v) (he : v.Equi
     exact ih _ (step_inv T chk.reach s hinv x) (Step.step_supp T he hsupp hinv.below x hx) (step_invariants T s x hheld)
       (step_keys T s hkeys x) hxs (within_step chk senv hin hb hinv hsupp hheld hkeys hW x)
 
-/-- T4 for every run: where every input kind's lines about the fault `f` read proved, the initial state fits the
+/-- T4 for every run: where every input kind's lines about the target `g` read proved, the initial state fits the
 slots and every value an input can carry fits them, no step of any run on valid inputs from an initial state whose
-invariants hold faults with `f`. The bound questions keep every state a run reaches within the slots (`run_within`), where the lines'
+invariants hold faults with a fault `g` covers. The bound questions keep every state a run reaches within the slots (`run_within`), where the lines'
 questions cover every step. -/
 theorem proved_sound {E : List AnyEffectSite} (chk : Checked P E T v) (he : v.Equivariant) (senv : StepEnv L (shapes v))
-    (f : Fault) (hf : f ≠ .answerUnmatched) (hinit : Step.invariants (Step.State.init v) = []) (h0 : initFits L v = true)
-    (hin : inputsFit L v = true)
-    (hq : ∀ inp ∈ stepInputs v (shapes v) senv.nT (stateWidth v), FaultLine L T P v senv f False inp)
+    (g : Target) (f : Fault) (hf : g.covers f = true) (hinit : Step.invariants (Step.State.init v) = [])
+    (h0 : initFits L v = true) (hin : inputsFit L v = true)
+    (hq : ∀ inp ∈ stepInputs v (shapes v) senv.nT (stateWidth v), FaultLine L T P v senv g False inp)
     (is : List (Input v)) (hvalid : Step.ValidRun T (Step.State.init v) is) (x : Input v) :
     (step T v (run T v (Step.State.init v) is).1 x).outcome ≠ .fault f := by
   have hord : ∀ m ∈ v.machines, m.key.ordered T = true := fun m hm => (chk.keys m hm).2
+  have hnu : f ≠ .answerUnmatched := fun hu => by rw [hu, Target.covers_unmatched] at hf; cases hf
   have hb : ∀ inp ∈ stepInputs v (shapes v) senv.nT (stateWidth v), BoundUnsat L T P v senv inp := fun inp hm => by
     obtain ⟨gs, qs, hqs, -, hor⟩ := hq inp hm
     exact ⟨gs, qs, hqs, hor.resolve_right id⟩
@@ -420,12 +421,12 @@ theorem proved_sound {E : List AnyEffectSite} (chk : Checked P E T v) (he : v.Eq
     have hkeys := run_keys T _ (Step.init_keys T hord chk.idle) is
     rcases covered chk senv hkeys hW x hivs with ⟨inp, hmem, hcov⟩ | h
     · obtain ⟨gs, qs, hqs, htg, hor⟩ := hq inp hmem
-      refine verdict_covered chk senv f hf hinit inp hqs (fun q hq' h => ?_) is hsupp hkeys x hcov
+      refine verdict_covered chk senv g f hf hinit inp hqs (fun q hq' h => ?_) is hsupp hkeys x hcov
       rcases h with h | h
       · exact hor.resolve_right id q hq' h
       · exact htg q hq' h
-    · exact h.1 f hf
-  · rw [hu]; exact fun h => hf (Outcome.fault.inj h).symm
+    · exact h.1 f hnu
+  · rw [hu]; exact fun h => hnu (Outcome.fault.inj h).symm
 
 end
 

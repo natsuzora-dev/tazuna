@@ -13,22 +13,6 @@ namespace Tazuna.Smt
 
 open Tazuna.Ir
 
-/-- Whether some fault falls under both targets: the same kind of fault, and the same rule or own kind where both name
-one. -/
-def Target.meets : Target → Target → Bool
-  | .invariant _ r, .invariant _ r' | .ensures _ r, .ensures _ r' => r.isNone || r'.isNone || r == r'
-  | .cascade, .cascade => true
-  | .effect c, .effect c' => c == c'
-  | _, _ => false
-
-theorem Target.meets_of_covers {g g' : Target} {f : Fault} (h : g.covers f = true) (h' : g'.covers f = true) :
-    g'.meets g = true := by
-  cases f <;> cases g <;> cases g' <;> simp only [Target.covers, Target.meets] at h h' ⊢ <;>
-    (try split at h <;> split at h') <;> simp_all
-
-theorem Target.covers_unmatched (g : Target) : g.covers .answerUnmatched = false := by
-  cases g <;> simp [Target.covers]
-
 /-- Whether a fault breaks the target, so explore and search look for a run that breaks it: an invariant, an `ensures` rule,
 an own effect's acceptance, the cascade bound. A response's and a pair's line is about deadlines and orders, which no
 fault of one step shows. -/
@@ -36,11 +20,17 @@ def Target.byFault : Target → Bool
   | .invariant .. | .ensures .. | .cascade | .effect _ => true
   | .pair .. | .response _ => false
 
-theorem Target.byFault_of_covers {g : Target} {f : Fault} (h : g.covers f = true) : g.byFault = true := by
-  cases g <;> simp_all [Target.covers, Target.byFault]
-
 theorem Target.byFault_of_meets {g g' : Target} (h : g'.meets g = true) : g'.byFault = g.byFault := by
   cases g <;> cases g' <;> simp_all [Target.meets, Target.byFault]
+
+theorem Target.byFault_of_covers {g : Target} {f : Fault} (h : g.covers f = true) : g.byFault = true := by
+  obtain ⟨a, ha, hm⟩ := List.any_eq_true.1 h
+  rw [Target.byFault_of_meets hm]
+  cases f <;> simp only [Fault.atoms, List.mem_map, List.mem_singleton, List.not_mem_nil] at ha
+  · obtain ⟨b, -, rfl⟩ := ha; rfl
+  · obtain ⟨r, -, rfl⟩ := ha; rfl
+  · subst ha; rfl
+  · subst ha; rfl
 
 section
 variable {v : ServiceV} {shs : List (PendingShape v.event)} {n : Nat}
@@ -57,9 +47,9 @@ theorem breakT_holds {M : Model} {L : Layout} {T : List TypeDecl} {s : State v} 
     (hcmd : ∀ i c y, x = .command i c y → inp.command? = some (v.commands.get i).name)
     (hrel : out.Rel M L T shs s x (step T v s x)) (ho : (step T v s x).outcome = .fault f) (hg : g.covers f = true) :
     Holds M (breakT g inp out) := by
-  have hf : f ≠ .answerUnmatched := by rintro rfl; rw [Target.covers_unmatched] at hg; cases hg
-  obtain ⟨g', hg', hcov, hb⟩ := rel_faults hcmd hrel ho hf
-  exact (holds_anyT _).2 ⟨_, List.mem_map_of_mem (List.mem_filter.2 ⟨hg', Target.meets_of_covers hg hcov⟩), hb⟩
+  obtain ⟨a, ha, hm⟩ := List.any_eq_true.1 hg
+  obtain ⟨g', hg', hm', hb⟩ := rel_faults hcmd hrel ho a ha
+  exact (holds_anyT _).2 ⟨_, List.mem_map_of_mem (List.mem_filter.2 ⟨hg', Target.meets_of_atom ha hm hm'⟩), hb⟩
 
 /-- Whether a step of the kind faults by a fault that falls under any target a fault breaks, by its terms. One question
 with this goal per input kind rules the kind out for every such target at once where it is unsat. -/

@@ -34,17 +34,17 @@ def settled (s : State v) : Input v → Option (Acc v)
 
 end Step
 
-/-- Where a step gets to its invariant check, its outcome is the first invariant the state it reached breaks, else
+/-- Where a step gets to its invariant check, its outcome names every invariant the state it reached breaks, else
 accepted with that state. -/
 theorem step_settled (T : List TypeDecl) {v : ServiceV} (s : State v) (x : Input v) {a : Step.Acc v}
     (h : Step.settled T s x = some a) :
     step T v s x = match Step.invariants a.state with
-      | n :: _ => ⟨(step T v s x).state, .fault (.invariant n), [], []⟩
+      | b :: bs => ⟨(step T v s x).state, .fault (.invariant (b :: bs)), [], []⟩
       | [] => ⟨a.state, .accepted, a.events, a.out⟩ := by
   have fin : ∀ (s0 : State v) (r : Except Fault (Step.Acc v)) (o : Outcome),
       (r >>= Step.settle T v.cascadeNat).toOption = some a →
       Step.finish T s0 r o = match Step.invariants a.state with
-        | n :: _ => ⟨s0, .fault (.invariant n), [], []⟩
+        | b :: bs => ⟨s0, .fault (.invariant (b :: bs)), [], []⟩
         | [] => ⟨a.state, o, a.events, a.out⟩ := by
     intro s0 r o hr
     unfold Step.finish

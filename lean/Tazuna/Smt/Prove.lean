@@ -178,15 +178,42 @@ inductive Target where
   | response (name : String)
 deriving DecidableEq, Repr
 
-/-- Whether a step that faults with `f` breaks the target. -/
-def Target.covers : Target → Fault → Bool
-  | .invariant _ (some r), .invariant n => r == n
-  | .invariant _ none, .invariant _ => true
-  | .ensures _ (some r), .ensures n => r == n
-  | .ensures _ none, .ensures _ => true
-  | .cascade, .cascadeLimit => true
-  | .effect c, .invalidEffect c' _ => c == c'
+/-- Whether some fault falls under both targets: the same kind of fault and the same owner (the machine, the
+command, the own effect), and the same rule where both name one. -/
+def Target.meets : Target → Target → Bool
+  | .invariant m r, .invariant m' r' | .ensures m r, .ensures m' r' => m == m' && (r.isNone || r'.isNone || r == r')
+  | .cascade, .cascade => true
+  | .effect c, .effect c' => c == c'
   | _, _ => false
+
+/-- What a fault breaks, one target per rule it names, each naming its owner and rule: every rule, not the first, so
+which targets a step breaks does not depend on the order the spec lists its rules in. -/
+def _root_.Tazuna.Ir.Fault.atoms : Fault → List Target
+  | .invariant bs => bs.map fun b => .invariant b.machine (some b.rule)
+  | .ensures c rs => rs.map fun r => .ensures c (some r)
+  | .cascadeLimit => [.cascade]
+  | .answerUnmatched => []
+  | .invalidEffect c _ => [.effect c]
+
+/-- Whether a step that faults with `f` breaks the target: the fault names a rule of the target's owner, the target's
+rule where it names one. -/
+def Target.covers (g : Target) (f : Fault) : Bool := f.atoms.any g.meets
+
+/-- Two targets that meet one rule a fault names meet each other: that rule's target names its rule. -/
+theorem Target.meets_of_atom {g g' a : Target} {f : Fault} (ha : a ∈ f.atoms) (h : g.meets a = true)
+    (h' : g'.meets a = true) : g'.meets g = true := by
+  have hat : (∃ m r, a = .invariant m (some r)) ∨ (∃ c r, a = .ensures c (some r)) ∨ a = .cascade ∨
+      ∃ c, a = .effect c := by
+    cases f <;> simp only [Fault.atoms, List.mem_map, List.mem_singleton, List.not_mem_nil] at ha
+    · obtain ⟨b, -, rfl⟩ := ha; exact .inl ⟨_, _, rfl⟩
+    · obtain ⟨r, -, rfl⟩ := ha; exact .inr (.inl ⟨_, _, rfl⟩)
+    · exact .inr (.inr (.inl ha))
+    · exact .inr (.inr (.inr ⟨_, ha⟩))
+  rcases hat with ⟨m, r, rfl⟩ | ⟨c, r, rfl⟩ | rfl | ⟨c, rfl⟩ <;>
+    cases g <;> cases g' <;> revert h h' <;> simp only [Target.meets] <;> grind
+
+theorem Target.covers_unmatched (g : Target) : g.covers .answerUnmatched = false := by
+  simp [Target.covers, Fault.atoms]
 
 /-- The name a rule's terms give it: none for a rule that holds in every model, the literal, or `some none` for a
 name the model decides. -/

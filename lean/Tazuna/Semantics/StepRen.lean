@@ -404,16 +404,16 @@ theorem machineInvariants_ren {records records' : v.records.den0}
     (hrec : Ty.rel0 R.ctr v.records records records') {now now' : Int}
     (hnow : R.ctr.point .ms now now') : {ms : List (MachineV v.records v.event)} → (∀ m ∈ ms, m.Equi) →
     {l l' : Machines ms} → Machines.Ren R.ctr l l' →
-    (l.toSigma.flatMap fun ⟨m, insts⟩ => insts.flatMap fun i =>
-        broken (m.invariants.fn (.inl (i.key, i.state, records, now, ()), ()))) =
-      (l'.toSigma.flatMap fun ⟨m, insts⟩ => insts.flatMap fun i =>
-        broken (m.invariants.fn (.inl (i.key, i.state, records', now', ()), ())))
+    (l.toSigma.flatMap fun ⟨m, insts⟩ => (insts.flatMap fun i =>
+        broken (m.invariants.fn (.inl (i.key, i.state, records, now, ()), ()))).map (InvariantRule.mk (some m.name))) =
+      (l'.toSigma.flatMap fun ⟨m, insts⟩ => (insts.flatMap fun i =>
+        broken (m.invariants.fn (.inl (i.key, i.state, records', now', ()), ()))).map (InvariantRule.mk (some m.name)))
   | [], _, .nil, .nil, _ => rfl
   | m :: _, hms, .cons _ _, .cons _ _, h => by
     obtain ⟨hi, hr⟩ := h
     simp only [PerMachine.toSigma_cons, List.flatMap_cons]
     rw [machineInvariants_ren hrec hnow (fun m' h => hms m' (List.mem_cons_of_mem _ h)) hr]
-    refine congrArg (· ++ _) (forall2_flatMap (fun i i' h => ?_) hi)
+    refine congrArg (· ++ _) (congrArg (List.map _) (forall2_flatMap (fun i i' h => ?_) hi))
     exact broken_rel (((hms m List.mem_cons_self).self R.ctr).invariants _ _
       ⟨⟨h.1, h.2, hrec, hnow, trivial⟩, trivial⟩)
 
@@ -422,7 +422,7 @@ theorem invariants_ren (ho : Ordered T v) {s s' : State v} (hs : StateRen R s s'
   obtain ⟨hrec, hmach, -, hnow, -, -⟩ := hs
   unfold invariants
   rw [machineInvariants_ren hrec hnow ho.equi.machines hmach]
-  exact congrArg (· ++ _) (broken_rel ((ho.equi.self R.ctr).invariants _ _ ⟨hrec, trivial⟩))
+  exact congrArg (List.map _ · ++ _) (broken_rel ((ho.equi.self R.ctr).invariants _ _ ⟨hrec, trivial⟩))
 
 /-- Outcomes related by `R`: the same fault on both sides, or the same outcome with related values. -/
 def Outcome.Ren (R : Ren) : Outcome → Outcome → Prop

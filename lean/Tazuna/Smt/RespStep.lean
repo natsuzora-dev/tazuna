@@ -572,12 +572,13 @@ theorem accepted_end {n : Nat} {hc : v.caller.isData = true} {inp : SymInput v (
     intro hm
     simp only at hm
     revert hm
-    cases hb : brokenIn M fo.invariants ++ checksBroken L T M v.machines fo.checks with
+    cases hb : (brokenIn M fo.invariants).map (InvariantRule.mk none) ++ checksBroken L T M v.machines fo.checks with
     | cons _ _ => intro hm; simp only at hm; rw [hm] at hacc; cases hacc
     | nil =>
       intro hm
       obtain ⟨e, he⟩ := hm
       obtain ⟨hb1, hb2⟩ := List.append_eq_nil_iff.1 hb
+      rw [List.map_eq_nil_iff] at hb1
       have hft : fo.settle.faultT.denote M = .bool false := by rw [hF, hfa]; rfl
       refine ⟨fo, hfo, ?_, by rw [he.result]; exact he.records, by rw [he.result]; exact hnow,
         by rw [he.result]; exact he.fits⟩

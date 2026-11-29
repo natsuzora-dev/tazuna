@@ -10,11 +10,6 @@ namespace Tazuna.Cli
 open Lean (Json)
 open Tazuna.Ir Tazuna.Trace
 
-def faultFields : Fault → List (String × Json)
-  | .invariant n | .ensures n => [("rule", Json.str n)]
-  | .cascadeLimit | .answerUnmatched => []
-  | .invalidEffect n rs => [("request", Json.str n), ("rules", Json.arr (rs.map Json.str).toArray)]
-
 def textLines (text : String) : List String := (text.splitOn "\n").filter (!·.isEmpty)
 
 /-- Why verify would not pass a trace, in words. -/
@@ -35,7 +30,7 @@ def testScenario (T : List TypeDecl) (v : ServiceV) (sc : ScenarioV v.records v.
   let at_ := [("service", Json.str v.name), ("scenario", Json.str sc.name)]
   match runScenario T v sc.steps with
   | .error (.fault k f _) =>
-    printLine (.fault f.kind) (at_ ++ [("step", Json.num k)] ++ faultFields f)
+    printLine (.fault f.kind) (at_ ++ [("step", Json.num k)] ++ f.fields)
   | .error (.badStep k m) =>
     printLine (.test .badStep) (at_ ++ [("step", Json.num k), ("message", Json.str m)])
   | .ok tr =>
@@ -111,7 +106,7 @@ def verify (root dir path : String) : Cmd Unit := do
         | .invalid n m =>
           printLine .traceInvalid [at_, ("line", Json.num n), ("message", Json.str m)]
         | .fault n f =>
-          printLine (.fault f.kind) ([at_, ("line", Json.num n)] ++ faultFields f)
+          printLine (.fault f.kind) ([at_, ("line", Json.num n)] ++ f.fields)
         | .limit n =>
           let why := s!"verify made {tryCap} tries to bind the trace's names to the spec's ids, and no binding read \
             every window"

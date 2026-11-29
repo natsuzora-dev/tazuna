@@ -91,6 +91,7 @@ A service has:
 
 A step takes one input and gives one outcome: accepted, answered, rejected, invalid, or fault.
 A fault is a bug in the spec, never a rejection: a broken invariant or `ensures` rule, more internal steps than `cascade`, an own effect that asks for what its target does not accept, or an answer that names no pending request.
+A fault names every rule the step breaks, each by its owner and name, so no outcome depends on the order a spec lists its rules in.
 A step that faults leaves the state as it was.
 
 Inside a step the cascade runs to completion.

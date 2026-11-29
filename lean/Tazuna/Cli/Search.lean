@@ -356,7 +356,7 @@ def searchStage (cm : CheckedModel) (name dir : String) (opts : Options) (deadli
     | .brk (.found d (.ok (tr, f))) =>
       writeTrace dir job.file tr
       printLine (.search .violated) (common ++ [("file", Json.str job.file), ("steps", Lean.toJson d),
-        ("outcome", Json.str (Outcome.fault f).summary)])
+        ("outcome", (Outcome.fault f).json)])
     | .brk (.found d (.error why)) =>
       unwriteTrace dir job.file
       printLine (.undecided .limit) (common ++ [("limit", Json.str s!"the run of {d} steps found {why}")])

@@ -447,25 +447,25 @@ theorem covered {E : List AnyEffectSite} (chk : Checked P E T v) (senv : StepEnv
   · exact .inl ⟨inp, hmem, hc, M, by simpa using hM, by simpa using hsel, hS, hxd, hcase⟩
   · exact .inr h
 
-/-- What an input kind's lines about the fault `f` say, whichever verdict they read: its questions are built, each
-question about a target `f` falls under (an invariant or `ensures` rule of its name, the cascade bound, the own command
-or query it names) is unsat, and its bound question is unsat (`Prove.proved`) or `F` holds, the fit of the step the
-line's scope names (`Prove.withinBounds`). -/
+/-- What an input kind's lines about the target `g` say, whichever verdict they read: its questions are built, each
+question about a target that meets `g` (`g` itself, or the rules of its owner whose names the spec computes) is unsat,
+and its bound question is unsat (`Prove.proved`) or `F` holds, the fit of the step the line's scope names
+(`Prove.withinBounds`). -/
 def FaultLine (L : Layout) (T : List TypeDecl) (P : List AnySite) (v : ServiceV) (senv : StepEnv L (shapes v))
-    (f : Fault) (F : Prop) (inp : SymInput v (shapes v) senv.nT) : Prop :=
+    (g : Target) (F : Prop) (inp : SymInput v (shapes v) senv.nT) : Prop :=
   ∃ gs qs, questions L T P v senv inp = .ok (gs, qs) ∧
-    (∀ q ∈ qs, (∃ g, q.target = some g ∧ g.covers f = true) → Unsat L q.ask) ∧
+    (∀ q ∈ qs, (∃ g', q.target = some g' ∧ g'.meets g = true) → Unsat L q.ask) ∧
     ((∀ q ∈ qs, q.target = none → Unsat L q.ask) ∨ F)
 
-/-- T4: where every input kind's lines about the fault `f` read proved, or within the bounds where the step fits the
-slots, no step of a run on valid inputs from an initial state whose invariants hold faults with `f`, wherever the state the run
-reached and the input fit the slots. An answer that names no request is the one fault no question is about: it is
-the outside's mistake, not the spec's. -/
+/-- T4: where every input kind's lines about the target `g` read proved, or within the bounds where the step fits the
+slots, no step of a run on valid inputs from an initial state whose invariants hold faults with a fault `g` covers,
+wherever the state the run reached and the input fit the slots. A fault names every rule the step breaks, so this
+holds of `g` whatever other rules the same step breaks and whatever their lines read. -/
 theorem fault_sound {E : List AnyEffectSite} (chk : Checked P E T v) (he : v.Equivariant) (senv : StepEnv L (shapes v))
-    (f : Fault) (hf : f ≠ .answerUnmatched) (hinit : Step.invariants (Step.State.init v) = [])
+    (g : Target) (f : Fault) (hf : g.covers f = true) (hinit : Step.invariants (Step.State.init v) = [])
     (is : List (Input v)) (hvalid : Step.ValidRun T (Step.State.init v) is) (x : Input v)
     (hq : ∀ inp ∈ stepInputs v (shapes v) senv.nT (stateWidth v),
-      FaultLine L T P v senv f (StepFits L T P v (run T v (Step.State.init v) is).1 x) inp)
+      FaultLine L T P v senv g (StepFits L T P v (run T v (Step.State.init v) is).1 x) inp)
     (hs : Within L (shapes v) (run T v (Step.State.init v) is).1) (hx : (inputVals L chk.callerData x).isSome) :
     (step T v (run T v (Step.State.init v) is).1 x).outcome ≠ .fault f := by
   obtain ⟨ivs, hivs⟩ := Option.isSome_iff_exists.1 hx
@@ -476,16 +476,16 @@ theorem fault_sound {E : List AnyEffectSite} (chk : Checked P E T v) (he : v.Equ
     with ⟨inp, hmem, hcov⟩ | h
   · obtain ⟨gs, qs, hqs, htg, hor⟩ := hq inp hmem
     rcases hor with hb | hfit
-    · refine verdict_covered chk senv f hf hinit inp hqs (fun q hq' h => ?_) is hsupp hkeys x hcov
+    · refine verdict_covered chk senv g f hf hinit inp hqs (fun q hq' h => ?_) is hsupp hkeys x hcov
       rcases h with h | h
       · exact hb q hq' h
       · exact htg q hq' h
     · obtain ⟨hc, M, hM, hsel, hS, hxd, hcase⟩ := hcov
       exact question_fault chk senv inp hqs hS (run_inv T chk.reach _ Step.init_inv is) hsupp hkeys
-        (Tazuna.Ir.run_invariants T _ is hinit) hxd hcase (.inr hfit) f hf fun q hq' hg =>
+        (Tazuna.Ir.run_invariants T _ is hinit) hxd hcase (.inr hfit) g f hf fun q hq' hg =>
           (htg q hq' hg).noModel_at (questions_tys L T P v senv hqs q hq') (questions_dts L T P v senv hqs q hq')
             (questions_vars L T P v senv hqs q hq') M (fun n h => varSorted_of_sorted (hM n h)) hsel
-  · exact h.1 f hf
+  · exact h.1 f fun hu => by rw [hu, Target.covers_unmatched] at hf; cases hf
 
 end
 

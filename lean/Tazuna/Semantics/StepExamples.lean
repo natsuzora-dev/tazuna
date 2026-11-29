@@ -136,7 +136,7 @@ def ring (t : Int) : Input svc := .clock t (some ⟨⟨0, by decide⟩, (0 : Int
 #guard summary s0 (cmd 1 0) == "rejected"
 #guard summary s0 (cmd 1 5) == "accepted"
 -- An invariant broken after the step is a fault, and the state stays as it was.
-#guard summary s0 (cmd 1 60) == "fault invariant under 50"
+#guard summary s0 (cmd 1 60) == "fault invariant [under 50]"
 #guard I (step prelude svc s0 (cmd 1 60)).state.records == 0
 -- A query answers from the records.
 #guard summary (after s0 [cmd 1 5]) (.query ⟨0, by decide⟩ (1 : Int) (0 : Int)) == "answered"

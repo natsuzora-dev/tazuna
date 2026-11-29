@@ -116,7 +116,8 @@ theorem cti_sound {P : List AnySite} {E : List AnyEffectSite} (chk : Checked P E
   have hord : ∀ m ∈ v.machines, m.key.ordered T = true := fun m hm => (chk.keys m hm).2
   have hbs := (instChecks_encode s.records s.now hR.records hR.now v.machines _ s.machines hR.machines hord hchecks).2 hck
   refine ⟨hinv, ?_, fun t' ht' => ?_⟩
-  · show Step.broken (v.invariants.fn (s.records, ())) ++ instancesBroken s.records s.now s.machines = []
+  · show (Step.broken (v.invariants.fn (s.records, ()))).map (InvariantRule.mk none) ++
+      instancesBroken s.records s.now s.machines = []
     rw [← hb, ← hbs, (holds_allT_rules _).1 hheldH.1, nil_of_instHold _ _ hheldH.2]
     rfl
   · rw [ht] at ht'

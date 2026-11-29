@@ -1,1 +1,1 @@
-{"kind":"Fault.ensures","rule":"grows","scenario":"basic","service":"counter","step":1}
+{"command":"add","kind":"Fault.ensures","rules":["grows"],"scenario":"basic","service":"counter","step":1}

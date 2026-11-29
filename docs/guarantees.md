@@ -127,10 +127,13 @@ The right shape also includes that each machine has an instance for exactly the 
 With no such solver model, the line reads `Prove.proved` or `Prove.withinBounds`.
 With one, it reads `Prove.unproved`, and an `init` line whose initial state breaks the invariant reads `Prove.violated`.
 
-`proved_sound` (T4): where every input kind's lines about a fault read proved, and every input and the initial state fit the slots, no step of any run from the initial state on inputs that satisfy `validInputs` faults with it.
+A target is a rule with its owner: an invariant of the service or of a named machine, an `ensures` rule of a named command.
+A fault names every rule the step breaks, so a step that breaks two rules breaks both targets, whichever the spec lists first.
+
+`proved_sound` (T4): where every input kind's lines about a target read proved, and every input and the initial state fit the slots, no step of any run from the initial state on inputs that satisfy `validInputs` faults with a fault that names the target's rule.
 A line reads proved only where both fit; otherwise it reads `Prove.withinBounds`.
 `run_within` gives its induction over the run: each step from a state within the slots leaves a state within them, and an answer that fits no slot names no pending request of its type, so it changes nothing.
-`fault_sound` (T4): where every input kind's lines about a fault read proved or within the bounds, no step of a run from the initial state on inputs that satisfy `validInputs` faults with it, wherever the step's evaluation stays within the slots (`StepFits`).
+`fault_sound` (T4): where every input kind's lines about a target read proved or within the bounds, no step of a run from the initial state on inputs that satisfy `validInputs` faults with a fault that names the target's rule, wherever the step's evaluation stays within the slots (`StepFits`).
 Both proofs are by induction, so they also need the initial state's invariants to hold, which the `init` lines check: where one reads `Prove.violated`, the service prints no step line.
 `Fault.answerUnmatched` is no target, because an answer that names no request is the outside's mistake.
 

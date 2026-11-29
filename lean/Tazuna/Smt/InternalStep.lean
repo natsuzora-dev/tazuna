@@ -165,7 +165,7 @@ theorem ownCommand_encode {P : List AnySite} {E : List AnyEffectSite} (chk : Che
         | n :: ns => r = .error (.invalidEffect x.name (n :: ns))
         | [] =>
           match (o.decided.ok.denote M).toBool, brokenIn M o.decided.ensures with
-          | true, n :: _ => r = .error (.ensures n)
+          | true, n :: ns => r = .error (.ensures x.name (n :: ns))
           | _, _ => AccRel M L T shs a o.done (.add fresh (.int 1)) q0 r
       else r = .error (.invalidEffect x.name ["callers"])) := by
   intro ctx r

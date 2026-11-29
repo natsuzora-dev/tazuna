@@ -129,7 +129,7 @@ def initReports (targets : List Target) : List Report :=
       if hit then
         let st := (stateWire c.T s).run' {}
         some (.violated v.name "init" g [("from", Json.str "init"), ("state", st.toJson),
-          ("violated", Json.arr (broken.map Json.str).toArray)])
+          ("violated", Json.arr ((nameSet broken).map Json.str).toArray)])
       else some (.unsat v.name "init" (some g))
     | _ => none
 
@@ -159,7 +159,7 @@ def answerReport (L : Layout) (senv : StepEnv L (shapes v)) (hc : v.caller.isDat
         let (ns, outs) := outLines c.T v (← get) none r
         set ns
         pure [("from", Json.str "validState"), ("state", st.toJson), ("input", inp.toJson), ("after", aft),
-          ("outcome", Json.str r.outcome.summary),
+          ("outcome", r.outcome.json),
           ("out", Json.arr ((outs.getD []).map (·.toWire.toJson)).toArray)]
       let fields : List (String × Json) := shown.run' {}
       match q.target with
@@ -167,10 +167,10 @@ def answerReport (L : Layout) (senv : StepEnv L (shapes v)) (hc : v.caller.isDat
       | some g =>
         let violated := match g, r.outcome with
           | .invariant .., _ => (after.map fun (a : Acc v) => brokenAt a.state g).getD []
-          | _, .fault (.ensures n) => [n]
+          | _, .fault (.ensures _ ns) => ns
           | _, .fault (.invalidEffect _ rs) => rs
           | _, _ => []
-        .ok (.violated v.name name g (fields ++ [("violated", Json.arr (violated.map Json.str).toArray)]))
+        .ok (.violated v.name name g (fields ++ [("violated", Json.arr ((nameSet violated).map Json.str).toArray)]))
     -- Unreachable while the solver answers as SMT-LIB says (`questions_decode`).
     | _, _ => .error s!"a model of {name} does not decode"
 
@@ -235,7 +235,7 @@ def respReport (L : Layout) (senv : StepEnv L (shapes v)) (hc : v.caller.isData 
         set ns
         let trw ← wireOf c.T v.event tr
         pure ([("from", Json.str "validState"), ("state", st.toJson), ("input", inp.toJson), ("after", aft),
-          ("outcome", Json.str r.outcome.summary),
+          ("outcome", r.outcome.json),
           ("out", Json.arr ((outs.getD []).map (·.toWire.toJson)).toArray)], ("trigger", trw.toJson))
       let (fields, trigger) : List (String × Json) × (String × Json) := shown.run' {}
       match respBroken c v resp s x tr with
@@ -267,13 +267,14 @@ def effectWire (T : List TypeDecl) {e : Ty} : EffectV e → Show Wire
   | .query name _ i _ value _ => do pure (.obj [("query", .str name), ("input", ← wireOf T i value)])
 
 /-- Where one order of a pair ends: its fault, or the state with the events it applied and the own effects it queued. -/
-def orderWire (T : List TypeDecl) {v : ServiceV} : Except Fault (Acc v) → Show Wire
-  | .error f => pure (.obj [("outcome", .str (Outcome.fault f).summary)])
+def orderWire (T : List TypeDecl) {v : ServiceV} : Except Fault (Acc v) → Show Json
+  | .error f => pure (.mkObj [("outcome", (Outcome.fault f).json)])
   | .ok a => do
     let st ← stateWire T a.state
     let evs ← a.events.mapM (wireOf T v.event)
     let own ← a.own.mapM (effectWire T ·.effect)
-    pure (.obj [("outcome", .str "accepted"), ("state", st), ("events", .arr evs), ("queued", .arr own)])
+    pure (.mkObj [("outcome", Outcome.accepted.json), ("state", st.toJson), ("events", .arr (evs.map (·.toJson)).toArray),
+      ("queued", .arr (own.map (·.toJson)).toArray)])
 
 /-- The report of a pair's target question (`pairQuestions`): a model is a state and two own effects whose two orders
 the solver finds different under every renaming of the names the pair made. Lean runs both orders from the model's
@@ -299,7 +300,7 @@ def pairReport (L : Layout) (k1 k2 : OwnPlace L v.event) (g : Target) (step : St
         let o1 ← orderWire c.T (runOwn c.T a0 e1 >>= fun b => runOwn c.T b e2)
         let o2 ← orderWire c.T (canonPair c.T a0 e1 e2)
         pure ([("from", Json.str "validState"), ("state", st.toJson), ("first", w1.toJson), ("second", w2.toJson),
-          ("firstThenSecond", o1.toJson), ("secondThenFirst", o2.toJson)] ++ more) : Show _).run' {}
+          ("firstThenSecond", o1), ("secondThenFirst", o2)] ++ more) : Show _).run' {}
       match pairOrders c.T a0 e1 e2 with
       | .error why => .error s!"a model of {step} {why}"
       | .ok r =>
@@ -490,9 +491,9 @@ where
     let held : List String := match g with
       | .pair .. => [Step.Assumption.validInputs.text]
       | .response _ => [Step.Assumption.validInputs.text, Step.Assumption.timelyClock.text] ++
-        ((unproved s).filter fun g' => g'.isInvariant).map (·.text)
+        nameSet (((unproved s).filter fun g' => g'.isInvariant).map (·.text))
       | _ => (if step == "init" then [] else [Step.Assumption.validInputs.text]) ++
-        ((unproved s).filter fun g' => g'.isInvariant && g' != g).map (·.text)
+        nameSet (((unproved s).filter fun g' => g'.isInvariant && g' != g).map (·.text))
     ("assumes", Json.arr (held.map Json.str).toArray)
 
 /-- A line of the report once its question is a job: known at once, left out by `--only`, or the answer its own job
