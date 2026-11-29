@@ -106,8 +106,9 @@ and `%` on `Int`), `str.len` counts code points and `str.<` orders them lexicogr
 models would be more: a free slot's item could be a Bool at an Int field, which makes `(not (= x 0))` and
 `(= (+ x 0) 0)` hold at once. The question's own script then has no model either (`Unsat.noModel`). The sorts hold
 values, as SMT-LIB's do, so an unsat answer is never free: a script with no assertion is not unsat, and a sort with no
-value cannot make a question unsat whatever it asks. `sorts_inhabited` proves the sorts of every script an encoder
-builds hold values. -/
+value cannot make a question unsat whatever it asks. `sorts_inhabited` proves the sorts of each question family's
+scripts hold values: an input kind's step questions (`questions_sorts`), a pair of own kinds' (`pair_sorts`), a
+response's (`resp_sorts`) and a search's cubes (`cube_sorts`). -/
 structure Unsat (L : Layout) (q : TypedScript) : Prop where
   sorts : SortsInhabited L q.tys
   answered : NoModel (q.sent L) (SentSorted L q) ∨ ∃ s, q.abs L = some s ∧ NoModel s (AbsSorted L q)

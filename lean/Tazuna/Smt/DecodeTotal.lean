@@ -554,4 +554,39 @@ theorem unroll_inputs_decode (hc : v.caller.isData = true) {fs : List (Option Na
 
 end
 
+section
+variable {L : Layout} {T : List TypeDecl} {P : List AnySite} {v : ServiceV}
+
+/-- An unrolled run declares an Int per step's selector and its kinds' types, all data. -/
+theorem unrollSteps_data {senv : StepEnv L (shapes v)} (hc : v.caller.isData = true) :
+    (fs : List (Option Nat)) → (S : SymState v) → (shown : List (Term × Term)) → (i b : Nat) →
+    ∀ t ∈ (unrollSteps L T P v senv S shown i b fs).1, t.isData = true
+  | [], _, _, _, _ => fun _ h => by cases h
+  | f :: fs, S, shown, i, b => by
+    intro t ht
+    have hk := placeKinds_at (unrollKinds v (shapes v) senv.nT (i != 0)) (b + 1) (unrollKinds_terms senv)
+    rcases hp : placeKinds (unrollKinds v (shapes v) senv.nT (i != 0)) (b + 1) with ⟨inps, e⟩
+    rw [hp] at hk
+    simp only [unrollSteps, unrollOne, hp, List.mem_append, List.mem_singleton, List.mem_flatMap] at ht
+    rcases ht with (rfl | ⟨x, hx, ht⟩) | ht
+    · rfl
+    · obtain ⟨⟨p, hpk, c, rfl⟩, -⟩ := hk.2 x hx
+      exact (unrollKinds_shape hc hpk c).2.2 t ht
+    · exact unrollSteps_data hc fs _ _ _ _ t ht
+
+/-- The sorts of a search's unrolled run hold values, and so do those of every cube's question over it, which
+declares the depth's run (`cubeAsk`). -/
+theorem cube_sorts (hL : SortedLayout L) {senv : StepEnv L (shapes v)} (hc : v.caller.isData = true)
+    {fs : List (Option Nat)} {B : UnrollBase v senv.nT} (hB : unrollBase L T P v senv fs = .ok B) :
+    SortsInhabited L B.tys := by
+  refine sorts_inhabited hL (unrollBase_dts L T P v senv hB) (unrollBase_vars L T P v senv hB) fun t ht => .inl ?_
+  simp only [unrollBase] at hB
+  obtain ⟨_, -, hB⟩ := bind_ok.1 hB
+  obtain ⟨_, -, hB⟩ := bind_ok.1 hB
+  obtain ⟨_, -, hB⟩ := bind_ok.1 hB
+  cases pure_ok.1 hB
+  exact unrollSteps_data hc fs _ _ _ _ t ht
+
+end
+
 end Tazuna.Smt

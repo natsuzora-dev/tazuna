@@ -870,6 +870,21 @@ theorem respStep_facts {senv : StepEnv L (shapes v)} {resp : ResponseV v.records
     need_ok.1 hsrt]
   rfl
 
+/-- The sorts of a response's question about an input kind hold values: the state's, the input's and the trigger's
+types are data. -/
+theorem resp_sorts (hL : SortedLayout L) {senv : StepEnv L (shapes v)} {resp : ResponseV v.records v.event}
+    {inp : SymInput v (shapes v) senv.nT} {a : StepAsk v} {q : TypedScript}
+    (ha : stepAsk L T P v senv inp = .ok a) (hq : respStep L resp inp a = .ok q) (hc : v.caller.isData = true)
+    (hin : inp ∈ stepInputs v (shapes v) senv.nT (stateWidth v)) : SortsInhabited L q.tys := by
+  obtain ⟨htys, hdts, hvars⟩ := respStep_facts ha hq
+  refine sorts_inhabited hL hdts hvars fun t ht => .inl ?_
+  rw [htys] at ht
+  simp only [List.mem_append, List.mem_cons, List.not_mem_nil, or_false] at ht
+  rcases ht with (ht | ht) | rfl
+  · exact stateTys_data v t ht
+  · exact stepInputs_data hc hin t ht
+  · exact v.event_data
+
 theorem layoutSorted_prefix {tys more : List Ty} {vs : List Srt} (hv : (tys ++ more).mapM L.srt? = some vs)
     (h : LayoutSorted L (tys ++ more) M) : LayoutSorted L tys M :=
   layoutSorted_of (fun dts hd => (h dts vs hd hv).2) fun n t ht dts σ hd hs =>

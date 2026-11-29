@@ -11,7 +11,8 @@ type's sort holds a value of `Sorted` (`sorted_exists`) and every effect type's 
 (`varSorted_exists`): a constructor whose fields' sorts are found too, or a collection whose slots are all free.
 `fixV` makes such a value one of its SMT sort too, so some SMT-LIB structure for the declarations exists.
 `sorts_inhabited` gives the `sorts` field of `Unsat` for the scripts of each question family: an input kind's step and
-bound questions (`questions`), and a pair of own kinds' (`pairQuestions`). -/
+bound questions (`questions`), and a pair of own kinds' (`pairQuestions`) here, a response's (`resp_sorts`) and a
+search's cubes (`cube_sorts`) beside their builders. -/
 
 namespace Tazuna.Smt
 

@@ -162,8 +162,9 @@ elab "#check_tazuna_reach" : command => do
     -- (`data_of_same`); a search past its cap is no violation.
     ``Tazuna.Smt.pair_violates,
     -- No unsat answer is free and none is out of reach: `Unsat` asks that the sorts hold values, and the sorts of every
-    -- question an encoder builds in a layout whose datatypes have sorts (as `Layout.ofParts`'s, `sorted_ofParts`) do.
-    ``Tazuna.Smt.questions_sorts, ``Tazuna.Smt.pair_sorts,
+    -- question an encoder builds in a layout whose datatypes have sorts (as `Layout.ofParts`'s, `sorted_ofParts`) do:
+    -- an input kind's step and bound questions, a pair of own kinds', a response's and a search's cubes.
+    ``Tazuna.Smt.questions_sorts, ``Tazuna.Smt.pair_sorts, ``Tazuna.Smt.resp_sorts, ``Tazuna.Smt.cube_sorts,
     -- Every model a question family's report reads decodes: a model of the family's context whose variables hold values
     -- of their sorts decodes to the state, input or effects the report shows, so prove's "does not decode" lines are
     -- unreachable.
