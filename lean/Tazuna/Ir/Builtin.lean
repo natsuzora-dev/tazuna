@@ -9,34 +9,54 @@ formats. -/
 
 namespace Tazuna.Ir
 
+/-- A module of the `tazuna` package that Lean declares: gen-dsl writes each one. -/
+inductive DslModule where
+  | tazuna | bag | table | date | duration | instant
+deriving Repr, DecidableEq
+
+namespace DslModule
+
+def all : List DslModule := [.tazuna, .bag, .table, .date, .duration, .instant]
+
+/-- The module's name, as a Gleam import and a global name write it. -/
+def name : DslModule → String
+  | .tazuna => "tazuna"
+  | .bag => "tazuna/bag"
+  | .table => "tazuna/table"
+  | .date => "tazuna/date"
+  | .duration => "tazuna/duration"
+  | .instant => "tazuna/instant"
+
+end DslModule
+
 /-- A type `tazuna` declares without variants: Lean gives it a meaning of its own. -/
 structure OpaqueType where
   /-- The module of the `tazuna` package that declares it. -/
-  module : String
+  module : DslModule
   name : String
   params : List String
   doc : String
   make : List Ty → Option Ty
 
 def opaqueTypes : List OpaqueType :=
-  [ ⟨"tazuna/bag", "Bag", ["a"], "A multiset: two bags are equal when each value occurs as often in both. Where tazuna puts values in an order the spec does not write, it uses Erlang term order, the order Gleam's Erlang target compares values in; a bag compares as the list of its items in ascending order.",
+  [ ⟨.bag, "Bag", ["a"], "A multiset: two bags are equal when each value occurs as often in both. Where tazuna puts values in an order the spec does not write, it uses Erlang term order, the order Gleam's Erlang target compares values in; a bag compares as the list of its items in ascending order.",
       fun | [t] => some (.bag t) | _ => none⟩,
-    ⟨"tazuna/table", "Table", ["k", "v"], "A finite map from keys to values; at most one value per key. A table in the records, a machine state, a type that crosses the wire or what a kept function captures has a plain key: Int, String, Date, Id, or a custom type or tuple of these.",
+    ⟨.table, "Table", ["k", "v"], "A finite map from keys to values; at most one value per key. A table in the records, a machine state, a type that crosses the wire or what a kept function captures has a plain key: Int, String, Date, Id, or a custom type or tuple of these.",
       fun | [k, v] => some (.table k v) | _ => none⟩,
-    ⟨"tazuna/date", "Date", [], "A day of the proleptic Gregorian calendar, held as its day number since 1970-01-01. A spec makes one from its day number, adds days and counts the days between two dates; `tazuna/calendar` reads its year, month, day and weekday.",
+    ⟨.date, "Date", [], "A day of the proleptic Gregorian calendar, held as its day number since 1970-01-01. A spec makes one from its day number, adds days and counts the days between two dates; `tazuna/calendar` reads its year, month, day and weekday.",
       fun | [] => some (.point .day) | _ => none⟩,
-    ⟨"tazuna/duration", "Duration", [], "A length of time, to the millisecond. Only `milliseconds`, `seconds`, `minutes` and `hours` make one, so every length a spec writes names its unit.",
+    ⟨.duration, "Duration", [], "A length of time, to the millisecond. Only `milliseconds`, `seconds`, `minutes` and `hours` make one, so every length a spec writes names its unit.",
       fun | [] => some .int | _ => none⟩,
-    ⟨"tazuna/instant", "Instant", [], "A point in time, to the millisecond. No spec can write one: it comes from a context's `now`, from an input, or from moving another by a duration, so what a spec means does not change when every instant moves by the same amount.",
+    ⟨.instant, "Instant", [], "A point in time, to the millisecond. No spec can write one: it comes from a context's `now`, from an input, or from moving another by a duration, so what a spec means does not change when every instant moves by the same amount.",
       fun | [] => some (.point .ms) | _ => none⟩,
-    ⟨"tazuna", "Id", [], "An identifier a step makes fresh, or one from outside the service; ids compare with `==` only. Where tazuna needs an order (machine keys), fresh ids come in the order they were made, by step and then index, before outside ids, which come by name.",
+    ⟨.tazuna, "Id", [], "An identifier a step makes fresh, or one from outside the service; ids compare with `==` only. Where tazuna needs an order (machine keys), fresh ids come in the order they were made, by step and then index, before outside ids, which come by name.",
       fun | [] => some .id | _ => none⟩ ] ++
-  (Dsl.all.filter (!·.kept)).map fun k => ⟨"tazuna", k.name, k.decl.2.1, k.decl.2.2,
+  (Dsl.all.filter (!·.kept)).map fun k => ⟨.tazuna, k.name, k.decl.2.1, k.decl.2.2,
     fun args => if args.length == k.decl.2.1.length then some (.dsl k args) else none⟩
 
 /-- The type a global name such as `tazuna/bag.Bag` names at `args`, when a `tazuna` module declares it opaque. -/
 def opaqueTy? (name : String) (args : List Ty) : Option Ty :=
-  (opaqueTypes.find? (fun t => t.module ++ "." ++ t.name == name)).bind (·.make args)
+  (opaqueTypes.find? (fun t => t.module.name ++ "." ++ t.name == name)).bind (·.make args)
 
 /-- The documentation of the prelude's types that `tazuna` declares, by name. -/
 def preludeDocs : List (String × String) :=
@@ -442,16 +462,20 @@ def ok (p : Prim) (args : List Ty) : Bool :=
 
 /-- The module of the `tazuna` package that declares the built-in: data built-ins sit beside their type, as
 `gleam/dict` holds `Dict`'s functions. -/
-def module : Prim → String
+def module : Prim → DslModule
   | .bagFromList | .bagInsert | .bagSize | .bagFilter | .bagMap | .bagCount | .bagSum | .bagAny | .bagAll
-  | .bagContains | .bagMinBy | .bagMaxBy => "tazuna/bag"
+  | .bagContains | .bagMinBy | .bagMaxBy => .bag
   | .tableNew | .tableFromList | .tableInsert | .tableRemove | .tableGet | .tableSize | .tableKeys | .tableValues
-  | .tableFilter | .tableMap | .tableCount | .tableAny | .tableAll | .tableLookup => "tazuna/table"
-  | .dateFromEpochDay | .dateAddDays | .dateDaysBetween => "tazuna/date"
-  | .durationMilliseconds | .durationSeconds | .durationMinutes | .durationHours | .durationToMilliseconds =>
-    "tazuna/duration"
-  | .instantAdd | .instantDiff | .instantIsBefore | .instantIsAfter => "tazuna/instant"
-  | _ => "tazuna"
+  | .tableFilter | .tableMap | .tableCount | .tableAny | .tableAll | .tableLookup => .table
+  | .dateFromEpochDay | .dateAddDays | .dateDaysBetween => .date
+  | .durationMilliseconds | .durationSeconds | .durationMinutes | .durationHours | .durationToMilliseconds => .duration
+  | .instantAdd | .instantDiff | .instantIsBefore | .instantIsAfter => .instant
+  | .length | .require | .spec | .service | .command | .query | .machine | .lateByAtMost | .noBound | .reaction
+  | .external | .externalCommand | .externalQuery | .source | .declareCommand | .declareQuery | .declareSource
+  | .declareExternalCommand | .declareExternalQuery | .requestCommand | .requestQuery | .sendCommand | .sendQuery
+  | .subscribe | .model | .scope | .values | .ints | .strings | .dates | .create | .response | .scenario
+  | .stepCommand | .stepQuery | .stepWait | .stepTimer | .stepAnswerCommand | .stepAnswerQuery | .stepEvent
+  | .fromMachine | .fromReaction | .fresh | .outsideId | .stepCommandThen => .tazuna
 
 /-- Whether the built-in builds a scenario, one of its steps or a step's sender, which only `test` runs. -/
 def scenarioPart : Prim → Bool
@@ -460,7 +484,7 @@ def scenarioPart : Prim → Bool
   | _ => false
 
 /-- The global name, such as `tazuna/bag.filter`. -/
-def global (p : Prim) : String := p.module ++ "." ++ p.sig.name
+def global (p : Prim) : String := p.module.name ++ "." ++ p.sig.name
 
 /-- The built-in a global name refers to. -/
 def byName? (name : String) : Option Prim := all.find? (·.global == name)

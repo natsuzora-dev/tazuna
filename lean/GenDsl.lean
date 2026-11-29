@@ -5,17 +5,23 @@ import Tazuna.Cli.Explain
 -- Generated Gleam text: an unnamed type or label prints a placeholder.
 set_option linter.tazuna.silentDefault false
 
-/-- A module of the `tazuna` package that gen-dsl writes: its name, its path under gleam/src, what it is, and the
-lines before its declarations (imports and, for `tazuna`, the launcher's entry point). -/
-structure DslModule where
-  name : String
-  path : String
-  doc : String
-  head : String
+open Tazuna Tazuna.Ir
 
-def dslModules : List DslModule :=
-  [ ⟨"tazuna", "tazuna.gleam",
-      "The tazuna DSL: a spec's services, the externals they talk to, and their scenarios.",
+/-- The module's path under gleam/src. -/
+def Tazuna.Ir.DslModule.path (m : DslModule) : String := m.name ++ ".gleam"
+
+/-- What the module is. -/
+def Tazuna.Ir.DslModule.doc : DslModule → String
+  | .tazuna => "The tazuna DSL: a spec's services, the externals they talk to, and their scenarios."
+  | .bag => "Bags: multisets, whose items have no order."
+  | .table => "Tables: finite maps from keys to values."
+  | .date => "Dates: days numbered from 1970-01-01. `tazuna/calendar` reads them."
+  | .duration => "Durations: lengths of time, each written with its unit."
+  | .instant => "Instants: points in time a spec cannot write, only move and compare."
+
+/-- The lines before the module's declarations: imports and, for `tazuna`, the launcher's entry point. -/
+def Tazuna.Ir.DslModule.head : DslModule → String
+  | .tazuna =>
       "import gleam/option.{type Option}\n" ++
       "import tazuna/bag.{type Bag}\n" ++
       "import tazuna/date.{type Date}\n" ++
@@ -27,14 +33,10 @@ def dslModules : List DslModule :=
       "/// root module is `src/<root>.gleam`.\n" ++
       "pub fn main() -> Nil {\n" ++
       "  launch.main()\n" ++
-      "}\n\n"⟩,
-    ⟨"tazuna/bag", "tazuna/bag.gleam", "Bags: multisets, whose items have no order.", ""⟩,
-    ⟨"tazuna/table", "tazuna/table.gleam", "Tables: finite maps from keys to values.",
-      "import gleam/option.{type Option}\nimport tazuna/bag.{type Bag}\n\n"⟩,
-    ⟨"tazuna/date", "tazuna/date.gleam", "Dates: days numbered from 1970-01-01. `tazuna/calendar` reads them.", ""⟩,
-    ⟨"tazuna/duration", "tazuna/duration.gleam", "Durations: lengths of time, each written with its unit.", ""⟩,
-    ⟨"tazuna/instant", "tazuna/instant.gleam", "Instants: points in time a spec cannot write, only move and compare.",
-      "import tazuna/duration.{type Duration}\n\n"⟩ ]
+      "}\n\n"
+  | .table => "import gleam/option.{type Option}\nimport tazuna/bag.{type Bag}\n\n"
+  | .instant => "import tazuna/duration.{type Duration}\n\n"
+  | .bag | .date | .duration => ""
 
 def moduleHead (m : DslModule) : String :=
   s!"//// {m.doc}\n" ++
@@ -44,8 +46,6 @@ def moduleHead (m : DslModule) : String :=
   "////\n" ++
   "//// Generated from lean/Tazuna/Ir/Builtin.lean by `lake exe gen-dsl --write ..`\n" ++
   "//// in lean/. DO NOT EDIT.\n\n" ++ m.head
-
-open Tazuna Tazuna.Ir
 
 /-- A type as Gleam writes it inside the `tazuna` module, with `tvars` naming the type variables and `int` the name
 written for `Int`, so a time alias reaches an Int inside an `Option` or a function's result. -/
@@ -115,10 +115,10 @@ def gleamFn (p : Prim) : String :=
   docLines s.doc ++ head ++ "\n  panic as \"tazuna's built-ins run only in the engine\"\n}\n"
 
 /-- The declarations Lean owns in the module `m`, in the order the module lists them. -/
-def gleamSection (m : String) : String :=
+def gleamSection (m : DslModule) : String :=
   let types := (opaqueTypes.filter (·.module == m)).map fun t =>
     docLines t.doc ++ s!"pub type {t.name}{typeParams t.params}\n"
-  let preludeTypes := (prelude.filter (·.name.startsWith (m ++ "."))).map fun d =>
+  let preludeTypes := (prelude.filter (·.name.startsWith (m.name ++ "."))).map fun d =>
     let n := (d.name.splitOn ".").getLast!
     let variant (v : Variant) : String :=
       if v.fields.isEmpty then s!"  {v.name}\n" else
@@ -129,12 +129,12 @@ def gleamSection (m : String) : String :=
     let doc := ((preludeDocs.lookup d.name).map docLines).getD ""
     if d.variants.isEmpty then doc ++ s!"pub type {n}{typeParams d.params}\n" else
     doc ++ s!"pub type {n}{typeParams d.params} \{\n" ++ String.join (d.variants.map variant) ++ "}\n"
-  let aliases := (builtinAliases.filter (·.1.name.startsWith (m ++ "."))).map fun (a, doc) =>
+  let aliases := (builtinAliases.filter (·.1.name.startsWith (m.name ++ "."))).map fun (a, doc) =>
     let body := surfaceTy a.ty
     docLines doc ++ s!"pub type {(a.name.splitOn ".").getLast!} =\n  {body}\n"
   "\n".intercalate (types ++ preludeTypes ++ aliases ++ (Prim.all.filter (·.module == m)).map gleamFn)
 
-def moduleText (m : DslModule) : String := moduleHead m ++ gleamSection m.name
+def moduleText (m : DslModule) : String := moduleHead m ++ gleamSection m
 
 /-- The modules of the `tazuna` package written in the spec language: their names and paths under gleam/src. Their text
 is the source, so gen-dsl copies it and writes none. -/
@@ -147,7 +147,7 @@ def embedded (texts : List String) : String :=
   "//// those modules. `lake exe gen-dsl --write ..` in lean/ writes this file.\n\n" ++
   "/// Each module's name, path under src/ and text.\n" ++
   "pub const modules = [\n" ++
-  String.join (dslModules.map fun m =>
+  String.join (DslModule.all.map fun m =>
     s!"  #(\n    {Tazuna.Ir.Literal.printStr m.name},\n    {Tazuna.Ir.Literal.printStr m.path},\n" ++
     s!"    {Tazuna.Ir.Literal.printStr (moduleText m)},\n  ),\n") ++ "]\n\n" ++
   "/// Each library's name, path under src/ and text. A library is written in\n" ++
@@ -233,7 +233,7 @@ def main (args : List String) : IO UInt32 := do
   let some (write, root) := parsed
     | do IO.eprintln "usage: gen-dsl [--write] <repository root>"; return 3
   let texts ← libraryModules.mapM fun (_, path) => IO.FS.readFile (root ++ "/gleam/src/" ++ path)
-  let files := (dslModules.map fun m => (root ++ "/gleam/src/" ++ m.path, moduleText m)) ++
+  let files := (DslModule.all.map fun m => (root ++ "/gleam/src/" ++ m.path, moduleText m)) ++
     [(root ++ "/gleam/src/tazuna/internal/dsl_source.gleam", embedded texts),
       (root ++ "/gleam/src/tazuna/internal/kind.gleam", kindModule)]
   let read (p : String) : IO String := do if ← System.FilePath.pathExists p then IO.FS.readFile p else pure ""
