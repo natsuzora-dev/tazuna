@@ -1,6 +1,6 @@
 import Tazuna.Explore.Key
 import Tazuna.Semantics.Reach
-import Tazuna.Smt.PairCompare
+import Tazuna.Smt.CommuteCompare
 import Tazuna.Semantics.ShiftOrder
 
 /-! Reading a key back: data values whose keys are equal relate by any renaming that relates the counters the keys

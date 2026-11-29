@@ -4,7 +4,7 @@ import Tazuna.Semantics.CoEmit
 /-! The cone of influence of a step of an input kind, read off the code it runs: the constructors of the event it can
 apply (`SymInput.evs`, behind `Step.step_events`), and the answer sites of the own effects its cascade can queue
 (`SymInput.live`, behind `Step.begins_live`). Dead targets read the first; the cascade's encoding reads the second and
-asks only for the own kinds the step can queue, and a pair of own kinds no kind can queue together gets no question
+asks only for the own kinds the step can queue, and a commute target no kind can queue together gets no question
 (`together`, `Layout.apart`). -/
 
 namespace Tazuna.Smt

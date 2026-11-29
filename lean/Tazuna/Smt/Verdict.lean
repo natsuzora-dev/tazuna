@@ -14,7 +14,7 @@ namespace Tazuna.Smt
 open Tazuna.Ir
 
 /-- A value of an effect type's datatype: one of its variants, request kinds then own kinds, with fields of their
-sorts, or the one constructor the datatype gets when no kind exists. `Sorted` holds of no effect value: only a pair
+sorts, or the one constructor the datatype gets when no kind exists. `Sorted` holds of no effect value: only a commute
 question has variables of an effect type. -/
 def EffSorted (L : Layout) (e : Ty) (w : Val) : Prop :=
   ∃ d n k vals, L.find? (.dsl .effect [e]) = some (d, n) ∧ w = .ctor d k vals ∧
@@ -107,7 +107,7 @@ models would be more: a free slot's item could be a Bool at an Int field, which 
 `(= (+ x 0) 0)` hold at once. The question's own script then has no model either (`Unsat.noModel`). The sorts hold
 values, as SMT-LIB's do, so an unsat answer is never free: a script with no assertion is not unsat, and a sort with no
 value cannot make a question unsat whatever it asks. `sorts_inhabited` proves the sorts of each question family's
-scripts hold values: an input kind's step questions (`questions_sorts`), a pair of own kinds' (`pair_sorts`), a
+scripts hold values: an input kind's step questions (`questions_sorts`), a commute target's (`commute_sorts`), a
 response's (`resp_sorts`) and a search's cubes (`cube_sorts`). -/
 structure Unsat (L : Layout) (q : TypedScript) : Prop where
   sorts : SortsInhabited L q.tys

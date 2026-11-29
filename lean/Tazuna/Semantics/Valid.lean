@@ -1,4 +1,4 @@
-import Tazuna.Semantics.PairCommute
+import Tazuna.Semantics.Commute
 import Tazuna.Semantics.PendingInv
 import Tazuna.Trace.Wire
 

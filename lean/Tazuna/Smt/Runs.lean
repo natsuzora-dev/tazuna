@@ -3,7 +3,7 @@ import Tazuna.Smt.Cover
 
 /-! T5 for runs: the cascades `cascade_lines` speaks about are every cascade a run from the initial state on valid
 inputs starts. Each step of such a run keeps the run's invariants (wire ids below the next, names below the counter,
-the program's sites, instances in the step's form), and a cascade starts (`Step.Begins`) with what a pair question
+the program's sites, instances in the step's form), and a cascade starts (`Step.Begins`) with what a commute question
 assumes of its state (`begins_keeps`). Its waiting own effects are coded wherever the step that starts it is within
 the slots (`begins_coded`): the step's encoding relates each own effect its events or timers queue to a value, and a
 step line that reads proved, or within the bounds where the step fits, makes the encoding speak for the step. A clock
@@ -16,7 +16,7 @@ open Tazuna.Ir
 section
 variable {L : Layout} {v : ServiceV}
 
-/-- A cascade a step on a valid input starts keeps what a pair question assumes of its state, where the state the step
+/-- A cascade a step on a valid input starts keeps what a commute question assumes of its state, where the state the step
 starts from keeps the run's invariants. -/
 theorem begins_keeps (c : CheckedSpec) (hv : v ∈ c.spec.services) {s : State v} (hinv : Step.Inv c.P s)
     (hs : Step.StateSupp s) (hk : Step.KeysOk c.T s) {x : Input v} (hx : x.Valid s) {a : Step.Acc v}
@@ -140,8 +140,8 @@ theorem begins_live {P : List AnySite} {E : List AnyEffectSite} {T : List TypeDe
 whose datatypes have sorts (as the service's, `sorted_ofParts`), take a run from the initial state on valid inputs. Every cascade a step of the run starts, at a state and an input within the
 slots, ends in every order as `settle` does, up to renaming the names the cascade made, or both fault, wherever every
 step in progress it reaches in any order fits the slots, every input kind's step line reads proved or within the
-bounds where the step fits (`StepLine`), and every listed pair of own kinds reads proved or within the bounds where
-the cascade fits (`PairLine`, `CascadeFits`), or no input kind's cascade has the two waiting together (`PairOk`,
+bounds where the step fits (`StepLine`), and every listed commute target reads proved or within the bounds where
+the cascade fits (`CommuteLine`, `CascadeFits`), or no input kind's cascade has the two waiting together (`CommuteOk`,
 `Layout.apart`, `Layout.alone`). -/
 theorem run_lines (c : CheckedSpec) (hv : v ∈ c.spec.services) (hL : SortedLayout L) (senv : StepEnv L (shapes v))
     (hinit : Step.invariants (Step.State.init v) = [])
@@ -152,7 +152,7 @@ theorem run_lines (c : CheckedSpec) (hv : v ∈ c.spec.services) (hL : SortedLay
       (∀ inp ∈ stepInputs v (shapes v) senv.nT (stateWidth v),
         StepLine L c.T c.P v senv (StepFits L c.T c.P v (run c.T v (Step.State.init v) xs).1 x) inp) →
       ∀ {a : Step.Acc v}, Step.Begins c.T (run c.T v (Step.State.init v) xs).1 x a →
-      (∀ p ∈ L.ownPairs v.event, PairOk L c.T c.P v senv (CascadeFits L c.T a) p) →
+      (∀ p ∈ L.commutePlaces v.event, CommuteOk L c.T c.P v senv (CascadeFits L c.T a) p) →
       (∀ b, Diamond.Reach (Step.ownSys c.T v) a b → Within L (shapes v) b.state) →
       ∀ fuel {r}, Diamond.Runs (Step.ownSys c.T v) fuel a r →
         Diamond.Agree (Step.Same a.state.fresh a.state.nextId) r (Step.settle c.T fuel a)) := by

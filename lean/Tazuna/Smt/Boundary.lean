@@ -1,6 +1,6 @@
 import Tazuna.Smt.StepNoGap
 import Tazuna.Smt.Unroll
-import Tazuna.Smt.Pair
+import Tazuna.Smt.Commute
 
 /-! The layout boundary: every script builder prove and search call, run in a checked service's layout, refuses only
 for the spec's reasons, never for a gap of the layout (`Sound`). One fact about the layout carries most of it: every
@@ -979,9 +979,9 @@ variable {c : CheckedSpec} {v : ServiceV} {bnd : BoundsV v.records} (hv : v ∈ 
   (senv : StepEnv (Layout.ofService c.program.defs v bnd) (shapes v))
 include hv
 
-/-- In each service's layout, a pair of own kinds' two questions never refuse with a layout gap. -/
-theorem pairQuestions_ofService (k1 k2 : OwnPlace (Layout.ofService c.program.defs v bnd) v.event) :
-    Sound (fun _ => True) (pairQuestions (Layout.ofService c.program.defs v bnd) T c.P v senv k1 k2) := by
+/-- In each service's layout, a commute target's two questions never refuse with a layout gap. -/
+theorem commuteQuestions_ofService (k1 k2 : OwnPlace (Layout.ofService c.program.defs v bnd) v.event) :
+    Sound (fun _ => True) (commuteQuestions (Layout.ofService c.program.defs v bnd) T c.P v senv k1 k2) := by
   have h := serviceGot_ofService (bnd := bnd) hv
   have chk := c.checked v hv
   have hL := h.sorted
@@ -1008,7 +1008,7 @@ theorem pairQuestions_ofService (k1 k2 : OwnPlace (Layout.ofService c.program.de
       simp only [ownNames, Option.isSome_map]
       exact mapM_some_of fun x hx => namesT_isSome n x.1 (hown k x.1 (List.fst_mem_of_mem_zipIdx hx))
         (hf x.1 (List.fst_mem_of_mem_zipIdx hx)).1 _
-  unfold pairQuestions encodePair
+  unfold commuteQuestions encodeCommute
   refine sound_bind (p := fun _ => True) (sound_bind h.apply fun ⟨apply, ca⟩ happ => ?_) fun o _ => ?_
   · have step := fun records fresh n q eff xs (k : OwnPlace (Layout.ofService c.program.defs v bnd) v.event) j =>
       encodeOwnKind_sound h T senv ((Layout.ofService c.program.defs v bnd).effectsOf v.event).length happ records
@@ -1043,7 +1043,7 @@ theorem pairQuestions_ofService (k1 k2 : OwnPlace (Layout.ofService c.program.de
   refine sound_bind (hnm k1 _ _) fun _ _ => ?_
   refine sound_bind (hnm k2 _ _) fun _ _ => ?_
   refine sound_bind (sound_mapM _ fun ty hty => sound_mono (sound_srt (by
-    simp only [pairQTys, pairTys, List.mem_append, List.mem_cons, List.not_mem_nil, or_false, List.mem_replicate] at hty
+    simp only [commuteQTys, commuteTys, List.mem_append, List.mem_cons, List.not_mem_nil, or_false, List.mem_replicate] at hty
     rcases hty with (hty | rfl | rfl) | ⟨-, rfl⟩
     · exact stateTys_avail c v ty hty
     · exact fun _ => heff

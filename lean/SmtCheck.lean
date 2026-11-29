@@ -4,8 +4,8 @@ import Tazuna.Semantics.After
 import Tazuna.Smt.Bounds
 import Tazuna.Smt.Solver
 import Tazuna.Smt.ServiceLayout
-import Tazuna.Smt.Pair
-import Tazuna.Smt.PairOrders
+import Tazuna.Smt.Commute
+import Tazuna.Smt.CommuteOrders
 import Tazuna.Smt.Unroll
 import Tazuna.Semantics.StepExamples
 import Tazuna.Cli.Prove
@@ -3577,7 +3577,7 @@ def inputWfCheck (solver : Solver) : IO Bool := do
       if got != want then ok ← fail s!"a key twice in the input (well-formedness {withWf}): {got}"
   return ok
 
-/-! T5's pair questions (`pairQuestions`, `pair_sound`): the service `p` keeps rows of `#(key, value)`, and alice's
+/-! T5's commute questions (`commuteQuestions`, `commute_sound`): the service `p` keeps rows of `#(key, value)`, and alice's
 own commands are `ins k`, which inserts `#(k, k)`, `set k`, which writes `#(0, k)`, and `cap k`, which inserts
 `#(k, k)` and ensures at most one row. Two `ins` commute from every state (rows in other slots are the same table), so
 that question is unsat; two `set` do not (the last writer wins), and `ins` then `cap` disables `cap` (its `ensures`
@@ -3585,7 +3585,7 @@ fails after the row `ins` adds), so those are sat, and the model's state and eff
 not commute: the first effect runs, and the second faults after it while it did not first, or the two orders end with
 different records. -/
 
-def pairOnAnswer : Site [] (.fn [Ty.result Ty.nil .str] (.list evT)) := ⟨⟨"m.f31", 1⟩, [], .nil, rfl, rfl, .lam (.list .nil)⟩
+def commuteOnAnswer : Site [] (.fn [Ty.result Ty.nil .str] (.list evT)) := ⟨⟨"m.f31", 1⟩, [], .nil, rfl, rfl, .lam (.list .nil)⟩
 
 /-- `Ok([#(key, input)])`, the key from the input. -/
 def rowDecideE (key : Expr [] [cctxT] .int) : E (.fn [cctxT] (Ty.result (.list evT) .str)) :=
@@ -3605,62 +3605,62 @@ def noRulesE : E (.fn [recordsT] Ty.rules) := .lam (.list .nil)
 
 def noEnsuresE : E (.fn [cctxT, recordsT] Ty.rules) := .lam (.list .nil)
 
-def pairCommands : List (CommandV recordsT evT .str) :=
+def commuteCommands : List (CommandV recordsT evT .str) :=
   [rowC "ins" inputOf noEnsuresE, rowC "set" (.int 0) noEnsuresE, rowC "cap" inputOf atMostOneE]
 
-def pairSvc : ServiceV :=
-  { eventSvc with name := "p", subscribes := [], invariants := .closed noRulesE, commands := pairCommands }
+def commuteSvc : ServiceV :=
+  { eventSvc with name := "p", subscribes := [], invariants := .closed noRulesE, commands := commuteCommands }
 
-def pairKey (name : String) : OwnKey := .command evT name .str .int .str ⟨pairOnAnswer.site, []⟩
+def commuteKey (name : String) : OwnKey := .command evT name .str .int .str ⟨commuteOnAnswer.site, []⟩
 
-def pairSites : List AnySite := (svcParts pairSvc).sites ++ [⟨[], _, pairOnAnswer⟩]
+def commuteSites : List AnySite := (svcParts commuteSvc).sites ++ [⟨[], _, commuteOnAnswer⟩]
 
 /-- A service's layout with alice's three own kinds added by hand: no function of the service queues them. -/
-def pairLayoutFor (v : ServiceV) (slots : Nat) : Layout :=
-  let L := svcLayout v slots (joinParts [siteParts pairOnAnswer,
+def commuteLayoutFor (v : ServiceV) (slots : Nat) : Layout :=
+  let L := svcLayout v slots (joinParts [siteParts commuteOnAnswer,
     ⟨[], [], [Ty.nil, Ty.result Ty.nil .str, .tuple []], []⟩])
-  Layout.addTys (fun _ => slots) { effects := L.effects, owns := L.owns ++ ["ins", "set", "cap"].map pairKey }
+  Layout.addTys (fun _ => slots) { effects := L.effects, owns := L.owns ++ ["ins", "set", "cap"].map commuteKey }
     (L.types.map (·.1))
 
-def pairLayoutOf (slots : Nat) : Layout := pairLayoutFor pairSvc slots
+def commuteLayoutOf (slots : Nat) : Layout := commuteLayoutFor commuteSvc slots
 
 /-- The own kind at the place `k` of a fixture's layout. -/
 def ownPlace (L : Layout) (e : Ty) (k : Nat) : Except String (OwnPlace L e) :=
   if h : k < (L.ownsOf e).length then .ok ⟨k, h⟩ else .error s!"no own kind {k}"
 
-/-- The target question of the pair of own kinds `k1`, `k2` of the service `p` at `slots`. -/
-def pairTarget (slots k1 k2 : Nat) : Except String Script := do
-  let L := pairLayoutOf slots
-  let senv ← (StepEnv.of L (shapes pairSvc)).mapError fun r => s!"no step environment: {repr r}"
-  let (_, tq) ← (pairQuestions L prelude pairSites pairSvc senv (← ownPlace L _ k1) (← ownPlace L _ k2)).mapError
+/-- The target question of the commute target `k1`, `k2` of the service `p` at `slots`. -/
+def commuteTarget (slots k1 k2 : Nat) : Except String Script := do
+  let L := commuteLayoutOf slots
+  let senv ← (StepEnv.of L (shapes commuteSvc)).mapError fun r => s!"no step environment: {repr r}"
+  let (_, tq) ← (commuteQuestions L prelude commuteSites commuteSvc senv (← ownPlace L _ k1) (← ownPlace L _ k2)).mapError
     fun r => s!"no questions: {repr r}"
   pure tq.script
 
 /-- The own command a model's value of the effect datatype codes, by its variant's place among the own kinds. -/
-def pairEffect (L : Layout) : Val → Option (OwnEffectV evT)
+def commuteEffect (L : Layout) : Val → Option (OwnEffectV evT)
   | .ctor _ k [.int i, _] =>
     (["ins", "set", "cap"][k - (L.effectsOf evT).length]?).map fun name =>
-      .command name .str .int .str i (pairOnAnswer.fn ())
+      .command name .str .int .str i (commuteOnAnswer.fn ())
   | _ => none
 
-/-- What a fixture's pair question must give: unsat, or a model whose two orders Lean finds not commuting
-(`PairOrders.violated`), from any state or from records with no row. -/
-inductive PairWant where
+/-- What a fixture's commute question must give: unsat, or a model whose two orders Lean finds not commuting
+(`CommuteOrders.violated`), from any state or from records with no row. -/
+inductive CommuteWant where
   | commutes
   | violated
   | violatedFromNoRow
 
-/-- The pair questions of `v`'s own kinds in its layout at 3 slots: each listed pair's target question must give what
+/-- The commute questions of `v`'s own kinds in its layout at 3 slots: each listed commute target's question must give what
 the case wants. -/
-def pairCases (solver : Solver) (v : ServiceV) (sites : List AnySite) (cases : List (String × Nat × Nat × PairWant))
+def commuteCases (solver : Solver) (v : ServiceV) (sites : List AnySite) (cases : List (String × Nat × Nat × CommuteWant))
     (hev : v.event = evT) : IO Bool := do
-  let L := pairLayoutFor v 3
-  let fail (m : String) : IO Bool := do IO.println s!"smt-check: pair questions ({v.name}): {m}"; return false
+  let L := commuteLayoutFor v 3
+  let fail (m : String) : IO Bool := do IO.println s!"smt-check: commute questions ({v.name}): {m}"; return false
   let .ok senv := StepEnv.of L (shapes v) | fail "no step environment"
   let mut ok := true
   for (name, k1, k2, want) in cases do
     let (.ok p1, .ok p2) := (ownPlace L v.event k1, ownPlace L v.event k2) | ok ← fail s!"{name}: no own kind"
-    match pairQuestions L prelude sites v senv p1 p2 with
+    match commuteQuestions L prelude sites v senv p1 p2 with
     | .error r => ok ← fail s!"{name}: no questions: {repr r}"
     | .ok (_, tq) =>
       let empty : List Term := match want, L.find? recordsT, L.find? (.tuple [Ty.bool, .int, .int]) with
@@ -3670,40 +3670,40 @@ def pairCases (solver : Solver) (v : ServiceV) (sites : List AnySite) (cases : L
       | .unsat, .commutes => pure ()
       | .sat vs, .violated | .sat vs, .violatedFromNoRow =>
         let M := modelOf vs
-        let n := pairVar v
-        match (SymState.vars (v := v) 0).decode M L prelude (shapes v), pairEffect L (M.vars n),
-            pairEffect L (M.vars (n + 1)) with
+        let n := commuteVar v
+        match (SymState.vars (v := v) 0).decode M L prelude (shapes v), commuteEffect L (M.vars n),
+            commuteEffect L (M.vars (n + 1)) with
         | some s, some e1, some e2 =>
-          unless (pairOrders prelude { state := s } (hev ▸ e1) (hev ▸ e2)).violated do
+          unless (commuteOrders prelude { state := s } (hev ▸ e1) (hev ▸ e2)).violated do
             ok ← fail s!"{name}: the model's effects commute in Lean"
         | _, _, _ => ok ← fail s!"{name}: the model does not decode"
       | a, _ => ok ← fail s!"{name}: {repr a}"
   return ok
 
-/-! A pair question's model decodes to its effects: on the service `pt`, whose own command `take` takes a table,
-the pair (`take`, `take`) asserts each effect's fields well formed (`ownWf`, the last two of its context), so no model
+/-! A commute question's model decodes to its effects: on the service `pt`, whose own command `take` takes a table,
+the commute target (`take`, `take`) asserts each effect's fields well formed (`ownWf`, the last two of its context), so no model
 has a key twice in the first effect's input (unsat); without that assertion one does (sat). -/
 
-def pairTakeSvc : ServiceV := { pairSvc with name := "pt", commands := pairCommands ++ [takeC] }
+def commuteTakeSvc : ServiceV := { commuteSvc with name := "pt", commands := commuteCommands ++ [takeC] }
 
-def pairTakeLayout : Layout :=
-  let L := svcLayout pairTakeSvc 3 (joinParts [siteParts pairOnAnswer,
+def commuteTakeLayout : Layout :=
+  let L := svcLayout commuteTakeSvc 3 (joinParts [siteParts commuteOnAnswer,
     ⟨[], [], [Ty.nil, Ty.result Ty.nil .str, .tuple []], []⟩])
   Layout.addTys (fun _ => 3)
-    { effects := L.effects, owns := L.owns ++ [.command evT "take" .str recordsT .str ⟨pairOnAnswer.site, []⟩] }
+    { effects := L.effects, owns := L.owns ++ [.command evT "take" .str recordsT .str ⟨commuteOnAnswer.site, []⟩] }
     (L.types.map (·.1))
 
-def pairWfCheck (solver : Solver) : IO Bool := do
-  let fail (m : String) : IO Bool := do IO.println s!"smt-check: pair effect well-formedness: {m}"; return false
-  let v := pairTakeSvc
-  let L := pairTakeLayout
+def commuteWfCheck (solver : Solver) : IO Bool := do
+  let fail (m : String) : IO Bool := do IO.println s!"smt-check: commute effect well-formedness: {m}"; return false
+  let v := commuteTakeSvc
+  let L := commuteTakeLayout
   let .ok senv := StepEnv.of L (shapes v) | fail "no step environment"
   let .ok k := ownPlace L v.event ((L.ownsOf v.event).length - 1) | fail "no own kind take"
-  let .ok (_, tq) := pairQuestions L prelude ((svcParts v).sites ++ [⟨[], _, pairOnAnswer⟩]) v senv k k
-    | fail "no pair questions"
+  let .ok (_, tq) := commuteQuestions L prelude ((svcParts v).sites ++ [⟨[], _, commuteOnAnswer⟩]) v senv k k
+    | fail "no commute questions"
   let (some (d, n), some (dt, _)) := (L.find? recordsT, L.find? (.tuple [Ty.bool, .int, .int]))
     | fail "no table datatype"
-  let S := slotsOf d dt n 2 (.sel senv.dE (L.ownCtor v.event k) 0 (.var (pairVar v)))
+  let S := slotsOf d dt n 2 (.sel senv.dE (L.ownCtor v.event k) 0 (.var (commuteVar v)))
   let twice : Term := .and (.and S[0]!.1 S[1]!.1) (.eq (S[0]!.2[0]) (S[1]!.2[0]))
   let mut ok := true
   for (withWf, want) in [(true, "unsat"), (false, "sat")] do
@@ -3715,7 +3715,7 @@ def pairWfCheck (solver : Solver) : IO Bool := do
     if got != want then ok ← fail s!"a key twice in the first effect's input (well-formedness {withWf}): {got}"
   return ok
 
-/-! Pair questions whose steps send requests: the service `p` with the reaction `echo`, which asks `mail` to `send`
+/-! Commute questions whose steps send requests: the service `p` with the reaction `echo`, which asks `mail` to `send`
 the event's key, or `count`, which sends how many rows the records hold, each `on_answer` capturing the event's key.
 Two `ins` with `echo` commute: the two orders send the same requests, read as a multiset without their wire ids, so
 the question is unsat. With `count`, from records with no row, the first `ins` sends one row fewer than it does after
@@ -3745,25 +3745,25 @@ def countE : Expr [] [] (.fn [reqCtxT, evT] (.list (.dsl .effect [evT]))) :=
     (.cons (.field (ft := recordsT) "records" 0 (by simp) (.var .here)) .nil))) .nil))
 
 def reqSvc (name : String) (react : Expr [] [] (.fn [reqCtxT, evT] (.list (.dsl .effect [evT])))) : ServiceV :=
-  { pairSvc with name := name, reactions := [⟨name, .closed react⟩],
-                 declared := [("mail", .externalCommand "send" .int Ty.nil Ty.nil)] }
+  { commuteSvc with name := name, reactions := [⟨name, .closed react⟩],
+                    declared := [("mail", .externalCommand "send" .int Ty.nil Ty.nil)] }
 
-def reqSites (v : ServiceV) : List AnySite := (svcParts v).sites ++ [⟨[], _, pairOnAnswer⟩]
+def reqSites (v : ServiceV) : List AnySite := (svcParts v).sites ++ [⟨[], _, commuteOnAnswer⟩]
 
-/-- The target question of the pair (`ins`, `ins`) of the service `echo` at `slots`. -/
+/-- The target question of the commute target (`ins`, `ins`) of the service `echo` at `slots`. -/
 def reqTarget (slots : Nat) : Except String Script := do
   let v := reqSvc "echo" echoE
-  let L := pairLayoutFor v slots
+  let L := commuteLayoutFor v slots
   let senv ← (StepEnv.of L (shapes v)).mapError fun r => s!"no step environment: {repr r}"
   let k ← ownPlace L v.event 0
-  let (_, tq) ← (pairQuestions L prelude (reqSites v) v senv k k).mapError fun r => s!"no questions: {repr r}"
+  let (_, tq) ← (commuteQuestions L prelude (reqSites v) v senv k k).mapError fun r => s!"no questions: {repr r}"
   pure tq.script
 
-def pairCheck (solver : Solver) : IO Bool := do
-  let a ← pairCases solver pairSvc pairSites [("ins ins", 0, 0, .commutes), ("set set", 1, 1, .violated),
+def commuteCheck (solver : Solver) : IO Bool := do
+  let a ← commuteCases solver commuteSvc commuteSites [("ins ins", 0, 0, .commutes), ("set set", 1, 1, .violated),
     ("ins cap", 0, 2, .violated)] rfl
-  let b ← pairCases solver (reqSvc "echo" echoE) (reqSites (reqSvc "echo" echoE)) [("ins ins", 0, 0, .commutes)] rfl
-  let c ← pairCases solver (reqSvc "count" countE) (reqSites (reqSvc "count" countE))
+  let b ← commuteCases solver (reqSvc "echo" echoE) (reqSites (reqSvc "echo" echoE)) [("ins ins", 0, 0, .commutes)] rfl
+  let c ← commuteCases solver (reqSvc "count" countE) (reqSites (reqSvc "count" countE))
     [("ins ins", 0, 0, .violatedFromNoRow)] rfl
   return a && b && c
 
@@ -3771,7 +3771,7 @@ def pairCheck (solver : Solver) : IO Bool := do
 the family unsat whatever it asked). For each family, a question of a real layout is sat, and so are the assertions it shares with every question
 of its family, the context it asks about: an input kind's step question (the event of the service `em` breaks
 `small`) and its bound question (without `small`, the event of `e` inserts a fourth key into three slots) after the well-formed state, its
-wire ids and the input's case; a pair question (`set`, `set`) after the state, its names and the two variant tests; a
+wire ids and the input's case; a commute question (`set`, `set`) after the state, its names and the two variant tests; a
 timer question (`back`) after the well-formed context. A context that no model meets would make each of its family's
 questions unsat for free. -/
 
@@ -3789,11 +3789,11 @@ def familyQuestions : Except String (List (String × TypedScript)) := do
   let (_, oqs) ← (questions oL prelude [] ov osenv (.event eventI (.var 5))).mapError fun r => s!"no questions: {repr r}"
   let some bound := oqs.find? (·.target.isNone) | throw "no bound question"
   let some target := qs.find? (·.target == some (.invariant none (some "small"))) | throw "no question about small"
-  let pL := pairLayoutOf 3
-  let psenv ← (StepEnv.of pL (shapes pairSvc)).mapError fun r => s!"no pair step environment: {repr r}"
+  let pL := commuteLayoutOf 3
+  let psenv ← (StepEnv.of pL (shapes commuteSvc)).mapError fun r => s!"no commute step environment: {repr r}"
   let pk ← ownPlace pL _ 1
-  let (_, pq) ← (pairQuestions pL prelude pairSites pairSvc psenv pk pk).mapError fun r => s!"no pair questions: {repr r}"
-  pure [("step", target.ask), ("bound", bound.ask), ("pair", pq)]
+  let (_, pq) ← (commuteQuestions pL prelude commuteSites commuteSvc psenv pk pk).mapError fun r => s!"no commute questions: {repr r}"
+  pure [("step", target.ask), ("bound", bound.ask), ("commute", pq)]
 
 def familyCheck (solver : Solver) : IO Bool := do
   match familyQuestions with
@@ -4062,8 +4062,8 @@ def check (z3 : String) : IO Bool := do
   unless ← familyCheck solver do ok := false
   unless ← effectListCheck solver do ok := false
   unless ← machineEffectCheck solver do ok := false
-  unless ← pairCheck solver do ok := false
-  unless ← pairWfCheck solver do ok := false
+  unless ← commuteCheck solver do ok := false
+  unless ← commuteWfCheck solver do ok := false
   unless ← noEffectsCheck solver do ok := false
   unless ← invariantCheck solver do ok := false
   unless ← reactCheck solver do ok := false
@@ -4135,8 +4135,8 @@ def sizeRows : List (String × (Nat → Except String Script)) :=
    ("event with a cascade of 1", fun k => (·.1) <$> cascEventTermsOf 1 k []),
    ("event with a cascade at 3 slots (bound, not slots)", fun k => (·.1) <$> cascEventTermsOf k 3 []),
    ("clock whose timers queue own commands (bound 2)", fun k => (·.1) <$> tickClockTermsOf 2 k []),
-   ("pair question (insert, capped insert)", fun k => pairTarget k 0 2),
-   ("pair question (insert, insert) sending requests", reqTarget),
+   ("commute question (insert, capped insert)", fun k => commuteTarget k 0 2),
+   ("commute question (insert, insert) sending requests", reqTarget),
    ("re-shared chain (levels, not slots)", fun k => pure (reshared k)),
    ("unrolled run of sum (depth, not slots)", unrolledSum)]
 

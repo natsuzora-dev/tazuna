@@ -1,13 +1,13 @@
-import Tazuna.Semantics.PairCommute
+import Tazuna.Semantics.Commute
 
-/-! Whether the two orders of a pair of own effects end the same once the names the pair made are renamed, run in
-Lean on a counterexample of a pair question. `Same` allows few renamings from the pair's start: the two counters the
-pair used kept or swapped, and the wire ids it sent mapped one to one onto the other order's. So Lean reads each step
-in progress as one term (`pairTerm`) with collections as sorted lists, as `Ty.canon` reads bags and tables, kept
-functions by their site and captured values, and every wire id the pair sent as one same number, and compares `A` with
-the other order under each of the two counter renamings (`sameUpToPair`). Steps in progress that `Same` relates meet
-under one of them (`same_meets`), so a pair whose orders meet under neither does not commute (`pair_violates`).
-`pairOrders` is the one reading of a pair's two orders that prove's pair lines and smt-check both use. -/
+/-! Whether the two orders of two own effects end the same once the names the two effects made are renamed, run in
+Lean on a counterexample of a commute question. `Same` allows few renamings from the two effects' start: the two counters the
+two effects used kept or swapped, and the wire ids they sent mapped one to one onto the other order's. So Lean reads each step
+in progress as one term (`orderTerm`) with collections as sorted lists, as `Ty.canon` reads bags and tables, kept
+functions by their site and captured values, and every wire id the two effects sent as one same number, and compares `A` with
+the other order under each of the two counter renamings (`sameUpToSwap`). Steps in progress that `Same` relates meet
+under one of them (`same_meets`), so two effects whose orders meet under neither does not commute (`commute_violates`).
+`commuteOrders` is the one reading of two effects' orders that prove's commute lines and smt-check both use. -/
 
 namespace Tazuna.Smt
 
@@ -59,29 +59,29 @@ def accTerm (a : Acc v) : Erl :=
 
 end Terms
 
-/-- The wire id `i`, or `n0` for every id from `n0` on: the ids a pair sends, compared without their numbers. A new
+/-- The wire id `i`, or `n0` for every id from `n0` on: the ids two effects send, compared without their numbers. A new
 request's out line is its pending entry's line, so the sorted pending entries and out lines still pair them. -/
 def eraseNew (n0 i : Nat) : Nat := if i < n0 then i else n0
 
-/-- A step in progress as a pair's orders are compared: counters renamed by `σ`, the wire ids from `n0` on erased,
+/-- A step in progress as two effects' orders are compared: counters renamed by `σ`, the wire ids from `n0` on erased,
 kept functions by their site and captured values. -/
-abbrev pairTerm (σ : Nat → Nat) (n0 : Nat) (a : Acc v) : Erl := accTerm σ (eraseNew n0) (funTerm σ) a
+abbrev orderTerm (σ : Nat → Nat) (n0 : Nat) (a : Acc v) : Erl := accTerm σ (eraseNew n0) (funTerm σ) a
 
-/-- Whether `A` and `C`, the two orders of a pair run from a step with the counter `f` and the next wire id `n0`, end
-the same once the pair's two counters are kept or swapped and its wire ids erased. -/
-def sameUpToPair (f n0 : Nat) (A C : Acc v) : Bool :=
-  [id, swapFn f].any fun σ => pairTerm σ n0 C == pairTerm id n0 A
+/-- Whether `A` and `C`, the two orders of two own effects run from a step with the counter `f` and the next wire id `n0`, end
+the same once the two effects' counters are kept or swapped and its wire ids erased. -/
+def sameUpToSwap (f n0 : Nat) (A C : Acc v) : Bool :=
+  [id, swapFn f].any fun σ => orderTerm σ n0 C == orderTerm id n0 A
 
-/-- Whether `A` and `C` end with the same data once the pair's counters are kept or swapped, kept functions left out:
-where they do, a pair whose orders differ differs only in the functions they keep. -/
-def sameDataUpToPair (f n0 : Nat) (A C : Acc v) : Bool :=
+/-- Whether `A` and `C` end with the same data once the two effects' counters are kept or swapped, kept functions left out:
+where they do, two effects whose orders differ differs only in the functions they keep. -/
+def sameDataUpToSwap (f n0 : Nat) (A C : Acc v) : Bool :=
   [id, swapFn f].any fun σ => accTerm σ (eraseNew n0) (fun _ => .atom "") C == accTerm id (eraseNew n0) (fun _ => .atom "") A
 
-/-- How the two orders of a pair of own effects compare, run in Lean from a step in progress: `e1` then `e2` (`A`), the
-canonical other order (`Step.canonPair`, `C`) and the actual one, `e2` then `e1` each at the counter it gets (`D`).
-The first four are what a counterexample of a pair's target question gives; the others no model of it gives, so prove
+/-- How the two orders of two own effects compare, run in Lean from a step in progress: `e1` then `e2` (`A`), the
+canonical other order (`Step.canonOther`, `C`) and the actual one, `e2` then `e1` each at the counter it gets (`D`).
+The first four are what a counterexample of a commute target's target question gives; the others no model of it gives, so prove
 reports each as an engine bug. -/
-inductive PairOrders where
+inductive CommuteOrders where
   /-- The second faults alone but not after the first. -/
   | disabled
   /-- One order faults and the other does not. -/
@@ -96,12 +96,12 @@ inductive PairOrders where
   | secondFaultsInBoth
   | bothFault
 
-/-- The two orders of a pair. -/
-def pairOrders (T : List TypeDecl) (a0 : Step.Acc v) (e1 e2 : OwnEffectV v.event) : PairOrders :=
+/-- The two orders of two own effects. -/
+def commuteOrders (T : List TypeDecl) (a0 : Step.Acc v) (e1 e2 : OwnEffectV v.event) : CommuteOrders :=
   match Step.runOwn T a0 e1 with
   | .error _ => .firstFaults
   | .ok b =>
-    match Step.runOwn T (a0.withFresh (a0.state.fresh + 1)) e2, Step.runOwn T b e2, Step.canonPair T a0 e1 e2 with
+    match Step.runOwn T (a0.withFresh (a0.state.fresh + 1)) e2, Step.runOwn T b e2, Step.canonOther T a0 e1 e2 with
     | .error _, .error _, _ => .secondFaultsInBoth
     | .error _, .ok _, _ => .disabled
     | .ok _, .error _, .error _ => .bothFault
@@ -110,37 +110,37 @@ def pairOrders (T : List TypeDecl) (a0 : Step.Acc v) (e1 e2 : OwnEffectV v.event
     | .ok _, .ok A, .ok C =>
       let n0 := a0.state.nextId
       let asD := match Step.runOwn T a0 e2 >>= (Step.runOwn T · e1) with
-        | .ok D => pairTerm id n0 D == pairTerm id n0 A
+        | .ok D => orderTerm id n0 D == orderTerm id n0 A
         | .error _ => false
-      if sameUpToPair a0.state.fresh n0 A C || asD then .sameAsAsked else .differ
+      if sameUpToSwap a0.state.fresh n0 A C || asD then .sameAsAsked else .differ
 
-/-- What no counterexample of a pair's target question gives, as an engine bug's words. -/
-def PairOrders.impossible : PairOrders → Option String
+/-- What no counterexample of a commute target's target question gives, as an engine bug's words. -/
+def CommuteOrders.impossible : CommuteOrders → Option String
   | .disabled | .faultsInOneOrder | .differ => none
   | .sameAsAsked => some "ends the same in both orders as its question compares them, which its question rules out"
   | .firstFaults => some "faults in its first step"
   | .secondFaultsInBoth => some "has the second step fault in both orders"
   | .bothFault => some "has both orders fault"
 
-/-- Whether the orders show that the pair does not commute (`pair_violates`). -/
-def PairOrders.violated : PairOrders → Bool
+/-- Whether the orders show that the two effects do not commute (`commute_violates`). -/
+def CommuteOrders.violated : CommuteOrders → Bool
   | .disabled | .faultsInOneOrder | .differ => true
   | .sameAsAsked | .firstFaults | .secondFaultsInBoth | .bothFault => false
 
 section Complete
 
-/-! The comparison is complete for `Same`: steps in progress that `Same` relates meet in `pairTerm` under one of the
+/-! The comparison is complete for `Same`: steps in progress that `Same` relates meet in `orderTerm` under one of the
 two counter renamings. `Same` is the closure of `RenamedFrom`, so the proof carries what every step of the closure
-keeps: each counter renaming of one side gives a term some counter renaming of the other side gives (`PairCovered`). -/
+keeps: each counter renaming of one side gives a term some counter renaming of the other side gives (`SwapCovered`). -/
 
 variable {f n0 : Nat}
 
-/-- A counter renaming the comparison tries: the two counters a pair uses kept or swapped. -/
+/-- A counter renaming the comparison tries: the two counters two effects use kept or swapped. -/
 def CtrRen (f : Nat) (σ : Nat → Nat) : Prop := σ = id ∨ σ = swapFn f
 
 /-- Each counter renaming of `b` gives a term that one of `a` gives. -/
-def PairCovered (f n0 : Nat) (a b : Acc v) : Prop :=
-  ∀ σ, CtrRen f σ → ∃ σ', CtrRen f σ' ∧ pairTerm σ n0 b = pairTerm σ' n0 a
+def SwapCovered (f n0 : Nat) (a b : Acc v) : Prop :=
+  ∀ σ, CtrRen f σ → ∃ σ', CtrRen f σ' ∧ orderTerm σ n0 b = orderTerm σ' n0 a
 
 theorem instTerm_rel {R : PBij} {σ σ' : Nat → Nat} (hσ : ∀ {c c'}, R.rel c c' → σ' c = σ c')
     (h0 : R.shift = Option.none) {r e : Ty} {m : MachineV r e} {i j : Instance m} (h : Instance.Rel R i j) :
@@ -254,16 +254,16 @@ theorem eraseNew_rel {W : PBij} (hw : ∀ i < n0, W.rel i i) {i j : Nat} (h : W.
     · simp only [hi, hj, ite_false]
 
 theorem covered_of_renamed {a b : Acc v} (h : RenamedFrom f n0 a b) (hf : a.state.fresh = f + 2) :
-    PairCovered f n0 a b := by
+    SwapCovered f n0 a b := by
   obtain ⟨R, h0, hr, hfr, hn, -, hfix, hw⟩ := h
   obtain ⟨ρ, hρ, hρR⟩ := ctr_choice (R := R.ctr) (f := f) fun n hn' => hfix n (hf ▸ hn')
   intro σ hσ
   exact ⟨σ ∘ ρ, hσ.comp hρ, (accTerm_rel (fun {c c'} h => by simp only [Function.comp, hρR h])
     (fun h => eraseNew_rel hw h) h0 hr hfr hn).symm⟩
 
-/-- `Same` keeps the counter, and from the counter a pair ends at, each side covers the other. -/
+/-- `Same` keeps the counter, and from the counter two effects end at, each side covers the other. -/
 theorem covered_of_same {a b : Acc v} (h : Same f n0 a b) :
-    a.state.fresh = b.state.fresh ∧ (a.state.fresh = f + 2 → PairCovered f n0 a b ∧ PairCovered f n0 b a) := by
+    a.state.fresh = b.state.fresh ∧ (a.state.fresh = f + 2 → SwapCovered f n0 a b ∧ SwapCovered f n0 b a) := by
   induction h with
   | @base a b h =>
     have hfr : a.state.fresh = b.state.fresh := by obtain ⟨_, _, _, e, _⟩ := h; exact e
@@ -282,42 +282,42 @@ theorem covered_of_same {a b : Acc v} (h : Same f n0 a b) :
       obtain ⟨σ2, hσ2, e2⟩ := h2.2 σ1 hσ1
       exact ⟨σ2, hσ2, e1.trans e2⟩
 
-/-- Steps in progress that `Same` relates, from the counter a pair ends at, meet under one of the two counter
+/-- Steps in progress that `Same` relates, from the counter two effects end at, meet under one of the two counter
 renamings. -/
-theorem same_meets {A C : Acc v} (h : Same f n0 A C) (hf : A.state.fresh = f + 2) : sameUpToPair f n0 A C = true := by
+theorem same_meets {A C : Acc v} (h : Same f n0 A C) (hf : A.state.fresh = f + 2) : sameUpToSwap f n0 A C = true := by
   obtain ⟨σ, hσ, e⟩ := ((covered_of_same h).2 hf).2 id (.inl rfl)
-  simp only [sameUpToPair, List.any_cons, List.any_nil, Bool.or_false, Bool.or_eq_true, beq_iff_eq]
+  simp only [sameUpToSwap, List.any_cons, List.any_nil, Bool.or_false, Bool.or_eq_true, beq_iff_eq]
   rcases hσ with rfl | rfl
   · exact .inl e.symm
   · exact .inr e.symm
 
 end Complete
 
-/-- A pair whose orders show a disabling, a fault in one order only, or different ends under both counter renamings
+/-- Two effects whose orders show a disabling, a fault in one order only, or different ends under both counter renamings
 does not commute. -/
-theorem pair_violates (T : List TypeDecl) {a0 : Step.Acc v} {e1 e2 : OwnEffectV v.event}
-    (hr : (pairOrders T a0 e1 e2).violated = true) : ¬ Step.PairCommutes T a0 e1 e2 := by
+theorem commute_violates (T : List TypeDecl) {a0 : Step.Acc v} {e1 e2 : OwnEffectV v.event}
+    (hr : (commuteOrders T a0 e1 e2).violated = true) : ¬ Step.Commutes T a0 e1 e2 := by
   intro hc
-  unfold pairOrders at hr
+  unfold commuteOrders at hr
   cases h1 : Step.runOwn T a0 e1 with
-  | error _ => rw [h1] at hr; simp [PairOrders.violated] at hr
+  | error _ => rw [h1] at hr; simp [CommuteOrders.violated] at hr
   | ok b =>
     rw [h1] at hr
     obtain ⟨hc1, hc2⟩ := hc b h1
     cases h2 : Step.runOwn T (a0.withFresh (a0.state.fresh + 1)) e2 <;>
-      cases h3 : Step.runOwn T b e2 <;> cases h4 : Step.canonPair T a0 e1 e2 <;>
+      cases h3 : Step.runOwn T b e2 <;> cases h4 : Step.canonOther T a0 e1 e2 <;>
       simp only [h2, h3, h4] at hr hc1 hc2
     all_goals first
       | exact (hc2 _ rfl).elim
       | exact (hc1 _ rfl).elim (fun h => h.elim) fun h => h.2.elim
       | exact (hc1 _ rfl).elim (fun h => h.elim) fun h => h.1.elim
-      | (simp [PairOrders.violated] at hr; done)
+      | (simp [CommuteOrders.violated] at hr; done)
       | skip
     rename_i c A C
     have hs : Same a0.state.fresh a0.state.nextId A C :=
       (hc1 c rfl).elim id fun h => h.1.elim
     have hf : A.state.fresh = a0.state.fresh + 2 := by
       rw [runOwn_fresh T h3, runOwn_fresh T h1]
-    simp [same_meets hs hf, PairOrders.violated] at hr
+    simp [same_meets hs hf, CommuteOrders.violated] at hr
 
 end Tazuna.Smt

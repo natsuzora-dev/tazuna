@@ -140,7 +140,7 @@ def exploreStage (cm : CheckedModel) (name dir : String) (opts : Options) (deadl
   let mut verdicts : Array (String × Target × Kind) := #[]
   -- A service prove did not finish keeps every pair of input kinds unfinished too: prove lists the rest.
   for (s, t) in (cm.services.filter (p.cut.contains ·.v.name)).flatMap fun sv =>
-      (inputPairs c.T sv.v).map fun (a, b) => (sv.v.name, Target.inputs a b) do
+      (inputPairs c.T sv.v).map fun (a, b) => (sv.v.name, Target.pair a b) do
     if opts.keeps (s ++ "/" ++ t.text) then unfinished := unfinished.push (s, t)
   for sv in cm.services do
     let v := sv.v
@@ -232,7 +232,7 @@ def exploreStage (cm : CheckedModel) (name dir : String) (opts : Options) (deadl
           verdicts := verdicts.push (v.name, t, .explore .notViolated)
           printLine (.explore .notViolated) (common t ++ [("scope", Json.mkObj scope),
             assumes [.validInputs, .taken, .timelyClock]])
-      | .inputs a b =>
+      | .pair a b =>
         let kinds := common t
         match found.pairs.get? (a, b) with
         | some (i, x) =>
@@ -254,7 +254,7 @@ def exploreStage (cm : CheckedModel) (name dir : String) (opts : Options) (deadl
           unwriteTrace dir file
           verdicts := verdicts.push (v.name, t, .explore .pairUnseen)
           printLine (.explore .pairUnseen) (kinds ++ [("scope", Json.mkObj scope)])
-      | .pair .. => return ← stop s!"service {v.name}, {t.text}: a pair of own kinds is routed to explore"
+      | .commute .. => return ← stop s!"service {v.name}, {t.text}: a commute target is routed to explore"
   return some { left := left.toList, unfinished := unfinished.toList, verdicts := verdicts.toList }
 
 /-- The `explore` command: the prove stage, then the explore stage for the targets prove left. -/

@@ -16,7 +16,7 @@ inductive RequestKind where
   | query
 deriving DecidableEq, Repr
 
-/-- An own kind as a pair names it: its command or query by name, and where another own kind has the same name, the
+/-- An own kind as a commute target names it: its command or query by name, and where another own kind has the same name, the
 function that writes its `on_answer` (`SiteId.global`), with, where that function writes several of the name's, which
 one in source order, from 1. So no source position names it, and a kept function added elsewhere renames nothing. -/
 structure OwnName where
@@ -34,11 +34,11 @@ inductive Target where
   /-- A class of out line, which a run reaches. -/
   | behavior (g : GenTarget)
   /-- Two waiting own effects of these kinds, `first` running first, ending otherwise than the other order (T5's
-  `Step.PairCommutes`). `widened` names those of the two that only a send whose handle or `on_answer` is not written
+  `Step.Commutes`). `widened` names those of the two that only a send whose handle or `on_answer` is not written
   in place makes: such a send stands for every handle or site of its type, so no send may make the kind. -/
-  | pair (first second : OwnName) (widened : List OwnName)
+  | commute (first second : OwnName) (widened : List OwnName)
   /-- An input of kind `second` right after one of kind `first`, which a run takes. -/
-  | inputs (first second : InputKind)
+  | pair (first second : InputKind)
 deriving DecidableEq, Repr
 
 /-- Whether a file name writes the byte as itself: an ASCII letter or digit, `_` or `-`. -/
@@ -435,18 +435,18 @@ theorem breakWords_inj {t t' : Target} (ht : t.breakable = true) (ht' : t'.break
     and_true, and_false, false_and, reduceCtorEq, Bool.false_eq_true] at h ht ht' ⊢ <;>
   simp_all
 
-/-- The directory under a service's a target's trace is written to, and the words of its file: none for a pair of own
-kinds, which no run shows. -/
+/-- The directory under a service's a target's trace is written to, and the words of its file: none for a commute
+target, which no run shows. -/
 def Target.traceWords : Target → Option (List Char × List (List Char))
   | .behavior g => some ([], g.words)
   | .fault g => some ("violated/".toList, breakWords (.fault g))
   | .response n => some ("violated/".toList, breakWords (.response n))
-  | .inputs a b => some ("pairs/".toList, pairWords a b)
-  | .pair .. => none
+  | .pair a b => some ("pairs/".toList, pairWords a b)
+  | .commute .. => none
 
 /-- Where explore and search write a target's trace, relative to their directory: the service's escaped name, a slash,
 the target's directory (none for a behavior target, `violated/` for a target a run breaks, `pairs/` for a pair of input
-kinds), its words joined by spaces, `.jsonl`; none for a pair of own kinds. Each name is escaped as HTML forms encode a
+kinds), its words joined by spaces, `.jsonl`; none for a commute target. Each name is escaped as HTML forms encode a
 URL's query, and a word that a name could spell is kept apart (`leadName`, `pairName`, `ruleWord`), so distinct targets
 of distinct services get distinct files (`traceFile_inj`) and no trace overwrites or removes another. -/
 def traceFile (service : String) (t : Target) : Option String :=
@@ -538,9 +538,9 @@ theorem traceFile_inj {s s' : String} {t t' : Target} {f : String} (h : traceFil
     | (rw [GenTarget.words_inj hws.symm])
     | (obtain ⟨rfl, rfl⟩ := pairWords_inj hws.symm; rfl)
 
-#guard traceFile "payments" (.inputs (.event "order" (some "OrderCancelled")) (.answer "payment gateway" "charge" (some "Ok"))) ==
+#guard traceFile "payments" (.pair (.event "order" (some "OrderCancelled")) (.answer "payment gateway" "charge" (some "Ok"))) ==
   some "payments/pairs/event order OrderCancelled then answer payment+gateway.charge Ok.jsonl"
-#guard traceFile "s" (.inputs (.command "then" none) (.clock (some "then"))) ==
+#guard traceFile "s" (.pair (.command "then" none) (.clock (some "then"))) ==
   some "s/pairs/command %74hen then clock firing %74hen.jsonl"
 #guard traceFile "counter" (.fault (.invariant none (some "under 50"))) == some "counter/violated/invariant under+50.jsonl"
 #guard traceFile "s" (.fault (.invariant none none)) == some "s/violated/invariant (computed).jsonl"

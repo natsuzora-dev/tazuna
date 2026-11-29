@@ -23,7 +23,7 @@ So `explore` prints what `prove` prints and then its own lines, and `search` pri
 
 `prove` leaves each target in one of three states (`Leaves`):
 
-- settled: its lines end it. A target a fault breaks or a response reads proved (every input kind's lines read proved, or no kind's step can break it, and no step can leave the slots), the initial state breaks it, or a behavior target no step shows at any depth (`Prove.unreachable`). A pair of own kinds is always settled: no later stage checks one.
+- settled: its lines end it. A target a fault breaks or a response reads proved (every input kind's lines read proved, or no kind's step can break it, and no step can leave the slots), the initial state breaks it, or a behavior target no step shows at any depth (`Prove.unreachable`). A commute target is always settled: no later stage checks one.
 - past the slots: it holds, or no step shows it, only within the slots (`Prove.withinBounds`, `Prove.unreachableWithinBounds`). `explore`'s states have no slots; `search`'s runs stay within them.
 - open: a step line has a counterexample or no answer, `--only` left a question out, the initial state breaks another invariant so the service has no step line, or `prove` asks nothing about it (a behavior target some step may show, a pair of input kinds).
 
@@ -34,7 +34,7 @@ The target's kind and that state decide which stage ends it (`Target.route`):
 | a target a fault breaks | `prove` | `explore` | `explore`, then `search` where `explore` finds no run |
 | a response | `prove` | `explore` | `explore` |
 | a behavior target | `prove` | `explore` | `explore`, then `search` where `explore` finds no run |
-| a pair of own kinds | `prove` | | |
+| a commute target | `prove` | | |
 | a pair of input kinds | | | `explore` |
 
 `search` encodes no response and no pair of input kinds.
@@ -169,10 +169,10 @@ A target whose question has a solver model, from a state no run reaches, gets no
 
 ## prove: order of own steps (T5)
 
-Pair lines check that no outcome depends on the order in which the semantics runs own steps ([Concepts](concepts.md#the-spec-writes-every-order)).
+Commute lines check that no outcome depends on the order in which the semantics runs own steps ([Concepts](concepts.md#the-spec-writes-every-order)).
 Timers leave no order to check: a clock line fires one timer, the one it names, and starts at most one effect, so no two effects a clock line starts wait together.
 
-- A pair line, `<first> and <second> commute`, asks for a state and two waiting own effects whose two orders end differently under every renaming of the ids the pair made, as the semantics compares them: a kept function, such as an `on_answer`, by where it is written and the values it captured, as Erlang compares two funs.
+- A commute line, `<first> and <second> commute`, asks for a state and two waiting own effects whose two orders end differently under every renaming of the ids the two effects made, as the semantics compares them: a kept function, such as an `on_answer`, by where it is written and the values it captured, as Erlang compares two funs.
   Each of the two is an own kind, such as `own command take`. Where two kinds send one command or query, each also names the function that writes its `on_answer`, and where that function sends the command more than once, which send it is, counted from 1 in source order: `own command cancel for answered in shop_spec/orders.payment_deadline`, `own command cancel for answered in shop_spec/orders.checkout#2`. No source line or column is part of a name, so a blank line, a comment, an import or another order of declarations changes no line.
   The question compares the first order with the other order run twice, once with each effect making the ids it makes in the first order and once with the two effects' counters swapped, and reads events, requests and queued own effects as multisets, a request without its wire id. So it searches no renaming, and an unsat answer covers every renaming the semantics allows.
   Its two effects hold only ids made before their step, as every waiting effect of a run does.
@@ -182,13 +182,13 @@ Timers leave no order to check: a clock line fires one timer, the one it names, 
   The target question asks only about inputs the two effects' sends can build: the constructors and integer literals that the `send_command` or `send_query` writes in its input, as an event line's reactions or a clock line's machines start it. A send that the cascade's own steps can start again, or that the function does not write in place in the list or option it returns, can have any input.
 
 `run_lines` (T5): take a run from the initial state whose inputs satisfy `validInputs`, and a cascade that one of its steps starts at a state and an input within the slots.
-Where every state the cascade reaches in any order fits the slots, and every step line and pair line reads proved or within the bounds, every order of the cascade ends as the semantics' order does, up to renaming the ids the cascade made, or both orders fault.
-`run_within` keeps the states between inputs within the slots, but no theorem yet keeps the states of a cascade's other orders there, so a pair line whose question is unsat reads `Prove.withinBounds`, and its `scope` lists every bound of the service.
-The proof composes the commutation of one step with another, so a pair whose orders meet again only after later steps reads as not commuting.
+Where every state the cascade reaches in any order fits the slots, and every step line and commute line reads proved or within the bounds, every order of the cascade ends as the semantics' order does, up to renaming the ids the cascade made, or both orders fault.
+`run_within` keeps the states between inputs within the slots, but no theorem yet keeps the states of a cascade's other orders there, so a commute line whose question is unsat reads `Prove.withinBounds`, and its `scope` lists every bound of the service.
+The proof composes the commutation of one step with another, so two effects whose orders meet again only after later steps reads as not commuting.
 
-A pair line's `widened` names an own kind that a send with no handle or `on_answer` written in place makes.
+A commute line's `widened` names an own kind that a send with no handle or `on_answer` written in place makes.
 
-A pair line with a counterexample reads `Prove.unproved`, since its state is any state of the right shape. Lean reruns the two orders from it and compares them as the question does, so every model the solver returns is a counterexample and the kind does not depend on which one it returns. Where one order faults or disables the other step and the other order does not, or both orders finish and still differ with the pair's two counters swapped, the wire ids the pair sent compared without their numbers, `violated` says `steps do not commute`, and the line rests on `pair_violates`: those are every renaming `Same` allows (`same_meets`), so the pair does not commute from that state. Where the two orders end with the same data and keep functions written at different sites or capturing different values, `violated` says so too.
+A commute line with a counterexample reads `Prove.unproved`, since its state is any state of the right shape. Lean reruns the two orders from it and compares them as the question does, so every model the solver returns is a counterexample and the kind does not depend on which one it returns. Where one order faults or disables the other step and the other order does not, or both orders finish and still differ with the two effects' counters swapped, the wire ids the two effects sent compared without their numbers, `violated` says `steps do not commute`, and the line rests on `commute_violates`: those are every renaming `Same` allows (`same_meets`), so the two effects do not commute from that state. Where the two orders end with the same data and keep functions written at different sites or capturing different values, `violated` says so too.
 
 ## prove: responses (T7)
 
@@ -321,7 +321,7 @@ Three assumptions appear in `assumes`, in these words.
 
 | Text in `assumes` | Lines that print it |
 | --- | --- |
-| `ids the service made are used only after they appeared on an out line` | step lines, pair lines, responses, `Prove.unreachable`, `Prove.unreachableWithinBounds`, `Search.unreached`, `Search.unsettled`, `Explore.unreached`, `Explore.notViolated` |
+| `ids the service made are used only after they appeared on an out line` | step lines, commute lines, responses, `Prove.unreachable`, `Prove.unreachableWithinBounds`, `Search.unreached`, `Search.unsettled`, `Explore.unreached`, `Explore.notViolated` |
 | `no step of the run faults or is refused` | `Prove.unreachable`, `Prove.unreachableWithinBounds`, `Search.unreached`, `Explore.unreached`, `Explore.notViolated` of a response |
 | `each clock line keeps the time or moves it to no later than every waiting timer's deadline` | responses |
 
@@ -344,7 +344,7 @@ Everything between them is proved or checked.
 - glance. The converter parses each module with it. On every conversion, the converter prints the IR back as Gleam and compares what glance reads from that text with what it read from the source.
 - The Lean kernel checks every proof, and the Lean compiler builds the engine. Where compiled code uses a faster form, a root proves the two equal: `SExp.print_eq_printFast`, `Term.denote_eq_denoteFast`, `Term.beq_eq_beqFast`, and `Defs.add_eq_addFast`.
 - Lean's JSON printer and parser stand between wire values and a trace's text.
-- The collection of answers. A target a fault breaks reads proved or within the bounds from `faultVerdict`, whose theorems take each question's status as that question's answer; the code that runs the jobs and hands each answer to its status is trusted, as TLAPS trusts its proof manager to send every obligation. A response's, a pair's and a dead target's verdict is the conjunction of its own questions' answers, read by code with no theorem.
+- The collection of answers. A target a fault breaks reads proved or within the bounds from `faultVerdict`, whose theorems take each question's status as that question's answer; the code that runs the jobs and hands each answer to its status is trusted, as TLAPS trusts its proof manager to send every obligation. A response's, a commute target's and a dead target's verdict is the conjunction of its own questions' answers, read by code with no theorem.
 - Z3. An unsat answer is trusted. A sat answer is not, because Lean decodes the solver's model and recomputes the counterexample or replays the run. The answer cache, keyed by the SHA-256 of the script in a directory per Z3 build (the SHA-256 of its executable and of the version it prints), holds answers you trust in the same way. It also keeps an unknown answer, which the resource limit and seeds written in the script decide, but never a timeout. prove first looks a question up by a key of what builds its script, as Bazel keys an action by the digests of its inputs: the SHA-256 of the engine executable, of the program the engine loaded, and which question it is. The program is the one the engine loads for the model, `spec()` beside the model function, after elaboration, written as a canonical text with names, positions and declaration order already resolved away, so it holds the model and everything the engine computes a script from, and a rename that changes no meaning keeps every key. That key never reads the script, so it trusts the engine to build the same script from the same program, as it is deterministic. Another engine, Z3 or program misses it, and the script's own key still finds every unchanged answer.
   Z3 reads each script with the name of every id from outside as an Int code, since a step only compares such names, and the script as it is where a name meets any other operation. `code_model` proves that a model of the script gives a model of what Z3 reads, so an unsat answer is the script's (`Unsat.noModel`). A sat answer's codes read back as fixed names in the same order (`nameOf_lt`).
   Where that script holds strings, Z3 first reads an abstract variant of it: every string is an Int code, each literal a variable kept in the literals' order, `str.<` is `<`, and `str.++` and `str.len` are functions Z3 may choose freely. `abs_model` proves that a model of the script gives a model of the variant, so an unsat answer to the variant is the script's too. A sat answer to the variant may come from codes that no strings realize, so it is never read. Z3 is asked the script again with the variant's model fixed, first with each code as a string in the codes' order, then with only the values that are not strings, and Lean reads that answer as any other. Where neither finds a model, the script itself answers.
@@ -358,7 +358,7 @@ Everything between them is proved or checked.
 <!-- Kinds no theorem backs yet: generated from lean/Tazuna/Cli/Explain.lean by `lake exe gen-dsl --write ..` in lean/. -->
 - No theorem yet says that `Explore.pairUnseen` misses no run of its coverage that takes the pair. The search keeps the transitions that count for a pair, but `explore_sound` speaks only of classes, faults and responses.
 <!-- End of the generated kinds. -->
-- No theorem yet says that a pair question's counterexample is one whose orders Lean finds different as the question compares them. Where Lean finds them the same, the engine reports a bug.
+- No theorem yet says that a commute question's counterexample is one whose orders Lean finds different as the question compares them. Where Lean finds them the same, the engine reports a bug.
 - No theorem yet says that a response question's model breaks one of the three parts in Lean. Where Lean, rerunning the step from the model's state, input and trigger, finds none broken, the line reads `Undecided.limit`, and which of that and `Prove.unproved` a response line reads can depend on the model Z3 returns.
 - No theorem yet shows that the clock lines `explore` tries stand for the others. The regions argument covers the due timers of one clock line; a later time can depend on the time a clock line picked, through `now` plus a wait or a timer set from `now`. So `explore`'s lines speak only of runs whose clock lines go to the times it tries.
 - No theorem yet shows that one new outside id per input stands for every id the state does not hold. An input with two id fields never carries two different such ids, so `explore` tries no input that names two outside ids no step has seen.

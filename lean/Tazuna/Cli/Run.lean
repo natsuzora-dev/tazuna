@@ -385,16 +385,16 @@ def Target.json : Target → Json
   | .fault g => g.json
   | .response n => .mkObj [("tag", .str "response"), ("response", .str n)]
   | .behavior g => g.json
-  | .pair a b _ => .mkObj [("tag", .str "pair"), ("first", a.json), ("second", b.json)]
-  | .inputs a b => .mkObj [("tag", .str "inputs"), ("first", a.json), ("second", b.json)]
+  | .commute a b _ => .mkObj [("tag", .str "commute"), ("first", a.json), ("second", b.json)]
+  | .pair a b => .mkObj [("tag", .str "pair"), ("first", a.json), ("second", b.json)]
 
 /-- A target as `--only` reads it. -/
 def Target.text : Target → String
   | .fault g => g.text
   | .response n => "response " ++ n
   | .behavior g => g.text
-  | .pair a b _ => a.text ++ " and " ++ b.text ++ " commute"
-  | .inputs a b => a.text ++ " then " ++ b.text
+  | .commute a b _ => a.text ++ " and " ++ b.text ++ " commute"
+  | .pair a b => a.text ++ " then " ++ b.text
 
 section
 variable (T : List TypeDecl) (v : ServiceV) (rules : RuleNames) (g : GenTarget)

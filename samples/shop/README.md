@@ -103,17 +103,17 @@ Two counterexamples showed states that no run reaches, and each led to one more 
 This is the usual way to work with `prove`.
 A counterexample from a state no run reaches tells you which fact the spec relies on but does not state.
 
-### Pairs of own commands
+### Own commands that commute
 
-Some lines are pairs of own commands, such as `own command take and own command take commute`.
+Some lines ask whether two own commands commute, such as `own command take and own command take commute`.
 If one step queued both, the result would depend on which runs first.
 
-`prove` reads off the code which pairs a step can queue, and with which inputs:
+`prove` reads off the code which own commands a step can queue together, and with which inputs:
 
-- An event line applies one event, so each reaction runs once on it and takes one clause of its `case`. Each clause sends at most one own command, so no step queues two `take` commands, or `request payment` with the `cancel for` of `OutOfStock`, and `prove` does not ask whether such pairs commute.
+- An event line applies one event, so each reaction runs once on it and takes one clause of its `case`. Each clause sends at most one own command, so no step queues two `take` commands, or `request payment` with the `cancel for` of `OutOfStock`, and `prove` does not ask whether such commands commute.
 - A clock line fires one timer, so when two payment deadlines pass at once, each `cancel for` comes from a clock line of its own, and no step queues two of them.
 
-So every pair line reads `Prove.withinBounds`, and `prove` exits 0.
+So every commute line reads `Prove.withinBounds`, and `prove` exits 0.
 
 ## Test the scenarios
 

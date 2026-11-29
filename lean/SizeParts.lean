@@ -2,7 +2,7 @@ import Tazuna.Cli.Parts
 
 open Tazuna.Cli in
 /-- `size-parts <root> --ir <path> [--only <service>]`: one JSON line per input kind and per response, timer and
-own-pair question of each service (`partsOf`). -/
+own-commute question of each service (`partsOf`). -/
 def main : List String → IO UInt32
   | root :: "--ir" :: path :: rest => do
     let only := match rest with

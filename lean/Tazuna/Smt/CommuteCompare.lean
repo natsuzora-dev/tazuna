@@ -4,7 +4,7 @@ import Tazuna.Smt.Decide
 import Tazuna.Smt.Verdict
 import Tazuna.Semantics.StepRename
 
-/-! What the pair questions compare, and what a comparison that holds says of the two results. Records and instance
+/-! What the commute questions compare, and what a comparison that holds says of the two results. Records and instance
 tables are compared by Gleam's `==` (`eqFn`), which reads bags and tables as multisets; the events two runs apply, the
 requests they send and the own effects they queue are compared as multisets of their codes, a request without its
 wire id, as `Step.Same` reads them. A multiset comparison names one slot of the two runs by an index variable the

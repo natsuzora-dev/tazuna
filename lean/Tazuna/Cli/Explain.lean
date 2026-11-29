@@ -44,9 +44,9 @@ def rules : Field := ⟨"rules", "every rule broken, each once and in byte order
 def path : Field := ⟨"path", "the snapshot file"⟩
 def expected : Field := ⟨"expected", "the line or lines the snapshot or the spec has there, null for none"⟩
 def actual : Field := ⟨"actual", "the line or lines the run or the trace has there, null for none"⟩
-def target : Field := ⟨"target", "the target, as tag and fields: invariant (rule, and machine for a machine's), ensures (command, rule), cascade, effect (request), response (response); a behavior target: accepted (command), rejected (command, variant), invalid (request, cause callers or rules, rule), answered (query), event (variant), request (external, name); pair (first and second, each an own kind: request command or query, name, and answeredIn and nth where another own kind has its name); inputs (first and second, each an input kind: tag command, query, answer, event or clock, with name, external, source, machine and variant as it has them). A rule is null where the spec computes its name"⟩
+def target : Field := ⟨"target", "the target, as tag and fields: invariant (rule, and machine for a machine's), ensures (command, rule), cascade, effect (request), response (response); a behavior target: accepted (command), rejected (command, variant), invalid (request, cause callers or rules, rule), answered (query), event (variant), request (external, name); commute (first and second, each an own kind: request command or query, name, and answeredIn and nth where another own kind has its name); pair (first and second, each an input kind: tag command, query, answer, event or clock, with name, external, source, machine and variant as it has them). A rule is null where the spec computes its name"⟩
 def assumes : Field := ⟨"assumes", "what the verdict assumes: the stated assumptions and the invariants it took as holding"⟩
-def widened : Field := ⟨"widened", "a pair's own kinds that stand for any handle or site of their type"⟩
+def widened : Field := ⟨"widened", "a commute line's own kinds that stand for any handle or site of their type"⟩
 def scope : Field := ⟨"scope", "the model the verdict rests on and the values of it the verdict reads: model, its name; bounds, each bound a step or a run can go past (its type, where its slots come from, how many, and the machines whose instances it holds); steps, the most inputs searched; resourceLimit, the solver's resource limit per question; for explore, depth, the most inputs of every run covered, exhausted, whether every state the inputs reach was seen (then runs of the scope's inputs of any length are covered), exploreDepth and exploreStates, its caps, waits, othersAtMost and values (per input kind, its ints, strings and dates), what its inputs try, and untried, each input kind with the leaf types its inputs hold that its values give none of, so explore tries no input of the kind that holds one"⟩
 def fromField : Field := ⟨"from", "init: from the initial state; validState: from any state of the right shape"⟩
 def state : Field := ⟨"state", "the state before the step, as wire values"⟩
@@ -55,8 +55,8 @@ def after : Field := ⟨"after", "the state the step reaches before its invarian
 def outcome : Field := ⟨"outcome", "how the step ended, as tag (accepted, answered, rejected, invalid, refused, fault) and fields: for invalid and refused, cause; for a fault, fault (its kind) and the fields of that kind's line; for explore and search, the last step of the trace"⟩
 def out : Field := ⟨"out", "the out lines of the step"⟩
 def violated : Field := ⟨"violated", "the rules broken, each once and in byte order"⟩
-def first : Field := ⟨"first", "a pair's first own effect, as the counterexample holds it"⟩
-def second : Field := ⟨"second", "a pair's second own effect, as the counterexample holds it"⟩
+def first : Field := ⟨"first", "a commute line's first own effect, as the counterexample holds it"⟩
+def second : Field := ⟨"second", "a commute line's second own effect, as the counterexample holds it"⟩
 def firstThenSecond : Field := ⟨"firstThenSecond", "how the first step then the second ends"⟩
 def secondThenFirst : Field := ⟨"secondThenFirst", "how the second step then the first ends"⟩
 def steps : Field := ⟨"steps", "the number of inputs of the run, or the most searched"⟩
@@ -104,8 +104,8 @@ structure Explanation where
 
 open Field
 
-/-- Where a line of a pair question shows the two orders. -/
-def pairFields : List Field := [fromField, state, first, second, firstThenSecond, secondThenFirst, widened]
+/-- Where a commute line shows the two orders. -/
+def commuteFields : List Field := [fromField, state, first, second, firstThenSecond, secondThenFirst, widened]
 
 /-- The fields of a prove line or a search line before its own. -/
 def questionFields : List Field := [service, target, step]
@@ -114,7 +114,7 @@ def InternalKind.explanation : InternalKind → Explanation
   | .invalidIr => ⟨docOf% InternalKind.invalidIr, .notAVerdict, [file, line, col, message]⟩
   | .convert => ⟨docOf% InternalKind.convert, .notAVerdict, [file, line, col, message]⟩
   | .engine => ⟨docOf% InternalKind.engine,
-    .theorems [`Tazuna.Smt.questions_decode, `Tazuna.Smt.pair_decode, `Tazuna.Smt.resp_decode,
+    .theorems [`Tazuna.Smt.questions_decode, `Tazuna.Smt.commute_decode, `Tazuna.Smt.resp_decode,
       `Tazuna.Smt.search_sound], [message]⟩
 
 def UsageKind.explanation : UsageKind → Explanation
@@ -206,7 +206,7 @@ def ProveKind.explanation : ProveKind → Explanation
       starts",
     questionFields ++ [fromField, state, Field.violated, assumes]⟩
   | .unproved => ⟨docOf% ProveKind.unproved,
-    .theorems [`Tazuna.Smt.cti_sound, `Tazuna.Ir.step_settled, `Tazuna.Smt.pair_violates],
+    .theorems [`Tazuna.Smt.cti_sound, `Tazuna.Ir.step_settled, `Tazuna.Smt.commute_violates],
     questionFields ++ [fromField, state, input, after, outcome, out, first, second,
       firstThenSecond, secondThenFirst, trigger, Field.violated, assumes, widened]⟩
   | .unreachable => ⟨docOf% ProveKind.unreachable, .theorems [`Tazuna.Smt.unshown_sound], [service, target, assumes]⟩

@@ -2,7 +2,7 @@ import Tazuna.Cli.Prove
 
 /-! Where a service's script bytes go: for each input kind, the bytes of its bound question as prove sends it, and the
 share of each part of its step (the input's own stage, each cascade place and own kind, the step's end, the
-condition's parts); for the service, the bytes of each response and own-pair question. A part's share is its
+condition's parts); for the service, the bytes of each response and commute question. A part's share is its
 printed size with every shared term counted once, the first time a part in this order uses it, so the shares add up
 to about the whole. A development tool: it reads the encoder's terms and prints one JSON line per row. -/
 
@@ -111,15 +111,15 @@ def partsOf (c : CheckedSpec) (sv : CheckedService c) : IO Unit := do
             ("response", Json.str resp.name), ("bytes", Lean.toJson (textBytes L.ids q))]
         | .error _ => pure ()
   let owns := L.ownsOf v.event
-  for (k1, k2) in L.ownPairs v.event do
-    let ask := L.pairAsk c.P v senv k1 k2
+  for (k1, k2) in L.commutePlaces v.event do
+    let ask := L.commuteAsk c.P v senv k1 k2
     if ask = .none then
-      row [("service", Json.str v.name), ("pair", Json.str ((ownName owns owns[k1]).text ++ " then " ++ (ownName owns owns[k2]).text)),
+      row [("service", Json.str v.name), ("commute", Json.str ((ownName owns owns[k1]).text ++ " and " ++ (ownName owns owns[k2]).text)),
         ("apart", Json.bool true), ("bytes", Lean.toJson 0)]
       continue
-    match pairQuestions L c.T c.P v senv k1 k2 with
+    match commuteQuestions L c.T c.P v senv k1 k2 with
     | .ok (q1, q2) => row [("service", Json.str v.name),
-        ("pair", Json.str ((ownName owns owns[k1]).text ++ " then " ++ (ownName owns owns[k2]).text)),
+        ("commute", Json.str ((ownName owns owns[k1]).text ++ " and " ++ (ownName owns owns[k2]).text)),
         ("bytes", Lean.toJson (textBytes L.ids q1 + if ask = .bound then 0 else textBytes L.ids q2))]
     | .error _ => pure ()
 

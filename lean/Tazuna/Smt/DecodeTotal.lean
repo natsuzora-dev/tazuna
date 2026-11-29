@@ -2,7 +2,7 @@ import Tazuna.Smt.Sorts
 import Tazuna.Smt.Unroll
 
 /-! Decoding never fails on a model the solver may give: for every question family whose models `prove` reads
-back (an input kind's step and bound questions, a timer machine's, a pair of own kinds'), and for the unrolled run
+back (an input kind's step and bound questions, a timer machine's, a commute target's), and for the unrolled run
 search reads (`unroll_inputs_decode`), every model whose variables
 hold values of their sorts and that satisfies the family's context decodes. The context asserts the well-formedness
 of each value it reads (`SymState.wf`, `SymInput.wf`, `wfT`, `ownWf`), and for values of the right sort
@@ -278,13 +278,13 @@ theorem decodeOwn_total (hL : SortedLayout L) {d n : Nat} (hE : L.find? (.dsl .e
       exact ⟨_, by simp [hs, hx1, hx2]; rfl⟩
 
 
-/-- A pair of own kinds' questions never yield a model that does not decode: a model of their context whose variables
+/-- A commute target's questions never yield a model that does not decode: a model of their context whose variables
 hold values of their sorts decodes to a state and two own effects. -/
-theorem pair_decode (hL : SortedLayout L) (senv : StepEnv L (shapes v)) {k1 k2 : OwnPlace L v.event}
-    {bq tq : TypedScript} (hq : pairQuestions L T P v senv k1 k2 = .ok (bq, tq)) {q : TypedScript} (hqm : q = bq ∨ q = tq)
+theorem commute_decode (hL : SortedLayout L) (senv : StepEnv L (shapes v)) {k1 k2 : OwnPlace L v.event}
+    {bq tq : TypedScript} (hq : commuteQuestions L T P v senv k1 k2 = .ok (bq, tq)) {q : TypedScript} (hqm : q = bq ∨ q = tq)
     (hM : ∀ n (h : n < q.tys.length), VarSorted L q.tys[n] (M.vars n)) (hctx : ∀ a ∈ q.context, Holds M a) :
     ∃ s e1 e2, (SymState.vars (v := v) 0).decode M L T (shapes v) = some s ∧
-      decodeOwn L P v k1 (M.vars (pairVar v)) = some e1 ∧ decodeOwn L P v k2 (M.vars (pairVar v + 1)) = some e2 := by
+      decodeOwn L P v k1 (M.vars (commuteVar v)) = some e1 ∧ decodeOwn L P v k2 (M.vars (commuteVar v + 1)) = some e2 := by
   obtain ⟨o, -, hq⟩ := bind_ok.1 hq
   obtain ⟨wf, hwf, hq⟩ := bind_ok.1 hq
   obtain ⟨below, -, hq⟩ := bind_ok.1 hq
@@ -296,16 +296,16 @@ theorem pair_decode (hL : SortedLayout L) (senv : StepEnv L (shapes v)) {k1 k2 :
   obtain ⟨vars, -, hq⟩ := bind_ok.1 hq
   obtain ⟨dts, -, hq⟩ := bind_ok.1 hq
   cases pure_ok.1 hq
-  have htys : q.tys = pairQTys v := by rcases hqm with rfl | rfl <;> rfl
-  have hcx : q.context = [wf, below, names] ++ [Term.is senv.dE (L.ownCtor v.event k1) (.var (pairVar v)),
-      .is senv.dE (L.ownCtor v.event k2) (.var (pairVar v + 1))] ++ [w1, w2, n1, n2] ++
+  have htys : q.tys = commuteQTys v := by rcases hqm with rfl | rfl <;> rfl
+  have hcx : q.context = [wf, below, names] ++ [Term.is senv.dE (L.ownCtor v.event k1) (.var (commuteVar v)),
+      .is senv.dE (L.ownCtor v.event k2) (.var (commuteVar v + 1))] ++ [w1, w2, n1, n2] ++
       (if ownFound P L v.event k1 && ownFound P L v.event k2 then [] else [Term.bool false]) := by
     rcases hqm with rfl | rfl <;> rfl
   rw [hcx] at hctx
   rw [htys] at hM
-  replace hM : ∀ n (h : n < (pairTys v).length), VarSorted L (pairTys v)[n] (M.vars n) := fun n h => by
-    have hn : n < (pairTys v ++ List.replicate 6 Ty.int).length := by simp only [List.length_append]; omega
-    have : VarSorted L (pairTys v ++ List.replicate 6 Ty.int)[n] (M.vars n) := hM n hn
+  replace hM : ∀ n (h : n < (commuteTys v).length), VarSorted L (commuteTys v)[n] (M.vars n) := fun n h => by
+    have hn : n < (commuteTys v ++ List.replicate 6 Ty.int).length := by simp only [List.length_append]; omega
+    have : VarSorted L (commuteTys v ++ List.replicate 6 Ty.int)[n] (M.vars n) := hM n hn
     rwa [List.getElem_append_left h] at this
   have hfound : ownFound P L v.event k1 = true ∧ ownFound P L v.event k2 = true := by
     have hfalse : ¬ Holds M (.bool false) := by simp [Holds, Term.denote, Val.toBool]
@@ -313,10 +313,10 @@ theorem pair_decode (hL : SortedLayout L) (senv : StepEnv L (shapes v)) {k1 k2 :
       first | exact ⟨rfl, rfl⟩ | exact (hfalse (hctx (.bool false) (List.mem_append_right _ (by simp [h1, h2])))).elim
   have hst := sorted_append_left hM (stateTys_data v)
   obtain ⟨s, hs⟩ := vars_decode 0 T (shapes v) (need_ok.1 hwf) (hctx wf (by simp)) hst
-  have heff : ∀ j (hj : j < 2), EffSorted L v.event (M.vars (pairVar v + j)) := by
+  have heff : ∀ j (hj : j < 2), EffSorted L v.event (M.vars (commuteVar v + j)) := by
     intro j hj
-    have := hM (pairVar v + j) (by simp [pairTys, pairVar, stateWidth]; omega)
-    simp only [pairTys, pairVar, stateWidth] at this ⊢
+    have := hM (commuteVar v + j) (by simp [commuteTys, commuteVar, stateWidth]; omega)
+    simp only [commuteTys, commuteVar, stateWidth] at this ⊢
     rw [List.getElem_append_right (by omega)] at this
     have e : (stateTys v (shapes v)).length + j - (stateTys v (shapes v)).length = j := by omega
     simp only [e] at this

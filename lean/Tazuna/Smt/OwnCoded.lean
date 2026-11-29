@@ -1,9 +1,9 @@
-import Tazuna.Smt.PairLine
+import Tazuna.Smt.CommuteLine
 
 /-! Every own effect waiting in a cascade is coded by a value of the effect datatype (`QueueCoded`), wherever the
 cascade starts with such effects and every step it takes fits the slots: an own step's encoding relates each own
-effect it queues to a value of the effect datatype (`AccRel`'s own slots). Where the pair lines read `Prove.proved`, every step from a state that fits the
-slots fits too (the bound question of the effect's pair with itself is unsat), so the lines need no more than the
+effect it queues to a value of the effect datatype (`AccRel`'s own slots). Where the commute lines read `Prove.proved`, every step from a state that fits the
+slots fits too (the bound question of the effect's kind with itself is unsat), so the lines need no more than the
 states to fit; where they read `Prove.withinBounds`, the steps' fit is the scope they state. -/
 
 namespace Tazuna.Smt
@@ -13,15 +13,15 @@ open Tazuna.Ir
 section
 variable {L : Layout} {M : Model} {T : List TypeDecl} {v : ServiceV}
 
-/-- A pair question's encoding of its first step: where the codes hold and the effect's own step fits the slots, each
+/-- A commute question's encoding of its first step: where the codes hold and the effect's own step fits the slots, each
 own effect the step queues is coded. -/
-theorem pair_queued {P : List AnySite} {E : List AnyEffectSite} (chk : Checked P E T v)
+theorem commute_queued {P : List AnySite} {E : List AnyEffectSite} (chk : Checked P E T v)
     (senv : StepEnv L (shapes v)) {S : SymState v} {a0 : Step.Acc v} (hR : StateRel M L T (shapes v) S a0.state)
     {t1 t2 : Term} {x1 : OwnEffectV v.event}
     (hx1 : RelV L (.dsl .effect [v.event]) x1.effect (t1.denote M))
     (hreach1 : x1.effect.Reach P)
     {k1 k2 : OwnPlace L v.event} (ht1 : Holds M (.is senv.dE (L.ownCtor v.event k1) t1))
-    {o : PairOut} {w : Nat} (henc : encodePair L T P v senv S t1 t2 k1 k2 w = .ok o) (hcodes : Holds M o.codes)
+    {o : CommuteOut} {w : Nat} (henc : encodeCommute L T P v senv S t1 t2 k1 k2 w = .ok o) (hcodes : Holds M o.codes)
     (hfit : ownFits L.count T a0.state x1) :
     ∀ b, Step.runOwn T a0 x1 = .ok b → ∃ os, b.own = a0.own ++ os ∧ ∀ y ∈ os, ∃ z, RelV L (.dsl .effect [v.event]) y.effect z := by
   obtain ⟨⟨apply, ca⟩, happ, henc⟩ := bind_ok.1 henc
@@ -57,7 +57,7 @@ end
 section
 variable {L : Layout} {T : List TypeDecl} {v : ServiceV}
 
-/-- What the pair lines say of a waiting own effect's step from a state that fits the slots: where each line reads
+/-- What the commute lines say of a waiting own effect's step from a state that fits the slots: where each line reads
 proved, or within the bounds and the step fits, each own effect the step queues is coded. -/
 theorem queued_at {P : List AnySite} {E : List AnyEffectSite} (chk : Checked P E T v) (hL : SortedLayout L)
     (senv : StepEnv L (shapes v))
@@ -65,14 +65,14 @@ theorem queued_at {P : List AnySite} {E : List AnyEffectSite} (chk : Checked P E
     (hinv : Step.Inv P a0.state) (hsupp : Step.StateSupp a0.state) (hqk : Step.QueueOk P a0)
     {x : OwnEffectV v.event} (hx : ∃ z, RelV L (.dsl .effect [v.event]) x.effect z)
     (hreach : x.effect.Reach P) (hbx : OwnEffectV.Rel (PBij.below a0.state.fresh) x x)
-    (hcf : ∀ p ∈ L.ownPairs v.event, PairOk L T P v senv (ownFits L.count T a0.state x) p)
+    (hcf : ∀ p ∈ L.commutePlaces v.event, CommuteOk L T P v senv (ownFits L.count T a0.state x) p)
     (hl : ∃ inp ∈ stepInputs v (shapes v) senv.nT (stateWidth v), ∀ l, inp.live P = some l → x.site ∈ l) :
     ∀ b, Step.runOwn T a0 x = .ok b → ∃ os, b.own = a0.own ++ os ∧ ∀ y ∈ os, ∃ z, RelV L (.dsl .effect [v.event]) y.effect z := by
-  obtain ⟨Mw, -, hM, hsel, hS, hx1, hx2⟩ := pair_model hL hkeys hW hx hx
+  obtain ⟨Mw, -, hM, hsel, hS, hx1, hx2⟩ := commute_model hL hkeys hW hx hx
   have hM := hM fun _ => 0
   have hsel := hsel fun _ => 0
   have hS := hS fun _ => 0
-  obtain ⟨p, hp, ht1, ht2⟩ := pair_kinds senv hx1 hx2
+  obtain ⟨p, hp, ht1, ht2⟩ := commute_kinds senv hx1 hx2
   obtain ⟨_, -, h1⟩ := own_key hx1 ht1 rfl
   obtain ⟨_, -, h2⟩ := own_key hx2 ht2 rfl
   obtain ⟨bq, tq, hq, -, hor⟩ := (hcf p hp).resolve_right fun hap => by
@@ -81,21 +81,21 @@ theorem queued_at {P : List AnySite} {E : List AnyEffectSite} (chk : Checked P E
     · rw [not_apart senv h1 h2 (together_of hm fun l h => ⟨hl l h, hl l h⟩)] at hap
       cases hap
     · exact hne ((OwnKey.holds_site h1).trans (OwnKey.holds_site h2).symm)
-  obtain ⟨o, ho, hb, -⟩ := pair_unfold chk hL senv hq hM hsel hS hinv.below hsupp hbx hbx hx1 hx2 ht1 ht2 hreach hreach
+  obtain ⟨o, ho, hb, -⟩ := commute_unfold chk hL senv hq hM hsel hS hinv.below hsupp hbx hbx hx1 hx2 ht1 ht2 hreach hreach
   have hR := decode_state hS
   have hfit : Holds (Mw fun _ => 0) o.codes ∧ ownFits L.count T a0.state x := hor.elim
-    (fun h => ⟨(hb h).1, ((pair_fits chk senv hR hinv hqk hx1 hx2 hreach hreach ht1 ht2 ho (hb h).1).1
+    (fun h => ⟨(hb h).1, ((commute_fits chk senv hR hinv hqk hx1 hx2 hreach hreach ht1 ht2 ho (hb h).1).1
       (hb h).2).1⟩)
-    fun ⟨hpc, hof⟩ => ⟨(pair_codes ho).2 hpc, hof⟩
-  exact pair_queued chk senv hR (t1 := .var (pairVar v)) hx1 hreach ht1 ho hfit.1 hfit.2
+    fun ⟨hpc, hof⟩ => ⟨(commute_codes ho).2 hpc, hof⟩
+  exact commute_queued chk senv hR (t1 := .var (commuteVar v)) hx1 hreach ht1 ho hfit.1 hfit.2
 
-/-- A cascade's step keeps every waiting own effect coded where the pair lines speak for it (`queued_at`). -/
+/-- A cascade's step keeps every waiting own effect coded where the commute lines speak for it (`queued_at`). -/
 theorem coded_step {P : List AnySite} {E : List AnyEffectSite} (chk : Checked P E T v) (hL : SortedLayout L)
     (senv : StepEnv L (shapes v))
     {a : Step.Acc v} (hkeys : Step.KeysOk T a.state) (hW : Within L (shapes v) a.state) (hinv : Step.Inv P a.state)
     (hsupp : Step.Supp a) (hqk : Step.QueueOk P a)
     (hc : QueueCoded L a) {i : Nat} (hi : i < a.own.length)
-    (hcf : ∀ p ∈ L.ownPairs v.event, PairOk L T P v senv (ownFits L.count T a.state a.own[i]) p)
+    (hcf : ∀ p ∈ L.commutePlaces v.event, CommuteOk L T P v senv (ownFits L.count T a.state a.own[i]) p)
     (hl : ∃ inp ∈ stepInputs v (shapes v) senv.nT (stateWidth v), ∀ l, inp.live P = some l → a.own[i].site ∈ l)
     {d : Step.Acc v} (hd : Step.runOwn T { a with own := a.own.eraseIdx i } a.own[i] = .ok d) : QueueCoded L d := by
   have hmem : a.own[i] ∈ a.own := List.getElem_mem hi

@@ -20,8 +20,8 @@ import Tazuna.Semantics.Settle
 import Tazuna.Semantics.Interleave
 import Tazuna.Semantics.StepRename
 import Tazuna.Semantics.StepSame
-import Tazuna.Smt.Pair
-import Tazuna.Smt.PairLine
+import Tazuna.Smt.Commute
+import Tazuna.Smt.CommuteLine
 import Tazuna.Smt.Lines
 import Tazuna.Smt.Runs
 import Tazuna.Smt.Sorts
@@ -127,7 +127,7 @@ elab "#check_tazuna_reach" : command => do
     ``Tazuna.Ir.Erl.cmp_eq_cmpFast,
     -- The service's layout, derived from its program: every create fits its table's slots. (The commands read every
     -- script builder through `Sound.get` with its no-gap theorem, so those are the commands' own: `unrollBase_ofService`,
-    -- `questions_ofService`, `pairQuestions_ofService`, `respStep_ofService`.)
+    -- `questions_ofService`, `commuteQuestions_ofService`, `respStep_ofService`.)
     ``Tazuna.Smt.atMost_le_count,
     -- In a checked service's layout, a state within the slots embeds, so a script without a model has no state within
     -- the bounds.
@@ -154,25 +154,25 @@ elab "#check_tazuna_reach" : command => do
     -- A counterexample is honest: a model of a target question decodes to a state with the step invariant and every
     -- invariant holding, whose step in Lean is the one the terms say.
     ``Tazuna.Smt.cti_sound,
-    -- T5 for runs, scoped to the slots: from the initial state on valid inputs, where each step and pair line reads
-    -- proved, or within the bounds where the steps it names fit (a pair of own kinds no input kind's cascade can have
+    -- T5 for runs, scoped to the slots: from the initial state on valid inputs, where each step and commute line reads
+    -- proved, or within the bounds where the steps it names fit (a commute target no input kind's cascade can have
     -- waiting together needs no question), every order of every cascade a step starts ends as the semantics' order
-    -- does, up to renaming, or both fault, wherever every order of the cascade stays within the slots, so a pair line
+    -- does, up to renaming, or both fault, wherever every order of the cascade stays within the slots, so a commute line
     -- reads within the bounds. A clock line fires the one timer it names, so timers leave no order. Its chain: `cascade_lines` (Smt/Lines), `Step.cascade_agrees` (Semantics),
     -- `Diamond.runs_agree` (Semantics/Diamond).
     ``Tazuna.Smt.run_lines,
-    -- A pair line's counterexample is honest: the pair does not commute. Its orders show a disabling, a fault in one
-    -- order only, or different ends under both renamings of the pair's counters, with the wire ids it sent compared
+    -- A commute line's counterexample is honest: the two effects do not commute. Its orders show a disabling, a fault in one
+    -- order only, or different ends under both renamings of the two effects' counters, with the wire ids they sent compared
     -- without their numbers, which meet wherever `Same` relates them (`same_meets`).
-    ``Tazuna.Smt.pair_violates,
+    ``Tazuna.Smt.commute_violates,
     -- No unsat answer is free and none is out of reach: `Unsat` asks that the sorts hold values, and the sorts of every
     -- question an encoder builds in a layout whose datatypes have sorts (as `Layout.ofParts`'s, `sorted_ofParts`) do:
-    -- an input kind's step and bound questions, a pair of own kinds', a response's and a search's cubes.
-    ``Tazuna.Smt.questions_sorts, ``Tazuna.Smt.pair_sorts, ``Tazuna.Smt.resp_sorts, ``Tazuna.Smt.cube_sorts,
+    -- an input kind's step and bound questions, a commute target's, a response's and a search's cubes.
+    ``Tazuna.Smt.questions_sorts, ``Tazuna.Smt.commute_sorts, ``Tazuna.Smt.resp_sorts, ``Tazuna.Smt.cube_sorts,
     -- Every model a question family's report reads decodes: a model of the family's context whose variables hold values
     -- of their sorts decodes to the state, input or effects the report shows, so prove's "does not decode" lines are
     -- unreachable.
-    ``Tazuna.Smt.questions_decode, ``Tazuna.Smt.pair_decode, ``Tazuna.Smt.resp_decode,
+    ``Tazuna.Smt.questions_decode, ``Tazuna.Smt.commute_decode, ``Tazuna.Smt.resp_decode,
     -- A model search finds is a run to its target: every model's steps decode to inputs whose run from the
     -- initial state takes the kinds the model picks and faults nowhere, each input carrying only ids from outside or
     -- ones an earlier out line showed (`unroll_decode`, `Step.ShownRun`), and its last step answers in the target's

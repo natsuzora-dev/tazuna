@@ -64,7 +64,7 @@ inductive Unexpected where
   /-- A case with no clauses. Gleam has no such case, so the converter writes none; the IR types one over a type with no
   variants (`Exhaustive t []`). -/
   | emptyCase
-  /-- A slot a pair question compares reads a variable from its multiset comparisons' index variables on: the step
+  /-- A slot a commute question compares reads a variable from its multiset comparisons' index variables on: the step
   encoders read only the state's and the two effects' variables. -/
   | slotVars
 deriving Repr

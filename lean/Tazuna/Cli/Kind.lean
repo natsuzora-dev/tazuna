@@ -32,8 +32,8 @@ inductive Tazuna.ProveKind : Type
   /-- No step of the input kind from a state of the right shape breaks the target while its evaluation stays within
   the slots, but such a step can go past them: the line names every bound a step of the service can go past (its
   tables, bags and list types, and its pending requests where it sends any), the same for every run. For a response,
-  the same of every run whose steps' evaluation stays within the slots. For a pair of own kinds, the two orders end
-  alike wherever every order of the cascade stays within the slots, which no theorem yet shows, so a pair's line
+  the same of every run whose steps' evaluation stays within the slots. For a commute target, the two orders end
+  alike wherever every order of the cascade stays within the slots, which no theorem yet shows, so a commute line
   names every bound of the service and never reads proved. -/
   | withinBounds
   /-- The initial state breaks the target, an invariant of the service: every run starts there, so the line needs no
@@ -42,7 +42,7 @@ inductive Tazuna.ProveKind : Type
   /-- A state of the right shape whose invariants hold, and an input whose step from it breaks the target; for a
   response, also the trigger whose deadline the step breaks and which part it breaks. A counterexample to induction,
   not a violation: no run may reach the state. For a target a fault breaks (an invariant, an `ensures` rule, an own
-  effect's acceptance, the cascade bound), explore and then search look for a run that does. A pair's state is any
+  effect's acceptance, the cascade bound), explore and then search look for a run that does. A commute line's state is any
   state of the right shape, invariants or not. -/
   | unproved
   /-- No step from a state of the right shape whose invariants hold, of any input kind, shows the class of out line

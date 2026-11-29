@@ -3,12 +3,12 @@ import Tazuna.Semantics.Support
 /-! The question T5 asks of two waiting own effects, and why its answer covers every order of a cascade. Two own
 effects `e1` and `e2` commute from a step in progress `a0` (where neither waits any more) when running `e1` then `e2`
 ends as running them the other way round with the names swapped: `e2` takes the counter it gets after `e1`, and `e1`
-the one it gets first, and the wire ids `e1` sends come before `e2`'s (`canonPair`), so each effect makes the same
+the one it gets first, and the wire ids `e1` sends come before `e2`'s (`canonOther`), so each effect makes the same
 names in both orders, and the results are compared up to renaming the names the two made, every name from before
-kept, and reading collections as multisets (`PairCommutes`). This is the solver's question: in the canonical order the names already agree, so it has no renaming
+kept, and reading collections as multisets (`Commutes`). This is the solver's question: in the canonical order the names already agree, so it has no renaming
 to search for. Swapping the names back is a renaming the cascade respects, and the effects that
-still wait are a frame no internal step reads, so pairs that commute at the front of the queue make every two waiting
-effects commute wherever they wait (`commutes_of_pairs`), and every order of the cascade agrees with `settle` up to
+still wait are a frame no internal step reads, so two effects that commute at the front of the queue make every two waiting
+effects commute wherever they wait (`cascade_commutes`), and every order of the cascade agrees with `settle` up to
 renaming the names the cascade made (`cascade_agrees`). -/
 
 namespace Tazuna.Ir
@@ -93,17 +93,17 @@ theorem Acc.Rel.mapWire {R : Ren} {a a' : Acc v} (h : Acc.Rel R a a') {σ : Nat 
 
 /-- `e2` then `e1` with each effect's names as they are when `e1` runs first: `e2` takes the counter after `e1`'s, and
 the wire ids `e1` sends come first, then `e2`'s. -/
-def canonPair (a0 : Acc v) (e1 e2 : OwnEffectV v.event) : Except Fault (Acc v) := do
+def canonOther (a0 : Acc v) (e1 e2 : OwnEffectV v.event) : Except Fault (Acc v) := do
   let c ← runOwn T (a0.withFresh (a0.state.fresh + 1)) e2
   let d ← runOwn T (c.withFresh a0.state.fresh) e1
   pure ((d.withFresh (a0.state.fresh + 2)).mapWire (wireSwap a0.state.nextId c.state.nextId d.state.nextId))
 
 /-- Two own effects commute from `a0`: where `e1` runs, `e2` after it ends as the canonical other order does, up to
 renaming the names the two made, or both fault; and if `e2` faults first, it still faults after `e1`. -/
-def PairCommutes (a0 : Acc v) (e1 e2 : OwnEffectV v.event) : Prop :=
+def Commutes (a0 : Acc v) (e1 e2 : OwnEffectV v.event) : Prop :=
   ∀ b, runOwn T a0 e1 = .ok b →
     (∀ c, runOwn T (a0.withFresh (a0.state.fresh + 1)) e2 = .ok c →
-      Diamond.Agree (Same a0.state.fresh a0.state.nextId) (runOwn T b e2) (canonPair T a0 e1 e2)) ∧
+      Diamond.Agree (Same a0.state.fresh a0.state.nextId) (runOwn T b e2) (canonOther T a0 e1 e2)) ∧
     (∀ f, runOwn T (a0.withFresh (a0.state.fresh + 1)) e2 = .error f → Diamond.Faults (runOwn T b e2))
 
 theorem Acc.Rel.withFresh {R : Ren} {a a' : Acc v} (h : Acc.Rel R a a') (k k' : Nat) :
@@ -118,7 +118,7 @@ theorem actual_canon (hv : v.Equivariant) {a0 : Acc v} (ha : Below Acc.Self a0.s
     Lifted ⟨PBij.swap a0.state.fresh, PBij.refl⟩ a0
         (a0.withFresh (a0.state.fresh + 1)) (runOwn T a0 e2) (runOwn T (a0.withFresh (a0.state.fresh + 1)) e2) ∧
       ∀ c1, runOwn T a0 e2 = .ok c1 →
-        Diamond.Agree (Same a0.state.fresh a0.state.nextId) (runOwn T c1 e1) (canonPair T a0 e1 e2) := by
+        Diamond.Agree (Same a0.state.fresh a0.state.nextId) (runOwn T c1 e1) (canonOther T a0 e1 e2) := by
   generalize hf : a0.state.fresh = f at ha he1 he2 ⊢
   have hA := (ha _ (PBij.swap_fixes f)).1
   have hctr : (PBij.swap f).rel f (f + 1) := by show _ = _; simp [swapFn]
@@ -132,7 +132,7 @@ theorem actual_canon (hv : v.Equivariant) {a0 : Acc v} (ha : Below Acc.Self a0.s
     have hfr' : c'.state.fresh = f + 2 := runOwn_fresh T h2
     have hctr2 : R'.ctr.rel (f + 1) f := by rw [hc]; show _ = _; simp [swapFn]
     have hl2 := runOwn_rel T hv (hb.withFresh (f + 1) f) hctr2 (by rw [hc]; exact he1 _ (PBij.swap_fixes f))
-    simp only [canonPair, hf, h2, bind, Except.bind]
+    simp only [canonOther, hf, h2, bind, Except.bind]
     have hb1 : c1 = c1.withFresh (f + 1) := by rw [← hfr1]; rfl
     rw [← hb1] at hl2
     rcases hl2 with ⟨h3, h4⟩ | ⟨d, d', R'', h3, h4, hc', hd, -, -, hn', hl2, hw2⟩
@@ -260,11 +260,11 @@ theorem suppFrom_preserved (hv : v.Equivariant) (f0 n0 : Nat) : Diamond.Preserve
     have := runOwn_nextId T hv ha hi hb
     omega
 
-/-- Pairs that commute at the front of the queue, in the canonical form, wherever `J` holds, make any two waiting own
+/-- Effects that commute in twos at the front of the queue, in the canonical form, wherever `J` holds, make any two waiting own
 effects commute in the cascade there, wherever they wait, up to renaming the names made from the cascade's start on. -/
-theorem commutes_of_pairs (hv : v.Equivariant) {J : Acc v → Prop}
+theorem cascade_commutes (hv : v.Equivariant) {J : Acc v → Prop}
     (hP : ∀ a : Acc v, Supp a → J a → ∀ i j (hi : i < a.own.length) (hj : j < a.own.length),
-      i ≠ j → PairCommutes T { a with own := dropTwo a.own i j } a.own[i] a.own[j]) (f0 n0 : Nat) :
+      i ≠ j → Commutes T { a with own := dropTwo a.own i j } a.own[i] a.own[j]) (f0 n0 : Nat) :
     Diamond.Commutes (ownSys T v)
       (fun a => (Supp a ∧ f0 ≤ a.state.fresh ∧ n0 ≤ a.state.nextId) ∧ J a) (Same f0 n0) := by
   intro a ⟨⟨ha, hf0, hn0⟩, hJ⟩ i j hi hj hij b hb
@@ -299,11 +299,11 @@ from one where it holds ends as `settle` does, up to renaming the names the casc
 multisets, or both fault. -/
 theorem cascade_agrees (hv : v.Equivariant) {J : Acc v → Prop} (hJ : Diamond.Preserved (ownSys T v) J)
     (hP : ∀ a : Acc v, Supp a → J a → ∀ i j (hi : i < a.own.length) (hj : j < a.own.length),
-      i ≠ j → PairCommutes T { a with own := dropTwo a.own i j } a.own[i] a.own[j])
+      i ≠ j → Commutes T { a with own := dropTwo a.own i j } a.own[i] a.own[j])
     (fuel : Nat) (a : Acc v) (ha : Supp a) (haJ : J a) {r : Except Fault (Acc v)}
     (hr : Diamond.Runs (ownSys T v) fuel a r) :
     Diamond.Agree (Same a.state.fresh a.state.nextId) r (settle T fuel a) :=
-  settle_agrees T Diamond.Closure.equiv (ownSys_simulates T hv _ _) (commutes_of_pairs T hv hP _ _)
+  settle_agrees T Diamond.Closure.equiv (ownSys_simulates T hv _ _) (cascade_commutes T hv hP _ _)
     (fun b i c hb hi hc => ⟨suppFrom_preserved T hv _ _ b i c hb.1 hi hc, hJ b i c hb.2 hi hc⟩) fuel a
     ⟨⟨ha, Nat.le_refl _, Nat.le_refl _⟩, haJ⟩ hr
 

@@ -3,8 +3,8 @@ import Tazuna.Trace.Run
 import Tazuna.Smt.Prove
 import Tazuna.Semantics.After
 import Tazuna.Smt.ServiceLayout
-import Tazuna.Smt.PairOrders
-import Tazuna.Smt.Pair
+import Tazuna.Smt.CommuteOrders
+import Tazuna.Smt.Commute
 import Tazuna.Smt.Dead
 import Tazuna.Smt.RespStep
 import Tazuna.Ir.Canonical
@@ -71,16 +71,16 @@ def brokenAt {v : ServiceV} (s : State v) : FaultTarget → List String
   | _ => []
 
 /-- What a line's question is about: the initial state, an input kind by its index in `stepInputs` and its text, or
-a pair of own kinds by its text. -/
+a commute target by its text. -/
 inductive LineStep where
   | init
   | kind (index : Nat) (text : String)
-  | pair (text : String)
+  | commute (text : String)
 
 /-- The `step` field of a line. -/
 def LineStep.text : LineStep → String
   | .init => "init"
-  | .kind _ t | .pair t => t
+  | .kind _ t | .commute t => t
 
 /-- The input kind's index, where the line is about one. -/
 def LineStep.index? : LineStep → Option Nat
@@ -117,7 +117,7 @@ structure ShowsItem where
 /-- What `prove` asks of one service, and its targets. -/
 structure ServiceItems where
   /-- Every target of the service, once, in the order its later lines print: each behavior target, each target a
-  fault breaks (`faultTargetsOf`, then any other an input kind's step names), each response, each pair of own kinds
+  fault breaks (`faultTargetsOf`, then any other an input kind's step names), each response, each commute target
   and each pair of input kinds. A target no input kind's step can break is in it with no question about it. -/
   targets : List Target
   items : List Item
@@ -291,7 +291,7 @@ def effectWire (T : List TypeDecl) {e : Ty} : EffectV e → Show Wire
   | .command name _ i _ value _ => do pure (.obj [("command", .str name), ("input", ← wireOf T i value)])
   | .query name _ i _ value _ => do pure (.obj [("query", .str name), ("input", ← wireOf T i value)])
 
-/-- Where one order of a pair ends: its fault, or the state with the events it applied and the own effects it queued. -/
+/-- Where one order of two own effects ends: its fault, or the state with the events it applied and the own effects it queued. -/
 def orderWire (T : List TypeDecl) {v : ServiceV} : Except Fault (Acc v) → Show Json
   | .error f => pure (.mkObj [("outcome", (Outcome.fault f).json)])
   | .ok a => do
@@ -301,37 +301,37 @@ def orderWire (T : List TypeDecl) {v : ServiceV} : Except Fault (Acc v) → Show
     pure (.mkObj [("outcome", Outcome.accepted.json), ("state", st.toJson), ("events", .arr (evs.map (·.toJson)).toArray),
       ("queued", .arr (own.map (·.toJson)).toArray)])
 
-/-- What a pair line's `violated` says of the two orders `pairOrders` reads, or the engine bug's words: every outcome a
+/-- What a commute line's `violated` says of the two orders `commuteOrders` reads, or the engine bug's words: every outcome a
 model of the target question gives is a counterexample, and the line says which. -/
-def pairViolated (T : List TypeDecl) (a0 : Acc v) (e1 e2 : OwnEffectV v.event) : Except String (List String) :=
-  let r := pairOrders T a0 e1 e2
+def commuteViolated (T : List TypeDecl) (a0 : Acc v) (e1 e2 : OwnEffectV v.event) : Except String (List String) :=
+  let r := commuteOrders T a0 e1 e2
   match r, r.impossible with
   | _, some why => .error why
   | _, none =>
-    let keptOnly := match runOwn T a0 e1 >>= (runOwn T · e2), canonPair T a0 e1 e2 with
-      | .ok A, .ok C => sameDataUpToPair a0.state.fresh a0.state.nextId A C
+    let keptOnly := match runOwn T a0 e1 >>= (runOwn T · e2), canonOther T a0 e1 e2 with
+      | .ok A, .ok C => sameDataUpToSwap a0.state.fresh a0.state.nextId A C
       | _, _ => false
     .ok (if keptOnly then
         ["steps do not commute", "the orders keep functions written at different sites or capturing different values"]
       else ["steps do not commute"])
 
-/-- The report of a pair's target question (`pairQuestions`): a model is a state and two own effects whose two orders
+/-- The report of a commute target's target question (`commuteQuestions`): a model is a state and two own effects whose two orders
 the solver finds different, the other order run with the effects' counters as they get them in the first order and
 as they get them in the other. Lean runs the orders from the model's state and compares them as the question does
-(`pairOrders`), so every model is a counterexample; where they also differ with the pair's counters swapped, the pair
-does not commute (`pair_violates`). An outcome no model of the question gives is an engine bug. -/
-def pairReport (L : Layout) (k1 k2 : OwnPlace L v.event) (g : Target) (step : LineStep) (a : Smt.Answer) : Except String Report :=
+(`commuteOrders`), so every model is a counterexample; where they also differ with the two effects' counters swapped, the two
+do not commute (`commute_violates`). An outcome no model of the question gives is an engine bug. -/
+def commuteReport (L : Layout) (k1 k2 : OwnPlace L v.event) (g : Target) (step : LineStep) (a : Smt.Answer) : Except String Report :=
   match a with
   | .unsat => .ok (.unsat v.name step (some g))
   | .unknown why => .ok (.undecided (.undecided .unknown) v.name step (some g) [("why", Json.str why)])
   | .timeout ms => .ok (.undecided (.undecided .timeout) v.name step (some g) [("why", Json.str (timeoutWhy ms))])
   | .sat vs =>
     let M := modelOf vs
-    match (SymState.vars (v := v) 0).decode M L c.T (shapes v), decodeOwn L c.P v k1 (M.vars (pairVar v)),
-        decodeOwn L c.P v k2 (M.vars (pairVar v + 1)) with
+    match (SymState.vars (v := v) 0).decode M L c.T (shapes v), decodeOwn L c.P v k1 (M.vars (commuteVar v)),
+        decodeOwn L c.P v k2 (M.vars (commuteVar v + 1)) with
     | some s, some e1, some e2 =>
       let a0 : Acc v := { state := s }
-      match pairViolated v c.T a0 e1 e2 with
+      match commuteViolated v c.T a0 e1 e2 with
       | .error why => .error s!"a model of {step.text} {why}"
       | .ok why =>
         let shown : List (String × Json) := (do
@@ -339,11 +339,11 @@ def pairReport (L : Layout) (k1 k2 : OwnPlace L v.event) (g : Target) (step : Li
           let w1 ← effectWire c.T e1.effect
           let w2 ← effectWire c.T e2.effect
           let o1 ← orderWire c.T (runOwn c.T a0 e1 >>= fun b => runOwn c.T b e2)
-          let o2 ← orderWire c.T (canonPair c.T a0 e1 e2)
+          let o2 ← orderWire c.T (canonOther c.T a0 e1 e2)
           pure [("from", Json.str "validState"), ("state", st.toJson), ("first", w1.toJson), ("second", w2.toJson),
             ("firstThenSecond", o1), ("secondThenFirst", o2)] : Show _).run' {}
         .ok (Report.violated v.name step g (shown ++ [("violated", Json.arr (why.map Json.str).toArray)]))
-    -- Unreachable while the solver answers as SMT-LIB says (`pair_decode`).
+    -- Unreachable while the solver answers as SMT-LIB says (`commute_decode`).
     | _, _, _ => .error s!"a model of {step.text} does not decode"
 
 /-- The line of a refused encoding of the step's questions about `g` (none: all of the step's): undecided where the
@@ -353,7 +353,7 @@ def refusedItems (step : LineStep) (g : Option Target) (r : Refused) : Except St
   | .ok (k, fields) => .ok [.ready (.undecided k v.name step g fields)]
   | .error m => .error s!"service {v.name}, {step.text}: {m}"
 
-/-- The lines of a question family with one target and two questions (a timer machine, a pair of own kinds): its
+/-- The lines of a question family with one target and two questions (a timer machine, a commute target): its
 bound question and its target question where `--only` keeps the target, else the target skipped; `place` tells the
 family apart where `step` may not, for the questions' names. -/
 def familyItems (ids : Option Nat) (only : String → Bool) (g : Target) (step : LineStep) (place : String)
@@ -369,7 +369,7 @@ def familyItems (ids : Option Nat) (only : String → Bool) (g : Target) (step :
 
 -- The bound question has no target, and its name says so.
 set_option linter.tazuna.silentDefault false in
-/-- Every line of the service in order: the base case, then each input kind's questions, then each pair of own kinds';
+/-- Every line of the service in order: the base case, then each input kind's questions, then each commute target';
 and the service's targets. -/
 def serviceItems (sv : CheckedService c) (only : String → Bool) : Except String ServiceItems := do
   let v := sv.v
@@ -382,7 +382,7 @@ def serviceItems (sv : CheckedService c) (only : String → Bool) : Except Strin
   let rules := ruleNamesOf v
   let behaviors := dedupBy (· == ·) (Tazuna.Ir.targets c.T v rules)
   let goals := behaviors.filter fun g => !g.byQuery v && only (v.name ++ "/" ++ g.text)
-  -- Every theorem behind a step, pair, response or dead-target line starts its induction from the initial state's
+  -- Every theorem behind a step, commute, response or dead-target line starts its induction from the initial state's
   -- invariants (`hinit`), so where the initial state breaks one only the `init` lines are printed.
   let initHolds := (Step.invariants (Step.State.init v)).isEmpty
   let mut shows : Option (List (GenTarget × List (String × Thunk (Option TypedScript)))) :=
@@ -428,29 +428,29 @@ def serviceItems (sv : CheckedService c) (only : String → Bool) : Except Strin
           (.skipped v.name step)
   let owns := L.ownsOf v.event
   let exact := Layout.exactOwns c.program.defs.parts v
-  let mut pairs : List Target := []
-  for (k1, k2) in L.ownPairs v.event do
+  let mut commutes : List Target := []
+  for (k1, k2) in L.commutePlaces v.event do
     let key1 := owns[k1]
     let key2 := owns[k2]
     let widened := [key1, key2].filterMap fun k =>
       if exact.any (OwnKey.same k) then none else some (ownName owns k)
-    let g := Target.pair (ownName owns key1) (ownName owns key2) widened.eraseDups
-    pairs := pairs ++ [g]
-    let step := LineStep.pair ((ownName owns key1).text ++ " then " ++ (ownName owns key2).text)
-    -- Two effects no input kind's step can have waiting together never run in either order (`PairOk`, `run_lines`):
-    -- the pair gets no target question, and no question at all where neither kind is the other's.
-    let ask := L.pairAsk c.P v senv k1 k2
+    let g := Target.commute (ownName owns key1) (ownName owns key2) widened.eraseDups
+    commutes := commutes ++ [g]
+    let step := LineStep.commute ((ownName owns key1).text ++ " and " ++ (ownName owns key2).text)
+    -- Two effects no input kind's step can have waiting together never run in either order (`CommuteOk`, `run_lines`):
+    -- the target gets no target question, and no question at all where neither kind is the other's.
+    let ask := L.commuteAsk c.P v senv k1 k2
     if ask = .none then
       items := items ++ [if only (v.name ++ "/" ++ g.text ++ "/" ++ step.text) then .ready (.unsat v.name step (some g))
         else .skipped v.name step g]
       continue
     items := items ++ (← familyItems c v L.ids only g step s!"own {k1} {k2}"
-        ((Sound.get (pairQuestions L c.T c.P v senv k1 k2) (pairQuestions_ofService sv.mem c.T senv k1 k2)).map (·.1))
-        (pairReport c v L k1 k2 g step) (targetUnsat := ask = .bound))
+        ((Sound.get (commuteQuestions L c.T c.P v senv k1 k2) (commuteQuestions_ofService sv.mem c.T senv k1 k2)).map (·.1))
+        (commuteReport c v L k1 k2 g step) (targetUnsat := ask = .bound))
   let declared := faultTargetsOf v
   let faults := declared ++ named.filter (!declared.contains ·)
-  let targets := behaviors.map .behavior ++ faults.map .fault ++ v.responses.map (.response ·.name) ++ pairs ++
-    (inputPairs c.T v).map fun (a, b) => .inputs a b
+  let targets := behaviors.map .behavior ++ faults.map .fault ++ v.responses.map (.response ·.name) ++ commutes ++
+    (inputPairs c.T v).map fun (a, b) => .pair a b
   let init := (initReports c v targets).map fun r => match r with
     | .unsat _ _ (some g) | .violated _ _ g _ =>
       if only (v.name ++ "/" ++ g.text ++ "/init") then Item.ready r else .skipped v.name .init g
@@ -480,7 +480,7 @@ def targetOf : Report → Option Target
 
 /-- The line of a report, given the service's targets not proved, the bounds each of its input kinds' step can go
 past (none: the bound question was unsat) and every bound of the service. A bound question prints no line of its own:
-it decides whether its kind's target lines say proved or within the bounds. A pair's line says within every bound of
+it decides whether its kind's target lines say proved or within the bounds. A commute line says within every bound of
 the service: `run_lines` holds where every order of the cascade stays within the slots, which no question proves. -/
 def lineOf (m : RunModel) (unproved : List Target) (past : LineStep → Option (List Json)) (whole : List Json) :
     Report → Option (Kind × List (String × Json))
@@ -488,7 +488,7 @@ def lineOf (m : RunModel) (unproved : List Target) (past : LineStep → Option (
     let common := [("service", Json.str s), ("target", g.json), ("step", Json.str step.text), assumes step g] ++
       widenedField g
     let bounds := match g with
-      | .pair .. => some whole
+      | .commute .. => some whole
       | _ => past step
     some <| match bounds with
       | none => (.prove .proved, common)
@@ -505,17 +505,17 @@ def lineOf (m : RunModel) (unproved : List Target) (past : LineStep → Option (
     some (k, m.undecided k ([("service", Json.str s)] ++ (g.map fun g => ("target", g.json)).toList ++
       [("step", Json.str step.text)] ++ fields ++ g.toList.flatMap widenedField))
 where
-  /-- A pair line's own kinds that stand for any handle or site of their type, where it has any. -/
+  /-- A commute line's own kinds that stand for any handle or site of their type, where it has any. -/
   widenedField : Target → List (String × Json)
-    | .pair _ _ (w :: ws) => [("widened", Json.arr ((w :: ws).map (·.json)).toArray)]
+    | .commute _ _ (w :: ws) => [("widened", Json.arr ((w :: ws).map (·.json)).toArray)]
     | _ => []
   /-- What a line's question assumes: for a step's, valid inputs (`Step.Assumption.validInputs`), which keep every
   name of a state below its counter as the question's state has them (`fault_sound`), and the invariants on the state
-  before the step; for the initial state's, no input assumption, as no input led there; for a pair's, valid inputs,
+  before the step; for the initial state's, no input assumption, as no input led there; for a commute line's, valid inputs,
   which `run_lines` rests on, and no invariant. -/
   assumes (step : LineStep) (g : Target) : String × Json :=
     let held : List String := match g, step with
-      | .pair .., _ => [Step.Assumption.validInputs.text]
+      | .commute .., _ => [Step.Assumption.validInputs.text]
       | .response _, _ => [Step.Assumption.validInputs.text, Step.Assumption.timelyClock.text] ++
         nameSet ((unproved.filter (·.isInvariant)).map (·.text))
       | _, .init => nameSet (((unproved.filter fun g' => g'.isInvariant && g' != g)).map (·.text))
@@ -537,7 +537,7 @@ def Placed.service : Placed → String
 
 /-- What prove's lines leave of a target to explore and search. -/
 inductive Leaves where
-  /-- Its lines end it: proved, violated by the initial state, unreachable, or a pair of own kinds, which no later
+  /-- Its lines end it: proved, violated by the initial state, unreachable, or a commute target, which no later
   stage takes. -/
   | settled
   /-- It holds, or no step shows it, within the slots: explore looks past them, and search, whose runs stay within
@@ -556,12 +556,12 @@ inductive Route where
   | search
 deriving DecidableEq
 
-/-- Which stage ends a target, by its kind and what prove's lines leave of it. A pair of own kinds is prove's alone, a
+/-- Which stage ends a target, by its kind and what prove's lines leave of it. A commute target is prove's alone, a
 pair of input kinds explore's alone, search encodes no response, and search's runs stay within the slots, so a target
 that holds within them goes to explore alone. -/
 def Target.route : Target → Leaves → Route
-  | .pair .., _ => .prove
-  | .inputs .., _ => .explore
+  | .commute .., _ => .prove
+  | .pair .., _ => .explore
   | _, .settled => .prove
   | .response _, _ => .explore
   | _, .pastSlots => .explore
@@ -678,7 +678,7 @@ def proveStage (cm : CheckedModel) (name : String) (opts : Options) (deadline : 
     let past (step : LineStep) : Option (List Json) := match step with
       | .init => none
       | .kind k _ => reach (left (·.index? == some k))
-      | .pair _ => reach false
+      | .commute _ => reach false
     let kindStatus (k : Nat) : Option KindStatus :=
       if sc.refused.contains k then none
       else
@@ -724,14 +724,14 @@ def proveStage (cm : CheckedModel) (name : String) (opts : Options) (deadline : 
         else match reach false with
           | none => (.settled, some (.prove .proved))
           | some _ => (.pastSlots, some (.prove .withinBounds))
-      | .pair .. =>
+      | .commute .. =>
         if !sc.initHolds || skippedAny t then (.settled, none)
         else match (lines t).head? with
           | some (.violated ..) => (.settled, some (.prove .unproved))
           | some (.undecided k ..) => (.settled, some k)
           | some _ => (.settled, some (.prove .withinBounds))
           | none => (.settled, none)
-      | .behavior _ | .inputs .. => (.open, none)
+      | .behavior _ | .pair .. => (.open, none)
     let proveds := sc.targets.map fun t => let (l, k) := verdict t; ({ target := t, leaves := l, verdict := k } : Proved)
     let unproved := (proveds.filter fun p => match p.verdict with
       | some (.prove .proved) | some (.prove .withinBounds) => false
@@ -765,7 +765,7 @@ def proveStage (cm : CheckedModel) (name : String) (opts : Options) (deadline : 
       | none => p
     | _ => p)
   let unfinished := scopes.flatMap fun (s, _, sc) =>
-    if cut.contains s then (sc.targets.filter fun t => (match t with | .inputs .. => false | _ => true) &&
+    if cut.contains s then (sc.targets.filter fun t => (match t with | .pair .. => false | _ => true) &&
       opts.keeps (s ++ "/" ++ t.text)).map (s, ·)
     else []
   return some { services, cut, unfinished, inputs, cache }

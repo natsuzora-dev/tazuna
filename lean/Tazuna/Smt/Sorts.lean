@@ -1,4 +1,4 @@
-import Tazuna.Smt.Pair
+import Tazuna.Smt.Commute
 import Tazuna.Smt.Cover
 import Tazuna.Smt.ReactExact
 import Tazuna.Smt.Verdict
@@ -11,7 +11,7 @@ type's sort holds a value of `Sorted` (`sorted_exists`) and every effect type's 
 (`varSorted_exists`): a constructor whose fields' sorts are found too, or a collection whose slots are all free.
 `fixV` makes such a value one of its SMT sort too, so some SMT-LIB structure for the declarations exists.
 `sorts_inhabited` gives the `sorts` field of `Unsat` for the scripts of each question family: an input kind's step and
-bound questions (`questions`), and a pair of own kinds' (`pairQuestions`) here, a response's (`resp_sorts`) and a
+bound questions (`questions`), and a commute target's (`commuteQuestions`) here, a response's (`resp_sorts`) and a
 search's cubes (`cube_sorts`) beside their builders. -/
 
 namespace Tazuna.Smt
@@ -210,11 +210,11 @@ theorem questions_sorts (hL : SortedLayout L) {T : List TypeDecl} {P : List AnyS
   · exact stateTys_data v t ht
   · exact stepInputs_data hc hin t ht
 
-/-- The sorts of a pair of own kinds' questions hold values: the state's, the effect datatype's twice, and Int's. -/
-theorem pair_sorts (hL : SortedLayout L) {T : List TypeDecl} {P : List AnySite} {v : ServiceV}
-    {senv : StepEnv L (shapes v)} {k1 k2 : OwnPlace L v.event} {r} (hq : pairQuestions L T P v senv k1 k2 = .ok r) :
-    SortsInhabited L (pairQTys v) := by
-  simp only [pairQuestions] at hq
+/-- The sorts of a commute target's questions hold values: the state's, the effect datatype's twice, and Int's. -/
+theorem commute_sorts (hL : SortedLayout L) {T : List TypeDecl} {P : List AnySite} {v : ServiceV}
+    {senv : StepEnv L (shapes v)} {k1 k2 : OwnPlace L v.event} {r} (hq : commuteQuestions L T P v senv k1 k2 = .ok r) :
+    SortsInhabited L (commuteQTys v) := by
+  simp only [commuteQuestions] at hq
   obtain ⟨_, -, hq⟩ := bind_ok.1 hq
   obtain ⟨_, -, hq⟩ := bind_ok.1 hq
   obtain ⟨_, -, hq⟩ := bind_ok.1 hq
@@ -226,7 +226,7 @@ theorem pair_sorts (hL : SortedLayout L) {T : List TypeDecl} {P : List AnySite} 
   obtain ⟨vars, hvars, hq⟩ := bind_ok.1 hq
   obtain ⟨dts, hdts, -⟩ := bind_ok.1 hq
   refine sorts_inhabited hL (need_ok.1 hdts) (mapM_need hvars) fun t ht => ?_
-  simp only [pairQTys, pairTys, List.mem_append, List.mem_cons, List.not_mem_nil, or_false, List.mem_replicate] at ht
+  simp only [commuteQTys, commuteTys, List.mem_append, List.mem_cons, List.not_mem_nil, or_false, List.mem_replicate] at ht
   rcases ht with (ht | rfl | rfl) | ⟨-, rfl⟩
   · exact .inl (stateTys_data v t ht)
   · exact .inr ⟨_, rfl⟩
