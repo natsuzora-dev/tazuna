@@ -75,7 +75,7 @@ theorem queryCode_exact {M : Model} {L : Layout} {r c : Ty} {q : QueryV r c} {qc
 whether it holds, and the output. -/
 structure QueryOut where
   callerOk : Term
-  rules : List (Term × Term)
+  rules : List (String × Term)
   output : Term
 
 section

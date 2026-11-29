@@ -143,7 +143,7 @@ pub type TimerCtx(key, state, records) {
   TimerCtx(key: key, state: state, records: records)
 }
 
-/// Named rules, as `invariants`, `accepts` and `ensures` return them: each holds or not.
+/// Named rules, as `invariants`, `accepts` and `ensures` return them: each holds or not. Write each as `#("name", holds)` with its name a string literal, in a list the function returns, after any `let`s.
 pub type Rules =
   List(#(String, Bool))
 

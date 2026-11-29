@@ -51,13 +51,13 @@ def mayShow (P : List AnySite) (T : List TypeDecl) : GenTarget → SymInput v sh
 end
 
 section
-variable (L : Layout) (T : List TypeDecl) {v : ServiceV} (rules : RuleNames) (g : GenTarget)
+variable (L : Layout) (T : List TypeDecl) {v : ServiceV} (g : GenTarget)
 
 /-- The question whether a step of the input kind shows a class the target aims at; none where the code (`mayShow`) or
 the kind's terms say it never does. -/
 def showsAsk (P : List AnySite) {n : Nat} (a : StepAsk v) (inp : SymInput v (shapes v) n) : Option TypedScript :=
   if mayShow P T g inp then
-    let hit := kindHitT L T rules g inp a.t.out
+    let hit := kindHitT L T g inp a.t.out
     if hit.const?.map Val.toBool == some false then none else some (a.ask hit)
   else none
 
@@ -65,7 +65,7 @@ def showsAsk (P : List AnySite) {n : Nat} (a : StepAsk v) (inp : SymInput v (sha
 unsat or not asked, and its bound question is unsat (any depth) or `F` holds, the fit of the step the scope names. -/
 def ShowsLine (P : List AnySite) (senv : StepEnv L (shapes v)) (F : Prop) (inp : SymInput v (shapes v) senv.nT) :
     Prop :=
-  ∃ a, stepAsk L T P v senv inp = .ok a ∧ (∀ q, showsAsk L T rules g P a inp = some q → Unsat L q) ∧
+  ∃ a, stepAsk L T P v senv inp = .ok a ∧ (∀ q, showsAsk L T g P a inp = some q → Unsat L q) ∧
     (Unsat L a.bound ∨ F)
 
 end
@@ -74,9 +74,9 @@ section
 variable {L : Layout} {T : List TypeDecl} {M : Model} {v : ServiceV} {P : List AnySite} {E : List AnyEffectSite}
 
 /-- A query's step shows only its own answer, so it shows no class of a target that not only a query shows. -/
-theorem query_unshown {rules : RuleNames} {g : GenTarget} (hg : g.byQuery v = false) (s : State v)
+theorem query_unshown {g : GenTarget} (hg : g.byQuery v = false) (s : State v)
     (i : Fin v.queries.length) (c : v.caller.den0) (y : (v.queries.get i).input.den0) :
-    ¬ Hits T v rules g (.query i c y) (step T v s (.query i c y)) := by
+    ¬ Hits T v g (.query i c y) (step T v s (.query i c y)) := by
   rintro ⟨cl, hcl, hcov⟩
   have hq : (v.queries.get i).name ∈ v.queries.map (·.name) := List.mem_map_of_mem (List.get_mem _ _)
   simp only [step] at hcl
@@ -92,9 +92,10 @@ theorem query_unshown {rules : RuleNames} {g : GenTarget} (hg : g.byQuery v = fa
       | (obtain ⟨r, -, rfl⟩ := hcl
          cases g with
          | invalid q r' =>
-           cases r' <;> simp only [GenTarget.covers, Bool.and_eq_true, beq_iff_eq] at hcov <;>
-             (obtain ⟨rfl, -⟩ := hcov; simp [GenTarget.byQuery] at hg
-              exact hg _ (List.get_mem _ _) rfl)
+           simp only [GenTarget.covers, Bool.and_eq_true, beq_iff_eq] at hcov
+           obtain ⟨rfl, -⟩ := hcov
+           simp [GenTarget.byQuery] at hg
+           exact hg _ (List.get_mem _ _) rfl
          | _ => simp [GenTarget.covers] at hcov)
   · simp only [classes, answerClasses, List.map_nil, List.append_nil, List.mem_cons, List.not_mem_nil, or_false] at hcl
     subst hcl
@@ -121,9 +122,9 @@ theorem silent_step {inp : SymInput v shs n} (h : inp.silent = true) {hc : v.cal
 
 /-- Where the code rules a kind out (`mayShow`), no step of the kind from a state whose pending requests hold the
 program's sites shows a class of the target: the cone of influence of the step's events. -/
-theorem mayShow_sound {P : List AnySite} {rules : RuleNames} {g : GenTarget} {inp : SymInput v shs n}
+theorem mayShow_sound {P : List AnySite} {g : GenTarget} {inp : SymInput v shs n}
     (h : mayShow P T g inp = false) {hc : v.caller.isData = true} {x : Input v} (hx : inp.decode M L hc = some x)
-    {s : State v} (hs : Step.Inv P s) : ¬ Hits T v rules g x (step T v s x) := by
+    {s : State v} (hs : Step.Inv P s) : ¬ Hits T v g x (step T v s x) := by
   have hed : v.event.isData = true := by
     have := v.apply.ht; simp only [Ty.isData, Ty.isDatas, Bool.and_eq_true] at this; exact this.1.2.1
   have noEvents : ∀ i, eventDecl v = some i → inp.evs P i = some [] → (step T v s x).events = [] := by
@@ -177,15 +178,15 @@ end
 whose names are below its counter and whose invariants hold and to an input of the kind, the model satisfies the
 kind's question about the target nowhere, and its bound question nowhere or the step fits the slots, the step faults
 or shows no class the target aims at. -/
-theorem step_unshown (chk : Checked P E T v) (senv : StepEnv L (shapes v)) {rules : RuleNames} {g : GenTarget}
+theorem step_unshown (chk : Checked P E T v) (senv : StepEnv L (shapes v)) {g : GenTarget}
     {inp : SymInput v (shapes v) senv.nT} {a : StepAsk v} (ha : stepAsk L T P v senv inp = .ok a)
-    (hshow : ∀ q, showsAsk L T rules g P a inp = some q → ∃ c ∈ q.script.asserts, ¬ Holds M c)
+    (hshow : ∀ q, showsAsk L T g P a inp = some q → ∃ c ∈ q.script.asserts, ¬ Holds M c)
     {s : State v} (hS : (SymState.vars (v := v) 0).decode M L T (shapes v) = some s)
     (hinv : Step.Inv P s) (hsupp : Step.StateSupp s) (hkeys : Step.KeysOk T s) (hheld : Step.invariants s = [])
     {hc : v.caller.isData = true} {x : Input v} (hx : inp.decode M L hc = some x)
     (hcase : ∀ t, encodeStep L T P v senv (SymState.vars 0) inp = .ok t → Holds M t.out.case)
     (hb : (∃ c ∈ a.bound.script.asserts, ¬ Holds M c) ∨ StepFits L T P v s x)
-    (hno : ∀ f, (step T v s x).outcome ≠ .fault f) : ¬ Hits T v rules g x (step T v s x) := by
+    (hno : ∀ f, (step T v s x).outcome ≠ .fault f) : ¬ Hits T v g x (step T v s x) := by
   cases hmay : mayShow P T g inp
   · exact mayShow_sound T hmay hx hinv
   intro hhit
@@ -194,7 +195,7 @@ theorem step_unshown (chk : Checked P E T v) (senv : StepEnv L (shapes v)) {rule
   simp only [showsAsk, hmay, ite_true] at hshow
   split at hshow
   · rename_i hk
-    cases hw : (kindHitT L T rules g inp a.t.out).const? with
+    cases hw : (kindHitT L T g inp a.t.out).const? with
     | none => simp [hw] at hk
     | some w =>
       simp only [hw, Option.map_some, beq_iff_eq, Option.some.injEq] at hk
@@ -212,14 +213,14 @@ theorem boundUnsat_of_ask {senv : StepEnv L (shapes v)} {inp : SymInput v (shape
 
 /-- The step of a run within the slots, where every input kind's dead-target answers read unsat with each bound
 question unsat or `F`, which makes the step fit the slots. -/
-theorem unshown_at (chk : Checked P E T v) (he : v.Equivariant) (senv : StepEnv L (shapes v)) {rules : RuleNames}
+theorem unshown_at (chk : Checked P E T v) (he : v.Equivariant) (senv : StepEnv L (shapes v)) 
     {g : GenTarget} (hg : g.byQuery v = false) (hinit : Step.invariants (Step.State.init v) = [])
     (is : List (Input v)) (hvalid : Step.ValidRun T (Step.State.init v) is) (x : Input v)
     {F : Prop} (hF : F → StepFits L T P v (run T v (Step.State.init v) is).1 x)
-    (hl : ∀ inp ∈ stepInputs v (shapes v) senv.nT (stateWidth v), ShowsLine L T rules g P senv F inp)
+    (hl : ∀ inp ∈ stepInputs v (shapes v) senv.nT (stateWidth v), ShowsLine L T g P senv F inp)
     (hs : Within L (shapes v) (run T v (Step.State.init v) is).1) (hx : (inputVals L chk.callerData x).isSome)
     (hno : ∀ f, (step T v (run T v (Step.State.init v) is).1 x).outcome ≠ .fault f) :
-    ¬ Hits T v rules g x (step T v (run T v (Step.State.init v) is).1 x) := by
+    ¬ Hits T v g x (step T v (run T v (Step.State.init v) is).1 x) := by
   obtain ⟨ivs, hivs⟩ := Option.isSome_iff_exists.1 hx
   have hord : ∀ m ∈ v.machines, m.key.ordered T = true := fun m hm => (chk.keys m hm).2
   have hsupp := Step.run_supp T he chk.reach _ Step.init_inv (Step.init_supp he) is hvalid
@@ -253,27 +254,27 @@ theorem unshown_at (chk : Checked P E T v) (he : v.Equivariant) (senv : StepEnv 
 shows read unsat, with each bound question unsat or the step fitting the slots, no step of a run on valid inputs from
 an initial state whose invariants hold that faults nowhere shows a class the target aims at, wherever the state the
 run reached and the input fit the slots. -/
-theorem unshown_within (chk : Checked P E T v) (he : v.Equivariant) (senv : StepEnv L (shapes v)) {rules : RuleNames}
+theorem unshown_within (chk : Checked P E T v) (he : v.Equivariant) (senv : StepEnv L (shapes v)) 
     {g : GenTarget} (hg : g.byQuery v = false) (hinit : Step.invariants (Step.State.init v) = [])
     (is : List (Input v)) (hvalid : Step.ValidRun T (Step.State.init v) is) (x : Input v)
     (hl : ∀ inp ∈ stepInputs v (shapes v) senv.nT (stateWidth v),
-      ShowsLine L T rules g P senv (StepFits L T P v (run T v (Step.State.init v) is).1 x) inp)
+      ShowsLine L T g P senv (StepFits L T P v (run T v (Step.State.init v) is).1 x) inp)
     (hs : Within L (shapes v) (run T v (Step.State.init v) is).1) (hx : (inputVals L chk.callerData x).isSome)
     (hno : ∀ f, (step T v (run T v (Step.State.init v) is).1 x).outcome ≠ .fault f) :
-    ¬ Hits T v rules g x (step T v (run T v (Step.State.init v) is).1 x) :=
+    ¬ Hits T v g x (step T v (run T v (Step.State.init v) is).1 x) :=
   unshown_at chk he senv hg hinit is hvalid x id hl hs hx hno
 
 /-- Dead targets at any depth: where every input kind's dead-target answers about a target that not only a query
 shows read unsat, every bound question too, and the initial state and every value an input can carry fit the slots,
 no step of any run on valid inputs from an initial state whose invariants hold that faults nowhere shows a class the
 target aims at. -/
-theorem unshown_sound (chk : Checked P E T v) (he : v.Equivariant) (senv : StepEnv L (shapes v)) {rules : RuleNames}
+theorem unshown_sound (chk : Checked P E T v) (he : v.Equivariant) (senv : StepEnv L (shapes v)) 
     {g : GenTarget} (hg : g.byQuery v = false) (hinit : Step.invariants (Step.State.init v) = [])
     (h0 : initFits L v = true) (hin : inputsFit L v = true)
-    (hl : ∀ inp ∈ stepInputs v (shapes v) senv.nT (stateWidth v), ShowsLine L T rules g P senv False inp)
+    (hl : ∀ inp ∈ stepInputs v (shapes v) senv.nT (stateWidth v), ShowsLine L T g P senv False inp)
     (is : List (Input v)) (hvalid : Step.ValidRun T (Step.State.init v) is) (x : Input v)
     (hno : ∀ f, (step T v (run T v (Step.State.init v) is).1 x).outcome ≠ .fault f) :
-    ¬ Hits T v rules g x (step T v (run T v (Step.State.init v) is).1 x) := by
+    ¬ Hits T v g x (step T v (run T v (Step.State.init v) is).1 x) := by
   have hb : ∀ inp ∈ stepInputs v (shapes v) senv.nT (stateWidth v), BoundUnsat L T P v senv inp := fun inp hm => by
     obtain ⟨a, ha, -, hor⟩ := hl inp hm
     exact boundUnsat_of_ask ha (hor.resolve_right id)

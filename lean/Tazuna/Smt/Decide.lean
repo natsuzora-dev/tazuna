@@ -17,7 +17,7 @@ structure DecideOut (v : ServiceV) where
   rejection : Term
   events : Term
   after : EventsOut v
-  ensures : List (Term × Term)
+  ensures : List (String × Term)
 
 section
 variable (L : Layout) (T : List TypeDecl)

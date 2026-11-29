@@ -407,7 +407,7 @@ def queryScript (goal : List Term) : Except String (Script × QueryOut) := do
   let [(name, holds)] := o.rules | throw "not one rule"
   pure ({ datatypes := dts, vars := [rsrt, .int, .int, .int, .str, .int, .bool, .bool, .str, osrt, psrt],
           asserts := [t.codes, t.sites, t.cond, wf,
-            .eq (.var 6) o.callerOk, .eq (.var 7) holds, .eq (.var 8) name, .eq (.var 9) o.output] ++ goal,
+            .eq (.var 6) o.callerOk, .eq (.var 7) holds, .eq (.var 8) (.str name), .eq (.var 9) o.output] ++ goal,
           shows := List.range 11 }, o)
 
 /-- Goals that only a state that does not decode meets: two occupied slots with one key, a negative counter. The
@@ -438,7 +438,7 @@ def queryCase (solver : Solver) (name : String) (goal : List Term) : IO Bool := 
     | .sat vs =>
       let M := modelOf vs
       let L := queryLayout
-      let o : QueryOut := ⟨.var 6, [(.var 8, .var 7)], .var 9⟩
+      let o : QueryOut := ⟨.var 6, [((Term.denote M (.var 8)).toStr, .var 7)], .var 9⟩
       let i : Fin querySvc.queries.length := ⟨0, by decide⟩
       match (stateAt 10).decode M L (v := querySvc) prelude [],
           (SymInput.query (shs := []) (slots := 0) i (.var 4) (.var 5)).decode M L (v := querySvc) rfl with
@@ -522,7 +522,7 @@ def eventScript (goal : List Term) : Except String Script := do
   let [(name, holds)] := o.finish.invariants | throw "not one invariant"
   pure { datatypes := dts, vars := [rsrt, .int, .int, .int, esrt, rsrt, esrt, .bool, .str, psrt],
          asserts := [t.codes, t.sites, t.cond, wf, .eq (.var 5) o.finish.settle.terms.done.records, .eq (.var 6) o.event,
-           .eq (.var 7) holds, .eq (.var 8) name] ++ goal,
+           .eq (.var 7) holds, .eq (.var 8) (.str name)] ++ goal,
          shows := List.range 10 }
 
 /-- Whether the model's value decodes to a value `==` to `x`. -/
@@ -543,7 +543,7 @@ def eventCase (solver : Solver) (name : String) (goal : List Term) : IO Bool := 
           (SymInput.event (shs := []) (slots := 0) eventI (.var 4)).decode M L (v := eventSvc) rfl with
       | some s, some x =>
         let r := step prelude eventSvc s x
-        let ok := match brokenIn M [(.var 8, .var 7)], r.outcome, r.events with
+        let ok := match termsBroken M [(.var 8, .var 7)], r.outcome, r.events with
           | n :: ns, .fault (.invariant bs), [] => bs == (n :: ns).map (InvariantRule.mk none) &&
               sameAs L recordsT rfl r.state.records (vs.lookup 0)
           | [], .accepted, [e] => sameAs L recordsT rfl r.state.records (vs.lookup 5) && sameAs L evT rfl e (vs.lookup 6)
@@ -626,7 +626,7 @@ def evMScript (goal : List InstCheck → List Term) :
   pure ({ datatypes := dts,
           vars := [rsrt, .int, .int, .int, psrt, msrt, esrt, rsrt, esrt, .bool, .str, msrt, psrt, .int],
           asserts := [t.codes, t.sites, t.cond, wf, below, .eq (.var 7) d.records, .eq (.var 8) o.event,
-            .eq (.var 9) holds, .eq (.var 10) name, .eq (.var 11) tbl, .eq (.var 12) o.finish.pending,
+            .eq (.var 9) holds, .eq (.var 10) (.str name), .eq (.var 11) tbl, .eq (.var 12) o.finish.pending,
             .eq (.var 13) d.nextId] ++ goal cs,
           shows := List.range 14 }, checks)
 
@@ -642,7 +642,7 @@ def evMCase (solver : Solver) (name : String) (goal : List InstCheck → List Te
       match (SymState.vars 0).decode M L (v := evMSvc) prelude [],
           (SymInput.event (shs := []) (slots := 0) evMI (.var 6)).decode M L (v := evMSvc) rfl with
       | some s, some x =>
-        let names := (brokenIn M [(.var 10, .var 9)]).map (InvariantRule.mk none) ++
+        let names := (termsBroken M [(.var 10, .var 9)]).map (InvariantRule.mk none) ++
           checksBroken L prelude M evMSvc.machines checks
         let view (sms : List (Step.MachineState recordsT evT)) := sms.flatMap fun ⟨_, is⟩ => is.map fun i =>
           (intDen _ i.key, intDen _ i.state)
@@ -705,7 +705,7 @@ def clockScript (goal : List Term) : Except String Script := do
   let some dts := L.datatypes? | throw "no datatypes"
   let [(name, holds)] := o.finish.invariants | throw "not one invariant"
   pure { datatypes := dts, vars := [rsrt, .int, .int, .int, .int, .bool, .bool, .str, .bool, psrt, psrt, .int],
-         asserts := [t.codes, t.sites, t.cond, wf, below, .eq (.var 5) o.forward, .eq (.var 6) holds, .eq (.var 7) name,
+         asserts := [t.codes, t.sites, t.cond, wf, below, .eq (.var 5) o.forward, .eq (.var 6) holds, .eq (.var 7) (.str name),
            .eq (.var 8) o.found, .eq (.var 10) o.finish.pending, .eq (.var 11) o.finish.settle.terms.done.nextId] ++ goal,
          shows := List.range 12 }
 
@@ -722,7 +722,7 @@ def clockCase (solver : Solver) (name : String) (goal : List Term) : IO Bool := 
           decodePending L ([] : List (PendingShape eventSvc.event)) ((Term.var 10).denote M), vs.lookup 11 with
       | some s, some x@(.clock time _), some pend', some (.int n') =>
         let r := step prelude eventSvc s x
-        let ok := match (M.vars 5).toBool, (M.vars 8).toBool, brokenIn M [(.var 7, .var 6)], r.outcome with
+        let ok := match (M.vars 5).toBool, (M.vars 8).toBool, termsBroken M [(.var 7, .var 6)], r.outcome with
           | false, _, _, .refused .clockBackwards => r.state.now == s.now
           | true, true, n :: ns, .fault (.invariant bs) => bs == (n :: ns).map (InvariantRule.mk none) &&
               r.state.now == s.now
@@ -801,9 +801,9 @@ def commandScript (goal : List Term) : Except String Script := do
   pure { datatypes := dts,
          vars := [rsrt, .int, .int, .int, .str, .int, .bool, .bool, .str, .bool, .str, lsrt, .bool, .str, rsrt, .bool,
            .str, psrt],
-         asserts := [t.codes, t.sites, t.cond, wf, .eq (.var 6) o.callerOk, .eq (.var 7) ah, .eq (.var 8) an, .eq (.var 9) o.decided.ok,
-           .eq (.var 10) o.decided.rejection, .eq (.var 11) o.decided.events, .eq (.var 12) eh, .eq (.var 13) en,
-           .eq (.var 14) o.decided.after.records, .eq (.var 15) ih, .eq (.var 16) iname] ++ goal,
+         asserts := [t.codes, t.sites, t.cond, wf, .eq (.var 6) o.callerOk, .eq (.var 7) ah, .eq (.var 8) (.str an), .eq (.var 9) o.decided.ok,
+           .eq (.var 10) o.decided.rejection, .eq (.var 11) o.decided.events, .eq (.var 12) eh, .eq (.var 13) (.str en),
+           .eq (.var 14) o.decided.after.records, .eq (.var 15) ih, .eq (.var 16) (.str iname)] ++ goal,
          shows := List.range 18 }
 
 def commandCase (solver : Solver) (name : String) (goal : List Term) : IO Bool := do
@@ -819,7 +819,7 @@ def commandCase (solver : Solver) (name : String) (goal : List Term) : IO Bool :
           (SymInput.command (shs := []) (slots := 0) i (.var 4) (.var 5)).decode M L (v := commandSvc) rfl with
       | some s, some x =>
         let r := step prelude commandSvc s x
-        let one (n h : Nat) := brokenIn M [(.var n, .var h)]
+        let one (n h : Nat) := termsBroken M [(.var n, .var h)]
         let ok := r.state.fresh == s.fresh + 1 && match (M.vars 6).toBool, one 8 7, (M.vars 9).toBool, one 13 12,
             one 16 15, r.outcome with
           | false, _, _, _, _, .invalid .callers => true
@@ -1107,9 +1107,9 @@ def answerScript (shift : Int) (goal : List Term) : Except String Script := do
   let [(iname, ih)] := o.finish.invariants | throw "not one invariant"
   pure { datatypes := dts,
          vars := [rsrt, .int, .int, .int, psrt, .int, .int, .bool, .bool, .str, lsrt, rsrt, .bool, .str, psrt],
-         asserts := [t.codes, t.sites, t.cond, wf, .le (.int 0) (.var 5), .eq (.var 7) o.hit, .eq (.var 8) rh, .eq (.var 9) rn,
+         asserts := [t.codes, t.sites, t.cond, wf, .le (.int 0) (.var 5), .eq (.var 7) o.hit, .eq (.var 8) rh, .eq (.var 9) (.str rn),
            .eq (.var 10) o.events, .eq (.var 11) o.finish.settle.terms.done.records, .eq (.var 12) ih,
-           .eq (.var 13) iname, .eq (.var 14) o.finish.pending] ++ goal,
+           .eq (.var 13) (.str iname), .eq (.var 14) o.finish.pending] ++ goal,
          shows := List.range 15 }
 
 /-- The script whose goal is that no slot holds a request of the answer's type that the wire id names. -/
@@ -1135,7 +1135,7 @@ def answerAgrees (vs : List (Nat × Val)) (unmatched : Bool) : Bool :=
     let r := step prelude pendingSvc s (.answer to ⟨.int, value⟩)
     if unmatched then r.outcome.summary == "refused unmatched" && r.state.pending.length == s.pending.length
     else
-      let one (n h : Nat) := brokenIn M [(.var n, .var h)]
+      let one (n h : Nat) := termsBroken M [(.var n, .var h)]
       match one 9 8, one 13 12, r.outcome with
       | n :: _, _, .refused (.answerBreaks [n']) => n == n' && r.state.pending.length == s.pending.length
       | [], n :: ns, .fault (.invariant bs) => bs == (n :: ns).map (InvariantRule.mk none)
@@ -1519,11 +1519,11 @@ def invM : MachineV recordsT .int :=
   let ctx : Expr [] [invCtxT] invCtxT := .var .here
   let key : Expr [] [invCtxT] .int := .field (ft := .int) "key" 0 (by simp) ctx
   let st : Expr [] [invCtxT] .int := .field (ft := .int) "state" 1 (by simp) ctx
-  let name : Expr [] [invCtxT] .str := .case (.bin (.eq rfl) key (.int 1))
-    (.cons (.ctor (vs := [[], []]) ⟨0, by decide⟩ .nil) (.str (str! "one"))
-      (.cons (.ctor (vs := [[], []]) ⟨1, by decide⟩ .nil) (.str (str! "other")) .nil)) ⟨4, rfl⟩
-  { doorM with name := "inv", invariants := .closed (.lam (.list (.cons (.tuple (.cons name
-      (.cons (.bin .lt st (.int 5)) .nil))) .nil))) }
+  let one : Expr [] [invCtxT] .bool := .bin (.eq rfl) key (.int 1)
+  let small : Expr [] [invCtxT] .bool := .bin .lt st (.int 5)
+  { doorM with name := "inv", invariants := .closed (.lam (.list
+      (.cons (.tuple (.cons (.str (str! "one")) (.cons (.bin .or (.not one) small) .nil)))
+        (.cons (.tuple (.cons (.str (str! "other")) (.cons (.bin .or one small) .nil))) .nil)))) }
 
 def invSvc : ServiceV := { querySvc with name := "i", queries := [], machines := [invM] }
 
@@ -2995,8 +2995,8 @@ abbrev Named := StateM (Nat × List Srt × List Term)
 def named (srt : Srt) (t : Term) : Named Term := modifyGet fun (n, vs, eqs) =>
   (.var n, (n + 1, vs ++ [srt], eqs ++ [.eq (.var n) t]))
 
-def namedRules (rs : List (Term × Term)) : Named (List (Term × Term)) :=
-  rs.mapM fun (n, b) => do pure (← named .str n, ← named .bool b)
+def namedRules (rs : List (String × Term)) : Named (List (String × Term)) :=
+  rs.mapM fun (n, b) => do pure (n, ← named .bool b)
 
 def namedKind {v : ServiceV} : OwnKindOut v → Named (OwnKindOut v)
   | .command name o => do
@@ -3231,7 +3231,7 @@ def cascEventTermsOf (cascade : Int) (slots : Nat) (goal : List Term) :
 
 /-- `cascEventTermsOf` with the cascade's and the invariants' terms named after its variables. -/
 def cascEventScriptOf (cascade : Int) (slots : Nat) (goal : List Term) :
-    Except String (Script × FinishOut (cascSvc cascade) × List (Term × Term)) := do
+    Except String (Script × FinishOut (cascSvc cascade) × List (String × Term)) := do
   let (script, fo) ← cascEventTermsOf cascade slots goal
   let ((so, invs), (_, vs, eqs)) := (do pure (← namedSettle fo.settle, ← namedRules fo.invariants)).run
     (script.vars.length, [], [])
@@ -3493,14 +3493,13 @@ queued `put` is past the bound; each question's decoded step faults as the targe
 asking the target's terms not to hold must not pass that comparison. -/
 
 def settledBreaks (v : ServiceV) (s : State v) (x : Input v) : FaultTarget → Bool
-  | .invariant none (some r) => match Step.settled prelude s x with
+  | .invariant none r => match Step.settled prelude s x with
     | some a => (Step.broken (v.invariants.fn (a.state.records, ()))).contains r
     | none => false
-  | .invariant (some m) (some r) => match Step.settled prelude s x with
+  | .invariant (some m) r => match Step.settled prelude s x with
     | some a => a.state.machines.toSigma.any fun ⟨m', insts⟩ => m'.name == m && insts.any fun i =>
         (Step.broken (m'.invariants.fn (.inl (i.key, i.state, a.state.records, a.state.now, ()), ()))).contains r
     | none => false
-  | .invariant _ none => false
   | g => match (step prelude v s x).outcome with
     | .fault f => g.covers f
     | _ => false
@@ -3535,12 +3534,12 @@ def proveCase (solver : Solver) (name : String) (v : ServiceV) (hc : v.caller.is
 
 def proveCheck (solver : Solver) : IO Bool := do
   let a ← proveCase solver "machine invariants" evMSvc rfl [] evMI
-    [.invariant none (some "small"), .invariant (some "calm") (some "calm"), .cascade]
-    [.invariant none (some "small"), .invariant (some "calm") (some "calm")]
+    [.invariant none "small", .invariant (some "calm") "calm", .cascade]
+    [.invariant none "small", .invariant (some "calm") "calm"]
   let b ← proveCase solver "cascade bound 1" (cascSvc 1) rfl cascSites ⟨0, by decide⟩
-    [.invariant none (some "small"), .invariant (some "start") none, .effect "put", .cascade] [.effect "put", .cascade]
+    [.invariant none "small", .invariant (some "start") "one", .invariant (some "start") "other", .effect "put", .cascade] [.effect "put", .cascade]
   let c ← proveCase solver "cascade bound 0" (cascSvc 0) rfl cascSites ⟨0, by decide⟩
-    [.invariant none (some "small"), .invariant (some "start") none, .cascade] [.cascade]
+    [.invariant none "small", .invariant (some "start") "one", .invariant (some "start") "other", .cascade] [.cascade]
   return a && b && c
 
 /-! A question's model decodes to its input: on a service whose command `take` takes a table, every question of the
@@ -3789,7 +3788,7 @@ def familyQuestions : Except String (List (String × TypedScript)) := do
   let osenv ← (StepEnv.of oL (shapes ov)).mapError fun r => s!"no step environment: {repr r}"
   let (_, oqs) ← (questions oL prelude [] ov osenv (.event eventI (.var 5))).mapError fun r => s!"no questions: {repr r}"
   let some bound := oqs.find? (·.target.isNone) | throw "no bound question"
-  let some target := qs.find? (·.target == some (.invariant none (some "small"))) | throw "no question about small"
+  let some target := qs.find? (·.target == some (.invariant none "small")) | throw "no question about small"
   let pL := commuteLayoutOf 3
   let psenv ← (StepEnv.of pL (shapes commuteSvc)).mapError fun r => s!"no commute step environment: {repr r}"
   let pk ← ownPlace pL _ 1
@@ -3914,11 +3913,10 @@ def genGoalCheck (solver : Solver) : IO Bool := do
   let L := svcLayout v 3
   let P := (svcParts v).sites
   let .ok senv := StepEnv.of L (shapes v) | fail "no step environment"
-  let rules : RuleNames := fun _ => []
   let mut ok := true
   for (g, d, want) in [(GenTarget.event none, 1, true), (.request "mail" "ping", 2, false),
       (.request "mail" "ping", 3, true)] do
-    match unroll L prelude P v senv d (pure ∘ genGoal L prelude rules g) with
+    match unroll L prelude P v senv d (pure ∘ genGoal L prelude g) with
     | .error r => ok ← fail s!"{reprStr g} at depth {d}: {repr r}"
     | .ok u =>
       match ← solver.run u.ask.script, want with
@@ -3926,7 +3924,7 @@ def genGoalCheck (solver : Solver) : IO Bool := do
       | .sat vs, true =>
         match u.steps.mapM (·.decode (modelOf vs) L rfl) with
         | some xs =>
-          unless Tazuna.Cli.lastHits prelude v rules g xs do
+          unless Tazuna.Cli.lastHits prelude v g xs do
             ok ← fail s!"{reprStr g} at depth {d}: the model's last step misses the target"
         | none => ok ← fail s!"{reprStr g} at depth {d}: the model's inputs do not decode"
       | a, _ => ok ← fail s!"{reprStr g} at depth {d}: {repr a}, want sat {want}"

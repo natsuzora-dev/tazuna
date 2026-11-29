@@ -15,7 +15,7 @@ variable (L : Layout)
 
 /-- The service's invariants on the records term: each rule's name and whether it holds, with the condition. -/
 def encodeInvariants {r : Ty} (inv : Code (Ty.fn [r] Ty.rules)) (records : Term) :
-    Except Refusal (List (Term × Term) × Term) := do
+    Except Refusal (List (String × Term) × Term) := do
   let rc ← Code.ofDataE r records
   let (invs, c) ← inv (rc, ())
   let rules ← ruleTerms L invs
@@ -41,7 +41,7 @@ variable {L : Layout} {M : Model}
 /-- The invariant terms name the rules the records break. -/
 theorem invariants_rel {r : Ty} (f : Fun (Ty.fn [r] Ty.rules)) (hr : r.isData = true) (hf : (Ty.fn [r] Ty.rules).isData = true)
     {inv : Code (Ty.fn [r] Ty.rules)} (hinv : Smt.Rel M L _ (Ty.up _ hf f.fn) inv) (recs : r.den0) {records : Term}
-    (hrec : RelV L r (Ty.up _ hr recs) (records.denote M)) {rules : List (Term × Term)} {c : Term}
+    (hrec : RelV L r (Ty.up _ hr recs) (records.denote M)) {rules : List (String × Term)} {c : Term}
     (henc : encodeInvariants L inv records = .ok (rules, c)) (hc : Holds M c) :
     brokenIn M rules = Step.broken (f.fn (recs, ())) := by
   obtain ⟨rc, h1, henc⟩ := bind_ok.1 henc
@@ -79,7 +79,7 @@ theorem instFitsT_exact {r e : Ty} (hr : r.isData = true) (recs : r.den0) {recor
 /-- The invariants' condition is exact: it holds exactly when they fit at the records. -/
 theorem invariants_exact {r : Ty} (f : Fun (Ty.fn [r] Ty.rules)) (hr : r.isData = true)
     {inv : Code (Ty.fn [r] Ty.rules)} {ci : Term} (hf : f.code L = .ok (inv, ci)) (hci : Holds M ci) (recs : r.den0)
-    {records : Term} (hrec : RelV L r (Ty.up _ hr recs) (records.denote M)) {rules : List (Term × Term)} {c : Term}
+    {records : Term} (hrec : RelV L r (Ty.up _ hr recs) (records.denote M)) {rules : List (String × Term)} {c : Term}
     (henc : encodeInvariants L inv records = .ok (rules, c)) :
     Holds M c ↔ f.appFits L.count (recs, ()) := by
   obtain ⟨rc, h1, henc⟩ := bind_ok.1 henc
@@ -99,7 +99,7 @@ structure FinishOut (v : ServiceV) where
   pending : Term
   events : List (Slot 1)
   news : List PendingSlot
-  invariants : List (Term × Term)
+  invariants : List (String × Term)
   checks : PerMachine (fun _ => List InstCheck) v.machines
 
 section

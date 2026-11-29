@@ -227,12 +227,12 @@ theorem holds_or (a b : Term) : Holds M (.or a b) ↔ Holds M a ∨ Holds M b :=
 theorem holds_anyT (ts : List Term) : Holds M (anyT ts) ↔ ∃ t ∈ ts, Holds M t := by
   simp [Holds, anyT_denote, Val.toBool]
 
-theorem holds_allT_rules (rules : List (Term × Term)) : Holds M (allT (rules.map (·.2))) ↔ brokenIn M rules = [] := by
+theorem holds_allT_rules (rules : List (String × Term)) : Holds M (allT (rules.map (·.2))) ↔ brokenIn M rules = [] := by
   rw [brokenIn_nil]; simp [Holds, allT_denote, Val.toBool]
 
-/-- A name `brokenIn` reports is a rule whose holds term is false and whose name term has that string. -/
-theorem mem_brokenIn {rules : List (Term × Term)} {n : String} (h : n ∈ brokenIn M rules) :
-    ∃ rule ∈ rules, ¬ Holds M rule.2 ∧ (rule.1.denote M).toStr = n := by
+/-- A name `brokenIn` reports is a rule of that name whose holds term is false. -/
+theorem mem_brokenIn {rules : List (String × Term)} {n : String} (h : n ∈ brokenIn M rules) :
+    ∃ rule ∈ rules, ¬ Holds M rule.2 ∧ rule.1 = n := by
   simp only [brokenIn, List.mem_filterMap] at h
   obtain ⟨⟨a, b⟩, hm, h⟩ := h
   split at h
@@ -265,38 +265,21 @@ theorem mem_dedup {α : Type} [BEq α] [LawfulBEq α] {xs : List α} {x : α} (h
           · exact .inr h
   exact key xs [] (.inr h)
 
-theorem mem_ruleNames {rules : List (Term × Term)} {rule : Term × Term} {g : Option String} (hm : rule ∈ rules)
-    (hg : ruleName? rule = some g) : g ∈ ruleNames rules :=
-  mem_dedup (List.mem_filterMap.2 ⟨rule, hm, hg⟩)
+theorem mem_ruleNames {rules : List (String × Term)} {rule : String × Term} (hm : rule ∈ rules) :
+    rule.1 ∈ ruleNames rules :=
+  mem_dedup (List.mem_map_of_mem hm)
 
-/-- A broken rule's name, as its terms give it, is the string the model gives or one the model decides. -/
-theorem ruleName_of_broken {rule : Term × Term} {r : String} (hb : ¬ Holds M rule.2) (hn : (rule.1.denote M).toStr = r) :
-    ∃ g, (g = some r ∨ g = none) ∧ ruleName? rule = some g := by
-  unfold ruleName?
-  split
-  · rename_i ht
-    obtain ⟨w, hw, hwt⟩ := Option.map_eq_some_iff.1 ht
-    exact absurd (by simp [Holds, Term.const?_denote M _ hw, hwt]) hb
-  · split
-    · rename_i s hs
-      refine ⟨some s, .inl ?_, rfl⟩
-      rw [Term.const?_denote M _ hs] at hn
-      simpa [Val.toStr] using hn
-    · exact ⟨none, .inr rfl, rfl⟩
-
-theorem holds_brokenT {rules : List (Term × Term)} {rule : Term × Term} {g : Option String} (hm : rule ∈ rules)
-    (hg : ruleName? rule = some g) (hb : ¬ Holds M rule.2) : Holds M (brokenT g rules) := by
+theorem holds_brokenT {rules : List (String × Term)} {rule : String × Term} (hm : rule ∈ rules)
+    (hb : ¬ Holds M rule.2) : Holds M (brokenT rule.1 rules) := by
   unfold brokenT
   rw [holds_anyT]
-  exact ⟨.not rule.2, List.mem_filterMap.2 ⟨rule, hm, by simp [hg]⟩, (holds_not _).2 hb⟩
+  exact ⟨.not rule.2, List.mem_filterMap.2 ⟨rule, hm, by simp⟩, (holds_not _).2 hb⟩
 
-/-- A broken rule named `r` makes the question of its name true: the literal's when the terms hold it, else the
-question of the names the model decides. -/
-theorem brokenT_of_mem {rules : List (Term × Term)} {r : String} (h : r ∈ brokenIn M rules) :
-    ∃ g, (g = some r ∨ g = none) ∧ g ∈ ruleNames rules ∧ Holds M (brokenT g rules) := by
-  obtain ⟨rule, hm, hb, hn⟩ := mem_brokenIn h
-  obtain ⟨g, hg, hr⟩ := ruleName_of_broken hb hn
-  exact ⟨g, hg, mem_ruleNames hm hr, holds_brokenT hm hr hb⟩
+/-- A broken rule named `r` makes the question of its name true. -/
+theorem brokenT_of_mem {rules : List (String × Term)} {r : String} (h : r ∈ brokenIn M rules) :
+    r ∈ ruleNames rules ∧ Holds M (brokenT r rules) := by
+  obtain ⟨rule, hm, hb, rfl⟩ := mem_brokenIn h
+  exact ⟨mem_ruleNames hm, holds_brokenT hm hb⟩
 
 end
 
@@ -359,20 +342,18 @@ theorem nil_of_instHold : (ms : List (MachineV r e)) → (checks : PerMachine (f
 /-- An instance rule broken at a step's end makes the question of its machine and name true. -/
 theorem instBrokenT_of_mem : (ms : List (MachineV r e)) → (checks : PerMachine (fun _ => List InstCheck) ms) →
     {b : InvariantRule} → b ∈ checksBroken L T M ms checks →
-    ∃ mc ∈ checks.toSigma, b.machine = some mc.1.name ∧ ∃ g, (g = some b.rule ∨ g = none) ∧
-      g ∈ ruleNames (mc.2.flatMap (·.rules)) ∧ Holds M (instBrokenT g mc.2)
+    ∃ mc ∈ checks.toSigma, b.machine = some mc.1.name ∧
+      b.rule ∈ ruleNames (mc.2.flatMap (·.rules)) ∧ Holds M (instBrokenT b.rule mc.2)
   | [], .nil, _, h => by cases h
   | m :: ms, .cons cs rest, b, h => by
     simp only [checksBroken, List.mem_append, List.mem_map] at h
     rcases h with ⟨n, h, rfl⟩ | h
     · obtain ⟨c, hc, ho, hn⟩ := mem_instBroken h
-      obtain ⟨rule, hm, hb, hname⟩ := mem_brokenIn hn
-      obtain ⟨g, hg, hr⟩ := ruleName_of_broken hb hname
-      refine ⟨⟨m, cs⟩, by simp [PerMachine.toSigma], rfl, g, hg,
-        mem_ruleNames (List.mem_flatMap.2 ⟨c, hc, hm⟩) hr, ?_⟩
+      obtain ⟨rule, hm, hb, rfl⟩ := mem_brokenIn hn
+      refine ⟨⟨m, cs⟩, by simp [PerMachine.toSigma], rfl, mem_ruleNames (List.mem_flatMap.2 ⟨c, hc, hm⟩), ?_⟩
       unfold instBrokenT
       rw [holds_anyT]
-      exact ⟨_, List.mem_map_of_mem hc, (holds_and _ _).2 ⟨ho, holds_brokenT hm hr hb⟩⟩
+      exact ⟨_, List.mem_map_of_mem hc, (holds_and _ _).2 ⟨ho, holds_brokenT hm hb⟩⟩
     · obtain ⟨mc, hmc, rest'⟩ := instBrokenT_of_mem ms rest h
       exact ⟨mc, by simp [hmc], rest'⟩
 
@@ -381,7 +362,7 @@ end
 section
 variable {L : Layout} {T : List TypeDecl} {M : Model} {v : ServiceV}
 
-theorem instBrokenT_mono {g : Option String} {cs cs' : List InstCheck} (hsub : ∀ c ∈ cs, c ∈ cs')
+theorem instBrokenT_mono {g : String} {cs cs' : List InstCheck} (hsub : ∀ c ∈ cs, c ∈ cs')
     (h : Holds M (instBrokenT g cs)) : Holds M (instBrokenT g cs') := by
   unfold instBrokenT at h ⊢
   rw [holds_anyT] at h ⊢
@@ -426,8 +407,8 @@ theorem kind_breaks {f : Fault} : (k : OwnKindOut v) → k.fault? M = some f →
           intro a ha
           simp only [Fault.atoms, List.mem_map] at ha
           obtain ⟨r, hr, rfl⟩ := ha
-          obtain ⟨g, hg, hmem, hb⟩ := brokenT_of_mem (M := M) (r := r) (by rw [hens]; exact hr)
-          refine ⟨.ensures name g, by simp [OwnKindOut.targets, hmem], by rcases hg with rfl | rfl <;> simp [FaultTarget.meets], ?_⟩
+          obtain ⟨hmem, hb⟩ := brokenT_of_mem (M := M) (r := r) (by rw [hens]; exact hr)
+          refine ⟨.ensures name r, by simp [OwnKindOut.targets, hmem], by simp [FaultTarget.meets], ?_⟩
           simp only [OwnKindOut.breaks, ite_true]
           exact (holds_andT _ _).2 ⟨by simpa [Holds] using hcall, (holds_andT _ _).2 ⟨(holds_allT_rules _).2 hl,
             (holds_andT _ _).2 ⟨by simpa [Holds] using hok, hb⟩⟩⟩
@@ -530,13 +511,14 @@ theorem finished_faults {shs : List (PendingShape v.event)} {fo : FinishOut v} {
       rw [← hl] at hx
       rcases List.mem_append.1 hx with h | h
       · obtain ⟨n, hn, rfl⟩ := List.mem_map.1 h
-        obtain ⟨g, hg, hmemg, hb⟩ := brokenT_of_mem hn
-        refine ⟨.invariant none g, List.mem_append_left _ (List.mem_map_of_mem hmemg), ?_, none, g, rfl, hb⟩
-        rcases hg with rfl | rfl <;> simp [FaultTarget.meets]
-      · obtain ⟨mc, hmc, hmach, g, hg, hmemg, hb⟩ := instBrokenT_of_mem v.machines fo.checks h
-        refine ⟨.invariant (some mc.1.name) g,
-          List.mem_append_right _ (List.mem_flatMap.2 ⟨mc, hmc, List.mem_map_of_mem hmemg⟩), ?_, some mc.1.name, g, rfl, ?_⟩
-        · rcases hg with rfl | rfl <;> simp [FaultTarget.meets, hmach]
+        obtain ⟨hmemg, hb⟩ := brokenT_of_mem hn
+        exact ⟨.invariant none n, List.mem_append_left _ (List.mem_map_of_mem hmemg), by simp [FaultTarget.meets],
+          none, n, rfl, hb⟩
+      · obtain ⟨mc, hmc, hmach, hmemg, hb⟩ := instBrokenT_of_mem v.machines fo.checks h
+        refine ⟨.invariant (some mc.1.name) x.rule,
+          List.mem_append_right _ (List.mem_flatMap.2 ⟨mc, hmc, List.mem_map_of_mem hmemg⟩), ?_, some mc.1.name,
+          x.rule, rfl, ?_⟩
+        · simp [FaultTarget.meets, hmach]
         · refine instBrokenT_mono (fun c hc => ?_) hb
           simp only [machineChecks, List.mem_flatMap]
           exact ⟨mc, hmc, by simp [hc]⟩
@@ -585,9 +567,9 @@ theorem rel_faults {shs : List (PendingShape v.event)} {s : State v} {o : StepOu
               intro t ht
               simp only [Fault.atoms, List.mem_map] at ht
               obtain ⟨r, hr, rfl⟩ := ht
-              obtain ⟨g, hg, hmem, hb⟩ := brokenT_of_mem (M := M) (r := r) (by rw [hens]; exact hr)
-              refine ⟨.ensures (v.commands.get i).name g, by simp [StepOut.targets, StepOut.topTargets, hc, hmem],
-                by rcases hg with rfl | rfl <;> simp [FaultTarget.meets], ?_⟩
+              obtain ⟨hmem, hb⟩ := brokenT_of_mem (M := M) (r := r) (by rw [hens]; exact hr)
+              refine ⟨.ensures (v.commands.get i).name r, by simp [StepOut.targets, StepOut.topTargets, hc, hmem],
+                by simp [FaultTarget.meets], ?_⟩
               simp only [StepOut.breaks, StepOut.topBreaks, hc, ite_true]
               exact (holds_anyT _).2 ⟨_, List.mem_append_left _ (List.mem_singleton_self _),
                 (holds_andT _ _).2 ⟨hcall, (holds_andT _ _).2 ⟨(holds_allT_rules _).2 hrules,
@@ -872,8 +854,7 @@ theorem stepAsk_goal {P : List AnySite} {E : List AnyEffectSite} (chk : Checked 
 
 /-- T4 for one input kind, in one model: where the symbolic state and input decode to a state of the right shape
 whose names are below its counter and whose invariants hold and to an input of the kind, the model satisfies no
-question about a target that meets `g` (`g` itself, or the rules of its owner whose names the spec computes), and it
-satisfies the kind's bound question nowhere or the step fits the slots, the step does not fault with a fault `g`
+question about a target that meets `g`, and it satisfies the kind's bound question nowhere or the step fits the slots, the step does not fault with a fault `g`
 covers. -/
 theorem question_fault {P : List AnySite} {E : List AnyEffectSite} (chk : Checked P E T v)
     (senv : StepEnv L (shapes v)) (inp : SymInput v (shapes v) senv.nT)

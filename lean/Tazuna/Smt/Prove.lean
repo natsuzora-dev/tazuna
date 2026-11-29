@@ -16,167 +16,19 @@ namespace Tazuna.Smt
 
 open Tazuna.Ir
 
-/-- A term with the value of field `j` of constructor `k` of datatype `d` of `a` in every model, found within `fuel`
-steps. -/
-def Term.fieldF : Nat → (d k j : Nat) → Term → Option Term
-  | 0, _, _, _, _ => none
-  | f + 1, d, k, j, a => match a with
-    | .ctor d' k' args => if d' = d ∧ k' = k then args[j]? else none
-    | .shared _ b => Term.fieldF f d k j b
-    | .sel d2 k2 j2 b => (Term.fieldF f d2 k2 j2 b).bind (Term.fieldF f d k j)
-    | _ => none
-
-/-- The value a term has in every model, found within `fuel` steps: literals, constructors of such terms, a
-selector on a constructor term (its argument, whatever the others are), branches and connectives one argument
-decides. -/
-def Term.constF : Nat → Term → Option Val
-  | 0, _ => none
-  | f + 1, t => match t with
-    | .int n => some (.int n)
-    | .str s => some (.str s)
-    | .bool b => some (.bool b)
-    | .not a => (a.constF f).map fun w => .bool !w.toBool
-    | .and a b => match a.constF f, b.constF f with
-      | some x, some y => some (.bool (x.toBool && y.toBool))
-      | some x, none => if x.toBool then none else some (.bool false)
-      | none, some y => if y.toBool then none else some (.bool false)
-      | none, none => none
-    | .or a b => match a.constF f, b.constF f with
-      | some x, some y => some (.bool (x.toBool || y.toBool))
-      | some x, none => if x.toBool then some (.bool true) else none
-      | none, some y => if y.toBool then some (.bool true) else none
-      | none, none => none
-    | .ite c a b => (c.constF f).bind fun w => if w.toBool then a.constF f else b.constF f
-    | .ctor d k args => (args.mapM (Term.constF f)).map (.ctor d k)
-    | .sel d k j a => (Term.fieldF f d k j a).bind (Term.constF f)
-    | .shared _ a => a.constF f
-    | _ => none
-
-/-- `Term.constF` with fuel for any term `prove` reads a name from. -/
-def Term.const? (t : Term) : Option Val := t.constF 256
-
-theorem Term.denotes_getElem (M : Model) : (ts : List Term) → {j : Nat} → {x : Term} → ts[j]? = some x →
-    (Term.denotes M ts)[j]? = some (x.denote M)
-  | [], _, _, h => by simp at h
-  | t :: ts, 0, _, h => by simp only [List.getElem?_cons_zero, Option.some.injEq] at h; subst h; rfl
-  | _ :: ts, j + 1, _, h => by
-    simp only [List.getElem?_cons_succ] at h
-    simpa [Term.denotes] using Term.denotes_getElem M ts h
-
-theorem Term.fieldF_denote (M : Model) : (f d k j : Nat) → (a : Term) → {x : Term} → Term.fieldF f d k j a = some x →
-    (Term.sel d k j a).denote M = x.denote M
-  | 0, _, _, _, _, _, h => by simp [Term.fieldF] at h
-  | f + 1, d, k, j, a, x, h => by
-    cases a with
-    | ctor d' k' args =>
-      simp only [Term.fieldF] at h
-      split at h
-      · rename_i hdk
-        obtain ⟨rfl, rfl⟩ := hdk
-        simp [Term.denote, Term.denotes_getElem M args h]
-      · cases h
-    | shared hh b =>
-      simp only [Term.fieldF] at h
-      simpa [Term.denote] using Term.fieldF_denote M f d k j b h
-    | sel d2 k2 j2 b =>
-      simp only [Term.fieldF] at h
-      obtain ⟨y, hy, h⟩ := Option.bind_eq_some_iff.1 h
-      have e1 := Term.fieldF_denote M f d2 k2 j2 b hy
-      have e2 := Term.fieldF_denote M f d k j y h
-      simp only [Term.denote] at e1 e2 ⊢
-      rw [e1, e2]
-    | _ => simp [Term.fieldF] at h
-
-theorem Term.constF_denote (M : Model) : (f : Nat) → (t : Term) → {w : Val} → t.constF f = some w → t.denote M = w
-  | 0, _, _, h => by simp [Term.constF] at h
-  | f + 1, t, w, h => by
-    have ih := Term.constF_denote M f
-    cases t with
-    | int _ | str _ | bool _ => simp only [Term.constF, Option.some.injEq] at h; subst h; rfl
-    | not a =>
-      simp only [Term.constF] at h
-      obtain ⟨x, hx, rfl⟩ := Option.map_eq_some_iff.1 h
-      simp [Term.denote, ih a hx]
-    | and a b =>
-      simp only [Term.constF] at h
-      split at h
-      · rename_i x y hx hy
-        cases h; simp [Term.denote, ih a hx, ih b hy]
-      · rename_i x hx _
-        split at h
-        · cases h
-        · cases h; simp_all [Term.denote, ih a hx]
-      · rename_i y _ hy
-        split at h
-        · cases h
-        · cases h; simp_all [Term.denote, ih b hy]
-      · cases h
-    | or a b =>
-      simp only [Term.constF] at h
-      split at h
-      · rename_i x y hx hy
-        cases h; simp [Term.denote, ih a hx, ih b hy]
-      · rename_i x hx _
-        split at h
-        · cases h; simp_all [Term.denote, ih a hx]
-        · cases h
-      · rename_i y _ hy
-        split at h
-        · cases h; simp_all [Term.denote, ih b hy]
-        · cases h
-      · cases h
-    | ite c a b =>
-      simp only [Term.constF] at h
-      obtain ⟨x, hx, h⟩ := Option.bind_eq_some_iff.1 h
-      simp only [Term.denote, ih c hx]
-      split at h
-      · simp_all [ih a h]
-      · simp_all [ih b h]
-    | ctor d k args =>
-      simp only [Term.constF] at h
-      obtain ⟨ws, hws, rfl⟩ := Option.map_eq_some_iff.1 h
-      clear h
-      have : Term.denotes M args = ws := by
-        induction args generalizing ws with
-        | nil => simp only [List.mapM_nil, Option.pure_def, Option.some.injEq] at hws; subst hws; rfl
-        | cons a as iha =>
-          simp only [List.mapM_cons, Option.pure_def, Option.bind_eq_bind] at hws
-          obtain ⟨y, hy, hws⟩ := Option.bind_eq_some_iff.1 hws
-          obtain ⟨ys, hys, hws⟩ := Option.bind_eq_some_iff.1 hws
-          cases hws
-          simp [Term.denotes, ih a hy, iha _ hys]
-      simp [Term.denote, this]
-    | sel d k j a =>
-      simp only [Term.constF] at h
-      obtain ⟨x, hx, h⟩ := Option.bind_eq_some_iff.1 h
-      rw [Term.fieldF_denote M f d k j a hx, ih x h]
-    | shared _ a => simp only [Term.constF] at h; simp [Term.denote, ih a h]
-    | _ => simp [Term.constF] at h
-
-theorem Term.const?_denote (M : Model) (t : Term) {w : Val} (h : t.const? = some w) : t.denote M = w :=
-  Term.constF_denote M 256 t h
-
-/-- The name a rule's terms give it: none for a rule that holds in every model, the literal, or `some none` for a
-name the model decides. -/
-def ruleName? (rule : Term × Term) : Option (Option String) :=
-  if rule.2.const?.map Val.toBool = some true then none
-  else match rule.1.const? with
-    | some (.str s) => some (some s)
-    | _ => some none
-
 /-- The items, each once, in their order. -/
 def dedup {α : Type} [BEq α] (xs : List α) : List α :=
   xs.foldl (fun acc n => if acc.contains n then acc else acc ++ [n]) []
 
 /-- The names of the rules, each once, in their order. -/
-def ruleNames (rules : List (Term × Term)) : List (Option String) := dedup (rules.filterMap ruleName?)
+def ruleNames (rules : List (String × Term)) : List String := dedup (rules.map (·.1))
 
 /-- Whether a rule of the name `sel` is broken. -/
-def brokenT (sel : Option String) (rules : List (Term × Term)) : Term :=
-  anyT (rules.filterMap fun r => if ruleName? r = some sel then some (.not r.2) else none)
+def brokenT (sel : String) (rules : List (String × Term)) : Term :=
+  anyT (rules.filterMap fun r => if r.1 = sel then some (.not r.2) else none)
 
 /-- Whether an instance's rule of the name `sel` is broken. -/
-def instBrokenT (sel : Option String) (checks : List InstCheck) : Term :=
+def instBrokenT (sel : String) (checks : List InstCheck) : Term :=
   anyT (checks.map fun c => .and c.occupied (brokenT sel c.rules))
 
 /-- Whether every instance's rules hold. -/
@@ -185,7 +37,7 @@ def instHoldT (checks : List InstCheck) : Term :=
 
 /-- The invariant targets of a step's end: the names of the service's rules, then each machine's. They are read from
 the end, not from the state before, since a rule broken there is what the step's fault names. -/
-def invariantTargets {v : ServiceV} (rules : List (Term × Term)) (checks : PerMachine (fun _ => List InstCheck) v.machines) :
+def invariantTargets {v : ServiceV} (rules : List (String × Term)) (checks : PerMachine (fun _ => List InstCheck) v.machines) :
     List FaultTarget :=
   (ruleNames rules).map (.invariant none) ++
     checks.toSigma.flatMap fun ⟨m, cs⟩ => (ruleNames (cs.flatMap (·.rules))).map (.invariant (some m.name))
@@ -254,7 +106,7 @@ def machineChecks {v : ServiceV} (name : String) (checks : PerMachine (fun _ => 
   checks.toSigma.flatMap fun ⟨m, cs⟩ => if m.name = name then cs else []
 
 /-- Whether a step's end breaks the invariant rule `rule` of the service (`mach` none) or of the machine `mach`. -/
-def FinishOut.broken {v : ServiceV} (fo : FinishOut v) (mach rule : Option String) : Term :=
+def FinishOut.broken {v : ServiceV} (fo : FinishOut v) (mach : Option String) (rule : String) : Term :=
   match mach with
   | none => brokenT rule fo.invariants
   | some m => instBrokenT rule (machineChecks m fo.checks)

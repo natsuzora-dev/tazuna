@@ -6,11 +6,11 @@ import Tazuna.Semantics.Start
 it makes the service show a class of out line: an answer's outcome to a command or query, an event by its variant, a
 request to an external's command or query (`OutClass`). Machine states show in no out line, so they are no targets.
 The targets are enumerated from the spec's declarations (`targets`), a command's rejections from what its `decide`'s
-source may return (`rejectionsOf`); `classes_covered` says the enumeration misses no class a step can show. Rule names
-are the one part a spec can compute: a rule whose name is no literal is aimed at as "a rule of a computed name"
-(`GenTarget.invalid _ none`), and the literal names are read off the checked IR's `accepts` sources (`ruleNamesOf`),
-so every target exists whether or not a step's encoding is refused (`targets_cover`). An origin `callers` does not
-list is its own class (`invalidCaller`), no rule, so no rule name can be it. -/
+source may return (`rejectionsOf`); `classes_covered` says the enumeration misses no class a step can show. A rule's
+name is the string literal its source writes (check refuses any other, `Illegal.computedRuleName`), so the names are
+read off the checked IR's `accepts` sources (`ruleNamesOf`) and every target exists whether or not a step's encoding is
+refused (`targets_cover`). An origin `callers` does not list is its own class (`invalidCaller`), no rule, so no rule
+name can be it. -/
 
 namespace Tazuna.Ir
 
@@ -141,32 +141,26 @@ inductive OutClass where
   | request (external name : String)
 deriving DecidableEq, Repr, Hashable
 
-/-- What explore and search aim at: one class of out line, except that `invalid` names a literal rule or, with none, any rule
-whose name is no literal. -/
+/-- What explore and search aim at: one class of out line. -/
 inductive GenTarget where
   | accepted (command : String)
   | rejected (command : String) (variant : Option String)
   | invalidCaller (request : String)
-  | invalid (request : String) (rule : Option String)
+  | invalid (request : String) (rule : String)
   | answered (query : String)
   | event (variant : Option String)
   | request (external name : String)
 deriving DecidableEq, Repr
 
-/-- The rule names a command's or query's answers can name, by its name: each literal, and none where some rule's
-name is computed. -/
-abbrev RuleNames := String → List (Option String)
-
-/-- The literal rule names of a command or query. -/
-def RuleNames.literals (rules : RuleNames) (request : String) : List String := (rules request).filterMap id
+/-- The rule names a command's or query's answers can name, by its name. -/
+abbrev RuleNames := String → List String
 
 /-- Whether the target aims at the class. -/
-def GenTarget.covers (rules : RuleNames) : GenTarget → OutClass → Bool
+def GenTarget.covers : GenTarget → OutClass → Bool
   | .accepted c, .accepted c' => c == c'
   | .rejected c k, .rejected c' k' => c == c' && k == k'
   | .invalidCaller q, .invalidCaller q' => q == q'
-  | .invalid q (some r), .invalid q' r' => q == q' && r == r'
-  | .invalid q none, .invalid q' r' => q == q' && !(rules.literals q).contains r'
+  | .invalid q r, .invalid q' r' => q == q' && r == r'
   | .answered q, .answered q' => q == q'
   | .event k, .event k' => k == k'
   | .request x n, .request x' n' => x == x' && n == n'
@@ -224,13 +218,12 @@ def targets (rules : RuleNames) : List GenTarget :=
 
 end
 
-/-- Every rule an admission can name is a literal of `rules` or `rules` has a computed name: what the reader of the
-literal names must give. -/
+/-- Every rule an admission can name is one of `rules`: what the reader of the literal names must give. -/
 def RulesListed (v : ServiceV) (rules : RuleNames) : Prop :=
   (∀ i : Fin v.commands.length, ∀ input, ∀ n ∈ broken ((v.commands.get i).accepts.fn (input, ())),
-    some n ∈ rules (v.commands.get i).name ∨ none ∈ rules (v.commands.get i).name) ∧
+    n ∈ rules (v.commands.get i).name) ∧
   (∀ i : Fin v.queries.length, ∀ input, ∀ n ∈ broken ((v.queries.get i).accepts.fn (input, ())),
-    some n ∈ rules (v.queries.get i).name ∨ none ∈ rules (v.queries.get i).name)
+    n ∈ rules (v.queries.get i).name)
 
 section
 variable {G : List Ty}
@@ -255,9 +248,11 @@ def Items.ruleNames {Γ : List Ty} {t : Ty} : Items G Γ t → List (Option Stri
   | .nil => []
   | .cons e es => e.ruleName? :: es.ruleNames
 
-/-- The names of the rules a list expression gives: its items' where it is a list literal, else one computed name. -/
+/-- The names of the rules a list expression gives: its items' where it is a list literal, after any `let`s, else one
+computed name. -/
 def Expr.ruleNames {Γ : List Ty} {t : Ty} : Expr G Γ t → List (Option String)
   | .list items => items.ruleNames
+  | .let_ _ body => body.ruleNames
   | _ => [none]
 
 /-- The names of the rules a function gives, read off its body where it is a lambda, else one computed name. -/
@@ -314,6 +309,9 @@ theorem Expr.ruleNames_listed {Γ : List Ty} (ρ : Ty.dens Γ) : {t : Ty} → (e
     ∀ n ∈ broken (h ▸ e.eval D g ρ : Ty.rules.den), some n ∈ e.ruleNames ∨ none ∈ e.ruleNames := by
   intro t e h n hn
   cases e with
+  | let_ x body =>
+    have := Expr.ruleNames_listed (show Ty.dens (_ :: Γ) from (x.eval D g ρ, ρ)) body h n hn
+    simpa [Expr.ruleNames] using this
   | list items =>
     injection h with h1
     subst h1
@@ -352,19 +350,35 @@ theorem Expr.lamRuleNames_listedN {Γ : List Ty} {ps : List Ty} (ρ : Ty.dens Γ
 
 end
 
-/-- The names of the rules a kept `accepts` function gives, read off its source as `Step.broken` reads them. -/
-def Fun.ruleNames {t : Ty} (f : Fun t) : List (Option String) := f.body.lamRuleNames
+/-- The names of the rules a kept function gives, read off its source as `Step.broken` reads them: each rule's
+literal, none for a rule whose name is no literal. -/
+def Fun.written {t : Ty} (f : Fun t) : List (Option String) := f.body.lamRuleNames
 
-/-- The service's rules that share a literal name with another rule of their owner (`Illegal.ruleName`). No proof
-reads the rule: two such rules are one name that two conditions break, so a line naming it cannot tell which. -/
+/-- Whether every rule the kept function gives is named by a string literal (`Illegal.computedRuleName`). -/
+def Fun.literal {t : Ty} (f : Fun t) : Bool := f.written.all Option.isSome
+
+/-- The literal names of the rules a kept function gives. -/
+def Fun.ruleNames {t : Ty} (f : Fun t) : List String := f.written.filterMap id
+
+/-- Whether every rule of the service, its machines, commands and queries is named by a string literal: check's
+computedRuleName rule. -/
+def ServiceV.literalRules (v : ServiceV) : Bool :=
+  v.invariants.literal && v.machines.all (·.invariants.literal) &&
+    v.commands.all (fun c => c.accepts.literal && c.ensures.literal) && v.queries.all (·.accepts.literal)
+
+/-- The service's rules whose name is no string literal (`Illegal.computedRuleName`), and the rules that share a
+name with another rule of their owner (`Illegal.ruleName`): two such rules are one name that two conditions break, so
+a line naming it cannot tell which. -/
 def ServiceV.ruleNameRules (v : ServiceV) : List (Illegal × String) :=
-  let dup (owner what : String) (names : List (Option String)) : List (Illegal × String) :=
-    (duplicates (names.filterMap id)).map fun n => (Illegal.ruleName, s!"{owner}: more than one {what} is named {n}")
-  dup v.name "invariant" v.invariants.ruleNames ++
-    v.machines.flatMap (fun m => dup s!"{v.name}.{m.name}" "invariant" m.invariants.ruleNames) ++
-    v.commands.flatMap (fun c => dup s!"{v.name}.{c.name}" "accepts rule" c.accepts.ruleNames ++
-      dup s!"{v.name}.{c.name}" "ensures rule" c.ensures.ruleNames) ++
-    v.queries.flatMap fun q => dup s!"{v.name}.{q.name}" "accepts rule" q.accepts.ruleNames
+  let check {t : Ty} (owner what : String) (f : Fun t) : List (Illegal × String) :=
+    (if f.literal then [] else
+      [(Illegal.computedRuleName, s!"{owner}: an {what}'s name is not a string literal; write the rule as #(\"name\", holds)")]) ++
+    (duplicates f.ruleNames).map fun n => (Illegal.ruleName, s!"{owner}: more than one {what} is named {n}")
+  check v.name "invariant" v.invariants ++
+    v.machines.flatMap (fun m => check s!"{v.name}.{m.name}" "invariant" m.invariants) ++
+    v.commands.flatMap (fun c => check s!"{v.name}.{c.name}" "accepts rule" c.accepts ++
+      check s!"{v.name}.{c.name}" "ensures rule" c.ensures) ++
+    v.queries.flatMap fun q => check s!"{v.name}.{q.name}" "accepts rule" q.accepts
 
 /-- Pairs of distinct names that are one name once ASCII letters are lowered, each pair once. -/
 def caseTwins (names : List String) : List (String × String) :=
@@ -380,7 +394,6 @@ def SpecV.caseNameRules (T : List TypeDecl) (s : SpecV) : List (Illegal × Strin
   let twins (owner what : String) (names : List String) : List (Illegal × String) :=
     (caseTwins names).map fun (a, b) => (Illegal.caseName,
       s!"{owner}: the {what} names {a} and {b} differ only by case, so a file system that folds case holds their files as one")
-  let lits (ns : List (Option String)) := ns.filterMap id
   -- A name spelled exactly as a word a file path parts its names by is escaped (`leadName`, `pairName`, `andName`);
   -- one that is that word only once case is folded is not, so it is refused.
   let names := s.services.map (·.name) ++ s.externals.map (·.name) ++
@@ -397,11 +410,11 @@ def SpecV.caseNameRules (T : List TypeDecl) (s : SpecV) : List (Illegal × Strin
       twins v.name "machine" (v.machines.map (·.name)) ++
       twins v.name "response" (v.responses.map (·.name)) ++
       twins v.name "scenario" (v.scenarios.map (·.name)) ++
-      twins v.name "invariant" (lits v.invariants.ruleNames) ++
-      v.machines.flatMap (fun m => twins s!"{v.name}.{m.name}" "invariant" (lits m.invariants.ruleNames)) ++
-      v.commands.flatMap (fun c => twins s!"{v.name}.{c.name}" "accepts rule" (lits c.accepts.ruleNames) ++
-        twins s!"{v.name}.{c.name}" "ensures rule" (lits c.ensures.ruleNames)) ++
-      v.queries.flatMap fun q => twins s!"{v.name}.{q.name}" "accepts rule" (lits q.accepts.ruleNames)
+      twins v.name "invariant" v.invariants.ruleNames ++
+      v.machines.flatMap (fun m => twins s!"{v.name}.{m.name}" "invariant" m.invariants.ruleNames) ++
+      v.commands.flatMap (fun c => twins s!"{v.name}.{c.name}" "accepts rule" c.accepts.ruleNames ++
+        twins s!"{v.name}.{c.name}" "ensures rule" c.ensures.ruleNames) ++
+      v.queries.flatMap fun q => twins s!"{v.name}.{q.name}" "accepts rule" q.accepts.ruleNames
 
 theorem Fun.fn_app {ps : List Ty} {r : Ty} (f : Fun (.fn ps r)) (hps : (Ty.tuple ps).isData = true)
     (hr : r.isData = true) (xs : (Ty.tuple ps).den0) : f.fn xs = Ty.down r hr (f.eval (Ty.up (.tuple ps) hps xs)) := by
@@ -454,15 +467,22 @@ theorem rejected_mem (T : List TypeDecl) {r e c : Ty} (x : CommandV r e c) (cx :
       exact (mem_dedupBy (fun _ _ => beq_iff_eq) _ _).2 (List.mem_map.2 ⟨_, Fun.rejects_mem decide hk cx j hd, rfl⟩)
   all_goals exact variantOf_mem T _ j
 
-/-- Every rule an `accepts` function breaks is named by a literal its source writes, or the source computes a name. -/
-theorem Fun.ruleNames_listed {i : Ty} (f : Fun (.fn [i] Ty.rules)) (x : i.den0) :
-    ∀ n ∈ broken (f.fn (x, ())), some n ∈ f.ruleNames ∨ none ∈ f.ruleNames := by
+/-- A name a function's source writes is one of its literal names, where every name it writes is a literal. -/
+theorem Fun.mem_ruleNames {t : Ty} {f : Fun t} (hl : f.literal = true) {n : String}
+    (h : some n ∈ f.written ∨ none ∈ f.written) : n ∈ f.ruleNames := by
+  rcases h with h | h
+  · exact List.mem_filterMap.2 ⟨_, h, rfl⟩
+  · exact absurd (List.all_eq_true.1 hl none h) (by simp)
+
+/-- Every rule an `accepts` function whose rules are named by literals breaks is named by one of them. -/
+theorem Fun.ruleNames_listed {i : Ty} (f : Fun (.fn [i] Ty.rules)) (hl : f.literal = true) (x : i.den0) :
+    ∀ n ∈ broken (f.fn (x, ())), n ∈ f.ruleNames := by
   have hps : (Ty.tuple [i]).isData = true := by
     have := f.ht; simp only [Ty.isData, Bool.and_eq_true] at this; simpa [Ty.isData] using this.1
   intro n hn
   have e := Fun.fn_app f hps rfl (x, ())
   erw [e] at hn
-  exact Expr.lamRuleNames_listed f.defs f.defs.eval _ f.body rfl _ n hn
+  exact Fun.mem_ruleNames hl (Expr.lamRuleNames_listed f.defs f.defs.eval _ f.body rfl _ n hn)
 
 /-- The rule names of each command and query, read off the checked IR's `accepts` (`Fun.ruleNames`), so they exist
 whether or not a step's encoding is refused. -/
@@ -470,23 +490,16 @@ def ruleNamesOf (v : ServiceV) : RuleNames := fun name =>
   dedupBy (· == ·) ((v.commands.filter (·.name == name)).flatMap (·.accepts.ruleNames) ++
     (v.queries.filter (·.name == name)).flatMap (·.accepts.ruleNames))
 
-theorem rulesListed_ofIr (v : ServiceV) : RulesListed v (ruleNamesOf v) := by
-  have mem : ∀ {name : String} {o : Option String} {fs : List (List (Option String))},
-      (∃ l ∈ fs, o ∈ l) → (fs.flatten ⊆ (ruleNamesOf v name)) → o ∈ ruleNamesOf v name :=
-    fun ⟨l, hl, ho⟩ hs => hs (List.mem_flatten.2 ⟨l, hl, ho⟩)
+theorem rulesListed_ofIr (v : ServiceV) (hl : v.literalRules = true) : RulesListed v (ruleNamesOf v) := by
+  simp only [ServiceV.literalRules, Bool.and_eq_true, List.all_eq_true] at hl
+  obtain ⟨⟨⟨-, -⟩, hc⟩, hq⟩ := hl
   refine ⟨fun i input n hn => ?_, fun i input n hn => ?_⟩
-  · have hin : ∀ o ∈ (v.commands.get i).accepts.ruleNames, o ∈ ruleNamesOf v (v.commands.get i).name := fun o ho =>
-      (mem_dedupBy (fun _ _ => beq_iff_eq) _ _).2 (List.mem_append_left _
-        (List.mem_flatMap.2 ⟨_, List.mem_filter.2 ⟨List.get_mem _ i, by simp⟩, ho⟩))
-    rcases Fun.ruleNames_listed _ input n hn with h | h
-    · exact .inl (hin _ h)
-    · exact .inr (hin _ h)
-  · have hin : ∀ o ∈ (v.queries.get i).accepts.ruleNames, o ∈ ruleNamesOf v (v.queries.get i).name := fun o ho =>
-      (mem_dedupBy (fun _ _ => beq_iff_eq) _ _).2 (List.mem_append_right _
-        (List.mem_flatMap.2 ⟨_, List.mem_filter.2 ⟨List.get_mem _ i, by simp⟩, ho⟩))
-    rcases Fun.ruleNames_listed _ input n hn with h | h
-    · exact .inl (hin _ h)
-    · exact .inr (hin _ h)
+  · exact (mem_dedupBy (fun _ _ => beq_iff_eq) _ _).2 (List.mem_append_left _
+      (List.mem_flatMap.2 ⟨_, List.mem_filter.2 ⟨List.get_mem _ i, by simp⟩,
+        Fun.ruleNames_listed _ (hc _ (List.get_mem _ i)).1 input n hn⟩))
+  · exact (mem_dedupBy (fun _ _ => beq_iff_eq) _ _).2 (List.mem_append_right _
+      (List.mem_flatMap.2 ⟨_, List.mem_filter.2 ⟨List.get_mem _ i, by simp⟩,
+        Fun.ruleNames_listed _ (hq _ (List.get_mem _ i)) input n hn⟩))
 
 namespace Step
 
@@ -846,31 +859,28 @@ end
 /-- An origin `callers` does not list is aimed at: no `coversOutside` then. -/
 theorem invalidCaller_covered {rules : RuleNames} {name : String} {c : Ty} {callers : List (Ty.origin c).den0}
     {x : c.den0} (hany : callers.any ((Ty.semWith Dsl.base (Ty.origin c)).2 (Step.outside x)) = false) :
-    ∃ g ∈ invalidTargets rules name c callers, g.covers rules (.invalidCaller name) = true := by
+    ∃ g ∈ invalidTargets rules name c callers, g.covers (.invalidCaller name) = true := by
   have hc : coversOutside c callers = false := by
     cases hcv : coversOutside c callers
     · rfl
     · rw [coversOutside_sound c hcv x] at hany; cases hany
   exact ⟨.invalidCaller name, by simp [invalidTargets, hc], by simp [GenTarget.covers]⟩
 
-/-- A broken rule of an admitted outside request is aimed at by its literal's target or the computed names'. -/
+/-- A broken rule of an admitted outside request is aimed at by its name's target. -/
 theorem invalidRule_covered {rules : RuleNames} {name n : String} {c : Ty} {callers : List (Ty.origin c).den0}
     {x : c.den0} (hany : callers.any ((Ty.semWith Dsl.base (Ty.origin c)).2 (Step.outside x)) = true)
-    (hn : some n ∈ rules name ∨ none ∈ rules name) :
-    ∃ g ∈ invalidTargets rules name c callers, g.covers rules (.invalid name n) = true := by
+    (hn : n ∈ rules name) :
+    ∃ g ∈ invalidTargets rules name c callers, g.covers (.invalid name n) = true := by
   have ho := hasOutside_of_any hany
-  have hrule : ∀ o ∈ rules name, GenTarget.invalid name o ∈ invalidTargets rules name c callers := fun o ho' => by
-    simp only [invalidTargets, ho, ↓reduceIte]
-    exact List.mem_append_right _ (List.mem_map.2 ⟨o, ho', rfl⟩)
-  by_cases hs : some n ∈ rules name
-  · exact ⟨_, hrule _ hs, by simp [GenTarget.covers]⟩
-  · exact ⟨_, hrule _ (hn.resolve_left hs), by simp [GenTarget.covers, RuleNames.literals, hs]⟩
+  refine ⟨.invalid name n, ?_, by simp [GenTarget.covers]⟩
+  simp only [invalidTargets, ho, ↓reduceIte]
+  exact List.mem_append_right _ (List.mem_map.2 ⟨n, hn, rfl⟩)
 
 /-- The targets miss no class: every class of out line a step from a state the step invariant holds of shows is aimed
 at by some target, given rule names that list every rule an admission can name. -/
 theorem classes_covered (T : List TypeDecl) {P : List AnySite} {E : List AnyEffectSite} {v : ServiceV}
     (hv : v.Reach P E) {rules : RuleNames} (hr : RulesListed v rules) {s : State v} (hs : Step.Inv P s)
-    (x : Input v) : ∀ c ∈ classes T v x (step T v s x), ∃ g ∈ targets T v rules, g.covers rules c = true := by
+    (x : Input v) : ∀ c ∈ classes T v x (step T v s x), ∃ g ∈ targets T v rules, g.covers c = true := by
   intro c hc
   simp only [classes, List.mem_append, List.mem_map] at hc
   rcases hc with (hc | ⟨ev, -, rfl⟩) | ⟨o, ho, rfl⟩
@@ -964,8 +974,8 @@ theorem classes_covered (T : List TypeDecl) {P : List AnySite} {E : List AnyEffe
 /-- The behavior targets miss no class: every class of out line a step from a state the step invariant holds of shows is
 aimed at by one of the targets explore and search make from the checked IR (`ruleNamesOf`, `rejectionsOf`). -/
 theorem targets_cover (T : List TypeDecl) {P : List AnySite} {E : List AnyEffectSite} {v : ServiceV}
-    (hv : v.Reach P E) {s : State v} (hs : Step.Inv P s) (x : Input v) :
-    ∀ c ∈ classes T v x (step T v s x), ∃ g ∈ targets T v (ruleNamesOf v), g.covers (ruleNamesOf v) c = true :=
-  classes_covered T hv (rulesListed_ofIr v) hs x
+    (hv : v.Reach P E) (hl : v.literalRules = true) {s : State v} (hs : Step.Inv P s) (x : Input v) :
+    ∀ c ∈ classes T v x (step T v s x), ∃ g ∈ targets T v (ruleNamesOf v), g.covers c = true :=
+  classes_covered T hv (rulesListed_ofIr v hl) hs x
 
 end Tazuna.Ir

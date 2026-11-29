@@ -46,7 +46,7 @@ def rules : Field := ⟨"rules", "every rule broken, each once and in byte order
 def path : Field := ⟨"path", "the snapshot file"⟩
 def expected : Field := ⟨"expected", "the line or lines the snapshot or the spec has there, null for none"⟩
 def actual : Field := ⟨"actual", "the line or lines the run or the trace has there, null for none"⟩
-def target : Field := ⟨"target", "the target, as tag and fields: invariant (rule, and machine for a machine's), ensures (command, rule), cascade, effect (request), response (response); a behavior target: accepted (command), rejected (command, variant), invalid (request, cause callers or rules, rule), answered (query), event (variant), request (external, name); commute (first and second, each an own kind: request command or query, name, and answeredIn where another own kind has its name, with digest where another in that function has it too); pair (first and second, each an input kind: tag command, query, answer, event or clock, with name, external, source, machine and variant as it has them). A rule is null where the spec computes its name"⟩
+def target : Field := ⟨"target", "the target, as tag and fields: invariant (rule, and machine for a machine's), ensures (command, rule), cascade, effect (request), response (response); a behavior target: accepted (command), rejected (command, variant), invalid (request, cause callers or rules, rule), answered (query), event (variant), request (external, name); commute (first and second, each an own kind: request command or query, name, and answeredIn where another own kind has its name, with digest where another in that function has it too); pair (first and second, each an input kind: tag command, query, answer, event or clock, with name, external, source, machine and variant as it has them)"⟩
 def assumes : Field := ⟨"assumes", "what the verdict assumes: the stated assumptions and the invariants it took as holding"⟩
 def widened : Field := ⟨"widened", "a commute line's own kinds that stand for any handle or site of their type"⟩
 def scope : Field := ⟨"scope", "the model the verdict rests on and the values of it the verdict reads: model, its name; bounds, each bound a step or a run can go past (its type, where its slots come from, how many, and the machines whose instances it holds); steps, the most inputs searched; resourceLimit, the solver's resource limit per question; for explore, depth, the most inputs of every run covered, exhausted, whether every state the inputs reach was seen (then runs of the scope's inputs of any length are covered), exploreDepth and exploreStates, its caps, waits, othersAtMost and values (per input kind, its ints, strings and dates), what its inputs try, and untried, each input kind with the leaf types its inputs hold that its values give none of, so explore tries no input of the kind that holds one"⟩
@@ -168,6 +168,7 @@ def Ir.Illegal.means : Ir.Illegal → String
   | .tableKey => docOf% Ir.Illegal.tableKey
   | .response => docOf% Ir.Illegal.response
   | .ruleName => docOf% Ir.Illegal.ruleName
+  | .computedRuleName => docOf% Ir.Illegal.computedRuleName
   | .callers => docOf% Ir.Illegal.callers
   | .tagLabel => docOf% Ir.Illegal.tagLabel
   | .caseName => docOf% Ir.Illegal.caseName

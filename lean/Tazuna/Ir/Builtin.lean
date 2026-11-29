@@ -49,7 +49,7 @@ def preludeDocs : List (String × String) :=
 /-- Aliases `tazuna` declares, with their documentation. -/
 def builtinAliases : List (Surface.AliasDef × String) :=
   [ (⟨"tazuna.Rules", [], .con "List" [.tuple [.con "String" [], .con "Bool" []]], ⟨0, 0⟩⟩,
-      "Named rules, as `invariants`, `accepts` and `ensures` return them: each holds or not.") ]
+      "Named rules, as `invariants`, `accepts` and `ensures` return them: each holds or not. Write each as `#(\"name\", holds)` with its name a string literal, in a list the function returns, after any `let`s.") ]
 
 /-- The Ints the DSL writes as `tazuna/duration.Duration`, which Lean reads as Ints of milliseconds: (the declaring type
 or built-in, the field's or parameter's label, else the parameter's name, or none for the built-in's result). -/

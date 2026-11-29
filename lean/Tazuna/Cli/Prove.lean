@@ -158,10 +158,7 @@ def initReports (targets : List Target) : List Report :=
   let broken := Step.broken (v.invariants.fn (s.records, ()))
   targets.filterMap fun g => match g with
     | .fault (.invariant none r) =>
-      let hit := match r with
-        | some r => broken.contains r
-        | none => !broken.isEmpty
-      if hit then
+      if broken.contains r then
         let st := (stateWire c.T s).run' {}
         some (.violated v.name .init g [("from", Json.str "init"), ("state", st.toJson),
           ("violated", Json.arr ((nameSet broken).map Json.str).toArray)])
@@ -412,7 +409,7 @@ def serviceItems (sv : CheckedService c) (only : String → Bool) : Except Strin
     let asked := Sound.get (stepAsk L c.T c.P v senv inp) (stepAsk_ofService sv.mem c.T senv inp hinp)
     shows := match shows, asked with
       | some acc, .ok ⟨a, _⟩ =>
-        some (acc.map fun (g, qs) => (g, qs ++ [(inp.place, Thunk.mk fun _ => showsAsk L c.T rules g c.P a inp)]))
+        some (acc.map fun (g, qs) => (g, qs ++ [(inp.place, Thunk.mk fun _ => showsAsk L c.T g c.P a inp)]))
       | _, _ => none
     -- Each response's questions about the kind (`respQuestions`); where the kind's questions are refused, its line is.
     if let .ok ⟨a, _⟩ := asked then

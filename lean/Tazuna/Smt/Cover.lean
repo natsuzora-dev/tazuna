@@ -447,8 +447,7 @@ theorem covered {E : List AnyEffectSite} (chk : Checked P E T v) (senv : StepEnv
   · exact .inr h
 
 /-- What an input kind's lines about the target `g` say, whichever verdict they read: its questions are built, each
-question about a target that meets `g` (`g` itself, or the rules of its owner whose names the spec computes) is unsat
-or needs no solver (`Question.decided`), and its bound question is unsat (`Prove.proved`) or `F` holds, the fit of the step the line's scope names
+question about a target that meets `g` is unsat or needs no solver (`Question.decided`), and its bound question is unsat (`Prove.proved`) or `F` holds, the fit of the step the line's scope names
 (`Prove.withinBounds`). -/
 def FaultLine (L : Layout) (T : List TypeDecl) (P : List AnySite) (v : ServiceV) (senv : StepEnv L (shapes v))
     (g : FaultTarget) (F : Prop) (inp : SymInput v (shapes v) senv.nT) : Prop :=

@@ -3,7 +3,7 @@ import Tazuna.Smt.Reached
 /-! How `prove` reads the answers to a target's questions into its verdict. Each input kind's questions are its bound
 question and one question per target its step names (`questions`); the solver's answer to each, or its absence, is a
 `Status`. The verdict of a target a fault breaks reads every kind's bound question and every question about a target
-that meets it (the target itself, or the rules of its owner whose names the spec computes): no question with a model
+that meets it: no question with a model
 and none without an answer, then proved where every bound question is unsat and the inputs and the initial state fit
 the slots, else within the bounds (`faultVerdict`). `faultVerdict_lines` says that reading names exactly the
 hypotheses `proved_sound` and `fault_sound` take, so `faultVerdict_proved` and `faultVerdict_within` back the verdict

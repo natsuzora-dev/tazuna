@@ -230,18 +230,18 @@ variable (L : Layout) (T : List TypeDecl) (P : List AnySite) (v : ServiceV) (sen
 
 /-- A reach cube's goal after the run `Bj` of its unfixed steps, where `B` is its run: none where the code rules out
 that any kind its last step takes shows the target (`mayShow`), or where the goal is false by its shape. -/
-def reachGoal (rules : RuleNames) (g : GenTarget) (Bj B : UnrollBase v senv.nT) : Option Term :=
+def reachGoal (g : GenTarget) (Bj B : UnrollBase v senv.nT) : Option Term :=
   if B.steps.getLast?.any fun st => st.kinds.all fun k => !mayShow P T g k.1 then none
   else
-    let q := cubeGoal Bj B (genGoal L T rules g B.steps)
+    let q := cubeGoal Bj B (genGoal L T g B.steps)
     if q.falsy then none else some q
 
 /-- A cube of the search for a run to the target (`CubesCover`): the run of its unfixed steps, then one step per pick
 it fixes (`extendBase`), and its goal (`reachGoal`). -/
-def reachCube (rules : RuleNames) (g : GenTarget) : CubeFn v senv.nT := fun S0 Bj ps =>
+def reachCube (g : GenTarget) : CubeFn v senv.nT := fun S0 Bj ps =>
   some do
     let B ← extendBase L T P v senv S0 Bj (ps.map some)
-    pure ⟨B.refused, B.steps, reachGoal L T P v senv rules g Bj B⟩
+    pure ⟨B.refused, B.steps, reachGoal L T P v senv g Bj B⟩
 
 /-- A cube of the search for a run that breaks `g` (`BreakCover`): the run of its unfixed steps, one step per pick it
 fixes before its last, then the break step of its last pick (`breakAfter`), and its goal (`breakGoal`), none where it
@@ -351,13 +351,13 @@ section
 variable {L : Layout} {T : List TypeDecl} {P : List AnySite} {v : ServiceV} {E : List AnyEffectSite}
 
 /-- A reach cube the checker reads as settled or answered unsat is a leaf of `CubesCover`. -/
-theorem reachCube_leaf {senv : StepEnv L (shapes v)} {rules : RuleNames} {g : GenTarget} (d : Nat) (ps : List Nat)
+theorem reachCube_leaf {senv : StepEnv L (shapes v)} {g : GenTarget} (d : Nat) (ps : List Nat)
     (S0 : SymState v)
     (Bj : {B // unrollBase L T P v senv (List.replicate (d - ps.length) none) = .ok B})
     (Bd : {B // unrollBase L T P v senv (List.replicate d none) = .ok B}) (C : CubeRun v senv.nT)
-    (hS0 : initState L v = some S0) (hC : reachCube L T P v senv rules g S0 Bj.1 ps = some (.ok C))
+    (hS0 : initState L v = some S0) (hC : reachCube L T P v senv g S0 Bj.1 ps = some (.ok C))
     (hr : C.refused = []) (hq : C.goal = none ∨ ∃ q, C.goal = some q ∧ Unsat L (cubeAsk Bj.1 Bd.1 q)) :
-    ReachLeaf (T := T) (P := P) senv rules g d ps := by
+    ReachLeaf (T := T) (P := P) senv g d ps := by
   simp only [reachCube, Option.some.injEq] at hC
   obtain ⟨B, hB, hC⟩ := bind_ok.1 hC
   cases pure_ok.1 hC
@@ -404,15 +404,15 @@ theorem breakCube_leaf {senv : StepEnv L (shapes v)} {g : FaultTarget} (d : Nat)
 `reachCube`) and the solver answered unsat to every cube they say it did, no run from the initial state of at most `k`
 inputs within the slots, on which the line's `assumes` hold, shows the target's class at any step (`noModel_upto`). -/
 theorem reachCert_sound (chk : Checked P E T v) (senv : StepEnv L (shapes v)) (hL : SortedLayout L)
-    {rules : RuleNames} {g : GenTarget} {base : DepthBases L T P v senv} {cs : List CoverCert}
-    (hok : certOk (reachCube L T P v senv rules g) (fun _ => false) base 1 cs = true)
-    (hans : ∀ i c, cs[i]? = some c → ∀ ps ∈ c.unsats [], CubeAnswered (reachCube L T P v senv rules g) base (1 + i) ps)
+    {g : GenTarget} {base : DepthBases L T P v senv} {cs : List CoverCert}
+    (hok : certOk (reachCube L T P v senv g) (fun _ => false) base 1 cs = true)
+    (hans : ∀ i c, cs[i]? = some c → ∀ ps ∈ c.unsats [], CubeAnswered (reachCube L T P v senv g) base (1 + i) ps)
     {xs : List (Input v)} (hlen : xs.length ≤ cs.length) (hin : RunIn L T P v chk.callerData (Step.State.init v) xs)
     (has : ∀ a ∈ Step.Assumption.ofRuns, a.Holds T (Step.State.init v) xs)
     {ys zs : List (Input v)} {x : Input v} (he : xs = ys ++ x :: zs) :
-    ¬ Hits T v rules g x (step T v (run T v (Step.State.init v) ys).1 x) := by
-  have hc := certOk_cover (Leaf := ReachLeaf (T := T) (P := P) senv rules g)
-    (Dead := ReachDead (T := T) (P := P) senv rules g)
+    ¬ Hits T v g x (step T v (run T v (Step.State.init v) ys).1 x) := by
+  have hc := certOk_cover (Leaf := ReachLeaf (T := T) (P := P) senv g)
+    (Dead := ReachDead (T := T) (P := P) senv g)
     (fun d ps S0 Bj Bd C _ hS0 _ _ hC hr hq => reachCube_leaf d ps S0 Bj Bd C hS0 hC hr hq)
     (fun _ h => by cases h) 1 cs hok hans
   refine noModel_upto chk senv hL (fun d h1 h2 => ?_) hlen hin has he

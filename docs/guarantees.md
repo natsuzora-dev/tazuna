@@ -124,12 +124,11 @@ With one, it reads `Prove.unproved`, and an `init` line whose initial state brea
 
 A target is a rule with its owner: an invariant of the service or of a named machine, an `ensures` rule of a named command.
 A fault names every rule the step breaks, so a step that breaks two rules breaks both targets, whichever the spec lists first.
-The targets are read off the declarations: each rule name of every invariant and `ensures`, a computed one standing for every name the spec computes, the cascade bound, and the acceptance of each own command or query a send names.
+The targets are read off the declarations: each rule name of every invariant and `ensures`, a string literal as check requires (`Illegal.computedRuleName`), the cascade bound, and the acceptance of each own command or query a send names.
 `faultTargets_cover`: every rule a step's fault names, and the cascade bound, is one of them, so every fault a run meets is some target's; an own effect's acceptance is one where a send names its handle, which [check](#check) reads off the source.
 A target no input kind's step can break gets no step line; its verdict reads every kind's bound question alone.
 
-A target's verdict reads every input kind's question about a rule that meets it: the target itself, and the rules of its owner whose names the spec computes, which may evaluate to the target's name (`faultVerdict`).
-So a counterexample to a computed-name rule keeps every literal rule of its owner from reading proved.
+A target's verdict reads every input kind's question about it (`faultVerdict`).
 `faultVerdict_proved` and `faultVerdict_within` prove that reading names exactly the hypotheses of the two theorems below.
 
 `proved_sound` (T4): where every input kind's lines about a target read proved, and every input and the initial state fit the slots, no step of any run from the initial state on inputs that satisfy `validInputs` faults with a fault that names the target's rule.
@@ -230,14 +229,14 @@ The proof reads only the records, so whatever answers a trigger must change the 
 Answers are to request lines, which come from outside, so the targets follow `callers`.
 A command or query that lists no `Outside` caller has only `<request> invalid (not in callers)`: an outside request must be refused.
 That target is left out when `callers` lists `Outside` of every value of a caller type whose variants have no fields, since no request line can then be refused for its caller.
-It is its own class, not a rule, so a rule whose name the spec computes is never it.
+It is its own class, not a rule, so no rule's target is ever it.
 A command gets `<command> rejected <Variant>` only for the constructors its `decide` may return.
 Where `decide` writes every rejection in place as a constructor, in `require`, `lookup` or `Error(..)`, through `let` and `case`, those are the constructors it names (`Expr.rejects_sound`); anywhere else, such as a rejection held in a variable or returned by a helper function, every constructor of the rejection type stays a target.
 `targets_cover`: every class of out line a step can show is aimed at by one of these targets.
 
 A run that reaches a behavior target is written to `<dir>/<service>/<target>.jsonl`, one that breaks a target to `<dir>/<service>/violated/<target>.jsonl`, up to the last step's `in` line, and one that takes a pair of input kinds to `<dir>/<service>/pairs/<a> then <b>.jsonl`.
 A commute target's own kind reads `own command <name>`, with `in <function>` where another own kind has the name, and `~` and its digest where that function sends the name more than once: `violated/commute own command write in m%2Ecopy ~946a and own command write in m%2Ecopy ~a43c.jsonl`.
-The file's words name the target, each name in them form-encoded, and a word a name could spell kept apart: a rule name the spec computes is `(computed)`, which no encoded name spells.
+The file's words name the target, each name in them form-encoded, and a word a name could spell kept apart.
 `traceFile_inj`: two targets never share a file, so no written trace overwrites another's.
 It is proved for exact strings; on a file system that folds case, as macOS and Windows do by default, `Illegal.caseName` keeps apart the names a path holds side by side, and a name that is `event`, `then` or `and` once case is folded. No proof covers folded paths.
 `reach_trace` (T6): a written trace that reaches its target reads as the spec from the initial state, so `verify` replays it as passed unless it runs out of tries, and the last step of its run shows the target.

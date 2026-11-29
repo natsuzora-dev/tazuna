@@ -68,7 +68,8 @@ def checkedOf {r : Ir.Ty} (p : Ir.Program r) (s : Ir.SpecV) (modelFindings : Lis
   if hP : Ir.SitesUnique p.defs.sites then
     let captures := p.defs.sites.map fun ⟨Γ, _, s⟩ => (s.site, Γ)
     -- No proof reads the callers rule, a send it misses still being a fault (`Fault.invalidEffect`), nor the ruleName
-    -- and caseName rules.
+    -- and caseName rules. The computedRuleName rule is `ServiceV.literalRules`, which `targets_cover` and
+    -- `faultTargets_cover` assume.
     let callerFindings := s.services.flatMap (fun v => v.callerRules ++ v.ruleNameRules) ++ s.caseNameRules p.types
     match h : Ir.SpecV.illegal p.types s p.defs.handles captures Ir.ServiceV.sentHandles with
     | [] =>

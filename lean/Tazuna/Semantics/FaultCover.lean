@@ -4,7 +4,7 @@ import Tazuna.Semantics.StepRename
 /-! The targets a fault breaks, read off a service's declarations (`faultTargetsOf`), and the theorem that they miss no
 rule a step can break (`faultTargets_cover`), the fault analogue of `targets_cover`: every rule a fault names is a
 service or machine invariant's or a command's `ensures` rule, so its owner is declared and its name is a literal the
-source writes or the source computes one; and every fault the cascade bound or an own effect makes is named by the
+source writes, the only names check lets a rule have; and every fault the cascade bound or an own effect makes is named by the
 cascade target or by the effect's name. The effect names are the handles the service's sends name (`sentHandles`),
 which check reads off the source: an own effect whose handle the source passes as a value names no listed effect. -/
 
@@ -13,7 +13,7 @@ namespace Tazuna.Ir
 open Step
 
 /-- Every target a fault of the service can break, in a fixed order, each once: each rule name of its invariants
-and of its machines' invariants (none for a name the code computes), each rule name of each command's `ensures`, the
+and of its machines' invariants, each rule name of each command's `ensures`, the
 cascade bound, and each own command or query its sends can name. -/
 def faultTargetsOf (v : ServiceV) : List FaultTarget :=
   dedupBy (· == ·) <|
@@ -22,16 +22,15 @@ def faultTargetsOf (v : ServiceV) : List FaultTarget :=
     (v.commands.flatMap fun c => c.ensures.ruleNames.map (.ensures c.name ·)) ++ [.cascade] ++
     (v.sentHandles.filterMap fun h => if h.kind == "command" || h.kind == "query" then h.name.map .effect else none)
 
-/-- Every rule a function of any arity returning rules breaks is named by a literal its source writes, or the source
-computes a name. -/
-theorem Fun.ruleNames_listedN {ps : List Ty} (f : Fun (.fn ps Ty.rules)) (xs : (Ty.tuple ps).den0) :
-    ∀ n ∈ broken (f.fn xs), some n ∈ f.ruleNames ∨ none ∈ f.ruleNames := by
+/-- Every rule a function of any arity whose rules are named by literals breaks is named by one of them. -/
+theorem Fun.ruleNames_listedN {ps : List Ty} (f : Fun (.fn ps Ty.rules)) (hl : f.literal = true)
+    (xs : (Ty.tuple ps).den0) : ∀ n ∈ broken (f.fn xs), n ∈ f.ruleNames := by
   have hps : (Ty.tuple ps).isData = true := by
     have := f.ht; simp only [Ty.isData, Bool.and_eq_true] at this; simpa [Ty.isData] using this.1
   intro n hn
   have e := Fun.fn_app f hps rfl xs
   erw [e] at hn
-  exact Expr.lamRuleNames_listedN f.defs f.defs.eval _ f.body rfl _ n hn
+  exact Fun.mem_ruleNames hl (Expr.lamRuleNames_listedN f.defs f.defs.eval _ f.body rfl _ n hn)
 
 section
 variable {v : ServiceV}
@@ -39,11 +38,10 @@ variable {v : ServiceV}
 /-- Where a rule a fault names comes from: a rule the service's or a declared machine's invariants break, or a rule a
 declared command's `ensures` breaks; the cascade bound and an effect's acceptance need nothing. -/
 def AtomFrom (v : ServiceV) : FaultTarget → Prop
-  | .invariant none (some r) => ∃ x, r ∈ broken (v.invariants.fn x)
-  | .invariant (some m) (some r) => ∃ mm ∈ v.machines, mm.name = m ∧ ∃ x, r ∈ broken (mm.invariants.fn x)
-  | .ensures c (some r) => ∃ x ∈ v.commands, x.name = c ∧ ∃ y, r ∈ broken (x.ensures.fn y)
+  | .invariant none r => ∃ x, r ∈ broken (v.invariants.fn x)
+  | .invariant (some m) r => ∃ mm ∈ v.machines, mm.name = m ∧ ∃ x, r ∈ broken (mm.invariants.fn x)
+  | .ensures c r => ∃ x ∈ v.commands, x.name = c ∧ ∃ y, r ∈ broken (x.ensures.fn y)
   | .cascade | .effect _ => True
-  | _ => False
 
 /-- Every rule the fault names comes from a declaration. -/
 def FaultFrom (v : ServiceV) (f : Fault) : Prop := ∀ a ∈ f.atoms, AtomFrom v a
@@ -173,7 +171,7 @@ theorem settle_from : (fuel : Nat) → (a : Step.Acc v) → ErrFrom v (Step.sett
     · intro f hf; cases hf; intro t ht; simp only [Fault.atoms, List.mem_singleton] at ht; subst ht; simp [AtomFrom]
     · exact errFrom_bind (runOwn_from T _ _) fun a' _ => settle_from _ a'
 
-theorem invariants_from (s : State v) : ∀ b ∈ Step.invariants s, AtomFrom v (.invariant b.machine (some b.rule)) := by
+theorem invariants_from (s : State v) : ∀ b ∈ Step.invariants s, AtomFrom v (.invariant b.machine b.rule) := by
   intro b hb
   simp only [Step.invariants, List.mem_append, List.mem_map, List.mem_flatMap] at hb
   rcases hb with ⟨r, hr, rfl⟩ | ⟨⟨m, insts⟩, hm, r, hr, rfl⟩
@@ -251,44 +249,36 @@ end
 
 /-- T4's targets miss no rule: every rule a step's fault names, and the cascade bound, is met by a target of
 `faultTargetsOf`; an own effect's acceptance is met where its name is one the service's sends name. -/
-theorem faultTargets_cover (T : List TypeDecl) {v : ServiceV} (s : State v) (x : Input v) (f : Fault)
-    (hf : (step T v s x).outcome = .fault f) :
+theorem faultTargets_cover (T : List TypeDecl) {v : ServiceV} (hl : v.literalRules = true) (s : State v)
+    (x : Input v) (f : Fault) (hf : (step T v s x).outcome = .fault f) :
     ∀ a ∈ f.atoms, (∃ g ∈ faultTargetsOf v, g.meets a = true) ∨ ∃ n, a = .effect n := by
   intro a ha
   have hfrom := step_from T s x f hf a ha
+  simp only [ServiceV.literalRules, Bool.and_eq_true, List.all_eq_true] at hl
+  obtain ⟨⟨⟨hi, hm⟩, hc⟩, -⟩ := hl
   have mem : ∀ g, g ∈ (v.invariants.ruleNames.map (.invariant none ·)) ++
       (v.machines.flatMap fun m => m.invariants.ruleNames.map (.invariant (some m.name) ·)) ++
       (v.commands.flatMap fun c => c.ensures.ruleNames.map (.ensures c.name ·)) ++ [.cascade] ++
       (v.sentHandles.filterMap fun h => if h.kind == "command" || h.kind == "query" then h.name.map .effect else none) →
       g ∈ faultTargetsOf v := fun g hg => (mem_dedupBy (fun _ _ => beq_iff_eq) _ _).2 hg
-  -- A literal rule name `r` or a computed one meets the atom of `r`.
-  have pick : ∀ (names : List (Option String)) (mk : Option String → FaultTarget) (r : String),
-      (some r ∈ names ∨ none ∈ names) → (∀ o, mk o ∈ names.map mk → mk o ∈ faultTargetsOf v) →
-      (∀ o, o = some r ∨ o = none → (mk o).meets (mk (some r)) = true) →
-      ∃ g ∈ faultTargetsOf v, g.meets (mk (some r)) = true := by
-    intro names mk r hn hin hm
-    rcases hn with hn | hn
-    · exact ⟨_, hin _ (List.mem_map_of_mem hn), hm _ (.inl rfl)⟩
-    · exact ⟨_, hin _ (List.mem_map_of_mem hn), hm _ (.inr rfl)⟩
+  have self : ∀ g : FaultTarget, g.meets g = true := fun g => by simp [FaultTarget.meets]
   match a, hfrom with
-  | .invariant none (some r), ⟨y, hy⟩ =>
-    refine .inl (pick _ (.invariant none) r (Fun.ruleNames_listedN v.invariants y r hy)
-      (fun o ho => mem _ (by simp only [List.mem_append]; exact .inl (.inl (.inl (.inl ho))))) ?_)
-    intro o ho; rcases ho with rfl | rfl <;> simp [FaultTarget.meets]
-  | .invariant (some m) (some r), ⟨mm, hmm, hname, y, hy⟩ =>
+  | .invariant none r, ⟨y, hy⟩ =>
+    exact .inl ⟨_, mem _ (by
+      simp only [List.mem_append]
+      exact .inl (.inl (.inl (.inl (List.mem_map_of_mem (Fun.ruleNames_listedN v.invariants hi y r hy)))))), self _⟩
+  | .invariant (some m) r, ⟨mm, hmm, hname, y, hy⟩ =>
     subst hname
-    refine .inl (pick _ (.invariant (some mm.name)) r (Fun.ruleNames_listedN mm.invariants y r hy)
-      (fun o ho => mem _ (by
-        simp only [List.mem_append, List.mem_flatMap]
-        exact .inl (.inl (.inl (.inr ⟨mm, hmm, ho⟩))))) ?_)
-    intro o ho; rcases ho with rfl | rfl <;> simp [FaultTarget.meets]
-  | .ensures c (some r), ⟨cx, hcx, hname, y, hy⟩ =>
+    exact .inl ⟨_, mem _ (by
+      simp only [List.mem_append, List.mem_flatMap]
+      exact .inl (.inl (.inl (.inr ⟨mm, hmm, List.mem_map_of_mem
+        (Fun.ruleNames_listedN mm.invariants (hm mm hmm) y r hy)⟩)))), self _⟩
+  | .ensures c r, ⟨cx, hcx, hname, y, hy⟩ =>
     subst hname
-    refine .inl (pick _ (.ensures cx.name) r (Fun.ruleNames_listedN cx.ensures y r hy)
-      (fun o ho => mem _ (by
-        simp only [List.mem_append, List.mem_flatMap]
-        exact .inl (.inl (.inr ⟨cx, hcx, ho⟩)))) ?_)
-    intro o ho; rcases ho with rfl | rfl <;> simp [FaultTarget.meets]
+    exact .inl ⟨_, mem _ (by
+      simp only [List.mem_append, List.mem_flatMap]
+      exact .inl (.inl (.inr ⟨cx, hcx, List.mem_map_of_mem
+        (Fun.ruleNames_listedN cx.ensures (hc cx hcx).2 y r hy)⟩))), self _⟩
   | .cascade, _ => exact .inl ⟨.cascade, mem _ (by simp), rfl⟩
   | .effect n, _ => exact .inr ⟨n, rfl⟩
 

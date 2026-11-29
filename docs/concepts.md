@@ -97,7 +97,7 @@ Both leave the state as it was.
 An invalid answer shows on the wire, while no correct outside sends a refused input, so `verify` reads one in a log as `Verify.differs` and a scenario step that is one as `Test.badStep`.
 A fault is a bug in the spec, never a rejection: a broken invariant or `ensures` rule, more internal steps than `cascade`, or an own effect that asks for what its target does not accept.
 A fault names every rule the step breaks, each by its owner and name, so no outcome depends on the order a spec lists its rules in.
-Two rules of one owner with one written name are `Illegal.ruleName`.
+A rule is written `#("name", holds)` with its name as a string literal, so every line, target and trace file can name it before the spec runs; a name the code computes is `Illegal.computedRuleName`, and two rules of one owner with one name are `Illegal.ruleName`.
 A step that faults leaves the state as it was.
 
 Inside a step the cascade runs to completion.

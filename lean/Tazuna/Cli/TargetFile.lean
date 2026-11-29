@@ -185,8 +185,7 @@ def _root_.Tazuna.Ir.GenTarget.words : GenTarget → List (List Char)
   | .rejected c (some k) => [leadName c, "rejected".toList, escName k]
   | .rejected c none => [leadName c, "rejected".toList]
   | .invalidCaller q => [leadName q, "invalid".toList, "%28not".toList, "in".toList, "callers%29".toList]
-  | .invalid q (some r) => [leadName q, "invalid".toList, escName r]
-  | .invalid q none => [leadName q, "invalid".toList, "%28a".toList, "computed".toList, "name%29".toList]
+  | .invalid q r => [leadName q, "invalid".toList, escName r]
   | .answered q => [leadName q, "answered".toList]
   | .event (some k) => ["event".toList, escName k]
   | .event none => ["event".toList]
@@ -222,8 +221,8 @@ theorem _root_.Tazuna.Ir.GenTarget.words_inj {g g' : GenTarget} (h : g.words = g
     refine ⟨fun h => ?_, fun ⟨h1, h2⟩ => h1 ▸ h2 ▸ rfl⟩
     obtain ⟨h1, h2⟩ := sep_inj (not_mem_escName x '.' (by simp)) (not_mem_escName x' '.' (by simp)) h
     exact ⟨escName_inj h1, escName_inj h2⟩
-  rcases g with c | ⟨c, _ | k⟩ | q | ⟨q, _ | r⟩ | q | (_ | k) | ⟨x, n⟩ <;>
-  rcases g' with c' | ⟨c', _ | k'⟩ | q' | ⟨q', _ | r'⟩ | q' | (_ | k') | ⟨x', n'⟩ <;>
+  rcases g with c | ⟨c, _ | k⟩ | q | ⟨q, r⟩ | q | (_ | k) | ⟨x, n⟩ <;>
+  rcases g' with c' | ⟨c', _ | k'⟩ | q' | ⟨q', r'⟩ | q' | (_ | k') | ⟨x', n'⟩ <;>
   simp (config := {decide := true}) only [GenTarget.words, List.cons.injEq, List.cons_ne_nil, lead, esc, ev, ev',
     dotted, dot (w := "accepted".toList) (by decide), dot (w := "rejected".toList) (by decide),
     dot (w := "invalid".toList) (by decide), dot (w := "answered".toList) (by decide),
@@ -259,7 +258,7 @@ theorem _root_.Tazuna.Ir.GenTarget.words_spaceless (g : GenTarget) : ∀ w ∈ g
   have l := not_mem_leadName
   cases g with
   | rejected c k => cases k <;> simp (config := {decide := true}) [GenTarget.words, e, l]
-  | invalid q r => cases r <;> simp (config := {decide := true}) [GenTarget.words, e, l]
+  | invalid q r => simp (config := {decide := true}) [GenTarget.words, e, l]
   | event k => cases k <;> simp (config := {decide := true}) [GenTarget.words, e]
   | _ => simp (config := {decide := true}) [GenTarget.words, e, l]
 
@@ -371,15 +370,9 @@ theorem _root_.Tazuna.Ir.GenTarget.words_slashless (g : GenTarget) : ∀ w ∈ g
   have l := not_mem_leadName_slash
   cases g with
   | rejected c k => cases k <;> simp (config := {decide := true}) [GenTarget.words, e, l]
-  | invalid q r => cases r <;> simp (config := {decide := true}) [GenTarget.words, e, l]
+  | invalid q r => simp (config := {decide := true}) [GenTarget.words, e, l]
   | event k => cases k <;> simp (config := {decide := true}) [GenTarget.words, e]
   | _ => simp (config := {decide := true}) [GenTarget.words, e, l]
-
-theorem paren_not_mem_escByte : ∀ n < 256, '(' ∉ escByte n := by decide +kernel
-
-theorem paren_not_mem_escName (s : String) : '(' ∉ escName s := by
-  simp only [escName, List.mem_flatMap, not_exists, not_and]
-  exact fun b _ => paren_not_mem_escByte b.toNat b.toNat_lt
 
 /-- A name as a word of a commute target's file: its escaped name, with the `a` escaped where that spells `and`, so
 it never reads as the word that parts the two own kinds. -/
@@ -457,35 +450,11 @@ theorem OwnName.words_clean (o : OwnName) : ∀ w ∈ o.words, ' ' ∉ w ∧ '/'
 theorem OwnName.words_sep (o : OwnName) : ∀ w ∈ o.words, ' ' ∉ w ∧ '/' ∉ w :=
   fun w hw => ⟨(o.words_clean w hw).1, (o.words_clean w hw).2.1⟩
 
-/-- A rule's name as a word: its escaped name, or `(computed)` for every name the spec computes, which no escaped
-name spells, as `(` is escaped. -/
-def ruleWord : Option String → List Char
-  | some r => escName r
-  | none => "(computed)".toList
-
-theorem ruleWord_inj {a b : Option String} : ruleWord a = ruleWord b ↔ a = b := by
-  refine ⟨fun h => ?_, fun h => h ▸ rfl⟩
-  have hp : '(' ∈ "(computed)".toList := by decide
-  cases a <;> cases b <;> simp only [ruleWord] at h
-  · rfl
-  · exact absurd (h ▸ hp) (paren_not_mem_escName _)
-  · exact absurd (h.symm ▸ hp) (paren_not_mem_escName _)
-  · rw [escName_inj h]
-
-theorem not_mem_ruleWord (r : Option String) : ∀ c ∈ [' ', '/'], c ∉ ruleWord r := by
-  intro c hc
-  cases r with
-  | some r =>
-    refine not_mem_escName r c ?_
-    simp only [List.mem_cons, List.not_mem_nil, or_false] at hc ⊢
-    rcases hc with rfl | rfl <;> simp
-  | none => simp only [List.mem_cons, List.not_mem_nil, or_false] at hc; rcases hc with rfl | rfl <;> decide
-
 /-- The words of a target a run breaks: a word naming its kind first, then its names, each escaped. -/
 def breakWords : Target → List (List Char)
-  | .fault (.invariant none r) => ["invariant".toList, ruleWord r]
-  | .fault (.invariant (some m) r) => ["machine".toList, escName m, "invariant".toList, ruleWord r]
-  | .fault (.ensures c r) => ["ensures".toList, escName c, ruleWord r]
+  | .fault (.invariant none r) => ["invariant".toList, escName r]
+  | .fault (.invariant (some m) r) => ["machine".toList, escName m, "invariant".toList, escName r]
+  | .fault (.ensures c r) => ["ensures".toList, escName c, escName r]
   | .fault .cascade => ["cascade".toList, "bound".toList]
   | .fault (.effect c) => ["effect".toList, escName c, "accepted".toList]
   | .response n => ["response".toList, escName n]
@@ -499,9 +468,8 @@ def Target.breakable : Target → Bool
 
 theorem breakWords_spaceless (t : Target) : ∀ w ∈ breakWords t, ' ' ∉ w ∧ '/' ∉ w := by
   have e := fun s => And.intro (not_mem_escName s ' ' (by simp)) (not_mem_escName s '/' (by simp))
-  have r := fun o => And.intro (not_mem_ruleWord o ' ' (by simp)) (not_mem_ruleWord o '/' (by simp))
   rcases t with ((_ | m) | ⟨c, _⟩ | _ | c) | n | _ | ⟨a, b⟩ | _ <;>
-    simp (config := {decide := true}) [breakWords, e, r]
+    simp (config := {decide := true}) [breakWords, e]
   rintro w (hw | rfl | hw)
   · exact a.words_sep w hw
   · decide
@@ -518,7 +486,7 @@ theorem breakWords_inj {t t' : Target} (ht : t.breakable = true) (ht' : t'.break
     exact ⟨OwnName.words_inj h1, OwnName.words_inj h2⟩
   rcases t with ((_ | m) | ⟨c, _⟩ | _ | c) | n | _ | ⟨a, b⟩ | _ <;>
   rcases t' with ((_ | m') | ⟨c', _⟩ | _ | c') | n' | _ | ⟨a', b'⟩ | _ <;>
-  simp (config := {decide := true}) only [Target.breakable, breakWords, List.cons.injEq, esc, ruleWord_inj,
+  simp (config := {decide := true}) only [Target.breakable, breakWords, List.cons.injEq, esc,
     and_true, and_false, false_and, reduceCtorEq, Bool.false_eq_true, Target.commute.injEq] at h ht ht' ⊢
   all_goals first
     | exact own (by simpa using h)
@@ -535,7 +503,7 @@ def Target.traceWords : Target → Option (List Char × List (List Char))
 /-- Where explore and search write a target's trace, relative to their directory: the service's escaped name, a slash,
 the target's directory (none for a behavior target, `violated/` for a target a run breaks, `pairs/` for a pair of input
 kinds), its words joined by spaces, `.jsonl`. Each name is escaped as HTML forms encode a
-URL's query, and a word that a name could spell is kept apart (`leadName`, `pairName`, `andName`, `ruleWord`), so distinct targets
+URL's query, and a word that a name could spell is kept apart (`leadName`, `pairName`, `andName`), so distinct targets
 of distinct services get distinct files (`traceFile_inj`) and no trace overwrites or removes another. -/
 def traceFile (service : String) (t : Target) : Option String :=
   t.traceWords.map fun (d, ws) => String.ofList (escName service ++ '/' :: d ++ joinWords ws ++ ".jsonl".toList)
@@ -632,18 +600,15 @@ theorem traceFile_inj {s s' : String} {t t' : Target} {f : String} (h : traceFil
   some "payments/pairs/event order OrderCancelled then answer payment+gateway.charge Ok.jsonl"
 #guard traceFile "s" (.pair (.command "then" none) (.clock (some "then"))) ==
   some "s/pairs/command %74hen then clock firing %74hen.jsonl"
-#guard traceFile "counter" (.fault (.invariant none (some "under 50"))) == some "counter/violated/invariant under+50.jsonl"
-#guard traceFile "s" (.fault (.invariant none none)) == some "s/violated/invariant (computed).jsonl"
-#guard traceFile "s" (.fault (.invariant none (some "(computed)"))) == some "s/violated/invariant %28computed%29.jsonl"
-#guard traceFile "s" (.fault (.ensures "a b" (some "c"))) == some "s/violated/ensures a+b c.jsonl"
+#guard traceFile "counter" (.fault (.invariant none "under 50")) == some "counter/violated/invariant under+50.jsonl"
+#guard traceFile "s" (.fault (.ensures "a b" "c")) == some "s/violated/ensures a+b c.jsonl"
 #guard traceFile "s" (.response "late") == some "s/violated/response late.jsonl"
 #guard traceFile "s" (.commute ⟨.command, "and", none⟩ ⟨.command, "take", some ("m.f", some "3f9a")⟩) ==
   some "s/violated/commute own command %61nd and own command take in m%2Ef ~3f9a.jsonl"
 
 -- Names that read like the words around them stay apart.
 #guard traceFile "counter" (.behavior (.accepted "add")) == some "counter/add accepted.jsonl"
-#guard traceFile "s" (.behavior (.invalid "q" none)) == some "s/q invalid %28a computed name%29.jsonl"
-#guard traceFile "s" (.behavior (.invalid "q" (some "(a computed name)"))) == some "s/q invalid %28a+computed+name%29.jsonl"
+#guard traceFile "s" (.behavior (.invalid "q" "(not in callers)")) == some "s/q invalid %28not+in+callers%29.jsonl"
 #guard traceFile "s" (.behavior (.answered "open tasks")) == some "s/open+tasks answered.jsonl"
 #guard traceFile "s" (.behavior (.answered "a+b")) == some "s/a%2Bb answered.jsonl"
 #guard traceFile "s" (.behavior (.accepted "event")) == some "s/%65vent accepted.jsonl"

@@ -191,7 +191,6 @@ def exploreStage (cm : CheckedModel) (name dir : String) (opts : Options) (deadl
   for sv in cm.services do
     let v := sv.v
     let some (_, proveds) := p.services.find? (·.1 == v.name) | continue
-    let rules := ruleNamesOf v
     let kept := proveds.filter fun pr => opts.keeps (v.name ++ "/" ++ pr.target.text)
     for pr in kept do
       if pr.target.route pr.leaves == .prove then unwriteTarget dir v.name pr.target
@@ -245,9 +244,9 @@ def exploreStage (cm : CheckedModel) (name dir : String) (opts : Options) (deadl
       let some file := traceFile v.name t | return ← stop s!"service {v.name}, {t.text}: explore takes a target with no file"
       match t with
       | .behavior g =>
-        match earliest (found.classes.filterMap fun (cl, h) => if g.covers rules cl then some h else none) with
+        match earliest (found.classes.filterMap fun (cl, h) => if g.covers cl then some h else none) with
         | some h =>
-          match reachTrace c.T v rules g chk (found.hitPath h) with
+          match reachTrace c.T v g chk (found.hitPath h) with
           | .ok tr =>
             writeTrace dir file tr
             verdicts := verdicts.push (v.name, t, .explore .reached)
@@ -261,12 +260,12 @@ def exploreStage (cm : CheckedModel) (name dir : String) (opts : Options) (deadl
         match earliest (found.faults.filterMap fun (f, h) => if g.covers f then some h else none) with
         | some h =>
           match breakTrace c.T v g (found.hitPath h) with
-          | .ok (.ok (tr, f)) =>
+          | .ok (tr, f) =>
             writeTrace dir file tr
             verdicts := verdicts.push (v.name, t, .explore .violated)
             printLine (.explore .violated) (common t ++ [("file", Json.str file), ("steps", Lean.toJson h.depth),
               ("outcome", (Outcome.fault f).json)])
-          | .ok (.error m) | .error m => return ← stop s!"service {v.name}, {t.text}: the run explore found {m}"
+          | .error m => return ← stop s!"service {v.name}, {t.text}: the run explore found {m}"
         | none =>
           verdicts := verdicts.push (v.name, t, .explore .notViolated)
           printLine (.explore .notViolated) (common t ++ [("scope", Json.mkObj scope),

@@ -233,7 +233,7 @@ def breakAnyDead {L : Layout} {T : List TypeDecl} {P : List AnySite} {v : Servic
 /-- What one target's job found: a behavior target's search, or a break target's. -/
 inductive Searched where
   | reach (r : SearchResult TraceFile)
-  | brk (r : SearchResult (Except String (TraceFile × Fault)))
+  | brk (r : SearchResult (TraceFile × Fault))
 
 /-- A target's job: its service, the target's text and file, the service's scope, and where its result lands. -/
 structure TargetJob where
@@ -265,7 +265,6 @@ def searchStage (cm : CheckedModel) (name dir : String) (opts : Options) (deadli
   for sv in cm.services do
     let v := sv.v
     let L := sv.L
-    let rules := ruleNamesOf v
     let taken := (e.left.filter (·.1 == v.name)).map (·.2)
     let gs := taken.filterMap fun | .behavior g => some g | _ => none
     let bs := taken.filterMap fun | .fault g => some g | _ => none
@@ -285,8 +284,8 @@ def searchStage (cm : CheckedModel) (name dir : String) (opts : Options) (deadli
         anyDead.resolve r)
     for g in gs do
       let (j, r) ← Job.of do
-        return (← searchDepths solver cache sv g.text ds (reachCube L c.T c.P v sv.senv rules g) (fun _ => false)
-          (reachTrace c.T v rules g (c.checked v sv.mem))).map .reach
+        return (← searchDepths solver cache sv g.text ds (reachCube L c.T c.P v sv.senv g) (fun _ => false)
+          (reachTrace c.T v g (c.checked v sv.mem))).map .reach
       searches := searches.push j
       let some file := traceFile v.name (.behavior g) | return ← stop s!"service {v.name}, {g.text}: no file"
       jobs := jobs.push ⟨v.name, .behavior g, file, scope, r⟩
@@ -351,15 +350,11 @@ def searchStage (cm : CheckedModel) (name dir : String) (opts : Options) (deadli
       verdicts := verdicts.push (job.service, job.target, .search .unreached)
       printLine (.search .unreached) (common ++ [rm.field [("bounds", Json.arr job.scope.toArray),
         ("steps", Lean.toJson k)], ("assumes", Json.arr (Step.Assumption.ofRuns.map (Json.str ·.text)).toArray)])
-    | .brk (.found d (.ok (tr, f))) =>
+    | .brk (.found d (tr, f)) =>
       writeTrace dir job.file tr
       verdicts := verdicts.push (job.service, job.target, .search .violated)
       printLine (.search .violated) (common ++ [("file", Json.str job.file), ("steps", Lean.toJson d),
         ("outcome", (Outcome.fault f).json)])
-    | .brk (.found d (.error why)) =>
-      unwriteTrace dir job.file
-      verdicts := verdicts.push (job.service, job.target, .undecided .limit)
-      printLine (.undecided .limit) (common ++ [("limit", Json.str s!"the run of {d} steps found {why}")])
     -- `breakCert_sound`: no run of at most `k` inputs, within the bounds, whose steps before
     -- the last fault nowhere, breaks the target at its last step.
     | .brk (.noModel k) =>

@@ -53,6 +53,10 @@ inductive Illegal where
   or of a command's or query's accepts. A fault, a refusal and a target name a rule by its owner and its name, so
   each name must pick one rule. -/
   | ruleName
+  /-- A rule's name is no string literal: `#(name, holds)` with a name the code computes. A fault, a refusal, a
+  target and a trace file name a rule by its name, so the name is written once where the rule is, and check, prove and
+  the trace files see every name before the spec runs. -/
+  | computedRuleName
   /-- A field of a custom type is labelled `tag`: on the wire a variant's name sits under the key `tag`, beside its
   fields under their labels, so a field labelled so has no place. -/
   | tagLabel
@@ -82,7 +86,7 @@ namespace Illegal
 
 def all : List Illegal :=
   [wireName, owner, unknownSource, creates, wireType, stateType, bounds, scenario, rejection, machineKey, unknownHandle,
-    handleName, tableKey, response, ruleName, tagLabel, caseName, callers, initialInstances, model]
+    handleName, tableKey, response, ruleName, computedRuleName, tagLabel, caseName, callers, initialInstances, model]
 
 theorem mem_all (k : Illegal) : k ∈ all := by cases k <;> simp [all]
 
@@ -102,6 +106,7 @@ def name : Illegal → String
   | tableKey => "tableKey"
   | response => "response"
   | ruleName => "ruleName"
+  | computedRuleName => "computedRuleName"
   | tagLabel => "tagLabel"
   | caseName => "caseName"
   | callers => "callers"

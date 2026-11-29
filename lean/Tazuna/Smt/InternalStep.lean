@@ -17,7 +17,7 @@ open Tazuna.Ir
 what follows it, and what the events loop leaves after `on_answer`'s events. -/
 structure OwnCommandOut (v : ServiceV) where
   callerOk : Term
-  rules : List (Term × Term)
+  rules : List (String × Term)
   decided : DecideOut v
   answered : EventsOut v
 
@@ -31,7 +31,7 @@ def OwnCommandOut.done {v : ServiceV} (o : OwnCommandOut v) : EventsOut v :=
 events loop leaves after `on_answer`'s events. -/
 structure OwnQueryOut (v : ServiceV) where
   callerOk : Term
-  rules : List (Term × Term)
+  rules : List (String × Term)
   answered : EventsOut v
 
 section

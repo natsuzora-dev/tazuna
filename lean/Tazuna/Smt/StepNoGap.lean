@@ -28,11 +28,26 @@ theorem apply_sound {ps : List Ty} {r : Ty} {f : Code (.fn ps r)} (hf : CodeOk L
 
 theorem got_rules (h : Got L Ty.rules) : Got L (.tuple [.str, Ty.bool]) := (got_list h).1
 
+/-- Reading the rules' literal names refuses only by the limit `dynamicName`. -/
+theorem litRules_sound : (raw : List (Term × Term)) → Sound (fun _ => True) (litRules raw)
+  | [] => trivial
+  | (n, b) :: rs => by
+    unfold litRules
+    refine sound_bind (litRules_sound rs) fun rest _ => ?_
+    split
+    · trivial
+    · split
+      · trivial
+      · rfl
+
 theorem ruleTerms_sound (hL : SortedLayout L) (hr : Got L Ty.rules) (rs : Term) :
     Sound (fun _ => True) (ruleTerms L rs) := by
+  have hs : Sound (fun _ => True) (slotRules L rs) := by
+    unfold slotRules
+    refine sound_bind (collD_sound hL (avail_of_got hr) fun h => ⟨h.2.2, h.2.1⟩) fun _ _ => ?_
+    exact sound_bind (tupleD_sound hL (avail_of_got (got_rules hr))) fun _ _ => trivial
   unfold ruleTerms
-  refine sound_bind (collD_sound hL (avail_of_got hr) fun h => ⟨h.2.2, h.2.1⟩) fun _ _ => ?_
-  exact sound_bind (tupleD_sound hL (avail_of_got (got_rules hr))) fun _ _ => trivial
+  exact sound_bind hs fun raw _ => litRules_sound raw
 
 mutual
 theorem ordT_some (T : List TypeDecl) : (t : Ty) → t.orderable = true → L.Has t → (x y : Term) →

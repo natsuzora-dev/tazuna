@@ -109,7 +109,7 @@ variable (L : Layout) {v : ServiceV}
 /-- The rules a query's `ensures` keeps for an answer, from the entry's input and captured values, with their
 condition; a command's answers keep none. -/
 def ensuresTerms {e : Ty} (sh : PendingShape e) (de k : Nat) (entry : Term)
-    (vc : Code (answerTy sh.output sh.rejection)) : Except Refusal (List (Term × Term) × Term) :=
+    (vc : Code (answerTy sh.output sh.rejection)) : Except Refusal (List (String × Term) × Term) :=
   match sh.ensures with
   | none => pure ([], tt)
   | some ⟨Γ, es⟩ => do
@@ -251,7 +251,7 @@ the `ensures` rules, the events of `on_answer`, what the events loop leaves, and
 without the request. -/
 structure AnswerOut (v : ServiceV) where
   hit : Term
-  rules : List (Term × Term)
+  rules : List (String × Term)
   events : Term
   after : EventsOut v
   finish : FinishOut v

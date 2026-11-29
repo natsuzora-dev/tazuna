@@ -266,26 +266,26 @@ inductive Cover (v : ServiceV) (d : Nat) (Leaf : List Nat → Prop) (Dead : Nat 
 /-- A leaf of the search for a run to the target: the cube has no model, as an unsat answer to its question
 (`cubeAsk`) or a goal false by its shape says, and refuses no input kind; or the code rules out that any kind its last
 step takes shows the target (`mayShow`). -/
-def ReachLeaf (senv : StepEnv L (shapes v)) (rules : RuleNames) (g : GenTarget) (d : Nat) (ps : List Nat) : Prop :=
+def ReachLeaf (senv : StepEnv L (shapes v)) (g : GenTarget) (d : Nat) (ps : List Nat) : Prop :=
   (∃ Bj Bd B S0, unrollBase L T P v senv (List.replicate (d - ps.length) none) = .ok Bj ∧
     unrollBase L T P v senv (List.replicate d none) = .ok Bd ∧ initState L v = some S0 ∧
     extendBase L T P v senv S0 Bj (ps.map some) = .ok B ∧ B.refused = [] ∧
-    (Unsat L (cubeAsk Bj Bd (cubeGoal Bj B (genGoal L T rules g B.steps))) ∨
-      (cubeGoal Bj B (genGoal L T rules g B.steps)).falsy = true)) ∨
+    (Unsat L (cubeAsk Bj Bd (cubeGoal Bj B (genGoal L T g B.steps))) ∨
+      (cubeGoal Bj B (genGoal L T g B.steps)).falsy = true)) ∨
   ∃ Bj B S0, unrollBase L T P v senv (List.replicate (d - ps.length) none) = .ok Bj ∧ initState L v = some S0 ∧
     extendBase L T P v senv S0 Bj (ps.map some) = .ok B ∧ B.refused = [] ∧
     ∀ st, B.steps.getLast? = some st → ∀ k ∈ st.kinds, mayShow P T g k.1 = false
 
 /-- A dead pick of the search for a run to the target: prove's dead-target question (`showsAsk`) of every kind of the
 pick is unsat. -/
-def ReachDead (senv : StepEnv L (shapes v)) (rules : RuleNames) (g : GenTarget) (k : Nat) : Prop :=
+def ReachDead (senv : StepEnv L (shapes v)) (g : GenTarget) (k : Nat) : Prop :=
   g.byQuery v = false ∧ v.Equivariant ∧ Step.invariants (Step.State.init v) = [] ∧ initFits L v = true ∧
     ∀ inp ∈ stepInputs v (shapes v) senv.nT (stateWidth v), ∃ a, stepAsk L T P v senv inp = .ok a ∧
-      (inp.pick = k → ∀ q, showsAsk L T rules g P a inp = some q → Unsat L q)
+      (inp.pick = k → ∀ q, showsAsk L T g P a inp = some q → Unsat L q)
 
 /-- What search shows of a depth for a run to the target. -/
-abbrev CubesCover (senv : StepEnv L (shapes v)) (rules : RuleNames) (g : GenTarget) (d : Nat) : List Nat → Prop :=
-  Cover v d (ReachLeaf (T := T) (P := P) senv rules g d) (ReachDead (T := T) (P := P) senv rules g)
+abbrev CubesCover (senv : StepEnv L (shapes v)) (g : GenTarget) (d : Nat) : List Nat → Prop :=
+  Cover v d (ReachLeaf (T := T) (P := P) senv g d) (ReachDead (T := T) (P := P) senv g)
 
 theorem picksFit_none : (ys : List (Input v)) → PicksFit (List.replicate ys.length none) ys
   | [] => trivial
@@ -310,15 +310,15 @@ the initial state of `d` inputs that fit the slots and are valid, whose steps st
 nowhere, answers at its last step in a class the target aims at. search's "unreached within k steps" is this at
 every depth up to k (`noModel_upto`). -/
 theorem noModel_cubes (chk : Checked P E T v) (senv : StepEnv L (shapes v)) (hL : SortedLayout L)
-    {rules : RuleNames} {g : GenTarget} {d : Nat} (hc : CubesCover (T := T) (P := P) senv rules g d [])
+    {g : GenTarget} {d : Nat} (hc : CubesCover (T := T) (P := P) senv g d [])
     {ys : List (Input v)} {x : Input v} (hlen : ys.length + 1 = d)
     (hin : RunIn L T P v chk.callerData (Step.State.init v) (ys ++ [x]))
     (has : ∀ a ∈ Step.Assumption.ofRuns, a.Holds T (Step.State.init v) (ys ++ [x])) :
-    ¬ Hits T v rules g x (step T v (run T v (Step.State.init v) ys).1 x) := by
+    ¬ Hits T v g x (step T v (run T v (Step.State.init v) ys).1 x) := by
   have hxl : (ys ++ [x]).length = d := by simp [hlen]
-  suffices h : ∀ ps, CubesCover (T := T) (P := P) senv rules g d ps →
+  suffices h : ∀ ps, CubesCover (T := T) (P := P) senv g d ps →
       ((ys ++ [x]).drop (d - ps.length)).map (·.pick) = ps →
-      ¬ Hits T v rules g x (step T v (run T v (Step.State.init v) ys).1 x) from
+      ¬ Hits T v g x (step T v (run T v (Step.State.init v) ys).1 x) from
     h [] hc (by simp; omega)
   intro ps hcov
   induction hcov with
@@ -342,7 +342,7 @@ theorem noModel_cubes (chk : Checked P E T v) (senv : StepEnv L (shapes v)) (hL 
       obtain ⟨_, -, hB⟩ := bind_ok.1 hB
       cases pure_ok.1 hB
       simp
-    have hall : ¬ ∀ a ∈ Bj.asserts ++ [cubeGoal Bj B (genGoal L T rules g B.steps)], Holds M a := by
+    have hall : ¬ ∀ a ∈ Bj.asserts ++ [cubeGoal Bj B (genGoal L T g B.steps)], Holds M a := by
       rcases hno with hun | hf
       · intro hh
         obtain ⟨a, ha, hna⟩ := hun.noModel_at (tys := B.tys) (by simp [cubeAsk, cubePrefix, htys])
@@ -351,7 +351,7 @@ theorem noModel_cubes (chk : Checked P E T v) (senv : StepEnv L (shapes v)) (hL 
       · intro hh
         exact Term.not_holds_of_falsy _ hf (hh _ (by simp))
     refine Classical.byContradiction fun hne => hall fun a ha => ?_
-    have hA : ∀ a ∈ (B.withGoal (genGoal L T rules g B.steps)).ask.script.asserts, Holds M a :=
+    have hA : ∀ a ∈ (B.withGoal (genGoal L T g B.steps)).ask.script.asserts, Holds M a :=
       fun a ha => Classical.byContradiction fun hna => hne ⟨a, ha, hna⟩
     rw [UnrollBase.holds_withGoal] at hA
     simp only [List.mem_append, List.mem_cons, List.not_mem_nil, or_false] at ha
@@ -420,12 +420,12 @@ model, no run from the initial state of at most `k` inputs within the slots, on 
 the target's class at any step. A step of such a run is the last of a run of its prefix's length, on which the
 assumptions still hold, so `noModel_cubes` at that depth rules it out. -/
 theorem noModel_upto (chk : Checked P E T v) (senv : StepEnv L (shapes v)) (hL : SortedLayout L)
-    {rules : RuleNames} {g : GenTarget} {k : Nat}
-    (hc : ∀ d, 1 ≤ d → d ≤ k → CubesCover (T := T) (P := P) senv rules g d [])
+    {g : GenTarget} {k : Nat}
+    (hc : ∀ d, 1 ≤ d → d ≤ k → CubesCover (T := T) (P := P) senv g d [])
     {xs : List (Input v)} (hlen : xs.length ≤ k) (hin : RunIn L T P v chk.callerData (Step.State.init v) xs)
     (has : ∀ a ∈ Step.Assumption.ofRuns, a.Holds T (Step.State.init v) xs)
     {ys zs : List (Input v)} {x : Input v} (he : xs = ys ++ x :: zs) :
-    ¬ Hits T v rules g x (step T v (run T v (Step.State.init v) ys).1 x) := by
+    ¬ Hits T v g x (step T v (run T v (Step.State.init v) ys).1 x) := by
   subst he
   have e : ys ++ x :: zs = (ys ++ [x]) ++ zs := by simp
   rw [e] at hin has hlen

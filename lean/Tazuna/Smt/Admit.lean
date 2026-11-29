@@ -11,6 +11,146 @@ variable {T : List Ir.TypeDecl}
 
 open Tazuna.Ir
 
+/-- A term with the value of field `j` of constructor `k` of datatype `d` of `a` in every model, found within `fuel`
+steps. -/
+def Term.fieldF : Nat → (d k j : Nat) → Term → Option Term
+  | 0, _, _, _, _ => none
+  | f + 1, d, k, j, a => match a with
+    | .ctor d' k' args => if d' = d ∧ k' = k then args[j]? else none
+    | .shared _ b => Term.fieldF f d k j b
+    | .sel d2 k2 j2 b => (Term.fieldF f d2 k2 j2 b).bind (Term.fieldF f d k j)
+    | _ => none
+
+/-- The value a term has in every model, found within `fuel` steps: literals, constructors of such terms, a
+selector on a constructor term (its argument, whatever the others are), branches and connectives one argument
+decides. -/
+def Term.constF : Nat → Term → Option Val
+  | 0, _ => none
+  | f + 1, t => match t with
+    | .int n => some (.int n)
+    | .str s => some (.str s)
+    | .bool b => some (.bool b)
+    | .not a => (a.constF f).map fun w => .bool !w.toBool
+    | .and a b => match a.constF f, b.constF f with
+      | some x, some y => some (.bool (x.toBool && y.toBool))
+      | some x, none => if x.toBool then none else some (.bool false)
+      | none, some y => if y.toBool then none else some (.bool false)
+      | none, none => none
+    | .or a b => match a.constF f, b.constF f with
+      | some x, some y => some (.bool (x.toBool || y.toBool))
+      | some x, none => if x.toBool then some (.bool true) else none
+      | none, some y => if y.toBool then some (.bool true) else none
+      | none, none => none
+    | .ite c a b => (c.constF f).bind fun w => if w.toBool then a.constF f else b.constF f
+    | .ctor d k args => (args.mapM (Term.constF f)).map (.ctor d k)
+    | .sel d k j a => (Term.fieldF f d k j a).bind (Term.constF f)
+    | .shared _ a => a.constF f
+    | _ => none
+
+/-- `Term.constF` with fuel for any term `prove` reads a name from. -/
+def Term.const? (t : Term) : Option Val := t.constF 256
+
+theorem Term.denotes_getElem (M : Model) : (ts : List Term) → {j : Nat} → {x : Term} → ts[j]? = some x →
+    (Term.denotes M ts)[j]? = some (x.denote M)
+  | [], _, _, h => by simp at h
+  | t :: ts, 0, _, h => by simp only [List.getElem?_cons_zero, Option.some.injEq] at h; subst h; rfl
+  | _ :: ts, j + 1, _, h => by
+    simp only [List.getElem?_cons_succ] at h
+    simpa [Term.denotes] using Term.denotes_getElem M ts h
+
+theorem Term.fieldF_denote (M : Model) : (f d k j : Nat) → (a : Term) → {x : Term} → Term.fieldF f d k j a = some x →
+    (Term.sel d k j a).denote M = x.denote M
+  | 0, _, _, _, _, _, h => by simp [Term.fieldF] at h
+  | f + 1, d, k, j, a, x, h => by
+    cases a with
+    | ctor d' k' args =>
+      simp only [Term.fieldF] at h
+      split at h
+      · rename_i hdk
+        obtain ⟨rfl, rfl⟩ := hdk
+        simp [Term.denote, Term.denotes_getElem M args h]
+      · cases h
+    | shared hh b =>
+      simp only [Term.fieldF] at h
+      simpa [Term.denote] using Term.fieldF_denote M f d k j b h
+    | sel d2 k2 j2 b =>
+      simp only [Term.fieldF] at h
+      obtain ⟨y, hy, h⟩ := Option.bind_eq_some_iff.1 h
+      have e1 := Term.fieldF_denote M f d2 k2 j2 b hy
+      have e2 := Term.fieldF_denote M f d k j y h
+      simp only [Term.denote] at e1 e2 ⊢
+      rw [e1, e2]
+    | _ => simp [Term.fieldF] at h
+
+theorem Term.constF_denote (M : Model) : (f : Nat) → (t : Term) → {w : Val} → t.constF f = some w → t.denote M = w
+  | 0, _, _, h => by simp [Term.constF] at h
+  | f + 1, t, w, h => by
+    have ih := Term.constF_denote M f
+    cases t with
+    | int _ | str _ | bool _ => simp only [Term.constF, Option.some.injEq] at h; subst h; rfl
+    | not a =>
+      simp only [Term.constF] at h
+      obtain ⟨x, hx, rfl⟩ := Option.map_eq_some_iff.1 h
+      simp [Term.denote, ih a hx]
+    | and a b =>
+      simp only [Term.constF] at h
+      split at h
+      · rename_i x y hx hy
+        cases h; simp [Term.denote, ih a hx, ih b hy]
+      · rename_i x hx _
+        split at h
+        · cases h
+        · cases h; simp_all [Term.denote, ih a hx]
+      · rename_i y _ hy
+        split at h
+        · cases h
+        · cases h; simp_all [Term.denote, ih b hy]
+      · cases h
+    | or a b =>
+      simp only [Term.constF] at h
+      split at h
+      · rename_i x y hx hy
+        cases h; simp [Term.denote, ih a hx, ih b hy]
+      · rename_i x hx _
+        split at h
+        · cases h; simp_all [Term.denote, ih a hx]
+        · cases h
+      · rename_i y _ hy
+        split at h
+        · cases h; simp_all [Term.denote, ih b hy]
+        · cases h
+      · cases h
+    | ite c a b =>
+      simp only [Term.constF] at h
+      obtain ⟨x, hx, h⟩ := Option.bind_eq_some_iff.1 h
+      simp only [Term.denote, ih c hx]
+      split at h
+      · simp_all [ih a h]
+      · simp_all [ih b h]
+    | ctor d k args =>
+      simp only [Term.constF] at h
+      obtain ⟨ws, hws, rfl⟩ := Option.map_eq_some_iff.1 h
+      clear h
+      have : Term.denotes M args = ws := by
+        induction args generalizing ws with
+        | nil => simp only [List.mapM_nil, Option.pure_def, Option.some.injEq] at hws; subst hws; rfl
+        | cons a as iha =>
+          simp only [List.mapM_cons, Option.pure_def, Option.bind_eq_bind] at hws
+          obtain ⟨y, hy, hws⟩ := Option.bind_eq_some_iff.1 hws
+          obtain ⟨ys, hys, hws⟩ := Option.bind_eq_some_iff.1 hws
+          cases hws
+          simp [Term.denotes, ih a hy, iha _ hys]
+      simp [Term.denote, this]
+    | sel d k j a =>
+      simp only [Term.constF] at h
+      obtain ⟨x, hx, h⟩ := Option.bind_eq_some_iff.1 h
+      rw [Term.fieldF_denote M f d k j a hx, ih x h]
+    | shared _ a => simp only [Term.constF] at h; simp [Term.denote, ih a h]
+    | _ => simp [Term.constF] at h
+
+theorem Term.const?_denote (M : Model) (t : Term) {w : Val} (h : t.const? = some w) : t.denote M = w :=
+  Term.constF_denote M 256 t h
+
 section
 variable (L : Layout)
 
@@ -20,17 +160,33 @@ def callerTerms {c : Ty} (hc : c.isData = true) (callers : List c.den0) : Option
 
 /-- The terms of the rules' names and of whether each holds, one per slot of the rules' list: a free slot's rule
 holds, so it is never broken. -/
-def ruleTerms (rs : Term) : Except Refusal (List (Term × Term)) := do
+def slotRules (rs : Term) : Except Refusal (List (Term × Term)) := do
   let (dl, n, dt) ← collD L Ty.rules [.tuple [.str, Ty.bool]]
   let d ← tupleD L [.str, Ty.bool]
   pure ((slotsOf dl dt n 1 rs).map fun sl =>
     (.sel d 0 0 sl.2[0], .or (.not sl.1) (.sel d 0 1 sl.2[0])))
 
+/-- The rules' literal names with their holds terms: a rule whose holds term is true in every model is never broken,
+so it is left out; any other rule's name term has a string in every model, the literal check lets a rule be named by,
+and a name term without one is refused, as a handle's name is (`dynamicName`). -/
+def litRules : List (Term × Term) → Except Refusal (List (String × Term))
+  | [] => .ok []
+  | (n, b) :: rs => do
+    let rest ← litRules rs
+    if b.const?.map Val.toBool = some true then pure rest
+    else match n.const? with
+      | some (.str s) => pure ((s, b) :: rest)
+      | _ => throw (.limit .dynamicName)
+
+/-- Each rule's literal name and whether it holds, one per rule of the list that may be broken. -/
+def ruleTerms (rs : Term) : Except Refusal (List (String × Term)) := do
+  litRules (← slotRules L rs)
+
 /-- The terms of a request's admission, which commands and queries share: whether the origin is listed and the
 `accepts` rules. -/
 structure AdmitOut where
   callerOk : Term
-  rules : List (Term × Term)
+  rules : List (String × Term)
 
 /-- A request's admission terms and `accepts`' condition, from its code, the constants of the listed callers, and the
 terms of the caller and the input. -/
@@ -62,14 +218,38 @@ def encodeQueryCtx {r i c : Ty} (records now caller input : Term) : Except Refus
 
 end
 
-/-- The names of the rules that do not hold in the model. -/
-def brokenIn (M : Model) (rules : List (Term × Term)) : List String :=
+/-- The names of the rules that do not hold in the model, as their name terms give them. -/
+def termsBroken (M : Model) (rules : List (Term × Term)) : List String :=
   rules.filterMap fun (n, b) => if (b.denote M).toBool then none else some (n.denote M).toStr
+
+/-- The names of the rules that do not hold in the model. -/
+def brokenIn (M : Model) (rules : List (String × Term)) : List String :=
+  rules.filterMap fun (n, b) => if (b.denote M).toBool then none else some n
+
+/-- Leaving out the rules that always hold and reading the names' literals keeps the broken names. -/
+theorem litRules_broken (M : Model) : (raw : List (Term × Term)) → {rules : List (String × Term)} →
+    litRules raw = .ok rules → brokenIn M rules = termsBroken M raw
+  | [], _, h => by cases h; rfl
+  | (n, b) :: rs, rules, h => by
+    obtain ⟨rest, hr, h⟩ := bind_ok.1 h
+    have ih := litRules_broken M rs hr
+    split at h
+    · rename_i ht
+      cases pure_ok.1 h
+      obtain ⟨w, hw, hwt⟩ := Option.map_eq_some_iff.1 ht
+      simp only [termsBroken, List.filterMap_cons, Term.const?_denote M _ hw, hwt, ite_true] at ih ⊢
+      exact ih
+    · split at h
+      · rename_i s hs
+        cases pure_ok.1 h
+        simp only [brokenIn, termsBroken, List.filterMap_cons, Term.const?_denote M _ hs, Val.toStr] at ih ⊢
+        rw [ih]
+      · cases h
 
 section
 variable {M : Model} {L : Layout}
 
-theorem brokenIn_nil (rules : List (Term × Term)) :
+theorem brokenIn_nil (rules : List (String × Term)) :
     brokenIn M rules = [] ↔ (rules.map (·.2)).all (fun t => (t.denote M).toBool) = true := by
   induction rules with
   | nil => simp [brokenIn]
@@ -79,7 +259,7 @@ theorem brokenIn_nil (rules : List (Term × Term)) :
     split <;> simp_all
 
 /-- The rules' conjunction holds exactly when none is broken. -/
-theorem allT_rules (rules : List (Term × Term)) :
+theorem allT_rules (rules : List (String × Term)) :
     (allT (rules.map (·.2))).denote M = .bool (brokenIn M rules).isEmpty := by
   rw [allT_denote]
   congr 1
@@ -90,7 +270,7 @@ theorem allT_rules (rules : List (Term × Term)) :
       rw [(brokenIn_nil rules).2 h'] at h; cases h
     simpa using this
 
-theorem toBool_allT_rules (rules : List (Term × Term)) :
+theorem toBool_allT_rules (rules : List (String × Term)) :
     ((allT (rules.map (·.2))).denote M).toBool = decide (brokenIn M rules = []) := by
   rw [allT_rules]; cases brokenIn M rules <;> rfl
 
@@ -123,7 +303,7 @@ theorem callers_any {c : Ty} (hc : c.isData = true) {caller : c.den0} {cc : Code
 theorem rules_broken_map {d m : Nat} (hdm : L.find? (.tuple [.str, Ty.bool]) = some (d, m)) :
     (S : List (Slot 1)) → (sv : List (Bool × List Val)) → SlotsDen M S sv →
     (xs : Ty.rules.den0) → Holds2 (EBag L (.tuple [.str, Ty.bool])) (xs.map (Ty.up (.tuple [.str, Ty.bool]) rfl)) sv →
-    brokenIn M (S.map fun sl => (.sel d 0 0 sl.2[0], .or (.not sl.1) (.sel d 0 1 sl.2[0]))) =
+    termsBroken M (S.map fun sl => (.sel d 0 0 sl.2[0], .or (.not sl.1) (.sel d 0 1 sl.2[0]))) =
       Step.broken xs
   | [], [], _, xs, hx => by
     cases xs with
@@ -134,7 +314,7 @@ theorem rules_broken_map {d m : Nat} (hdm : L.find? (.tuple [.str, Ty.bool]) = s
     cases b with
     | false =>
       have ih := rules_broken_map hdm S sv hS xs (by simpa [Holds2, occupied] using hx)
-      simp only [brokenIn, List.map_cons, List.filterMap_cons] at ih ⊢
+      simp only [termsBroken, List.map_cons, List.filterMap_cons] at ih ⊢
       rw [← ih]
       simp [Term.denote, hf, Val.toBool]
     | true =>
@@ -148,8 +328,8 @@ theorem rules_broken_map {d m : Nat} (hdm : L.find? (.tuple [.str, Ty.bool]) = s
         obtain ⟨vn, vs, rfl, hn, vb, vs', rfl, hb, rfl⟩ := hrel
         simp only [RelV] at hn
         obtain ⟨_, hb⟩ := hb
-        simp only [brokenIn, Step.broken] at ih
-        simp only [brokenIn, Step.broken, List.map_cons, List.filterMap_cons]
+        simp only [termsBroken, Step.broken] at ih
+        simp only [termsBroken, Step.broken, List.map_cons, List.filterMap_cons]
         rw [ih]
         simp only [SlotItems.getElem_mk, List.getElem_cons_zero, Term.denote, hf, hy0, hv, hn, hb, and_self, ite_true, List.getElem?_cons_zero,
           List.getElem?_cons_succ, Option.getD_some, Val.toBool, Val.toStr, Bool.not_true, Bool.false_or]
@@ -160,10 +340,12 @@ theorem rules_broken_map {d m : Nat} (hdm : L.find? (.tuple [.str, Ty.bool]) = s
   | [], _ :: _, h, _, _ | _ :: _, [], h, _, _ => h.elim
 
 /-- The rules' terms: each name and holds term denotes the rule's name and whether it holds. -/
-theorem rules_broken {rs : Term} {rules : List (Term × Term)} (hr : ruleTerms L rs = .ok rules)
+theorem rules_broken {rs : Term} {rules : List (String × Term)} (hr : ruleTerms L rs = .ok rules)
     (xs : Ty.rules.den0) (hx : Smt.Rel M L Ty.rules (Ty.up Ty.rules rfl xs) rs) :
     brokenIn M rules = Step.broken xs := by
-  obtain ⟨⟨dl, n, dt⟩, hc, hr⟩ := bind_ok.1 hr
+  obtain ⟨raw, hraw, hr⟩ := bind_ok.1 hr
+  rw [litRules_broken M raw hr]
+  obtain ⟨⟨dl, n, dt⟩, hc, hr⟩ := bind_ok.1 hraw
   obtain ⟨d, hd, hr⟩ := bind_ok.1 hr
   cases pure_ok.1 hr
   obtain ⟨m, hdm⟩ := tupleD_ok hd

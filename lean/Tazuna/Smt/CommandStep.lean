@@ -13,7 +13,7 @@ open Tazuna.Ir
 follows it, and the step's end. -/
 structure CommandOut (v : ServiceV) where
   callerOk : Term
-  rules : List (Term × Term)
+  rules : List (String × Term)
   decided : DecideOut v
   finish : FinishOut v
 

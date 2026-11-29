@@ -16,7 +16,7 @@ term, and the name and holds terms of the instance's invariants. -/
 structure InstCheck where
   occupied : Term
   key : Term
-  rules : List (Term × Term)
+  rules : List (String × Term)
 
 /-- One slot of a machine's instance table: whether it holds an instance, the instance's key and its entry. -/
 structure InstSlot where

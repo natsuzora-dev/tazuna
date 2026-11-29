@@ -306,23 +306,18 @@ theorem foundTrace_reads {P : List AnySite} {E : List AnyEffectSite} {T : List T
   · cases h
 
 def _root_.Tazuna.Ir.FaultTarget.text : FaultTarget → String
-  | .invariant none r => "invariant " ++ ruleText r
-  | .invariant (some m) r => m ++ " invariant " ++ ruleText r
-  | .ensures c r => c ++ " ensures " ++ ruleText r
+  | .invariant none r => "invariant " ++ r
+  | .invariant (some m) r => m ++ " invariant " ++ r
+  | .ensures c r => c ++ " ensures " ++ r
   | .cascade => "cascade bound"
   | .effect c => "effect " ++ c ++ " accepted"
-where
-  ruleText : Option String → String
-    | some r => r
-    | none => "(a computed name)"
 
 def _root_.Tazuna.Ir.GenTarget.text : GenTarget → String
   | .accepted c => c ++ " accepted"
   | .rejected c (some k) => c ++ " rejected " ++ k
   | .rejected c none => c ++ " rejected"
   | .invalidCaller q => q ++ " invalid (not in callers)"
-  | .invalid q (some r) => q ++ " invalid " ++ r
-  | .invalid q none => q ++ " invalid (a computed name)"
+  | .invalid q r => q ++ " invalid " ++ r
   | .answered q => q ++ " answered"
   | .event (some k) => "event " ++ k
   | .event none => "event"
@@ -338,19 +333,14 @@ def OwnName.text (o : OwnName) : String :=
   | some (g, none) => s!"own {word} {o.name} answered in {g}"
   | some (g, some d) => s!"own {word} {o.name} answered in {g}~{d}"
 
-/-- A rule's name as a target's field: its literal, or null for every name the spec computes. -/
-def ruleJson : Option String → Json
-  | some r => .str r
-  | none => .null
-
 /-- A variant as a field, where the kind or class names one. -/
 def variantField : Option String → List (String × Json)
   | some k => [("variant", .str k)]
   | none => []
 
 def _root_.Tazuna.Ir.FaultTarget.json : FaultTarget → Json
-  | .invariant m r => .mkObj ([("tag", .str "invariant")] ++ (m.map (("machine", Json.str ·))).toList ++ [("rule", ruleJson r)])
-  | .ensures c r => .mkObj [("tag", .str "ensures"), ("command", .str c), ("rule", ruleJson r)]
+  | .invariant m r => .mkObj ([("tag", .str "invariant")] ++ (m.map (("machine", Json.str ·))).toList ++ [("rule", .str r)])
+  | .ensures c r => .mkObj [("tag", .str "ensures"), ("command", .str c), ("rule", .str r)]
   | .cascade => .mkObj [("tag", .str "cascade")]
   | .effect c => .mkObj [("tag", .str "effect"), ("request", .str c)]
 
@@ -358,7 +348,7 @@ def _root_.Tazuna.Ir.GenTarget.json : GenTarget → Json
   | .accepted c => .mkObj [("tag", .str "accepted"), ("command", .str c)]
   | .rejected c k => .mkObj ([("tag", .str "rejected"), ("command", .str c)] ++ variantField k)
   | .invalidCaller q => .mkObj [("tag", .str "invalid"), ("request", .str q), ("cause", .str "callers")]
-  | .invalid q r => .mkObj [("tag", .str "invalid"), ("request", .str q), ("cause", .str "rules"), ("rule", ruleJson r)]
+  | .invalid q r => .mkObj [("tag", .str "invalid"), ("request", .str q), ("cause", .str "rules"), ("rule", .str r)]
   | .answered q => .mkObj [("tag", .str "answered"), ("query", .str q)]
   | .event k => .mkObj ([("tag", .str "event")] ++ variantField k)
   | .request x n => .mkObj [("tag", .str "request"), ("external", .str x), ("name", .str n)]
@@ -397,7 +387,7 @@ def Target.text : Target → String
   | .pair a b => a.text ++ " then " ++ b.text
 
 section
-variable (T : List TypeDecl) (v : ServiceV) (rules : RuleNames) (g : GenTarget)
+variable (T : List TypeDecl) (v : ServiceV) (g : GenTarget)
 
 /-- Whether the last step of the run on `xs` from the initial state shows a class the target aims at, by running the
 run in Lean. A written trace rests on this replay (`reach_trace`), not on the solver's model: `modelOf` reads
@@ -405,7 +395,7 @@ run in Lean. A written trace rests on this replay (`reach_trace`), not on the so
 where z3 picks its own values. -/
 def lastHits (xs : List (Input v)) : Bool :=
   match xs.getLast? with
-  | some x => (classes T v x (step T v (run T v (State.init v) xs.dropLast).1 x)).any (g.covers rules)
+  | some x => (classes T v x (step T v (run T v (State.init v) xs.dropLast).1 x)).any g.covers
   | none => false
 
 /-- The trace explore and search write for a run that reaches the target: the run's trace (`foundTrace`, which reads as
@@ -413,15 +403,15 @@ the spec) where its last step shows the target. -/
 def reachTrace {P : List AnySite} {E : List AnyEffectSite} (chk : Checked P E T v) (xs : List (Input v)) :
     Except String TraceFile := do
   let tr ← foundTrace chk xs
-  if lastHits T v rules g xs then .ok tr else .error "misses the target"
+  if lastHits T v g xs then .ok tr else .error "misses the target"
 
 /-- T6: a written trace reaches its target. Its lines read as the spec from the initial state, so verify replays them
 as passed unless it runs out of tries (`replay_iff`), and the last step of its run from the initial state shows a
 class the target aims at. -/
 theorem reach_trace {P : List AnySite} {E : List AnyEffectSite} {chk : Checked P E T v} (hv : v.Equivariant)
-    {xs : List (Input v)} {tr : TraceFile} (h : reachTrace T v rules g chk xs = .ok tr) :
+    {xs : List (Input v)} {tr : TraceFile} (h : reachTrace T v g chk xs = .ok tr) :
     Reads T v (State.init v) {} tr.numbered ∧
-      ∃ ys x, xs = ys ++ [x] ∧ Hits T v rules g x (step T v (run T v (State.init v) ys).1 x) := by
+      ∃ ys x, xs = ys ++ [x] ∧ Hits T v g x (step T v (run T v (State.init v) ys).1 x) := by
   simp only [reachTrace, bind, Except.bind] at h
   split at h
   · cases h
@@ -448,10 +438,8 @@ variable (T : List TypeDecl) (v : ServiceV) (g : FaultTarget)
 
 /-- The trace explore and search write for a run that breaks the target, with the fault: the run on `xs` from the initial state,
 run in Lean, faults nowhere before its last step and faults there by a fault the target covers, and verify replays its
-trace (the run's lines up to the last step's in line) to a fault the target covers at its last line. A fault the target
-does not cover is the inner error: a rule whose name the run computes meets the target's (`Target.meets`) but is
-another. Anything else is an engine bug. -/
-def breakTrace (xs : List (Input v)) : Except String (Except String (TraceFile × Fault)) :=
+trace (the run's lines up to the last step's in line) to a fault the target covers at its last line; else why not. -/
+def breakTrace (xs : List (Input v)) : Except String (TraceFile × Fault) :=
   match xs.getLast? with
   | none => .error "is empty"
   | some x =>
@@ -464,11 +452,11 @@ def breakTrace (xs : List (Input v)) : Except String (Except String (TraceFile �
             let tr : TraceFile := ⟨v.name, lines⟩
             match replay T v tr.numbered with
             | .fault n f' =>
-              if n == lines.length + 1 && g.covers f' then .ok (.ok (tr, f))
+              if n == lines.length + 1 && g.covers f' then .ok (tr, f)
               else .error s!"replays to a fault at line {n}, not to the target's at its last"
             | _ => .error "does not replay to its fault"
           | _ => .error "writes no trace that ends at its fault"
-        else .ok (.error s!"faults by {(Outcome.fault f).summary}, which the target does not name")
+        else .error s!"faults by {(Outcome.fault f).summary}, which the target does not name"
       | _ => .error "does not fault at its last step"
     else .error "faults before its last step"
 
@@ -476,7 +464,7 @@ def breakTrace (xs : List (Input v)) : Except String (Except String (TraceFile �
 before its last step and faults there by a fault the target covers, and verify replays the written trace to such a
 fault at its last line. -/
 theorem break_trace {xs : List (Input v)} {tr : TraceFile} {f : Fault}
-    (h : breakTrace T v g xs = .ok (.ok (tr, f))) :
+    (h : breakTrace T v g xs = .ok (tr, f)) :
     ∃ ys x, xs = ys ++ [x] ∧ TakenRun T (State.init v) ys ∧
       (step T v (run T v (State.init v) ys).1 x).outcome = .fault f ∧ g.covers f = true ∧
       ∃ f', replay T v tr.numbered = .fault (tr.lines.length + 1) f' ∧ g.covers f' = true := by

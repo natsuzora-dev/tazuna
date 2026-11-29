@@ -3,8 +3,7 @@ import Tazuna.Semantics.GenTarget
 
 /-! search's goal on an unrolled run: the last step shows a class of out line the target aims at (`genGoal`). An
 answer's class is read off the step's terms: a command's admission, `decide` and `ensures`, a query's admission, and
-the names of the rules a request breaks. A rule's name term is compared as SMT-LIB strings compare (`nameIsT`), which
-holds of every value exactly when its string is the name, so the goal misses no run. An event's class is read off the
+the rules a request breaks, by their literal names. An event's class is read off the
 event slots of the step's end and a request's off its news slots (`Finished` relates them to the events applied and
 the requests written), where the step reaches its end. With
 `runs_covered` this gives T6b (`generate_unreached`): steps with no model have no run of that many valid inputs,
@@ -14,22 +13,8 @@ namespace Tazuna.Smt
 
 open Tazuna.Ir
 
-/-- The string `n` denotes is `r`: `str.++` with the empty string is `n` itself as a string. -/
-def nameIsT (n : Term) (r : String) : Term := .eq (.cat n (.str "")) (.str r)
-
-theorem holds_nameIsT {M : Model} (n : Term) (r : String) : Holds M (nameIsT n r) ↔ (n.denote M).toStr = r := by
-  simp only [nameIsT, Holds, Term.denote, Val.toBool]
-  cases Term.denote M n <;> simp [Val.toStr, BEq.beq, Val.beq]
-
-/-- Some rule is broken whose name term meets `want`. -/
-def brokenAnyT (rules : List (Term × Term)) (want : Term → Term) : Term :=
-  anyT (rules.map fun r => andT (.not r.2) (want r.1))
-
-/-- An Invalid answer naming the broken `accepts` rule `r` (none: a rule whose name is none of the literals `lits`) of
-an admitted origin. -/
-def invalidT (lits : List String) (callerOk : Term) (rules : List (Term × Term)) : Option String → Term
-  | some r => andT callerOk (brokenAnyT rules (nameIsT · r))
-  | none => andT callerOk (brokenAnyT rules fun n => allT (lits.map fun l => .not (nameIsT n l)))
+/-- An Invalid answer naming the broken `accepts` rule `r` of an admitted origin. -/
+def invalidT (callerOk : Term) (rules : List (String × Term)) (r : String) : Term := andT callerOk (brokenT r rules)
 
 /-- The value `x` of the type `t` is built with the constructor named `V` (none for a type with no constructors). -/
 def variantT (L : Layout) (T : List TypeDecl) (t : Ty) (V : Option String) (x : Term) : Term :=
@@ -89,7 +74,7 @@ def requestHitT (L : Layout) (v : ServiceV) (news : List PendingSlot) (e n : Str
   anyT ((news.map PendingSlot.slot).map fun sl => andT sl.1 (shapeIsT L v e n sl.2[1]))
 
 section
-variable (L : Layout) (T : List TypeDecl) {v : ServiceV} (rules : RuleNames) (g : GenTarget)
+variable (L : Layout) (T : List TypeDecl) {v : ServiceV} (g : GenTarget)
 
 /-- Where a step of the kind answers in a class the target aims at, by the kind's terms: a command's or query's answer;
 other kinds give no answer line. -/
@@ -103,14 +88,14 @@ def answerHitT {shs : List (PendingShape v.event)} {n : Nat} : SymInput v shs n 
       if c == x.name then andT admitted (andT (.not o.decided.ok) (variantT L T x.rejection V o.decided.rejection))
       else ff
     | .invalidCaller c => if c == x.name then .not o.callerOk else ff
-    | .invalid c r => if c == x.name then invalidT (rules.literals c) o.callerOk o.rules r else ff
+    | .invalid c r => if c == x.name then invalidT o.callerOk o.rules r else ff
     | _ => ff
   | .query i _ _, .query o =>
     let q := v.queries.get i
     match g with
     | .answered c => if c == q.name then andT o.callerOk (allT (o.rules.map (·.2))) else ff
     | .invalidCaller c => if c == q.name then .not o.callerOk else ff
-    | .invalid c r => if c == q.name then invalidT (rules.literals c) o.callerOk o.rules r else ff
+    | .invalid c r => if c == q.name then invalidT o.callerOk o.rules r else ff
     | _ => ff
   | _, _ => ff
 
@@ -127,12 +112,12 @@ def kindHitT {n : Nat} (inp : SymInput v (shapes v) n) (out : StepOut v) : Term 
   match g with
   | .event V => endHitT out fun fo => eventsHitT L T v fo.events V
   | .request e n => endHitT out fun fo => requestHitT L v fo.news e n
-  | _ => answerHitT L T rules g inp out
+  | _ => answerHitT L T g inp out
 
 /-- search's goal: the kind the last step takes answers in a class the target aims at. -/
 def genGoal {n : Nat} (sts : List (UnrollStep v n)) : Term :=
   match sts.getLast? with
-  | some st => st.takenT fun k => kindHitT L T rules g k.1 k.2.out
+  | some st => st.takenT fun k => kindHitT L T g k.1 k.2.out
   | none => ff
 
 end
@@ -186,37 +171,21 @@ theorem variantT_holds (t : Ty) (h : t.isData = true) (y : t.den0) {x : Term} (h
   | .fn _ _, _, _, _ | .param _, _, _, _ | .bag _, _, _, _ | .table _ _, _, _, _ | .dsl _ _, _, _, _ =>
     simp [variantT, variantOf, Holds, Term.denote, Val.toBool]
 
-theorem invalidT_holds {lits : List String} {callerOk : Term} {rules : List (Term × Term)} (hc : Holds M callerOk)
-    {r : Option String} {r' : String} (hr : r' ∈ brokenIn M rules)
-    (hcov : (match r with | some r => r == r' | none => !lits.contains r') = true) :
-    Holds M (invalidT lits callerOk rules r) := by
-  obtain ⟨p, hp, hnb, hname⟩ := mem_brokenIn hr
-  cases r with
-  | some r =>
-    simp only [beq_iff_eq] at hcov
-    subst hcov
-    refine (holds_andT _ _).2 ⟨hc, (holds_anyT _).2 ⟨_, List.mem_map_of_mem hp, ?_⟩⟩
-    exact (holds_andT _ _).2 ⟨(holds_not _).2 hnb, (holds_nameIsT _ _).2 hname⟩
-  | none =>
-    refine (holds_andT _ _).2 ⟨hc, (holds_anyT _).2 ⟨_, List.mem_map_of_mem hp, ?_⟩⟩
-    refine (holds_andT _ _).2 ⟨(holds_not _).2 hnb, (holds_allT _).2 fun t ht => ?_⟩
-    obtain ⟨l, hl, rfl⟩ := List.mem_map.1 ht
-    refine (holds_not _).2 fun hn => ?_
-    rw [holds_nameIsT, hname] at hn
-    subst hn
-    simp [hl] at hcov
+theorem invalidT_holds {callerOk : Term} {rules : List (String × Term)} (hc : Holds M callerOk) {r : String}
+    (hr : r ∈ brokenIn M rules) : Holds M (invalidT callerOk rules r) :=
+  (holds_andT _ _).2 ⟨hc, (brokenT_of_mem hr).2⟩
 
 /-- Whether the step's answer is in a class the target aims at. -/
-def AnswerHits (T : List TypeDecl) (v : ServiceV) (rules : RuleNames) (g : GenTarget) (x : Input v) (r : Result v) : Prop :=
-  ∃ c ∈ answerClasses T v x r.outcome, g.covers rules c = true
+def AnswerHits (T : List TypeDecl) (v : ServiceV) (g : GenTarget) (x : Input v) (r : Result v) : Prop :=
+  ∃ c ∈ answerClasses T v x r.outcome, g.covers c = true
 
 /-- Whether the step shows a class of out line the target aims at: its answer, an event it applies, a request it
 sends. -/
-def Hits (T : List TypeDecl) (v : ServiceV) (rules : RuleNames) (g : GenTarget) (x : Input v) (r : Result v) : Prop :=
-  ∃ c ∈ classes T v x r, g.covers rules c = true
+def Hits (T : List TypeDecl) (v : ServiceV) (g : GenTarget) (x : Input v) (r : Result v) : Prop :=
+  ∃ c ∈ classes T v x r, g.covers c = true
 
-theorem hits_answer {rules : RuleNames} {g : GenTarget} (hev : ∀ V, g ≠ .event V) (hrq : ∀ e n, g ≠ .request e n)
-    {x : Input v} {r : Result v} : Hits T v rules g x r ↔ AnswerHits T v rules g x r := by
+theorem hits_answer {g : GenTarget} (hev : ∀ V, g ≠ .event V) (hrq : ∀ e n, g ≠ .request e n)
+    {x : Input v} {r : Result v} : Hits T v g x r ↔ AnswerHits T v g x r := by
   simp only [Hits, AnswerHits, classes, List.mem_append, List.mem_map]
   refine ⟨fun ⟨c, hc, hcov⟩ => ?_, fun ⟨c, hc, hcov⟩ => ⟨c, .inl (.inl hc), hcov⟩⟩
   rcases hc with (hc | ⟨ev, -, rfl⟩) | ⟨o, -, rfl⟩
@@ -226,8 +195,8 @@ theorem hits_answer {rules : RuleNames} {g : GenTarget} (hev : ∀ V, g ≠ .eve
   · cases g <;> simp [GenTarget.covers] at hcov
     exact absurd rfl (hrq _ _)
 
-theorem hits_event {rules : RuleNames} {V : Option String} {x : Input v} {r : Result v} :
-    Hits T v rules (.event V) x r ↔ ∃ ev ∈ r.events, variantOf T v.event ev = V := by
+theorem hits_event {V : Option String} {x : Input v} {r : Result v} :
+    Hits T v (.event V) x r ↔ ∃ ev ∈ r.events, variantOf T v.event ev = V := by
   simp only [Hits, classes, List.mem_append, List.mem_map]
   constructor
   · rintro ⟨c, (hc | ⟨ev, hev, rfl⟩) | ⟨o, -, rfl⟩, hcov⟩
@@ -238,8 +207,8 @@ theorem hits_event {rules : RuleNames} {V : Option String} {x : Input v} {r : Re
   · rintro ⟨ev, hev, rfl⟩
     exact ⟨_, .inl (.inr ⟨ev, hev, rfl⟩), by simp [GenTarget.covers]⟩
 
-theorem hits_request {rules : RuleNames} {e n : String} {x : Input v} {r : Result v} :
-    Hits T v rules (.request e n) x r ↔ ∃ o ∈ r.out, o.external = e ∧ o.name = n := by
+theorem hits_request {e n : String} {x : Input v} {r : Result v} :
+    Hits T v (.request e n) x r ↔ ∃ o ∈ r.out, o.external = e ∧ o.name = n := by
   simp only [Hits, classes, List.mem_append, List.mem_map]
   constructor
   · rintro ⟨c, (hc | ⟨ev, -, rfl⟩) | ⟨o, ho, rfl⟩, hcov⟩
@@ -251,18 +220,11 @@ theorem hits_request {rules : RuleNames} {e n : String} {x : Input v} {r : Resul
   · rintro ⟨o, ho, rfl, rfl⟩
     exact ⟨_, .inr ⟨o, ho, rfl⟩, by simp [GenTarget.covers]⟩
 
-theorem covers_invalid {rules : RuleNames} {g : GenTarget} {q r' : String}
-    (h : g.covers rules (.invalid q r') = true) :
-    ∃ rr, g = .invalid q rr ∧ (match rr with | some r => r == r' | none => !(rules.literals q).contains r') = true := by
-  cases g with
-  | invalid c rr =>
-    cases rr <;> simp only [GenTarget.covers, Bool.and_eq_true, beq_iff_eq] at h
-    · obtain ⟨rfl, h2⟩ := h; exact ⟨none, rfl, h2⟩
-    · obtain ⟨rfl, h2⟩ := h; exact ⟨some _, rfl, by simpa using h2⟩
-  | _ => simp [GenTarget.covers] at h
+theorem covers_invalid {g : GenTarget} {q r' : String} (h : g.covers (.invalid q r') = true) : g = .invalid q r' := by
+  cases g <;> simp_all [GenTarget.covers]
 
-theorem covers_invalidCaller {rules : RuleNames} {g : GenTarget} {q : String}
-    (h : g.covers rules (.invalidCaller q) = true) : g = .invalidCaller q := by
+theorem covers_invalidCaller {g : GenTarget} {q : String}
+    (h : g.covers (.invalidCaller q) = true) : g = .invalidCaller q := by
   cases g <;> simp_all [GenTarget.covers]
 
 theorem finished_outcome {shs : List (PendingShape v.event)} {fo : FinishOut v} {s0 : State v} {a : Step.Acc v}
@@ -277,11 +239,11 @@ theorem finished_outcome {shs : List (PendingShape v.event)} {fo : FinishOut v} 
 
 /-- Where a kind's terms say what the step's result is and the step does not fault, the kind's hit term holds when the
 answer is in a class the target aims at. -/
-theorem answerHitT_holds {rules : RuleNames} {g : GenTarget} {n : Nat} {hc : v.caller.isData = true}
+theorem answerHitT_holds {g : GenTarget} {n : Nat} {hc : v.caller.isData = true}
     {inp : SymInput v (shapes v) n} {out : StepOut v} {s : State v} {x : Input v}
     (hx : inp.decode M L hc = some x) (hrel : out.Rel M L T (shapes v) s x (step T v s x))
-    (hno : ∀ f, (step T v s x).outcome ≠ .fault f) (hhit : AnswerHits T v rules g x (step T v s x)) :
-    Holds M (answerHitT L T rules g inp out) := by
+    (hno : ∀ f, (step T v s x).outcome ≠ .fault f) (hhit : AnswerHits T v g x (step T v s x)) :
+    Holds M (answerHitT L T g inp out) := by
   obtain ⟨c, hcm, hcov⟩ := hhit
   generalize step T v s x = r at hrel hno hcm
   cases inp with
@@ -299,9 +261,9 @@ theorem answerHitT_holds {rules : RuleNames} {g : GenTarget} {n : Nat} {hc : v.c
           subst hrel
           simp only [answerClasses, List.mem_map] at hcm
           obtain ⟨r', hr', rfl⟩ := hcm
-          obtain ⟨rr, rfl, hrr⟩ := covers_invalid hcov
+          rw [covers_invalid hcov]
           simp only [beq_self_eq_true, ite_true]
-          exact invalidT_holds hcall' (by rw [hr]; exact hr') hrr
+          exact invalidT_holds hcall' (by rw [hr]; exact hr')
         · rename_i hr
           have hrules : Holds M (allT (o.rules.map (·.2))) := (holds_allT_rules _).2 hr
           split at hrel
@@ -352,9 +314,9 @@ theorem answerHitT_holds {rules : RuleNames} {g : GenTarget} {n : Nat} {hc : v.c
             cases hq
             simp only [answerClasses, List.mem_map] at hcm
             obtain ⟨r', hr', rfl⟩ := hcm
-            obtain ⟨rr, rfl, hrr⟩ := covers_invalid hcov
+            rw [covers_invalid hcov]
             simp only [beq_self_eq_true, ite_true]
-            exact invalidT_holds hcall (by rw [hb]; exact hr') hrr
+            exact invalidT_holds hcall (by rw [hb]; exact hr')
         · rename_i hcall
           cases hq
           simp only [answerClasses, List.mem_singleton] at hcm
@@ -691,11 +653,11 @@ theorem requestHitT_holds {news : List PendingSlot} {effs : List (Sender × Effe
 
 /-- Where a kind's terms say what the step's result is and the step does not fault, the kind's hit term holds when
 the step shows a class the target aims at. -/
-theorem kindHitT_holds {rules : RuleNames} {g : GenTarget} {n : Nat}
+theorem kindHitT_holds {g : GenTarget} {n : Nat}
     {hc : v.caller.isData = true} {inp : SymInput v (shapes v) n} {out : StepOut v} {s : State v} {x : Input v}
     (hx : inp.decode M L hc = some x) (hrel : out.Rel M L T (shapes v) s x (step T v s x))
-    (hno : ∀ f, (step T v s x).outcome ≠ .fault f) (hhit : Hits T v rules g x (step T v s x)) :
-    Holds M (kindHitT L T rules g inp out) := by
+    (hno : ∀ f, (step T v s x).outcome ≠ .fault f) (hhit : Hits T v g x (step T v s x)) :
+    Holds M (kindHitT L T g inp out) := by
   cases g with
   | event V =>
     obtain ⟨ev, hev, rfl⟩ := hits_event.1 hhit
@@ -742,14 +704,14 @@ refused and no model, no run from the initial state of one input per step, each 
 the slots and are valid, whose steps stay within the slots and fault nowhere, answers at its last step in a class the
 target aims at. With no step fixed this is depth `fs.length` (`noModel_cubes` gathers the fixed ones). -/
 theorem generate_unreached (chk : Checked P E T v) (senv : StepEnv L (shapes v)) (hL : SortedLayout L)
-    {rules : RuleNames} {g : GenTarget} {fs : List (Option Nat)} {B : UnrollBase v senv.nT}
+    {g : GenTarget} {fs : List (Option Nat)} {B : UnrollBase v senv.nT}
     (hB : unrollBase L T P v senv fs = .ok B) (hnr : B.refused = [])
     (hun : ∀ M : Model, (∀ n (h : n < B.tys.length), VarSorted L B.tys[n] (M.vars n)) → LayoutSorted L B.tys M →
-      ∃ a ∈ (B.withGoal (genGoal L T rules g B.steps)).ask.script.asserts, ¬ Holds M a)
+      ∃ a ∈ (B.withGoal (genGoal L T g B.steps)).ask.script.asserts, ¬ Holds M a)
     {ys : List (Input v)} {x : Input v} (hpk : PicksFit fs (ys ++ [x]))
     (hin : RunIn L T P v chk.callerData (Step.State.init v) (ys ++ [x]))
     (has : ∀ a ∈ Step.Assumption.ofRuns, a.Holds T (Step.State.init v) (ys ++ [x])) :
-    ¬ Hits T v rules g x (step T v (run T v (Step.State.init v) ys).1 x) := by
+    ¬ Hits T v g x (step T v (run T v (Step.State.init v) ys).1 x) := by
   intro hhit
   obtain ⟨M, hM, hsel, hrun, hA⟩ := runs_covered chk senv hL hB hnr hpk (runFits_of _ _ _ _ _ _ _ hin has)
   obtain ⟨a, ha, hna⟩ := hun M hM hsel
