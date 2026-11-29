@@ -116,6 +116,7 @@ def DslOk : (k : Dsl) → (a : List Ty) → DslCode k a → Prop
   | .spec, a, _ => Avail L (.dsl .spec a)
   | .service, a, _ => Avail L (.dsl .service a)
   | .machine, a, _ => Avail L (.dsl .machine a)
+  | .firing, a, _ => Avail L (.dsl .firing a)
   | .reaction, a, _ => Avail L (.dsl .reaction a)
   | .external, a, _ => Avail L (.dsl .external a)
   | .source, a, _ => Avail L (.dsl .source a)
@@ -327,7 +328,7 @@ theorem defaultT_isSome (hL : SortedLayout L) {t : Ty} (h : L.Has t) (hs : t.sor
   | .effect, [], hks, _ | .effect, _ :: _ :: _, hks, _ => simp [Ty.sorted] at hks
   | .spec, _, hks, _ | .service, _, hks, _ | .command, _, hks, _ | .query, _, hks, _ | .machine, _, hks, _
   | .reaction, _, hks, _ | .external, _, hks, _ | .externalCommand, _, hks, _ | .externalQuery, _, hks, _
-  | .source, _, hks, _ | .declared, _, hks, _ | .subscription, _, hks, _ | .model, _, hks, _ | .scope, _, hks, _ | .values, _, hks, _ | .domain, _, hks, _ | .create, _, hks, _
+  | .source, _, hks, _ | .declared, _, hks, _ | .subscription, _, hks, _ | .firing, _, hks, _ | .model, _, hks, _ | .scope, _, hks, _ | .values, _, hks, _ | .domain, _, hks, _ | .create, _, hks, _
   | .response, _, hks, _ | .scenario, _, hks, _ | .step, _, hks, _ | .sender, _, hks, _ | .closure, _, hks, _
   | .effectClosure, _, hks, _ => simp [Ty.sorted] at hks
 
@@ -1035,8 +1036,8 @@ theorem primCode_sound (hC : Covers L P ds) (p : Prim) (args : List Ty) (h : p.o
     simp only at hsite hΓ hs hd ⊢
     subst hsite hΓ
     exact (hany rfl).2 name _ _ _ _ _ hn s hs' hs hd
-  | .spec, _, _ | .service, _, _ | .machine, _, _ | .reaction, _, _ | .external, _, _ | .source, _, _
-  | .declareCommand, _, _ | .declareQuery, _, _ | .declareSource, _, _ | .declareExternalCommand, _, _
+  | .spec, _, _ | .service, _, _ | .machine, _, _ | .lateByAtMost, _, _ | .noBound, _, _ | .reaction, _, _
+  | .external, _, _ | .source, _, _ | .declareCommand, _, _ | .declareQuery, _, _ | .declareSource, _, _ | .declareExternalCommand, _, _
   | .declareExternalQuery, _, _ | .subscribe, _, _ | .model, _, _ | .scope, _, _ | .values, _, _ | .ints, _, _ | .strings, _, _ | .dates, _, _ | .create, _, _ | .response, _, _
   | .scenario, _, _ | .stepCommand, _, _ | .stepQuery, _, _ | .stepWait, _, _ | .stepTimer, _, _ | .stepAnswerCommand, _, _
   | .stepAnswerQuery, _, _ | .stepEvent, _, _ | .fromMachine, _, _ | .fromReaction, _, _
@@ -1732,7 +1733,7 @@ theorem allSorted_addTys (slots : Ty → Nat) (L : Layout) (hL : AllSorted L L)
     exact allSorted_push (allSorted_fold _ _ (by rw [hf]; exact hk e) L' h') (by simpa [Ty.sortable, Ty.sorted] using hka) _
   | .effect, [] | .effect, _ :: _ :: _ | .spec, _ | .service, _ | .command, _ | .query, _ | .machine, _
   | .reaction, _ | .external, _ | .externalCommand, _ | .externalQuery, _ | .source, _ | .declared, _
-  | .subscription, _ | .model, _ | .scope, _ | .values, _ | .domain, _ | .create, _ | .response, _ | .scenario, _ | .step, _ | .sender, _
+  | .subscription, _ | .firing, _ | .model, _ | .scope, _ | .values, _ | .domain, _ | .create, _ | .response, _ | .scenario, _ | .step, _ | .sender, _
   | .closure, _ | .effectClosure, _ | .fresh, _ => exact h'
 
 end Layout

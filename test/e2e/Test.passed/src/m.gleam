@@ -118,6 +118,7 @@ fn watch() -> tazuna.Machine(Records, Event) {
         _, _ -> None
       }
     },
+    firing: tazuna.late_by_at_most(duration.milliseconds(0)),
     effect: fn(c: tazuna.MachineCtx(Int, Phase, Records)) {
       case c.state {
         Pinging ->
@@ -177,7 +178,11 @@ fn basic() -> tazuna.Scenario(Records, Event, Caller) {
         ),
       ]
     },
-    tazuna.step_command(command: tag(), caller: User, input: tazuna.outside_id("id1")),
+    tazuna.step_command(
+      command: tag(),
+      caller: User,
+      input: tazuna.outside_id("id1"),
+    ),
     tazuna.step_query(query: total(), caller: User, input: Nil),
     tazuna.step_command(command: add(), caller: User, input: 0),
     tazuna.step_command(command: add(), caller: User, input: 1),

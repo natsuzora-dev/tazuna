@@ -1,4 +1,6 @@
+import gleam/option.{None}
 import tazuna.{type Ctx}
+import tazuna/duration
 import tazuna/table.{type Table}
 
 pub type Records {
@@ -11,6 +13,10 @@ pub type Event {
 
 pub type Caller {
   User
+}
+
+pub type Phase {
+  Idle
 }
 
 fn apply(ctx: tazuna.ApplyCtx(Records), _e: Event) -> Records {
@@ -28,6 +34,19 @@ fn add() -> tazuna.Command(Records, Event, Caller, String, tazuna.Never) {
   )
 }
 
+fn remind() -> tazuna.Machine(Records, Event) {
+  tazuna.machine(
+    name: "remind",
+    instances: fn(r: Records) { table.keys(r.tasks) },
+    initial: Idle,
+    on: fn(_c, _e) { tazuna.Stay },
+    timer: fn(_c: tazuna.TimerCtx(Int, Phase, Records)) { None },
+    firing: tazuna.late_by_at_most(duration.milliseconds(-1)),
+    effect: fn(_c: tazuna.MachineCtx(Int, Phase, Records)) { None },
+    invariants: fn(_c: tazuna.MachineCtx(Int, Phase, Records)) { [] },
+  )
+}
+
 fn tasks(name: String) -> tazuna.Service {
   tazuna.service(
     name: name,
@@ -35,7 +54,7 @@ fn tasks(name: String) -> tazuna.Service {
     apply: apply,
     subscribes: [],
     declares: [tazuna.declare_command(add())],
-    machines: [],
+    machines: [remind()],
     reactions: [],
     invariants: fn(_r) { [] },
     responses: [],

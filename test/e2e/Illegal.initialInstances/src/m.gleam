@@ -29,6 +29,7 @@ fn remind() -> tazuna.Machine(Records, Event) {
       tazuna.Stay
     },
     timer: fn(_c: tazuna.TimerCtx(Int, Phase, Records)) { None },
+    firing: tazuna.no_bound(),
     effect: fn(_c: tazuna.MachineCtx(Int, Phase, Records)) { None },
     invariants: fn(_c: tazuna.MachineCtx(Int, Phase, Records)) { [] },
   )

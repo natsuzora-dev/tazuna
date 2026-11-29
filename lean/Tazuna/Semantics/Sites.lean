@@ -437,7 +437,7 @@ def keptUses : ServiceV → List Uses
         [accepts.uses, decide.uses, ensures.uses]) ++
       queries.flatMap (fun (⟨_name, _input, _output, _callers, accepts, resolve⟩ : QueryV _records _caller) =>
         [accepts.uses, resolve.uses]) ++
-      machines.flatMap (fun (⟨_name, _key, _state, instances, _initial, on, timer, effect, invariants⟩ :
+      machines.flatMap (fun (⟨_name, _key, _state, instances, _initial, on, timer, _firing, effect, invariants⟩ :
           MachineV _records _event) =>
         [instances.uses, on.uses, timer.uses, invariants.uses, effect.uses]) ++
       reactions.map (fun (⟨_name, react⟩ : ReactionV _records _event) => react.uses) ++

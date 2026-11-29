@@ -44,6 +44,7 @@ fn watch() -> tazuna.Machine(Records, Event) {
     initial: Watching,
     on: fn(_c, _e) { tazuna.Stay },
     timer: fn(_c) { None },
+    firing: tazuna.no_bound(),
     effect: fn(_c) { None },
     invariants: fn(_c) { [] },
   )

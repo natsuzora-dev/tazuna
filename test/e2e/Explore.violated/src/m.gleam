@@ -164,6 +164,7 @@ fn alarm() -> tazuna.Machine(AlarmRecords, AlarmEvent) {
         _, _ -> None
       }
     },
+    firing: tazuna.late_by_at_most(duration.milliseconds(0)),
     effect: fn(_c) { None },
     invariants: fn(_c) { [] },
   )

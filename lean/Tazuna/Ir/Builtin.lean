@@ -56,7 +56,7 @@ or built-in, the field's or parameter's label, else the parameter's name, or non
 def durationInts : List (String × Option String) :=
   [ ("response", some "within"), ("step_wait", some "for"), ("scope", some "waits"), ("add", some "duration"),
     ("diff", none), ("milliseconds", none), ("seconds", none), ("minutes", none), ("hours", none),
-    ("to_milliseconds", some "duration") ]
+    ("to_milliseconds", some "duration"), ("late_by_at_most", some "bound") ]
 
 /-- The built-in functions. -/
 inductive Prim where
@@ -69,7 +69,7 @@ inductive Prim where
   | durationMilliseconds | durationSeconds | durationMinutes | durationHours | durationToMilliseconds
   | instantAdd | instantDiff | instantIsBefore | instantIsAfter
   | require | tableLookup
-  | spec | service | command | query | machine | reaction
+  | spec | service | command | query | machine | lateByAtMost | noBound | reaction
   | external | externalCommand | externalQuery | source
   | declareCommand | declareQuery | declareSource | declareExternalCommand | declareExternalQuery
   | requestCommand | requestQuery | sendCommand | sendQuery | subscribe | model | scope | values | ints | strings | dates
@@ -215,14 +215,23 @@ def sig : Prim → PrimSig :=
       ret := .dsl .query [a, b, param 2, param 3] }
   | .machine =>
     { name := "machine",
-      doc := "A machine: one instance per key in `instances`, starting at `initial` when its key appears; `on` reacts to each event with `Stay` or `Enter`. `timer` gives the timer an instance waits for, read off its state and the records: a clock line at or after the timer's `at` that names the instance enters its state, one timer per clock line. `timer` sees no time, so a deadline is a time the records keep, which `apply` writes. Each entry into a state, the start included, runs `effect` once; `Stay` runs nothing, and `Enter` of the current state runs it again. A machine's instances react, start and fire in Erlang term order of their keys, so the key type is Int, String, Date, Id, Bool, an enumeration, or a tuple or one-variant record of these.",
+      doc := "A machine: one instance per key in `instances`, starting at `initial` when its key appears; `on` reacts to each event with `Stay` or `Enter`. `timer` gives the timer an instance waits for, read off its state and the records: a clock line at or after the timer's `at` that names the instance enters its state, one timer per clock line. `timer` sees no time, so a deadline is a time the records keep, which `apply` writes. `firing` states how late after its deadline a timer fires (`late_by_at_most` or `no_bound`): no real scheduler fires on time, so the spec says what its implementation meets. Each entry into a state, the start included, runs `effect` once; `Stay` runs nothing, and `Enter` of the current state runs it again. A machine's instances react, start and fire in Erlang term order of their keys, so the key type is Int, String, Date, Id, Bool, an enumeration, or a tuple or one-variant record of these.",
       tvars := ["records", "event", "key", "state"], dataArgs := true, needsEq := [2],
       params := [l "name" .str, l "instances" (kept (.fn [a] (.bag (param 2)))), l "initial" (param 3),
         l "on" (kept (.fn [.machineCtx (param 2) (param 3) a, b] (.next (param 3)))),
         l "timer" (kept (.fn [.timerCtx (param 2) (param 3) a] (.option (.timer (param 3))))),
+        l "firing" (.dsl .firing []),
         l "effect" (keptEffects (.fn [.machineCtx (param 2) (param 3) a] (.option (.dsl .effect [b])))),
         l "invariants" (kept (.fn [.machineCtx (param 2) (param 3) a] Ty.rules))],
       ret := .dsl .machine [a, b] }
+  | .lateByAtMost =>
+    { name := "late_by_at_most",
+      doc := "A machine's timers each fire at most `bound` after their deadline: no clock line moves time past a waiting timer's deadline plus `bound` without firing it, and a clock line that keeps the time may still fire it. prove, explore and search judge every target on runs that keep the bound, and verify reads a log that breaks it as differing from the spec.",
+      tvars := [], params := [l "bound" .int], ret := .dsl .firing [] }
+  | .noBound =>
+    { name := "no_bound",
+      doc := "A machine's timers may fire any time after their deadline: a clock line may move time past a waiting timer's deadline without firing it, so a response or invariant that needs the timer to fire by some time is violated.",
+      tvars := [], params := [], ret := .dsl .firing [] }
   | .reaction =>
     { name := "reaction", doc := "A reaction: effects for each event, without state of its own.",
       tvars := ["records", "event"], dataArgs := true,
@@ -411,7 +420,7 @@ def all : List Prim :=
    .tableKeys, .tableValues, .tableFilter, .tableMap, .tableCount, .tableAny, .tableAll, .dateFromEpochDay, .dateAddDays,
    .dateDaysBetween, .durationMilliseconds, .durationSeconds, .durationMinutes, .durationHours,
    .durationToMilliseconds, .instantAdd, .instantDiff, .instantIsBefore, .instantIsAfter, .require, .tableLookup, .spec,
-   .service, .command, .query, .machine, .reaction,
+   .service, .command, .query, .machine, .lateByAtMost, .noBound, .reaction,
    .external, .externalCommand, .externalQuery, .source, .declareCommand, .declareQuery, .declareSource,
    .declareExternalCommand, .declareExternalQuery, .requestCommand, .requestQuery,
    .sendCommand, .sendQuery, .subscribe, .model, .scope, .values, .ints, .strings, .dates, .create, .response, .scenario, .stepCommand, .stepQuery, .stepWait, .stepTimer,

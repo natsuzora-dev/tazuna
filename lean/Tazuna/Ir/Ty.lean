@@ -7,7 +7,7 @@ namespace Tazuna.Ir
 /-- The types of a spec's structure, which the `tazuna` module declares opaque: a spec builds their values with
 built-ins and never looks inside them. `fresh` is the source of new ids a step hands a command. -/
 inductive Dsl where
-  | spec | service | command | query | machine | reaction | external
+  | spec | service | command | query | machine | firing | reaction | external
   | externalCommand | externalQuery | source | declared | effect | subscription
   | model | scope | values | domain | create | response | scenario | step | sender | fresh | closure | effectClosure
 deriving Repr, DecidableEq, Inhabited
@@ -15,7 +15,7 @@ deriving Repr, DecidableEq, Inhabited
 namespace Dsl
 
 def all : List Dsl :=
-  [.spec, .service, .command, .query, .machine, .reaction, .external, .externalCommand, .externalQuery,
+  [.spec, .service, .command, .query, .machine, .firing, .reaction, .external, .externalCommand, .externalQuery,
    .source, .declared, .effect, .subscription, .model, .scope, .values, .domain, .create, .response,
    .scenario, .step, .sender, .fresh, .closure, .effectClosure]
 
@@ -32,6 +32,8 @@ def decl : Dsl → String × List String × String
       "A request that answers from the records and writes nothing.")
   | .machine => ("Machine", ["records", "event"],
       "State kept per instance; an instance lives while its key is among the machine's instances.")
+  | .firing => ("Firing", [],
+      "How late a machine's timers may fire after their deadline: a bound the spec states, or none.")
   | .reaction => ("Reaction", ["records", "event"], "Effects for each event, without state of its own.")
   | .external => ("External", [], "A service outside the spec, known by what it accepts and sends.")
   | .externalCommand => ("ExternalCommand", ["input", "output", "rejection"], "A command an external accepts.")

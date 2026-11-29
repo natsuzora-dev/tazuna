@@ -25,7 +25,7 @@ inductive Illegal where
   /-- The records type or a machine's state type holds a function or a fresh-id source: the state is durable data, so
   every value of it can be written down, as a wire value can. -/
   | stateType
-  /-- A bound is negative: the service's `cascade`, or in a model's scope `others_at_most` or a `create`'s `at_most`;
+  /-- A bound is negative: the service's `cascade` or a machine's `late_by_at_most`, or in a model's scope `others_at_most` or a `create`'s `at_most`;
   or the scope's `steps` is below 1. -/
   | bounds
   /-- A scenario step sends a request its service does not declare, two scenarios of a service share a name, or a
@@ -476,7 +476,11 @@ def SpecV.illegal (T : List TypeDecl) (s : SpecV) (handles : List HandleSite) (c
       some (Illegal.rejection, s!"{v.name}.{c.name}: the rejection type is no custom type, Nil or Never")
     let keys := v.machines.filterMap fun m => if m.key.orderable && m.key.ordered T then none else
       some (Illegal.machineKey, s!"{v.name}.{m.name}: the instance key type has no canonical order the solver can compare; use Int, String, Date, Id, Bool, an enumeration, or a tuple or one-variant record of these")
-    let negative := if v.cascade < 0 then [(Illegal.bounds, s!"{v.name}: the cascade bound is negative")] else []
+    let negative := (if v.cascade < 0 then [(Illegal.bounds, s!"{v.name}: the cascade bound is negative")] else []) ++
+      v.machines.filterMap fun m => match m.firing with
+        | .lateByAtMost b => if b < 0 then some (Illegal.bounds, s!"{v.name}.{m.name}: the firing bound is negative")
+          else none
+        | .noBound => none
     let scenarioNames := (duplicates (v.scenarios.map (·.name))).map fun n =>
       (Illegal.scenario, s!"{v.name}/{n} names more than one scenario")
     let perScenario := v.scenarios.flatMap fun sc =>

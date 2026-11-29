@@ -358,7 +358,7 @@ theorem Prim.reach (p : Prim) (args : List Ty) (h : p.ok args = true) : Reach P 
       exact hn (e.2, ()) ⟨(ht e he).2, trivial⟩
     | none => exact ⟨hr, trivial⟩
   case machine =>
-    rintro ⟨name, inst, init, on, timer, eff, inv, ⟨⟩⟩ ⟨-, hi, -, ho, ha, he, hv, -⟩
+    rintro ⟨name, inst, init, on, timer, fir, eff, inv, ⟨⟩⟩ ⟨-, hi, -, ho, ha, -, he, hv, -⟩
     exact ⟨he, hi, ho, ha, hv⟩
   case reaction =>
     rintro ⟨name, react, ⟨⟩⟩ ⟨-, hr, -⟩

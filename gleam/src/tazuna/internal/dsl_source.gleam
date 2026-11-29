@@ -46,6 +46,9 @@ pub type Query(records, caller, input, output)
 /// State kept per instance; an instance lives while its key is among the machine's instances.
 pub type Machine(records, event)
 
+/// How late a machine's timers may fire after their deadline: a bound the spec states, or none.
+pub type Firing
+
 /// Effects for each event, without state of its own.
 pub type Reaction(records, event)
 
@@ -216,16 +219,27 @@ pub fn query(
   panic as \"tazuna's built-ins run only in the engine\"
 }
 
-/// A machine: one instance per key in `instances`, starting at `initial` when its key appears; `on` reacts to each event with `Stay` or `Enter`. `timer` gives the timer an instance waits for, read off its state and the records: a clock line at or after the timer's `at` that names the instance enters its state, one timer per clock line. `timer` sees no time, so a deadline is a time the records keep, which `apply` writes. Each entry into a state, the start included, runs `effect` once; `Stay` runs nothing, and `Enter` of the current state runs it again. A machine's instances react, start and fire in Erlang term order of their keys, so the key type is Int, String, Date, Id, Bool, an enumeration, or a tuple or one-variant record of these.
+/// A machine: one instance per key in `instances`, starting at `initial` when its key appears; `on` reacts to each event with `Stay` or `Enter`. `timer` gives the timer an instance waits for, read off its state and the records: a clock line at or after the timer's `at` that names the instance enters its state, one timer per clock line. `timer` sees no time, so a deadline is a time the records keep, which `apply` writes. `firing` states how late after its deadline a timer fires (`late_by_at_most` or `no_bound`): no real scheduler fires on time, so the spec says what its implementation meets. Each entry into a state, the start included, runs `effect` once; `Stay` runs nothing, and `Enter` of the current state runs it again. A machine's instances react, start and fire in Erlang term order of their keys, so the key type is Int, String, Date, Id, Bool, an enumeration, or a tuple or one-variant record of these.
 pub fn machine(
   name _name: String,
   instances _instances: fn(records) -> Bag(key),
   initial _initial: state,
   on _on: fn(MachineCtx(key, state, records), event) -> Next(state),
   timer _timer: fn(TimerCtx(key, state, records)) -> Option(Timer(state)),
+  firing _firing: Firing,
   effect _effect: fn(MachineCtx(key, state, records)) -> Option(Effect(event)),
   invariants _invariants: fn(MachineCtx(key, state, records)) -> Rules,
 ) -> Machine(records, event) {
+  panic as \"tazuna's built-ins run only in the engine\"
+}
+
+/// A machine's timers each fire at most `bound` after their deadline: no clock line moves time past a waiting timer's deadline plus `bound` without firing it, and a clock line that keeps the time may still fire it. prove, explore and search judge every target on runs that keep the bound, and verify reads a log that breaks it as differing from the spec.
+pub fn late_by_at_most(bound _bound: Duration) -> Firing {
+  panic as \"tazuna's built-ins run only in the engine\"
+}
+
+/// A machine's timers may fire any time after their deadline: a clock line may move time past a waiting timer's deadline without firing it, so a response or invariant that needs the timer to fire by some time is violated.
+pub fn no_bound() -> Firing {
   panic as \"tazuna's built-ins run only in the engine\"
 }
 
@@ -1049,6 +1063,8 @@ pub const builtins = [
   "tazuna.command",
   "tazuna.query",
   "tazuna.machine",
+  "tazuna.late_by_at_most",
+  "tazuna.no_bound",
   "tazuna.reaction",
   "tazuna.external",
   "tazuna.external_command",

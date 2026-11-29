@@ -94,6 +94,7 @@ fn watch() -> tazuna.Machine(Records, Event) {
         _, _ -> None
       }
     },
+    firing: tazuna.late_by_at_most(duration.milliseconds(0)),
     effect: fn(c: tazuna.MachineCtx(Int, Phase, Records)) {
       case c.state {
         Pinging ->

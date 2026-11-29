@@ -363,7 +363,7 @@ theorem Dsl.rel0_inv {R : PBij} : ∀ k a x y, Dsl.rel0 R k a x y ↔ Dsl.rel0 R
   | .fresh, _, _, _ => Iff.rfl
   | .spec, _, _, _ | .service, _, _, _ | .command, _, _, _ | .query, _, _, _ | .machine, _, _, _
   | .reaction, _, _, _ | .external, _, _, _ | .externalCommand, _, _, _ | .externalQuery, _, _, _
-  | .source, _, _, _ | .declared, _, _, _ | .effect, _, _, _ | .subscription, _, _, _ | .model, _, _, _ | .scope, _, _, _ | .values, _, _, _ | .domain, _, _, _
+  | .source, _, _, _ | .declared, _, _, _ | .effect, _, _, _ | .subscription, _, _, _ | .firing, _, _, _ | .model, _, _, _ | .scope, _, _, _ | .values, _, _, _ | .domain, _, _, _
   | .create, _, _, _ | .response, _, _, _ | .scenario, _, _, _ | .step, _, _, _ | .sender, _, _, _
   | .closure, _, _, _ | .effectClosure, _, _, _ => Iff.rfl
 

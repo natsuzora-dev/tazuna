@@ -115,6 +115,13 @@ def EffectV.own? {e : Ty} : EffectV e → Option (OwnEffectV e)
 theorem EffectV.own?_eq_some {e : Ty} {x : EffectV e} {o : OwnEffectV e} (h : x.own? = some o) : o.effect = x := by
   cases x <;> simp [EffectV.own?] at h <;> subst h <;> rfl
 
+/-- How late after its deadline a machine's timer fires, as the spec states it: by at most `bound` milliseconds, or
+with no bound. -/
+inductive FiringV where
+  | lateByAtMost (bound : Int)
+  | noBound
+deriving DecidableEq
+
 /-- A machine. Its functions are kept, so the step encoding applies their codes. -/
 structure MachineV (r e : Ty) where
   name : String
@@ -124,6 +131,7 @@ structure MachineV (r e : Ty) where
   initial : state.den0
   on : Fun (Ty.fn [Ty.machineCtx key state r, e] (Ty.next state))
   timer : Fun (Ty.fn [Ty.timerCtx key state r] (Ty.option (Ty.timer state)))
+  firing : FiringV
   effect : EffectFun [Ty.machineCtx key state r] (Ty.option (.dsl .effect [e]))
   invariants : Fun (Ty.fn [Ty.machineCtx key state r] Ty.rules)
 
@@ -328,6 +336,7 @@ def Dsl.val : Dsl → List Ty → Sem
       | .command, [r, e, c, i, j] => CommandOf r e c i j
       | .query, [r, c, i, o] => QueryOf r c i o
       | .machine, [r, e] => MachineV r e
+      | .firing, _ => FiringV
       | .reaction, [r, e] => ReactionV r e
       | .external, _ => ExternalV
       | .externalCommand, [_, _, _] => String

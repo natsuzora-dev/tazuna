@@ -586,7 +586,7 @@ def evM : MachineV recordsT evT :=
     instances := .closed (.lam (.call (.prim .tableKeys [.int, .int] rfl) (.cons (.var .here) .nil))),
     initial := (0 : Int), on := .closed evOnE,
     timer := .closed (.lam (.ctor (vs := [[Ty.timer .int], []]) ⟨1, by decide⟩ .nil)),
-    effect := .closed (.lam (.ctor (vs := [[Ty.dsl .effect [evT]], []]) ⟨1, by decide⟩ .nil)),
+    firing := .lateByAtMost 0, effect := .closed (.lam (.ctor (vs := [[Ty.dsl .effect [evT]], []]) ⟨1, by decide⟩ .nil)),
     invariants := .closed evInvE }
 
 def evMSvc : ServiceV := { eventSvc with name := "em", machines := [evM] }
@@ -962,7 +962,7 @@ well-formed. -/
 def doorM : MachineV recordsT .int :=
   { name := "door", key := .int, state := .int, instances := .closed (.lam (.call (.prim .tableKeys [.int, .int] rfl)
       (.cons (.var .here) .nil))), initial := (0 : Int), on := .closed (.lam (.ctor (vs := [[], [.int]]) ⟨0, by decide⟩ .nil)),
-    timer := .closed (.lam (.ctor (vs := [[Ty.timer .int], []]) ⟨1, by decide⟩ .nil)), effect := .closed (.lam (.ctor (vs := [[Ty.dsl .effect [.int]], []]) ⟨1, by decide⟩ .nil)),
+    timer := .closed (.lam (.ctor (vs := [[Ty.timer .int], []]) ⟨1, by decide⟩ .nil)), firing := .lateByAtMost 0, effect := .closed (.lam (.ctor (vs := [[Ty.dsl .effect [.int]], []]) ⟨1, by decide⟩ .nil)),
     invariants := .closed (.lam (.list .nil)) }
 
 def doorSvc : ServiceV := { querySvc with name := "d", queries := [], machines := [doorM] }
@@ -1464,7 +1464,7 @@ def machineEffectE : Expr [] [] (.fn [mctxT] (Ty.option (.dsl .effect [.int]))) 
 def effectM : MachineV .int .int :=
   { name := "m", key := .int, state := .int, instances := .closed (.lam (.call (.prim .bagFromList [.int] rfl)
       (.cons (.list .nil) .nil))), initial := (0 : Int), on := .closed (.lam (.ctor (vs := [[], [.int]]) ⟨0, by decide⟩ .nil)),
-    timer := .closed (.lam (.ctor (vs := [[Ty.timer .int], []]) ⟨1, by decide⟩ .nil)), effect := .closed machineEffectE,
+    timer := .closed (.lam (.ctor (vs := [[Ty.timer .int], []]) ⟨1, by decide⟩ .nil)), firing := .lateByAtMost 0, effect := .closed machineEffectE,
     invariants := .closed (.lam (.list .nil)) }
 
 def machineEffectLayout : Layout :=
@@ -1740,7 +1740,7 @@ def dueTimerE : Expr [] [] (.fn [Ty.timerCtx .int dueT recordsT] (Ty.option (Ty.
 def dueM : MachineV recordsT .int :=
   { name := "due", key := .int, state := dueT, instances := reactM.instances, initial := .inr (.inl ()),
     on := .closed (.lam (.ctor (vs := [[], [dueT]]) ⟨0, by decide⟩ .nil)), timer := .closed dueTimerE,
-    effect := .closed (startEffectOf dueT), invariants := .closed (.lam (.list .nil)) }
+    firing := .lateByAtMost 0, effect := .closed (startEffectOf dueT), invariants := .closed (.lam (.list .nil)) }
 
 def startSvc : ServiceV := { querySvc with name := "st", queries := [], machines := [startM] }
 
