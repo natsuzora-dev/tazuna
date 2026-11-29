@@ -30,7 +30,7 @@ def dslModules : List DslModule :=
     ⟨"tazuna/bag", "tazuna/bag.gleam", "Bags: multisets, whose items have no order.", ""⟩,
     ⟨"tazuna/table", "tazuna/table.gleam", "Tables: finite maps from keys to values.",
       "import gleam/option.{type Option}\nimport tazuna/bag.{type Bag}\n\n"⟩,
-    ⟨"tazuna/date", "tazuna/date.gleam", "Dates: days numbered from 1970-01-01.", ""⟩,
+    ⟨"tazuna/date", "tazuna/date.gleam", "Dates: days numbered from 1970-01-01. `tazuna/calendar` reads them.", ""⟩,
     ⟨"tazuna/duration", "tazuna/duration.gleam", "Durations: lengths of time, each written with its unit.", ""⟩,
     ⟨"tazuna/instant", "tazuna/instant.gleam", "Instants: points in time a spec cannot write, only move and compare.",
       "import tazuna/duration.{type Duration}\n\n"⟩ ]
@@ -135,8 +135,13 @@ def gleamSection (m : String) : String :=
 
 def moduleText (m : DslModule) : String := moduleHead m ++ gleamSection m.name
 
-/-- The launcher converts with this copy of the DSL modules, so it needs no file from the user's build directory. -/
-def embedded : String :=
+/-- The modules of the `tazuna` package written in the spec language: their names and paths under gleam/src. Their text
+is the source, so gen-dsl copies it and writes none. -/
+def libraryModules : List (String × String) := [("tazuna/calendar", "tazuna/calendar.gleam")]
+
+/-- The launcher converts with this copy of the DSL modules and the libraries (`texts`, one per `libraryModules`), so
+it needs no file from the user's build directory. -/
+def embedded (texts : List String) : String :=
   "//// The text of the tazuna modules in src/, which the converter reads as\n" ++
   "//// those modules. `lake exe gen-dsl --write ..` in lean/ writes this file.\n\n" ++
   "/// Each module's name, path under src/ and text.\n" ++
@@ -144,6 +149,12 @@ def embedded : String :=
   String.join (dslModules.map fun m =>
     s!"  #(\n    {Tazuna.Ir.Literal.printStr m.name},\n    {Tazuna.Ir.Literal.printStr m.path},\n" ++
     s!"    {Tazuna.Ir.Literal.printStr (moduleText m)},\n  ),\n") ++ "]\n\n" ++
+  "/// Each library's name, path under src/ and text. A library is written in\n" ++
+  "/// the spec language, so it converts as a spec's own module.\n" ++
+  "pub const libraries = [\n" ++
+  String.join ((libraryModules.zip texts).map fun ((name, path), text) =>
+    s!"  #(\n    {Tazuna.Ir.Literal.printStr name},\n    {Tazuna.Ir.Literal.printStr path},\n" ++
+    s!"    {Tazuna.Ir.Literal.printStr text},\n  ),\n") ++ "]\n\n" ++
   "/// The functions of the modules that are built-ins; a spec calls no other.\n" ++
   "pub const builtins = [\n" ++ String.join (Prim.all.map fun p => s!"  {Tazuna.Ir.Literal.printStr p.global},\n") ++ "]\n\n" ++
   "/// The built-ins whose type variables, by name, must be types `==` works on.\n" ++
@@ -215,8 +226,9 @@ def main (args : List String) : IO UInt32 := do
     | _ => none
   let some (write, root) := parsed
     | do IO.eprintln "usage: gen-dsl [--write] <repository root>"; return 3
+  let texts ← libraryModules.mapM fun (_, path) => IO.FS.readFile (root ++ "/gleam/src/" ++ path)
   let files := (dslModules.map fun m => (root ++ "/gleam/src/" ++ m.path, moduleText m)) ++
-    [(root ++ "/gleam/src/tazuna/internal/dsl_source.gleam", embedded),
+    [(root ++ "/gleam/src/tazuna/internal/dsl_source.gleam", embedded texts),
       (root ++ "/gleam/src/tazuna/internal/kind.gleam", kindModule)]
   let read (p : String) : IO String := do if ← System.FilePath.pathExists p then IO.FS.readFile p else pure ""
   let stale ← files.filterM fun (path, text) => do pure ((← read path) != text)

@@ -61,8 +61,10 @@ partial def tvarsOf (acc : List String) : STy → List String
 
 def builtinName (n : String) : Bool := n == "Int" || n == "String" || n == "List"
 
-/-- Whether a global name belongs to a module of the `tazuna` package, whose declarations Lean owns. -/
-def ownedByTazuna (n : String) : Bool := n.startsWith "tazuna." || n.startsWith "tazuna/"
+/-- Whether a global name belongs to a module whose declarations Lean owns: `tazuna` and the modules of its opaque
+types. A library of the `tazuna` package, such as `tazuna/calendar`, is written in the spec language and loads as a
+spec's own code. -/
+def ownedByTazuna (n : String) : Bool := opaqueTypes.any fun t => n.startsWith (t.module ++ ".")
 
 section
 variable (T : List TypeDecl)

@@ -1,5 +1,9 @@
 import gleam/option.{type Option, None, Some}
 import tazuna.{type Ctx, type Id}
+import tazuna/calendar.{
+  December, February, March, Thursday, Wednesday, YearMonthDay,
+}
+import tazuna/date.{type Date, from_epoch_day}
 import tazuna/duration
 
 pub type Records {
@@ -128,8 +132,77 @@ fn marks() -> tazuna.Service {
   )
 }
 
+/// tazuna/calendar on known dates, and on every date.
+fn check() -> tazuna.Command(Records, Event, Caller, Date, tazuna.Never) {
+  tazuna.command(
+    name: "check",
+    callers: [tazuna.Outside(User)],
+    accepts: fn(_input: Date) { [] },
+    decide: fn(_c: Ctx(Records, Date, Caller)) { Ok([Added(0)]) },
+    ensures: fn(c: Ctx(Records, Date, Caller), _r: Records) {
+      let d = c.input
+      [
+        #(
+          "1970-01-01 is a Thursday",
+          calendar.weekday(from_epoch_day(0)) == Thursday,
+        ),
+        #(
+          "the day before is 1969-12-31, a Wednesday",
+          calendar.year_month_day(from_epoch_day(-1))
+            == YearMonthDay(1969, December, 31)
+            && calendar.weekday(from_epoch_day(-1)) == Wednesday,
+        ),
+        #(
+          "day -719468 is 0000-03-01",
+          calendar.year_month_day(from_epoch_day(-719_468))
+            == YearMonthDay(0, March, 1),
+        ),
+        #(
+          "2000-02-29 is day 11016",
+          calendar.date(2000, February, 29) == Some(from_epoch_day(11_016)),
+        ),
+        #("1900-02-29 is no date", calendar.date(1900, February, 29) == None),
+        #(
+          "2024-01-31 plus a month clamped is 2024-02-29",
+          calendar.add_months_clamped(from_epoch_day(19_753), 1)
+            == from_epoch_day(19_782),
+        ),
+        #(
+          "2024-01-31 plus a month exact is no date",
+          calendar.add_months_exact(from_epoch_day(19_753), 1) == None,
+        ),
+        #(
+          "2024-03-31 minus a month clamped is 2024-02-29",
+          calendar.add_months_clamped(from_epoch_day(19_813), -1)
+            == from_epoch_day(19_782),
+        ),
+        #(
+          "a week later is the same weekday",
+          calendar.weekday(date.add_days(d, 7)) == calendar.weekday(d),
+        ),
+      ]
+    },
+  )
+}
+
+fn calendar_checks() -> tazuna.Service {
+  tazuna.service(
+    name: "calendar",
+    init: Records(total: 0),
+    apply: apply,
+    subscribes: [],
+    declares: [tazuna.declare_command(check())],
+    machines: [],
+    reactions: [],
+    invariants: fn(_r: Records) { [] },
+    responses: [],
+    cascade: 1,
+    scenarios: [],
+  )
+}
+
 pub fn spec() -> tazuna.Spec {
-  tazuna.spec(services: [counter(), marks()], externals: [])
+  tazuna.spec(services: [counter(), marks(), calendar_checks()], externals: [])
 }
 
 pub fn model() -> tazuna.Model {
@@ -149,6 +222,16 @@ pub fn model() -> tazuna.Model {
       creates: [],
       others_at_most: 2,
       steps: 3,
+      explore_depth: 0,
+      explore_states: 1,
+      waits: [],
+      values: [],
+    ),
+    tazuna.scope(
+      service: calendar_checks(),
+      creates: [],
+      others_at_most: 1,
+      steps: 1,
       explore_depth: 0,
       explore_states: 1,
       waits: [],

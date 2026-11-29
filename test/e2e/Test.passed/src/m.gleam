@@ -1,6 +1,8 @@
 import gleam/option.{type Option, None, Some}
 import tazuna.{type Ctx, type Id, type QueryCtx}
 import tazuna/bag
+import tazuna/calendar.{type Weekday, type YearMonthDay}
+import tazuna/date.{type Date, from_epoch_day}
 import tazuna/duration
 import tazuna/instant.{type Instant}
 
@@ -66,6 +68,18 @@ fn tag() -> tazuna.Command(Records, Event, Caller, Id, Rejection) {
     accepts: fn(_id: Id) { [] },
     decide: fn(c: Ctx(Records, Id, Caller)) { Ok([Tagged(c.input)]) },
     ensures: fn(_c: Ctx(Records, Id, Caller), _r: Records) { [] },
+  )
+}
+
+/// The engine runs tazuna/calendar; the trace writes the date's own label beside it.
+fn day() -> tazuna.Query(Records, Caller, Date, #(YearMonthDay, Weekday)) {
+  tazuna.query(
+    name: "day",
+    callers: [tazuna.Outside(User)],
+    accepts: fn(_d) { [] },
+    resolve: fn(c: QueryCtx(Records, Date, Caller)) {
+      #(calendar.year_month_day(c.input), calendar.weekday(c.input))
+    },
   )
 }
 
@@ -136,6 +150,7 @@ fn counter() -> tazuna.Service {
       tazuna.declare_command(add()),
       tazuna.declare_command(tag()),
       tazuna.declare_query(total()),
+      tazuna.declare_query(day()),
     ],
     machines: [watch()],
     reactions: [],
@@ -172,6 +187,15 @@ fn basic() -> tazuna.Scenario(Records, Event, Caller) {
       sender: tazuna.from_machine(machine: watch(), key: 0),
       with: Ok(Nil),
     ),
+    tazuna.step_query(query: day(), caller: User, input: from_epoch_day(0)),
+    tazuna.step_query(query: day(), caller: User, input: from_epoch_day(-1)),
+    tazuna.step_query(
+      query: day(),
+      caller: User,
+      input: from_epoch_day(-719_468),
+    ),
+    tazuna.step_query(query: day(), caller: User, input: from_epoch_day(11_016)),
+    tazuna.step_query(query: day(), caller: User, input: from_epoch_day(19_782)),
   ])
 }
 

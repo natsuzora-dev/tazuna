@@ -4,7 +4,8 @@ import Tazuna.Ir.Ty
 /-! Everything the `tazuna` Gleam module declares: its types, its aliases and its built-in functions. This table is the
 one source: elaboration reads the signatures, `Tazuna.Semantics.Builtin` gives each function its meaning, and
 `lake exe gen-dsl` writes the Gleam declarations, whose bodies only panic. The set stays general: a date is a day
-number, with no calendar rules, time zones or formats. -/
+number, and the calendar rules on it are `tazuna/calendar`, a library written in the spec language; no time zones or
+formats. -/
 
 namespace Tazuna.Ir
 
@@ -22,7 +23,7 @@ def opaqueTypes : List OpaqueType :=
       fun | [t] => some (.bag t) | _ => none⟩,
     ⟨"tazuna/table", "Table", ["k", "v"], "A finite map from keys to values; at most one value per key. A table in the records, a machine state, a type that crosses the wire or what a kept function captures has a plain key: Int, String, Date, Id, or a custom type or tuple of these.",
       fun | [k, v] => some (.table k v) | _ => none⟩,
-    ⟨"tazuna/date", "Date", [], "A day of the proleptic Gregorian calendar, held as its day number since 1970-01-01. A spec makes one from its day number, adds days and counts the days between two dates.",
+    ⟨"tazuna/date", "Date", [], "A day of the proleptic Gregorian calendar, held as its day number since 1970-01-01. A spec makes one from its day number, adds days and counts the days between two dates; `tazuna/calendar` reads its year, month, day and weekday.",
       fun | [] => some (.point .day) | _ => none⟩,
     ⟨"tazuna/duration", "Duration", [], "A length of time, to the millisecond. Only `milliseconds`, `seconds`, `minutes` and `hours` make one, so every length a spec writes names its unit.",
       fun | [] => some .int | _ => none⟩,

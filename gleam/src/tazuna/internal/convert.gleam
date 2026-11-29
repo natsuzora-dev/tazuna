@@ -150,6 +150,27 @@ fn load(s: Source) -> Result(Mod, Finding) {
   }
 }
 
+/// The modules and the libraries they import, directly or through each
+/// other. A library is written in the spec language, so it converts as the
+/// spec's own modules do.
+fn with_libraries(mods: List(Mod)) -> Result(List(Mod), Finding) {
+  let imported =
+    list.flat_map(mods, fn(m) {
+      list.map(m.ast.imports, fn(i) { i.definition.module })
+    })
+  let next =
+    list.find(dsl_source.libraries, fn(l) {
+      list.contains(imported, l.0) && !list.any(mods, fn(m) { m.name == l.0 })
+    })
+  case next {
+    Error(Nil) -> Ok(mods)
+    Ok(#(module, path, text)) -> {
+      use m <- result.try(load(Source(module, path, text)))
+      with_libraries(list.append(mods, [m]))
+    }
+  }
+}
+
 fn position(m: Mod, offset: Int) -> ir.At {
   let #(line, start) =
     list.fold(m.starts, #(0, 0), fn(acc, s) {
@@ -179,14 +200,17 @@ fn bug(m: Mod, span: g.Span, message: String) -> Finding {
   )
 }
 
-/// Converts the spec's modules beside the `tazuna` modules, whose types and
-/// functions Lean owns.
+/// Converts the spec's modules, and the libraries of the `tazuna` package
+/// they import, beside the `tazuna` modules, whose types and functions Lean
+/// owns.
 pub fn convert(
   spec: List(Source),
   root_module: String,
 ) -> Result(ir.Program, List(Finding)) {
   use mods <- result.try(
-    list.try_map(spec, load) |> result.map_error(list.wrap),
+    list.try_map(spec, load)
+    |> result.try(with_libraries)
+    |> result.map_error(list.wrap),
   )
   use dsls <- result.try(
     list.try_map(dsl_source.modules, fn(m) { load(Source(m.0, m.1, m.2)) })
