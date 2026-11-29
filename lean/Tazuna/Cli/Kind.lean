@@ -117,9 +117,6 @@ inductive Tazuna.UndecidedKind : Type
   /-- The solver answered unknown, or ran out of its resource limit, which stops it at the same point on every
   machine. -/
   | unknown
-  /-- The solver ran past the wall-clock safety net before its resource limit stopped it: a solver fault, and the one
-  line whose verdict may depend on the machine. -/
-  | timeout
   /-- The spec uses what the encoding has no terms for, verify ran out of tries to bind the trace's names to the
   spec's ids, or search's solver model failed its replay in Lean: the run it decodes to does not reach the target,
   because the goal read z3's own values for division by zero, a declared function or a selector on another
@@ -182,9 +179,10 @@ inductive Tazuna.Kind : Type
   | explain
   /-- The engine's version, which is the Gleam package's: `tazuna-engine` with no arguments prints it. -/
   | version
-  /-- The run's `--timeout` passed before every target was done: the lines before this one are the ones a run without
-  the flag prints for the finished targets, and this line lists the targets left. Which targets finish depends on the
-  machine; what a printed line says does not. -/
+  /-- The run's `--timeout` passed, or a solver ran past the wall-clock safety net of ten minutes per question, before
+  every target was done: the lines before this one are the ones a run without either prints for the finished targets,
+  and this line lists the targets left. Which targets finish depends on the machine; what a printed line says does
+  not. -/
   | unfinished
   /-- A target's verdict as the run leaves it: the kind its lines in the last stage that took it give it. A command
   ends with one such line per target a stage it ran judged, after every other line, and none for a target `--only`
@@ -351,13 +349,12 @@ def ExploreKind.name : ExploreKind → String
   | .pairUnseen => "pairUnseen"
   | .covered => "covered"
 
-def UndecidedKind.all : List UndecidedKind := [.unknown, .timeout, .limit]
+def UndecidedKind.all : List UndecidedKind := [.unknown, .limit]
 
 theorem UndecidedKind.mem_all (k : UndecidedKind) : k ∈ UndecidedKind.all := by cases k <;> simp [UndecidedKind.all]
 
 def UndecidedKind.name : UndecidedKind → String
   | .unknown => "unknown"
-  | .timeout => "timeout"
   | .limit => "limit"
 
 namespace Kind
@@ -404,10 +401,10 @@ theorem mem_all (k : Kind) : k ∈ all := by
 
 /-- Whether test/e2e has a case of the kind. A Restricted kind the converter reports has its unit test in
 gleam/test/convert_test.gleam instead, one per kind of the launcher's generated table; a converter bug has no input that
-reaches it, and a solver past the wall clock none that reaches it on every machine. -/
+reaches it. -/
 def e2e : Kind → Bool
   | restricted k => k.byEngine
-  | internal .convert | internal .engine | undecided .timeout => false
+  | internal .convert | internal .engine => false
   | internal .invalidIr | usage _ | illegal _ | checkPassed | fault _ | test _ | verifyPassed | verifyDiffers | traceInvalid | prove _
   | search _ | explore _ | undecided .unknown | undecided .limit
   | explain | version | unfinished | final => true

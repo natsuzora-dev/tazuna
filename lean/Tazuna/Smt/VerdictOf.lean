@@ -14,7 +14,7 @@ namespace Tazuna.Smt
 open Tazuna.Ir
 
 /-- What a question's answer says: no model (unsat, or a goal false by its terms, which needs no solver), a model,
-no answer (unknown, a timeout, or a limit of the encoding), or not asked, as `--only` leaves it out. -/
+no answer (unknown, or a limit of the encoding), or not asked, as `--only` leaves it out. -/
 inductive Status where
   | unsat
   | sat

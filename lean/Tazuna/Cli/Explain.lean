@@ -249,7 +249,6 @@ def ExploreKind.explanation : ExploreKind → Explanation
 
 def UndecidedKind.explanation : UndecidedKind → Explanation
   | .unknown => ⟨docOf% UndecidedKind.unknown, .notAVerdict, questionFields ++ [depth, why, scope]⟩
-  | .timeout => ⟨docOf% UndecidedKind.timeout, .notAVerdict, questionFields ++ [depth, why]⟩
   | .limit => ⟨docOf% UndecidedKind.limit, .theorems [`Tazuna.Trace.replay_iff],
     questionFields ++ [trace, line, Field.limit]⟩
 

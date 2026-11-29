@@ -19,10 +19,6 @@ namespace Tazuna.Cli
 open Lean (Json)
 open Tazuna.Ir Tazuna.Ir.Step Tazuna.Smt Tazuna.Trace
 
-/-- The `why` of a question the wall-clock safety net stopped. -/
-def timeoutWhy (ms : Nat) : String :=
-  s!"the solver ran past {ms} ms of wall clock before its resource limit, which decides every other answer"
-
 /-- A service of a checked spec with what its checks give the commands: its membership, so `c.checked` applies, the
 bounds its model's scope gives it, and its layout's step environment, which `stepEnv_ofService` proves is found. -/
 structure CheckedService (c : CheckedSpec) where
@@ -213,9 +209,9 @@ def Job.of {α : Type} (f : IO α) : IO (Job × IO.Ref (Option α)) := do
   pure ((0, fun _ => do r.set (some (← f))), r)
 
 /-- Every job, at most `jobs` at a time, each taken in order by the next free worker. Past the solver's deadline
-(`Solver.deadline`) no worker takes another job, and the call returns at once without waiting for the jobs that run:
-their solvers stop themselves, and a job waiting on one that never ran would never end. A job cut off so never writes
-its result. -/
+(`Solver.past`, which a solver past the safety net also sets) no worker takes another job, and the call returns at
+once without waiting for the jobs that run: their solvers stop themselves, and a job waiting on one that never ran
+would never end. A job cut off so never writes its result. -/
 def runAll (solver : Solver) (jobs : Nat) (xs : Array Job) : IO Unit := do
   let next ← IO.mkRef 0
   let worker : IO Unit := do
@@ -227,12 +223,11 @@ def runAll (solver : Solver) (jobs : Nat) (xs : Array Job) : IO Unit := do
         catch e => if ← solver.past then break else throw e
       else break
   let tasks ← (List.range (max jobs 1)).mapM fun _ => IO.asTask worker (prio := .dedicated)
-  if solver.deadline.isSome then
-    while !(← tasks.allM fun t => IO.hasFinished t) && !(← solver.past) do
-      IO.sleep 20
-    if ← solver.past then
-      solver.drain
-      return
+  while !(← tasks.allM fun t => IO.hasFinished t) && !(← solver.past) do
+    IO.sleep 20
+  if ← solver.past then
+    solver.drain
+    return
   for t in tasks do
     match ← IO.wait t with
     | .ok () => pure ()

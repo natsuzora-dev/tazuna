@@ -175,8 +175,6 @@ def answerReport (L : Layout) (senv : StepEnv L (shapes v)) (hc : v.caller.isDat
   match a with
   | .unsat => .ok (.unsat v.name here (q.target.map .fault))
   | .unknown why => .ok (.undecided (.undecided .unknown) v.name here (q.target.map .fault) [("why", Json.str why)])
-  | .timeout ms =>
-    .ok (.undecided (.undecided .timeout) v.name here (q.target.map .fault) [("why", Json.str (timeoutWhy ms))])
   | .sat vs =>
     let M := modelOf vs
     match (SymState.vars (v := v) 0).decode M L c.T (shapes v), q.input.decode M L hc with
@@ -212,7 +210,6 @@ def boundReport (service : String) (step : LineStep) : Smt.Answer → Except Str
   | .unsat => .ok (.unsat service step none)
   | .sat _ => .ok (.boundReached service step)
   | .unknown why => .ok (.undecided (.undecided .unknown) service step none [("why", Json.str why)])
-  | .timeout ms => .ok (.undecided (.undecided .timeout) service step none [("why", Json.str (timeoutWhy ms))])
 
 /-- A part of a response a step breaks, as its line names it. -/
 def _root_.Tazuna.Smt.RespPart.text : RespPart → String
@@ -226,7 +223,6 @@ def respBoundReport (service : String) (step : LineStep) (g : Target) : Smt.Answ
   | .unsat => .ok (.respBound service step g false)
   | .sat _ => .ok (.respBound service step g true)
   | .unknown why => .ok (.undecided (.undecided .unknown) service step (some g) [("why", Json.str why)])
-  | .timeout ms => .ok (.undecided (.undecided .timeout) service step (some g) [("why", Json.str (timeoutWhy ms))])
 
 -- A step that does not reach its end shows no state after it; out lines without a wire form show as none.
 set_option linter.tazuna.silentDefault false in
@@ -241,7 +237,6 @@ def respReport (L : Layout) (senv : StepEnv L (shapes v)) (hc : v.caller.isData 
   match a with
   | .unsat => .ok (.unsat v.name here (some g))
   | .unknown why => .ok (.undecided (.undecided .unknown) v.name here (some g) [("why", Json.str why)])
-  | .timeout ms => .ok (.undecided (.undecided .timeout) v.name here (some g) [("why", Json.str (timeoutWhy ms))])
   | .sat vs =>
     let M := modelOf vs
     match (SymState.vars (v := v) 0).decode M L c.T (shapes v), inp.decode M L hc,
@@ -341,7 +336,6 @@ def commuteReport (L : Layout) (k1 k2 : OwnPlace L v.event) (g : Target) (step :
   match a with
   | .unsat => .ok (.unsat v.name step (some g))
   | .unknown why => .ok (.undecided (.undecided .unknown) v.name step (some g) [("why", Json.str why)])
-  | .timeout ms => .ok (.undecided (.undecided .timeout) v.name step (some g) [("why", Json.str (timeoutWhy ms))])
   | .sat vs =>
     let M := modelOf vs
     match (SymState.vars (v := v) 0).decode M L c.T (shapes v), decodeOwn L c.P v k1 (M.vars (commuteVar v)),
@@ -801,13 +795,14 @@ def proveStage (cm : CheckedModel) (name : String) (opts : Options) (deadline : 
     else []
   return some { services, cut, unfinished, inputs, cache }
 
-/-- Prints the run's `Run.unfinished` line where its deadline left targets, and ends a run with a deadline at once: a
-cut-off explore search is pure and cannot be stopped, and the deadline's timer sleeps on. -/
+/-- Prints the run's `Run.unfinished` line where its deadline or the solver's safety net left targets, and ends a run
+that has one at once: a cut-off explore search is pure and cannot be stopped, a job waiting on a cut-off one never
+ends, and the deadline's timer sleeps on. -/
 def finish (deadline : Option Nat) (unfinished : List (String × Target)) : Cmd Unit := do
   unless unfinished.isEmpty do
     printLine .unfinished [("targets", Json.arr (unfinished.eraseDups.map fun (s, t) =>
       Json.mkObj [("service", Json.str s), ("target", t.json)]).toArray)]
-  if deadline.isSome then
+  if deadline.isSome || !unfinished.isEmpty then
     (← IO.getStdout).flush
     IO.Process.exit (← (← read).get).code.toUInt8
 

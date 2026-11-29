@@ -162,8 +162,6 @@ def searchDepths {α : Type} (what : String) (ds : Array (Task (Option (Depth s)
       match answer with
       | .unsat => return .ok .unsat
       | .unknown why => return .ok (.open (.undecided .unknown) [("depth", Lean.toJson d), ("why", Json.str why)])
-      | .timeout ms =>
-        return .ok (.open (.undecided .timeout) [("depth", Lean.toJson d), ("why", Json.str (timeoutWhy ms))])
       | .sat vs =>
         -- The model's steps decoded, a break step's as the kind it takes, and the run replayed in Lean (`play`): a
         -- written trace rests on that replay (`reach_trace`, `break_trace`), as CBMC and Kani re-run a solver's

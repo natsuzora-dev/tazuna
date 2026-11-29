@@ -19,7 +19,8 @@ structure Solver where
   the same two options). -/
   seed : Nat := 0
   /-- The wall-clock safety net: the process is killed after this many ms, a hundred times what the resource limit
-  takes on a laptop, so the resource limit stops z3 first on any machine that runs it. -/
+  takes on a laptop, so the resource limit stops z3 first on any machine that runs it. Where it fires anyway, the run
+  stops as at its deadline (`stalled`): no answer depends on the machine's speed. -/
   timeoutMs : Nat := 600000
   /-- Where set, a solver process runs only while it holds one of the gate's permits, which bound the solvers running
   at once whatever number of threads build scripts. -/
@@ -29,9 +30,13 @@ structure Solver where
   deadline : Option Nat := none
   /-- How many solver processes run, so a run cut off waits for every one it killed (`Solver.drain`). -/
   running : Option (IO.Ref Nat) := none
+  /-- Set once a solver process ran past the safety net (`timeoutMs`): from then on the run is past its deadline. -/
+  stalled : Option (IO.Ref Bool) := none
 
-/-- Whether the run's deadline has passed. -/
+/-- Whether the run's deadline has passed, or a solver ran past the safety net. -/
 def Solver.past (s : Solver) : IO Bool := do
+  if let some r := s.stalled then
+    if ← r.get then return true
   match s.deadline with
   | some d => return (← IO.monoMsNow) ≥ d
   | none => return false
@@ -42,14 +47,15 @@ def Solver.drain (s : Solver) : IO Unit := do
     while (← r.get) > 0 do
       IO.sleep 5
 
-/-- What a solver call throws past the run's deadline. -/
-def cutOff : IO.Error := .userError "the run's --timeout passed"
+/-- What a solver call throws past the run's deadline or the safety net. -/
+def cutOff : IO.Error := .userError "the run's --timeout passed, or a solver ran past the wall-clock safety net"
 
 /-- z3 beside the engine's executable, where the launcher puts the z3 it fetched with the engine; else z3 on PATH, as
 for an engine built from lean/ that `TAZUNA_ENGINE` names. -/
 def Solver.find : IO Solver := do
   let beside := (← IO.appDir) / (if System.Platform.isWindows then "z3.exe" else "z3")
-  return { path := if ← beside.pathExists then beside.toString else "z3", running := some (← IO.mkRef 0) }
+  let path := if ← beside.pathExists then beside.toString else "z3"
+  return { path, running := some (← IO.mkRef 0), stalled := some (← IO.mkRef false) }
 
 /-- z3 prints a value with `let` aliases, which values in SMT-LIB's model syntax do not have, beyond depth 5 and for a
 part of size 10 or more that occurs twice; both limits are raised so every value prints as a term. -/
@@ -84,8 +90,8 @@ where
       if !(← IO.hasFinished out) then
         child.kill
         let _ ← child.wait
-        if ← s.past then throw cutOff
-        return .error (.timeout s.timeoutMs)
+        if let some r := s.stalled then r.set true
+        throw cutOff
       let _ ← child.wait
       match out.get with
       | .ok text => return .ok text
@@ -136,7 +142,7 @@ def Solver.run (s : Solver) (script : Script) : IO Answer := do
 /-- Runs the keyed script, or reads its answer from the cache directory `dir` under its key, as ccache and Bazel key
 results by a digest of their inputs, so the cache keeps no script. The text holds the solver's header (resource limit,
 seeds) and `dir` is the z3 build's (`Solver.digest`), so a raised limit or another z3 asks again. Only a decided answer is kept
-(`Answer.decided`): never a timeout nor output that does not read. -/
+(`Answer.decided`): never output that does not read. -/
 def Solver.runKeyed (s : Solver) (dir : System.FilePath) (q : Keyed) : IO Answer := do
   let answerFile := dir / (q.key ++ ".answer")
   if ← answerFile.pathExists then
