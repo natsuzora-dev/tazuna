@@ -23,25 +23,40 @@ async function replay(lines: Json[], service: string): Promise<Line[]> {
   if (!recorder || !target) throw new Error(`unknown service ${service}`);
   const { mapping } = recorder;
 
-  // The ids a run made, in order. A spec trace names them id1, r1, ...; the service names the same things in the same
-  // order its own way, so the n-th name of one is the n-th of the other. An id neither made comes from outside.
-  const made = (trace: Json[]) =>
-    trace.flatMap((line) =>
-      line.out === "request" ? [line.id] : line.out === "event" ? mapping.makes(line.value) : [],
-    );
-  const ours = (spec: Json[], value: Json): Json => {
-    const specNames = made(spec);
-    const own = made(recorder.lines);
-    const rename = (v: Json): Json =>
-      typeof v === "string"
-        ? (own[specNames.indexOf(v)] ?? v)
-        : Array.isArray(v)
-          ? v.map(rename)
-          : v && typeof v === "object"
-            ? Object.fromEntries(Object.entries(v).map(([k, x]) => [k, rename(x)]))
-            : v;
-    return rename(value);
+  // The fresh ids and request ids a run's out lines show, in order. A spec trace names them id1, r1, ...; the service
+  // names the same things in the same order its own way, so the n-th name of one is the n-th of the other. An id from
+  // outside is a plain string in both and stays as it is.
+  const isFresh = (v: Json) => v && typeof v === "object" && !Array.isArray(v) && Object.keys(v).join() === "fresh";
+  const freshIn = (v: Json): string[] =>
+    isFresh(v)
+      ? [v.fresh]
+      : v && typeof v === "object"
+        ? (Array.isArray(v) ? v : Object.values(v)).flatMap(freshIn)
+        : [];
+  const shown = (trace: Json[]) => [
+    ...new Set(
+      trace.flatMap((line) => (line.out ? [...(line.out === "request" ? [line.id] : []), ...freshIn(line)] : [])),
+    ),
+  ];
+  // The spec's value with each fresh id the service's name for it: `{ fresh }` kept for a trace line, bare for the app.
+  const rename = (spec: Json[], value: Json, keep: boolean): Json => {
+    const specNames = shown(spec);
+    const own = shown(recorder.lines);
+    const go = (v: Json): Json => {
+      if (isFresh(v)) {
+        const name = own[specNames.indexOf(v.fresh)] ?? v.fresh;
+        return keep ? { fresh: name } : name;
+      }
+      return Array.isArray(v)
+        ? v.map(go)
+        : v && typeof v === "object"
+          ? Object.fromEntries(Object.entries(v).map(([k, x]) => [k, go(x)]))
+          : v;
+    };
+    return go(value);
   };
+  const ours = (spec: Json[], value: Json): Json => rename(spec, value, false);
+  const ourRequest = (spec: Json[], to: string): string => shown(recorder.lines)[shown(spec).indexOf(to)] ?? to;
 
   const cookies = new Map<string, string>();
   const signIn = async (role: string) => {
@@ -68,7 +83,13 @@ async function replay(lines: Json[], service: string): Promise<Line[]> {
         if (!op.route || !op.request) {
           // The app has no route for a command that only the service runs, so no outside caller can reach it.
           await recorder.input(async () => {
-            recorder.write({ in: "request", id: line.id, name: line.name, caller: line.caller, input });
+            recorder.write({
+              in: "request",
+              id: line.id,
+              name: line.name,
+              caller: line.caller,
+              input: rename(before, line.input, true),
+            });
             recorder.write({ out: "answer", to: line.id, outcome: "invalid", cause: "callers" });
           });
           break;
@@ -92,7 +113,7 @@ async function replay(lines: Json[], service: string): Promise<Line[]> {
         break;
       }
       case "answer": {
-        const to = ours(before, line.to);
+        const to = ourRequest(before, line.to);
         const request = before.find((out) => out.out === "request" && out.id === line.to);
         if (request?.external === "payment gateway") {
           await postWebhook(shop.app, gatewayWebhook(request.name, line, to), webhookSecret);

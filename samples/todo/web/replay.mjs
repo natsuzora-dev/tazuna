@@ -9,16 +9,25 @@ import { createTodo } from "./todo.mjs";
 const [from, to] = process.argv.slice(2);
 mkdirSync(to, { recursive: true });
 
-// The names a run made, in order: task ids and mail request ids.
+// The names a run made, in order: task ids and mail request ids. A trace writes an id the service made as
+// `{"fresh": name}` and an id from outside as its name; the implementation only ever sees names.
 const made = (lines) =>
   lines.flatMap((line) =>
-    line.out === "event" && line.value.tag === "Added" ? [line.value.task] : line.out === "request" ? [line.id] : [],
+    line.out === "event" && line.value.tag === "Added"
+      ? [line.value.task.fresh]
+      : line.out === "request"
+        ? [line.id]
+        : [],
   );
+const isFresh = (id) => typeof id === "object" && id !== null;
+// Every event the implementation writes names a task it made.
+const tagged = (line) =>
+  line.out === "event" ? { ...line, value: { ...line.value, task: { fresh: line.value.task } } } : line;
 
 for (const file of readdirSync(from, { recursive: true }).filter((name) => name.endsWith(".jsonl"))) {
   const [header, ...lines] = readFileSync(join(from, file), "utf8").trim().split("\n").map((line) => JSON.parse(line));
   const trace = [header];
-  const todo = createTodo((line) => trace.push(line));
+  const todo = createTodo((line) => trace.push(tagged(line)));
 
   lines.forEach((line, index) => {
     // An in line names what the spec made by the spec's names (id1, r1). The implementation made the same things in
@@ -26,11 +35,14 @@ for (const file of readdirSync(from, { recursive: true }).filter((name) => name.
     const spec = made(lines.slice(0, index));
     const own = made(trace);
     const ours = (name) => own[spec.indexOf(name)] ?? name;
+    // A task id as the implementation knows it, and as its own trace writes it.
+    const task = (id) => (isFresh(id) ? ours(id.fresh) : id);
+    const wire = (id) => (isFresh(id) ? { fresh: task(id) } : id);
     switch (line.in) {
       case "request": {
-        const request = line.name === "complete" || line.name === "remind" ? { ...line, input: ours(line.input) } : line;
-        trace.push(request);
-        todo.request(request);
+        const byTask = line.name === "complete" || line.name === "remind";
+        trace.push(byTask ? { ...line, input: wire(line.input) } : line);
+        todo.request(byTask ? { ...line, input: task(line.input) } : line);
         break;
       }
       case "answer": {
@@ -40,9 +52,8 @@ for (const file of readdirSync(from, { recursive: true }).filter((name) => name.
         break;
       }
       case "clock": {
-        const clock = line.machine === undefined ? line : { ...line, key: ours(line.key) };
-        trace.push(clock);
-        todo.clock(clock.time, clock.key);
+        trace.push(line.machine === undefined ? line : { ...line, key: wire(line.key) });
+        todo.clock(line.time, line.machine === undefined ? undefined : task(line.key));
         break;
       }
     }

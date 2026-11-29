@@ -8,7 +8,15 @@ import type { Clock } from "../src/server/platform/clock.ts";
 import type { Env } from "../src/server/platform/http.ts";
 import type { Message } from "../src/server/platform/outbox.ts";
 import type { Service } from "../src/server/platform/service.ts";
-import { gatewayAnswer, mappings, type RequestOp, type ServiceMapping, specAddress, webhookRoute } from "./mapping.ts";
+import {
+  gatewayAnswer,
+  type IdOf,
+  mappings,
+  type RequestOp,
+  type ServiceMapping,
+  specAddress,
+  webhookRoute,
+} from "./mapping.ts";
 
 export type Line = Record<string, unknown>;
 
@@ -19,6 +27,7 @@ export class Recorder {
   readonly mapping: ServiceMapping;
   readonly #clock: Clock;
   readonly #origin: number;
+  readonly #made = new Set<string>();
   #queue: Promise<unknown> = Promise.resolve();
 
   constructor(service: string, clock: Clock) {
@@ -28,6 +37,14 @@ export class Recorder {
     this.mapping = mapping;
     this.#clock = clock;
     this.#origin = clock.now();
+  }
+
+  /** An id as the trace writes it: fresh where this service made it (`ServiceMapping.makes`), else from outside. */
+  readonly id: IdOf = (id) => (this.#made.has(id) ? { fresh: id } : id);
+
+  /** Notes the ids a published event makes, before the event is written. */
+  made(type: string, data: unknown): void {
+    for (const id of this.mapping.makes(type, data)) this.#made.add(id);
   }
 
   /** Writes a line at the service's time. A trace starts at time 0, and no outcome depends on where time starts. */
@@ -80,7 +97,8 @@ export function recordService(service: Service, recorder: Recorder): Service {
       seen = message.id;
       const event = mapping.events[message.type];
       if (!event) throw new Error(`${service.name} published ${message.type}, which the mapping does not know`);
-      recorder.write({ out: "event", value: event(message.payload) });
+      recorder.made(message.type, message.payload);
+      recorder.write({ out: "event", value: event(message.payload, recorder.id) });
     }
   }
 
@@ -106,11 +124,14 @@ export function recordService(service: Service, recorder: Recorder): Service {
       await recorder.input(async () => {
         const params = route.pattern.exec({ pathname: c.req.path })?.pathname.groups ?? {};
         const text = c.req.method === "GET" ? "" : await c.req.text();
-        const input = route.op.input?.({
-          params: params as Record<string, string>,
-          query: new URL(c.req.url).searchParams,
-          body: text ? JSON.parse(text) : undefined,
-        });
+        const input = route.op.input?.(
+          {
+            params: params as Record<string, string>,
+            query: new URL(c.req.url).searchParams,
+            body: text ? JSON.parse(text) : undefined,
+          },
+          recorder.id,
+        );
         const to = c.var.requestId;
         const start = recorder.lines.length;
         recorder.write({ in: "request", id: to, name: route.op.name, caller: { tag: callers[role] }, input });
@@ -137,7 +158,7 @@ export function recordService(service: Service, recorder: Recorder): Service {
       const inbound = mapping.inbound.find((entry) => entry.type === message.type);
       if (!inbound || !service.subscribes.includes(message.type)) return service.handle(message);
       await recorder.input(async () => {
-        const value = inbound.toSpec(message.payload);
+        const value = inbound.toSpec(message.payload, recorder.id);
         recorder.write({ in: "event", name: inbound.source, source: inbound.publisher, value });
         recorder.write({ out: "event", value: { tag: inbound.wrap, news: value } });
         await service.handle(message);
@@ -154,7 +175,7 @@ export function recordService(service: Service, recorder: Recorder): Service {
       recorder.input(async () => {
         const timer = mapping.timers[job.timer];
         if (!timer) throw new Error(`${service.name} ran a ${job.timer} job, which the mapping does not know`);
-        recorder.write({ in: "clock", machine: timer.machine, key: timer.key(job.key) });
+        recorder.write({ in: "clock", machine: timer.machine, key: timer.key(job.key, recorder.id) });
         await service.run(job);
         published();
       }),
@@ -184,7 +205,7 @@ export function recordGateway(gateway: PaymentGateway, recorder: Recorder): Paym
     recorder.write({ out: "request", external: "payment gateway", name, id, input });
   return {
     createCharge(request) {
-      out("charge", request.reference, { tag: "Charge", order: request.orderId, amount: request.amount });
+      out("charge", request.reference, { tag: "Charge", order: recorder.id(request.orderId), amount: request.amount });
       return gateway.createCharge(request);
     },
     createRefund(request) {

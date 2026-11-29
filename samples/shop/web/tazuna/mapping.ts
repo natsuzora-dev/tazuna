@@ -6,13 +6,19 @@ import type { WebhookEvent } from "../src/server/payments/index.ts";
 // biome-ignore lint/suspicious/noExplicitAny: trace values are untyped JSON
 type Json = any;
 
+/**
+ * An id as a trace writes it: `{ fresh: id }` for an id the service made, the id itself for one from outside. The
+ * recorder knows which ids its service made (`makes`), so the app never sees the difference.
+ */
+export type IdOf = (id: string) => Json;
+
 export interface RequestOp {
   /** The spec's command or query. */
   name: string;
   /** The app's route under `/api/<service>`. A command with none runs only inside the service (`tazuna.Own`). */
   route?: { method: "GET" | "POST"; path: string };
   /** The spec's input, read off an HTTP request. */
-  input?(request: { params: Record<string, string>; query: URLSearchParams; body: Json }): Json;
+  input?(request: { params: Record<string, string>; query: URLSearchParams; body: Json }, id: IdOf): Json;
   /** The HTTP request for a spec input. */
   request?(input: Json): { params?: Record<string, string>; query?: Record<string, string>; body?: Json };
   /** A query's answer, read off its response. */
@@ -35,19 +41,19 @@ export interface Inbound {
   publisher: string;
   tag: string;
   wrap: string;
-  toSpec(data: Json): Json;
+  toSpec(data: Json, id: IdOf): Json;
   fromSpec(value: Json): Json;
 }
 
 export interface ServiceMapping {
   requests: RequestOp[];
   /** The spec event for each event the service publishes. */
-  events: Record<string, (data: Json) => Json>;
+  events: Record<string, (data: Json, id: IdOf) => Json>;
   inbound: Inbound[];
   /** The spec machine for each kind of scheduled job, and the spec key for a job's key. */
-  timers: Record<string, { machine: string; key(jobKey: string): Json }>;
-  /** Ids an out line makes, beside request ids. */
-  makes(value: Json): string[];
+  timers: Record<string, { machine: string; key(jobKey: string, id: IdOf): Json }>;
+  /** The ids a published event makes: the service's own, which the trace writes as fresh. */
+  makes(type: string, data: Json): string[];
 }
 
 const line = ({ sku, quantity }: Json) => ({ tag: "Line", sku, quantity });
@@ -74,7 +80,7 @@ function aboutOrder(type: string, source: string, publisher: string, specTag: st
     publisher,
     tag: specTag,
     wrap,
-    toSpec: (data) => ({ tag: specTag, order: data.orderId }),
+    toSpec: (data, id) => ({ tag: specTag, order: id(data.orderId) }),
     fromSpec: (value) => ({ orderId: value.order }),
   };
 }
@@ -86,7 +92,7 @@ const ordersInbound = (wrap: string): Inbound[] => [
     publisher: "orders",
     tag: "OrderPlaced",
     wrap,
-    toSpec: (data) => ({ tag: "OrderPlaced", order: data.orderId, lines: data.lines.map(line) }),
+    toSpec: (data, id) => ({ tag: "OrderPlaced", order: id(data.orderId), lines: data.lines.map(line) }),
     fromSpec: (value) => ({
       orderId: value.order,
       lines: value.lines.map(({ sku, quantity }: Json) => ({ sku, quantity })),
@@ -98,7 +104,7 @@ const ordersInbound = (wrap: string): Inbound[] => [
     publisher: "orders",
     tag: "PaymentDue",
     wrap,
-    toSpec: (data) => ({ tag: "PaymentDue", order: data.orderId, amount: data.amount }),
+    toSpec: (data, id) => ({ tag: "PaymentDue", order: id(data.orderId), amount: data.amount }),
     fromSpec: (value) => ({ orderId: value.order, amount: value.amount }),
   },
   aboutOrder("order.confirmed", "order", "orders", "OrderConfirmed", wrap),
@@ -134,7 +140,7 @@ const paymentStatus = ({ status, transactionId: transaction }: Json) =>
 /** A request whose input is the id in its path. */
 const byId = (method: "GET" | "POST", path: string) => ({
   route: { method, path },
-  input: ({ params }: { params: Record<string, string> }) => params.id,
+  input: ({ params }: { params: Record<string, string> }, id: IdOf) => id(params.id ?? ""),
   request: (id: string) => ({ params: { id } }),
 });
 
@@ -181,18 +187,18 @@ export const mappings: Record<string, ServiceMapping> = {
     ],
     events: {
       "price.set": ({ sku, price }) => ({ tag: "PriceSet", sku, price }),
-      "order.placed": ({ orderId, email, lines, total }) => ({
+      "order.placed": ({ orderId, email, lines, total }, id) => ({
         tag: "Placed",
-        order: orderId,
+        order: id(orderId),
         email: specAddress(email),
         lines: lines.map(line),
         total,
       }),
-      "order.payment_requested": ({ orderId, amount }) => ({ tag: "PaymentDue", order: orderId, amount }),
-      "order.confirmed": ({ orderId }) => ({ tag: "OrderConfirmed", order: orderId }),
-      "order.cancelled": ({ orderId, reason }) => ({
+      "order.payment_requested": ({ orderId, amount }, id) => ({ tag: "PaymentDue", order: id(orderId), amount }),
+      "order.confirmed": ({ orderId }, id) => ({ tag: "OrderConfirmed", order: id(orderId) }),
+      "order.cancelled": ({ orderId, reason }, id) => ({
         tag: "OrderCancelled",
-        order: orderId,
+        order: id(orderId),
         reason: tag(cancelReasons[reason]),
       }),
     },
@@ -202,8 +208,8 @@ export const mappings: Record<string, ServiceMapping> = {
       aboutOrder("payment.captured", "payment", "payments", "PaymentCaptured", "PaymentNews"),
       aboutOrder("payment.declined", "payment", "payments", "PaymentFailed", "PaymentNews"),
     ],
-    timers: { payment_deadline: { machine: "payment deadline", key: (orderId) => orderId } },
-    makes: (value) => (value.tag === "Placed" ? [value.order] : []),
+    timers: { payment_deadline: { machine: "payment deadline", key: (orderId, id) => id(orderId) } },
+    makes: (type, data) => (type === "order.placed" ? [data.orderId] : []),
   },
 
   inventory: {
@@ -229,8 +235,8 @@ export const mappings: Record<string, ServiceMapping> = {
     ],
     events: {
       "stock.restocked": ({ sku, units }) => ({ tag: "Restocked", sku, units }),
-      "stock.reserved": ({ orderId, lines }) => ({ tag: "Held", order: orderId, lines: lines.map(line) }),
-      "stock.reservation_failed": ({ orderId }) => ({ tag: "Unavailable", order: orderId }),
+      "stock.reserved": ({ orderId, lines }, id) => ({ tag: "Held", order: id(orderId), lines: lines.map(line) }),
+      "stock.reservation_failed": ({ orderId }, id) => ({ tag: "Unavailable", order: id(orderId) }),
     },
     inbound: ordersInbound("OrderNews"),
     timers: {},
@@ -248,12 +254,20 @@ export const mappings: Record<string, ServiceMapping> = {
       { name: "give back" },
     ],
     events: {
-      "payment.charge_started": ({ orderId, amount }) => ({ tag: "ChargeStarted", order: orderId, amount }),
-      "payment.captured": ({ orderId, transaction }) => ({ tag: "ChargeCaptured", order: orderId, transaction }),
-      "payment.declined": ({ orderId }) => ({ tag: "ChargeDeclined", order: orderId }),
-      "payment.refund_started": ({ orderId, transaction }) => ({ tag: "RefundStarted", order: orderId, transaction }),
-      "payment.refunded": ({ orderId }) => ({ tag: "RefundDone", order: orderId }),
-      "payment.refund_failed": ({ orderId }) => ({ tag: "RefundFailed", order: orderId }),
+      "payment.charge_started": ({ orderId, amount }, id) => ({ tag: "ChargeStarted", order: id(orderId), amount }),
+      "payment.captured": ({ orderId, transaction }, id) => ({
+        tag: "ChargeCaptured",
+        order: id(orderId),
+        transaction,
+      }),
+      "payment.declined": ({ orderId }, id) => ({ tag: "ChargeDeclined", order: id(orderId) }),
+      "payment.refund_started": ({ orderId, transaction }, id) => ({
+        tag: "RefundStarted",
+        order: id(orderId),
+        transaction,
+      }),
+      "payment.refunded": ({ orderId }, id) => ({ tag: "RefundDone", order: id(orderId) }),
+      "payment.refund_failed": ({ orderId }, id) => ({ tag: "RefundFailed", order: id(orderId) }),
     },
     inbound: ordersInbound("OrderNews"),
     timers: {},
