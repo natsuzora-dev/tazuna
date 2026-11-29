@@ -339,9 +339,9 @@ After 100,000 tries it prints `Undecided.limit`.
 Two assumptions appear in `assumes`, in these words.
 `Assumption.text` in `Semantics/Valid.lean` defines each text beside its meaning, so the two cannot part.
 `Search.unsettled` and `Explore.notViolated` of a target a fault breaks also print `no step before the last faults or is refused`, since its run ends in a fault.
-Every line that judges steps or runs of a service also prints each firing bound its machines state, as `machine <name> fires each timer at most <n> ms after its deadline` (`ServiceV.firingTexts`).
-The step refuses a clock line that breaks one, so the bound is part of what the spec means rather than an assumption about the run, and the line names it because the verdict holds only for an implementation that keeps it, which `verify` checks.
-A machine with `no_bound` prints nothing.
+Every line that judges steps or runs of a service also prints, for each of its machines, how late that machine fires its timers (`ServiceV.firingTexts`): `machine <name> fires each timer at most <n> ms after its deadline` for `late_by_at_most`, and `machine <name> fires each timer with no bound on how late after its deadline` for `no_bound`.
+The step refuses a clock line that breaks a bound, so the bound is part of what the spec means rather than an assumption about the run, and the line names it because the verdict holds only for an implementation that keeps it, which `verify` checks.
+The line names a `no_bound` machine too, so it shows every timing its verdict rests on.
 
 | Text in `assumes` | Lines that print it |
 | --- | --- |

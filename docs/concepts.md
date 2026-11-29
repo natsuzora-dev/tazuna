@@ -116,7 +116,7 @@ No real scheduler fires a timer at its deadline, so every machine says how late 
 `tazuna.late_by_at_most(duration)` says each timer fires somewhere between its deadline and its deadline plus the duration: a clock line that moves time past that point while the timer waits is refused, as Lamport's "Real Time is Really Simple" bounds `now` with `MaxTime` and UPPAAL bounds a location with an invariant.
 A clock line that keeps the time is never refused for it, so a timer that starts already past its bound can still fire.
 `tazuna.no_bound()` says nothing of when a timer fires, so time may pass a waiting deadline.
-The bound is part of what the spec means, for every target alike: `prove`, `explore` and `search` judge invariants and responses on runs that keep it, each of their lines lists the bounds in `assumes`, and `verify` reads a log line that breaks one as `Verify.differs` with cause `timerLate`.
+The bound is part of what the spec means, for every target alike: `prove`, `explore` and `search` judge invariants and responses on runs that keep it, each of their lines lists every machine's firing in `assumes`, `no_bound` included, and `verify` reads a log line that breaks one as `Verify.differs` with cause `timerLate`.
 A response or an invariant that needs a timer of a `no_bound` machine to fire by some time is violated, and `explore` shows the run.
 A response that a timer answers allows for the bound: its `deadline` and `within` reach the timer's deadline plus the bound.
 A deadline that a command checks when it runs, by comparing `ctx.now` with a time the records keep, needs no machine and no bound.

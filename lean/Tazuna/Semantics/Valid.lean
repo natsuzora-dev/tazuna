@@ -437,13 +437,13 @@ def Assumption.Holds : Assumption → State v → List (Input v) → Prop
   | .validInputs => ShownRun T []
   | .taken => TakenRun T
 
-/-- The firing bounds the spec states, as a line's `assumes` names them: one per machine whose timers fire at most a
-bound late. The step refuses a clock line that breaks one (`NotEnabled.timerLate`), so every verdict on runs rests on
-them; a machine with no bound states nothing. -/
+/-- The firing each machine states, as a line's `assumes` names it: one text per machine. The step refuses a clock
+line that breaks a bound (`NotEnabled.timerLate`), so every verdict on runs rests on the bounds; a machine with no bound
+is named too, so a line shows every timing its verdict rests on. -/
 def _root_.Tazuna.Ir.ServiceV.firingTexts (v : ServiceV) : List String :=
-  v.machines.filterMap fun m => match m.firing with
-    | .lateByAtMost b => some s!"machine {m.name} fires each timer at most {b} ms after its deadline"
-    | .noBound => none
+  v.machines.map fun m => match m.firing with
+    | .lateByAtMost b => s!"machine {m.name} fires each timer at most {b} ms after its deadline"
+    | .noBound => s!"machine {m.name} fires each timer with no bound on how late after its deadline"
 
 /-- What a search over the runs from the initial state assumes of them: search's and explore's unreached targets rest on it. -/
 def Assumption.ofRuns : List Assumption := [.validInputs, .taken]

@@ -147,7 +147,7 @@ structure ServiceItems where
   /-- The commute targets whose two own kinds no input kind's cascade can have waiting together (`CommuteOk`), which
   get no question and leave explore nothing to check. -/
   apart : List Target
-  /-- The firing bounds the service's machines state (`ServiceV.firingTexts`), which every step line assumes. -/
+  /-- How late the service's machines fire their timers (`ServiceV.firingTexts`), which every step line assumes. -/
   firing : List String
 
 section
