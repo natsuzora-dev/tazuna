@@ -688,7 +688,7 @@ def proveStage (cm : CheckedModel) (name : String) (opts : Options) (deadline : 
         if (scopes.find? (·.1 == s)).any (·.2.2.scope.isEmpty) then some (s, step) else none
       | _ => none) then
     return ← stop s!"service {s}, {step.text}: a step left the slots of a layout with no collection"
-  let mut judged : List (String × ServiceItems × List Proved × (Bool → Option (List Json))) := []
+  let mut judged : List (String × ServiceItems × List Proved × (Bool → Option (List Json)) × Bool) := []
   for (s, _, sc) in scopes do
     if cut.contains s then continue
     let rs := reports.filter (·.service == s)
@@ -723,8 +723,12 @@ def proveStage (cm : CheckedModel) (name : String) (opts : Options) (deadline : 
             | _ => none
         some { bound, about }
     let statuses := (List.range sc.kinds).map kindStatus
+    -- A kind's bound question or refused encoding with no answer leaves every verdict that reads it undecided.
+    let boundOpen := rs.any fun
+      | .undecided _ _ st none _ => st.index?.isSome
+      | _ => false
     let firstUndecided (about : Option Target → Bool) : Option Kind := rs.findSome? fun
-      | .undecided k _ st t _ => if about t || (t.isNone && st.index?.any sc.refused.contains) then some k else none
+      | .undecided k _ st t _ => if about t || (t.isNone && st.index?.isSome) then some k else none
       | _ => none
     let lines (t : Target) := rs.filter (targetOf · == some t)
     -- A response bound question with a model or no answer leaves the response's lines within the bounds.
@@ -749,7 +753,7 @@ def proveStage (cm : CheckedModel) (name : String) (opts : Options) (deadline : 
       | .response _ =>
         if !sc.initHolds || skippedAny t then (.open, none)
         else if (lines t).any (·.status == .sat) then (.open, some (.prove .unproved))
-        else if !sc.refused.isEmpty || (lines t).any (·.status == .undecided) then
+        else if !sc.refused.isEmpty || boundOpen || (lines t).any (·.status == .undecided) then
           (.open, firstUndecided (· == some t))
         else match reach (respLeft t) with
           | none => (.settled, some (.prove .proved))
@@ -768,7 +772,7 @@ def proveStage (cm : CheckedModel) (name : String) (opts : Options) (deadline : 
       | _ => true).map (·.target)
     for r in rs do
       if let some (kind, fields) := lineOf rm unproved past sc.scope respLeft sc.widened r then printLine kind fields
-    judged := judged ++ [(s, sc, proveds, reach)]
+    judged := judged ++ [(s, sc, proveds, reach, boundOpen)]
   -- A dead target is a fact, not a verdict: only where every kind's question is unsat (`unshown_sound` at any depth,
   -- else `unshown_within`); a model or no answer says nothing, and stops its family's questions.
   let mut dead : List (String × GenTarget × Leaves × Kind) := []
@@ -778,8 +782,11 @@ def proveStage (cm : CheckedModel) (name : String) (opts : Options) (deadline : 
       | some (.ok d) => pure d
       | some (.error m) => return ← stop m
       | none => return ← stop "a question's job never ran"
-    let some (_, _, _, reach) := judged.find? (·.1 == s) | return ← stop s!"service {s} has dead questions and no scope"
-    if isDead then
+    let some (_, _, _, reach, boundOpen) := judged.find? (·.1 == s)
+      | return ← stop s!"service {s} has dead questions and no scope"
+    -- Unknown whether the steps stay within the slots: the target is open, as where a question of its family has a
+    -- model or no answer.
+    if isDead && !boundOpen then
       let fields := [("service", Json.str s), ("target", (Target.behavior g).json),
         ("assumes", Json.arr (Step.Assumption.ofRuns.map (Json.str ·.text)).toArray)]
       match reach false with
@@ -789,7 +796,7 @@ def proveStage (cm : CheckedModel) (name : String) (opts : Options) (deadline : 
       | some bs =>
         printLine (.prove .unreachableWithinBounds) (fields ++ [rm.field [("bounds", Json.arr bs.toArray)]])
         dead := dead ++ [(s, g, .pastSlots, .prove .unreachableWithinBounds)]
-  let services := judged.map fun (s, _, proveds, _) => (s, proveds.map fun p => match p.target with
+  let services := judged.map fun (s, _, proveds, _, _) => (s, proveds.map fun p => match p.target with
     | .behavior g => match dead.find? fun (s', g', _, _) => s' == s && g' == g with
       | some (_, _, l, k) => { p with leaves := l, verdict := some k }
       | none => p

@@ -25,7 +25,7 @@ So `explore` prints what `prove` prints and then its own lines, and `search` pri
 
 - settled: its lines end it. A target a fault breaks or a response reads proved (every input kind's lines read proved, or no kind's step can break it, and no step can leave the slots), the initial state breaks it, or a behavior target no step shows at any depth (`Prove.unreachable`).
 - past the slots: it holds, or no step shows it, only within the slots (`Prove.withinBounds`, `Prove.unreachableWithinBounds`). `explore`'s states have no slots; `search`'s runs stay within them.
-- open: a step line has a counterexample or no answer, `--only` left a question out, the initial state breaks another invariant so the service has no step line, or `prove` asks nothing about it (a behavior target some step may show, a pair of input kinds).
+- open: a step line has a counterexample or no answer, a bound question it reads has no answer, `--only` left a question out, the initial state breaks another invariant so the service has no step line, or `prove` asks nothing about it (a behavior target some step may show, a pair of input kinds).
 
 The target's kind and that state decide which stage ends it (`Target.route`):
 
@@ -69,7 +69,7 @@ A service's `cascade`, the most internal steps one input may take, is part of wh
 A verdict speaks only of steps whose evaluation stays within the slots: the state, the input, and every list, bag and table the step builds on the way.
 `Prove.withinBounds`, `Prove.unreachableWithinBounds`, `Search.unreached` and `Search.unsettled` carry a `scope` that names the model and lists in `bounds` every bound a step of the service can go past; `search`'s lines also give the `steps` they searched.
 That list is the service's static scope, the same in every run.
-`Undecided.unknown` names the model, its `resourceLimit`, and in `why` the solver's reason: `canceled` where the limit ran out, so a larger limit may decide the question, else what its theories could not decide.
+`Undecided.unknown` names the model, its `resourceLimit`, and in `why` the solver's reason: `max. resource limit exceeded` or `canceled` where the limit ran out, so a larger limit may decide the question, else what its theories could not decide.
 
 ## Lines do not depend on the schedule
 
@@ -129,7 +129,8 @@ The targets are read off the declarations: each rule name of every invariant and
 `faultTargets_cover`: every rule a step's fault names, and the cascade bound, is one of them, so every fault a run meets is some target's; an own effect's acceptance is one where a send names its handle, which [check](#check) reads off the source.
 A target no input kind's step can break gets no step line; its verdict reads every kind's bound question alone.
 
-A target's verdict reads every input kind's question about it (`faultVerdict`).
+A target's verdict reads every input kind's question about it and every kind's bound question (`faultVerdict`).
+A bound question with no answer leaves the verdict undecided, though the step lines still read within the bounds: unknown whether the steps stay within the slots, the verdict is neither proved nor within the bounds.
 `faultVerdict_proved` and `faultVerdict_within` prove that reading names exactly the hypotheses of the two theorems below.
 
 `proved_sound` (T4): where every input kind's lines about a target read proved, and every input and the initial state fit the slots, no step of any run from the initial state on inputs that satisfy `validInputs` faults with a fault that names the target's rule.
@@ -162,6 +163,7 @@ Nor does any target of a service whose initial state breaks an invariant or one 
 
 - `Prove.unreachable`, `unshown_sound`: where every bound question reads proved and every input and the initial state fit the slots, no step of any run from the initial state, on inputs that satisfy `validInputs`, that faults nowhere shows the class.
 - `Prove.unreachableWithinBounds`, `unshown_within`: otherwise, the same for every step within the slots, and the line's `scope` names the bounds as a `Prove.withinBounds` line's does. A run past them may show the class, so the target can be one only the bounds keep out of reach.
+- Neither, where a bound question has no answer: the target stays open, as where a question about it has a model or no answer.
 
 Both rest on `run_invariants` and `run_supp`: every state such a run reaches has the shape the question assumes, whether or not the invariants were proved.
 The line exits 0, like a compiler warning, because a defensive branch may be meant never to run.
@@ -217,6 +219,7 @@ A response is judged per step, so a `then` event in the same step as its trigger
 
 - `Prove.proved`: `response_holds` (T7): where every kind's target question, response bound question and step bound question is unsat, and every input and the initial state fit the slots, no run from the initial state on inputs that satisfy `validInputs`, with timely clock lines, violates the response, at any length.
 - `Prove.withinBounds`: `response_scoped` (T7): where every kind's target question is unsat, the same of every run whose steps stay within the slots, the response's functions included.
+- A bound question, the response's or a step's, with no answer leaves the response undecided, as it does a target a fault breaks.
 - `Prove.unproved`: the step breaks one of the three parts, recomputed in Lean from the solver model's state, input and trigger; every model of the target question breaks one (`resp_cti`). Like a step line's counterexample, it comes from a state of the right shape, which no run may reach; another invariant can rule it out (a machine invariant may read `now`). `search` looks for no run for it, and `explore` watches it on concrete runs: a reachable state that breaks a part violates the response only once a later step passes the trigger's time plus `within` unanswered.
 
 `not_violated` (`Semantics/Response.lean`) turns the three facts into the run's: after the trigger's step its deadline is at most its time plus `within`; each later step that does not answer keeps the deadline no later; and time moves only on clock lines, which pass no waiting deadline.

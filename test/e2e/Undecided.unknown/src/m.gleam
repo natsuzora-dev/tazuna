@@ -1,4 +1,5 @@
 import tazuna.{type Ctx}
+import tazuna/table.{type Table}
 
 pub type Records {
   Records(a: Int, b: Int, c: Int)
@@ -50,15 +51,67 @@ fn cubes() -> tazuna.Service {
   )
 }
 
+pub type Tasks {
+  Tasks(tasks: Table(Int, String))
+}
+
+pub type TaskEvent {
+  Added(key: Int, title: String)
+}
+
+fn apply_task(ctx: tazuna.ApplyCtx(Tasks), e: TaskEvent) -> Tasks {
+  case e {
+    Added(k, t) -> Tasks(tasks: table.insert(ctx.records.tasks, k, t))
+  }
+}
+
+fn add() -> tazuna.Command(Tasks, TaskEvent, Caller, Int, tazuna.Never) {
+  tazuna.command(
+    name: "add",
+    callers: [tazuna.Outside(User)],
+    accepts: fn(_k: Int) { [] },
+    decide: fn(c: Ctx(Tasks, Int, Caller)) { Ok([Added(c.input, "task")]) },
+    ensures: fn(_c, _r) { [] },
+  )
+}
+
+/// Its invariant needs no solver, but whether a step stays within the slots does, and the solver gives up on that
+/// bound question: the verdict is undecided, though the lines about the step say within the bounds.
+fn tasks() -> tazuna.Service {
+  tazuna.service(
+    name: "tasks",
+    init: Tasks(tasks: table.new()),
+    apply: apply_task,
+    subscribes: [],
+    declares: [tazuna.declare_command(add())],
+    machines: [],
+    reactions: [],
+    invariants: fn(_r: Tasks) { [#("always", True)] },
+    responses: [],
+    cascade: 1,
+    scenarios: [],
+  )
+}
+
 pub fn spec() -> tazuna.Spec {
-  tazuna.spec(services: [cubes()], externals: [])
+  tazuna.spec(services: [cubes(), tasks()], externals: [])
 }
 
 pub fn model() -> tazuna.Model {
-  tazuna.model(resource_limit: 2_000_000, scopes: [
+  tazuna.model(resource_limit: 1, scopes: [
     tazuna.scope(
       service: cubes(),
       creates: [],
+      others_at_most: 1,
+      steps: 5,
+      explore_depth: 0,
+      explore_states: 1,
+      waits: [],
+      values: [],
+    ),
+    tazuna.scope(
+      service: tasks(),
+      creates: [tazuna.create(table: fn(r: Tasks) { r.tasks }, at_most: 2)],
       others_at_most: 1,
       steps: 5,
       explore_depth: 0,

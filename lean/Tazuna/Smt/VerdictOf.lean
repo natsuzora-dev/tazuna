@@ -33,7 +33,7 @@ inductive FaultVerdict where
   | withinBounds
   /-- A question about it or about a rule that meets it has a model: a counterexample to induction. -/
   | unproved
-  /-- A question about it, or a kind's encoding, has no answer. -/
+  /-- A question about it, a kind's bound question, or a kind's encoding, has no answer. -/
   | undecided
   /-- `--only` left out a question about it. -/
   | skipped
@@ -45,12 +45,17 @@ def meetingStatuses (g : FaultTarget) (ks : List (Option KindStatus)) : List Sta
     | some k => (k.about.filter (·.1.meets g)).map (·.2)
     | none => []
 
+/-- Whether a kind's bound question has no answer. -/
+def boundUndecided (ks : List (Option KindStatus)) : Bool := ks.any fun k => k.any (·.bound == .undecided)
+
 /-- The verdict of `g` from each input kind's statuses, in the order of `stepInputs`: none for a kind whose encoding
-was refused. `fits` says every input and the initial state fit the slots. -/
+was refused. `fits` says every input and the initial state fit the slots. A bound question with no answer leaves the
+verdict undecided, as a target question's does: unknown whether the steps stay within the slots, the target is
+neither proved nor known to hold within them. -/
 def faultVerdict (g : FaultTarget) (fits : Bool) (ks : List (Option KindStatus)) : FaultVerdict :=
   let ss := meetingStatuses g ks
   if ss.contains .sat then .unproved
-  else if ks.any Option.isNone || ss.contains .undecided then .undecided
+  else if ks.any Option.isNone || ss.contains .undecided || boundUndecided ks then .undecided
   else if ss.contains .skipped then .skipped
   else if fits && ks.all (fun k => k.any (·.bound == .unsat)) then .proved
   else .withinBounds
@@ -76,9 +81,11 @@ def StatusesRead (L : Layout) (T : List TypeDecl) (P : List AnySite) (v : Servic
 section
 variable {L : Layout} {T : List TypeDecl} {P : List AnySite} {v : ServiceV} {senv : StepEnv L (shapes v)}
 
+/-- A proved or within-the-bounds verdict reads every kind's encoding as built, its bound question as answered (no
+unknown bound reads as within the bounds), and every question about a target that meets `g` as unsat. -/
 theorem faultVerdict_open {g : FaultTarget} {fits : Bool} {ks : List (Option KindStatus)}
     (h : faultVerdict g fits ks = .proved ∨ faultVerdict g fits ks = .withinBounds) :
-    (∀ k ∈ ks, k.isSome = true) ∧ ∀ st ∈ meetingStatuses g ks, st = .unsat := by
+    (∀ k ∈ ks, k.isSome = true) ∧ boundUndecided ks = false ∧ ∀ st ∈ meetingStatuses g ks, st = .unsat := by
   unfold faultVerdict at h
   simp only at h
   split at h
@@ -88,16 +95,17 @@ theorem faultVerdict_open {g : FaultTarget} {fits : Bool} {ks : List (Option Kin
   split at h
   · simp at h
   rename_i hsat hund hskip
+  have hbound : boundUndecided ks = false := by simp at hund; exact hund.2
   simp only [Bool.or_eq_true, not_or, Bool.not_eq_true, List.any_eq_false, List.contains_eq_any_beq,
     beq_iff_eq] at hsat hund hskip
-  refine ⟨fun k hk => ?_, fun st hst => ?_⟩
+  refine ⟨fun k hk => ?_, hbound, fun st hst => ?_⟩
   · cases k with
-    | none => exact absurd (hund.1 none hk) (by decide)
+    | none => exact absurd (hund.1.1 none hk) (by decide)
     | some _ => rfl
   · cases st with
     | unsat => rfl
     | sat => exact absurd rfl (hsat _ hst)
-    | undecided => exact absurd rfl (hund.2 _ hst)
+    | undecided => exact absurd rfl (hund.1.2 _ hst)
     | skipped => exact absurd rfl (hskip _ hst)
 
 /-- A proved or within-the-bounds verdict reads every kind's questions about targets that meet `g` as unsat or
@@ -108,7 +116,7 @@ theorem faultVerdict_lines {g : FaultTarget} {fits : Bool}
     ∀ inp ∈ stepInputs v (shapes v) senv.nT (stateWidth v), ∃ k gs qs, (inp, some k) ∈ ks ∧
       questions L T P v senv inp = .ok (gs, qs) ∧ k.Reads L qs ∧
       ∀ q ∈ qs, (∃ g', q.target = some g' ∧ g'.meets g = true) → Unsat L q.ask ∨ q.decided = true := by
-  obtain ⟨hsome, hall⟩ := faultVerdict_open h
+  obtain ⟨hsome, -, hall⟩ := faultVerdict_open h
   intro inp hinp
   rw [← hr.1] at hinp
   obtain ⟨⟨inp', k?⟩, hp, rfl⟩ := List.mem_map.1 hinp
