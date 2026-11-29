@@ -1,4 +1,4 @@
-import Tazuna.Semantics.GenTarget
+import Tazuna.Semantics.InputKind
 
 /-! The file explore and search write a target's trace to: `<service>/<target words>.jsonl`, where the words read as the target's
 text (`place accepted`, `event Created`, `request mail.send`, `open+tasks answered`) and each name in them is
@@ -159,7 +159,7 @@ def _root_.Tazuna.Ir.GenTarget.words : GenTarget → List (List Char)
   | .event none => ["event".toList]
   | .request x n => ["request".toList, escName x ++ '.' :: escName n]
 
-theorem sep_inj {c : Char} : {p q : List Char} → c ∉ p → c ∉ q → ∀ {r r' : List Char}, p ++ c :: r = q ++ c :: r' →
+theorem sep_inj {α : Type} {c : α} : {p q : List α} → c ∉ p → c ∉ q → ∀ {r r' : List α}, p ++ c :: r = q ++ c :: r' →
     p = q ∧ r = r'
   | [], [], _, _, _, _, h => ⟨rfl, by simpa using h⟩
   | [], d :: _, _, hq, _, _, h => by
@@ -242,6 +242,116 @@ theorem targetFile_inj {s s' : String} {g g' : GenTarget} (h : targetFile s g = 
   refine ⟨escName_inj h1, GenTarget.words_inj ?_⟩
   have ne : ∀ g : GenTarget, g.words ≠ [] := fun g => by cases g <;> simp [GenTarget.words] <;> split <;> simp
   exact joinWords_inj g.words_spaceless g'.words_spaceless (ne g) (ne g') (List.append_cancel_right h2)
+
+/-- A name as a word of a pair's file: its escaped name, with the `t` escaped where that spells `then`, so it never
+reads as the word that parts the two kinds. -/
+def pairName (s : String) : List Char := if escName s = "then".toList then "%74hen".toList else escName s
+
+theorem escName_ne_t74 (s : String) : escName s ≠ "%74hen".toList := by
+  intro h
+  unfold escName at h
+  cases hb : s.toUTF8.data.toList with
+  | nil => rw [hb] at h; cases h
+  | cons b bs =>
+    rw [hb, List.flatMap_cons] at h
+    have h1 := unescOne_escByte b.toNat_lt (bs.flatMap (escByte ·.toNat))
+    rw [h] at h1
+    have hv : b.toNat = 116 := by
+      have : unescOne "%74hen".toList = some (116, "hen".toList) := by decide
+      rw [this] at h1; simp only [Option.some.injEq, Prod.mk.injEq] at h1; exact h1.1.symm
+    rw [hv] at h
+    have : escByte 116 = ['t'] := by decide
+    rw [this] at h; cases h
+
+theorem pairName_inj {a b : String} (h : pairName a = pairName b) : a = b := by
+  unfold pairName at h
+  split at h <;> split at h
+  · exact escName_inj (by rename_i h1 h2; rw [h1, h2])
+  · exact absurd h.symm (escName_ne_t74 b)
+  · exact absurd h (escName_ne_t74 a)
+  · exact escName_inj h
+
+theorem pairName_ne_then (s : String) : pairName s ≠ "then".toList := by
+  unfold pairName; split
+  · decide
+  · assumption
+
+theorem not_mem_pairName (s : String) : ∀ c ∈ [' ', '.', '/'], c ∉ pairName s := by
+  unfold pairName; split
+  · intro c hc; simp only [List.mem_cons, List.not_mem_nil, or_false] at hc; rcases hc with rfl | rfl | rfl <;> decide
+  · exact not_mem_escName s
+
+/-- The words of an input kind in a pair's file: what its text reads, with each name escaped (`pairName`). -/
+def _root_.Tazuna.Ir.InputKind.words : InputKind → List (List Char)
+  | .command c k => ["command".toList, pairName c] ++ variantWords k
+  | .query q k => ["query".toList, pairName q] ++ variantWords k
+  | .answer x n k => ["answer".toList, escName x ++ '.' :: escName n] ++ variantWords k
+  | .event s k => ["event".toList, pairName s] ++ variantWords k
+  | .clock none => ["clock".toList]
+  | .clock (some m) => ["clock".toList, "firing".toList, pairName m]
+where
+  variantWords : Option String → List (List Char)
+    | some k => [pairName k]
+    | none => []
+
+theorem _root_.Tazuna.Ir.InputKind.words_inj {a b : InputKind} (h : a.words = b.words) : a = b := by
+  have pn : ∀ {x y}, pairName x = pairName y ↔ x = y := ⟨pairName_inj, fun h => h ▸ rfl⟩
+  have dotted : ∀ {x n x' n'}, escName x ++ '.' :: escName n = escName x' ++ '.' :: escName n' ↔ x = x' ∧ n = n' := by
+    intro x n x' n'
+    refine ⟨fun h => ?_, fun ⟨h1, h2⟩ => h1 ▸ h2 ▸ rfl⟩
+    obtain ⟨h1, h2⟩ := sep_inj (not_mem_escName x '.' (by simp)) (not_mem_escName x' '.' (by simp)) h
+    exact ⟨escName_inj h1, escName_inj h2⟩
+  rcases a with ⟨c, _ | k⟩ | ⟨c, _ | k⟩ | ⟨x, n, _ | k⟩ | ⟨c, _ | k⟩ | (_ | m) <;>
+  rcases b with ⟨c', _ | k'⟩ | ⟨c', _ | k'⟩ | ⟨x', n', _ | k'⟩ | ⟨c', _ | k'⟩ | (_ | m') <;>
+  simp (config := {decide := true}) only [InputKind.words, InputKind.words.variantWords, List.cons_append,
+    List.nil_append, List.cons.injEq, List.cons_ne_nil, pn, dotted, and_true, and_false, false_and,
+    reduceCtorEq] at h ⊢
+  all_goals simp_all
+
+theorem _root_.Tazuna.Ir.InputKind.words_spaceless (a : InputKind) : ∀ w ∈ a.words, ' ' ∉ w := by
+  have p := fun s => not_mem_pairName s ' ' (by simp)
+  have e := fun s => not_mem_escName s ' ' (by simp)
+  rcases a with ⟨c, _ | k⟩ | ⟨c, _ | k⟩ | ⟨x, n, _ | k⟩ | ⟨c, _ | k⟩ | (_ | m) <;>
+  simp (config := {decide := true}) [InputKind.words, InputKind.words.variantWords, p, e]
+
+theorem _root_.Tazuna.Ir.InputKind.then_not_mem (a : InputKind) : "then".toList ∉ a.words := by
+  have p : ∀ s, ¬['t', 'h', 'e', 'n'] = pairName s := fun s h => pairName_ne_then s (Eq.symm h)
+  have d : ∀ x n, ¬['t', 'h', 'e', 'n'] = escName x ++ '.' :: escName n := fun x n h =>
+    absurd (h ▸ List.mem_append_right _ List.mem_cons_self : '.' ∈ ['t', 'h', 'e', 'n']) (by decide)
+  rcases a with ⟨c, _ | k⟩ | ⟨c, _ | k⟩ | ⟨x, n, _ | k⟩ | ⟨c, _ | k⟩ | (_ | m) <;>
+  simp (config := {decide := true}) [InputKind.words, InputKind.words.variantWords, p, d]
+
+/-- The words of a pair's file: the first kind's words, `then`, and the second kind's. -/
+def pairWords (a b : InputKind) : List (List Char) := a.words ++ "then".toList :: b.words
+
+/-- Where explore writes the trace of a run that takes an input of kind `b` right after one of kind `a`, relative to
+its directory: the service's escaped name, `/pairs/`, the pair's words, `.jsonl`, such as
+`payments/pairs/event order OrderCancelled then answer payment+gateway.charge Ok.jsonl`. Distinct pairs of distinct
+services get distinct files (`pairFile_inj`), and no behavior target's file is under a directory, so none is
+overwritten. -/
+def pairFile (service : String) (a b : InputKind) : String :=
+  String.ofList (escName service ++ '/' :: "pairs/".toList ++ joinWords (pairWords a b) ++ ".jsonl".toList)
+
+theorem pairFile_inj {s s' : String} {a b a' b' : InputKind} (h : pairFile s a b = pairFile s' a' b') :
+    s = s' ∧ a = a' ∧ b = b' := by
+  have h := String.ofList_inj.1 h
+  simp only [List.cons_append, List.append_assoc] at h
+  obtain ⟨h1, h2⟩ := sep_inj (not_mem_escName s '/' (by simp)) (not_mem_escName s' '/' (by simp)) h
+  have h2 := List.append_cancel_right (List.append_cancel_left h2)
+  have sp : ∀ a b, ∀ w ∈ pairWords a b, ' ' ∉ w := fun a b w hw => by
+    simp only [pairWords, List.mem_append, List.mem_cons] at hw
+    rcases hw with hw | rfl | hw
+    · exact a.words_spaceless w hw
+    · decide
+    · exact b.words_spaceless w hw
+  have ne : ∀ a b, pairWords a b ≠ [] := fun _ _ => by simp [pairWords]
+  have hw := joinWords_inj (sp a b) (sp a' b') (ne a b) (ne a' b') h2
+  obtain ⟨ha, hb⟩ := sep_inj a.then_not_mem a'.then_not_mem hw
+  exact ⟨escName_inj h1, InputKind.words_inj ha, InputKind.words_inj hb⟩
+
+#guard pairFile "payments" (.event "order" (some "OrderCancelled")) (.answer "payment gateway" "charge" (some "Ok")) ==
+  "payments/pairs/event order OrderCancelled then answer payment+gateway.charge Ok.jsonl"
+#guard pairFile "s" (.command "then" none) (.clock (some "then")) == "s/pairs/command %74hen then clock firing %74hen.jsonl"
 
 /-- Where explore and search write the trace of a run that breaks one of prove's targets, relative to its directory: the service's
 escaped name, `/violated/`, and the target's text escaped, `.jsonl`. No behavior target's file is under a directory,

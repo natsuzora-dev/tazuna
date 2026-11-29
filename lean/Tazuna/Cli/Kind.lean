@@ -88,6 +88,16 @@ inductive Tazuna.ExploreKind : Type
   nowhere, and for a response of those whose clock lines pass no waiting timer. Not "proved": other inputs or a longer
   run may break it. -/
   | notViolated
+  /-- A run from the initial state on the scope's inputs whose last two steps take an input of the pair's first kind,
+  which the service accepts and which changes its state, and then one of its second kind, and no step of which faults:
+  its trace is written, so an implementation sees both orders of two kinds of input. Of the runs explore met, one of
+  the fewest inputs; its last input changes the state where one of its kind can. -/
+  | pairReached
+  /-- Among the runs of the line's coverage, explore met no run that takes an input of the pair's first kind, which
+  the service accepts and which changes its state, and right after it one of the second kind, with no fault. A first
+  kind whose inputs never change the state, such as an event the service ignores, has no such run. No theorem yet
+  says that explore misses none: other inputs or a longer run may take the pair. -/
+  | pairUnseen
   /-- What explore covered of the service: the states it first reached at each depth (`states`, from the initial
   state's 1), the transitions it checked, and whether it saw every state the scope's inputs reach (`exhausted`) or
   the state cap stopped it before its depth (`capped`). Every other line of the service names the same coverage. -/
@@ -258,7 +268,7 @@ def SearchKind.name : SearchKind → String
   | .violated => "violated"
   | .unsettled => "unsettled"
 
-def ExploreKind.all : List ExploreKind := [.reached, .unreached, .violated, .notViolated, .covered]
+def ExploreKind.all : List ExploreKind := [.reached, .unreached, .violated, .notViolated, .pairReached, .pairUnseen, .covered]
 
 theorem ExploreKind.mem_all (k : ExploreKind) : k ∈ ExploreKind.all := by cases k <;> simp [ExploreKind.all]
 
@@ -267,6 +277,8 @@ def ExploreKind.name : ExploreKind → String
   | .unreached => "unreached"
   | .violated => "violated"
   | .notViolated => "notViolated"
+  | .pairReached => "pairReached"
+  | .pairUnseen => "pairUnseen"
   | .covered => "covered"
 
 def UndecidedKind.all : List UndecidedKind := [.unknown, .timeout, .limit]
@@ -342,7 +354,8 @@ def exit : Kind → Exit
   | search .reached | search .unreached => .ok
   | search .violated => .violation
   | search .unsettled => .undecided
-  | explore .reached | explore .unreached | explore .notViolated | explore .covered => .ok
+  | explore .reached | explore .unreached | explore .notViolated | explore .pairReached | explore .pairUnseen
+  | explore .covered => .ok
   | explore .violated => .violation
   | undecided _ => .undecided
   | unfinished => .unfinished

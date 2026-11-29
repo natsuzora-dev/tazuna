@@ -189,6 +189,10 @@ elab "#check_tazuna_reach" : command => do
     -- A run explore reports as breaking a response does (Explore.violated): its trace reads as the spec, its clock
     -- lines pass no waiting timer, and its steps violate the response as `ResponseV.Violated` defines it.
     ``Tazuna.Explore.response_trace,
+    -- A run explore writes for a pair of input kinds (Explore.pairReached) takes them in a row: its trace reads as the
+    -- spec, no step faults, and its last two inputs are an accepted one of the first kind and one of the second; each
+    -- pair has its own file.
+    ``Tazuna.Explore.pair_trace, ``Tazuna.Cli.pairFile_inj,
     -- explore covers what it reports (Explore.unreached, Explore.notViolated): every transition of a run of the
     -- scope's inputs within the reported coverage shows only classes and faults the search keeps, and no such run
     -- with timely clock lines violates a response the search did not see broken (`ResponseV.Violated`). Their chain:

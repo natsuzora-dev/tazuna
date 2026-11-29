@@ -14,6 +14,7 @@ For what one kind of line means, run `gleam run -m tazuna -- explain <kind>`; th
 Every target asks whether a run from the initial state reaches it.
 A target that a fault breaks (an invariant, an `ensures` rule, `effect <name> accepted`, `cascade bound`) is a bug where a run reaches it, and so is a response that a run answers late.
 A behavior target, a class of out line, gives a test input where a run reaches it.
+So does a pair of input kinds, a run that takes the two kinds in a row ([explore: pairs of inputs](#explore-pairs-of-inputs)).
 
 Three stages answer it, as the TLA+ tools do: `prove` by induction from one step, as TLAPS and Ivy do; `explore` by a breadth-first search over concrete states, as TLC does; `search` by the solver's bounded search over runs within the slots, as Apalache does.
 Each stage takes only the targets the stages before it left open, and each command runs the stages up to its own, as a build tool's phases do: `prove` the first, `explore` the first two, `search` all three.
@@ -24,6 +25,7 @@ It leaves a target to `explore` where it holds only within the slots, since `exp
 `explore` ends every target it takes where it finds a run.
 Where it finds none, `search` takes the target only where `prove` left it open, not merely within the slots, since `search`'s runs stay within the slots too, and only where `search` encodes the target: a behavior target or a target a fault breaks, not a response.
 `explore` and `search` print exactly one line for each target they take.
+Only `explore` takes a pair of input kinds: `prove` asks nothing about one, and `search` encodes none, so `explore`'s line ends it.
 
 A target's last line is its verdict, its final line.
 An earlier stage's line stays as what that stage showed, and the exit code reads every line, so a target whose step line reads `Prove.unproved` keeps exit 2 unless a run breaks it.
@@ -40,6 +42,8 @@ Each kind of final line, by the path that ends in it:
 | `Explore.notViolated` | a fault's that `prove` proved within the bounds; a response that `prove` did not prove | `explore` found no run that breaks it | 0, or 2 where a step line has a counterexample |
 | `Explore.reached` | a behavior target | `prove` did not rule it out; `explore` found a run that shows it | 0 |
 | `Explore.unreached` | a behavior target that no step shows within the slots | `explore` found no run that shows it | 0 |
+| `Explore.pairReached` | a pair of input kinds | `explore` found a run that takes them in a row | 0 |
+| `Explore.pairUnseen` | a pair of input kinds | `explore` met no run that takes them in a row | 0 |
 | `Search.violated` | a fault's that `prove` left open | `explore` found no run; `search` found one within `steps` | 1 |
 | `Search.unsettled` | a fault's that `prove` left open | neither found a run | 2 |
 | `Search.reached` | a behavior target that `prove` did not rule out | `explore` found no run; `search` found one within `steps` | 0 |
@@ -215,7 +219,7 @@ A command that writes traces removes the file of each target it ends without a r
 
 ## explore
 
-`explore <root> <dir>` runs `prove`, then, for each service with a target `prove` left, searches the states the service reaches from its initial state breadth first, as TLC searches a TLA+ spec, on the inputs the scope generates.
+`explore <root> <dir>` runs `prove`, then, for each service with a target `prove` left or a pair of input kinds, searches the states the service reaches from its initial state breadth first, as TLC searches a TLA+ spec, on the inputs the scope generates.
 From each state it tries every command, query, answer to a pending request and subscribed event over the values its types allow, and clock lines.
 A clock line moves time by each of `waits`, and to each deadline the state holds and the millisecond after it: each instance's timer, and the end of `within` for each trigger a response waits on.
 At each of these times explore tries a clock line that names no timer and one that names each timer due then.
@@ -235,6 +239,32 @@ The search stops after `explore_depth` inputs or once it keeps `explore_states` 
 - `Explore.reached` and `Explore.violated` write the first run found, one of the fewest inputs, so `reach_trace` and `break_trace` hold of them. A response's trace is `response_trace`'s: its clock lines pass no waiting timer and its run violates the response as the semantics defines it.
 - `Explore.unreached` and `Explore.notViolated` speak of every run the line's coverage names. `explore_sound`: every transition of a run of the scope's inputs whose steps before it fault nowhere, from a state reached within `depth` inputs, or at any depth where `exhausted`, shows only classes and faults the search kept, so a target none of them breaks is broken by no such run.
 - `explore_response_sound`: no run of the scope's inputs within the coverage, faulting nowhere and with timely clock lines, violates a response as `ResponseV.Violated` defines it unless the search saw it broken. The search watches each trigger a step applies and does not answer until a step answers it or comes past its deadline, and `watchBreaks_of` shows that watch misses no violation.
+
+## explore: pairs of inputs
+
+One shortest run per class of out line shows each kind of input in one order only.
+A trace may refund a charge that the gateway took before the order was cancelled, and never one it took after.
+So `explore` also writes, for each pair of input kinds `a then b`, a run that takes an input of kind `b` right after one of kind `a`.
+This is the transition-pair criterion of model-based testing (Chow's switch cover, 1978; Offutt et al.'s transition-pair coverage, 2003): every two transitions in a row, so an implementation sees both orders of any two kinds.
+
+An input's kind is what the spec's code tells inputs apart by: the function that takes it, and, where its value is of a custom type with more than one constructor, the constructor, since the code goes on by a `case` on it.
+The kinds of a service are `command <name>` and `query <name>` for each command and query an outside caller may send, `answer <external>.<request>` for each request some sender can send, `event <source>` for each subscription, `clock`, and `clock firing <machine>` for each machine, each followed by the constructor where there is one to name: `event order OrderCancelled`, `answer payment gateway.charge Ok`.
+A command or query that no outside caller may send is no kind, since every input of it is refused for its caller whatever came before.
+The pairs are every first kind but a query, each with every kind.
+
+The first input of a pair must be accepted and change the state.
+One that leaves the state as it was, up to the renaming that explore's keys read, is no transition, as TLA+ reads a stuttering step, so `b` after it is `b` alone.
+An event the service ignores never changes the state, so its pairs read `Explore.pairUnseen`.
+The second input may leave the state as it was, because a refusal or a query's answer after `a` is what the pair checks.
+Neither input may fault.
+
+`explore` finds the pairs on the transitions it runs anyway, with no solver.
+A transition of kind `a` counts for the kept state it reaches, a state already kept included, and each transition from that state that does not fault adds its kind as a `b`.
+Of the runs that take a pair, it writes the one whose first input leaves the earliest state, so one of the fewest inputs.
+Its last input is the first of kind `b`, in the order explore tries inputs, that changes the state, or the first that does not fault where none of its kind changes it.
+
+- `Explore.pairReached` writes the run to `<dir>/<service>/pairs/<a> then <b>.jsonl`, each name in it form-encoded as a target's file is. `pair_trace`: the written trace reads as the spec, so `verify` replays it as passed unless it runs out of tries, its run faults nowhere, and its last two inputs are an accepted input of kind `a` and one of kind `b`. `pairFile_inj`: distinct pairs of distinct services get distinct files.
+- `Explore.pairUnseen` names explore's coverage, as an `Explore.unreached` line does, and removes the pair's file.
 
 ## search (T6)
 
@@ -307,6 +337,7 @@ Everything between them is proved or checked.
 
 - A pair line that reads `Prove.proved` covers every run only where every order of a cascade stays within the slots. `run_within` keeps the states between inputs within them, but no theorem yet keeps the cascade's other orders there.
 - No theorem yet says that a pair question's counterexample is one Lean finds different under every renaming. Where Lean finds the two orders the same up to renaming, an effect of the counterexample holds an id made from one of the pair's counters, which no waiting effect holds, and the line reads `Undecided.limit`; anywhere else the engine reports a bug. A pair counterexample whose orders differ only in the functions they keep, or that sends more requests than Lean searches the renamings of, also reads `Undecided.limit`, and which of these a pair line reads can depend on the counterexample Z3 returns.
+- No theorem yet says that `Explore.pairUnseen` misses no run of its coverage that takes the pair. The search keeps the transitions that count for a pair, but `explore_sound` speaks only of classes, faults and responses.
 - The `bounds` list in `scope` over-states lists. Every list type of the layout appears with its longest literal, though a list that only literals build cannot grow.
 - `Undecided.timeout` depends on the machine. Z3 ran past a 10-minute wall clock before its resource limit stopped it, though the limit takes about 6 seconds on a laptop. Every other answer, `Undecided.unknown` included, comes from Z3's fixed resource limit and seeds, so it is the same on every machine.
 - Ids that cannot be guessed, authentication, and anything else outside the spec's values are the implementation's concern.

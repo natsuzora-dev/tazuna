@@ -1,5 +1,5 @@
 import Tazuna.Explore.Key
-import Tazuna.Semantics.GenTarget
+import Tazuna.Semantics.InputKind
 import Tazuna.Semantics.Response
 
 /-! `explore`: breadth-first search over the states a service reaches from its initial state on the inputs a model's
@@ -229,12 +229,14 @@ structure Coverage where
   transitions : Nat
 
 /-- What explore found: each node it kept with the node and input it came from, the first transition per class of
-out line, per fault and per broken response (by index), and what it covered. -/
+out line, per fault and per broken response (by index), per pair of input kinds the first run's node and input of
+its first kind (`kindPairs`), and what it covered. -/
 structure Found (v : ServiceV) where
   nodes : Array (Node v × Nat × Option (Input v))
   classes : List (OutClass × Hit v)
   faults : List (Fault × Hit v)
   responses : List (Nat × Hit v)
+  pairs : Std.HashMap (InputKind × InputKind) (Nat × Input v)
   coverage : Coverage
 
 /-- The inputs of the run from the initial state to the node at `i`, in order. -/
@@ -248,7 +250,9 @@ def Found.hitPath (f : Found v) (h : Hit v) : List (Input v) := f.path h.node ++
 
 /-- Where the search is: the nodes kept and their keys, the first transition per class, fault and broken response
 with the order classes and faults were first met in, how many hits were taken, whether the current level hit the
-state cap, and the transitions run. -/
+state cap, and the transitions run. For pairs of input kinds: per key of a state a transition reached, each kind of
+an accepted input that reached it from a node of another key, first with the node and input it came from
+(`pairIn`), and per node the kinds of the inputs from it whose step does not fault (`pairOut`). -/
 structure SearchSt (v : ServiceV) where
   nodes : Array (Node v × Nat × Option (Input v))
   seen : Std.HashSet Erl
@@ -260,6 +264,8 @@ structure SearchSt (v : ServiceV) where
   order : Nat
   full : Bool
   transitions : Nat
+  pairIn : Std.HashMap Erl (List (InputKind × Nat × Input v))
+  pairOut : Std.HashMap Nat (List InputKind)
 
 /-- The hits after a transition that shows `c`: kept with `hit` and put last in the order unless `c` is kept already,
 with whether it was. -/
@@ -277,6 +283,8 @@ def keep (cap i : Nat) (x : Input v) (st : SearchSt v) :
     else (st.nodes.push (n', i, some x), st.seen.insert n'.key, false)
   | none => (st.nodes, st.seen, st.full)
 
+-- A key or node with no entry has seen no kind yet: the empty list is the meaning.
+set_option linter.tazuna.silentDefault false in
 /-- The search after running the transition from the node `n` at `i` of level `k` on the input `x`: each class,
 fault and broken response it is the first to show is kept with it, and the node it reaches is kept (`keep`). -/
 def visit (T : List TypeDecl) (cap k i : Nat) (n : Node v) (st : SearchSt v) (x : Input v) : SearchSt v :=
@@ -288,9 +296,21 @@ def visit (T : List TypeDecl) (cap k i : Nat) (n : Node v) (st : SearchSt v) (x 
     | _ => (st.byFault, st.faultOrder, false)
   let rsp := mv.broken.foldl (addHit hit) (st.byResp, #[], false)
   let kept := keep cap i x st mv.next
+  let kind := inputKind T v n.state x
   { nodes := kept.1, seen := kept.2.1, byClass := cls.1, classOrder := cls.2.1, byFault := flt.1,
     faultOrder := flt.2.1, byResp := rsp.1, full := kept.2.2,
-    order := if cls.2.2 || flt.2.2 || rsp.2.2 then st.order + 1 else st.order, transitions := st.transitions + 1 }
+    order := if cls.2.2 || flt.2.2 || rsp.2.2 then st.order + 1 else st.order, transitions := st.transitions + 1
+    pairIn := match kind, mv.result.outcome, mv.next with
+      | some a, .accepted, some n' =>
+        let key := n'.key
+        let es := st.pairIn.getD key []
+        if es.any (·.1 == a) || key == n.key then st.pairIn else st.pairIn.insert key (es ++ [(a, i, x)])
+      | _, _, _ => st.pairIn
+    pairOut := match kind, mv.result.outcome with
+      | _, .fault _ | none, _ => st.pairOut
+      | some b, _ =>
+        let ks := st.pairOut.getD i []
+        if ks.contains b then st.pairOut else st.pairOut.insert i (ks ++ [b]) }
 
 /-- The search after running every transition from the nodes at `lo` up to `hi`, which form level `k`. -/
 def level (T : List TypeDecl) (sc : ScopeV) (cap k : Nat) (st : SearchSt v) (lo hi : Nat) : SearchSt v :=
@@ -316,7 +336,22 @@ termination_by depth - k
 /-- The search's start: the initial node kept, nothing found. -/
 def SearchSt.init (v : ServiceV) : SearchSt v :=
   { nodes := #[(Node.init v, 0, none)], seen := ({} : Std.HashSet Erl).insert (Node.init v).key, byClass := {},
-    classOrder := #[], byFault := {}, faultOrder := #[], byResp := {}, order := 0, full := false, transitions := 0 }
+    classOrder := #[], byFault := {}, faultOrder := #[], byResp := {}, order := 0, full := false, transitions := 0,
+    pairIn := {}, pairOut := {} }
+
+-- A node's key with no entry was reached by no accepted input yet: the empty list is the meaning.
+set_option linter.tazuna.silentDefault false in
+/-- Per pair of input kinds `a then b`, the node and input of a transition of kind `a` whose input is accepted and
+changes the key, reaching the key of a kept node from which a transition of kind `b` does not fault: the one from the
+earliest node, so the run is one of the fewest inputs among them. A transition that reaches a state already kept
+counts for the node with its key, so every two transitions in a row that the search ran count. -/
+def kindPairs (st : SearchSt v) : Std.HashMap (InputKind × InputKind) (Nat × Input v) :=
+  (List.range st.nodes.size).foldl (fun acc j => match st.pairOut.get? j, st.nodes[j]? with
+    | some bs, some (n, _, _) =>
+      (st.pairIn.getD n.key []).foldl (fun acc (a, i, x) => bs.foldl (fun acc b => match acc.get? (a, b) with
+        | some (i', _) => if i' ≤ i then acc else acc.insert (a, b) (i, x)
+        | none => acc.insert (a, b) (i, x)) acc) acc
+    | _, _ => acc) {}
 
 /-- Searches from the initial node, at most `depth` inputs deep, keeping at most `cap` nodes. -/
 def search (T : List TypeDecl) (v : ServiceV) (sc : ScopeV) (depth cap : Nat) : Found v :=
@@ -325,6 +360,7 @@ def search (T : List TypeDecl) (v : ServiceV) (sc : ScopeV) (depth cap : Nat) : 
     classes := st.classOrder.toList.filterMap fun c => (st.byClass.get? c).map (c, ·)
     faults := st.faultOrder.toList.filterMap fun f => (st.byFault.get? f).map (f, ·)
     responses := st.byResp.toList.mergeSort fun a b => a.1 ≤ b.1
+    pairs := kindPairs st
     coverage := { depth := covered, exhausted, capped, levels := sizes.toList, transitions := st.transitions } }
 
 end Tazuna.Explore

@@ -42,6 +42,41 @@ theorem response_trace {chk : Smt.Checked P E T v} (hv : v.Equivariant) {resp : 
     · cases h
   · cases h
 
+/-- Whether a step's outcome is `accepted`. -/
+def _root_.Tazuna.Ir.Outcome.isAccepted : Outcome → Bool
+  | .accepted => true
+  | _ => false
+
+/-- The trace explore writes for the pair `a then b`: the trace of the run on `ys`, `x` and `y` (`foundTrace`) where,
+run in Lean from the initial state, no step faults, `x` is of kind `a` and accepted, and `y` is of kind `b`. -/
+def pairTrace (chk : Smt.Checked P E T v) (a b : InputKind) (ys : List (Input v)) (x y : Input v) :
+    Except String TraceFile := do
+  let tr ← foundTrace chk (ys ++ [x, y])
+  let s := (run T v (State.init v) ys).1
+  let r := step T v s x
+  if NoFaultRun T (State.init v) (ys ++ [x, y]) ∧ inputKind T v s x = some a ∧ r.outcome.isAccepted = true ∧
+      inputKind T v r.state y = some b then .ok tr
+  else .error "does not take the pair's kinds in a row"
+
+/-- A trace explore writes for a pair reads as the spec, so verify replays it as passed unless it runs out of tries,
+and its run from the initial state faults nowhere and ends with an accepted input of the pair's first kind and then
+an input of its second. -/
+theorem pair_trace {chk : Smt.Checked P E T v} (hv : v.Equivariant) {a b : InputKind} {ys : List (Input v)}
+    {x y : Input v} {tr : TraceFile} (h : pairTrace chk a b ys x y = .ok tr) :
+    Reads T v (State.init v) {} tr.numbered ∧ NoFaultRun T (State.init v) (ys ++ [x, y]) ∧
+      inputKind T v (run T v (State.init v) ys).1 x = some a ∧
+      (step T v (run T v (State.init v) ys).1 x).outcome.isAccepted = true ∧
+      inputKind T v (step T v (run T v (State.init v) ys).1 x).state y = some b := by
+  simp only [pairTrace, bind, Except.bind] at h
+  split at h
+  · cases h
+  · rename_i tr' htr
+    split at h
+    · rename_i hp
+      cases h
+      exact ⟨foundTrace_reads hv htr, hp⟩
+    · cases h
+
 end
 
 end Tazuna.Explore
@@ -120,7 +155,10 @@ def exploreStage (cm : CheckedModel) (name dir : String) (opts : Options) (deadl
     let gs := gs.filter (p.behavior v.name · != .settled)
     let bs := bs.filter (p.fault v.name · != .settled)
     let rs := rs.filter fun (r, _) => p.fault v.name (.response r.name) != .settled
-    let names := gs.map (·.text) ++ bs.map (·.text) ++ rs.map fun (r, _) => (Target.response r.name).text
+    let pairText (ab : InputKind × InputKind) := ab.1.text ++ " then " ++ ab.2.text
+    let ps := (inputPairs c.T v).filter (keeps <| pairText ·)
+    let names := gs.map (·.text) ++ bs.map (·.text) ++ (rs.map fun (r, _) => (Target.response r.name).text) ++
+      ps.map pairText
     if names.isEmpty then continue
     let some sc := cm.model.scopeOf v | return ← stop s!"service {v.name}: no scope after check"
     -- The search is pure; past the deadline its service's lines are not printed, nor any later service's.
@@ -194,6 +232,27 @@ def exploreStage (cm : CheckedModel) (name dir : String) (opts : Options) (deadl
         unwriteTrace dir file
         printLine (.explore .notViolated) (common text ++ [("scope", Json.mkObj scope),
           assumes [.validInputs, .noFault, .timelyClock]])
+    for (a, b) in ps do
+      let file := pairFile v.name a b
+      let kinds := common (pairText (a, b)) ++ [("first", Json.str a.text), ("second", Json.str b.text)]
+      match found.pairs.get? (a, b) with
+      | some (i, x) =>
+        let ys := found.path i
+        let some m := (ys ++ [x]).foldlM (fun n z => (move c.T n z).next) (Node.init v)
+          | return ← stop s!"service {v.name}, {pairText (a, b)}: the run explore found faults"
+        -- The second step changes the state where an input of its kind can, else it is the first that does not fault.
+        let seconds := (inputsOf sc m).filter fun y => inputKind c.T v m.state y == some b
+        let moves := seconds.filterMap fun y => ((move c.T m y).next.map (y, ·.key != m.key))
+        let second? := ((moves.find? (·.2)).or moves.head?).map (·.1)
+        let some y := second? | return ← stop s!"service {v.name}, {pairText (a, b)}: explore found no second step"
+        match pairTrace chk a b ys x y with
+        | .ok tr =>
+          writeTrace dir file tr
+          printLine (.explore .pairReached) (kinds ++ [("file", Json.str file), ("steps", Lean.toJson (ys.length + 2))])
+        | .error m => return ← stop s!"service {v.name}, {pairText (a, b)}: the run explore found {m}"
+      | none =>
+        unwriteTrace dir file
+        printLine (.explore .pairUnseen) (kinds ++ [("scope", Json.mkObj scope)])
   return some { left := left.toList, unfinished := unfinished.toList }
 
 /-- The `explore` command: the prove stage, then the explore stage for the targets prove left. -/

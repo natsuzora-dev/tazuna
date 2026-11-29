@@ -10,3 +10,7 @@
 {"file":"counter/event Added.jsonl","kind":"Explore.reached","service":"counter","steps":1,"target":"event Added"}
 {"file":"counter/violated/invariant+below+three.jsonl","kind":"Explore.violated","outcome":"fault invariant below three","service":"counter","steps":3,"target":"invariant below three"}
 {"file":"counter/violated/response+acknowledged.jsonl","kind":"Explore.violated","outcome":"late","service":"counter","steps":2,"target":"response acknowledged"}
+{"file":"counter/pairs/command add then command add.jsonl","first":"command add","kind":"Explore.pairReached","second":"command add","service":"counter","steps":2,"target":"command add then command add"}
+{"file":"counter/pairs/command add then clock.jsonl","first":"command add","kind":"Explore.pairReached","second":"clock","service":"counter","steps":2,"target":"command add then clock"}
+{"file":"counter/pairs/clock then command add.jsonl","first":"clock","kind":"Explore.pairReached","second":"command add","service":"counter","steps":3,"target":"clock then command add"}
+{"file":"counter/pairs/clock then clock.jsonl","first":"clock","kind":"Explore.pairReached","second":"clock","service":"counter","steps":3,"target":"clock then clock"}

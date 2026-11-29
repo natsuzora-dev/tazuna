@@ -146,7 +146,7 @@ That second part also starts from states no run reaches, so a counterexample wit
 - `check` reports the structure of the spec.
 - `test` reports what a scenario's run shows against its snapshot.
 - `prove` reports what holds in every state within the bounds.
-- `explore` and `search` report runs that break a target `prove` left open, and write runs that reach each class of out line, for an implementation's tests. Each runs the stages before it, so its output holds theirs.
+- `explore` and `search` report runs that break a target `prove` left open, and write runs that reach each class of out line, for an implementation's tests. `explore` also writes a run for each pair of input kinds in a row, so the tests see both orders of any two kinds. Each runs the stages before it, so its output holds theirs.
 - `verify` reports what an implementation's log shows.
 
 Every command writes JSON lines to stdout, its errors included, because the usual reader is a program or a coding agent.
@@ -158,7 +158,7 @@ A command exits with the code of its worst line:
 
 | Code | Meaning |
 | --- | --- |
-| 0 | Every line is a success. `Prove.withinBounds`, `Prove.unreachable`, `Prove.unreachableWithinBounds`, `Explore.unreached`, `Explore.notViolated` and `Search.unreached` count. |
+| 0 | Every line is a success. `Prove.withinBounds`, `Prove.unreachable`, `Prove.unreachableWithinBounds`, `Explore.unreached`, `Explore.notViolated`, `Explore.pairUnseen` and `Search.unreached` count. |
 | 1 | A line is a violation: the initial state or a run from it breaks a target. |
 | 2 | A line is not settled and none is a violation: undecided, `Prove.unproved` or `Search.unsettled`. |
 | 3 | The command did not run as asked, for a usage or system error. The spec is not judged. |

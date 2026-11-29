@@ -46,8 +46,8 @@ def after : Field := ⟨"after", "the state the step reaches before its invarian
 def outcome : Field := ⟨"outcome", "how the step ended; for explore and search, the last step of the trace"⟩
 def out : Field := ⟨"out", "the out lines of the step"⟩
 def violated : Field := ⟨"violated", "the rules broken"⟩
-def first : Field := ⟨"first", "a pair's first step"⟩
-def second : Field := ⟨"second", "a pair's second step"⟩
+def first : Field := ⟨"first", "a pair's first step: for prove, an own kind; for explore, an input kind"⟩
+def second : Field := ⟨"second", "a pair's second step: for prove, an own kind; for explore, an input kind"⟩
 def firstThenSecond : Field := ⟨"firstThenSecond", "how the first step then the second ends"⟩
 def secondThenFirst : Field := ⟨"secondThenFirst", "how the second step then the first ends"⟩
 def steps : Field := ⟨"steps", "the number of inputs of the run, or the most searched"⟩
@@ -192,6 +192,9 @@ def ExploreKind.explanation : ExploreKind → Explanation
     [service, target, written, steps, outcome]⟩
   | .notViolated => ⟨docOf% ExploreKind.notViolated,
     [`Tazuna.Explore.explore_sound, `Tazuna.Explore.explore_response_sound], [service, target, scope, assumes]⟩
+  | .pairReached => ⟨docOf% ExploreKind.pairReached, [`Tazuna.Explore.pair_trace, `Tazuna.Cli.pairFile_inj],
+    [service, target, first, second, written, steps]⟩
+  | .pairUnseen => ⟨docOf% ExploreKind.pairUnseen, [], [service, target, first, second, scope]⟩
   | .covered => ⟨docOf% ExploreKind.covered, [], [service, scope, states, transitions]⟩
 
 def UndecidedKind.explanation : UndecidedKind → Explanation
