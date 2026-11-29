@@ -82,7 +82,11 @@ pub fn spec() -> tazuna.Spec {
 }
 
 pub fn model() -> tazuna.Model {
-  tazuna.model(resource_limit: 50_000_000, scopes: [
+  // The resource limit is this low so that depth 3's cube of `add` is left open and
+  // splits into three cubes, each unsat, so the case runs search's split path and the
+  // certificate that covers it. It prints the same lines as at 50_000_000, where no
+  // cube splits.
+  tazuna.model(resource_limit: 12_000, scopes: [
     tazuna.scope(
       service: counter(),
       creates: [],
