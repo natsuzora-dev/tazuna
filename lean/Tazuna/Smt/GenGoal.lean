@@ -719,6 +719,74 @@ theorem step_quiet (s : State v) (x : Input v) (h : (step T v s x).outcome ≠ .
       · exact ⟨rfl, rfl⟩
       · rename_i hf; simp only [hf] at h; exact finish_quiet _ _ h
 
+/-- Where a kind's terms say what the step's result is, a step that reaches its end ends as the end's terms say, from
+a step in progress with no event and no out line yet. -/
+theorem rel_finished {n : Nat} {hc : v.caller.isData = true} {inp : SymInput v (shapes v) n} {out : StepOut v}
+    {s : State v} {x : Input v} (hx : inp.decode M L hc = some x) (hrel : out.Rel M L T (shapes v) s x (step T v s x))
+    {fo : FinishOut v} (hfo : out.finish? = some fo) (hre : Holds M out.reached) : ∃ s0 a, a.events = [] ∧ a.out = [] ∧
+      Finished M L T (shapes v) fo s0 a .accepted (step T v s x) := by
+  generalize step T v s x = r at hrel
+  cases inp with
+  | command i sc si =>
+    obtain ⟨caller, input, rfl, -, -⟩ := decode_command hx
+    cases out with
+    | command o =>
+      simp only [StepOut.finish?, Option.some.injEq] at hfo
+      subst hfo
+      simp only [StepOut.reached, holds_andT] at hre
+      obtain ⟨hcall, hr, hok, he⟩ := hre
+      simp only [StepOut.Rel, show (o.callerOk.denote M).toBool = true from hcall, ite_true,
+        (holds_allT_rules _).1 hr, show (o.decided.ok.denote M).toBool = true from hok,
+        (holds_allT_rules _).1 he] at hrel
+      exact ⟨_, _, rfl, rfl, hrel⟩
+    | _ => simp only [StepOut.Rel] at hrel
+  | query i sc si =>
+    obtain ⟨caller, input, rfl, -, -⟩ := decode_query hx
+    cases out <;> simp only [StepOut.Rel, StepOut.finish?] at hrel hfo
+    all_goals cases hfo
+  | answer k j to w =>
+    obtain ⟨-, to, value, rfl, -, -⟩ := decode_answer hx
+    cases out with
+    | answer o =>
+      simp only [StepOut.finish?, Option.some.injEq] at hfo
+      subst hfo
+      simp only [StepOut.reached] at hre
+      simp only [StepOut.Rel, (holds_allT_rules _).1 hre] at hrel
+      exact ⟨_, _, rfl, rfl, hrel⟩
+    | unmatched _ => simp only [StepOut.finish?] at hfo; cases hfo
+    | _ => simp only [StepOut.Rel] at hrel
+  | unmatched t to w =>
+    obtain ⟨-, to, value, rfl, -, -⟩ := decode_answer hx
+    cases out with
+    | answer o =>
+      simp only [StepOut.finish?, Option.some.injEq] at hfo
+      subst hfo
+      simp only [StepOut.reached] at hre
+      simp only [StepOut.Rel, (holds_allT_rules _).1 hre] at hrel
+      exact ⟨_, _, rfl, rfl, hrel⟩
+    | unmatched _ => simp only [StepOut.finish?] at hfo; cases hfo
+    | _ => simp only [StepOut.Rel] at hrel
+  | event i w =>
+    obtain ⟨value, rfl, -⟩ := decode_event hx
+    cases out with
+    | event o =>
+      simp only [StepOut.finish?, Option.some.injEq] at hfo
+      subst hfo
+      exact ⟨_, _, rfl, rfl, hrel⟩
+    | _ => simp only [StepOut.Rel] at hrel
+  | clock w tm =>
+    obtain ⟨time, t, rfl, -, -⟩ := decode_clock hx
+    cases out with
+    | clock o =>
+      simp only [StepOut.finish?, Option.some.injEq] at hfo
+      subst hfo
+      simp only [StepOut.reached, holds_andT] at hre
+      obtain ⟨hfw, hfd⟩ := hre
+      simp only [StepOut.Rel, show (o.forward.denote M).toBool = true from hfw,
+        show (o.found.denote M).toBool = true from hfd, ite_true] at hrel
+      exact ⟨_, _, rfl, rfl, hrel⟩
+    | _ => simp only [StepOut.Rel] at hrel
+
 /-- Where a kind's terms say what the step's result is and the step does not fault: a step that reaches its end
 ends as the end's terms say, from a step in progress with no event and no out line yet; and a step that applies an
 event or sends a request reaches its end. -/
@@ -729,68 +797,7 @@ theorem rel_end {n : Nat} {hc : v.caller.isData = true} {inp : SymInput v (shape
       Finished M L T (shapes v) fo s0 a .accepted (step T v s x)) ∧
     ((step T v s x).events ≠ [] ∨ (step T v s x).out ≠ [] →
       ∃ fo, out.finish? = some fo ∧ Holds M out.reached) := by
-  refine ⟨fun fo hfo hre => ?_, fun hne => ?_⟩
-  · generalize step T v s x = r at hrel hno
-    cases inp with
-    | command i sc si =>
-      obtain ⟨caller, input, rfl, -, -⟩ := decode_command hx
-      cases out with
-      | command o =>
-        simp only [StepOut.finish?, Option.some.injEq] at hfo
-        subst hfo
-        simp only [StepOut.reached, holds_andT] at hre
-        obtain ⟨hcall, hr, hok, he⟩ := hre
-        simp only [StepOut.Rel, show (o.callerOk.denote M).toBool = true from hcall, ite_true,
-          (holds_allT_rules _).1 hr, show (o.decided.ok.denote M).toBool = true from hok,
-          (holds_allT_rules _).1 he] at hrel
-        exact ⟨_, _, rfl, rfl, hrel⟩
-      | _ => simp only [StepOut.Rel] at hrel
-    | query i sc si =>
-      obtain ⟨caller, input, rfl, -, -⟩ := decode_query hx
-      cases out <;> simp only [StepOut.Rel, StepOut.finish?] at hrel hfo
-      all_goals cases hfo
-    | answer k j to w =>
-      obtain ⟨-, to, value, rfl, -, -⟩ := decode_answer hx
-      cases out with
-      | answer o =>
-        simp only [StepOut.finish?, Option.some.injEq] at hfo
-        subst hfo
-        simp only [StepOut.reached] at hre
-        simp only [StepOut.Rel, (holds_allT_rules _).1 hre] at hrel
-        exact ⟨_, _, rfl, rfl, hrel⟩
-      | unmatched _ => simp only [StepOut.finish?] at hfo; cases hfo
-      | _ => simp only [StepOut.Rel] at hrel
-    | unmatched t to w =>
-      obtain ⟨-, to, value, rfl, -, -⟩ := decode_answer hx
-      cases out with
-      | answer o =>
-        simp only [StepOut.finish?, Option.some.injEq] at hfo
-        subst hfo
-        simp only [StepOut.reached] at hre
-        simp only [StepOut.Rel, (holds_allT_rules _).1 hre] at hrel
-        exact ⟨_, _, rfl, rfl, hrel⟩
-      | unmatched _ => simp only [StepOut.finish?] at hfo; cases hfo
-      | _ => simp only [StepOut.Rel] at hrel
-    | event i w =>
-      obtain ⟨value, rfl, -⟩ := decode_event hx
-      cases out with
-      | event o =>
-        simp only [StepOut.finish?, Option.some.injEq] at hfo
-        subst hfo
-        exact ⟨_, _, rfl, rfl, hrel⟩
-      | _ => simp only [StepOut.Rel] at hrel
-    | clock w tm =>
-      obtain ⟨time, t, rfl, -, -⟩ := decode_clock hx
-      cases out with
-      | clock o =>
-        simp only [StepOut.finish?, Option.some.injEq] at hfo
-        subst hfo
-        simp only [StepOut.reached, holds_andT] at hre
-        obtain ⟨hfw, hfd⟩ := hre
-        simp only [StepOut.Rel, show (o.forward.denote M).toBool = true from hfw,
-          show (o.found.denote M).toBool = true from hfd, ite_true] at hrel
-        exact ⟨_, _, rfl, rfl, hrel⟩
-      | _ => simp only [StepOut.Rel] at hrel
+  refine ⟨fun fo hfo hre => rel_finished hx hrel hfo hre, fun hne => ?_⟩
   · have hacc : (step T v s x).outcome = .accepted := by
       apply Classical.byContradiction; intro hna
       have := step_quiet s x hna

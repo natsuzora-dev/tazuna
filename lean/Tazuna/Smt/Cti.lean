@@ -66,6 +66,52 @@ theorem decode_inv {P : List AnySite} {E : List AnyEffectSite} (hv : v.Reach P E
     obtain ⟨⟨id, x⟩, -, rfl⟩ := List.mem_map.1 hp
     exact ⟨x, congrArg (fun n => pendingOf (shapes v) n x) (pendingOf_id (shapes v) id x)⟩
 
+/-- A model of a question `StepAsk.ask` builds, whose values decode to a state and an input, holds the question's goal,
+and the state keeps the step invariant, every invariant holds there, and the step from it is the one the question's
+terms say. -/
+theorem ask_sound {P : List AnySite} {E : List AnyEffectSite} (chk : Checked P E T v) (senv : StepEnv L (shapes v))
+    {inp : SymInput v (shapes v) senv.nT} {a : StepAsk v} (ha : stepAsk L T P v senv inp = .ok a) {goal : Term}
+    (hM : ∀ c ∈ (a.ask goal).script.asserts, Holds M c)
+    {s : State v} (hS : (SymState.vars (v := v) 0).decode M L T (shapes v) = some s)
+    {hc : v.caller.isData = true} {x : Input v} (hx : inp.decode M L hc = some x) :
+    Step.Inv P s ∧ Step.invariants s = [] ∧ Holds M goal ∧ a.t.out.Rel M L T (shapes v) s x (step T v s x) := by
+  simp only [stepAsk] at ha
+  obtain ⟨t, ht, ha⟩ := bind_ok.1 ha
+  obtain ⟨wf, -, ha⟩ := bind_ok.1 ha
+  obtain ⟨iwf, -, ha⟩ := bind_ok.1 ha
+  obtain ⟨below, hbelow, ha⟩ := bind_ok.1 ha
+  obtain ⟨names, -, ha⟩ := bind_ok.1 ha
+  obtain ⟨shape, -, ha⟩ := bind_ok.1 ha
+  obtain ⟨⟨inv, ci0⟩, hinvc, ha⟩ := bind_ok.1 ha
+  obtain ⟨⟨rules, ci⟩, hrules, ha⟩ := bind_ok.1 ha
+  obtain ⟨⟨checks, ck⟩, hchecks, ha⟩ := bind_ok.1 ha
+  obtain ⟨vars, -, ha⟩ := bind_ok.1 ha
+  obtain ⟨dts, -, ha⟩ := bind_ok.1 ha
+  cases pure_ok.1 ha
+  have hA := fun a (h : a ∈ [wf, iwf, below, names, t.out.case, shape, andT t.codes (andT t.sites (andT ci0 (andT ci ck))),
+    andT (allT (rules.map (·.2))) (allT (checks.toList.map instHoldT)), t.cond, goal]) =>
+    hM a (by simpa [TypedScript.script, StepAsk.ask] using h)
+  have hbelowH := hA below (by simp)
+  have hcaseH := hA t.out.case (by simp)
+  have hside := hA (andT t.codes (andT t.sites (andT ci0 (andT ci ck)))) (by simp)
+  have hheldH := hA (andT (allT (rules.map (·.2))) (allT (checks.toList.map instHoldT))) (by simp)
+  have hcond := hA t.cond (by simp)
+  simp only [holds_andT] at hside hheldH
+  obtain ⟨hcodes, hsites, hci0, hci, hck⟩ := hside
+  have hR := decode_state hS
+  have hinv := decode_inv chk.reach hS ((pendingBelow_iff hR.pending hR.nextId hbelow).1 hbelowH)
+  have hfd : (Ty.fn [v.records] Ty.rules).isData = true := by
+    simp [Ty.isData, Ty.isDatas, Ty.isDatass, Ty.rules, Ty.bool, v.records_data]
+  have hb := invariants_rel v.invariants v.records_data hfd (v.invariants.code_fn hfd hinvc hci0) s.records hR.records
+    hrules hci
+  have hord : ∀ m ∈ v.machines, m.key.ordered T = true := fun m hm => (chk.keys m hm).2
+  have hbs := (instChecks_encode s.records s.now hR.records hR.now v.machines _ s.machines hR.machines hord hchecks).2 hck
+  refine ⟨hinv, ?_, hA goal (by simp), ((step_encode chk senv hR hinv hx ht).2 hcodes hsites hcaseH).2.1 hcond⟩
+  show (Step.broken (v.invariants.fn (s.records, ()))).map (InvariantRule.mk none) ++
+    instancesBroken s.records s.now s.machines = []
+  rw [← hb, ← hbs, (holds_allT_rules _).1 hheldH.1, nil_of_instHold _ _ hheldH.2]
+  rfl
+
 /-- A counterexample is honest: wherever a model satisfies a target question of an input kind and its values decode
 to a state and an input, the state keeps the step invariant, every invariant holds there, and the step from it is the
 one the question's terms say. So the state, step, outcome and broken rules `prove` recomputes in Lean from the decoded
@@ -84,45 +130,11 @@ theorem cti_sound {P : List AnySite} {E : List AnyEffectSite} (chk : Checked P E
   rcases List.mem_cons.1 hmem with rfl | hmem
   · cases hg
   obtain ⟨g', -, rfl⟩ := List.mem_map.1 hmem
-  simp only [stepAsk] at ha
-  obtain ⟨t, ht, ha⟩ := bind_ok.1 ha
-  obtain ⟨wf, -, ha⟩ := bind_ok.1 ha
-  obtain ⟨iwf, -, ha⟩ := bind_ok.1 ha
-  obtain ⟨below, hbelow, ha⟩ := bind_ok.1 ha
-  obtain ⟨names, -, ha⟩ := bind_ok.1 ha
-  obtain ⟨shape, -, ha⟩ := bind_ok.1 ha
-  obtain ⟨⟨inv, ci0⟩, hinvc, ha⟩ := bind_ok.1 ha
-  obtain ⟨⟨rules, ci⟩, hrules, ha⟩ := bind_ok.1 ha
-  obtain ⟨⟨checks, ck⟩, hchecks, ha⟩ := bind_ok.1 ha
-  obtain ⟨vars, -, ha⟩ := bind_ok.1 ha
-  obtain ⟨dts, -, ha⟩ := bind_ok.1 ha
-  cases pure_ok.1 ha
-  have hA := fun a (h : a ∈ [wf, iwf, below, names, t.out.case, shape, andT t.codes (andT t.sites (andT ci0 (andT ci ck))),
-    andT (allT (rules.map (·.2))) (allT (checks.toList.map instHoldT)), t.cond, t.out.breaks inp.command? g']) =>
-    hM a (by simpa [Question.script, TypedScript.script, StepAsk.ask] using h)
-  have hbelowH := hA below (by simp)
-  have hcaseH := hA t.out.case (by simp)
-  have hside := hA (andT t.codes (andT t.sites (andT ci0 (andT ci ck)))) (by simp)
-  have hheldH := hA (andT (allT (rules.map (·.2))) (allT (checks.toList.map instHoldT))) (by simp)
-  have hcond := hA t.cond (by simp)
-  simp only [holds_andT] at hside hheldH
-  obtain ⟨hcodes, hsites, hci0, hci, hck⟩ := hside
-  have hR := decode_state hS
-  have hinv := decode_inv chk.reach hS ((pendingBelow_iff hR.pending hR.nextId hbelow).1 hbelowH)
-  have hfd : (Ty.fn [v.records] Ty.rules).isData = true := by
-    simp [Ty.isData, Ty.isDatas, Ty.isDatass, Ty.rules, Ty.bool, v.records_data]
-  have hb := invariants_rel v.invariants v.records_data hfd (v.invariants.code_fn hfd hinvc hci0) s.records hR.records
-    hrules hci
-  have hord : ∀ m ∈ v.machines, m.key.ordered T = true := fun m hm => (chk.keys m hm).2
-  have hbs := (instChecks_encode s.records s.now hR.records hR.now v.machines _ s.machines hR.machines hord hchecks).2 hck
-  refine ⟨hinv, ?_, fun t' ht' => ?_⟩
-  · show (Step.broken (v.invariants.fn (s.records, ()))).map (InvariantRule.mk none) ++
-      instancesBroken s.records s.now s.machines = []
-    rw [← hb, ← hbs, (holds_allT_rules _).1 hheldH.1, nil_of_instHold _ _ hheldH.2]
-    rfl
-  · rw [ht] at ht'
-    cases ht'
-    exact ((step_encode chk senv (decode_state hS) hinv hx ht).2 hcodes hsites hcaseH).2.1 hcond
+  obtain ⟨hinv, hheld, -, hrel⟩ := ask_sound chk senv ha hM hS hx
+  refine ⟨hinv, hheld, fun t ht => ?_⟩
+  rw [stepAsk_t ha] at ht
+  cases ht
+  exact hrel
 
 end
 
