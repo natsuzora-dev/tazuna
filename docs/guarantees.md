@@ -189,7 +189,7 @@ The line asks the solver for a state of the right shape where every invariant ho
 
 1. The step applies a trigger, no event of the same step answers it, and after the step its deadline is missing or later than the step's time plus `within`.
 2. The trigger had the deadline `d` before the step, no event of the step answers it, and after the step its deadline is missing or later than `d`. This part is asked only where every machine's `instances` fits the slots at the records, so the instance shape holds in full.
-3. The step is a timely clock line to a time past the trigger's deadline `d`. This part also needs `instances` to fit.
+3. The step is a timely clock line that moves the time past the trigger's deadline `d`; one that keeps the time passes no deadline. A clock line is timely when it keeps the time or moves it to no later than every waiting timer's deadline, so the line that keeps the time to fire an overdue timer is timely and time goes on after it. This part also needs `instances` to fit.
 
 A response is judged per step, so a `then` event in the same step as its trigger counts.
 
@@ -306,7 +306,7 @@ Three assumptions appear in `assumes`, in these words.
 | --- | --- |
 | `ids the service made are used only after they appeared on an out line` | step lines, pair lines, responses, `Prove.unreachable`, `Prove.unreachableWithinBounds`, `Search.unreached`, `Search.unsettled`, `Explore.unreached`, `Explore.notViolated` |
 | `no step of the run faults` | `Prove.unreachable`, `Prove.unreachableWithinBounds`, `Search.unreached`, `Explore.unreached`, `Explore.notViolated` of a response |
-| `no clock line moves time past a timer that waits` | responses |
+| `each clock line keeps the time or moves it to no later than every waiting timer's deadline` | responses |
 
 The first leaves ids from outside the service unrestricted.
 

@@ -556,9 +556,9 @@ theorem timely_rel {s s' : State v} (hs : StateRen R s s') {t t' : Int} (ht : R.
   have key : ∀ {ms : List (MachineV v.records v.event)}, (∀ m ∈ ms, m.Equi) → ∀ {l l' : Machines ms},
       Machines.Ren R.ctr l l' →
       (l.toSigma.all fun ⟨_, insts⟩ => insts.all fun i => match timerOf s.records i with
-        | some (d, _) => decide (t ≤ d) | none => true) =
+        | some (d, _) => decide (Stays s.now t d) | none => true) =
       (l'.toSigma.all fun ⟨_, insts⟩ => insts.all fun i => match timerOf s'.records i with
-        | some (d, _) => decide (t' ≤ d) | none => true) := by
+        | some (d, _) => decide (Stays s'.now t' d) | none => true) := by
     intro ms hms l l' hl
     induction ms with
     | nil => cases l; cases l'; rfl
@@ -580,7 +580,7 @@ theorem timely_rel {s s' : State v} (hs : StateRen R s s') {t t' : Int} (ht : R.
           | none => rfl
           | some hab =>
             rw [Bool.eq_iff_iff, decide_eq_true_eq, decide_eq_true_eq]
-            exact (PBij.point_ms_iff ht hab.1).2.1
+            exact or_congr (PBij.point_ms_iff ht hab.1).2.1 (PBij.point_ms_iff ht hs.2.2.2.1).1
   exact key hms hs.2.1
 
 theorem timelyAt_rel {s s' : State v} (hs : StateRen R s s') {x x' : Input v} (hx : Input.Ren R x x')

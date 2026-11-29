@@ -13,8 +13,10 @@ step, from a state of the right shape whose invariants hold, does one of three t
 * closes the item of a trigger `tr`, whose deadline was `d` before the step, with no event of the step answering
   `tr`, or leaves it open with a deadline later than `d` (an open item waits for its answer, and its deadline never
   moves later);
-* is a timely clock line past `d` while the item of `tr` is open with the deadline `d` (the clock cannot pass a
-  deadline that waits).
+* is a timely clock line that moves the time past `d` while the item of `tr` is open with the deadline `d` (the
+  clock cannot pass a deadline that waits; `Step.Stays`, as `ResponseV.Keeps.clock` reads it). A timely clock line
+  keeps the time or comes to every waiting timer's deadline at the latest (`Step.timely`), so a clock line that keeps
+  the time to fire an overdue timer is one, and the run goes on after it.
 
 `tr` is a free variable after the state's and the input's: a question speaks of every trigger value at once. The
 last two are asked only where every machine's `instances` fits at the records, so the instance shape holds in full; a
@@ -57,13 +59,13 @@ def kindHitsT (pred : Term → Except Refusal (Term × Term)) (out : StepOut v) 
 section
 variable (L : Layout)
 
-/-- A clock line at `time` from `S` passes no timer that waits: no timer is due at `time - 1`, where every `timer`
-fits. Other kinds ask nothing. -/
+/-- A clock line at `time` from `S` is timely: it keeps the time, or no timer is due at `time - 1`, where every
+`timer` fits. Other kinds ask nothing. -/
 def kindTimelyT (S : SymState v) : SymInput v (shapes v) n → Except Refusal Term
   | .clock time _ => do
     let (tmss, ct) ← timersAll L v.machines S.machines S.records
     let dues ← dueAll L v.machines S.machines tmss (.sub time (.int 1))
-    pure (andT ct (.not (minDueT dues).1))
+    pure (andT ct (.or (.eq time S.now) (.not (minDueT dues).1)))
   | _ => pure tt
 
 end
@@ -210,13 +212,25 @@ theorem kindHitsT_iff {pred : Term → Except Refusal (Term × Term)} {p : v.eve
     rw [hnil]
     simp [tt, ff, Holds, Term.denote, Val.toBool]
 
+theorem holds_eq_of {M : Model} {a b : Term} {x y : Int} (ha : a.denote M = .int x) (hb : b.denote M = .int y) :
+    Holds M (.eq a b) ↔ x = y := by
+  show (Val.beq _ _ : Bool) = true ↔ _
+  simp [ha, hb, Val.beq]
+
 theorem timely_iff_dues (s : State v) (time : Int) :
-    Step.timely s time = true ↔ Step.dues s.records s.machines.toSigma (time - 1) = [] := by
-  simp only [Step.timely, Step.dues, List.all_eq_true, List.flatMap_eq_nil_iff, List.filterMap_eq_nil_iff]
+    Step.timely s time = true ↔ time = s.now ∨ Step.dues s.records s.machines.toSigma (time - 1) = [] := by
+  by_cases hn : time = s.now
+  · simp only [hn, true_or, iff_true, Step.timely, List.all_eq_true]
+    intro _ _ i _
+    cases Step.timerOf s.records i with
+    | none => rfl
+    | some p => simp
+  simp only [hn, false_or, Step.timely, Step.dues, List.all_eq_true, List.flatMap_eq_nil_iff,
+    List.filterMap_eq_nil_iff]
   refine forall_congr' fun ⟨m, insts⟩ => imp_congr_right fun _ => forall_congr' fun i => imp_congr_right fun _ => ?_
   cases Step.timerOf s.records i with
   | none => simp
-  | some p => obtain ⟨d, _⟩ := p; simp; omega
+  | some p => obtain ⟨d, _⟩ := p; simp [hn]; omega
 
 theorem kindTimelyT_iff {hc : v.caller.isData = true} {S : SymState v} {s : State v}
     (hR : StateRel M L T (shapes v) S s) {inp : SymInput v (shapes v) n} {x : Input v} (hx : inp.decode M L hc = some x)
@@ -229,7 +243,7 @@ theorem kindTimelyT_iff {hc : v.caller.isData = true} {S : SymState v} {s : Stat
     obtain ⟨dues, h1, henc⟩ := bind_ok.1 henc
     cases pure_ok.1 henc
     have ET := timersAll_encode (T := T) s.records hR.records v.machines S.machines s.machines hR.machines h0
-    show Holds M (andT ct (Term.not _)) ↔ timersFit L.count s.records s.machines ∧ Step.timely s time = true
+    show Holds M (andT ct (Term.or _ (Term.not _))) ↔ timersFit L.count s.records s.machines ∧ Step.timely s time = true
     rw [holds_andT, ET.1]
     refine and_congr_right fun htf => ?_
     have hnow : (Term.sub tm (.int 1)).denote M = .int (time - 1) := by simp [Term.denote, htm, Val.toInt]
@@ -237,7 +251,8 @@ theorem kindTimelyT_iff {hc : v.caller.isData = true} {S : SymState v} {s : Stat
       (ET.2 (ET.1.2 htf)) h1
     obtain ⟨hhas, -⟩ := minDue_den hF
     rw [min?_perm hP] at hhas
-    rw [holds_not, timely_iff_dues]
+    rw [holds_or, holds_not, timely_iff_dues]
+    rw [holds_eq_of htm hR.now]
     simp only [Holds, hhas, Val.toBool, Option.isSome_iff_ne_none, ne_eq, List.min?_eq_none_iff, Decidable.not_not]
   | command i a b =>
     obtain ⟨_, _, rfl, -⟩ := decode_command hx; cases pure_ok.1 henc
@@ -350,9 +365,9 @@ def lateOpenAt (out : StepOut v) (records now ev : Term) : Except Refusal (Term 
   pure (andT o (andT (.not an) (.not (andT has (.le dl (.add now (.int within)))))), andT co (andT can cd))
 
 /-- The response's goal for one input kind's step from `S` on `inp`, with the trigger variable `tr`, in two parts:
-the step opens a trigger late; the step closes or delays the item of `tr`, or is a timely clock line past its
-deadline. Both read only accepted steps. The last term is the condition that the response's functions are exact
-there. -/
+the step opens a trigger late; the step closes or delays the item of `tr`, or is a timely clock line that moves the
+time past its deadline (not `Step.Stays`). Both read only accepted steps. The last term is the condition that the
+response's functions are exact there. -/
 def respGoalT {shs : List (PendingShape v.event)} {n : Nat} (S : SymState v) (inp : SymInput v shs n) (out : StepOut v)
     (tr : Term) : Except Refusal (Term × Term × Term) := do
   match out.finish? with
@@ -367,7 +382,7 @@ def respGoalT {shs : List (PendingShape v.event)} {n : Nat} (S : SymState v) (in
     let (has', d', c2) ← deadlineT L fd records' tr
     let moved := andT has (andT (.not an) (.not (andT has' (.le d' d))))
     let past := match inp with
-      | .clock time _ => andT has (.lt d time)
+      | .clock time _ => andT has (andT (.lt d time) (.not (.eq time S.now)))
       | _ => ff
     pure (andT acc opens, andT acc (.or moved past), andT co (andT c1 (andT can c2)))
 
@@ -697,7 +712,7 @@ theorem step_keeps (chk : Checked P E T v) (senv : StepEnv L (shapes v)) {resp :
     (instFitsAt L.count v.machines s.records → ∀ d, resp.deadlineAt s.records tr = some d →
       (resp.answers tr (step T v s x).moment = false →
         ∃ d', resp.deadlineAt (step T v s x).state.records tr = some d' ∧ d' ≤ d) ∧
-      ((step T v s x).state.now ≤ d ∨ (step T v s x).state.now = s.now)) := by
+      Step.Stays s.now (step T v s x).state.now d) := by
   have hR := decode_state hS
   obtain ⟨hside, hheldH, hcond, hrel⟩ := stepAsk_step chk senv ha hS hinv hsupp hkeys hheld hx hcase hb
   have hst : stepFits L.count T (shapes v) s x := by
@@ -810,9 +825,12 @@ theorem step_keeps (chk : Checked P E T v) (senv : StepEnv L (shapes v)) {resp :
           simp only [SymInput.nowAfter] at hnow
           rw [hw] at hnow
           injection hnow with h
-          refine .inl ?_
           rw [← h]
-          exact Int.not_lt.1 fun hlt => hnPast ((holds_andT _ _).2 ⟨hhas, (holds_lt_of hdD hw).2 hlt⟩)
+          by_cases hkeep : time = s.now
+          · exact .inr hkeep
+          refine .inl (Int.not_lt.1 fun hlt => hnPast ?_)
+          simp only [holds_andT, holds_not, holds_lt_of hdD hw, holds_eq_of hw hR.now]
+          exact ⟨hhas, hlt, hkeep⟩
         | _ =>
           refine .inr ?_
           have := hnow'; simp only [SymInput.nowAfter] at this; rw [hR.now] at this; injection this with h; exact h.symm
@@ -917,7 +935,7 @@ theorem state_keeps (chk : Checked P E T v) (senv : StepEnv L (shapes v)) {resp 
       (instFitsAt L.count v.machines s.records → ∀ d, resp.deadlineAt s.records tr = some d →
         (resp.answers tr (step T v s x).moment = false →
           ∃ d', resp.deadlineAt (step T v s x).state.records tr = some d' ∧ d' ≤ d) ∧
-        ((step T v s x).state.now ≤ d ∨ (step T v s x).state.now = s.now)) := by
+        Step.Stays s.now (step T v s x).state.now d) := by
     intro tr tw htw
     rcases covered_with chk senv hkeys hW x hivs [v.event] [tw] ⟨sorted_of_embed htw, trivial⟩
         ⟨embedV_srtVal htw, trivial⟩ (by simp [v.event_data]) with

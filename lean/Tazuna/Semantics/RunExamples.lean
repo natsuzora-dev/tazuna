@@ -54,6 +54,11 @@ def at_ (t : Int) (evs : List Int) : Moment .int := ⟨t, evs⟩
 -- After `add 5` and `add 1`, the machine waits for its timer due at 10: a clock line at 10 is timely, one at 11 is not.
 #guard Step.timely (after s0 [cmd 1 5, cmd 1 1]) 10
 #guard !Step.timely (after s0 [cmd 1 5, cmd 1 1]) 11
+-- Once a clock line has come past that timer, it is overdue: the clock line that keeps the time and fires it is timely,
+-- so time can go on after it; a clock line that moves time further first is not.
+#guard Step.timelyAt (after s0 [cmd 1 5, cmd 1 1, .clock 11 none]) (ring 11)
+#guard !Step.timely (after s0 [cmd 1 5, cmd 1 1, .clock 11 none]) 12
+#guard decide (Step.TimelyRun prelude (after s0 [cmd 1 5, cmd 1 1, .clock 11 none]) [ring 11, .clock 30 none])
 
 /-- `sum`'s literal rule names: `add` names `small`; `total` names none. -/
 def rules : RuleNames := fun n => if n == "add" then [some "small"] else []

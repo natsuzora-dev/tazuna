@@ -23,7 +23,7 @@ structure Node (v : ServiceV) where
   an input may carry (`Assumption.validInputs`). -/
   shown : List IdV
   /-- Per response, in the service's order, each trigger that waits for its answer with the time of the step that
-  applied it; none once a clock line passed a waiting timer, as no response claims anything of such a run
+  applied it; none once a clock line was not timely, as no response claims anything of such a run
   (`Assumption.timelyClock`). -/
   watch : Option (List (List (v.event.den0 × Int)))
 
@@ -143,7 +143,7 @@ structure Move (v : ServiceV) where
   next : Option (Node v)
 
 /-- The responses a step from the node on the input with the result `r` breaks (by index), and what they wait for
-after it: none once a clock line passes a waiting timer. -/
+after it: none once a clock line is not timely. -/
 def watchNext (n : Node v) (x : Input v) (r : Result v) : List Nat × Option (List (List (v.event.den0 × Int))) :=
   match n.watch with
   | none => ([], none)

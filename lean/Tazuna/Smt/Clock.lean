@@ -10,7 +10,7 @@ due is Invalid (`foundT`).
 The condition is exact: it fails only where a function the step really applies outgrows a slot count. It asks for each
 machine's `timer` and `effect` sources, for `timer` at every instance, for `effect` where an instance fires, and the
 step's end asks what `finishFits` says. The same timer terms serve the timely-clock term of a response (`dueAll`,
-`minDueT`): a clock line passes no timer that waits. -/
+`minDueT`): a clock line keeps the time or passes no timer that waits. -/
 
 namespace Tazuna.Smt
 

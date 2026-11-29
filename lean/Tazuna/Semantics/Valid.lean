@@ -346,13 +346,18 @@ instance EachStep.decidable {p : State v → Input v → Prop} [hp : ∀ s x, De
 /-- Inputs each valid at the state the run has reached when it comes. -/
 abbrev ValidRun : State v → List (Input v) → Prop := EachStep T fun s x => x.Valid s
 
-/-- Whether a clock line at `time` passes no timer that waits: every instance's timer is due at `time` or later. -/
+/-- Whether a clock moving from `now` to `time` passes no deadline `d`: it keeps the time, or moves it to `d` at the
+latest. A clock line that keeps the time can still fire a timer whose deadline is already past. -/
+abbrev Stays (now time d : Int) : Prop := time ≤ d ∨ time = now
+
+/-- Whether a clock line at `time` keeps the time or passes no timer that waits:
+`time = now ∨ ∀ waiting d, time ≤ d`, written per timer (`Stays`). -/
 def timely (s : State v) (time : Int) : Bool :=
   s.machines.toSigma.all fun ⟨_, insts⟩ => insts.all fun i => match timerOf s.records i with
-    | some (d, _) => decide (time ≤ d)
+    | some (d, _) => decide (Stays s.now time d)
     | none => true
 
-/-- Whether the input is timely at `s`: a clock line passes no timer that waits; other inputs ask nothing. -/
+/-- Whether the input is timely at `s` (`timely` for a clock line); other inputs ask nothing. -/
 def timelyAt (s : State v) : Input v → Bool
   | .clock time _ => timely s time
   | _ => true
@@ -409,14 +414,15 @@ inductive Assumption where
   /-- Ids the service made are used only after they appeared on an out line; outside ids are unrestricted
   (`ShownRun` from the initial state, which implies `ValidRun`, the weaker condition the inductive proofs read). -/
   | validInputs
-  /-- No clock line of a run moves time past a timer that waits (`TimelyRun`). -/
+  /-- Each clock line of a run keeps the time or moves it to no later than every waiting timer's deadline
+  (`TimelyRun`). -/
   | timelyClock
   /-- No step of a run faults (`NoFaultRun`). -/
   | noFault
 
 def Assumption.text : Assumption → String
   | .validInputs => "ids the service made are used only after they appeared on an out line"
-  | .timelyClock => "no clock line moves time past a timer that waits"
+  | .timelyClock => "each clock line keeps the time or moves it to no later than every waiting timer's deadline"
   | .noFault => "no step of the run faults"
 
 /-- What the assumption says of the run from `s` on `xs`. -/

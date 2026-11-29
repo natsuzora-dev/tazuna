@@ -195,7 +195,7 @@ def respBroken (resp : ResponseV v.records v.event) (s : State v) (x : Input v) 
       | none => true
     | none => false
   let past := match x, resp.deadlineAt s.records tr with
-    | .clock time _, some d => decide (d < time)
+    | .clock time _, some d => !decide (Step.Stays s.now time d)
     | _, _ => false
   (if late then [respOpens] else []) ++
     (if moved then ["an open deadline goes or moves later without its answer"] else []) ++

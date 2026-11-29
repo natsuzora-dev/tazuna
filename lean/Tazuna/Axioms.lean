@@ -208,7 +208,7 @@ elab "#check_tazuna_reach" : command => do
     -- run on valid inputs with timely clock lines whose steps stay within the slots violates it (Prove.withinBounds);
     -- where every bound question is unsat too and every input and the initial state fit, no such run at all, at any
     -- length (Prove.proved). The question asks whether a step opens a trigger with no deadline in time, lets a waiting
-    -- deadline go or move later without its answer, or is a timely clock line past one; `not_violated` turns
+    -- deadline go or move later without its answer, or is a timely clock line moving time past one; `not_violated` turns
     -- those one-step facts into the run's.
     ``Tazuna.Smt.response_scoped, ``Tazuna.Smt.response_holds,
     -- Check's wireType rule reads every wire type, so a user's spec never fails `Checked.wire`: a function on the wire

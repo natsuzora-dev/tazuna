@@ -120,7 +120,7 @@ structure ResponseV.Keeps (s : State v) (x : Input v) : Prop where
     resp.answers tr (step T v s x).moment = false →
     ∃ d', resp.deadlineAt (step T v s x).state.records tr = some d' ∧ d' ≤ d
   clock : F s.records → ∀ tr d, G tr → resp.deadlineAt s.records tr = some d →
-    (step T v s x).state.now ≤ d ∨ (step T v s x).state.now = s.now
+    Step.Stays s.now (step T v s x).state.now d
   fits : F s.records ∨ (step T v s x).events ≠ [] → F (step T v s x).state.records
 
 theorem moments_cons (s : State v) (x : Input v) (xs : List (Input v)) :
