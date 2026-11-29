@@ -8,7 +8,7 @@ import type { Clock } from "../src/server/platform/clock.ts";
 import type { Env } from "../src/server/platform/http.ts";
 import type { Message } from "../src/server/platform/outbox.ts";
 import type { Service } from "../src/server/platform/service.ts";
-import { gatewayAnswer, mappings, type RequestOp, type ServiceMapping, webhookRoute } from "./mapping.ts";
+import { gatewayAnswer, mappings, type RequestOp, type ServiceMapping, specAddress, webhookRoute } from "./mapping.ts";
 
 export type Line = Record<string, unknown>;
 
@@ -46,15 +46,17 @@ export class Recorder {
   }
 }
 
+type Body = { type?: string; errors?: { path: string }[] } | undefined;
+
+/** The paths a 400 validation failure names, or none for any other response. */
+const invalidPaths = (status: number, body: Body) =>
+  status === 400 && body?.type === "validation_failed" ? (body.errors ?? []).map((error) => error.path) : [];
+
 /** The spec's answer to a request, read off the HTTP response. */
-function specAnswer(
-  op: RequestOp,
-  status: number,
-  body: { type?: string; errors?: { path: string }[] } | undefined,
-): Line {
+function specAnswer(op: RequestOp, status: number, body: Body): Line {
   if (status === 401 || status === 403) return { outcome: "invalid", rules: ["callers"] };
-  if (status === 400 && body?.type === "validation_failed") {
-    const paths = (body.errors ?? []).map((error) => error.path);
+  const paths = invalidPaths(status, body);
+  if (paths.length > 0) {
     const rules = (op.rules ?? [])
       .filter(([pattern]) => paths.some((path) => pattern.test(path)))
       .map(([, rule]) => rule);
@@ -110,14 +112,19 @@ export function recordService(service: Service, recorder: Recorder): Service {
           body: text ? JSON.parse(text) : undefined,
         });
         const to = c.var.requestId;
+        const start = recorder.lines.length;
         recorder.write({ in: "request", id: to, name: route.op.name, caller: { tag: callers[role] }, input });
         await next();
-        const body = await c.res.clone().text();
-        recorder.write({
-          out: "answer",
-          to,
-          ...specAnswer(route.op, c.res.status, body ? JSON.parse(body) : undefined),
-        });
+        const answer = await c.res.clone().text();
+        const body: Body = answer ? JSON.parse(answer) : undefined;
+        const syntax = route.op.syntax ?? [];
+        if (invalidPaths(c.res.status, body).some((path) => syntax.some((pattern) => pattern.test(path)))) {
+          // The in line goes first because the service's effects follow it. A request that fails to parse never
+          // reached the service and had no effects, so its line goes.
+          recorder.lines.splice(start);
+          return;
+        }
+        recorder.write({ out: "answer", to, ...specAnswer(route.op, c.res.status, body) });
         published();
       });
     })
@@ -164,7 +171,7 @@ export function recordMailer(mailer: Mailer, recorder: Recorder): Mailer {
         external: "mailer",
         name: "send",
         id: `mail-${++sent}`,
-        input: { tag: "Mail", to: mail.to, subject: mail.subject },
+        input: { tag: "Mail", to: specAddress(mail.to), subject: mail.subject },
       });
       return mailer.send(mail);
     },

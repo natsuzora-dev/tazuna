@@ -19,6 +19,11 @@ export interface RequestOp {
   output?(status: number, body: Json): Json;
   /** The spec's rule for each validation error path. */
   rules?: [RegExp, string][];
+  /**
+   * Validation error paths where the request fails to parse at the app's boundary, such as a malformed address. Such
+   * a request never reaches the service, so it is no input of it and leaves no line in the trace.
+   */
+  syntax?: RegExp[];
   /** The spec's rejection for each problem type. */
   rejections?: Record<string, string>;
 }
@@ -49,6 +54,18 @@ const line = ({ sku, quantity }: Json) => ({ tag: "Line", sku, quantity });
 const tag = (name: Json) => ({ tag: name });
 const some = (value: Json) => ({ tag: "Some", 0: value });
 const none = { tag: "None" };
+
+// Any spec string stands for an address the app has parsed, such as the `MUG` that `explore` tries. A replay sends it
+// hex-coded at the reserved `.invalid` domain, which no real address uses, so it reads back as itself, and a real
+// address reads as itself.
+const replayAddress = /^a([0-9a-f]*)@replay\.invalid$/;
+const address = (spec: string) => `a${Buffer.from(spec).toString("hex")}@replay.invalid`;
+
+/** The spec's string for an address the app holds. */
+export function specAddress(held: string): string {
+  const hex = replayAddress.exec(held)?.[1];
+  return hex === undefined ? held : Buffer.from(hex, "hex").toString();
+}
 
 function aboutOrder(type: string, source: string, publisher: string, specTag: string, wrap: string): Inbound {
   return {
@@ -137,15 +154,15 @@ export const mappings: Record<string, ServiceMapping> = {
       {
         name: "place order",
         route: { method: "POST", path: "/orders" },
-        input: ({ body }) => ({ tag: "NewOrder", email: body.email, lines: body.lines.map(line) }),
+        input: ({ body }) => ({ tag: "NewOrder", email: specAddress(body.email), lines: body.lines.map(line) }),
         request: ({ email, lines }) => ({
-          body: { email, lines: lines.map(({ sku, quantity }: Json) => ({ sku, quantity })) },
+          body: { email: address(email), lines: lines.map(({ sku, quantity }: Json) => ({ sku, quantity })) },
         }),
         rules: [
-          [/^email$/, "email is given"],
           [/^lines$/, "an order has a line"],
           [/^lines\.\d+\.quantity$/, "each quantity is 1 to 10"],
         ],
+        syntax: [/^email$/],
         rejections: { unknown_product: "UnknownProduct" },
       },
       {
@@ -167,7 +184,7 @@ export const mappings: Record<string, ServiceMapping> = {
       "order.placed": ({ orderId, email, lines, total }) => ({
         tag: "Placed",
         order: orderId,
-        email,
+        email: specAddress(email),
         lines: lines.map(line),
         total,
       }),

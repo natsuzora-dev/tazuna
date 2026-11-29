@@ -68,6 +68,8 @@ pub type NewPrice {
   NewPrice(sku: String, price: Int)
 }
 
+/// The app parses `email` as an address at its boundary and refuses a
+/// request that does not parse, so the spec sees only parsed addresses.
 pub type NewOrder {
   NewOrder(email: String, lines: Bag(Line))
 }
@@ -163,7 +165,6 @@ fn place_order() -> tazuna.Command(Records, Event, Caller, NewOrder, Rejection) 
     callers: [tazuna.Outside(Customer)],
     accepts: fn(input: NewOrder) {
       [
-        #("email is given", input.email != ""),
         #("an order has a line", bag.size(input.lines) >= 1),
         #(
           "each quantity is 1 to 10",
@@ -576,7 +577,7 @@ pub fn scope() -> tazuna.Scope {
       tazuna.values(
         of: tazuna.declare_command(place_order()),
         ints: [0, 1, 10, 11],
-        strings: ["", "MUG"],
+        strings: ["MUG"],
       ),
     ],
   )

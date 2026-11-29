@@ -60,7 +60,11 @@ The recorder relies on these facts about the app:
 - A trace puts all of an input's out lines before the next `in` line. The app takes inputs concurrently, so the recorder lets one input at a time into each service.
 - A trace starts at time 0 when its recorder starts. No outcome in the spec depends on where time starts.
 - Reads the spec does not model, such as the price list at `GET /api/orders/prices` and sign-in, are not recorded.
+- A request that fails to parse at the app's boundary, such as an order whose email is not an address, never reaches the service, so the recorder writes no line for it. `syntax` in `mapping.ts` names the validation errors that mean so.
 
 Two kinds of spec input have no counterpart in the app, and the replay writes their lines itself.
 A command only the service runs, such as `hold` or `confirm`, has no route, so an outside request for it is refused with `invalid callers`.
 An answer from the mailer reaches nothing, because the shop does not read delivery reports.
+
+The spec takes an order's email as any string, such as `MUG`, that stands for an address the app has parsed.
+A replay sends each such string as an address at the reserved domain `replay.invalid`, and the recorder reads it back as the same string.

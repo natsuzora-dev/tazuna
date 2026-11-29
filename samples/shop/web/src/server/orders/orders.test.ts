@@ -35,6 +35,13 @@ describe("orders", () => {
     expect(response.body.errors.map((error: { path: string }) => error.path)).toEqual(["email", "lines.0.quantity"]);
   });
 
+  it("refuses an email that is not an address", async () => {
+    const shop = await shopWithMugs();
+    const response = await shop.call("customer", "POST", "/api/orders/orders", { ...twoMugs, email: "ann" });
+    expect(response.status).toBe(400);
+    expect(response.body.errors.map((error: { path: string }) => error.path)).toEqual(["email"]);
+  });
+
   it("lets only staff set prices", async () => {
     const shop = testShop(["orders"]);
     const response = await shop.call("customer", "POST", "/api/orders/prices", { sku: "MUG", price: 1200 });

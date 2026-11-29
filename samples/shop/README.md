@@ -147,15 +147,15 @@ It takes about 28 seconds, and `explore` takes about 16 of them.
 `explore` runs the service from its initial state, tries every input from each state it reaches, and keeps going for six inputs.
 For a field that holds a number or a string, it tries the values `model()` lists for that input.
 They are the values on both sides of each limit the spec names, and `""` for a string that must not be empty.
-For `place order`, that is the quantities 0, 1, 10, and 11, around the rule `each quantity is 1 to 10`, and the strings `""` and `MUG`:
+For `place order`, that is the quantities 0, 1, 10, and 11, around the rule `each quantity is 1 to 10`, and the one string `MUG`, since no rule of it limits a string:
 
 | Service | States per depth | Transitions | Note |
 | --- | --- | --- | --- |
-| orders | 1, 1, 5, 65, 645, 7095, 2188 | 2,091,561 | stops at its cap of 10,000 states |
+| orders | 1, 1, 5, 65, 645, 7095, 2188 | 919,761 | stops at its cap of 10,000 states |
 | inventory | 1, 2, 4, 10, 21, 44, 93 | 6,108 | |
 | payments | 1, 1, 5, 12, 40, 112, 353 | 8,993 | |
 
-`explore` reaches all 50 classes of output, such as `place order rejected UnknownProduct` or `request payment gateway.refund`, and writes one trace for each to `inputs/`.
+`explore` reaches all 49 classes of output, such as `place order rejected UnknownProduct` or `request payment gateway.refund`, and writes one trace for each to `inputs/`.
 For example, `inputs/payments/event RefundDone.jsonl` charges an order, receives its cancellation after the gateway took the money, and refunds it.
 
 One run per class shows each kind of input in one order only, so `explore` also writes, for each pair of input kinds, a run that takes the second right after the first, to `inputs/<service>/pairs/`.
@@ -181,7 +181,7 @@ npm run e2e
 npm run verify:e2e
 ```
 
-`npm run verify` feeds the `in` lines of each trace in `spec/inputs/` and `spec/snapshots/` to the service the trace names, records what the service does, and runs `verify` on the 250 recorded traces.
+`npm run verify` feeds the `in` lines of each trace in `spec/inputs/` and `spec/snapshots/` to the service the trace names, records what the service does, and runs `verify` on the 249 recorded traces.
 `npm run e2e` runs six Playwright tests through the browser, and records one trace per service for each test; `npm run verify:e2e` runs `verify` on those 17 traces.
 Every trace passes:
 
