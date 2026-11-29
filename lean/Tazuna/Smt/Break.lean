@@ -6,7 +6,7 @@ that faults by a fault the target covers. Its depths are cubes as `noModel_cubes
 cube is a break step (`breakOne`): an unrolled step whose assertion says the step breaks the target (`breakT`) in place
 of saying it does not fault. Where the cubes cover a depth with no model, no such run of that many inputs exists
 (`noModel_breaks`). A cube needs no question where the step question (`stepAsk`) whether a step breaks the target is
-unsat for every kind of its last step's pick (`BreakCover.deadLast`): no state a run reaches has a step of that kind
+unsat for every kind of its last step's pick (`BreakDead`): no state a run reaches has a step of that kind
 that breaks the target. -/
 
 namespace Tazuna.Smt
@@ -321,29 +321,29 @@ end
 section
 variable {L : Layout} {T : List TypeDecl} {P : List AnySite} {v : ServiceV} {E : List AnyEffectSite}
 
-/-- What search shows of the break cube `ps` (its picks in step order, the break step's last, `ps.length`
-at most `d`) at depth `d` for the target `g`: it has no model, as an unsat answer to its question (`cubeAsk` with
-`breakGoal`) or a goal false by its shape says, and refuses no input kind; or for every kind of its last pick, the step
-question (`stepAsk`) whether its step breaks `g` (`breakT`), or any target a fault breaks (`breakAnyT`), is unsat, or
-`breakT` is false by its terms; or it splits on the step before its fixed ones, into one cube per pick. -/
-inductive BreakCover (senv : StepEnv L (shapes v)) (g : FaultTarget) (d : Nat) : List Nat → Prop
-  | leaf {ps : List Nat} {k : Nat} {Bj Bd B : UnrollBase v senv.nT} {S0 : SymState v} :
-    ps.length ≤ d → ps.getLast? = some k →
-    unrollBase L T P v senv (List.replicate (d - ps.length) none) = .ok Bj →
-    unrollBase L T P v senv (List.replicate d none) = .ok Bd → initState L v = some S0 →
-    extendBase L T P v senv S0 Bj (ps.dropLast.map some) = .ok B → B.refused = [] →
-    (breakAfter L T P v senv S0 B k g).2.2.2 = [] →
-    Unsat L (cubeAsk Bj Bd (breakGoal Bj B (breakAfter L T P v senv S0 B k g).2.1)) ∨
-      (breakGoal Bj B (breakAfter L T P v senv S0 B k g).2.1).falsy = true →
-    BreakCover senv g d ps
-  | deadLast {ps : List Nat} {k : Nat} :
-    ps.getLast? = some k → v.Equivariant → Step.invariants (Step.State.init v) = [] → initFits L v = true →
-    (∀ inp ∈ stepInputs v (shapes v) senv.nT (stateWidth v), ∃ a, stepAsk L T P v senv inp = .ok a ∧
+/-- A leaf of the search for a run that breaks `g`: the break cube `ps` (its picks in step order, the break step's
+last) has no model, as an unsat answer to its question (`cubeAsk` with `breakGoal`) or a goal false by its shape says,
+and refuses no input kind. -/
+def BreakLeaf (senv : StepEnv L (shapes v)) (g : FaultTarget) (d : Nat) (ps : List Nat) : Prop :=
+  ∃ k Bj Bd B S0, ps.getLast? = some k ∧ unrollBase L T P v senv (List.replicate (d - ps.length) none) = .ok Bj ∧
+    unrollBase L T P v senv (List.replicate d none) = .ok Bd ∧ initState L v = some S0 ∧
+    extendBase L T P v senv S0 Bj (ps.dropLast.map some) = .ok B ∧ B.refused = [] ∧
+    (breakAfter L T P v senv S0 B k g).2.2.2 = [] ∧
+    (Unsat L (cubeAsk Bj Bd (breakGoal Bj B (breakAfter L T P v senv S0 B k g).2.1)) ∨
+      (breakGoal Bj B (breakAfter L T P v senv S0 B k g).2.1).falsy = true)
+
+/-- A dead pick of the search for a run that breaks `g`: for every kind of the pick, the step question (`stepAsk`)
+whether its step breaks `g` (`breakT`), or any target a fault breaks (`breakAnyT`), is unsat, or `breakT` is false by
+its terms. -/
+def BreakDead (senv : StepEnv L (shapes v)) (g : FaultTarget) (k : Nat) : Prop :=
+  v.Equivariant ∧ Step.invariants (Step.State.init v) = [] ∧ initFits L v = true ∧
+    ∀ inp ∈ stepInputs v (shapes v) senv.nT (stateWidth v), ∃ a, stepAsk L T P v senv inp = .ok a ∧
       (inp.pick = k → Unsat L (a.ask (breakT g inp a.t.out)) ∨ Unsat L (a.ask (breakAnyT inp a.t.out)) ∨
-        (breakT g inp a.t.out).const?.map Val.toBool = some false)) →
-    BreakCover senv g d ps
-  | split {ps : List Nat} : ps.length < d → (∀ k < pickCount v, BreakCover senv g d (k :: ps)) →
-    BreakCover senv g d ps
+        (breakT g inp a.t.out).const?.map Val.toBool = some false)
+
+/-- What search shows of a depth for a run that breaks `g`. -/
+abbrev BreakCover (senv : StepEnv L (shapes v)) (g : FaultTarget) (d : Nat) : List Nat → Prop :=
+  Cover v d (BreakLeaf (T := T) (P := P) senv g d) (BreakDead (T := T) (P := P) senv g)
 
 theorem shownRun_last {x : Input v} : (ys : List (Input v)) → (seen : List IdV) → (s : State v) →
     Step.ShownRun T seen s (ys ++ [x]) →
@@ -395,7 +395,8 @@ theorem noModel_breaks (chk : Checked P E T v) (senv : StepEnv L (shapes v)) (hL
     h [] hc (by simp; omega)
   intro ps hcov
   induction hcov with
-  | @leaf ps k Bj Bd B S0 hp hk hBj hBd hS0 hB hnr hnr' hun =>
+  | @leaf ps hp hl =>
+    obtain ⟨k, Bj, Bd, B, S0, hk, hBj, hBd, hS0, hB, hnr, hnr', hun⟩ := hl
     intro hx
     have hne : ps ≠ [] := by rintro rfl; cases hk
     have hp1 : 1 ≤ ps.length := List.length_pos_iff.2 hne
@@ -511,7 +512,8 @@ theorem noModel_breaks (chk : Checked P E T v) (senv : StepEnv L (shapes v)) (hL
       · exact hA a (hBa ▸ List.mem_append_left _ ha)
       · exact hgoal
     · exact Term.not_holds_of_falsy _ hfal hgoal
-  | @deadLast ps k hk he hinit h0 hasks =>
+  | @dead ps k hk hd =>
+    obtain ⟨he, hinit, h0, hasks⟩ := hd
     intro hx
     have hne : ps ≠ [] := by rintro rfl; cases hk
     have hxk : x.pick = k := by

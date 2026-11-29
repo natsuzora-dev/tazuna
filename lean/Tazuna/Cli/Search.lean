@@ -205,7 +205,7 @@ def searchDepths {α : Type} (what : String) (ds : Array (Task (Option (Depth s.
 end
 
 /-- Each input kind with its step question (`stepAsk`); none where the initial state breaks an invariant or does not
-fit the slots, or a kind's question is refused, as `BreakCover.deadLast` rests on every kind's question, the initial
+fit the slots, or a kind's question is refused, as `BreakDead` rests on every kind's question, the initial
 state's invariants and its fit. -/
 def stepAsks (c : CheckedSpec) (sv : CheckedService c) :
     Option (List (SymInput sv.v (shapes sv.v) sv.senv.nT × StepAsk sv.v)) :=
@@ -274,7 +274,7 @@ def searchStage (cm : CheckedModel) (name dir : String) (opts : Options) (deadli
     builds := builds ++ bjs
     let scope := scopeBounds c.T L v sv.b
     -- Whether each kind's step breaks no target a fault breaks (`breakAnyT` unsat), asked once for all of the
-    -- service's break targets by its own job; none where `BreakCover.deadLast` does not apply (`stepAsks`).
+    -- service's break targets by its own job; none where `BreakDead` does not apply (`stepAsks`).
     let anyDead : IO.Promise (Except String (Option (List (SymInput v (shapes v) sv.senv.nT × StepAsk v × Bool)))) ←
       IO.Promise.new
     if !bs.isEmpty then
@@ -291,7 +291,7 @@ def searchStage (cm : CheckedModel) (name dir : String) (opts : Options) (deadli
       let some file := traceFile v.name (.behavior g) | return ← stop s!"service {v.name}, {g.text}: no file"
       jobs := jobs.push ⟨v.name, .behavior g, file, scope, r⟩
     for g in bs do
-      -- The picks of the kinds whose step question whether the step breaks `g` is not unsat (`BreakCover.deadLast`);
+      -- The picks of the kinds whose step question whether the step breaks `g` is not unsat (`BreakDead`);
       -- every pick where `stepAsks` gives none.
       let live : IO (Except String (Option (List Nat))) := do
         match ← IO.wait anyDead.result? with

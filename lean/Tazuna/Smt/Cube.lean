@@ -252,32 +252,39 @@ theorem SymInput.pick_of_decode {shs : List (PendingShape v.event)} {n : Nat} {M
     | none, none, _ => rfl
     | some (j, k), some t, ⟨hj, _⟩ => subst hj; rfl
 
-/-- What search shows of the cube `ps` at depth `d` (`ps.length` at most `d`): it has no model, as an unsat
-answer to its question (`cubeAsk`) or a goal false by its shape says, and refuses no input kind; or the code rules out
-that any kind its last step takes shows the target (`mayShow`), or prove's dead-target question (`showsAsk`) of every
-kind of its last step's pick is unsat; or it splits on the step before its fixed ones, into
-one cube per pick. -/
-inductive CubesCover (senv : StepEnv L (shapes v)) (rules : RuleNames) (g : GenTarget) (d : Nat) : List Nat → Prop
-  | leaf {ps : List Nat} {Bj Bd B : UnrollBase v senv.nT} {S0 : SymState v} :
-    ps.length ≤ d → unrollBase L T P v senv (List.replicate (d - ps.length) none) = .ok Bj →
-    unrollBase L T P v senv (List.replicate d none) = .ok Bd → initState L v = some S0 →
-    extendBase L T P v senv S0 Bj (ps.map some) = .ok B → B.refused = [] →
-    Unsat L (cubeAsk Bj Bd (cubeGoal Bj B (genGoal L T rules g B.steps))) ∨
-      (cubeGoal Bj B (genGoal L T rules g B.steps)).falsy = true →
-    CubesCover senv rules g d ps
-  | ruledOut {ps : List Nat} {Bj B : UnrollBase v senv.nT} {S0 : SymState v} :
-    ps.length ≤ d → unrollBase L T P v senv (List.replicate (d - ps.length) none) = .ok Bj →
-    initState L v = some S0 → extendBase L T P v senv S0 Bj (ps.map some) = .ok B → B.refused = [] →
-    (∀ st, B.steps.getLast? = some st → ∀ k ∈ st.kinds, mayShow P T g k.1 = false) →
-    CubesCover senv rules g d ps
-  | deadLast {ps : List Nat} {k : Nat} :
-    ps.getLast? = some k → g.byQuery v = false → v.Equivariant → Step.invariants (Step.State.init v) = [] →
-    initFits L v = true →
-    (∀ inp ∈ stepInputs v (shapes v) senv.nT (stateWidth v), ∃ a, stepAsk L T P v senv inp = .ok a ∧
-      (inp.pick = k → ∀ q, showsAsk L T rules g P a inp = some q → Unsat L q)) →
-    CubesCover senv rules g d ps
-  | split {ps : List Nat} : ps.length < d → (∀ k < pickCount v, CubesCover senv rules g d (k :: ps)) →
-    CubesCover senv rules g d ps
+/-- A depth-`d` split into cubes (cube and conquer), each fixing the picks `ps` of its last steps: a cube is a leaf
+(`Leaf ps`, a fact about its own question), or its last pick `k` is dead (`Dead k`, a fact about every step of that
+pick from a state a run reaches), or it splits on the step before its fixed ones, into one cube per pick. search's two
+searches are its instances: a run to a target (`CubesCover`) and a run that breaks one (`BreakCover`). -/
+inductive Cover (v : ServiceV) (d : Nat) (Leaf : List Nat → Prop) (Dead : Nat → Prop) : List Nat → Prop
+  | leaf {ps : List Nat} : ps.length ≤ d → Leaf ps → Cover v d Leaf Dead ps
+  | dead {ps : List Nat} {k : Nat} : ps.getLast? = some k → Dead k → Cover v d Leaf Dead ps
+  | split {ps : List Nat} : ps.length < d → (∀ k < pickCount v, Cover v d Leaf Dead (k :: ps)) →
+    Cover v d Leaf Dead ps
+
+/-- A leaf of the search for a run to the target: the cube has no model, as an unsat answer to its question
+(`cubeAsk`) or a goal false by its shape says, and refuses no input kind; or the code rules out that any kind its last
+step takes shows the target (`mayShow`). -/
+def ReachLeaf (senv : StepEnv L (shapes v)) (rules : RuleNames) (g : GenTarget) (d : Nat) (ps : List Nat) : Prop :=
+  (∃ Bj Bd B S0, unrollBase L T P v senv (List.replicate (d - ps.length) none) = .ok Bj ∧
+    unrollBase L T P v senv (List.replicate d none) = .ok Bd ∧ initState L v = some S0 ∧
+    extendBase L T P v senv S0 Bj (ps.map some) = .ok B ∧ B.refused = [] ∧
+    (Unsat L (cubeAsk Bj Bd (cubeGoal Bj B (genGoal L T rules g B.steps))) ∨
+      (cubeGoal Bj B (genGoal L T rules g B.steps)).falsy = true)) ∨
+  ∃ Bj B S0, unrollBase L T P v senv (List.replicate (d - ps.length) none) = .ok Bj ∧ initState L v = some S0 ∧
+    extendBase L T P v senv S0 Bj (ps.map some) = .ok B ∧ B.refused = [] ∧
+    ∀ st, B.steps.getLast? = some st → ∀ k ∈ st.kinds, mayShow P T g k.1 = false
+
+/-- A dead pick of the search for a run to the target: prove's dead-target question (`showsAsk`) of every kind of the
+pick is unsat. -/
+def ReachDead (senv : StepEnv L (shapes v)) (rules : RuleNames) (g : GenTarget) (k : Nat) : Prop :=
+  g.byQuery v = false ∧ v.Equivariant ∧ Step.invariants (Step.State.init v) = [] ∧ initFits L v = true ∧
+    ∀ inp ∈ stepInputs v (shapes v) senv.nT (stateWidth v), ∃ a, stepAsk L T P v senv inp = .ok a ∧
+      (inp.pick = k → ∀ q, showsAsk L T rules g P a inp = some q → Unsat L q)
+
+/-- What search shows of a depth for a run to the target. -/
+abbrev CubesCover (senv : StepEnv L (shapes v)) (rules : RuleNames) (g : GenTarget) (d : Nat) : List Nat → Prop :=
+  Cover v d (ReachLeaf (T := T) (P := P) senv rules g d) (ReachDead (T := T) (P := P) senv rules g)
 
 theorem picksFit_none : (ys : List (Input v)) → PicksFit (List.replicate ys.length none) ys
   | [] => trivial
@@ -314,7 +321,16 @@ theorem noModel_cubes (chk : Checked P E T v) (senv : StepEnv L (shapes v)) (hL 
     h [] hc (by simp; omega)
   intro ps hcov
   induction hcov with
-  | @leaf ps Bj Bd B S0 hp hBj hBd hS0 hB hnr hno =>
+  | @leaf ps hp hl =>
+    rcases hl with ⟨Bj, Bd, B, S0, hBj, hBd, hS0, hB, hnr, hno⟩ | ⟨Bj, B, S0, hBj, hS0, hB, hnr, hrule⟩
+    case inr =>
+      intro hx hhit
+      have hBc : unrollBase L T P v senv (cubeFilters d ps) = .ok B := extendBase_ok hBj hS0 hB
+      obtain ⟨M, -, -, hrun, -⟩ := runs_covered chk senv hL hBc hnr (picksFit_cube hxl hx)
+        (runFits_of _ _ _ _ _ _ _ hin has)
+      obtain ⟨st, hlast, ⟨k, hk, hdec, -⟩, -, -⟩ := unrollRun_last x ys _ _ hrun
+      have hmem : k ∈ st.kinds := List.mem_of_find?_eq_some hk
+      exact mayShow_sound T (hrule st hlast k hmem) hdec (run_inv T chk.reach _ Step.init_inv ys) hhit
     intro hx
     have hBc : unrollBase L T P v senv (cubeFilters d ps) = .ok B := extendBase_ok hBj hS0 hB
     refine generate_unreached chk senv hL hBc hnr (fun M hM hS => ?_) (picksFit_cube hxl hx) hin has
@@ -342,14 +358,8 @@ theorem noModel_cubes (chk : Checked P E T v) (senv : StepEnv L (shapes v)) (hL 
     · exact hA.1 a (hBa ▸ List.mem_append_left _ ha)
     · rw [cubeGoal, holds_andT, holds_allT]
       exact ⟨fun c hc => hA.1 c (hBa ▸ List.mem_append_right _ hc), hA.2⟩
-  | @ruledOut ps Bj B S0 hp hBj hS0 hB hnr hrule =>
-    intro hx hhit
-    have hBc : unrollBase L T P v senv (cubeFilters d ps) = .ok B := extendBase_ok hBj hS0 hB
-    obtain ⟨M, -, -, hrun, -⟩ := runs_covered chk senv hL hBc hnr (picksFit_cube hxl hx) (runFits_of _ _ _ _ _ _ _ hin has)
-    obtain ⟨st, hlast, ⟨k, hk, hdec, -⟩, -, -⟩ := unrollRun_last x ys _ _ hrun
-    have hmem : k ∈ st.kinds := List.mem_of_find?_eq_some hk
-    exact mayShow_sound T (hrule st hlast k hmem) hdec (run_inv T chk.reach _ Step.init_inv ys) hhit
-  | @deadLast ps k hk hg he hinit h0 hasks =>
+  | @dead ps k hk hd =>
+    obtain ⟨hg, he, hinit, h0, hasks⟩ := hd
     intro hx hhit
     have hne : ps ≠ [] := by rintro rfl; cases hk
     have hxk : x.pick = k := by
