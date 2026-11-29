@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { and, asc, count, eq, inArray, lte } from "drizzle-orm";
+import { and, asc, eq, inArray, lte } from "drizzle-orm";
 import type { Clock } from "../platform/clock.ts";
 import { openDatabase } from "../platform/db.ts";
 import { publish } from "../platform/outbox.ts";
@@ -15,8 +15,6 @@ export interface Line {
   quantity: number;
 }
 
-/** The shop takes at most this many orders that wait for stock or payment at a time. */
-export const MAX_OPEN_CHECKOUTS = 3;
 /** How long a customer has to pay after placing an order. */
 export const TIME_TO_PAY_MS = 15 * 60_000;
 
@@ -102,8 +100,6 @@ export function createOrders({ db, clock, mailer }: { db: OrdersDb; clock: Clock
 
     placeOrder(email: string, lines: Line[]) {
       return db.transaction((tx) => {
-        const open = tx.select({ n: count() }).from(orders).where(inArray(orders.status, openStatuses)).get();
-        if ((open?.n ?? 0) >= MAX_OPEN_CHECKOUTS) return { ok: false, error: "checkout_limit_reached" } as const;
         const skus = [...new Set(lines.map((line) => line.sku))];
         const priceOf = new Map(
           tx
@@ -182,17 +178,24 @@ export function createOrders({ db, clock, mailer }: { db: OrdersDb; clock: Clock
 
     paymentFailed: (orderId: string) => cancelFor(orderId, "payment_failed"),
 
-    /** Cancels every open order whose time to pay has run out. */
-    expireUnpaidOrders() {
-      const expired = db.transaction((tx) =>
-        tx
-          .select()
-          .from(orders)
-          .where(and(inArray(orders.status, openStatuses), lte(orders.payBy, clock.now())))
-          .all()
-          .filter((order) => cancel(tx, order, "payment_timeout")),
-      );
-      expired.forEach(mailCancelled);
+    /** The open orders whose time to pay has run out, earliest first: one job each. */
+    expiredOrders(): string[] {
+      return db
+        .select({ id: orders.id })
+        .from(orders)
+        .where(and(inArray(orders.status, openStatuses), lte(orders.payBy, clock.now())))
+        .orderBy(asc(orders.payBy), asc(orders.id))
+        .all()
+        .map(({ id }) => id);
+    },
+
+    /** Cancels the order if it is still open and its time to pay has run out. */
+    expireUnpaidOrder(orderId: string) {
+      const expired = db.transaction((tx) => {
+        const order = find(tx, orderId);
+        return order && order.payBy <= clock.now() && cancel(tx, order, "payment_timeout") ? order : undefined;
+      });
+      if (expired) mailCancelled(expired);
     },
   };
 }

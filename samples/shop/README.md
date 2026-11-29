@@ -27,7 +27,7 @@ The gateway may take the money after the order was cancelled, so payments refund
 
 Each service is one module in `spec/src/shop_spec/`, and `shared.gleam` holds the types they share:
 
-- `orders.gleam` keeps the orders and the price list. Staff run `set price`, and customers run `place order`, `cancel order`, and the query `order status`. The machine `payment deadline` has one instance per open order and cancels the order when its time to pay runs out. The reaction `checkout` turns the news from inventory and payments into the service's own commands, `request payment`, `confirm`, and `cancel for`, and asks the external `mailer` to mail the customer. At most three orders wait for stock or payment at a time.
+- `orders.gleam` keeps the orders and the price list. Staff run `set price`, and customers run `place order`, `cancel order`, and the query `order status`. The machine `payment deadline` has one instance per open order and cancels the order when its time to pay runs out. The reaction `checkout` turns the news from inventory and payments into the service's own commands, `request payment`, `confirm`, and `cancel for`, and asks the external `mailer` to mail the customer.
 - `inventory.gleam` keeps the units on the shelf per product and the lines held for each open order. Staff run `restock`. The reaction `holding` runs the own command `hold` for each order placed.
 - `payments.gleam` keeps one payment per order. The reaction `gateway` runs the own command `take` for each payment due, sends the charge to the external `payment gateway`, and runs `give back` to refund a cancelled order's charge.
 
@@ -69,7 +69,7 @@ gleam run -m tazuna -- prove shop_spec --jobs 4
 
 `prove` checks each invariant, each `ensures` rule, the response, the `cascade` bound, and each own command, one input at a time.
 It starts from any state where the invariants hold, not only from states a run reaches, and asks the solver whether one input can break the target.
-It asks 287 questions and takes about 12 seconds.
+It asks 291 questions and takes about 10 seconds.
 
 The six invariants hold in the initial state:
 
@@ -77,7 +77,7 @@ The six invariants hold in the initial state:
 {"assumes":[],"kind":"Prove.proved","service":"payments","step":"init","target":"invariant no cancelled order keeps its money"}
 ```
 
-171 lines read `Prove.withinBounds`: no input breaks the target in any state that fits the model, such as three orders and two prices in orders.
+178 lines read `Prove.withinBounds`: no input breaks the target in any state that fits the model, such as three orders and two prices in orders.
 Each line's `scope` lists those bounds.
 
 ### What prove found
@@ -98,7 +98,7 @@ Orders never sends such a quantity, but inventory must not depend on that: an ev
 Two counterexamples showed states that no run reaches, and each led to one more invariant:
 
 - After the fix, the same cancellation broke the invariant from a state that held a negative quantity. `hold` no longer makes such a hold, but `prove` did not know that, because it checks every state where the invariants hold. The invariant `every held quantity is positive` says so, and `prove` now uses it.
-- In orders, a clock line broke the response from a state where the `payment deadline` of an open order had already passed. That state cannot happen: a deadline that passes cancels its order in the same step. The machine invariant `a passed deadline has cancelled its order` says so.
+- In orders, a clock line broke the response from a state where the `payment deadline` of an open order had already passed. That state cannot happen: the clock line that fires a passed deadline cancels its order in the same step. The machine invariant `a passed deadline has cancelled its order` says so.
 
 This is the usual way to work with `prove`.
 A counterexample from a state no run reaches tells you which fact the spec relies on but does not state.
@@ -111,7 +111,7 @@ If one step queued both, the result would depend on which runs first.
 `prove` reads off the code which pairs a step can queue, and with which inputs:
 
 - An event line applies one event, so each reaction runs once on it and takes one clause of its `case`. Each clause sends at most one own command, so no step queues two `take` commands, or `request payment` with the `cancel for` of `OutOfStock`, and `prove` does not ask whether such pairs commute.
-- When two payment deadlines pass at once, one clock line queues two `cancel for` commands. The deadline always sends the reason `NotPaidInTime`, so `prove` asks whether two such commands commute only with that reason, and they do.
+- A clock line fires one timer, so when two payment deadlines pass at once, each `cancel for` comes from a clock line of its own, and no step queues two of them.
 
 So every pair line reads `Prove.withinBounds`, and `prove` exits 0.
 
@@ -125,7 +125,7 @@ gleam run -m tazuna -- test shop_spec
 Orders has two scenarios:
 
 - `a paid order is confirmed` sets the price of `MUG`, orders two mugs, receives `StockHeld` and `PaymentCaptured`, asks for the order's status, and answers the mail.
-- `an unpaid order is cancelled` receives `StockHeld` but no payment. The status reads `AwaitingPayment` after 14 minutes, and after 15 minutes the order is cancelled with the reason `NotPaidInTime` and the mail goes out.
+- `an unpaid order is cancelled` receives `StockHeld` but no payment. The status reads `AwaitingPayment` after 14 minutes, and after 15 minutes the payment deadline fires, the order is cancelled with the reason `NotPaidInTime`, and the mail goes out.
 
 `test --update` writes their traces to `snapshots/orders/`, and later runs compare with them:
 
@@ -142,7 +142,7 @@ gleam run -m tazuna -- search shop_spec inputs --jobs 4
 ```
 
 `search` runs `prove`, then `explore`, then its own stage.
-It takes about 25 seconds, and `explore` takes about 11 of them.
+It takes about 25 seconds, and `explore` takes about 14 of them.
 
 `explore` runs the service from its initial state, tries every input from each state it reaches, and keeps going for six inputs.
 For a field that holds a number or a string, it tries the values `model()` lists for that input.
@@ -151,11 +151,11 @@ For `place order`, that is the quantities 0, 1, 10, and 11, around the rule `eac
 
 | Service | States per depth | Transitions | Note |
 | --- | --- | --- | --- |
-| orders | 1, 1, 5, 55, 455, 3555, 5928 | 1,071,256 | stops at its cap of 10,000 states |
+| orders | 1, 1, 5, 65, 645, 7095, 2188 | 2,091,561 | stops at its cap of 10,000 states |
 | inventory | 1, 2, 4, 10, 21, 44, 93 | 6,108 | |
 | payments | 1, 1, 5, 12, 40, 112, 353 | 8,993 | |
 
-`explore` reaches all 51 classes of output, such as `place order rejected TooManyCheckouts` or `request payment gateway.refund`, and writes one trace for each to `inputs/`.
+`explore` reaches all 50 classes of output, such as `place order rejected UnknownProduct` or `request payment gateway.refund`, and writes one trace for each to `inputs/`.
 For example, `inputs/payments/event RefundDone.jsonl` charges an order, receives its cancellation after the gateway took the money, and refunds it.
 
 The 18 targets that a fault or a late answer breaks read `Explore.notViolated`: no run of up to six inputs breaks them.

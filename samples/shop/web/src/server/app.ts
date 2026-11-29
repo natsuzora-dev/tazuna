@@ -8,7 +8,7 @@ import { session, sessionRoutes } from "./platform/session.ts";
 
 /**
  * The shop as one deployable: each service's API under `/api/<service>`, the relay that carries events between
- * services, and the tick that runs scheduled work.
+ * services, and the tick that runs scheduled work, one due job at a time.
  */
 export function createShop({
   services,
@@ -31,7 +31,7 @@ export function createShop({
   return {
     app,
     async tick() {
-      for (const service of services) await service.tick();
+      for (const service of services) for (const job of await service.wake()) await service.run(job);
       relay.schedule();
     },
     /** Resolves once every published event has been delivered. */

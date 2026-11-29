@@ -103,9 +103,17 @@ async function replay(lines: Json[], service: string): Promise<Line[]> {
         }
         break;
       }
-      case "clock":
-        await shop.tick();
+      case "clock": {
+        if (line.machine === undefined) {
+          // The scheduler wakes, which moves the service's time; the trace runs each due job on a line of its own.
+          await target.wake();
+          break;
+        }
+        const timer = Object.entries(mapping.timers).find(([, entry]) => entry.machine === line.machine);
+        if (!timer) throw new Error(`${service} has no timer ${line.machine}`);
+        await target.run({ timer: timer[0], key: ours(before, line.key) });
         break;
+      }
     }
   }
   return recorder.lines;

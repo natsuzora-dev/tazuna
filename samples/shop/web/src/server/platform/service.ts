@@ -3,6 +3,12 @@ import type { z } from "zod";
 import type { Env } from "./http.ts";
 import type { Message, OutboxReader } from "./outbox.ts";
 
+/** One scheduled job that is due: the work of one timer (`timer`) for one of its keys. */
+export interface Job {
+  timer: string;
+  key: string;
+}
+
 /** What a service shows the rest of the shop: its HTTP API, the events it consumes, its scheduled work, and its outbox. */
 export interface Service<Routes extends Hono<Env> = Hono<Env>> {
   name: string;
@@ -10,8 +16,10 @@ export interface Service<Routes extends Hono<Env> = Hono<Env>> {
   /** Handles one event another service published. Types the service does not consume are ignored. */
   handle(message: Message): Promise<void>;
   subscribes: readonly string[];
-  /** Runs the work that is due at the clock's time. */
-  tick(): Promise<void>;
+  /** The scheduler wakes at the clock's time: the jobs due now, in the order the service runs them. */
+  wake(): Promise<Job[]>;
+  /** Runs one due job. A job that is no longer due does nothing. */
+  run(job: Job): Promise<void>;
   outbox: OutboxReader;
 }
 

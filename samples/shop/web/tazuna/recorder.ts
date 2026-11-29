@@ -137,10 +137,18 @@ export function recordService(service: Service, recorder: Recorder): Service {
         published();
       });
     },
-    tick: () =>
+    // The scheduler waking moves the spec's time; each due job it runs is a clock line that names its timer.
+    wake: () =>
       recorder.input(async () => {
         recorder.write({ in: "clock" });
-        await service.tick();
+        return service.wake();
+      }),
+    run: (job) =>
+      recorder.input(async () => {
+        const timer = mapping.timers[job.timer];
+        if (!timer) throw new Error(`${service.name} ran a ${job.timer} job, which the mapping does not know`);
+        recorder.write({ in: "clock", machine: timer.machine, key: timer.key(job.key) });
+        await service.run(job);
         published();
       }),
   };

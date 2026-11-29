@@ -39,6 +39,8 @@ export interface ServiceMapping {
   /** The spec event for each event the service publishes. */
   events: Record<string, (data: Json) => Json>;
   inbound: Inbound[];
+  /** The spec machine for each kind of scheduled job, and the spec key for a job's key. */
+  timers: Record<string, { machine: string; key(jobKey: string): Json }>;
   /** Ids an out line makes, beside request ids. */
   makes(value: Json): string[];
 }
@@ -144,7 +146,7 @@ export const mappings: Record<string, ServiceMapping> = {
           [/^lines$/, "an order has a line"],
           [/^lines\.\d+\.quantity$/, "each quantity is 1 to 10"],
         ],
-        rejections: { checkout_limit_reached: "TooManyCheckouts", unknown_product: "UnknownProduct" },
+        rejections: { unknown_product: "UnknownProduct" },
       },
       {
         name: "cancel order",
@@ -183,6 +185,7 @@ export const mappings: Record<string, ServiceMapping> = {
       aboutOrder("payment.captured", "payment", "payments", "PaymentCaptured", "PaymentNews"),
       aboutOrder("payment.declined", "payment", "payments", "PaymentFailed", "PaymentNews"),
     ],
+    timers: { payment_deadline: { machine: "payment deadline", key: (orderId) => orderId } },
     makes: (value) => (value.tag === "Placed" ? [value.order] : []),
   },
 
@@ -213,6 +216,7 @@ export const mappings: Record<string, ServiceMapping> = {
       "stock.reservation_failed": ({ orderId }) => ({ tag: "Unavailable", order: orderId }),
     },
     inbound: ordersInbound("OrderNews"),
+    timers: {},
     makes: () => [],
   },
 
@@ -235,6 +239,7 @@ export const mappings: Record<string, ServiceMapping> = {
       "payment.refund_failed": ({ orderId }) => ({ tag: "RefundFailed", order: orderId }),
     },
     inbound: ordersInbound("OrderNews"),
+    timers: {},
     makes: () => [],
   },
 };

@@ -58,7 +58,6 @@ pub type Event {
 
 pub type Rejection {
   UnknownProduct
-  TooManyCheckouts
   NoSuchOrder
   NotOpen
   NotAwaitingStock
@@ -87,12 +86,6 @@ pub type Deadline {
 fn time_to_pay() -> duration.Duration {
   duration.minutes(15)
 }
-
-/// At most this many orders wait for stock or payment at a time. Orders
-/// placed together pass their deadline together, and each passed deadline is
-/// one internal step of the clock line that reaches it, so this limit is what
-/// keeps a clock line within the service's `cascade`.
-const checkout_limit = 3
 
 fn open(status: Status) -> Bool {
   case status {
@@ -182,11 +175,6 @@ fn place_order() -> tazuna.Command(Records, Event, Caller, NewOrder, Rejection) 
     },
     decide: fn(ctx: Ctx(Records, NewOrder, Caller)) {
       let prices = ctx.records.prices
-      let checkouts =
-        table.count(ctx.records.orders, where: fn(_id, order: Order) {
-          open(order.status)
-        })
-      use <- tazuna.require(checkouts < checkout_limit, or: TooManyCheckouts)
       use <- tazuna.require(
         bag.all(ctx.input.lines, satisfying: fn(line: Line) {
           table.get(prices, line.sku) != None
@@ -486,7 +474,7 @@ pub fn service() -> tazuna.Service {
         },
       ),
     ],
-    cascade: checkout_limit,
+    cascade: 1,
     scenarios: [a_paid_order_is_confirmed(), an_unpaid_order_is_cancelled()],
   )
 }
@@ -531,7 +519,8 @@ fn a_paid_order_is_confirmed() -> tazuna.Scenario(Records, Event, Caller) {
 }
 
 /// The stock is held but the payment never arrives: fifteen minutes after the
-/// order, the payment deadline cancels it.
+/// order, the payment deadline is due, and the clock line that names it
+/// cancels the order.
 fn an_unpaid_order_is_cancelled() -> tazuna.Scenario(Records, Event, Caller) {
   tazuna.scenario(name: "an unpaid order is cancelled", steps: [
     tazuna.step_command(
@@ -557,14 +546,15 @@ fn an_unpaid_order_is_cancelled() -> tazuna.Scenario(Records, Event, Caller) {
         tazuna.step_wait(for: duration.minutes(14)),
         tazuna.step_query(query: order_status(), caller: Customer, input: order),
         tazuna.step_wait(for: duration.minutes(1)),
+        tazuna.step_timer(machine: payment_deadline(), key: order),
         tazuna.step_query(query: order_status(), caller: Customer, input: order),
       ]
     },
   ])
 }
 
-/// How far prove, explore and search look in orders: three orders, as many
-/// as can wait for payment at once, and two prices.
+/// How far prove, explore and search look in orders: three orders and two
+/// prices.
 pub fn scope() -> tazuna.Scope {
   tazuna.scope(
     service: service(),

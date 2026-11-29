@@ -22,7 +22,10 @@ export function ordersService(deps: { db: OrdersDb; clock: Clock; mailer: Mailer
       "payment.captured": on(aboutOrder, ({ orderId }) => orders.paymentCaptured(orderId)),
       "payment.declined": on(aboutOrder, ({ orderId }) => orders.paymentFailed(orderId)),
     }),
-    tick: async () => orders.expireUnpaidOrders(),
+    wake: async () => orders.expiredOrders().map((key) => ({ timer: "payment_deadline", key })),
+    run: async (job) => {
+      if (job.timer === "payment_deadline") orders.expireUnpaidOrder(job.key);
+    },
     outbox: outboxReader(deps.db),
   };
 }

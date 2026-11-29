@@ -27,9 +27,7 @@ export function ordersRoutes(orders: Orders) {
       const { email, lines } = c.req.valid("json");
       const result = orders.placeOrder(email, lines);
       if (result.ok) return c.json(result.order, 201);
-      return result.error === "checkout_limit_reached"
-        ? problem(c, 409, result.error, "The shop is taking too many orders right now; try again soon")
-        : problem(c, 422, result.error, "The order names a product the shop does not sell");
+      return problem(c, 422, result.error, "The order names a product the shop does not sell");
     })
     .get("/orders/:id", requireRole("customer"), (c) => {
       const order = orders.getOrder(c.req.param("id"));

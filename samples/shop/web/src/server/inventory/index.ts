@@ -21,7 +21,8 @@ export function inventoryService(deps: { db: InventoryDb; clock: Clock }): Servi
       "order.confirmed": on(aboutOrder, ({ orderId }) => inventory.commit(orderId)),
       "order.cancelled": on(aboutOrder, ({ orderId }) => inventory.release(orderId)),
     }),
-    tick: async () => {},
+    wake: async () => [],
+    run: async () => {},
     outbox: outboxReader(deps.db),
   };
 }

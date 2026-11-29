@@ -41,16 +41,6 @@ describe("orders", () => {
     expect(response.status).toBe(403);
   });
 
-  it("takes three open orders at a time, and says so before it checks the products", async () => {
-    const shop = await shopWithMugs();
-    for (let i = 0; i < 3; i++) await shop.call("customer", "POST", "/api/orders/orders", twoMugs);
-    const fourth = await shop.call("customer", "POST", "/api/orders/orders", {
-      ...twoMugs,
-      lines: [{ sku: "TEAPOT", quantity: 1 }],
-    });
-    expect(fourth).toMatchObject({ status: 409, body: { type: "checkout_limit_reached" } });
-  });
-
   it("refuses a product that has no price", async () => {
     const shop = await shopWithMugs();
     const response = await shop.call("customer", "POST", "/api/orders/orders", {

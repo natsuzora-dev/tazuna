@@ -27,7 +27,8 @@ export function paymentsService(deps: {
       ),
       "order.cancelled": on(z.object({ orderId: z.string() }), ({ orderId }) => payments.orderCancelled(orderId)),
     }),
-    tick: async () => {},
+    wake: async () => [],
+    run: async () => {},
     outbox: outboxReader(deps.db),
   };
 }

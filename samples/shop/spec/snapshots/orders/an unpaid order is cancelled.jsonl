@@ -12,6 +12,7 @@
 {"caller":{"tag":"Customer"},"id":"3","in":"request","input":"id1","name":"order status","time":840000}
 {"out":"answer","outcome":"answered","output":{"0":{"tag":"AwaitingPayment"},"tag":"Some"},"time":840000,"to":"3"}
 {"in":"clock","time":900000}
+{"in":"clock","key":"id1","machine":"payment deadline","time":900000}
 {"out":"event","time":900000,"value":{"order":"id1","reason":{"tag":"NotPaidInTime"},"tag":"OrderCancelled"}}
 {"external":"mailer","id":"r1","input":{"subject":"Your order is cancelled","tag":"Mail","to":"ann@example.com"},"name":"send","out":"request","time":900000}
 {"caller":{"tag":"Customer"},"id":"4","in":"request","input":"id1","name":"order status","time":900000}

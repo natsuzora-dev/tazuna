@@ -7,7 +7,7 @@ This is the shop from [`../spec`](../spec) as a team would build it today: a Rea
 
 - Each service is a module under `src/server/` with its own SQLite database, its own routes under `/api/<service>`, and its own outbox. No service reads another's tables or calls another's code.
 - A service writes the events it publishes to its outbox in the same transaction as the change they report. The relay in `src/server/platform/relay.ts` delivers them to the services that subscribe, at least once. A consumer parses only the fields it reads, so a publisher can add fields freely.
-- Orders cancels unpaid orders in a scheduled job, `expireUnpaidOrders`, which `src/server/main.ts` runs every 5 seconds. Every service reads time from an injected `Clock`, so tests move time with `ManualClock` instead of waiting.
+- Orders cancels unpaid orders in a scheduled job. The scheduler, which `src/server/main.ts` wakes every 5 seconds, asks each service for its due jobs (`wake`) and runs them one at a time (`run`): one job per order whose time to pay ran out. Every service reads time from an injected `Clock`, so tests move time with `ManualClock` instead of waiting.
 - Payments sends charges and refunds to the payment gateway and learns each outcome from the gateway's signed webhook, the way card gateways report asynchronous results.
 - The gateway and the mail provider are outside systems that the sample has no account with. `src/server/fakes/` holds a simulated gateway, which approves every charge in `npm start`, and a mailer that logs.
 - Sign-in is a stub: anyone can sign in as a customer or as staff. A real deployment replaces `src/server/platform/session.ts` with its identity provider and keeps the `requireRole` checks.
