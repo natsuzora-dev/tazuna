@@ -153,6 +153,33 @@ fn load(s: Source) -> Result(Mod, Finding) {
   }
 }
 
+/// The modules `queue` names and those they import, transitively, that
+/// `read` gives, each parsed once. A `tazuna` module or library is never
+/// read: the package's own text stands for it.
+fn spec_modules(
+  read: fn(String) -> Result(Source, Nil),
+  queue: List(String),
+  done: List(Mod),
+) -> Result(List(Mod), Finding) {
+  case queue {
+    [] -> Ok(list.reverse(done))
+    [module, ..rest] -> {
+      let known =
+        list.any(done, fn(m) { m.name == module })
+        || list.any(dsl_source.modules, fn(d) { d.0 == module })
+        || list.any(dsl_source.libraries, fn(l) { l.0 == module })
+      case known, read(module) {
+        False, Ok(source) -> {
+          use m <- result.try(load(source))
+          let imports = list.map(m.ast.imports, fn(i) { i.definition.module })
+          spec_modules(read, list.append(rest, imports), [m, ..done])
+        }
+        _, _ -> spec_modules(read, rest, done)
+      }
+    }
+  }
+}
+
 /// The modules and the libraries they import, directly or through each
 /// other. A library is written in the spec language, so it converts as the
 /// spec's own modules do.
@@ -203,15 +230,17 @@ fn bug(m: Mod, span: g.Span, message: String) -> Finding {
   )
 }
 
-/// Converts the spec's modules, and the libraries of the `tazuna` package
-/// they import, beside the `tazuna` modules, whose types and functions Lean
-/// owns.
+/// Converts the root module and the modules it imports that `read` gives,
+/// and the libraries of the `tazuna` package they import, beside the `tazuna`
+/// modules, whose types and functions Lean owns. A module `read` does not
+/// give is reported where the spec uses it. The program's root is the root
+/// module's `spec() -> tazuna.Spec`.
 pub fn convert(
-  spec: List(Source),
+  read: fn(String) -> Result(Source, Nil),
   root_module: String,
 ) -> Result(ir.Program, List(Finding)) {
   use mods <- result.try(
-    list.try_map(spec, load)
+    spec_modules(read, [root_module], [])
     |> result.try(with_libraries)
     |> result.map_error(list.wrap),
   )
@@ -381,12 +410,13 @@ pub fn convert(
       solved: st.solved,
     )
   use <- bail(list.filter_map(mods, round_trip(program, _)))
+  use <- bail(root_findings(program))
   Ok(program)
 }
 
 /// The root module must define `spec() -> tazuna.Spec`, the function the
-/// engine evaluates. The launcher asks this of every spec it converts.
-pub fn root_findings(p: ir.Program) -> List(Finding) {
+/// engine evaluates.
+fn root_findings(p: ir.Program) -> List(Finding) {
   let #(module, _) = names.split(p.root)
   let path = list.key_find(p.sources, module) |> result.unwrap(module)
   case list.find(p.functions, fn(f) { f.name == p.root }) {

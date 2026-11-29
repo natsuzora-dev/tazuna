@@ -18,10 +18,22 @@ fn corpus() -> List(convert.Source) {
   })
 }
 
+/// The modules as `convert` reads them.
+fn reading(
+  sources: List(convert.Source),
+) -> fn(String) -> Result(convert.Source, Nil) {
+  fn(module) { list.find(sources, fn(s) { s.module == module }) }
+}
+
+/// Converts the module `m`, written as `text`, alone.
+fn convert_text(text: String) -> Result(ir.Program, List(convert.Finding)) {
+  convert.convert(reading([Source("m", "src/m.gleam", text)]), "m")
+}
+
 /// Converts the corpus, which also prints every module back and compares, and
 /// leaves the IR where scripts/check hands it to the engine.
 pub fn corpus_converts_and_prints_back_test() {
-  let assert Ok(program) = convert.convert(corpus(), "corpus/main")
+  let assert Ok(program) = convert.convert(reading(corpus()), "corpus/main")
   let assert Ok(_) =
     simplifile.write("build/corpus.ir.json", convert.ir_text(program))
 }
@@ -29,7 +41,7 @@ pub fn corpus_converts_and_prints_back_test() {
 /// Swapping the labels of two Int fields gives a well-typed program Lean would
 /// accept; printing it back is what tells it from the source.
 pub fn round_trip_catches_a_same_type_label_swap_test() {
-  let assert Ok(program) = convert.convert(corpus(), "corpus/main")
+  let assert Ok(program) = convert.convert(reading(corpus()), "corpus/main")
   let assert [_, main] = corpus()
   let assert Ok(ast) = glance.module(main.text)
   let swapped =
@@ -70,7 +82,7 @@ pub fn round_trip_catches_a_same_type_label_swap_test() {
 }
 
 pub fn ir_json_escapes_control_characters_test() {
-  let assert Ok(program) = convert.convert(corpus(), "corpus/main")
+  let assert Ok(program) = convert.convert(reading(corpus()), "corpus/main")
   let text = convert.ir_text(program)
   assert !string.contains(text, "\t")
   assert string.contains(text, "tab\\traw")
@@ -153,12 +165,7 @@ fn example(k: Restricted) -> #(String, Int) {
 pub fn each_restricted_kind_is_found_where_it_is_written_test() {
   list.each(kind.restricted, fn(k) {
     let #(text, line) = example(k)
-    let findings = case
-      convert.convert([Source("m", "src/m.gleam", text)], "m")
-    {
-      Ok(program) -> convert.root_findings(program)
-      Error(findings) -> findings
-    }
+    let assert Error(findings) = convert_text(text)
     let found =
       list.map(findings, fn(f) {
         let assert convert.Finding(found, "src/m.gleam", option_at, _) = f
@@ -173,24 +180,21 @@ pub fn each_restricted_kind_is_found_where_it_is_written_test() {
 
 pub fn a_constant_whose_value_leaves_its_type_open_needs_its_type_test() {
   let text = "pub const empty = []"
-  let assert Error([f]) =
-    convert.convert([Source("m", "src/m.gleam", text)], "m")
+  let assert Error([f]) = convert_text(text)
   assert kind.name(f.kind) == "Restricted.annotationNeeded"
   assert f.at == Some(ir.At(1, 1))
 }
 
 pub fn a_finding_is_one_json_line_test() {
   let text = "pub fn f() -> Int {\n  panic\n}"
-  let assert Error([f]) =
-    convert.convert([Source("m", "src/m.gleam", text)], "m")
+  let assert Error([f]) = convert_text(text)
   assert convert.finding_line(f)
     == "{\"kind\":\"Restricted.panic\",\"file\":\"src/m.gleam\",\"line\":2,\"col\":3,\"message\":\"panic: a spec names its failures as rejections\"}"
 }
 
 pub fn tazuna_functions_besides_built_ins_are_foreign_test() {
   let text = "import tazuna\n\npub fn f() -> Nil {\n  tazuna.main()\n}"
-  let assert Error([f]) =
-    convert.convert([Source("m", "src/m.gleam", text)], "m")
+  let assert Error([f]) = convert_text(text)
   assert kind.name(f.kind) == "Restricted.foreignFunction"
   assert f.at == Some(ir.At(4, 3))
 }

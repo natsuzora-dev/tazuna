@@ -6,7 +6,6 @@
 //// owns what the arguments mean; the launcher reads only the root, and passes
 //// `explain` on as it is.
 
-import glance
 import gleam/io
 import gleam/list
 import gleam/result
@@ -42,15 +41,7 @@ fn check(args: List(String), root: String) -> Int {
   let path = "src/" <> root <> ".gleam"
   case simplifile.is_file(path) {
     Ok(True) ->
-      case
-        convert.convert(sources([root], []), root)
-        |> result.try(fn(program) {
-          case convert.root_findings(program) {
-            [] -> Ok(program)
-            findings -> Error(findings)
-          }
-        })
-      {
+      case convert.convert(source, root) {
         Error(findings) -> {
           list.each(findings, fn(f) { io.println(convert.finding_line(f)) })
           kind.exit_code(list.map(findings, fn(f) { f.kind }))
@@ -75,32 +66,12 @@ fn check(args: List(String), root: String) -> Int {
   }
 }
 
-/// The modules in `queue` and those they import, transitively, that `src/`
-/// holds. The converter reports any other import a spec uses.
-fn sources(queue: List(String), done: List(Source)) -> List(Source) {
-  case queue {
-    [] -> list.reverse(done)
-    [module, ..rest] -> {
-      let path = "src/" <> module <> ".gleam"
-      case list.any(done, fn(s) { s.module == module }), simplifile.read(path) {
-        False, Ok(text) ->
-          sources(list.append(rest, imports(text)), [
-            Source(module, path, text),
-            ..done
-          ])
-        _, _ -> sources(rest, done)
-      }
-    }
-  }
-}
-
-/// A module glance cannot parse imports nothing here; the converter reports
-/// the parse error.
-fn imports(text: String) -> List(String) {
-  case glance.module(text) {
-    Ok(m) -> list.map(m.imports, fn(i) { i.definition.module })
-    Error(_) -> []
-  }
+/// The module's source under `src/`, when it has one.
+fn source(module: String) -> Result(Source, Nil) {
+  let path = "src/" <> module <> ".gleam"
+  simplifile.read(path)
+  |> result.map(Source(module, path, _))
+  |> result.replace_error(Nil)
 }
 
 fn write(path: String, text: String) -> Result(Nil, simplifile.FileError) {
