@@ -2,8 +2,9 @@
 # Measures a bench spec against the performance budget in its directory's `performance-budget` file: check, prove from
 # an empty cache and again from the cache, explore from prove's cache, and search, which runs prove, explore and search,
 # from an empty cache, as a user runs them. A z3 wrapper first on PATH counts the scripts the solver runs and their
-# sizes. Exits 1 when a "check" line is exceeded; "report" lines (wall time) are only printed. A performance budget
-# never cuts work: it judges counts that do not depend on the machine and reports wall time.
+# sizes. Each line of the file is a measure and its budget. A count, which does not depend on the machine, fails the
+# run (exit 1) when over its budget; wall time (a *.seconds measure) is only reported. A line that is not a known
+# measure and a number exits 3. A performance budget never cuts work.
 # Usage: test/bench/performance-budget <spec directory, e.g. shop> [jobs, default 4]
 # Needs the engine and the launcher built (scripts/check builds both) and z3 on PATH.
 set -eu
@@ -67,8 +68,14 @@ value() {
   esac
 }
 over=0
-while read -r how name limit; do
-  case $how in check | report) ;; *) continue ;; esac
+while read -r name limit rest; do
+  case $name in '' | '#'*) continue ;; esac
+  case $limit:$rest in : | *[!0-9]*: | ?*:?*)
+    echo "performance budget line '$name $limit $rest' is not <measure> <number>" >&2
+    exit 3
+    ;;
+  esac
+  case $name in *.seconds) how=report ;; *) how=check ;; esac
   v=$(value "$name")
   verdict=within
   if awk -v v="$v" -v l="$limit" 'BEGIN { exit !(v > l) }'; then
