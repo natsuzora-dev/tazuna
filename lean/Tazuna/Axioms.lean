@@ -184,8 +184,9 @@ elab "#check_tazuna_reach" : command => do
     -- T6b: search's "unreached within k steps": where its cubes at a depth cover it and have no model, no run of
     -- that many valid inputs within the slots that faults nowhere answers at its last step in the target's class
     -- (`generate_unreached` per cube, from `runs_covered`: every such run of the cube's kinds is a model of every
-    -- assertion but the goal; `extendBase_ok`: a cube's script is the run on its picks).
-    ``Tazuna.Smt.noModel_cubes,
+    -- assertion but the goal; `extendBase_ok`: a cube's script is the run on its picks). At any step of a run of at
+    -- most k inputs: such a step is the last of its prefix's run, on which the assumptions still hold.
+    ``Tazuna.Smt.noModel_upto,
     -- A run explore or search reports as breaking one of prove's targets does (Explore.violated, Search.violated): run in Lean, it faults
     -- nowhere before its last step and faults there by a fault the target covers, and verify replays the written
     -- trace to such a fault at its last line.
@@ -224,7 +225,7 @@ elab "#check_tazuna_reach" : command => do
     -- model, or the step question whether a step breaks the target is unsat for every kind of a cube's last pick, no
     -- run of that many valid inputs within the slots whose steps before the last fault nowhere faults at its last step
     -- by a fault the target covers (`breakOne_covers`: the break step of such a run holds its assertions).
-    ``Tazuna.Smt.noModel_breaks,
+    ``Tazuna.Smt.noModel_breaks_upto,
     -- T7, a response by induction over steps (Lamport sec 3.3): where every input kind's response target question is
     -- unsat, no run on valid inputs with timely clock lines whose steps stay within the slots, the response's functions
     -- included, violates it (Prove.withinBounds); where every bound question and response bound question is unsat too

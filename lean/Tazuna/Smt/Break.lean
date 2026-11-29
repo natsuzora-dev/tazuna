@@ -378,7 +378,7 @@ set_option linter.tazuna.silentDefault false in
 /-- T6b for a break target at depth `d`: where search's break cubes cover the depth (`BreakCover` from no fixed step),
 no run from the initial state of `d` inputs that fit the slots and are valid, whose steps stay within the slots and
 whose steps before the last fault nowhere, faults at its last step by a fault `g` covers. search's "unsettled within
-k steps" is this at every depth up to k. -/
+k steps" is this at every depth up to k (`noModel_breaks_upto`). -/
 theorem noModel_breaks (chk : Checked P E T v) (senv : StepEnv L (shapes v)) (hL : SortedLayout L)
     {g : FaultTarget} {d : Nat} (hc : BreakCover (T := T) (P := P) senv g d [])
     {ys : List (Input v)} {x : Input v} (hlen : ys.length + 1 = d)
@@ -555,6 +555,19 @@ theorem noModel_breaks (chk : Checked P E T v) (senv : StepEnv L (shapes v)) (hL
     refine ih _ hk ?_
     rw [List.length_cons, show d - (ps.length + 1) = d - ps.length - 1 by omega,
       List.drop_eq_getElem_cons (by omega), List.map_cons, show d - ps.length - 1 + 1 = d - ps.length by omega, hx]
+
+
+/-- search's "unsettled within k steps" (Search.unsettled): where its break cubes cover every depth from 1 to `k` with
+no model, no run from the initial state of at most `k` inputs within the slots, on valid inputs, whose steps before
+the last fault nowhere, faults at its last step by a fault the target covers: `noModel_breaks` at the run's length. -/
+theorem noModel_breaks_upto (chk : Checked P E T v) (senv : StepEnv L (shapes v)) (hL : SortedLayout L)
+    {g : FaultTarget} {k : Nat} (hc : ∀ d, 1 ≤ d → d ≤ k → BreakCover (T := T) (P := P) senv g d [])
+    {ys : List (Input v)} {x : Input v} (hlen : ys.length + 1 ≤ k)
+    (hin : RunIn L T P v chk.callerData (Step.State.init v) (ys ++ [x]))
+    (hshown : Step.ShownRun T [] (Step.State.init v) (ys ++ [x]))
+    (hno : Step.TakenRun T (Step.State.init v) ys) {f : Fault}
+    (hf : (step T v (run T v (Step.State.init v) ys).1 x).outcome = .fault f) : g.covers f = false :=
+  noModel_breaks chk senv hL (hc (ys.length + 1) (by omega) hlen) rfl hin hshown hno hf
 
 end
 

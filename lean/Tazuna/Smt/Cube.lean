@@ -300,7 +300,7 @@ theorem picksFit_cube {d : Nat} {ps : List Nat} {xs : List (Input v)} (hlen : xs
 /-- T6b at depth `d`: where search's cubes cover the depth (`CubesCover` from no fixed step) with no model, no run from
 the initial state of `d` inputs that fit the slots and are valid, whose steps stay within the slots and fault
 nowhere, answers at its last step in a class the target aims at. search's "unreached within k steps" is this at
-every depth up to k, so no such run of at most k inputs answers in that class at any step. -/
+every depth up to k (`noModel_upto`). -/
 theorem noModel_cubes (chk : Checked P E T v) (senv : StepEnv L (shapes v)) (hL : SortedLayout L)
     {rules : RuleNames} {g : GenTarget} {d : Nat} (hc : CubesCover (T := T) (P := P) senv rules g d [])
     {ys : List (Input v)} {x : Input v} (hlen : ys.length + 1 = d)
@@ -393,6 +393,40 @@ theorem noModel_cubes (chk : Checked P E T v) (senv : StepEnv L (shapes v)) (hL 
     refine ih _ hk ?_
     rw [List.length_cons, show d - (ps.length + 1) = d - ps.length - 1 by omega,
       List.drop_eq_getElem_cons (by omega), List.map_cons, show d - ps.length - 1 + 1 = d - ps.length by omega, hx]
+
+
+theorem eachStep_prefix {p : State v → Input v → Prop} : (ys zs : List (Input v)) → (s : State v) →
+    Step.EachStep T p s (ys ++ zs) → Step.EachStep T p s ys
+  | [], _, _, _ => trivial
+  | _ :: ys, zs, _, ⟨h1, h2⟩ => ⟨h1, eachStep_prefix ys zs _ h2⟩
+
+theorem shownRun_prefix : (ys zs : List (Input v)) → (seen : List IdV) → (s : State v) →
+    Step.ShownRun T seen s (ys ++ zs) → Step.ShownRun T seen s ys
+  | [], _, _, _, _ => trivial
+  | _ :: ys, zs, _, _, ⟨h1, h2⟩ => ⟨h1, shownRun_prefix ys zs _ _ h2⟩
+
+/-- search's "unreached within k steps" (Search.unreached): where its cubes cover every depth from 1 to `k` with no
+model, no run from the initial state of at most `k` inputs within the slots, on which the line's `assumes` hold, shows
+the target's class at any step. A step of such a run is the last of a run of its prefix's length, on which the
+assumptions still hold, so `noModel_cubes` at that depth rules it out. -/
+theorem noModel_upto (chk : Checked P E T v) (senv : StepEnv L (shapes v)) (hL : SortedLayout L)
+    {rules : RuleNames} {g : GenTarget} {k : Nat}
+    (hc : ∀ d, 1 ≤ d → d ≤ k → CubesCover (T := T) (P := P) senv rules g d [])
+    {xs : List (Input v)} (hlen : xs.length ≤ k) (hin : RunIn L T P v chk.callerData (Step.State.init v) xs)
+    (has : ∀ a ∈ Step.Assumption.ofRuns, a.Holds T (Step.State.init v) xs)
+    {ys zs : List (Input v)} {x : Input v} (he : xs = ys ++ x :: zs) :
+    ¬ Hits T v rules g x (step T v (run T v (Step.State.init v) ys).1 x) := by
+  subst he
+  have e : ys ++ x :: zs = (ys ++ [x]) ++ zs := by simp
+  rw [e] at hin has hlen
+  rw [List.length_append, List.length_append] at hlen
+  refine noModel_cubes chk senv hL (hc (ys.length + 1) (by omega) (by simp at hlen; omega)) rfl
+    (eachStep_prefix _ zs _ hin) fun a ha => ?_
+  have h := has a ha
+  simp only [Step.Assumption.ofRuns, List.mem_cons, List.not_mem_nil, or_false] at ha
+  rcases ha with rfl | rfl
+  · exact shownRun_prefix _ zs _ _ h
+  · exact eachStep_prefix _ zs _ h
 
 end
 

@@ -343,8 +343,7 @@ def searchStage (cm : CheckedModel) (name dir : String) (opts : Options) (deadli
       writeTrace dir job.file tr
       verdicts := verdicts.push (job.service, job.target, .search .reached)
       printLine (.search .reached) (common ++ [("file", Json.str job.file), ("steps", Lean.toJson d)])
-    -- T6b (`noModel_cubes`) at each depth up to `k`: no run of at most `k` inputs, within the bounds, shows the
-    -- target at its last step.
+    -- T6b (`noModel_upto`): no run of at most `k` inputs, within the bounds, shows the target at any step.
     | .reach (.noModel k) =>
       unwriteTrace dir job.file
       verdicts := verdicts.push (job.service, job.target, .search .unreached)
@@ -359,7 +358,7 @@ def searchStage (cm : CheckedModel) (name dir : String) (opts : Options) (deadli
       unwriteTrace dir job.file
       verdicts := verdicts.push (job.service, job.target, .undecided .limit)
       printLine (.undecided .limit) (common ++ [("limit", Json.str s!"the run of {d} steps found {why}")])
-    -- `noModel_breaks` at each depth up to `k`: no run of at most `k` inputs, within the bounds, whose steps before
+    -- `noModel_breaks_upto`: no run of at most `k` inputs, within the bounds, whose steps before
     -- the last fault nowhere, breaks the target at its last step.
     | .brk (.noModel k) =>
       unwriteTrace dir job.file
