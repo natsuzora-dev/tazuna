@@ -337,9 +337,9 @@ fn expr(p: Printer, e: Expr) -> String {
       <> "\n}"
     ir.ListOf(items) -> "[" <> commas(list.map(items, sub)) <> "]"
     ir.TupleOf(items) -> "#(" <> commas(list.map(items, sub)) <> ")"
-    ir.Bin(op, l, r) -> sub(l) <> " " <> op <> " " <> sub(r)
+    ir.Bin(op, l, r) -> sub(l) <> " " <> ir.bin_symbol(op) <> " " <> sub(r)
     // `- 1` is a negation; `-1` would be a literal.
-    ir.Un(op, x) -> op <> " " <> sub(x)
+    ir.Un(op, x) -> ir.un_symbol(op) <> " " <> sub(x)
   }
 }
 

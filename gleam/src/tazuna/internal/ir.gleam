@@ -57,8 +57,57 @@ pub type Node {
   Case(subjects: List(Expr), clauses: List(Clause))
   ListOf(items: List(Expr))
   TupleOf(items: List(Expr))
-  Bin(operator: String, left: Expr, right: Expr)
-  Un(operator: String, arg: Expr)
+  Bin(operator: BinOp, left: Expr, right: Expr)
+  Un(operator: UnOp, arg: Expr)
+}
+
+pub type BinOp {
+  And
+  Or
+  Lt
+  LtEq
+  Gt
+  GtEq
+  Add
+  Sub
+  Mul
+  Div
+  Rem
+  Concat
+  Eq
+  NotEq
+}
+
+pub type UnOp {
+  Negate
+  Not
+}
+
+/// The operator as Gleam writes it, which the IR's JSON carries.
+pub fn bin_symbol(op: BinOp) -> String {
+  case op {
+    And -> "&&"
+    Or -> "||"
+    Lt -> "<"
+    LtEq -> "<="
+    Gt -> ">"
+    GtEq -> ">="
+    Add -> "+"
+    Sub -> "-"
+    Mul -> "*"
+    Div -> "/"
+    Rem -> "%"
+    Concat -> "<>"
+    Eq -> "=="
+    NotEq -> "!="
+  }
+}
+
+pub fn un_symbol(op: UnOp) -> String {
+  case op {
+    Negate -> "-"
+    Not -> "!"
+  }
 }
 
 pub type Arg {
@@ -400,11 +449,15 @@ fn expr_json(e: Expr, ty: fn(Ty) -> Json) -> Json {
     TupleOf(items) -> [#("op", Str("tuple")), #("items", subs(items))]
     Bin(op, l, r) -> [
       #("op", Str("bin")),
-      #("operator", Str(op)),
+      #("operator", Str(bin_symbol(op))),
       #("left", sub(l)),
       #("right", sub(r)),
     ]
-    Un(op, x) -> [#("op", Str("un")), #("operator", Str(op)), #("arg", sub(x))]
+    Un(op, x) -> [
+      #("op", Str("un")),
+      #("operator", Str(un_symbol(op))),
+      #("arg", sub(x)),
+    ]
   }
   Object([#("ty", ty(e.ty)), #("at", at_json(e.at)), ..fields])
 }

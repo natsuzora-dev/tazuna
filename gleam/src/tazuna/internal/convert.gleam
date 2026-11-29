@@ -1150,11 +1150,11 @@ fn expr(cx: Cx, st: St, e: g.Expression, hint: Option(Ty)) -> R(Expr) {
       }
     g.NegateInt(span, x) -> {
       use #(x, st) <- result.map(check(cx, st, x, int_ty))
-      #(node(cx, span, int_ty, ir.Un("-", x)), st)
+      #(node(cx, span, int_ty, ir.Un(ir.Negate, x)), st)
     }
     g.NegateBool(span, x) -> {
       use #(x, st) <- result.map(check(cx, st, x, bool_ty))
-      #(node(cx, span, bool_ty, ir.Un("!", x)), st)
+      #(node(cx, span, bool_ty, ir.Un(ir.Not, x)), st)
     }
     g.Block(span, stmts) -> {
       use #(#(stmts, t), st) <- result.map(block(cx, st, span, stmts))
@@ -1250,24 +1250,24 @@ fn binary(
     #(node(cx, span, result, ir.Bin(symbol, l, r)), st)
   }
   case op {
-    g.And -> both("&&", bool_ty, bool_ty)
-    g.Or -> both("||", bool_ty, bool_ty)
-    g.LtInt -> both("<", int_ty, bool_ty)
-    g.LtEqInt -> both("<=", int_ty, bool_ty)
-    g.GtInt -> both(">", int_ty, bool_ty)
-    g.GtEqInt -> both(">=", int_ty, bool_ty)
-    g.AddInt -> both("+", int_ty, int_ty)
-    g.SubInt -> both("-", int_ty, int_ty)
-    g.MultInt -> both("*", int_ty, int_ty)
-    g.DivInt -> both("/", int_ty, int_ty)
-    g.RemainderInt -> both("%", int_ty, int_ty)
-    g.Concatenate -> both("<>", str_ty, str_ty)
+    g.And -> both(ir.And, bool_ty, bool_ty)
+    g.Or -> both(ir.Or, bool_ty, bool_ty)
+    g.LtInt -> both(ir.Lt, int_ty, bool_ty)
+    g.LtEqInt -> both(ir.LtEq, int_ty, bool_ty)
+    g.GtInt -> both(ir.Gt, int_ty, bool_ty)
+    g.GtEqInt -> both(ir.GtEq, int_ty, bool_ty)
+    g.AddInt -> both(ir.Add, int_ty, int_ty)
+    g.SubInt -> both(ir.Sub, int_ty, int_ty)
+    g.MultInt -> both(ir.Mul, int_ty, int_ty)
+    g.DivInt -> both(ir.Div, int_ty, int_ty)
+    g.RemainderInt -> both(ir.Rem, int_ty, int_ty)
+    g.Concatenate -> both(ir.Concat, str_ty, str_ty)
     g.Eq | g.NotEq -> {
       use #(l, st) <- result.try(infer(cx, st, l))
       use #(r, st) <- result.map(check(cx, st, r, l.ty))
       let symbol = case op {
-        g.Eq -> "=="
-        _ -> "!="
+        g.Eq -> ir.Eq
+        _ -> ir.NotEq
       }
       #(node(cx, span, bool_ty, ir.Bin(symbol, l, r)), st)
     }
