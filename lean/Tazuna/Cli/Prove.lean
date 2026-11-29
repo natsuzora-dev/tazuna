@@ -107,6 +107,9 @@ structure ServiceItems where
   steps : List String := []
   /-- Whether every value an input carries fits the slots and the initial state does (`proved_sound`). -/
   fits : Bool := false
+  /-- Whether the initial state keeps every invariant, which every theorem behind a step line starts from; where it
+  does not, `items` holds only the `init` lines. -/
+  initHolds : Bool := false
   /-- An engine bug: a state its proofs rule out. -/
   internal : Option String := none
 
@@ -347,8 +350,11 @@ def serviceItems (sv : CheckedService c) (only : String → Bool) : ServiceItems
   let mut targets : List Target := []
   let rules := ruleNamesOf v
   let goals := (Tazuna.Ir.targets c.T v rules).filter fun g => !g.byQuery v && only (v.name ++ "/" ++ g.text)
+  -- Every theorem behind a step, pair, response or dead-target line starts its induction from the initial state's
+  -- invariants (`hinit`), so where the initial state breaks one only the `init` lines are printed.
+  let initHolds := (Step.invariants (Step.State.init v)).isEmpty
   let mut shows : Option (List (GenTarget × List (String × Thunk (Option TypedScript)))) :=
-    if (Step.invariants (Step.State.init v)).isEmpty then some (goals.map (·, [])) else none
+    if initHolds then some (goals.map (·, [])) else none
   for ⟨inp, hinp⟩ in (stepInputs v (shapes v) senv.nT b).attach do
     let step := inp.text
     let asked := Sound.get (stepAsk L c.T c.P v senv inp) (stepAsk_ofService sv.mem c.T senv inp hinp)
@@ -420,12 +426,13 @@ def serviceItems (sv : CheckedService c) (only : String → Bool) : ServiceItems
   let fits := inputsFit L v && initFits L v
   let dead : List ShowsItem := (shows.getD []).map fun (g, asks) => { target := g, asks }
   return {
-    items := init ++ items
+    items := init ++ if initHolds then items else []
     shows := dead
     scope := scopeBounds c.T L v sv.b
     inputScope := inputBounds c.T L v sv.b
     steps
-    fits }
+    fits
+    initHolds }
 
 end
 
@@ -509,8 +516,8 @@ inductive Leaves where
   /-- It holds, or no step shows it, within the slots: explore looks past them, and search, whose runs stay within
   them, has nothing to add. -/
   | pastSlots
-  /-- A step from a state of the right shape breaks it or may show it, or a question about it has no answer: explore,
-  then search. -/
+  /-- A step from a state of the right shape breaks it or may show it, a question about it has no answer, or the
+  initial state breaks another invariant, so prove printed no step line: explore, then search. -/
   | open
 deriving BEq
 
@@ -653,9 +660,12 @@ def proveStage (cm : CheckedModel) (name : String) (opts : Options) (deadline : 
     | .violated s' _ g _ | .undecided _ s' _ (some g) _ => s' == s && g.text == t
     | .undecided _ s' _ none _ => s' == s
     | _ => false
+  let initHolds (s : String) : Bool := ((scopes.lookup s).map (·.initHolds)).getD false
   let fault (s : String) (g : Target) : Leaves :=
     let t := g.text
     if reports.any fun | .violated s' step g' _ => s' == s && step == "init" && g'.text == t | _ => false then .settled
+    -- Its service printed no step line, as its initial state breaks an invariant: explore, then search.
+    else if !initHolds s then .open
     else if reports.any (about s t) || skipped.any (fun (s', g') => s' == s && g'.text == t) then .open
     else if reports.any fun | .unsat s' step (some g') => s' == s && g'.text == t && (past s' step).isSome | _ => false
     then .pastSlots

@@ -22,6 +22,7 @@ So `explore` prints what `prove` prints and then its own lines, and `search` pri
 
 `prove` settles a target with its lines where every step line reads proved, the initial state breaks it, or it is unreachable.
 It leaves a target to `explore` where it holds only within the slots, since `explore`'s states have no slots, and where a step line has a counterexample or no answer.
+Every proof of a step line starts from the initial state's invariants, so where the initial state breaks one, `prove` prints only that service's `init` lines and leaves each of its other targets to `explore`.
 `explore` ends every target it takes where it finds a run.
 Where it finds none, `search` takes the target only where `prove` left it open, not merely within the slots, since `search`'s runs stay within the slots too, and only where `search` encodes the target: a behavior target or a target a fault breaks, not a response.
 `explore` and `search` print exactly one line for each target they take.
@@ -34,6 +35,7 @@ Each kind of final line, by the path that ends in it:
 | Final line | Target | Path through the stages | Exit |
 | --- | --- | --- | --- |
 | `Prove.violated` | an invariant of the service | the initial state breaks it | 1 |
+| none | a pair of own kinds | the initial state breaks an invariant, so `prove` prints no step line | 1, from the `init` line |
 | `Prove.proved` | any but a behavior target | every step line reads proved | 0 |
 | `Prove.withinBounds` | a pair | every step line reads proved or within the bounds | 0 |
 | `Prove.unproved` | a pair | a step line has a counterexample | 2 |
@@ -127,7 +129,7 @@ With one, it reads `Prove.unproved`, and an `init` line whose initial state brea
 `proved_sound` (T4): where every input kind's lines about a fault read proved, no step of any run from the initial state on inputs that satisfy `validInputs` faults with it.
 `run_within` gives its induction over the run: each step from a state within the slots leaves a state within them, and an answer that fits no slot names no pending request of its type, so it changes nothing.
 `fault_sound` (T4): where every input kind's lines about a fault read proved or within the bounds, no step of a run from the initial state on inputs that satisfy `validInputs` faults with it, wherever the state the run reached and the input fit the slots.
-Both proofs are by induction, so they also need the initial state's invariants to hold, which the `init` lines check.
+Both proofs are by induction, so they also need the initial state's invariants to hold, which the `init` lines check: where one reads `Prove.violated`, the service prints no step line.
 `Fault.answerUnmatched` is no target, because an answer that names no request is the outside's mistake.
 
 A step line's `assumes` lists `validInputs` and the invariants the induction took as holding that this run did not prove: the unproved ones, the undecided ones, and the ones `--only` left out.
