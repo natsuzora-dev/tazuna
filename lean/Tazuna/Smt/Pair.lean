@@ -15,7 +15,10 @@ each effect gets the counter it gets in A (`Step.canonPair`), and the actual one
 running in that order, which is the canonical order with the two counters swapped (`Step.actual_canon`). Each
 comparison reads records and instance tables by Gleam's `==` and the events, requests and own effects of both steps
 as multisets of their codes, a request without its wire id (`sameT`), as `Same` reads them, so no renaming is searched
-for (`pair_sound`) and a model is two orders that end differently under every renaming of the pair's counters.
+for (`pair_sound`) and a model is two orders that end differently under every renaming of the pair's counters. Each
+multiset comparison reads one slot, named by an index variable of its own the question leaves free (`witT`); the
+proof picks each index at a slot whose item the two runs hold a different number of times, where one exists
+(`pair_sound`).
 
 The pairs of own kinds T5 asks about. `Step.PairCommutes` is a question about two waiting own effects in an order:
 the first runs first, and the other order is the canonical one. A pair whose second effect faults alone but not after
@@ -93,6 +96,8 @@ structure PairOut where
   viol : Term
   cond : Term
   codes : Term
+  /-- The slots each multiset comparison reads, the `i`-th at the `i`-th index variable. -/
+  bags : List (List (Slot 1) × List (Slot 1))
 
 variable (T : List TypeDecl) (P : List AnySite) (v : ServiceV) (senv : StepEnv L (shapes v))
 
@@ -101,23 +106,34 @@ event slots of both (`AccRel.bind`). -/
 def EventsOut.join {v : ServiceV} (o1 o2 : EventsOut v) : EventsOut v :=
   { o2 with news := o1.news ++ o2.news, owns := o1.owns ++ o2.owns, events := o1.events ++ o2.events }
 
+/-- The slots the events applied, the requests sent and the own commands and queries queued of two runs are compared
+by as multisets: a request without its wire id, an own effect without its place in the queue. -/
+def EventsOut.bags {v : ServiceV} (o o' : EventsOut v) : List (List (Slot 1) × List (Slot 1)) :=
+  [(shareSlots o.events, shareSlots o'.events),
+    (shareSlots (seconds (o.news.map (·.slot))), shareSlots (seconds (o'.news.map (·.slot)))),
+    (shareSlots (seconds (o.owns.map (·.slot))), shareSlots (seconds (o'.owns.map (·.slot))))]
+
+/-- The multiset comparisons of the slots, the `i`-th at the index variable `w + i`. -/
+def witsT (w : Nat) (bags : List (List (Slot 1) × List (Slot 1))) : List Term :=
+  bags.zipIdx.map fun (b, i) => witT (.var (w + i)) b.1 b.2
+
 /-- Whether two runs from one state end the same with every counter kept: records and instance tables by Gleam's
-`==`, and the events applied, the requests sent and the own commands and queries queued as multisets of their codes,
-a request without its wire id and an own effect without its place in the queue (`rel_of_runs`). -/
-def sameT (o o' : EventsOut v) : Except Refusal Term := do
+`==`, and their slots (`EventsOut.bags`) as multisets of their codes at the index variables from `w` on
+(`rel_of_runs`). -/
+def sameT (w : Nat) (o o' : EventsOut v) : Except Refusal Term := do
   let recEq ← eqFn L v.records
   let tabEq ← tablesEqT L v.machines o.tables o'.tables
-  pure (allT [recEq o.records o'.records, tabEq, bagEqT .eq (shareSlots o.events) (shareSlots o'.events),
-    bagEqT .eq (shareSlots (seconds (o.news.map (·.slot)))) (shareSlots (seconds (o'.news.map (·.slot)))),
-    bagEqT .eq (shareSlots (seconds (o.owns.map (·.slot)))) (shareSlots (seconds (o'.owns.map (·.slot))))])
+  pure (allT ([recEq o.records o'.records, tabEq] ++ witsT w (o.bags o')))
 
 /-- The pair of own kinds `k1`, `k2` (places among the own kinds) from the symbolic state `S`, with the effects
 `e1` and `e2`: order A (`e1` then `e2`), the canonical other order (`e2` at the next counter, then `e1` at the
 current one) and the actual other order (`e2` then `e1`, each at the counter it gets). The other order ends the same
 as A where A's result matches the canonical order's or the actual order's with every counter kept and the wire ids
 matched one to one: those are the two renamings of the pair's counters (`Step.Same`), the actual order standing for
-the canonical one with the two counters swapped (`Step.actual_canon`). -/
-def encodePair (S : SymState v) (e1 e2 : Term) (k1 k2 : OwnPlace L v.event) : Except Refusal PairOut := do
+the canonical one with the two counters swapped (`Step.actual_canon`). The six multiset comparisons read the index
+variables from `w` on, and every slot they read reads only variables below `w`, so a model's index values change no
+slot (`codesOf_vars`). -/
+def encodePair (S : SymState v) (e1 e2 : Term) (k1 k2 : OwnPlace L v.event) (w : Nat) : Except Refusal PairOut := do
   let (apply, ca) ← v.apply.code L
   let nR := (L.effectsOf v.event).length
   let key1 := (L.ownsOf v.event)[k1]
@@ -130,12 +146,14 @@ def encodePair (S : SymState v) (e1 e2 : Term) (k1 k2 : OwnPlace L v.event) : Ex
   let ⟨⟨_, b2⟩, c4, x4⟩ ← step b1.done.records S.fresh b1.done.nextId b1.done.queued e1 b1.done.tables k1 key1
   let ⟨⟨_, d1⟩, c5, _⟩ ← step S.records S.fresh S.nextId (.int 0) e2 S.machines k2 key2
   let ⟨⟨_, d2⟩, c6, _⟩ ← step d1.done.records d1.fresh d1.done.nextId d1.done.queued e1 d1.done.tables k1 key1
-  let sameC ← sameT L v (a1.done.join a2.done) (b1.done.join b2.done)
-  let sameD ← sameT L v (a1.done.join a2.done) (d1.done.join d2.done)
+  let sameC ← sameT L v w (a1.done.join a2.done) (b1.done.join b2.done)
+  let sameD ← sameT L v (w + 3) (a1.done.join a2.done) (d1.done.join d2.done)
   let agree := Term.or (.and a2.fault b2.fault) (.and (.not a2.fault)
     (.or (.and (.not b2.fault) sameC) (allT [c5, c6, .not d1.fault, .not d2.fault, sameD])))
   let viol := Term.and (.not a1.fault) (.or (.and b1.fault (.not a2.fault)) (.and (.not b1.fault) (.not agree)))
-  pure ⟨viol, allT [c1, c3, .ite a1.fault tt c2, .ite b1.fault tt c4], allT [ca, x1, x2, x3, x4]⟩
+  let bags := (a1.done.join a2.done).bags (b1.done.join b2.done) ++ (a1.done.join a2.done).bags (d1.done.join d2.done)
+  need' (.unexpected .slotVars) (Term.varsLtsC w (bags.flatMap fun b => slotParts b.1 ++ slotParts b.2) {}).1
+    ⟨viol, allT [c1, c3, .ite a1.fault tt c2, .ite b1.fault tt c4], allT [ca, x1, x2, x3, x4], bags⟩
 
 /-- The input type of an own kind. -/
 def OwnKey.input : OwnKey → Ty
@@ -155,8 +173,12 @@ def patsT : List SPat → List Ty → Nat → Nat → Nat → Term → Term
   | _, _, _, _, _, _ => .bool true
 end
 
-/-- The types of a pair question's variables: the state's, then the two effects. -/
+/-- The types of a pair question's state and effects: the state's, then the two effects. -/
 def pairTys : List Ty := stateTys v (shapes v) ++ [.dsl .effect [v.event], .dsl .effect [v.event]]
+
+/-- The types of a pair question's variables: the state's and the effects', then the index variables of its six
+multiset comparisons. -/
+def pairQTys : List Ty := pairTys v ++ List.replicate 6 .int
 
 /-- The place of the first effect's variable, after the state's. -/
 def pairVar : Nat := stateWidth v
@@ -178,18 +200,18 @@ an effect that does not decode is asked for. -/
 def pairQuestions (k1 k2 : OwnPlace L v.event) : Except Refusal (TypedScript × TypedScript) := do
   let S : SymState v := SymState.vars 0
   let n := pairVar v
-  let o ← encodePair L T P v senv S (.var n) (.var (n + 1)) k1 k2
+  let o ← encodePair L T P v senv S (.var n) (.var (n + 1)) k1 k2 (n + 2)
   let wf ← need (.layout (.type v.records)) (S.wf L (shapes v))
   let below ← pendingBelowT L (shapes v) S.pending S.nextId
   let names ← need (.layout (.type v.records)) (namesStateT L S)
   let tests := [Term.is senv.dE (L.ownCtor v.event k1) (.var n), .is senv.dE (L.ownCtor v.event k2) (.var (n + 1))]
   let w1 ← need (lacksDatas (L.ownsOf v.event)[k1].fields) (ownWf L v.event senv.dE k1 (.var n))
   let w2 ← need (lacksDatas (L.ownsOf v.event)[k2].fields) (ownWf L v.event senv.dE k2 (.var (n + 1)))
-  let vars ← (pairTys v).mapM fun ty => need (lacks ty) (L.srt? ty)
+  let vars ← (pairQTys v).mapM fun ty => need (lacks ty) (L.srt? ty)
   let dts ← need (.layout (.type v.records)) L.datatypes?
   let found := if ownFound P L v.event k1 && ownFound P L v.event k2 then [] else [Term.bool false]
   let script (asserts : List Term) : TypedScript :=
-    ⟨dts, pairTys v, vars, [wf, below, names] ++ tests ++ [w1, w2] ++ found, asserts⟩
+    ⟨dts, pairQTys v, vars, [wf, below, names] ++ tests ++ [w1, w2] ++ found, asserts⟩
   pure (script [.or (.not o.codes) (.not o.cond)],
     script ([o.codes, o.cond, o.viol] ++ ownPat L P v senv k1 n ++ ownPat L P v senv k2 (n + 1)))
 
@@ -428,19 +450,39 @@ theorem machines_of_eq : (ms : List (MachineV v.records v.event)) →
 theorem fault_true {t : Term} {o : Option Fault} (h : t.denote M = .bool o.isSome) : Holds M t ↔ o.isSome := by
   simp [Holds, h, Val.toBool]
 
-/-- Two runs from `a0` whose results `sameT` finds the same end related with every counter kept and the wire ids
-they sent matched one to one, every wire id below `a0`'s next one kept. -/
+/-- What the multiset comparisons at the index variables from `w` on say of the slots they read, at a model whose
+index values the proof picked (`pair_sound`): where each comparison holds, its slots hold the same items as multisets. -/
+def WitsOk (M : Model) (w : Nat) (bags : List (List (Slot 1) × List (Slot 1))) : Prop :=
+  ∀ i b, bags[i]? = some b → Holds M (witT (.var (w + i)) b.1 b.2) → (codesOf M b.1).Perm (codesOf M b.2)
+
+theorem WitsOk.left {M : Model} {w : Nat} {B C : List (List (Slot 1) × List (Slot 1))} (h : WitsOk M w (B ++ C)) :
+    WitsOk M w B := fun i b hb hh =>
+  h i b (by rw [List.getElem?_append_left (List.getElem?_eq_some_iff.1 hb).1]; exact hb) hh
+
+theorem WitsOk.right {M : Model} {w : Nat} {B C : List (List (Slot 1) × List (Slot 1))} (h : WitsOk M w (B ++ C)) :
+    WitsOk M (w + B.length) C := fun i b hb hh =>
+  h (B.length + i) b (by rw [List.getElem?_append_right (by omega)]; simpa using hb) (by rw [← Nat.add_assoc]; exact hh)
+
+/-- Two runs from `a0` whose results `sameT` finds the same, where its multiset comparisons say what they compare
+(`WitsOk`), end related with every counter kept and the wire ids they sent matched one to one, every wire id below
+`a0`'s next one kept. -/
 theorem rel_of_runs {P : List AnySite} {E : List AnyEffectSite} (chk : Checked P E T v) {a0 A X : Step.Acc v}
     (h0 : Step.Acc.Rel ⟨PBij.refl, PBij.refl⟩ a0 a0) {oA oX : EventsOut v} {fA fX : Term}
     (hA : AccRel M L T (shapes v) a0 oA fA 0 (.ok A)) (hX : AccRel M L T (shapes v) a0 oX fX 0 (.ok X))
-    {c : Term} (hc : sameT L v oA oX = .ok c) (hs : Holds M c) (hqA : Step.QueueOk P A) (hqX : Step.QueueOk P X) :
+    {w : Nat} {c : Term} (hc : sameT L v w oA oX = .ok c) (hs : Holds M c) (hw : WitsOk M w (oA.bags oX))
+    (hqA : Step.QueueOk P A) (hqX : Step.QueueOk P X) :
     ∃ W : PBij, (∀ i < a0.state.nextId, W.rel i i) ∧ Step.Acc.Rel ⟨PBij.refl, W⟩ A X ∧
       A.state.nextId = X.state.nextId ∧ a0.state.nextId ≤ A.state.nextId := by
   obtain ⟨recEq, hrecEq, hc⟩ := bind_ok.1 hc
   obtain ⟨tabEq, htabEq, hc⟩ := bind_ok.1 hc
   cases pure_ok.1 hc
-  simp only [holds_allT, List.mem_cons, List.not_mem_nil, or_false, forall_eq_or_imp, forall_eq] at hs
-  obtain ⟨hrq, htq, hev, hnews, hown⟩ := hs
+  have hwit : ∀ i b, (oA.bags oX)[i]? = some b → Holds M (witT (.var (w + i)) b.1 b.2) := fun i b hb =>
+    (holds_allT _).1 hs _ (List.mem_append_right _ (List.mem_map.2 ⟨(b, i), List.mem_zipIdx_iff_getElem?.2 hb, rfl⟩))
+  have hev := hw 0 _ rfl (hwit 0 _ rfl)
+  have hnews := hw 1 _ rfl (hwit 1 _ rfl)
+  have hown := hw 2 _ rfl (hwit 2 _ rfl)
+  simp only [holds_allT, List.cons_append, List.mem_cons, forall_eq_or_imp] at hs
+  obtain ⟨hrq, htq, -⟩ := hs
   obtain ⟨recsA, msA, frA, evsA, effsA, osA, hWA, hrA, hmA, -, -, hNA, -, hOA, hevA⟩ := hA
   obtain ⟨recsX, msX, frX, evsX, effsX, osX, hWX, hrX, hmX, -, -, hNX, -, hOX, hevX⟩ := hX
   obtain ⟨psA, psX, hwA, hwX, hP⟩ := news_multi hNA hNX hnews
@@ -526,8 +568,8 @@ theorem pair_commutes {P : List AnySite} {E : List AnyEffectSite} (chk : Checked
     (hreach1 : x1.effect.Reach P) (hreach2 : x2.effect.Reach P)
     {k1 k2 : OwnPlace L v.event} (ht1 : Holds M (.is senv.dE (L.ownCtor v.event k1) t1))
     (ht2 : Holds M (.is senv.dE (L.ownCtor v.event k2) t2))
-    {o : PairOut} (henc : encodePair L T P v senv S t1 t2 k1 k2 = .ok o)
-    (hcodes : Holds M o.codes) (hcond : Holds M o.cond) (hviol : ¬ Holds M o.viol) :
+    {o : PairOut} {w : Nat} (henc : encodePair L T P v senv S t1 t2 k1 k2 w = .ok o)
+    (hcodes : Holds M o.codes) (hcond : Holds M o.cond) (hviol : ¬ Holds M o.viol) (hw : WitsOk M w o.bags) :
     Step.PairCommutes T a0 x1 x2 := by
   have hac := (Step.actual_canon T hv hsa hb1 hb2).2
   obtain ⟨⟨apply, ca⟩, happ, henc⟩ := bind_ok.1 henc
@@ -539,7 +581,7 @@ theorem pair_commutes {P : List AnySite} {E : List AnyEffectSite} (chk : Checked
   obtain ⟨⟨⟨ko6, d2⟩, c6, y6⟩, h6, henc⟩ := bind_ok.1 henc
   obtain ⟨sameC, hsameC, henc⟩ := bind_ok.1 henc
   obtain ⟨sameD, hsameD, henc⟩ := bind_ok.1 henc
-  cases pure_ok.1 henc
+  obtain ⟨-, rfl⟩ := need'_ok henc
   simp only [holds_allT, List.mem_cons, List.not_mem_nil, or_false, forall_eq_or_imp, forall_eq] at hcodes hcond
   obtain ⟨hca, hy1, hy2, hy3, hy4⟩ := hcodes
   obtain ⟨hc1, hc3, hc2, hc4⟩ := hcond
@@ -631,7 +673,7 @@ theorem pair_commutes {P : List AnySite} {E : List AnyEffectSite} (chk : Checked
       have hinvc : Step.Inv P (c.withFresh a0.state.fresh).state :=
         (Step.runOwn_inv T chk.reach (a0.withFresh (a0.state.fresh + 1)) (hinv.congr rfl rfl) x2 hc).congr rfl rfl
       have hqCr := Step.runOwn_queue T chk.reach (c.withFresh a0.state.fresh) hinvc hqc x1 hCr
-      obtain ⟨W, hfix, hrel, hnext, hle⟩ := rel_of_runs chk h0 hAacc hCacc hsameC hsC hqA hqCr
+      obtain ⟨W, hfix, hrel, hnext, hle⟩ := rel_of_runs chk h0 hAacc hCacc hsameC hsC hw.left hqA hqCr
       have hlt : ∀ i < Cr.state.nextId, wireSwap a0.state.nextId c.state.nextId Cr.state.nextId i < Cr.state.nextId :=
         fun _ h => wireSwap_lt h
       have hrel' := (hrel.withFresh A.state.fresh (a0.state.fresh + 2)).mapWire wireSwap_inj
@@ -664,7 +706,7 @@ theorem pair_commutes {P : List AnySite} {E : List AnyEffectSite} (chk : Checked
       have hqd := Step.runOwn_queue T chk.reach a0 hinv hqk x2 hd
       have hinvd := Step.runOwn_inv T chk.reach a0 hinv x2 hd
       have hqD := Step.runOwn_queue T chk.reach d hinvd hqd x1 hD
-      obtain ⟨W, hfix, hrel, hnext, hle⟩ := rel_of_runs chk h0 hAacc hDacc hsameD hsD hqA hqD
+      obtain ⟨W, hfix, hrel, hnext, hle⟩ := rel_of_runs chk h0 hAacc hDacc hsameD hsD hw.right hqA hqD
       have hfD : D.state.fresh = a0.state.fresh + 2 := by
         rw [Step.runOwn_fresh T hD, Step.runOwn_fresh T hd]
       have hsame : Step.Same a0.state.fresh a0.state.nextId A D :=
@@ -696,7 +738,7 @@ theorem pair_fits {P : List AnySite} {E : List AnyEffectSite} (chk : Checked P E
     (hreach1 : x1.effect.Reach P) (hreach2 : x2.effect.Reach P)
     {k1 k2 : OwnPlace L v.event} (ht1 : Holds M (.is senv.dE (L.ownCtor v.event k1) t1))
     (ht2 : Holds M (.is senv.dE (L.ownCtor v.event k2) t2))
-    {o : PairOut} (henc : encodePair L T P v senv S t1 t2 k1 k2 = .ok o) (hcodes : Holds M o.codes) :
+    {o : PairOut} {w : Nat} (henc : encodePair L T P v senv S t1 t2 k1 k2 w = .ok o) (hcodes : Holds M o.codes) :
     Holds M o.cond ↔ PairFits L.count T a0 x1 x2 := by
   obtain ⟨⟨apply, ca⟩, happ, henc⟩ := bind_ok.1 henc
   obtain ⟨⟨⟨ko1, a1⟩, c1, y1⟩, h1, henc⟩ := bind_ok.1 henc
@@ -707,7 +749,7 @@ theorem pair_fits {P : List AnySite} {E : List AnyEffectSite} (chk : Checked P E
   obtain ⟨_, -, henc⟩ := bind_ok.1 henc
   obtain ⟨_, -, henc⟩ := bind_ok.1 henc
   obtain ⟨_, -, henc⟩ := bind_ok.1 henc
-  cases pure_ok.1 henc
+  obtain ⟨-, rfl⟩ := need'_ok henc
   simp only [holds_allT, List.mem_cons, List.not_mem_nil, or_false, forall_eq_or_imp, forall_eq] at hcodes ⊢
   obtain ⟨hca, hy1, hy2, hy3, hy4⟩ := hcodes
   have hshs : ∀ sh ∈ shapes v, sh.InSites P := fun _ => shapes_inSites chk.reach
@@ -802,7 +844,7 @@ def PairCodesFit (L : Layout) (P : List AnySite) (v : ServiceV) (k1 k2 : OwnPlac
   (v.apply.fits L.count).1 ∧ ∀ k ∈ [k1, k2], ownCodesFit L.count (ownShape v P (L.ownsOf v.event)[k])
 
 theorem pair_codes {P : List AnySite} {senv : StepEnv L (shapes v)} {S : SymState v} {t1 t2 : Term}
-    {k1 k2 : OwnPlace L v.event} {o : PairOut} (henc : encodePair L T P v senv S t1 t2 k1 k2 = .ok o) :
+    {k1 k2 : OwnPlace L v.event} {o : PairOut} {w : Nat} (henc : encodePair L T P v senv S t1 t2 k1 k2 w = .ok o) :
     Holds M o.codes ↔ PairCodesFit L P v k1 k2 := by
   obtain ⟨⟨apply, ca⟩, happ, henc⟩ := bind_ok.1 henc
   obtain ⟨_, h1, henc⟩ := bind_ok.1 henc
@@ -813,7 +855,7 @@ theorem pair_codes {P : List AnySite} {senv : StepEnv L (shapes v)} {S : SymStat
   obtain ⟨_, -, henc⟩ := bind_ok.1 henc
   obtain ⟨_, -, henc⟩ := bind_ok.1 henc
   obtain ⟨_, -, henc⟩ := bind_ok.1 henc
-  cases pure_ok.1 henc
+  obtain ⟨-, rfl⟩ := need'_ok henc
   simp only [holds_allT, List.mem_cons, List.not_mem_nil, or_false, forall_eq_or_imp, forall_eq,
     (v.apply.code_exact (M := M) happ).1, ownKind_codes h1, ownKind_codes h2, ownKind_codes h3, ownKind_codes h4,
     PairCodesFit]
@@ -912,8 +954,8 @@ that agree. -/
 theorem pair_unfold {P : List AnySite} {E : List AnyEffectSite} (chk : Checked P E T v) (hL : SortedLayout L)
     (senv : StepEnv L (shapes v))
     {k1 k2 : OwnPlace L v.event} {bq tq : TypedScript} (hq : pairQuestions L T P v senv k1 k2 = .ok (bq, tq))
-    (hM : ∀ n (h : n < (pairTys v).length), VarSorted L (pairTys v)[n] (M.vars n))
-    (hsel : LayoutSorted L (pairTys v) M) {s : State v}
+    (hM : ∀ n (h : n < (pairQTys v).length), VarSorted L (pairQTys v)[n] (M.vars n))
+    (hsel : LayoutSorted L (pairQTys v) M) {s : State v}
     (hS : (SymState.vars (v := v) 0).decode M L T (shapes v) = some s)
     (hbelow : ∀ p ∈ s.pending, p.id < s.nextId) (hsupp : Step.StateSupp s)
     {x1 x2 : OwnEffectV v.event} (hx1 : RelV L (.dsl .effect [v.event]) x1.effect (M.vars (pairVar v)))
@@ -921,7 +963,7 @@ theorem pair_unfold {P : List AnySite} {E : List AnyEffectSite} (chk : Checked P
     (ht1 : Holds M (.is senv.dE (L.ownCtor v.event k1) (.var (pairVar v))))
     (ht2 : Holds M (.is senv.dE (L.ownCtor v.event k2) (.var (pairVar v + 1))))
     (hreach1 : x1.effect.Reach P) (hreach2 : x2.effect.Reach P) :
-    ∃ o, encodePair L T P v senv (SymState.vars 0) (.var (pairVar v)) (.var (pairVar v + 1)) k1 k2 = .ok o ∧
+    ∃ o, encodePair L T P v senv (SymState.vars 0) (.var (pairVar v)) (.var (pairVar v + 1)) k1 k2 (pairVar v + 2) = .ok o ∧
       (Unsat L bq → Holds M o.codes ∧ Holds M o.cond) ∧
       (Unsat L tq → x1.Fits (sendPat P (stepInputs v (shapes v) senv.nT (stateWidth v)) x1.site) →
         x2.Fits (sendPat P (stepInputs v (shapes v) senv.nT (stateWidth v)) x2.site) →
@@ -987,38 +1029,121 @@ theorem pair_kinds (senv : StepEnv L (shapes v)) {x1 x2 : OwnEffectV v.event}
     simp [Holds, Term.denote, h, Val.toBool]
   exact ⟨p, hp, htest _ _ _ hz1, htest _ _ _ hz2⟩
 
+/-- The encoding's six multiset comparisons read slots that read only variables below their index variables. -/
+theorem encodePair_bags {P : List AnySite} {senv : StepEnv L (shapes v)} {S : SymState v} {t1 t2 : Term}
+    {k1 k2 : OwnPlace L v.event} {w : Nat} {o : PairOut} (henc : encodePair L T P v senv S t1 t2 k1 k2 w = .ok o) :
+    o.bags.length = 6 ∧ ∀ b ∈ o.bags, ∀ t ∈ slotParts b.1 ++ slotParts b.2, t.varsLt w = true := by
+  obtain ⟨_, -, henc⟩ := bind_ok.1 henc
+  obtain ⟨_, -, henc⟩ := bind_ok.1 henc
+  obtain ⟨_, -, henc⟩ := bind_ok.1 henc
+  obtain ⟨_, -, henc⟩ := bind_ok.1 henc
+  obtain ⟨_, -, henc⟩ := bind_ok.1 henc
+  obtain ⟨_, -, henc⟩ := bind_ok.1 henc
+  obtain ⟨_, -, henc⟩ := bind_ok.1 henc
+  obtain ⟨_, -, henc⟩ := bind_ok.1 henc
+  obtain ⟨_, -, henc⟩ := bind_ok.1 henc
+  obtain ⟨hchk, rfl⟩ := need'_ok henc
+  rw [Term.varsLtsC_empty] at hchk
+  exact ⟨rfl, fun b hb t ht => Term.varsLt_of_mem hchk (List.mem_flatMap.2 ⟨b, hb, ht⟩)⟩
+
+/-- Models that differ only in a pair question's index variables, which hold `ws`: the models `pair_sound` picks the
+index values from. -/
+def WitFamily (v : ServiceV) (Mw : (Nat → Nat) → Model) : Prop :=
+  (∀ ws, Mw ws = { Mw (fun _ => 0) with vars := (Mw ws).vars }) ∧
+    (∀ ws n, n < pairVar v + 2 → (Mw ws).vars n = (Mw (fun _ => 0)).vars n) ∧
+    ∀ ws i, i < 6 → (Mw ws).vars (pairVar v + 2 + i) = .int (ws i)
+
 /-- T5's pair hypothesis from a pair line: where it reads proved, or within the bounds and the two orders fit the
-slots, the two effects of the pair's kinds commute from every step in progress whose state a model's values decode
-to, with its pending ids below its next id and its names below its counter, and which relates to itself under every
-renaming keeping its counters. -/
+slots, the two effects of the pair's kinds commute from every step in progress whose state models' values decode to,
+with its pending ids below its next id and its names below its counter, and which relates to itself under every
+renaming keeping its counters. The models differ only in the question's index variables (`WitFamily`); at the one
+whose index values name, for each multiset comparison, a slot whose item the two runs hold a different number of
+times, where one exists, each comparison that holds compares as multisets (`WitsOk`), so an unsat target question
+leaves only orders that agree. -/
 theorem pair_sound {P : List AnySite} {E : List AnyEffectSite} (chk : Checked P E T v) (hv : v.Equivariant)
     (hL : SortedLayout L) (senv : StepEnv L (shapes v))
     {a0 : Step.Acc v} {x1 x2 : OwnEffectV v.event} {k1 k2 : OwnPlace L v.event}
     (hl : PairLine L T P v senv (PairFits L.count T a0 x1 x2) (k1, k2)) (hna : L.alone P v senv k1 k2 = false)
-    (hM : ∀ n (h : n < (pairTys v).length), VarSorted L (pairTys v)[n] (M.vars n)) (hsel : LayoutSorted L (pairTys v) M)
-    (hS : (SymState.vars (v := v) 0).decode M L T (shapes v) = some a0.state)
+    {Mw : (Nat → Nat) → Model} (hfam : WitFamily v Mw)
+    (hM : ∀ ws n (h : n < (pairQTys v).length), VarSorted L (pairQTys v)[n] ((Mw ws).vars n))
+    (hsel : ∀ ws, LayoutSorted L (pairQTys v) (Mw ws))
+    (hS : ∀ ws, (SymState.vars (v := v) 0).decode (Mw ws) L T (shapes v) = some a0.state)
     (hbelow : ∀ p ∈ a0.state.pending, p.id < a0.state.nextId) (hsupp : Step.StateSupp a0.state)
     (hqk : Step.QueueOk P a0) (hsa : Below Step.Acc.Self a0.state.fresh a0)
     (hb1 : Below (fun P x => OwnEffectV.Rel P x x) a0.state.fresh x1)
     (hb2 : Below (fun P x => OwnEffectV.Rel P x x) a0.state.fresh x2)
-    (hx1 : RelV L (.dsl .effect [v.event]) x1.effect (M.vars (pairVar v)))
-    (hx2 : RelV L (.dsl .effect [v.event]) x2.effect (M.vars (pairVar v + 1)))
+    (hx1 : RelV L (.dsl .effect [v.event]) x1.effect ((Mw fun _ => 0).vars (pairVar v)))
+    (hx2 : RelV L (.dsl .effect [v.event]) x2.effect ((Mw fun _ => 0).vars (pairVar v + 1)))
     (hreach1 : x1.effect.Reach P) (hreach2 : x2.effect.Reach P)
-    (ht1 : Holds M (.is senv.dE (L.ownCtor v.event k1) (.var (pairVar v))))
-    (ht2 : Holds M (.is senv.dE (L.ownCtor v.event k2) (.var (pairVar v + 1))))
+    (ht1 : Holds (Mw fun _ => 0) (.is senv.dE (L.ownCtor v.event k1) (.var (pairVar v))))
+    (ht2 : Holds (Mw fun _ => 0) (.is senv.dE (L.ownCtor v.event k2) (.var (pairVar v + 1))))
     (hp1 : x1.Fits (sendPat P (stepInputs v (shapes v) senv.nT (stateWidth v)) x1.site))
     (hp2 : x2.Fits (sendPat P (stepInputs v (shapes v) senv.nT (stateWidth v)) x2.site)) :
     Step.PairCommutes T a0 x1 x2 := by
   obtain ⟨bq, tq, hq, htq, hbq⟩ := hl
   replace htq := htq.resolve_right (by rw [hna]; decide)
-  obtain ⟨o, ho, hb, ht⟩ := pair_unfold chk hL senv hq hM hsel hS hbelow hsupp hx1 hx2 ht1 ht2 hreach1 hreach2
-  have hR := decode_state hS
-  have hinv := decode_inv chk.reach hS hbelow
-  have hcc : Holds M o.codes ∧ Holds M o.cond := hbq.elim hb fun ⟨hc, hf⟩ =>
+  obtain ⟨hrest, hvars, hwit⟩ := hfam
+  have hx1w : ∀ ws, RelV L (.dsl .effect [v.event]) x1.effect ((Mw ws).vars (pairVar v)) := fun ws => by
+    rw [hvars ws _ (by omega)]; exact hx1
+  have hx2w : ∀ ws, RelV L (.dsl .effect [v.event]) x2.effect ((Mw ws).vars (pairVar v + 1)) := fun ws => by
+    rw [hvars ws _ (by omega)]; exact hx2
+  have ht1w : ∀ ws, Holds (Mw ws) (.is senv.dE (L.ownCtor v.event k1) (.var (pairVar v))) := fun ws => by
+    simpa only [Holds, Term.denote, hvars ws _ (show pairVar v < pairVar v + 2 by omega)] using ht1
+  have ht2w : ∀ ws, Holds (Mw ws) (.is senv.dE (L.ownCtor v.event k2) (.var (pairVar v + 1))) := fun ws => by
+    simpa only [Holds, Term.denote, hvars ws _ (show pairVar v + 1 < pairVar v + 2 by omega)] using ht2
+  have hunfold := fun ws => pair_unfold chk hL senv hq (hM ws) (hsel ws) (hS ws) hbelow hsupp (hx1w ws) (hx2w ws)
+    (ht1w ws) (ht2w ws) hreach1 hreach2
+  obtain ⟨o, ho, -, -⟩ := hunfold fun _ => 0
+  obtain ⟨hlen, hlt⟩ := encodePair_bags ho
+  have hden : ∀ ws (t : Term), t.varsLt (pairVar v + 2) = true → t.denote (Mw ws) = t.denote (Mw fun _ => 0) :=
+    fun ws t h => by rw [hrest ws]; exact Term.denote_vars _ (hvars ws) t h
+  have hcodes : ∀ ws S, (∀ t ∈ slotParts S, t.varsLt (pairVar v + 2) = true) →
+      codesOf (Mw ws) S = codesOf (Mw fun _ => 0) S := fun ws S h => by
+    rw [hrest ws]; exact codesOf_vars (hvars ws) h
+  -- For each comparison, the index of a slot whose item the two runs hold a different number of times, if any.
+  let Mis (i n : Nat) : Prop := ∃ (b : List (Slot 1) × List (Slot 1)) (sl : Slot 1), o.bags[i]? = some b ∧
+    (b.1 ++ b.2)[n]? = some sl ∧ Holds (Mw fun _ => 0) sl.1 ∧
+    countBy Val.beq (sl.2[0].denote (Mw fun _ => 0)) (codesOf (Mw fun _ => 0) b.1) ≠
+      countBy Val.beq (sl.2[0].denote (Mw fun _ => 0)) (codesOf (Mw fun _ => 0) b.2)
+  classical
+  let pick (i : Nat) : Nat := if h : ∃ n, Mis i n then h.choose else 0
+  have hW : WitsOk (Mw pick) (pairVar v + 2) o.bags := by
+    intro i b hb hh
+    have hbm : b ∈ o.bags := List.mem_of_getElem? hb
+    rw [hcodes _ _ fun t ht => hlt b hbm t (List.mem_append_left _ ht),
+      hcodes _ _ fun t ht => hlt b hbm t (List.mem_append_right _ ht)]
+    refine Classical.byContradiction fun hne => ?_
+    obtain ⟨n, sl, hsl, hf, hne'⟩ := mismatch_of hne
+    have hex : ∃ n, Mis i n := ⟨n, b, sl, hb, hsl, hf, hne'⟩
+    have hp : pick i = hex.choose := by
+      show (if h : ∃ n, Mis i n then h.choose else 0) = hex.choose
+      split
+      · rfl
+      · contradiction
+    obtain ⟨b', sl', hb', hsl', hf', hne''⟩ := hex.choose_spec
+    obtain rfl : b' = b := Option.some.inj (hb'.symm.trans hb)
+    have hsm : sl' ∈ b'.1 ++ b'.2 := List.mem_of_getElem? hsl'
+    have hpart : ∀ t ∈ [sl'.1, sl'.2[0]], t.varsLt (pairVar v + 2) = true := fun t ht => hlt b' hbm t (by
+      rw [slotParts, slotParts, ← List.flatMap_append]; exact List.mem_flatMap.2 ⟨sl', hsm, ht⟩)
+    have hj : (Term.var (pairVar v + 2 + i)).denote (Mw pick) = .int (pick i : Nat) :=
+      hwit pick i (hlen ▸ (List.getElem?_eq_some_iff.1 hb).1)
+    rw [hp] at hj
+    have heq := witT_holds hj hh hsl' (by
+      simpa only [Holds, hden pick _ (hpart sl'.1 (by simp))] using hf')
+    rw [hden pick _ (hpart sl'.2[0] (by simp)),
+      hcodes _ _ fun t ht => hlt b' hbm t (List.mem_append_left _ ht),
+      hcodes _ _ fun t ht => hlt b' hbm t (List.mem_append_right _ ht)] at heq
+    exact hne'' heq
+  obtain ⟨o', ho', hb, ht⟩ := hunfold pick
+  obtain rfl : o = o' := Except.ok.inj (ho.symm.trans ho')
+  have hR := decode_state (hS pick)
+  have hinv := decode_inv chk.reach (hS pick) hbelow
+  have hcc : Holds (Mw pick) o.codes ∧ Holds (Mw pick) o.cond := hbq.elim hb fun ⟨hc, hf⟩ =>
     have hcodes := (pair_codes ho).2 hc
-    ⟨hcodes, (pair_fits chk senv hR hinv hqk hx1 hx2 hreach1 hreach2 ht1 ht2 ho hcodes).2 hf⟩
-  exact pair_commutes chk hv senv hR hinv hqk hsa (t1 := .var (pairVar v)) (t2 := .var (pairVar v + 1)) hb1 hb2 hx1 hx2
-    hreach1 hreach2 ht1 ht2 ho hcc.1 hcc.2 (ht htq hp1 hp2 hcc.1 hcc.2)
+    ⟨hcodes, (pair_fits chk senv hR hinv hqk (hx1w pick) (hx2w pick) hreach1 hreach2 (ht1w pick) (ht2w pick) ho
+      hcodes).2 hf⟩
+  exact pair_commutes chk hv senv hR hinv hqk hsa (t1 := .var (pairVar v)) (t2 := .var (pairVar v + 1)) hb1 hb2
+    (hx1w pick) (hx2w pick) hreach1 hreach2 (ht1w pick) (ht2w pick) ho hcc.1 hcc.2 (ht htq hp1 hp2 hcc.1 hcc.2) hW
 
 end
 

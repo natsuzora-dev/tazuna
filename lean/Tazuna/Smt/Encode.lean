@@ -46,9 +46,10 @@ inductive LayoutGap where
   | instanceSlots (t : Ty)
 deriving Repr
 
-/-- A case the loaded program's types rule out but the IR's types do not. Prove and search report it as
-Internal.engine (exit 4), never as a spec's line. It stays a refusal rather than a theorem: each variant is excluded by
-a fact the loader or check establishes about the whole program, and the encoders' no-gap theorems (`Sound`) take every
+/-- A case the loaded program's types rule out but the IR's types do not, or that the encoders' own terms rule out.
+Prove and search report it as Internal.engine (exit 4), never as a spec's line. It stays a refusal rather than a
+theorem: each variant is excluded by a fact the loader or check establishes about the whole program, or by how the
+step encoders build their terms, and the encoders' no-gap theorems (`Sound`) take every
 non-layout refusal as allowed, so ruling these out would thread those facts through every builder's theorem (est.
 1-2k lines over Smt/NoGap and Smt/StepNoGap) or change the IR's types: a Bool type of its own for `adtZero`, a
 non-empty clause list for `emptyCase`. -/
@@ -63,6 +64,9 @@ inductive Unexpected where
   /-- A case with no clauses. Gleam has no such case, so the converter writes none; the IR types one over a type with no
   variants (`Exhaustive t []`). -/
   | emptyCase
+  /-- A slot a pair question compares reads a variable from its multiset comparisons' index variables on: the step
+  encoders read only the state's and the two effects' variables. -/
+  | slotVars
 deriving Repr
 
 /-- Why an expression has no encoding: a limit of the fragment the spec reached, a gap in the layout, or a case the

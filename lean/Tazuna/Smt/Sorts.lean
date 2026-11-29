@@ -210,10 +210,10 @@ theorem questions_sorts (hL : SortedLayout L) {T : List TypeDecl} {P : List AnyS
   · exact stateTys_data v t ht
   · exact stepInputs_data hc hin t ht
 
-/-- The sorts of a pair of own kinds' questions hold values: the state's, and the effect datatype's twice. -/
+/-- The sorts of a pair of own kinds' questions hold values: the state's, the effect datatype's twice, and Int's. -/
 theorem pair_sorts (hL : SortedLayout L) {T : List TypeDecl} {P : List AnySite} {v : ServiceV}
     {senv : StepEnv L (shapes v)} {k1 k2 : OwnPlace L v.event} {r} (hq : pairQuestions L T P v senv k1 k2 = .ok r) :
-    SortsInhabited L (pairTys v) := by
+    SortsInhabited L (pairQTys v) := by
   simp only [pairQuestions] at hq
   obtain ⟨_, -, hq⟩ := bind_ok.1 hq
   obtain ⟨_, -, hq⟩ := bind_ok.1 hq
@@ -224,11 +224,12 @@ theorem pair_sorts (hL : SortedLayout L) {T : List TypeDecl} {P : List AnySite} 
   obtain ⟨vars, hvars, hq⟩ := bind_ok.1 hq
   obtain ⟨dts, hdts, -⟩ := bind_ok.1 hq
   refine sorts_inhabited hL (need_ok.1 hdts) (mapM_need hvars) fun t ht => ?_
-  simp only [pairTys, List.mem_append, List.mem_cons, List.not_mem_nil, or_false] at ht
-  rcases ht with ht | rfl | rfl
+  simp only [pairQTys, pairTys, List.mem_append, List.mem_cons, List.not_mem_nil, or_false, List.mem_replicate] at ht
+  rcases ht with (ht | rfl | rfl) | ⟨-, rfl⟩
   · exact .inl (stateTys_data v t ht)
   · exact .inr ⟨_, rfl⟩
   · exact .inr ⟨_, rfl⟩
+  · exact .inl rfl
 
 end
 

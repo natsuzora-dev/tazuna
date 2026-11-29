@@ -21,7 +21,7 @@ theorem pair_queued {P : List AnySite} {E : List AnyEffectSite} (chk : Checked P
     (hx1 : RelV L (.dsl .effect [v.event]) x1.effect (t1.denote M))
     (hreach1 : x1.effect.Reach P)
     {k1 k2 : OwnPlace L v.event} (ht1 : Holds M (.is senv.dE (L.ownCtor v.event k1) t1))
-    {o : PairOut} (henc : encodePair L T P v senv S t1 t2 k1 k2 = .ok o) (hcodes : Holds M o.codes)
+    {o : PairOut} {w : Nat} (henc : encodePair L T P v senv S t1 t2 k1 k2 w = .ok o) (hcodes : Holds M o.codes)
     (hfit : ownFits L.count T a0.state x1) :
     ∀ b, Step.runOwn T a0 x1 = .ok b → ∃ os, b.own = a0.own ++ os ∧ ∀ y ∈ os, ∃ z, RelV L (.dsl .effect [v.event]) y.effect z := by
   obtain ⟨⟨apply, ca⟩, happ, henc⟩ := bind_ok.1 henc
@@ -33,7 +33,7 @@ theorem pair_queued {P : List AnySite} {E : List AnyEffectSite} (chk : Checked P
   obtain ⟨_, -, henc⟩ := bind_ok.1 henc
   obtain ⟨_, -, henc⟩ := bind_ok.1 henc
   obtain ⟨_, -, henc⟩ := bind_ok.1 henc
-  cases pure_ok.1 henc
+  obtain ⟨-, rfl⟩ := need'_ok henc
   simp only [holds_allT, List.mem_cons, List.not_mem_nil, or_false, forall_eq_or_imp, forall_eq] at hcodes
   obtain ⟨hca, hy1, -, -, -⟩ := hcodes
   have hshs : ∀ sh ∈ shapes v, sh.InSites P := fun _ => shapes_inSites chk.reach
@@ -68,7 +68,10 @@ theorem queued_at {P : List AnySite} {E : List AnyEffectSite} (chk : Checked P E
     (hcf : ∀ p ∈ L.ownPairs v.event, PairOk L T P v senv (ownFits L.count T a0.state x) p)
     (hl : ∃ inp ∈ stepInputs v (shapes v) senv.nT (stateWidth v), ∀ l, inp.live P = some l → x.site ∈ l) :
     ∀ b, Step.runOwn T a0 x = .ok b → ∃ os, b.own = a0.own ++ os ∧ ∀ y ∈ os, ∃ z, RelV L (.dsl .effect [v.event]) y.effect z := by
-  obtain ⟨M, hM, hsel, hS, hx1, hx2⟩ := pair_model hL hkeys hW hx hx
+  obtain ⟨Mw, -, hM, hsel, hS, hx1, hx2⟩ := pair_model hL hkeys hW hx hx
+  have hM := hM fun _ => 0
+  have hsel := hsel fun _ => 0
+  have hS := hS fun _ => 0
   obtain ⟨p, hp, ht1, ht2⟩ := pair_kinds senv hx1 hx2
   obtain ⟨_, -, h1⟩ := own_key hx1 ht1 rfl
   obtain ⟨_, -, h2⟩ := own_key hx2 ht2 rfl
@@ -80,7 +83,7 @@ theorem queued_at {P : List AnySite} {E : List AnyEffectSite} (chk : Checked P E
     · exact hne ((OwnKey.holds_site h1).trans (OwnKey.holds_site h2).symm)
   obtain ⟨o, ho, hb, -⟩ := pair_unfold chk hL senv hq hM hsel hS hinv.below hsupp hx1 hx2 ht1 ht2 hreach hreach
   have hR := decode_state hS
-  have hfit : Holds M o.codes ∧ ownFits L.count T a0.state x := hor.elim
+  have hfit : Holds (Mw fun _ => 0) o.codes ∧ ownFits L.count T a0.state x := hor.elim
     (fun h => ⟨(hb h).1, ((pair_fits chk senv hR hinv hqk hx1 hx2 hreach hreach ht1 ht2 ho (hb h).1).1
       (hb h).2).1⟩)
     fun ⟨hpc, hof⟩ => ⟨(pair_codes ho).2 hpc, hof⟩

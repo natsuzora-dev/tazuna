@@ -156,15 +156,24 @@ theorem effFix (hL : SortedLayout L) {e : Ty} {x : OwnEffectV e} {z : Val} (h : 
       have hss' : fss[(L.effectsOf e).length + k]? = some ss := hss.trans hss''
       exact inSrt_ctor hD2 hss' (fixVs_inSrts hd key.fields hdata vals ss hss'')
 
-/-- A model of a pair question's variables: the state's values, then the two effects'. -/
+/-- The values of a pair question's index variables. -/
+def witVals (ws : Nat → Nat) : List Val := (List.range 6).map fun i => .int (ws i)
+
+theorem coverModel_base {base : List Val} (ws : Nat → Nat) {n : Nat} (h : n < base.length) :
+    (coverModel L (base ++ witVals ws)).vars n = (coverModel L base).vars n := by
+  rw [coverModel_vars (L := L) (w := base[n]) (by rw [List.getElem?_append_left h, List.getElem?_eq_getElem h]),
+    coverModel_vars (List.getElem?_eq_getElem h)]
+
+/-- Models of a pair question's variables: the state's values, then the two effects', then any index values. -/
 theorem pair_model (hL : SortedLayout L) {s : State v} (hkeys : Step.KeysOk T s) (hW : Within L (shapes v) s)
     {x1 x2 : OwnEffectV v.event}
     (he1 : ∃ z, RelV L (.dsl .effect [v.event]) x1.effect z) (he2 : ∃ z, RelV L (.dsl .effect [v.event]) x2.effect z) :
-    ∃ M : Model, (∀ n (h : n < (pairTys v).length), VarSorted L (pairTys v)[n] (M.vars n)) ∧
-      LayoutSorted L (pairTys v) M ∧
-      (SymState.vars (v := v) 0).decode M L T (shapes v) = some s ∧
-      RelV L (.dsl .effect [v.event]) x1.effect (M.vars (pairVar v)) ∧
-      RelV L (.dsl .effect [v.event]) x2.effect (M.vars (pairVar v + 1)) := by
+    ∃ Mw : (Nat → Nat) → Model, WitFamily v Mw ∧
+      (∀ ws n (h : n < (pairQTys v).length), VarSorted L (pairQTys v)[n] ((Mw ws).vars n)) ∧
+      (∀ ws, LayoutSorted L (pairQTys v) (Mw ws)) ∧
+      (∀ ws, (SymState.vars (v := v) 0).decode (Mw ws) L T (shapes v) = some s) ∧
+      RelV L (.dsl .effect [v.event]) x1.effect ((Mw fun _ => 0).vars (pairVar v)) ∧
+      RelV L (.dsl .effect [v.event]) x2.effect ((Mw fun _ => 0).vars (pairVar v + 1)) := by
   obtain ⟨pv, hpv, hsome⟩ := hW
   obtain ⟨vals, hvals⟩ := Option.isSome_iff_exists.1 hsome
   obtain ⟨z1, hz1, hi1⟩ := effFix hL he1.choose_spec
@@ -174,15 +183,28 @@ theorem pair_model (hL : SortedLayout L) {s : State v} (hkeys : Step.KeysOk T s)
   have hsorted := embedState_sorted hvals
   have hsrt := embedState_srtVal hvals
   have hlen : vals.length = (stateTys v (shapes v)).length := (forall2_length hsorted).symm
-  have hst : ∀ j (hj : j < vals.length), (coverModel L (vals ++ [z1, z2])).vars (0 + j) = vals[j] := fun j hj =>
-    coverModel_vars (by rw [Nat.zero_add, List.getElem?_append_left hj, List.getElem?_eq_getElem hj])
-  have hv1 : (coverModel L (vals ++ [z1, z2])).vars (pairVar v) = z1 :=
+  let base := vals ++ [z1, z2]
+  have hbl : base.length = pairVar v + 2 := by simp [base, pairVar, stateWidth, hlen]
+  let Mw (ws : Nat → Nat) := coverModel L (base ++ witVals ws)
+  have hv1 : (coverModel L base).vars (pairVar v) = z1 :=
     coverModel_vars (by rw [pairVar, stateWidth, ← hlen, List.getElem?_append_right (Nat.le_refl _)]; simp)
-  have hv2 : (coverModel L (vals ++ [z1, z2])).vars (pairVar v + 1) = z2 :=
+  have hv2 : (coverModel L base).vars (pairVar v + 1) = z2 :=
     coverModel_vars (by rw [pairVar, stateWidth, ← hlen, List.getElem?_append_right (by omega)]; simp)
+  have hbase : ∀ ws n, n < base.length → (Mw ws).vars n = (coverModel L base).vars n := fun ws n h =>
+    coverModel_base ws h
+  have hwit : ∀ ws i, i < 6 → (Mw ws).vars (pairVar v + 2 + i) = .int (ws i) := fun ws i hi =>
+    coverModel_vars (by rw [← hbl, List.getElem?_append_right (by omega)]; simp [witVals, hi])
   have hpl : (pairTys v).length = (stateTys v (shapes v)).length + 2 := by simp [pairTys]
-  have hLS : LayoutSorted L (pairTys v) (coverModel L (vals ++ [z1, z2])) := by
-    refine layoutSorted_of (fun _ h => selSorted_coverModel L _ h) fun n t ht dts σ hD hs => ?_
+  have hql : (pairQTys v).length = pairVar v + 2 + 6 := by simp [pairQTys, hpl, pairVar, stateWidth]
+  have hint : ∀ n (h : n < (pairQTys v).length), pairVar v + 2 ≤ n → (pairQTys v)[n] = .int := fun n h hn => by
+    simp only [pairQTys]
+    rw [List.getElem_append_right (by simp [hpl, pairVar, stateWidth] at hn ⊢; omega)]
+    exact List.getElem_replicate ..
+  have hpair : ∀ n (h : n < (pairQTys v).length) (h' : n < (pairTys v).length), (pairQTys v)[n] = (pairTys v)[n] :=
+    fun n _ h' => List.getElem_append_left h'
+  -- Each state or effect variable holds a value of its sort, the effects' at the effect datatype's.
+  have hvar : ∀ n t, (pairTys v)[n]? = some t → ∀ dts σ, L.datatypes? = some dts → L.srt? t = some σ →
+      Val.InSrt dts σ ((coverModel L base).vars n) := fun n t ht dts σ hD hs => by
     by_cases hlt : n < (stateTys v (shapes v)).length
     · have hget : (stateTys v (shapes v))[n]? = some t := by
         rw [← ht]; simp only [pairTys]; rw [List.getElem?_append_left hlt]
@@ -203,27 +225,57 @@ theorem pair_model (hL : SortedLayout L) {s : State v} (hkeys : Step.KeysOk T s)
         rw [hn, hv1]; exact hi1 dts σ hD hs
       · have hn : n = pairVar v + 1 := by unfold pairVar stateWidth; omega
         rw [hn, hv2]; exact hi2 dts σ hD hs
-  refine ⟨coverModel L (vals ++ [z1, z2]), fun n hn => ?_, hLS,
-    decode_embedState 0 T s pv hpv (fun sm h => (hkeys sm h).2.1) vals hvals hst, by rw [hv1]; exact hz1, by rw [hv2]; exact hz2⟩
-  by_cases hlt : n < (stateTys v (shapes v)).length
-  · have hget : (pairTys v)[n] = (stateTys v (shapes v))[n] := List.getElem_append_left hlt
-    obtain ⟨w, hw, hsw⟩ := forall2_getElem? hsorted (List.getElem?_eq_getElem hlt)
-    rw [hget, coverModel_vars (by rw [List.getElem?_append_left (hlen ▸ hlt), hw])]
-    exact varSorted_of_sorted hsw
-  · have hget : (pairTys v)[n] = .dsl .effect [v.event] := by
-      simp only [pairTys]
-      rw [List.getElem_append_right (by omega)]
-      have : n - (stateTys v (shapes v)).length < 2 := by omega
-      rcases Nat.lt_succ_iff_lt_or_eq.1 this with h | h
-      · simp [show n - (stateTys v (shapes v)).length = 0 by omega]
-      · simp [h]
-    rw [hget]
-    simp only [VarSorted]
-    rcases Nat.lt_succ_iff_lt_or_eq.1 (show n < (stateTys v (shapes v)).length + 2 by omega) with h | h
-    · have hn : n = pairVar v := by unfold pairVar stateWidth; omega
-      rw [hn, hv1]; exact hs1
-    · have hn : n = pairVar v + 1 := by unfold pairVar stateWidth; omega
-      rw [hn, hv2]; exact hs2
+  have hsortedVar : ∀ n (h : n < (pairTys v).length), VarSorted L (pairTys v)[n] ((coverModel L base).vars n) :=
+    fun n hn => by
+      by_cases hlt : n < (stateTys v (shapes v)).length
+      · have hget : (pairTys v)[n] = (stateTys v (shapes v))[n] := List.getElem_append_left hlt
+        obtain ⟨w, hw, hsw⟩ := forall2_getElem? hsorted (List.getElem?_eq_getElem hlt)
+        rw [hget, coverModel_vars (by rw [List.getElem?_append_left (hlen ▸ hlt), hw])]
+        exact varSorted_of_sorted hsw
+      · have hget : (pairTys v)[n] = .dsl .effect [v.event] := by
+          simp only [pairTys]
+          rw [List.getElem_append_right (by omega)]
+          have : n - (stateTys v (shapes v)).length < 2 := by omega
+          rcases Nat.lt_succ_iff_lt_or_eq.1 this with h | h
+          · simp [show n - (stateTys v (shapes v)).length = 0 by omega]
+          · simp [h]
+        rw [hget]
+        simp only [VarSorted]
+        rcases Nat.lt_succ_iff_lt_or_eq.1 (show n < (stateTys v (shapes v)).length + 2 by omega) with h | h
+        · have hn : n = pairVar v := by unfold pairVar stateWidth; omega
+          rw [hn, hv1]; exact hs1
+        · have hn : n = pairVar v + 1 := by unfold pairVar stateWidth; omega
+          rw [hn, hv2]; exact hs2
+  have hst : ∀ ws j (hj : j < vals.length), (Mw ws).vars (0 + j) = vals[j] := fun ws j hj => by
+    rw [Nat.zero_add, hbase ws j (by simp [base]; omega)]
+    exact coverModel_vars (by rw [List.getElem?_append_left hj, List.getElem?_eq_getElem hj])
+  refine ⟨Mw, ⟨fun _ => rfl, fun ws n h => by rw [hbase ws n (hbl ▸ h), hbase _ n (hbl ▸ h)], hwit⟩,
+    fun ws n hn => ?_, fun ws => ?_, fun ws => decode_embedState 0 T s pv hpv (fun sm h => (hkeys sm h).2.1) vals hvals
+      (hst ws), by rw [hbase _ _ (by omega), hv1]; exact hz1, by rw [hbase _ _ (by omega), hv2]; exact hz2⟩
+  · by_cases hlt : n < pairVar v + 2
+    · have h' : n < (pairTys v).length := by simp [hpl, pairVar, stateWidth] at hlt ⊢; omega
+      rw [hpair n hn h', hbase ws n (hbl ▸ hlt)]
+      exact hsortedVar n h'
+    · rw [hint n hn (by omega)]
+      obtain ⟨i, rfl⟩ : ∃ i, n = pairVar v + 2 + i := ⟨n - (pairVar v + 2), by omega⟩
+      rw [hwit ws i (by omega)]
+      exact varSorted_of_sorted ⟨_, rfl⟩
+  · refine layoutSorted_of (fun _ h => selSorted_coverModel L _ h) fun n t ht dts σ hD hs => ?_
+    have hn : n < (pairQTys v).length := (List.getElem?_eq_some_iff.1 ht).1
+    by_cases hlt : n < pairVar v + 2
+    · have h' : n < (pairTys v).length := by simp [hpl, pairVar, stateWidth] at hlt ⊢; omega
+      rw [hbase ws n (hbl ▸ hlt)]
+      refine hvar n t ?_ dts σ hD hs
+      rw [← ht, List.getElem?_eq_getElem h', List.getElem?_eq_getElem hn, hpair n hn h']
+    · have ht' : t = .int := by
+        rw [List.getElem?_eq_getElem hn, hint n hn (by omega)] at ht
+        exact (Option.some.inj ht).symm
+      subst ht'
+      obtain ⟨i, rfl⟩ : ∃ i, n = pairVar v + 2 + i := ⟨n - (pairVar v + 2), by omega⟩
+      rw [hwit ws i (by omega)]
+      simp only [Layout.srt?, Option.some.injEq] at hs
+      subst hs
+      trivial
 
 /-- What the pair lines say of a state, whichever verdict each reads: any two waiting own effects commute from every
 step in progress whose state fits the slots, whose names are below its counter, whose pending requests and waiting
@@ -244,13 +296,13 @@ theorem pairs_at {P : List AnySite} {E : List AnyEffectSite} (chk : Checked P E 
     (hp1 : x1.Fits (sendPat P (stepInputs v (shapes v) senv.nT (stateWidth v)) x1.site))
     (hp2 : x2.Fits (sendPat P (stepInputs v (shapes v) senv.nT (stateWidth v)) x2.site)) :
     Step.PairCommutes T a0 x1 x2 := by
-  obtain ⟨M, hM, hsel, hS, hx1, hx2⟩ := pair_model hL hkeys hW he1 he2
+  obtain ⟨Mw, hfam, hM, hsel, hS, hx1, hx2⟩ := pair_model hL hkeys hW he1 he2
   obtain ⟨p, hp, ht1, ht2⟩ := pair_kinds senv hx1 hx2
   obtain ⟨_, -, h1⟩ := own_key hx1 ht1 rfl
   obtain ⟨_, -, h2⟩ := own_key hx2 ht2 rfl
   rcases hall p hp with hline | hap | ⟨hal, -⟩
-  · exact pair_sound chk hv hL senv hline (not_alone senv h1 h2 hco) hM hsel hS hinv.below hsupp hqk hsa hb1 hb2 hx1
-      hx2 hreach1 hreach2 ht1 ht2 hp1 hp2
+  · exact pair_sound chk hv hL senv hline (not_alone senv h1 h2 hco) hfam hM hsel hS hinv.below hsupp hqk hsa hb1 hb2
+      hx1 hx2 hreach1 hreach2 ht1 ht2 hp1 hp2
   · rw [not_apart senv h1 h2 (coQueued_together hco)] at hap
     cases hap
   · rw [not_alone senv h1 h2 hco] at hal

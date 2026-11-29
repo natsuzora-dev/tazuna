@@ -294,13 +294,17 @@ theorem pair_decode (hL : SortedLayout L) (senv : StepEnv L (shapes v)) {k1 k2 :
   obtain ⟨vars, -, hq⟩ := bind_ok.1 hq
   obtain ⟨dts, -, hq⟩ := bind_ok.1 hq
   cases pure_ok.1 hq
-  have htys : q.tys = pairTys v := by rcases hqm with rfl | rfl <;> rfl
+  have htys : q.tys = pairQTys v := by rcases hqm with rfl | rfl <;> rfl
   have hcx : q.context = [wf, below, names] ++ [Term.is senv.dE (L.ownCtor v.event k1) (.var (pairVar v)),
       .is senv.dE (L.ownCtor v.event k2) (.var (pairVar v + 1))] ++ [w1, w2] ++
       (if ownFound P L v.event k1 && ownFound P L v.event k2 then [] else [Term.bool false]) := by
     rcases hqm with rfl | rfl <;> rfl
   rw [hcx] at hctx
   rw [htys] at hM
+  replace hM : ∀ n (h : n < (pairTys v).length), VarSorted L (pairTys v)[n] (M.vars n) := fun n h => by
+    have hn : n < (pairTys v ++ List.replicate 6 Ty.int).length := by simp only [List.length_append]; omega
+    have : VarSorted L (pairTys v ++ List.replicate 6 Ty.int)[n] (M.vars n) := hM n hn
+    rwa [List.getElem_append_left h] at this
   have hfound : ownFound P L v.event k1 = true ∧ ownFound P L v.event k2 = true := by
     have hfalse : ¬ Holds M (.bool false) := by simp [Holds, Term.denote, Val.toBool]
     cases h1 : ownFound P L v.event k1 <;> cases h2 : ownFound P L v.event k2 <;>

@@ -1012,11 +1012,12 @@ theorem pairQuestions_ofService (k1 k2 : OwnPlace (Layout.ofService c.program.de
     refine sound_bind (step _ _ _ _ _ _ k1 _) fun ⟨⟨_, b2⟩, c4, x4⟩ _ => ?_
     refine sound_bind (step _ _ _ _ _ _ k2 _) fun ⟨⟨_, d1⟩, c5, x5⟩ _ => ?_
     refine sound_bind (step _ _ _ _ _ _ k1 _) fun ⟨⟨_, d2⟩, c6, x6⟩ _ => ?_
-    have same : ∀ o o' : EventsOut v, Sound (fun _ => True) (sameT (Layout.ofService c.program.defs v bnd) v o o') :=
-      fun o o' => sound_bind (eqFn_sound hL v.records (avail_of_got h.records)) fun _ _ =>
+    have same : ∀ w (o o' : EventsOut v), Sound (fun _ => True) (sameT (Layout.ofService c.program.defs v bnd) v w o o') :=
+      fun w o o' => sound_bind (eqFn_sound hL v.records (avail_of_got h.records)) fun _ _ =>
         sound_bind (tablesEqT_sound hL v.machines (fun m hm => avail_of_got (h.machines m hm).1.1.table) _ _)
           fun _ _ => trivial
-    exact sound_bind (same _ _) fun _ _ => sound_bind (same _ _) fun _ _ => trivial
+    exact sound_bind (same _ _ _) fun _ _ => sound_bind (same _ _ _) fun _ _ =>
+      sound_mono (sound_need' (gap_unexpected _) _ _) fun _ _ => trivial
   refine sound_bind (sound_need fun hn => by
     have := wf_ofService (bnd := bnd) c.program.defs chk (SymState.vars 0 : SymState v); rw [hn] at this; cases this) fun _ _ => ?_
   obtain ⟨b, hb⟩ := pendingBelowT_ofService c.program.defs chk (SymState.vars 0 : SymState v).pending
@@ -1032,11 +1033,12 @@ theorem pairQuestions_ofService (k1 k2 : OwnPlace (Layout.ofService c.program.de
   refine sound_bind (hwf k1 _) fun _ _ => ?_
   refine sound_bind (hwf k2 _) fun _ _ => ?_
   refine sound_bind (sound_mapM _ fun ty hty => sound_mono (sound_srt (by
-    simp only [pairTys, List.mem_append, List.mem_cons, List.not_mem_nil, or_false] at hty
-    rcases hty with hty | rfl | rfl
+    simp only [pairQTys, pairTys, List.mem_append, List.mem_cons, List.not_mem_nil, or_false, List.mem_replicate] at hty
+    rcases hty with (hty | rfl | rfl) | ⟨-, rfl⟩
     · exact stateTys_avail c v ty hty
     · exact fun _ => heff
-    · exact fun _ => heff)) fun _ _ => trivial) fun _ _ => ?_
+    · exact fun _ => heff
+    · exact fun _ => trivial)) fun _ _ => trivial) fun _ _ => ?_
   obtain ⟨dts, hdts⟩ := datatypes_ofParts c.program.defs.parts v
   exact sound_bind_ok (need_ok.2 hdts) trivial
 
