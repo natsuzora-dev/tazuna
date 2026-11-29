@@ -559,7 +559,7 @@ theorem Prim.den_rel (p : Prim) (args : List Ty) (h : p.ok args = true) :
     obtain ⟨-, haft', hthn', -, hdl'⟩ := ResponseV.mk.inj h
     cases haft'; cases hthn'; cases hdl'
     exact ⟨haft, hthn, hdl⟩
-  | external | scope | values | create | scenario | stepCommand | stepQuery | stepWait | stepTimer
+  | external | scope | values | ints | strings | dates | create | scenario | stepCommand | stepQuery | stepWait | stepTimer
   | stepAnswerCommand | stepAnswerQuery | stepEvent | stepCommandThen => intro _ _ _; trivial
 
 /-! The fundamental lemma. -/

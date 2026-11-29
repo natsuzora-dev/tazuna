@@ -299,21 +299,15 @@ pub fn scope() -> tazuna.Scope {
     explore_states: 10_000,
     waits: [],
     values: [
-      tazuna.values(
-        of: tazuna.declare_source(shared.order_events()),
-        ints: [0, 1],
-        strings: [],
-      ),
-      tazuna.values(
-        of: tazuna.declare_command(take()),
-        ints: [0, 1],
-        strings: [],
-      ),
-      tazuna.values(
-        of: tazuna.declare_external_command(charge()),
-        ints: [],
-        strings: ["", "T-1"],
-      ),
+      tazuna.values(of: tazuna.declare_source(shared.order_events()), try: [
+        tazuna.ints([0, 1]),
+      ]),
+      tazuna.values(of: tazuna.declare_command(take()), try: [
+        tazuna.ints([0, 1]),
+      ]),
+      tazuna.values(of: tazuna.declare_external_command(charge()), try: [
+        tazuna.strings(["", "T-1"]),
+      ]),
     ],
   )
 }

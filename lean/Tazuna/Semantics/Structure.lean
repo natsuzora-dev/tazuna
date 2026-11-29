@@ -209,11 +209,48 @@ structure ScenarioV (r e c : Ty) where
   name : String
   steps : List (StepV r e c)
 
-/-- The Ints and Strings `explore` tries for one input kind's Int and String fields. -/
+/-- The values of one leaf type that `explore` tries: Ints, Strings, or Dates as day numbers. -/
+inductive LeavesV where
+  | ints (xs : List Int)
+  | strings (xs : List Str)
+  | dates (xs : List Int)
+
+/-- A type whose values a model lists for `explore`. -/
+inductive Leaf where
+  | int | string | date
+deriving DecidableEq
+
+/-- The type's name in the DSL. -/
+def Leaf.name : Leaf → String
+  | .int => "Int"
+  | .string => "String"
+  | .date => "Date"
+
+/-- The leaf type the values are of. -/
+def LeavesV.leaf : LeavesV → Leaf
+  | .ints _ => .int
+  | .strings _ => .string
+  | .dates _ => .date
+
+/-- The values `explore` tries for one input kind's Int, String and Date fields, as the model lists them. -/
 structure ValuesV where
   input : DeclaredV
-  ints : List Int
-  strings : List Str
+  leaves : List LeavesV
+
+/-- The Ints the value set tries. -/
+def ValuesV.ints (vs : ValuesV) : List Int := vs.leaves.flatMap fun | .ints xs => xs | _ => []
+
+/-- The Strings the value set tries. -/
+def ValuesV.strings (vs : ValuesV) : List Str := vs.leaves.flatMap fun | .strings xs => xs | _ => []
+
+/-- The Dates the value set tries, as day numbers. -/
+def ValuesV.dates (vs : ValuesV) : List Int := vs.leaves.flatMap fun | .dates xs => xs | _ => []
+
+/-- Whether the value set tries some value of the leaf type. -/
+def ValuesV.gives (vs : ValuesV) : Leaf → Bool
+  | .int => !vs.ints.isEmpty
+  | .string => !vs.strings.isEmpty
+  | .date => !vs.dates.isEmpty
 
 /-- How far prove, explore and search look in one service, as its model writes it, in Gleam's Int: `service` is the
 service's name, and `creates` reads records of the type `records`, which check requires to be the service's. -/
@@ -302,6 +339,7 @@ def Dsl.val : Dsl → List Ty → Sem
       | .model, _ => ModelV
       | .scope, _ => ScopeV
       | .values, _ => ValuesV
+      | .leaves, _ => LeavesV
       | .create, [r] => CreateV r
       | .response, [r, e] => ResponseV r e
       | .scenario, [r, e, c] => ScenarioV r e c

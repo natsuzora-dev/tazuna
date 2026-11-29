@@ -92,15 +92,19 @@ def earliest {v : ServiceV} (hs : List (Hit v)) : Option (Hit v) :=
     | some b => if h.depth < b.depth || (h.depth == b.depth && h.order < b.order) then some h else some b
     | none => some h) none
 
-/-- The scope fields of a service's explore lines: the model, what the search covered, and what its inputs try. -/
-def exploreScope (name : String) (sc : ScopeV) (c : Coverage) : List (String × Json) :=
+/-- The scope fields of a service's explore lines: the model, what the search covered, what its inputs try, and the
+input kinds whose inputs with a field of some leaf type it never tries. -/
+def exploreScope (name : String) (v : ServiceV) (sc : ScopeV) (c : Coverage) : List (String × Json) :=
   [("model", Json.str name), ("depth", Lean.toJson c.depth), ("exhausted", Json.bool c.exhausted),
     ("capped", Json.bool c.capped), ("exploreDepth", Lean.toJson sc.exploreDepth),
     ("exploreStates", Lean.toJson sc.exploreStates), ("waits", Json.arr (sc.waits.map Lean.toJson).toArray),
     ("othersAtMost", Lean.toJson sc.items),
     ("values", Json.arr (sc.values.map fun vs => Json.mkObj [("input", Json.str (vs.input.kind ++ " " ++ vs.input.name)),
       ("ints", Json.arr (vs.ints.map Lean.toJson).toArray),
-      ("strings", Json.arr (vs.strings.map (Json.str ·.1)).toArray)]).toArray)]
+      ("strings", Json.arr (vs.strings.map (Json.str ·.1)).toArray),
+      ("dates", Json.arr (vs.dates.map (Json.str <| Trace.renderDate ·)).toArray)]).toArray),
+    ("untried", Json.arr ((untried sc v).map fun (k, ts) =>
+      Json.mkObj [("input", Json.str k), ("types", Json.arr (ts.map (Json.str ·.name)).toArray)]).toArray)]
 
 /-- What the explore stage gives the search stage: the targets it leaves to search, and the ones the deadline left. -/
 structure Explored where
@@ -167,7 +171,7 @@ def exploreStage (cm : CheckedModel) (name dir : String) (opts : Options) (deadl
       continue
     let some found := found? | return ← stop s!"service {v.name}: explore's search gave nothing"
     let cov := found.coverage
-    let scope := exploreScope name sc cov
+    let scope := exploreScope name v sc cov
     let common (t : Target) := [("service", Json.str v.name), ("target", t.json)]
     let chk := c.checked v sv.mem
     let assumes (as : List Assumption) := ("assumes", Json.arr (as.map (Json.str ·.text)).toArray)

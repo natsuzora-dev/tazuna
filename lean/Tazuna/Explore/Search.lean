@@ -40,8 +40,8 @@ def IdV.le : IdV → IdV → Bool
 /-- Sorted and distinct. -/
 def sortIds (xs : List IdV) : List IdV := (xs.mergeSort IdV.le).eraseDups
 
-/-- The scope's value set for the input kind `kind` named `name`; none where it gives none, which tries no Int and no
-String. -/
+/-- The scope's value set for the input kind `kind` named `name`; none where it gives none, which tries no Int, String
+or Date. -/
 def valuesOf (sc : ScopeV) (kind name : String) : Option ValuesV :=
   sc.values.find? fun vs => vs.input.kind == kind && vs.input.name == name
 
@@ -72,13 +72,53 @@ def Node.ids (n : Node v) : List IdV :=
   let held := n.shown ++ sortIds ((stateIds n.state).filter IdV.isNamed)
   held ++ [newId held]
 
--- A kind with no value set tries no Int and no String: the empty list is the meaning, as `tazuna.values` says.
+-- A kind with no value set tries no Int, String or Date: the empty list is the meaning, as `tazuna.values` says.
 set_option linter.tazuna.silentDefault false in
 /-- The leaves an input of the kind tries from the node. -/
 def domainOf (sc : ScopeV) (n : Node v) (kind name : String) : Domain :=
   let vs := valuesOf sc kind name
-  { ints := (vs.map (·.ints)).getD [], strs := (vs.map (·.strings)).getD [], ids := n.ids,
+  { ints := (vs.map (·.ints)).getD [], strs := (vs.map (·.strings)).getD [], dates := (vs.map (·.dates)).getD [],
+    ids := n.ids,
     instants := n.state.now :: sc.waits.map (n.state.now + ·), items := sc.items.toNat }
+
+mutual
+/-- The leaf types a value set gives that occur in the type, with repeats. -/
+def leafTys : Ty → List Leaf
+  | .int => [.int]
+  | .str => [.string]
+  | .point .day => [.date]
+  | .list t | .bag t => leafTys t
+  | .table k w => leafTys k ++ leafTys w
+  | .tuple ts => leafTyss ts
+  | .adt _ _ vs => leafTysss vs
+  | .point .ms | .id | .fn .. | .param _ | .dsl .. => []
+def leafTyss : List Ty → List Leaf
+  | [] => []
+  | t :: ts => leafTys t ++ leafTyss ts
+def leafTysss : List (List Ty) → List Leaf
+  | [] => []
+  | ts :: vs => leafTyss ts ++ leafTysss vs
+end
+
+/-- The leaf types among `tys` the values give none of, each once; with no value set, every one. -/
+def missingLeaves (vs : Option ValuesV) (tys : List Ty) : List Leaf :=
+  ((leafTyss tys).filter fun l => match vs with
+    | some vs => !vs.gives l
+    | none => true).eraseDups
+
+/-- Each input kind the scope tries no input of that holds a field of a leaf type its values give none of, with those
+types, as `kind name`: of the commands and queries an outside caller may send (caller and input), the external
+requests the service sends (the answer) and its subscriptions (the event). -/
+def untried (sc : ScopeV) (v : ServiceV) : List (String × List Leaf) :=
+  let kinds : List (String × String × List Ty) :=
+    (v.commands.filter (hasOutside ·.callers)).map (fun x => ("command", x.name, [v.caller, x.input])) ++
+    (v.queries.filter (hasOutside ·.callers)).map (fun q => ("query", q.name, [v.caller, q.input])) ++
+    dedupBy (fun a b => a.1 == b.1 && a.2.1 == b.2.1) ((shapes v).map fun sh =>
+      (if sh.rejection.isSome then "external command" else "external query", sh.name, [answerTy sh.output sh.rejection])) ++
+    v.subscribes.map fun sb => ("source", sb.name, [sb.event])
+  kinds.filterMap fun (kind, name, tys) => match missingLeaves (valuesOf sc kind name) tys with
+    | [] => none
+    | ms => some (kind ++ " " ++ name, ms)
 
 /-- Whether a request kind is a command's: it has a rejection type. -/
 def requestKind {e : Ty} (r : RequestV e) : String := if r.rejection.isSome then "external command" else "external query"

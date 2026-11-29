@@ -72,7 +72,8 @@ inductive Prim where
   | spec | service | command | query | machine | reaction
   | external | externalCommand | externalQuery | source
   | declareCommand | declareQuery | declareSource | declareExternalCommand | declareExternalQuery
-  | requestCommand | requestQuery | sendCommand | sendQuery | subscribe | model | scope | values | create | response
+  | requestCommand | requestQuery | sendCommand | sendQuery | subscribe | model | scope | values | ints | strings | dates
+  | create | response
   | scenario | stepCommand | stepQuery | stepWait | stepTimer | stepAnswerCommand | stepAnswerQuery | stepEvent | fromMachine | fromReaction | fresh | stepCommandThen
 deriving Repr, DecidableEq
 
@@ -309,7 +310,7 @@ def sig : Prim → PrimSig :=
       ret := .dsl .model [] }
   | .scope =>
     { name := "scope",
-      doc := "How far prove, explore and search look in `service`: records per table (`creates`); items per bag and per table no create bounds (`others_at_most`), which covers bags in records and values, tables in values, each machine's table of instances and the pending requests; and inputs per run that search unrolls (`steps`, at least 1). The rest is `explore`'s, which stops after `explore_depth` inputs or once it keeps `explore_states` states, and moves the clock by each of the durations `waits` and to each deadline a state holds and the millisecond after it, naming no timer or each timer due then, and tries the Ints and Strings of `values` for an input kind's Int and String fields. prove and search name each bag and table type a bound gave slots, a machine's table by the machine.",
+      doc := "How far prove, explore and search look in `service`: records per table (`creates`); items per bag and per table no create bounds (`others_at_most`), which covers bags in records and values, tables in values, each machine's table of instances and the pending requests; and inputs per run that search unrolls (`steps`, at least 1). The rest is `explore`'s, which stops after `explore_depth` inputs or once it keeps `explore_states` states, and moves the clock by each of the durations `waits` and to each deadline a state holds and the millisecond after it, naming no timer or each timer due then, and tries the values of `values` for an input kind's Int, String and Date fields. prove and search name each bag and table type a bound gave slots, a machine's table by the machine.",
       tvars := ["records"], dataArgs := true,
       params := [l "service" (.dsl .service []), l "creates" (.list (.dsl .create [a])), l "others_at_most" .int,
         l "steps" .int, l "explore_depth" .int, l "explore_states" .int, l "waits" (.list .int),
@@ -317,10 +318,13 @@ def sig : Prim → PrimSig :=
       ret := .dsl .scope [] }
   | .values =>
     { name := "values",
-      doc := "The Ints and Strings `explore` tries for every Int and String field of an input of the kind `of`: a command or query the service declares, a source it subscribes to, or an external command or query whose answers it receives. A kind with no value set tries none, so its inputs with such a field are never tried.",
+      doc := "The values `explore` tries for each Int, String and Date field of an input of the kind `of`, one list per leaf type in `try`: a command or query the service declares, a source it subscribes to, or an external command or query whose answers it receives. A Duration field takes the Ints as milliseconds. A kind tries no input that holds a field of a leaf type `try` gives no values of, and each explore line lists such kinds under `untried`.",
       tvars := ["records", "event", "caller"], dataArgs := true,
-      params := [l "of" (.dsl .declared [a, b, param 2]), l "ints" (.list .int), l "strings" (.list .str)],
+      params := [l "of" (.dsl .declared [a, b, param 2]), l "try" (.list (.dsl .leaves []))],
       ret := .dsl .values [] }
+  | .ints => ⟨"ints", "The Ints `values` tries.", [], [p "values" (.list .int)], .dsl .leaves [], [], false⟩
+  | .strings => ⟨"strings", "The Strings `values` tries.", [], [p "values" (.list .str)], .dsl .leaves [], [], false⟩
+  | .dates => ⟨"dates", "The Dates `values` tries.", [], [p "values" (.list (.point .day))], .dsl .leaves [], [], false⟩
   | .create =>
     { name := "create",
       doc := "At most this many records in the table that `table` reads, a table field of the records, at any time.",
@@ -406,7 +410,7 @@ def all : List Prim :=
    .service, .command, .query, .machine, .reaction,
    .external, .externalCommand, .externalQuery, .source, .declareCommand, .declareQuery, .declareSource,
    .declareExternalCommand, .declareExternalQuery, .requestCommand, .requestQuery,
-   .sendCommand, .sendQuery, .subscribe, .model, .scope, .values, .create, .response, .scenario, .stepCommand, .stepQuery, .stepWait, .stepTimer,
+   .sendCommand, .sendQuery, .subscribe, .model, .scope, .values, .ints, .strings, .dates, .create, .response, .scenario, .stepCommand, .stepQuery, .stepWait, .stepTimer,
    .stepAnswerCommand, .stepAnswerQuery, .stepEvent, .fromMachine, .fromReaction, .fresh, .stepCommandThen]
 
 theorem mem_all (p : Prim) : p ∈ all := by cases p <;> simp [all]

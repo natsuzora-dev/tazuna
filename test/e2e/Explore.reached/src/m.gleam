@@ -1,5 +1,6 @@
 import gleam/option.{None}
 import tazuna.{type Ctx}
+import tazuna/date.{type Date}
 import tazuna/duration
 
 pub type Records {
@@ -32,13 +33,30 @@ fn add() -> tazuna.Command(Records, Event, Caller, Int, tazuna.Never) {
   )
 }
 
+fn schedule() -> tazuna.Command(Records, Event, Caller, Date, tazuna.Never) {
+  tazuna.command(
+    name: "schedule",
+    callers: [tazuna.Outside(User)],
+    accepts: fn(d: Date) { [#("after the epoch", days(d) > 0)] },
+    decide: fn(c: Ctx(Records, Date, Caller)) { Ok([Added(days(c.input))]) },
+    ensures: fn(_c: Ctx(Records, Date, Caller), _r: Records) { [] },
+  )
+}
+
+fn days(d: Date) -> Int {
+  date.days_between(from: date.from_epoch_day(0), to: d)
+}
+
 fn counter() -> tazuna.Service {
   tazuna.service(
     name: "counter",
     init: Records(total: 0),
     apply: apply,
     subscribes: [],
-    declares: [tazuna.declare_command(add())],
+    declares: [
+      tazuna.declare_command(add()),
+      tazuna.declare_command(schedule()),
+    ],
     machines: [],
     reactions: [],
     invariants: fn(r: Records) { [#("below three", r.total < 3)] },
@@ -71,7 +89,10 @@ pub fn model() -> tazuna.Model {
       explore_states: 100,
       waits: [duration.milliseconds(5)],
       values: [
-        tazuna.values(of: tazuna.declare_command(add()), ints: [1], strings: []),
+        tazuna.values(of: tazuna.declare_command(add()), try: [tazuna.ints([1])]),
+        tazuna.values(of: tazuna.declare_command(schedule()), try: [
+          tazuna.dates([date.from_epoch_day(2)]),
+        ]),
       ],
     ),
   ])

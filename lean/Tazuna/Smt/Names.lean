@@ -5,8 +5,8 @@ import Tazuna.Semantics.Valid
 /-! Which names a stored value holds, as a term: every fresh id it holds was made before the counter `n`, and so was
 every counter it holds (`namesT`). A state on valid inputs holds no other names (`Step.StateSupp`), which the
 semantics says as "the value relates to itself under the renaming that keeps exactly the counters below `n`", so the
-term is exact against that relation (`names_iff`). The pair questions of T5 assume it of their symbolic state, as the
-step questions assume the wire-id invariant. -/
+term is exact against that relation (`names_iff`). The step and pair questions assume it of their symbolic state's
+records and instance tables (`namesStateT`), as the step questions assume the wire-id invariant. -/
 
 namespace Tazuna.Smt
 

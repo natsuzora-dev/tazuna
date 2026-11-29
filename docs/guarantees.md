@@ -62,7 +62,7 @@ The model gives each service a scope, and the Z3 solver gets a fixed number of s
 - Every collection type gets at least as many slots as the longest list literal in the spec that writes its items: a list type its own, `Bag(a)` that of `List(a)`, and `Table(k, v)` that of `List(#(k, v))`, as `bag.from_list` and `table.from_list` take them. So every value the spec writes fits, and the line names such a type's bound `longest literal`.
 - `steps` limits the inputs of a run that `search` unrolls.
 - `resource_limit` is Z3's deterministic resource limit per question, so one Z3 build gives the same answer on every machine.
-- `explore_depth`, `explore_states`, `waits` and `values` are `explore`'s: how deep it searches, how many states it keeps, the clock steps it tries besides the state's deadlines, and the Ints and Strings an input kind's fields take.
+- `explore_depth`, `explore_states`, `waits` and `values` are `explore`'s: how deep it searches, how many states it keeps, the clock steps it tries besides the state's deadlines, and the Ints, Strings and Dates an input kind's fields take.
 
 A service's `cascade`, the most internal steps one input may take, is part of what the spec means, so it stays in `service`: an input that needs more faults in every command.
 
@@ -114,7 +114,8 @@ The step's structure decides which targets a kind can break: every invariant and
 A question whose goal is false by its terms needs no solver; its line reads as an unsat answer does.
 
 A step line asks the solver for a state of the right shape where every invariant holds, and an input, whose step breaks the target.
-The right shape includes that every id the service made in the state is below its counter, so an id the step makes is new.
+The right shape includes that every id the service made in the state's records and machine instances is below its counter, so an id the step makes is new.
+It says nothing of the ids a pending request holds, so a counterexample may hold, in a pending request, an id no run has made yet: such a line reads `Prove.unproved` where every run is safe.
 `run_supp` proves every state a run reaches on inputs that satisfy `validInputs` has that shape, which is why step lines print it in `assumes`.
 The right shape also includes that each machine has an instance for exactly the keys its `instances` gives at the records.
 `run_keys` proves every state a run reaches has it with no assumption on the inputs, because check requires that `instances` gives no key at the initial records (`Illegal.initialInstances`).
@@ -237,8 +238,9 @@ From each state it tries every command, query, answer to a pending request and s
 A clock line moves time by each of `waits`, and to each deadline the state holds and the millisecond after it: each instance's timer, and the end of `within` for each trigger a response waits on.
 At each of these times explore tries a clock line that names no timer and one that names each timer due then.
 A timer comes due, and a response comes due, only as time reaches or passes its deadline, so these times tell apart every set of due timers and every response a clock line can break, as the regions of a timed automaton do (Alur and Dill, 1994); a deadline already past moves the clock to the state's time.
-The other clock lines are not tried, and no theorem yet shows that each of them steps as one of these does.
-An Int or String field takes the kind's `values`, and a kind with none never takes an input with such a field.
+The other clock lines are not tried.
+An Int, String or Date field takes the kind's `values` of its type, and a Duration field the kind's Ints as milliseconds.
+A kind whose `values` give none of a leaf type never takes an input that holds a field of that type, and every scoped explore line lists such kinds under `untried`, with the types.
 An id field takes an id the service made that an out line showed and the state still holds, an outside id the state holds, or one new outside id; a state holds an id in its records, its machines' instances and its pending requests' senders and values, not in the values a request's closures captured.
 An instant field takes the state's time or that time plus a wait, and a list, bag or table at most `others_at_most` items.
 A state is kept once per key: two states share a key when they are the same once the counters their ids came from and the wire ids of their pending requests are renamed and every instant is read relative to the state's time.
@@ -247,7 +249,7 @@ A step cannot tell such states apart, since no spec writes an instant or a count
 `key_link` proves that two states explore reaches with equal keys are related by such a renaming, and `link_move` that from related states each input explore tries has a related one it tries, whose transition shows the same classes, the same fault and the same broken responses and reaches related states.
 A faulted step ends its run.
 The search stops after `explore_depth` inputs or once it keeps `explore_states` states, never by wall time, so its lines are a function of the spec and the model.
-`Explore.covered` gives the states first reached at each depth, and every scoped line names the coverage: `depth`, every run of at most that many inputs, and `exhausted`, every state the inputs reach was seen, so runs of any length are covered.
+`Explore.covered` gives the states first reached at each depth, and every scoped line names the coverage: `depth`, every run of at most that many inputs, and `exhausted`, every state the inputs reach was seen, so runs of the scope's inputs of any length are covered.
 
 - `Explore.reached` and `Explore.violated` write the first run found, one of the fewest inputs, so `reach_trace` and `break_trace` hold of them. A response's trace is `response_trace`'s: its clock lines pass no waiting timer and its run violates the response as the semantics defines it.
 - `Explore.unreached` and `Explore.notViolated` speak of every run the line's coverage names. `explore_sound`: every transition of a run of the scope's inputs whose steps before it fault nowhere, from a state reached within `depth` inputs, or at any depth where `exhausted`, shows only classes and faults the search kept, so a target none of them breaks is broken by no such run.
@@ -356,6 +358,9 @@ Everything between them is proved or checked.
 - No theorem yet says that `Explore.pairUnseen` misses no run of its coverage that takes the pair. The search keeps the transitions that count for a pair, but `explore_sound` speaks only of classes, faults and responses.
 <!-- End of the generated kinds. -->
 - No theorem yet says that a pair question's counterexample is one Lean finds different under every renaming. Where Lean finds the two orders the same up to renaming, an effect of the counterexample holds an id made from one of the pair's counters, which no waiting effect holds, and the line reads `Undecided.limit`; anywhere else the engine reports a bug. A pair counterexample whose orders differ only in the functions they keep, or that sends more requests than Lean searches the renamings of, also reads `Undecided.limit`, and which of these a pair line reads can depend on the counterexample Z3 returns.
+- No theorem yet shows that the clock lines `explore` tries stand for the others. The regions argument covers the due timers of one clock line; a later time can depend on the time a clock line picked, through `now` plus a wait or a timer set from `now`. So `explore`'s lines speak only of runs whose clock lines go to the times it tries.
+- No theorem yet shows that one new outside id per input stands for every id the state does not hold. An input with two id fields never carries two different such ids, so `explore` tries no input that names two outside ids no step has seen.
+- `explore` tries no id that only the values a pending request's closures captured hold. If a record drops the last copy of an id a request's `on_answer` kept, no later input names that id, though an outside caller could.
 - The `bounds` list in `scope` over-states lists. Every list type of the layout appears with its longest literal, though a list that only literals build cannot grow.
 - `Undecided.timeout` depends on the machine. Z3 ran past a 10-minute wall clock before its resource limit stopped it, though the limit takes about 6 seconds on a laptop. Every other answer, `Undecided.unknown` included, comes from Z3's fixed resource limit and seeds, so one Z3 build gives it on every machine.
 - Ids that cannot be guessed, authentication, and anything else outside the spec's values are the implementation's concern.

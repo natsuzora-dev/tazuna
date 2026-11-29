@@ -578,35 +578,27 @@ pub fn scope() -> tazuna.Scope {
       // One string serves as SKU, customer, email and address, and "" as the
       // missing email and the unnamed customer. A cancellation's reason is given
       // or "".
-      tazuna.values(
-        of: tazuna.declare_command(place_order()),
-        ints: [0, 1],
-        strings: ["", "MUG-01"],
-      ),
-      tazuna.values(of: tazuna.declare_query(open_orders()), ints: [], strings: [
-        "",
-        "MUG-01",
+      tazuna.values(of: tazuna.declare_command(place_order()), try: [
+        tazuna.ints([0, 1]),
+        tazuna.strings(["", "MUG-01"]),
       ]),
-      tazuna.values(
-        of: tazuna.declare_command(cancel_for()),
-        ints: [],
-        strings: ["", "cancelled by customer"],
-      ),
-      tazuna.values(
-        of: tazuna.declare_source(shared.price_changes()),
-        ints: [0, 1],
-        strings: ["MUG-01"],
-      ),
-      tazuna.values(
-        of: tazuna.declare_source(shared.reservations()),
-        ints: [],
-        strings: ["MUG-01"],
-      ),
-      tazuna.values(
-        of: tazuna.declare_source(shared.payment_outcomes()),
-        ints: [1],
-        strings: ["declined"],
-      ),
+      tazuna.values(of: tazuna.declare_query(open_orders()), try: [
+        tazuna.strings(["", "MUG-01"]),
+      ]),
+      tazuna.values(of: tazuna.declare_command(cancel_for()), try: [
+        tazuna.strings(["", "cancelled by customer"]),
+      ]),
+      tazuna.values(of: tazuna.declare_source(shared.price_changes()), try: [
+        tazuna.ints([0, 1]),
+        tazuna.strings(["MUG-01"]),
+      ]),
+      tazuna.values(of: tazuna.declare_source(shared.reservations()), try: [
+        tazuna.strings(["MUG-01"]),
+      ]),
+      tazuna.values(of: tazuna.declare_source(shared.payment_outcomes()), try: [
+        tazuna.ints([1]),
+        tazuna.strings(["declined"]),
+      ]),
     ],
   )
 }

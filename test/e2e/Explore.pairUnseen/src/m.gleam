@@ -71,7 +71,7 @@ pub fn model() -> tazuna.Model {
       explore_states: 100,
       waits: [duration.milliseconds(5)],
       values: [
-        tazuna.values(of: tazuna.declare_command(add()), ints: [1], strings: []),
+        tazuna.values(of: tazuna.declare_command(add()), try: [tazuna.ints([1])]),
       ],
     ),
   ])

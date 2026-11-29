@@ -8,6 +8,7 @@
 
 import gleam/option.{type Option}
 import tazuna/bag.{type Bag}
+import tazuna/date.{type Date}
 import tazuna/duration.{type Duration}
 import tazuna/instant.{type Instant}
 import tazuna/internal/launch
@@ -67,8 +68,11 @@ pub type Model
 /// How far prove, explore and search look in one service: slots, run length, explore caps, values.
 pub type Scope
 
-/// The Ints and Strings `explore` tries for one input kind.
+/// The values `explore` tries for one input kind's fields, by leaf type.
 pub type Values
+
+/// The values of one leaf type that `explore` tries: Ints, Strings or Dates.
+pub type Leaves
 
 /// At most how many records one table of the records holds at any time.
 pub type Create(records)
@@ -340,7 +344,7 @@ pub fn model(
   panic as "tazuna's built-ins run only in the engine"
 }
 
-/// How far prove, explore and search look in `service`: records per table (`creates`); items per bag and per table no create bounds (`others_at_most`), which covers bags in records and values, tables in values, each machine's table of instances and the pending requests; and inputs per run that search unrolls (`steps`, at least 1). The rest is `explore`'s, which stops after `explore_depth` inputs or once it keeps `explore_states` states, and moves the clock by each of the durations `waits` and to each deadline a state holds and the millisecond after it, naming no timer or each timer due then, and tries the Ints and Strings of `values` for an input kind's Int and String fields. prove and search name each bag and table type a bound gave slots, a machine's table by the machine.
+/// How far prove, explore and search look in `service`: records per table (`creates`); items per bag and per table no create bounds (`others_at_most`), which covers bags in records and values, tables in values, each machine's table of instances and the pending requests; and inputs per run that search unrolls (`steps`, at least 1). The rest is `explore`'s, which stops after `explore_depth` inputs or once it keeps `explore_states` states, and moves the clock by each of the durations `waits` and to each deadline a state holds and the millisecond after it, naming no timer or each timer due then, and tries the values of `values` for an input kind's Int, String and Date fields. prove and search name each bag and table type a bound gave slots, a machine's table by the machine.
 pub fn scope(
   service _service: Service,
   creates _creates: List(Create(records)),
@@ -354,12 +358,26 @@ pub fn scope(
   panic as "tazuna's built-ins run only in the engine"
 }
 
-/// The Ints and Strings `explore` tries for every Int and String field of an input of the kind `of`: a command or query the service declares, a source it subscribes to, or an external command or query whose answers it receives. A kind with no value set tries none, so its inputs with such a field are never tried.
+/// The values `explore` tries for each Int, String and Date field of an input of the kind `of`, one list per leaf type in `try`: a command or query the service declares, a source it subscribes to, or an external command or query whose answers it receives. A Duration field takes the Ints as milliseconds. A kind tries no input that holds a field of a leaf type `try` gives no values of, and each explore line lists such kinds under `untried`.
 pub fn values(
   of _of: Declared(records, event, caller),
-  ints _ints: List(Int),
-  strings _strings: List(String),
+  try _try: List(Leaves),
 ) -> Values {
+  panic as "tazuna's built-ins run only in the engine"
+}
+
+/// The Ints `values` tries.
+pub fn ints(_values: List(Int)) -> Leaves {
+  panic as "tazuna's built-ins run only in the engine"
+}
+
+/// The Strings `values` tries.
+pub fn strings(_values: List(String)) -> Leaves {
+  panic as "tazuna's built-ins run only in the engine"
+}
+
+/// The Dates `values` tries.
+pub fn dates(_values: List(Date)) -> Leaves {
   panic as "tazuna's built-ins run only in the engine"
 }
 

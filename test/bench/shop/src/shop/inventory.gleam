@@ -431,29 +431,24 @@ pub fn scope() -> tazuna.Scope {
       // A restock is 1 to 1000 units of a given SKU and stock is low below 5;
       // stock is never negative, so an order's lines, and a reservation's, try
       // -1, 0 and 1 units.
-      tazuna.values(
-        of: tazuna.declare_command(restock()),
-        ints: [0, 1, 4, 5, 1000, 1001],
-        strings: ["", "MUG-01"],
-      ),
-      tazuna.values(
-        of: tazuna.declare_command(reserve()),
-        ints: [-1, 0, 1],
-        strings: ["MUG-01"],
-      ),
-      tazuna.values(of: tazuna.declare_query(stock_level()), ints: [], strings: [
-        "MUG-01",
+      tazuna.values(of: tazuna.declare_command(restock()), try: [
+        tazuna.ints([0, 1, 4, 5, 1000, 1001]),
+        tazuna.strings(["", "MUG-01"]),
       ]),
-      tazuna.values(
-        of: tazuna.declare_source(shared.order_placed()),
-        ints: [-1, 0, 1],
-        strings: ["MUG-01"],
-      ),
-      tazuna.values(
-        of: tazuna.declare_source(shared.order_cancelled()),
-        ints: [],
-        strings: ["cancelled by customer"],
-      ),
+      tazuna.values(of: tazuna.declare_command(reserve()), try: [
+        tazuna.ints([-1, 0, 1]),
+        tazuna.strings(["MUG-01"]),
+      ]),
+      tazuna.values(of: tazuna.declare_query(stock_level()), try: [
+        tazuna.strings(["MUG-01"]),
+      ]),
+      tazuna.values(of: tazuna.declare_source(shared.order_placed()), try: [
+        tazuna.ints([-1, 0, 1]),
+        tazuna.strings(["MUG-01"]),
+      ]),
+      tazuna.values(of: tazuna.declare_source(shared.order_cancelled()), try: [
+        tazuna.strings(["cancelled by customer"]),
+      ]),
     ],
   )
 }

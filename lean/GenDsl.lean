@@ -18,6 +18,7 @@ def dslModules : List DslModule :=
       "The tazuna DSL: a spec's services, the externals they talk to, and their scenarios.",
       "import gleam/option.{type Option}\n" ++
       "import tazuna/bag.{type Bag}\n" ++
+      "import tazuna/date.{type Date}\n" ++
       "import tazuna/duration.{type Duration}\n" ++
       "import tazuna/instant.{type Instant}\n" ++
       "import tazuna/internal/launch\n" ++

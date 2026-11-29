@@ -218,20 +218,17 @@ pub fn scope() -> tazuna.Scope {
     explore_states: 10_000,
     waits: [],
     values: [
-      tazuna.values(
-        of: tazuna.declare_command(restock()),
-        ints: [0, 1],
-        strings: ["", "MUG"],
-      ),
-      tazuna.values(of: tazuna.declare_query(stock_level()), ints: [], strings: [
-        "",
-        "MUG",
+      tazuna.values(of: tazuna.declare_command(restock()), try: [
+        tazuna.ints([0, 1]),
+        tazuna.strings(["", "MUG"]),
       ]),
-      tazuna.values(
-        of: tazuna.declare_source(shared.order_events()),
-        ints: [0, 1],
-        strings: ["", "MUG"],
-      ),
+      tazuna.values(of: tazuna.declare_query(stock_level()), try: [
+        tazuna.strings(["", "MUG"]),
+      ]),
+      tazuna.values(of: tazuna.declare_source(shared.order_events()), try: [
+        tazuna.ints([0, 1]),
+        tazuna.strings(["", "MUG"]),
+      ]),
     ],
   )
 }

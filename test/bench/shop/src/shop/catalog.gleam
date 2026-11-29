@@ -467,34 +467,27 @@ pub fn scope() -> tazuna.Scope {
       // Prices are positive and a sale takes 1 to 90 percent off: the values on
       // both sides of each. "" is a SKU too short and a missing name, and two
       // SKUs let two sales end together.
-      tazuna.values(
-        of: tazuna.declare_command(add_product()),
-        ints: [0, 1],
-        strings: ["", "MUG-01", "TEA-02"],
-      ),
-      tazuna.values(
-        of: tazuna.declare_command(change_price()),
-        ints: [0, 1],
-        strings: ["MUG-01", "TEA-02"],
-      ),
-      tazuna.values(
-        of: tazuna.declare_command(retire_product()),
-        ints: [],
-        strings: ["MUG-01", "TEA-02"],
-      ),
-      tazuna.values(
-        of: tazuna.declare_command(start_sale()),
-        ints: [0, 1, 90, 91],
-        strings: ["MUG-01", "TEA-02"],
-      ),
-      tazuna.values(of: tazuna.declare_query(price_of()), ints: [], strings: [
-        "MUG-01",
-        "TEA-02",
+      tazuna.values(of: tazuna.declare_command(add_product()), try: [
+        tazuna.ints([0, 1]),
+        tazuna.strings(["", "MUG-01", "TEA-02"]),
+      ]),
+      tazuna.values(of: tazuna.declare_command(change_price()), try: [
+        tazuna.ints([0, 1]),
+        tazuna.strings(["MUG-01", "TEA-02"]),
+      ]),
+      tazuna.values(of: tazuna.declare_command(retire_product()), try: [
+        tazuna.strings(["MUG-01", "TEA-02"]),
+      ]),
+      tazuna.values(of: tazuna.declare_command(start_sale()), try: [
+        tazuna.ints([0, 1, 90, 91]),
+        tazuna.strings(["MUG-01", "TEA-02"]),
+      ]),
+      tazuna.values(of: tazuna.declare_query(price_of()), try: [
+        tazuna.strings(["MUG-01", "TEA-02"]),
       ]),
       // The sale clock alone ends a sale; from outside the call is refused.
-      tazuna.values(of: tazuna.declare_command(end_sale()), ints: [], strings: [
-        "MUG-01",
-        "TEA-02",
+      tazuna.values(of: tazuna.declare_command(end_sale()), try: [
+        tazuna.strings(["MUG-01", "TEA-02"]),
       ]),
     ],
   )

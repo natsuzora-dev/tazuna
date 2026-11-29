@@ -220,7 +220,7 @@ pub fn model() -> tazuna.Model {
       explore_states: 100,
       waits: [duration.milliseconds(5)],
       values: [
-        tazuna.values(of: tazuna.declare_command(add()), ints: [1], strings: []),
+        tazuna.values(of: tazuna.declare_command(add()), try: [tazuna.ints([1])]),
       ],
     ),
     tazuna.scope(
@@ -235,12 +235,10 @@ pub fn model() -> tazuna.Model {
       explore_states: 1000,
       waits: [duration.milliseconds(60)],
       values: [
-        tazuna.values(
-          of: tazuna.declare_command(open()),
-          ints: [1],
-          strings: [],
-        ),
-        tazuna.values(of: tazuna.declare_command(arm()), ints: [1], strings: []),
+        tazuna.values(of: tazuna.declare_command(open()), try: [
+          tazuna.ints([1]),
+        ]),
+        tazuna.values(of: tazuna.declare_command(arm()), try: [tazuna.ints([1])]),
       ],
     ),
   ])

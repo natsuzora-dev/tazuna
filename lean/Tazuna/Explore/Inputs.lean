@@ -2,12 +2,12 @@ import Tazuna.Semantics.Valid
 import Tazuna.Smt.NameCode
 
 /-! The inputs `explore` tries from a state, TLC's next-state relation over the constants a model gives: per input
-kind, every value its type allows over the leaves the model and the state give (`Domain`). An Int or String field
-takes the kind's value set (`tazuna.values`), an id one the service made that an out line showed and the state still
-holds, an outside id the state holds, or one new outside id, an instant the state's time or that time plus a wait,
-and a list, bag or table at most `others_at_most` items. A Date and a fresh-id source take none: a model gives
-no dates, and a source never crosses the wire. Every choice is a list in a
-fixed order, so the inputs and their order are a function of the state. -/
+kind, every value its type allows over the leaves the model and the state give (`Domain`). An Int, String or Date
+field takes the kind's values of its leaf type (`tazuna.values`), an id one the service made that an out line showed
+and the state still holds, an outside id the state holds, or one new outside id, an instant the state's time or that
+time plus a wait, and a list, bag or table at most `others_at_most` items. A fresh-id source takes none: it never
+crosses the wire. Every choice is a list in a fixed order, so the inputs and their order are a function of the
+state. -/
 
 namespace Tazuna.Explore
 
@@ -17,6 +17,7 @@ open Tazuna.Ir Tazuna.Ir.Step
 structure Domain where
   ints : List Int
   strs : List Str
+  dates : List Int
   ids : List IdV
   instants : List Int
   items : Nat
@@ -45,7 +46,7 @@ def cands (d : Domain) : (t : Ty) → List t.den0
   | .int => d.ints
   | .str => d.strs
   | .point .ms => d.instants
-  | .point .day => []
+  | .point .day => d.dates
   | .id => d.ids
   | .list t => seqs (cands d t) d.items
   | .bag t => picks false (cands d t) d.items

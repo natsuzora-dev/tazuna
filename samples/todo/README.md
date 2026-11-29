@@ -96,7 +96,7 @@ A clock line that fires a timer names one reminder that is due, so reminders due
 The search stops at `explore_depth`, six inputs:
 
 ```json
-{"kind":"Explore.covered","scope":{"capped":false,"depth":6,"exhausted":false,"exploreDepth":6,"exploreStates":10000,"model":"model","othersAtMost":2,"values":[{"input":"command add","ints":[],"strings":["","Buy milk"]}],"waits":[3600000]},"service":"todo","states":[1,1,5,21,72,261,927],"transitions":6252}
+{"kind":"Explore.covered","scope":{"capped":false,"depth":6,"exhausted":false,"exploreDepth":6,"exploreStates":10000,"model":"model","othersAtMost":2,"untried":[],"values":[{"dates":[],"input":"command add","ints":[],"strings":["","Buy milk"]}],"waits":[3600000]},"service":"todo","states":[1,1,5,21,72,261,927],"transitions":6252}
 ```
 
 `explore` reaches every class of output, such as `add accepted` or `request mailer.send`, and writes one trace for each to `inputs/todo/`:

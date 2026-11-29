@@ -558,8 +558,10 @@ def ModelV.illegal (T : List TypeDecl) (spec : SpecV) (m : ModelV) : List (Illeg
         (sc.waits.filter (· < 1)).map fun w => (Illegal.model, s!"{v.name}: the wait {w} is below 1")
       let values := (sc.values.filter fun vs => !v.inputKind vs.input).map (fun vs =>
           (Illegal.model, s!"{v.name}: the values of the {vs.input.kind} {vs.input.name} are of no input kind of the service")) ++
-        (duplicates (sc.values.map fun vs => vs.input.kind ++ " " ++ vs.input.name)).map fun n =>
-          (Illegal.model, s!"{v.name}: more than one value set is of the {n}")
+        (duplicates (sc.values.map fun vs => vs.input.kind ++ " " ++ vs.input.name)).map (fun n =>
+          (Illegal.model, s!"{v.name}: more than one value set is of the {n}")) ++
+        sc.values.flatMap fun vs => (duplicates (vs.leaves.map (·.leaf.name))).map fun t =>
+          (Illegal.model, s!"{v.name}: the values of the {vs.input.kind} {vs.input.name} try {t}s more than once")
       let b := sc.boundsOf v
       let probes := tableProbes T v.records
       let reads := b.creates.map (·.reads probes)

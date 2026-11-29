@@ -330,9 +330,8 @@ pub fn model() -> tazuna.Model {
       explore_states: 10_000,
       waits: [duration.hours(1)],
       values: [
-        tazuna.values(of: tazuna.declare_command(add()), ints: [], strings: [
-          "",
-          "Buy milk",
+        tazuna.values(of: tazuna.declare_command(add()), try: [
+          tazuna.strings(["", "Buy milk"]),
         ]),
       ],
     ),

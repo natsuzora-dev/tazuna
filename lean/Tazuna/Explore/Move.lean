@@ -274,6 +274,7 @@ variable {v : ServiceV} {R : PBij} {d d' : Domain}
 structure DomRel (R : PBij) (d d' : Domain) : Prop where
   ints : d.ints = d'.ints
   strs : d.strs = d'.strs
+  dates : d.dates = d'.dates
   ids : Forall2 (IdV.Rel R) d.ids d'.ids
   instants : Forall2 (R.point .ms) d.instants d'.instants
   items : d.items = d'.items
@@ -284,7 +285,7 @@ theorem cands_rel (hd : DomRel R d d') : (t : Ty) → t.comparable = true →
   | .int, _ => by simp only [cands, hd.ints]; exact forall2_refl_of _ fun _ _ => rfl
   | .str, _ => by simp only [cands, hd.strs]; exact forall2_refl_of _ fun _ _ => rfl
   | .point .ms, _ => hd.instants
-  | .point .day, _ => trivial
+  | .point .day, _ => by simp only [cands, hd.dates]; exact forall2_refl_of _ fun _ _ => rfl
   | .id, _ => hd.ids
   | .list t, hc => by simp only [cands, hd.items]; exact seqs_rel (cands_rel hd t hc) _
   | .bag t, hc => by
@@ -378,7 +379,7 @@ theorem point_add {P : PBij} {a b : Int} (h : P.point .ms a b) (w : Int) : P.poi
 
 theorem domainOf_rel (hmo : R.ctr.Mono) {a b : Node v} (h : NodeRen R a b) (sc : ScopeV) (kind name : String) :
     DomRel R.ctr (domainOf sc a kind name) (domainOf sc b kind name) :=
-  ⟨rfl, rfl, ids_rel hmo h, ⟨h.state.2.2.2.1, forall2_map2 (fun w w' (e : w = w') => by
+  ⟨rfl, rfl, rfl, ids_rel hmo h, ⟨h.state.2.2.2.1, forall2_map2 (fun w w' (e : w = w') => by
     subst e; exact point_add h.state.2.2.2.1 w) (forall2_refl_of sc.waits fun _ _ => rfl)⟩, rfl⟩
 
 theorem timers_rel {records records' : v.records.den0} (hrec : Ty.rel0 R.ctr v.records records records') :
