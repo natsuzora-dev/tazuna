@@ -23,7 +23,8 @@ def SymInput.isOf {shs : List (PendingShape v.event)} {n : Nat} (x : Input v) : 
   | .answer k _ _ _ => match x with | .answer _ ⟨t, _⟩ => (Ty.same (answerTy shs[k].output shs[k].rejection) t).isSome | _ => false
   | .unmatched .. => false
   | .event i _ => match x with | .event i' _ => i == i' | _ => false
-  | .clock _ => match x with | .clock _ => true | _ => false
+  | .clock _ none => match x with | .clock _ none => true | _ => false
+  | .clock _ (some (j, _)) => match x with | .clock _ (some t) => j == t.machine | _ => false
 
 variable (L : Layout)
 
@@ -195,16 +196,18 @@ theorem isOf_of_picks {ans : Bool} {p : Nat × (Nat → SymInput v (shapes v) se
     (hpk : Holds M (selectsT (.var b) (p.2 c, t))) : (p.2 c).isOf x = true := by
   obtain ⟨hsel, hcase⟩ := (holds_andT _ _).1 hpk
   have he := pick_of_eq hsel hb
-  simp only [unrollKinds, List.mem_append, List.mem_map, List.mem_cons, List.not_mem_nil, or_false] at hp
-  rcases hp with (((⟨i, -, rfl⟩ | ⟨i, -, rfl⟩) | hp) | ⟨i, -, rfl⟩) | rfl
+  simp only [unrollKinds, List.mem_append, List.mem_map, List.mem_cons] at hp
+  rcases hp with (((⟨i, -, rfl⟩ | ⟨i, -, rfl⟩) | hp) | ⟨i, -, rfl⟩) | hp
   · have := i.2
     cases x with
     | command i' => simp only [Input.pick, SymInput.pick, Input.kind, SymInput.kind, PickKind.pick] at he; simp [SymInput.isOf, Fin.ext_iff, he]
+    | clock _ tm => cases tm <;> (simp only [Input.pick, SymInput.pick, Input.kind, SymInput.kind, PickKind.pick] at he; omega)
     | _ => simp only [Input.pick, SymInput.pick, Input.kind, SymInput.kind, PickKind.pick] at he; omega
   · have := i.2
     cases x with
     | query i' => simp only [Input.pick, SymInput.pick, Input.kind, SymInput.kind, PickKind.pick] at he; simp [SymInput.isOf, Fin.ext_iff]; omega
     | command i' => have := i'.2; simp only [Input.pick, SymInput.pick, Input.kind, SymInput.kind, PickKind.pick] at he; omega
+    | clock _ tm => cases tm <;> (simp only [Input.pick, SymInput.pick, Input.kind, SymInput.kind, PickKind.pick] at he; omega)
     | _ => simp only [Input.pick, SymInput.pick, Input.kind, SymInput.kind, PickKind.pick] at he; omega
   · split at hp
     · simp only [List.mem_flatMap, List.mem_map] at hp
@@ -227,20 +230,33 @@ theorem isOf_of_picks {ans : Bool} {p : Nat × (Nat → SymInput v (shapes v) se
       | command i' => have := i'.2; simp only [Input.pick, SymInput.pick, Input.kind, SymInput.kind, PickKind.pick] at he; omega
       | query i' => have := i'.2; simp only [Input.pick, SymInput.pick, Input.kind, SymInput.kind, PickKind.pick] at he; omega
       | event i' => simp only [Input.pick, SymInput.pick, Input.kind, SymInput.kind, PickKind.pick] at he; omega
-      | clock => simp only [Input.pick, SymInput.pick, Input.kind, SymInput.kind, PickKind.pick] at he; omega
+      | clock _ tm => cases tm <;> (simp only [Input.pick, SymInput.pick, Input.kind, SymInput.kind, PickKind.pick] at he; omega)
     · cases hp
   · have := i.2
     cases x with
     | event i' => simp only [Input.pick, SymInput.pick, Input.kind, SymInput.kind, PickKind.pick] at he; simp [SymInput.isOf, Fin.ext_iff]; omega
     | command i' => have := i'.2; simp only [Input.pick, SymInput.pick, Input.kind, SymInput.kind, PickKind.pick] at he; omega
     | query i' => have := i'.2; simp only [Input.pick, SymInput.pick, Input.kind, SymInput.kind, PickKind.pick] at he; omega
+    | clock _ tm => cases tm <;> (simp only [Input.pick, SymInput.pick, Input.kind, SymInput.kind, PickKind.pick] at he; omega)
     | _ => simp only [Input.pick, SymInput.pick, Input.kind, SymInput.kind, PickKind.pick] at he; omega
-  · cases x with
-    | clock => rfl
-    | command i' => have := i'.2; simp only [Input.pick, SymInput.pick, Input.kind, SymInput.kind, PickKind.pick] at he; omega
-    | query i' => have := i'.2; simp only [Input.pick, SymInput.pick, Input.kind, SymInput.kind, PickKind.pick] at he; omega
-    | event i' => have := i'.2; simp only [Input.pick, SymInput.pick, Input.kind, SymInput.kind, PickKind.pick] at he; omega
-    | _ => simp only [Input.pick, SymInput.pick, Input.kind, SymInput.kind, PickKind.pick] at he; omega
+  · rcases hp with rfl | ⟨j, -, rfl⟩
+    · cases x with
+      | clock _ tm => cases tm with
+        | none => rfl
+        | some t => simp only [Input.pick, SymInput.pick, Input.kind, SymInput.kind, PickKind.pick] at he; omega
+      | command i' => have := i'.2; simp only [Input.pick, SymInput.pick, Input.kind, SymInput.kind, PickKind.pick] at he; omega
+      | query i' => have := i'.2; simp only [Input.pick, SymInput.pick, Input.kind, SymInput.kind, PickKind.pick] at he; omega
+      | event i' => have := i'.2; simp only [Input.pick, SymInput.pick, Input.kind, SymInput.kind, PickKind.pick] at he; omega
+      | _ => simp only [Input.pick, SymInput.pick, Input.kind, SymInput.kind, PickKind.pick] at he; omega
+    · have := j.2
+      cases x with
+      | clock _ tm => cases tm with
+        | none => simp only [Input.pick, SymInput.pick, Input.kind, SymInput.kind, PickKind.pick] at he; omega
+        | some t => simp only [Input.pick, SymInput.pick, Input.kind, SymInput.kind, PickKind.pick] at he; simp [SymInput.isOf, Fin.ext_iff]; omega
+      | command i' => have := i'.2; simp only [Input.pick, SymInput.pick, Input.kind, SymInput.kind, PickKind.pick] at he; omega
+      | query i' => have := i'.2; simp only [Input.pick, SymInput.pick, Input.kind, SymInput.kind, PickKind.pick] at he; omega
+      | event i' => have := i'.2; simp only [Input.pick, SymInput.pick, Input.kind, SymInput.kind, PickKind.pick] at he; omega
+      | _ => simp only [Input.pick, SymInput.pick, Input.kind, SymInput.kind, PickKind.pick] at he; omega
 
 end
 
@@ -254,8 +270,8 @@ theorem decode_of_isOf {n : Nat} {ans : Bool} {p : Nat × (Nat → SymInput v (s
     (hvars : ∀ q (h : q < (kindVals L hc x (p.2 c)).length), M.vars (c + q) = (kindVals L hc x (p.2 c))[q])
     (hi : (p.2 c).isOf x = true) : (p.2 c).decode M L hc = some x := by
   rw [kindVals_of hc hi hv] at hvars
-  simp only [unrollKinds, List.mem_append, List.mem_map, List.mem_cons, List.not_mem_nil, or_false] at hp
-  rcases hp with (((⟨i, -, rfl⟩ | ⟨i, -, rfl⟩) | hp) | ⟨i, -, rfl⟩) | rfl
+  simp only [unrollKinds, List.mem_append, List.mem_map, List.mem_cons] at hp
+  rcases hp with (((⟨i, -, rfl⟩ | ⟨i, -, rfl⟩) | hp) | ⟨i, -, rfl⟩) | hp
   · cases x with
     | command i' caller input =>
       simp only [SymInput.isOf, beq_iff_eq] at hi
@@ -311,13 +327,32 @@ theorem decode_of_isOf {n : Nat} {ans : Bool} {p : Nat × (Nat → SymInput v (s
       simp [SymInput.decode, Term.denote, h0]
       exact ⟨_, decode_embed _ _ _ hw, Ty.down_up _ _ _⟩
     | _ => simp [SymInput.isOf] at hi
-  · cases x with
-    | clock time =>
-      cases hv
-      have h0 := hvars 0 (by simp)
-      simp only [List.getElem_cons_zero, Nat.add_zero] at h0
-      simp [SymInput.decode, Term.denote, h0, intOf]
-    | _ => simp [SymInput.isOf] at hi
+  · rcases hp with rfl | ⟨j, -, rfl⟩
+    · cases x with
+      | clock time tm =>
+        cases tm with
+        | none =>
+          cases hv
+          have h0 := hvars 0 (by simp)
+          simp only [List.getElem_cons_zero, Nat.add_zero] at h0
+          simp [SymInput.decode, Term.denote, h0, intOf]
+        | some t => simp [SymInput.isOf] at hi
+      | _ => simp [SymInput.isOf] at hi
+    · cases x with
+      | clock time tm =>
+        cases tm with
+        | none => simp [SymInput.isOf] at hi
+        | some t =>
+          simp only [SymInput.isOf, beq_iff_eq] at hi
+          subst hi
+          simp only [unrollVals, inputVals] at hv
+          obtain ⟨w, hw, rfl⟩ := map_some.1 hv
+          have h0 := hvars 0 (by simp)
+          have h1 := hvars 1 (by simp)
+          simp only [List.getElem_cons_zero, List.getElem_cons_succ, Nat.add_zero] at h0 h1
+          simp [SymInput.decode, Term.denote, h0, h1, intOf]
+          exact ⟨_, decode_embed _ _ _ hw, by erw [Ty.down_up]⟩
+      | _ => simp [SymInput.isOf] at hi
 
 end
 
@@ -349,8 +384,8 @@ theorem kindVals_sorted {n : Nat} {ans : Bool} {p : Nat × (Nat → SymInput v (
   unfold kindVals
   split
   · rename_i vs hi hv
-    simp only [unrollKinds, List.mem_append, List.mem_map, List.mem_cons, List.not_mem_nil, or_false] at hp
-    rcases hp with (((⟨i, -, rfl⟩ | ⟨i, -, rfl⟩) | hp) | ⟨i, -, rfl⟩) | rfl
+    simp only [unrollKinds, List.mem_append, List.mem_map, List.mem_cons] at hp
+    rcases hp with (((⟨i, -, rfl⟩ | ⟨i, -, rfl⟩) | hp) | ⟨i, -, rfl⟩) | hp
     · cases x with
       | command i' caller input =>
         simp only [SymInput.isOf, beq_iff_eq] at hi
@@ -390,9 +425,24 @@ theorem kindVals_sorted {n : Nat} {ans : Bool} {p : Nat × (Nat → SymInput v (
         obtain ⟨w, hw, rfl⟩ := map_some.1 hv
         exact ⟨fun _ => ⟨sorted_of_embed hw, embedV_srtVal hw⟩, trivial⟩
       | _ => simp [SymInput.isOf] at hi
-    · cases x with
-      | clock time => cases hv; exact ⟨fun _ => ⟨⟨_, rfl⟩, srtVal_int ⟨_, rfl⟩⟩, trivial⟩
-      | _ => simp [SymInput.isOf] at hi
+    · rcases hp with rfl | ⟨j, -, rfl⟩
+      · cases x with
+        | clock time tm =>
+          cases tm with
+          | none => cases hv; exact ⟨fun _ => ⟨⟨_, rfl⟩, srtVal_int ⟨_, rfl⟩⟩, trivial⟩
+          | some t => simp [SymInput.isOf] at hi
+        | _ => simp [SymInput.isOf] at hi
+      · cases x with
+        | clock time tm =>
+          cases tm with
+          | none => simp [SymInput.isOf] at hi
+          | some t =>
+            simp only [SymInput.isOf, beq_iff_eq] at hi
+            subst hi
+            simp only [unrollVals, inputVals] at hv
+            obtain ⟨w, hw, rfl⟩ := map_some.1 hv
+            exact ⟨fun _ => ⟨⟨_, rfl⟩, srtVal_int ⟨_, rfl⟩⟩, fun _ => ⟨sorted_of_embed hw, embedV_srtVal hw⟩, trivial⟩
+        | _ => simp [SymInput.isOf] at hi
   · exact hdflt _
 
 end
@@ -415,8 +465,8 @@ theorem valid_of_isOf (hL : SortedLayout L) {n : Nat} {ans : Bool} {p : Nat × (
     (hval : x.Valid s) {fresh : Term} (hn : fresh.denote M = .int (s.fresh : Int)) {valid : Term}
     (hvt : (p.2 c).validT L fresh = .ok valid) : Holds M valid := by
   rw [kindVals_of hc hi hv] at hvars
-  simp only [unrollKinds, List.mem_append, List.mem_map, List.mem_cons, List.not_mem_nil, or_false] at hp
-  rcases hp with (((⟨i, -, rfl⟩ | ⟨i, -, rfl⟩) | hp) | ⟨i, -, rfl⟩) | rfl
+  simp only [unrollKinds, List.mem_append, List.mem_map, List.mem_cons] at hp
+  rcases hp with (((⟨i, -, rfl⟩ | ⟨i, -, rfl⟩) | hp) | ⟨i, -, rfl⟩) | hp
   · cases x with
     | command i' caller input =>
       simp only [SymInput.isOf, beq_iff_eq] at hi
@@ -468,7 +518,7 @@ theorem valid_of_isOf (hL : SortedLayout L) {n : Nat} {ans : Bool} {p : Nat × (
       simp only [SymInput.tys, List.mem_cons, List.not_mem_nil, or_false, forall_eq] at hsrt
       exact names_holds hL hn hsrt _ (need_ok.1 hvt) hw (by simp [Term.denote, h0]) hval
     | _ => simp [SymInput.isOf] at hi
-  · cases pure_ok.1 hvt; exact holds_tt
+  · rcases hp with rfl | ⟨j, -, rfl⟩ <;> (cases pure_ok.1 hvt; exact holds_tt)
 
 theorem known_holds {shown : List (Term × Term)} {seen : List IdV} (hs : IdsExact M L shown seen) (T : List TypeDecl)
     {t : Ty} (hd : t.isData = true) {x : Term} {y : t.den0} {w : Val} (hw : embedV L t (Ty.up t hd y) = some w)
@@ -484,8 +534,8 @@ theorem known_of_isOf (T : List TypeDecl) {n : Nat} {ans : Bool} {p : Nat × (Na
     (hi : (p.2 c).isOf x = true) {shown : List (Term × Term)} {seen : List IdV} (hs : IdsExact M L shown seen)
     (hk : ∀ i ∈ x.ids T, i.Known seen) : Holds M ((p.2 c).knownT L shown) := by
   rw [kindVals_of hc hi hv] at hvars
-  simp only [unrollKinds, List.mem_append, List.mem_map, List.mem_cons, List.not_mem_nil, or_false] at hp
-  rcases hp with (((⟨i, -, rfl⟩ | ⟨i, -, rfl⟩) | hp) | ⟨i, -, rfl⟩) | rfl
+  simp only [unrollKinds, List.mem_append, List.mem_map, List.mem_cons] at hp
+  rcases hp with (((⟨i, -, rfl⟩ | ⟨i, -, rfl⟩) | hp) | ⟨i, -, rfl⟩) | hp
   · cases x with
     | command i' caller input =>
       simp only [SymInput.isOf, beq_iff_eq] at hi
@@ -541,7 +591,21 @@ theorem known_of_isOf (T : List TypeDecl) {n : Nat} {ans : Bool} {p : Nat × (Na
       simp only [List.getElem_cons_zero, Nat.add_zero] at h0
       exact known_holds hs T _ hw (by simp [Term.denote, h0]) hk
     | _ => simp [SymInput.isOf] at hi
-  · exact holds_tt
+  · rcases hp with rfl | ⟨j, -, rfl⟩
+    · exact holds_tt
+    · cases x with
+      | clock time tm =>
+        cases tm with
+        | none => simp [SymInput.isOf] at hi
+        | some t =>
+          simp only [SymInput.isOf, beq_iff_eq] at hi
+          subst hi
+          simp only [unrollVals, inputVals] at hv
+          obtain ⟨w, hw, rfl⟩ := map_some.1 hv
+          have h1 := hvars 1 (by simp)
+          simp only [List.getElem_cons_zero, List.getElem_cons_succ] at h1
+          exact known_holds hs T _ hw (by simp [Term.denote, h1]) hk
+      | _ => simp [SymInput.isOf] at hi
 
 end
 
@@ -691,9 +755,14 @@ theorem unrollOne_covers (hL : SortedLayout L) (S : SymState v) (shown : List (T
     | event i' value =>
       obtain ⟨c, hc'⟩ := hmem (1, fun b => .event i' (.var b)) (by simp [unrollKinds])
       exact ⟨_, hc', rfl, hone _ rfl (by simp) (by simp)⟩
-    | clock time =>
-      obtain ⟨c, hc'⟩ := hmem (1, fun b => .clock (.var b)) (by simp [unrollKinds])
-      exact ⟨_, hc', rfl, hone _ rfl (by simp) (by simp)⟩
+    | clock time tm =>
+      cases tm with
+      | none =>
+        obtain ⟨c, hc'⟩ := hmem (1, fun b => .clock (.var b) none) (by simp [unrollKinds])
+        exact ⟨_, hc', rfl, hone _ rfl (by simp) (by simp)⟩
+      | some t =>
+        obtain ⟨c, hc'⟩ := hmem (2, fun b => .clock (.var b) (some (t.machine, .var (b + 1)))) (by simp [unrollKinds])
+        exact ⟨_, hc', rfl, hone _ rfl (by simp) (by simp)⟩
     | answer to w =>
       obtain ⟨ty, value⟩ := w
       obtain ⟨p0, hf, hty⟩ := answer_found (hno _)

@@ -577,21 +577,16 @@ theorem rel_faults {shs : List (PendingShape v.event)} {s : State v} {o : StepOu
     | _ => cases hrel
   | clock co =>
     cases x with
-    | clock time =>
+    | clock time t =>
       simp only [StepOut.Rel] at hrel
       split at hrel
       · rename_i hfw
         split at hrel
-        · rename_i hover
-          subst hrel; cases ho
-          refine ⟨.cascade, by simp [StepOut.targets, StepOut.topTargets], rfl, ?_⟩
-          simp only [StepOut.breaks, StepOut.topBreaks]
-          exact (holds_anyT _).2 ⟨_, List.mem_append_left _ (List.mem_singleton_self _),
-            (holds_andT _ _).2 ⟨hfw, by simpa [Holds] using hover⟩⟩
-        · rename_i hover
+        · rename_i hfound
           refine breaks_of_finished rfl ?_ hrel ho
           simp only [StepOut.reached]
-          exact (holds_andT _ _).2 ⟨hfw, (holds_not _).2 (by simpa [Holds] using hover)⟩
+          exact (holds_andT _ _).2 ⟨hfw, by simpa [Holds] using hfound⟩
+        · subst hrel; cases ho
       · subst hrel; cases ho
     | _ => cases hrel
 
@@ -620,7 +615,7 @@ theorem command?_of_decode {shs : List (PendingShape v.event)} {n : Nat} {hc : v
   | answer k j to w => obtain ⟨_, _, _, h, -, -⟩ := decode_answer hx; cases h
   | unmatched t to w => obtain ⟨_, _, _, h, -, -⟩ := decode_answer hx; cases h
   | event i' sv => obtain ⟨_, h, -⟩ := decode_event hx; cases h
-  | clock st => obtain ⟨_, h, -⟩ := decode_clock hx; cases h
+  | clock st tm => obtain ⟨_, _, h, -, -⟩ := decode_clock hx; cases h
 
 end
 
@@ -635,7 +630,7 @@ def inputCodesFit : Input v → Prop
   | .query i _ _ => ((v.queries.get i).accepts.fits S).1 ∧ ((v.queries.get i).resolve.fits S).1
   | .answer .. => (v.apply.fits S).1 ∧ (v.invariants.fits S).1
   | .event i _ => (v.apply.fits S).1 ∧ ((v.subscribes.get i).wrap.fits S).1 ∧ (v.invariants.fits S).1
-  | .clock _ => (v.apply.fits S).1 ∧ (v.invariants.fits S).1
+  | .clock .. => (v.apply.fits S).1 ∧ (v.invariants.fits S).1
 
 end
 
@@ -663,7 +658,7 @@ theorem codesFit_of_decode {shs : List (PendingShape v.event)} {n : Nat} {hc : v
   | answer => obtain ⟨_, _, _, rfl, -, -⟩ := decode_answer hx; exact h
   | unmatched => trivial
   | event => obtain ⟨_, rfl, -⟩ := decode_event hx; exact h
-  | clock => obtain ⟨_, rfl, -⟩ := decode_clock hx; exact h
+  | clock => obtain ⟨_, _, rfl, -, -⟩ := decode_clock hx; exact h
 
 theorem sites_of_decode {P : List AnySite} (senv : StepEnv L (shapes v)) {S : SymState v}
     {inp : SymInput v (shapes v) senv.nT} {t : EncodedStep v} (henc : encodeStep L T P v senv S inp = .ok t)
@@ -676,7 +671,7 @@ theorem sites_of_decode {P : List AnySite} (senv : StepEnv L (shapes v)) {S : Sy
   | answer => obtain ⟨_, _, _, rfl, -, -⟩ := decode_answer hx; exact hs.2 h
   | unmatched => exact hs.2 trivial
   | event => obtain ⟨_, rfl, -⟩ := decode_event hx; exact hs.2 h
-  | clock => obtain ⟨_, rfl, -⟩ := decode_clock hx; exact hs.2 h
+  | clock => obtain ⟨_, _, rfl, -, -⟩ := decode_clock hx; exact hs.2 h
 
 theorem stepAsk_asserts {P : List AnySite} {senv : StepEnv L (shapes v)} {inp : SymInput v (shapes v) senv.nT}
     {a : StepAsk v} (ha : stepAsk L T P v senv inp = .ok a) (X : List Term) : (a.script X).asserts = X := by

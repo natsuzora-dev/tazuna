@@ -35,7 +35,7 @@ def rules : Field := ⟨"rules", "the rules the request's target broke"⟩
 def path : Field := ⟨"path", "the snapshot file"⟩
 def expected : Field := ⟨"expected", "the line or lines the snapshot or the spec has there, null for none"⟩
 def actual : Field := ⟨"actual", "the line or lines the run or the trace has there, null for none"⟩
-def target : Field := ⟨"target", "the target: an invariant, an ensures rule, an effect, a timer machine, a pair, a response"⟩
+def target : Field := ⟨"target", "the target: an invariant, an ensures rule, an effect, a pair, a response"⟩
 def assumes : Field := ⟨"assumes", "what the verdict assumes: the stated assumptions and the invariants it took as holding"⟩
 def widened : Field := ⟨"widened", "a pair's own kinds that stand for any handle or site of their type"⟩
 def scope : Field := ⟨"scope", "the model the verdict rests on and the values of it the verdict reads: model, its name; bounds, each bound a step or a run can go past (its type, where its slots come from, how many, and the machines whose instances it holds); steps, the most inputs searched; resourceLimit, the solver's resource limit per question; for explore, depth, the most inputs of every run covered, exhausted, whether every state the inputs reach was seen (then runs of any length are covered), exploreDepth and exploreStates, its caps, and waits, othersAtMost, values and ids, what its inputs try"⟩
@@ -46,10 +46,6 @@ def after : Field := ⟨"after", "the state the step reaches before its invarian
 def outcome : Field := ⟨"outcome", "how the step ended; for explore and search, the last step of the trace"⟩
 def out : Field := ⟨"out", "the out lines of the step"⟩
 def violated : Field := ⟨"violated", "the rules broken"⟩
-def inst : Field := ⟨"instance", "a timer machine's instance: its key and state"⟩
-def records : Field := ⟨"records", "the records the instance sees"⟩
-def timer : Field := ⟨"timer", "the timer the instance waits for: its deadline and the state it enters"⟩
-def next : Field := ⟨"next", "the timer that state waits for: its deadline and the state it enters"⟩
 def first : Field := ⟨"first", "a pair's first step"⟩
 def second : Field := ⟨"second", "a pair's second step"⟩
 def firstThenSecond : Field := ⟨"firstThenSecond", "how the first step then the second ends"⟩
@@ -90,7 +86,7 @@ def InternalKind.explanation : InternalKind → Explanation
   | .invalidIr => ⟨docOf% InternalKind.invalidIr, [], [file, line, col, message]⟩
   | .convert => ⟨docOf% InternalKind.convert, [], [file, line, col, message]⟩
   | .engine => ⟨docOf% InternalKind.engine,
-    [`Tazuna.Smt.questions_decode, `Tazuna.Smt.pair_decode, `Tazuna.Smt.timer_decode, `Tazuna.Smt.resp_decode,
+    [`Tazuna.Smt.questions_decode, `Tazuna.Smt.pair_decode, `Tazuna.Smt.resp_decode,
       `Tazuna.Smt.search_sound], [message]⟩
 
 def UsageKind.explanation : UsageKind → Explanation
@@ -171,8 +167,8 @@ def ProveKind.explanation : ProveKind → Explanation
     questionFields ++ [assumes, scope, widened]⟩
   | .violated => ⟨docOf% ProveKind.violated, [], questionFields ++ [fromField, state, Field.violated, assumes]⟩
   | .unproved => ⟨docOf% ProveKind.unproved,
-    [`Tazuna.Smt.cti_sound, `Tazuna.Ir.step_settled, `Tazuna.Smt.timer_violates, `Tazuna.Smt.pair_violates],
-    questionFields ++ [fromField, state, input, after, outcome, out, inst, records, timer, next, first, second,
+    [`Tazuna.Smt.cti_sound, `Tazuna.Ir.step_settled, `Tazuna.Smt.pair_violates],
+    questionFields ++ [fromField, state, input, after, outcome, out, first, second,
       firstThenSecond, secondThenFirst, trigger, Field.violated, assumes, widened]⟩
   | .unreachable => ⟨docOf% ProveKind.unreachable, [`Tazuna.Smt.unshown_sound], [service, target, assumes]⟩
   | .unreachableWithinBounds => ⟨docOf% ProveKind.unreachableWithinBounds, [`Tazuna.Smt.unshown_within],

@@ -176,12 +176,14 @@ theorem step_sites {P : List AnySite} {v : ServiceV} (senv : StepEnv L (shapes v
     obtain ⟨⟨fo, cf, cfx⟩, hf, hev⟩ := bind_ok.1 hev
     cases pure_ok.1 hev
     exact finish_codes hf
-  | clock st =>
+  | clock st tm =>
     obtain ⟨_, -, henc⟩ := bind_ok.1 henc
     obtain ⟨_, -, henc⟩ := bind_ok.1 henc
     obtain ⟨⟨o, c, cs⟩, hcl, henc⟩ := bind_ok.1 henc
     cases pure_ok.1 henc
     unfold encodeClock at hcl
+    obtain ⟨_, -, hcl⟩ := bind_ok.1 hcl
+    obtain ⟨_, -, hcl⟩ := bind_ok.1 hcl
     obtain ⟨_, -, hcl⟩ := bind_ok.1 hcl
     obtain ⟨⟨fo, cf, cfx⟩, hf, hcl⟩ := bind_ok.1 hcl
     cases pure_ok.1 hcl

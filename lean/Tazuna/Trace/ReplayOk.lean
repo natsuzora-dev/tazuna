@@ -1094,7 +1094,7 @@ theorem noAnswer (s : State v) (x : Input v) (hc : ∀ i c y, x ≠ .command i c
         · exact ⟨nofun, nofun⟩
         · exact ⟨fun w h => absurd h (finish_answers T).1, fun w h => absurd h (finish_answers T).2⟩
   | event i value => exact ⟨fun w h => absurd h (finish_answers T).1, fun w h => absurd h (finish_answers T).2⟩
-  | clock t =>
+  | clock t tm =>
     simp only [step]
     split
     · exact ⟨nofun, nofun⟩
@@ -1265,10 +1265,31 @@ theorem inLine_reads (chk : Smt.Checked P E T v) {w : Run v} {s : State v} (hg :
       simp [readIn, hnow, hfin, hde, Input.ids]
     · simp only [Input.ids]
       exact ids_iff he hse j
-  | clock t =>
-    simp only [Run.input] at hw
-    exact ⟨.clock t, .clock t, none, w, rfl, rfl, by simp [Input.ids, Names.bind], hw, rfl, rfl, .clock (t := t) rfl,
-      fun _ => noAnswer w.state _ (fun _ _ _ h => nomatch h) (fun _ _ _ h => nomatch h), fun i => Iff.rfl⟩
+  | clock t tm =>
+    rcases tm with _ | ⟨j, key⟩
+    · simp only [Run.input] at hw
+      exact ⟨.clock t none, .clock t none, none, w, rfl, rfl, by simp [Input.ids, Names.bind], hw, rfl, rfl,
+        .clock (t := t) rfl .none, fun _ => noAnswer w.state _ (fun _ _ _ h => nomatch h) (fun _ _ _ h => nomatch h),
+        fun i => Iff.rfl⟩
+    · unfold Run.input at hw
+      rcases h1 : w.names.enc T (v.machines.get j).key key with ⟨ns1, kw⟩
+      simp only [h1] at hw
+      obtain ⟨e1, rfl⟩ := enc_eq h1
+      have hn1 : w.names.bind (Input.ids T (.clock t (some ⟨j, key⟩))) = ns1 := by simp only [Input.ids, e1]
+      rcases he : enc T ns1.name (v.machines.get j).key key with _ | kw
+      · simp only [he] at hw; cases hw
+      simp only [he] at hw
+      obtain ⟨key', hde, hse⟩ := dec_same (wire_ordered chk (key_wire j)).1
+        (wire_ordered chk (key_wire j)).2 (named hn1 (.refl _)) he
+      have hfin : finIdx v.machines (·.name == (v.machines.get j).name) = some j :=
+        finIdx_eq (by simp) fun i hi => nodup_get_inj chk.machineNames (by simpa using hi)
+      refine ⟨.clock t (some ((v.machines.get j).name, kw)), .clock t (some ⟨j, key'⟩), none,
+        { w with names := ns1 }, rfl, rfl, hn1.symm, hw, rfl, ?_, .clock rfl (.some j hse),
+        fun _ => noAnswer w.state _ (fun _ _ _ h => nomatch h) (fun _ _ _ h => nomatch h), fun i => ?_⟩
+      · simp only [List.get_eq_getElem] at hfin hde
+        simp [readIn, hfin, hde, Input.ids]
+      · simp only [Input.ids]
+        exact ids_iff he hse i
 
 end InLineReads
 

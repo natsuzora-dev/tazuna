@@ -75,11 +75,11 @@ def encodeStep (P : List AnySite) (v : ServiceV) (senv : StepEnv L (shapes v))
     let live := (SymInput.event (shs := shapes v) (slots := senv.nT) i value).live P
     let ⟨o, c, cs⟩ ← encodeEvent L T P live v (shapes v) senv ec S value
     pure ⟨.event o, c, ce, cs⟩
-  | .clock time => do
+  | .clock time tm => do
     let (apply, ca) ← v.apply.code L
     let (inv, ci) ← v.invariants.code L
-    let live := (SymInput.clock (v := v) (shs := shapes v) (slots := senv.nT) time).live P
-    let ⟨o, c, cs⟩ ← encodeClock L T P live v (shapes v) senv apply inv S time
+    let live := (SymInput.clock (v := v) (shs := shapes v) (slots := senv.nT) time tm).live P
+    let ⟨o, c, cs⟩ ← encodeClock L T P live v (shapes v) senv apply inv S time tm
     pure ⟨.clock o, c, andT ca ci, cs⟩
 
 end
@@ -96,11 +96,11 @@ def codesFit {shs : List (PendingShape v.event)} {n : Nat} : SymInput v shs n �
   | .answer .. => (v.apply.fits S).1 ∧ (v.invariants.fits S).1
   | .unmatched .. => True
   | .event i _ => (v.apply.fits S).1 ∧ ((v.subscribes.get i).wrap.fits S).1 ∧ (v.invariants.fits S).1
-  | .clock _ => (v.apply.fits S).1 ∧ (v.invariants.fits S).1
+  | .clock .. => (v.apply.fits S).1 ∧ (v.invariants.fits S).1
 
 /-- Whether what the step applies fits the slots, clause by clause as `step` runs: a command's admission, `decide`
 and what follows it; a query's admission and `resolve`; an answer's request functions and what follows; an event's
-wrap, its applications and the step's end; a clock line's rounds and the step's end. -/
+wrap, its applications and the step's end; a clock line's timers and firing and the step's end. -/
 def stepFits (shs : List (PendingShape v.event)) (s : State v) : Input v → Prop
   | .command i caller input =>
     let x := v.commands.get i
@@ -115,10 +115,10 @@ def stepFits (shs : List (PendingShape v.event)) (s : State v) : Input v → Pro
     let ev := (v.subscribes.get i).wrap.fn (value, ())
     (v.subscribes.get i).wrap.appFits S (value, ()) ∧ eventsFit S T s [ev] ∧
       finishFits S T shs (Step.applyEvents T { state := s } [ev])
-  | .clock time =>
+  | .clock time t =>
     s.now ≤ time →
-      roundsFit S T { s with now := time } true (v.cascadeNat + 1) ∧
-      ∀ s' effs, Step.fire { s with now := time } (v.cascadeNat + 1) = some (s', effs) →
+      clockFit S { s with now := time } t ∧
+      ∀ s' effs, Step.fire { s with now := time } t = some (s', effs) →
         finishFits S T shs (Step.start { state := s' } effs)
 
 end
@@ -149,10 +149,10 @@ def StepOut.Rel (shs : List (PendingShape v.event)) (s : State v) :
     | [] => Finished M L T shs o.finish s { state := { s with pending := s.pending.filter (·.id != to) } } .accepted r
   | .unmatched _, .answer .., r => r = ⟨s, .fault .answerUnmatched, [], []⟩
   | .event o, .event .., r => Finished M L T shs o.finish s { state := s } .accepted r
-  | .clock o, .clock time, r =>
+  | .clock o, .clock time _, r =>
     if (o.forward.denote M).toBool then
-      if (o.over.denote M).toBool then r = ⟨s, .fault .cascadeLimit, [], []⟩
-      else Finished M L T shs o.finish s { state := { s with now := time } } .accepted r
+      if (o.found.denote M).toBool then Finished M L T shs o.finish s { state := { s with now := time } } .accepted r
+      else r = ⟨s, .invalid ["the timer is due"], [], []⟩
     else r = ⟨s, .invalid ["time moves forward"], [], []⟩
   | _, _, _ => False
 
@@ -252,20 +252,20 @@ theorem step_encode {P : List AnySite} {E : List AnyEffectSite} {v : ServiceV} (
     refine ⟨eventCode_exact hec, fun hce hcs _ => ⟨(ex hce hcs).1, (ex hce hcs).2.1, fun hcond a hb => ?_⟩⟩
     cases hb with
     | event _ _ _ h => exact (ex hce hcs).2.2 hcond a h
-  | clock st =>
-    obtain ⟨time, rfl, hst⟩ := decode_clock hx
+  | clock st tm' =>
+    obtain ⟨time, tm, rfl, hst, htm⟩ := decode_clock hx
     obtain ⟨⟨apply, ca⟩, happ, henc⟩ := bind_ok.1 henc
     obtain ⟨⟨inv, ci⟩, hinvc, henc⟩ := bind_ok.1 henc
     obtain ⟨⟨o, c, cs⟩, hcl, henc⟩ := bind_ok.1 henc
     cases pure_ok.1 henc
     refine ⟨apply_inv_exact happ hinvc, fun hcodes hcs _ => ?_⟩
     obtain ⟨hca, hci⟩ := (holds_andT _ _).1 hcodes
-    have ex := clock_encode chk (fun _ => shapes_inSites chk.reach) (shapesHold_shapes v) s hinv time happ hca hinvc hci
-      hR hst senv _ (fun _ hb => liveJ_site hb) (fun _ o _ hb ho h => liveJ_run T chk.reach hb o ho h)
+    have ex := clock_encode chk (fun _ => shapes_inSites chk.reach) (shapesHold_shapes v) s hinv time tm happ hca hinvc
+      hci hR hst htm senv _ (fun _ hb => liveJ_site hb) (fun _ o _ hb ho h => liveJ_run T chk.reach hb o ho h)
       (fun _ _ _ hf h => liveJ_clock chk.reach _ _ hf h) hcl hcs
     refine ⟨ex.1, ex.2.1, fun hcond a hb => ?_⟩
     cases hb with
-    | clock _ s' effs _ hlt hf h => exact ex.2.2 hcond hlt s' effs hf a h
+    | clock _ _ s' effs _ hlt hf h => exact ex.2.2 hcond hlt s' effs hf a h
 
 
 /-- The cascade a step of a kind starts keeps what the kind's encoding reads of it (`SymInput.LiveJ`): its own effects
@@ -307,10 +307,10 @@ theorem begins_liveJ {P : List AnySite} {E : List AnyEffectSite} {v : ServiceV} 
     obtain ⟨value, rfl, -⟩ := decode_event hx
     cases hb with
     | event _ _ _ h => exact liveJ_event T hv k _ value h
-  | clock st =>
-    obtain ⟨time, rfl, -⟩ := decode_clock hx
+  | clock st tm' =>
+    obtain ⟨time, tm, rfl, -, -⟩ := decode_clock hx
     cases hb with
-    | clock _ s' effs _ _ hf h => exact liveJ_clock hv _ _ hf h
+    | clock _ _ s' effs _ _ hf h => exact liveJ_clock hv _ _ hf h
 
 end
 

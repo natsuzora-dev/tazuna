@@ -474,8 +474,8 @@ theorem answerHitT_holds {rules : RuleNames} {g : GenTarget} {n : Nat} {hc : v.c
   | event i w =>
     obtain ⟨value, rfl, -⟩ := decode_event hx
     simp [answerClasses] at hcm
-  | clock w =>
-    obtain ⟨time, rfl, -⟩ := decode_clock hx
+  | clock w tm =>
+    obtain ⟨time, t, rfl, -, -⟩ := decode_clock hx
     simp [answerClasses] at hcm
 
 /-- The converse of `answerHitT_holds`: where a kind's terms say what the step's result is and the step does not fault,
@@ -775,17 +775,16 @@ theorem rel_end {n : Nat} {hc : v.caller.isData = true} {inp : SymInput v (shape
         subst hfo
         exact ⟨_, _, rfl, rfl, hrel⟩
       | _ => simp only [StepOut.Rel] at hrel
-    | clock w =>
-      obtain ⟨time, rfl, -⟩ := decode_clock hx
+    | clock w tm =>
+      obtain ⟨time, t, rfl, -, -⟩ := decode_clock hx
       cases out with
       | clock o =>
         simp only [StepOut.finish?, Option.some.injEq] at hfo
         subst hfo
-        simp only [StepOut.reached, holds_andT, holds_not] at hre
-        obtain ⟨hfw, hov⟩ := hre
-        have hov' : (o.over.denote M).toBool = false := by simpa [Holds] using hov
-        simp only [StepOut.Rel, show (o.forward.denote M).toBool = true from hfw, ite_true, hov',
-          Bool.false_eq_true, ite_false] at hrel
+        simp only [StepOut.reached, holds_andT] at hre
+        obtain ⟨hfw, hfd⟩ := hre
+        simp only [StepOut.Rel, show (o.forward.denote M).toBool = true from hfw,
+          show (o.found.denote M).toBool = true from hfd, ite_true] at hrel
         exact ⟨_, _, rfl, rfl, hrel⟩
       | _ => simp only [StepOut.Rel] at hrel
   · have hacc : (step T v s x).outcome = .accepted := by
@@ -847,19 +846,19 @@ theorem rel_end {n : Nat} {hc : v.caller.isData = true} {inp : SymInput v (shape
       cases out with
       | event o => exact ⟨_, rfl, holds_tt⟩
       | _ => simp only [StepOut.Rel] at hrel
-    | clock w =>
-      obtain ⟨time, rfl, -⟩ := decode_clock hx
+    | clock w tm =>
+      obtain ⟨time, t, rfl, -, -⟩ := decode_clock hx
       cases out with
       | clock o =>
         simp only [StepOut.Rel] at hrel
         split at hrel
         · rename_i hfw
           split at hrel
-          · subst hrel; cases hacc
-          · rename_i hov
+          · rename_i hfd
             refine ⟨_, rfl, ?_⟩
-            simp only [StepOut.reached, holds_andT, holds_not]
-            exact ⟨hfw, by simpa [Holds] using hov⟩
+            simp only [StepOut.reached, holds_andT]
+            exact ⟨hfw, hfd⟩
+          · subst hrel; cases hacc
         · subst hrel; cases hacc
       | _ => simp only [StepOut.Rel] at hrel
 

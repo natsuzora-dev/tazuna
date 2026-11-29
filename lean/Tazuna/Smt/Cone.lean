@@ -22,7 +22,7 @@ variable {v : ServiceV} {shs : List (PendingShape v.event)} {n : Nat}
 
 /-- Whether the kind is a clock line. -/
 def SymInput.isClock : SymInput v shs n → Bool
-  | .clock _ => true
+  | .clock .. => true
   | _ => false
 
 /-- The constructors of the event declaration `i` an answer of the type `t` can apply: its `on_answer`, a site of that
@@ -40,7 +40,7 @@ def SymInput.evs (P : List AnySite) (i : Nat) : SymInput v shs n → Option (Lis
   | .answer k _ _ _ => answerEvs P v i (answerTy shs[k].output shs[k].rejection)
   | .unmatched t _ _ => answerEvs P v i t
   | .event k _ => if v.quiet i then some ((v.subscribes.get k).wrap.evs i ++ v.cascadeEvs i) else none
-  | .clock _ => if v.quiet i then some (v.cascadeEvs i) else none
+  | .clock .. => if v.quiet i then some (v.cascadeEvs i) else none
   | .query .. => none
 
 /-- The answer sites of the own effects a step of the kind can queue: what `ServiceV.liveSites` writes for the events
@@ -91,7 +91,7 @@ def KindCo.rel (c : KindCo) (s1 s2 : SiteId) : Bool :=
   s1 ∈ c.casc || s2 ∈ c.casc || (s1, s2) ∈ c.entry.pairs || (s2, s1) ∈ c.entry.pairs
 
 /-- What a step of the kind can have waiting together. An event line applies one event, so its reactions run once
-on it and start what `reactionsCo` reads off them; a clock line's timers start any number of effects of the machines'
+on it and start what `reactionsCo` reads off them; a clock line's timer starts at most one effect of the machines'
 `effect` functions, each as its code builds it (`machinesCo`); what the cascade's internal steps start is read off
 the events they can apply (`cascEvs`). None for any other kind, whose own effects may wait together in any number,
 with any input. -/
@@ -102,7 +102,7 @@ def SymInput.co (P : List AnySite) (inp : SymInput v shs n) : Option KindCo := d
   match inp with
   | .event k _ => pure ⟨casc, reactionsCo i (fun j => ((v.subscribes.get k).wrap.evs i ++ v.cascadeEvs i).contains j)
       v.reactions⟩
-  | .clock _ => pure ⟨casc, machinesCo v.machines⟩
+  | .clock .. => pure ⟨casc, machinesCo v.machines⟩
   | _ => none
 
 /-- What a step of the kind keeps of its waiting effects (`Step.QueueCo`), where the kind bounds them. -/
@@ -224,13 +224,12 @@ theorem evs_entry {P : List AnySite} {i : Nat} {inp : SymInput v shs n} {ns : Li
       obtain ⟨y, -, rfl⟩ := hx
       exact ⟨quiet_facts hq, fun k hk => List.mem_append_right _ hk, fun k hk => List.mem_append_left _ hk, rfl⟩
     · cases h
-  | clock time =>
+  | clock time tm =>
     simp only [SymInput.evs] at h
     split at h
     · rename_i hq
       cases h
-      simp only [SymInput.decode, Option.map_eq_some_iff] at hx
-      obtain ⟨y, -, rfl⟩ := hx
+      obtain ⟨_, _, rfl, -, -⟩ := decode_clock hx
       exact ⟨quiet_facts hq, fun k hk => hk, trivial, rfl⟩
     · cases h
   | query => cases h
@@ -298,9 +297,9 @@ theorem liveJ_apply (hv : v.Reach P E) {inp : SymInput v shs n} (s : State v) (e
     Step.applyEvents_live T hi15 hq hc hv (fun k => ⟨List.elem_eq_true_of_mem, List.mem_of_elem_eq_true⟩) (fun _ h => h) evs
       (hok i ns hi hns) _ (fun _ h => by cases h) h⟩
 
-theorem liveJ_clock (hv : v.Reach P E) {time : Term} (s : State v) (fuel : Nat) {s' : State v}
-    {effs : List (Sender × EffectV v.event)} (hf : Step.fire s fuel = some (s', effs)) {a : Step.Acc v}
-    (h : Step.start { state := s' } effs = .ok a) : (SymInput.clock (shs := shs) (slots := n) time).LiveJ P a := by
+theorem liveJ_clock (hv : v.Reach P E) {time : Term} {tm : Option (Fin v.machines.length × Term)} (s : State v) (t : Option (TimerRef v))
+    {s' : State v} {effs : List (Sender × EffectV v.event)} (hf : Step.fire s t = some (s', effs)) {a : Step.Acc v}
+    (h : Step.start { state := s' } effs = .ok a) : (SymInput.clock (shs := shs) (slots := n) time tm).LiveJ P a := by
   intro i ns hi hns
   obtain ⟨hq, hc⟩ := evs_quiet hns
   have hi15 := (eventDecl_some hi).1
@@ -398,7 +397,7 @@ theorem co_some {inp : SymInput v shs n} {c : KindCo} (h : inp.co P = some c) :
       c.casc = (v.liveSites i (fun j => cs.contains j) false).map (·.2.2.site) ∧
       ((∃ k sv, inp = .event k sv ∧
         c.entry = reactionsCo i (fun j => ((v.subscribes.get k).wrap.evs i ++ v.cascadeEvs i).contains j) v.reactions) ∨
-        ∃ t, inp = .clock t ∧ c.entry = machinesCo v.machines) := by
+        ∃ t tm, inp = .clock t tm ∧ c.entry = machinesCo v.machines) := by
   simp only [SymInput.co, Option.bind_eq_bind, Option.bind_eq_some_iff] at h
   obtain ⟨i, hi, cs, hcs, h⟩ := h
   refine ⟨i, cs, hi, hcs, ?_⟩
@@ -407,10 +406,10 @@ theorem co_some {inp : SymInput v shs n} {c : KindCo} (h : inp.co P = some c) :
     simp only [Option.pure_def, Option.some.injEq] at h
     subst h
     exact ⟨rfl, .inl ⟨k, sv, rfl, rfl⟩⟩
-  | clock t =>
+  | clock t tm =>
     simp only [Option.pure_def, Option.some.injEq] at h
     subst h
-    exact ⟨rfl, .inr ⟨t, rfl, rfl⟩⟩
+    exact ⟨rfl, .inr ⟨t, tm, rfl, rfl⟩⟩
   | _ => cases h
 
 /-- The cascade of an event line starts with what its kind reads (`SymInput.co`). -/
@@ -420,7 +419,7 @@ theorem coJ_event (hv : v.Reach P E) (k : Fin v.subscribes.length) {sv : Term} (
     (SymInput.event (shs := shs) (slots := n) k sv).CoJ P a := by
   intro c hc
   obtain ⟨i, cs, hi, hcs, hcasc, he⟩ := co_some hc
-  rcases he with ⟨_, _, he, hentry⟩ | ⟨_, he, -⟩
+  rcases he with ⟨_, _, he, hentry⟩ | ⟨_, _, he, -⟩
   case inr => cases he
   cases he
   obtain ⟨hq, -, -⟩ := cascEvs_some hcs
@@ -442,17 +441,17 @@ theorem coJ_event (hv : v.Reach P E) (k : Fin v.subscribes.length) {sv : Term} (
     (oks_free _ (by simp only [Ty.mentionsL, hevt]; rfl) _)
 
 /-- The cascade of a clock line starts with what its kind reads. -/
-theorem coJ_clock (hv : v.Reach P E) {time : Term} (s : State v) (fuel : Nat) {s' : State v}
-    {effs : List (Sender × EffectV v.event)} (hf : Step.fire s fuel = some (s', effs)) {a : Step.Acc v}
-    (h : Step.start { state := s' } effs = .ok a) : (SymInput.clock (shs := shs) (slots := n) time).CoJ P a := by
+theorem coJ_clock (hv : v.Reach P E) {time : Term} {tm : Option (Fin v.machines.length × Term)} (s : State v) (t : Option (TimerRef v))
+    {s' : State v} {effs : List (Sender × EffectV v.event)} (hf : Step.fire s t = some (s', effs)) {a : Step.Acc v}
+    (h : Step.start { state := s' } effs = .ok a) : (SymInput.clock (shs := shs) (slots := n) time tm).CoJ P a := by
   intro c hc
   obtain ⟨i, cs, hi, hcs, hcasc, he⟩ := co_some hc
-  rcases he with ⟨_, _, he, -⟩ | ⟨_, he, hentry⟩
+  rcases he with ⟨_, _, he, -⟩ | ⟨_, _, he, hentry⟩
   · cases he
   · obtain ⟨casc, entry⟩ := c
     simp only at hentry
     subst hentry
-    exact Step.clock_queueCo hv s fuel hf h
+    exact Step.clock_queueCo hv s t hf h
 
 /-- A step of the cascade keeps what its kind reads. -/
 theorem coJ_pick (hv : v.Reach P E) {inp : SymInput v shs n} {a : Step.Acc v} (ha : inp.CoJ P a)

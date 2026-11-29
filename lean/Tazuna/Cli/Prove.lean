@@ -3,8 +3,6 @@ import Tazuna.Trace.Run
 import Tazuna.Smt.Prove
 import Tazuna.Semantics.After
 import Tazuna.Smt.ServiceLayout
-import Tazuna.Smt.Timer
-import Tazuna.Semantics.NoTimer
 import Tazuna.Smt.PairOrders
 import Tazuna.Smt.Pair
 import Tazuna.Smt.Dead
@@ -56,7 +54,10 @@ def inputWire (T : List TypeDecl) {v : ServiceV} : Input v → Show Wire
   | .event i value => do
     let x := v.subscribes.get i
     pure (.obj [("event", .str x.name), ("value", ← wireOf T x.event value)])
-  | .clock time => pure (.obj [("clock", .num time)])
+  | .clock time none => pure (.obj [("clock", .num time)])
+  | .clock time (some t) => do
+    let m := v.machines.get t.machine
+    pure (.obj [("clock", .num time), ("machine", .str m.name), ("key", ← wireOf T m.key t.key)])
 
 /-- The rules of the target the state `s` breaks, by the spec's functions. -/
 def brokenAt {v : ServiceV} (s : State v) : Target → List String
@@ -193,7 +194,7 @@ def respBroken (resp : ResponseV v.records v.event) (s : State v) (x : Input v) 
       | none => true
     | none => false
   let past := match x, resp.deadlineAt s.records tr with
-    | .clock time, some d => decide (d < time)
+    | .clock time _, some d => decide (d < time)
     | _, _ => false
   (if late then [respOpens] else []) ++
     (if moved then ["an open deadline goes or moves later without its answer"] else []) ++
@@ -241,42 +242,6 @@ def respReport (L : Layout) (senv : StepEnv L (shapes v)) (hc : v.caller.isData 
         let shownTrigger := if bs == [respOpens] then [] else [trigger]
         .ok (.violated v.name name g (fields ++ shownTrigger ++ [("violated", Json.arr (bs.map Json.str).toArray)]))
     | _, _, _ => .error s!"a model of {name} does not decode"
-
-/-- The report of a timer machine's target question (`timerQuestions`): a model is an instance whose timer enters a
-state that waits for an earlier timer, recomputed in Lean from the model's values. -/
-def timerReport (L : Layout) (m : MachineV v.records v.event) (step : String) (a : Smt.Answer) :
-    Except String Report :=
-  let g := Target.timer m.name
-  match a with
-  | .unsat => .ok (.unsat v.name step (some g))
-  | .unknown why => .ok (.undecided (.undecided .unknown) v.name step (some g) [("why", Json.str why)])
-  | .timeout ms => .ok (.undecided (.undecided .timeout) v.name step (some g) [("why", Json.str (timeoutWhy ms))])
-  | .sat vs =>
-    let M := modelOf vs
-    match TimerVals.decode L m M with
-    | some ⟨key, st, records, _, _, _⟩ =>
-      match m.timerAt records key st with
-      | some (d, target) =>
-        match m.timerAt records key target with
-        | some (d', target') =>
-          if d' < d then
-            let shown : Show (List (String × Json)) := do
-              let k ← wireOf c.T m.key key
-              let s ← wireOf c.T m.state st
-              let r ← wireOf c.T v.records records
-              let t ← wireOf c.T m.state target
-              let t' ← wireOf c.T m.state target'
-              pure [("from", Json.str "validState"), ("instance", Json.mkObj [("key", k.toJson), ("state", s.toJson)]),
-                ("records", r.toJson),
-                ("timer", Json.mkObj [("deadline", Lean.toJson d), ("state", t.toJson)]),
-                ("next", Json.mkObj [("deadline", Lean.toJson d'), ("state", t'.toJson)]),
-                ("violated", Json.arr #[Json.str "timer enters a state with an earlier timer"])]
-            .ok (.violated v.name step g (shown.run' {}))
-          else .error s!"a model of {step} enters a state with a timer at {d'}, not before {d}"
-        | none => .error s!"a model of {step} enters a state with no timer"
-      | none => .error s!"a model of {step} gives no timer"
-    -- Unreachable while the solver answers as SMT-LIB says (`timer_decode`).
-    | none => .error s!"a model of {step} does not decode"
 
 /-- An own kind as a line names it: its command or query, and where another own kind has the same name, the function
 that writes its `on_answer` (`SiteId`), and where that function writes several of the name's, which one in source
@@ -425,13 +390,6 @@ def serviceItems (sv : CheckedService c) (only : String → Bool) : ServiceItems
           | none => ["bound", v.name, "", inp.place], q.script, L.ids, answerReport c v L senv sv.callerData q⟩) ++
         (qs.filterMap fun q => q.target.bind fun g => if kept.any (·.target == some g) then none else some g).map
           (.skipped v.name)
-  -- A machine whose `timer` never gives a timer fires forward by itself (`timerForward_of_noTimer`), so it gets no line.
-  for ⟨m, hm⟩ in v.machines.attach.filter (!·.1.noTimer) do
-    let step := "timer " ++ m.name
-    match familyItems c v L.ids only (.timer m.name) step step
-        ((Sound.get (timerQuestions L m) (timerQuestions_ofService sv.mem hm)).map (·.1)) (timerReport c v L m step) with
-    | .ok more => items := items ++ more
-    | .error why => return { internal := some why }
   let owns := L.ownsOf v.event
   let exact := Layout.exactOwns c.program.defs.parts v
   for (k1, k2) in L.ownPairs v.event do
@@ -514,12 +472,10 @@ where
     | _ => []
   /-- What a line's question assumes: for a step's, valid inputs (`Step.Assumption.validInputs`), which keep every
   name of a state below its counter as the question's state has them (`fault_sound`), and the invariants on the state
-  before the step; for the initial state's, no input assumption, as no input led there; none for a timer machine's
-  question, whose context is any key, state, records and time; for a pair's, valid inputs, which `run_lines` rests on,
-  and no invariant. -/
+  before the step; for the initial state's, no input assumption, as no input led there; for a pair's, valid inputs,
+  which `run_lines` rests on, and no invariant. -/
   assumes (s step : String) (g : Target) : String × Json :=
     let held : List String := match g with
-      | .timer _ => []
       | .pair .. => [Step.Assumption.validInputs.text]
       | .response _ => [Step.Assumption.validInputs.text, Step.Assumption.timelyClock.text] ++
         ((unproved s).filter fun g' => g'.isInvariant).map (·.text)

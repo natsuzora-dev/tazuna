@@ -22,24 +22,28 @@ variable {v : ServiceV} {shs : List (PendingShape v.event)} {n : Nat}
 
 /-- The input kinds a step of an unrolled run can take, each with how many constants its terms take and its terms
 from a given constant on: each command, each query (which writes nothing, but answers), an answer at each pending
-shape an answer can be to and slot where requests can wait (`answers`), each subscription, a clock line. An answer that matches no request
-always faults, so it is no kind. -/
+shape an answer can be to and slot where requests can wait (`answers`), each subscription, a clock line that names no
+timer, and one per machine that names a timer of it. An answer that matches no request always faults, so it is no
+kind. -/
 def unrollKinds (v : ServiceV) (shs : List (PendingShape v.event)) (n : Nat) (answers : Bool) :
     List (Nat × (Nat → SymInput v shs n)) :=
   (List.finRange v.commands.length).map (fun i => (2, fun b => .command i (.var b) (.var (b + 1)))) ++
     (List.finRange v.queries.length).map (fun i => (2, fun b => .query i (.var b) (.var (b + 1)))) ++
     (if answers then (answerShapes shs).flatMap fun k => (List.finRange n).map fun j =>
       (2, fun b => .answer k j (.var b) (.var (b + 1))) else []) ++
-    (List.finRange v.subscribes.length).map (fun i => (1, fun b => .event i (.var b))) ++ [(1, fun b => .clock (.var b))]
+    (List.finRange v.subscribes.length).map (fun i => (1, fun b => .event i (.var b))) ++
+    (1, fun b => .clock (.var b) none) ::
+    (List.finRange v.machines.length).map (fun j => (2, fun b => .clock (.var b) (some (j, .var (b + 1)))))
 
 /-- What an unrolled step's selector tells apart: a command, query or subscription by its index, an answer (any shape
-and slot), a clock line. -/
+and slot), a clock line that names no timer, and one that names a timer of the machine at `j`. -/
 inductive PickKind where
   | command (i : Nat)
   | query (i : Nat)
   | answer
   | event (i : Nat)
   | clock
+  | timer (j : Nat)
 
 /-- The selector's value for the kind. -/
 def PickKind.pick (v : ServiceV) : PickKind → Nat
@@ -48,13 +52,15 @@ def PickKind.pick (v : ServiceV) : PickKind → Nat
   | .answer => v.commands.length + v.queries.length
   | .event i => v.commands.length + v.queries.length + 1 + i
   | .clock => v.commands.length + v.queries.length + 1 + v.subscribes.length
+  | .timer j => v.commands.length + v.queries.length + 1 + v.subscribes.length + 1 + j
 
 def SymInput.kind : SymInput v shs n → PickKind
   | .command i _ _ => .command i
   | .query i _ _ => .query i
   | .answer .. | .unmatched .. => .answer
   | .event i _ => .event i
-  | .clock _ => .clock
+  | .clock _ none => .clock
+  | .clock _ (some (j, _)) => .timer j
 
 /-- The value an unrolled step's selector takes for the input kind. -/
 def SymInput.pick (x : SymInput v shs n) : Nat := x.kind.pick v
@@ -64,7 +70,8 @@ def _root_.Tazuna.Ir.Input.kind : Input v → PickKind
   | .query i _ _ => .query i
   | .answer .. => .answer
   | .event i _ => .event i
-  | .clock _ => .clock
+  | .clock _ none => .clock
+  | .clock _ (some t) => .timer t.machine
 
 /-- The value a step's selector takes for the input's kind, as `SymInput.pick` reads a kind. -/
 def _root_.Tazuna.Ir.Input.pick (x : Input v) : Nat := x.kind.pick v
@@ -111,8 +118,8 @@ def StepOut.after {v : ServiceV} {n : Nat} (S : SymState v) : StepOut v → SymI
     (.or (.not reached) o.finish.ok, SymState.ite reached (o.finish.state S.now) S)
   | .unmatched _, _ => (.bool false, S)
   | .event o, _ => (o.finish.ok, o.finish.state S.now)
-  | .clock o, .clock time =>
-    (.or (.not o.forward) (andT (.not o.over) o.finish.ok), SymState.ite o.forward (o.finish.state time) S)
+  | .clock o, .clock time _ =>
+    (.or (.not (andT o.forward o.found)) o.finish.ok, SymState.ite (andT o.forward o.found) (o.finish.state time) S)
   | .clock _, _ => (.bool false, S)
 
 section
@@ -124,7 +131,7 @@ def SymInput.validT (fresh : Term) : SymInput v (shapes v) n → Except Refusal 
     let c ← need (lacksData v.caller) (namesT L fresh v.caller caller)
     let x ← need (lacksData (v.commands.get i).input) (namesT L fresh (v.commands.get i).input input)
     pure (andT c x)
-  | .query .. | .clock _ | .unmatched .. => pure tt
+  | .query .. | .clock .. | .unmatched .. => pure tt
   | .answer k _ _ value =>
     let t := answerTy (shapes v)[k].output (shapes v)[k].rejection
     need (lacksData t) (namesT L fresh t value)
@@ -137,7 +144,8 @@ def SymInput.knownT (shown : List (Term × Term)) : SymInput v (shapes v) n → 
   | .query i caller input => andT (Smt.knownT L shown v.caller caller) (Smt.knownT L shown (v.queries.get i).input input)
   | .answer k _ _ value => Smt.knownT L shown (answerTy (shapes v)[k].output (shapes v)[k].rejection) value
   | .event i value => Smt.knownT L shown (v.subscribes.get i).event value
-  | .clock _ | .unmatched .. => tt
+  | .clock _ (some (j, k)) => Smt.knownT L shown (v.machines.get j).key k
+  | .clock _ none | .unmatched .. => tt
 
 end
 

@@ -506,24 +506,17 @@ theorem runOwn_queue (T : List TypeDecl) (hv : v.Reach P E) (a : Acc v) (ha : In
         obtain ⟨x, hi, ho⟩ := x
         exact hqry _ _ _ _
 
-theorem fire_inv (hm : ∀ m ∈ v.machines, m.Reach P E) (s : State v) (hs : Inv P s) : (fuel : Nat) → {r : State v × List (Sender × EffectV v.event)} →
-    fire s fuel = some r → Inv P r.1 ∧ EffsReach P r.2 ∧ EffsFrom v r.2
-  | 0, _, h => by cases h
-  | fuel + 1, r, h => by
-    rw [fire] at h
-    split at h
-    · cases h; exact ⟨hs, (by intro x hx; cases hx), (by intro x hx; cases hx)⟩
-    · rename_i d _
-      obtain ⟨r', hr, rfl⟩ := Option.map_eq_some_iff.1 h
-      obtain ⟨h1, h2, h3⟩ := fire_inv hm { s with machines := (fireMachines s.records s.now d false s.machines).1 }
-        ⟨hs.below, hs.nodup, hs.reach, hs.shaped⟩ fuel hr
-      have hfx := mem_fireMachines_effs s.records s.now d false s.machines
-      refine ⟨h1, fun x hx => (List.mem_append.1 hx).elim (fun hx => ?_) (h2 x),
-        fun x hx => (List.mem_append.1 hx).elim (fun hx => ?_) (h3 x)⟩
-      · obtain ⟨ms, hms, k, st, hx⟩ := hfx x hx
-        exact enter_reach ms.1 (hm _ (PerMachine.fst_mem hms)) _ _ _ _ x hx
-      · obtain ⟨ms, hms, k, st, hx⟩ := hfx x hx
-        exact enter_from (PerMachine.fst_mem hms) (hm _ (PerMachine.fst_mem hms)) _ _ _ _ x hx
+theorem fire_inv (hm : ∀ m ∈ v.machines, m.Reach P E) (s : State v) (hs : Inv P s) (t : Option (TimerRef v))
+    {r : State v × List (Sender × EffectV v.event)} :
+    fire s t = some r → Inv P r.1 ∧ EffsReach P r.2 ∧ EffsFrom v r.2 := by
+  intro h
+  obtain ⟨x, hx, rfl⟩ := Option.map_eq_some_iff.1 h
+  obtain ⟨-, -, hfx⟩ := fireSel_some s.records s.now _ (TimerRef.sel_one t) s.machines hx
+  refine ⟨⟨hs.below, hs.nodup, hs.reach, hs.shaped⟩, fun y hy => ?_, fun y hy => ?_⟩
+  · obtain ⟨ms, hms, k, st, hy⟩ := hfx y hy
+    exact enter_reach ms.1 (hm _ (PerMachine.fst_mem hms)) _ _ _ _ y hy
+  · obtain ⟨ms, hms, k, st, hy⟩ := hfx y hy
+    exact enter_from (PerMachine.fst_mem hms) (hm _ (PerMachine.fst_mem hms)) _ _ _ _ y hy
 
 end Step
 
@@ -560,7 +553,7 @@ theorem step_inv (T : List TypeDecl) {P : List AnySite} {E : List AnyEffectSite}
             fun p hp => hs.shaped p (List.mem_filter.1 hp).1⟩
           exact (List.filter_sublist.map _).nodup hs.nodup
   | event i value => exact finish_inv T hv _ hs _ (fun a h => applyEvents_inv T hv _ _ hs h) _
-  | clock time =>
+  | clock time t =>
     simp only [step]
     split
     · exact hs
@@ -568,7 +561,7 @@ theorem step_inv (T : List TypeDecl) {P : List AnySite} {E : List AnyEffectSite}
       · exact hs
       · rename_i s' effs hr
         exact finish_inv T hv _ hs _ (fun a h =>
-          let hf := fire_inv hv.1 { s with now := time } (Inv.congr hs rfl rfl) _ hr
+          let hf := fire_inv hv.1 { s with now := time } (Inv.congr hs rfl rfl) t hr
           start_inv { state := s' } effs hf.1 hf.2.1 hf.2.2 h) _
 
 /-- Every state a run reaches from an invariant state keeps the invariant. -/

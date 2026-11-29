@@ -18,10 +18,8 @@ import Tazuna.Semantics.Reach
 import Tazuna.Semantics.PendingInv
 import Tazuna.Semantics.Settle
 import Tazuna.Semantics.Interleave
-import Tazuna.Semantics.NoTimer
 import Tazuna.Semantics.StepRename
 import Tazuna.Semantics.StepSame
-import Tazuna.Smt.Timer
 import Tazuna.Smt.Pair
 import Tazuna.Smt.PairLine
 import Tazuna.Smt.Lines
@@ -125,7 +123,7 @@ elab "#check_tazuna_reach" : command => do
     ``Tazuna.Ir.Erl.cmp_eq_cmpFast,
     -- The service's layout, derived from its program: every create fits its table's slots. (The commands read every
     -- script builder through `Sound.get` with its no-gap theorem, so those are the commands' own: `unrollBase_ofService`,
-    -- `questions_ofService`, `timerQuestions_ofService`, `pairQuestions_ofService`, `respStep_ofService`.)
+    -- `questions_ofService`, `pairQuestions_ofService`, `respStep_ofService`.)
     ``Tazuna.Smt.atMost_le_count,
     -- In a checked service's layout, a state within the slots embeds, so a script without a model has no state within
     -- the bounds.
@@ -154,25 +152,22 @@ elab "#check_tazuna_reach" : command => do
     ``Tazuna.Smt.cti_sound,
     -- T5 for runs, scoped to the slots: from the initial state on valid inputs, where each step and pair line reads
     -- proved, or within the bounds where the steps it names fit (a pair of own kinds no input kind's cascade can have
-    -- waiting together reads proved with no question), and each timer line reads proved, every order of every
-    -- cascade a step starts, and of every clock line's timers, ends as the semantics' order does, up to renaming, or
-    -- both fault. Its chain: `cascade_lines` and `timers_lines` (Smt/Lines), `Step.cascade_agrees` and
-    -- `Step.timers_agree` (Semantics), `Diamond.runs_agree` (Semantics/Diamond).
+    -- waiting together reads proved with no question), every order of every cascade a step starts ends as the
+    -- semantics' order does, up to renaming, or both fault. A clock line fires the one timer it names, so timers
+    -- leave no order. Its chain: `cascade_lines` (Smt/Lines), `Step.cascade_agrees` (Semantics),
+    -- `Diamond.runs_agree` (Semantics/Diamond).
     ``Tazuna.Smt.run_lines,
-    -- A timer line's counterexample is honest: a model is a context whose timer falls back, so timers do not fire
-    -- forward.
-    ``Tazuna.Smt.timer_violates,
     -- A pair line's counterexample is honest: the pair does not commute. Its orders show a disabling, a fault in one
     -- order only, or different data under every renaming the search tries, which is every renaming `Same` allows
     -- (`data_of_same`); a search past its cap is no violation.
     ``Tazuna.Smt.pair_violates,
     -- No unsat answer is free and none is out of reach: `Unsat` asks that the sorts hold values, and the sorts of every
     -- question an encoder builds in a layout whose datatypes have sorts (as `Layout.ofParts`'s, `sorted_ofParts`) do.
-    ``Tazuna.Smt.questions_sorts, ``Tazuna.Smt.pair_sorts, ``Tazuna.Smt.timer_sorts,
+    ``Tazuna.Smt.questions_sorts, ``Tazuna.Smt.pair_sorts,
     -- Every model a question family's report reads decodes: a model of the family's context whose variables hold values
-    -- of their sorts decodes to the state, input, effects or instance context the report shows, so prove's "does not
-    -- decode" lines are unreachable.
-    ``Tazuna.Smt.questions_decode, ``Tazuna.Smt.pair_decode, ``Tazuna.Smt.timer_decode, ``Tazuna.Smt.resp_decode,
+    -- of their sorts decodes to the state, input or effects the report shows, so prove's "does not decode" lines are
+    -- unreachable.
+    ``Tazuna.Smt.questions_decode, ``Tazuna.Smt.pair_decode, ``Tazuna.Smt.resp_decode,
     -- A model search finds is a run to its target: every model's steps decode to inputs whose run from the
     -- initial state takes the kinds the model picks and faults nowhere, each input carrying only ids from outside or
     -- ones an earlier out line showed (`unroll_decode`, `Step.ShownRun`), and its last step answers in the target's

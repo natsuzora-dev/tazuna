@@ -460,6 +460,34 @@ theorem answerTy_comparable {o : Ty} {rj : Option Ty} (ho : o.comparable = true)
   | none => exact ho
   | some j => simp [answerTy, Ty.result, Ty.comparable, Ty.comparables, Ty.comparabless, ho, hj j rfl]
 
+theorem machinesGet_ren {r e : Ty} {R : PBij} : {ms : List (MachineV r e)} → {l l' : Machines ms} →
+    Machines.Ren R l l' → (j : Fin ms.length) → Insts.Ren R (l.get j) (l'.get j)
+  | _ :: _, .cons _ _, .cons _ _, h, ⟨0, _⟩ => h.1
+  | _ :: _, .cons _ _, .cons _ _, h, ⟨j + 1, hj⟩ => machinesGet_ren h.2 ⟨j, Nat.lt_of_succ_lt_succ hj⟩
+
+theorem dueAt_ren {r e : Ty} {R : PBij} {m : MachineV r e} (hm : m.Equi) {records records' : r.den0}
+    (hrec : Ty.rel0 R r records records') {now now' : Int} (hnow : R.point .ms now now') {i i' : Instance m}
+    (hi : Instance.Rel R i i') : dueAt records now i = dueAt records' now' i' := by
+  have ht := timerAt_rel hm hrec hi.1 hi.2
+  unfold dueAt timerOf
+  revert ht
+  generalize m.timerAt records i.key i.state = a
+  generalize m.timerAt records' i'.key i'.state = b
+  intro ht
+  cases ht with
+  | none => rfl
+  | @some a b hab =>
+    obtain ⟨a1, a2⟩ := a
+    obtain ⟨b1, b2⟩ := b
+    exact decide_eq_decide.2 (PBij.point_ms_iff hab.1 hnow).2.1
+
+/-- Related nodes offer related clock lines to related times. -/
+theorem clockLines_rel (ho : Ordered T v) {a b : Node v} (h : NodeRen R a b) {t t' : Int} (ht : R.ctr.point .ms t t') :
+    Forall2 (Input.Ren R) (clockLines a t) (clockLines b t') := by
+  refine ⟨.clock ht .none, forall2_flatMap_same _ fun j _ => forall2_map2 (fun i i' hi => .clock ht (.some j hi.1))
+    (forall2_filter (fun i i' hi => dueAt_ren (ho.equi.machines _ (List.get_mem _ _)) h.state.1 ht hi)
+      (machinesGet_ren h.state.2.1 j))⟩
+
 /-- Related nodes offer related inputs, in the same order. -/
 theorem inputsOf_rel {P : List AnySite} {E : List AnyEffectSite} (chk : Smt.Checked P E T v) (ho : Ordered T v)
     (hmo : R.ctr.Mono) (sc : ScopeV) {a b : Node v} (ha : Inv P a.state) (h : NodeRen R a b) :
@@ -469,7 +497,7 @@ theorem inputsOf_rel {P : List AnySite} {E : List AnyEffectSite} (chk : Smt.Chec
   unfold inputsOf
   simp only
   refine forall2_append (forall2_append (forall2_append (forall2_append ?_ ?_) ?_) ?_)
-    (forall2_map2 (fun _ _ ht => Input.Ren.clock ht) (clockTimes_rel ho sc h))
+    (forall2_flatMap2 (fun _ _ ht => clockLines_rel ho h ht) (clockTimes_rel ho sc h))
   · refine forall2_flatMap_same _ fun i _ => ?_
     have hd := domainOf_rel hmo h sc "command" (v.commands.get i).name
     exact forall2_flatMap2 (r := Ty.rel0 R.ctr v.caller) (fun c c' hc => forall2_map2 (fun x x' hx => Input.Ren.command i hc hx)
@@ -558,7 +586,7 @@ theorem timely_rel {s s' : State v} (hs : StateRen R s s') {t t' : Int} (ht : R.
 theorem timelyAt_rel {s s' : State v} (hs : StateRen R s s') {x x' : Input v} (hx : Input.Ren R x x')
     (hms : ∀ m ∈ v.machines, m.Equi) : timelyAt s x = timelyAt s' x' := by
   cases hx with
-  | clock ht => exact timely_rel hs ht hms
+  | clock ht _ => exact timely_rel hs ht hms
   | _ => rfl
 
 /-- Waiting triggers related by `R`. -/

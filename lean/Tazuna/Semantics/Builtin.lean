@@ -269,6 +269,10 @@ def Prim.den : (p : Prim) → (args : List Ty) → p.ok args = true → (p.ty.in
       ((Ty.param 4).inst args) := q
     .query q.1 (Prim.dn d (.param 2) rfl caller) (cast (congrArg Ty.den0 q.2.1.symm) (Prim.dn d (.param 3) rfl input))
   | .stepWait, _, _ => fun (ms, ()) => .wait ms
+  | .stepTimer, args, h => let d := Prim.dataOf h rfl
+    fun (m, key, ()) =>
+    let m : MachineV ((Ty.param 0).inst args) ((Ty.param 1).inst args) := m
+    .timer m.name ⟨(Ty.param 3).inst args, Prim.dn d (.param 3) rfl key⟩
   | .stepAnswerCommand, args, h => let d := Prim.dataOf h rfl
     fun (name, sender, value, ()) =>
     .answer name ((Ty.param 3).inst args) ((Ty.param 4).inst args) (some ((Ty.param 5).inst args)) sender

@@ -166,6 +166,7 @@ fn basic() -> tazuna.Scenario(Records, Event, Caller) {
     tazuna.step_command(command: add(), caller: User, input: 0),
     tazuna.step_command(command: add(), caller: User, input: 1),
     tazuna.step_wait(for: duration.milliseconds(10)),
+    tazuna.step_timer(machine: watch(), key: 0),
     tazuna.step_answer_command(
       command: send(),
       sender: tazuna.from_machine(machine: watch(), key: 0),

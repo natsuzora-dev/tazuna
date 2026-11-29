@@ -3,7 +3,6 @@
 
 const hour = 3_600_000;
 const rejected = (tag) => ({ outcome: "rejected", rejection: { tag } });
-const maxOpen = 2;
 // The requests outside callers may send. Reminders run only from the clock.
 const publicRequests = new Set(["add", "complete", "open tasks"]);
 
@@ -38,7 +37,6 @@ export function createTodo(record) {
       switch (name) {
         case "add": {
           if (input === "") return answer(to, { outcome: "invalid", rules: ["title is not empty"] });
-          if (tasks.size >= maxOpen) return answer(to, rejected("TooManyOpenTasks"));
           const task = `task-${++taskCount}`;
           tasks.set(task, { title: input, dueAt: now + hour });
           answer(to, { outcome: "accepted" });
@@ -53,13 +51,14 @@ export function createTodo(record) {
       }
     },
 
-    clock(time) {
+    // Time moves to `time`; where the clock names a task, that task's reminder runs if it is due, one reminder per
+    // clock line, as a job runner takes one due job at a time.
+    clock(time, task) {
       now = time;
-      for (const [task, state] of tasks) {
-        if (state.dueAt !== undefined && state.dueAt <= now) {
-          state.dueAt = undefined;
-          remind(task);
-        }
+      const state = tasks.get(task);
+      if (state?.dueAt !== undefined && state.dueAt <= now) {
+        state.dueAt = undefined;
+        remind(task);
       }
     },
 

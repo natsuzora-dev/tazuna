@@ -104,10 +104,18 @@ theorem input_shown (hL : SortedLayout L) (T : List TypeDecl) {hc : v.caller.isD
     simp only [SymInput.validT] at hvt
     simp only [SymInput.tys, List.mem_cons, List.not_mem_nil, or_false, forall_eq] at hsrt
     exact ⟨names_valid hL hn hsrt _ (need_ok.1 hvt) hH hyd, known_ids hs T _ hK hyd⟩
-  | clock time =>
-    simp only [SymInput.decode] at hdec
-    obtain ⟨t, -, rfl⟩ := Option.map_eq_some_iff.1 hdec
-    exact ⟨trivial, nofun⟩
+  | clock time tm =>
+    cases tm with
+    | none =>
+      simp only [SymInput.decode] at hdec
+      obtain ⟨t, -, rfl⟩ := Option.map_eq_some_iff.1 hdec
+      exact ⟨trivial, nofun⟩
+    | some p =>
+      obtain ⟨j, k⟩ := p
+      simp only [SymInput.decode] at hdec
+      obtain ⟨t, -, hdec⟩ := Option.bind_eq_some_iff.1 hdec
+      obtain ⟨y, hyd, rfl⟩ := Option.map_eq_some_iff.1 hdec
+      exact ⟨trivial, known_ids hs T (v.machines.get j).key_data hK hyd⟩
 
 theorem holds_share {t : Term} : Holds M t.share ↔ Holds M t := by simp [Holds]
 
@@ -350,8 +358,8 @@ theorem after_rel {n : Nat} {hc : v.caller.isData = true} {S : SymState v} {s : 
     | event o => exact finished_after hrel (fun f h => nomatch h) hR.now
     | unmatched u => exact hunm u hrel
     | _ => simp only [StepOut.Rel] at hrel
-  | clock st =>
-    obtain ⟨time, rfl, hst⟩ := decode_clock hx
+  | clock st tm =>
+    obtain ⟨time, t, rfl, hst, -⟩ := decode_clock hx
     cases out with
     | clock o =>
       generalize step T v s _ = r at hrel ⊢
@@ -361,19 +369,22 @@ theorem after_rel {n : Nat} {hc : v.caller.isData = true} {S : SymState v} {s : 
       · rename_i hfw
         have hfw' : Holds M o.forward := hfw
         split at hrel
-        · rename_i hover
-          subst hrel
-          have hov : Holds M o.over := hover
-          exact ⟨⟨fun h => ((h.resolve_left (fun h' => h' hfw')).1 hov).elim, fun h => absurd rfl (h _)⟩,
-            fun h => ((h.resolve_left (fun h' => h' hfw')).1 hov).elim⟩
-        · rename_i hover
-          have hov : ¬ Holds M o.over := by simpa [Holds] using hover
+        · rename_i hfd
+          have hfd' : Holds M o.found := hfd
+          have hc : Holds M (andT o.forward o.found) := (holds_andT _ _).2 ⟨hfw', hfd'⟩
           have fin := finished_after hrel (fun f h => nomatch h) (now := st) hst
-          exact ⟨⟨fun h => fin.1.1 (h.resolve_left (fun h' => h' hfw')).2, fun h => .inr ⟨hov, fin.1.2 h⟩⟩,
-            fun h => stateRel_ite_pos hfw' _ (fin.2 (h.resolve_left (fun h' => h' hfw')).2)⟩
+          exact ⟨⟨fun h => fin.1.1 (h.resolve_left (fun h' => h' ⟨hfw', hfd'⟩)), fun h => .inr (fin.1.2 h)⟩,
+            fun h => stateRel_ite_pos hc _ (fin.2 (h.resolve_left (fun h' => h' ⟨hfw', hfd'⟩)))⟩
+        · rename_i hfd
+          subst hrel
+          have hn : ¬ (Holds M o.forward ∧ Holds M o.found) := fun h => hfd h.2
+          exact ⟨⟨(fun _ f h => by cases h), fun _ => .inl hn⟩,
+            fun _ => stateRel_ite_neg (fun h => hn ((holds_andT _ _).1 h)) _ hR⟩
       · rename_i hfw
         subst hrel
-        exact ⟨⟨(fun _ f h => by cases h), fun _ => .inl hfw⟩, fun _ => stateRel_ite_neg hfw _ hR⟩
+        have hn : ¬ (Holds M o.forward ∧ Holds M o.found) := fun h => hfw h.1
+        exact ⟨⟨(fun _ f h => by cases h), fun _ => .inl hn⟩,
+          fun _ => stateRel_ite_neg (fun h => hn ((holds_andT _ _).1 h)) _ hR⟩
     | unmatched u => exact hunm u hrel
     | _ => simp only [StepOut.Rel] at hrel
 

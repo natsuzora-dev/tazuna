@@ -939,22 +939,10 @@ theorem finish_ok {b : Bool} (s0 : State v) (x : Except Fault (Acc v)) (hx : ∀
         have h := settle_ok T hi hq hc _ a0 (hx a0 rfl) ha
         exact ⟨h.events, h.out⟩
 
-theorem fire_ok (s : State v) : (fuel : Nat) → {r : State v × List (Sender × EffectV v.event)} →
-    fire s fuel = some r → ∀ x ∈ r.2, EffOk i okV x.2
-  | 0, _, h => by cases h
-  | fuel + 1, r, h => by
-    rw [fire] at h
-    split at h
-    · cases h; intro x hx; cases hx
-    · rename_i d _
-      obtain ⟨r', hr, rfl⟩ := Option.map_eq_some_iff.1 h
-      have h2 := fire_ok { s with machines := (fireMachines s.records s.now d false s.machines).1 } fuel hr
-      have hfx := mem_fireMachines_effs s.records s.now d false s.machines
-      intro x hx
-      rcases List.mem_append.1 hx with hx | hx
-      · obtain ⟨ms, hms, k, st, hx⟩ := hfx x hx
-        exact enter_ok hi hq hc (PerMachine.fst_mem hms) _ _ _ _ x hx
-      · exact h2 x hx
+theorem fire_ok (s : State v) (t : Option (TimerRef v)) {r : State v × List (Sender × EffectV v.event)} :
+    fire s t = some r → ∀ x ∈ r.2, EffOk i okV x.2 := fun h x hx => by
+  obtain ⟨ms, hms, k, st, hx⟩ := (mem_fire_effs h).2 x hx
+  exact enter_ok hi hq hc (PerMachine.fst_mem hms) _ _ _ _ x hx
 
 end
 
@@ -967,11 +955,11 @@ def EntryOk (P : List AnySite) (i : Nat) (okV : Nat → Prop) : Input v → Prop
   | .answer _ ⟨t, _⟩ => t.mentions i = false ∧ ∀ s ∈ sitesOf P (.fn [t] (.list v.event)),
       (Ty.tuple s.1).mentions i = false ∧ ∀ n ∈ s.2.body.evs i (s.2.defs.evs i), okV n
   | .event k _ => ∀ n ∈ (v.subscribes.get k).wrap.evs i, okV n
-  | .clock _ => True
+  | .clock _ _ => True
 
 /-- Whether the input is a clock line. -/
 def _root_.Tazuna.Ir.Input.isClock : Input v → Bool
-  | .clock _ => true
+  | .clock _ _ => true
   | _ => false
 
 theorem any_outside {c : Ty} (callers : List (Ty.origin c).den0) (h : callers.any isOutside = false) (x : c.den0) :
@@ -1049,7 +1037,7 @@ theorem step_events (hi : 15 ≤ i) (hq : Quiet i v) (hc : ∀ k ∈ v.cascadeEv
       have := (v.subscribes.get k).wrap.ht; simp only [Ty.isData, Bool.and_eq_true] at this; exact this.1
     erw [Fun.fn_app _ hps he, Ty.up_down]
     exact Fun.ok_eval hi _ hx (oks_free _ hΓ _) _ (oks_free _ (by simp only [Ty.mentionsL, hevt]; rfl) _)
-  | clock time =>
+  | clock time t =>
     simp only [step]
     split
     · exact none_ok _ rfl rfl
@@ -1688,23 +1676,11 @@ theorem liveOk_runOwn (a : Acc v) (ha : LiveOk i okV P' a) (eff : OwnEffectV v.e
     (he : EffOk i okV eff.effect) {a' : Acc v} (h : runOwn T a eff = .ok a') : LiveOk i okV P' a' :=
   ⟨runOwn_ok T hi hq hc a ha.1 eff he h, runOwn_live T hi hq hc hv hok hP' a ha.2 eff he h⟩
 
-theorem fire_live (hcl : clock = true) (s : State v) : (fuel : Nat) →
-    {r : State v × List (Sender × EffectV v.event)} → fire s fuel = some r → EffsReach P' r.2
-  | 0, _, h => by cases h
-  | fuel + 1, r, h => by
-    rw [fire] at h
-    split at h
-    · cases h; intro x hx; cases hx
-    · rename_i d _
-      obtain ⟨r', hr, rfl⟩ := Option.map_eq_some_iff.1 h
-      have h2 := fire_live hcl { s with machines := (fireMachines s.records s.now d false s.machines).1 } fuel hr
-      have hfx := mem_fireMachines_effs s.records s.now d false s.machines
-      intro x hx
-      rcases List.mem_append.1 hx with hx | hx
-      · obtain ⟨ms, hms, k, st, hx⟩ := hfx x hx
-        exact enter_live hi hq hc hv hok hP' (PerMachine.fst_mem hms) _ _ _ _
-          (fun h => absurd (hcl.symm.trans h) (by decide)) x hx
-      · exact h2 x hx
+theorem fire_live (hcl : clock = true) (s : State v) (t : Option (TimerRef v))
+    {r : State v × List (Sender × EffectV v.event)} : fire s t = some r → EffsReach P' r.2 := fun h x hx => by
+  obtain ⟨ms, hms, k, st, hx⟩ := (mem_fire_effs h).2 x hx
+  exact enter_live hi hq hc hv hok hP' (PerMachine.fst_mem hms) _ _ _ _
+    (fun h => absurd (hcl.symm.trans h) (by decide)) x hx
 
 end
 

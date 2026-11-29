@@ -38,8 +38,8 @@ inductive Tazuna.ProveKind : Type
   /-- A state of the right shape whose invariants hold, and an input whose step from it breaks the target; for a
   response, also the trigger whose deadline the step breaks and which part it breaks. A counterexample to induction,
   not a violation: no run may reach the state. For a target a fault breaks (an invariant, an `ensures` rule, an own
-  effect's acceptance, the cascade bound), explore and then search look for a run that does. A pair's or a timer machine's state
-  is any state of the right shape, invariants or not. -/
+  effect's acceptance, the cascade bound), explore and then search look for a run that does. A pair's state is any
+  state of the right shape, invariants or not. -/
   | unproved
   /-- No step from a state of the right shape whose invariants hold, of any input kind, shows the class of out line
   the behavior target aims at unless it faults, no step of any kind goes past the slots the model's scope gives, and every

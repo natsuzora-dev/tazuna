@@ -4,7 +4,7 @@ This sample takes one small spec through every tazuna command, then compares an 
 `spec/` holds the spec, a Gleam project.
 `web/` holds an implementation of the same service and a script that records its log.
 
-The service keeps a list of at most two open tasks.
+The service keeps a list of open tasks.
 A user adds a task with `add` and completes it with `complete`, which removes it.
 The query `open tasks` answers how many tasks are open.
 An hour after a task is added, if it is still open, the `reminder` machine runs the service's own command `remind`, and the `mail` reaction asks the external `mailer` to send a reminder.
@@ -43,14 +43,14 @@ gleam run -m tazuna -- prove todo_spec
 A root module can define more models, such as a larger one for a nightly run, and `--model <name>` picks one.
 
 `prove` prints one line per target and input kind.
-The targets here are the invariant `every title is not empty`, the reminder's invariant `a due reminder went out`, each `ensures` rule, the `cascade` bound, the effect `remind`, the order of two `remind` effects, the reminder's timers, and the response.
+The targets here are the invariant `every title is not empty`, the reminder's invariant `a due reminder went out`, each `ensures` rule, the `cascade` bound, the effect `remind`, the order of two `remind` effects, and the response.
 The first line says that the initial records keep the invariant:
 
 ```json
 {"assumes":[],"kind":"Prove.proved","service":"todo","step":"init","target":"invariant every title is not empty"}
 ```
 
-The other 30 lines read `Prove.withinBounds`, and the command exits 0.
+The other 34 lines read `Prove.withinBounds`, and the command exits 0.
 No step breaks its target while the state fits the model's slots, but a step can grow the task table past the two tasks that `creates` allows.
 Each line's `scope` names the model and lists those bounds.
 
@@ -64,7 +64,7 @@ gleam run -m tazuna -- test todo_spec --update
 gleam run -m tazuna -- test todo_spec
 ```
 
-The scenario `remind the open task` adds a task with an empty title to show an invalid answer, adds two tasks, completes one, asks `open tasks`, waits an hour, and answers the mailer.
+The scenario `remind the open task` adds a task with an empty title to show an invalid answer, adds two tasks, completes one, asks `open tasks`, waits an hour, fires the reminder of the task that is still open, and answers the mailer.
 `test --update` writes its trace to `snapshots/todo/remind the open task.jsonl`.
 Later runs compare the trace with that snapshot:
 
@@ -73,7 +73,7 @@ Later runs compare the trace with that snapshot:
 ```
 
 In the snapshot, `open tasks` answers `1` after the completion.
-After the clock line at 3600000 it shows one `ReminderDue` event and one request to `mailer`, for the task that is still open.
+At 3600000 it shows two clock lines. The first only moves time; the second names the reminder it fires, `{"in":"clock","key":"id2","machine":"reminder","time":3600000}`, and is followed by one `ReminderDue` event and one request to `mailer`.
 
 ## Write inputs for an implementation
 
@@ -86,10 +86,11 @@ First it prints the `prove` lines above.
 Then `explore` searches the states the service reaches from its initial state breadth first, as TLC does, trying every input from each state.
 `add` takes the titles the model's `values` list, `""` and `"Buy milk"`; every id field takes the ids the state holds and one new one.
 A clock line moves time by the model's wait of an hour, and to each deadline the state holds and the millisecond after it.
+A clock line that fires a timer names one reminder that is due, so reminders due at one time fire on clock lines of their own.
 The search stops at `explore_depth`, six inputs:
 
 ```json
-{"kind":"Explore.covered","scope":{"capped":false,"depth":6,"exhausted":false,"exploreDepth":6,"exploreStates":10000,"model":"model","othersAtMost":2,"values":[{"input":"command add","ints":[],"strings":["","Buy milk"]}],"waits":[3600000]},"service":"todo","states":[1,1,3,10,21,37,58],"transitions":845}
+{"kind":"Explore.covered","scope":{"capped":false,"depth":6,"exhausted":false,"exploreDepth":6,"exploreStates":10000,"model":"model","othersAtMost":2,"values":[{"input":"command add","ints":[],"strings":["","Buy milk"]}],"waits":[3600000]},"service":"todo","states":[1,1,5,21,72,261,927],"transitions":6252}
 ```
 
 `explore` reaches every class of output, such as `add accepted` or `request mailer.send`, and writes one trace for each to `inputs/todo/`:
@@ -98,15 +99,10 @@ The search stops at `explore_depth`, six inputs:
 {"file":"todo/add accepted.jsonl","kind":"Explore.reached","service":"todo","steps":1,"target":"add accepted"}
 ```
 
-`add` rejects with `TooManyOpenTasks` once two tasks are open.
-Tasks added at one time come due at one time, and each due reminder takes one internal step of the clock line that reaches it, so the cap is what keeps a clock line within the service's `cascade` of 2.
-
 `remind` lists only `tazuna.Own` in `callers`, so only the service itself runs it, through the `reminder` machine.
 Its one target, `remind invalid callers`, is an outside request that the implementation must refuse.
 
 The seven targets a fault or a late answer breaks read `Prove.withinBounds`, so `explore` also looks for runs past the slots that break them, and reads `Explore.notViolated` for runs of up to six inputs.
-Without the cap on open tasks, the `cascade bound` line reads `Explore.violated` instead: three tasks added at one time come due at one clock line, and their three reminders take more internal steps than the `cascade` of 2 allows.
-`prove` reads that bound `Prove.withinBounds`, as it looks at two tasks only.
 
 The third stage asks the solver for runs of up to `steps` inputs within the slots, for the targets `explore` did not reach and `prove` did not settle.
 Here no target is left for it, so `search` prints no `Search` line.
@@ -140,10 +136,10 @@ The trace keeps the implementation's names, as [Traces](../../docs/concepts.md#t
 The replay script maps names the other way, because an input `search` wrote refers to tasks and requests by the spec's names.
 
 To see a failure, change `state.dueAt <= now` to `state.dueAt < now` in `web/todo.mjs`, which fires the reminder only after its deadline, and run both steps again.
-Two traces fail, because their clock line reaches the deadline exactly:
+Three traces fail, because the clock line that fires the reminder is at its deadline exactly:
 
 ```json
-{"actual":[],"expected":["{\"out\":\"event\",\"time\":3600000,\"value\":{\"tag\":\"ReminderDue\",\"task\":\"task-2\",\"title\":\"Call the bank\"}}","{\"external\":\"mailer\",\"id\":\"?0\",\"input\":{\"subject\":\"Call the bank\",\"tag\":\"Mail\"},\"name\":\"send\",\"out\":\"request\",\"time\":3600000}"],"kind":"Verify.differs","line":15,"trace":"traces/remind the open task.jsonl"}
+{"actual":[],"expected":["{\"out\":\"event\",\"time\":3600000,\"value\":{\"tag\":\"ReminderDue\",\"task\":\"task-2\",\"title\":\"Call the bank\"}}","{\"external\":\"mailer\",\"id\":\"?0\",\"input\":{\"subject\":\"Call the bank\",\"tag\":\"Mail\"},\"name\":\"send\",\"out\":\"request\",\"time\":3600000}"],"kind":"Verify.differs","line":16,"trace":"traces/remind the open task.jsonl"}
 ```
 
 ## Read a line you do not know

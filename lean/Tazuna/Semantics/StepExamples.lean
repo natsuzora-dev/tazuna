@@ -124,6 +124,10 @@ def s0 : State svc := State.init svc
 def cmd (caller amount : Int) : Input svc := .command ⟨0, by decide⟩ caller amount
 def summary (s : State svc) (i : Input svc) : String := (step prelude svc s i).outcome.summary
 def after (s : State svc) (is : List (Input svc)) : State svc := (run prelude svc s is).1
+/-- A clock line at `t` that names no timer. -/
+def wait (t : Int) : Input svc := .clock t none
+/-- A clock line at `t` that names the timer of `watch`'s instance 0. -/
+def ring (t : Int) : Input svc := .clock t (some ⟨⟨0, by decide⟩, (0 : Int)⟩)
 
 -- A command from a caller outside `callers`, or with input breaking `accepts`, is Invalid without deciding.
 #guard summary s0 (cmd 2 5) == "invalid [callers]"
@@ -142,17 +146,22 @@ def after (s : State svc) (is : List (Input svc)) : State svc := (run prelude sv
 #guard let s := after s0 [cmd 1 5]; s.machines.toSigma.map (·.2.map fun i => (timerOf s.records i).isSome) == [[false]]
 #guard let s := after s0 [cmd 1 5, cmd 1 1]
   s.machines.toSigma.map (·.2.map fun i => (timerOf s.records i).map (·.1)) == [[some 10]]
--- A clock line before the deadline fires nothing; at it, the instance enters 5, whose effect sends a request.
-#guard (step prelude svc (after s0 [cmd 1 5, cmd 1 1]) (.clock 9)).out.length == 0
-#guard (step prelude svc (after s0 [cmd 1 5, cmd 1 1]) (.clock 10)).out.map (·.name) == ["ping"]
+-- A clock line that names the timer before its deadline is Invalid; one at the deadline that names no timer only
+-- moves time, and the timer stays due; one that names it fires it: the instance enters 5, whose effect sends a request.
+#guard summary (after s0 [cmd 1 5, cmd 1 1]) (ring 9) == "invalid [the timer is due]"
+#guard (step prelude svc (after s0 [cmd 1 5, cmd 1 1]) (wait 10)).out.length == 0
+#guard (step prelude svc (after s0 [cmd 1 5, cmd 1 1, wait 12]) (ring 12)).out.map (·.name) == ["ping"]
+#guard (step prelude svc (after s0 [cmd 1 5, cmd 1 1]) (ring 10)).out.map (·.name) == ["ping"]
+-- A timer fires once: after it fired, a line that names it again is Invalid.
+#guard summary (after s0 [cmd 1 5, cmd 1 1, ring 10]) (ring 10) == "invalid [the timer is due]"
 -- Time does not move back.
-#guard summary (after s0 [.clock 5]) (.clock 4) == "invalid [time moves forward]"
+#guard summary (after s0 [wait 5]) (wait 4) == "invalid [time moves forward]"
 -- The answer to the pending request becomes events; an answer to no pending request is a fault.
-#guard summary (after s0 [cmd 1 5, cmd 1 1, .clock 10]) (.answer 0 ⟨Ty.result .int .str, .inl ((0 : Int), ())⟩) ==
+#guard summary (after s0 [cmd 1 5, cmd 1 1, ring 10]) (.answer 0 ⟨Ty.result .int .str, .inl ((0 : Int), ())⟩) ==
   "accepted"
 #guard summary s0 (.answer 0 ⟨Ty.result .int .str, .inl ((0 : Int), ())⟩) == "fault answerUnmatched"
 -- An answer of the wrong type matches no request.
-#guard summary (after s0 [cmd 1 5, cmd 1 1, .clock 10]) (.answer 0 ⟨.int, (0 : Int)⟩) == "fault answerUnmatched"
+#guard summary (after s0 [cmd 1 5, cmd 1 1, ring 10]) (.answer 0 ⟨.int, (0 : Int)⟩) == "fault answerUnmatched"
 -- A reaction sends the service's own `add` for some events: 7 adds 2, 1 adds 1 again and again, 3 adds 500.
 /-- `send_command(add, n, fn(_) { [] })`. -/
 private def sendE {Γ : List Ty} (n : Int) : Expr [] Γ (.dsl .effect [.int]) :=
@@ -210,7 +219,7 @@ def last (v : ServiceV) (is : List (Input v)) : String :=
 -- request to a command no external declares.
 def undeclared : ServiceV := { svc with declared := [("mail", .externalCommand "ping" .str .int .int)] }
 #guard last undeclared [.command ⟨0, by decide⟩ (1 : Int) (5 : Int), .command ⟨0, by decide⟩ (1 : Int) (1 : Int),
-  .clock 10] == "fault invalidEffect ping [declared]"
+  .clock 10 (some ⟨⟨0, by decide⟩, (0 : Int)⟩)] == "fault invalidEffect ping [declared]"
 -- A request to an external query: an answer that breaks what the query ensures is Invalid, and the request stays
 -- pending for another answer.
 /-- `request_query(external_query("rate", ensures), "eur", fn(rate) { [rate] })`. -/
@@ -224,7 +233,8 @@ def asking : ServiceV :=
       (iteE (.bin (.eq rfl) (countE (mctxE "state" 1 (.var .here))) (.int 5)) (someE rateE) noneE)) }],
              declared := [("fx", .externalQuery "rate" .str .int (.closed (.lam (.list .nil))))] }
 def askingUntil : List (Input asking) :=
-  [.command ⟨0, by decide⟩ (1 : Int) (5 : Int), .command ⟨0, by decide⟩ (1 : Int) (1 : Int), .clock 10]
+  [.command ⟨0, by decide⟩ (1 : Int) (5 : Int), .command ⟨0, by decide⟩ (1 : Int) (1 : Int),
+    .clock 10 (some ⟨⟨0, by decide⟩, (0 : Int)⟩)]
 #guard last asking (askingUntil ++ [.answer 0 ⟨.int, (-1 : Int)⟩]) == "invalid [positive]"
 #guard last asking (askingUntil ++ [.answer 0 ⟨.int, (-1 : Int)⟩, .answer 0 ⟨.int, (3 : Int)⟩]) == "accepted"
 -- `spec` finds the owner of each subscribed source by its name and event type: the external that declares `moved`
@@ -235,7 +245,7 @@ def specWith (xs : List ExternalV) : SpecV := Prim.spec.den [] rfl (([svc] : Lis
 #guard ((specWith [⟨"text", [.source "moved" .str]⟩]).services.map fun v => v.subscribes.map (·.source)) == [[""]]
 #guard ((SpecV.illegal prelude (specWith [⟨"text", [.source "moved" .str]⟩]) [] [] fun _ => []) |>.filter (·.1 == .unknownSource)).length == 1
 -- Every input has one outcome.
-#guard (run prelude svc s0 [cmd 1 5, cmd 2 5, .clock 3]).2.length == 3
+#guard (run prelude svc s0 [cmd 1 5, cmd 2 5, wait 3]).2.length == 3
 
 -- Instances react and start in key order, never in the order a bag stores its keys or the instances started: one
 -- instance per key of a bag of Int, asking `ping` with its key as it enters a state, and entering state 1 on every

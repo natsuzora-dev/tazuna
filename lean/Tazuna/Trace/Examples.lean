@@ -21,10 +21,10 @@ def replays (xs : List (Input svc)) : Bool :=
     | _, _ => false
   | .error _ => false
 
--- Commands (accepted, invalid, rejected), a query, an event, which sets the machine's timer, a clock line firing it
--- and sending `ping`, and the answer to it.
+-- Commands (accepted, invalid, rejected), a query, an event, which sets the machine's timer, a clock line to the
+-- deadline, one that names the timer, firing it and sending `ping`, and the answer to it.
 #guard replays [cmd 1 5, cmd 2 5, cmd 1 0, .query ⟨0, by decide⟩ (1 : Int) (0 : Int), .event ⟨0, by decide⟩ (2 : Int),
-  .clock 10, .answer 0 ⟨Ty.result .int .str, .inl ((0 : Int), ())⟩]
+  wait 10, ring 10, .answer 0 ⟨Ty.result .int .str, .inl ((0 : Int), ())⟩]
 -- A trace stops where the spec faults, after the faulting step's in line: explore and search write such a trace only for a run
 -- that breaks one of prove's targets.
 #guard match traceOf prelude svc [cmd 1 60] with

@@ -4,7 +4,6 @@ import Tazuna.Semantics.After
 import Tazuna.Smt.Bounds
 import Tazuna.Smt.Solver
 import Tazuna.Smt.ServiceLayout
-import Tazuna.Smt.Timer
 import Tazuna.Smt.Pair
 import Tazuna.Smt.PairOrders
 import Tazuna.Smt.Unroll
@@ -664,7 +663,7 @@ def evMCase (solver : Solver) (name : String) (goal : List InstCheck → List Te
             { records := s.records, machines := .nil, pending := [], now := s.now, fresh := s.fresh, nextId := s.nextId }
           let x0 : Input eventSvc := match x with
             | .event ⟨0, _⟩ value => .event eventI value
-            | _ => .clock 0
+            | _ => .clock 0 none
           let r0 := step prelude eventSvc s0 x0
           if agrees r0.outcome r0.state.records r0.events [] then
             ok ← fail "the step without the machine passes the comparison"
@@ -682,14 +681,14 @@ def evMCases : List (String × (List InstCheck → List Term) × Bool) :=
     ("event with a machine breaks the service invariant", (fun _ => [.not (.var 9)]), false) ]
 
 /-- A clock line on the event service, which has no machine and no pending shape, for `step_encode`: v0..v3 the state,
-v4 the line's time, v5 whether time moves forward, v6 and v7 the invariant's holds and name, v8 whether every round
-fired, v9 the pending table, v10 the new pending table, v11 the next id after. -/
+v4 the line's time, v5 whether time moves forward, v6 and v7 the invariant's holds and name, v8 whether the line's
+timer is found, v9 the pending table, v10 the new pending table, v11 the next id after. -/
 def clockScript (goal : List Term) : Except String Script := do
   let L := eventLayout
   let enc {α : Type} (x : Except Refusal α) : Except String α := x.mapError fun r => s!"no encoding: {repr r}"
   let shs : List (PendingShape eventSvc.event) := []
   let S := stateAt 9
-  let t ← stepOf L [] eventSvc S (fun _ => pure (.clock (.var 4)))
+  let t ← stepOf L [] eventSvc S (fun _ => pure (.clock (.var 4) none))
   let .clock o := t.out | throw "not a clock line's terms"
   let below ← enc (pendingBelowT L shs S.pending S.nextId)
   let some wf := S.wf L (v := eventSvc) shs | throw "no well-formedness"
@@ -699,7 +698,7 @@ def clockScript (goal : List Term) : Except String Script := do
   let [(name, holds)] := o.finish.invariants | throw "not one invariant"
   pure { datatypes := dts, vars := [rsrt, .int, .int, .int, .int, .bool, .bool, .str, .bool, psrt, psrt, .int],
          asserts := [t.codes, t.sites, t.cond, wf, below, .eq (.var 5) o.forward, .eq (.var 6) holds, .eq (.var 7) name,
-           .eq (.var 8) o.over, .eq (.var 10) o.finish.pending, .eq (.var 11) o.finish.settle.terms.done.nextId] ++ goal,
+           .eq (.var 8) o.found, .eq (.var 10) o.finish.pending, .eq (.var 11) o.finish.settle.terms.done.nextId] ++ goal,
          shows := List.range 12 }
 
 def clockCase (solver : Solver) (name : String) (goal : List Term) : IO Bool := do
@@ -711,14 +710,14 @@ def clockCase (solver : Solver) (name : String) (goal : List Term) : IO Bool := 
       let M := modelOf vs
       let L := eventLayout
       match (stateAt 9).decode M L (v := eventSvc) prelude [],
-          (SymInput.clock (shs := []) (slots := 0) (.var 4)).decode M L (v := eventSvc) rfl,
+          (SymInput.clock (shs := []) (slots := 0) (.var 4) none).decode M L (v := eventSvc) rfl,
           decodePending L ([] : List (PendingShape eventSvc.event)) ((Term.var 10).denote M), vs.lookup 11 with
-      | some s, some x@(.clock time), some pend', some (.int n') =>
+      | some s, some x@(.clock time _), some pend', some (.int n') =>
         let r := step prelude eventSvc s x
         let ok := match (M.vars 5).toBool, (M.vars 8).toBool, brokenIn M [(.var 7, .var 6)], r.outcome with
           | false, _, _, .invalid ["time moves forward"] => r.state.now == s.now
-          | true, false, n :: _, .fault (.invariant n') => n == n' && r.state.now == s.now
-          | true, false, [], .accepted => r.state.now == time && sameAs L recordsT rfl r.state.records (vs.lookup 0) &&
+          | true, true, n :: _, .fault (.invariant n') => n == n' && r.state.now == s.now
+          | true, true, [], .accepted => r.state.now == time && sameAs L recordsT rfl r.state.records (vs.lookup 0) &&
               pend'.isEmpty && r.state.pending.isEmpty && n' == r.state.nextId
           | _, _, _, _ => false
         unless ok do IO.println s!"smt-check: {name}: step says {r.outcome.summary}, the terms differ"
@@ -1495,72 +1494,10 @@ def machineEffectCheck (solver : Solver) : IO Bool := do
       | a => IO.println s!"smt-check: machine effect: {repr a}"; ok := false
   return ok
 
-/-! T5's timer question for one machine (`timerQuestions`), with `timer` from its kept source over Int keys and
-states and records that are an instant. `forwardE` gives `Timer(instant.add(ctx.records, ctx.state), ctx.state + 1)`
-where the state is not negative and no timer otherwise, so the state a timer enters waits for a later timer and the
-target question is unsat; `backE` gives `Timer(instant.add(ctx.records, 0 - ctx.state), ctx.state + 1)`, so the state
-it enters waits for an earlier one and the target question is sat, and the model's context must be one where Lean's
-`timer` does so. Nothing has slots here, so both bound questions are unsat. -/
-
 abbrev instT : Ty := .point .ms
-
-def tctxT : Ty := Ty.timerCtx .int .int instT
 
 def addMs {Γ : List Ty} (x : Expr [] Γ instT) (n : Expr [] Γ .int) : Expr [] Γ instT :=
   .call (.prim .instantAdd [] rfl) (.cons x (.cons n .nil))
-
-def timerE (by_ : Expr [] [tctxT] .int) (guard : Bool) : Expr [] [] (.fn [tctxT] (Ty.option (Ty.timer .int))) :=
-  let ctx : Expr [] [tctxT] tctxT := .var .here
-  let st : Expr [] [tctxT] .int := .field (ft := .int) "state" 1 (by simp) ctx
-  let recs : Expr [] [tctxT] instT := .field (ft := instT) "records" 2 (by simp) ctx
-  let some' : Expr [] [tctxT] (Ty.option (Ty.timer .int)) := .ctor (vs := [[Ty.timer .int], []]) ⟨0, by decide⟩
-    (.cons (.ctor (vs := [[instT, .int]]) ⟨0, by decide⟩ (.cons (addMs recs by_) (.cons (.bin .add st (.int 1)) .nil)))
-      .nil)
-  let none' : Expr [] [tctxT] (Ty.option (Ty.timer .int)) := .ctor (vs := [[Ty.timer .int], []]) ⟨1, by decide⟩ .nil
-  if guard then
-    .lam (.case (.bin .lt st (.int 0))
-      (.cons (.ctor (vs := [[], []]) ⟨0, by decide⟩ .nil) none' (.cons (.ctor (vs := [[], []]) ⟨1, by decide⟩ .nil) some' .nil))
-      ⟨4, rfl⟩)
-  else .lam some'
-
-def timerM (tf : Expr [] [] (.fn [tctxT] (Ty.option (Ty.timer .int)))) : MachineV instT .int :=
-  { name := "t", key := .int, state := .int,
-    instances := .closed (.lam (.call (.prim .bagFromList [.int] rfl) (.cons (.list .nil) .nil))),
-    initial := (0 : Int), on := .closed (.lam (.ctor (vs := [[], [.int]]) ⟨0, by decide⟩ .nil)),
-    timer := .closed tf, effect := .closed (.lam (.ctor (vs := [[Ty.dsl .effect [.int]], []]) ⟨1, by decide⟩ .nil)),
-    invariants := .closed (.lam (.list .nil)) }
-
-def forwardE : Expr [] [] (.fn [tctxT] (Ty.option (Ty.timer .int))) :=
-  timerE (.field (ft := .int) "state" 1 (by simp) (.var .here)) true
-def backE : Expr [] [] (.fn [tctxT] (Ty.option (Ty.timer .int))) :=
-  timerE (.bin .sub (.int 0) (.field (ft := .int) "state" 1 (by simp) (.var .here))) false
-
-def timerLayout : Layout :=
-  Layout.addTys (fun _ => 2) {} [tctxT, Ty.option (Ty.timer .int), Ty.timer .int, Ty.bool]
-
-def timerCheck (solver : Solver) : IO Bool := do
-  let mut ok := true
-  for (name, tf, back) in [("forward", forwardE, false), ("back", backE, true)] do
-    match timerQuestions timerLayout (timerM tf) with
-    | .error r => IO.println s!"smt-check: timer {name}: no questions: {repr r}"; ok := false
-    | .ok (bq, tq) =>
-      match ← solver.run bq.script with
-      | .unsat => pure ()
-      | a => IO.println s!"smt-check: timer {name}: bound question not unsat: {repr a}"; ok := false
-      match ← solver.run tq.script, back with
-      | .unsat, false => pure ()
-      | .sat vs, true =>
-        match vs.lookup 0, vs.lookup 1, vs.lookup 2 with
-        | some (.int key), some (.int st), some (.int recs) =>
-          match (timerM tf).timerAt (recs : Int) (key : Int) (st : Int) with
-          | some (d, tg) => match (timerM tf).timerAt (recs : Int) (key : Int) tg with
-            | some (d', _) => unless d' < d do
-                IO.println s!"smt-check: timer back: Lean's next timer at {d'} is not before {d}"; ok := false
-            | none => IO.println "smt-check: timer back: the state Lean's timer enters has no timer"; ok := false
-          | none => IO.println "smt-check: timer back: Lean's timer gives none"; ok := false
-        | _, _, _ => IO.println "smt-check: timer back: no values"; ok := false
-      | a, _ => IO.println s!"smt-check: timer {name}: target question: {repr a}"; ok := false
-  return ok
 
 /-! Machine invariants over the instance table: `fn(ctx) { [#(case ctx.key == 1 { True -> "one" False -> "other" },
 ctx.state < 5)] }`. Slot 0 holds key 3 and slot 1 key 1, both in a state that breaks the rule, so the step reports
@@ -1849,10 +1786,10 @@ def startsCheck (solver : Solver) : IO Bool := do
       return ok
     | a => fail s!"{repr a}"
 
-/-! One firing round on a machine's table at the deadline 90, now 100: `fire` is `due`, and keys 7 and 3 (slots in that
-order) are both due at 90. The least key fires: key 3 enters 1090, where `effect` requests `send` with 4; key 7 stays.
-The decoded table must be `fireFirst` on the instances in key order, and the start slots flagged must hold
-`fireFirst`'s one effect, key 3's; firing the first slot (key 7) must fail both comparisons. -/
+/-! A clock line's firing on a machine's table, now 100, naming the timer of key 3: `fire` is `due`, and keys 7 and 3
+(slots in that order) are both due at 90. Key 3 fires: it enters 1090, where `effect` requests `send` with 4; key 7
+stays. The decoded table must be `fireKey` on the instances in key order, and the start slots flagged must hold
+`fireKey`'s one effect, key 3's; naming key 7 must fail both comparisons. -/
 
 def fireM : MachineV recordsT .int := { dueM with name := "fire" }
 
@@ -1865,7 +1802,7 @@ def fireLayout : Layout :=
 
 def fireCheck (solver : Solver) : IO Bool := do
   let L := fireLayout
-  let fail (m : String) : IO Bool := do IO.println s!"smt-check: timer round: {m}"; return false
+  let fail (m : String) : IO Bool := do IO.println s!"smt-check: timer firing: {m}"; return false
   let some (d, n) := L.find? fireM.table | fail "no table"
   let some (dt, _) := L.find? (.tuple [Ty.bool, .int, dueT]) | fail "no slot"
   let some (dopt, _) := L.find? dueT | fail "no deadline option"
@@ -1876,8 +1813,8 @@ def fireCheck (solver : Solver) : IO Bool := do
   let some psrt := L.srt? (noPending querySvc) | fail "no pending sort"
   let some dts := L.datatypes? | fail "no datatypes"
   match fireM.timer.code L >>= fun (tc, c0) => fireM.effect.code L >>= fun (fx, c1) =>
-      encodeTimers L fireM tc (.var 5) (.var 0) >>= fun (tms, ct) =>
-      (encodeFire L prelude fireM fx tms (.var 5) (.bool false) (.var 7) (.var 0) (.var 1)).map fun (o, c) =>
+      encodeTimers L fireM tc (.var 5) (.var 0) >>= fun (tms, ct) => Code.ofDataE .int (.var 7) >>= fun kc =>
+      (encodeFire L fireM fx tms (.var 5) (some kc) (.var 0) (.var 1)).map fun (o, c) =>
         (o, andT c0 (andT c1 (andT ct c))) with
   | .error r => fail s!"no encoding: {repr r}"
   | .ok (o, cond) =>
@@ -1885,7 +1822,7 @@ def fireCheck (solver : Solver) : IO Bool := do
     let key (j : Nat) := So[j]!.2[0]
     let state (j : Nat) := So[j]!.2[1]
     let goal := [So[0]!.1, So[1]!.1, .not So[2]!.1, .eq (key 0) (.int 7), .eq (state 0) (.ctor dopt 0 [.int 90]),
-      .eq (key 1) (.int 3), .eq (state 1) (.ctor dopt 0 [.int 90]), .eq (.var 1) (.int 100), .eq (.var 7) (.int 90), .eq (.var 6) o.table]
+      .eq (key 1) (.int 3), .eq (state 1) (.ctor dopt 0 [.int 90]), .eq (.var 1) (.int 100), .eq (.var 7) (.int 3), .eq (.var 6) o.table]
     let script : Script :=
       { datatypes := dts, vars := [rsrt, .int, .int, .int, psrt, msrt, msrt, .int], asserts := wf :: cond :: goal,
         shows := List.range 8 }
@@ -1894,14 +1831,14 @@ def fireCheck (solver : Solver) : IO Bool := do
       let M := modelOf vs
       let some s := (SymState.vars 0).decode M L (v := fireSvc) prelude [] | fail "the model does not decode"
       let some tbl := decodeV L fireM.table ((Term.var 6).denote M) | fail "the new table does not decode"
-      let some tbl0 := decodeV L fireM.table ((Term.var 5).denote M) | fail "the old table does not decode"
       let read := instancesOf prelude fireM (Ty.down _ fireM.table_data tbl)
       let view {r e : Ty} (m : MachineV r e) (is : List (Step.Instance m)) := is.map fun i =>
         (intDen _ i.key, intDen _ i.state)
-      let some [⟨m, insts⟩] := some s.machines.toSigma | fail "not one machine"
-      let step := Step.fireFirst m s.records s.now 90 insts
-      let bySlot := Step.fireFirst fireM s.records s.now 90
-        ((Ty.down _ fireM.table_data tbl0).1.map fun (k, x) => instOf fireM k x)
+      let m := fireSvc.machines.get ⟨0, by decide⟩
+      let insts := Step.Machines.get s.machines ⟨0, by decide⟩
+      let named (k : Int) := (Step.fireKey m s.records s.now (show m.key.den0 from k) insts).getD (insts, [])
+      let step := named 3
+      let other := named 7
       let starts := o.starts.filterMap fun ⟨f, k, x⟩ =>
         if ((Term.and f (.is dxo 0 x)).denote M).toBool then
           match k.denote M, (Term.sel dxo 0 0 x).denote M with
@@ -1915,12 +1852,12 @@ def fireCheck (solver : Solver) : IO Bool := do
       if view fireM read != view m step.1 ||
           view m step.1 != [(some 3, some 1090), (some 7, some 90)] then
         ok ← fail s!"the new table holds {view fireM read}, the step {view m step.1}"
-      if (view fireM bySlot.1).mergeSort (fun a b => decide (a.1.getD 0 ≤ b.1.getD 0)) == view m step.1 then
-        ok ← fail "firing the first slot passes the table comparison"
-      if !agrees step.2.1 || step.2.1.length != 1 then
-        ok ← fail s!"the start slots hold {starts.map (·.1)}, the step {step.2.1.length} effects"
-      if agrees bySlot.2.1 then ok ← fail "firing the first slot passes the effect comparison"
-      if o.hit.denote M != .bool true then ok ← fail "no slot has the deadline"
+      if view m other.1 == view fireM read then
+        ok ← fail "naming key 7 passes the table comparison"
+      if !agrees step.2 || step.2.length != 1 then
+        ok ← fail s!"the start slots hold {starts.map (·.1)}, the step {step.2.length} effects"
+      if agrees other.2 then ok ← fail "naming key 7 passes the effect comparison"
+      if o.hit.denote M != .bool true then ok ← fail "no slot fires"
       return ok
     | a => fail s!"{repr a}"
 
@@ -2190,111 +2127,108 @@ def fanCheck (solver : Solver) : IO Bool := do
       | a => ok ← fail s!"one pending and four new requests in four slots, yet the script is {repr a}"
   return ok
 
-/-! A clock line with timers, for `step_encode`: the service `w` above with the machine `due` and the cascade
-bound `cascade`. Key 7 is due at 80 and key 3 at 100; entering a state requests `send`, and the states entered are due
-1000 ms later. The
-state holds one request pending at wire id 2, next id 40, now 50; the line's time is 100. Round one fires key 7 (the
-earliest deadline, though key 3 is smaller), round two key 3, and round three finds no due timer. With cascade 2 the
-step is accepted: the decoded pending table, next id and instance table must be the step's (key 7's request at 40,
-key 3's at 41), and ids by key order must not pass the comparison. With cascade 1 both rounds use the bound, so the
-script must say the bound is exceeded and the step must be the cascade fault. -/
+/-! A clock line that names a timer, for `step_encode`: the service `w` above with the machine `due`. Key 7 is due at
+80 and key 3 at 100; entering a state requests `send`, and the states entered are due 1000 ms later. The state holds
+one request pending at wire id 2, next id 40, now 50; the line's time is 100 and it names the timer of key 3, the key
+in v10. Key 3 fires and key 7 stays due, though its deadline is earlier: the step is accepted, and the decoded pending
+table, next id and instance table must be the step's (key 3's request at 40); naming key 7 must not pass the
+comparison. A line at 90 that names key 3, not yet due, must be one whose timer the script does not find, and the step
+Invalid. -/
 
-def clockFireSvc (cascade : Int) : ServiceV := { writeSvcOf dueM with name := "k", cascade := cascade }
+def clockFireSvc : ServiceV := { writeSvcOf dueM with name := "k", cascade := 2 }
 
 def dueSites : List AnySite := Tazuna.Ir.Expr.sites .nil (startEffectOf dueT)
 
 def dueLayout (slots : Nat) : Layout := svcLayout (writeSvcOf dueM) slots
 
-def clockShapes (cascade : Int) : List (PendingShape (clockFireSvc cascade).event) :=
-  shapes (clockFireSvc cascade)
+def clockShapes : List (PendingShape clockFireSvc.event) := shapes clockFireSvc
 
 /-- v0..v5 the state (v4 the pending table, v5 the instance table), v6 the line's time, v7 the new pending table, v8
-the next id after, v9 the new instance table. -/
-def clockFireScript (cascade : Int) (slots : Nat) (goal : List Term) :
-    Except String (Script × ClockOut (clockFireSvc cascade)) := do
-  let v := clockFireSvc cascade
+the next id after, v9 the new instance table, v10 the key the line names. -/
+def clockFireScript (slots : Nat) (goal : List Term) : Except String (Script × ClockOut clockFireSvc) := do
+  let v := clockFireSvc
   let L := dueLayout slots
   let enc {α : Type} (x : Except Refusal α) : Except String α := x.mapError fun r => s!"no encoding: {repr r}"
   let S := SymState.vars 0
-  let t ← stepOf L dueSites v S (fun _ => pure (.clock (.var 6)))
+  let t ← stepOf L dueSites v S (fun _ => pure (.clock (.var 6) (some (⟨0, by decide⟩, .var 10))))
   let .clock o := t.out | throw "not a clock line's terms"
-  let below ← enc (pendingBelowT L (clockShapes cascade) S.pending S.nextId)
-  let some wf := S.wf L (v := v) (clockShapes cascade) | throw "no well-formedness"
+  let below ← enc (pendingBelowT L clockShapes S.pending S.nextId)
+  let some wf := S.wf L (v := v) clockShapes | throw "no well-formedness"
   let some rsrt := L.srt? recordsT | throw "no records sort"
-  let some psrt := L.srt? (pendingTable (clockShapes cascade)) | throw "no pending sort"
+  let some psrt := L.srt? (pendingTable clockShapes) | throw "no pending sort"
   let some msrt := L.srt? dueM.table | throw "no table sort"
   let some dts := L.datatypes? | throw "no datatypes"
   let [tbl] := o.finish.settle.terms.done.tables.toList | throw "not one machine"
-  pure ({ datatypes := dts, vars := [rsrt, .int, .int, .int, psrt, msrt, .int, psrt, .int, msrt],
+  pure ({ datatypes := dts, vars := [rsrt, .int, .int, .int, psrt, msrt, .int, psrt, .int, msrt, .int],
           asserts := [wf, below, t.codes, t.sites, t.cond, .eq (.var 7) o.finish.pending,
             .eq (.var 8) o.finish.settle.terms.done.nextId, .eq (.var 9) tbl] ++ goal,
-          shows := List.range 10 }, o)
+          shows := List.range 11 }, o)
 
 def clockFireCheck (solver : Solver) : IO Bool := do
-  let fail (m : String) : IO Bool := do IO.println s!"smt-check: clock fires timers: {m}"; return false
+  let fail (m : String) : IO Bool := do IO.println s!"smt-check: clock fires a timer: {m}"; return false
   let L := dueLayout 3
   let some (dr, nr) := L.find? recordsT | fail "no records"
   let some (drt, _) := L.find? (.tuple [Ty.bool, .int, .int]) | fail "no records slot"
   let some (dm, nm) := L.find? dueM.table | fail "no instance table"
   let some (dmt, _) := L.find? (.tuple [Ty.bool, .int, dueT]) | fail "no instance slot"
   let some (dopt, _) := L.find? dueT | fail "no deadline option"
-  let some (d, n) := L.find? (pendingTable (clockShapes 2)) | fail "no pending table"
-  let some (dt, _) := L.find? (.tuple [Ty.bool, .dsl .fresh [], pendingEntry (clockShapes 2)]) | fail "no pending slot"
+  let some (d, n) := L.find? (pendingTable clockShapes) | fail "no pending table"
+  let some (dt, _) := L.find? (.tuple [Ty.bool, .dsl .fresh [], pendingEntry clockShapes]) | fail "no pending slot"
   let Sr := slotsOf dr drt nr 2 (.var 0)
   let Sm := slotsOf dm dmt nm 2 (.var 5)
   let Sp := slotsOf d dt n 2 (.var 4)
   let waits (j : Nat) (key due : Int) :=
     [Sm[j]!.1, .eq (Sm[j]!.2[0]) (.int key), .eq (Sm[j]!.2[1]) (.ctor dopt 0 [.int due])]
-  let goal := [Sr[0]!.1, .not Sr[1]!.1, .not Sr[2]!.1, .eq (Sr[0]!.2[0]) (.int 3), .not Sm[2]!.1,
-    .eq (.var 1) (.int 50), .eq (.var 6) (.int 100), .eq (.var 3) (.int 40), Sp[0]!.1, .eq (Sp[0]!.2[0]) (.int 2),
-    .not Sp[1]!.1, .not Sp[2]!.1] ++ waits 0 7 80 ++ waits 1 3 100
+  let goal (time : Int) := [Sr[0]!.1, .not Sr[1]!.1, .not Sr[2]!.1, .eq (Sr[0]!.2[0]) (.int 3), .not Sm[2]!.1,
+    .eq (.var 1) (.int 50), .eq (.var 6) (.int time), .eq (.var 3) (.int 40), Sp[0]!.1, .eq (Sp[0]!.2[0]) (.int 2),
+    .not Sp[1]!.1, .not Sp[2]!.1, .eq (.var 10) (.int 3)] ++ waits 0 7 80 ++ waits 1 3 100
   let view {r e : Ty} (m : MachineV r e) (is : List (Step.Instance m)) := is.map fun i =>
     (intDen _ i.key, intDen _ i.state)
+  let ring (time k : Int) : Input clockFireSvc := .clock time (some ⟨⟨0, by decide⟩, (k : Int)⟩)
   let mut ok := true
-  match clockFireScript 2 3 goal with
+  match clockFireScript 3 (goal 100) with
   | .error m => ok ← fail m
   | .ok (script, o) =>
     match ← solver.run script with
     | .sat vs =>
       let M := modelOf vs
-      match (SymState.vars 0).decode M L (v := clockFireSvc 2) prelude (clockShapes 2),
-          decodePending L (clockShapes 2) ((Term.var 7).denote M), vs.lookup 8,
+      match (SymState.vars 0).decode M L (v := clockFireSvc) prelude clockShapes,
+          decodePending L clockShapes ((Term.var 7).denote M), vs.lookup 8,
           decodeV L dueM.table ((Term.var 9).denote M) with
       | some s, some pend', some (.int n'), some tbl =>
-        let r := step prelude (clockFireSvc 2) s (.clock 100)
+        let r := step prelude clockFireSvc s (ring 100 3)
+        let other := step prelude clockFireSvc s (ring 100 7)
         let sorted (ps : List (Step.Pending writeSvc.event)) := (ps.map pendView).mergeSort fun a b => a.1 ≤ b.1
         let outs := (r.out.map fun l => (l.id, l.external, l.name)).mergeSort fun a b => a.1 ≤ b.1
         let newOnes := (sorted pend').filter (·.1 ≥ s.nextId) |>.map fun (id, x, nm, _, _) => (id, x, nm)
         let read := view dueM (instancesOf prelude dueM (Ty.down _ dueM.table_data tbl))
-        let stepTable := match r.state.machines.toSigma with
+        let tableOf (r : Result clockFireSvc) := match r.state.machines.toSigma with
           | [⟨m, insts⟩] => view m insts
           | _ => []
-        let keyOrder := (sorted pend').map fun (id, x, nm, k, i) =>
-          (if id ≥ 40 then (if k == some 3 then 40 else 41) else id, x, nm, k, i)
         if r.outcome.summary != "accepted" then ok ← fail s!"the step says {r.outcome.summary}"
-        if (o.over.denote M).toBool then ok ← fail "the script says the bound is exceeded"
+        if !(o.found.denote M).toBool then ok ← fail "the script does not find the timer"
         if sorted pend' != sorted r.state.pending || n' != r.state.nextId then
           ok ← fail s!"the model's pending table holds {sorted pend'} and next id {n'}, the step {sorted r.state.pending} and {r.state.nextId}"
         if outs != newOnes then ok ← fail s!"the out lines are {outs}, the new entries {newOnes}"
         let ids := (sorted pend').map fun (id, _, _, k, _) => (id, if id ≥ 40 then k else none)
-        if ids != [(2, none), (40, some 7), (41, some 3)] then ok ← fail s!"the wire ids are {ids}"
-        if read != stepTable then ok ← fail s!"the new table holds {read}, the step {stepTable}"
-        if keyOrder == sorted r.state.pending then ok ← fail "ids by key order pass the comparison"
+        if ids != [(2, none), (40, some 3)] then ok ← fail s!"the wire ids are {ids}"
+        if read != tableOf r then ok ← fail s!"the new table holds {read}, the step {tableOf r}"
+        if read == tableOf other then ok ← fail "naming key 7 passes the table comparison"
       | _, _, _, _ => ok ← fail "the model does not decode"
     | a => ok ← fail s!"{repr a}"
-  match clockFireScript 1 3 goal with
+  match clockFireScript 3 (goal 90) with
   | .error m => ok ← fail m
   | .ok (script, o) =>
     match ← solver.run script with
     | .sat vs =>
       let M := modelOf vs
-      match (SymState.vars 0).decode M L (v := clockFireSvc 1) prelude (clockShapes 1) with
+      match (SymState.vars 0).decode M L (v := clockFireSvc) prelude clockShapes with
       | some s =>
-        let r := step prelude (clockFireSvc 1) s (.clock 100)
-        if !(o.over.denote M).toBool then ok ← fail "with cascade 1 the script does not say the bound is exceeded"
-        if r.outcome.summary != "fault cascadeLimit" then ok ← fail s!"with cascade 1 the step says {r.outcome.summary}"
+        let r := step prelude clockFireSvc s (ring 90 3)
+        if (o.found.denote M).toBool then ok ← fail "the script finds a timer not yet due"
+        if r.outcome.summary != "invalid [the timer is due]" then ok ← fail s!"at 90 the step says {r.outcome.summary}"
       | none => ok ← fail "the model does not decode"
-    | a => ok ← fail s!"cascade 1: {repr a}"
+    | a => ok ← fail s!"not due: {repr a}"
   return ok
 
 /-! A list of effects where no effect kind exists, as a reaction of a service that requests nothing returns: the
@@ -3381,7 +3315,7 @@ def tickShapes (cascade : Int) : List (PendingShape (tickSvc cascade).event) := 
 def tickLayout (cascade : Int) (slots : Nat) : Layout := svcLayout (tickSvc cascade) slots
 
 /-- v0..v5 the state, v6 the line's time, v7 the records after, v8 the fresh counter after, v9 the next id after, v10
-the pending table after, v11 the instance table after, v12 whether every round fired. -/
+the pending table after, v11 the instance table after, v12 whether the line's timer is found, v13 the key it names. -/
 def tickClockTermsOf (cascade : Int) (slots : Nat) (goal : List Term) :
     Except String (Script × ClockOut (tickSvc cascade)) := do
   let v := tickSvc cascade
@@ -3389,7 +3323,7 @@ def tickClockTermsOf (cascade : Int) (slots : Nat) (goal : List Term) :
   let L := tickLayout cascade slots
   let enc {α : Type} (x : Except Refusal α) : Except String α := x.mapError fun r => s!"no encoding: {repr r}"
   let S := SymState.vars 0
-  let t ← stepOf L (tickSites cascade) v S (fun _ => pure (.clock (.var 6)))
+  let t ← stepOf L (tickSites cascade) v S (fun _ => pure (.clock (.var 6) (some (⟨0, Nat.zero_lt_succ _⟩, .var 13))))
   let .clock o := t.out | throw "not a clock line's terms"
   let below ← enc (pendingBelowT L shs S.pending S.nextId)
   let some wf := S.wf L (v := v) shs | throw "no well-formedness"
@@ -3400,10 +3334,10 @@ def tickClockTermsOf (cascade : Int) (slots : Nat) (goal : List Term) :
   let d := o.finish.settle.terms.done
   let [tbl] := d.tables.toList | throw "not one machine"
   pure ({ datatypes := dts,
-          vars := [rsrt, .int, .int, .int, psrt, msrt, .int, rsrt, .int, .int, psrt, msrt, .bool],
+          vars := [rsrt, .int, .int, .int, psrt, msrt, .int, rsrt, .int, .int, psrt, msrt, .bool, .int],
           asserts := [wf, below, t.codes, t.sites, t.cond, .eq (.var 7) d.records, .eq (.var 8) o.finish.settle.terms.fresh,
-            .eq (.var 9) d.nextId, .eq (.var 10) o.finish.pending, .eq (.var 11) tbl, .eq (.var 12) o.over] ++ goal,
-          shows := List.range 13 }, o)
+            .eq (.var 9) d.nextId, .eq (.var 10) o.finish.pending, .eq (.var 11) tbl, .eq (.var 12) o.found] ++ goal,
+          shows := List.range 14 }, o)
 
 def tickClockCheck (solver : Solver) : IO Bool := do
   let fail (m : String) : IO Bool := do IO.println s!"smt-check: timers queue own commands: {m}"; return false
@@ -3422,8 +3356,8 @@ def tickClockCheck (solver : Solver) : IO Bool := do
   let Sp := slotsOf d dt n 2 (.var 4)
   let waits (j : Nat) (key due : Int) :=
     [Sm[j]!.1, .eq (Sm[j]!.2[0]) (.int key), .eq (Sm[j]!.2[1]) (.ctor dopt 0 [.int due])]
-  let goal := [.eq (.var 1) (.int 50), .eq (.var 6) (.int 100), .eq (.var 3) (.int 40), .eq (.var 2) (.int 7)] ++
-    ((Sr ++ Sm.drop 2 ++ Sp).map fun sl => Term.not sl.1) ++ waits 0 7 80 ++ waits 1 3 100
+  let goal := [.eq (.var 1) (.int 50), .eq (.var 6) (.int 100), .eq (.var 3) (.int 40), .eq (.var 2) (.int 7),
+    .eq (.var 13) (.int 7)] ++ ((Sr ++ Sm.drop 2 ++ Sp).map fun sl => Term.not sl.1) ++ waits 0 7 80 ++ waits 1 3 100
   match tickClockTermsOf 2 5 goal with
   | .error m => fail m
   | .ok (script, _) =>
@@ -3441,16 +3375,17 @@ def tickClockCheck (solver : Solver) : IO Bool := do
         let same (st : State v) : Bool :=
           sameAs L recordsT rfl st.records (vs.lookup 7) && view s'.machines.toSigma == view st.machines.toSigma &&
             s'.nextId == st.nextId && s'.fresh == st.fresh && ids s' == ids st
-        let r := step prelude v s (.clock 100)
+        let t : Option (TimerRef v) := some ⟨⟨0, by decide⟩, (7 : Int)⟩
+        let r := step prelude v s (.clock 100 t)
         let mut ok := true
-        if vs.lookup 12 == some (.bool true) then ok ← fail "the script says every round fired"
+        if vs.lookup 12 != some (.bool true) then ok ← fail "the script does not find the timer"
         if r.outcome.summary != "accepted" then ok ← fail s!"the step says {r.outcome.summary}"
-        if r.state.fresh != s.fresh + 2 then ok ← fail s!"the step ran {r.state.fresh - s.fresh} internal steps, not 2"
+        if r.state.fresh != s.fresh + 1 then ok ← fail s!"the step ran {r.state.fresh - s.fresh} internal steps, not 1"
         if !same r.state then
           ok ← fail s!"the model's state (next id {s'.nextId}, fresh {s'.fresh}, ids {ids s'}, table {view s'.machines.toSigma}) is not the step's (next id {r.state.nextId}, fresh {r.state.fresh}, ids {ids r.state}, table {view r.state.machines.toSigma})"
-        match Step.fire { s with now := 100 } (v.cascadeNat + 1) with
-        | some (s1, _) => if same s1 then ok ← fail "the rounds without the cascade pass the comparison"
-        | none => ok ← fail "the rounds exceed the bound"
+        match Step.fire { s with now := 100 } t with
+        | some (s1, _) => if same s1 then ok ← fail "the firing without the cascade passes the comparison"
+        | none => ok ← fail "the timer is not due"
         return ok
       | _, _ => fail "the model does not decode"
     | a => fail s!"{repr a}"
@@ -3856,8 +3791,7 @@ def familyQuestions : Except String (List (String × TypedScript)) := do
   let psenv ← (StepEnv.of pL (shapes pairSvc)).mapError fun r => s!"no pair step environment: {repr r}"
   let pk ← ownPlace pL _ 1
   let (_, pq) ← (pairQuestions pL prelude pairSites pairSvc psenv pk pk).mapError fun r => s!"no pair questions: {repr r}"
-  let (_, tq) ← (timerQuestions timerLayout (timerM backE)).mapError fun r => s!"no timer questions: {repr r}"
-  pure [("step", target.ask), ("bound", bound.ask), ("pair", pq), ("timer", tq)]
+  pure [("step", target.ask), ("bound", bound.ask), ("pair", pq)]
 
 def familyCheck (solver : Solver) : IO Bool := do
   match familyQuestions with
@@ -4045,7 +3979,7 @@ def respStepCheck (solver : Solver) : IO Bool := do
     let .ok senv := StepEnv.of L (shapes v) | return ← fail "no step environment"
     let b := stateWidth v
     for (inp, want) in [(SymInput.command ⟨0, by decide⟩ (.var b) (.var (b + 1)), wantAdd),
-        (SymInput.clock (.var b), wantClock)] do
+        (SymInput.clock (.var b) none, wantClock)] do
       match stepAsk L prelude P v senv inp >>= fun a => respStep L resp inp a with
       | .error r => ok ← fail s!"{name}: {repr r}"
       | .ok q =>
@@ -4126,7 +4060,6 @@ def check (z3 : String) : IO Bool := do
   unless ← familyCheck solver do ok := false
   unless ← effectListCheck solver do ok := false
   unless ← machineEffectCheck solver do ok := false
-  unless ← timerCheck solver do ok := false
   unless ← pairCheck solver do ok := false
   unless ← pairWfCheck solver do ok := false
   unless ← noEffectsCheck solver do ok := false
@@ -4192,7 +4125,7 @@ def sizeRows : List (String × (Nat → Except String Script)) :=
    ("event list", fun k => (·.1) <$> eventsScript k []),
    ("command", fun k => (·.1) <$> twiceScriptOf k []),
    ("answer", fun k => (·.1) <$> answerMScriptOf k []),
-   ("clock", fun k => (·.1) <$> clockFireScript 2 k []),
+   ("clock", fun k => (·.1) <$> clockFireScript k []),
    ("own command step", fun k => (·.1) <$> internalScriptOf k []),
    ("own effect step (2 kinds)", fun k => (·.1) <$> dispScriptOf k queue[0]! []),
    ("cascade of 2", fun k => (·.1) <$> cascadeTermsOf k 2 queue []),

@@ -375,33 +375,6 @@ theorem aligned_map {α : Type} {E : α → List Val → Prop} {V : α → Val �
     exact ⟨hf, hx, he.1, hQ y xs (by rw [hx]; exact he.1), aligned_map Q hQ h he.2⟩
   | (_, _) :: _, (true, _) :: _, [], _, he => by simp [Holds2, occupied, Forall2] at he
 
-/-- `aligned_map` for records seen as slots, `Q` reading, as `V` says, the occupied records the list holds. -/
-theorem aligned_mapView_mem {α γ : Type} {E : α → List Val → Prop} {V : α → Val → Prop} (view : γ → Slot w)
-    (Q : γ → Term) : {S : List γ} →
-    (∀ c ∈ S, ∀ y, (view c).1.denote M = .bool true → E y (Term.denotes M (view c).2.1) → V y ((Q c).denote M)) →
-    {sv : List (Bool × List Val)} → {ys : List α} → SlotsDen M (S.map view) sv → Holds2 E ys sv →
-    AlignedV M E V (S.map view) (S.map Q) sv ys
-  | [], _, [], [], _, _ => trivial
-  | [], _, [], _ :: _, _, h => nomatch h
-  | c :: S, hQ, (b, vs) :: sv, ys, h0, he => by
-    have hQc : ∀ y, (view c).1.denote M = .bool true → E y (Term.denotes M (view c).2.1) → V y ((Q c).denote M) :=
-      hQ c (by simp)
-    have hQS : ∀ c ∈ S, ∀ y, (view c).1.denote M = .bool true → E y (Term.denotes M (view c).2.1) →
-        V y ((Q c).denote M) := fun c hc => hQ c (by simp [hc])
-    simp only [List.map_cons] at h0 ⊢
-    rcases hv : view c with ⟨fl, xs⟩
-    rw [hv] at h0 hQc
-    obtain ⟨hf, hx, hS⟩ := h0
-    cases b with
-    | false => exact ⟨hf, hx, aligned_mapView_mem view Q hQS hS (by simpa [Holds2, occupied] using he)⟩
-    | true =>
-      match ys, he with
-      | y :: ys, he =>
-        simp only [Holds2, occupied, ite_true, List.filterMap_cons, Forall2] at he
-        exact ⟨hf, hx, he.1, hQc y hf (by rw [hx]; exact he.1), aligned_mapView_mem view Q hQS hS he.2⟩
-      | [], he => simp [Holds2, occupied, Forall2] at he
-  | [], _, _ :: _, _, h, _ | _ :: _, _, [], _, h, _ => h.elim
-
 theorem alignedV_mono {α : Type} {E : α → List Val → Prop} {V V' : α → Val → Prop} (h : ∀ y v, V y v → V' y v) :
     {S : List (Slot w)} → {qs : List Term} → {sv : List (Bool × List Val)} → {ys : List α} →
     AlignedV M E V S qs sv ys → AlignedV M E V' S qs sv ys

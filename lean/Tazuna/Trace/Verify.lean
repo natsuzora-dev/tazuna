@@ -122,7 +122,12 @@ def decAnswer (b : Bind) (o : Ty) : (rj : Option Ty) → Except Wire Wire → Op
 /-- The input an in line writes, read with the binding so far, the id its answer names, and the ids it holds. -/
 def readIn (s : State v) (b : Bind) : Line → Except String (Input v × Option String × List IdV)
   -- A clock line before the state's time is the step's own Invalid, as the semantics reads it, not a misread line.
-  | .clock t => .ok (.clock t, none, [])
+  | .clock t none => .ok (.clock t none, none, [])
+  | .clock t (some (name, w)) => do
+    let some k := finIdx v.machines (·.name == name) | throw s!"{v.name} has no machine {name}"
+    match dec T b.id? (v.machines.get k).key w with
+    | some x => .ok (.clock t (some ⟨k, x⟩), none, idsOf T _ x)
+    | none => .error (unreadable w s!"the key does not read as {name}'s key type")
   | .request t id name c i => do
     if t != s.now then throw s!"the request is at {t}, but a clock line brought time only to {s.now}"
     let caller ← (dec T b.id? v.caller c).elim
@@ -213,6 +218,7 @@ def Line.inNames : Line → List Name
   | .request _ _ _ c i => (c.strs ++ i.strs).map .id
   | .answer _ to (.ok w) | .answer _ to (.error w) => .wire to :: w.strs.map .id
   | .event _ _ _ w => w.strs.map .id
+  | .clock _ (some (_, k)) => k.strs.map .id
   | _ => []
 
 namespace Cands
@@ -430,7 +436,11 @@ theorem readIn_congr (T : List TypeDecl) (v : ServiceV) {s : State v} {b b' : Bi
   have dc : ∀ {w : Wire}, (∀ x ∈ w.strs, Name.id x ∈ l.inNames) → ∀ t, dec T b.id? t w = dec T b'.id? t w :=
     fun hs t => dec_congr T t _ fun x hx => hid x (hs x hx)
   cases l with
-  | clock => rfl
+  | clock t tm =>
+    rcases tm with _ | ⟨name, w⟩
+    · rfl
+    · have := dc (w := w) (fun x hx => by simp [Line.inNames, hx])
+      simp only [readIn, this]
   | request t id name c i =>
     have h1 := dc (w := c) (fun x hx => by simp [Line.inNames, hx])
     have h2 := dc (w := i) (fun x hx => by simp [Line.inNames, hx])

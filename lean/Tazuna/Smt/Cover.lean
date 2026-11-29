@@ -62,7 +62,9 @@ def inputVals (hc : v.caller.isData = true) : Input v → Option (List Val)
   | .answer to ⟨t, value⟩ =>
     if h : t.isData = true then (embedV L t (Ty.up _ h value)).map fun w => [.int (Int.ofNat to), w] else none
   | .event i value => (embedV L _ (Ty.up _ (v.subscribes.get i).event_data value)).map fun w => [w]
-  | .clock time => some [.int time]
+  | .clock time none => some [.int time]
+  | .clock time (some t) =>
+    (embedV L _ (Ty.up _ (v.machines.get t.machine).key_data t.key)).map fun w => [.int time, w]
 
 end
 
@@ -172,9 +174,9 @@ theorem stateTys_data (v : ServiceV) : ∀ t ∈ stateTys v (shapes v), t.isData
 theorem stepInputs_data {v : ServiceV} {shs : List (PendingShape v.event)} {n b : Nat} (hc : v.caller.isData = true)
     {inp : SymInput v shs n} (h : inp ∈ stepInputs v shs n b) :
     ∀ t ∈ inp.tys, t.isData = true := by
-  simp only [stepInputs, List.mem_append, List.mem_map, List.mem_flatMap, List.mem_cons, List.not_mem_nil,
-    or_false] at h
-  rcases h with ((⟨i, -, rfl⟩ | ⟨k, hk, j, -, rfl⟩) | ⟨i, -, rfl⟩) | rfl <;>
+  simp only [stepInputs, List.mem_append, List.mem_map, List.mem_flatMap] at h
+  simp only [clockInputs, List.mem_cons, List.mem_map] at h
+  rcases h with ((⟨i, -, rfl⟩ | ⟨k, hk, j, -, rfl⟩) | ⟨i, -, rfl⟩) | (rfl | ⟨j, -, rfl⟩) <;>
     simp only [SymInput.tys, List.mem_cons, List.not_mem_nil, or_false]
   · rintro t (rfl | rfl)
     · exact hc
@@ -185,6 +187,9 @@ theorem stepInputs_data {v : ServiceV} {shs : List (PendingShape v.event)} {n b 
     · exact hk.2
   · rintro t rfl; exact SubscriptionV.event_data _
   · rintro t rfl; rfl
+  · rintro t (rfl | rfl)
+    · rfl
+    · exact MachineV.key_data _
 
 theorem forall2_sorted_vars {tys : List Ty} {ws : List Val} (h : Forall2 (Sorted L) tys ws) :
     ∀ j (hj : j < tys.length), Sorted L tys[j] ((coverModel L ws).vars j) := by
@@ -357,17 +362,35 @@ theorem covered_with {E : List AnyEffectSite} (chk : Checked P E T v) (senv : St
     simp only [List.getElem_cons_zero, Nat.add_zero] at h0
     simp [SymInput.decode, Term.denote, h0]
     exact ⟨_, decode_embed _ _ _ hw, Ty.down_up _ _ _⟩
-  | clock time =>
-    cases hx
-    refine .inl ⟨.clock (.var (stateWidth v)), by simp [stepInputs], hc, M,
-      forall2_sorted_vars (forall2_append (forall2_append hsorted ⟨⟨_, rfl⟩, trivial⟩) hws),
-        layoutSorted_coverModel (forall2_append (forall2_append hsrt ⟨srtVal_int ⟨_, rfl⟩, trivial⟩) hwv)
-          (hdata _ (by simp [stepInputs])), hS, ?_,
-      fun t ht => by rw [encodeStep_case_tt ht (by simp) (by simp)]; exact holds_tt,
-      fun j hj => by simpa [SymInput.tys] using hext j hj⟩
-    have h0 := hin 0 (by simp)
-    simp only [List.getElem_cons_zero, Nat.add_zero] at h0
-    simp [SymInput.decode, Term.denote, h0, intOf]
+  | clock time tm =>
+    cases tm with
+    | none =>
+      cases hx
+      refine .inl ⟨.clock (.var (stateWidth v)) none, by simp [stepInputs, clockInputs], hc, M,
+        forall2_sorted_vars (forall2_append (forall2_append hsorted ⟨⟨_, rfl⟩, trivial⟩) hws),
+          layoutSorted_coverModel (forall2_append (forall2_append hsrt ⟨srtVal_int ⟨_, rfl⟩, trivial⟩) hwv)
+            (hdata _ (by simp [stepInputs, clockInputs])), hS, ?_,
+        fun t ht => by rw [encodeStep_case_tt ht (by simp) (by simp)]; exact holds_tt,
+        fun j hj => by simpa [SymInput.tys] using hext j hj⟩
+      have h0 := hin 0 (by simp)
+      simp only [List.getElem_cons_zero, Nat.add_zero] at h0
+      simp [SymInput.decode, Term.denote, h0, intOf]
+    | some t =>
+      obtain ⟨w, hw, rfl⟩ := map_some.1 hx
+      have hmem : (SymInput.clock (.var (stateWidth v)) (some (t.machine, .var (stateWidth v + 1))) :
+          SymInput v (shapes v) senv.nT) ∈ stepInputs v (shapes v) senv.nT (stateWidth v) := by
+        simp [stepInputs, clockInputs]
+      refine .inl ⟨.clock (.var (stateWidth v)) (some (t.machine, .var (stateWidth v + 1))), hmem, hc, M,
+        forall2_sorted_vars (forall2_append (forall2_append hsorted ⟨⟨_, rfl⟩, sorted_of_embed hw, trivial⟩) hws),
+          layoutSorted_coverModel (forall2_append (forall2_append hsrt ⟨srtVal_int ⟨_, rfl⟩, embedV_srtVal hw, trivial⟩)
+            hwv) (hdata _ hmem), hS, ?_,
+        fun t ht => by rw [encodeStep_case_tt ht (by simp) (by simp)]; exact holds_tt,
+        fun j hj => by simpa [SymInput.tys] using hext j hj⟩
+      have h0 := hin 0 (by simp)
+      have h1 := hin 1 (by simp)
+      simp only [List.getElem_cons_zero, List.getElem_cons_succ, Nat.add_zero] at h0 h1
+      simp [SymInput.decode, Term.denote, h0, h1, intOf]
+      exact ⟨_, decode_embed _ _ _ hw, by erw [Ty.down_up]⟩
   | answer to a =>
     obtain ⟨t, value⟩ := a
     simp only [inputVals] at hx
@@ -402,10 +425,10 @@ theorem covered_with {E : List AnyEffectSite} (chk : Checked P E T v) (senv : St
           rw [hout, hrej] at he
           subst he
           refine .inl ⟨.answer k j (.var (stateWidth v)) (.var (stateWidth v + 1)),
-            by simp only [stepInputs, answerShapes]; simpa using htd, hc, M,
+            by simp only [stepInputs, answerShapes]; simpa using Or.inl htd, hc, M,
             forall2_sorted_vars (forall2_append (forall2_append hsorted ⟨⟨_, rfl⟩, sorted_of_embed hw, trivial⟩) hws),
             layoutSorted_coverModel (forall2_append (forall2_append hsrt ⟨srtVal_int ⟨_, rfl⟩, embedV_srtVal hw, trivial⟩) hwv)
-              (hdata _ (by simp only [stepInputs, answerShapes]; simpa using htd)), hS, ?_,
+              (hdata _ (by simp only [stepInputs, answerShapes]; simpa using Or.inl htd)), hS, ?_,
             fun t ht => by rw [encodeStep_answer_case ht]; exact hhit,
             fun j hj => by simpa [SymInput.tys] using hext j hj⟩
           simp [SymInput.decode, decodeAnswer, Term.denote, h0, h1, natOf]

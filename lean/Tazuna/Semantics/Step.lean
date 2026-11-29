@@ -10,7 +10,7 @@ order, a machine's instances in the canonical order of their keys, `Tazuna.Seman
 function of the keys alone, never of how a bag stores them or of when an instance started). A request to an external goes out at once, to the external
 that lists what it asks for; a command or
 query of the service's own waits in a queue and runs in turn as one internal step, and the cascade bound limits how
-many internal steps one input takes. Timers fire only on clock lines. Out lines and pending requests form multisets:
+many internal steps one input takes. A timer fires only on a clock line that names it, one timer per line. Out lines and pending requests form multisets:
 the canonical order fixes how the step computes them, and no outcome depends on their order. -/
 
 namespace Tazuna.Ir
@@ -70,14 +70,20 @@ structure State (v : ServiceV) where
   /-- The next wire id. -/
   nextId : Nat
 
-/-- One input line, typed by the service it goes to. -/
+/-- The timer a clock line names: an instance of one of the service's machines, by its key. -/
+structure TimerRef (v : ServiceV) where
+  machine : Fin v.machines.length
+  key : (v.machines.get machine).key.den0
+
+/-- One input line, typed by the service it goes to. A clock line moves time to `time` and fires the timer it names, if
+any. -/
 inductive Input (v : ServiceV) where
   | command (i : Fin v.commands.length) (caller : v.caller.den0) (input : (v.commands.get i).input.den0)
   | query (i : Fin v.queries.length) (caller : v.caller.den0) (input : (v.queries.get i).input.den0)
   /-- The answer to the request whose wire id is `to`: an output or a rejection, of the types the request names. -/
   | answer (to : Nat) (value : WireVal)
   | event (i : Fin v.subscribes.length) (value : (v.subscribes.get i).event.den0)
-  | clock (time : Int)
+  | clock (time : Int) (timer : Option (TimerRef v))
 
 /-- A step that cannot happen in a correct spec. -/
 inductive Fault where
@@ -349,55 +355,54 @@ def finish (s0 : State v) (a : Except Fault (Acc v)) (outcome : Outcome) : Resul
     | n :: _ => ⟨s0, .fault (.invariant n), [], []⟩
     | [] => ⟨a.state, outcome, a.events, a.out⟩
 
-/-- Whether an instance's timer at the records has the deadline `d`. -/
-def hitsAt {r e : Ty} {m : MachineV r e} (records : r.den0) (d : Int) (i : Instance m) : Bool :=
-  match timerOf records i with
-  | some (d', _) => decide (d' = d)
-  | none => false
+/-- Which instance each machine fires on a clock line: at most one machine has a key. -/
+abbrev Sel {r e : Ty} (ms : List (MachineV r e)) := PerMachine (fun m => Option m.key.den0) ms
 
-/-- An instance whose timer fires: it enters the state its timer names. -/
-def fired {r e : Ty} (m : MachineV r e) (records : r.den0) (now : Int) (i : Instance m) :
-    Instance m × List (Sender × EffectV e) :=
-  match timerOf records i with
-  | some (_, target) => enter m records now i.key target
-  | none => (i, [])
+/-- No machine fires. -/
+def Sel.none {r e : Ty} (ms : List (MachineV r e)) : Sel ms := PerMachine.ofFn (fun _ => Option.none) ms
 
-/-- The first instance whose timer has the deadline `d` fires; the flag says whether one did. -/
-def fireFirst {r e : Ty} (m : MachineV r e) (records : r.den0) (now : Int) (d : Int) :
-    List (Instance m) → List (Instance m) × List (Sender × EffectV e) × Bool
-  | [] => ([], [], false)
+/-- The machine at `j` fires the instance of key `k`; no other machine fires. -/
+def Sel.at {r e : Ty} : {ms : List (MachineV r e)} → (j : Fin ms.length) → (ms.get j).key.den0 → Sel ms
+  | _ :: ms, ⟨0, _⟩, k => .cons (some k) (Sel.none ms)
+  | _ :: _, ⟨j + 1, h⟩, k => .cons Option.none (Sel.at ⟨j, Nat.lt_of_succ_lt_succ h⟩ k)
+
+/-- Which instance each machine fires on a clock line that names `t`. -/
+def TimerRef.sel {v : ServiceV} : Option (TimerRef v) → Sel v.machines
+  | Option.none => Sel.none v.machines
+  | some t => Sel.at t.machine t.key
+
+/-- The instance of key `k` fires where its timer is due at `now`: it enters the state its timer names. None where no
+instance has the key or its timer is not due. -/
+def fireKey {r e : Ty} (m : MachineV r e) (records : r.den0) (now : Int) (k : m.key.den0) :
+    List (Instance m) → Option (List (Instance m) × List (Sender × EffectV e))
+  | [] => Option.none
   | i :: is =>
-    if hitsAt records d i then ((fired m records now i).1 :: is, (fired m records now i).2, true)
-    else let x := fireFirst m records now d is; (i :: x.1, x.2.1, x.2.2)
+    if (Ty.semWith Dsl.base m.key).2 k i.key then
+      match timerOf records i with
+      | some (d, target) => if d ≤ now then some ((enter m records now i.key target).1 :: is,
+          (enter m records now i.key target).2) else Option.none
+      | Option.none => Option.none
+    else (fireKey m records now k is).map fun x => (i :: x.1, x.2)
 
-/-- One round over the machines in order: unless an earlier one fired (`done`), a machine's first instance with the
-deadline `d` fires. -/
-def fireMachines {r e : Ty} (records : r.den0) (now : Int) (d : Int) :
-    Bool → {ms : List (MachineV r e)} → Machines ms → Machines ms × List (Sender × EffectV e) × Bool
-  | done, _, .nil => (.nil, [], done)
-  | true, _, .cons insts rest => let x := fireMachines records now d true rest; (.cons insts x.1, x.2.1, true)
-  | false, _, .cons insts rest =>
-    let y := fireFirst _ records now d insts
-    let x := fireMachines records now d y.2.2 rest
-    (.cons y.1 x.1, y.2.1 ++ x.2.1, x.2.2)
+/-- A machine fires the instance of the key it is given, if any. -/
+def fireOne {r e : Ty} (m : MachineV r e) (records : r.den0) (now : Int) :
+    Option m.key.den0 → List (Instance m) → Option (List (Instance m) × List (Sender × EffectV e))
+  | Option.none, insts => some (insts, [])
+  | some k, insts => fireKey m records now k insts
 
-/-- The deadlines of the timers due at `now`, at the records. -/
-def dues {r e : Ty} (records : r.den0) (machines : List (MachineState r e)) (now : Int) : List Int :=
-  machines.flatMap fun ⟨_, insts⟩ => insts.filterMap fun i =>
-    (timerOf records i).bind fun (d, _) => if d ≤ now then some d else none
+/-- Each machine fires the instance its key names, if any; none where a named instance's timer is not due. -/
+def fireSel {r e : Ty} (records : r.den0) (now : Int) :
+    {ms : List (MachineV r e)} → Sel ms → Machines ms → Option (Machines ms × List (Sender × EffectV e))
+  | _, .nil, .nil => some (.nil, [])
+  | _, .cons k ks, .cons insts rest =>
+    (fireOne _ records now k insts).bind fun x =>
+      (fireSel records now ks rest).map fun y => (.cons x.1 y.1, x.2 ++ y.2)
 
-/-- Fires the timers due at `now`, earliest deadline first, then machines in order and instances in key order (one
-`fireMachines` round per timer). Entering a state may start another due timer; the cascade bound limits how many
-fire. A timer is read off the records and the instance's state, so one whose deadline a step left in the past fires
-at the next clock line, and one that a firing leaves due fires again in the same line. -/
-def fire (s : State v) : (fuel : Nat) → Option (State v × List (Sender × EffectV v.event))
-  | 0 => none
-  | fuel + 1 =>
-    match (dues s.records s.machines.toSigma s.now).min? with
-    | none => some (s, [])
-    | some d =>
-      let x := fireMachines s.records s.now d false s.machines
-      (fire { s with machines := x.1 } fuel).map fun (s', es) => (s', x.2.1 ++ es)
+/-- Fires the timer a clock line names, if any. A timer is read off the records and the instance's state, so one whose
+deadline a step left in the past is due at every later clock line until one names it. None where the instance the
+line names has no timer due at the state's time. -/
+def fire (s : State v) (t : Option (TimerRef v)) : Option (State v × List (Sender × EffectV v.event)) :=
+  (fireSel s.records s.now (TimerRef.sel t) s.machines).map fun x => ({ s with machines := x.1 }, x.2)
 
 end Step
 
@@ -430,10 +435,10 @@ def step (T : List TypeDecl) (v : ServiceV) (s : State v) : Input v → Result v
           let s' := { s with pending := s.pending.filter (·.id != to) }
           finish T s (applyEvents T { state := s' } (p.request.onAnswer.fn (h ▸ value, ()))) .accepted
   | .event i value => finish T s (applyEvents T { state := s } [(v.subscribes.get i).wrap.fn (value, ())]) .accepted
-  | .clock time =>
+  | .clock time t =>
     if time < s.now then ⟨s, .invalid ["time moves forward"], [], []⟩ else
-    match fire { s with now := time } (v.cascadeNat + 1) with
-    | none => ⟨s, .fault .cascadeLimit, [], []⟩
+    match fire { s with now := time } t with
+    | none => ⟨s, .invalid ["the timer is due"], [], []⟩
     | some (s', effs) => finish T s (start { state := s' } effs) .accepted
 
 namespace Step
@@ -455,9 +460,9 @@ inductive Begins (s : State v) : Input v → Acc v → Prop
       Begins s (.answer to ⟨t, value⟩) a
   | event (i : Fin v.subscribes.length) (value : (v.subscribes.get i).event.den0) (a : Acc v) :
       applyEvents T { state := s } [(v.subscribes.get i).wrap.fn (value, ())] = .ok a → Begins s (.event i value) a
-  | clock (time : Int) (s' : State v) (effs : List (Sender × EffectV v.event)) (a : Acc v) : ¬ time < s.now →
-      fire { s with now := time } (v.cascadeNat + 1) = some (s', effs) → start { state := s' } effs = .ok a →
-      Begins s (.clock time) a
+  | clock (time : Int) (t : Option (TimerRef v)) (s' : State v) (effs : List (Sender × EffectV v.event)) (a : Acc v) :
+      ¬ time < s.now → fire { s with now := time } t = some (s', effs) → start { state := s' } effs = .ok a →
+      Begins s (.clock time t) a
 
 end Step
 

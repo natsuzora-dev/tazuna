@@ -103,7 +103,7 @@ pub type Next(state) {
   Enter(state)
 }
 
-/// A timer an instance waits for: a clock line at or after `at` enters the state `enter`.
+/// A timer an instance waits for: a clock line at or after `at` that names the instance enters the state `enter`.
 pub type Timer(state) {
   Timer(at: Instant, enter: state)
 }
@@ -204,7 +204,7 @@ pub fn query(
   panic as "tazuna's built-ins run only in the engine"
 }
 
-/// A machine: one instance per key in `instances`, starting at `initial` when its key appears; `on` reacts to each event with `Stay` or `Enter`. `timer` gives the timer an instance waits for, read off its state and the records: a clock line at or after the timer's `at` enters its state. `timer` sees no time, so a deadline is a time the records keep, which `apply` writes. Each entry into a state, the start included, runs `effect` once; `Stay` runs nothing, and `Enter` of the current state runs it again. A machine's instances react, start and fire in Erlang term order of their keys, so the key type is Int, String, Date, Id, Bool, an enumeration, or a tuple or one-variant record of these.
+/// A machine: one instance per key in `instances`, starting at `initial` when its key appears; `on` reacts to each event with `Stay` or `Enter`. `timer` gives the timer an instance waits for, read off its state and the records: a clock line at or after the timer's `at` that names the instance enters its state, one timer per clock line. `timer` sees no time, so a deadline is a time the records keep, which `apply` writes. Each entry into a state, the start included, runs `effect` once; `Stay` runs nothing, and `Enter` of the current state runs it again. A machine's instances react, start and fire in Erlang term order of their keys, so the key type is Int, String, Date, Id, Bool, an enumeration, or a tuple or one-variant record of these.
 pub fn machine(
   name _name: String,
   instances _instances: fn(records) -> Bag(key),
@@ -341,7 +341,7 @@ pub fn model(
   panic as "tazuna's built-ins run only in the engine"
 }
 
-/// How far prove, explore and search look in `service`: records per table (`creates`); items per bag and per table no create bounds (`others_at_most`), which covers bags in records and values, tables in values, each machine's table of instances and the pending requests; and inputs per run that search unrolls (`steps`, at least 1). The rest is `explore`'s, which stops after `explore_depth` inputs or once it keeps `explore_states` states, and moves the clock by each of the durations `waits` and to each deadline a state holds and the millisecond after it, and tries the Ints and Strings of `values` for an input kind's Int and String fields. prove and search name each bag and table type a bound gave slots, a machine's table by the machine.
+/// How far prove, explore and search look in `service`: records per table (`creates`); items per bag and per table no create bounds (`others_at_most`), which covers bags in records and values, tables in values, each machine's table of instances and the pending requests; and inputs per run that search unrolls (`steps`, at least 1). The rest is `explore`'s, which stops after `explore_depth` inputs or once it keeps `explore_states` states, and moves the clock by each of the durations `waits` and to each deadline a state holds and the millisecond after it, naming no timer or each timer due then, and tries the Ints and Strings of `values` for an input kind's Int and String fields. prove and search name each bag and table type a bound gave slots, a machine's table by the machine.
 pub fn scope(
   service _service: Service,
   creates _creates: List(Create(records)),
@@ -409,8 +409,16 @@ pub fn step_query(
   panic as "tazuna's built-ins run only in the engine"
 }
 
-/// A step: time moves on by the duration, and the timers due fire.
+/// A step: time moves on by the duration. No timer fires: `step_timer` fires one.
 pub fn step_wait(for _duration: Duration) -> Step(records, event, caller) {
+  panic as "tazuna's built-ins run only in the engine"
+}
+
+/// A step: the timer of the machine's instance whose key is `key` fires, at the scenario's time, where it is due then.
+pub fn step_timer(
+  machine _machine: Machine(records, event),
+  key _key: key,
+) -> Step(records, event, caller) {
   panic as "tazuna's built-ins run only in the engine"
 }
 

@@ -39,10 +39,12 @@ for (const file of readdirSync(from).filter((name) => name.endsWith(".jsonl"))) 
         todo.answer(answer);
         break;
       }
-      case "clock":
-        trace.push(line);
-        todo.clock(line.time);
+      case "clock": {
+        const clock = line.machine === undefined ? line : { ...line, key: ours(line.key) };
+        trace.push(clock);
+        todo.clock(clock.time, clock.key);
         break;
+      }
     }
   });
 

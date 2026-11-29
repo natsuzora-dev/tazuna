@@ -69,10 +69,15 @@ def cubeAsk {v : ServiceV} {n : Nat} (Bj Bd : UnrollBase v n) (ls : List String)
   ⟨Bd.datatypes, Bd.tys, Bd.vars, [], Bj.asserts ++ [litsFact ls, q]⟩
 
 /-- The values a step's selector tells apart: every input's pick is below it. -/
-def pickCount (v : ServiceV) : Nat := v.commands.length + v.queries.length + 1 + v.subscribes.length + 1
+def pickCount (v : ServiceV) : Nat := v.commands.length + v.queries.length + 1 + v.subscribes.length + 1 + v.machines.length
 
 theorem Input.pick_lt {v : ServiceV} (x : Input v) : x.pick < pickCount v := by
-  cases x <;> simp only [Input.pick, Input.kind, PickKind.pick, pickCount] <;> omega
+  cases x with
+  | clock _ tm =>
+    cases tm with
+    | none => simp only [Input.pick, Input.kind, PickKind.pick, pickCount]; omega
+    | some t => have := t.machine.2; simp only [Input.pick, Input.kind, PickKind.pick, pickCount]; omega
+  | _ => simp only [Input.pick, Input.kind, PickKind.pick, pickCount]; omega
 
 /-- The steps of a depth-`d` run whose last `ps.length` steps take the kinds `ps` picks, in step order. -/
 def cubeFilters (d : Nat) (ps : List Nat) : List (Option Nat) := List.replicate (d - ps.length) none ++ ps.map some
@@ -241,7 +246,11 @@ theorem SymInput.pick_of_decode {shs : List (PendingShape v.event)} {n : Nat} {M
   | answer => obtain ⟨_, _, _, rfl, -, -⟩ := decode_answer h; rfl
   | unmatched => obtain ⟨_, _, _, rfl, -, -⟩ := decode_answer h; rfl
   | event => obtain ⟨_, rfl, -⟩ := decode_event h; rfl
-  | clock => obtain ⟨_, rfl, -⟩ := decode_clock h; rfl
+  | clock st tm =>
+    obtain ⟨_, t, rfl, -, htm⟩ := decode_clock h
+    match tm, t, htm with
+    | none, none, _ => rfl
+    | some (j, k), some t, ⟨hj, _⟩ => subst hj; rfl
 
 /-- What search shows of the cube `ps` at depth `d` (`ps.length` at most `d`): it has no model, as an unsat
 answer to its question (`cubeAsk`) or a goal false by its shape says, and refuses no input kind; or the code rules out

@@ -1,6 +1,5 @@
 import Tazuna.Smt.StepNoGap
 import Tazuna.Smt.Unroll
-import Tazuna.Smt.Timer
 import Tazuna.Smt.Pair
 
 /-! The layout boundary: every script builder prove and search call, run in a checked service's layout, refuses only
@@ -691,14 +690,32 @@ theorem kindAvail {n : Nat} (inp : SymInput v (shapes v) n) (hu : ∀ t a b, inp
       exact .inl (.inl (.inr ⟨_, List.get_mem _ i, rfl⟩)))
     simp only [List.get_eq_getElem] at hi
     exact ⟨by simp [SymInput.tys, hi], by simp [SymInput.dataTys, hi]⟩
-  | clock x =>
-    exact ⟨fun t ht => by simp only [SymInput.tys, List.mem_singleton] at ht; subst ht; exact avail_int,
-      by simp [SymInput.dataTys]⟩
+  | clock x tm =>
+    cases tm with
+    | none =>
+      exact ⟨fun t ht => by simp only [SymInput.tys, List.mem_singleton] at ht; subst ht; exact avail_int,
+        by simp [SymInput.dataTys]⟩
+    | some p =>
+      obtain ⟨j, k⟩ := p
+      have hk : Avail (Layout.ofService c.program.defs v bnd) (v.machines.get j).key := fun hs => by
+        have ht := avail_stepTy (bnd := bnd) c v (t := .tuple [(v.machines.get j).key])
+          (List.mem_append_right _ (List.mem_map_of_mem (f := fun m => Ty.tuple [m.key]) (List.get_mem _ j)))
+        have hs' : (Ty.tuple [(v.machines.get j).key]).sorted = true := by
+          simp only [Ty.sorted, Ty.sorteds, Bool.and_true]; exact hs
+        exact (got_tuple ⟨ht hs', hs'⟩ _ (List.mem_singleton_self _)).1
+      refine ⟨fun t ht => ?_, fun t ht => ?_⟩
+      · simp only [SymInput.tys, List.mem_cons, List.not_mem_nil, or_false] at ht
+        rcases ht with rfl | rfl
+        · exact avail_int
+        · exact hk
+      · simp only [SymInput.dataTys, List.mem_cons, List.not_mem_nil, or_false] at ht
+        subst ht; exact hk
 
 theorem unrollKinds_avail {n : Nat} {a : Bool} : ∀ k ∈ unrollKinds v (shapes v) n a, ∀ b, KindAvail (bnd := bnd) c v (k.2 b) := by
   intro k hk b
-  simp only [unrollKinds, List.mem_append, List.mem_map, List.mem_finRange, true_and, List.mem_singleton] at hk
-  rcases hk with (((⟨i, rfl⟩ | ⟨i, rfl⟩) | hk) | ⟨i, rfl⟩) | rfl
+  simp only [unrollKinds, List.mem_append, List.mem_map, List.mem_finRange, true_and,
+    List.mem_cons] at hk
+  rcases hk with (((⟨i, rfl⟩ | ⟨i, rfl⟩) | hk) | ⟨i, rfl⟩) | (rfl | ⟨j, rfl⟩)
   · exact kindAvail c v _ fun _ _ _ h => by cases h
   · exact kindAvail c v _ fun _ _ _ h => by cases h
   · split at hk
@@ -708,12 +725,13 @@ theorem unrollKinds_avail {n : Nat} {a : Bool} : ∀ k ∈ unrollKinds v (shapes
     · simp at hk
   · exact kindAvail c v _ fun _ _ _ h => by cases h
   · exact kindAvail c v _ fun _ _ _ h => by cases h
+  · exact kindAvail c v _ fun _ _ _ h => by cases h
 
 theorem stepInputs_avail {n b : Nat} : ∀ inp ∈ stepInputs v (shapes v) n b, KindAvail (bnd := bnd) c v inp := by
   intro inp hinp
   refine kindAvail c v inp fun t x y h => ?_
   subst h
-  simp [stepInputs] at hinp
+  simp [stepInputs, clockInputs] at hinp
 
 end
 
@@ -734,7 +752,10 @@ theorem inputWf_isSome (inp : SymInput v shs n)
     simp only [List.get_eq_getElem] at h2; simp [SymInput.wf, h1, h2]
   | answer k j to value | unmatched t to value | event i value =>
     simp only [SymInput.wf, Option.isSome_map]; exact w _ (by simp [SymInput.dataTys]) value
-  | clock => rfl
+  | clock time tm =>
+    cases tm with
+    | none => rfl
+    | some p => obtain ⟨j, k⟩ := p; exact w _ (by simp [SymInput.dataTys]) k
 
 theorem validT_sound (inp : SymInput v (shapes v) n) (fresh : Term) (ha : ∀ t ∈ inp.dataTys, Avail L t) :
     Sound (fun _ => True) (inp.validT L fresh) := by
@@ -909,40 +930,6 @@ theorem questions_ofService (inp : SymInput v (shapes v) senv.nT)
 
 end
 
-section
-variable {L : Layout} {P : List AnySite} {ds : List (String × DeclaredV)} {H : List HandleSite} {r e : Ty}
-
-/-- A timer machine's two questions never refuse with a layout gap in a layout that has its datatypes and codes. -/
-theorem timerQuestions_sound (hL : SortedLayout L) {m : MachineV r e} (hm : MachineGot L m)
-    (hc : MachineCodes L P ds H m) (hdts : ∃ dts, L.datatypes? = some dts) :
-    Sound (fun _ => True) (timerQuestions L m) := by
-  unfold timerQuestions encodeTimer
-  refine sound_bind (p := fun _ => True) (sound_bind hc.timer fun ⟨tc, c0⟩ htc => ?_) fun _ _ => ?_
-  · refine sound_bind (findE_sound hL (avail_of_got hm.timer) has_find) fun _ _ => ?_
-    refine sound_bind (findE_sound hL (avail_of_got hm.timerOne) has_find) fun _ _ => ?_
-    refine sound_bind (adtCtor_sound hm.tctx _ _) fun _ _ => ?_
-    refine sound_bind (ofDataE_sound (P := P) (ds := ds) (H := H) _ hm.tctx) fun c1 h1 => ?_
-    refine sound_bind (apply_sound htc ⟨h1, trivial⟩ (avail_of_got hm.timer)) fun _ _ => ?_
-    refine sound_bind (dataTermE_sound _) fun _ _ => ?_
-    refine sound_bind (adtCtor_sound hm.tctx _ _) fun _ _ => ?_
-    refine sound_bind (ofDataE_sound (P := P) (ds := ds) (H := H) _ hm.tctx) fun c2 h2 => ?_
-    refine sound_bind (apply_sound htc ⟨h2, trivial⟩ (avail_of_got hm.timer)) fun _ _ => ?_
-    exact sound_bind (dataTermE_sound _) fun _ _ => trivial
-  · have ha : ∀ t ∈ timerTys m, Avail L t := by
-      intro t ht
-      simp only [timerTys, List.mem_cons, List.not_mem_nil, or_false] at ht
-      rcases ht with rfl | rfl | rfl
-      · exact avail_of_got hm.key
-      · exact avail_of_got hm.entry
-      · exact hm.records
-    refine sound_bind (sound_mapM _ fun x hx => sound_mono (sound_lacksData (ha x.1 (List.fst_mem_of_mem_zipIdx hx))
-      fun hh he hk => wfT_isSome x.1 hh he hk _) fun _ _ => trivial) fun _ _ => ?_
-    refine sound_bind (sound_mapM _ fun t ht => sound_mono (sound_srt (ha t ht)) fun _ _ => trivial) fun _ _ => ?_
-    obtain ⟨dts, hd⟩ := hdts
-    exact sound_bind_ok (need_ok.2 hd) trivial
-
-end
-
 /-- A lookup refused as `lacksDatas ts` is no gap where it finds a term for values of types that all have one. -/
 theorem sound_lacksDatas_of {α : Type} {ts : List Ty} {o : Option α}
     (hf : (∀ t ∈ ts, t.embeddable = true ∧ t.plainKeys = true) → o.isSome = true) :
@@ -1052,12 +1039,6 @@ theorem pairQuestions_ofService (k1 k2 : OwnPlace (Layout.ofService c.program.de
     · exact fun _ => heff)) fun _ _ => trivial) fun _ _ => ?_
   obtain ⟨dts, hdts⟩ := datatypes_ofParts c.program.defs.parts v
   exact sound_bind_ok (need_ok.2 hdts) trivial
-
-/-- In each service's layout, a timer machine's two questions never refuse with a layout gap. -/
-theorem timerQuestions_ofService {m : MachineV v.records v.event} (hm : m ∈ v.machines) :
-    Sound (fun _ => True) (timerQuestions (Layout.ofService c.program.defs v bnd) m) :=
-  have h := serviceGot_ofService hv
-  timerQuestions_sound h.sorted (h.machines m hm).1.1 (h.machines m hm).1.2 (datatypes_ofParts c.program.defs.parts v)
 
 end
 

@@ -8,7 +8,7 @@ namespace Tazuna.Ir.Step
 variable (T : List TypeDecl) {v : ServiceV}
 
 /-- What a step's events and internal steps leave before the invariant check, or none when the step ends before
-it: Invalid, rejected, a fault, a query, time moving back. -/
+it: Invalid, rejected, a fault, a query, time moving back, a timer not due. -/
 def settled (s : State v) : Input v → Option (Acc v)
   | .command i caller input =>
     match execCommand T { state := s } (v.commands.get i) (outside caller) input with
@@ -26,9 +26,9 @@ def settled (s : State v) : Input v → Option (Acc v)
             (p.request.onAnswer.fn (h ▸ value, ())) >>= settle T v.cascadeNat).toOption
   | .event i value =>
     (applyEvents T { state := s } [(v.subscribes.get i).wrap.fn (value, ())] >>= settle T v.cascadeNat).toOption
-  | .clock time =>
+  | .clock time t =>
     if time < s.now then none else
-    match fire { s with now := time } (v.cascadeNat + 1) with
+    match fire { s with now := time } t with
     | none => none
     | some (s', effs) => (start { state := s' } effs >>= settle T v.cascadeNat).toOption
 
@@ -83,7 +83,7 @@ theorem step_settled (T : List TypeDecl) {v : ServiceV} (s : State v) (x : Input
     simp only [step]
     rw [fin _ _ _ h]
     split <;> rfl
-  | clock time =>
+  | clock time t =>
     simp only [Step.settled] at h
     split at h
     · cases h
@@ -132,7 +132,7 @@ theorem step_invariants (T : List TypeDecl) {v : ServiceV} (s : State v) (x : In
         · exact h
         · exact fin _ _ _ h
   | event i value => exact fin _ _ _ h
-  | clock time =>
+  | clock time t =>
     simp only [step]
     split
     · exact h

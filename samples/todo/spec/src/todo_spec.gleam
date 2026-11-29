@@ -32,7 +32,6 @@ pub type Caller {
 
 pub type Rejection {
   NoSuchTask
-  TooManyOpenTasks
 }
 
 /// What the mailer is asked to send.
@@ -77,19 +76,13 @@ fn apply(ctx: tazuna.ApplyCtx(Records), event: Event) -> Records {
   }
 }
 
-/// Tasks added at one time come due at one time, and each due reminder is
-/// one internal step of that clock line, so the cap on open tasks is what
-/// keeps a clock line within the service's `cascade`.
 fn add() -> tazuna.Command(Records, Event, Caller, String, Rejection) {
   tazuna.command(
     name: "add",
     callers: [tazuna.Outside(User)],
     accepts: fn(title) { [#("title is not empty", title != "")] },
     decide: fn(ctx: Ctx(Records, String, Caller)) {
-      case table.size(ctx.records.tasks) < 2 {
-        True -> Ok([Added(tazuna.fresh(ctx.fresh, 0), ctx.input)])
-        False -> Error(TooManyOpenTasks)
-      }
+      Ok([Added(tazuna.fresh(ctx.fresh, 0), ctx.input)])
     },
     ensures: fn(ctx: Ctx(Records, String, Caller), after: Records) {
       [
@@ -275,7 +268,7 @@ fn todo_service() -> tazuna.Service {
 
 /// An add with an empty title is Invalid on purpose, to show the rule's name
 /// in the answer. Then two tasks are added and one is completed; an hour later
-/// only the open one is reminded.
+/// the open one's reminder is due, and the clock line that names it reminds.
 fn remind_the_open_task() -> tazuna.Scenario(Records, Event, Caller) {
   tazuna.scenario(name: "remind the open task", steps: [
     tazuna.step_command(command: add(), caller: User, input: ""),
@@ -286,23 +279,28 @@ fn remind_the_open_task() -> tazuna.Scenario(Records, Event, Caller) {
         input: "Buy milk",
       )
       [
-        tazuna.step_command(
-          command: add(),
-          caller: User,
-          input: "Call the bank",
-        ),
-        tazuna.step_command(
-          command: complete(),
-          caller: User,
-          input: tazuna.fresh(milk, 0),
-        ),
-        tazuna.step_query(query: open_tasks(), caller: User, input: Nil),
-        tazuna.step_wait(for: duration.hours(1)),
-        tazuna.step_answer_command(
-          command: send(),
-          sender: tazuna.from_reaction(reaction: mail()),
-          with: Ok(Nil),
-        ),
+        {
+          use bank <- tazuna.step_command_then(
+            command: add(),
+            caller: User,
+            input: "Call the bank",
+          )
+          [
+            tazuna.step_command(
+              command: complete(),
+              caller: User,
+              input: tazuna.fresh(milk, 0),
+            ),
+            tazuna.step_query(query: open_tasks(), caller: User, input: Nil),
+            tazuna.step_wait(for: duration.hours(1)),
+            tazuna.step_timer(machine: reminder(), key: tazuna.fresh(bank, 0)),
+            tazuna.step_answer_command(
+              command: send(),
+              sender: tazuna.from_reaction(reaction: mail()),
+              with: Ok(Nil),
+            ),
+          ]
+        },
       ]
     },
   ])

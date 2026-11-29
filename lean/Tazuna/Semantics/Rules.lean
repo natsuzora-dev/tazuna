@@ -8,9 +8,9 @@ namespace Tazuna.Ir
 
 /-- The structure rules. -/
 inductive Illegal where
-  /-- Two services or externals share a name, or two commands or queries of one service, or two entries of one
-  external, or a service subscribes to one source's event twice: an in line names what it asks or reports by these
-  names, so each must pick one. -/
+  /-- Two services or externals share a name, or two commands or queries of one service, or two machines of one
+  service, or two entries of one external, or a service subscribes to one source's event twice: an in line names what
+  it asks or reports by these names, so each must pick one. -/
   | wireName
   /-- A service declares an external's command or query, or an external a service's; or two owners declare the same
   handle (same kind, name and types). -/
@@ -436,8 +436,10 @@ def SpecV.illegal (T : List TypeDecl) (s : SpecV) (handles : List HandleSite) (c
       some (Illegal.initialInstances, s!"{v.name}.{m.name}: instances gives keys at the initial records, but no instance runs before the first event; make the initial records give none")
     let wireNames := (duplicates requests ++ duplicates (v.sources.map (·.1))).map (fun n =>
       (Illegal.wireName, s!"{v.name}.{n} names more than one request or source")) ++
-      if (v.subscribes.map fun sub => (sub.source, sub.name)).Nodup then [] else
-        [(Illegal.wireName, s!"{v.name} subscribes to one source's event more than once")]
+      (if (v.subscribes.map fun sub => (sub.source, sub.name)).Nodup then [] else
+        [(Illegal.wireName, s!"{v.name} subscribes to one source's event more than once")]) ++
+      (duplicates (v.machines.map (·.name))).map (fun n =>
+        (Illegal.wireName, s!"{v.name}.{n} names more than one machine, so a clock line could not name its timer"))
     let owners := v.declares.filterMap fun
       | .externalCommand n .. | .externalQuery n .. =>
         some (Illegal.owner, s!"{v.name} declares {n}, an external's command or query")

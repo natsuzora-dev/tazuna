@@ -168,9 +168,6 @@ inductive Target where
   /-- An own effect asking the service's command or query `name` for what it does not accept, or the service lacking
   it: `Fault.invalidEffect`. -/
   | effect (name : String)
-  /-- A timer of the machine entering a state that waits for an earlier timer, which would let the timers due at one
-  deadline of a clock line fire out of the order their deadlines give (T5's `Step.FiresForward`). -/
-  | timer (machine : String)
   /-- Two waiting own effects of these kinds, `first` running first, ending otherwise than the other order (T5's
   `Step.PairCommutes`). `widened` names those of the two that only a send whose handle or `on_answer` is not written
   in place makes: such a send stands for every handle or site of its type, so no send may make the kind. -/
@@ -234,38 +231,44 @@ def SymInput.tys : SymInput v shs n → List Ty
   | .answer k .. => [.int, answerTy shs[k].output shs[k].rejection]
   | .unmatched t .. => [.int, t]
   | .event i _ => [(v.subscribes.get i).event]
-  | .clock _ => [.int]
+  | .clock _ none => [.int]
+  | .clock _ (some (j, _)) => [.int, (v.machines.get j).key]
 
 /-- The terms of an input, in the order of `SymInput.tys`. -/
 def SymInput.terms : SymInput v shs n → List Term
   | .command _ caller input | .query _ caller input => [caller, input]
   | .answer _ _ to value | .unmatched _ to value => [to, value]
   | .event _ value => [value]
-  | .clock time => [time]
+  | .clock time none => [time]
+  | .clock time (some (_, k)) => [time, k]
 
 /-- The pending shapes an answer can be to: those whose answers are data. An answer is an input, whose values are
 data, so an answer to another shape is never one a run takes. -/
 def answerShapes (shs : List (PendingShape v.event)) : List (Fin shs.length) :=
   (List.finRange shs.length).filter fun k => (answerTy shs[k].output shs[k].rejection).isData
 
+/-- The clock lines with their terms the constants from `v<b>` on: one that names no timer, and one per machine that
+names a timer of it, by its key. -/
+def clockInputs (v : ServiceV) {shs : List (PendingShape v.event)} {n : Nat} (b : Nat) : List (SymInput v shs n) :=
+  .clock (.var b) none :: (List.finRange v.machines.length).map fun j => .clock (.var b) (some (j, .var (b + 1)))
+
 /-- The inputs whose step can break a rule, with their terms the constants from `v<b>` on: each command, an answer
-at each pending shape an answer can be to and each slot, each subscription, a clock line. A query or an answer that
+at each pending shape an answer can be to and each slot, each subscription, the clock lines. A query or an answer that
 matches no request leaves the state as it is. -/
 def stepInputs (v : ServiceV) (shs : List (PendingShape v.event)) (n b : Nat) : List (SymInput v shs n) :=
   (List.finRange v.commands.length).map (fun i => .command i (.var b) (.var (b + 1))) ++
     (answerShapes shs).flatMap (fun k => (List.finRange n).map fun j => .answer k j (.var b) (.var (b + 1))) ++
-    (List.finRange v.subscribes.length).map (fun i => .event i (.var b)) ++ [.clock (.var b)]
+    (List.finRange v.subscribes.length).map (fun i => .event i (.var b)) ++ clockInputs v b
 
 end
 
 /-- Where a step gets to the check of its end, so a rule broken there is the step's fault: a command admitted,
-accepted and with its `ensures` holding; an answer whose rules hold; a clock line forward and within the cascade
-bound. -/
+accepted and with its `ensures` holding; an answer whose rules hold; a clock line forward whose timer is found. -/
 def StepOut.reached {v : ServiceV} : StepOut v → Term
   | .command o => andT o.callerOk (andT (allT (o.rules.map (·.2)))
       (andT o.decided.ok (allT (o.decided.ensures.map (·.2)))))
   | .answer o => allT (o.rules.map (·.2))
-  | .clock o => andT o.forward (.not o.over)
+  | .clock o => andT o.forward o.found
   | _ => tt
 
 /-- The end of the step, where it has one. -/
@@ -329,12 +332,10 @@ def SettleOut.listed (o : SettleOut v) : Target → Term
   | .cascade => o.over
   | g => anyT (o.steps.map fun st => andT st.1 (anyT (st.2.listed.map fun k => andT k.1 (k.2.breaks g))))
 
-/-- What the input itself can break, where it is the command `cmd`: the command's `ensures` rules, or a clock line's
-bound on firing rounds. -/
+/-- What the input itself can break, where it is the command `cmd`: the command's `ensures` rules. -/
 def StepOut.topTargets (o : StepOut v) (cmd : Option String) : List Target :=
   match o, cmd with
   | .command co, some c => (ruleNames co.decided.ensures).map (.ensures c)
-  | .clock _, _ => [.cascade]
   | _, _ => []
 
 /-- Whether the input itself breaks the target. -/
@@ -343,9 +344,6 @@ def StepOut.topBreaks (o : StepOut v) (cmd : Option String) : Target → List Te
     | .command co => if cmd = some c then
         [andT co.callerOk (andT (allT (co.rules.map (·.2))) (andT co.decided.ok (brokenT rule co.decided.ensures)))]
       else []
-    | _ => []
-  | .cascade => match o with
-    | .clock co => [andT co.forward co.over]
     | _ => []
   | _ => []
 
@@ -441,7 +439,8 @@ def SymInput.dataTys : SymInput v shs n → List Ty
   | .answer k .. => [answerTy shs[k].output shs[k].rejection]
   | .unmatched t .. => [t]
   | .event i _ => [(v.subscribes.get i).event]
-  | .clock _ => []
+  | .clock _ none => []
+  | .clock _ (some (j, _)) => [(v.machines.get j).key]
 
 end
 

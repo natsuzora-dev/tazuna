@@ -85,10 +85,9 @@ def requestKind {e : Ty} (r : RequestV e) : String := if r.rejection.isSome then
 
 /-- The times explore moves the clock to from the node, ascending: the state's time plus each wait, and each deadline
 the state holds and the millisecond after it, where a deadline is a timer's or the end of a waiting trigger's
-`within`. A timer fires, and a response comes due, only as time reaches or passes such a deadline, so these times
-tell apart every set of timers a clock line can fire and every response it can break (the region construction of
-timed automata, Alur and Dill 1994). A time before the state's moves to the state's time, which fires every overdue
-timer. -/
+`within`. A timer comes due, and a response comes due, only as time reaches or passes such a deadline, so these times
+tell apart every set of due timers a clock line can name one of and every response it can break (the region
+construction of timed automata, Alur and Dill 1994). A time before the state's moves to the state's time. -/
 def clockTimes (sc : ScopeV) (n : Node v) : List Int :=
   let s := n.state
   let timers := s.machines.toSigma.flatMap fun ⟨_, insts⟩ => insts.filterMap fun i =>
@@ -99,9 +98,15 @@ def clockTimes (sc : ScopeV) (n : Node v) : List Int :=
   let times := sc.waits.map (s.now + ·) ++ (timers ++ dues).flatMap fun d => [d, d + 1]
   ((times.map (max s.now)).mergeSort (· ≤ ·)).eraseDups
 
+/-- The clock lines explore tries to the time `t`: one that names no timer, and one that names each timer due at `t`,
+machines in order and instances in key order. -/
+def clockLines (n : Node v) (t : Int) : List (Input v) :=
+  .clock t none :: (List.finRange v.machines.length).flatMap fun j =>
+    ((n.state.machines.get j).filter (dueAt n.state.records t)).map fun i => .clock t (some ⟨j, i.key⟩)
+
 /-- Every input explore tries from the node, in a fixed order: each command with each caller and input, each query
 likewise, an answer of each value to each pending request in the order of their wire ids, each subscribed event,
-then a clock line to each of `clockTimes`. -/
+then the clock lines to each of `clockTimes`. -/
 def inputsOf (sc : ScopeV) (n : Node v) : List (Input v) :=
   let s := n.state
   let commands := (List.finRange v.commands.length).flatMap fun i =>
@@ -115,7 +120,7 @@ def inputsOf (sc : ScopeV) (n : Node v) : List (Input v) :=
     (cands (domainOf sc n (requestKind p.request) p.request.name) t).map fun x => .answer p.id ⟨t, x⟩
   let events := (List.finRange v.subscribes.length).flatMap fun i =>
     (cands (domainOf sc n "source" (v.subscribes.get i).name) (v.subscribes.get i).event).map (.event i ·)
-  commands ++ queries ++ answers ++ events ++ (clockTimes sc n).map .clock
+  commands ++ queries ++ answers ++ events ++ (clockTimes sc n).flatMap (clockLines n)
 
 section
 variable (T : List TypeDecl)

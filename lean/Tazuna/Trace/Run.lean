@@ -299,7 +299,12 @@ def Run.input (run : Run v) (k : Nat) : Input v → Except Stop (Run v)
     let (ns, w) := run.names.enc T sub.event value
     let some w := w | throw (.badStep k "the event has no wire form")
     { run with names := ns }.finish' T v (.event i value) [.event run.state.now sub.source sub.name w] none k
-  | .clock t => run.finish' T v (.clock t) [.clock t] none k
+  | .clock t none => run.finish' T v (.clock t none) [.clock t none] none k
+  | .clock t (some tm) => do
+    let m := v.machines.get tm.machine
+    let (ns, w) := run.names.enc T m.key tm.key
+    let some w := w | throw (.badStep k "the timer's key has no wire form")
+    { run with names := ns }.finish' T v (.clock t (some tm)) [.clock t (some (m.name, w))] none k
 where
   request (name : String) (input : Input v) (caller : v.caller.den0) (value : WireVal) : Except Stop (Run v) := do
     let id := toString (run.requests + 1)
@@ -321,7 +326,11 @@ def Run.step (run : Run v) (k : Nat) : StepV v.records v.event v.caller → Exce
     run.input T v k (.query i caller (h ▸ input))
   | .wait ms => do
     if ms < 0 then throw (.badStep k "a step waits a negative time")
-    run.input T v k (.clock (run.state.now + ms))
+    run.input T v k (.clock (run.state.now + ms) none)
+  | .timer name ⟨ty, x⟩ => do
+    let some j := finIdx v.machines fun m => m.name == name | throw (.badStep k s!"{v.name} lists no machine {name}")
+    let some ⟨h⟩ := Ty.same ty (v.machines.get j).key | throw (.badStep k s!"{name} has another key type")
+    run.input T v k (.clock run.state.now (some ⟨j, h ▸ x⟩))
   | .answer name input output rejection snd w => do
     let same (a b : Ty) := (Ty.same a b).isSome
     let ps := run.state.pending.filter fun p =>

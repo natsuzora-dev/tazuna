@@ -303,7 +303,4 @@ inductive Reach (a : α) : α → Prop
   | refl : Reach a a
   | step {b c : α} {i : Nat} : Reach a b → i < S.len b → S.pick b i = .ok c → Reach a c
 
-variable (S) in
-theorem reach_preserved (a : α) : Preserved S (Reach S a) := fun _ _ _ hb hi hc => .step hb hi hc
-
 end Tazuna.Ir.Diamond

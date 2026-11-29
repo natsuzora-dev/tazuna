@@ -81,7 +81,8 @@ inductive Input.Shift (d : Option Int) : Input v → Input v → Prop
       Input.Shift d (.answer to w) (.answer to w')
   | event (i : Fin v.subscribes.length) {x x' : (v.subscribes.get i).event.den0} :
       Ty.rel0 (PBij.shifted d) _ x x' → Input.Shift d (.event i x) (.event i x')
-  | clock {t t' : Int} : (PBij.shifted d).point .ms t t' → Input.Shift d (.clock t) (.clock t')
+  | clock {t t' : Int} {tm tm' : Option (TimerRef v)} : (PBij.shifted d).point .ms t t' →
+      TimerRen (PBij.shifted d) tm tm' → Input.Shift d (.clock t tm) (.clock t' tm')
 
 /-- Inputs the same up to the order of their values' bags and tables. -/
 abbrev Input.Same : Input v → Input v → Prop := Input.Shift none
@@ -99,7 +100,7 @@ theorem Input.Shift.ren {x x' : Input v} : Input.Shift d x x' → Input.Ren (Ren
   | .query i hc hx => .query i hc hx
   | .answer _ hw => .answer rfl hw
   | .event i hx => .event i hx
-  | .clock ht => .clock ht
+  | .clock ht htm => .clock ht htm
 
 /-- The step reads no bag's or table's order and no origin of time: from states the same up to that order and the
 time shift `d`, on inputs the same up to them, it steps to results the same up to them, item by item. -/

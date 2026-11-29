@@ -2,7 +2,7 @@ import Tazuna.Cli.Prove
 
 /-! Where a service's script bytes go: for each input kind, the bytes of its bound question as prove sends it, and the
 share of each part of its step (the input's own stage, each cascade place and own kind, the step's end, the
-condition's parts); for the service, the bytes of each response, timer and own-pair question. A part's share is its
+condition's parts); for the service, the bytes of each response and own-pair question. A part's share is its
 printed size with every shared term counted once, the first time a part in this order uses it, so the shares add up
 to about the whole. A development tool: it reads the encoder's terms and prints one JSON line per row. -/
 
@@ -63,7 +63,7 @@ private def stages {v : ServiceV} (o : StepOut v) : List (String × List Term) :
     | .answer a => [("input", [a.hit, a.events] ++ a.rules.map (·.2) ++ eventsTerms a.after)]
     | .command c => [("input", [c.callerOk, c.decided.ok, c.decided.rejection] ++ c.rules.map (·.2) ++
         c.decided.ensures.map (·.2))]
-    | .clock k => [("input", [k.forward, k.over])]
+    | .clock k => [("input", [k.forward, k.found])]
     | _ => []
   match o.finish? with
   | none => pre
@@ -112,11 +112,6 @@ def partsOf (c : CheckedSpec) (sv : CheckedService c) : IO Unit := do
         | .ok q => row [("service", Json.str v.name), ("kind", Json.str inp.text),
             ("response", Json.str resp.name), ("bytes", Lean.toJson (textBytes L.ids q))]
         | .error _ => pure ()
-  for m in v.machines do
-    match timerQuestions L m with
-    | .ok (q1, q2) => row [("service", Json.str v.name), ("timer", Json.str m.name),
-        ("bytes", Lean.toJson (textBytes L.ids q1 + textBytes L.ids q2))]
-    | .error _ => pure ()
   let owns := L.ownsOf v.event
   for (k1, k2) in L.ownPairs v.event do
     let ask := L.pairAsk c.P v senv k1 k2

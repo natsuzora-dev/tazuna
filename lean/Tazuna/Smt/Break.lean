@@ -30,11 +30,11 @@ theorem Target.covers_unmatched (g : Target) : g.covers .answerUnmatched = false
   cases g <;> simp [Target.covers]
 
 /-- Whether a fault breaks the target, so explore and search look for a run that breaks it: an invariant, an `ensures` rule,
-an own effect's acceptance, the cascade bound. A response's, a timer machine's and a pair's line is about deadlines and
-orders, which no fault of one step shows. -/
+an own effect's acceptance, the cascade bound. A response's and a pair's line is about deadlines and orders, which no
+fault of one step shows. -/
 def Target.byFault : Target → Bool
   | .invariant .. | .ensures .. | .cascade | .effect _ => true
-  | .timer _ | .pair .. | .response _ => false
+  | .pair .. | .response _ => false
 
 theorem Target.byFault_of_covers {g : Target} {f : Fault} (h : g.covers f = true) : g.byFault = true := by
   cases g <;> simp_all [Target.covers, Target.byFault]
@@ -273,9 +273,14 @@ theorem breakOne_covers (hL : SortedLayout L) (S : SymState v) (shown : List (Te
     | event i' value =>
       obtain ⟨c, hc'⟩ := hmem (1, fun b => .event i' (.var b)) (by simp [unrollKinds])
       exact ⟨_, hc', rfl, hone _ rfl (by simp) (by simp)⟩
-    | clock time =>
-      obtain ⟨c, hc'⟩ := hmem (1, fun b => .clock (.var b)) (by simp [unrollKinds])
-      exact ⟨_, hc', rfl, hone _ rfl (by simp) (by simp)⟩
+    | clock time tm =>
+      cases tm with
+      | none =>
+        obtain ⟨c, hc'⟩ := hmem (1, fun b => .clock (.var b) none) (by simp [unrollKinds])
+        exact ⟨_, hc', rfl, hone _ rfl (by simp) (by simp)⟩
+      | some t =>
+        obtain ⟨c, hc'⟩ := hmem (2, fun b => .clock (.var b) (some (t.machine, .var (b + 1)))) (by simp [unrollKinds])
+        exact ⟨_, hc', rfl, hone _ rfl (by simp) (by simp)⟩
     | answer to w =>
       obtain ⟨ty, value⟩ := w
       obtain ⟨p0, hf, hty⟩ := answer_found hno

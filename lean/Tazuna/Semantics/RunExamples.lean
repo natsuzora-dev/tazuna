@@ -49,8 +49,8 @@ def at_ (t : Int) (evs : List Int) : Moment .int := ⟨t, evs⟩
 
 -- On `sum`: `add 5` applies 5 at time 0; a clock line at 11 is past the deadline of "after 5, 99 within 10", one at 10
 -- is not.
-#guard (resp 5 99).violatedBy prelude s0 [cmd 1 5, .clock 11]
-#guard !(resp 5 99).violatedBy prelude s0 [cmd 1 5, .clock 10]
+#guard (resp 5 99).violatedBy prelude s0 [cmd 1 5, .clock 11 none]
+#guard !(resp 5 99).violatedBy prelude s0 [cmd 1 5, .clock 10 none]
 -- After `add 5` and `add 1`, the machine waits for its timer due at 10: a clock line at 10 is timely, one at 11 is not.
 #guard Step.timely (after s0 [cmd 1 5, cmd 1 1]) 10
 #guard !Step.timely (after s0 [cmd 1 5, cmd 1 1]) 11
@@ -72,8 +72,8 @@ def covered (xs : List (Input svc)) (x : Input svc) : Bool :=
 
 #guard (classes prelude svc (cmd 1 500) (step prelude svc s0 (cmd 1 500))) == [.invalid "add" "small"]
 #guard covered [] (cmd 2 5) && covered [] (cmd 1 0) && covered [] (cmd 1 5)
--- The clock line at the deadline sends `ping`.
-#guard (classes prelude svc (.clock 10) (step prelude svc (after s0 [cmd 1 5, cmd 1 1]) (.clock 10))) ==
+-- The clock line at the deadline that names the machine's timer sends `ping`.
+#guard (classes prelude svc (ring 10) (step prelude svc (after s0 [cmd 1 5, cmd 1 1]) (ring 10))) ==
   [.request "mail" "ping"]
 
 end Tazuna.Ir.RunExamples

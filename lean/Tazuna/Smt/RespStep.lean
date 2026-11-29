@@ -60,7 +60,7 @@ variable (L : Layout)
 /-- A clock line at `time` from `S` passes no timer that waits: no timer is due at `time - 1`, where every `timer`
 fits. Other kinds ask nothing. -/
 def kindTimelyT (S : SymState v) : SymInput v (shapes v) n → Except Refusal Term
-  | .clock time => do
+  | .clock time _ => do
     let (tmss, ct) ← timersAll L v.machines S.machines S.records
     let dues ← dueAll L v.machines S.machines tmss (.sub time (.int 1))
     pure (andT ct (.not (minDueT dues).1))
@@ -84,7 +84,7 @@ variable (L : Layout) {v : ServiceV}
 
 /-- Every `timer` fits at the state a clock line comes to, which the timely-clock term reads. -/
 def ClockFits (s : State v) : Input v → Prop
-  | .clock _ => timersFit L.count s.records s.machines
+  | .clock _ _ => timersFit L.count s.records s.machines
   | _ => True
 
 end
@@ -223,8 +223,8 @@ theorem kindTimelyT_iff {hc : v.caller.isData = true} {S : SymState v} {s : Stat
     {t : Term} (henc : kindTimelyT L S inp = .ok t) :
     Holds M t ↔ ClockFits L s x ∧ Step.timelyAt s x = true := by
   cases inp with
-  | clock tm =>
-    obtain ⟨time, rfl, htm⟩ := decode_clock hx
+  | clock tm timer =>
+    obtain ⟨time, t, rfl, htm, -⟩ := decode_clock hx
     obtain ⟨⟨tmss, ct⟩, h0, henc⟩ := bind_ok.1 henc
     obtain ⟨dues, h1, henc⟩ := bind_ok.1 henc
     cases pure_ok.1 henc
@@ -304,7 +304,7 @@ theorem kindTimelyT_sound {L : Layout} {P : List AnySite} {ds : List (String × 
     {v : ServiceV} {n : Nat} (hL : SortedLayout L)
     (hm : ∀ m ∈ v.machines, MachineGot L m ∧ MachineCodes L P ds H m) (S : SymState v) :
     (inp : SymInput v (shapes v) n) → Sound (fun _ => True) (kindTimelyT L S inp)
-  | .clock _ => sound_bind (timersAll_sound hL _ hm _ _) fun _ _ =>
+  | .clock _ _ => sound_bind (timersAll_sound hL _ hm _ _) fun _ _ =>
       sound_bind (dueAll_sound hL _ (fun m h => (hm m h).1) _ _ _) fun _ _ => trivial
   | .command .. | .query .. | .answer .. | .unmatched .. | .event .. => trivial
 
@@ -334,7 +334,7 @@ def acceptedT (out : StepOut v) : Term :=
 
 /-- The time after an accepted step of the kind: a clock line's, else the state's. -/
 def SymInput.nowAfter {shs : List (PendingShape v.event)} {n : Nat} (S : SymState v) : SymInput v shs n → Term
-  | .clock time => time
+  | .clock time _ => time
   | _ => S.now
 
 section
@@ -367,7 +367,7 @@ def respGoalT {shs : List (PendingShape v.event)} {n : Nat} (S : SymState v) (in
     let (has', d', c2) ← deadlineT L fd records' tr
     let moved := andT has (andT (.not an) (.not (andT has' (.le d' d))))
     let past := match inp with
-      | .clock time => andT has (.lt d time)
+      | .clock time _ => andT has (.lt d time)
       | _ => ff
     pure (andT acc opens, andT acc (.or moved past), andT co (andT c1 (andT can c2)))
 
@@ -523,19 +523,19 @@ theorem rel_reached {n : Nat} {hc : v.caller.isData = true} {inp : SymInput v (s
     cases out with
     | event o => exact ⟨_, rfl, holds_tt, _, _, by exact hR.now, hrel⟩
     | _ => simp only [StepOut.Rel] at hrel
-  | clock w =>
-    obtain ⟨time, rfl, htm⟩ := decode_clock hx
+  | clock w tm =>
+    obtain ⟨time, t, rfl, htm, -⟩ := decode_clock hx
     cases out with
     | clock o =>
       simp only [StepOut.Rel] at hrel
       split at hrel
       · rename_i hfw
         split at hrel
-        · subst hrel; cases hacc
-        · rename_i hov
+        · rename_i hfd
           refine ⟨_, rfl, ?_, _, _, by exact htm, hrel⟩
-          simp only [StepOut.reached, holds_andT, holds_not]
-          exact ⟨hfw, by simpa [Holds] using hov⟩
+          simp only [StepOut.reached, holds_andT]
+          exact ⟨hfw, hfd⟩
+        · subst hrel; cases hacc
       · subst hrel; cases hacc
     | _ => simp only [StepOut.Rel] at hrel
 
@@ -636,15 +636,15 @@ theorem rel_quiet {n : Nat} {hc : v.caller.isData = true} {inp : SymInput v (sha
     cases out with
     | event o => exact fin rfl hrel hna
     | _ => simp only [StepOut.Rel] at hrel
-  | clock w =>
-    obtain ⟨time, rfl, -⟩ := decode_clock hx
+  | clock w tm =>
+    obtain ⟨time, t, rfl, -, -⟩ := decode_clock hx
     cases out with
     | clock o =>
       simp only [StepOut.Rel] at hrel
       split at hrel
       · split at hrel
-        · subst hrel; exact ⟨rfl, rfl⟩
         · exact fin rfl hrel hna
+        · subst hrel; exact ⟨rfl, rfl⟩
       · subst hrel; exact ⟨rfl, rfl⟩
     | _ => simp only [StepOut.Rel] at hrel
 
@@ -665,18 +665,16 @@ theorem holds_lt_of {a b : Term} {x y : Int} (ha : a.denote M = .int x) (hb : b.
     Holds M (.lt a b) ↔ x < y := by
   simp [Holds, Term.denote, ha, hb, Val.toInt, Val.toBool]
 
-/-- A clock line that a step accepts fits its timers, which its step condition asks of the first firing round. -/
+/-- A clock line that a step accepts fits its timers, which its step condition asks. -/
 theorem clockFits_of {s : State v} {x : Input v} (hst : stepFits L.count T (shapes v) s x)
     (hacc : (step T v s x).outcome = .accepted) : ClockFits L s x := by
   cases x with
-  | clock time =>
+  | clock time t =>
     have hle : s.now ≤ time := by
       refine Classical.byContradiction fun hlt => ?_
       simp only [step, show time < s.now by omega, ite_true] at hacc
       cases hacc
-    have hr := (hst hle).1
-    simp only [roundsFit] at hr
-    exact hr.1.1
+    exact (hst hle).1.1
   | _ => trivial
 
 /-- The response question in one model: where the symbolic state, input and trigger decode to a state of the right
@@ -806,8 +804,8 @@ theorem step_keeps (chk : Checked P E T v) (senv : StepEnv L (shapes v)) {resp :
         obtain ⟨dv', hdv'⟩ := Option.isSome_iff_exists.1 ((y3.2 hc2).1.1 hhas')
         exact ⟨dv', hdv', (holds_le_of ((y3.2 hc2).2 dv' hdv') hdD).1 hle⟩
       · cases inp with
-        | clock w =>
-          obtain ⟨time, rfl, hw⟩ := decode_clock hx
+        | clock w tm =>
+          obtain ⟨time, t, rfl, hw, -⟩ := decode_clock hx
           have hnow := hnow'
           simp only [SymInput.nowAfter] at hnow
           rw [hw] at hnow

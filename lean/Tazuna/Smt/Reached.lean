@@ -193,8 +193,8 @@ theorem within_stepRel {shs : List (PendingShape v.event)} (he : Embeddable v sh
   · exact within_finished he h hs
   · split at h
     · split at h
-      · subst h; exact hs
       · exact within_finished he h (within_congr hs rfl rfl rfl)
+      · subst h; exact hs
     · subst h; exact hs
 
 theorem pendingOf_shape {e : Ty} : (shs : List (PendingShape e)) → (id : Nat) →
@@ -219,7 +219,7 @@ end
 command's input, each answer's value and each event. -/
 def inputTys (v : ServiceV) : List Ty :=
   v.caller :: v.commands.map (·.input) ++ (shapes v).map (fun sh => answerTy sh.output sh.rejection) ++
-    v.subscribes.map (·.event)
+    v.subscribes.map (·.event) ++ v.machines.map (·.key)
 
 mutual
 /-- Whether every value of the type embeds: it holds no list, bag or table, and the layout holds its datatypes. -/
@@ -315,7 +315,8 @@ theorem inputs_fit {E : List AnyEffectSite} (chk : Checked P E T v) (hin : input
     left
     obtain ⟨c, hc⟩ := Option.isSome_iff_exists.1 (hfit v.caller (by simp [inputTys]) chk.callerData caller)
     obtain ⟨w, hw⟩ := Option.isSome_iff_exists.1 (hfit _ (List.mem_append_left _ (List.mem_append_left _
-      (List.mem_cons_of_mem _ (List.mem_map_of_mem (List.mem_iff_get.2 ⟨i, rfl⟩))))) (v.commands.get i).input_data input)
+      (List.mem_append_left _ (List.mem_cons_of_mem _ (List.mem_map_of_mem (List.mem_iff_get.2 ⟨i, rfl⟩))))))
+      (v.commands.get i).input_data input)
     simp only [inputVals, hc, Option.bind_some, hw, Option.map_some, Option.isSome_some]
   | query => left; rfl
   | answer to a =>
@@ -332,15 +333,24 @@ theorem inputs_fit {E : List AnyEffectSite} (chk : Checked P E T v) (hin : input
         subst he
         have ht : answerTy p.request.output p.request.rejection ∈ inputTys v := by
           rw [ho, hr]
-          exact List.mem_append_left _ (List.mem_append_right _ (List.mem_map_of_mem hsh))
+          exact List.mem_append_left _ (List.mem_append_left _ (List.mem_append_right _ (List.mem_map_of_mem hsh)))
         obtain ⟨w, hw⟩ := Option.isSome_iff_exists.1 (hfit _ ht (hall _ ht).1 value)
         simp [inputVals, (hall _ ht).1, hw]
   | event i value =>
     left
-    obtain ⟨w, hw⟩ := Option.isSome_iff_exists.1 (hfit _
-      (List.mem_append_right _ (List.mem_map_of_mem (List.mem_iff_get.2 ⟨i, rfl⟩))) (v.subscribes.get i).event_data value)
+    obtain ⟨w, hw⟩ := Option.isSome_iff_exists.1 (hfit _ (List.mem_append_left _
+      (List.mem_append_right _ (List.mem_map_of_mem (List.mem_iff_get.2 ⟨i, rfl⟩))))
+      (v.subscribes.get i).event_data value)
     simp only [inputVals, hw, Option.map_some, Option.isSome_some]
-  | clock => left; rfl
+  | clock time tm =>
+    left
+    cases tm with
+    | none => rfl
+    | some t =>
+      obtain ⟨w, hw⟩ := Option.isSome_iff_exists.1 (hfit _
+        (List.mem_append_right _ (List.mem_map_of_mem (List.mem_iff_get.2 ⟨t.machine, rfl⟩)))
+        (v.machines.get t.machine).key_data t.key)
+      simp only [inputVals, hw, Option.map_some, Option.isSome_some]
 
 /-- An input kind's bound question is built and has no model: no step of the kind from a state within the slots
 leaves them. -/

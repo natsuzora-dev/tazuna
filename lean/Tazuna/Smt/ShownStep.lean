@@ -39,7 +39,7 @@ def StepOut.shownT {v : ServiceV} {n : Nat} : StepOut v → SymInput v (shapes v
     guardIds (andT o.callerOk (allT (o.rules.map (·.2)))) (idsT L (v.queries.get i).output o.output)
   | .answer o, _ => guardIds (allT (o.rules.map (·.2))) (o.finish.shownT L (shapes v))
   | .event o, _ => o.finish.shownT L (shapes v)
-  | .clock o, _ => guardIds o.forward (o.finish.shownT L (shapes v))
+  | .clock o, _ => guardIds (andT o.forward o.found) (o.finish.shownT L (shapes v))
   | _, _ => []
 
 end
@@ -333,20 +333,22 @@ theorem shown_exact {v : ServiceV} {n : Nat} {hc : v.caller.isData = true}
     obtain ⟨y, -, rfl⟩ := Option.map_eq_some_iff.1 hdec
     cases o <;> simp only [StepOut.Rel] at hrel
     exact finish_exact hrel hnf rfl rfl
-  | clock time =>
-    simp only [SymInput.decode] at hdec
-    obtain ⟨t, -, rfl⟩ := Option.map_eq_some_iff.1 hdec
+  | clock time tm =>
+    obtain ⟨t', tmr, rfl, -, -⟩ := decode_clock hdec
     cases o <;> simp only [StepOut.Rel] at hrel
     rename_i co
     simp only [StepOut.shownT]
     split at hrel
     · rename_i hf
       split at hrel
-      · rw [hrel] at hnf; exact absurd rfl (hnf _)
-      · exact (finish_exact hrel hnf rfl rfl).guard hf
+      · rename_i hfd
+        exact (finish_exact hrel hnf rfl rfl).guard ((holds_andT _ _).2 ⟨hf, hfd⟩)
+      · rename_i hfd
+        rw [hrel] at hnf ⊢
+        exact (neg _ (fun h => hfd ((holds_andT _ _).1 h).2) _).congr (by simp [Result.shownIds])
     · rename_i hf
       rw [hrel] at hnf ⊢
-      exact (neg _ (by simpa [Holds] using hf) _).congr (by simp [Result.shownIds])
+      exact (neg _ (fun h => hf ((holds_andT _ _).1 h).1) _).congr (by simp [Result.shownIds])
 
 end
 

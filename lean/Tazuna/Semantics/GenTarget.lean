@@ -576,18 +576,8 @@ theorem finish_sent (s0 : State v) (r : Except Fault (Acc v)) (o : Outcome) {bas
         obtain ⟨ps, h1, h2⟩ := settle_sent T _ a0 (hr a0 rfl) a h
         exact ⟨base, ps, h0, h1, h2⟩
 
-theorem fire_pending : (fuel : Nat) → (s : State v) → ∀ s' effs, fire s fuel = some (s', effs) → s'.pending = s.pending
-  | 0, _, _, _, h => by simp [fire] at h
-  | fuel + 1, s, s', effs, h => by
-    unfold fire at h
-    split at h
-    · cases h; rfl
-    · obtain ⟨p, h1, he⟩ := Option.map_eq_some_iff.1 h
-      obtain ⟨s1, e1⟩ := p
-      simp only [Prod.mk.injEq] at he
-      obtain ⟨rfl, -⟩ := he
-      have := fire_pending fuel _ s1 e1 h1
-      exact this
+theorem fire_pending (s : State v) (t : Option (TimerRef v)) : ∀ s' effs, fire s t = some (s', effs) →
+    s'.pending = s.pending := fun _ _ h => by rw [fire_state h]
 
 /-- A step keeps some of the requests that waited, in order, and adds the ones it sends: its out lines. -/
 theorem step_sent (s : State v) (x : Input v) :
@@ -619,7 +609,7 @@ theorem step_sent (s : State v) (x : Input v) :
         · exact finish_sent T s _ .accepted List.filter_sublist fun b hb => applyEvents_sent T _ _ (h0 _) b hb
   | event i value =>
     exact finish_sent T s _ .accepted (.refl _) fun b hb => applyEvents_sent T _ _ (h0 _) b hb
-  | clock time =>
+  | clock time t =>
     simp only [step]
     split
     · exact ⟨_, [], .refl _, by simp, rfl⟩
@@ -880,7 +870,7 @@ theorem classes_covered (T : List TypeDecl) {P : List AnySite} {E : List AnyEffe
       | accepted => rw [ho] at hc; simp [answerClasses] at hc
       | rejected _ => rw [ho] at hc; simp [answerClasses] at hc
       | fault _ => rw [ho] at hc; simp [answerClasses] at hc
-    | answer _ _ | event _ _ | clock _ => simp [answerClasses] at hc
+    | answer _ _ | event _ _ | clock _ _ => simp [answerClasses] at hc
   · exact ⟨.event (variantOf T v.event ev), List.mem_append_left _ (List.mem_append_right _
       (List.mem_map.2 ⟨_, variantOf_mem T _ ev, rfl⟩)), by simp [GenTarget.covers]⟩
   · obtain ⟨p, hp, rfl⟩ := Step.step_outsWait T s x o ho

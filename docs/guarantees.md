@@ -33,8 +33,8 @@ Each kind of final line, by the path that ends in it:
 | --- | --- | --- | --- |
 | `Prove.violated` | an invariant of the service | the initial state breaks it | 1 |
 | `Prove.proved` | any but a behavior target | every step line reads proved | 0 |
-| `Prove.withinBounds` | a pair, a timer machine | every step line reads proved or within the bounds | 0 |
-| `Prove.unproved` | a pair, a timer machine | a step line has a counterexample | 2 |
+| `Prove.withinBounds` | a pair | every step line reads proved or within the bounds | 0 |
+| `Prove.unproved` | a pair | a step line has a counterexample | 2 |
 | `Prove.unreachable` | a behavior target | no step shows it, at any depth | 0 |
 | `Explore.violated` | a fault's, a response | `prove` did not prove it; `explore` found a run that breaks it | 1 |
 | `Explore.notViolated` | a fault's that `prove` proved within the bounds; a response that `prove` did not prove | `explore` found no run that breaks it | 0, or 2 where a step line has a counterexample |
@@ -44,11 +44,11 @@ Each kind of final line, by the path that ends in it:
 | `Search.unsettled` | a fault's that `prove` left open | neither found a run | 2 |
 | `Search.reached` | a behavior target that `prove` did not rule out | `explore` found no run; `search` found one within `steps` | 0 |
 | `Search.unreached` | a behavior target that `prove` did not rule out | neither found a run | 0 |
-| `Undecided.*` | a pair, a timer machine; a target `search` takes | a step line, or `search`'s solver, gave no answer | 2 |
+| `Undecided.*` | a pair; a target `search` takes | a step line, or `search`'s solver, gave no answer | 2 |
 
 `Prove.unproved` is a counterexample to induction: a state where every invariant holds and a step from it that breaks the target, which no run may reach.
 Only the initial state, or a run from it that Lean runs and `verify` replays, makes a target violated.
-No later stage checks a pair or a timer machine, so its `prove` lines end it.
+No later stage checks a pair, so its `prove` lines end it.
 `search` prints no line for a target where every input kind's question whether its step breaks the target is unsat; `explore`'s line then ends it.
 
 ## Verdicts are scoped to the model
@@ -109,7 +109,7 @@ So with `replay_iff` (see verify), a snapshot that `test` wrote or passed is one
 
 `prove` asks about each target of each service: every service and machine invariant, each `ensures` rule, `cascade bound` (no input takes more internal steps than `cascade`), and `effect <name> accepted` (no own effect asks for what its target does not accept).
 It prints one `init` line per service invariant, from evaluating the initial state.
-For each target it prints one line per input kind: each command, each answer to a pending request, each subscribed event, and the clock.
+For each target it prints one line per input kind: each command, each answer to a pending request, each subscribed event, a clock line that names no timer (`clock`), and, per machine, a clock line that names one of its timers (`clock firing <machine>`).
 
 A step line asks the solver for a state of the right shape where every invariant holds, and an input, whose step breaks the target.
 The right shape includes that every id the service made in the state is below its counter, so an id the step makes is new.
@@ -152,9 +152,10 @@ Both rest on `run_invariants` and `run_supp`: every state such a run reaches has
 The line exits 0, like a compiler warning, because a defensive branch may be meant never to run.
 A target whose question has a solver model, from a state no run reaches, gets no such line, and `explore` and `search` may still find no run to it (`Explore.unreached`, `Search.unreached`).
 
-## prove: order of own steps and timers (T5)
+## prove: order of own steps (T5)
 
-Two kinds of line check that no outcome depends on the order in which the semantics runs own steps and timers ([Concepts](concepts.md#the-spec-writes-every-order)):
+Pair lines check that no outcome depends on the order in which the semantics runs own steps ([Concepts](concepts.md#the-spec-writes-every-order)).
+Timers leave no order to check: a clock line fires one timer, the one it names, and starts at most one effect, so no two effects a clock line starts wait together.
 
 - A pair line, `<first> and <second> commute`, asks for a state and two waiting own effects whose two orders end differently under every renaming of the ids the pair made, as the semantics compares them.
   Each of the two is an own kind, such as `own command take`. Where two kinds send one command or query, each also names the function that writes its `on_answer`, and where that function sends the command more than once, which send it is, counted from 1 in source order: `own command cancel for answered in shop_spec/orders.payment_deadline`, `own command cancel for answered in shop_spec/orders.checkout#2`. No source line or column is part of a name, so a blank line, a comment, an import or another order of declarations changes no line.
@@ -163,19 +164,14 @@ Two kinds of line check that no outcome depends on the order in which the semant
   An input kind's cascade queues only the own effects whose `on_answer` the events it can apply, and the machine states it can enter, can write.
   An event line applies one event, so each reaction runs once on it: a `case` takes one clause, and a list written in place holds each item once. So two effects that different clauses start, or two of an effect that one clause starts once, never wait together, unless the cascade's own steps can start one of them again. The events those steps can apply decide that: the ones the cascade's functions build and the ones an `on_answer` returns.
   The target question asks only about inputs the two effects' sends can build: the constructors and integer literals that the `send_command` or `send_query` writes in its input, as an event line's reactions or a clock line's machines start it. A send that the cascade's own steps can start again, or that the function does not write in place in the list or option it returns, can have any input.
-- A timer line, `timers of <machine> fire forward`, asks whether the state a timer of the machine enters can wait for a timer before the one that fired. A timer is read off the instance's state and the records, so the question has no time in it.
 
 `run_lines` (T5): take a run from the initial state whose inputs satisfy `validInputs`, and a cascade that one of its steps starts at a state and an input within the slots.
 Where every state the cascade reaches in any order fits the slots, and every step line and pair line reads proved or within the bounds, every order of the cascade ends as the semantics' order does, up to renaming the ids the cascade made, or both orders fault.
-Where every timer line reads proved, the same holds for the timers due at one deadline of a clock line.
 The proof composes the commutation of one step with another, so a pair whose orders meet again only after later steps reads as not commuting.
 
 A pair line's `widened` names an own kind that a send with no handle or `on_answer` written in place makes.
 
-A pair or timer line with a counterexample reads `Prove.unproved`, since its state is any state of the right shape, and rests on these theorems:
-
-- `pair_violates`: a pair's counterexample shows that the pair does not commute. Either one order faults or disables the other step and the other order does not, or both orders finish and no renaming of the ids the pair made gives them the same data. Lean searches every such renaming, both counters kept or swapped and each wire id the pair made mapped one to one onto the other order's, so finding none means none exists.
-- `timer_violates`: a timer line's counterexample is an instance and records whose timer enters a state that waits for an earlier timer.
+A pair line with a counterexample reads `Prove.unproved`, since its state is any state of the right shape, and rests on `pair_violates`: the counterexample shows that the pair does not commute. Either one order faults or disables the other step and the other order does not, or both orders finish and no renaming of the ids the pair made gives them the same data. Lean searches every such renaming, both counters kept or swapped and each wire id the pair made mapped one to one onto the other order's, so finding none means none exists.
 
 ## prove: responses (T7)
 
@@ -222,7 +218,8 @@ A command that writes traces removes the file of each target it ends without a r
 `explore <root> <dir>` runs `prove`, then, for each service with a target `prove` left, searches the states the service reaches from its initial state breadth first, as TLC searches a TLA+ spec, on the inputs the scope generates.
 From each state it tries every command, query, answer to a pending request and subscribed event over the values its types allow, and clock lines.
 A clock line moves time by each of `waits`, and to each deadline the state holds and the millisecond after it: each instance's timer, and the end of `within` for each trigger a response waits on.
-A timer fires, and a response comes due, only as time reaches or passes its deadline, so these times tell apart every set of timers one clock line can fire and every response it can break, as the regions of a timed automaton do (Alur and Dill, 1994); a deadline already past moves the clock to the state's time.
+At each of these times explore tries a clock line that names no timer and one that names each timer due then.
+A timer comes due, and a response comes due, only as time reaches or passes its deadline, so these times tell apart every set of due timers and every response a clock line can break, as the regions of a timed automaton do (Alur and Dill, 1994); a deadline already past moves the clock to the state's time.
 The other clock lines are not tried, and no theorem yet shows that each of them steps as one of these does.
 An Int or String field takes the kind's `values`, and a kind with none never takes an input with such a field.
 An id field takes an id the service made that an out line showed and the state still holds, an outside id the state holds, or one new outside id; a state holds an id in its records, its machines' instances and its pending requests' senders and values, not in the values a request's closures captured.
@@ -285,7 +282,7 @@ The first leaves ids from outside the service unrestricted.
 The semantics itself assumes more, and no line prints it:
 
 - An implementation finishes an input before the next `in` line, so all of an input's `out` lines come before it. Inside a step, the cascade runs to completion.
-- Time moves and timers fire only on clock lines (`{"in":"clock"}`). A trace that wants a timer to fire writes a clock line.
+- Time moves and timers fire only on clock lines (`{"in":"clock"}`). A clock line fires at most one timer, the one it names by its machine and its instance's key (`{"in":"clock","key":"id1","machine":"payment deadline","time":900000}`), so timers due at one instant fire on separate clock lines, in the order the log writes them.
 - State is durable. The inputs are requests, answers, events, and clock lines, with no restart. To specify a restart that loses state, write the loss as an event from a declared external.
 
 Moving every instant of a state and of an input by one amount moves every instant of the step's result by the same amount and changes nothing else, so no outcome depends on where time starts (`step_shift`, `Semantics/StepSame.lean`).

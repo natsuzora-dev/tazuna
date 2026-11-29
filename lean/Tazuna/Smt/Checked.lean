@@ -47,15 +47,16 @@ def _root_.Tazuna.Ir.ServiceV.stateTys (v : ServiceV) : Bool :=
   ok v.records && v.machines.all (ok ·.table) && ok (pendingEntry (shapes v)) && ok v.event && ok v.caller
 
 /-- The types whose values cross the wire into or out of the service: its caller, its event, its commands' inputs and
-rejections, its queries' inputs and outputs, its subscriptions' events, and the inputs, outputs and rejections of what
-it may request. -/
+rejections, its queries' inputs and outputs, its subscriptions' events, the inputs, outputs and rejections of what
+it may request, and its machines' keys, which clock lines name. -/
 def _root_.Tazuna.Ir.ServiceV.wireTys (v : ServiceV) : List Ty :=
   v.caller :: v.event :: v.commands.flatMap (fun c => [c.input, c.rejection]) ++
     v.queries.flatMap (fun q => [q.input, q.output]) ++ v.subscribes.map (·.event) ++
-    v.declared.flatMap fun (_, d) => match d with
+    v.declared.flatMap (fun (_, d) => match d with
       | .externalCommand _ i o j => [i, o, j]
       | .externalQuery _ i o _ => [i, o]
-      | _ => []
+      | _ => []) ++
+    v.machines.map (·.key)
 
 /-- Whether every wire type has a wire form for each of its values (`Ty.encodes`) and the canonical order with `==`
 as its equality, so a value written reads back as the same value. -/
@@ -79,6 +80,8 @@ structure Checked (P : List AnySite) (E : List AnyEffectSite) (T : List TypeDecl
   requests : (v.commands.map (·.name) ++ v.queries.map (·.name)).Nodup
   /-- No two subscriptions name one source's event, so an event line picks one. -/
   subscriptions : (v.subscribes.map fun sub => (sub.source, sub.name)).Nodup
+  /-- No two machines share a name, so a clock line's machine picks one. -/
+  machineNames : (v.machines.map (·.name)).Nodup
   /-- No machine's `instances` gives a key at the initial records, which hold no instance. -/
   idle : ∀ m ∈ v.machines, m.instances.fn (v.init, ()) = []
 
@@ -208,6 +211,32 @@ theorem nil_of_eraseDups {α : Type} [BEq α] {l : List α} (h : l.eraseDups = [
 /-- Check's wireType rule reads every type `ServiceV.wireTys` lists: a check with no finding leaves no function or
 fresh-id source on the wire, so `Checked.wire` fails only for what the loader builds (type variables, the prelude's
 Bool and Nil, a variant's keys and atoms), never for a user's spec. -/
+theorem wiress_of_empty : (vs : List (List Ty)) → vs.all (·.isEmpty) = true → Ty.wiress vs = true
+  | [], _ => rfl
+  | [] :: vs, h => by simp only [List.all_cons, List.isEmpty_nil, Bool.true_and] at h; simp [Ty.wiress, Ty.wires, wiress_of_empty vs h]
+  | (_ :: _) :: _, h => by simp at h
+
+mutual
+/-- An instance key type crosses the wire: it holds no function. -/
+theorem wire_of_orderable : (t : Ty) → t.orderable = true → t.wire = true
+  | .int, _ | .point _, _ | .str, _ | .id, _ => rfl
+  | .tuple ts, h => wires_of_orderables ts h
+  | .adt 0 _ [[], []], _ => rfl
+  | .adt (_ + 1) _ [fs], h => by
+    simp only [Ty.wire, Ty.wiress, wires_of_orderables fs h, Bool.and_true]
+  | .adt (_ + 1) _ [], _ => rfl
+  | .adt (_ + 1) _ (f :: g :: vs), h => wiress_of_empty _ h
+  | .adt 0 _ [], h | .adt 0 _ [[]], h | .adt 0 _ [_ :: _], h | .adt 0 _ [_ :: _, _], h
+  | .adt 0 _ [[], _ :: _], h | .adt 0 _ ([] :: [] :: _ :: _), h | .adt 0 _ ([] :: (_ :: _) :: _ :: _), h
+  | .adt 0 _ ((_ :: _) :: _ :: _ :: _), h => nomatch h
+  | .list _, h | .bag _, h | .table .., h | .fn .., h | .param _, h | .dsl .., h => by simp [Ty.orderable] at h
+theorem wires_of_orderables : (ts : List Ty) → Ty.orderables ts = true → Ty.wires ts = true
+  | [], _ => rfl
+  | t :: ts, h => by
+    simp only [Ty.orderables, Bool.and_eq_true] at h
+    simp [Ty.wires, wire_of_orderable t h.1, wires_of_orderables ts h.2]
+end
+
 theorem wireTys_wire {T : List TypeDecl} {s : SpecV} {handles : List HandleSite} {captures : List (SiteId × List Ty)}
     {sent : ServiceV → List HandleSite} (h : SpecV.illegal T s handles captures sent = []) :
     ∀ v ∈ s.services, ∀ t ∈ v.wireTys, t.wire = true := by
@@ -223,7 +252,7 @@ theorem wireTys_wire {T : List TypeDecl} {s : SpecV} {handles : List HandleSite}
     have hwire := List.filterMap_eq_nil_iff.1 (nilR (nilL (nilL (nilL (nilL (nilL (nilL (nilL (nilL hs)))))))))
     exact none_of_ite (hwire (what, t) hp)
   simp only [ServiceV.wireTys, List.mem_cons, List.mem_append, List.mem_flatMap, List.mem_map] at ht
-  rcases ht with (((rfl | rfl | ⟨c, hc, ht⟩) | ⟨q, hq, ht⟩) | ⟨sub, hsub, rfl⟩) | ⟨⟨x, d⟩, hd, ht⟩
+  rcases ht with ((((rfl | rfl | ⟨c, hc, ht⟩) | ⟨q, hq, ht⟩) | ⟨sub, hsub, rfl⟩) | ⟨⟨x, d⟩, hd, ht⟩) | ⟨m, hm, rfl⟩
   · exact own v hv "caller" _ (by simp)
   · exact own v hv "event" _ (by simp)
   · rcases ht with rfl | rfl | ht
@@ -268,6 +297,10 @@ theorem wireTys_wire {T : List TypeDecl} {s : SpecV} {handles : List HandleSite}
       simp only [List.mem_cons, List.not_mem_nil, or_false] at ht
       exact hdecl t (by simp [DeclaredV.wireTypes, DeclaredV.types, ht])
     | _ => simp at ht
+  · -- An instance key, which a clock line names, has a canonical order, so it holds no function.
+    have hs := nilL (List.flatMap_eq_nil_iff.1 (nilR (nilL (nilL (nilL (nilL htop))))) v hv)
+    have hk := none_of_ite (List.filterMap_eq_nil_iff.1 (nilR (nilL (nilL (nilL (nilL hs))))) m hm)
+    exact wire_of_orderable _ (by simp only [Bool.and_eq_true] at hk; exact hk.1)
 
 /-- A check with no finding establishes `Checked` of every service, at the sites of the program the spec came from:
 each fact's failure would be a finding. -/
@@ -286,7 +319,7 @@ theorem check_ok {T : List TypeDecl} {P : List AnySite} {E : List AnyEffectSite}
   have hnames := nilR (nilL (nilL (nilL (nilL (nilL (nilL (nilL (nilL (nilL (nilL hs))))))))))
   have hinits := List.filterMap_eq_nil_iff.1 (nilL (nilL (nilL (nilL (nilL (nilL (nilL (nilL (nilL (nilL (nilL hs)))))))))))
   refine ⟨hP, hreach v hv, fun m hm => ?_, fun q hq => ?_, ⟨?_, fun m hm => ?_⟩,
-    fun x hx => ?_, htys v hv, hok v hv, ?_, ?_, fun m hm => ?_⟩
+    fun x hx => ?_, htys v hv, hok v hv, ?_, ?_, ?_, fun m hm => ?_⟩
   · simpa using none_of_ite (hkeys m hm)
   · exact isFn_of_wire _ (none_of_ite (hwire (q.name ++ " output", q.output)
       (List.mem_append_left _ (List.mem_append_right _ (List.mem_flatMap.2 ⟨q, hq, by simp⟩)))))
@@ -300,11 +333,12 @@ theorem check_ok {T : List TypeDecl} {P : List AnySite} {E : List AnyEffectSite}
       cases hb : v.lists x
       · simp [hb] at hu
       · rfl
-  · exact nodup_of_duplicates (nilL (List.map_eq_nil_iff.1 (nilL hnames)))
-  · have h2 := nilR hnames
+  · exact nodup_of_duplicates (nilL (List.map_eq_nil_iff.1 (nilL (nilL hnames))))
+  · have h2 := nilR (nilL hnames)
     split at h2
     · assumption
     · cases h2
+  · exact nodup_of_duplicates (List.map_eq_nil_iff.1 (nilR hnames))
   · have h := hinits m hm
     cases he : (m.instances.fn (v.init, ())).isEmpty
     · simp [he] at h

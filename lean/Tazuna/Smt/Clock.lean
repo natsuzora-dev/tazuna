@@ -1,20 +1,16 @@
 import Tazuna.Smt.Fire
 import Tazuna.Smt.Finish
 
-/-! A clock line's step. Time moves to the line's time, then rounds fire, at most `cascade + 1`:
-each round reads every slot's timer off its state and the records (`timersAll`), finds the earliest deadline among
-the due ones of every machine (`minDueT`, a fold over all slots, so the order of slots does not matter), then the
-machines in order fire their first instance at that deadline, each unless an earlier machine fired (`encodeFires`, the
-done flag threading `Step.fireMachines`). A round with no due
-timer, and every round after it, changes nothing. When every round fires the step exceeds the cascade bound. A round
-fires one instance, so it starts at most one effect, which takes the round's next id (`roundStarts`); the requests are
-written into the pending table in round order.
+/-! A clock line's step. Time moves to the line's time, then the one timer the line names fires: every slot's timer is
+read off its state and the records (`timersAll`), and each machine's part (`encodeFire`) fires the slot whose key the
+line names where the line names that machine and the timer is due. Keys are distinct, so at most one slot fires and
+it starts at most one effect, which takes the step's next id (`roundStarts`). A line that names a timer no slot holds
+due is Invalid (`foundT`).
 
-The condition is exact: it fails only where a function the step really applies outgrows a slot
-count. Every round asks for each machine's `timer` and `effect` sources, for `timer` at every instance, and for
-`effect` where an instance fires; the step's end asks what `finishFits` says. A round past the first that fired
-nothing asks `timer` of the same instances at the same records as that round, so it asks nothing new; everything after
-a step that exceeds the cascade bound asks nothing. -/
+The condition is exact: it fails only where a function the step really applies outgrows a slot count. It asks for each
+machine's `timer` and `effect` sources, for `timer` at every instance, for `effect` where an instance fires, and the
+step's end asks what `finishFits` says. The same timer terms serve the timely-clock term of a response (`dueAll`,
+`minDueT`): a clock line passes no timer that waits. -/
 
 namespace Tazuna.Smt
 
@@ -51,22 +47,6 @@ def DueRel (M : Model) (t : Term × Term) (o : Option Int) : Prop :=
 theorem foldl_min_assoc (a : Int) : (l : List Int) → (c : Int) → l.foldl min (min a c) = min a (l.foldl min c)
   | [], _ => rfl
   | x :: l, c => by simp only [List.foldl_cons]; rw [Int.min_assoc, foldl_min_assoc a l]
-
-theorem minDue_int : {ts : List (Term × Term)} → {os : List (Option Int)} → Forall2 (DueRel M) ts os →
-    ∃ dv, (minDueT ts).2.denote M = .int dv
-  | [], [], _ => ⟨0, rfl⟩
-  | (u, x) :: ts, o :: os, ⟨⟨hu, hx⟩, hs⟩ => by
-    obtain ⟨dv, hdv⟩ := minDue_int hs
-    have hite : ∀ c a b : Term, (Term.ite c a b).denote M = if (c.denote M).toBool then a.denote M else b.denote M :=
-      fun _ _ _ => rfl
-    simp only [minDueT]
-    rw [hite]
-    cases o with
-    | none => simp only [Term.denote, hu, Val.toBool, Option.isSome_none, Bool.false_and]; exact ⟨dv, by simpa using hdv⟩
-    | some a =>
-      split
-      · exact ⟨a, hx a rfl⟩
-      · exact ⟨dv, by simpa using hdv⟩
 
 theorem minDue_den : {ts : List (Term × Term)} → {os : List (Option Int)} → Forall2 (DueRel M) ts os →
     (minDueT ts).1.denote M = .bool (os.filterMap id).min?.isSome ∧
@@ -201,17 +181,6 @@ def timersAll : (ms : List (MachineV r e)) → PerMachine (fun _ => Term) ms →
     let (rest, cs) ← timersAll ms xs records
     pure (.cons tms rest, andT c0 (andT c cs))
 
-/-- Every machine's part of a firing round, machines in order: each fires unless `done`, and passes on whether some
-machine so far has an instance with the deadline. -/
-def encodeFires : (ms : List (MachineV r e)) → PerMachine (fun _ => Term) ms → PerMachine (fun _ => List Term) ms →
-    (done d records now : Term) → Except Refusal (PerMachine (fun _ => FireOut) ms × Term)
-  | [], .nil, .nil, _, _, _, _ => pure (.nil, tt)
-  | m :: ms, .cons x xs, .cons tms tmss, done, d, records, now => do
-    let (fx, c1) ← m.effect.code L
-    let (o, c) ← encodeFire L T m fx tms x done d records now
-    let (os, cs) ← encodeFires ms xs tmss (.share (.or done o.hit)) d records now
-    pure (.cons o os, andT c1 (andT c cs))
-
 /-- The due slots of every machine's table, machines in order. -/
 def dueAll : (ms : List (MachineV r e)) → PerMachine (fun _ => Term) ms → PerMachine (fun _ => List Term) ms → Term →
     Except Refusal (List (Term × Term))
@@ -223,42 +192,7 @@ def dueAll : (ms : List (MachineV r e)) → PerMachine (fun _ => Term) ms → Pe
     let rest ← dueAll ms xs tmss now
     pure (dueSlots dopt dtm ((instSlotsOf dd dt n x).zip tms) now ++ rest)
 
-/-- What a firing round encodes: every machine's part, and whether the round fires (it is active and some timer is
-due). -/
-structure RoundOut (ms : List (MachineV r e)) where
-  fires : PerMachine (fun _ => FireOut) ms
-  go : Term
-
-/-- One firing round, where `active`: at the earliest due deadline, every machine's part in order. A round that is
-not active, or has no due timer, fires nothing. -/
-def encodeRound (ms : List (MachineV r e)) (xs : PerMachine (fun _ => Term) ms) (active records now : Term) :
-    Except Refusal (RoundOut ms × Term) := do
-  let (tms, ct) ← timersAll L ms xs records
-  let dues ← dueAll L ms xs tms now
-  let go := Term.share (.and active (minDueT dues).1)
-  let (os, c) ← encodeFires L T ms xs tms (.not go) (Term.share (minDueT dues).2) records now
-  pure (⟨os, go⟩, andT ct c)
-
 end
-
-/-- A round where `active`: no due timer fires nothing, else `Step.fireMachines` at the earliest due deadline. -/
-def _root_.Tazuna.Ir.Step.roundOf {r e : Ty} (recs : r.den0) (now : Int) (active : Bool) {ms : List (MachineV r e)}
-    (sms : Step.Machines ms) : Step.Machines ms × List (Sender × EffectV e) :=
-  if active then
-    match (Step.dues recs sms.toSigma now).min? with
-    | none => (sms, [])
-    | some d => let x := Step.fireMachines recs now d false sms; (x.1, x.2.1)
-  else (sms, [])
-
-theorem roundOf_effs {r e : Ty} (recs : r.den0) (now : Int) (active : Bool) {ms : List (MachineV r e)}
-    (sms : Step.Machines ms) :
-    (Step.roundOf recs now active sms).2.length ≤ 1 := by
-  unfold Step.roundOf
-  split
-  · split
-    · simp
-    · exact Step.fireMachines_effs recs now _ false sms
-  · simp
 
 section
 variable {L : Layout} {T : List TypeDecl} {M : Model} {v : ServiceV}
@@ -341,47 +275,7 @@ theorem dueAll_rel (recs : v.records.den0) {now : Term} {tnow : Int} (hnow : now
 end
 
 section
-variable {P : List AnySite} {E : List AnyEffectSite} {r e : Ty}
-
-theorem roundOf_reach (recs : r.den0) (now : Int) (ab : Bool) {ms : List (MachineV r e)} (sms : Step.Machines ms)
-    (h : ∀ m ∈ ms, m.Reach P E) : Step.EffsReach P (Step.roundOf recs now ab sms).2 := by
-  unfold Step.roundOf
-  split
-  · split
-    · exact fun _ h => nomatch h
-    · rename_i d _
-      intro x hx
-      obtain ⟨sm, hsm, k, st, hx⟩ := Step.mem_fireMachines_effs recs now d false sms x hx
-      exact Step.enter_reach sm.1 (h _ (PerMachine.fst_mem hsm)) _ _ _ _ x hx
-  · exact fun _ h => nomatch h
-
-theorem roundOf_from {v : ServiceV} (recs : v.records.den0) (now : Int) (ab : Bool) (sms : Step.Machines v.machines)
-    (h : ∀ m ∈ v.machines, m.Reach P E) : Step.EffsFrom v (Step.roundOf recs now ab sms).2 := by
-  unfold Step.roundOf
-  split
-  · split
-    · exact fun _ h => nomatch h
-    · rename_i d _
-      intro x hx
-      obtain ⟨sm, hsm, k, st, hx⟩ := Step.mem_fireMachines_effs recs now d false sms x hx
-      exact Step.enter_from (PerMachine.fst_mem hsm) (h _ (PerMachine.fst_mem hsm)) _ _ _ _ x hx
-  · exact fun _ h => nomatch h
-
-end
-
-section
 variable (L : Layout) (T : List TypeDecl) {r e : Ty}
-
-/-- What the firing rounds encode: the final instance tables, the pending slots of the requests the rounds start (each
-round's wire ids after the earlier rounds'), the next wire id after them, whether every round fired, and the own
-slots of the own commands and queries the rounds queue with the queue place after them. -/
-structure RoundsOut (ms : List (MachineV r e)) where
-  tables : PerMachine (fun _ => Term) ms
-  news : List PendingSlot
-  nextId : Term
-  over : Term
-  owns : List OwnSlot
-  queued : Term
 
 /-- The pending slots of the requests a round's start slots start, machine by machine, with how many, and the own
 slots of the own commands and queries they queue, with how many. A round fires at most one instance, so every request
@@ -401,24 +295,7 @@ def roundStarts (shs : List (PendingShape e)) (ds : List (String × DeclaredV)) 
     pure (entrySlots senv.dE senv.dP dk dflt js (rq.map (onceStart senv.dopt nid)) ++ rest, .add (startCount senv.dopt rq) k,
       ownItems (oq.map (onceStart senv.dopt q)) ++ orest, .add (startCount senv.dopt oq) ko)
 
-/-- `k` firing rounds from the tables `xs`, the first where `active`, each next one where the one before fired. -/
-def encodeRounds (shs : List (PendingShape e)) (ds : List (String × DeclaredV)) (senv : StepEnv L shs)
-    (ms : List (MachineV r e)) (records now : Term) : Nat → PerMachine (fun _ => Term) ms → (active nid q : Term) →
-    Except Refusal (RoundsOut ms × Term)
-  | 0, xs, active, nid, q => pure (⟨xs, [], nid, active, [], q⟩, tt)
-  | k + 1, xs, active, nid, q => do
-    let (ro, c) ← encodeRound L T ms xs active records now
-    let (news, n, owns, no) ← roundStarts L shs ds senv ms (ro.fires.map (·.starts)) nid q
-    let (rest, c') ← encodeRounds shs ds senv ms records now k (ro.fires.map (·.table)) ro.go
-      (.share (.add nid n)) (.share (.add q no))
-    pure (⟨rest.tables, news ++ rest.news, rest.nextId, rest.over, owns ++ rest.owns, rest.queued⟩, andT c c')
-
 end
-
-/-- `Step.fire` where `active`; otherwise nothing fires. -/
-def _root_.Tazuna.Ir.Step.fireFrom {v : ServiceV} (s : State v) (active : Bool) (k : Nat) :
-    Option (State v × List (Sender × EffectV v.event)) :=
-  if active then Step.fire s k else some (s, [])
 
 section
 variable {L : Layout} {T : List TypeDecl} {M : Model} {v : ServiceV}
@@ -543,43 +420,78 @@ end
 section
 variable (L : Layout) (T : List TypeDecl) {r e : Ty}
 
-/-- What a clock line's step encodes: whether time moves forward, whether every round fired (the cascade bound is
-exceeded), the firing rounds, and the step's end. -/
+/-- Every machine's key term the clock line names: the machine at `j` the key term `k`, every other none. -/
+def selTerms : {ms : List (MachineV r e)} → Option (Fin ms.length × Term) → PerMachine (fun _ => Option Term) ms
+  | [], _ => .nil
+  | _ :: _, none => .cons none (selTerms none)
+  | _ :: _, some (⟨0, _⟩, k) => .cons (some k) (selTerms none)
+  | _ :: _, some (⟨j + 1, h⟩, k) => .cons none (selTerms (some (⟨j, Nat.lt_of_succ_lt_succ h⟩, k)))
+
+/-- The key code of the key term a clock line names of a machine, if any. -/
+def keyCode (m : MachineV r e) : Option Term → Except Refusal (Option (Code m.key))
+  | none => pure none
+  | some k => some <$> Code.ofDataE m.key k
+
+/-- Every machine's part of a clock line's firing, machines in order, with the key term the line names of it. -/
+def encodeFires : (ms : List (MachineV r e)) → PerMachine (fun _ => Term) ms → PerMachine (fun _ => List Term) ms →
+    PerMachine (fun _ => Option Term) ms → (records now : Term) →
+    Except Refusal (PerMachine (fun _ => FireOut) ms × Term)
+  | [], .nil, .nil, .nil, _, _ => pure (.nil, tt)
+  | m :: ms, .cons x xs, .cons tms tmss, .cons k? sels, records, now => do
+    let (fx, c1) ← m.effect.code L
+    let kc? ← keyCode m k?
+    let (o, c) ← encodeFire L m fx tms x kc? records now
+    let (os, cs) ← encodeFires ms xs tmss sels records now
+    pure (.cons o os, andT c1 (andT c cs))
+
+/-- Whether the timer a clock line names is found: every machine it names fires an instance. -/
+def foundT : (ms : List (MachineV r e)) → PerMachine (fun _ => FireOut) ms → PerMachine (fun _ => Option Term) ms → Term
+  | [], .nil, .nil => tt
+  | _ :: ms, .cons _ os, .cons none sels => foundT ms os sels
+  | _ :: ms, .cons o os, .cons (some _) sels => .and o.hit (foundT ms os sels)
+
+/-- What a clock line's step encodes: whether time moves forward, whether the timer it names is found, and the step's
+end. -/
 structure ClockOut (v : ServiceV) where
   forward : Term
-  over : Term
-  rounds : RoundsOut v.machines
+  found : Term
   finish : FinishOut v
 
-/-- A clock line's step from the state terms: `cascade + 1` firing rounds at the line's time `time`, then the step's end
-from the requests and own effects the rounds start. Each part's condition is asked only where the step reaches it;
+/-- A clock line's step from the state terms: the timer `tm` names, if any, fires at the line's time `time`, then the
+step's end from the requests and own effects it starts. Each part's condition is asked only where the step reaches it;
 the second term is the codes' condition. -/
-def encodeClock (P : List AnySite) (live : Option (List SiteId)) (v : ServiceV) (shs : List (PendingShape v.event)) (senv : StepEnv L shs)
-    (apply : Code (Ty.fn [Ty.applyCtx v.records, v.event] v.records)) (invariants : Code (Ty.fn [v.records] Ty.rules))
-    (S : SymState v) (time : Term) : Except Refusal (Encoded (ClockOut v)) := do
-  let (ro, cr) ← encodeRounds L T shs v.declared senv v.machines S.records time (v.cascadeNat + 1) S.machines tt
-    S.nextId (.int 0)
-  let ⟨fo, cf, cfx⟩ ← encodeFinish L T P live v shs senv apply invariants time S.fresh S.pending
-    ⟨S.records, ro.tables, ro.nextId, ro.news, ro.owns, ro.queued, []⟩
+def encodeClock (P : List AnySite) (live : Option (List SiteId)) (v : ServiceV) (shs : List (PendingShape v.event))
+    (senv : StepEnv L shs) (apply : Code (Ty.fn [Ty.applyCtx v.records, v.event] v.records))
+    (invariants : Code (Ty.fn [v.records] Ty.rules)) (S : SymState v) (time : Term)
+    (tm : Option (Fin v.machines.length × Term)) : Except Refusal (Encoded (ClockOut v)) := do
+  let sels := selTerms tm
+  let (tmss, ct) ← timersAll L v.machines S.machines S.records
+  let (os, cf) ← encodeFires L v.machines S.machines tmss sels S.records time
+  let (news, n, owns, no) ← roundStarts L shs v.declared senv v.machines (os.map (·.starts)) S.nextId (.int 0)
+  let found := foundT v.machines os sels
+  let ⟨fo, cfin, cfx⟩ ← encodeFinish L T P live v shs senv apply invariants time S.fresh S.pending
+    ⟨S.records, os.map (·.table), .share (.add S.nextId n), news, owns, .share (.add (.int 0) no), []⟩
   let forward := Term.le S.now time
-  pure ⟨⟨forward, ro.over, ro, fo⟩, .ite forward (andT cr (.ite ro.over tt cf)) tt, cfx⟩
+  pure ⟨⟨forward, found, fo⟩, .ite forward (andT ct (andT cf (.ite found cfin tt))) tt, cfx⟩
 
 end
 
 section
 variable {L : Layout} {T : List TypeDecl} {M : Model} {v : ServiceV}
 
-/-- What the firing rounds leave, in the form the step's end continues: the requests among the effects written at the
-next ids and the own commands and queries queued, from the state at the line's time. -/
-theorem rounds_done {shs : List (PendingShape v.event)} (s : State v) (time : Int)
+/-- What a clock line's firing leaves, in the form the step's end continues: the requests among the effects written
+at the next ids and the own commands and queries queued, from the state at the line's time. -/
+theorem fired_done {shs : List (PendingShape v.event)} (s : State v) (time : Int)
     {s' : State v} {effs : List (Sender × EffectV v.event)} (hs' : s' = { s with now := time, machines := s'.machines })
-    {o : RoundsOut v.machines} {records fresh : Term} (hrec : RelV L v.records (Ty.up _ v.records_data s.records) (records.denote M))
-    (hfresh : fresh.denote M = .int (Int.ofNat s.fresh)) (hms : MachinesRel M L T v.machines o.tables s'.machines)
-    (hn : o.nextId.denote M = .int ((s.nextId + (Step.reqsOf effs).length : Nat) : Int))
-    (hnews : NewsRel M L shs v.declared o.news (Step.reqsOf effs) s.nextId)
-    (hq : o.queued.denote M = .int ((0 + (Step.queuedOf effs).length : Nat) : Int))
-    (hown : OwnRel M L o.owns (Step.queuedOf effs) 0) :
-    AccRel M L T shs { state := { s with now := time } } ⟨records, o.tables, o.nextId, o.news, o.owns, o.queued, []⟩
+    {tables : PerMachine (fun _ => Term) v.machines} {nextId queued : Term} {news : List PendingSlot}
+    {owns : List OwnSlot} {records fresh : Term}
+    (hrec : RelV L v.records (Ty.up _ v.records_data s.records) (records.denote M))
+    (hfresh : fresh.denote M = .int (Int.ofNat s.fresh)) (hms : MachinesRel M L T v.machines tables s'.machines)
+    (hn : nextId.denote M = .int ((s.nextId + (Step.reqsOf effs).length : Nat) : Int))
+    (hnews : NewsRel M L shs v.declared news (Step.reqsOf effs) s.nextId)
+    (hq : queued.denote M = .int ((0 + (Step.queuedOf effs).length : Nat) : Int))
+    (hown : OwnRel M L owns (Step.queuedOf effs) 0) :
+    AccRel M L T shs { state := { s with now := time } } ⟨records, tables, nextId, news, owns, queued, []⟩
       fresh 0
       (Step.start { state := s' } effs) := by
   refine ⟨s.records, s'.machines, s.fresh, [], Step.reqsOf effs, Step.queuedOf effs, fun ps hps => ?_, hrec, hms,
@@ -593,444 +505,330 @@ theorem rounds_done {shs : List (PendingShape v.event)} (s : State v) (time : In
 end
 
 section
-variable (S : Ty → Nat) (T : List TypeDecl) {r e : Ty}
+variable (S : Ty → Nat) {r e : Ty}
 
-/-- Whether a firing round's `effect`s fit, machines in order: each machine's source, and applied at the state the
-firing instance enters (none where an earlier machine fired). -/
-def firesFit (recs : r.den0) (now d : Int) : Bool → {ms : List (MachineV r e)} → Step.Machines ms → Prop
-  | _, _, .nil => True
-  | b, m :: _, .cons insts rest => (m.effect.fits S).1 ∧
-      (∀ i ∈ insts, (!b && Step.firesIn T m recs d insts i) = true → ∀ dl tg, Step.timerOf recs i = some (dl, tg) →
+/-- Whether a clock line's `effect`s fit, machines in order: each machine's source, and applied at the state the
+firing instance enters. -/
+def firesFit (recs : r.den0) (now : Int) : {ms : List (MachineV r e)} → Step.Sel ms → Step.Machines ms → Prop
+  | _, .nil, .nil => True
+  | m :: _, .cons k? ks, .cons insts rest => (m.effect.fits S).1 ∧
+      (∀ i ∈ insts, Step.firesOpt m recs now k? i = true → ∀ dl tg, Step.timerOf recs i = some (dl, tg) →
         m.effect.appFits S (.inl (i.key, tg, recs, now, ()), ())) ∧
-      firesFit recs now d (b || insts.any (Step.hitsAt recs d)) rest
+      firesFit recs now ks rest
 
-/-- Whether a round's functions fit: every `timer` at every instance, and the `effect`s at the earliest due deadline
-where it is active and a timer is due, else only their sources. -/
-def roundFit (recs : r.den0) (now : Int) (ab : Bool) {ms : List (MachineV r e)} (sms : Step.Machines ms) : Prop :=
-  timersFit S recs sms ∧
-  match (if ab then (Step.dues recs sms.toSigma now).min? else none) with
-  | some d => firesFit S T recs now d false sms
-  | none => firesFit S T recs now 0 true sms
-
-/-- Whether `k` rounds' functions fit, each round on the machines the one before left. -/
-def roundsFit {v : ServiceV} (s : State v) : Bool → Nat → Prop
-  | _, 0 => True
-  | ab, k + 1 => roundFit S T s.records s.now ab s.machines ∧
-      roundsFit { s with machines := (Step.roundOf s.records s.now ab s.machines).1 }
-        (ab && (Step.dues s.records s.machines.toSigma s.now).min?.isSome) k
-
-theorem firesFit_true (recs : r.den0) (now d d' : Int) : {ms : List (MachineV r e)} → (sms : Step.Machines ms) →
-    (firesFit S T recs now d true sms ↔ firesFit S T recs now d' true sms)
-  | _, .nil => Iff.rfl
-  | _, .cons insts rest => by
-    simp only [firesFit, Bool.not_true, Bool.false_and, Bool.false_eq_true, false_implies, implies_true, Bool.true_or,
-      true_and]
-    rw [firesFit_true recs now d d' rest]
+/-- Whether a clock line's functions fit: every `timer` at every instance, and the `effect` where the line's timer
+fires. -/
+def clockFit {v : ServiceV} (s : State v) (t : Option (TimerRef v)) : Prop :=
+  timersFit S s.records s.machines ∧ firesFit S s.records s.now (Step.TimerRef.sel t) s.machines
 
 end
 
 section
 variable {L : Layout} {T : List TypeDecl} {M : Model} {v : ServiceV}
 
-/-- Every machine's part of a firing round: the condition holds exactly when its functions fit (`firesFit`), and
-wherever it holds the new tables denote the machines after `Step.fireMachines` and the start slots hold its effects,
-machine by machine. -/
+/-- Each machine's key term denotes the key the line names of it, and none where it names none. -/
+def SelRel (M : Model) (L : Layout) {r e : Ty} : (ms : List (MachineV r e)) → PerMachine (fun _ => Option Term) ms →
+    Step.Sel ms → Prop
+  | [], .nil, .nil => True
+  | _ :: ms, .cons none sels, .cons none ks => SelRel M L ms sels ks
+  | m :: ms, .cons (some kt) sels, .cons (some k) ks =>
+    RelV L m.key (Ty.up _ m.key_data k) (kt.denote M) ∧ SelRel M L ms sels ks
+  | _ :: _, .cons _ _, .cons _ _ => False
+
+theorem selRel_none {r e : Ty} : (ms : List (MachineV r e)) →
+    SelRel M L ms (selTerms (ms := ms) none) (Step.Sel.none ms)
+  | [] => trivial
+  | _ :: ms => selRel_none ms
+
+theorem selRel_at {r e : Ty} : (ms : List (MachineV r e)) → (j0 : Fin ms.length) → (k : (ms.get j0).key.den0) →
+    (kt : Term) → RelV L (ms.get j0).key (Ty.up _ (ms.get j0).key_data k) (kt.denote M) →
+    SelRel M L ms (selTerms (some (j0, kt))) (Step.Sel.at j0 k)
+  | [], j0, _, _, _ => j0.elim0
+  | _ :: ms, ⟨0, _⟩, _, _, hrel => ⟨hrel, selRel_none ms⟩
+  | _ :: ms, ⟨j0 + 1, hj⟩, k, kt, hrel => selRel_at ms ⟨j0, Nat.lt_of_succ_lt_succ hj⟩ k kt hrel
+
+/-- The timer term of a clock line relates to the timer it names. -/
+theorem selRel_of_den {tm : Option (Fin v.machines.length × Term)} {t : Option (TimerRef v)}
+    (h : TimerDen M L v tm t) : SelRel M L v.machines (selTerms tm) (Step.TimerRef.sel t) := by
+  match tm, t, h with
+  | none, none, _ => exact selRel_none v.machines
+  | some (j, kt), some t, ⟨hj, hrel⟩ =>
+    subst hj
+    exact selRel_at v.machines _ t.key kt hrel
+
+/-- Every machine's part of a clock line's firing: the condition holds exactly when its functions fit (`firesFit`), and
+wherever it holds the found term says whether `Step.fireSel` finds the timer, and where it does the new tables
+denote the machines after it and the start slots hold its effects, machine by machine. -/
 theorem fires_encode (recs : v.records.den0) (tnow : Int) {records now : Term}
-    (hrec : RelV L v.records (Ty.up _ v.records_data recs) (records.denote M)) (hnow : now.denote M = .int tnow)
-    {d : Term} {dv : Int} (hd : d.denote M = .int dv) :
+    (hrec : RelV L v.records (Ty.up _ v.records_data recs) (records.denote M)) (hnow : now.denote M = .int tnow) :
     (ms : List (MachineV v.records v.event)) → (xs : PerMachine (fun _ => Term) ms) → (sms : Step.Machines ms) →
     MachinesRel M L T ms xs sms → (∀ m ∈ ms, m.key.ordered T = true) →
     {tmss : PerMachine (fun _ => List Term) ms} → TimersRel M L recs ms xs tmss →
-    {done : Term} → {b : Bool} → done.denote M = .bool b →
-    {os : PerMachine (fun _ => FireOut) ms} → {c : Term} → encodeFires L T ms xs tmss done d records now = .ok (os, c) →
-    (Holds M c ↔ firesFit L.count T recs tnow dv b sms) ∧
-    (Holds M c → MachinesRel M L T ms (os.map (·.table)) (Step.fireMachines recs tnow dv b sms).1 ∧
-      ∃ effss, StartsRel M L T ms (os.map (·.starts)) effss ∧
-        effss.toList.flatten = (Step.fireMachines recs tnow dv b sms).2.1)
-  | [], .nil, .nil, _, _, .nil, _, done, b, hdone, os, c, henc => by
+    {sels : PerMachine (fun _ => Option Term) ms} → {sel : Step.Sel ms} → SelRel M L ms sels sel →
+    {os : PerMachine (fun _ => FireOut) ms} → {c : Term} → encodeFires L ms xs tmss sels records now = .ok (os, c) →
+    (Holds M c ↔ firesFit L.count recs tnow sel sms) ∧
+    (Holds M c → ∃ fb, (foundT ms os sels).denote M = .bool fb ∧
+      match Step.fireSel recs tnow sel sms with
+      | none => fb = false
+      | some (sms', effs) => fb = true ∧ MachinesRel M L T ms (os.map (·.table)) sms' ∧
+          ∃ effss, StartsRel M L T ms (os.map (·.starts)) effss ∧ effss.toList.flatten = effs)
+  | [], .nil, .nil, _, _, .nil, _, .nil, .nil, _, os, c, henc => by
     simp only [encodeFires, pure, Except.pure, Except.ok.injEq, Prod.mk.injEq] at henc
     obtain ⟨rfl, rfl⟩ := henc
-    exact ⟨by simp [firesFit, holds_tt], fun _ => ⟨trivial, .nil, trivial, by simp [Step.fireMachines]⟩⟩
+    exact ⟨by simp [firesFit, holds_tt], fun _ => ⟨true, rfl, rfl, trivial, .nil, trivial, rfl⟩⟩
   | m :: ms, .cons x xs, .cons insts sms, ⟨⟨tbl, htbl, hsm⟩, hrest⟩, hord, .cons tms tmss, ⟨ht, htr⟩,
-      done, b, hdone, os, c, henc => by
+      .cons kt? sels, .cons k? ks, hsel, os, c, henc => by
     obtain ⟨⟨fx, c1⟩, h2, henc⟩ := bind_ok.1 henc
+    obtain ⟨kc?, h2b, henc⟩ := bind_ok.1 henc
     obtain ⟨⟨o, c2⟩, h3, henc⟩ := bind_ok.1 henc
     obtain ⟨⟨os', c3⟩, h4, henc⟩ := bind_ok.1 henc
     cases pure_ok.1 henc
     subst hsm
     have hrec' : RelV L v.records (Ty.up _ m.records_data recs) (records.denote M) := hrec
     have hord' : ∀ m' ∈ ms, m'.key.ordered T = true := fun m' hm => hord m' (by simp [hm])
+    have ho := hord m (by simp)
+    have hparts : KcRel M L m kc? k? ∧ SelRel M L ms sels ks := by
+      match kt?, k?, hsel with
+      | none, none, hs => cases pure_ok.1 h2b; exact ⟨trivial, hs⟩
+      | some kt, some k, ⟨hr, hs⟩ =>
+        cases hx : Code.ofDataE m.key kt with
+        | error => simp [keyCode, hx, Functor.map, Except.map] at h2b
+        | ok kc =>
+          simp only [keyCode, hx, Functor.map, Except.map, Except.ok.injEq] at h2b
+          subst h2b
+          exact ⟨(rel_ofTerm (need_ok.1 hx) _).2 hr, hs⟩
+    have hsr := hparts.2
+    have hkc := hparts.1
+    have IH := fires_encode recs tnow hrec hnow ms xs sms hrest hord' htr hsr h4
     refine ⟨?_, fun hc => ?_⟩
     · have e1 := (m.effect.code_exact (M := M) h2).1
       simp only [firesFit]
-      rw [holds_andT, holds_andT, e1]
+      rw [holds_andT, holds_andT, e1, IH.1]
       constructor
       · rintro ⟨p1, p2, p3⟩
-        have F := fire_encode (T := T) m h2 (e1.2 p1) recs tnow hrec' hnow tbl htbl ht hdone hd h3
-        obtain ⟨-, hhit, -⟩ := F.2 p2
-        have hdone' : (Term.share (.or done o.hit)).denote M =
-            .bool (b || (instancesOf T m tbl).any (Step.hitsAt recs dv)) := by
-          rw [Term.denote_share]; show Val.bool _ = _; rw [hdone, hhit]; rfl
-        exact ⟨p1, F.1.1 p2, (fires_encode recs tnow hrec hnow hd ms xs sms hrest hord' htr hdone' h4).1.1 p3⟩
+        exact ⟨p1, (fire_encode (T := T) m ho h2 (e1.2 p1) recs tnow hrec' hnow tbl htbl ht hkc h3).1.1 p2, p3⟩
       · rintro ⟨p1, p2, p3⟩
-        have F := fire_encode (T := T) m h2 (e1.2 p1) recs tnow hrec' hnow tbl htbl ht hdone hd h3
-        have hc2 := F.1.2 p2
-        obtain ⟨-, hhit, -⟩ := F.2 hc2
-        have hdone' : (Term.share (.or done o.hit)).denote M =
-            .bool (b || (instancesOf T m tbl).any (Step.hitsAt recs dv)) := by
-          rw [Term.denote_share]; show Val.bool _ = _; rw [hdone, hhit]; rfl
-        exact ⟨p1, hc2, (fires_encode recs tnow hrec hnow hd ms xs sms hrest hord' htr hdone' h4).1.2 p3⟩
+        exact ⟨p1, (fire_encode (T := T) m ho h2 (e1.2 p1) recs tnow hrec' hnow tbl htbl ht hkc h3).1.2 p2, p3⟩
     · obtain ⟨hc1, hc23⟩ := (holds_andT _ _).1 hc
       obtain ⟨hc2, hc3⟩ := (holds_andT _ _).1 hc23
-      have ho := hord m (by simp)
       obtain ⟨⟨tbl', ht', hi'⟩, hhit, svX, E, hX, hhX, hEp⟩ :=
-        (fire_encode (T := T) m h2 hc1 recs tnow hrec' hnow tbl htbl ht hdone hd h3).2 hc2
-      have hdone' : (Term.share (.or done o.hit)).denote M =
-          .bool (b || (instancesOf T m tbl).any (Step.hitsAt recs dv)) := by
-        rw [Term.denote_share]; show Val.bool _ = _; rw [hdone, hhit]; rfl
-      obtain ⟨hrel, effss, hst, hfl⟩ := (fires_encode recs tnow hrec hnow hd ms xs sms hrest hord' htr hdone' h4).2 hc3
-      rw [fireMachines_cons (T := T) m ho recs tnow dv b (instancesOf_ok (T := T) m tbl) sms]
-      refine ⟨⟨⟨tbl', ht', ?_⟩, hrel⟩, .cons ((instancesOf T m tbl).flatMap fun a => (sentBy m Step.Instance.key
-        (fun i => firedOpt m recs tnow (!b && Step.firesIn T m recs dv (instancesOf T m tbl) i) i) a).toList) effss,
-        ⟨⟨_, Step.Instance.key, _, E, _, svX, hX, hhX, hEp,
-        instancesOk_lt (T := T) m ho (instancesOf_ok (T := T) m tbl), rfl⟩, hst⟩, ?_⟩
-      · rw [hi']
-      · rw [PerMachine.toList_cons, List.flatten_cons, hfl]
-
-/-- A firing round: the condition holds exactly when its functions fit (`roundFit`), and wherever it holds whether it
-fires, the new tables, and the effects of `Step.roundOf`, machine by machine. -/
-theorem round_encode (recs : v.records.den0) (tnow : Int) {records now : Term}
-    (hrec : RelV L v.records (Ty.up _ v.records_data recs) (records.denote M)) (hnow : now.denote M = .int tnow)
-    {ms : List (MachineV v.records v.event)} {xs : PerMachine (fun _ => Term) ms} {sms : Step.Machines ms}
-    (hms : MachinesRel M L T ms xs sms) (hord : ∀ m ∈ ms, m.key.ordered T = true)
-    {active : Term} {ab : Bool} (hact : active.denote M = .bool ab)
-    {ro : RoundOut ms} {c : Term} (henc : encodeRound L T ms xs active records now = .ok (ro, c)) :
-    (Holds M c ↔ roundFit L.count T recs tnow ab sms) ∧
-    (Holds M c → ro.go.denote M = .bool (ab && (Step.dues recs sms.toSigma tnow).min?.isSome) ∧
-      MachinesRel M L T ms (ro.fires.map (·.table)) (Step.roundOf recs tnow ab sms).1 ∧
-      ∃ effss, StartsRel M L T ms (ro.fires.map (·.starts)) effss ∧
-        effss.toList.flatten = (Step.roundOf recs tnow ab sms).2) := by
-  obtain ⟨⟨tmss, ct⟩, h0, henc⟩ := bind_ok.1 henc
-  obtain ⟨dues, h1, henc⟩ := bind_ok.1 henc
-  obtain ⟨⟨os, c'⟩, h2, henc⟩ := bind_ok.1 henc
-  cases pure_ok.1 henc
-  have ET := timersAll_encode (T := T) recs hrec ms xs sms hms h0
-  refine ⟨?_, fun hc => ?_⟩
-  · rw [holds_andT, ET.1]
-    unfold roundFit
-    refine and_congr_right fun htf => ?_
-    have htr := ET.2 (ET.1.2 htf)
-    obtain ⟨odues, hF, hP⟩ := dueAll_rel (T := T) recs hnow ms xs sms hms htr h1
-    obtain ⟨hhas, hmin⟩ := minDue_den hF
-    obtain ⟨dv, hdv⟩ := minDue_int hF
-    rw [min?_perm hP] at hhas hmin
-    have hgo : (Term.share (.and active (minDueT dues).1)).denote M =
-        .bool (ab && (Step.dues recs sms.toSigma tnow).min?.isSome) := by
-      rw [Term.denote_share]; show Val.bool _ = _; rw [hact, hhas]; rfl
-    have hngo : (Term.not (Term.share (.and active (minDueT dues).1))).denote M =
-        .bool !(ab && (Step.dues recs sms.toSigma tnow).min?.isSome) := by
-      show Val.bool _ = _; rw [hgo]; rfl
-    have hd : (Term.share (minDueT dues).2).denote M = .int dv := by rw [Term.denote_share, hdv]
-    rw [(fires_encode recs tnow hrec hnow hd ms xs sms hms hord htr hngo h2).1]
-    cases ab with
-    | false => simp only [Bool.false_and, Bool.not_false, Bool.false_eq_true, ite_false]; exact firesFit_true _ T recs tnow dv 0 sms
-    | true =>
-      simp only [Bool.true_and, ite_true]
-      cases hm : (Step.dues recs sms.toSigma tnow).min? with
-      | none => simp only [Option.isSome_none, Bool.not_false]; exact firesFit_true _ T recs tnow dv 0 sms
-      | some dmin =>
-        have hdm : dv = dmin := by have := hmin dmin hm; rw [hdv] at this; cases this; rfl
-        subst hdm
-        simp only [Option.isSome_some, Bool.not_true]
-  obtain ⟨hct, hc⟩ := (holds_andT _ _).1 hc
-  have htr := ET.2 hct
-  obtain ⟨odues, hF, hP⟩ := dueAll_rel (T := T) recs hnow ms xs sms hms htr h1
-  obtain ⟨hhas, hmin⟩ := minDue_den hF
-  obtain ⟨dv, hdv⟩ := minDue_int hF
-  rw [min?_perm hP] at hhas hmin
-  have hgo : (Term.share (.and active (minDueT dues).1)).denote M = .bool (ab && (Step.dues recs sms.toSigma tnow).min?.isSome) := by
-    rw [Term.denote_share]; show Val.bool _ = _; rw [hact, hhas]; rfl
-  have hngo : (Term.not (Term.share (.and active (minDueT dues).1))).denote M =
-      .bool !(ab && (Step.dues recs sms.toSigma tnow).min?.isSome) := by
-    show Val.bool _ = _; rw [hgo]; rfl
-  have hd : (Term.share (minDueT dues).2).denote M = .int dv := by rw [Term.denote_share, hdv]
-  · obtain ⟨hrel, effss, hst, hfl⟩ := (fires_encode recs tnow hrec hnow hd ms xs sms hms hord htr hngo h2).2 hc
-    refine ⟨hgo, ?_⟩
-    unfold Step.roundOf
-    cases ab with
-    | false =>
-      simp only [Bool.false_and, Bool.not_false, Step.fireMachines_true] at hrel hfl
-      exact ⟨hrel, effss, hst, hfl⟩
-    | true =>
-      simp only [ite_true]
-      cases hm : (Step.dues recs sms.toSigma tnow).min? with
-      | none =>
-        simp only [hm, Option.isSome_none, Bool.and_false, Bool.not_false, Step.fireMachines_true] at hrel hfl
-        exact ⟨hrel, effss, hst, hfl⟩
-      | some dmin =>
-        have hdm : dv = dmin := by have := hmin dmin hm; rw [hdv] at this; cases this; rfl
-        subst hdm
-        simp only [hm, Option.isSome_some, Bool.and_true, Bool.not_true] at hrel hfl
-        exact ⟨hrel, effss, hst, hfl⟩
-
-/-- The firing rounds: the condition holds exactly when every round's functions fit (`roundsFit`), and wherever it
-holds, where `Step.fireFrom` gives none (every round fired) the over term holds; otherwise it does not, the tables denote the machines after the rounds, the pending slots hold the requests among their effects at
-ids from the next id, the own slots the own commands and queries at places from the queue place, and the next id and
-queue place terms are past them. Only the machines change. -/
-theorem rounds_encode {P : List AnySite} {E : List AnyEffectSite} (hP : SitesUnique P) {shs : List (PendingShape v.event)}
-    (hshs : ∀ sh ∈ shs, sh.InSites P) {ds : List (String × DeclaredV)} (hshp : ShapesHold shs ds)
-    (senv : StepEnv L shs)
-    {records now : Term} (hord : ∀ m ∈ v.machines, m.key.ordered T = true) :
-    (k : Nat) → (s : State v) → RelV L v.records (Ty.up _ v.records_data s.records) (records.denote M) →
-    now.denote M = .int s.now → (∀ m ∈ v.machines, m.Reach P E) →
-    {xs : PerMachine (fun _ => Term) v.machines} → MachinesRel M L T v.machines xs s.machines →
-    {active : Term} → {ab : Bool} → active.denote M = .bool ab →
-    {nid q : Term} → {o : RoundsOut v.machines} → {c : Term} →
-    encodeRounds L T shs ds senv v.machines records now k xs active nid q = .ok (o, c) →
-    (Holds M c ↔ roundsFit L.count T s ab k) ∧
-    (∀ {n0 q0 : Nat}, nid.denote M = .int n0 → q.denote M = .int q0 → Holds M c →
-      match Step.fireFrom s ab k with
-      | none => o.over.denote M = .bool true
-      | some (s', effs) => o.over.denote M = .bool false ∧ MachinesRel M L T v.machines o.tables s'.machines ∧
-          s' = { s with machines := s'.machines } ∧
-          o.nextId.denote M = .int ((n0 + (Step.reqsOf effs).length : Nat) : Int) ∧
-          NewsRel M L shs ds o.news (Step.reqsOf effs) n0 ∧
-          o.queued.denote M = .int ((q0 + (Step.queuedOf effs).length : Nat) : Int) ∧
-          OwnRel M L o.owns (Step.queuedOf effs) q0)
-  | 0, s, _, _, _, xs, hms, active, ab, hact, nid, q, o, c, henc => by
-    simp only [encodeRounds, pure, Except.pure, Except.ok.injEq, Prod.mk.injEq] at henc
-    obtain ⟨rfl, rfl⟩ := henc
-    refine ⟨by simp [roundsFit, holds_tt], fun {n0 q0} hnid hq _ => ?_⟩
-    cases ab with
-    | true => exact hact
-    | false =>
-      refine ⟨hact, hms, rfl, by simpa using hnid, ⟨[], [], trivial, by simp, by simp [Holds2, occupied, Forall2], [],
-        by simp, trivial⟩, by simpa using hq, ownRel_nil q0⟩
-  | k + 1, s, hrec, hnow, hreach, xs, hms, active, ab, hact, nid, q, o, c, henc => by
-    obtain ⟨⟨ro, c1⟩, h1, henc⟩ := bind_ok.1 henc
-    obtain ⟨⟨news, n, owns, no⟩, h2, henc⟩ := bind_ok.1 henc
-    obtain ⟨⟨rest, c2⟩, h3, henc⟩ := bind_ok.1 henc
-    cases pure_ok.1 henc
-    refine ⟨?_, fun {n0 q0} hnid hq hc => ?_⟩
-    · have E1 := round_encode (T := T) s.records s.now hrec hnow hms hord hact h1
-      have e1 := E1.1
-      simp only [roundsFit]
-      rw [holds_andT, e1]
-      have ih : roundFit L.count T s.records s.now ab s.machines → (Holds M c2 ↔
-          roundsFit L.count T { s with machines := (Step.roundOf s.records s.now ab s.machines).1 }
-            (ab && (Step.dues s.records s.machines.toSigma s.now).min?.isSome) k) := fun hf => by
-        obtain ⟨hgo, hrel, -⟩ := E1.2 (e1.2 hf)
-        exact (rounds_encode hP hshs hshp senv hord k ({ s with machines := (Step.roundOf s.records s.now ab s.machines).1 } :
-          State v) hrec hnow hreach hrel hgo h3).1
-      exact ⟨fun ⟨p1, p2⟩ => ⟨p1, (ih p1).1 p2⟩, fun ⟨p1, p2⟩ => ⟨p1, (ih p1).2 p2⟩⟩
-    · obtain ⟨hc1, hc2⟩ := (holds_andT _ _).1 hc
-      obtain ⟨hgo, hrel, effss, hst, hfl⟩ := (round_encode s.records s.now hrec hnow hms hord hact h1).2 hc1
-      have hr1 := roundOf_reach s.records s.now ab s.machines hreach
-      have hreff : ∀ x ∈ effss.toList.flatten, x.2.Reach P := fun x hx => hr1 x (hfl ▸ hx)
-      have hf1 := roundOf_from s.records s.now ab s.machines hreach
-      obtain ⟨hcnt, hnews, hcntO, hown⟩ := roundStarts_rel hP hshs senv hnid hq v.machines _ effss hst
-        (hfl ▸ roundOf_effs s.records s.now ab s.machines) hreff (fun x hx => hshp x (hf1 x (hfl ▸ hx))) h2
-      rw [hfl] at hcnt hnews hcntO hown
-      have hnid' : (Term.share (.add nid n)).denote M =
-          .int ((n0 + (Step.reqsOf (Step.roundOf s.records s.now ab s.machines).2).length : Nat) : Int) := by
-        rw [Term.denote_share]; simp only [Term.denote, hnid, hcnt, Val.toInt]; push_cast; rfl
-      have hq' : (Term.share (.add q no)).denote M =
-          .int ((q0 + (Step.queuedOf (Step.roundOf s.records s.now ab s.machines).2).length : Nat) : Int) := by
-        rw [Term.denote_share]; simp only [Term.denote, hq, hcntO, Val.toInt]; push_cast; rfl
-      let s1 : State v := { s with machines := (Step.roundOf s.records s.now ab s.machines).1 }
-      have ih := (rounds_encode hP hshs hshp senv hord k s1 hrec hnow hreach hrel hgo h3).2 hnid' hq' hc2
-      -- Rounds that fire nothing: the rest fires nothing either.
-      have hidle : (Step.roundOf s.records s.now ab s.machines) = (s.machines, []) →
-          (ab && (Step.dues s.records s.machines.toSigma s.now).min?.isSome) = false →
-          Step.fireFrom s ab (k + 1) = some (s, []) →
-          match Step.fireFrom s ab (k + 1) with
-          | none => rest.over.denote M = .bool true
-          | some (s', effs) => rest.over.denote M = .bool false ∧ MachinesRel M L T v.machines rest.tables s'.machines ∧
-              s' = { s with machines := s'.machines } ∧
-              rest.nextId.denote M = .int ((n0 + (Step.reqsOf effs).length : Nat) : Int) ∧
-              NewsRel M L shs ds (news ++ rest.news) (Step.reqsOf effs) n0 ∧
-              rest.queued.denote M = .int ((q0 + (Step.queuedOf effs).length : Nat) : Int) ∧
-              OwnRel M L (owns ++ rest.owns) (Step.queuedOf effs) q0 := by
-        intro hro hg hff
-        rw [hff]
-        have hs1 : s1 = s := by simp only [s1, hro]
-        rw [hg, hs1] at ih
-        simp only [Step.fireFrom, Bool.false_eq_true, ite_false] at ih
-        obtain ⟨ho, hm, -, hn, hnw, hqq, how⟩ := ih
-        simp only [hro, Step.reqsOf, Step.queuedOf, List.filter_nil, List.filterMap_nil, List.length_nil,
-          Nat.add_zero] at hn hnw hqq how hnews hown ⊢
-        refine ⟨ho, hm, by first | rfl | trivial, hn, ?_, hqq, ?_⟩
-        · simpa using newsRel_append hnews (by simpa using hnw)
-        · simpa using ownRel_append hown (by simpa using how)
-      cases ab with
-      | false =>
-        exact hidle (by simp [Step.roundOf]) (by simp) (by simp [Step.fireFrom])
+        (fire_encode (T := T) m ho h2 hc1 recs tnow hrec' hnow tbl htbl ht hkc h3).2 hc2
+      obtain ⟨fb', hf', hm'⟩ := IH.2 hc3
+      have hfound : (foundT (m :: ms) (.cons o os') (.cons kt? sels)).denote M =
+          .bool ((k?.isNone || (instancesOf T m tbl).any (Step.firesOpt m recs tnow k?)) && fb') := by
+        match kt?, k?, hsel with
+        | none, none, _ => simpa [foundT] using hf'
+        | some kt, some k, _ =>
+          show (Term.and o.hit (foundT ms os' sels)).denote M = _
+          rw [show (Term.and o.hit (foundT ms os' sels)).denote M =
+            .bool ((o.hit.denote M).toBool && ((foundT ms os' sels).denote M).toBool) from rfl, hhit, hf']
+          rfl
+      refine ⟨_, hfound, ?_⟩
+      simp only [Step.fireSel]
+      rw [fireOne_cons (T := T) m ho recs tnow k? (instancesOf_ok (T := T) m tbl)]
+      cases hb : (k?.isNone || (instancesOf T m tbl).any (Step.firesOpt m recs tnow k?)) with
+      | false => simp
       | true =>
-        cases hm : (Step.dues s.records s.machines.toSigma s.now).min? with
-        | none =>
-          exact hidle (by simp [Step.roundOf, hm]) (by simp [hm]) (by simp [Step.fireFrom, Step.fire, hm])
-        | some d =>
-          have hro : Step.roundOf s.records s.now true s.machines =
-              ((Step.fireMachines s.records s.now d false s.machines).1, (Step.fireMachines s.records s.now d false s.machines).2.1) := by
-            simp [Step.roundOf, hm]
-          have hff : Step.fireFrom s true (k + 1) = (Step.fire s1 k).map fun (s', es) =>
-              (s', (Step.fireMachines s.records s.now d false s.machines).2.1 ++ es) := by
-            simp only [Step.fireFrom, ite_true, Step.fire, hm, s1, hro]
-          rw [hff]
-          simp only [hm, Option.isSome_some, Bool.and_self, Step.fireFrom, ite_true] at ih
-          cases hf : Step.fire s1 k with
-          | none => rw [hf] at ih; exact ih
-          | some p =>
-            obtain ⟨s', es⟩ := p
-            rw [hf] at ih
-            obtain ⟨ho, hm', hs', hn, hnw, hqq, how⟩ := ih
-            rw [hro] at hnews hown
-            rw [hro] at hnw how hn hqq
-            have hnw' := newsRel_append hnews hnw
-            have how' := ownRel_append hown (by simpa [Step.queuedOf] using how)
-            refine ⟨ho, hm', ?_, ?_, by simpa [List.filter_append] using hnw', ?_,
-              by simpa [Step.queuedOf, List.filter_append, List.filterMap_append] using how'⟩
-            · rw [hs']
-            · rw [hn]; simp [List.filter_append, Nat.add_assoc]
-            · rw [hqq]; simp [Nat.add_assoc]
+        simp only [ite_true, Option.bind_some, Bool.true_and]
+        revert hm'
+        cases Step.fireSel recs tnow ks sms with
+        | none => intro hm'; simpa using hm'
+        | some p =>
+          obtain ⟨sms', effs⟩ := p
+          rintro ⟨rfl, hrel, effss, hst, hfl⟩
+          refine ⟨rfl, ⟨⟨tbl', ht', ?_⟩, hrel⟩, .cons ((instancesOf T m tbl).flatMap fun a => (sentBy m Step.Instance.key
+            (fun i => firedOpt m recs tnow (Step.firesOpt m recs tnow k? i) i) a).toList) effss,
+            ⟨⟨_, Step.Instance.key, _, E, _, svX, hX, hhX, hEp,
+            instancesOk_lt (T := T) m ho (instancesOf_ok (T := T) m tbl), rfl⟩, hst⟩, ?_⟩
+          · rw [hi']
+          · rw [PerMachine.toList_cons, List.flatten_cons, hfl]
+
+end
+
+section
+variable {L : Layout} {T : List TypeDecl} {M : Model} {v : ServiceV}
+
+/-- What a clock line's firing terms say, where the timers' and the firing's conditions hold: whether the line finds
+its timer, and where it does, the step's end continues from what the firing leaves. -/
+theorem clock_parts {P : List AnySite} {E : List AnyEffectSite} (chk : Checked P E T v)
+    {shs : List (PendingShape v.event)} (hshs : ∀ sh ∈ shs, sh.InSites P) (hshp : ShapesHold shs v.declared)
+    (s : State v) (hinv : Step.Inv P s) (time : Int) (t : Option (TimerRef v))
+    {S : SymState v} (hR : StateRel M L T shs S s) {st : Term} (hst : st.denote M = .int time)
+    {tm : Option (Fin v.machines.length × Term)} (htm : TimerDen M L v tm t) (senv : StepEnv L shs)
+    {tmss : PerMachine (fun _ => List Term) v.machines} {ct : Term}
+    (h0 : timersAll L v.machines S.machines S.records = .ok (tmss, ct))
+    {os : PerMachine (fun _ => FireOut) v.machines} {cf : Term}
+    (h1 : encodeFires L v.machines S.machines tmss (selTerms tm) S.records st = .ok (os, cf))
+    {news : List PendingSlot} {n : Term} {owns : List OwnSlot} {no : Term}
+    (h2 : roundStarts L shs v.declared senv v.machines (os.map (·.starts)) S.nextId (.int 0) = .ok (news, n, owns, no))
+    (hct : Holds M ct) (hcf : Holds M cf) :
+    ∃ fb, (foundT v.machines os (selTerms tm)).denote M = .bool fb ∧
+      match Step.fire { s with now := time } t with
+      | none => fb = false
+      | some (s', effs) => fb = true ∧
+          AccRel M L T shs { state := { s with now := time } }
+            ⟨S.records, os.map (·.table), .share (.add S.nextId n), news, owns, .share (.add (.int 0) no), []⟩
+            S.fresh 0 (Step.start { state := s' } effs) ∧
+          Step.Inv P s' ∧ Step.EffsReach P effs ∧ Step.EffsFrom v effs := by
+  have hord : ∀ m ∈ v.machines, m.key.ordered T = true := fun m hm => (chk.keys m hm).2
+  have ET := timersAll_encode (T := T) s.records hR.records v.machines S.machines s.machines hR.machines h0
+  obtain ⟨fb, hfb, hm⟩ := (fires_encode (T := T) s.records time hR.records hst v.machines S.machines s.machines
+    hR.machines hord (ET.2 hct) (selRel_of_den htm) h1).2 hcf
+  refine ⟨fb, hfb, ?_⟩
+  have hfire : Step.fire { s with now := time } t =
+      (Step.fireSel s.records time (Step.TimerRef.sel t) s.machines).map fun x =>
+        ({ s with now := time, machines := x.1 }, x.2) := rfl
+  rw [hfire]
+  revert hm
+  cases hsel : Step.fireSel s.records time (Step.TimerRef.sel t) s.machines with
+  | none => intro hm; exact hm
+  | some p =>
+    obtain ⟨sms', effs⟩ := p
+    rintro ⟨rfl, hrel, effss, hst', hfl⟩
+    have hf : Step.fire { s with now := time } t = some ({ s with now := time, machines := sms' }, effs) := by
+      rw [hfire, hsel]; rfl
+    have hinv0 : Step.Inv P ({ s with now := time } : State v) := hinv.congr rfl rfl
+    obtain ⟨hinv', hreach, hfrom⟩ := Step.fire_inv chk.machines _ hinv0 t hf
+    obtain ⟨hcnt, hnews, hcntO, hown⟩ := roundStarts_rel chk.sites hshs senv hR.nextId (q0 := 0) rfl v.machines _ effss
+      hst' (hfl ▸ (Step.mem_fire_effs hf).1) (fun x hx => hreach x (hfl ▸ hx))
+      (fun x hx => hshp x (hfrom x (hfl ▸ hx))) h2
+    rw [hfl] at hcnt hnews hcntO hown
+    have hnid : (Term.share (.add S.nextId n)).denote M =
+        .int ((s.nextId + (Step.reqsOf effs).length : Nat) : Int) := by
+      rw [Term.denote_share]; simp only [Term.denote, hR.nextId, hcnt, Val.toInt]; push_cast; rfl
+    have hq : (Term.share (.add (.int 0) no)).denote M = .int ((0 + (Step.queuedOf effs).length : Nat) : Int) := by
+      rw [Term.denote_share]; simp only [Term.denote, hcntO, Val.toInt]; push_cast; rfl
+    exact ⟨rfl, fired_done (shs := shs) s time rfl hR.records hR.fresh hrel hnid hnews hq hown, hinv', hreach, hfrom⟩
 
 /-- A clock line: where the codes' conditions hold, the condition holds exactly when, for a time not before the
-state's, the rounds' functions fit and the step's end fits; wherever it holds, a time before the state's is Invalid,
-a step where every one of the `cascade + 1` rounds fires is the cascade fault, and otherwise time moves to the line's
-and the step ends as its end terms say (`Finished`), the cascade the rounds start waiting only on own effects the own
-slots code. -/
+state's, the timers' and the firing's functions fit and, where the line's timer fires, the step's end fits; wherever
+it holds, a time before the state's is Invalid, a timer the line names that no instance holds due is Invalid, and
+otherwise time moves to the line's, the timer fires and the step ends as its end terms say (`Finished`), the cascade
+it starts waiting only on own effects the own slots code. -/
 theorem clock_encode {P : List AnySite} {E : List AnyEffectSite} (chk : Checked P E T v)
     {shs : List (PendingShape v.event)} (hshs : ∀ sh ∈ shs, sh.InSites P) (hshp : ShapesHold shs v.declared)
-    (s : State v) (hinv : Step.Inv P s) (time : Int)
+    (s : State v) (hinv : Step.Inv P s) (time : Int) (t : Option (TimerRef v))
     {apply : Code (Ty.fn [Ty.applyCtx v.records, v.event] v.records)} {ca : Term} (happ : v.apply.code L = .ok (apply, ca))
     (hca : Holds M ca)
     {inv : Code (Ty.fn [v.records] Ty.rules)} {ci : Term} (hci : v.invariants.code L = .ok (inv, ci)) (hcinv : Holds M ci)
     {S : SymState v} (hR : StateRel M L T shs S s) {st : Term} (hst : st.denote M = .int time)
+    {tm : Option (Fin v.machines.length × Term)} (htm : TimerDen M L v tm t)
     (senv : StepEnv L shs)
     {o : ClockOut v} {cond cfx : Term}
     {live : Option (List SiteId)} (J : Step.Acc v → Prop)
     (hJl : ∀ b, J b → ∀ o ∈ b.own, ∀ l, live = some l → o.site ∈ l)
     (hJr : ∀ b o b', J b → o ∈ b.own → Step.runOwn T b o = .ok b' → J b')
-    (hJ : ∀ s' effs a1, Step.fire { s with now := time } (v.cascadeNat + 1) = some (s', effs) →
+    (hJ : ∀ s' effs a1, Step.fire { s with now := time } t = some (s', effs) →
       Step.start { state := s' } effs = .ok a1 → J a1)
-    (henc : encodeClock L T P live v shs senv apply inv S st = .ok ⟨o, cond, cfx⟩)
+    (henc : encodeClock L T P live v shs senv apply inv S st tm = .ok ⟨o, cond, cfx⟩)
     (hcfx : Holds M cfx) :
-    let r := step T v s (.clock time)
+    let r := step T v s (.clock time t)
     (Holds M cond ↔ (s.now ≤ time →
-      roundsFit L.count T { s with now := time } true (v.cascadeNat + 1) ∧
-      ∀ s' effs, Step.fire { s with now := time } (v.cascadeNat + 1) = some (s', effs) →
+      clockFit L.count { s with now := time } t ∧
+      ∀ s' effs, Step.fire { s with now := time } t = some (s', effs) →
         finishFits L.count T shs (Step.start { state := s' } effs))) ∧
     (Holds M cond →
       if (o.forward.denote M).toBool then
-        if (o.over.denote M).toBool then r = ⟨s, .fault .cascadeLimit, [], []⟩
-        else Finished M L T shs o.finish s { state := { s with now := time } } .accepted r
+        if (o.found.denote M).toBool then Finished M L T shs o.finish s { state := { s with now := time } } .accepted r
+        else r = ⟨s, .invalid ["the timer is due"], [], []⟩
       else r = ⟨s, .invalid ["time moves forward"], [], []⟩) ∧
     (Holds M cond → ¬ time < s.now → ∀ s' effs,
-      Step.fire { s with now := time } (v.cascadeNat + 1) = some (s', effs) →
+      Step.fire { s with now := time } t = some (s', effs) →
       ∀ a, Step.start { state := s' } effs = .ok a → QueueCoded L a) := by
   intro r
-  obtain ⟨⟨ro, cr⟩, h1, henc⟩ := bind_ok.1 henc
-  obtain ⟨⟨fo, cf, cfx'⟩, h2, henc⟩ := bind_ok.1 henc
+  obtain ⟨⟨tmss, ct⟩, h0, henc⟩ := bind_ok.1 henc
+  obtain ⟨⟨os, cf⟩, h1, henc⟩ := bind_ok.1 henc
+  obtain ⟨⟨news, n, owns, no⟩, h2, henc⟩ := bind_ok.1 henc
+  obtain ⟨⟨fo, cfin, cfx'⟩, h3, henc⟩ := bind_ok.1 henc
   cases pure_ok.1 henc
+  have hord : ∀ m ∈ v.machines, m.key.ordered T = true := fun m hm => (chk.keys m hm).2
+  have ET := timersAll_encode (T := T) s.records hR.records v.machines S.machines s.machines hR.machines h0
+  have hfw : (Term.le S.now st).denote M = .bool (decide (s.now ≤ time)) := by
+    simp only [Term.denote, hR.now, hst, Val.toInt]
+  let s0 : State v := { s with now := time }
+  have hinv0 : Step.Inv P s0 := hinv.congr rfl rfl
+  have fin : ∀ s' effs, Step.fire s0 t = some (s', effs) → Step.Inv P s' → Step.EffsReach P effs →
+      Step.EffsFrom v effs →
+      AccRel M L T shs { state := s0 }
+        ⟨S.records, os.map (·.table), .share (.add S.nextId n), news, owns, .share (.add (.int 0) no), []⟩
+        S.fresh 0 (Step.start { state := s' } effs) → _ := fun s' effs hfire hinv' hreach hfrom hdone =>
+    finish_encode chk hshs hshp happ hca hci hcinv senv s .accepted { state := s0 } rfl hinv0 hst hR.pending hdone
+      (fun a1 h => ⟨Step.start_inv { state := s' } effs hinv' hreach hfrom h,
+        Step.start_queue { state := s' } effs h (by simp [Step.QueueOk]) hreach⟩) J hJl hJr
+      (fun a1 h => hJ s' effs a1 hfire h) h3 hcfx
   refine ⟨?_, fun hc => ?_, fun hc hlt s' effs hfire a hstart => ?_⟩
-  · have hord : ∀ m ∈ v.machines, m.key.ordered T = true := fun m hm => (chk.keys m hm).2
-    have hfw : ((Term.le S.now st).denote M).toBool = decide (s.now ≤ time) := by
-      simp only [Term.denote, hR.now, hst, Val.toInt, Val.toBool]
-    rw [holds_ite_tt hfw]
+  · rw [holds_ite, hfw]
     by_cases ht : s.now ≤ time
-    · simp only [ht, decide_true, true_implies]
-      let s0 : State v := { s with now := time }
-      have hinv0 : Step.Inv P s0 := hinv.congr rfl rfl
-      have hrec0 : RelV L v.records (Ty.up _ v.records_data s0.records) (S.records.denote M) := hR.records
-      have ER := rounds_encode chk.sites hshs hshp senv hord (v.cascadeNat + 1) s0 hrec0 hst chk.machines
-        hR.machines (ab := true) rfl h1
-      have er := ER.1
-      rw [holds_andT, er]
-      have rest : roundsFit L.count T s0 true (v.cascadeNat + 1) →
-          (Holds M (.ite ro.over tt cf) ↔ ∀ s' effs,
-            Step.fire s0 (v.cascadeNat + 1) = some (s', effs) →
-            finishFits L.count T shs (Step.start { state := s' } effs)) := fun hf => by
-        have hro := ER.2 hR.nextId (q0 := 0) rfl (er.2 hf)
-        simp only [Step.fireFrom, ite_true] at hro
-        cases hfire : Step.fire s0 (v.cascadeNat + 1) with
-        | none =>
-          rw [hfire] at hro
-          rw [holds_ite]
-          simp only [hro, Val.toBool, ite_true, holds_tt, true_iff]
-          intro s' effs h; cases h
+    · simp only [ht, decide_true, toBool_bool, ite_true, true_implies]
+      rw [holds_andT, ET.1, holds_andT]
+      unfold clockFit
+      constructor
+      · rintro ⟨htf, hcf, hrest⟩
+        have FE := fires_encode (T := T) s.records time hR.records hst v.machines S.machines s.machines hR.machines
+          hord (ET.2 (ET.1.2 htf)) (selRel_of_den htm) h1
+        refine ⟨⟨htf, FE.1.1 hcf⟩, fun s' effs hfire => ?_⟩
+        obtain ⟨fb, hfb, hm⟩ := clock_parts chk hshs hshp s hinv time t hR hst htm senv h0 h1 h2 (ET.1.2 htf) hcf
+        rw [hfire] at hm
+        obtain ⟨rfl, hdone, hinv', hreach, hfrom⟩ := hm
+        rw [holds_ite, hfb] at hrest
+        simp only [toBool_bool, ite_true] at hrest
+        exact ((fin s' effs hfire hinv' hreach hfrom hdone).1).1 hrest
+      · rintro ⟨⟨htf, hff⟩, hfit⟩
+        have FE := fires_encode (T := T) s.records time hR.records hst v.machines S.machines s.machines hR.machines
+          hord (ET.2 (ET.1.2 htf)) (selRel_of_den htm) h1
+        have hcf := FE.1.2 hff
+        refine ⟨htf, hcf, ?_⟩
+        obtain ⟨fb, hfb, hm⟩ := clock_parts chk hshs hshp s hinv time t hR hst htm senv h0 h1 h2 (ET.1.2 htf) hcf
+        rw [holds_ite, hfb]
+        revert hm
+        cases hfire : Step.fire { s with now := time } t with
+        | none => intro hm; subst hm; simp only [toBool_bool, Bool.false_eq_true, ite_false]; exact holds_tt
         | some p =>
           obtain ⟨s', effs⟩ := p
-          rw [hfire] at hro
-          obtain ⟨hover, hmach, hs', hnT, hnews, hq, hown⟩ := hro
-          rw [holds_ite, hover]
-          simp only [Val.toBool, Bool.false_eq_true, ite_false]
-          obtain ⟨hinv', hreach, hfrom⟩ := Step.fire_inv chk.machines s0 hinv0 _ hfire
-          have hdone := rounds_done (shs := shs) s time hs' hR.records hR.fresh hmach hnT hnews hq hown
-          rw [(finish_encode chk hshs hshp happ hca hci hcinv senv s
-            .accepted { state := s0 } rfl hinv0 hst hR.pending hdone
-            (fun a1 h => ⟨Step.start_inv { state := s' } effs hinv' hreach hfrom h,
-              Step.start_queue { state := s' } effs h (by simp [Step.QueueOk]) hreach⟩) J hJl hJr
-            (fun a1 h => hJ s' effs a1 hfire h) h2 hcfx).1]
-          constructor
-          · intro h s'' effs' heq
-            simp only [Option.some.injEq, Prod.mk.injEq] at heq
-            obtain ⟨rfl, rfl⟩ := heq
-            exact h
-          · intro h; exact h s' effs rfl
-      exact ⟨fun ⟨p1, p2⟩ => ⟨p1, (rest p1).1 p2⟩, fun ⟨p1, p2⟩ => ⟨p1, (rest p1).2 p2⟩⟩
-    · simp only [ht, decide_false, Bool.false_eq_true, false_implies]
-  · have hfw : (Term.le S.now st).denote M = .bool (decide (s.now ≤ time)) := by
-      simp only [Term.denote, hR.now, hst, Val.toInt]
-    simp only
-    rw [hfw]
+          rintro ⟨rfl, hdone, hinv', hreach, hfrom⟩
+          simp only [toBool_bool, ite_true]
+          exact ((fin s' effs hfire hinv' hreach hfrom hdone).1).2 (hfit s' effs hfire)
+    · simp only [ht, decide_false, toBool_bool, Bool.false_eq_true, ite_false, false_implies, iff_true]
+      exact holds_tt
+  · rw [holds_ite, hfw] at hc
+    simp only [hfw]
     by_cases ht : s.now ≤ time
     · have hlt : ¬time < s.now := by omega
-      simp only [ht, decide_true, Val.toBool, ite_true]
-      rw [holds_ite, hfw] at hc
-      simp only [ht, decide_true, toBool_bool, ite_true] at hc
-      obtain ⟨hcr, hrest⟩ := (holds_andT _ _).1 hc
-      let s0 : State v := { s with now := time }
-      have hinv0 : Step.Inv P s0 := hinv.congr rfl rfl
-      have hrec0 : RelV L v.records (Ty.up _ v.records_data s0.records) (S.records.denote M) := hR.records
-      have hro := (rounds_encode chk.sites hshs hshp senv (fun m hm => (chk.keys m hm).2) (v.cascadeNat + 1) s0
-        hrec0 hst chk.machines hR.machines (ab := true) rfl h1).2 hR.nextId (q0 := 0) rfl hcr
-      simp only [Step.fireFrom, ite_true] at hro
-      cases hfire : Step.fire s0 (v.cascadeNat + 1) with
+      simp only [ht, decide_true, toBool_bool, ite_true] at hc ⊢
+      obtain ⟨hct, hc'⟩ := (holds_andT _ _).1 hc
+      obtain ⟨hcf, hrest⟩ := (holds_andT _ _).1 hc'
+      obtain ⟨fb, hfb, hm⟩ := clock_parts chk hshs hshp s hinv time t hR hst htm senv h0 h1 h2 hct hcf
+      show if ((foundT v.machines os (selTerms tm)).denote M).toBool then _ else _
+      rw [hfb]
+      revert hm
+      cases hfire : Step.fire { s with now := time } t with
       | none =>
-        rw [hfire] at hro
-        simp only [hro, ite_true, r, step, hlt, ite_false]
+        intro hm; subst hm
+        simp only [toBool_bool, Bool.false_eq_true, ite_false, r, step, hlt, ite_false]
         rw [show ({ s with now := time } : State v) = s0 from rfl, hfire]
       | some p =>
         obtain ⟨s', effs⟩ := p
-        rw [hfire] at hro
-        obtain ⟨hover, hmach, hs', hnT, hnews, hq, hown⟩ := hro
-        simp only [hover, Bool.false_eq_true, ite_false]
-        rw [holds_ite, hover] at hrest
-        simp only [toBool_bool, Bool.false_eq_true, ite_false] at hrest
+        rintro ⟨rfl, hdone, hinv', hreach, hfrom⟩
+        simp only [toBool_bool, ite_true]
+        rw [holds_ite, hfb] at hrest
+        simp only [toBool_bool, ite_true] at hrest
         have hr : r = Step.finish T s (Step.start { state := s' } effs) .accepted := by
           simp only [r, step, hlt, ite_false]
           rw [show ({ s with now := time } : State v) = s0 from rfl, hfire]
         rw [hr]
-        obtain ⟨hinv', hreach, -⟩ := Step.fire_inv chk.machines s0 hinv0 _ hfire
-        have hdone := rounds_done (shs := shs) s time hs' hR.records hR.fresh hmach hnT hnews hq hown
-        exact (finish_encode chk hshs hshp happ hca hci hcinv senv s
-          .accepted { state := s0 } rfl hinv0 hst hR.pending hdone
-          (fun a1 h => ⟨Step.start_inv { state := s' } effs hinv' hreach (Step.fire_inv chk.machines s0 hinv0 _ hfire).2.2 h,
-            Step.start_queue { state := s' } effs h (by simp [Step.QueueOk]) hreach⟩) J hJl hJr
-            (fun a1 h => hJ s' effs a1 hfire h) h2 hcfx).2 hrest
+        exact (fin s' effs hfire hinv' hreach hfrom hdone).2 hrest
     · have hlt : time < s.now := by omega
-      simp only [ht, decide_false, Val.toBool, Bool.false_eq_true, ite_false, r, step, hlt, ite_true]
-  · have hfw : (Term.le S.now st).denote M = .bool true := by
-      simp only [Term.denote, hR.now, hst, Val.toInt]; congr 1; simp; omega
-    rw [holds_ite, hfw] at hc
-    simp only [toBool_bool, ite_true] at hc
-    have hro := (rounds_encode chk.sites hshs hshp senv (fun m hm => (chk.keys m hm).2) (v.cascadeNat + 1)
-      { s with now := time } hR.records hst chk.machines hR.machines (ab := true) rfl h1).2 hR.nextId (q0 := 0) rfl
-      ((holds_andT _ _).1 hc).1
-    simp only [Step.fireFrom, ite_true] at hro
-    rw [hfire] at hro
-    obtain ⟨-, hmach, hs', hnT, hnews, hq, hown⟩ := hro
-    exact (rounds_done (shs := shs) s time hs' hR.records hR.fresh hmach hnT hnews hq hown).queueCoded rfl a hstart
+      simp only [ht, decide_false, toBool_bool, Bool.false_eq_true, ite_false, r, step, hlt, ite_true]
+  · rw [holds_ite, hfw] at hc
+    have ht : s.now ≤ time := by omega
+    simp only [ht, decide_true, toBool_bool, ite_true] at hc
+    obtain ⟨hct, hc'⟩ := (holds_andT _ _).1 hc
+    obtain ⟨hcf, -⟩ := (holds_andT _ _).1 hc'
+    obtain ⟨fb, -, hm⟩ := clock_parts chk hshs hshp s hinv time t hR hst htm senv h0 h1 h2 hct hcf
+    rw [show ({ s with now := time } : State v) = s0 from rfl] at hfire
+    rw [hfire] at hm
+    obtain ⟨-, hdone, -⟩ := hm
+    exact hdone.queueCoded rfl a hstart
 
 end
 

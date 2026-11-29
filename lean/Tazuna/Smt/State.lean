@@ -157,7 +157,9 @@ inductive SymInput (v : ServiceV) (shs : List (PendingShape v.event)) (slots : N
   | answer (k : Fin shs.length) (j : Fin slots) (to value : Term)
   | unmatched (t : Ty) (to value : Term)
   | event (i : Fin v.subscribes.length) (value : Term)
-  | clock (time : Term)
+  /-- A clock line to `time` that names no timer, or the timer of the machine at `j` whose key is the term. Which
+  machine a line names is fixed, so each has its own script. -/
+  | clock (time : Term) (timer : Option (Fin v.machines.length × Term))
 
 /-- The answer of the type `t` to the wire id a model's values of the terms denote. -/
 def decodeAnswer (t : Ty) (to value : Term) : Option (Input v) :=
@@ -177,7 +179,10 @@ def SymInput.decode {shs : List (PendingShape v.event)} {n : Nat} (hc : v.caller
     (decodeV L v.caller (caller.denote M)).bind fun c =>
     (decodeV L _ (input.denote M)).map fun x => .query i (Ty.down _ hc c) (Ty.down _ (v.queries.get i).input_data x)
   | .event i value => (decodeV L _ (value.denote M)).map fun x => .event i (Ty.down _ (v.subscribes.get i).event_data x)
-  | .clock time => (intOf (time.denote M)).map .clock
+  | .clock time none => (intOf (time.denote M)).map (.clock · none)
+  | .clock time (some (j, k)) => (intOf (time.denote M)).bind fun t =>
+    (decodeV L (v.machines.get j).key (k.denote M)).map fun x =>
+      .clock t (some ⟨j, Ty.down _ (v.machines.get j).key_data x⟩)
 
 end
 
@@ -443,12 +448,27 @@ theorem decode_event {shs : List (PendingShape v.event)} {n : Nat} {hc : v.calle
   obtain ⟨y, h1, rfl⟩ := map_some.1 h
   exact ⟨_, rfl, by simpa [Ty.up_down] using decode_rel _ _ _ h1⟩
 
+/-- What a clock line's timer term says of the timer it decodes to: the machine it names, and the key's value. -/
+def TimerDen (M : Model) (L : Layout) (v : ServiceV) : Option (Fin v.machines.length × Term) → Option (TimerRef v) → Prop
+  | none, none => True
+  | some (j, k), some t => j = t.machine ∧
+      RelV L (v.machines.get t.machine).key (Ty.up _ (v.machines.get t.machine).key_data t.key) (k.denote M)
+  | _, _ => False
+
 /-- T3 for a clock line's input. -/
 theorem decode_clock {shs : List (PendingShape v.event)} {n : Nat} {hc : v.caller.isData = true} {st : Term}
-    {x : Input v} (h : (SymInput.clock (shs := shs) (slots := n) st).decode M L hc = some x) :
-    ∃ time, x = .clock time ∧ st.denote M = .int time := by
-  obtain ⟨n, h1, rfl⟩ := map_some.1 h
-  exact ⟨n, rfl, intOf_eq h1⟩
+    {tm : Option (Fin v.machines.length × Term)} {x : Input v}
+    (h : (SymInput.clock (shs := shs) (slots := n) st tm).decode M L hc = some x) :
+    ∃ time t, x = .clock time t ∧ st.denote M = .int time ∧ TimerDen M L v tm t := by
+  cases tm with
+  | none =>
+    obtain ⟨t, h1, rfl⟩ := map_some.1 h
+    exact ⟨t, none, rfl, intOf_eq h1, trivial⟩
+  | some p =>
+    obtain ⟨j, k⟩ := p
+    obtain ⟨t, h1, h⟩ := bind_some.1 h
+    obtain ⟨y, h2, rfl⟩ := map_some.1 h
+    exact ⟨t, _, rfl, intOf_eq h1, rfl, by simpa [Ty.up_down] using decode_rel _ _ _ h2⟩
 
 /-- T3 for an answer of the type `t`. -/
 theorem decode_answer {t : Ty} {toT valT : Term} {x : Input v} (h : decodeAnswer M L t toT valT = some x) :
@@ -476,7 +496,8 @@ def SymInput.wf {shs : List (PendingShape v.event)} {n : Nat} : SymInput v shs n
   | .answer k _ to value => (wfT L (answerTy shs[k].output shs[k].rejection) value).map (andT (.le (.int 0) to))
   | .unmatched t to value => (wfT L t value).map (andT (.le (.int 0) to))
   | .event i value => wfT L (v.subscribes.get i).event value
-  | .clock _ => some tt
+  | .clock _ none => some tt
+  | .clock _ (some (j, k)) => wfT L (v.machines.get j).key k
 
 end
 
@@ -516,7 +537,14 @@ theorem SymInput.wf_of_decode {shs : List (PendingShape v.event)} {n : Nat} {hc 
   | event i value =>
     obtain ⟨y, h1, -⟩ := map_some.1 h
     exact wfT_of_decodeV hw h1
-  | clock time => cases hw; exact holds_tt
+  | clock time tm =>
+    cases tm with
+    | none => cases hw; exact holds_tt
+    | some p =>
+      obtain ⟨j, k⟩ := p
+      obtain ⟨t, -, h⟩ := bind_some.1 h
+      obtain ⟨y, h2, -⟩ := map_some.1 h
+      exact wfT_of_decodeV hw h2
 
 end
 

@@ -123,9 +123,17 @@ theorem SymInput.decode_total {v : ServiceV} {shs : List (PendingShape v.event)}
     obtain ⟨y, h⟩ := decode_of_wf hw hs.1 hH
     simp only [List.get_eq_getElem] at h
     exact Option.isSome_iff_exists.1 (by simp [SymInput.decode, h])
-  | clock time =>
-    obtain ⟨k, hk⟩ := hs.1
-    exact Option.isSome_iff_exists.1 (by simp [SymInput.decode, hk, intOf])
+  | clock time tm =>
+    cases tm with
+    | none =>
+      obtain ⟨k, hk⟩ := hs.1
+      exact Option.isSome_iff_exists.1 (by simp [SymInput.decode, hk, intOf])
+    | some p =>
+      obtain ⟨j, key⟩ := p
+      obtain ⟨k, hk⟩ := hs.1
+      obtain ⟨y, h⟩ := decode_of_wf hw hs.2.1 hH
+      simp only [List.get_eq_getElem] at h
+      exact Option.isSome_iff_exists.1 (by simp [SymInput.decode, hk, intOf, h])
 
 end
 
@@ -134,9 +142,8 @@ variable {v : ServiceV} {shs : List (PendingShape v.event)} {n b : Nat}
 
 theorem stepInputs_terms {inp : SymInput v shs n} (h : inp ∈ stepInputs v shs n b) :
     inp.terms = (List.range inp.tys.length).map fun i => .var (b + i) := by
-  simp only [stepInputs, List.mem_append, List.mem_map, List.mem_flatMap, List.mem_cons, List.not_mem_nil,
-    or_false] at h
-  rcases h with ((⟨i, -, rfl⟩ | ⟨k, -, j, -, rfl⟩) | ⟨i, -, rfl⟩) | rfl <;> rfl
+  simp only [stepInputs, clockInputs, List.mem_append, List.mem_map, List.mem_flatMap, List.mem_cons] at h
+  rcases h with ((⟨i, -, rfl⟩ | ⟨k, -, j, -, rfl⟩) | ⟨i, -, rfl⟩) | (rfl | ⟨j, -, rfl⟩) <;> rfl
 
 
 end
@@ -184,46 +191,6 @@ theorem questions_decode (senv : StepEnv L (shapes v)) {inp : SymInput v (shapes
     (hterms ▸ forall2_vars inp.tys (stateTys v (shapes v)).length hip)
   obtain ⟨x, hx⟩ := hw
   exact ⟨s, x, hs, hx⟩
-
-/-- A timer machine's questions never yield a model that does not decode: a model of their context whose variables
-hold values of their sorts gives an instance context. -/
-theorem timer_decode {r e : Ty} {m : MachineV r e} {bq tq : TypedScript} (hq : timerQuestions L m = .ok (bq, tq))
-    {q : TypedScript} (hqm : q = bq ∨ q = tq) (hM : ∀ n (h : n < q.tys.length), VarSorted L q.tys[n] (M.vars n))
-    (hctx : ∀ a ∈ q.context, Holds M a) : ∃ x, TimerVals.decode L m M = some x := by
-  simp only [timerQuestions] at hq
-  obtain ⟨_, -, hq⟩ := bind_ok.1 hq
-  obtain ⟨wfs, hwfs, hq⟩ := bind_ok.1 hq
-  obtain ⟨_, -, hq⟩ := bind_ok.1 hq
-  obtain ⟨_, -, hq⟩ := bind_ok.1 hq
-  cases pure_ok.1 hq
-  have htys : q.tys = timerTys m := by rcases hqm with rfl | rfl <;> rfl
-  have hcx : q.context = wfs := by rcases hqm with rfl | rfl <;> rfl
-  rw [hcx] at hctx
-  rw [htys] at hM
-  have hF := mapM_ok _ _ _ hwfs
-  have hdata : ∀ t ∈ timerTys m, t.isData = true := by
-    simp only [timerTys, List.mem_cons, List.not_mem_nil, or_false]
-    rintro t (rfl | rfl | rfl)
-    · exact m.key_data
-    · exact m.state_data
-    · exact m.records_data
-  have hs := sorted_append_left (B := []) (by simpa using hM) hdata
-  have hat : ∀ i (h : i < (timerTys m).length), ∃ y, decodeV L (timerTys m)[i] (M.vars i) = some y := by
-    intro i h
-    obtain ⟨w, hw, hR⟩ := forall2_getElem? hF (i := i) (a := ((timerTys m)[i], i))
-      (by simp [h])
-    have := decode_of_wf (M := M) (need_ok.1 hR) (by simpa [Term.denote] using hs i h)
-      (hctx w (List.mem_of_getElem? hw))
-    simpa [Term.denote] using this
-  obtain ⟨k, hk⟩ := hat 0 (by simp [timerTys])
-  obtain ⟨st, hst⟩ := hat 1 (by simp [timerTys])
-  obtain ⟨rc, hrc⟩ := hat 2 (by simp [timerTys])
-  simp only [timerTys] at hk hst hrc
-  unfold TimerVals.decode
-  split
-  · exact ⟨_, rfl⟩
-  · rename_i hne
-    exact (hne _ _ _ hk hst hrc).elim
 
 end
 
@@ -369,8 +336,8 @@ theorem unrollKinds_shape (hc : v.caller.isData = true) {ans : Bool} {p : Nat ×
     (hp : p ∈ unrollKinds v shs n ans) (c : Nat) :
     (p.2 c).tys.length = p.1 ∧ (p.2 c).terms = (List.range p.1).map (fun i => .var (c + i)) ∧
       ∀ t ∈ (p.2 c).tys, t.isData = true := by
-  simp only [unrollKinds, List.mem_append, List.mem_map, List.mem_cons, List.not_mem_nil, or_false] at hp
-  rcases hp with (((⟨i, -, rfl⟩ | ⟨i, -, rfl⟩) | hp) | ⟨i, -, rfl⟩) | rfl
+  simp only [unrollKinds, List.mem_append, List.mem_map, List.mem_cons] at hp
+  rcases hp with (((⟨i, -, rfl⟩ | ⟨i, -, rfl⟩) | hp) | ⟨i, -, rfl⟩) | hp
   · refine ⟨rfl, rfl, ?_⟩
     simp only [SymInput.tys, List.mem_cons, List.not_mem_nil, or_false]
     rintro t (rfl | rfl)
@@ -394,9 +361,15 @@ theorem unrollKinds_shape (hc : v.caller.isData = true) {ans : Bool} {p : Nat ×
   · refine ⟨rfl, rfl, ?_⟩
     simp only [SymInput.tys, List.mem_cons, List.not_mem_nil, or_false]
     rintro t rfl; exact SubscriptionV.event_data _
-  · refine ⟨rfl, rfl, ?_⟩
-    simp only [SymInput.tys, List.mem_cons, List.not_mem_nil, or_false]
-    rintro t rfl; rfl
+  · rcases hp with rfl | ⟨j, -, rfl⟩
+    · refine ⟨rfl, rfl, ?_⟩
+      simp only [SymInput.tys, List.mem_cons, List.not_mem_nil, or_false]
+      rintro t rfl; rfl
+    · refine ⟨rfl, rfl, ?_⟩
+      simp only [SymInput.tys, List.mem_cons, List.not_mem_nil, or_false]
+      rintro t (rfl | rfl)
+      · rfl
+      · exact MachineV.key_data _
 
 /-- Placing kinds takes the constants their types list, in order: each placed input's terms are the constants at its
 place in that list, and the constant after the last is past them all. -/
@@ -431,8 +404,8 @@ theorem unrollKinds_terms {ans : Bool} :
     ∀ p ∈ unrollKinds v (shapes v) senv.nT ans, ∀ c, (p.2 c).tys.length = p.1 ∧
       (p.2 c).terms = (List.range p.1).map (fun i => .var (c + i)) := by
   intro p hp c
-  simp only [unrollKinds, List.mem_append, List.mem_map, List.mem_cons, List.not_mem_nil, or_false] at hp
-  rcases hp with (((⟨i, -, rfl⟩ | ⟨i, -, rfl⟩) | hp) | ⟨i, -, rfl⟩) | rfl
+  simp only [unrollKinds, List.mem_append, List.mem_map, List.mem_cons] at hp
+  rcases hp with (((⟨i, -, rfl⟩ | ⟨i, -, rfl⟩) | hp) | ⟨i, -, rfl⟩) | hp
   · exact ⟨rfl, rfl⟩
   · exact ⟨rfl, rfl⟩
   · split at hp
@@ -441,7 +414,7 @@ theorem unrollKinds_terms {ans : Bool} :
       exact ⟨rfl, rfl⟩
     · cases hp
   · exact ⟨rfl, rfl⟩
-  · exact ⟨rfl, rfl⟩
+  · rcases hp with rfl | ⟨j, -, rfl⟩ <;> exact ⟨rfl, rfl⟩
 
 /-- An unrolled step's constants: its selector, then its kinds' terms, so the next step starts past them. -/
 theorem unrollOne_next (S : SymState v) (shown : List (Term × Term)) (i b : Nat) (p : Option Nat) :

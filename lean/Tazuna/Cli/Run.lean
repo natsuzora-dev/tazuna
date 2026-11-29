@@ -60,7 +60,8 @@ def _root_.Tazuna.Smt.SymInput.text : SymInput v shs n → String
   | .answer k j .. => s!"answer {shs[k].external}.{shs[k].name} to {senderText shs[k].sender} at slot {(j : Nat)}"
   | .unmatched .. => "unmatched answer"
   | .event i _ => "event " ++ (v.subscribes.get i).name
-  | .clock _ => "clock"
+  | .clock _ none => "clock"
+  | .clock _ (some (j, _)) => "clock firing " ++ (v.machines.get j).name
 
 /-- The input kind by its place, which tells apart kinds whose text is the same (answers to two pending shapes with
 the same request and sender). -/
@@ -70,7 +71,8 @@ def _root_.Tazuna.Smt.SymInput.place : SymInput v shs n → String
   | .answer k j .. => s!"answer {(k : Nat)} {(j : Nat)}"
   | .unmatched .. => "unmatched answer"
   | .event i _ => s!"event {(i : Nat)}"
-  | .clock _ => "clock"
+  | .clock _ none => "clock"
+  | .clock _ (some (j, _)) => s!"clock {(j : Nat)}"
 
 end
 
@@ -329,7 +331,6 @@ def _root_.Tazuna.Smt.Target.text : Target → String
   | .ensures c r => c ++ " ensures " ++ ruleText r
   | .cascade => "cascade bound"
   | .effect c => "effect " ++ c ++ " accepted"
-  | .timer m => "timers of " ++ m ++ " fire forward"
   | .pair a b _ => a ++ " and " ++ b ++ " commute"
   | .response n => "response " ++ n
 where

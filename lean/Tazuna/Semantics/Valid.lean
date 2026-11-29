@@ -68,7 +68,7 @@ def _root_.Tazuna.Ir.Input.Valid (s : State v) : Input v → Prop
   | .query .. => True
   | .answer _ ⟨t, value⟩ => ∀ P : PBij, P.Fixes s.fresh → Ty.rel0 P t value value
   | .event i value => ∀ P : PBij, P.Fixes s.fresh → Ty.rel0 P (v.subscribes.get i).event value value
-  | .clock _ => True
+  | .clock _ _ => True
 
 theorem RequestV.Rel.onAnswer_self {R : PBij} {e : Ty} {x : RequestV e} (h : RequestV.Rel R x x) :
     Fun.Rel R x.onAnswer x.onAnswer := by
@@ -182,24 +182,33 @@ theorem fired_self {m : MachineV r e} (hm : m.Equi) {records : r.den0}
       fun x hx P hP => forall2_self (enter_rel hm (hrec P hP) (PBij.point_of_eq hP.1 (rfl : now = now)) (hi P hP).1 (htg P hP)).2 x hx⟩
   · exact ⟨hi, fun _ hx => nomatch hx⟩
 
-theorem fireFirst_self {m : MachineV r e} (hm : m.Equi) {records : r.den0}
-    (hrec : ∀ P : PBij, P.Fixes n → Ty.rel0 P r records records) (now d : Int) : (l : List (Instance m)) →
-    (∀ i ∈ l, ∀ P : PBij, P.Fixes n → Instance.Rel P i i) →
-    (∀ i ∈ (fireFirst m records now d l).1, ∀ P : PBij, P.Fixes n → Instance.Rel P i i) ∧
-      (∀ x ∈ (fireFirst m records now d l).2.1, ∀ P : PBij, P.Fixes n → Started.Rel P x x) ∧
-      (fireFirst m records now d l).1.map (·.key) = l.map (·.key)
-  | [], _ => ⟨fun _ h => (nomatch h), fun _ h => (nomatch h), rfl⟩
-  | i :: is, hl => by
+theorem fireKey_self {m : MachineV r e} (hm : m.Equi) {records : r.den0}
+    (hrec : ∀ P : PBij, P.Fixes n → Ty.rel0 P r records records) (now : Int) (k : m.key.den0) :
+    (l : List (Instance m)) → (∀ i ∈ l, ∀ P : PBij, P.Fixes n → Instance.Rel P i i) →
+    ∀ {x}, fireKey m records now k l = some x →
+    (∀ i ∈ x.1, ∀ P : PBij, P.Fixes n → Instance.Rel P i i) ∧
+      (∀ y ∈ x.2, ∀ P : PBij, P.Fixes n → Started.Rel P y y) ∧ x.1.map (·.key) = l.map (·.key)
+  | [], _, _, h => nomatch h
+  | i :: is, hl, x, h => by
     have hi := hl i List.mem_cons_self
     have his : ∀ j ∈ is, ∀ P : PBij, P.Fixes n → Instance.Rel P j j := fun j hj => hl j (List.mem_cons_of_mem _ hj)
-    unfold fireFirst
-    split
-    · have hf := fired_self hm hrec now hi
-      refine ⟨fun j hj => ?_, hf.2, by simp [fired_key]⟩
-      rcases List.mem_cons.1 hj with rfl | hj
-      · exact hf.1
-      · exact his j hj
-    · have ih := fireFirst_self hm hrec now d is his
+    unfold fireKey at h
+    split at h
+    · split at h
+      · next d tg ht =>
+        split at h
+        · cases h
+          have hfe : fired m records now i = enter m records now i.key tg := by unfold fired; rw [ht]
+          have hf := fired_self hm hrec now hi
+          rw [hfe] at hf
+          refine ⟨fun j hj => ?_, hf.2, by simp [enter]⟩
+          rcases List.mem_cons.1 hj with rfl | hj
+          · exact hf.1
+          · exact his j hj
+        · cases h
+      · cases h
+    · obtain ⟨y, hy, rfl⟩ := Option.map_eq_some_iff.1 h
+      have ih := fireKey_self hm hrec now k is his hy
       refine ⟨fun j hj => ?_, ih.2.1, by simp [ih.2.2]⟩
       rcases List.mem_cons.1 hj with rfl | hj
       · exact hi
@@ -213,64 +222,51 @@ theorem keysDistinct_of_keys {m : MachineV r e} {l l' : List (Instance m)} (h : 
     (List.pairwise_map (f := fun i : Instance m => i.key) (R := fun a b => m.key.deq0 a b = false)).symm
   rw [e, h, List.pairwise_map]; exact hd
 
-theorem fireMachines_self {records : r.den0} (hrec : ∀ P : PBij, P.Fixes n → Ty.rel0 P r records records)
-    (now d : Int) : (done : Bool) → {ms : List (MachineV r e)} → (∀ m ∈ ms, m.Equi ∧ m.state.comparable = true) →
-    (l : Machines ms) → (∀ P : PBij, P.Fixes n → Machines.Rel P l l) →
-    (∀ P : PBij, P.Fixes n → Machines.Rel P (fireMachines records now d done l).1 (fireMachines records now d done l).1) ∧
-      ∀ x ∈ (fireMachines records now d done l).2.1, ∀ P : PBij, P.Fixes n → Started.Rel P x x
-  | done, [], _, .nil, _ => ⟨fun _ _ => trivial, fun _ h => by cases done <;> exact nomatch h⟩
-  | true, _ :: _, hms, .cons insts rest, hl => by
-    have ih := fireMachines_self hrec now d true (fun m h => hms m (List.mem_cons_of_mem _ h)) rest
-      (fun P hP => (hl P hP).2)
-    exact ⟨fun P hP => ⟨(hl P hP).1, ih.1 P hP⟩, ih.2⟩
-  | false, m :: _, hms, .cons insts rest, hl => by
-    obtain ⟨hm, hst⟩ := hms m List.mem_cons_self
-    have hi := insts_self hm.key hst (fun P hP => (hl P hP).1)
-    have hf := fireFirst_self hm hrec now d insts hi
-    have hd : KeysDistinct (fireFirst m records now d insts).1 :=
-      keysDistinct_of_keys hf.2.2 ((hl _ (PBij.below_fixes n)).1.2.1)
-    have ih := fireMachines_self hrec now d (fireFirst m records now d insts).2.2
-      (fun m h => hms m (List.mem_cons_of_mem _ h)) rest (fun P hP => (hl P hP).2)
-    refine ⟨fun P hP => ⟨insts_rel hf.1 hd P hP, ih.1 P hP⟩, fun x hx P hP => ?_⟩
-    rcases List.mem_append.1 hx with hx | hx
-    · exact hf.2.1 x hx P hP
-    · exact ih.2 x hx P hP
+theorem fireSel_self {records : r.den0} (hrec : ∀ P : PBij, P.Fixes n → Ty.rel0 P r records records)
+    (now : Int) : {ms : List (MachineV r e)} → (∀ m ∈ ms, m.Equi ∧ m.state.comparable = true) → (sel : Sel ms) →
+    (l : Machines ms) → (∀ P : PBij, P.Fixes n → Machines.Rel P l l) → ∀ {x}, fireSel records now sel l = some x →
+    (∀ P : PBij, P.Fixes n → Machines.Rel P x.1 x.1) ∧ ∀ y ∈ x.2, ∀ P : PBij, P.Fixes n → Started.Rel P y y
+  | [], _, .nil, .nil, _, _, h => by cases h; exact ⟨fun _ _ => trivial, fun _ h => nomatch h⟩
+  | m :: _, hms, .cons k ks, .cons insts rest, hl, x, h => by
+    simp only [fireSel, Option.bind_eq_some_iff, Option.map_eq_some_iff] at h
+    obtain ⟨a, ha, b, hb, rfl⟩ := h
+    have ih := fireSel_self hrec now (fun m h => hms m (List.mem_cons_of_mem _ h)) ks rest (fun P hP => (hl P hP).2) hb
+    have hpart : (∀ P : PBij, P.Fixes n → Insts.Rel P a.1 a.1) ∧ ∀ y ∈ a.2, ∀ P : PBij, P.Fixes n → Started.Rel P y y := by
+      cases k with
+      | none =>
+        simp only [fireOne, Option.some.injEq] at ha
+        subst ha
+        exact ⟨fun P hP => (hl P hP).1, fun _ h => nomatch h⟩
+      | some k =>
+        obtain ⟨hm, hst⟩ := hms m List.mem_cons_self
+        have hi := insts_self hm.key hst (fun P hP => (hl P hP).1)
+        have hf := fireKey_self hm hrec now k insts hi ha
+        exact ⟨insts_rel hf.1 (keysDistinct_of_keys hf.2.2 ((hl _ (PBij.below_fixes n)).1.2.1)), hf.2.1⟩
+    refine ⟨fun P hP => ⟨hpart.1 P hP, ih.1 P hP⟩, fun y hy P hP => ?_⟩
+    rcases List.mem_append.1 hy with hy | hy
+    · exact hpart.2 y hy P hP
+    · exact ih.2 y hy P hP
 
-theorem fire_self {v : ServiceV} (hms : ∀ m ∈ v.machines, m.Equi ∧ m.state.comparable = true) :
-    (fuel : Nat) → (s : State v) → (∀ P : PBij, P.Fixes n → Ty.rel0 P v.records s.records s.records) →
-    (∀ P : PBij, P.Fixes n → Machines.Rel P s.machines s.machines) → ∀ {s' effs}, fire s fuel = some (s', effs) →
+theorem fire_self {v : ServiceV} (hms : ∀ m ∈ v.machines, m.Equi ∧ m.state.comparable = true) (t : Option (TimerRef v))
+    (s : State v) (hrec : ∀ P : PBij, P.Fixes n → Ty.rel0 P v.records s.records s.records)
+    (hl : ∀ P : PBij, P.Fixes n → Machines.Rel P s.machines s.machines) {s' : State v}
+    {effs : List (Sender × EffectV v.event)} (h : fire s t = some (s', effs)) :
     (∀ P : PBij, P.Fixes n → Machines.Rel P s'.machines s'.machines) ∧
       (∀ x ∈ effs, ∀ P : PBij, P.Fixes n → Started.Rel P x x) ∧ s'.records = s.records ∧ s'.pending = s.pending ∧
-      s'.fresh = s.fresh ∧ s'.nextId = s.nextId
-  | 0, _, _, _, _, _, h => by cases h
-  | fuel + 1, s, hrec, hl, s', effs, h => by
-    unfold fire at h
-    split at h
-    · cases h; exact ⟨hl, fun _ h => (nomatch h), rfl, rfl, rfl, rfl⟩
-    · next d _ =>
-      have hx := fireMachines_self hrec s.now d false hms s.machines hl
-      dsimp only at h
-      cases h1 : fire { s with machines := (fireMachines s.records s.now d false s.machines).1 } fuel with
-      | none => rw [h1] at h; cases h
-      | some p =>
-        rw [h1] at h
-        obtain ⟨s1, es⟩ := p
-        cases h
-        have ih := fire_self hms fuel { s with machines := (fireMachines s.records s.now d false s.machines).1 } hrec
-          hx.1 h1
-        refine ⟨ih.1, fun x hx' => ?_, ih.2.2.1, ih.2.2.2.1, ih.2.2.2.2.1, ih.2.2.2.2.2⟩
-        rcases List.mem_append.1 hx' with hx' | hx'
-        · exact hx.2 x hx'
-        · exact ih.2.1 x hx'
+      s'.fresh = s.fresh ∧ s'.nextId = s.nextId := by
+  obtain ⟨x, hx, he⟩ := Option.map_eq_some_iff.1 h
+  cases he
+  have hf := fireSel_self hrec s.now hms _ s.machines hl hx
+  exact ⟨hf.1, hf.2, rfl, rfl, rfl, rfl⟩
 
 end Fire
 
 /-- A clock line's step in progress, before its cascade, has its names below its counter. -/
 theorem clock_begin (hv : v.Equivariant) {s : State v}
-    (hs : StateSupp s) (hb : ∀ p ∈ s.pending, p.id < s.nextId) (time : Int) {fuel : Nat} {s' : State v}
-    {effs : List (Sender × EffectV v.event)} (hf : fire { s with now := time } fuel = some (s', effs)) {a : Acc v}
+    (hs : StateSupp s) (hb : ∀ p ∈ s.pending, p.id < s.nextId) (time : Int) {t : Option (TimerRef v)} {s' : State v}
+    {effs : List (Sender × EffectV v.event)} (hf : fire { s with now := time } t = some (s', effs)) {a : Acc v}
     (h : start { state := s' } effs = .ok a) : Supp a := by
-  obtain ⟨hm', he, hr, hp, hfr, hn⟩ := fire_self (n := s.fresh) (fun m hm => ⟨hv.machines m hm, hv.states m hm⟩) fuel
+  obtain ⟨hm', he, hr, hp, hfr, hn⟩ := fire_self (n := s.fresh) (fun m hm => ⟨hv.machines m hm, hv.states m hm⟩) t
     { s with now := time } (fun P hP => (hs P hP).1) (fun P hP => (hs P hP).2.1) hf
   have hfa : a.state.fresh = s'.fresh := start_fresh _ _ h
   rw [Supp, hfa]
@@ -328,7 +324,7 @@ theorem step_supp (hv : v.Equivariant) {s : State v}
             answer_begin T hv hs hb (List.mem_of_find?_eq_some hp) to hx h ha) _
   | event i value =>
     exact finish_supp T hv hs _ (fun a ha => event_begin T hv hs hb i hx ha) _
-  | clock time =>
+  | clock time t =>
     simp only [step]
     split
     · exact hs
@@ -358,7 +354,7 @@ def timely (s : State v) (time : Int) : Bool :=
 
 /-- Whether the input is timely at `s`: a clock line passes no timer that waits; other inputs ask nothing. -/
 def timelyAt (s : State v) : Input v → Bool
-  | .clock time => timely s time
+  | .clock time _ => timely s time
   | _ => true
 
 /-- Clock lines each timely at the state the run has reached when they come. Without it the environment breaks every
@@ -371,13 +367,14 @@ through one out. -/
 abbrev NoFaultRun : State v → List (Input v) → Prop := EachStep T fun s x => ∀ f, (step T v s x).outcome ≠ .fault f
 
 /-- The ids an input carries, in the order its in line writes them: a request's caller and input, an answer's value,
-an event's value. -/
+an event's value, the key of the timer a clock line names. -/
 def _root_.Tazuna.Ir.Input.ids : Input v → List IdV
   | .command i caller input => Trace.idsOf T v.caller caller ++ Trace.idsOf T (v.commands.get i).input input
   | .query i caller input => Trace.idsOf T v.caller caller ++ Trace.idsOf T (v.queries.get i).input input
   | .answer _ ⟨t, value⟩ => Trace.idsOf T t value
   | .event i value => Trace.idsOf T (v.subscribes.get i).event value
-  | .clock _ => []
+  | .clock _ none => []
+  | .clock _ (some t) => Trace.idsOf T _ t.key
 
 /-- The ids a step's out lines show: its answer's output or rejection, its events, the inputs of the requests it
 sends. -/
@@ -459,7 +456,7 @@ theorem begins_supp (hv : v.Equivariant) {s : State v}
     exact command_begin T hv hs hb (List.get_mem _ _) (fun P hP => rel0_outside (hx P hP).1) (fun P hP => (hx P hP).2) h
   | answer to value p h a hp _ happ => exact answer_begin T hv hs hb (List.mem_of_find?_eq_some hp) to hx h happ
   | event i value a h => exact event_begin T hv hs hb i hx h
-  | clock time s' effs a _ hf h => exact clock_begin hv hs hb time hf h
+  | clock time t s' effs a _ hf h => exact clock_begin hv hs hb time hf h
 
 end Step
 

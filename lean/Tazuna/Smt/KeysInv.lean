@@ -230,21 +230,15 @@ theorem finish_keys (s0 : State v) (hs : KeysOk T s0) (x : Except Fault (Acc v))
       | error e => cases ha
       | ok a0 => exact settle_keys T _ a0 (hx a0 rfl) ha
 
-theorem fire_keys (s : State v) (hs : KeysOk T s) : (fuel : Nat) → {r : State v × List (Sender × EffectV v.event)} →
-    fire s fuel = some r → KeysOk T r.1
-  | 0, _, h => by cases h
-  | fuel + 1, r, h => by
-    rw [fire] at h
-    split at h
-    · cases h; exact hs
-    · rename_i d _
-      obtain ⟨⟨s', es⟩, hr, rfl⟩ := Option.map_eq_some_iff.1 h
-      refine fire_keys { s with machines := (fireMachines s.records s.now d false s.machines).1 } ?_ fuel (r := (s', es)) hr
-      intro sm' hsm'
-      obtain ⟨sm, hsm, he | rfl⟩ := mem_fireMachines s.records s.now d false s.machines sm' hsm'
-      · exact he ▸ hs sm hsm
-      · exact ⟨(hs sm hsm).1, instancesOk_keys T sm.1 (fireFirst_keys sm.1 _ _ _ sm.2) (hs sm hsm).2.1,
-          (erls_of_keys T sm.1 (fireFirst_keys sm.1 _ _ _ sm.2)).trans (hs sm hsm).2.2⟩
+theorem fire_keys (s : State v) (hs : KeysOk T s) (t : Option (TimerRef v)) {r : State v × List (Sender × EffectV v.event)} :
+    fire s t = some r → KeysOk T r.1 := by
+  intro h
+  obtain ⟨x, hx, rfl⟩ := Option.map_eq_some_iff.1 h
+  intro sm' hsm'
+  obtain ⟨sm, hsm, he | ⟨k, y, hy, rfl⟩⟩ := (fireSel_some s.records s.now _ (TimerRef.sel_one t) s.machines hx).1 sm' hsm'
+  · exact he ▸ hs sm hsm
+  · have hk := (fireKey_some hy).1
+    exact ⟨(hs sm hsm).1, instancesOk_keys T sm.1 hk (hs sm hsm).2.1, (erls_of_keys T sm.1 hk).trans (hs sm hsm).2.2⟩
 
 end Step
 
@@ -277,7 +271,7 @@ theorem step_keys (T : List TypeDecl) {v : ServiceV} (s : State v) (hs : KeysOk 
         · exact hs
         · exact finish_keys T _ hs _ (fun a h => applyEvents_keys T _ _ hs h) _
   | event i value => exact finish_keys T _ hs _ (fun a h => applyEvents_keys T _ _ hs h) _
-  | clock time =>
+  | clock time t =>
     simp only [step]
     split
     · exact hs
@@ -285,7 +279,7 @@ theorem step_keys (T : List TypeDecl) {v : ServiceV} (s : State v) (hs : KeysOk 
       · exact hs
       · rename_i s' effs hr
         exact finish_keys T _ hs _ (fun a h =>
-          (fire_keys T { s with now := time } hs _ hr).congr T (start_machines { state := s' } effs h)
+          (fire_keys T { s with now := time } hs t hr).congr T (start_machines { state := s' } effs h)
             (start_records { state := s' } effs h)) _
 
 /-- Every state a run reaches from a state whose instances are in the step's form keeps them so. -/

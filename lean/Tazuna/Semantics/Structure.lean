@@ -193,8 +193,11 @@ inductive StepV (r e c : Ty) where
   /-- The command, then the steps `next` gives for the counter its new ids came from (`Ctx.fresh`). -/
   | command (x : CommandV r e c) (caller : c.den0) (input : x.input.den0) (next : Nat → List (StepV r e c))
   | query (x : QueryV r c) (caller : c.den0) (input : x.input.den0)
-  /-- Time moves on by `ms`: a clock line, which fires the timers due. -/
+  /-- Time moves on by `ms`: a clock line that names no timer. -/
   | wait (ms : Int)
+  /-- The timer of the instance of the machine `name` whose key is `key` fires at the scenario's time: a clock line
+  that names it. -/
+  | timer (name : String) (key : WireVal)
   /-- The answer to the one pending request that `sender` sent to the external command or query `name` of these
   types (a query has no rejection type). -/
   | answer (name : String) (input output : Ty) (rejection : Option Ty) (sender : Sender) (value : WireVal)
@@ -244,8 +247,8 @@ structure ServiceV where
   reactions : List (ReactionV records event)
   invariants : Fun (Ty.fn [records] Ty.rules)
   responses : List (ResponseV records event)
-  /-- The most rounds of own commands and timers one input may run; part of the meaning, since a step past it
-  faults. -/
+  /-- The most internal steps (own commands and queries) one input may run; part of the meaning, since a step past
+  it faults. -/
   cascade : Int
   scenarios : List (ScenarioV records event caller)
   /-- The commands and queries the spec's externals list, each with its external, which `spec` fills in: an effect

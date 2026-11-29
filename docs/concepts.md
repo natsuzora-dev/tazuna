@@ -41,8 +41,9 @@ So a spec cannot read an order it does not own:
 - A `Table` maps keys to values, with at most one value per key.
 - Out lines and pending requests are multisets, and ids are compared up to renaming.
 
-The engine still computes in one fixed order: machines and reactions in declaration order, a machine's instances by key, own commands in queue order, and timers due at one deadline one at a time.
-`prove`'s pair and timer lines check that no outcome depends on that order.
+The engine still computes in one fixed order: machines and reactions in declaration order, a machine's instances by key, and own commands in queue order.
+`prove`'s pair lines check that no outcome depends on that order.
+Timers leave the engine no order to pick: a clock line fires one timer, the one it names, so timers due at one instant fire on separate clock lines in the order the log writes, as TLA+ makes each timer's firing its own action.
 A pair whose orders differ, in a state a run reaches, is a bug in the spec, and the fix writes the order into the spec.
 
 ## Explicit over implicit
@@ -89,8 +90,9 @@ A command or query of the service's own waits in a queue and runs as one interna
 
 A machine has one instance per key that its `instances` function returns from the records.
 On each event an instance stays or enters a state.
-`timer` gives the timer an instance waits for, read off its state and the records: a clock line at or after the timer's `at` enters the timer's state.
-`timer` sees no time, so a deadline is a time the records keep, and a timer whose time has passed fires at the next clock line.
+`timer` gives the timer an instance waits for, read off its state and the records: a clock line at or after the timer's `at` that names the instance enters the timer's state.
+A clock line names at most one timer, by its machine and its instance's key, and naming a timer that is not due is Invalid.
+`timer` sees no time, so a deadline is a time the records keep, and a timer whose time has passed stays due until a clock line names it.
 Entering a state may start an effect.
 
 A command makes new ids with `tazuna.fresh` from its context.
@@ -112,11 +114,13 @@ Each later line is an input (`in`) or an output (`out`) of the service, with the
 {"out":"answer","outcome":"accepted","time":0,"to":"1"}
 {"out":"event","time":0,"value":{"amount":5,"tag":"Added"}}
 {"in":"clock","time":10}
+{"in":"clock","key":0,"machine":"watch","time":10}
 {"external":"mail","id":"r1","input":6,"name":"send","out":"request","time":10}
 {"in":"answer","ok":null,"time":10,"to":"r1"}
 ```
 
 The inputs are requests, answers to the service's requests, subscribed events, and clock lines.
+A clock line moves time to its `time`, and one with `machine` and `key` also fires that instance's timer.
 A custom type's value is an object whose `tag` names the variant.
 A bag or a table is an array, and a date is its ISO 8601 label.
 A trace names fresh ids `id1`, `id2`, and the service's requests `r1`, `r2`, in the order they first appear.

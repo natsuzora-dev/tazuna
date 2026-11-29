@@ -3,7 +3,8 @@ import Tazuna.Trace.Wire
 
 /-! The lines of a trace. Snapshots, the traces explore and search write, and verify's input share one format: a header line
 `{"trace":1,"service":...}`, then one line per input (`"in"`) or output (`"out"`) of the service, each with the
-service's time in ms. Inputs: a clock line, which fires the timers due; a request to a command or query, with an `id`
+service's time in ms. Inputs: a clock line, which moves time and fires the one timer it names, if any, by its
+machine's name and its instance's key; a request to a command or query, with an `id`
 the trace chooses; an answer to a request the service sent, naming it in `to`; an event the service subscribes to.
 Outputs: the answer to a request, naming it in `to`; each event the service applied; each request the service sends,
 with its wire `id`. Payloads are values on the wire (`Tazuna.Trace.Wire`); `Line.ofWire_toWire` reads back every line
@@ -25,7 +26,7 @@ instance {ε α : Type} [DecidableEq ε] [DecidableEq α] : DecidableEq (Except 
   | .ok _, .error _ | .error _, .ok _ => isFalse nofun
 
 inductive Line where
-  | clock (time : Int)
+  | clock (time : Int) (timer : Option (String × Wire))
   | request (time : Int) (id name : String) (caller input : Wire)
   | answer (time : Int) (to : String) (result : Except Wire Wire)
   | event (time : Int) (source name : String) (value : Wire)
@@ -40,10 +41,11 @@ def Line.isIn : Line → Bool
   | .answered .. | .applied .. | .sent .. => false
 
 def Line.time : Line → Int
-  | .clock t | .request t .. | .answer t .. | .event t .. | .answered t .. | .applied t .. | .sent t .. => t
+  | .clock t _ | .request t .. | .answer t .. | .event t .. | .answered t .. | .applied t .. | .sent t .. => t
 
 def Line.toWire : Line → Wire
-  | .clock t => .obj [("time", .num t), ("in", .str "clock")]
+  | .clock t none => .obj [("time", .num t), ("in", .str "clock")]
+  | .clock t (some (m, k)) => .obj [("time", .num t), ("in", .str "clock"), ("machine", .str m), ("key", k)]
   | .request t id n c i => .obj [("time", .num t), ("in", .str "request"), ("id", .str id), ("name", .str n),
       ("caller", c), ("input", i)]
   | .answer t to (.ok v) => .obj [("time", .num t), ("in", .str "answer"), ("to", .str to), ("ok", v)]
@@ -79,7 +81,10 @@ def Line.ofWire : Wire → Option Line
     let str (k : String) : Option String := (field k).bind Wire.str?
     let t ← (field "time").bind Wire.num?
     match str "in", str "out" with
-    | some "clock", none => pure (.clock t)
+    | some "clock", none => match str "machine", field "key" with
+      | none, none => pure (.clock t none)
+      | some m, some k => pure (.clock t (some (m, k)))
+      | _, _ => none
     | some "request", none => pure (.request t (← str "id") (← str "name") (← field "caller") (← field "input"))
     | some "answer", none => match field "ok", field "error" with
       | some v, none => pure (.answer t (← str "to") (.ok v))
@@ -109,6 +114,7 @@ theorem Line.ofWire_toWire (l : Line) : Line.ofWire l.toWire = some l := by
   cases l with
   | answer t to r => cases r <;> simp [Line.toWire, Line.ofWire, List.lookup, Wire.str?, Wire.num?]
   | answered t to a => cases a <;> simp [Line.toWire, Line.ofWire, List.lookup, Wire.str?, Wire.num?, strs?_map]
+  | clock t tm => rcases tm with _ | ⟨m, k⟩ <;> simp [Line.toWire, Line.ofWire, List.lookup, Wire.str?, Wire.num?]
   | _ => simp [Line.toWire, Line.ofWire, List.lookup, Wire.str?, Wire.num?]
 
 /-! Text. A line of text is JSON, which Lean's JSON library reads and writes; numbers must be integers. -/
