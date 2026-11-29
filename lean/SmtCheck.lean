@@ -565,7 +565,7 @@ table, an empty pending table and the same next id. Where an instance breaks `ca
 without the machine must not pass the comparison. -/
 
 def intDen : (t : Ty) → t.den0 → Option Int
-  | .int, x | .point _, x => some x
+  | .int, x | .point _, x | .span, x => some x
   | .adt _ _ [[.point _], []], .inl (x, ()) => some x
   | _, _ => none
 
@@ -1506,7 +1506,7 @@ def machineEffectCheck (solver : Solver) : IO Bool := do
 abbrev instT : Ty := .point .ms
 
 def addMs {Γ : List Ty} (x : Expr [] Γ instT) (n : Expr [] Γ .int) : Expr [] Γ instT :=
-  .call (.prim .instantAdd [] rfl) (.cons x (.cons n .nil))
+  .call (.prim .instantAdd [] rfl) (.cons x (.cons (.call (.prim .durationMilliseconds [] rfl) (.cons n .nil)) .nil))
 
 /-! Machine invariants over the instance table: `fn(ctx) { [#(case ctx.key == 1 { True -> "one" False -> "other" },
 ctx.state < 5)] }`. Slot 0 holds key 3 and slot 1 key 1, both in a state that breaks the rule, so the step reports

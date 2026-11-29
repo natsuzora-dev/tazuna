@@ -305,7 +305,7 @@ theorem patT_holds : (p : SPat) → (t : Ty) → (x : t.den) → (z : Term) → 
   | .int _, .str, _, _, _, _ | .int _, .list _, _, _, _, _ | .int _, .bag _, _, _, _, _
   | .int _, .tuple _, _, _, _, _ | .int _, .fn .., _, _, _, _ | .int _, .adt .., _, _, _, _
   | .int _, .table .., _, _, _, _ | .int _, .dsl .., _, _, _, _ | .int _, .param _, _, _, _, _
-  | .int _, .point _, _, _, _, _ | .int _, .id, _, _, _, _
+  | .int _, .point _, _, _, _, _ | .int _, .id, _, _, _, _ | .int _, .span, _, _, _, _ | .ctor .., .span, _, _, _, _
   | .ctor .., .int, _, _, _, _ | .ctor .., .str, _, _, _, _ | .ctor .., .list _, _, _, _, _
   | .ctor .., .bag _, _, _, _, _ | .ctor .., .tuple _, _, _, _, _ | .ctor .., .fn .., _, _, _, _
   | .ctor .., .adt 0 .., _, _, _, _ | .ctor .., .table .., _, _, _, _ | .ctor .., .dsl .., _, _, _, _

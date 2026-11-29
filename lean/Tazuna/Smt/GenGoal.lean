@@ -168,7 +168,7 @@ theorem variantT_holds (t : Ty) (h : t.isData = true) (y : t.den0) {x : Term} (h
       List.mem_filterMap.2 ⟨altIndex vs y, List.mem_range.2 (altIndex_lt _ y), by simp⟩, ?_⟩
     simp [Holds, Term.denote, hv, Val.toBool]
   | .int, _, _, _ | .str, _, _, _ | .point _, _, _, _ | .id, _, _, _ | .list _, _, _, _ | .tuple _, _, _, _
-  | .fn _ _, _, _, _ | .param _, _, _, _ | .bag _, _, _, _ | .table _ _, _, _, _ | .dsl _ _, _, _, _ =>
+  | .fn _ _, _, _, _ | .param _, _, _, _ | .bag _, _, _, _ | .table _ _, _, _, _ | .dsl _ _, _, _, _ | .span, _, _, _ =>
     simp [variantT, variantOf, Holds, Term.denote, Val.toBool]
 
 theorem invalidT_holds {callerOk : Term} {rules : List (String × Term)} (hc : Holds M callerOk) {r : String}

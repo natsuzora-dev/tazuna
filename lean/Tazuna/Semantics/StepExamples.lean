@@ -76,7 +76,7 @@ def watch : MachineV .int .int :=
       (.cons (iteE (.bin .lt (.int 0) (.var .here)) (.list (.cons (.int 0) .nil)) (.list .nil)) .nil))),
     initial := ((0 : Int), .inr (.inl ()), ()),
     on := .closed (.lam (enterE (.tuple (.cons (.bin .add (countE (mctxE "state" 1 (.var .here))) (.int 1))
-      (.cons (someE (.call (.prim .instantAdd [] rfl) (.cons (mctxE "now" 3 (.var .here)) (.cons (.int 10) .nil))))
+      (.cons (someE (.call (.prim .instantAdd [] rfl) (.cons (mctxE "now" 3 (.var .here)) (.cons (.call (.prim .durationMilliseconds [] rfl) (.cons (.int 10) .nil)) .nil))))
         .nil))))),
     timer := some ⟨.closed (.lam (iteE (.bin (.eq rfl) (countE (tctxE "state" 1 (.var .here))) (.int 1))
       (.case (dueE (tctxE "state" 1 (.var .here)))

@@ -46,7 +46,7 @@ def opaqueTypes : List OpaqueType :=
     ⟨.date, "Date", [], "A day of the proleptic Gregorian calendar, held as its day number since 1970-01-01. A spec makes one from its day number, adds days and counts the days between two dates; `tazuna/calendar` reads its year, month, day and weekday.",
       fun | [] => some (.point .day) | _ => none⟩,
     ⟨.duration, "Duration", [], "A length of time, to the millisecond. Only `milliseconds`, `seconds`, `minutes` and `hours` make one, so every length a spec writes names its unit.",
-      fun | [] => some .int | _ => none⟩,
+      fun | [] => some .span | _ => none⟩,
     ⟨.instant, "Instant", [], "A point in time, to the millisecond. No spec can write one: it comes from a context's `now`, from an input, or from moving another by a duration, so what a spec means does not change when every instant moves by the same amount.",
       fun | [] => some (.point .ms) | _ => none⟩,
     ⟨.tazuna, "Id", [], "An identifier a step makes fresh, or one from outside the service; ids compare with `==` only. Where tazuna needs an order (machine keys), fresh ids come in the order they were made, by step and then index, before outside ids, which come by name.",
@@ -70,13 +70,6 @@ def preludeDocs : List (String × String) :=
 def builtinAliases : List (Surface.AliasDef × String) :=
   [ (⟨"tazuna.Rules", [], .con "List" [.tuple [.con "String" [], .con "Bool" []]], ⟨0, 0⟩⟩,
       "Named rules, as `invariants`, `accepts` and `ensures` return them: each holds or not. Write each as `#(\"name\", holds)` with its name a string literal, in a list the function returns, after any `let`s.") ]
-
-/-- The Ints the DSL writes as `tazuna/duration.Duration`, which Lean reads as Ints of milliseconds: (the declaring type
-or built-in, the field's or parameter's label, else the parameter's name, or none for the built-in's result). -/
-def durationInts : List (String × Option String) :=
-  [ ("response", some "within"), ("step_wait", some "for"), ("scope", some "waits"), ("add", some "duration"),
-    ("diff", none), ("milliseconds", none), ("seconds", none), ("minutes", none), ("hours", none),
-    ("to_milliseconds", some "duration"), ("late_by_at_most", some "bound") ]
 
 /-- The built-in functions. -/
 inductive Prim where
@@ -181,16 +174,16 @@ def sig : Prim → PrimSig :=
       [p "date" (.point .day), p "days" .int], .point .day, [], false⟩
   | .dateDaysBetween => ⟨"days_between", "The days from the first date to the second: negative when it is earlier.",
       [], [l "from" (.point .day), l "to" (.point .day)], .int, [], false⟩
-  | .durationMilliseconds => ⟨"milliseconds", "That many milliseconds.", [], [p "amount" .int], .int, [], false⟩
-  | .durationSeconds => ⟨"seconds", "That many seconds.", [], [p "amount" .int], .int, [], false⟩
-  | .durationMinutes => ⟨"minutes", "That many minutes.", [], [p "amount" .int], .int, [], false⟩
-  | .durationHours => ⟨"hours", "That many hours.", [], [p "amount" .int], .int, [], false⟩
+  | .durationMilliseconds => ⟨"milliseconds", "That many milliseconds.", [], [p "amount" .int], .span, [], false⟩
+  | .durationSeconds => ⟨"seconds", "That many seconds.", [], [p "amount" .int], .span, [], false⟩
+  | .durationMinutes => ⟨"minutes", "That many minutes.", [], [p "amount" .int], .span, [], false⟩
+  | .durationHours => ⟨"hours", "That many hours.", [], [p "amount" .int], .span, [], false⟩
   | .durationToMilliseconds => ⟨"to_milliseconds", "The duration as a number of milliseconds.", [],
-      [p "duration" .int], .int, [], false⟩
+      [p "duration" .span], .int, [], false⟩
   | .instantAdd => ⟨"add", "The instant the duration later (earlier when it is negative).", [],
-      [p "instant" (.point .ms), p "duration" .int], .point .ms, [], false⟩
+      [p "instant" (.point .ms), p "duration" .span], .point .ms, [], false⟩
   | .instantDiff => ⟨"diff", "The duration from the first instant to the second: negative when it is earlier.", [],
-      [l "from" (.point .ms), l "to" (.point .ms)], .int, [], false⟩
+      [l "from" (.point .ms), l "to" (.point .ms)], .span, [], false⟩
   | .instantIsBefore => ⟨"is_before", "Whether the first instant is earlier than the second.", [],
       [p "instant" (.point .ms), p "other" (.point .ms)], .bool, [], false⟩
   | .instantIsAfter => ⟨"is_after", "Whether the first instant is later than the second.", [],
@@ -268,7 +261,7 @@ def sig : Prim → PrimSig :=
   | .lateByAtMost =>
     { name := "late_by_at_most",
       doc := "A machine's timers each fire at most `bound` after their deadline: no clock line moves time past a waiting timer's deadline plus `bound` without firing it, and a clock line that keeps the time may still fire it. prove, explore and search judge every target on runs that keep the bound, and verify reads a log that breaks it as differing from the spec.",
-      tvars := [], params := [l "bound" .int], ret := .dsl .firing [] }
+      tvars := [], params := [l "bound" .span], ret := .dsl .firing [] }
   | .noBound =>
     { name := "no_bound",
       doc := "A machine's timers may fire any time after their deadline: a clock line may move time past a waiting timer's deadline without firing it, so a response or invariant that needs the timer to fire by some time is violated.",
@@ -363,7 +356,7 @@ def sig : Prim → PrimSig :=
       doc := "How far prove, explore and search look in `service`: records per table (`creates`); items per bag and per table no create bounds (`others_at_most`), which covers bags in records and values, tables in values, each machine's table of instances, the pending requests, and lists in records, inputs, answers and events; and inputs per run that search unrolls (`steps`, at least 1). The rest is `explore`'s, which stops after `explore_depth` inputs or once it keeps `explore_states` states, and moves the clock by each of the durations `waits` and to each deadline a state holds and the millisecond after it, naming no timer or each timer due then, and tries the values of `values` for an input kind's Int, String and Date fields. prove and search name each bag and table type a bound gave slots, a machine's table by the machine.",
       tvars := ["records"], dataArgs := true,
       params := [l "service" (.dsl .service [a]), l "creates" (.list (.dsl .create [a])), l "others_at_most" .int,
-        l "steps" .int, l "explore_depth" .int, l "explore_states" .int, l "waits" (.list .int),
+        l "steps" .int, l "explore_depth" .int, l "explore_states" .int, l "waits" (.list .span),
         l "values" (.list (.dsl .values []))],
       ret := .dsl .scope [] }
   | .values =>
@@ -384,7 +377,7 @@ def sig : Prim → PrimSig :=
     { name := "response",
       doc := "After each event `trigger` satisfying `after`, an event satisfying `then(trigger, event)` within the duration `within`, the deadline included: an answer exactly `within` after the trigger is in time, one a millisecond later is not. A response that does not tie the two ignores `trigger`. `deadline` reads the deadline the records keep for a trigger while it waits for its answer, and none once it waits no more. prove checks each step against it: a trigger the step does not answer has a deadline within `within` after it, a waiting deadline ends or moves later only with its answer, and a clock line passes no waiting deadline. Together these hold the response on runs of any length.",
       tvars := ["records", "event"], dataArgs := true,
-      params := [l "name" .str, l "after" (kept (.fn [b] .bool)), l "then" (kept (.fn [b, b] .bool)), l "within" .int,
+      params := [l "name" .str, l "after" (kept (.fn [b] .bool)), l "then" (kept (.fn [b, b] .bool)), l "within" .span,
         l "deadline" (kept (.fn [a, b] (.option (.point .ms))))],
       ret := .dsl .response [a, b] }
   | .scenario =>
@@ -407,7 +400,7 @@ def sig : Prim → PrimSig :=
   | .stepWait =>
     { name := "step_wait", doc := "A step: time moves on by the duration. No timer fires: `step_timer` fires one. A wait past a waiting timer's deadline plus its machine's `late_by_at_most` bound makes the step `Test.badStep`.",
       tvars := ["records", "event", "caller"], dataArgs := true,
-      params := [⟨some "for", "duration", .int⟩], ret := .dsl .step [a, b, param 2] }
+      params := [⟨some "for", "duration", .span⟩], ret := .dsl .step [a, b, param 2] }
   | .stepTimer =>
     { name := "step_timer",
       doc := "A step: the timer of the machine's instance whose key is `key` fires, at the scenario's time. A timer not due then makes the step `Test.badStep`.",

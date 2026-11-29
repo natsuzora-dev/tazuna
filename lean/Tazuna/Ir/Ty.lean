@@ -102,6 +102,8 @@ inductive Ty where
   millisecond on a line with no origin a spec can name: only moving it by a length and the length between two
   instants have meaning. -/
   | point (u : TimeUnit)
+  /-- A length of time in milliseconds, `tazuna/duration.Duration`: what lies between two instants. -/
+  | span
   /-- An identifier a step makes fresh; only `==` has meaning. -/
   | id
   /-- A structure type at its type arguments. -/
@@ -131,6 +133,7 @@ def same : (a b : Ty) → Option (PLift (a = b))
     | some ⟨h⟩, some ⟨h'⟩ => some ⟨h ▸ h' ▸ rfl⟩
     | _, _ => none
   | .point u, .point u' => if h : u = u' then some ⟨h ▸ rfl⟩ else none
+  | .span, .span => some ⟨rfl⟩
   | .id, .id => some ⟨rfl⟩
   | .dsl k a, .dsl k' b =>
     if hk : k = k' then (sames a b).map fun ⟨h⟩ => ⟨hk ▸ h ▸ rfl⟩ else none
@@ -164,6 +167,7 @@ def inst (args : List Ty) : Ty → Ty
   | .bag t => .bag (inst args t)
   | .table k v => .table (inst args k) (inst args v)
   | .point u => .point u
+  | .span => .span
   | .id => .id
   | .dsl k ts => .dsl k (insts args ts)
 def insts (args : List Ty) : List Ty → List Ty
@@ -177,7 +181,7 @@ end
 mutual
 /-- Whether `==` may compare values of this type: Gleam compares functions by reference, which has no meaning here. -/
 def comparable : Ty → Bool
-  | .int | .str | .param _ | .point _ | .id => true
+  | .int | .str | .param _ | .point _ | .span | .id => true
   | .list t | .bag t => comparable t
   | .table k v => comparable k && comparable v
   | .tuple ts => comparables ts
@@ -380,7 +384,7 @@ def Ty.isData : Ty → Bool
   | .adt _ _ vs => Ty.isDatass vs
   | .table k v => Ty.isData k && Ty.isData v
   | .dsl k _ => k == .fresh
-  | .int | .str | .param _ | .point _ | .id => true
+  | .int | .str | .param _ | .point _ | .span | .id => true
 def Ty.isDatas : List Ty → Bool
   | [] => true
   | t :: ts => Ty.isData t && Ty.isDatas ts

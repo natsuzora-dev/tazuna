@@ -98,17 +98,17 @@ theorem fixSlots_mem {fix : List Val → List Val} : {n : Nat} → {vals : List 
 
 /-- The sort of a found type: the datatype it is declared as. -/
 theorem srt_dt {t : Ty} {σ : Srt} (hs : L.srt? t = some σ) (hi : t ≠ .int) (hdt : ∀ u, t ≠ .point u) (hstr : t ≠ .str)
-    (hp : ∀ u, t ≠ .dsl .fresh u) (hb : ∀ a vs, t ≠ .adt 0 a vs) : ∃ d n, L.find? t = some (d, n) ∧ σ = .dt d := by
+    (hp : ∀ u, t ≠ .dsl .fresh u) (hb : ∀ a vs, t ≠ .adt 0 a vs) (hsp : t ≠ .span) : ∃ d n, L.find? t = some (d, n) ∧ σ = .dt d := by
   unfold Layout.srt? at hs
   split at hs <;> first
-    | (exfalso; first | exact hi rfl | exact hdt _ rfl | exact hstr rfl | exact hp _ rfl | exact hb _ _ rfl)
+    | (exfalso; first | exact hi rfl | exact hdt _ rfl | exact hstr rfl | exact hp _ rfl | exact hb _ _ rfl | exact hsp rfl)
     | (obtain ⟨⟨d, n⟩, hf, rfl⟩ := Option.map_eq_some_iff.1 hs; exact ⟨d, n, hf, rfl⟩)
 
 mutual
 /-- `fixV` puts any value in the sort of a data type the layout has. -/
 theorem fixV_inSrt (hd : L.datatypes? = some dts) : (t : Ty) → t.isData = true → (w : Val) → (σ : Srt) →
     L.srt? t = some σ → Val.InSrt dts σ (fixV L t w)
-  | .int, _, w, σ, hs | .point _, _, w, σ, hs => by
+  | .int, _, w, σ, hs | .point _, _, w, σ, hs | .span, _, w, σ, hs => by
     simp only [Layout.srt?, Option.some.injEq] at hs; subst hs
     unfold fixV; split <;> simp [Val.InSrt]
   | .dsl k a, hx, w, σ, hs => by
@@ -121,7 +121,7 @@ theorem fixV_inSrt (hd : L.datatypes? = some dts) : (t : Ty) → t.isData = true
     · split <;> simp_all [Val.InSrt]; rfl
     · simp [Val.InSrt]; rfl
   | .id, _, w, σ, hs => by
-    obtain ⟨d, n, hf, rfl⟩ := srt_dt hs (by simp) (by simp) (by simp) (by simp) (by simp)
+    obtain ⟨d, n, hf, rfl⟩ := srt_dt hs (by simp) (by simp) (by simp) (by simp) (by simp) (by simp)
     obtain ⟨D, hD1, hD2⟩ := find_datatype hd hf
     simp only [Layout.datatype?, Option.some.injEq] at hD1; subst hD1
     unfold fixV; simp only [hf]
@@ -136,7 +136,7 @@ theorem fixV_inSrt (hd : L.datatypes? = some dts) : (t : Ty) → t.isData = true
       unfold fixV; split <;> simp [Val.InSrt]
     · cases hs
   | .adt (i + 1) a [], _, w, σ, hs => by
-    obtain ⟨d, n, hf, rfl⟩ := srt_dt hs (by simp) (by simp) (by simp) (by simp) (by simp)
+    obtain ⟨d, n, hf, rfl⟩ := srt_dt hs (by simp) (by simp) (by simp) (by simp) (by simp) (by simp)
     obtain ⟨D, hD1, hD2⟩ := find_datatype hd hf
     simp only [Layout.datatype?, Option.some.injEq] at hD1; subst hD1
     unfold fixV; simp only [hf]
@@ -146,7 +146,7 @@ theorem fixV_inSrt (hd : L.datatypes? = some dts) : (t : Ty) → t.isData = true
       · exact inSrt_ctor hD2 rfl trivial
     · exact inSrt_ctor hD2 rfl trivial
   | .adt (i + 1) a (fs :: rest), hx, w, σ, hs => by
-    obtain ⟨d, n, hf, rfl⟩ := srt_dt hs (by simp) (by simp) (by simp) (by simp) (by simp)
+    obtain ⟨d, n, hf, rfl⟩ := srt_dt hs (by simp) (by simp) (by simp) (by simp) (by simp) (by simp)
     obtain ⟨D, hD1, hD2⟩ := find_datatype hd hf
     simp only [Ty.isData] at hx
     simp only [Layout.datatype?, Option.pure_def, Option.bind_eq_bind, Option.bind_eq_some_iff,
@@ -163,7 +163,7 @@ theorem fixV_inSrt (hd : L.datatypes? = some dts) : (t : Ty) → t.isData = true
       · exact hk 0 [] (by simp)
     · exact hk 0 [] (by simp)
   | .tuple ts, hx, w, σ, hs => by
-    obtain ⟨d, n, hf, rfl⟩ := srt_dt hs (by simp) (by simp) (by simp) (by simp) (by simp)
+    obtain ⟨d, n, hf, rfl⟩ := srt_dt hs (by simp) (by simp) (by simp) (by simp) (by simp) (by simp)
     obtain ⟨D, hD1, hD2⟩ := find_datatype hd hf
     simp only [Layout.datatype?, Option.pure_def, Option.bind_eq_bind, Option.bind_eq_some_iff,
       Option.some.injEq] at hD1
@@ -171,7 +171,7 @@ theorem fixV_inSrt (hd : L.datatypes? = some dts) : (t : Ty) → t.isData = true
     unfold fixV; simp only [hf]
     exact inSrt_ctor hD2 rfl (fixVs_inSrts hd ts (by simpa [Ty.isData] using hx) w.args ss hss)
   | .bag t, hx, w, σ, hs => by
-    obtain ⟨d, n, hf, rfl⟩ := srt_dt hs (by simp) (by simp) (by simp) (by simp) (by simp)
+    obtain ⟨d, n, hf, rfl⟩ := srt_dt hs (by simp) (by simp) (by simp) (by simp) (by simp) (by simp)
     obtain ⟨dt, m, ss, hft, hss, hD, hT⟩ := coll_dts (item := [t]) hd hf fun D h => by
       simp only [Layout.datatype?, Option.pure_def, Option.bind_eq_bind, Option.bind_eq_some_iff,
         Option.some.injEq] at h
@@ -185,7 +185,7 @@ theorem fixV_inSrt (hd : L.datatypes? = some dts) : (t : Ty) → t.isData = true
     obtain ⟨s, hs', _, rfl, rfl⟩ := hss
     exact ⟨fixV_inSrt hd t (by simpa [Ty.isData] using hx) _ s hs', trivial⟩
   | .list t, hx, w, σ, hs => by
-    obtain ⟨d, n, hf, rfl⟩ := srt_dt hs (by simp) (by simp) (by simp) (by simp) (by simp)
+    obtain ⟨d, n, hf, rfl⟩ := srt_dt hs (by simp) (by simp) (by simp) (by simp) (by simp) (by simp)
     obtain ⟨dt, m, ss, hft, hss, hD, hT⟩ := coll_dts (item := [t]) hd hf fun D h => by
       simp only [Layout.datatype?, Option.pure_def, Option.bind_eq_bind, Option.bind_eq_some_iff,
         Option.some.injEq] at h
@@ -199,7 +199,7 @@ theorem fixV_inSrt (hd : L.datatypes? = some dts) : (t : Ty) → t.isData = true
     obtain ⟨s, hs', _, rfl, rfl⟩ := hss
     exact ⟨fixV_inSrt hd t (by simpa [Ty.isData] using hx) _ s hs', trivial⟩
   | .table k v, hx, w, σ, hs => by
-    obtain ⟨d, n, hf, rfl⟩ := srt_dt hs (by simp) (by simp) (by simp) (by simp) (by simp)
+    obtain ⟨d, n, hf, rfl⟩ := srt_dt hs (by simp) (by simp) (by simp) (by simp) (by simp) (by simp)
     obtain ⟨dt, m, ss, hft, hss, hD, hT⟩ := coll_dts (item := [k, v]) hd hf fun D h => by
       simp only [Layout.datatype?, Option.pure_def, Option.bind_eq_bind, Option.bind_eq_some_iff,
         Option.some.injEq] at h
@@ -214,7 +214,7 @@ theorem fixV_inSrt (hd : L.datatypes? = some dts) : (t : Ty) → t.isData = true
     simp only [Ty.isData, Bool.and_eq_true] at hx
     exact ⟨fixV_inSrt hd k hx.1 _ sk hsk, fixV_inSrt hd v hx.2 _ sv hsv, trivial⟩
   | .fn ps r, _, w, σ, hs | .param _, _, w, σ, hs => by
-    obtain ⟨d, n, hf, rfl⟩ := srt_dt hs (by simp) (by simp) (by simp) (by simp) (by simp)
+    obtain ⟨d, n, hf, rfl⟩ := srt_dt hs (by simp) (by simp) (by simp) (by simp) (by simp) (by simp)
     obtain ⟨D, hD1, -⟩ := find_datatype hd hf
     simp [Layout.datatype?] at hD1
 theorem fixVs_inSrts (hd : L.datatypes? = some dts) : (ts : List Ty) → Ty.isDatas ts = true → (vals : List Val) →
@@ -262,7 +262,7 @@ mutual
 /-- An embedded value of a data type the layout has is in its sort: its free slots hold `fixV`'s items. -/
 theorem embedV_inSrt (hd : L.datatypes? = some dts) : (t : Ty) → t.isData = true → (x : t.den) → (w : Val) →
     embedV L t x = some w → (σ : Srt) → L.srt? t = some σ → Val.InSrt dts σ w
-  | .int, _, x, w, h, σ, hs | .point _, _, x, w, h, σ, hs => by
+  | .int, _, x, w, h, σ, hs | .point _, _, x, w, h, σ, hs | .span, _, x, w, h, σ, hs => by
     simp only [Layout.srt?, Option.some.injEq] at hs; subst hs
     simp only [embedV, Option.some.injEq] at h; subst h; trivial
   | .dsl k a, hx, x, w, h, σ, hs => by
@@ -273,7 +273,7 @@ theorem embedV_inSrt (hd : L.datatypes? = some dts) : (t : Ty) → t.isData = tr
     simp only [Layout.srt?, Option.some.injEq] at hs; subst hs
     simp only [embedV, Option.some.injEq] at h; subst h; exact x.2
   | .id, _, x, w, h, σ, hs => by
-    obtain ⟨d, n, hf, rfl⟩ := srt_dt hs (by simp) (by simp) (by simp) (by simp) (by simp)
+    obtain ⟨d, n, hf, rfl⟩ := srt_dt hs (by simp) (by simp) (by simp) (by simp) (by simp) (by simp)
     obtain ⟨D, hD1, hD2⟩ := find_datatype hd hf
     simp only [Layout.datatype?, Option.some.injEq] at hD1; subst hD1
     simp only [embedV, hf, Option.map_some, Option.some.injEq] at h; subst h
@@ -290,7 +290,7 @@ theorem embedV_inSrt (hd : L.datatypes? = some dts) : (t : Ty) → t.isData = tr
     · cases hs
   | .adt (i + 1) a [], _, x, _, _, _, _ => nomatch x
   | .adt (i + 1) a (fs :: rest), hx, x, w, h, σ, hs => by
-    obtain ⟨d, n, hf, rfl⟩ := srt_dt hs (by simp) (by simp) (by simp) (by simp) (by simp)
+    obtain ⟨d, n, hf, rfl⟩ := srt_dt hs (by simp) (by simp) (by simp) (by simp) (by simp) (by simp)
     obtain ⟨D, hD1, hD2⟩ := find_datatype hd hf
     simp only [Layout.datatype?, Option.pure_def, Option.bind_eq_bind, Option.bind_eq_some_iff,
       Option.some.injEq] at hD1
@@ -299,7 +299,7 @@ theorem embedV_inSrt (hd : L.datatypes? = some dts) : (t : Ty) → t.isData = tr
     obtain ⟨j, vals, ss, rfl, hss, hin⟩ := embedAlts_inSrt hd d 0 (fs :: rest) hx x w h fss hfss
     exact inSrt_ctor hD2 (by simpa using hss) hin
   | .tuple ts, hx, x, w, h, σ, hs => by
-    obtain ⟨d, n, hf, rfl⟩ := srt_dt hs (by simp) (by simp) (by simp) (by simp) (by simp)
+    obtain ⟨d, n, hf, rfl⟩ := srt_dt hs (by simp) (by simp) (by simp) (by simp) (by simp) (by simp)
     obtain ⟨D, hD1, hD2⟩ := find_datatype hd hf
     simp only [Layout.datatype?, Option.pure_def, Option.bind_eq_bind, Option.bind_eq_some_iff,
       Option.some.injEq] at hD1
@@ -308,7 +308,7 @@ theorem embedV_inSrt (hd : L.datatypes? = some dts) : (t : Ty) → t.isData = tr
     obtain ⟨vals, hv, rfl⟩ := map_some.1 h
     exact inSrt_ctor hD2 rfl (embedVs_inSrts hd ts (by simpa [Ty.isData] using hx) x vals hv ss hss)
   | .bag t, hx, xs, w, h, σ, hs => by
-    obtain ⟨d, n, hf, rfl⟩ := srt_dt hs (by simp) (by simp) (by simp) (by simp) (by simp)
+    obtain ⟨d, n, hf, rfl⟩ := srt_dt hs (by simp) (by simp) (by simp) (by simp) (by simp) (by simp)
     obtain ⟨dt, m, ss, hft, hss, hD, hT⟩ := coll_dts (item := [t]) hd hf fun D h => by
       simp only [Layout.datatype?, Option.pure_def, Option.bind_eq_bind, Option.bind_eq_some_iff,
         Option.some.injEq] at h
@@ -328,7 +328,7 @@ theorem embedV_inSrt (hd : L.datatypes? = some dts) : (t : Ty) → t.isData = tr
       exact ⟨embedV_inSrt hd t hxt y z hz' s hs', trivial⟩
     · rw [hz]; exact ⟨fixV_inSrt hd t hxt _ s hs', trivial⟩
   | .list t, hx, xs, w, h, σ, hs => by
-    obtain ⟨d, n, hf, rfl⟩ := srt_dt hs (by simp) (by simp) (by simp) (by simp) (by simp)
+    obtain ⟨d, n, hf, rfl⟩ := srt_dt hs (by simp) (by simp) (by simp) (by simp) (by simp) (by simp)
     obtain ⟨dt, m, ss, hft, hss, hD, hT⟩ := coll_dts (item := [t]) hd hf fun D h => by
       simp only [Layout.datatype?, Option.pure_def, Option.bind_eq_bind, Option.bind_eq_some_iff,
         Option.some.injEq] at h
@@ -348,7 +348,7 @@ theorem embedV_inSrt (hd : L.datatypes? = some dts) : (t : Ty) → t.isData = tr
       exact ⟨embedV_inSrt hd t hxt y z hz' s hs', trivial⟩
     · rw [hz]; exact ⟨fixV_inSrt hd t hxt _ s hs', trivial⟩
   | .table k v, hx, x, w, h, σ, hs => by
-    obtain ⟨d, n, hf, rfl⟩ := srt_dt hs (by simp) (by simp) (by simp) (by simp) (by simp)
+    obtain ⟨d, n, hf, rfl⟩ := srt_dt hs (by simp) (by simp) (by simp) (by simp) (by simp) (by simp)
     obtain ⟨dt, m, ss, hft, hss, hD, hT⟩ := coll_dts (item := [k, v]) hd hf fun D h => by
       simp only [Layout.datatype?, Option.pure_def, Option.bind_eq_bind, Option.bind_eq_some_iff,
         Option.some.injEq] at h
@@ -445,7 +445,7 @@ theorem fixV_slots {fix : List Val → List Val} {d dt n : Nat} {sv : List (Bool
 set_option linter.tazuna.silentDefault false in
 mutual
 theorem fixV_relD : (t : Ty) → (x : t.den0) → (w : Val) → RelD L t x w → RelD L t x (fixV L t w)
-  | .int, _, _, h | .point _, _, _, h => by subst h; rfl
+  | .int, _, _, h | .point _, _, _, h | .span, _, _, h => by subst h; rfl
   | .str, x, _, h => by subst h; simp [fixV, x.2, RelD]
   | .id, x, _, ⟨d, n, hf, h⟩ => by
     subst h
@@ -516,7 +516,7 @@ theorem collView_fix {fix : List Val → List Val} {d dt n w : Nat} {v : Val} {s
 set_option linter.tazuna.silentDefault false in
 mutual
 theorem fixV_sorted : (t : Ty) → (w : Val) → Sorted L t w → Sorted L t (fixV L t w)
-  | .int, _, ⟨n, e⟩ | .point _, _, ⟨n, e⟩ => by subst e; exact ⟨n, rfl⟩
+  | .int, _, ⟨n, e⟩ | .point _, _, ⟨n, e⟩ | .span, _, ⟨n, e⟩ => by subst e; exact ⟨n, rfl⟩
   | .str, _, ⟨s, hs, e⟩ => by subst e; exact ⟨s, hs, by simp [fixV, hs]⟩
   | .id, _, ⟨d, n, hf, h⟩ => by
     refine ⟨d, n, hf, ?_⟩
@@ -600,7 +600,7 @@ end
 theorem srtVal_int {t : Ty} {n : Int} (h : Sorted L t (.int n)) : SrtVal L t (.int n) := by
   intro _ _ σ _ hs
   cases t with
-  | int | point _ => simp only [Layout.srt?, Option.some.injEq] at hs; subst hs; trivial
+  | int | point _ | span => simp only [Layout.srt?, Option.some.injEq] at hs; subst hs; trivial
   | dsl k a =>
     cases k <;> simp only [Sorted] at h
     simp only [Layout.srt?, Option.some.injEq] at hs; subst hs; trivial

@@ -43,7 +43,7 @@ def pairsOf {α β : Type} (vs : List β) : List α → List (List (α × β))
 mutual
 /-- The values of the type explore tries. -/
 def cands (d : Domain) : (t : Ty) → List t.den0
-  | .int => d.ints
+  | .int | .span => d.ints
   | .str => d.strs
   | .point .ms => d.instants
   | .point .day => d.dates

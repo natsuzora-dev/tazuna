@@ -89,7 +89,7 @@ def requestKindOf : Option Ty → DeclKind
 mutual
 /-- The leaf types a value set gives that occur in the type, with repeats. -/
 def leafTys : Ty → List Leaf
-  | .int => [.int]
+  | .int | .span => [.int]
   | .str => [.string]
   | .point .day => [.date]
   | .list t | .bag t => leafTys t

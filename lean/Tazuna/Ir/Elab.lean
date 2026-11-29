@@ -102,6 +102,7 @@ partial def showTy : Ty → String
   | .table k v => s!"tazuna/table.Table({showTy k}, {showTy v})"
   | .point .day => "tazuna/date.Date"
   | .point .ms => "tazuna/instant.Instant"
+  | .span => "tazuna/duration.Duration"
   | .id => "tazuna.Id"
   | .dsl .closure [t] | .dsl .effectClosure [t] => showTy t
   | .dsl k args =>
@@ -135,11 +136,12 @@ partial def annotationFits (σ : List (String × Ty)) : STy → Ty → Bool
   | .var n, t => match σ.lookup n with
     | some u => (Ty.same u t).isSome
     | none => true
-  | .con "Int" [], .int | .con "tazuna/duration.Duration" [], .int | .con "String" [], .str => true
+  | .con "Int" [], .int | .con "String" [], .str => true
   | .con "List" [a], .list t => annotationFits σ a t
   | .con "tazuna/bag.Bag" [a], .bag t => annotationFits σ a t
   | .con "tazuna/table.Table" [a, b], .table k v => annotationFits σ a k && annotationFits σ b v
   | .con "tazuna/date.Date" [], .point .day | .con "tazuna/instant.Instant" [], .point .ms
+  | .con "tazuna/duration.Duration" [], .span
   | .con "tazuna.Id" [], .id => true
   | .con n args, .dsl k ts => n == "tazuna." ++ k.name && args.length == ts.length &&
     (args.zip ts).all fun (a, t) => annotationFits σ a t

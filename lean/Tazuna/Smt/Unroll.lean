@@ -221,7 +221,7 @@ mutual
 /-- The constant term of a value: what `embedV` gives, as a term, with every free slot holding its sort's default
 items, so the term is well sorted. -/
 def dataT : (t : Ty) → t.den → Option Term
-  | .int, n => some (.int n)
+  | .int, n | .span, n => some (.int n)
   | .str, s => some (.str (s : Str).1)
   | .point _, n => some (.int n)
   | .dsl .fresh _, n => some (.int (Int.ofNat n))

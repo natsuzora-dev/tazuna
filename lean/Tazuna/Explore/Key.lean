@@ -19,7 +19,7 @@ def idsIn : (t : Ty) → t.den0 → List IdV
   | .adt _ _ vs, x => idsAltsIn vs x
   | .table k v, x => x.1.flatMap fun e => idsIn k e.1 ++ idsIn v e.2
   | .id, n => [n]
-  | .int, _ | .str, _ | .point _, _ | .fn .., _ | .param _, _ | .dsl .., _ => []
+  | .int, _ | .str, _ | .point _, _ | .fn .., _ | .param _, _ | .dsl .., _ | .span, _ => []
 def idssIn : (ts : List Ty) → (Ty.semsWith Dsl.base ts).1 → List IdV
   | [], () => []
   | t :: ts, (x, xs) => idsIn t x ++ idssIn ts xs
@@ -38,7 +38,7 @@ def ctrsIn : (t : Ty) → t.den0 → List Nat
   | .table k v, x => x.1.flatMap fun e => ctrsIn k e.1 ++ ctrsIn v e.2
   | .id, .fresh c _ => [c]
   | .dsl .fresh _, n => [show Nat from n]
-  | .id, .named _ | .int, _ | .str, _ | .point _, _ | .fn .., _ | .param _, _ | .dsl .., _ => []
+  | .id, .named _ | .int, _ | .str, _ | .point _, _ | .fn .., _ | .param _, _ | .dsl .., _ | .span, _ => []
 def ctrssIn : (ts : List Ty) → (Ty.semsWith Dsl.base ts).1 → List Nat
   | [], () => []
   | t :: ts, (x, xs) => ctrsIn t x ++ ctrssIn ts xs
@@ -55,7 +55,7 @@ mutual
 /-- A data value as a term, with each fresh id's step counter renamed by `σ` and each instant moved by `δ`
 milliseconds: `Ty.canonBy` with a time shift. -/
 def keyBy (σ : Nat → Nat) (δ : Int) : (t : Ty) → t.den0 → Erl
-  | .int, n => .int n
+  | .int, n | .span, n => .int n
   | .str, s => .bin s.1
   | .list t, xs => .list (xs.map (keyBy σ δ t))
   | .bag t, xs => .list (Erl.sort (xs.map (keyBy σ δ t)))
@@ -103,6 +103,7 @@ def tyKey : Ty → Erl
   | .table k v => .tuple [.int 8, tyKey k, tyKey v]
   | .point u => .tuple [.int 9, .int u.ctorIdx]
   | .id => .int 10
+  | .span => .int 13
   | .dsl k a => .tuple [.int 12, .int k.ctorIdx, .list (tysKey a)]
 def tysKey : List Ty → List Erl
   | [] => []

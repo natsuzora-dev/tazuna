@@ -202,7 +202,7 @@ mutual
 /-- Values the same up to the order of their bags and tables have the same trees up to that order. -/
 theorem valTree_same : (t : Ty) → (x y : t.den0) → Ty.Same t x y → (te : Tree Key) → valTree T t x = some te →
     ∃ te', valTree T t y = some te' ∧ Tree.Same te te'
-  | .int, x, y, h, te, hx | .str, x, y, h, te, hx => by
+  | .int, x, y, h, te, hx | .str, x, y, h, te, hx | .span, x, y, h, te, hx => by
     have h : x = y := h; subst h; exact ⟨te, hx, rfl⟩
   | .point _, x, y, h, te, hx => by
     have h : x = y := PBij.point_eq rfl h; subst h; exact ⟨te, hx, rfl⟩
@@ -412,7 +412,7 @@ its name, to that value up to the order of its bags and tables. -/
 theorem tree_dec : (t : Ty) → t.comparable = true → (x : t.den0) → (w : Wire) → (te : Tree Key) → (tl : Tree Name) →
     valTree T t x = some te → wireTree T t w = some tl → Tree.Same (te.map β) tl → Undoes lookup β te.leaves →
     ∃ y, dec T lookup t w = some y ∧ Ty.Same t x y
-  | .int, _, x, w, te, tl, hx, hw, hs, _ => by
+  | .int, _, x, w, te, tl, hx, hw, hs, _ | .span, _, x, w, te, tl, hx, hw, hs, _ => by
     cases w <;> simp only [wireTree, reduceCtorEq] at hw
     simp only [valTree, Option.some.injEq] at hx hw; subst hx hw
     simp only [Tree.map, Tree.same_atom] at hs
@@ -688,7 +688,7 @@ mutual
 tree once `β` names its ids. -/
 theorem dec_tree : (t : Ty) → (w : Wire) → (y : t.den0) → dec T lookup t w = some y →
     ∃ te tl, valTree T t y = some te ∧ wireTree T t w = some tl ∧ Tree.Same (te.map β) tl
-  | .int, .num n, y, h => by
+  | .int, .num n, y, h | .span, .num n, y, h => by
     cases Option.some.inj (show some n = some y from h); exact ⟨_, _, rfl, rfl, rfl⟩
   | .str, .str s, y, h => by
     obtain ⟨y, hy⟩ := y

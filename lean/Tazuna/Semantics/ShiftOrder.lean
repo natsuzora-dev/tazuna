@@ -145,7 +145,7 @@ mutual
 /-- Values related by a renaming that keeps every name compare as the originals do. -/
 theorem Ty.cmp_shift (hR : R.Mono) : (t : Ty) → t.ordered T = true → {x x' y y' : t.den0} → Ty.rel0 R t x x' →
     Ty.rel0 R t y y' → Erl.cmp (t.erl T x) (t.erl T y) = Erl.cmp (t.erl T x') (t.erl T y')
-  | .int, _, _, _, _, _, hx, hy | .str, _, _, _, _, _, hx, hy => by
+  | .int, _, _, _, _, _, hx, hy | .str, _, _, _, _, _, hx, hy | .span, _, _, _, _, _, hx, hy => by
     have hx : _ = _ := hx; have hy : _ = _ := hy; subst hx hy; rfl
   | .point .day, _, _, _, _, _, hx, hy => by
     have hx : _ = _ := hx; have hy : _ = _ := hy; subst hx hy; rfl

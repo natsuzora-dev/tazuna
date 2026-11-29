@@ -206,7 +206,7 @@ end
 mutual
 /-- Whether the order terms exist depends on the type alone, not on the compared terms. -/
 theorem ordT_isSome (L : Layout) (T : List TypeDecl) : (t : Ty) → (x y x' y' : Term) → (ordT L T t x y).isSome = (ordT L T t x' y').isSome
-  | .int, _, _, _, _ | .point _, _, _, _, _ | .str, _, _, _, _ => rfl
+  | .int, _, _, _, _ | .point _, _, _, _, _ | .str, _, _, _, _ | .span, _, _, _, _ => rfl
   | .id, _, _, _, _ => by simp only [ordT]; cases L.find? .id <;> rfl
   | .tuple ts, x, y, x', y' => by
     simp only [ordT]

@@ -34,6 +34,7 @@ def ty : Ty → String → String
   | .bag t, out => ty t (atom "bag" out)
   | .table k v, out => ty v (ty k (atom "table" out))
   | .point u, out => atom (reprStr u) (atom "point" out)
+  | .span, out => atom "span" out
   | .id, out => atom "id" out
   | .dsl k args, out => tys args (atom (reprStr k) (atom "dsl" out))
 def tys : List Ty → String → String

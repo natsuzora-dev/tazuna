@@ -31,7 +31,7 @@ mutual
 /-- A data value as the step holds it (`Ty.den0`) and the SMT value that codes it: `RelV` for the data a structure
 value holds, such as an effect's input and the values its kept functions captured. -/
 def RelD : (t : Ty) → t.den0 → Val → Prop
-  | .int, x, v => v = .int x
+  | .int, x, v | .span, x, v => v = .int x
   | .str, x, v => v = .str (x : Str).1
   | .point _, x, v => v = .int x
   | .id, x, v => ∃ d n, L.find? .id = some (d, n) ∧ v = idVal d x
@@ -100,7 +100,7 @@ def EffRel {e : Ty} (eff : EffectV e) (v : Val) : Prop :=
 mutual
 /-- A value of a first-order type and the SMT value that codes it. -/
 def RelV : (t : Ty) → t.den → Val → Prop
-  | .int, x, v => v = .int x
+  | .int, x, v | .span, x, v => v = .int x
   | .str, x, v => v = .str (x : Str).1
   | .point _, x, v => v = .int x
   | .id, x, v => ∃ d n, L.find? .id = some (d, n) ∧ v = idVal d x
@@ -174,7 +174,7 @@ wherever its condition holds. -/
 def Rel : (t : Ty) → t.den → Code t → Prop
   | .fn ps r, f, sf => ∀ xs ss, Rels ps xs ss → ∀ s c, sf ss = .ok (s, c) → Holds M c → Rel r (f xs) s
   | .list t, x, s => RelV L (.list t) x (Term.denote M s)
-  | .int, x, s => RelV L .int x (Term.denote M s)
+  | .int, x, s | .span, x, s => RelV L .int x (Term.denote M s)
   | .str, x, s => RelV L .str x (Term.denote M s)
   | .tuple ts, x, s => RelV L (.tuple ts) x (Term.denote M s)
   | .adt i a vs, x, s => RelV L (.adt i a vs) x (Term.denote M s)
@@ -202,7 +202,7 @@ mutual
 /-- On data, `RelV` at a value read at the structure level is `RelD` at the value. -/
 theorem relV_up : (t : Ty) → (h : t.isData = true) → (y : t.den0) → (v : Val) → RelV L t (Ty.up t h y) v →
     RelD L t y v
-  | .int, _, _, _, hv | .str, _, _, _, hv | .point _, _, _, _, hv | .id, _, _, _, hv | .dsl .fresh _, _, _, _, hv => hv
+  | .int, _, _, _, hv | .str, _, _, _, hv | .point _, _, _, _, hv | .id, _, _, _, hv | .dsl .fresh _, _, _, _, hv | .span, _, _, _, hv => hv
   | .adt 0 a vs, h, y, v, hv => by
     obtain ⟨e, hv⟩ := hv
     subst e
@@ -290,7 +290,7 @@ theorem rel_term : {t : Ty} → {s : Code t} → {x : Term} → Code.term? t s =
   | .dsl k _, _, _, h, _ => by
     cases k <;> simp only [Code.term?, DslCode.term?, reduceCtorEq] at h <;> cases h <;> exact Iff.rfl
   | .list _, _, _, h, _ | .int, _, _, h, _ | .str, _, _, h, _ | .tuple _, _, _, h, _ | .adt .., _, _, h, _ | .param _, _, _, h, _
-  | .bag _, _, _, h, _ | .table .., _, _, h, _ | .point _, _, _, h, _ | .id, _, _, h, _ => by
+  | .bag _, _, _, h, _ | .table .., _, _, h, _ | .point _, _, _, h, _ | .id, _, _, h, _ | .span, _, _, h, _ => by
     cases h; exact Iff.rfl
 
 theorem rel_ofTerm : {t : Ty} → {x : Term} → {s : Code t} → Code.ofTerm? t x = some s → (v : t.den) →
@@ -300,13 +300,13 @@ theorem rel_ofTerm : {t : Ty} → {x : Term} → {s : Code t} → Code.ofTerm? t
     cases k <;> simp only [Code.ofTerm?, DslCode.ofTerm?, reduceCtorEq] at h <;> cases h <;>
       exact Iff.rfl
   | .list _, _, _, h, _ | .int, _, _, h, _ | .str, _, _, h, _ | .tuple _, _, _, h, _ | .adt .., _, _, h, _ | .param _, _, _, h, _
-  | .bag _, _, _, h, _ | .table .., _, _, h, _ | .point _, _, _, h, _ | .id, _, _, h, _ => by
+  | .bag _, _, _, h, _ | .table .., _, _, h, _ | .point _, _, _, h, _ | .id, _, _, h, _ | .span, _, _, h, _ => by
     cases h; exact Iff.rfl
 
 theorem rel_share : {t : Ty} → {v : t.den} → {s : Code t} → Rel M L t v s → Rel M L t v (Code.share t s)
   | .fn .., _, _, h => h
   | .list _, _, s, h | .int, _, s, h | .str, _, s, h | .tuple _, _, s, h | .adt .., _, s, h | .param _, _, s, h | .bag _, _, s, h
-  | .table .., _, s, h | .point _, _, s, h | .id, _, s, h => by
+  | .table .., _, s, h | .point _, _, s, h | .id, _, s, h | .span, _, s, h => by
     simp only [Code.share, Rel] at h ⊢; rw [Term.denote_share M s]; exact h
   | .dsl k _, _, s, h => by
     cases k <;> first
@@ -703,7 +703,7 @@ mutual
 /-- SMT-LIB's `=` on the codes of values of an `eqable` type is Gleam's `==`. -/
 theorem relV_beq : (t : Ty) → t.eqable = true → (x y : t.den) → (vx vy : Val) → RelV L t x vx → RelV L t y vy →
     Val.beq vx vy = t.deq x y
-  | .int, _, x, y, _, _, hx, hy => by
+  | .int, _, x, y, _, _, hx, hy | .span, _, x, y, _, _, hx, hy => by
     simp only [RelV] at hx hy; subst hx hy; rfl
   | .str, _, x, y, _, _, hx, hy => by
     simp only [RelV] at hx hy; subst hx hy; rfl
@@ -1503,7 +1503,7 @@ theorem tableEqT_den {k v : Ty} {eq : Term → Term → Term} (heq : EqOk M L v 
 
 mutual
 theorem eqFn_ok : (t : Ty) → {f : Term → Term → Term} → eqFn L t = .ok f → EqOk M L t f
-  | .int, _, h | .str, _, h | .point _, _, h | .id, _, h => by cases h; exact eqOk_eq rfl
+  | .int, _, h | .str, _, h | .point _, _, h | .id, _, h | .span, _, h => by cases h; exact eqOk_eq rfl
   | .dsl k a, _, h => by
     simp only [eqFn] at h
     split at h

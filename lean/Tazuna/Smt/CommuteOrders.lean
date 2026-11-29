@@ -21,6 +21,7 @@ mutual
 /-- A type as a term, which two types share exactly when they are equal (`Ty.term_inj`). -/
 def Ty.term : Ty → Erl
   | .int => .atom "int"
+  | .span => .atom "span"
   | .str => .atom "str"
   | .list t => .tuple [.atom "list", Ty.term t]
   | .tuple ts => .tuple [.atom "tuple", .list (Ty.terms ts)]

@@ -327,7 +327,7 @@ set_option linter.tazuna.silentDefault false in
 mutual
 /-- Reading a value looks ids up only by the strings its wire form holds. -/
 theorem dec_congr : (t : Ty) → (w : Wire) → (∀ s ∈ w.strs, f s = g s) → dec T f t w = dec T g t w
-  | .int, .num _, _ | .str, .str _, _ | .point .day, .str _, _ | .point .ms, .num _, _ => rfl
+  | .int, .num _, _ | .str, .str _, _ | .point .day, .str _, _ | .point .ms, .num _, _ | .span, .num _, _ => rfl
   | .list t, .arr ws, h => by
     show ws.mapM (dec T f t) = ws.mapM (dec T g t)
     exact mapM_congr_strs ws (fun w _ hw => dec_congr t w hw) (by simpa [Wire.strs] using h)
@@ -376,6 +376,7 @@ theorem dec_congr : (t : Ty) → (w : Wire) → (∀ s ∈ w.strs, f s = g s) �
       rw [freshName?_eq.1 hk] at h
       simp only [Option.bind_some, h s (by simp [Wire.strs, Wire.strsKvs])]
   | .int, .null, _ | .int, .bool _, _ | .int, .str _, _ | .int, .arr _, _ | .int, .obj _, _ => rfl
+  | .span, .null, _ | .span, .bool _, _ | .span, .str _, _ | .span, .arr _, _ | .span, .obj _, _ => rfl
   | .str, .null, _ | .str, .bool _, _ | .str, .num _, _ | .str, .arr _, _ | .str, .obj _, _ => rfl
   | .point .day, .null, _ | .point .day, .bool _, _ | .point .day, .num _, _ | .point .day, .arr _, _
   | .point .day, .obj _, _ => rfl

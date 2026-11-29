@@ -33,7 +33,7 @@ theorem occupied_mem {sv : List (Bool × List Val)} {p : Bool × List Val} (hp :
 mutual
 /-- A value that codes data has its type's sort. -/
 theorem sorted_of_relD : (t : Ty) → (x : t.den0) → (z : Val) → RelD L t x z → Sorted L t z
-  | .int, x, _, h | .point _, x, _, h => ⟨x, h⟩
+  | .int, x, _, h | .point _, x, _, h | .span, x, _, h => ⟨x, h⟩
   | .str, x, _, h => ⟨(x : Str).1, (x : Str).2, h⟩
   | .dsl .fresh _, x, _, h => ⟨_, h⟩
   | .id, x, _, ⟨d, n, hf, h⟩ => by
@@ -135,7 +135,7 @@ theorem effFix (hL : SortedLayout L) {e : Ty} {x : OwnEffectV e} {z : Val} (h : 
         obtain ⟨h1, h2, rfl, h4, h5, h6, vi, va, rfl, hi, dg, ng, valsg, hfg, rfl, hrs⟩ := hh
         refine ⟨h1, h2, rfl, h4, h5, h6, _, _, rfl, fixV_relD _ _ _ hi, dg, ng, _, hfg, ?_, fixVs_relDs _ _ _ hrs⟩
         simp [fixV, ← h6, hfg, Val.args]
-  · obtain ⟨d', n', hf', rfl⟩ := srt_dt hs (by simp) (by simp) (by simp) (by simp) (by simp)
+  · obtain ⟨d', n', hf', rfl⟩ := srt_dt hs (by simp) (by simp) (by simp) (by simp) (by simp) (by simp)
     rw [hf] at hf'
     cases hf'
     obtain ⟨D, hD1, hD2⟩ := find_datatype hd hf

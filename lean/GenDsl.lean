@@ -47,37 +47,29 @@ def moduleHead (m : DslModule) : String :=
   "//// Generated from lean/Tazuna/Ir/Builtin.lean by `lake exe gen-dsl --write ..`\n" ++
   "//// in lean/. DO NOT EDIT.\n\n" ++ m.head
 
-/-- A type as Gleam writes it inside the `tazuna` module, with `tvars` naming the type variables and `int` the name
-written for `Int`, so a time alias reaches an Int inside an `Option` or a function's result. -/
-partial def gleamTy (tvars : List String) (int : String) : Ty → String
+/-- A type as Gleam writes it inside the `tazuna` module, with `tvars` naming the type variables. -/
+partial def gleamTy (tvars : List String) : Ty → String
   | .list (.tuple [.str, .adt 0 [] _]) => "Rules"
-  | .int => int
+  | .int => "Int"
   | .str => "String"
-  | .list t => s!"List({gleamTy tvars int t})"
-  | .tuple ts => "#(" ++ ", ".intercalate (ts.map (gleamTy tvars int)) ++ ")"
-  | .fn ps r => "fn(" ++ ", ".intercalate (ps.map (gleamTy tvars int)) ++ ") -> " ++ gleamTy tvars int r
+  | .list t => s!"List({gleamTy tvars t})"
+  | .tuple ts => "#(" ++ ", ".intercalate (ts.map (gleamTy tvars)) ++ ")"
+  | .fn ps r => "fn(" ++ ", ".intercalate (ps.map (gleamTy tvars)) ++ ") -> " ++ gleamTy tvars r
   | .adt i args _ =>
     let full := (prelude[i]?.map (·.name)).getD s!"type{i}"
     let n := (full.splitOn ".").getLast!
-    if args.isEmpty then n else n ++ "(" ++ ", ".intercalate (args.map (gleamTy tvars int)) ++ ")"
+    if args.isEmpty then n else n ++ "(" ++ ", ".intercalate (args.map (gleamTy tvars)) ++ ")"
   | .param k => tvars[k]?.getD s!"t{k}"
-  | .bag t => s!"Bag({gleamTy tvars int t})"
-  | .table k v => s!"Table({gleamTy tvars int k}, {gleamTy tvars int v})"
+  | .bag t => s!"Bag({gleamTy tvars t})"
+  | .table k v => s!"Table({gleamTy tvars k}, {gleamTy tvars v})"
   | .point .day => "Date"
   | .point .ms => "Instant"
+  | .span => "Duration"
   | .id => "Id"
-  | .dsl .closure [t] | .dsl .effectClosure [t] => gleamTy tvars int t
+  | .dsl .closure [t] | .dsl .effectClosure [t] => gleamTy tvars t
   | .dsl k args =>
     let n := k.name
-    if args.isEmpty then n else n ++ "(" ++ ", ".intercalate (args.map (gleamTy tvars int)) ++ ")"
-
-/-- The name the DSL writes for the Ints of the slot `slot` of `owner` (`durationInts`). -/
-def intName (owner : String) (slot : Option String) : String :=
-  if durationInts.contains (owner, slot) then "Duration" else "Int"
-
-/-- The type of the field `label` of `owner`, with its Ints written as `intName` names them. -/
-def labelledTy (owner : String) (tvars : List String) (label : Option String) (t : Ty) : String :=
-  gleamTy tvars (if label.isSome then intName owner label else "Int") t
+    if args.isEmpty then n else n ++ "(" ++ ", ".intercalate (args.map (gleamTy tvars)) ++ ")"
 
 /-- A type as an alias's body writes it. -/
 partial def surfaceTy : Surface.STy → String
@@ -94,10 +86,9 @@ def typeParams (ps : List String) : String := if ps.isEmpty then "" else "(" ++ 
 else one parameter per line. -/
 def gleamFn (p : Prim) : String :=
   let s := p.sig
-  let slot (q : PrimParam) : Option String := some (q.label.getD q.name)
-  let paramTy (q : PrimParam) : String := gleamTy s.tvars (intName s.name (slot q)) q.ty
+  let paramTy (q : PrimParam) : String := gleamTy s.tvars q.ty
   let params := s.params.map fun q => (q.label.map (· ++ " ")).getD "" ++ "_" ++ q.name ++ ": " ++ paramTy q
-  let ret := gleamTy s.tvars (intName s.name none) s.ret
+  let ret := gleamTy s.tvars s.ret
   let oneLine := s!"pub fn {s.name}(" ++ ", ".intercalate params ++ s!") -> {ret} \{"
   let head := if oneLine.length ≤ 80 then oneLine
     else
@@ -108,8 +99,7 @@ def gleamFn (p : Prim) : String :=
         | .fn ps r | .dsl .closure [.fn ps r] | .dsl .effectClosure [.fn ps r] =>
           if whole.length ≤ 81 then whole
           else
-            let int := intName s.name (slot q)
-            s!"  {pre}fn(" ++ ", ".intercalate (ps.map (gleamTy s.tvars int)) ++ s!") ->\n    {gleamTy s.tvars int r},\n"
+            s!"  {pre}fn(" ++ ", ".intercalate (ps.map (gleamTy s.tvars)) ++ s!") ->\n    {gleamTy s.tvars r},\n"
         | _ => whole
       s!"pub fn {s.name}(\n" ++ String.join (s.params.map line) ++ s!") -> {ret} \{"
   docLines s.doc ++ head ++ "\n  panic as \"tazuna's built-ins run only in the engine\"\n}\n"
@@ -122,7 +112,7 @@ def gleamSection (m : DslModule) : String :=
     let n := (d.name.splitOn ".").getLast!
     let variant (v : Variant) : String :=
       if v.fields.isEmpty then s!"  {v.name}\n" else
-      let fs := v.fields.map fun f => (f.label.map (· ++ ": ")).getD "" ++ labelledTy d.name d.params f.label f.ty
+      let fs := v.fields.map fun f => (f.label.map (· ++ ": ")).getD "" ++ gleamTy d.params f.ty
       let one := s!"  {v.name}(" ++ ", ".intercalate fs ++ ")"
       if one.length ≤ 80 then one ++ "\n"
       else s!"  {v.name}(\n" ++ String.join (fs.map (s!"    {·},\n")) ++ "  )\n"

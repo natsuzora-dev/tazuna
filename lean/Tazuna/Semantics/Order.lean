@@ -395,7 +395,7 @@ mutual
 /-- The Erlang term Gleam's Erlang target represents a value by. A bag, which has no Erlang form of its own, is the
 list of its items in ascending order. -/
 def Ty.erl : (t : Ty) → t.den0 → Erl
-  | .int, n => .int n
+  | .int, n | .span, n => .int n
   | .str, s => .bin s.1
   | .list t, xs => .list (xs.map (Ty.erl t))
   | .bag t, xs => .list (Erl.sort (xs.map (Ty.erl t)))
@@ -428,7 +428,7 @@ mutual
 /-- Whether the canonical order on the type is total with `==` as its equality: the type is `comparable`, and the
 variants of each custom type have distinct atoms, which Gleam's naming rules give and loading checks. -/
 def Ty.ordered : Ty → Bool
-  | .int | .str | .point _ | .id | .param _ => true
+  | .int | .str | .point _ | .id | .param _ | .span => true
   | .dsl k _ => k == .fresh
   | .list t | .bag t => Ty.ordered t
   | .tuple ts => Ty.ordereds ts
@@ -636,7 +636,7 @@ mutual
 /-- `==` is equality of Erlang terms on every ordered type. -/
 theorem Ty.erl_iff : (t : Ty) → t.ordered T = true → (x y : t.den0) →
     ((Ty.semWith Dsl.base t).2 x y = true ↔ t.erl T x = t.erl T y)
-  | .int, _, x, y => (beq_iff_eq (α := Int) (a := x) (b := y)).trans ⟨congrArg Erl.int, Erl.int.inj⟩
+  | .int, _, x, y | .span, _, x, y => (beq_iff_eq (α := Int) (a := x) (b := y)).trans ⟨congrArg Erl.int, Erl.int.inj⟩
   | .str, _, x, y => (beq_iff_eq (α := Str) (a := x) (b := y)).trans ⟨fun h => h ▸ rfl, fun h => Subtype.ext (Erl.bin.inj h)⟩
   | .point _, _, x, y => (beq_iff_eq (α := Int) (a := x) (b := y)).trans ⟨congrArg Erl.int, Erl.int.inj⟩
   | .param _, _, x, y => by simp [Ty.semWith, Ty.erl]

@@ -93,6 +93,7 @@ def tyText (T : List TypeDecl) : Ty → String
   | .table k v => s!"Table({tyText T k}, {tyText T v})"
   | .point .day => "Date"
   | .point .ms => "Instant"
+  | .span => "Duration"
   | .id => "Id"
   | .dsl k args =>
     let name := k.decl.1

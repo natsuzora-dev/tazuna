@@ -51,7 +51,7 @@ theorem Dsl.idxOf_inj {k k' : Dsl} (h : Dsl.all.idxOf k = Dsl.all.idxOf k') : k 
 
 mutual
 theorem Ty.term_inj : (t : Ty) → {t' : Ty} → Ty.term t = Ty.term t' → t = t'
-  | .int, t', h | .str, t', h | .id, t', h => by cases t' <;> first | rfl | (simp [Ty.term] at h)
+  | .int, t', h | .str, t', h | .id, t', h | .span, t', h => by cases t' <;> first | rfl | (simp [Ty.term] at h)
   | .point u, t', h => by
     cases t' <;> simp [Ty.term] at h
     rename_i u'
@@ -118,7 +118,7 @@ renaming `R` relates them (`hσ`): `Ty.canonBy` reads a counter only through `σ
 sides, and a bag or table as a multiset. -/
 theorem Ty.canonBy_transport (hσ : ∀ {c c' d d'}, R.rel c c' → R.rel d d' → σ1 c = σ2 d → σ1' c' = σ2' d') : (t : Ty) → {x x' y y' : t.den0} → Ty.rel0 R t x x' → Ty.rel0 R t y y' →
     Ty.canonBy σ1 t x = Ty.canonBy σ2 t y → Ty.canonBy σ1' t x' = Ty.canonBy σ2' t y'
-  | .int, _, _, _, _, hx, hy, h | .str, _, _, _, _, hx, hy, h => by
+  | .int, _, _, _, _, hx, hy, h | .str, _, _, _, _, hx, hy, h | .span, _, _, _, _, hx, hy, h => by
     cases hx; cases hy; exact h
   | .point _, _, _, _, _, hx, hy, h => by
     have e : _ = _ := Erl.int.inj h

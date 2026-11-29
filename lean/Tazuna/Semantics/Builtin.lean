@@ -67,7 +67,7 @@ def Ty.ofPick {a : Ty} : Except Bool a.den → (Ty.result a .pickError).den
 mutual
 theorem Ty.isData_inst {args : List Ty} (h : ∀ t ∈ args, t.isData = true) :
     (t : Ty) → t.isData = true → (t.inst args).isData = true
-  | .int, _ | .str, _ | .point _, _ | .id, _ => rfl
+  | .int, _ | .str, _ | .point _, _ | .id, _ | .span, _ => rfl
   | .param k, _ => by
     simp only [Ty.inst]
     cases e : args[k]? with

@@ -135,7 +135,7 @@ set_option linter.tazuna.silentDefault false in
 mutual
 /-- The wire form of a value of type `t`, when it has one. `name` names fresh ids. -/
 def enc : (t : Ty) → t.den0 → Option Wire
-  | .int, n => some (.num n)
+  | .int, n | .span, n => some (.num n)
   | .str, s => some (.str s.1)
   | .list t, xs => (xs.mapM (enc t)).map .arr
   | .bag t, xs => ((Ty.sortBy T t xs).mapM (enc t)).map .arr
@@ -180,7 +180,7 @@ mutual
 source, Bool and Nil as the prelude declares them, and every variant of a custom type `writable` with a key for each
 field. -/
 def Ty.encodes : Ty → Bool
-  | .int | .str | .point _ | .id => true
+  | .int | .str | .point _ | .id | .span => true
   | .list t | .bag t => Ty.encodes t
   | .tuple ts => Ty.encodess ts
   | .adt 0 _ vs => match vs with
@@ -223,7 +223,7 @@ def idsOf : (t : Ty) → t.den0 → List IdV
   | .adt _ _ vs, x => idsOfAlts vs x
   | .table k v, x => (Ty.sortKeys T k v x.1).flatMap fun (a, b) => idsOf k a ++ idsOf v b
   | .id, n => [n]
-  | .int, _ | .str, _ | .point _, _ | .fn .., _ | .param _, _ | .dsl .., _ => []
+  | .int, _ | .str, _ | .point _, _ | .fn .., _ | .param _, _ | .dsl .., _ | .span, _ => []
 def idsOfs : (ts : List Ty) → (Ty.semsWith Dsl.base ts).1 → List IdV
   | [], () => []
   | t :: ts, (x, xs) => idsOf t x ++ idsOfs ts xs
@@ -243,7 +243,7 @@ set_option linter.tazuna.silentDefault false in
 mutual
 /-- The value of type `t` a wire form writes, when it writes one. `lookup` reads fresh ids' names. -/
 def dec : (t : Ty) → Wire → Option t.den0
-  | .int, .num n => some n
+  | .int, .num n | .span, .num n => some n
   | .str, .str s => Str.of? s
   | .list t, .arr ws => ws.mapM (dec t)
   | .bag t, .arr ws => ws.mapM (dec t)

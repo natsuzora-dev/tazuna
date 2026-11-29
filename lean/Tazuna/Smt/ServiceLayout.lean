@@ -248,7 +248,7 @@ theorem slotted_addTyWith (hS : NoSlots S) (hd : ∀ L k a, Slotted S K L → Sl
       (hS _ (by simp) (by simp) (by simp)).symm) _ _ rfl
   | L, h, .fn ps r => slotted_addTyWith hS hd _ (slotted_addTysWith hS hd L h ps) r
   | L, h, .dsl k a => hd L k a h
-  | _, h, .int | _, h, .str | _, h, .point _ | _, h, .param _ => h
+  | _, h, .int | _, h, .str | _, h, .point _ | _, h, .param _ | _, h, .span => h
 theorem slotted_addTysWith (hS : NoSlots S) (hd : ∀ L k a, Slotted S K L → Slotted S K (dsl L k a)) :
     (L : Layout) → Slotted S K L → (ts : List Ty) → Slotted S K (Layout.addTysWith S dsl L ts)
   | _, h, [] => h

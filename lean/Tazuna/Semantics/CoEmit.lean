@@ -489,7 +489,7 @@ variable {i : Nat}
 mutual
 /-- Every value is `Ok` where every constructor is allowed. -/
 theorem ok_true : (t : Ty) → (x : t.den) → Ok i (fun _ => True) t x
-  | .int, _ | .str, _ | .param _, _ | .point _, _ | .id, _ => trivial
+  | .int, _ | .str, _ | .param _, _ | .point _, _ | .id, _ | .span, _ => trivial
   | .list t, _ => fun x _ => ok_true t x
   | .bag t, _ => fun x _ => ok_true t x
   | .table k w, _ => fun e _ => ⟨ok_true k e.1, ok_true w e.2⟩
@@ -515,7 +515,7 @@ theorem ok_true : (t : Ty) → (x : t.den) → Ok i (fun _ => True) t x
     | .effectClosure, [.int], _ | .effectClosure, [.str], _ | .effectClosure, [.list _], _
     | .effectClosure, [.tuple _], _ | .effectClosure, [.adt ..], _ | .effectClosure, [.param _], _
     | .effectClosure, [.bag _], _ | .effectClosure, [.table ..], _ | .effectClosure, [.point _], _
-    | .effectClosure, [.id], _ | .effectClosure, [.dsl ..], _ => trivial
+    | .effectClosure, [.id], _ | .effectClosure, [.dsl ..], _ | .effectClosure, [.span], _ => trivial
 theorem oks_true : (ts : List Ty) → (xs : Ty.dens ts) → Oks i (fun _ => True) ts xs
   | [], _ => trivial
   | t :: ts, (x, xs) => ⟨ok_true t x, oks_true ts xs⟩

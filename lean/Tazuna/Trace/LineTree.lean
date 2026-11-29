@@ -34,7 +34,7 @@ mutual
 /-- The tree of a value of type `t`, with its fresh ids at the leaves, where it has a wire form: an id from outside is
 data, compared as its name. -/
 def valTree : (t : Ty) → t.den0 → Option (Tree Key)
-  | .int, n => some (.atom (.int n))
+  | .int, n | .span, n => some (.atom (.int n))
   | .str, s => some (.atom (.bin s.1))
   | .list t, xs => (xs.mapM (valTree t)).map .seq
   | .bag t, xs => (xs.mapM (valTree t)).map .bag
@@ -67,7 +67,7 @@ set_option linter.tazuna.silentDefault false in
 mutual
 /-- The tree of a wire form read as type `t`, with the names of fresh ids at the leaves. -/
 def wireTree : (t : Ty) → Wire → Option (Tree Name)
-  | .int, .num n => some (.atom (.int n))
+  | .int, .num n | .span, .num n => some (.atom (.int n))
   | .str, .str s => some (.atom (.bin s))
   | .list t, .arr ws => (ws.mapM (wireTree t)).map .seq
   | .bag t, .arr ws => (ws.mapM (wireTree t)).map .bag

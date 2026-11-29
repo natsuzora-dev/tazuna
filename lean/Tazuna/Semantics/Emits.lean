@@ -24,7 +24,7 @@ def Ty.mentions (i : Nat) : Ty → Bool
   | .fn ps r => Ty.mentionsL i ps || Ty.mentions i r
   | .table k w => Ty.mentions i k || Ty.mentions i w
   | .dsl _ a => Ty.mentionsL i a
-  | .int | .str | .param _ | .point _ | .id => false
+  | .int | .str | .param _ | .point _ | .id | .span => false
 def Ty.mentionsL (i : Nat) : List Ty → Bool
   | [] => false
   | t :: ts => Ty.mentions i t || Ty.mentionsL i ts
@@ -49,7 +49,7 @@ this holds, is built with a constructor `okV` allows. A kept function is read by
 its `on_answer` returns at any answer of a type that cannot hold such a value. A request's `on_answer` runs only in a
 later step, so a request is not read. -/
 def Ok : (t : Ty) → t.den → Prop
-  | .int, _ | .str, _ | .param _, _ | .point _, _ | .id, _ => True
+  | .int, _ | .str, _ | .param _, _ | .point _, _ | .id, _ | .span, _ => True
   | .list t, xs => ∀ x ∈ Ty.listItems xs, Ok t x
   | .bag t, xs => ∀ x ∈ Ty.bagItems xs, Ok t x
   | .table k w, x => ∀ e ∈ Ty.entries x, Ok k e.1 ∧ Ok w e.2
@@ -79,7 +79,7 @@ variable {i okV}
 mutual
 /-- A type that cannot hold a value of the declaration: every value of it is `Ok`. -/
 theorem ok_free : (t : Ty) → t.mentions i = false → (x : t.den) → Ok i okV t x
-  | .int, _, _ | .str, _, _ | .param _, _, _ | .point _, _, _ | .id, _, _ => trivial
+  | .int, _, _ | .str, _, _ | .param _, _, _ | .point _, _, _ | .id, _, _ | .span, _, _ => trivial
   | .list t, h, _ => fun x _ => ok_free t (by simpa [Ty.mentions] using h) x
   | .bag t, h, _ => fun x _ => ok_free t (by simpa [Ty.mentions] using h) x
   | .table k w, h, _ => by
@@ -116,7 +116,7 @@ theorem ok_free : (t : Ty) → t.mentions i = false → (x : t.den) → Ok i okV
     | .effectClosure, [.int], _, _ | .effectClosure, [.str], _, _ | .effectClosure, [.list _], _, _
     | .effectClosure, [.tuple _], _, _ | .effectClosure, [.adt ..], _, _ | .effectClosure, [.param _], _, _
     | .effectClosure, [.bag _], _, _ | .effectClosure, [.table ..], _, _ | .effectClosure, [.point _], _, _
-    | .effectClosure, [.id], _, _ | .effectClosure, [.dsl ..], _, _ => trivial
+    | .effectClosure, [.id], _, _ | .effectClosure, [.dsl ..], _, _ | .effectClosure, [.span], _, _ => trivial
 theorem oks_free : (ts : List Ty) → Ty.mentionsL i ts = false → (xs : Ty.dens ts) → Oks i okV ts xs
   | [], _, _ => trivial
   | t :: ts, h, (x, xs) => by

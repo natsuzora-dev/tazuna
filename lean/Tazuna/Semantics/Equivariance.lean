@@ -15,7 +15,7 @@ section Lemmas
 
 mutual
 theorem Ty.isData_of_comparable : (t : Ty) → t.comparable = true → t.isData = true
-  | .int, _ | .str, _ | .param _, _ | .point _, _ | .id, _ => rfl
+  | .int, _ | .str, _ | .param _, _ | .point _, _ | .id, _ | .span, _ => rfl
   | .list t, h | .bag t, h => Ty.isData_of_comparable t h
   | .table k v, h => by
     simp only [Ty.comparable, Bool.and_eq_true] at h
