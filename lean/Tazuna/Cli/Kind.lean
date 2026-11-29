@@ -171,7 +171,8 @@ inductive Tazuna.Kind : Type
   the state does not enable, which the spec refuses. -/
   | verifyDiffers
   /-- A trace line cannot be read: it is no JSON, has other keys than its kind, names what the service does not list,
-  holds a value not of its type, or names another time than the clock lines brought. -/
+  holds a value not of its type or a fresh id no out line before it showed, or names another time than the clock
+  lines brought. -/
   | traceInvalid
   | prove (k : Tazuna.ProveKind)
   | search (k : Tazuna.SearchKind)
