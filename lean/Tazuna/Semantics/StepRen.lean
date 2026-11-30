@@ -328,19 +328,29 @@ theorem runOwn_ren (ho : Ordered T v) (hmo : R.ctr.Mono) {a a' : Acc v} (ha : Ac
   runOwn_lift T (Q := ExRen R) (fun _ => rfl) (fun _ hmem _ _ hval _ _ hf => runCommand_ren ho hmo ha hmem rel0_own hval hf)
     (fun _ hmem _ _ hval _ _ hf => runQuery_ren ho hmo ha hmem rel0_own hval hf) he
 
-theorem settle_ren (ho : Ordered T v) (hmo : R.ctr.Mono) : (fuel : Nat) → {a a' : Acc v} → AccRen R a a' →
-    ExRen R (settle T fuel a) (settle T fuel a')
+/-- Related steps in progress run related own cascades: they pass related steps in progress, one for one, and end
+alike. -/
+theorem cascade_ren (ho : Ordered T v) (hmo : R.ctr.Mono) : (fuel : Nat) → {a a' : Acc v} → AccRen R a a' →
+    Forall2 (AccRen R) (Diamond.firstRun (ownSys T v) fuel a).1 (Diamond.firstRun (ownSys T v) fuel a').1 ∧
+      ExRen R (settle T fuel a) (settle T fuel a')
   | fuel, a, a', ha => by
     have hown := ha.2.2.2
-    unfold settle
+    unfold settle Diamond.first
+    rw [firstRun_own, firstRun_own]
     match h1 : a.own, h2 : a'.own, fuel, hown with
-    | [], [], _, _ => exact ha
-    | _ :: _, _ :: _, 0, _ => trivial
+    | [], [], _, _ => exact ⟨⟨ha, trivial⟩, ha⟩
+    | _ :: _, _ :: _, 0, _ => exact ⟨⟨ha, trivial⟩, rfl⟩
     | eff :: rest, eff' :: rest', f + 1, ⟨he, hr⟩ =>
       dsimp only
-      obtain ⟨hst, hevs, hout, -⟩ := ha
-      exact (runOwn_ren ho hmo (a := { a with own := rest }) (a' := { a' with own := rest' }) ⟨hst, hevs, hout, hr⟩
-        he).bind fun b b' hb => settle_ren ho hmo f hb
+      have hb := runOwn_ren ho hmo (a := { a with own := rest }) (a' := { a' with own := rest' })
+        ⟨ha.1, ha.2.1, ha.2.2.1, hr⟩ he
+      revert hb
+      generalize runOwn T { a with own := rest } eff = y
+      generalize runOwn T { a' with own := rest' } eff' = y'
+      intro hb
+      match y, y', hb with
+      | .error _, .error _, hb => exact ⟨⟨ha, trivial⟩, hb⟩
+      | .ok _, .ok _, hb => exact ⟨⟨ha, (cascade_ren ho hmo f hb).1⟩, (cascade_ren ho hmo f hb).2⟩
     | [], _ :: _, _, h | _ :: _, [], _, h => exact h.elim
 
 theorem machineInvariants_ren {records records' : v.records.den0}
@@ -385,7 +395,7 @@ def ResultRen (R : Ren) (r r' : Result v) : Prop :=
 theorem finish_ren (ho : Ordered T v) (hmo : R.ctr.Mono) {s0 s0' : State v} (hs0 : StateRen R s0 s0') {a a' : Except Fault (Acc v)}
     (ha : ExRen R a a') :
     ResultRen R (finish T s0 a) (finish T s0' a') := by
-  have h := ha.bind fun b b' hb => settle_ren ho hmo v.cascadeNat hb
+  have h := ha.bind fun b b' hb => (cascade_ren ho hmo v.cascadeNat hb).2
   unfold finish
   revert h
   generalize a >>= settle T v.cascadeNat = y

@@ -12,43 +12,14 @@ variable (T : List TypeDecl) {v : ServiceV}
 
 /-- The steps in progress the cascade passes from `a` in the semantics' order: `a`, then after each internal step
 the one it reaches, until no own effect waits, the fuel ends or an internal step faults. -/
-def cascadeStates : Nat → Acc v → List (Acc v)
-  | fuel, a => a :: match a.own, fuel with
-    | [], _ | _ :: _, 0 => []
-    | eff :: rest, f + 1 => match runOwn T { a with own := rest } eff with
-      | .ok b => cascadeStates f b
-      | .error _ => []
-
-/-- `settle` that also gives the steps in progress it passes (`cascadeStates`), so one run of the cascade serves the
-step and explore's check of it. -/
-def settleStates : Nat → Acc v → List (Acc v) × Except Fault (Acc v)
-  | fuel, a => match a.own, fuel with
-    | [], _ => ([a], .ok a)
-    | _ :: _, 0 => ([a], .error .cascadeLimit)
-    | eff :: rest, f + 1 => match runOwn T { a with own := rest } eff with
-      | .ok b => let r := settleStates f b; (a :: r.1, r.2)
-      | .error e => ([a], .error e)
-
-theorem settleStates_eq (fuel : Nat) (a : Acc v) :
-    settleStates T fuel a = (cascadeStates T fuel a, settle T fuel a) := by
-  induction fuel generalizing a with
-  | zero => unfold settleStates cascadeStates settle; cases a.own <;> rfl
-  | succ f ih =>
-    unfold settleStates cascadeStates settle
-    cases a.own with
-    | nil => rfl
-    | cons eff rest =>
-      simp only
-      cases runOwn T { a with own := rest } eff with
-      | ok b => simp [ih, bind, Except.bind]
-      | error e => rfl
+def cascadeStates (fuel : Nat) (a : Acc v) : List (Acc v) := (Diamond.firstRun (ownSys T v) fuel a).1
 
 /-- `finish` that also gives the steps in progress the cascade passes. -/
 def finishStates (s0 : State v) (a : Except Fault (Acc v)) : Result v × List (Acc v) :=
   match a with
   | .error f => (⟨s0, .fault f, [], []⟩, [])
   | .ok a =>
-    let r := settleStates T v.cascadeNat a
+    let r := Diamond.firstRun (ownSys T v) v.cascadeNat a
     (match r.2 with
       | .error f => ⟨s0, .fault f, [], []⟩
       | .ok a => match invariants a.state with
@@ -59,7 +30,7 @@ theorem finishStates_eq (s0 : State v) (a : Except Fault (Acc v)) :
     finishStates T s0 a = (finish T s0 a, a.toOption.elim [] (cascadeStates T v.cascadeNat)) := by
   cases a with
   | error f => rfl
-  | ok a => simp only [finishStates, finish, settleStates_eq]; rfl
+  | ok a => rfl
 
 /-- `step` that also gives the steps in progress its cascade passes, from where it starts (`begins`). -/
 def stepStates (s : State v) (x : Input v) : Result v × List (Acc v) :=
@@ -99,27 +70,9 @@ theorem begins_ren {s s' : State v} (hs : StateRen R s s') {x x' : Input v} (hx 
   | .cascade _ _, .cascade _ _, ⟨_, ha⟩ => exact toOption_ren ha
 
 /-- Related steps in progress pass related steps in progress, one for one. -/
-theorem cascadeStates_ren : (fuel : Nat) → {a a' : Acc v} → AccRen R a a' →
-    Forall2 (AccRen R) (cascadeStates T fuel a) (cascadeStates T fuel a')
-  | fuel, a, a', ha => by
-    have hown := ha.2.2.2
-    unfold cascadeStates
-    refine ⟨ha, ?_⟩
-    match h1 : a.own, h2 : a'.own, fuel, hown with
-    | [], [], _, _ => trivial
-    | _ :: _, _ :: _, 0, _ => trivial
-    | eff :: rest, eff' :: rest', f + 1, ⟨he, hr⟩ =>
-      dsimp only
-      obtain ⟨hst, hevs, hout, -⟩ := ha
-      have hb := runOwn_ren ho hmo (a := { a with own := rest }) (a' := { a' with own := rest' }) ⟨hst, hevs, hout, hr⟩ he
-      revert hb
-      generalize runOwn T { a with own := rest } eff = y
-      generalize runOwn T { a' with own := rest' } eff' = y'
-      intro hb
-      match y, y', hb with
-      | .error _, .error _, _ => trivial
-      | .ok _, .ok _, hb => exact cascadeStates_ren f hb
-    | [], _ :: _, _, h | _ :: _, [], _, h => exact h.elim
+theorem cascadeStates_ren (fuel : Nat) {a a' : Acc v} (ha : AccRen R a a') :
+    Forall2 (AccRen R) (cascadeStates T fuel a) (cascadeStates T fuel a') :=
+  (cascade_ren ho hmo fuel ha).1
 
 end Ren
 

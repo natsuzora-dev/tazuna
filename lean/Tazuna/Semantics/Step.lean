@@ -2,6 +2,7 @@ import Tazuna.Semantics.Eval
 import Tazuna.Semantics.Order
 import Tazuna.Semantics.Rules
 import Tazuna.Semantics.PerMachine
+import Tazuna.Semantics.Diamond
 
 /-! The step semantics of one service. A step takes one input line and yields exactly one outcome, the events it
 applied, the out lines and the next state. Inside a step the cascade runs to completion: each event is applied, then
@@ -404,20 +405,58 @@ def runOwn (a : Acc v) : OwnEffectV v.event → Except Fault (Acc v)
     | some _, some ⟨x, hi, ho⟩ => runQuery T a x own (cast (congrArg Ty.den0 hi) value) (ho ▸ onAnswer)
     | _, _ => .error (.invalidEffect name .unlisted)
 
-/-- Runs the waiting own commands and queries in order, one internal step each, until none waits; more than `fuel`
-internal steps is a fault. -/
-def settle : Nat → Acc v → Except Fault (Acc v)
-  | fuel, a => match a.own, fuel with
+/-- The own cascade as a system of steps: the enabled steps are the waiting own effects, and running one takes it out
+of the queue. The spec writes no order among them (`Tazuna.Ir.Step.settle_agrees`). -/
+def ownSys (v : ServiceV) : Diamond.Sys (Acc v) Fault where
+  len a := a.own.length
+  pick a i := runOwn T { a with own := a.own.eraseIdx i } a.own[i]
+  limit := .cascadeLimit
+
+/-- Runs the waiting own commands and queries, the first waiting first, one internal step each, until none waits; more
+than `fuel` internal steps is a fault. -/
+def settle (fuel : Nat) (a : Acc v) : Except Fault (Acc v) := Diamond.first (ownSys T v) fuel a
+
+/-- The own cascade's run by the queue: none waiting ends it, and otherwise the head runs. -/
+theorem firstRun_own (fuel : Nat) (a : Acc v) : Diamond.firstRun (ownSys T v) fuel a = match a.own, fuel with
+    | [], _ => ([a], .ok a)
+    | _ :: _, 0 => ([a], .error .cascadeLimit)
+    | eff :: rest, f + 1 => match runOwn T { a with own := rest } eff with
+      | .error e => ([a], .error e)
+      | .ok b => let r := Diamond.firstRun (ownSys T v) f b; (a :: r.1, r.2) := by
+  obtain ⟨st, evs, out, own⟩ := a
+  rw [Diamond.firstRun]
+  cases own with
+  | nil => rfl
+  | cons eff rest =>
+    cases fuel with
+    | zero => rfl
+    | succ f =>
+      simp only [ownSys, List.length_cons, Nat.add_one_ne_zero, ↓reduceDIte, Fin.getElem_fin, List.getElem_cons_zero,
+        List.eraseIdx_cons_zero]
+      cases runOwn T { state := st, events := evs, out := out, own := rest } eff <;> rfl
+
+theorem settle_eq (fuel : Nat) (a : Acc v) : settle T fuel a = match a.own, fuel with
     | [], _ => .ok a
     | _ :: _, 0 => .error .cascadeLimit
-    | eff :: rest, f + 1 => do settle f (← runOwn T { a with own := rest } eff)
+    | eff :: rest, f + 1 => runOwn T { a with own := rest } eff >>= settle T f := by
+  unfold settle Diamond.first
+  rw [firstRun_own]
+  obtain ⟨st, evs, out, own⟩ := a
+  cases own with
+  | nil => rfl
+  | cons eff rest =>
+    cases fuel with
+    | zero => rfl
+    | succ f =>
+      simp only [bind, Except.bind]
+      cases runOwn T { state := st, events := evs, out := out, own := rest } eff <;> rfl
 
 /-- What every internal step keeps, the own cascade keeps. -/
 theorem settle_keeps (P : Acc v → Prop)
     (h : ∀ a eff rest, a.own = eff :: rest → P a → ∀ b, runOwn T { a with own := rest } eff = .ok b → P b) :
     (fuel : Nat) → (a : Acc v) → P a → ∀ b, settle T fuel a = .ok b → P b
   | fuel, a, ha, b, hb => by
-    unfold settle at hb
+    rw [settle_eq] at hb
     match hown : a.own, fuel, hb with
     | [], _, hb => cases hb; exact ha
     | _ :: _, 0, hb => cases hb

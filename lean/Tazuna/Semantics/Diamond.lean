@@ -67,17 +67,20 @@ def Commutes (I : α → Prop) (E : α → α → Prop) : Prop :=
 /-- Steps that succeed keep `I`. -/
 def Preserved (I : α → Prop) : Prop := ∀ a i b, I a → S.pick a i = .ok b → I b
 
-/-- The run that always picks the first enabled step. -/
-def first : Nat → α → Except ε α
-  | n, a => if h : S.len a = 0 then .ok a else match n with
-    | 0 => .error S.limit
+/-- The run that always picks the first enabled step: the states it passes, from `a` on, and how it ends. -/
+def firstRun : Nat → α → List α × Except ε α
+  | n, a => if h : S.len a = 0 then ([a], .ok a) else match n with
+    | 0 => ([a], .error S.limit)
     | n + 1 => match S.pick a ⟨0, Nat.pos_of_ne_zero h⟩ with
-      | .error e => .error e
-      | .ok b => first n b
+      | .error e => ([a], .error e)
+      | .ok b => let r := firstRun n b; (a :: r.1, r.2)
+
+/-- How the run that always picks the first enabled step ends. -/
+def first (n : Nat) (a : α) : Except ε α := (firstRun S n a).2
 
 theorem runs_first : (n : Nat) → (a : α) → Runs S n a (first S n a)
   | n, a => by
-    unfold first
+    unfold first firstRun
     by_cases h : S.len a = 0
     · simp only [h, ↓reduceDIte]; exact .done h
     · simp only [h, ↓reduceDIte]
