@@ -643,8 +643,8 @@ is `unrollOne_at`'s, for a step of a run. -/
 theorem unrollOne_covers (hL : SortedLayout L) (goal : StepGoal v senv.nT) (S : SymState v) (shown : List (Term × Term))
     (i b : Nat) (f : Option Nat) {s : State v} {seen : List IdV} (hR : StateRel M L T (shapes v) S s)
     (hinv : Step.Inv P s) (h0 : i = 0 → s.pending = []) (hs : IdsExact M L shown seen)
-    (hsrt : ∀ t ∈ (unrollOne L T P v senv goal S shown i b f).1, (L.srt? t).isSome = true)
-    (hnr : (unrollOne L T P v senv goal S shown i b f).2.2.2.1 = []) {x : Input v}
+    (hsrt : ∀ t ∈ (unrollOne L T P v senv goal S shown i b f).tys, (L.srt? t).isSome = true)
+    (hnr : (unrollOne L T P v senv goal S shown i b f).refused = []) {x : Input v}
     (hvs : (unrollVals L chk.callerData x).isSome) (hfit : StepFits L T P v s x) (hsh : x.Shown T seen s)
     (hnu : ∀ w, (step T v s x).outcome ≠ .refused w)
     (hgoal : ∀ inp t, inp.decode M L chk.callerData = some x → encodeStep L T P v senv S inp = .ok t →
@@ -652,8 +652,8 @@ theorem unrollOne_covers (hL : SortedLayout L) (goal : StepGoal v senv.nT) (S : 
     (hf : f.all (· == x.pick) = true)
     (hvars : ∀ q (h : q < (stepVals L v chk.callerData senv.nT i b x).length),
       M.vars (b + q) = (stepVals L v chk.callerData senv.nT i b x)[q]) :
-    (∀ a ∈ (unrollOne L T P v senv goal S shown i b f).2.1, Holds M a) ∧
-      (unrollOne L T P v senv goal S shown i b f).2.2.1.decode M L chk.callerData = some x := by
+    (∀ a ∈ (unrollOne L T P v senv goal S shown i b f).asserts, Holds M a) ∧
+      (unrollOne L T P v senv goal S shown i b f).step.decode M L chk.callerData = some x := by
   have hc := chk.callerData
   obtain ⟨hval, hkn⟩ := hsh
   obtain ⟨vs, hvs'⟩ := Option.isSome_iff_exists.1 hvs
@@ -717,7 +717,7 @@ theorem unrollOne_covers (hL : SortedLayout L) (goal : StepGoal v senv.nT) (S : 
     intro inp hi t ht hpk
     obtain ⟨p, hpk', c, rfl, hv, -⟩ := hplaced inp hi
     exact decode_of_isOf hc hpk' c hvs' hv (isOf_of_picks hc senv hpk' c hR (hnu _) hvs hv hb ht hpk)
-  have hassert : ∀ y ∈ oks, Holds M y.2.2.1 := by
+  have hassert : ∀ y ∈ oks, Holds M y.assert := by
     intro y hy
     obtain ⟨inp, hi, hu⟩ := hok y hy
     obtain ⟨t, valid, wf, ht, hvt, hwf, rfl⟩ := unrollKind_ok senv hu
@@ -820,8 +820,8 @@ theorem unrollOne_covers (hL : SortedLayout L) (goal : StepGoal v senv.nT) (S : 
   obtain ⟨inp0, hi0, hpe0, hpk0⟩ := hfound
   obtain ⟨y0, hu0, hy0⟩ := hall inp0 (hfil ▸ List.mem_filter.2 ⟨hi0, by rw [hpe0]; exact hf⟩)
   obtain ⟨t0, _, _, ht0, _, _, hy0e⟩ := unrollKind_ok senv hu0
-  have hpick0 : Holds M y0.2.1 := by rw [hy0e]; exact hpk0 t0 ht0
-  have hpick1 : Holds M (selectsT (.var b) y0.1) := by
+  have hpick0 : Holds M y0.picks := by rw [hy0e]; exact hpk0 t0 ht0
+  have hpick1 : Holds M (selectsT (.var b) y0.kind) := by
     rw [hy0e]; exact hpk0 t0 ht0
   refine ⟨fun a ha => ?_, ?_⟩
   · simp only [List.mem_append, List.mem_map, List.mem_singleton] at ha
@@ -829,7 +829,7 @@ theorem unrollOne_covers (hL : SortedLayout L) (goal : StepGoal v senv.nT) (S : 
     · exact hassert y hy
     · exact (holds_anyT _).2 ⟨_, List.mem_map_of_mem hy0, hpick0⟩
   · simp only [UnrollStep.decode, UnrollStep.taken, UnrollStep.picks, Option.bind_eq_bind]
-    obtain ⟨k', hk'⟩ : ∃ k', (oks.map (·.1)).find? (fun k =>
+    obtain ⟨k', hk'⟩ : ∃ k', (oks.map (·.kind)).find? (fun k =>
         ((selectsT (.var b) k).denote M).toBool) = some k' :=
       Option.isSome_iff_exists.1 (List.find?_isSome.2 ⟨_, List.mem_map_of_mem hy0, hpick1⟩)
     rw [hk']
@@ -906,8 +906,8 @@ variable {M : Model} {L : Layout} {T : List TypeDecl} {v : ServiceV} {P : List A
 sort holds one, all data. -/
 theorem unrollOne_vals (goal : StepGoal v senv.nT) (S : SymState v) (shown : List (Term × Term)) (i b : Nat)
     (f : Option Nat) (x : Input v) :
-    Forall2 (SortedIf L) (unrollOne L T P v senv goal S shown i b f).1 (stepVals L v chk.callerData senv.nT i b x) ∧
-      ∀ t ∈ (unrollOne L T P v senv goal S shown i b f).1, t.isData = true := by
+    Forall2 (SortedIf L) (unrollOne L T P v senv goal S shown i b f).tys (stepVals L v chk.callerData senv.nT i b x) ∧
+      ∀ t ∈ (unrollOne L T P v senv goal S shown i b f).tys, t.isData = true := by
   have hat := placeKinds_at _ (b + 1) (unrollKinds_terms senv (ans := i != 0))
   rcases hp : placeKinds (unrollKinds v (shapes v) senv.nT (i != 0)) (b + 1) with ⟨inps, e⟩
   rw [hp] at hat
@@ -924,35 +924,26 @@ theorem unrollOne_vals (goal : StepGoal v senv.nT) (S : SymState v) (shown : Lis
 
 /-- The constant after an unrolled step is past its values. -/
 theorem unrollOne_next_vals (S : SymState v) (shown : List (Term × Term)) (i b : Nat) (f : Option Nat) (x : Input v) :
-    (unrollOne L T P v senv .taken S shown i b f).2.2.2.2 = b + (stepVals L v chk.callerData senv.nT i b x).length := by
+    (unrollOne L T P v senv .taken S shown i b f).next = b + (stepVals L v chk.callerData senv.nT i b x).length := by
   rw [unrollOne_next senv S shown i b f, forall2_length (unrollOne_vals chk senv .taken S shown i b f x).1]
 
 theorem unrollSteps_vals : (xs : List (Input v)) → (fs : List (Option Nat)) → fs.length = xs.length →
     (S : SymState v) → (shown : List (Term × Term)) → (i b : Nat) →
-    Forall2 (SortedIf L) (unrollSteps L T P v senv S shown i b fs).1 (runVals L v chk.callerData senv.nT i b xs) ∧
-      ∀ t ∈ (unrollSteps L T P v senv S shown i b fs).1, t.isData = true
+    Forall2 (SortedIf L) (unrollSteps L T P v senv S shown i b fs).tys (runVals L v chk.callerData senv.nT i b xs) ∧
+      ∀ t ∈ (unrollSteps L T P v senv S shown i b fs).tys, t.isData = true
   | [], [], _, _, _, _, _ => by simp [unrollSteps, runVals, Forall2]
   | [], _ :: _, h, _, _, _, _ | _ :: _, [], h, _, _, _, _ => by simp at h
   | x :: xs, f :: fs, hl, S, shown, i, b => by
     have h1 := unrollOne_vals chk senv .taken S shown i b f x
     rcases ho : unrollOne L T P v senv .taken S shown i b f with ⟨tys, asserts, st, refused, b'⟩
     have hb' : b' = (placeKinds (unrollKinds v (shapes v) senv.nT (i != 0)) (b + 1)).2 := by
-      have : (unrollOne L T P v senv .taken S shown i b f).2.2.2.2 = b' := by rw [ho]
+      have : (unrollOne L T P v senv .taken S shown i b f).next = b' := by rw [ho]
       rw [← this]; rfl
     have ih := unrollSteps_vals xs fs (by simpa using hl) st.after (shown ++ st.shows) (i + 1) b'
     rw [ho] at h1
     simp only [unrollSteps, ho, runVals, ← hb'] at ih ⊢
     exact ⟨forall2_append h1.1 ih.1, fun t ht => (List.mem_append.1 ht).elim (h1.2 t) (ih.2 t)⟩
 
--- A list's last item, with the default standing for the empty list.
-set_option linter.tazuna.silentDefault false in
-theorem getLast?_cons_getD {α β : Type} (f : α → β) (a : α) (l : List α) (z : β) :
-    (((a :: l).getLast?).map f).getD z = ((l.getLast?).map f).getD (f a) := by
-  rw [List.getLast?_cons]
-  cases h : l.getLast? <;> simp
-
--- With no step, the state the steps leave is `S`.
-set_option linter.tazuna.silentDefault false in
 /-- The steps of an unrolled run from terms that denote the run's state `s`, after steps whose shown positions are
 exactly `seen`, whose constants hold a fitting run's values, hold their assertions and are that run; the state their
 last step leaves denotes the run's last state, and their shown positions are exactly the ids its out lines showed. -/
@@ -960,19 +951,17 @@ theorem unrollSteps_covers (hL : SortedLayout L) : (xs : List (Input v)) → (fs
     PicksFit fs xs → (S : SymState v) →
     (shown : List (Term × Term)) → (i b : Nat) → {s : State v} → {seen : List IdV} → StateRel M L T (shapes v) S s →
     Step.Inv P s → (i = 0 → s.pending = []) → IdsExact M L shown seen →
-    (∀ t ∈ (unrollSteps L T P v senv S shown i b fs).1, (L.srt? t).isSome = true) →
-    (unrollSteps L T P v senv S shown i b fs).2.2.2 = [] → RunFits L T P v chk.callerData seen s xs →
+    (∀ t ∈ (unrollSteps L T P v senv S shown i b fs).tys, (L.srt? t).isSome = true) →
+    (unrollSteps L T P v senv S shown i b fs).refused = [] → RunFits L T P v chk.callerData seen s xs →
     (∀ q (h : q < (runVals L v chk.callerData senv.nT i b xs).length),
       M.vars (b + q) = (runVals L v chk.callerData senv.nT i b xs)[q]) →
-    (∀ a ∈ (unrollSteps L T P v senv S shown i b fs).2.1, Holds M a) ∧
-      UnrollRun L T M chk.callerData s (unrollSteps L T P v senv S shown i b fs).2.2.1 xs ∧
-      StateRel M L T (shapes v) (((unrollSteps L T P v senv S shown i b fs).2.2.1.getLast?.map (·.after)).getD S)
-        (run T v s xs).1 ∧
-      IdsExact M L (shown ++ (unrollSteps L T P v senv S shown i b fs).2.2.1.flatMap (·.shows))
+    (∀ a ∈ (unrollSteps L T P v senv S shown i b fs).asserts, Holds M a) ∧
+      UnrollRun L T M chk.callerData s (unrollSteps L T P v senv S shown i b fs).steps xs ∧
+      StateRel M L T (shapes v) (unrollSteps L T P v senv S shown i b fs).last (run T v s xs).1 ∧
+      IdsExact M L (shown ++ (unrollSteps L T P v senv S shown i b fs).steps.flatMap (·.shows))
         (runSeen T v seen s xs)
   | [], [], _, S, _, _, _, s, seen, hR, _, _, hs, _, _, _, _ => by
-    simp only [unrollSteps, UnrollRun, List.getLast?_nil, Option.map_none, Option.getD_none, run, runSeen,
-      List.flatMap_nil, List.append_nil]
+    simp only [unrollSteps, UnrollRun, run, runSeen, List.flatMap_nil, List.append_nil]
     exact ⟨nofun, trivial, hR, hs⟩
   | [], _ :: _, h, _, _, _, _, _, _, _, _, _, _, _, _, _, _ | _ :: _, [], h, _, _, _, _, _, _, _, _, _, _, _, _, _, _ =>
     h.elim
@@ -981,7 +970,7 @@ theorem unrollSteps_covers (hL : SortedLayout L) : (xs : List (Input v)) → (fs
     have hlen := forall2_length (unrollOne_vals chk senv .taken S shown i b f x).1
     rcases ho : unrollOne L T P v senv .taken S shown i b f with ⟨tys, asserts, st, refused, b'⟩
     have hb' : b' = (placeKinds (unrollKinds v (shapes v) senv.nT (i != 0)) (b + 1)).2 := by
-      have : (unrollOne L T P v senv .taken S shown i b f).2.2.2.2 = b' := by rw [ho]
+      have : (unrollOne L T P v senv .taken S shown i b f).next = b' := by rw [ho]
       rw [← this]; rfl
     rw [ho] at hnext hlen
     dsimp only at hnext hlen
@@ -991,7 +980,7 @@ theorem unrollSteps_covers (hL : SortedLayout L) : (xs : List (Input v)) → (fs
         M.vars (b + q) = (stepVals L v chk.callerData senv.nT i b x)[q] := fun q h => by
       rw [hvars q (by simp; omega)]
       exact List.getElem_append_left h
-    have hsrt1 : ∀ t ∈ (unrollOne L T P v senv .taken S shown i b f).1, (L.srt? t).isSome = true := by
+    have hsrt1 : ∀ t ∈ (unrollOne L T P v senv .taken S shown i b f).tys, (L.srt? t).isSome = true := by
       rw [ho]; exact fun t ht => hsrt t (List.mem_append_left _ ht)
     obtain ⟨hvs, hfit1, hsh, hno⟩ := hfit
     have hc1 := unrollOne_covers chk senv hL .taken S shown i b f hR hinv h0 hs hsrt1
@@ -1011,7 +1000,6 @@ theorem unrollSteps_covers (hL : SortedLayout L) : (xs : List (Input v)) → (fs
     refine ⟨fun a ha => (List.mem_append.1 ha).elim (hc1.1 a) (ih.1 a), ⟨hc1.2, hat, ih.2.1⟩, ?_, ?_⟩
     · have e : (run T v s (x :: xs)).1 = (run T v (step T v s x).state xs).1 := by simp [run]
       rw [e]
-      rw [getLast?_cons_getD]
       exact ih.2.2.1
     · simpa [runSeen, List.append_assoc] using ih.2.2.2
 end
@@ -1031,17 +1019,18 @@ theorem runs_covered (hL : SortedLayout L) {fs : List (Option Nat)} {B : UnrollB
     ∃ M : Model, (∀ n (h : n < B.tys.length), VarSorted L B.tys[n] (M.vars n)) ∧ LayoutSorted L B.tys M ∧
       UnrollRun L T M chk.callerData (Step.State.init v) B.steps xs ∧ ∀ a ∈ B.asserts, Holds M a := by
   simp only [unrollBase] at hB
-  obtain ⟨S0, hS0, hB⟩ := bind_ok.1 hB
-  obtain ⟨dts, hdts, hB⟩ := bind_ok.1 hB
-  have hv := unrollSteps_vals chk senv xs fs (forall2_length hpk) S0 [] 0 0
+  obtain ⟨B0, h0, hB⟩ := bind_ok.1 hB
+  obtain ⟨hS0, hdts, ht0, hv0, ha0, hs0, hr0⟩ := initBase_ok L v senv h0
+  simp only [extendBase, ht0, hv0, ha0, hs0, hr0, List.flatMap_nil, List.length_nil, List.nil_append] at hB
+  have hv := unrollSteps_vals chk senv xs fs (forall2_length hpk) B0.last [] 0 0
   have hcov := unrollSteps_covers (M := coverModel L (runVals L v chk.callerData senv.nT 0 0 xs)) chk senv hL xs fs hpk
-    S0 [] 0 0 (init_rel (need_ok.1 hS0)) Step.init_inv (fun _ => rfl) IdsExact.nil
-  rcases hr : unrollSteps L T P v senv S0 [] 0 0 fs with ⟨tys, asserts, steps, refused⟩
+    B0.last [] 0 0 (init_rel hS0) Step.init_inv (fun _ => rfl) IdsExact.nil
+  rcases hr : unrollSteps L T P v senv B0.last [] 0 0 fs with ⟨tys, asserts, steps, refused, last⟩
   rw [hr] at hB hv hcov
   obtain ⟨vars, hvars, hB⟩ := bind_ok.1 hB
   cases pure_ok.1 hB
   have hsrt : ∀ t ∈ tys, (L.srt? t).isSome = true := mapM_some_mem (by rw [mapM_need hvars]; rfl)
-  have hsorted := forall2_sorted_of hv.1 fun t ht => sorted_exists (need_ok.1 hdts) t (hsrt t ht) (hv.2 t ht)
+  have hsorted := forall2_sorted_of hv.1 fun t ht => sorted_exists hdts t (hsrt t ht) (hv.2 t ht)
   have hc := hcov hsrt hnr hfits fun q h => by
     rw [Nat.zero_add]
     exact coverModel_vars (List.getElem?_eq_getElem h)

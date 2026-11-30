@@ -51,15 +51,11 @@ def StepGoal.breaks {v : ServiceV} {n : Nat} (g : FaultTarget) : StepGoal v n :=
 section
 variable (L : Layout) (T : List TypeDecl) (P : List AnySite) (v : ServiceV) (senv : ServiceEnv L v (shapes v))
 
--- With no step in `B`, the break step starts at the initial state `S0`.
-set_option linter.tazuna.silentDefault false in
-/-- The break step after the run `B`, from the state its last step leaves (`S0`, the initial state, where it has none),
-with its pick fixed to `k`: an unrolled step whose kinds assert that the step breaks `g` (`StepGoal.breaks`). The state
-after it is never read: no step follows. -/
-def breakAfter (S0 : SymState v) (B : UnrollBase v senv.nT) (k : Nat) (g : FaultTarget) :
-    List Ty × List Term × UnrollStep v senv.nT × List (SymInput v (shapes v) senv.nT × Refusal) × Nat :=
-  unrollOne L T P v senv (.breaks g) ((B.steps.getLast?.map (·.after)).getD S0) (B.steps.flatMap (·.shows))
-    B.steps.length B.tys.length (some k)
+/-- The break step after the run `B`, from the state its last step leaves, with its pick fixed to `k`: an unrolled
+step whose kinds assert that the step breaks `g` (`StepGoal.breaks`). The state after it is never read: no step
+follows. -/
+def breakAfter (B : UnrollBase v senv.nT) (k : Nat) (g : FaultTarget) : StepPart v senv.nT :=
+  unrollOne L T P v senv (.breaks g) B.last (B.steps.flatMap (·.shows)) B.steps.length B.tys.length (some k)
 
 end
 
@@ -75,12 +71,12 @@ variable {L : Layout} {T : List TypeDecl} {P : List AnySite} {v : ServiceV} {E :
 last) has no model, as an unsat answer to its question (`cubeAsk` with `breakGoal`) or a goal false by its shape says,
 and refuses no input kind. -/
 def BreakLeaf (senv : ServiceEnv L v (shapes v)) (g : FaultTarget) (d : Nat) (ps : List Nat) : Prop :=
-  ∃ k Bj Bd B S0, ps.getLast? = some k ∧ unrollBase L T P v senv (List.replicate (d - ps.length) none) = .ok Bj ∧
-    unrollBase L T P v senv (List.replicate d none) = .ok Bd ∧ initState L v = some S0 ∧
-    extendBase L T P v senv S0 Bj (ps.dropLast.map some) = .ok B ∧ B.refused = [] ∧
-    (breakAfter L T P v senv S0 B k g).2.2.2.1 = [] ∧
-    (Unsat L (cubeAsk Bj Bd (breakGoal Bj B (breakAfter L T P v senv S0 B k g).2.1)) ∨
-      (breakGoal Bj B (breakAfter L T P v senv S0 B k g).2.1).falsy = true)
+  ∃ k Bj Bd B, ps.getLast? = some k ∧ unrollBase L T P v senv (List.replicate (d - ps.length) none) = .ok Bj ∧
+    unrollBase L T P v senv (List.replicate d none) = .ok Bd ∧
+    extendBase L T P v senv Bj (ps.dropLast.map some) = .ok B ∧ B.refused = [] ∧
+    (breakAfter L T P v senv B k g).refused = [] ∧
+    (Unsat L (cubeAsk Bj Bd (breakGoal Bj B (breakAfter L T P v senv B k g).asserts)) ∨
+      (breakGoal Bj B (breakAfter L T P v senv B k g).asserts).falsy = true)
 
 /-- A dead pick of the search for a run that breaks `g`: for every kind of the pick, the step question (`stepAsk`)
 whether its step breaks `g` (`breakT`), or any target a fault breaks (`breakAnyT`), is unsat, or `breakT` is false by
@@ -107,24 +103,24 @@ theorem shownRun_last {x : Input v} : (ys : List (Input v)) → (seen : List IdV
 theorem unrollBase_tys_succ (senv : ServiceEnv L v (shapes v)) {fs : List (Option Nat)} {B Bd : UnrollBase v senv.nT}
     (hB : unrollBase L T P v senv fs = .ok B) (hBd : unrollBase L T P v senv (List.replicate (fs.length + 1) none) = .ok Bd)
     (goal : StepGoal v senv.nT) (S : SymState v) (shown : List (Term × Term)) (p : Option Nat) :
-    Bd.tys = B.tys ++ (unrollOne L T P v senv goal S shown fs.length B.tys.length p).1 := by
+    Bd.tys = B.tys ++ (unrollOne L T P v senv goal S shown fs.length B.tys.length p).tys := by
   simp only [unrollBase] at hB hBd
-  obtain ⟨S0, hS0, hB⟩ := bind_ok.1 hB
-  obtain ⟨_, -, hB⟩ := bind_ok.1 hB
+  obtain ⟨B0, h0, hB⟩ := bind_ok.1 hB
+  obtain ⟨B0', h0', hBd⟩ := bind_ok.1 hBd
+  rw [h0] at h0'
+  cases h0'
+  obtain ⟨-, -, ht0, -, -, hs0, -⟩ := initBase_ok L v senv h0
+  simp only [extendBase, ht0, hs0, List.flatMap_nil, List.length_nil, List.nil_append] at hB hBd
   obtain ⟨_, -, hB⟩ := bind_ok.1 hB
   cases pure_ok.1 hB
-  obtain ⟨S0', hS0', hBd⟩ := bind_ok.1 hBd
-  obtain ⟨_, -, hBd⟩ := bind_ok.1 hBd
   obtain ⟨_, -, hBd⟩ := bind_ok.1 hBd
   cases pure_ok.1 hBd
   dsimp only
-  rw [unrollSteps_tys (List.replicate (fs.length + 1) none) (fs ++ [none]) (by simp) S0' S0 [] [] 0 0,
+  rw [unrollSteps_tys (List.replicate (fs.length + 1) none) (fs ++ [none]) (by simp) B0.last B0.last [] [] 0 0,
     unrollSteps_append]
-  simp only [Nat.zero_add, unrollSteps, List.append_nil]
+  simp only [UnrollPart.append, Nat.zero_add, unrollSteps, List.append_nil]
   exact congrArg _ (unrollOne_tys (T := T) (P := P) (senv := senv) .taken goal _ S _ shown fs.length _ none p).1
 
--- With no step before the break step, it starts at the initial state `S0`.
-set_option linter.tazuna.silentDefault false in
 /-- T6b for a break target at depth `d`: where search's break cubes cover the depth (`BreakCover` from no fixed step),
 no run from the initial state of `d` inputs that fit the slots and are valid, whose steps stay within the slots and
 whose steps before the last fault nowhere, faults at its last step by a fault `g` covers. search's "unsettled within
@@ -146,7 +142,7 @@ theorem noModel_breaks (chk : Checked P E T v) (senv : ServiceEnv L v (shapes v)
   intro ps hcov
   induction hcov with
   | @leaf ps hp hl =>
-    obtain ⟨k, Bj, Bd, B, S0, hk, hBj, hBd, hS0, hB, hnr, hnr', hun⟩ := hl
+    obtain ⟨k, Bj, Bd, B, hk, hBj, hBd, hB, hnr, hnr', hun⟩ := hl
     intro hx
     have hne : ps ≠ [] := by rintro rfl; cases hk
     have hp1 : 1 ≤ ps.length := List.length_pos_iff.2 hne
@@ -163,7 +159,7 @@ theorem noModel_breaks (chk : Checked P E T v) (senv : ServiceEnv L v (shapes v)
       congr 2
       omega
     have hBc : unrollBase L T P v senv (List.replicate (d - ps.length) none ++ ps.dropLast.map some) = .ok B :=
-      extendBase_ok hBj hS0 hB
+      extendBase_ok hBj hB
     have hpk : PicksFit (List.replicate (d - ps.length) none ++ ps.dropLast.map some) ys := by
       rw [hfs]
       refine picksFit_cube rfl ?_
@@ -172,15 +168,14 @@ theorem noModel_breaks (chk : Checked P E T v) (senv : ServiceEnv L v (shapes v)
     have hflen : (List.replicate (d - ps.length) none ++ ps.dropLast.map some).length = ys.length := by
       simp only [List.length_append, List.length_replicate, List.length_map, List.length_dropLast]; omega
     have htys := unrollBase_tys_succ senv hBc (by rw [hflen, hlen]; exact hBd) (.breaks g)
-      ((B.steps.getLast?.map (·.after)).getD S0) (B.steps.flatMap (·.shows)) (some k)
+      B.last (B.steps.flatMap (·.shows)) (some k)
     -- The model: the run's values, then the break step's.
     simp only [unrollBase] at hBc
-    obtain ⟨S0', hS0', hBc⟩ := bind_ok.1 hBc
-    have e0 : S0' = S0 := by rw [need_ok.1 hS0'] at hS0; exact Option.some.inj hS0
-    subst e0
-    obtain ⟨dts, hdts, hBc⟩ := bind_ok.1 hBc
-    rcases hr : unrollSteps L T P v senv S0' [] 0 0 (List.replicate (d - ps.length) none ++ ps.dropLast.map some) with
-      ⟨tys, asserts, steps, refused⟩
+    obtain ⟨B0, h0, hBc⟩ := bind_ok.1 hBc
+    obtain ⟨hS0, -, ht0, hv0, ha0, hs0, hr0⟩ := initBase_ok L v senv h0
+    simp only [extendBase, ht0, hv0, ha0, hs0, hr0, List.flatMap_nil, List.length_nil, List.nil_append] at hBc
+    rcases hr : unrollSteps L T P v senv B0.last [] 0 0 (List.replicate (d - ps.length) none ++ ps.dropLast.map some) with
+      ⟨tys, asserts, steps, refused, last⟩
     rw [hr] at hBc
     obtain ⟨vars, hvars, hBc⟩ := bind_ok.1 hBc
     cases pure_ok.1 hBc
@@ -189,12 +184,12 @@ theorem noModel_breaks (chk : Checked P E T v) (senv : ServiceEnv L v (shapes v)
     have hc := chk.callerData
     let M := coverModel L (runVals L v hc senv.nT 0 0 ys ++
       stepVals L v hc senv.nT ys.length tys.length x)
-    have hv := unrollSteps_vals chk senv ys _ hflen S0' [] 0 0
+    have hv := unrollSteps_vals chk senv ys _ hflen B0.last [] 0 0
     rw [hr] at hv
     dsimp only at hv
     have hvl : (runVals L v hc senv.nT 0 0 ys).length = tys.length := (forall2_length hv.1).symm
     have hsl : steps.length = ys.length := by
-      have := unrollSteps_length (L := L) (T := T) (P := P) (senv := senv) S0' [] 0 0
+      have := unrollSteps_length (L := L) (T := T) (P := P) (senv := senv) B0.last [] 0 0
         (List.replicate (d - ps.length) none ++ ps.dropLast.map some)
       rw [hr] at this; simp at this; omega
     rw [hflen] at htys
@@ -202,7 +197,7 @@ theorem noModel_breaks (chk : Checked P E T v) (senv : ServiceEnv L v (shapes v)
       mapM_some_mem (by rw [unrollBase_vars L T P v senv hBd]; rfl)
     have hsrt : ∀ t ∈ tys, (L.srt? t).isSome = true := fun t ht => hsrtBd t (by rw [htys]; exact List.mem_append_left _ ht)
     have hfits : RunFits L T P v hc [] (Step.State.init v) ys := runFits_shown L T P v hc [] _ ys hinYs hshYs hno
-    have hcov := unrollSteps_covers (M := M) chk senv hL ys _ hpk S0' [] 0 0 (init_rel (need_ok.1 hS0'))
+    have hcov := unrollSteps_covers (M := M) chk senv hL ys _ hpk B0.last [] 0 0 (init_rel hS0)
       Step.init_inv (fun _ => rfl) IdsExact.nil (by rw [hr]; exact hsrt) (by rw [hr]; exact hnr) hfits fun q h => by
         rw [Nat.zero_add]
         exact coverModel_vars (by rw [List.getElem?_append_left h]; exact List.getElem?_eq_getElem h)
@@ -211,11 +206,11 @@ theorem noModel_breaks (chk : Checked P E T v) (senv : ServiceEnv L v (shapes v)
     obtain ⟨hA, -, hRend, hsEnd⟩ := hcov
     rw [List.nil_append] at hsEnd
     rw [hsl] at hnr' hun
-    have hsrtB : ∀ t ∈ (unrollOne L T P v senv (.breaks g) ((steps.getLast?.map (·.after)).getD S0')
-        (steps.flatMap (·.shows)) ys.length tys.length (some k)).1, (L.srt? t).isSome = true := by
+    have hsrtB : ∀ t ∈ (unrollOne L T P v senv (.breaks g) last
+        (steps.flatMap (·.shows)) ys.length tys.length (some k)).tys, (L.srt? t).isSome = true := by
       intro t ht
       exact hsrtBd t (by rw [htys]; exact List.mem_append_right _ ht)
-    have hbrk := unrollOne_covers chk senv hL (.breaks g) ((steps.getLast?.map (·.after)).getD S0')
+    have hbrk := unrollOne_covers chk senv hL (.breaks g) last
       (steps.flatMap (·.shows)) ys.length tys.length (some k) hRend (run_inv T chk.reach _ Step.init_inv ys)
       (fun h => by rw [List.length_eq_zero_iff.1 h]; rfl) hsEnd (by exact hsrtB) (by exact hnr') hinX.1 hinX.2 hshX
       (fun _ => by rw [hf]; intro h; cases h) (fun _ _ hdec _ hrel => breakT_holds (command?_of_decode hdec) hrel hf hg)
@@ -224,7 +219,7 @@ theorem noModel_breaks (chk : Checked P E T v) (senv : ServiceEnv L v (shapes v)
           by omega]
         exact List.getElem?_eq_getElem h)
     -- Every variable of the cube's question holds a value of its sort.
-    have hvb := (unrollOne_vals chk senv (.breaks g) ((steps.getLast?.map (·.after)).getD S0')
+    have hvb := (unrollOne_vals chk senv (.breaks g) last
       (steps.flatMap (·.shows)) ys.length tys.length (some k) x)
     have hall : Forall2 (SortedIf L) Bd.tys (runVals L v hc senv.nT 0 0 ys ++ stepVals L v hc senv.nT ys.length tys.length x) := by
       rw [htys]; exact forall2_append hv.1 hvb.1
@@ -238,9 +233,9 @@ theorem noModel_breaks (chk : Checked P E T v) (senv : ServiceEnv L v (shapes v)
     have hM : ∀ n (h : n < Bd.tys.length), VarSorted L Bd.tys[n] (M.vars n) :=
       fun n h => varSorted_of_sorted (forall2_sorted_vars (forall2_imp (fun _ _ h => h.1) hsorted) n h)
     have hS : LayoutSorted L Bd.tys M := layoutSorted_coverModel (forall2_imp (fun _ _ h => h.2) hsorted) hdata
-    have hgoal : Holds M (breakGoal Bj ⟨dts, tys, vars, asserts, steps, refused⟩
-        (unrollOne L T P v senv (.breaks g) ((steps.getLast?.map (·.after)).getD S0') (steps.flatMap (·.shows))
-          ys.length tys.length (some k)).2.1) := by
+    have hgoal : Holds M (breakGoal Bj ⟨B0.datatypes, tys, vars, asserts, steps, refused, last⟩
+        (unrollOne L T P v senv (.breaks g) last (steps.flatMap (·.shows))
+          ys.length tys.length (some k)).asserts) := by
       rw [breakGoal, holds_andT, holds_allT, holds_allT]
       exact ⟨fun c hc' => hA c (List.mem_of_mem_drop hc'), hbrk.1⟩
     have hBa : asserts = Bj.asserts ++ asserts.drop Bj.asserts.length := by
@@ -252,9 +247,9 @@ theorem noModel_breaks (chk : Checked P E T v) (senv : ServiceEnv L v (shapes v)
     rcases hun with hun | hfal
     · obtain ⟨a, ha, hna⟩ := hun.noModel_at (tys := Bd.tys) (by simp [cubeAsk, cubePrefix])
         (unrollBase_dts L T P v senv hBd) (unrollBase_vars L T P v senv hBd) M hM hS
-      refine hna ((?_ : ∀ a ∈ Bj.asserts ++ [breakGoal Bj ⟨dts, tys, vars, asserts, steps, refused⟩
-        (unrollOne L T P v senv (.breaks g) ((steps.getLast?.map (·.after)).getD S0') (steps.flatMap (·.shows))
-          ys.length tys.length (some k)).2.1], Holds M a) a (by simpa [cubeAsk, cubePrefix, TypedScript.script] using ha))
+      refine hna ((?_ : ∀ a ∈ Bj.asserts ++ [breakGoal Bj ⟨B0.datatypes, tys, vars, asserts, steps, refused, last⟩
+        (unrollOne L T P v senv (.breaks g) last (steps.flatMap (·.shows))
+          ys.length tys.length (some k)).asserts], Holds M a) a (by simpa [cubeAsk, cubePrefix, TypedScript.script] using ha))
       intro a ha
       simp only [List.mem_append, List.mem_cons, List.not_mem_nil, or_false] at ha
       rcases ha with ha | rfl

@@ -775,7 +775,7 @@ theorem unrollKind_gap (S : SymState v) (shown : List (Term × Term)) (sel : Ter
       | ok wf => simp only [h1, h2, h3] at h; cases h
 
 theorem unrollOne_gap (S : SymState v) (shown : List (Term × Term)) (i b : Nat) (f : Option Nat) :
-    ∀ p ∈ (unrollOne (Layout.ofService c.program.defs v bnd) T c.P v senv .taken S shown i b f).2.2.2.1, p.2.gap = false := by
+    ∀ p ∈ (unrollOne (Layout.ofService c.program.defs v bnd) T c.P v senv .taken S shown i b f).refused, p.2.gap = false := by
   intro p hp
   simp only [unrollOne, List.mem_filterMap, List.mem_map, List.mem_filter] at hp
   obtain ⟨r, ⟨inp, ⟨hinp, -⟩, rfl⟩, hr⟩ := hp
@@ -787,7 +787,7 @@ theorem unrollOne_gap (S : SymState v) (shown : List (Term × Term)) (i b : Nat)
 
 omit hv in
 theorem unrollOne_avail (S : SymState v) (shown : List (Term × Term)) (i b : Nat) (f : Option Nat) :
-    ∀ t ∈ (unrollOne (Layout.ofService c.program.defs v bnd) T c.P v senv .taken S shown i b f).1, Avail (Layout.ofService c.program.defs v bnd) t := by
+    ∀ t ∈ (unrollOne (Layout.ofService c.program.defs v bnd) T c.P v senv .taken S shown i b f).tys, Avail (Layout.ofService c.program.defs v bnd) t := by
   intro t ht
   simp only [unrollOne, List.mem_append, List.mem_singleton, List.mem_flatMap] at ht
   rcases ht with rfl | ⟨inp, hinp, ht⟩
@@ -796,14 +796,14 @@ theorem unrollOne_avail (S : SymState v) (shown : List (Term × Term)) (i b : Na
     exact (unrollKinds_avail c v k hk b').1 t ht
 
 theorem unrollSteps_gap : (S : SymState v) → (shown : List (Term × Term)) → (i b : Nat) → (fs : List (Option Nat)) →
-    (∀ p ∈ (unrollSteps (Layout.ofService c.program.defs v bnd) T c.P v senv S shown i b fs).2.2.2, p.2.gap = false) ∧
-      ∀ t ∈ (unrollSteps (Layout.ofService c.program.defs v bnd) T c.P v senv S shown i b fs).1,
+    (∀ p ∈ (unrollSteps (Layout.ofService c.program.defs v bnd) T c.P v senv S shown i b fs).refused, p.2.gap = false) ∧
+      ∀ t ∈ (unrollSteps (Layout.ofService c.program.defs v bnd) T c.P v senv S shown i b fs).tys,
         Avail (Layout.ofService c.program.defs v bnd) t
   | _, _, _, _, [] => ⟨fun _ h => (nomatch h), fun _ h => (nomatch h)⟩
   | S, shown, i, b, f :: fs => by
-    have ih := unrollSteps_gap (unrollOne (Layout.ofService c.program.defs v bnd) T c.P v senv .taken S shown i b f).2.2.1.after
-      (shown ++ (unrollOne (Layout.ofService c.program.defs v bnd) T c.P v senv .taken S shown i b f).2.2.1.shows) (i + 1)
-      (unrollOne (Layout.ofService c.program.defs v bnd) T c.P v senv .taken S shown i b f).2.2.2.2 fs
+    have ih := unrollSteps_gap (unrollOne (Layout.ofService c.program.defs v bnd) T c.P v senv .taken S shown i b f).step.after
+      (shown ++ (unrollOne (Layout.ofService c.program.defs v bnd) T c.P v senv .taken S shown i b f).step.shows) (i + 1)
+      (unrollOne (Layout.ofService c.program.defs v bnd) T c.P v senv .taken S shown i b f).next fs
     refine ⟨fun p hp => ?_, fun t ht => ?_⟩
     · simp only [unrollSteps, List.mem_append] at hp
       rcases hp with hp | hp
@@ -821,15 +821,20 @@ theorem unrollBase_ofService (fs : List (Option Nat)) :
     Sound (fun B => ∀ p ∈ B.refused, p.2.gap = false)
       (unrollBase (Layout.ofService c.program.defs v bnd) T c.P v senv fs) := by
   unfold unrollBase
-  refine sound_bind (sound_need fun h0 => ?_) fun S0 _ => ?_
-  · split
-    · rename_i he; have := initState_ofService c hv he; simp [h0] at this
-    · rfl
-  obtain ⟨dts, hdts⟩ := datatypes_ofParts c.program.defs.parts v
-  refine sound_bind_ok (need_ok.2 hdts) ?_
-  have hu := unrollSteps_gap hv T senv S0 [] 0 0 fs
-  exact sound_bind (sound_mapM _ fun t ht => sound_mono (sound_srt (hu.2 t ht)) fun _ _ => trivial)
-    fun _ _ => hu.1
+  refine sound_bind (p := fun B0 => B0.refused = []) ?_ fun B0 hB0 => ?_
+  · unfold initBase
+    refine sound_bind (sound_need fun h0 => ?_) fun S0 _ => ?_
+    · split
+      · rename_i he; have := initState_ofService c hv he; simp [h0] at this
+      · rfl
+    obtain ⟨dts, hdts⟩ := datatypes_ofParts c.program.defs.parts v
+    exact sound_bind_ok (need_ok.2 hdts) rfl
+  unfold extendBase
+  have hu := unrollSteps_gap hv T senv B0.last (B0.steps.flatMap (·.shows)) B0.steps.length B0.tys.length fs
+  refine sound_bind (sound_mapM _ fun t ht => sound_mono (sound_srt (hu.2 t ht)) fun _ _ => trivial) fun _ _ => ?_
+  intro p hp
+  rw [hB0, List.nil_append] at hp
+  exact hu.1 p hp
 
 end
 

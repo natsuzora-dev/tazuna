@@ -129,7 +129,6 @@ def searchDepths {α : Type} (what : String) (ds : Array (Task (Option (Depth s)
   -- The layout once: `CheckedService.L` derives it from the program at each use.
   let L := s.L
   let ids := L.ids
-  let some S0 := initState L s.v | return fail "the initial state has no terms, which its depths' runs rule out"
   let mut refused : Option (SymInput s.v (shapes s.v) s.senv.nT × Refused) := none
   let mut certs : Array CoverCert := #[]
   for d in List.range' 1 (ds.size - 1) do
@@ -145,7 +144,7 @@ def searchDepths {α : Type} (what : String) (ds : Array (Task (Option (Depth s)
       let rj ← match ← depth (d - ps.length) with
         | .error e => return .error e
         | .ok r => pure r
-      match cube S0 rj.base ps with
+      match cube rj.base ps with
       | none => return .error (fail s!"cube {ps} of depth {d} fixes no step it needs")
       | some (.error _) => return .error (fail s!"cube {ps} of depth {d} refused, which its depth's run rules out")
       | some (.ok C) =>

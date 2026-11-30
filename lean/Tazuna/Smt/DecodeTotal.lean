@@ -422,8 +422,8 @@ theorem unrollKinds_terms {ans : Bool} :
 
 /-- An unrolled step's constants: its selector, then its kinds' terms, so the next step starts past them. -/
 theorem unrollOne_next (S : SymState v) (shown : List (Term × Term)) (i b : Nat) (p : Option Nat) :
-    (unrollOne L T P v senv .taken S shown i b p).2.2.2.2 =
-      b + (unrollOne L T P v senv .taken S shown i b p).1.length := by
+    (unrollOne L T P v senv .taken S shown i b p).next =
+      b + (unrollOne L T P v senv .taken S shown i b p).tys.length := by
   have hk := placeKinds_at (unrollKinds v (shapes v) senv.nT (i != 0)) (b + 1) (unrollKinds_terms senv)
   rcases hp : placeKinds (unrollKinds v (shapes v) senv.nT (i != 0)) (b + 1) with ⟨inps, e⟩
   rw [hp] at hk
@@ -432,14 +432,14 @@ theorem unrollOne_next (S : SymState v) (shown : List (Term × Term)) (i b : Nat
   omega
 
 theorem unrollKind_ok {goal : StepGoal v senv.nT} {S : SymState v} {shown : List (Term × Term)} {sel : Term}
-    {inp : SymInput v (shapes v) senv.nT} {x : (KindStep v senv.nT) × Term × Term × SymState v}
+    {inp : SymInput v (shapes v) senv.nT} {x : KindPart v senv.nT}
     (h : unrollKind L T P v senv goal S shown sel inp = .ok x) :
     ∃ t valid wf, encodeStep L T P v senv S inp = .ok t ∧ inp.validT L S.fresh = .ok valid ∧ inp.wf L = some wf ∧
-      x = (⟨inp, t⟩, selectsT sel ⟨inp, t⟩,
+      x = ⟨⟨inp, t⟩, selectsT sel ⟨inp, t⟩,
         .or (.not (selectsT sel ⟨inp, t⟩))
           (andT wf (andT t.codes (andT t.sites (andT t.cond (andT (goal S inp t.out) (andT valid
             (inp.knownT L shown))))))),
-        (t.out.after S inp).2) := by
+        (t.out.after S inp).2⟩ := by
   unfold unrollKind at h
   split at h
   · rename_i t valid wf he hv hw
@@ -455,7 +455,7 @@ variable {L : Layout} {T : List TypeDecl} {P : List AnySite} {v : ServiceV}
 /-- An unrolled run declares an Int per step's selector and its kinds' types, all data. -/
 theorem unrollSteps_data {senv : ServiceEnv L v (shapes v)} (hc : v.caller.isData = true) :
     (fs : List (Option Nat)) → (S : SymState v) → (shown : List (Term × Term)) → (i b : Nat) →
-    ∀ t ∈ (unrollSteps L T P v senv S shown i b fs).1, t.isData = true
+    ∀ t ∈ (unrollSteps L T P v senv S shown i b fs).tys, t.isData = true
   | [], _, _, _, _ => fun _ h => by cases h
   | f :: fs, S, shown, i, b => by
     intro t ht
@@ -476,10 +476,12 @@ theorem cube_sorts (hL : SortedLayout L) {senv : ServiceEnv L v (shapes v)} (hc 
     SortsInhabited L B.tys := by
   refine sorts_inhabited hL (unrollBase_dts L T P v senv hB) (unrollBase_vars L T P v senv hB) fun t ht => .inl ?_
   simp only [unrollBase] at hB
-  obtain ⟨_, -, hB⟩ := bind_ok.1 hB
-  obtain ⟨_, -, hB⟩ := bind_ok.1 hB
+  obtain ⟨B0, h0, hB⟩ := bind_ok.1 hB
+  obtain ⟨-, -, ht0, -⟩ := initBase_ok L v senv h0
+  simp only [extendBase] at hB
   obtain ⟨_, -, hB⟩ := bind_ok.1 hB
   cases pure_ok.1 hB
+  simp only [ht0, List.nil_append] at ht
   exact unrollSteps_data hc fs _ _ _ _ t ht
 
 end

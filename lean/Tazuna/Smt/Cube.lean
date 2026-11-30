@@ -12,22 +12,6 @@ namespace Tazuna.Smt
 
 open Tazuna.Ir
 
-section
-variable (L : Layout) (T : List TypeDecl) (P : List AnySite) (v : ServiceV) (senv : ServiceEnv L v (shapes v))
-
--- With no step in `B`, the steps start at the initial state `S0`.
-set_option linter.tazuna.silentDefault false in
-/-- The run `B` with one step per pick of `fs` after its steps, from the state its last step leaves (`S0`, the
-initial state, where it has none); `extendBase_ok` shows it is the run on `B`'s picks then `fs`. -/
-def extendBase (S0 : SymState v) (B : UnrollBase v senv.nT) (fs : List (Option Nat)) :
-    Except Refusal (UnrollBase v senv.nT) := do
-  let r := unrollSteps L T P v senv ((B.steps.getLast?.map (·.after)).getD S0) (B.steps.flatMap (·.shows))
-    B.steps.length B.tys.length fs
-  let vars ← r.1.mapM fun ty => need (lacks ty) (L.srt? ty)
-  pure ⟨B.datatypes, B.tys ++ r.1, B.vars ++ vars, B.asserts ++ r.2.1, B.steps ++ r.2.2.1, B.refused ++ r.2.2.2⟩
-
-end
-
 /-- A term no model satisfies by its shape alone: false, a conjunction with such a part, or a choice whose branches
 both are. A cube whose goal is one is settled without the solver (a step whose fixed pick has no kind, or a goal no
 kind of the last step can meet). -/
@@ -86,103 +70,83 @@ section
 variable {L : Layout} {T : List TypeDecl} {P : List AnySite} {v : ServiceV} {senv : ServiceEnv L v (shapes v)}
 
 theorem unrollSteps_length (S : SymState v) (shown : List (Term × Term)) (i b : Nat) :
-    (fs : List (Option Nat)) → (unrollSteps L T P v senv S shown i b fs).2.2.1.length = fs.length
+    (fs : List (Option Nat)) → (unrollSteps L T P v senv S shown i b fs).steps.length = fs.length
   | [] => rfl
-  | f :: fs => by
-    rcases h1 : unrollOne L T P v senv .taken S shown i b f with ⟨tys, asserts, st, refused, b'⟩
-    have ih := unrollSteps_length st.after (shown ++ st.shows) (i + 1) b' fs
-    simp only [unrollSteps, h1, List.length_cons, ih]
+  | f :: fs => by simp only [unrollSteps, List.length_cons, unrollSteps_length]
 
 /-- An unrolled step's constants are its kinds', whatever its goal, state, shown ids and fixed pick. -/
 theorem unrollOne_tys (goal goal' : StepGoal v senv.nT) (S S' : SymState v) (shown shown' : List (Term × Term))
     (i b : Nat) (f f' : Option Nat) :
-    (unrollOne L T P v senv goal S shown i b f).1 = (unrollOne L T P v senv goal' S' shown' i b f').1 ∧
-      (unrollOne L T P v senv goal S shown i b f).2.2.2.2 = (unrollOne L T P v senv goal' S' shown' i b f').2.2.2.2 :=
+    (unrollOne L T P v senv goal S shown i b f).tys = (unrollOne L T P v senv goal' S' shown' i b f').tys ∧
+      (unrollOne L T P v senv goal S shown i b f).next = (unrollOne L T P v senv goal' S' shown' i b f').next :=
   ⟨rfl, rfl⟩
 
 /-- An unrolled run's constants depend only on its number of steps. -/
 theorem unrollSteps_tys : (fs fs' : List (Option Nat)) → fs.length = fs'.length → (S S' : SymState v) →
     (shown shown' : List (Term × Term)) → (i b : Nat) →
-    (unrollSteps L T P v senv S shown i b fs).1 = (unrollSteps L T P v senv S' shown' i b fs').1
+    (unrollSteps L T P v senv S shown i b fs).tys = (unrollSteps L T P v senv S' shown' i b fs').tys
   | [], [], _, _, _, _, _, _, _ => rfl
   | [], _ :: _, h, _, _, _, _, _, _ | _ :: _, [], h, _, _, _, _, _, _ => by simp at h
   | f :: fs, f' :: fs', h, S, S', shown, shown', i, b => by
     have ht := unrollOne_tys (T := T) (P := P) (senv := senv) .taken .taken S S' shown shown' i b f f'
-    rcases h1 : unrollOne L T P v senv .taken S shown i b f with ⟨tys, asserts, st, refused, b1⟩
-    rcases h2 : unrollOne L T P v senv .taken S' shown' i b f' with ⟨tys', asserts', st', refused', b2⟩
-    rw [h1, h2] at ht
-    obtain ⟨rfl, rfl⟩ := ht
-    have ih := unrollSteps_tys fs fs' (by simpa using h) st.after st'.after (shown ++ st.shows) (shown' ++ st'.shows)
-      (i + 1) b1
-    simp only [unrollSteps, h1, h2, ih]
+    simp only [unrollSteps]
+    rw [ht.1, ht.2]
+    congr 1
+    exact unrollSteps_tys fs fs' (by simpa using h) _ _ _ _ _ _
 
--- With no step on `fs1`, the run on `fs2` starts at `S`.
-set_option linter.tazuna.silentDefault false in
+/-- Some steps of an unrolled run, then more from the state they leave: the steps of both. -/
+def _root_.Tazuna.Smt.UnrollPart.append {v : ServiceV} {n : Nat} (r r' : UnrollPart v n) : UnrollPart v n :=
+  ⟨r.tys ++ r'.tys, r.asserts ++ r'.asserts, r.steps ++ r'.steps, r.refused ++ r'.refused, r'.last⟩
+
 /-- An unrolled run on `fs1 ++ fs2` is the run on `fs1` and then, from the state its last step leaves and after the
 ids its steps show, the run on `fs2`. -/
 theorem unrollSteps_append : (fs1 fs2 : List (Option Nat)) → (S : SymState v) → (shown : List (Term × Term)) →
     (i b : Nat) → unrollSteps L T P v senv S shown i b (fs1 ++ fs2) =
-      ((unrollSteps L T P v senv S shown i b fs1).1 ++
-          (unrollSteps L T P v senv (((unrollSteps L T P v senv S shown i b fs1).2.2.1.getLast?.map (·.after)).getD S)
-            (shown ++ (unrollSteps L T P v senv S shown i b fs1).2.2.1.flatMap (·.shows)) (i + fs1.length)
-            (b + (unrollSteps L T P v senv S shown i b fs1).1.length) fs2).1,
-        (unrollSteps L T P v senv S shown i b fs1).2.1 ++
-          (unrollSteps L T P v senv (((unrollSteps L T P v senv S shown i b fs1).2.2.1.getLast?.map (·.after)).getD S)
-            (shown ++ (unrollSteps L T P v senv S shown i b fs1).2.2.1.flatMap (·.shows)) (i + fs1.length)
-            (b + (unrollSteps L T P v senv S shown i b fs1).1.length) fs2).2.1,
-        (unrollSteps L T P v senv S shown i b fs1).2.2.1 ++
-          (unrollSteps L T P v senv (((unrollSteps L T P v senv S shown i b fs1).2.2.1.getLast?.map (·.after)).getD S)
-            (shown ++ (unrollSteps L T P v senv S shown i b fs1).2.2.1.flatMap (·.shows)) (i + fs1.length)
-            (b + (unrollSteps L T P v senv S shown i b fs1).1.length) fs2).2.2.1,
-        (unrollSteps L T P v senv S shown i b fs1).2.2.2 ++
-          (unrollSteps L T P v senv (((unrollSteps L T P v senv S shown i b fs1).2.2.1.getLast?.map (·.after)).getD S)
-            (shown ++ (unrollSteps L T P v senv S shown i b fs1).2.2.1.flatMap (·.shows)) (i + fs1.length)
-            (b + (unrollSteps L T P v senv S shown i b fs1).1.length) fs2).2.2.2)
-  | [], fs2, S, shown, i, b => by simp [unrollSteps]
+      (unrollSteps L T P v senv S shown i b fs1).append
+        (unrollSteps L T P v senv (unrollSteps L T P v senv S shown i b fs1).last
+          (shown ++ (unrollSteps L T P v senv S shown i b fs1).steps.flatMap (·.shows)) (i + fs1.length)
+          (b + (unrollSteps L T P v senv S shown i b fs1).tys.length) fs2)
+  | [], fs2, S, shown, i, b => by simp [unrollSteps, UnrollPart.append]
   | f :: fs1, fs2, S, shown, i, b => by
     have hn := unrollOne_next (T := T) (P := P) senv S shown i b f
     rcases h1 : unrollOne L T P v senv .taken S shown i b f with ⟨tys, asserts, st, refused, b'⟩
     rw [h1] at hn
     simp only at hn
-    have ih := unrollSteps_append fs1 fs2 st.after (shown ++ st.shows) (i + 1) b'
-    rcases h2 : unrollSteps L T P v senv st.after (shown ++ st.shows) (i + 1) b' fs1 with ⟨tys1, as1, sts1, r1⟩
-    rw [h2] at ih
-    simp only [List.cons_append, unrollSteps, h1, h2, ih]
-    rw [getLast?_cons_getD]
-    simp only [List.flatMap_cons, List.append_assoc, List.length_cons, List.length_append, hn, Nat.add_assoc,
-      Nat.add_comm 1]
+    subst hn
+    have ih := unrollSteps_append fs1 fs2 st.after (shown ++ st.shows) (i + 1) (b + tys.length)
+    simp only [List.cons_append, unrollSteps, h1, ih, UnrollPart.append, List.flatMap_cons, List.append_assoc,
+      List.length_cons, List.length_append, Nat.add_assoc, Nat.add_comm 1]
 
 /-- Runs on as many steps have the same constants. -/
 theorem unrollBase_tys {fs fs' : List (Option Nat)} {B B' : UnrollBase v senv.nT}
     (hB : unrollBase L T P v senv fs = .ok B) (hB' : unrollBase L T P v senv fs' = .ok B')
     (hl : fs.length = fs'.length) : B.tys = B'.tys := by
   simp only [unrollBase] at hB hB'
-  obtain ⟨S, -, hB⟩ := bind_ok.1 hB
-  obtain ⟨_, -, hB⟩ := bind_ok.1 hB
+  obtain ⟨B0, h0, hB⟩ := bind_ok.1 hB
+  obtain ⟨B0', h0', hB'⟩ := bind_ok.1 hB'
+  rw [h0] at h0'
+  cases h0'
+  simp only [extendBase] at hB hB'
   obtain ⟨_, -, hB⟩ := bind_ok.1 hB
   cases pure_ok.1 hB
-  obtain ⟨S', -, hB'⟩ := bind_ok.1 hB'
-  obtain ⟨_, -, hB'⟩ := bind_ok.1 hB'
   obtain ⟨_, -, hB'⟩ := bind_ok.1 hB'
   cases pure_ok.1 hB'
-  exact unrollSteps_tys fs fs' hl S S' [] [] 0 0
+  rw [unrollSteps_tys fs fs' hl B0.last B0.last _ _ _ _]
 
 /-- `extendBase` is the run on the base's picks then `fs`. -/
-theorem extendBase_ok {fs1 fs2 : List (Option Nat)} {S0 : SymState v} {B B' : UnrollBase v senv.nT}
-    (hB : unrollBase L T P v senv fs1 = .ok B) (hS0 : initState L v = some S0)
-    (hB' : extendBase L T P v senv S0 B fs2 = .ok B') : unrollBase L T P v senv (fs1 ++ fs2) = .ok B' := by
+theorem extendBase_ok {fs1 fs2 : List (Option Nat)} {B B' : UnrollBase v senv.nT}
+    (hB : unrollBase L T P v senv fs1 = .ok B) (hB' : extendBase L T P v senv B fs2 = .ok B') :
+    unrollBase L T P v senv (fs1 ++ fs2) = .ok B' := by
   simp only [unrollBase] at hB ⊢
-  obtain ⟨S0', hS0', hB⟩ := bind_ok.1 hB
-  obtain ⟨dts, hdts, hB⟩ := bind_ok.1 hB
+  obtain ⟨B0, h0, hB⟩ := bind_ok.1 hB
+  refine bind_ok.2 ⟨B0, h0, ?_⟩
+  obtain ⟨-, -, ht, hv, ha, hs, hr⟩ := initBase_ok L v senv h0
+  simp only [extendBase, ht, hv, ha, hs, hr, List.flatMap_nil, List.length_nil, List.nil_append] at hB hB' ⊢
   obtain ⟨vars, hvars, hB⟩ := bind_ok.1 hB
   cases pure_ok.1 hB
-  have e0 : S0' = S0 := by rw [need_ok.1 hS0'] at hS0; exact Option.some.inj hS0
-  subst e0
-  simp only [extendBase] at hB'
   obtain ⟨vars', hvars', hB'⟩ := bind_ok.1 hB'
   cases pure_ok.1 hB'
-  refine bind_ok.2 ⟨S0', hS0', bind_ok.2 ⟨dts, hdts, ?_⟩⟩
-  rw [unrollSteps_append, List.mapM_append, hvars]
+  rw [unrollSteps_append, UnrollPart.append, List.mapM_append, hvars]
   simp only [Nat.zero_add, List.nil_append, unrollSteps_length] at hvars' ⊢
   rw [hvars']
   rfl
@@ -267,13 +231,13 @@ inductive Cover (v : ServiceV) (d : Nat) (Leaf : List Nat → Prop) (Dead : Nat 
 (`cubeAsk`) or a goal false by its shape says, and refuses no input kind; or the code rules out that any kind its last
 step takes shows the target (`mayShow`). -/
 def ReachLeaf (senv : ServiceEnv L v (shapes v)) (g : GenTarget) (d : Nat) (ps : List Nat) : Prop :=
-  (∃ Bj Bd B S0, unrollBase L T P v senv (List.replicate (d - ps.length) none) = .ok Bj ∧
-    unrollBase L T P v senv (List.replicate d none) = .ok Bd ∧ initState L v = some S0 ∧
-    extendBase L T P v senv S0 Bj (ps.map some) = .ok B ∧ B.refused = [] ∧
+  (∃ Bj Bd B, unrollBase L T P v senv (List.replicate (d - ps.length) none) = .ok Bj ∧
+    unrollBase L T P v senv (List.replicate d none) = .ok Bd ∧
+    extendBase L T P v senv Bj (ps.map some) = .ok B ∧ B.refused = [] ∧
     (Unsat L (cubeAsk Bj Bd (cubeGoal Bj B (genGoal L T g B.steps))) ∨
       (cubeGoal Bj B (genGoal L T g B.steps)).falsy = true)) ∨
-  ∃ Bj B S0, unrollBase L T P v senv (List.replicate (d - ps.length) none) = .ok Bj ∧ initState L v = some S0 ∧
-    extendBase L T P v senv S0 Bj (ps.map some) = .ok B ∧ B.refused = [] ∧
+  ∃ Bj B, unrollBase L T P v senv (List.replicate (d - ps.length) none) = .ok Bj ∧
+    extendBase L T P v senv Bj (ps.map some) = .ok B ∧ B.refused = [] ∧
     ∀ st, B.steps.getLast? = some st → ∀ k ∈ st.kinds, mayShow P T g k.1 = false
 
 /-- A dead pick of the search for a run to the target: prove's dead-target question (`showsAsk`) of every kind of the
@@ -323,17 +287,17 @@ theorem noModel_cubes (chk : Checked P E T v) (senv : ServiceEnv L v (shapes v))
   intro ps hcov
   induction hcov with
   | @leaf ps hp hl =>
-    rcases hl with ⟨Bj, Bd, B, S0, hBj, hBd, hS0, hB, hnr, hno⟩ | ⟨Bj, B, S0, hBj, hS0, hB, hnr, hrule⟩
+    rcases hl with ⟨Bj, Bd, B, hBj, hBd, hB, hnr, hno⟩ | ⟨Bj, B, hBj, hB, hnr, hrule⟩
     case inr =>
       intro hx hhit
-      have hBc : unrollBase L T P v senv (cubeFilters d ps) = .ok B := extendBase_ok hBj hS0 hB
+      have hBc : unrollBase L T P v senv (cubeFilters d ps) = .ok B := extendBase_ok hBj hB
       obtain ⟨M, -, -, hrun, -⟩ := runs_covered chk senv hL hBc hnr (picksFit_cube hxl hx)
         (runFits_of _ _ _ _ _ _ _ hin has)
       obtain ⟨st, hlast, ⟨k, hk, hdec, -⟩, -, -⟩ := unrollRun_last x ys _ _ hrun
       have hmem : k ∈ st.kinds := List.mem_of_find?_eq_some hk
       exact mayShow_sound T (hrule st hlast k hmem) hdec (run_inv T chk.reach _ Step.init_inv ys) hhit
     intro hx
-    have hBc : unrollBase L T P v senv (cubeFilters d ps) = .ok B := extendBase_ok hBj hS0 hB
+    have hBc : unrollBase L T P v senv (cubeFilters d ps) = .ok B := extendBase_ok hBj hB
     refine generate_unreached chk senv hL hBc hnr (fun M hM hS => ?_) (picksFit_cube hxl hx) hin has
     -- The cube's constants are the depth's, and its assertions hold exactly where the question's do.
     have htys : Bd.tys = B.tys := unrollBase_tys hBd hBc (by simp [cubeFilters, hp])

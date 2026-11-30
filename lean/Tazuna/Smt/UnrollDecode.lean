@@ -589,11 +589,11 @@ shown positions are exactly the ids `seen`, is the step from `s` on the input it
 `Input.Shown` allows after `seen`, and the step's own shown positions are exactly the ids its result shows. -/
 theorem unrollOne_at (hL : SortedLayout L) (S : SymState v) (shown : List (Term × Term)) (i b : Nat) (f : Option Nat) {s : State v}
     {seen : List IdV} (hR : StateRel M L T (shapes v) S s) (hinv : Step.Inv P s) (hs : IdsExact M L shown seen)
-    (hsrt : ∀ t ∈ (unrollOne L T P v senv .taken S shown i b f).1, (L.srt? t).isSome = true)
-    (hA : ∀ a ∈ (unrollOne L T P v senv .taken S shown i b f).2.1, Holds M a) {x : Input v}
-    (hx : (unrollOne L T P v senv .taken S shown i b f).2.2.1.decode M L chk.callerData = some x) :
-    StepAt L T M chk.callerData (unrollOne L T P v senv .taken S shown i b f).2.2.1 s x ∧ x.Shown T seen s ∧
-      IdsExact M L (unrollOne L T P v senv .taken S shown i b f).2.2.1.shows ((step T v s x).shownIds T) := by
+    (hsrt : ∀ t ∈ (unrollOne L T P v senv .taken S shown i b f).tys, (L.srt? t).isSome = true)
+    (hA : ∀ a ∈ (unrollOne L T P v senv .taken S shown i b f).asserts, Holds M a) {x : Input v}
+    (hx : (unrollOne L T P v senv .taken S shown i b f).step.decode M L chk.callerData = some x) :
+    StepAt L T M chk.callerData (unrollOne L T P v senv .taken S shown i b f).step s x ∧ x.Shown T seen s ∧
+      IdsExact M L (unrollOne L T P v senv .taken S shown i b f).step.shows ((step T v s x).shownIds T) := by
   rcases hp : placeKinds (unrollKinds v (shapes v) senv.nT (i != 0)) (b + 1) with ⟨inps, e⟩
   simp only [unrollOne, hp] at hA hx hsrt ⊢
   generalize hoks : ((inps.filter fun inp => f.all (· == inp.pick)).map fun inp => unrollKind L T P v senv .taken S shown (.var b) inp).filterMap
@@ -606,7 +606,7 @@ theorem unrollOne_at (hL : SortedLayout L) (S : SymState v) (shown : List (Term 
     cases hu : unrollKind L T P v senv .taken S shown (.var b) inp with
     | error _ => simp [hu] at hro
     | ok x0 => simp [hu] at hro; rw [hro]
-  have hpick : ∀ y ∈ oks, y.2.1 = selectsT (.var b) y.1 := fun y hy => by
+  have hpick : ∀ y ∈ oks, y.picks = selectsT (.var b) y.kind := fun y hy => by
     obtain ⟨inp, -, hu⟩ := hok y hy
     obtain ⟨t, -, -, -, -, -, rfl⟩ := unrollKind_ok senv hu
     rfl
@@ -617,14 +617,14 @@ theorem unrollOne_at (hL : SortedLayout L) (S : SymState v) (shown : List (Term 
   rw [List.find?_map] at hy
   obtain ⟨y, hyf, hyeq⟩ := Option.map_eq_some_iff.1 hy
   have hym := List.mem_of_find?_eq_some hyf
-  have hyp : Holds M (selectsT (.var b) y.1) := by
+  have hyp : Holds M (selectsT (.var b) y.kind) := by
     have h := List.find?_some hyf
     simp only [Function.comp_def] at h
     exact h
   obtain ⟨inp', hinp', hkind⟩ := hok y hym
   obtain ⟨t', valid, wf, henc, hvt, -, hyv⟩ := unrollKind_ok senv hkind
   have hassert := hA _ (List.mem_append_left _ (List.mem_map_of_mem hym))
-  have hfind : oks.find? (fun x => (x.2.1.denote M).toBool) = some y := by
+  have hfind : oks.find? (fun x => (x.picks.denote M).toBool) = some y := by
     rw [List.find?_eq_some_iff_append] at hyf ⊢
     obtain ⟨hy1, as, bs, heq, hnot⟩ := hyf
     refine ⟨by rw [hpick y hym]; exact hy1, as, bs, heq, fun a ha => ?_⟩
@@ -650,8 +650,8 @@ theorem unrollOne_at (hL : SortedLayout L) (S : SymState v) (shown : List (Term 
     hsrt ty (List.mem_append_right _ (List.mem_flatMap.2 ⟨inp, hinp', hty⟩))
   refine ⟨⟨⟨_, htaken, hdec, hrel⟩, hnf, stateRel_share ?_, hR⟩,
     input_shown hL T hR.fresh hvt hvalid hknown hs hsi hnu hdec, ?_⟩
-  · exact foldr_ite_rel (fun x => x.2.1) (fun x => x.2.2.2) S oks hfind (hafter.2.2 hokH)
-  · exact shows_exact (fun x => x.2.1) (fun x => x.1.2.out.shownT L x.1.1) oks tt holds_tt hfind
+  · exact foldr_ite_rel (fun x => x.picks) (fun x => x.after) S oks hfind (hafter.2.2 hokH)
+  · exact shows_exact (fun x => x.picks) (fun x => x.kind.2.out.shownT L x.kind.1) oks tt holds_tt hfind
       (shown_exact hdec hrel hnf)
 end
 

@@ -184,8 +184,8 @@ structure Unrolled (v : ServiceV) (n : Nat) where
   steps : List (UnrollStep v n)
   refused : List (SymInput v (shapes v) n × Refusal)
 
-/-- An unrolled run before its goal: the datatypes, the types and sorts of its constants, its assertions, its steps
-and the input kinds refused. -/
+/-- An unrolled run before its goal: the datatypes, the types and sorts of its constants, its assertions, its steps,
+the input kinds refused, and the state its last step leaves (the initial state where it has none). -/
 structure UnrollBase (v : ServiceV) (n : Nat) where
   datatypes : List Datatype
   tys : List Ty
@@ -193,6 +193,7 @@ structure UnrollBase (v : ServiceV) (n : Nat) where
   asserts : List Term
   steps : List (UnrollStep v n)
   refused : List (SymInput v (shapes v) n × Refusal)
+  last : SymState v
 
 /-- The script of the run alone; `withGoal`'s script is it with the goal's assertion added. -/
 def UnrollBase.script {v : ServiceV} {n : Nat} (B : UnrollBase v n) : Script :=
@@ -280,6 +281,32 @@ abbrev StepGoal (v : ServiceV) (n : Nat) := SymState v → (inp : SymInput v (sh
 /-- A run's step does not fault (`StepOut.after`). -/
 def StepGoal.taken {v : ServiceV} {n : Nat} : StepGoal v n := fun S inp out => (out.after S inp).1
 
+/-- What one input kind adds to a step of an unrolled run: the kind with its terms, the condition that it is the one
+taken, the assertion of its step where it is, and the state its step leaves. -/
+structure KindPart (v : ServiceV) (n : Nat) where
+  kind : KindStep v n
+  picks : Term
+  assert : Term
+  after : SymState v
+
+/-- What one step adds to an unrolled run: the types of its constants, its assertions, the step, the input kinds
+refused, and the constant after its last. -/
+structure StepPart (v : ServiceV) (n : Nat) where
+  tys : List Ty
+  asserts : List Term
+  step : UnrollStep v n
+  refused : List (SymInput v (shapes v) n × Refusal)
+  next : Nat
+
+/-- What some steps add to an unrolled run: the types of their constants, their assertions, the steps, the input
+kinds refused, and the state the last step leaves (the state they start from where there is none). -/
+structure UnrollPart (v : ServiceV) (n : Nat) where
+  tys : List Ty
+  asserts : List Term
+  steps : List (UnrollStep v n)
+  refused : List (SymInput v (shapes v) n × Refusal)
+  last : SymState v
+
 section
 variable (L : Layout) (T : List TypeDecl) (P : List AnySite) (v : ServiceV) (senv : ServiceEnv L v (shapes v))
 
@@ -288,16 +315,14 @@ lines show `shown`: the kind and the condition that it is the one taken (`picks`
 its step from `S` holds with a well-formed input of valid names whose made ids are shown, stays within the slots and
 meets `goal`, and the state its step leaves; or the refusal of its encoding. -/
 def unrollKind (goal : StepGoal v senv.nT) (S : SymState v) (shown : List (Term × Term)) (sel : Term)
-    (inp : SymInput v (shapes v) senv.nT) :
-    Except (SymInput v (shapes v) senv.nT × Refusal) ((KindStep v senv.nT) × Term × Term ×
-      SymState v) :=
+    (inp : SymInput v (shapes v) senv.nT) : Except (SymInput v (shapes v) senv.nT × Refusal) (KindPart v senv.nT) :=
   match encodeStep L T P v senv S inp, inp.validT L S.fresh, need (lacksDatas inp.dataTys) (inp.wf L) with
   | .ok t, .ok valid, .ok wf =>
     let picks := selectsT sel ⟨inp, t⟩
-    .ok (⟨inp, t⟩, picks,
+    .ok ⟨⟨inp, t⟩, picks,
       .or (.not picks)
         (andT wf (andT t.codes (andT t.sites (andT t.cond (andT (goal S inp t.out) (andT valid (inp.knownT L shown))))))),
-      (t.out.after S inp).2)
+      (t.out.after S inp).2⟩
   | .error r, _, _ | _, .error r, _ | _, _, .error r => .error (inp, r)
 
 /-- One step of an unrolled run, step `i` (from 0) from `S` after steps whose out lines show `shown`, with its selector
@@ -307,57 +332,79 @@ where none is, which the last assertion rules out), and so are the ids it shows.
 step, since no request waits in the initial state. A step whose pick `p` is fixed encodes only the kinds of that
 pick, with every kind's constants still declared, so its constants are the same whatever the pick. -/
 def unrollOne (goal : StepGoal v senv.nT) (S : SymState v) (shown : List (Term × Term)) (i b : Nat) (p : Option Nat) :
-    List Ty × List Term × UnrollStep v senv.nT × List (SymInput v (shapes v) senv.nT × Refusal) × Nat :=
+    StepPart v senv.nT :=
   let sel : Term := .var b
   let (inps, e) := placeKinds (unrollKinds v (shapes v) senv.nT (i != 0)) (b + 1)
   let rs := (inps.filter fun inp => p.all (· == inp.pick)).map fun inp => unrollKind L T P v senv goal S shown sel inp
   let oks := rs.filterMap fun | .ok x => some x | .error _ => none
   let refused := rs.filterMap fun | .error x => some x | .ok _ => none
-  let S' := (oks.foldr (fun x r => SymState.ite x.2.1 x.2.2.2 r) S).share
-  let shows := (oks.zip (firstPicks (oks.map (·.2.1)) tt)).flatMap fun (x, g) => guardIds g (x.1.2.out.shownT L x.1.1)
-  ([.int] ++ inps.flatMap (·.tys), oks.map (·.2.2.1) ++ [anyT (oks.map (·.2.1))], ⟨sel, S, S', oks.map (·.1), shows⟩,
-    refused, e)
+  let S' := (oks.foldr (fun x r => SymState.ite x.picks x.after r) S).share
+  let shows := (oks.zip (firstPicks (oks.map (·.picks)) tt)).flatMap fun (x, g) =>
+    guardIds g (x.kind.2.out.shownT L x.kind.1)
+  ⟨[.int] ++ inps.flatMap (·.tys), oks.map (·.assert) ++ [anyT (oks.map (·.picks))], ⟨sel, S, S', oks.map (·.kind), shows⟩,
+    refused, e⟩
 
 /-- The steps of an unrolled run from step `i`, one per pick of `fs` (none: every kind), from `S` after steps whose out
 lines show `shown`, with the first selector at the constant `b`. -/
 def unrollSteps (S : SymState v) (shown : List (Term × Term)) (i b : Nat) :
-    List (Option Nat) → List Ty × List Term × List (UnrollStep v senv.nT) × List (SymInput v (shapes v) senv.nT × Refusal)
-  | [] => ([], [], [], [])
+    List (Option Nat) → UnrollPart v senv.nT
+  | [] => ⟨[], [], [], [], S⟩
   | p :: fs =>
-    let (tys, asserts, st, refused, b') := unrollOne L T P v senv .taken S shown i b p
-    let (tys', asserts', sts, refused') := unrollSteps st.after (shown ++ st.shows) (i + 1) b' fs
-    (tys ++ tys', asserts ++ asserts', st :: sts, refused ++ refused')
+    let o := unrollOne L T P v senv .taken S shown i b p
+    let r := unrollSteps o.step.after (shown ++ o.step.shows) (i + 1) o.next fs
+    ⟨o.tys ++ r.tys, o.asserts ++ r.asserts, o.step :: r.steps, o.refused ++ r.refused, r.last⟩
 
-/-- The runs of one input per pick of `fs` from the initial state, before a goal: what every goal on those steps
-shares. -/
-def unrollBase (fs : List (Option Nat)) : Except Refusal (UnrollBase v senv.nT) := do
+/-- The run of no step: the initial state as constants, and the layout's datatypes. -/
+def initBase : Except Refusal (UnrollBase v senv.nT) := do
   -- The initial records have a term where they fit the slots (`embedV`); else a bound is below them.
   let S0 ← need (if (embedV L v.records (Ty.up _ v.records_data v.init)).isSome then .layout (.type v.records)
     else .limit (.slots v.records)) (initState L v)
   let dts ← need (.layout (.type v.records)) L.datatypes?
-  let r := unrollSteps L T P v senv S0 [] 0 0 fs
-  let vars ← r.1.mapM fun ty => need (lacks ty) (L.srt? ty)
-  pure ⟨dts, r.1, vars, r.2.1, r.2.2.1, r.2.2.2⟩
+  pure ⟨dts, [], [], [], [], [], S0⟩
+
+/-- The run `B` with one step per pick of `fs` after its steps, from the state its last step leaves. -/
+def extendBase (B : UnrollBase v senv.nT) (fs : List (Option Nat)) : Except Refusal (UnrollBase v senv.nT) := do
+  let r := unrollSteps L T P v senv B.last (B.steps.flatMap (·.shows)) B.steps.length B.tys.length fs
+  let vars ← r.tys.mapM fun ty => need (lacks ty) (L.srt? ty)
+  pure ⟨B.datatypes, B.tys ++ r.tys, B.vars ++ vars, B.asserts ++ r.asserts, B.steps ++ r.steps, B.refused ++ r.refused,
+    r.last⟩
+
+/-- The runs of one input per pick of `fs` from the initial state, before a goal: what every goal on those steps
+shares. -/
+def unrollBase (fs : List (Option Nat)) : Except Refusal (UnrollBase v senv.nT) := do
+  extendBase L T P v senv (← initBase L v senv) fs
+
+/-- The run of no step starts at the initial state. -/
+theorem initBase_ok {B : UnrollBase v senv.nT} (hB : initBase L v senv = .ok B) :
+    initState L v = some B.last ∧ L.datatypes? = some B.datatypes ∧ B.tys = [] ∧ B.vars = [] ∧ B.asserts = [] ∧
+      B.steps = [] ∧ B.refused = [] := by
+  simp only [initBase] at hB
+  obtain ⟨S0, hS0, hB⟩ := bind_ok.1 hB
+  obtain ⟨dts, hdts, hB⟩ := bind_ok.1 hB
+  cases pure_ok.1 hB
+  exact ⟨need_ok.1 hS0, need_ok.1 hdts, rfl, rfl, rfl, rfl, rfl⟩
 
 /-- The runs declare each variable at its type's sort. -/
 theorem unrollBase_vars {fs : List (Option Nat)} {B : UnrollBase v senv.nT} (hB : unrollBase L T P v senv fs = .ok B) :
     B.tys.mapM L.srt? = some B.vars := by
   simp only [unrollBase] at hB
-  obtain ⟨_, -, hB⟩ := bind_ok.1 hB
-  obtain ⟨_, -, hB⟩ := bind_ok.1 hB
+  obtain ⟨B0, h0, hB⟩ := bind_ok.1 hB
+  obtain ⟨-, -, ht, hv, -⟩ := initBase_ok L v senv h0
+  simp only [extendBase] at hB
   obtain ⟨vars, hvars, hB⟩ := bind_ok.1 hB
   cases pure_ok.1 hB
-  exact mapM_need hvars
+  simpa [ht, hv] using mapM_need hvars
 
 /-- The runs declare the layout's datatypes. -/
 theorem unrollBase_dts {fs : List (Option Nat)} {B : UnrollBase v senv.nT} (hB : unrollBase L T P v senv fs = .ok B) :
     L.datatypes? = some B.datatypes := by
   simp only [unrollBase] at hB
-  obtain ⟨_, -, hB⟩ := bind_ok.1 hB
-  obtain ⟨dts, hdts, hB⟩ := bind_ok.1 hB
+  obtain ⟨B0, h0, hB⟩ := bind_ok.1 hB
+  obtain ⟨-, hd, -⟩ := initBase_ok L v senv h0
+  simp only [extendBase] at hB
   obtain ⟨_, -, hB⟩ := bind_ok.1 hB
   cases pure_ok.1 hB
-  exact need_ok.1 hdts
+  exact hd
 
 end
 
