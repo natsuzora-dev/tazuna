@@ -1,4 +1,4 @@
-import Tazuna.Smt.Instances
+import Tazuna.Semantics.Instances
 import Tazuna.Semantics.PendingInv
 
 /-! Every step keeps each machine's instances in the step's form (`InstancesOk`: in the canonical order of their keys,

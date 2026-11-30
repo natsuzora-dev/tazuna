@@ -1,4 +1,3 @@
-import Tazuna.Smt.Wf
 import Tazuna.Semantics.Step
 
 /-! A machine's live instances as data: a table from each key to its state. The step keeps instances in the canonical order of their keys with no key twice, and a table

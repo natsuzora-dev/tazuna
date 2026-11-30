@@ -1,4 +1,5 @@
-import Tazuna.Smt.KeysInv
+import Tazuna.Smt.Wf
+import Tazuna.Semantics.KeysInv
 import Tazuna.Semantics.PerMachine
 
 /-! The symbolic state: a service's state between two inputs as terms, so a script can ask about every state at once.
