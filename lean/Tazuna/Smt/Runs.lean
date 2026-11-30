@@ -24,51 +24,26 @@ theorem begins_keeps (c : CheckedSpec) (hv : v ∈ c.spec.services) {s : State v
   have hr := (c.checked v hv).reach
   have hsupp := Step.begins_supp c.T (c.equivariant v hv) hs hinv.below hx h
   have hnil : ∀ s' : State v, Step.QueueOk c.P ({ state := s' } : Step.Acc v) := fun _ x hx => nomatch hx
+  refine ⟨hsupp, Step.begins_stepInv c.T hr hinv h, ?_, Step.begins_keys c.T hk h⟩
   have hi := Step.begins_inv c.T h
-  refine ⟨hsupp, ?_, ?_, ?_⟩
-  · cases x with
-    | query => exact hi.elim
-    | command i caller input => have h := hi; exact Step.execCommand_inv c.T hr _ hinv _ _ _ h a (.inl rfl)
-    | answer to w =>
-      obtain ⟨_, value⟩ := w
-      obtain ⟨p, h, hp, -, happ⟩ := hi
-      refine Step.applyEvents_inv c.T hr _ _ ?_ happ
-      refine ⟨fun p hp => hinv.below p (List.mem_filter.1 hp).1, ?_, fun p hp => hinv.reach p (List.mem_filter.1 hp).1,
-        fun p hp => hinv.shaped p (List.mem_filter.1 hp).1⟩
-      exact (List.filter_sublist.map _).nodup hinv.nodup
-    | event i value => have h := hi; exact Step.applyEvents_inv c.T hr _ _ hinv h
-    | clock time t =>
-      obtain ⟨s', effs, -, hf, h⟩ := hi
-      have hf' := Step.fire_inv hr.1 { s with now := time } (Step.Inv.congr hinv rfl rfl) _ hf
-      exact Step.start_inv { state := s' } effs hf'.1 hf'.2.1 hf'.2.2 h
-  · cases x with
-    | query => exact hi.elim
-    | command i caller input =>
-      have h := hi
-      rcases Step.execCommand_acc c.T _ _ _ _ h a (.inl rfl) with rfl | ⟨evs, he⟩
-      · exact hnil _
-      · exact Step.applyEvents_queue c.T hr evs _ he (Step.Inv.congr hinv rfl rfl) (hnil _)
-    | answer to w =>
-      obtain ⟨_, value⟩ := w
-      obtain ⟨p, h, hp, -, happ⟩ := hi
-      refine Step.applyEvents_queue c.T hr _ _ happ ?_ (hnil _)
-      refine ⟨fun p hp => hinv.below p (List.mem_filter.1 hp).1, ?_, fun p hp => hinv.reach p (List.mem_filter.1 hp).1,
-        fun p hp => hinv.shaped p (List.mem_filter.1 hp).1⟩
-      exact (List.filter_sublist.map _).nodup hinv.nodup
-    | event i value => have h := hi; exact Step.applyEvents_queue c.T hr _ _ h hinv (hnil _)
-    | clock time t =>
-      obtain ⟨s', effs, -, hf, h⟩ := hi
-      have hf' := Step.fire_inv hr.1 { s with now := time } (Step.Inv.congr hinv rfl rfl) _ hf
-      exact Step.start_queue { state := s' } effs h (hnil _) hf'.2.1
-  · cases x with
-    | query => exact hi.elim
-    | command i caller input => have h := hi; exact Step.execCommand_keys c.T _ hk _ _ _ h a (.inl rfl)
-    | answer to w => obtain ⟨_, value⟩ := w; obtain ⟨p, h, hp, -, happ⟩ := hi; exact Step.applyEvents_keys c.T _ _ hk happ
-    | event i value => have h := hi; exact Step.applyEvents_keys c.T _ _ hk h
-    | clock time t =>
-      obtain ⟨s', effs, -, hf, h⟩ := hi
-      exact (Step.fire_keys c.T { s with now := time } hk t hf).congr c.T (Step.start_machines { state := s' } effs h)
-        (Step.start_records { state := s' } effs h)
+  cases x with
+  | query => exact hi.elim
+  | command i caller input =>
+    rcases Step.execCommand_acc c.T _ _ _ _ hi a (.inl rfl) with rfl | ⟨evs, he⟩
+    · exact hnil _
+    · exact Step.applyEvents_queue c.T hr evs _ he (Step.Inv.congr hinv rfl rfl) (hnil _)
+  | answer to w =>
+    obtain ⟨_, value⟩ := w
+    obtain ⟨p, _, -, -, happ⟩ := hi
+    refine Step.applyEvents_queue c.T hr _ _ happ ?_ (hnil _)
+    refine ⟨fun p hp => hinv.below p (List.mem_filter.1 hp).1, ?_, fun p hp => hinv.reach p (List.mem_filter.1 hp).1,
+      fun p hp => hinv.shaped p (List.mem_filter.1 hp).1⟩
+    exact (List.filter_sublist.map _).nodup hinv.nodup
+  | event i value => exact Step.applyEvents_queue c.T hr _ _ hi hinv (hnil _)
+  | clock time t =>
+    obtain ⟨s', effs, -, hf, h⟩ := hi
+    have hf' := Step.fire_inv hr.1 { s with now := time } (Step.Inv.congr hinv rfl rfl) _ hf
+    exact Step.start_queue { state := s' } effs h (hnil _) hf'.2.1
 
 /-- The state a run on valid inputs reaches from the initial state keeps the run's invariants. -/
 theorem run_keeps (c : CheckedSpec) (hv : v ∈ c.spec.services) {xs : List (Input v)}

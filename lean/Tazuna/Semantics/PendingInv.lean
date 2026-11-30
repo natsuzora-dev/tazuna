@@ -510,47 +510,32 @@ end Step
 
 open Step
 
+/-- A cascade starts from a step in progress that keeps the step invariant. -/
+theorem Step.begins_stepInv (T : List TypeDecl) {P : List AnySite} {E : List AnyEffectSite} {v : ServiceV}
+    (hv : v.Reach P E) {s : State v} (hs : Inv P s) {x : Input v} {a : Acc v} (h : begins T s x = some a) :
+    Inv P a.state := by
+  have hi := begins_inv T h
+  cases x with
+  | query => exact hi.elim
+  | command i caller input => exact execCommand_inv T hv _ hs _ _ _ hi a (.inl rfl)
+  | answer to w =>
+    obtain ⟨_, value⟩ := w
+    obtain ⟨p, _, -, -, happ⟩ := hi
+    refine applyEvents_inv T hv _ _ ?_ happ
+    refine ⟨fun p hp => hs.below p (List.mem_filter.1 hp).1, ?_, fun p hp => hs.reach p (List.mem_filter.1 hp).1,
+      fun p hp => hs.shaped p (List.mem_filter.1 hp).1⟩
+    exact (List.filter_sublist.map _).nodup hs.nodup
+  | event i value => exact applyEvents_inv T hv _ _ hs hi
+  | clock time t =>
+    obtain ⟨s', effs, -, hf, h⟩ := hi
+    have hf' := fire_inv hv.1 { s with now := time } (Inv.congr hs rfl rfl) t hf
+    exact start_inv { state := s' } effs hf'.1 hf'.2.1 hf'.2.2 h
+
 /-- Every step keeps the invariant. -/
 theorem step_inv (T : List TypeDecl) {P : List AnySite} {E : List AnyEffectSite} {v : ServiceV} (hv : v.Reach P E) (s : State v)
-    (hs : Inv P s) (i : Input v) : Inv P (step T v s i).state := by
-  have hfresh : ∀ k, Inv P ({ s with fresh := k } : State v) := fun _ => Inv.congr hs rfl rfl
-  cases i with
-  | command i caller input =>
-    simp only [step, Step.begin]
-    split
-    · exact hfresh _
-    · exact hfresh _
-    · exact hfresh _
-    · rename_i a ha
-      exact finish_inv T hv _ (hfresh _) _ (fun a' h => by
-        cases h; exact execCommand_inv T hv _ hs _ _ _ ha _ (.inl rfl)) _
-  | query i caller input =>
-    simp only [step, Step.begin]
-    split <;> exact hs
-  | answer to w =>
-    obtain ⟨t, value⟩ := w
-    simp only [step, Step.begin]
-    split
-    · exact hs
-    · split
-      · exact hs
-      · split
-        · exact hs
-        · refine finish_inv T hv _ hs _ (fun a h => applyEvents_inv T hv _ _ ?_ h) _
-          refine ⟨fun p hp => hs.below p (List.mem_filter.1 hp).1, ?_, fun p hp => hs.reach p (List.mem_filter.1 hp).1,
-            fun p hp => hs.shaped p (List.mem_filter.1 hp).1⟩
-          exact (List.filter_sublist.map _).nodup hs.nodup
-  | event i value => exact finish_inv T hv _ hs _ (fun a h => applyEvents_inv T hv _ _ hs h) _
-  | clock time t =>
-    simp only [step, Step.begin]
-    split
-    · exact hs
-    · split
-      · exact hs
-      · rename_i s' effs hr
-        exact finish_inv T hv _ hs _ (fun a h =>
-          let hf := fire_inv hv.1 { s with now := time } (Inv.congr hs rfl rfl) t hr
-          start_inv { state := s' } effs hf.1 hf.2.1 hf.2.2 h) _
+    (hs : Inv P s) (i : Input v) : Inv P (step T v s i).state :=
+  step_keeps T (Inv P) hs (Inv.congr hs rfl rfl) fun s0 e h0 hb =>
+    finish_inv T hv s0 h0 e (fun _ ha => Step.begins_stepInv T hv hs (begins_of_cascade T (ha ▸ hb))) _
 
 /-- Every state a run reaches from an invariant state keeps the invariant. -/
 theorem run_inv (T : List TypeDecl) {P : List AnySite} {E : List AnyEffectSite} {v : ServiceV} (hv : v.Reach P E) :

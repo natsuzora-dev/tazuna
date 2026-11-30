@@ -52,45 +52,13 @@ with (the fresh counter aside, which no invariant reads), and one that ends comm
 hold. So every state a run reaches from a state whose invariants hold is one. -/
 theorem step_invariants (T : List TypeDecl) {v : ServiceV} (s : State v) (x : Input v) (h : Step.invariants s = []) :
     Step.invariants (step T v s x).state = [] := by
-  have fin : ∀ (s0 : State v) (r : Except Fault (Step.Acc v)) (o : Outcome), Step.invariants s0 = [] →
-      Step.invariants (Step.finish T s0 r o).state = [] := by
-    intro s0 r o h0
-    unfold Step.finish
-    split
+  refine Step.step_keeps T (fun s => Step.invariants s = []) h h fun s0 r h0 _ => ?_
+  unfold Step.finish
+  split
+  · exact h0
+  · split
     · exact h0
-    · split
-      · exact h0
-      · assumption
-  have hs' : Step.invariants { s with fresh := s.fresh + 1 } = [] := h
-  cases x with
-  | command i caller input =>
-    simp only [step, Step.begin]
-    split
-    · exact hs'
-    · exact hs'
-    · exact hs'
-    · exact fin _ _ _ hs'
-  | query i caller input =>
-    simp only [step, Step.begin]
-    split <;> exact h
-  | answer to w =>
-    obtain ⟨t, value⟩ := w
-    simp only [step, Step.begin]
-    split
-    · exact h
-    · split
-      · exact h
-      · split
-        · exact h
-        · exact fin _ _ _ h
-  | event i value => exact fin _ _ _ h
-  | clock time t =>
-    simp only [step, Step.begin]
-    split
-    · exact h
-    · split
-      · exact h
-      · exact fin _ _ _ h
+    · assumption
 
 /-- Every state a run reaches from a state whose invariants hold is one whose invariants hold. -/
 theorem run_invariants (T : List TypeDecl) {v : ServiceV} : (s : State v) → (is : List (Input v)) →

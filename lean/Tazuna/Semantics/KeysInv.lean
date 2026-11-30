@@ -232,43 +232,28 @@ end Step
 
 open Step
 
+/-- A cascade starts from a step in progress whose instances are in the step's form. -/
+theorem Step.begins_keys (T : List TypeDecl) {v : ServiceV} {s : State v} (hs : KeysOk T s) {x : Input v} {a : Acc v}
+    (h : begins T s x = some a) : KeysOk T a.state := by
+  have hi := begins_inv T h
+  cases x with
+  | query => exact hi.elim
+  | command i caller input => exact execCommand_keys T _ hs _ _ _ hi a (.inl rfl)
+  | answer to w =>
+    obtain ⟨_, value⟩ := w
+    obtain ⟨p, _, -, -, happ⟩ := hi
+    exact applyEvents_keys T _ _ hs happ
+  | event i value => exact applyEvents_keys T _ _ hs hi
+  | clock time t =>
+    obtain ⟨s', effs, -, hf, h⟩ := hi
+    exact (fire_keys T { s with now := time } hs t hf).congr T (start_machines { state := s' } effs h)
+      (start_records { state := s' } effs h)
+
 /-- Every step keeps each machine's instances in the step's form. -/
 theorem step_keys (T : List TypeDecl) {v : ServiceV} (s : State v) (hs : KeysOk T s) (i : Input v) :
-    KeysOk T (step T v s i).state := by
-  cases i with
-  | command i caller input =>
-    simp only [step, Step.begin]
-    split
-    · exact hs
-    · exact hs
-    · exact hs
-    · rename_i a ha
-      exact finish_keys T { s with fresh := s.fresh + 1 } hs (.ok a) (fun a' h => by
-        cases h; exact execCommand_keys T _ hs _ _ _ ha _ (.inl rfl)) _
-  | query i caller input =>
-    simp only [step, Step.begin]
-    split <;> exact hs
-  | answer to w =>
-    obtain ⟨t, value⟩ := w
-    simp only [step, Step.begin]
-    split
-    · exact hs
-    · split
-      · exact hs
-      · split
-        · exact hs
-        · exact finish_keys T _ hs _ (fun a h => applyEvents_keys T _ _ hs h) _
-  | event i value => exact finish_keys T _ hs _ (fun a h => applyEvents_keys T _ _ hs h) _
-  | clock time t =>
-    simp only [step, Step.begin]
-    split
-    · exact hs
-    · split
-      · exact hs
-      · rename_i s' effs hr
-        exact finish_keys T _ hs _ (fun a h =>
-          (fire_keys T { s with now := time } hs t hr).congr T (start_machines { state := s' } effs h)
-            (start_records { state := s' } effs h)) _
+    KeysOk T (step T v s i).state :=
+  step_keeps T (KeysOk T) hs hs fun s0 e h0 hb =>
+    finish_keys T s0 h0 e (fun _ ha => Step.begins_keys T hs (begins_of_cascade T (ha ▸ hb))) _
 
 /-- Every state a run reaches from a state whose instances are in the step's form keeps them so. -/
 theorem run_keys (T : List TypeDecl) {v : ServiceV} :

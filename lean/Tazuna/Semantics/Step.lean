@@ -645,6 +645,35 @@ theorem begins_inv {s : State v} {x : Input v} {a : Acc v} : begins T s x = some
         | error => rw [he] at h; simp [Begun.acc, Except.toOption] at h
         | ok b => rw [he] at h; simp only [Begun.acc, Except.toOption, Option.some.injEq] at h; subst h; rfl
 
+theorem begins_of_cascade {s : State v} {x : Input v} {s0 : State v} {a : Acc v}
+    (h : begin T s x = .cascade s0 (.ok a)) : begins T s x = some a := by
+  simp [begins, h, Begun.acc, Except.toOption]
+
+/-- The state a begun step's result has, or a fault of its cascade leaves. -/
+def Begun.state : Begun v → State v
+  | .done r => r.state
+  | .cascade s0 _ => s0
+
+/-- That state is the one the step began with, or a command's with the counter advanced. -/
+theorem begin_state (s : State v) (x : Input v) :
+    (begin T s x).state = s ∨ (begin T s x).state = { s with fresh := s.fresh + 1 } := by
+  cases x <;> simp only [begin] <;> repeat' split
+  all_goals first | exact .inl rfl | exact .inr rfl
+
+/-- What holds of the state a step began with and of a command's with the counter advanced, and what `finish` keeps
+from the state a fault leaves, holds of the state every step ends with. -/
+theorem step_keeps (P : State v → Prop) {s : State v} {x : Input v} (hs : P s) (hf : P { s with fresh := s.fresh + 1 })
+    (hfin : ∀ s0 a, P s0 → begin T s x = .cascade s0 a → P (finish T s0 a .accepted).state) :
+    P (step T v s x).state := by
+  have h := begin_state T s x
+  simp only [step]
+  revert h
+  cases hb : begin T s x with
+  | done r => intro h; show P r.state; rcases h with h | h <;> (simp only [Begun.state] at h; rw [h]; assumption)
+  | cascade s0 a =>
+    intro h
+    exact hfin s0 a (by rcases h with h | h <;> (simp only [Begun.state] at h; rw [h]; assumption)) hb
+
 end Step
 
 /-- Runs the inputs in order from `s`: the final state and every step's result. -/
