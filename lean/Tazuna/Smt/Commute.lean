@@ -197,9 +197,7 @@ def commuteQuestions (k1 k2 : OwnPlace L v.event) : Except Refusal (TypedScript 
   let S : SymState v := SymState.vars 0
   let n := commuteVar v
   let o ← encodeCommute L T P v senv S (.var n) (.var (n + 1)) k1 k2 (n + 2)
-  let wf ← need (.layout (.type v.records)) (S.wf L (shapes v))
-  let below ← pendingBelowT L (shapes v) S.pending S.nextId
-  let names ← need (.layout (.type v.records)) (namesStateT L S)
+  let ctx ← stateContext L v S
   let tests := [Term.is senv.dE (L.ownCtor v.event k1) (.var n), .is senv.dE (L.ownCtor v.event k2) (.var (n + 1))]
   let w1 ← need (lacksDatas (L.ownsOf v.event)[k1].fields) (ownWf L v.event senv.dE k1 (.var n))
   let w2 ← need (lacksDatas (L.ownsOf v.event)[k2].fields) (ownWf L v.event senv.dE k2 (.var (n + 1)))
@@ -209,7 +207,7 @@ def commuteQuestions (k1 k2 : OwnPlace L v.event) : Except Refusal (TypedScript 
   let dts ← need (.layout (.type v.records)) L.datatypes?
   let found := if ownFound P L v.event k1 && ownFound P L v.event k2 then [] else [Term.bool false]
   let script (asserts : List Term) : TypedScript :=
-    ⟨dts, commuteQTys v, vars, [wf, below, names] ++ tests ++ [w1, w2, n1, n2] ++ found, asserts⟩
+    ⟨dts, commuteQTys v, vars, [ctx.wf, ctx.below, ctx.names] ++ tests ++ [w1, w2, n1, n2] ++ found, asserts⟩
   pure (script [.or (.not o.codes) (.not o.cond)],
     script ([o.codes, o.cond, o.viol] ++ ownPat L P v senv k1 n ++ ownPat L P v senv k2 (n + 1)))
 
@@ -1028,9 +1026,7 @@ theorem commute_unfold {P : List AnySite} {E : List AnyEffectSite} (chk : Checke
         x2.Fits (sendPat P (stepInputs v (shapes v) senv.nT (stateWidth v)) x2.site) →
         Holds M o.codes → Holds M o.cond → ¬ Holds M o.viol) := by
   obtain ⟨o, ho, hq⟩ := bind_ok.1 hq
-  obtain ⟨wf, hwf, hq⟩ := bind_ok.1 hq
-  obtain ⟨below, hbl, hq⟩ := bind_ok.1 hq
-  obtain ⟨names, hnames, hq⟩ := bind_ok.1 hq
+  obtain ⟨ctx, hctx, hq⟩ := bind_ok.1 hq
   obtain ⟨w1, hw1, hq⟩ := bind_ok.1 hq
   obtain ⟨w2, hw2, hq⟩ := bind_ok.1 hq
   obtain ⟨n1, hn1, hq⟩ := bind_ok.1 hq
@@ -1042,15 +1038,16 @@ theorem commute_unfold {P : List AnySite} {E : List AnyEffectSite} (chk : Checke
   have hR := decode_state hS
   have hf1 := ownFound_of_reach senv.hE hx1 ht1 hreach1
   have hf2 := ownFound_of_reach senv.hE hx2 ht2 hreach2
-  have hpre : ∀ a ∈ [wf, below, names] ++ [Term.is senv.dE (L.ownCtor v.event k1) (.var (commuteVar v)),
+  have hc := stateContext_holds chk hctx hS hbelow hsupp
+  have hpre : ∀ a ∈ [ctx.wf, ctx.below, ctx.names] ++ [Term.is senv.dE (L.ownCtor v.event k1) (.var (commuteVar v)),
       .is senv.dE (L.ownCtor v.event k2) (.var (commuteVar v + 1))] ++ [w1, w2, n1, n2] ++
       (if ownFound P L v.event k1 && ownFound P L v.event k2 then [] else [Term.bool false]), Holds M a := by
     simp only [hf1, hf2, Bool.and_self, ite_true, List.append_nil, List.cons_append, List.nil_append, List.mem_cons,
       List.not_mem_nil, or_false]
     rintro a (rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl)
-    · exact wf_of_decodeState (need_ok.1 hwf) hS
-    · exact (pendingBelow_iff hR.pending hR.nextId hbl).2 hbelow
-    · exact stateSupp_names hR hsupp chk.recordsComparable chk.machinesComparable (need_ok.1 hnames)
+    · exact hc.1
+    · exact hc.2.1
+    · exact hc.2.2
     · exact ht1
     · exact ht2
     · exact ownWf_holds hL senv.hE hx1 ht1 (need_ok.1 hw1)

@@ -77,9 +77,7 @@ theorem ask_sound {P : List AnySite} {E : List AnyEffectSite} (chk : Checked P E
     Step.Inv P s ∧ Step.invariants s = [] ∧ Holds M goal ∧ a.t.out.Rel M L T (shapes v) s x (step T v s x) := by
   simp only [stepAsk] at ha
   obtain ⟨t, ht, ha⟩ := bind_ok.1 ha
-  obtain ⟨wf, -, ha⟩ := bind_ok.1 ha
-  obtain ⟨below, hbelow, ha⟩ := bind_ok.1 ha
-  obtain ⟨names, -, ha⟩ := bind_ok.1 ha
+  obtain ⟨ctx, hctx, ha⟩ := bind_ok.1 ha
   obtain ⟨iwf, -, ha⟩ := bind_ok.1 ha
   obtain ⟨shape, -, ha⟩ := bind_ok.1 ha
   obtain ⟨⟨inv, ci0⟩, hinvc, ha⟩ := bind_ok.1 ha
@@ -88,10 +86,10 @@ theorem ask_sound {P : List AnySite} {E : List AnyEffectSite} (chk : Checked P E
   obtain ⟨vars, -, ha⟩ := bind_ok.1 ha
   obtain ⟨dts, -, ha⟩ := bind_ok.1 ha
   cases pure_ok.1 ha
-  have hA := fun a (h : a ∈ [wf, iwf, below, names, t.out.case, shape, andT t.codes (andT t.sites (andT ci0 (andT ci ck))),
+  have hA := fun a (h : a ∈ [ctx.wf, iwf, ctx.below, ctx.names, t.out.case, shape, andT t.codes (andT t.sites (andT ci0 (andT ci ck))),
     andT (allT (rules.map (·.2))) (allT (checks.toList.map instHoldT)), t.cond, goal]) =>
     hM a (by simpa [TypedScript.script, StepAsk.ask] using h)
-  have hbelowH := hA below (by simp)
+  have hbelowH := hA ctx.below (by simp)
   have hcaseH := hA t.out.case (by simp)
   have hside := hA (andT t.codes (andT t.sites (andT ci0 (andT ci ck)))) (by simp)
   have hheldH := hA (andT (allT (rules.map (·.2))) (allT (checks.toList.map instHoldT))) (by simp)
@@ -99,7 +97,7 @@ theorem ask_sound {P : List AnySite} {E : List AnyEffectSite} (chk : Checked P E
   simp only [holds_andT] at hside hheldH
   obtain ⟨hcodes, hsites, hci0, hci, hck⟩ := hside
   have hR := decode_state hS
-  have hinv := decode_inv chk.reach hS ((pendingBelow_iff hR.pending hR.nextId hbelow).1 hbelowH)
+  have hinv := decode_inv chk.reach hS ((pendingBelow_iff hR.pending hR.nextId (stateContext_ok hctx).2.1).1 hbelowH)
   have hfd : (Ty.fn [v.records] Ty.rules).isData = true := by
     simp [Ty.isData, Ty.isDatas, Ty.rules, v.records_data]
   have hb := invariants_rel v.invariants v.records_data hfd (v.invariants.code_fn hfd hinvc hci0) s.records hR.records

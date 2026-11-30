@@ -1104,13 +1104,11 @@ theorem resp_decode (senv : ServiceEnv L v (shapes v)) {inp : SymInput v (shapes
   have ha' := ha
   simp only [stepAsk] at ha'
   obtain ⟨t, -, ha'⟩ := bind_ok.1 ha'
-  obtain ⟨wf, hwf, ha'⟩ := bind_ok.1 ha'
-  obtain ⟨_, -, ha'⟩ := bind_ok.1 ha'
-  obtain ⟨_, -, ha'⟩ := bind_ok.1 ha'
+  obtain ⟨ctx, hctx0, ha'⟩ := bind_ok.1 ha'
   obtain ⟨iwf, hiwf, ha'⟩ := bind_ok.1 ha'
   repeat (obtain ⟨_, -, ha'⟩ := bind_ok.1 ha')
   cases pure_ok.1 ha'
-  obtain ⟨s, hs⟩ := vars_decode 0 T (shapes v) (need_ok.1 hwf) (hctx' wf (by simp)) hst
+  obtain ⟨s, hs⟩ := vars_decode 0 T (shapes v) (stateContext_ok hctx0).1 (hctx' ctx.wf (by simp)) hst
   obtain ⟨x, hx⟩ := SymInput.decode_total hc hin (need_ok.1 hiwf) (hctx' iwf (by simp))
     (stepInputs_terms hmem ▸ forall2_vars inp.tys (stateTys v (shapes v)).length hip)
   have hev : v.event.isData = true := v.event_data

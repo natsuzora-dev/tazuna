@@ -650,9 +650,7 @@ theorem stepAsk_context {P : List AnySite} {E : List AnyEffectSite} (chk : Check
     ∀ c ∈ (a.script X).context, Holds M c := by
   simp only [stepAsk] at ha
   obtain ⟨t, ht, ha⟩ := bind_ok.1 ha
-  obtain ⟨wf, hwf, ha⟩ := bind_ok.1 ha
-  obtain ⟨below, hbelow, ha⟩ := bind_ok.1 ha
-  obtain ⟨names, hnames, ha⟩ := bind_ok.1 ha
+  obtain ⟨ctx, hctx, ha⟩ := bind_ok.1 ha
   obtain ⟨iwf, hiwf, ha⟩ := bind_ok.1 ha
   obtain ⟨shape, hshape, ha⟩ := bind_ok.1 ha
   obtain ⟨_, -, ha⟩ := bind_ok.1 ha
@@ -662,13 +660,14 @@ theorem stepAsk_context {P : List AnySite} {E : List AnyEffectSite} (chk : Check
   obtain ⟨_, -, ha⟩ := bind_ok.1 ha
   cases pure_ok.1 ha
   have hR := decode_state hS
+  have hc := stateContext_holds chk hctx hS hinv.below hsupp
   intro c hc'
   simp only [List.mem_cons, List.not_mem_nil, or_false] at hc'
   rcases hc' with rfl | rfl | rfl | rfl | rfl | rfl
-  · exact wf_of_decodeState (need_ok.1 hwf) hS
+  · exact hc.1
   · exact SymInput.wf_of_decode (need_ok.1 hiwf) hx
-  · exact (pendingBelow_iff hR.pending hR.nextId hbelow).2 hinv.below
-  · exact stateSupp_names hR hsupp chk.recordsComparable chk.machinesComparable (need_ok.1 hnames)
+  · exact hc.2.1
+  · exact hc.2.2
   · exact hcase t ht
   · exact shapes_holds s.records hR.records v.machines _ s.machines hR.machines chk.keys
       (fun sm h => (hkeys sm h).2.2) hshape
@@ -711,10 +710,8 @@ theorem stepAsk_step {P : List AnySite} {E : List AnyEffectSite} (chk : Checked 
   simp only [StepAsk.bound] at hb
   simp only [stepAsk] at ha
   obtain ⟨t, ht, ha⟩ := bind_ok.1 ha
-  obtain ⟨wf, hwf, ha⟩ := bind_ok.1 ha
-  obtain ⟨below, hbelow, ha⟩ := bind_ok.1 ha
-  obtain ⟨names, hnames, ha⟩ := bind_ok.1 ha
-  obtain ⟨iwf, hiwf, ha⟩ := bind_ok.1 ha
+  obtain ⟨_, -, ha⟩ := bind_ok.1 ha
+  obtain ⟨_, -, ha⟩ := bind_ok.1 ha
   obtain ⟨_, -, ha⟩ := bind_ok.1 ha
   obtain ⟨⟨inv, ci0⟩, hinvc, ha⟩ := bind_ok.1 ha
   obtain ⟨⟨rules, ci⟩, hrules, ha⟩ := bind_ok.1 ha

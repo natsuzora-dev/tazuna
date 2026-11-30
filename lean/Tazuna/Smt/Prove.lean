@@ -261,16 +261,55 @@ def SymInput.dataTys : SymInput v shs n → List Ty
 
 end
 
+/-- What a question asserts of the symbolic state, as every state on valid inputs has it: well-formed slots, every
+pending wire id below the next (`Step.Inv`) and names below the counter (`Step.run_supp`), so each model decodes and
+no fresh name meets one the state holds. -/
+structure StateContext where
+  wf : Term
+  below : Term
+  names : Term
+
+section
+variable (L : Layout) (v : ServiceV)
+
+def stateContext (S : SymState v) : Except Refusal StateContext := do
+  let wf ← need (.layout (.type v.records)) (S.wf L (shapes v))
+  let below ← pendingBelowT L (shapes v) S.pending S.nextId
+  let names ← need (.layout (.type v.records)) (namesStateT L S)
+  pure ⟨wf, below, names⟩
+
+variable {L v}
+
+theorem stateContext_ok {S : SymState v} {c : StateContext} (h : stateContext L v S = .ok c) :
+    S.wf L (shapes v) = some c.wf ∧ pendingBelowT L (shapes v) S.pending S.nextId = .ok c.below ∧
+      namesStateT L S = some c.names := by
+  obtain ⟨wf, hwf, h⟩ := bind_ok.1 h
+  obtain ⟨below, hbelow, h⟩ := bind_ok.1 h
+  obtain ⟨names, hnames, h⟩ := bind_ok.1 h
+  cases pure_ok.1 h
+  exact ⟨need_ok.1 hwf, hbelow, need_ok.1 hnames⟩
+
+/-- The state's context holds wherever the symbolic state decodes to a state whose pending wire ids are below the next
+and whose names are below its counter. -/
+theorem stateContext_holds {M : Model} {T : List TypeDecl} {P : List AnySite} {E : List AnyEffectSite}
+    (chk : Checked P E T v) {S : SymState v} {c : StateContext} (h : stateContext L v S = .ok c) {s : State v}
+    (hS : S.decode M L T (shapes v) = some s) (hbelow : ∀ p ∈ s.pending, p.id < s.nextId) (hsupp : Step.StateSupp s) :
+    Holds M c.wf ∧ Holds M c.below ∧ Holds M c.names := by
+  obtain ⟨hwf, hb, hn⟩ := stateContext_ok h
+  have hR := decode_state hS
+  exact ⟨wf_of_decodeState hwf hS, (pendingBelow_iff hR.pending hR.nextId hb).2 hbelow,
+    stateSupp_names hR hsupp chk.recordsComparable chk.machinesComparable hn⟩
+
+end
+
 section
 variable (L : Layout) (T : List TypeDecl) (P : List AnySite) (v : ServiceV) (senv : ServiceEnv L v (shapes v))
 
 /-- What every question about an input kind shares, from the state at `v0` on and the input's terms after it: the
 step's terms, the side conditions (the codes and sites fit, the invariants' codes and instance checks run), the
 invariants holding on the state, and the script around a question's own assertions. Its context asserts the state's
-and the input's shape (well-formed slots, wire ids below the next, names below the counter as every state on valid
-inputs keeps them, `Step.run_supp`), so each model decodes and no fresh name meets one the state holds, an instance
-for exactly the keys `instances` gives at the records (`shapesT`, as every state a run reaches has, `Step.KeysOk`),
-and the case the questions are about. -/
+(`stateContext`), the input's well-formed slots, an instance for exactly the keys `instances` gives at the records
+(`shapesT`, as every state a run reaches has, `Step.KeysOk`), and the case the questions are about. -/
 structure StepAsk (v : ServiceV) (k : StepKind) where
   t : EncodedStep v k
   side : Term
@@ -280,9 +319,7 @@ structure StepAsk (v : ServiceV) (k : StepKind) where
 def stepAsk (inp : SymInput v (shapes v) senv.nT) : Except Refusal (StepAsk v inp.stepKind) := do
   let S : SymState v := SymState.vars 0
   let t ← encodeStep L T P v senv S inp
-  let wf ← need (.layout (.type v.records)) (S.wf L (shapes v))
-  let below ← pendingBelowT L (shapes v) S.pending S.nextId
-  let names ← need (.layout (.type v.records)) (namesStateT L S)
+  let ctx ← stateContext L v S
   let iwf ← need (lacksDatas inp.dataTys) (inp.wf L)
   let shape ← shapesT L v.machines S.machines S.records
   let (inv, ci0) ← v.invariants.code L
@@ -293,7 +330,7 @@ def stepAsk (inp : SymInput v (shapes v) senv.nT) : Except Refusal (StepAsk v in
   let tys := stateTys v (shapes v) ++ inp.tys
   let vars ← tys.mapM fun ty => need (lacks ty) (L.srt? ty)
   let dts ← need (.layout (.type v.records)) L.datatypes?
-  pure ⟨t, side, held, fun asserts => ⟨dts, tys, vars, [wf, iwf, below, names, t.out.case, shape], asserts⟩⟩
+  pure ⟨t, side, held, fun asserts => ⟨dts, tys, vars, [ctx.wf, iwf, ctx.below, ctx.names, t.out.case, shape], asserts⟩⟩
 
 /-- The bound question of an input kind: the side conditions fail or, with the invariants, the step's condition. -/
 def StepAsk.bound {w : ServiceV} {k : StepKind} (a : StepAsk w k) : TypedScript := a.script [.or (.not a.side) (andT a.held (.not a.t.cond))]
@@ -360,7 +397,7 @@ theorem stepAsk_tys {inp : SymInput v (shapes v) senv.nT} {a : StepAsk v inp.ste
 theorem stepAsk_dts {inp : SymInput v (shapes v) senv.nT} {a : StepAsk v inp.stepKind} (ha : stepAsk L T P v senv inp = .ok a)
     (X : List Term) : L.datatypes? = some (a.script X).datatypes := by
   simp only [stepAsk] at ha
-  iterate 10 obtain ⟨_, -, ha⟩ := bind_ok.1 ha
+  iterate 8 obtain ⟨_, -, ha⟩ := bind_ok.1 ha
   obtain ⟨dts, hdts, ha⟩ := bind_ok.1 ha
   cases pure_ok.1 ha
   exact need_ok.1 hdts
@@ -380,7 +417,7 @@ theorem questions_dts {inp : SymInput v (shapes v) senv.nT} {gs : List FaultTarg
 theorem stepAsk_vars {inp : SymInput v (shapes v) senv.nT} {a : StepAsk v inp.stepKind} (ha : stepAsk L T P v senv inp = .ok a)
     (X : List Term) : (a.script X).tys.mapM L.srt? = some (a.script X).vars := by
   simp only [stepAsk] at ha
-  iterate 9 obtain ⟨_, -, ha⟩ := bind_ok.1 ha
+  iterate 7 obtain ⟨_, -, ha⟩ := bind_ok.1 ha
   obtain ⟨vars, hvars, ha⟩ := bind_ok.1 ha
   obtain ⟨_, -, ha⟩ := bind_ok.1 ha
   cases pure_ok.1 ha

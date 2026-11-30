@@ -189,15 +189,7 @@ theorem questions_sorts (hL : SortedLayout L) {T : List TypeDecl} {P : List AnyS
   simp only [questions] at hq
   obtain ⟨a, ha, -⟩ := bind_ok.1 hq
   simp only [stepAsk] at ha
-  obtain ⟨_, -, ha⟩ := bind_ok.1 ha
-  obtain ⟨_, -, ha⟩ := bind_ok.1 ha
-  obtain ⟨_, -, ha⟩ := bind_ok.1 ha
-  obtain ⟨_, -, ha⟩ := bind_ok.1 ha
-  obtain ⟨_, -, ha⟩ := bind_ok.1 ha
-  obtain ⟨_, -, ha⟩ := bind_ok.1 ha
-  obtain ⟨_, -, ha⟩ := bind_ok.1 ha
-  obtain ⟨_, -, ha⟩ := bind_ok.1 ha
-  obtain ⟨_, -, ha⟩ := bind_ok.1 ha
+  iterate 7 obtain ⟨_, -, ha⟩ := bind_ok.1 ha
   obtain ⟨vars, hvars, ha⟩ := bind_ok.1 ha
   obtain ⟨dts, hdts, -⟩ := bind_ok.1 ha
   refine sorts_inhabited hL (need_ok.1 hdts) (mapM_need hvars) fun t ht => .inl ?_
@@ -210,14 +202,7 @@ theorem commute_sorts (hL : SortedLayout L) {T : List TypeDecl} {P : List AnySit
     {senv : ServiceEnv L v (shapes v)} {k1 k2 : OwnPlace L v.event} {r} (hq : commuteQuestions L T P v senv k1 k2 = .ok r) :
     SortsInhabited L (commuteQTys v) := by
   simp only [commuteQuestions] at hq
-  obtain ⟨_, -, hq⟩ := bind_ok.1 hq
-  obtain ⟨_, -, hq⟩ := bind_ok.1 hq
-  obtain ⟨_, -, hq⟩ := bind_ok.1 hq
-  obtain ⟨_, -, hq⟩ := bind_ok.1 hq
-  obtain ⟨_, -, hq⟩ := bind_ok.1 hq
-  obtain ⟨_, -, hq⟩ := bind_ok.1 hq
-  obtain ⟨_, -, hq⟩ := bind_ok.1 hq
-  obtain ⟨_, -, hq⟩ := bind_ok.1 hq
+  iterate 6 obtain ⟨_, -, hq⟩ := bind_ok.1 hq
   obtain ⟨vars, hvars, hq⟩ := bind_ok.1 hq
   obtain ⟨dts, hdts, -⟩ := bind_ok.1 hq
   refine sorts_inhabited hL (need_ok.1 hdts) (mapM_need hvars) fun t ht => ?_

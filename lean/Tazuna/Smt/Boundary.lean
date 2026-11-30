@@ -773,6 +773,21 @@ variable {c : CheckedSpec} {v : ServiceV} {bnd : BoundsV v.records} (hv : v ∈ 
   (senv : ServiceEnv (Layout.ofService c.program.defs v bnd) v (shapes v))
 include hv
 
+/-- In each service's layout, the state's context is always built. -/
+theorem stateContext_ofService (S : SymState v) : ∃ ctx, stateContext (Layout.ofService c.program.defs v bnd) v S = .ok ctx := by
+  have chk := c.checked v hv
+  obtain ⟨wf, hwf⟩ := Option.isSome_iff_exists.1 (wf_ofService (bnd := bnd) c.program.defs chk S)
+  obtain ⟨b, hb⟩ := pendingBelowT_ofService c.program.defs chk S.pending S.nextId
+  obtain ⟨⟨her, -⟩, hms, -, -, -⟩ := stateTysOk_iff.1 chk.stateTysOk
+  have hs := stepTys_has (bnd := bnd) c.program.defs chk
+  obtain ⟨c1, h1⟩ := Option.isSome_iff_exists.1 (namesT_isSome S.fresh v.records (hs _ (by simp [stepTys])) her S.records)
+  obtain ⟨c2, h2⟩ := Option.isSome_iff_exists.1 (namesMachinesT_isSome S.fresh v.machines
+    (fun m hm => ⟨hs _ (by simp only [stepTys]; exact List.mem_append_left _ (List.mem_append_right _ (List.mem_map_of_mem hm))),
+      (hms m hm).1⟩) S.machines)
+  unfold stateContext
+  rw [hwf, hb]
+  exact ⟨_, by simp [namesStateT, h1, h2, need]; rfl⟩
+
 /-- In each service's layout, what prove's questions about an input kind share never refuses with a layout gap. -/
 theorem stepAsk_ofService (inp : SymInput v (shapes v) senv.nT)
     (hinp : inp ∈ stepInputs v (shapes v) senv.nT (stateWidth v)) :
@@ -782,20 +797,8 @@ theorem stepAsk_ofService (inp : SymInput v (shapes v) senv.nT)
   have ha := stepInputs_avail (bnd := bnd) c v inp hinp
   unfold stepAsk
   refine sound_bind (encodeStep_ofService hv T senv _ inp) fun t _ => ?_
-  refine sound_bind (sound_need fun hn => by
-    have := wf_ofService (bnd := bnd) c.program.defs chk (SymState.vars 0 : SymState v); rw [hn] at this; cases this) fun wf _ => ?_
-  obtain ⟨b, hb⟩ := pendingBelowT_ofService c.program.defs chk (SymState.vars 0 : SymState v).pending
-    (SymState.vars 0 : SymState v).nextId
-  refine sound_bind_ok hb ?_
-  obtain ⟨⟨her, -⟩, hms, -, -, -⟩ := stateTysOk_iff.1 chk.stateTysOk
-  have hs := stepTys_has (bnd := bnd) c.program.defs chk
-  refine sound_bind (sound_need fun hn => by
-    obtain ⟨c1, h1⟩ := Option.isSome_iff_exists.1 (namesT_isSome (SymState.vars 0 : SymState v).fresh v.records
-      (hs _ (by simp [stepTys])) her (SymState.vars 0 : SymState v).records)
-    obtain ⟨c2, h2⟩ := Option.isSome_iff_exists.1 (namesMachinesT_isSome (SymState.vars 0 : SymState v).fresh v.machines
-      (fun m hm => ⟨hs _ (by simp only [stepTys]; exact List.mem_append_left _ (List.mem_append_right _ (List.mem_map_of_mem hm))),
-        (hms m hm).1⟩) (SymState.vars 0 : SymState v).machines)
-    simp [namesStateT, h1, h2] at hn) fun _ _ => ?_
+  obtain ⟨_, hctx⟩ := stateContext_ofService hv (SymState.vars 0 : SymState v)
+  refine sound_bind_ok hctx ?_
   refine sound_bind (wfIn_sound inp ha.2) fun iwf _ => ?_
   refine sound_bind (shapesT_sound h.sorted v.machines (fun m hm => (h.machines m hm).1) _ _) fun _ _ => ?_
   refine sound_bind h.invariants fun ⟨inv, ci0⟩ hinv => ?_
@@ -913,18 +916,8 @@ theorem commuteQuestions_ofService (k1 k2 : OwnPlace (Layout.ofService c.program
           fun _ _ => trivial
     exact sound_bind (same _ _ _) fun _ _ => sound_bind (same _ _ _) fun _ _ =>
       sound_mono (sound_need' (gap_unexpected _) _ _) fun _ _ => trivial
-  refine sound_bind (sound_need fun hn => by
-    have := wf_ofService (bnd := bnd) c.program.defs chk (SymState.vars 0 : SymState v); rw [hn] at this; cases this) fun _ _ => ?_
-  obtain ⟨b, hb⟩ := pendingBelowT_ofService c.program.defs chk (SymState.vars 0 : SymState v).pending
-    (SymState.vars 0 : SymState v).nextId
-  refine sound_bind_ok hb ?_
-  refine sound_bind (sound_need fun hn => by
-    obtain ⟨c1, h1⟩ := Option.isSome_iff_exists.1 (namesT_isSome (SymState.vars 0 : SymState v).fresh v.records
-      (hs _ (by simp [stepTys])) her (SymState.vars 0 : SymState v).records)
-    obtain ⟨c2, h2⟩ := Option.isSome_iff_exists.1 (namesMachinesT_isSome (SymState.vars 0 : SymState v).fresh v.machines
-      (fun m hm => ⟨hs _ (by simp only [stepTys]; exact List.mem_append_left _ (List.mem_append_right _ (List.mem_map_of_mem hm))),
-        (hms m hm).1⟩) (SymState.vars 0 : SymState v).machines)
-    simp [namesStateT, h1, h2] at hn) fun _ _ => ?_
+  obtain ⟨_, hctx⟩ := stateContext_ofService hv (SymState.vars 0 : SymState v)
+  refine sound_bind_ok hctx ?_
   refine sound_bind (hwf k1 _) fun _ _ => ?_
   refine sound_bind (hwf k2 _) fun _ _ => ?_
   refine sound_bind (hnm k1 _ _) fun _ _ => ?_
