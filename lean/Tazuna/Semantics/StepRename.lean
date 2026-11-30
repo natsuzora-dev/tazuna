@@ -165,16 +165,6 @@ theorem Multi.cons_inv {r : α → β → Prop} {x : α} {xs : List α} {ys : Li
     obtain ⟨l1, l2, rfl⟩ := List.append_of_mem (hz.mem_iff.1 List.mem_cons_self)
     exact ⟨l1, y, l2, rfl, hxy, zs', hf, (List.perm_cons y).1 (hz.trans List.perm_middle)⟩
 
-theorem Multi.imp_mem {r r' : α → β → Prop} {xs : List α} {ys : List β}
-    (hr : ∀ a ∈ xs, ∀ b ∈ ys, r a b → r' a b) : Multi r xs ys → Multi r' xs ys
-  | ⟨zs, h, hz⟩ => ⟨zs, go h (fun a ha b hb => hr a ha b (hz.mem_iff.1 hb)), hz⟩
-where
-  go : {xs : List α} → {zs : List β} → Forall2 r xs zs → (∀ a ∈ xs, ∀ b ∈ zs, r a b → r' a b) → Forall2 r' xs zs
-    | [], [], _, _ => trivial
-    | _ :: _, _ :: _, ⟨h1, h⟩, hr => ⟨hr _ List.mem_cons_self _ List.mem_cons_self h1,
-        go h fun a ha b hb => hr a (List.mem_cons_of_mem _ ha) b (List.mem_cons_of_mem _ hb)⟩
-    | [], _ :: _, h, _ | _ :: _, [], h, _ => h.elim
-
 theorem zipIdx_shift (l : List α) (k : Nat) : (l.zipIdx k).map (fun q => (q.1, q.2 + 1)) = l.zipIdx (k + 1) := by
   induction l generalizing k with
   | nil => rfl

@@ -948,4 +948,16 @@ theorem perm_map_of_multi {α β γ : Type} {f : α → γ} {g : β → γ} {xs 
   obtain ⟨zs, h, hz⟩ := h
   rw [map_eq_of_forall2 h]; exact hz.map g
 
+theorem forall2_imp_mem {α β : Type} {r r' : α → β → Prop} :
+    {xs : List α} → {ys : List β} → (∀ a ∈ xs, ∀ b ∈ ys, r a b → r' a b) → Forall2 r xs ys → Forall2 r' xs ys
+  | [], [], _, _ => trivial
+  | _ :: _, _ :: _, h, ⟨hab, hs⟩ =>
+    ⟨h _ List.mem_cons_self _ List.mem_cons_self hab,
+      forall2_imp_mem (fun a ha b hb => h a (List.mem_cons_of_mem _ ha) b (List.mem_cons_of_mem _ hb)) hs⟩
+  | [], _ :: _, _, h | _ :: _, [], _, h => h.elim
+
+theorem Multi.imp_mem {α β : Type} {r r' : α → β → Prop} {xs : List α} {ys : List β}
+    (hr : ∀ a ∈ xs, ∀ b ∈ ys, r a b → r' a b) : Multi r xs ys → Multi r' xs ys
+  | ⟨zs, h, hz⟩ => ⟨zs, forall2_imp_mem (fun a ha b hb => hr a ha b (hz.mem_iff.1 hb)) h, hz⟩
+
 end Tazuna.Ir

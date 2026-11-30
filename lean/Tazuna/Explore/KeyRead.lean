@@ -23,25 +23,6 @@ theorem forall2_of_map_eq2 {f : α → γ} {g : β → γ} : {xs : List α} → 
       forall2_of_map_eq2 h.2 fun x hx y hy => hr x (List.mem_cons_of_mem _ hx) y (List.mem_cons_of_mem _ hy)⟩
   | [], _ :: _, h, _ | _ :: _, [], h, _ => by simp at h
 
-theorem multi_of_perm_map {f : α → γ} {g : β → γ} : {xs : List α} → {ys : List β} → (xs.map f).Perm (ys.map g) →
-    (∀ x ∈ xs, ∀ y ∈ ys, f x = g y → r x y) → Multi r xs ys
-  | [], ys, hp, _ => by
-    have := hp.length_eq
-    simp only [List.map_nil, List.length_nil, List.length_map] at this
-    rw [List.eq_nil_of_length_eq_zero this.symm]
-    exact Multi.nil
-  | x :: xs, ys, hp, hr => by
-    obtain ⟨y, hy, hxy⟩ := List.mem_map.1 (hp.subset (List.mem_cons_self (a := f x)))
-    obtain ⟨l1, l2, rfl⟩ := List.append_of_mem hy
-    have hm : (l1 ++ y :: l2).Perm (y :: (l1 ++ l2)) := List.perm_middle
-    have hp' : (xs.map f).Perm ((l1 ++ l2).map g) := by
-      have h2 := hp.trans (hm.map g)
-      rw [List.map_cons, List.map_cons, hxy] at h2
-      exact h2.cons_inv
-    have ih := multi_of_perm_map hp' fun a ha b hb e =>
-      hr a (List.mem_cons_of_mem _ ha) b (hm.symm.subset (List.mem_cons_of_mem _ hb)) e
-    exact (Multi.cons (hr x List.mem_cons_self y hy hxy.symm) ih).perm_right hm.symm
-
 end Lists
 
 section Read
@@ -84,14 +65,14 @@ theorem keyBy_read (hR : ∀ c c', A c → B c' → σ c = σ' c' → R.rel c c'
       keyBy_read hR hsh t hc a b (fun c hc' => hx c (List.mem_flatMap.2 ⟨a, ha, hc'⟩))
         (fun c hc' => hy c (List.mem_flatMap.2 ⟨b, hb, hc'⟩)) e
   | .bag t, hc, xs, ys, hx, hy, h =>
-    multi_of_perm_map ((Erl.sort_eq_iff _ _).1 (Erl.list.inj h)) fun a ha b hb e =>
+    (Ir.multi_of_perm_map _ _ ((Erl.sort_eq_iff _ _).1 (Erl.list.inj h))).imp_mem fun a ha b hb e =>
       keyBy_read hR hsh t hc a b (fun c hc' => hx c (List.mem_flatMap.2 ⟨a, ha, hc'⟩))
         (fun c hc' => hy c (List.mem_flatMap.2 ⟨b, hb, hc'⟩)) e
   | .table k v, hc, x, y, hx, hy, h => by
     simp only [Ty.comparable, Bool.and_eq_true] at hc
     simp only [keyBy, Erl.map.injEq] at h
     have hp := (Erl.sort_eq_iff _ _).1 ((map_fst_snd_iff _ _).1 h)
-    refine multi_of_perm_map hp fun a ha b hb e => ?_
+    refine (Ir.multi_of_perm_map _ _ hp).imp_mem fun a ha b hb e => ?_
     simp only [Prod.mk.injEq] at e
     have hxa : ∀ c ∈ ctrsIn k a.1 ++ ctrsIn v a.2, A c := fun c hc' => hx c (List.mem_flatMap.2 ⟨a, ha, hc'⟩)
     have hyb : ∀ c ∈ ctrsIn k b.1 ++ ctrsIn v b.2, B c := fun c hc' => hy c (List.mem_flatMap.2 ⟨b, hb, hc'⟩)

@@ -37,17 +37,6 @@ theorem multi_of_all {α β : Type} {r : α → β → Prop} :
       (multi_of_all xs ys (by simpa using hl) fun a ha b hb => h a (by simp [ha]) b (by simp [hb]))
   | [], _ :: _, hl, _ | _ :: _, [], hl, _ => by simp at hl
 
-theorem forall2_imp_mem {α β : Type} {r r' : α → β → Prop} :
-    {xs : List α} → {ys : List β} → (∀ a ∈ xs, ∀ b ∈ ys, r a b → r' a b) → Forall2 r xs ys → Forall2 r' xs ys
-  | [], [], _, _ => trivial
-  | _ :: _, _ :: _, h, ⟨hab, hs⟩ =>
-    ⟨h _ (by simp) _ (by simp) hab, forall2_imp_mem (fun a ha b hb => h a (by simp [ha]) b (by simp [hb])) hs⟩
-  | [], _ :: _, _, h | _ :: _, [], _, h => h.elim
-
-theorem Multi.imp_mem {α β : Type} {r r' : α → β → Prop} {xs : List α} {ys : List β}
-    (h : ∀ a ∈ xs, ∀ b ∈ ys, r a b → r' a b) : Multi r xs ys → Multi r' xs ys
-  | ⟨zs, hz, hp⟩ => ⟨zs, forall2_imp_mem (fun a ha b hb => h a ha b (hp.mem_iff.1 hb)) hz, hp⟩
-
 theorem multi_split {α β : Type} {r : α → β → Prop} {p : α → Bool} {q : β → Bool} {xs : List α} {ys : List β}
     (hpq : ∀ a ∈ xs, ∀ b ∈ ys, r a b → p a = q b) :
     Multi r xs ys ↔ Multi r (xs.filter p) (ys.filter q) ∧ Multi r (xs.filter (!p ·)) (ys.filter (!q ·)) := by
