@@ -369,54 +369,6 @@ theorem eventsHitT_holds {S : List (Slot 1)} {evs : List v.event.den0} (h : Even
   subst hz
   exact variantT_holds _ _ ev hr
 
-theorem finish_quiet (s0 : State v) (a : Except Fault (Step.Acc v))
-    (h : (Step.finish T s0 a).outcome ≠ .accepted) :
-    (Step.finish T s0 a).events = [] ∧ (Step.finish T s0 a).out = [] := by
-  unfold Step.finish at h ⊢
-  split
-  · exact ⟨rfl, rfl⟩
-  · split
-    · exact ⟨rfl, rfl⟩
-    · rename_i hs _ hi; simp [hs, hi] at h
-
-/-- A step whose outcome is not `accepted` applies no event and sends no request. -/
-theorem step_quiet (s : State v) (x : Input v) (h : (step T v s x).outcome ≠ .accepted) :
-    (step T v s x).events = [] ∧ (step T v s x).out = [] := by
-  cases x with
-  | command i c y =>
-    simp only [step, Step.begin] at h ⊢
-    split
-    · exact ⟨rfl, rfl⟩
-    · exact ⟨rfl, rfl⟩
-    · exact ⟨rfl, rfl⟩
-    · rename_i hx; rw [hx] at h; exact finish_quiet _ _ h
-  | query i c y => simp only [step, Step.begin]; split <;> exact ⟨rfl, rfl⟩
-  | answer to w =>
-    obtain ⟨t, value⟩ := w
-    simp only [step, Step.begin] at h ⊢
-    split
-    · exact ⟨rfl, rfl⟩
-    · rename_i p hp
-      rw [hp] at h
-      simp only at h ⊢
-      split
-      · exact ⟨rfl, rfl⟩
-      · rename_i hq hs
-        simp only [hs] at h ⊢
-        split
-        · exact ⟨rfl, rfl⟩
-        · rename_i hb; simp only [hb] at h; exact finish_quiet _ _ h
-  | event i value => exact finish_quiet _ _ h
-  | clock time =>
-    simp only [step, Step.begin] at h ⊢
-    split
-    · exact ⟨rfl, rfl⟩
-    · rename_i hcr
-      simp only [hcr] at h
-      split
-      · exact ⟨rfl, rfl⟩
-      · rename_i hf; simp only [hf] at h; exact finish_quiet _ _ h
-
 /-- Where a kind's terms say what the step's result is, a step that reaches its end ends as the end's terms say, from
 a step in progress with no event and no out line yet. -/
 theorem rel_finished {n : Nat} {hc : v.caller.isData = true} {inp : SymInput v (shapes v) n} {out : StepOut v inp.stepKind}
@@ -488,7 +440,7 @@ theorem rel_end {n : Nat} {hc : v.caller.isData = true} {inp : SymInput v (shape
   refine ⟨fun fo hfo hre => rel_finished hx hrel hfo hre, fun hne => ?_⟩
   · have hacc : (step T v s x).outcome = .accepted := by
       apply Classical.byContradiction; intro hna
-      have := step_quiet s x hna
+      have := Step.step_quiet T hna
       rcases hne with h | h
       · exact h this.1
       · exact h this.2

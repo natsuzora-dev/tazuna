@@ -91,7 +91,7 @@ theorem begins_coded {P : List AnySite} {E : List AnyEffectSite} {T : List TypeD
       have hsites := sites_of_decode senv ht hxd hfit.2.1
       have E := henc.2 hcodes hsites (hcase _ ht)
       exact E.2.2 (E.1.2 hfit.2.2.2.2.2) _ hb
-  · exact (h.2.1 a hb).elim
+  · simp [h.2.1] at hb
 
 /-- The cascade a step starts begins as its input's kind reads (`SymInput.co`). -/
 theorem begins_coJ {M : Model} {T : List TypeDecl} {P : List AnySite} {E : List AnyEffectSite} (hv : v.Reach P E)
@@ -120,7 +120,7 @@ theorem begins_live {P : List AnySite} {E : List AnyEffectSite} {T : List TypeDe
   obtain ⟨ivs, hivs⟩ := Option.isSome_iff_exists.1 hx
   rcases covered chk senv hkeys hW x hivs with ⟨inp, hmem, _, M, -, -, -, hxd, -, -⟩ | h
   · exact ⟨inp, hmem, begins_liveJ chk.reach hinv hxd hb, begins_coJ chk.reach hxd hb⟩
-  · exact (h.2.1 a hb).elim
+  · simp [h.2.1] at hb
 
 /-- T5 for runs, scoped to the slots: in a checked spec's service whose initial state keeps its invariants, and a layout
 whose datatypes have sorts (as the service's, `sorted_ofParts`), take a run from the initial state on valid inputs. Every cascade a step of the run starts, at a state and an input within the

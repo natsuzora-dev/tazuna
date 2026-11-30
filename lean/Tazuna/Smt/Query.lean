@@ -193,9 +193,8 @@ theorem query_encode {v : ServiceV} (s : State v) (i : Fin v.queries.length) (ca
       by_cases hb : Step.broken ((v.queries.get i).accepts.fn (input, ())) = []
       · rw [decide_eq_true hb]; simpa using e2.2 (p2 hb)
       · rw [decide_eq_false hb]; simpa using holds_tt (M := M)
-    · simp only [step, Step.begin]
-      refine ⟨by split <;> rfl, ?_⟩
-      simp only [Step.execQuery, Step.admit, hin, ite_true]
+    · refine ⟨(Step.done_inv T (Step.query_done T s i caller input)).2.2.2.1, ?_⟩
+      simp only [step, Step.begin, Step.execQuery, Step.admit, hin, ite_true]
       have hbroken := hbr hc1
       cases hb : Step.broken ((v.queries.get i).accepts.fn (input, ())) with
       | cons n ns =>
@@ -214,9 +213,8 @@ theorem query_encode {v : ServiceV} (s : State v) (i : Fin v.queries.length) (ca
     have hite : Holds M (.ite adm.callerOk (andT c1 (.ite (allT (adm.rules.map (·.2))) c2 tt)) tt) := by
       rw [holds_ite, hok]; simp only [Val.toBool, hin', Bool.false_eq_true, ite_false]; exact holds_tt
     refine ⟨⟨fun _ h => absurd h hin, fun _ => hite⟩, fun _ => ?_⟩
-    simp only [step, Step.begin]
-    refine ⟨by split <;> rfl, ?_⟩
-    simp only [Step.execQuery, Step.admit, hin', Bool.false_eq_true, ite_false]
+    refine ⟨(Step.done_inv T (Step.query_done T s i caller input)).2.2.2.1, ?_⟩
+    simp only [step, Step.begin, Step.execQuery, Step.admit, hin', Bool.false_eq_true, ite_false]
     simp only [QueryOut.Rel, AdmitOut.invalid, hok, hin', Val.toBool]
     rfl
 

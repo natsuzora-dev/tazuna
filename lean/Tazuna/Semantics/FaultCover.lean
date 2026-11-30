@@ -207,43 +207,28 @@ theorem finish_from (s0 : State v) (x : Except Fault (Step.Acc v)) (hx : ErrFrom
 /-- Every rule a step's fault names comes from a declaration of the service. -/
 theorem step_from (s : State v) (x : Input v) :
     ∀ f, (step T v s x).outcome = .fault f → FaultFrom v f := by
-  intro f hf
-  cases x with
-  | command i caller input =>
-    simp only [step, Step.begin] at hf
-    cases he : Step.execCommand T { state := s } (v.commands.get i) (Step.outside caller) input with
-    | error e =>
-      rw [he] at hf
-      obtain rfl : e = f := by simpa using hf
-      exact execCommand_from T _ _ (List.get_mem _ _) _ _ e he
-    | ok r =>
-      rw [he] at hf
-      cases r with
-      | invalid w => cases hf
-      | rejected a j => cases hf
-      | accepted a => exact finish_from T _ _ (errFrom_ok _) f hf
-  | query i caller input =>
-    simp only [step, Step.begin] at hf
-    split at hf <;> cases hf
-  | answer to w =>
-    obtain ⟨t, value⟩ := w
-    simp only [step, Step.begin] at hf
-    split at hf
-    · cases hf
-    · split at hf
-      · cases hf
-      · split at hf
-        · cases hf
-        · exact finish_from T _ _ (applyEvents_from T _ _) f hf
-  | event i value =>
-    exact finish_from T _ _ (applyEvents_from T _ _) f hf
-  | clock time t =>
-    simp only [step, Step.begin] at hf
-    split at hf
-    · cases hf
-    · split at hf
-      · cases hf
-      · exact finish_from T _ _ (start_from _ _) f hf
+  refine Step.step_cases T (fun r hb f hf => ?_) (fun s0 a hb => finish_from T s0 a ?_)
+  · obtain ⟨-, -, -, h⟩ := Step.done_inv T hb
+    cases x with
+    | command i caller input =>
+      obtain ⟨-, ⟨w, ho, -⟩ | ⟨b, j, ho, -⟩ | ⟨f', ho, he⟩⟩ := h <;> rw [ho] at hf <;> cases hf
+      exact execCommand_from T _ _ (List.get_mem _ _) _ _ f he
+    | query => obtain ⟨-, ⟨w, ho, -⟩ | ⟨o, ho, -⟩⟩ := h <;> rw [ho] at hf <;> cases hf
+    | answer to w =>
+      obtain ⟨t, value⟩ := w
+      obtain ⟨-, ⟨ho, -⟩ | ⟨p, e, rs, -, -, -, ho⟩⟩ := h <;> rw [ho] at hf <;> cases hf
+    | event => exact h.elim
+    | clock => obtain ⟨-, ⟨why, -, ho⟩ | ⟨-, -, ho⟩⟩ := h <;> rw [ho] at hf <;> cases hf
+  · have hc := Step.cascade_inv T hb
+    cases x with
+    | command => obtain ⟨-, b, -, rfl⟩ := hc; exact errFrom_ok _
+    | query => exact hc.elim
+    | answer to w =>
+      obtain ⟨t, value⟩ := w
+      obtain ⟨-, p, e, -, -, rfl⟩ := hc
+      exact applyEvents_from T _ _
+    | event => obtain ⟨-, rfl⟩ := hc; exact applyEvents_from T _ _
+    | clock => obtain ⟨-, s', effs, -, -, rfl⟩ := hc; exact start_from _ _
 
 end
 

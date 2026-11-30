@@ -228,9 +228,7 @@ theorem answer_unmatched (s : State v) {shs : List (PendingShape v.event)} (to :
     {pending toT : Term} (hpend : PendingRel L shs (pending.denote M) s.pending)
     (hto : toT.denote M = .int (Int.ofNat to)) (senv : StepEnv L shs) (hu : Holds M (answerUnmatchedT L senv t pending toT)) :
     step T v s (.answer to ⟨t, value⟩) = ⟨s, .refused .unmatched, [], []⟩ := by
-  cases hf : s.pending.find? (·.id == to) with
-  | none => simp only [step, Step.begin, Step.Begun.finish_done, hf]
-  | some p => simp only [step, Step.begin, Step.Begun.finish_done, hf, unmatched_types s to t hpend hto senv hu p hf]
+  exact Step.step_unmatched T fun p hf => unmatched_types s to t hpend hto senv hu p hf
 
 end
 

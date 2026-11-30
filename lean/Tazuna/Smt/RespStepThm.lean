@@ -483,7 +483,7 @@ theorem clockFits_of {s : State v} {x : Input v} (hst : stepFits L.count T (shap
       refine Classical.byContradiction fun hlt => ?_
       have hcr : Step.clockRefusal s time = some .clockBackwards := by
         unfold Step.clockRefusal; simp [show time < s.now by omega]
-      simp only [step, Step.begin, Step.Begun.finish_done, hcr] at hacc
+      rw [Step.step_clockRefused T hcr] at hacc
       cases hacc
     exact (hst hle).1.1
   | _ => trivial
@@ -701,7 +701,7 @@ theorem step_keeps (chk : Checked P E T v) (senv : ServiceEnv L v (shapes v)) {r
           refine .inr ?_
           have := hnow'; simp only [SymInput.nowAfter] at this; rw [hR.now] at this; injection this with h; exact h.symm
   · obtain ⟨hrec, hnow⟩ := rel_quiet hx hrel hacc
-    have hq := (step_quiet s x hacc).1
+    have hq := (Step.step_quiet T hacc).1
     refine ⟨fun ev hev => (by rw [hq] at hev; cases hev), fun _ dv hdv => ⟨fun _ => ⟨dv, by rw [hrec]; exact hdv, Int.le_refl _⟩,
       .inr hnow⟩⟩
 
@@ -795,7 +795,7 @@ theorem state_keeps_fixed (chk : Checked P E T v) (senv : ServiceEnv L v (shapes
       (step T v s x).state.now = s.now →
       resp.Keeps T (instFitsAt L.count v.machines) (fun tr => (embedV L v.event (Ty.up _ v.event_data tr)).isSome)
         s x := fun hna hrec hnow => by
-    have hq := (step_quiet s x hna).1
+    have hq := (Step.step_quiet T hna).1
     refine ⟨fun ev hev => (by rw [hq] at hev; cases hev), fun _ tr dv _ hdv _ => ⟨dv, by rw [hrec]; exact hdv,
       Int.le_refl _⟩, fun _ _ _ _ _ => .inr hnow, fun h => ?_⟩
     rw [hrec]
@@ -859,9 +859,9 @@ theorem state_keeps_fixed (chk : Checked P E T v) (senv : ServiceEnv L v (shapes
         (by rw [hvar]; exact decode_embed _ _ _ htw) hunB
     · have hna : (step T v s x).outcome ≠ .accepted := by
         rcases halt with ⟨i, c, y, rfl⟩ | ⟨w, h⟩
-        · simp only [step, Step.begin]; split <;> simp
+        · exact (Step.done_inv T (Step.query_done T s i c y)).2.2.1
         · rw [h]; simp
-      have hq := (step_quiet s x hna).1
+      have hq := (Step.step_quiet T hna).1
       exact ⟨fun ev hev => (by rw [hq] at hev; cases hev), fun _ dv hdv => ⟨fun _ => ⟨dv, by rw [hst]; exact hdv,
         Int.le_refl _⟩, .inr (by rw [hst])⟩⟩
   rcases covered_front chk senv hkeys hW x hivs with ⟨inp, hmem, hc, M, hM, hsel, hS, hxd, hcase, -⟩ | ⟨-, -, hst, halt⟩
@@ -898,7 +898,7 @@ theorem state_keeps_fixed (chk : Checked P E T v) (senv : ServiceEnv L v (shapes
       exact quiet hacc hrec hnow
   · have hna : (step T v s x).outcome ≠ .accepted := by
       rcases halt with ⟨i, c, y, rfl⟩ | ⟨w, h⟩
-      · simp only [step, Step.begin]; split <;> simp
+      · exact (Step.done_inv T (Step.query_done T s i c y)).2.2.1
       · rw [h]; simp
     exact quiet hna (by rw [hst]) (by rw [hst])
 

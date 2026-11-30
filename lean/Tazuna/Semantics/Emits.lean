@@ -972,47 +972,37 @@ theorem step_events (hi : UserDecl i) (hq : Quiet i v) (hc : ∀ k ∈ v.cascade
         (x.isClock = false → (finish T s0 y).out = [] ∨ (finish T s0 y).events ≠ []) := fun s0 y hy =>
     let h := finish_ok T hi hq hc s0 y hy
     ⟨h.1, fun _ => h.2 rfl⟩
+  refine step_cases T (fun r hb => ?_) (fun s0 a hb => ?_)
+  · obtain ⟨he, ho, -⟩ := done_inv T hb
+    exact none_ok r he ho
+  have hca := cascade_inv T hb
   cases x with
   | command k caller input =>
     have hmem : v.commands.get k ∈ v.commands := List.get_mem _ _
-    simp only [step, Step.begin]
-    split
-    · exact none_ok _ rfl rfl
-    · exact none_ok _ rfl rfl
-    · exact none_ok _ rfl rfl
-    · rename_i a ha
-      rcases hx with hx | hx
-      · simp only [execCommand, admit, any_outside _ hx] at ha
-        cases ha
-      · exact fin _ _ fun a' h => by
-          cases h; exact execCommand_ok T hi hq hc _ (accOk_start true s) _ hmem hx _ _ ha _ (.inl rfl)
-  | query k caller input =>
-    simp only [step, Step.begin]
-    split <;> exact none_ok _ rfl rfl
+    obtain ⟨rfl, a, ha, rfl⟩ := hca
+    rcases hx with hx | hx
+    · simp only [execCommand, admit, any_outside _ hx] at ha
+      cases ha
+    · exact fin _ _ fun a' h => by
+        cases h; exact execCommand_ok T hi hq hc _ (accOk_start true s) _ hmem hx _ _ ha _ (.inl rfl)
+  | query => exact hca.elim
   | answer to w =>
     obtain ⟨t, value⟩ := w
-    simp only [step, Step.begin]
-    split
-    · exact none_ok _ rfl rfl
-    · rename_i p hp
-      split
-      · exact none_ok _ rfl rfl
-      · rename_i h _
-        split
-        · exact none_ok _ rfl rfl
-        · refine fin _ _ fun a ha => ?_
-          have hpm := List.mem_of_find?_eq_some hp
-          have hsite := mem_sitesOf_self (hs.reach p hpm).1
-          subst h
-          obtain ⟨ht, hsites⟩ := hx
-          obtain ⟨hΓ, hev⟩ := hsites _ hsite
-          have hps : (Ty.tuple [answerTy p.request.output p.request.rejection]).isData = true := by
-            have := p.request.onAnswer.ht; simp only [Ty.isData, Bool.and_eq_true] at this; exact this.1
-          have hf := Fun.ok_eval (okV := okV) hi p.request.onAnswer hev (oks_free _ hΓ _)
-          exact applyEvents_ok T hi hq hc _ (fn_events _ hps _ (hf _ (oks_free _ (by
-            simp only [Ty.mentionsL, ht]; rfl) _))) _ (accOk_start true _) ha
+    obtain ⟨rfl, p, h, hp, -, rfl⟩ := hca
+    refine fin _ _ fun a ha => ?_
+    have hpm := List.mem_of_find?_eq_some hp
+    have hsite := mem_sitesOf_self (hs.reach p hpm).1
+    subst h
+    obtain ⟨ht, hsites⟩ := hx
+    obtain ⟨hΓ, hev⟩ := hsites _ hsite
+    have hps : (Ty.tuple [answerTy p.request.output p.request.rejection]).isData = true := by
+      have := p.request.onAnswer.ht; simp only [Ty.isData, Bool.and_eq_true] at this; exact this.1
+    have hf := Fun.ok_eval (okV := okV) hi p.request.onAnswer hev (oks_free _ hΓ _)
+    exact applyEvents_ok T hi hq hc _ (fn_events _ hps _ (hf _ (oks_free _ (by
+      simp only [Ty.mentionsL, ht]; rfl) _))) _ (accOk_start true _) ha
   | event k value =>
-    refine fin _ _ fun a ha => applyEvents_ok T hi hq hc _ ?_ _ (accOk_start true s) ha
+    obtain ⟨rfl, rfl⟩ := hca
+    refine fin _ _ fun a ha => applyEvents_ok T hi hq hc _ ?_ _ (accOk_start true _) ha
     intro ev hev he
     simp only [List.mem_singleton] at hev
     subst hev
@@ -1023,15 +1013,9 @@ theorem step_events (hi : UserDecl i) (hq : Quiet i v) (hc : ∀ k ∈ v.cascade
     erw [Fun.fn_app _ hps he, Ty.up_down]
     exact Fun.ok_eval hi _ hx (oks_free _ hΓ _) _ (oks_free _ (by simp only [Ty.mentionsL, hevt]; rfl) _)
   | clock time t =>
-    simp only [step, Step.begin]
-    split
-    · exact none_ok _ rfl rfl
-    · split
-      · exact none_ok _ rfl rfl
-      · rename_i s' effs hr
-        have h := finish_ok T hi hq hc (b := false) s _ (fun a ha =>
-          start_ok _ effs (accOk_start false s') (fire_ok hi hq hc _ _ hr) (fun h => by cases h) ha)
-        exact ⟨h.1, fun h' => by cases h'⟩
+    obtain ⟨rfl, s', effs, -, hr, rfl⟩ := hca
+    exact ⟨(finish_ok T hi hq hc (b := false) _ _ (fun a ha =>
+      start_ok _ effs (accOk_start false s') (fire_ok hi hq hc _ _ hr) (fun h => by cases h) ha)).1, fun h' => by cases h'⟩
 
 end Step
 

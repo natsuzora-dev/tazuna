@@ -584,6 +584,116 @@ namespace Step
 
 variable (T : List TypeDecl) {v : ServiceV}
 
+/-- A step's result: one that ended before any cascade, or `finish` of the cascade it began. -/
+@[elab_as_elim] theorem step_cases {motive : Result v → Prop} {s : State v} {x : Input v}
+    (done : ∀ r, begin T s x = .done r → motive r)
+    (cascade : ∀ s0 a, begin T s x = .cascade s0 a → motive (finish T s0 a)) : motive (step T v s x) := by
+  simp only [step]
+  cases hb : begin T s x with
+  | done r => exact done r hb
+  | cascade s0 a => exact cascade s0 a hb
+
+/-- A step that ended before any cascade applied no event, sent no request and was not accepted. By input kind, its
+outcome came from a command's or query's own answer, an answer that matched no request of its type or broke its
+`ensures`, or a refused clock line; an event always starts a cascade. -/
+theorem done_inv {s : State v} {x : Input v} {r : Result v} (h : begin T s x = .done r) :
+    r.events = [] ∧ r.out = [] ∧ r.outcome ≠ .accepted ∧ match x with
+    | .command i caller input => r.state = { s with fresh := s.fresh + 1 } ∧
+        ((∃ w, r.outcome = .invalid w ∧
+          execCommand T { state := s } (v.commands.get i) (outside caller) input = .ok (.invalid w)) ∨
+        (∃ b j, r.outcome = .rejected ⟨(v.commands.get i).rejection, j⟩ ∧
+          execCommand T { state := s } (v.commands.get i) (outside caller) input = .ok (.rejected b j)) ∨
+        ∃ f, r.outcome = .fault f ∧ execCommand T { state := s } (v.commands.get i) (outside caller) input = .error f)
+    | .query i caller input => r.state = s ∧
+        ((∃ w, r.outcome = .invalid w ∧ execQuery s (v.queries.get i) (outside caller) input = .error w) ∨
+        ∃ o, r.outcome = .answered ⟨(v.queries.get i).output, o⟩ ∧
+          execQuery s (v.queries.get i) (outside caller) input = .ok o)
+    | .answer to ⟨t, value⟩ => r.state = s ∧
+        ((r.outcome = .refused .unmatched ∧ ∀ p, s.pending.find? (·.id == to) = some p →
+          Ty.same t (answerTy p.request.output p.request.rejection) = none) ∨
+        ∃ p : Pending v.event, ∃ e : t = answerTy p.request.output p.request.rejection, ∃ rs,
+          s.pending.find? (·.id == to) = some p ∧ broken (p.request.holds (e ▸ value)) = rs ∧ rs ≠ [] ∧
+          r.outcome = .refused (.answerBreaks rs))
+    | .event .. => False
+    | .clock time t => r.state = s ∧
+        ((∃ why, clockRefusal s time = some why ∧ r.outcome = .refused why) ∨
+        (clockRefusal s time = none ∧ fire { s with now := time } t = none ∧ r.outcome = .refused .timerNotDue)) := by
+  cases x with
+  | command i caller input =>
+    simp only [begin] at h
+    split at h <;> cases h <;> rename_i he
+    · exact ⟨rfl, rfl, nofun, rfl, .inl ⟨_, rfl, he⟩⟩
+    · exact ⟨rfl, rfl, nofun, rfl, .inr (.inl ⟨_, _, rfl, he⟩)⟩
+    · exact ⟨rfl, rfl, nofun, rfl, .inr (.inr ⟨_, rfl, he⟩)⟩
+  | query i caller input =>
+    simp only [begin] at h
+    split at h <;> cases h <;> rename_i he
+    · exact ⟨rfl, rfl, nofun, rfl, .inl ⟨_, rfl, he⟩⟩
+    · exact ⟨rfl, rfl, nofun, rfl, .inr ⟨_, rfl, he⟩⟩
+  | answer to w =>
+    obtain ⟨t, value⟩ := w
+    simp only [begin] at h
+    split at h
+    · cases h; rename_i hf; exact ⟨rfl, rfl, nofun, rfl, .inl ⟨rfl, fun p hp => by rw [hf] at hp; cases hp⟩⟩
+    · rename_i p hf
+      split at h
+      · cases h; rename_i hs; exact ⟨rfl, rfl, nofun, rfl, .inl ⟨rfl, fun p' hp => by rw [hf] at hp; cases hp; exact hs⟩⟩
+      · rename_i e _
+        split at h
+        · cases h; rename_i r rs hb; exact ⟨rfl, rfl, nofun, rfl, .inr ⟨p, e, _, hf, hb, nofun, rfl⟩⟩
+        · cases h
+  | event => simp only [begin] at h; cases h
+  | clock time t =>
+    simp only [begin] at h
+    split at h
+    · cases h; rename_i hcr; exact ⟨rfl, rfl, nofun, rfl, .inl ⟨_, hcr, rfl⟩⟩
+    · rename_i hcr
+      split at h
+      · cases h; rename_i hf; exact ⟨rfl, rfl, nofun, rfl, .inr ⟨hcr, hf, rfl⟩⟩
+      · cases h
+
+/-- Where a cascade starts and from what, by input kind: an accepted command from its state with the counter
+advanced, a matched answer whose `ensures` holds, an event, a clock line the state does not refuse whose timer is
+due. A query never starts one. -/
+theorem cascade_inv {s : State v} {x : Input v} {s0 : State v} {a : Except Fault (Acc v)}
+    (h : begin T s x = .cascade s0 a) : match x with
+    | .command i caller input => s0 = { s with fresh := s.fresh + 1 } ∧ ∃ b,
+        execCommand T { state := s } (v.commands.get i) (outside caller) input = .ok (.accepted b) ∧ a = .ok b
+    | .query .. => False
+    | .answer to ⟨t, value⟩ => s0 = s ∧ ∃ p : Pending v.event, ∃ e : t = answerTy p.request.output p.request.rejection,
+        s.pending.find? (·.id == to) = some p ∧ broken (p.request.holds (e ▸ value)) = [] ∧
+        a = applyEvents T { state := { s with pending := s.pending.filter (·.id != to) } }
+          (p.request.onAnswer.fn (e ▸ value, ()))
+    | .event i value => s0 = s ∧ a = applyEvents T { state := s } [(v.subscribes.get i).wrap.fn (value, ())]
+    | .clock time t => s0 = s ∧ ∃ s' effs, clockRefusal s time = none ∧ fire { s with now := time } t = some (s', effs) ∧
+        a = start { state := s' } effs := by
+  cases x with
+  | command i caller input =>
+    simp only [begin] at h
+    split at h <;> cases h; rename_i he; exact ⟨rfl, _, he, rfl⟩
+  | query i caller input => simp only [begin] at h; split at h <;> cases h
+  | answer to w =>
+    obtain ⟨t, value⟩ := w
+    simp only [begin] at h
+    split at h
+    · cases h
+    · rename_i p hf
+      split at h
+      · cases h
+      · rename_i e _
+        split at h
+        · cases h
+        · cases h; rename_i hb; exact ⟨rfl, p, e, hf, hb, rfl⟩
+  | event => simp only [begin] at h; cases h; exact ⟨rfl, rfl⟩
+  | clock time t =>
+    simp only [begin] at h
+    split at h
+    · cases h
+    · rename_i hcr
+      split at h
+      · cases h
+      · cases h; rename_i s' effs hf; exact ⟨rfl, s', effs, hcr, hf, rfl⟩
+
 /-- Where a step from `s` on `x` starts its cascade, or none where it starts none: an accepted command, a matched
 answer whose `ensures` holds, an event, or a clock line the state does not refuse (`clockRefusal`) whose timer is due,
 each where its events apply without a fault. -/
@@ -605,46 +715,17 @@ theorem begins_inv {s : State v} {x : Input v} {a : Acc v} : begins T s x = some
         start { state := s' } effs = .ok a := by
   intro h
   simp only [begins] at h
-  cases x with
-  | command i caller input =>
-    simp only [begin] at h
-    split at h <;> simp only [Begun.acc, Except.toOption, Option.some.injEq, reduceCtorEq] at h
-    subst h; assumption
-  | query i caller input => simp only [begin] at h; split at h <;> simp [Begun.acc] at h
-  | answer to w =>
-    obtain ⟨t, value⟩ := w
-    simp only [begin] at h
-    split at h
-    · simp [Begun.acc] at h
-    · rename_i p hp
-      split at h
-      · simp [Begun.acc] at h
-      · rename_i e he
-        split at h
-        · simp [Begun.acc] at h
-        · rename_i hb
-          refine ⟨p, e, hp, hb, ?_⟩
-          cases he : applyEvents T { state := { s with pending := s.pending.filter (·.id != to) } }
-            (p.request.onAnswer.fn (e ▸ value, ())) with
-          | error => rw [he] at h; simp [Begun.acc, Except.toOption] at h
-          | ok b => rw [he] at h; simp only [Begun.acc, Except.toOption, Option.some.injEq] at h; subst h; rfl
-  | event i value =>
-    simp only [begin] at h
-    cases he : applyEvents T { state := s } [(v.subscribes.get i).wrap.fn (value, ())] with
-    | error => rw [he] at h; simp [Begun.acc, Except.toOption] at h
-    | ok b => rw [he] at h; simp only [Begun.acc, Except.toOption, Option.some.injEq] at h; subst h; exact he
-  | clock time t =>
-    simp only [begin] at h
-    split at h
-    · simp [Begun.acc] at h
-    · rename_i hcr
-      split at h
-      · simp [Begun.acc] at h
-      · rename_i s' effs hf
-        refine ⟨s', effs, hcr, hf, ?_⟩
-        cases he : start { state := s' } effs with
-        | error => rw [he] at h; simp [Begun.acc, Except.toOption] at h
-        | ok b => rw [he] at h; simp only [Begun.acc, Except.toOption, Option.some.injEq] at h; subst h; rfl
+  cases hb : begin T s x with
+  | done r => simp [hb, Begun.acc] at h
+  | cascade s0 e =>
+    obtain rfl : e = .ok a := by cases e <;> simp_all [Begun.acc, Except.toOption]
+    have hc := cascade_inv T hb
+    cases x with
+    | command => obtain ⟨-, b, he, hb'⟩ := hc; cases hb'; exact he
+    | query => exact hc.elim
+    | answer to w => obtain ⟨-, p, e, hp, hbr, ha⟩ := hc; exact ⟨p, e, hp, hbr, ha.symm⟩
+    | event => exact hc.2.symm
+    | clock => obtain ⟨-, s', effs, hcr, hf, ha⟩ := hc; exact ⟨s', effs, hcr, hf, ha.symm⟩
 
 theorem begins_of_cascade {s : State v} {x : Input v} {s0 : State v} {a : Acc v}
     (h : begin T s x = .cascade s0 (.ok a)) : begins T s x = some a := by
@@ -660,6 +741,63 @@ theorem begin_state (s : State v) (x : Input v) :
     (begin T s x).state = s ∨ (begin T s x).state = { s with fresh := s.fresh + 1 } := by
   cases x <;> simp only [begin] <;> repeat' split
   all_goals first | exact .inl rfl | exact .inr rfl
+
+/-- A step that ended before any cascade leaves the state it began with, or a command's with the counter advanced. -/
+theorem done_state {s : State v} {x : Input v} {r : Result v} (h : begin T s x = .done r) :
+    r.state = s ∨ r.state = { s with fresh := s.fresh + 1 } := by
+  have := begin_state T s x
+  rwa [h] at this
+
+/-- A query's step ends before any cascade. -/
+theorem query_done (s : State v) (i : Fin v.queries.length) (caller : v.caller.den0)
+    (input : (v.queries.get i).input.den0) :
+    begin T s (.query i caller input) = .done (step T v s (.query i caller input)) := by
+  simp only [step, begin]; split <;> rfl
+
+/-- An answer that names no pending request of its type is refused as unmatched and leaves the state as it was. -/
+theorem step_unmatched {s : State v} {to : Nat} {t : Ty} {value : t.den0}
+    (h : ∀ p, s.pending.find? (·.id == to) = some p → Ty.same t (answerTy p.request.output p.request.rejection) = none) :
+    step T v s (.answer to ⟨t, value⟩) = ⟨s, .refused .unmatched, [], []⟩ := by
+  cases hf : s.pending.find? (·.id == to) with
+  | none => simp only [step, begin, hf, Begun.finish_done]
+  | some p => simp only [step, begin, hf, h p hf, Begun.finish_done]
+
+/-- A clock line the state refuses leaves the state as it was. -/
+theorem step_clockRefused {s : State v} {time : Int} {t : Option (TimerRef v)} {why : NotEnabled}
+    (h : clockRefusal s time = some why) : step T v s (.clock time t) = ⟨s, .refused why, [], []⟩ := by
+  simp only [step, begin, h, Begun.finish_done]
+
+/-- A clock line the state does not refuse whose timer is not due is refused and leaves the state as it was. -/
+theorem step_timerNotDue {s : State v} {time : Int} {t : Option (TimerRef v)} (h : clockRefusal s time = none)
+    (hf : fire { s with now := time } t = none) : step T v s (.clock time t) = ⟨s, .refused .timerNotDue, [], []⟩ := by
+  simp only [step, begin, h, hf, Begun.finish_done]
+
+/-- A finished cascade is accepted or a fault. -/
+theorem finish_outcome (s0 : State v) (a : Except Fault (Acc v)) :
+    (finish T s0 a).outcome = .accepted ∨ ∃ f, (finish T s0 a).outcome = .fault f := by
+  unfold finish
+  split
+  · exact .inr ⟨_, rfl⟩
+  · split
+    · exact .inr ⟨_, rfl⟩
+    · exact .inl rfl
+
+theorem finish_quiet (s0 : State v) (a : Except Fault (Acc v)) (h : (finish T s0 a).outcome ≠ .accepted) :
+    (finish T s0 a).events = [] ∧ (finish T s0 a).out = [] := by
+  unfold finish at h ⊢
+  split
+  · exact ⟨rfl, rfl⟩
+  · split
+    · exact ⟨rfl, rfl⟩
+    · rename_i hs _ hi; simp [hs, hi] at h
+
+/-- A step whose outcome is not `accepted` applies no event and sends no request. -/
+theorem step_quiet {s : State v} {x : Input v} (h : (step T v s x).outcome ≠ .accepted) :
+    (step T v s x).events = [] ∧ (step T v s x).out = [] := by
+  revert h
+  refine step_cases T (fun r hb _ => ?_) (fun s0 a _ h => finish_quiet T s0 a h)
+  obtain ⟨he, ho, -⟩ := done_inv T hb
+  exact ⟨he, ho⟩
 
 /-- What holds of the state a step began with and of a command's with the counter advanced, and what `finish` keeps
 from the state a fault leaves, holds of the state every step ends with. -/

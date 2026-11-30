@@ -213,37 +213,24 @@ theorem step_outcome_tys (s : State v) (x : Input v) :
     exact List.mem_cons_of_mem _ (List.mem_cons_of_mem _ (List.mem_append_left _ (List.mem_append_left _ (List.mem_append_left _
       (List.mem_append_right _ (List.mem_flatMap.2 ⟨_, List.get_mem _ _,
         List.mem_cons_of_mem _ List.mem_cons_self⟩))))))
+  refine step_cases T (fun r hb => ?_) fun _ _ _ =>
+    ⟨fun w h => absurd h (finish_answers T).1, fun w h => absurd h (finish_answers T).2⟩
+  obtain ⟨-, -, -, hk⟩ := done_inv T hb
   cases x with
   | command i caller input =>
-    simp only [step, Step.begin]
-    split
+    obtain ⟨-, ⟨w, ho, -⟩ | ⟨b, j, ho, -⟩ | ⟨f, ho, -⟩⟩ := hk <;> rw [ho]
     · exact ⟨nofun, nofun⟩
     · exact ⟨nofun, fun w h => by cases h; exact hc i⟩
     · exact ⟨nofun, nofun⟩
-    · exact ⟨fun w h => absurd h (finish_answers T).1, fun w h => absurd h (finish_answers T).2⟩
   | query i caller input =>
-    simp only [step, Step.begin]
-    split
+    obtain ⟨-, ⟨w, ho, -⟩ | ⟨o, ho, -⟩⟩ := hk <;> rw [ho]
     · exact ⟨nofun, nofun⟩
     · exact ⟨fun w h => by cases h; exact hq i, nofun⟩
   | answer to w =>
     obtain ⟨t, value⟩ := w
-    simp only [step, Step.begin]
-    split
-    · exact ⟨nofun, nofun⟩
-    · split
-      · exact ⟨nofun, nofun⟩
-      · split
-        · exact ⟨nofun, nofun⟩
-        · exact ⟨fun w h => absurd h (finish_answers T).1, fun w h => absurd h (finish_answers T).2⟩
-  | event i value => exact ⟨fun w h => absurd h (finish_answers T).1, fun w h => absurd h (finish_answers T).2⟩
-  | clock t tm =>
-    simp only [step, Step.begin]
-    split
-    · exact ⟨nofun, nofun⟩
-    · split
-      · exact ⟨nofun, nofun⟩
-      · exact ⟨fun w h => absurd h (finish_answers T).1, fun w h => absurd h (finish_answers T).2⟩
+    obtain ⟨-, ⟨ho, -⟩ | ⟨p, e, rs, -, -, -, ho⟩⟩ := hk <;> rw [ho] <;> exact ⟨nofun, nofun⟩
+  | event => exact hk.elim
+  | clock => obtain ⟨-, ⟨why, -, ho⟩ | ⟨-, -, ho⟩⟩ := hk <;> rw [ho] <;> exact ⟨nofun, nofun⟩
 
 end
 
@@ -421,14 +408,14 @@ theorem runInput_ok (chk : Ir.Checked P E T v) {run : Run v} (hinv : Inv P run.s
     cases hp : run.state.pending.find? (·.id == to) with
     | none =>
       have : (step T v run.state (.answer to ⟨ty, value⟩)).outcome = .refused .unmatched := by
-        simp [step, Step.begin, Step.Begun.finish_done, hp]
+        rw [step_unmatched T fun p h => by rw [hp] at h; cases h]
       rw [this] at hnf; cases hnf
     | some p =>
       dsimp only
       cases hty : Ty.same ty (answerTy p.request.output p.request.rejection) with
       | none =>
         have : (step T v run.state (.answer to ⟨ty, value⟩)).outcome = .refused .unmatched := by
-          simp [step, Step.begin, Step.Begun.finish_done, hp, hty]
+          rw [step_unmatched T fun p' h => by rw [hp] at h; cases h; exact hty]
         rw [this] at hnf; cases hnf
       | some e =>
         obtain ⟨e⟩ := e

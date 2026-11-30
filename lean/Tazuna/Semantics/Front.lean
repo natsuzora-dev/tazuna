@@ -66,28 +66,21 @@ theorem front_front (s : State v) (x : Input v) : (s.front x).front x = s.front 
 /-- A refused step leaves the state as it was and says nothing. -/
 theorem step_refused {s : State v} {x : Input v} {w : NotEnabled} (h : (step T v s x).outcome = .refused w) :
     step T v s x = ⟨s, .refused w, [], []⟩ := by
-  have hfin : ∀ (s0 : State v) a, (finish T s0 a).outcome ≠ .refused w := by
-    intro s0 a h
-    unfold finish at h
-    split at h
-    · cases h
-    · split at h <;> cases h
   revert h
-  cases x with
-  | answer to a =>
-    obtain ⟨t, value⟩ := a
-    simp only [step, Step.begin]
-    repeat' split
-    all_goals first
-      | (intro h; cases h; rfl)
-      | (intro h; cases hfin _ _ h)
-  | _ =>
-    simp only [step, Step.begin, Step.Begun.finish_cascade]
-    repeat' split
-    all_goals first
-      | (intro h; cases h; rfl)
-      | (intro h; cases hfin _ _ h)
-      | (intro h; cases h)
+  refine step_cases T (fun r hb h => ?_) (fun s0 a _ h => ?_)
+  · obtain ⟨he, ho, -, hk⟩ := done_inv T hb
+    have hst : r.state = s := by
+      cases x with
+      | command => obtain ⟨-, ⟨_, h', -⟩ | ⟨_, _, h', -⟩ | ⟨_, h', -⟩⟩ := hk <;> rw [h'] at h <;> cases h
+      | query => exact hk.1
+      | answer to w => obtain ⟨t, value⟩ := w; exact hk.1
+      | event => exact hk.elim
+      | clock => exact hk.1
+    obtain ⟨st, o, evs, out⟩ := r
+    simp only at he ho hst h
+    subst he ho hst h
+    rfl
+  · rcases finish_outcome T s0 a with h' | ⟨f, h'⟩ <;> rw [h'] at h <;> cases h
 
 /-- An answer's step from the moved state: the same outcome, events and out lines, and the same state where the
 step leaves another state than the one it began with; else each leaves its own. -/

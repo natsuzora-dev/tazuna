@@ -173,28 +173,6 @@ theorem news_exact {shs : List (PendingShape e)} {ds : List (String × ExternalD
     obtain ⟨z, -, hz⟩ := forall2_mem_left hq' x (hp.mem_iff.2 hx)
     exact ⟨x, hp.mem_iff.2 hx, z, hz, (hu x _ _ hpw hz).1 hi⟩
 
-theorem step_query_quiet (T : List TypeDecl) {v : ServiceV} (s : State v) (i : Fin v.queries.length)
-    (caller : v.caller.den0) (input : (v.queries.get i).input.den0) :
-    (step T v s (.query i caller input)).events = [] ∧ (step T v s (.query i caller input)).out = [] := by
-  simp only [step, Step.begin]
-  split <;> exact ⟨rfl, rfl⟩
-
-theorem step_rejected_quiet (T : List TypeDecl) {v : ServiceV} {s : State v} {i : Fin v.commands.length}
-    {caller : v.caller.den0} {input : (v.commands.get i).input.den0} {y : WireVal}
-    (h : (step T v s (.command i caller input)).outcome = .rejected y) :
-    (step T v s (.command i caller input)).events = [] ∧ (step T v s (.command i caller input)).out = [] := by
-  simp only [step, Step.begin] at h ⊢
-  split at h
-  · cases h
-  · exact ⟨rfl, rfl⟩
-  · cases h
-  · rename_i a _
-    simp only [Step.Begun.finish_cascade] at h
-    unfold Step.finish at h
-    split at h
-    · cases h
-    · split at h <;> cases h
-
 /-- The event slots' positions are exactly the ids of the events applied. -/
 theorem events_exact {v : ServiceV} {S : List (Slot 1)} {evs : List v.event.den0}
     (h : EventsRel M L S evs) :
@@ -265,8 +243,8 @@ theorem shown_exact {v : ServiceV} {n : Nat} {hc : v.caller.isData = true}
               ((finish_exact hrel hnf rfl rfl).guard hg)).congr (by simp)
         · rename_i hok
           obtain ⟨-, j, hout, hj⟩ := hrel
-          have hq := step_rejected_quiet T (hr ▸ hout)
-          rw [hr] at hq
+          have hq : r.events = [] ∧ r.out = [] := by
+            rw [← hr]; exact Step.step_quiet T (by rw [hr, hout]; nofun)
           have hg : Holds M (andT (co.admitted) (.not co.decided.ok)) :=
             (holds_andT _ _).2 ⟨hadm, (holds_not _).2 (by simpa [Holds] using hok)⟩
           refine (((ids_exact _ _ hj).guard hg).append
@@ -286,7 +264,7 @@ theorem shown_exact {v : ServiceV} {n : Nat} {hc : v.caller.isData = true}
     simp only [StepOut.Rel] at hrel
     rename_i qo
     simp only [StepOut.shownT]
-    have hq := step_query_quiet T s i (Ty.down _ hc c) (Ty.down _ (v.queries.get i).input_data xi)
+    obtain ⟨hq1, hq2, -⟩ := Step.done_inv T (Step.query_done T s i (Ty.down _ hc c) (Ty.down _ (v.queries.get i).input_data xi))
     obtain ⟨-, hrel⟩ := hrel
     generalize hout : (step T v s _).outcome = out at hrel
     cases out with
@@ -296,7 +274,7 @@ theorem shown_exact {v : ServiceV} {n : Nat} {hc : v.caller.isData = true}
         simp only [QueryOut.Rel, AdmitOut.invalid, show (qo.callerOk.denote M).toBool = true from h.1, h.2,
           ite_true] at hrel
         cases hrel
-      exact (neg _ hg _).congr fun i => by simp only [Result.shownIds]; rw [hout, hq.1, hq.2]; simp
+      exact (neg _ hg _).congr fun i => by simp only [Result.shownIds]; rw [hout, hq1, hq2]; simp
     | answered w =>
       obtain ⟨t, y⟩ := w
       obtain ⟨hinv, ht, hy⟩ := hrel
@@ -311,7 +289,7 @@ theorem shown_exact {v : ServiceV} {n : Nat} {hc : v.caller.isData = true}
         · cases hinv
       refine ((ids_exact _ _ hy).guard hg).congr fun i => ?_
       simp only [Result.shownIds]
-      rw [hout, hq.1, hq.2]
+      rw [hout, hq1, hq2]
       simp only [List.flatMap_nil, List.append_nil]
       exact (idsOf_up T _ _ y i).symm
     | _ => simp [QueryOut.Rel] at hrel

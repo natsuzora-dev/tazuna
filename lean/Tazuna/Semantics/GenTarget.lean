@@ -577,40 +577,27 @@ theorem step_sent (s : State v) (x : Input v) :
     ∃ base ps, base.Sublist s.pending ∧ (step T v s x).state.pending = base ++ ps ∧
       (step T v s x).out = ps.map Pending.line := by
   have h0 : ∀ s' : State v, Sent s'.pending ({ state := s' } : Acc v) := fun s' => ⟨[], by simp, rfl⟩
+  refine step_cases T (fun r hb => ?_) (fun s0 a hb => ?_)
+  · obtain ⟨-, ho, -⟩ := done_inv T hb
+    exact ⟨_, [], .refl _, by rcases done_state T hb with h | h <;> simp [h], by simp [ho]⟩
+  have hc := cascade_inv T hb
   cases x with
   | command i caller input =>
-    simp only [step, Step.begin]
-    split
-    · exact ⟨_, [], .refl _, by simp, rfl⟩
-    · exact ⟨_, [], .refl _, by simp, rfl⟩
-    · exact ⟨_, [], .refl _, by simp, rfl⟩
-    · rename_i a ha
-      exact finish_sent T { s with fresh := s.fresh + 1 } _ (base := s.pending) (.refl _) fun b hb => by
-        obtain rfl := Except.ok.inj hb; exact (execCommand_sent T _ _ _ _ (h0 s)).1 a ha
-  | query i caller input =>
-    simp only [step, Step.begin]
-    split <;> exact ⟨_, [], .refl _, by simp, rfl⟩
+    obtain ⟨rfl, b, he, rfl⟩ := hc
+    exact finish_sent T { s with fresh := s.fresh + 1 } _ (base := s.pending) (.refl _) fun b' hb' => by
+      obtain rfl := Except.ok.inj hb'; exact (execCommand_sent T _ _ _ _ (h0 s)).1 b he
+  | query => exact hc.elim
   | answer to w =>
     obtain ⟨t, value⟩ := w
-    simp only [step, Step.begin]
-    split
-    · exact ⟨_, [], .refl _, by simp, rfl⟩
-    · split
-      · exact ⟨_, [], .refl _, by simp, rfl⟩
-      · split
-        · exact ⟨_, [], .refl _, by simp, rfl⟩
-        · exact finish_sent T s _ List.filter_sublist fun b hb => applyEvents_sent T _ _ (h0 _) b hb
+    obtain ⟨rfl, p, e, -, -, rfl⟩ := hc
+    exact finish_sent T _ _ List.filter_sublist fun b hb => applyEvents_sent T _ _ (h0 _) b hb
   | event i value =>
-    exact finish_sent T s _ (.refl _) fun b hb => applyEvents_sent T _ _ (h0 _) b hb
+    obtain ⟨rfl, rfl⟩ := hc
+    exact finish_sent T _ _ (.refl _) fun b hb => applyEvents_sent T _ _ (h0 _) b hb
   | clock time t =>
-    simp only [step, Step.begin]
-    split
-    · exact ⟨_, [], .refl _, by simp, rfl⟩
-    · split
-      · exact ⟨_, [], .refl _, by simp, rfl⟩
-      · rename_i s' effs hf
-        exact finish_sent T s _ (base := s.pending) (.refl _) fun b hb =>
-          start_sent _ _ (by have := h0 s'; rwa [fire_pending _ _ s' effs hf] at this) b hb
+    obtain ⟨rfl, s', effs, -, hf, rfl⟩ := hc
+    exact finish_sent T _ _ (base := s0.pending) (.refl _) fun b hb =>
+      start_sent _ _ (by have := h0 s'; rwa [fire_pending _ _ s' effs hf] at this) b hb
 
 /-- Every out line of a step is the line of a request that waits after it. -/
 theorem step_outsWait (s : State v) (x : Input v) :
@@ -633,15 +620,6 @@ theorem pendingOf_shape {e : Ty} : (shs : List (PendingShape e)) → (id : Nat) 
 
 section
 variable {T : List TypeDecl} {v : ServiceV}
-
-theorem finish_outcome (s0 : State v) (r : Except Fault (Acc v)) :
-    (finish T s0 r).outcome = .accepted ∨ ∃ f, (finish T s0 r).outcome = .fault f := by
-  unfold finish
-  split
-  · exact .inr ⟨_, rfl⟩
-  · split
-    · exact .inr ⟨_, rfl⟩
-    · exact .inl rfl
 
 /-- A command's answer: Invalid with admission's rules, or rejected with a value of its rejection type, or accepted,
 or a fault. -/
@@ -688,37 +666,25 @@ theorem step_command_outcome (s : State v) (i : Fin v.commands.length) (caller :
     (∀ w, (step T v s (.command i caller input)).outcome = .rejected w →
       ∃ cx j, w = ⟨(v.commands.get i).rejection, j⟩ ∧
         (v.commands.get i).decide.fn (cx, ()) = .inr (.inl (j, ()))) := by
-  simp only [step, Step.begin]
-  split
-  · rename_i rs h
-    refine ⟨fun _ h' => ?_, fun _ h' => nomatch h'⟩
-    cases h'
-    exact execCommand_invalid h
-  · rename_i b j h
-    refine ⟨fun _ h => (nomatch h), fun _ h' => ?_⟩
-    cases h'
-    obtain ⟨cx, hd⟩ := execCommand_rejected h
-    exact ⟨cx, j, rfl, hd⟩
-  · exact ⟨fun _ h => (nomatch h), fun _ h => (nomatch h)⟩
-  · rename_i a _
-    rcases finish_outcome (T := T) { s with fresh := s.fresh + 1 } (.ok a) with h | ⟨f, h⟩
-    · refine ⟨fun _ h' => ?_, fun _ h' => ?_⟩ <;> (erw [h] at h'; cases h')
-    · refine ⟨fun _ h' => ?_, fun _ h' => ?_⟩ <;> (erw [h] at h'; cases h')
+  refine step_cases T (fun r hb => ?_) (fun s0 a _ => ?_)
+  · obtain ⟨-, -, -, -, ⟨w, ho, he⟩ | ⟨b, j, ho, he⟩ | ⟨f, ho, -⟩⟩ := done_inv T hb <;> rw [ho]
+    · exact ⟨fun _ h => by cases h; exact execCommand_invalid he, nofun⟩
+    · obtain ⟨cx, hd⟩ := execCommand_rejected he
+      exact ⟨nofun, fun _ h => by cases h; exact ⟨cx, j, rfl, hd⟩⟩
+    · exact ⟨nofun, nofun⟩
+  · rcases finish_outcome T s0 a with h | ⟨f, h⟩ <;> rw [h] <;> exact ⟨nofun, nofun⟩
 
 /-- A query's answer: Invalid with admission's rules, or answered. -/
 theorem step_query_outcome (s : State v) (i : Fin v.queries.length) (caller : v.caller.den0)
     (input : (v.queries.get i).input.den0) (w : Inadmissible)
     (h : (step T v s (.query i caller input)).outcome = .invalid w) :
     admit (v.queries.get i).callers (v.queries.get i).accepts (outside caller) input = some w := by
-  simp only [step, Step.begin] at h
-  split at h
-  · rename_i w' he
+  obtain ⟨-, -, -, -, ⟨w', ho, he⟩ | ⟨o, ho, -⟩⟩ := done_inv T (query_done T s i caller input) <;> rw [ho] at h <;>
     cases h
-    unfold execQuery at he
-    split at he
-    · cases he; rename_i had; exact had
-    · cases he
-  · cases h
+  unfold execQuery at he
+  split at he
+  · cases he; rename_i had; exact had
+  · cases he
 
 
 /-- Admission refuses an origin only where `callers` does not list it. -/

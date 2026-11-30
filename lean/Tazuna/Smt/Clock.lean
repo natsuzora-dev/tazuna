@@ -884,7 +884,7 @@ theorem clock_encode {P : List AnySite} {E : List AnyEffectSite} (chk : Checked 
           · exact absurd (hT.1 h) htl
         have hcr : Step.clockRefusal s time = some .timerLate := by
           unfold Step.clockRefusal; simp [hlt, htl]
-        simp only [hf, Bool.false_eq_true, ite_false, r, step, Step.begin, Step.Begun.finish_done, hcr]
+        simp only [hf, Bool.false_eq_true, ite_false, r, Step.step_clockRefused T hcr]
       have hcr : Step.clockRefusal s time = none := Step.clockRefusal_none.2 ⟨hlt, htl⟩
       simp only [show ((timelyT S.now st lates).denote M).toBool = true from hT.2 htl, ite_true]
       obtain ⟨fb, hfb, hm⟩ := clock_parts chk hshs hshp s hinv time t hR hst htm senv h0 h1 h2 hct hcf
@@ -894,9 +894,7 @@ theorem clock_encode {P : List AnySite} {E : List AnyEffectSite} (chk : Checked 
       cases hfire : Step.fire { s with now := time } t with
       | none =>
         intro hm; subst hm
-        simp only [toBool_bool, Bool.false_eq_true, ite_false, r, step, Step.begin, hcr]
-        rw [show ({ s with now := time } : State v) = s0 from rfl, hfire]
-        rfl
+        simp only [toBool_bool, Bool.false_eq_true, ite_false, r, Step.step_timerNotDue T hcr hfire]
       | some p =>
         obtain ⟨s', effs⟩ := p
         rintro ⟨rfl, hdone, hinv', hreach, hfrom⟩
@@ -911,7 +909,7 @@ theorem clock_encode {P : List AnySite} {E : List AnyEffectSite} (chk : Checked 
         exact (fin s' effs hfire hinv' hreach hfrom hdone).2 hrest
     · have hlt : time < s.now := by omega
       have hcr : Step.clockRefusal s time = some .clockBackwards := by unfold Step.clockRefusal; simp [hlt]
-      simp only [ht, decide_false, toBool_bool, Bool.false_eq_true, ite_false, r, step, Step.begin, Step.Begun.finish_done, hcr]
+      simp only [ht, decide_false, toBool_bool, Bool.false_eq_true, ite_false, r, Step.step_clockRefused T hcr]
   · rw [holds_ite, hfw] at hc
     have ht : s.now ≤ time := by omega
     simp only [ht, decide_true, toBool_bool, ite_true] at hc

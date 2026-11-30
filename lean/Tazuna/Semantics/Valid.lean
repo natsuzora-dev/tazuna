@@ -267,50 +267,6 @@ theorem finish_supp (hv : v.Equivariant) {s0 : State v} (hs0 : StateSupp s0) (x 
           (by simp [ownSys, hown]) (by simp only [ownSys, hown, List.getElem?_cons_zero, List.eraseIdx_cons_zero]; exact h1))
           _ a (hx a rfl) b hb P hP).state
 
-/-- A step on a valid input keeps the state's names below its counter. -/
-theorem step_supp (hv : v.Equivariant) {s : State v}
-    (hs : StateSupp s) (hb : ∀ p ∈ s.pending, p.id < s.nextId) (x : Input v) (hx : x.Valid s) :
-    StateSupp (step T v s x).state := by
-  have hfresh : StateSupp ({ s with fresh := s.fresh + 1 } : State v) :=
-    hs.sub rfl rfl (fun _ h => h) (Nat.le_succ _)
-  cases x with
-  | command i caller input =>
-    simp only [step, Step.begin]
-    split
-    · exact hfresh
-    · exact hfresh
-    · exact hfresh
-    · rename_i a ha
-      exact finish_supp T hv hfresh _ (fun a' h => by
-        cases h
-        exact command_begin T hv hs hb (List.get_mem _ _) (fun P hP => rel0_outside (hx P hP).1) (fun P hP => (hx P hP).2) ha)
-  | query i caller input =>
-    simp only [step, Step.begin]
-    split <;> exact hs
-  | answer to w =>
-    obtain ⟨t, value⟩ := w
-    simp only [step, Step.begin]
-    split
-    · exact hs
-    · rename_i p hp
-      split
-      · exact hs
-      · rename_i h _
-        split
-        · exact hs
-        · exact finish_supp T hv hs _ (fun a ha =>
-            answer_begin T hv hs hb (List.mem_of_find?_eq_some hp) to hx h ha)
-  | event i value =>
-    exact finish_supp T hv hs _ (fun a ha => event_begin T hv hs hb i hx ha)
-  | clock time t =>
-    simp only [step, Step.begin]
-    split
-    · exact hs
-    · split
-      · exact hs
-      · rename_i s' effs hr
-        exact finish_supp T hv hs _ (fun a ha => clock_begin hv hs hb time hr ha)
-
 /-- A clock line that is not timely is refused, and leaves the state as it was. -/
 theorem step_untimely {s : State v} {x : Input v} (h : timelyAt s x = false) :
     ∃ why, step T v s x = ⟨s, .refused why, [], []⟩ := by
@@ -323,7 +279,7 @@ theorem step_untimely {s : State v} {x : Input v} (h : timelyAt s x = false) :
       · exact ⟨_, rfl⟩
       · simp [h]
     obtain ⟨why, hw⟩ := this
-    exact ⟨why, by simp only [step, Step.begin, Step.Begun.finish_done, hw]⟩
+    exact ⟨why, step_clockRefused T hw⟩
   | _ => simp [timelyAt] at h
 
 theorem machines_empty (P : PBij) : (ms : List (MachineV v.records v.event)) →
@@ -354,6 +310,13 @@ theorem begins_supp (hv : v.Equivariant) {s : State v}
     obtain ⟨s', effs, -, hf, h⟩ := hi
     exact clock_begin hv hs hb time hf h
 
+
+/-- A step on a valid input keeps the state's names below its counter. -/
+theorem step_supp (hv : v.Equivariant) {s : State v}
+    (hs : StateSupp s) (hb : ∀ p ∈ s.pending, p.id < s.nextId) (x : Input v) (hx : x.Valid s) :
+    StateSupp (step T v s x).state :=
+  step_keeps T StateSupp hs (hs.sub rfl rfl (fun _ h => h) (Nat.le_succ _)) fun _ a h0 hbg =>
+    finish_supp T hv h0 a fun _ ha => begins_supp T hv hs hb hx (begins_of_cascade T (ha ▸ hbg))
 end Step
 
 end Tazuna.Ir

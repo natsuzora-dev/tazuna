@@ -308,10 +308,10 @@ theorem inputs_fit {E : List AnyEffectSite} (chk : Checked P E T v) (hin : input
   | answer to a =>
     obtain ⟨t, value⟩ := a
     cases hf : s.pending.find? (·.id == to) with
-    | none => right; simp [step, Step.begin, Step.Begun.finish_done, hf]
+    | none => exact .inr (Step.step_unmatched T fun p h => by rw [hf] at h; cases h)
     | some p =>
       cases hsame : Ty.same t (answerTy p.request.output p.request.rejection) with
-      | none => right; simp [step, Step.begin, Step.Begun.finish_done, hf, hsame]
+      | none => exact .inr (Step.step_unmatched T fun p' h => by rw [hf] at h; cases h; exact hsame)
       | some e =>
         obtain ⟨he⟩ := e
         left
