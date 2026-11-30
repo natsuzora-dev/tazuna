@@ -174,7 +174,7 @@ set_option linter.tazuna.silentDefault false in
 /-- The report of one question's answer. -/
 def answerReport (L : Layout) (senv : ServiceEnv L v (shapes v)) (hc : v.caller.isData = true) (here : LineStep)
     (q : Question v (shapes v) senv.nT) (a : Smt.Answer) : Except String Report :=
-  let name := q.input.text
+  let name := here.text
   match a with
   | .unsat => .ok (.unsat v.name here (q.target.map .fault))
   | .solverUnknown why => .ok (.undecided (.undecided .unknown) v.name here (q.target.map .fault) [("why", Json.str why)])
@@ -238,7 +238,7 @@ none is an engine bug. -/
 def respReport (L : Layout) (senv : ServiceEnv L v (shapes v)) (hc : v.caller.isData = true)
     (resp : ResponseV v.records v.event) (here : LineStep) (inp : SymInput v (shapes v) senv.nT) (a : Smt.Answer) :
     Except String Report :=
-  let name := inp.text
+  let name := here.text
   let g := Target.response resp.name
   match a with
   | .unsat => .ok (.unsat v.name here (some g))
@@ -306,6 +306,18 @@ def ownName (info : List (SiteId × Content.Info)) (owns : List OwnKey) (key : O
   let mine := ownDigest info key
   let others := ((owns.filter fun k => k.name == key.name && label k == label key).map (ownDigest info)).filter (· != mine)
   { kind, name := key.name, label := label key, digest := if others.isEmpty then none else some (abbrevDigest mine others) }
+
+-- A pending shape's `on_answer` is a send's, and `Content.sites` reads every send of the program.
+set_option linter.tazuna.silentDefault false in
+/-- An answer shape's name: its request and sender, the literal parts of the request's payload as an own kind's label
+(`ownName`), and where shapes of other content share those, the abbreviated digest of its send's content. -/
+def answerName (info : List (SiteId × Content.Info)) {e : Ty} (shs : List (PendingShape e)) (k : Fin shs.length) :
+    String :=
+  let base (sh : PendingShape e) : String :=
+    s!"answer {sh.external}.{sh.name} to {senderText sh.sender} {((info.lookup sh.onAnswer.site).map (·.label)).getD "(_)"}"
+  let dig (sh : PendingShape e) : String := ((info.lookup sh.onAnswer.site).map (·.digest)).getD ""
+  let others := ((shs.filter fun o => base o == base shs[k]).map dig).filter (· != dig shs[k])
+  if others.isEmpty then base shs[k] else s!"{base shs[k]} ~{abbrevDigest (dig shs[k]) others}"
 
 def effectWire (T : List TypeDecl) {e : Ty} : EffectV e → Show Wire
   | .request r => do pure (.obj [("request", .str r.name), ("input", ← wireOf T r.input r.value)])
@@ -401,6 +413,8 @@ def serviceItems (sv : CheckedService c) (only : String → Bool) : Except Strin
   let mut named : List FaultTarget := []
   let mut refused : List Nat := []
   let rules := ruleNamesOf v
+  let info := Content.sites c.T c.program.defs
+  let an := answerName info (shapes v)
   let behaviors := dedupBy (· == ·) (Tazuna.Ir.targets c.T v rules)
   let goals := behaviors.filter fun g => !g.byQuery v && only (v.name ++ "/" ++ g.text)
   -- Every theorem behind a step, commute, response or dead-target line starts its induction from the initial state's
@@ -409,22 +423,22 @@ def serviceItems (sv : CheckedService c) (only : String → Bool) : Except Strin
   let mut shows : Option (List (GenTarget × List (String × Thunk (Option TypedScript)))) :=
     if initHolds then some (goals.map (·, [])) else none
   for (⟨inp, hinp⟩, k) in (proveInputs v (shapes v) senv.nT b).attach.zipIdx do
-    let step := LineStep.kind k inp.text
+    let step := LineStep.kind k (inp.text an)
     let asked := Sound.get (stepAsk L c.T c.P v senv inp) (stepAsk_ofService sv.mem c.T senv inp (proveInputs_sub hinp))
     shows := match shows, asked with
       | some acc, .ok ⟨a, _⟩ =>
-        some (acc.map fun (g, qs) => (g, qs ++ [(inp.place, Thunk.mk fun _ => showsAsk L c.T g c.P inp a)]))
+        some (acc.map fun (g, qs) => (g, qs ++ [(inp.place an, Thunk.mk fun _ => showsAsk L c.T g c.P inp a)]))
       | _, _ => none
     -- Each response's questions about the kind (`respQuestions`); where the kind's questions are refused, its line is.
     if let .ok ⟨a, _⟩ := asked then
       for ⟨resp, hr⟩ in v.responses.attach do
         let g := Target.response resp.name
-        if only (v.name ++ "/" ++ g.text ++ "/" ++ inp.text) then
+        if only (v.name ++ "/" ++ g.text ++ "/" ++ inp.text an) then
           match Sound.get (respQuestions L senv.machines resp inp a) (respQuestions_ofService c sv.mem hr senv.machines inp a) with
           | .ok ⟨(bq, tq), _⟩ =>
-            items := items ++ [.ask v.name (some g) ⟨["bound", v.name, g.text, inp.place], bq.script, L.ids,
+            items := items ++ [.ask v.name (some g) ⟨["bound", v.name, g.text, inp.place an], bq.script, L.ids,
                 respBoundReport v.name step g⟩,
-              .ask v.name (some g) ⟨["response", v.name, g.text, inp.place], tq.script, L.ids,
+              .ask v.name (some g) ⟨["response", v.name, g.text, inp.place an], tq.script, L.ids,
                 respReport c v L senv sv.callerData resp step inp⟩]
           | .error r => items := items ++ (← refusedItems c v step (some g) r)
         else items := items ++ [.skipped v.name step g]
@@ -436,7 +450,7 @@ def serviceItems (sv : CheckedService c) (only : String → Bool) : Except Strin
       for g in gs do
         unless named.contains g do named := named ++ [g]
       let kept := qs.filter fun q => match q.target with
-        | some g => only (v.name ++ "/" ++ g.text ++ "/" ++ inp.text)
+        | some g => only (v.name ++ "/" ++ g.text ++ "/" ++ inp.text an)
         | none => true
       -- The bound questions of every input kind decide together whether the service's lines say proved or within
       -- the bounds (`proved_sound`), so each is asked whatever `--only` keeps.
@@ -445,12 +459,11 @@ def serviceItems (sv : CheckedService c) (only : String → Bool) : Except Strin
       items := items ++ asked.map (fun q =>
           if q.decided then .ready (.unsat v.name step (q.target.map .fault))
           else .ask v.name (q.target.map .fault) ⟨match q.target with
-            | some g => ["target", v.name, g.text, inp.place]
-            | none => ["bound", v.name, "", inp.place], q.script, L.ids, answerReport c v L senv sv.callerData step q⟩) ++
+            | some g => ["target", v.name, g.text, inp.place an]
+            | none => ["bound", v.name, "", inp.place an], q.script, L.ids, answerReport c v L senv sv.callerData step q⟩) ++
         (qs.filterMap fun q => q.target.bind fun g => if kept.any (·.target == some g) then none else some (.fault g)).map
           (.skipped v.name step)
   let owns := L.ownsOf v.event
-  let info := Content.sites c.T c.program.defs
   let exact := Layout.exactOwns c.program.defs.parts v
   let mut commutes : List Target := []
   let mut widenedAt : List (Target × List OwnName) := []

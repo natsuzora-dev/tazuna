@@ -86,9 +86,10 @@ def partsOf (c : CheckedSpec) (sv : CheckedService c) : IO Unit := do
   let v := sv.v
   let L := sv.L
   let senv := sv.senv
+  let an := answerName (Content.sites c.T c.program.defs) (shapes v)
   for inp in proveInputs v (shapes v) senv.nT (stateWidth v) do
     match stepAsk L c.T c.P v senv inp with
-    | .error _ => row [("service", Json.str v.name), ("kind", Json.str inp.text), ("refused", Json.bool true)]
+    | .error _ => row [("service", Json.str v.name), ("kind", Json.str (inp.text an)), ("refused", Json.bool true)]
     | .ok a =>
       let st := stages a.t.out
       let parts := st ++ [("cond", [a.t.cond]), ("side", [a.side]), ("held", [a.held])]
@@ -102,11 +103,11 @@ def partsOf (c : CheckedSpec) (sv : CheckedService c) : IO Unit := do
       let dropped : List String := match a.t.out.finish? with
         | some _ => ((L.ownsOf v.event).filter (!ownLive (inp.live c.P) ·)).map (·.name)
         | none => []
-      row ([("service", Json.str v.name), ("kind", Json.str inp.text), ("bound", Lean.toJson (textBytes L.ids a.bound)),
+      row ([("service", Json.str v.name), ("kind", Json.str (inp.text an)), ("bound", Lean.toJson (textBytes L.ids a.bound)),
         ("dropped", Lean.toJson dropped)] ++ cols)
       for resp in v.responses do
         match respQuestions L senv.machines resp inp a with
-        | .ok (bq, tq) => row [("service", Json.str v.name), ("kind", Json.str inp.text),
+        | .ok (bq, tq) => row [("service", Json.str v.name), ("kind", Json.str (inp.text an)),
             ("response", Json.str resp.name), ("bytes", Lean.toJson (textBytes L.ids bq + textBytes L.ids tq))]
         | .error _ => pure ()
   let owns := L.ownsOf v.event

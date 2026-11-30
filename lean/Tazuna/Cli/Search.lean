@@ -216,7 +216,7 @@ def searchDepths {α : Type} (what : String) (ds : Array (Task (Option (Depth s)
     if let some (kind, fields) := open? then return .ok (.undecided kind fields)
     certs := certs.push (certOf outcomes (d + 1) [])
   match refused with
-  | some (inp, r) => return undecided (some inp.text) r
+  | some (inp, r) => return undecided (some (inp.text (answerName (Content.sites c.T c.program.defs) (shapes s.v)))) r
   | none =>
     -- `reachCert_sound`, `breakCert_sound`: the verdict rests on the checker, not on this driver.
     if certOk cube dead (depthBases s ds) 1 certs.toList then return .ok (.noModel (ds.size - 1))
@@ -228,10 +228,10 @@ end
 order, all asked at once; every kind is asked, so which are asked does not depend on the schedule. -/
 def breakAnyDead {L : Layout} {T : List TypeDecl} {P : List AnySite} {v : ServiceV} {senv : ServiceEnv L v (shapes v)}
     (solver : Solver) (cache : System.FilePath) (inputs : List String) (ids : Option Nat) (service : String)
-    (xs : List (KindAsk L T P v senv)) : IO (Except String (List Bool)) := do
+    (an : Fin (shapes v).length → String) (xs : List (KindAsk L T P v senv)) : IO (Except String (List Bool)) := do
   let ts ← xs.mapM fun e => IO.asTask (prio := .dedicated) do
     allUnsat solver cache inputs ids
-      [(["breaks", service, e.inp.place], Thunk.mk fun _ => some (e.ask.ask (breakAnyT e.inp e.ask.t.out)))]
+      [(["breaks", service, e.inp.place an], Thunk.mk fun _ => some (e.ask.ask (breakAnyT e.inp e.ask.t.out)))]
   let mut out := #[]
   for t in ts do
     match ← IO.ofExcept (← IO.wait t) with
@@ -273,6 +273,7 @@ def searchStage (cm : CheckedModel) (name dir : String) (opts : Options) (deadli
   let mut builds : Array Job := #[]
   let mut searches : Array Job := #[]
   let mut jobs : Array TargetJob := #[]
+  let info := Content.sites c.T c.program.defs
   for sv in cm.services do
     let v := sv.v
     let L := sv.L
@@ -291,7 +292,7 @@ def searchStage (cm : CheckedModel) (name dir : String) (opts : Options) (deadli
       builds := builds.push (0, fun _ => do
         let r ← match h : kindAsks L c.T c.P v sv.senv with
           | none => pure (.ok none)
-          | some xs => pure ((← breakAnyDead solver cache inputs L.ids v.name xs).map fun any => some (⟨xs, h⟩, any))
+          | some xs => pure ((← breakAnyDead solver cache inputs L.ids v.name (answerName info (shapes v)) xs).map fun any => some (⟨xs, h⟩, any))
         anyDead.resolve r)
     for g in gs do
       let (j, r) ← Job.of do
@@ -314,7 +315,7 @@ def searchStage (cm : CheckedModel) (name dir : String) (opts : Options) (deadli
             if a || goal.const?.map Val.toBool == some false then return none
             some <$> IO.asTask (prio := .dedicated) do
               allUnsat solver cache inputs L.ids
-                [(["break", v.name, g.text, e.inp.place], Thunk.mk fun _ => some (e.ask.ask goal))]
+                [(["break", v.name, g.text, e.inp.place (answerName info (shapes v))], Thunk.mk fun _ => some (e.ask.ask goal))]
           let mut brk : Array Bool := #[]
           for t in ts do
             match t with

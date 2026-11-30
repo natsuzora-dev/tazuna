@@ -182,11 +182,12 @@ structure Info where
   label : String
   digest : String
 
-/-- The kept functions and sends of a term: each site with its content, and each send's payload and captured values
-beside its `on_answer` site. -/
+/-- The kept functions and sends of a term: each site with its content, and each send's or external request's payload
+and captured values beside its `on_answer` site. -/
 partial def collect : CT → List (SiteId × String × CT × Option (CT × List CT))
   | .node "call" (.node tag [] :: kids) =>
-    let here := if tag.startsWith "prim Tazuna.Ir.Prim.sendCommand" || tag.startsWith "prim Tazuna.Ir.Prim.sendQuery" then
+    let here := if ["sendCommand", "sendQuery", "requestCommand", "requestQuery"].any
+        (fun p => tag.startsWith s!"prim Tazuna.Ir.Prim.{p}") then
       match kids with
       | [_, payload, .close s caps env body] => [(s, caps, body, some (payload, env))]
       | _ => []
