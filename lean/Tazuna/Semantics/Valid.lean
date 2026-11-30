@@ -263,8 +263,8 @@ theorem finish_supp (hv : v.Equivariant) {s0 : State v} (hs0 : StateSupp s0) (x 
     · cases x with
       | error e => cases hb
       | ok a =>
-        refine fun P hP => (settle_keeps T Supp (fun a e rest hown ha a1 h1 => ownSys_preserved T hv a 0 a1 ha
-          (by simp [ownSys, hown]) (by simp only [ownSys, hown, List.getElem?_cons_zero, List.eraseIdx_cons_zero]; exact h1))
+        refine fun P hP => (settle_keeps T Supp (fun a e rest hown ha a1 h1 => ownSys_preserved T hv a ⟨0, by simp [ownSys, hown]⟩ a1 ha
+          (by simp only [ownSys, hown, Fin.getElem_fin, List.getElem_cons_zero, List.eraseIdx_cons_zero]; exact h1))
           _ a (hx a rfl) b hb P hP).state
 
 /-- A clock line that is not timely is refused, and leaves the state as it was. -/

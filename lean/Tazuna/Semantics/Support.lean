@@ -485,8 +485,8 @@ abbrev Supp (a : Acc v) : Prop := Below Acc.Self a.state.fresh a
 
 /-- The own cascade keeps every name below the counter. -/
 theorem ownSys_preserved (hv : v.Equivariant) : Diamond.Preserved (ownSys T v) Supp := by
-  intro a i b ha hi hb
-  simp only [ownSys, List.getElem?_eq_getElem hi] at hb
+  intro a ⟨i, hi⟩ b ha hb
+  simp only [ownSys, Fin.getElem_fin] at hb
   have hmem : a.own[i] ∈ a.own := List.getElem_mem hi
   have ha' : Below Acc.Self (a.state.fresh + 1) { a with own := a.own.eraseIdx i } :=
     Below.mono (fun P hP => (ha P hP).sub_own fun x hx => List.mem_of_mem_eraseIdx hx) (Nat.le_succ _)

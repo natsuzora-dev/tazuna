@@ -1089,14 +1089,14 @@ theorem ownSys_simulates (T : List TypeDecl) (hv : v.Equivariant) (f0 n0 : Nat) 
   refine Diamond.Simulates.closure RenamedFrom.symm ?_
   intro a a' ⟨R, hs, ha, hf, hn, hn0, hfix, hw⟩
   have hown := ha.2.2.2.2.2
-  refine ⟨hown.length_eq, fun i hi => ?_⟩
-  obtain ⟨j, hj, hij, hm⟩ := hown.eraseIdx i hi
-  refine ⟨j, hj, ?_⟩
+  refine ⟨hown.length_eq, fun (i : Fin a.own.length) => ?_⟩
+  obtain ⟨j, hj, hij, hm⟩ := hown.eraseIdx i i.2
+  refine ⟨⟨j, hj⟩, ?_⟩
   have ha1 : Acc.Rel R { a with own := a.own.eraseIdx i } { a' with own := a'.own.eraseIdx j } :=
     ⟨ha.1, ha.2.1, ha.2.2.1, ha.2.2.2.1, ha.2.2.2.2.1, hm⟩
   have hctr : R.ctr.rel a.state.fresh a'.state.fresh := hf ▸ hfix _ (.inr (Nat.le_refl _))
   have hl := runOwn_rel T hv ha1 hctr hij
-  simp only [ownSys, List.getElem?_eq_getElem hi, List.getElem?_eq_getElem hj]
+  simp only [ownSys, Fin.getElem_fin]
   rcases hl with ⟨h1, h2⟩ | ⟨b, b', R', h1, h2, hc, hb, hmono, hfb, hnb, hl, hext⟩
   · exact .inr ⟨h1, h2⟩
   · rw [h1, h2]

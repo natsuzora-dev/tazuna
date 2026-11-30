@@ -17,23 +17,22 @@ variable {v : ServiceV} (T : List TypeDecl)
 of the queue. -/
 def ownSys (v : ServiceV) : Diamond.Sys (Acc v) Fault where
   len a := a.own.length
-  pick a i := match a.own[i]? with
-    | some eff => runOwn T { a with own := a.own.eraseIdx i } eff
-    | none => .ok a
+  pick a i := runOwn T { a with own := a.own.eraseIdx i } a.own[i]
   limit := .cascadeLimit
 
 theorem settle_first : (fuel : Nat) → (a : Acc v) → settle T fuel a = Diamond.first (ownSys T v) fuel a
   | fuel, a => by
+    obtain ⟨st, evs, out, own⟩ := a
     unfold settle Diamond.first
-    cases ho : a.own with
-    | nil => simp [ownSys, ho]
+    cases own with
+    | nil => simp [ownSys]
     | cons eff rest =>
       cases fuel with
-      | zero => simp [ownSys, ho]
+      | zero => simp [ownSys]
       | succ f =>
-        simp only [ownSys, ho, List.length_cons, Nat.add_one_ne_zero, ↓reduceIte, List.getElem?_cons_zero,
-          List.eraseIdx_cons_zero, bind, Except.bind]
-        cases runOwn T { a with own := rest } eff with
+        simp only [ownSys, List.length_cons, Nat.add_one_ne_zero, ↓reduceDIte, List.eraseIdx_cons_zero,
+          Fin.getElem_fin, List.getElem_cons_zero, bind, Except.bind]
+        cases runOwn T { state := st, events := evs, out := out, own := rest } eff with
         | error e => rfl
         | ok b => exact settle_first f b
 

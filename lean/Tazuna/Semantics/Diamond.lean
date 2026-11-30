@@ -17,7 +17,7 @@ namespace Tazuna.Ir.Diamond
 running out of fuel. -/
 structure Sys (α ε : Type) where
   len : α → Nat
-  pick : α → Nat → Except ε α
+  pick : (a : α) → Fin (len a) → Except ε α
   limit : ε
 
 variable {α ε : Type} (S : Sys α ε)
@@ -26,9 +26,8 @@ variable {α ε : Type} (S : Sys α ε)
 inductive Runs : Nat → α → Except ε α → Prop
   | done {n : Nat} {a : α} : S.len a = 0 → Runs n a (.ok a)
   | limit {a : α} : S.len a ≠ 0 → Runs 0 a (.error S.limit)
-  | fault {n : Nat} {a : α} {i : Nat} {e : ε} : i < S.len a → S.pick a i = .error e → Runs (n + 1) a (.error e)
-  | next {n : Nat} {a b : α} {i : Nat} {r : Except ε α} : i < S.len a → S.pick a i = .ok b → Runs n b r →
-      Runs (n + 1) a r
+  | fault {n : Nat} {a : α} {e : ε} (i : Fin (S.len a)) : S.pick a i = .error e → Runs (n + 1) a (.error e)
+  | next {n : Nat} {a b : α} {r : Except ε α} (i : Fin (S.len a)) : S.pick a i = .ok b → Runs n b r → Runs (n + 1) a r
 
 /-- Results that are equivalent states, or the same fault. -/
 def Lift (E : α → α → Prop) : Except ε α → Except ε α → Prop
@@ -48,7 +47,7 @@ def Agree (E : α → α → Prop) (x y : Except ε α) : Prop := Lift E x y ∨
 in an equivalent state or also faults. Which fault may differ: a step that starts several effects reports the first
 that fails, in an order a renaming of ids can change. -/
 def Simulates (E : α → α → Prop) : Prop :=
-  ∀ a a', E a a' → S.len a = S.len a' ∧ ∀ i < S.len a, ∃ j < S.len a', Agree E (S.pick a i) (S.pick a' j)
+  ∀ a a', E a a' → S.len a = S.len a' ∧ ∀ i, ∃ j, Agree E (S.pick a i) (S.pick a' j)
 
 /-- An equivalence relation on states. -/
 structure Equiv (E : α → α → Prop) : Prop where
@@ -61,18 +60,18 @@ structure Equiv (E : α → α → Prop) : Prop where
 leaves the other enabled and running it gives equivalent results or a fault each; when the second faults, the first
 leaves it enabled and faulting. One order faulting and the other not is not commuting. -/
 def Commutes (I : α → Prop) (E : α → α → Prop) : Prop :=
-  ∀ a, I a → ∀ i j, i < S.len a → j < S.len a → i ≠ j → ∀ b, S.pick a i = .ok b →
-    (∀ c, S.pick a j = .ok c → ∃ j' < S.len b, ∃ i' < S.len c, Agree E (S.pick b j') (S.pick c i')) ∧
-    (∀ e, S.pick a j = .error e → ∃ j' < S.len b, Faults (S.pick b j'))
+  ∀ a, I a → ∀ i j : Fin (S.len a), i ≠ j → ∀ b, S.pick a i = .ok b →
+    (∀ c, S.pick a j = .ok c → ∃ j' i', Agree E (S.pick b j') (S.pick c i')) ∧
+    (∀ e, S.pick a j = .error e → ∃ j', Faults (S.pick b j'))
 
 /-- Steps that succeed keep `I`. -/
-def Preserved (I : α → Prop) : Prop := ∀ a i b, I a → i < S.len a → S.pick a i = .ok b → I b
+def Preserved (I : α → Prop) : Prop := ∀ a i b, I a → S.pick a i = .ok b → I b
 
 /-- The run that always picks the first enabled step. -/
 def first : Nat → α → Except ε α
-  | n, a => if S.len a = 0 then .ok a else match n with
+  | n, a => if h : S.len a = 0 then .ok a else match n with
     | 0 => .error S.limit
-    | n + 1 => match S.pick a 0 with
+    | n + 1 => match S.pick a ⟨0, Nat.pos_of_ne_zero h⟩ with
       | .error e => .error e
       | .ok b => first n b
 
@@ -80,20 +79,19 @@ theorem runs_first : (n : Nat) → (a : α) → Runs S n a (first S n a)
   | n, a => by
     unfold first
     by_cases h : S.len a = 0
-    · simp only [h, ↓reduceIte]; exact .done h
-    · simp only [h, ↓reduceIte]
-      have h0 : 0 < S.len a := Nat.pos_of_ne_zero h
+    · simp only [h, ↓reduceDIte]; exact .done h
+    · simp only [h, ↓reduceDIte]
       match n with
       | 0 => exact .limit h
       | n + 1 =>
         dsimp only
         split
-        · next e he => exact .fault h0 he
-        · next b hb => exact .next h0 hb (runs_first n b)
+        · next e he => exact .fault _ he
+        · next b hb => exact .next _ hb (runs_first n b)
 
 variable {S}
 
-theorem ne0 {i n : Nat} (h : i < n) : n ≠ 0 := by omega
+theorem ne0 {n : Nat} (i : Fin n) : n ≠ 0 := Nat.pos_iff_ne_zero.1 (Nat.zero_lt_of_lt i.2)
 
 theorem runs_limit {a : α} {r : Except ε α} (h : S.len a ≠ 0) (hr : Runs S 0 a r) : r = .error S.limit := by
   cases hr with
@@ -115,19 +113,19 @@ theorem runs_sim {E : α → α → Prop} (hS : Simulates S E) {n : Nat} {a : α
   induction hx with
   | done h => intro a' ha; exact ⟨_, .done ((hS _ _ ha).1 ▸ h), .inl ha⟩
   | limit h => intro a' ha; exact ⟨_, .limit ((hS _ _ ha).1 ▸ h), .inl rfl⟩
-  | fault hi he =>
+  | fault i he =>
     intro a' ha
-    obtain ⟨j, hj, hl⟩ := (hS _ _ ha).2 _ hi
+    obtain ⟨j, hl⟩ := (hS _ _ ha).2 i
     rw [he] at hl
     obtain ⟨e', hp⟩ := hl.error_left
-    exact ⟨_, .fault hj hp, .inr ⟨trivial, trivial⟩⟩
-  | next hi hb _ ih =>
+    exact ⟨_, .fault j hp, .inr ⟨trivial, trivial⟩⟩
+  | next i hb _ ih =>
     intro a' ha
-    obtain ⟨j, hj, hl⟩ := (hS _ _ ha).2 _ hi
+    obtain ⟨j, hl⟩ := (hS _ _ ha).2 i
     rw [hb] at hl
     obtain ⟨b', hp, hbb⟩ := hl.ok_left
     obtain ⟨x', hx', hxx⟩ := ih b' hbb
-    exact ⟨x', .next hj hp hx', hxx⟩
+    exact ⟨x', .next j hp hx', hxx⟩
 
 variable {E : α → α → Prop}
 
@@ -181,49 +179,49 @@ theorem runs_agree {I : α → Prop} (hE : Equiv E) (hS : Simulates S E) (hD : C
       | limit _ => exact .inl rfl
   | succ n ih =>
     intro a ha r r' hr hr'
-    have faulty : ∀ b, I b → ∀ j < S.len b, Faults (S.pick b j) → ∀ {r}, Runs S n b r → Faults r := by
-      intro b hb j hj hf r hr
+    have faulty : ∀ b, I b → ∀ j, Faults (S.pick b j) → ∀ {r}, Runs S n b r → Faults r := by
+      intro b hb j hf r hr
       cases n with
-      | zero => rw [runs_limit (ne0 hj) hr]; trivial
+      | zero => rw [runs_limit (ne0 j) hr]; trivial
       | succ m =>
         revert hf
         cases hp : S.pick b j with
         | ok _ => intro hf; exact hf.elim
-        | error e => intro _; exact (ih b hb hr (.fault hj hp)).faults hE trivial
-    have mixed : ∀ i j b e, i < S.len a → j < S.len a → i ≠ j → S.pick a i = .ok b → S.pick a j = .error e → I a →
+        | error e => intro _; exact (ih b hb hr (.fault j hp)).faults hE trivial
+    have mixed : ∀ (i j : Fin (S.len a)) b e, i ≠ j → S.pick a i = .ok b → S.pick a j = .error e → I a →
         ∀ {r}, Runs S n b r → Faults r := by
-      intro i j b e hi hj hij hb he ha r hr
-      obtain ⟨j', hj', hf⟩ := (hD a ha i j hi hj hij b hb).2 e he
-      exact faulty b (hI a i b ha hi hb) j' hj' hf hr
+      intro i j b e hij hb he ha r hr
+      obtain ⟨j', hf⟩ := (hD a ha i j hij b hb).2 e he
+      exact faulty b (hI a i b ha hb) j' hf hr
     cases hr with
     | done h => cases hr' with
       | done _ => exact .inl (hE.refl a)
-      | fault hj _ => exact absurd h (ne0 hj)
-      | next hj _ _ => exact absurd h (ne0 hj)
-    | @fault _ _ i e hi he => cases hr' with
-      | done h => exact absurd h (ne0 hi)
+      | fault j _ => exact absurd h (ne0 j)
+      | next j _ _ => exact absurd h (ne0 j)
+    | @fault _ _ e i he => cases hr' with
+      | done h => exact absurd h (ne0 i)
       | fault _ _ => exact .inr ⟨trivial, trivial⟩
-      | @next _ _ b j _ hj hb hrb =>
+      | @next _ _ b _ j hb hrb =>
         have hij : j ≠ i := fun h => by subst h; rw [he] at hb; cases hb
-        exact .inr ⟨trivial, mixed j i b e hj hi hij hb he ha hrb⟩
-    | @next _ _ b i _ hi hb hrb =>
+        exact .inr ⟨trivial, mixed j i b e hij hb he ha hrb⟩
+    | @next _ _ b _ i hb hrb =>
       cases hr' with
-      | done h => exact absurd h (ne0 hi)
-      | @fault _ _ j e hj he =>
+      | done h => exact absurd h (ne0 i)
+      | @fault _ _ e j he =>
         have hij : i ≠ j := fun h => by subst h; rw [he] at hb; cases hb
-        exact .inr ⟨mixed i j b e hi hj hij hb he ha hrb, trivial⟩
-      | @next _ _ c j _ hj hc hrc =>
+        exact .inr ⟨mixed i j b e hij hb he ha hrb, trivial⟩
+      | @next _ _ c _ j hc hrc =>
         by_cases hij : i = j
         · subst hij
           rw [hb] at hc
           cases hc
-          exact ih b (hI a i b ha hi hb) hrb hrc
-        obtain ⟨j', hj', i', hi', hl⟩ := (hD a ha i j hi hj hij b hb).1 c hc
-        have hIb := hI a i b ha hi hb
-        have hIc := hI a j c ha hj hc
+          exact ih b (hI a i b ha hb) hrb hrc
+        obtain ⟨j', i', hl⟩ := (hD a ha i j hij b hb).1 c hc
+        have hIb := hI a i b ha hb
+        have hIc := hI a j c ha hc
         cases n with
         | zero =>
-          rw [runs_limit (ne0 hj') hrb, runs_limit (ne0 hi') hrc]
+          rw [runs_limit (ne0 j') hrb, runs_limit (ne0 i') hrc]
           exact .inl rfl
         | succ m =>
           revert hl
@@ -233,8 +231,8 @@ theorem runs_agree {I : α → Prop} (hE : Equiv E) (hS : Simulates S E) (hD : C
             | ok _ => intro hl; exact ((hl.symm hE).faults hE trivial).elim
             | error e' =>
               intro hl
-              have h1 := ih b hIb hrb (.fault hj' hpb)
-              have h2 := ih c hIc (.fault hi' hpc) hrc
+              have h1 := ih b hIb hrb (.fault j' hpb)
+              have h2 := ih c hIc (.fault i' hpc) hrc
               exact h1.trans hE ((Agree.trans hE hl h2))
           | ok d =>
             cases hpc : S.pick c i' with
@@ -245,8 +243,8 @@ theorem runs_agree {I : α → Prop} (hE : Equiv E) (hS : Simulates S E) (hD : C
               cases hd
               have hx := runs_first S m d
               obtain ⟨x', hx', hxx⟩ := runs_sim hS hx d' hdd
-              have h1 := ih b hIb hrb (.next hj' hpb hx)
-              have h2 := ih c hIc (.next hi' hpc hx') hrc
+              have h1 := ih b hIb hrb (.next j' hpb hx)
+              have h2 := ih c hIc (.next i' hpc hx') hrc
               exact h1.trans hE ((Agree.trans hE hxx h2))
 
 /-- The equivalence `B` generates: what states are once every renaming and reordering `B` allows is chained. -/
@@ -273,32 +271,32 @@ for one renaming at a time. -/
 theorem Simulates.closure {B : α → α → Prop} (hB : ∀ {a b}, B a b → B b a) (hS : Simulates S B) :
     Simulates S (Closure B) := by
   have both : ∀ {a b}, Closure B a b →
-      (S.len a = S.len b ∧ ∀ i < S.len a, ∃ j < S.len b, Agree (Closure B) (S.pick a i) (S.pick b j)) ∧
-      (∀ j < S.len b, ∃ i < S.len a, Agree (Closure B) (S.pick b j) (S.pick a i)) := by
+      (S.len a = S.len b ∧ ∀ i, ∃ j, Agree (Closure B) (S.pick a i) (S.pick b j)) ∧
+      (∀ j, ∃ i, Agree (Closure B) (S.pick b j) (S.pick a i)) := by
     intro a b h
     induction h with
     | base h =>
-      refine ⟨⟨(hS _ _ h).1, fun i hi => ?_⟩, fun j hj => ?_⟩
-      · obtain ⟨j, hj, hl⟩ := (hS _ _ h).2 i hi
-        exact ⟨j, hj, hl.mono .base⟩
-      · obtain ⟨i, hi, hl⟩ := (hS _ _ (hB h)).2 j hj
-        exact ⟨i, hi, hl.mono .base⟩
-    | refl a => exact ⟨⟨rfl, fun i hi => ⟨i, hi, .refl Closure.equiv _⟩⟩, fun j hj => ⟨j, hj, .refl Closure.equiv _⟩⟩
+      refine ⟨⟨(hS _ _ h).1, fun i => ?_⟩, fun j => ?_⟩
+      · obtain ⟨j, hl⟩ := (hS _ _ h).2 i
+        exact ⟨j, hl.mono .base⟩
+      · obtain ⟨i, hl⟩ := (hS _ _ (hB h)).2 j
+        exact ⟨i, hl.mono .base⟩
+    | refl a => exact ⟨⟨rfl, fun i => ⟨i, .refl Closure.equiv _⟩⟩, fun j => ⟨j, .refl Closure.equiv _⟩⟩
     | symm _ ih => exact ⟨⟨ih.1.1.symm, ih.2⟩, ih.1.2⟩
     | trans _ _ ih1 ih2 =>
-      refine ⟨⟨ih1.1.1.trans ih2.1.1, fun i hi => ?_⟩, fun k hk => ?_⟩
-      · obtain ⟨j, hj, h1⟩ := ih1.1.2 i hi
-        obtain ⟨k, hk, h2⟩ := ih2.1.2 j hj
-        exact ⟨k, hk, h1.trans Closure.equiv h2⟩
-      · obtain ⟨j, hj, h2⟩ := ih2.2 k hk
-        obtain ⟨i, hi, h1⟩ := ih1.2 j hj
-        exact ⟨i, hi, h2.trans Closure.equiv h1⟩
+      refine ⟨⟨ih1.1.1.trans ih2.1.1, fun i => ?_⟩, fun k => ?_⟩
+      · obtain ⟨j, h1⟩ := ih1.1.2 i
+        obtain ⟨k, h2⟩ := ih2.1.2 j
+        exact ⟨k, h1.trans Closure.equiv h2⟩
+      · obtain ⟨j, h2⟩ := ih2.2 k
+        obtain ⟨i, h1⟩ := ih1.2 j
+        exact ⟨i, h2.trans Closure.equiv h1⟩
   exact fun a b h => (both h).1
 
 variable (S) in
 /-- The states runs from `a` pass through, picking any enabled step each time. -/
 inductive Reach (a : α) : α → Prop
   | refl : Reach a a
-  | step {b c : α} {i : Nat} : Reach a b → i < S.len b → S.pick b i = .ok c → Reach a c
+  | step {b c : α} (i : Fin (S.len b)) : Reach a b → S.pick b i = .ok c → Reach a c
 
 end Tazuna.Ir.Diamond
