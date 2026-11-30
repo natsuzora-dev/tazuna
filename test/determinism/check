@@ -147,6 +147,37 @@ cmp -s "$work/rejecting/targets" "$work/helper/targets" ||
 cmp -s "$work/plain/cache" "$work/edited/cache" ||
   { echo "determinism: an edit that changes no meaning changed a direct key:"; diff "$work/plain/cache" "$work/edited/cache" || true; exit 1; }
 
+# The order explore keeps states in decides which it keeps once it stops at its state cap, so that order must be the
+# canonical one. edits/ with a model whose explore stops at its cap (capped), explored as it is, with its declarations
+# in reverse order and its lists in the other order (capped_reordered), and with edits/moved.patch applied
+# (capped_moved), must print the same lines and write the same files.
+mkdir -p "$work/capped/src" "$work/capped_reordered/src" "$work/capped_moved/src"
+sed 's/    cascade: 4,/    cascade: 8,/
+  s/      explore_depth: 2,/      explore_depth: 4,/
+  s/      explore_states: 50,/      explore_states: 12,/
+  s/      values: \[\],/      values: [tazuna.values(of: tazuna.declare_command(add()), try: [tazuna.ints([1, 2])])],/' \
+  "$here/edits/src/m.gleam" >"$work/capped/src/m.gleam"
+{
+  sed -n '1p' "$work/capped/src/m.gleam"
+  sed '1d' "$work/capped/src/m.gleam" | awk 'BEGIN { RS = ""; ORS = "\n\n" } /^import/ { print; next } { p[++n] = $0 }
+    END { for (i = n; i >= 1; i--) print p[i] }'
+} | sed 's/declares: \[tazuna.declare_command(add()), tazuna.declare_command(audit())\]/declares: [tazuna.declare_command(audit()), tazuna.declare_command(add())]/
+  s/reactions: \[notify(), recheck()\]/reactions: [recheck(), notify()]/' >"$work/capped_reordered/src/m.gleam"
+patch -s -o "$work/capped_moved/src/m.gleam" "$work/capped/src/m.gleam" "$here/edits/moved.patch"
+for name in capped capped_reordered capped_moved; do
+  code=0
+  (cd "$work/$name" && launch explore m written >out.jsonl) || code=$?
+  echo "exit $code" >>"$work/$name/out.jsonl"
+done
+grep -q '"kind":"Explore.covered".*"capped":true' "$work/capped/out.jsonl" ||
+  { echo "determinism: the capped case's explore no longer stops at its state cap"; exit 1; }
+for name in capped_reordered capped_moved; do
+  cmp -s "$work/capped/out.jsonl" "$work/$name/out.jsonl" ||
+    { echo "determinism: an edit that changes no meaning ($name) changed a capped explore's lines:"; diff "$work/capped/out.jsonl" "$work/$name/out.jsonl" || true; exit 1; }
+  diff -r "$work/capped/written" "$work/$name/written" >/dev/null ||
+    { echo "determinism: an edit that changes no meaning ($name) changed the files a capped explore wrote"; exit 1; }
+done
+
 # A cached answer serves only the question it answered. Two models of models/ with the same resource limit and other
 # slots, and shadow/ with its helper's parameter renamed to the shorthand label's name, so that the helper returns the
 # field instead, are each proved after the other in one cache and must print what they print from an empty cache, and
