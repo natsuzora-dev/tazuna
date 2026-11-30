@@ -272,10 +272,85 @@ def overflows : List (String × (t : Ty) × E t) :=
     ("table insert past the slots", ⟨.int, tableSize (.call (.prim .tableInsert [.int, .str] rfl)
       (.cons (tableOf [(1, str! "a")]) (.cons (.int 3) (.cons (.str (str! "d")) .nil))))⟩) ]
 
-def dt : Script :=
-  { datatypes := [Datatype.mk [[.int, .str], []], Datatype.mk [[.dt 0]]], vars := [.dt 1, .dt 0],
-    asserts := [.eq (.var 0) (.ctor 1 0 [.ctor 0 0 [.int (-3), .str (str! "x")]]), .eq (.var 1) (.ctor 0 1 [])],
-    shows := [0, 1] }
+/-- The name of a term's constructor. The match lists every constructor, so a new one fails to build here until it
+gets a name, and `termRows` must then hold a row that uses it. -/
+def termKind : Term → String
+  | .var _ => "var" | .int _ => "int" | .str _ => "str" | .bool _ => "bool" | .not _ => "not" | .and .. => "and"
+  | .or .. => "or" | .ite .. => "ite" | .eq .. => "eq" | .lt .. => "lt" | .le .. => "le" | .add .. => "add"
+  | .sub .. => "sub" | .mul .. => "mul" | .div .. => "div" | .mod .. => "mod" | .len _ => "len" | .cat .. => "cat"
+  | .slt .. => "slt" | .ctor .. => "ctor" | .is .. => "is" | .sel .. => "sel" | .shared .. => "shared"
+  | .app .. => "app"
+
+def termKinds : List String :=
+  ["var", "int", "str", "bool", "not", "and", "or", "ite", "eq", "lt", "le", "add", "sub", "mul", "div", "mod", "len",
+   "cat", "slt", "ctor", "is", "sel", "shared", "app"]
+
+partial def kindsIn (t : Term) : List String :=
+  termKind t :: match t with
+    | .not a | .len a | .is _ _ a | .sel _ _ _ a | .shared _ a => kindsIn a
+    | .and a b | .or a b | .eq a b | .lt a b | .le a b | .add a b | .sub a b | .mul a b | .div a b | .mod a b
+    | .cat a b | .slt a b => kindsIn a ++ kindsIn b
+    | .ite c a b => kindsIn c ++ kindsIn a ++ kindsIn b
+    | .ctor _ _ args | .app _ args => args.flatMap kindsIn
+    | .var _ | .int _ | .str _ | .bool _ => []
+
+/-- `D0 = A(Int, String) | B`, `D1 = C(D0)`, `D2 = E(Int × 10)`, `D3 = F(D2, D2)`. -/
+def rowDatatypes : List Datatype :=
+  [⟨[[.int, .str], []]⟩, ⟨[[.dt 0]]⟩, ⟨[List.replicate 10 .int]⟩, ⟨[[.dt 2, .dt 2]]⟩]
+
+def tenT : Term := .ctor 2 0 ((List.range 10).map fun i => .int (i + 1 : Nat))
+
+/-- The code point at the top of the SMT-LIB string domain. -/
+def topStr : Str := (Str.of? (String.singleton (Char.ofNat 0x2FFFF))).get!
+
+/-- One row per operator and per sort, with arguments where the solver and `Term.denote` could part: negative
+operands of Euclidean `div` and `mod`, characters above U+FFFF, escapes, the code point order of `str.<`, a datatype
+numbered apart from its index (the script declares only the datatypes it reads, by first use), a value the solver
+prints with a `let`. Division by zero and a selector on another constructor are left to the model (`Model.divZero`,
+`Model.selOther`), so no row asks for them. The function `u0` is pinned at 1 to 7, as `rowModel` reads it. -/
+def termRows : List (String × Srt × Term) :=
+  let A (n : Int) (s : String) : Term := .ctor 0 0 [.int n, .str (Str.of? s).get!]
+  [ ("a negative literal", .int, .int (-3)),
+    ("add, sub, mul", .int, .mul (.sub (.int 2) (.int 9)) (.add (.int (-3)) (.int 1))),
+    ("div of a negative is Euclidean", .int, .div (.int (-7)) (.int 2)),
+    ("div by a negative", .int, .div (.int 7) (.int (-2))),
+    ("div of a negative by a negative", .int, .div (.int (-7)) (.int (-2))),
+    ("mod of a negative is never negative", .int, .mod (.int (-7)) (.int 2)),
+    ("mod by a negative", .int, .mod (.int 7) (.int (-2))),
+    ("lt and le at equal values", .bool, .and (.le (.int 2) (.int 2)) (.not (.lt (.int 2) (.int 2)))),
+    ("or, ite", .bool, .or (.bool false) (.ite (.bool false) (.bool false) (.bool true))),
+    ("escapes and characters above U+FFFF", .str,
+      .cat (.str (str! "quote \" backslash \\ tab\tnewline\n")) (.cat (.str (str! "é 😀 ")) (.str topStr))),
+    ("len counts code points", .int, .add (.len (.str (str! "e\u0301😀a"))) (.len (.str topStr))),
+    ("str.< orders code points", .bool, .and (.slt (.str (str! "\uFFFF")) (.str (str! "😀")))
+      (.and (.slt (.str (str! "ab")) (.str (str! "abc"))) (.not (.slt (.str (str! "b")) (.str (str! "a")))))),
+    ("eq on strings and on datatypes", .bool, .and (.not (.eq (.str (str! "a")) (.str (str! "b"))))
+      (.and (.eq (A 1 "x") (A 1 "x")) (.not (.eq (A 1 "x") (A 1 "y"))))),
+    ("a field of a nested constructor, negative", .dt 1, .ctor 1 0 [A (-3) "x"]),
+    ("a constructor without fields", .dt 0, .ctor 0 1 []),
+    ("is and sel", .int, .ite (.is 0 1 (A 4 "x")) (.int 0) (.sel 0 0 0 (A 4 "x"))),
+    ("a datatype numbered apart from its index", .dt 3, .ctor 3 0 [tenT, tenT]),
+    ("a shared term", .int, .add (Term.add (.int 20) (.int 1)).share (Term.add (.int 20) (.int 1)).share),
+    ("an uninterpreted function", .int, .add (.app 0 [.int 1]) (.int 1)) ]
+
+def rowModel : Model := { modelOf [] with funs := fun _ _ => 7 }
+
+/-- One script asserts `v<i>` equal to row `i`'s term, so the solver's answer lists a value per row: each is the one
+`Term.denote` gives, and the script uses every kind of term. -/
+def termCheck (solver : Solver) : IO Bool := do
+  let asserts := .eq (.app 0 [.int 1]) (.int 7) :: termRows.zipIdx.map fun ((_, _, t), i) => .eq (.var i) t
+  let mut ok := true
+  for k in termKinds do
+    unless (asserts.flatMap kindsIn).contains k do IO.println s!"smt-check: terms: no row uses {k}"; ok := false
+  let script : Script :=
+    { datatypes := rowDatatypes, vars := termRows.map (·.2.1), funs := [1], asserts, shows := List.range termRows.length }
+  match ← solver.run script with
+  | .sat vs =>
+    for ((name, _, t), i) in termRows.zipIdx do
+      unless vs.lookup i == some (t.denote rowModel) do
+        IO.println s!"smt-check: terms, {name}: the solver says {repr (vs.lookup i)}"; ok := false
+  | a => IO.println s!"smt-check: terms: {repr a}"; ok := false
+  return ok
 
 /-- `n` slots for every bag and table type, and none beyond its literals for a list: a fixture's lists are built
 only by literals. -/
@@ -4124,13 +4199,7 @@ def check (z3 : String) : IO Bool := do
   unless ← unrollCheck solver do ok := false
   unless ← genGoalCheck solver do ok := false
   unless ← respStepCheck solver do ok := false
-  -- A datatype value with a negative field and an empty constructor.
-  match ← solver.run dt with
-  | .sat vs =>
-    let want := [(0, Val.ctor 1 0 [.ctor 0 0 [.int (-3), .str (str! "x")]]), (1, Val.ctor 0 1 [])]
-    if vs.map (fun (n, v) => (n, v.print)) != want.map (fun (n, v) => (n, v.print)) then
-      IO.println "smt-check: datatype values differ"; ok := false
-  | a => IO.println s!"smt-check: datatypes: {repr a}"; ok := false
+  unless ← termCheck solver do ok := false
   match ← solver.run { asserts := [.bool false] } with
   | .unsat => pure ()
   | a => IO.println s!"smt-check: false is not unsat: {repr a}"; ok := false
