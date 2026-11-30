@@ -15,9 +15,7 @@ open Tazuna.Ir
 
 /-- The terms of an own command's internal step: whether the origin is listed and the `accepts` rules, `decide` and
 what follows it, and what the events loop leaves after `on_answer`'s events. -/
-structure OwnCommandOut (v : ServiceV) where
-  callerOk : Term
-  rules : List (String × Term)
+structure OwnCommandOut (v : ServiceV) extends AdmitOut where
   decided : DecideOut v
   answered : EventsOut v
 
@@ -29,9 +27,7 @@ def OwnCommandOut.done {v : ServiceV} (o : OwnCommandOut v) : EventsOut v :=
 
 /-- The terms of an own query's internal step: whether the origin is listed, the `accepts` rules, and what the
 events loop leaves after `on_answer`'s events. -/
-structure OwnQueryOut (v : ServiceV) where
-  callerOk : Term
-  rules : List (String × Term)
+structure OwnQueryOut (v : ServiceV) extends AdmitOut where
   answered : EventsOut v
 
 section
@@ -58,9 +54,8 @@ def encodeOwnCommand (v : ServiceV) (shs : List (PendingShape v.event)) (senv : 
   let (dl, nl, dt) ← collD L (.list v.event) [v.event]
   let (o2, c7) ← encodeEvents L T v shs senv apply now (slotsOf dl dt nl 1 evt) dc.after.records dc.after.tables
     dc.after.nextId dc.after.queued
-  pure (⟨a.callerOk, a.rules, dc, o2⟩,
-    .ite a.callerOk (andT c1 (.ite (allT (a.rules.map (·.2))) (andT cd
-      (.ite (.and dc.ok (.not (allT (dc.ensures.map (·.2))))) tt (andT c5 (andT c6 c7)))) tt)) tt)
+  pure (⟨a, dc, o2⟩,
+    a.gate c1 (andT cd (.ite (.and dc.ok (.not (allT (dc.ensures.map (·.2))))) tt (andT c5 (andT c6 c7)))))
 
 
 /-- An own query's internal step terms and condition, from the codes of the query and of its `on_answer` site over
@@ -79,8 +74,7 @@ def encodeOwnQuery (v : ServiceV) (shs : List (PendingShape v.event)) (senv : Se
   let evt ← Code.dataTermE _ evs
   let (dl, nl, dt) ← collD L (.list v.event) [v.event]
   let (o, c5) ← encodeEvents L T v shs senv apply now (slotsOf dl dt nl 1 evt) records xs n q
-  pure (⟨a.callerOk, a.rules, o⟩,
-    .ite a.callerOk (andT c1 (.ite (allT (a.rules.map (·.2))) (andT c2 (andT c3 (andT c4 c5))) tt)) tt)
+  pure (⟨a, o⟩, a.gate c1 (andT c2 (andT c3 (andT c4 c5))))
 
 end
 

@@ -11,9 +11,7 @@ open Tazuna.Ir
 
 /-- The terms of a command step's outcome: whether the origin is listed and the `accepts` rules, `decide` and what
 follows it, and the step's end. -/
-structure CommandOut (v : ServiceV) where
-  callerOk : Term
-  rules : List (String × Term)
+structure CommandOut (v : ServiceV) extends AdmitOut where
   decided : DecideOut v
   finish : FinishOut v
 
@@ -71,9 +69,7 @@ def encodeCommand (P : List AnySite) (live : Option (List SiteId)) (v : ServiceV
   let (dc, cd) ← encodeDecide L T v shs senv x ce.code ce.fin.apply cx S.now S.records S.machines S.nextId (.int 0)
   let ⟨fo, cf, cfx⟩ ← encodeFinish L T P live v shs senv ce.fin.apply ce.fin.invariants S.now (.add S.fresh (.int 1))
     S.pending dc.after
-  pure ⟨⟨a.callerOk, a.rules, dc, fo⟩,
-    .ite a.callerOk (andT c1 (.ite (allT (a.rules.map (·.2)))
-      (andT cd (.ite (.and dc.ok (allT (dc.ensures.map (·.2)))) cf tt)) tt)) tt, cfx⟩
+  pure ⟨⟨a, dc, fo⟩, a.gate c1 (andT cd (.ite (.and dc.ok (allT (dc.ensures.map (·.2)))) cf tt)), cfx⟩
 
 end
 

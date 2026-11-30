@@ -81,7 +81,7 @@ other kinds give no answer line. -/
 def answerHitT {shs : List (PendingShape v.event)} {n : Nat} : (inp : SymInput v shs n) → StepOut v inp.stepKind → Term
   | .command i _ _, .command o =>
     let x := v.commands.get i
-    let admitted := andT o.callerOk (allT (o.rules.map (·.2)))
+    let admitted := o.admitted
     match g with
     | .accepted c => if c == x.name then andT admitted (andT o.decided.ok (allT (o.decided.ensures.map (·.2)))) else ff
     | .rejected c V =>
@@ -93,7 +93,7 @@ def answerHitT {shs : List (PendingShape v.event)} {n : Nat} : (inp : SymInput v
   | .query i _ _, .query o =>
     let q := v.queries.get i
     match g with
-    | .answered c => if c == q.name then andT o.callerOk (allT (o.rules.map (·.2))) else ff
+    | .answered c => if c == q.name then o.admitted else ff
     | .invalidCaller c => if c == q.name then .not o.callerOk else ff
     | .invalid c r => if c == q.name then invalidT o.callerOk o.rules r else ff
     | _ => ff
@@ -288,7 +288,7 @@ theorem answerHitT_holds {g : GenTarget} {n : Nat} {hc : v.caller.isData = true}
       cases hro : r.outcome with
       | invalid w =>
         rw [hro] at hq hcm
-        simp only [QueryOut.Rel, QueryOut.invalid] at hq
+        simp only [QueryOut.Rel, AdmitOut.invalid] at hq
         split at hq
         · rename_i hcall
           split at hq
@@ -315,7 +315,7 @@ theorem answerHitT_holds {g : GenTarget} {n : Nat} {hc : v.caller.isData = true}
         subst hcm
         cases GenTarget.covers_iff.1 hcov
         simp only [beq_self_eq_true, ite_true, holds_andT]
-        simp only [QueryOut.invalid] at hnone
+        simp only [AdmitOut.invalid] at hnone
         split at hnone
         · rename_i hcall
           split at hnone

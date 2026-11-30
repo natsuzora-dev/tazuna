@@ -188,6 +188,14 @@ structure AdmitOut where
   callerOk : Term
   rules : List (String × Term)
 
+/-- Whether the request is admitted: its origin is listed and every `accepts` rule holds. -/
+abbrev AdmitOut.admitted (a : AdmitOut) : Term := andT a.callerOk (allT (a.rules.map (·.2)))
+
+/-- A step's condition behind its admission: the admission's own condition `c` where the origin is listed, and `rest`
+only where the rules hold too. -/
+abbrev AdmitOut.gate (a : AdmitOut) (c rest : Term) : Term :=
+  .ite a.callerOk (andT c (.ite (allT (a.rules.map (·.2))) rest tt)) tt
+
 /-- A request's admission terms and `accepts`' condition, from its code, the constants of the listed callers, and the
 terms of the caller and the input. -/
 def encodeAdmit {i c : Ty} (accepts : Code (Ty.fn [i] Ty.rules)) (callers : List Term) (caller input : Term) :
@@ -225,6 +233,14 @@ def termsBroken (M : Model) (rules : List (Term × Term)) : List String :=
 /-- The names of the rules that do not hold in the model. -/
 def brokenIn (M : Model) (rules : List (String × Term)) : List String :=
   rules.filterMap fun (n, b) => if (b.denote M).toBool then none else some n
+
+/-- What the admission terms say in the model: Invalid with the reasons, or none where the request is admitted. -/
+def AdmitOut.invalid (M : Model) (o : AdmitOut) : Option Inadmissible :=
+  if (o.callerOk.denote M).toBool then
+    match brokenIn M o.rules with
+    | [] => none
+    | n :: ns => some (.rules (n :: ns))
+  else some .callers
 
 /-- Leaving out the rules that always hold and reading the names' literals keeps the broken names. -/
 theorem litRules_broken (M : Model) : (raw : List (Term × Term)) → {rules : List (String × Term)} →

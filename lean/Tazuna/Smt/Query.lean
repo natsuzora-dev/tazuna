@@ -100,9 +100,7 @@ theorem queryEnv_exact {M : Model} {L : Layout} {r c : Ty} {q : QueryV r c} {qe 
 
 /-- The terms of a query step's outcome: whether the caller is one the query lists, each `accepts` rule's name and
 whether it holds, and the output. -/
-structure QueryOut where
-  callerOk : Term
-  rules : List (String × Term)
+structure QueryOut extends AdmitOut where
   output : Term
 
 section
@@ -118,17 +116,9 @@ def encodeQuery {r c : Ty} {v : ServiceV} (q : QueryV r c) (qe : QueryEnv q) (S 
   let cx ← encodeQueryCtx L S.records S.now origin input
   let (o, c2) ← qe.code.resolve (cx, ())
   let ot ← Code.dataTermE q.output o
-  pure (⟨a.callerOk, a.rules, ot⟩, .ite a.callerOk (andT c1 (.ite (allT (a.rules.map (·.2))) c2 tt)) tt)
+  pure (⟨a, ot⟩, a.gate c1 c2)
 
 end
-
-/-- What the outcome terms say in the model: Invalid with the reasons, or none for Answered. -/
-def QueryOut.invalid (M : Model) (o : QueryOut) : Option Inadmissible :=
-  if (o.callerOk.denote M).toBool then
-    match brokenIn M o.rules with
-    | [] => none
-    | n :: ns => some (.rules (n :: ns))
-  else some .callers
 
 /-- The outcome terms denote the outcome: the same reasons for Invalid, or an output the output term codes. -/
 def QueryOut.Rel (M : Model) (L : Layout) {output : Ty} (hout : output.isData = true) (o : QueryOut) : Outcome → Prop
@@ -209,7 +199,7 @@ theorem query_encode {v : ServiceV} (s : State v) (i : Fin v.queries.length) (ca
       have hbroken := hbr hc1
       cases hb : Step.broken ((v.queries.get i).accepts.fn (input, ())) with
       | cons n ns =>
-        simp only [QueryOut.Rel, QueryOut.invalid, hok, hin, Val.toBool, ite_true, hbroken, hb]
+        simp only [QueryOut.Rel, AdmitOut.invalid, hok, hin, Val.toBool, ite_true, hbroken, hb]
       | nil =>
         rw [hb] at hbroken
         have hc2' : Holds M c2 := by
@@ -218,7 +208,7 @@ theorem query_encode {v : ServiceV} (s : State v) (i : Fin v.queries.length) (ca
           simpa using this
         have hres := hq.resolve _ (cx, ()) (rels1 ((v.queries.get i).data).ctx ((v.queries.get i).data).ctxArgs hcx) out c2 h8 hc2'
         erw [Ty.up_fn _ _ _ ((v.queries.get i).data).ctxArgs ((v.queries.get i).data).output] at hres
-        simp only [QueryOut.Rel, QueryOut.invalid, hok, hin, Val.toBool, ite_true, hbroken]
+        simp only [QueryOut.Rel, AdmitOut.invalid, hok, hin, Val.toBool, ite_true, hbroken]
         exact ⟨trivial, trivial, (rel_term (need_ok.1 h9) _).1 hres⟩
   · have hin' : (v.queries.get i).callers.any ((Ty.semWith Dsl.base (Ty.origin v.caller)).2 (Step.outside caller)) = false := by simpa using hin
     have hite : Holds M (.ite adm.callerOk (andT c1 (.ite (allT (adm.rules.map (·.2))) c2 tt)) tt) := by
@@ -227,7 +217,7 @@ theorem query_encode {v : ServiceV} (s : State v) (i : Fin v.queries.length) (ca
     simp only [step]
     refine ⟨by split <;> rfl, ?_⟩
     simp only [Step.execQuery, Step.admit, hin', Bool.false_eq_true, ite_false]
-    simp only [QueryOut.Rel, QueryOut.invalid, hok, hin', Val.toBool]
+    simp only [QueryOut.Rel, AdmitOut.invalid, hok, hin', Val.toBool]
     rfl
 
 end

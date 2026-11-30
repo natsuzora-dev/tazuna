@@ -32,11 +32,11 @@ def FinishOut.shownT {v : ServiceV} (shs : List (PendingShape v.event)) (fo : Fi
 output, the end of an answer, an event or a clock line. -/
 def StepOut.shownT {v : ServiceV} {n : Nat} : (inp : SymInput v (shapes v) n) → StepOut v inp.stepKind → List (Term × Term)
   | .command i _ _, .command o =>
-    let admitted := andT o.callerOk (allT (o.rules.map (·.2)))
+    let admitted := o.admitted
     guardIds (andT admitted (.not o.decided.ok)) (idsT L (v.commands.get i).rejection o.decided.rejection) ++
       guardIds (andT admitted (andT o.decided.ok (allT (o.decided.ensures.map (·.2))))) (o.finish.shownT L (shapes v))
   | .query i _ _, .query o =>
-    guardIds (andT o.callerOk (allT (o.rules.map (·.2)))) (idsT L (v.queries.get i).output o.output)
+    guardIds (o.admitted) (idsT L (v.queries.get i).output o.output)
   | .answer .., .answer o => guardIds (allT (o.rules.map (·.2))) (o.finish.shownT L (shapes v))
   | .unmatched .., .unmatched _ => []
   | .event .., .event o => o.shownT L (shapes v)
@@ -245,19 +245,19 @@ theorem shown_exact {v : ServiceV} {n : Nat} {hc : v.caller.isData = true}
       split at hrel
       · rename_i n ns hb
         subst hrel
-        have hadm : ¬ Holds M (andT co.callerOk (allT (co.rules.map (·.2)))) := fun h => by
+        have hadm : ¬ Holds M (co.admitted) := fun h => by
           rw [holds_andT, holds_allT_rules, hb] at h; cases h.2
         exact ((neg _ (fun h => hadm ((holds_andT _ _).1 h).1) _).append
           (neg _ (fun h => hadm ((holds_andT _ _).1 h).1) _)).congr (by simp [Result.shownIds])
       · rename_i hb
-        have hadm : Holds M (andT co.callerOk (allT (co.rules.map (·.2)))) :=
+        have hadm : Holds M (co.admitted) :=
           (holds_andT _ _).2 ⟨hco, (holds_allT_rules _).2 hb⟩
         split at hrel
         · rename_i hok
           split at hrel
           · subst hrel; exact absurd rfl (hnf _)
           · rename_i he
-            have hg : Holds M (andT (andT co.callerOk (allT (co.rules.map (·.2))))
+            have hg : Holds M (andT (co.admitted)
                 (andT co.decided.ok (allT (co.decided.ensures.map (·.2))))) :=
               (holds_andT _ _).2 ⟨hadm, (holds_andT _ _).2 ⟨hok, (holds_allT_rules _).2 he⟩⟩
             exact ((neg _ (fun h => ((holds_not _).1 ((holds_andT _ _).1 h).2) hok) _).append
@@ -266,14 +266,14 @@ theorem shown_exact {v : ServiceV} {n : Nat} {hc : v.caller.isData = true}
           obtain ⟨-, j, hout, hj⟩ := hrel
           have hq := step_rejected_quiet T (hr ▸ hout)
           rw [hr] at hq
-          have hg : Holds M (andT (andT co.callerOk (allT (co.rules.map (·.2)))) (.not co.decided.ok)) :=
+          have hg : Holds M (andT (co.admitted) (.not co.decided.ok)) :=
             (holds_andT _ _).2 ⟨hadm, (holds_not _).2 (by simpa [Holds] using hok)⟩
           refine (((ids_exact _ _ hj).guard hg).append
             (neg _ (fun h => hok ((holds_andT _ _).1 ((holds_andT _ _).1 h).2).1) _)).congr fun i => ?_
           simp only [Result.shownIds, hout, hq.1, hq.2, List.flatMap_nil, List.append_nil]
           exact (idsOf_up T _ _ j i).symm
     · subst hrel
-      have hadm : ¬ Holds M (andT co.callerOk (allT (co.rules.map (·.2)))) := fun h => by
+      have hadm : ¬ Holds M (co.admitted) := fun h => by
         rename_i hco; exact hco ((holds_andT _ _).1 h).1
       exact ((neg _ (fun h => hadm ((holds_andT _ _).1 h).1) _).append
         (neg _ (fun h => hadm ((holds_andT _ _).1 h).1) _)).congr (by simp [Result.shownIds])
@@ -290,9 +290,9 @@ theorem shown_exact {v : ServiceV} {n : Nat} {hc : v.caller.isData = true}
     generalize hout : (step T v s _).outcome = out at hrel
     cases out with
     | invalid ns =>
-      have hg : ¬ Holds M (andT qo.callerOk (allT (qo.rules.map (·.2)))) := fun h => by
+      have hg : ¬ Holds M (qo.admitted) := fun h => by
         rw [holds_andT, holds_allT_rules] at h
-        simp only [QueryOut.Rel, QueryOut.invalid, show (qo.callerOk.denote M).toBool = true from h.1, h.2,
+        simp only [QueryOut.Rel, AdmitOut.invalid, show (qo.callerOk.denote M).toBool = true from h.1, h.2,
           ite_true] at hrel
         cases hrel
       exact (neg _ hg _).congr fun i => by simp only [Result.shownIds]; rw [hout, hq.1, hq.2]; simp
@@ -300,8 +300,8 @@ theorem shown_exact {v : ServiceV} {n : Nat} {hc : v.caller.isData = true}
       obtain ⟨t, y⟩ := w
       obtain ⟨hinv, ht, hy⟩ := hrel
       subst ht
-      have hg : Holds M (andT qo.callerOk (allT (qo.rules.map (·.2)))) := by
-        simp only [QueryOut.invalid] at hinv
+      have hg : Holds M (qo.admitted) := by
+        simp only [AdmitOut.invalid] at hinv
         split at hinv
         · rename_i hco
           split at hinv
