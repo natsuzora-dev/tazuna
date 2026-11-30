@@ -18,8 +18,8 @@ inductive Srt where
 deriving DecidableEq, Repr, Inhabited
 
 /-- A datatype: its constructors, each with the sorts of its fields. A datatype refers only to datatypes declared
-before it, so none is recursive. Names are generated: datatype `i` is `D<i>`, its constructor `k` is `D<i>_<k>`, and
-that constructor's field `j` is selected by `D<i>_<k>_<j>`. -/
+before it, so none is recursive. Names are generated: a datatype is `D<l>` by its number `l` in the script
+(`DtNames`), its constructor `k` is `D<l>_<k>`, and that constructor's field `j` is selected by `D<l>_<k>_<j>`. -/
 structure Datatype where
   ctors : List (List Srt)
 deriving DecidableEq, Repr, Inhabited

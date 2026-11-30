@@ -16,9 +16,11 @@ structure Keyed where
   key : String
   /-- Printed only when the answer is not kept. -/
   text : Unit → String
+  /-- The datatypes' numbers in the text, to read the answer back (`Answer.named`). -/
+  names : DtNames
 
 /-- The script written by `p`, keyed. -/
-def ScriptPrefix.keyed (p : ScriptPrefix) : Keyed := ⟨p.digest, fun _ => p.parts.text⟩
+def ScriptPrefix.keyed (p : ScriptPrefix) : Keyed := ⟨p.digest, fun _ => p.parts.text, p.names⟩
 
 /-- The script keyed; none as `Script.written`. -/
 def Script.keyed (s : Script) (header : List String) : Option Keyed := (s.written header).map (·.keyed)
@@ -151,8 +153,8 @@ theorem Script.start_asserts (s : Script) (a : List Term) (header : List String)
 theorem start_extend_append {s : Script} {header : List String} {as bs : List Term} {p1 p2 : ScriptPrefix}
     (h1 : (s.start header).extend as = some p1) (h2 : p1.extend bs = some p2) :
     Script.text { s with asserts := as ++ bs } header = some p2.parts.text := by
-  obtain ⟨p', hp', hparts, -⟩ := ScriptPrefix.extend_append Defs.wf_empty h1 h2
-  simp only [Script.text, Script.written, Script.start_asserts, ShareCommon.shareCommon', hp', Option.map_some, hparts]
+  simp only [Script.text, Script.written, Script.start_asserts, ShareCommon.shareCommon',
+    ScriptPrefix.extend_append h1 h2, Option.map_some]
 
 /-- The whole script's `Script.sent`, by what its prefix's assertions and its goals code to. -/
 theorem sent_append (s : Script) (ids : Option Nat) (goals : List Term) :
@@ -302,7 +304,7 @@ theorem abs_text {s : Script} {ids : Option Nat} {header lits : List String} {go
   obtain ⟨B, hq, habs, hsent⟩ := sent_base hs
   rw [habs] at ha
   obtain ⟨ps1, h1, h2, hp1, h3, hpre, hcache, hlits, horder⟩ := Script.absPrefix_some ha
-  obtain ⟨_, _, hqe⟩ := ScriptPrefix.extend_some hq
+  have hqe := ScriptPrefix.extend_script hq
   have hd : q.script.datatypes = B.datatypes := by rw [hqe]; rfl
   have hv : q.script.vars = B.vars := by rw [hqe]; rfl
   rw [hsent]
