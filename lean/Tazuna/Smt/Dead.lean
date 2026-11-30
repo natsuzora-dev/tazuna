@@ -211,13 +211,19 @@ theorem boundUnsat_of_ask {senv : ServiceEnv L v (shapes v)} {inp : SymInput v (
   · exact hb
   · cases hn
 
+/-- The classes a step shows read its outcome, events and out lines, which moving the answered request first keeps. -/
+theorem hits_front {g : GenTarget} {s : State v} {x : Input v} :
+    Hits T v g x (step T v (s.front x) x) ↔ Hits T v g x (step T v s x) := by
+  obtain ⟨ho, hev, hout, -⟩ := Step.step_front (T := T) s x
+  simp only [Hits, classes, ho, hev, hout]
+
 /-- The step of a run within the slots, where every input kind's dead-target answers read unsat with each bound
 question unsat or `F`, which makes the step fit the slots. -/
 theorem unshown_at (chk : Checked P E T v) (he : v.Equivariant) (senv : ServiceEnv L v (shapes v)) 
     {g : GenTarget} (hg : g.byQuery v = false) (hinit : Step.invariants (Step.State.init v) = [])
     (is : List (Input v)) (hvalid : Step.ValidRun T (Step.State.init v) is) (x : Input v)
     {F : Prop} (hF : F → StepFits L T P v (run T v (Step.State.init v) is).1 x)
-    (hl : ∀ inp ∈ stepInputs v (shapes v) senv.nT (stateWidth v), ShowsLine L T g P senv F inp)
+    (hl : ∀ inp ∈ proveInputs v (shapes v) senv.nT (stateWidth v), ShowsLine L T g P senv F inp)
     (hs : Within L (shapes v) (run T v (Step.State.init v) is).1) (hx : (inputVals L chk.callerData x).isSome)
     (hno : ∀ f, (step T v (run T v (Step.State.init v) is).1 x).outcome ≠ .fault f) :
     ¬ Hits T v g x (step T v (run T v (Step.State.init v) is).1 x) := by
@@ -225,16 +231,20 @@ theorem unshown_at (chk : Checked P E T v) (he : v.Equivariant) (senv : ServiceE
   have hord : ∀ m ∈ v.machines, m.key.ordered T = true := fun m hm => (chk.keys m hm).2
   have hsupp := Step.run_supp T he chk.reach _ Step.init_inv (Step.init_supp he) is hvalid
   have hkeys := run_keys T _ (Step.init_keys T hord chk.idle) is
-  rcases covered chk senv hkeys hs x hivs with
+  rcases covered_front chk senv hkeys hs x hivs with
     ⟨inp, hmem, hc, M, hM, hsel, hS, hxd, hcase⟩ | ⟨-, -, -, hq | hf⟩
   · obtain ⟨a, ha, hshow, hor⟩ := hl inp hmem
+    obtain ⟨hr, hm, -⟩ := Step.front_fields (run T v (Step.State.init v) is).1 x
+    obtain ⟨ho, -⟩ := Step.step_front (T := T) (run T v (Step.State.init v) is).1 x
+    rw [← hits_front]
     have hun : ∀ q : TypedScript, q.tys = stateTys v (shapes v) ++ inp.tys → L.datatypes? = some q.datatypes →
         q.tys.mapM L.srt? = some q.vars → Unsat L q → ∃ c ∈ q.script.asserts, ¬ Holds M c := fun q ht hd hv hu =>
       hu.noModel_at ht hd hv M (fun n h => varSorted_of_sorted (hM n h)) hsel
-    refine step_unshown chk senv ha (fun q hq => hun q ?_ ?_ ?_ (hshow q hq)) hS (run_inv T chk.reach _ Step.init_inv is)
-      hsupp hkeys (Tazuna.Ir.run_invariants T _ is hinit) hxd hcase
+    refine step_unshown chk senv ha (fun q hq => hun q ?_ ?_ ?_ (hshow q hq)) hS
+      (Step.front_inv (run_inv T chk.reach _ Step.init_inv is) x) (Step.front_supp hsupp x)
+      (Step.KeysOk.congr T hkeys hm hr) (by rw [Step.front_invariants]; exact Tazuna.Ir.run_invariants T _ is hinit) hxd hcase
       (hor.imp (fun hu => hun _ (stepAsk_tys L T P v senv ha _) (stepAsk_dts L T P v senv ha _)
-        (stepAsk_vars L T P v senv ha _) hu) hF) hno
+        (stepAsk_vars L T P v senv ha _) hu) (fun h => stepFits_front.2 (hF h))) (fun f => ho ▸ hno f)
     all_goals
       simp only [showsAsk] at hq
       split at hq
@@ -258,7 +268,7 @@ run reached and the input fit the slots. -/
 theorem unshown_within (chk : Checked P E T v) (he : v.Equivariant) (senv : ServiceEnv L v (shapes v)) 
     {g : GenTarget} (hg : g.byQuery v = false) (hinit : Step.invariants (Step.State.init v) = [])
     (is : List (Input v)) (hvalid : Step.ValidRun T (Step.State.init v) is) (x : Input v)
-    (hl : ∀ inp ∈ stepInputs v (shapes v) senv.nT (stateWidth v),
+    (hl : ∀ inp ∈ proveInputs v (shapes v) senv.nT (stateWidth v),
       ShowsLine L T g P senv (StepFits L T P v (run T v (Step.State.init v) is).1 x) inp)
     (hs : Within L (shapes v) (run T v (Step.State.init v) is).1) (hx : (inputVals L chk.callerData x).isSome)
     (hno : ∀ f, (step T v (run T v (Step.State.init v) is).1 x).outcome ≠ .fault f) :
@@ -272,11 +282,11 @@ target aims at. -/
 theorem unshown_sound (chk : Checked P E T v) (he : v.Equivariant) (senv : ServiceEnv L v (shapes v)) 
     {g : GenTarget} (hg : g.byQuery v = false) (hinit : Step.invariants (Step.State.init v) = [])
     (h0 : initFits L v = true) (hin : inputsFit L v = true)
-    (hl : ∀ inp ∈ stepInputs v (shapes v) senv.nT (stateWidth v), ShowsLine L T g P senv False inp)
+    (hl : ∀ inp ∈ proveInputs v (shapes v) senv.nT (stateWidth v), ShowsLine L T g P senv False inp)
     (is : List (Input v)) (hvalid : Step.ValidRun T (Step.State.init v) is) (x : Input v)
     (hno : ∀ f, (step T v (run T v (Step.State.init v) is).1 x).outcome ≠ .fault f) :
     ¬ Hits T v g x (step T v (run T v (Step.State.init v) is).1 x) := by
-  have hb : ∀ inp ∈ stepInputs v (shapes v) senv.nT (stateWidth v), BoundUnsat L T P v senv inp := fun inp hm => by
+  have hb : ∀ inp ∈ proveInputs v (shapes v) senv.nT (stateWidth v), BoundUnsat L T P v senv inp := fun inp hm => by
     obtain ⟨a, ha, -, hor⟩ := hl inp hm
     exact boundUnsat_of_ask ha (hor.resolve_right id)
   have hW := run_within chk he senv hin hb hinit h0 is hvalid

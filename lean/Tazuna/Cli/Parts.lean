@@ -86,7 +86,7 @@ def partsOf (c : CheckedSpec) (sv : CheckedService c) : IO Unit := do
   let v := sv.v
   let L := sv.L
   let senv := sv.senv
-  for inp in stepInputs v (shapes v) senv.nT (stateWidth v) do
+  for inp in proveInputs v (shapes v) senv.nT (stateWidth v) do
     match stepAsk L c.T c.P v senv inp with
     | .error _ => row [("service", Json.str v.name), ("kind", Json.str inp.text), ("refused", Json.bool true)]
     | .ok a =>

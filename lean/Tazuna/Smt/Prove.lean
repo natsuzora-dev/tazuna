@@ -76,6 +76,21 @@ def stepInputs (v : ServiceV) (shs : List (PendingShape v.event)) (n b : Nat) : 
     (List.finRange shs.length).flatMap (fun k => (List.finRange n).map fun j => .answer k j (.var b) (.var (b + 1))) ++
     (List.finRange v.subscribes.length).map (fun i => .event i (.var b)) ++ clockInputs v b
 
+/-- Whether an input is no answer at a slot after the first. -/
+def SymInput.atFirst : SymInput v shs n → Bool
+  | .answer _ j _ _ => j.1 == 0
+  | _ => true
+
+/-- The inputs `prove` asks about: `stepInputs` with an answer at each pending shape only at the first slot. No step
+reads where its request waits, so moving the request an answer names to the first slot (`State.front`) keeps the
+step (`covered_front`). -/
+def proveInputs (v : ServiceV) (shs : List (PendingShape v.event)) (n b : Nat) : List (SymInput v shs n) :=
+  (stepInputs v shs n b).filter SymInput.atFirst
+
+theorem proveInputs_sub {v : ServiceV} {shs : List (PendingShape v.event)} {n b : Nat} {inp : SymInput v shs n}
+    (h : inp ∈ proveInputs v shs n b) : inp ∈ stepInputs v shs n b :=
+  (List.mem_filter.1 h).1
+
 end
 
 /-- Where a step gets to the check of its end, so a rule broken there is the step's fault: a command admitted,

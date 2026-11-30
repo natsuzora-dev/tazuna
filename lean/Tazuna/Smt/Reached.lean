@@ -73,16 +73,6 @@ theorem embedAlts_of_relAlts (d : Nat) : (k : Nat) → (vs : List (List Ty)) →
     exact embedAlts_of_relAlts d (k + 1) vs he.2 y z hr
 end
 
-/-- Whether a table embeds reads its entries as a multiset. -/
-theorem embed_table_perm {k w : Ty} {x y : (Ty.table k w).den} (hp : x.1.Perm y.1)
-    (h : (embedV L (.table k w) x).isSome) : (embedV L (.table k w) y).isSome := by
-  revert h
-  simp only [embedV]
-  split
-  · rw [bind_fill_isSome, bind_fill_isSome]
-    exact fun ⟨a, b⟩ => ⟨fun e he => a e (hp.mem_iff.2 he), hp.length_eq ▸ b⟩
-  · simp
-
 theorem instEntries_instOf {r e : Ty} (m : MachineV r e) (l : List (m.key.den0 × m.state.den0)) :
     instEntries m (l.map fun (k, x) => instOf m k x) = l := by
   simp only [instEntries, List.map_map]
@@ -358,20 +348,26 @@ def BoundUnsat (L : Layout) (T : List TypeDecl) (P : List AnySite) (v : ServiceV
 the slots, on any input, leaves a state within them. -/
 theorem within_step {E : List AnyEffectSite} (chk : Checked P E T v) (senv : ServiceEnv L v (shapes v))
     (hin : inputsFit L v = true)
-    (hb : ∀ inp ∈ stepInputs v (shapes v) senv.nT (stateWidth v), BoundUnsat L T P v senv inp)
+    (hb : ∀ inp ∈ proveInputs v (shapes v) senv.nT (stateWidth v), BoundUnsat L T P v senv inp)
     {s : State v} (hinv : Step.Inv P s) (hsupp : Step.StateSupp s) (hheld : Step.invariants s = [])
     (hkeys : Step.KeysOk T s) (hW : Within L (shapes v) s) (x : Input v) : Within L (shapes v) (step T v s x).state := by
   have hord : ∀ m ∈ v.machines, m.key.ordered T = true := fun m hm => (chk.keys m hm).2
   rcases inputs_fit chk hin hW x with hx | hu
   · obtain ⟨ivs, hivs⟩ := Option.isSome_iff_exists.1 hx
-    rcases covered chk senv hkeys hW x hivs with ⟨inp, hmem, _, M, hM, hsel, hS, hxd, hcase⟩ | h
+    rcases covered_front chk senv hkeys hW x hivs with ⟨inp, hmem, _, M, hM, hsel, hS, hxd, hcase⟩ | h
     · obtain ⟨gs, qs, hqs, hun⟩ := hb inp hmem
-      obtain ⟨t, ht, hcodes, hsites, hcond⟩ := bound_cond chk senv inp hqs hS hinv hsupp hkeys hheld hxd hcase
+      obtain ⟨hr, hm, -⟩ := Step.front_fields s x
+      have hinv' := Step.front_inv hinv x
+      obtain ⟨t, ht, hcodes, hsites, hcond⟩ := bound_cond chk senv inp hqs hS hinv' (Step.front_supp hsupp x)
+        (Step.KeysOk.congr T hkeys hm hr) (by rw [Step.front_invariants]; exact hheld) hxd hcase
         fun q hq' hn => (hun q hq' hn).noModel_at (questions_tys L T P v senv hqs q hq') (questions_dts L T P v senv hqs q hq')
           (questions_vars L T P v senv hqs q hq') M
           (fun n h => varSorted_of_sorted (hM n h)) hsel
-      have E := (step_encode chk senv (decode_state hS) hinv hxd ht).2 hcodes hsites (hcase t ht)
-      exact within_stepRel chk.embeddable (E.2.1 hcond) hW
+      have E := (step_encode chk senv (decode_state hS) hinv' hxd ht).2 hcodes hsites (hcase t ht)
+      have hW' := within_stepRel chk.embeddable (E.2.1 hcond) (within_front hW x)
+      rcases (Step.step_front (T := T) s x).2.2.2 with he | ⟨-, he⟩
+      · rw [← he]; exact hW'
+      · rw [he]; exact hW
     · rw [h.2.2.1]; exact hW
   · rw [hu]; exact hW
 
@@ -379,7 +375,7 @@ theorem within_step {E : List AnyEffectSite} (chk : Checked P E T v) (senv : Ser
 fits, and every input kind's bound question has no model. -/
 theorem run_within {E : List AnyEffectSite} (chk : Checked P E T v) (he : v.Equivariant) (senv : ServiceEnv L v (shapes v))
     (hin : inputsFit L v = true)
-    (hb : ∀ inp ∈ stepInputs v (shapes v) senv.nT (stateWidth v), BoundUnsat L T P v senv inp)
+    (hb : ∀ inp ∈ proveInputs v (shapes v) senv.nT (stateWidth v), BoundUnsat L T P v senv inp)
     (hinit : Step.invariants (Step.State.init v) = []) (h0 : initFits L v = true) (is : List (Input v))
     (hvalid : Step.ValidRun T (Step.State.init v) is) :
     Within L (shapes v) (run T v (Step.State.init v) is).1 := by
@@ -402,25 +398,16 @@ questions cover every step. -/
 theorem proved_sound {E : List AnyEffectSite} (chk : Checked P E T v) (he : v.Equivariant) (senv : ServiceEnv L v (shapes v))
     (g : FaultTarget) (f : Fault) (hf : g.covers f = true) (hinit : Step.invariants (Step.State.init v) = [])
     (h0 : initFits L v = true) (hin : inputsFit L v = true)
-    (hq : ∀ inp ∈ stepInputs v (shapes v) senv.nT (stateWidth v), FaultLine L T P v senv g False inp)
+    (hq : ∀ inp ∈ proveInputs v (shapes v) senv.nT (stateWidth v), FaultLine L T P v senv g False inp)
     (is : List (Input v)) (hvalid : Step.ValidRun T (Step.State.init v) is) (x : Input v) :
     (step T v (run T v (Step.State.init v) is).1 x).outcome ≠ .fault f := by
-  have hord : ∀ m ∈ v.machines, m.key.ordered T = true := fun m hm => (chk.keys m hm).2
-  have hb : ∀ inp ∈ stepInputs v (shapes v) senv.nT (stateWidth v), BoundUnsat L T P v senv inp := fun inp hm => by
+  have hb : ∀ inp ∈ proveInputs v (shapes v) senv.nT (stateWidth v), BoundUnsat L T P v senv inp := fun inp hm => by
     obtain ⟨gs, qs, hqs, -, hor⟩ := hq inp hm
     exact ⟨gs, qs, hqs, hor.resolve_right id⟩
   have hW := run_within chk he senv hin hb hinit h0 is hvalid
-  have hsupp := Step.run_supp T he chk.reach _ Step.init_inv (Step.init_supp he) is hvalid
   rcases inputs_fit chk hin hW x with hx | hu
-  · obtain ⟨ivs, hivs⟩ := Option.isSome_iff_exists.1 hx
-    have hkeys := run_keys T _ (Step.init_keys T hord chk.idle) is
-    rcases covered chk senv hkeys hW x hivs with ⟨inp, hmem, hcov⟩ | h
-    · obtain ⟨gs, qs, hqs, htg, hor⟩ := hq inp hmem
-      refine verdict_covered chk senv g f hf hinit inp hqs (fun q hq' h => ?_) is hsupp hkeys x hcov
-      rcases h with h | h
-      · exact .inl (hor.resolve_right id q hq' h)
-      · exact htg q hq' h
-    · exact h.1 f
+  · exact fault_sound chk he senv g f hf hinit is hvalid x (fun inp hm => (hq inp hm).imp fun _ =>
+      Exists.imp fun _ h => ⟨h.1, h.2.1, .inl (h.2.2.resolve_right id)⟩) hW hx
   · rw [hu]; exact fun h => nomatch h
 
 end

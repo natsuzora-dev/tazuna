@@ -916,32 +916,6 @@ def Covered (L : Layout) (T : List TypeDecl) (P : List AnySite) (v : ServiceV) (
     (SymState.vars 0).decode M L T (shapes v) = some s ∧ inp.decode M L hc = some x ∧
     ∀ t, encodeStep L T P v senv (SymState.vars 0) inp = .ok t → Holds M t.out.case
 
-/-- T4 at the states and inputs the questions cover: where the solver answers unsat to an input kind's bound
-question and to its questions about the targets the fault `f` falls under, or such a question needs no solver as its
-goal is false by its terms (`questions_decided`), no step of a run from an initial state
-whose invariants hold, at a state whose names are below its counter, faults with `f` at a state and input those
-questions cover. The questions assume every invariant, proved or not, of the state before each step, which is sound
-because every state such a run reaches has them (`run_invariants`: a step that breaks one leaves the state it began
-with). -/
-theorem verdict_covered {P : List AnySite} {E : List AnyEffectSite} (chk : Checked P E T v) (senv : ServiceEnv L v (shapes v))
-    (g0 : FaultTarget) (f : Fault) (hf : g0.covers f = true) (hinit : Step.invariants (Step.State.init v) = [])
-    (inp : SymInput v (shapes v) senv.nT) {gs : List FaultTarget} {qs : List (Question v (shapes v) senv.nT)}
-    (hq : questions L T P v senv inp = .ok (gs, qs))
-    (hun : ∀ q ∈ qs, (q.target = none ∨ ∃ g, q.target = some g ∧ g.meets g0 = true) →
-      Unsat L q.ask ∨ q.decided = true)
-    (is : List (Input v)) (hsupp : Step.StateSupp (run T v (Step.State.init v) is).1)
-    (hkeys : Step.KeysOk T (run T v (Step.State.init v) is).1) (x : Input v)
-    (hcov : Covered L T P v senv inp (run T v (Step.State.init v) is).1 x) :
-    (step T v (run T v (Step.State.init v) is).1 x).outcome ≠ .fault f := by
-  obtain ⟨hc, M, hM, hsel, hS, hx, hcase⟩ := hcov
-  have hno : ∀ q ∈ qs, Unsat L q.ask ∨ q.decided = true → ∃ a ∈ q.script.asserts, ¬ Holds M a := fun q hq' hu =>
-    hu.elim (fun hu => hu.noModel_at (questions_tys L T P v senv hq q hq') (questions_dts L T P v senv hq q hq')
-      (questions_vars L T P v senv hq q hq') M (fun n h => varSorted_of_sorted (hM n h)) hsel)
-      (fun hd => questions_decided L T P v senv hq q hq' hd M)
-  exact question_fault chk senv inp hq hS (run_inv T chk.reach _ Step.init_inv is) hsupp hkeys
-    (Tazuna.Ir.run_invariants T _ is hinit) hx hcase (.inl fun q hq' h => hno q hq' (hun q hq' (.inl h))) g0 f hf
-    fun q hq' h => hno q hq' (hun q hq' (.inr h))
-
 end
 
 end Tazuna.Smt

@@ -72,7 +72,7 @@ def brokenAt {v : ServiceV} (s : State v) : FaultTarget → List String
     else []
   | _ => []
 
-/-- What a line's question is about: the initial state, an input kind by its index in `stepInputs` and its text, or
+/-- What a line's question is about: the initial state, an input kind by its index in `proveInputs` and its text, or
 a commute target by its text. -/
 inductive LineStep where
   | init
@@ -133,7 +133,7 @@ structure ServiceItems where
   scope : List Json
   /-- The bounds the service's inputs can go past (`inputBounds`). -/
   inputScope : List Json
-  /-- How many input kinds `stepInputs` gives, whose bound questions keep every state a run reaches within the slots. -/
+  /-- How many input kinds `proveInputs` gives, whose bound questions keep every state a run reaches within the slots. -/
   kinds : Nat
   /-- The input kinds whose questions' encoding was refused, by index. -/
   refused : List Nat
@@ -408,9 +408,9 @@ def serviceItems (sv : CheckedService c) (only : String → Bool) : Except Strin
   let initHolds := (Step.invariants (Step.State.init v)).isEmpty
   let mut shows : Option (List (GenTarget × List (String × Thunk (Option TypedScript)))) :=
     if initHolds then some (goals.map (·, [])) else none
-  for (⟨inp, hinp⟩, k) in (stepInputs v (shapes v) senv.nT b).attach.zipIdx do
+  for (⟨inp, hinp⟩, k) in (proveInputs v (shapes v) senv.nT b).attach.zipIdx do
     let step := LineStep.kind k inp.text
-    let asked := Sound.get (stepAsk L c.T c.P v senv inp) (stepAsk_ofService sv.mem c.T senv inp hinp)
+    let asked := Sound.get (stepAsk L c.T c.P v senv inp) (stepAsk_ofService sv.mem c.T senv inp (proveInputs_sub hinp))
     shows := match shows, asked with
       | some acc, .ok ⟨a, _⟩ =>
         some (acc.map fun (g, qs) => (g, qs ++ [(inp.place, Thunk.mk fun _ => showsAsk L c.T g c.P inp a)]))
@@ -428,7 +428,7 @@ def serviceItems (sv : CheckedService c) (only : String → Bool) : Except Strin
                 respReport c v L senv sv.callerData resp step inp⟩]
           | .error r => items := items ++ (← refusedItems c v step (some g) r)
         else items := items ++ [.skipped v.name step g]
-    match Sound.get (questions L c.T c.P v senv inp) (questions_ofService sv.mem c.T senv inp hinp) with
+    match Sound.get (questions L c.T c.P v senv inp) (questions_ofService sv.mem c.T senv inp (proveInputs_sub hinp)) with
     | .error r =>
       refused := refused ++ [k]
       items := items ++ (← refusedItems c v step none r)
@@ -495,7 +495,7 @@ def serviceItems (sv : CheckedService c) (only : String → Bool) : Except Strin
     shows := dead
     scope := scopeBounds c.T L v sv.b c.program.defs.lits
     inputScope := inputBounds c.T L v sv.b c.program.defs.lits
-    kinds := (stepInputs v (shapes v) senv.nT b).length
+    kinds := (proveInputs v (shapes v) senv.nT b).length
     refused
     fits
     initHolds

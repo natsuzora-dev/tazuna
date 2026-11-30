@@ -82,16 +82,24 @@ within the slots and its input kind's step line reads proved, or within the boun
 own effect its events or timers queue to a value. -/
 theorem begins_coded {P : List AnySite} {E : List AnyEffectSite} {T : List TypeDecl} (chk : Checked P E T v)
     (senv : ServiceEnv L v (shapes v)) {s : State v} {x : Input v}
-    (hq : ∀ inp ∈ stepInputs v (shapes v) senv.nT (stateWidth v),
+    (hq : ∀ inp ∈ proveInputs v (shapes v) senv.nT (stateWidth v),
       StepLine L T P v senv (StepFits L T P v s x) inp)
     (hinv : Step.Inv P s) (hsupp : Step.StateSupp s) (hheld : Step.invariants s = []) (hkeys : Step.KeysOk T s)
     (hW : Within L (shapes v) s) (hx : (inputVals L chk.callerData x).isSome) {a : Step.Acc v}
     (hb : Step.Begins T s x a) : QueueCoded L a := by
   obtain ⟨ivs, hivs⟩ := Option.isSome_iff_exists.1 hx
   have hord : ∀ m ∈ v.machines, m.key.ordered T = true := fun m hm => (chk.keys m hm).2
-  rcases covered chk senv hkeys hW x hivs with ⟨inp, hmem, _, M, hM, hsel, hS, hxd, hcase⟩ | h
+  rcases covered_front chk senv hkeys hW x hivs with ⟨inp, hmem, _, M, hM, hsel, hS, hxd, hcase⟩ | h
   · obtain ⟨gs, qs, hqs, hor⟩ := hq inp hmem
-    rcases hor with hun | hfit
+    obtain ⟨hr, hm, -⟩ := Step.front_fields s x
+    replace hb := Step.begins_front.2 hb
+    replace hfit' := hor.imp_right (stepFits_front (L := L) (P := P)).2
+    clear hor
+    replace hinv := Step.front_inv hinv x
+    replace hsupp := Step.front_supp hsupp x
+    replace hkeys := Step.KeysOk.congr T hkeys hm hr
+    replace hheld : Step.invariants (s.front x) = [] := by rw [Step.front_invariants]; exact hheld
+    rcases hfit' with hun | hfit
     · obtain ⟨t, ht, hcodes, hsites, hcond⟩ := bound_cond chk senv inp hqs hS hinv hsupp hkeys hheld hxd hcase
         fun q hq' hn => (hun q hq' hn).noModel_at (questions_tys L T P v senv hqs q hq') (questions_dts L T P v senv hqs q hq')
           (questions_vars L T P v senv hqs q hq') M
@@ -149,7 +157,7 @@ theorem run_lines (c : CheckedSpec) (hv : v ∈ c.spec.services) (hL : SortedLay
     (∀ {x : Input v}, x.Valid (run c.T v (Step.State.init v) xs).1 →
       Within L (shapes v) (run c.T v (Step.State.init v) xs).1 →
       (inputVals L (c.checked v hv).callerData x).isSome →
-      (∀ inp ∈ stepInputs v (shapes v) senv.nT (stateWidth v),
+      (∀ inp ∈ proveInputs v (shapes v) senv.nT (stateWidth v),
         StepLine L c.T c.P v senv (StepFits L c.T c.P v (run c.T v (Step.State.init v) xs).1 x) inp) →
       ∀ {a : Step.Acc v}, Step.Begins c.T (run c.T v (Step.State.init v) xs).1 x a →
       (∀ p ∈ L.commutePlaces v.event, CommuteOk L c.T c.P v senv (CascadeFits L c.T a) p) →

@@ -48,7 +48,7 @@ def meetingStatuses (g : FaultTarget) (ks : List (Option KindStatus)) : List Sta
 /-- Whether a kind's bound question has no answer. -/
 def boundUndecided (ks : List (Option KindStatus)) : Bool := ks.any fun k => k.any (·.bound == .undecided)
 
-/-- The verdict of `g` from each input kind's statuses, in the order of `stepInputs`: none for a kind whose encoding
+/-- The verdict of `g` from each input kind's statuses, in the order of `proveInputs`: none for a kind whose encoding
 was refused. `fits` says every input and the initial state fit the slots. A bound question with no answer leaves the
 verdict undecided, as a target question's does: unknown whether the steps stay within the slots, the target is
 neither proved nor known to hold within them. -/
@@ -71,11 +71,11 @@ def KindStatus.Reads (L : Layout) (k : KindStatus) (qs : List (Question v shs n)
 
 end
 
-/-- The statuses read the service's questions: one per input kind, in the order of `stepInputs`, and a kind with a
+/-- The statuses read the service's questions: one per input kind, in the order of `proveInputs`, and a kind with a
 status had its questions built and the status reads them. -/
 def StatusesRead (L : Layout) (T : List TypeDecl) (P : List AnySite) (v : ServiceV) (senv : ServiceEnv L v (shapes v))
     (ks : List (SymInput v (shapes v) senv.nT × Option KindStatus)) : Prop :=
-  ks.map (·.1) = stepInputs v (shapes v) senv.nT (stateWidth v) ∧
+  ks.map (·.1) = proveInputs v (shapes v) senv.nT (stateWidth v) ∧
     ∀ p ∈ ks, ∀ k, p.2 = some k → ∃ gs qs, questions L T P v senv p.1 = .ok (gs, qs) ∧ k.Reads L qs
 
 section
@@ -113,7 +113,7 @@ decided: the target part of `FaultLine`. -/
 theorem faultVerdict_lines {g : FaultTarget} {fits : Bool}
     {ks : List (SymInput v (shapes v) senv.nT × Option KindStatus)} (hr : StatusesRead L T P v senv ks)
     (h : faultVerdict g fits (ks.map (·.2)) = .proved ∨ faultVerdict g fits (ks.map (·.2)) = .withinBounds) :
-    ∀ inp ∈ stepInputs v (shapes v) senv.nT (stateWidth v), ∃ k gs qs, (inp, some k) ∈ ks ∧
+    ∀ inp ∈ proveInputs v (shapes v) senv.nT (stateWidth v), ∃ k gs qs, (inp, some k) ∈ ks ∧
       questions L T P v senv inp = .ok (gs, qs) ∧ k.Reads L qs ∧
       ∀ q ∈ qs, (∃ g', q.target = some g' ∧ g'.meets g = true) → Unsat L q.ask ∨ q.decided = true := by
   obtain ⟨hsome, -, hall⟩ := faultVerdict_open h
@@ -135,7 +135,7 @@ input and the initial state fitting the slots. -/
 theorem faultVerdict_proved_lines {g : FaultTarget} {fits : Bool}
     {ks : List (SymInput v (shapes v) senv.nT × Option KindStatus)} (hr : StatusesRead L T P v senv ks)
     (h : faultVerdict g fits (ks.map (·.2)) = .proved) :
-    fits = true ∧ ∀ inp ∈ stepInputs v (shapes v) senv.nT (stateWidth v), FaultLine L T P v senv g False inp := by
+    fits = true ∧ ∀ inp ∈ proveInputs v (shapes v) senv.nT (stateWidth v), FaultLine L T P v senv g False inp := by
   have hb : fits = true ∧ (ks.map (·.2)).all (fun k => k.any (·.bound == .unsat)) = true := by
     unfold faultVerdict at h
     simp only at h
