@@ -587,12 +587,19 @@ inductive Input.Ren (R : Ren) : Input v → Input v → Prop
   | clock {t t' : Int} {tm tm' : Option (TimerRef v)} : R.ctr.point .ms t t' → TimerRen R.ctr tm tm' →
       Input.Ren R (.clock t tm) (.clock t' tm')
 
+/-- Related places where two steps stand once begun: related results, or related states a fault leaves and related
+steps in progress or faults. -/
+def BegunRen (R : Ren) : Begun v → Begun v → Prop
+  | .done r, .done r' => ResultRen R r r'
+  | .cascade s0 a, .cascade s0' a' => StateRen R s0 s0' ∧ ExRen R a a'
+  | _, _ => False
+
 theorem answer_ren (ho : Ordered T v) (hmo : R.ctr.Mono) {s s' : State v} (hs : StateRen R s s') {to to' : Nat}
     (hto : R.wire.rel to to') {t : Ty} {x x' : t.den0}
     (hx : Ty.rel0 R.ctr t x x') :
-    ResultRen R (step T v s (.answer to ⟨t, x⟩)) (step T v s' (.answer to' ⟨t, x'⟩)) := by
+    BegunRen R (begin T s (.answer to ⟨t, x⟩)) (begin T s' (.answer to' ⟨t, x'⟩)) := by
   have hf := forall2_find? (p := (·.id == to)) (q := (·.id == to')) (fun _ _ h => PBij.rel_beq h.1 hto) hs.2.2.1
-  simp only [step, Step.begin]
+  simp only [begin]
   revert hf
   generalize s.pending.find? _ = a
   generalize s'.pending.find? _ = b
@@ -624,18 +631,15 @@ theorem answer_ren (ho : Ordered T v) (hmo : R.ctr.Mono) {s s' : State v} (hs : 
         | nil =>
           dsimp only
           obtain ⟨hrec, hmach, hpend, hnow, hfr, hn⟩ := hs
-          refine finish_ren ho hmo ⟨hrec, hmach, hpend, hnow, hfr, hn⟩
-            (applyEvents_ren ho hmo (hon.fn (x, ()) (x', ()) ⟨hx, trivial⟩)
+          refine ⟨⟨hrec, hmach, hpend, hnow, hfr, hn⟩,
+            applyEvents_ren ho hmo (hon.fn (x, ()) (x', ()) ⟨hx, trivial⟩)
               (AccRen.ofState (s := { s with pending := s.pending.filter (·.id != to) })
-                (s' := { s' with pending := s'.pending.filter (·.id != to') }) ⟨hrec, hmach, ?_, hnow, hfr, hn⟩))
-            (o := .accepted) (o' := .accepted) trivial
+                (s' := { s' with pending := s'.pending.filter (·.id != to') }) ⟨hrec, hmach, ?_, hnow, hfr, hn⟩)⟩
           exact forall2_filter (fun _ _ h => by simp only [bne, PBij.rel_beq h.1 hto]) hpend
 
-/-- The step reads no bag's or table's order, no name of its counters or wire ids beyond their order, and no origin of
-time: from states related by a renaming that keeps the counters' order, on related inputs, it steps to related
-results, item by item. -/
-theorem step_ren (ho : Ordered T v) (hmo : R.ctr.Mono) {s s' : State v} (hs : StateRen R s s') {x x' : Input v}
-    (hx : Input.Ren R x x') : ResultRen R (step T v s x) (step T v s' x') := by
+/-- Related states on related inputs begin at related places (`BegunRen`). -/
+theorem begin_ren (ho : Ordered T v) (hmo : R.ctr.Mono) {s s' : State v} (hs : StateRen R s s') {x x' : Input v}
+    (hx : Input.Ren R x x') : BegunRen R (begin T s x) (begin T s' x') := by
   cases hx with
   | command i hc hi =>
     obtain ⟨hrec, hmach, hpend, hnow, hfr, hn⟩ := hs
@@ -643,7 +647,7 @@ theorem step_ren (ho : Ordered T v) (hmo : R.ctr.Mono) {s s' : State v} (hs : St
       ⟨hrec, hmach, hpend, hnow, from_succ hfr, hn⟩
     have he := execCommand_ren ho hmo (AccRen.ofState ⟨hrec, hmach, hpend, hnow, hfr, hn⟩) (List.get_mem _ _)
       (rel0_outside hc) hi
-    simp only [step, Step.begin]
+    simp only [begin]
     revert he
     generalize execCommand T _ _ _ _ = y
     generalize execCommand T _ _ _ _ = y'
@@ -652,10 +656,10 @@ theorem step_ren (ho : Ordered T v) (hmo : R.ctr.Mono) {s s' : State v} (hs : St
     | .error _, .error _, h => exact ⟨hs1, h, trivial, trivial⟩
     | .ok (.invalid _), .ok (.invalid _), h => exact ⟨hs1, h, trivial, trivial⟩
     | .ok (.rejected _ _), .ok (.rejected _ _), ⟨_, hj⟩ => exact ⟨hs1, .mk hj, trivial, trivial⟩
-    | .ok (.accepted _), .ok (.accepted _), hb => exact finish_ren ho hmo hs1 (a := .ok _) (a' := .ok _) hb trivial
+    | .ok (.accepted _), .ok (.accepted _), hb => exact ⟨hs1, hb⟩
   | query i hc hi =>
     have he := execQuery_ren ho hs (List.get_mem _ _) (rel0_outside hc) hi
-    simp only [step, Step.begin]
+    simp only [begin]
     revert he
     generalize execQuery s _ _ _ = y
     generalize execQuery s' _ _ _ = y'
@@ -668,13 +672,13 @@ theorem step_ren (ho : Ordered T v) (hmo : R.ctr.Mono) {s s' : State v} (hs : St
     | mk hx => exact answer_ren ho hmo hs hto hx
   | @event i y y' hx =>
     obtain ⟨hrec, hmach, hpend, hnow, hfr, hn⟩ := hs
-    simp only [step, Step.begin, Step.Begun.finish_cascade]
-    exact finish_ren ho hmo ⟨hrec, hmach, hpend, hnow, hfr, hn⟩
-      (applyEvents_ren ho hmo (evs := [_]) (evs' := [_])
+    simp only [begin]
+    exact ⟨⟨hrec, hmach, hpend, hnow, hfr, hn⟩,
+      applyEvents_ren ho hmo (evs := [_]) (evs' := [_])
         ⟨((ho.equi.self R.ctr).subscribes _ (List.get_mem _ _)).fn (y, ()) (y', ()) ⟨hx, trivial⟩, trivial⟩
-        (AccRen.ofState ⟨hrec, hmach, hpend, hnow, hfr, hn⟩)) (o := .accepted) (o' := .accepted) trivial
+        (AccRen.ofState ⟨hrec, hmach, hpend, hnow, hfr, hn⟩)⟩
   | @clock t t' tm tm' ht htm =>
-    simp only [step, Step.begin]
+    simp only [begin]
     rw [clockRefusal_rel ho hs ht]
     cases clockRefusal s' t' with
     | some _ => exact ⟨hs, rfl, trivial, trivial⟩
@@ -689,7 +693,22 @@ theorem step_ren (ho : Ordered T v) (hmo : R.ctr.Mono) {s s' : State v} (hs : St
       cases hf with
       | none => exact ⟨hs, rfl, trivial, trivial⟩
       | some h =>
-        exact finish_ren ho hmo hs (start_ren h.2 (AccRen.ofState h.1)) trivial
+        exact ⟨hs, start_ren h.2 (AccRen.ofState h.1)⟩
+
+/-- The step reads no bag's or table's order, no name of its counters or wire ids beyond their order, and no origin of
+time: from states related by a renaming that keeps the counters' order, on related inputs, it steps to related
+results, item by item. -/
+theorem step_ren (ho : Ordered T v) (hmo : R.ctr.Mono) {s s' : State v} (hs : StateRen R s s') {x x' : Input v}
+    (hx : Input.Ren R x x') : ResultRen R (step T v s x) (step T v s' x') := by
+  have h := begin_ren ho hmo hs hx
+  simp only [step]
+  revert h
+  generalize begin T s x = b
+  generalize begin T s' x' = b'
+  intro h
+  match b, b', h with
+  | .done _, .done _, h => exact h
+  | .cascade _ _, .cascade _ _, ⟨hs0, ha⟩ => exact finish_ren ho hmo hs0 ha trivial
 
 section Inverse
 variable {R : Ren}

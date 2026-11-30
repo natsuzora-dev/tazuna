@@ -88,80 +88,15 @@ include ho hmo
 /-- Related states on related inputs start related cascades, or none on both sides (`step_ren`). -/
 theorem begins_ren {s s' : State v} (hs : StateRen R s s') {x x' : Input v} (hx : Input.Ren R x x') :
     Option.Rel (AccRen R) (begins T s x) (begins T s' x') := by
-  cases hx with
-  | command i hc hi =>
-    have he := execCommand_ren ho hmo (AccRen.ofState hs) (List.get_mem _ _) (rel0_outside hc) hi
-    simp only [begins, begin, Begun.acc]
-    revert he
-    generalize execCommand T _ _ _ _ = y
-    generalize execCommand T _ _ _ _ = y'
-    intro he
-    match y, y', he with
-    | .error _, .error _, _ | .ok (.invalid _), .ok (.invalid _), _ | .ok (.rejected _ _), .ok (.rejected _ _), _ =>
-      exact .none
-    | .ok (.accepted _), .ok (.accepted _), hb => exact .some hb
-  | query => simp only [begins, begin]; split <;> split <;> exact .none
-  | @answer to to' w w' hto hw =>
-    cases hw with
-    | @mk t x x' hx =>
-      have hf := forall2_find? (p := (·.id == to)) (q := (·.id == to')) (fun _ _ h => PBij.rel_beq h.1 hto) hs.2.2.1
-      simp only [begins, begin, Begun.acc]
-      revert hf
-      generalize s.pending.find? _ = a
-      generalize s'.pending.find? _ = b
-      intro hf
-      cases hf with
-      | none => exact .none
-      | @some p p' hp =>
-        obtain ⟨pid, psnd, pext, preq⟩ := p
-        obtain ⟨pid', psnd', pext', preq'⟩ := p'
-        obtain ⟨-, -, -, hrq⟩ := hp
-        cases hrq with
-        | @mk name input output rejection value value' holds holds' onAnswer onAnswer' hval hholds hon =>
-          dsimp only
-          cases Ty.same t (answerTy output rejection) with
-          | none => exact .none
-          | some e =>
-            obtain ⟨e⟩ := e
-            subst e
-            dsimp only
-            have hb : broken (RequestV.holds ⟨name, input, output, rejection, value, holds, onAnswer⟩ x) =
-                broken (RequestV.holds ⟨name, input, output, rejection, value', holds', onAnswer'⟩ x') := by
-              unfold RequestV.holds
-              cases hholds with
-              | none => rfl
-              | some hh => exact broken_rel (hh.fn (value, x, ()) (value', x', ()) ⟨hval, hx, trivial⟩)
-            rw [hb]
-            cases broken (RequestV.holds ⟨name, input, output, rejection, value', holds', onAnswer'⟩ x') with
-            | cons r rs => exact .none
-            | nil =>
-              dsimp only
-              obtain ⟨hrec, hmach, hpend, hnow, hfr, hn⟩ := hs
-              refine toOption_ren (applyEvents_ren ho hmo (hon.fn (x, ()) (x', ()) ⟨hx, trivial⟩)
-                (AccRen.ofState (s := { s with pending := s.pending.filter (·.id != to) })
-                  (s' := { s' with pending := s'.pending.filter (·.id != to') }) ⟨hrec, hmach, ?_, hnow, hfr, hn⟩))
-              exact forall2_filter (fun _ _ h => by simp only [bne, PBij.rel_beq h.1 hto]) hpend
-  | @event i y y' hx =>
-    simp only [begins, begin, Begun.acc]
-    exact toOption_ren (applyEvents_ren ho hmo (evs := [_]) (evs' := [_])
-      ⟨((ho.equi.self R.ctr).subscribes _ (List.get_mem _ _)).fn (y, ()) (y', ()) ⟨hx, trivial⟩, trivial⟩
-      (AccRen.ofState hs))
-  | @clock t t' tm tm' ht htm =>
-    simp only [begins, begin, Begun.acc]
-    rw [clockRefusal_rel ho hs ht]
-    cases clockRefusal s' t' with
-    | some _ => exact .none
-    | none =>
-      simp only
-      have hf := fire_ren ho (s := { s with now := t }) (s' := { s' with now := t' })
-        ⟨hs.1, hs.2.1, hs.2.2.1, ht, hs.2.2.2.2⟩ htm
-      revert hf
-      generalize fire _ _ = p
-      generalize fire _ _ = q
-      intro hf
-      cases hf with
-      | none => exact .none
-      | some h => exact toOption_ren (start_ren h.2 (AccRen.ofState h.1))
+  have h := begin_ren ho hmo hs hx
+  simp only [begins]
+  revert h
+  generalize begin T s x = b
+  generalize begin T s' x' = b'
+  intro h
+  match b, b', h with
+  | .done _, .done _, _ => exact .none
+  | .cascade _ _, .cascade _ _, ⟨_, ha⟩ => exact toOption_ren ha
 
 /-- Related steps in progress pass related steps in progress, one for one. -/
 theorem cascadeStates_ren : (fuel : Nat) → {a a' : Acc v} → AccRen R a a' →
