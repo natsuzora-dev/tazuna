@@ -6,11 +6,8 @@ import Tazuna.Smt.Instances
 import Tazuna.Trace.Wire
 
 /-! What `check` establishes about a service and the sites `P` and effect sites `E` of its program, which every step
-theorem rests on: the sites are told apart by name, every function the service keeps is a record of one of them, machine keys
-have the canonical order, no query answers a function, the stored state holds no function, no bound is negative and `steps` is at least 1, so
-each bound's count is the bound, and the state's types (records, instance tables, pending table) have SMT values
-whose tables have plain keys. `check_ok` derives it from a check with no finding, so `prove` starts from these
-facts rather than assuming them (parse, don't validate). -/
+theorem rests on (`Checked`; each field says which rule or loader fact gives it). `check_ok` derives it from a check
+with no finding, so `prove` starts from these facts rather than assuming them (parse, don't validate). -/
 
 namespace Tazuna.Ir
 

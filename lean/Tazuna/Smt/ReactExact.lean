@@ -3,8 +3,8 @@ import Tazuna.Smt.EncodeExact
 
 /-! The condition of a machine's reaction is exact: it holds exactly when every function the step applies fits the
 layout's slot counts, where the step applies it: `instances` at the records, `on` at each key with an instance,
-`effect` only where the instance enters a state. An over-strong guard (as before f86c272f, which asked a function of
-every instance that only an entered one applies) makes this theorem false. -/
+`effect` only where the instance enters a state. A guard that asks a function of every instance where only an entered
+one applies it makes this theorem false. -/
 
 namespace Tazuna.Smt
 
