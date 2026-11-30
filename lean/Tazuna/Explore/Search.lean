@@ -282,13 +282,19 @@ structure Hit (v : ServiceV) where
   node : Nat
   input : Input v
 
-/-- What explore covered: every run of at most `depth` inputs on the scope's inputs, or of any length where
-`exhausted` (no state was left to reach). `levels` counts the states first reached at each depth. -/
+/-- Why the search stopped: no state was left to reach, a level hit the state cap before the depth, or it reached
+its depth with states left. -/
+inductive Stopped where
+  | exhausted
+  | capped
+  | depth
+  deriving DecidableEq
+
+/-- What explore covered: every run of at most `depth` inputs on the scope's inputs, or of any length where it
+stopped `exhausted`. `levels` counts the states first reached at each depth. -/
 structure Coverage where
   depth : Nat
-  exhausted : Bool
-  /-- Whether the state cap stopped the search before its depth. -/
-  capped : Bool
+  stopped : Stopped
   levels : List Nat
   transitions : Nat
 
@@ -393,19 +399,26 @@ def level (T : List TypeDecl) (sc : ScopeV) (cap k : Nat) (st : SearchSt v) (lo 
       (inputsOf sc n).foldl (visit T cap k i n nk) st
     | none => st) st
 
+/-- Where the levels end: the search, the levels' sizes, the levels covered and why it stopped. -/
+structure Levels (v : ServiceV) where
+  st : SearchSt v
+  sizes : Array Nat
+  covered : Nat
+  stopped : Stopped
+
 /-- The search from level `k` on, whose nodes are those at `lo` up to `hi`, the last kept: it stops at `depth`
-levels, at an empty level, or once a level hits the cap, and gives the levels' sizes, the levels covered, whether no
-state was left, and whether the cap stopped it. -/
+levels, at an empty level, or once a level hits the cap. A level starts with `full` false, since the levels go on only
+while it is. -/
 def levels (T : List TypeDecl) (sc : ScopeV) (depth cap k : Nat) (st : SearchSt v) (lo hi : Nat)
-    (sizes : Array Nat) : SearchSt v × Array Nat × Nat × Bool × Bool :=
+    (sizes : Array Nat) : Levels v :=
   if k < depth then
-    if lo = hi then (st, sizes, k, true, false)
+    if lo = hi then ⟨st, sizes, k, .exhausted⟩
     else
-      let st' := level T sc cap k { st with full := false } lo hi
+      let st' := level T sc cap k st lo hi
       let sizes := sizes.push (st'.nodes.size - hi)
-      if st'.full then (st', sizes, k + 1, false, true)
+      if st'.full then ⟨st', sizes, k + 1, .capped⟩
       else levels T sc depth cap (k + 1) st' hi st'.nodes.size sizes
-  else (st, sizes, k, lo = hi, false)
+  else ⟨st, sizes, k, if lo = hi then .exhausted else .depth⟩
 termination_by depth - k
 
 /-- The search's start: the initial node kept, nothing found, the commute targets `checks` to check. -/
@@ -433,13 +446,13 @@ def kindPairs (st : SearchSt v) : Std.HashMap (InputKind × InputKind) (Nat × I
 targets `checks` on the cascades it runs. -/
 def search (T : List TypeDecl) (v : ServiceV) (sc : ScopeV) (depth cap : Nat) (checks : List (Smt.OwnKey × Smt.OwnKey)) :
     Found v :=
-  let (st, sizes, covered, exhausted, capped) := levels T sc depth cap 0 (SearchSt.init v checks) 0 1 #[1]
+  let ⟨st, sizes, covered, stopped⟩ := levels T sc depth cap 0 (SearchSt.init v checks) 0 1 #[1]
   { nodes := st.nodes
     classes := st.classOrder.toList.filterMap fun c => (st.byClass.get? c).map (c, ·)
     faults := st.faultOrder.toList.filterMap fun f => (st.byFault.get? f).map (f, ·)
     responses := st.byResp.toList.mergeSort fun a b => a.1 ≤ b.1
     commutes := st.byCommute.toList.mergeSort fun a b => a.1 ≤ b.1
     pairs := kindPairs st
-    coverage := { depth := covered, exhausted, capped, levels := sizes.toList, transitions := st.transitions } }
+    coverage := { depth := covered, stopped, levels := sizes.toList, transitions := st.transitions } }
 
 end Tazuna.Explore

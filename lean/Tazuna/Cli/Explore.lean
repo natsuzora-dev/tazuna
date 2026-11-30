@@ -121,8 +121,8 @@ def earliest {v : ServiceV} (hs : List (Hit v)) : Option (Hit v) :=
 /-- The scope fields of a service's explore lines: the model, what the search covered, what its inputs try, and the
 input kinds whose inputs with a field of some leaf type it never tries. -/
 def exploreScope (name : String) (v : ServiceV) (sc : ScopeV) (c : Coverage) : List (String × Json) :=
-  [("model", Json.str name), ("depth", Lean.toJson c.depth), ("exhausted", Json.bool c.exhausted),
-    ("capped", Json.bool c.capped), ("exploreDepth", Lean.toJson sc.exploreDepth),
+  [("model", Json.str name), ("depth", Lean.toJson c.depth), ("exhausted", Json.bool (c.stopped == .exhausted)),
+    ("capped", Json.bool (c.stopped == .capped)), ("exploreDepth", Lean.toJson sc.exploreDepth),
     ("exploreStates", Lean.toJson sc.exploreStates), ("waits", Json.arr (sc.waits.map Lean.toJson).toArray),
     ("othersAtMost", Lean.toJson sc.items),
     ("values", Json.arr (sc.values.map fun vs => Json.mkObj [("input", Json.str (vs.input.kind.text ++ " " ++ vs.input.name)),
