@@ -999,7 +999,16 @@ def primCode (p : Prim) (args : List Ty) (h : p.ok args = true) : Except Refusal
     let key : OwnKey := .query ((Ty.param 1).inst args) name ((Ty.param 2).inst args) ((Ty.param 3).inst args)
       ((Ty.param 4).inst args) oa.key
     pure (← ownT L key it oa.env, tt)
-  | p, _, _ => .error (.limit (.builtin p.sig.name))
+  -- The built-ins that build a spec, a model or a scenario: the encoded fragment holds none of them.
+  | p@.spec, _, _ | p@.service, _, _ | p@.eraseService, _, _ | p@.machine, _, _ | p@.erase, _, _ | p@.timer, _, _
+  | p@.noTimer, _, _ | p@.lateByAtMost, _, _ | p@.noBound, _, _ | p@.reaction, _, _ | p@.external, _, _
+  | p@.source, _, _ | p@.declareCommand, _, _ | p@.declareQuery, _, _ | p@.declareSource, _, _
+  | p@.declareExternalCommand, _, _ | p@.declareExternalQuery, _, _ | p@.subscribe, _, _ | p@.model, _, _
+  | p@.scope, _, _ | p@.values, _, _ | p@.ints, _, _ | p@.strings, _, _ | p@.dates, _, _ | p@.create, _, _
+  | p@.response, _, _ | p@.scenario, _, _ | p@.stepCommand, _, _ | p@.stepQuery, _, _ | p@.stepWait, _, _
+  | p@.stepTimer, _, _ | p@.stepAnswerCommand, _, _ | p@.stepAnswerQuery, _, _ | p@.stepEvent, _, _
+  | p@.fromMachine, _, _ | p@.fromReaction, _, _ | p@.stepCommandThen, _, _
+    => .error (.limit (.builtin p.sig.name))
 
 variable {G : List Ty} (gs : Encs G)
 
