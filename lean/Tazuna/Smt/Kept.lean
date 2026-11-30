@@ -112,6 +112,14 @@ theorem tupleCodes_rels {d : Nat} {x : Term} : (Γ : List Ty) → (pre vals : Li
     refine ⟨(rel_ofTerm hc _).2 ?_, tupleCodes_rels Γ (pre ++ [w]) ws ys cs (by simpa using hx) hws (by simpa using hcs)⟩
     rw [sel_ctor _ hx]; simpa using hw
 
+/-- A site's code over codes of the values it captured denotes the closure record of the site with those values,
+wherever its condition holds. -/
+theorem _root_.Tazuna.Ir.Site.code_rel {Γ : List Ty} {t : Ty} (s : Site Γ t) {env : (Ty.tuple Γ).den0} {σ : Codes Γ}
+    (hσ : Rels M L Γ (Ty.up _ s.hΓ env) σ) {o : Code t} {c : Term} (h : s.code L σ = .ok (o, c)) (hc : Holds M c) :
+    Rel M L t (Ty.up _ s.ht (s.fn env).fn) o := by
+  rw [Fun.fn, Ty.up_down]; simp only [Fun.eval, Site.fn]
+  exact encode_agrees s.defs s.defs.eval (s.defs.encode L) (Defs.encode_agrees M L s.defs) s.body σ _ hσ o c h hc
+
 end
 
 end Tazuna.Smt

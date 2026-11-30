@@ -210,11 +210,7 @@ theorem ownCommand_encode {P : List AnySite} {E : List AnyEffectSite} (chk : Che
   have hview : ∀ (ans : (Ty.result Ty.nil x.rejection).den0), Smt.Rel M L _ (Ty.up _ hrn ans) ac → Holds M c5 →
       Holds M c6 → ∃ sv, SlotsDen M (slotsOf dl dt nl 1 evt) sv ∧
         Holds2 (EBag L v.event) (((site.fn env).fn ⟨ans, ()⟩).map (Ty.up _ v.event_data)) sv := fun ans hac hc5 hc6 => by
-    have hoa := encode_agrees site.defs site.defs.eval (site.defs.encode L) (Defs.encode_agrees M L site.defs)
-      site.body σ _ hσ oa c5 h20 hc5
-    have hoa' : Rel M L _ (Ty.up _ site.ht (site.fn env).fn) oa := by
-      rw [Fun.fn, Ty.up_down]; simp only [Fun.eval, Site.fn]; exact hoa
-    have hevs2 := hoa' _ (ac, ()) (rels1 hrn hta hac) evs c6 h21 hc6
+    have hevs2 := site.code_rel hσ h20 hc5 _ (ac, ()) (rels1 hrn hta hac) evs c6 h21 hc6
     erw [Ty.up_fn _ _ _ hta hle] at hevs2
     have hevt := (rel_term (need_ok.1 h22) _).1 hevs2
     obtain ⟨sv2, hS2, -, -, hh2⟩ := list_view (show Smt.Rel M L (.list v.event) (Ty.up _ hle _) evt from hevt) h11
@@ -478,11 +474,7 @@ theorem ownQuery_encode {P : List AnySite} {E : List AnyEffectSite} (chk : Check
         rw [this]; unfold Fun.appFits; rw [hfit]
       have e5 : Holds M c3 → Holds M c4 →
           (Holds M c5 ↔ eventsFit L.count T a.state ((site.fn env).fn ⟨x.resolve.fn (ctx, ()), ()⟩)) := fun hc3 hc4 => by
-        have hoa := encode_agrees site.defs site.defs.eval (site.defs.encode L) (Defs.encode_agrees M L site.defs)
-          site.body σ _ hσ oa c3 h9 hc3
-        have hoa' : Rel M L _ (Ty.up _ site.ht (site.fn env).fn) oa := by
-          rw [Fun.fn, Ty.up_down]; simp only [Fun.eval, Site.fn]; exact hoa
-        have hevs := hoa' _ (out, ()) (rels1 x.data.output hta hres) evs c4 h10 hc4
+        have hevs := site.code_rel hσ h9 hc3 _ (out, ()) (rels1 x.data.output hta hres) evs c4 h10 hc4
         erw [Ty.up_fn _ _ _ hta hle] at hevs
         have hevt := (rel_term (need_ok.1 h11) _).1 hevs
         obtain ⟨sv, hS, -, -, hh⟩ := list_view (show Smt.Rel M L (.list v.event) (Ty.up _ hle _) evt from hevt) h12
@@ -542,11 +534,7 @@ theorem ownQuery_encode {P : List AnySite} {E : List AnyEffectSite} (chk : Check
     erw [Ty.up_fn _ _ _ x.data.ctxArgs x.data.output] at hres
     have hle : (Ty.list v.event).isData = true := by simp [Ty.isData, v.event_data]
     have hta : (Ty.tuple [x.output]).isData = true := by simp [Ty.isData, Ty.isDatas, x.data.output]
-    have hoa := encode_agrees site.defs site.defs.eval (site.defs.encode L) (Defs.encode_agrees M L site.defs) site.body
-      σ _ hσ oa c3 h9 hc3
-    have hoa' : Rel M L _ (Ty.up _ site.ht (site.fn env).fn) oa := by
-      rw [Fun.fn, Ty.up_down]; simp only [Fun.eval, Site.fn]; exact hoa
-    have hevs := hoa' _ (out, ()) (rels1 x.data.output hta hres) evs c4 h10 hc4
+    have hevs := site.code_rel hσ h9 hc3 _ (out, ()) (rels1 x.data.output hta hres) evs c4 h10 hc4
     erw [Ty.up_fn _ _ _ hta hle] at hevs
     have hevt := (rel_term (need_ok.1 h11) _).1 hevs
     obtain ⟨sv, hS, -, -, hh⟩ := list_view (show Smt.Rel M L (.list v.event) (Ty.up _ hle _) evt from hevt) h12

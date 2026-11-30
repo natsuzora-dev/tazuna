@@ -591,12 +591,7 @@ theorem answer_encode {P : List AnySite} {E : List AnyEffectSite} (chk : Checked
               { state := { s with pending := s.pending.filter (·.id != to) } }
               ((sh.onAnswer.fn (Ty.down _ hd3 f3)).fn (value, ()))))) := by
       intro hc1 hc2 hc3
-      have hoa := encode_agrees sh.onAnswer.defs sh.onAnswer.defs.eval (sh.onAnswer.defs.encode L)
-        (Defs.encode_agrees M L sh.onAnswer.defs) sh.onAnswer.body σa f3 hσa oa c1 h7 hc1
-      have hoa' : Rel M L _ (Ty.up _ sh.onAnswer.ht (sh.onAnswer.fn (Ty.down _ hd3 f3)).fn) oa := by
-        rw [Fun.fn, Ty.up_down]
-        have e : Ty.up (.tuple sh.answerΓ) sh.onAnswer.hΓ (Ty.down _ hd3 f3) = f3 := Ty.up_down _ hd3 f3
-        simp only [Fun.eval, Site.fn]; rw [e]; exact hoa
+      have hoa' := sh.onAnswer.code_rel (env := Ty.down _ hd3 f3) (by rw [Ty.up_down]; exact hσa) h7 hc1
       have hevs := hoa' _ (vc, ()) hargs evs c2 h8 hc2
       erw [Ty.up_fn _ _ _ hta hle] at hevs
       have hevs' : RelV L (.list v.event) (Ty.up _ hle ((sh.onAnswer.fn (Ty.down _ hd3 f3)).fn (value, ())))
@@ -724,12 +719,7 @@ theorem answer_encode {P : List AnySite} {E : List AnyEffectSite} (chk : Checked
     simp only [hhitT, ite_true] at hc'
     rw [holds_andT, holds_andT, holds_andT] at hc'
     obtain ⟨hc1, hc2, hc3, hc45⟩ := hc'
-    have hoa := encode_agrees sh.onAnswer.defs sh.onAnswer.defs.eval (sh.onAnswer.defs.encode L)
-      (Defs.encode_agrees M L sh.onAnswer.defs) sh.onAnswer.body σa f3 hσa oa c1 h7 hc1
-    have hoa' : Rel M L _ (Ty.up _ sh.onAnswer.ht (sh.onAnswer.fn (Ty.down _ hd3 f3)).fn) oa := by
-      rw [Fun.fn, Ty.up_down]
-      have e : Ty.up (.tuple sh.answerΓ) sh.onAnswer.hΓ (Ty.down _ hd3 f3) = f3 := Ty.up_down _ hd3 f3
-      simp only [Fun.eval, Site.fn]; rw [e]; exact hoa
+    have hoa' := sh.onAnswer.code_rel (env := Ty.down _ hd3 f3) (by rw [Ty.up_down]; exact hσa) h7 hc1
     have hvc : Smt.Rel M L _ (Ty.up _ hans value) vc := (rel_ofTerm (need_ok.1 h6) _).2 hval
     have hta : (Ty.tuple [answerTy sh.output sh.rejection]).isData = true := by simp [Ty.isData, Ty.isDatas, hans]
     have hargs : Smt.Rels M L [answerTy sh.output sh.rejection]
