@@ -1307,8 +1307,8 @@ def unroll (L : Layout) (T : List TypeDecl) (P : List AnySite) (v : ServiceV) (s
   let B ← unrollBase L T P v senv (List.replicate d none)
   pure (B.withGoal (← goal B.steps))
 
-def check (z3 : String) : IO Bool := do
-  let solver : Solver := { path := z3 }
+/-- Each expression case's value, read back from the solver and decoded (T3), is `==` to what `eval` computes. -/
+def exprCheck (solver : Solver) : IO Bool := do
   let mut ok := true
   for (slots, list) in [((bagsAndTables 3 : Ty → Nat), cases), ((bagsAndTables 3 : Ty → Nat), listCases),
       ((bagsAndTables 3 : Ty → Nat), eqCases), (reslots, reslotted)] do
@@ -1317,7 +1317,6 @@ def check (z3 : String) : IO Bool := do
       | .ok (L, script) =>
         match ← solver.run script with
         | .sat vs =>
-          -- The value read back decodes (T3) to a value `==` to what eval computes.
           let same := match (vs.lookup 0).bind (decodeV L t) with
             | some y => Ty.deq t y (Expr.eval (G := []) .nil () e ())
             | none => false
@@ -1325,6 +1324,10 @@ def check (z3 : String) : IO Bool := do
             IO.println s!"smt-check: {name}: the solver's value differs from eval's"; ok := false
         | a => IO.println s!"smt-check: {name}: {repr a}"; ok := false
       | .error m => IO.println s!"smt-check: {name}: {m}"; ok := false
+  return ok
+
+def overflowCheck (solver : Solver) : IO Bool := do
+  let mut ok := true
   for (slots, list) in [((bagsAndTables 1 : Ty → Nat), overflows), (reslots, reslotOverflows)] do
     for (name, ⟨_, e⟩) in list do
       match scriptOf slots e with
@@ -1333,6 +1336,10 @@ def check (z3 : String) : IO Bool := do
         | .unsat => pure ()
         | a => IO.println s!"smt-check: {name}: not unsat: {repr a}"; ok := false
       | .error m => IO.println s!"smt-check: {name}: {m}"; ok := false
+  return ok
+
+def freshCheck (solver : Solver) : IO Bool := do
+  let mut ok := true
   for (step, index) in [(0, 0), (5, -3), (2, 7), (40, -1)] do
     match freshScript step index with
     | .ok (L, script) =>
@@ -1343,18 +1350,22 @@ def check (z3 : String) : IO Bool := do
           IO.println s!"smt-check: fresh({step}, {index}): the solver's id differs from eval's"; ok := false
       | a => IO.println s!"smt-check: fresh({step}, {index}): {repr a}"; ok := false
     | .error m => IO.println s!"smt-check: fresh({step}, {index}): {m}"; ok := false
-  unless ← familyCheck solver do ok := false
-  unless ← ownKindsCheck do ok := false
-  unless ← perSendCheck do ok := false
-  unless ← unknownCheck solver do ok := false
-  unless ← layoutCheck solver do ok := false
-  unless ← directCheck solver do ok := false
-  unless ← termCheck solver do ok := false
+  return ok
+
+def falseCheck (solver : Solver) : IO Bool := do
   match ← solver.run { asserts := [.bool false] } with
-  | .unsat => pure ()
-  | a => IO.println s!"smt-check: false is not unsat: {repr a}"; ok := false
-  -- Last: its hang guard ends the process.
-  unless ← reshareCheck 40 do ok := false
+  | .unsat => return true
+  | a => IO.println s!"smt-check: false is not unsat: {repr a}"; return false
+
+/-- Every check, run in this order. The re-shared chain is last: its hang guard ends the process. -/
+def checks : List (Solver → IO Bool) :=
+  [termCheck, layoutCheck, unknownCheck, falseCheck, exprCheck, overflowCheck, freshCheck, familyCheck,
+   fun _ => ownKindsCheck, fun _ => perSendCheck, directCheck, fun _ => reshareCheck 40]
+
+def check (z3 : String) : IO Bool := do
+  let mut ok := true
+  for c in checks do
+    unless ← c { path := z3 } do ok := false
   return ok
 
 /-- A script's size as the solver reads it: the number of applications in its declarations, definitions of shared
