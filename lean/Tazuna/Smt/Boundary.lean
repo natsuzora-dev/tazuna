@@ -784,7 +784,6 @@ theorem stepAsk_ofService (inp : SymInput v (shapes v) senv.nT)
   refine sound_bind (encodeStep_ofService hv T senv _ inp) fun t _ => ?_
   refine sound_bind (sound_need fun hn => by
     have := wf_ofService (bnd := bnd) c.program.defs chk (SymState.vars 0 : SymState v); rw [hn] at this; cases this) fun wf _ => ?_
-  refine sound_bind (wfIn_sound inp ha.2) fun iwf _ => ?_
   obtain ⟨b, hb⟩ := pendingBelowT_ofService c.program.defs chk (SymState.vars 0 : SymState v).pending
     (SymState.vars 0 : SymState v).nextId
   refine sound_bind_ok hb ?_
@@ -797,6 +796,7 @@ theorem stepAsk_ofService (inp : SymInput v (shapes v) senv.nT)
       (fun m hm => ⟨hs _ (by simp only [stepTys]; exact List.mem_append_left _ (List.mem_append_right _ (List.mem_map_of_mem hm))),
         (hms m hm).1⟩) (SymState.vars 0 : SymState v).machines)
     simp [namesStateT, h1, h2] at hn) fun _ _ => ?_
+  refine sound_bind (wfIn_sound inp ha.2) fun iwf _ => ?_
   refine sound_bind (shapesT_sound h.sorted v.machines (fun m hm => (h.machines m hm).1) _ _) fun _ _ => ?_
   refine sound_bind h.invariants fun ⟨inv, ci0⟩ hinv => ?_
   refine sound_bind (encodeInvariants_sound h.sorted hinv (avail_of_got h.records) h.rules _) fun ⟨rules, ci⟩ _ => ?_

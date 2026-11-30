@@ -281,9 +281,9 @@ def stepAsk (inp : SymInput v (shapes v) senv.nT) : Except Refusal (StepAsk v in
   let S : SymState v := SymState.vars 0
   let t ← encodeStep L T P v senv S inp
   let wf ← need (.layout (.type v.records)) (S.wf L (shapes v))
-  let iwf ← need (lacksDatas inp.dataTys) (inp.wf L)
   let below ← pendingBelowT L (shapes v) S.pending S.nextId
   let names ← need (.layout (.type v.records)) (namesStateT L S)
+  let iwf ← need (lacksDatas inp.dataTys) (inp.wf L)
   let shape ← shapesT L v.machines S.machines S.records
   let (inv, ci0) ← v.invariants.code L
   let (rules, ci) ← encodeInvariants L inv S.records

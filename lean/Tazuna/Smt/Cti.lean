@@ -78,9 +78,9 @@ theorem ask_sound {P : List AnySite} {E : List AnyEffectSite} (chk : Checked P E
   simp only [stepAsk] at ha
   obtain ⟨t, ht, ha⟩ := bind_ok.1 ha
   obtain ⟨wf, -, ha⟩ := bind_ok.1 ha
-  obtain ⟨iwf, -, ha⟩ := bind_ok.1 ha
   obtain ⟨below, hbelow, ha⟩ := bind_ok.1 ha
   obtain ⟨names, -, ha⟩ := bind_ok.1 ha
+  obtain ⟨iwf, -, ha⟩ := bind_ok.1 ha
   obtain ⟨shape, -, ha⟩ := bind_ok.1 ha
   obtain ⟨⟨inv, ci0⟩, hinvc, ha⟩ := bind_ok.1 ha
   obtain ⟨⟨rules, ci⟩, hrules, ha⟩ := bind_ok.1 ha

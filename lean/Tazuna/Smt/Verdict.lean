@@ -651,9 +651,9 @@ theorem stepAsk_context {P : List AnySite} {E : List AnyEffectSite} (chk : Check
   simp only [stepAsk] at ha
   obtain ⟨t, ht, ha⟩ := bind_ok.1 ha
   obtain ⟨wf, hwf, ha⟩ := bind_ok.1 ha
-  obtain ⟨iwf, hiwf, ha⟩ := bind_ok.1 ha
   obtain ⟨below, hbelow, ha⟩ := bind_ok.1 ha
   obtain ⟨names, hnames, ha⟩ := bind_ok.1 ha
+  obtain ⟨iwf, hiwf, ha⟩ := bind_ok.1 ha
   obtain ⟨shape, hshape, ha⟩ := bind_ok.1 ha
   obtain ⟨_, -, ha⟩ := bind_ok.1 ha
   obtain ⟨_, -, ha⟩ := bind_ok.1 ha
@@ -712,9 +712,9 @@ theorem stepAsk_step {P : List AnySite} {E : List AnyEffectSite} (chk : Checked 
   simp only [stepAsk] at ha
   obtain ⟨t, ht, ha⟩ := bind_ok.1 ha
   obtain ⟨wf, hwf, ha⟩ := bind_ok.1 ha
-  obtain ⟨iwf, hiwf, ha⟩ := bind_ok.1 ha
   obtain ⟨below, hbelow, ha⟩ := bind_ok.1 ha
   obtain ⟨names, hnames, ha⟩ := bind_ok.1 ha
+  obtain ⟨iwf, hiwf, ha⟩ := bind_ok.1 ha
   obtain ⟨_, -, ha⟩ := bind_ok.1 ha
   obtain ⟨⟨inv, ci0⟩, hinvc, ha⟩ := bind_ok.1 ha
   obtain ⟨⟨rules, ci⟩, hrules, ha⟩ := bind_ok.1 ha

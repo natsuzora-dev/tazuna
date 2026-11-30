@@ -1105,6 +1105,8 @@ theorem resp_decode (senv : ServiceEnv L v (shapes v)) {inp : SymInput v (shapes
   simp only [stepAsk] at ha'
   obtain ⟨t, -, ha'⟩ := bind_ok.1 ha'
   obtain ⟨wf, hwf, ha'⟩ := bind_ok.1 ha'
+  obtain ⟨_, -, ha'⟩ := bind_ok.1 ha'
+  obtain ⟨_, -, ha'⟩ := bind_ok.1 ha'
   obtain ⟨iwf, hiwf, ha'⟩ := bind_ok.1 ha'
   repeat (obtain ⟨_, -, ha'⟩ := bind_ok.1 ha')
   cases pure_ok.1 ha'
