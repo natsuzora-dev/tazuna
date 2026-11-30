@@ -602,10 +602,8 @@ theorem EffectKey.same_self (a : EffectKey) : a.same a = true := by
   simp [EffectKey.same, Ty_same_self, SiteKey.same_self, h1, h2]
 
 theorem sitesOf_mono {S S' : List AnySite} (h : ∀ s ∈ S, s ∈ S') {t : Ty} {x : (Γ : List Ty) × Site Γ t}
-    (hx : x ∈ sitesOf S t) : x ∈ sitesOf S' t := by
-  simp only [sitesOf, List.mem_filterMap] at hx ⊢
-  obtain ⟨a, ha, he⟩ := hx
-  exact ⟨a, h a ha, he⟩
+    (hx : x ∈ sitesOf S t) : x ∈ sitesOf S' t :=
+  mem_sitesOf.2 (h _ (mem_sitesOf.1 hx))
 
 /-- What a layout covers of a program with sites `P` and declarations `ds`: its datatypes and kinds have sorts, and it
 has every request kind the program can make whose fields are data with sorts. -/
@@ -1139,10 +1137,6 @@ theorem lacks_of_avail {t : Ty} (ha : Avail L t) (hn : L.find? t = none) (hf : L
   | false => rfl
   | true => have := hf (ha (lacks_gap hg)); simp [hn] at this
 
-theorem sitesOf_mem {Γ : List Ty} {t : Ty} {s : Site Γ t} (h : (⟨Γ, t, s⟩ : AnySite) ∈ P) : ⟨Γ, s⟩ ∈ sitesOf P t := by
-  simp only [sitesOf, List.mem_filterMap]
-  exact ⟨_, h, by simp [Ty_same_rfl]⟩
-
 theorem codeOk_ite {r : Ty} {m : Term} {a b c : Code r} (h : Code.ite? r m a b = some c) (ha : CodeOk L P ds H r a) :
     CodeOk L P ds H r c := by
   simp only [Code.ite?, Option.bind_eq_bind] at h
@@ -1214,17 +1208,8 @@ theorem closeSite_code {Γ : List Ty} {u : Ty} (σ : Codes Γ) (oa : Expr G Γ (
   · cases hs
 
 theorem sitesOf_filter {P : List AnySite} {t : Ty} {x : (Γ : List Ty) × Site Γ t} (hx : x ∈ sitesOf P t)
-    (s : SiteId) (he : x.2.site = s) : x ∈ sitesOf (P.filter (·.2.2.site == s)) t := by
-  simp only [sitesOf, List.mem_filterMap] at hx ⊢
-  obtain ⟨⟨Γ, u, a⟩, ha, hm⟩ := hx
-  refine ⟨⟨Γ, u, a⟩, List.mem_filter.2 ⟨ha, ?_⟩, hm⟩
-  cases h : Ty.same u t with
-  | none => simp [h] at hm
-  | some q =>
-    obtain ⟨rfl⟩ := q
-    simp only [h, Option.map_some, Option.some.injEq] at hm
-    subst hm
-    simpa using he
+    (s : SiteId) (he : x.2.site = s) : x ∈ sitesOf (P.filter (·.2.2.site == s)) t :=
+  mem_sitesOf.2 (List.mem_filter.2 ⟨mem_sitesOf.1 hx, by simpa using he⟩)
 
 theorem Expr.tys_head {G Γ : List Ty} {t : Ty} (e : Expr G Γ t) : t ∈ Expr.tys e := by
   cases e <;> simp [Expr.tys]
@@ -1480,7 +1465,7 @@ theorem encode_sound (hC : Covers L P ds) : {Γ : List Ty} → {t : Ty} → (e :
     refine sound_bind (encodes_sound hC env σ hσ (fun u hu => ht u (by simp [Expr.tys, hu]))
       (fun s h => hs s (by simp [Expr.sites, h])) (fun h hm => hh h (by simp [Expr.handles, hm])) (fun x hx => hR x (by simp [Expr.sends, hx])) (fun w hw => hg w (by simp [Expr.globals, hw])))
       fun _ _ => sound_bind sound_need_limit fun _ _ => ?_
-    exact ⟨_, sitesOf_mem (s := ⟨⟨site, G, D, hΓ', body⟩, ht'⟩) (hs _ (by simp [Expr.sites])), rfl, rfl⟩
+    exact ⟨⟨_, ⟨⟨site, G, D, hΓ', body⟩, ht'⟩⟩, mem_sitesOf.2 (hs _ (by simp [Expr.sites])), rfl, rfl⟩
   | _, _, .closeEffect .., _, _, _, _, _, _, _ => rfl
 theorem encodes_sound (hC : Covers L P ds) : {Γ : List Ty} → {ts : List Ty} → (es : Exprs G Γ ts) → (σ : Codes Γ) →
     CodesOk L P ds H Γ σ → (∀ u ∈ Exprs.tys es, Avail L u) → (∀ s ∈ Exprs.sites D es, s ∈ P) →

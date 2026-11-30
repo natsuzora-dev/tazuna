@@ -229,7 +229,7 @@ theorem kindTimelyT_sound {L : Layout} {P : List AnySite} {ds : List (String × 
 /-! The semantic side. -/
 
 section
-variable {L : Layout} {T : List TypeDecl} {M : Model} {v : ServiceV} {P : List AnySite} {E : List AnyEffectSite}
+variable {L : Layout} {T : List TypeDecl} {M : Model} {v : ServiceV} {P : List AnySite}
 
 /-- A term of an `Option(Int)` value: its variant test and its field. -/
 theorem optionInt_view {dopt n1 : Nat} (h1 : L.find? (Ty.option (.point .ms)) = some (dopt, n1))
@@ -583,7 +583,7 @@ shape whose invariants hold, an input and a trigger, the model satisfies some as
 nowhere, and of the bound question too or the response's functions fit, and the step fits the slots and is timely,
 the step opens each trigger it does not answer with a deadline in time, and where every machine's `instances` fits
 at the records before it, it keeps the trigger's deadline and passes none. -/
-theorem step_keeps (chk : Checked P E T v) (senv : ServiceEnv L v (shapes v)) {resp : ResponseV v.records v.event}
+theorem step_keeps (chk : Checked P T v) (senv : ServiceEnv L v (shapes v)) {resp : ResponseV v.records v.event}
     {inp : SymInput v (shapes v) senv.nT} {a : StepAsk v inp.stepKind} {bq tq : TypedScript}
     (ha : stepAsk L T P v senv inp = .ok a) (hq : respQuestions L senv.machines resp inp a = .ok (bq, tq))
     (hunT : ∃ c ∈ tq.script.asserts, ¬ Holds M c)
@@ -779,7 +779,7 @@ theorem layoutSorted_prefix {tys more : List Ty} {vs : List Srt} (hv : (tys ++ m
 question is unsat, the step fits the slots (or every bound question is unsat), the response's functions fit them (or
 every response bound question is unsat) and the step is timely: the waiting parts are known where every machine's
 `instances` fits at the records, for every trigger that fits the slots. -/
-theorem state_keeps_fixed (chk : Checked P E T v) (senv : ServiceEnv L v (shapes v)) {resp : ResponseV v.records v.event}
+theorem state_keeps_fixed (chk : Checked P T v) (senv : ServiceEnv L v (shapes v)) {resp : ResponseV v.records v.event}
     (hl : ∀ inp ∈ proveInputs v (shapes v) senv.nT (stateWidth v), RespLine L T P senv resp inp)
     {s : State v} {x : Input v} (hfix : s.front x = s) (hinv : Step.Inv P s) (hsupp : Step.StateSupp s) (hheld : Step.invariants s = [])
     (hkeys : Step.KeysOk T s) (hW : Within L (shapes v) s)
@@ -930,7 +930,7 @@ theorem keeps_front {resp : ResponseV v.records v.event} {F : v.records.den0 →
 question is unsat, the step fits the slots (or every bound question is unsat), the response's functions fit them (or
 every response bound question is unsat) and the step is timely (`state_keeps_fixed` at the state with the answered
 request moved first). -/
-theorem state_keeps (chk : Checked P E T v) (senv : ServiceEnv L v (shapes v)) {resp : ResponseV v.records v.event}
+theorem state_keeps (chk : Checked P T v) (senv : ServiceEnv L v (shapes v)) {resp : ResponseV v.records v.event}
     (hl : ∀ inp ∈ proveInputs v (shapes v) senv.nT (stateWidth v), RespLine L T P senv resp inp)
     {s : State v} (hinv : Step.Inv P s) (hsupp : Step.StateSupp s) (hheld : Step.invariants s = [])
     (hkeys : Step.KeysOk T s) (hW : Within L (shapes v) s) {x : Input v}
@@ -959,7 +959,7 @@ def RespScope (L : Layout) (T : List TypeDecl) (P : List AnySite) (senv : Servic
     ((∀ tr, (embedV L v.event (Ty.up _ v.event_data tr)).isSome → RespFits L T resp s x tr) ∨
       ∀ inp ∈ proveInputs v (shapes v) senv.nT (stateWidth v), RespBoundUnsat L T P senv resp inp)
 
-theorem eachStep_keeps (chk : Checked P E T v) (he : v.Equivariant) (senv : ServiceEnv L v (shapes v))
+theorem eachStep_keeps (chk : Checked P T v) (he : v.Equivariant) (senv : ServiceEnv L v (shapes v))
     {resp : ResponseV v.records v.event}
     (hl : ∀ inp ∈ proveInputs v (shapes v) senv.nT (stateWidth v), RespLine L T P senv resp inp) :
     (xs : List (Input v)) → (s : State v) → Step.Inv P s → Step.StateSupp s → Step.invariants s = [] →
@@ -976,7 +976,7 @@ theorem eachStep_keeps (chk : Checked P E T v) (he : v.Equivariant) (senv : Serv
 /-- A response within the bounds: where every input kind's response target question is unsat, no run on valid inputs
 from an initial state whose invariants hold violates the response, as long as every step of the run stays within the
 slots (`RespScope`). A clock line past a firing bound is refused, so it moves no time. -/
-theorem response_scoped (chk : Checked P E T v) (he : v.Equivariant) (senv : ServiceEnv L v (shapes v))
+theorem response_scoped (chk : Checked P T v) (he : v.Equivariant) (senv : ServiceEnv L v (shapes v))
     {resp : ResponseV v.records v.event}
     (hl : ∀ inp ∈ proveInputs v (shapes v) senv.nT (stateWidth v), RespLine L T P senv resp inp)
     (hinit : Step.invariants (Step.State.init v) = []) (xs : List (Input v))
@@ -989,7 +989,7 @@ theorem response_scoped (chk : Checked P E T v) (he : v.Equivariant) (senv : Ser
 
 /-- Every step of a run stays within the slots where every input kind's bound question and response bound question
 are unsat, every input fits and the state the run starts from is within them. -/
-theorem scope_of_bounds (chk : Checked P E T v) (he : v.Equivariant) (senv : ServiceEnv L v (shapes v))
+theorem scope_of_bounds (chk : Checked P T v) (he : v.Equivariant) (senv : ServiceEnv L v (shapes v))
     {resp : ResponseV v.records v.event} (hin : inputsFit L v = true)
     (hb : ∀ inp ∈ proveInputs v (shapes v) senv.nT (stateWidth v), BoundLine L T P v senv False inp)
     (hrb : ∀ inp ∈ proveInputs v (shapes v) senv.nT (stateWidth v), RespBoundUnsat L T P senv resp inp) :
@@ -1006,7 +1006,7 @@ theorem scope_of_bounds (chk : Checked P E T v) (he : v.Equivariant) (senv : Ser
 /-- A response proved by induction over steps (Prove.proved): where every input kind's response questions and bound
 question are unsat and the initial state and every value an input can carry fit the slots, no run on valid inputs from
 an initial state whose invariants hold violates the response, at any length. -/
-theorem response_holds (chk : Checked P E T v) (he : v.Equivariant) (senv : ServiceEnv L v (shapes v))
+theorem response_holds (chk : Checked P T v) (he : v.Equivariant) (senv : ServiceEnv L v (shapes v))
     {resp : ResponseV v.records v.event}
     (hl : ∀ inp ∈ proveInputs v (shapes v) senv.nT (stateWidth v), RespLine L T P senv resp inp)
     (hrb : ∀ inp ∈ proveInputs v (shapes v) senv.nT (stateWidth v), RespBoundUnsat L T P senv resp inp)
@@ -1182,7 +1182,7 @@ def respBreaks (T : List TypeDecl) (resp : ResponseV v.records v.event) (s : Sta
 its values decode to a state, an input and a trigger, the step from that state on that input breaks a part of the
 response for that trigger, as Lean recomputes it (`respBreaks`). The target question asserts the response's
 functions fit where the step reads them, so their terms are exact there. -/
-theorem resp_cti {E : List AnyEffectSite} (chk : Checked P E T v) (senv : ServiceEnv L v (shapes v))
+theorem resp_cti (chk : Checked P T v) (senv : ServiceEnv L v (shapes v))
     {resp : ResponseV v.records v.event} {inp : SymInput v (shapes v) senv.nT} {a : StepAsk v inp.stepKind} {bq tq : TypedScript}
     (ha : stepAsk L T P v senv inp = .ok a) (hq : respQuestions L senv.machines resp inp a = .ok (bq, tq))
     (hM : ∀ c ∈ tq.script.asserts, Holds M c)

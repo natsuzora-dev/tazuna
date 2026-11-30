@@ -262,8 +262,8 @@ def allUnsat (solver : Solver) (cache : System.FilePath) (inputs : List String) 
 /-- The trace of a run a search found, or why it has none. A run that faults nowhere and whose inputs carry only ids
 from outside or ones an earlier out line showed always writes (`traceOf_ok`), and its trace reads as the spec
 (`foundTrace_reads`). -/
-def foundTrace {P : List AnySite} {E : List AnyEffectSite} {T : List TypeDecl} {v : ServiceV}
-    (chk : Ir.Checked P E T v) (xs : List (Input v)) : Except String TraceFile :=
+def foundTrace {P : List AnySite} {T : List TypeDecl} {v : ServiceV}
+    (chk : Ir.Checked P T v) (xs : List (Input v)) : Except String TraceFile :=
   if hnf : TakenRun T (State.init v) xs then
     if knownRun T [] (State.init v) xs then
       match h : traceOf T v xs with
@@ -278,8 +278,8 @@ def foundTrace {P : List AnySite} {E : List AnyEffectSite} {T : List TypeDecl} {
 
 /-- A found run's trace reads as the spec from the initial state, so verify replays it as passed unless it runs out
 of tries (`replayAt_iff`). -/
-theorem foundTrace_reads {P : List AnySite} {E : List AnyEffectSite} {T : List TypeDecl} {v : ServiceV}
-    {chk : Ir.Checked P E T v} (hv : v.Equivariant) {xs : List (Input v)} {tr : TraceFile}
+theorem foundTrace_reads {P : List AnySite} {T : List TypeDecl} {v : ServiceV}
+    {chk : Ir.Checked P T v} (hv : v.Equivariant) {xs : List (Input v)} {tr : TraceFile}
     (h : foundTrace chk xs = .ok tr) : Reads T v (State.init v) {} tr.numbered := by
   unfold foundTrace at h
   split at h
@@ -388,7 +388,7 @@ def lastHits (xs : List (Input v)) : Bool :=
 
 /-- The trace explore and search write for a run that reaches the target: the run's trace (`foundTrace`, which reads as
 the spec) where its last step shows the target. -/
-def reachTrace {P : List AnySite} {E : List AnyEffectSite} (chk : Checked P E T v) (xs : List (Input v)) :
+def reachTrace {P : List AnySite} (chk : Checked P T v) (xs : List (Input v)) :
     Except String TraceFile := do
   let tr ← foundTrace chk xs
   if lastHits T v g xs then .ok tr else .error "misses the target"
@@ -396,7 +396,7 @@ def reachTrace {P : List AnySite} {E : List AnyEffectSite} (chk : Checked P E T 
 /-- T6: a written trace reaches its target. Its lines read as the spec from the initial state, so verify replays them
 as passed unless it runs out of tries (`replayAt_iff`), and the last step of its run from the initial state shows a
 class the target aims at. -/
-theorem reach_trace {P : List AnySite} {E : List AnyEffectSite} {chk : Checked P E T v} (hv : v.Equivariant)
+theorem reach_trace {P : List AnySite} {chk : Checked P T v} (hv : v.Equivariant)
     {xs : List (Input v)} {tr : TraceFile} (h : reachTrace T v g chk xs = .ok tr) :
     Reads T v (State.init v) {} tr.numbered ∧
       ∃ ys x, xs = ys ++ [x] ∧ Hits T v g x (step T v (run T v (State.init v) ys).1 x) := by

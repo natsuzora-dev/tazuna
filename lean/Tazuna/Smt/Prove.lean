@@ -291,8 +291,8 @@ theorem stateContext_ok {S : SymState v} {c : StateContext} (h : stateContext L 
 
 /-- The state's context holds wherever the symbolic state decodes to a state whose pending wire ids are below the next
 and whose names are below its counter. -/
-theorem stateContext_holds {M : Model} {T : List TypeDecl} {P : List AnySite} {E : List AnyEffectSite}
-    (chk : Checked P E T v) {S : SymState v} {c : StateContext} (h : stateContext L v S = .ok c) {s : State v}
+theorem stateContext_holds {M : Model} {T : List TypeDecl} {P : List AnySite}
+    (chk : Checked P T v) {S : SymState v} {c : StateContext} (h : stateContext L v S = .ok c) {s : State v}
     (hS : S.decode M L T (shapes v) = some s) (hbelow : ∀ p ∈ s.pending, p.id < s.nextId) (hsupp : Step.StateSupp s) :
     Holds M c.wf ∧ Holds M c.below ∧ Holds M c.names := by
   obtain ⟨hwf, hb, hn⟩ := stateContext_ok h

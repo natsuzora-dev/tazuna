@@ -159,7 +159,7 @@ theorem faultVerdict_proved_lines {g : FaultTarget} {fits : Bool}
 /-- T4 behind a proved verdict: where `faultVerdict` reads `g` as proved from statuses that read the service's
 questions, with `fits` the fit of every input and the initial state, no step of any run on valid inputs from an initial
 state whose invariants hold faults with a fault `g` covers (`proved_sound`). -/
-theorem faultVerdict_proved {E : List AnyEffectSite} (chk : Checked P E T v) (he : v.Equivariant)
+theorem faultVerdict_proved (chk : Checked P T v) (he : v.Equivariant)
     {g : FaultTarget} {ks : List (SymInput v (shapes v) senv.nT × Option KindStatus)}
     (hr : StatusesRead L T P v senv ks) (h : faultVerdict g (inputsFit L v && initFits L v) (ks.map (·.2)) = .proved) (f : Fault) (hf : g.covers f = true)
     (hinit : Step.invariants (Step.State.init v) = []) (is : List (Input v))
@@ -172,7 +172,7 @@ theorem faultVerdict_proved {E : List AnyEffectSite} (chk : Checked P E T v) (he
 /-- T4 behind a within-the-bounds verdict: where `faultVerdict` reads `g` as proved or within the bounds, no step of a
 run on valid inputs from an initial state whose invariants hold faults with a fault `g` covers, wherever the state it
 reached and the input fit the slots and the step stays within them (`fault_sound`). -/
-theorem faultVerdict_within {E : List AnyEffectSite} (chk : Checked P E T v) (he : v.Equivariant)
+theorem faultVerdict_within (chk : Checked P T v) (he : v.Equivariant)
     {g : FaultTarget} {fits : Bool} {ks : List (SymInput v (shapes v) senv.nT × Option KindStatus)}
     (hr : StatusesRead L T P v senv ks)
     (h : faultVerdict g fits (ks.map (·.2)) = .proved ∨ faultVerdict g fits (ks.map (·.2)) = .withinBounds) (f : Fault)

@@ -61,7 +61,7 @@ theorem run_keeps (c : CheckedSpec) (hv : v ∈ c.spec.services) {xs : List (Inp
 within the slots and its input kind's step line reads proved, or within the bounds and the step stays within the slots
 (`StepFits`): the bound question or the scope makes the step stay within the slots, and there its encoding relates each
 own effect its events or timers queue to a value. -/
-theorem begins_coded {P : List AnySite} {E : List AnyEffectSite} {T : List TypeDecl} (chk : Checked P E T v)
+theorem begins_coded {P : List AnySite} {T : List TypeDecl} (chk : Checked P T v)
     (senv : ServiceEnv L v (shapes v)) {s : State v} {x : Input v}
     (hq : ∀ inp ∈ proveInputs v (shapes v) senv.nT (stateWidth v),
       BoundLine L T P v senv (StepFits L T P v s x) inp)
@@ -95,7 +95,7 @@ theorem begins_coded {P : List AnySite} {E : List AnyEffectSite} {T : List TypeD
   · simp [h.2.1] at hb
 
 /-- The cascade a step starts begins as its input's kind reads (`SymInput.co`). -/
-theorem begins_coJ {M : Model} {T : List TypeDecl} {P : List AnySite} {E : List AnyEffectSite} (hv : v.Reach P E)
+theorem begins_coJ {M : Model} {T : List TypeDecl} {P : List AnySite} (hv : v.Reach P)
     {shs : List (PendingShape v.event)} {n : Nat} {s : State v} {inp : SymInput v shs n} {hc}
     {x : Input v} (hx : inp.decode M L hc = some x) {a : Step.Acc v} (hb : Step.begins T s x = some a) : inp.CoJ P a := by
   cases inp with
@@ -105,7 +105,7 @@ theorem begins_coJ {M : Model} {T : List TypeDecl} {P : List AnySite} {E : List 
   | clock st tm =>
     obtain ⟨time, t, rfl, -, -⟩ := decode_clock hx
     obtain ⟨s', effs, -, hf, h⟩ := Step.begins_inv T hb
-    exact coJ_clock hv _ _ hf h
+    exact coJ_clock _ _ hf h
   | _ =>
     intro c hc
     obtain ⟨_, _, _, _, _, he⟩ := co_some hc
@@ -113,7 +113,7 @@ theorem begins_coJ {M : Model} {T : List TypeDecl} {P : List AnySite} {E : List 
 
 /-- The cascade a step of a run starts has its own effects among those the input's kind can queue
 (`begins_liveJ`), and as the kind reads them together (`begins_coJ`). -/
-theorem begins_live {P : List AnySite} {E : List AnyEffectSite} {T : List TypeDecl} (chk : Checked P E T v)
+theorem begins_live {P : List AnySite} {T : List TypeDecl} (chk : Checked P T v)
     (senv : ServiceEnv L v (shapes v)) {s : State v} {x : Input v} (hinv : Step.Inv P s) (hkeys : Step.KeysOk T s)
     (hW : Within L (shapes v) s) (hx : (inputVals L chk.callerData x).isSome) {a : Step.Acc v}
     (hb : Step.begins T s x = some a) :

@@ -14,7 +14,7 @@ variable {v : ServiceV}
 -- No `ensures` site means no captured values: the empty list is the meaning, not a fallback.
 set_option linter.tazuna.silentDefault false in
 theorem ensuresFn_mem {t : Ty} : (ens : Option ((Γ : List Ty) × Site Γ t)) → (env : (Ty.tuple ((ens.map (·.1)).getD [])).den0) →
-    ∀ f ∈ ensuresFn ens env, ∃ s ∈ ens, f.asSite = ⟨s.1, t, s.2⟩
+    ∀ f ∈ ensuresFn ens env, ∃ s ∈ ens, f.asSite = ⟨s.1, t, s.2.toSource⟩
   | none, _, _, hf => by cases hf
   | some ⟨_, _⟩, _, _, hf => by cases hf; exact ⟨_, rfl, rfl⟩
 
@@ -25,7 +25,7 @@ theorem ensuresFn_isNone {t : Ty} : (ens : Option ((Γ : List Ty) × Site Γ t))
   | none, _ | some _, _ => rfl
 
 /-- A request of a service's shape keeps its functions within the program's sites. -/
-theorem shape_reach {P : List AnySite} {E : List AnyEffectSite} (hv : v.Reach P E) {sh : PendingShape v.event}
+theorem shape_reach {P : List AnySite} (hv : v.Reach P) {sh : PendingShape v.event}
     (h : sh ∈ shapes v) (id : Nat)
     (fx : Ty.dens sh.fields) : (EffectV.request (sh.pending id fx).request).Reach P := by
   have hin := shapes_inSites hv h
@@ -36,7 +36,7 @@ theorem shape_reach {P : List AnySite} {E : List AnyEffectSite} (hv : v.Reach P 
   rw [e]
   exact hin.2 s hs
 
-theorem pendingOf_reach {P : List AnySite} {E : List AnyEffectSite} (hv : v.Reach P E) : (shs : List (PendingShape v.event)) → (∀ sh ∈ shs, sh ∈ shapes v) →
+theorem pendingOf_reach {P : List AnySite} (hv : v.Reach P) : (shs : List (PendingShape v.event)) → (∀ sh ∈ shs, sh ∈ shapes v) →
     (id : Nat) → (x : Ty.alts (shs.map PendingShape.fields)) → (EffectV.request (pendingOf shs id x).request).Reach P
   | sh :: _, h, id, .inl fx => shape_reach hv (h sh (List.mem_cons_self ..)) id fx
   | _ :: shs, h, id, .inr y => pendingOf_reach hv shs (fun sh hs => h sh (List.mem_cons_of_mem _ hs)) id y
@@ -45,7 +45,7 @@ variable {M : Model} {L : Layout} {T : List TypeDecl}
 
 /-- A decoded state whose wire ids are below the next one keeps the step invariant: its pending requests come from a
 table, so their ids differ, and from the service's shapes, so they reach only the program's sites. -/
-theorem decode_inv {P : List AnySite} {E : List AnyEffectSite} (hv : v.Reach P E) {s : State v} (hS : (SymState.vars (v := v) 0).decode M L T (shapes v) = some s)
+theorem decode_inv {P : List AnySite} (hv : v.Reach P) {s : State v} (hS : (SymState.vars (v := v) 0).decode M L T (shapes v) = some s)
     (hbelow : ∀ p ∈ s.pending, p.id < s.nextId) : Step.Inv P s := by
   obtain ⟨tbl, -, htbl⟩ := (decode_state hS).pending
   refine ⟨hbelow, ?_, fun p hp => ?_, fun p hp => ?_⟩
@@ -69,7 +69,7 @@ theorem decode_inv {P : List AnySite} {E : List AnyEffectSite} (hv : v.Reach P E
 /-- A model of a question `StepAsk.ask` builds, whose values decode to a state and an input, holds the question's goal,
 and the state keeps the step invariant, every invariant holds there, and the step from it is the one the question's
 terms say. -/
-theorem ask_sound {P : List AnySite} {E : List AnyEffectSite} (chk : Checked P E T v) (senv : ServiceEnv L v (shapes v))
+theorem ask_sound {P : List AnySite} (chk : Checked P T v) (senv : ServiceEnv L v (shapes v))
     {inp : SymInput v (shapes v) senv.nT} {a : StepAsk v inp.stepKind} (ha : stepAsk L T P v senv inp = .ok a) {goal : Term}
     (hM : ∀ c ∈ (a.ask goal).script.asserts, Holds M c)
     {s : State v} (hS : (SymState.vars (v := v) 0).decode M L T (shapes v) = some s)
@@ -114,7 +114,7 @@ theorem ask_sound {P : List AnySite} {E : List AnyEffectSite} (chk : Checked P E
 to a state and an input, the state keeps the step invariant, every invariant holds there, and the step from it is the
 one the question's terms say. So the state, step, outcome and broken rules `prove` recomputes in Lean from the decoded
 values are the solver's counterexample. -/
-theorem cti_sound {P : List AnySite} {E : List AnyEffectSite} (chk : Checked P E T v) (senv : ServiceEnv L v (shapes v))
+theorem cti_sound {P : List AnySite} (chk : Checked P T v) (senv : ServiceEnv L v (shapes v))
     (inp : SymInput v (shapes v) senv.nT) {gs : List FaultTarget} {qs : List (Question v (shapes v) senv.nT)}
     (hq : questions L T P v senv inp = .ok (gs, qs)) {q : Question v (shapes v) senv.nT} (hmem : q ∈ qs)
     {g : FaultTarget} (hg : q.target = some g) (hM : ∀ a ∈ q.script.asserts, Holds M a)

@@ -19,11 +19,6 @@ structure Source (Γ : List Ty) (t : Ty) where
 structure Site (Γ : List Ty) (t : Ty) extends Source Γ t where
   ht : t.isData = true
 
-/-- An effect site (`Expr.closeEffect`): a source of a function that takes data, of the types `ps`, and returns `r`,
-which holds effects. -/
-structure EffectSite (Γ ps : List Ty) (r : Ty) extends Source Γ (.fn ps r) where
-  hps : (Ty.tuple ps).isData = true
-
 /-- The closure record of defunctionalization: which function it is (its source) and the data values `env` it
 captured. Its meaning is the source's value there (`Closure.eval`) and its code the source's encoding. -/
 structure Closure (t : Ty) where
@@ -45,9 +40,6 @@ abbrev Fun.toSite {t : Ty} (f : Fun t) : Site f.Γ t := ⟨f.source, f.ht⟩
 
 /-- The kept function written at the site `s` with the captured values `env`. -/
 def Site.fn {Γ : List Ty} {t : Ty} (s : Site Γ t) (env : (Ty.tuple Γ).den0) : Fun t := ⟨⟨Γ, s.toSource, env⟩, s.ht⟩
-
-/-- The effect site a kept function that returns effects is written at. -/
-abbrev EffectFun.toSite {ps : List Ty} {r : Ty} (f : EffectFun ps r) : EffectSite f.Γ ps r := ⟨f.source, f.hps⟩
 
 /-- A value with its type, as it crosses the wire. -/
 abbrev WireVal := (t : Ty) × t.den0

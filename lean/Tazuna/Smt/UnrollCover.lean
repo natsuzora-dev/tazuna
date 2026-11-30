@@ -612,8 +612,8 @@ theorem length_flatMap_congr {α β γ : Type} {f : α → List β} {g : α → 
     rw [h a (by simp), length_flatMap_congr l fun b hb => h b (by simp [hb])]
 
 section
-variable {M : Model} {L : Layout} {T : List TypeDecl} {v : ServiceV} {P : List AnySite} {E : List AnyEffectSite}
-  (chk : Checked P E T v) (senv : ServiceEnv L v (shapes v))
+variable {M : Model} {L : Layout} {T : List TypeDecl} {v : ServiceV} {P : List AnySite}
+  (chk : Checked P T v) (senv : ServiceEnv L v (shapes v))
 
 /-- One unrolled step from terms that denote the run's state `s`, whose constants hold the values of a step `x` with
 fitting values from a state within the slots, on a valid input of shown ids, that is not refused, holds its
@@ -876,8 +876,8 @@ theorem forall2_sorted_of {L : Layout} : {tys : List Ty} → {ws : List Val} →
   | _ :: _, _ :: _, ⟨h1, h2⟩, he => ⟨h1 (he _ (by simp)), forall2_sorted_of h2 fun t ht => he t (by simp [ht])⟩
 
 section
-variable {M : Model} {L : Layout} {T : List TypeDecl} {v : ServiceV} {P : List AnySite} {E : List AnyEffectSite}
-  (chk : Checked P E T v) (senv : ServiceEnv L v (shapes v))
+variable {M : Model} {L : Layout} {T : List TypeDecl} {v : ServiceV} {P : List AnySite}
+  (chk : Checked P T v) (senv : ServiceEnv L v (shapes v))
 
 /-- An unrolled step's constants and their values in a run's model: one value per constant, of its sort wherever the
 sort holds one, all data. -/
@@ -982,8 +982,8 @@ theorem unrollSteps_covers (hL : SortedLayout L) : (xs : List (Input v)) → (fs
 end
 
 section
-variable {L : Layout} {T : List TypeDecl} {v : ServiceV} {P : List AnySite} {E : List AnyEffectSite}
-  (chk : Checked P E T v) (senv : ServiceEnv L v (shapes v))
+variable {L : Layout} {T : List TypeDecl} {v : ServiceV} {P : List AnySite}
+  (chk : Checked P T v) (senv : ServiceEnv L v (shapes v))
 
 /-- Every run is a model of its unrolled script: where no input kind's encoding was refused, a run of one input per
 step from the initial state, each of the kind its step fixes (`PicksFit`), whose inputs fit the slots and are valid, whose steps stay within the slots and do not fault, gives a

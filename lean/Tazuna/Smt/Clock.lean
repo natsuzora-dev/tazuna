@@ -718,7 +718,7 @@ variable {L : Layout} {T : List TypeDecl} {M : Model} {v : ServiceV}
 
 /-- What a clock line's firing terms say, where the timers' and the firing's conditions hold: whether the line finds
 its timer, and where it does, the step's end continues from what the firing leaves. -/
-theorem clock_parts {P : List AnySite} {E : List AnyEffectSite} (chk : Checked P E T v)
+theorem clock_parts {P : List AnySite} (chk : Checked P T v)
     {shs : List (PendingShape v.event)} (hshs : ∀ sh ∈ shs, sh.InSites P) (hshp : ShapesHold shs v.declared)
     (s : State v) (hinv : Step.Inv P s) (time : Int) (t : Option (TimerRef v))
     {S : SymState v} (hR : StateRel M L T shs S s) {st : Term} (hst : st.denote M = .int time)
@@ -784,7 +784,7 @@ state's, the timers' and the firing's functions fit and, where the line's timer 
 it holds, a time before the state's is Invalid, a timer the line names that no instance holds due is Invalid, and
 otherwise time moves to the line's, the timer fires and the step ends as its end terms say (`Finished`), the cascade
 it starts waiting only on own effects the own slots code. -/
-theorem clock_encode {P : List AnySite} {E : List AnyEffectSite} (chk : Checked P E T v)
+theorem clock_encode {P : List AnySite} (chk : Checked P T v)
     {shs : List (PendingShape v.event)} (hshs : ∀ sh ∈ shs, sh.InSites P) (hshp : ShapesHold shs v.declared)
     (s : State v) (hinv : Step.Inv P s) (time : Int) (t : Option (TimerRef v))
     {fin : ServiceCode v} (hfin : ServiceCode.of L v = .ok fin) (hcf0 : Holds M fin.fits)

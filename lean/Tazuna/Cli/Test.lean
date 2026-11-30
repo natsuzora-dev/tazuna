@@ -54,7 +54,7 @@ def textLines (text : String) : List String := (text.splitOn "\n").filter (!·.i
 
 section Scenario
 open Tazuna.Ir.Step
-variable {P : List AnySite} {E : List AnyEffectSite} {T : List TypeDecl} {v : ServiceV}
+variable {P : List AnySite} {T : List TypeDecl} {v : ServiceV}
 
 variable (T) in
 /-- The number of the first input, from `k`, that carries an id the service made that no out line before it showed:
@@ -84,7 +84,7 @@ theorem knownRun_of_firstUnshown : (seen : List IdV) → (s : State v) → (xs :
 
 /-- The trace of a scenario, written by the writer of every trace tazuna writes (`traceOf`), or why there is none:
 a step that faults or names no input the state takes, or an input that carries an id no out line showed yet. -/
-def scenarioTrace (chk : Ir.Checked P E T v) (steps : List (StepV v.records v.event v.caller)) :
+def scenarioTrace (chk : Ir.Checked P T v) (steps : List (StepV v.records v.event v.caller)) :
     Except ScenarioStop TraceFile := do
   let ⟨xs, hnf⟩ ← scenarioInputs T v steps
   match hk : firstUnshown T [] (State.init v) xs 1 with
@@ -96,7 +96,7 @@ def scenarioTrace (chk : Ir.Checked P E T v) (steps : List (StepV v.records v.ev
 
 /-- A scenario's trace reads as the spec from the initial state, so verify replays it as passed unless it runs out of
 tries (`replayAt_iff`). -/
-theorem scenarioTrace_reads {chk : Ir.Checked P E T v} (hv : v.Equivariant) {steps : List (StepV v.records v.event v.caller)}
+theorem scenarioTrace_reads {chk : Ir.Checked P T v} (hv : v.Equivariant) {steps : List (StepV v.records v.event v.caller)}
     {tr : TraceFile} (h : scenarioTrace chk steps = .ok tr) : Reads T v (State.init v) {} tr.numbered := by
   unfold scenarioTrace at h
   simp only [bind, Except.bind] at h

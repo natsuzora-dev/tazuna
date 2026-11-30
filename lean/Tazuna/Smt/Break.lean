@@ -65,7 +65,7 @@ def breakGoal {v : ServiceV} {n : Nat} (Bj B : UnrollBase v n) (brk : List Term)
   andT (allT (B.asserts.drop Bj.asserts.length)) (allT brk)
 
 section
-variable {L : Layout} {T : List TypeDecl} {P : List AnySite} {v : ServiceV} {E : List AnyEffectSite}
+variable {L : Layout} {T : List TypeDecl} {P : List AnySite} {v : ServiceV}
 
 /-- A leaf of the search for a run that breaks `g`: the break cube `ps` (its picks in step order, the break step's
 last) has no model, as an unsat answer to its question (`cubeAsk` with `breakGoal`) or a goal false by its shape says,
@@ -125,7 +125,7 @@ theorem unrollBase_tys_succ (senv : ServiceEnv L v (shapes v)) {fs : List (Optio
 no run from the initial state of `d` inputs that fit the slots and are valid, whose steps stay within the slots and
 whose steps before the last fault nowhere, faults at its last step by a fault `g` covers. search's "unsettled within
 k steps" is this at every depth up to k (`noModel_breaks_upto`). -/
-theorem noModel_breaks (chk : Checked P E T v) (senv : ServiceEnv L v (shapes v)) (hL : SortedLayout L)
+theorem noModel_breaks (chk : Checked P T v) (senv : ServiceEnv L v (shapes v)) (hL : SortedLayout L)
     {g : FaultTarget} {d : Nat} (hc : BreakCover (T := T) (P := P) senv g d [])
     {ys : List (Input v)} {x : Input v} (hlen : ys.length + 1 = d)
     (hin : RunIn L T P v chk.callerData (Step.State.init v) (ys ++ [x]))
@@ -302,7 +302,7 @@ theorem noModel_breaks (chk : Checked P E T v) (senv : ServiceEnv L v (shapes v)
 /-- search's "unsettled within k steps" (Search.unsettled): where its break cubes cover every depth from 1 to `k` with
 no model, no run from the initial state of at most `k` inputs within the slots, on valid inputs, whose steps before
 the last fault nowhere, faults at its last step by a fault the target covers: `noModel_breaks` at the run's length. -/
-theorem noModel_breaks_upto (chk : Checked P E T v) (senv : ServiceEnv L v (shapes v)) (hL : SortedLayout L)
+theorem noModel_breaks_upto (chk : Checked P T v) (senv : ServiceEnv L v (shapes v)) (hL : SortedLayout L)
     {g : FaultTarget} {k : Nat} (hc : ∀ d, 1 ≤ d → d ≤ k → BreakCover (T := T) (P := P) senv g d [])
     {ys : List (Input v)} {x : Input v} (hlen : ys.length + 1 ≤ k)
     (hin : RunIn L T P v chk.callerData (Step.State.init v) (ys ++ [x]))

@@ -9,7 +9,9 @@ with its fields (`PendingShape.pending`), the form a symbolic state holds it in.
 
 namespace Tazuna.Ir
 
-abbrev AnySite := (Γ : List Ty) × (t : Ty) × Site Γ t
+/-- A site of either kind (`Expr.close`, `Expr.closeEffect`): where a kept function is written, with its type and
+source. The kinds differ only in typing evidence, which the type itself decides (`sitesOf`). -/
+abbrev AnySite := (Γ : List Ty) × (t : Ty) × Source Γ t
 
 section
 variable {G : List Ty} (D : Defs G)
@@ -25,8 +27,9 @@ def Expr.sites {Γ : List Ty} {t : Ty} : Expr G Γ t → List AnySite
   | .let_ e body | .bin _ e body => Expr.sites e ++ Expr.sites body
   | .case e cs _ => Expr.sites e ++ Clauses.sites cs
   | .list items => Items.sites items
-  | @Expr.close _ _ Γ' t' site env hΓ ht body => ⟨Γ', t', ⟨⟨site, G, D, hΓ, body⟩, ht⟩⟩ :: Exprs.sites env ++ Expr.sites body
-  | .closeEffect _ env _ _ body => Exprs.sites env ++ Expr.sites body
+  | @Expr.close _ _ Γ' t' site env hΓ _ body => ⟨Γ', t', ⟨site, G, D, hΓ, body⟩⟩ :: Exprs.sites env ++ Expr.sites body
+  | @Expr.closeEffect _ _ Γ' ps r site env hΓ _ body =>
+    ⟨Γ', .fn ps r, ⟨site, G, D, hΓ, body⟩⟩ :: Exprs.sites env ++ Expr.sites body
 def Exprs.sites {Γ ts : List Ty} : Exprs G Γ ts → List AnySite
   | .nil => []
   | .cons e es => Expr.sites e ++ Exprs.sites es
@@ -50,47 +53,6 @@ it. -/
 def Defs.sites : {G : List Ty} → Defs G → List AnySite
   | [], .nil => []
   | _ :: _, .snoc defs _ body => defs.sites ++ body.sites defs
-
-abbrev AnyEffectSite := (Γ : List Ty) × (ps : List Ty) × (r : Ty) × EffectSite Γ ps r
-
-section
-variable {G : List Ty} (D : Defs G)
-
-mutual
-/-- The kept functions returning effects an expression writes, nested ones included, each over the definitions `D`. -/
-def Expr.effectSites {Γ : List Ty} {t : Ty} : Expr G Γ t → List AnyEffectSite
-  | .int _ | .str _ | .var _ | .global _ | .prim .. | .bool _ => []
-  | .ctor _ es | .tuple es => Exprs.effectSites es
-  | .field _ _ _ e | .index e _ | .not e | .neg e | .lam e => Expr.effectSites e
-  | .update e p => Expr.effectSites e ++ Patch.effectSites p
-  | .call f args => Expr.effectSites f ++ Exprs.effectSites args
-  | .let_ e body | .bin _ e body => Expr.effectSites e ++ Expr.effectSites body
-  | .case e cs _ => Expr.effectSites e ++ Clauses.effectSites cs
-  | .list items => Items.effectSites items
-  | .close _ env _ _ body => Exprs.effectSites env ++ Expr.effectSites body
-  | @Expr.closeEffect _ _ Γ' ps r site env hΓ hps body =>
-    ⟨Γ', ps, r, ⟨⟨site, G, D, hΓ, body⟩, hps⟩⟩ :: Exprs.effectSites env ++ Expr.effectSites body
-def Exprs.effectSites {Γ ts : List Ty} : Exprs G Γ ts → List AnyEffectSite
-  | .nil => []
-  | .cons e es => Expr.effectSites e ++ Exprs.effectSites es
-def Items.effectSites {Γ : List Ty} {t : Ty} : Items G Γ t → List AnyEffectSite
-  | .nil => []
-  | .cons e es => Expr.effectSites e ++ Items.effectSites es
-def Patch.effectSites {Γ ts : List Ty} : Patch G Γ ts → List AnyEffectSite
-  | .nil => []
-  | .keep rest => Patch.effectSites rest
-  | .set e rest => Expr.effectSites e ++ Patch.effectSites rest
-def Clauses.effectSites {Γ : List Ty} {t r : Ty} {sh : List Shape} {ne : Bool} : Clauses G Γ t r sh ne → List AnyEffectSite
-  | .nil => []
-  | .cons _ body rest => Expr.effectSites body ++ Clauses.effectSites rest
-  | .guarded _ g body rest => Expr.effectSites g ++ Expr.effectSites body ++ Clauses.effectSites rest
-end
-
-end
-
-def Defs.effectSites : {G : List Ty} → Defs G → List AnyEffectSite
-  | [], .nil => []
-  | _ :: _, .snoc defs _ body => defs.effectSites ++ body.effectSites defs
 
 section
 variable {G : List Ty}
@@ -272,9 +234,32 @@ theorem Defs.collect_handles : {G : List Ty} → (D : Defs G) → D.collect hand
 theorem Ty_same_rfl (t : Ty) : Ty.same t t = some ⟨rfl⟩ := by
   obtain ⟨x, e⟩ := Option.isSome_iff_exists.1 (Ty_same_self t); rw [e]
 
-/-- The sites of the type `t`. -/
+/-- The sites of the type `t`, each a site whose function is data: none where `t` is no data, as the type of a kept
+function returning effects is not. -/
 def sitesOf (sites : List AnySite) (t : Ty) : List ((Γ : List Ty) × Site Γ t) :=
-  sites.filterMap fun ⟨Γ, u, s⟩ => (Ty.same u t).map fun ⟨h⟩ => ⟨Γ, h ▸ s⟩
+  if ht : t.isData then sites.filterMap fun ⟨Γ, u, s⟩ => (Ty.same u t).map fun ⟨h⟩ => ⟨Γ, ⟨h ▸ s, ht⟩⟩ else []
+
+/-- A site is one of the sites of its type exactly when its source is one of `sites`. -/
+theorem mem_sitesOf {sites : List AnySite} {t : Ty} {x : (Γ : List Ty) × Site Γ t} :
+    x ∈ sitesOf sites t ↔ (⟨x.1, t, x.2.toSource⟩ : AnySite) ∈ sites := by
+  obtain ⟨Γ, ⟨s, ht⟩⟩ := x
+  simp only [sitesOf, ht, ↓reduceDIte, List.mem_filterMap]
+  constructor
+  · rintro ⟨⟨Γ', u, s'⟩, hm, hs⟩
+    cases hu : Ty.same u t with
+    | none => rw [hu] at hs; cases hs
+    | some p =>
+      obtain ⟨rfl⟩ := p
+      simp only [hu, Option.map_some, Option.some.injEq, Sigma.mk.injEq] at hs
+      obtain ⟨rfl, hs⟩ := hs
+      cases hs
+      exact hm
+  · intro h
+    exact ⟨_, h, by simp [Ty_same_rfl]⟩
+
+theorem mem_sitesOf_self {sites : List AnySite} {t : Ty} {f : Fun t} (h : (⟨f.Γ, t, f.source⟩ : AnySite) ∈ sites) :
+    (⟨f.Γ, f.toSite⟩ : (Γ : List Ty) × Site Γ t) ∈ sitesOf sites t :=
+  mem_sitesOf.2 h
 
 /-- What sent a pending request, with the types of what varies: a machine's instance by its key, or a reaction. -/
 inductive SenderShape : List Ty → Type where
@@ -346,54 +331,53 @@ def PendingShape.pending {e : Ty} (sh : PendingShape e) (id : Nat) (x : Ty.dens 
       ensures := ensuresFn sh.ensures y.2.2.1, onAnswer := sh.onAnswer.fn y.2.2.2.1 }⟩
 
 
-/-- What a function of the step and the globals it reads write: kept functions, handles and sends. -/
-abbrev Uses := List AnySite × List HandleSite × List SendSite
+/-- A kept function of any type. -/
+abbrev AnyClosure := (t : Ty) × Closure t
 
-/-- The kept functions a kept function's source and the globals it reads write: all its values can hold. Computed
-alone where only they are read, since each part of `Closure.uses` walks the definitions. -/
-def Closure.usedSites {t : Ty} (f : Closure t) : List AnySite := f.source.body.uses sitesC f.source.defs
+/-- The kept function with its type. -/
+abbrev Closure.any {t : Ty} (f : Closure t) : AnyClosure := ⟨t, f⟩
 
-/-- The kept functions, handles and sends a kept function's source and the globals it reads write. -/
-def Closure.uses {t : Ty} (f : Closure t) : Uses :=
-  (f.usedSites, f.source.body.uses handlesC f.source.defs, f.source.body.uses sendsC f.source.defs)
+/-- What `c` collects of a kept function's source and of every global it reads, transitively: the kept functions its
+values can hold (`sitesC`), the handles it makes (`handlesC`) or the sends it runs (`sendsC`). -/
+def Closure.uses {α : Type} (c : Collect α) {t : Ty} (f : Closure t) : List α := f.source.body.uses c f.source.defs
 
-/-- What each function a step of the service runs, each response function a run's goal applies and each create's
-table function uses: every kept function of the service (`rootUses_eq`). A site such a function uses (a pending
+/-- Each function a step of the service runs, each response function a run's goal applies and each create's table
+function: every kept function of the service (`rootFuns_eq`). A site such a function uses (a pending
 request's `on_answer`, an own command's) uses no more (`Expr.uses_closed`), so these are all the codes a script
 meets. -/
-def rootUses (v : ServiceV) : List Uses :=
-  [v.apply.uses, v.invariants.uses] ++
-    v.commands.flatMap (fun x => [x.accepts.uses, x.decide.uses, x.ensures.uses]) ++
-    v.queries.flatMap (fun q => [q.accepts.uses, q.resolve.uses]) ++
+def rootFuns (v : ServiceV) : List AnyClosure :=
+  [v.apply.any, v.invariants.any] ++
+    v.commands.flatMap (fun x => [x.accepts.any, x.decide.any, x.ensures.any]) ++
+    v.queries.flatMap (fun q => [q.accepts.any, q.resolve.any]) ++
     v.machines.flatMap (fun m =>
-      [m.instances.uses, m.on.uses] ++ m.timer.toList.map (·.due.uses) ++ [m.invariants.uses, m.effect.uses]) ++
-    v.reactions.map (·.react.uses) ++ v.subscribes.map (·.wrap.uses) ++
-    v.responses.flatMap (fun r => [r.after.uses, r.then_.uses, r.deadline.uses])
+      [m.instances.any, m.on.any] ++ m.timer.toList.map (·.due.any) ++ [m.invariants.any, m.effect.any]) ++
+    v.reactions.map (·.react.any) ++ v.subscribes.map (·.wrap.any) ++
+    v.responses.flatMap (fun r => [r.after.any, r.then_.any, r.deadline.any])
 
 /-- Every kept function of a service, by field. Each structure is matched whole, so a field added to one of them stops
-this from compiling until it is listed or matched as `_`; `rootUses_eq` then holds only once `rootUses` reads it too.
+this from compiling until it is listed or matched as `_`; `rootFuns_eq` then holds only once `rootFuns` reads it too.
 `_` marks a field that holds no function a script runs: data, names and types; `declares` and `declared` hold the
 commands and queries the service lists and the externals' declarations, whose functions a step reaches through the
 program's sites; `scenarios` run in `test` alone. -/
-def keptUses : ServiceV → List Uses
+def keptFuns : ServiceV → List AnyClosure
   | ⟨⟨_name, _records, _event, _caller, _init, apply, subscribes, _declares, commands, queries, _sources, machines,
       reactions, invariants, responses, _cascade, _scenarios⟩, _declared⟩ =>
-    [apply.uses, invariants.uses] ++
+    [apply.any, invariants.any] ++
       commands.flatMap (fun (⟨_name, _input, _rejection, _callers, accepts, decide, ensures⟩ : CommandV _records _event _caller) =>
-        [accepts.uses, decide.uses, ensures.uses]) ++
+        [accepts.any, decide.any, ensures.any]) ++
       queries.flatMap (fun (⟨_name, _input, _output, _callers, accepts, resolve⟩ : QueryV _records _caller) =>
-        [accepts.uses, resolve.uses]) ++
+        [accepts.any, resolve.any]) ++
       machines.flatMap (fun (⟨_name, _key, _state, instances, _initial, on, timer, effect, invariants⟩ :
           MachineV _records _event) =>
-        [instances.uses, on.uses] ++ timer.toList.map (fun (⟨due, _firing⟩ : TimerV _ _ _) => due.uses) ++
-          [invariants.uses, effect.uses]) ++
-      reactions.map (fun (⟨_name, react⟩ : ReactionV _records _event) => react.uses) ++
-      subscribes.map (fun (⟨⟨_name, _sourceEvent, wrap⟩, _source⟩ : SubscriptionV _event) => wrap.uses) ++
+        [instances.any, on.any] ++ timer.toList.map (fun (⟨due, _firing⟩ : TimerV _ _ _) => due.any) ++
+          [invariants.any, effect.any]) ++
+      reactions.map (fun (⟨_name, react⟩ : ReactionV _records _event) => react.any) ++
+      subscribes.map (fun (⟨⟨_name, _sourceEvent, wrap⟩, _source⟩ : SubscriptionV _event) => wrap.any) ++
       responses.flatMap (fun (⟨_name, after, then_, _within, deadline⟩ : ResponseV _records _event) =>
-        [after.uses, then_.uses, deadline.uses])
+        [after.any, then_.any, deadline.any])
 
-/-- `rootUses` reads every kept function of the service. -/
-theorem rootUses_eq (v : ServiceV) : rootUses v = keptUses v := by
+/-- `rootFuns` reads every kept function of the service. -/
+theorem rootFuns_eq (v : ServiceV) : rootFuns v = keptFuns v := by
   obtain ⟨⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _⟩, _⟩ := v
   rfl
 
@@ -403,20 +387,22 @@ def SendSite.handlesIn (w : SendSite) (H : List HandleSite) : List HandleSite :=
   | some hs => hs
   | none => H
 
-/-- The sends a function of the step can run: its own, and those of each kept function it uses, which run when an
-answer or an own command's result reaches it. -/
-def rootSends (r : Uses) : List SendSite :=
-  r.2.2 ++ r.1.flatMap fun s => s.2.2.body.uses sendsC s.2.2.defs
+/-- The sends a function of the step can run: its own, and those of each kept function it uses that an answer or an
+own command's result can reach: one whose function is data, as an `on_answer` is. -/
+def rootSends (r : AnyClosure) : List SendSite :=
+  r.2.uses sendsC ++ ((r.2.uses sitesC).filter (·.2.1.isData)).flatMap fun s => s.2.2.body.uses sendsC s.2.2.defs
 
 /-- The handles the service's own sends can name: each send's own, or for a send whose handle is no global called in
 place, every handle of the function it is in. Every own effect of the service names one of these. -/
 def ServiceV.sentHandles (v : ServiceV) : List HandleSite :=
-  (rootUses v).flatMap fun r => (rootSends r).flatMap (·.handlesIn r.2.1)
+  (rootFuns v).flatMap fun r =>
+    let hs := r.2.uses handlesC
+    (rootSends r).flatMap (·.handlesIn hs)
 
 /-- The handles the service's own sends name for certain: each send whose handle is a global called in place that
 makes exactly one handle. -/
 def ServiceV.definiteSends (v : ServiceV) : List HandleSite :=
-  (rootUses v).flatMap fun r => (rootSends r).filterMap fun w => match w.handles with
+  (rootFuns v).flatMap fun r => (rootSends r).filterMap fun w => match w.handles with
     | some [h] => some h
     | _ => none
 
@@ -451,8 +437,8 @@ def ServiceV.callerRules (v : ServiceV) : List (Illegal × String) :=
 /-- The senders a service's states can name, each with the kept functions its requests can hold: a machine's
 instance by its key, or a reaction, with the sites its effect function can reach. -/
 def senderShapes (v : ServiceV) : List ((ks : List Ty) × SenderShape ks × List AnySite) :=
-  v.machines.map (fun m => ⟨[m.key], .machine m.name m.key, m.effect.usedSites⟩) ++
-    v.reactions.map fun x => ⟨[], .reaction x.name, x.react.usedSites⟩
+  v.machines.map (fun m => ⟨[m.key], .machine m.name m.key, m.effect.uses sitesC⟩) ++
+    v.reactions.map fun x => ⟨[], .reaction x.name, x.react.uses sitesC⟩
 
 -- No `ensures` site means no captured values: the empty list is the meaning, not a fallback.
 set_option linter.tazuna.silentDefault false in
@@ -543,7 +529,7 @@ theorem pendingOf_mem {e : Ty} : (shs : List (PendingShape e)) → (id : Nat) �
 
 /-- The sites a shape names are sites of `P`. -/
 def PendingShape.InSites {e : Ty} (P : List AnySite) (sh : PendingShape e) : Prop :=
-  (⟨sh.answerΓ, _, sh.onAnswer⟩ : AnySite) ∈ P ∧ ∀ s ∈ sh.ensures, (⟨s.1, _, s.2⟩ : AnySite) ∈ P
+  (⟨sh.answerΓ, _, sh.onAnswer.toSource⟩ : AnySite) ∈ P ∧ ∀ s ∈ sh.ensures, (⟨s.1, _, s.2.toSource⟩ : AnySite) ∈ P
 
 /-- Whether the expression is a built-in that builds a scenario or one of its steps, which no step of a service runs. -/
 def Expr.scenarioPrim {G Γ : List Ty} {t : Ty} : Expr G Γ t → Bool

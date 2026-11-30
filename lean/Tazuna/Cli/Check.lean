@@ -55,8 +55,8 @@ def readIr (root path : String) : Cmd (Option Json) := do
     invalidIr e
     return none
 
-theorem reach_canon {P : List Ir.AnySite} {E : List Ir.AnyEffectSite} {s : Ir.SpecV}
-    (h : ∀ v ∈ s.services, v.Reach P E) : ∀ v ∈ s.canon.services, v.Reach P E := by
+theorem reach_canon {P : List Ir.AnySite} {s : Ir.SpecV}
+    (h : ∀ v ∈ s.services, v.Reach P) : ∀ v ∈ s.canon.services, v.Reach P := by
   intro v hv
   obtain ⟨w, hw, rfl⟩ := List.mem_map.1 (Ir.mem_byName.1 hv)
   have h := h w hw
@@ -76,14 +76,16 @@ theorem self_canon {s : Ir.SpecV} (h : ∀ R, ∀ v ∈ s.services, v.Self R) : 
 own (`modelFindings`, none for `spec()`); otherwise none, and one line per finding is printed, each prefixed by
 `context`. Its services must reach only the program's sites and relate to themselves, as `p`'s root gives them. -/
 def checkedOf {r : Ir.Ty} (p : Ir.Program r) (s : Ir.SpecV) (modelFindings : List (Ir.Illegal × String))
-    (context : String) (hreach : ∀ v ∈ s.services, v.Reach p.defs.sites p.defs.effectSites)
+    (context : String) (hreach : ∀ v ∈ s.services, v.Reach p.defs.sites)
     (hself : ∀ R, ∀ v ∈ s.services, v.Self R) :
     Cmd (Option { c : Ir.CheckedSpec // c.spec = s ∧ modelFindings = [] }) := do
   let report (findings : List (Ir.Illegal × String)) : Cmd Unit :=
     for (k, message) in findings do
       printLine (.illegal k) [("message", Json.str (context ++ message))]
   if hP : Ir.SitesUnique p.defs.sites then
-    let captures := p.defs.sites.map fun ⟨Γ, _, s⟩ => (s.site, Γ)
+    -- The table-key rule reads the captures of sites whose function is data; a kept function returning effects was
+    -- never among them.
+    let captures := p.defs.sites.filterMap fun ⟨Γ, t, s⟩ => if t.isData then some (s.site, Γ) else none
     -- No proof reads the callers rule, a send it misses still being a fault (`Fault.invalidEffect`), nor the ruleName,
     -- caseName and outsideIdName rules. The computedRuleName rule gives `Checked.literalRules`.
     let callerFindings := s.services.flatMap (fun v => v.callerRules ++ v.ruleNameRules) ++ s.caseNameRules p.types ++
@@ -129,7 +131,7 @@ def loadSpecOf (j : Json) : Cmd (Option Ir.CheckedSpec) := do
     invalidIr e
     return none
   | .ok p =>
-    have hreach : ∀ v ∈ (p.eval ()).services, v.Reach p.defs.sites p.defs.effectSites := Ir.Program.reach p () trivial
+    have hreach : ∀ v ∈ (p.eval ()).services, v.Reach p.defs.sites := Ir.Program.reach p () trivial
     return (← checkedOf p (p.eval ()).canon [] "" (reach_canon hreach)
       (self_canon fun R => Ir.Var.get_rel p.root (Ir.Defs.eval_rel (R := R) p.defs) () () trivial rfl)).map (·.1)
 
@@ -159,7 +161,7 @@ def loadNamedModel (j : Json) (name : String) : Cmd (Option CheckedModel) := do
     return none
   | .ok (_, p) =>
     let m : Ir.ModelV := (p.eval ()).2.1
-    have hs : Ir.Reach p.defs.sites p.defs.effectSites Ir.Ty.spec (p.eval ()).1 := (Ir.Program.reach p () trivial).1
+    have hs : Ir.Reach p.defs.sites Ir.Ty.spec (p.eval ()).1 := (Ir.Program.reach p () trivial).1
     let s := (p.eval ()).1.canon
     let some ⟨c, hc, hm⟩ ← checkedOf p s (m.illegal p.types s) s!"model {name}(): " (reach_canon hs)
       (self_canon fun R => (Ir.Var.get_rel p.root (Ir.Defs.eval_rel (R := R) p.defs) () () trivial).1 rfl)

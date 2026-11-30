@@ -27,7 +27,7 @@ theorem move_next_state {n n' : Node v} {x : Input v} (h : (move T n x).next = s
   · cases h
   · cases h; rfl
 
-theorem Reach.inv {P : List AnySite} {E : List AnyEffectSite} (hv : v.Reach P E) {k : Nat} {n : Node v}
+theorem Reach.inv {P : List AnySite} (hv : v.Reach P) {k : Nat} {n : Node v}
     (h : Reach T sc k n) : Inv P n.state := by
   induction h with
   | init => exact init_inv
@@ -338,7 +338,7 @@ theorem level_spec {cap k : Nat} {st : SearchSt v} (hg : Good T sc st) (lo hi : 
 end Visit
 
 section Sim
-variable {P : List AnySite} {E : List AnyEffectSite}
+variable {P : List AnySite}
 
 /-- Linked nodes of states with the step invariant. -/
 def Lk (P : List AnySite) (a b : Node v) : Prop := Link a b ∧ Inv P a.state ∧ Inv P b.state
@@ -366,7 +366,7 @@ theorem option_rel_refl {α : Type} {r : α → α → Prop} (hr : ∀ a, r a a)
   | some a => .some (hr a)
 
 /-- Related nodes move alike, through any chain of links. -/
-theorem sim_move (chk : Ir.Checked P E T v) (ho : Ordered T v) {a b : Node v} (h : Sim P a b) {x : Input v} (hx : x ∈ inputsOf sc a) :
+theorem sim_move (chk : Ir.Checked P T v) (ho : Ordered T v) {a b : Node v} (h : Sim P a b) {x : Input v} (hx : x ∈ inputsOf sc a) :
     ∃ x' ∈ inputsOf sc b, classes T v x (move T a x).result = classes T v x' (move T b x').result ∧
       (∀ f, (move T a x).result.outcome = .fault f ↔ (move T b x').result.outcome = .fault f) ∧
       (move T a x).broken = (move T b x').broken ∧ Option.Rel (Sim P) (move T a x).next (move T b x').next ∧
@@ -397,7 +397,7 @@ theorem sim_move (chk : Ir.Checked P E T v) (ho : Ordered T v) {a b : Node v} (h
 
 /-- A transition from a node related to a kept node whose transitions reach kept keys reaches a node related to a
 kept node. -/
-theorem sim_step (chk : Ir.Checked P E T v) (hv : v.Equivariant) {st : SearchSt v} (hg : Good T sc st) {i : Nat}
+theorem sim_step (chk : Ir.Checked P T v) (hv : v.Equivariant) {st : SearchSt v} (hg : Good T sc st) {i : Nat}
     (hi : i < st.nodes.size)
     (hcl : ∀ x ∈ inputsOf sc (st.nodes[i]).1, ∀ n', (move T (st.nodes[i]).1 x).next = some n' →
       st.seen.contains n'.key = true)
@@ -421,7 +421,7 @@ theorem sim_step (chk : Ir.Checked P E T v) (hv : v.Equivariant) {st : SearchSt 
       hn''.inv chk.reach, hk'.inv chk.reach⟩⟩
 
 /-- Where every kept node's transitions are kept and reach kept keys, every node reached relates to a kept node. -/
-theorem closed_all (chk : Ir.Checked P E T v) (hv : v.Equivariant) {st : SearchSt v} (hg : Good T sc st)
+theorem closed_all (chk : Ir.Checked P T v) (hv : v.Equivariant) {st : SearchSt v} (hg : Good T sc st)
     (hcl : ∀ i (h : i < st.nodes.size), ∀ x ∈ inputsOf sc (st.nodes[i]).1, ∀ n',
       (move T (st.nodes[i]).1 x).next = some n' → st.seen.contains n'.key = true)
     (h0 : ∃ i, ∃ h : i < st.nodes.size, Sim P (Node.init v) (st.nodes[i]).1) :
@@ -452,7 +452,7 @@ def Covers (P : List AnySite) (T : List TypeDecl) (sc : Tries) (st : SearchSt v)
 
 /-- Where the search stops with the nodes below `lo` closed and `k` levels covered, and the nodes below `pl` reaching
 only keys of nodes below `lo`: what it covers. -/
-theorem stop_case (chk : Ir.Checked P E T v) (hv : v.Equivariant) {st : SearchSt v} {k pl lo hi : Nat}
+theorem stop_case (chk : Ir.Checked P T v) (hv : v.Equivariant) {st : SearchSt v} {k pl lo hi : Nat}
     (hg : Good T sc st) (hhi : hi = st.nodes.size) (hpl : pl ≤ lo)
     (hC : ∀ i (h : i < st.nodes.size), i < lo → ∀ x ∈ inputsOf sc (st.nodes[i]).1,
       Recorded T st (st.nodes[i]).1 x ∧
@@ -491,7 +491,7 @@ theorem stop_case (chk : Ir.Checked P E T v) (hv : v.Equivariant) {st : SearchSt
       exact ⟨i', hi', hk, hcl i' hi' (ha i' hi')⟩
 
 /-- What the levels from `k` on cover (`Covers`). -/
-theorem levels_spec (chk : Ir.Checked P E T v) (hv : v.Equivariant) {depth cap : Nat} :
+theorem levels_spec (chk : Ir.Checked P T v) (hv : v.Equivariant) {depth cap : Nat} :
     (fuel k : Nat) → (st : SearchSt v) → (pl lo hi : Nat) → (sizes : Array Nat) → depth - k ≤ fuel →
     Good T sc st → hi = st.nodes.size → pl ≤ lo → lo ≤ hi →
     (∀ i (h : i < st.nodes.size), i < lo → ∀ x ∈ inputsOf sc (st.nodes[i]).1,
@@ -605,7 +605,7 @@ theorem good_init : Good T sc (SearchSt.init v checks) := by
     exact .init
 
 /-- What the whole search covers (`Covers`). -/
-theorem levels_spec_init {P : List AnySite} {E : List AnyEffectSite} (chk : Ir.Checked P E T v) (hv : v.Equivariant)
+theorem levels_spec_init {P : List AnySite} (chk : Ir.Checked P T v) (hv : v.Equivariant)
     (depth cap : Nat) :
     Covers P T sc (levels T sc depth cap 0 (SearchSt.init v checks) 0 1 #[1]).st
       (levels T sc depth cap 0 (SearchSt.init v checks) 0 1 #[1]).covered
@@ -620,7 +620,7 @@ theorem levels_spec_init {P : List AnySite} {E : List AnyEffectSite} (chk : Ir.C
 
 /-- Every transition from a node reached within the coverage shows only classes, faults and broken responses the search
 kept. -/
-theorem explore_covers {P : List AnySite} {E : List AnyEffectSite} (chk : Ir.Checked P E T v) (hv : v.Equivariant)
+theorem explore_covers {P : List AnySite} (chk : Ir.Checked P T v) (hv : v.Equivariant)
     (sc : Tries) (depth cap : Nat) {j : Nat} {m : Node v} (hm : Reach T sc j m)
     (hcov : j < (search T v sc depth cap checks).coverage.depth ∨ (search T v sc depth cap checks).coverage.stopped = .exhausted)
     {x : Input v} (hx : x ∈ inputsOf sc m) :
@@ -648,7 +648,7 @@ theorem explore_covers {P : List AnySite} {E : List AnyEffectSite} (chk : Ir.Che
 /-- explore covers what it reports: every transition of a run of the scope's inputs that faults nowhere before it, from
 a node reached within `coverage.depth` transitions, or at any depth where `coverage.stopped` is `exhausted` (no state was left),
 shows only classes of out line among `classes` and faults only by a fault among `faults`. -/
-theorem explore_sound {P : List AnySite} {E : List AnyEffectSite} (chk : Ir.Checked P E T v) (hv : v.Equivariant)
+theorem explore_sound {P : List AnySite} (chk : Ir.Checked P T v) (hv : v.Equivariant)
     (sc : Tries) (depth cap : Nat) {j : Nat} {m : Node v} (hm : Reach T sc j m)
     (hcov : j < (search T v sc depth cap checks).coverage.depth ∨ (search T v sc depth cap checks).coverage.stopped = .exhausted)
     {x : Input v} (hx : x ∈ inputsOf sc m) :
@@ -716,7 +716,7 @@ inductive Path (T : List TypeDecl) (sc : Tries) : Node v → List (Input v) → 
   | cons {n n' : Node v} {x : Input v} {xs : List (Input v)} : x ∈ inputsOf sc n → (move T n x).next = some n' →
     Path T sc n' xs → Path T sc n (x :: xs)
 
-theorem path_breaks {P : List AnySite} {E : List AnyEffectSite} (chk : Ir.Checked P E T v) (hv : v.Equivariant)
+theorem path_breaks {P : List AnySite} (chk : Ir.Checked P T v) (hv : v.Equivariant)
     (sc : Tries) (depth cap : Nat) {resp : ResponseV v.records v.event} {r : Nat}
     (hr : v.responses[r]? = some resp) : {n : Node v} → {xs : List (Input v)} → Path T sc n xs → {k : Nat} →
     Reach T sc k n → (k + xs.length ≤ (search T v sc depth cap checks).coverage.depth ∨
@@ -757,7 +757,7 @@ theorem path_breaks {P : List AnySite} {E : List AnyEffectSite} (chk : Ir.Checke
 /-- explore's responses cover what it reports: no run of the scope's inputs within the coverage, from the initial
 state and faulting nowhere, violates a response the search did not see broken, as `ResponseV.Violated` defines it. A
 clock line past a firing bound is refused, so it leaves the state and the moments as they were. -/
-theorem explore_response_sound {P : List AnySite} {E : List AnyEffectSite} (chk : Ir.Checked P E T v)
+theorem explore_response_sound {P : List AnySite} (chk : Ir.Checked P T v)
     (hv : v.Equivariant) (sc : Tries) (depth cap : Nat) {xs : List (Input v)} (hp : Path T sc (Node.init v) xs)
     (hcov : xs.length ≤ (search T v sc depth cap checks).coverage.depth ∨ (search T v sc depth cap checks).coverage.stopped = .exhausted)
     {r : Nat} {resp : ResponseV v.records v.event}
@@ -807,7 +807,7 @@ theorem levels_checks {depth cap : Nat} : (fuel k : Nat) → depth - k ≤ fuel 
 target the cascade of an accepted transition from such a node breaks is among the search's `commutes`. The node
 relates, by a chain of the renamings `step_ren` takes, to a kept node whose accepted transitions all had their
 cascades checked, and related transitions break the same targets (`commuteBreak_ren`). -/
-theorem explore_commute_covers {P : List AnySite} {E : List AnyEffectSite} (chk : Ir.Checked P E T v)
+theorem explore_commute_covers {P : List AnySite} (chk : Ir.Checked P T v)
     (hv : v.Equivariant) (sc : Tries) (depth cap : Nat) {j : Nat} {m : Node v} (hm : Reach T sc j m)
     (hcov : j < (search T v sc depth cap checks).coverage.depth ∨
       (search T v sc depth cap checks).coverage.stopped = .exhausted) :
@@ -916,7 +916,7 @@ theorem kindPairs_contains (st : SearchSt v) {j : Nat} (hj : j < st.nodes.size) 
 inputs are within `coverage.depth` or no state was left, an accepted input of kind `a` that changes the state (no
 chain of renamings relates the states before and after it) followed by an input of kind `b` that does not fault is a
 pair the search kept. So a pair it did not keep (`Explore.pairUnseen`) has no such run within the coverage. -/
-theorem explore_pairs_sound {P : List AnySite} {E : List AnyEffectSite} (chk : Ir.Checked P E T v)
+theorem explore_pairs_sound {P : List AnySite} (chk : Ir.Checked P T v)
     (hv : v.Equivariant) (sc : Tries) (depth cap : Nat) {j : Nat} {m : Node v} (hm : Reach T sc j m)
     (hcov : j + 1 < (search T v sc depth cap checks).coverage.depth ∨ (search T v sc depth cap checks).coverage.stopped = .exhausted)
     {x : Input v} (hx : x ∈ inputsOf sc m) {a : InputKind} (ha : inputKind T v m.state x = some a)

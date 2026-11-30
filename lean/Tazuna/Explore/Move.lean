@@ -599,7 +599,7 @@ theorem clockLines_rel (ho : Ordered T v) {a b : Node v} (h : NodeRen R a b) {t 
       (machinesGet_ren h.state.2.1 j))⟩
 
 /-- Related nodes offer related inputs, in the same order. -/
-theorem inputsOf_rel {P : List AnySite} {E : List AnyEffectSite} (chk : Ir.Checked P E T v) (ho : Ordered T v)
+theorem inputsOf_rel {P : List AnySite} (chk : Ir.Checked P T v) (ho : Ordered T v)
     (hmo : R.ctr.Mono) (sc : Tries) {a b : Node v} (ha : Inv P a.state) (h : NodeRen R a b) :
     Forall2 (Input.Ren R) (inputsOf sc a) (inputsOf sc b) := by
   have hw : ∀ t ∈ v.wireTys, t.comparable = true := fun t ht => (Trace.wire_ordered chk ht).2
@@ -804,7 +804,7 @@ theorem option_rel_mono {α β : Type} {r s : α → β → Prop} (h : ∀ a b, 
 /-- From linked nodes, each input explore tries from the first has one it tries from the second whose transition shows
 the same classes, fault and broken responses, reaches a linked node, is accepted where the first is, is of the
 first's kind, and breaks the same commute targets. -/
-theorem link_move {P : List AnySite} {E : List AnyEffectSite} (chk : Ir.Checked P E T v) (ho : Ordered T v)
+theorem link_move {P : List AnySite} (chk : Ir.Checked P T v) (ho : Ordered T v)
     (sc : Tries) {a b : Node v} (hl : Link a b) (ha : Inv P a.state) {x : Input v} (hx : x ∈ inputsOf sc a) :
     ∃ x' ∈ inputsOf sc b, classes T v x (move T a x).result = classes T v x' (move T b x').result ∧
       (∀ f, (move T a x).result.outcome = .fault f ↔ (move T b x').result.outcome = .fault f) ∧

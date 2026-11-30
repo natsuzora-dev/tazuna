@@ -762,8 +762,8 @@ theorem invalidRule_covered {rules : RuleNames} {name n : String} {c : Ty} {call
 
 /-- The targets miss no class: every class of out line a step from a state the step invariant holds of shows is aimed
 at by some target, given rule names that list every rule an admission can name. -/
-theorem classes_covered (T : List TypeDecl) {P : List AnySite} {E : List AnyEffectSite} {v : ServiceV}
-    (hv : v.Reach P E) {rules : RuleNames} (hr : RulesListed v rules) {s : State v} (hs : Step.Inv P s)
+theorem classes_covered (T : List TypeDecl) {P : List AnySite} {v : ServiceV}
+    (hv : v.Reach P) {rules : RuleNames} (hr : RulesListed v rules) {s : State v} (hs : Step.Inv P s)
     (x : Input v) : ∀ c ∈ classes T v x (step T v s x), ∃ g ∈ targets T v rules, g.covers c = true := by
   intro c hc
   simp only [classes, List.mem_append, List.mem_map] at hc

@@ -515,7 +515,7 @@ theorem WitsOk.right {M : Model} {w : Nat} {B C : List (List (Slot 1) × List (S
 /-- Two runs from `a0` whose results `sameT` finds the same, where its multiset comparisons say what they compare
 (`WitsOk`), end related with every counter kept and the wire ids they sent matched one to one, every wire id below
 `a0`'s next one kept. -/
-theorem rel_of_runs {P : List AnySite} {E : List AnyEffectSite} (chk : Checked P E T v) {a0 A X : Step.Acc v}
+theorem rel_of_runs {P : List AnySite} (chk : Checked P T v) {a0 A X : Step.Acc v}
     (h0 : Step.Acc.Rel ⟨PBij.refl, PBij.refl⟩ a0 a0) {oA oX : EventsOut v} {fA fX : Term}
     (hA : AccRel M L T (shapes v) a0 oA fA 0 (.ok A)) (hX : AccRel M L T (shapes v) a0 oX fX 0 (.ok X))
     {w : Nat} {c : Term} (hc : sameT L v w oA oX = .ok c) (hs : Holds M c) (hw : WitsOk M w (oA.bags oX))
@@ -607,7 +607,7 @@ not commuting, the two effects commute from every step in progress whose state t
 pending requests and own queue hold kept functions of `P`, and which, with the two effects, relates to itself under
 every renaming keeping its counters (`Step.Commutes`). Where A's result matches the actual other order's, the
 canonical order agrees with it (`Step.actual_canon`). -/
-theorem commute_terms {P : List AnySite} {E : List AnyEffectSite} (chk : Checked P E T v) (hv : v.Equivariant)
+theorem commute_terms {P : List AnySite} (chk : Checked P T v) (hv : v.Equivariant)
     (senv : ServiceEnv L v (shapes v))
     {S : SymState v} {a0 : Step.Acc v} (hR : StateRel M L T (shapes v) S a0.state) (hinv : Step.Inv P a0.state)
     (hqk : Step.QueueOk P a0) (hsa : Below Step.Acc.Self a0.state.fresh a0) {t1 t2 : Term} {x1 x2 : OwnEffectV v.event}
@@ -779,7 +779,7 @@ def CommuteFits (S : Ty → Nat) (T : List TypeDecl) (a0 : Step.Acc v) (e1 e2 : 
 
 /-- A commute question's condition holds exactly when every internal step the two orders run fits the slots, where the
 codes' condition holds: what makes its bound question honest. -/
-theorem commute_fits {P : List AnySite} {E : List AnyEffectSite} (chk : Checked P E T v)
+theorem commute_fits {P : List AnySite} (chk : Checked P T v)
     (senv : ServiceEnv L v (shapes v)) {S : SymState v} {a0 : Step.Acc v} (hR : StateRel M L T (shapes v) S a0.state)
     (hinv : Step.Inv P a0.state) (hqk : Step.QueueOk P a0) {t1 t2 : Term} {x1 x2 : OwnEffectV v.event}
     (hx1 : RelV L (.dsl .effect [v.event]) (EffectV.own x1) (t1.denote M)) (hx2 : RelV L (.dsl .effect [v.event]) (EffectV.own x2) (t2.denote M))
@@ -996,7 +996,7 @@ theorem ownPat_holds {P : List AnySite} (senv : ServiceEnv L v (shapes v)) {k : 
 the next id, names below the counter) and whose effect variables hold the target's kinds: the questions' context holds,
 so an unsat bound question makes the codes and the condition hold, and an unsat target question leaves only orders
 that agree. -/
-theorem commute_unfold {P : List AnySite} {E : List AnyEffectSite} (chk : Checked P E T v) (hL : SortedLayout L)
+theorem commute_unfold {P : List AnySite} (chk : Checked P T v) (hL : SortedLayout L)
     (senv : ServiceEnv L v (shapes v))
     {k1 k2 : OwnPlace L v.event} {bq tq : TypedScript} (hq : commuteQuestions L T P v senv k1 k2 = .ok (bq, tq))
     (hM : ∀ n (h : n < (commuteQTys v).length), VarSorted L (commuteQTys v)[n] (M.vars n))
@@ -1109,7 +1109,7 @@ renaming keeping its counters. The models differ only in the question's index va
 whose index values name, for each multiset comparison, a slot whose item the two runs hold a different number of
 times, where one exists, each comparison that holds compares as multisets (`WitsOk`), so an unsat target question
 leaves only orders that agree. -/
-theorem commute_sound {P : List AnySite} {E : List AnyEffectSite} (chk : Checked P E T v) (hv : v.Equivariant)
+theorem commute_sound {P : List AnySite} (chk : Checked P T v) (hv : v.Equivariant)
     (hL : SortedLayout L) (senv : ServiceEnv L v (shapes v))
     {a0 : Step.Acc v} {x1 x2 : OwnEffectV v.event} {k1 k2 : OwnPlace L v.event}
     (hl : CommuteLine L T P v senv (CommuteFits L.count T a0 x1 x2) (k1, k2)) (hna : L.alone P v senv k1 k2 = false)

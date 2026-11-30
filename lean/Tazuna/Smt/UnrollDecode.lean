@@ -500,7 +500,7 @@ def UnrollRun (M : Model) (hc : v.caller.isData = true) {n : Nat} : State v → 
     UnrollRun M hc (step T v s x).state sts xs
   | _, _, _ => False
 
-variable {P : List AnySite} {E : List AnyEffectSite} (chk : Checked P E T v) (senv : ServiceEnv L v (shapes v))
+variable {P : List AnySite} (chk : Checked P T v) (senv : ServiceEnv L v (shapes v))
 
 /-- One unrolled step in a model of its assertions, from terms that denote the run's state `s`, after steps whose
 shown positions are exactly the ids `seen`, is the step from `s` on the input it decodes to; that input is one
@@ -608,8 +608,8 @@ theorem init_rel {S0 : SymState v} (h : initState L v = some S0) : StateRel M L 
 end
 
 section
-variable {M : Model} {L : Layout} {T : List TypeDecl} {v : ServiceV} {P : List AnySite} {E : List AnyEffectSite}
-  (chk : Checked P E T v) (senv : ServiceEnv L v (shapes v))
+variable {M : Model} {L : Layout} {T : List TypeDecl} {v : ServiceV} {P : List AnySite}
+  (chk : Checked P T v) (senv : ServiceEnv L v (shapes v))
 
 end
 

@@ -935,7 +935,7 @@ end InLine
 section Answer
 variable {T : List TypeDecl} {v : ServiceV}
 
-theorem wire_ordered {P : List AnySite} {E : List AnyEffectSite} (chk : Ir.Checked P E T v) {t : Ty}
+theorem wire_ordered {P : List AnySite} (chk : Ir.Checked P T v) {t : Ty}
     (ht : t ∈ v.wireTys) : t.ordered T = true ∧ t.comparable = true := by
   have h := chk.wire
   simp only [ServiceV.wireOk, List.all_eq_true, Bool.and_eq_true] at h
@@ -943,7 +943,7 @@ theorem wire_ordered {P : List AnySite} {E : List AnyEffectSite} (chk : Ir.Check
 
 /-- A step from a state of the invariant keeps it, and its out lines carry values of wire types, which are
 comparable, each request with the input type of the one declaration its external and name pick. -/
-theorem inv_out {P : List AnySite} {E : List AnyEffectSite} (chk : Ir.Checked P E T v) {s : State v} (hs : Inv P s) (x : Input v) :
+theorem inv_out {P : List AnySite} (chk : Ir.Checked P T v) {s : State v} (hs : Inv P s) (x : Input v) :
     Inv P (step T v s x).state ∧ OutReadable v (step T v s x) := by
   have hc : ∀ t ∈ v.wireTys, t.comparable = true := fun t ht => (wire_ordered chk ht).2
   refine ⟨step_inv T chk.reach s hs x, hc _ (List.mem_cons_of_mem _ List.mem_cons_self),
@@ -1017,7 +1017,7 @@ theorem noAnswer (s : State v) (x : Input v) (hc : ∀ i c y, x ≠ .command i c
 end Answer
 
 section InLineReads
-variable {T : List TypeDecl} {v : ServiceV} {P : List AnySite} {E : List AnyEffectSite}
+variable {T : List TypeDecl} {v : ServiceV} {P : List AnySite}
 
 theorem enc_eq {ns ns1 : Names} {t : Ty} {x : t.den0} {c : Option Wire} (h : ns.enc T t x = (ns1, c)) :
     ns1 = ns.bind (idsOf T t x) ∧ c = enc T ns1.name t x := by
@@ -1027,7 +1027,7 @@ theorem enc_eq {ns ns1 : Names} {t : Ty} {x : t.den0} {c : Option Wire} (h : ns.
 
 /-- An in line the writer writes for an input reads back, under the writer's names before it, as an input the same up
 to order: verify's step on it is the writer's step up to order. -/
-theorem inLine_reads (chk : Ir.Checked P E T v) {w : Run v} {s : State v} (hg : w.names.Good)
+theorem inLine_reads (chk : Ir.Checked P T v) {w : Run v} {s : State v} (hg : w.names.Good)
     (hsame : StateSame w.state s) (hinv : Inv P w.state) (hpend : ∀ p ∈ w.state.pending, ∃ n, (p.id, n) ∈ w.names.wires)
     (x : Input v) (hk : ∀ a b, IdV.fresh a b ∈ x.ids T → ∃ n, (IdV.fresh a b, n) ∈ w.names.ids)
     {k : Nat} {w' : Run v} (hw : w.input T v k x = .ok w') :
@@ -1209,7 +1209,7 @@ theorem inLine_reads (chk : Ir.Checked P E T v) {w : Run v} {s : State v} (hg : 
 end InLineReads
 
 section Sim
-variable {T : List TypeDecl} {v : ServiceV} {P : List AnySite} {E : List AnyEffectSite}
+variable {T : List TypeDecl} {v : ServiceV} {P : List AnySite}
 
 /-- What the writer's run and verify's replay keep between inputs: verify's state is the writer's up to the order bags
 and tables are stored in, verify's binding is the writer's names, every request that waits has a wire name, and every
@@ -1224,7 +1224,7 @@ structure Sim (P : List AnySite) (w : Run v) (s : State v) (seen : List IdV) : P
 
 /-- One input the writer writes reads as the spec under its names: its in line reads as the writer's input up to
 order, the binding grows to the writer's names after its out lines, which write the spec's expected lines. -/
-theorem input_reads (chk : Ir.Checked P E T v) (ho : Ordered T v) {w : Run v} {s : State v}
+theorem input_reads (chk : Ir.Checked P T v) (ho : Ordered T v) {w : Run v} {s : State v}
     {seen : List IdV} (hsim : Sim P w s seen) (x : Input v) (hnf : (step T v w.state x).outcome.taken = true)
     (hknown : ∀ i ∈ x.ids T, i.Known seen) {k : Nat} {w' : Run v} (hw : w.input T v k x = .ok w') :
     ∃ inLine outs r' es, w'.lines = w.lines ++ inLine :: outs ∧ inLine.isIn = true ∧
@@ -1298,7 +1298,7 @@ theorem input_reads (chk : Ir.Checked P E T v) (ho : Ordered T v) {w : Run v} {s
 end Sim
 
 section Run
-variable {T : List TypeDecl} {v : ServiceV} {P : List AnySite} {E : List AnyEffectSite}
+variable {T : List TypeDecl} {v : ServiceV} {P : List AnySite}
 
 variable (T) in
 /-- Whether each input carries only ids from outside and ids an earlier step's out lines showed, after `seen`: what
@@ -1352,7 +1352,7 @@ theorem known_of {seen : List IdV} {s : State v} {x : Input v} {xs : List (Input
 
 /-- The lines the writer adds for the inputs from `w` read as the spec from verify's state `s` under the writer's
 names. -/
-theorem run_reads (chk : Ir.Checked P E T v) (ho : Ordered T v) :
+theorem run_reads (chk : Ir.Checked P T v) (ho : Ordered T v) :
     (xs : List (Input v)) → (w : Run v) → (k : Nat) → (s : State v) → (seen : List IdV) → Sim P w s seen →
     knownRun T seen w.state xs = true → TakenRun T w.state xs →
     ∀ r, xs.foldlM (fun (run, k) x => do pure (← run.input T v (k + 1) x, k + 1)) (w, k) = .ok r →
@@ -1403,7 +1403,7 @@ theorem init_same (hc : v.records.comparable = true) : StateSame (State.init v) 
 /-- A trace explore or search writes for a run from the initial state reads as the spec, so verify replays it as passed unless
 it runs out of tries (`replayAt_iff`): where no step of the run faults and each input carries only ids from outside and
 ids an earlier out line showed. -/
-theorem traceOf_reads (chk : Ir.Checked P E T v) (ho : Ordered T v) {xs : List (Input v)}
+theorem traceOf_reads (chk : Ir.Checked P T v) (ho : Ordered T v) {xs : List (Input v)}
     (hnf : TakenRun T (State.init v) xs) (hkn : knownRun T [] (State.init v) xs = true) {tr : TraceFile}
     (h : traceOf T v xs = .ok tr) : Reads T v (State.init v) {} tr.numbered := by
   unfold traceOf at h
@@ -1425,8 +1425,8 @@ end Run
 
 /-- `verify`'s replay of a trace that writes the implementation's own clock values: unless it runs out of tries, it
 passes exactly when some binding reads the trace from the initial state at the trace's first time. -/
-theorem replayAt_iff {P : List AnySite} {E : List AnyEffectSite} {T : List TypeDecl} {v : ServiceV}
-    (chk : Ir.Checked P E T v) (lines : List (Nat × Line)) (h : ∀ k, replayAt T v lines ≠ .limit k) :
+theorem replayAt_iff {P : List AnySite} {T : List TypeDecl} {v : ServiceV}
+    (chk : Ir.Checked P T v) (lines : List (Nat × Line)) (h : ∀ k, replayAt T v lines ≠ .limit k) :
     replayAt T v lines = .passed ↔ Reads T v { State.init v with now := origin lines } {} lines :=
   readFrom_iff_of T v (I := Inv P) (fun _ x hs => inv_out chk hs x)
     ⟨by simp [State.init], by simp [State.init], by simp [State.init], by simp [State.init]⟩ lines h

@@ -208,11 +208,11 @@ theorem siteFor_reach {P : List AnySite} {t : Ty} {k : SiteKey} {f : Fun t} (hP 
   exact this (hΓ ▸ Ty_sames_self _)
 
 theorem siteFor_spec {P : List AnySite} {t : Ty} {k : SiteKey} {Γ : List Ty} {s : Site Γ t}
-    (h : siteFor P t k = some ⟨Γ, s⟩) : (⟨Γ, t, s⟩ : AnySite) ∈ P ∧ s.site = k.site ∧ Γ = k.Γ := by
+    (h : siteFor P t k = some ⟨Γ, s⟩) : (⟨Γ, t, s.toSource⟩ : AnySite) ∈ P ∧ s.site = k.site ∧ Γ = k.Γ := by
   have hm := List.mem_of_find?_eq_some h
   have hs := List.find?_some h
   simp only [siteMatch, Bool.and_eq_true, beq_iff_eq] at hs
-  exact ⟨mem_sitesOf hm, hs.1, eq_of_sames hs.2⟩
+  exact ⟨mem_sitesOf.1 hm, hs.1, eq_of_sames hs.2⟩
 
 theorem ownQuery_mem {name : String} {i o : Ty} {x : QueryV v.records v.caller}
     {h : i = x.input ∧ o = x.output} (hx : Step.ownQuery (v := v) name i o = some ⟨x, h⟩) : x ∈ v.queries := by
@@ -273,7 +273,7 @@ set_option linter.tazuna.silentDefault false in
 holds exactly when the internal step `Step.runOwn` runs fits (`ownFits`); wherever it holds, the fault term holds
 exactly when the outcome terms name a fault, which is `Step.runOwn`'s, and otherwise the internal step runs to its end
 with what the step terms denote (`AccRel`). -/
-theorem ownKind_encode {P : List AnySite} {E : List AnyEffectSite} (chk : Checked P E T v)
+theorem ownKind_encode {P : List AnySite} (chk : Checked P T v)
     {shs : List (PendingShape v.event)} (hshs : ∀ sh ∈ shs, sh.InSites P) (hshp : ShapesHold shs v.declared)
     (a : Step.Acc v)
     {apply : Code (Ty.fn [Ty.applyCtx v.records, v.event] v.records)} {ca : Term} (happ : v.apply.code L = .ok (apply, ca))
@@ -660,7 +660,7 @@ theorem filter_tests {α : Type} {y : Term × α} : (ks : List (Bool × Term × 
 (`ownLive`), the condition holds exactly when the internal step `Step.runOwn` runs fits (`ownFits`); wherever it
 holds, the fault term holds exactly when the model's kind names a fault, which is `Step.runOwn`'s, and otherwise the
 internal step runs to its end with what the merged terms denote. -/
-theorem ownStep_encode {P : List AnySite} {E : List AnyEffectSite} (chk : Checked P E T v)
+theorem ownStep_encode {P : List AnySite} (chk : Checked P T v)
     {shs : List (PendingShape v.event)} (hshs : ∀ sh ∈ shs, sh.InSites P) (hshp : ShapesHold shs v.declared)
     (a : Step.Acc v)
     {apply : Code (Ty.fn [Ty.applyCtx v.records, v.event] v.records)} {ca : Term} (happ : v.apply.code L = .ok (apply, ca))

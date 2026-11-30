@@ -314,7 +314,7 @@ theorem funKey_read {P : List AnySite} (hP : SitesUnique P) (hR : ∀ c c', A c 
   have e := site_eq hP hf hg hs
   obtain ⟨⟨Γ, ⟨site, G, defs, hΓ, body⟩, env⟩, ht⟩ := f
   obtain ⟨⟨Γ', ⟨site', G', defs', hΓ', body'⟩, env'⟩, ht'⟩ := g
-  simp only [Fun.asSite, Sigma.mk.injEq] at e
+  simp only [Closure.asSite, Sigma.mk.injEq] at e
   obtain ⟨rfl, e⟩ := e
   simp only [heq_eq_eq, Sigma.mk.injEq, true_and] at e
   cases e

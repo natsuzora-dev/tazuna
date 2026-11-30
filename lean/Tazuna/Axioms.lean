@@ -105,7 +105,7 @@ elab "#check_tazuna_reach" : command => do
     -- explore and search write distinct targets of distinct services to distinct files, so none overwrites or removes another's.
     ``Tazuna.Cli.traceFile_inj,
     -- The layout's roots read every kept function of a service: its structures are matched whole, field by field.
-    ``Tazuna.Ir.rootUses_eq,
+    ``Tazuna.Ir.rootFuns_eq,
     -- The bound-reached condition the step scripts ask. T2 (`step_encode`) is what the verdict theorems below rest on.
     ``Tazuna.Smt.boundReached_iff,
     -- T3, completeness: every state a run reaches, within the slots, is the decoding of any model holding its values,

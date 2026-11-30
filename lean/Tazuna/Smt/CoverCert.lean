@@ -348,7 +348,7 @@ theorem breakDead_dead (he : v.Equivariant) {g : FaultTarget} {asks : KindAnswer
 end
 
 section
-variable {L : Layout} {T : List TypeDecl} {P : List AnySite} {v : ServiceV} {E : List AnyEffectSite}
+variable {L : Layout} {T : List TypeDecl} {P : List AnySite} {v : ServiceV}
 
 /-- A reach cube the checker reads as settled or answered unsat is a leaf of `CubesCover`. -/
 theorem reachCube_leaf {senv : ServiceEnv L v (shapes v)} {g : GenTarget} (d : Nat) (ps : List (PickKind v))
@@ -402,7 +402,7 @@ theorem breakCube_leaf {senv : ServiceEnv L v (shapes v)} {g : FaultTarget} (d :
 /-- search's "unreached within k steps" (Search.unreached): where the trees of the depths 1 to k check (`certOk` with
 `reachCube`) and the solver answered unsat to every cube they say it did, no run from the initial state of at most `k`
 inputs within the slots, on which the line's `assumes` hold, shows the target's class at any step (`noModel_upto`). -/
-theorem reachCert_sound (chk : Checked P E T v) (senv : ServiceEnv L v (shapes v)) (hL : SortedLayout L)
+theorem reachCert_sound (chk : Checked P T v) (senv : ServiceEnv L v (shapes v)) (hL : SortedLayout L)
     {g : GenTarget} {base : DepthBases L T P v senv} {cs : List CoverCert}
     (hok : certOk (reachCube L T P v senv g) (fun _ => false) base 1 cs = true)
     (hans : ∀ i c, cs[i]? = some c → ∀ ps ∈ c.unsats v [], CubeAnswered (reachCube L T P v senv g) base (1 + i) ps)
@@ -422,7 +422,7 @@ theorem reachCert_sound (chk : Checked P E T v) (senv : ServiceEnv L v (shapes v
 `breakCube`, a pick dead as the kinds' answers say, `breakDead`) and the solver answered unsat to every cube and kind's
 question they say it did, no run from the initial state of at most `k` inputs within the slots on which
 `Step.Assumption.ofBreaks` holds faults at its last step by a fault the target covers (`noModel_breaks_upto`). -/
-theorem breakCert_sound (chk : Checked P E T v) (senv : ServiceEnv L v (shapes v)) (hL : SortedLayout L)
+theorem breakCert_sound (chk : Checked P T v) (senv : ServiceEnv L v (shapes v)) (hL : SortedLayout L)
     (hv : v.Equivariant) {g : FaultTarget} {base : DepthBases L T P v senv} {asks : KindAnswers L T P v senv}
     (hkinds : KindsAnswered g asks) {cs : List CoverCert}
     (hok : certOk (breakCube L T P v senv g) (breakDead g asks) base 1 cs = true)

@@ -14,11 +14,6 @@ its reactions) whose kept functions are sites that sender can reach. -/
 def FromSender (v : ServiceV) (x : Sender × EffectV v.event) : Prop :=
   ∃ ks sd S, ⟨ks, sd, S⟩ ∈ senderShapes v ∧ (Ty.tuple ks).isData = true ∧ (∃ kv, x.1 = sd.sender kv) ∧ x.2.Reach S
 
-theorem mem_sitesOf_self {P : List AnySite} {t : Ty} {f : Fun t} (h : f.asSite ∈ P) :
-    (⟨f.Γ, f.toSite⟩ : (Γ : List Ty) × Site Γ t) ∈ sitesOf P t := by
-  simp only [sitesOf, List.mem_filterMap]
-  exact ⟨f.asSite, h, by simp only [Fun.asSite, Ty_same_rfl]; rfl⟩
-
 theorem ownerIn_mem {e : Ty} {r : RequestV e} {ds : List (String × ExternalDeclaredV)} {x : String} (h : r.ownerIn ds = some x) :
     ∃ d, (x, d) ∈ ds ∧ r.declaredBy (x, d) = true := by
   simp only [RequestV.ownerIn, Option.map_eq_some_iff] at h
@@ -119,7 +114,7 @@ structure Inv (s : State v) : Prop where
   /-- Every pending request is of the service's shapes, so a symbolic state can hold it. -/
   shaped : ∀ p ∈ s.pending, AtShapes (shapes v) p
 
-variable {P} {E : List AnyEffectSite}
+variable {P}
 
 theorem Inv.congr {s s' : State v} (h : Inv P s) (hp : s'.pending = s.pending) (hn : s'.nextId = s.nextId) :
     Inv P s' :=
@@ -135,7 +130,7 @@ def EffsReach (P : List AnySite) {e : Ty} (effs : List (Sender × EffectV e)) : 
 def EffsFrom (v : ServiceV) (effs : List (Sender × EffectV v.event)) : Prop := ∀ x ∈ effs, FromSender v x
 
 theorem machine_from {m : MachineV v.records v.event} (hm : m ∈ v.machines) (k : m.key.den0)
-    {eff : EffectV v.event} (he : eff.Reach m.effect.usedSites) : FromSender v (.machine m.name ⟨m.key, k⟩, eff) := by
+    {eff : EffectV v.event} (he : eff.Reach (m.effect.uses sitesC)) : FromSender v (.machine m.name ⟨m.key, k⟩, eff) := by
   have hk : m.key.isData = true := by
     have h := m.on.ht
     simp only [Ty.machineCtx, Ty.isData, Ty.isDatas, Ty.isDatass, Bool.and_eq_true] at h
@@ -145,7 +140,7 @@ theorem machine_from {m : MachineV v.records v.event} (hm : m ∈ v.machines) (k
   exact .inl ⟨m, hm, rfl⟩
 
 theorem reaction_from {x : ReactionV v.records v.event} (hx : x ∈ v.reactions) {eff : EffectV v.event}
-    (he : eff.Reach x.react.usedSites) : FromSender v (.reaction x.name, eff) := by
+    (he : eff.Reach (x.react.uses sitesC)) : FromSender v (.reaction x.name, eff) := by
   refine ⟨[], .reaction x.name, _, ?_, rfl, ⟨(), rfl⟩, he⟩
   simp only [senderShapes, List.mem_append, List.mem_map]
   exact .inr ⟨x, hx, rfl⟩
@@ -194,14 +189,14 @@ theorem start_inv (a : Acc v) (effs : List (Sender × EffectV v.event)) (ha : In
             · simp only [List.mem_singleton] at hp; subst hp; exact atShapes_start hsnd hxo _
       | own => intro h1; cases h1; exact ha
 
-theorem enter_reach {r e : Ty} (m : MachineV r e) (hm : m.Reach P E) (records : r.den0) (now : Int)
+theorem enter_reach {r e : Ty} (m : MachineV r e) (hm : m.Reach P) (records : r.den0) (now : Int)
     (key : m.key.den0) (st : m.state.den0) : EffsReach P (enter m records now key st).2 := by
   intro x hx
   simp only [enter, List.mem_map, Option.mem_toList] at hx
   obtain ⟨eff, heff, rfl⟩ := hx
-  exact MachineV.reach_effectAt P m hm.effect key st records now eff heff
+  exact MachineV.reach_effectAt P m hm.effect.used key st records now eff heff
 
-theorem reactKey_reach {r e : Ty} (m : MachineV r e) (hm : m.Reach P E) (insts : List (Instance m))
+theorem reactKey_reach {r e : Ty} (m : MachineV r e) (hm : m.Reach P) (insts : List (Instance m))
     (records : r.den0) (now : Int) (ev : e.den0) (k : m.key.den0) : EffsReach P (reactKey m insts records now ev k).2 := by
   unfold reactKey
   split
@@ -211,7 +206,7 @@ theorem reactKey_reach {r e : Ty} (m : MachineV r e) (hm : m.Reach P E) (insts :
   · exact enter_reach m hm _ _ _ _
 
 theorem machineStep_reach {r e : Ty} (T : List TypeDecl) (records : r.den0) (now : Int) (ev : e.den0)
-    (m : MachineV r e) (insts : List (Instance m)) (hm : m.Reach P E) : EffsReach P (machineStep T records now ev m insts).2 := by
+    (m : MachineV r e) (insts : List (Instance m)) (hm : m.Reach P) : EffsReach P (machineStep T records now ev m insts).2 := by
   intro x hx
   simp only [machineStep, List.mem_flatMap, List.mem_map] at hx
   obtain ⟨_, ⟨k, -, rfl⟩, hx⟩ := hx
@@ -233,15 +228,15 @@ theorem mem_reactMachines_effs {r e : Ty} (T : List TypeDecl) (records : r.den0)
     ∃ sm ∈ xs.toSigma, x ∈ (machineStep T records now ev sm.1 sm.2).2 := by
   simp [(reactMachines_toSigma T records now ev xs).2]
 
-theorem enter_from {m : MachineV v.records v.event} (hm : m ∈ v.machines) (hr : m.Reach P E) (records : v.records.den0)
+theorem enter_from {m : MachineV v.records v.event} (hm : m ∈ v.machines) (records : v.records.den0)
     (now : Int) (key : m.key.den0) (st : m.state.den0) : EffsFrom v (enter m records now key st).2 := by
   intro x hx
   simp only [enter, List.mem_map, Option.mem_toList] at hx
   obtain ⟨eff, heff, rfl⟩ := hx
-  exact machine_from hm key (MachineV.reach_effectAt _ m (EffectFun.reach_own _ hr.effect) key st records now eff heff)
+  exact machine_from hm key (MachineV.reach_effectAt _ m (fun _ h => h) key st records now eff heff)
 
 theorem machineStep_from (T : List TypeDecl) (records : v.records.den0) (now : Int) (ev : v.event.den0)
-    (m : MachineV v.records v.event) (insts : List (Instance m)) (hm : m ∈ v.machines) (hr : m.Reach P E) :
+    (m : MachineV v.records v.event) (insts : List (Instance m)) (hm : m ∈ v.machines) :
     EffsFrom v (machineStep T records now ev m insts).2 := by
   intro x hx
   simp only [machineStep, List.mem_flatMap, List.mem_map] at hx
@@ -250,11 +245,11 @@ theorem machineStep_from (T : List TypeDecl) (records : v.records.den0) (now : I
   unfold reactKey
   split
   · split
-    · exact enter_from hm hr _ _ _ _ x
+    · exact enter_from hm _ _ _ _ x
     · intro hx; cases hx
-  · exact enter_from hm hr _ _ _ _ x
+  · exact enter_from hm _ _ _ _ x
 
-theorem react_inv (T : List TypeDecl) (hv : v.Reach P E) (s : State v) (ev : v.event.den0) (hs : Inv P s) :
+theorem react_inv (T : List TypeDecl) (hv : v.Reach P) (s : State v) (ev : v.event.den0) (hs : Inv P s) :
     Inv P (react T s ev).1 ∧ EffsReach P (react T s ev).2 ∧ EffsFrom v (react T s ev).2 := by
   let records := v.apply.fn (.inl (s.records, s.now, ()), ev, ())
   have hm := mem_reactMachines_effs T records s.now ev s.machines
@@ -264,16 +259,15 @@ theorem react_inv (T : List TypeDecl) (hv : v.Reach P E) (s : State v) (ev : v.e
     exact machineStep_reach T records s.now ev sm.1 sm.2 (hv.machines _ (PerMachine.fst_mem hsm)) x h
   · simp only [List.mem_flatMap, List.mem_map] at h
     obtain ⟨y, hy, eff, heff, rfl⟩ := h
-    exact ReactionV.reach_effectsAt P y (hv.reactions y hy) ev records s.now eff heff
+    exact ReactionV.reach_effectsAt P y (hv.reactions y hy).used ev records s.now eff heff
   · obtain ⟨sm, hsm, h⟩ := hm x h
-    exact machineStep_from T records s.now ev sm.1 sm.2 (PerMachine.fst_mem hsm)
-      (hv.machines _ (PerMachine.fst_mem hsm)) x h
+    exact machineStep_from T records s.now ev sm.1 sm.2 (PerMachine.fst_mem hsm) x h
   · simp only [List.mem_flatMap, List.mem_map] at h
     obtain ⟨y, hy, eff, heff, rfl⟩ := h
-    exact reaction_from hy (ReactionV.reach_effectsAt _ y (EffectFun.reach_own _ (hv.reactions y hy)) ev records s.now
+    exact reaction_from hy (ReactionV.reach_effectsAt _ y (fun _ h => h) ev records s.now
       eff heff)
 
-theorem applyEvents_inv (T : List TypeDecl) (hv : v.Reach P E) (events : List v.event.den0) :
+theorem applyEvents_inv (T : List TypeDecl) (hv : v.Reach P) (events : List v.event.den0) :
     (a : Acc v) → Inv P a.state → {a' : Acc v} → applyEvents T a events = .ok a' → Inv P a'.state := by
   induction events with
   | nil => intro a ha a' h; simp only [applyEvents, List.foldlM_nil, pure, Except.pure, Except.ok.injEq] at h; exact h ▸ ha
@@ -305,7 +299,7 @@ theorem execCommand_acc (T : List TypeDecl) (a : Acc v) (x : CommandV v.records 
         · cases h; rcases ha' with h | ⟨_, h⟩ <;> cases h; exact .inr ⟨_, h1⟩
     · cases h; rcases ha' with h | ⟨_, h⟩ <;> cases h; exact .inl rfl
 
-theorem execCommand_inv (T : List TypeDecl) (hv : v.Reach P E) (a : Acc v) (ha : Inv P a.state)
+theorem execCommand_inv (T : List TypeDecl) (hv : v.Reach P) (a : Acc v) (ha : Inv P a.state)
     (x : CommandV v.records v.event v.caller) (caller : (Ty.origin v.caller).den0) (input : x.input.den0) {r : Ran v x.rejection}
     (h : execCommand T a x caller input = .ok r) (a' : Acc v) (ha' : r = .accepted a' ∨ ∃ j, r = .rejected a' j) :
     Inv P a'.state := by
@@ -313,7 +307,7 @@ theorem execCommand_inv (T : List TypeDecl) (hv : v.Reach P E) (a : Acc v) (ha :
   · exact Inv.congr ha rfl rfl
   · exact applyEvents_inv T hv _ { a with state := { a.state with fresh := a.state.fresh + 1 } } (Inv.congr ha rfl rfl) he
 
-theorem runCommand_inv (T : List TypeDecl) (hv : v.Reach P E) (a : Acc v) (ha : Inv P a.state)
+theorem runCommand_inv (T : List TypeDecl) (hv : v.Reach P) (a : Acc v) (ha : Inv P a.state)
     (x : CommandV v.records v.event v.caller) (caller : (Ty.origin v.caller).den0) (input : x.input.den0)
     (onAnswer : Fun (Ty.fn [Ty.result Ty.nil x.rejection] (.list v.event))) {a' : Acc v}
     (h : runCommand T a x caller input onAnswer = .ok a') : Inv P a'.state := by
@@ -327,7 +321,7 @@ theorem runCommand_inv (T : List TypeDecl) (hv : v.Reach P E) (a : Acc v) (ha : 
     · exact applyEvents_inv T hv _ _ (hi _ (.inl rfl)) h
     · exact applyEvents_inv T hv _ _ (hi _ (.inr ⟨_, rfl⟩)) h
 
-theorem runQuery_inv (T : List TypeDecl) (hv : v.Reach P E) (a : Acc v) (ha : Inv P a.state)
+theorem runQuery_inv (T : List TypeDecl) (hv : v.Reach P) (a : Acc v) (ha : Inv P a.state)
     (x : QueryV v.records v.caller) (caller : (Ty.origin v.caller).den0) (input : x.input.den0)
     (onAnswer : Fun (Ty.fn [x.output] (.list v.event))) {a' : Acc v}
     (h : runQuery T a x caller input onAnswer = .ok a') : Inv P a'.state := by
@@ -336,7 +330,7 @@ theorem runQuery_inv (T : List TypeDecl) (hv : v.Reach P E) (a : Acc v) (ha : In
   · cases h
   · exact applyEvents_inv T hv _ { a with state := { a.state with fresh := a.state.fresh + 1 } } ⟨ha.1, ha.2, ha.3, ha.4⟩ h
 
-theorem runOwn_inv (T : List TypeDecl) (hv : v.Reach P E) (a : Acc v) (ha : Inv P a.state) (eff : OwnEffectV v.event)
+theorem runOwn_inv (T : List TypeDecl) (hv : v.Reach P) (a : Acc v) (ha : Inv P a.state) (eff : OwnEffectV v.event)
     {a' : Acc v} (h : runOwn T a eff = .ok a') : Inv P a'.state := by
   revert h
   cases eff with
@@ -369,7 +363,7 @@ theorem runOwn_inv (T : List TypeDecl) (hv : v.Reach P E) (a : Acc v) (ha : Inv 
         obtain ⟨x, hi, ho⟩ := x
         exact fun h => runQuery_inv T hv a ha x _ _ _ h
 
-theorem finish_inv (T : List TypeDecl) (hv : v.Reach P E) (s0 : State v) (hs : Inv P s0) (x : Except Fault (Acc v))
+theorem finish_inv (T : List TypeDecl) (hv : v.Reach P) (s0 : State v) (hs : Inv P s0) (x : Except Fault (Acc v))
     (hx : ∀ a, x = .ok a → Inv P a.state) : Inv P (finish T s0 x).state := by
   unfold finish ended
   split
@@ -413,7 +407,7 @@ theorem start_queue (a : Acc v) (effs : List (Sender × EffectV v.event)) {a' : 
         · exact ha y hy
         · simp only [List.mem_singleton] at hy; subst hy; exact hx
 
-theorem applyEvents_queue (T : List TypeDecl) (hv : v.Reach P E) (events : List v.event.den0) :
+theorem applyEvents_queue (T : List TypeDecl) (hv : v.Reach P) (events : List v.event.den0) :
     (a : Acc v) → {a' : Acc v} → applyEvents T a events = .ok a' → Inv P a.state → QueueOk P a → QueueOk P a' := by
   induction events with
   | nil => intro a a' h _ hq; simp only [applyEvents, List.foldlM_nil, pure, Except.pure, Except.ok.injEq] at h; exact h ▸ hq
@@ -426,7 +420,7 @@ theorem applyEvents_queue (T : List TypeDecl) (hv : v.Reach P E) (events : List 
       obtain ⟨hs, he, hf⟩ := react_inv T hv a.state ev ha
       exact ih a1 h (start_inv _ _ hs he hf h1) (start_queue _ _ h1 hq he)
 
-theorem runOwn_queue (T : List TypeDecl) (hv : v.Reach P E) (a : Acc v) (ha : Inv P a.state) (hq : QueueOk P a)
+theorem runOwn_queue (T : List TypeDecl) (hv : v.Reach P) (a : Acc v) (ha : Inv P a.state) (hq : QueueOk P a)
     (eff : OwnEffectV v.event) {a' : Acc v} (h : runOwn T a eff = .ok a') : QueueOk P a' := by
   have hcmd : ∀ (x : CommandV v.records v.event v.caller) caller input onAnswer,
       runCommand T a x caller input onAnswer = .ok a' → QueueOk P a' := by
@@ -484,7 +478,7 @@ theorem runOwn_queue (T : List TypeDecl) (hv : v.Reach P E) (a : Acc v) (ha : In
         obtain ⟨x, hi, ho⟩ := x
         exact hqry _ _ _ _
 
-theorem fire_inv (hm : ∀ m ∈ v.machines, m.Reach P E) (s : State v) (hs : Inv P s) (t : Option (TimerRef v))
+theorem fire_inv (hm : ∀ m ∈ v.machines, m.Reach P) (s : State v) (hs : Inv P s) (t : Option (TimerRef v))
     {r : State v × List (Sender × EffectV v.event)} :
     fire s t = some r → Inv P r.1 ∧ EffsReach P r.2 ∧ EffsFrom v r.2 := by
   intro h
@@ -494,15 +488,15 @@ theorem fire_inv (hm : ∀ m ∈ v.machines, m.Reach P E) (s : State v) (hs : In
   · obtain ⟨ms, hms, k, st, hy⟩ := hfx y hy
     exact enter_reach ms.1 (hm _ (PerMachine.fst_mem hms)) _ _ _ _ y hy
   · obtain ⟨ms, hms, k, st, hy⟩ := hfx y hy
-    exact enter_from (PerMachine.fst_mem hms) (hm _ (PerMachine.fst_mem hms)) _ _ _ _ y hy
+    exact enter_from (PerMachine.fst_mem hms) _ _ _ _ y hy
 
 end Step
 
 open Step
 
 /-- A cascade starts from a step in progress that keeps the step invariant. -/
-theorem Step.begins_stepInv (T : List TypeDecl) {P : List AnySite} {E : List AnyEffectSite} {v : ServiceV}
-    (hv : v.Reach P E) {s : State v} (hs : Inv P s) {x : Input v} {a : Acc v} (h : begins T s x = some a) :
+theorem Step.begins_stepInv (T : List TypeDecl) {P : List AnySite} {v : ServiceV}
+    (hv : v.Reach P) {s : State v} (hs : Inv P s) {x : Input v} {a : Acc v} (h : begins T s x = some a) :
     Inv P a.state := by
   have hi := begins_inv T h
   cases x with
@@ -522,13 +516,13 @@ theorem Step.begins_stepInv (T : List TypeDecl) {P : List AnySite} {E : List Any
     exact start_inv { state := s' } effs hf'.1 hf'.2.1 hf'.2.2 h
 
 /-- Every step keeps the invariant. -/
-theorem step_inv (T : List TypeDecl) {P : List AnySite} {E : List AnyEffectSite} {v : ServiceV} (hv : v.Reach P E) (s : State v)
+theorem step_inv (T : List TypeDecl) {P : List AnySite} {v : ServiceV} (hv : v.Reach P) (s : State v)
     (hs : Inv P s) (i : Input v) : Inv P (step T v s i).state :=
   step_keeps T (Inv P) hs (Inv.congr hs rfl rfl) fun s0 e h0 hb =>
     finish_inv T hv s0 h0 e (fun _ ha => Step.begins_stepInv T hv hs (begins_of_cascade T (ha ▸ hb)))
 
 /-- Every state a run reaches from an invariant state keeps the invariant. -/
-theorem run_inv (T : List TypeDecl) {P : List AnySite} {E : List AnyEffectSite} {v : ServiceV} (hv : v.Reach P E) :
+theorem run_inv (T : List TypeDecl) {P : List AnySite} {v : ServiceV} (hv : v.Reach P) :
     (s : State v) → Inv P s → (is : List (Input v)) → Inv P (run T v s is).1
   | _, hs, [] => hs
   | s, hs, i :: is => run_inv T hv _ (step_inv T hv s hs i) is

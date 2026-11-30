@@ -94,21 +94,6 @@ theorem eq_of_sames {a b : List Ty} (h : (Ty.sames a b).isSome = true) : a = b :
 section
 variable {e : Ty} {L : Layout}
 
-theorem mem_sitesOf {sites : List AnySite} {t : Ty} {Γ : List Ty} {s : Site Γ t} (h : ⟨Γ, s⟩ ∈ sitesOf sites t) :
-    (⟨Γ, t, s⟩ : AnySite) ∈ sites := by
-  simp only [sitesOf, List.mem_filterMap] at h
-  obtain ⟨⟨Γ', u, s'⟩, hm, hs⟩ := h
-  cases hu : Ty.same u t with
-  | none => rw [hu] at hs; cases hs
-  | some p =>
-    obtain ⟨e⟩ := p
-    subst e
-    rw [hu] at hs
-    simp only [Option.map_some, Option.some.injEq, Sigma.mk.injEq] at hs
-    obtain ⟨rfl, hs⟩ := hs
-    cases hs
-    exact hm
-
 -- No `ensures` site means no captured values: the empty list is the meaning, not a fallback.
 set_option linter.tazuna.silentDefault false in
 /-- Every shape a service's states can hold names sites its sender reaches. -/
@@ -124,27 +109,27 @@ theorem shapes_inSender {v : ServiceV} {sh : PendingShape v.event} (h : sh ∈ s
     obtain ⟨⟨x, d⟩, -, hrq⟩ := hrq
     have hmk : ∀ (name : String) (i o : Ty) (j : Option Ty)
         (ens : Option ((Γ : List Ty) × Site Γ (Ty.fn [i, answerTy o j] Ty.rules))),
-        (∀ s ∈ ens, (⟨s.1, _, s.2⟩ : AnySite) ∈ S) → ∀ rq' ∈ ((sitesOf S (Ty.fn [answerTy o j] (.list v.event))).filterMap
+        (∀ s ∈ ens, (⟨s.1, _, s.2.toSource⟩ : AnySite) ∈ S) → ∀ rq' ∈ ((sitesOf S (Ty.fn [answerTy o j] (.list v.event))).filterMap
           fun (⟨aΓ, a⟩ : (Γ : List Ty) × Site Γ _) =>
           if h : (Ty.tuple [i, .tuple ((ens.map (·.1)).getD []), .tuple aΓ]).isData = true then
             some (⟨x, name, i, o, j, ens, aΓ, a, h⟩ : RequestShape v.event) else none),
-        (⟨rq'.answerΓ, _, rq'.onAnswer⟩ : AnySite) ∈ S ∧ ∀ s ∈ rq'.ensures, (⟨s.1, _, s.2⟩ : AnySite) ∈ S := by
+        (⟨rq'.answerΓ, _, rq'.onAnswer.toSource⟩ : AnySite) ∈ S ∧ ∀ s ∈ rq'.ensures, (⟨s.1, _, s.2.toSource⟩ : AnySite) ∈ S := by
       intro name i o j ens hens rq' hrq'
       simp only [List.mem_filterMap] at hrq'
       obtain ⟨⟨aΓ, a⟩, ha, hrq'⟩ := hrq'
       split at hrq'
-      · cases hrq'; exact ⟨mem_sitesOf ha, hens⟩
+      · cases hrq'; exact ⟨mem_sitesOf.1 ha, hens⟩
       · cases hrq'
     split at hrq
     · exact hmk _ _ _ _ none (by intro s hs; cases hs) rq hrq
     · obtain ⟨es, hes, hrq⟩ := List.mem_flatMap.1 hrq
       exact hmk _ _ _ none (some es) (by
-        intro s hs; simp only [Option.mem_def, Option.some.injEq] at hs; subst hs; exact mem_sitesOf hes) rq hrq
+        intro s hs; simp only [Option.mem_def, Option.some.injEq] at hs; subst hs; exact mem_sitesOf.1 hes) rq hrq
     · cases hrq
   · cases h
 
 /-- Every shape a service's states can hold names sites of the program. -/
-theorem shapes_inSites {v : ServiceV} {P : List AnySite} {E : List AnyEffectSite} (hv : v.Reach P E)
+theorem shapes_inSites {v : ServiceV} {P : List AnySite} (hv : v.Reach P)
     {sh : PendingShape v.event} (h : sh ∈ shapes v) : sh.InSites P := by
   obtain ⟨⟨ks, snd, S⟩, hS, hin⟩ := shapes_inSender h
   have hSP : ∀ s ∈ S, s ∈ P := by

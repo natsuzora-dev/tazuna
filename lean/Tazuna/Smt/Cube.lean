@@ -144,7 +144,7 @@ theorem extendBase_ok {fs1 fs2 : List (Option (PickKind v))} {B B' : UnrollBase 
 end
 
 section
-variable {L : Layout} {T : List TypeDecl} {v : ServiceV} {P : List AnySite} {E : List AnyEffectSite}
+variable {L : Layout} {T : List TypeDecl} {v : ServiceV} {P : List AnySite}
 
 theorem eachStep_last {p : State v → Input v → Prop} {x : Input v} : (ys : List (Input v)) → (s : State v) →
     Step.EachStep T p s (ys ++ [x]) → Step.EachStep T p s ys ∧ p (run T v s ys).1 x
@@ -159,7 +159,7 @@ theorem inputVals_isSome {hc : v.caller.isData = true} {x : Input v} (h : (unrol
 
 /-- A step that fits the slots from a state within them leaves a state within them, where every input kind's step
 question is built (`stepAsk`): the question's terms say what the step is. -/
-theorem within_fits (chk : Checked P E T v) (senv : ServiceEnv L v (shapes v))
+theorem within_fits (chk : Checked P T v) (senv : ServiceEnv L v (shapes v))
     (hasks : ∀ inp ∈ stepInputs v (shapes v) senv.nT (stateWidth v), ∃ a, stepAsk L T P v senv inp = .ok a)
     {s : State v} (hinv : Step.Inv P s) (hsupp : Step.StateSupp s) (hheld : Step.invariants s = [])
     (hkeys : Step.KeysOk T s) (hW : Within L (shapes v) s) {x : Input v} (hx : (inputVals L chk.callerData x).isSome)
@@ -174,7 +174,7 @@ theorem within_fits (chk : Checked P E T v) (senv : ServiceEnv L v (shapes v))
 
 /-- Every state a run within the slots on valid inputs reaches from the initial state is within the slots, where the
 initial state is and every input kind's step question is built. -/
-theorem within_runIn (chk : Checked P E T v) (he : v.Equivariant) (senv : ServiceEnv L v (shapes v))
+theorem within_runIn (chk : Checked P T v) (he : v.Equivariant) (senv : ServiceEnv L v (shapes v))
     (hasks : ∀ inp ∈ stepInputs v (shapes v) senv.nT (stateWidth v), ∃ a, stepAsk L T P v senv inp = .ok a)
     (hinit : Step.invariants (Step.State.init v) = []) (h0 : initFits L v = true) (ys : List (Input v))
     (hvalid : Step.ValidRun T (Step.State.init v) ys) (hin : RunIn L T P v chk.callerData (Step.State.init v) ys) :
@@ -264,7 +264,7 @@ theorem picksFit_cube {d : Nat} {ps : List (PickKind v)} {xs : List (Input v)} (
 the initial state of `d` inputs that fit the slots and are valid, whose steps stay within the slots and fault
 nowhere, answers at its last step in a class the target aims at. search's "unreached within k steps" is this at
 every depth up to k (`noModel_upto`). -/
-theorem noModel_cubes (chk : Checked P E T v) (senv : ServiceEnv L v (shapes v)) (hL : SortedLayout L)
+theorem noModel_cubes (chk : Checked P T v) (senv : ServiceEnv L v (shapes v)) (hL : SortedLayout L)
     {g : GenTarget} {d : Nat} (hc : CubesCover (T := T) (P := P) senv g d [])
     {ys : List (Input v)} {x : Input v} (hlen : ys.length + 1 = d)
     (hin : RunIn L T P v chk.callerData (Step.State.init v) (ys ++ [x]))
@@ -374,7 +374,7 @@ theorem shownRun_prefix : (ys zs : List (Input v)) → (seen : List IdV) → (s 
 model, no run from the initial state of at most `k` inputs within the slots, on which the line's `assumes` hold, shows
 the target's class at any step. A step of such a run is the last of a run of its prefix's length, on which the
 assumptions still hold, so `noModel_cubes` at that depth rules it out. -/
-theorem noModel_upto (chk : Checked P E T v) (senv : ServiceEnv L v (shapes v)) (hL : SortedLayout L)
+theorem noModel_upto (chk : Checked P T v) (senv : ServiceEnv L v (shapes v)) (hL : SortedLayout L)
     {g : GenTarget} {k : Nat}
     (hc : ∀ d, 1 ≤ d → d ≤ k → CubesCover (T := T) (P := P) senv g d [])
     {xs : List (Input v)} (hlen : xs.length ≤ k) (hin : RunIn L T P v chk.callerData (Step.State.init v) xs)

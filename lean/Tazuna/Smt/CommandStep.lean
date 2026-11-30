@@ -109,7 +109,7 @@ Wherever it holds, the outcome terms decide the step's outcome: an unlisted orig
 Invalid; a rejection is the rejection the terms denote; a broken `ensures` rule is the step's fault; otherwise the
 step ends as its end terms say (`Finished`), and the cascade an acceptance starts waits only on own effects the own
 slots code. The fresh counter advances in every case. -/
-theorem command_encode {P : List AnySite} {E : List AnyEffectSite} {v : ServiceV} (chk : Checked P E T v)
+theorem command_encode {P : List AnySite} {v : ServiceV} (chk : Checked P T v)
     {shs : List (PendingShape v.event)} (hshs : ∀ sh ∈ shs, sh.InSites P) (hshp : ShapesHold shs v.declared)
     (s : State v) (hsinv : Step.Inv P s)
     (i : Fin v.commands.length) (caller : v.caller.den0) (input : (v.commands.get i).input.den0)

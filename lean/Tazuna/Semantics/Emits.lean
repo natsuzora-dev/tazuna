@@ -1213,10 +1213,10 @@ end
 
 section
 variable {i : Nat} {okV : Nat → Prop} {ok : Nat → Bool}
-  {P : List AnySite} {E : List AnyEffectSite} {G : List Ty} {D : Defs G}
-  (hg : ∀ {t : Ty} (v : Var G t), (∀ s ∈ D.usesAt sitesC v.idx, s ∈ P) → Reach P E t (v.get D.eval))
-  (hDE : ∀ s ∈ D.effectSites, s ∈ E) (hi : UserDecl i) (hok : ∀ k, okV k ↔ ok k = true)
-include hg hDE hi hok
+  {P : List AnySite} {G : List Ty} {D : Defs G}
+  (hg : ∀ {t : Ty} (v : Var G t), (∀ s ∈ D.usesAt sitesC v.idx, s ∈ P) → Reach P t (v.get D.eval))
+  (hi : UserDecl i) (hok : ∀ k, okV k ↔ ok k = true)
+include hg hi hok
 
 set_option linter.unusedSectionVars false
 
@@ -1226,78 +1226,72 @@ theorem Expr.okIn_ok {Γ : List Ty} {t : Ty} (e : Expr G Γ t) (h : e.okIn i ok 
 
 /-- An expression reaches only the kept functions it writes and those of the globals it reads. -/
 theorem Expr.reach_uses {Γ : List Ty} {t : Ty} (e : Expr G Γ t) (hs : ∀ s ∈ e.uses sitesC D, s ∈ P)
-    (he : ∀ s ∈ e.effectSites D, s ∈ E) (ρ : Ty.dens Γ) (hρ : Reaches P E Γ ρ) : Reach P E t (e.eval D D.eval ρ) := by
+    (ρ : Ty.dens Γ) (hρ : Reaches P Γ ρ) : Reach P t (e.eval D D.eval ρ) := by
   simp only [Expr.uses, Expr.usesWith, sitesC] at hs
-  exact Expr.reach P D D.eval hg hDE e (sub_l hs) (fun j hj s h => sub_r hs s (List.mem_flatMap.2 ⟨j, hj, h⟩)) he ρ hρ
+  exact Expr.reach P D D.eval hg e (sub_l hs) (fun j hj s h => sub_r hs s (List.mem_flatMap.2 ⟨j, hj, h⟩)) ρ hρ
 
 mutual
 /-- Where its variables hold only allowed values, an expression reaches only the sites it writes for them
 (`Expr.liveSites`). -/
 theorem Expr.reach_live {Γ : List Ty} {t : Ty} : (e : Expr G Γ t) → (∀ s ∈ Expr.liveSites i ok D e, s ∈ P) →
-    (∀ s ∈ e.effectSites D, s ∈ E) → (ρ : Ty.dens Γ) → Reaches P E Γ ρ → Oks i okV Γ ρ →
-    Reach P E t (e.eval D D.eval ρ)
-  | .let_ e body, hs, he, ρ, hρ, hoρ => by
+    (ρ : Ty.dens Γ) → Reaches P Γ ρ → Oks i okV Γ ρ →
+    Reach P t (e.eval D D.eval ρ)
+  | .let_ e body, hs, ρ, hρ, hoρ => by
     simp only [Expr.liveSites] at hs
     by_cases hk : e.okIn i ok D = true
     · simp only [hk, ite_true] at hs
-      simp only [Expr.effectSites] at he
-      have hx := Expr.reach_uses hg hDE hi hok e (sub_l hs) (sub_l he) ρ hρ
+      have hx := Expr.reach_uses hg hi hok e (sub_l hs) ρ hρ
       simp only [Expr.eval]
-      exact Expr.reach_live body (sub_r hs) (sub_r he) _ ⟨hx, hρ⟩ ⟨Expr.okIn_ok hg hDE hi hok e hk ρ hoρ, hoρ⟩
+      exact Expr.reach_live body (sub_r hs) _ ⟨hx, hρ⟩ ⟨Expr.okIn_ok hg hi hok e hk ρ hoρ, hoρ⟩
     · simp only [hk] at hs
-      exact Expr.reach_uses hg hDE hi hok _ hs he ρ hρ
-  | .case e cs hc, hs, he, ρ, hρ, hoρ => by
+      exact Expr.reach_uses hg hi hok _ hs ρ hρ
+  | .case e cs hc, hs, ρ, hρ, hoρ => by
     simp only [Expr.liveSites] at hs
     by_cases hk : e.okIn i ok D = true
     · simp only [hk, ite_true] at hs
-      simp only [Expr.effectSites] at he
-      have hx := Expr.reach_uses hg hDE hi hok e (sub_l hs) (sub_l he) ρ hρ
+      have hx := Expr.reach_uses hg hi hok e (sub_l hs) ρ hρ
       simp only [Expr.eval]
-      exact Clauses.reach_live cs (sub_r hs) (sub_r he) ρ hρ hoρ _ hx (Expr.okIn_ok hg hDE hi hok e hk ρ hoρ) _
+      exact Clauses.reach_live cs (sub_r hs) ρ hρ hoρ _ hx (Expr.okIn_ok hg hi hok e hk ρ hoρ) _
     · simp only [hk] at hs
-      exact Expr.reach_uses hg hDE hi hok _ hs he ρ hρ
-  | .int _, hs, he, ρ, hρ, _ | .str _, hs, he, ρ, hρ, _ | .var _, hs, he, ρ, hρ, _
-  | .global _, hs, he, ρ, hρ, _ | .ctor .., hs, he, ρ, hρ, _ | .field .., hs, he, ρ, hρ, _
-  | .index .., hs, he, ρ, hρ, _ | .update .., hs, he, ρ, hρ, _ | .call .., hs, he, ρ, hρ, _
-  | .lam _, hs, he, ρ, hρ, _ | .list _, hs, he, ρ, hρ, _ | .tuple _, hs, he, ρ, hρ, _
-  | .bin .., hs, he, ρ, hρ, _ | .not _, hs, he, ρ, hρ, _ | .neg _, hs, he, ρ, hρ, _
-  | .prim .., hs, he, ρ, hρ, _ | .close .., hs, he, ρ, hρ, _ | .closeEffect .., hs, he, ρ, hρ, _ | .bool _, hs, he, ρ, hρ, _ =>
-    Expr.reach_uses hg hDE hi hok _ hs he ρ hρ
+      exact Expr.reach_uses hg hi hok _ hs ρ hρ
+  | .int _, hs, ρ, hρ, _ | .str _, hs, ρ, hρ, _ | .var _, hs, ρ, hρ, _
+  | .global _, hs, ρ, hρ, _ | .ctor .., hs, ρ, hρ, _ | .field .., hs, ρ, hρ, _
+  | .index .., hs, ρ, hρ, _ | .update .., hs, ρ, hρ, _ | .call .., hs, ρ, hρ, _
+  | .lam _, hs, ρ, hρ, _ | .list _, hs, ρ, hρ, _ | .tuple _, hs, ρ, hρ, _
+  | .bin .., hs, ρ, hρ, _ | .not _, hs, ρ, hρ, _ | .neg _, hs, ρ, hρ, _
+  | .prim .., hs, ρ, hρ, _ | .close .., hs, ρ, hρ, _ | .closeEffect .., hs, ρ, hρ, _ | .bool _, hs, ρ, hρ, _ =>
+    Expr.reach_uses hg hi hok _ hs ρ hρ
 /-- The clause an allowed value takes reaches only the sites the live clauses write. -/
 theorem Clauses.reach_live {Γ : List Ty} {t r : Ty} {sh : List Shape} {ne : Bool} :
     (cs : Clauses G Γ t r sh ne) → (∀ s ∈ Clauses.liveSites i ok D cs, s ∈ P) →
-    (∀ s ∈ Clauses.effectSites D cs, s ∈ E) → (ρ : Ty.dens Γ) →
-    Reaches P E Γ ρ → Oks i okV Γ ρ → (x : t.den) → Reach P E t x → Ok i okV t x →
-    (h : ∃ s ∈ sh, Shape.Matches t s x) → Reach P E r (Clauses.eval D D.eval cs ρ x h)
-  | .nil, _, _, _, _, _, _, _, _, h => False.elim (by simp at h)
-  | .cons p body rest, hs, he, ρ, hρ, hoρ, x, hx, hox, h => by
+    (ρ : Ty.dens Γ) →
+    Reaches P Γ ρ → Oks i okV Γ ρ → (x : t.den) → Reach P t x → Ok i okV t x →
+    (h : ∃ s ∈ sh, Shape.Matches t s x) → Reach P r (Clauses.eval D D.eval cs ρ x h)
+  | .nil, _, _, _, _, _, _, _, h => False.elim (by simp at h)
+  | .cons p body rest, hs, ρ, hρ, hoρ, x, hx, hox, h => by
     simp only [Clauses.eval]
     split
     · rename_i δ hm
       have hl := Pat.live_of_match (fun k => (hok k).1) p x hm hox
       simp only [Clauses.liveSites, hl, ite_true] at hs
-      simp only [Clauses.effectSites] at he
-      exact Expr.reach_live body (sub_l hs) (sub_l he) _
+      exact Expr.reach_live body (sub_l hs) _
         (Dens.reach_append P δ ρ (Pat.reach_match P p x hm hx) hρ)
         (Dens.ok_append δ ρ (Pat.ok_match p x hm hox) hoρ)
     · simp only [Clauses.liveSites] at hs
-      simp only [Clauses.effectSites] at he
-      exact Clauses.reach_live rest (sub_r hs) (sub_r he) ρ hρ hoρ x hx hox _
-  | .guarded p guard body rest, hs, he, ρ, hρ, hoρ, x, hx, hox, h => by
+      exact Clauses.reach_live rest (sub_r hs) ρ hρ hoρ x hx hox _
+  | .guarded p guard body rest, hs, ρ, hρ, hoρ, x, hx, hox, h => by
     simp only [Clauses.eval]
     split
     · rename_i δ hm
       have hl := Pat.live_of_match (fun k => (hok k).1) p x hm hox
       simp only [Clauses.liveSites, hl, ite_true] at hs
-      simp only [Clauses.effectSites] at he
       split
-      · exact Expr.reach_live body (sub_r (sub_l hs)) (sub_r (sub_l he)) _
+      · exact Expr.reach_live body (sub_r (sub_l hs)) _
           (Dens.reach_append P δ ρ (Pat.reach_match P p x hm hx) hρ)
           (Dens.ok_append δ ρ (Pat.ok_match p x hm hox) hoρ)
-      · exact Clauses.reach_live rest (sub_r hs) (sub_r he) ρ hρ hoρ x hx hox h
+      · exact Clauses.reach_live rest (sub_r hs) ρ hρ hoρ x hx hox h
     · simp only [Clauses.liveSites] at hs
-      simp only [Clauses.effectSites] at he
-      exact Clauses.reach_live rest (sub_r hs) (sub_r he) ρ hρ hoρ x hx hox h
+      exact Clauses.reach_live rest (sub_r hs) ρ hρ hoρ x hx hox h
 end
 
 end
@@ -1305,37 +1299,36 @@ end
 /-- What a function that returns effects returns for allowed arguments reaches only the sites it writes for them
 (`EffectFun.liveUses`), where the values it captured cannot hold a value of the declaration `i`. -/
 theorem EffectFun.reach_live {i : Nat} {okV : Nat → Prop} {ok : Nat → Bool} (hi : UserDecl i)
-    (hok : ∀ k, okV k ↔ ok k = true) {P P' : List AnySite} {E : List AnyEffectSite} {ps : List Ty} {r : Ty}
-    (f : EffectFun ps r) (hf : f.Reach P E) (hP' : ∀ s ∈ f.liveUses i ok, s ∈ P')
+    (hok : ∀ k, okV k ↔ ok k = true) {P' : List AnySite} {ps : List Ty} {r : Ty}
+    (f : EffectFun ps r) (hP' : ∀ s ∈ f.liveUses i ok, s ∈ P')
     (hΓ : (Ty.tuple f.Γ).mentions i = false) (xs : (Ty.tuple ps).den0) (hxs : Oks i okV ps (Ty.up _ f.hps xs)) :
-    Tazuna.Ir.Reach P' E r (f.apply xs) := by
+    Tazuna.Ir.Reach P' r (f.apply xs) := by
   have hg : ∀ {t : Ty} (v : Var f.source.G t), (∀ s ∈ f.source.defs.usesAt sitesC v.idx, s ∈ P') →
-      Tazuna.Ir.Reach P' E t (v.get f.source.defs.eval) := fun v h => Defs.reach P' f.source.defs hf.defsEffectSites v h
-  have hu := hf.effectSites
+      Tazuna.Ir.Reach P' t (v.get f.source.defs.eval) := fun v h => Defs.reach P' f.source.defs v h
   unfold EffectFun.apply Closure.eval
   unfold EffectFun.liveUses at hP'
-  revert hu hP'
+  revert hP'
   generalize f.source.body = body
-  intro hP' hu
-  have hρ : Reaches P' E f.Γ (Ty.up _ f.source.hΓ f.env) := reach_data P' (.tuple f.Γ) f.source.hΓ _
-  have hps : Reaches P' E ps (Ty.up _ f.hps xs) := reach_data P' (.tuple ps) f.hps _
-  have hdflt : (∀ s ∈ body.uses sitesC f.source.defs, s ∈ P') → Tazuna.Ir.Reach P' E r
+  intro hP'
+  have hρ : Reaches P' f.Γ (Ty.up _ f.source.hΓ f.env) := reach_data P' (.tuple f.Γ) f.source.hΓ _
+  have hps : Reaches P' ps (Ty.up _ f.hps xs) := reach_data P' (.tuple ps) f.hps _
+  have hdflt : (∀ s ∈ body.uses sitesC f.source.defs, s ∈ P') → Tazuna.Ir.Reach P' r
       (body.eval f.source.defs f.source.defs.eval (Ty.up _ f.source.hΓ f.env) (Ty.up _ f.hps xs)) := fun h => by
     simp only [Expr.uses, Expr.usesWith, sitesC] at h
-    exact Expr.reach P' f.source.defs f.source.defs.eval hg hf.defsEffectSites body (sub_l h)
-      (fun j hj s hs => sub_r h s (List.mem_flatMap.2 ⟨j, hj, hs⟩)) hu _ hρ _ hps
+    exact Expr.reach P' f.source.defs f.source.defs.eval hg body (sub_l h)
+      (fun j hj s hs => sub_r h s (List.mem_flatMap.2 ⟨j, hj, hs⟩)) _ hρ _ hps
   unfold Expr.liveUses at hP'
-  revert hP' hu hdflt
+  revert hP' hdflt
   split
   · rename_i h1 h2
     simp only [Ty.fn.injEq] at h1
     obtain ⟨rfl, rfl⟩ := h1
     cases eq_of_heq h2
-    intro hP' hu _
+    intro hP' _
     simp only [Expr.eval]
-    exact Expr.reach_live hg hf.defsEffectSites hi hok _ hP' (by simpa [Expr.effectSites] using hu) _ (Dens.reach_append P' (Ty.up _ f.hps xs) _ hps hρ)
+    exact Expr.reach_live hg hi hok _ hP' _ (Dens.reach_append P' (Ty.up _ f.hps xs) _ hps hρ)
       (Dens.ok_append _ _ hxs (oks_free _ hΓ _))
-  · intro hP' _ hdflt
+  · intro hP' hdflt
     exact hdflt hP'
 
 /-- The declaration of a custom type of the program's own whose variants hold no value of it, and the variant a value
@@ -1358,7 +1351,7 @@ any state; else those it writes for the states the step can enter (`MachineV.ent
 def MachineV.liveSites {r e : Ty} (m : MachineV r e) (clock : Bool) : List AnySite :=
   match clock, m.enters with
   | false, some (j, ns) => m.effect.liveUses j (fun n => ns.contains n)
-  | _, _ => m.effect.usedSites
+  | _, _ => m.effect.uses sitesC
 
 theorem stateIndex_some : {t : Ty} → {x : t.den0} → {j k : Nat} → stateIndex t x = some (j, k) →
     UserDecl j ∧ ∀ (okV : Nat → Prop), okV k → ∀ h : t.isData = true, Ok j okV t (Ty.up t h x)
@@ -1416,14 +1409,14 @@ theorem MachineV.on_enters {r e : Ty} {m : MachineV r e} {j : Nat} {ns : List Na
 
 /-- The effects a machine starts on entering a state `MachineV.enters` lists reach only the sites its `effect` writes
 for those states. -/
-theorem MachineV.reach_live_effectAt {r e : Ty} (m : MachineV r e) {P P' : List AnySite} {E : List AnyEffectSite}
-    (hm : m.effect.Reach P E) {j : Nat} {ns : List Nat} (he : m.enters = some (j, ns))
+theorem MachineV.reach_live_effectAt {r e : Ty} (m : MachineV r e) {P' : List AnySite} {j : Nat} {ns : List Nat}
+    (he : m.enters = some (j, ns))
     (hP' : ∀ s ∈ m.effect.liveUses j (fun n => ns.contains n), s ∈ P') (key : m.key.den0) (st : m.state.den0)
     (records : r.den0) (now : Int) (hst : ∀ h : m.state.isData = true, Ok j (· ∈ ns) m.state (Ty.up _ h st)) :
     ∀ eff ∈ m.effectAt key st records now, eff.Reach P' := by
   obtain ⟨hUser, -, hk, hr, hΓ, -⟩ := MachineV.enters_some he
-  have hx := EffectFun.reach_live hUser (fun k => ⟨List.elem_eq_true_of_mem, List.mem_of_elem_eq_true⟩) m.effect hm
-    hP' hΓ (.inl (key, st, records, now, ()), ()) (by
+  have hx := EffectFun.reach_live hUser (fun k => ⟨List.elem_eq_true_of_mem, List.mem_of_elem_eq_true⟩)
+    m.effect hP' hΓ (.inl (key, st, records, now, ()), ()) (by
       refine oks_up_cons _ _ _ (fun hc => ?_) (fun _ => trivial)
       have hfs : (Ty.tuple [m.key, m.state, r, .point .ms]).isData = true := by
         simp_all [Ty.machineCtx, Ty.isData, Ty.isDatass, Ty.isDatas]
@@ -1447,10 +1440,10 @@ def ServiceV.liveSites (v : ServiceV) (i : Nat) (ok : Nat → Bool) (clock : Boo
 namespace Step
 
 variable (T : List TypeDecl) {v : ServiceV} {i : Nat} {okV : Nat → Prop} {ok : Nat → Bool}
-  {P : List AnySite} {E : List AnyEffectSite}
+  {P : List AnySite}
 
 section
-variable (hi : UserDecl i) (hq : Quiet i v) (hc : ∀ k ∈ v.cascadeEvs i, okV k) (hv : v.Reach P E)
+variable (hi : UserDecl i) (hq : Quiet i v) (hc : ∀ k ∈ v.cascadeEvs i, okV k) (hv : v.Reach P)
   (hok : ∀ k, okV k ↔ ok k = true) {clock : Bool} {P' : List AnySite} (hP' : ∀ s ∈ v.liveSites i ok clock, s ∈ P')
 include hi hq hc hv hok hP'
 
@@ -1463,7 +1456,6 @@ theorem enter_live {m : MachineV v.records v.event} (hm : m ∈ v.machines) (rec
   intro x hx
   simp only [enter, List.mem_map, Option.mem_toList] at hx
   obtain ⟨eff, heff, rfl⟩ := hx
-  have hr := (hv.machines m hm).effect
   have hin : ∀ s ∈ m.liveSites clock, s ∈ P' := fun s hs => hP' s (by
     simp only [ServiceV.liveSites, List.mem_append, List.mem_flatMap]; exact .inl ⟨m, hm, hs⟩)
   revert hin
@@ -1471,9 +1463,9 @@ theorem enter_live {m : MachineV v.records v.event} (hm : m ∈ v.machines) (rec
   split
   · rename_i j ns hen
     intro hin
-    exact MachineV.reach_live_effectAt m hr hen hin key st records now (hst rfl j ns hen) eff heff
+    exact MachineV.reach_live_effectAt m hen hin key st records now (hst rfl j ns hen) eff heff
   · intro hin
-    exact MachineV.reach_effectAt P' m ⟨hr.site, hin, hr.effectSites, hr.defsEffectSites⟩ key st records now eff heff
+    exact MachineV.reach_effectAt P' m hin key st records now eff heff
 
 theorem react_live (s : State v) (ev : v.event.den0)
     (hev : ∀ h : v.event.isData = true, Ok i okV v.event (Ty.up _ h ev)) : EffsReach P' (react T s ev).2 := by
@@ -1496,7 +1488,7 @@ theorem react_live (s : State v) (ev : v.event.den0)
         (fun _ _ _ hen hs => (MachineV.enters_some hen).2.1 hs) x
   · simp only [List.mem_flatMap, List.mem_map] at h
     obtain ⟨y, hy, eff, heff, rfl⟩ := h
-    have hr := EffectFun.reach_live hi hok y.react (hv.reactions y hy) (fun s hs => hP' s (by
+    have hr := EffectFun.reach_live hi hok y.react (fun s hs => hP' s (by
       simp only [ServiceV.liveSites, List.mem_append, List.mem_flatMap]; exact .inr ⟨y, hy, hs⟩))
       (hq.reactions y hy) (.inl (records, s.now, ()), ev, ()) (oks_up_cons _ _ _ (fun _ => ok_free _ (by
         simp [Ty.reactionCtx, Ty.mentionsL, Ty.mentions, Ty.mentionsLL, hq.records]; (have := hi.ge; omega)) _)

@@ -19,27 +19,14 @@ open Tazuna.Ir
 section
 variable {G : List Ty}
 
-/-- A source of either kind of site, as coverage reads it: the two kinds differ only in their typing evidence. -/
-abbrev AnySource := (Γ : List Ty) × (t : Ty) × Source Γ t
-
-/-- A site's source. -/
-abbrev siteSource (s : AnySite) : AnySource := ⟨s.1, s.2.1, s.2.2.toSource⟩
-
-/-- An effect site's source. -/
-abbrev effectSource (s : AnyEffectSite) : AnySource := ⟨s.1, .fn s.2.1 s.2.2.1, s.2.2.2.toSource⟩
-
-/-- The types a source captures and computes with. -/
-def AnySource.tys (s : AnySource) : List Ty := s.1 ++ Expr.tys s.2.2.body
-
-/-- The sources of the sites and effect sites an expression writes. -/
-def _root_.Tazuna.Ir.Expr.sources {Γ : List Ty} {t : Ty} (D : Defs G) (e : Expr G Γ t) : List AnySource :=
-  (Expr.sites D e).map siteSource ++ (Expr.effectSites D e).map effectSource
+/-- The types a site captures and computes with. -/
+def _root_.Tazuna.Ir.AnySite.tys (s : AnySite) : List Ty := s.1 ++ Expr.tys s.2.2.body
 
 /-- The types a model's definition gives a layout: those its kept functions capture and compute with, as a create
 bound's table is read through its code, and none of the model's own values, which are no state, input or effect of a
 service. -/
 def _root_.Tazuna.Ir.Expr.siteTys {Γ : List Ty} {t : Ty} (D : Defs G) (e : Expr G Γ t) : List Ty :=
-  (Expr.sources D e).flatMap AnySource.tys
+  (Expr.sites D e).flatMap AnySite.tys
 
 /-- The type of every node of every definition, but of a model's or a scenario's definition (`Ty.outsideSteps`) only
 its kept functions'. -/
@@ -130,15 +117,19 @@ commands, each with its own `on_answer`, has two kinds, not four; a handle no st
 def Layout.kindsOf (p : ProgramParts) (v : ServiceV) : Layout :=
   { effects := byName EffectKey.order (dedupBy EffectKey.same (((eventTys p v).flatMap fun e =>
       (requestShapesAt v.declared e p.sites).map (·.key)).filter fun k => Ty.sorteds k.fields && (Ty.tuple k.fields).isData)),
-    owns := byName OwnKey.order (dedupBy OwnKey.same (((rootUses v).flatMap fun r =>
-        (rootSends r).flatMap (SendSite.keys (eventTys p v) r.1 r.2.1)).filter
+    owns := byName OwnKey.order (dedupBy OwnKey.same (((rootFuns v).flatMap fun r =>
+        let ss := r.2.uses sitesC
+        let hs := r.2.uses handlesC
+        (rootSends r).flatMap (SendSite.keys (eventTys p v) ss hs)).filter
       fun k => Ty.sorteds k.fields && (Ty.tuple k.fields).isData)) }
 
 /-- The own kinds that sends naming their handle and writing their `on_answer` in place make. Any other kind of the
 layout comes only from a send that stands for every handle or site of its type (`SendSite.handlesIn`, `sitesIn`). -/
 def Layout.exactOwns (p : ProgramParts) (v : ServiceV) : List OwnKey :=
-  (rootUses v).flatMap fun r => ((rootSends r).filter fun w => w.handles.isSome && w.site.isSome).flatMap
-    (SendSite.keys (eventTys p v) r.1 r.2.1)
+  (rootFuns v).flatMap fun r =>
+    let ss := r.2.uses sitesC
+    let hs := r.2.uses handlesC
+    ((rootSends r).filter fun w => w.handles.isSome && w.site.isSome).flatMap (SendSite.keys (eventTys p v) ss hs)
 
 /-- The types the step's encoders build beyond the state's: contexts, functions' results, rules, event and effect
 lists, answers, own commands' answers, and the inputs, whose terms a run's script declares. They are listed after the program's types, which already hold them where a

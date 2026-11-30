@@ -237,7 +237,7 @@ events before it left (`eventsFit`); wherever it holds, the records and instance
 every event's reaction in turn, the next id term the id after the requests they start, the pending slots hold, where
 flagged, those requests at the ids from `n0`, the queue place term the place after the own commands and queries they
 start, and the own slots hold those at the places from `q0`. -/
-theorem events_encode {P : List AnySite} {E : List AnyEffectSite} (chk : Checked P E T v) {shs : List (PendingShape v.event)}
+theorem events_encode {P : List AnySite} (chk : Checked P T v) {shs : List (PendingShape v.event)}
     (hshs : ∀ sh ∈ shs, sh.InSites P) (hshp : ShapesHold shs v.declared)
     {apply : Code (Ty.fn [Ty.applyCtx v.records, v.event] v.records)} {ca0 : Term} (hap : v.apply.code L = .ok (apply, ca0))
     (hca0 : Holds M ca0) (senv : ServiceEnv L v shs) {now : Term} :
@@ -396,8 +396,7 @@ theorem events_encode {P : List AnySite} {E : List AnyEffectSite} (chk : Checked
             rw [hfls] at hx
             obtain ⟨effs, he, hx⟩ := List.mem_flatten.1 hx
             obtain ⟨sm, hsm, rfl⟩ := List.mem_map.1 he
-            exact hshp x (Step.machineStep_from T recs' s.now ev sm.1 sm.2 (PerMachine.fst_mem hsm)
-              (chk.machines _ (PerMachine.fst_mem hsm)) x hx)
+            exact hshp x (Step.machineStep_from T recs' s.now ev sm.1 sm.2 (PerMachine.fst_mem hsm) x hx)
           obtain ⟨hnT, hnews1, hqT, hown1⟩ := starts_rel chk.sites hshs senv.toStepEnv v.machines senv.machines _ _ hstarts hreach hshaped hn hq
             h6
           rw [hfls] at hnT hnews1 hqT hown1

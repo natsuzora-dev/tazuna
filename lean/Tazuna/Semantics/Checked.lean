@@ -2,9 +2,9 @@ import Tazuna.Semantics.Reach
 import Tazuna.Semantics.Rules
 import Tazuna.Semantics.Rename
 
-/-! What `check` establishes about a service and the sites `P` and effect sites `E` of its program, which every step
-theorem rests on (`Checked`; each field says which rule or loader fact gives it). `check_ok` derives it from a check
-with no finding, so `prove` starts from these facts rather than assuming them (parse, don't validate). -/
+/-! What `check` establishes about a service and the sites `P` of its program, which every step theorem rests on
+(`Checked`; each field says which rule or loader fact gives it). `check_ok` derives it from a check with no finding,
+so `prove` starts from these facts rather than assuming them (parse, don't validate). -/
 
 namespace Tazuna.Ir
 
@@ -39,9 +39,9 @@ as its equality, so a value written reads back as the same value. -/
 def _root_.Tazuna.Ir.ServiceV.wireOk (T : List TypeDecl) (v : ServiceV) : Bool :=
   v.wireTys.all fun t => t.encodes T && t.ordered T && t.comparable
 
-structure Checked (P : List AnySite) (E : List AnyEffectSite) (T : List TypeDecl) (v : ServiceV) : Prop where
+structure Checked (P : List AnySite) (T : List TypeDecl) (v : ServiceV) : Prop where
   sites : SitesUnique P
-  reach : v.Reach P E
+  reach : v.Reach P
   keys : ∀ m ∈ v.machines, m.key.orderable = true ∧ m.key.ordered T = true
   outputs : ∀ x ∈ v.queries, x.output.isFn = false
   stored : v.records.wire = true ∧ ∀ m ∈ v.machines, m.state.wire = true
@@ -76,8 +76,8 @@ structure Checked (P : List AnySite) (E : List AnyEffectSite) (T : List TypeDecl
 
 /-- The state's, events' and callers' types have SMT values whose tables have plain keys: the loader's facts and
 check's tableKey and machineKey rules. -/
-theorem Checked.stateTysOk {P : List AnySite} {E : List AnyEffectSite} {T : List TypeDecl} {v : ServiceV}
-    (hk : Checked P E T v) : v.stateTysOk = true := by
+theorem Checked.stateTysOk {P : List AnySite} {T : List TypeDecl} {v : ServiceV}
+    (hk : Checked P T v) : v.stateTysOk = true := by
   have hl := hk.loaded
   obtain ⟨hr, hm, he, hc⟩ := hk.plainKeys
   simp only [ServiceV.loadedTys, Bool.and_eq_true, List.all_eq_true] at hl
@@ -87,23 +87,23 @@ theorem Checked.stateTysOk {P : List AnySite} {E : List AnyEffectSite} {T : List
   simp only [MachineV.table, Ty.plainKeys, Bool.and_eq_true]
   exact ⟨Ty.plain_of_orderable _ (hk.keys m hmm).1, hm m hmm⟩
 
-theorem Checked.machines {P : List AnySite} {E : List AnyEffectSite} {T : List TypeDecl} {v : ServiceV}
-    (hk : Checked P E T v) : ∀ m ∈ v.machines, m.Reach P E := hk.reach.machines
+theorem Checked.machines {P : List AnySite} {T : List TypeDecl} {v : ServiceV}
+    (hk : Checked P T v) : ∀ m ∈ v.machines, m.Reach P := hk.reach.machines
 
-theorem Checked.reactions {P : List AnySite} {E : List AnyEffectSite} {T : List TypeDecl} {v : ServiceV}
-    (hk : Checked P E T v) : ∀ x ∈ v.reactions, x.Reach P E := hk.reach.reactions
+theorem Checked.reactions {P : List AnySite} {T : List TypeDecl} {v : ServiceV}
+    (hk : Checked P T v) : ∀ x ∈ v.reactions, x.Reach P := hk.reach.reactions
 
 /-- A checked service's records are comparable: its records type is embeddable. -/
-theorem Checked.recordsComparable {P : List AnySite} {E : List AnyEffectSite} {T : List TypeDecl} {v : ServiceV}
-    (hk : Checked P E T v) : v.records.comparable = true := by
+theorem Checked.recordsComparable {P : List AnySite} {T : List TypeDecl} {v : ServiceV}
+    (hk : Checked P T v) : v.records.comparable = true := by
   have h := hk.stateTysOk
   simp only [ServiceV.stateTysOk, Bool.and_eq_true] at h
   exact comparable_of_embeddable _ h.1.1.1.1.1
 
 /-- A checked service's machine keys and states are comparable: keys have the canonical order, and instance tables are
 embeddable. -/
-theorem Checked.machinesComparable {P : List AnySite} {E : List AnyEffectSite} {T : List TypeDecl} {v : ServiceV}
-    (hk : Checked P E T v) : ∀ m ∈ v.machines, m.key.comparable = true ∧ m.state.comparable = true := fun m hm => by
+theorem Checked.machinesComparable {P : List AnySite} {T : List TypeDecl} {v : ServiceV}
+    (hk : Checked P T v) : ∀ m ∈ v.machines, m.key.comparable = true ∧ m.state.comparable = true := fun m hm => by
   refine ⟨comparable_of_plain _ (Ty.plain_of_orderable _ (hk.keys m hm).1), ?_⟩
   have h := hk.stateTysOk
   simp only [ServiceV.stateTysOk, Bool.and_eq_true, List.all_eq_true] at h
@@ -124,13 +124,12 @@ structure CheckedSpec where
   root : Ty
   program : Program root
   spec : SpecV
-  checked : ∀ v ∈ spec.services, Checked program.defs.sites program.defs.effectSites program.types v
+  checked : ∀ v ∈ spec.services, Checked program.defs.sites program.types v
   handles : ∀ h ∈ program.defs.handles, h.Named spec
   self : ∀ R : PBij, ∀ v ∈ spec.services, v.Self R
 
 abbrev CheckedSpec.T (c : CheckedSpec) : List TypeDecl := c.program.types
 abbrev CheckedSpec.P (c : CheckedSpec) : List AnySite := c.program.defs.sites
-abbrev CheckedSpec.E (c : CheckedSpec) : List AnyEffectSite := c.program.defs.effectSites
 
 theorem none_of_ite {α : Type} {c : Prop} [Decidable c] {x : α} (h : (if c then none else some x) = none) : c := by
   split at h
@@ -241,11 +240,11 @@ theorem wireTys_wire {T : List TypeDecl} {s : SpecV} {handles : List HandleSite}
 
 /-- A check with no finding establishes `Checked` of every service, at the sites of the program the spec came from:
 each fact's failure would be a finding. -/
-theorem check_ok {T : List TypeDecl} {P : List AnySite} {E : List AnyEffectSite} {s : SpecV} {handles : List HandleSite}
-    {captures : List (SiteId × List Ty)} (hP : SitesUnique P) (hreach : ∀ v ∈ s.services, v.Reach P E)
+theorem check_ok {T : List TypeDecl} {P : List AnySite} {s : SpecV} {handles : List HandleSite}
+    {captures : List (SiteId × List Ty)} (hP : SitesUnique P) (hreach : ∀ v ∈ s.services, v.Reach P)
     (hloaded : ∀ v ∈ s.services, v.loadedTys = true) (hok : ∀ v ∈ s.services, v.wireOk T = true)
     (h : SpecV.illegal T s handles captures ServiceV.sentHandles = []) (hrules : ∀ v ∈ s.services, v.ruleNameRules = []) :
-    ∀ v ∈ s.services, Checked P E T v := by
+    ∀ v ∈ s.services, Checked P T v := by
   intro v hv
   have hsent := List.filterMap_eq_nil_iff.1 (List.flatMap_eq_nil_iff.1
     (spec_nil h (r := SpecFindings.unlistedSends) (by simp [SpecFindings.rules])) v hv)
@@ -323,8 +322,8 @@ theorem stateTysOk_iff {v : ServiceV} : v.stateTysOk = true ↔
       (v.event.embeddable = true ∧ v.event.plainKeys = true) ∧ (v.caller.embeddable = true ∧ v.caller.plainKeys = true) := by
   simp [ServiceV.stateTysOk, and_assoc]
 
-theorem Checked.callerData {P : List AnySite} {E : List AnyEffectSite} {T : List TypeDecl} {v : ServiceV}
-    (chk : Checked P E T v) : v.caller.isData = true :=
+theorem Checked.callerData {P : List AnySite} {T : List TypeDecl} {v : ServiceV}
+    (chk : Checked P T v) : v.caller.isData = true :=
   isData_of_embeddable _ (stateTysOk_iff.1 chk.stateTysOk).2.2.2.2.2.1
 
 end Tazuna.Ir

@@ -402,7 +402,7 @@ abbrev Covered (L : Layout) (T : List TypeDecl) (P : List AnySite) (v : ServiceV
 input kind's questions cover the state and the input, an answer's at the first slot where its request waits first, or
 the step does not fault, starts no cascade and leaves the state as it was: its input is a query, or it is refused (an
 answer naming no request of its type, or a clock line naming an instance of a machine without a timer). -/
-theorem covered_with {E : List AnyEffectSite} (chk : Checked P E T v) (senv : ServiceEnv L v (shapes v)) {s : State v}
+theorem covered_with (chk : Checked P T v) (senv : ServiceEnv L v (shapes v)) {s : State v}
     (hkeys : Step.KeysOk T s) (hs : Within L (shapes v) s) (x : Input v) {ivs : List Val}
     (hx : inputVals L chk.callerData x = some ivs) (etys : List Ty) (ws : List Val) (hws : Forall2 (Sorted L) etys ws)
     (hwv : Forall2 (SrtVal L) etys ws) (hed : ∀ t ∈ etys, t.isData = true) :
@@ -580,7 +580,7 @@ theorem covered_with {E : List AnyEffectSite} (chk : Checked P E T v) (senv : Se
           exact ⟨htd, _, decode_embed _ _ _ hw, Ty.down_up _ _ _⟩
     · cases hx
 
-theorem covered {E : List AnyEffectSite} (chk : Checked P E T v) (senv : ServiceEnv L v (shapes v)) {s : State v}
+theorem covered (chk : Checked P T v) (senv : ServiceEnv L v (shapes v)) {s : State v}
     (hkeys : Step.KeysOk T s) (hs : Within L (shapes v) s) (x : Input v) {ivs : List Val}
     (hx : inputVals L chk.callerData x = some ivs) :
     (∃ inp ∈ stepInputs v (shapes v) senv.nT (stateWidth v), Covered L T P v senv inp s x) ∨
@@ -626,7 +626,7 @@ theorem alt_front {s : State v} {x : Input v} (hfr : s.front x ≠ s)
 
 /-- `covered_with` at the inputs `prove` asks about: the questions about an answer at the first slot cover the step
 from the state with the request it names moved first (`State.front`), whose step is the state's (`step_front`). -/
-theorem covered_front_with {E : List AnyEffectSite} (chk : Checked P E T v) (senv : ServiceEnv L v (shapes v))
+theorem covered_front_with (chk : Checked P T v) (senv : ServiceEnv L v (shapes v))
     {s : State v} (hkeys : Step.KeysOk T s) (hs : Within L (shapes v) s) (x : Input v) {ivs : List Val}
     (hx : inputVals L chk.callerData x = some ivs) (etys : List Ty) (ws : List Val) (hws : Forall2 (Sorted L) etys ws)
     (hwv : Forall2 (SrtVal L) etys ws) (hed : ∀ t ∈ etys, t.isData = true) :
@@ -644,7 +644,7 @@ theorem covered_front_with {E : List AnyEffectSite} (chk : Checked P E T v) (sen
     · exact .inl ⟨inp, List.mem_filter.2 ⟨hmem, hat (Step.front_front s x)⟩, hcov⟩
     · exact .inr (alt_front hfr h)
 
-theorem covered_front {E : List AnyEffectSite} (chk : Checked P E T v) (senv : ServiceEnv L v (shapes v)) {s : State v}
+theorem covered_front (chk : Checked P T v) (senv : ServiceEnv L v (shapes v)) {s : State v}
     (hkeys : Step.KeysOk T s) (hs : Within L (shapes v) s) (x : Input v) {ivs : List Val}
     (hx : inputVals L chk.callerData x = some ivs) :
     (∃ inp ∈ proveInputs v (shapes v) senv.nT (stateWidth v), Covered L T P v senv inp (s.front x) x) ∨
@@ -666,7 +666,7 @@ def FaultLine (L : Layout) (T : List TypeDecl) (P : List AnySite) (v : ServiceV)
 slots, no step of a run on valid inputs from an initial state whose invariants hold faults with a fault `g` covers,
 wherever the state the run reached and the input fit the slots. A fault names every rule the step breaks, so this
 holds of `g` whatever other rules the same step breaks and whatever their lines read. -/
-theorem fault_sound {E : List AnyEffectSite} (chk : Checked P E T v) (he : v.Equivariant) (senv : ServiceEnv L v (shapes v))
+theorem fault_sound (chk : Checked P T v) (he : v.Equivariant) (senv : ServiceEnv L v (shapes v))
     (g : FaultTarget) (f : Fault) (hf : g.covers f = true) (hinit : Step.invariants (Step.State.init v) = [])
     (is : List (Input v)) (hvalid : Step.ValidRun T (Step.State.init v) is) (x : Input v)
     (hq : ∀ inp ∈ proveInputs v (shapes v) senv.nT (stateWidth v),

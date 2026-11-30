@@ -625,7 +625,7 @@ theorem stepAsk_asserts {P : List AnySite} {senv : ServiceEnv L v (shapes v)} {i
 
 /-- The context of an input kind's questions holds wherever the symbolic state and input decode to a state of the
 right shape whose names are below its counter and to an input, in the case the questions ask about. -/
-theorem stepAsk_context {P : List AnySite} {E : List AnyEffectSite} (chk : Checked P E T v)
+theorem stepAsk_context {P : List AnySite} (chk : Checked P T v)
     (senv : ServiceEnv L v (shapes v)) {inp : SymInput v (shapes v) senv.nT} {a : StepAsk v inp.stepKind}
     (ha : stepAsk L T P v senv inp = .ok a)
     {s : State v} (hS : (SymState.vars (v := v) 0).decode M L T (shapes v) = some s)
@@ -679,7 +679,7 @@ theorem stepAsk_t {P : List AnySite} {senv : ServiceEnv L v (shapes v)} {inp : S
 whose invariants hold and to an input, in the case the questions ask about, and the kind's bound question has no
 model there or the step fits the slots, the side conditions, the invariants' terms and the step's condition hold,
 and the step's terms say what the step from the state on the input does. -/
-theorem stepAsk_step {P : List AnySite} {E : List AnyEffectSite} (chk : Checked P E T v)
+theorem stepAsk_step {P : List AnySite} (chk : Checked P T v)
     (senv : ServiceEnv L v (shapes v)) {inp : SymInput v (shapes v) senv.nT} {a : StepAsk v inp.stepKind}
     (ha : stepAsk L T P v senv inp = .ok a)
     {s : State v} (hS : (SymState.vars (v := v) 0).decode M L T (shapes v) = some s)
@@ -741,7 +741,7 @@ theorem stepAsk_step {P : List AnySite} {E : List AnyEffectSite} (chk : Checked 
 
 /-- A question built by `StepAsk.ask` has no model where the step does what its goal says: the context, the side
 conditions, the invariants' terms and the step's condition hold, so the goal does not. -/
-theorem stepAsk_goal {P : List AnySite} {E : List AnyEffectSite} (chk : Checked P E T v)
+theorem stepAsk_goal {P : List AnySite} (chk : Checked P T v)
     (senv : ServiceEnv L v (shapes v)) {inp : SymInput v (shapes v) senv.nT} {a : StepAsk v inp.stepKind}
     (ha : stepAsk L T P v senv inp = .ok a)
     {s : State v} (hS : (SymState.vars (v := v) 0).decode M L T (shapes v) = some s)
@@ -777,7 +777,7 @@ theorem questions_bound {P : List AnySite} {senv : ServiceEnv L v (shapes v)} {i
 whose names are below its counter and whose invariants hold and to an input of the kind, the model satisfies no
 question about a target that meets `g`, and it satisfies the kind's bound question nowhere or the step fits the slots, the step does not fault with a fault `g`
 covers. -/
-theorem question_fault {P : List AnySite} {E : List AnyEffectSite} (chk : Checked P E T v)
+theorem question_fault {P : List AnySite} (chk : Checked P T v)
     (senv : ServiceEnv L v (shapes v)) (inp : SymInput v (shapes v) senv.nT)
     {gs : List FaultTarget} {qs : List (Question v (shapes v) senv.nT)} (hq : questions L T P v senv inp = .ok (gs, qs))
     {a : StepAsk v inp.stepKind} (ha : stepAsk L T P v senv inp = .ok a)
@@ -803,7 +803,7 @@ theorem question_fault {P : List AnySite} {E : List AnyEffectSite} (chk : Checke
 the right shape whose names are below its counter and whose invariants hold and the symbolic input to an input, in
 the case the questions ask about, the step's codes, the cascade's codes and the step's condition hold, so the step
 stays within the slots. -/
-theorem bound_cond {P : List AnySite} {E : List AnyEffectSite} (chk : Checked P E T v)
+theorem bound_cond {P : List AnySite} (chk : Checked P T v)
     (senv : ServiceEnv L v (shapes v)) (inp : SymInput v (shapes v) senv.nT)
     {a : StepAsk v inp.stepKind} (ha : stepAsk L T P v senv inp = .ok a)
     {s : State v} (hS : (SymState.vars (v := v) 0).decode M L T (shapes v) = some s)

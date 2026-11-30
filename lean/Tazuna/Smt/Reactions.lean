@@ -232,7 +232,7 @@ theorem reaction_parts {P : List AnySite} (hP : SitesUnique P) (name : String) {
 fits and its application to the event fits, and wherever it holds the pending slots hold, where occupied, the requests
 among the reactions' effects in the step's order at the ids from `n0`, and the own slots the own commands and queries
 at the places from `q0`; each term after them denotes the id or place after them. -/
-theorem reactionSlots_encode {P : List AnySite} {E : List AnyEffectSite} (hP : SitesUnique P) {shs : List (PendingShape e)}
+theorem reactionSlots_encode {P : List AnySite} (hP : SitesUnique P) {shs : List (PendingShape e)}
     (hshs : ∀ sh ∈ shs, sh.InSites P) {ds : List (String × ExternalDeclaredV)}
     (senv : StepEnv L shs) (recs : r.den0) (tnow : Int) (ev : e.den0) (hrd : r.isData = true) (hed : e.isData = true)
     {records now evT : Term} (hrec : RelV L r (Ty.up _ hrd recs) (records.denote M)) (hnow : now.denote M = .int tnow)
@@ -240,8 +240,8 @@ theorem reactionSlots_encode {P : List AnySite} {E : List AnyEffectSite} (hP : S
     {cx : Code (Ty.reactionCtx r)} (h3 : Code.ofDataE _ ctxT = .ok cx) {evc : Code e} (h4 : Code.ofDataE e evT = .ok evc)
     {d nl dt : Nat} (h7 : collD L (.list (.dsl .effect [e])) [.dsl .effect [e]] = .ok (d, nl, dt)) {dU nU : Nat}
     (h8 : L.find? (.tuple []) = some (dU, nU)) :
-    (xs : List (ReactionV r e)) → (∀ x ∈ xs, x.Reach P E) →
-    (∀ x ∈ xs, ∀ eff, eff.Reach x.react.usedSites → ShapedFrom shs ds (.reaction x.name) eff) →
+    (xs : List (ReactionV r e)) → (∀ x ∈ xs, x.Reach P) →
+    (∀ x ∈ xs, ∀ eff, eff.Reach (x.react.uses sitesC) → ShapedFrom shs ds (.reaction x.name) eff) →
     {n q : Term} → {news : List PendingSlot} → {n' : Term} →
     {owns : List OwnSlot} → {q' c : Term} →
     reactionSlots L shs ds senv d nl dt dU cx evc xs n q = .ok (news, n', owns, q', c) →
@@ -288,9 +288,9 @@ theorem reactionSlots_encode {P : List AnySite} {E : List AnyEffectSite} (hP : S
       (need_ok.1 h4)) h5 hc1
     obtain rfl : l = lt := Option.some.inj (need_ok.1 h6)
     obtain ⟨sv, hS, -, -, hh⟩ := list_view hl h7
-    have hr1 := ReactionV.reach_effectsAt P x (hreach x (by simp)) ev recs tnow
+    have hr1 := ReactionV.reach_effectsAt P x (hreach x (by simp)).used ev recs tnow
     have hat1 : ∀ eff ∈ x.effectsAt ev recs tnow, ShapedFrom shs ds (.reaction x.name) eff := fun eff he =>
-      hshaped x (by simp) eff (ReactionV.reach_effectsAt _ x (EffectFun.reach_own P (hreach x (by simp))) ev recs tnow eff he)
+      hshaped x (by simp) eff (ReactionV.reach_effectsAt _ x (fun _ h => h) ev recs tnow eff he)
     obtain ⟨hn1, hnews1, hq1, hown1⟩ := reaction_parts hP x.name hshs h9 senv.hE senv.hPE h8 senv.pdflt
       (effs := x.effectsAt ev recs tnow) hS hh hr1 hat1 hn hq
     obtain ⟨hn2, hnews2, hq2, hown2⟩ := IH.2 hn1 hq1 hc2
@@ -307,13 +307,13 @@ theorem reactionSlots_encode {P : List AnySite} {E : List AnyEffectSite} (hP : S
 to the event fits, and wherever it holds the pending slots hold, where occupied, the requests among the reactions'
 effects in the step's order at the ids from `n0`, and the own slots the own commands and queries at the places from
 `q0`; each term after them denotes the id or place after them. -/
-theorem reactions_encode {P : List AnySite} {E : List AnyEffectSite} (hP : SitesUnique P) {shs : List (PendingShape e)}
+theorem reactions_encode {P : List AnySite} (hP : SitesUnique P) {shs : List (PendingShape e)}
     (hshs : ∀ sh ∈ shs, sh.InSites P) {ds : List (String × ExternalDeclaredV)}
     (senv : StepEnv L shs) (recs : r.den0) (tnow : Int) (ev : e.den0) (hrd : r.isData = true) (hed : e.isData = true)
     {records now evT : Term} (hrec : RelV L r (Ty.up _ hrd recs) (records.denote M)) (hnow : now.denote M = .int tnow)
     (hev : RelV L e (Ty.up _ hed ev) (evT.denote M)) :
-    (xs : List (ReactionV r e)) → (∀ x ∈ xs, x.Reach P E) →
-    (∀ x ∈ xs, ∀ eff, eff.Reach x.react.usedSites → ShapedFrom shs ds (.reaction x.name) eff) →
+    (xs : List (ReactionV r e)) → (∀ x ∈ xs, x.Reach P) →
+    (∀ x ∈ xs, ∀ eff, eff.Reach (x.react.uses sitesC) → ShapedFrom shs ds (.reaction x.name) eff) →
     {n q : Term} → {news : List PendingSlot} → {n' : Term} →
     {owns : List OwnSlot} → {q' c : Term} →
     encodeReactions L shs ds senv xs records now evT n q = .ok (news, n', owns, q', c) →

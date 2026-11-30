@@ -28,8 +28,8 @@ structure CascadeKeeps (T : List TypeDecl) (P : List AnySite) (a : Step.Acc v) :
   queue : Step.QueueOk P a
   keys : Step.KeysOk T a.state
 
-theorem keeps_preserved {T : List TypeDecl} {P : List AnySite} {E : List AnyEffectSite} (hv : v.Equivariant)
-    (hr : v.Reach P E) : Diamond.Preserved (Step.ownSys T v) (CascadeKeeps T P) := by
+theorem keeps_preserved {T : List TypeDecl} {P : List AnySite} (hv : v.Equivariant)
+    (hr : v.Reach P) : Diamond.Preserved (Step.ownSys T v) (CascadeKeeps T P) := by
   intro a ⟨i, hi⟩ b ha hb
   have hs := Step.ownSys_preserved T hv a ⟨i, hi⟩ b ha.supp hb
   simp only [Step.ownSys, Fin.getElem_fin] at hb
@@ -40,7 +40,7 @@ theorem keeps_preserved {T : List TypeDecl} {P : List AnySite} {E : List AnyEffe
 
 /-- A cascade's step from a step in progress it keeps, whose state fits the slots and whose waiting own effects are
 coded, keeps them coded where the commute lines speak for the step (`coded_step`). -/
-theorem coded_preserved {P : List AnySite} {E : List AnyEffectSite} {T : List TypeDecl} (chk : Checked P E T v)
+theorem coded_preserved {P : List AnySite} {T : List TypeDecl} (chk : Checked P T v)
     (hL : SortedLayout L) (senv : ServiceEnv L v (shapes v)) {a b : Step.Acc v} {i : Nat}
     (ha : CascadeKeeps T P a) (hW : Within L (shapes v) a.state) (hc : QueueCoded L a) (hi : i < a.own.length)
     (hcf : ∀ p ∈ L.commutePlaces v.event, CommuteOk L T P v senv (ownFits L.count T a.state a.own[i]) p)

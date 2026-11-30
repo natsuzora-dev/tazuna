@@ -110,7 +110,7 @@ theorem ty_same_iff (a b : Ty) : (Ty.same a b).isSome = true ↔ a = b :=
   ⟨eq_of_same, fun h => h ▸ Ty_same_self a⟩
 
 theorem requestShapesAt_site {ds : List (String × ExternalDeclaredV)} {e : Ty} {P : List AnySite} {sh : RequestShape e}
-    (h : sh ∈ requestShapesAt ds e P) : (⟨sh.answerΓ, _, sh.onAnswer⟩ : AnySite) ∈ P := by
+    (h : sh ∈ requestShapesAt ds e P) : (⟨sh.answerΓ, _, sh.onAnswer.toSource⟩ : AnySite) ∈ P := by
   simp only [requestShapesAt, List.mem_flatMap] at h
   obtain ⟨⟨x, d⟩, -, hd⟩ := h
   cases d with
@@ -118,19 +118,19 @@ theorem requestShapesAt_site {ds : List (String × ExternalDeclaredV)} {e : Ty} 
     simp only [List.mem_filterMap] at hd
     obtain ⟨⟨aΓ, a⟩, ha, hs⟩ := hd
     split at hs
-    · cases hs; exact mem_sitesOf ha
+    · cases hs; exact mem_sitesOf.1 ha
     · cases hs
   | externalQuery n i o f =>
     dsimp only at hd
     obtain ⟨_, -, hd⟩ := List.mem_flatMap.1 hd
     obtain ⟨⟨aΓ, a⟩, ha, hs⟩ := List.mem_filterMap.1 hd
     split at hs
-    · cases hs; exact mem_sitesOf ha
+    · cases hs; exact mem_sitesOf.1 ha
     · cases hs
   | command | query | source => simp at hd
 
 theorem mem_eventTys {p : ProgramParts} {v : ServiceV} {Γ : List Ty} {u e : Ty} {s : Site Γ (.fn [u] (.list e))}
-    (h : (⟨Γ, _, s⟩ : AnySite) ∈ p.sites) : e ∈ eventTys p v := by
+    (h : (⟨Γ, _, s.toSource⟩ : AnySite) ∈ p.sites) : e ∈ eventTys p v := by
   unfold eventTys
   rw [mem_dedupBy ty_same_iff]
   exact List.mem_cons_of_mem _ (List.mem_filterMap.2 ⟨_, h, rfl⟩)
@@ -167,7 +167,7 @@ theorem sorted_ofParts (p : ProgramParts) (v : ServiceV) {bnd : BoundsV v.record
 
 /-- The service's layout holds every datatype a step script looks up once, so its step environment is found. -/
 theorem stepEnv_ofService {G : List Ty} (defs : Defs G) {T : List TypeDecl} {v : ServiceV} {bnd : BoundsV v.records}
-    (hk : Checked defs.sites defs.effectSites T v) :
+    (hk : Checked defs.sites T v) :
     ∃ senv, StepEnv.of (Layout.ofService defs v bnd) (shapes v) = .ok senv := by
   have hs := stepTys_has (bnd := bnd) defs hk
   have hoh : (Layout.ofService defs v bnd).Has (Ty.option (.dsl .effect [v.event])) := hs _ (by simp [stepTys])
@@ -222,8 +222,8 @@ theorem covers_uses (p : ProgramParts) (v : ServiceV) {bnd : BoundsV v.records} 
 
 /-- Every send one function of the step can run is covered for any of that function's sites and handles that are the
 program's: the layout has each own kind it makes there. -/
-theorem sends_covered (p : ProgramParts) (v : ServiceV) {bnd : BoundsV v.records} {r : Uses} (hr : r ∈ rootUses v) {S : List AnySite}
-    {Hs : List HandleSite} (hS : ∀ s ∈ S, s ∈ r.1) (hH : ∀ h ∈ Hs, h ∈ r.2.1) (hP : ∀ s ∈ S, s ∈ p.sites) :
+theorem sends_covered (p : ProgramParts) (v : ServiceV) {bnd : BoundsV v.records} {r : AnyClosure} (hr : r ∈ rootFuns v) {S : List AnySite}
+    {Hs : List HandleSite} (hS : ∀ s ∈ S, s ∈ r.2.uses sitesC) (hH : ∀ h ∈ Hs, h ∈ r.2.uses handlesC) (hP : ∀ s ∈ S, s ∈ p.sites) :
     ∀ w ∈ rootSends r, w.Covered (Layout.ofParts p v bnd) S Hs := by
   have hW : (Layout.ofParts p v bnd).owns = (Layout.kindsOf p v).owns := (allSorted_ofParts (bnd := bnd) p v).2.2
   intro w hw
@@ -242,7 +242,7 @@ theorem sends_covered (p : ProgramParts) (v : ServiceV) {bnd : BoundsV v.records
       hso, hd⟩
     simp only [ownKeys]
     have hsP : ∀ x ∈ w.sitesIn S, x ∈ p.sites := fun x hx => hP x (sitesIn_sub hx)
-    exact List.mem_flatMap.2 ⟨e, mem_eventTys (mem_sitesOf (sitesOf_mono hsP hs)),
+    exact List.mem_flatMap.2 ⟨e, mem_eventTys (mem_sitesOf.1 (sitesOf_mono hsP hs)),
       List.mem_map.2 ⟨s, sitesOf_mono (sitesIn_mono hS) hs, rfl⟩⟩
 
 theorem handleOk_of_named {s : SpecV} {v : ServiceV} (hv : v ∈ s.services) {H : List HandleSite} {h : HandleSite}
@@ -261,11 +261,11 @@ variable {G : List Ty}
 
 /-- A source of `D` whose captured types and body's node types are among `T`, whose body's sites are among `S`
 and handles among `Hs`. -/
-def Inside (D : Defs G) (T : List Ty) (S : List AnySite) (Hs : List HandleSite) (s : AnySource) : Prop :=
+def Inside (D : Defs G) (T : List Ty) (S : List AnySite) (Hs : List HandleSite) (s : AnySite) : Prop :=
   (∀ u ∈ s.1, u ∈ T) ∧ (∀ u ∈ Expr.tys s.2.2.body, u ∈ T) ∧ (∀ x ∈ Expr.sites s.2.2.defs s.2.2.body, x ∈ S) ∧
     (∀ h ∈ Expr.handles s.2.2.body, h ∈ Hs) ∧ s.2.2.G = G ∧ HEq s.2.2.defs D
 
-theorem Inside.mono {D : Defs G} {T T' : List Ty} {S S' : List AnySite} {Hs Hs' : List HandleSite} {s : AnySource}
+theorem Inside.mono {D : Defs G} {T T' : List Ty} {S S' : List AnySite} {Hs Hs' : List HandleSite} {s : AnySite}
     (h : Inside D T S Hs s) (hT : ∀ u ∈ T, u ∈ T') (hS : ∀ x ∈ S, x ∈ S') (hH : ∀ x ∈ Hs, x ∈ Hs') :
     Inside D T' S' Hs' s :=
   ⟨fun u hu => hT u (h.1 u hu), fun u hu => hT u (h.2.1 u hu), fun x hx => hS x (h.2.2.1 x hx),
@@ -286,39 +286,14 @@ theorem sites_of_handleAt {Γ ps : List Ty} {r : Ty} (D : Defs G) {f : Expr G Γ
   · rfl
   · simp at hh
 
-theorem effectSites_of_handleAt {Γ ps : List Ty} {r : Ty} (D : Defs G) {f : Expr G Γ (.fn ps r)}
-    {args : Exprs G Γ ps} {h : HandleSite} (hh : handleAt f args = some h) : Expr.effectSites D f = [] := by
-  unfold handleAt at hh
-  simp only at hh
-  split at hh
-  · rfl
-  · simp at hh
-
 variable (D : Defs G)
 
-theorem mem_sources_append {A B : List AnySite} {A' B' : List AnyEffectSite} {c : AnySource}
-    (h : c ∈ (A ++ B).map siteSource ++ (A' ++ B').map effectSource) :
-    c ∈ A.map siteSource ++ A'.map effectSource ∨ c ∈ B.map siteSource ++ B'.map effectSource := by
-  simp only [List.map_append, List.mem_append] at h ⊢
-  rcases h with (h | h) | h | h
-  · exact .inl (.inl h)
-  · exact .inr (.inl h)
-  · exact .inl (.inr h)
-  · exact .inr (.inr h)
-
-theorem mem_append_cons {α : Type} {X Y : List α} {y c : α} (h : c ∈ X ++ y :: Y) : c = y ∨ c ∈ X ++ Y := by
-  simp only [List.mem_append, List.mem_cons] at h ⊢
-  rcases h with h | h | h
-  · exact .inr (.inl h)
-  · exact .inl h
-  · exact .inr (.inr h)
-
 mutual
-/-- Every site and effect site an expression writes is inside it (`Expr.sources`). -/
-theorem Expr.inside : {Γ : List Ty} → {t : Ty} → (e : Expr G Γ t) → ∀ c ∈ Expr.sources D e,
+/-- Every site an expression writes is inside it. -/
+theorem Expr.inside : {Γ : List Ty} → {t : Ty} → (e : Expr G Γ t) → ∀ c ∈ Expr.sites D e,
     Inside D (Expr.tys e) (Expr.sites D e) (Expr.handles e) c
   | _, _, .int _, _, h | _, _, .str _, _, h | _, _, .var _, _, h | _, _, .global _, _, h | _, _, .prim .., _, h => by
-    simp [Expr.sources, Expr.sites, Expr.effectSites] at h
+    simp [Expr.sites] at h
   | _, _, .ctor _ es, c, h => (Exprs.inside es c h).mono (fun u hu => by simp [Expr.tys, hu])
       (fun x hx => by simpa [Expr.sites] using hx) (fun x hx => by simpa [Expr.handles] using hx)
   | _, _, .tuple es, c, h => (Exprs.inside es c h).mono (fun u hu => by simp [Expr.tys, hu])
@@ -336,114 +311,114 @@ theorem Expr.inside : {Γ : List Ty} → {t : Ty} → (e : Expr G Γ t) → ∀ 
   | _, _, .list items, c, h => (Items.inside items c h).mono (fun u hu => by simp [Expr.tys, hu])
       (fun x hx => by simpa [Expr.sites] using hx) (fun x hx => by simpa [Expr.handles] using hx)
   | _, _, .update e p, c, h => by
-    simp only [Expr.sources, Expr.sites, Expr.effectSites] at h
-    rcases mem_sources_append h with h | h
+    simp only [Expr.sites] at h
+    rcases List.mem_append.1 h with h | h
     · exact (Expr.inside e c h).mono (fun u hu => by simp [Expr.tys, hu]) (fun x hx => by simp [Expr.sites, hx])
         (fun x hx => by simp [Expr.handles, hx])
     · exact (Patch.inside p c h).mono (fun u hu => by simp [Expr.tys, hu]) (fun x hx => by simp [Expr.sites, hx])
         (fun x hx => by simp [Expr.handles, hx])
   | _, _, .let_ e body, c, h => by
-    simp only [Expr.sources, Expr.sites, Expr.effectSites] at h
-    rcases mem_sources_append h with h | h
+    simp only [Expr.sites] at h
+    rcases List.mem_append.1 h with h | h
     · exact (Expr.inside e c h).mono (fun u hu => by simp [Expr.tys, hu]) (fun x hx => by simp [Expr.sites, hx])
         (fun x hx => by simp [Expr.handles, hx])
     · exact (Expr.inside body c h).mono (fun u hu => by simp [Expr.tys, hu]) (fun x hx => by simp [Expr.sites, hx])
         (fun x hx => by simp [Expr.handles, hx])
   | _, _, .bin _ l r, c, h => by
-    simp only [Expr.sources, Expr.sites, Expr.effectSites] at h
-    rcases mem_sources_append h with h | h
+    simp only [Expr.sites] at h
+    rcases List.mem_append.1 h with h | h
     · exact (Expr.inside l c h).mono (fun u hu => by simp [Expr.tys, hu]) (fun x hx => by simp [Expr.sites, hx])
         (fun x hx => by simp [Expr.handles, hx])
     · exact (Expr.inside r c h).mono (fun u hu => by simp [Expr.tys, hu]) (fun x hx => by simp [Expr.sites, hx])
         (fun x hx => by simp [Expr.handles, hx])
   | _, _, .case e cs _, c, h => by
-    simp only [Expr.sources, Expr.sites, Expr.effectSites] at h
-    rcases mem_sources_append h with h | h
+    simp only [Expr.sites] at h
+    rcases List.mem_append.1 h with h | h
     · exact (Expr.inside e c h).mono (fun u hu => by simp [Expr.tys, hu]) (fun x hx => by simp [Expr.sites, hx])
         (fun x hx => by simp [Expr.handles, hx])
     · exact (Clauses.inside cs c h).mono (fun u hu => by simp [Expr.tys, hu]) (fun x hx => by simp [Expr.sites, hx])
         (fun x hx => by simp [Expr.handles, hx])
   | _, _, .call f args, c, h => by
-    simp only [Expr.sources, Expr.sites, Expr.effectSites] at h
+    simp only [Expr.sites] at h
     cases hha : handleAt f args with
     | some hd =>
-      rcases mem_sources_append h with h | h
-      · rw [sites_of_handleAt D hha, effectSites_of_handleAt D hha] at h; cases h
+      rcases List.mem_append.1 h with h | h
+      · rw [sites_of_handleAt D hha] at h; cases h
       · exact (Exprs.inside args c h).mono (fun u hu => by simp [Expr.tys, hu]) (fun x hx => by simp [Expr.sites, hx])
           (fun x hx => by simp [Expr.handles, hha, hx])
     | none =>
-      rcases mem_sources_append h with h | h
+      rcases List.mem_append.1 h with h | h
       · exact (Expr.inside f c h).mono (fun u hu => by simp [Expr.tys, hu]) (fun x hx => by simp [Expr.sites, hx])
           (fun x hx => by simp [Expr.handles, hha, hx])
       · exact (Exprs.inside args c h).mono (fun u hu => by simp [Expr.tys, hu]) (fun x hx => by simp [Expr.sites, hx])
           (fun x hx => by simp [Expr.handles, hha, hx])
   | _, _, @Expr.close _ _ Γ' t' site env hΓ ht body, c, h => by
-    simp only [Expr.sources, Expr.sites, Expr.effectSites, List.map_cons, List.cons_append, List.mem_cons] at h
+    simp only [Expr.sites, List.cons_append, List.mem_cons] at h
     rcases h with rfl | h
     · exact ⟨fun u hu => by simp [Expr.tys, Exprs.tys_types env u hu], fun u hu => by simp [Expr.tys, hu],
         fun x hx => by simp [Expr.sites, hx], fun x hx => by simp [Expr.handles, hx], rfl, HEq.rfl⟩
-    rcases mem_sources_append h with h | h
+    rcases List.mem_append.1 h with h | h
     · exact (Exprs.inside env c h).mono (fun u hu => by simp [Expr.tys, hu]) (fun x hx => by simp [Expr.sites, hx])
         (fun x hx => by simp [Expr.handles, hx])
     · exact (Expr.inside body c h).mono (fun u hu => by simp [Expr.tys, hu]) (fun x hx => by simp [Expr.sites, hx])
         (fun x hx => by simp [Expr.handles, hx])
   | _, _, @Expr.closeEffect _ _ Γ' ps r site env hΓ hps body, c, h => by
-    simp only [Expr.sources, Expr.sites, Expr.effectSites] at h
-    rcases mem_append_cons h with rfl | h
+    simp only [Expr.sites, List.cons_append, List.mem_cons] at h
+    rcases h with rfl | h
     · exact ⟨fun u hu => by simp [Expr.tys, Exprs.tys_types env u hu], fun u hu => by simp [Expr.tys, hu],
         fun x hx => by simp [Expr.sites, hx], fun x hx => by simp [Expr.handles, hx], rfl, HEq.rfl⟩
-    rcases mem_sources_append h with h | h
+    rcases List.mem_append.1 h with h | h
     · exact (Exprs.inside env c h).mono (fun u hu => by simp [Expr.tys, hu]) (fun x hx => by simp [Expr.sites, hx])
         (fun x hx => by simp [Expr.handles, hx])
     · exact (Expr.inside body c h).mono (fun u hu => by simp [Expr.tys, hu]) (fun x hx => by simp [Expr.sites, hx])
         (fun x hx => by simp [Expr.handles, hx])
-theorem Exprs.inside : {Γ ts : List Ty} → (es : Exprs G Γ ts) → ∀ c ∈ (Exprs.sites D es).map siteSource ++ (Exprs.effectSites D es).map effectSource,
+theorem Exprs.inside : {Γ ts : List Ty} → (es : Exprs G Γ ts) → ∀ c ∈ Exprs.sites D es,
     Inside D (Exprs.tys es) (Exprs.sites D es) (Exprs.handles es) c
   | _, _, .nil, _, h => nomatch h
   | _, _, .cons e es, c, h => by
-    simp only [Exprs.sites, Exprs.effectSites] at h
-    rcases mem_sources_append h with h | h
+    simp only [Exprs.sites] at h
+    rcases List.mem_append.1 h with h | h
     · exact (Expr.inside e c h).mono (fun u hu => by simp [Exprs.tys, hu]) (fun x hx => by simp [Exprs.sites, hx])
         (fun x hx => by simp [Exprs.handles, hx])
     · exact (Exprs.inside es c h).mono (fun u hu => by simp [Exprs.tys, hu]) (fun x hx => by simp [Exprs.sites, hx])
         (fun x hx => by simp [Exprs.handles, hx])
-theorem Items.inside : {Γ : List Ty} → {t : Ty} → (es : Items G Γ t) → ∀ c ∈ (Items.sites D es).map siteSource ++ (Items.effectSites D es).map effectSource,
+theorem Items.inside : {Γ : List Ty} → {t : Ty} → (es : Items G Γ t) → ∀ c ∈ Items.sites D es,
     Inside D (Items.tys es) (Items.sites D es) (Items.handles es) c
   | _, _, .nil, _, h => nomatch h
   | _, _, .cons e es, c, h => by
-    simp only [Items.sites, Items.effectSites] at h
-    rcases mem_sources_append h with h | h
+    simp only [Items.sites] at h
+    rcases List.mem_append.1 h with h | h
     · exact (Expr.inside e c h).mono (fun u hu => by simp [Items.tys, hu]) (fun x hx => by simp [Items.sites, hx])
         (fun x hx => by simp [Items.handles, hx])
     · exact (Items.inside es c h).mono (fun u hu => by simp [Items.tys, hu]) (fun x hx => by simp [Items.sites, hx])
         (fun x hx => by simp [Items.handles, hx])
-theorem Patch.inside : {Γ ts : List Ty} → (p : Patch G Γ ts) → ∀ c ∈ (Patch.sites D p).map siteSource ++ (Patch.effectSites D p).map effectSource,
+theorem Patch.inside : {Γ ts : List Ty} → (p : Patch G Γ ts) → ∀ c ∈ Patch.sites D p,
     Inside D (Patch.tys p) (Patch.sites D p) (Patch.handles p) c
   | _, _, .nil, _, h => nomatch h
-  | _, _, .keep rest, c, h => (Patch.inside rest c (by simpa [Patch.sites, Patch.effectSites] using h)).mono
+  | _, _, .keep rest, c, h => (Patch.inside rest c (by simpa [Patch.sites] using h)).mono
       (fun u hu => by simpa [Patch.tys] using hu) (fun x hx => by simpa [Patch.sites] using hx)
       (fun x hx => by simpa [Patch.handles] using hx)
   | _, _, .set e rest, c, h => by
-    simp only [Patch.sites, Patch.effectSites] at h
-    rcases mem_sources_append h with h | h
+    simp only [Patch.sites] at h
+    rcases List.mem_append.1 h with h | h
     · exact (Expr.inside e c h).mono (fun u hu => by simp [Patch.tys, hu]) (fun x hx => by simp [Patch.sites, hx])
         (fun x hx => by simp [Patch.handles, hx])
     · exact (Patch.inside rest c h).mono (fun u hu => by simp [Patch.tys, hu]) (fun x hx => by simp [Patch.sites, hx])
         (fun x hx => by simp [Patch.handles, hx])
 theorem Clauses.inside : {Γ : List Ty} → {t r : Ty} → {sh : List Shape} → {ne : Bool} → (cs : Clauses G Γ t r sh ne) →
-    ∀ c ∈ (Clauses.sites D cs).map siteSource ++ (Clauses.effectSites D cs).map effectSource, Inside D (Clauses.tys cs) (Clauses.sites D cs) (Clauses.handles cs) c
+    ∀ c ∈ Clauses.sites D cs, Inside D (Clauses.tys cs) (Clauses.sites D cs) (Clauses.handles cs) c
   | _, _, _, _, _, .nil, _, h => nomatch h
   | _, _, _, _, _, .cons _ body rest, c, h => by
-    simp only [Clauses.sites, Clauses.effectSites] at h
-    rcases mem_sources_append h with h | h
+    simp only [Clauses.sites] at h
+    rcases List.mem_append.1 h with h | h
     · exact (Expr.inside body c h).mono (fun u hu => by simp [Clauses.tys, hu])
         (fun x hx => by simp [Clauses.sites, hx]) (fun x hx => by simp [Clauses.handles, hx])
     · exact (Clauses.inside rest c h).mono (fun u hu => by simp [Clauses.tys, hu])
         (fun x hx => by simp [Clauses.sites, hx]) (fun x hx => by simp [Clauses.handles, hx])
   | _, _, _, _, _, .guarded _ g body rest, c, h => by
-    simp only [Clauses.sites, Clauses.effectSites] at h
-    rcases mem_sources_append h with h | h
-    rcases mem_sources_append h with h | h
+    simp only [Clauses.sites] at h
+    rcases List.mem_append.1 h with h | h
+    rcases List.mem_append.1 h with h | h
     · exact (Expr.inside g c h).mono (fun u hu => by simp [Clauses.tys, hu])
         (fun x hx => by simp [Clauses.sites, hx]) (fun x hx => by simp [Clauses.handles, hx])
     · exact (Expr.inside body c h).mono (fun u hu => by simp [Clauses.tys, hu])
@@ -488,8 +463,11 @@ theorem Expr.globals_inside : {Γ : List Ty} → {t : Ty} → (e : Expr G Γ t) 
     · exact .inl (Exprs.globals_inside env s h i hi)
     · exact .inr (Expr.globals_inside body s h i hi)
   | _, _, .closeEffect _ env _ _ body, s, h, i, hi => by
-    simp only [Expr.sites, List.mem_append] at h; simp only [Expr.globals, List.mem_append]
-    exact h.elim (fun h => .inl (Exprs.globals_inside env s h i hi)) (fun h => .inr (Expr.globals_inside body s h i hi))
+    simp only [Expr.sites, List.mem_cons, List.mem_append] at h; simp only [Expr.globals, List.mem_append]
+    rcases h with (rfl | h) | h
+    · exact .inr hi
+    · exact .inl (Exprs.globals_inside env s h i hi)
+    · exact .inr (Expr.globals_inside body s h i hi)
 theorem Exprs.globals_inside : {Γ ts : List Ty} → (es : Exprs G Γ ts) → ∀ s ∈ Exprs.sites D es,
     ∀ i ∈ Expr.globals s.2.2.body, i ∈ Exprs.globals es
   | _, _, .nil, _, h, _, _ => nomatch h
@@ -532,13 +510,13 @@ def Nested {α : Type} (f : Collect α) : Prop :=
     y ∈ f D e
 
 theorem nested_sites : Nested sitesC := fun D e s hs y hy =>
-  (Expr.inside D e (siteSource s) (List.mem_append_left _ (List.mem_map_of_mem hs))).2.2.1 y hy
+  (Expr.inside D e s hs).2.2.1 y hy
 
 theorem nested_handles : Nested handlesC := fun D e s hs y hy =>
-  (Expr.inside D e (siteSource s) (List.mem_append_left _ (List.mem_map_of_mem hs))).2.2.2.1 y hy
+  (Expr.inside D e s hs).2.2.2.1 y hy
 
 theorem inside_defs {G Γ : List Ty} {t : Ty} {D : Defs G} {e : Expr G Γ t} {s : AnySite} (hs : s ∈ Expr.sites D e) :
-    s.2.2.G = G ∧ HEq s.2.2.defs D := (Expr.inside D e (siteSource s) (List.mem_append_left _ (List.mem_map_of_mem hs))).2.2.2.2
+    s.2.2.G = G ∧ HEq s.2.2.defs D := (Expr.inside D e s hs).2.2.2.2
 
 /-- What a site that a global's value holds uses is among what that global uses. -/
 theorem Defs.usesAt_closed {α : Type} {f : Collect α} (hf : Nested f) : {G : List Ty} → (D : Defs G) → (i : Nat) →
@@ -549,7 +527,7 @@ theorem Defs.usesAt_closed {α : Type} {f : Collect α} (hf : Nested f) : {G : L
       List.mem_flatMap] at hs ⊢
     rcases hs with hs | ⟨j, hj, hs⟩
     · obtain ⟨hG, hD⟩ := inside_defs hs
-      obtain ⟨Γ', t', ⟨⟨site, G', D', hΓ', b⟩, ht'⟩⟩ := s
+      obtain ⟨Γ', t', ⟨site, G', D', hΓ', b⟩⟩ := s
       simp only at hG hD hy ⊢
       subst hG
       obtain rfl := eq_of_heq hD
@@ -569,7 +547,7 @@ theorem Expr.uses_closed {α : Type} {f : Collect α} (hf : Nested f) {G Γ : Li
   simp only [Expr.uses, Expr.usesWith, sitesC, List.mem_append, List.mem_flatMap] at hs ⊢
   rcases hs with hs | ⟨j, hj, hs⟩
   · obtain ⟨hG, hD⟩ := inside_defs hs
-    obtain ⟨Γ', t', ⟨⟨site, G', D', hΓ', b⟩, ht'⟩⟩ := s
+    obtain ⟨Γ', t', ⟨site, G', D', hΓ', b⟩⟩ := s
     simp only at hG hD hy ⊢
     subst hG
     obtain rfl := eq_of_heq hD
@@ -662,7 +640,7 @@ def DefsOk (L : Layout) (P : List AnySite) (ds : List (String × ExternalDeclare
 
 /-- The source is covered: its captured types and body's node types are available, its body's sites are `P`'s and
 handles accepted, and the definitions it sees are covered. -/
-def SiteOk (L : Layout) (P : List AnySite) (ds : List (String × ExternalDeclaredV)) (H : List HandleSite) (s : AnySource) :
+def SiteOk (L : Layout) (P : List AnySite) (ds : List (String × ExternalDeclaredV)) (H : List HandleSite) (s : AnySite) :
     Prop :=
   (∀ u ∈ s.1, Avail L u) ∧ (∀ u ∈ Expr.tys s.2.2.body, Avail L u) ∧ (∀ x ∈ Expr.sites s.2.2.defs s.2.2.body, x ∈ P) ∧
     (∀ h ∈ Expr.handles s.2.2.body, HandleOk ds H h) ∧ DefsOk L P ds H s.2.2.defs
@@ -675,7 +653,7 @@ theorem defsOk_init {G : List Ty} {defs : Defs G} {u0 : Ty} {body : Expr G [] u0
 /-- A source of the last global of covered definitions is covered. A model's definition gives the layout its
 kept functions' types (`Expr.siteTys`), any other all its own. -/
 theorem siteOk_last {G : List Ty} {defs : Defs G} {u0 : Ty} {body : Expr G [] u0}
-    (h : DefsOk L P ds H (defs.snoc u0 body)) {s : AnySource} (hs : s ∈ Expr.sources defs body) :
+    (h : DefsOk L P ds H (defs.snoc u0 body)) {s : AnySite} (hs : s ∈ Expr.sites defs body) :
     SiteOk L P ds H s := by
   have hin := Expr.inside defs body s hs
   have hown : ∀ u ∈ s.tys, Avail L u := by
@@ -689,7 +667,7 @@ theorem siteOk_last {G : List Ty} {defs : Defs G} {u0 : Ty} {body : Expr G [] u0
       exact .inr ⟨s, hs, hu⟩
   obtain ⟨-, -, hbs, hbh, hG, hD⟩ := hin
   obtain ⟨Γ, t, ⟨_, G', D', _, b⟩⟩ := s
-  simp only [AnySource.tys] at hG hD hbs hbh hown ⊢
+  simp only [AnySite.tys] at hG hD hbs hbh hown ⊢
   subst hG
   obtain rfl := eq_of_heq hD
   exact ⟨fun u hu => hown u (List.mem_append_left _ hu), fun u hu => hown u (List.mem_append_right _ hu),
@@ -698,23 +676,13 @@ theorem siteOk_last {G : List Ty} {defs : Defs G} {u0 : Ty} {body : Expr G [] u0
 
 /-- Every site of covered definitions is covered. -/
 theorem siteOk_of : {G : List Ty} → (defs : Defs G) → DefsOk L P ds H defs → ∀ s ∈ defs.sites,
-    SiteOk L P ds H (siteSource s)
+    SiteOk L P ds H s
   | [], .nil, _, _, h => nomatch h
   | _ :: _, .snoc defs u0 body, hd, s, h => by
     simp only [Defs.sites, List.mem_append] at h
     rcases h with h | h
     · exact siteOk_of defs (defsOk_init hd) s h
-    · exact siteOk_last hd (List.mem_append_left _ (List.mem_map_of_mem h))
-
-/-- Every effect site of covered definitions is covered. -/
-theorem effectSiteOk_of : {G : List Ty} → (defs : Defs G) → DefsOk L P ds H defs → ∀ s ∈ defs.effectSites,
-    SiteOk L P ds H (effectSource s)
-  | [], .nil, _, _, h => nomatch h
-  | _ :: _, .snoc defs u0 body, hd, s, h => by
-    simp only [Defs.effectSites, List.mem_append] at h
-    rcases h with h | h
-    · exact effectSiteOk_of defs (defsOk_init hd) s h
-    · exact siteOk_last hd (List.mem_append_right _ (List.mem_map_of_mem h))
+    · exact siteOk_last hd h
 
 theorem envCodes_ok : (Γ : List Ty) → (ρ : Ty.dens Γ) → (σ : Codes Γ) → envCodes L Γ ρ = some σ →
     (∀ u ∈ Γ, Avail L u) → CodesOk L P ds H Γ σ
@@ -735,7 +703,7 @@ theorem envCodes_ok : (Γ : List Ty) → (ρ : Ty.dens Γ) → (σ : Codes Γ) �
 
 /-- A source's code over codes of its captured values has no gap behind it, where its body's node types are
 available and what it uses is covered. -/
-theorem AnySource.code_sound (hC : Covers L P ds) (s : AnySource) (hb : ∀ u ∈ Expr.tys s.2.2.body, Avail L u)
+theorem AnySite.code_sound (hC : Covers L P ds) (s : AnySite) (hb : ∀ u ∈ Expr.tys s.2.2.body, Avail L u)
     (hu : UsesOk L P ds H s.2.2.defs s.2.2.body) (hw : ∀ x ∈ s.2.2.body.uses sendsC s.2.2.defs, x.Covered L P H) (σ : Codes s.1)
     (hσ : CodesOk L P ds H s.1 σ) : Sound (fun p => CodeOk L P ds H s.2.1 p.1) (s.2.2.code L σ) :=
   encode_sound s.2.2.defs (s.2.2.defs.encode L) hC s.2.2.body σ hσ hb (fun x h => hu.2.1 x (List.mem_append_left _ h))
@@ -767,7 +735,7 @@ theorem defsOk_ofService (c : CheckedSpec) {v : ServiceV} {bnd : BoundsV v.recor
 /-- Every site of a checked spec's program is covered in each service's layout, so a kept function at one of them,
 and a pending request's `on_answer` and `ensures`, have codes with no layout gap behind them. -/
 theorem sites_ofService (c : CheckedSpec) {v : ServiceV} {bnd : BoundsV v.records} (hv : v ∈ c.spec.services) :
-    ∀ s ∈ c.P, SiteOk (Layout.ofService c.program.defs v bnd) c.P v.declared c.program.defs.handles (siteSource s) :=
+    ∀ s ∈ c.P, SiteOk (Layout.ofService c.program.defs v bnd) c.P v.declared c.program.defs.handles s :=
   siteOk_of c.program.defs (defsOk_ofService c hv)
 
 /-- A site's code over related captured values has no gap behind it. -/
@@ -775,60 +743,49 @@ def SiteCodeOk (L : Layout) (P : List AnySite) (ds : List (String × ExternalDec
     Prop :=
   ∀ σ : Codes s.1, CodesOk L P ds H s.1 σ → Sound (fun p => CodeOk L P ds H s.2.1 p.1) (s.2.2.code L σ)
 
-/-- What some expression and the globals it reads write. -/
-def UsesForm (r : Uses) : Prop :=
-  ∃ (G Γ : List Ty) (t : Ty) (D : Defs G) (e : Expr G Γ t), r = (e.uses sitesC D, e.uses handlesC D, e.uses sendsC D)
-
-theorem rootUses_form {v : ServiceV} : ∀ r ∈ rootUses v, UsesForm r := by
-  intro r hr
-  simp only [rootUses, List.mem_append, List.mem_cons, List.mem_flatMap, List.mem_map, List.not_mem_nil, or_false,
-    or_assoc] at hr
-  rcases hr with rfl | rfl | ⟨_, -, rfl | rfl | rfl⟩ | ⟨_, -, rfl | rfl⟩ | ⟨_, -, rfl | rfl | ⟨_, -, rfl⟩ | rfl | rfl⟩ |
-    ⟨_, -, rfl⟩ | ⟨_, -, rfl⟩ | ⟨_, -, rfl | rfl | rfl⟩ <;> exact ⟨_, _, _, _, _, rfl⟩
-
 section
 variable {v : ServiceV}
 
-theorem root_apply : v.apply.uses ∈ rootUses v := by simp [rootUses]
+theorem root_apply : v.apply.any ∈ rootFuns v := by simp [rootFuns]
 
-theorem root_invariants : v.invariants.uses ∈ rootUses v := by simp [rootUses]
+theorem root_invariants : v.invariants.any ∈ rootFuns v := by simp [rootFuns]
 
 theorem root_command {x : CommandV v.records v.event v.caller} (hx : x ∈ v.commands) :
-    x.accepts.uses ∈ rootUses v ∧ x.decide.uses ∈ rootUses v ∧ x.ensures.uses ∈ rootUses v := by
-  simp only [rootUses, List.mem_append, List.mem_cons, List.mem_flatMap, List.not_mem_nil, or_false, or_assoc]
+    x.accepts.any ∈ rootFuns v ∧ x.decide.any ∈ rootFuns v ∧ x.ensures.any ∈ rootFuns v := by
+  simp only [rootFuns, List.mem_append, List.mem_cons, List.mem_flatMap, List.not_mem_nil, or_false, or_assoc]
   exact ⟨.inr (.inr (.inl ⟨x, hx, .inl rfl⟩)), .inr (.inr (.inl ⟨x, hx, .inr (.inl rfl)⟩)),
     .inr (.inr (.inl ⟨x, hx, .inr (.inr rfl)⟩))⟩
 
 theorem root_query {q : QueryV v.records v.caller} (hq : q ∈ v.queries) :
-    q.accepts.uses ∈ rootUses v ∧ q.resolve.uses ∈ rootUses v := by
-  simp only [rootUses, List.mem_append, List.mem_cons, List.mem_flatMap, List.not_mem_nil, or_false, or_assoc]
+    q.accepts.any ∈ rootFuns v ∧ q.resolve.any ∈ rootFuns v := by
+  simp only [rootFuns, List.mem_append, List.mem_cons, List.mem_flatMap, List.not_mem_nil, or_false, or_assoc]
   exact ⟨.inr (.inr (.inr (.inl ⟨q, hq, .inl rfl⟩))), .inr (.inr (.inr (.inl ⟨q, hq, .inr rfl⟩)))⟩
 
 theorem root_machine {m : MachineV v.records v.event} (hm : m ∈ v.machines) :
-    m.instances.uses ∈ rootUses v ∧ m.on.uses ∈ rootUses v ∧ (∀ t ∈ m.timer, t.due.uses ∈ rootUses v) ∧
-      m.invariants.uses ∈ rootUses v ∧ m.effect.uses ∈ rootUses v := by
-  have hin : ∀ u ∈ [m.instances.uses, m.on.uses] ++ m.timer.toList.map (·.due.uses) ++
-      [m.invariants.uses, m.effect.uses], u ∈ rootUses v := fun u hu => by
-    unfold rootUses
+    m.instances.any ∈ rootFuns v ∧ m.on.any ∈ rootFuns v ∧ (∀ t ∈ m.timer, t.due.any ∈ rootFuns v) ∧
+      m.invariants.any ∈ rootFuns v ∧ m.effect.any ∈ rootFuns v := by
+  have hin : ∀ u ∈ [m.instances.any, m.on.any] ++ m.timer.toList.map (·.due.any) ++
+      [m.invariants.any, m.effect.any], u ∈ rootFuns v := fun u hu => by
+    unfold rootFuns
     exact List.mem_append.2 (.inl (List.mem_append.2 (.inl (List.mem_append.2 (.inl (List.mem_append.2
       (.inr (List.mem_flatMap.2 ⟨m, hm, hu⟩))))))))
   exact ⟨hin _ (by simp), hin _ (by simp),
     fun t ht => hin _ (List.mem_append.2 (.inl (List.mem_append.2 (.inr (List.mem_map.2
       ⟨t, by rw [Option.mem_def] at ht; simp [ht], rfl⟩))))), hin _ (by simp), hin _ (by simp)⟩
 
-theorem root_reaction {x : ReactionV v.records v.event} (hx : x ∈ v.reactions) : x.react.uses ∈ rootUses v := by
-  simp only [rootUses, List.mem_append, List.mem_cons, List.mem_flatMap, List.mem_map, List.not_mem_nil, or_false,
+theorem root_reaction {x : ReactionV v.records v.event} (hx : x ∈ v.reactions) : x.react.any ∈ rootFuns v := by
+  simp only [rootFuns, List.mem_append, List.mem_cons, List.mem_flatMap, List.mem_map, List.not_mem_nil, or_false,
     or_assoc]
   exact .inr (.inr (.inr (.inr (.inr (.inl ⟨x, hx, rfl⟩)))))
 
-theorem root_subscribe {x : SubscriptionV v.event} (hx : x ∈ v.subscribes) : x.wrap.uses ∈ rootUses v := by
-  simp only [rootUses, List.mem_append, List.mem_cons, List.mem_flatMap, List.mem_map, List.not_mem_nil, or_false,
+theorem root_subscribe {x : SubscriptionV v.event} (hx : x ∈ v.subscribes) : x.wrap.any ∈ rootFuns v := by
+  simp only [rootFuns, List.mem_append, List.mem_cons, List.mem_flatMap, List.mem_map, List.not_mem_nil, or_false,
     or_assoc]
   exact .inr (.inr (.inr (.inr (.inr (.inr (.inl ⟨x, hx, rfl⟩))))))
 
 theorem root_response {r : ResponseV v.records v.event} (hr : r ∈ v.responses) :
-    r.after.uses ∈ rootUses v ∧ r.then_.uses ∈ rootUses v ∧ r.deadline.uses ∈ rootUses v := by
-  simp only [rootUses, List.mem_append, List.mem_cons, List.mem_flatMap, List.mem_map, List.not_mem_nil, or_false,
+    r.after.any ∈ rootFuns v ∧ r.then_.any ∈ rootFuns v ∧ r.deadline.any ∈ rootFuns v := by
+  simp only [rootFuns, List.mem_append, List.mem_cons, List.mem_flatMap, List.mem_map, List.not_mem_nil, or_false,
     or_assoc]
   exact ⟨.inr (.inr (.inr (.inr (.inr (.inr (.inr ⟨r, hr, .inl rfl⟩)))))),
     .inr (.inr (.inr (.inr (.inr (.inr (.inr ⟨r, hr, .inr (.inl rfl)⟩)))))),
@@ -837,12 +794,12 @@ theorem root_response {r : ResponseV v.records v.event} (hr : r ∈ v.responses)
 end
 
 /-- A source covered in a service's layout whose sites, handles and sends are among those of a function the step
-runs (`rootUses`) has a code with no layout gap behind it over codes of its captured values, where its type reads none
+runs (`rootFuns`) has a code with no layout gap behind it over codes of its captured values, where its type reads none
 of the program's sites or handles. -/
-theorem AnySource.code_ofService (c : CheckedSpec) {v : ServiceV} {bnd : BoundsV v.records} (s : AnySource)
+theorem AnySite.code_ofService (c : CheckedSpec) {v : ServiceV} {bnd : BoundsV v.records} (s : AnySite)
     (h : SiteOk (Layout.ofService c.program.defs v bnd) c.P v.declared c.program.defs.handles s)
-    {r : Uses} (hr : r ∈ rootUses v) (hS : ∀ x ∈ s.2.2.body.uses sitesC s.2.2.defs, x ∈ r.1)
-    (hH : ∀ x ∈ s.2.2.body.uses handlesC s.2.2.defs, x ∈ r.2.1) (hW : ∀ x ∈ s.2.2.body.uses sendsC s.2.2.defs, x ∈ rootSends r)
+    {r : AnyClosure} (hr : r ∈ rootFuns v) (hS : ∀ x ∈ s.2.2.body.uses sitesC s.2.2.defs, x ∈ r.2.uses sitesC)
+    (hH : ∀ x ∈ s.2.2.body.uses handlesC s.2.2.defs, x ∈ r.2.uses handlesC) (hW : ∀ x ∈ s.2.2.body.uses sendsC s.2.2.defs, x ∈ rootSends r)
     (hfree : s.2.1.phFree = true) (σ : Codes s.1)
     (hσ : CodesOk (Layout.ofService c.program.defs v bnd) (s.2.2.body.uses sitesC s.2.2.defs) v.declared
       (s.2.2.body.uses handlesC s.2.2.defs) s.1 σ) :
@@ -851,46 +808,40 @@ theorem AnySource.code_ofService (c : CheckedSpec) {v : ServiceV} {bnd : BoundsV
   have hu := usesOk_of_defsOk h.2.2.2.2 h.2.2.1 h.2.2.2.1
   have hC := covers_uses (bnd := bnd) c.program.defs.parts v hu.2.1
   have hw := sends_covered (bnd := bnd) c.program.defs.parts v hr hS hH hu.2.1
-  exact sound_free hfree (AnySource.code_sound hC s h.2.1 ⟨hu.1, fun _ h => h, fun x hx => ⟨hx, (hu.2.2 x hx).2⟩⟩
+  exact sound_free hfree (AnySite.code_sound hC s h.2.1 ⟨hu.1, fun _ h => h, fun x hx => ⟨hx, (hu.2.2 x hx).2⟩⟩
     (fun x hx => hw x (hW x hx)) σ hσ)
 
 /-- A site of a checked spec's program that a function of the step uses, as a pending request's `on_answer` and
 `ensures` and an own command's `on_answer` are, has a code with no layout gap behind it in each service's layout: it
-is read against what it uses, which the layout covers, and its type reads none of the program's sites or handles. -/
-theorem Site.code_ofService (c : CheckedSpec) {v : ServiceV} {bnd : BoundsV v.records} (hv : v ∈ c.spec.services) (s : AnySite) (hs : s ∈ c.P)
-    (hr : ∃ r ∈ rootUses v, s ∈ r.1) :
-    SiteCodeOk (Layout.ofService c.program.defs v bnd) c.P v.declared c.program.defs.handles s := fun σ hσ => by
+is read against what it uses, which the layout covers, and its type, data, reads none of the program's sites or
+handles. -/
+theorem Site.code_ofService (c : CheckedSpec) {v : ServiceV} {bnd : BoundsV v.records} (hv : v ∈ c.spec.services)
+    {Γ : List Ty} {t : Ty} (s : Site Γ t) (hs : ⟨Γ, t, s.toSource⟩ ∈ c.P)
+    (hr : ∃ r ∈ rootFuns v, ⟨Γ, t, s.toSource⟩ ∈ r.2.uses sitesC) :
+    SiteCodeOk (Layout.ofService c.program.defs v bnd) c.P v.declared c.program.defs.handles ⟨Γ, t, s.toSource⟩ :=
+    fun σ hσ => by
   obtain ⟨r, hr, hsr⟩ := hr
-  obtain ⟨G, Γ, t, D, e, rfl⟩ := rootUses_form r hr
-  exact AnySource.code_ofService c (siteSource s) (sites_ofService c hv _ hs) hr (Expr.uses_closed nested_sites hsr)
-    (Expr.uses_closed nested_handles hsr) (fun x hx => List.mem_append_right _ (List.mem_flatMap.2 ⟨s, hsr, hx⟩))
-    (phFree_of_data _ s.2.2.ht) σ ((codesOk_free s.1 (phFrees_of_data _ s.2.2.hΓ) σ).1 hσ)
+  exact AnySite.code_ofService c _ (sites_ofService c hv _ hs) hr (Expr.uses_closed nested_sites hsr)
+    (Expr.uses_closed nested_handles hsr) (fun x hx => List.mem_append_right _ (List.mem_flatMap.2 ⟨_, List.mem_filter.2 ⟨hsr, s.ht⟩, hx⟩))
+    (phFree_of_data _ s.ht) σ ((codesOk_free Γ (phFrees_of_data _ s.hΓ) σ).1 hσ)
 
-/-- A closure record whose source is covered in a service's layout and whose uses are those of a function the step
-runs has a code with no layout gap behind it, where its type reads none of the program's sites or handles. -/
-theorem _root_.Tazuna.Ir.Closure.code_ofService (c : CheckedSpec) {v : ServiceV} {bnd : BoundsV v.records} {t : Ty}
-    (f : Closure t) (h : SiteOk (Layout.ofService c.program.defs v bnd) c.P v.declared c.program.defs.handles
-      ⟨f.Γ, t, f.source⟩) (hr : f.uses ∈ rootUses v) (hfree : t.phFree = true) :
+/-- A kept function the step runs, at a site of a checked spec's program, has a code with no layout gap behind it in
+each service's layout, where its type reads none of the program's sites or handles. -/
+theorem _root_.Tazuna.Ir.Closure.code_ofService (c : CheckedSpec) {v : ServiceV} {bnd : BoundsV v.records}
+    (hv : v ∈ c.spec.services) {t : Ty} (f : Closure t) (hf : f.asSite ∈ c.P) (hr : f.any ∈ rootFuns v)
+    (hfree : t.phFree = true) :
     Sound (fun p => CodeOk (Layout.ofService c.program.defs v bnd) c.P v.declared c.program.defs.handles t p.1)
       (f.code (Layout.ofService c.program.defs v bnd)) := by
+  have h := sites_ofService (bnd := bnd) c hv _ hf
   unfold Closure.code
-  exact sound_bind (sound_need fun _ => rfl) fun σ hσ => AnySource.code_ofService c _ h hr
+  exact sound_bind (sound_need fun _ => rfl) fun σ hσ => AnySite.code_ofService c _ h hr
     (fun _ h => h) (fun _ h => h) (fun x hx => List.mem_append_left _ hx) hfree σ (envCodes_ok _ _ σ hσ h.1)
 
-/-- A function the step runs, at a site of a checked spec's program, has a code with no layout gap behind it in each
-service's layout. -/
-theorem Fun.code_ofService (c : CheckedSpec) {v : ServiceV} {bnd : BoundsV v.records} (hv : v ∈ c.spec.services) {t : Ty} (f : Fun t)
-    (hf : f.asSite ∈ c.P) (hr : f.uses ∈ rootUses v) :
+/-- So has one whose function is data. -/
+theorem Fun.code_ofService (c : CheckedSpec) {v : ServiceV} {bnd : BoundsV v.records} (hv : v ∈ c.spec.services)
+    {t : Ty} (f : Fun t) (hf : f.asSite ∈ c.P) (hr : f.any ∈ rootFuns v) :
     Sound (fun p => CodeOk (Layout.ofService c.program.defs v bnd) c.P v.declared c.program.defs.handles t p.1)
       (f.code (Layout.ofService c.program.defs v bnd)) :=
-  f.toClosure.code_ofService c (sites_ofService c hv _ hf) hr (phFree_of_data t f.ht)
-
-/-- A function returning effects that the step runs, at an effect site of a checked spec's program, has a code with
-no layout gap behind it in each service's layout, where its type reads none of the program's sites or handles. -/
-theorem EffectFun.code_ofService (c : CheckedSpec) {v : ServiceV} {bnd : BoundsV v.records} (hv : v ∈ c.spec.services) {ps : List Ty} {r : Ty}
-    (f : EffectFun ps r) (hf : f.asSite ∈ c.E) (hr : f.uses ∈ rootUses v) (hfree : (Ty.fn ps r).phFree = true) :
-    Sound (fun p => CodeOk (Layout.ofService c.program.defs v bnd) c.P v.declared c.program.defs.handles (.fn ps r) p.1)
-      (f.code (Layout.ofService c.program.defs v bnd)) :=
-  f.toClosure.code_ofService c (effectSiteOk_of c.program.defs (defsOk_ofService c hv) _ hf) hr hfree
+  f.toClosure.code_ofService c hv hf hr (phFree_of_data t f.ht)
 
 end Tazuna.Smt

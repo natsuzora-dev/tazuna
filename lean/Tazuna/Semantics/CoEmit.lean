@@ -256,8 +256,8 @@ theorem own_site_of_reach {P : List AnySite} {x : EffectV e} (h : x.Reach P) :
   | request => cases ho
   | own o => cases ho; cases o <;> exact List.mem_map.2 ⟨_, h, rfl⟩
 
-theorem toOption_reach {E : List AnyEffectSite} {ss : List AnySite} {t : Ty} {x : (Ty.option t).den}
-    (h : Reach ss E (Ty.option t) x) : ∀ y ∈ (Ty.toOption x).toList, Reach ss E t y := by
+theorem toOption_reach {ss : List AnySite} {t : Ty} {x : (Ty.option t).den}
+    (h : Reach ss (Ty.option t) x) : ∀ y ∈ (Ty.toOption x).toList, Reach ss t y := by
   rcases x with ⟨y, ⟨⟩⟩ | z
   · intro w hw
     simp only [Ty.toOption, Option.toList, List.mem_singleton] at hw
@@ -266,7 +266,7 @@ theorem toOption_reach {E : List AnyEffectSite} {ss : List AnySite} {t : Ty} {x 
   · intro w hw
     simp [Ty.toOption] at hw
 
-theorem CoOkT.any {E : List AnyEffectSite} {ss : List AnySite} {t : Ty} {x : t.den} (h : Reach ss E t x) :
+theorem CoOkT.any {ss : List AnySite} {t : Ty} {x : t.den} (h : Reach ss t x) :
     CoOkT (Co.any ss) t x := by
   refine ⟨fun u hu => ?_, fun u hu => ?_⟩
   · subst hu; intro e he; subst he
@@ -353,23 +353,23 @@ theorem send_fits {G Γ ps : List Ty} {ev : Ty} (D : Defs G) (f : Expr G Γ (.fn
   · cases hs
 
 section
-variable {i : Nat} {okV : Nat → Prop} {ok : Nat → Bool} {E : List AnyEffectSite} {G : List Ty} {D : Defs G}
-  (hDE : ∀ s ∈ D.effectSites, s ∈ E) (hi : UserDecl i) (hok : ∀ k, okV k ↔ ok k = true)
-include hDE hi hok
+variable {i : Nat} {okV : Nat → Prop} {ok : Nat → Bool} {G : List Ty} {D : Defs G}
+  (hi : UserDecl i) (hok : ∀ k, okV k ↔ ok k = true)
+include hi hok
 
 set_option linter.unusedSectionVars false
 
 /-- Where its variables hold data built with allowed constructors, an expression's value reaches only the kept
 functions it writes (`Expr.liveSites`). -/
-theorem Expr.reach_liveSites {Γ : List Ty} {t : Ty} (e : Expr G Γ t) (he : ∀ s ∈ e.effectSites D, s ∈ E)
-    (ρ : Ty.dens Γ) (hρ : ∀ P, Reaches P E Γ ρ) (hoρ : Oks i okV Γ ρ) :
-    Reach (e.liveSites i ok D) E t (e.eval D D.eval ρ) :=
-  Expr.reach_live (P := e.liveSites i ok D) (fun v h => Defs.reach _ D hDE v h) hDE hi hok e (fun _ h => h) he ρ (hρ _) hoρ
+theorem Expr.reach_liveSites {Γ : List Ty} {t : Ty} (e : Expr G Γ t)
+    (ρ : Ty.dens Γ) (hρ : ∀ P, Reaches P Γ ρ) (hoρ : Oks i okV Γ ρ) :
+    Reach (e.liveSites i ok D) t (e.eval D D.eval ρ) :=
+  Expr.reach_live (P := e.liveSites i ok D) (fun v h => Defs.reach _ D v h) hi hok e (fun _ h => h) ρ (hρ _) hoρ
 
-theorem Expr.oneCo_ok {Γ : List Ty} {u : Ty} (e : Expr G Γ u) (he : ∀ s ∈ e.effectSites D, s ∈ E)
-    (ρ : Ty.dens Γ) (hρ : ∀ P, Reaches P E Γ ρ) (hoρ : Oks i okV Γ ρ) :
+theorem Expr.oneCo_ok {Γ : List Ty} {u : Ty} (e : Expr G Γ u)
+    (ρ : Ty.dens Γ) (hρ : ∀ P, Reaches P Γ ρ) (hoρ : Oks i okV Γ ρ) :
     CoOkL (e.oneCo i ok D) u [e.eval D D.eval ρ] := by
-  have hr := Expr.reach_liveSites hDE hi hok e he ρ hρ hoρ
+  have hr := Expr.reach_liveSites (D := D) hi hok e ρ hρ hoρ
   intro ev hu
   subst hu
   have hdf : CoOk (Co.one ((e.liveSites i ok D).map (·.2.2.site))) [e.eval D D.eval ρ] :=
@@ -386,93 +386,84 @@ theorem Expr.oneCo_ok {Γ : List Ty} {u : Ty} (e : Expr G Γ u) (he : ∀ s ∈ 
     · exact hdf
   · exact hdf
 
-theorem Expr.coAny_ok {Γ : List Ty} {t : Ty} (e : Expr G Γ t) (he : ∀ s ∈ e.effectSites D, s ∈ E)
-    (ρ : Ty.dens Γ) (hρ : ∀ P, Reaches P E Γ ρ) (hoρ : Oks i okV Γ ρ) :
+theorem Expr.coAny_ok {Γ : List Ty} {t : Ty} (e : Expr G Γ t)
+    (ρ : Ty.dens Γ) (hρ : ∀ P, Reaches P Γ ρ) (hoρ : Oks i okV Γ ρ) :
     CoOkT (Co.any (e.liveSites i ok D)) t (e.eval D D.eval ρ) :=
-  CoOkT.any (Expr.reach_liveSites hDE hi hok e he ρ hρ hoρ)
+  CoOkT.any (Expr.reach_liveSites (D := D) hi hok e ρ hρ hoρ)
 
 mutual
 /-- Where its variables hold data built with allowed constructors, the list of effects an expression returns holds
 what `Expr.co` reads off it. -/
 theorem Expr.co_ok {Γ : List Ty} {t : Ty} : (e : Expr G Γ t) →
-    (∀ s ∈ e.effectSites D, s ∈ E) → (ρ : Ty.dens Γ) → (∀ P, Reaches P E Γ ρ) → Oks i okV Γ ρ →
+    (ρ : Ty.dens Γ) → (∀ P, Reaches P Γ ρ) → Oks i okV Γ ρ →
     CoOkT (e.co i ok D) t (e.eval D D.eval ρ)
-  | .list items, he, ρ, hρ, hoρ => ⟨fun u hu => by
+  | .list items, ρ, hρ, hoρ => ⟨fun u hu => by
       cases hu
-      exact Items.co_ok items (by simpa [Expr.effectSites] using he) ρ hρ hoρ, fun u hu => by cases hu⟩
-  | @Expr.ctor _ _ j args vs v es, he, ρ, hρ, hoρ => by
+      exact Items.co_ok items ρ hρ hoρ, fun u hu => by cases hu⟩
+  | @Expr.ctor _ _ j args vs v es, ρ, hρ, hoρ => by
     refine ⟨fun u hu => (by cases hu), fun u hu => ?_⟩
     cases hu
     simp only [Expr.co]
     match v, es with
     | ⟨0, _⟩, .cons x .nil =>
-      simp only [Expr.effectSites, Exprs.effectSites] at he
-      exact CoOkL.append (Expr.oneCo_ok hDE hi hok x (sub_l he) ρ hρ hoρ) CoOkL.empty
+      exact CoOkL.append (Expr.oneCo_ok hi hok x ρ hρ hoρ) CoOkL.empty
     | ⟨1, _⟩, .nil => exact CoOkL.empty
-  | @Expr.case _ _ u _ _ x cs hc, he, ρ, hρ, hoρ => by
+  | @Expr.case _ _ u _ _ x cs hc, ρ, hρ, hoρ => by
     simp only [Expr.co]
     split
     · rename_i hk
       simp only [Bool.and_eq_true] at hk
-      have he' := he
-      simp only [Expr.effectSites] at he'
-      have hox := Expr.okIn_ok (P := []) (fun v h => Defs.reach _ D hDE v h) hDE hi hok x hk.1 ρ hoρ
-      exact Clauses.co_ok cs (sub_r he') ρ hρ hoρ _ hk.2 hox _
-    · exact Expr.coAny_ok hDE hi hok _ he ρ hρ hoρ
-  | @Expr.let_ _ _ u _ x body, he, ρ, hρ, hoρ => by
+      have hox := Expr.okIn_ok (P := []) (fun v h => Defs.reach _ D v h) hi hok x hk.1 ρ hoρ
+      exact Clauses.co_ok cs ρ hρ hoρ _ hk.2 hox _
+    · exact Expr.coAny_ok hi hok _ ρ hρ hoρ
+  | @Expr.let_ _ _ u _ x body, ρ, hρ, hoρ => by
     simp only [Expr.co]
     split
     · rename_i hk
       simp only [Bool.and_eq_true] at hk
-      have he' := he
-      simp only [Expr.effectSites] at he'
-      have hox := Expr.okIn_ok (P := []) (fun v h => Defs.reach _ D hDE v h) hDE hi hok x hk.1 ρ hoρ
-      exact Expr.co_ok body (sub_r he') _ (fun P => ⟨reach_data P u hk.2 _, hρ P⟩) ⟨hox, hoρ⟩
-    · exact Expr.coAny_ok hDE hi hok _ he ρ hρ hoρ
-  | .int _, he, ρ, hρ, hoρ | .str _, he, ρ, hρ, hoρ | .var _, he, ρ, hρ, hoρ | .global _, he, ρ, hρ, hoρ
-  | .field .., he, ρ, hρ, hoρ | .index .., he, ρ, hρ, hoρ | .update .., he, ρ, hρ, hoρ
-  | .call .., he, ρ, hρ, hoρ | .lam _, he, ρ, hρ, hoρ | .tuple _, he, ρ, hρ, hoρ | .bin .., he, ρ, hρ, hoρ
-  | .not _, he, ρ, hρ, hoρ | .neg _, he, ρ, hρ, hoρ | .prim .., he, ρ, hρ, hoρ | .close .., he, ρ, hρ, hoρ
-  | .closeEffect .., he, ρ, hρ, hoρ | .bool _, he, ρ, hρ, hoρ => Expr.coAny_ok hDE hi hok _ he ρ hρ hoρ
+      have hox := Expr.okIn_ok (P := []) (fun v h => Defs.reach _ D v h) hi hok x hk.1 ρ hoρ
+      exact Expr.co_ok body _ (fun P => ⟨reach_data P u hk.2 _, hρ P⟩) ⟨hox, hoρ⟩
+    · exact Expr.coAny_ok hi hok _ ρ hρ hoρ
+  | .int _, ρ, hρ, hoρ | .str _, ρ, hρ, hoρ | .var _, ρ, hρ, hoρ | .global _, ρ, hρ, hoρ
+  | .field .., ρ, hρ, hoρ | .index .., ρ, hρ, hoρ | .update .., ρ, hρ, hoρ
+  | .call .., ρ, hρ, hoρ | .lam _, ρ, hρ, hoρ | .tuple _, ρ, hρ, hoρ | .bin .., ρ, hρ, hoρ
+  | .not _, ρ, hρ, hoρ | .neg _, ρ, hρ, hoρ | .prim .., ρ, hρ, hoρ | .close .., ρ, hρ, hoρ
+  | .closeEffect .., ρ, hρ, hoρ | .bool _, ρ, hρ, hoρ => Expr.coAny_ok hi hok _ ρ hρ hoρ
 theorem Items.co_ok {Γ : List Ty} {u : Ty} : (items : Items G Γ u) →
-    (∀ s ∈ Items.effectSites D items, s ∈ E) → (ρ : Ty.dens Γ) → (∀ P, Reaches P E Γ ρ) → Oks i okV Γ ρ →
+    (ρ : Ty.dens Γ) → (∀ P, Reaches P Γ ρ) → Oks i okV Γ ρ →
     CoOkL (Items.co i ok D items) u (Items.eval D D.eval items ρ)
-  | .nil, _, _, _, _ => fun _ h => by subst h; exact CoOk.empty
-  | .cons x xs, he, ρ, hρ, hoρ => by
-    simp only [Items.effectSites] at he
-    exact CoOkL.append (Expr.oneCo_ok hDE hi hok x (sub_l he) ρ hρ hoρ) (Items.co_ok xs (sub_r he) ρ hρ hoρ)
+  | .nil, _, _, _ => fun _ h => by subst h; exact CoOk.empty
+  | .cons x xs, ρ, hρ, hoρ => by
+    exact CoOkL.append (Expr.oneCo_ok hi hok x ρ hρ hoρ) (Items.co_ok xs ρ hρ hoρ)
 theorem Clauses.co_ok {Γ : List Ty} {t r : Ty} {sh : List Shape} {ne : Bool} :
-    (cs : Clauses G Γ t r sh ne) → (∀ s ∈ Clauses.effectSites D cs, s ∈ E) →
-    (ρ : Ty.dens Γ) → (∀ P, Reaches P E Γ ρ) → Oks i okV Γ ρ → (x : t.den) → t.isData = true → Ok i okV t x →
+    (cs : Clauses G Γ t r sh ne) → (ρ : Ty.dens Γ) → (∀ P, Reaches P Γ ρ) → Oks i okV Γ ρ → (x : t.den) → t.isData = true → Ok i okV t x →
     (h : ∃ s ∈ sh, Shape.Matches t s x) → CoOkT (Clauses.co i ok D cs) r (Clauses.eval D D.eval cs ρ x h)
-  | .nil, _, _, _, _, _, _, _, h => False.elim (by simp at h)
-  | .cons p body rest, he, ρ, hρ, hoρ, x, hd, hox, h => by
-    simp only [Clauses.effectSites] at he
+  | .nil, _, _, _, _, _, _, h => False.elim (by simp at h)
+  | .cons p body rest, ρ, hρ, hoρ, x, hd, hox, h => by
     simp only [Clauses.eval]
     split
     · rename_i δ hm
       have hl := Pat.live_of_match (fun k => (hok k).1) p x hm hox
       simp only [Clauses.co, hl, ite_true]
-      exact CoOkT.union_l (Expr.co_ok body (sub_l he) _
+      exact CoOkT.union_l (Expr.co_ok body _
         (fun P => Dens.reach_append P δ ρ (Pat.reach_match P p x hm (reach_data P _ hd x)) (hρ P))
         (Dens.ok_append δ ρ (Pat.ok_match p x hm hox) hoρ))
     · simp only [Clauses.co]
-      exact CoOkT.union_r (Clauses.co_ok rest (sub_r he) ρ hρ hoρ x hd hox _)
-  | .guarded p guard body rest, he, ρ, hρ, hoρ, x, hd, hox, h => by
-    simp only [Clauses.effectSites] at he
+      exact CoOkT.union_r (Clauses.co_ok rest ρ hρ hoρ x hd hox _)
+  | .guarded p guard body rest, ρ, hρ, hoρ, x, hd, hox, h => by
     simp only [Clauses.eval]
     split
     · rename_i δ hm
       have hl := Pat.live_of_match (fun k => (hok k).1) p x hm hox
       split
       · simp only [Clauses.co, hl, ite_true]
-        exact CoOkT.union_l (Expr.co_ok body (sub_r (sub_l he)) _
+        exact CoOkT.union_l (Expr.co_ok body _
           (fun P => Dens.reach_append P δ ρ (Pat.reach_match P p x hm (reach_data P _ hd x)) (hρ P))
           (Dens.ok_append δ ρ (Pat.ok_match p x hm hox) hoρ))
       · simp only [Clauses.co]
-        exact CoOkT.union_r (Clauses.co_ok rest (sub_r he) ρ hρ hoρ x hd hox h)
+        exact CoOkT.union_r (Clauses.co_ok rest ρ hρ hoρ x hd hox h)
     · simp only [Clauses.co]
-      exact CoOkT.union_r (Clauses.co_ok rest (sub_r he) ρ hρ hoρ x hd hox h)
+      exact CoOkT.union_r (Clauses.co_ok rest ρ hρ hoρ x hd hox h)
 end
 
 end
@@ -529,24 +520,21 @@ def EffectFun.co (i : Nat) (ok : Nat → Bool) {ps : List Ty} {r : Ty} (f : Effe
 /-- A function that returns effects starts, for allowed arguments, what `EffectFun.co` reads off it, where the values
 it captured are allowed. -/
 theorem EffectFun.co_ok {i : Nat} {okV : Nat → Prop} {ok : Nat → Bool} (hi : UserDecl i)
-    (hok : ∀ k, okV k ↔ ok k = true) {P : List AnySite} {E : List AnyEffectSite} {ps : List Ty} {r : Ty}
-    (f : EffectFun ps r) (hf : f.Reach P E) (henv : Oks i okV f.Γ (Ty.up _ f.source.hΓ f.env))
+    (hok : ∀ k, okV k ↔ ok k = true) {ps : List Ty} {r : Ty}
+    (f : EffectFun ps r) (henv : Oks i okV f.Γ (Ty.up _ f.source.hΓ f.env))
     (xs : (Ty.tuple ps).den0) (hxs : Oks i okV ps (Ty.up _ f.hps xs)) : CoOkT (f.co i ok) r (f.apply xs) := by
-  have hu := hf.effectSites
-  have hρ : ∀ P', Reaches P' E f.Γ (Ty.up _ f.source.hΓ f.env) := fun P' => reach_data P' (.tuple f.Γ) f.source.hΓ _
-  have hps : ∀ P', Reaches P' E ps (Ty.up _ f.hps xs) := fun P' => reach_data P' (.tuple ps) f.hps _
-  revert hu
+  have hρ : ∀ P', Reaches P' f.Γ (Ty.up _ f.source.hΓ f.env) := fun P' => reach_data P' (.tuple f.Γ) f.source.hΓ _
+  have hps : ∀ P', Reaches P' ps (Ty.up _ f.hps xs) := fun P' => reach_data P' (.tuple ps) f.hps _
   unfold EffectFun.co EffectFun.apply Closure.eval
   generalize f.source.body = body
-  intro hu
   split
-  · exact Expr.co_ok hf.defsEffectSites hi hok _ (by simpa [Expr.effectSites] using hu) _
+  · exact Expr.co_ok hi hok _ _
       (fun P' => Dens.reach_append P' _ _ (hps P') (hρ P')) (Dens.ok_append _ _ hxs henv)
-  · refine CoOkT.any (E := E) ?_
+  · refine CoOkT.any ?_
     have h : ∀ s ∈ body.uses sitesC f.source.defs, s ∈ body.uses sitesC f.source.defs := fun _ h => h
     simp only [Expr.uses, Expr.usesWith, sitesC] at h
-    exact Expr.reach _ f.source.defs f.source.defs.eval (fun v h => Defs.reach _ f.source.defs hf.defsEffectSites v h)
-      hf.defsEffectSites body (sub_l h) (fun j hj s hs => sub_r h s (List.mem_flatMap.2 ⟨j, hj, hs⟩)) hu _ (hρ _) _
+    exact Expr.reach _ f.source.defs f.source.defs.eval (fun v h => Defs.reach _ f.source.defs v h)
+      body (sub_l h) (fun j hj s hs => sub_r h s (List.mem_flatMap.2 ⟨j, hj, hs⟩)) _ (hρ _) _
       (hps _)
 
 /-- What the reactions `ys` start for one event: each reaction's own effects (`EffectFun.co`), and any effect of one
@@ -591,31 +579,29 @@ theorem _root_.Tazuna.Ir.OwnEffectV.site_of_reach {P : List AnySite} {o : OwnEff
   cases o <;> exact List.mem_map.2 ⟨_, h, rfl⟩
 
 section
-variable {i : Nat} {okV : Nat → Prop} {ok : Nat → Bool} {P : List AnySite} {E : List AnyEffectSite}
-  (hi : UserDecl i) (hq : Quiet i v) (hv : v.Reach P E) (hok : ∀ k, okV k ↔ ok k = true)
+variable {i : Nat} {okV : Nat → Prop} {ok : Nat → Bool} {P : List AnySite}
+  (hi : UserDecl i) (hq : Quiet i v) (hv : v.Reach P) (hok : ∀ k, okV k ↔ ok k = true)
 include hi hq hv hok
 
 set_option linter.unusedSectionVars false
 
 /-- An instance entering a state starts effects answered at the sites its machine's `effect` writes in a step without
 a clock line (`MachineV.liveSites`). -/
-theorem enter_machine {m : MachineV v.records v.event} (hm : m ∈ v.machines) (records : v.records.den0) (now : Int)
+theorem enter_machine {m : MachineV v.records v.event} (records : v.records.den0) (now : Int)
     (key : m.key.den0) (st : m.state.den0) (hst : ∀ j ns, m.enters = some (j, ns) →
       ∀ h : m.state.isData = true, Ok j (· ∈ ns) m.state (Ty.up _ h st)) :
     EffsReach (m.liveSites false) (enter m records now key st).2 := by
   intro x hx
   simp only [enter, List.mem_map, Option.mem_toList] at hx
   obtain ⟨eff, heff, rfl⟩ := hx
-  have hr := (hv.machines m hm).effect
   cases hen : m.enters with
   | none =>
     simp only [MachineV.liveSites, hen]
-    exact MachineV.reach_effectAt _ m ⟨hr.site, fun _ h => h, hr.effectSites, hr.defsEffectSites⟩ key st records
-      now eff heff
+    exact MachineV.reach_effectAt _ m (fun _ h => h) key st records now eff heff
   | some p =>
     obtain ⟨j, ns⟩ := p
     simp only [MachineV.liveSites, hen]
-    exact MachineV.reach_live_effectAt m hr hen (fun _ h => h) key st records now (hst j ns hen) eff heff
+    exact MachineV.reach_live_effectAt m hen (fun _ h => h) key st records now (hst j ns hen) eff heff
 
 /-- One event's reactions start, together, what `reactionsCo` reads off them. -/
 theorem reactions_co (ev : v.event.den0) (hev : ∀ h : v.event.isData = true, Ok i okV v.event (Ty.up _ h ev))
@@ -625,7 +611,7 @@ theorem reactions_co (ev : v.event.den0) (hev : ∀ h : v.event.isData = true, O
   | y :: ys, hys => by
     have hy := hys y List.mem_cons_self
     refine CoOk.append ?_ (reactions_co ev hev records now ys fun z hz => hys z (List.mem_cons_of_mem _ hz))
-    exact (EffectFun.co_ok hi hok y.react (hv.reactions y hy) (oks_free _ (hq.reactions y hy) _)
+    exact (EffectFun.co_ok hi hok y.react (oks_free _ (hq.reactions y hy) _)
       (.inl (records, now, ()), ev, ())
       (oks_up_cons _ _ _ (fun _ => ok_free _ (by
         simp [Ty.reactionCtx, Ty.mentionsL, Ty.mentions, Ty.mentionsLL, hq.records]; (have := hi.ge; omega)) _)
@@ -655,7 +641,7 @@ theorem event_queueCo {C : List SiteId} (hC : ∀ m ∈ v.machines, ∀ s ∈ m.
       have key : ∀ (key : sm.1.key.den0) (st : sm.1.state.den0), (∀ j ns, sm.1.enters = some (j, ns) →
           ∀ h : sm.1.state.isData = true, Ok j (· ∈ ns) sm.1.state (Ty.up _ h st)) →
           x ∈ (enter sm.1 records s.now key st).2 → o.site ∈ C := fun key st hst hx' => by
-        have hr := own_site_of_reach (enter_machine hi hq hv hok hsm' records s.now key st hst x hx') o ho
+        have hr := own_site_of_reach (enter_machine hi hq hv hok records s.now key st hst x hx') o ho
         obtain ⟨z, hz, hzs⟩ := List.mem_map.1 hr
         exact hzs ▸ hC _ hsm' z hz
       revert h
@@ -693,13 +679,12 @@ code builds it, so no two wait together. -/
 def _root_.Tazuna.Ir.machinesCo {r e : Ty} (ms : List (MachineV r e)) : Co :=
   ⟨ms.flatMap fun m => (m.effect.co prelude.length (fun _ => true)).items, []⟩
 
-theorem effectAt_items {P : List AnySite} {E : List AnyEffectSite} (hv : v.Reach P E)
-    {m : MachineV v.records v.event} (hm : m ∈ v.machines) (key : m.key.den0) (st : m.state.den0)
+theorem effectAt_items {m : MachineV v.records v.event} (key : m.key.den0) (st : m.state.den0)
     (records : v.records.den0) (now : Int) : ∀ eff ∈ m.effectAt key st records now, ∀ o, eff.own? = some o →
       ∃ p, (o.site, p) ∈ (m.effect.co prelude.length (fun _ => true)).items ∧ o.Fits p := by
   intro eff heff o ho
   have h := (EffectFun.co_ok (i := prelude.length) (okV := fun _ => True) (ok := fun _ => true) (by decide)
-    (fun _ => ⟨fun _ => rfl, fun _ => trivial⟩) m.effect (hv.machines m hm).effect (oks_true _ _)
+    (fun _ => ⟨fun _ => rfl, fun _ => trivial⟩) m.effect (oks_true _ _)
     (.inl (key, st, records, now, ()), ()) (oks_true _ _)).2 _ rfl _ rfl
   exact h.1 eff (Option.mem_toList.2 heff) o ho
 
@@ -713,7 +698,7 @@ theorem fire_from (s : State v) (t : Option (TimerRef v)) {r : State v × List (
     exact ⟨ms.1, PerMachine.fst_mem hms, k, st, _, _, heff⟩
 
 /-- The cascade of a clock line starts with effects as `machinesCo` reads them: at most one. -/
-theorem clock_queueCo {P : List AnySite} {E : List AnyEffectSite} (hv : v.Reach P E) {C : List SiteId}
+theorem clock_queueCo {C : List SiteId}
     (s : State v) (t : Option (TimerRef v)) {s' : State v} {effs : List (Sender × EffectV v.event)}
     (hf : fire s t = some (s', effs)) {a : Acc v} (h : start { state := s' } effs = .ok a) :
     QueueCo C (machinesCo v.machines) a := by
@@ -722,7 +707,7 @@ theorem clock_queueCo {P : List AnySite} {E : List AnyEffectSite} (hv : v.Reach 
   · rw [hown] at ho
     obtain ⟨x, hx, ho⟩ := List.mem_filterMap.1 ho
     obtain ⟨m, hm, key, st, records, now, heff⟩ := fire_from s t hf x hx
-    obtain ⟨p, hp, hfit⟩ := effectAt_items hv hm key st records now x.2 heff o ho
+    obtain ⟨p, hp, hfit⟩ := effectAt_items key st records now x.2 heff o ho
     exact ⟨p, List.mem_flatMap.2 ⟨m, hm, hp⟩, hfit⟩
   · have hlen : a.own.length ≤ 1 := by
       rw [hown]; exact Nat.le_trans (List.length_filterMap_le _ _) (mem_fire_effs hf).1
@@ -731,8 +716,8 @@ theorem clock_queueCo {P : List AnySite} {E : List AnyEffectSite} (hv : v.Reach 
     | [_], _ => exact List.pairwise_singleton _ _
 
 section
-variable {i : Nat} {okV : Nat → Prop} {ok : Nat → Bool} {P : List AnySite} {E : List AnyEffectSite}
-  (hi : UserDecl i) (hq : Quiet i v) (hv : v.Reach P E) (hok : ∀ k, okV k ↔ ok k = true)
+variable {i : Nat} {okV : Nat → Prop} {ok : Nat → Bool} {P : List AnySite}
+  (hi : UserDecl i) (hq : Quiet i v) (hv : v.Reach P) (hok : ∀ k, okV k ↔ ok k = true)
 include hi hq hv hok
 
 set_option linter.unusedSectionVars false
@@ -781,7 +766,7 @@ theorem effOk_of_answer {P : List AnySite} {i : Nat} {okV : Nat → Prop} (hi : 
       ∀ y, ∀ z ∈ Ty.listItems ((f.eval : (Ty.fn [u] (.list v.event)).den) y), Ok i okV v.event z := by
     intro u f hf hu y z hz
     have hmem : f.asSite ∈ answerSites P v.event := List.mem_filter.2 ⟨hf, by
-      simp only [Fun.asSite]; exact Ty_same_self _⟩
+      simp only [Closure.asSite]; exact Ty_same_self _⟩
     obtain ⟨hΓ, hev⟩ := hP _ hmem
     exact f.ok_eval hi hev (oks_free _ hΓ _) y (oks_free _ (by simp [Ty.mentionsL, hu]) y) z hz
   cases eff with

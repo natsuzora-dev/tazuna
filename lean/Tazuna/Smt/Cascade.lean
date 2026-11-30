@@ -122,7 +122,7 @@ theorem settle_cond_fault {P : List AnySite} {shs : List (PendingShape v.event)}
 /-- The cascade: where the codes' condition holds, the condition holds exactly when every internal step the cascade
 runs fits (`settleFits`), and wherever it holds the fault the model names is `Step.settleFrom`'s, and otherwise the
 cascade runs to its end with what the terms denote (`AccRel`, own effects queued from `a`'s queue length). -/
-theorem settle_encode {P : List AnySite} {E : List AnyEffectSite} (chk : Checked P E T v) {shs : List (PendingShape v.event)}
+theorem settle_encode {P : List AnySite} (chk : Checked P T v) {shs : List (PendingShape v.event)}
     (hshs : ∀ sh ∈ shs, sh.InSites P) (hshp : ShapesHold shs v.declared)
     {apply : Code (Ty.fn [Ty.applyCtx v.records, v.event] v.records)} {ca : Term} (happ : v.apply.code L = .ok (apply, ca))
     (hca : Holds M ca)
