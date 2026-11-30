@@ -110,15 +110,17 @@ def partsOf (c : CheckedSpec) (sv : CheckedService c) : IO Unit := do
             ("response", Json.str resp.name), ("bytes", Lean.toJson (textBytes L.ids bq + textBytes L.ids tq))]
         | .error _ => pure ()
   let owns := L.ownsOf v.event
+  let info := Content.sites c.T c.program.defs
   for (k1, k2) in L.commutePlaces v.event do
     let ask := L.commuteAsk c.P v senv k1 k2
     if ask = .none then
-      row [("service", Json.str v.name), ("commute", Json.str ((ownName owns owns[k1]).text ++ " and " ++ (ownName owns owns[k2]).text)),
+      row [("service", Json.str v.name),
+        ("commute", Json.str ((ownName info owns owns[k1]).text ++ " and " ++ (ownName info owns owns[k2]).text)),
         ("apart", Json.bool true), ("bytes", Lean.toJson 0)]
       continue
     match commuteQuestions L c.T c.P v senv k1 k2 with
     | .ok (q1, q2) => row [("service", Json.str v.name),
-        ("commute", Json.str ((ownName owns owns[k1]).text ++ " and " ++ (ownName owns owns[k2]).text)),
+        ("commute", Json.str ((ownName info owns owns[k1]).text ++ " and " ++ (ownName info owns owns[k2]).text)),
         ("bytes", Lean.toJson (textBytes L.ids q1 + if ask = .bound then 0 else textBytes L.ids q2))]
     | .error _ => pure ()
 

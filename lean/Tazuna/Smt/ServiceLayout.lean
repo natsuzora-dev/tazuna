@@ -1,4 +1,5 @@
 import Tazuna.Smt.Layout
+import Tazuna.Ir.Canonical
 import Tazuna.Smt.EventPending
 import Tazuna.Smt.Bounds
 
@@ -91,16 +92,31 @@ def _root_.Tazuna.Ir.SendSite.sitesIn (w : SendSite) (P : List AnySite) : List A
 def _root_.Tazuna.Ir.SendSite.keys (es : List Ty) (P : List AnySite) (H : List HandleSite) (w : SendSite) : List OwnKey :=
   (w.handlesIn H).flatMap (ownKeys es (w.sitesIn P))
 
+/-- The text a kind of effect sorts by: its name, its types and its sites, so the layout's order, and with it every
+variant number in a script, follows what the kinds are and not the order the program's functions are elaborated in. -/
+def _root_.Tazuna.Smt.SiteKey.order (a : SiteKey) : String :=
+  Canonical.tys a.Γ (Canonical.siteId a.site "")
+
+-- No `ensures` site sorts as `-`, before every site's text.
+set_option linter.tazuna.silentDefault false in
+def _root_.Tazuna.Smt.EffectKey.order (k : EffectKey) : String :=
+  s!"{k.name.length}:{k.name} " ++ Canonical.ty k.event (Canonical.ty k.input (Canonical.ty k.output
+    (Canonical.tys k.rejection.toList ""))) ++ ((k.ensures.map SiteKey.order).getD "-") ++ " " ++ k.answer.order
+
+def _root_.Tazuna.Smt.OwnKey.order : OwnKey → String
+  | .command e n c i j a => s!"command {n.length}:{n} " ++ Canonical.tys [e, c, i, j] "" ++ a.order
+  | .query e n c i o a => s!"query {n.length}:{n} " ++ Canonical.tys [e, c, i, o] "" ++ a.order
+
 /-- The kinds of effect of the service's scripts, from the program it came from, before any datatype: those whose
 fields are data with sorts, so every datatype of the layout has one. An own kind is what one send of a function of
 the step makes: the handle it names with the `on_answer` site it writes (`SendSite`), so a reaction that sends two
 commands, each with its own `on_answer`, has two kinds, not four; a handle no step function sends has none. -/
 def Layout.kindsOf (p : ProgramParts) (v : ServiceV) : Layout :=
-  { effects := dedupBy EffectKey.same (((eventTys p v).flatMap fun e =>
-      (requestShapesAt v.declared e p.sites).map (·.key)).filter fun k => Ty.sorteds k.fields && (Ty.tuple k.fields).isData),
-    owns := dedupBy OwnKey.same (((rootUses v).flatMap fun r =>
+  { effects := byName EffectKey.order (dedupBy EffectKey.same (((eventTys p v).flatMap fun e =>
+      (requestShapesAt v.declared e p.sites).map (·.key)).filter fun k => Ty.sorteds k.fields && (Ty.tuple k.fields).isData)),
+    owns := byName OwnKey.order (dedupBy OwnKey.same (((rootUses v).flatMap fun r =>
         (rootSends r).flatMap (SendSite.keys (eventTys p v) r.1 r.2.1)).filter
-      fun k => Ty.sorteds k.fields && (Ty.tuple k.fields).isData) }
+      fun k => Ty.sorteds k.fields && (Ty.tuple k.fields).isData)) }
 
 /-- The own kinds that sends naming their handle and writing their `on_answer` in place make. Any other kind of the
 layout comes only from a send that stands for every handle or site of its type (`SendSite.handlesIn`, `sitesIn`). -/

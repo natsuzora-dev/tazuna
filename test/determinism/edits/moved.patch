@@ -1,0 +1,56 @@
+--- m.gleam
++++ m.gleam
+@@ -21,8 +21,8 @@
+ fn apply(ctx: tazuna.ApplyCtx(Records), e: Event) -> Records {
+   let r = ctx.records
+   case e {
+-    Added(amount:) -> Records(..r, total: r.total + amount)
+     Audited(got) -> Records(..r, last: Some(got))
++    Added(amount:) -> Records(..r, total: r.total + amount)
+   }
+ }
+ 
+@@ -53,6 +53,10 @@
+   tazuna.send_command(command: audit(), input: got, on_answer: fn(_a) { [] })
+ }
+ 
++fn audited(x: Int) -> List(Event) {
++  [Audited(x)]
++}
++
+ fn notify() -> tazuna.Reaction(Records, Event) {
+   tazuna.reaction(
+     name: "notify",
+@@ -60,7 +64,7 @@
+       case e {
+         Added(got) -> [
+           tazuna.request_command(command: send(), input: got, on_answer: fn(_a) {
+-            [Audited(got)]
++            audited(got)
+           }),
+           tazuna.send_command(command: audit(), input: got, on_answer: fn(_a) {
+             []
+@@ -78,6 +82,11 @@
+     name: "recheck",
+     react: fn(_c: tazuna.ReactionCtx(Records), e: Event) {
+       case e {
++        Audited(got) -> [
++          tazuna.request_command(command: send(), input: got, on_answer: fn(_a) {
++            []
++          }),
++        ]
+         Added(got) -> [
+           tazuna.send_command(command: audit(), input: got, on_answer: fn(_a) {
+             [Audited(got)]
+@@ -89,11 +98,6 @@
+           ),
+           audit_noting(got, 0),
+         ]
+-        Audited(got) -> [
+-          tazuna.request_command(command: send(), input: got, on_answer: fn(_a) {
+-            []
+-          }),
+-        ]
+       }
+     },
+   )

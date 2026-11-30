@@ -16,14 +16,15 @@ inductive RequestKind where
   | query
 deriving DecidableEq, Repr
 
-/-- An own kind as a commute target names it: a label read off what it is, its command or query by name and, where
-another own kind has the same name, the function that writes its `on_answer` (`SiteId.global`); where that function
-writes several of the name's, the label is shared, so each also carries a short digest of its kind (`ownDigest`), as
-Unison and git abbreviate a hash only as far as it stays unique. -/
+/-- An own kind as a commute target names it: a label read off what it is, its command or query by name and the
+literal parts of the payload its send writes (`Content.literals`), and where kinds of other content share the label, a
+short digest of its content (`Content.Info.digest`), as Unison and git abbreviate a hash only as far as it stays
+unique. Kinds of one content share their name, so they are one target. -/
 structure OwnName where
   kind : RequestKind
   name : String
-  answeredIn : Option (String × Option String) := none
+  label : String
+  digest : Option String := none
 deriving DecidableEq, Repr
 
 /-- What a line is about. Every line of `prove`, `explore` and `search` about a target names one of these. -/
@@ -417,21 +418,18 @@ def digestWord (d : String) : List Char := '~' :: escName d
 
 /-- The words of an own kind in a commute target's file: what its text reads, with each name escaped (`andName`). -/
 def OwnName.words (o : OwnName) : List (List Char) :=
-  ["own".toList, (match o.kind with | .command => "command" | .query => "query").toList, andName o.name] ++
-    match o.answeredIn with
-    | none => []
-    | some (g, none) => ["in".toList, andName g]
-    | some (g, some d) => ["in".toList, andName g, digestWord d]
+  ["own".toList, (match o.kind with | .command => "command" | .query => "query").toList, andName o.name,
+    andName o.label] ++ (o.digest.map digestWord).toList
 
 theorem OwnName.words_inj {a b : OwnName} (h : a.words = b.words) : a = b := by
   have an : ∀ {x y}, andName x = andName y ↔ x = y := ⟨andName_inj, fun h => h ▸ rfl⟩
   have nw : ∀ {k k'}, digestWord k = digestWord k' ↔ k = k' :=
     ⟨fun h => escName_inj (List.cons.inj h).2, fun h => h ▸ rfl⟩
-  obtain ⟨ka, na, _ | ⟨ga, _ | ia⟩⟩ := a <;> obtain ⟨kb, nb, _ | ⟨gb, _ | ib⟩⟩ := b <;>
+  obtain ⟨ka, na, la, _ | da⟩ := a <;> obtain ⟨kb, nb, lb, _ | db⟩ := b <;>
     cases ka <;> cases kb <;>
     simp (config := {decide := true}) only [OwnName.words, List.cons_append, List.nil_append, List.cons.injEq,
-      List.cons_ne_nil, an, nw, and_true, and_false, false_and, reduceCtorEq, OwnName.mk.injEq,
-      Option.some.injEq, Prod.mk.injEq] at h ⊢
+      List.cons_ne_nil, an, nw, and_true, and_false, false_and, reduceCtorEq, OwnName.mk.injEq, Option.map,
+      Option.toList, List.append_nil, Option.some.injEq] at h ⊢
   all_goals simp_all
 
 theorem OwnName.words_clean (o : OwnName) : ∀ w ∈ o.words, ' ' ∉ w ∧ '/' ∉ w ∧ "and".toList ≠ w := by
@@ -444,7 +442,7 @@ theorem OwnName.words_clean (o : OwnName) : ∀ w ∈ o.words, ' ' ∉ w ∧ '/'
     · simp only [digestWord, List.mem_cons] at h
       exact h.elim (by decide) (not_mem_escName k '/' (by simp))
     · simp [digestWord] at h
-  obtain ⟨k, n, _ | ⟨g, _ | i⟩⟩ := o <;> cases k <;>
+  obtain ⟨k, n, l, _ | d⟩ := o <;> cases k <;>
     simp (config := {decide := true}) [OwnName.words, a, ne, nt]
 
 theorem OwnName.words_sep (o : OwnName) : ∀ w ∈ o.words, ' ' ∉ w ∧ '/' ∉ w :=
@@ -603,8 +601,8 @@ theorem traceFile_inj {s s' : String} {t t' : Target} {f : String} (h : traceFil
 #guard traceFile "counter" (.fault (.invariant none "under 50")) == some "counter/violated/invariant under+50.jsonl"
 #guard traceFile "s" (.fault (.ensures "a b" "c")) == some "s/violated/ensures a+b c.jsonl"
 #guard traceFile "s" (.response "late") == some "s/violated/response late.jsonl"
-#guard traceFile "s" (.commute ⟨.command, "and", none⟩ ⟨.command, "take", some ("m.f", some "3f9a")⟩) ==
-  some "s/violated/commute own command %61nd and own command take in m%2Ef ~3f9a.jsonl"
+#guard traceFile "s" (.commute ⟨.command, "and", "(_)", none⟩ ⟨.command, "take", "(Due, 3)", some "3f9a"⟩) ==
+  some "s/violated/commute own command %61nd %28_%29 and own command take %28Due%2C+3%29 ~3f9a.jsonl"
 
 -- Names that read like the words around them stay apart.
 #guard traceFile "counter" (.behavior (.accepted "add")) == some "counter/add accepted.jsonl"

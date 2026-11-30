@@ -1,0 +1,219 @@
+import Tazuna.Ir.Canonical
+import Tazuna.Smt.Sha256
+
+/-! What a kept function is, apart from where it is written: its content, as Unison and git name a definition by a
+digest of what it says. A site's content is its body over the values it captures, with every global it calls inlined
+and each call of a function written in place reduced, so extracting a helper or inlining one changes no content; a
+send's content adds the payload and the captured values as written at the send, with the variables they read numbered
+by first use. Elaboration has already removed names and positions. Content names things and orders them: it never
+decides a verdict, so the reduction needs no proof, only to be deterministic. -/
+
+namespace Tazuna.Ir.Content
+
+/-- A term without types: `var` reads a local by de Bruijn index, `bind n` binds `n` locals in its body, `close`
+holds a kept function's captured values (over the outer locals) and its body (over the captures alone), and `gref`
+reads the definition at that index, the oldest first. -/
+inductive CT where
+  | var (i : Nat)
+  | node (tag : String) (kids : List CT)
+  | bind (n : Nat) (body : CT)
+  | close (site : SiteId) (caps : String) (env : List CT) (body : CT)
+  | gref (k : Nat)
+deriving Inhabited
+
+-- A type the table does not declare shows by its index, as only a loaded program's types reach here.
+set_option linter.tazuna.silentDefault false in
+/-- A type, with each declared type by its name. -/
+partial def tyText (T : List TypeDecl) : Ty → String
+  | .adt i args _ => s!"({(T[i]?.map (·.name)).getD (toString i)}{String.join (args.map (" " ++ tyText T ·))})"
+  | .list t => s!"(list {tyText T t})"
+  | .bag t => s!"(bag {tyText T t})"
+  | .table k v => s!"(table {tyText T k} {tyText T v})"
+  | .tuple ts => s!"(tuple{String.join (ts.map (" " ++ tyText T ·))})"
+  | .fn ps r => s!"(fn{String.join (ps.map (" " ++ tyText T ·))} {tyText T r})"
+  | .dsl k args => s!"({reprStr k}{String.join (args.map (" " ++ tyText T ·))})"
+  | t => Canonical.ty t ""
+
+section
+variable (T : List TypeDecl) {G : List Ty}
+
+-- A variant the table does not declare shows by its index, as only a loaded program's types reach here.
+set_option linter.tazuna.silentDefault false in
+mutual
+def ofExpr {Γ : List Ty} {t : Ty} : Expr G Γ t → CT
+  | .int n => .node s!"int {n}" []
+  | .str s => .node s!"str {s.1.length}:{s.1}" []
+  | .bool b => .node s!"bool {b}" []
+  | .var v => .var v.idx
+  | .global v => .gref (G.length - 1 - v.idx)
+  | @Expr.ctor _ _ i _ vs v es =>
+    let name := ((T[i]?.bind (·.variants[v.val]?)).map (·.name)).getD (toString v.val)
+    .node s!"ctor {name}" (ofExprs es)
+  | .field label k _ e => .node s!"field {label} {k}" [ofExpr e]
+  | .index e k => .node s!"index {k.val}" [ofExpr e]
+  | .update e p => .node "update" (ofExpr e :: ofPatch p)
+  | .call f args => .node "call" (ofExpr f :: ofExprs args)
+  | @Expr.lam _ _ ps _ body => .node "lam" [.bind ps.length (ofExpr body)]
+  | .let_ e body => .node "let" [ofExpr e, .bind 1 (ofExpr body)]
+  | .case e cs _ => .node "case" (ofExpr e :: ofClauses cs)
+  | .list items => .node "list" (ofItems items)
+  | .tuple es => .node "tuple" (ofExprs es)
+  | .bin op l r => .node s!"bin {Canonical.binOp op ""}" [ofExpr l, ofExpr r]
+  | .not e => .node "not" [ofExpr e]
+  | .neg e => .node "neg" [ofExpr e]
+  | .prim p args _ => .node s!"prim {reprStr p}{String.join (args.map (" " ++ tyText T ·))}" []
+  | @Expr.close _ _ Γ' _ site env _ _ body =>
+    .close site s!"close{String.join (Γ'.map (" " ++ tyText T ·))}" (ofExprs env) (ofExpr body)
+  | @Expr.closeEffect _ _ Γ' _ _ site env _ _ body =>
+    .close site s!"closeEffect{String.join (Γ'.map (" " ++ tyText T ·))}" (ofExprs env) (ofExpr body)
+def ofExprs {Γ ts : List Ty} : Exprs G Γ ts → List CT
+  | .nil => []
+  | .cons e es => ofExpr e :: ofExprs es
+def ofItems {Γ : List Ty} {t : Ty} : Items G Γ t → List CT
+  | .nil => []
+  | .cons e es => ofExpr e :: ofItems es
+def ofPatch {Γ ts : List Ty} : Patch G Γ ts → List CT
+  | .nil => []
+  | .keep rest => .node "keep" [] :: ofPatch rest
+  | .set e rest => .node "set" [ofExpr e] :: ofPatch rest
+def ofClauses {Γ : List Ty} {t r : Ty} {sh : List Shape} {ne : Bool} : Clauses G Γ t r sh ne → List CT
+  | .nil => []
+  | @Clauses.cons _ _ _ _ _ _ Δ p body rest =>
+    .node s!"clause {Canonical.pat p ""}" [.bind Δ.length (ofExpr body)] :: ofClauses rest
+  | @Clauses.guarded _ _ _ _ _ _ Δ p g body rest =>
+    .node s!"guarded {Canonical.pat p ""}" [.bind Δ.length (ofExpr g), .bind Δ.length (ofExpr body)] ::
+      ofClauses rest
+end
+
+end
+
+/-- Every definition's term, the oldest first. -/
+def ofDefs (T : List TypeDecl) : {G : List Ty} → Defs G → Array CT
+  | [], .nil => #[]
+  | _ :: _, .snoc ds _ body => (ofDefs T ds).push (ofExpr T body)
+
+/-- The term with `d` added to each local at or past `c`. -/
+partial def shift (d c : Nat) : CT → CT
+  | .var i => .var (if i < c then i else i + d)
+  | .node tag kids => .node tag (kids.map (shift d c))
+  | .bind n body => .bind n (shift d (c + n) body)
+  | .close s caps env body => .close s caps (env.map (shift d c)) body
+  | .gref k => .gref k
+
+/-- The term over `n` more locals with the `n` innermost of them, past `c`, replaced by `args` (the first argument
+for the innermost). -/
+partial def inst (args : Array CT) (c : Nat) : CT → CT
+  | .var i =>
+    if i < c then .var i
+    else if h : i - c < args.size then shift c 0 args[i - c]
+    else .var (i - args.size)
+  | .node tag kids => .node tag (kids.map (inst args c))
+  | .bind n body => .bind n (inst args (c + n) body)
+  | .close s caps env body => .close s caps (env.map (inst args c)) body
+  | .gref k => .gref k
+
+/-- The term with each call of a function written in place reduced, as long as `fuel` lasts. -/
+partial def reduce (fuel : Nat) : CT → CT
+  | .node "call" (f :: args) =>
+    let args := args.map (reduce fuel)
+    match reduce fuel f with
+    | .node "lam" [.bind n body] =>
+      if n == args.length && fuel > 0 then reduce (fuel - 1) (inst args.toArray 0 body)
+      else .node "call" (.node "lam" [.bind n body] :: args)
+    | f => .node "call" (f :: args)
+  | .node tag kids => .node tag (kids.map (reduce fuel))
+  | .bind n body => .bind n (reduce fuel body)
+  | .close s caps env body => .close s caps (env.map (reduce fuel)) (reduce fuel body)
+  | t => t
+
+-- A definition reads only older ones, which `inlined` has already put in `defs`.
+set_option linter.tazuna.silentDefault false in
+/-- The term with each definition it reads put in place, `defs` holding each definition's own. -/
+partial def inline (defs : Array CT) : CT → CT
+  | .gref k => defs[k]?.getD (.gref k)
+  | .node tag kids => .node tag (kids.map (inline defs))
+  | .bind n body => .bind n (inline defs body)
+  | .close s caps env body => .close s caps (env.map (inline defs)) (inline defs body)
+  | .var i => .var i
+
+/-- Each definition with what it reads in place and reduced; a definition reads only older ones. -/
+def inlined (raw : Array CT) : Array CT :=
+  raw.foldl (fun done t => done.push (reduce 10000 (inline done t))) #[]
+
+/-- The terms with the locals they read from outside (at or past `c`) numbered by first use. -/
+partial def renumber (c : Nat) : CT → StateM (List Nat) CT
+  | .var i => do
+    if i < c then return .var i
+    let seen ← get
+    match seen.idxOf? (i - c) with
+    | some k => return .var (c + k)
+    | none => set (seen ++ [i - c]); return .var (c + seen.length)
+  | .node tag kids => return .node tag (← kids.mapM (renumber c))
+  | .bind n body => return .bind n (← renumber (c + n) body)
+  | .close s caps env body => return .close s caps (← env.mapM (renumber c)) body
+  | .gref k => return .gref k
+
+/-- The text a digest reads: each tag length-prefixed, so no tag reads as a delimiter; sites leave no trace. -/
+partial def text : CT → String → String
+  | .var i, out => out ++ s!"v{i} "
+  | .node tag kids, out => kids.foldl (fun o k => text k o) (out ++ s!"n{tag.length}:{tag} {kids.length} ")
+  | .bind n body, out => text body (out ++ s!"b{n} ")
+  | .close _ caps env body, out =>
+    text body (env.foldl (fun o k => text k o) (out ++ s!"c{caps.length}:{caps} {env.length} "))
+  | .gref k, out => out ++ s!"g{k} "
+
+/-- The literal parts of a payload, as its label shows them: the payload where it is a literal, else the literal
+parts of a constructor's or a tuple's fields; nothing else is read. -/
+partial def literals : CT → List String
+  | .node tag kids =>
+    if tag.startsWith "ctor " then
+      if kids.isEmpty then [(tag.drop 5).toString] else kids.flatMap literals
+    else if tag.startsWith "int " then [(tag.drop 4).toString]
+    else if tag.startsWith "bool " then [if tag == "bool true" then "True" else "False"]
+    else if tag.startsWith "str " then
+      let s := ((tag.drop 4).dropWhile (· != ':')).drop 1
+      [s!"\"{s}\""]
+    else if tag == "tuple" then kids.flatMap literals
+    else []
+  | _ => []
+
+/-- What a site's content gives the names of the own kinds it answers: the payload's label and the digest. -/
+structure Info where
+  label : String
+  digest : String
+
+/-- The kept functions and sends of a term: each site with its content, and each send's payload and captured values
+beside its `on_answer` site. -/
+partial def collect : CT → List (SiteId × String × CT × Option (CT × List CT))
+  | .node "call" (.node tag [] :: kids) =>
+    let here := if tag.startsWith "prim Tazuna.Ir.Prim.sendCommand" || tag.startsWith "prim Tazuna.Ir.Prim.sendQuery" then
+      match kids with
+      | [_, payload, .close s caps env body] => [(s, caps, body, some (payload, env))]
+      | _ => []
+      else []
+    let below := kids.flatMap collect
+    here ++ below.filter fun (s, _) => !here.any (·.1 == s)
+  | .node _ kids => kids.flatMap collect
+  | .bind _ body => collect body
+  | .close s caps env body => (s, caps, body, none) :: (env.flatMap collect ++ collect body)
+  | _ => []
+
+/-- Each site of the definitions with its content (`Info`). Two sites have one digest exactly when, past a SHA-256
+collision, their content is the same. -/
+def sites (T : List TypeDecl) {G : List Ty} (d : Defs G) : List (SiteId × Info) :=
+  let raw := ofDefs T d
+  let full := inlined raw
+  (raw.toList.flatMap collect).map fun (s, caps, body, send) =>
+    let body := reduce 10000 (inline full body)
+    match send with
+    | none => (s, { label := "", digest := Smt.Sha256.hex (text body s!"site {caps} ").toUTF8 })
+    | some (payload, env) =>
+      let payload := reduce 10000 (inline full payload)
+      let env := env.map fun e => reduce 10000 (inline full e)
+      let (parts, _) := ((payload :: env).mapM (renumber 0)).run []
+      let label := match literals payload with
+        | [] => "(_)"
+        | ls => s!"({", ".intercalate ls})"
+      (s, { label, digest := Smt.Sha256.hex (text body (parts.foldl (fun o k => text k o) s!"send {caps} ")).toUTF8 })
+
+end Tazuna.Ir.Content

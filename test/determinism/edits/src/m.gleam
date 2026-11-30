@@ -89,7 +89,11 @@ fn recheck() -> tazuna.Reaction(Records, Event) {
           ),
           audit_noting(got, 0),
         ]
-        Audited(_) -> []
+        Audited(got) -> [
+          tazuna.request_command(command: send(), input: got, on_answer: fn(_a) {
+            []
+          }),
+        ]
       }
     },
   )

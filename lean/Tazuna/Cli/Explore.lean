@@ -199,12 +199,16 @@ def exploreStage (cm : CheckedModel) (name dir : String) (opts : Options) (deadl
     -- Each commute target explore takes, by its two own kinds, checked on the cascades the search runs.
     let owns := sv.L.ownsOf v.event
     let mut commutes : Array (Target × Smt.OwnKey × Smt.OwnKey) := #[]
+    let info := Content.sites c.T c.program.defs
     for pr in taken do
       if let .commute n1 n2 := pr.target then
-        let some (k1, k2) := (sv.L.commutePlaces v.event).find? (fun (k1, k2) =>
-            ownName owns owns[k1] == n1 && ownName owns owns[k2] == n2)
-          | return ← stop s!"service {v.name}, {pr.target.text}: explore finds no own kinds of the commute target"
-        commutes := commutes.push (pr.target, owns[k1], owns[k2])
+        -- Kinds of one content share a name, so a target may stand for several pairs of kinds: each is checked.
+        let places := (sv.L.commutePlaces v.event).filter (fun (k1, k2) =>
+            ownName info owns owns[k1] == n1 && ownName info owns owns[k2] == n2)
+        if places.isEmpty then
+          return ← stop s!"service {v.name}, {pr.target.text}: explore finds no own kinds of the commute target"
+        for (k1, k2) in places do
+          commutes := commutes.push (pr.target, owns[k1], owns[k2])
     let checks := commutes.toList.map (·.2)
     let task ← IO.asTask (prio := .dedicated)
       (pure (search c.T v sc sc.exploreDepthNat sc.exploreStatesNat checks))
@@ -304,11 +308,11 @@ def exploreStage (cm : CheckedModel) (name dir : String) (opts : Options) (deadl
           verdicts := verdicts.push (v.name, t, .explore .pairUnseen)
           printLine (.explore .pairUnseen) (kinds ++ [("scope", Json.mkObj scope)])
       | .commute .. =>
-        let some (cix, k1, k2) := commutes.toList.zipIdx.findSome? (fun ((t', k1, k2), c) =>
-            if t' == t then some (c, k1, k2) else none)
-          | return ← stop s!"service {v.name}, {t.text}: explore checked no own kinds of the commute target"
-        match found.commutes.lookup cix with
-        | some h =>
+        let mine := commutes.toList.zipIdx.filter fun ((t', _), _) => t' == t
+        if mine.isEmpty then
+          return ← stop s!"service {v.name}, {t.text}: explore checked no own kinds of the commute target"
+        match mine.findSome? (fun ((_, k1, k2), cix) => (found.commutes.lookup cix).map (k1, k2, ·)) with
+        | some (k1, k2, h) =>
           match commuteTrace chk k1 k2 (found.path h.node) h.input with
           | .ok tr =>
             writeTrace dir file tr

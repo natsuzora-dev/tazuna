@@ -318,15 +318,14 @@ def _root_.Tazuna.Ir.GenTarget.text : GenTarget → String
   | .event none => "event"
   | .request x n => "request " ++ x ++ "." ++ n
 
-/-- An own kind as a line's text reads it: `own command <name>`, then `answered in <global>` and `~<digest>` where needed. -/
+/-- An own kind as a line's text reads it: `own command <name> <label>`, then ` ~<digest>` where needed. -/
 def OwnName.text (o : OwnName) : String :=
   let word := match o.kind with
     | .command => "command"
     | .query => "query"
-  match o.answeredIn with
-  | none => s!"own {word} {o.name}"
-  | some (g, none) => s!"own {word} {o.name} answered in {g}"
-  | some (g, some d) => s!"own {word} {o.name} answered in {g}~{d}"
+  match o.digest with
+  | none => s!"own {word} {o.name} {o.label}"
+  | some d => s!"own {word} {o.name} {o.label} ~{d}"
 
 /-- A variant as a field, where the kind or class names one. -/
 def variantField : Option String → List (String × Json)
@@ -359,10 +358,8 @@ def OwnName.json (o : OwnName) : Json :=
   let kind := match o.kind with
     | .command => "command"
     | .query => "query"
-  .mkObj ([("request", .str kind), ("name", .str o.name)] ++ match o.answeredIn with
-    | none => []
-    | some (g, none) => [("answeredIn", .str g)]
-    | some (g, some d) => [("answeredIn", .str g), ("digest", .str d)])
+  .mkObj ([("request", .str kind), ("name", .str o.name), ("payload", .str o.label)] ++
+    (o.digest.map (("digest", Json.str ·))).toList)
 
 /-- A target as a line's `target` field: a tag naming its kind, and each name as its own field, so names holding
 spaces or parentheses never make two targets read alike. -/

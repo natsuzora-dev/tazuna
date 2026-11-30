@@ -1749,10 +1749,10 @@ theorem kindsOf_fields (p : ProgramParts) (v : ServiceV) :
       ∀ k ∈ (Layout.kindsOf p v).owns, Ty.sorteds k.fields = true ∧ (Ty.tuple k.fields).isData = true := by
   refine ⟨fun k hk => ?_, fun k hk => ?_⟩
   · simp only [Layout.kindsOf] at hk
-    rw [mem_dedupBy effectKey_same_iff, List.mem_filter, Bool.and_eq_true] at hk
+    rw [mem_byName, mem_dedupBy effectKey_same_iff, List.mem_filter, Bool.and_eq_true] at hk
     exact hk.2
   · simp only [Layout.kindsOf] at hk
-    rw [mem_dedupBy ownKey_same_iff, List.mem_filter, Bool.and_eq_true] at hk
+    rw [mem_byName, mem_dedupBy ownKey_same_iff, List.mem_filter, Bool.and_eq_true] at hk
     exact hk.2
 
 /-- The service's layout keeps its kinds, and its datatypes have sorts. -/
@@ -1825,7 +1825,7 @@ theorem covers_uses (p : ProgramParts) (v : ServiceV) {bnd : BoundsV v.records} 
   have hsh := requestShapesAt_mono hP hsh
   rw [hE]
   simp only [Layout.kindsOf]
-  rw [mem_dedupBy effectKey_same_iff, List.mem_filter, Bool.and_eq_true]
+  rw [mem_byName, mem_dedupBy effectKey_same_iff, List.mem_filter, Bool.and_eq_true]
   exact ⟨List.mem_flatMap.2 ⟨e, mem_eventTys (requestShapesAt_site hsh), List.mem_map_of_mem hsh⟩, hs, hd⟩
 
 /-- Every send one function of the step can run is covered for any of that function's sites and handles that are the
@@ -1838,14 +1838,14 @@ theorem sends_covered (p : ProgramParts) (v : ServiceV) {bnd : BoundsV v.records
   refine ⟨fun n rt e c i j hh s hs hso hd => ?_, fun n rt e c i o hh s hs hso hd => ?_⟩
   · rw [hW]
     simp only [Layout.kindsOf]
-    rw [mem_dedupBy ownKey_same_iff, List.mem_filter, Bool.and_eq_true]
+    rw [mem_byName, mem_dedupBy ownKey_same_iff, List.mem_filter, Bool.and_eq_true]
     refine ⟨List.mem_flatMap.2 ⟨r, hr, List.mem_flatMap.2 ⟨w, hw, List.mem_flatMap.2 ⟨_, handlesIn_mono hH _ hh, ?_⟩⟩⟩,
       hso, hd⟩
     simp only [ownKeys]
     exact List.mem_map.2 ⟨s, sitesOf_mono (sitesIn_mono hS) hs, rfl⟩
   · rw [hW]
     simp only [Layout.kindsOf]
-    rw [mem_dedupBy ownKey_same_iff, List.mem_filter, Bool.and_eq_true]
+    rw [mem_byName, mem_dedupBy ownKey_same_iff, List.mem_filter, Bool.and_eq_true]
     refine ⟨List.mem_flatMap.2 ⟨r, hr, List.mem_flatMap.2 ⟨w, hw, List.mem_flatMap.2 ⟨_, handlesIn_mono hH _ hh, ?_⟩⟩⟩,
       hso, hd⟩
     simp only [ownKeys]

@@ -8,6 +8,7 @@ import Tazuna.Smt.Commute
 import Tazuna.Smt.Dead
 import Tazuna.Smt.RespStep
 import Tazuna.Ir.Canonical
+import Tazuna.Ir.Content
 import Tazuna.Smt.VerdictOf
 import Tazuna.Semantics.FaultCover
 
@@ -274,13 +275,16 @@ def respReport (L : Layout) (senv : ServiceEnv L v (shapes v)) (hc : v.caller.is
           [("violated", Json.arr (bs.map (Json.str ·.text)).toArray)]))
     | _, _, _ => .error s!"a model of {name} does not decode"
 
-/-- An own kind's digest: SHA-256 of what identifies it, its request, types and `on_answer` site. -/
-def ownDigest (key : OwnKey) : String :=
-  let site (a : SiteKey) : Erl := .tuple [.bin a.site.global, .int a.site.ordinal, .list (Ty.terms a.Γ)]
-  let term : Erl := match key with
-    | .command e n c i j a => .tuple [.atom "command", Ty.term e, .bin n, Ty.term c, Ty.term i, Ty.term j, site a]
-    | .query e n c i o a => .tuple [.atom "query", Ty.term e, .bin n, Ty.term c, Ty.term i, Ty.term o, site a]
-  Sha256.hex (toString (repr term)).toUTF8
+-- An own kind's `on_answer` is a send's, and `Content.sites` reads every send of the program.
+set_option linter.tazuna.silentDefault false in
+/-- An own kind's digest: SHA-256 of its request and the content of its send (`Content.sites`), so kinds of one
+content have one digest wherever their sends are written. -/
+def ownDigest (info : List (SiteId × Content.Info)) (key : OwnKey) : String :=
+  let word := match key with
+    | .command .. => "command"
+    | .query .. => "query"
+  let content := ((info.lookup key.answer.site).map (·.digest)).getD ""
+  Sha256.hex s!"{word} {key.name.length}:{key.name} {content}".toUTF8
 
 -- Where every prefix starts another digest, the digests are equal, and the whole digest is the meaning.
 set_option linter.tazuna.silentDefault false in
@@ -290,19 +294,18 @@ def abbrevDigest (d : String) (others : List String) : String :=
     |>.getD d.length
   String.ofList (d.toList.take n)
 
-/-- An own kind's name (`OwnName`) among the service's own kinds `owns`: its label, and where another kind of its
-function shares the label, the abbreviated digest that tells it from them. -/
-def ownName (owns : List OwnKey) (key : OwnKey) : OwnName :=
+-- An own kind's `on_answer` is a send's, and `Content.sites` reads every send of the program.
+set_option linter.tazuna.silentDefault false in
+/-- An own kind's name (`OwnName`) among the service's own kinds `owns`: its label, and where kinds of other content
+share the label, the abbreviated digest that tells it from them. -/
+def ownName (info : List (SiteId × Content.Info)) (owns : List OwnKey) (key : OwnKey) : OwnName :=
   let kind : RequestKind := match key with
     | .command .. => .command
     | .query .. => .query
-  let a := key.answer.site
-  let same := owns.filter (·.name == key.name)
-  let here := same.filter (·.answer.site.global == a.global)
-  let others := ((here.map ownDigest).filter (· != ownDigest key))
-  if same.length ≤ 1 then { kind, name := key.name }
-  else if others.isEmpty then { kind, name := key.name, answeredIn := some (a.global, none) }
-  else { kind, name := key.name, answeredIn := some (a.global, some (abbrevDigest (ownDigest key) others)) }
+  let label (k : OwnKey) : String := ((info.lookup k.answer.site).map (·.label)).getD "(_)"
+  let mine := ownDigest info key
+  let others := ((owns.filter fun k => k.name == key.name && label k == label key).map (ownDigest info)).filter (· != mine)
+  { kind, name := key.name, label := label key, digest := if others.isEmpty then none else some (abbrevDigest mine others) }
 
 def effectWire (T : List TypeDecl) {e : Ty} : EffectV e → Show Wire
   | .request r => do pure (.obj [("request", .str r.name), ("input", ← wireOf T r.input r.value)])
@@ -447,19 +450,24 @@ def serviceItems (sv : CheckedService c) (only : String → Bool) : Except Strin
         (qs.filterMap fun q => q.target.bind fun g => if kept.any (·.target == some g) then none else some (.fault g)).map
           (.skipped v.name step)
   let owns := L.ownsOf v.event
+  let info := Content.sites c.T c.program.defs
   let exact := Layout.exactOwns c.program.defs.parts v
   let mut commutes : List Target := []
   let mut widenedAt : List (Target × List OwnName) := []
   let mut apart : List Target := []
-  for (k1, k2) in L.commutePlaces v.event do
+  -- In the order of the targets' names, which no place of a send in the source decides.
+  let pairText (ks : Fin owns.length × Fin owns.length) : String :=
+    (ownName info owns owns[ks.1]).text ++ " and " ++ (ownName info owns owns[ks.2]).text
+  for (k1, k2) in (L.commutePlaces v.event).mergeSort (fun a b => decide (pairText a ≤ pairText b)) do
     let key1 := owns[k1]
     let key2 := owns[k2]
     let widened := [key1, key2].filterMap fun k =>
-      if exact.any (OwnKey.same k) then none else some (ownName owns k)
-    let g := Target.commute (ownName owns key1) (ownName owns key2)
-    commutes := commutes ++ [g]
+      if exact.any (OwnKey.same k) then none else some (ownName info owns k)
+    let g := Target.commute (ownName info owns key1) (ownName info owns key2)
+    -- Kinds of one content share their names, so their pairs are one target.
+    unless commutes.contains g do commutes := commutes ++ [g]
     unless widened.isEmpty do widenedAt := widenedAt ++ [(g, widened.eraseDups)]
-    let step := LineStep.commute ((ownName owns key1).text ++ " and " ++ (ownName owns key2).text)
+    let step := LineStep.commute ((ownName info owns key1).text ++ " and " ++ (ownName info owns key2).text)
     -- Two effects no input kind's step can have waiting together never run in either order (`CommuteOk`, `run_lines`):
     -- the target gets no target question, and no question at all where neither kind is the other's.
     let ask := L.commuteAsk c.P v senv k1 k2
@@ -774,8 +782,14 @@ def proveStage (cm : CheckedModel) (name : String) (opts : Options) (deadline : 
     let unproved := (proveds.filter fun p => match p.verdict with
       | some (.prove .proved) | some (.prove .withinBounds) => false
       | _ => true).map (·.target)
+    -- Kinds of one content share their names, so pairs of them can give one line more than once; it prints once.
+    let mut printed : Std.HashSet String := {}
     for r in rs do
-      if let some (kind, fields) := lineOf rm unproved past sc.scope respLeft sc.widened sc.firing r then printLine kind fields
+      if let some (kind, fields) := lineOf rm unproved past sc.scope respLeft sc.widened sc.firing r then
+        let line := (Json.mkObj (("kind", Json.str kind.name) :: fields)).compress
+        unless printed.contains line do
+          printed := printed.insert line
+          printLine kind fields
     judged := judged ++ [(s, sc, proveds, reach, boundOpen)]
   -- A dead target is a fact, not a verdict: only where every kind's question is unsat (`unshown_sound` at any depth,
   -- else `unshown_within`); a model or no answer says nothing, and stops its family's questions.

@@ -1049,7 +1049,7 @@ theorem ownersOk_ofService (c : CheckedSpec) (v : ServiceV) {bnd : BoundsV v.rec
   obtain ⟨hk, hev⟩ := hk
   rw [(allSorted_ofParts _ v).2.1] at hk
   simp only [Layout.kindsOf] at hk
-  rw [mem_dedupBy effectKey_same_iff, List.mem_filter] at hk
+  rw [mem_byName, mem_dedupBy effectKey_same_iff, List.mem_filter] at hk
   obtain ⟨e, -, hk⟩ := List.mem_flatMap.1 hk.1
   obtain ⟨rs, hrs, rfl⟩ := List.mem_map.1 hk
   obtain rfl : e = v.event := eq_of_same hev
@@ -1244,7 +1244,7 @@ theorem own_root {key : OwnKey} (hk : key ∈ (Layout.kindsOf c.program.defs.par
     ∃ r ∈ rootUses v, (⟨Γ, t, site⟩ : AnySite) ∈ r.1 := by
   have chk := c.checked v hv
   simp only [Layout.kindsOf] at hk
-  rw [mem_dedupBy ownKey_same_iff, List.mem_filter] at hk
+  rw [mem_byName, mem_dedupBy ownKey_same_iff, List.mem_filter] at hk
   obtain ⟨r, hr, hk⟩ := List.mem_flatMap.1 hk.1
   obtain ⟨w, -, hk⟩ := List.mem_flatMap.1 hk
   obtain ⟨h, -, hk⟩ := List.mem_flatMap.1 hk
@@ -1270,7 +1270,7 @@ theorem ownShape_some {key : OwnKey} (hk : key ∈ (Layout.kindsOf c.program.def
     ownShape v P key ≠ none := by
   have chk := c.checked v hv
   simp only [Layout.kindsOf] at hk
-  rw [mem_dedupBy ownKey_same_iff, List.mem_filter] at hk
+  rw [mem_byName, mem_dedupBy ownKey_same_iff, List.mem_filter] at hk
   obtain ⟨r, hr, hk⟩ := List.mem_flatMap.1 hk.1
   obtain ⟨w, hw, hk⟩ := List.mem_flatMap.1 hk
   obtain ⟨h, hh, hk⟩ := List.mem_flatMap.1 hk
