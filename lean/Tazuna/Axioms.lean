@@ -27,6 +27,7 @@ import Tazuna.Smt.Lines
 import Tazuna.Smt.Runs
 import Tazuna.Smt.Sorts
 import Tazuna.Smt.DecodeTotal
+import Tazuna.Smt.UnrollSorts
 import Tazuna.Smt.GenGoal
 import Tazuna.Semantics.Fire
 import Tazuna.Smt.Step

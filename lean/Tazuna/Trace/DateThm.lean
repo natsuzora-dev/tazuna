@@ -14,6 +14,11 @@ namespace Tazuna.Trace.DateThm
 
 open Tazuna.Trace
 
+def isLeap (y : Int) : Bool := y % 4 == 0 && (y % 100 != 0 || y % 400 == 0)
+
+def monthDays (y m : Int) : Int :=
+  if m == 2 then (if isLeap y then 29 else 28) else if m == 4 || m == 6 || m == 9 || m == 11 then 30 else 31
+
 /-- The year of a cycle that day `doe` of the cycle falls in, years starting March 1, as civilFromDays finds it. -/
 def yoeOf (doe : Int) : Int := (doe - doe / 1460 + doe / 36524 - doe / 146096) / 365
 

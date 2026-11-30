@@ -1,4 +1,5 @@
 import Tazuna.Smt.DecodeTotal
+import Tazuna.Smt.UnrollSorts
 import Tazuna.Smt.Cover
 
 /-! What an unrolled run means. Where a step's terms say what its result is (`StepOut.Rel`, T2), the state its

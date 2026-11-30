@@ -29,11 +29,6 @@ def civilFromDays (z : Int) : Int × Int × Int :=
   let m := if decide (mp < 10) then mp + 3 else mp - 9
   (if decide (m ≤ 2) then yoe + era * 400 + 1 else yoe + era * 400, m, d)
 
-def isLeap (y : Int) : Bool := y % 4 == 0 && (y % 100 != 0 || y % 400 == 0)
-
-def monthDays (y m : Int) : Int :=
-  if m == 2 then (if isLeap y then 29 else 28) else if m == 4 || m == 6 || m == 9 || m == 11 then 30 else 31
-
 /-- The digits of `n`, with zeros in front up to `width` digits. -/
 def padded (width n : Nat) : List Char :=
   (List.replicate (width - (decimalDigits n).length) 0 ++ decimalDigits n).map digitChar
