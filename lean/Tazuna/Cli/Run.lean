@@ -100,13 +100,14 @@ def _root_.Tazuna.Smt.Limit.text (T : List TypeDecl) : Limit → String
 /-- Every bound of the service's layout among the types `keep` holds: each table, bag and list type, and the pending
 requests where the service has a request shape, with the bound its slots come from (`stepSlots`), its slots as
 `Layout.count` gives them, the function every slot-fit premise (`StepFits`, `RunIn`, `RespFits`, `inputVals`) reads,
-and the machines whose table of instances has the type. -/
+and the machines whose table of instances has the type. Listed in the order of their type's names (ties by their
+whole text): the layout's order follows where the program first writes a type, which is no meaning. -/
 def boundsOf (T : List TypeDecl) (L : Layout) (v : ServiceV) (b : BoundsV v.records) (lits : List (Ty × Nat))
     (keep : Ty → Bool) : List Json :=
-  L.types.filterMap fun (t, _) =>
+  let lines := L.types.filterMap fun (t, _) =>
     let machines := (v.machines.filter fun m => (Ty.same m.table t).isSome).map (Json.str ·.name)
-    let line (name : String) : Option Json :=
-      some (Json.mkObj ([("type", Json.str name), ("bound", Json.str (stepSlots v b lits t).2.name),
+    let line (name : String) : Option (String × Json) :=
+      some (name, Json.mkObj ([("type", Json.str name), ("bound", Json.str (stepSlots v b lits t).2.name),
           ("slots", Lean.toJson (L.count t))] ++
         if machines.isEmpty then [] else [("machines", Json.arr machines.toArray)]))
     if !keep t then none
@@ -115,6 +116,8 @@ def boundsOf (T : List TypeDecl) (L : Layout) (v : ServiceV) (b : BoundsV v.reco
     else match t with
       | .table .. | .bag _ | .list _ => line (tyText T t)
       | _ => none
+  let le (a c : String × Json) : Bool := ((compare a.1 c.1).then (compare a.2.compress c.2.compress)) != .gt
+  (lines.mergeSort le).map (·.2)
 
 /-- Every bound a step of the service can go past: each bound of its layout. A list from an input can be longer than
 every literal of its type, so lists are named too. -/
