@@ -208,17 +208,10 @@ theorem hits_request {e n : String} {x : Input v} {r : Result v} :
     · cases x <;> rcases hr : r.outcome with _ | _ | _ | (_ | _) | _ | _ <;> simp [answerClasses, hr] at hc <;>
         first | (subst hc; simp [GenTarget.covers] at hcov) | (obtain ⟨_, -, rfl⟩ := hc; simp [GenTarget.covers] at hcov)
     · simp [GenTarget.covers] at hcov
-    · simp only [GenTarget.covers, Bool.and_eq_true, beq_iff_eq] at hcov
-      exact ⟨o, ho, hcov.1.symm, hcov.2.symm⟩
+    · cases GenTarget.covers_iff.1 hcov
+      exact ⟨o, ho, rfl, rfl⟩
   · rintro ⟨o, ho, rfl, rfl⟩
     exact ⟨_, .inr ⟨o, ho, rfl⟩, by simp [GenTarget.covers]⟩
-
-theorem covers_invalid {g : GenTarget} {q r' : String} (h : g.covers (.invalid q r') = true) : g = .invalid q r' := by
-  cases g <;> simp_all [GenTarget.covers]
-
-theorem covers_invalidCaller {g : GenTarget} {q : String}
-    (h : g.covers (.invalidCaller q) = true) : g = .invalidCaller q := by
-  cases g <;> simp_all [GenTarget.covers]
 
 theorem finished_outcome {shs : List (PendingShape v.event)} {fo : FinishOut v} {s0 : State v} {a : Step.Acc v}
     {outcome : Outcome} {r : Result v} (hf : Finished M L T shs fo s0 a outcome r) (hno : ∀ f, r.outcome ≠ .fault f) :
@@ -254,7 +247,7 @@ theorem answerHitT_holds {g : GenTarget} {n : Nat} {hc : v.caller.isData = true}
           subst hrel
           simp only [answerClasses, List.mem_map] at hcm
           obtain ⟨r', hr', rfl⟩ := hcm
-          rw [covers_invalid hcov]
+          rw [GenTarget.covers_iff.1 hcov]
           simp only [beq_self_eq_true, ite_true]
           exact invalidT_holds hcall' (by rw [hr]; exact hr')
         · rename_i hr
@@ -267,8 +260,7 @@ theorem answerHitT_holds {g : GenTarget} {n : Nat} {hc : v.caller.isData = true}
               rw [finished_outcome hrel hno] at hcm
               simp only [answerClasses, List.mem_singleton] at hcm
               subst hcm
-              cases g <;> simp only [GenTarget.covers, beq_iff_eq, Bool.false_eq_true] at hcov
-              subst hcov
+              cases GenTarget.covers_iff.1 hcov
               simp only [beq_self_eq_true, ite_true, holds_andT]
               exact ⟨⟨hcall', hrules⟩, hok, (holds_allT_rules _).2 he⟩
           · rename_i hok
@@ -276,8 +268,7 @@ theorem answerHitT_holds {g : GenTarget} {n : Nat} {hc : v.caller.isData = true}
             rw [hj] at hcm
             simp only [answerClasses, List.mem_singleton] at hcm
             subst hcm
-            cases g <;> simp only [GenTarget.covers, Bool.and_eq_true, beq_iff_eq, Bool.false_eq_true] at hcov
-            obtain ⟨rfl, rfl⟩ := hcov
+            cases GenTarget.covers_iff.1 hcov
             simp only [beq_self_eq_true, ite_true, holds_andT, holds_not]
             exact ⟨⟨hcall', hrules⟩, hok, variantT_holds _ _ j hjr⟩
       · rename_i hcall
@@ -285,7 +276,7 @@ theorem answerHitT_holds {g : GenTarget} {n : Nat} {hc : v.caller.isData = true}
         subst hrel
         simp only [answerClasses, List.mem_singleton] at hcm
         subst hcm
-        rw [covers_invalidCaller hcov]
+        rw [GenTarget.covers_iff.1 hcov]
         simp only [beq_self_eq_true, ite_true]
         exact (holds_not _).2 hcall'
   | query i sc si =>
@@ -306,14 +297,14 @@ theorem answerHitT_holds {g : GenTarget} {n : Nat} {hc : v.caller.isData = true}
             cases hq
             simp only [answerClasses, List.mem_map] at hcm
             obtain ⟨r', hr', rfl⟩ := hcm
-            rw [covers_invalid hcov]
+            rw [GenTarget.covers_iff.1 hcov]
             simp only [beq_self_eq_true, ite_true]
             exact invalidT_holds hcall (by rw [hb]; exact hr')
         · rename_i hcall
           cases hq
           simp only [answerClasses, List.mem_singleton] at hcm
           subst hcm
-          rw [covers_invalidCaller hcov]
+          rw [GenTarget.covers_iff.1 hcov]
           simp only [beq_self_eq_true, ite_true]
           exact (holds_not _).2 hcall
       | answered w =>
@@ -322,8 +313,7 @@ theorem answerHitT_holds {g : GenTarget} {n : Nat} {hc : v.caller.isData = true}
         obtain ⟨hnone, -⟩ := hq
         simp only [answerClasses, List.mem_singleton] at hcm
         subst hcm
-        cases g <;> simp only [GenTarget.covers, beq_iff_eq, Bool.false_eq_true] at hcov
-        subst hcov
+        cases GenTarget.covers_iff.1 hcov
         simp only [beq_self_eq_true, ite_true, holds_andT]
         simp only [QueryOut.invalid] at hnone
         split at hnone

@@ -3939,7 +3939,7 @@ def genGoalCheck (solver : Solver) : IO Bool := do
   let P := (svcParts v).sites
   let .ok senv := ServiceEnv.of L v (shapes v) | fail "no step environment"
   let mut ok := true
-  for (g, d, want) in [(GenTarget.event none, 1, true), (.request "mail" "ping", 2, false),
+  for (g, d, want) in [(OutClass.event none, 1, true), (.request "mail" "ping", 2, false),
       (.request "mail" "ping", 3, true)] do
     match unroll L prelude P v senv d (pure ∘ genGoal L prelude g) with
     | .error r => ok ← fail s!"{reprStr g} at depth {d}: {repr r}"

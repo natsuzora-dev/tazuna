@@ -90,13 +90,9 @@ theorem query_unshown {g : GenTarget} (hg : g.byQuery v = false) (s : State v)
          cases g <;> simp_all [GenTarget.covers, GenTarget.byQuery]
          exact hg _ (List.getElem_mem _) rfl)
       | (obtain ⟨r, -, rfl⟩ := hcl
-         cases g with
-         | invalid q r' =>
-           simp only [GenTarget.covers, Bool.and_eq_true, beq_iff_eq] at hcov
-           obtain ⟨rfl, -⟩ := hcov
-           simp [GenTarget.byQuery] at hg
-           exact hg _ (List.get_mem _ _) rfl
-         | _ => simp [GenTarget.covers] at hcov)
+         cases GenTarget.covers_iff.1 hcov
+         simp [GenTarget.byQuery] at hg
+         exact hg _ (List.get_mem _ _) rfl)
   · simp only [classes, answerClasses, List.map_nil, List.append_nil, List.mem_cons, List.not_mem_nil, or_false] at hcl
     subst hcl
     cases g <;> simp_all [GenTarget.covers, GenTarget.byQuery]

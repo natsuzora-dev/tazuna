@@ -145,29 +145,15 @@ inductive OutClass where
 deriving DecidableEq, Repr, Hashable
 
 /-- What explore and search aim at: one class of out line. -/
-inductive GenTarget where
-  | accepted (command : String)
-  | rejected (command : String) (variant : Option String)
-  | invalidCaller (request : String)
-  | invalid (request : String) (rule : String)
-  | answered (query : String)
-  | event (variant : Option String)
-  | request (external name : String)
-deriving DecidableEq, Repr
+abbrev GenTarget := OutClass
 
 /-- The rule names a command's or query's answers can name, by its name. -/
 abbrev RuleNames := String → List String
 
 /-- Whether the target aims at the class. -/
-def GenTarget.covers : GenTarget → OutClass → Bool
-  | .accepted c, .accepted c' => c == c'
-  | .rejected c k, .rejected c' k' => c == c' && k == k'
-  | .invalidCaller q, .invalidCaller q' => q == q'
-  | .invalid q r, .invalid q' r' => q == q' && r == r'
-  | .answered q, .answered q' => q == q'
-  | .event k, .event k' => k == k'
-  | .request x n, .request x' n' => x == x' && n == n'
-  | _, _ => false
+def GenTarget.covers (g : GenTarget) (c : OutClass) : Bool := g == c
+
+theorem GenTarget.covers_iff {g : GenTarget} {c : OutClass} : g.covers c = true ↔ g = c := beq_iff_eq
 
 section
 variable (T : List TypeDecl) (v : ServiceV)
@@ -816,7 +802,7 @@ theorem classes_covered (T : List TypeDecl) {P : List AnySite} {E : List AnyEffe
     | command i caller input =>
       obtain ⟨hinv, hrej⟩ := step_command_outcome (T := T) s i caller input
       have inCmd : ∀ g, g ∈ (if hasOutside (v.commands.get i).callers then
-          GenTarget.accepted (v.commands.get i).name ::
+          OutClass.accepted (v.commands.get i).name ::
             (rejectionsOf T (v.commands.get i)).map (.rejected (v.commands.get i).name) else []) ++
           invalidTargets rules (v.commands.get i).name v.caller (v.commands.get i).callers → g ∈ targets T v rules :=
         fun g hg => List.mem_append_left _ (List.mem_append_left _ (List.mem_append_left _
@@ -859,7 +845,7 @@ theorem classes_covered (T : List TypeDecl) {P : List AnySite} {E : List AnyEffe
           exact ⟨g, inCmd _ (List.mem_append_right _ hg), hcov⟩
       | answered _ | refused _ | fault _ => rw [ho] at hc; simp [answerClasses] at hc
     | query i caller input =>
-      have inQ : ∀ g, g ∈ (if hasOutside (v.queries.get i).callers then [GenTarget.answered (v.queries.get i).name]
+      have inQ : ∀ g, g ∈ (if hasOutside (v.queries.get i).callers then [OutClass.answered (v.queries.get i).name]
           else []) ++ invalidTargets rules (v.queries.get i).name v.caller (v.queries.get i).callers →
           g ∈ targets T v rules := fun g hg =>
         List.mem_append_left _ (List.mem_append_left _ (List.mem_append_right _
