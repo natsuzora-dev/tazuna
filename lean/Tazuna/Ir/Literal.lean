@@ -58,10 +58,6 @@ decreasing_by omega
 
 def digitChar (d : Nat) : Char := Char.ofNat ('0'.toNat + d)
 
-def printInt (n : Int) : String :=
-  let body := String.ofList ((decimalDigits n.natAbs).map digitChar)
-  if n < 0 then "-" ++ body else body
-
 /-- Where the lexer is inside a String token's body. -/
 inductive StrState where
   | body
@@ -155,72 +151,6 @@ theorem foldl_decimalDigits (n : Nat) : (decimalDigits n).foldl (fun a d => a * 
     · simp
     · rw [List.foldl_append, ih (n / 10) (by omega)]
       simp only [List.foldl_cons, List.foldl_nil]
-      omega
-
-theorem digits_decimal (n : Nat) : digits 10 ((decimalDigits n).map digitChar) = some n := by
-  have hlt := decimalDigits_lt n
-  have hfold := foldl_decimalDigits n
-  cases hds : decimalDigits n with
-  | nil => rw [decimalDigits] at hds; split at hds <;> simp at hds
-  | cons d ds =>
-    rw [hds] at hlt hfold
-    have hd := hlt d (by simp)
-    simp only [List.map_cons, digits, digitIn_digitChar d hd, Option.bind_some]
-    rw [digitsFrom_map d ds (fun x hx => hlt x (by simp [hx]))]
-    simpa using hfold
-
-theorem radixOf_digitChar (d : Nat) (h : d < 10) : radixOf (digitChar d) = none := by
-  match d, h with
-  | 0, _ | 1, _ | 2, _ | 3, _ | 4, _ | 5, _ | 6, _ | 7, _ | 8, _ | 9, _ => decide
-
-theorem unsigned_decimal (n : Nat) : unsigned ((decimalDigits n).map digitChar) = some n := by
-  have hlt := decimalDigits_lt n
-  unfold unsigned
-  split
-  · rename_i c rest heq
-    have hc : radixOf c = none := by
-      cases hds : decimalDigits n with
-      | nil => rw [hds] at heq; simp at heq
-      | cons d ds =>
-        cases ds with
-        | nil => rw [hds] at heq; simp at heq
-        | cons e es =>
-          rw [hds] at heq hlt
-          simp only [List.map_cons, List.cons.injEq] at heq
-          rw [← heq.2.1]
-          exact radixOf_digitChar e (hlt e (by simp))
-    rw [hc]
-    exact digits_decimal n
-  · exact digits_decimal n
-
-theorem digitChar_ne_minus (d : Nat) (h : d < 10) : digitChar d ≠ '-' := by
-  match d, h with
-  | 0, _ | 1, _ | 2, _ | 3, _ | 4, _ | 5, _ | 6, _ | 7, _ | 8, _ | 9, _ => decide
-
-/-- Reading back a printed Int gives the same Int. -/
-theorem parseInt_printInt (n : Int) : parseInt (printInt n) = some n := by
-  have hlt := decimalDigits_lt n.natAbs
-  by_cases hneg : n < 0
-  · have hs : (printInt n).toList = '-' :: (decimalDigits n.natAbs).map digitChar := by simp [printInt, hneg]
-    rw [parseInt, hs]
-    simp only [unsigned_decimal, Option.map_some]
-    congr 1
-    rw [Int.ofNat_eq_natCast]
-    omega
-  · have hs : (printInt n).toList = (decimalDigits n.natAbs).map digitChar := by simp [printInt, hneg]
-    rw [parseInt, hs]
-    split
-    · rename_i cs heq
-      cases hds : decimalDigits n.natAbs with
-      | nil => rw [hds] at heq; simp at heq
-      | cons d ds =>
-        rw [hds] at heq hlt
-        simp only [List.map_cons, List.cons.injEq] at heq
-        exact absurd heq.1 (digitChar_ne_minus d (hlt d (by simp)))
-    · rw [unsigned_decimal]
-      simp only [Option.map_some]
-      congr 1
-      rw [Int.ofNat_eq_natCast]
       omega
 
 theorem strFrom_escaped (cs : List Char) : strFrom .body (cs.flatMap escapeChar ++ ['"']) = some cs := by
