@@ -126,7 +126,7 @@ structure Embeddable (v : ServiceV) (shs : List (PendingShape v.event)) : Prop w
   pending : (pendingTable shs).embeddable = true
   machines : ∀ m ∈ v.machines, m.table.embeddable = true
 
-theorem Checked.embeddable {P : List AnySite} {E : List AnyEffectSite} (chk : Checked P E T v) :
+theorem _root_.Tazuna.Ir.Checked.embeddable {P : List AnySite} {E : List AnyEffectSite} (chk : Checked P E T v) :
     Embeddable v (shapes v) := by
   obtain ⟨⟨her, -⟩, hms, hep, -⟩ := stateTysOk_iff.1 chk.stateTysOk
   exact ⟨her, embeddable_pending hep, fun m hm => (hms m hm).1⟩

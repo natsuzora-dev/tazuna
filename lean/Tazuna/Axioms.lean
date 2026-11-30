@@ -251,7 +251,7 @@ elab "#check_tazuna_reach" : command => do
     ``Tazuna.Smt.response_scoped, ``Tazuna.Smt.response_holds,
     -- Check's wireType rule reads every wire type, so a user's spec never fails `Checked.wire`: a function on the wire
     -- is Illegal.wireType, and only a loader bug is left to break it (exit 4).
-    ``Tazuna.Smt.wireTys_wire]
+    ``Tazuna.Ir.wireTys_wire]
   -- explain names the theorems a line rests on; each must be a root, so a renamed or demoted theorem fails here.
   let backing ← match unsafe env.evalConst (List Name) (← getOptions) ``Tazuna.Kind.backing with
     | .ok b => pure b

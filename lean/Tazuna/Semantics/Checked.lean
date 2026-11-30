@@ -1,9 +1,6 @@
-import Tazuna.Smt.EncodeExact
 import Tazuna.Semantics.Reach
 import Tazuna.Semantics.Rules
 import Tazuna.Semantics.Rename
-import Tazuna.Smt.Instances
-import Tazuna.Trace.Wire
 
 /-! What `check` establishes about a service and the sites `P` and effect sites `E` of its program, which every step
 theorem rests on (`Checked`; each field says which rule or loader fact gives it). `check_ok` derives it from a check
@@ -31,7 +28,7 @@ end
 
 end Tazuna.Ir
 
-namespace Tazuna.Smt
+namespace Tazuna.Ir
 
 open Tazuna.Ir
 
@@ -384,4 +381,4 @@ theorem handles_ok {T : List TypeDecl} {s : SpecV} {handles : List HandleSite} {
     · simp only [hb] at hu; cases hu
     · rfl
 
-end Tazuna.Smt
+end Tazuna.Ir

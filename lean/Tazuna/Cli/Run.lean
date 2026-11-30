@@ -263,7 +263,7 @@ def allUnsat (solver : Solver) (cache : System.FilePath) (inputs : List String) 
 from outside or ones an earlier out line showed always writes (`traceOf_ok`), and its trace reads as the spec
 (`foundTrace_reads`). -/
 def foundTrace {P : List AnySite} {E : List AnyEffectSite} {T : List TypeDecl} {v : ServiceV}
-    (chk : Smt.Checked P E T v) (xs : List (Input v)) : Except String TraceFile :=
+    (chk : Ir.Checked P E T v) (xs : List (Input v)) : Except String TraceFile :=
   if hnf : TakenRun T (State.init v) xs then
     if knownRun T [] (State.init v) xs then
       match h : traceOf T v xs with
@@ -279,7 +279,7 @@ def foundTrace {P : List AnySite} {E : List AnyEffectSite} {T : List TypeDecl} {
 /-- A found run's trace reads as the spec from the initial state, so verify replays it as passed unless it runs out
 of tries (`replayAt_iff`). -/
 theorem foundTrace_reads {P : List AnySite} {E : List AnyEffectSite} {T : List TypeDecl} {v : ServiceV}
-    {chk : Smt.Checked P E T v} (hv : v.Equivariant) {xs : List (Input v)} {tr : TraceFile}
+    {chk : Ir.Checked P E T v} (hv : v.Equivariant) {xs : List (Input v)} {tr : TraceFile}
     (h : foundTrace chk xs = .ok tr) : Reads T v (State.init v) {} tr.numbered := by
   unfold foundTrace at h
   split at h

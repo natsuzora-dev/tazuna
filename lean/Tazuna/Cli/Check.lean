@@ -1,6 +1,6 @@
 import Tazuna.Cli.Kind
 import Tazuna.Ir.Load
-import Tazuna.Smt.Checked
+import Tazuna.Semantics.Checked
 import Tazuna.Semantics.Equivariance
 import Tazuna.Semantics.GenTarget
 
@@ -78,7 +78,7 @@ own (`modelFindings`, none for `spec()`); otherwise none, and one line per findi
 def checkedOf {r : Ir.Ty} (p : Ir.Program r) (s : Ir.SpecV) (modelFindings : List (Ir.Illegal × String))
     (context : String) (hreach : ∀ v ∈ s.services, v.Reach p.defs.sites p.defs.effectSites)
     (hself : ∀ R, ∀ v ∈ s.services, v.Self R) :
-    Cmd (Option { c : Smt.CheckedSpec // c.spec = s ∧ modelFindings = [] }) := do
+    Cmd (Option { c : Ir.CheckedSpec // c.spec = s ∧ modelFindings = [] }) := do
   let report (findings : List (Ir.Illegal × String)) : Cmd Unit :=
     for (k, message) in findings do
       printLine (.illegal k) [("message", Json.str (context ++ message))]
@@ -105,8 +105,8 @@ def checkedOf {r : Ir.Ty} (p : Ir.Program r) (s : Ir.SpecV) (modelFindings : Lis
               (List.append_eq_nil_iff.1 (List.append_eq_nil_iff.1 hnil).1).1 v hv)).2
           if htys : s.services.all (·.loadedTys) = true then
             if hw : s.services.all (·.wireOk p.types) = true then
-              return some ⟨⟨r, p, s, Smt.check_ok hP hreach (by simpa using htys) (by simpa using hw) h hrules,
-                Smt.handles_ok h, hself⟩, rfl, hm⟩
+              return some ⟨⟨r, p, s, Ir.check_ok hP hreach (by simpa using htys) (by simpa using hw) h hrules,
+                Ir.handles_ok h, hself⟩, rfl, hm⟩
             else
               internal "loading gave a wire type a type variable, a variant without a key per field, or no canonical order"
               return none
@@ -123,7 +123,7 @@ def checkedOf {r : Ir.Ty} (p : Ir.Program r) (s : Ir.SpecV) (modelFindings : Lis
 
 /-- The spec `spec()` gives, with what check established of it, when the IR `j` loads and the structure breaks no
 rule; otherwise none, and the lines are printed. -/
-def loadSpecOf (j : Json) : Cmd (Option Smt.CheckedSpec) := do
+def loadSpecOf (j : Json) : Cmd (Option Ir.CheckedSpec) := do
   match Ir.Load.load j with
   | .error e =>
     invalidIr e
@@ -134,14 +134,14 @@ def loadSpecOf (j : Json) : Cmd (Option Smt.CheckedSpec) := do
       (self_canon fun R => Ir.Var.get_rel p.root (Ir.Defs.eval_rel (R := R) p.defs) () () trivial rfl)).map (·.1)
 
 /-- `loadSpecOf` the IR at `path`, when it reads and `root` is its root module. -/
-def loadSpec (root path : String) : Cmd (Option Smt.CheckedSpec) := do
+def loadSpec (root path : String) : Cmd (Option Ir.CheckedSpec) := do
   let some j ← readIr root path | return none
   loadSpecOf j
 
 /-- A model that passed check: the checked spec it wraps, the model, and the scope it gives each service of the
 spec, which check finds for every service (`ModelV.scopeOf_isSome`). -/
 structure CheckedModel where
-  checked : Smt.CheckedSpec
+  checked : Ir.CheckedSpec
   model : Ir.ModelV
   scope : ∀ v ∈ checked.spec.services, Ir.ScopeV
 

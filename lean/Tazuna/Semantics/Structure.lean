@@ -574,4 +574,7 @@ theorem Ty.deq_up (t : Ty) (h : t.isData = true) (a b : t.den0) :
     (Ty.semWith Dsl.val t).2 (Ty.up t h a) (Ty.up t h b) = (Ty.semWith Dsl.base t).2 a b := by
   unfold Ty.up; exact cast_sem _ _ (Ty.semWith_data Dsl.val_fresh t h).symm a b
 
+/-- The table a machine's instances are: key to state. -/
+def MachineV.table {r e : Ty} (m : MachineV r e) : Ty := .table m.key m.state
+
 end Tazuna.Ir

@@ -77,7 +77,7 @@ theorem ensuresFn_comparable {t : Ty} : (ens : Option ((Γ : List Ty) × Site Γ
     exact hc
 
 /-- The pending requests of a checked service's reachable states read back from their keys. -/
-theorem keyable {P : List AnySite} {E : List AnyEffectSite} {T : List TypeDecl} (chk : Smt.Checked P E T v)
+theorem keyable {P : List AnySite} {E : List AnyEffectSite} {T : List TypeDecl} (chk : Ir.Checked P E T v)
     {s : State v} (hs : Inv P s) : ∀ p ∈ s.pending, PendingKeyable P p := by
   intro p hp
   have hreach := hs.reach p hp
@@ -91,7 +91,7 @@ theorem keyable {P : List AnySite} {E : List AnyEffectSite} {T : List TypeDecl} 
   rw [hx] at e
   rw [e] at hreach ⊢
   obtain ⟨hon, hens, -, -⟩ := hreach
-  have hc := Smt.comparables_of_embeddables _ (embeddables_of_mem hemb _ (List.mem_map_of_mem hsh))
+  have hc := Ir.comparables_of_embeddables _ (embeddables_of_mem hemb _ (List.mem_map_of_mem hsh))
   simp only [PendingShape.fields, RequestShape.fields, Ty.comparables, Bool.and_eq_true] at hc
   obtain ⟨hks, hin, hens', hans, -⟩ := hc
   exact ⟨fun n t k hk => senderShape_comparable sh.sender _ hks hk, hin,
@@ -206,10 +206,10 @@ theorem ctrs_watch {trs : List (v.event.den0 × Int)} (htrs : trs ∈ n.watch) {
 end Ctrs
 
 theorem comparable_records {P : List AnySite} {E : List AnyEffectSite} {T : List TypeDecl}
-    (chk : Smt.Checked P E T v) : v.records.comparable = true ∧ v.event.comparable = true := by
+    (chk : Ir.Checked P E T v) : v.records.comparable = true ∧ v.event.comparable = true := by
   have hty := chk.stateTysOk
   simp only [ServiceV.stateTysOk, Bool.and_eq_true] at hty
-  exact ⟨Smt.comparable_of_embeddable _ hty.1.1.1.1.1, Smt.comparable_of_embeddable _ hty.1.2.1⟩
+  exact ⟨Ir.comparable_of_embeddable _ hty.1.1.1.1.1, Ir.comparable_of_embeddable _ hty.1.2.1⟩
 
 theorem renameBelow_from {cs : Array Nat} {base : Nat} (k : Nat) : renameBelow cs base (base + k) = cs.size + k := by
   unfold renameBelow
@@ -219,7 +219,7 @@ theorem renameBelow_from {cs : Array Nat} {base : Nat} (k : Nat) : renameBelow c
 /-- Nodes of reachable states with equal keys are related by a renaming that keeps the counters' order: the renaming
 relating the counters, and the wire ids, each key renames alike, with instants moved from one state's time to the
 other's. -/
-theorem key_link {P : List AnySite} {E : List AnyEffectSite} {T : List TypeDecl} (chk : Smt.Checked P E T v)
+theorem key_link {P : List AnySite} {E : List AnyEffectSite} {T : List TypeDecl} (chk : Ir.Checked P E T v)
     (hv : v.Equivariant) {a b : Node v} (ha : Inv P a.state) (hb : Inv P b.state) (h : a.key = b.key) : Link a b := by
   have hca := belowOf_sorted a.ctrs a.state.fresh
   have hcb := belowOf_sorted b.ctrs b.state.fresh

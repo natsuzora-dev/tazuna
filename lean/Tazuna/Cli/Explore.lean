@@ -19,14 +19,14 @@ variable {P : List AnySite} {E : List AnyEffectSite} {T : List TypeDecl} {v : Se
 
 /-- The trace explore writes for a run that breaks the response: the run's trace (`foundTrace`) where, run in Lean
 from the initial state, its steps violate the response. -/
-def responseTrace (chk : Smt.Checked P E T v) (resp : ResponseV v.records v.event) (xs : List (Input v)) :
+def responseTrace (chk : Ir.Checked P E T v) (resp : ResponseV v.records v.event) (xs : List (Input v)) :
     Except String TraceFile :=
   if ResponseV.violatedBy T resp (State.init v) xs then foundTrace chk xs
   else .error "does not violate the response"
 
 /-- A trace explore writes for a response reads as the spec, so verify replays it as passed unless it runs out of
 tries, and its run from the initial state violates the response as the semantics defines it (`ResponseV.Violated`). -/
-theorem response_trace {chk : Smt.Checked P E T v} (hv : v.Equivariant) {resp : ResponseV v.records v.event}
+theorem response_trace {chk : Ir.Checked P E T v} (hv : v.Equivariant) {resp : ResponseV v.records v.event}
     {xs : List (Input v)} {tr : TraceFile} (h : responseTrace chk resp xs = .ok tr) :
     Reads T v (State.init v) {} tr.numbered ∧ resp.Violated ((run T v (State.init v) xs).2.map Result.moment) := by
   unfold responseTrace at h
@@ -42,7 +42,7 @@ def _root_.Tazuna.Ir.Outcome.isAccepted : Outcome → Bool
 
 /-- The trace explore writes for the pair `a then b`: the trace of the run on `ys`, `x` and `y` (`foundTrace`) where,
 run in Lean from the initial state, no step faults, `x` is of kind `a` and accepted, and `y` is of kind `b`. -/
-def pairTrace (chk : Smt.Checked P E T v) (a b : InputKind) (ys : List (Input v)) (x y : Input v) :
+def pairTrace (chk : Ir.Checked P E T v) (a b : InputKind) (ys : List (Input v)) (x y : Input v) :
     Except String TraceFile := do
   let tr ← foundTrace chk (ys ++ [x, y])
   let s := (run T v (State.init v) ys).1
@@ -54,7 +54,7 @@ def pairTrace (chk : Smt.Checked P E T v) (a b : InputKind) (ys : List (Input v)
 /-- A trace explore writes for a pair reads as the spec, so verify replays it as passed unless it runs out of tries,
 and its run from the initial state faults nowhere and ends with an accepted input of the pair's first kind and then
 an input of its second. -/
-theorem pair_trace {chk : Smt.Checked P E T v} (hv : v.Equivariant) {a b : InputKind} {ys : List (Input v)}
+theorem pair_trace {chk : Ir.Checked P E T v} (hv : v.Equivariant) {a b : InputKind} {ys : List (Input v)}
     {x y : Input v} {tr : TraceFile} (h : pairTrace chk a b ys x y = .ok tr) :
     Reads T v (State.init v) {} tr.numbered ∧ TakenRun T (State.init v) (ys ++ [x, y]) ∧
       inputKind T v (run T v (State.init v) ys).1 x = some a ∧
@@ -72,7 +72,7 @@ theorem pair_trace {chk : Smt.Checked P E T v} (hv : v.Equivariant) {a b : Input
 
 /-- The trace explore writes for a commute target: the trace of the run on `ys` and `x` (`foundTrace`) where, run in
 Lean from the initial state, no step faults and the cascade of the step on `x` breaks the target (`commuteBreak`). -/
-def commuteTrace (chk : Smt.Checked P E T v) (k1 k2 : Smt.OwnKey) (ys : List (Input v)) (x : Input v) :
+def commuteTrace (chk : Ir.Checked P E T v) (k1 k2 : Smt.OwnKey) (ys : List (Input v)) (x : Input v) :
     Except String TraceFile := do
   let tr ← foundTrace chk (ys ++ [x])
   if TakenRun T (State.init v) (ys ++ [x]) ∧ (commuteBreak T (run T v (State.init v) ys).1 x k1 k2).isSome then .ok tr
@@ -83,7 +83,7 @@ of tries, its run from the initial state faults nowhere, and the cascade its las
 semantics' order, a step in progress with two waiting own effects of the target's kinds whose orders show that they
 do not commute from it (`commute_violates`): a run reaches the state, so the order of own steps changes an outcome of
 the spec. -/
-theorem commute_trace {chk : Smt.Checked P E T v} (hv : v.Equivariant) {k1 k2 : Smt.OwnKey} {ys : List (Input v)}
+theorem commute_trace {chk : Ir.Checked P E T v} (hv : v.Equivariant) {k1 k2 : Smt.OwnKey} {ys : List (Input v)}
     {x : Input v} {tr : TraceFile} (h : commuteTrace chk k1 k2 ys x = .ok tr) :
     Reads T v (State.init v) {} tr.numbered ∧ TakenRun T (State.init v) (ys ++ [x]) ∧
       ∃ a, Begins T (run T v (State.init v) ys).1 x a ∧ ∃ b ∈ cascadeStates T v.cascadeNat a, ∃ i j,

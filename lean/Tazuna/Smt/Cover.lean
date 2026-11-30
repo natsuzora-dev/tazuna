@@ -36,7 +36,7 @@ where
       simp only [Ty.embeddabless, Bool.and_eq_true] at h
       simp [Ty.isDatass, isDatas_of ts h.1, isDatass_of vs h.2]
 
-theorem Checked.callerData {P : List AnySite} {E : List AnyEffectSite} {T : List TypeDecl} {v : ServiceV}
+theorem _root_.Tazuna.Ir.Checked.callerData {P : List AnySite} {E : List AnyEffectSite} {T : List TypeDecl} {v : ServiceV}
     (chk : Checked P E T v) : v.caller.isData = true :=
   isData_of_embeddable _ (stateTysOk_iff.1 chk.stateTysOk).2.2.2.2.2.1
 

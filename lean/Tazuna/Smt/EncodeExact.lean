@@ -251,11 +251,6 @@ end
 
 end
 
-/-- Whether a type is a function type. -/
-def _root_.Tazuna.Ir.Ty.isFn : Ty → Bool
-  | .fn .. => true
-  | _ => false
-
 section
 variable {M : Model} {L : Layout}
 

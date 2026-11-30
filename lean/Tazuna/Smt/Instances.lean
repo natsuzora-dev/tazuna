@@ -10,9 +10,6 @@ namespace Tazuna.Ir
 section
 variable {r e : Ty}
 
-/-- The table a machine's instances are: key to state. -/
-def MachineV.table (m : MachineV r e) : Ty := .table m.key m.state
-
 theorem MachineV.key_data (m : MachineV r e) : m.key.isData = true := by
   have h := m.on.ht
   simp only [Ty.machineCtx, Ty.isData, Ty.isDatas, Ty.isDatass, Bool.and_eq_true] at h

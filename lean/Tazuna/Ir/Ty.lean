@@ -212,6 +212,11 @@ def fieldAt (k : Nat) (ft : Ty) : (vs : List (List Ty)) → Option (PLift (∀ f
         | tail _ hm => exact p gs hm⟩
     | _, _ => none
 
+/-- Whether a type is a function type. -/
+def isFn : Ty → Bool
+  | .fn .. => true
+  | _ => false
+
 end Ty
 
 structure Field where

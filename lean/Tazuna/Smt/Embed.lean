@@ -1,6 +1,6 @@
 import Tazuna.Smt.State
 import Tazuna.Smt.Layout
-import Tazuna.Smt.Checked
+import Tazuna.Semantics.Checked
 
 /-! Embedding is exact: a value embeds exactly when every bag, list and table inside it has at most the slots its type
 gets (`FitsV`), wherever the layout holds the type's datatypes (`Layout.HasWith`). With `decode_embed`, every value

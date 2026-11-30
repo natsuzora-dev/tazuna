@@ -259,9 +259,9 @@ def explanation : Kind → Explanation
     .definitional (if k.byEngine then "elaboration refuses the program where it gives the spec no meaning"
       else "the launcher reads the Gleam source against its table of what the spec subset leaves out"),
     [file, line, col, message]⟩
-  | illegal k => ⟨k.means, if k = .wireType then .theorems [`Tazuna.Smt.wireTys_wire]
+  | illegal k => ⟨k.means, if k = .wireType then .theorems [`Tazuna.Ir.wireTys_wire]
     else .definitional "the rule's definition in `Tazuna.Ir.Illegal` is its meaning", [message]⟩
-  | checkPassed => ⟨docOf% Kind.checkPassed, .theorems [`Tazuna.Smt.wireTys_wire], [service]⟩
+  | checkPassed => ⟨docOf% Kind.checkPassed, .theorems [`Tazuna.Ir.wireTys_wire], [service]⟩
   | fault k => k.explanation
   | test k => k.explanation
   | verifyPassed => ⟨docOf% Kind.verifyPassed, .theorems [`Tazuna.Trace.replayAt_iff], [trace]⟩

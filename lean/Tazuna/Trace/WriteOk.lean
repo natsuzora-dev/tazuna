@@ -1,6 +1,6 @@
 import Tazuna.Trace.WireThm
 import Tazuna.Trace.Run
-import Tazuna.Smt.Checked
+import Tazuna.Semantics.Checked
 import Tazuna.Semantics.GenTarget
 
 /-! Writing never fails where check's facts hold: a value of a type that `encodes` has a wire form once every id it holds
@@ -136,7 +136,7 @@ theorem writeAll_ok {α : Type} {f : Names → α → Names × Option Line} :
     subst hl
     exact ⟨ih.1, by simp [Option.isSome_map, ih.2]⟩
 
-theorem wire_encodes {P : List AnySite} {E : List AnyEffectSite} (chk : Smt.Checked P E T v) {t : Ty}
+theorem wire_encodes {P : List AnySite} {E : List AnyEffectSite} (chk : Ir.Checked P E T v) {t : Ty}
     (ht : t ∈ v.wireTys) : t.encodes T = true := by
   have h := chk.wire
   simp only [ServiceV.wireOk, List.all_eq_true, Bool.and_eq_true] at h
@@ -251,7 +251,7 @@ section
 variable {T : List TypeDecl} {v : ServiceV} {P : List AnySite} {E : List AnyEffectSite}
 
 /-- The out lines of a result that faults nowhere, whose values are of wire types, are written. -/
-theorem outLines_ok (chk : Smt.Checked P E T v) {ns : Names} (h : ns.Ok) (answerTo : Option String) (r : Result v)
+theorem outLines_ok (chk : Ir.Checked P E T v) {ns : Names} (h : ns.Ok) (answerTo : Option String) (r : Result v)
     (hnf : r.outcome.taken = true) (hans : ∀ w, r.outcome = .answered w → w.1 ∈ v.wireTys)
     (hrej : ∀ w, r.outcome = .rejected w → w.1 ∈ v.wireTys) (hout : ∀ o ∈ r.out, o.input.1 ∈ v.wireTys) :
     (outLines T v ns answerTo r).1.Ok ∧ (outLines T v ns answerTo r).2.isSome := by
@@ -328,7 +328,7 @@ theorem answerWire_ok {ns : Names} (h : ns.Ok) (o : Ty) (rj : Option Ty) (ho : o
     simpa [Names.answerWire] using this
 
 /-- A run's step that takes place writes its out lines. -/
-theorem finish'_ok (chk : Smt.Checked P E T v) {run : Run v} (hinv : Inv P run.state) (hok : run.names.Ok)
+theorem finish'_ok (chk : Ir.Checked P E T v) {run : Run v} (hinv : Inv P run.state) (hok : run.names.Ok)
     (input : Input v) (inLines : List Line) (answerTo : Option String) (k : Nat)
     (hnf : (step T v run.state input).outcome.taken = true) :
     ∃ run', run.finish' T v input inLines answerTo k = .ok run' ∧ run'.state = (step T v run.state input).state ∧
@@ -384,7 +384,7 @@ theorem key_wire (j : Fin v.machines.length) : (v.machines.get j).key ∈ v.wire
     (List.mem_map.2 ⟨_, List.get_mem _ _, rfl⟩)))
 
 /-- One input of a run that faults nowhere and is refused nowhere is written: its in line, its step and its out lines. -/
-theorem runInput_ok (chk : Smt.Checked P E T v) {run : Run v} (hinv : Inv P run.state) (hok : run.names.Ok)
+theorem runInput_ok (chk : Ir.Checked P E T v) {run : Run v} (hinv : Inv P run.state) (hok : run.names.Ok)
     (k : Nat) (x : Input v) (hnf : (step T v run.state x).outcome.taken = true) :
     ∃ run', run.input T v k x = .ok run' ∧ run'.state = (step T v run.state x).state ∧ run'.names.Ok := by
   have request : ∀ (name : String) (caller : v.caller.den0) (value : WireVal), value.1 ∈ v.wireTys →
@@ -485,7 +485,7 @@ end
 section
 variable {T : List TypeDecl} {v : ServiceV} {P : List AnySite} {E : List AnyEffectSite}
 
-theorem foldInputs_ok (chk : Smt.Checked P E T v) : (xs : List (Input v)) → (w : Run v) → (k : Nat) →
+theorem foldInputs_ok (chk : Ir.Checked P E T v) : (xs : List (Input v)) → (w : Run v) → (k : Nat) →
     Inv P w.state → w.names.Ok → TakenRun T w.state xs →
     ∃ r, xs.foldlM (fun (run, k) x => do pure (← run.input T v (k + 1) x, k + 1)) (w, k) = .ok r
   | [], w, k, _, _, _ => ⟨(w, k), rfl⟩
@@ -501,7 +501,7 @@ theorem foldInputs_ok (chk : Smt.Checked P E T v) : (xs : List (Input v)) → (w
 
 /-- A run from the initial state whose every step takes place writes a trace: check's facts make every value it writes
 have a wire form. -/
-theorem traceOf_ok (chk : Smt.Checked P E T v) {xs : List (Input v)} (hnf : TakenRun T (State.init v) xs) :
+theorem traceOf_ok (chk : Ir.Checked P E T v) {xs : List (Input v)} (hnf : TakenRun T (State.init v) xs) :
     ∃ tr, traceOf T v xs = .ok tr := by
   obtain ⟨r, hr⟩ := foldInputs_ok chk xs { state := State.init v } 0 init_inv Names.ok_empty hnf
   unfold traceOf

@@ -1,4 +1,4 @@
-import Tazuna.Smt.Checked
+import Tazuna.Semantics.Checked
 import Tazuna.Smt.Reactions
 import Tazuna.Smt.EventMachines
 import Tazuna.Smt.Admit

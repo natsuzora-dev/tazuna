@@ -1,4 +1,4 @@
-import Tazuna.Semantics.Order
+import Tazuna.Semantics.Rules
 import Tazuna.Trace.Date
 
 /-! How a data value crosses the wire, by its type. A trace holds JSON; `Wire` is that JSON with objects as lists of
@@ -71,17 +71,6 @@ def Wire.decEqKvs : (a b : List (String × Wire)) → Decidable (a = b)
 end
 
 instance : DecidableEq Wire := Wire.decEq
-
--- A field without a label is keyed by its position, as Gleam writes it.
-set_option linter.tazuna.silentDefault false in
-/-- The keys a variant's fields sit under: their labels, or their positions. -/
-def fieldKeys (fs : List Field) : List String :=
-  fs.zipIdx.map fun (f, k) => f.label.getD (toString k)
-
-/-- Whether a variant can be written: its name finds it first among the variants, and its keys are distinct and none
-is `tag`. -/
-def writable (decl : List Variant) (k : Nat) (var : Variant) : Bool :=
-  decl.findIdx? (·.name == var.name) == some k && (fieldKeys var.fields).Nodup && !(fieldKeys var.fields).contains "tag"
 
 /-- Nil: the prelude's type 1, whose one variant has no fields. -/
 def encNil : (vs : List (List Ty)) → (Ty.semAltsWith Dsl.base vs).1 → Option Wire
@@ -156,43 +145,6 @@ end
 end
 
 end Tazuna.Trace
-
-namespace Tazuna.Ir
-
-section
-variable (T : List TypeDecl)
-
--- A type index past the table has no variants, so no variant passes.
-set_option linter.tazuna.silentDefault false in
-mutual
-/-- Whether every value of the type has a wire form once its ids have names: no function, type variable or fresh-id
-source, Nil as the prelude declares it, and every variant of a custom type `writable` with a key for each
-field. -/
-def Ty.encodes : Ty → Bool
-  | .int | .str | .point _ | .id | .span | .bool => true
-  | .list t | .bag t => Ty.encodes t
-  | .tuple ts => Ty.encodess ts
-  | .adt 0 _ _ => false
-  | .adt 1 _ vs => match vs with
-    | [[]] => true
-    | _ => false
-  | .adt (i + 2) _ vs => Ty.encodesAlts (variantsAt T (i + 2)) 0 vs
-  | .table k v => Ty.encodes k && Ty.encodes v
-  | .fn .. | .param _ | .dsl .. => false
-def Ty.encodess : List Ty → Bool
-  | [] => true
-  | t :: ts => Ty.encodes t && Ty.encodess ts
-/-- The variants `vs`, which are the declaration's variants from index `k` on. -/
-def Ty.encodesAlts (decl : List Variant) (k : Nat) : List (List Ty) → Bool
-  | [] => true
-  | fs :: vs => (match decl[k]? with
-      | some var => Trace.writable decl k var && (Trace.fieldKeys var.fields).length == fs.length
-      | none => false) && Ty.encodess fs && Ty.encodesAlts decl (k + 1) vs
-end
-
-end
-
-end Tazuna.Ir
 
 namespace Tazuna.Trace
 

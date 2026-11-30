@@ -19,7 +19,7 @@ open Tazuna.Ir
 
 /-- Every service of a checked spec respects every renaming of the ids steps make: its functions and the values they
 captured relate to themselves under every renaming, and its caller, key and state types are comparable. -/
-theorem CheckedSpec.equivariant (c : CheckedSpec) : ∀ v ∈ c.spec.services, v.Equivariant := by
+theorem _root_.Tazuna.Ir.CheckedSpec.equivariant (c : CheckedSpec) : ∀ v ∈ c.spec.services, v.Equivariant := by
   intro v hv
   have hk := c.checked v hv
   refine ⟨?_, fun m hm => (hk.machinesComparable m hm).1, fun m hm => (hk.machinesComparable m hm).2, fun R => ?_⟩
