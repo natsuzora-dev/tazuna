@@ -190,11 +190,9 @@ def lateAll : (ms : List (MachineV r e)) → PerMachine (fun _ => Term) ms → P
   | m :: ms, .cons x xs, .cons tms tmss, time => match m.bound with
     | none => lateAll ms xs tmss time
     | some b => do
-      let (dd, n, dt) ← collD L m.table [m.key, m.state]
-      let (dopt, _) ← L.findE (Ty.option (Ty.timer m.state))
-      let (dtm, _) ← L.findE (Ty.timer m.state)
+      let me ← MachineEnv.of L m
       let rest ← lateAll ms xs tmss time
-      pure (dueSlots dopt dtm ((instSlotsOf dd dt n x).zip tms) (.sub time (.int (b + 1))) ++ rest)
+      pure (dueSlots me.dto me.dtm ((instSlotsOf me.dd me.dt me.n x).zip tms) (.sub time (.int (b + 1))) ++ rest)
 
 /-- Whether a clock line from `now` to `time` is timely (`Step.timely`), from the slots it would pass the firing bound
 of (`lateAll`): it keeps the time, or passes none. -/
@@ -275,9 +273,8 @@ theorem lateAll_rel (recs : v.records.den0) {time : Term} {t : Int} (htime : tim
     simp only [lateAll, hfir] at henc
     have hnow : (Term.sub time (.int (b + 1))).denote M = .int (t - (b + 1)) := by
       simp [Term.denote, htime, Val.toInt]
-    obtain ⟨⟨dd, n, dt⟩, h1, henc⟩ := bind_ok.1 henc
-    obtain ⟨⟨dopt, n1⟩, h3, henc⟩ := bind_ok.1 henc
-    obtain ⟨⟨dtm, n2⟩, h4, henc⟩ := bind_ok.1 henc
+    obtain ⟨me, -, henc⟩ := bind_ok.1 henc
+    obtain ⟨dd, n, dt, h1, _, _, _, _, _, _, _, _, _, _, _, _, dopt, n1, h3, dtm, n2, h4⟩ := me
     obtain ⟨rest, h5, henc⟩ := bind_ok.1 henc
     cases pure_ok.1 henc
     subst hsm
@@ -287,7 +284,7 @@ theorem lateAll_rel (recs : v.records.den0) {time : Term} {t : Int} (htime : tim
     have hT2 := ht dd n dt h1
     rw [← zip_slots hT2] at hS
     have hperm : (ys.map (instOfD m)).Perm (instancesOf T m tbl) := instancesOf_perm m tbl hp
-    obtain ⟨os1, hf1, he1⟩ := dueSlots_rel m (need_ok.1 h3) (need_ok.1 h4) recs hnow hS (forall2_zip hT2) hh
+    obtain ⟨os1, hf1, he1⟩ := dueSlots_rel m h3 h4 recs hnow hS (forall2_zip hT2) hh
     obtain ⟨os2, hf2, he2⟩ := lateAll_rel recs htime ms xs sms hrest htr h5
     refine ⟨os1 ++ os2, forall2_append hf1 hf2, ?_⟩
     rw [List.filterMap_append, he1]
@@ -353,13 +350,13 @@ def roundStarts (shs : List (PendingShape e)) (ds : List (String × ExternalDecl
     Except Refusal (List PendingSlot × Term × List OwnSlot × Term)
   | [], .nil, _, _ => pure ([], .int 0, [], .int 0)
   | m :: ms, .cons st sts, nid, q => do
-    let (dk, _) ← L.findE (.tuple [m.key])
+    let me ← MachineEnv.of L m
     let js ← shapeIdxs shs ds ⟨[m.key], .machine m.name m.key⟩ (L.effectsOf e)
     let sp := st.map (splitStart senv.dE (L.effectsOf e).length (L.ownsOf e).length senv.dopt)
     let rq := if (L.ownsOf e).isEmpty then st else sp.map (·.1)
     let oq := if (L.ownsOf e).isEmpty then [] else sp.map (·.2)
     let (rest, k, orest, ko) ← roundStarts shs ds senv ms sts nid q
-    pure (entrySlots senv.dE senv.dP dk senv.pdflt js (rq.map (onceStart senv.dopt nid)) ++ rest, .add (startCount senv.dopt rq) k,
+    pure (entrySlots senv.dE senv.dP me.dk senv.pdflt js (rq.map (onceStart senv.dopt nid)) ++ rest, .add (startCount senv.dopt rq) k,
       ownItems (oq.map (onceStart senv.dopt q)) ++ orest, .add (startCount senv.dopt oq) ko)
 
 end
@@ -418,7 +415,8 @@ theorem roundStarts_rel {P : List AnySite} (hP : SitesUnique P) {shs : List (Pen
     obtain ⟨rfl, rfl, rfl, rfl⟩ := henc
     exact ⟨rfl, ⟨[], [], trivial, by simp, by simp [Holds2, occupied, Forall2], [], by simp, trivial⟩, rfl, ownRel_nil q0⟩
   | m :: ms, .cons st sts, .cons effs effss, ⟨hst, hrest⟩, hone, hreach, hshaped, news, cnt, owns, ocnt, henc => by
-    obtain ⟨⟨dk, nk⟩, h1, henc⟩ := bind_ok.1 henc
+    obtain ⟨me, -, henc⟩ := bind_ok.1 henc
+    obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, dk, nk, h1⟩ := me
     obtain ⟨js, h2, henc⟩ := bind_ok.1 henc
     obtain ⟨⟨rest, k, orest, ko⟩, h3, henc⟩ := bind_ok.1 henc
     cases pure_ok.1 henc
@@ -458,7 +456,7 @@ theorem roundStarts_rel {P : List AnySite} (hP : SitesUnique P) {shs : List (Pen
     have hat : ∀ x ∈ ys, ShapedFrom shs ds x.1.1 x.1.2 :=
       fun x hx => hshaped x.1 (by simp [(List.mem_filter.1 (hmem x hx)).1])
     obtain ⟨sv1, zs1, hS1, -, hw1, hh1, hq1⟩ :=
-      entrySlots_rel hP m hshs h2 senv.hE senv.hPE (need_ok.1 h1) senv.pdflt hS hy hr hat hrq
+      entrySlots_rel hP m hshs h2 senv.hE senv.hPE h1 senv.pdflt hS hy hr hat hrq
     obtain ⟨hk, hnews, hko, hown⟩ := roundStarts_rel hP hshs senv hn hq ms sts effss hrest (by omega)
       (fun x h => hreach x (by simp [h])) (fun x h => hshaped x (by simp [h])) h3
     have hor : effs.length = 0 ∨ effss.toList.flatten.length = 0 := by omega

@@ -40,6 +40,57 @@ theorem instSlotsOf_slot (d dt n : Nat) (s : Term) :
   simp only [Function.comp_apply, InstSlot.slot, Prod.mk.injEq, true_and]
   exact Subtype.ext (by simp [List.range_succ])
 
+/-- What a machine's encodings read from the layout, looked up once: its instance table's datatype with its slot
+count and its slots' datatype, its `next` result, its instances bag's (no more slots than the table), the values free
+slots hold of its state and key, its timer option and timer, and its key's tuple, each with the lookup that found
+it. -/
+structure MachineEnv (L : Layout) {r e : Ty} (m : MachineV r e) where
+  dd : Nat
+  n : Nat
+  dt : Nat
+  hT : collD L m.table [m.key, m.state] = .ok (dd, n, dt)
+  dn : Nat
+  nn : Nat
+  hn : L.find? (Ty.next m.state) = some (dn, nn)
+  db : Nat
+  nb : Nat
+  dtb : Nat
+  hb : collD L (.bag m.key) [m.key] = .ok (db, nb, dtb)
+  hslots : nb ≤ n
+  sdflt : Term
+  hsdflt : defaultT L m.state = some sdflt
+  kdflt : Term
+  hkdflt : defaultT L m.key = some kdflt
+  dto : Nat
+  nto : Nat
+  hto : L.find? (Ty.option (Ty.timer m.state)) = some (dto, nto)
+  dtm : Nat
+  ntm : Nat
+  htm : L.find? (Ty.timer m.state) = some (dtm, ntm)
+  dk : Nat
+  nk : Nat
+  hk : L.find? (.tuple [m.key]) = some (dk, nk)
+
+/-- The machine's environment in the layout. -/
+def MachineEnv.of (L : Layout) {r e : Ty} (m : MachineV r e) : Except Refusal (MachineEnv L m) :=
+  match hT : collD L m.table [m.key, m.state], hn : L.find? (Ty.next m.state), hb : collD L (.bag m.key) [m.key],
+    hsdflt : defaultT L m.state, hkdflt : defaultT L m.key, hto : L.find? (Ty.option (Ty.timer m.state)),
+    htm : L.find? (Ty.timer m.state), hk : L.find? (.tuple [m.key]) with
+  | .ok (dd, n, dt), some (dn, nn), .ok (db, nb, dtb), some sdflt, some kdflt, some (dto, nto), some (dtm, ntm),
+    some (dk, nk) =>
+    if hslots : nb ≤ n then
+      .ok ⟨dd, n, dt, hT, dn, nn, hn, db, nb, dtb, hb, hslots, sdflt, hsdflt, kdflt, hkdflt, dto, nto, hto, dtm, ntm, htm,
+        dk, nk, hk⟩
+    else .error (.layout (.instanceSlots m.table))
+  | .error r, _, _, _, _, _, _, _ => .error r
+  | _, none, _, _, _, _, _, _ => .error (lacks (Ty.next m.state))
+  | _, _, .error r, _, _, _, _, _ => .error r
+  | _, _, _, none, _, _, _, _ => .error (lacks m.state)
+  | _, _, _, _, none, _, _, _ => .error (lacks m.key)
+  | _, _, _, _, _, none, _, _ => .error (lacks (Ty.option (Ty.timer m.state)))
+  | _, _, _, _, _, _, none, _ => .error (lacks (Ty.timer m.state))
+  | _, _, _, _, _, _, _, none => .error (lacks (.tuple [m.key]))
+
 section
 variable (L : Layout) (T : List TypeDecl) {r e : Ty}
 
@@ -65,8 +116,8 @@ def instCheckAt (m : MachineV r e) (inv : Code (Ty.fn [Ty.machineCtx m.key m.sta
 no order terms. -/
 def encodeInstInvariants (m : MachineV r e) (inv : Code (Ty.fn [Ty.machineCtx m.key m.state r] Ty.rules))
     (tbl records now : Term) : Except Refusal (List InstCheck × Term) := do
-  let (d, n, dt) ← collD L m.table [m.key, m.state]
-  let checks ← (instSlotsOf d dt n tbl).mapM (instCheckAt L m inv records now)
+  let me ← MachineEnv.of L m
+  let checks ← (instSlotsOf me.dd me.dt me.n tbl).mapM (instCheckAt L m inv records now)
   let _ ← need (lacks m.key) (ordT L T m.key tt tt)
   pure (checks.map (·.1), allT (checks.map (·.2)))
 
@@ -141,24 +192,20 @@ occupied where the slot holds the first occurrence of a key; the instance with t
 state it enters starts its effect), else one starts at `initial`. The bag has at most the
 table's slots, else the encoding is refused. -/
 def encodeReact (m : MachineV r e) (rc : ReactCode m) (tbl records now ev : Term) : Except Refusal (ReactOut × Term) := do
-  let (d, n, dt) ← collD L m.table [m.key, m.state]
-  let (dn, _) ← L.findE (Ty.next m.state)
+  let me ← MachineEnv.of L m
   let (dopt, _) ← L.findE (Ty.option (.dsl .effect [e]))
   let rcd ← Code.ofDataE r records
   let evc ← Code.ofDataE e ev
   let (bag, c0) ← rc.instances (rcd, ())
   let bagT ← Code.dataTermE _ bag
-  let (db, nb, dtb) ← collD L (.bag m.key) [m.key]
-  let SB := slotsOf db dtb nb 1 bagT
-  let So := instSlotsOf d dt n tbl
+  let SB := slotsOf me.db me.dtb me.nb 1 bagT
+  let So := instSlotsOf me.dd me.dt me.n tbl
   let init ← need (.limit (.slots m.state)) (embedV L m.state (Ty.up _ m.state_data m.initial))
-  let dflt ← defaultE L m.state
   let firsts ← firstSlots L m.key [] SB
-  let slots ← (SB.zip firsts).mapM (reactAt L m rc dn So init dflt (.ctor dopt 1 []) records now evc)
-  let _ ← need' (.layout (.instanceSlots m.table)) (nb ≤ n) ()
-  let pad := List.replicate (n - nb)
-    (⟨.bool false, ← defaultE L m.key, dflt⟩ : InstSlot)
-  pure (⟨slotsTerm d dt ((slots.map (·.1.1) ++ pad).map InstSlot.slot), slots.map fun ((sl, x), _) => ⟨sl.flag, sl.key, x⟩⟩,
+  let slots ← (SB.zip firsts).mapM (reactAt L m rc me.dn So init me.sdflt (.ctor dopt 1 []) records now evc)
+  let pad := List.replicate (me.n - me.nb) (⟨.bool false, me.kdflt, me.sdflt⟩ : InstSlot)
+  pure (⟨slotsTerm me.dd me.dt ((slots.map (·.1.1) ++ pad).map InstSlot.slot),
+      slots.map fun ((sl, x), _) => ⟨sl.flag, sl.key, x⟩⟩,
     andT c0 (allT (slots.map (·.2))))
 
 /-- Whether the key of `a` comes no later than the key of `b` in the model, by the order terms. -/
@@ -356,7 +403,7 @@ theorem instBroken_eq (m : MachineV r e) (hko : m.key.ordered T = true)
     (hc : Holds M cond) :
     instBroken L T M m.key checks =
       (instancesOf T m tbl).flatMap fun i => Step.broken (m.invariants.fn (.inl (i.key, i.state, recs, tnow, ()), ())) := by
-  obtain ⟨⟨d, n, dt⟩, h1, henc⟩ := bind_ok.1 henc
+  obtain ⟨⟨d, n, dt, h1⟩, -, henc⟩ := bind_ok.1 henc
   obtain ⟨cs, h3, henc⟩ := bind_ok.1 henc
   obtain ⟨p0, h4, henc⟩ := bind_ok.1 henc
   cases pure_ok.1 henc
@@ -1067,23 +1114,18 @@ theorem react_step (m : MachineV r e) (hor : m.key.orderable = true) {rc : React
   have hi := m.instances.code_fn hbagd g1 hc1
   have hon := m.on.code_fn m.on.ht g2 hc2
   -- The encoding's parts.
-  obtain ⟨⟨d, n, dt⟩, h1, henc⟩ := bind_ok.1 henc
-  obtain ⟨⟨dn, nn⟩, h3, henc⟩ := bind_ok.1 henc
+  obtain ⟨⟨d, n, dt, h1, dn, nn, h3, db, nb, dtb, h8, h13, dflt, h10, kd, h14⟩, -, henc⟩ := bind_ok.1 henc
   obtain ⟨⟨dopt, nopt⟩, h3', henc⟩ := bind_ok.1 henc
   obtain ⟨rcd, h4, henc⟩ := bind_ok.1 henc
   obtain ⟨evc, h5, henc⟩ := bind_ok.1 henc
   obtain ⟨⟨bag, c0⟩, h6, henc⟩ := bind_ok.1 henc
   obtain ⟨bagT, h7, henc⟩ := bind_ok.1 henc
-  obtain ⟨⟨db, nb, dtb⟩, h8, henc⟩ := bind_ok.1 henc
   obtain ⟨init, h9, henc⟩ := bind_ok.1 henc
-  obtain ⟨dflt, h10, henc⟩ := bind_ok.1 henc
   obtain ⟨firsts, h11, henc⟩ := bind_ok.1 henc
   obtain ⟨slots, h12, henc⟩ := bind_ok.1 henc
-  obtain ⟨_, h13, henc⟩ := bind_ok.1 henc
-  obtain ⟨kd, h14, henc⟩ := bind_ok.1 henc
   cases pure_ok.1 henc
   obtain ⟨hc0, hcs⟩ := (holds_andT _ _).1 hc
-  have hnb : nb ≤ n := by unfold need' at h13; split at h13 <;> simp_all
+  have hnb : nb ≤ n := h13
   have hrcd : Smt.Rel M L r (Ty.up _ m.records_data recs) rcd := (rel_ofTerm (need_ok.1 h4) _).2 hrec
   have hevc : Smt.Rel M L e (Ty.up _ m.event_data ev) evc := (rel_ofTerm (need_ok.1 h5) _).2 hevT
   -- The bag `instances` returns.
@@ -1105,7 +1147,7 @@ theorem react_step (m : MachineV r e) (hor : m.key.orderable = true) {rc : React
   rw [← instSlotsOf_slot] at hS
   -- The new slots.
   obtain ⟨svN, svX, E, hN, hlN, hwN, hE, hhN, hX, hhX⟩ := assemble (T := T) m hpl _ hon recs tnow ev hrec hnow hevc
-    tbl hS hp hh (need_ok.1 h3) (need_ok.1 h9) dflt hfx (need_ok.1 h3') _ svB ysB [] [] [] hSB hyB trivial trivial h11
+    tbl hS hp hh h3 (need_ok.1 h9) dflt hfx (need_ok.1 h3') _ svB ysB [] [] [] hSB hyB trivial trivial h11
     (mapM_ok _ _ _ h12) (fun o ho => (holds_allT _).1 hcs o.2 (List.mem_map.2 ⟨o, ho, rfl⟩))
   simp only [List.nil_append, List.map_nil] at hE
   rw [show dedupBy (Ty.semWith Dsl.base m.key).2 [] = [] from rfl, List.nil_append] at hE

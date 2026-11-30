@@ -148,7 +148,8 @@ theorem instInvariants_exact (m : MachineV r e) {inv : Code (Ty.fn [Ty.machineCt
     (htbl : RelV L m.table (Ty.up _ m.table_data tbl) (x.denote M))
     {checks : List InstCheck} {cond : Term} (henc : encodeInstInvariants L T m inv x records now = .ok (checks, cond)) :
     Holds M cond ↔ ∀ i ∈ instancesOf T m tbl, m.invariants.appFits L.count (.inl (i.key, i.state, recs, tnow, ()), ()) := by
-  obtain ⟨⟨d, n, dt⟩, h1, henc⟩ := bind_ok.1 henc
+  obtain ⟨me, -, henc⟩ := bind_ok.1 henc
+  obtain ⟨d, n, dt, h1⟩ := me
   obtain ⟨cs, h3, henc⟩ := bind_ok.1 henc
   obtain ⟨p0, -, henc⟩ := bind_ok.1 henc
   cases pure_ok.1 henc

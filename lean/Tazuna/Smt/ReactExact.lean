@@ -268,20 +268,16 @@ theorem react_exact (m : MachineV r e) (hpl : m.key.plain = true) {rc : ReactCod
   have hbagd : (Ty.fn [r] (.bag m.key)).isData = true := m.instances.ht
   have hi := m.instances.code_fn hbagd g1 hc1
   have hon := m.on.code_fn m.on.ht g2 hc2
-  obtain ⟨⟨d, n, dt⟩, h1, henc⟩ := bind_ok.1 henc
-  obtain ⟨⟨dn, nn⟩, h3, henc⟩ := bind_ok.1 henc
+  obtain ⟨me, hme, henc⟩ := bind_ok.1 henc
+  obtain ⟨d, n, dt, h1, dn, nn, h3, db, nb, dtb, h8, _, dflt⟩ := me
   obtain ⟨⟨dopt, nopt⟩, h3', henc⟩ := bind_ok.1 henc
   obtain ⟨rcd, h4, henc⟩ := bind_ok.1 henc
   obtain ⟨evc, h5, henc⟩ := bind_ok.1 henc
   obtain ⟨⟨bag, c0⟩, h6, henc⟩ := bind_ok.1 henc
   obtain ⟨bagT, h7, henc⟩ := bind_ok.1 henc
-  obtain ⟨⟨db, nb, dtb⟩, h8, henc⟩ := bind_ok.1 henc
   obtain ⟨init, h9, henc⟩ := bind_ok.1 henc
-  obtain ⟨dflt, h10, henc⟩ := bind_ok.1 henc
   obtain ⟨firsts, h11, henc⟩ := bind_ok.1 henc
   obtain ⟨slots, h12, henc⟩ := bind_ok.1 henc
-  obtain ⟨_, h13, henc⟩ := bind_ok.1 henc
-  obtain ⟨kd, h14, henc⟩ := bind_ok.1 henc
   cases pure_ok.1 henc
   have hx := reactExact_of (M := M) m (ofTerm_notFn (need_ok.1 h5)) hcodes hcrc
   have hrcd : Smt.Rel M L r (Ty.up _ m.records_data recs) rcd := (rel_ofTerm (need_ok.1 h4) _).2 hrec
@@ -326,7 +322,7 @@ theorem react_exact (m : MachineV r e) (hpl : m.key.plain = true) {rc : ReactCod
       rw [hX]; simp [holds_ite, hf, Val.toBool, holds_tt]
     · obtain ⟨zk, hzk, hzr⟩ := hey
       have hzr' : RelV L m.key (Ty.up _ hkd (Ty.down _ hkd y)) zk := by rw [Ty.up_down]; exact hzr
-      exact react_at_exact (T := T) m hpl _ hon hx recs tnow ev hrec hnow hevc tbl hS hp hh (need_ok.1 h3)
+      exact react_at_exact (T := T) m hpl _ hon hx recs tnow ev hrec hnow hevc tbl hS hp hh h3
         (need_ok.1 h9) dflt _ hf hzk (Ty.down _ hkd y) hzr' hg
 
 end

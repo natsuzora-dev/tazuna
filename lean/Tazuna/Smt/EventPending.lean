@@ -84,14 +84,14 @@ def encodeStarts (shs : List (PendingShape e)) (ds : List (String × ExternalDec
     Except Refusal (List PendingSlot × Term × List OwnSlot × Term)
   | [], .nil, n, q => pure ([], n, [], q)
   | m :: ms, .cons st sts, n, q => do
-    let (dk, _) ← L.findE (.tuple [m.key])
+    let me ← MachineEnv.of L m
     let js ← shapeIdxs shs ds ⟨[m.key], .machine m.name m.key⟩ (L.effectsOf e)
     let sp := st.map (splitStart senv.dE (L.effectsOf e).length (L.ownsOf e).length senv.dopt)
     let rq := if (L.ownsOf e).isEmpty then st else sp.map (·.1)
     let S ← rankStarts L T m senv.dopt n rq
     let (oS, q') ← ownStarts L T m senv.dopt (L.ownsOf e).isEmpty (sp.map (·.2)) q
     let (rest, n', orest, q'') ← encodeStarts shs ds senv ms sts (.add n (startCount senv.dopt rq)) q'
-    pure (entrySlots senv.dE senv.dP dk senv.pdflt js S ++ rest, n', oS ++ orest, q'')
+    pure (entrySlots senv.dE senv.dP me.dk senv.pdflt js S ++ rest, n', oS ++ orest, q'')
 
 /-- The pending table with the new entries moved into its free slots, and the condition that they fit. -/
 def encodePending (shs : List (PendingShape e)) (pending : Term) (news : List PendingSlot) :
@@ -308,7 +308,8 @@ theorem starts_rel {P : List AnySite} (hP : SitesUnique P) {shs : List (PendingS
       by simpa using hq, ownRel_nil q0⟩
   | m :: ms, .cons st sts, .cons effs effss, ⟨hst, hrest⟩, hreach, hshaped, n, q, n0, q0, hn, hq, news, n', owns, q',
     henc => by
-    obtain ⟨⟨dk, nk⟩, h1, henc⟩ := bind_ok.1 henc
+    obtain ⟨me, -, henc⟩ := bind_ok.1 henc
+    obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, dk, nk, h1⟩ := me
     obtain ⟨js, h2, henc⟩ := bind_ok.1 henc
     obtain ⟨S, h3, henc⟩ := bind_ok.1 henc
     obtain ⟨⟨oS, q1⟩, h5, henc⟩ := bind_ok.1 henc
@@ -345,7 +346,7 @@ theorem starts_rel {P : List AnySite} (hP : SitesUnique P) {shs : List (PendingS
     have hat : ∀ x ∈ ys, ShapedFrom shs ds x.1.1 x.1.2 :=
       fun x hx => hshaped x.1 (by simp [(List.mem_filter.1 (hmem x hx)).1])
     obtain ⟨sv1, zs1, hS1, -, hw1, hh1, hq1'⟩ :=
-      entrySlots_rel hP m hshs h2 senv.hE senv.hPE (need_ok.1 h1) senv.pdflt hS hy hr hat hrq
+      entrySlots_rel hP m hshs h2 senv.hE senv.hPE h1 senv.pdflt hS hy hr hat hrq
     have hn' : (Term.add n (startCount senv.dopt (if (L.ownsOf e).isEmpty then st else (st.map
         (splitStart senv.dE (L.effectsOf e).length (L.ownsOf e).length senv.dopt)).map (·.1)))).denote M =
         .int ((n0 + (Step.reqsOf effs).length : Nat) : Int) := by

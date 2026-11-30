@@ -1530,7 +1530,8 @@ def invM : MachineV recordsT .int :=
 def invSvc : ServiceV := { querySvc with name := "i", queries := [], machines := [invM] }
 
 def invLayout : Layout :=
-  Layout.addTys (fun _ => 3) {} [recordsT, invM.table, Ty.machineCtx .int .int recordsT, Ty.rules, noPending querySvc]
+  Layout.addTys (fun _ => 3) {} [recordsT, invM.table, Ty.machineCtx .int .int recordsT, Ty.rules, noPending querySvc,
+    Ty.next .int, .bag .int, Ty.option (Ty.timer .int), Ty.timer .int, .tuple [.int]]
 
 def invariantCheck (solver : Solver) : IO Bool := do
   let L := invLayout
@@ -1587,7 +1588,7 @@ def reactSvc : ServiceV := { querySvc with name := "r", queries := [], machines 
 
 def reactTys : List Ty :=
   [recordsT, reactM.table, .bag .int, invCtxT, Ty.next .int, Ty.option (Ty.timer .int), Ty.timer .int,
-    Ty.timerCtx .int .int recordsT, Ty.option (.dsl .effect [.int]), noPending querySvc]
+    Ty.timerCtx .int .int recordsT, Ty.option (.dsl .effect [.int]), noPending querySvc, .tuple [.int]]
 
 def reactLayout : Layout := Layout.addTys (fun _ => 3) {} reactTys
 
