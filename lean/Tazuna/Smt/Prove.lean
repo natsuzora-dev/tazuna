@@ -80,7 +80,7 @@ end
 
 /-- Where a step gets to the check of its end, so a rule broken there is the step's fault: a command admitted,
 accepted and with its `ensures` holding; an answer whose rules hold; a clock line forward whose timer is found. -/
-def StepOut.reached {v : ServiceV} : StepOut v → Term
+def StepOut.reached {v : ServiceV} {k : StepKind} : StepOut v k → Term
   | .command o => andT o.callerOk (andT (allT (o.rules.map (·.2)))
       (andT o.decided.ok (allT (o.decided.ensures.map (·.2)))))
   | .answer o => allT (o.rules.map (·.2))
@@ -88,7 +88,7 @@ def StepOut.reached {v : ServiceV} : StepOut v → Term
   | _ => tt
 
 /-- The end of the step, where it has one. -/
-def StepOut.finish? {v : ServiceV} : StepOut v → Option (FinishOut v)
+def StepOut.finish? {v : ServiceV} {k : StepKind} : StepOut v k → Option (FinishOut v)
   | .command o => some o.finish
   | .answer o => some o.finish
   | .event o => some o.finish
@@ -107,7 +107,7 @@ def FinishOut.broken {v : ServiceV} (fo : FinishOut v) (mach : Option String) (r
   | some m => instBrokenT rule (machineChecks m fo.checks)
 
 /-- The invariant targets of a step's terms: those of its end. -/
-def StepOut.invTargets {v : ServiceV} (o : StepOut v) : List FaultTarget :=
+def StepOut.invTargets {v : ServiceV} {k : StepKind} (o : StepOut v k) : List FaultTarget :=
   match o.finish? with
   | some fo => invariantTargets fo.invariants fo.checks
   | none => []
@@ -142,13 +142,13 @@ def SettleOut.breaks (o : SettleOut v) : FaultTarget → Term
   | g => anyT (o.steps.map fun st => andT st.1 (anyT (st.2.kinds.map fun k => andT k.1 (k.2.breaks g))))
 
 /-- What the input itself can break, where it is the command `cmd`: the command's `ensures` rules. -/
-def StepOut.topTargets (o : StepOut v) (cmd : Option String) : List FaultTarget :=
+def StepOut.topTargets {k : StepKind} (o : StepOut v k) (cmd : Option String) : List FaultTarget :=
   match o, cmd with
   | .command co, some c => (ruleNames co.decided.ensures).map (.ensures c)
   | _, _ => []
 
 /-- Whether the input itself breaks the target. -/
-def StepOut.topBreaks (o : StepOut v) (cmd : Option String) : FaultTarget → List Term
+def StepOut.topBreaks {k : StepKind} (o : StepOut v k) (cmd : Option String) : FaultTarget → List Term
   | .ensures c rule => match o with
     | .command co => if cmd = some c then
         [andT co.callerOk (andT (allT (co.rules.map (·.2))) (andT co.decided.ok (brokenT rule co.decided.ensures)))]
@@ -157,14 +157,14 @@ def StepOut.topBreaks (o : StepOut v) (cmd : Option String) : FaultTarget → Li
   | _ => []
 
 /-- What the step can break, where its input is the command `cmd`. -/
-def StepOut.targets (o : StepOut v) (cmd : Option String) : List FaultTarget :=
+def StepOut.targets {k : StepKind} (o : StepOut v k) (cmd : Option String) : List FaultTarget :=
   o.invTargets ++ o.topTargets cmd ++ match o.finish? with
     | some fo => fo.settle.targets
     | none => []
 
 /-- Whether the step breaks the target, where its input is the command `cmd`: an invariant at the step's end, or a
 fault of the input itself or of the cascade once the step gets to its end. -/
-def StepOut.breaks (o : StepOut v) (cmd : Option String) : FaultTarget → Term
+def StepOut.breaks {k : StepKind} (o : StepOut v k) (cmd : Option String) : FaultTarget → Term
   | .invariant mach rule => match o.finish? with
     | some fo => andT o.reached (andT (.not fo.settle.faultT) (fo.broken mach rule))
     | none => .bool false
@@ -256,13 +256,13 @@ and the input's shape (well-formed slots, wire ids below the next, names below t
 inputs keeps them, `Step.run_supp`), so each model decodes and no fresh name meets one the state holds, an instance
 for exactly the keys `instances` gives at the records (`shapesT`, as every state a run reaches has, `Step.KeysOk`),
 and the case the questions are about. -/
-structure StepAsk (v : ServiceV) where
-  t : EncodedStep v
+structure StepAsk (v : ServiceV) (k : StepKind) where
+  t : EncodedStep v k
   side : Term
   held : Term
   script : List Term → TypedScript
 
-def stepAsk (inp : SymInput v (shapes v) senv.nT) : Except Refusal (StepAsk v) := do
+def stepAsk (inp : SymInput v (shapes v) senv.nT) : Except Refusal (StepAsk v inp.stepKind) := do
   let S : SymState v := SymState.vars 0
   let t ← encodeStep L T P v senv S inp
   let wf ← need (.layout (.type v.records)) (S.wf L (shapes v))
@@ -281,11 +281,11 @@ def stepAsk (inp : SymInput v (shapes v) senv.nT) : Except Refusal (StepAsk v) :
   pure ⟨t, side, held, fun asserts => ⟨dts, tys, vars, [wf, iwf, below, names, t.out.case, shape], asserts⟩⟩
 
 /-- The bound question of an input kind: the side conditions fail or, with the invariants, the step's condition. -/
-def StepAsk.bound {w : ServiceV} (a : StepAsk w) : TypedScript := a.script [.or (.not a.side) (andT a.held (.not a.t.cond))]
+def StepAsk.bound {w : ServiceV} {k : StepKind} (a : StepAsk w k) : TypedScript := a.script [.or (.not a.side) (andT a.held (.not a.t.cond))]
 
 /-- A question that the step from a state whose invariants hold, within the side conditions and the step's
 condition, does what `goal` says. -/
-def StepAsk.ask {w : ServiceV} (a : StepAsk w) (goal : Term) : TypedScript := a.script [a.side, a.held, a.t.cond, goal]
+def StepAsk.ask {w : ServiceV} {k : StepKind} (a : StepAsk w k) (goal : Term) : TypedScript := a.script [a.side, a.held, a.t.cond, goal]
 
 /-- The targets of a service and their questions for one input kind: the bound question, and for each target the
 step's terms name (`StepOut.targets`: the invariants of its end, its command's `ensures` rules, the targets of the own
@@ -334,7 +334,7 @@ theorem mapM_need {α : Type} {w : Ty → Refusal} {f : Ty → Option α} : {tys
     simp [need_ok.1 hx, mapM_need hys]
 
 /-- Every question about an input kind has the state's variables and then the input's. -/
-theorem stepAsk_tys {inp : SymInput v (shapes v) senv.nT} {a : StepAsk v} (ha : stepAsk L T P v senv inp = .ok a)
+theorem stepAsk_tys {inp : SymInput v (shapes v) senv.nT} {a : StepAsk v inp.stepKind} (ha : stepAsk L T P v senv inp = .ok a)
     (X : List Term) : (a.script X).tys = stateTys v (shapes v) ++ inp.tys := by
   simp only [stepAsk] at ha
   repeat (obtain ⟨_, -, ha⟩ := bind_ok.1 ha)
@@ -342,7 +342,7 @@ theorem stepAsk_tys {inp : SymInput v (shapes v) senv.nT} {a : StepAsk v} (ha : 
   rfl
 
 /-- Every question about an input kind declares the layout's datatypes. -/
-theorem stepAsk_dts {inp : SymInput v (shapes v) senv.nT} {a : StepAsk v} (ha : stepAsk L T P v senv inp = .ok a)
+theorem stepAsk_dts {inp : SymInput v (shapes v) senv.nT} {a : StepAsk v inp.stepKind} (ha : stepAsk L T P v senv inp = .ok a)
     (X : List Term) : L.datatypes? = some (a.script X).datatypes := by
   simp only [stepAsk] at ha
   iterate 10 obtain ⟨_, -, ha⟩ := bind_ok.1 ha
@@ -362,7 +362,7 @@ theorem questions_dts {inp : SymInput v (shapes v) senv.nT} {gs : List FaultTarg
   · exact stepAsk_dts L T P v senv ha _
 
 /-- Every question about an input kind declares each variable at its type's sort. -/
-theorem stepAsk_vars {inp : SymInput v (shapes v) senv.nT} {a : StepAsk v} (ha : stepAsk L T P v senv inp = .ok a)
+theorem stepAsk_vars {inp : SymInput v (shapes v) senv.nT} {a : StepAsk v inp.stepKind} (ha : stepAsk L T P v senv inp = .ok a)
     (X : List Term) : (a.script X).tys.mapM L.srt? = some (a.script X).vars := by
   simp only [stepAsk] at ha
   iterate 9 obtain ⟨_, -, ha⟩ := bind_ok.1 ha

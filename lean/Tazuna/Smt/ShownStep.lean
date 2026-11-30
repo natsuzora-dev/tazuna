@@ -30,17 +30,17 @@ def FinishOut.shownT {v : ServiceV} (shs : List (PendingShape v.event)) (fo : Fi
 
 /-- The id positions a step's out lines show, each where the step reaches it: a command's rejection or end, a query's
 output, the end of an answer, an event or a clock line. -/
-def StepOut.shownT {v : ServiceV} {n : Nat} : StepOut v → SymInput v (shapes v) n → List (Term × Term)
-  | .command o, .command i _ _ =>
+def StepOut.shownT {v : ServiceV} {n : Nat} : (inp : SymInput v (shapes v) n) → StepOut v inp.stepKind → List (Term × Term)
+  | .command i _ _, .command o =>
     let admitted := andT o.callerOk (allT (o.rules.map (·.2)))
     guardIds (andT admitted (.not o.decided.ok)) (idsT L (v.commands.get i).rejection o.decided.rejection) ++
       guardIds (andT admitted (andT o.decided.ok (allT (o.decided.ensures.map (·.2))))) (o.finish.shownT L (shapes v))
-  | .query o, .query i _ _ =>
+  | .query i _ _, .query o =>
     guardIds (andT o.callerOk (allT (o.rules.map (·.2)))) (idsT L (v.queries.get i).output o.output)
-  | .answer o, _ => guardIds (allT (o.rules.map (·.2))) (o.finish.shownT L (shapes v))
-  | .event o, _ => o.finish.shownT L (shapes v)
-  | .clock o, _ => guardIds o.taken (o.finish.shownT L (shapes v))
-  | _, _ => []
+  | .answer .., .answer o => guardIds (allT (o.rules.map (·.2))) (o.finish.shownT L (shapes v))
+  | .unmatched .., .unmatched _ => []
+  | .event .., .event o => o.finish.shownT L (shapes v)
+  | .clock .., .clock o => guardIds o.taken (o.finish.shownT L (shapes v))
 
 end
 
@@ -225,7 +225,7 @@ theorem finish_exact {v : ServiceV} {shs : List (PendingShape v.event)}
 /-- T2's terms of a step say exactly which ids it shows: where they say what the step's result is and it does not
 fault, the positions of its out lines whose conditions hold are exactly the ids the result shows. -/
 theorem shown_exact {v : ServiceV} {n : Nat} {hc : v.caller.isData = true}
-    {o : StepOut v} {inp : SymInput v (shapes v) n} {x : Input v} {s : State v}
+    {inp : SymInput v (shapes v) n} {o : StepOut v inp.stepKind} {x : Input v} {s : State v}
     (hdec : inp.decode M L hc = some x) (hrel : o.Rel M L T (shapes v) s x (step T v s x))
     (hnf : ∀ f, (step T v s x).outcome ≠ .fault f) :
     IdsExact M L (o.shownT L inp) ((step T v s x).shownIds T) := by
@@ -235,7 +235,8 @@ theorem shown_exact {v : ServiceV} {n : Nat} {hc : v.caller.isData = true}
     simp only [SymInput.decode] at hdec
     obtain ⟨c, -, hdec⟩ := Option.bind_eq_some_iff.1 hdec
     obtain ⟨xi, -, rfl⟩ := Option.map_eq_some_iff.1 hdec
-    cases o <;> simp only [StepOut.Rel] at hrel
+    cases o
+    simp only [StepOut.Rel] at hrel
     rename_i co
     simp only [StepOut.shownT]
     generalize hr : step T v s (.command i (Ty.down _ hc c) (Ty.down _ (v.commands.get i).input_data xi)) = r at hrel hnf
@@ -280,7 +281,8 @@ theorem shown_exact {v : ServiceV} {n : Nat} {hc : v.caller.isData = true}
     simp only [SymInput.decode] at hdec
     obtain ⟨c, -, hdec⟩ := Option.bind_eq_some_iff.1 hdec
     obtain ⟨xi, -, rfl⟩ := Option.map_eq_some_iff.1 hdec
-    cases o <;> simp only [StepOut.Rel] at hrel
+    cases o
+    simp only [StepOut.Rel] at hrel
     rename_i qo
     simp only [StepOut.shownT]
     have hq := step_query_quiet T s i (Ty.down _ hc c) (Ty.down _ (v.queries.get i).input_data xi)
@@ -312,30 +314,40 @@ theorem shown_exact {v : ServiceV} {n : Nat} {hc : v.caller.isData = true}
       simp only [List.flatMap_nil, List.append_nil]
       exact (idsOf_up T _ _ y i).symm
     | _ => simp [QueryOut.Rel] at hrel
-  | answer k j to value | unmatched t to value =>
+  | answer k j to value =>
     simp only [SymInput.decode, decodeAnswer] at hdec
     split at hdec
     · obtain ⟨w, -, hdec⟩ := Option.bind_eq_some_iff.1 hdec
       obtain ⟨y, -, rfl⟩ := Option.map_eq_some_iff.1 hdec
-      cases o <;> simp only [StepOut.Rel] at hrel
-      · rename_i ao
-        simp only [StepOut.shownT]
-        split at hrel
-        · rename_i n ns hb
-          rw [hrel] at hnf ⊢
-          exact (neg _ (by rw [holds_allT_rules, hb]; nofun) _).congr (by simp [Result.shownIds])
-        · rename_i hb
-          exact (finish_exact hrel hnf rfl rfl).guard ((holds_allT_rules _).2 hb)
-      · rw [hrel]; constructor <;> simp [StepOut.shownT, Result.shownIds]
+      cases o with | answer ao => ?_
+      simp only [StepOut.Rel] at hrel
+      simp only [StepOut.shownT]
+      split at hrel
+      · rename_i n ns hb
+        rw [hrel] at hnf ⊢
+        exact (neg _ (by rw [holds_allT_rules, hb]; nofun) _).congr (by simp [Result.shownIds])
+      · rename_i hb
+        exact (finish_exact hrel hnf rfl rfl).guard ((holds_allT_rules _).2 hb)
+    · cases hdec
+  | unmatched t to value =>
+    simp only [SymInput.decode, decodeAnswer] at hdec
+    split at hdec
+    · obtain ⟨w, -, hdec⟩ := Option.bind_eq_some_iff.1 hdec
+      obtain ⟨y, -, rfl⟩ := Option.map_eq_some_iff.1 hdec
+      cases o with | unmatched => ?_
+      simp only [StepOut.Rel] at hrel
+      rw [hrel]; constructor <;> simp [StepOut.shownT, Result.shownIds]
     · cases hdec
   | event i value =>
     simp only [SymInput.decode] at hdec
     obtain ⟨y, -, rfl⟩ := Option.map_eq_some_iff.1 hdec
-    cases o <;> simp only [StepOut.Rel] at hrel
+    cases o
+    simp only [StepOut.Rel] at hrel
     exact finish_exact hrel hnf rfl rfl
   | clock time tm =>
     obtain ⟨t', tmr, rfl, -, -⟩ := decode_clock hdec
-    cases o <;> simp only [StepOut.Rel] at hrel
+    cases o
+    simp only [StepOut.Rel] at hrel
     rename_i co
     simp only [StepOut.shownT]
     have htk : Holds M co.taken ↔ Holds M co.forward ∧ Holds M co.timely ∧ Holds M co.found := by

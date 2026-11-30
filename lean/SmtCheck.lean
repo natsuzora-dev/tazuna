@@ -354,13 +354,15 @@ def noPending (v : ServiceV) : Ty := pendingTable ([] : List (PendingShape v.eve
 /-- The symbolic state at `v0..v3` with the pending table at `vk`, for scripts whose `v4` holds an input. -/
 def stateAt {v : ServiceV} (k : Nat) : SymState v := { SymState.vars 0 with pending := .var k }
 
-/-- A step's terms through `encodeStep`, the encoding `step_encode` proves, for the input built at the layout's
-pending table size. -/
-def stepOf (L : Layout) (P : List AnySite) (v : ServiceV) (S : SymState v)
-    (inp : (slots : Nat) → Except String (SymInput v (shapes v) slots)) : Except String (EncodedStep v) := do
+/-- A step's terms through `encodeStep`, the encoding `step_encode` proves, for the input of the kind `k` built at the
+layout's pending table size. -/
+def stepOf (k : StepKind) (L : Layout) (P : List AnySite) (v : ServiceV) (S : SymState v)
+    (inp : (slots : Nat) → Except String (SymInput v (shapes v) slots)) : Except String (EncodedStep v k) := do
   let enc {α : Type} (x : Except Refusal α) : Except String α := x.mapError fun r => s!"no encoding: {repr r}"
   let senv ← enc (StepEnv.of L (shapes v))
-  enc (encodeStep L prelude P v senv S (← inp senv.nT))
+  let i ← inp senv.nT
+  if h : i.stepKind = k then return h ▸ (← enc (encodeStep L prelude P v senv S i))
+  else throw "the input is of another kind"
 
 /-- The answer at the `k`-th pending shape and the `j`-th pending slot. -/
 def answerAt {v : ServiceV} {shs : List (PendingShape v.event)} (k j : Nat) (to value : Term) (slots : Nat) :
@@ -397,8 +399,8 @@ terms (caller listed, the rule's holds and name, the output), v10 the pending ta
 def queryScript (goal : List Term) : Except String (Script × QueryOut) := do
   let L := queryLayout
   let S := stateAt 10
-  let t ← stepOf L [] querySvc S (fun _ => pure (.query ⟨0, by decide⟩ (.var 4) (.var 5)))
-  let .query o := t.out | throw "not a query's terms"
+  let t ← stepOf .query L [] querySvc S (fun _ => pure (.query ⟨0, by decide⟩ (.var 4) (.var 5)))
+  let .query o := t.out
   let some wf := S.wf L (v := querySvc) [] | throw "no well-formedness"
   let some rsrt := L.srt? recordsT | throw "no records sort"
   let some osrt := L.srt? (Ty.option .int) | throw "no output sort"
@@ -503,9 +505,9 @@ def eventI : Fin eventSvc.subscribes.length := ⟨0, by decide⟩
 
 /-- An event step's terms through `encodeStep`. -/
 def eventTerms (L : Layout) (P : List AnySite) (v : ServiceV) (i : Fin v.subscribes.length) (S : SymState v)
-    (value : Term) : Except String (EventOut v × EncodedStep v) := do
-  let t ← stepOf L P v S (fun _ => pure (.event i value))
-  let .event o := t.out | throw "not an event's terms"
+    (value : Term) : Except String (EventOut v × EncodedStep v .event) := do
+  let t ← stepOf .event L P v S (fun _ => pure (.event i value))
+  let .event o := t.out
   pure (o, t)
 
 /-- v0..v3 the state, v4 the value, v5 the records after, v6 the event, v7 and v8 the invariant's holds and name, v9
@@ -696,8 +698,8 @@ def clockScript (goal : List Term) : Except String Script := do
   let enc {α : Type} (x : Except Refusal α) : Except String α := x.mapError fun r => s!"no encoding: {repr r}"
   let shs : List (PendingShape eventSvc.event) := []
   let S := stateAt 9
-  let t ← stepOf L [] eventSvc S (fun _ => pure (.clock (.var 4) none))
-  let .clock o := t.out | throw "not a clock line's terms"
+  let t ← stepOf .clock L [] eventSvc S (fun _ => pure (.clock (.var 4) none))
+  let .clock o := t.out
   let below ← enc (pendingBelowT L shs S.pending S.nextId)
   let some wf := S.wf L (v := eventSvc) shs | throw "no well-formedness"
   let some rsrt := L.srt? recordsT | throw "no records sort"
@@ -788,8 +790,8 @@ after, v15 and v16 the invariant, v17 the pending table. -/
 def commandScript (goal : List Term) : Except String Script := do
   let L := commandLayout
   let S := stateAt 17
-  let t ← stepOf L [] commandSvc S (fun _ => pure (.command ⟨0, by decide⟩ (.var 4) (.var 5)))
-  let .command o := t.out | throw "not a command's terms"
+  let t ← stepOf .command L [] commandSvc S (fun _ => pure (.command ⟨0, by decide⟩ (.var 4) (.var 5)))
+  let .command o := t.out
   let some wf := S.wf L (v := commandSvc) [] | throw "no well-formedness"
   let some rsrt := L.srt? recordsT | throw "no records sort"
   let some lsrt := L.srt? (.list evT) | throw "no events sort"
@@ -1096,8 +1098,8 @@ the `ensures` rule, v10 the events, v11 the records after, v12 and v13 the invar
 def answerScript (shift : Int) (goal : List Term) : Except String Script := do
   let L := pendingLayout
   let S := SymState.vars 0
-  let t ← stepOf L pendingSites pendingSvc S (answerAt 1 0 (.var 5) (.add (.var 6) (.int shift)))
-  let .answer o := t.out | throw "not an answer's terms"
+  let t ← stepOf .answer L pendingSites pendingSvc S (answerAt 1 0 (.var 5) (.add (.var 6) (.int shift)))
+  let .answer o := t.out
   let some wf := S.wf L (v := pendingSvc) pendingShapes | throw "no well-formedness"
   let some rsrt := L.srt? recordsT | throw "no records sort"
   let some psrt := L.srt? (pendingTable pendingShapes) | throw "no pending sort"
@@ -1115,8 +1117,8 @@ def answerScript (shift : Int) (goal : List Term) : Except String Script := do
 /-- The script whose goal is that no slot holds a request of the answer's type that the wire id names. -/
 def unmatchedScript : Except String Script := do
   let L := pendingLayout
-  let t ← stepOf L pendingSites pendingSvc (SymState.vars 0) (fun _ => pure (.unmatched .int (.var 5) (.var 6)))
-  let .unmatched u := t.out | throw "not an unmatched answer's terms"
+  let t ← stepOf .unmatched L pendingSites pendingSvc (SymState.vars 0) (fun _ => pure (.unmatched .int (.var 5) (.var 6)))
+  let .unmatched u := t.out
   let some wf := (SymState.vars 0).wf L (v := pendingSvc) pendingShapes | throw "no well-formedness"
   let some rsrt := L.srt? recordsT | throw "no records sort"
   let some psrt := L.srt? (pendingTable pendingShapes) | throw "no pending sort"
@@ -2160,8 +2162,8 @@ def clockFireScript (slots : Nat) (goal : List Term) : Except String (Script × 
   let L := dueLayout slots
   let enc {α : Type} (x : Except Refusal α) : Except String α := x.mapError fun r => s!"no encoding: {repr r}"
   let S := SymState.vars 0
-  let t ← stepOf L dueSites v S (fun _ => pure (.clock (.var 6) (some (⟨0, by decide⟩, .var 10))))
-  let .clock o := t.out | throw "not a clock line's terms"
+  let t ← stepOf .clock L dueSites v S (fun _ => pure (.clock (.var 6) (some (⟨0, by decide⟩, .var 10))))
+  let .clock o := t.out
   let below ← enc (pendingBelowT L clockShapes S.pending S.nextId)
   let some wf := S.wf L (v := v) clockShapes | throw "no well-formedness"
   let some rsrt := L.srt? recordsT | throw "no records sort"
@@ -2395,8 +2397,8 @@ def twiceScriptOf (slots : Nat) (goal : List Term) : Except String (Script × Li
   let L := twiceLayoutOf slots
   let enc {α : Type} (x : Except Refusal α) : Except String α := x.mapError fun r => s!"no encoding: {repr r}"
   let S := SymState.vars 0
-  let t ← stepOf L writeSites twiceSvc S (fun _ => pure (.command ⟨0, by decide⟩ (.var 6) (.var 7)))
-  let .command o := t.out | throw "not a command's terms"
+  let t ← stepOf .command L writeSites twiceSvc S (fun _ => pure (.command ⟨0, by decide⟩ (.var 6) (.var 7)))
+  let .command o := t.out
   let below ← enc (pendingBelowT L twiceShapes S.pending S.nextId)
   let some wf := S.wf L (v := twiceSvc) twiceShapes | throw "no well-formedness"
   let some rsrt := L.srt? recordsT | throw "no records sort"
@@ -2475,8 +2477,8 @@ def answerMScriptOf (slots : Nat) (goal : List Term) : Except String (Script × 
   let L := answerMLayoutOf slots
   let enc {α : Type} (x : Except Refusal α) : Except String α := x.mapError fun r => s!"no encoding: {repr r}"
   let S := SymState.vars 0
-  let t ← stepOf L writeSites writeSvc S (answerAt 0 0 (.int 2) (.var 6))
-  let .answer o := t.out | throw "not an answer's terms"
+  let t ← stepOf .answer L writeSites writeSvc S (answerAt 0 0 (.int 2) (.var 6))
+  let .answer o := t.out
   let below ← enc (pendingBelowT L writeShapes S.pending S.nextId)
   let some wf := S.wf L (v := writeSvc) writeShapes | throw "no well-formedness"
   let some wfa := wfT L (answerTy Ty.nil Ty.nil) (.var 6) | throw "no answer well-formedness"
@@ -3347,8 +3349,8 @@ def tickClockTermsOf (cascade : Int) (slots : Nat) (goal : List Term) :
   let L := tickLayout cascade slots
   let enc {α : Type} (x : Except Refusal α) : Except String α := x.mapError fun r => s!"no encoding: {repr r}"
   let S := SymState.vars 0
-  let t ← stepOf L (tickSites cascade) v S (fun _ => pure (.clock (.var 6) (some (⟨0, Nat.zero_lt_succ _⟩, .var 13))))
-  let .clock o := t.out | throw "not a clock line's terms"
+  let t ← stepOf .clock L (tickSites cascade) v S (fun _ => pure (.clock (.var 6) (some (⟨0, Nat.zero_lt_succ _⟩, .var 13))))
+  let .clock o := t.out
   let below ← enc (pendingBelowT L shs S.pending S.nextId)
   let some wf := S.wf L (v := v) shs | throw "no well-formedness"
   let some rsrt := L.srt? recordsT | throw "no records sort"
@@ -3857,8 +3859,9 @@ def unroll (L : Layout) (T : List TypeDecl) (P : List AnySite) (v : ServiceV) (s
 /-- Whether the last step takes an answer whose rules hold. -/
 def answeredLast {v : ServiceV} {n : Nat} (steps : List (UnrollStep v n)) : Term :=
   match steps.getLast? with
-  | some st => anyT (st.kinds.filterMap fun k => match k.2.out with
-      | .answer o => some (andT (st.picks k) (allT (o.rules.map (·.2))))
+  | some st => anyT (st.kinds.filterMap fun
+      | ⟨.answer k j to value, t⟩ => match t.out with
+        | .answer o => some (andT (st.picks ⟨.answer k j to value, t⟩) (allT (o.rules.map (·.2))))
       | _ => none)
   | none => .bool false
 

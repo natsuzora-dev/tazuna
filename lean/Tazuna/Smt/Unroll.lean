@@ -106,21 +106,21 @@ def FinishOut.ok {v : ServiceV} (fo : FinishOut v) : Term :=
 /-- What a step of the kind does to the state `S`, read off its terms: whether it does not fault, and the state after
 it. Where the step reaches its end the state is the end's; elsewhere it is Invalid or rejected (a command's still
 takes a counter) or a query, and the state stays. -/
-def StepOut.after {v : ServiceV} {n : Nat} (S : SymState v) : StepOut v → SymInput v (shapes v) n → Term × SymState v
-  | .command o, _ =>
+def StepOut.after {v : ServiceV} {n : Nat} (S : SymState v) :
+    (inp : SymInput v (shapes v) n) → StepOut v inp.stepKind → Term × SymState v
+  | .command .., .command o =>
     let admitted := andT o.callerOk (andT (allT (o.rules.map (·.2))) o.decided.ok)
     let reached := andT admitted (allT (o.decided.ensures.map (·.2)))
     (andT (.or (.not admitted) (allT (o.decided.ensures.map (·.2)))) (.or (.not reached) o.finish.ok),
       SymState.ite reached (o.finish.state S.now) { S with fresh := .add S.fresh (.int 1) })
-  | .query _, _ => (tt, S)
-  | .answer o, _ =>
+  | .query .., .query _ => (tt, S)
+  | .answer .., .answer o =>
     let reached := allT (o.rules.map (·.2))
     (.or (.not reached) o.finish.ok, SymState.ite reached (o.finish.state S.now) S)
-  | .unmatched _, _ => (.bool false, S)
-  | .event o, _ => (o.finish.ok, o.finish.state S.now)
-  | .clock o, .clock time _ =>
+  | .unmatched .., .unmatched _ => (.bool false, S)
+  | .event .., .event o => (o.finish.ok, o.finish.state S.now)
+  | .clock time _, .clock o =>
     (.or (.not o.taken) o.finish.ok, SymState.ite o.taken (o.finish.state time) S)
-  | .clock _, _ => (.bool false, S)
 
 section
 variable (L : Layout) {v : ServiceV} {n : Nat}
@@ -155,22 +155,25 @@ def firstPicks : List Term → Term → List Term
   | [], _ => []
   | p :: ps, before => andT before p :: firstPicks ps (Term.share (andT before (.not p)))
 
+/-- A symbolic input with the terms of its step. -/
+abbrev KindStep (v : ServiceV) (n : Nat) := (inp : SymInput v (shapes v) n) × EncodedStep v inp.stepKind
+
 /-- One step of an unrolled run: its selector, the states before and after, each kind it may take, with the kind's
 terms, and the id positions its out lines show, each under the condition that the step takes the kind that shows it. -/
 structure UnrollStep (v : ServiceV) (n : Nat) where
   sel : Term
   before : SymState v
   after : SymState v
-  kinds : List (SymInput v (shapes v) n × EncodedStep v)
+  kinds : List (KindStep v n)
   shows : List (Term × Term)
 
 /-- Whether the selector `sel` takes the kind: it names the kind's input kind and the model is in the case the kind's
 terms ask about (for an answer, that its slot holds the request). -/
-def selectsT {v : ServiceV} {n : Nat} (sel : Term) (k : SymInput v (shapes v) n × EncodedStep v) : Term :=
+def selectsT {v : ServiceV} {n : Nat} (sel : Term) (k : KindStep v n) : Term :=
   andT (.eq sel (.int k.1.pick)) k.2.out.case
 
 /-- Whether the step takes the kind (`selectsT` of its selector). -/
-def UnrollStep.picks {v : ServiceV} {n : Nat} (st : UnrollStep v n) (k : SymInput v (shapes v) n × EncodedStep v) :
+def UnrollStep.picks {v : ServiceV} {n : Nat} (st : UnrollStep v n) (k : KindStep v n) :
     Term :=
   selectsT st.sel k
 
@@ -264,7 +267,7 @@ end
 
 /-- What an unrolled step asserts of the step its taken kind makes from the state `S`, beside its encoding: that it does
 not fault, for a step of a run (`StepGoal.taken`), or that it breaks a target, for search's break step (`breakT`). -/
-abbrev StepGoal (v : ServiceV) (n : Nat) := SymState v → SymInput v (shapes v) n → StepOut v → Term
+abbrev StepGoal (v : ServiceV) (n : Nat) := SymState v → (inp : SymInput v (shapes v) n) → StepOut v inp.stepKind → Term
 
 /-- A run's step does not fault (`StepOut.after`). -/
 def StepGoal.taken {v : ServiceV} {n : Nat} : StepGoal v n := fun S inp out => (out.after S inp).1
@@ -278,12 +281,12 @@ its step from `S` holds with a well-formed input of valid names whose made ids a
 meets `goal`, and the state its step leaves; or the refusal of its encoding. -/
 def unrollKind (goal : StepGoal v senv.nT) (S : SymState v) (shown : List (Term × Term)) (sel : Term)
     (inp : SymInput v (shapes v) senv.nT) :
-    Except (SymInput v (shapes v) senv.nT × Refusal) ((SymInput v (shapes v) senv.nT × EncodedStep v) × Term × Term ×
+    Except (SymInput v (shapes v) senv.nT × Refusal) ((KindStep v senv.nT) × Term × Term ×
       SymState v) :=
   match encodeStep L T P v senv S inp, inp.validT L S.fresh, need (lacksDatas inp.dataTys) (inp.wf L) with
   | .ok t, .ok valid, .ok wf =>
-    let picks := selectsT sel (inp, t)
-    .ok ((inp, t), picks,
+    let picks := selectsT sel ⟨inp, t⟩
+    .ok (⟨inp, t⟩, picks,
       .or (.not picks)
         (andT wf (andT t.codes (andT t.sites (andT t.cond (andT (goal S inp t.out) (andT valid (inp.knownT L shown))))))),
       (t.out.after S inp).2)
@@ -353,13 +356,13 @@ end
 /-- The kind a step of an unrolled run takes in the model: the first it picks. The state after the step is that
 kind's, and a goal reads that kind's terms. -/
 def UnrollStep.taken {v : ServiceV} {n : Nat} (M : Model) (st : UnrollStep v n) :
-    Option (SymInput v (shapes v) n × EncodedStep v) :=
+    Option (KindStep v n) :=
   st.kinds.find? fun k => (st.picks k).denote M |>.toBool
 
 /-- The input each step of an unrolled run took in the model: the kind it takes, decoded. -/
 def UnrollStep.decode {v : ServiceV} {n : Nat} (M : Model) (L : Layout) (hc : v.caller.isData = true)
     (st : UnrollStep v n) : Option (Input v) := do
-  let (inp, _) ← st.taken M
+  let ⟨inp, _⟩ ← st.taken M
   inp.decode M L hc
 
 end Tazuna.Smt

@@ -281,7 +281,7 @@ pick is unsat. -/
 def ReachDead (senv : StepEnv L (shapes v)) (g : GenTarget) (k : Nat) : Prop :=
   g.byQuery v = false ∧ v.Equivariant ∧ Step.invariants (Step.State.init v) = [] ∧ initFits L v = true ∧
     ∀ inp ∈ stepInputs v (shapes v) senv.nT (stateWidth v), ∃ a, stepAsk L T P v senv inp = .ok a ∧
-      (inp.pick = k → ∀ q, showsAsk L T g P a inp = some q → Unsat L q)
+      (inp.pick = k → ∀ q, showsAsk L T g P inp a = some q → Unsat L q)
 
 /-- What search shows of a depth for a run to the target. -/
 abbrev CubesCover (senv : StepEnv L (shapes v)) (g : GenTarget) (d : Nat) : List Nat → Prop :=

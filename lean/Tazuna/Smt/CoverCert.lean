@@ -256,7 +256,7 @@ def breakCube (g : FaultTarget) : CubeFn v senv.nT := fun S0 Bj ps =>
 /-- An input kind's step question (`stepAsk`), with its equation. -/
 structure KindAsk where
   inp : SymInput v (shapes v) senv.nT
-  ask : StepAsk v
+  ask : StepAsk v inp.stepKind
   eq : stepAsk L T P v senv inp = .ok ask
 
 /-- Each input kind's step question; none where the initial state breaks an invariant or does not fit the slots, or a

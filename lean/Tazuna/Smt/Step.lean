@@ -18,26 +18,26 @@ namespace Tazuna.Smt
 
 open Tazuna.Ir
 
-/-- The terms of a step, per input kind. -/
-inductive StepOut (v : ServiceV) where
-  | command (o : CommandOut v)
-  | query (o : QueryOut)
-  | answer (o : AnswerOut v)
-  | unmatched (u : Term)
-  | event (o : EventOut v)
-  | clock (o : ClockOut v)
+/-- The terms of a step of an input of the kind. -/
+inductive StepOut (v : ServiceV) : StepKind → Type where
+  | command (o : CommandOut v) : StepOut v .command
+  | query (o : QueryOut) : StepOut v .query
+  | answer (o : AnswerOut v) : StepOut v .answer
+  | unmatched (u : Term) : StepOut v .unmatched
+  | event (o : EventOut v) : StepOut v .event
+  | clock (o : ClockOut v) : StepOut v .clock
 
 /-- The case a script asks about, which its theorems assume: for an answer, that the slot holds the request it names
 (`hit`) or that no slot holds one of its type; other kinds have one case. -/
-def StepOut.case {v : ServiceV} : StepOut v → Term
+def StepOut.case {v : ServiceV} {k : StepKind} : StepOut v k → Term
   | .answer o => o.hit
   | .unmatched u => u
   | _ => tt
 
 /-- A step's terms and conditions: the step's own (exact, `stepFits`), the codes of the functions it applies (exact,
 `codesFit`), and the codes the cascade's internal steps build at captured values. -/
-structure EncodedStep (v : ServiceV) where
-  out : StepOut v
+structure EncodedStep (v : ServiceV) (k : StepKind) where
+  out : StepOut v k
   cond : Term
   codes : Term
   sites : Term
@@ -47,7 +47,7 @@ variable (L : Layout) (T : List TypeDecl)
 
 /-- A step's terms from the symbolic state and input, by the input's kind. -/
 def encodeStep (P : List AnySite) (v : ServiceV) (senv : StepEnv L (shapes v))
-    (S : SymState v) : SymInput v (shapes v) senv.nT → Except Refusal (EncodedStep v)
+    (S : SymState v) : (inp : SymInput v (shapes v) senv.nT) → Except Refusal (EncodedStep v inp.stepKind)
   | .command i caller input => do
     let x := v.commands.get i
     let (cc, cx) ← CommandCode.of L x
@@ -127,8 +127,8 @@ section
 variable (M : Model) (L : Layout) (T : List TypeDecl) {v : ServiceV}
 
 /-- What a step's terms say of its result `r` from the state `s` and the input. -/
-def StepOut.Rel (shs : List (PendingShape v.event)) (s : State v) :
-    StepOut v → Input v → Result v → Prop
+def StepOut.Rel (shs : List (PendingShape v.event)) (s : State v) {k : StepKind} :
+    StepOut v k → Input v → Result v → Prop
   | .command o, .command i _ _, r =>
     let s' := { s with fresh := s.fresh + 1 }
     if (o.callerOk.denote M).toBool then
@@ -179,7 +179,7 @@ theorem step_encode {P : List AnySite} {E : List AnyEffectSite} {v : ServiceV} (
     (senv : StepEnv L (shapes v))
     {S : SymState v} {s : State v} (hR : StateRel M L T (shapes v) S s) (hinv : Step.Inv P s)
     {inp : SymInput v (shapes v) senv.nT} {hc} {x : Input v} (hx : inp.decode M L hc = some x)
-    {t : EncodedStep v} (henc : encodeStep L T P v senv S inp = .ok t) :
+    {t : EncodedStep v inp.stepKind} (henc : encodeStep L T P v senv S inp = .ok t) :
     (Holds M t.codes ↔ codesFit L.count inp) ∧
     (Holds M t.codes → Holds M t.sites → Holds M t.out.case →
       (Holds M t.cond ↔ stepFits L.count T (shapes v) s x) ∧

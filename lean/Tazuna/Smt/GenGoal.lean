@@ -33,18 +33,18 @@ variable {v : ServiceV} {n : Nat}
 /-- The term of the kind the step takes (`UnrollStep.taken`), from each kind's term in the step's order: the first
 kind it picks; `dflt` where it picks none. -/
 def UnrollStep.pickedT (st : UnrollStep v n) (dflt : Term) :
-    List ((SymInput v (shapes v) n × EncodedStep v) × Term) → Term
+    List ((KindStep v n) × Term) → Term
   | [] => dflt
   | (k, t) :: ts => .ite (st.picks k) t (st.pickedT dflt ts)
 
 /-- `h` of the kind the step takes; false where it picks none. -/
-def UnrollStep.takenT (st : UnrollStep v n) (h : SymInput v (shapes v) n × EncodedStep v → Term) : Term :=
+def UnrollStep.takenT (st : UnrollStep v n) (h : KindStep v n → Term) : Term :=
   st.pickedT ff (st.kinds.map fun k => (k, h k))
 
 section
 variable {M : Model} (st : UnrollStep v n)
 
-theorem holds_takenT (h : SymInput v (shapes v) n × EncodedStep v → Term) :
+theorem holds_takenT (h : KindStep v n → Term) :
     Holds M (st.takenT h) ↔ ∃ k, st.taken M = some k ∧ Holds M (h k) := by
   simp only [UnrollStep.takenT, UnrollStep.taken]
   induction st.kinds with
@@ -78,7 +78,7 @@ variable (L : Layout) (T : List TypeDecl) {v : ServiceV} (g : GenTarget)
 
 /-- Where a step of the kind answers in a class the target aims at, by the kind's terms: a command's or query's answer;
 other kinds give no answer line. -/
-def answerHitT {shs : List (PendingShape v.event)} {n : Nat} : SymInput v shs n → StepOut v → Term
+def answerHitT {shs : List (PendingShape v.event)} {n : Nat} : (inp : SymInput v shs n) → StepOut v inp.stepKind → Term
   | .command i _ _, .command o =>
     let x := v.commands.get i
     let admitted := andT o.callerOk (allT (o.rules.map (·.2)))
@@ -100,7 +100,7 @@ def answerHitT {shs : List (PendingShape v.event)} {n : Nat} : SymInput v shs n 
   | _, _ => ff
 
 /-- Where a step of the kind reaches its end, `hit` of the end's terms; nowhere for a kind with no end. -/
-def endHitT (out : StepOut v) (hit : FinishOut v → Term) : Term :=
+def endHitT {k : StepKind} (out : StepOut v k) (hit : FinishOut v → Term) : Term :=
   match out.finish? with
   | some fo => andT out.reached (hit fo)
   | none => ff
@@ -108,7 +108,7 @@ def endHitT (out : StepOut v) (hit : FinishOut v → Term) : Term :=
 /-- Where a step of the kind shows a class of out line the target aims at, by the kind's terms: for an event, some
 event the step applies is built with the target's constructor; for a request, some request the step writes is to the
 target's command or query; otherwise the step's answer. -/
-def kindHitT {n : Nat} (inp : SymInput v (shapes v) n) (out : StepOut v) : Term :=
+def kindHitT {n : Nat} (inp : SymInput v (shapes v) n) (out : StepOut v inp.stepKind) : Term :=
   match g with
   | .event V => endHitT out fun fo => eventsHitT L T v fo.events V
   | .request e n => endHitT out fun fo => requestHitT L v fo.news e n
@@ -233,7 +233,7 @@ theorem finished_outcome {shs : List (PendingShape v.event)} {fo : FinishOut v} 
 /-- Where a kind's terms say what the step's result is and the step does not fault, the kind's hit term holds when the
 answer is in a class the target aims at. -/
 theorem answerHitT_holds {g : GenTarget} {n : Nat} {hc : v.caller.isData = true}
-    {inp : SymInput v (shapes v) n} {out : StepOut v} {s : State v} {x : Input v}
+    {inp : SymInput v (shapes v) n} {out : StepOut v inp.stepKind} {s : State v} {x : Input v}
     (hx : inp.decode M L hc = some x) (hrel : out.Rel M L T (shapes v) s x (step T v s x))
     (hno : ∀ f, (step T v s x).outcome ≠ .fault f) (hhit : AnswerHits T v g x (step T v s x)) :
     Holds M (answerHitT L T g inp out) := by
@@ -288,7 +288,6 @@ theorem answerHitT_holds {g : GenTarget} {n : Nat} {hc : v.caller.isData = true}
         rw [covers_invalidCaller hcov]
         simp only [beq_self_eq_true, ite_true]
         exact (holds_not _).2 hcall'
-    | _ => simp only [StepOut.Rel] at hrel
   | query i sc si =>
     obtain ⟨caller, input, rfl, -, -⟩ := decode_query hx
     cases out with
@@ -334,7 +333,6 @@ theorem answerHitT_holds {g : GenTarget} {n : Nat} {hc : v.caller.isData = true}
           · cases hnone
         · cases hnone
       | _ => rw [hro] at hq; exact hq.elim
-    | _ => simp only [StepOut.Rel] at hrel
   | answer k j to w =>
     obtain ⟨-, to, value, rfl, -, -⟩ := decode_answer hx
     simp [answerClasses] at hcm
@@ -431,7 +429,7 @@ theorem step_quiet (s : State v) (x : Input v) (h : (step T v s x).outcome ≠ .
 
 /-- Where a kind's terms say what the step's result is, a step that reaches its end ends as the end's terms say, from
 a step in progress with no event and no out line yet. -/
-theorem rel_finished {n : Nat} {hc : v.caller.isData = true} {inp : SymInput v (shapes v) n} {out : StepOut v}
+theorem rel_finished {n : Nat} {hc : v.caller.isData = true} {inp : SymInput v (shapes v) n} {out : StepOut v inp.stepKind}
     {s : State v} {x : Input v} (hx : inp.decode M L hc = some x) (hrel : out.Rel M L T (shapes v) s x (step T v s x))
     {fo : FinishOut v} (hfo : out.finish? = some fo) (hre : Holds M out.reached) : ∃ s0 a, a.events = [] ∧ a.out = [] ∧
       Finished M L T (shapes v) fo s0 a .accepted (step T v s x) := by
@@ -449,11 +447,11 @@ theorem rel_finished {n : Nat} {hc : v.caller.isData = true} {inp : SymInput v (
         (holds_allT_rules _).1 hr, show (o.decided.ok.denote M).toBool = true from hok,
         (holds_allT_rules _).1 he] at hrel
       exact ⟨_, _, rfl, rfl, hrel⟩
-    | _ => simp only [StepOut.Rel] at hrel
   | query i sc si =>
     obtain ⟨caller, input, rfl, -, -⟩ := decode_query hx
-    cases out <;> simp only [StepOut.Rel, StepOut.finish?] at hrel hfo
-    all_goals cases hfo
+    cases out
+    simp only [StepOut.finish?] at hfo
+    cases hfo
   | answer k j to w =>
     obtain ⟨-, to, value, rfl, -, -⟩ := decode_answer hx
     cases out with
@@ -463,19 +461,10 @@ theorem rel_finished {n : Nat} {hc : v.caller.isData = true} {inp : SymInput v (
       simp only [StepOut.reached] at hre
       simp only [StepOut.Rel, (holds_allT_rules _).1 hre] at hrel
       exact ⟨_, _, rfl, rfl, hrel⟩
-    | unmatched _ => simp only [StepOut.finish?] at hfo; cases hfo
-    | _ => simp only [StepOut.Rel] at hrel
   | unmatched t to w =>
     obtain ⟨-, to, value, rfl, -, -⟩ := decode_answer hx
     cases out with
-    | answer o =>
-      simp only [StepOut.finish?, Option.some.injEq] at hfo
-      subst hfo
-      simp only [StepOut.reached] at hre
-      simp only [StepOut.Rel, (holds_allT_rules _).1 hre] at hrel
-      exact ⟨_, _, rfl, rfl, hrel⟩
     | unmatched _ => simp only [StepOut.finish?] at hfo; cases hfo
-    | _ => simp only [StepOut.Rel] at hrel
   | event i w =>
     obtain ⟨value, rfl, -⟩ := decode_event hx
     cases out with
@@ -483,7 +472,6 @@ theorem rel_finished {n : Nat} {hc : v.caller.isData = true} {inp : SymInput v (
       simp only [StepOut.finish?, Option.some.injEq] at hfo
       subst hfo
       exact ⟨_, _, rfl, rfl, hrel⟩
-    | _ => simp only [StepOut.Rel] at hrel
   | clock w tm =>
     obtain ⟨time, t, rfl, -, -⟩ := decode_clock hx
     cases out with
@@ -496,12 +484,11 @@ theorem rel_finished {n : Nat} {hc : v.caller.isData = true} {inp : SymInput v (
         show (o.timely.denote M).toBool = true from hti, show (o.found.denote M).toBool = true from hfd,
         ite_true] at hrel
       exact ⟨_, _, rfl, rfl, hrel⟩
-    | _ => simp only [StepOut.Rel] at hrel
 
 /-- Where a kind's terms say what the step's result is and the step does not fault: a step that reaches its end
 ends as the end's terms say, from a step in progress with no event and no out line yet; and a step that applies an
 event or sends a request reaches its end. -/
-theorem rel_end {n : Nat} {hc : v.caller.isData = true} {inp : SymInput v (shapes v) n} {out : StepOut v}
+theorem rel_end {n : Nat} {hc : v.caller.isData = true} {inp : SymInput v (shapes v) n} {out : StepOut v inp.stepKind}
     {s : State v} {x : Input v} (hx : inp.decode M L hc = some x) (hrel : out.Rel M L T (shapes v) s x (step T v s x))
     (hno : ∀ f, (step T v s x).outcome ≠ .fault f) :
     (∀ fo, out.finish? = some fo → Holds M out.reached → ∃ s0 a, a.events = [] ∧ a.out = [] ∧
@@ -537,12 +524,10 @@ theorem rel_end {n : Nat} {hc : v.caller.isData = true} {inp : SymInput v (shape
                 exact ⟨hcall, (holds_allT_rules _).2 hr, hok, (holds_allT_rules _).2 he⟩
             · obtain ⟨-, j, hj, -⟩ := hrel; rw [hj] at hacc; cases hacc
         · subst hrel; cases hacc
-      | _ => simp only [StepOut.Rel] at hrel
     | query i sc si =>
       obtain ⟨caller, input, rfl, -, -⟩ := decode_query hx
       cases out with
       | query o => obtain ⟨-, hq⟩ := hrel; rw [hacc] at hq; exact hq.elim
-      | _ => simp only [StepOut.Rel] at hrel
     | answer k j to w =>
       obtain ⟨-, to, value, rfl, -, -⟩ := decode_answer hx
       cases out with
@@ -551,23 +536,14 @@ theorem rel_end {n : Nat} {hc : v.caller.isData = true} {inp : SymInput v (shape
         split at hrel
         · subst hrel; cases hacc
         · rename_i hr; exact ⟨_, rfl, (holds_allT_rules _).2 hr⟩
-      | unmatched _ => simp only [StepOut.Rel] at hrel; subst hrel; cases hacc
-      | _ => simp only [StepOut.Rel] at hrel
     | unmatched t to w =>
       obtain ⟨-, to, value, rfl, -, -⟩ := decode_answer hx
       cases out with
-      | answer o =>
-        simp only [StepOut.Rel] at hrel
-        split at hrel
-        · subst hrel; cases hacc
-        · rename_i hr; exact ⟨_, rfl, (holds_allT_rules _).2 hr⟩
       | unmatched _ => simp only [StepOut.Rel] at hrel; subst hrel; cases hacc
-      | _ => simp only [StepOut.Rel] at hrel
     | event i w =>
       obtain ⟨value, rfl, -⟩ := decode_event hx
       cases out with
       | event o => exact ⟨_, rfl, holds_tt⟩
-      | _ => simp only [StepOut.Rel] at hrel
     | clock w tm =>
       obtain ⟨time, t, rfl, -, -⟩ := decode_clock hx
       cases out with
@@ -585,7 +561,6 @@ theorem rel_end {n : Nat} {hc : v.caller.isData = true} {inp : SymInput v (shape
             · subst hrel; cases hacc
           · subst hrel; cases hacc
         · subst hrel; cases hacc
-      | _ => simp only [StepOut.Rel] at hrel
 
 theorem finished_events {shs : List (PendingShape v.event)} {fo : FinishOut v} {s0 : State v} {a : Step.Acc v}
     {outcome : Outcome} {r : Result v} (hf : Finished M L T shs fo s0 a outcome r) (hno : ∀ f, r.outcome ≠ .fault f) :
@@ -651,7 +626,7 @@ theorem requestHitT_holds {news : List PendingSlot} {effs : List (Sender × Effe
 /-- Where a kind's terms say what the step's result is and the step does not fault, the kind's hit term holds when
 the step shows a class the target aims at. -/
 theorem kindHitT_holds {g : GenTarget} {n : Nat}
-    {hc : v.caller.isData = true} {inp : SymInput v (shapes v) n} {out : StepOut v} {s : State v} {x : Input v}
+    {hc : v.caller.isData = true} {inp : SymInput v (shapes v) n} {out : StepOut v inp.stepKind} {s : State v} {x : Input v}
     (hx : inp.decode M L hc = some x) (hrel : out.Rel M L T (shapes v) s x (step T v s x))
     (hno : ∀ f, (step T v s x).outcome ≠ .fault f) (hhit : Hits T v g x (step T v s x)) :
     Holds M (kindHitT L T g inp out) := by

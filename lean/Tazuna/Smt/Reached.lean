@@ -171,7 +171,7 @@ theorem within_finished {shs : List (PendingShape v.event)} (he : Embeddable v s
       exact within_of_rel he he'.records he'.pending he'.machines
 
 /-- The state a step's terms say it leaves is within the slots, where the state it starts from is. -/
-theorem within_stepRel {shs : List (PendingShape v.event)} (he : Embeddable v shs) {out : StepOut v} {s : State v}
+theorem within_stepRel {shs : List (PendingShape v.event)} (he : Embeddable v shs) {k : StepKind} {out : StepOut v k} {s : State v}
     {x : Input v} {r : Result v} (h : out.Rel M L T shs s x r) (hs : Within L shs s) : Within L shs r.state := by
   have hf : ∀ k, Within L shs ({ s with fresh := k } : State v) := fun _ => within_congr hs rfl rfl rfl
   cases out <;> cases x <;> simp only [StepOut.Rel] at h

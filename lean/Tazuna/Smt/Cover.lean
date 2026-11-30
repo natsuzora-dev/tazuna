@@ -246,7 +246,8 @@ variable {L : Layout} {T : List TypeDecl} {P : List AnySite} {v : ServiceV} {sen
   {S : SymState v}
 
 /-- An answer's script asks about the case that its slot holds the request as an entry of its shape. -/
-theorem encodeStep_answer_case {k : Fin (shapes v).length} {j : Fin senv.nT} {toT valT : Term} {t : EncodedStep v}
+theorem encodeStep_answer_case {k : Fin (shapes v).length} {j : Fin senv.nT} {toT valT : Term}
+    {t : EncodedStep v (SymInput.answer (v := v) (shs := shapes v) (slots := senv.nT) k j toT valT).stepKind}
     (h : encodeStep L T P v senv S (.answer k j toT valT) = .ok t) :
     t.out.case = Term.and (pendingSlotAt senv.dT senv.dtT j S.pending).flag
       (.and (.eq (pendingSlotAt senv.dT senv.dtT j S.pending).id toT)
@@ -261,7 +262,7 @@ theorem encodeStep_answer_case {k : Fin (shapes v).length} {j : Fin senv.nT} {to
   rfl
 
 /-- A command's, query's, event's or clock line's script has one case. -/
-theorem encodeStep_case_tt {inp : SymInput v (shapes v) senv.nT} {t : EncodedStep v}
+theorem encodeStep_case_tt {inp : SymInput v (shapes v) senv.nT} {t : EncodedStep v inp.stepKind}
     (h : encodeStep L T P v senv S inp = .ok t) (ha : ∀ k j to w, inp ≠ .answer k j to w)
     (hu : ∀ ty to w, inp ≠ .unmatched ty to w) : t.out.case = tt := by
   cases inp with

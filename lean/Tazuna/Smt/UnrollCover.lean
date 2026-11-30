@@ -191,9 +191,9 @@ theorem isOf_of_picks {ans : Bool} {p : Nat × (Nat → SymInput v (shapes v) se
     (hR : StateRel M L T (shapes v) S s) {x : Input v} (hno : (step T v s x).outcome ≠ .refused .unmatched)
     (hv : (unrollVals L hc x).isSome = true)
     (hvars : ∀ q (h : q < (kindVals L hc x (p.2 c)).length), M.vars (c + q) = (kindVals L hc x (p.2 c))[q])
-    {b : Nat} (hb : M.vars b = .int (x.pick : Int)) {t : EncodedStep v}
+    {b : Nat} (hb : M.vars b = .int (x.pick : Int)) {t : EncodedStep v (p.2 c).stepKind}
     (ht : encodeStep L T P v senv S (p.2 c) = .ok t)
-    (hpk : Holds M (selectsT (.var b) (p.2 c, t))) : (p.2 c).isOf x = true := by
+    (hpk : Holds M (selectsT (.var b) ⟨p.2 c, t⟩)) : (p.2 c).isOf x = true := by
   obtain ⟨hsel, hcase⟩ := (holds_andT _ _).1 hpk
   have he := pick_of_eq hsel hb
   simp only [unrollKinds, List.mem_append, List.mem_map, List.mem_cons] at hp
@@ -713,7 +713,7 @@ theorem unrollOne_covers (hL : SortedLayout L) (goal : StepGoal v senv.nT) (S : 
     | ok y => exact ⟨y, rfl, hoks ▸ List.mem_filterMap.2 ⟨_, List.mem_map_of_mem hi, by simp [hu]⟩⟩
   -- A kind the model picks is the input's, and decodes to it.
   have hpicked : ∀ inp ∈ inps, ∀ t, encodeStep L T P v senv S inp = .ok t →
-      Holds M (selectsT (.var b) (inp, t)) → inp.decode M L hc = some x := by
+      Holds M (selectsT (.var b) ⟨inp, t⟩) → inp.decode M L hc = some x := by
     intro inp hi t ht hpk
     obtain ⟨p, hpk', c, rfl, hv, -⟩ := hplaced inp hi
     exact decode_of_isOf hc hpk' c hvs' hv (isOf_of_picks hc senv hpk' c hR (hnu _) hvs hv hb ht hpk)
@@ -722,7 +722,7 @@ theorem unrollOne_covers (hL : SortedLayout L) (goal : StepGoal v senv.nT) (S : 
     obtain ⟨inp, hi, hu⟩ := hok y hy
     obtain ⟨t, valid, wf, ht, hvt, hwf, rfl⟩ := unrollKind_ok senv hu
     simp only [holds_or, holds_not]
-    by_cases hpk : Holds M (selectsT (.var b) (inp, t))
+    by_cases hpk : Holds M (selectsT (.var b) ⟨inp, t⟩)
     · right
       obtain ⟨p, hpk', c, rfl, hv, hs'⟩ := hplaced inp hi
       have hio := isOf_of_picks hc senv hpk' c hR (hnu _) hvs hv hb ht hpk
@@ -746,10 +746,10 @@ theorem unrollOne_covers (hL : SortedLayout L) (goal : StepGoal v senv.nT) (S : 
       show Val.beq (.int _) (.int _) = true
       simp [Val.beq]
   have hfound : ∃ inp ∈ inps, inp.pick = x.pick ∧ ∀ t, encodeStep L T P v senv S inp = .ok t →
-      Holds M (selectsT (.var b) (inp, t)) := by
+      Holds M (selectsT (.var b) ⟨inp, t⟩) := by
     have hone : ∀ inp : SymInput v (shapes v) senv.nT, inp.pick = x.pick → (∀ k j to w, inp ≠ .answer k j to w) →
         (∀ ty to w, inp ≠ .unmatched ty to w) → ∀ t, encodeStep L T P v senv S inp = .ok t →
-        Holds M (selectsT (.var b) (inp, t)) := fun inp he ha hu t ht => by
+        Holds M (selectsT (.var b) ⟨inp, t⟩) := fun inp he ha hu t ht => by
       rw [selectsT, holds_andT, encodeStep_case_tt ht ha hu]
       exact ⟨hpickEq inp he, holds_tt⟩
     cases x with

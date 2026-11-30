@@ -161,6 +161,24 @@ inductive SymInput (v : ServiceV) (shs : List (PendingShape v.event)) (slots : N
   machine a line names is fixed, so each has its own script. -/
   | clock (time : Term) (timer : Option (Fin v.machines.length × Term))
 
+/-- The kind of a symbolic input, which fixes the terms its step has (`StepOut`). -/
+inductive StepKind where
+  | command
+  | query
+  | answer
+  | unmatched
+  | event
+  | clock
+deriving DecidableEq
+
+def SymInput.stepKind {v : ServiceV} {shs : List (PendingShape v.event)} {slots : Nat} : SymInput v shs slots → StepKind
+  | .command .. => .command
+  | .query .. => .query
+  | .answer .. => .answer
+  | .unmatched .. => .unmatched
+  | .event .. => .event
+  | .clock .. => .clock
+
 /-- The answer of the type `t` to the wire id a model's values of the terms denote. -/
 def decodeAnswer (t : Ty) (to value : Term) : Option (Input v) :=
   if h : t.isData = true then

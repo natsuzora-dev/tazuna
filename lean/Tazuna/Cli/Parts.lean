@@ -57,7 +57,7 @@ private def kindTerms {v : ServiceV} (tst : Term) : OwnKindOut v → List Term
 
 /-- A step's parts in pipeline order: the input's own stage, each cascade place's own kinds and merged terms, the
 step's end. -/
-private def stages {v : ServiceV} (o : StepOut v) : List (String × List Term) :=
+private def stages {v : ServiceV} {k : StepKind} (o : StepOut v k) : List (String × List Term) :=
   let pre : List (String × List Term) := match o with
     | .event e => [("input", e.event :: eventsTerms e.after)]
     | .answer a => [("input", [a.hit, a.events] ++ a.rules.map (·.2) ++ eventsTerms a.after)]

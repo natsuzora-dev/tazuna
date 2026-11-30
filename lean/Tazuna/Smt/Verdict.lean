@@ -526,7 +526,7 @@ theorem finished_faults {shs : List (PendingShape v.event)} {fo : FinishOut v} {
       rw [h.result] at ho
       exact absurd ho hacc
 
-theorem breaks_of_finished {o : StepOut v} {cmd : Option String} {fo : FinishOut v} (hfo : o.finish? = some fo)
+theorem breaks_of_finished {k : StepKind} {o : StepOut v k} {cmd : Option String} {fo : FinishOut v} (hfo : o.finish? = some fo)
     (hreach : Holds M o.reached) {shs : List (PendingShape v.event)} {s0 : State v} {a : Step.Acc v} {res : Result v}
     {f : Fault} (hf : Finished M L T shs fo s0 a .accepted res) (ho : res.outcome = .fault f) :
     BreaksAll f (o.targets cmd) fun g => Holds M (o.breaks cmd g) := by
@@ -544,7 +544,7 @@ theorem breaks_of_finished {o : StepOut v} {cmd : Option String} {fo : FinishOut
 
 /-- Where a step's terms say what its result is and the result faults with `f`, every rule `f` names is met by one of
 the step's targets that its terms break. `cmd` is the command the input names. -/
-theorem rel_faults {shs : List (PendingShape v.event)} {s : State v} {o : StepOut v} {x : Input v} {res : Result v}
+theorem rel_faults {shs : List (PendingShape v.event)} {s : State v} {k : StepKind} {o : StepOut v k} {x : Input v} {res : Result v}
     {f : Fault} {cmd : Option String} (hcmd : ∀ i c y, x = .command i c y → cmd = some (v.commands.get i).name)
     (hrel : o.Rel M L T shs s x res) (ho : res.outcome = .fault f) :
     BreaksAll f (o.targets cmd) fun g => Holds M (o.breaks cmd g) := by
@@ -696,7 +696,7 @@ theorem codesFit_of_decode {shs : List (PendingShape v.event)} {n : Nat} {hc : v
   | clock => obtain ⟨_, _, rfl, -, -⟩ := decode_clock hx; exact h
 
 theorem sites_of_decode {P : List AnySite} (senv : StepEnv L (shapes v)) {S : SymState v}
-    {inp : SymInput v (shapes v) senv.nT} {t : EncodedStep v} (henc : encodeStep L T P v senv S inp = .ok t)
+    {inp : SymInput v (shapes v) senv.nT} {t : EncodedStep v inp.stepKind} (henc : encodeStep L T P v senv S inp = .ok t)
     {hc : v.caller.isData = true} {x : Input v} (hx : inp.decode M L hc = some x) (h : inputSitesFit L P x) :
     Holds M t.sites := by
   have hs := step_sites (M := M) senv S henc
@@ -709,7 +709,7 @@ theorem sites_of_decode {P : List AnySite} (senv : StepEnv L (shapes v)) {S : Sy
   | clock => obtain ⟨_, _, rfl, -, -⟩ := decode_clock hx; exact hs.2 h
 
 theorem stepAsk_asserts {P : List AnySite} {senv : StepEnv L (shapes v)} {inp : SymInput v (shapes v) senv.nT}
-    {a : StepAsk v} (ha : stepAsk L T P v senv inp = .ok a) (X : List Term) : (a.script X).asserts = X := by
+    {a : StepAsk v inp.stepKind} (ha : stepAsk L T P v senv inp = .ok a) (X : List Term) : (a.script X).asserts = X := by
   simp only [stepAsk] at ha
   repeat (obtain ⟨_, -, ha⟩ := bind_ok.1 ha)
   cases pure_ok.1 ha
@@ -718,7 +718,7 @@ theorem stepAsk_asserts {P : List AnySite} {senv : StepEnv L (shapes v)} {inp : 
 /-- The context of an input kind's questions holds wherever the symbolic state and input decode to a state of the
 right shape whose names are below its counter and to an input, in the case the questions ask about. -/
 theorem stepAsk_context {P : List AnySite} {E : List AnyEffectSite} (chk : Checked P E T v)
-    (senv : StepEnv L (shapes v)) {inp : SymInput v (shapes v) senv.nT} {a : StepAsk v}
+    (senv : StepEnv L (shapes v)) {inp : SymInput v (shapes v) senv.nT} {a : StepAsk v inp.stepKind}
     (ha : stepAsk L T P v senv inp = .ok a)
     {s : State v} (hS : (SymState.vars (v := v) 0).decode M L T (shapes v) = some s)
     (hinv : Step.Inv P s) (hsupp : Step.StateSupp s) (hkeys : Step.KeysOk T s)
@@ -752,7 +752,7 @@ theorem stepAsk_context {P : List AnySite} {E : List AnyEffectSite} (chk : Check
 
 /-- A model satisfying none of a script's assertions somewhere, where its context holds, fails one of its own. -/
 theorem stepAsk_own {P : List AnySite} {senv : StepEnv L (shapes v)} {inp : SymInput v (shapes v) senv.nT}
-    {a : StepAsk v} (ha : stepAsk L T P v senv inp = .ok a) {X : List Term}
+    {a : StepAsk v inp.stepKind} (ha : stepAsk L T P v senv inp = .ok a) {X : List Term}
     (hctx : ∀ c ∈ (a.script X).context, Holds M c) (h : ∃ c ∈ (a.script X).script.asserts, ¬ Holds M c) :
     ∃ c ∈ X, ¬ Holds M c := by
   obtain ⟨c, hc', hna⟩ := h
@@ -762,7 +762,7 @@ theorem stepAsk_own {P : List AnySite} {senv : StepEnv L (shapes v)} {inp : SymI
   · exact ⟨c, by rwa [stepAsk_asserts ha] at hc', hna⟩
 
 theorem stepAsk_t {P : List AnySite} {senv : StepEnv L (shapes v)} {inp : SymInput v (shapes v) senv.nT}
-    {a : StepAsk v} (ha : stepAsk L T P v senv inp = .ok a) : encodeStep L T P v senv (SymState.vars 0) inp = .ok a.t := by
+    {a : StepAsk v inp.stepKind} (ha : stepAsk L T P v senv inp = .ok a) : encodeStep L T P v senv (SymState.vars 0) inp = .ok a.t := by
   simp only [stepAsk] at ha
   obtain ⟨t, ht, ha⟩ := bind_ok.1 ha
   repeat (obtain ⟨_, -, ha⟩ := bind_ok.1 ha)
@@ -774,7 +774,7 @@ whose invariants hold and to an input, in the case the questions ask about, and 
 model there or the step fits the slots, the side conditions, the invariants' terms and the step's condition hold,
 and the step's terms say what the step from the state on the input does. -/
 theorem stepAsk_step {P : List AnySite} {E : List AnyEffectSite} (chk : Checked P E T v)
-    (senv : StepEnv L (shapes v)) {inp : SymInput v (shapes v) senv.nT} {a : StepAsk v}
+    (senv : StepEnv L (shapes v)) {inp : SymInput v (shapes v) senv.nT} {a : StepAsk v inp.stepKind}
     (ha : stepAsk L T P v senv inp = .ok a)
     {s : State v} (hS : (SymState.vars (v := v) 0).decode M L T (shapes v) = some s)
     (hinv : Step.Inv P s) (hsupp : Step.StateSupp s) (hkeys : Step.KeysOk T s) (hheld : Step.invariants s = [])
@@ -838,7 +838,7 @@ theorem stepAsk_step {P : List AnySite} {E : List AnyEffectSite} (chk : Checked 
 /-- A question built by `StepAsk.ask` has no model where the step does what its goal says: the context, the side
 conditions, the invariants' terms and the step's condition hold, so the goal does not. -/
 theorem stepAsk_goal {P : List AnySite} {E : List AnyEffectSite} (chk : Checked P E T v)
-    (senv : StepEnv L (shapes v)) {inp : SymInput v (shapes v) senv.nT} {a : StepAsk v}
+    (senv : StepEnv L (shapes v)) {inp : SymInput v (shapes v) senv.nT} {a : StepAsk v inp.stepKind}
     (ha : stepAsk L T P v senv inp = .ok a)
     {s : State v} (hS : (SymState.vars (v := v) 0).decode M L T (shapes v) = some s)
     (hinv : Step.Inv P s) (hsupp : Step.StateSupp s) (hkeys : Step.KeysOk T s)

@@ -432,11 +432,11 @@ theorem unrollOne_next (S : SymState v) (shown : List (Term × Term)) (i b : Nat
   omega
 
 theorem unrollKind_ok {goal : StepGoal v senv.nT} {S : SymState v} {shown : List (Term × Term)} {sel : Term}
-    {inp : SymInput v (shapes v) senv.nT} {x : (SymInput v (shapes v) senv.nT × EncodedStep v) × Term × Term × SymState v}
+    {inp : SymInput v (shapes v) senv.nT} {x : (KindStep v senv.nT) × Term × Term × SymState v}
     (h : unrollKind L T P v senv goal S shown sel inp = .ok x) :
     ∃ t valid wf, encodeStep L T P v senv S inp = .ok t ∧ inp.validT L S.fresh = .ok valid ∧ inp.wf L = some wf ∧
-      x = ((inp, t), selectsT sel (inp, t),
-        .or (.not (selectsT sel (inp, t)))
+      x = (⟨inp, t⟩, selectsT sel ⟨inp, t⟩,
+        .or (.not (selectsT sel ⟨inp, t⟩))
           (andT wf (andT t.codes (andT t.sites (andT t.cond (andT (goal S inp t.out) (andT valid
             (inp.knownT L shown))))))),
         (t.out.after S inp).2) := by

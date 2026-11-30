@@ -55,7 +55,7 @@ variable (L : Layout) (T : List TypeDecl) {v : ServiceV} (g : GenTarget)
 
 /-- The question whether a step of the input kind shows a class the target aims at; none where the code (`mayShow`) or
 the kind's terms say it never does. -/
-def showsAsk (P : List AnySite) {n : Nat} (a : StepAsk v) (inp : SymInput v (shapes v) n) : Option TypedScript :=
+def showsAsk (P : List AnySite) {n : Nat} (inp : SymInput v (shapes v) n) (a : StepAsk v inp.stepKind) : Option TypedScript :=
   if mayShow P T g inp then
     let hit := kindHitT L T g inp a.t.out
     if hit.const?.map Val.toBool == some false then none else some (a.ask hit)
@@ -65,7 +65,7 @@ def showsAsk (P : List AnySite) {n : Nat} (a : StepAsk v) (inp : SymInput v (sha
 unsat or not asked, and its bound question is unsat (any depth) or `F` holds, the fit of the step the scope names. -/
 def ShowsLine (P : List AnySite) (senv : StepEnv L (shapes v)) (F : Prop) (inp : SymInput v (shapes v) senv.nT) :
     Prop :=
-  ∃ a, stepAsk L T P v senv inp = .ok a ∧ (∀ q, showsAsk L T g P a inp = some q → Unsat L q) ∧
+  ∃ a, stepAsk L T P v senv inp = .ok a ∧ (∀ q, showsAsk L T g P inp a = some q → Unsat L q) ∧
     (Unsat L a.bound ∨ F)
 
 end
@@ -179,8 +179,8 @@ whose names are below its counter and whose invariants hold and to an input of t
 kind's question about the target nowhere, and its bound question nowhere or the step fits the slots, the step faults
 or shows no class the target aims at. -/
 theorem step_unshown (chk : Checked P E T v) (senv : StepEnv L (shapes v)) {g : GenTarget}
-    {inp : SymInput v (shapes v) senv.nT} {a : StepAsk v} (ha : stepAsk L T P v senv inp = .ok a)
-    (hshow : ∀ q, showsAsk L T g P a inp = some q → ∃ c ∈ q.script.asserts, ¬ Holds M c)
+    {inp : SymInput v (shapes v) senv.nT} {a : StepAsk v inp.stepKind} (ha : stepAsk L T P v senv inp = .ok a)
+    (hshow : ∀ q, showsAsk L T g P inp a = some q → ∃ c ∈ q.script.asserts, ¬ Holds M c)
     {s : State v} (hS : (SymState.vars (v := v) 0).decode M L T (shapes v) = some s)
     (hinv : Step.Inv P s) (hsupp : Step.StateSupp s) (hkeys : Step.KeysOk T s) (hheld : Step.invariants s = [])
     {hc : v.caller.isData = true} {x : Input v} (hx : inp.decode M L hc = some x)
@@ -203,7 +203,7 @@ theorem step_unshown (chk : Checked P E T v) (senv : StepEnv L (shapes v)) {g : 
       cases hh
   · exact stepAsk_goal chk senv ha hS hinv hsupp hkeys hx hcase hside hheldH hcond (hshow _ rfl) hh
 
-theorem boundUnsat_of_ask {senv : StepEnv L (shapes v)} {inp : SymInput v (shapes v) senv.nT} {a : StepAsk v}
+theorem boundUnsat_of_ask {senv : StepEnv L (shapes v)} {inp : SymInput v (shapes v) senv.nT} {a : StepAsk v inp.stepKind}
     (ha : stepAsk L T P v senv inp = .ok a) (hb : Unsat L a.bound) : BoundUnsat L T P v senv inp := by
   refine ⟨_, _, by simp only [questions, ha, bind, Except.bind, pure, Except.pure]; rfl, fun q hq hn => ?_⟩
   simp only [List.mem_cons, List.mem_map] at hq
