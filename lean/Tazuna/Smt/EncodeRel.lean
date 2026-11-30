@@ -20,39 +20,53 @@ def idVal (d : Nat) : IdV → Val
   | .named s => .ctor d 1 [.str s]
 
 mutual
-/-- A data value as the step holds it (`Ty.den0`) and the SMT value that codes it: `RelV` for the data a structure
-value holds, such as an effect's input and the values its kept functions captured. -/
-def RelD : (t : Ty) → t.den0 → Val → Prop
+/-- A value of a type whose structure types mean `D`, and the SMT value that codes it; `dsl` relates the structure
+types' values. -/
+def RelWith (D : Dsl → List Ty → Sem) (dsl : (k : Dsl) → (a : List Ty) → (D k a).1 → Val → Prop) :
+    (t : Ty) → (Ty.semWith D t).1 → Val → Prop
   | .int, x, v | .span, x, v => v = .int x
   | .str, x, v => v = .str (x : Str)
   | .point _, x, v => v = .int x
   | .id, x, v => ∃ d n, L.find? .id = some (d, n) ∧ v = idVal d x
   | .bool, x, v => v = .bool x
-  | .adt i a vs, x, v => ∃ d n, L.find? (.adt i a vs) = some (d, n) ∧ RelDAlts d 0 vs x v
-  | .tuple ts, x, v => ∃ d n vals, L.find? (.tuple ts) = some (d, n) ∧ v = .ctor d 0 vals ∧ RelDs ts x vals
+  | .adt i a vs, x, v => ∃ d n, L.find? (.adt i a vs) = some (d, n) ∧ RelWithAlts D dsl d 0 vs x v
+  | .tuple ts, x, v => ∃ d n vals, L.find? (.tuple ts) = some (d, n) ∧ v = .ctor d 0 vals ∧ RelWiths D dsl ts x vals
   /- The slots hold the bag's items in some order. -/
   | .bag t, xs, v => ∃ d n dt m sv, L.find? (.bag t) = some (d, n) ∧ L.find? (.tuple [Ty.bool, t]) = some (dt, m) ∧
       sv.length = n ∧ v = slotsVal d dt sv ∧ (∀ p ∈ sv, p.2.length = 1) ∧
-      ∃ ys : List t.den0, ys.Perm xs ∧ Holds2 (fun y vs => ∃ z, vs = [z] ∧ RelD t y z) ys sv
+      ∃ ys : List (Ty.semWith D t).1, ys.Perm xs ∧ Holds2 (fun y vs => ∃ z, vs = [z] ∧ RelWith D dsl t y z) ys sv
   | .table k w, x, v => ∃ d n dt m sv, L.find? (.table k w) = some (d, n) ∧
       L.find? (.tuple [Ty.bool, k, w]) = some (dt, m) ∧ sv.length = n ∧ v = slotsVal d dt sv ∧
-      (∀ p ∈ sv, p.2.length = 2) ∧ ∃ ys : List (k.den0 × w.den0), ys.Perm x.1 ∧
-        Holds2 (fun e vs => ∃ zk zv, vs = [zk, zv] ∧ RelD k e.1 zk ∧ RelD w e.2 zv) ys sv
+      (∀ p ∈ sv, p.2.length = 2) ∧ ∃ ys : List ((Ty.semWith D k).1 × (Ty.semWith D w).1), ys.Perm x.1 ∧
+        Holds2 (fun e vs => ∃ zk zv, vs = [zk, zv] ∧ RelWith D dsl k e.1 zk ∧ RelWith D dsl w e.2 zv) ys sv
   /- The occupied slots hold the list's items in order. -/
   | .list t, xs, v => ∃ d n dt m sv, L.find? (.list t) = some (d, n) ∧ L.find? (.tuple [Ty.bool, t]) = some (dt, m) ∧
       sv.length = n ∧ v = slotsVal d dt sv ∧ (∀ p ∈ sv, p.2.length = 1) ∧
-      Holds2 (fun y vs => ∃ z, vs = [z] ∧ RelD t y z) xs sv
-  /- A fresh-id source is the step's counter. -/
-  | .dsl .fresh _, x, v => v = .int (Int.ofNat x)
-  | .fn .., _, _ | .param _, _, _ | .dsl .., _, _ => False
-def RelDs : (ts : List Ty) → (Ty.semsWith Dsl.base ts).1 → List Val → Prop
+      Holds2 (fun y vs => ∃ z, vs = [z] ∧ RelWith D dsl t y z) xs sv
+  | .dsl k a, x, v => dsl k a x v
+  | .fn .., _, _ | .param _, _, _ => False
+def RelWiths (D : Dsl → List Ty → Sem) (dsl : (k : Dsl) → (a : List Ty) → (D k a).1 → Val → Prop) :
+    (ts : List Ty) → (Ty.semsWith D ts).1 → List Val → Prop
   | [], _, vals => vals = []
-  | t :: ts, (x, xs), vals => ∃ v vs, vals = v :: vs ∧ RelD t x v ∧ RelDs ts xs vs
+  | t :: ts, (x, xs), vals => ∃ v vs, vals = v :: vs ∧ RelWith D dsl t x v ∧ RelWiths D dsl ts xs vs
 /-- The value is constructor `k + j` of datatype `d` when it is the `j`-th variant of `vs`. -/
-def RelDAlts (d : Nat) : (k : Nat) → (vs : List (List Ty)) → (Ty.semAltsWith Dsl.base vs).1 → Val → Prop
-  | k, fs :: _, .inl x, v => ∃ vals, v = .ctor d k vals ∧ RelDs fs x vals
-  | k, _ :: vs, .inr y, v => RelDAlts d (k + 1) vs y v
+def RelWithAlts (D : Dsl → List Ty → Sem) (dsl : (k : Dsl) → (a : List Ty) → (D k a).1 → Val → Prop) (d : Nat) :
+    (k : Nat) → (vs : List (List Ty)) → (Ty.semAltsWith D vs).1 → Val → Prop
+  | k, fs :: _, .inl x, v => ∃ vals, v = .ctor d k vals ∧ RelWiths D dsl fs x vals
+  | k, _ :: vs, .inr y, v => RelWithAlts D dsl d (k + 1) vs y v
 end
+
+/-- Among stored data the one structure type with a value is a fresh-id source: the step's counter. -/
+def RelDsl.base : (k : Dsl) → (a : List Ty) → (Dsl.base k a).1 → Val → Prop
+  | .fresh, _, x, v => v = .int (Int.ofNat x)
+  | _, _, _, _ => False
+
+/-- A data value as the step holds it (`Ty.den0`) and the SMT value that codes it: `RelV` for the data a structure
+value holds, such as an effect's input and the values its kept functions captured. -/
+abbrev RelD : (t : Ty) → t.den0 → Val → Prop := RelWith L Dsl.base RelDsl.base
+abbrev RelDs : (ts : List Ty) → (Ty.semsWith Dsl.base ts).1 → List Val → Prop := RelWiths L Dsl.base RelDsl.base
+abbrev RelDAlts (d : Nat) : (k : Nat) → (vs : List (List Ty)) → (Ty.semAltsWith Dsl.base vs).1 → Val → Prop :=
+  RelWithAlts L Dsl.base RelDsl.base d
 
 /-- The captured values of a kept function: a tuple of their codes. -/
 def CapRel {t : Ty} (f : Fun t) (v : Val) : Prop :=
@@ -89,41 +103,17 @@ def EffRel {e : Ty} (eff : EffectV e) (v : Val) : Prop :=
       ∃ k key vals, (L.ownsOf e)[k]? = some key ∧ v = .ctor d ((L.effectsOf e).length + k) vals ∧
         key.Holds L eff vals)
 
-mutual
+/-- Among values a fresh-id source is the step's counter and an effect is its kind's variant. -/
+def RelDsl.val : (k : Dsl) → (a : List Ty) → (Dsl.val k a).1 → Val → Prop
+  | .fresh, _, x, v => v = .int (Int.ofNat x)
+  | .effect, [_], x, v => EffRel L x v
+  | _, _, _, _ => False
+
 /-- A value of a first-order type and the SMT value that codes it. -/
-def RelV : (t : Ty) → t.den → Val → Prop
-  | .int, x, v | .span, x, v => v = .int x
-  | .str, x, v => v = .str (x : Str)
-  | .point _, x, v => v = .int x
-  | .id, x, v => ∃ d n, L.find? .id = some (d, n) ∧ v = idVal d x
-  | .bool, x, v => v = .bool x
-  | .adt i a vs, x, v => ∃ d n, L.find? (.adt i a vs) = some (d, n) ∧ RelAlts d 0 vs x v
-  | .tuple ts, x, v => ∃ d n vals, L.find? (.tuple ts) = some (d, n) ∧ v = .ctor d 0 vals ∧ RelVs ts x vals
-  /- The slots hold the bag's items in some order. -/
-  | .bag t, xs, v => ∃ d n dt m sv, L.find? (.bag t) = some (d, n) ∧ L.find? (.tuple [Ty.bool, t]) = some (dt, m) ∧
-      sv.length = n ∧ v = slotsVal d dt sv ∧ (∀ p ∈ sv, p.2.length = 1) ∧
-      ∃ ys : List t.den, ys.Perm xs ∧ Holds2 (fun y vs => ∃ z, vs = [z] ∧ RelV t y z) ys sv
-  | .table k w, x, v => ∃ d n dt m sv, L.find? (.table k w) = some (d, n) ∧
-      L.find? (.tuple [Ty.bool, k, w]) = some (dt, m) ∧ sv.length = n ∧ v = slotsVal d dt sv ∧
-      (∀ p ∈ sv, p.2.length = 2) ∧ ∃ ys : List (k.den × w.den), ys.Perm x.1 ∧
-        Holds2 (fun e vs => ∃ zk zv, vs = [zk, zv] ∧ RelV k e.1 zk ∧ RelV w e.2 zv) ys sv
-  /- The occupied slots hold the list's items in order. -/
-  | .list t, xs, v => ∃ d n dt m sv, L.find? (.list t) = some (d, n) ∧ L.find? (.tuple [Ty.bool, t]) = some (dt, m) ∧
-      sv.length = n ∧ v = slotsVal d dt sv ∧ (∀ p ∈ sv, p.2.length = 1) ∧
-      Holds2 (fun y vs => ∃ z, vs = [z] ∧ RelV t y z) xs sv
-  /- A fresh-id source is the step's counter. -/
-  | .dsl .fresh _, x, v => v = .int (Int.ofNat x)
-  /- An effect is its kind's variant. -/
-  | .dsl .effect [_], x, v => EffRel L x v
-  | .fn .., _, _ | .param _, _, _ | .dsl .., _, _ => False
-def RelVs : (ts : List Ty) → Ty.dens ts → List Val → Prop
-  | [], _, vals => vals = []
-  | t :: ts, (x, xs), vals => ∃ v vs, vals = v :: vs ∧ RelV t x v ∧ RelVs ts xs vs
-/-- The value is constructor `k + j` of datatype `d` when it is the `j`-th variant of `vs`. -/
-def RelAlts (d : Nat) : (k : Nat) → (vs : List (List Ty)) → Ty.alts vs → Val → Prop
-  | k, fs :: _, .inl x, v => ∃ vals, v = .ctor d k vals ∧ RelVs fs x vals
-  | k, _ :: vs, .inr y, v => RelAlts d (k + 1) vs y v
-end
+abbrev RelV : (t : Ty) → t.den → Val → Prop := RelWith L Dsl.val (RelDsl.val L)
+abbrev RelVs : (ts : List Ty) → Ty.dens ts → List Val → Prop := RelWiths L Dsl.val (RelDsl.val L)
+abbrev RelAlts (d : Nat) : (k : Nat) → (vs : List (List Ty)) → Ty.alts vs → Val → Prop :=
+  RelWithAlts L Dsl.val (RelDsl.val L) d
 
 /-- A kept function and its closure code: written at the code's site, with the captured values the code's terms
 denote. -/
@@ -238,7 +228,7 @@ theorem relV_up : (t : Ty) → (h : t.isData = true) → (y : t.den0) → (v : V
   | .dsl .source _, _, _, _, hv | .dsl .declared _, _, _, _, hv | .dsl .subscription _, _, _, _, hv
   | .dsl .model _, _, _, _, hv | .dsl .scope _, _, _, _, hv | .dsl .values _, _, _, _, hv | .dsl .create _, _, _, _, hv | .dsl .response _, _, _, _, hv
   | .dsl .scenario _, _, _, _, hv | .dsl .step _, _, _, _, hv | .dsl .sender _, _, _, _, hv
-  | .dsl .closure _, _, _, _, hv => by simp [RelV] at hv
+  | .dsl .closure _, _, _, _, hv => by simp [RelV, RelWith, RelDsl.val] at hv
 theorem relVs_up : (ts : List Ty) → (h : (Ty.tuple ts).isData = true) → (y : (Ty.semsWith Dsl.base ts).1) →
     (vals : List Val) → RelVs L ts (Ty.up (.tuple ts) h y) vals → RelDs L ts y vals
   | [], _, _, _, hv => hv

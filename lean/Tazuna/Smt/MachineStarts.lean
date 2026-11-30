@@ -116,11 +116,11 @@ theorem opt_view {dopt nopt : Nat} (hopt : L.find? (Ty.option (.dsl .effect [e])
   match v, h with
   | .inl (x, ()), ⟨vals, hz, v1, vs, hv, hx, hvs⟩ =>
     subst hz; subst hv
-    simp only [RelVs] at hvs
+    simp only [RelWiths] at hvs
     subst hvs
     exact .inl ⟨x, v1, rfl, rfl, hx⟩
   | .inr (.inl ()), ⟨vals, hz, hvs⟩ =>
-    simp only [RelVs] at hvs
+    simp only [RelWiths] at hvs
     subst hvs
     exact .inr ⟨rfl, hz⟩
   | .inr (.inr y), _ => nomatch y

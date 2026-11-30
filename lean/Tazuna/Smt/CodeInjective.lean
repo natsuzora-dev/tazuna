@@ -54,17 +54,17 @@ mutual
 bags and tables read as multisets. A type that is not data has no code, so no value of it relates to one. -/
 theorem relD_same : (t : Ty) → {x y : t.den0} → {z : Val} → RelD L t x z → RelD L t y z → Ty.rel0 PBij.refl t x y
   | .int, _, _, _, hx, hy | .span, _, _, _, hx, hy | .bool, _, _, _, hx, hy => by
-    simp only [RelD] at hx hy
+    simp only [RelD, RelWith] at hx hy
     rw [hx] at hy
     cases hy
     rfl
   | .point _, _, _, _, hx, hy => by
-    simp only [RelD] at hx hy
+    simp only [RelD, RelWith] at hx hy
     rw [hx] at hy
     cases hy
     exact PBij.point_of_eq rfl rfl
   | .str, ⟨_, _⟩, ⟨_, _⟩, _, hx, hy => by
-    simp only [RelD] at hx hy
+    simp only [RelD, RelWith] at hx hy
     rw [hx] at hy
     cases hy
     rfl
@@ -111,7 +111,7 @@ theorem relD_same : (t : Ty) → {x y : t.den0} → {z : Val} → RelD L t x z �
       rw [e1, List.cons.injEq] at e2
       exact relD_same t h1 (e2.1 ▸ h2)) hh hh'
   | .dsl k _, x, y, _, hx, hy => by
-    cases k <;> simp only [RelD] at hx
+    cases k <;> simp only [RelD, RelWith, RelDsl.base] at hx
     change _ = Val.int (Int.ofNat y) at hy
     rw [hx] at hy
     cases hy

@@ -46,11 +46,11 @@ variables denote the values of the expression's variables. -/
 theorem encode_agrees {Γ : List Ty} {t : Ty} : (e : Expr G Γ t) → (σ : Codes Γ) → (ρ : Ty.dens Γ) →
     Rels M L Γ ρ σ → (s : Code t) → (c : Term) → encode L gs e σ = .ok (s, c) → Holds M c →
     Rel M L t (e.eval D g ρ) s
-  | .int n, _, _, _, s, c, h, _ => by cases h; simp [Rel, RelV, Expr.eval, Term.denote]
+  | .int n, _, _, _, s, c, h, _ => by cases h; simp [Rel, RelV, RelWith, Expr.eval, Term.denote]
   | .str lit, _, _, _, s, c, h, _ => by
-    simp only [encode] at h; cases h; simp [Rel, RelV, Expr.eval, Term.denote]
+    simp only [encode] at h; cases h; simp [Rel, RelV, RelWith, Expr.eval, Term.denote]
   | .bool b, _, _, _, s, c, h, _ => by
-    simp only [encode] at h; cases h; simp [Rel, RelV, Expr.eval, Term.denote, Ty.ofBool]
+    simp only [encode] at h; cases h; simp [Rel, RelV, RelWith, Expr.eval, Term.denote, Ty.ofBool]
   | .var v, σ, ρ, hσ, s, c, h, _ => by cases h; exact var_rel v ρ σ hσ
   | .global v, _, _, _, s, c, h, hc => hg _ v s c h hc
   | @Expr.ctor _ _ i args vs v es, σ, ρ, hσ, s, c, h, hc => by
@@ -179,7 +179,7 @@ theorem encode_agrees {Γ : List Ty} {t : Ty} : (e : Expr G Γ t) → (σ : Code
     obtain ⟨⟨x, c1⟩, h1, h⟩ := bind_ok.1 h
     cases pure_ok.1 h
     have := encode_agrees e σ ρ hσ x _ h1 hc
-    simp only [Rel, RelV] at this ⊢
+    simp only [Rel, RelV, RelWith] at this ⊢
     simp [Expr.eval, Term.denote, this, Val.toInt]; omega
   | .prim p args hp, _, _, _, s, c, h, _ => by
     simp only [encode] at h

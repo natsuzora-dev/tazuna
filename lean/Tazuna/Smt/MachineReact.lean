@@ -289,7 +289,7 @@ theorem effect_codeRel (m : MachineV r e) {xc : Code _} {c : Term} (h : m.effect
 /-- The none value of an effect option and its term. -/
 theorem none_rel {dopt nopt : Nat} (hopt : L.find? (Ty.option (.dsl .effect [e])) = some (dopt, nopt)) :
     RelV L (Ty.option (.dsl .effect [e])) (.inr (.inl ())) (.ctor dopt 1 []) :=
-  ⟨dopt, nopt, hopt, [], rfl, by simp [RelVs]⟩
+  ⟨dopt, nopt, hopt, [], rfl, by simp [RelWiths]⟩
 
 /-- The term of a machine's initial state denotes it. -/
 theorem initial_rel (m : MachineV r e) {init : Term}

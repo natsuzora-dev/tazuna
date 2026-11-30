@@ -52,7 +52,7 @@ theorem relD_up : (t : Ty) → (h : t.isData = true) → (y : t.den0) → (v : V
   | .dsl .source _, _, _, _, hv | .dsl .declared _, _, _, _, hv | .dsl .subscription _, _, _, _, hv
   | .dsl .model _, _, _, _, hv | .dsl .scope _, _, _, _, hv | .dsl .values _, _, _, _, hv | .dsl .create _, _, _, _, hv | .dsl .response _, _, _, _, hv
   | .dsl .scenario _, _, _, _, hv | .dsl .step _, _, _, _, hv | .dsl .sender _, _, _, _, hv
-  | .dsl .closure _, _, _, _, hv | .dsl .effectClosure _, _, _, _, hv => by simp [RelD] at hv
+  | .dsl .closure _, _, _, _, hv | .dsl .effectClosure _, _, _, _, hv => by simp [RelD, RelWith, RelDsl.base] at hv
 theorem relDs_up : (ts : List Ty) → (h : (Ty.tuple ts).isData = true) → (y : (Ty.semsWith Dsl.base ts).1) →
     (vals : List Val) → RelDs L ts y vals → RelVs L ts (Ty.up (.tuple ts) h y) vals
   | [], _, _, _, hv => hv

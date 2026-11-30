@@ -200,7 +200,7 @@ theorem putFrom_exact {k w : Ty} (hk : k.eqable = true) (d dt dp : Nat)
         obtain ⟨d', n', vals, hf', ev, zk, rest, e1, hzk, zv, rest', e2, hzv, e3⟩ := he
         obtain rfl := find_det hfd hf'
         subst e1 e2
-        simp only [RelVs] at e3; subst e3
+        simp only [RelWiths] at e3; subst e3
         have hx0 : x0.denote M = z := by simpa [Term.denotes] using hxs
         have hk' : RelV L k key (Term.denote M (.sel dp 0 0 x0)) := by rw [sel_ctor 0 (hx0.trans ev)]; exact hzk
         have hv' : RelV L w val (Term.denote M (.sel dp 0 1 x0)) := by rw [sel_ctor 1 (hx0.trans ev)]; exact hzv

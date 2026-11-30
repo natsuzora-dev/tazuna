@@ -89,7 +89,7 @@ theorem timer_app (m : MachineV r e)
       simp [Ty.timer, Ty.isData, Ty.isDatas, Ty.isDatass, m.state_data]
     show RelV L _ (Ty.up _ m.timer_data (.inr (.inl ()))) ((Term.ctor dopt 1 []).denote M)
     erw [Ty.up_inr 3 _ [Ty.timer m.state] [[]] m.timer_data hnone, Ty.up_inl 3 _ [] [] hnone rfl]
-    exact ⟨dopt, nopt, need_ok.1 hf, [], rfl, by simp [RelVs]⟩
+    exact ⟨dopt, nopt, need_ok.1 hf, [], rfl, by simp [RelWiths]⟩
 
 /-- The terms a timer value is read by: whether it is due at `now`, and the state it enters. -/
 def dueT (dopt dtm : Nat) (tm now : Term) : Term := .and (.is dopt 0 tm) (.le (.sel dtm 0 0 (.sel dopt 0 0 tm)) now)

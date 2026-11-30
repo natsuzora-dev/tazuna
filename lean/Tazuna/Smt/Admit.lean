@@ -326,7 +326,7 @@ theorem rules_broken_map {d m : Nat} (hdm : L.find? (.tuple [.str, Ty.bool]) = s
         obtain ⟨d', m', vals, hf', hv, hrel⟩ := hxt
         rw [hdm] at hf'; cases hf'
         obtain ⟨vn, vs, rfl, hn, vb, vs', rfl, hb, rfl⟩ := hrel
-        simp only [RelV] at hn hb
+        simp only [RelWith] at hn hb
         simp only [termsBroken, Step.broken] at ih
         simp only [termsBroken, Step.broken, List.map_cons, List.filterMap_cons]
         rw [ih]

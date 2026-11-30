@@ -437,7 +437,7 @@ mutual
 theorem fixV_relD : (t : Ty) → (x : t.den0) → (w : Val) → RelD L t x w → RelD L t x (fixV L t w)
   | .int, _, _, h | .point _, _, _, h | .span, _, _, h => by subst h; rfl
   | .bool, _, _, h => by subst h; rfl
-  | .str, x, _, h => by subst h; simp [fixV, RelD]
+  | .str, x, _, h => by subst h; simp [fixV, RelD, RelWith]
   | .id, x, _, ⟨d, n, hf, h⟩ => by
     subst h
     refine ⟨d, n, hf, ?_⟩
@@ -471,7 +471,7 @@ theorem fixV_relD : (t : Ty) → (x : t.den0) → (w : Val) → RelD L t x w →
         (f := fun vs => [fixV L k (vs.headD default), fixV L v (vs.tail.headD default)]) (fun e vs ⟨zk, zv, he, hk, hv⟩ =>
         ⟨_, _, by subst he; rfl, fixV_relD k e.1 zk hk, fixV_relD v e.2 zv hv⟩) h2
   | .dsl k a, x, w, h => by
-    cases k <;> simp only [RelD] at h
+    cases k <;> simp only [RelD, RelWith, RelDsl.base] at h
     subst h; rfl
   | .fn .., _, _, h | .param _, _, _, h => h.elim
 theorem fixVs_relDs : (ts : List Ty) → (x : (Ty.semsWith Dsl.base ts).1) → (vals : List Val) → RelDs L ts x vals →

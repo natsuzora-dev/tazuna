@@ -320,7 +320,7 @@ theorem primCode_agrees (p : Prim) (args : List Ty) (hp : p.ok args = true) (s :
     cases hr
     change Rel M L .str x sx at hx
     show Rel M L .int _ (Term.len sx)
-    simp only [Rel, RelV] at hx ⊢
+    simp only [Rel, RelV, RelWith] at hx ⊢
     simp [Term.denote, hx, Val.toStr]; rfl
   case dateAddDays =>
     simp only [primCode] at h; cases h
@@ -329,7 +329,7 @@ theorem primCode_agrees (p : Prim) (args : List Ty) (hp : p.ok args = true) (s :
     change Rel M L (.point .day) x sx at hx
     change Rel M L .int y sy at hy
     show Rel M L (.point .day) _ (Term.add sx sy)
-    simp only [Rel, RelV] at hx hy ⊢
+    simp only [Rel, RelV, RelWith] at hx hy ⊢
     simp [Term.denote, hx, hy, Val.toInt]; rfl
   case dateDaysBetween =>
     simp only [primCode] at h; cases h
@@ -338,7 +338,7 @@ theorem primCode_agrees (p : Prim) (args : List Ty) (hp : p.ok args = true) (s :
     change Rel M L (.point .day) x sx at hx
     change Rel M L (.point .day) y sy at hy
     show Rel M L .int _ (Term.sub sy sx)
-    simp only [Rel, RelV] at hx hy ⊢
+    simp only [Rel, RelV, RelWith] at hx hy ⊢
     simp [Term.denote, hx, hy, Val.toInt]; rfl
   case dateFromEpochDay | durationMilliseconds | durationToMilliseconds =>
     simp only [primCode] at h; cases h
@@ -351,7 +351,7 @@ theorem primCode_agrees (p : Prim) (args : List Ty) (hp : p.ok args = true) (s :
     cases hr
     change Rel M L .int x sx at hx
     change Rel M L .int (@HMul.hMul Int Int Int _ x 1000) (Term.scale (show Term from sx) 1000)
-    simp only [Rel, RelV] at hx ⊢
+    simp only [Rel, RelV, RelWith] at hx ⊢
     exact (Term.denote_scale M (show Term from sx) _).trans (by rw [show Term.denote M (show Term from sx) = _ from hx]; rfl)
   case durationMinutes =>
     simp only [primCode] at h; cases h
@@ -359,7 +359,7 @@ theorem primCode_agrees (p : Prim) (args : List Ty) (hp : p.ok args = true) (s :
     cases hr
     change Rel M L .int x sx at hx
     change Rel M L .int (@HMul.hMul Int Int Int _ x 60000) (Term.scale (show Term from sx) 60000)
-    simp only [Rel, RelV] at hx ⊢
+    simp only [Rel, RelV, RelWith] at hx ⊢
     exact (Term.denote_scale M (show Term from sx) _).trans (by rw [show Term.denote M (show Term from sx) = _ from hx]; rfl)
   case durationHours =>
     simp only [primCode] at h; cases h
@@ -367,7 +367,7 @@ theorem primCode_agrees (p : Prim) (args : List Ty) (hp : p.ok args = true) (s :
     cases hr
     change Rel M L .int x sx at hx
     change Rel M L .int (@HMul.hMul Int Int Int _ x 3600000) (Term.scale (show Term from sx) 3600000)
-    simp only [Rel, RelV] at hx ⊢
+    simp only [Rel, RelV, RelWith] at hx ⊢
     exact (Term.denote_scale M (show Term from sx) _).trans (by rw [show Term.denote M (show Term from sx) = _ from hx]; rfl)
   case instantAdd =>
     simp only [primCode] at h; cases h
@@ -376,7 +376,7 @@ theorem primCode_agrees (p : Prim) (args : List Ty) (hp : p.ok args = true) (s :
     change Rel M L (.point .ms) x sx at hx
     change Rel M L .int y sy at hy
     show Rel M L (.point .ms) _ (Term.add sx sy)
-    simp only [Rel, RelV] at hx hy ⊢
+    simp only [Rel, RelV, RelWith] at hx hy ⊢
     simp [Term.denote, hx, hy, Val.toInt]; rfl
   case instantDiff =>
     simp only [primCode] at h; cases h
@@ -385,7 +385,7 @@ theorem primCode_agrees (p : Prim) (args : List Ty) (hp : p.ok args = true) (s :
     change Rel M L (.point .ms) x sx at hx
     change Rel M L (.point .ms) y sy at hy
     show Rel M L .int _ (Term.sub sy sx)
-    simp only [Rel, RelV] at hx hy ⊢
+    simp only [Rel, RelV, RelWith] at hx hy ⊢
     simp [Term.denote, hx, hy, Val.toInt]; rfl
   case instantIsBefore =>
     simp only [primCode] at h; cases h
@@ -393,7 +393,7 @@ theorem primCode_agrees (p : Prim) (args : List Ty) (hp : p.ok args = true) (s :
     cases hr
     change Rel M L (.point .ms) x sx at hx
     change Rel M L (.point .ms) y sy at hy
-    simp only [Rel, RelV] at hx hy
+    simp only [Rel, RelV, RelWith] at hx hy
     refine (rel_bool _ _).2 ?_
     simp only [Term.denote]; rw [hx, hy]; simp only [Val.toInt, toBool_ofBool, Prim.den]; rfl
   case instantIsAfter =>
@@ -402,7 +402,7 @@ theorem primCode_agrees (p : Prim) (args : List Ty) (hp : p.ok args = true) (s :
     cases hr
     change Rel M L (.point .ms) x sx at hx
     change Rel M L (.point .ms) y sy at hy
-    simp only [Rel, RelV] at hx hy
+    simp only [Rel, RelV, RelWith] at hx hy
     refine (rel_bool _ _).2 ?_
     simp only [Term.denote]; rw [hx, hy]; simp only [Val.toInt, toBool_ofBool, Prim.den]; rfl
   case require =>
@@ -477,7 +477,7 @@ theorem primCode_agrees (p : Prim) (args : List Ty) (hp : p.ok args = true) (s :
     cases pure_ok.1 hr
     obtain ⟨sv, ys, hS, -, -, hperm, hh⟩ := bag_view hb h1
     show Rel M L .int (xs.length : Int) (sizeT (slotsOf d dt n 1 b))
-    simp only [Rel, RelV, sizeT_den hS, ← holds2_length hh, hperm.length_eq]
+    simp only [Rel, RelV, RelWith, sizeT_den hS, ← holds2_length hh, hperm.length_eq]
   case bagFilter =>
     simp only [primCode] at h; cases h
     intro ⟨xs, f, ()⟩ ⟨b, sf, ()⟩ ⟨hb, hf, _⟩ r c hr hc
@@ -502,7 +502,7 @@ theorem primCode_agrees (p : Prim) (args : List Ty) (hp : p.ok args = true) (s :
     obtain ⟨sv, ys, hS, -, -, hperm, hh⟩ := bag_view hb h1
     have ha := slotPreds_aligned hf (fun y => (y, ())) eBag_rels hS hh h2 hc
     show RelV L .int _ _
-    simp only [RelV, countT_den ha, (hperm.filter _).length_eq]
+    simp only [RelV, RelWith, countT_den ha, (hperm.filter _).length_eq]
     rfl
   case bagSum =>
     simp only [primCode] at h; cases h
@@ -514,7 +514,7 @@ theorem primCode_agrees (p : Prim) (args : List Ty) (hp : p.ok args = true) (s :
     have ha : AlignedV M (EBag L _) (fun y v => v = .int (f (y, ()))) _ _ sv ys :=
       slotTerms_aligned (r := .int) hf (fun y => (y, ())) eBag_rels hS hh h2 hc
     show RelV L .int _ _
-    simp only [RelV, sumSlotT_den ha, Prim.den, Builtin.sumBy, foldl_add, Int.zero_add]
+    simp only [RelV, RelWith, sumSlotT_den ha, Prim.den, Builtin.sumBy, foldl_add, Int.zero_add]
     exact congrArg Val.int (sum_perm (hperm.map (fun y => f (y, ()))))
   case bagMap =>
     simp only [primCode] at h; cases h
@@ -617,7 +617,7 @@ theorem primCode_agrees (p : Prim) (args : List Ty) (hp : p.ok args = true) (s :
     cases pure_ok.1 hr
     obtain ⟨sv, ys, hS, -, -, hperm, hh⟩ := table_view hb h1
     show Rel M L .int (x.1.length : Int) (sizeT (slotsOf d dt n 2 b))
-    simp only [Rel, RelV, sizeT_den hS, ← holds2_length hh, hperm.length_eq]
+    simp only [Rel, RelV, RelWith, sizeT_den hS, ← holds2_length hh, hperm.length_eq]
   case tableFilter =>
     simp only [primCode] at h; cases h
     intro ⟨x, f, ()⟩ ⟨b, sf, ()⟩ ⟨hb, hf, _⟩ r c hr hc
@@ -642,7 +642,7 @@ theorem primCode_agrees (p : Prim) (args : List Ty) (hp : p.ok args = true) (s :
     obtain ⟨sv, ys, hS, -, -, hperm, hh⟩ := table_view hb h1
     have ha := slotPreds_aligned hf (fun e => (e.1, e.2, ())) eTab_rels hS hh h2 hc
     show RelV L .int _ _
-    simp only [RelV, countT_den ha, (hperm.filter _).length_eq]
+    simp only [RelV, RelWith, countT_den ha, (hperm.filter _).length_eq]
     rfl
   case tableAny =>
     simp only [primCode] at h; cases h
@@ -776,7 +776,7 @@ theorem primCode_agrees (p : Prim) (args : List Ty) (hp : p.ok args = true) (s :
     cases pure_ok.1 hr
     change RelV L (.dsl .fresh []) step (ss.denote M) at hs
     change RelV L .int index (si.denote M) at hi
-    simp only [RelV] at hs hi
+    simp only [RelV, RelWith, RelDsl.val] at hs hi
     refine ⟨d, n, need_ok.1 h1, ?_⟩
     show Val.ctor d 0 (Term.denotes M [ss, si]) = idVal d (.fresh step index)
     simp only [Term.denotes, hs, hi, idVal]
@@ -787,7 +787,7 @@ theorem primCode_agrees (p : Prim) (args : List Ty) (hp : p.ok args = true) (s :
     obtain ⟨⟨d, n⟩, h1, hr⟩ := bind_ok.1 hr
     cases pure_ok.1 hr
     change RelV L .str name (sn.denote M) at hn
-    simp only [RelV] at hn
+    simp only [RelV, RelWith] at hn
     refine ⟨d, n, need_ok.1 h1, ?_⟩
     show Val.ctor d 1 (Term.denotes M [sn]) = idVal d (.named name)
     simp only [Term.denotes, hn, idVal]
@@ -798,7 +798,7 @@ theorem primCode_agrees (p : Prim) (args : List Ty) (hp : p.ok args = true) (s :
     dsimp only at hr
     split at hr
     · cases hr
-      simp only [RelV, Term.denote] at hx
+      simp only [RelV, RelWith, Term.denote] at hx
       cases Val.str.inj hx; rfl
     · cases hr
   case requestCommand =>
@@ -841,7 +841,7 @@ theorem primCode_agrees (p : Prim) (args : List Ty) (hp : p.ok args = true) (s :
     dsimp only at hr
     split at hr
     · cases hr
-      simp only [RelV, Term.denote] at hx
+      simp only [RelV, RelWith, Term.denote] at hx
       cases Val.str.inj hx; exact ⟨rfl, hf⟩
     · cases hr
   case command =>
@@ -851,7 +851,7 @@ theorem primCode_agrees (p : Prim) (args : List Ty) (hp : p.ok args = true) (s :
     dsimp only at hr
     split at hr
     · cases hr
-      simp only [RelV, Term.denote] at hx
+      simp only [RelV, RelWith, Term.denote] at hx
       cases Val.str.inj hx; rfl
     · cases hr
   case query =>
@@ -861,7 +861,7 @@ theorem primCode_agrees (p : Prim) (args : List Ty) (hp : p.ok args = true) (s :
     dsimp only at hr
     split at hr
     · cases hr
-      simp only [RelV, Term.denote] at hx
+      simp only [RelV, RelWith, Term.denote] at hx
       cases Val.str.inj hx; rfl
     · cases hr
   case sendCommand =>

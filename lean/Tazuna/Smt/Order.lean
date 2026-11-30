@@ -185,7 +185,7 @@ theorem enum_rel (L : Layout) (T : List TypeDecl) (decl : List Variant) (d i : N
     have e := Ty.up_inl i a [] vs h rfl u
     erw [e] at hv
     obtain ⟨vals, rfl, hvals⟩ := hv
-    simp only [RelVs] at hvals; subst hvals
+    simp only [RelWiths] at hvals; subst hvals
     exact ⟨0, by simp, rfl, rfl⟩
   | k0, [] :: vs, he, .inr y, h, v, hv => by
     have hvs : (Ty.adt i a vs).isData = true := by simpa [Ty.isData, Ty.isDatass, Ty.isDatas] using h

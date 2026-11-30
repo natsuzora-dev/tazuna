@@ -16,7 +16,7 @@ theorem relAlts_inj (d : Nat) : (k : Nat) → {vs : List (List Ty)} → (v : Fin
   | k, _ :: _, ⟨0, _⟩, _, _, h => ⟨_, rfl, h⟩
   | k, _ :: _, ⟨j + 1, hj⟩, y, vals, h => by
     have := relAlts_inj d (k + 1) (vs := _) ⟨j, Nat.lt_of_succ_lt_succ hj⟩ y vals h
-    simp only [Alts.inj, RelAlts]
+    simp only [Alts.inj, RelAlts, RelWithAlts]
     rw [show k + (j + 1) = k + 1 + j by omega]
     exact this
 
@@ -51,7 +51,7 @@ theorem relAlts_proj (d : Nat) : (k : Nat) → (vs : List (List Ty)) → (x : Ty
 
 theorem relVs_length : {ts : List Ty} → (y : Ty.dens ts) → (vals : List Val) → RelVs L ts y vals →
     vals.length = ts.length
-  | [], _, _, h => by simp only [RelVs] at h; simp [h]
+  | [], _, _, h => by simp only [RelVs, RelWiths] at h; simp [h]
   | _ :: _, (_, _), _, ⟨_, _, e, _, h⟩ => by subst e; simp [relVs_length _ _ h]
 
 -- SMT-LIB leaves a selector on a field its constructor lacks to the model, and the default stands for that value.
@@ -109,7 +109,7 @@ theorem adtCtor_rel {i : Nat} {args : List Ty} {vs : List (List Ty)} (v : Fin vs
     cases h
     refine ⟨d, n, hf, ?_⟩
     simp only [Term.denote]
-    simpa using relAlts_inj (L := L) d 0 v y _ hy
+    simpa [RelAlts] using relAlts_inj (L := L) d 0 v y _ hy
   · cases h
 
 theorem ctorOf_rel {i : Nat} {args : List Ty} {vs : List (List Ty)} (v : Fin vs.length) (fs : List Term) (t : Term)
@@ -161,7 +161,7 @@ theorem encodePat_agrees {t : Ty} {Δ : List Ty} : (p : Pat t Δ) → (x : t.den
     cases h; exact ⟨rfl, fun δ hδ => by cases hδ; exact ⟨hx, trivial⟩⟩
   | .int n, x, s, hx, m, δs, h => by
     cases h
-    simp only [Rel, RelV] at hx
+    simp only [Rel, RelV, RelWith] at hx
     refine ⟨?_, fun _ _ => trivial⟩
     simp only [Term.denote, hx, Pat.match]
     show Val.bool (Val.beq (.int x) (.int n)) = _
@@ -173,7 +173,7 @@ theorem encodePat_agrees {t : Ty} {Δ : List Ty} : (p : Pat t Δ) → (x : t.den
     cases h
     obtain ⟨x, hxd⟩ := x
     obtain ⟨lit, hl⟩ := lit
-    simp only [Rel, RelV] at hx
+    simp only [Rel, RelV, RelWith] at hx
     refine ⟨?_, fun _ _ => trivial⟩
     simp only [Term.denote, hx, Pat.match]
     show Val.bool (Val.beq (.str ⟨x, hxd⟩) (.str ⟨lit, hl⟩)) = _
@@ -184,7 +184,7 @@ theorem encodePat_agrees {t : Ty} {Δ : List Ty} : (p : Pat t Δ) → (x : t.den
   | .bool b, x, s, hx, m, δs, h => by
     simp only [encodePat] at h
     cases h
-    simp only [Rel, RelV] at hx
+    simp only [Rel, RelV, RelWith] at hx
     refine ⟨?_, fun _ _ => trivial⟩
     cases b <;> cases x <;> simp [Term.denote, hx, Pat.match, Ty.toBool, Val.toBool, Option.isSome]
   | @Pat.tuple ts _ ps, x, s, hx, m, δs, h => by
@@ -293,11 +293,11 @@ mutual
 theorem relV_beq : (t : Ty) → t.eqable = true → (x y : t.den) → (vx vy : Val) → RelV L t x vx → RelV L t y vy →
     Val.beq vx vy = t.deq x y
   | .int, _, x, y, _, _, hx, hy | .span, _, x, y, _, _, hx, hy | .bool, _, x, y, _, _, hx, hy => by
-    simp only [RelV] at hx hy; subst hx hy; rfl
+    simp only [RelV, RelWith] at hx hy; subst hx hy; rfl
   | .str, _, x, y, _, _, hx, hy => by
-    simp only [RelV] at hx hy; subst hx hy; rfl
+    simp only [RelV, RelWith] at hx hy; subst hx hy; rfl
   | .point _, _, x, y, _, _, hx, hy => by
-    simp only [RelV] at hx hy; subst hx hy; rfl
+    simp only [RelV, RelWith] at hx hy; subst hx hy; rfl
   | .dsl .fresh a, _, x, y, _, _, hx, hy => by
     change _ = Val.int (Int.ofNat x) at hx
     change _ = Val.int (Int.ofNat y) at hy
@@ -324,7 +324,7 @@ theorem relV_beq : (t : Ty) → t.eqable = true → (x y : t.den) → (vx vy : V
 theorem relVs_beq : (ts : List Ty) → Ty.eqables ts = true → (x y : Ty.dens ts) → (vx vy : List Val) →
     RelVs L ts x vx → RelVs L ts y vy → Val.beqs vx vy = (Ty.semsWith Dsl.val ts).2 x y
   | [], _, _, _, _, _, hx, hy => by
-    simp only [RelVs] at hx hy; subst hx hy; rfl
+    simp only [RelVs, RelWiths] at hx hy; subst hx hy; rfl
   | t :: ts, he, (x, xs), (y, ys), _, _, ⟨v, vs, ex, hx, hxs⟩, ⟨w, ws, ey, hy, hys⟩ => by
     subst ex ey
     simp only [Ty.eqables, Bool.and_eq_true] at he
@@ -710,7 +710,7 @@ theorem putFrom_rel {k w : Ty} (hk : k.eqable = true) (d dt dp : Nat) (hdp : ∃
         obtain ⟨d', n', vals, hf', ev, zk, rest, e1, hzk, zv, rest', e2, hzv, e3⟩ := he
         obtain rfl := find_det hfd hf'
         subst e1 e2
-        simp only [RelVs] at e3; subst e3
+        simp only [RelWiths] at e3; subst e3
         have hx0 : x0.denote M = z := by simpa [Term.denotes] using hxs
         have hk' : RelV L k key (Term.denote M (.sel dp 0 0 x0)) := by rw [sel_ctor 0 (hx0.trans ev)]; exact hzk
         have hv' : RelV L w val (Term.denote M (.sel dp 0 1 x0)) := by rw [sel_ctor 1 (hx0.trans ev)]; exact hzv
@@ -1097,7 +1097,7 @@ theorem eqFn_ok : (t : Ty) → {f : Term → Term → Term} → eqFn L t = .ok f
       intro x y a b ⟨d1, n1, hf1, hx⟩ ⟨d2, n2, hf2, hy⟩
       obtain rfl := find_det hf hf1
       obtain rfl := find_det hf hf2
-      exact altsEqT_den d 0 vs (eqFnss_ok vs h2) x y _ _ (by simpa using hx) (by simpa using hy)
+      exact altsEqT_den d 0 vs (eqFnss_ok vs h2) x y _ _ (by simpa [RelAlts] using hx) (by simpa [RelAlts] using hy)
   | .bag a, _, h => by
     simp only [eqFn] at h
     obtain ⟨⟨d, n, dt⟩, h1, h⟩ := bind_ok.1 h
@@ -1145,22 +1145,22 @@ theorem encodeBin_agrees {a b c : Ty} (op : BinOp a b c) (sx : Code a) (sy : Cod
     (hx : Rel M L a x sx) (hy : Rel M L b y sy) (r : Code c) (h : encodeBin L op sx sy = .ok r) :
     Rel M L c (op.eval x y) r := by
   cases op with
-  | add => cases h; simp only [Rel, RelV] at hx hy ⊢; simp [Term.denote, hx, hy, Val.toInt, BinOp.eval]
-  | sub => cases h; simp only [Rel, RelV] at hx hy ⊢; simp [Term.denote, hx, hy, Val.toInt, BinOp.eval]
-  | mul => cases h; simp only [Rel, RelV] at hx hy ⊢; simp [Term.denote, hx, hy, Val.toInt, BinOp.eval]
-  | div => cases h; simp only [Rel, RelV] at hx hy ⊢; exact tdivT_agrees sx sy x y hx hy
-  | mod => cases h; simp only [Rel, RelV] at hx hy ⊢; exact tmodT_agrees sx sy x y hx hy
+  | add => cases h; simp only [Rel, RelV, RelWith] at hx hy ⊢; simp [Term.denote, hx, hy, Val.toInt, BinOp.eval]
+  | sub => cases h; simp only [Rel, RelV, RelWith] at hx hy ⊢; simp [Term.denote, hx, hy, Val.toInt, BinOp.eval]
+  | mul => cases h; simp only [Rel, RelV, RelWith] at hx hy ⊢; simp [Term.denote, hx, hy, Val.toInt, BinOp.eval]
+  | div => cases h; simp only [Rel, RelV, RelWith] at hx hy ⊢; exact tdivT_agrees sx sy x y hx hy
+  | mod => cases h; simp only [Rel, RelV, RelWith] at hx hy ⊢; exact tmodT_agrees sx sy x y hx hy
   | lt =>
-    cases h; simp only [Rel, RelV] at hx hy; refine (rel_bool _ _).2 ?_
+    cases h; simp only [Rel, RelV, RelWith] at hx hy; refine (rel_bool _ _).2 ?_
     simp only [Term.denote]; rw [hx, hy]; simp only [Val.toInt, BinOp.eval, intLt, toBool_ofBool]; congr 2
   | le =>
-    cases h; simp only [Rel, RelV] at hx hy; refine (rel_bool _ _).2 ?_
+    cases h; simp only [Rel, RelV, RelWith] at hx hy; refine (rel_bool _ _).2 ?_
     simp only [Term.denote]; rw [hx, hy]; simp only [Val.toInt, BinOp.eval, intLe, toBool_ofBool]; congr 2
   | gt =>
-    cases h; simp only [Rel, RelV] at hx hy; refine (rel_bool _ _).2 ?_
+    cases h; simp only [Rel, RelV, RelWith] at hx hy; refine (rel_bool _ _).2 ?_
     simp only [Term.denote]; rw [hx, hy]; simp only [Val.toInt, BinOp.eval, intLt, toBool_ofBool]; congr 2
   | ge =>
-    cases h; simp only [Rel, RelV] at hx hy; refine (rel_bool _ _).2 ?_
+    cases h; simp only [Rel, RelV, RelWith] at hx hy; refine (rel_bool _ _).2 ?_
     simp only [Term.denote]; rw [hx, hy]; simp only [Val.toInt, BinOp.eval, intLe, toBool_ofBool]; congr 2
   | and =>
     cases h; replace hx := (rel_bool _ _).1 hx; replace hy := (rel_bool _ _).1 hy; refine (rel_bool _ _).2 ?_
@@ -1168,7 +1168,7 @@ theorem encodeBin_agrees {a b c : Ty} (op : BinOp a b c) (sx : Code a) (sy : Cod
   | or =>
     cases h; replace hx := (rel_bool _ _).1 hx; replace hy := (rel_bool _ _).1 hy; refine (rel_bool _ _).2 ?_
     simp only [Term.denote, hx, hy, Val.toBool, BinOp.eval, toBool_ofBool]
-  | concat => cases h; simp only [Rel, RelV] at hx hy ⊢; simp only [Term.denote, hx, hy, Val.toStr, BinOp.eval]; rfl
+  | concat => cases h; simp only [Rel, RelV, RelWith] at hx hy ⊢; simp only [Term.denote, hx, hy, Val.toStr, BinOp.eval]; rfl
   | eq hc =>
     simp only [encodeBin] at h
     refine (rel_bool _ _).2 ?_
