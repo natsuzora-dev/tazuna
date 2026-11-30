@@ -21,6 +21,10 @@ root = "GenDsl"
 name = "kinds"
 root = "Kinds"
 
+[[lean_lib]]
+name = "SmtCheckParts"
+globs = ["SmtCheck.+"]
+
 [[lean_exe]]
 name = "smt-check"
 root = "SmtCheck"
