@@ -5,6 +5,19 @@ import Tazuna.Semantics.Step
 below 100, the total stays under 50, and a machine that the total's moves bring to state 1 waits for its timer at 10 ms,
 then pings an external whose answer adds 1. -/
 
+namespace Tazuna.Ir
+
+/-- A kept function whose source is a closed expression without definitions, as examples write one. -/
+def Fun.closed {t : Ty} (body : Expr [] [] t) (ht : t.isData = true := by rfl) : Fun t := ⟨⟨"", 0⟩, [], .nil, [], (), rfl, ht, body⟩
+
+/-- A kept function that returns effects, whose source is a closed expression without definitions, as examples write
+one. -/
+def EffectFun.closed {ps : List Ty} {r : Ty} (body : Expr [] [] (.fn ps r)) (hps : (Ty.tuple ps).isData = true := by rfl) :
+    EffectFun ps r :=
+  ⟨⟨"", 0⟩, [], .nil, [], (), rfl, hps, body⟩
+
+end Tazuna.Ir
+
 namespace Tazuna.Ir.StepExamples
 
 open Step
