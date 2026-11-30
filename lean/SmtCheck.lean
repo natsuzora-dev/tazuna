@@ -1830,7 +1830,7 @@ def fireCheck (solver : Solver) : IO Bool := do
   let some dts := L.datatypes? | fail "no datatypes"
   match MachineEnv.of L fireM >>= fun me => fireM.timerCode L >>= fun (tc, c0) => fireM.effect.code L >>= fun (fx, c1) =>
       encodeTimers L fireM me tc (.var 5) (.var 0) >>= fun (tms, ct) => Code.ofDataE .int (.var 7) >>= fun kc =>
-      (encodeFire L fireM me fx tms (.var 5) (some kc) (.var 0) (.var 1)).map fun (o, c) =>
+      (encodeFire L fireM me fx tms (some kc) (.var 0) (.var 1)).map fun (o, c) =>
         (o, andT c0 (andT c1 (andT ct c))) with
   | .error r => fail s!"no encoding: {repr r}"
   | .ok (o, cond) =>

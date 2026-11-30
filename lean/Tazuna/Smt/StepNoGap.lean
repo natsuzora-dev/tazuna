@@ -785,8 +785,8 @@ theorem keyCode_sound {m : MachineV r e} (h : MachineGot L m) :
 
 theorem encodeFire_sound (hL : SortedLayout L) {m : MachineV r e} (h : MachineGot L m) (me : MachineEnv L m)
     {fx : Code (Ty.fn [Ty.machineCtx m.key m.state r] (Ty.option (.dsl .effect [e])))} (hfx : CodeOk L P ds H _ fx)
-    (tms : List Term) (tbl : Term) (kc? : Option (Code m.key)) (records now : Term) :
-    Sound (fun _ => True) (encodeFire L m me fx tms tbl kc? records now) := by
+    (St : List (InstSlot × Term)) (kc? : Option (Code m.key)) (records now : Term) :
+    Sound (fun _ => True) (encodeFire L m me fx St kc? records now) := by
   unfold encodeFire
   refine sound_bind (findE_sound hL (avail_of_got h.effect) has_find) fun _ _ => ?_
   refine sound_bind (sound_mapM _ fun ⟨⟨f, key, entry⟩, tm⟩ _ => ?_) fun _ _ => trivial
@@ -817,17 +817,17 @@ theorem timersAll_sound :
 
 theorem encodeFires_sound (hL : SortedLayout L) :
     (ms : List (MachineV r e)) → (∀ m ∈ ms, MachineGot L m ∧ MachineCodes L P ds H m) →
-    (mes : PerMachine (MachineEnv L) ms) → (xs : PerMachine (fun _ => Term) ms) →
-    (tmss : PerMachine (fun _ => List Term) ms) → (sels : PerMachine (fun _ => Option Term) ms) → (records now : Term) →
-    Sound (fun _ => True) (encodeFires L ms mes xs tmss sels records now)
-  | [], _, .nil, .nil, .nil, .nil, _, _ => trivial
-  | m :: ms, h, .cons me mes, .cons x xs, .cons tms tmss, .cons k? sels, records, now => by
+    (mes : PerMachine (MachineEnv L) ms) →
+    (tmss : PerMachine (fun _ => List (InstSlot × Term)) ms) → (sels : PerMachine (fun _ => Option Term) ms) →
+    (records now : Term) → Sound (fun _ => True) (encodeFires L ms mes tmss sels records now)
+  | [], _, .nil, .nil, .nil, _, _ => trivial
+  | m :: ms, h, .cons me mes, .cons tms tmss, .cons k? sels, records, now => by
     have hm := h m (by simp)
     simp only [encodeFires]
     refine sound_bind hm.2.effect fun _ hfx => ?_
     refine sound_bind (keyCode_sound hm.1 k?) fun _ _ => ?_
-    exact sound_bind (encodeFire_sound hL hm.1 me hfx _ _ _ _ _) fun _ _ =>
-      sound_bind (encodeFires_sound hL ms (fun m' hm' => h m' (by simp [hm'])) mes xs tmss sels _ _) fun _ _ => trivial
+    exact sound_bind (encodeFire_sound hL hm.1 me hfx _ _ _ _) fun _ _ =>
+      sound_bind (encodeFires_sound hL ms (fun m' hm' => h m' (by simp [hm'])) mes tmss sels _ _) fun _ _ => trivial
 
 theorem roundStarts_sound {shs : List (PendingShape e)} (senv : StepEnv L shs) :
     (ms : List (MachineV r e)) → (∀ m ∈ ms, OwnersOk L e ds) → (mes : PerMachine (MachineEnv L) ms) →
@@ -852,7 +852,7 @@ theorem encodeClock_sound {shs : List (PendingShape v.event)} (h : ServiceGot L 
     Sound (fun _ => True) (encodeClock L T P live v shs senv fin S time tm) := by
   unfold encodeClock
   refine sound_bind (timersAll_sound _ (fun m hm => (h.machines m hm).1) senv.machines _ _) fun _ _ => ?_
-  refine sound_bind (encodeFires_sound h.sorted _ (fun m hm => (h.machines m hm).1) senv.machines _ _ _ _ _)
+  refine sound_bind (encodeFires_sound h.sorted _ (fun m hm => (h.machines m hm).1) senv.machines _ _ _ _)
     fun _ _ => ?_
   refine sound_bind (roundStarts_sound senv.toStepEnv _ (fun m hm => (h.machines m hm).2) senv.machines _ _ _)
     fun _ _ => ?_

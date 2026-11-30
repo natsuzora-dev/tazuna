@@ -64,7 +64,7 @@ def kindTimelyT (mes : PerMachine (MachineEnv L) v.machines) (S : SymState v) :
     SymInput v (shapes v) n → Except Refusal Term
   | .clock time _ => do
     let (tmss, ct) ← timersAll L v.machines mes S.machines S.records
-    pure (andT ct (timelyT S.now time (lateAll L v.machines mes S.machines tmss time)))
+    pure (andT ct (timelyT S.now time (lateAll L v.machines mes tmss time)))
   | _ => pure tt
 
 end
@@ -221,7 +221,7 @@ theorem kindTimelyT_iff {hc : v.caller.isData = true} {S : SymState v} {s : Stat
     obtain ⟨⟨tmss, ct⟩, h0, henc⟩ := bind_ok.1 henc
     cases pure_ok.1 henc
     have ET := timersAll_encode (T := T) s.records hR.records v.machines mes S.machines s.machines hR.machines h0
-    show Holds M (andT ct (timelyT S.now tm (lateAll L v.machines mes S.machines tmss tm))) ↔
+    show Holds M (andT ct (timelyT S.now tm (lateAll L v.machines mes tmss tm))) ↔
       timersFit L.count s.records s.machines ∧ Step.timely s time = true
     rw [holds_andT, ET.1]
     exact and_congr_right fun htf => timelyT_holds hR htm h0 (ET.1.2 htf)
