@@ -25,9 +25,7 @@ def dueOf {r e : Ty} {m : MachineV r e} (recs : r.den0) (now : Int) (i : Step.In
 
 /-- Per slot of a table with its timer term, whether it holds a timer due at `now`, and its deadline. -/
 def dueSlots (dopt dtm : Nat) (St : List (InstSlot × Term)) (now : Term) : List (Term × Term) :=
-  St.map fun (⟨f, _, _⟩, tm) =>
-    let dl := Term.sel dtm 0 0 (Term.sel dopt 0 0 tm)
-    (.and f (.and (.is dopt 0 tm) (.le dl now)), dl)
+  St.map fun (⟨f, _, _⟩, tm) => (.and f (dueT dopt dtm tm now), Term.sel dtm 0 0 (Term.sel dopt 0 0 tm))
 
 /-- Whether some slot is due, and the least deadline among the due ones. -/
 def minDueT : List (Term × Term) → Term × Term
@@ -141,8 +139,8 @@ theorem dueSlots_rel (m : MachineV r e) {dopt n1 dtm n2 : Nat}
         have ht := hT (⟨f, tk, te⟩, tm) (by simp) hf y (hx ▸ hey)
         obtain ⟨his, hdl⟩ := timer_view m h1 h2 _ ht
         refine ⟨dueOf recs tnow (instOfD m y) :: os, ⟨⟨?_, fun d hd => ?_⟩, h1'⟩, ?_⟩
-        · show (Term.and f (.and (.is dopt 0 tm) (.le _ now))).denote M = _
-          rw [hand, hand, hf, his]
+        · show (Term.and f (dueT dopt dtm tm now)).denote M = _
+          rw [hand, dueT, hand, hf, his]
           unfold dueOf Step.timerOf MachineV.timerAt
           cases htm : Step.timerVal (m.timerFn (.inl ((instOfD m y).key, (instOfD m y).state, recs, ()), ())) with
           | none => simp [Val.toBool]
