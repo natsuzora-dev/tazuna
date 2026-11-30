@@ -231,38 +231,6 @@ def RulesListed (v : ServiceV) (rules : RuleNames) : Prop :=
 section
 variable {G : List Ty}
 
-/-- A string literal's text. -/
-def Expr.strLit? {Γ : List Ty} {t : Ty} : Expr G Γ t → Option String
-  | .str s => some s.1
-  | _ => none
-
-/-- The first expression's text where it is a string literal. -/
-def Exprs.headStr? {Γ : List Ty} {ts : List Ty} : Exprs G Γ ts → Option String
-  | .cons e _ => e.strLit?
-  | .nil => none
-
-/-- A rule's name as written: the literal of a rule written as the tuple `#("name", cond)`. -/
-def Expr.ruleName? {Γ : List Ty} {t : Ty} : Expr G Γ t → Option String
-  | .tuple es => es.headStr?
-  | _ => none
-
-/-- The names of a list literal's rules: each one's literal, or none. -/
-def Items.ruleNames {Γ : List Ty} {t : Ty} : Items G Γ t → List (Option String)
-  | .nil => []
-  | .cons e es => e.ruleName? :: es.ruleNames
-
-/-- The names of the rules a list expression gives: its items' where it is a list literal, after any `let`s, else one
-computed name. -/
-def Expr.ruleNames {Γ : List Ty} {t : Ty} : Expr G Γ t → List (Option String)
-  | .list items => items.ruleNames
-  | .let_ _ body => body.ruleNames
-  | _ => [none]
-
-/-- The names of the rules a function gives, read off its body where it is a lambda, else one computed name. -/
-def Expr.lamRuleNames {Γ : List Ty} {t : Ty} : Expr G Γ t → List (Option String)
-  | .lam body => body.ruleNames
-  | _ => [none]
-
 variable (D : Defs G) (g : Ty.dens G)
 
 theorem Expr.ruleName?_eval {Γ : List Ty} : {t : Ty} → (e : Expr G Γ t) → (h : t = .tuple [.str, .bool]) →
@@ -352,36 +320,6 @@ theorem Expr.lamRuleNames_listedN {Γ : List Ty} {ps : List Ty} (ρ : Ty.dens Γ
   | _ => exact Or.inr (by simp [Expr.lamRuleNames])
 
 end
-
-/-- The names of the rules a kept function gives, read off its source as `Step.broken` reads them: each rule's
-literal, none for a rule whose name is no literal. -/
-def Fun.written {t : Ty} (f : Fun t) : List (Option String) := f.body.lamRuleNames
-
-/-- Whether every rule the kept function gives is named by a string literal (`Illegal.computedRuleName`). -/
-def Fun.literal {t : Ty} (f : Fun t) : Bool := f.written.all Option.isSome
-
-/-- The literal names of the rules a kept function gives. -/
-def Fun.ruleNames {t : Ty} (f : Fun t) : List String := f.written.filterMap id
-
-/-- Whether every rule of the service, its machines, commands and queries is named by a string literal: check's
-computedRuleName rule. -/
-def ServiceV.literalRules (v : ServiceV) : Bool :=
-  v.invariants.literal && v.machines.all (·.invariants.literal) &&
-    v.commands.all (fun c => c.accepts.literal && c.ensures.literal) && v.queries.all (·.accepts.literal)
-
-/-- The service's rules whose name is no string literal (`Illegal.computedRuleName`), and the rules that share a
-name with another rule of their owner (`Illegal.ruleName`): two such rules are one name that two conditions break, so
-a line naming it cannot tell which. -/
-def ServiceV.ruleNameRules (v : ServiceV) : List (Illegal × String) :=
-  let check {t : Ty} (owner what : String) (f : Fun t) : List (Illegal × String) :=
-    (if f.literal then [] else
-      [(Illegal.computedRuleName, s!"{owner}: an {what}'s name is not a string literal; write the rule as #(\"name\", holds)")]) ++
-    (duplicates f.ruleNames).map fun n => (Illegal.ruleName, s!"{owner}: more than one {what} is named {n}")
-  check v.name "invariant" v.invariants ++
-    v.machines.flatMap (fun m => check s!"{v.name}.{m.name}" "invariant" m.invariants) ++
-    v.commands.flatMap (fun c => check s!"{v.name}.{c.name}" "accepts rule" c.accepts ++
-      check s!"{v.name}.{c.name}" "ensures rule" c.ensures) ++
-    v.queries.flatMap fun q => check s!"{v.name}.{q.name}" "accepts rule" q.accepts
 
 /-- Pairs of distinct names that are one name once ASCII letters are lowered, each pair once. -/
 def caseTwins (names : List String) : List (String × String) :=
@@ -973,12 +911,5 @@ theorem classes_covered (T : List TypeDecl) {P : List AnySite} {E : List AnyEffe
     exact ⟨.request sh.external sh.name, List.mem_append_right _
       ((mem_dedupBy (fun _ _ => beq_iff_eq) _ _).2 (List.mem_map.2 ⟨sh, hsh, rfl⟩)),
       by simp [GenTarget.covers, Step.Pending.line, hx, hn]⟩
-
-/-- The behavior targets miss no class: every class of out line a step from a state the step invariant holds of shows is
-aimed at by one of the targets explore and search make from the checked IR (`ruleNamesOf`, `rejectionsOf`). -/
-theorem targets_cover (T : List TypeDecl) {P : List AnySite} {E : List AnyEffectSite} {v : ServiceV}
-    (hv : v.Reach P E) (hl : v.literalRules = true) {s : State v} (hs : Step.Inv P s) (x : Input v) :
-    ∀ c ∈ classes T v x (step T v s x), ∃ g ∈ targets T v (ruleNamesOf v), g.covers c = true :=
-  classes_covered T hv (rulesListed_ofIr v hl) hs x
 
 end Tazuna.Ir

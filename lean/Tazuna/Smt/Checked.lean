@@ -95,6 +95,9 @@ structure Checked (P : List AnySite) (E : List AnyEffectSite) (T : List TypeDecl
   machineNames : (v.machines.map (·.name)).Nodup
   /-- No machine's `instances` gives a key at the initial records, which hold no instance. -/
   idle : ∀ m ∈ v.machines, m.instances.fn (v.init, ()) = []
+  /-- Check's computedRuleName rule: every rule is named by a string literal, so the targets read every name a step
+  can break off the source. -/
+  literalRules : v.literalRules = true
 
 /-- The state's, events' and callers' types have SMT values whose tables have plain keys: the loader's facts and
 check's tableKey and machineKey rules. -/
@@ -323,7 +326,8 @@ each fact's failure would be a finding. -/
 theorem check_ok {T : List TypeDecl} {P : List AnySite} {E : List AnyEffectSite} {s : SpecV} {handles : List HandleSite}
     {captures : List (SiteId × List Ty)} (hP : SitesUnique P) (hreach : ∀ v ∈ s.services, v.Reach P E)
     (hloaded : ∀ v ∈ s.services, v.loadedTys = true) (hok : ∀ v ∈ s.services, v.wireOk T = true)
-    (h : SpecV.illegal T s handles captures ServiceV.sentHandles = []) : ∀ v ∈ s.services, Checked P E T v := by
+    (h : SpecV.illegal T s handles captures ServiceV.sentHandles = []) (hrules : ∀ v ∈ s.services, v.ruleNameRules = []) :
+    ∀ v ∈ s.services, Checked P E T v := by
   intro v hv
   simp only [SpecV.illegal] at h
   replace h := nilL (nil_of_eraseDups h)
@@ -336,7 +340,8 @@ theorem check_ok {T : List TypeDecl} {P : List AnySite} {E : List AnyEffectSite}
   have hinits := List.filterMap_eq_nil_iff.1 (nilL (nilL (nilL (nilL (nilL (nilL (nilL (nilL (nilL (nilL (nilL hs)))))))))))
   have htables := List.filterMap_eq_nil_iff.1 (nilR hs)
   refine ⟨hP, hreach v hv, fun m hm => ?_, fun q hq => ?_, ⟨?_, fun m hm => ?_⟩,
-    fun x hx => ?_, hloaded v hv, ⟨?_, fun m hm => ?_, ?_, ?_⟩, hok v hv, ?_, ?_, ?_, fun m hm => ?_⟩
+    fun x hx => ?_, hloaded v hv, ⟨?_, fun m hm => ?_, ?_, ?_⟩, hok v hv, ?_, ?_, ?_, fun m hm => ?_,
+    v.literalRules_of_ruleNameRules (hrules v hv)⟩
   · simpa using none_of_ite (hkeys m hm)
   · exact isFn_of_wire _ (none_of_ite (hwire (q.name ++ " output", q.output)
       (List.mem_append_left _ (List.mem_append_right _ (List.mem_flatMap.2 ⟨q, hq, by simp⟩)))))

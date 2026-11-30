@@ -647,4 +647,81 @@ theorem ModelV.scopeOf_isSome {T : List TypeDecl} {spec : SpecV} {m : ModelV} (h
     rw [List.mem_filter] at hsc
     exact List.find?_isSome.2 ⟨sc, hsc.1, hsc.2⟩
 
+section
+variable {G : List Ty}
+
+/-- A string literal's text. -/
+def Expr.strLit? {Γ : List Ty} {t : Ty} : Expr G Γ t → Option String
+  | .str s => some s.1
+  | _ => none
+
+/-- The first expression's text where it is a string literal. -/
+def Exprs.headStr? {Γ : List Ty} {ts : List Ty} : Exprs G Γ ts → Option String
+  | .cons e _ => e.strLit?
+  | .nil => none
+
+/-- A rule's name as written: the literal of a rule written as the tuple `#("name", cond)`. -/
+def Expr.ruleName? {Γ : List Ty} {t : Ty} : Expr G Γ t → Option String
+  | .tuple es => es.headStr?
+  | _ => none
+
+/-- The names of a list literal's rules: each one's literal, or none. -/
+def Items.ruleNames {Γ : List Ty} {t : Ty} : Items G Γ t → List (Option String)
+  | .nil => []
+  | .cons e es => e.ruleName? :: es.ruleNames
+
+/-- The names of the rules a list expression gives: its items' where it is a list literal, after any `let`s, else one
+computed name. -/
+def Expr.ruleNames {Γ : List Ty} {t : Ty} : Expr G Γ t → List (Option String)
+  | .list items => items.ruleNames
+  | .let_ _ body => body.ruleNames
+  | _ => [none]
+
+/-- The names of the rules a function gives, read off its body where it is a lambda, else one computed name. -/
+def Expr.lamRuleNames {Γ : List Ty} {t : Ty} : Expr G Γ t → List (Option String)
+  | .lam body => body.ruleNames
+  | _ => [none]
+
+end
+
+/-- The names of the rules a kept function gives, read off its source as `Step.broken` reads them: each rule's
+literal, none for a rule whose name is no literal. -/
+def Fun.written {t : Ty} (f : Fun t) : List (Option String) := f.body.lamRuleNames
+
+/-- Whether every rule the kept function gives is named by a string literal (`Illegal.computedRuleName`). -/
+def Fun.literal {t : Ty} (f : Fun t) : Bool := f.written.all Option.isSome
+
+/-- The literal names of the rules a kept function gives. -/
+def Fun.ruleNames {t : Ty} (f : Fun t) : List String := f.written.filterMap id
+
+/-- Whether every rule of the service, its machines, commands and queries is named by a string literal: check's
+computedRuleName rule. -/
+def ServiceV.literalRules (v : ServiceV) : Bool :=
+  v.invariants.literal && v.machines.all (·.invariants.literal) &&
+    v.commands.all (fun c => c.accepts.literal && c.ensures.literal) && v.queries.all (·.accepts.literal)
+
+/-- The service's rules whose name is no string literal (`Illegal.computedRuleName`), and the rules that share a
+name with another rule of their owner (`Illegal.ruleName`): two such rules are one name that two conditions break, so
+a line naming it cannot tell which. -/
+def ServiceV.ruleNameRules (v : ServiceV) : List (Illegal × String) :=
+  let check {t : Ty} (owner what : String) (f : Fun t) : List (Illegal × String) :=
+    (if f.literal then [] else
+      [(Illegal.computedRuleName, s!"{owner}: an {what}'s name is not a string literal; write the rule as #(\"name\", holds)")]) ++
+    (duplicates f.ruleNames).map fun n => (Illegal.ruleName, s!"{owner}: more than one {what} is named {n}")
+  check v.name "invariant" v.invariants ++
+    v.machines.flatMap (fun m => check s!"{v.name}.{m.name}" "invariant" m.invariants) ++
+    v.commands.flatMap (fun c => check s!"{v.name}.{c.name}" "accepts rule" c.accepts ++
+      check s!"{v.name}.{c.name}" "ensures rule" c.ensures) ++
+    v.queries.flatMap fun q => check s!"{v.name}.{q.name}" "accepts rule" q.accepts
+
+/-- A service with no ruleName or computedRuleName finding names every rule by a literal. -/
+theorem ServiceV.literalRules_of_ruleNameRules (v : ServiceV) (h : v.ruleNameRules = []) : v.literalRules = true := by
+  simp only [ServiceV.ruleNameRules, List.append_eq_nil_iff, List.flatMap_eq_nil_iff] at h
+  simp only [ServiceV.literalRules, Bool.and_eq_true, List.all_eq_true]
+  have hc {b : Bool} {x : Illegal × String} (e : (if b = true then [] else [x]) = []) : b = true := by
+    cases b <;> simp_all
+  obtain ⟨⟨⟨hi, hm⟩, hcs⟩, hq⟩ := h
+  exact ⟨⟨⟨hc hi.1, fun m hmm => hc (hm m hmm).1⟩, fun c hcc => ⟨hc (hcs c hcc).1.1, hc (hcs c hcc).2.1⟩⟩,
+    fun q hqq => hc (hq q hqq).1⟩
+
 end Tazuna.Ir

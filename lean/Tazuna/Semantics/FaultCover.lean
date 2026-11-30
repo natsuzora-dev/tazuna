@@ -2,7 +2,7 @@ import Tazuna.Semantics.FaultTarget
 import Tazuna.Semantics.StepRename
 
 /-! The targets a fault breaks, read off a service's declarations (`faultTargetsOf`), and the theorem that they miss no
-rule a step can break (`faultTargets_cover`), the fault analogue of `targets_cover`: every rule a fault names is a
+rule a step can break (`faultTargets_literal`), the fault analogue of `targets_cover`: every rule a fault names is a
 service or machine invariant's or a command's `ensures` rule, so its owner is declared and its name is a literal the
 source writes, the only names check lets a rule have; and every fault the cascade bound or an own effect makes is named by the
 cascade target or by the effect's name. The effect names are the handles the service's sends name (`sentHandles`),
@@ -247,9 +247,8 @@ theorem step_from (s : State v) (x : Input v) :
 
 end
 
-/-- T4's targets miss no rule: every rule a step's fault names, and the cascade bound, is met by a target of
-`faultTargetsOf`; an own effect's acceptance is met where its name is one the service's sends name. -/
-theorem faultTargets_cover (T : List TypeDecl) {v : ServiceV} (hl : v.literalRules = true) (s : State v)
+/-- T4's targets miss no rule where every rule is named by a literal (`faultTargets_cover` for a checked service). -/
+theorem faultTargets_literal (T : List TypeDecl) {v : ServiceV} (hl : v.literalRules = true) (s : State v)
     (x : Input v) (f : Fault) (hf : (step T v s x).outcome = .fault f) :
     ∀ a ∈ f.atoms, (∃ g ∈ faultTargetsOf v, g.meets a = true) ∨ ∃ n, a = .effect n := by
   intro a ha

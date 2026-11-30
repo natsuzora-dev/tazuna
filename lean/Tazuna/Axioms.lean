@@ -18,6 +18,7 @@ import Tazuna.Semantics.Reach
 import Tazuna.Semantics.PendingInv
 import Tazuna.Semantics.Settle
 import Tazuna.Semantics.Interleave
+import Tazuna.Smt.TargetsCover
 import Tazuna.Semantics.StepRename
 import Tazuna.Semantics.StepSame
 import Tazuna.Smt.Commute
