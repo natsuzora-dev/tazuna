@@ -1011,12 +1011,11 @@ theorem RequestV.rel_inv {R : PBij} {e : Ty} {x y : RequestV e} (h : RequestV.Re
     | none => exact .none
     | some h => exact .some (Fun.rel_inv h)
 
-theorem EffectV.rel_inv {R : PBij} {e : Ty} {x y : EffectV e} (h : EffectV.Rel R x y) : EffectV.Rel R.inv y x := by
+theorem OwnEffectV.rel_inv {R : PBij} {e : Ty} {x y : OwnEffectV e} (h : OwnEffectV.Rel R x y) :
+    OwnEffectV.Rel R.inv y x := by
   cases h with
-  | request h => exact .request (RequestV.rel_inv h)
-  | own h => exact .own (by cases h with
-    | command _ _ _ _ hv hf => exact .command _ _ _ _ (Ty.rel0_inv.1 hv) (Fun.rel_inv hf)
-    | query _ _ _ _ hv hf => exact .query _ _ _ _ (Ty.rel0_inv.1 hv) (Fun.rel_inv hf))
+  | command _ _ _ _ hv hf => exact .command _ _ _ _ (Ty.rel0_inv.1 hv) (Fun.rel_inv hf)
+  | query _ _ _ _ hv hf => exact .query _ _ _ _ (Ty.rel0_inv.1 hv) (Fun.rel_inv hf)
 
 namespace Step
 variable {r e : Ty}
@@ -1040,7 +1039,7 @@ theorem Acc.rel_inv {R : Ren} {a a' : Acc v} (h : Acc.Rel R a a') : Acc.Rel R.in
   exact ⟨⟨Ty.rel0_inv.1 hrec, Machines.rel_inv hmach, hpend.inv fun _ _ h => ⟨h.1, Sender.rel_inv h.2.1, h.2.2.1.symm, RequestV.rel_inv h.2.2.2⟩,
     PBij.point_inv.1 hnow, hb', hb⟩, hev.inv fun _ _ h => Ty.rel0_inv.1 h,
     hout.inv fun _ _ h => ⟨h.1, h.2.1.symm, h.2.2.1.symm, WireVal.rel_inv h.2.2.2⟩, ho', ho,
-    hown.inv fun _ _ h => OwnEffectV.rel_iff.2 (EffectV.rel_inv (OwnEffectV.rel_iff.1 h))⟩
+    hown.inv fun _ _ h => OwnEffectV.rel_inv h⟩
 
 end Step
 
