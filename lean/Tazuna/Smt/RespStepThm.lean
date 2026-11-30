@@ -811,7 +811,6 @@ theorem state_keeps_fixed (chk : Checked P E T v) (senv : ServiceEnv L v (shapes
     have hu := hx.resolve_left hxs
     exact quiet (by rw [hu]; simp) (by rw [hu]) (by rw [hu])
   obtain ⟨ivs, hivs⟩ := Option.isSome_iff_exists.1 hxs
-  -- The bound question of a kind, in a model that holds the state and the input, fails some assertion or the step fits.
   have bnd : ∀ inp ∈ proveInputs v (shapes v) senv.nT (stateWidth v), ∀ (a : StepAsk v inp.stepKind) (M : Model) (more : List Ty)
       (vs : List Srt), stepAsk L T P v senv inp = .ok a →
       (stateTys v (shapes v) ++ inp.tys ++ more).mapM L.srt? = some vs →
@@ -832,7 +831,6 @@ theorem state_keeps_fixed (chk : Checked P E T v) (senv : ServiceEnv L v (shapes
           have := hM n (by simp at h ⊢; omega)
           rwa [List.getElem_append_left (by simpa [stepAsk_tys L T P v senv ha] using h)] at this))
         (layoutSorted_prefix hvs hsel))
-  -- A trigger that fits the slots: the step's facts about it, or the step is quiet.
   have trig : ∀ (tr : v.event.den0) (tw : Val), embedV L v.event (Ty.up _ v.event_data tr) = some tw →
       (∀ ev ∈ (step T v s x).events, resp.opens ev = true → resp.answers ev (step T v s x).moment = false →
         ∃ d, resp.deadlineAt (step T v s x).state.records ev = some d ∧
@@ -868,7 +866,6 @@ theorem state_keeps_fixed (chk : Checked P E T v) (senv : ServiceEnv L v (shapes
       have hq := (step_quiet s x hna).1
       exact ⟨fun ev hev => (by rw [hq] at hev; cases hev), fun _ dv hdv => ⟨fun _ => ⟨dv, by rw [hst]; exact hdv,
         Int.le_refl _⟩, .inr (by rw [hst])⟩⟩
-  -- The plain covering model: the step's events fit the slots, and the instance fit after an accepted step.
   rcases covered_front chk senv hkeys hW x hivs with ⟨inp, hmem, hc, M, hM, hsel, hS, hxd, hcase⟩ | ⟨-, -, hst, halt⟩
   · rw [hfix] at hS
     obtain ⟨a, -, -, ha, -, -⟩ := hl inp hmem

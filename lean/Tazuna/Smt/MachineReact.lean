@@ -658,7 +658,6 @@ theorem react_step (m : MachineV r e) (hor : m.key.orderable = true) {rc : React
       E.Perm (Ty.sortBy T m.key (dedupBy (Ty.semWith Dsl.base m.key).2 (m.instances.fn (recs, ())))) := by
   have hpl := Ty.plain_of_orderable _ hor
   have hkd := m.key_data
-  -- The codes.
   obtain ⟨⟨ic, c1⟩, g1, hrc⟩ := bind_ok.1 hrc
   obtain ⟨⟨oc, c2⟩, g2, hrc⟩ := bind_ok.1 hrc
   obtain ⟨⟨xc, c4⟩, g4, hrc⟩ := bind_ok.1 hrc
@@ -669,7 +668,6 @@ theorem react_step (m : MachineV r e) (hor : m.key.orderable = true) {rc : React
   have hbagd : (Ty.fn [r] (.bag m.key)).isData = true := m.instances.ht
   have hi := m.instances.code_fn hbagd g1 hc1
   have hon := m.on.code_fn m.on.ht g2 hc2
-  -- The encoding's parts.
   obtain ⟨d, n, dt, h1, dn, nn, h3, db, nb, dtb, h8, h13, dflt, h10, kd, h14⟩ := me
   obtain ⟨⟨dopt, nopt⟩, h3', henc⟩ := bind_ok.1 henc
   obtain ⟨rcd, h4, henc⟩ := bind_ok.1 henc
@@ -684,7 +682,6 @@ theorem react_step (m : MachineV r e) (hor : m.key.orderable = true) {rc : React
   have hnb : nb ≤ n := h13
   have hrcd : Smt.Rel M L r (Ty.up _ m.records_data recs) rcd := (rel_ofTerm (need_ok.1 h4) _).2 hrec
   have hevc : Smt.Rel M L e (Ty.up _ m.event_data ev) evc := (rel_ofTerm (need_ok.1 h5) _).2 hevT
-  -- The bag `instances` returns.
   have hargs : (Ty.tuple [r]).isData = true := by simp [Ty.isData, Ty.isDatas, m.records_data]
   have hbagT : (Ty.bag m.key).isData = true := by simp [Ty.isData, hkd]
   have hbag : Smt.Rel M L (.bag m.key) (Ty.up _ hbagT (m.instances.fn (recs, ()))) bag := by
@@ -697,17 +694,14 @@ theorem react_step (m : MachineV r e) (hor : m.key.orderable = true) {rc : React
   have hbag' : Smt.Rel M L (.bag m.key) (Ty.up _ hbagT (m.instances.fn (recs, ()))) bagT :=
     (rel_term (need_ok.1 h7) _).1 hbag
   obtain ⟨svB, ysB, hSB, hlB, hwB, hpB, hyB⟩ := bag_view hbag' h8
-  -- The old table.
   have htbl' : Smt.Rel M L (.table m.key m.state) (Ty.up _ m.table_data tbl) x := htbl
   obtain ⟨sv, ys, hS, -, -, hp, hh⟩ := table_view htbl' h1
   rw [← instSlotsOf_slot] at hS
-  -- The new slots.
   obtain ⟨svN, svX, E, hN, hlN, hwN, hE, hhN, hX, hhX⟩ := assemble (T := T) m hpl _ hon recs tnow ev hrec hnow hevc
     tbl hS hp hh h3 (initial_rel m (need_ok.1 h9)) dflt hfx (need_ok.1 h3') _ svB ysB [] [] [] hSB hyB trivial trivial h11
     (mapM_ok _ _ _ h12) (fun o ho => (holds_allT _).1 hcs o.2 (List.mem_map.2 ⟨o, ho, rfl⟩))
   simp only [List.nil_append, List.map_nil] at hE
   rw [show dedupBy (Ty.semWith Dsl.base m.key).2 [] = [] from rfl, List.nil_append] at hE
-  -- The step's instances.
   let keys := Ty.sortBy T m.key (dedupBy (Ty.semWith Dsl.base m.key).2 (m.instances.fn (recs, ())))
   let O := keys.map fun k => (Step.reactKey m (instancesOf T m tbl) recs tnow ev k).1
   have hO : (Step.machineStep T recs tnow ev m (instancesOf T m tbl)).1 = O := by
@@ -752,7 +746,6 @@ theorem react_step (m : MachineV r e) (hor : m.key.orderable = true) {rc : React
       (List.mergeSort_perm _ (fun a b => (Ty.cmp T m.key a b).isLE)).symm
   refine ⟨⟨m.tableOf O hU, ?_, by rw [hO]; exact instancesOf_entries T m O ⟨hsorted, hU⟩⟩, svX, E,
     by simpa [List.map_map, Function.comp_def, StartSlot.slot] using hX, hhX, hEp⟩
-  -- The new table term.
   obtain ⟨hf1, m1, hft1⟩ := collD_ok h1
   have hpad := slotsDen_replicate (M := M) false (⟨[kd, dflt], rfl⟩ : SlotItems 2) rfl (n - nb)
   have hlS : (slotsOf db dtb nb 1 bagT).length = nb := by simp [slotsOf]

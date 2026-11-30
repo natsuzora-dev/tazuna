@@ -651,7 +651,6 @@ theorem unrollOne_covers (hL : SortedLayout L) (goal : StepGoal v senv.nT) (S : 
   have hlen : ∀ y ∈ inps, (kindVals L hc x y).length = y.tys.length := fun y hy => by
     obtain ⟨⟨p, hpk, c, rfl⟩, -⟩ := hat.2 y hy
     exact (forall2_length (kindVals_sorted hc hpk c x)).symm
-  -- Each placed kind's constants hold its values, and its types have sorts.
   have hplaced : ∀ y ∈ inps, ∃ p ∈ unrollKinds v (shapes v) senv.nT (i != 0), ∃ c, y = p.2 c ∧
       (∀ q (h : q < (kindVals L hc x (p.2 c)).length), M.vars (c + q) = (kindVals L hc x (p.2 c))[q]) ∧
       ∀ t ∈ (p.2 c).tys, (L.srt? t).isSome = true := fun y hy => by
@@ -691,7 +690,6 @@ theorem unrollOne_covers (hL : SortedLayout L) (goal : StepGoal v senv.nT) (S : 
         unrollKind L T P v senv goal S shown (.var b) inp) hi)
       simp [hu] at this
     | ok y => exact ⟨y, rfl, hoks ▸ List.mem_filterMap.2 ⟨_, List.mem_map_of_mem hi, by simp [hu]⟩⟩
-  -- A kind the model picks is the input's, and decodes to it.
   have hpicked : ∀ inp ∈ inps, ∀ t, encodeStep L T P v senv S inp = .ok t →
       Holds M (selectsT (.var b) ⟨inp, t⟩) → inp.decode M L hc = some x := by
     intro inp hi t ht hpk
@@ -719,7 +717,6 @@ theorem unrollOne_covers (hL : SortedLayout L) (goal : StepGoal v senv.nT) (S : 
       simp only [holds_andT]
       exact ⟨SymInput.wf_of_decode hwf hdec, hcodes, hsites, hcond, hokH, hvalid, hknown⟩
     · exact .inl hpk
-  -- The input's own kind is picked.
   have hpickEq : ∀ inp : SymInput v (shapes v) senv.nT, inp.kind = x.kind →
       Holds M (.eq (.var b) (.int inp.kind.pick)) :=
     fun inp he => by

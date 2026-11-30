@@ -164,7 +164,6 @@ theorem depthOk_cover {Leaf : List (PickKind v) → Prop} {Dead : PickKind v →
   split at hok
   case h_2 => cases hok
   rename_i Bd hBd
-  -- A cube the checker reads: its runs, and that it refuses no kind.
   have hread : ∀ ps g, cubeLeaf cube base d ps = some g → ∃ Bj C, base (d - ps.length) = some Bj ∧
       cube Bj.1 ps = some (.ok C) ∧ C.refused = [] ∧ C.goal = g := by
     intro ps g h

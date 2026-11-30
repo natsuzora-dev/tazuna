@@ -612,7 +612,6 @@ theorem timers_encode (m : MachineV r e)
   have hperm : (ys.map (instOfD m)).Perm (instancesOf T m tbl) := instancesOf_perm m tbl hp
   have hctx : ∀ t ∈ [Ty.timerCtx m.key m.state r], t.isFn = false := by simp [Ty.timerCtx, Ty.isFn]
   have hrec' : RelV L r (Ty.up _ m.records_data recs) (records.denote M) := hrec
-  -- What one slot's terms say of the instance it holds.
   have hsl : ∀ (sl : InstSlot) (q : (InstSlot × Term) × Term), timerSlot L m tc records sl = .ok q → q.1.1 = sl := by
     rintro ⟨f, key, st⟩ q hq
     obtain ⟨_, _, hq⟩ := bind_ok.1 hq

@@ -313,7 +313,6 @@ theorem starts_rel {P : List AnySite} (hP : SitesUnique P) {shs : List (PendingS
     obtain ⟨⟨oS, q1⟩, h5, henc⟩ := bind_ok.1 henc
     obtain ⟨⟨rest, n'', orest, q''⟩, h4, henc⟩ := bind_ok.1 henc
     cases pure_ok.1 henc
-    -- The requests' start slots, and the own commands and queries' slots with their places.
     have hparts : StartSlots M L T m (if (L.ownsOf e).isEmpty then st else (st.map
           (splitStart senv.dE (L.effectsOf e).length (L.ownsOf e).length senv.dopt)).map (·.1)) (Step.reqsOf effs) ∧
         q1.denote M = .int ((q0 + (Step.queuedOf effs).length : Nat) : Int) ∧
@@ -392,7 +391,6 @@ theorem pending_rel {v : ServiceV} {shs : List (PendingShape v.event)} {ds : Lis
   have hT := slotsOf_den d dt 2 pending sv0 hv hw0
   rw [hl] at hT
   obtain ⟨tv', zs', hS', hl', hw', hperm, hh'⟩ := moveAll_rel d dt hS hw hh hT hw0 hh0 hc
-  -- The requests in the order of the effects.
   obtain ⟨zs'', hzp, hq'⟩ := forall2_perm hxs (forall2_flip hq)
   have hq'' := forall2_flip hq'
   refine ⟨zs''.map fun y => pendingOf shs y.1 y.2, forall2_map_right (R := fun a y => Step.Writes ds a (pendingOf shs y.1 y.2)) _ (fun _ _ h => h) (forall2_imp (fun _ _ h => h.2) hq''), ?_⟩

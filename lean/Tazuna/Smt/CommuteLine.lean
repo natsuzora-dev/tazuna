@@ -201,7 +201,6 @@ theorem commute_model (hL : SortedLayout L) {s : State v} (hkeys : Step.KeysOk T
     exact List.getElem_replicate ..
   have hpair : ∀ n (h : n < (commuteQTys v).length) (h' : n < (commuteTys v).length), (commuteQTys v)[n] = (commuteTys v)[n] :=
     fun n _ h' => List.getElem_append_left h'
-  -- Each state or effect variable holds a value of its sort, the effects' at the effect datatype's.
   have hvar : ∀ n t, (commuteTys v)[n]? = some t → ∀ dts σ, L.datatypes? = some dts → L.srt? t = some σ →
       Val.InSrt dts σ ((coverModel L base).vars n) := fun n t ht dts σ hD hs => by
     by_cases hlt : n < (stateTys v (shapes v)).length

@@ -259,7 +259,6 @@ theorem after_rel_matched {n : Nat} {hc : v.caller.isData = true} {S : SymState 
       simp only [StepOut.Rel, CommandOut.Rel] at hrel
       simp only [StepOut.after, holds_andT, holds_or, holds_not, holds_allT_rules]
       have hbump := stateRel_bump hR
-      -- Where the step is not admitted, it takes a counter and leaves the rest.
       have notAdm : ¬ (Holds M o.callerOk ∧ brokenIn M o.rules = [] ∧ Holds M o.decided.ok) →
           r.state = { s with fresh := s.fresh + 1 } → (∀ f, r.outcome ≠ .fault f) →
           (((¬ (Holds M o.callerOk ∧ brokenIn M o.rules = [] ∧ Holds M o.decided.ok) ∨

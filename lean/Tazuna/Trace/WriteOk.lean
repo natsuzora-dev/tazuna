@@ -387,7 +387,6 @@ theorem key_wire (j : Fin v.machines.length) : (v.machines.get j).key ∈ v.wire
 theorem runInput_ok (chk : Smt.Checked P E T v) {run : Run v} (hinv : Inv P run.state) (hok : run.names.Ok)
     (k : Nat) (x : Input v) (hnf : (step T v run.state x).outcome.taken = true) :
     ∃ run', run.input T v k x = .ok run' ∧ run'.state = (step T v run.state x).state ∧ run'.names.Ok := by
-  -- A request: its caller and input are written, then the step.
   have request : ∀ (name : String) (caller : v.caller.den0) (value : WireVal), value.1 ∈ v.wireTys →
       ∀ inp : Input v, (step T v run.state inp).outcome.taken = true →
       ∃ run', Run.input.request T v run k name inp caller value = .ok run' ∧

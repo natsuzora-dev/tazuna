@@ -181,7 +181,6 @@ theorem runs_agree {I : α → Prop} (hE : Equiv E) (hS : Simulates S E) (hD : C
       | limit _ => exact .inl rfl
   | succ n ih =>
     intro a ha r r' hr hr'
-    -- From a state where `I` holds and the step `j` faults, every run faults.
     have faulty : ∀ b, I b → ∀ j < S.len b, Faults (S.pick b j) → ∀ {r}, Runs S n b r → Faults r := by
       intro b hb j hj hf r hr
       cases n with
@@ -191,7 +190,6 @@ theorem runs_agree {I : α → Prop} (hE : Equiv E) (hS : Simulates S E) (hD : C
         cases hp : S.pick b j with
         | ok _ => intro hf; exact hf.elim
         | error e => intro _; exact (ih b hb hr (.fault hj hp)).faults hE trivial
-    -- One order succeeds with `b` and the other faults: both runs fault.
     have mixed : ∀ i j b e, i < S.len a → j < S.len a → i ≠ j → S.pick a i = .ok b → S.pick a j = .error e → I a →
         ∀ {r}, Runs S n b r → Faults r := by
       intro i j b e hi hj hij hb he ha r hr

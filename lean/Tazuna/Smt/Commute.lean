@@ -687,7 +687,6 @@ theorem commute_terms {P : List AnySite} {E : List AnyEffectSite} (chk : Checked
   have hinvb := Step.runOwn_inv T chk.reach a0 hinv x1 hb
   have hfb := Step.runOwn_fresh T hb
   have hv1 : ¬ Holds M _ := fun h => hviol ((holds_and _ _).2 ⟨(holds_not _).2 hfa1, h⟩)
-  -- Order A, `e1` then `e2`, where its second step does not fault.
   have runA : ¬ Holds M a2.fault → ∃ A, Step.runOwn T b x2 = .ok A ∧
       AccRel M L T (shapes v) a0 (a1.done.join a2.done) a2.fresh 0 (.ok A) ∧ Step.QueueOk P A ∧
       A.state.fresh = a0.state.fresh + 2 := fun hfa2 => by
@@ -834,8 +833,6 @@ theorem commute_fits {P : List AnySite} {E : List AnyEffectSite} (chk : Checked 
     simp only [Term.denote, hR.fresh, Val.toInt, Step.Acc.withFresh]; push_cast; rfl
   have eC1 := ownKind_encode chk hshs (shapesHold_shapes v) (a0.withFresh (a0.state.fresh + 1)) happ hca senv
     hR.records hR.now hfr1 hR.nextId hq0 hR.machines x2 hreach2 he2 hk2 h3 hy3
-  -- Where the first step of an order holds its condition, its fault term says whether it faults, and where it runs
-  -- to its end the second step's condition is exact from there.
   have second1 : Holds M c1 → (Holds M a1.fault ↔ ∃ g, Step.runOwn T a0 x1 = .error g) ∧
       ∀ b, Step.runOwn T a0 x1 = .ok b → (Holds M c2 ↔ ownFits L.count T b.state x2) := fun hc1 => by
     obtain ⟨hfA1, hA1⟩ := eA1.2 hc1
@@ -1176,7 +1173,6 @@ theorem commute_sound {P : List AnySite} {E : List AnyEffectSite} (chk : Checked
   have hcodes : ∀ ws S, (∀ t ∈ slotParts S, t.varsLt (commuteVar v + 2) = true) →
       codesOf (Mw ws) S = codesOf (Mw fun _ => 0) S := fun ws S h => by
     rw [hrest ws]; exact codesOf_vars (hvars ws) h
-  -- For each comparison, the index of a slot whose item the two runs hold a different number of times, if any.
   let Mis (i n : Nat) : Prop := ∃ (b : List (Slot 1) × List (Slot 1)) (sl : Slot 1), o.bags[i]? = some b ∧
     (b.1 ++ b.2)[n]? = some sl ∧ Holds (Mw fun _ => 0) sl.1 ∧
     countBy Val.beq (sl.2[0].denote (Mw fun _ => 0)) (codesOf (Mw fun _ => 0) b.1) ≠

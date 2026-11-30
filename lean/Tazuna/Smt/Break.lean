@@ -146,7 +146,6 @@ theorem noModel_breaks (chk : Checked P E T v) (senv : ServiceEnv L v (shapes v)
     intro hx
     have hne : ps ≠ [] := by rintro rfl; cases hk
     have hp1 : 1 ≤ ps.length := List.length_pos_iff.2 hne
-    -- The picks of the run before the break step are the cube's before its last, and the break step's is its last.
     have hsplit : (ys.drop (d - ps.length)).map (·.kind) = ps.dropLast ∧ x.kind = k := by
       rw [List.drop_append_of_le_length (by omega), List.map_append] at hx
       have h1 := congrArg List.dropLast hx
@@ -169,7 +168,6 @@ theorem noModel_breaks (chk : Checked P E T v) (senv : ServiceEnv L v (shapes v)
       simp only [List.length_append, List.length_replicate, List.length_map, List.length_dropLast]; omega
     have htys := unrollBase_tys_succ senv hBc (by rw [hflen, hlen]; exact hBd) (.breaks g)
       B.last (B.steps.flatMap (·.shows)) (some k)
-    -- The model: the run's values, then the break step's.
     simp only [unrollBase] at hBc
     obtain ⟨B0, h0, hBc⟩ := bind_ok.1 hBc
     obtain ⟨hS0, -, ht0, hv0, ha0, hs0, hr0⟩ := initBase_ok L v senv h0
@@ -218,7 +216,6 @@ theorem noModel_breaks (chk : Checked P E T v) (senv : ServiceEnv L v (shapes v)
         rw [List.getElem?_append_right (by omega), show tys.length + q - (runVals L v hc senv.nT 0 0 ys).length = q
           by omega]
         exact List.getElem?_eq_getElem h)
-    -- Every variable of the cube's question holds a value of its sort.
     have hvb := (unrollOne_vals chk senv (.breaks g) last
       (steps.flatMap (·.shows)) ys.length tys.length (some k) x)
     have hall : Forall2 (SortedIf L) Bd.tys (runVals L v hc senv.nT 0 0 ys ++ stepVals L v hc senv.nT ys.length tys.length x) := by

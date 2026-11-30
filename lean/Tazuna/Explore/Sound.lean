@@ -465,7 +465,6 @@ theorem stop_case (chk : Smt.Checked P E T v) (hv : v.Equivariant) {st : SearchS
     {e : Stopped} (he : e = .exhausted → lo = hi) : Covers P T sc st k e := by
   have hcl : ∀ i (h : i < st.nodes.size), i < lo → Closed T sc st (st.nodes[i]).1 :=
     fun i h hi x hx => (hC i h hi x hx).1
-  -- With no node left, every node is closed and every node a run reaches relates to one.
   have hall : e = .exhausted → (∀ i (h : i < st.nodes.size), i < lo) ∧
       ∀ {j : Nat} {m : Node v}, Reach T sc j m → ∃ i, ∃ h : i < st.nodes.size, Sim P m (st.nodes[i]).1 := by
     intro he'
@@ -538,7 +537,6 @@ theorem levels_spec (chk : Smt.Checked P E T v) (hv : v.Equivariant) {depth cap 
           · obtain ⟨r1, r2⟩ := hC i hi' hil x hx
             exact ⟨r1.mono hext, fun n' hn => .inr (hext.seen _ (r2 n' hn))⟩
           · exact gd i hi' (by omega) hih x hx
-        -- The nodes below `lo` reach keys the search held when the level began, all of them below `hi`.
         have hkeys : ∀ i (h : i < st.nodes.size), i < lo → ∀ x ∈ inputsOf sc (st.nodes[i]).1, ∀ n',
             (move T (st.nodes[i]).1 x).next = some n' →
               ∃ i', ∃ h' : i' < st.nodes.size, i' < hi ∧ (st.nodes[i']).1.key = n'.key := by
