@@ -53,7 +53,7 @@ mutual
 /-- Two values as a step holds them with one code relate with every id renamed to itself: they are the same value,
 bags and tables read as multisets. A type that is not data has no code, so no value of it relates to one. -/
 theorem relD_same : (t : Ty) → {x y : t.den0} → {z : Val} → RelD L t x z → RelD L t y z → Ty.rel0 PBij.refl t x y
-  | .int, _, _, _, hx, hy | .span, _, _, _, hx, hy => by
+  | .int, _, _, _, hx, hy | .span, _, _, _, hx, hy | .bool, _, _, _, hx, hy => by
     simp only [RelD] at hx hy
     rw [hx] at hy
     cases hy
@@ -73,12 +73,7 @@ theorem relD_same : (t : Ty) → {x y : t.den0} → {z : Val} → RelD L t x z �
     rw [hx] at hy
     obtain rfl := idVal_inj hy
     exact IdV.rel_refl x
-  | .adt 0 _ vs, x, y, _, ⟨h, hx⟩, ⟨_, hy⟩ => by
-    subst h
-    rw [hx] at hy
-    rcases x with _ | _ | e <;> rcases y with _ | _ | e' <;>
-      first | trivial | exact nomatch e | exact nomatch e' | simp [altsBool0] at hy
-  | .adt (_ + 1) _ vs, _, _, _, ⟨d, _, hf, hx⟩, ⟨d', _, hf', hy⟩ => by
+  | .adt _ _ vs, _, _, _, ⟨d, _, hf, hx⟩, ⟨d', _, hf', hy⟩ => by
     obtain rfl := find_det hf hf'
     exact relDAlts_same d 0 vs hx hy
   | .tuple ts, _, _, _, ⟨d, _, vals, hf, hx, hvs⟩, ⟨d', _, vals', hf', hy, hvs'⟩ => by

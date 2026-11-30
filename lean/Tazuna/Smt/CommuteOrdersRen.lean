@@ -51,7 +51,7 @@ theorem Dsl.idxOf_inj {k k' : Dsl} (h : Dsl.all.idxOf k = Dsl.all.idxOf k') : k 
 
 mutual
 theorem Ty.term_inj : (t : Ty) → {t' : Ty} → Ty.term t = Ty.term t' → t = t'
-  | .int, t', h | .str, t', h | .id, t', h | .span, t', h => by cases t' <;> first | rfl | (simp [Ty.term] at h)
+  | .int, t', h | .str, t', h | .id, t', h | .span, t', h | .bool, t', h => by cases t' <;> first | rfl | (simp [Ty.term] at h)
   | .point u, t', h => by
     cases t' <;> simp [Ty.term] at h
     rename_i u'
@@ -120,6 +120,8 @@ theorem Ty.canonBy_transport (hσ : ∀ {c c' d d'}, R.rel c c' → R.rel d d' �
     Ty.canonBy σ1 t x = Ty.canonBy σ2 t y → Ty.canonBy σ1' t x' = Ty.canonBy σ2' t y'
   | .int, _, _, _, _, hx, hy, h | .str, _, _, _, _, hx, hy, h | .span, _, _, _, _, hx, hy, h => by
     cases hx; cases hy; exact h
+  | .bool, x, _, y, _, hx, hy, h => by
+    cases hx; cases hy; cases x <;> cases y <;> first | rfl | exact absurd h (by simp [Ty.canonBy])
   | .point _, _, _, _, _, hx, hy, h => by
     have e : _ = _ := Erl.int.inj h
     subst e

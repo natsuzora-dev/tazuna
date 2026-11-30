@@ -32,7 +32,7 @@ theorem enc_tree : (t : Ty) → (x : t.den0) → (w : Wire) → enc T name t x =
     ∃ te tl, valTree T t x = some te ∧ wireTree T t w = some tl ∧ Tree.Same (te.map β) tl
   | .int, x, w, h | .span, x, w, h => by
     simp only [enc, Option.some.injEq] at h; subst h; exact ⟨_, _, rfl, rfl, rfl⟩
-  | .str, x, w, h => by
+  | .str, x, w, h | .bool, x, w, h => by
     simp only [enc, Option.some.injEq] at h; subst h; exact ⟨_, _, rfl, rfl, rfl⟩
   | .point .day, x, w, h | .point .ms, x, w, h => by
     simp only [enc, Option.some.injEq] at h; subst h; exact ⟨_, _, rfl, rfl, rfl⟩
@@ -66,11 +66,7 @@ theorem enc_tree : (t : Ty) → (x : t.den0) → (w : Wire) → enc T name t x =
     refine ⟨.seq tes, .seq tls, by simp [valTree, h1], by simp [wireTree, h2], ?_⟩
     simp only [Tree.map, Tree.maps_eq]
     exact Tree.same_seq.2 (forall2_map_left_iff.2 h3)
-  | .adt 0 _ vs, x, w, h => by
-    have hw : enc T name (.adt 0 _ vs) x = encBool vs x := rfl
-    rw [hw] at h
-    obtain ⟨b, rfl⟩ := encBool_bool h
-    refine ⟨.atom (.atom (if b then "true" else "false")), .atom (.atom (if b then "true" else "false")), by simp [valTree, h, litTree], by simp [wireTree, decBool_encBool vs x _ h, litTree], rfl⟩
+  | .adt 0 _ _, _, _, h => nomatch (show (none : Option _) = some _ from h)
   | .adt 1 _ vs, x, w, h => by
     have hw : enc T name (.adt 1 _ vs) x = encNil vs x := rfl
     rw [hw] at h
@@ -196,19 +192,6 @@ section Same
 variable (T : List TypeDecl)
 
 
-theorem encBool_ids {vs : List (List Ty)} {x : (Ty.semAltsWith Dsl.base vs).1} {w : Wire}
-    (h : encBool vs x = some w) : idsOfAlts T vs x = [] := by
-  match vs, x with
-  | [], x => exact nomatch x
-  | [] :: _, .inl () => rfl
-  | (_ :: _) :: _, .inl _ => have h : none = some w := h; cases h
-  | f :: vs, .inr y =>
-    match vs, y with
-    | [], y => exact nomatch y
-    | [] :: _, .inl () => cases f <;> rfl
-    | (_ :: _) :: _, .inl _ => cases f <;> (have h : none = some w := h; cases h)
-    | g :: _, .inr _ => cases f <;> cases g <;> (have h : none = some w := h; cases h)
-
 theorem encNil_ids {vs : List (List Ty)} {x : (Ty.semAltsWith Dsl.base vs).1} {w : Wire}
     (h : encNil vs x = some w) : idsOfAlts T vs x = [] := by
   match vs, x with
@@ -248,6 +231,8 @@ theorem valTree_leaves : (t : Ty) → (x : t.den0) → (te : Tree Key) → valTr
     te.leaves.Perm (freshKeys (idsOf T t x))
   | .int, _, te, hx | .str, _, te, hx | .point .day, _, te, hx | .point .ms, _, te, hx | .span, _, te, hx => by
     simp only [valTree, Option.some.injEq] at hx; subst hx; simp [Tree.leaves, idsOf, freshKeys]
+  | .bool, _, te, hx => by
+    simp only [valTree, litTree, Option.some.injEq] at hx; subst hx; simp [Tree.leaves, idsOf, freshKeys]
   | .id, .fresh a b, te, hx => by
     simp only [valTree, Option.some.injEq] at hx; subst hx; exact .refl _
   | .id, .named _, te, hx => by
@@ -268,14 +253,7 @@ theorem valTree_leaves : (t : Ty) → (x : t.den0) → (te : Tree Key) → valTr
     obtain ⟨tes, htes, rfl⟩ := hx
     simp only [Tree.leaves, idsOf]
     exact valTrees_leaves ts x tes htes
-  | .adt 0 _ vs, x, te, hx => by
-    have e : valTree T (.adt 0 _ vs) x = (encBool vs x).bind litTree := rfl
-    rw [e, Option.bind_eq_some_iff] at hx
-    obtain ⟨w, hw, hl⟩ := hx
-    obtain ⟨b, rfl⟩ := encBool_bool hw
-    simp only [litTree, Option.some.injEq] at hl
-    subst hl
-    simp [Tree.leaves, idsOf, encBool_ids T hw, freshKeys]
+  | .adt 0 _ _, _, _, hx => nomatch (show (none : Option _) = some _ from hx)
   | .adt 1 _ vs, x, te, hx => by
     have e : valTree T (.adt 1 _ vs) x = (encNil vs x).bind litTree := rfl
     rw [e, Option.bind_eq_some_iff] at hx

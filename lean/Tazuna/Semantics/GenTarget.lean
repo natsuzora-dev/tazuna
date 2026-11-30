@@ -36,15 +36,18 @@ def variantName (i k : Nat) : Option String := ((T[i]?).bind (·.variants[k]?)).
 /-- The constructor a value of a custom type is built with, by name; none for other types. -/
 def variantOf : (t : Ty) → t.den0 → Option String
   | .adt i _ vs, x => variantName T i (altIndex vs x)
+  | .bool, b => variantName T PreludeTy.bool.index (cond b 0 1)
   | _, _ => none
 
 /-- Every constructor name `variantOf` can give at the type. -/
 def variantsOf : Ty → List (Option String)
   | .adt i _ vs => (List.range vs.length).map (variantName T i)
+  | .bool => (List.range 2).map (variantName T PreludeTy.bool.index)
   | _ => [none]
 
 theorem variantOf_mem : (t : Ty) → (x : t.den0) → variantOf T t x ∈ variantsOf T t
   | .adt _ _ vs, x => List.mem_map.2 ⟨altIndex vs x, List.mem_range.2 (altIndex_lt vs x), rfl⟩
+  | .bool, b => List.mem_map.2 ⟨cond b 0 1, List.mem_range.2 (by cases b <;> decide), rfl⟩
   | .int, _ | .str, _ | .list _, _ | .tuple _, _ | .fn _ _, _ | .param _, _ | .bag _, _ | .table _ _, _
   | .point _, _ | .id, _ | .dsl _ _, _ | .span, _ => List.mem_singleton.2 rfl
 

@@ -226,8 +226,8 @@ def dataT : (t : Ty) → t.den → Option Term
   | .point _, n => some (.int n)
   | .dsl .fresh _, n => some (.int (Int.ofNat n))
   | .id, x => (L.find? .id).map fun (d, _) => (idVal d x).term
-  | .adt 0 _ [[], []], x => some (.bool (altsBool x))
-  | .adt (i + 1) a vs, x => match L.find? (.adt (i + 1) a vs) with
+  | .bool, x => some (.bool x)
+  | .adt i a vs, x => match L.find? (.adt i a vs) with
     | some (d, _) => dataAlts d 0 vs x
     | none => none
   | .tuple ts, x => match L.find? (.tuple ts) with

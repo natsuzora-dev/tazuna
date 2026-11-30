@@ -243,7 +243,7 @@ def FRel : (t : Ty) → t.den → FT t → Code t → Prop
   | .fn ps r, f, φ, sf => ∀ xs φs ss, Rels M L ps xs ss → FRels ps xs φs ss → ∀ s c, sf ss = .ok (s, c) →
       (Holds M c ↔ (φ xs φs).1) ∧ (Holds M c → FRel r (f xs) (φ xs φs).2 s)
   | .dsl _ _, _, _, _ | .list _, _, _, _ | .int, _, _, _ | .str, _, _, _ | .tuple _, _, _, _ | .adt .., _, _, _
-  | .param _, _, _, _ | .bag _, _, _, _ | .table .., _, _, _ | .point _, _, _, _ | .id, _, _, _ | .span, _, _, _ => True
+  | .param _, _, _, _ | .bag _, _, _, _ | .table .., _, _, _ | .point _, _, _, _ | .id, _, _, _ | .span, _, _, _ | .bool, _, _, _ => True
 def FRels : (ts : List Ty) → Ty.dens ts → FTs ts → Codes ts → Prop
   | [], _, _, _ => True
   | t :: ts, (x, xs), (φ, φs), (s, ss) => FRel t x φ s ∧ FRels ts xs φs ss
@@ -263,7 +263,7 @@ theorem frel_of_notFn : {t : Ty} → t.isFn = false → (x : t.den) → (φ : FT
   | .fn .., h, _, _, _ => nomatch h
   | .dsl _ _, _, _, _, _ | .list _, _, _, _, _ | .int, _, _, _, _ | .str, _, _, _, _ | .tuple _, _, _, _, _
   | .adt .., _, _, _, _ | .param _, _, _, _, _ | .bag _, _, _, _, _ | .table .., _, _, _, _ | .point _, _, _, _, _
-  | .id, _, _, _, _ | .span, _, _, _, _ => trivial
+  | .id, _, _, _, _ | .span, _, _, _, _ | .bool, _, _, _, _ => trivial
 
 theorem frels_of_notFn : {ts : List Ty} → (∀ t ∈ ts, t.isFn = false) → (xs : Ty.dens ts) → (φs : FTs ts) →
     (ss : Codes ts) → FRels M L ts xs φs ss
@@ -274,7 +274,7 @@ theorem frels_of_notFn : {ts : List Ty} → (∀ t ∈ ts, t.isFn = false) → (
 theorem ofTerm_notFn : {t : Ty} → {x : Term} → {s : Code t} → Code.ofTerm? t x = some s → t.isFn = false
   | .fn .., _, _, h => nomatch h
   | .dsl _ _, _, _, _ | .list _, _, _, _ | .int, _, _, _ | .str, _, _, _ | .tuple _, _, _, _ | .adt .., _, _, _
-  | .param _, _, _, _ | .bag _, _, _, _ | .table .., _, _, _ | .point _, _, _, _ | .id, _, _, _ | .span, _, _, _ => rfl
+  | .param _, _, _, _ | .bag _, _, _, _ | .table .., _, _, _ | .point _, _, _, _ | .id, _, _, _ | .span, _, _, _ | .bool, _, _, _ => rfl
 
 theorem ofTerms_notFn : {ts : List Ty} → {xs : List Term} → {ss : Codes ts} → Codes.ofTerms? ts xs = some ss →
     ∀ t ∈ ts, t.isFn = false
@@ -298,7 +298,7 @@ theorem frel_share : {t : Ty} → {x : t.den} → {φ : FT t} → {s : Code t} �
   | .fn .., _, _, _, h => h
   | .dsl _ _, _, _, _, _ | .list _, _, _, _, _ | .int, _, _, _, _ | .str, _, _, _, _ | .tuple _, _, _, _, _
   | .adt .., _, _, _, _ | .param _, _, _, _, _ | .bag _, _, _, _, _ | .table .., _, _, _, _ | .point _, _, _, _, _
-  | .id, _, _, _, _ | .span, _, _, _, _ => trivial
+  | .id, _, _, _, _ | .span, _, _, _, _ | .bool, _, _, _, _ => trivial
 
 theorem frels_share : {ts : List Ty} → {xs : Ty.dens ts} → {φs : FTs ts} → {ss : Codes ts} → FRels M L ts xs φs ss →
     FRels M L ts xs φs (Codes.share ts ss)
@@ -322,7 +322,7 @@ theorem encodePat_notFn {t : Ty} {Δ : List Ty} : (p : Pat t Δ) → t.isFn = fa
   | .wild, _, _, _, _, _ => by simp
   | .bind, ht, _, _, _, _ => by simpa using ht
   | .int _, _, _, _, _, _ => by simp
-  | .str _, _, _, _, _, _ => by simp
+  | .str _, _, _, _, _, _ | .bool _, _, _, _, _, _ => by simp
   | @Pat.tuple ts _ ps, _, s, m, δs, h => by
     simp only [encodePat] at h
     obtain ⟨d, -, h⟩ := bind_ok.1 h
@@ -365,7 +365,7 @@ theorem encodePat_frel {t : Ty} {Δ : List Ty} : (p : Pat t Δ) → (x : t.den) 
   | .wild, _, _, _, _, _, _, _, _, _ => trivial
   | .bind, _, _, _, hx, _, _, h, δ, hδ => by cases h; cases hδ; exact ⟨hx, trivial⟩
   | .int _, _, _, _, _, _, _, _, _, _ => trivial
-  | .str _, _, _, _, _, _, _, _, _, _ => trivial
+  | .str _, _, _, _, _, _, _, _, _, _ | .bool _, _, _, _, _, _, _, _, _, _ => trivial
   | @Pat.tuple ts _ ps, x, φ, s, _, m, δs, h, δ, _ =>
     frels_of_notFn (encodePat_notFn (.tuple ps) rfl s m δs h) _ _ _
   | @Pat.ctor _ _ vs _ v ps, x, φ, s, _, m, δs, h, δ, _ =>
@@ -815,7 +815,7 @@ theorem encode_exact {Γ : List Ty} {t : Ty} : (e : Expr G Γ t) → (σ : Codes
     (Holds M c ↔ (Expr.fits L.count D g gf e ρ φ).1) ∧
       (Holds M c → FRel M L t (e.eval D g ρ) (Expr.fits L.count D g gf e ρ φ).2 s)
   | .int n, _, _, _, _, _, s, c, h => by cases h; exact ⟨⟨fun _ => trivial, fun _ => holds_tt⟩, fun _ => trivial⟩
-  | .str lit, _, _, _, _, _, s, c, h => by
+  | .str _, _, _, _, _, _, s, c, h | .bool _, _, _, _, _, _, s, c, h => by
     simp only [encode] at h; cases h; exact ⟨⟨fun _ => trivial, fun _ => holds_tt⟩, fun _ => trivial⟩
   | .var v, σ, ρ, φ, _, hφ, s, c, h => by
     cases h; exact ⟨⟨fun _ => trivial, fun _ => holds_tt⟩, fun _ => var_frel v ρ φ σ hφ⟩
@@ -831,15 +831,12 @@ theorem encode_exact {Γ : List Ty} {t : Ty} : (e : Expr G Γ t) → (σ : Codes
     simp only [encode] at h
     obtain ⟨⟨x, c1⟩, h1, h⟩ := bind_ok.1 h
     have he := encode_exact e σ ρ φ hσ hφ x c1 h1
-    cases i with
-    | zero => cases h
-    | succ i =>
-      simp only at h
-      split at h
-      · obtain ⟨r, h2, h⟩ := bind_ok.1 h
-        cases pure_ok.1 h
-        exact ⟨he.1, fun _ => frel_of_notFn (ofTerm_notFn (need_ok.1 h2)) _ _ _⟩
-      · cases h
+    simp only at h
+    split at h
+    · obtain ⟨r, h2, h⟩ := bind_ok.1 h
+      cases pure_ok.1 h
+      exact ⟨he.1, fun _ => frel_of_notFn (ofTerm_notFn (need_ok.1 h2)) _ _ _⟩
+    · cases h
   | @Expr.index _ _ ts e k, σ, ρ, φ, hσ, hφ, s, c, h => by
     simp only [encode] at h
     obtain ⟨⟨x, c1⟩, h1, h⟩ := bind_ok.1 h
@@ -851,17 +848,14 @@ theorem encode_exact {Γ : List Ty} {t : Ty} : (e : Expr G Γ t) → (σ : Codes
     simp only [encode] at h
     obtain ⟨⟨x, c1⟩, h1, h⟩ := bind_ok.1 h
     have he := encode_exact e σ ρ φ hσ hφ x c1 h1
-    cases i with
-    | zero => cases h
-    | succ i =>
-      simp only at h
-      split at h
-      · obtain ⟨⟨ys, c2⟩, h2, h⟩ := bind_ok.1 h
-        cases pure_ok.1 h
-        refine ⟨?_, fun _ => trivial⟩
-        rw [holds_andT, he.1, encodePatch_exact p σ ρ φ hσ hφ _ 0 ys c2 h2]
-        rfl
-      · cases h
+    simp only at h
+    split at h
+    · obtain ⟨⟨ys, c2⟩, h2, h⟩ := bind_ok.1 h
+      cases pure_ok.1 h
+      refine ⟨?_, fun _ => trivial⟩
+      rw [holds_andT, he.1, encodePatch_exact p σ ρ φ hσ hφ _ 0 ys c2 h2]
+      rfl
+    · cases h
   | .call f args, σ, ρ, φ, hσ, hφ, s, c, h => by
     simp only [encode] at h
     obtain ⟨⟨sf, c1⟩, h1, h⟩ := bind_ok.1 h

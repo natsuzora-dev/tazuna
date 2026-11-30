@@ -281,7 +281,7 @@ mutual
 /-- Values of type `t` that are the same up to the renaming `R`, with bags and tables as multisets and structure
 values related by `RD`. -/
 def Ty.relWith : (t : Ty) → (Ty.semWith D t).1 → (Ty.semWith D t).1 → Prop
-  | .int, a, b | .span, a, b => a = b
+  | .int, a, b | .span, a, b | .bool, a, b => a = b
   | .str, a, b => a = b
   | .list t, a, b => Forall2 (Ty.relWith t) a b
   | .tuple ts, a, b => Ty.relsWith ts a b
@@ -330,7 +330,7 @@ mutual
 /-- The inverse renaming relates the other way round. -/
 theorem Ty.relWith_inv (hRD : ∀ k a x y, RD k a x y ↔ RD' k a y x) : (t : Ty) → (x y : (Ty.semWith D t).1) →
     (Ty.relWith D RD R t x y ↔ Ty.relWith D RD' R.inv t y x)
-  | .int, _, _ | .str, _, _ | .span, _, _ => eq_comm
+  | .int, _, _ | .str, _, _ | .span, _, _ | .bool, _, _ => eq_comm
   | .point _, _, _ => PBij.point_inv
   | .list t, _, _ => forall2_swap_iff (Ty.relWith_inv hRD t)
   | .tuple ts, x, y => Ty.relsWith_inv hRD ts x y
@@ -380,6 +380,8 @@ mutual
 /-- A data value as a term, with each fresh id's step counter renamed by `σ`. -/
 def Ty.canonBy (σ : Nat → Nat) : (t : Ty) → t.den0 → Erl
   | .int, n | .span, n => .int n
+  | .bool, true => .tuple [.int 0]
+  | .bool, false => .tuple [.int 1]
   | .str, s => .bin s.1
   | .list t, xs => .list (xs.map (Ty.canonBy σ t))
   | .bag t, xs => .list (Erl.sort (xs.map (Ty.canonBy σ t)))
@@ -420,6 +422,7 @@ mutual
 theorem Ty.canon_iff : (t : Ty) → t.comparable = true → (x y : t.den0) →
     ((Ty.semWith Dsl.base t).2 x y = true ↔ Ty.canon t x = Ty.canon t y)
   | .int, _, x, y | .span, _, x, y => (beq_iff_eq (α := Int) (a := x) (b := y)).trans ⟨congrArg Erl.int, Erl.int.inj⟩
+  | .bool, _, x, y => by cases x <;> cases y <;> simp [Ty.semWith, Ty.canon, Ty.canonBy]
   | .str, _, x, y => (beq_iff_eq (α := Str) (a := x) (b := y)).trans ⟨fun h => h ▸ rfl, fun h => Subtype.ext (Erl.bin.inj h)⟩
   | .point _, _, x, y => (beq_iff_eq (α := Int) (a := x) (b := y)).trans ⟨congrArg Erl.int, Erl.int.inj⟩
   | .param _, _, x, y => by simp [Ty.semWith, Ty.canon, Ty.canonBy]
@@ -492,6 +495,9 @@ theorem Ty.canonBy_rel {R : PBij} {σ σ' : Nat → Nat} (hσ : ∀ {c c'}, R.re
   | .int, _, _, h | .str, _, _, h | .span, _, _, h => by
     show Ty.canonBy σ' _ _ = Ty.canonBy σ _ _
     cases h; rfl
+  | .bool, x, _, h => by
+    obtain rfl : _ = _ := h
+    cases x <;> rfl
   | .point _, _, _, h => by
     show Erl.int _ = Erl.int _
     rw [PBij.point_eq hshift h]
@@ -643,6 +649,7 @@ theorem Ty.rel0_deq {R : PBij} : (t : Ty) → t.comparable = true → {x y x' y'
   | .int, _, _, _, _, _, h, h' | .str, _, _, _, _, _, h, h' | .span, _, _, _, _, _, h, h' => by
     show (_ == _) = (_ == _)
     rw [show _ = _ from h, show _ = _ from h']
+  | .bool, _, _, _, _, _, h, h' => by rw [show _ = _ from h, show _ = _ from h']
   | .point _, _, _, _, _, _, h, h' => PBij.point_beq h h'
   | .param _, _, _, _, _, _, _, _ => rfl
   | .id, _, _, _, _, _, h, h' => decide_eq_decide.2 (IdV.rel_eq h h')
@@ -876,7 +883,7 @@ mutual
 /-- Data relates alike at both levels. -/
 theorem Ty.relV_up {R : PBij} : (t : Ty) → (h : t.isData = true) → (x y : t.den0) →
     (Ty.relV R t (Ty.up t h x) (Ty.up t h y) ↔ Ty.rel0 R t x y)
-  | .int, _, _, _ | .str, _, _, _ | .point _, _, _, _ | .id, _, _, _ | .param _, _, _, _ | .span, _, _, _ => Iff.rfl
+  | .int, _, _, _ | .str, _, _, _ | .point _, _, _, _ | .id, _, _, _ | .param _, _, _, _ | .span, _, _, _ | .bool, _, _, _ => Iff.rfl
   | .list t, h, xs, ys => by
     have ht : t.isData = true := h
     rw [Ty.up_list t h ht, Ty.up_list t h ht]

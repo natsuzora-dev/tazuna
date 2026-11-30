@@ -802,7 +802,7 @@ theorem stepAsk_step {P : List AnySite} {E : List AnyEffectSite} (chk : Checked 
   have hR := decode_state hS
   have henc := step_encode chk senv hR hinv hx ht
   have hfd : (Ty.fn [v.records] Ty.rules).isData = true := by
-    simp [Ty.isData, Ty.isDatas, Ty.isDatass, Ty.rules, Ty.bool, v.records_data]
+    simp [Ty.isData, Ty.isDatas, Ty.rules, v.records_data]
   have hord : ∀ m ∈ v.machines, m.key.ordered T = true := fun m hm => (chk.keys m hm).2
   have hsplit : Step.invariants s =
       (Step.broken (v.invariants.fn (s.records, ()))).map (InvariantRule.mk none) ++

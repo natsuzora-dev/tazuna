@@ -328,6 +328,7 @@ mutual
 /-- Reading a value looks ids up only by the strings its wire form holds. -/
 theorem dec_congr : (t : Ty) → (w : Wire) → (∀ s ∈ w.strs, f s = g s) → dec T f t w = dec T g t w
   | .int, .num _, _ | .str, .str _, _ | .point .day, .str _, _ | .point .ms, .num _, _ | .span, .num _, _ => rfl
+  | .bool, w, _ => by cases w <;> rfl
   | .list t, .arr ws, h => by
     show ws.mapM (dec T f t) = ws.mapM (dec T g t)
     exact mapM_congr_strs ws (fun w _ hw => dec_congr t w hw) (by simpa [Wire.strs] using h)

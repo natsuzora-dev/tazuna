@@ -24,7 +24,7 @@ mutual
 /-- Each id position of the value `x` of type `t`, with the condition under which the value holds an id there. -/
 def idsT : Ty → Term → List (Term × Term)
   | .id, x => [(tt, x)]
-  | .adt (i + 1) a vs, x => match L.find? (.adt (i + 1) a vs) with
+  | .adt i a vs, x => match L.find? (.adt i a vs) with
     | some (d, _) => idsAlts d 0 vs x
     | none => []
   | .tuple ts, x => match L.find? (.tuple ts) with
@@ -70,7 +70,7 @@ def idsV : (t : Ty) → t.den → List IdV
   | .table k w, x => x.1.flatMap fun e => idsV k e.1 ++ idsV w e.2
   | .tuple ts, x => idsVs ts x
   | .adt _ _ vs, x => idsAltsV vs x
-  | .int, _ | .str, _ | .point _, _ | .fn .., _ | .param _, _ | .dsl .., _ | .span, _ => []
+  | .int, _ | .str, _ | .point _, _ | .fn .., _ | .param _, _ | .dsl .., _ | .span, _ | .bool, _ => []
 def idsVs : (ts : List Ty) → Ty.dens ts → List IdV
   | [], _ => []
   | t :: ts, (x, xs) => idsV t x ++ idsVs ts xs
@@ -185,15 +185,9 @@ theorem ids_exact : (t : Ty) → (x : Term) → {v : t.den} → RelV L t v (x.de
       exact ⟨v, List.Mem.head _, hx⟩
     · rcases hi with _ | ⟨_, ⟨⟩⟩
       exact ⟨_, List.Mem.head _, holds_tt, hx⟩
-  | .int, _, _, _ | .str, _, _, _ | .point _, _, _, _ | .span, _, _, _ => by simpa [idsT, idsV] using IdsExact.nil
-  | .adt 0 _ vs, _, v, ⟨hvs, _⟩ => by
-    subst hvs
-    rcases v with _ | _ | e
-    · simpa [idsT, idsV, idsAltsV, idsVs] using IdsExact.nil
-    · simpa [idsT, idsV, idsAltsV, idsVs] using IdsExact.nil
-    · exact nomatch e
+  | .int, _, _, _ | .str, _, _, _ | .point _, _, _, _ | .span, _, _, _ | .bool, _, _, _ => by simpa [idsT, idsV] using IdsExact.nil
   | .dsl k _, _, _, _ => by simpa [idsT, idsV] using IdsExact.nil
-  | .adt (_ + 1) _ vs, x, v, ⟨d', _, hf, hx⟩ => by
+  | .adt _ _ vs, x, v, ⟨d', _, hf, hx⟩ => by
     simp only [idsT, hf, idsV]
     exact idsAlts_exact d' 0 vs x hx
   | .tuple ts, x, v, ⟨d', _, vals, hf, hx, hvs⟩ => by
@@ -257,7 +251,7 @@ variable (T : List TypeDecl)
 mutual
 /-- The trace writer's ids of a data value are the ids it holds at the structure level, up to order. -/
 theorem idsOf_up : (t : Ty) → (h : t.isData = true) → (x : t.den0) → ∀ i, (i ∈ Trace.idsOf T t x ↔ i ∈ idsV t (Ty.up t h x))
-  | .int, _, _, _ | .str, _, _, _ | .point _, _, _, _ | .id, _, _, _ | .param _, _, _, _ | .span, _, _, _ => Iff.rfl
+  | .int, _, _, _ | .str, _, _, _ | .point _, _, _, _ | .id, _, _, _ | .param _, _, _, _ | .span, _, _, _ | .bool, _, _, _ => Iff.rfl
   | .list t, h, xs, i => by
     have ht : t.isData = true := h
     rw [Ty.up_list t h ht]

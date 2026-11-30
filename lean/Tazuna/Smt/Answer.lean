@@ -393,7 +393,7 @@ theorem answer_encode {P : List AnySite} {E : List AnyEffectSite} (chk : Checked
   refine ⟨?_, fun hc hhit => ?_⟩
   · have v.event_data : v.event.isData = true := by
       have := sh.onAnswer.ht; simp only [Ty.isData, Ty.isDatas, Bool.and_eq_true] at this; exact this.2
-    have hinv' := v.invariants.code_fn (by simp [Ty.isData, Ty.isDatas, Ty.isDatass, Ty.rules, Ty.bool, v.records_data]) hinv hci
+    have hinv' := v.invariants.code_fn (by simp [Ty.isData, Ty.isDatas, Ty.rules, v.records_data]) hinv hci
     match shs, hk, hR.pending, henc, hshs, senv with
     | sh0 :: rest, hk, ⟨tbl, htbl, hlist⟩, henc, hshs, senv =>
     rw [holds_ite_hit]

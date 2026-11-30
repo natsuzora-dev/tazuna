@@ -50,7 +50,7 @@ def moduleHead (m : DslModule) : String :=
 
 /-- A type as Gleam writes it inside the `tazuna` module, with `tvars` naming the type variables. -/
 partial def gleamTy (tvars : List String) : Ty → String
-  | .list (.tuple [.str, .adt 0 [] _]) => "Rules"
+  | .list (.tuple [.str, .bool]) => "Rules"
   | .tuple ts => "#(" ++ ", ".intercalate (ts.map (gleamTy tvars)) ++ ")"
   | .fn ps r => "fn(" ++ ", ".intercalate (ps.map (gleamTy tvars)) ++ ") -> " ++ gleamTy tvars r
   | .param k => tvars[k]?.getD s!"t{k}"

@@ -28,7 +28,7 @@ theorem idsIn_rel : (t : Ty) → (x y : t.den0) → Ty.rel0 R t x y → Multi (I
   | .tuple ts, x, y, h => idssIn_rel ts x y h
   | .adt _ _ vs, x, y, h => idsAltsIn_rel vs x y h
   | .id, _, _, h => Multi.of_forall2 ⟨h, trivial⟩
-  | .int, _, _, _ | .str, _, _, _ | .point _, _, _, _ | .fn .., _, _, _ | .param _, _, _, _ | .dsl .., _, _, _ | .span, _, _, _ =>
+  | .int, _, _, _ | .str, _, _, _ | .point _, _, _, _ | .fn .., _, _, _ | .param _, _, _, _ | .dsl .., _, _, _ | .span, _, _, _ | .bool, _, _, _ =>
     Multi.nil
 theorem idssIn_rel : (ts : List Ty) → (x y : (Ty.semsWith Dsl.base ts).1) →
     Ty.relsWith Dsl.base (Dsl.rel0 R) R ts x y → Multi (IdV.Rel R) (idssIn ts x) (idssIn ts y)
@@ -59,7 +59,7 @@ theorem idsOf_perm : (t : Ty) → (x : t.den0) → (Trace.idsOf T t x).Perm (ids
   | .tuple ts, x => idsOfs_perm ts x
   | .adt _ _ vs, x => idsOfAlts_perm vs x
   | .id, _ => .refl _
-  | .int, _ | .str, _ | .point _, _ | .fn .., _ | .param _, _ | .dsl .., _ | .span, _ => .refl _
+  | .int, _ | .str, _ | .point _, _ | .fn .., _ | .param _, _ | .dsl .., _ | .span, _ | .bool, _ => .refl _
 theorem idsOfs_perm : (ts : List Ty) → (x : (Ty.semsWith Dsl.base ts).1) → (Trace.idsOfs T ts x).Perm (idssIn ts x)
   | [], () => .refl _
   | t :: ts, (x, xs) => (idsOf_perm t x).append (idsOfs_perm ts xs)
@@ -294,6 +294,7 @@ mutual
 theorem cands_rel (hd : DomRel R d d') : (t : Ty) → t.comparable = true →
     Forall2 (Ty.rel0 R t) (cands d t) (cands d' t)
   | .int, _ | .span, _ => by simp only [cands, hd.ints]; exact forall2_refl_of _ fun _ _ => rfl
+  | .bool, _ => by simp only [cands]; exact forall2_refl_of _ fun _ _ => rfl
   | .str, _ => by simp only [cands, hd.strs]; exact forall2_refl_of _ fun _ _ => rfl
   | .point .ms, _ => hd.instants
   | .point .day, _ => by simp only [cands, hd.dates]; exact forall2_refl_of _ fun _ _ => rfl
@@ -570,6 +571,7 @@ theorem variantOf_rel {P : PBij} : {t : Ty} → {x y : t.den0} → Ty.rel0 P t x
   | .adt _ _ vs, _, _, h => by simp only [variantOf, altIndex_rel vs h]
   | .int, _, _, _ | .str, _, _, _ | .list _, _, _, _ | .tuple _, _, _, _ | .fn .., _, _, _ | .param _, _, _, _
   | .bag _, _, _, _ | .table .., _, _, _ | .point _, _, _, _ | .span, _, _, _ | .id, _, _, _ | .dsl .., _, _, _ => rfl
+  | .bool, _, _, h => by obtain rfl : _ = _ := h; rfl
 
 theorem _root_.Tazuna.Ir.RequestV.Rel.name_eq {P : PBij} {e : Ty} {r r' : RequestV e} (h : RequestV.Rel P r r') : r.name = r'.name := by
   cases h; rfl

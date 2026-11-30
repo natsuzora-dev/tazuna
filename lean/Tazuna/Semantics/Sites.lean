@@ -31,7 +31,7 @@ variable {G : List Ty} (D : Defs G)
 mutual
 /-- The kept functions an expression writes, nested ones included, each over the definitions `D`. -/
 def Expr.sites {Γ : List Ty} {t : Ty} : Expr G Γ t → List AnySite
-  | .int _ | .str _ | .var _ | .global _ | .prim .. => []
+  | .int _ | .str _ | .var _ | .global _ | .prim .. | .bool _ => []
   | .ctor _ es | .tuple es => Exprs.sites es
   | .field _ _ _ e | .index e _ | .not e | .neg e | .lam e => Expr.sites e
   | .update e p => Expr.sites e ++ Patch.sites p
@@ -83,7 +83,7 @@ variable {G : List Ty} (D : Defs G)
 mutual
 /-- The kept functions returning effects an expression writes, nested ones included, each over the definitions `D`. -/
 def Expr.effectSites {Γ : List Ty} {t : Ty} : Expr G Γ t → List AnyEffectSite
-  | .int _ | .str _ | .var _ | .global _ | .prim .. => []
+  | .int _ | .str _ | .var _ | .global _ | .prim .. | .bool _ => []
   | .ctor _ es | .tuple es => Exprs.effectSites es
   | .field _ _ _ e | .index e _ | .not e | .neg e | .lam e => Expr.effectSites e
   | .update e p => Expr.effectSites e ++ Patch.effectSites p
@@ -122,7 +122,7 @@ variable {G : List Ty}
 mutual
 /-- The globals an expression reads, by position from the innermost, nested functions included. -/
 def Expr.globals {Γ : List Ty} {t : Ty} : Expr G Γ t → List Nat
-  | .int _ | .str _ | .var _ | .prim .. => []
+  | .int _ | .str _ | .var _ | .prim .. | .bool _ => []
   | .global v => [v.idx]
   | .ctor _ es | .tuple es => Exprs.globals es
   | .field _ _ _ e | .index e _ | .not e | .neg e | .lam e => Expr.globals e
@@ -238,7 +238,7 @@ mutual
 /-- The own commands and queries an expression sends, nested functions included. A send built-in passed as a value
 sends whatever its caller gives it. -/
 def Expr.sends {Γ : List Ty} {t : Ty} : Expr G Γ t → List SendSite
-  | .int _ | .str _ | .var _ | .global _ => []
+  | .int _ | .str _ | .var _ | .global _ | .bool _ => []
   | .prim p _ _ => if p.sends then [⟨none, none⟩] else []
   | .ctor _ es | .tuple es => Exprs.sends es
   | .field _ _ _ e | .index e _ | .not e | .neg e | .lam e => Expr.sends e
@@ -295,7 +295,7 @@ theorem Defs.collect_handles : {G : List Ty} → (D : Defs G) → D.collect hand
 
 mutual
 theorem Ty_same_self : (t : Ty) → (Ty.same t t).isSome = true
-  | .int | .str | .id | .span => rfl
+  | .int | .str | .bool | .id | .span => rfl
   | .point _ => by simp [Ty.same]
   | .param i => by simp [Ty.same]
   | .list a => by obtain ⟨x, e⟩ := Option.isSome_iff_exists.1 (Ty_same_self a); simp [Ty.same, e]

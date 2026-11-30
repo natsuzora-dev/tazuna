@@ -103,7 +103,7 @@ mutual
 /-- Every kept function the value holds, or a function returns at arguments that reach only `P`, is a record of
 `P`. -/
 def Reach : (t : Ty) → t.den → Prop
-  | .int, _ | .str, _ | .param _, _ | .point _, _ | .id, _ | .span, _ => True
+  | .int, _ | .str, _ | .param _, _ | .point _, _ | .id, _ | .span, _ | .bool, _ => True
   | .list t, xs => ∀ x ∈ Ty.listItems xs, Reach t x
   | .bag t, xs => ∀ x ∈ Ty.bagItems xs, Reach t x
   | .table k v, x => ∀ e ∈ Ty.entries x, Reach k e.1 ∧ Reach v e.2
@@ -145,7 +145,7 @@ variable {E}
 mutual
 /-- Data holds no kept function. -/
 theorem reach_data : (t : Ty) → t.isData = true → (x : t.den) → Reach P E t x
-  | .int, _, _ | .str, _, _ | .param _, _, _ | .point _, _, _ | .id, _, _ | .span, _, _ => trivial
+  | .int, _, _ | .str, _, _ | .param _, _, _ | .point _, _, _ | .id, _, _ | .span, _, _ | .bool, _, _ => trivial
   | .list t, h, xs => fun x _ => reach_data t (by simpa [Ty.isData] using h) x
   | .bag t, h, xs => fun x _ => reach_data t (by simpa [Ty.isData] using h) x
   | .table k v, h, x => by
@@ -221,7 +221,7 @@ theorem Pat.reach_match {t : Ty} {Δ : List Ty} : (p : Pat t Δ) → (x : t.den)
     Reach P E t x → Reaches P E Δ δ
   | .wild, _, _, _, _ => trivial
   | .bind, _, _, hm, h => by cases hm; exact ⟨h, trivial⟩
-  | .int _, _, _, _, _ | .str _, _, _, _, _ => trivial
+  | .int _, _, _, _, _ | .str _, _, _, _, _ | .bool _, _, _, _, _ => trivial
   | .tuple ps, x, _, hm, h => Pats.reach_match ps x hm h
   | .ctor v ps, x, _, hm, h => by
     simp only [Pat.match, Option.bind_eq_some_iff] at hm
@@ -474,7 +474,7 @@ mutual
 variables do. -/
 theorem Expr.reach {Γ : List Ty} {t : Ty} : (e : Expr G Γ t) → (∀ s ∈ e.sites D, s ∈ P) → GlobalsIn P D e.globals →
     (∀ s ∈ e.effectSites D, s ∈ E) → (ρ : Ty.dens Γ) → Reaches P E Γ ρ → Reach P E t (e.eval D g ρ)
-  | .int _, _, _, _, _, _ | .str _, _, _, _, _, _ => trivial
+  | .int _, _, _, _, _, _ | .str _, _, _, _, _, _ | .bool _, _, _, _, _, _ => trivial
   | .var v, _, _, _, ρ, hρ => Var.reach P v ρ hρ
   | .global v, _, hu, _, _, _ => hg v (hu _ (by simp [Expr.globals]))
   | .ctor v es, hs, hu, he, ρ, hρ => Alts.reach_inj P v _ (Exprs.reach es hs hu he ρ hρ)

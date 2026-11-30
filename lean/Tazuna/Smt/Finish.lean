@@ -292,7 +292,7 @@ theorem finish_encode {P : List AnySite} {E : List AnyEffectSite} (chk : Checked
     have hJ1 := hrJ _ hra
     obtain ⟨hcs, hrest⟩ := (holds_andT _ _).1 hc
     have hfd : (Ty.fn [v.records] Ty.rules).isData = true := by
-      simp [Ty.isData, Ty.isDatas, Ty.isDatass, Ty.rules, Ty.bool, v.records_data]
+      simp [Ty.isData, Ty.isDatas, Ty.rules, v.records_data]
     have hinvR := v.invariants.code_fn hfd hinvc hci0
     obtain ⟨hF, hm⟩ := (settle_encode chk hshs hshp happ hca senv J hJl hJr
       v.cascadeNat 0 o.owns ⟨.bool false, o, fresh⟩ _ hinv1 hq1 hJ1 (by simpa [hown] using e7) hnow rfl e1 e2 e3

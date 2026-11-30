@@ -52,7 +52,7 @@ theorem ruleTerms_sound (hL : SortedLayout L) (hr : Got L Ty.rules) (rs : Term) 
 mutual
 theorem ordT_some (T : List TypeDecl) : (t : Ty) → t.orderable = true → L.Has t → (x y : Term) →
     (ordT L T t x y).isSome = true
-  | .int, _, _, _, _ | .point _, _, _, _, _ | .str, _, _, _, _ | .span, _, _, _, _ => rfl
+  | .int, _, _, _, _ | .point _, _, _, _, _ | .str, _, _, _, _ | .span, _, _, _, _ | .bool, _, _, _, _ => rfl
   | .id, _, h, _, _ => by
     obtain ⟨x, hx⟩ := Option.isSome_iff_exists.1 (show (L.find? .id).isSome = true from h)
     simp [ordT, hx]
@@ -60,17 +60,14 @@ theorem ordT_some (T : List TypeDecl) : (t : Ty) → t.orderable = true → L.Ha
     obtain ⟨⟨d, n⟩, hd⟩ := Option.isSome_iff_exists.1 h.2
     simp only [ordT, hd, Option.bind_some]
     exact ordFields_some T d ts (by simpa [Ty.orderable] using ho) h.1 x y 0
-  | .adt 0 _ vs, ho, _, x, y => by
-    match vs, ho with
-    | [[], []], _ => rfl
-  | .adt (i + 1) a [fs], ho, h, x, y => by
+  | .adt i a [fs], ho, h, x, y => by
     obtain ⟨⟨d, n⟩, hd⟩ := Option.isSome_iff_exists.1 h.2
     simp only [ordT, hd, Option.bind_some]
     exact ordFields_some T d fs (by simpa [Ty.orderable] using ho) h.1.1 x y 0
-  | .adt (i + 1) a [], ho, h, x, y => by
+  | .adt i a [], ho, h, x, y => by
     obtain ⟨⟨d, n⟩, hd⟩ := Option.isSome_iff_exists.1 h.2
     simp [ordT, hd]
-  | .adt (i + 1) a (v1 :: v2 :: vs), ho, h, x, y => by
+  | .adt i a (v1 :: v2 :: vs), ho, h, x, y => by
     obtain ⟨⟨d, n⟩, hd⟩ := Option.isSome_iff_exists.1 h.2
     have hv : (v1 :: v2 :: vs).all (·.isEmpty) = true := by simpa [Ty.orderable] using ho
     simp only [ordT, hv, ite_true, hd, Option.map_some, Option.isSome_some]
@@ -164,8 +161,8 @@ structure MachineCodes (L : Layout) (P : List AnySite) (ds : List (String × Dec
   effect : Sound (fun p => CodeOk L P ds H _ p.1) (m.effect.code L)
   invariants : Sound (fun p => CodeOk L P ds H _ p.1) (m.invariants.code L)
 
-theorem has_find {i : Nat} {a : List Ty} {vs : List (List Ty)} (h : L.Has (.adt (i + 1) a vs)) :
-    (L.find? (.adt (i + 1) a vs)).isSome = true := h.2
+theorem has_find {i : Nat} {a : List Ty} {vs : List (List Ty)} (h : L.Has (.adt i a vs)) :
+    (L.find? (.adt i a vs)).isSome = true := h.2
 
 theorem has_find_tuple {ts : List Ty} (h : L.Has (.tuple ts)) : (L.find? (.tuple ts)).isSome = true := h.2
 

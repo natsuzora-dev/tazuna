@@ -61,6 +61,7 @@ key type, so the carrier of a table needs that equality. -/
 def Ty.semWith (D : Dsl → List Ty → Sem) : Ty → Sem
   | .int => ⟨Int, fun x y => @BEq.beq Int _ x y⟩
   | .str => ⟨Str, fun x y => @BEq.beq Str _ x y⟩
+  | .bool => ⟨Bool, fun x y => x == y⟩
   | .list t => ⟨List (Ty.semWith D t).1, listBeq (Ty.semWith D t).2⟩
   | .tuple ts => Ty.semsWith D ts
   -- Functions never meet `==`, since `==` needs a comparable type.
@@ -101,7 +102,7 @@ variable {D : Dsl → List Ty → Sem}
 
 mutual
 theorem Ty.semWith_data (hD : ∀ a, D .fresh a = Dsl.base .fresh a) : (t : Ty) → t.isData = true → Ty.semWith D t = Ty.semWith Dsl.base t
-  | .int, _ | .str, _ | .param _, _ | .point _, _ | .span, _ | .id, _ => rfl
+  | .int, _ | .str, _ | .bool, _ | .param _, _ | .point _, _ | .span, _ | .id, _ => rfl
   | .list t, h => by simp only [Ty.semWith]; rw [Ty.semWith_data hD t (by simpa [Ty.isData] using h)]
   | .bag t, h => by simp only [Ty.semWith]; rw [Ty.semWith_data hD t (by simpa [Ty.isData] using h)]
   | .tuple ts, h => by simp only [Ty.semWith]; exact Ty.semsWith_data hD ts (by simpa [Ty.isData] using h)

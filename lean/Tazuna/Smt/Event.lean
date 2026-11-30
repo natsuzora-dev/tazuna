@@ -32,7 +32,7 @@ theorem EventData.wrap : (Ty.fn [(v.subscribes.get i).event] v.event).isData = t
 theorem EventData.wrapArgs : (Ty.tuple [(v.subscribes.get i).event]).isData = true := by
   simp only [Ty.isData, Ty.isDatas, hd.value, Bool.and_self]
 theorem EventData.invariants : (Ty.fn [v.records] Ty.rules).isData = true := by
-  simp [Ty.isData, Ty.isDatas, Ty.isDatass, Ty.rules, Ty.bool, hd.records]
+  simp [Ty.isData, Ty.isDatas, Ty.rules, hd.records]
 
 end
 

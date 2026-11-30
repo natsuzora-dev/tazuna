@@ -37,7 +37,7 @@ set_option linter.unusedSectionVars false
 mutual
 theorem enc_isSome : (t : Ty) → t.encodes T = true → (x : t.den0) →
     (∀ a b, IdV.fresh a b ∈ idsOf T t x → (name (.fresh a b)).isSome) → (enc T name t x).isSome
-  | .int, _, _, _ | .str, _, _, _ | .point .day, _, _, _ | .point .ms, _, _, _ | .span, _, _, _ => rfl
+  | .int, _, _, _ | .str, _, _, _ | .point .day, _, _, _ | .point .ms, _, _, _ | .span, _, _, _ | .bool, _, _, _ => rfl
   | .id, _, .fresh a b, h => by simpa [enc] using h a b (List.mem_singleton_self _)
   | .id, _, .named _, _ => rfl
   | .list t, he, xs, h => by
@@ -49,13 +49,7 @@ theorem enc_isSome : (t : Ty) → t.encodes T = true → (x : t.den0) →
   | .tuple ts, he, x, h => by
     simp only [enc, Option.isSome_map]
     exact encs_isSome ts he x h
-  | .adt 0 _ vs, he, x, _ => by
-    simp only [Ty.encodes] at he
-    split at he
-    · match x with
-      | .inl () => rfl
-      | .inr (.inl ()) => rfl
-    · cases he
+  | .adt 0 _ _, he, _, _ => by simp [Ty.encodes] at he
   | .adt 1 _ vs, he, x, _ => by
     simp only [Ty.encodes] at he
     split at he

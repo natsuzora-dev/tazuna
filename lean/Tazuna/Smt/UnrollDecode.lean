@@ -23,10 +23,7 @@ theorem sorted_of_srt (hL : SortedLayout L) {t : Ty} (hs : (L.srt? t).isSome = t
   · rfl
   · simp [Ty.sorted]
   · rfl
-  · rename_i vs
-    split at hs
-    · rename_i h; simpa [Ty.sorted] using h
-    · cases hs
+  · rfl
   · obtain ⟨x, hx⟩ := Option.isSome_iff_exists.1 (by simpa using hs)
     exact sorted_of_find hL hx
 
@@ -483,8 +480,8 @@ theorem dataT_rel : (t : Ty) → (x : t.den) → (a : Term) → dataT L t x = so
   | .id, x, a, h => by
     obtain ⟨⟨d, n⟩, hf, rfl⟩ := map_some.1 h
     exact ⟨d, n, hf, Val.denote_term M _⟩
-  | .adt 0 _ [[], []], x, a, h => by cases h; exact ⟨rfl, rfl⟩
-  | .adt (i + 1) b vs, x, a, h => by
+  | .bool, x, a, h => by cases h; rfl
+  | .adt i b vs, x, a, h => by
     simp only [dataT] at h
     split at h
     · rename_i d n hf

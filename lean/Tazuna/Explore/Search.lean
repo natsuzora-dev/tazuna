@@ -96,7 +96,7 @@ def leafTys : Ty → List Leaf
   | .table k w => leafTys k ++ leafTys w
   | .tuple ts => leafTyss ts
   | .adt _ _ vs => leafTysss vs
-  | .point .ms | .id | .fn .. | .param _ | .dsl .. => []
+  | .point .ms | .id | .bool | .fn .. | .param _ | .dsl .. => []
 def leafTyss : List Ty → List Leaf
   | [] => []
   | t :: ts => leafTys t ++ leafTyss ts

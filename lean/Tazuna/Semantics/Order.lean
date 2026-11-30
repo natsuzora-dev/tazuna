@@ -397,6 +397,8 @@ list of its items in ascending order. -/
 def Ty.erl : (t : Ty) → t.den0 → Erl
   | .int, n | .span, n => .int n
   | .str, s => .bin s.1
+  | .bool, true => .atom "true"
+  | .bool, false => .atom "false"
   | .list t, xs => .list (xs.map (Ty.erl t))
   | .bag t, xs => .list (Erl.sort (xs.map (Ty.erl t)))
   | .tuple ts, x => .tuple (Ty.erls ts x)
@@ -428,7 +430,7 @@ mutual
 /-- Whether the canonical order on the type is total with `==` as its equality: the type is `comparable`, and the
 variants of each custom type have distinct atoms, which Gleam's naming rules give and loading checks. -/
 def Ty.ordered : Ty → Bool
-  | .int | .str | .point _ | .id | .param _ | .span => true
+  | .int | .str | .bool | .point _ | .id | .param _ | .span => true
   | .dsl k _ => k == .fresh
   | .list t | .bag t => Ty.ordered t
   | .tuple ts => Ty.ordereds ts
@@ -640,6 +642,7 @@ theorem Ty.erl_iff : (t : Ty) → t.ordered T = true → (x y : t.den0) →
   | .str, _, x, y => (beq_iff_eq (α := Str) (a := x) (b := y)).trans ⟨fun h => h ▸ rfl, fun h => Subtype.ext (Erl.bin.inj h)⟩
   | .point _, _, x, y => (beq_iff_eq (α := Int) (a := x) (b := y)).trans ⟨congrArg Erl.int, Erl.int.inj⟩
   | .param _, _, x, y => by simp [Ty.semWith, Ty.erl]
+  | .bool, _, x, y => by cases x <;> cases y <;> simp [Ty.semWith, Ty.erl]
   | .id, _, x, y => by cases x <;> cases y <;> simp [Ty.semWith, Ty.erl, Subtype.ext_iff]; omega
   | .list t, h, xs, ys => by
     show listBeq _ xs ys = true ↔ Erl.list _ = Erl.list _

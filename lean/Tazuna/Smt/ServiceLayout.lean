@@ -232,11 +232,7 @@ mutual
 theorem slotted_addTyWith (hS : NoSlots S) (hd : ∀ L k a, Slotted S K L → Slotted S K (dsl L k a)) :
     (L : Layout) → Slotted S K L → (t : Ty) → Slotted S K (Layout.addTyWith S dsl L t)
   | L, h, .tuple ts => slotted_push (slotted_addTysWith hS hd L h ts) _ _ (hS _ (by simp) (by simp) (by simp)).symm
-  | L, h, .adt 0 a vs => by
-    simp only [Layout.addTyWith]; split
-    · exact h
-    · exact slotted_push (slotted_addTyssWith hS hd L h vs) _ _ (hS _ (by simp) (by simp) (by simp)).symm
-  | L, h, .adt (i + 1) a vs =>
+  | L, h, .adt i a vs =>
     slotted_push (slotted_addTyssWith hS hd L h vs) _ _ (hS _ (by simp) (by simp) (by simp)).symm
   | L, h, .id => slotted_push h _ _ (hS _ (by simp) (by simp) (by simp)).symm
   | L, h, .list t =>
@@ -248,7 +244,7 @@ theorem slotted_addTyWith (hS : NoSlots S) (hd : ∀ L k a, Slotted S K L → Sl
       (hS _ (by simp) (by simp) (by simp)).symm) _ _ rfl
   | L, h, .fn ps r => slotted_addTyWith hS hd _ (slotted_addTysWith hS hd L h ps) r
   | L, h, .dsl k a => hd L k a h
-  | _, h, .int | _, h, .str | _, h, .point _ | _, h, .param _ | _, h, .span => h
+  | _, h, .int | _, h, .str | _, h, .point _ | _, h, .param _ | _, h, .span | _, h, .bool => h
 theorem slotted_addTysWith (hS : NoSlots S) (hd : ∀ L k a, Slotted S K L → Slotted S K (dsl L k a)) :
     (L : Layout) → Slotted S K L → (ts : List Ty) → Slotted S K (Layout.addTysWith S dsl L ts)
   | _, h, [] => h

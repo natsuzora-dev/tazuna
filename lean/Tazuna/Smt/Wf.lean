@@ -45,11 +45,10 @@ mutual
 /-- The well-formedness of the value `x` of type `t`; none for a type without a decoding, or a table whose keys'
 `==` is not SMT-LIB's `=`. -/
 def wfT : Ty → Term → Option Term
-  | .int, _ | .str, _ | .point _, _ | .span, _ => some tt
+  | .int, _ | .str, _ | .point _, _ | .span, _ | .bool, _ => some tt
   | .dsl .fresh _, x => some (.le (.int 0) x)
   | .id, x => (L.find? .id).map fun (d, _) => .or (.not (.is d 0 x)) (.le (.int 0) (.sel d 0 0 x))
-  | .adt 0 _ vs, _ => if (boolVs? vs).isSome then some tt else none
-  | .adt (i + 1) a vs, x => (L.find? (.adt (i + 1) a vs)).bind fun (d, _) => wfAlts d 0 vs x
+  | .adt i a vs, x => (L.find? (.adt i a vs)).bind fun (d, _) => wfAlts d 0 vs x
   | .tuple ts, x => (L.find? (.tuple ts)).bind fun (d, _) => wfFields d 0 ts x 0
   | .bag t, x => match L.find? (.bag t), L.find? (.tuple [Ty.bool, t]) with
     | some (d, n), some (dt, _) =>
@@ -87,8 +86,8 @@ def Sorted : Ty → Val → Prop
   | .str, w => ∃ s, inDomain s ∧ w = .str s
   | .id, w => ∃ d n, L.find? .id = some (d, n) ∧
       ((∃ m i, w = .ctor d 0 [.int m, .int i]) ∨ ∃ s, inDomain s ∧ w = .ctor d 1 [.str s])
-  | .adt 0 _ vs, w => vs = [[], []] ∧ ∃ b, w = .bool b
-  | .adt (i + 1) a vs, w => ∃ d n, L.find? (.adt (i + 1) a vs) = some (d, n) ∧ SortedAlts d 0 vs w
+  | .bool, w => ∃ b, w = .bool b
+  | .adt i a vs, w => ∃ d n, L.find? (.adt i a vs) = some (d, n) ∧ SortedAlts d 0 vs w
   | .tuple ts, w => ∃ d n vals, L.find? (.tuple ts) = some (d, n) ∧ w = .ctor d 0 vals ∧ SortedVs ts vals
   | .bag t, w => ∃ d n dt m sv, L.find? (.bag t) = some (d, n) ∧ L.find? (.tuple [Ty.bool, t]) = some (dt, m) ∧
       collView d dt n 1 w = some sv ∧ ∀ p ∈ sv, p.1 = true → ∀ z, p.2 = [z] → Sorted t z
@@ -229,10 +228,10 @@ theorem wf_iff : (t : Ty) → (x : Term) → (c : Term) → wfT L t x = some c �
         Option.getD_some]
       by_cases h0 : 0 ≤ m <;> simp [h0] <;> rfl
     · simp [Holds, Term.denote, hs, Val.toBool, decodeV, hf, decodeId, Str.of?, hd]; rfl
-  | .adt 0 _ vs, x, c, h, ⟨hvs, b, hb⟩ => by
-    subst hvs; simp only [wfT, boolVs?, Option.isSome_some, ite_true, Option.some.injEq] at h; subst h
-    simp [Holds, tt, Term.denote, Val.toBool, hb, decodeV]
-  | .adt (i + 1) a vs, x, c, h, ⟨d, n, hf, hs⟩ => by
+  | .bool, x, c, h, ⟨b, hb⟩ => by
+    simp only [wfT, Option.some.injEq] at h; subst h
+    simp [Holds, tt, Term.denote, Val.toBool, hb, decodeV, Option.isSome]
+  | .adt i a vs, x, c, h, ⟨d, n, hf, hs⟩ => by
     simp only [wfT, hf, Option.bind_some] at h
     simp only [decodeV, hf]
     exact wfAlts_iff d 0 vs x c h hs
@@ -435,8 +434,8 @@ theorem decode_sorted : (t : Ty) → (v : Val) → (x : t.den) → decodeV L t v
         | named s => exact .inr ⟨s.1, s.2, rfl⟩
       · simp [hd] at h
     · cases h
-  | .adt 0 _ [[], []], .bool b, _, _ => ⟨rfl, b, rfl⟩
-  | .adt (i + 1) a vs, v, x, h => by
+  | .bool, .bool b, _, _ => ⟨b, rfl⟩
+  | .adt i a vs, v, x, h => by
     simp only [decodeV] at h
     split at h
     · rename_i d n hf; exact ⟨d, n, hf, decodeAlts_sorted d 0 vs v x h⟩

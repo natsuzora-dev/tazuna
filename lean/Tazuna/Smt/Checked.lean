@@ -15,12 +15,11 @@ facts rather than assuming them (parse, don't validate). -/
 namespace Tazuna.Ir
 
 mutual
-/-- Whether a value of the type has an SMT value: data without functions or type variables, ADT 0 only as Bool. -/
+/-- Whether a value of the type has an SMT value: data without functions or type variables. -/
 def Ty.embeddable : Ty → Bool
-  | .int | .str | .point _ | .id | .span => true
+  | .int | .str | .point _ | .id | .span | .bool => true
   | .dsl k _ => k == .fresh
-  | .adt 0 _ vs => (Tazuna.Smt.boolVs? vs).isSome
-  | .adt (_ + 1) _ vs => Ty.embeddabless vs
+  | .adt _ _ vs => Ty.embeddabless vs
   | .tuple ts => Ty.embeddables ts
   | .list t | .bag t => Ty.embeddable t
   | .table k v => Ty.embeddable k && Ty.embeddable v
@@ -40,14 +39,14 @@ namespace Tazuna.Smt
 open Tazuna.Ir
 
 /-- Whether the state's types, its events' and its callers' have SMT values and well-formedness terms: no function,
-no type variable, ADT 0 only as Bool, and a plain key for every table but the pending table, whose keys are wire
+no type variable, and a plain key for every table but the pending table, whose keys are wire
 ids. -/
 def _root_.Tazuna.Ir.ServiceV.stateTys (v : ServiceV) : Bool :=
   let ok (t : Ty) := t.embeddable && t.plainKeys
   ok v.records && v.machines.all (ok ·.table) && ok (pendingEntry (shapes v)) && ok v.event && ok v.caller
 
 /-- What the loader gives the types of a program's values, which no rule of check's decides: the state's, its events'
-and its callers' types have SMT values (no function, no type variable, ADT 0 only as Bool), and the pending table's
+and its callers' types have SMT values (no function, no type variable), and the pending table's
 entries have plain keys. -/
 def _root_.Tazuna.Ir.ServiceV.loadedTys (v : ServiceV) : Bool :=
   v.records.embeddable && v.machines.all (·.table.embeddable) && (pendingEntry (shapes v)).embeddable &&
@@ -77,8 +76,8 @@ structure Checked (P : List AnySite) (E : List AnyEffectSite) (T : List TypeDecl
   outputs : ∀ x ∈ v.queries, x.output.isFn = false
   stored : v.records.wire = true ∧ ∀ m ∈ v.machines, m.state.wire = true
   sends : ∀ h ∈ v.sentHandles, v.lists h = true
-  /-- Not a rule of check's: the loader builds every type of a program's values from the type table, whose ADT 0 is
-  Bool, and the program from ground instances; the pending entry holds wire types and captured values, whose tables
+  /-- Not a rule of check's: the loader builds every type of a program's values from the type table, and the program
+  from ground instances; the pending entry holds wire types and captured values, whose tables
   check's tableKey rule reads, but no theorem derives its plain keys yet. Check validates these, so a loader bug is
   reported, not assumed. -/
   loaded : v.loadedTys = true
@@ -118,7 +117,7 @@ theorem Checked.reactions {P : List AnySite} {E : List AnyEffectSite} {T : List 
 
 mutual
 theorem comparable_of_plain : (t : Ty) → t.plain = true → t.comparable = true
-  | .int, _ | .point _, _ | .str, _ | .id, _ | .span, _ => rfl
+  | .int, _ | .point _, _ | .str, _ | .id, _ | .span, _ | .bool, _ => rfl
   | .tuple ts, h => comparables_of_plains ts h
   | .adt _ _ vs, h => comparabless_of_plainss vs h
   | .list _, h | .bag _, h | .table .., h | .fn .., h | .param _, h | .dsl .., h => by simp [Ty.plain] at h
@@ -136,13 +135,9 @@ end
 
 mutual
 theorem comparable_of_embeddable : (t : Ty) → t.embeddable = true → t.comparable = true
-  | .int, _ | .point _, _ | .str, _ | .id, _ | .span, _ => rfl
+  | .int, _ | .point _, _ | .str, _ | .id, _ | .span, _ | .bool, _ => rfl
   | .dsl k _, h => h
-  | .adt 0 _ vs, h => by
-    simp only [Ty.embeddable, Option.isSome_iff_exists] at h
-    obtain ⟨⟨rfl⟩, _⟩ := h
-    rfl
-  | .adt (_ + 1) _ vs, h => comparabless_of_embeddabless vs h
+  | .adt _ _ vs, h => comparabless_of_embeddabless vs h
   | .tuple ts, h => comparables_of_embeddables ts h
   | .list t, h | .bag t, h => comparable_of_embeddable t h
   | .table k v, h => by
@@ -203,7 +198,7 @@ abbrev CheckedSpec.E (c : CheckedSpec) : List AnyEffectSite := c.program.defs.ef
 theorem isFn_of_wire : (t : Ty) → t.wire = true → t.isFn = false
   | .fn .., h => by simp [Ty.wire] at h
   | .int, _ | .str, _ | .param _, _ | .point _, _ | .id, _ | .list _, _ | .bag _, _ | .tuple _, _ | .adt .., _
-  | .table .., _ | .dsl .., _ | .span, _ => rfl
+  | .table .., _ | .dsl .., _ | .span, _ | .bool, _ => rfl
 
 theorem nilL {α : Type} {a b : List α} (h : a ++ b = []) : a = [] := (List.append_eq_nil_iff.1 h).1
 theorem nilR {α : Type} {a b : List α} (h : a ++ b = []) : b = [] := (List.append_eq_nil_iff.1 h).2
@@ -245,14 +240,11 @@ mutual
 theorem wire_of_orderable : (t : Ty) → t.orderable = true → t.wire = true
   | .int, _ | .point _, _ | .str, _ | .id, _ | .span, _ => rfl
   | .tuple ts, h => wires_of_orderables ts h
-  | .adt 0 _ [[], []], _ => rfl
-  | .adt (_ + 1) _ [fs], h => by
+  | .bool, _ => rfl
+  | .adt _ _ [fs], h => by
     simp only [Ty.wire, Ty.wiress, wires_of_orderables fs h, Bool.and_true]
-  | .adt (_ + 1) _ [], _ => rfl
-  | .adt (_ + 1) _ (f :: g :: vs), h => wiress_of_empty _ h
-  | .adt 0 _ [], h | .adt 0 _ [[]], h | .adt 0 _ [_ :: _], h | .adt 0 _ [_ :: _, _], h
-  | .adt 0 _ [[], _ :: _], h | .adt 0 _ ([] :: [] :: _ :: _), h | .adt 0 _ ([] :: (_ :: _) :: _ :: _), h
-  | .adt 0 _ ((_ :: _) :: _ :: _ :: _), h => nomatch h
+  | .adt _ _ [], _ => rfl
+  | .adt _ _ (f :: g :: vs), h => wiress_of_empty _ h
   | .list _, h | .bag _, h | .table .., h | .fn .., h | .param _, h | .dsl .., h => by simp [Ty.orderable] at h
 theorem wires_of_orderables : (ts : List Ty) → Ty.orderables ts = true → Ty.wires ts = true
   | [], _ => rfl

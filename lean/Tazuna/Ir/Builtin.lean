@@ -66,6 +66,7 @@ A tuple, a function and a type variable have no name. -/
 def Ty.head? (T : List TypeDecl) : Ty → Option (String × List Ty)
   | .int => some ("Int", [])
   | .str => some ("String", [])
+  | .bool => some (PreludeTy.bool.decl.name, [])
   | .list t => some ("List", [t])
   | .adt i args _ => some ((T[i]?.map (·.name)).getD s!"type{i}", args)
   | .dsl k args => some (DslModule.tazuna.name ++ "." ++ k.name, args)

@@ -38,20 +38,7 @@ theorem lookup_zip : (keys : List String) → (ws : List Wire) → keys.Nodup �
       have hk : (k == key) = false := by simp [hk']
       simp only [hk]; exact lookup_zip keys ws hnd.2 k w h
 
--- `encBool` and `encNil` have overlapping patterns, so each case unfolds them by definition.
-theorem decBool_encBool (vs : List (List Ty)) (x : (Ty.semAltsWith Dsl.base vs).1) (w : Wire)
-    (h : encBool vs x = some w) : decBool vs w = some x := by
-  match vs, x with
-  | [], x => exact nomatch x
-  | [] :: _, .inl () => have h : some (Wire.bool true) = some w := h; cases h; rfl
-  | (_ :: _) :: _, .inl _ => have h : none = some w := h; cases h
-  | f :: vs, .inr y =>
-    match vs, y with
-    | [], y => exact nomatch y
-    | [] :: _, .inl () => cases f <;> (have h : some (Wire.bool false) = some w := h; cases h; rfl)
-    | (_ :: _) :: _, .inl _ => cases f <;> (have h : none = some w := h; cases h)
-    | g :: _, .inr _ => cases f <;> cases g <;> (have h : none = some w := h; cases h)
-
+-- `encNil` has overlapping patterns, so each case unfolds it by definition.
 theorem decNil_encNil (vs : List (List Ty)) (x : (Ty.semAltsWith Dsl.base vs).1) (w : Wire)
     (h : encNil vs x = some w) : decNil vs w = some x := by
   match vs, x with
@@ -73,6 +60,7 @@ mutual
 theorem dec_enc : (t : Ty) → t.ordered T = true → (x : t.den0) → (w : Wire) → enc T name t x = some w →
     ∃ y, dec T lookup t w = some y ∧ Ty.erl T t y = Ty.erl T t x
   | .int, _, x, w, h | .span, _, x, w, h => by simp only [enc, Option.some.injEq] at h; subst h; exact ⟨x, rfl, rfl⟩
+  | .bool, _, x, w, h => by simp only [enc, Option.some.injEq] at h; subst h; exact ⟨x, rfl, rfl⟩
   | .str, _, x, w, h => by simp only [enc, Option.some.injEq] at h; subst h; exact ⟨x, Str.of?_val x, rfl⟩
   | .list t, ho, xs, w, h => by
     simp only [enc, Option.map_eq_some_iff] at h
@@ -92,7 +80,7 @@ theorem dec_enc : (t : Ty) → t.ordered T = true → (x : t.den0) → (w : Wire
     obtain ⟨ws, hws, rfl⟩ := h
     obtain ⟨y, hy, he⟩ := decs_encs ts ho x ws hws
     exact ⟨y, hy, by simp only [Ty.erl]; rw [he]⟩
-  | .adt 0 _ vs, _, x, w, h => ⟨x, decBool_encBool vs x w h, rfl⟩
+  | .adt 0 _ _, _, _, _, h => by simp [enc] at h
   | .adt 1 _ vs, _, x, w, h => ⟨x, decNil_encNil vs x w h, rfl⟩
   | .adt (i + 2) _ vs, ho, x, w, h => by
     simp only [Ty.ordered, Bool.and_eq_true] at ho

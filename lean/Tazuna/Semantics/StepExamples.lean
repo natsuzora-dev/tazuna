@@ -27,7 +27,7 @@ private def queryRecordsE {Γ : List Ty} (x : Expr [] Γ (Ty.queryCtx .int .int 
   .field (ft := .int) "records" 0 (by simp) x
 
 private def iteE {Γ : List Ty} {r : Ty} (c : Expr [] Γ Ty.bool) (a b : Expr [] Γ r) : Expr [] Γ r :=
-  .case c (.cons (.ctor (vs := [[], []]) ⟨0, by decide⟩ .nil) a (.cons (.ctor (vs := [[], []]) ⟨1, by decide⟩ .nil) b .nil))
+  .case c (.cons (.bool true) a (.cons (.bool false) b .nil))
     ⟨4, rfl⟩
 /-- A field of the machine context `MachineCtx(key, state, records, now)`. -/
 private def mctxE {Γ : List Ty} {k st r : Ty} (label : String) (n : Fin 4) (x : Expr [] Γ (Ty.machineCtx k st r)) :

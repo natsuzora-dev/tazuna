@@ -48,8 +48,8 @@ def decodeV : (t : Ty) → Val → Option t.den
   | .id, .ctor d' k args => match L.find? .id with
     | some (d, _) => if d' = d then decodeId k args else none
     | none => none
-  | .adt 0 _ [[], []], .bool b => some (if b then .inl () else .inr (.inl ()))
-  | .adt (i + 1) a vs, v => match L.find? (.adt (i + 1) a vs) with
+  | .bool, .bool b => some b
+  | .adt i a vs, v => match L.find? (.adt i a vs) with
     | some (d, _) => decodeAlts d 0 vs v
     | none => none
   | .tuple ts, .ctor d' k vals => match L.find? (.tuple ts) with
@@ -119,10 +119,10 @@ def fixV : Ty → Val → Val
       | .ctor _ 1 [.str s] => .ctor d 1 [.str (if inDomain s then s else "")]
       | _ => .ctor d 1 [.str ""]
     | none => w
-  | .adt 0 _ _, w => match w with
+  | .bool, w => match w with
     | .bool b => .bool b
     | _ => .bool false
-  | .adt (i + 1) a vs, w => match L.find? (.adt (i + 1) a vs) with
+  | .adt i a vs, w => match L.find? (.adt i a vs) with
     | some (d, _) => match w with
       | .ctor _ k vals => if k < vs.length then .ctor d k (fixAlts vs k vals) else .ctor d 0 (fixAlts vs 0 [])
       | _ => .ctor d 0 (fixAlts vs 0 [])
@@ -165,8 +165,8 @@ def embedV : (t : Ty) → t.den → Option Val
   | .point _, n => some (.int n)
   | .dsl .fresh _, n => some (.int (Int.ofNat n))
   | .id, x => (L.find? .id).map fun (d, _) => idVal d x
-  | .adt 0 _ [[], []], x => some (.bool (altsBool x))
-  | .adt (i + 1) a vs, x => match L.find? (.adt (i + 1) a vs) with
+  | .bool, x => some (.bool x)
+  | .adt i a vs, x => match L.find? (.adt i a vs) with
     | some (d, _) => embedAlts d 0 vs x
     | none => none
   | .tuple ts, x => match L.find? (.tuple ts) with
@@ -320,9 +320,8 @@ theorem decode_rel : (t : Ty) → (v : Val) → (x : t.den) → decodeV L t v = 
       · subst hd; simp only at h; exact ⟨d', n, hf, decodeId_val d' h⟩
       · simp [hd] at h
     · cases h
-  | .adt 0 _ [[], []], .bool b, x, h => by
-    cases h; exact ⟨rfl, by cases b <;> rfl⟩
-  | .adt (i + 1) a vs, v, x, h => by
+  | .bool, .bool b, x, h => by cases h; rfl
+  | .adt i a vs, v, x, h => by
     simp only [decodeV] at h
     split at h
     · rename_i d n hf; exact ⟨d, n, hf, decodeAlts_rel d 0 vs v x h⟩
@@ -434,12 +433,8 @@ theorem decode_embed : (t : Ty) → (x : t.den) → (v : Val) → embedV L t x =
   | .id, x, v, h => by
     obtain ⟨⟨d, n⟩, hf, rfl⟩ := map_some.1 h
     cases x <;> simp [idVal, decodeV, hf, decodeId, Str.of?_val] <;> rfl
-  | .adt 0 _ [[], []], x, v, h => by
-    cases h
-    match x with
-    | .inl () => rfl
-    | .inr (.inl ()) => rfl
-  | .adt (i + 1) a vs, x, v, h => by
+  | .bool, x, v, h => by cases h; rfl
+  | .adt i a vs, x, v, h => by
     simp only [embedV] at h
     split at h
     · rename_i d n hf

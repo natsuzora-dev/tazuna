@@ -23,6 +23,7 @@ def Ty.term : Ty → Erl
   | .int => .atom "int"
   | .span => .atom "span"
   | .str => .atom "str"
+  | .bool => .atom "bool"
   | .list t => .tuple [.atom "list", Ty.term t]
   | .tuple ts => .tuple [.atom "tuple", .list (Ty.terms ts)]
   | .fn ps r => .tuple [.atom "fn", .list (Ty.terms ps), Ty.term r]

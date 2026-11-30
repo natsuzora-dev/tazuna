@@ -40,6 +40,7 @@ mutual
 def Expr.eval {Γ : List Ty} {t : Ty} : Expr G Γ t → Ty.dens Γ → t.den
   | .int n, _ => n
   | .str s, _ => s
+  | .bool b, _ => Ty.ofBool b
   | .var v, ρ => v.get ρ
   | .global v, _ => v.get g
   | .ctor v es, ρ => Alts.inj v (Exprs.eval es ρ)

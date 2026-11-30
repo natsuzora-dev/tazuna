@@ -74,13 +74,9 @@ theorem inj_view : {vs : List (List Ty)} → (x : Ty.alts vs) → inj (view x).1
 
 end Alts
 
-def Ty.ofBool : Bool → Ty.bool.den
-  | true => .inl ()
-  | false => .inr (.inl ())
+def Ty.ofBool (b : Bool) : Ty.bool.den := b
 
-def Ty.toBool : Ty.bool.den → Bool
-  | .inl _ => true
-  | .inr _ => false
+def Ty.toBool (b : Ty.bool.den) : Bool := b
 
 
 /-- Multiset equality reads neither list's order. -/

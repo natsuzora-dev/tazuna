@@ -17,9 +17,7 @@ namespace Tazuna.Ir
 
 namespace Step
 
-def toB : Ty.bool.den0 → Bool
-  | .inl _ => true
-  | .inr _ => false
+def toB (b : Ty.bool.den0) : Bool := b
 
 /-- The names of the rules that do not hold. -/
 def broken (xs : Ty.rules.den0) : List String := xs.filterMap fun (n, b, ()) => if toB b then none else some (n : Str).1

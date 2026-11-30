@@ -18,10 +18,10 @@ variable (L : Layout) (n : Term)
 mutual
 /-- Every fresh id and counter the value `x` of type `t` holds is below `n`; none for a type without a code. -/
 def namesT : Ty → Term → Option Term
-  | .int, _ | .str, _ | .point _, _ | .adt 0 _ _, _ | .span, _ => some tt
+  | .int, _ | .str, _ | .point _, _ | .bool, _ | .span, _ => some tt
   | .dsl .fresh _, x => some (.lt x n)
   | .id, x => (L.find? .id).map fun (d, _) => .or (.not (.is d 0 x)) (.lt (.sel d 0 0 x) n)
-  | .adt (i + 1) a vs, x => (L.find? (.adt (i + 1) a vs)).bind fun (d, _) => namesAlts d 0 vs x
+  | .adt i a vs, x => (L.find? (.adt i a vs)).bind fun (d, _) => namesAlts d 0 vs x
   | .tuple ts, x => (L.find? (.tuple ts)).bind fun (d, _) => namesFields d 0 ts x 0
   | .bag t, x => match L.find? (.bag t), L.find? (.tuple [Ty.bool, t]) with
     | some (d, m), some (dt, _) =>
@@ -110,7 +110,7 @@ mutual
 below `N`, that is, when every fresh id and counter it holds is below `N`. -/
 theorem names_iff (hn : n.denote M = .int (N : Int)) : (t : Ty) → t.comparable = true → (x c : Term) →
     namesT L n t x = some c → {v : t.den} → RelV L t v (x.denote M) → (Holds M c ↔ Ty.relV (PBij.below N) t v v)
-  | .int, _, _, c, h, _, _ | .str, _, _, c, h, _, _ | .span, _, _, c, h, _, _ => by
+  | .int, _, _, c, h, _, _ | .str, _, _, c, h, _, _ | .span, _, _, c, h, _, _ | .bool, _, _, c, h, _, _ => by
     simp only [namesT, Option.some.injEq] at h
     subst h
     exact iff_of_true holds_tt rfl
@@ -118,14 +118,6 @@ theorem names_iff (hn : n.denote M = .int (N : Int)) : (t : Ty) → t.comparable
     simp only [namesT, Option.some.injEq] at h
     subst h
     exact iff_of_true holds_tt (PBij.point_of_eq rfl rfl)
-  | .adt 0 _ vs, _, _, c, h, v, ⟨hvs, _⟩ => by
-    simp only [namesT, Option.some.injEq] at h
-    subst h hvs
-    refine iff_of_true holds_tt ?_
-    rcases v with _ | _ | e
-    · trivial
-    · trivial
-    · exact nomatch e
   | .dsl k _, hc, x, c, h, v, hx => by
     cases k <;> simp [Ty.comparable] at hc
     simp only [namesT, Option.some.injEq] at h
@@ -150,7 +142,7 @@ theorem names_iff (hn : n.denote M = .int (N : Int)) : (t : Ty) → t.comparable
       · rintro (⟨_, h, -⟩ | ⟨c', c'', i', ⟨rfl, h⟩, e, -⟩)
         · cases h
         · cases e; exact h
-  | .adt (_ + 1) _ vs, hc, x, c, h, v, ⟨d, _, hf, hx⟩ => by
+  | .adt _ _ vs, hc, x, c, h, v, ⟨d, _, hf, hx⟩ => by
     simp only [namesT, hf, Option.bind_some] at h
     exact namesAlts_iff hn d 0 vs hc x c h hx
   | .tuple ts, hc, x, c, h, v, ⟨d, _, vals, hf, hx, hvs⟩ => by

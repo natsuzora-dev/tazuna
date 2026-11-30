@@ -19,12 +19,11 @@ mutual
 /-- A value related to an SMT value embeds: the relation holds each collection's items in its slots. -/
 theorem embed_of_relV : (t : Ty) → t.embeddable = true → (x : t.den) → (z : Val) → RelV L t x z →
     (embedV L t x).isSome
-  | .int, _, _, _, _ | .str, _, _, _, _ | .point _, _, _, _, _ | .span, _, _, _, _ => by simp [embedV]
+  | .int, _, _, _, _ | .str, _, _, _, _ | .point _, _, _, _, _ | .span, _, _, _, _ | .bool, _, _, _, _ => by simp [embedV]
   | .dsl k a, he, _, _, _ => by
     simp only [Ty.embeddable, beq_iff_eq] at he; subst he; simp [embedV]
   | .id, _, _, _, ⟨d, n, hf, _⟩ => by simp [embedV, hf]
-  | .adt 0 a vs, _, _, _, ⟨h, _⟩ => by subst h; simp [embedV]
-  | .adt (i + 1) a vs, he, x, z, ⟨d, n, hf, hr⟩ => by
+  | .adt i a vs, he, x, z, ⟨d, n, hf, hr⟩ => by
     simp only [embedV, hf]
     exact embedAlts_of_relAlts d 0 vs he x z hr
   | .tuple ts, he, x, _, ⟨d, n, vals, hf, _, hr⟩ => by
@@ -226,11 +225,10 @@ def inputTys (v : ServiceV) : List Ty :=
 mutual
 /-- Whether every value of the type embeds: it holds no list, bag or table, and the layout holds its datatypes. -/
 def fitsAll (L : Layout) : Ty → Bool
-  | .int | .str | .point _ | .span => true
+  | .int | .str | .point _ | .span | .bool => true
   | .id => (L.find? .id).isSome
   | .dsl k _ => k == .fresh
-  | .adt 0 _ vs => (boolVs? vs).isSome
-  | .adt (i + 1) a vs => (L.find? (.adt (i + 1) a vs)).isSome && fitsAllss L vs
+  | .adt i a vs => (L.find? (.adt i a vs)).isSome && fitsAllss L vs
   | .tuple ts => (L.find? (.tuple ts)).isSome && fitsAlls L ts
   | .list _ | .bag _ | .table .. | .fn .. | .param _ => false
 def fitsAlls (L : Layout) : List Ty → Bool
@@ -246,16 +244,13 @@ variable {L : Layout}
 
 mutual
 theorem embed_of_fitsAll : (t : Ty) → fitsAll L t = true → (x : t.den) → (embedV L t x).isSome
-  | .int, _, _ | .str, _, _ | .point _, _, _ | .span, _, _ => by simp [embedV]
+  | .int, _, _ | .str, _, _ | .point _, _, _ | .span, _, _ | .bool, _, _ => by simp [embedV]
   | .id, h, _ => by
     obtain ⟨⟨d, n⟩, hf⟩ := Option.isSome_iff_exists.1 h
     simp [embedV, hf]
   | .dsl k a, h, _ => by
     simp only [fitsAll, beq_iff_eq] at h; subst h; simp [embedV]
-  | .adt 0 a vs, h, _ => by
-    obtain ⟨⟨rfl⟩, -⟩ := Option.isSome_iff_exists.1 h
-    simp [embedV]
-  | .adt (i + 1) a vs, h, x => by
+  | .adt i a vs, h, x => by
     simp only [fitsAll, Bool.and_eq_true] at h
     obtain ⟨⟨d, n⟩, hf⟩ := Option.isSome_iff_exists.1 h.1
     simp only [embedV, hf]

@@ -20,17 +20,9 @@ mutual
 /-- On data, `RelD` at a value is `RelV` at the value read at the structure level. -/
 theorem relD_up : (t : Ty) → (h : t.isData = true) → (y : t.den0) → (v : Val) → RelD L t y v →
     RelV L t (Ty.up t h y) v
-  | .int, _, _, _, hv | .str, _, _, _, hv | .point _, _, _, _, hv | .id, _, _, _, hv | .dsl .fresh _, _, _, _, hv | .span, _, _, _, hv => hv
-  | .adt 0 a vs, h, y, v, hv => by
-    obtain ⟨e, hv⟩ := hv
-    subst e
-    refine ⟨rfl, ?_⟩
-    rw [hv]
-    rcases y with u | u | u
-    · erw [Ty.up_inl 0 a [] [[]] h rfl u]; rfl
-    · erw [Ty.up_inr 0 a [] [[]] h rfl (.inl u), Ty.up_inl 0 a [] [] rfl rfl u]; rfl
-    · exact u.elim
-  | .adt (i + 1) a vs, h, y, v, ⟨d, n, hf, hr⟩ => ⟨d, n, hf, relDAlts_up d (i + 1) a 0 vs h y v hr⟩
+  | .int, _, _, _, hv | .str, _, _, _, hv | .point _, _, _, _, hv | .id, _, _, _, hv | .dsl .fresh _, _, _, _, hv | .span, _, _, _, hv
+  | .bool, _, _, _, hv => hv
+  | .adt i a vs, h, y, v, ⟨d, n, hf, hr⟩ => ⟨d, n, hf, relDAlts_up d i a 0 vs h y v hr⟩
   | .tuple ts, h, y, v, ⟨d, n, vals, hf, hv, hr⟩ => ⟨d, n, vals, hf, hv, relDs_up ts h y vals hr⟩
   | .bag t, h, xs, v, ⟨d, n, dt, m, sv, h1, h2, h3, h4, h5, ys, hp, hh⟩ => by
     have ht : t.isData = true := by simpa [Ty.isData] using h

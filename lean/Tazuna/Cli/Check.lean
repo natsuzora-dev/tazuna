@@ -89,8 +89,8 @@ def checkedOf {r : Ir.Ty} (p : Ir.Program r) (s : Ir.SpecV) (modelFindings : Lis
             internal "loading gave a wire type a type variable, a variant without a key per field, or no canonical order"
             return none
         else
-          internal "loading gave a state, event or caller type a type variable or an ADT 0 that is not Bool, or a \
-            pending entry a table with no plain key"
+          internal "loading gave a state, event or caller type a type variable, or a pending entry a table with no \
+            plain key"
           return none
     | findings =>
       report (findings ++ callerFindings ++ modelFindings)

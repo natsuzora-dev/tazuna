@@ -102,7 +102,7 @@ mutual
 /-- On a comparable type, a value `==` to one related to `y` is itself related to `y`. -/
 theorem Ty.rel0_deq_left : (t : Ty) → t.comparable = true → {x x1 y : t.den0} → t.deq0 x x1 = true →
     Ty.rel0 R t x1 y → Ty.rel0 R t x y
-  | .int, _, _, _, _, e, h | .str, _, _, _, _, e, h | .point _, _, _, _, _, e, h | .span, _, _, _, _, e, h => by
+  | .int, _, _, _, _, e, h | .str, _, _, _, _, e, h | .point _, _, _, _, _, e, h | .span, _, _, _, _, e, h | .bool, _, _, _, _, e, h => by
     have e := beq_iff_eq.1 e
     exact e ▸ h
   | .id, _, x, x1, y, e, h => by
@@ -551,7 +551,7 @@ theorem Ty.deq0_refl {t : Ty} (hc : t.comparable = true) (x : t.den0) : t.deq0 x
 mutual
 /-- Every comparable value relates to itself with every name kept. -/
 theorem Ty.rel0_refl : (t : Ty) → t.comparable = true → (x : t.den0) → Ty.rel0 PBij.refl t x x
-  | .int, _, _ | .str, _, _ | .span, _, _ => rfl
+  | .int, _, _ | .str, _, _ | .span, _, _ | .bool, _, _ => rfl
   | .point u, _, _ => by cases u <;> rfl
   | .param _, _, _ => trivial
   | .id, _, .named _ => .inl ⟨_, rfl, rfl⟩
@@ -609,10 +609,7 @@ theorem _root_.Tazuna.Ir.MachineV.Equi.effect {m : MachineV r e} (hm : m.Equi) (
     Ty.relV R (Ty.option (.dsl .effect [e])) (m.effect.apply xs) (m.effect.apply ys) :=
   EffectFun.apply_rel m.effect (hm.self R).effect h
 
-theorem toB_rel {a b : Ty.bool.den0} (h : Ty.rel0 R Ty.bool a b) : toB a = toB b := by
-  match a, b, h with
-  | .inl _, .inl _, _ => rfl
-  | .inr _, .inr _, _ => rfl
+theorem toB_rel {a b : Ty.bool.den0} (h : Ty.rel0 R Ty.bool a b) : toB a = toB b := h
 
 theorem broken_rel : {xs ys : Ty.rules.den0} → Ty.rel0 R Ty.rules xs ys → broken xs = broken ys
   | [], [], _ => rfl

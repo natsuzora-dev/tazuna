@@ -89,6 +89,8 @@ field type belongs to, or a rigid type variable of a generic function body. -/
 inductive Ty where
   | int
   | str
+  /-- `Bool`: the prelude declares it first, as the variants `True` and `False`, so that the source can name it. -/
+  | bool
   | list (t : Ty)
   | tuple (ts : List Ty)
   | fn (ps : List Ty) (r : Ty)
@@ -117,6 +119,7 @@ mutual
 def same : (a b : Ty) → Option (PLift (a = b))
   | .int, .int => some ⟨rfl⟩
   | .str, .str => some ⟨rfl⟩
+  | .bool, .bool => some ⟨rfl⟩
   | .list a, .list b => (same a b).map fun ⟨h⟩ => ⟨h ▸ rfl⟩
   | .tuple a, .tuple b => (sames a b).map fun ⟨h⟩ => ⟨h ▸ rfl⟩
   | .fn a r, .fn b u => match sames a b, same r u with
@@ -159,6 +162,7 @@ mutual
 def inst (args : List Ty) : Ty → Ty
   | .int => .int
   | .str => .str
+  | .bool => .bool
   | .list t => .list (inst args t)
   | .tuple ts => .tuple (insts args ts)
   | .fn ps r => .fn (insts args ps) (inst args r)
@@ -181,7 +185,7 @@ end
 mutual
 /-- Whether `==` may compare values of this type: Gleam compares functions by reference, which has no meaning here. -/
 def comparable : Ty → Bool
-  | .int | .str | .param _ | .point _ | .span | .id => true
+  | .int | .str | .bool | .param _ | .point _ | .span | .id => true
   | .list t | .bag t => comparable t
   | .table k v => comparable k && comparable v
   | .tuple ts => comparables ts
@@ -257,7 +261,6 @@ end TypeDecl
 
 /-! The prelude's types at their indices; `Ty.ofPrelude` below checks each against the table. -/
 
-def Ty.bool : Ty := .adt 0 [] [[], []]
 def Ty.nil : Ty := .adt 1 [] [[]]
 def Ty.spec : Ty := .dsl .spec []
 def Ty.pickError : Ty := .adt 4 [] [[], []]
@@ -384,7 +387,7 @@ def Ty.isData : Ty → Bool
   | .adt _ _ vs => Ty.isDatass vs
   | .table k v => Ty.isData k && Ty.isData v
   | .dsl k _ => k == .fresh
-  | .int | .str | .param _ | .point _ | .span | .id => true
+  | .int | .str | .bool | .param _ | .point _ | .span | .id => true
 def Ty.isDatas : List Ty → Bool
   | [] => true
   | t :: ts => Ty.isData t && Ty.isDatas ts
@@ -395,7 +398,9 @@ end
 
 
 /-- The prelude type `p` at `args`. -/
-def Ty.ofPrelude (p : PreludeTy) (args : List Ty) : Ty := .adt p.index args (p.decl.variantTys args)
+def Ty.ofPrelude : PreludeTy → List Ty → Ty
+  | .bool, _ => .bool
+  | p, args => .adt p.index args (p.decl.variantTys args)
 
 example : Ty.ofPrelude .bool [] = Ty.bool := rfl
 example : Ty.ofPrelude .nil [] = Ty.nil := rfl

@@ -109,7 +109,7 @@ partial def toTy (σ : List (String × Ty)) : STy → Except String Ty
     if builtinName n || d.params.length != args.length then
       throw s!"type {n} takes {d.params.length} arguments, given {args.length}"
     let args ← args.mapM (toTy σ)
-    return .adt i args (d.variantTys args)
+    return if i == PreludeTy.bool.index then .bool else .adt i args (d.variantTys args)
   | .fn ps r => return .fn (← ps.mapM (toTy σ)) (← toTy σ r)
   | .tuple ts => return .tuple (← ts.mapM (toTy σ))
   | .var n => match σ.lookup n with
@@ -235,6 +235,10 @@ partial def elabPat (t : Ty) : Surface.Pat → E ((Δ : Scope) × Pat t (ctx Δ)
     | .ctor type variant args spread =>
       let ⟨i, d, _⟩ ← lookupDecl T pos type
       match t with
+      | .bool =>
+      unless i == PreludeTy.bool.index && args.isEmpty && !spread do fail pos s!"{type}.{variant} pattern on Bool"
+      let (v, _) ← variantIndex pos d [[], []] variant
+      pure ⟨[], ← castPat T pos .bool t (.bool (v.val == 0))⟩
       | .adt j targs vs =>
       unless i == j do fail pos s!"{type}.{variant} pattern on {showTy T t}"
       let (v, labels) ← variantIndex pos d vs variant
@@ -278,7 +282,7 @@ mutual
 /-- The positions in `Γ` of the variables an expression uses, under `d` binders of its own. -/
 partial def usesE {G Γ : List Ty} {t : Ty} (d : Nat) : Expr G Γ t → List Nat
   | .var v => if d ≤ v.idx then [v.idx - d] else []
-  | .int _ | .str _ | .global _ | .prim .. => []
+  | .int _ | .str _ | .bool _ | .global _ | .prim .. => []
   | .ctor _ es | .tuple es => usesEs d es
   | .field _ _ _ e | .index e _ | .not e | .neg e => usesE d e
   | .update e p => usesE d e ++ usesP d p
@@ -572,6 +576,10 @@ partial def elabCtor (sc : Scope) (pos : At) (ann : STy) (type variant : String)
     E ((t : Ty) × Expr G (ctx sc) t) := do
   let ⟨i, d, _⟩ ← lookupDecl T pos type
   let want ← toTyAt cx pos ann
+  if want matches .bool then
+    unless i == PreludeTy.bool.index && args.isEmpty do fail pos s!"{type}.{variant} annotated Bool"
+    let (v, _) ← variantIndex pos d [[], []] variant
+    return ⟨.bool, .bool (v.val == 0)⟩
   let .adt j targs vs := want | fail pos s!"{type}.{variant} annotated {showTy T want}"
   unless i == j do fail pos s!"{type}.{variant} annotated {showTy T want}"
   let (v, labels) ← variantIndex pos d vs variant

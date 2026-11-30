@@ -57,15 +57,14 @@ mutual
 /-- Every datatype a value of the type is coded with is in the layout; `D` says what a structure type needs. -/
 def HasWith : Ty → Prop
   | .tuple ts => HasWiths ts ∧ (L.find? (.tuple ts)).isSome
-  | .adt 0 a vs => (boolVs? vs).isSome ∨ (HasWithss vs ∧ (L.find? (.adt 0 a vs)).isSome)
-  | .adt (i + 1) a vs => HasWithss vs ∧ (L.find? (.adt (i + 1) a vs)).isSome
+  | .adt i a vs => HasWithss vs ∧ (L.find? (.adt i a vs)).isSome
   | .id => (L.find? .id).isSome
   | .list t => HasWith t ∧ (L.find? (.tuple [Ty.bool, t])).isSome ∧ (L.find? (.list t)).isSome
   | .bag t => HasWith t ∧ (L.find? (.tuple [Ty.bool, t])).isSome ∧ (L.find? (.bag t)).isSome
   | .table k v => HasWith k ∧ HasWith v ∧ (L.find? (.tuple [Ty.bool, k, v])).isSome ∧ (L.find? (.table k v)).isSome
   | .fn ps r => HasWiths ps ∧ HasWith r
   | .dsl k a => D k a
-  | .int | .str | .point _ | .param _ | .span => True
+  | .int | .str | .point _ | .param _ | .span | .bool => True
 def HasWiths : List Ty → Prop
   | [] => True
   | t :: ts => HasWith t ∧ HasWiths ts
@@ -87,12 +86,7 @@ abbrev Has (L : Layout) (t : Ty) : Prop := HasWith L (HasDsl L) t
 mutual
 theorem HasWith.mono {L L' : Layout} (h : Le L L') {D D' : Dsl → List Ty → Prop} (hD : ∀ k a, D k a → D' k a) : (t : Ty) → HasWith L D t → HasWith L' D' t
   | .tuple ts, ⟨a, b⟩ => ⟨HasWiths.mono h hD ts a, by obtain ⟨x, hx⟩ := Option.isSome_iff_exists.1 b; simp [find?_le h hx]⟩
-  | .adt 0 a vs, hv => by
-    rcases hv with hb | ⟨hs, hf⟩
-    · exact .inl hb
-    · obtain ⟨x, hx⟩ := Option.isSome_iff_exists.1 hf
-      exact .inr ⟨HasWithss.mono h hD vs hs, by simp [find?_le h hx]⟩
-  | .adt (i + 1) a vs, ⟨hs, hf⟩ => by
+  | .adt i a vs, ⟨hs, hf⟩ => by
     obtain ⟨x, hx⟩ := Option.isSome_iff_exists.1 hf
     exact ⟨HasWithss.mono h hD vs hs, by simp [find?_le h hx]⟩
   | .id, hf => by obtain ⟨x, hx⟩ := Option.isSome_iff_exists.1 hf; simp [HasWith, find?_le h hx]
@@ -110,7 +104,7 @@ theorem HasWith.mono {L L' : Layout} (h : Le L L') {D D' : Dsl → List Ty → P
     exact ⟨HasWith.mono h hD k a, HasWith.mono h hD v a', by simp [find?_le h hx], by simp [find?_le h hy]⟩
   | .fn ps r, ⟨a, b⟩ => ⟨HasWiths.mono h hD ps a, HasWith.mono h hD r b⟩
   | .dsl k a, hk => hD k a hk
-  | .int, _ | .str, _ | .point _, _ | .param _, _ | .span, _ => trivial
+  | .int, _ | .str, _ | .point _, _ | .param _, _ | .span, _ | .bool, _ => trivial
 theorem HasWiths.mono {L L' : Layout} (h : Le L L') {D D' : Dsl → List Ty → Prop} (hD : ∀ k a, D k a → D' k a) : (ts : List Ty) → HasWiths L D ts → HasWiths L' D' ts
   | [], _ => trivial
   | t :: ts, ⟨a, b⟩ => ⟨HasWith.mono h hD t a, HasWiths.mono h hD ts b⟩
@@ -139,19 +133,15 @@ variable {slots : Ty → Nat} {dsl : Layout → Dsl → List Ty → Layout}
 mutual
 theorem addTyWith_le (hd : ∀ L k a, Le L (dsl L k a)) : (L : Layout) → (t : Ty) → Le L (addTyWith slots dsl L t)
   | L, .tuple ts => (addTysWith_le hd L ts).trans (push_le _ _ _)
-  | L, .adt 0 a vs => by
-    simp only [addTyWith]; split
-    · exact Le.refl L
-    · exact (addTyssWith_le hd L vs).trans (push_le _ _ _)
-  | L, .adt (i + 1) a vs => (addTyssWith_le hd L vs).trans (push_le _ _ _)
-  | L, .id => push_le _ _ _
+  | L, .adt _ _ vs => (addTyssWith_le hd L vs).trans (push_le _ _ _)
+  | _, .id => push_le _ _ _
   | L, .list t => ((addTyWith_le hd L t).trans (push_le _ _ _)).trans (push_le _ _ _)
   | L, .bag t => ((addTyWith_le hd L t).trans (push_le _ _ _)).trans (push_le _ _ _)
   | L, .table k v =>
     (((addTyWith_le hd L k).trans (addTyWith_le hd _ v)).trans (push_le _ _ _)).trans (push_le _ _ _)
   | L, .fn ps r => (addTysWith_le hd L ps).trans (addTyWith_le hd _ r)
   | L, .dsl k a => hd L k a
-  | L, .int | L, .str | L, .point _ | L, .param _ | L, .span => Le.refl L
+  | L, .int | L, .str | L, .point _ | L, .param _ | L, .span | L, .bool => Le.refl L
 theorem addTysWith_le (hd : ∀ L k a, Le L (dsl L k a)) : (L : Layout) → (ts : List Ty) →
     Le L (addTysWith slots dsl L ts)
   | L, [] => Le.refl L
@@ -170,14 +160,9 @@ theorem addTyWith_has (hd : ∀ L k a, Le L (dsl L k a)) (hDm : ∀ L L', Le L L
     HasWith (addTyWith slots dsl L t) (D (addTyWith slots dsl L t)) t
   | L, .tuple ts =>
     ⟨HasWiths.mono (push_le _ _ _) (hDm _ _ (push_le _ _ _)) ts (addTysWith_has hd hDm hD L ts), find?_push _ _ _⟩
-  | L, .adt 0 a vs => by
-    simp only [addTyWith]; split
-    · exact .inl (by assumption)
-    · exact .inr ⟨HasWithss.mono (push_le _ _ _) (hDm _ _ (push_le _ _ _)) vs (addTyssWith_has hd hDm hD L vs),
-        find?_push _ _ _⟩
-  | L, .adt (i + 1) a vs =>
+  | L, .adt _ _ vs =>
     ⟨HasWithss.mono (push_le _ _ _) (hDm _ _ (push_le _ _ _)) vs (addTyssWith_has hd hDm hD L vs), find?_push _ _ _⟩
-  | L, .id => find?_push _ _ _
+  | _, .id => find?_push _ _ _
   | L, .list t =>
     have h2 := (push_le _ _ _).trans (push_le _ _ _)
     ⟨HasWith.mono h2 (hDm _ _ h2) t (addTyWith_has hd hDm hD L t), isSome_le (push_le _ _ _) (find?_push _ _ _),
@@ -196,7 +181,7 @@ theorem addTyWith_has (hd : ∀ L k a, Le L (dsl L k a)) (hDm : ∀ L L', Le L L
     have h1 := addTyWith_le hd (addTysWith slots dsl L ps) r
     ⟨HasWiths.mono h1 (hDm _ _ h1) ps (addTysWith_has hd hDm hD L ps), addTyWith_has hd hDm hD _ r⟩
   | L, .dsl k a => hD L k a
-  | _, .int | _, .str | _, .point _ | _, .param _ | _, .span => trivial
+  | _, .int | _, .str | _, .point _ | _, .param _ | _, .span | _, .bool => trivial
 theorem addTysWith_has (hd : ∀ L k a, Le L (dsl L k a)) (hDm : ∀ L L', Le L L' → ∀ k a, D L k a → D L' k a)
     (hD : ∀ L k a, D (dsl L k a) k a) : (L : Layout) → (ts : List Ty) →
     HasWiths (addTysWith slots dsl L ts) (D (addTysWith slots dsl L ts)) ts

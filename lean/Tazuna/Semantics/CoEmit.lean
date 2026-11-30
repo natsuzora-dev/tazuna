@@ -100,6 +100,7 @@ mutual
 /-- What the value an expression builds can be (`SPat`). -/
 def Expr.spat {Γ : List Ty} {t : Ty} : Expr G Γ t → SPat
   | .int n => .int n
+  | .bool b => .ctor (if b then 0 else 1) []
   | .ctor v es => .ctor v.val (Exprs.spats es)
   | _ => .any
 def Exprs.spats {Γ ts : List Ty} : Exprs G Γ ts → List SPat
@@ -122,6 +123,7 @@ theorem Expr.spat_fits {Γ : List Ty} {t : Ty} : (e : Expr G Γ t) → (ρ : Ty.
   | .str _, _ | .var _, _ | .global _, _ | .field .., _ | .index .., _ | .update .., _ | .call .., _ | .lam _, _
   | .let_ .., _ | .case .., _ | .list _, _ | .tuple _, _ | .bin .., _ | .not _, _ | .neg _, _ | .prim .., _
   | .close .., _ | .closeEffect .., _ => SPat.fits_any
+  | .bool _, _ => trivial
 theorem Exprs.spats_fits {Γ ts : List Ty} : (es : Exprs G Γ ts) → (ρ : Ty.dens Γ) →
     SPat.Fitss (Exprs.spats es) ts (Exprs.eval D g es ρ)
   | .nil, _ => by simp [SPat.Fitss]
@@ -439,7 +441,7 @@ theorem Expr.co_ok {Γ : List Ty} {t : Ty} : (e : Expr G Γ t) →
   | .field .., he, ρ, hρ, hoρ | .index .., he, ρ, hρ, hoρ | .update .., he, ρ, hρ, hoρ
   | .call .., he, ρ, hρ, hoρ | .lam _, he, ρ, hρ, hoρ | .tuple _, he, ρ, hρ, hoρ | .bin .., he, ρ, hρ, hoρ
   | .not _, he, ρ, hρ, hoρ | .neg _, he, ρ, hρ, hoρ | .prim .., he, ρ, hρ, hoρ | .close .., he, ρ, hρ, hoρ
-  | .closeEffect .., he, ρ, hρ, hoρ => Expr.coAny_ok hDE hi hok _ he ρ hρ hoρ
+  | .closeEffect .., he, ρ, hρ, hoρ | .bool _, he, ρ, hρ, hoρ => Expr.coAny_ok hDE hi hok _ he ρ hρ hoρ
 theorem Items.co_ok {Γ : List Ty} {u : Ty} : (items : Items G Γ u) →
     (∀ s ∈ Items.effectSites D items, s ∈ E) → (ρ : Ty.dens Γ) → (∀ P, Reaches P E Γ ρ) → Oks i okV Γ ρ →
     CoOkL (Items.co i ok D items) u (Items.eval D D.eval items ρ)
@@ -489,7 +491,7 @@ variable {i : Nat}
 mutual
 /-- Every value is `Ok` where every constructor is allowed. -/
 theorem ok_true : (t : Ty) → (x : t.den) → Ok i (fun _ => True) t x
-  | .int, _ | .str, _ | .param _, _ | .point _, _ | .id, _ | .span, _ => trivial
+  | .int, _ | .str, _ | .param _, _ | .point _, _ | .id, _ | .span, _ | .bool, _ => trivial
   | .list t, _ => fun x _ => ok_true t x
   | .bag t, _ => fun x _ => ok_true t x
   | .table k w, _ => fun e _ => ⟨ok_true k e.1, ok_true w e.2⟩
@@ -515,7 +517,7 @@ theorem ok_true : (t : Ty) → (x : t.den) → Ok i (fun _ => True) t x
     | .effectClosure, [.int], _ | .effectClosure, [.str], _ | .effectClosure, [.list _], _
     | .effectClosure, [.tuple _], _ | .effectClosure, [.adt ..], _ | .effectClosure, [.param _], _
     | .effectClosure, [.bag _], _ | .effectClosure, [.table ..], _ | .effectClosure, [.point _], _
-    | .effectClosure, [.id], _ | .effectClosure, [.dsl ..], _ | .effectClosure, [.span], _ => trivial
+    | .effectClosure, [.id], _ | .effectClosure, [.dsl ..], _ | .effectClosure, [.span], _ | .effectClosure, [.bool], _ => trivial
 theorem oks_true : (ts : List Ty) → (xs : Ty.dens ts) → Oks i (fun _ => True) ts xs
   | [], _ => trivial
   | t :: ts, (x, xs) => ⟨ok_true t x, oks_true ts xs⟩

@@ -32,11 +32,11 @@ theorem datatype_of_find {dts : List Datatype} (hd : L.datatypes? = some dts) {t
   exact List.all_eq_true.1 hall.symm _ (List.fst_mem_of_mem_zipIdx (List.mem_of_find?_eq_some hfind))
 
 theorem srt_found {t : Ty} (h : (L.srt? t).isSome = true) (hp : ∀ u, t ≠ .dsl .fresh u) (hi : t ≠ .int)
-    (hdt : ∀ u, t ≠ .point u) (hs : t ≠ .str) (hb : ∀ a vs, t ≠ .adt 0 a vs) (hsp : t ≠ .span := by simp) :
+    (hdt : ∀ u, t ≠ .point u) (hs : t ≠ .str) (hb : t ≠ .bool) (hsp : t ≠ .span := by simp) :
     ∃ x, L.find? t = some x := by
   unfold Layout.srt? at h
   split at h <;> first
-    | (exfalso; first | exact hi rfl | exact hdt _ rfl | exact hs rfl | exact hp _ rfl | exact hb _ _ rfl | exact hsp rfl)
+    | (exfalso; first | exact hi rfl | exact hdt _ rfl | exact hs rfl | exact hp _ rfl | exact hb rfl | exact hsp rfl)
     | exact Option.isSome_iff_exists.1 (by simpa using h)
 
 theorem mapM_some_mem {α β : Type} {f : α → Option β} {xs : List α} (h : (xs.mapM f).isSome = true) :
@@ -66,6 +66,7 @@ mutual
 theorem sorted_exists (hd : L.datatypes? = some dts) : (t : Ty) → (L.srt? t).isSome = true → t.isData = true →
     ∃ w, Sorted L t w
   | .int, _, _ | .point _, _, _ | .span, _, _ => ⟨.int 0, 0, rfl⟩
+  | .bool, _, _ => ⟨.bool false, false, rfl⟩
   | .str, _, _ => ⟨.str "", "", rfl, rfl⟩
   | .dsl k a, _, hx => by
     obtain rfl := sorted_dsl_data hx
@@ -73,17 +74,10 @@ theorem sorted_exists (hd : L.datatypes? = some dts) : (t : Ty) → (L.srt? t).i
   | .id, hs, _ => by
     obtain ⟨⟨d, n⟩, hf⟩ := srt_found hs (by simp) (by simp) (by simp) (by simp) (by simp)
     exact ⟨.ctor d 1 [.str ""], d, n, hf, .inr ⟨"", rfl, rfl⟩⟩
-  | .adt 0 a vs, hs, _ => by
-    simp only [Layout.srt?] at hs
-    split at hs
-    · rename_i hb
-      obtain ⟨⟨rfl⟩, -⟩ := Option.isSome_iff_exists.1 hb
-      exact ⟨.bool false, rfl, false, rfl⟩
-    · cases hs
-  | .adt (i + 1) a [], hs, _ => by
+  | .adt i a [], hs, _ => by
     obtain ⟨⟨d, n⟩, hf⟩ := srt_found hs (by simp) (by simp) (by simp) (by simp) (by simp)
     exact ⟨.ctor d 0 [], d, n, hf, rfl, rfl⟩
-  | .adt (i + 1) a (fs :: rest), hs, hx => by
+  | .adt i a (fs :: rest), hs, hx => by
     obtain ⟨⟨d, n⟩, hf⟩ := srt_found hs (by simp) (by simp) (by simp) (by simp) (by simp)
     have hdt := datatype_of_find hd hf
     simp only [Layout.datatype?, Option.pure_def, Option.bind_eq_bind, List.mapM_cons, Option.isSome_bind] at hdt

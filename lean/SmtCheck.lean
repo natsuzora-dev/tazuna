@@ -37,7 +37,7 @@ def shape : Ty := .adt 8 [] [[.int, .str], [.int]]
 def ten : Ty := .tuple [.int, .int, .int, .int, .int, .int, .int, .int, .int, .int]
 def tenE : E ten := .tuple (.cons (.int 1) (.cons (.int 2) (.cons (.int 3) (.cons (.int 4) (.cons (.int 5)
   (.cons (.int 6) (.cons (.int 7) (.cons (.int 8) (.cons (.int 9) (.cons (.int 10) .nil))))))))))
-def tru : E Ty.bool := .ctor ⟨0, by decide⟩ .nil
+def tru : E Ty.bool := .bool true
 def some5 : E optI := .ctor (vs := [[.int], []]) ⟨0, by decide⟩ (.cons (.int 5) .nil)
 def none' : E optI := .ctor (vs := [[.int], []]) ⟨1, by decide⟩ .nil
 
@@ -248,7 +248,7 @@ def cases : List (String × (t : Ty) × E t) :=
 /-- Slot counts that differ by item type, so maps and keys carry slots into a collection of another count: bags of
 Bool get two slots, bags of String four, the rest three. -/
 def reslots : Ty → Nat
-  | .bag (.adt 0 _ _) => 2
+  | .bag .bool => 2
   | .bag .str => 4
   | _ => 3
 
@@ -574,8 +574,8 @@ def evCtxT : Ty := Ty.machineCtx .int .int recordsT
 def evOnE : Expr [] [] (.fn [evCtxT, evT] (Ty.next .int)) :=
   let st : Expr [] [evCtxT, evT] .int := .field (ft := .int) "state" 1 (by simp) (.var .here)
   .lam (.case (.bin (.eq rfl) st (.int 0))
-    (.cons (.ctor (vs := [[], []]) ⟨0, by decide⟩ .nil) (.ctor (vs := [[], [.int]]) ⟨1, by decide⟩ (.cons (.int 1) .nil))
-      (.cons (.ctor (vs := [[], []]) ⟨1, by decide⟩ .nil) (.ctor (vs := [[], [.int]]) ⟨0, by decide⟩ .nil) .nil)) ⟨4, rfl⟩)
+    (.cons (.bool true) (.ctor (vs := [[], [.int]]) ⟨1, by decide⟩ (.cons (.int 1) .nil))
+      (.cons (.bool false) (.ctor (vs := [[], [.int]]) ⟨0, by decide⟩ .nil) .nil)) ⟨4, rfl⟩)
 
 def evInvE : Expr [] [] (.fn [evCtxT] Ty.rules) :=
   let st : Expr [] [evCtxT] .int := .field (ft := .int) "state" 1 (by simp) (.var .here)
@@ -748,8 +748,8 @@ def cctxT : Ty := Ty.ctx recordsT .int .str
 def inputOf : Expr [] [cctxT] .int := .field (ft := .int) "input" 1 (by simp) (.var .here)
 
 def boolCase {Γ : List Ty} {r : Ty} (c : Expr [] Γ Ty.bool) (yes no : Expr [] Γ r) : Expr [] Γ r :=
-  .case c (.cons (.ctor (vs := [[], []]) ⟨0, by decide⟩ .nil) yes
-    (.cons (.ctor (vs := [[], []]) ⟨1, by decide⟩ .nil) no .nil)) ⟨10, rfl⟩
+  .case c (.cons (.bool true) yes
+    (.cons (.bool false) no .nil)) ⟨10, rfl⟩
 
 def decideE : E (.fn [cctxT] (Ty.result (.list evT) .str)) :=
   let pair (k : Expr [] [cctxT] .int) (v : Int) : Expr [] [cctxT] evT := .tuple (.cons k (.cons (.int v) .nil))
@@ -1071,7 +1071,7 @@ def ordCases : List OrdCase :=
      (IdV.fresh 9 2, IdV.named (str! "a")), (IdV.named (str! "a"), IdV.fresh 1 0), (IdV.named (str! "b"), IdV.named (str! "a"))]⟩,
    ⟨"#(Int, String)", .tuple [.int, .str], rfl, [(((1 : Int), str! "b", ()), ((1 : Int), str! "a", ())),
      (((0 : Int), str! "z", ()), ((1 : Int), str! "a", ())), (((2 : Int), str! "a", ()), ((2 : Int), str! "a", ()))]⟩,
-   ⟨"Bool", Ty.bool, rfl, [(.inl (), .inr (.inl ())), (.inr (.inl ()), .inl ()), (.inl (), .inl ())]⟩,
+   ⟨"Bool", Ty.bool, rfl, [(true, false), (false, true), (true, true)]⟩,
    ⟨"Color", colorT, rfl, [(.inl (), .inr (.inl ())), (.inr (.inr (.inl ())), .inl ()),
      (.inr (.inl ()), .inr (.inl ()))]⟩,
    ⟨"Key", keyT, rfl, [(.inl ((1 : Int), str! "b", ()), .inl ((1 : Int), str! "a", ())),
@@ -1457,8 +1457,8 @@ def machineEffectE : Expr [] [] (.fn [mctxT] (Ty.option (.dsl .effect [.int]))) 
   let req : Expr [] [mctxT] (.dsl .effect [.int]) :=
     .call (.prim .requestCommand effArgs rfl) (.cons handle (.cons (.bin .add key (.int 1)) (.cons clo .nil)))
   .lam (.case (.bin (.eq rfl) st (.int 5))
-    (.cons (.ctor (vs := [[], []]) ⟨0, by decide⟩ .nil) (.ctor (vs := [[Ty.dsl .effect [.int]], []]) ⟨0, by decide⟩ (.cons req .nil))
-      (.cons (.ctor (vs := [[], []]) ⟨1, by decide⟩ .nil) (.ctor (vs := [[Ty.dsl .effect [.int]], []]) ⟨1, by decide⟩ .nil) .nil))
+    (.cons (.bool true) (.ctor (vs := [[Ty.dsl .effect [.int]], []]) ⟨0, by decide⟩ (.cons req .nil))
+      (.cons (.bool false) (.ctor (vs := [[Ty.dsl .effect [.int]], []]) ⟨1, by decide⟩ .nil) .nil))
     ⟨4, rfl⟩)
 
 def effectM : MachineV .int .int :=
@@ -1578,8 +1578,8 @@ def reactM : MachineV recordsT .int :=
   { invM with
     name := "react"
     on := .closed (.lam (.case (.bin (.eq rfl) st (.int 0))
-      (.cons (.ctor (vs := [[], []]) ⟨0, by decide⟩ .nil) (.ctor (vs := [[], [.int]]) ⟨1, by decide⟩ (.cons (.int 1) .nil))
-        (.cons (.ctor (vs := [[], []]) ⟨1, by decide⟩ .nil) (.ctor (vs := [[], [.int]]) ⟨0, by decide⟩ .nil) .nil)) ⟨4, rfl⟩)) }
+      (.cons (.bool true) (.ctor (vs := [[], [.int]]) ⟨1, by decide⟩ (.cons (.int 1) .nil))
+        (.cons (.bool false) (.ctor (vs := [[], [.int]]) ⟨0, by decide⟩ .nil) .nil)) ⟨4, rfl⟩)) }
 
 def reactSvc : ServiceV := { querySvc with name := "r", queries := [], machines := [reactM] }
 

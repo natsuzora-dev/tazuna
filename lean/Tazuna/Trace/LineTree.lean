@@ -28,7 +28,8 @@ def litTree {α : Type} : Wire → Option (Tree α)
 section
 variable (T : List TypeDecl)
 
--- A type index past the table has no variants, so no tag matches.
+-- A type index past the table has no variants, so no tag matches. Index 0 is Bool's declaration, whose values are
+-- `Ty.bool`'s: no `adt` names it.
 set_option linter.tazuna.silentDefault false in
 mutual
 /-- The tree of a value of type `t`, with its fresh ids at the leaves, where it has a wire form: an id from outside is
@@ -36,11 +37,12 @@ data, compared as its name. -/
 def valTree : (t : Ty) → t.den0 → Option (Tree Key)
   | .int, n | .span, n => some (.atom (.int n))
   | .str, s => some (.atom (.bin s.1))
+  | .bool, b => litTree (.bool b)
   | .list t, xs => (xs.mapM (valTree t)).map .seq
   | .bag t, xs => (xs.mapM (valTree t)).map .bag
   | .tuple ts, x => (valTrees ts x).map .seq
   | .adt i _ vs, x =>
-    if i = 0 then (encBool vs x).bind litTree else if i = 1 then (encNil vs x).bind litTree
+    if i = 0 then none else if i = 1 then (encNil vs x).bind litTree
     else valAlts ((T[i]?.map (·.variants)).getD []) 0 vs x
   | .table k v, x => (x.1.mapM fun (a, b) => do pure (Tree.seq [← valTree k a, ← valTree v b])).map .bag
   | .point .day, d => some (.atom (.bin (renderDate d)))
@@ -62,18 +64,20 @@ def valAlts (decl : List Variant) (k : Nat) : (vs : List (List Ty)) → (Ty.semA
   | _ :: vs, .inr y => valAlts decl (k + 1) vs y
 end
 
--- A type index past the table has no variants, so no tag matches.
+-- A type index past the table has no variants, so no tag matches. Index 0 is Bool's declaration, whose values are
+-- `Ty.bool`'s: no `adt` names it.
 set_option linter.tazuna.silentDefault false in
 mutual
 /-- The tree of a wire form read as type `t`, with the names of fresh ids at the leaves. -/
 def wireTree : (t : Ty) → Wire → Option (Tree Name)
   | .int, .num n | .span, .num n => some (.atom (.int n))
   | .str, .str s => some (.atom (.bin s))
+  | .bool, .bool b => litTree (.bool b)
   | .list t, .arr ws => (ws.mapM (wireTree t)).map .seq
   | .bag t, .arr ws => (ws.mapM (wireTree t)).map .bag
   | .tuple ts, .arr ws => (wireTrees ts ws).map .seq
   | .adt i _ vs, w =>
-    if i = 0 then (if (decBool vs w).isSome then litTree w else none)
+    if i = 0 then none
     else if i = 1 then (if (decNil vs w).isSome then litTree w else none)
     else match w with
       | .obj kvs => do

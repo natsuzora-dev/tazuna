@@ -17,7 +17,7 @@ mutual
 whether its application fits and what its result carries; nothing for data. -/
 def FT : Ty → Type
   | .fn ps r => Ty.dens ps → FTs ps → Prop × FT r
-  | .dsl _ _ | .list _ | .int | .str | .tuple _ | .adt .. | .param _ | .bag _ | .table .. | .point _ | .id | .span => Unit
+  | .dsl _ _ | .list _ | .int | .str | .tuple _ | .adt .. | .param _ | .bag _ | .table .. | .point _ | .id | .span | .bool => Unit
 def FTs : List Ty → Type
   | [] => Unit
   | t :: ts => FT t × FTs ts
@@ -27,7 +27,7 @@ mutual
 /-- What a function that always fits carries. -/
 def FT.dflt : (t : Ty) → FT t
   | .fn _ r => fun _ _ => (True, FT.dflt r)
-  | .dsl _ _ | .list _ | .int | .str | .tuple _ | .adt .. | .param _ | .bag _ | .table .. | .point _ | .id | .span => ()
+  | .dsl _ _ | .list _ | .int | .str | .tuple _ | .adt .. | .param _ | .bag _ | .table .. | .point _ | .id | .span | .bool => ()
 def FTs.dflt : (ts : List Ty) → FTs ts
   | [] => ()
   | t :: ts => (FT.dflt t, FTs.dflt ts)
@@ -103,7 +103,7 @@ variable {G : List Ty} (D : Defs G) (g : Ty.dens G) (gf : GFits G)
 mutual
 /-- Whether evaluating an expression fits, and what its value carries, where its variables carry `φ`. -/
 def Expr.fits {Γ : List Ty} {t : Ty} : Expr G Γ t → Ty.dens Γ → FTs Γ → Prop × FT t
-  | .int _, _, _ | .str _, _, _ => (True, FT.dflt _)
+  | .int _, _, _ | .str _, _, _ | .bool _, _, _ => (True, FT.dflt _)
   | .var v, _, φ => (True, v.ft φ)
   | .global v, _, _ => v.gfit gf
   | .ctor _ es, ρ, φ | .tuple es, ρ, φ | .close _ es _ _ _, ρ, φ => ((Exprs.fits es ρ φ).1, FT.dflt _)

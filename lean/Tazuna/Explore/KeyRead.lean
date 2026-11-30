@@ -65,6 +65,7 @@ theorem keyBy_read (hR : ∀ c c', A c → B c' → σ c = σ' c' → R.rel c c'
     (t : Ty) → t.comparable = true → (x y : t.den0) → (∀ c ∈ ctrsIn t x, A c) → (∀ c ∈ ctrsIn t y, B c) →
     keyBy σ δ t x = keyBy σ' δ' t y → Ty.rel0 R t x y
   | .int, _, x, y, _, _, h | .span, _, x, y, _, _, h => Erl.int.inj h
+  | .bool, _, x, y, _, _, h => by cases x <;> cases y <;> first | rfl | exact absurd h (by simp [keyBy])
   | .str, _, x, y, _, _, h => Subtype.ext (Erl.bin.inj h)
   | .point .ms, _, x, y, _, _, h => by
     have e := Erl.int.inj h
@@ -155,7 +156,7 @@ local macro "mismatch" : tactic => `(tactic| first | (simp [tyKey] at *; done) |
 mutual
 /-- Types with one key are one type. -/
 theorem tyKey_inj : (a b : Ty) → tyKey a = tyKey b → a = b
-  | .int, b, h | .str, b, h | .id, b, h | .span, b, h => by cases b <;> mismatch
+  | .int, b, h | .str, b, h | .id, b, h | .span, b, h | .bool, b, h => by cases b <;> mismatch
   | .point u, b, h => by
     cases b <;> mismatch
     rename_i w

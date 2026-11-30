@@ -326,17 +326,13 @@ theorem rules_broken_map {d m : Nat} (hdm : L.find? (.tuple [.str, Ty.bool]) = s
         obtain ⟨d', m', vals, hf', hv, hrel⟩ := hxt
         rw [hdm] at hf'; cases hf'
         obtain ⟨vn, vs, rfl, hn, vb, vs', rfl, hb, rfl⟩ := hrel
-        simp only [RelV] at hn
-        obtain ⟨_, hb⟩ := hb
+        simp only [RelV] at hn hb
         simp only [termsBroken, Step.broken] at ih
         simp only [termsBroken, Step.broken, List.map_cons, List.filterMap_cons]
         rw [ih]
         simp only [SlotItems.getElem_mk, List.getElem_cons_zero, Term.denote, hf, hy0, hv, hn, hb, and_self, ite_true, List.getElem?_cons_zero,
-          List.getElem?_cons_succ, Option.getD_some, Val.toBool, Val.toStr, Bool.not_true, Bool.false_or]
-        rcases bb with ⟨⟩ | ⟨⟨⟩⟩ | e
-        · rfl
-        · rfl
-        · exact e.elim
+          List.getElem?_cons_succ, Option.getD_some, Val.toBool, Val.toStr, Bool.not_true]
+        cases bb <;> rfl
   | [], _ :: _, h, _, _ | _ :: _, [], h, _, _ => h.elim
 
 /-- The rules' terms: each name and holds term denotes the rule's name and whether it holds. -/

@@ -21,7 +21,7 @@ def FitsV : (t : Ty) → t.den → Prop
   | .bag t, xs => (show List t.den from xs).length ≤ L.count (.bag t) ∧ ∀ x ∈ (show List t.den from xs), FitsV t x
   | .table k w, x => x.1.length ≤ L.count (.table k w) ∧ ∀ e ∈ x.1, FitsV k e.1 ∧ FitsV w e.2
   | .tuple ts, x => FitsVs ts x
-  | .adt (_ + 1) _ vs, x => FitsAlts vs x
+  | .adt _ _ vs, x => FitsAlts vs x
   | _, _ => True
 def FitsVs : (ts : List Ty) → Ty.dens ts → Prop
   | [], _ => True
@@ -69,17 +69,13 @@ mutual
 /-- A value embeds exactly when its collections fit their slots, wherever the layout holds its type. -/
 theorem embed_iff : (t : Ty) → Layout.HasWith L D t → t.embeddable = true → (x : t.den) →
     ((embedV L t x).isSome ↔ FitsV L t x)
-  | .int, _, _, _ | .str, _, _, _ | .point _, _, _, _ | .span, _, _, _ => by simp [embedV, FitsV]
+  | .int, _, _, _ | .str, _, _, _ | .point _, _, _, _ | .span, _, _, _ | .bool, _, _, _ => by simp [embedV, FitsV]
   | .dsl k a, _, he, _ => by
     simp only [Ty.embeddable, beq_iff_eq] at he; subst he; simp [embedV, FitsV]
   | .id, hh, _, _ => by
     obtain ⟨⟨d, n⟩, hf⟩ := Option.isSome_iff_exists.1 hh
     simp [embedV, FitsV, hf]
-  | .adt 0 a vs, _, he, x => by
-    simp only [Ty.embeddable] at he
-    obtain ⟨⟨rfl⟩, -⟩ := Option.isSome_iff_exists.1 he
-    simp [embedV, FitsV]
-  | .adt (i + 1) a vs, ⟨hs, hf⟩, he, x => by
+  | .adt i a vs, ⟨hs, hf⟩, he, x => by
     obtain ⟨⟨d, n⟩, hf⟩ := Option.isSome_iff_exists.1 hf
     simp only [embedV, hf, FitsV]
     exact embedAlts_iff d 0 vs hs he x

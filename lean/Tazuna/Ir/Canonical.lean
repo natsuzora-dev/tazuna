@@ -26,6 +26,7 @@ mutual
 def ty : Ty → String → String
   | .int, out => atom "int" out
   | .str, out => atom "str" out
+  | .bool, out => atom "bool" out
   | .list t, out => ty t (atom "list" out)
   | .tuple ts, out => tys ts (atom "tuple" out)
   | .fn ps r, out => ty r (tys ps (atom "fn" out))
@@ -75,6 +76,7 @@ def pat {t : Ty} {Δ : List Ty} : Pat t Δ → String → String
   | .bind, out => atom "bind" out
   | .int n, out => atom (toString n) (atom "int" out)
   | .str s, out => str s.1 (atom "str" out)
+  | .bool b, out => atom (toString b) (atom "bool" out)
   | .tuple ps, out => pats ps (atom "tuple" out)
   | .ctor v ps, out => pats ps (atom (toString v.val) (atom "ctor" out))
   | .as p, out => pat p (atom "as" out)
@@ -92,6 +94,7 @@ mutual
 def expr {Γ : List Ty} {t : Ty} : Expr G Γ t → String → String
   | .int n, out => atom (toString n) (atom "int" out)
   | .str s, out => str s.1 (atom "str" out)
+  | .bool b, out => atom (toString b) (atom "bool" out)
   | .var v, out => atom (toString v.idx) (atom "var" out)
   | .global v, out => atom (toString v.idx) (atom "global" out)
   | .ctor v es, out => exprs es (atom (toString v.val) (atom "ctor" out))

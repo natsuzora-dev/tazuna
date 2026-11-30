@@ -30,7 +30,7 @@ variable {r c : Ty} {q : QueryV r c} (hd : QueryData q)
 include hd
 
 theorem QueryData.accepts : (Ty.fn [q.input] Ty.rules).isData = true := by
-  simp [Ty.isData, Ty.isDatas, Ty.isDatass, Ty.rules, Ty.bool, hd.input]
+  simp [Ty.isData, Ty.isDatas, Ty.rules, hd.input]
 theorem QueryData.origin : (Ty.origin c).isData = true := by
   simp [Ty.origin, Ty.isData, Ty.isDatas, Ty.isDatass, hd.caller]
 theorem QueryData.ctx : (Ty.queryCtx r q.input c).isData = true := by

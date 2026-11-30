@@ -206,20 +206,18 @@ end
 mutual
 /-- Whether the order terms exist depends on the type alone, not on the compared terms. -/
 theorem ordT_isSome (L : Layout) (T : List TypeDecl) : (t : Ty) → (x y x' y' : Term) → (ordT L T t x y).isSome = (ordT L T t x' y').isSome
-  | .int, _, _, _, _ | .point _, _, _, _, _ | .str, _, _, _, _ | .span, _, _, _, _ => rfl
+  | .int, _, _, _, _ | .point _, _, _, _, _ | .str, _, _, _, _ | .span, _, _, _, _ | .bool, _, _, _, _ => rfl
   | .id, _, _, _, _ => by simp only [ordT]; cases L.find? .id <;> rfl
   | .tuple ts, x, y, x', y' => by
     simp only [ordT]
     cases L.find? (.tuple ts) with
     | none => rfl
     | some p => exact ordFields_isSome L T p.1 ts x y x' y' 0
-  | .adt 0 _ vs, x, y, x', y' => by
-    rcases vs with _ | ⟨_ | ⟨_, _⟩, _ | ⟨_ | ⟨_, _⟩, _ | ⟨_, _⟩⟩⟩ <;> rfl
-  | .adt (i + 1) a vs, x, y, x', y' => by
+  | .adt i a vs, x, y, x', y' => by
     rcases vs with _ | ⟨fs, _ | ⟨_, _⟩⟩
-    · simp only [ordT]; cases L.find? (.adt (i + 1) a []) <;> rfl
+    · simp only [ordT]; cases L.find? (.adt i a []) <;> rfl
     · simp only [ordT]
-      cases L.find? (.adt (i + 1) a [fs]) with
+      cases L.find? (.adt i a [fs]) with
       | none => rfl
       | some p => exact ordFields_isSome L T p.1 fs x y x' y' 0
     · simp only [ordT]; split <;> simp [Option.isSome_map]

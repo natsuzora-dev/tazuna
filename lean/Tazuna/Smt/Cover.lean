@@ -14,15 +14,9 @@ namespace Tazuna.Smt
 open Tazuna.Ir
 
 theorem isData_of_embeddable : (t : Ty) → t.embeddable = true → t.isData = true
-  | .int, _ | .str, _ | .point _, _ | .id, _ | .span, _ => rfl
+  | .int, _ | .str, _ | .point _, _ | .id, _ | .span, _ | .bool, _ => rfl
   | .dsl k _, h => by simpa [Ty.embeddable, Ty.isData] using h
-  | .adt 0 _ vs, h => by
-    unfold Ty.embeddable at h
-    unfold boolVs? at h
-    split at h
-    · simp [Ty.isData, Ty.isDatass, Ty.isDatas]
-    · simp at h
-  | .adt (_ + 1) _ vs, h => by simpa [Ty.embeddable, Ty.isData] using isDatass_of vs h
+  | .adt _ _ vs, h => by simpa [Ty.embeddable, Ty.isData] using isDatass_of vs h
   | .tuple ts, h => by simpa [Ty.embeddable, Ty.isData] using isDatas_of ts h
   | .list t, h | .bag t, h => by simpa [Ty.embeddable, Ty.isData] using isData_of_embeddable t h
   | .table k w, h => by

@@ -24,7 +24,7 @@ def Ty.mentions (i : Nat) : Ty → Bool
   | .fn ps r => Ty.mentionsL i ps || Ty.mentions i r
   | .table k w => Ty.mentions i k || Ty.mentions i w
   | .dsl _ a => Ty.mentionsL i a
-  | .int | .str | .param _ | .point _ | .id | .span => false
+  | .int | .str | .param _ | .point _ | .id | .span | .bool => false
 def Ty.mentionsL (i : Nat) : List Ty → Bool
   | [] => false
   | t :: ts => Ty.mentions i t || Ty.mentionsL i ts
@@ -49,7 +49,7 @@ this holds, is built with a constructor `okV` allows. A kept function is read by
 its `on_answer` returns at any answer of a type that cannot hold such a value. A request's `on_answer` runs only in a
 later step, so a request is not read. -/
 def Ok : (t : Ty) → t.den → Prop
-  | .int, _ | .str, _ | .param _, _ | .point _, _ | .id, _ | .span, _ => True
+  | .int, _ | .str, _ | .param _, _ | .point _, _ | .id, _ | .span, _ | .bool, _ => True
   | .list t, xs => ∀ x ∈ Ty.listItems xs, Ok t x
   | .bag t, xs => ∀ x ∈ Ty.bagItems xs, Ok t x
   | .table k w, x => ∀ e ∈ Ty.entries x, Ok k e.1 ∧ Ok w e.2
@@ -79,7 +79,7 @@ variable {i okV}
 mutual
 /-- A type that cannot hold a value of the declaration: every value of it is `Ok`. -/
 theorem ok_free : (t : Ty) → t.mentions i = false → (x : t.den) → Ok i okV t x
-  | .int, _, _ | .str, _, _ | .param _, _, _ | .point _, _, _ | .id, _, _ | .span, _, _ => trivial
+  | .int, _, _ | .str, _, _ | .param _, _, _ | .point _, _, _ | .id, _, _ | .span, _, _ | .bool, _, _ => trivial
   | .list t, h, _ => fun x _ => ok_free t (by simpa [Ty.mentions] using h) x
   | .bag t, h, _ => fun x _ => ok_free t (by simpa [Ty.mentions] using h) x
   | .table k w, h, _ => by
@@ -116,7 +116,7 @@ theorem ok_free : (t : Ty) → t.mentions i = false → (x : t.den) → Ok i okV
     | .effectClosure, [.int], _, _ | .effectClosure, [.str], _, _ | .effectClosure, [.list _], _, _
     | .effectClosure, [.tuple _], _, _ | .effectClosure, [.adt ..], _, _ | .effectClosure, [.param _], _, _
     | .effectClosure, [.bag _], _, _ | .effectClosure, [.table ..], _, _ | .effectClosure, [.point _], _, _
-    | .effectClosure, [.id], _, _ | .effectClosure, [.dsl ..], _, _ | .effectClosure, [.span], _, _ => trivial
+    | .effectClosure, [.id], _, _ | .effectClosure, [.dsl ..], _, _ | .effectClosure, [.span], _, _ | .effectClosure, [.bool], _, _ => trivial
 theorem oks_free : (ts : List Ty) → Ty.mentionsL i ts = false → (xs : Ty.dens ts) → Oks i okV ts xs
   | [], _, _ => trivial
   | t :: ts, h, (x, xs) => by
@@ -181,7 +181,7 @@ theorem Pat.ok_match {t : Ty} {Δ : List Ty} : (p : Pat t Δ) → (x : t.den) �
     Ok i okV t x → Oks i okV Δ δ
   | .wild, _, _, _, _ => trivial
   | .bind, _, _, hm, h => by cases hm; exact ⟨h, trivial⟩
-  | .int _, _, _, _, _ | .str _, _, _, _, _ => trivial
+  | .int _, _, _, _, _ | .str _, _, _, _, _ | .bool _, _, _, _, _ => trivial
   | .tuple ps, x, _, hm, h => Pats.ok_match ps x hm h
   | .ctor v ps, x, _, hm, h => by
     simp only [Pat.match, Option.bind_eq_some_iff] at hm
@@ -218,7 +218,7 @@ mutual
 written in it (a record update builds the type's one constructor), nested functions included, except in the
 arguments of a request. -/
 def Expr.evs {Γ : List Ty} {t : Ty} : Expr G Γ t → List Nat
-  | .int _ | .str _ | .var _ | .prim .. => []
+  | .int _ | .str _ | .var _ | .prim .. | .bool _ => []
   | .global v => tbl.getD v.idx []
   | @Expr.ctor _ _ j _ _ v es => (if j = i then [v.val] else []) ++ Exprs.evs es
   | .tuple es => Exprs.evs es
@@ -283,9 +283,9 @@ theorem Prim.den_ok (hi : UserDecl i) (p : Prim) (args : List Ty) (h : p.ok args
   have hi := hi.ge
   have hne : ∀ j, j < 15 → ∀ (Q : Prop), j = i → Q := fun j hj Q e => absurd e (by omega)
   cases p
-  all_goals simp only [Prim.ty, Prim.sig, List.map, Ty.inst, Ty.insts, Ty.instss, Ty.bool]
+  all_goals simp only [Prim.ty, Prim.sig, List.map, Ty.inst, Ty.insts]
   all_goals first
-    | exact fun _ _ => ok_free _ (by simp [Ty.mentions, Ty.mentionsL, Ty.mentionsLL]; omega) _
+    | exact fun _ _ => ok_free _ (by simp [Ty.mentions, Ty.mentionsL]; omega) _
     | (simp only [Ok]; intro _ _; trivial)
     | skip
   case bagFromList => exact fun ⟨xs, ()⟩ hx => hx.1
@@ -393,10 +393,8 @@ theorem requestPrim_ok {Γ ps : List Ty} {r : Ty} (f : Expr G Γ (.fn ps r)) (hf
 
 end
 
-theorem BinOp.free {i : Nat} (hi : UserDecl i) {a b c : Ty} : BinOp a b c → c.mentions i = false
-  | .add | .sub | .mul | .div | .mod | .concat => rfl
-  | .lt | .le | .gt | .ge | .and | .or | .eq _ | .ne _ => by
-    simp [Ty.bool, Ty.mentions, Ty.mentionsL, Ty.mentionsLL]; (have := hi.ge; omega)
+theorem BinOp.free {i : Nat} {a b c : Ty} : BinOp a b c → c.mentions i = false
+  | .add | .sub | .mul | .div | .mod | .concat | .lt | .le | .gt | .ge | .and | .or | .eq _ | .ne _ => rfl
 
 section
 variable {i : Nat} {okV : Nat → Prop} (hi : UserDecl i) {G : List Ty} (D : Defs G)
@@ -409,7 +407,7 @@ mutual
 variables are `Ok`. -/
 theorem Expr.ok {Γ : List Ty} {t : Ty} : (e : Expr G Γ t) → (∀ k ∈ e.evs i (D.evs i), okV k) → (ρ : Ty.dens Γ) →
     Oks i okV Γ ρ → Ok i okV t (e.eval D D.eval ρ)
-  | .int _, _, _, _ | .str _, _, _, _ => trivial
+  | .int _, _, _, _ | .str _, _, _, _ | .bool _, _, _, _ => trivial
   | .var v, _, ρ, hρ => Var.ok v ρ hρ
   | .global v, hs, _, _ => hg v hs
   | @Expr.ctor _ _ j _ _ v es, hs, ρ, hρ => by
@@ -441,8 +439,8 @@ theorem Expr.ok {Γ : List Ty} {t : Ty} : (e : Expr G Γ t) → (∀ k ∈ e.evs
   | .case e cs hc, hs, ρ, hρ => Clauses.ok cs (sub_r hs) ρ hρ _ (Expr.ok e (sub_l hs) ρ hρ) _
   | .list items, hs, ρ, hρ => Items.ok items hs ρ hρ
   | .tuple es, hs, ρ, hρ => Exprs.ok es hs ρ hρ
-  | .bin op _ _, _, _, _ => ok_free _ (op.free hi) _
-  | .not _, _, _, _ => ok_free _ (by simp [Ty.bool, Ty.mentions, Ty.mentionsL, Ty.mentionsLL]; (have := hi.ge; omega)) _
+  | .bin op _ _, _, _, _ => ok_free _ op.free _
+  | .not _, _, _, _ => ok_free _ rfl _
   | .neg _, _, _, _ => trivial
   | .prim p args h, _, _, _ => Prim.den_ok hi p args h
   | .close site env hΓ ht body, hs, ρ, hρ => by
@@ -1069,7 +1067,7 @@ def Pat.live {t : Ty} {Δ : List Ty} : Pat t Δ → Bool
   | @Pat.ctor j _ _ _ v ps => (j != i || ok v.val) && Pats.live ps
   | .tuple ps => Pats.live ps
   | .as p => Pat.live p
-  | .wild | .bind | .int _ | .str _ => true
+  | .wild | .bind | .int _ | .str _ | .bool _ => true
 def Pats.live {ts : List Ty} {Δ : List Ty} : Pats ts Δ → Bool
   | .nil => true
   | .cons p ps => Pat.live p && Pats.live ps
@@ -1186,7 +1184,7 @@ theorem Pat.live_of_match (hok : ∀ k, okV k → ok k = true) {t : Ty} {Δ : Li
     obtain ⟨δ, hδ, -⟩ := hm
     simp only [Pat.live]
     exact Pat.live_of_match hok p x hδ hx
-  | .wild, _, _, _, _ | .bind, _, _, _, _ | .int _, _, _, _, _ | .str _, _, _, _, _ => rfl
+  | .wild, _, _, _, _ | .bind, _, _, _, _ | .int _, _, _, _, _ | .str _, _, _, _, _ | .bool _, _, _, _, _ => rfl
 theorem Pats.live_of_match (hok : ∀ k, okV k → ok k = true) {ts : List Ty} {Δ : List Ty} :
     (ps : Pats ts Δ) → (xs : Ty.dens ts) → {δ : Ty.dens Δ} → Pats.match ps xs = some δ → Oks i okV ts xs →
     Pats.live i ok ps = true
@@ -1222,7 +1220,7 @@ theorem Expr.ok_pure {Γ : List Ty} {t : Ty} : (e : Expr G Γ t) → Expr.pure i
     rcases h with h | h
     · exact ok_free _ h _
     · exact Defs.ok hi D v (fun k hk => hok k (List.all_eq_true.1 h k hk))
-  | .int _, _, _ | .str _, _, _ | .neg _, _, _ => trivial
+  | .int _, _, _ | .str _, _, _ | .neg _, _, _ | .bool _, _, _ => trivial
   | .var _, h, _ | .field .., h, _ | .index .., h, _ | .update .., h, _ | .call .., h, _ | .bin .., h, _
   | .not _, h, _ | .prim .., h, _ | .close .., h, _ | .closeEffect .., h, _ =>
     ok_free _ (by simpa [Expr.pure] using h) _
@@ -1322,7 +1320,7 @@ theorem Expr.reach_live {Γ : List Ty} {t : Ty} : (e : Expr G Γ t) → (∀ s �
   | .index .., hs, hu, he, ρ, hρ, _ | .update .., hs, hu, he, ρ, hρ, _ | .call .., hs, hu, he, ρ, hρ, _
   | .lam _, hs, hu, he, ρ, hρ, _ | .list _, hs, hu, he, ρ, hρ, _ | .tuple _, hs, hu, he, ρ, hρ, _
   | .bin .., hs, hu, he, ρ, hρ, _ | .not _, hs, hu, he, ρ, hρ, _ | .neg _, hs, hu, he, ρ, hρ, _
-  | .prim .., hs, hu, he, ρ, hρ, _ | .close .., hs, hu, he, ρ, hρ, _ | .closeEffect .., hs, hu, he, ρ, hρ, _ =>
+  | .prim .., hs, hu, he, ρ, hρ, _ | .close .., hs, hu, he, ρ, hρ, _ | .closeEffect .., hs, hu, he, ρ, hρ, _ | .bool _, hs, hu, he, ρ, hρ, _ =>
     Expr.reach P D D.eval hg hDE _ hs hu he ρ hρ
 /-- The clause an allowed value takes reaches only the sites the live clauses write. -/
 theorem Clauses.reach_live {Γ : List Ty} {t r : Ty} {sh : List Shape} {ne : Bool} :

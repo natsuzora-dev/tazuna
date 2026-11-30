@@ -45,6 +45,7 @@ mutual
 def cands (d : Domain) : (t : Ty) → List t.den0
   | .int | .span => d.ints
   | .str => d.strs
+  | .bool => [true, false]
   | .point .ms => d.instants
   | .point .day => d.dates
   | .id => d.ids

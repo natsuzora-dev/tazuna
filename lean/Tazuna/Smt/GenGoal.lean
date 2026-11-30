@@ -19,11 +19,11 @@ def invalidT (callerOk : Term) (rules : List (String × Term)) (r : String) : Te
 /-- The value `x` of the type `t` is built with the constructor named `V` (none for a type with no constructors). -/
 def variantT (L : Layout) (T : List TypeDecl) (t : Ty) (V : Option String) (x : Term) : Term :=
   match t with
-  | .adt 0 _ _ => anyT ((List.range 2).filterMap fun k =>
-      if variantName T 0 k == V then some (.eq x (.bool (k == 0))) else none)
-  | .adt (i + 1) a vs => match L.find? (.adt (i + 1) a vs) with
+  | .bool => anyT ((List.range 2).filterMap fun k =>
+      if variantName T PreludeTy.bool.index k == V then some (.eq x (.bool (k == 0))) else none)
+  | .adt i a vs => match L.find? (.adt i a vs) with
     | some (d, _) => anyT ((List.range vs.length).filterMap fun k =>
-        if variantName T (i + 1) k == V then some (.is d k x) else none)
+        if variantName T i k == V then some (.is d k x) else none)
     | none => ff
   | _ => .bool (V == none)
 
@@ -143,30 +143,23 @@ theorem altIndex_rel {d : Nat} : (k0 : Nat) → (i : Nat) → (a : List Ty) → 
     obtain ⟨vals, hv⟩ := altIndex_rel (k0 + 1) i a vs hvs y hr
     exact ⟨vals, by rw [hv]; simp [altIndex]; omega⟩
 
-theorem altsBool_up (a : List Ty) (h : (Ty.adt 0 a [[], []]).isData = true) (x : (Ty.adt 0 a [[], []]).den0) :
-    altsBool (Ty.up _ h x) = (altIndex [[], []] x == 0) := by
-  rcases x with x | x | x
-  · rw [Ty.up_inl 0 a [] [[]] h rfl x]; rfl
-  · rw [Ty.up_inr 0 a [] [[]] h rfl (.inl x), Ty.up_inl 0 a [] [] rfl rfl x]; rfl
-  · exact nomatch x
-
 /-- The variant term holds of the constructor a value is built with. -/
 theorem variantT_holds (t : Ty) (h : t.isData = true) (y : t.den0) {x : Term} (hr : RelV L t (Ty.up _ h y) (x.denote M)) :
     Holds M (variantT L T t (variantOf T t y) x) := by
   match t, h, y, hr with
-  | .adt 0 a vs, h, y, hr =>
-    obtain ⟨rfl, hv⟩ := hr
-    simp only [variantT, variantOf]
-    refine (holds_anyT _).2 ⟨.eq x (.bool (altIndex [[], []] y == 0)),
-      List.mem_filterMap.2 ⟨altIndex [[], []] y, List.mem_range.2 (altIndex_lt _ y), by simp⟩, ?_⟩
-    simp [Holds, Term.denote, hv, altsBool_up, Val.toBool, BEq.beq, Val.beq]
-  | .adt (i + 1) a vs, h, y, hr =>
+  | .adt i a vs, h, y, hr =>
     obtain ⟨d, n, hf, hra⟩ := hr
-    obtain ⟨vals, hv⟩ := altIndex_rel 0 (i + 1) a vs h y hra
+    obtain ⟨vals, hv⟩ := altIndex_rel 0 i a vs h y hra
     simp only [variantT, variantOf, hf]
     refine (holds_anyT _).2 ⟨.is d (altIndex vs y) x,
       List.mem_filterMap.2 ⟨altIndex vs y, List.mem_range.2 (altIndex_lt _ y), by simp⟩, ?_⟩
     simp [Holds, Term.denote, hv, Val.toBool]
+  | .bool, _, y, hr =>
+    have hr : x.denote M = .bool y := hr
+    simp only [variantT, variantOf]
+    refine (holds_anyT _).2 ⟨.eq x (.bool (cond y 0 1 == 0)),
+      List.mem_filterMap.2 ⟨cond y 0 1, List.mem_range.2 (by cases y <;> decide), by simp⟩, ?_⟩
+    cases y <;> simp [Holds, Term.denote, hr, Val.toBool, BEq.beq, Val.beq]
   | .int, _, _, _ | .str, _, _, _ | .point _, _, _, _ | .id, _, _, _ | .list _, _, _, _ | .tuple _, _, _, _
   | .fn _ _, _, _, _ | .param _, _, _, _ | .bag _, _, _, _ | .table _ _, _, _, _ | .dsl _ _, _, _, _ | .span, _, _, _ =>
     simp [variantT, variantOf, Holds, Term.denote, Val.toBool]

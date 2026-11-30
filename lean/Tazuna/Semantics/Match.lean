@@ -12,6 +12,7 @@ def Pat.match {t : Ty} {Δ : List Ty} : Pat t Δ → t.den → Option (Ty.dens �
   | .bind, x => some (x, ())
   | .int n, x => if @BEq.beq Int _ x n then some () else none
   | .str s, x => if @BEq.beq Str _ x s then some () else none
+  | .bool b, x => if Ty.toBool x == b then some () else none
   | .tuple ps, x => Pats.match ps x
   | .ctor v ps, x => (Alts.proj x v).bind (Pats.match ps)
   | .as p, x => (Pat.match p x).map fun δ => Dens.append δ (x, ())
@@ -29,6 +30,7 @@ def Matches : (t : Ty) → Shape → t.den → Prop
   | _, .lit, _ => False
   | .tuple ts, .ctor k args, x => k = 0 ∧ MatchesAll ts args x
   | .adt _ _ vs, .ctor k args, x => MatchesAlt vs k args x
+  | .bool, .ctor k args, x => args = [] ∧ k = if Ty.toBool x then 0 else 1
   | .int, .ctor .., _ | .str, .ctor .., _ | .list _, .ctor .., _ | .fn .., .ctor .., _ | .param _, .ctor .., _
   | .bag _, .ctor .., _ | .table .., .ctor .., _ | .point _, .ctor .., _ | .id, .ctor .., _
   | .dsl .., .ctor .., _ | .span, .ctor .., _ => False
@@ -43,8 +45,12 @@ def MatchesAlt : (vs : List (List Ty)) → Nat → List Shape → Ty.alts vs →
 end
 
 theorem matches_any : {t : Ty} → (x : t.den) → Matches t .any x
-  | .int, _ | .str, _ | .list _, _ | .tuple _, _ | .fn .., _ | .adt .., _ | .param _, _
+  | .int, _ | .str, _ | .bool, _ | .list _, _ | .tuple _, _ | .fn .., _ | .adt .., _ | .param _, _
   | .bag _, _ | .table .., _ | .point _, _ | .id, _ | .dsl .., _ | .span, _ => trivial
+
+theorem matches_bool {k : Nat} {args : List Shape} {x : Ty.bool.den} :
+    MatchesAlt [[], []] k args (if Ty.toBool x then .inl () else .inr (.inl ())) → Matches .bool (.ctor k args) x := by
+  cases x <;> rcases k with _ | _ | _ <;> cases args <;> simp [MatchesAlt, MatchesAll, Matches, Ty.toBool]
 
 theorem matchesAlt_inj : {vs : List (List Ty)} → (v : Fin vs.length) → (args : List Shape) →
     (y : Ty.dens (vs.get v)) → MatchesAll (vs.get v) args y → MatchesAlt vs v.val args (Alts.inj v y)
@@ -68,6 +74,8 @@ theorem Pat.match_of_matches {t : Ty} {Δ : List Ty} :
   | .bind, _, _ => rfl
   | .int _, _, h => nomatch h
   | .str _, _, h => nomatch h
+  | .bool b, x, h => by
+    cases b <;> cases hx : Ty.toBool x <;> simp_all [Pat.shape, Shape.Matches, Pat.match, Option.isSome]
   | .tuple ps, x, h => by
     simp only [Pat.shape, Shape.Matches] at h
     simp only [Pat.match]
@@ -195,6 +203,17 @@ theorem covers_sound : (fuel : Nat) → (rows : List (List Shape)) → (ts : Lis
     simp only [Matches]
     rw [e] at this
     exact this
+  | n + 1, rows, .bool :: ts, h, (x, xs) => by
+    simp only [covers] at h
+    let a : Ty.alts [[], []] := if Ty.toBool x then .inl () else .inr (.inl ())
+    have hv := eachVariant_get (covers n) rows ts 0 [[], []] h (Alts.view a).1
+    rw [Nat.zero_add] at hv
+    obtain ⟨row', hr', hm'⟩ := covers_sound n _ _ hv (Dens.append (Alts.view a).2 xs)
+    refine specialize_sound (t := .bool) _ x (Alts.view a).2 xs ?_ rows row' hr' hm'
+    intro as _ hm
+    have := matchesAlt_inj (Alts.view a).1 as _ hm
+    rw [Alts.inj_view a] at this
+    exact matches_bool this
   | n + 1, rows, .tuple us :: ts, h, (x, xs) => by
     simp only [covers] at h
     obtain ⟨row', hr', hm'⟩ := covers_sound n _ _ h (Dens.append (a := us) (b := ts) x xs)

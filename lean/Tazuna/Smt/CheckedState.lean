@@ -12,11 +12,10 @@ open Tazuna.Ir
 mutual
 /-- A plain type with an SMT value compares by SMT-LIB's `=`. -/
 theorem eqable_of_plain : (t : Ty) → t.embeddable = true → t.plain = true → t.eqable = true
-  | .int, _, _ | .str, _, _ | .point _, _, _ | .id, _, _ | .span, _, _ => rfl
+  | .int, _, _ | .str, _, _ | .point _, _, _ | .id, _, _ | .span, _, _ | .bool, _, _ => rfl
   | .tuple ts, he, hp => by
     simp only [Ty.embeddable, Ty.plain, Ty.eqable] at he hp ⊢; exact eqables_of_plains ts he hp
-  | .adt 0 _ vs, he, _ => by simpa [Ty.embeddable, Ty.eqable] using he
-  | .adt (_ + 1) _ vs, he, hp => by
+  | .adt _ _ vs, he, hp => by
     simp only [Ty.embeddable, Ty.plain, Ty.eqable] at he hp ⊢; exact eqabless_of_plainss vs he hp
   | .list _, _, hp | .bag _, _, hp | .table .., _, hp | .fn .., _, hp | .param _, _, hp | .dsl .., _, hp => by
     simp [Ty.plain] at hp
@@ -35,7 +34,7 @@ end
 
 mutual
 theorem plainKeys_of_plain : (t : Ty) → t.plain = true → t.plainKeys = true
-  | .int, _ | .str, _ | .point _, _ | .id, _ | .span, _ => rfl
+  | .int, _ | .str, _ | .point _, _ | .id, _ | .span, _ | .bool, _ => rfl
   | .tuple ts, hp => by simp only [Ty.plain, Ty.plainKeys] at hp ⊢; exact plainKeyss_of_plains ts hp
   | .adt _ _ vs, hp => by simp only [Ty.plain, Ty.plainKeys] at hp ⊢; exact plainKeysss_of_plainss vs hp
   | .list _, hp | .bag _, hp | .table .., hp | .fn .., hp | .param _, hp | .dsl .., hp => by simp [Ty.plain] at hp
@@ -63,12 +62,11 @@ mutual
 holds the type's datatypes. -/
 theorem wfT_isSome : (t : Ty) → Layout.HasWith L D t → t.embeddable = true → t.plainKeys = true → (x : Term) →
     (wfT L t x).isSome = true
-  | .int, _, _, _, _ | .str, _, _, _, _ | .point _, _, _, _, _ | .span, _, _, _, _ => rfl
+  | .int, _, _, _, _ | .str, _, _, _, _ | .point _, _, _, _, _ | .span, _, _, _, _ | .bool, _, _, _, _ => rfl
   | .id, hh, _, _, _ => by simp only [wfT, Option.isSome_map]; exact hh
   | .dsl k a, _, he, _, x => by
     simp only [Ty.embeddable, beq_iff_eq] at he; subst he; rfl
-  | .adt 0 _ vs, _, he, _, _ => by simp only [Ty.embeddable] at he; simp [wfT, he]
-  | .adt (i + 1) a vs, ⟨hvs, hf⟩, he, hk, x => by
+  | .adt i a vs, ⟨hvs, hf⟩, he, hk, x => by
     obtain ⟨⟨d, n⟩, hd⟩ := Option.isSome_iff_exists.1 hf
     simp only [Ty.embeddable, Ty.plainKeys] at he hk
     simp only [wfT, hd, Option.bind_some]
@@ -163,12 +161,9 @@ theorem wfMachines_isSome {L : Layout} : (ms : List (MachineV v.records v.event)
 
 mutual
 theorem sorted_of_embeddable : (t : Ty) → t.embeddable = true → t.sorted = true
-  | .int, _ | .str, _ | .point _, _ | .id, _ | .span, _ => rfl
+  | .int, _ | .str, _ | .point _, _ | .id, _ | .span, _ | .bool, _ => rfl
   | .dsl k _, h => by simp only [Ty.embeddable, beq_iff_eq] at h; subst h; rfl
-  | .adt 0 _ vs, h => by
-    simp only [Ty.embeddable, Option.isSome_iff_exists] at h
-    obtain ⟨⟨rfl⟩, -⟩ := h; rfl
-  | .adt (_ + 1) _ vs, h => sortedss_of_embeddabless vs h
+  | .adt _ _ vs, h => sortedss_of_embeddabless vs h
   | .tuple ts, h => sorteds_of_embeddables ts h
   | .list t, h | .bag t, h => sorted_of_embeddable t h
   | .table k w, h => by
@@ -190,7 +185,7 @@ end
 theorem sortable_of_sorted : (t : Ty) → t.sorted = true → t.sortable = true
   | .fn .., h => by simp [Ty.sorted] at h
   | .int, h | .str, h | .point _, h | .id, h | .param _, h | .list _, h | .bag _, h | .tuple _, h | .adt .., h
-  | .table .., h | .dsl .., h | .span, h => by simpa [Ty.sortable] using h
+  | .table .., h | .dsl .., h | .span, h | .bool, h => by simpa [Ty.sortable] using h
 
 theorem sortable_of_embeddable (t : Ty) (h : t.embeddable = true) : t.sortable = true :=
   sortable_of_sorted t (sorted_of_embeddable t h)

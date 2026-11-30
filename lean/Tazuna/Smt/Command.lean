@@ -32,7 +32,7 @@ variable {r e c : Ty} {x : CommandV r e c} (hd : CommandData x)
 include hd
 
 theorem CommandData.accepts : (Ty.fn [x.input] Ty.rules).isData = true := by
-  simp [Ty.isData, Ty.isDatas, Ty.isDatass, Ty.rules, Ty.bool, hd.input]
+  simp [Ty.isData, Ty.isDatas, Ty.rules, hd.input]
 theorem CommandData.origin : (Ty.origin c).isData = true := by
   simp [Ty.origin, Ty.isData, Ty.isDatas, Ty.isDatass, hd.caller]
 theorem CommandData.ctx : (Ty.ctx r x.input c).isData = true := by
@@ -45,7 +45,7 @@ theorem CommandData.result : (Ty.result (.list e) x.rejection).isData = true := 
 theorem CommandData.decide : (Ty.fn [Ty.ctx r x.input c] (Ty.result (.list e) x.rejection)).isData = true := by
   simp only [Ty.isData, Ty.isDatas, hd.ctx, hd.result, Bool.and_self]
 theorem CommandData.ensures : (Ty.fn [Ty.ctx r x.input c, r] Ty.rules).isData = true := by
-  simp [Ty.isData, Ty.isDatas, Ty.isDatass, Ty.rules, Ty.bool, hd.ctx, hd.records]
+  simp [Ty.isData, Ty.isDatas, Ty.rules, hd.ctx, hd.records]
 theorem CommandData.ensArgs : (Ty.tuple [Ty.ctx r x.input c, r]).isData = true := by
   simp [Ty.isData, Ty.isDatas, hd.ctx, hd.records]
 

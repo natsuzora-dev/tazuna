@@ -51,15 +51,12 @@ Prove and search report it as Internal.engine (exit 4), never as a spec's line. 
 theorem: each variant is excluded by a fact the loader or check establishes about the whole program, or by how the
 step encoders build their terms, and the encoders' no-gap theorems (`Sound`) take every
 non-layout refusal as allowed, so ruling these out would thread those facts through every builder's theorem (est.
-1-2k lines over Smt/NoGap and Smt/StepNoGap) or change the IR's types: a Bool type of its own for `adtZero`. -/
+1-2k lines over Smt/NoGap and Smt/StepNoGap). -/
 inductive Unexpected where
   /-- A value of a type the step itself codes (the state, an input, a context, a captured value) is a function: check's
   stateType and wireType rules (`wireTys_wire`) and the converter's keptCapture rule keep functions out of those
   types. -/
   | function (t : Ty)
-  /-- ADT 0, which every program's type table declares as Bool, with other variants: the loader builds the table's
-  prelude, but `Ty.adt 0` does not say it is Bool. -/
-  | adtZero
   /-- A slot a commute question compares reads a variable from its multiset comparisons' index variables on: the step
   encoders read only the state's and the two effects' variables. -/
   | slotVars
@@ -186,11 +183,6 @@ theorem Layout.find?_eq (L : Layout) (t : Ty) :
     L.find? t = (L.types.zipIdx.find? fun ((u, _), _) => (Ty.same u t).isSome).map fun ((_, n), d) => (d, n) :=
   Layout.findFrom_eq t L.types 0
 
-/-- Evidence that an ADT's variants are Bool's. ADT 0 is Bool in every program's type table. -/
-def boolVs? : (vs : List (List Ty)) → Option (PLift (vs = [[], []]))
-  | [[], []] => some ⟨rfl⟩
-  | _ => none
-
 /-- A kept function's code: where it is written, the types of the values it captured, and their terms. It is static,
 so an effect that holds it names the site in its variant (defunctionalization in the encoder). -/
 structure ClosureCode where
@@ -214,7 +206,7 @@ is a term too: slots, like a bag's, whose occupied ones hold the items in order.
 def Code : Ty → Type
   | .fn ps r => Codes ps → Except Refusal (Code r × Term)
   | .dsl k a => DslCode k a
-  | .list _ | .int | .str | .tuple _ | .adt .. | .param _ | .bag _ | .table .. | .point _ | .id | .span => Term
+  | .list _ | .int | .str | .tuple _ | .adt .. | .param _ | .bag _ | .table .. | .point _ | .id | .span | .bool => Term
 def Codes : List Ty → Type
   | [] => Unit
   | t :: ts => Code t × Codes ts
@@ -256,20 +248,20 @@ def andT : Term → Term → Term
 def Code.term? : (t : Ty) → Code t → Option Term
   | .fn .., _ => none
   | .dsl k a, s => DslCode.term? k a s
-  | .list _, s | .int, s | .str, s | .tuple _, s | .adt .., s | .param _, s | .bag _, s | .table .., s | .point _, s | .id, s | .span, s =>
+  | .list _, s | .int, s | .str, s | .tuple _, s | .adt .., s | .param _, s | .bag _, s | .table .., s | .point _, s | .id, s | .span, s | .bool, s =>
     some s
 
 def Code.ofTerm? : (t : Ty) → Term → Option (Code t)
   | .fn .., _ => none
   | .dsl k a, s => DslCode.ofTerm? k a s
-  | .list _, s | .int, s | .str, s | .tuple _, s | .adt .., s | .param _, s | .bag _, s | .table .., s | .point _, s | .id, s | .span, s =>
+  | .list _, s | .int, s | .str, s | .tuple _, s | .adt .., s | .param _, s | .bag _, s | .table .., s | .point _, s | .id, s | .span, s | .bool, s =>
     some s
 
 /-- The code shared (`Term.share`) when it is a term: a bound variable may be used any number of times. -/
 def Code.share : (t : Ty) → Code t → Code t
   | .fn .., s => s
   | .dsl k a, s => DslCode.share k a s
-  | .list _, s | .int, s | .str, s | .tuple _, s | .adt .., s | .param _, s | .bag _, s | .table .., s | .point _, s | .id, s | .span, s =>
+  | .list _, s | .int, s | .str, s | .tuple _, s | .adt .., s | .param _, s | .bag _, s | .table .., s | .point _, s | .id, s | .span, s | .bool, s =>
     Term.share s
 
 def Codes.share : (ts : List Ty) → Codes ts → Codes ts
@@ -318,16 +310,15 @@ end Tazuna.Smt
 namespace Tazuna.Ir
 
 mutual
-/-- Whether the type has an SMT sort: data with no function or type variable inside and ADT 0 only as Bool, an effect
+/-- Whether the type has an SMT sort: data with no function or type variable inside, an effect
 of such an event type, or a fresh-id source. The program's types include those of the spec's structure (lists of declarations, services);
 those values are never coded, so they get no datatype. -/
 def Ty.sorted : Ty → Bool
-  | .int | .str | .point _ | .id | .span => true
+  | .int | .str | .point _ | .id | .span | .bool => true
   | .param _ | .fn .. => false
   | .list t | .bag t => Ty.sorted t
   | .tuple ts => Ty.sorteds ts
-  | .adt 0 _ vs => (Smt.boolVs? vs).isSome
-  | .adt (_ + 1) _ vs => Ty.sortedss vs
+  | .adt _ _ vs => Ty.sortedss vs
   | .table k v => Ty.sorted k && Ty.sorted v
   | .dsl .effect [e] => Ty.sorted e
   | .dsl k _ => k == .fresh
@@ -355,10 +346,9 @@ mutual
 /-- Whether SMT-LIB's `=` on codes is Gleam's `==`: the code of a value is unique, so no bag or table (whose slots
 can hold the same items in another order) and nothing without a term. -/
 def Ty.eqable : Ty → Bool
-  | .int | .str | .point _ | .id | .dsl .fresh _ | .span => true
+  | .int | .str | .point _ | .id | .dsl .fresh _ | .span | .bool => true
   | .tuple ts => Ty.eqables ts
-  | .adt 0 _ vs => (Smt.boolVs? vs).isSome
-  | .adt (_ + 1) _ vs => Ty.eqabless vs
+  | .adt _ _ vs => Ty.eqabless vs
   | .list _ | .fn .. | .param _ | .bag _ | .table .. | .dsl _ _ => false
 def Ty.eqables : List Ty → Bool
   | [] => true
@@ -371,7 +361,7 @@ end
 mutual
 /-- Data with a sort is comparable: a sort rules out functions and type variables, data rules out structure values. -/
 theorem Ty.comparable_of_sorted : (t : Ty) → t.sorted = true → t.isData = true → t.comparable = true
-  | .int, _, _ | .str, _, _ | .point _, _, _ | .id, _, _ | .param _, _, _ | .span, _, _ => rfl
+  | .int, _, _ | .str, _, _ | .point _, _, _ | .id, _, _ | .param _, _, _ | .span, _, _ | .bool, _, _ => rfl
   | .fn .., h, _ => by simp [Ty.sorted] at h
   | .list t, h, hd | .bag t, h, hd =>
     Ty.comparable_of_sorted t (by simpa [Ty.sorted] using h) (by simpa [Ty.isData] using hd)
@@ -379,13 +369,7 @@ theorem Ty.comparable_of_sorted : (t : Ty) → t.sorted = true → t.isData = tr
     simp only [Ty.sorted, Ty.isData, Bool.and_eq_true] at h hd
     simp [Ty.comparable, Ty.comparable_of_sorted k h.1 hd.1, Ty.comparable_of_sorted v h.2 hd.2]
   | .tuple ts, h, hd => Ty.comparables_of_sorteds ts h hd
-  | .adt 0 _ vs, h, _ => by
-    simp only [Ty.sorted] at h
-    unfold Smt.boolVs? at h
-    split at h
-    · rfl
-    · simp at h
-  | .adt (_ + 1) _ vs, h, hd => Ty.comparabless_of_sortedss vs h hd
+  | .adt _ _ vs, h, hd => Ty.comparabless_of_sortedss vs h hd
   | .dsl k _, _, hd => by simpa [Ty.comparable, Ty.isData] using hd
 theorem Ty.comparables_of_sorteds : (ts : List Ty) → Ty.sorteds ts = true → Ty.isDatas ts = true →
     Ty.comparables ts = true
@@ -453,13 +437,9 @@ variable (L : Layout)
 
 /-- Constructor `k` of ADT `i` with the fields' terms. -/
 def adtCtor (i : Nat) (args : List Ty) (vs : List (List Ty)) (k : Nat) (fs : List Term) : Except Refusal Term :=
-  match i with
-  | 0 => match boolVs? vs with
-    | some _ => .ok (.bool (k == 0))
-    | none => .error (.unexpected .adtZero)
-  | i + 1 => match L.find? (.adt (i + 1) args vs) with
-    | some (d, _) => .ok (.ctor d k fs)
-    | none => .error (lacks (.adt (i + 1) args vs))
+  match L.find? (.adt i args vs) with
+  | some (d, _) => .ok (.ctor d k fs)
+  | none => .error (lacks (.adt i args vs))
 
 /-- Constructor `k` of the custom type `t` at the fields `fs`, with its index and variants read off `t`. -/
 def ctorOf : Ty → Nat → List Term → Except Refusal Term
@@ -469,13 +449,9 @@ def ctorOf : Ty → Nat → List Term → Except Refusal Term
 /-- Whether `x` is constructor `k` of ADT `i`, and its fields' terms. -/
 def adtView (i : Nat) (args : List Ty) (vs : List (List Ty)) (k : Fin vs.length) (x : Term) :
     Except Refusal (Term × List Term) :=
-  match i with
-  | 0 => match boolVs? vs with
-    | some _ => .ok (if k.val = 0 then x else .not x, [])
-    | none => .error (.unexpected .adtZero)
-  | i + 1 => match L.find? (.adt (i + 1) args vs) with
-    | some (d, _) => .ok (.is d k x, (List.range (vs.get k).length).map fun j => .sel d k j x)
-    | none => .error (lacks (.adt (i + 1) args vs))
+  match L.find? (.adt i args vs) with
+  | some (d, _) => .ok (.is d k x, (List.range (vs.get k).length).map fun j => .sel d k j x)
+  | none => .error (lacks (.adt i args vs))
 
 def tupleD (ts : List Ty) : Except Refusal Nat :=
   match L.find? (.tuple ts) with
@@ -508,6 +484,7 @@ def encodePat {t : Ty} {Δ : List Ty} : Pat t Δ → Code t → Except Refusal (
   | .bind, s => .ok (tt, (s, ()))
   | .int n, s => .ok (.eq s (.int n), ())
   | .str lit, s => .ok (.eq s (.str lit.1), ())
+  | .bool b, s => .ok (if b then s else .not s, ())
   | @Pat.tuple ts _ ps, s => do
     let d ← tupleD L ts
     let fs ← need (.limit (.function (.tuple ts)))
@@ -536,10 +513,10 @@ mutual
 /-- A term of the type's sort, with `dsl` giving one for a structure type. -/
 def defaultWith : Ty → Option Term
   | .int | .point _ | .span => some (.int 0)
+  | .bool => some (.bool false)
   | .str => some (.str "")
-  | .adt 0 _ vs => if (boolVs? vs).isSome then some (.bool false) else none
-  | .adt (i + 1) a vs => do
-    let (d, _) ← L.find? (.adt (i + 1) a vs)
+  | .adt i a vs => do
+    let (d, _) ← L.find? (.adt i a vs)
     pure (.ctor d 0 (← firstWith vs))
   | .tuple ts => do
     let (d, _) ← L.find? (.tuple ts)
@@ -728,15 +705,14 @@ slots of bags and tables, whose slots can hold the same items in another order, 
 and custom types that hold them. A list's free slots may sit between occupied ones, so its code is not unique and
 its `==` is refused. -/
 def eqFn : Ty → Except Refusal (Term → Term → Term)
-  | .int | .str | .point _ | .id | .span => .ok .eq
+  | .int | .str | .point _ | .id | .span | .bool => .ok .eq
   | .dsl k a => if k == .fresh then .ok .eq else .error (.limit (.equality (.dsl k a)))
-  | .adt 0 a vs => if (boolVs? vs).isSome then .ok .eq else .error (.limit (.equality (.adt 0 a vs)))
   | .tuple ts => if Ty.eqables ts then .ok .eq else do
     let d ← tupleD L ts
     let fs ← eqFns ts
     pure fun x y => fieldsEqT d 0 0 fs x.share y.share
-  | .adt (i + 1) a vs => if Ty.eqabless vs then .ok .eq else do
-    let (d, _) ← L.findE (.adt (i + 1) a vs)
+  | .adt i a vs => if Ty.eqabless vs then .ok .eq else do
+    let (d, _) ← L.findE (.adt i a vs)
     let fss ← eqFnss vs
     pure fun x y => altsEqT d 0 fss x.share y.share
   | .bag a => do
@@ -1022,6 +998,7 @@ mutual
 def encode {Γ : List Ty} {t : Ty} : Expr G Γ t → Codes Γ → Enc (Code t)
   | .int n, _ => .ok (.int n, tt)
   | .str s, _ => .ok (.str s.1, tt)
+  | .bool b, _ => .ok (.bool b, tt)
   | .var v, σ => .ok (v.code σ, tt)
   | .global v, _ => v.enc gs
   | @Expr.ctor _ _ i args vs v es, σ => do
@@ -1030,24 +1007,20 @@ def encode {Γ : List Ty} {t : Ty} : Expr G Γ t → Codes Γ → Enc (Code t)
     pure (← adtCtor L i args vs v.val fs, c)
   | @Expr.field _ _ i args vs ft _ k _ e, σ => do
     let (x, c) ← encode e σ
-    match i with
-    | 0 => .error (.unexpected .adtZero)
-    | i + 1 => match L.find? (.adt (i + 1) args vs) with
-      | some (d, _) => pure (← Code.ofTermE ft (fieldT d k x 0 (vs.length - 1)), c)
-      | none => .error (lacks (.adt (i + 1) args vs))
+    match L.find? (.adt i args vs) with
+    | some (d, _) => pure (← Code.ofTermE ft (fieldT d k x 0 (vs.length - 1)), c)
+    | none => .error (lacks (.adt i args vs))
   | @Expr.index _ _ ts e k, σ => do
     let (x, c) ← encode e σ
     let d ← tupleD L ts
     pure (← Code.ofTermE (ts.get k) (.sel d 0 k.val x), c)
   | @Expr.update _ _ i args fs e p, σ => do
     let (x, c) ← encode e σ
-    match i with
-    | 0 => .error (.unexpected .adtZero)
-    | i + 1 => match L.find? (.adt (i + 1) args [fs]) with
-      | some (d, _) =>
-        let (ys, c') ← encodePatch p σ (fun j => .sel d 0 j x) 0
-        pure (.ctor d 0 ys, andT c c')
-      | none => .error (lacks (.adt (i + 1) args [fs]))
+    match L.find? (.adt i args [fs]) with
+    | some (d, _) =>
+      let (ys, c') ← encodePatch p σ (fun j => .sel d 0 j x) 0
+      pure (.ctor d 0 ys, andT c c')
+    | none => .error (lacks (.adt i args [fs]))
   | .call f args, σ => do
     let (sf, c1) ← encode f σ
     let (ss, c2) ← encodes args σ
@@ -1192,15 +1165,14 @@ ones. A bag, table or list gets `slots` of its type, each a tuple of an occupied
 structure type needs. -/
 def addTyWith (L : Layout) : Ty → Layout
   | .tuple ts => (addTysWith L ts).push (.tuple ts)
-  | .adt 0 a vs => if (boolVs? vs).isSome then L else (addTyssWith L vs).push (.adt 0 a vs)
-  | .adt (i + 1) a vs => (addTyssWith L vs).push (.adt (i + 1) a vs)
+  | .adt i a vs => (addTyssWith L vs).push (.adt i a vs)
   | .id => L.push .id
   | .list t => ((addTyWith L t).push (.tuple [Ty.bool, t])).push (.list t) (slots (.list t))
   | .fn ps r => addTyWith (addTysWith L ps) r
   | .bag t => ((addTyWith L t).push (.tuple [Ty.bool, t])).push (.bag t) (slots (.bag t))
   | .table k v => (((addTyWith (addTyWith L k) v)).push (.tuple [Ty.bool, k, v])).push (.table k v) (slots (.table k v))
   | .dsl k a => dsl L k a
-  | .int | .str | .point _ | .param _ | .span => L
+  | .int | .str | .point _ | .param _ | .span | .bool => L
 def addTysWith (L : Layout) : List Ty → Layout
   | [] => L
   | t :: ts => addTysWith (addTyWith L t) ts
@@ -1235,7 +1207,7 @@ def srt? (L : Layout) (t : Ty) : Option Srt :=
   match t with
   | .int | .point _ | .span | .dsl .fresh _ => some .int
   | .str => some .str
-  | .adt 0 _ vs => if (boolVs? vs).isSome then some .bool else none
+  | .bool => some .bool
   | t => (L.find? t).map fun (d, _) => .dt d
 
 /-- The declaration of a layout entry's datatype. -/
@@ -1276,7 +1248,7 @@ def Expr.tys {Γ : List Ty} {t : Ty} : Expr G Γ t → List Ty
   | .bin _ l r => t :: Expr.tys l ++ Expr.tys r
   | .not e | .neg e => t :: Expr.tys e
   | .close _ env _ _ body | .closeEffect _ env _ _ body => t :: Exprs.tys env ++ Expr.tys body
-  | .int _ | .str _ | .var _ | .global _ | .prim .. => [t]
+  | .int _ | .str _ | .bool _ | .var _ | .global _ | .prim .. => [t]
 def Exprs.tys {Γ : List Ty} {ts : List Ty} : Exprs G Γ ts → List Ty
   | .nil => []
   | .cons e es => Expr.tys e ++ Exprs.tys es
@@ -1315,7 +1287,7 @@ def Expr.lits {Γ : List Ty} {t : Ty} : Expr G Γ t → List (Ty × Nat)
   | .let_ e body | .bin _ e body => Expr.lits e ++ Expr.lits body
   | .case e cs _ => Expr.lits e ++ Clauses.lits cs
   | .close _ env _ _ body | .closeEffect _ env _ _ body => Exprs.lits env ++ Expr.lits body
-  | .int _ | .str _ | .var _ | .global _ | .prim .. => []
+  | .int _ | .str _ | .bool _ | .var _ | .global _ | .prim .. => []
 def Exprs.lits {Γ : List Ty} {ts : List Ty} : Exprs G Γ ts → List (Ty × Nat)
   | .nil => []
   | .cons e es => Expr.lits e ++ Exprs.lits es

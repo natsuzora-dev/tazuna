@@ -168,7 +168,7 @@ mutual
 /-- That a value of type `t`, coded by `z`, is what the pattern says (`SPat.Fits`). -/
 def patT : SPat → Ty → Term → Term
   | .int n, .int, z => .eq z (.int n)
-  | .ctor k fs, .adt (i + 1) a vs, z => match L.find? (.adt (i + 1) a vs) with
+  | .ctor k fs, .adt i a vs, z => match L.find? (.adt i a vs) with
     | some (d, _) => if h : k < vs.length then .and (.is d k z) (patsT fs (vs.get ⟨k, h⟩) d k 0 z) else .bool false
     | none => .bool true
   | _, _, _ => .bool true
@@ -292,7 +292,7 @@ theorem patT_holds : (p : SPat) → (t : Ty) → (x : t.den) → (z : Term) → 
     subst hf'
     simp [patT, Holds, Term.denote, hr', Val.toBool, BEq.beq, Val.beq]
     rfl
-  | .ctor k fs, .adt (i + 1) a vs, x, z, hr, hf => by
+  | .ctor k fs, .adt i a vs, x, z, hr, hf => by
     obtain ⟨d, nn, hd, hra⟩ := hr
     obtain ⟨w, y, rfl, hk, hfs⟩ := hf
     obtain ⟨vals, hz, hrs⟩ := relAlts_of_inj d 0 w y _ hra
@@ -308,8 +308,8 @@ theorem patT_holds : (p : SPat) → (t : Ty) → (x : t.den) → (z : Term) → 
   | .int _, .point _, _, _, _, _ | .int _, .id, _, _, _, _ | .int _, .span, _, _, _, _ | .ctor .., .span, _, _, _, _
   | .ctor .., .int, _, _, _, _ | .ctor .., .str, _, _, _, _ | .ctor .., .list _, _, _, _, _
   | .ctor .., .bag _, _, _, _, _ | .ctor .., .tuple _, _, _, _, _ | .ctor .., .fn .., _, _, _, _
-  | .ctor .., .adt 0 .., _, _, _, _ | .ctor .., .table .., _, _, _, _ | .ctor .., .dsl .., _, _, _, _
-  | .ctor .., .param _, _, _, _, _ | .ctor .., .point _, _, _, _, _ | .ctor .., .id, _, _, _, _ => by
+  | .ctor .., .bool, _, _, _, _ | .ctor .., .table .., _, _, _, _ | .ctor .., .dsl .., _, _, _, _
+  | .ctor .., .param _, _, _, _, _ | .ctor .., .point _, _, _, _, _ | .ctor .., .id, _, _, _, _ | .int _, .bool, _, _, _, _ => by
     simp [patT, Holds, Term.denote, Val.toBool]
 theorem patsT_holds : (ps : List SPat) → (ts : List Ty) → (xs : Ty.dens ts) → (d k j : Nat) → (z : Term) →
     (vals : List Val) → z.denote M = .ctor d k vals → RelVs L ts xs (vals.drop j) → SPat.Fitss ps ts xs →

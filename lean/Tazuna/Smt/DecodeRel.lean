@@ -41,7 +41,7 @@ mutual
 /-- A code of a value of a comparable type decodes. -/
 theorem decode_isSome_of_relV : (t : Ty) → t.comparable = true → (x : t.den) → (z : Val) → RelV L t x z →
     (decodeV L t z).isSome = true
-  | .int, _, _, _, h | .point _, _, _, _, h | .span, _, _, _, h => by cases h; rfl
+  | .int, _, _, _, h | .point _, _, _, _, h | .span, _, _, _, h | .bool, _, _, _, h => by cases h; rfl
   | .str, _, x, _, h => by cases h; simp [decodeV, (x : Str).2]; rfl
   | .dsl .fresh _, _, x, _, h => by
     cases h
@@ -49,12 +49,7 @@ theorem decode_isSome_of_relV : (t : Ty) → t.comparable = true → (x : t.den)
       intro m; simp
     exact hm x
   | .id, _, x, _, ⟨d, n, hf, h⟩ => by cases h; cases x <;> simp [idVal, decodeV, hf, decodeId, Str.of?_val] <;> rfl
-  | .adt 0 _ vs, _, x, _, ⟨e, h⟩ => by
-    subst e; cases h
-    match x with
-    | .inl () => rfl
-    | .inr (.inl ()) => rfl
-  | .adt (i + 1) a vs, hc, x, z, ⟨d, n, hf, h⟩ => by
+  | .adt i a vs, hc, x, z, ⟨d, n, hf, h⟩ => by
     simp only [decodeV, hf]
     exact decodeAlts_isSome_of_relV d 0 vs (by simpa [Ty.comparable] using hc) x z h
   | .tuple ts, hc, x, _, ⟨d, n, vals, hf, hz, h⟩ => by

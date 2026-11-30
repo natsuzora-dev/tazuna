@@ -83,22 +83,9 @@ is `tag`. -/
 def writable (decl : List Variant) (k : Nat) (var : Variant) : Bool :=
   decl.findIdx? (·.name == var.name) == some k && (fieldKeys var.fields).Nodup && !(fieldKeys var.fields).contains "tag"
 
-/-- A Bool: the prelude's type 0, whose variants `True` and `False` have no fields. -/
-def encBool : (vs : List (List Ty)) → (Ty.semAltsWith Dsl.base vs).1 → Option Wire
-  | [] :: _, .inl _ => some (.bool true)
-  | _ :: vs, .inr y => match vs, y with
-    | [] :: _, .inl _ => some (.bool false)
-    | _, _ => none
-  | _, _ => none
-
 /-- Nil: the prelude's type 1, whose one variant has no fields. -/
 def encNil : (vs : List (List Ty)) → (Ty.semAltsWith Dsl.base vs).1 → Option Wire
   | [] :: _, .inl _ => some .null
-  | _, _ => none
-
-def decBool : (vs : List (List Ty)) → Wire → Option (Ty.semAltsWith Dsl.base vs).1
-  | [] :: _, .bool true => some (.inl ())
-  | _ :: [] :: _, .bool false => some (.inr (.inl ()))
   | _, _ => none
 
 def decNil : (vs : List (List Ty)) → Wire → Option (Ty.semAltsWith Dsl.base vs).1
@@ -130,18 +117,20 @@ def freshOf : Option IdV → Option IdV
 section
 variable (T : List TypeDecl) (name : IdV → Option String)
 
--- A type index past the table has no variants, so no tag matches.
+-- A type index past the table has no variants, so no tag matches. Index 0 is Bool's declaration, whose values are
+-- `Ty.bool`'s: no `adt` names it.
 set_option linter.tazuna.silentDefault false in
 mutual
 /-- The wire form of a value of type `t`, when it has one. `name` names fresh ids. -/
 def enc : (t : Ty) → t.den0 → Option Wire
   | .int, n | .span, n => some (.num n)
+  | .bool, b => some (.bool b)
   | .str, s => some (.str s.1)
   | .list t, xs => (xs.mapM (enc t)).map .arr
   | .bag t, xs => ((Ty.sortBy T t xs).mapM (enc t)).map .arr
   | .tuple ts, x => (encs ts x).map .arr
   | .adt i _ vs, x =>
-    if i = 0 then encBool vs x else if i = 1 then encNil vs x
+    if i = 0 then none else if i = 1 then encNil vs x
     else encAlts ((T[i]?.map (·.variants)).getD []) 0 vs x
   | .table k v, x => ((Ty.sortKeys T k v x.1).mapM fun (a, b) => do pure (Wire.arr [← enc k a, ← enc v b])).map .arr
   | .point .day, d => some (.str (renderDate d))
@@ -177,15 +166,13 @@ variable (T : List TypeDecl)
 set_option linter.tazuna.silentDefault false in
 mutual
 /-- Whether every value of the type has a wire form once its ids have names: no function, type variable or fresh-id
-source, Bool and Nil as the prelude declares them, and every variant of a custom type `writable` with a key for each
+source, Nil as the prelude declares it, and every variant of a custom type `writable` with a key for each
 field. -/
 def Ty.encodes : Ty → Bool
-  | .int | .str | .point _ | .id | .span => true
+  | .int | .str | .point _ | .id | .span | .bool => true
   | .list t | .bag t => Ty.encodes t
   | .tuple ts => Ty.encodess ts
-  | .adt 0 _ vs => match vs with
-    | [[], []] => true
-    | _ => false
+  | .adt 0 _ _ => false
   | .adt 1 _ vs => match vs with
     | [[]] => true
     | _ => false
@@ -223,7 +210,7 @@ def idsOf : (t : Ty) → t.den0 → List IdV
   | .adt _ _ vs, x => idsOfAlts vs x
   | .table k v, x => (Ty.sortKeys T k v x.1).flatMap fun (a, b) => idsOf k a ++ idsOf v b
   | .id, n => [n]
-  | .int, _ | .str, _ | .point _, _ | .fn .., _ | .param _, _ | .dsl .., _ | .span, _ => []
+  | .int, _ | .str, _ | .point _, _ | .fn .., _ | .param _, _ | .dsl .., _ | .span, _ | .bool, _ => []
 def idsOfs : (ts : List Ty) → (Ty.semsWith Dsl.base ts).1 → List IdV
   | [], () => []
   | t :: ts, (x, xs) => idsOf t x ++ idsOfs ts xs
@@ -245,11 +232,12 @@ mutual
 def dec : (t : Ty) → Wire → Option t.den0
   | .int, .num n | .span, .num n => some n
   | .str, .str s => Str.of? s
+  | .bool, .bool b => some b
   | .list t, .arr ws => ws.mapM (dec t)
   | .bag t, .arr ws => ws.mapM (dec t)
   | .tuple ts, .arr ws => decs ts ws
   | .adt i _ vs, w =>
-    if i = 0 then decBool vs w else if i = 1 then decNil vs w
+    if i = 0 then none else if i = 1 then decNil vs w
     else match w with
       | .obj kvs => do
         let decl := (T[i]?.map (·.variants)).getD []

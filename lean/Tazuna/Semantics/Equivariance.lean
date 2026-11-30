@@ -15,7 +15,7 @@ section Lemmas
 
 mutual
 theorem Ty.isData_of_comparable : (t : Ty) → t.comparable = true → t.isData = true
-  | .int, _ | .str, _ | .param _, _ | .point _, _ | .id, _ | .span, _ => rfl
+  | .int, _ | .str, _ | .bool, _ | .param _, _ | .point _, _ | .id, _ | .span, _ => rfl
   | .list t, h | .bag t, h => Ty.isData_of_comparable t h
   | .table k v, h => by
     simp only [Ty.comparable, Bool.and_eq_true] at h
@@ -69,13 +69,9 @@ theorem Ty.deq_trans {t : Ty} (hc : t.comparable = true) {x y z : t.den} (e : Ty
   rw [Ty.deq_down hd] at e e' ⊢
   exact Ty.deq0_trans hc e e'
 
-theorem Ty.relV_bool {a b : Ty.bool.den} (h : Ty.relV R Ty.bool a b) : Ty.toBool a = Ty.toBool b := by
-  match a, b, h with
-  | .inl _, .inl _, _ => rfl
-  | .inr _, .inr _, _ => rfl
+theorem Ty.relV_bool {a b : Ty.bool.den} (h : Ty.relV R Ty.bool a b) : Ty.toBool a = Ty.toBool b := h
 
-theorem Ty.relV_ofBool (x : Bool) : Ty.relV R Ty.bool (Ty.ofBool x) (Ty.ofBool x) := by
-  cases x <;> exact ⟨⟩
+theorem Ty.relV_ofBool (x : Bool) : Ty.relV R Ty.bool (Ty.ofBool x) (Ty.ofBool x) := rfl
 
 theorem Ty.relV_ofBool_eq {x y : Bool} (h : x = y) : Ty.relV R Ty.bool (Ty.ofBool x) (Ty.ofBool y) :=
   h ▸ Ty.relV_ofBool x
@@ -318,14 +314,12 @@ theorem Prim.den_rel (p : Prim) (args : List Ty) (h : p.ok args = true) :
     exact sumBy_multi (fun x y hxy => hf (x, ()) (y, ()) ⟨hxy, trivial⟩) hxs
   | bagAny =>
     rintro ⟨xs, f, ⟨⟩⟩ ⟨ys, g, ⟨⟩⟩ ⟨hxs, hf, -⟩
-    show Ty.relV R Ty.bool (Ty.ofBool _) (Ty.ofBool _)
-    rw [hxs.any_eq (fun x y hxy => Ty.relV_bool (hf (x, ()) (y, ()) ⟨hxy, trivial⟩))]
-    exact Ty.relV_ofBool _
+    have e := hxs.any_eq (fun x y hxy => Ty.relV_bool (hf (x, ()) (y, ()) ⟨hxy, trivial⟩))
+    exact congrArg Ty.ofBool e
   | bagAll =>
     rintro ⟨xs, f, ⟨⟩⟩ ⟨ys, g, ⟨⟩⟩ ⟨hxs, hf, -⟩
-    show Ty.relV R Ty.bool (Ty.ofBool _) (Ty.ofBool _)
-    rw [hxs.all_eq (fun x y hxy => Ty.relV_bool (hf (x, ()) (y, ()) ⟨hxy, trivial⟩))]
-    exact Ty.relV_ofBool _
+    have e := hxs.all_eq (fun x y hxy => Ty.relV_bool (hf (x, ()) (y, ()) ⟨hxy, trivial⟩))
+    exact congrArg Ty.ofBool e
   | bagContains =>
     rintro ⟨xs, x, ⟨⟩⟩ ⟨ys, y, ⟨⟩⟩ ⟨hxs, hx, -⟩
     exact Ty.relV_ofBool_eq (hxs.any_eq (fun a b hab => Ty.relV_deq (Prim.comparable0 h rfl) hx hab))
@@ -376,14 +370,16 @@ theorem Prim.den_rel (p : Prim) (args : List Ty) (h : p.ok args = true) :
       (fun a b hab => Ty.relV_bool (hf (a.1, a.2, ()) (b.1, b.2, ()) ⟨hab.1, hab.2, trivial⟩)) ht).length_eq
   | tableAny =>
     rintro ⟨t, f, ⟨⟩⟩ ⟨t', g, ⟨⟩⟩ ⟨ht, hf, -⟩
-    exact Ty.relV_ofBool_eq (Multi.any_eq (p := fun (k, v) => Ty.toBool (f (k, v, ())))
+    have e := Multi.any_eq (p := fun (k, v) => Ty.toBool (f (k, v, ())))
       (q := fun (k, v) => Ty.toBool (g (k, v, ())))
-      (fun a b hab => Ty.relV_bool (hf (a.1, a.2, ()) (b.1, b.2, ()) ⟨hab.1, hab.2, trivial⟩)) ht)
+      (fun a b hab => Ty.relV_bool (hf (a.1, a.2, ()) (b.1, b.2, ()) ⟨hab.1, hab.2, trivial⟩)) ht
+    exact congrArg Ty.ofBool e
   | tableAll =>
     rintro ⟨t, f, ⟨⟩⟩ ⟨t', g, ⟨⟩⟩ ⟨ht, hf, -⟩
-    exact Ty.relV_ofBool_eq (Multi.all_eq (p := fun (k, v) => Ty.toBool (f (k, v, ())))
+    have e := Multi.all_eq (p := fun (k, v) => Ty.toBool (f (k, v, ())))
       (q := fun (k, v) => Ty.toBool (g (k, v, ())))
-      (fun a b hab => Ty.relV_bool (hf (a.1, a.2, ()) (b.1, b.2, ()) ⟨hab.1, hab.2, trivial⟩)) ht)
+      (fun a b hab => Ty.relV_bool (hf (a.1, a.2, ()) (b.1, b.2, ()) ⟨hab.1, hab.2, trivial⟩)) ht
+    exact congrArg Ty.ofBool e
   | dateAddDays =>
     rintro ⟨d, n, ⟨⟩⟩ ⟨d', n', ⟨⟩⟩ ⟨hd, hn, -⟩
     show @HAdd.hAdd Int Int Int _ d n = @HAdd.hAdd Int Int Int _ d' n'
@@ -672,6 +668,13 @@ theorem Pat.match_rel {t : Ty} {Δ : List Ty} : (p : Pat t Δ) → {x y : t.den}
     split
     · exact .some trivial
     · exact .none
+  | .bool b, x, y, h => by
+    have h : x = y := h
+    subst h
+    show Option.Rel _ (if _ then _ else _) (if _ then _ else _)
+    split
+    · exact .some trivial
+    · exact .none
   | .tuple ps, _, _, h => Pats.match_rel ps h
   | .ctor v ps, x, y, h =>
     show Option.Rel _ ((Alts.proj x v).bind (Pats.match ps)) ((Alts.proj y v).bind (Pats.match ps)) from
@@ -697,9 +700,12 @@ theorem BinOp.eval_rel {a b c : Ty} (op : BinOp a b c) {x x' : a.den} {y y' : b.
     have hx : x = x' := hx
     have hy : y = y' := hy
     subst hx hy; exact Ty.relV_ofBool _
-  | and | or => exact Ty.relV_ofBool_eq (by rw [Ty.relV_bool hx, Ty.relV_bool hy])
-  | eq h => exact Ty.relV_ofBool_eq (Ty.relV_deq h hx hy)
-  | ne h => exact Ty.relV_ofBool_eq (by rw [Ty.relV_deq h hx hy])
+  | and | or =>
+    have hx : x = x' := hx
+    have hy : y = y' := hy
+    subst hx hy; rfl
+  | eq h => exact congrArg Ty.ofBool (Ty.relV_deq h hx hy)
+  | ne h => exact congrArg (fun b => Ty.ofBool (!b)) (Ty.relV_deq h hx hy)
 
 section
 variable {G : List Ty} (D : Defs G)
@@ -710,6 +716,7 @@ theorem Expr.eval_rel (hD : Ty.relsV R G D.eval D.eval) {Γ : List Ty} {t : Ty} 
     Ty.relV R t (e.eval D D.eval ρ) (e.eval D D.eval ρ')
   | .int _, _, _, _ => rfl
   | .str _, _, _, _ => rfl
+  | .bool _, _, _, _ => rfl
   | .var v, _, _, h => Var.get_rel v h
   | .global v, _, _, _ => Var.get_rel v hD
   | .ctor v es, _, _, h => Alts.inj_rel v (Exprs.eval_rel hD es h)

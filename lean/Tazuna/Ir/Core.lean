@@ -56,6 +56,8 @@ inductive Pat : Ty → List Ty → Type
   | bind {t} : Pat t [t]
   | int (n : Int) : Pat .int []
   | str (s : Str) : Pat .str []
+  /-- `True` or `False`. -/
+  | bool (b : Bool) : Pat .bool []
   | tuple {ts Δ} (ps : Pats ts Δ) : Pat (.tuple ts) Δ
   | ctor {i args vs Δ} (v : Fin vs.length) (ps : Pats (vs.get v) Δ) : Pat (.adt i args vs) Δ
   /-- `p as name`: the name binds after the variables of `p`. -/
@@ -73,7 +75,7 @@ check does. A literal never counts as covering anything, since Int and String ha
 inductive Shape where
   | any
   | lit
-  /-- Variant `k` of an ADT, or `0` for a tuple, with the shapes of its fields. -/
+  /-- Variant `k` of an ADT, `0` for a tuple, `0` for `True` and `1` for `False`, with the shapes of its fields. -/
   | ctor (k : Nat) (args : List Shape)
 deriving Inhabited
 
@@ -81,6 +83,7 @@ mutual
 def Pat.shape {t : Ty} {Δ : List Ty} : Pat t Δ → Shape
   | .wild | .bind => .any
   | .int _ | .str _ => .lit
+  | .bool b => .ctor (if b then 0 else 1) []
   | .tuple ps => .ctor 0 (Pats.shapes ps)
   | .ctor v ps => .ctor v.val (Pats.shapes ps)
   | .as p => Pat.shape p
@@ -118,6 +121,7 @@ def covers : (fuel : Nat) → List (List Shape) → List Ty → Bool
   | _, rows, [] => rows.any (·.isEmpty)
   | 0, _, _ :: _ => false
   | n + 1, rows, .adt _ _ vs :: ts => eachVariant (covers n) rows ts 0 vs
+  | n + 1, rows, .bool :: ts => eachVariant (covers n) rows ts 0 [[], []]
   | n + 1, rows, .tuple us :: ts => covers n (specialize 0 us.length rows) (us ++ ts)
   | n + 1, rows, _ :: ts => covers n (dflt rows) ts
 
@@ -150,6 +154,8 @@ the locals `Γ`. Calls are positional: elaboration has placed every labelled arg
 inductive Expr (G : List Ty) : List Ty → Ty → Type
   | int {Γ} (n : Int) : Expr G Γ .int
   | str {Γ} (s : Str) : Expr G Γ .str
+  /-- `True` or `False`. -/
+  | bool {Γ} (b : Bool) : Expr G Γ .bool
   | var {Γ t} (v : Var Γ t) : Expr G Γ t
   | global {Γ t} (v : Var G t) : Expr G Γ t
   | ctor {Γ i args vs} (v : Fin vs.length) (es : Exprs G Γ (vs.get v)) : Expr G Γ (.adt i args vs)
@@ -210,6 +216,7 @@ the body it holds, and the parts of a node in order. -/
 def Expr.mapSitesM {Γ : List Ty} {t : Ty} : Expr G Γ t → m (Expr G Γ t)
   | .int n => pure (.int n)
   | .str s => pure (.str s)
+  | .bool b => pure (.bool b)
   | .var v => pure (.var v)
   | .global v => pure (.global v)
   | .ctor v es => return .ctor v (← Exprs.mapSitesM es)
