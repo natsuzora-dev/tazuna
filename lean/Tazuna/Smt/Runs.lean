@@ -3,7 +3,7 @@ import Tazuna.Smt.Cover
 
 /-! T5 for runs: the cascades `cascade_lines` speaks about are every cascade a run from the initial state on valid
 inputs starts. Each step of such a run keeps the run's invariants (wire ids below the next, names below the counter,
-the program's sites, instances in the step's form), and a cascade starts (`Step.Begins`) with what a commute question
+the program's sites, instances in the step's form), and a cascade starts (`Step.begins`) with what a commute question
 assumes of its state (`begins_keeps`). Its waiting own effects are coded wherever the step that starts it is within
 the slots (`begins_coded`): the step's encoding relates each own effect its events or timers queue to a value, and a
 step line that reads proved, or within the bounds where the step fits, makes the encoding speak for the step. A clock
@@ -20,41 +20,53 @@ variable {L : Layout} {v : ServiceV}
 starts from keeps the run's invariants. -/
 theorem begins_keeps (c : CheckedSpec) (hv : v ∈ c.spec.services) {s : State v} (hinv : Step.Inv c.P s)
     (hs : Step.StateSupp s) (hk : Step.KeysOk c.T s) {x : Input v} (hx : x.Valid s) {a : Step.Acc v}
-    (h : Step.Begins c.T s x a) : CascadeKeeps c.T c.P a := by
+    (h : Step.begins c.T s x = some a) : CascadeKeeps c.T c.P a := by
   have hr := (c.checked v hv).reach
   have hsupp := Step.begins_supp c.T (c.equivariant v hv) hs hinv.below hx h
   have hnil : ∀ s' : State v, Step.QueueOk c.P ({ state := s' } : Step.Acc v) := fun _ x hx => nomatch hx
+  have hi := Step.begins_inv c.T h
   refine ⟨hsupp, ?_, ?_, ?_⟩
-  · cases h with
-    | command i caller input a h => exact Step.execCommand_inv c.T hr _ hinv _ _ _ h a (.inl rfl)
-    | answer to value p h a hp _ happ =>
+  · cases x with
+    | query => exact hi.elim
+    | command i caller input => have h := hi; exact Step.execCommand_inv c.T hr _ hinv _ _ _ h a (.inl rfl)
+    | answer to w =>
+      obtain ⟨_, value⟩ := w
+      obtain ⟨p, h, hp, -, happ⟩ := hi
       refine Step.applyEvents_inv c.T hr _ _ ?_ happ
       refine ⟨fun p hp => hinv.below p (List.mem_filter.1 hp).1, ?_, fun p hp => hinv.reach p (List.mem_filter.1 hp).1,
         fun p hp => hinv.shaped p (List.mem_filter.1 hp).1⟩
       exact (List.filter_sublist.map _).nodup hinv.nodup
-    | event i value a h => exact Step.applyEvents_inv c.T hr _ _ hinv h
-    | clock time t s' effs a _ hf h =>
+    | event i value => have h := hi; exact Step.applyEvents_inv c.T hr _ _ hinv h
+    | clock time t =>
+      obtain ⟨s', effs, -, hf, h⟩ := hi
       have hf' := Step.fire_inv hr.1 { s with now := time } (Step.Inv.congr hinv rfl rfl) _ hf
       exact Step.start_inv { state := s' } effs hf'.1 hf'.2.1 hf'.2.2 h
-  · cases h with
-    | command i caller input a h =>
+  · cases x with
+    | query => exact hi.elim
+    | command i caller input =>
+      have h := hi
       rcases Step.execCommand_acc c.T _ _ _ _ h a (.inl rfl) with rfl | ⟨evs, he⟩
       · exact hnil _
       · exact Step.applyEvents_queue c.T hr evs _ he (Step.Inv.congr hinv rfl rfl) (hnil _)
-    | answer to value p h a hp _ happ =>
+    | answer to w =>
+      obtain ⟨_, value⟩ := w
+      obtain ⟨p, h, hp, -, happ⟩ := hi
       refine Step.applyEvents_queue c.T hr _ _ happ ?_ (hnil _)
       refine ⟨fun p hp => hinv.below p (List.mem_filter.1 hp).1, ?_, fun p hp => hinv.reach p (List.mem_filter.1 hp).1,
         fun p hp => hinv.shaped p (List.mem_filter.1 hp).1⟩
       exact (List.filter_sublist.map _).nodup hinv.nodup
-    | event i value a h => exact Step.applyEvents_queue c.T hr _ _ h hinv (hnil _)
-    | clock time t s' effs a _ hf h =>
+    | event i value => have h := hi; exact Step.applyEvents_queue c.T hr _ _ h hinv (hnil _)
+    | clock time t =>
+      obtain ⟨s', effs, -, hf, h⟩ := hi
       have hf' := Step.fire_inv hr.1 { s with now := time } (Step.Inv.congr hinv rfl rfl) _ hf
       exact Step.start_queue { state := s' } effs h (hnil _) hf'.2.1
-  · cases h with
-    | command i caller input a h => exact Step.execCommand_keys c.T _ hk _ _ _ h a (.inl rfl)
-    | answer to value p h a hp _ happ => exact Step.applyEvents_keys c.T _ _ hk happ
-    | event i value a h => exact Step.applyEvents_keys c.T _ _ hk h
-    | clock time t s' effs a _ hf h =>
+  · cases x with
+    | query => exact hi.elim
+    | command i caller input => have h := hi; exact Step.execCommand_keys c.T _ hk _ _ _ h a (.inl rfl)
+    | answer to w => obtain ⟨_, value⟩ := w; obtain ⟨p, h, hp, -, happ⟩ := hi; exact Step.applyEvents_keys c.T _ _ hk happ
+    | event i value => have h := hi; exact Step.applyEvents_keys c.T _ _ hk h
+    | clock time t =>
+      obtain ⟨s', effs, -, hf, h⟩ := hi
       exact (Step.fire_keys c.T { s with now := time } hk t hf).congr c.T (Step.start_machines { state := s' } effs h)
         (Step.start_records { state := s' } effs h)
 
@@ -79,14 +91,14 @@ theorem begins_coded {P : List AnySite} {E : List AnyEffectSite} {T : List TypeD
       BoundLine L T P v senv (StepFits L T P v s x) inp)
     (hinv : Step.Inv P s) (hsupp : Step.StateSupp s) (hheld : Step.invariants s = []) (hkeys : Step.KeysOk T s)
     (hW : Within L (shapes v) s) (hx : (inputVals L chk.callerData x).isSome) {a : Step.Acc v}
-    (hb : Step.Begins T s x a) : QueueCoded L a := by
+    (hb : Step.begins T s x = some a) : QueueCoded L a := by
   obtain ⟨ivs, hivs⟩ := Option.isSome_iff_exists.1 hx
   have hord : ∀ m ∈ v.machines, m.key.ordered T = true := fun m hm => (chk.keys m hm).2
   rcases covered_front chk senv hkeys hW x hivs with ⟨inp, hmem, _, M, hM, hsel, hS, hxd, hcase, -⟩ | h
   · simp only [List.append_nil] at hM hsel
     obtain ⟨ask, hask, hor⟩ := hq inp hmem
     obtain ⟨hr, hm, -⟩ := Step.front_fields s x
-    replace hb := Step.begins_front.2 hb
+    rw [← Step.begins_front] at hb
     replace hfit' := hor.imp_right (stepFits_front (L := L) (P := P)).2
     clear hor
     replace hinv := Step.front_inv hinv x
@@ -109,16 +121,15 @@ theorem begins_coded {P : List AnySite} {E : List AnyEffectSite} {T : List TypeD
 /-- The cascade a step starts begins as its input's kind reads (`SymInput.co`). -/
 theorem begins_coJ {M : Model} {T : List TypeDecl} {P : List AnySite} {E : List AnyEffectSite} (hv : v.Reach P E)
     {shs : List (PendingShape v.event)} {n : Nat} {s : State v} {inp : SymInput v shs n} {hc}
-    {x : Input v} (hx : inp.decode M L hc = some x) {a : Step.Acc v} (hb : Step.Begins T s x a) : inp.CoJ P a := by
+    {x : Input v} (hx : inp.decode M L hc = some x) {a : Step.Acc v} (hb : Step.begins T s x = some a) : inp.CoJ P a := by
   cases inp with
   | event k sv =>
     obtain ⟨value, rfl, -⟩ := decode_event hx
-    cases hb with
-    | event _ _ _ h => exact coJ_event T hv k _ value h
+    exact coJ_event T hv k _ value (Step.begins_inv T hb)
   | clock st tm =>
     obtain ⟨time, t, rfl, -, -⟩ := decode_clock hx
-    cases hb with
-    | clock _ _ s' effs _ _ hf h => exact coJ_clock hv _ _ hf h
+    obtain ⟨s', effs, -, hf, h⟩ := Step.begins_inv T hb
+    exact coJ_clock hv _ _ hf h
   | _ =>
     intro c hc
     obtain ⟨_, _, _, _, _, he⟩ := co_some hc
@@ -129,7 +140,7 @@ theorem begins_coJ {M : Model} {T : List TypeDecl} {P : List AnySite} {E : List 
 theorem begins_live {P : List AnySite} {E : List AnyEffectSite} {T : List TypeDecl} (chk : Checked P E T v)
     (senv : ServiceEnv L v (shapes v)) {s : State v} {x : Input v} (hinv : Step.Inv P s) (hkeys : Step.KeysOk T s)
     (hW : Within L (shapes v) s) (hx : (inputVals L chk.callerData x).isSome) {a : Step.Acc v}
-    (hb : Step.Begins T s x a) :
+    (hb : Step.begins T s x = some a) :
     ∃ inp ∈ stepInputs v (shapes v) senv.nT (stateWidth v), inp.LiveJ P a ∧ inp.CoJ P a := by
   obtain ⟨ivs, hivs⟩ := Option.isSome_iff_exists.1 hx
   rcases covered chk senv hkeys hW x hivs with ⟨inp, hmem, _, M, -, -, -, hxd, -, -⟩ | h
@@ -151,7 +162,7 @@ theorem run_lines (c : CheckedSpec) (hv : v ∈ c.spec.services) (hL : SortedLay
       (inputVals L (c.checked v hv).callerData x).isSome →
       (∀ inp ∈ proveInputs v (shapes v) senv.nT (stateWidth v),
         BoundLine L c.T c.P v senv (StepFits L c.T c.P v (run c.T v (Step.State.init v) xs).1 x) inp) →
-      ∀ {a : Step.Acc v}, Step.Begins c.T (run c.T v (Step.State.init v) xs).1 x a →
+      ∀ {a : Step.Acc v}, Step.begins c.T (run c.T v (Step.State.init v) xs).1 x = some a →
       (∀ p ∈ L.commutePlaces v.event, CommuteOk L c.T c.P v senv (CascadeFits L c.T a) p) →
       (∀ b, Diamond.Reach (Step.ownSys c.T v) a b → Within L (shapes v) b.state) →
       ∀ fuel {r}, Diamond.Runs (Step.ownSys c.T v) fuel a r →

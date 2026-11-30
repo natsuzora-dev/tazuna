@@ -62,64 +62,17 @@ theorem finishStates_eq (s0 : State v) (a : Except Fault (Acc v)) (outcome : Out
   | ok a => simp only [finishStates, finish, settleStates_eq]; rfl
 
 /-- `step` that also gives the steps in progress its cascade passes, from where it starts (`begins`). -/
-def stepStates (s : State v) : Input v → Result v × List (Acc v)
-  | .command i caller input =>
-    let c := v.commands.get i
-    let s' := { s with fresh := s.fresh + 1 }
-    match execCommand T { state := s } c (outside caller) input with
-    | .ok (.accepted a) => finishStates T s' (.ok a) .accepted
-    | _ => (step T v s (.command i caller input), [])
-  | .answer to ⟨t, value⟩ =>
-    match s.pending.find? (·.id == to) with
-    | none => (step T v s (.answer to ⟨t, value⟩), [])
-    | some p => match Ty.same t (answerTy p.request.output p.request.rejection) with
-      | none => (step T v s (.answer to ⟨t, value⟩), [])
-      | some ⟨h⟩ => match broken (p.request.holds (h ▸ value)) with
-        | _ :: _ => (step T v s (.answer to ⟨t, value⟩), [])
-        | [] =>
-          let s' := { s with pending := s.pending.filter (·.id != to) }
-          finishStates T s (applyEvents T { state := s' } (p.request.onAnswer.fn (h ▸ value, ()))) .accepted
-  | .event i value => finishStates T s (applyEvents T { state := s } [(v.subscribes.get i).wrap.fn (value, ())]) .accepted
-  | .clock time t =>
-    match clockRefusal s time with
-    | some _ => (step T v s (.clock time t), [])
-    | none =>
-    match fire { s with now := time } t with
-    | none => (step T v s (.clock time t), [])
-    | some (s', effs) => finishStates T s (start { state := s' } effs) .accepted
-  | x => (step T v s x, [])
+def stepStates (s : State v) (x : Input v) : Result v × List (Acc v) :=
+  match begin T s x with
+  | .done r => (r, [])
+  | .cascade s0 a => finishStates T s0 a .accepted
 
 theorem stepStates_eq (s : State v) (x : Input v) :
     stepStates T s x = (step T v s x, (begins T s x).elim [] (cascadeStates T v.cascadeNat)) := by
-  cases x with
-  | command i caller input =>
-    simp only [stepStates, step, begins]
-    split <;> simp_all [finishStates_eq, Except.toOption]
-  | query => rfl
-  | answer to w =>
-    obtain ⟨t, value⟩ := w
-    simp only [stepStates, step, begins]
-    cases hp : s.pending.find? (·.id == to) with
-    | none => rfl
-    | some p =>
-      simp only
-      cases hs : Ty.same t (answerTy p.request.output p.request.rejection) with
-      | none => rfl
-      | some h =>
-        obtain ⟨h⟩ := h
-        simp only
-        cases hb : broken (p.request.holds (h ▸ value)) with
-        | cons => rfl
-        | nil => simp only; rw [finishStates_eq]
-  | event i value => simp only [stepStates, step, begins]; rw [finishStates_eq]
-  | clock time t =>
-    simp only [stepStates, step, begins]
-    cases hcr : clockRefusal s time with
-    | some => rfl
-    | none =>
-      cases hf : fire { s with now := time } t with
-      | none => rfl
-      | some y => obtain ⟨s', effs⟩ := y; simp only; rw [finishStates_eq]
+  simp only [stepStates, step, begins]
+  cases begin T s x with
+  | done r => rfl
+  | cascade s0 a => exact finishStates_eq T s0 a .accepted
 
 section Ren
 variable {T} {R : Ren}
@@ -138,7 +91,7 @@ theorem begins_ren {s s' : State v} (hs : StateRen R s s') {x x' : Input v} (hx 
   cases hx with
   | command i hc hi =>
     have he := execCommand_ren ho hmo (AccRen.ofState hs) (List.get_mem _ _) (rel0_outside hc) hi
-    simp only [begins]
+    simp only [begins, begin, Begun.acc]
     revert he
     generalize execCommand T _ _ _ _ = y
     generalize execCommand T _ _ _ _ = y'
@@ -147,12 +100,12 @@ theorem begins_ren {s s' : State v} (hs : StateRen R s s') {x x' : Input v} (hx 
     | .error _, .error _, _ | .ok (.invalid _), .ok (.invalid _), _ | .ok (.rejected _ _), .ok (.rejected _ _), _ =>
       exact .none
     | .ok (.accepted _), .ok (.accepted _), hb => exact .some hb
-  | query => exact .none
+  | query => simp only [begins, begin]; split <;> split <;> exact .none
   | @answer to to' w w' hto hw =>
     cases hw with
     | @mk t x x' hx =>
       have hf := forall2_find? (p := (·.id == to)) (q := (·.id == to')) (fun _ _ h => PBij.rel_beq h.1 hto) hs.2.2.1
-      simp only [begins]
+      simp only [begins, begin, Begun.acc]
       revert hf
       generalize s.pending.find? _ = a
       generalize s'.pending.find? _ = b
@@ -189,12 +142,12 @@ theorem begins_ren {s s' : State v} (hs : StateRen R s s') {x x' : Input v} (hx 
                   (s' := { s' with pending := s'.pending.filter (·.id != to') }) ⟨hrec, hmach, ?_, hnow, hfr, hn⟩))
               exact forall2_filter (fun _ _ h => by simp only [bne, PBij.rel_beq h.1 hto]) hpend
   | @event i y y' hx =>
-    simp only [begins]
+    simp only [begins, begin, Begun.acc]
     exact toOption_ren (applyEvents_ren ho hmo (evs := [_]) (evs' := [_])
       ⟨((ho.equi.self R.ctr).subscribes _ (List.get_mem _ _)).fn (y, ()) (y', ()) ⟨hx, trivial⟩, trivial⟩
       (AccRen.ofState hs))
   | @clock t t' tm tm' ht htm =>
-    simp only [begins]
+    simp only [begins, begin, Begun.acc]
     rw [clockRefusal_rel ho hs ht]
     cases clockRefusal s' t' with
     | some _ => exact .none

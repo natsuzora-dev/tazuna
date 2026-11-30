@@ -975,7 +975,7 @@ theorem step_events (hi : UserDecl i) (hq : Quiet i v) (hc : ∀ k ∈ v.cascade
   cases x with
   | command k caller input =>
     have hmem : v.commands.get k ∈ v.commands := List.get_mem _ _
-    simp only [step]
+    simp only [step, Step.begin]
     split
     · exact none_ok _ rfl rfl
     · exact none_ok _ rfl rfl
@@ -987,11 +987,11 @@ theorem step_events (hi : UserDecl i) (hq : Quiet i v) (hc : ∀ k ∈ v.cascade
       · exact fin _ _ _ fun a' h => by
           cases h; exact execCommand_ok T hi hq hc _ (accOk_start true s) _ hmem hx _ _ ha _ (.inl rfl)
   | query k caller input =>
-    simp only [step]
+    simp only [step, Step.begin]
     split <;> exact none_ok _ rfl rfl
   | answer to w =>
     obtain ⟨t, value⟩ := w
-    simp only [step]
+    simp only [step, Step.begin]
     split
     · exact none_ok _ rfl rfl
     · rename_i p hp
@@ -1023,7 +1023,7 @@ theorem step_events (hi : UserDecl i) (hq : Quiet i v) (hc : ∀ k ∈ v.cascade
     erw [Fun.fn_app _ hps he, Ty.up_down]
     exact Fun.ok_eval hi _ hx (oks_free _ hΓ _) _ (oks_free _ (by simp only [Ty.mentionsL, hevt]; rfl) _)
   | clock time t =>
-    simp only [step]
+    simp only [step, Step.begin]
     split
     · exact none_ok _ rfl rfl
     · split

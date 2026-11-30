@@ -229,8 +229,8 @@ theorem answer_unmatched (s : State v) {shs : List (PendingShape v.event)} (to :
     (hto : toT.denote M = .int (Int.ofNat to)) (senv : StepEnv L shs) (hu : Holds M (answerUnmatchedT L senv t pending toT)) :
     step T v s (.answer to ⟨t, value⟩) = ⟨s, .refused .unmatched, [], []⟩ := by
   cases hf : s.pending.find? (·.id == to) with
-  | none => simp only [step, hf]
-  | some p => simp only [step, hf, unmatched_types s to t hpend hto senv hu p hf]
+  | none => simp only [step, Step.begin, Step.Begun.finish_done, hf]
+  | some p => simp only [step, Step.begin, Step.Begun.finish_done, hf, unmatched_types s to t hpend hto senv hu p hf]
 
 end
 
@@ -585,9 +585,17 @@ theorem answer_encode {P : List AnySite} {E : List AnyEffectSite} (chk : Checked
       have e : (answerTy sh.output sh.rejection).same
           (answerTy (sh.pending to (f0, f1, f2, f3, ())).request.output (sh.pending to (f0, f1, f2, f3, ())).request.rejection) = some ⟨rfl⟩ :=
         Ty_same_rfl _
-      simp only [step, hfind]
-      rw [e]
-      rfl
+      have hb : Step.begin T s (.answer to ⟨_, value⟩) =
+          match Step.broken ((sh.pending to (f0, f1, f2, f3, ())).request.holds value) with
+          | r :: rs => .done ⟨s, .refused (.answerBreaks (r :: rs)), [], []⟩
+          | [] => .cascade s (Step.applyEvents T { state := { s with pending := s.pending.filter (·.id != to) } }
+              ((sh.pending to (f0, f1, f2, f3, ())).request.onAnswer.fn (value, ()))) := by
+        simp only [Step.begin, hfind]
+        rw [e]
+        rfl
+      show Step.Begun.finish T _ = _
+      rw [hb]
+      split <;> rfl
     have hnil : Step.broken ((sh.pending to (f0, f1, f2, f3, ())).request.holds value) = [] →
         Holds M cf ∧ AccRel M L T (sh0 :: rest) { state := s' } oe S.fresh 0
           (Step.applyEvents T { state := s' } ((sh.pending to (f0, f1, f2, f3, ())).request.onAnswer.fn (value, ()))) := by

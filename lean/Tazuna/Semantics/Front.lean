@@ -78,13 +78,13 @@ theorem step_refused {s : State v} {x : Input v} {w : NotEnabled} (h : (step T v
   cases x with
   | answer to a =>
     obtain ⟨t, value⟩ := a
-    simp only [step]
+    simp only [step, Step.begin]
     repeat' split
     all_goals first
       | (intro h; cases h; rfl)
       | (intro h; cases hfin _ _ _ h)
   | _ =>
-    simp only [step]
+    simp only [step, Step.begin, Step.Begun.finish_cascade]
     repeat' split
     all_goals first
       | (intro h; cases h; rfl)
@@ -108,12 +108,12 @@ theorem step_front (s : State v) (x : Input v) :
       have hs : { s.front (.answer to ⟨t, value⟩) with pending := s.pending.filter (·.id != to) } =
           { s with pending := s.pending.filter (·.id != to) } := by
         cases s; simp only [State.front, hf]
-      simp only [step, hf, hf', hfl, hs]
+      simp only [step, Step.begin, hf, hf', hfl, hs]
       split
       · simp
       · split
         · simp
-        · unfold finish
+        · simp only [Begun.finish_cascade]; unfold finish
           split
           · simp
           · split <;> simp
@@ -128,7 +128,7 @@ theorem step_front_state (s : State v) (x : Input v) :
   · rw [h]; exact ⟨rfl, rfl⟩
   · rw [h1, h2]; exact ⟨hr, hn⟩
 
-theorem begins_front {s : State v} {x : Input v} {a : Acc v} : Begins T (s.front x) x a ↔ Begins T s x a := by
+theorem begins_front {s : State v} {x : Input v} : begins T (s.front x) x = begins T s x := by
   cases x with
   | answer to w =>
     obtain ⟨t, value⟩ := w
@@ -139,19 +139,8 @@ theorem begins_front {s : State v} {x : Input v} {a : Acc v} : Begins T (s.front
       have hs : { s.front (.answer to ⟨t, value⟩) with pending := s.pending.filter (·.id != to) } =
           { s with pending := s.pending.filter (·.id != to) } := by
         cases s; simp only [State.front, hf]
-      constructor
-      · intro hb
-        cases hb with
-        | answer _ _ p' he _ hp hbr ha =>
-          rw [hf'] at hp; cases hp
-          rw [hfl, hs] at ha
-          exact .answer to value p he a hf hbr ha
-      · intro hb
-        cases hb with
-        | answer _ _ p' he _ hp hbr ha =>
-          rw [hf] at hp; cases hp
-          refine .answer to value p he a hf' hbr ?_
-          rw [hfl, hs]; exact ha
+      simp only [begins, begin, hf, hf', hfl, hs]
+      split <;> (try split) <;> rfl
   | _ => simp only [State.front]
 
 theorem front_inv {P : List AnySite} {s : State v} (h : Inv P s) (x : Input v) : Inv P (s.front x) := by

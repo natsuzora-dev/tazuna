@@ -1005,7 +1005,7 @@ theorem noAnswer (s : State v) (x : Input v) (hc : ∀ i c y, x ≠ .command i c
   | query i c y => exact absurd rfl (hq i c y)
   | answer to w =>
     obtain ⟨t, value⟩ := w
-    simp only [step]
+    simp only [step, Step.begin]
     split
     · exact ⟨nofun, nofun⟩
     · split
@@ -1015,7 +1015,7 @@ theorem noAnswer (s : State v) (x : Input v) (hc : ∀ i c y, x ≠ .command i c
         · exact ⟨fun w h => absurd h (finish_answers T).1, fun w h => absurd h (finish_answers T).2⟩
   | event i value => exact ⟨fun w h => absurd h (finish_answers T).1, fun w h => absurd h (finish_answers T).2⟩
   | clock t tm =>
-    simp only [step]
+    simp only [step, Step.begin]
     split
     · exact ⟨nofun, nofun⟩
     · split

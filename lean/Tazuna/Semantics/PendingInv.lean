@@ -516,7 +516,7 @@ theorem step_inv (T : List TypeDecl) {P : List AnySite} {E : List AnyEffectSite}
   have hfresh : ∀ k, Inv P ({ s with fresh := k } : State v) := fun _ => Inv.congr hs rfl rfl
   cases i with
   | command i caller input =>
-    simp only [step]
+    simp only [step, Step.begin]
     split
     · exact hfresh _
     · exact hfresh _
@@ -525,11 +525,11 @@ theorem step_inv (T : List TypeDecl) {P : List AnySite} {E : List AnyEffectSite}
       exact finish_inv T hv _ (hfresh _) _ (fun a' h => by
         cases h; exact execCommand_inv T hv _ hs _ _ _ ha _ (.inl rfl)) _
   | query i caller input =>
-    simp only [step]
+    simp only [step, Step.begin]
     split <;> exact hs
   | answer to w =>
     obtain ⟨t, value⟩ := w
-    simp only [step]
+    simp only [step, Step.begin]
     split
     · exact hs
     · split
@@ -542,7 +542,7 @@ theorem step_inv (T : List TypeDecl) {P : List AnySite} {E : List AnyEffectSite}
           exact (List.filter_sublist.map _).nodup hs.nodup
   | event i value => exact finish_inv T hv _ hs _ (fun a h => applyEvents_inv T hv _ _ hs h) _
   | clock time t =>
-    simp only [step]
+    simp only [step, Step.begin]
     split
     · exact hs
     · split

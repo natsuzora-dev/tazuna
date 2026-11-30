@@ -483,7 +483,7 @@ theorem clockFits_of {s : State v} {x : Input v} (hst : stepFits L.count T (shap
       refine Classical.byContradiction fun hlt => ?_
       have hcr : Step.clockRefusal s time = some .clockBackwards := by
         unfold Step.clockRefusal; simp [show time < s.now by omega]
-      simp only [step, hcr] at hacc
+      simp only [step, Step.begin, Step.Begun.finish_done, hcr] at hacc
       cases hacc
     exact (hst hle).1.1
   | _ => trivial
@@ -859,7 +859,7 @@ theorem state_keeps_fixed (chk : Checked P E T v) (senv : ServiceEnv L v (shapes
         (by rw [hvar]; exact decode_embed _ _ _ htw) hunB
     · have hna : (step T v s x).outcome ≠ .accepted := by
         rcases halt with ⟨i, c, y, rfl⟩ | ⟨w, h⟩
-        · simp only [step]; split <;> simp
+        · simp only [step, Step.begin]; split <;> simp
         · rw [h]; simp
       have hq := (step_quiet s x hna).1
       exact ⟨fun ev hev => (by rw [hq] at hev; cases hev), fun _ dv hdv => ⟨fun _ => ⟨dv, by rw [hst]; exact hdv,
@@ -898,7 +898,7 @@ theorem state_keeps_fixed (chk : Checked P E T v) (senv : ServiceEnv L v (shapes
       exact quiet hacc hrec hnow
   · have hna : (step T v s x).outcome ≠ .accepted := by
       rcases halt with ⟨i, c, y, rfl⟩ | ⟨w, h⟩
-      · simp only [step]; split <;> simp
+      · simp only [step, Step.begin]; split <;> simp
       · rw [h]; simp
     exact quiet hna (by rw [hst]) (by rw [hst])
 

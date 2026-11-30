@@ -160,7 +160,7 @@ theorem step_encode {P : List AnySite} {E : List AnyEffectSite} {v : ServiceV} (
     (Holds M t.codes → Holds M t.sites → Holds M t.out.case →
       (Holds M t.cond ↔ stepFits L.count T (shapes v) s x) ∧
       (Holds M t.cond → t.out.Rel M L T (shapes v) s x (step T v s x)) ∧
-      (Holds M t.cond → ∀ a, Step.Begins T s x a → QueueCoded L a)) := by
+      (Holds M t.cond → ∀ a, Step.begins T s x = some a → QueueCoded L a)) := by
   obtain ⟨fin, hfin, henc⟩ := bind_ok.1 henc
   cases inp with
   | command i sc si =>
@@ -174,8 +174,7 @@ theorem step_encode {P : List AnySite} {E : List AnyEffectSite} {v : ServiceV} (
       hcx hfin hcf senv hR hsc hsi _ (fun _ hb => liveJ_site hb) (fun _ o _ hb ho h => liveJ_run T chk.reach hb o ho h)
       (fun _ _ hdec h => liveJ_command T chk.reach i s _ input hdec h) hcmd hcs
     refine ⟨ex.1, ex.2.1, fun hcond a hb => ?_⟩
-    cases hb with
-    | command _ _ _ _ h => exact ex.2.2 hcond a h
+    exact ex.2.2 hcond a (Step.begins_inv T hb)
   | query i sc si =>
     obtain ⟨caller, input, rfl, hsc, hsi⟩ := decode_query hx
     obtain ⟨⟨qe, cq⟩, hqe, henc⟩ := bind_ok.1 henc
@@ -183,7 +182,7 @@ theorem step_encode {P : List AnySite} {E : List AnyEffectSite} {v : ServiceV} (
     cases pure_ok.1 henc
     exact ⟨queryEnv_exact hqe, fun hcq _ _ =>
       ⟨(query_encode s i caller input hqe hcq hR hsc hsi hq).1,
-        (query_encode s i caller input hqe hcq hR hsc hsi hq).2, fun _ _ hb => nomatch hb⟩⟩
+        (query_encode s i caller input hqe hcq hR hsc hsi hq).2, fun _ _ hb => (Step.begins_inv T hb).elim⟩⟩
   | answer k j toT valT =>
     have hk : (shapes v)[(k : Nat)]? = some (shapes v)[k] := List.getElem?_eq_getElem k.2
     obtain ⟨⟨o, c, cs⟩, hans, henc⟩ := bind_ok.1 henc
@@ -195,20 +194,19 @@ theorem step_encode {P : List AnySite} {E : List AnyEffectSite} {v : ServiceV} (
       _ (fun _ hb => liveJ_site hb) (fun _ o _ hb ho h => liveJ_run T chk.reach hb o ho h)
       (fun env _ h => liveJ_answer T chk.reach (shapes_inSites chk.reach (List.getElem_mem _)).1 _ value env h) hans hcs
     refine ⟨by rw [ex.1]; exact ⟨fun h => h hhit, fun h _ => h⟩, fun hcond => (ex.2 hcond hhit).1, fun hcond a hb => ?_⟩
-    cases hb with
-    | answer _ _ p h _ hp hhold happ => exact (ex.2 hcond hhit).2 p hp h hhold a happ
+    obtain ⟨p, h, hp, hhold, happ⟩ := Step.begins_inv T hb
+    exact (ex.2 hcond hhit).2 p hp h hhold a happ
   | unmatched ty toT valT =>
     cases pure_ok.1 henc
     obtain ⟨-, to, value, rfl, hto, -⟩ := decode_answer hx
     refine ⟨by simp [holds_tt, codesFit], fun _ _ hcase => ⟨?_, fun _ => answer_unmatched s to ty value hR.pending hto senv.toStepEnv hcase,
       fun _ a hb => ?begins⟩⟩
     case begins =>
-      cases hb with
-      | answer _ _ p h _ hp _ _ =>
-        have hn := unmatched_types s to _ hR.pending hto senv.toStepEnv hcase p hp
-        subst h
-        rw [Ty_same_rfl] at hn
-        cases hn
+      obtain ⟨p, h, hp, -, -⟩ := Step.begins_inv T hb
+      have hn := unmatched_types s to _ hR.pending hto senv.toStepEnv hcase p hp
+      subst h
+      rw [Ty_same_rfl] at hn
+      cases hn
     refine ⟨fun _ p hf => ?_, fun _ => holds_tt⟩
     simp [answerFits, unmatched_types s to ty hR.pending hto senv.toStepEnv hcase p hf]
   | event i sv =>
@@ -220,8 +218,7 @@ theorem step_encode {P : List AnySite} {E : List AnyEffectSite} {v : ServiceV} (
       ((holds_andT _ _).1 hce).2 hw ((holds_andT _ _).1 hce).1 hR hsv senv _ (fun _ hb => liveJ_site hb) (fun _ o _ hb ho h => liveJ_run T chk.reach hb o ho h)
       (fun _ h => liveJ_event T chk.reach i s value h) hev
     refine ⟨by rw [holds_andT, ((v.subscribes.get i).wrap.code_exact hw).1, serviceCode_exact hfin]; exact Iff.rfl, fun hce hcs _ => ⟨(ex hce hcs).1, (ex hce hcs).2.1, fun hcond a hb => ?_⟩⟩
-    cases hb with
-    | event _ _ _ h => exact (ex hce hcs).2.2 hcond a h
+    exact (ex hce hcs).2.2 hcond a (Step.begins_inv T hb)
   | clock st tm' =>
     obtain ⟨time, tm, rfl, hst, htm⟩ := decode_clock hx
     obtain ⟨⟨o, c, cs⟩, hcl, henc⟩ := bind_ok.1 henc
@@ -231,53 +228,49 @@ theorem step_encode {P : List AnySite} {E : List AnyEffectSite} {v : ServiceV} (
       hR hst htm senv _ (fun _ hb => liveJ_site hb) (fun _ o _ hb ho h => liveJ_run T chk.reach hb o ho h)
       (fun _ _ _ hf h => liveJ_clock chk.reach _ _ hf h) hcl hcs
     refine ⟨ex.1, ex.2.1, fun hcond a hb => ?_⟩
-    cases hb with
-    | clock _ _ s' effs _ hcr hf h => exact ex.2.2 hcond (Step.clockRefusal_none.1 hcr).1 s' effs hf a h
+    obtain ⟨s', effs, hcr, hf, h⟩ := Step.begins_inv T hb
+    exact ex.2.2 hcond (Step.clockRefusal_none.1 hcr).1 s' effs hf a h
 
 
 /-- The cascade a step of a kind starts keeps what the kind's encoding reads of it (`SymInput.LiveJ`): its own effects
 are among those the kind can queue. -/
 theorem begins_liveJ {P : List AnySite} {E : List AnyEffectSite} {v : ServiceV} (hv : v.Reach P E)
     {shs : List (PendingShape v.event)} {n : Nat} {s : State v} (hinv : Step.Inv P s) {inp : SymInput v shs n} {hc}
-    {x : Input v} (hx : inp.decode M L hc = some x) {a : Step.Acc v} (hb : Step.Begins T s x a) : inp.LiveJ P a := by
+    {x : Input v} (hx : inp.decode M L hc = some x) {a : Step.Acc v} (hb : Step.begins T s x = some a) : inp.LiveJ P a := by
   cases inp with
   | command k sc si =>
     obtain ⟨caller, input, rfl, -, -⟩ := decode_command hx
-    cases hb with
-    | command _ _ _ _ h =>
-      simp only [Step.execCommand] at h
-      split at h
-      · cases h
-      · split at h
-        · rename_i evs hdec
-          obtain ⟨a1, h1, h⟩ := bind_ok.1 h
-          split at h
-          · cases h
-          · cases h
-            exact liveJ_command T hv k s _ input hdec h1
+    have h := Step.begins_inv T hb
+    simp only [Step.execCommand] at h
+    split at h
+    · cases h
+    · split at h
+      · rename_i evs hdec
+        obtain ⟨a1, h1, h⟩ := bind_ok.1 h
+        split at h
         · cases h
-  | query => obtain ⟨_, _, rfl, -, -⟩ := decode_query hx; cases hb
+        · cases h
+          exact liveJ_command T hv k s _ input hdec h1
+      · cases h
+  | query => obtain ⟨_, _, rfl, -, -⟩ := decode_query hx; exact (Step.begins_inv T hb).elim
   | answer k j toT valT =>
     obtain ⟨-, to, value, rfl, -, -⟩ := decode_answer hx
-    cases hb with
-    | answer _ _ p h _ hp _ happ =>
-      exact liveJ_onAnswer T hv (fun _ _ h' => by rw [← h]; simpa [SymInput.evs] using h') _
-        (hinv.reach p (List.mem_of_find?_eq_some hp)).1 _ _ happ
+    obtain ⟨p, h, hp, -, happ⟩ := Step.begins_inv T hb
+    exact liveJ_onAnswer T hv (fun _ _ h' => by rw [← h]; simpa [SymInput.evs] using h') _
+      (hinv.reach p (List.mem_of_find?_eq_some hp)).1 _ _ happ
   | unmatched t toT valT =>
     obtain ⟨-, to, value, rfl, -, -⟩ := decode_answer hx
-    cases hb with
-    | answer _ _ p h _ hp _ happ =>
-      subst h
-      exact liveJ_onAnswer T hv (fun _ _ h => by simpa [SymInput.evs] using h) _
-        (hinv.reach p (List.mem_of_find?_eq_some hp)).1 _ _ happ
+    obtain ⟨p, h, hp, -, happ⟩ := Step.begins_inv T hb
+    subst h
+    exact liveJ_onAnswer T hv (fun _ _ h => by simpa [SymInput.evs] using h) _
+      (hinv.reach p (List.mem_of_find?_eq_some hp)).1 _ _ happ
   | event k sv =>
     obtain ⟨value, rfl, -⟩ := decode_event hx
-    cases hb with
-    | event _ _ _ h => exact liveJ_event T hv k _ value h
+    exact liveJ_event T hv k _ value (Step.begins_inv T hb)
   | clock st tm' =>
     obtain ⟨time, tm, rfl, -, -⟩ := decode_clock hx
-    cases hb with
-    | clock _ _ s' effs _ _ hf h => exact liveJ_clock hv _ _ hf h
+    obtain ⟨s', effs, -, hf, h⟩ := Step.begins_inv T hb
+    exact liveJ_clock hv _ _ hf h
 
 end
 

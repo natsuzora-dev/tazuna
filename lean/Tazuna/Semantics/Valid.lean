@@ -275,7 +275,7 @@ theorem step_supp (hv : v.Equivariant) {s : State v}
     hs.sub rfl rfl (fun _ h => h) (Nat.le_succ _)
   cases x with
   | command i caller input =>
-    simp only [step]
+    simp only [step, Step.begin]
     split
     · exact hfresh
     · exact hfresh
@@ -285,11 +285,11 @@ theorem step_supp (hv : v.Equivariant) {s : State v}
         cases h
         exact command_begin T hv hs hb (List.get_mem _ _) (fun P hP => rel0_outside (hx P hP).1) (fun P hP => (hx P hP).2) ha) _
   | query i caller input =>
-    simp only [step]
+    simp only [step, Step.begin]
     split <;> exact hs
   | answer to w =>
     obtain ⟨t, value⟩ := w
-    simp only [step]
+    simp only [step, Step.begin]
     split
     · exact hs
     · rename_i p hp
@@ -303,7 +303,7 @@ theorem step_supp (hv : v.Equivariant) {s : State v}
   | event i value =>
     exact finish_supp T hv hs _ (fun a ha => event_begin T hv hs hb i hx ha) _
   | clock time t =>
-    simp only [step]
+    simp only [step, Step.begin]
     split
     · exact hs
     · split
@@ -323,7 +323,7 @@ theorem step_untimely {s : State v} {x : Input v} (h : timelyAt s x = false) :
       · exact ⟨_, rfl⟩
       · simp [h]
     obtain ⟨why, hw⟩ := this
-    exact ⟨why, by simp only [step, hw]⟩
+    exact ⟨why, by simp only [step, Step.begin, Step.Begun.finish_done, hw]⟩
   | _ => simp [timelyAt] at h
 
 theorem machines_empty (P : PBij) : (ms : List (MachineV v.records v.event)) →
@@ -339,13 +339,20 @@ theorem init_supp (hv : v.Equivariant) : StateSupp (State.init v) :=
 about. -/
 theorem begins_supp (hv : v.Equivariant) {s : State v}
     (hs : StateSupp s) (hb : ∀ p ∈ s.pending, p.id < s.nextId) {x : Input v} (hx : x.Valid s) {a : Acc v}
-    (h : Begins T s x a) : Supp a := by
-  cases h with
-  | command i caller input a h =>
-    exact command_begin T hv hs hb (List.get_mem _ _) (fun P hP => rel0_outside (hx P hP).1) (fun P hP => (hx P hP).2) h
-  | answer to value p h a hp _ happ => exact answer_begin T hv hs hb (List.mem_of_find?_eq_some hp) to hx h happ
-  | event i value a h => exact event_begin T hv hs hb i hx h
-  | clock time t s' effs a _ hf h => exact clock_begin hv hs hb time hf h
+    (h : begins T s x = some a) : Supp a := by
+  have hi := begins_inv T h
+  cases x with
+  | command i caller input =>
+    exact command_begin T hv hs hb (List.get_mem _ _) (fun P hP => rel0_outside (hx P hP).1) (fun P hP => (hx P hP).2) hi
+  | query => exact hi.elim
+  | answer to w =>
+    obtain ⟨t, value⟩ := w
+    obtain ⟨p, e, hp, -, happ⟩ := hi
+    exact answer_begin T hv hs hb (List.mem_of_find?_eq_some hp) to hx e happ
+  | event i value => exact event_begin T hv hs hb i hx hi
+  | clock time t =>
+    obtain ⟨s', effs, -, hf, h⟩ := hi
+    exact clock_begin hv hs hb time hf h
 
 end Step
 

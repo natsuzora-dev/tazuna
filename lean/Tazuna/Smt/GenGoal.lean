@@ -384,16 +384,16 @@ theorem step_quiet (s : State v) (x : Input v) (h : (step T v s x).outcome ≠ .
     (step T v s x).events = [] ∧ (step T v s x).out = [] := by
   cases x with
   | command i c y =>
-    simp only [step] at h ⊢
+    simp only [step, Step.begin] at h ⊢
     split
     · exact ⟨rfl, rfl⟩
     · exact ⟨rfl, rfl⟩
     · exact ⟨rfl, rfl⟩
     · rename_i hx; rw [hx] at h; exact finish_quiet _ _ h
-  | query i c y => simp only [step]; split <;> exact ⟨rfl, rfl⟩
+  | query i c y => simp only [step, Step.begin]; split <;> exact ⟨rfl, rfl⟩
   | answer to w =>
     obtain ⟨t, value⟩ := w
-    simp only [step] at h ⊢
+    simp only [step, Step.begin] at h ⊢
     split
     · exact ⟨rfl, rfl⟩
     · rename_i p hp
@@ -408,7 +408,7 @@ theorem step_quiet (s : State v) (x : Input v) (h : (step T v s x).outcome ≠ .
         · rename_i hb; simp only [hb] at h; exact finish_quiet _ _ h
   | event i value => exact finish_quiet _ _ h
   | clock time =>
-    simp only [step] at h ⊢
+    simp only [step, Step.begin] at h ⊢
     split
     · exact ⟨rfl, rfl⟩
     · rename_i hcr

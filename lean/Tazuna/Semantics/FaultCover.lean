@@ -210,7 +210,7 @@ theorem step_from (s : State v) (x : Input v) :
   intro f hf
   cases x with
   | command i caller input =>
-    simp only [step] at hf
+    simp only [step, Step.begin] at hf
     cases he : Step.execCommand T { state := s } (v.commands.get i) (Step.outside caller) input with
     | error e =>
       rw [he] at hf
@@ -223,11 +223,11 @@ theorem step_from (s : State v) (x : Input v) :
       | rejected a j => cases hf
       | accepted a => exact finish_from T _ _ (errFrom_ok _) f hf
   | query i caller input =>
-    simp only [step] at hf
+    simp only [step, Step.begin] at hf
     split at hf <;> cases hf
   | answer to w =>
     obtain ⟨t, value⟩ := w
-    simp only [step] at hf
+    simp only [step, Step.begin] at hf
     split at hf
     · cases hf
     · split at hf
@@ -238,7 +238,7 @@ theorem step_from (s : State v) (x : Input v) :
   | event i value =>
     exact finish_from T _ _ (applyEvents_from T _ _) f hf
   | clock time t =>
-    simp only [step] at hf
+    simp only [step, Step.begin] at hf
     split at hf
     · cases hf
     · split at hf

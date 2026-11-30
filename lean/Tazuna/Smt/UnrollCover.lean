@@ -159,10 +159,10 @@ theorem answer_found {s : State v} {to : Nat} {t : Ty} {value : t.den0}
     (hno : (step T v s (.answer to ⟨t, value⟩)).outcome ≠ .refused .unmatched) :
     ∃ p, s.pending.find? (·.id == to) = some p ∧ t = answerTy p.request.output p.request.rejection := by
   cases hf : s.pending.find? (·.id == to) with
-  | none => exact absurd (by simp only [step, hf]) hno
+  | none => exact absurd (by simp only [step, Step.begin, Step.Begun.finish_done, hf]) hno
   | some p =>
     cases hsame : Ty.same t (answerTy p.request.output p.request.rejection) with
-    | none => exact absurd (by simp only [step, hf, hsame]) hno
+    | none => exact absurd (by simp only [step, Step.begin, Step.Begun.finish_done, hf, hsame]) hno
     | some e => exact ⟨p, rfl, e.down⟩
 
 theorem pick_of_eq {b : Nat} {m n : Nat} (h : Holds M (.eq (.var b) (.int (n : Int)))) (hb : M.vars b = .int (m : Int)) :

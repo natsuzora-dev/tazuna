@@ -516,138 +516,134 @@ line names has no timer due at the state's time. -/
 def fire (s : State v) (t : Option (TimerRef v)) : Option (State v × List (Sender × EffectV v.event)) :=
   (fireSel s.records s.now (TimerRef.sel t) s.machines).map fun x => ({ s with machines := x.1 }, x.2)
 
-end Step
+/-- Where a step stands once it has begun: it ended before any cascade with its result (`done`: Invalid, rejected,
+a fault of the command itself, a query's answer, a refused input), or its events ran from the state a fault leaves
+(`s0`) to the step in progress or the fault they met (`cascade`), which `finish` ends. -/
+inductive Begun (v : ServiceV) where
+  | done (r : Result v)
+  | cascade (s0 : State v) (a : Except Fault (Acc v))
 
-open Step in
-/-- The step: one input, exactly one outcome. A command's `ensures` is checked once its own events are applied,
-before the own commands and queries they start run. -/
-def step (T : List TypeDecl) (v : ServiceV) (s : State v) : Input v → Result v
+/-- How a step on the input begins. A command's `ensures` is checked once its own events are applied, before the own
+commands and queries they start run. -/
+def begin (s : State v) : Input v → Begun v
   | .command i caller input =>
     let c := v.commands.get i
     let s' := { s with fresh := s.fresh + 1 }
     match execCommand T { state := s } c (outside caller) input with
-    | .ok (.invalid w) => ⟨s', .invalid w, [], []⟩
-    | .ok (.rejected _ j) => ⟨s', .rejected ⟨c.rejection, j⟩, [], []⟩
-    | .error f => ⟨s', .fault f, [], []⟩
-    | .ok (.accepted a) => finish T s' (.ok a) .accepted
+    | .ok (.invalid w) => .done ⟨s', .invalid w, [], []⟩
+    | .ok (.rejected _ j) => .done ⟨s', .rejected ⟨c.rejection, j⟩, [], []⟩
+    | .error f => .done ⟨s', .fault f, [], []⟩
+    | .ok (.accepted a) => .cascade s' (.ok a)
   | .query i caller input =>
     let q := v.queries.get i
     match execQuery s q (outside caller) input with
-    | .error w => ⟨s, .invalid w, [], []⟩
-    | .ok o => ⟨s, .answered ⟨q.output, o⟩, [], []⟩
+    | .error w => .done ⟨s, .invalid w, [], []⟩
+    | .ok o => .done ⟨s, .answered ⟨q.output, o⟩, [], []⟩
   | .answer to ⟨t, value⟩ =>
     match s.pending.find? (·.id == to) with
-    | none => ⟨s, .refused .unmatched, [], []⟩
+    | none => .done ⟨s, .refused .unmatched, [], []⟩
     | some p => match Ty.same t (answerTy p.request.output p.request.rejection) with
-      | none => ⟨s, .refused .unmatched, [], []⟩
+      | none => .done ⟨s, .refused .unmatched, [], []⟩
       | some ⟨h⟩ => match broken (p.request.holds (h ▸ value)) with
-        | r :: rs => ⟨s, .refused (.answerBreaks (r :: rs)), [], []⟩
+        | r :: rs => .done ⟨s, .refused (.answerBreaks (r :: rs)), [], []⟩
         | [] =>
           let s' := { s with pending := s.pending.filter (·.id != to) }
-          finish T s (applyEvents T { state := s' } (p.request.onAnswer.fn (h ▸ value, ()))) .accepted
-  | .event i value => finish T s (applyEvents T { state := s } [(v.subscribes.get i).wrap.fn (value, ())]) .accepted
+          .cascade s (applyEvents T { state := s' } (p.request.onAnswer.fn (h ▸ value, ())))
+  | .event i value => .cascade s (applyEvents T { state := s } [(v.subscribes.get i).wrap.fn (value, ())])
   | .clock time t =>
     match clockRefusal s time with
-    | some why => ⟨s, .refused why, [], []⟩
+    | some why => .done ⟨s, .refused why, [], []⟩
     | none =>
     match fire { s with now := time } t with
-    | none => ⟨s, .refused .timerNotDue, [], []⟩
-    | some (s', effs) => finish T s (start { state := s' } effs) .accepted
+    | none => .done ⟨s, .refused .timerNotDue, [], []⟩
+    | some (s', effs) => .cascade s (start { state := s' } effs)
+
+/-- The step's result from where it began: a cascade ends accepted through `finish`. -/
+def Begun.finish : Begun v → Result v
+  | .done r => r
+  | .cascade s0 a => Step.finish T s0 a .accepted
+
+@[simp] theorem Begun.finish_done (r : Result v) : (Begun.done r).finish T = r := rfl
+
+@[simp] theorem Begun.finish_cascade (s0 : State v) (a : Except Fault (Acc v)) :
+    (Begun.cascade s0 a).finish T = Step.finish T s0 a .accepted := rfl
+
+/-- The step in progress a cascade starts from, where the step begins one and its events met no fault. -/
+def Begun.acc : Begun v → Option (Acc v)
+  | .done _ => none
+  | .cascade _ a => a.toOption
+
+end Step
+
+/-- The step: one input, exactly one outcome. -/
+def step (T : List TypeDecl) (v : ServiceV) (s : State v) (x : Input v) : Result v :=
+  (Step.begin T s x).finish T
 
 namespace Step
 
 variable (T : List TypeDecl) {v : ServiceV}
 
-/-- Where a step from `s` on `x` starts its cascade, read off `step`'s branches: the step in progress an accepted
-command, a matched answer whose `ensures` holds, an event or a clock line not before the state's time hands to
-`finish`. -/
-inductive Begins (s : State v) : Input v → Acc v → Prop
-  | command (i : Fin v.commands.length) (caller : v.caller.den0) (input : (v.commands.get i).input.den0) (a : Acc v) :
-      execCommand T { state := s } (v.commands.get i) (outside caller) input = .ok (.accepted a) →
-      Begins s (.command i caller input) a
-  | answer (to : Nat) {t : Ty} (value : t.den0) (p : Pending v.event)
-      (h : t = answerTy p.request.output p.request.rejection) (a : Acc v) :
-      s.pending.find? (·.id == to) = some p → broken (p.request.holds (h ▸ value)) = [] →
-      applyEvents T { state := { s with pending := s.pending.filter (·.id != to) } }
-        (p.request.onAnswer.fn (h ▸ value, ())) = .ok a →
-      Begins s (.answer to ⟨t, value⟩) a
-  | event (i : Fin v.subscribes.length) (value : (v.subscribes.get i).event.den0) (a : Acc v) :
-      applyEvents T { state := s } [(v.subscribes.get i).wrap.fn (value, ())] = .ok a → Begins s (.event i value) a
-  | clock (time : Int) (t : Option (TimerRef v)) (s' : State v) (effs : List (Sender × EffectV v.event)) (a : Acc v) :
-      clockRefusal s time = none → fire { s with now := time } t = some (s', effs) → start { state := s' } effs = .ok a →
-      Begins s (.clock time t) a
+/-- Where a step from `s` on `x` starts its cascade, or none where it starts none: an accepted command, a matched
+answer whose `ensures` holds, an event, or a clock line the state does not refuse (`clockRefusal`) whose timer is due,
+each where its events apply without a fault. -/
+abbrev begins (s : State v) (x : Input v) : Option (Acc v) := (begin T s x).acc
 
-/-- Where a step from `s` on `x` starts its cascade (`Begins`), or none where it starts none: an accepted command, a
-matched answer whose `ensures` holds, an event, or a clock line the state does not refuse (`clockRefusal`) whose timer
-is due, each
-where its events apply without a fault. -/
-def begins (s : State v) : Input v → Option (Acc v)
-  | .command i caller input =>
-    match execCommand T { state := s } (v.commands.get i) (outside caller) input with
-    | .ok (.accepted a) => some a
-    | _ => none
-  | .query .. => none
-  | .answer to ⟨t, value⟩ =>
-    match s.pending.find? (·.id == to) with
-    | none => none
-    | some p => match Ty.same t (answerTy p.request.output p.request.rejection) with
-      | none => none
-      | some ⟨h⟩ => match broken (p.request.holds (h ▸ value)) with
-        | _ :: _ => none
-        | [] => (applyEvents T { state := { s with pending := s.pending.filter (·.id != to) } }
-            (p.request.onAnswer.fn (h ▸ value, ()))).toOption
-  | .event i value => (applyEvents T { state := s } [(v.subscribes.get i).wrap.fn (value, ())]).toOption
-  | .clock time t =>
-    match clockRefusal s time with
-    | some _ => none
-    | none =>
-    match fire { s with now := time } t with
-    | none => none
-    | some (s', effs) => (start { state := s' } effs).toOption
-
-theorem begins_spec {s : State v} {x : Input v} {a : Acc v} (h : begins T s x = some a) : Begins T s x a := by
+/-- What a cascade's start says of the input's kind: the command accepted, the answer matched a pending request of its
+type whose `ensures` holds and its events applied, the event applied, or the clock line was not refused, its timer was
+due and the effects started. -/
+theorem begins_inv {s : State v} {x : Input v} {a : Acc v} : begins T s x = some a →
+    match x with
+    | .command i caller input => execCommand T { state := s } (v.commands.get i) (outside caller) input = .ok (.accepted a)
+    | .query .. => False
+    | .answer to ⟨t, value⟩ => ∃ p : Pending v.event, ∃ e : t = answerTy p.request.output p.request.rejection,
+        s.pending.find? (·.id == to) = some p ∧ broken (p.request.holds (e ▸ value)) = [] ∧
+        applyEvents T { state := { s with pending := s.pending.filter (·.id != to) } }
+          (p.request.onAnswer.fn (e ▸ value, ())) = .ok a
+    | .event i value => applyEvents T { state := s } [(v.subscribes.get i).wrap.fn (value, ())] = .ok a
+    | .clock time t => ∃ s' effs, clockRefusal s time = none ∧ fire { s with now := time } t = some (s', effs) ∧
+        start { state := s' } effs = .ok a := by
+  intro h
+  simp only [begins] at h
   cases x with
   | command i caller input =>
-    simp only [begins] at h
-    split at h
-    · cases h; exact .command i caller input a (by assumption)
-    · cases h
-  | query => simp [begins] at h
+    simp only [begin] at h
+    split at h <;> simp only [Begun.acc, Except.toOption, Option.some.injEq, reduceCtorEq] at h
+    subst h; assumption
+  | query i caller input => simp only [begin] at h; split at h <;> simp [Begun.acc] at h
   | answer to w =>
     obtain ⟨t, value⟩ := w
-    simp only [begins] at h
+    simp only [begin] at h
     split at h
-    · cases h
+    · simp [Begun.acc] at h
     · rename_i p hp
       split at h
-      · cases h
-      · rename_i he _
+      · simp [Begun.acc] at h
+      · rename_i e he
         split at h
-        · cases h
+        · simp [Begun.acc] at h
         · rename_i hb
-          cases ha : applyEvents T { state := { s with pending := s.pending.filter (·.id != to) } }
-            (p.request.onAnswer.fn (he ▸ value, ())) with
-          | error => rw [ha] at h; cases h
-          | ok a' =>
-            rw [ha] at h
-            cases h
-            exact .answer to value p he _ hp hb ha
+          refine ⟨p, e, hp, hb, ?_⟩
+          cases he : applyEvents T { state := { s with pending := s.pending.filter (·.id != to) } }
+            (p.request.onAnswer.fn (e ▸ value, ())) with
+          | error => rw [he] at h; simp [Begun.acc, Except.toOption] at h
+          | ok b => rw [he] at h; simp only [Begun.acc, Except.toOption, Option.some.injEq] at h; subst h; rfl
   | event i value =>
-    simp only [begins] at h
-    cases ha : applyEvents T { state := s } [(v.subscribes.get i).wrap.fn (value, ())] with
-    | error => rw [ha] at h; cases h
-    | ok a' => rw [ha] at h; cases h; exact .event i value _ ha
+    simp only [begin] at h
+    cases he : applyEvents T { state := s } [(v.subscribes.get i).wrap.fn (value, ())] with
+    | error => rw [he] at h; simp [Begun.acc, Except.toOption] at h
+    | ok b => rw [he] at h; simp only [Begun.acc, Except.toOption, Option.some.injEq] at h; subst h; exact he
   | clock time t =>
-    simp only [begins] at h
+    simp only [begin] at h
     split at h
-    · cases h
-    · rename_i hnow
+    · simp [Begun.acc] at h
+    · rename_i hcr
       split at h
-      · cases h
+      · simp [Begun.acc] at h
       · rename_i s' effs hf
-        cases ha : start { state := s' } effs with
-        | error => rw [ha] at h; cases h
-        | ok a' => rw [ha] at h; cases h; exact .clock time t s' effs _ hnow hf ha
+        refine ⟨s', effs, hcr, hf, ?_⟩
+        cases he : start { state := s' } effs with
+        | error => rw [he] at h; simp [Begun.acc, Except.toOption] at h
+        | ok b => rw [he] at h; simp only [Begun.acc, Except.toOption, Option.some.injEq] at h; subst h; rfl
 
 end Step
 

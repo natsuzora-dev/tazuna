@@ -193,13 +193,13 @@ theorem query_encode {v : ServiceV} (s : State v) (i : Fin v.queries.length) (ca
       by_cases hb : Step.broken ((v.queries.get i).accepts.fn (input, ())) = []
       · rw [decide_eq_true hb]; simpa using e2.2 (p2 hb)
       · rw [decide_eq_false hb]; simpa using holds_tt (M := M)
-    · simp only [step]
+    · simp only [step, Step.begin]
       refine ⟨by split <;> rfl, ?_⟩
       simp only [Step.execQuery, Step.admit, hin, ite_true]
       have hbroken := hbr hc1
       cases hb : Step.broken ((v.queries.get i).accepts.fn (input, ())) with
       | cons n ns =>
-        simp only [QueryOut.Rel, AdmitOut.invalid, hok, hin, Val.toBool, ite_true, hbroken, hb]
+        simp only [QueryOut.Rel, AdmitOut.invalid, hok, hin, Val.toBool, ite_true, hbroken, hb, Step.Begun.finish_done]
       | nil =>
         rw [hb] at hbroken
         have hc2' : Holds M c2 := by
@@ -208,13 +208,13 @@ theorem query_encode {v : ServiceV} (s : State v) (i : Fin v.queries.length) (ca
           simpa using this
         have hres := hq.resolve _ (cx, ()) (rels1 ((v.queries.get i).data).ctx ((v.queries.get i).data).ctxArgs hcx) out c2 h8 hc2'
         erw [Ty.up_fn _ _ _ ((v.queries.get i).data).ctxArgs ((v.queries.get i).data).output] at hres
-        simp only [QueryOut.Rel, AdmitOut.invalid, hok, hin, Val.toBool, ite_true, hbroken]
+        simp only [QueryOut.Rel, AdmitOut.invalid, hok, hin, Val.toBool, ite_true, hbroken, Step.Begun.finish_done]
         exact ⟨trivial, trivial, (rel_term (need_ok.1 h9) _).1 hres⟩
   · have hin' : (v.queries.get i).callers.any ((Ty.semWith Dsl.base (Ty.origin v.caller)).2 (Step.outside caller)) = false := by simpa using hin
     have hite : Holds M (.ite adm.callerOk (andT c1 (.ite (allT (adm.rules.map (·.2))) c2 tt)) tt) := by
       rw [holds_ite, hok]; simp only [Val.toBool, hin', Bool.false_eq_true, ite_false]; exact holds_tt
     refine ⟨⟨fun _ h => absurd h hin, fun _ => hite⟩, fun _ => ?_⟩
-    simp only [step]
+    simp only [step, Step.begin]
     refine ⟨by split <;> rfl, ?_⟩
     simp only [Step.execQuery, Step.admit, hin', Bool.false_eq_true, ite_false]
     simp only [QueryOut.Rel, AdmitOut.invalid, hok, hin', Val.toBool]

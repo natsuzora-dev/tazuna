@@ -86,7 +86,7 @@ the spec. -/
 theorem commute_trace {chk : Ir.Checked P E T v} (hv : v.Equivariant) {k1 k2 : Ir.OwnKey} {ys : List (Input v)}
     {x : Input v} {tr : TraceFile} (h : commuteTrace chk k1 k2 ys x = .ok tr) :
     Reads T v (State.init v) {} tr.numbered ∧ TakenRun T (State.init v) (ys ++ [x]) ∧
-      ∃ a, Begins T (run T v (State.init v) ys).1 x a ∧ ∃ b ∈ cascadeStates T v.cascadeNat a, ∃ i j,
+      ∃ a, begins T (run T v (State.init v) ys).1 x = some a ∧ ∃ b ∈ cascadeStates T v.cascadeNat a, ∃ i j,
         ∃ (hi : i < b.own.length) (hj : j < b.own.length), i ≠ j ∧ ownKindOf k1 b.own[i] = true ∧
           ownKindOf k2 b.own[j] = true ∧
           (Ir.commuteOrders T { b with own := dropTwo b.own i j } b.own[i] b.own[j]).violated = true := by

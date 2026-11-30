@@ -237,7 +237,7 @@ theorem step_keys (T : List TypeDecl) {v : ServiceV} (s : State v) (hs : KeysOk 
     KeysOk T (step T v s i).state := by
   cases i with
   | command i caller input =>
-    simp only [step]
+    simp only [step, Step.begin]
     split
     · exact hs
     · exact hs
@@ -246,11 +246,11 @@ theorem step_keys (T : List TypeDecl) {v : ServiceV} (s : State v) (hs : KeysOk 
       exact finish_keys T { s with fresh := s.fresh + 1 } hs (.ok a) (fun a' h => by
         cases h; exact execCommand_keys T _ hs _ _ _ ha _ (.inl rfl)) _
   | query i caller input =>
-    simp only [step]
+    simp only [step, Step.begin]
     split <;> exact hs
   | answer to w =>
     obtain ⟨t, value⟩ := w
-    simp only [step]
+    simp only [step, Step.begin]
     split
     · exact hs
     · split
@@ -260,7 +260,7 @@ theorem step_keys (T : List TypeDecl) {v : ServiceV} (s : State v) (hs : KeysOk 
         · exact finish_keys T _ hs _ (fun a h => applyEvents_keys T _ _ hs h) _
   | event i value => exact finish_keys T _ hs _ (fun a h => applyEvents_keys T _ _ hs h) _
   | clock time t =>
-    simp only [step]
+    simp only [step, Step.begin]
     split
     · exact hs
     · split

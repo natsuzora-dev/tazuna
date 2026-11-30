@@ -295,7 +295,7 @@ theorem fire_untimed {v : ServiceV} (s : State v) (t : TimerRef v) (hm : (v.mach
 theorem step_untimed (T : List TypeDecl) {v : ServiceV} (s : State v) (time : Int) (t : TimerRef v)
     (hm : (v.machines.get t.machine).timer = Option.none) :
     ∃ w, step T v s (.clock time (some t)) = ⟨s, .refused w, [], []⟩ := by
-  simp only [step]
+  simp only [step, Step.begin]
   split
   · exact ⟨_, rfl⟩
   · simp only [fire_untimed _ t hm]

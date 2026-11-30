@@ -218,9 +218,9 @@ theorem command_encode {P : List AnySite} {E : List AnyEffectSite} {v : ServiceV
     · rintro ⟨p1, px⟩
       have hc1 := e1.2 p1
       exact ⟨hc1, (hrest hc1).2 px⟩
-  · simp only [CommandOut.Rel, r, step, Step.execCommand, Step.admit, bind, Except.bind]
+  · simp only [CommandOut.Rel, r, step, Step.begin, Step.execCommand, Step.admit, bind, Except.bind]
     cases hin : (v.commands.get i).callers.any ((Ty.semWith Dsl.base (Ty.origin v.caller)).2 (Step.outside caller))
-    case false => simp only [hok, hin, Val.toBool, Bool.false_eq_true, ite_false]
+    case false => simp only [hok, hin, Val.toBool, Bool.false_eq_true, ite_false, Step.Begun.finish_done]
     simp only [hok, hin, Val.toBool, ite_true]
     have hc' : Holds M (andT c1 (.ite (allT (adm.rules.map (·.2)))
         (andT cd (.ite (.and dc.ok (allT (dc.ensures.map (·.2)))) cf tt)) tt)) := by

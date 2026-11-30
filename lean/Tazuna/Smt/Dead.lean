@@ -73,12 +73,12 @@ theorem query_unshown {g : GenTarget} (hg : g.byQuery v = false) (s : State v)
     ¬ Hits T v g (.query i c y) (step T v s (.query i c y)) := by
   rintro ⟨cl, hcl, hcov⟩
   have hq : (v.queries.get i).name ∈ v.queries.map (·.name) := List.mem_map_of_mem (List.get_mem _ _)
-  simp only [step] at hcl
+  simp only [step, Step.begin] at hcl
   split at hcl
   · rename_i w _
     cases w <;>
     · simp only [classes, answerClasses, List.map_nil, List.append_nil, List.mem_cons, List.not_mem_nil, or_false,
-        List.mem_map] at hcl
+        List.mem_map, Step.Begun.finish_done] at hcl
       first
       | (subst hcl
          cases g <;> simp_all [GenTarget.covers, GenTarget.byQuery]
@@ -87,7 +87,8 @@ theorem query_unshown {g : GenTarget} (hg : g.byQuery v = false) (s : State v)
          cases GenTarget.covers_iff.1 hcov
          simp [GenTarget.byQuery] at hg
          exact hg _ (List.get_mem _ _) rfl)
-  · simp only [classes, answerClasses, List.map_nil, List.append_nil, List.mem_cons, List.not_mem_nil, or_false] at hcl
+  · simp only [classes, answerClasses, List.map_nil, List.append_nil, List.mem_cons, List.not_mem_nil, or_false,
+      Step.Begun.finish_done] at hcl
     subst hcl
     cases g <;> simp_all [GenTarget.covers, GenTarget.byQuery]
 
@@ -100,13 +101,13 @@ theorem silent_step {inp : SymInput v shs n} (h : inp.silent = true) {hc : v.cal
   | query k caller input =>
     simp only [SymInput.decode, Option.bind_eq_some_iff, Option.map_eq_some_iff] at hx
     obtain ⟨c, -, y, -, rfl⟩ := hx
-    simp only [step]
+    simp only [step, Step.begin]
     split <;> exact ⟨rfl, rfl⟩
   | command k caller input =>
     simp only [SymInput.silent, Bool.not_eq_true'] at h
     simp only [SymInput.decode, Option.bind_eq_some_iff, Option.map_eq_some_iff] at hx
     obtain ⟨c, -, y, -, rfl⟩ := hx
-    simp only [step, Step.execCommand, Step.admit, Step.any_outside _ h]
+    simp only [step, Step.begin, Step.execCommand, Step.admit, Step.any_outside _ h]
     exact ⟨rfl, rfl⟩
   | _ => simp [SymInput.silent] at h
 

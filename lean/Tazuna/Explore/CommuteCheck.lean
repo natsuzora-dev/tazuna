@@ -74,7 +74,7 @@ order, a step in progress with two waiting own effects of the kinds `k1` and `k2
 queue left waiting, show that they do not commute (`commute_violates` turns that into `¬ Step.Commutes`). -/
 theorem commuteBreak_sound {s : State v} {x : Input v} {k1 k2 : OwnKey} {b : Acc v} {i j : Nat}
     (h : commuteBreak T s x k1 k2 = some (b, i, j)) :
-    ∃ a, Begins T s x a ∧ b ∈ cascadeStates T v.cascadeNat a ∧
+    ∃ a, begins T s x = some a ∧ b ∈ cascadeStates T v.cascadeNat a ∧
       ∃ (hi : i < b.own.length) (hj : j < b.own.length), i ≠ j ∧ ownKindOf k1 b.own[i] = true ∧
         ownKindOf k2 b.own[j] = true ∧
         (commuteOrders T { b with own := dropTwo b.own i j } b.own[i] b.own[j]).violated = true := by
@@ -91,7 +91,7 @@ theorem commuteBreak_sound {s : State v} {x : Input v} {k1 k2 : OwnKey} {b : Acc
       obtain ⟨hi, he1⟩ := List.getElem?_eq_some_iff.1 h1
       obtain ⟨hj, he2⟩ := List.getElem?_eq_some_iff.1 h2
       subst he1 he2
-      exact ⟨a, begins_spec T ha, hb', hi, hj, hc.1, hc.2.1, hc.2.2.1, hc.2.2.2⟩
+      exact ⟨a, ha, hb', hi, hj, hc.1, hc.2.1, hc.2.2.1, hc.2.2.2⟩
     · cases h
   · cases h
 

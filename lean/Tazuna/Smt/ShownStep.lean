@@ -176,19 +176,20 @@ theorem news_exact {shs : List (PendingShape e)} {ds : List (String × ExternalD
 theorem step_query_quiet (T : List TypeDecl) {v : ServiceV} (s : State v) (i : Fin v.queries.length)
     (caller : v.caller.den0) (input : (v.queries.get i).input.den0) :
     (step T v s (.query i caller input)).events = [] ∧ (step T v s (.query i caller input)).out = [] := by
-  simp only [step]
+  simp only [step, Step.begin]
   split <;> exact ⟨rfl, rfl⟩
 
 theorem step_rejected_quiet (T : List TypeDecl) {v : ServiceV} {s : State v} {i : Fin v.commands.length}
     {caller : v.caller.den0} {input : (v.commands.get i).input.den0} {y : WireVal}
     (h : (step T v s (.command i caller input)).outcome = .rejected y) :
     (step T v s (.command i caller input)).events = [] ∧ (step T v s (.command i caller input)).out = [] := by
-  simp only [step] at h ⊢
+  simp only [step, Step.begin] at h ⊢
   split at h
   · cases h
   · exact ⟨rfl, rfl⟩
   · cases h
   · rename_i a _
+    simp only [Step.Begun.finish_cascade] at h
     unfold Step.finish at h
     split at h
     · cases h

@@ -13,13 +13,18 @@ def settled (s : State v) (x : Input v) : Option (Acc v) :=
   (begins T s x).bind fun a => (settle T v.cascadeNat a).toOption
 
 /-- A step that starts a cascade hands it to `finish`. -/
-theorem step_of_begins {s : State v} {x : Input v} {a : Acc v} (h : Begins T s x a) :
+theorem step_of_begins {s : State v} {x : Input v} {a : Acc v} (h : begins T s x = some a) :
     ∃ s0, step T v s x = finish T s0 (.ok a) .accepted := by
-  cases h with
-  | command i caller input a h => exact ⟨{ s with fresh := s.fresh + 1 }, by simp only [step, h]⟩
-  | answer to value p he a hp hb ha => subst he; exact ⟨s, by simp only [step, hp, Ty_same_rfl, hb, ha]⟩
-  | event i value a h => exact ⟨s, by simp only [step, h]⟩
-  | clock time t s' effs a hr hf h => exact ⟨s, by simp only [step, hr, hf, h]⟩
+  simp only [begins] at h
+  cases hb : begin T s x with
+  | done r => simp [hb, Begun.acc] at h
+  | cascade s0 e =>
+    cases e with
+    | error f => simp [hb, Begun.acc, Except.toOption] at h
+    | ok a' =>
+      simp only [hb, Begun.acc, Except.toOption, Option.some.injEq] at h
+      subst h
+      exact ⟨s0, by simp only [step, hb, Begun.finish_cascade]⟩
 
 end Step
 
@@ -31,7 +36,7 @@ theorem step_settled (T : List TypeDecl) {v : ServiceV} (s : State v) (x : Input
       | b :: bs => ⟨(step T v s x).state, .fault (.invariant (b :: bs)), [], []⟩
       | [] => ⟨a.state, .accepted, a.events, a.out⟩ := by
   obtain ⟨a0, hb, hs⟩ := Option.bind_eq_some_iff.1 h
-  obtain ⟨s0, hstep⟩ := Step.step_of_begins T (Step.begins_spec T hb)
+  obtain ⟨s0, hstep⟩ := Step.step_of_begins T hb
   cases hs' : Step.settle T v.cascadeNat a0 with
   | error => simp [hs', Except.toOption] at hs
   | ok b =>
@@ -59,18 +64,18 @@ theorem step_invariants (T : List TypeDecl) {v : ServiceV} (s : State v) (x : In
   have hs' : Step.invariants { s with fresh := s.fresh + 1 } = [] := h
   cases x with
   | command i caller input =>
-    simp only [step]
+    simp only [step, Step.begin]
     split
     · exact hs'
     · exact hs'
     · exact hs'
     · exact fin _ _ _ hs'
   | query i caller input =>
-    simp only [step]
+    simp only [step, Step.begin]
     split <;> exact h
   | answer to w =>
     obtain ⟨t, value⟩ := w
-    simp only [step]
+    simp only [step, Step.begin]
     split
     · exact h
     · split
@@ -80,7 +85,7 @@ theorem step_invariants (T : List TypeDecl) {v : ServiceV} (s : State v) (x : In
         · exact fin _ _ _ h
   | event i value => exact fin _ _ _ h
   | clock time t =>
-    simp only [step]
+    simp only [step, Step.begin]
     split
     · exact h
     · split

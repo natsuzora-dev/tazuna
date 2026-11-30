@@ -215,20 +215,20 @@ theorem step_outcome_tys (s : State v) (x : Input v) :
         List.mem_cons_of_mem _ List.mem_cons_self⟩))))))
   cases x with
   | command i caller input =>
-    simp only [step]
+    simp only [step, Step.begin]
     split
     · exact ⟨nofun, nofun⟩
     · exact ⟨nofun, fun w h => by cases h; exact hc i⟩
     · exact ⟨nofun, nofun⟩
     · exact ⟨fun w h => absurd h (finish_answers T).1, fun w h => absurd h (finish_answers T).2⟩
   | query i caller input =>
-    simp only [step]
+    simp only [step, Step.begin]
     split
     · exact ⟨nofun, nofun⟩
     · exact ⟨fun w h => by cases h; exact hq i, nofun⟩
   | answer to w =>
     obtain ⟨t, value⟩ := w
-    simp only [step]
+    simp only [step, Step.begin]
     split
     · exact ⟨nofun, nofun⟩
     · split
@@ -238,7 +238,7 @@ theorem step_outcome_tys (s : State v) (x : Input v) :
         · exact ⟨fun w h => absurd h (finish_answers T).1, fun w h => absurd h (finish_answers T).2⟩
   | event i value => exact ⟨fun w h => absurd h (finish_answers T).1, fun w h => absurd h (finish_answers T).2⟩
   | clock t tm =>
-    simp only [step]
+    simp only [step, Step.begin]
     split
     · exact ⟨nofun, nofun⟩
     · split
@@ -421,14 +421,14 @@ theorem runInput_ok (chk : Ir.Checked P E T v) {run : Run v} (hinv : Inv P run.s
     cases hp : run.state.pending.find? (·.id == to) with
     | none =>
       have : (step T v run.state (.answer to ⟨ty, value⟩)).outcome = .refused .unmatched := by
-        simp [step, hp]
+        simp [step, Step.begin, Step.Begun.finish_done, hp]
       rw [this] at hnf; cases hnf
     | some p =>
       dsimp only
       cases hty : Ty.same ty (answerTy p.request.output p.request.rejection) with
       | none =>
         have : (step T v run.state (.answer to ⟨ty, value⟩)).outcome = .refused .unmatched := by
-          simp [step, hp, hty]
+          simp [step, Step.begin, Step.Begun.finish_done, hp, hty]
         rw [this] at hnf; cases hnf
       | some e =>
         obtain ⟨e⟩ := e

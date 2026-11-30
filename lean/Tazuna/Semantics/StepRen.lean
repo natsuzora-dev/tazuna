@@ -592,7 +592,7 @@ theorem answer_ren (ho : Ordered T v) (hmo : R.ctr.Mono) {s s' : State v} (hs : 
     (hx : Ty.rel0 R.ctr t x x') :
     ResultRen R (step T v s (.answer to ⟨t, x⟩)) (step T v s' (.answer to' ⟨t, x'⟩)) := by
   have hf := forall2_find? (p := (·.id == to)) (q := (·.id == to')) (fun _ _ h => PBij.rel_beq h.1 hto) hs.2.2.1
-  simp only [step]
+  simp only [step, Step.begin]
   revert hf
   generalize s.pending.find? _ = a
   generalize s'.pending.find? _ = b
@@ -643,7 +643,7 @@ theorem step_ren (ho : Ordered T v) (hmo : R.ctr.Mono) {s s' : State v} (hs : St
       ⟨hrec, hmach, hpend, hnow, from_succ hfr, hn⟩
     have he := execCommand_ren ho hmo (AccRen.ofState ⟨hrec, hmach, hpend, hnow, hfr, hn⟩) (List.get_mem _ _)
       (rel0_outside hc) hi
-    simp only [step]
+    simp only [step, Step.begin]
     revert he
     generalize execCommand T _ _ _ _ = y
     generalize execCommand T _ _ _ _ = y'
@@ -655,7 +655,7 @@ theorem step_ren (ho : Ordered T v) (hmo : R.ctr.Mono) {s s' : State v} (hs : St
     | .ok (.accepted _), .ok (.accepted _), hb => exact finish_ren ho hmo hs1 (a := .ok _) (a' := .ok _) hb trivial
   | query i hc hi =>
     have he := execQuery_ren ho hs (List.get_mem _ _) (rel0_outside hc) hi
-    simp only [step]
+    simp only [step, Step.begin]
     revert he
     generalize execQuery s _ _ _ = y
     generalize execQuery s' _ _ _ = y'
@@ -668,13 +668,13 @@ theorem step_ren (ho : Ordered T v) (hmo : R.ctr.Mono) {s s' : State v} (hs : St
     | mk hx => exact answer_ren ho hmo hs hto hx
   | @event i y y' hx =>
     obtain ⟨hrec, hmach, hpend, hnow, hfr, hn⟩ := hs
-    simp only [step]
+    simp only [step, Step.begin, Step.Begun.finish_cascade]
     exact finish_ren ho hmo ⟨hrec, hmach, hpend, hnow, hfr, hn⟩
       (applyEvents_ren ho hmo (evs := [_]) (evs' := [_])
         ⟨((ho.equi.self R.ctr).subscribes _ (List.get_mem _ _)).fn (y, ()) (y', ()) ⟨hx, trivial⟩, trivial⟩
         (AccRen.ofState ⟨hrec, hmach, hpend, hnow, hfr, hn⟩)) (o := .accepted) (o' := .accepted) trivial
   | @clock t t' tm tm' ht htm =>
-    simp only [step]
+    simp only [step, Step.begin]
     rw [clockRefusal_rel ho hs ht]
     cases clockRefusal s' t' with
     | some _ => exact ⟨hs, rfl, trivial, trivial⟩
