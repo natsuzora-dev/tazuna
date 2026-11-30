@@ -114,15 +114,12 @@ theorem HasWithss.mono {L L' : Layout} (h : Le L L') {D D' : Dsl → List Ty →
 end
 
 theorem HasDsl.mono {L L' : Layout} (h : Le L L') (k : Dsl) (a : List Ty) (hk : HasDsl L k a) : HasDsl L' k a := by
-  match k, a, hk with
-  | .effect, [e], ⟨hs, hf⟩ =>
+  unfold HasDsl at hk ⊢
+  split at hk
+  · obtain ⟨hs, hf⟩ := hk
     obtain ⟨x, hx⟩ := Option.isSome_iff_exists.1 hf
     exact ⟨by rw [effectFields_le h]; exact HasWithss.mono h (fun _ _ _ => trivial) _ hs, by simp [find?_le h hx]⟩
-  | .spec, _, _ | .service, _, _ | .command, _, _ | .query, _, _ | .machine, _, _ | .reaction, _, _
-  | .external, _, _ | .externalCommand, _, _ | .externalQuery, _, _ | .source, _, _ | .declared, _, _
-  | .subscription, _, _ | .firing, _, _ | .anyService, _, _ | .anyMachine, _, _ | .machineTimer, _, _ | .model, _, _ | .scope, _, _ | .values, _, _ | .domain, _, _ | .create, _, _ | .response, _, _ | .scenario, _, _ | .step, _, _
-  | .sender, _, _ | .closure, _, _ | .effectClosure, _, _ | .fresh, _, _ => trivial
-  | .effect, [], _ | .effect, _ :: _ :: _, _ => trivial
+  · trivial
 
 theorem isSome_le {L L' : Layout} (h : Le L L') {t : Ty} (hf : (L.find? t).isSome = true) : (L'.find? t).isSome = true := by
   obtain ⟨x, hx⟩ := Option.isSome_iff_exists.1 hf; simp [find?_le h hx]
@@ -234,19 +231,13 @@ theorem addTys_has (slots : Ty → Nat) (L : Layout) (ts : List Ty) : HasWiths (
   unfold addTys
   refine addTysWith_has (D := HasDsl) ?_ (fun _ _ h => HasDsl.mono h) ?_ L ts
   · intro L k a
-    match k, a with
-    | .effect, [e] => exact addEffect_le _ L e
-    | .effect, [] | .effect, _ :: _ :: _ | .spec, _ | .service, _ | .command, _ | .query, _ | .machine, _
-    | .reaction, _ | .external, _ | .externalCommand, _ | .externalQuery, _ | .source, _ | .declared, _
-    | .subscription, _ | .firing, _ | .anyService, _ | .anyMachine, _ | .machineTimer, _ | .model, _ | .scope, _ | .values, _ | .domain, _ | .create, _ | .response, _ | .scenario, _ | .step, _ | .sender, _
-    | .closure, _ | .effectClosure, _ | .fresh, _ => exact Le.refl L
+    split
+    · exact addEffect_le _ L _
+    · exact Le.refl L
   · intro L k a
-    match k, a with
-    | .effect, [e] => exact addEffect_has _ L e
-    | .effect, [] | .effect, _ :: _ :: _ | .spec, _ | .service, _ | .command, _ | .query, _ | .machine, _
-    | .reaction, _ | .external, _ | .externalCommand, _ | .externalQuery, _ | .source, _ | .declared, _
-    | .subscription, _ | .firing, _ | .anyService, _ | .anyMachine, _ | .machineTimer, _ | .model, _ | .scope, _ | .values, _ | .domain, _ | .create, _ | .response, _ | .scenario, _ | .step, _ | .sender, _
-    | .closure, _ | .effectClosure, _ | .fresh, _ => trivial
+    split
+    · exact addEffect_has _ L _
+    · unfold HasDsl; split <;> simp_all
 
 end Layout
 

@@ -278,15 +278,12 @@ theorem slotted_addTys {S : Ty → Nat} {L : Layout} (hS : NoSlots (Layout.effec
   unfold Layout.addTys
   refine slotted_addTysWith hS ?_ L h ts
   intro L' k a h'
-  match k, a with
-  | .effect, [e] =>
+  split
+  · rename_i e
     show Slotted _ _ (Layout.addEffect (Layout.effectSlots S L') L' e)
     rw [effectSlots_kinds S h'.2.1 h'.2.2]
     exact slotted_push (slotted_fold hS _ _ h') _ _ (hS (.dsl .effect [e]) (by simp) (by simp) (by simp)).symm
-  | .effect, [] | .effect, _ :: _ :: _ | .spec, _ | .service, _ | .command, _ | .query, _ | .machine, _
-  | .reaction, _ | .external, _ | .externalCommand, _ | .externalQuery, _ | .source, _ | .declared, _
-  | .subscription, _ | .firing, _ | .anyService, _ | .anyMachine, _ | .machineTimer, _ | .model, _ | .scope, _ | .values, _ | .domain, _ | .create, _ | .response, _ | .scenario, _ | .step, _ | .sender, _
-  | .closure, _ | .effectClosure, _ | .fresh, _ => exact h'
+  · exact h'
 
 theorem count_of_slotted {S : Ty → Nat} {K L : Layout} (h : Slotted S K L) {t : Ty} (hf : (L.find? t).isSome = true) :
     L.count t = S t := by

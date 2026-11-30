@@ -273,7 +273,7 @@ theorem rel_term : {t : Ty} → {s : Code t} → {x : Term} → Code.term? t s =
     (Rel M L t v s ↔ RelV L t v (x.denote M))
   | .fn .., _, _, h, _ => nomatch h
   | .dsl k _, _, _, h, _ => by
-    cases k <;> simp only [Code.term?, DslCode.term?, reduceCtorEq] at h <;> cases h <;> exact Iff.rfl
+    cases k <;> simp only [Code.term?, Dsl.coding, DslCoding.term?, reduceCtorEq] at h <;> cases h <;> exact Iff.rfl
   | .list _, _, _, h, _ | .int, _, _, h, _ | .str, _, _, h, _ | .tuple _, _, _, h, _ | .adt .., _, _, h, _ | .param _, _, _, h, _
   | .bag _, _, _, h, _ | .table .., _, _, h, _ | .point _, _, _, h, _ | .id, _, _, h, _ | .span, _, _, h, _ | .bool, _, _, h, _ => by
     cases h; exact Iff.rfl
@@ -282,7 +282,7 @@ theorem rel_ofTerm : {t : Ty} → {x : Term} → {s : Code t} → Code.ofTerm? t
     (Rel M L t v s ↔ RelV L t v (x.denote M))
   | .fn .., _, _, h, _ => nomatch h
   | .dsl k _, _, _, h, _ => by
-    cases k <;> simp only [Code.ofTerm?, DslCode.ofTerm?, reduceCtorEq] at h <;> cases h <;>
+    cases k <;> simp only [Code.ofTerm?, Dsl.coding, DslCoding.ofTerm?, reduceCtorEq] at h <;> cases h <;>
       exact Iff.rfl
   | .list _, _, _, h, _ | .int, _, _, h, _ | .str, _, _, h, _ | .tuple _, _, _, h, _ | .adt .., _, _, h, _ | .param _, _, _, h, _
   | .bag _, _, _, h, _ | .table .., _, _, h, _ | .point _, _, _, h, _ | .id, _, _, h, _ | .span, _, _, h, _ | .bool, _, _, h, _ => by
@@ -296,7 +296,7 @@ theorem rel_share : {t : Ty} → {v : t.den} → {s : Code t} → Rel M L t v s 
   | .dsl k _, _, s, h => by
     cases k <;> first
       | exact h
-      | (simp only [Code.share, DslCode.share, Rel, DslRel] at h ⊢; rw [Term.denote_share M s]; exact h)
+      | (simp only [Code.share, Dsl.coding, DslCoding.share, Rel, DslRel] at h ⊢; rw [Term.denote_share M s]; exact h)
 
 theorem rels_share : {ts : List Ty} → {vs : Ty.dens ts} → {ss : Codes ts} → Rels M L ts vs ss →
     Rels M L ts vs (Codes.share ts ss)

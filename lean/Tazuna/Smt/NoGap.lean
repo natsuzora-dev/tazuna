@@ -115,30 +115,7 @@ def DslOk : (k : Dsl) → (a : List Ty) → DslCode k a → Prop
   | .command, _, _ => True
   | .query, [r, c, i, o], n => .query (some n) r c i o ∈ H
   | .query, _, _ => True
-  | .spec, a, _ => Avail L (.dsl .spec a)
-  | .service, a, _ => Avail L (.dsl .service a)
-  | .machine, a, _ => Avail L (.dsl .machine a)
-  | .firing, a, _ => Avail L (.dsl .firing a)
-  | .anyService, a, _ => Avail L (.dsl .anyService a)
-  | .anyMachine, a, _ => Avail L (.dsl .anyMachine a)
-  | .machineTimer, a, _ => Avail L (.dsl .machineTimer a)
-  | .reaction, a, _ => Avail L (.dsl .reaction a)
-  | .external, a, _ => Avail L (.dsl .external a)
-  | .source, a, _ => Avail L (.dsl .source a)
-  | .declared, a, _ => Avail L (.dsl .declared a)
-  | .effect, a, _ => Avail L (.dsl .effect a)
-  | .subscription, a, _ => Avail L (.dsl .subscription a)
-  | .model, a, _ => Avail L (.dsl .model a)
-  | .scope, a, _ => Avail L (.dsl .scope a)
-  | .values, a, _ => Avail L (.dsl .values a)
-  | .domain, a, _ => Avail L (.dsl .domain a)
-  | .create, a, _ => Avail L (.dsl .create a)
-  | .response, a, _ => Avail L (.dsl .response a)
-  | .scenario, a, _ => Avail L (.dsl .scenario a)
-  | .step, a, _ => Avail L (.dsl .step a)
-  | .sender, a, _ => Avail L (.dsl .sender a)
-  | .fresh, a, _ => Avail L (.dsl .fresh a)
-  | .effectClosure, a, _ => Avail L (.dsl .effectClosure a)
+  | k, a, _ => Avail L (.dsl k a)
 
 mutual
 /-- A code with no gap behind it: a term's type is available, a function maps related arguments to a result with no
@@ -170,14 +147,14 @@ variable {L : Layout} {P : List AnySite} {ds : List (String × DeclaredV)} {H : 
 theorem codeOk_ofTerm : {t : Ty} → {x : Term} → {c : Code t} → Code.ofTerm? t x = some c → Avail L t →
     CodeOk L P ds H t c
   | .fn .., _, _, h, _ => by simp [Code.ofTerm?] at h
-  | .dsl k a, _, _, h, ha => by cases k <;> simp_all [Code.ofTerm?, DslCode.ofTerm?, CodeOk, DslOk]
+  | .dsl k a, _, _, h, ha => by cases k <;> simp_all [Code.ofTerm?, Dsl.coding, DslCoding.ofTerm?, CodeOk, DslOk]
   | .int, _, _, _, ha | .str, _, _, _, ha | .point _, _, _, _, ha | .id, _, _, _, ha | .param _, _, _, _, ha
   | .list _, _, _, _, ha | .bag _, _, _, _, ha | .tuple _, _, _, _, ha | .adt .., _, _, _, ha | .table .., _, _, _, ha | .span, _, _, _, ha | .bool, _, _, _, ha => ha
 
 theorem avail_of_term : {t : Ty} → {c : Code t} → {x : Term} → Code.term? t c = some x → CodeOk L P ds H t c →
     Avail L t
   | .fn .., _, _, h, _ => by simp [Code.term?] at h
-  | .dsl k a, _, _, h, ha => by cases k <;> simp_all [Code.term?, DslCode.term?, CodeOk, DslOk]
+  | .dsl k a, _, _, h, ha => by cases k <;> simp_all [Code.term?, Dsl.coding, DslCoding.term?, CodeOk, DslOk]
   | .int, _, _, _, ha | .str, _, _, _, ha | .point _, _, _, _, ha | .id, _, _, _, ha | .param _, _, _, _, ha
   | .list _, _, _, _, ha | .bag _, _, _, _, ha | .tuple _, _, _, _, ha | .adt .., _, _, _, ha | .table .., _, _, _, ha | .span, _, _, _, ha | .bool, _, _, _, ha => ha
 
@@ -1721,16 +1698,13 @@ theorem allSorted_addTys (slots : Ty → Nat) (L : Layout) (hL : AllSorted L L)
   unfold addTys
   refine allSorted_addTysWith ?_ L hL ts hts
   intro L' k a h' hka
-  match k, a with
-  | .effect, [e] =>
+  split
+  · rename_i e
     show AllSorted L (addEffect _ L' e)
     have hf : L'.effectFields e = L.effectFields e := by
       simp [effectFields, effectsOf, ownsOf, h'.2.1, h'.2.2]
     exact allSorted_push (allSorted_fold _ _ (by rw [hf]; exact hk e) L' h') (by simpa [Ty.sortable, Ty.sorted] using hka) _
-  | .effect, [] | .effect, _ :: _ :: _ | .spec, _ | .service, _ | .command, _ | .query, _ | .machine, _
-  | .reaction, _ | .external, _ | .externalCommand, _ | .externalQuery, _ | .source, _ | .declared, _
-  | .subscription, _ | .firing, _ | .anyService, _ | .anyMachine, _ | .machineTimer, _ | .model, _ | .scope, _ | .values, _ | .domain, _ | .create, _ | .response, _ | .scenario, _ | .step, _ | .sender, _
-  | .closure, _ | .effectClosure, _ | .fresh, _ => exact h'
+  · exact h'
 
 end Layout
 

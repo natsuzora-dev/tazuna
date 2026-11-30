@@ -285,21 +285,14 @@ theorem addTys_dts (slots : Ty → Nat) (L : Layout) (hL : L.types = [])
   refine addTysWith_dts (fun _ => True) okClosed_true ?_ ?_ L ?_ L (Le.refl L) (fun p hp => by simp [hL] at hp) ts
     fun t ht => ⟨trivial, hts t ht⟩
   · intro L' k a
-    match k, a with
-    | .effect, [e] => exact addEffect_le _ L' e
-    | .effect, [] | .effect, _ :: _ :: _ | .spec, _ | .service, _ | .command, _ | .query, _ | .machine, _
-    | .reaction, _ | .external, _ | .externalCommand, _ | .externalQuery, _ | .source, _ | .declared, _
-    | .subscription, _ | .firing, _ | .anyService, _ | .anyMachine, _ | .machineTimer, _ | .model, _ | .scope, _ | .values, _ | .domain, _ | .create, _ | .response, _ | .scenario, _ | .step, _ | .sender, _
-    | .closure, _ | .effectClosure, _ | .fresh, _ => exact Le.refl L'
+    split
+    · rename_i e; exact addEffect_le _ L' e
+    · exact Le.refl L'
   · intro L' e _; exact find?_push _ _ _
   · intro L' k a hK h' _ _
-    match k, a with
-    | .effect, [e] =>
-      exact addEffect_dts _ L' e h' (by rw [effectFields_le hK]; exact hk e)
-    | .effect, [] | .effect, _ :: _ :: _ | .spec, _ | .service, _ | .command, _ | .query, _ | .machine, _
-    | .reaction, _ | .external, _ | .externalCommand, _ | .externalQuery, _ | .source, _ | .declared, _
-    | .subscription, _ | .firing, _ | .anyService, _ | .anyMachine, _ | .machineTimer, _ | .model, _ | .scope, _ | .values, _ | .domain, _ | .create, _ | .response, _ | .scenario, _ | .step, _ | .sender, _
-    | .closure, _ | .effectClosure, _ | .fresh, _ => exact h'
+    split
+    · exact addEffect_dts _ L' _ h' (by rw [effectFields_le hK]; exact hk _)
+    · exact h'
 
 end Layout
 

@@ -189,16 +189,30 @@ structure ClosureCode where
   key : SiteKey
   env : List Term
 
-/-- How a value of a structure type is coded: a kept function by its closure code, a handle to an external's command
-by its name and to an external's query by its name and its `ensures`, an own command or query by its name, all
-static; anything else by a term. -/
-def DslCode : Dsl → List Ty → Type
-  | .closure, _ => ClosureCode
-  | .externalCommand, _ | .command, _ | .query, _ => String
-  | .externalQuery, _ => String × ClosureCode
-  | .spec, _ | .service, _ | .machine, _ | .reaction, _ | .external, _ | .source, _
-  | .declared, _ | .effect, _ | .subscription, _ | .firing, _ | .anyService, _ | .anyMachine, _ | .machineTimer, _ | .model, _ | .scope, _ | .values, _ | .domain, _ | .create, _ | .response, _ | .scenario, _ | .step, _
-  | .sender, _ | .fresh, _ | .effectClosure, _ => Term
+/-- How a value of a structure type is coded: a kept function by its closure code; a handle to an external's command
+or to an own command or query by its name; a handle to an external's query by its name and its `ensures`; anything
+else by a term. Static codes (all but a term) let an effect that holds one name it in its variant
+(defunctionalization in the encoder). -/
+inductive DslCoding where
+  | closure | name | nameEnsures | term
+
+/-- The code of each coding. -/
+def DslCoding.Code : DslCoding → Type
+  | .closure => ClosureCode
+  | .name => String
+  | .nameEnsures => String × ClosureCode
+  | .term => Term
+
+/-- How the structure type's values are coded. -/
+def _root_.Tazuna.Ir.Dsl.coding : Dsl → DslCoding
+  | .closure => .closure
+  | .externalCommand | .command | .query => .name
+  | .externalQuery => .nameEnsures
+  | .spec | .service | .machine | .reaction | .external | .source | .declared | .effect | .subscription | .firing
+  | .anyService | .anyMachine | .machineTimer | .model | .scope | .values | .domain | .create | .response | .scenario
+  | .step | .sender | .fresh | .effectClosure => .term
+
+abbrev DslCode (k : Dsl) (_ : List Ty) : Type := k.coding.Code
 
 mutual
 /-- How a value of a type is coded: a term for first-order types, a Lean function on codes for a function. A list
@@ -213,23 +227,19 @@ def Codes : List Ty → Type
 end
 
 /-- The term of a structure value's code, when it has one. -/
-def DslCode.term? : (k : Dsl) → (a : List Ty) → DslCode k a → Option Term
-  | .closure, _, _ | .externalCommand, _, _ | .externalQuery, _, _ | .command, _, _ | .query, _, _ => none
-  | .spec, _, s | .service, _, s | .machine, _, s | .reaction, _, s | .external, _, s
-  | .source, _, s | .declared, _, s | .effect, _, s | .subscription, _, s | .firing, _, s | .anyService, _, s | .anyMachine, _, s | .machineTimer, _, s | .model, _, s | .scope, _, s | .values, _, s | .domain, _, s | .create, _, s
-  | .response, _, s | .scenario, _, s | .step, _, s | .sender, _, s | .fresh, _, s | .effectClosure, _, s => some s
+def DslCoding.term? : (c : DslCoding) → c.Code → Option Term
+  | .term, s => some s
+  | .closure, _ | .name, _ | .nameEnsures, _ => none
 
-def DslCode.ofTerm? : (k : Dsl) → (a : List Ty) → Term → Option (DslCode k a)
-  | .closure, _, _ | .externalCommand, _, _ | .externalQuery, _, _ | .command, _, _ | .query, _, _ => none
-  | .spec, _, s | .service, _, s | .machine, _, s | .reaction, _, s | .external, _, s
-  | .source, _, s | .declared, _, s | .effect, _, s | .subscription, _, s | .firing, _, s | .anyService, _, s | .anyMachine, _, s | .machineTimer, _, s | .model, _, s | .scope, _, s | .values, _, s | .domain, _, s | .create, _, s
-  | .response, _, s | .scenario, _, s | .step, _, s | .sender, _, s | .fresh, _, s | .effectClosure, _, s => some s
+/-- The code of a term, when terms code the structure type's values. -/
+def DslCoding.ofTerm? : (c : DslCoding) → Term → Option c.Code
+  | .term, s => some s
+  | .closure, _ | .name, _ | .nameEnsures, _ => none
 
-def DslCode.share : (k : Dsl) → (a : List Ty) → DslCode k a → DslCode k a
-  | .closure, _, s | .externalCommand, _, s | .externalQuery, _, s | .command, _, s | .query, _, s => s
-  | .spec, _, s | .service, _, s | .machine, _, s | .reaction, _, s | .external, _, s
-  | .source, _, s | .declared, _, s | .effect, _, s | .subscription, _, s | .firing, _, s | .anyService, _, s | .anyMachine, _, s | .machineTimer, _, s | .model, _, s | .scope, _, s | .values, _, s | .domain, _, s | .create, _, s
-  | .response, _, s | .scenario, _, s | .step, _, s | .sender, _, s | .fresh, _, s | .effectClosure, _, s => Term.share s
+/-- The code shared (`Term.share`) when it is a term. -/
+def DslCoding.share : (c : DslCoding) → c.Code → c.Code
+  | .term, s => Term.share s
+  | .closure, s | .name, s | .nameEnsures, s => s
 
 /-- A code with its condition, or why there is none. -/
 scoped notation:max "Enc " α:max => Except Refusal (α × Term)
@@ -247,20 +257,20 @@ def andT : Term → Term → Term
 
 def Code.term? : (t : Ty) → Code t → Option Term
   | .fn .., _ => none
-  | .dsl k a, s => DslCode.term? k a s
+  | .dsl k _, s => k.coding.term? s
   | .list _, s | .int, s | .str, s | .tuple _, s | .adt .., s | .param _, s | .bag _, s | .table .., s | .point _, s | .id, s | .span, s | .bool, s =>
     some s
 
 def Code.ofTerm? : (t : Ty) → Term → Option (Code t)
   | .fn .., _ => none
-  | .dsl k a, s => DslCode.ofTerm? k a s
+  | .dsl k _, s => k.coding.ofTerm? s
   | .list _, s | .int, s | .str, s | .tuple _, s | .adt .., s | .param _, s | .bag _, s | .table .., s | .point _, s | .id, s | .span, s | .bool, s =>
     some s
 
 /-- The code shared (`Term.share`) when it is a term: a bound variable may be used any number of times. -/
 def Code.share : (t : Ty) → Code t → Code t
   | .fn .., s => s
-  | .dsl k a, s => DslCode.share k a s
+  | .dsl k _, s => k.coding.share s
   | .list _, s | .int, s | .str, s | .tuple _, s | .adt .., s | .param _, s | .bag _, s | .table .., s | .point _, s | .id, s | .span, s | .bool, s =>
     Term.share s
 
