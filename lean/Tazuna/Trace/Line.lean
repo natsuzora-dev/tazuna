@@ -72,10 +72,6 @@ def Wire.str? : Wire → Option String
   | .str s => some s
   | _ => none
 
-def Wire.num? : Wire → Option Int
-  | .num n => some n
-  | _ => none
-
 def Wire.strs? : Wire → Option (List String)
   | .arr ws => ws.mapM Wire.str?
   | _ => none

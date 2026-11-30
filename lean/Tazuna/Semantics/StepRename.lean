@@ -713,9 +713,6 @@ theorem reactKey_rel {m : MachineV r e} (hm : m.Equi) {insts insts' : List (Inst
     Reacted.Rel R (reactKey m insts records now ev k) (reactKey m insts' records' now' ev' k') :=
   reactKey_of_find hm hrec hnow hev hk (find_rel hm hl hk)
 
-theorem enter_key {m : MachineV r e} (records : r.den0) (now : Int) (k : m.key.den0) (st : m.state.den0) :
-    (enter m records now k st).1.key = k := rfl
-
 theorem reactKey_key {m : MachineV r e} (hm : m.Equi) (insts : List (Instance m)) (records : r.den0) (now : Int)
     (ev : e.den0) (k : m.key.den0) : m.key.deq0 (reactKey m insts records now ev k).1.key k = true := by
   unfold reactKey

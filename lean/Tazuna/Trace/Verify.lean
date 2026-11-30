@@ -75,8 +75,6 @@ inductive NoInput where
   | unread (why : Unread)
   | refused (why : NotEnabled)
 
-instance : Coe Unread NoInput := ⟨.unread⟩
-
 /-- What replaying a trace found. -/
 inductive Verdict where
   | passed

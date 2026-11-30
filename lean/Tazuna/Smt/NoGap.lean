@@ -52,7 +52,6 @@ theorem sound_need' {r : Refusal} (hr : r.gap = false) (b : Bool) (a : α) : Sou
 
 end
 
-theorem gap_limit (l : Limit) : (Refusal.limit l).gap = false := rfl
 theorem gap_unexpected (u : Unexpected) : (Refusal.unexpected u).gap = false := rfl
 
 section

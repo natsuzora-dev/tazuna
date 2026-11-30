@@ -157,8 +157,6 @@ class Leaf (α : Type) where
   toErl : α → Erl
   inj : ∀ a b, toErl a = toErl b → a = b
 
-instance : Leaf Nat := ⟨fun n => .int n, fun _ _ h => by simp at h; omega⟩
-
 instance : Leaf Key where
   toErl
     | .id (.fresh s i) => .tuple [.int 0, .int s, .int i]

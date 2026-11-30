@@ -1217,10 +1217,6 @@ def addTys (L : Layout) (ts : List Ty) : Layout :=
 
 end
 
-/-- The layout with the effect datatype of each event type its effect kinds name, after the types of their fields. -/
-def addEffects (slots : Ty → Nat) (L : Layout) : Layout :=
-  (L.effects.map (·.event) ++ L.owns.map (·.event)).foldl (addEffect slots) L
-
 /-- The sort that codes values of a first-order type. -/
 def srt? (L : Layout) (t : Ty) : Option Srt :=
   match t with

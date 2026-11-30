@@ -107,9 +107,6 @@ structure Explanation where
 
 open Field
 
-/-- Where a commute line shows the two orders. -/
-def commuteFields : List Field := [fromField, state, first, second, firstThenSecond, secondThenFirst, widened]
-
 /-- The fields of a prove line or a search line before its own. -/
 def questionFields : List Field := [service, target, step]
 

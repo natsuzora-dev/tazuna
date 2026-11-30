@@ -259,12 +259,6 @@ def allUnsat (solver : Solver) (cache : System.FilePath) (inputs : List String) 
     | some (.ok _) => pure (.ok false)
     | some (.error m) => pure (.error m)
 
-/-- Whether an outcome is no fault. -/
-instance (o : Outcome) : Decidable (∀ f, o ≠ .fault f) :=
-  match o with
-  | .fault f => isFalse fun h => h f rfl
-  | .accepted | .answered _ | .rejected _ | .invalid _ | .refused _ => isTrue nofun
-
 /-- The trace of a run a search found, or why it has none. A run that faults nowhere and whose inputs carry only ids
 from outside or ones an earlier out line showed always writes (`traceOf_ok`), and its trace reads as the spec
 (`foundTrace_reads`). -/
