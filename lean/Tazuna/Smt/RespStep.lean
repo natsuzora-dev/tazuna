@@ -541,7 +541,7 @@ theorem accepted_end {n : Nat} {hc : v.caller.isData = true} {inp : SymInput v (
     intro hm
     simp only at hm
     revert hm
-    cases hb : (brokenIn M fo.invariants).map (InvariantRule.mk none) ++ checksBroken L T M v.machines fo.checks with
+    cases hb : (brokenIn M fo.invariants).map (InvariantRule.mk none) ++ checksBroken M v.machines fo.checks with
     | cons _ _ => intro hm; simp only at hm; rw [hm] at hacc; cases hacc
     | nil =>
       intro hm

@@ -3,7 +3,7 @@ import Tazuna.Smt.Machines
 /-! The effects a machine's instances start on an event, with their wire ids. The step starts them in the canonical
 order of the keys and gives each the next wire id, so the effect of the key `k` gets the state's next id plus the
 number of effects of keys below `k`. The start slots of the reaction (`ReactOut.starts`) have no order, so each slot's
-id is that count, taken over every slot with the order terms (`ordT`); `rank_starts` proves the flagged slots hold
+id is that count, taken over every slot with the order terms (`ordOf?`); `rank_starts` proves the flagged slots hold
 exactly the step's effects, each with the id the step gives it. -/
 
 namespace Tazuna.Smt
@@ -31,9 +31,8 @@ def RankedStart.slot (s : RankedStart) : Slot 3 := (s.flag, ⟨[s.id, s.key, s.e
 plus the number of flagged slots with a smaller key), the key and the effect. -/
 def rankStart (m : MachineV r e) (dopt : Nat) (nextId : Term) (all : List (StartSlot))
     (s : StartSlot) : Except Refusal RankedStart := do
-  let below ← all.mapM fun s' => do
-    let (lt, _) ← need (lacks m.key) (ordT L T m.key s'.key s.key)
-    pure (Term.ite (.and (startFlag dopt s') lt) (.int 1) (.int 0))
+  let ord ← need (lacks m.key) (ordOf? L T m.key)
+  let below := all.map fun s' => Term.ite (.and (startFlag dopt s') (ord s'.key s.key).1) (.int 1) (.int 0)
   pure ⟨startFlag dopt s, Term.share (.add nextId (sumT below)), s.key, .sel dopt 0 0 s.effect⟩
 
 /-- The effect slots of a machine's start slots. -/
@@ -213,26 +212,24 @@ theorem startCount_den : (startCount dopt all).denote M = .int (items.flatMap fu
 
 /-- The sum of a start slot's effect slot denotes the rank of its item. -/
 theorem below_sum {s : StartSlot} {a : α}
-    (ha : EOpt (L := L) m κ F a (Term.denotes M [s.key, s.effect])) {below : List Term}
-    (hb : Forall2 (fun s' t => (do
-      let (lt, _) ← need (lacks m.key) (ordT L T m.key s'.key s.key)
-      pure (Term.ite (.and (startFlag dopt s') lt) (.int 1) (.int 0))) = Except.ok (ε := Refusal) t) all below) :
-    (sumT below).denote M = .int (rankBy (T := T) m κ F items a) := by
+    (ha : EOpt (L := L) m κ F a (Term.denotes M [s.key, s.effect])) {ord : Term → Term → Term × Term}
+    (hord : ordOf? L T m.key = some ord) :
+    (sumT (all.map fun s' => Term.ite (.and (startFlag dopt s') (ord s'.key s.key).1) (.int 1) (.int 0))).denote M =
+      .int (rankBy (T := T) m κ F items a) := by
   obtain ⟨zk, z, hvs, hk, -⟩ := ha
   simp only [Term.denotes, List.cons.injEq, and_true] at hvs
   rw [rankBy, ← hEp.countP_eq]
-  refine sum_countP all svAll Eall below hX hh (forall2_imp (fun s' t h => ?_) hb)
-  obtain ⟨⟨lt, le⟩, h1, h⟩ := bind_ok.1 h
-  cases pure_ok.1 h
+  refine sum_countP all svAll Eall _ hX hh (forall2_map_self _ all fun s' _ => ?_)
   refine ⟨_, rfl, fun hf => by simp [startFlag, Term.denote, hf, Val.toBool], fun b hf hE => ?_⟩
   obtain ⟨zk', z', hvs', hk', hz'⟩ := hE
   simp only [Term.denotes, List.cons.injEq, and_true] at hvs'
-  have hord := ordT_rel (M := M) L T m.key _ _ _ (need_ok.1 h1) m.key_data (κ b) (κ a) (hvs'.1 ▸ hk') (hvs.1 ▸ hk)
+  have hlt := ordOf_rel (M := M) L T m.key s'.key s.key ord hord m.key_data (κ b) (κ a) (hvs'.1 ▸ hk') (hvs.1 ▸ hk)
   have his := is_opt (M := M) hopt (x := s'.effect) (hvs'.2 ▸ hz')
-  show Term.denote M (.and (.and s'.flag (.is dopt 0 s'.effect)) lt) = _
-  rw [show Term.denote M (.and (.and s'.flag (.is dopt 0 s'.effect)) lt) =
-    .bool (((s'.1.denote M).toBool && (Term.denote M (.is dopt 0 s'.effect)).toBool) && (lt.denote M).toBool) from rfl,
-    hf, his, hord.1]
+  show Term.denote M (.and (.and s'.flag (.is dopt 0 s'.effect)) (ord s'.key s.key).1) = _
+  rw [show Term.denote M (.and (.and s'.flag (.is dopt 0 s'.effect)) (ord s'.key s.key).1) =
+    .bool (((s'.1.denote M).toBool && (Term.denote M (.is dopt 0 s'.effect)).toBool) &&
+      ((ord s'.key s.key).1.denote M).toBool) from rfl,
+    hf, his, hlt.1]
   simp only [Val.toBool, Bool.true_and]
   unfold sentBy
   cases Ty.toOption (F b) <;> rfl
@@ -249,7 +246,7 @@ theorem rank_slots {nextId : Term} {n0 : Nat} (hn : nextId.denote M = .int (n0 :
     | nil => exact ⟨[], trivial, trivial⟩
     | cons _ _ => exact hE.elim
   | w :: ws, (b, vs) :: sv, E, o :: S, ⟨hf, hvs, hS⟩, hE, ⟨ho, hos⟩ => by
-    obtain ⟨below, hbel, ho⟩ := bind_ok.1 ho
+    obtain ⟨ord, hord, ho⟩ := bind_ok.1 ho
     cases pure_ok.1 ho
     have hden : ∀ x y : Term, Term.denotes M [x, y] = [x.denote M, y.denote M] := fun _ _ => rfl
     cases b with
@@ -260,7 +257,7 @@ theorem rank_slots {nextId : Term} {n0 : Nat} (hn : nextId.denote M = .int (n0 :
     | true =>
       match E, hE with
       | a :: E, ⟨ha, hE⟩ =>
-        have hsum := below_sum m hopt κ F hX hh hEp (s := w) (by rw [hvs]; exact ha) (mapM_ok _ _ _ hbel)
+        have hsum := below_sum m hopt κ F hX hh hEp (s := w) (by rw [hvs]; exact ha) (need_ok.1 hord)
         obtain ⟨svS, hS', hh'⟩ := rank_slots hn ws sv E S hS hE hos
         obtain ⟨zk, z, rfl, hk, hz⟩ := ha
         simp only [hden, List.cons.injEq, and_true] at hvs

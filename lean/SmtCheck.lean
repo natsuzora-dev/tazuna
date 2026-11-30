@@ -611,7 +611,7 @@ def evMI : Fin evMSvc.subscribes.length := ⟨0, by decide⟩
 v9 and v10 the service invariant's holds and name, v11 the new instance table, v12 the new pending table, v13 the
 next id after. -/
 def evMScript (goal : List InstCheck → List Term) :
-    Except String (Script × PerMachine (fun _ => List InstCheck) evMSvc.machines) := do
+    Except String (Script × PerMachine (fun _ => InstChecks) evMSvc.machines) := do
   let L := evMLayout
   let enc {α : Type} (x : Except Refusal α) : Except String α := x.mapError fun r => s!"no encoding: {repr r}"
   let S := SymState.vars 0
@@ -633,7 +633,7 @@ def evMScript (goal : List InstCheck → List Term) :
           vars := [rsrt, .int, .int, .int, psrt, msrt, esrt, rsrt, esrt, .bool, .str, msrt, psrt, .int],
           asserts := [t.codes, t.sites, t.cond, wf, below, .eq (.var 7) d.records, .eq (.var 8) o.event,
             .eq (.var 9) holds, .eq (.var 10) (strT name), .eq (.var 11) tbl, .eq (.var 12) o.finish.pending,
-            .eq (.var 13) d.nextId] ++ goal cs,
+            .eq (.var 13) d.nextId] ++ goal cs.slots,
           shows := List.range 14 }, checks)
 
 def evMCase (solver : Solver) (name : String) (goal : List InstCheck → List Term) (machineFault : Bool) : IO Bool := do
@@ -649,7 +649,7 @@ def evMCase (solver : Solver) (name : String) (goal : List InstCheck → List Te
           (SymInput.event (shs := []) (slots := 0) evMI (.var 6)).decode M L (v := evMSvc) rfl with
       | some s, some x =>
         let names := (termsBroken M [(.var 10, .var 9)]).map (InvariantRule.mk none) ++
-          checksBroken L prelude M evMSvc.machines checks
+          checksBroken M evMSvc.machines checks
         let view (sms : List (Step.MachineState recordsT evT)) := sms.flatMap fun ⟨_, is⟩ => is.map fun i =>
           (intDen _ i.key, intDen _ i.state)
         let newInsts := match decodeV L evM.table ((Term.var 11).denote M) with
@@ -1026,7 +1026,7 @@ def doorCheck (solver : Solver) : IO Bool := do
       | .error m => IO.println s!"smt-check: {name}: {m}"; ok := false
   return ok
 
-/-! The canonical order as terms, for `ordT_rel`: for pairs of values of each key type with an order term, the solver's
+/-! The canonical order as terms, for `ordOf_rel`: for pairs of values of each key type with an order term, the solver's
 values of the terms are the order `Ty.cmp` computes. A comparison with its operands swapped must disagree on some
 pair, so the check would see a broken encoding. -/
 
@@ -1045,8 +1045,8 @@ def ordAgree (solver : Solver) (t : Ty) (ht : t.isData = true) (pairs : List (t.
   let L := Layout.addTys (fun _ => 3) {} [t]
   let some srt := L.srt? t | return .error "no sort"
   let some dts := L.datatypes? | return .error "no datatypes"
-  let some (lt, le) := if swap then ordT L orderTypes t (.var 1) (.var 0) else ordT L orderTypes t (.var 0) (.var 1)
-    | return .error "no order term"
+  let some ord := ordOf? L orderTypes t | return .error "no order term"
+  let (lt, le) := if swap then ord (.var 1) (.var 0) else ord (.var 0) (.var 1)
   let mut all := true
   for (a, b) in pairs do
     let some va := (embedV L t (Ty.up t ht a)).bind Val.term? | return .error "no value"
@@ -1565,8 +1565,8 @@ def invariantCheck (solver : Solver) : IO Bool := do
         | IO.println "smt-check: machine invariants: the model does not decode"; return false
       let step := s.machines.toSigma.flatMap fun ⟨m, insts⟩ => insts.flatMap fun i =>
         Step.broken (m.invariants.fn (.inl (i.key, i.state, s.records, s.now, ()), ()))
-      let read := instBroken L prelude M invM.key checks
-      let inSlots := (checks.filter fun c => (c.occupied.denote M).toBool).flatMap (brokenIn M ·.rules)
+      let read := instBroken M checks
+      let inSlots := (checks.slots.filter fun c => (c.occupied.denote M).toBool).flatMap (brokenIn M ·.rules)
       let mut ok := true
       if read != step || step != ["one", "other"] then
         IO.println s!"smt-check: machine invariants: read {read}, the step's {step}"; ok := false

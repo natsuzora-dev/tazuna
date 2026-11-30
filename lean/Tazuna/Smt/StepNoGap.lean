@@ -50,37 +50,36 @@ theorem ruleTerms_sound (hL : SortedLayout L) (hr : Got L Ty.rules) (rs : Term) 
   exact sound_bind hs fun raw _ => litRules_sound raw
 
 mutual
-theorem ordT_some (T : List TypeDecl) : (t : Ty) → t.orderable = true → L.Has t → (x y : Term) →
-    (ordT L T t x y).isSome = true
-  | .int, _, _, _, _ | .point _, _, _, _, _ | .str, _, _, _, _ | .span, _, _, _, _ | .bool, _, _, _, _ => rfl
-  | .id, _, h, _, _ => by
+theorem ordOf_some (T : List TypeDecl) : (t : Ty) → t.orderable = true → L.Has t → (ordOf? L T t).isSome = true
+  | .int, _, _ | .point _, _, _ | .str, _, _ | .span, _, _ | .bool, _, _ => rfl
+  | .id, _, h => by
     obtain ⟨x, hx⟩ := Option.isSome_iff_exists.1 (show (L.find? .id).isSome = true from h)
-    simp [ordT, hx]
-  | .tuple ts, ho, h, x, y => by
+    simp [ordOf?, hx]
+  | .tuple ts, ho, h => by
     obtain ⟨⟨d, n⟩, hd⟩ := Option.isSome_iff_exists.1 h.2
-    simp only [ordT, hd, Option.bind_some]
-    exact ordFields_some T d ts (by simpa [Ty.orderable] using ho) h.1 x y 0
-  | .adt i a [fs], ho, h, x, y => by
+    simp only [ordOf?, hd, Option.bind_some]
+    exact ordFields_some T d ts (by simpa [Ty.orderable] using ho) h.1 0
+  | .adt i a [fs], ho, h => by
     obtain ⟨⟨d, n⟩, hd⟩ := Option.isSome_iff_exists.1 h.2
-    simp only [ordT, hd, Option.bind_some]
-    exact ordFields_some T d fs (by simpa [Ty.orderable] using ho) h.1.1 x y 0
-  | .adt i a [], ho, h, x, y => by
+    simp only [ordOf?, hd, Option.bind_some]
+    exact ordFields_some T d fs (by simpa [Ty.orderable] using ho) h.1.1 0
+  | .adt i a [], ho, h => by
     obtain ⟨⟨d, n⟩, hd⟩ := Option.isSome_iff_exists.1 h.2
-    simp [ordT, hd]
-  | .adt i a (v1 :: v2 :: vs), ho, h, x, y => by
+    simp [ordOf?, hd]
+  | .adt i a (v1 :: v2 :: vs), ho, h => by
     obtain ⟨⟨d, n⟩, hd⟩ := Option.isSome_iff_exists.1 h.2
     have hv : (v1 :: v2 :: vs).all (·.isEmpty) = true := by simpa [Ty.orderable] using ho
-    simp only [ordT, hv, ite_true, hd, Option.map_some, Option.isSome_some]
-  | .list _, ho, _, _, _ | .bag _, ho, _, _, _ | .table .., ho, _, _, _ | .fn .., ho, _, _, _
-  | .param _, ho, _, _, _ | .dsl .., ho, _, _, _ => by simp [Ty.orderable] at ho
+    simp only [ordOf?, hv, ite_true, hd, Option.map_some, Option.isSome_some]
+  | .list _, ho, _ | .bag _, ho, _ | .table .., ho, _ | .fn .., ho, _
+  | .param _, ho, _ | .dsl .., ho, _ => by simp [Ty.orderable] at ho
 theorem ordFields_some (T : List TypeDecl) (d : Nat) : (ts : List Ty) → Ty.orderables ts = true →
-    Layout.HasWiths L (Layout.HasDsl L) ts → (x y : Term) → (j : Nat) → (ordFields L T d ts x y j).isSome = true
-  | [], _, _, _, _, _ => rfl
-  | t :: ts, ho, h, x, y, j => by
+    Layout.HasWiths L (Layout.HasDsl L) ts → (j : Nat) → (ordFields? L T d ts j).isSome = true
+  | [], _, _, _ => rfl
+  | t :: ts, ho, h, j => by
     simp only [Ty.orderables, Bool.and_eq_true] at ho
-    obtain ⟨a, ha⟩ := Option.isSome_iff_exists.1 (ordT_some T t ho.1 h.1 (.sel d 0 j x) (.sel d 0 j y))
-    obtain ⟨b, hb⟩ := Option.isSome_iff_exists.1 (ordFields_some T d ts ho.2 h.2 x y (j + 1))
-    simp [ordFields, ha, hb]
+    obtain ⟨a, ha⟩ := Option.isSome_iff_exists.1 (ordOf_some T t ho.1 h.1)
+    obtain ⟨b, hb⟩ := Option.isSome_iff_exists.1 (ordFields_some T d ts ho.2 h.2 (j + 1))
+    simp [ordFields?, ha, hb]
 end
 
 /-- A request's admission, from an `accepts` code with no gap behind it, has none. -/
@@ -210,9 +209,9 @@ theorem instCtxT_sound {m : MachineV r e} (h : MachineGot L m) (key state record
     Sound (fun _ => True) (instCtxT L m key state records now) :=
   ctorOf_sound h.ctx _ _
 
-theorem ordKey_sound (T : List TypeDecl) {m : MachineV r e} (h : MachineGot L m) (x y : Term) :
-    Sound (fun _ => True) (need (lacks m.key) (ordT L T m.key x y)) := by
-  obtain ⟨z, hz⟩ := Option.isSome_iff_exists.1 (ordT_some T m.key h.orderable h.key.1 x y)
+theorem ordKey_sound (T : List TypeDecl) {m : MachineV r e} (h : MachineGot L m) :
+    Sound (fun _ => True) (need (lacks m.key) (ordOf? L T m.key)) := by
+  obtain ⟨z, hz⟩ := Option.isSome_iff_exists.1 (ordOf_some T m.key h.orderable h.key.1)
   rw [hz]; trivial
 
 theorem encodeInstInvariants_sound (hL : SortedLayout L) (T : List TypeDecl) {m : MachineV r e}
@@ -221,7 +220,7 @@ theorem encodeInstInvariants_sound (hL : SortedLayout L) (T : List TypeDecl) {m 
     Sound (fun _ => True) (encodeInstInvariants L T m me inv tbl records now) := by
   unfold encodeInstInvariants
   refine sound_bind (sound_mapM _ fun ⟨f, key, entry⟩ _ => ?_) fun _ _ =>
-    sound_bind (ordKey_sound T h tt tt) fun _ _ => trivial
+    sound_bind (ordKey_sound T h) fun _ _ => trivial
   simp only [instCheckAt]
   refine sound_bind (instCtxT_sound h _ _ _ _) fun _ _ => ?_
   refine sound_bind (ofDataE_sound (P := P) (ds := ds) (H := H) _ h.ctx) fun cx hcx => ?_
@@ -333,8 +332,7 @@ theorem rankStarts_sound (T : List TypeDecl) {m : MachineV r e} (h : MachineGot 
   unfold rankStarts
   refine sound_mapM _ fun s _ => ?_
   unfold rankStart
-  refine sound_bind (sound_mapM _ fun s' _ => ?_) fun _ _ => trivial
-  exact sound_bind (ordKey_sound T h _ _) fun _ _ => trivial
+  exact sound_bind (ordKey_sound T h) fun _ _ => trivial
 
 theorem ownStarts_sound (T : List TypeDecl) {m : MachineV r e} (h : MachineGot L m) (dopt : Nat) (none : Bool)
     (os : List StartSlot) (q : Term) : Sound (fun _ => True) (ownStarts L T m dopt none os q) := by

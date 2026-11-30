@@ -215,7 +215,7 @@ theorem finished_after {fo : FinishOut v} {s0 : State v} {a : Step.Acc v} {outco
     (Holds M fo.ok ↔ ∀ f, r.outcome ≠ .fault f) ∧ (Holds M fo.ok → StateRel M L T shs (fo.state now) r.state) := by
   obtain ⟨hF, hm⟩ := hf
   have hok : Holds M fo.ok ↔ ¬ Holds M fo.settle.faultT ∧ brokenIn M fo.invariants = [] ∧
-      checksBroken L T M v.machines fo.checks = [] := by
+      checksBroken M v.machines fo.checks = [] := by
     simp only [FinishOut.ok, holds_andT, holds_not, holds_allT_rules]
     exact and_congr_right fun _ => and_congr_right fun _ => ⟨nil_of_instHold _ _, instHold_of_nil _ _⟩
   cases hfo : fo.settle.fault? M with

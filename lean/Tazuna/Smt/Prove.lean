@@ -32,15 +32,15 @@ def instBrokenT (sel : String) (checks : List InstCheck) : Term :=
   anyT (checks.map fun c => .and c.occupied (brokenT sel c.rules))
 
 /-- Whether every instance's rules hold. -/
-def instHoldT (checks : List InstCheck) : Term :=
-  allT (checks.map fun c => .or (.not c.occupied) (allT (c.rules.map (·.2))))
+def instHoldT (checks : InstChecks) : Term :=
+  allT (checks.slots.map fun c => .or (.not c.occupied) (allT (c.rules.map (·.2))))
 
 /-- The invariant targets of a step's end: the names of the service's rules, then each machine's. They are read from
 the end, not from the state before, since a rule broken there is what the step's fault names. -/
-def invariantTargets {v : ServiceV} (rules : List (String × Term)) (checks : PerMachine (fun _ => List InstCheck) v.machines) :
+def invariantTargets {v : ServiceV} (rules : List (String × Term)) (checks : PerMachine (fun _ => InstChecks) v.machines) :
     List FaultTarget :=
   (ruleNames rules).map (.invariant none) ++
-    checks.toSigma.flatMap fun ⟨m, cs⟩ => (ruleNames (cs.flatMap (·.rules))).map (.invariant (some m.name))
+    checks.toSigma.flatMap fun ⟨m, cs⟩ => (ruleNames (cs.slots.flatMap (·.rules))).map (.invariant (some m.name))
 
 section
 variable {v : ServiceV} {shs : List (PendingShape v.event)} {n : Nat}
@@ -96,9 +96,9 @@ def StepOut.finish? {v : ServiceV} {k : StepKind} : StepOut v k → Option (Fini
   | _ => none
 
 /-- The rules of the machine `name` the checks of a step's end read. -/
-def machineChecks {v : ServiceV} (name : String) (checks : PerMachine (fun _ => List InstCheck) v.machines) :
+def machineChecks {v : ServiceV} (name : String) (checks : PerMachine (fun _ => InstChecks) v.machines) :
     List InstCheck :=
-  checks.toSigma.flatMap fun ⟨m, cs⟩ => if m.name = name then cs else []
+  checks.toSigma.flatMap fun ⟨m, cs⟩ => if m.name = name then cs.slots else []
 
 /-- Whether a step's end breaks the invariant rule `rule` of the service (`mach` none) or of the machine `mach`. -/
 def FinishOut.broken {v : ServiceV} (fo : FinishOut v) (mach : Option String) (rule : String) : Term :=

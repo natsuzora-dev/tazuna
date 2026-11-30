@@ -4,7 +4,7 @@ import Tazuna.Smt.Order
 /-! The step encoding of machine instances. A machine's instances are one table from key to entry
 (`MachineV.table`), whose slots have no order, while the step visits instances in the canonical order of their keys.
 So each slot is encoded alone, and where the step's order shows in the outcome, as the name of the first broken
-invariant, it is read from the model by sorting the occupied slots with the order terms (`ordT`), which denote the
+invariant, it is read from the model by sorting the occupied slots with the order terms (`ordOf?`), which denote the
 canonical order. -/
 
 namespace Tazuna.Smt
@@ -17,6 +17,12 @@ structure InstCheck where
   occupied : Term
   key : Term
   rules : List (String × Term)
+
+/-- A machine's invariant checks: its key type's order terms, by which the model's occupied slots are sorted into the
+order the step checks instances in, and each slot's check. -/
+structure InstChecks where
+  order : Term → Term → Term × Term
+  slots : List InstCheck
 
 /-- One slot of a machine's instance table: whether it holds an instance, the instance's key and its entry. -/
 structure InstSlot where
@@ -112,14 +118,14 @@ def instCheckAt (m : MachineV r e) (inv : Code (Ty.fn [Ty.machineCtx m.key m.sta
     let (rs, c) ← inv (cx, ())
     pure (⟨f, key, ← ruleTerms L rs⟩, Term.ite f c tt)
 
-/-- The invariant check of each slot of the instance table `tbl`, and their condition. Refused when the key type has
-no order terms. -/
+/-- The invariant check of each slot of the instance table `tbl` with the key type's order, and their condition.
+Refused when the key type has no order terms. -/
 def encodeInstInvariants (m : MachineV r e) (me : MachineEnv L m)
     (inv : Code (Ty.fn [Ty.machineCtx m.key m.state r] Ty.rules)) (tbl records now : Term) :
-    Except Refusal (List InstCheck × Term) := do
+    Except Refusal (InstChecks × Term) := do
   let checks ← (instSlotsOf me.dd me.dt me.n tbl).mapM (instCheckAt L m inv records now)
-  let _ ← need (lacks m.key) (ordT L T m.key tt tt)
-  pure (checks.map (·.1), allT (checks.map (·.2)))
+  let order ← need (lacks m.key) (ordOf? L T m.key)
+  pure (⟨order, checks.map (·.1)⟩, allT (checks.map (·.2)))
 
 /-- The codes of the functions a machine's reaction to an event reads. -/
 structure ReactCode (m : MachineV r e) where
@@ -208,16 +214,15 @@ def encodeReact (m : MachineV r e) (me : MachineEnv L m) (rc : ReactCode m) (tbl
       slots.map fun ((sl, x), _) => ⟨sl.flag, sl.key, x⟩⟩,
     andT c0 (allT (slots.map (·.2))))
 
-/-- Whether the key of `a` comes no later than the key of `b` in the model, by the order terms. -/
-def keyLEIn (M : Model) (t : Ty) (a b : InstCheck) : Bool :=
-  match ordT L T t a.key b.key with
-  | some (_, le) => (le.denote M).toBool
-  | none => true
+/-- Whether the key of `a` comes no later than the key of `b` in the model, by the order terms `order`. -/
+def keyLEIn (M : Model) (order : Term → Term → Term × Term) (a b : InstCheck) : Bool :=
+  ((order a.key b.key).2.denote M).toBool
 
 /-- The names of the broken invariants of the instances the model's table holds, in the canonical order of their
 keys: the order the step checks them in. -/
-def instBroken (M : Model) (t : Ty) (checks : List InstCheck) : List String :=
-  ((checks.filter fun c => (c.occupied.denote M).toBool).mergeSort (keyLEIn L T M t)).flatMap (brokenIn M ·.rules)
+def instBroken (M : Model) (checks : InstChecks) : List String :=
+  ((checks.slots.filter fun c => (c.occupied.denote M).toBool).mergeSort (keyLEIn M checks.order)).flatMap
+    (brokenIn M ·.rules)
 
 end
 
@@ -248,38 +253,6 @@ theorem eq_of_keysUnique {κ ν : Type} (f : κ → κ → Bool) (g : κ × ν �
       exact absurd hab (by simp [(hu.1 q hq).2])
     · exact eq_of_keysUnique f g key hkey l hu.2 ha hb hab
 
-end
-
-mutual
-/-- Whether the order terms exist depends on the type alone, not on the compared terms. -/
-theorem ordT_isSome (L : Layout) (T : List TypeDecl) : (t : Ty) → (x y x' y' : Term) → (ordT L T t x y).isSome = (ordT L T t x' y').isSome
-  | .int, _, _, _, _ | .point _, _, _, _, _ | .str, _, _, _, _ | .span, _, _, _, _ | .bool, _, _, _, _ => rfl
-  | .id, _, _, _, _ => by simp only [ordT]; cases L.find? .id <;> rfl
-  | .tuple ts, x, y, x', y' => by
-    simp only [ordT]
-    cases L.find? (.tuple ts) with
-    | none => rfl
-    | some p => exact ordFields_isSome L T p.1 ts x y x' y' 0
-  | .adt i a vs, x, y, x', y' => by
-    rcases vs with _ | ⟨fs, _ | ⟨_, _⟩⟩
-    · simp only [ordT]; cases L.find? (.adt i a []) <;> rfl
-    · simp only [ordT]
-      cases L.find? (.adt i a [fs]) with
-      | none => rfl
-      | some p => exact ordFields_isSome L T p.1 fs x y x' y' 0
-    · simp only [ordT]; split <;> simp [Option.isSome_map]
-  | .list _, _, _, _, _ | .bag _, _, _, _, _ | .table .., _, _, _, _ | .fn .., _, _, _, _ | .param _, _, _, _, _
-  | .dsl .., _, _, _, _ => by simp [ordT]
-theorem ordFields_isSome (L : Layout) (T : List TypeDecl) (d : Nat) : (ts : List Ty) → (x y x' y' : Term) → (j : Nat) →
-    (ordFields L T d ts x y j).isSome = (ordFields L T d ts x' y' j).isSome
-  | [], _, _, _, _, _ => rfl
-  | t :: ts, x, y, x', y', j => by
-    simp only [ordFields]
-    have h1 := ordT_isSome L T t (.sel d 0 j x) (.sel d 0 j y) (.sel d 0 j x') (.sel d 0 j y')
-    have h2 := ordFields_isSome L T d ts x y x' y' (j + 1)
-    cases ha : ordT L T t (.sel d 0 j x) (.sel d 0 j y) <;> cases hb : ordT L T t (.sel d 0 j x') (.sel d 0 j y') <;>
-      simp_all
-    all_goals cases hc : ordFields L T d ts x y (j + 1) <;> cases hd : ordFields L T d ts x' y' (j + 1) <;> simp_all
 end
 
 section
@@ -399,13 +372,13 @@ theorem instBroken_eq (m : MachineV r e) (hko : m.key.ordered T = true)
     (hinv : Smt.Rel M L _ (Ty.up _ m.inv_data m.invariants.fn) inv) (recs : r.den0) (tnow : Int) {records now : Term}
     (hrec : RelV L r (Ty.up _ m.records_data recs) (records.denote M)) (hnow : now.denote M = .int tnow)
     {x : Term} (tbl : m.table.den0) (htbl : RelV L m.table (Ty.up _ m.table_data tbl) (x.denote M))
-    {me : MachineEnv L m} {checks : List InstCheck} {cond : Term}
+    {me : MachineEnv L m} {checks : InstChecks} {cond : Term}
     (henc : encodeInstInvariants L T m me inv x records now = .ok (checks, cond)) (hc : Holds M cond) :
-    instBroken L T M m.key checks =
+    instBroken M checks =
       (instancesOf T m tbl).flatMap fun i => Step.broken (m.invariants.fn (.inl (i.key, i.state, recs, tnow, ()), ())) := by
   obtain ⟨d, n, dt, h1⟩ := me
   obtain ⟨cs, h3, henc⟩ := bind_ok.1 henc
-  obtain ⟨p0, h4, henc⟩ := bind_ok.1 henc
+  obtain ⟨order, h4, henc⟩ := bind_ok.1 henc
   cases pure_ok.1 henc
   have htbl' : Smt.Rel M L (.table m.key m.state) (Ty.up _ m.table_data tbl) x := htbl
   obtain ⟨sv, ys, hS, -, -, hp, hh⟩ := table_view htbl' h1
@@ -418,13 +391,10 @@ theorem instBroken_eq (m : MachineV r e) (hko : m.key.ordered T = true)
       RelV L m.key (Ty.up _ m.key_data i.key) (c.key.denote M) ∧
       brokenIn M c.rules = Step.broken (m.invariants.fn (.inl (i.key, i.state, recs, tnow, ()), ())))
     (fun c y ⟨hk, hb⟩ => ⟨by simp only [inst, instOf]; rw [Ty.up_down]; exact hk, hb⟩) hQ
-  have hsort := forall2_mergeSort (le := keyLEIn L T M m.key) (le' := keyLE T m) hQ' (by
+  have hsort := forall2_mergeSort (le := keyLEIn M order) (le' := keyLE T m) hQ' (by
     intro a b i j ⟨ha, _⟩ ⟨hb, _⟩
-    have hs : (ordT L T m.key a.key b.key).isSome = true := by
-      rw [ordT_isSome L T m.key a.key b.key tt tt]; exact Option.isSome_iff_exists.2 ⟨_, need_ok.1 h4⟩
-    obtain ⟨p, hpp⟩ := Option.isSome_iff_exists.1 hs
-    have ho := ordT_rel L T m.key a.key b.key p hpp m.key_data i.key j.key ha hb
-    simp only [keyLEIn, hpp, keyLE, ho.2, Val.toBool])
+    have ho := ordOf_rel L T m.key a.key b.key order (need_ok.1 h4) m.key_data i.key j.key ha hb
+    simp only [keyLEIn, keyLE, ho.2, Val.toBool])
   unfold instBroken
   rw [forall2_flatMap (fun c i h => h.2) hsort]
   congr 1

@@ -133,7 +133,7 @@ def Ty.wiress : List (List Ty) → Bool
 end
 
 mutual
-/-- Whether the solver compares values of a type by terms (`Tazuna.Smt.ordT`): Ints, dates, strings and ids, Bool and
+/-- Whether the solver compares values of a type by terms (`Tazuna.Smt.ordOf?`): Ints, dates, strings and ids, Bool and
 enumerations, and tuples and one-variant records of such types. -/
 def Ty.orderable : Ty → Bool
   | .int | .point _ | .str | .id | .span | .bool => true

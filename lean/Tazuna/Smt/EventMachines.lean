@@ -34,7 +34,7 @@ def encodeMachines : (ms : List (MachineV r e)) → PerMachine (MachineEnv L) ms
 
 /-- Every machine's instance invariant checks on the tables `xs`, machines in order. -/
 def encodeInstChecks : (ms : List (MachineV r e)) → PerMachine (MachineEnv L) ms → PerMachine (fun _ => Term) ms →
-    (records now : Term) → Except Refusal (PerMachine (fun _ => List InstCheck) ms × Term)
+    (records now : Term) → Except Refusal (PerMachine (fun _ => InstChecks) ms × Term)
   | [], .nil, .nil, _, _ => pure (.nil, tt)
   | m :: ms, .cons me mes, .cons x xs, records, now => do
     let (inv, c0) ← m.invariants.code L
@@ -44,9 +44,9 @@ def encodeInstChecks : (ms : List (MachineV r e)) → PerMachine (MachineEnv L) 
 
 /-- The broken instance invariants the checks read from the model, each with its machine, machines in order. -/
 def checksBroken (M : Model) :
-    (ms : List (MachineV r e)) → PerMachine (fun _ => List InstCheck) ms → List InvariantRule
+    (ms : List (MachineV r e)) → PerMachine (fun _ => InstChecks) ms → List InvariantRule
   | [], .nil => []
-  | m :: ms, .cons cs rest => (instBroken L T M m.key cs).map (InvariantRule.mk (some m.name)) ++ checksBroken M ms rest
+  | m :: ms, .cons cs rest => (instBroken M cs).map (InvariantRule.mk (some m.name)) ++ checksBroken M ms rest
 
 end
 
@@ -147,7 +147,7 @@ theorem instInvariants_exact (m : MachineV r e) {inv : Code (Ty.fn [Ty.machineCt
     {records now : Term} (hrec : RelV L r (Ty.up _ m.records_data recs) (records.denote M))
     (hnow : now.denote M = .int tnow) {x : Term} (tbl : m.table.den0)
     (htbl : RelV L m.table (Ty.up _ m.table_data tbl) (x.denote M))
-    {me : MachineEnv L m} {checks : List InstCheck} {cond : Term}
+    {me : MachineEnv L m} {checks : InstChecks} {cond : Term}
     (henc : encodeInstInvariants L T m me inv x records now = .ok (checks, cond)) :
     Holds M cond ↔ ∀ i ∈ instancesOf T m tbl, m.invariants.appFits L.count (.inl (i.key, i.state, recs, tnow, ()), ()) := by
   obtain ⟨d, n, dt, h1⟩ := me
@@ -271,10 +271,10 @@ theorem instChecks_encode (recs : v.records.den0) (tnow : Int) {records now : Te
     (hrec : RelV L v.records (Ty.up _ v.records_data recs) (records.denote M)) (hnow : now.denote M = .int tnow) :
     (ms : List (MachineV v.records v.event)) → (mes : PerMachine (MachineEnv L) ms) →
     (xs : PerMachine (fun _ => Term) ms) → (sms : Step.Machines ms) → MachinesRel M L T ms xs sms →
-    (∀ m ∈ ms, m.key.ordered T = true) → {checks : PerMachine (fun _ => List InstCheck) ms} → {c : Term} →
+    (∀ m ∈ ms, m.key.ordered T = true) → {checks : PerMachine (fun _ => InstChecks) ms} → {c : Term} →
     encodeInstChecks L T ms mes xs records now = .ok (checks, c) →
     (Holds M c ↔ instChecksFit L.count recs tnow sms) ∧
-    (Holds M c → checksBroken L T M ms checks = instancesBroken recs tnow sms)
+    (Holds M c → checksBroken M ms checks = instancesBroken recs tnow sms)
   | [], .nil, .nil, .nil, _, _, checks, c, henc => by
     simp only [encodeInstChecks, pure, Except.pure, Except.ok.injEq, Prod.mk.injEq] at henc
     obtain ⟨rfl, rfl⟩ := henc

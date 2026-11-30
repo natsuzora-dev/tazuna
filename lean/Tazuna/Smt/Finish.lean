@@ -131,7 +131,7 @@ structure FinishOut (v : ServiceV) where
   events : List (Slot 1)
   news : List PendingSlot
   invariants : List (String × Term)
-  checks : PerMachine (fun _ => List InstCheck) v.machines
+  checks : PerMachine (fun _ => InstChecks) v.machines
 
 section
 variable (L : Layout) (T : List TypeDecl)
@@ -198,7 +198,7 @@ def Finished (M : Model) (L : Layout) (T : List TypeDecl)
   fo.settle.faultT.denote M = .bool (fo.settle.fault? M).isSome ∧
   match fo.settle.fault? M with
   | some f => r = ⟨s0, .fault f, [], []⟩
-  | none => match (brokenIn M fo.invariants).map (InvariantRule.mk none) ++ checksBroken L T M v.machines fo.checks with
+  | none => match (brokenIn M fo.invariants).map (InvariantRule.mk none) ++ checksBroken M v.machines fo.checks with
     | b :: bs => r = ⟨s0, .fault (.invariant (b :: bs)), [], []⟩
     | [] => ∃ e, Ended M L T shs fo a outcome r e
 
@@ -366,14 +366,14 @@ theorem finish_encode {P : List AnySite} {E : List AnyEffectSite} (chk : Checked
       have hinvs : Step.invariants ({ a.state with records := recs2, machines := ms2, fresh := fr2,
                                                    pending := a.state.pending ++ ps1 ++ ps2,
                                                    nextId := a.state.nextId + ps1.length + ps2.length } : State v) =
-          (brokenIn M rules).map (InvariantRule.mk none) ++ checksBroken L T M v.machines checks := by
+          (brokenIn M rules).map (InvariantRule.mk none) ++ checksBroken M v.machines checks := by
         simp only [Step.invariants]
         rw [hb, hbs]
         rfl
       simp only [List.append_assoc, Nat.add_assoc] at hinvs ⊢
       rw [hl1, hl2] at hinvs ⊢
       rw [hinvs]
-      cases (brokenIn M rules).map (InvariantRule.mk none) ++ checksBroken L T M v.machines checks with
+      cases (brokenIn M rules).map (InvariantRule.mk none) ++ checksBroken M v.machines checks with
       | cons n ns => rfl
       | nil =>
         refine ⟨⟨recs2, ms2, fr2, evs1 ++ evs2, ps1 ++ ps2⟩, ?_, f1, f2, f3, ?_, ⟨ps', by simpa using hperm, hrelP⟩,
