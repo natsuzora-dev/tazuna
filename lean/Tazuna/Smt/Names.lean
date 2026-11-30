@@ -1,6 +1,6 @@
 import Tazuna.Smt.State
 import Tazuna.Smt.CodeInjective
-import Tazuna.Semantics.Valid
+import Tazuna.Semantics.Run
 
 /-! Which names a stored value holds, as a term: every fresh id it holds was made before the counter `n`, and so was
 every counter it holds (`namesT`). A state on valid inputs holds no other names (`Step.StateSupp`), which the

@@ -1,6 +1,6 @@
 import Tazuna.Semantics.StepExamples
 import Tazuna.Semantics.Response
-import Tazuna.Semantics.Valid
+import Tazuna.Semantics.Run
 import Tazuna.Semantics.GenTarget
 
 /-! Examples of what runs mean beyond one step, on hand-written steps and on runs of the example service `sum`:

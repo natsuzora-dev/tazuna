@@ -1,4 +1,4 @@
-import Tazuna.Semantics.Valid
+import Tazuna.Semantics.Run
 import Tazuna.Smt.NameCode
 
 /-! The inputs `explore` tries from a state, TLC's next-state relation over the constants a model gives: per input

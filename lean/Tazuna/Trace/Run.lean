@@ -1,4 +1,4 @@
-import Tazuna.Semantics.Valid
+import Tazuna.Semantics.Run
 import Tazuna.Trace.Line
 
 /-! Running a scenario: each step becomes one input line, the step runs, and its outputs become out lines. The trace

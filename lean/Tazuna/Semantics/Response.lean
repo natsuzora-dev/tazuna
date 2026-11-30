@@ -1,4 +1,4 @@
-import Tazuna.Semantics.Valid
+import Tazuna.Semantics.Run
 
 /-! What a response means: "after each event `trigger` satisfying `after`, an event satisfying
 `then(trigger, event)` within `within` ms". A run violates it when some step applies an `after` event and a later step
