@@ -536,6 +536,16 @@ theorem capturedCodes_sound {Γ : List Ty} (hg : Got L (.tuple Γ)) (d : Nat) (x
     Sound (fun σ => CodesOk L P ds H Γ σ) (need (.unexpected (.function (.tuple Γ))) (tupleCodes d Γ x 0)) :=
   sound_mono (sound_need fun _ => rfl) fun _ hσ => tupleCodes_ok d x Γ 0 hσ fun u hu => avail_of_got (got_tuple hg u hu)
 
+theorem encodeOnAnswer_sound (hL : SortedLayout L) {e t : Ty} (he : Got L (.list e)) {Γ : List Ty}
+    (site : Site Γ (Ty.fn [t] (.list e))) (hs : SiteCodeOk L P ds H ⟨Γ, _, site⟩) {σ : Codes Γ}
+    (hσ : CodesOk L P ds H Γ σ) {ac : Code t} (hac : CodeOk L P ds H t ac) :
+    Sound (fun _ => True) (encodeOnAnswer L site σ ac) := by
+  unfold encodeOnAnswer
+  refine sound_bind (hs σ hσ) fun _ hoa => ?_
+  refine sound_bind (apply_sound hoa ⟨hac, trivial⟩ (avail_of_got he)) fun _ _ => ?_
+  refine sound_bind (dataTermE_sound _) fun _ _ => ?_
+  exact sound_bind (collD_sound hL (avail_of_got he) fun g => ⟨g.2.2, g.2.1⟩) fun _ _ => trivial
+
 theorem encodeOwnCommand_sound {shs : List (PendingShape v.event)} (h : ServiceGot L P ds H v shs) (T : List TypeDecl)
     (senv : ServiceEnv L v shs) {x : CommandV v.records v.event v.caller} (hx : CommandOk L P ds H v x)
     {cc : CommandCode x} (hacc : CodeOk L P ds H _ cc.accepts) (hdec : CodeOk L P ds H _ cc.decide)
@@ -555,10 +565,7 @@ theorem encodeOwnCommand_sound {shs : List (PendingShape v.event)} (h : ServiceG
   refine sound_bind (ctorOf_sound hans _ _) fun _ _ => ?_
   refine sound_bind (ctorOf_sound hans _ _) fun _ _ => ?_
   refine sound_bind (ofDataE_sound (P := P) (ds := ds) (H := H) _ hans) fun ac hac => ?_
-  refine sound_bind (hs σ hσ) fun _ hoa => ?_
-  refine sound_bind (apply_sound hoa ⟨hac, trivial⟩ (avail_of_got h.events)) fun _ _ => ?_
-  refine sound_bind (dataTermE_sound _) fun _ _ => ?_
-  refine sound_bind (collD_sound hL (avail_of_got h.events) fun g => ⟨g.2.2, g.2.1⟩) fun _ _ => ?_
+  refine sound_bind (encodeOnAnswer_sound hL h.events site hs hσ hac) fun _ _ => ?_
   exact sound_bind (encodeEvents_sound h T senv happ _ _ _ _ _ _) fun _ _ => trivial
 
 theorem encodeOwnQuery_sound {shs : List (PendingShape v.event)} (h : ServiceGot L P ds H v shs) (T : List TypeDecl)
@@ -575,10 +582,7 @@ theorem encodeOwnQuery_sound {shs : List (PendingShape v.event)} (h : ServiceGot
   refine sound_bind (encodeAdmit_sound hL hacc (avail_of_got h.origin) hx.input h.rules _ _ _) fun _ _ => ?_
   refine sound_bind (encodeQueryCtx_sound (P := P) (ds := ds) (H := H) hx.ctx _ _ _ _) fun a ha => ?_
   refine sound_bind (apply_sound hres ⟨ha, trivial⟩ hx.output) fun _ hout => ?_
-  refine sound_bind (hs σ hσ) fun _ hoa => ?_
-  refine sound_bind (apply_sound hoa ⟨hout, trivial⟩ (avail_of_got h.events)) fun _ _ => ?_
-  refine sound_bind (dataTermE_sound _) fun _ _ => ?_
-  refine sound_bind (collD_sound hL (avail_of_got h.events) fun g => ⟨g.2.2, g.2.1⟩) fun _ _ => ?_
+  refine sound_bind (encodeOnAnswer_sound hL h.events site hs hσ hout) fun _ _ => ?_
   exact sound_bind (encodeEvents_sound h T senv happ _ _ _ _ _ _) fun _ _ => trivial
 
 theorem encodeOwnKind_sound {shs : List (PendingShape v.event)} (h : ServiceGot L P ds H v shs) (T : List TypeDecl)
@@ -747,11 +751,8 @@ theorem encodeAnswer_sound {shs : List (PendingShape v.event)} (h : ServiceGot L
   refine sound_bind (findE_sound hL (avail_of_got ha.answerΓ) has_find_tuple) fun _ _ => ?_
   refine sound_bind (capturedCodes_sound (P := P) (ds := ds) (H := H) ha.answerΓ _ _) fun σ hσ => ?_
   refine sound_bind (ofDataE_sound (P := P) (ds := ds) (H := H) _ ha.answer) fun vc hvc => ?_
-  refine sound_bind (ha.onAnswer σ hσ) fun _ hoa => ?_
-  refine sound_bind (apply_sound hoa ⟨hvc, trivial⟩ (avail_of_got h.events)) fun _ _ => ?_
+  refine sound_bind (encodeOnAnswer_sound hL h.events sh.onAnswer ha.onAnswer hσ hvc) fun _ _ => ?_
   refine sound_bind (ensuresTerms_sound hL h.rules ha _ _ _ hvc) fun _ _ => ?_
-  refine sound_bind (dataTermE_sound _) fun _ _ => ?_
-  refine sound_bind (collD_sound hL (avail_of_got h.events) fun g => ⟨g.2.2, g.2.1⟩) fun _ _ => ?_
   refine sound_bind (encodeEvents_sound h T senv happ _ _ _ _ _ _) fun _ _ => ?_
   exact sound_bind (encodeFinish_sound h T senv happ hinv _ _ _ _) fun _ _ => trivial
 

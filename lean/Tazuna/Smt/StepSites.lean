@@ -154,7 +154,7 @@ theorem step_sites {P : List AnySite} {v : ServiceV} (senv : ServiceEnv L v (sha
     obtain ⟨⟨o, c, cs⟩, hans, henc⟩ := bind_ok.1 henc
     cases pure_ok.1 henc
     unfold encodeAnswer at hans
-    iterate 9 obtain ⟨_, -, hans⟩ := bind_ok.1 hans
+    iterate 6 obtain ⟨_, -, hans⟩ := bind_ok.1 hans
     obtain ⟨⟨fo, cf, cfx⟩, hf, hans⟩ := bind_ok.1 hans
     cases pure_ok.1 hans
     exact finish_codes hf

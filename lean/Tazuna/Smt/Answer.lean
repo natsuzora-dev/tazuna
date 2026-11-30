@@ -268,13 +268,9 @@ def encodeAnswer (P : List AnySite) (live : Option (List SiteId)) (shs : List (P
   let (da, _) ← L.findE (.tuple sh.answerΓ)
   let σa ← need (.unexpected (.function (.tuple sh.answerΓ))) (tupleCodes da sh.answerΓ (.sel de k 3 entry) 0)
   let vc ← Code.ofDataE _ value
-  let (oa, c1) ← sh.onAnswer.code L σa
-  let (evs, c2) ← oa (vc, ())
+  let (evs, c1, c2) ← encodeOnAnswer L sh.onAnswer σa vc
   let (rules, c3) ← ensuresTerms L sh de k entry vc
-  let evt ← Code.dataTermE _ evs
-  let (dl, nl, dtl) ← collD L (.list v.event) [v.event]
-  let (o, c4) ← encodeEvents L T v shs senv fin.apply S.now (slotsOf dl dtl nl 1 evt) S.records S.machines S.nextId
-    (.int 0)
+  let (o, c4) ← encodeEvents L T v shs senv fin.apply S.now evs S.records S.machines S.nextId (.int 0)
   let ⟨fo, cf, cfx⟩ ← encodeFinish L T P live v shs senv fin.apply fin.invariants S.now S.fresh
     (slotsTerm senv.dT senv.dtT (filterSlots PS (keepQs to PS))) o
   pure ⟨⟨hit, rules, fo⟩,
@@ -370,11 +366,8 @@ theorem answer_encode {P : List AnySite} {E : List AnyEffectSite} (chk : Checked
   obtain ⟨⟨da, dan⟩, h4, henc⟩ := bind_ok.1 henc
   obtain ⟨σa, h5, henc⟩ := bind_ok.1 henc
   obtain ⟨vc, h6, henc⟩ := bind_ok.1 henc
-  obtain ⟨⟨oa, c1⟩, h7, henc⟩ := bind_ok.1 henc
-  obtain ⟨⟨evs, c2⟩, h8, henc⟩ := bind_ok.1 henc
+  obtain ⟨⟨evS, c1, c2⟩, h7, henc⟩ := bind_ok.1 henc
   obtain ⟨⟨rules, c3⟩, h9, henc⟩ := bind_ok.1 henc
-  obtain ⟨evt, h10, henc⟩ := bind_ok.1 henc
-  obtain ⟨⟨dl, nl, dtl⟩, h11, henc⟩ := bind_ok.1 henc
   obtain ⟨⟨oe, c4⟩, h12, henc⟩ := bind_ok.1 henc
   obtain ⟨⟨fo, cf, cfx'⟩, h12', henc⟩ := bind_ok.1 henc
   cases pure_ok.1 henc
@@ -456,21 +449,8 @@ theorem answer_encode {P : List AnySite} {E : List AnyEffectSite} (chk : Checked
       show sh.onAnswer.fn _ = _; rw [hY3]
     rw [hOA]
     have hvc : Smt.Rel M L _ (Ty.up _ hans value) vc := (rel_ofTerm (need_ok.1 h6) _).2 hval
-    have hta : (Ty.tuple [answerTy sh.output sh.rejection]).isData = true := by simp [Ty.isData, Ty.isDatas, hans]
-    have hargs := rels1 hans hta hvc
-    have hnfa : ∀ t ∈ [answerTy sh.output sh.rejection], t.isFn = false := by
-      simp only [List.mem_singleton, forall_eq]; exact ofTerm_notFn (need_ok.1 h6)
-    have x1 := encode_exact sh.onAnswer.defs sh.onAnswer.defs.eval (sh.onAnswer.defs.encode L)
-      (sh.onAnswer.defs.fits L.count) (Defs.encode_agrees M L sh.onAnswer.defs) (Defs.encode_exact M L sh.onAnswer.defs)
-      sh.onAnswer.body σa f3 (FTs.dflt _) hσa (frels_of_notFn (tupleCodes_notFn _ _ _ (need_ok.1 h5)) _ _ _) oa c1 h7
-    have hfit3 : (sh.onAnswer.fn (Ty.down _ hd3 f3)).fits L.count = Expr.fits L.count sh.onAnswer.defs
-        sh.onAnswer.defs.eval (sh.onAnswer.defs.fits L.count) sh.onAnswer.body f3 (FTs.dflt _) := by
-      have e : Ty.up (.tuple sh.answerΓ) sh.onAnswer.hΓ (Ty.down _ hd3 f3) = f3 := Ty.up_down _ hd3 f3
-      simp only [Fun.fits, Site.fn]; rw [e]
-    have e1 : Holds M c1 ↔ ((sh.onAnswer.fn (Ty.down _ hd3 f3)).fits L.count).1 := by rw [hfit3]; exact x1.1
-    have e2 : Holds M c1 → (Holds M c2 ↔ (sh.onAnswer.fn (Ty.down _ hd3 f3)).appFits L.count (value, ())) := fun hc1 => by
-      have := (x1.2 hc1 _ (FTs.dflt _) (vc, ()) hargs (frels_of_notFn hnfa _ _ _) evs c2 h8).1
-      rw [this]; unfold Fun.appFits; rw [hfit3]
+    have OA := onAnswer_slots sh.onAnswer (env := Ty.down _ hd3 f3) (by rw [Ty.up_down]; exact hσa)
+      (tupleCodes_notFn _ _ _ (need_ok.1 h5)) v.event_data hans (ofTerm_notFn (need_ok.1 h6)) hvc h7
     have hEns : (sh.pending to (f0, f1, f2, f3, ())).request.ensures = ensuresFn sh.ensures (Ty.down _ hd2 f2) := by
       show ensuresFn _ _ = _; rw [hY2]; rfl
     have hValR : (sh.pending to (f0, f1, f2, f3, ())).request.value = Ty.down _ hd1 f1 := hY1
@@ -504,13 +484,10 @@ theorem answer_encode {P : List AnySite} {E : List AnyEffectSite} (chk : Checked
         obtain rfl := find_det hfe (need_ok.1 g1)
         have hσe : Rels M L Γ f2 σe :=
           tupleCodes_rels Γ [] vals2 f2 σe (by rw [hsel 2 v2 rfl, hv2e]; rfl) hrel2 (need_ok.1 g2)
-        have x3 := encode_exact es.defs es.defs.eval (es.defs.encode L) (es.defs.fits L.count)
-          (Defs.encode_agrees M L es.defs) (Defs.encode_exact M L es.defs) es.body σe f2 (FTs.dflt _) hσe
-          (frels_of_notFn (tupleCodes_notFn _ _ _ (need_ok.1 g2)) _ _ _) oe ce g4
-        have hfit2 : (es.fn (Ty.down _ hd2 f2)).fits L.count = Expr.fits L.count es.defs es.defs.eval
-            (es.defs.fits L.count) es.body f2 (FTs.dflt _) := by
+        have hσe' : Rels M L Γ (Ty.up _ es.hΓ (Ty.down _ hd2 f2)) σe := by
           have e : Ty.up (.tuple Γ) es.hΓ (Ty.down _ hd2 f2) = f2 := Ty.up_down _ hd2 f2
-          simp only [Fun.fits, Site.fn]; rw [e]
+          rw [e]; exact hσe
+        have hΓe := tupleCodes_notFn _ _ _ (need_ok.1 g2)
         have hic : Smt.Rel M L si (Ty.up _ hd1 (Ty.down _ hd1 f1)) ic := by
           rw [Ty.up_down]; exact (rel_ofTerm (need_ok.1 g3) _).2 (by rw [hsel 1 v1 rfl]; exact hv1)
         have hte2 : (Ty.tuple [si, answerTy so sj]).isData = true := by
@@ -524,27 +501,17 @@ theorem answer_encode {P : List AnySite} {E : List AnyEffectSite} (chk : Checked
           rcases ht with rfl | rfl
           · exact ofTerm_notFn (need_ok.1 g3)
           · exact ofTerm_notFn (need_ok.1 h6)
-        have e3a : Holds M ce ↔ ((es.fn (Ty.down _ hd2 f2)).fits L.count).1 := by rw [hfit2]; exact x3.1
-        have e3b : Holds M ce → (Holds M ce' ↔ (es.fn (Ty.down _ hd2 f2)).appFits L.count (Ty.down _ hd1 f1, value, ())) :=
-          fun hce => by
-            have := (x3.2 hce _ (FTs.dflt _) (ic, vc, ()) hargs2 (frels_of_notFn hnf2 _ _ _) rs ce' g5).1
-            rw [this]; unfold Fun.appFits; rw [hfit2]
+        have e3a := (es.code_exact hσe' hΓe g4).1
+        have e3b := fun hce => es.app_exact hσe' hΓe g4 hce hnf2 _ _ hargs2 g5
         refine ⟨?_, fun hc3 => ?_⟩
         · rw [holds_andT]
           simp only [ensuresFn, ensuresFits]
           exact ⟨fun ⟨a, b⟩ => ⟨e3a.1 a, (e3b a).1 b⟩, fun ⟨a, b⟩ => ⟨e3a.2 a, (e3b (e3a.2 a)).2 b⟩⟩
         · rw [holds_andT] at hc3
-          have hoe := encode_agrees es.defs es.defs.eval (es.defs.encode L) (Defs.encode_agrees M L es.defs) es.body σe
-            f2 hσe oe ce g4 hc3.1
-          have hoe' : Rel M L _ (Ty.up _ es.ht (es.fn (Ty.down _ hd2 f2)).fn) oe := by
-            rw [Fun.fn, Ty.up_down]
-            have e : Ty.up (.tuple Γ) es.hΓ (Ty.down _ hd2 f2) = f2 := Ty.up_down _ hd2 f2
-            simp only [Fun.eval, Site.fn]; rw [e]; exact hoe
-          have hrs := hoe' _ _ hargs2 rs ce' g5 hc3.2
+          have hrs := es.code_rel hσe' g4 hc3.1 _ _ hargs2 rs ce' g5 hc3.2
           erw [Ty.up_fn _ Ty.rules _ hte2 rfl] at hrs
           rw [rules_broken g6 _ hrs]
           rfl
-    have hle : (Ty.list v.event).isData = true := by simp [Ty.isData, v.event_data]
     have hrem : PendingRel L (sh0 :: rest) ((slotsTerm d dt (filterSlots (slotsOf d dt n 2 S.pending)
         (keepQs toT (slotsOf d dt n 2 S.pending)))).denote M) (s.pending.filter (·.id != to)) := by
       have ha := keep_aligned (L := L) (k := .dsl .fresh []) (w := pendingEntry (sh0 :: rest)) rfl (to : Nat) toT hto hS hh
@@ -571,16 +538,7 @@ theorem answer_encode {P : List AnySite} {E : List AnyEffectSite} (chk : Checked
               { state := { s with pending := s.pending.filter (·.id != to) } }
               ((sh.onAnswer.fn (Ty.down _ hd3 f3)).fn (value, ()))))) := by
       intro hc1 hc2 hc3
-      have hoa' := sh.onAnswer.code_rel (env := Ty.down _ hd3 f3) (by rw [Ty.up_down]; exact hσa) h7 hc1
-      have hevs := hoa' _ (vc, ()) hargs evs c2 h8 hc2
-      erw [Ty.up_fn _ _ _ hta hle] at hevs
-      have hevs' : RelV L (.list v.event) (Ty.up _ hle ((sh.onAnswer.fn (Ty.down _ hd3 f3)).fn (value, ())))
-          (evt.denote M) := (rel_term (need_ok.1 h10) _).1 hevs
-      have hlv := (rel_term (need_ok.1 h10) _).2 hevs'
-      have hee : evs = evt := Option.some.inj (need_ok.1 h10)
-      subst hee
-      obtain ⟨svl, hSl, -, -, hhl⟩ := list_view (M := M) hlv h11
-      erw [Ty.up_list _ _ v.event_data] at hhl
+      obtain ⟨svl, hSl, hhl⟩ := OA.2.2 hc1 hc2
       have hbroken := hens.2 hc3
       have hall : ((allT (rules.map (·.2))).denote M).toBool = decide (Step.broken (match ensuresFn sh.ensures
           (Ty.down _ hd2 f2) with
@@ -610,10 +568,10 @@ theorem answer_encode {P : List AnySite} {E : List AnyEffectSite} (chk : Checked
     rw [holds_andT, holds_andT, holds_andT]
     constructor
     · rintro ⟨hc1, hc2, hc3, hc45⟩
-      exact ⟨e1.1 hc1, (e2 hc1).1 hc2, hens.1.1 hc3, (e45 hc1 hc2 hc3).1 hc45⟩
+      exact ⟨OA.1.1 hc1, (OA.2.1 hc1).1 hc2, hens.1.1 hc3, (e45 hc1 hc2 hc3).1 hc45⟩
     · rintro ⟨p1, p2, p3, p45⟩
-      have hc1 := e1.2 p1
-      have hc2 := (e2 hc1).2 p2
+      have hc1 := OA.1.2 p1
+      have hc2 := (OA.2.1 hc1).2 p2
       have hc3 := hens.1.2 p3
       exact ⟨hc1, hc2, hc3, (e45 hc1 hc2 hc3).2 p45⟩
   · have v.event_data : v.event.isData = true := by
@@ -696,16 +654,14 @@ theorem answer_encode {P : List AnySite} {E : List AnyEffectSite} (chk : Checked
     simp only [hhitT, ite_true] at hc'
     rw [holds_andT, holds_andT, holds_andT] at hc'
     obtain ⟨hc1, hc2, hc3, hc45⟩ := hc'
-    have hoa' := sh.onAnswer.code_rel (env := Ty.down _ hd3 f3) (by rw [Ty.up_down]; exact hσa) h7 hc1
     have hvc : Smt.Rel M L _ (Ty.up _ hans value) vc := (rel_ofTerm (need_ok.1 h6) _).2 hval
     have hta : (Ty.tuple [answerTy sh.output sh.rejection]).isData = true := by simp [Ty.isData, Ty.isDatas, hans]
-    have hargs : Smt.Rels M L [answerTy sh.output sh.rejection]
-        (Ty.up (.tuple [answerTy sh.output sh.rejection]) hta (value, ())) (vc, ()) := by
-      show Smt.Rel M L _ (Ty.up (.tuple [answerTy sh.output sh.rejection]) hta (value, ())).1 vc ∧ True
-      erw [Ty.up_tuple _ _ _ hans rfl]; exact ⟨hvc, trivial⟩
-    have hevs := hoa' _ (vc, ()) hargs evs c2 h8 hc2
-    have hle : (Ty.list v.event).isData = true := by simp [Ty.isData, v.event_data]
-    erw [Ty.up_fn _ _ _ hta hle] at hevs
+    have hargs := rels1 hans hta hvc
+    have hOA : (sh.pending to (f0, f1, f2, f3, ())).request.onAnswer = sh.onAnswer.fn (Ty.down _ hd3 f3) := by
+      show sh.onAnswer.fn _ = _; rw [hY3]
+    obtain ⟨svl, hSl, hhl⟩ := (onAnswer_slots sh.onAnswer (env := Ty.down _ hd3 f3) (by rw [Ty.up_down]; exact hσa)
+      (tupleCodes_notFn _ _ _ (need_ok.1 h5)) v.event_data hans (ofTerm_notFn (need_ok.1 h6)) hvc h7).2.2 hc1 hc2
+    rw [← hOA] at hhl
     have hbroken : brokenIn M rules = Step.broken ((sh.pending to (f0, f1, f2, f3, ())).request.holds value) := by
       show brokenIn M rules = Step.broken (RequestV.holds ⟨sh.name, sh.input, sh.output, sh.rejection,
         (Ty.down (.tuple sh.fields) sh.hdata (f0, f1, f2, f3, ())).2.1,
@@ -732,12 +688,8 @@ theorem answer_encode {P : List AnySite} {E : List AnyEffectSite} (chk : Checked
         obtain rfl := find_det hfe (need_ok.1 g1)
         have hσe : Rels M L Γ f2 σe :=
           tupleCodes_rels Γ [] vals2 f2 σe (by rw [hsel 2 v2 rfl, hv2e]; rfl) hrel2 (need_ok.1 g2)
-        have hoe := encode_agrees es.defs es.defs.eval (es.defs.encode L) (Defs.encode_agrees M L es.defs) es.body σe f2
-          hσe oe ce g4 hc3.1
-        have hoe' : Rel M L _ (Ty.up _ es.ht (es.fn (Ty.down _ hd2 f2)).fn) oe := by
-          rw [Fun.fn, Ty.up_down]
-          have e : Ty.up (.tuple Γ) es.hΓ (Ty.down _ hd2 f2) = f2 := Ty.up_down _ hd2 f2
-          simp only [Fun.eval, Site.fn]; rw [e]; exact hoe
+        have hoe' := es.code_rel (env := Ty.down _ hd2 f2)
+          (by have e : Ty.up (.tuple Γ) es.hΓ (Ty.down _ hd2 f2) = f2 := Ty.up_down _ hd2 f2; rw [e]; exact hσe) g4 hc3.1
         have hic : Smt.Rel M L si (Ty.up _ hd1 (Ty.down _ hd1 f1)) ic := by
           rw [Ty.up_down]; exact (rel_ofTerm (need_ok.1 g3) _).2 (by rw [hsel 1 v1 rfl]; exact hv1)
         have hte2 : (Ty.tuple [si, answerTy so sj]).isData = true := by
@@ -753,7 +705,6 @@ theorem answer_encode {P : List AnySite} {E : List AnyEffectSite} (chk : Checked
         erw [Ty.up_fn _ Ty.rules _ hte2 rfl] at hrs
         rw [rules_broken g6 _ hrs]
         rfl
-    have hle : (Ty.list v.event).isData = true := by simp [Ty.isData, v.event_data]
     have hrem : PendingRel L (sh0 :: rest) ((slotsTerm d dt (filterSlots (slotsOf d dt n 2 S.pending)
         (keepQs toT (slotsOf d dt n 2 S.pending)))).denote M) (s.pending.filter (·.id != to)) := by
       have ha := keep_aligned (L := L) (k := .dsl .fresh []) (w := pendingEntry (sh0 :: rest)) rfl (to : Nat) toT hto hS hh
@@ -779,16 +730,6 @@ theorem answer_encode {P : List AnySite} {E : List AnyEffectSite} (chk : Checked
       obtain ⟨hc4, hcf⟩ : Holds M c4 ∧ Holds M cf := by
         have := (holds_ite _ _ _).1 hc45; rw [hall] at this
         simpa [Val.toBool, holds_andT] using this
-      have hevs' : RelV L (.list v.event) (Ty.up _ hle ((sh.pending to (f0, f1, f2, f3, ())).request.onAnswer.fn (value, ())))
-          (evt.denote M) := by
-        show RelV L (.list v.event) (Ty.up _ hle ((sh.onAnswer.fn
-          (Ty.down (.tuple sh.fields) sh.hdata (f0, f1, f2, f3, ())).2.2.2.1).fn (value, ()))) (evt.denote M)
-        rw [hY3]; exact (rel_term (need_ok.1 h10) _).1 hevs
-      have hlv := (rel_term (need_ok.1 h10) _).2 hevs'
-      have hee : evs = evt := Option.some.inj (need_ok.1 h10)
-      subst hee
-      obtain ⟨svl, hSl, -, -, hhl⟩ := list_view (M := M) hlv h11
-      erw [Ty.up_list _ _ v.event_data] at hhl
       have hdone := loop_acc (T := T) chk hshs hshp happ0 hca senv
         { state := s' } hR.now hSl hhl hR.records hR.machines hR.nextId (q := .int 0) (q0 := 0) rfl hR.fresh h12 hc4
       exact ⟨hcf, hdone⟩

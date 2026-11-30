@@ -48,12 +48,9 @@ def encodeOwnCommand (v : ServiceV) (shs : List (PendingShape v.event)) (senv : 
   let okNil ← ctorOf L (Ty.result Ty.nil x.rejection) 0 [nil]
   let err ← ctorOf L (Ty.result Ty.nil x.rejection) 1 [dc.rejection]
   let ac ← Code.ofDataE (Ty.result Ty.nil x.rejection) (Term.share (.ite dc.ok okNil err))
-  let (oa, c5) ← site.code L σ
-  let (evs, c6) ← oa (ac, ())
-  let evt ← Code.dataTermE _ evs
-  let (dl, nl, dt) ← collD L (.list v.event) [v.event]
-  let (o2, c7) ← encodeEvents L T v shs senv apply now (slotsOf dl dt nl 1 evt) dc.after.records dc.after.tables
-    dc.after.nextId dc.after.queued
+  let (evs, c5, c6) ← encodeOnAnswer L site σ ac
+  let (o2, c7) ← encodeEvents L T v shs senv apply now evs dc.after.records dc.after.tables dc.after.nextId
+    dc.after.queued
   pure (⟨a, dc, o2⟩,
     a.gate c1 (andT cd (.ite (.and dc.ok (.not (allT (dc.ensures.map (·.2))))) tt (andT c5 (andT c6 c7)))))
 
@@ -69,11 +66,8 @@ def encodeOwnQuery (v : ServiceV) (shs : List (PendingShape v.event)) (senv : Se
   let (a, c1) ← encodeAdmit (c := Ty.origin v.caller) L qc.accepts callers caller input
   let cx ← encodeQueryCtx L records now caller input
   let (out, c2) ← qc.resolve (cx, ())
-  let (oa, c3) ← site.code L σ
-  let (evs, c4) ← oa (out, ())
-  let evt ← Code.dataTermE _ evs
-  let (dl, nl, dt) ← collD L (.list v.event) [v.event]
-  let (o, c5) ← encodeEvents L T v shs senv apply now (slotsOf dl dt nl 1 evt) records xs n q
+  let (evs, c3, c4) ← encodeOnAnswer L site σ out
+  let (o, c5) ← encodeEvents L T v shs senv apply now evs records xs n q
   pure (⟨a, o⟩, a.gate c1 (andT c2 (andT c3 (andT c4 c5))))
 
 end
@@ -171,10 +165,7 @@ theorem ownCommand_encode {P : List AnySite} {E : List AnyEffectSite} (chk : Che
   obtain ⟨okNil, h17, henc⟩ := bind_ok.1 henc
   obtain ⟨err, h18, henc⟩ := bind_ok.1 henc
   obtain ⟨ac, h19, henc⟩ := bind_ok.1 henc
-  obtain ⟨⟨oa, c5⟩, h20, henc⟩ := bind_ok.1 henc
-  obtain ⟨⟨evs, c6⟩, h21, henc⟩ := bind_ok.1 henc
-  obtain ⟨evt, h22, henc⟩ := bind_ok.1 henc
-  obtain ⟨⟨dl, nl, dt⟩, h11, henc⟩ := bind_ok.1 henc
+  obtain ⟨⟨evS, c5, c6⟩, h20, henc⟩ := bind_ok.1 henc
   obtain ⟨⟨o2, c7⟩, h23, henc⟩ := bind_ok.1 henc
   cases pure_ok.1 henc
   obtain ⟨hok, hbr⟩ := admit_rel x.data.input x.data.origin _ x.data.accepts hcc'.accepts _ hks caller input hsc hsi h1
@@ -184,32 +175,10 @@ theorem ownCommand_encode {P : List AnySite} {E : List AnyEffectSite} (chk : Che
   have hfr1 : (Term.add fresh (.int 1)).denote M = .int (Int.ofNat a1.state.fresh) := by
     simp only [Term.denote, hfresh]; rfl
   have D := decide_encode chk hshs hshp x hcc hccx happ hca senv a1 ctx hcx hnow hrec hms hn hq hfr1 h2
-  have hle : (Ty.list v.event).isData = true := x.data.events
   have hrn : (Ty.result Ty.nil x.rejection).isData = true := by
     simp [Ty.result, Ty.nil, Ty.isData, Ty.isDatas, Ty.isDatass, x.data.rejection]
-  have hta : (Ty.tuple [Ty.result Ty.nil x.rejection]).isData = true := by simp [Ty.isData, Ty.isDatas, hrn]
-  have x1 := encode_exact site.defs site.defs.eval (site.defs.encode L) (site.defs.fits L.count)
-    (Defs.encode_agrees M L site.defs) (Defs.encode_exact M L site.defs) site.body σ _ (FTs.dflt _) hσ
-    (frels_of_notFn hΓf _ _ _) oa c5 h20
-  have hfit : (site.fn env).fits L.count = Expr.fits L.count site.defs site.defs.eval (site.defs.fits L.count) site.body
-      (Ty.up _ site.hΓ env) (FTs.dflt _) := by
-    simp only [Fun.fits, Site.fn]
-  have e5 : Holds M c5 ↔ ((site.fn env).fits L.count).1 := by rw [hfit]; exact x1.1
-  have e6 : ∀ (ans : (Ty.result Ty.nil x.rejection).den0), Smt.Rel M L _ (Ty.up _ hrn ans) ac → Holds M c5 →
-      (Holds M c6 ↔ (site.fn env).appFits L.count ⟨ans, ()⟩) := fun ans hac hc5 => by
-    have := (x1.2 hc5 _ (FTs.dflt _) (ac, ()) (rels1 hrn hta hac)
-      (frels_of_notFn (by simp only [List.mem_singleton, forall_eq]; exact ofTerm_notFn (need_ok.1 h19)) _ _ _)
-      evs c6 h21).1
-    rw [this]; unfold Fun.appFits; rw [hfit]
-  have hview : ∀ (ans : (Ty.result Ty.nil x.rejection).den0), Smt.Rel M L _ (Ty.up _ hrn ans) ac → Holds M c5 →
-      Holds M c6 → ∃ sv, SlotsDen M (slotsOf dl dt nl 1 evt) sv ∧
-        Holds2 (EBag L v.event) (((site.fn env).fn ⟨ans, ()⟩).map (Ty.up _ v.event_data)) sv := fun ans hac hc5 hc6 => by
-    have hevs2 := site.code_rel hσ h20 hc5 _ (ac, ()) (rels1 hrn hta hac) evs c6 h21 hc6
-    erw [Ty.up_fn _ _ _ hta hle] at hevs2
-    have hevt := (rel_term (need_ok.1 h22) _).1 hevs2
-    obtain ⟨sv2, hS2, -, -, hh2⟩ := list_view (show Smt.Rel M L (.list v.event) (Ty.up _ hle _) evt from hevt) h11
-    erw [Ty.up_list _ _ v.event_data] at hh2
-    exact ⟨sv2, hS2, hh2⟩
+  have OA := fun (ans : (Ty.result Ty.nil x.rejection).den0) (hac : Smt.Rel M L _ (Ty.up _ hrn ans) ac) =>
+    onAnswer_slots site hσ hΓf v.event_data hrn (ofTerm_notFn (need_ok.1 h19)) hac h20
   have etail : ∀ (s : State v) (ans : (Ty.result Ty.nil x.rejection).den0), Smt.Rel M L _ (Ty.up _ hrn ans) ac →
       now.denote M = .int s.now → RelV L v.records (Ty.up _ v.records_data s.records) (dc.after.records.denote M) →
       MachinesRel M L T v.machines dc.after.tables s.machines →
@@ -217,14 +186,14 @@ theorem ownCommand_encode {P : List AnySite} {E : List AnyEffectSite} (chk : Che
     rw [holds_andT, holds_andT]
     have e7 : Holds M c5 → Holds M c6 → (Holds M c7 ↔ eventsFit L.count T s ((site.fn env).fn ⟨ans, ()⟩)) :=
       fun hc5 hc6 => by
-        obtain ⟨sv2, hS2, hh2⟩ := hview ans hac hc5 hc6
+        obtain ⟨sv2, hS2, hh2⟩ := (OA ans hac).2.2 hc5 hc6
         exact (events_encode chk hshs hshp happ hca senv _ sv2 hS2 _ hh2 s hnw hr hm h23).1
     constructor
     · rintro ⟨hc5, hc6, hc7⟩
-      exact ⟨e5.1 hc5, (e6 ans hac hc5).1 hc6, (e7 hc5 hc6).1 hc7⟩
+      exact ⟨(OA ans hac).1.1 hc5, ((OA ans hac).2.1 hc5).1 hc6, (e7 hc5 hc6).1 hc7⟩
     · rintro ⟨p5, p6, p7⟩
-      have hc5 := e5.2 p5
-      have hc6 := (e6 ans hac hc5).2 p6
+      have hc5 := (OA ans hac).1.2 p5
+      have hc6 := ((OA ans hac).2.1 hc5).2 p6
       exact ⟨hc5, hc6, (e7 hc5 hc6).2 p7⟩
   have erel : ∀ (a2 : Step.Acc v) (q1 : Nat) (ans : (Ty.result Ty.nil x.rejection).den0),
       Smt.Rel M L _ (Ty.up _ hrn ans) ac → now.denote M = .int a2.state.now →
@@ -237,7 +206,7 @@ theorem ownCommand_encode {P : List AnySite} {E : List AnyEffectSite} (chk : Che
     fun a2 q1 ans hac hnw hr hm hf hn2 hq2 h567 => by
       obtain ⟨hc5, hc6, hc7⟩ : Holds M c5 ∧ Holds M c6 ∧ Holds M c7 := by
         rw [holds_andT, holds_andT] at h567; exact h567
-      obtain ⟨sv2, hS2, hh2⟩ := hview ans hac hc5 hc6
+      obtain ⟨sv2, hS2, hh2⟩ := (OA ans hac).2.2 hc5 hc6
       exact loop_acc (T := T) chk hshs hshp happ hca senv a2 hnw hS2 hh2 hr hm hn2 hq2 hf h23 hc7
   have hacR : ∀ j, RelV L x.rejection (Ty.up _ x.data.rejection j) (dc.rejection.denote M) →
       dc.ok.denote M = .bool false → Smt.Rel M L _ (Ty.up _ hrn (.inr (.inl (j, ())))) ac := fun j hrj hokf => by
@@ -430,10 +399,7 @@ theorem ownQuery_encode {P : List AnySite} {E : List AnyEffectSite} (chk : Check
   obtain ⟨⟨adm, c1⟩, h1, henc⟩ := bind_ok.1 henc
   obtain ⟨cx, h1', henc⟩ := bind_ok.1 henc
   obtain ⟨⟨out, c2⟩, h8, henc⟩ := bind_ok.1 henc
-  obtain ⟨⟨oa, c3⟩, h9, henc⟩ := bind_ok.1 henc
-  obtain ⟨⟨evs, c4⟩, h10, henc⟩ := bind_ok.1 henc
-  obtain ⟨evt, h11, henc⟩ := bind_ok.1 henc
-  obtain ⟨⟨dl, nl, dt⟩, h12, henc⟩ := bind_ok.1 henc
+  obtain ⟨⟨evS, c3, c4⟩, h9, henc⟩ := bind_ok.1 henc
   obtain ⟨⟨o1, c5⟩, h13, henc⟩ := bind_ok.1 henc
   cases pure_ok.1 henc
   obtain ⟨hok, hbr⟩ := admit_rel x.data.input x.data.origin _ x.data.accepts hqc'.accepts _ hks caller input hsc hsi h1
@@ -448,39 +414,23 @@ theorem ownQuery_encode {P : List AnySite} {E : List AnyEffectSite} (chk : Check
     have hargs' := rels1 x.data.ctx x.data.ctxArgs hcx
     have e2 : Holds M c2 ↔ x.resolve.appFits L.count (ctx, ()) :=
       x.resolve.app_exact g2 hca2 (by simp [Ty.queryCtx, Ty.isFn]) _ _ hargs' h8
-    have hta : (Ty.tuple [x.output]).isData = true := by simp [Ty.isData, Ty.isDatas, x.data.output]
-    have hle : (Ty.list v.event).isData = true := by simp [Ty.isData, v.event_data]
-    have x1 := encode_exact site.defs site.defs.eval (site.defs.encode L) (site.defs.fits L.count)
-      (Defs.encode_agrees M L site.defs) (Defs.encode_exact M L site.defs) site.body σ _ (FTs.dflt _) hσ
-      (frels_of_notFn hΓf _ _ _) oa c3 h9
-    have hfit : (site.fn env).fits L.count = Expr.fits L.count site.defs site.defs.eval (site.defs.fits L.count) site.body
-        (Ty.up _ site.hΓ env) (FTs.dflt _) := by
-      simp only [Fun.fits, Site.fn]
-    have e3 : Holds M c3 ↔ ((site.fn env).fits L.count).1 := by rw [hfit]; exact x1.1
     have hrest : Holds M c2 → (Holds M (andT c3 (andT c4 c5)) ↔ ((site.fn env).fits L.count).1 ∧
         (site.fn env).appFits L.count ⟨x.resolve.fn (ctx, ()), ()⟩ ∧
         eventsFit L.count T a.state ((site.fn env).fn ⟨x.resolve.fn (ctx, ()), ()⟩)) := fun hc2 => by
       have hres := hqc'.resolve _ (cx, ()) hargs' out c2 h8 hc2
       erw [Ty.up_fn _ _ _ x.data.ctxArgs x.data.output] at hres
-      have e4 : Holds M c3 → (Holds M c4 ↔ (site.fn env).appFits L.count ⟨x.resolve.fn (ctx, ()), ()⟩) := fun hc3 => by
-        have := (x1.2 hc3 _ (FTs.dflt _) (out, ()) (rels1 x.data.output hta hres)
-          (frels_of_notFn (by simp only [List.mem_singleton, forall_eq]; exact hout) _ _ _) evs c4 h10).1
-        rw [this]; unfold Fun.appFits; rw [hfit]
+      have OA := onAnswer_slots site hσ hΓf v.event_data x.data.output hout hres h9
       have e5 : Holds M c3 → Holds M c4 →
           (Holds M c5 ↔ eventsFit L.count T a.state ((site.fn env).fn ⟨x.resolve.fn (ctx, ()), ()⟩)) := fun hc3 hc4 => by
-        have hevs := site.code_rel hσ h9 hc3 _ (out, ()) (rels1 x.data.output hta hres) evs c4 h10 hc4
-        erw [Ty.up_fn _ _ _ hta hle] at hevs
-        have hevt := (rel_term (need_ok.1 h11) _).1 hevs
-        obtain ⟨sv, hS, -, -, hh⟩ := list_view (show Smt.Rel M L (.list v.event) (Ty.up _ hle _) evt from hevt) h12
-        erw [Ty.up_list _ _ v.event_data] at hh
+        obtain ⟨sv, hS, hh⟩ := OA.2.2 hc3 hc4
         exact (events_encode chk hshs hshp happ hca senv _ sv hS _ hh a.state hnow hrec hms h13).1
       rw [holds_andT, holds_andT]
       constructor
       · rintro ⟨hc3, hc4, hc5⟩
-        exact ⟨e3.1 hc3, (e4 hc3).1 hc4, (e5 hc3 hc4).1 hc5⟩
+        exact ⟨OA.1.1 hc3, (OA.2.1 hc3).1 hc4, (e5 hc3 hc4).1 hc5⟩
       · rintro ⟨p3, p4, p5⟩
-        have hc3 := e3.2 p3
-        have hc4 := (e4 hc3).2 p4
+        have hc3 := OA.1.2 p3
+        have hc4 := (OA.2.1 hc3).2 p4
         exact ⟨hc3, hc4, (e5 hc3 hc4).2 p5⟩
     have hrules : Holds M c1 → (Holds M (.ite (allT (adm.rules.map (·.2))) (andT c2 (andT c3 (andT c4 c5))) tt) ↔
         (Step.broken (x.accepts.fn (input, ())) = [] → x.resolve.appFits L.count (ctx, ()) ∧
@@ -526,13 +476,7 @@ theorem ownQuery_encode {P : List AnySite} {E : List AnyEffectSite} (chk : Check
       rw [holds_andT, holds_andT, holds_andT] at h; exact h
     have hres := hqc.resolve _ (cx, ()) (rels1 x.data.ctx x.data.ctxArgs hcx) out c2 h8 hc2
     erw [Ty.up_fn _ _ _ x.data.ctxArgs x.data.output] at hres
-    have hle : (Ty.list v.event).isData = true := by simp [Ty.isData, v.event_data]
-    have hta : (Ty.tuple [x.output]).isData = true := by simp [Ty.isData, Ty.isDatas, x.data.output]
-    have hevs := site.code_rel hσ h9 hc3 _ (out, ()) (rels1 x.data.output hta hres) evs c4 h10 hc4
-    erw [Ty.up_fn _ _ _ hta hle] at hevs
-    have hevt := (rel_term (need_ok.1 h11) _).1 hevs
-    obtain ⟨sv, hS, -, -, hh⟩ := list_view (show Smt.Rel M L (.list v.event) (Ty.up _ hle _) evt from hevt) h12
-    erw [Ty.up_list _ _ v.event_data] at hh
+    obtain ⟨sv, hS, hh⟩ := (onAnswer_slots site hσ hΓf v.event_data x.data.output hout hres h9).2.2 hc3 hc4
     let evs1 : List v.event.den0 := (site.fn env).fn ⟨x.resolve.fn ⟨Step.queryCtx a.state a.state.records caller input, ()⟩, ()⟩
     change Holds2 (EBag L v.event) (evs1.map (Ty.up _ v.event_data)) sv at hh
     have hfr1 : (Term.add fresh (.int 1)).denote M = .int (Int.ofNat (a.state.fresh + 1)) := by

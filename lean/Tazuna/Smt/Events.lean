@@ -57,10 +57,48 @@ def encodeEvents (v : ServiceV) (shs : List (PendingShape v.event)) (senv : Serv
     pure (⟨o.records, o.tables, o.nextId, gatePending f (news ++ rnews) ++ o.news, gateOwns f (oS ++ rown) ++ o.owns,
       o.queued, (f, ys) :: o.events⟩, andT (.ite f (andT ca (andT cm cr)) tt) c)
 
+/-- The slots of the events `on_answer` returns for the answer's code `ans`, from the site's code over the codes `σ`
+of the values it captured, with the condition that its source fits and the condition that its application fits. -/
+def encodeOnAnswer {e t : Ty} {Γ : List Ty} (site : Site Γ (Ty.fn [t] (.list e))) (σ : Codes Γ) (ans : Code t) :
+    Except Refusal (List (Slot 1) × Term × Term) := do
+  let (oa, c1) ← site.code L σ
+  let (evs, c2) ← oa (ans, ())
+  let evt ← Code.dataTermE _ evs
+  let (dl, nl, dt) ← collD L (.list e) [e]
+  pure (slotsOf dl dt nl 1 evt, c1, c2)
+
 end
 
 section
 variable {L : Layout} {T : List TypeDecl} {M : Model} {r e : Ty}
+
+/-- `on_answer` at the answer `a`: the first condition holds exactly when the closure record's source fits, the second,
+where the first holds, exactly when its application to `a` fits, and where both hold the slots hold the events it
+returns. -/
+theorem onAnswer_slots {t : Ty} {Γ : List Ty} (site : Site Γ (Ty.fn [t] (.list e))) {env : (Ty.tuple Γ).den0}
+    {σ : Codes Γ} (hσ : Rels M L Γ (Ty.up _ site.hΓ env) σ) (hΓf : ∀ u ∈ Γ, u.isFn = false) (he : e.isData = true)
+    (ht : t.isData = true) (hnf : t.isFn = false) {a : t.den0} {ac : Code t} (hac : Rel M L t (Ty.up _ ht a) ac)
+    {S : List (Slot 1)} {c1 c2 : Term} (h : encodeOnAnswer L site σ ac = .ok (S, c1, c2)) :
+    (Holds M c1 ↔ ((site.fn env).fits L.count).1) ∧
+      (Holds M c1 → (Holds M c2 ↔ (site.fn env).appFits L.count ⟨a, ()⟩)) ∧
+      (Holds M c1 → Holds M c2 →
+        ∃ sv, SlotsDen M S sv ∧ Holds2 (EBag L e) (((site.fn env).fn ⟨a, ()⟩).map (Ty.up _ he)) sv) := by
+  obtain ⟨⟨oa, c1'⟩, h1, h⟩ := bind_ok.1 h
+  obtain ⟨⟨evs, c2'⟩, h2, h⟩ := bind_ok.1 h
+  obtain ⟨evt, h3, h⟩ := bind_ok.1 h
+  obtain ⟨⟨dl, nl, dt⟩, h4, h⟩ := bind_ok.1 h
+  cases pure_ok.1 h
+  have hta : (Ty.tuple [t]).isData = true := by simp [Ty.isData, Ty.isDatas, ht]
+  have hle : (Ty.list e).isData = true := by simp [Ty.isData, he]
+  have hargs := rels1 ht hta hac
+  refine ⟨(site.code_exact hσ hΓf h1).1,
+    fun hc1 => site.app_exact hσ hΓf h1 hc1 (by simpa using hnf) _ _ hargs h2, fun hc1 hc2 => ?_⟩
+  have hevs := site.code_rel hσ h1 hc1 _ (ac, ()) hargs _ _ h2 hc2
+  erw [Ty.up_fn _ _ _ hta hle] at hevs
+  have hevt := (rel_term (need_ok.1 h3) _).1 hevs
+  obtain ⟨sv, hS, -, -, hh⟩ := list_view (show Rel M L (.list e) (Ty.up _ hle _) evt from hevt) h4
+  erw [Ty.up_list _ _ he] at hh
+  exact ⟨sv, hS, hh⟩
 
 theorem gate_true {f : Term} (hf : f.denote M = .bool true) {w : Nat} :
     {S : List (Slot w)} → {sv : List (Bool × List Val)} → SlotsDen M S sv → SlotsDen M (gateSlots f S) sv
