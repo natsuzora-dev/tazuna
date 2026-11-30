@@ -13,6 +13,10 @@ pub type Caller {
   User
 }
 
+fn send() -> tazuna.ExternalCommand(String, Nil, Nil) {
+  tazuna.external_command(name: "send")
+}
+
 fn apply(ctx: tazuna.ApplyCtx(Records), _e: Event) -> Records {
   let r = ctx.records
   r
@@ -48,5 +52,10 @@ fn tasks(name: String) -> tazuna.Service(Records) {
 }
 
 pub fn spec() -> tazuna.Spec {
-  tazuna.spec(services: [tazuna.erase_service(tasks("tasks"))], externals: [])
+  tazuna.spec(services: [tazuna.erase_service(tasks("tasks"))], externals: [
+    tazuna.external(name: "mail", declares: [
+      tazuna.declare_external_command(send()),
+      tazuna.declare_external_command(send()),
+    ]),
+  ])
 }
