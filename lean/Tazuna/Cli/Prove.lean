@@ -309,8 +309,8 @@ def answerName (info : List (SiteId × Content.Info)) {e : Ty} (shs : List (Pend
 
 def effectWire (T : List TypeDecl) {e : Ty} : EffectV e → Show Wire
   | .request r => do pure (.obj [("request", .str r.name), ("input", ← wireOf T r.input r.value)])
-  | .command name _ i _ value _ => do pure (.obj [("command", .str name), ("input", ← wireOf T i value)])
-  | .query name _ i _ value _ => do pure (.obj [("query", .str name), ("input", ← wireOf T i value)])
+  | .own (.command name _ i _ value _) => do pure (.obj [("command", .str name), ("input", ← wireOf T i value)])
+  | .own (.query name _ i _ value _) => do pure (.obj [("query", .str name), ("input", ← wireOf T i value)])
 
 /-- Where one order of two own effects ends: its fault, or the state with the events it applied and the own effects it queued. -/
 def orderWire (T : List TypeDecl) {v : ServiceV} : Except Fault (Acc v) → Show Json
@@ -318,7 +318,7 @@ def orderWire (T : List TypeDecl) {v : ServiceV} : Except Fault (Acc v) → Show
   | .ok a => do
     let st ← stateWire T a.state
     let evs ← a.events.mapM (wireOf T v.event)
-    let own ← a.own.mapM (effectWire T ·.effect)
+    let own ← a.own.mapM (effectWire T ∘ EffectV.own)
     pure (.mkObj [("outcome", Outcome.accepted.json), ("state", st.toJson), ("events", .arr (evs.map (·.toJson)).toArray),
       ("queued", .arr (own.map (·.toJson)).toArray)])
 
@@ -354,8 +354,8 @@ def commuteReport (L : Layout) (k1 k2 : OwnPlace L v.event) (g : Target) (step :
       | .ok why =>
         let shown : List (String × Json) := (do
           let st ← stateWire c.T s
-          let w1 ← effectWire c.T e1.effect
-          let w2 ← effectWire c.T e2.effect
+          let w1 ← effectWire c.T (EffectV.own e1)
+          let w2 ← effectWire c.T (EffectV.own e2)
           let o1 ← orderWire c.T (runOwn c.T a0 e1 >>= fun b => runOwn c.T b e2)
           let o2 ← orderWire c.T (canonOther c.T a0 e1 e2)
           pure [("from", Json.str "validState"), ("state", st.toJson), ("first", w1.toJson), ("second", w2.toJson),

@@ -712,18 +712,6 @@ inductive RequestV.Rel (R : PBij) {e : Ty} : RequestV e → RequestV e → Prop
       RequestV.Rel R ⟨name, input, output, rejection, value, holds, onAnswer⟩
         ⟨name, input, output, rejection, value', holds', onAnswer'⟩
 
-inductive EffectV.Rel (R : PBij) {e : Ty} : EffectV e → EffectV e → Prop
-  | request {x y : RequestV e} : RequestV.Rel R x y → EffectV.Rel R (.request x) (.request y)
-  | command (name : String) (c input rejection : Ty) {value value' : input.den0}
-      {onAnswer onAnswer' : Fun (Ty.fn [Ty.result Ty.nil rejection] (.list e))} :
-      Ty.rel0 R input value value' → Fun.Rel R onAnswer onAnswer' →
-      EffectV.Rel R (.command name c input rejection value onAnswer)
-        (.command name c input rejection value' onAnswer')
-  | query (name : String) (c input output : Ty) {value value' : input.den0}
-      {onAnswer onAnswer' : Fun (Ty.fn [output] (.list e))} :
-      Ty.rel0 R input value value' → Fun.Rel R onAnswer onAnswer' →
-      EffectV.Rel R (.query name c input output value onAnswer) (.query name c input output value' onAnswer')
-
 inductive OwnEffectV.Rel (R : PBij) {e : Ty} : OwnEffectV e → OwnEffectV e → Prop
   | command (name : String) (c input rejection : Ty) {value value' : input.den0}
       {onAnswer onAnswer' : Fun (Ty.fn [Ty.result Ty.nil rejection] (.list e))} :
@@ -735,11 +723,13 @@ inductive OwnEffectV.Rel (R : PBij) {e : Ty} : OwnEffectV e → OwnEffectV e →
       Ty.rel0 R input value value' → Fun.Rel R onAnswer onAnswer' →
       OwnEffectV.Rel R (.query name c input output value onAnswer) (.query name c input output value' onAnswer')
 
+inductive EffectV.Rel (R : PBij) {e : Ty} : EffectV e → EffectV e → Prop
+  | request {x y : RequestV e} : RequestV.Rel R x y → EffectV.Rel R (.request x) (.request y)
+  | own {x y : OwnEffectV e} : OwnEffectV.Rel R x y → EffectV.Rel R (.own x) (.own y)
+
 theorem OwnEffectV.rel_iff {R : PBij} {e : Ty} {x y : OwnEffectV e} :
-    OwnEffectV.Rel R x y ↔ EffectV.Rel R x.effect y.effect := by
-  constructor
-  · intro h; cases h <;> constructor <;> assumption
-  · intro h; cases x <;> cases y <;> cases h <;> constructor <;> assumption
+    OwnEffectV.Rel R x y ↔ EffectV.Rel R (.own x) (.own y) :=
+  ⟨.own, fun h => by cases h; assumption⟩
 
 /-! What a spec's structure values keep, each related to itself by `R`: the functions a step runs and the values a step
 reads. A service whose parts are so for every `R` respects every renaming (`Step.ServiceV.Equivariant`). -/

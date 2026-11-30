@@ -136,7 +136,7 @@ def AccRel (M : Model) (L : Layout) (T : List TypeDecl) (shs : List (PendingShap
     o.queued.denote M = .int ((q0 + os.length : Nat) : Int) ∧ OwnRel M L o.owns os q0 ∧ EventsRel M L o.events evs
 
 /-- Every own effect waiting in `a` is coded by some value of the effect datatype. -/
-def QueueCoded (L : Layout) (a : Step.Acc v) : Prop := ∀ y ∈ a.own, ∃ z, RelV L (.dsl .effect [v.event]) y.effect z
+def QueueCoded (L : Layout) (a : Step.Acc v) : Prop := ∀ y ∈ a.own, ∃ z, RelV L (.dsl .effect [v.event]) (EffectV.own y) z
 
 /-- A run from a step in progress with no waiting effect leaves, where it ends, only own effects the own slots code. -/
 theorem AccRel.queueCoded {shs : List (PendingShape v.event)} {a : Step.Acc v} {o : EventsOut v} {fresh : Term}

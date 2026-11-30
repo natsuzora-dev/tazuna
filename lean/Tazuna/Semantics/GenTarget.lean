@@ -453,8 +453,7 @@ theorem start_sent {base : List (Pending v.event)} : (effs : List (Sender × Eff
         refine start_sent effs _ ?_ b hs
         obtain ⟨ps, hp, hout⟩ := h
         exact ⟨ps ++ [⟨a.state.nextId, snd, x, r⟩], by simp [hp], by simp [hout, Pending.line]⟩
-    | command => simp only [bind, Except.bind] at hs; refine start_sent effs _ ?_ b hs; exact h
-    | query => simp only [bind, Except.bind] at hs; refine start_sent effs _ ?_ b hs; exact h
+    | own => simp only [bind, Except.bind] at hs; refine start_sent effs _ ?_ b hs; exact h
 
 theorem applyEvents_sent {base : List (Pending v.event)} : (evs : List v.event.den0) → (a : Acc v) → Sent base a →
     ∀ b, applyEvents T a evs = .ok b → Sent base b

@@ -334,8 +334,7 @@ theorem start_fresh : (effs : List (Sender × EffectV v.event)) → (a : Acc v) 
       | some o =>
         simp only [ho, bind, Except.bind] at h
         exact tail _ h rfl
-    | command => simp only [bind, Except.bind] at h; exact tail _ h rfl
-    | query => simp only [bind, Except.bind] at h; exact tail _ h rfl
+    | own => simp only [bind, Except.bind] at h; exact tail _ h rfl
 
 theorem applyEvents_fresh : (evs : List v.event.den0) → (a : Acc v) → {b : Acc v} → applyEvents T a evs = .ok b →
     b.state.fresh = a.state.fresh

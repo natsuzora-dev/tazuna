@@ -81,29 +81,24 @@ theorem ownRelE_coded {S : List OwnSlot} {os : List (EffectV e)} {q0 : Nat} (h :
 theorem isOwn_den {dE nE : Nat} (hE : L.find? (.dsl .effect [e]) = some (dE, nE)) {x : EffectV e} {t : Term}
     (h : RelV L (.dsl .effect [e]) x (t.denote M)) :
     (isOwnT dE (L.effectsOf e).length (L.ownsOf e).length t).denote M = .bool (!x.isRequest) := by
-  obtain ⟨d, n, hd, ⟨k, key, vals, hk, hz, hh⟩ | ⟨k, key, vals, hk, hz, hh⟩⟩ := h
-  · obtain rfl : dE = d := find_det hE hd
+  obtain ⟨d, n, hd, h⟩ := h
+  obtain rfl : dE = d := find_det hE hd
+  cases x with
+  | request =>
+    obtain ⟨k, key, vals, hk, hz, -⟩ := h
     have hlt : k < (L.effectsOf e).length := (List.getElem?_eq_some_iff.1 hk).1
-    cases x with
-    | request =>
-      simp only [isOwnT, anyT_denote, List.any_map, Function.comp_def, Term.denote, hz, Val.toBool,
-        EffectV.isRequest, Bool.not_true]
-      congr 1
-      rw [List.any_eq_false]
-      intro j _
-      simp only [beq_self_eq_true, Bool.true_and, beq_iff_eq]
-      omega
-    | command => exact hh.elim
-    | query => exact hh.elim
-  · obtain rfl : dE = d := find_det hE hd
+    simp only [isOwnT, anyT_denote, List.any_map, Function.comp_def, Term.denote, hz, Val.toBool,
+      EffectV.isRequest, Bool.not_true]
+    congr 1
+    rw [List.any_eq_false]
+    intro j _
+    simp only [beq_self_eq_true, Bool.true_and, beq_iff_eq]
+    omega
+  | own =>
+    obtain ⟨k, key, vals, hk, hz, -⟩ := h
     have hlt : k < (L.ownsOf e).length := (List.getElem?_eq_some_iff.1 hk).1
-    have hnr : x.isRequest = false := by
-      cases x with
-      | request => cases key <;> exact hh.elim
-      | command => rfl
-      | query => rfl
-    simp only [isOwnT, anyT_denote, List.any_map, Function.comp_def, Term.denote, hz, Val.toBool, hnr,
-      Bool.not_false]
+    simp only [isOwnT, anyT_denote, List.any_map, Function.comp_def, Term.denote, hz, Val.toBool,
+      EffectV.isRequest, Bool.not_false]
     congr 1
     rw [List.any_eq_true]
     exact ⟨k, List.mem_range.2 hlt, by simp⟩
@@ -111,12 +106,11 @@ theorem isOwn_den {dE nE : Nat} (hE : L.find? (.dsl .effect [e]) = some (dE, nE)
 /-- With no own kinds every effect value the layout codes is a request. -/
 theorem request_of_rel (ho : L.ownsOf e = []) {x : EffectV e} {z : Val} (h : RelV L (.dsl .effect [e]) x z) :
     x.isRequest = true := by
-  obtain ⟨d, n, hd, ⟨k, key, vals, hk, hz, hh⟩ | ⟨k, key, vals, hk, -, -⟩⟩ := h
-  · cases x with
-    | request => rfl
-    | command => exact hh.elim
-    | query => exact hh.elim
-  · rw [ho] at hk; cases hk
+  cases x with
+  | request => rfl
+  | own =>
+    obtain ⟨d, n, hd, k, key, vals, hk, -, -⟩ := h
+    rw [ho] at hk; cases hk
 
 theorem ownRelE_nil (q0 : Nat) : OwnRelE M L [] ([] : List (EffectV e)) q0 :=
   ⟨[], [], trivial, by simp, by simp [Holds2, occupied, Forall2], by simp⟩
@@ -403,10 +397,10 @@ theorem queueAt_relE (dflt : Term) {S : List OwnSlot} {os : List (EffectV e)} {q
 /-- The own slots hold, where flagged, the own commands and queries `os` with their places in the queue from `q0`, in
 some order. -/
 abbrev OwnRel (M : Model) (L : Layout) (S : List OwnSlot) (os : List (OwnEffectV e)) (q0 : Nat) : Prop :=
-  OwnRelE M L S (os.map OwnEffectV.effect) q0
+  OwnRelE M L S (os.map EffectV.own) q0
 
 theorem ownRel_coded {S : List OwnSlot} {os : List (OwnEffectV e)} {q0 : Nat} (h : OwnRel M L S os q0) :
-    ∀ y ∈ os, ∃ z, RelV L (.dsl .effect [e]) y.effect z :=
+    ∀ y ∈ os, ∃ z, RelV L (.dsl .effect [e]) (EffectV.own y) z :=
   fun _ hy => ownRelE_coded h _ (List.mem_map_of_mem hy)
 
 theorem ownRel_nil (q0 : Nat) : OwnRel M L [] ([] : List (OwnEffectV e)) q0 := ownRelE_nil q0
@@ -416,16 +410,16 @@ theorem ownRel_append {S S' : List OwnSlot} {os os' : List (OwnEffectV e)} {q0 :
   unfold OwnRel; rw [List.map_append]; exact ownRelE_append h (by simpa using h')
 
 theorem ownSlots_rel (S : List (Slot 1)) (sv : List (Bool × List Val)) (os : List (OwnEffectV e)) (hS : SlotsDen M S sv)
-    (hh : Holds2 (EBag L (.dsl .effect [e])) (os.map OwnEffectV.effect) sv) {q : Term} {q0 : Nat}
+    (hh : Holds2 (EBag L (.dsl .effect [e])) (os.map EffectV.own) sv) {q : Term} {q0 : Nat}
     (hq : q.denote M = .int q0) :
     (ownSlots S q).2.denote M = .int ((q0 + os.length : Nat) : Int) ∧ OwnRel M L (ownSlots S q).1 os q0 := by
   obtain ⟨h1, h2⟩ := ownSlots_relE S sv _ hS hh hq
-  exact ⟨by rw [h1]; congr 3; exact List.length_map (as := os) OwnEffectV.effect, h2⟩
+  exact ⟨by rw [h1]; congr 3; exact List.length_map (as := os) EffectV.own, h2⟩
 
 theorem queueAt_rel (dflt : Term) {S : List OwnSlot} {os : List (OwnEffectV e)} {q0 : Nat} (h : OwnRel M L S os q0)
     {k : Term} (i : Nat) (hk : k.denote M = .int ((q0 + i : Nat) : Int)) :
     (queueAt dflt S k).1.denote M = .bool (decide (i < os.length)) ∧
-      ∀ hi : i < os.length, RelV L (.dsl .effect [e]) os[i].effect ((queueAt dflt S k).2.denote M) := by
+      ∀ hi : i < os.length, RelV L (.dsl .effect [e]) (EffectV.own os[i]) ((queueAt dflt S k).2.denote M) := by
   obtain ⟨h1, h2⟩ := queueAt_relE dflt h i hk
   rw [List.length_map] at h1
   refine ⟨h1, fun hi => ?_⟩

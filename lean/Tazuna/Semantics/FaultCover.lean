@@ -88,8 +88,7 @@ theorem start_from (a : Step.Acc v) (effs : List (Sender × EffectV v.event)) : 
     split
     · intro f hf; cases hf; exact effect_from _ _
     · exact errFrom_ok _
-  | command => exact errFrom_ok _
-  | query => exact errFrom_ok _
+  | own => exact errFrom_ok _
 
 theorem applyEvents_from (a : Step.Acc v) (evs : List v.event.den0) : ErrFrom v (Step.applyEvents T a evs) := by
   unfold Step.applyEvents

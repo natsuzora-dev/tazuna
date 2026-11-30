@@ -69,21 +69,20 @@ abbrev RelDAlts (d : Nat) : (k : Nat) → (vs : List (List Ty)) → (Ty.semAltsW
 def CapRel {t : Ty} (f : Fun t) (v : Val) : Prop :=
   ∃ d n vals, L.find? (.tuple f.Γ) = some (d, n) ∧ v = .ctor d 0 vals ∧ RelDs L f.Γ f.env vals
 
-/-- An effect of the kind `key` and its variant's fields: the same request, with its input and each kept function's
+/-- A request of the kind `key` and its variant's fields: the same request, with its input and each kept function's
 captured values coded by the fields, and its kept functions written at the kind's sites. -/
-def EffectKey.Holds {e : Ty} (key : EffectKey) : EffectV e → List Val → Prop
-  | .request r, vals => r.name = key.name ∧ r.input = key.input ∧ r.output = key.output ∧
-      r.rejection = key.rejection ∧ r.onAnswer.site = key.answer.site ∧ r.onAnswer.Γ = key.answer.Γ ∧
-      ∃ vi ve va, vals = [vi, ve, va] ∧ RelD L r.input r.value vi ∧ CapRel L r.onAnswer va ∧
-      match r.ensures, key.ensures with
-      | none, none => ∃ d n, L.find? (.tuple []) = some (d, n) ∧ ve = .ctor d 0 []
-      | some f, some sk => f.site = sk.site ∧ f.Γ = sk.Γ ∧ CapRel L f ve
-      | _, _ => False
-  | _, _ => False
+def EffectKey.Holds {e : Ty} (key : EffectKey) (r : RequestV e) (vals : List Val) : Prop :=
+  r.name = key.name ∧ r.input = key.input ∧ r.output = key.output ∧
+    r.rejection = key.rejection ∧ r.onAnswer.site = key.answer.site ∧ r.onAnswer.Γ = key.answer.Γ ∧
+    ∃ vi ve va, vals = [vi, ve, va] ∧ RelD L r.input r.value vi ∧ CapRel L r.onAnswer va ∧
+    match r.ensures, key.ensures with
+    | none, none => ∃ d n, L.find? (.tuple []) = some (d, n) ∧ ve = .ctor d 0 []
+    | some f, some sk => f.site = sk.site ∧ f.Γ = sk.Γ ∧ CapRel L f ve
+    | _, _ => False
 
-/-- An effect of the own kind `key` and its variant's fields: the same command or query, with its input and its
+/-- An own effect of the own kind `key` and its variant's fields: the same command or query, with its input and its
 `on_answer`'s captured values coded by the fields, and its `on_answer` written at the kind's site. -/
-def _root_.Tazuna.Ir.OwnKey.Holds {e : Ty} : OwnKey → EffectV e → List Val → Prop
+def _root_.Tazuna.Ir.OwnKey.Holds {e : Ty} : OwnKey → OwnEffectV e → List Val → Prop
   | .command _ name c i j a, .command name' c' i' j' value onAnswer, vals =>
       name' = name ∧ c' = c ∧ i' = i ∧ j' = j ∧ onAnswer.site = a.site ∧ onAnswer.Γ = a.Γ ∧
       ∃ vi va, vals = [vi, va] ∧ RelD L i' value vi ∧ CapRel L onAnswer va
@@ -92,13 +91,14 @@ def _root_.Tazuna.Ir.OwnKey.Holds {e : Ty} : OwnKey → EffectV e → List Val �
       ∃ vi va, vals = [vi, va] ∧ RelD L i' value vi ∧ CapRel L onAnswer va
   | _, _, _ => False
 
-/-- An effect and the SMT value that codes it: the variant of its kind in the effect datatype of its event type,
-request kinds first, then own kinds. -/
+/-- An effect and the SMT value that codes it: in the effect datatype of its event type, a request is the variant of
+its request kind and an own effect the variant of its own kind, after the request kinds. -/
 def EffRel {e : Ty} (eff : EffectV e) (v : Val) : Prop :=
   ∃ d n, L.find? (.dsl .effect [e]) = some (d, n) ∧
-    ((∃ k key vals, (L.effectsOf e)[k]? = some key ∧ v = .ctor d k vals ∧ key.Holds L eff vals) ∨
-      ∃ k key vals, (L.ownsOf e)[k]? = some key ∧ v = .ctor d ((L.effectsOf e).length + k) vals ∧
-        key.Holds L eff vals)
+    match eff with
+    | .request r => ∃ k key vals, (L.effectsOf e)[k]? = some key ∧ v = .ctor d k vals ∧ key.Holds L r vals
+    | .own o => ∃ k key vals, (L.ownsOf e)[k]? = some key ∧ v = .ctor d ((L.effectsOf e).length + k) vals ∧
+        key.Holds L o vals
 
 /-- Among values a fresh-id source is the step's counter and an effect is its kind's variant. -/
 def RelDsl.val : (k : Dsl) → (a : List Ty) → (Dsl.val k a).1 → Val → Prop

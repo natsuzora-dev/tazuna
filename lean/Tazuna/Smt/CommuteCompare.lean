@@ -573,24 +573,24 @@ theorem fun_same {P : List AnySite} (hP : SitesUnique P) {t : Ty} {f g : Fun t} 
 theorem eff_same {P : List AnySite} (hP : SitesUnique P) {e : Ty} {x y : EffectV e} {z : Val}
     (hx : RelV L (.dsl .effect [e]) x z) (hy : RelV L (.dsl .effect [e]) y z) (hrx : x.Reach P) (hry : y.Reach P)
     (hown : x.isRequest = false) : EffectV.Rel PBij.refl x y := by
-  obtain ⟨d, n, hd, hx⟩ := (hx : EffRel L x z)
-  obtain ⟨d', n', hd', hy⟩ := (hy : EffRel L y z)
+  obtain _ | x := x
+  · simp [EffectV.isRequest] at hown
+  obtain ⟨d, n, hd, k, key, vals, hk, rfl, hh⟩ := (hx : EffRel L (EffectV.own x) z)
+  obtain ⟨d', n', hd', hy⟩ := (hy : EffRel L y (.ctor d _ vals))
   rw [hd] at hd'
   cases hd'
-  rcases hx with ⟨k, key, vals, -, -, hh⟩ | ⟨k, key, vals, hk, rfl, hh⟩
-  · cases x with
-    | request => simp [EffectV.isRequest] at hown
-    | command => exact hh.elim
-    | query => exact hh.elim
-  rcases hy with ⟨k', key', vals', hk', e', -⟩ | ⟨k', key', vals', hk', e', hh'⟩
-  · have := (List.getElem?_eq_some_iff.1 hk').1
+  obtain _ | y := y
+  · obtain ⟨k', key', vals', hk', e', -⟩ := hy
+    have := (List.getElem?_eq_some_iff.1 hk').1
     simp only [Val.ctor.injEq] at e'
     omega
+  obtain ⟨k', key', vals', hk', e', hh'⟩ := hy
   simp only [Val.ctor.injEq, true_and] at e'
   obtain ⟨hkk, rfl⟩ := e'
   obtain rfl : k' = k := by omega
   rw [hk] at hk'
   cases hk'
+  refine .own ?_
   cases key with
   | command =>
     cases x with
@@ -691,9 +691,9 @@ theorem ownsE_multi {P : List AnySite} (hP : SitesUnique P) {e : Ty} {A C : List
 theorem owns_multi {P : List AnySite} (hP : SitesUnique P) {e : Ty} {A C : List OwnSlot} {osA osC : List (OwnEffectV e)}
     {qA qC : Nat} (hA : OwnRel M L A osA qA) (hC : OwnRel M L C osC qC)
     (h : (codesOf M (shareSlots (seconds (A.map (·.slot))))).Perm (codesOf M (shareSlots (seconds (C.map (·.slot))))))
-    (hrA : ∀ x ∈ osA, x.effect.Reach P) (hrC : ∀ x ∈ osC, x.effect.Reach P) :
+    (hrA : ∀ x ∈ osA, x.Reach P) (hrC : ∀ x ∈ osC, x.Reach P) :
     Multi (OwnEffectV.Rel PBij.refl) osA osC :=
-  Multi.of_map (r' := EffectV.Rel PBij.refl) (f := OwnEffectV.effect) (g := OwnEffectV.effect)
+  Multi.of_map (r' := EffectV.Rel PBij.refl) (f := EffectV.own) (g := EffectV.own)
     (fun _ _ h => OwnEffectV.rel_iff.2 h) (ownsE_multi hP hA hC h
     (fun x hx => by
       obtain ⟨o, ho, rfl⟩ := List.mem_map.1 hx

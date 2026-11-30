@@ -57,7 +57,7 @@ theorem commute_pre {T : List TypeDecl} {P : List AnySite} {a : Step.Acc v} (ha 
       Step.StateSupp { a with own := Step.dropTwo a.own i j }.state ∧
       Step.QueueOk P { a with own := Step.dropTwo a.own i j } ∧
       Step.Supp { a with own := Step.dropTwo a.own i j } ∧
-      a.own[i].effect.Reach P ∧ a.own[j].effect.Reach P :=
+      a.own[i].Reach P ∧ a.own[j].Reach P :=
   ⟨ha.keys, fun P hP => (ha.supp P hP).state, fun x hx => ha.queue x (Step.mem_dropTwo hx),
     fun P hP => (ha.supp P hP).sub_own fun _ hx => Step.mem_dropTwo hx,
     ha.queue _ (List.getElem_mem hi), ha.queue _ (List.getElem_mem hj)⟩

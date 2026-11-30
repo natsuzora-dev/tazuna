@@ -50,12 +50,16 @@ structure EffectFun.Reach {ps : List Ty} {r : Ty} (f : EffectFun ps r) : Prop wh
   effectSites : ∀ s ∈ f.body.effectSites f.defs, s ∈ E
   defsEffectSites : ∀ s ∈ f.defs.effectSites, s ∈ E
 
+/-- An own effect's `on_answer` is a record of `P`. -/
+def OwnEffectV.Reach {e : Ty} : OwnEffectV e → Prop
+  | .command _ _ _ _ _ onAnswer => onAnswer.asSite ∈ P
+  | .query _ _ _ _ _ onAnswer => onAnswer.asSite ∈ P
+
 /-- An effect's kept functions are records of `P`. -/
 def EffectV.Reach {e : Ty} : EffectV e → Prop
   | .request r => r.onAnswer.asSite ∈ P ∧ (∀ f ∈ r.ensures, f.asSite ∈ P) ∧ r.input.isData = true ∧
       r.rejection.isSome = r.ensures.isNone
-  | .command _ _ _ _ _ onAnswer => onAnswer.asSite ∈ P
-  | .query _ _ _ _ _ onAnswer => onAnswer.asSite ∈ P
+  | .own o => o.Reach P
 
 structure CommandV.Reach {r e c : Ty} (x : CommandV r e c) : Prop where
   accepts : x.accepts.asSite ∈ P

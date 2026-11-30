@@ -283,8 +283,8 @@ theorem ownKind_encode {P : List AnySite} {E : List AnyEffectSite} (chk : Checke
     (hnow : now.denote M = .int a.state.now) (hfresh : fresh.denote M = .int (Int.ofNat a.state.fresh))
     (hn : n.denote M = .int (Int.ofNat a.state.nextId)) (hq : q.denote M = .int q0)
     (hms : MachinesRel M L T v.machines xs a.state.machines)
-    {j : Nat} {key : OwnKey} (x : OwnEffectV v.event) (hreach : x.effect.Reach P) {vals : List Val}
-    (heff : eff.denote M = .ctor senv.dE ((L.effectsOf v.event).length + j) vals) (hkey : key.Holds L x.effect vals)
+    {j : Nat} {key : OwnKey} (x : OwnEffectV v.event) (hreach : x.Reach P) {vals : List Val}
+    (heff : eff.denote M = .ctor senv.dE ((L.effectsOf v.event).length + j) vals) (hkey : key.Holds L x vals)
     {ko : OwnKindOut v} {st : StepTerms v} {c cx : Term}
     (henc : encodeOwnKind L T P v shs senv (L.effectsOf v.event).length apply records now fresh n q eff xs j key =
       .ok ⟨⟨ko, st⟩, c, cx⟩)
@@ -670,7 +670,7 @@ theorem ownStep_encode {P : List AnySite} {E : List AnyEffectSite} (chk : Checke
     (hnow : now.denote M = .int a.state.now) (hfresh : fresh.denote M = .int (Int.ofNat a.state.fresh))
     (hn : n.denote M = .int (Int.ofNat a.state.nextId)) (hq : q.denote M = .int q0)
     (hms : MachinesRel M L T v.machines xs a.state.machines)
-    (x : OwnEffectV v.event) (hx : RelV L (.dsl .effect [v.event]) x.effect (eff.denote M)) (hreach : x.effect.Reach P)
+    (x : OwnEffectV v.event) (hx : RelV L (.dsl .effect [v.event]) (EffectV.own x) (eff.denote M)) (hreach : x.Reach P)
     {live : Option (List SiteId)} (hlive : ∀ l, live = some l → x.site ∈ l)
     {o : OwnStepOut v} {cond codes : Term}
     (henc : encodeOwnStep L T P live v shs senv apply records now fresh n q eff xs = .ok ⟨o, cond, codes⟩)
@@ -682,11 +682,10 @@ theorem ownStep_encode {P : List AnySite} {E : List AnyEffectSite} (chk : Checke
     | none => AccRel M L T shs a o.terms.done o.terms.fresh q0 (Step.runOwn T a x)) := by
   obtain ⟨ks, hks, henc⟩ := bind_ok.1 henc
   cases pure_ok.1 henc
-  have hx' : EffRel L x.effect (eff.denote M) := hx
+  have hx' : EffRel L (EffectV.own x) (eff.denote M) := hx
   obtain ⟨d, nn, hd, hx'⟩ := hx'
   cases (Prod.mk.inj (Option.some.inj (senv.hE.symm.trans hd))).1
-  rcases hx' with ⟨k, key, vals, -, -, hh⟩ | ⟨k, key, vals, hk, heff, hkey⟩
-  · cases x <;> exact hh.elim
+  obtain ⟨k, key, vals, hk, heff, hkey⟩ := hx'
   have hF := mapM_ok _ _ _ hks
   have heff' : (Term.share eff).denote M = .ctor senv.dE ((L.effectsOf v.event).length + k) vals := by
     rw [Term.denote_share]; exact heff

@@ -117,8 +117,7 @@ theorem start_keeps (a : Acc v) (effs : List (Sender × EffectV v.event)) {a' : 
         split
         · intro h1; cases h1
         · intro h1; cases h1; exact ⟨rfl, rfl⟩
-      | command => intro h1; cases h1; exact ⟨rfl, rfl⟩
-      | query => intro h1; cases h1; exact ⟨rfl, rfl⟩
+      | own => intro h1; cases h1; exact ⟨rfl, rfl⟩
 
 theorem start_records (a : Acc v) (effs : List (Sender × EffectV v.event)) {a' : Acc v} (h : start a effs = .ok a') :
     a'.state.records = a.state.records := (start_keeps a effs h).1

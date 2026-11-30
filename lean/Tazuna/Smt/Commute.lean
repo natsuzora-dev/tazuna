@@ -62,15 +62,14 @@ def ownFound (P : List AnySite) (L : Layout) (e : Ty) (k : OwnPlace L e) : Bool 
   (siteFor P ((L.ownsOf e)[k].answerFn e) (L.ownsOf e)[k].answer).isSome
 
 /-- An own effect's code is the variant of an own kind. -/
-theorem own_variant {L : Layout} {e : Ty} {x : OwnEffectV e} {z : Val} (hx : EffRel L x.effect z) :
+theorem own_variant {L : Layout} {e : Ty} {x : OwnEffectV e} {z : Val} (hx : EffRel L (EffectV.own x) z) :
     ∃ d n, ∃ k : OwnPlace L e, ∃ vals, L.find? (.dsl .effect [e]) = some (d, n) ∧ z = .ctor d (L.ownCtor e k) vals := by
-  obtain ⟨d, n, hd, ⟨_, _, _, -, -, hh⟩ | ⟨k, key, vals, hk, rfl, -⟩⟩ := hx
-  · cases x <;> exact hh.elim
-  · exact ⟨d, n, ⟨k, (List.getElem?_eq_some_iff.1 hk).1⟩, vals, hd, rfl⟩
+  obtain ⟨d, n, hd, k, key, vals, hk, rfl, -⟩ := hx
+  exact ⟨d, n, ⟨k, (List.getElem?_eq_some_iff.1 hk).1⟩, vals, hd, rfl⟩
 
 /-- T5b: any two own effects a model codes are effects of a listed commute target, in their order. -/
-theorem commutePlaces_complete {L : Layout} {e : Ty} {x1 x2 : OwnEffectV e} {z1 z2 : Val} (h1 : EffRel L x1.effect z1)
-    (h2 : EffRel L x2.effect z2) :
+theorem commutePlaces_complete {L : Layout} {e : Ty} {x1 x2 : OwnEffectV e} {z1 z2 : Val} (h1 : EffRel L (EffectV.own x1) z1)
+    (h2 : EffRel L (EffectV.own x2) z2) :
     ∃ p ∈ L.commutePlaces e, ∃ d n vals1 vals2, L.find? (.dsl .effect [e]) = some (d, n) ∧
       z1 = .ctor d (L.ownCtor e p.1) vals1 ∧ z2 = .ctor d (L.ownCtor e p.2) vals2 := by
   obtain ⟨d, n, k1, vals1, hd, rfl⟩ := own_variant h1
@@ -322,7 +321,7 @@ section
 variable {M : Model} {L : Layout} {T : List TypeDecl} {v : ServiceV}
 
 /-- The fields of an own kind's variant that codes an own effect code data of the kind's field types. -/
-theorem ownFields_rel {e : Ty} {key : OwnKey} {x : OwnEffectV e} {vals : List Val} (hh : key.Holds L x.effect vals) :
+theorem ownFields_rel {e : Ty} {key : OwnKey} {x : OwnEffectV e} {vals : List Val} (hh : key.Holds L x vals) :
     Forall2 (fun t z => ∃ y, RelD L t y z) key.fields vals := by
   cases key with
   | command e' name c i j a =>
@@ -346,42 +345,39 @@ theorem ownFields_rel {e : Ty} {key : OwnKey} {x : OwnEffectV e} {vals : List Va
 question's context, which asserts them, holds at every two effects a step can queue. The fields are comparable
 in a sorted layout, which is what decoding a table's keys needs. -/
 theorem ownWf_holds (hL : SortedLayout L) {d n : Nat} (hd : L.find? (.dsl .effect [v.event]) = some (d, n)) {k : OwnPlace L v.event}
-    {x : OwnEffectV v.event} {i : Nat} (hx : RelV L (.dsl .effect [v.event]) x.effect (M.vars i))
+    {x : OwnEffectV v.event} {i : Nat} (hx : RelV L (.dsl .effect [v.event]) (EffectV.own x) (M.vars i))
     (ht : Holds M (.is d (L.ownCtor v.event k) (.var i))) {c : Term}
     (hw : ownWf L v.event d k (.var i) = some c) : Holds M c := by
   obtain ⟨d', n', hd', hr⟩ := hx
   rw [hd] at hd'
   cases hd'
-  rcases hr with ⟨k0, key, vals, hk0, hz, -⟩ | ⟨k0, key, vals, hk0, hz, hh⟩
-  · have hlt : k0 < (L.effectsOf v.event).length := (List.getElem?_eq_some_iff.1 hk0).1
+  obtain ⟨k0, key, vals, hk0, hz, hh⟩ := hr
+  have hk : k0 = k.val := by
     simp [Holds, Term.denote, hz, Val.toBool, Layout.ownCtor] at ht
     omega
-  · have hk : k0 = k.val := by
-      simp [Holds, Term.denote, hz, Val.toBool, Layout.ownCtor] at ht
-      omega
-    subst hk
-    have hkey : (L.ownsOf v.event)[k] = key := by
-      rw [List.getElem?_eq_getElem k.isLt] at hk0; exact Option.some.inj hk0
-    have hcmp := hL.ownsComparable (hkey ▸ List.getElem_mem k.isLt)
-    unfold ownWf at hw
-    rw [hkey] at hw
-    obtain ⟨cs, hcs, rfl⟩ := map_some.1 hw
-    rw [holds_allT]
-    intro c' hc'
-    obtain ⟨⟨t, j⟩, hmem, hcj⟩ := forall2_mem_left (mapM_forall2 (E := fun c q => wfT L q.1
-      (.sel d (L.ownCtor v.event k) q.2 (.var i)) = some c) (fun _ _ h => h) _ _ hcs) c' hc'
-    have hj : key.fields[j]? = some t := List.mem_zipIdx_iff_getElem?.1 hmem
-    obtain ⟨z, hzj, y, hy⟩ := forall2_getElem? (ownFields_rel hh) hj
-    have htc : t.comparable = true := hcmp t (List.mem_of_getElem? hj)
-    have hden : (Term.sel d (L.ownCtor v.event k) j (.var i)).denote M = z := by
-      simp [Term.denote, hz, hzj, Layout.ownCtor]
-    obtain ⟨y', hy', -⟩ := decode_of_relV htc (relD_up t (Ty.isData_of_comparable t htc) y z hy)
-    exact wfT_of_decodeV hcj (by rw [hden]; exact hy')
+  subst hk
+  have hkey : (L.ownsOf v.event)[k] = key := by
+    rw [List.getElem?_eq_getElem k.isLt] at hk0; exact Option.some.inj hk0
+  have hcmp := hL.ownsComparable (hkey ▸ List.getElem_mem k.isLt)
+  unfold ownWf at hw
+  rw [hkey] at hw
+  obtain ⟨cs, hcs, rfl⟩ := map_some.1 hw
+  rw [holds_allT]
+  intro c' hc'
+  obtain ⟨⟨t, j⟩, hmem, hcj⟩ := forall2_mem_left (mapM_forall2 (E := fun c q => wfT L q.1
+    (.sel d (L.ownCtor v.event k) q.2 (.var i)) = some c) (fun _ _ h => h) _ _ hcs) c' hc'
+  have hj : key.fields[j]? = some t := List.mem_zipIdx_iff_getElem?.1 hmem
+  obtain ⟨z, hzj, y, hy⟩ := forall2_getElem? (ownFields_rel hh) hj
+  have htc : t.comparable = true := hcmp t (List.mem_of_getElem? hj)
+  have hden : (Term.sel d (L.ownCtor v.event k) j (.var i)).denote M = z := by
+    simp [Term.denote, hz, hzj, Layout.ownCtor]
+  obtain ⟨y', hy', -⟩ := decode_of_relV htc (relD_up t (Ty.isData_of_comparable t htc) y z hy)
+  exact wfT_of_decodeV hcj (by rw [hden]; exact hy')
 
 /-- The fields of an own kind's variant that codes an own effect related to itself by `P` code data related to itself
 by `P`. -/
 theorem ownFields_self {e : Ty} {key : OwnKey} {x : OwnEffectV e} {vals : List Val} {P : PBij}
-    (hh : key.Holds L x.effect vals) (hb : OwnEffectV.Rel P x x) :
+    (hh : key.Holds L x vals) (hb : OwnEffectV.Rel P x x) :
     Forall2 (fun t z => ∃ y, RelD L t y z ∧ Ty.rel0 P t y y) key.fields vals := by
   cases key with
   | command e' name c i j a =>
@@ -410,81 +406,74 @@ theorem ownFields_self {e : Ty} {key : OwnKey} {x : OwnEffectV e} {vals : List V
 /-- A model's value of an own kind's variant that codes an own effect whose names are below `N` makes the effect's
 names term (`ownNames`) hold. -/
 theorem ownNames_holds (hL : SortedLayout L) {d n : Nat} (hd : L.find? (.dsl .effect [v.event]) = some (d, n))
-    {k : OwnPlace L v.event} {x : OwnEffectV v.event} {i : Nat} (hx : RelV L (.dsl .effect [v.event]) x.effect (M.vars i))
+    {k : OwnPlace L v.event} {x : OwnEffectV v.event} {i : Nat} (hx : RelV L (.dsl .effect [v.event]) (EffectV.own x) (M.vars i))
     (ht : Holds M (.is d (L.ownCtor v.event k) (.var i))) {N : Nat} {nt : Term} (hN : nt.denote M = .int (N : Int))
     (hb : OwnEffectV.Rel (PBij.below N) x x) {c : Term} (hw : ownNames L v.event d k nt (.var i) = some c) :
     Holds M c := by
   obtain ⟨d', n', hd', hr⟩ := hx
   rw [hd] at hd'
   cases hd'
-  rcases hr with ⟨k0, key, vals, hk0, hz, -⟩ | ⟨k0, key, vals, hk0, hz, hh⟩
-  · have hlt : k0 < (L.effectsOf v.event).length := (List.getElem?_eq_some_iff.1 hk0).1
+  obtain ⟨k0, key, vals, hk0, hz, hh⟩ := hr
+  have hk : k0 = k.val := by
     simp [Holds, Term.denote, hz, Val.toBool, Layout.ownCtor] at ht
     omega
-  · have hk : k0 = k.val := by
-      simp [Holds, Term.denote, hz, Val.toBool, Layout.ownCtor] at ht
-      omega
-    subst hk
-    have hkey : (L.ownsOf v.event)[k] = key := by
-      rw [List.getElem?_eq_getElem k.isLt] at hk0; exact Option.some.inj hk0
-    have hcmp := hL.ownsComparable (hkey ▸ List.getElem_mem k.isLt)
-    unfold ownNames at hw
-    rw [hkey] at hw
-    obtain ⟨cs, hcs, rfl⟩ := map_some.1 hw
-    rw [holds_allT]
-    intro c' hc'
-    obtain ⟨⟨t, j⟩, hmem, hcj⟩ := forall2_mem_left (mapM_forall2 (E := fun c q => namesT L nt q.1
-      (.sel d (L.ownCtor v.event k) q.2 (.var i)) = some c) (fun _ _ h => h) _ _ hcs) c' hc'
-    have hj : key.fields[j]? = some t := List.mem_zipIdx_iff_getElem?.1 hmem
-    obtain ⟨z, hzj, y, hy, hyy⟩ := forall2_getElem? (ownFields_self hh hb) hj
-    have htc : t.comparable = true := hcmp t (List.mem_of_getElem? hj)
-    have hden : (Term.sel d (L.ownCtor v.event k) j (.var i)).denote M = z := by
-      simp [Term.denote, hz, hzj, Layout.ownCtor]
-    exact (names_rel0 hN htc hcj (by rw [hden]; exact relD_up t (Ty.isData_of_comparable t htc) y z hy)).2 hyy
+  subst hk
+  have hkey : (L.ownsOf v.event)[k] = key := by
+    rw [List.getElem?_eq_getElem k.isLt] at hk0; exact Option.some.inj hk0
+  have hcmp := hL.ownsComparable (hkey ▸ List.getElem_mem k.isLt)
+  unfold ownNames at hw
+  rw [hkey] at hw
+  obtain ⟨cs, hcs, rfl⟩ := map_some.1 hw
+  rw [holds_allT]
+  intro c' hc'
+  obtain ⟨⟨t, j⟩, hmem, hcj⟩ := forall2_mem_left (mapM_forall2 (E := fun c q => namesT L nt q.1
+    (.sel d (L.ownCtor v.event k) q.2 (.var i)) = some c) (fun _ _ h => h) _ _ hcs) c' hc'
+  have hj : key.fields[j]? = some t := List.mem_zipIdx_iff_getElem?.1 hmem
+  obtain ⟨z, hzj, y, hy, hyy⟩ := forall2_getElem? (ownFields_self hh hb) hj
+  have htc : t.comparable = true := hcmp t (List.mem_of_getElem? hj)
+  have hden : (Term.sel d (L.ownCtor v.event k) j (.var i)).denote M = z := by
+    simp [Term.denote, hz, hzj, Layout.ownCtor]
+  exact (names_rel0 hN htc hcj (by rw [hden]; exact relD_up t (Ty.isData_of_comparable t htc) y z hy)).2 hyy
 
 /-- An effect that reaches `P` and is coded at an own kind's variant has a kind the program builds. -/
 theorem ownFound_of_reach {P : List AnySite} {d n : Nat} (hd : L.find? (.dsl .effect [v.event]) = some (d, n))
     {k : OwnPlace L v.event} {x : OwnEffectV v.event} {i : Nat}
-    (hx : RelV L (.dsl .effect [v.event]) x.effect (M.vars i)) (ht : Holds M (.is d (L.ownCtor v.event k) (.var i)))
-    (hr : x.effect.Reach P) : ownFound P L v.event k = true := by
+    (hx : RelV L (.dsl .effect [v.event]) (EffectV.own x) (M.vars i)) (ht : Holds M (.is d (L.ownCtor v.event k) (.var i)))
+    (hr : x.Reach P) : ownFound P L v.event k = true := by
   obtain ⟨d', n', hd', hrel⟩ := hx
   rw [hd] at hd'
   cases hd'
-  rcases hrel with ⟨k0, key, vals, hk0, hz, -⟩ | ⟨k0, key, vals, hk0, hz, hh⟩
-  · have hlt : k0 < (L.effectsOf v.event).length := (List.getElem?_eq_some_iff.1 hk0).1
+  obtain ⟨k0, key, vals, hk0, hz, hh⟩ := hrel
+  have hk : k0 = k.val := by
     simp [Holds, Term.denote, hz, Val.toBool, Layout.ownCtor] at ht
     omega
-  · have hk : k0 = k.val := by
-      simp [Holds, Term.denote, hz, Val.toBool, Layout.ownCtor] at ht
-      omega
-    subst hk
-    have hkey : (L.ownsOf v.event)[k] = key := by
-      rw [List.getElem?_eq_getElem k.isLt] at hk0; exact Option.some.inj hk0
-    unfold ownFound
-    rw [hkey]
-    cases key <;> cases hx : x.effect <;> rw [hx] at hh hr <;> simp only [OwnKey.Holds] at hh
-    · obtain ⟨-, -, -, rfl, hs, hΓ, -⟩ := hh
-      exact Option.ne_none_iff_isSome.1 (siteFor_reach hr hs hΓ)
-    · obtain ⟨-, -, -, rfl, hs, hΓ, -⟩ := hh
-      exact Option.ne_none_iff_isSome.1 (siteFor_reach hr hs hΓ)
+  subst hk
+  have hkey : (L.ownsOf v.event)[k] = key := by
+    rw [List.getElem?_eq_getElem k.isLt] at hk0; exact Option.some.inj hk0
+  unfold ownFound
+  rw [hkey]
+  cases key <;> cases x <;> simp only [OwnKey.Holds] at hh
+  · obtain ⟨-, -, -, rfl, hs, hΓ, -⟩ := hh
+    exact Option.ne_none_iff_isSome.1 (siteFor_reach hr hs hΓ)
+  · obtain ⟨-, -, -, rfl, hs, hΓ, -⟩ := hh
+    exact Option.ne_none_iff_isSome.1 (siteFor_reach hr hs hΓ)
 
 /-- The variant test of an own kind's place and an effect's code give the kind's facts of the effect. -/
 theorem own_key {x : OwnEffectV v.event} {senv : ServiceEnv L v (shapes v)} {z : Val}
-    (hx : RelV L (.dsl .effect [v.event]) x.effect z) {k : OwnPlace L v.event} {t : Term}
+    (hx : RelV L (.dsl .effect [v.event]) (EffectV.own x) z) {k : OwnPlace L v.event} {t : Term}
     (ht : Holds M (.is senv.dE (L.ownCtor v.event k) t)) (hz : t.denote M = z) :
-    ∃ vals, z = .ctor senv.dE (L.ownCtor v.event k) vals ∧ (L.ownsOf v.event)[k].Holds L x.effect vals := by
-  have hx' : EffRel L x.effect z := hx
+    ∃ vals, z = .ctor senv.dE (L.ownCtor v.event k) vals ∧ (L.ownsOf v.event)[k].Holds L x vals := by
+  have hx' : EffRel L (EffectV.own x) z := hx
   obtain ⟨d, nn, hd, hx'⟩ := hx'
   cases (Prod.mk.inj (Option.some.inj (senv.hE.symm.trans hd))).1
-  rcases hx' with ⟨_, _, _, -, -, hh⟩ | ⟨k', key', vals, hk', rfl, hh⟩
-  · cases x <;> exact hh.elim
-  · simp only [Holds, Term.denote, hz, Val.toBool, beq_self_eq_true, Bool.true_and, beq_iff_eq] at ht
-    simp only [Layout.ownCtor] at ht ⊢
-    have hk : k' = k := by omega
-    subst hk
-    rw [List.getElem?_eq_getElem k.isLt] at hk'
-    cases hk'
-    exact ⟨vals, rfl, hh⟩
+  obtain ⟨k', key', vals, hk', rfl, hh⟩ := hx'
+  simp only [Holds, Term.denote, hz, Val.toBool, beq_self_eq_true, Bool.true_and, beq_iff_eq] at ht
+  simp only [Layout.ownCtor] at ht ⊢
+  have hk : k' = k := by omega
+  subst hk
+  rw [List.getElem?_eq_getElem k.isLt] at hk'
+  cases hk'
+  exact ⟨vals, rfl, hh⟩
 
 /-- Instance tables compared equal hold the same instances, read as multisets. -/
 theorem machines_of_eq : (ms : List (MachineV v.records v.event)) →
@@ -624,8 +613,8 @@ theorem commute_terms {P : List AnySite} {E : List AnyEffectSite} (chk : Checked
     (hqk : Step.QueueOk P a0) (hsa : Below Step.Acc.Self a0.state.fresh a0) {t1 t2 : Term} {x1 x2 : OwnEffectV v.event}
     (hb1 : Below (fun P x => OwnEffectV.Rel P x x) a0.state.fresh x1)
     (hb2 : Below (fun P x => OwnEffectV.Rel P x x) a0.state.fresh x2)
-    (hx1 : RelV L (.dsl .effect [v.event]) x1.effect (t1.denote M)) (hx2 : RelV L (.dsl .effect [v.event]) x2.effect (t2.denote M))
-    (hreach1 : x1.effect.Reach P) (hreach2 : x2.effect.Reach P)
+    (hx1 : RelV L (.dsl .effect [v.event]) (EffectV.own x1) (t1.denote M)) (hx2 : RelV L (.dsl .effect [v.event]) (EffectV.own x2) (t2.denote M))
+    (hreach1 : x1.Reach P) (hreach2 : x2.Reach P)
     {k1 k2 : OwnPlace L v.event} (ht1 : Holds M (.is senv.dE (L.ownCtor v.event k1) t1))
     (ht2 : Holds M (.is senv.dE (L.ownCtor v.event k2) t2))
     {o : CommuteOut} {w : Nat} (henc : encodeCommute L T P v senv S t1 t2 k1 k2 w = .ok o)
@@ -793,8 +782,8 @@ codes' condition holds: what makes its bound question honest. -/
 theorem commute_fits {P : List AnySite} {E : List AnyEffectSite} (chk : Checked P E T v)
     (senv : ServiceEnv L v (shapes v)) {S : SymState v} {a0 : Step.Acc v} (hR : StateRel M L T (shapes v) S a0.state)
     (hinv : Step.Inv P a0.state) (hqk : Step.QueueOk P a0) {t1 t2 : Term} {x1 x2 : OwnEffectV v.event}
-    (hx1 : RelV L (.dsl .effect [v.event]) x1.effect (t1.denote M)) (hx2 : RelV L (.dsl .effect [v.event]) x2.effect (t2.denote M))
-    (hreach1 : x1.effect.Reach P) (hreach2 : x2.effect.Reach P)
+    (hx1 : RelV L (.dsl .effect [v.event]) (EffectV.own x1) (t1.denote M)) (hx2 : RelV L (.dsl .effect [v.event]) (EffectV.own x2) (t2.denote M))
+    (hreach1 : x1.Reach P) (hreach2 : x2.Reach P)
     {k1 k2 : OwnPlace L v.event} (ht1 : Holds M (.is senv.dE (L.ownCtor v.event k1) t1))
     (ht2 : Holds M (.is senv.dE (L.ownCtor v.event k2) t2))
     {o : CommuteOut} {w : Nat} (henc : encodeCommute L T P v senv S t1 t2 k1 k2 w = .ok o) (hcodes : Holds M o.codes) :
@@ -942,24 +931,24 @@ theorem CommuteOk.mono {P : List AnySite} {senv : ServiceEnv L v (shapes v)} {F 
   Or.imp_left (CommuteLine.mono h)
 
 /-- An own effect is answered at the site of the own kind whose variant codes it. -/
-theorem _root_.Tazuna.Ir.OwnKey.holds_site {e : Ty} {key : OwnKey} {x : OwnEffectV e} {vals : List Val} (h : key.Holds L x.effect vals) :
+theorem _root_.Tazuna.Ir.OwnKey.holds_site {e : Ty} {key : OwnKey} {x : OwnEffectV e} {vals : List Val} (h : key.Holds L x vals) :
     key.answer.site = x.site := by
-  cases key <;> cases x <;> simp only [OwnKey.Holds, OwnEffectV.effect] at h <;>
+  cases key <;> cases x <;> simp only [OwnKey.Holds] at h <;>
     first | exact h.elim | exact h.2.2.2.2.1.symm
 
 /-- Effects of two own kinds that some input kind's cascade can have waiting together are of kinds that are not
 apart. -/
 theorem not_apart {P : List AnySite} (senv : ServiceEnv L v (shapes v)) {k1 k2 : OwnPlace L v.event}
-    {x1 x2 : OwnEffectV v.event} {vals1 vals2 : List Val} (h1 : (L.ownsOf v.event)[k1].Holds L x1.effect vals1)
-    (h2 : (L.ownsOf v.event)[k2].Holds L x2.effect vals2)
+    {x1 x2 : OwnEffectV v.event} {vals1 vals2 : List Val} (h1 : (L.ownsOf v.event)[k1].Holds L x1 vals1)
+    (h2 : (L.ownsOf v.event)[k2].Holds L x2 vals2)
     (hl : together P (stepInputs v (shapes v) senv.nT (stateWidth v)) x1.site x2.site = true) :
     L.apart P v senv k1 k2 = false := by
   simp only [Layout.apart, OwnKey.holds_site h1, OwnKey.holds_site h2, hl, Bool.not_true]
 
 /-- Nor are they alone, where some input kind's step can have them waiting together at different places. -/
 theorem not_alone {P : List AnySite} (senv : ServiceEnv L v (shapes v)) {k1 k2 : OwnPlace L v.event}
-    {x1 x2 : OwnEffectV v.event} {vals1 vals2 : List Val} (h1 : (L.ownsOf v.event)[k1].Holds L x1.effect vals1)
-    (h2 : (L.ownsOf v.event)[k2].Holds L x2.effect vals2)
+    {x1 x2 : OwnEffectV v.event} {vals1 vals2 : List Val} (h1 : (L.ownsOf v.event)[k1].Holds L x1 vals1)
+    (h2 : (L.ownsOf v.event)[k2].Holds L x2 vals2)
     (hc : coQueued P (stepInputs v (shapes v) senv.nT (stateWidth v)) x1.site x2.site = true) :
     L.alone P v senv k1 k2 = false := by
   simp only [Layout.alone, OwnKey.holds_site h1, OwnKey.holds_site h2, hc, Bool.not_true]
@@ -967,7 +956,7 @@ theorem not_alone {P : List AnySite} (senv : ServiceEnv L v (shapes v)) {k1 k2 :
 /-- An effect a model codes at the variable `n`, of the own kind `k`, whose input its site sends satisfies the kind's
 pattern terms (`ownPat`). -/
 theorem ownPat_holds {P : List AnySite} (senv : ServiceEnv L v (shapes v)) {k : OwnPlace L v.event} {n : Nat}
-    {x : OwnEffectV v.event} (hx : RelV L (.dsl .effect [v.event]) x.effect (M.vars n))
+    {x : OwnEffectV v.event} (hx : RelV L (.dsl .effect [v.event]) (EffectV.own x) (M.vars n))
     (ht : Holds M (.is senv.dE (L.ownCtor v.event k) (.var n)))
     (hf : x.Fits (sendPat P (stepInputs v (shapes v) senv.nT (stateWidth v)) x.site)) :
     ∀ a ∈ ownPat L P v senv k n, Holds M a := by
@@ -1015,11 +1004,11 @@ theorem commute_unfold {P : List AnySite} {E : List AnyEffectSite} (chk : Checke
     (hS : (SymState.vars (v := v) 0).decode M L T (shapes v) = some s)
     (hbelow : ∀ p ∈ s.pending, p.id < s.nextId) (hsupp : Step.StateSupp s)
     {x1 x2 : OwnEffectV v.event} (hb1 : OwnEffectV.Rel (PBij.below s.fresh) x1 x1)
-    (hb2 : OwnEffectV.Rel (PBij.below s.fresh) x2 x2) (hx1 : RelV L (.dsl .effect [v.event]) x1.effect (M.vars (commuteVar v)))
-    (hx2 : RelV L (.dsl .effect [v.event]) x2.effect (M.vars (commuteVar v + 1)))
+    (hb2 : OwnEffectV.Rel (PBij.below s.fresh) x2 x2) (hx1 : RelV L (.dsl .effect [v.event]) (EffectV.own x1) (M.vars (commuteVar v)))
+    (hx2 : RelV L (.dsl .effect [v.event]) (EffectV.own x2) (M.vars (commuteVar v + 1)))
     (ht1 : Holds M (.is senv.dE (L.ownCtor v.event k1) (.var (commuteVar v))))
     (ht2 : Holds M (.is senv.dE (L.ownCtor v.event k2) (.var (commuteVar v + 1))))
-    (hreach1 : x1.effect.Reach P) (hreach2 : x2.effect.Reach P) :
+    (hreach1 : x1.Reach P) (hreach2 : x2.Reach P) :
     ∃ o, encodeCommute L T P v senv (SymState.vars 0) (.var (commuteVar v)) (.var (commuteVar v + 1)) k1 k2 (commuteVar v + 2) = .ok o ∧
       (Unsat L bq → Holds M o.codes ∧ Holds M o.cond) ∧
       (Unsat L tq → x1.Fits (sendPat P (stepInputs v (shapes v) senv.nT (stateWidth v)) x1.site) →
@@ -1078,8 +1067,8 @@ theorem commute_unfold {P : List AnySite} {E : List AnyEffectSite} (chk : Checke
 /-- Two own effects a model codes are effects of a listed commute target, whose tests the model's effect variables
 pass (T5b, `commutePlaces_complete`). -/
 theorem commute_kinds (senv : ServiceEnv L v (shapes v)) {x1 x2 : OwnEffectV v.event}
-    (hx1 : RelV L (.dsl .effect [v.event]) x1.effect (M.vars (commuteVar v)))
-    (hx2 : RelV L (.dsl .effect [v.event]) x2.effect (M.vars (commuteVar v + 1))) :
+    (hx1 : RelV L (.dsl .effect [v.event]) (EffectV.own x1) (M.vars (commuteVar v)))
+    (hx2 : RelV L (.dsl .effect [v.event]) (EffectV.own x2) (M.vars (commuteVar v + 1))) :
     ∃ p ∈ L.commutePlaces v.event, Holds M (.is senv.dE (L.ownCtor v.event p.1) (.var (commuteVar v))) ∧
       Holds M (.is senv.dE (L.ownCtor v.event p.2) (.var (commuteVar v + 1))) := by
   obtain ⟨p, hp, d, n, vals1, vals2, hd, hz1, hz2⟩ := commutePlaces_complete hx1 hx2
@@ -1132,9 +1121,9 @@ theorem commute_sound {P : List AnySite} {E : List AnyEffectSite} (chk : Checked
     (hqk : Step.QueueOk P a0) (hsa : Below Step.Acc.Self a0.state.fresh a0)
     (hb1 : Below (fun P x => OwnEffectV.Rel P x x) a0.state.fresh x1)
     (hb2 : Below (fun P x => OwnEffectV.Rel P x x) a0.state.fresh x2)
-    (hx1 : RelV L (.dsl .effect [v.event]) x1.effect ((Mw fun _ => 0).vars (commuteVar v)))
-    (hx2 : RelV L (.dsl .effect [v.event]) x2.effect ((Mw fun _ => 0).vars (commuteVar v + 1)))
-    (hreach1 : x1.effect.Reach P) (hreach2 : x2.effect.Reach P)
+    (hx1 : RelV L (.dsl .effect [v.event]) (EffectV.own x1) ((Mw fun _ => 0).vars (commuteVar v)))
+    (hx2 : RelV L (.dsl .effect [v.event]) (EffectV.own x2) ((Mw fun _ => 0).vars (commuteVar v + 1)))
+    (hreach1 : x1.Reach P) (hreach2 : x2.Reach P)
     (ht1 : Holds (Mw fun _ => 0) (.is senv.dE (L.ownCtor v.event k1) (.var (commuteVar v))))
     (ht2 : Holds (Mw fun _ => 0) (.is senv.dE (L.ownCtor v.event k2) (.var (commuteVar v + 1))))
     (hp1 : x1.Fits (sendPat P (stepInputs v (shapes v) senv.nT (stateWidth v)) x1.site))
@@ -1143,9 +1132,9 @@ theorem commute_sound {P : List AnySite} {E : List AnyEffectSite} (chk : Checked
   obtain ⟨bq, tq, hq, htq, hbq⟩ := hl
   replace htq := htq.resolve_right (by rw [hna]; decide)
   obtain ⟨hrest, hvars, hwit⟩ := hfam
-  have hx1w : ∀ ws, RelV L (.dsl .effect [v.event]) x1.effect ((Mw ws).vars (commuteVar v)) := fun ws => by
+  have hx1w : ∀ ws, RelV L (.dsl .effect [v.event]) (EffectV.own x1) ((Mw ws).vars (commuteVar v)) := fun ws => by
     rw [hvars ws _ (by omega)]; exact hx1
-  have hx2w : ∀ ws, RelV L (.dsl .effect [v.event]) x2.effect ((Mw ws).vars (commuteVar v + 1)) := fun ws => by
+  have hx2w : ∀ ws, RelV L (.dsl .effect [v.event]) (EffectV.own x2) ((Mw ws).vars (commuteVar v + 1)) := fun ws => by
     rw [hvars ws _ (by omega)]; exact hx2
   have ht1w : ∀ ws, Holds (Mw ws) (.is senv.dE (L.ownCtor v.event k1) (.var (commuteVar v))) := fun ws => by
     simpa only [Holds, Term.denote, hvars ws _ (show commuteVar v < commuteVar v + 2 by omega)] using ht1

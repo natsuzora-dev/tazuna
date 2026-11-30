@@ -230,7 +230,7 @@ def _root_.Tazuna.Smt.EffectKey.owner (key : EffectKey) (ds : List (String × Ex
     | .externalQuery n i o _, none => n == key.name && same i key.input && same o key.output
     | _, _ => false).map (·.1)
 
-theorem owner_eq {key : EffectKey} {r : RequestV e} {vals : List Val} (h : key.Holds L (.request r) vals)
+theorem owner_eq {key : EffectKey} {r : RequestV e} {vals : List Val} (h : key.Holds L r vals)
     (ds : List (String × ExternalDeclaredV)) : r.ownerIn ds = key.owner ds := by
   obtain ⟨name, input, output, rej, value, ens, onA⟩ := r
   obtain ⟨h1, h2, h3, h4, -⟩ := h
@@ -248,7 +248,7 @@ theorem fits_pending {P : List AnySite} (hP : SitesUnique P) {e : Ty} {sh : Pend
     (hsh : sh.InSites P) {ks : List Ty} {sd : SenderShape ks} {key : EffectKey} {x : String}
     (hfit : sh.fits ⟨ks, sd⟩ key x = true)
     {req : RequestV e} (hreach : (EffectV.request req).Reach P) {vals : List Val}
-    (hh : key.Holds L (.request req) vals) (kv : (Ty.tuple ks).den0) {zkv : Val}
+    (hh : key.Holds L req vals) (kv : (Ty.tuple ks).den0) {zkv : Val}
     (hK : RelD L (.tuple ks) kv zkv) (id : Nat) :
     ∃ fx : Ty.dens sh.fields, RelVs L sh.fields fx (zkv :: vals) ∧
       sh.pending id fx = ⟨id, sd.sender kv, x, req⟩ := by
@@ -400,7 +400,7 @@ set_option linter.tazuna.silentDefault false in
 external. -/
 theorem fits_of_atShapes {shs : List (PendingShape e)} {ks : List Ty} {sd : SenderShape ks}
     {kv : (Ty.tuple ks).den0} {x : String} {req : RequestV e} {id : Nat} (hat : AtShapes shs ⟨id, sd.sender kv, x, req⟩)
-    {key : EffectKey} {vals : List Val} (hh : key.Holds L (.request req) vals) :
+    {key : EffectKey} {vals : List Val} (hh : key.Holds L req vals) :
     (shs.findIdx? (·.fits ⟨ks, sd⟩ key x)).isSome = true := by
   obtain ⟨y, hy⟩ := hat
   obtain ⟨sh, hsh, fx, hp⟩ := pendingOf_mem shs id y
@@ -460,17 +460,11 @@ theorem entry_rel {M : Model} {P : List AnySite} (hP : SitesUnique P) {e : Ty} {
     ∃ req x, eff = .request req ∧ req.ownerIn ds = some x ∧ ∃ y,
       RelV L (pendingEntry shs) y ((entryT dE dP dk dflt keyT effT 0 js).denote M) ∧
       pendingOf shs id y = ⟨id, sd.sender kv, x, req⟩ := by
-  obtain ⟨d, n, hd, ⟨i, key, vals, hki, hz, hh⟩ | ⟨i, key, vals, -, -, hh⟩⟩ := heff
-  case inr =>
-    cases eff with
-    | request => cases key <;> exact hh.elim
-    | command => cases hreq
-    | query => cases hreq
-  obtain rfl : dE = d := find_det hE hd
   cases eff with
-  | command => exact hh.elim
-  | query => exact hh.elim
+  | own => cases hreq
   | request req =>
+    obtain ⟨d, n, hd, i, key, vals, hki, hz, hh⟩ := heff
+    obtain rfl : dE = d := find_det hE hd
     obtain ⟨jo, hj, hbody⟩ := forall2_getElem? (mapM_ok _ _ _ hjs) hki
     obtain ⟨x, hx, hbody⟩ := bind_ok.1 hbody
     have hown : req.ownerIn ds = some x := (owner_eq hh ds).trans (need_ok.1 hx)

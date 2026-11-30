@@ -44,8 +44,7 @@ theorem start_own (xs : List (OwnEffectV v.event)) (effs : List (Sender × Effec
     split
     · rfl
     · simp [Except.map, Acc.ownFront]
-  | command => simp [Except.map, Acc.ownFront]
-  | query => simp [Except.map, Acc.ownFront]
+  | own => simp [Except.map, Acc.ownFront]
 
 theorem applyEvents_own (T : List TypeDecl) (xs : List (OwnEffectV v.event)) (events : List v.event.den0) (a : Acc v) :
     applyEvents T (a.ownFront xs) events = (applyEvents T a events).map (Acc.ownFront xs) := by

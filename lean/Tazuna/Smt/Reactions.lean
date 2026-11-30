@@ -196,7 +196,7 @@ theorem reaction_parts {P : List AnySite} (hP : SitesUnique P) (name : String) {
   intro gate R O effs'
   have hreq : Step.reqsOf effs' = (effs.filter (·.isRequest)).map (Sender.reaction name, ·) := by
     simp only [Step.reqsOf, effs', List.filter_map]; rfl
-  have hqd : (Step.queuedOf effs').map OwnEffectV.effect = effs.filter (!·.isRequest) := by
+  have hqd : (Step.queuedOf effs').map EffectV.own = effs.filter (!·.isRequest) := by
     rw [Step.queuedOf_effect]
     simp only [effs', List.filter_map, List.map_map]
     exact List.map_id'' (fun _ => rfl) _

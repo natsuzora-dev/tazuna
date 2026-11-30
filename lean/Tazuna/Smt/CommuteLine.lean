@@ -85,10 +85,9 @@ theorem sorted_capRel {t : Ty} {f : Fun t} {z : Val} (h : CapRel L f z) : Sorted
 
 /-- A value that codes an own effect has the effect datatype's sort. -/
 theorem effSorted_of_rel {e : Ty} {x : OwnEffectV e} {z : Val}
-    (h : RelV L (.dsl .effect [e]) x.effect z) : EffSorted L e z := by
+    (h : RelV L (.dsl .effect [e]) (EffectV.own x) z) : EffSorted L e z := by
   obtain ⟨d, n, hf, hr⟩ := h
-  rcases hr with ⟨k, key, vals, -, -, hh⟩ | ⟨k, key, vals, hk, hz, hh⟩
-  · cases x <;> exact hh.elim
+  obtain ⟨k, key, vals, hk, hz, hh⟩ := hr
   refine ⟨d, n, _, vals, hf, hz, .inl ⟨key.fields, ?_, ?_⟩⟩
   · rw [Layout.effectFields, List.getElem?_append_right (by simp)]
     simp [hk]
@@ -108,16 +107,15 @@ theorem effSorted_of_rel {e : Ty} {x : OwnEffectV e} {z : Val}
 
 /-- An own effect some value codes is coded by one of its effect datatype's sort: its fields fixed (`fixV`), which
 keeps them related. -/
-theorem effFix (hL : SortedLayout L) {e : Ty} {x : OwnEffectV e} {z : Val} (h : RelV L (.dsl .effect [e]) x.effect z) :
-    ∃ z', RelV L (.dsl .effect [e]) x.effect z' ∧
+theorem effFix (hL : SortedLayout L) {e : Ty} {x : OwnEffectV e} {z : Val} (h : RelV L (.dsl .effect [e]) (EffectV.own x) z) :
+    ∃ z', RelV L (.dsl .effect [e]) (EffectV.own x) z' ∧
       ∀ dts σ, L.datatypes? = some dts → L.srt? (.dsl .effect [e]) = some σ → Val.InSrt dts σ z' := by
   obtain ⟨d, n, hf, hr⟩ := h
-  rcases hr with ⟨k, key, vals, -, -, hh⟩ | ⟨k, key, vals, hk, -, hh⟩
-  · cases x <;> exact hh.elim
+  obtain ⟨k, key, vals, hk, -, hh⟩ := hr
   have hfs : (L.effectFields e)[(L.effectsOf e).length + k]? = some key.fields := by
     rw [Layout.effectFields, List.getElem?_append_right (by simp)]
     simp [hk]
-  refine ⟨.ctor d ((L.effectsOf e).length + k) (fixVs L key.fields vals), ⟨d, n, hf, .inr ⟨k, key, _, hk, rfl, ?_⟩⟩,
+  refine ⟨.ctor d ((L.effectsOf e).length + k) (fixVs L key.fields vals), ⟨d, n, hf, k, key, _, hk, rfl, ?_⟩,
     fun dts σ hd hs => ?_⟩
   · cases key with
     | command e' name c i j a =>
@@ -166,13 +164,13 @@ theorem coverModel_base {base : List Val} (ws : Nat → Nat) {n : Nat} (h : n < 
 /-- Models of a commute question's variables: the state's values, then the two effects', then any index values. -/
 theorem commute_model (hL : SortedLayout L) {s : State v} (hkeys : Step.KeysOk T s) (hW : Within L (shapes v) s)
     {x1 x2 : OwnEffectV v.event}
-    (he1 : ∃ z, RelV L (.dsl .effect [v.event]) x1.effect z) (he2 : ∃ z, RelV L (.dsl .effect [v.event]) x2.effect z) :
+    (he1 : ∃ z, RelV L (.dsl .effect [v.event]) (EffectV.own x1) z) (he2 : ∃ z, RelV L (.dsl .effect [v.event]) (EffectV.own x2) z) :
     ∃ Mw : (Nat → Nat) → Model, WitFamily v Mw ∧
       (∀ ws n (h : n < (commuteQTys v).length), VarSorted L (commuteQTys v)[n] ((Mw ws).vars n)) ∧
       (∀ ws, LayoutSorted L (commuteQTys v) (Mw ws)) ∧
       (∀ ws, (SymState.vars (v := v) 0).decode (Mw ws) L T (shapes v) = some s) ∧
-      RelV L (.dsl .effect [v.event]) x1.effect ((Mw fun _ => 0).vars (commuteVar v)) ∧
-      RelV L (.dsl .effect [v.event]) x2.effect ((Mw fun _ => 0).vars (commuteVar v + 1)) := by
+      RelV L (.dsl .effect [v.event]) (EffectV.own x1) ((Mw fun _ => 0).vars (commuteVar v)) ∧
+      RelV L (.dsl .effect [v.event]) (EffectV.own x2) ((Mw fun _ => 0).vars (commuteVar v + 1)) := by
   obtain ⟨pv, hpv, hsome⟩ := hW
   obtain ⟨vals, hvals⟩ := Option.isSome_iff_exists.1 hsome
   obtain ⟨z1, hz1, hi1⟩ := effFix hL he1.choose_spec
@@ -287,9 +285,9 @@ theorem commutes_at {P : List AnySite} {E : List AnyEffectSite} (chk : Checked P
     (hkeys : Step.KeysOk T a0.state) (hW : Within L (shapes v) a0.state)
     (hinv : Step.Inv P a0.state) (hsupp : Step.StateSupp a0.state) (hqk : Step.QueueOk P a0)
     (hsa : Step.Supp a0) (hb1 : Below (fun P x => OwnEffectV.Rel P x x) a0.state.fresh x1)
-    (hb2 : Below (fun P x => OwnEffectV.Rel P x x) a0.state.fresh x2) (he1 : ∃ z, RelV L (.dsl .effect [v.event]) x1.effect z)
-    (he2 : ∃ z, RelV L (.dsl .effect [v.event]) x2.effect z)
-    (hreach1 : x1.effect.Reach P) (hreach2 : x2.effect.Reach P)
+    (hb2 : Below (fun P x => OwnEffectV.Rel P x x) a0.state.fresh x2) (he1 : ∃ z, RelV L (.dsl .effect [v.event]) (EffectV.own x1) z)
+    (he2 : ∃ z, RelV L (.dsl .effect [v.event]) (EffectV.own x2) z)
+    (hreach1 : x1.Reach P) (hreach2 : x2.Reach P)
     (hco : coQueued P (stepInputs v (shapes v) senv.nT (stateWidth v)) x1.site x2.site = true)
     (hp1 : x1.Fits (sendPat P (stepInputs v (shapes v) senv.nT (stateWidth v)) x1.site))
     (hp2 : x2.Fits (sendPat P (stepInputs v (shapes v) senv.nT (stateWidth v)) x2.site)) :

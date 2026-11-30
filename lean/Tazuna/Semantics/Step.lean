@@ -284,7 +284,7 @@ def _root_.Tazuna.Ir.RequestV.ownerIn {e : Ty} (r : RequestV e) (ds : List (Stri
 /-- Whether an effect is a request to an external, which goes out at once; the others wait in the own queue. -/
 def _root_.Tazuna.Ir.EffectV.isRequest {e : Ty} : EffectV e → Bool
   | .request _ => true
-  | _ => false
+  | .own _ => false
 
 /-- Starts effects in order: a request to an external goes out with a fresh wire id; an own command or query waits. -/
 def start (a : Acc v) (effs : List (Sender × EffectV v.event)) : Except Fault (Acc v) :=
@@ -295,8 +295,7 @@ def start (a : Acc v) (effs : List (Sender × EffectV v.event)) : Except Fault (
         let s := a.state
         .ok { a with state := { s with pending := s.pending ++ [⟨s.nextId, snd, x, r⟩], nextId := s.nextId + 1 },
                      out := a.out ++ [⟨s.nextId, x, r.name, ⟨r.input, r.value⟩⟩] }
-    | .command n c i j value f => .ok { a with own := a.own ++ [.command n c i j value f] }
-    | .query n c i o value f => .ok { a with own := a.own ++ [.query n c i o value f] }) a
+    | .own o => .ok { a with own := a.own ++ [o] }) a
 
 /-- Applies the events in order, each followed by every machine's and reaction's reaction. -/
 def applyEvents (a : Acc v) (events : List v.event.den0) : Except Fault (Acc v) :=

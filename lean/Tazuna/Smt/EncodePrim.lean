@@ -813,7 +813,7 @@ theorem primCode_agrees (p : Prim) (args : List Ty) (hp : p.ok args = true) (s :
     obtain ⟨d, n, k, de, da, hd, hk, ⟨m, hde⟩, ⟨m', hda⟩, rfl⟩ := effectT_ok h2
     have hd0 := Prim.dataOf hp rfl
     have hi := (rel_term (need_ok.1 h1) x).1 hx
-    refine ⟨d, n, hd, .inl ⟨k, _, _, hk, rfl, hn, rfl, rfl, rfl, hf.1, hf.2.1, _, _, _, rfl, ?_, ?_, ?_⟩⟩
+    refine ⟨d, n, hd, k, _, _, hk, rfl, hn, rfl, rfl, rfl, hf.1, hf.2.1, _, _, _, rfl, ?_, ?_, ?_⟩
     · have hdi := Ty.isData_inst hd0 (.param 1) rfl
       exact relV_up _ hdi (Ty.down _ hdi x) _ (by rw [Ty.up_down]; exact hi)
     · exact ⟨da, m', _, hf.2.1 ▸ hda, rfl, hf.2.2⟩
@@ -829,7 +829,7 @@ theorem primCode_agrees (p : Prim) (args : List Ty) (hp : p.ok args = true) (s :
     obtain ⟨d, n, k, de, da, hd, hk, ⟨m, hde⟩, ⟨m', hda⟩, rfl⟩ := effectT_ok h2
     have hd0 := Prim.dataOf hp rfl
     have hi := (rel_term (need_ok.1 h1) x).1 hx
-    refine ⟨d, n, hd, .inl ⟨k, _, _, hk, rfl, hn, rfl, rfl, rfl, hf.1, hf.2.1, _, _, _, rfl, ?_, ?_, ?_⟩⟩
+    refine ⟨d, n, hd, k, _, _, hk, rfl, hn, rfl, rfl, rfl, hf.1, hf.2.1, _, _, _, rfl, ?_, ?_, ?_⟩
     · have hdi := Ty.isData_inst hd0 (.param 1) rfl
       exact relV_up _ hdi (Ty.down _ hdi x) _ (by rw [Ty.up_down]; exact hi)
     · exact ⟨da, m', _, hf.2.1 ▸ hda, rfl, hf.2.2⟩
@@ -876,7 +876,7 @@ theorem primCode_agrees (p : Prim) (args : List Ty) (hp : p.ok args = true) (s :
     obtain ⟨d, n, k, da, hd, hk, ⟨m', hda⟩, rfl⟩ := ownT_ok h2
     have hd0 := Prim.dataOf hp rfl
     have hi := (rel_term (need_ok.1 h1) x).1 hx
-    refine ⟨d, n, hd, .inr ⟨k, _, _, hk, rfl, hn, rfl, rfl, rfl, hf.1, hf.2.1, _, _, rfl, ?_, ?_⟩⟩
+    refine ⟨d, n, hd, k, _, _, hk, rfl, hn, rfl, rfl, rfl, hf.1, hf.2.1, _, _, rfl, ?_, ?_⟩
     · have hdi := Ty.isData_inst hd0 (.param 3) rfl
       exact relV_up _ hdi (Ty.down _ hdi x) _ (by rw [Ty.up_down]; exact hi)
     · exact ⟨da, m', _, hf.2.1 ▸ hda, rfl, hf.2.2⟩
@@ -892,7 +892,7 @@ theorem primCode_agrees (p : Prim) (args : List Ty) (hp : p.ok args = true) (s :
     obtain ⟨d, n, k, da, hd, hk, ⟨m', hda⟩, rfl⟩ := ownT_ok h2
     have hd0 := Prim.dataOf hp rfl
     have hi := (rel_term (need_ok.1 h1) x).1 hx
-    refine ⟨d, n, hd, .inr ⟨k, _, _, hk, rfl, hn, rfl, rfl, rfl, hf.1, hf.2.1, _, _, rfl, ?_, ?_⟩⟩
+    refine ⟨d, n, hd, k, _, _, hk, rfl, hn, rfl, rfl, rfl, hf.1, hf.2.1, _, _, rfl, ?_, ?_⟩
     · have hdi := Ty.isData_inst hd0 (.param 3) rfl
       exact relV_up _ hdi (Ty.down _ hdi x) _ (by rw [Ty.up_down]; exact hi)
     · exact ⟨da, m', _, hf.2.1 ▸ hda, rfl, hf.2.2⟩

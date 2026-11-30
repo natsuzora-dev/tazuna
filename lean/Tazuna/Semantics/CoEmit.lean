@@ -254,8 +254,7 @@ theorem own_site_of_reach {P : List AnySite} {x : EffectV e} (h : x.Reach P) :
   intro o ho
   cases x with
   | request => cases ho
-  | command => cases ho; exact List.mem_map.2 ⟨_, h, rfl⟩
-  | query => cases ho; exact List.mem_map.2 ⟨_, h, rfl⟩
+  | own o => cases ho; cases o <;> exact List.mem_map.2 ⟨_, h, rfl⟩
 
 theorem toOption_reach {E : List AnyEffectSite} {ss : List AnySite} {t : Ty} {x : (Ty.option t).den}
     (h : Reach ss E (Ty.option t) x) : ∀ y ∈ (Ty.toOption x).toList, Reach ss E t y := by
@@ -345,8 +344,8 @@ theorem send_fits {G Γ ps : List Ty} {ev : Ty} (D : Defs G) (f : Expr G Γ (.fn
         subst heq1
         cases eq_of_heq hp
         cases eq_of_heq heq2
-        simp only [Expr.eval, Exprs.eval, Prim.den, EffectV.own?, Option.some.injEq] at ho
-        subst ho
+        simp only [Expr.eval, Exprs.eval, Prim.den, EffectV.own?] at ho
+        cases ho
         refine ⟨rfl, fun h => ?_⟩
         simp only [Exprs.spatAt, Prim.dn, Ty.up_down]
         exact Expr.spat_fits D D.eval x ρ
@@ -497,8 +496,7 @@ theorem ok_true : (t : Ty) → (x : t.den) → Ok i (fun _ => True) t x
     | .effect, [e], x =>
       match x with
       | .request _ => trivial
-      | .command .. => exact fun _ _ z _ => ok_true e z
-      | .query .. => exact fun _ _ z _ => ok_true e z
+      | .own (.command ..) | .own (.query ..) => exact fun _ _ z _ => ok_true e z
     | .effectClosure, [.fn _ r], _ => exact fun _ _ => ok_true r _
     | .spec, _, _ | .service, _, _ | .command, _, _ | .query, _, _ | .machine, _, _
     | .reaction, _, _ | .external, _, _ | .externalCommand, _, _ | .externalQuery, _, _
@@ -586,10 +584,9 @@ theorem start_own_eq (a : Acc v) (effs : List (Sender × EffectV v.event)) {a' :
         split
         · intro h1; cases h1
         · intro h1; cases h1; simp [EffectV.own?]
-      | command => intro h1; cases h1; simp [EffectV.own?]
-      | query => intro h1; cases h1; simp [EffectV.own?]
+      | own => intro h1; cases h1; simp [EffectV.own?]
 
-theorem _root_.Tazuna.Ir.OwnEffectV.site_of_reach {P : List AnySite} {o : OwnEffectV v.event} (h : o.effect.Reach P) :
+theorem _root_.Tazuna.Ir.OwnEffectV.site_of_reach {P : List AnySite} {o : OwnEffectV v.event} (h : o.Reach P) :
     o.site ∈ P.map (·.2.2.site) := by
   cases o <;> exact List.mem_map.2 ⟨_, h, rfl⟩
 
@@ -744,7 +741,7 @@ set_option linter.unusedSectionVars false
 functions write for the events it can apply (`C` holds their sites), however many. -/
 theorem queueCo_pick (hc : ∀ k ∈ v.cascadeEvs i, okV k) {C : List SiteId} {c : Co}
     (hC : ∀ s ∈ v.liveSites i ok false, s.2.2.site ∈ C) {a : Acc v} (ha : QueueCo C c a) {j : Nat}
-    (hj : j < a.own.length) (he : EffOk i okV a.own[j].effect) {a' : Acc v}
+    (hj : j < a.own.length) (he : EffOk i okV (EffectV.own a.own[j])) {a' : Acc v}
     (h : runOwn T { a with own := a.own.eraseIdx j } a.own[j] = .ok a') : QueueCo C c a' := by
   have hfr : ({ a with own := a.own.eraseIdx j } : Acc v) = Acc.ownFront (a.own.eraseIdx j) { a with own := [] } := by
     simp [Acc.ownFront]
@@ -779,7 +776,7 @@ builds only allowed constructors returns only allowed events. -/
 theorem effOk_of_answer {P : List AnySite} {i : Nat} {okV : Nat → Prop} (hi : UserDecl i)
     (hP : ∀ s ∈ answerSites P v.event, (Ty.tuple s.1).mentions i = false ∧
       ∀ k ∈ s.2.2.body.evs i (s.2.2.defs.evs i), okV k)
-    {eff : OwnEffectV v.event} (h : eff.effect.Reach P) : EffOk i okV eff.effect := by
+    {eff : OwnEffectV v.event} (h : eff.Reach P) : EffOk i okV (EffectV.own eff) := by
   have key : ∀ {u : Ty} (f : Fun (Ty.fn [u] (.list v.event))), f.asSite ∈ P → u.mentions i = false →
       ∀ y, ∀ z ∈ Ty.listItems ((Fun.eval f : (Ty.fn [u] (.list v.event)).den) y), Ok i okV v.event z := by
     intro u f hf hu y z hz

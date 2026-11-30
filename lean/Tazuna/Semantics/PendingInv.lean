@@ -195,8 +195,7 @@ theorem start_inv (a : Acc v) (effs : List (Sender × EffectV v.event)) (ha : In
             rcases List.mem_append.1 hp with hp | hp
             · exact ha.shaped p hp
             · simp only [List.mem_singleton] at hp; subst hp; exact atShapes_start hsnd hxo _
-      | command => intro h1; cases h1; exact ha
-      | query => intro h1; cases h1; exact ha
+      | own => intro h1; cases h1; exact ha
 
 theorem enter_reach {r e : Ty} (m : MachineV r e) (hm : m.Reach P E) (records : r.den0) (now : Int)
     (key : m.key.den0) (st : m.state.den0) : EffsReach P (enter m records now key st).2 := by
@@ -389,7 +388,7 @@ theorem finish_inv (T : List TypeDecl) (hv : v.Reach P E) (s0 : State v) (hs : I
 
 /-- The own queue holds own commands and queries whose kept functions are records of `P`: an internal step runs
 each at the site its `on_answer` names. -/
-def QueueOk (P : List AnySite) (a : Acc v) : Prop := ∀ x ∈ a.own, x.effect.Reach P
+def QueueOk (P : List AnySite) (a : Acc v) : Prop := ∀ x ∈ a.own, x.Reach P
 
 theorem start_queue (a : Acc v) (effs : List (Sender × EffectV v.event)) {a' : Acc v} (h : start a effs = .ok a')
     (ha : QueueOk P a) (he : EffsReach P effs) : QueueOk P a' := by
@@ -410,13 +409,7 @@ theorem start_queue (a : Acc v) (effs : List (Sender × EffectV v.event)) {a' : 
         split
         · intro h1; cases h1
         · intro h1; cases h1; exact ha
-      | command =>
-        intro h1; cases h1
-        intro y hy
-        rcases List.mem_append.1 hy with hy | hy
-        · exact ha y hy
-        · simp only [List.mem_singleton] at hy; subst hy; exact hx
-      | query =>
+      | own =>
         intro h1; cases h1
         intro y hy
         rcases List.mem_append.1 hy with hy | hy

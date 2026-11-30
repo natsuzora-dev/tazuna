@@ -196,12 +196,9 @@ theorem start_ren : {effs effs' : List (Sender × EffectV v.event)} →
           | mk _ _ _ _ hv _ _ => exact ⟨from_zero hn, rfl, rfl, .mk hv⟩
         exact start_ren h ⟨⟨hrec, hmach, forall2_append hpend ⟨⟨from_zero hn, hs, rfl, hrr⟩, trivial⟩, hnow, hf,
           from_succ hn⟩, hev, forall2_append hout ⟨hline, trivial⟩, hown⟩
-    | command name c i j hval hf =>
+    | own ho =>
       obtain ⟨hst, hev, hout, hown⟩ := ha
-      exact start_ren h ⟨hst, hev, hout, forall2_append hown ⟨.command _ _ _ _ hval hf, trivial⟩⟩
-    | query name c i o hval hf =>
-      obtain ⟨hst, hev, hout, hown⟩ := ha
-      exact start_ren h ⟨hst, hev, hout, forall2_append hown ⟨.query _ _ _ _ hval hf, trivial⟩⟩
+      exact start_ren h ⟨hst, hev, hout, forall2_append hown ⟨ho, trivial⟩⟩
   | [], _ :: _, h, _, _, _ | _ :: _, [], h, _, _, _ => h.elim
 
 theorem applyEvents_ren (ho : Ordered T v) (hmo : R.ctr.Mono) : {evs evs' : List v.event.den0} →

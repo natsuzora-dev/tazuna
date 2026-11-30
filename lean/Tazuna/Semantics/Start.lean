@@ -32,15 +32,11 @@ abbrev queuedOf {e : Ty} (effs : List (Sender × EffectV e)) : List (OwnEffectV 
   effs.filterMap (·.2.own?)
 
 theorem queuedOf_effect {e : Ty} : (effs : List (Sender × EffectV e)) →
-    (queuedOf effs).map OwnEffectV.effect = (effs.filter (!·.2.isRequest)).map (·.2)
+    (queuedOf effs).map EffectV.own = (effs.filter (!·.2.isRequest)).map (·.2)
   | [] => rfl
   | (_, .request _) :: effs => by simpa [queuedOf, EffectV.own?, EffectV.isRequest] using queuedOf_effect effs
-  | (_, .command ..) :: effs => by
-    simp only [queuedOf, List.filterMap_cons, EffectV.own?, List.map_cons, OwnEffectV.effect, List.filter_cons,
-      EffectV.isRequest, Bool.not_false, ↓reduceIte]
-    exact congrArg _ (queuedOf_effect effs)
-  | (_, .query ..) :: effs => by
-    simp only [queuedOf, List.filterMap_cons, EffectV.own?, List.map_cons, OwnEffectV.effect, List.filter_cons,
+  | (_, .own _) :: effs => by
+    simp only [queuedOf, List.filterMap_cons, EffectV.own?, List.map_cons, List.filter_cons,
       EffectV.isRequest, Bool.not_false, ↓reduceIte]
     exact congrArg _ (queuedOf_effect effs)
 
@@ -79,22 +75,10 @@ theorem start_requests (a : Acc v) : (effs : List (Sender × EffectV v.event)) �
       Pending.line, Except.ok.injEq]
     congr 2
     omega
-  | (snd, .command n c i j value f) :: effs, ps, hs => by
-    have h1 : start a ((snd, .command n c i j value f) :: effs) =
-        start (a.queued [.command n c i j value f]) effs := rfl
-    have hr : reqsOf ((snd, EffectV.command n c i j value f) :: effs) = reqsOf effs := rfl
-    have hq : queuedOf ((snd, EffectV.command n c i j value f) :: effs) =
-        .command n c i j value f :: queuedOf effs := rfl
-    rw [hr] at hs
-    rw [h1, start_requests (a.queued _) effs ps hs, hr, hq]
-    obtain ⟨⟨_, _, _, _, _, _⟩, _, _, _⟩ := a
-    simp [Acc.wrote, Acc.queued]
-  | (snd, .query n c i j value f) :: effs, ps, hs => by
-    have h1 : start a ((snd, .query n c i j value f) :: effs) =
-        start (a.queued [.query n c i j value f]) effs := rfl
-    have hr : reqsOf ((snd, EffectV.query n c i j value f) :: effs) = reqsOf effs := rfl
-    have hq : queuedOf ((snd, EffectV.query n c i j value f) :: effs) =
-        .query n c i j value f :: queuedOf effs := rfl
+  | (snd, .own o) :: effs, ps, hs => by
+    have h1 : start a ((snd, .own o) :: effs) = start (a.queued [o]) effs := rfl
+    have hr : reqsOf ((snd, EffectV.own o) :: effs) = reqsOf effs := rfl
+    have hq : queuedOf ((snd, EffectV.own o) :: effs) = o :: queuedOf effs := rfl
     rw [hr] at hs
     rw [h1, start_requests (a.queued _) effs ps hs, hr, hq]
     obtain ⟨⟨_, _, _, _, _, _⟩, _, _, _⟩ := a

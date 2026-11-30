@@ -18,12 +18,12 @@ own effect the step queues is coded. -/
 theorem commute_queued {P : List AnySite} {E : List AnyEffectSite} (chk : Checked P E T v)
     (senv : ServiceEnv L v (shapes v)) {S : SymState v} {a0 : Step.Acc v} (hR : StateRel M L T (shapes v) S a0.state)
     {t1 t2 : Term} {x1 : OwnEffectV v.event}
-    (hx1 : RelV L (.dsl .effect [v.event]) x1.effect (t1.denote M))
-    (hreach1 : x1.effect.Reach P)
+    (hx1 : RelV L (.dsl .effect [v.event]) (EffectV.own x1) (t1.denote M))
+    (hreach1 : x1.Reach P)
     {k1 k2 : OwnPlace L v.event} (ht1 : Holds M (.is senv.dE (L.ownCtor v.event k1) t1))
     {o : CommuteOut} {w : Nat} (henc : encodeCommute L T P v senv S t1 t2 k1 k2 w = .ok o) (hcodes : Holds M o.codes)
     (hfit : ownFits L.count T a0.state x1) :
-    ∀ b, Step.runOwn T a0 x1 = .ok b → ∃ os, b.own = a0.own ++ os ∧ ∀ y ∈ os, ∃ z, RelV L (.dsl .effect [v.event]) y.effect z := by
+    ∀ b, Step.runOwn T a0 x1 = .ok b → ∃ os, b.own = a0.own ++ os ∧ ∀ y ∈ os, ∃ z, RelV L (.dsl .effect [v.event]) (EffectV.own y) z := by
   obtain ⟨⟨apply, ca⟩, happ, henc⟩ := bind_ok.1 henc
   obtain ⟨⟨⟨ko1, a1⟩, c1, y1⟩, h1, henc⟩ := bind_ok.1 henc
   obtain ⟨_, -, henc⟩ := bind_ok.1 henc
@@ -63,11 +63,11 @@ theorem queued_at {P : List AnySite} {E : List AnyEffectSite} (chk : Checked P E
     (senv : ServiceEnv L v (shapes v))
     {a0 : Step.Acc v} (hkeys : Step.KeysOk T a0.state) (hW : Within L (shapes v) a0.state)
     (hinv : Step.Inv P a0.state) (hsupp : Step.StateSupp a0.state) (hqk : Step.QueueOk P a0)
-    {x : OwnEffectV v.event} (hx : ∃ z, RelV L (.dsl .effect [v.event]) x.effect z)
-    (hreach : x.effect.Reach P) (hbx : OwnEffectV.Rel (PBij.below a0.state.fresh) x x)
+    {x : OwnEffectV v.event} (hx : ∃ z, RelV L (.dsl .effect [v.event]) (EffectV.own x) z)
+    (hreach : x.Reach P) (hbx : OwnEffectV.Rel (PBij.below a0.state.fresh) x x)
     (hcf : ∀ p ∈ L.commutePlaces v.event, CommuteOk L T P v senv (ownFits L.count T a0.state x) p)
     (hl : ∃ inp ∈ stepInputs v (shapes v) senv.nT (stateWidth v), ∀ l, inp.live P = some l → x.site ∈ l) :
-    ∀ b, Step.runOwn T a0 x = .ok b → ∃ os, b.own = a0.own ++ os ∧ ∀ y ∈ os, ∃ z, RelV L (.dsl .effect [v.event]) y.effect z := by
+    ∀ b, Step.runOwn T a0 x = .ok b → ∃ os, b.own = a0.own ++ os ∧ ∀ y ∈ os, ∃ z, RelV L (.dsl .effect [v.event]) (EffectV.own y) z := by
   obtain ⟨Mw, -, hM, hsel, hS, hx1, hx2⟩ := commute_model hL hkeys hW hx hx
   have hM := hM fun _ => 0
   have hsel := hsel fun _ => 0

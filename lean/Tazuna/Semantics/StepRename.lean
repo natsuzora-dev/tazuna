@@ -395,8 +395,7 @@ theorem start_undeclared (effs : List (Sender × EffectV v.event)) (h : ∃ x �
         split
         · trivial
         · exact ih h' _
-      | command => exact ih h' _
-      | query => exact ih h' _
+      | own => exact ih h' _
 
 theorem writes_of_declared (ds : List (String × ExternalDeclaredV)) {e : Ty} : (l : List (Sender × EffectV e)) → (N : Nat) →
     (∀ x ∈ l, x.2.isRequest = true ∧ ¬ Undeclared ds x) → ∃ ps, Forall2 (Writes ds) (l.zipIdx N) ps
@@ -409,7 +408,7 @@ theorem writes_of_declared (ds : List (String × ExternalDeclaredV)) {e : Ty} : 
       cases ho : r.ownerIn ds with
       | none => exact absurd ⟨r, rfl, ho⟩ hd
       | some o => exact ⟨⟨N, snd, o, r⟩ :: ps, ⟨⟨r, o, rfl, ho, rfl⟩, hps⟩⟩
-    | command | query => simp [EffectV.isRequest] at hreq
+    | own => simp [EffectV.isRequest] at hreq
 
 theorem Started.rel_own {R : PBij} {e : Ty} {x y : Sender × EffectV e} (h : Started.Rel R x y) :
     Option.Rel (OwnEffectV.Rel R) x.2.own? y.2.own? := by
@@ -418,8 +417,7 @@ theorem Started.rel_own {R : PBij} {e : Ty} {x y : Sender × EffectV e} (h : Sta
   rcases h with ⟨_, h⟩
   cases h with
   | request => exact .none
-  | command => exact .some (.command _ _ _ _ ‹_› ‹_›)
-  | query => exact .some (.query _ _ _ _ ‹_› ‹_›)
+  | own h => exact .some h
 
 theorem Started.rel_isRequest {R : PBij} {e : Ty} {x y : Sender × EffectV e} (h : Started.Rel R x y) :
     x.2.isRequest = y.2.isRequest := by
@@ -442,8 +440,7 @@ theorem Started.rel_undeclared {R : PBij} {e : Ty} {ds : List (String × Externa
     · rintro ⟨r, hr, hu⟩
       cases hr
       exact ⟨_, rfl, (RequestV.ownerIn_rel hrr ds).symm ▸ hu⟩
-  | command => constructor <;> rintro ⟨_, hr, _⟩ <;> cases hr
-  | query => constructor <;> rintro ⟨_, hr, _⟩ <;> cases hr
+  | own => constructor <;> rintro ⟨_, hr, _⟩ <;> cases hr
 
 theorem Pending.rel_line {R : Ren} {e : Ty} {p q : Pending e} (h : Pending.Rel R p q) : OutLine.Rel R p.line q.line := by
   obtain ⟨_, _, _, ⟨_, _, _, _, _, _, _⟩⟩ := p
@@ -1017,8 +1014,9 @@ theorem RequestV.rel_inv {R : PBij} {e : Ty} {x y : RequestV e} (h : RequestV.Re
 theorem EffectV.rel_inv {R : PBij} {e : Ty} {x y : EffectV e} (h : EffectV.Rel R x y) : EffectV.Rel R.inv y x := by
   cases h with
   | request h => exact .request (RequestV.rel_inv h)
-  | command _ _ _ _ hv hf => exact .command _ _ _ _ (Ty.rel0_inv.1 hv) (Fun.rel_inv hf)
-  | query _ _ _ _ hv hf => exact .query _ _ _ _ (Ty.rel0_inv.1 hv) (Fun.rel_inv hf)
+  | own h => exact .own (by cases h with
+    | command _ _ _ _ hv hf => exact .command _ _ _ _ (Ty.rel0_inv.1 hv) (Fun.rel_inv hf)
+    | query _ _ _ _ hv hf => exact .query _ _ _ _ (Ty.rel0_inv.1 hv) (Fun.rel_inv hf))
 
 namespace Step
 variable {r e : Ty}

@@ -59,9 +59,9 @@ def Ok : (t : Ty) → t.den → Prop
   | .dsl .closure [t], f => Ok t (Fun.eval (t := t) f)
   | .dsl .effect [e], x => match (x : EffectV e) with
     | .request _ => True
-    | .command _ _ _ j _ f => Ty.mentions i j = false →
+    | .own (.command _ _ _ j _ f) => Ty.mentions i j = false →
         ∀ y, ∀ z ∈ Ty.listItems ((Fun.eval f : (Ty.fn [Ty.result Ty.nil j] (.list e)).den) y), Ok e z
-    | .query _ _ _ o _ f => Ty.mentions i o = false →
+    | .own (.query _ _ _ o _ f) => Ty.mentions i o = false →
         ∀ y, ∀ z ∈ Ty.listItems ((Fun.eval f : (Ty.fn [o] (.list e)).den) y), Ok e z
   | .dsl .effectClosure [.fn ps r], f => ∀ xs, Oks ps xs → Ok r (EffectFun.eval (ps := ps) (r := r) f xs)
   | .dsl _ _, _ => True
@@ -100,8 +100,7 @@ theorem ok_free : (t : Ty) → t.mentions i = false → (x : t.den) → Ok i okV
       have he : e.mentions i = false := by simpa [Ty.mentionsL] using h
       match x with
       | .request _ => trivial
-      | .command .. => exact fun _ _ z _ => ok_free e he z
-      | .query .. => exact fun _ _ z _ => ok_free e he z
+      | .own (.command ..) | .own (.query ..) => exact fun _ _ z _ => ok_free e he z
     | .effectClosure, [.fn ps r], h, f =>
       have hr : r.mentions i = false := by
         simp only [Ty.mentionsL, Ty.mentions, Bool.or_eq_false_iff] at h; exact h.1.2
@@ -635,7 +634,7 @@ abbrev EffOk (i : Nat) (okV : Nat → Prop) (eff : EffectV v.event) : Prop := Ok
 events, and (where `b`) no out line goes out before an event. -/
 structure AccOk (i : Nat) (okV : Nat → Prop) (b : Bool) (a : Acc v) : Prop where
   events : ∀ ev ∈ a.events, ∀ h : v.event.isData = true, Ok i okV v.event (Ty.up _ h ev)
-  own : ∀ o ∈ a.own, EffOk i okV o.effect
+  own : ∀ o ∈ a.own, EffOk i okV (EffectV.own o)
   out : b = true → a.out = [] ∨ a.events ≠ []
 
 theorem accOk_start (b : Bool) (s : State v) : AccOk i okV b ({ state := s } : Acc v) :=
@@ -659,8 +658,7 @@ theorem start_events (a : Acc v) (effs : List (Sender × EffectV v.event)) {a' :
         split
         · intro h1; cases h1
         · intro h1; cases h1; rfl
-      | command => intro h1; cases h1; rfl
-      | query => intro h1; cases h1; rfl
+      | own => intro h1; cases h1; rfl
 
 theorem start_ok {b : Bool} (a : Acc v) (effs : List (Sender × EffectV v.event)) (ha : AccOk i okV b a)
     (he : ∀ x ∈ effs, EffOk i okV x.2) (hb : b = true → a.events ≠ []) {a' : Acc v} (h : start a effs = .ok a') :
@@ -682,8 +680,7 @@ theorem start_ok {b : Bool} (a : Acc v) (effs : List (Sender × EffectV v.event)
           split
           · intro h1; cases h1
           · intro h1; cases h1; rfl
-        | command => intro h1; cases h1; rfl
-        | query => intro h1; cases h1; rfl
+        | own => intro h1; cases h1; rfl
       refine ih a1 ?_ (fun y hy => he y (by simp [hy])) (fun hb' => h1e ▸ hb hb') h (by rw [hev, h1e])
       have hx : EffOk i okV eff := he (snd, eff) (by simp)
       revert h1
@@ -695,13 +692,7 @@ theorem start_ok {b : Bool} (a : Acc v) (effs : List (Sender × EffectV v.event)
         · intro h1
           cases h1
           exact ⟨ha.events, ha.own, fun hb' => .inr (hb hb')⟩
-      | command =>
-        intro h1; cases h1
-        refine ⟨ha.events, fun o ho => ?_, ha.out⟩
-        rcases List.mem_append.1 ho with ho | ho
-        · exact ha.own o ho
-        · simp only [List.mem_singleton] at ho; subst ho; exact hx
-      | query =>
+      | own =>
         intro h1; cases h1
         refine ⟨ha.events, fun o ho => ?_, ha.out⟩
         rcases List.mem_append.1 ho with ho | ho
@@ -866,7 +857,7 @@ variable (hi : UserDecl i) (hq : Quiet i v) (hc : ∀ k ∈ v.cascadeEvs i, okV 
 include hi hq hc
 
 theorem runOwn_ok {b : Bool} (a : Acc v) (ha : AccOk i okV b a) (eff : OwnEffectV v.event)
-    (he : EffOk i okV eff.effect) {a' : Acc v} (h : runOwn T a eff = .ok a') : AccOk i okV b a' := by
+    (he : EffOk i okV (EffectV.own eff)) {a' : Acc v} (h : runOwn T a eff = .ok a') : AccOk i okV b a' := by
   revert h
   cases eff with
   | command name c i' j value onAnswer =>
@@ -1567,7 +1558,7 @@ theorem execCommand_live (a : Acc v) (hqa : QueueOk P' a)
 
 /-- An internal step keeps the waiting own effects' sites in `P'`. -/
 theorem runOwn_live (a : Acc v) (hqa : QueueOk P' a) (eff : OwnEffectV v.event)
-    (he : EffOk i okV eff.effect) {a' : Acc v} (h : runOwn T a eff = .ok a') : QueueOk P' a' := by
+    (he : EffOk i okV (EffectV.own eff)) {a' : Acc v} (h : runOwn T a eff = .ok a') : QueueOk P' a' := by
   revert h
   cases eff with
   | command name c i' j value onAnswer =>
@@ -1632,7 +1623,7 @@ theorem runOwn_live (a : Acc v) (hqa : QueueOk P' a) (eff : OwnEffectV v.event)
 def LiveOk (i : Nat) (okV : Nat → Prop) (P' : List AnySite) (a : Acc v) : Prop := AccOk i okV false a ∧ QueueOk P' a
 
 theorem liveOk_runOwn (a : Acc v) (ha : LiveOk i okV P' a) (eff : OwnEffectV v.event)
-    (he : EffOk i okV eff.effect) {a' : Acc v} (h : runOwn T a eff = .ok a') : LiveOk i okV P' a' :=
+    (he : EffOk i okV (EffectV.own eff)) {a' : Acc v} (h : runOwn T a eff = .ok a') : LiveOk i okV P' a' :=
   ⟨runOwn_ok T hi hq hc a ha.1 eff he h, runOwn_live T hi hq hc hv hok hP' a ha.2 eff he h⟩
 
 theorem fire_live (hcl : clock = true) (s : State v) (t : Option (TimerRef v))

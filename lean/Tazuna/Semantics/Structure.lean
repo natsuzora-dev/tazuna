@@ -84,36 +84,29 @@ abbrev CommandOf (r e c i j : Ty) := { x : CommandV r e c // x.input = i ∧ x.r
 
 abbrev QueryOf (r c i o : Ty) := { x : QueryV r c // x.input = i ∧ x.output = o }
 
-/-- What a machine or reaction starts: a request to an external, or a command or query of its own service run inside
-the same step. An own command or query is named, with its types, as a handle's code names it: the step runs the one
-its service lists, as the origin `Own`, so it carries no caller. An own command's answer is `Ok(Nil)` once its events are applied, or its rejection. -/
-inductive EffectV (e : Ty) where
-  | request (x : RequestV e)
-  | command (name : String) (c input rejection : Ty) (value : input.den0)
-      (onAnswer : Fun (Ty.fn [Ty.result Ty.nil rejection] (.list e)))
-  | query (name : String) (c input output : Ty) (value : input.den0)
-      (onAnswer : Fun (Ty.fn [output] (.list e)))
-
-/-- An own command or query an effect starts: what waits in the own queue, so the queue holds no request. -/
+/-- A command or query of the step's own service, run inside the same step: what waits in the own queue. It is named,
+with its types, as a handle's code names it: the step runs the one its service lists, as the origin `Own`, so it
+carries no caller. An own command's answer is `Ok(Nil)` once its events are applied, or its rejection. -/
 inductive OwnEffectV (e : Ty) where
   | command (name : String) (c input rejection : Ty) (value : input.den0)
       (onAnswer : Fun (Ty.fn [Ty.result Ty.nil rejection] (.list e)))
   | query (name : String) (c input output : Ty) (value : input.den0)
       (onAnswer : Fun (Ty.fn [output] (.list e)))
 
-/-- The effect an own command or query is. -/
-def OwnEffectV.effect {e : Ty} : OwnEffectV e → EffectV e
-  | .command n c i j value f => .command n c i j value f
-  | .query n c i o value f => .query n c i o value f
+/-- What a machine or reaction starts: a request to an external, or a command or query of its own service. -/
+inductive EffectV (e : Ty) where
+  | request (x : RequestV e)
+  | own (x : OwnEffectV e)
 
 /-- The own command or query an effect is, or none for a request. -/
 def EffectV.own? {e : Ty} : EffectV e → Option (OwnEffectV e)
   | .request _ => none
-  | .command n c i j value f => some (.command n c i j value f)
-  | .query n c i o value f => some (.query n c i o value f)
+  | .own o => some o
 
-theorem EffectV.own?_eq_some {e : Ty} {x : EffectV e} {o : OwnEffectV e} (h : x.own? = some o) : o.effect = x := by
-  cases x <;> simp [EffectV.own?] at h <;> subst h <;> rfl
+theorem EffectV.own?_eq_some {e : Ty} {x : EffectV e} {o : OwnEffectV e} (h : x.own? = some o) : .own o = x := by
+  cases x with
+  | request => cases h
+  | own => cases h; rfl
 
 /-- How late after its deadline a machine's timer fires, as the spec states it: by at most `bound` milliseconds, or
 with no bound. -/

@@ -448,15 +448,15 @@ theorem Prim.den_rel (p : Prim) (args : List Ty) (h : p.ok args = true) :
   | sendCommand =>
     rintro ⟨c, x, f, ⟨⟩⟩ ⟨c', x', f', ⟨⟩⟩ ⟨hc, hx, hf, -⟩
     have hc : c.1.name = c'.1.name := hc.1
-    show EffectV.Rel R (.command c.1.name _ _ _ _ _) (.command c'.1.name _ _ _ _ _)
+    show EffectV.Rel R (.own (.command c.1.name _ _ _ _ _)) (.own (.command c'.1.name _ _ _ _ _))
     rw [hc]
-    exact .command _ _ _ _ (Ty.rel0_down _ hx) hf
+    exact .own (.command _ _ _ _ (Ty.rel0_down _ hx) hf)
   | sendQuery =>
     rintro ⟨c, x, f, ⟨⟩⟩ ⟨c', x', f', ⟨⟩⟩ ⟨hc, hx, hf, -⟩
     have hc : c.1.name = c'.1.name := hc.1
-    show EffectV.Rel R (.query c.1.name _ _ _ _ _) (.query c'.1.name _ _ _ _ _)
+    show EffectV.Rel R (.own (.query c.1.name _ _ _ _ _)) (.own (.query c'.1.name _ _ _ _ _))
     rw [hc]
-    exact .query _ _ _ _ (Ty.rel0_down _ hx) hf
+    exact .own (.query _ _ _ _ (Ty.rel0_down _ hx) hf)
   | fromMachine =>
     rintro ⟨m, k, ⟨⟩⟩ ⟨m', k', ⟨⟩⟩ ⟨hm, hk, -⟩
     have hm : m.1.name = m'.1.name := hm.1
