@@ -34,7 +34,7 @@ fn add() -> tazuna.Command(Records, Event, Caller, Int, tazuna.Never) {
     accepts: fn(n: Int) { [#("positive", n > 0)] },
     decide: fn(c: Ctx(Records, Int, Caller)) { Ok([Added(c.input)]) },
     ensures: fn(c: Ctx(Records, Int, Caller), r: Records) {
-      [#("grows", r.total > c.records.total)]
+      [#("grows ≥ 1", r.total > c.records.total)]
     },
   )
 }

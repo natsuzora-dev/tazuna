@@ -1,5 +1,11 @@
 -module(tazuna_launch_ffi).
--export([argv/0, getenv/1, spawn/2, exit/1, guard/1, platform/0, download/1, sha256/1, gunzip/1, pid/0]).
+-export([unicode_stdout/0, argv/0, getenv/1, spawn/2, exit/1, guard/1, platform/0, download/1, sha256/1, gunzip/1, pid/0]).
+
+%% Every line the launcher prints is UTF-8, whatever the locale: with none set, Erlang's standard output reads text as
+%% Latin-1 and prints each character past it as \x{...}.
+unicode_stdout() ->
+    ok = io:setopts(standard_io, [{encoding, unicode}]),
+    nil.
 
 argv() ->
     [unicode:characters_to_binary(A) || A <- init:get_plain_arguments()].

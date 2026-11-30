@@ -3,8 +3,9 @@
 # them, keeps them in the user cache directory, and runs the engine, which finds z3 beside it. The release here is a
 # directory of this tree's engine and the z3 on PATH, gzipped as the release workflow does, pinned by the same
 # scripts/engine-pin into a copy of the Gleam package: the launcher's code is the released one, only the URL differs.
-# With no Lean, lake or z3 on PATH, proving a spec must print the e2e case's lines. A release whose engine is not the
-# pinned one is refused and nothing is cached; with the release gone, the cache is enough.
+# With no Lean, lake or z3 on PATH and no locale set, proving a spec must print the e2e case's lines, byte for byte, a
+# rule name with a character past ASCII included. A release whose engine is not the pinned one is refused and nothing
+# is cached; with the release gone, the cache is enough.
 # Usage: test/fetch/check <engine>
 set -eu
 here=$(cd "$(dirname "$0")" && pwd)

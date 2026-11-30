@@ -17,6 +17,7 @@ import tazuna/internal/json
 import tazuna/internal/kind
 
 pub fn main() -> Nil {
+  unicode_stdout()
   exit(case guard(fn() { run(argv()) }) {
     Ok(code) -> code
     // A converter that crashes instead of reporting is a bug, as one that
@@ -110,6 +111,9 @@ fn fail(k: kind.Kind, message: String) -> Int {
   )
   kind.exit_code([k])
 }
+
+@external(erlang, "tazuna_launch_ffi", "unicode_stdout")
+fn unicode_stdout() -> Nil
 
 @external(erlang, "tazuna_launch_ffi", "argv")
 fn argv() -> List(String)
