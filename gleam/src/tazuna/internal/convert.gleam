@@ -447,20 +447,10 @@ fn unalias(aliases: List(ir.Alias), t: Ty) -> Ty {
   case t {
     Con(n, args) ->
       case list.find(aliases, fn(a) { a.name == n }) {
-        Ok(a) -> unalias(aliases, subst(list.zip(a.params, args), a.ty))
+        Ok(a) -> unalias(aliases, instantiate(a.ty, list.zip(a.params, args)))
         Error(Nil) -> t
       }
     _ -> t
-  }
-}
-
-fn subst(by: List(#(String, Ty)), t: Ty) -> Ty {
-  case t {
-    Var(n) -> list.key_find(by, n) |> result.unwrap(t)
-    Con(n, args) -> Con(n, list.map(args, subst(by, _)))
-    Tuple(items) -> Tuple(list.map(items, subst(by, _)))
-    Fun(ps, r) -> Fun(list.map(ps, subst(by, _)), subst(by, r))
-    Meta(_) -> t
   }
 }
 
@@ -571,10 +561,15 @@ fn module_findings(m: Mod) -> List(Finding) {
 fn recursion(
   refs: List(#(String, Mod, List(#(String, g.Span)))),
 ) -> List(Finding) {
-  let graph = dict.from_list(list.map(refs, fn(r) { #(r.0, r.2) }))
+  let graph =
+    dict.from_list(
+      list.map(refs, fn(r) {
+        #(r.0, list.reverse(list.map(r.2, fn(e) { e.0 })))
+      }),
+    )
   list.reverse(refs)
   |> list.find_map(fn(r) {
-    use path <- result.try(walk(graph, r.0, [], r.0))
+    use path <- result.try(cycle(graph, r.0, [], r.0))
     use #(_, span) <- result.map(case path {
       [_, next, ..] -> list.find(list.reverse(r.2), fn(e) { e.0 == next })
       _ -> Error(Nil)
@@ -619,7 +614,7 @@ fn recursive_type(
   list.find_map(mods, fn(m) {
     list.find_map(list.reverse(m.ast.custom_types), fn(d) {
       let name = m.name <> "." <> d.definition.name
-      use path <- result.map(type_cycle(graph, name, [], name))
+      use path <- result.map(cycle(graph, name, [], name))
       finding(
         m,
         RecursiveType,
@@ -634,7 +629,9 @@ fn recursive_type(
   |> result.unwrap([])
 }
 
-fn type_cycle(
+/// A path from `start` back to itself through `node`, trying each node's
+/// edges in order.
+fn cycle(
   graph: Dict(String, List(String)),
   start: String,
   path: List(String),
@@ -647,26 +644,7 @@ fn type_cycle(
         case next == start, list.contains([node, ..path], next) {
           True, _ -> Ok(list.reverse([next, node, ..path]))
           False, True -> Error(Nil)
-          False, False -> type_cycle(graph, start, [node, ..path], next)
-        }
-      })
-  }
-}
-
-fn walk(
-  graph: Dict(String, List(#(String, g.Span))),
-  start: String,
-  path: List(String),
-  node: String,
-) -> Result(List(String), Nil) {
-  case dict.get(graph, node) {
-    Error(_) -> Error(Nil)
-    Ok(out) ->
-      list.find_map(list.reverse(out), fn(edge) {
-        case edge.0 == start, list.contains([node, ..path], edge.0) {
-          True, _ -> Ok(list.reverse([edge.0, node, ..path]))
-          False, True -> Error(Nil)
-          False, False -> walk(graph, start, [node, ..path], edge.0)
+          False, False -> cycle(graph, start, [node, ..path], next)
         }
       })
   }
