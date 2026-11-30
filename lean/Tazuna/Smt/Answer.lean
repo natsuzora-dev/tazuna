@@ -263,7 +263,7 @@ variable (L : Layout) (T : List TypeDecl) {v : ServiceV}
 codes' condition, from the codes of the service's `apply` and `invariants` and the terms of the state, the wire id
 the answer names and the answer. -/
 def encodeAnswer (P : List AnySite) (live : Option (List SiteId)) (shs : List (PendingShape v.event)) (k : Nat) (sh : PendingShape v.event)
-    (senv : StepEnv L shs) (j : Fin senv.nT) (apply : Code (Ty.fn [Ty.applyCtx v.records, v.event] v.records))
+    (senv : ServiceEnv L v shs) (j : Fin senv.nT) (apply : Code (Ty.fn [Ty.applyCtx v.records, v.event] v.records))
     (invariants : Code (Ty.fn [v.records] Ty.rules)) (S : SymState v) (to value : Term) : Except Refusal (Encoded (AnswerOut v)) := do
   let de := senv.dP
   let PS := slotsOf senv.dT senv.dtT senv.nT 2 S.pending
@@ -348,7 +348,7 @@ theorem answer_encode {P : List AnySite} {E : List AnyEffectSite} (chk : Checked
     {apply : Code (Ty.fn [Ty.applyCtx v.records, v.event] v.records)} {ca : Term} (happ : v.apply.code L = .ok (apply, ca))
     (hca : Holds M ca)
     {inv : Code (Ty.fn [v.records] Ty.rules)} {ci : Term} (hinv : v.invariants.code L = .ok (inv, ci)) (hci : Holds M ci)
-    (senv : StepEnv L shs) (j : Fin senv.nT)
+    (senv : ServiceEnv L v shs) (j : Fin senv.nT)
     {S : SymState v} (hR : StateRel M L T shs S s) {toT valT : Term} (hto : toT.denote M = .int (Int.ofNat to))
     (hans : (answerTy sh.output sh.rejection).isData = true)
     (hval : RelV L _ (Ty.up _ hans value) (valT.denote M))

@@ -63,7 +63,7 @@ def showsAsk (P : List AnySite) {n : Nat} (inp : SymInput v (shapes v) n) (a : S
 
 /-- What an input kind's dead-target answers say: its questions' context is built, its question about the target is
 unsat or not asked, and its bound question is unsat (any depth) or `F` holds, the fit of the step the scope names. -/
-def ShowsLine (P : List AnySite) (senv : StepEnv L (shapes v)) (F : Prop) (inp : SymInput v (shapes v) senv.nT) :
+def ShowsLine (P : List AnySite) (senv : ServiceEnv L v (shapes v)) (F : Prop) (inp : SymInput v (shapes v) senv.nT) :
     Prop :=
   ∃ a, stepAsk L T P v senv inp = .ok a ∧ (∀ q, showsAsk L T g P inp a = some q → Unsat L q) ∧
     (Unsat L a.bound ∨ F)
@@ -178,7 +178,7 @@ end
 whose names are below its counter and whose invariants hold and to an input of the kind, the model satisfies the
 kind's question about the target nowhere, and its bound question nowhere or the step fits the slots, the step faults
 or shows no class the target aims at. -/
-theorem step_unshown (chk : Checked P E T v) (senv : StepEnv L (shapes v)) {g : GenTarget}
+theorem step_unshown (chk : Checked P E T v) (senv : ServiceEnv L v (shapes v)) {g : GenTarget}
     {inp : SymInput v (shapes v) senv.nT} {a : StepAsk v inp.stepKind} (ha : stepAsk L T P v senv inp = .ok a)
     (hshow : ∀ q, showsAsk L T g P inp a = some q → ∃ c ∈ q.script.asserts, ¬ Holds M c)
     {s : State v} (hS : (SymState.vars (v := v) 0).decode M L T (shapes v) = some s)
@@ -203,7 +203,7 @@ theorem step_unshown (chk : Checked P E T v) (senv : StepEnv L (shapes v)) {g : 
       cases hh
   · exact stepAsk_goal chk senv ha hS hinv hsupp hkeys hx hcase hside hheldH hcond (hshow _ rfl) hh
 
-theorem boundUnsat_of_ask {senv : StepEnv L (shapes v)} {inp : SymInput v (shapes v) senv.nT} {a : StepAsk v inp.stepKind}
+theorem boundUnsat_of_ask {senv : ServiceEnv L v (shapes v)} {inp : SymInput v (shapes v) senv.nT} {a : StepAsk v inp.stepKind}
     (ha : stepAsk L T P v senv inp = .ok a) (hb : Unsat L a.bound) : BoundUnsat L T P v senv inp := by
   refine ⟨_, _, by simp only [questions, ha, bind, Except.bind, pure, Except.pure]; rfl, fun q hq hn => ?_⟩
   simp only [List.mem_cons, List.mem_map] at hq
@@ -213,7 +213,7 @@ theorem boundUnsat_of_ask {senv : StepEnv L (shapes v)} {inp : SymInput v (shape
 
 /-- The step of a run within the slots, where every input kind's dead-target answers read unsat with each bound
 question unsat or `F`, which makes the step fit the slots. -/
-theorem unshown_at (chk : Checked P E T v) (he : v.Equivariant) (senv : StepEnv L (shapes v)) 
+theorem unshown_at (chk : Checked P E T v) (he : v.Equivariant) (senv : ServiceEnv L v (shapes v)) 
     {g : GenTarget} (hg : g.byQuery v = false) (hinit : Step.invariants (Step.State.init v) = [])
     (is : List (Input v)) (hvalid : Step.ValidRun T (Step.State.init v) is) (x : Input v)
     {F : Prop} (hF : F → StepFits L T P v (run T v (Step.State.init v) is).1 x)
@@ -255,7 +255,7 @@ theorem unshown_at (chk : Checked P E T v) (he : v.Equivariant) (senv : StepEnv 
 shows read unsat, with each bound question unsat or the step fitting the slots, no step of a run on valid inputs from
 an initial state whose invariants hold that faults nowhere shows a class the target aims at, wherever the state the
 run reached and the input fit the slots. -/
-theorem unshown_within (chk : Checked P E T v) (he : v.Equivariant) (senv : StepEnv L (shapes v)) 
+theorem unshown_within (chk : Checked P E T v) (he : v.Equivariant) (senv : ServiceEnv L v (shapes v)) 
     {g : GenTarget} (hg : g.byQuery v = false) (hinit : Step.invariants (Step.State.init v) = [])
     (is : List (Input v)) (hvalid : Step.ValidRun T (Step.State.init v) is) (x : Input v)
     (hl : ∀ inp ∈ stepInputs v (shapes v) senv.nT (stateWidth v),
@@ -269,7 +269,7 @@ theorem unshown_within (chk : Checked P E T v) (he : v.Equivariant) (senv : Step
 shows read unsat, every bound question too, and the initial state and every value an input can carry fit the slots,
 no step of any run on valid inputs from an initial state whose invariants hold that faults nowhere shows a class the
 target aims at. -/
-theorem unshown_sound (chk : Checked P E T v) (he : v.Equivariant) (senv : StepEnv L (shapes v)) 
+theorem unshown_sound (chk : Checked P E T v) (he : v.Equivariant) (senv : ServiceEnv L v (shapes v)) 
     {g : GenTarget} (hg : g.byQuery v = false) (hinit : Step.invariants (Step.State.init v) = [])
     (h0 : initFits L v = true) (hin : inputsFit L v = true)
     (hl : ∀ inp ∈ stepInputs v (shapes v) senv.nT (stateWidth v), ShowsLine L T g P senv False inp)

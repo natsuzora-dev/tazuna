@@ -114,9 +114,9 @@ def instCheckAt (m : MachineV r e) (inv : Code (Ty.fn [Ty.machineCtx m.key m.sta
 
 /-- The invariant check of each slot of the instance table `tbl`, and their condition. Refused when the key type has
 no order terms. -/
-def encodeInstInvariants (m : MachineV r e) (inv : Code (Ty.fn [Ty.machineCtx m.key m.state r] Ty.rules))
-    (tbl records now : Term) : Except Refusal (List InstCheck × Term) := do
-  let me ← MachineEnv.of L m
+def encodeInstInvariants (m : MachineV r e) (me : MachineEnv L m)
+    (inv : Code (Ty.fn [Ty.machineCtx m.key m.state r] Ty.rules)) (tbl records now : Term) :
+    Except Refusal (List InstCheck × Term) := do
   let checks ← (instSlotsOf me.dd me.dt me.n tbl).mapM (instCheckAt L m inv records now)
   let _ ← need (lacks m.key) (ordT L T m.key tt tt)
   pure (checks.map (·.1), allT (checks.map (·.2)))
@@ -191,8 +191,8 @@ table `tbl`, the records after the event, the time and the event. One slot per s
 occupied where the slot holds the first occurrence of a key; the instance with that key, if any, reacts with `on` (a
 state it enters starts its effect), else one starts at `initial`. The bag has at most the
 table's slots, else the encoding is refused. -/
-def encodeReact (m : MachineV r e) (rc : ReactCode m) (tbl records now ev : Term) : Except Refusal (ReactOut × Term) := do
-  let me ← MachineEnv.of L m
+def encodeReact (m : MachineV r e) (me : MachineEnv L m) (rc : ReactCode m) (tbl records now ev : Term) :
+    Except Refusal (ReactOut × Term) := do
   let (dopt, _) ← L.findE (Ty.option (.dsl .effect [e]))
   let rcd ← Code.ofDataE r records
   let evc ← Code.ofDataE e ev
@@ -399,11 +399,11 @@ theorem instBroken_eq (m : MachineV r e) (hko : m.key.ordered T = true)
     (hinv : Smt.Rel M L _ (Ty.up _ m.inv_data m.invariants.fn) inv) (recs : r.den0) (tnow : Int) {records now : Term}
     (hrec : RelV L r (Ty.up _ m.records_data recs) (records.denote M)) (hnow : now.denote M = .int tnow)
     {x : Term} (tbl : m.table.den0) (htbl : RelV L m.table (Ty.up _ m.table_data tbl) (x.denote M))
-    {checks : List InstCheck} {cond : Term} (henc : encodeInstInvariants L T m inv x records now = .ok (checks, cond))
-    (hc : Holds M cond) :
+    {me : MachineEnv L m} {checks : List InstCheck} {cond : Term}
+    (henc : encodeInstInvariants L T m me inv x records now = .ok (checks, cond)) (hc : Holds M cond) :
     instBroken L T M m.key checks =
       (instancesOf T m tbl).flatMap fun i => Step.broken (m.invariants.fn (.inl (i.key, i.state, recs, tnow, ()), ())) := by
-  obtain ⟨⟨d, n, dt, h1⟩, -, henc⟩ := bind_ok.1 henc
+  obtain ⟨d, n, dt, h1⟩ := me
   obtain ⟨cs, h3, henc⟩ := bind_ok.1 henc
   obtain ⟨p0, h4, henc⟩ := bind_ok.1 henc
   cases pure_ok.1 henc
@@ -1101,7 +1101,8 @@ theorem react_step (m : MachineV r e) (hor : m.key.orderable = true) {rc : React
     {records now evT : Term} (hrec : RelV L r (Ty.up _ m.records_data recs) (records.denote M))
     (hnow : now.denote M = .int tnow) (hevT : RelV L e (Ty.up _ m.event_data ev) (evT.denote M))
     (tbl : m.table.den0) {x : Term} (htbl : RelV L m.table (Ty.up _ m.table_data tbl) (x.denote M))
-    {o : ReactOut} {cond : Term} (henc : encodeReact L m rc x records now evT = .ok (o, cond)) (hc : Holds M cond) :
+    {me : MachineEnv L m} {o : ReactOut} {cond : Term} (henc : encodeReact L m me rc x records now evT = .ok (o, cond))
+    (hc : Holds M cond) :
     (∃ tbl', RelV L m.table (Ty.up _ m.table_data tbl') (o.table.denote M) ∧
       instancesOf T m tbl' = (Step.machineStep T recs tnow ev m (instancesOf T m tbl)).1) ∧
     ∃ svX E, SlotsDen M (o.starts.map StartSlot.slot) svX ∧
@@ -1121,7 +1122,7 @@ theorem react_step (m : MachineV r e) (hor : m.key.orderable = true) {rc : React
   have hi := m.instances.code_fn hbagd g1 hc1
   have hon := m.on.code_fn m.on.ht g2 hc2
   -- The encoding's parts.
-  obtain ⟨⟨d, n, dt, h1, dn, nn, h3, db, nb, dtb, h8, h13, dflt, h10, kd, h14⟩, -, henc⟩ := bind_ok.1 henc
+  obtain ⟨d, n, dt, h1, dn, nn, h3, db, nb, dtb, h8, h13, dflt, h10, kd, h14⟩ := me
   obtain ⟨⟨dopt, nopt⟩, h3', henc⟩ := bind_ok.1 henc
   obtain ⟨rcd, h4, henc⟩ := bind_ok.1 henc
   obtain ⟨evc, h5, henc⟩ := bind_ok.1 henc

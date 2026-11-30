@@ -16,7 +16,7 @@ variable {L : Layout} {M : Model} {T : List TypeDecl} {v : ServiceV}
 /-- A commute question's encoding of its first step: where the codes hold and the effect's own step fits the slots, each
 own effect the step queues is coded. -/
 theorem commute_queued {P : List AnySite} {E : List AnyEffectSite} (chk : Checked P E T v)
-    (senv : StepEnv L (shapes v)) {S : SymState v} {a0 : Step.Acc v} (hR : StateRel M L T (shapes v) S a0.state)
+    (senv : ServiceEnv L v (shapes v)) {S : SymState v} {a0 : Step.Acc v} (hR : StateRel M L T (shapes v) S a0.state)
     {t1 t2 : Term} {x1 : OwnEffectV v.event}
     (hx1 : RelV L (.dsl .effect [v.event]) x1.effect (t1.denote M))
     (hreach1 : x1.effect.Reach P)
@@ -60,7 +60,7 @@ variable {L : Layout} {T : List TypeDecl} {v : ServiceV}
 /-- What the commute lines say of a waiting own effect's step from a state that fits the slots: where each line reads
 proved, or within the bounds and the step fits, each own effect the step queues is coded. -/
 theorem queued_at {P : List AnySite} {E : List AnyEffectSite} (chk : Checked P E T v) (hL : SortedLayout L)
-    (senv : StepEnv L (shapes v))
+    (senv : ServiceEnv L v (shapes v))
     {a0 : Step.Acc v} (hkeys : Step.KeysOk T a0.state) (hW : Within L (shapes v) a0.state)
     (hinv : Step.Inv P a0.state) (hsupp : Step.StateSupp a0.state) (hqk : Step.QueueOk P a0)
     {x : OwnEffectV v.event} (hx : ∃ z, RelV L (.dsl .effect [v.event]) x.effect z)
@@ -91,7 +91,7 @@ theorem queued_at {P : List AnySite} {E : List AnyEffectSite} (chk : Checked P E
 
 /-- A cascade's step keeps every waiting own effect coded where the commute lines speak for it (`queued_at`). -/
 theorem coded_step {P : List AnySite} {E : List AnyEffectSite} (chk : Checked P E T v) (hL : SortedLayout L)
-    (senv : StepEnv L (shapes v))
+    (senv : ServiceEnv L v (shapes v))
     {a : Step.Acc v} (hkeys : Step.KeysOk T a.state) (hW : Within L (shapes v) a.state) (hinv : Step.Inv P a.state)
     (hsupp : Step.Supp a) (hqk : Step.QueueOk P a)
     (hc : QueueCoded L a) {i : Nat} (hi : i < a.own.length)

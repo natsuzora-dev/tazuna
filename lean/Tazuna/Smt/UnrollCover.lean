@@ -181,7 +181,7 @@ end
 
 section
 variable {M : Model} {L : Layout} {T : List TypeDecl} {P : List AnySite} {v : ServiceV} (hc : v.caller.isData = true)
-  (senv : StepEnv L (shapes v))
+  (senv : ServiceEnv L v (shapes v))
 
 /-- A kind a model's step picks is the input's: the selector holds the input's kind, which only that command, query,
 subscription or clock line has, and an answer kind's case holds only at the slot that holds the request its wire id
@@ -220,7 +220,7 @@ theorem isOf_of_picks {ans : Bool} {p : Nat × (Nat → SymInput v (shapes v) se
         have h0 := hvars 0 (List.getElem?_eq_some_iff.1 hk0).1
         simp only at h0
         rw [(List.getElem?_eq_some_iff.1 hk0).2, Nat.add_zero] at h0
-        obtain ⟨p', hf, hout, hrej⟩ := hit_find s (to := to) hR.pending (by simp [Term.denote, h0]) senv k j hcase
+        obtain ⟨p', hf, hout, hrej⟩ := hit_find s (to := to) hR.pending (by simp [Term.denote, h0]) senv.toStepEnv k j hcase
         obtain ⟨p'', hf', hty⟩ := answer_found hno
         rw [hf] at hf'
         cases hf'
@@ -634,7 +634,7 @@ theorem length_flatMap_congr {α β γ : Type} {f : α → List β} {g : α → 
 
 section
 variable {M : Model} {L : Layout} {T : List TypeDecl} {v : ServiceV} {P : List AnySite} {E : List AnyEffectSite}
-  (chk : Checked P E T v) (senv : StepEnv L (shapes v))
+  (chk : Checked P E T v) (senv : ServiceEnv L v (shapes v))
 
 /-- One unrolled step from terms that denote the run's state `s`, whose constants hold the values of a step `x` with
 fitting values from a state within the slots, on a valid input of shown ids, that is not refused, holds its
@@ -787,7 +787,7 @@ theorem unrollOne_covers (hL : SortedLayout L) (goal : StepGoal v senv.nT) (S : 
         | zero => rw [h0 rfl] at hf; cases hf
         | succ => rfl
       obtain ⟨k, j, hout, hrej, hhit⟩ := answer_hit s to (toT := .int (Int.ofNat to)) hR.pending (by simp [Term.denote])
-        senv hf
+        senv.toStepEnv hf
       have htk : answerTy (shapes v)[k].output (shapes v)[k].rejection = ty := by rw [hty, hout, hrej]
       have htd : ty.isData = true := by
         simp only [unrollVals, inputVals] at hvs
@@ -900,7 +900,7 @@ theorem forall2_sorted_of {L : Layout} : {tys : List Ty} → {ws : List Val} →
 
 section
 variable {M : Model} {L : Layout} {T : List TypeDecl} {v : ServiceV} {P : List AnySite} {E : List AnyEffectSite}
-  (chk : Checked P E T v) (senv : StepEnv L (shapes v))
+  (chk : Checked P E T v) (senv : ServiceEnv L v (shapes v))
 
 /-- An unrolled step's constants and their values in a run's model: one value per constant, of its sort wherever the
 sort holds one, all data. -/
@@ -1018,7 +1018,7 @@ end
 
 section
 variable {L : Layout} {T : List TypeDecl} {v : ServiceV} {P : List AnySite} {E : List AnyEffectSite}
-  (chk : Checked P E T v) (senv : StepEnv L (shapes v))
+  (chk : Checked P E T v) (senv : ServiceEnv L v (shapes v))
 
 /-- Every run is a model of its unrolled script: where no input kind's encoding was refused, a run of one input per
 step from the initial state, each of the kind its step fixes (`PicksFit`), whose inputs fit the slots and are valid, whose steps stay within the slots and do not fault, gives a

@@ -80,17 +80,16 @@ machines before it, the next wire id after them all, the own slots of the own co
 at its place in the queue from `q`, and the place after them. With no own kinds every effect is a request, and the
 start slots are used as they are. -/
 def encodeStarts (shs : List (PendingShape e)) (ds : List (String × ExternalDeclaredV)) (senv : StepEnv L shs) :
-    (ms : List (MachineV r e)) → PerMachine (fun _ => List StartSlot) ms → (n q : Term) →
+    (ms : List (MachineV r e)) → PerMachine (MachineEnv L) ms → PerMachine (fun _ => List StartSlot) ms → (n q : Term) →
     Except Refusal (List PendingSlot × Term × List OwnSlot × Term)
-  | [], .nil, n, q => pure ([], n, [], q)
-  | m :: ms, .cons st sts, n, q => do
-    let me ← MachineEnv.of L m
+  | [], .nil, .nil, n, q => pure ([], n, [], q)
+  | m :: ms, .cons me mes, .cons st sts, n, q => do
     let js ← shapeIdxs shs ds ⟨[m.key], .machine m.name m.key⟩ (L.effectsOf e)
     let sp := st.map (splitStart senv.dE (L.effectsOf e).length (L.ownsOf e).length senv.dopt)
     let rq := if (L.ownsOf e).isEmpty then st else sp.map (·.1)
     let S ← rankStarts L T m senv.dopt n rq
     let (oS, q') ← ownStarts L T m senv.dopt (L.ownsOf e).isEmpty (sp.map (·.2)) q
-    let (rest, n', orest, q'') ← encodeStarts shs ds senv ms sts (.add n (startCount senv.dopt rq)) q'
+    let (rest, n', orest, q'') ← encodeStarts shs ds senv ms mes sts (.add n (startCount senv.dopt rq)) q'
     pure (entrySlots senv.dE senv.dP me.dk senv.pdflt js S ++ rest, n', oS ++ orest, q'')
 
 /-- The pending table with the new entries moved into its free slots, and the condition that they fit. -/
@@ -197,17 +196,17 @@ def StartsRel (M : Model) (L : Layout) (T : List TypeDecl) :
 theorem machines_starts {v : ServiceV} (recs : v.records.den0) (tnow : Int) (ev : v.event.den0) {records now evT : Term}
     (hrec : RelV L v.records (Ty.up _ v.records_data recs) (records.denote M)) (hnow : now.denote M = .int tnow)
     (hevT : RelV L v.event (Ty.up _ v.event_data ev) (evT.denote M)) :
-    (ms : List (MachineV v.records v.event)) → (xs : PerMachine (fun _ => Term) ms) →
-    (sms : Step.Machines ms) → (outs : PerMachine (fun _ => ReactOut) ms) → {c : Term} →
-    MachinesRel M L T ms xs sms → (∀ m ∈ ms, m.key.orderable = true ∧ m.key.ordered T = true) →
-    encodeMachines L ms xs records now evT = .ok (outs, c) → Holds M c →
+    (ms : List (MachineV v.records v.event)) → (mes : PerMachine (MachineEnv L) ms) →
+    (xs : PerMachine (fun _ => Term) ms) → (sms : Step.Machines ms) → (outs : PerMachine (fun _ => ReactOut) ms) →
+    {c : Term} → MachinesRel M L T ms xs sms → (∀ m ∈ ms, m.key.orderable = true ∧ m.key.ordered T = true) →
+    encodeMachines L ms mes xs records now evT = .ok (outs, c) → Holds M c →
     ∃ effss, StartsRel M L T ms (outs.map (·.starts)) effss ∧
       effss.toList.flatten = (sms.toSigma.map fun sm => (Step.machineStep T recs tnow ev sm.1 sm.2).2).flatten
-  | [], .nil, .nil, outs, c, _, _, henc, _ => by
+  | [], .nil, .nil, .nil, outs, c, _, _, henc, _ => by
     simp only [encodeMachines, pure, Except.pure, Except.ok.injEq, Prod.mk.injEq] at henc
     obtain ⟨rfl, -⟩ := henc
     exact ⟨.nil, trivial, rfl⟩
-  | m :: ms, .cons x xs, .cons insts sms, outs, c, ⟨⟨tbl, htbl, hsm⟩, hrest⟩, hor, henc, hc => by
+  | m :: ms, .cons me mes, .cons x xs, .cons insts sms, outs, c, ⟨⟨tbl, htbl, hsm⟩, hrest⟩, hor, henc, hc => by
     obtain ⟨⟨a, c1⟩, h1, henc⟩ := bind_ok.1 henc
     obtain ⟨⟨as, c2⟩, h2, henc⟩ := bind_ok.1 henc
     cases pure_ok.1 henc
@@ -216,7 +215,7 @@ theorem machines_starts {v : ServiceV} (recs : v.records.den0) (tnow : Int) (ev 
     subst hsm
     obtain ⟨svX, E, hX, hh, hEp⟩ := machine_starts (T := T) m ho recs tnow ev hrec hnow hevT tbl htbl h1 hc1
     obtain ⟨effss, hst, hfl⟩ :=
-      machines_starts recs tnow ev hrec hnow hevT ms xs sms as hrest (fun m' hm => hor m' (by simp [hm])) h2 hc2
+      machines_starts recs tnow ev hrec hnow hevT ms mes xs sms as hrest (fun m' hm => hor m' (by simp [hm])) h2 hc2
     refine ⟨.cons (Step.machineStep T recs tnow ev m (instancesOf T m tbl)).2 effss, ⟨⟨m.key.den0, id, startedOf m (instancesOf T m tbl) recs tnow ev, E, _, svX, hX, hh, hEp,
       sortBy_dedup_lt (T := T) hko (m.instances.fn (recs, ())),
       machineStep_effects (T := T) m (Ty.plain_of_orderable _ ho) (instancesOf T m tbl) recs tnow ev⟩, hst⟩, ?_⟩
@@ -291,24 +290,23 @@ places from `q0`. -/
 theorem starts_rel {P : List AnySite} (hP : SitesUnique P) {shs : List (PendingShape e)}
     (hshs : ∀ sh ∈ shs, sh.InSites P) {ds : List (String × ExternalDeclaredV)}
     (senv : StepEnv L shs) :
-    (ms : List (MachineV r e)) → (sts : PerMachine (fun _ => List StartSlot) ms) →
+    (ms : List (MachineV r e)) → (mes : PerMachine (MachineEnv L) ms) → (sts : PerMachine (fun _ => List StartSlot) ms) →
     (effss : PerMachine (fun _ => List (Sender × EffectV e)) ms) → StartsRel M L T ms sts effss →
     (∀ x ∈ effss.toList.flatten, x.2.Reach P) → (∀ x ∈ effss.toList.flatten, ShapedFrom shs ds x.1 x.2) →
     {n q : Term} → {n0 q0 : Nat} → n.denote M = .int n0 → q.denote M = .int q0 →
     {news : List PendingSlot} → {n' : Term} → {owns : List OwnSlot} → {q' : Term} →
-    encodeStarts L T shs ds senv ms sts n q = .ok (news, n', owns, q') →
+    encodeStarts L T shs ds senv ms mes sts n q = .ok (news, n', owns, q') →
     n'.denote M = .int ((n0 + (Step.reqsOf effss.toList.flatten).length : Nat) : Int) ∧
       NewsRel M L shs ds news (Step.reqsOf effss.toList.flatten) n0 ∧
       q'.denote M = .int ((q0 + (Step.queuedOf effss.toList.flatten).length : Nat) : Int) ∧
       OwnRel M L owns (Step.queuedOf effss.toList.flatten) q0
-  | [], .nil, .nil, _, _, _, n, q, n0, q0, hn, hq, news, n', owns, q', henc => by
+  | [], .nil, .nil, .nil, _, _, _, n, q, n0, q0, hn, hq, news, n', owns, q', henc => by
     simp only [encodeStarts, pure, Except.pure, Except.ok.injEq, Prod.mk.injEq] at henc
     obtain ⟨rfl, rfl, rfl, rfl⟩ := henc
     exact ⟨by simpa using hn, ⟨[], [], trivial, by simp, by simp [Holds2, occupied, Forall2], [], by simp, trivial⟩,
       by simpa using hq, ownRel_nil q0⟩
-  | m :: ms, .cons st sts, .cons effs effss, ⟨hst, hrest⟩, hreach, hshaped, n, q, n0, q0, hn, hq, news, n', owns, q',
-    henc => by
-    obtain ⟨me, -, henc⟩ := bind_ok.1 henc
+  | m :: ms, .cons me mes, .cons st sts, .cons effs effss, ⟨hst, hrest⟩, hreach, hshaped, n, q, n0, q0, hn, hq, news, n',
+    owns, q', henc => by
     obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, dk, nk, h1⟩ := me
     obtain ⟨js, h2, henc⟩ := bind_ok.1 henc
     obtain ⟨S, h3, henc⟩ := bind_ok.1 henc
@@ -352,7 +350,7 @@ theorem starts_rel {P : List AnySite} (hP : SitesUnique P) {shs : List (PendingS
         .int ((n0 + (Step.reqsOf effs).length : Nat) : Int) := by
       simp only [Term.denote, hn, hcount, Val.toInt]; push_cast; rfl
     obtain ⟨hn2, hnews2, hq2, ho2⟩ :=
-      starts_rel hP hshs senv ms sts effss hrest (fun x h => hreach x (by simp [h])) (fun x h => hshaped x (by simp [h]))
+      starts_rel hP hshs senv ms mes sts effss hrest (fun x h => hreach x (by simp [h])) (fun x h => hshaped x (by simp [h]))
         hn' hq1 h4
     have hfl : ∀ effs' : List (Sender × EffectV e), Step.reqsOf (effs ++ effs') = Step.reqsOf effs ++ Step.reqsOf effs' ∧
         Step.queuedOf (effs ++ effs') = Step.queuedOf effs ++ Step.queuedOf effs' := fun _ => by

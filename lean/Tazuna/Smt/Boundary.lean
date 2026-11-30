@@ -757,7 +757,7 @@ theorem sound_error {α : Type} {p : α → Prop} {x : Except Refusal α} {r : R
 
 section
 variable {c : CheckedSpec} {v : ServiceV} {bnd : BoundsV v.records} (hv : v ∈ c.spec.services) (T : List TypeDecl)
-  (senv : StepEnv (Layout.ofService c.program.defs v bnd) (shapes v))
+  (senv : ServiceEnv (Layout.ofService c.program.defs v bnd) v (shapes v))
 include hv
 
 theorem unrollKind_gap (S : SymState v) (shown : List (Term × Term)) (sel : Term) (inp : SymInput v (shapes v) senv.nT) (ha : KindAvail (bnd := bnd) c v inp)
@@ -860,7 +860,7 @@ end
 
 section
 variable {c : CheckedSpec} {v : ServiceV} {bnd : BoundsV v.records} (hv : v ∈ c.spec.services) (T : List TypeDecl)
-  (senv : StepEnv (Layout.ofService c.program.defs v bnd) (shapes v))
+  (senv : ServiceEnv (Layout.ofService c.program.defs v bnd) v (shapes v))
 include hv
 
 /-- In each service's layout, what prove's questions about an input kind share never refuses with a layout gap. -/
@@ -890,7 +890,7 @@ theorem stepAsk_ofService (inp : SymInput v (shapes v) senv.nT)
   refine sound_bind (shapesT_sound h.sorted v.machines (fun m hm => (h.machines m hm).1) _ _) fun _ _ => ?_
   refine sound_bind h.invariants fun ⟨inv, ci0⟩ hinv => ?_
   refine sound_bind (encodeInvariants_sound h.sorted hinv (avail_of_got h.records) h.rules _) fun ⟨rules, ci⟩ _ => ?_
-  refine sound_bind (encodeInstChecks_sound h.sorted T v.machines (fun m hm => (h.machines m hm).1) _ _ _)
+  refine sound_bind (encodeInstChecks_sound h.sorted T v.machines (fun m hm => (h.machines m hm).1) senv.machines _ _ _)
     fun ⟨checks, ck⟩ _ => ?_
   refine sound_bind (sound_mapM _ fun ty hty => sound_mono (sound_srt (by
     rcases List.mem_append.1 hty with hty | hty
@@ -953,7 +953,7 @@ end
 
 section
 variable {c : CheckedSpec} {v : ServiceV} {bnd : BoundsV v.records} (hv : v ∈ c.spec.services) (T : List TypeDecl)
-  (senv : StepEnv (Layout.ofService c.program.defs v bnd) (shapes v))
+  (senv : ServiceEnv (Layout.ofService c.program.defs v bnd) v (shapes v))
 include hv
 
 /-- In each service's layout, a commute target's two questions never refuse with a layout gap. -/

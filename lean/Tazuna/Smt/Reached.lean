@@ -350,13 +350,13 @@ theorem inputs_fit {E : List AnyEffectSite} (chk : Checked P E T v) (hin : input
 
 /-- An input kind's bound question is built and has no model: no step of the kind from a state within the slots
 leaves them. -/
-def BoundUnsat (L : Layout) (T : List TypeDecl) (P : List AnySite) (v : ServiceV) (senv : StepEnv L (shapes v))
+def BoundUnsat (L : Layout) (T : List TypeDecl) (P : List AnySite) (v : ServiceV) (senv : ServiceEnv L v (shapes v))
     (inp : SymInput v (shapes v) senv.nT) : Prop :=
   ∃ gs qs, questions L T P v senv inp = .ok (gs, qs) ∧ ∀ q ∈ qs, q.target = none → Unsat L q.ask
 
 /-- Where every input kind's bound question has no model and every input fits the slots, a step from a state within
 the slots, on any input, leaves a state within them. -/
-theorem within_step {E : List AnyEffectSite} (chk : Checked P E T v) (senv : StepEnv L (shapes v))
+theorem within_step {E : List AnyEffectSite} (chk : Checked P E T v) (senv : ServiceEnv L v (shapes v))
     (hin : inputsFit L v = true)
     (hb : ∀ inp ∈ stepInputs v (shapes v) senv.nT (stateWidth v), BoundUnsat L T P v senv inp)
     {s : State v} (hinv : Step.Inv P s) (hsupp : Step.StateSupp s) (hheld : Step.invariants s = [])
@@ -377,7 +377,7 @@ theorem within_step {E : List AnyEffectSite} (chk : Checked P E T v) (senv : Ste
 
 /-- Every state a run on valid inputs reaches from the initial state is within the slots, where the initial state is, every input
 fits, and every input kind's bound question has no model. -/
-theorem run_within {E : List AnyEffectSite} (chk : Checked P E T v) (he : v.Equivariant) (senv : StepEnv L (shapes v))
+theorem run_within {E : List AnyEffectSite} (chk : Checked P E T v) (he : v.Equivariant) (senv : ServiceEnv L v (shapes v))
     (hin : inputsFit L v = true)
     (hb : ∀ inp ∈ stepInputs v (shapes v) senv.nT (stateWidth v), BoundUnsat L T P v senv inp)
     (hinit : Step.invariants (Step.State.init v) = []) (h0 : initFits L v = true) (is : List (Input v))
@@ -399,7 +399,7 @@ theorem run_within {E : List AnyEffectSite} (chk : Checked P E T v) (he : v.Equi
 slots and every value an input can carry fits them, no step of any run on valid inputs from an initial state whose
 invariants hold faults with a fault `g` covers. The bound questions keep every state a run reaches within the slots (`run_within`), where the lines'
 questions cover every step. -/
-theorem proved_sound {E : List AnyEffectSite} (chk : Checked P E T v) (he : v.Equivariant) (senv : StepEnv L (shapes v))
+theorem proved_sound {E : List AnyEffectSite} (chk : Checked P E T v) (he : v.Equivariant) (senv : ServiceEnv L v (shapes v))
     (g : FaultTarget) (f : Fault) (hf : g.covers f = true) (hinit : Step.invariants (Step.State.init v) = [])
     (h0 : initFits L v = true) (hin : inputsFit L v = true)
     (hq : ∀ inp ∈ stepInputs v (shapes v) senv.nT (stateWidth v), FaultLine L T P v senv g False inp)

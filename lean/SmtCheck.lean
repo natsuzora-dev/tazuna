@@ -363,7 +363,7 @@ layout's pending table size. -/
 def stepOf (k : StepKind) (L : Layout) (P : List AnySite) (v : ServiceV) (S : SymState v)
     (inp : (slots : Nat) → Except String (SymInput v (shapes v) slots)) : Except String (EncodedStep v k) := do
   let enc {α : Type} (x : Except Refusal α) : Except String α := x.mapError fun r => s!"no encoding: {repr r}"
-  let senv ← enc (StepEnv.of L (shapes v))
+  let senv ← enc (ServiceEnv.of L v (shapes v))
   let i ← inp senv.nT
   if h : i.stepKind = k then return h ▸ (← enc (encodeStep L prelude P v senv S i))
   else throw "the input is of another kind"
@@ -1546,8 +1546,8 @@ def invariantCheck (solver : Solver) : IO Bool := do
   let some msrt := L.srt? invM.table | IO.println "smt-check: machine invariants: no table sort"; return false
   let some psrt := L.srt? (noPending querySvc) | IO.println "smt-check: machine invariants: no pending sort"; return false
   let some dts := L.datatypes? | IO.println "smt-check: machine invariants: no datatypes"; return false
-  match invM.invariants.code L >>= fun (inv, c0) =>
-      (encodeInstInvariants L prelude invM inv (.var 5) (.var 0) (.var 1)).map fun (cs, c) => (cs, andT c0 c) with
+  match MachineEnv.of L invM >>= fun me => invM.invariants.code L >>= fun (inv, c0) =>
+      (encodeInstInvariants L prelude invM me inv (.var 5) (.var 0) (.var 1)).map fun (cs, c) => (cs, andT c0 c) with
   | .error r => IO.println s!"smt-check: machine invariants: no encoding: {repr r}"; return false
   | .ok (checks, cond) =>
     let S := slotsOf d dt n 2 (.var 5)
@@ -1608,8 +1608,8 @@ def reactCheck (solver : Solver) : IO Bool := do
   let some msrt := L.srt? reactM.table | fail "no table sort"
   let some psrt := L.srt? (noPending querySvc) | fail "no pending sort"
   let some dts := L.datatypes? | fail "no datatypes"
-  match ReactCode.of L reactM >>= fun (rc, c0) =>
-      (encodeReact L reactM rc (.var 5) (.var 0) (.var 1) (.var 7)).map fun (o, c) => (o.table, andT c0 c) with
+  match MachineEnv.of L reactM >>= fun me => ReactCode.of L reactM >>= fun (rc, c0) =>
+      (encodeReact L reactM me rc (.var 5) (.var 0) (.var 1) (.var 7)).map fun (o, c) => (o.table, andT c0 c) with
   | .error r => fail s!"no encoding: {repr r}"
   | .ok (newT, cond) =>
     let So := slotsOf d dt n 2 (.var 5)
@@ -1671,8 +1671,8 @@ def stayCheck (solver : Solver) : IO Bool := do
   let some msrt := L.srt? stayM.table | fail "no table sort"
   let some psrt := L.srt? (noPending querySvc) | fail "no pending sort"
   let some dts := L.datatypes? | fail "no datatypes"
-  match ReactCode.of L stayM >>= fun (rc, c0) =>
-      (encodeReact L stayM rc (.var 5) (.var 0) (.var 1) (.var 7)).map fun (o, c) => (o.table, andT c0 c) with
+  match MachineEnv.of L stayM >>= fun me => ReactCode.of L stayM >>= fun (rc, c0) =>
+      (encodeReact L stayM me rc (.var 5) (.var 0) (.var 1) (.var 7)).map fun (o, c) => (o.table, andT c0 c) with
   | .error r => fail s!"no encoding: {repr r}"
   | .ok (newT, cond) =>
     let So := slotsOf d dt n 2 (.var 5)
@@ -1765,8 +1765,8 @@ def startsCheck (solver : Solver) : IO Bool := do
   let some msrt := L.srt? startM.table | fail "no table sort"
   let some psrt := L.srt? (noPending querySvc) | fail "no pending sort"
   let some dts := L.datatypes? | fail "no datatypes"
-  match ReactCode.of L startM >>= fun (rc, c0) =>
-      (encodeReact L startM rc (.var 5) (.var 0) (.var 1) (.var 6)).bind fun (o, c) =>
+  match MachineEnv.of L startM >>= fun me => ReactCode.of L startM >>= fun (rc, c0) =>
+      (encodeReact L startM me rc (.var 5) (.var 0) (.var 1) (.var 6)).bind fun (o, c) =>
         (rankStarts L prelude startM dopt (.var 3) o.starts).map fun S => (S, startCount dopt o.starts, andT c0 c) with
   | .error r => fail s!"no encoding: {repr r}"
   | .ok (S, count, cond) =>
@@ -1828,9 +1828,9 @@ def fireCheck (solver : Solver) : IO Bool := do
   let some msrt := L.srt? fireM.table | fail "no table sort"
   let some psrt := L.srt? (noPending querySvc) | fail "no pending sort"
   let some dts := L.datatypes? | fail "no datatypes"
-  match fireM.timerCode L >>= fun (tc, c0) => fireM.effect.code L >>= fun (fx, c1) =>
-      encodeTimers L fireM tc (.var 5) (.var 0) >>= fun (tms, ct) => Code.ofDataE .int (.var 7) >>= fun kc =>
-      (encodeFire L fireM fx tms (.var 5) (some kc) (.var 0) (.var 1)).map fun (o, c) =>
+  match MachineEnv.of L fireM >>= fun me => fireM.timerCode L >>= fun (tc, c0) => fireM.effect.code L >>= fun (fx, c1) =>
+      encodeTimers L fireM me tc (.var 5) (.var 0) >>= fun (tms, ct) => Code.ofDataE .int (.var 7) >>= fun kc =>
+      (encodeFire L fireM me fx tms (.var 5) (some kc) (.var 0) (.var 1)).map fun (o, c) =>
         (o, andT c0 (andT c1 (andT ct c))) with
   | .error r => fail s!"no encoding: {repr r}"
   | .ok (o, cond) =>
@@ -2307,7 +2307,7 @@ def eventsScript (slots : Nat) (goal : List Term) : Except String (Script × Lis
   let S := SymState.vars 0
   let (apply, ca) ← enc (writeSvc.apply.code L)
   let (dl, nl, dlt) ← enc (collD L (.list .int) [.int])
-  let senv ← enc (StepEnv.of L writeShapes)
+  let senv ← enc (ServiceEnv.of L writeSvc writeShapes)
   let (o, c) ← enc (encodeEvents L prelude writeSvc writeShapes senv apply S.now (slotsOf dl dlt nl 1 (.var 6))
     S.records S.machines S.nextId (.int 0))
   let (pT, cp) ← enc (encodePending L writeShapes S.pending o.news)
@@ -2598,7 +2598,7 @@ def mixScript (slots : Nat) (goal : List Term) : Except String (Script × Nat ×
   let enc {α : Type} (x : Except Refusal α) : Except String α := x.mapError fun r => s!"no encoding: {repr r}"
   let S := SymState.vars 0
   let (apply, ca) ← enc (mixSvc.apply.code L)
-  let senv ← enc (StepEnv.of L mixShapes)
+  let senv ← enc (ServiceEnv.of L mixSvc mixShapes)
   let (o, c) ← enc (encodeEvents L prelude mixSvc mixShapes senv apply S.now [(tt, ⟨[.var 6], rfl⟩)] S.records
     S.machines S.nextId (.int 0))
   let some wf := S.wf L (v := mixSvc) mixShapes | throw "no well-formedness"
@@ -2710,7 +2710,7 @@ def internalScriptOf (slots : Nat) (goal : List Term) : Except String (Script ×
   let (cc, cx) ← enc (CommandCode.of L twiceC)
   let (apply, ca) ← enc (twiceSvc.apply.code L)
   let some ks := callerTerms L rfl twiceC.callers | throw "no caller terms"
-  let senv ← enc (StepEnv.of L twiceShapes)
+  let senv ← enc (ServiceEnv.of L twiceSvc twiceShapes)
   let some five := Code.ofTerm? .int (.int 5) | throw "no capture code"
   let (o, cond) ← enc (encodeOwnCommand L prelude twiceSvc twiceShapes senv twiceC cc answerFive (five, ()) apply
     ks S.records S.now S.fresh S.nextId (.int 0) (← enc (ownOriginT L .str)) (.var 7) S.machines)
@@ -2813,7 +2813,7 @@ def ownQueryScript (goal : List Term) : Except String (Script × Nat) := do
   let (qc, cq) ← enc (QueryCode.of L nextQ)
   let (apply, ca) ← enc (twiceSvc.apply.code L)
   let some ks := callerTerms L rfl nextQ.callers | throw "no caller terms"
-  let senv ← enc (StepEnv.of L twiceShapes)
+  let senv ← enc (ServiceEnv.of L twiceSvc twiceShapes)
   let (o, cond) ← enc (encodeOwnQuery L prelude twiceSvc twiceShapes senv nextQ qc answerIsEvent () apply ks
     S.records S.now S.nextId (.int 0) (← enc (ownOriginT L .str)) (.var 7) S.machines)
   let below ← enc (pendingBelowT L twiceShapes S.pending S.nextId)
@@ -2915,7 +2915,7 @@ def dispScriptOf (slots : Nat) (effect : Layout → Except Refusal Term) (goal :
   let enc {α : Type} (x : Except Refusal α) : Except String α := x.mapError fun r => s!"no encoding: {repr r}"
   let S := SymState.vars 0
   let (apply, ca) ← enc (dispSvc.apply.code L)
-  let senv ← enc (StepEnv.of L dispShapes)
+  let senv ← enc (ServiceEnv.of L dispSvc dispShapes)
   let eff ← enc (effect L)
   let ⟨o, cond, codes⟩ ← enc (encodeOwnStep L prelude dispSites live dispSvc dispShapes senv apply S.records S.now
     S.fresh S.nextId (.int 0) (.var 6) S.machines)
@@ -3044,7 +3044,7 @@ def cascadeTermsOf (slots fuel : Nat) (effects : List (Layout → Except Refusal
   let enc {α : Type} (x : Except Refusal α) : Except String α := x.mapError fun r => s!"no encoding: {repr r}"
   let S := SymState.vars 0
   let (apply, ca) ← enc (dispSvc.apply.code L)
-  let senv ← enc (StepEnv.of L dispShapes)
+  let senv ← enc (ServiceEnv.of L dispSvc dispShapes)
   let effs ← effects.mapM fun f => enc (f L)
   let queue : List OwnSlot := effs.zipIdx.map fun (e, j) => ⟨tt, .int j, e⟩
   let t : StepTerms dispSvc := ⟨.bool false, ⟨S.records, S.machines, S.nextId, [], [], .int effs.length, []⟩, S.fresh⟩
@@ -3532,7 +3532,7 @@ def proveCase (solver : Solver) (name : String) (v : ServiceV) (hc : v.caller.is
     (i : Fin v.subscribes.length) (want asked : List FaultTarget) : IO Bool := do
   let fail (m : String) : IO Bool := do IO.println s!"smt-check: prove's questions, {name}: {m}"; return false
   let L := svcLayout v 3
-  let .ok senv := StepEnv.of L (shapes v) | fail "no step environment"
+  let .ok senv := ServiceEnv.of L v (shapes v) | fail "no step environment"
   let inp : SymInput v (shapes v) senv.nT := .event i (.var (stateWidth v))
   match questions L prelude P v senv inp with
   | .error r => fail s!"no questions: {repr r}"
@@ -3582,7 +3582,7 @@ def inputWfCheck (solver : Solver) : IO Bool := do
   let fail (m : String) : IO Bool := do IO.println s!"smt-check: input well-formedness: {m}"; return false
   let v := takeSvc
   let L := svcLayout v 3
-  let .ok senv := StepEnv.of L (shapes v) | fail "no step environment"
+  let .ok senv := ServiceEnv.of L v (shapes v) | fail "no step environment"
   let w := stateWidth v
   let inp : SymInput v (shapes v) senv.nT := .command ⟨0, by decide⟩ (.var w) (.var (w + 1))
   let (some (d, n), some (dt, _)) := (L.find? recordsT, L.find? (.tuple [Ty.bool, .int, .int]))
@@ -3655,7 +3655,7 @@ def ownPlace (L : Layout) (e : Ty) (k : Nat) : Except String (OwnPlace L e) :=
 /-- The target question of the commute target `k1`, `k2` of the service `p` at `slots`. -/
 def commuteTarget (slots k1 k2 : Nat) : Except String Script := do
   let L := commuteLayoutOf slots
-  let senv ← (StepEnv.of L (shapes commuteSvc)).mapError fun r => s!"no step environment: {repr r}"
+  let senv ← (ServiceEnv.of L commuteSvc (shapes commuteSvc)).mapError fun r => s!"no step environment: {repr r}"
   let (_, tq) ← (commuteQuestions L prelude commuteSites commuteSvc senv (← ownPlace L _ k1) (← ownPlace L _ k2)).mapError
     fun r => s!"no questions: {repr r}"
   pure tq.script
@@ -3680,7 +3680,7 @@ def commuteCases (solver : Solver) (v : ServiceV) (sites : List AnySite) (cases 
     (hev : v.event = evT) : IO Bool := do
   let L := commuteLayoutFor v 3
   let fail (m : String) : IO Bool := do IO.println s!"smt-check: commute questions ({v.name}): {m}"; return false
-  let .ok senv := StepEnv.of L (shapes v) | fail "no step environment"
+  let .ok senv := ServiceEnv.of L v (shapes v) | fail "no step environment"
   let mut ok := true
   for (name, k1, k2, want) in cases do
     let (.ok p1, .ok p2) := (ownPlace L v.event k1, ownPlace L v.event k2) | ok ← fail s!"{name}: no own kind"
@@ -3721,7 +3721,7 @@ def commuteWfCheck (solver : Solver) : IO Bool := do
   let fail (m : String) : IO Bool := do IO.println s!"smt-check: commute effect well-formedness: {m}"; return false
   let v := commuteTakeSvc
   let L := commuteTakeLayout
-  let .ok senv := StepEnv.of L (shapes v) | fail "no step environment"
+  let .ok senv := ServiceEnv.of L v (shapes v) | fail "no step environment"
   let .ok k := ownPlace L v.event ((L.ownsOf v.event).length - 1) | fail "no own kind take"
   let .ok (_, tq) := commuteQuestions L prelude ((svcParts v).sites ++ [⟨[], _, commuteOnAnswer⟩]) v senv k k
     | fail "no commute questions"
@@ -3778,7 +3778,7 @@ def reqSites (v : ServiceV) : List AnySite := (svcParts v).sites ++ [⟨[], _, c
 def reqTarget (slots : Nat) : Except String Script := do
   let v := reqSvc "echo" echoE
   let L := commuteLayoutFor v slots
-  let senv ← (StepEnv.of L (shapes v)).mapError fun r => s!"no step environment: {repr r}"
+  let senv ← (ServiceEnv.of L v (shapes v)).mapError fun r => s!"no step environment: {repr r}"
   let k ← ownPlace L v.event 0
   let (_, tq) ← (commuteQuestions L prelude (reqSites v) v senv k k).mapError fun r => s!"no questions: {repr r}"
   pure tq.script
@@ -3804,17 +3804,17 @@ asks the step family's questions (`Cover.lean` reads `questions`), so it has non
 def familyQuestions : Except String (List (String × TypedScript)) := do
   let v := evMSvc
   let L := svcLayout v 3
-  let senv ← (StepEnv.of L (shapes v)).mapError fun r => s!"no step environment: {repr r}"
+  let senv ← (ServiceEnv.of L v (shapes v)).mapError fun r => s!"no step environment: {repr r}"
   let inp : SymInput v (shapes v) senv.nT := .event evMI (.var (stateWidth v))
   let (_, qs) ← (questions L prelude [] v senv inp).mapError fun r => s!"no questions: {repr r}"
   let ov : ServiceV := { eventSvc with name := "open", invariants := .closed noRulesE }
   let oL := svcLayout ov 3
-  let osenv ← (StepEnv.of oL (shapes ov)).mapError fun r => s!"no step environment: {repr r}"
+  let osenv ← (ServiceEnv.of oL ov (shapes ov)).mapError fun r => s!"no step environment: {repr r}"
   let (_, oqs) ← (questions oL prelude [] ov osenv (.event eventI (.var 5))).mapError fun r => s!"no questions: {repr r}"
   let some bound := oqs.find? (·.target.isNone) | throw "no bound question"
   let some target := qs.find? (·.target == some (.invariant none "small")) | throw "no question about small"
   let pL := commuteLayoutOf 3
-  let psenv ← (StepEnv.of pL (shapes commuteSvc)).mapError fun r => s!"no commute step environment: {repr r}"
+  let psenv ← (ServiceEnv.of pL commuteSvc (shapes commuteSvc)).mapError fun r => s!"no commute step environment: {repr r}"
   let pk ← ownPlace pL _ 1
   let (_, pq) ← (commuteQuestions pL prelude commuteSites commuteSvc psenv pk pk).mapError fun r => s!"no commute questions: {repr r}"
   pure [("step", target.ask), ("bound", bound.ask), ("commute", pq)]
@@ -3841,7 +3841,7 @@ takes an id, the first input carries no fresh id, since the service has made non
 condition it is sat). -/
 
 /-- The unrolled run of `d` inputs with the goal its steps give as its last assertion. -/
-def unroll (L : Layout) (T : List TypeDecl) (P : List AnySite) (v : ServiceV) (senv : StepEnv L (shapes v)) (d : Nat)
+def unroll (L : Layout) (T : List TypeDecl) (P : List AnySite) (v : ServiceV) (senv : ServiceEnv L v (shapes v)) (d : Nat)
     (goal : List (UnrollStep v senv.nT) → Except Refusal Term) : Except Refusal (Unrolled v senv.nT) := do
   let B ← unrollBase L T P v senv (List.replicate d none)
   pure (B.withGoal (← goal B.steps))
@@ -3883,7 +3883,7 @@ def unrollCheck (solver : Solver) : IO Bool := do
   let v := StepExamples.svc
   let L := svcLayout v 3
   let P := (svcParts v).sites
-  let .ok senv := StepEnv.of L (shapes v) | fail "no step environment"
+  let .ok senv := ServiceEnv.of L v (shapes v) | fail "no step environment"
   let mut ok := true
   for (d, want) in [(3, false), (4, true)] do
     match unroll L prelude P v senv d (pure ∘ answeredLast) with
@@ -3913,7 +3913,7 @@ def unrollCheck (solver : Solver) : IO Bool := do
   | .error r => ok ← fail s!"no run of one input: {repr r}"
   let tv := taggingSvc
   let tL := svcLayout tv 3
-  let .ok tsenv := StepEnv.of tL (shapes tv) | fail "no step environment for tagging"
+  let .ok tsenv := ServiceEnv.of tL tv (shapes tv) | fail "no step environment for tagging"
   let some (dId, _) := tL.find? .id | fail "no id datatype"
   let freshInput (steps : List (UnrollStep tv tsenv.nT)) : Term := match steps.head? with
     | some st => anyT (st.kinds.filterMap fun k => match k.1 with
@@ -3937,7 +3937,7 @@ def genGoalCheck (solver : Solver) : IO Bool := do
   let v := StepExamples.svc
   let L := svcLayout v 3
   let P := (svcParts v).sites
-  let .ok senv := StepEnv.of L (shapes v) | fail "no step environment"
+  let .ok senv := ServiceEnv.of L v (shapes v) | fail "no step environment"
   let mut ok := true
   for (g, d, want) in [(GenTarget.event none, 1, true), (.request "mail" "ping", 2, false),
       (.request "mail" "ping", 3, true)] do
@@ -4003,11 +4003,11 @@ def respStepCheck (solver : Solver) : IO Bool := do
     let extra := joinParts [funParts resp.after, funParts resp.then_, funParts resp.deadline]
     let L := svcLayout v 3 extra
     let P := (joinParts [svcParts v, extra]).sites
-    let .ok senv := StepEnv.of L (shapes v) | return ← fail "no step environment"
+    let .ok senv := ServiceEnv.of L v (shapes v) | return ← fail "no step environment"
     let b := stateWidth v
     for (inp, want) in [(SymInput.command ⟨0, by decide⟩ (.var b) (.var (b + 1)), wantAdd),
         (SymInput.clock (.var b) none, wantClock)] do
-      match stepAsk L prelude P v senv inp >>= fun a => respQuestions L resp inp a with
+      match stepAsk L prelude P v senv inp >>= fun a => respQuestions L senv.machines resp inp a with
       | .error r => ok ← fail s!"{name}: {repr r}"
       | .ok (bq, tq) =>
         match ← solver.run bq.script with
@@ -4147,7 +4147,7 @@ def nodes (s : Script) : Nat :=
 def unrolledSum (d : Nat) : Except String Script := do
   let v := StepExamples.svc
   let L := svcLayout v 3
-  let senv ← (StepEnv.of L (shapes v)).mapError fun r => s!"no step environment: {repr r}"
+  let senv ← (ServiceEnv.of L v (shapes v)).mapError fun r => s!"no step environment: {repr r}"
   let u ← (unroll L prelude (svcParts v).sites v senv d fun _ => pure tt).mapError fun r => s!"no unrolling: {repr r}"
   pure u.ask.script
 

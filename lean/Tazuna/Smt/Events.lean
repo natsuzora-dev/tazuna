@@ -109,7 +109,7 @@ variable (L : Layout) (T : List TypeDecl)
 occupied slot's event is applied, every machine reacts, its starts are ranked from the next id (requests) and the queue
 place (own commands and queries), then every reaction's effects follow; the condition asks for each occupied slot's
 applications. -/
-def encodeEvents (v : ServiceV) (shs : List (PendingShape v.event)) (senv : StepEnv L shs)
+def encodeEvents (v : ServiceV) (shs : List (PendingShape v.event)) (senv : ServiceEnv L v shs)
     (apply : Code (Ty.fn [Ty.applyCtx v.records, v.event] v.records)) (now : Term) :
     List (Slot 1) → (records : Term) → (xs : PerMachine (fun _ => Term) v.machines) → (n q : Term) →
     Except Refusal (EventsOut v × Term)
@@ -121,9 +121,9 @@ def encodeEvents (v : ServiceV) (shs : List (PendingShape v.event)) (senv : Step
     let (r', ca) ← apply (rc, ec, ())
     let rt ← Code.dataTermE v.records r'
     let rt := Term.share rt
-    let (outs, cm) ← encodeMachines L v.machines xs rt now ev
-    let (news, nT, oS, qT) ← encodeStarts L T shs v.declared senv v.machines (outs.map (·.starts)) n q
-    let (rnews, nR, rown, qR, cr) ← encodeReactions L shs v.declared senv v.reactions rt now ev nT qT
+    let (outs, cm) ← encodeMachines L v.machines senv.machines xs rt now ev
+    let (news, nT, oS, qT) ← encodeStarts L T shs v.declared senv.toStepEnv v.machines senv.machines (outs.map (·.starts)) n q
+    let (rnews, nR, rown, qR, cr) ← encodeReactions L shs v.declared senv.toStepEnv v.reactions rt now ev nT qT
     let pick (a b : Term) := Term.share (.ite f a b)
     let (o, c) ← encodeEvents v shs senv apply now S (pick rt records)
       (PerMachine.zipWith pick (outs.map (·.table)) xs) (pick nR n) (pick qR q)
@@ -235,7 +235,7 @@ section
 variable {L : Layout} {T : List TypeDecl} {M : Model} {v : ServiceV}
 
 /-- The events loop's event slots are the slots it ran over. -/
-theorem encodeEvents_events {v : ServiceV} {shs : List (PendingShape v.event)} {senv : StepEnv L shs}
+theorem encodeEvents_events {v : ServiceV} {shs : List (PendingShape v.event)} {senv : ServiceEnv L v shs}
     {apply : Code (Ty.fn [Ty.applyCtx v.records, v.event] v.records)} {now : Term} :
     (S : List (Slot 1)) → {records : Term} → {xs : PerMachine (fun _ => Term) v.machines} → {n q : Term} →
     {o : EventsOut v} → {c : Term} → encodeEvents L T v shs senv apply now S records xs n q = .ok (o, c) →
@@ -275,7 +275,7 @@ start, and the own slots hold those at the places from `q0`. -/
 theorem events_encode {P : List AnySite} {E : List AnyEffectSite} (chk : Checked P E T v) {shs : List (PendingShape v.event)}
     (hshs : ∀ sh ∈ shs, sh.InSites P) (hshp : ShapesHold shs v.declared)
     {apply : Code (Ty.fn [Ty.applyCtx v.records, v.event] v.records)} {ca0 : Term} (hap : v.apply.code L = .ok (apply, ca0))
-    (hca0 : Holds M ca0) (senv : StepEnv L shs) {now : Term} :
+    (hca0 : Holds M ca0) (senv : ServiceEnv L v shs) {now : Term} :
     (S : List (Slot 1)) → (sv : List (Bool × List Val)) → SlotsDen M S sv →
     (evs : List v.event.den0) → Holds2 (EBag L v.event) (evs.map (Ty.up _ v.event_data)) sv →
     (s : State v) → now.denote M = .int s.now →
@@ -353,15 +353,15 @@ theorem events_encode {P : List AnySite} {E : List AnyEffectSite} (chk : Checked
             erw [up_app2 hcd v.event_data v.records_data v.apply.ht] at hr'
             rw [Term.denote_share]; exact (rel_term (need_ok.1 h4) _).1 hr'
           have e2 : ∀ hca : Holds M ca, (Holds M cm ↔ ∀ sm ∈ s.machines.toSigma, machineFits L.count sm recs' s.now ev) :=
-            fun hca => (machines_encode (T := T) recs' s.now ev (hrt hca) hnow hevT v.machines xs s.machines outs hms
+            fun hca => (machines_encode (T := T) recs' s.now ev (hrt hca) hnow hevT v.machines senv.machines xs s.machines outs hms
               hor h5).1
           have e3 : ∀ hca : Holds M ca, (Holds M cr ↔ ∀ x ∈ v.reactions, (x.react.fits L.count).1 ∧
               x.react.appFits L.count (.inl (recs', s.now, ()), ev, ())) :=
-            fun hca => (reactions_encode chk.sites hshs senv recs' s.now ev v.records_data v.event_data
+            fun hca => (reactions_encode chk.sites hshs senv.toStepEnv recs' s.now ev v.records_data v.event_data
               (hrt hca) hnow hevT v.reactions chk.reactions (fun x hx eff he => hshp _ (Step.reaction_from hx he)) h7).1
           have e4 : ∀ (hca : Holds M ca) (hcm : Holds M cm), (Holds M c' ↔ eventsFit L.count T (Step.react T s ev).1 evs) :=
             fun hca hcm => by
-              have hrel := (machines_encode (T := T) recs' s.now ev (hrt hca) hnow hevT v.machines xs s.machines
+              have hrel := (machines_encode (T := T) recs' s.now ev (hrt hca) hnow hevT v.machines senv.machines xs s.machines
                 outs hms hor h5).2 hcm
               have hrec' : RelV L v.records (Ty.up _ v.records_data recs')
                   ((Term.share (.ite f (Term.share rt) records)).denote M) := by
@@ -416,9 +416,9 @@ theorem events_encode {P : List AnySite} {E : List AnyEffectSite} (chk : Checked
           erw [up_app2 hcd v.event_data v.records_data v.apply.ht] at hr'
           have hrt : RelV L v.records (Ty.up _ v.records_data recs') ((Term.share rt).denote M) := by
             rw [Term.denote_share]; exact (rel_term (need_ok.1 h4) _).1 hr'
-          have hrel := (machines_encode (T := T) recs' s.now ev hrt hnow hevT v.machines xs s.machines outs hms
+          have hrel := (machines_encode (T := T) recs' s.now ev hrt hnow hevT v.machines senv.machines xs s.machines outs hms
             (fun m hm => (chk.keys m hm).1) h5).2 hcm
-          obtain ⟨effss, hstarts, hfls⟩ := machines_starts (T := T) recs' s.now ev hrt hnow hevT v.machines xs
+          obtain ⟨effss, hstarts, hfls⟩ := machines_starts (T := T) recs' s.now ev hrt hnow hevT v.machines senv.machines xs
             s.machines outs hms chk.keys h5 hcm
           have hreach : ∀ x ∈ effss.toList.flatten, x.2.Reach P := by
             intro x hx
@@ -433,12 +433,12 @@ theorem events_encode {P : List AnySite} {E : List AnyEffectSite} (chk : Checked
             obtain ⟨sm, hsm, rfl⟩ := List.mem_map.1 he
             exact hshp x (Step.machineStep_from T recs' s.now ev sm.1 sm.2 (PerMachine.fst_mem hsm)
               (chk.machines _ (PerMachine.fst_mem hsm)) x hx)
-          obtain ⟨hnT, hnews1, hqT, hown1⟩ := starts_rel chk.sites hshs senv v.machines _ _ hstarts hreach hshaped hn hq
+          obtain ⟨hnT, hnews1, hqT, hown1⟩ := starts_rel chk.sites hshs senv.toStepEnv v.machines senv.machines _ _ hstarts hreach hshaped hn hq
             h6
           rw [hfls] at hnT hnews1 hqT hown1
           have hnews1' : NewsRel M L shs v.declared news (Step.reqsOf (startedBy T s recs' ev)) n0 := hnews1
           have hown1' : OwnRel M L oS (Step.queuedOf (startedBy T s recs' ev)) q0 := hown1
-          obtain ⟨hnR, hnews2, hqR, hown2⟩ := (reactions_encode chk.sites hshs senv recs' s.now ev
+          obtain ⟨hnR, hnews2, hqR, hown2⟩ := (reactions_encode chk.sites hshs senv.toStepEnv recs' s.now ev
             v.records_data v.event_data hrt hnow hevT v.reactions chk.reactions
             (fun x hx eff he => hshp _ (Step.reaction_from hx he)) h7).2 hnT hqT hcr
           have hrec' : RelV L v.records (Ty.up _ v.records_data recs')

@@ -171,7 +171,7 @@ def initReports (targets : List Target) : List Report :=
 -- a wire form show as none.
 set_option linter.tazuna.silentDefault false in
 /-- The report of one question's answer. -/
-def answerReport (L : Layout) (senv : StepEnv L (shapes v)) (hc : v.caller.isData = true) (here : LineStep)
+def answerReport (L : Layout) (senv : ServiceEnv L v (shapes v)) (hc : v.caller.isData = true) (here : LineStep)
     (q : Question v (shapes v) senv.nT) (a : Smt.Answer) : Except String Report :=
   let name := q.input.text
   match a with
@@ -234,7 +234,7 @@ set_option linter.tazuna.silentDefault false in
 /-- The report of a response's target question (`respQuestions`): a model is a state, an input and a trigger whose step
 breaks the response, recomputed in Lean (`respBreaks`). Every model breaks a part (`resp_cti`), so a model that breaks
 none is an engine bug. -/
-def respReport (L : Layout) (senv : StepEnv L (shapes v)) (hc : v.caller.isData = true)
+def respReport (L : Layout) (senv : ServiceEnv L v (shapes v)) (hc : v.caller.isData = true)
     (resp : ResponseV v.records v.event) (here : LineStep) (inp : SymInput v (shapes v) senv.nT) (a : Smt.Answer) :
     Except String Report :=
   let name := inp.text
@@ -417,7 +417,7 @@ def serviceItems (sv : CheckedService c) (only : String → Bool) : Except Strin
       for ⟨resp, hr⟩ in v.responses.attach do
         let g := Target.response resp.name
         if only (v.name ++ "/" ++ g.text ++ "/" ++ inp.text) then
-          match Sound.get (respQuestions L resp inp a) (respQuestions_ofService c sv.mem hr inp a) with
+          match Sound.get (respQuestions L senv.machines resp inp a) (respQuestions_ofService c sv.mem hr senv.machines inp a) with
           | .ok ⟨(bq, tq), _⟩ =>
             items := items ++ [.ask v.name (some g) ⟨["bound", v.name, g.text, inp.place], bq.script, L.ids,
                 respBoundReport v.name step g⟩,

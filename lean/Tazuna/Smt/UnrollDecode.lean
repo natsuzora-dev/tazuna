@@ -582,7 +582,7 @@ def UnrollRun (M : Model) (hc : v.caller.isData = true) {n : Nat} : State v → 
     UnrollRun M hc (step T v s x).state sts xs
   | _, _, _ => False
 
-variable {P : List AnySite} {E : List AnyEffectSite} (chk : Checked P E T v) (senv : StepEnv L (shapes v))
+variable {P : List AnySite} {E : List AnyEffectSite} (chk : Checked P E T v) (senv : ServiceEnv L v (shapes v))
 
 /-- One unrolled step in a model of its assertions, from terms that denote the run's state `s`, after steps whose
 shown positions are exactly the ids `seen`, is the step from `s` on the input it decodes to; that input is one
@@ -694,7 +694,7 @@ end
 
 section
 variable {M : Model} {L : Layout} {T : List TypeDecl} {v : ServiceV} {P : List AnySite} {E : List AnyEffectSite}
-  (chk : Checked P E T v) (senv : StepEnv L (shapes v))
+  (chk : Checked P E T v) (senv : ServiceEnv L v (shapes v))
 
 end
 

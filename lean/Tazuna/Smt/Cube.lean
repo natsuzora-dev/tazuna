@@ -13,7 +13,7 @@ namespace Tazuna.Smt
 open Tazuna.Ir
 
 section
-variable (L : Layout) (T : List TypeDecl) (P : List AnySite) (v : ServiceV) (senv : StepEnv L (shapes v))
+variable (L : Layout) (T : List TypeDecl) (P : List AnySite) (v : ServiceV) (senv : ServiceEnv L v (shapes v))
 
 -- With no step in `B`, the steps start at the initial state `S0`.
 set_option linter.tazuna.silentDefault false in
@@ -83,7 +83,7 @@ theorem Input.pick_lt {v : ServiceV} (x : Input v) : x.pick < pickCount v := by
 def cubeFilters (d : Nat) (ps : List Nat) : List (Option Nat) := List.replicate (d - ps.length) none ++ ps.map some
 
 section
-variable {L : Layout} {T : List TypeDecl} {P : List AnySite} {v : ServiceV} {senv : StepEnv L (shapes v)}
+variable {L : Layout} {T : List TypeDecl} {P : List AnySite} {v : ServiceV} {senv : ServiceEnv L v (shapes v)}
 
 theorem unrollSteps_length (S : SymState v) (shown : List (Term × Term)) (i b : Nat) :
     (fs : List (Option Nat)) → (unrollSteps L T P v senv S shown i b fs).2.2.1.length = fs.length
@@ -205,7 +205,7 @@ theorem inputVals_isSome {hc : v.caller.isData = true} {x : Input v} (h : (unrol
 
 /-- A step that fits the slots from a state within them leaves a state within them, where every input kind's step
 question is built (`stepAsk`): the question's terms say what the step is. -/
-theorem within_fits (chk : Checked P E T v) (senv : StepEnv L (shapes v))
+theorem within_fits (chk : Checked P E T v) (senv : ServiceEnv L v (shapes v))
     (hasks : ∀ inp ∈ stepInputs v (shapes v) senv.nT (stateWidth v), ∃ a, stepAsk L T P v senv inp = .ok a)
     {s : State v} (hinv : Step.Inv P s) (hsupp : Step.StateSupp s) (hheld : Step.invariants s = [])
     (hkeys : Step.KeysOk T s) (hW : Within L (shapes v) s) {x : Input v} (hx : (inputVals L chk.callerData x).isSome)
@@ -219,7 +219,7 @@ theorem within_fits (chk : Checked P E T v) (senv : StepEnv L (shapes v))
 
 /-- Every state a run within the slots on valid inputs reaches from the initial state is within the slots, where the
 initial state is and every input kind's step question is built. -/
-theorem within_runIn (chk : Checked P E T v) (he : v.Equivariant) (senv : StepEnv L (shapes v))
+theorem within_runIn (chk : Checked P E T v) (he : v.Equivariant) (senv : ServiceEnv L v (shapes v))
     (hasks : ∀ inp ∈ stepInputs v (shapes v) senv.nT (stateWidth v), ∃ a, stepAsk L T P v senv inp = .ok a)
     (hinit : Step.invariants (Step.State.init v) = []) (h0 : initFits L v = true) (ys : List (Input v))
     (hvalid : Step.ValidRun T (Step.State.init v) ys) (hin : RunIn L T P v chk.callerData (Step.State.init v) ys) :
@@ -266,7 +266,7 @@ inductive Cover (v : ServiceV) (d : Nat) (Leaf : List Nat → Prop) (Dead : Nat 
 /-- A leaf of the search for a run to the target: the cube has no model, as an unsat answer to its question
 (`cubeAsk`) or a goal false by its shape says, and refuses no input kind; or the code rules out that any kind its last
 step takes shows the target (`mayShow`). -/
-def ReachLeaf (senv : StepEnv L (shapes v)) (g : GenTarget) (d : Nat) (ps : List Nat) : Prop :=
+def ReachLeaf (senv : ServiceEnv L v (shapes v)) (g : GenTarget) (d : Nat) (ps : List Nat) : Prop :=
   (∃ Bj Bd B S0, unrollBase L T P v senv (List.replicate (d - ps.length) none) = .ok Bj ∧
     unrollBase L T P v senv (List.replicate d none) = .ok Bd ∧ initState L v = some S0 ∧
     extendBase L T P v senv S0 Bj (ps.map some) = .ok B ∧ B.refused = [] ∧
@@ -278,13 +278,13 @@ def ReachLeaf (senv : StepEnv L (shapes v)) (g : GenTarget) (d : Nat) (ps : List
 
 /-- A dead pick of the search for a run to the target: prove's dead-target question (`showsAsk`) of every kind of the
 pick is unsat. -/
-def ReachDead (senv : StepEnv L (shapes v)) (g : GenTarget) (k : Nat) : Prop :=
+def ReachDead (senv : ServiceEnv L v (shapes v)) (g : GenTarget) (k : Nat) : Prop :=
   g.byQuery v = false ∧ v.Equivariant ∧ Step.invariants (Step.State.init v) = [] ∧ initFits L v = true ∧
     ∀ inp ∈ stepInputs v (shapes v) senv.nT (stateWidth v), ∃ a, stepAsk L T P v senv inp = .ok a ∧
       (inp.pick = k → ∀ q, showsAsk L T g P inp a = some q → Unsat L q)
 
 /-- What search shows of a depth for a run to the target. -/
-abbrev CubesCover (senv : StepEnv L (shapes v)) (g : GenTarget) (d : Nat) : List Nat → Prop :=
+abbrev CubesCover (senv : ServiceEnv L v (shapes v)) (g : GenTarget) (d : Nat) : List Nat → Prop :=
   Cover v d (ReachLeaf (T := T) (P := P) senv g d) (ReachDead (T := T) (P := P) senv g)
 
 theorem picksFit_none : (ys : List (Input v)) → PicksFit (List.replicate ys.length none) ys
@@ -309,7 +309,7 @@ theorem picksFit_cube {d : Nat} {ps : List Nat} {xs : List (Input v)} (hlen : xs
 the initial state of `d` inputs that fit the slots and are valid, whose steps stay within the slots and fault
 nowhere, answers at its last step in a class the target aims at. search's "unreached within k steps" is this at
 every depth up to k (`noModel_upto`). -/
-theorem noModel_cubes (chk : Checked P E T v) (senv : StepEnv L (shapes v)) (hL : SortedLayout L)
+theorem noModel_cubes (chk : Checked P E T v) (senv : ServiceEnv L v (shapes v)) (hL : SortedLayout L)
     {g : GenTarget} {d : Nat} (hc : CubesCover (T := T) (P := P) senv g d [])
     {ys : List (Input v)} {x : Input v} (hlen : ys.length + 1 = d)
     (hin : RunIn L T P v chk.callerData (Step.State.init v) (ys ++ [x]))
@@ -420,7 +420,7 @@ theorem shownRun_prefix : (ys zs : List (Input v)) → (seen : List IdV) → (s 
 model, no run from the initial state of at most `k` inputs within the slots, on which the line's `assumes` hold, shows
 the target's class at any step. A step of such a run is the last of a run of its prefix's length, on which the
 assumptions still hold, so `noModel_cubes` at that depth rules it out. -/
-theorem noModel_upto (chk : Checked P E T v) (senv : StepEnv L (shapes v)) (hL : SortedLayout L)
+theorem noModel_upto (chk : Checked P E T v) (senv : ServiceEnv L v (shapes v)) (hL : SortedLayout L)
     {g : GenTarget} {k : Nat}
     (hc : ∀ d, 1 ≤ d → d ≤ k → CubesCover (T := T) (P := P) senv g d [])
     {xs : List (Input v)} (hlen : xs.length ≤ k) (hin : RunIn L T P v chk.callerData (Step.State.init v) xs)

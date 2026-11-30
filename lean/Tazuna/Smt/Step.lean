@@ -46,7 +46,7 @@ section
 variable (L : Layout) (T : List TypeDecl)
 
 /-- A step's terms from the symbolic state and input, by the input's kind. -/
-def encodeStep (P : List AnySite) (v : ServiceV) (senv : StepEnv L (shapes v))
+def encodeStep (P : List AnySite) (v : ServiceV) (senv : ServiceEnv L v (shapes v))
     (S : SymState v) (inp : SymInput v (shapes v) senv.nT) : Except Refusal (EncodedStep v inp.stepKind) :=
   let live := inp.live P
   match inp with
@@ -69,7 +69,7 @@ def encodeStep (P : List AnySite) (v : ServiceV) (senv : StepEnv L (shapes v))
     let (inv, ci) ← v.invariants.code L
     let ⟨o, c, cs⟩ ← encodeAnswer L T P live (shapes v) k (shapes v)[k] senv j apply inv S to value
     pure ⟨.answer o, c, andT ca ci, cs⟩
-  | .unmatched t to _ => pure ⟨.unmatched (answerUnmatchedT L senv t S.pending to), tt, tt, tt⟩
+  | .unmatched t to _ => pure ⟨.unmatched (answerUnmatchedT L senv.toStepEnv t S.pending to), tt, tt, tt⟩
   | .event i value => do
     let (ec, ce) ← EventCode.of L v i
     let ⟨o, c, cs⟩ ← encodeEvent L T P live v (shapes v) senv ec S value
@@ -153,7 +153,7 @@ the cascade's codes' condition and the case the script asks about hold, the step
 the step applies fits, and wherever it holds the step from `s` is the one the terms say and the cascade it starts
 waits only on own effects a value codes (`QueueCoded`). -/
 theorem step_encode {P : List AnySite} {E : List AnyEffectSite} {v : ServiceV} (chk : Checked P E T v)
-    (senv : StepEnv L (shapes v))
+    (senv : ServiceEnv L v (shapes v))
     {S : SymState v} {s : State v} (hR : StateRel M L T (shapes v) S s) (hinv : Step.Inv P s)
     {inp : SymInput v (shapes v) senv.nT} {hc} {x : Input v} (hx : inp.decode M L hc = some x)
     {t : EncodedStep v inp.stepKind} (henc : encodeStep L T P v senv S inp = .ok t) :
@@ -209,17 +209,17 @@ theorem step_encode {P : List AnySite} {E : List AnyEffectSite} {v : ServiceV} (
   | unmatched ty toT valT =>
     cases pure_ok.1 henc
     obtain ⟨-, to, value, rfl, hto, -⟩ := decode_answer hx
-    refine ⟨by simp [holds_tt, codesFit], fun _ _ hcase => ⟨?_, fun _ => answer_unmatched s to ty value hR.pending hto senv hcase,
+    refine ⟨by simp [holds_tt, codesFit], fun _ _ hcase => ⟨?_, fun _ => answer_unmatched s to ty value hR.pending hto senv.toStepEnv hcase,
       fun _ a hb => ?begins⟩⟩
     case begins =>
       cases hb with
       | answer _ _ p h _ hp _ _ =>
-        have hn := unmatched_types s to _ hR.pending hto senv hcase p hp
+        have hn := unmatched_types s to _ hR.pending hto senv.toStepEnv hcase p hp
         subst h
         rw [Ty_same_rfl] at hn
         cases hn
     refine ⟨fun _ p hf => ?_, fun _ => holds_tt⟩
-    simp [answerFits, unmatched_types s to ty hR.pending hto senv hcase p hf]
+    simp [answerFits, unmatched_types s to ty hR.pending hto senv.toStepEnv hcase p hf]
   | event i sv =>
     obtain ⟨value, rfl, hsv⟩ := decode_event hx
     obtain ⟨⟨ec, ce⟩, hec, henc⟩ := bind_ok.1 henc

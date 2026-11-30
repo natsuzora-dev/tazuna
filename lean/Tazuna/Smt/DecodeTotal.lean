@@ -152,7 +152,7 @@ variable {M : Model} {L : Layout} {T : List TypeDecl} {P : List AnySite} {v : Se
 
 /-- An input kind's step and bound questions never yield a model that does not decode: a model of their context
 whose variables hold values of their sorts decodes to a state and an input. -/
-theorem questions_decode (senv : StepEnv L (shapes v)) {inp : SymInput v (shapes v) senv.nT}
+theorem questions_decode (senv : ServiceEnv L v (shapes v)) {inp : SymInput v (shapes v) senv.nT}
     (hmem : inp ∈ stepInputs v (shapes v) senv.nT (stateWidth v)) (hc : v.caller.isData = true) {gs : List FaultTarget}
     {qs : List (Question v (shapes v) senv.nT)} (hq : questions L T P v senv inp = .ok (gs, qs))
     {q : Question v (shapes v) senv.nT} (hqm : q ∈ qs)
@@ -279,7 +279,7 @@ theorem decodeOwn_total (hL : SortedLayout L) {d n : Nat} (hE : L.find? (.dsl .e
 
 /-- A commute target's questions never yield a model that does not decode: a model of their context whose variables
 hold values of their sorts decodes to a state and two own effects. -/
-theorem commute_decode (hL : SortedLayout L) (senv : StepEnv L (shapes v)) {k1 k2 : OwnPlace L v.event}
+theorem commute_decode (hL : SortedLayout L) (senv : ServiceEnv L v (shapes v)) {k1 k2 : OwnPlace L v.event}
     {bq tq : TypedScript} (hq : commuteQuestions L T P v senv k1 k2 = .ok (bq, tq)) {q : TypedScript} (hqm : q = bq ∨ q = tq)
     (hM : ∀ n (h : n < q.tys.length), VarSorted L q.tys[n] (M.vars n)) (hctx : ∀ a ∈ q.context, Holds M a) :
     ∃ s e1 e2, (SymState.vars (v := v) 0).decode M L T (shapes v) = some s ∧
@@ -402,7 +402,7 @@ end
 
 
 section
-variable {M : Model} {L : Layout} {T : List TypeDecl} {P : List AnySite} {v : ServiceV} (senv : StepEnv L (shapes v))
+variable {M : Model} {L : Layout} {T : List TypeDecl} {P : List AnySite} {v : ServiceV} (senv : ServiceEnv L v (shapes v))
 
 theorem unrollKinds_terms {ans : Bool} :
     ∀ p ∈ unrollKinds v (shapes v) senv.nT ans, ∀ c, (p.2 c).tys.length = p.1 ∧
@@ -453,7 +453,7 @@ section
 variable {L : Layout} {T : List TypeDecl} {P : List AnySite} {v : ServiceV}
 
 /-- An unrolled run declares an Int per step's selector and its kinds' types, all data. -/
-theorem unrollSteps_data {senv : StepEnv L (shapes v)} (hc : v.caller.isData = true) :
+theorem unrollSteps_data {senv : ServiceEnv L v (shapes v)} (hc : v.caller.isData = true) :
     (fs : List (Option Nat)) → (S : SymState v) → (shown : List (Term × Term)) → (i b : Nat) →
     ∀ t ∈ (unrollSteps L T P v senv S shown i b fs).1, t.isData = true
   | [], _, _, _, _ => fun _ h => by cases h
@@ -471,7 +471,7 @@ theorem unrollSteps_data {senv : StepEnv L (shapes v)} (hc : v.caller.isData = t
 
 /-- The sorts of a search's unrolled run hold values, and so do those of every cube's question over it, which
 declares the depth's run (`cubeAsk`). -/
-theorem cube_sorts (hL : SortedLayout L) {senv : StepEnv L (shapes v)} (hc : v.caller.isData = true)
+theorem cube_sorts (hL : SortedLayout L) {senv : ServiceEnv L v (shapes v)} (hc : v.caller.isData = true)
     {fs : List (Option Nat)} {B : UnrollBase v senv.nT} (hB : unrollBase L T P v senv fs = .ok B) :
     SortsInhabited L B.tys := by
   refine sorts_inhabited hL (unrollBase_dts L T P v senv hB) (unrollBase_vars L T P v senv hB) fun t ht => .inl ?_

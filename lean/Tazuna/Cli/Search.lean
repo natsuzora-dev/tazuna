@@ -226,7 +226,7 @@ end
 
 /-- Whether each input kind's step breaks no target a fault breaks (its question with `breakAnyT` is unsat), in kind
 order, all asked at once; every kind is asked, so which are asked does not depend on the schedule. -/
-def breakAnyDead {L : Layout} {T : List TypeDecl} {P : List AnySite} {v : ServiceV} {senv : StepEnv L (shapes v)}
+def breakAnyDead {L : Layout} {T : List TypeDecl} {P : List AnySite} {v : ServiceV} {senv : ServiceEnv L v (shapes v)}
     (solver : Solver) (cache : System.FilePath) (inputs : List String) (ids : Option Nat) (service : String)
     (xs : List (KindAsk L T P v senv)) : IO (Except String (List Bool)) := do
   let ts ← xs.mapM fun e => IO.asTask (prio := .dedicated) do

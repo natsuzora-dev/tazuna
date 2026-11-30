@@ -98,7 +98,7 @@ structure CubeRun (v : ServiceV) (n : Nat) where
   goal : Option Term
 
 /-- The runs of a search's depths from the initial state, each with its equation: none where a depth has none. -/
-abbrev DepthBases (L : Layout) (T : List TypeDecl) (P : List AnySite) (v : ServiceV) (senv : StepEnv L (shapes v)) :=
+abbrev DepthBases (L : Layout) (T : List TypeDecl) (P : List AnySite) (v : ServiceV) (senv : ServiceEnv L v (shapes v)) :=
   (j : Nat) → Option {B : UnrollBase v senv.nT // unrollBase L T P v senv (List.replicate j none) = .ok B}
 
 /-- How a search builds a cube from the initial state `S0` and the run `Bj` of its unfixed steps: none where it fixes
@@ -107,7 +107,7 @@ recomputes it. -/
 abbrev CubeFn (v : ServiceV) (n : Nat) := SymState v → UnrollBase v n → List Nat → Option (Except Refusal (CubeRun v n))
 
 section
-variable {L : Layout} {T : List TypeDecl} {P : List AnySite} {v : ServiceV} {senv : StepEnv L (shapes v)}
+variable {L : Layout} {T : List TypeDecl} {P : List AnySite} {v : ServiceV} {senv : ServiceEnv L v (shapes v)}
 
 /-- What the checker reads of the cube `ps` of a depth `d`: some goal or none, as its question has one; nothing where
 its runs are missing or refused, or it refuses a kind. -/
@@ -226,7 +226,7 @@ theorem certOk_cover {Leaf : Nat → List Nat → Prop} {Dead : Nat → Prop} {c
 end
 
 section
-variable (L : Layout) (T : List TypeDecl) (P : List AnySite) (v : ServiceV) (senv : StepEnv L (shapes v))
+variable (L : Layout) (T : List TypeDecl) (P : List AnySite) (v : ServiceV) (senv : ServiceEnv L v (shapes v))
 
 /-- A reach cube's goal after the run `Bj` of its unfixed steps, where `B` is its run: none where the code rules out
 that any kind its last step takes shows the target (`mayShow`), or where the goal is false by its shape. -/
@@ -279,7 +279,7 @@ def KindAsk.mayBreak (g : FaultTarget) (e : KindAsk L T P v senv) (any brk : Boo
 
 /-- The kinds' step questions as search's break targets read them: every kind's (`kindAsks`), with each kind's answers
 with `breakAnyT` and with `breakT`, in kind order; none where `kindAsks` has none. -/
-abbrev KindAnswers (L : Layout) (T : List TypeDecl) (P : List AnySite) (v : ServiceV) (senv : StepEnv L (shapes v)) :=
+abbrev KindAnswers (L : Layout) (T : List TypeDecl) (P : List AnySite) (v : ServiceV) (senv : ServiceEnv L v (shapes v)) :=
   Option ({xs : List (KindAsk L T P v senv) // kindAsks L T P v senv = some xs} × List Bool × List Bool)
 
 /-- Whether no kind of the pick `k` has a step that may break `g` (`BreakDead`); false where the kinds' questions are
@@ -351,7 +351,7 @@ section
 variable {L : Layout} {T : List TypeDecl} {P : List AnySite} {v : ServiceV} {E : List AnyEffectSite}
 
 /-- A reach cube the checker reads as settled or answered unsat is a leaf of `CubesCover`. -/
-theorem reachCube_leaf {senv : StepEnv L (shapes v)} {g : GenTarget} (d : Nat) (ps : List Nat)
+theorem reachCube_leaf {senv : ServiceEnv L v (shapes v)} {g : GenTarget} (d : Nat) (ps : List Nat)
     (S0 : SymState v)
     (Bj : {B // unrollBase L T P v senv (List.replicate (d - ps.length) none) = .ok B})
     (Bd : {B // unrollBase L T P v senv (List.replicate d none) = .ok B}) (C : CubeRun v senv.nT)
@@ -380,7 +380,7 @@ theorem reachCube_leaf {senv : StepEnv L (shapes v)} {g : GenTarget} (d : Nat) (
         exact .inl ⟨Bj.1, Bd.1, B, S0, Bj.2, Bd.2, hS0, hB, hr, .inl hu⟩
 
 /-- A break cube the checker reads as settled or answered unsat is a leaf of `BreakCover`. -/
-theorem breakCube_leaf {senv : StepEnv L (shapes v)} {g : FaultTarget} (d : Nat) (ps : List Nat) (S0 : SymState v)
+theorem breakCube_leaf {senv : ServiceEnv L v (shapes v)} {g : FaultTarget} (d : Nat) (ps : List Nat) (S0 : SymState v)
     (Bj : {B // unrollBase L T P v senv (List.replicate (d - ps.length) none) = .ok B})
     (Bd : {B // unrollBase L T P v senv (List.replicate d none) = .ok B}) (C : CubeRun v senv.nT)
     (hS0 : initState L v = some S0) (hC : breakCube L T P v senv g S0 Bj.1 ps = some (.ok C))
@@ -403,7 +403,7 @@ theorem breakCube_leaf {senv : StepEnv L (shapes v)} {g : FaultTarget} (d : Nat)
 /-- search's "unreached within k steps" (Search.unreached): where the trees of the depths 1 to k check (`certOk` with
 `reachCube`) and the solver answered unsat to every cube they say it did, no run from the initial state of at most `k`
 inputs within the slots, on which the line's `assumes` hold, shows the target's class at any step (`noModel_upto`). -/
-theorem reachCert_sound (chk : Checked P E T v) (senv : StepEnv L (shapes v)) (hL : SortedLayout L)
+theorem reachCert_sound (chk : Checked P E T v) (senv : ServiceEnv L v (shapes v)) (hL : SortedLayout L)
     {g : GenTarget} {base : DepthBases L T P v senv} {cs : List CoverCert}
     (hok : certOk (reachCube L T P v senv g) (fun _ => false) base 1 cs = true)
     (hans : ∀ i c, cs[i]? = some c → ∀ ps ∈ c.unsats [], CubeAnswered (reachCube L T P v senv g) base (1 + i) ps)
@@ -423,7 +423,7 @@ theorem reachCert_sound (chk : Checked P E T v) (senv : StepEnv L (shapes v)) (h
 `breakCube`, a pick dead as the kinds' answers say, `breakDead`) and the solver answered unsat to every cube and kind's
 question they say it did, no run from the initial state of at most `k` inputs within the slots on which
 `Step.Assumption.ofBreaks` holds faults at its last step by a fault the target covers (`noModel_breaks_upto`). -/
-theorem breakCert_sound (chk : Checked P E T v) (senv : StepEnv L (shapes v)) (hL : SortedLayout L)
+theorem breakCert_sound (chk : Checked P E T v) (senv : ServiceEnv L v (shapes v)) (hL : SortedLayout L)
     (hv : v.Equivariant) {g : FaultTarget} {base : DepthBases L T P v senv} {asks : KindAnswers L T P v senv}
     (hkinds : KindsAnswered g asks) {cs : List CoverCert}
     (hok : certOk (breakCube L T P v senv g) (breakDead g asks) base 1 cs = true)

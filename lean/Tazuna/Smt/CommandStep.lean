@@ -23,7 +23,7 @@ variable (L : Layout) (T : List TypeDecl)
 /-- A command step's outcome terms, its condition and the codes' condition, from the codes of the command's and the
 service's functions, the terms of the state, the outside caller and the input, and the listed origins' constants. The
 condition asks only for what the step computes: the step's end only where `decide` accepted and `ensures` held. -/
-def encodeCommand (P : List AnySite) (live : Option (List SiteId)) (v : ServiceV) (shs : List (PendingShape v.event)) (senv : StepEnv L shs)
+def encodeCommand (P : List AnySite) (live : Option (List SiteId)) (v : ServiceV) (shs : List (PendingShape v.event)) (senv : ServiceEnv L v shs)
     (x : CommandV v.records v.event v.caller) (cc : CommandCode x) (apply : Code (Ty.fn [Ty.applyCtx v.records, v.event] v.records))
     (invariants : Code (Ty.fn [v.records] Ty.rules)) (callers : List Term)
     (S : SymState v) (caller input : Term) :
@@ -89,7 +89,7 @@ theorem command_encode {P : List AnySite} {E : List AnyEffectSite} {v : ServiceV
     (hca : Holds M ca)
     {inv : Code (Ty.fn [v.records] Ty.rules)} {ci : Term} (hinv : v.invariants.code L = .ok (inv, ci)) (hci : Holds M ci)
     {ks : List Term} (hks : callerTerms L ((v.commands.get i).data).origin (v.commands.get i).callers = some ks)
-    (senv : StepEnv L shs)
+    (senv : ServiceEnv L v shs)
     {S : SymState v} (hR : StateRel M L T shs S s) {sc si : Term}
     (hsc : RelV L v.caller (Ty.up _ ((v.commands.get i).data).caller caller) (sc.denote M))
     (hsi : RelV L (v.commands.get i).input (Ty.up _ ((v.commands.get i).data).input input) (si.denote M))

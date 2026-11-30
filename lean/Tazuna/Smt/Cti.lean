@@ -69,7 +69,7 @@ theorem decode_inv {P : List AnySite} {E : List AnyEffectSite} (hv : v.Reach P E
 /-- A model of a question `StepAsk.ask` builds, whose values decode to a state and an input, holds the question's goal,
 and the state keeps the step invariant, every invariant holds there, and the step from it is the one the question's
 terms say. -/
-theorem ask_sound {P : List AnySite} {E : List AnyEffectSite} (chk : Checked P E T v) (senv : StepEnv L (shapes v))
+theorem ask_sound {P : List AnySite} {E : List AnyEffectSite} (chk : Checked P E T v) (senv : ServiceEnv L v (shapes v))
     {inp : SymInput v (shapes v) senv.nT} {a : StepAsk v inp.stepKind} (ha : stepAsk L T P v senv inp = .ok a) {goal : Term}
     (hM : ∀ c ∈ (a.ask goal).script.asserts, Holds M c)
     {s : State v} (hS : (SymState.vars (v := v) 0).decode M L T (shapes v) = some s)
@@ -105,7 +105,7 @@ theorem ask_sound {P : List AnySite} {E : List AnyEffectSite} (chk : Checked P E
   have hb := invariants_rel v.invariants v.records_data hfd (v.invariants.code_fn hfd hinvc hci0) s.records hR.records
     hrules hci
   have hord : ∀ m ∈ v.machines, m.key.ordered T = true := fun m hm => (chk.keys m hm).2
-  have hbs := (instChecks_encode s.records s.now hR.records hR.now v.machines _ s.machines hR.machines hord hchecks).2 hck
+  have hbs := (instChecks_encode s.records s.now hR.records hR.now v.machines _ _ s.machines hR.machines hord hchecks).2 hck
   refine ⟨hinv, ?_, hA goal (by simp), ((step_encode chk senv hR hinv hx ht).2 hcodes hsites hcaseH).2.1 hcond⟩
   show (Step.broken (v.invariants.fn (s.records, ()))).map (InvariantRule.mk none) ++
     instancesBroken s.records s.now s.machines = []
@@ -116,7 +116,7 @@ theorem ask_sound {P : List AnySite} {E : List AnyEffectSite} (chk : Checked P E
 to a state and an input, the state keeps the step invariant, every invariant holds there, and the step from it is the
 one the question's terms say. So the state, step, outcome and broken rules `prove` recomputes in Lean from the decoded
 values are the solver's counterexample. -/
-theorem cti_sound {P : List AnySite} {E : List AnyEffectSite} (chk : Checked P E T v) (senv : StepEnv L (shapes v))
+theorem cti_sound {P : List AnySite} {E : List AnyEffectSite} (chk : Checked P E T v) (senv : ServiceEnv L v (shapes v))
     (inp : SymInput v (shapes v) senv.nT) {gs : List FaultTarget} {qs : List (Question v (shapes v) senv.nT)}
     (hq : questions L T P v senv inp = .ok (gs, qs)) {q : Question v (shapes v) senv.nT} (hmem : q ∈ qs)
     {g : FaultTarget} (hg : q.target = some g) (hM : ∀ a ∈ q.script.asserts, Holds M a)

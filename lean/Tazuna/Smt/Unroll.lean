@@ -281,7 +281,7 @@ abbrev StepGoal (v : ServiceV) (n : Nat) := SymState v → (inp : SymInput v (sh
 def StepGoal.taken {v : ServiceV} {n : Nat} : StepGoal v n := fun S inp out => (out.after S inp).1
 
 section
-variable (L : Layout) (T : List TypeDecl) (P : List AnySite) (v : ServiceV) (senv : StepEnv L (shapes v))
+variable (L : Layout) (T : List TypeDecl) (P : List AnySite) (v : ServiceV) (senv : ServiceEnv L v (shapes v))
 
 /-- What one input kind adds to a step of an unrolled run from `S` with the selector `sel`, after the steps whose out
 lines show `shown`: the kind and the condition that it is the one taken (`picks`), the assertion that where it is taken

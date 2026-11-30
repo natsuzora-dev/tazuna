@@ -105,7 +105,7 @@ def partsOf (c : CheckedSpec) (sv : CheckedService c) : IO Unit := do
       row ([("service", Json.str v.name), ("kind", Json.str inp.text), ("bound", Lean.toJson (textBytes L.ids a.bound)),
         ("dropped", Lean.toJson dropped)] ++ cols)
       for resp in v.responses do
-        match respQuestions L resp inp a with
+        match respQuestions L senv.machines resp inp a with
         | .ok (bq, tq) => row [("service", Json.str v.name), ("kind", Json.str inp.text),
             ("response", Json.str resp.name), ("bytes", Lean.toJson (textBytes L.ids bq + textBytes L.ids tq))]
         | .error _ => pure ()

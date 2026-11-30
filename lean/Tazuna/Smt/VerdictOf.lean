@@ -73,13 +73,13 @@ end
 
 /-- The statuses read the service's questions: one per input kind, in the order of `stepInputs`, and a kind with a
 status had its questions built and the status reads them. -/
-def StatusesRead (L : Layout) (T : List TypeDecl) (P : List AnySite) (v : ServiceV) (senv : StepEnv L (shapes v))
+def StatusesRead (L : Layout) (T : List TypeDecl) (P : List AnySite) (v : ServiceV) (senv : ServiceEnv L v (shapes v))
     (ks : List (SymInput v (shapes v) senv.nT × Option KindStatus)) : Prop :=
   ks.map (·.1) = stepInputs v (shapes v) senv.nT (stateWidth v) ∧
     ∀ p ∈ ks, ∀ k, p.2 = some k → ∃ gs qs, questions L T P v senv p.1 = .ok (gs, qs) ∧ k.Reads L qs
 
 section
-variable {L : Layout} {T : List TypeDecl} {P : List AnySite} {v : ServiceV} {senv : StepEnv L (shapes v)}
+variable {L : Layout} {T : List TypeDecl} {P : List AnySite} {v : ServiceV} {senv : ServiceEnv L v (shapes v)}
 
 /-- A proved or within-the-bounds verdict reads every kind's encoding as built, its bound question as answered (no
 unknown bound reads as within the bounds), and every question about a target that meets `g` as unsat. -/

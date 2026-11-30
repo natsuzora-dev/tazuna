@@ -40,7 +40,7 @@ variable (L : Layout) (T : List TypeDecl)
 /-- An own command's internal step terms and condition, from the codes of the command and of its `on_answer` site
 over the captured values `σ`, the terms of the running state, the caller and the input, and the listed callers'
 constants. The condition asks only for what the internal step computes. -/
-def encodeOwnCommand (v : ServiceV) (shs : List (PendingShape v.event)) (senv : StepEnv L shs)
+def encodeOwnCommand (v : ServiceV) (shs : List (PendingShape v.event)) (senv : ServiceEnv L v shs)
     (x : CommandV v.records v.event v.caller) (cc : CommandCode x) {Γ : List Ty}
     (site : Site Γ (Ty.fn [Ty.result Ty.nil x.rejection] (.list v.event))) (σ : Codes Γ)
     (apply : Code (Ty.fn [Ty.applyCtx v.records, v.event] v.records)) (callers : List Term)
@@ -67,7 +67,7 @@ def encodeOwnCommand (v : ServiceV) (shs : List (PendingShape v.event)) (senv : 
 the captured values `σ`, the terms of the running state, the caller and the input, and the listed callers'
 constants: the caller and the `accepts` rules admit the input, `resolve` answers, and `on_answer`'s events run
 through the events loop. -/
-def encodeOwnQuery (v : ServiceV) (shs : List (PendingShape v.event)) (senv : StepEnv L shs)
+def encodeOwnQuery (v : ServiceV) (shs : List (PendingShape v.event)) (senv : ServiceEnv L v shs)
     (x : QueryV v.records v.caller) (qc : QueryCode x) {Γ : List Ty} (site : Site Γ (Ty.fn [x.output] (.list v.event)))
     (σ : Codes Γ) (apply : Code (Ty.fn [Ty.applyCtx v.records, v.event] v.records)) (callers : List Term)
     (records now n q caller input : Term) (xs : PerMachine (fun _ => Term) v.machines) : Except Refusal (OwnQueryOut v × Term) := do
@@ -141,7 +141,7 @@ theorem ownCommand_encode {P : List AnySite} {E : List AnyEffectSite} (chk : Che
     {Γ : List Ty} (site : Site Γ (Ty.fn [Ty.result Ty.nil x.rejection] (.list v.event))) (env : (Ty.tuple Γ).den0)
     {σ : Codes Γ} (hσ : Rels M L Γ (Ty.up _ site.hΓ env) σ) (hΓf : ∀ t ∈ Γ, t.isFn = false)
     {ks : List Term} (hks : callerTerms L x.data.origin x.callers = some ks)
-    (senv : StepEnv L shs)
+    (senv : ServiceEnv L v shs)
     {records now fresh n q sc si : Term} {xs : PerMachine (fun _ => Term) v.machines} {q0 : Nat}
     (hrec : RelV L v.records (Ty.up _ v.records_data a.state.records) (records.denote M))
     (hnow : now.denote M = .int a.state.now) (hfresh : fresh.denote M = .int (Int.ofNat a.state.fresh))
@@ -409,7 +409,7 @@ theorem ownQuery_encode {P : List AnySite} {E : List AnyEffectSite} (chk : Check
     {Γ : List Ty} (site : Site Γ (Ty.fn [x.output] (.list v.event))) (env : (Ty.tuple Γ).den0)
     {σ : Codes Γ} (hσ : Rels M L Γ (Ty.up _ site.hΓ env) σ) (hΓf : ∀ t ∈ Γ, t.isFn = false)
     (hout : x.output.isFn = false) {ks : List Term} (hks : callerTerms L x.data.origin x.callers = some ks)
-    (senv : StepEnv L shs)
+    (senv : ServiceEnv L v shs)
     {records now fresh n q sc si : Term} {xs : PerMachine (fun _ => Term) v.machines} {q0 : Nat}
     (hrec : RelV L v.records (Ty.up _ v.records_data a.state.records) (records.denote M))
     (hnow : now.denote M = .int a.state.now) (hfresh : fresh.denote M = .int (Int.ofNat a.state.fresh))

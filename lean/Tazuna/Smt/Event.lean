@@ -131,7 +131,7 @@ structure EventOut (v : ServiceV) where
 
 /-- An event step's terms, its condition and the codes' condition, from the subscription's and the service's codes
 and the terms of the state and the received value. -/
-def encodeEvent (P : List AnySite) (live : Option (List SiteId)) (v : ServiceV) (shs : List (PendingShape v.event)) (senv : StepEnv L shs)
+def encodeEvent (P : List AnySite) (live : Option (List SiteId)) (v : ServiceV) (shs : List (PendingShape v.event)) (senv : ServiceEnv L v shs)
     {i : Fin v.subscribes.length} (ec : EventCode v i) (S : SymState v) (value : Term) : Except Refusal (Encoded (EventOut v)) := do
   let (et, cw) ← encodeWrap ec value
   let (o, c) ← encodeEvents L T v shs senv ec.apply S.now [(tt, ⟨[et], rfl⟩)] S.records S.machines S.nextId (.int 0)
@@ -152,7 +152,7 @@ theorem event_encode {P : List AnySite} {E : List AnyEffectSite} (chk : Checked 
     (value : (v.subscribes.get i).event.den0) {ec : EventCode v i} {ce : Term}
     (hec : EventCode.of L v i = .ok (ec, ce)) (hce : Holds M ce) {S : SymState v} (hR : StateRel M L T shs S s) {sv : Term}
     (hsv : RelV L _ (Ty.up _ ((v.eventData i)).value value) (sv.denote M))
-    (senv : StepEnv L shs)
+    (senv : ServiceEnv L v shs)
     {o : EventOut v} {c cx : Term}
     {live : Option (List SiteId)} (J : Step.Acc v → Prop)
     (hJl : ∀ b, J b → ∀ o ∈ b.own, ∀ l, live = some l → o.site ∈ l)

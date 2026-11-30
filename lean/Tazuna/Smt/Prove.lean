@@ -247,7 +247,7 @@ def SymInput.dataTys : SymInput v shs n → List Ty
 end
 
 section
-variable (L : Layout) (T : List TypeDecl) (P : List AnySite) (v : ServiceV) (senv : StepEnv L (shapes v))
+variable (L : Layout) (T : List TypeDecl) (P : List AnySite) (v : ServiceV) (senv : ServiceEnv L v (shapes v))
 
 /-- What every question about an input kind shares, from the state at `v0` on and the input's terms after it: the
 step's terms, the side conditions (the codes and sites fit, the invariants' codes and instance checks run), the
@@ -272,7 +272,7 @@ def stepAsk (inp : SymInput v (shapes v) senv.nT) : Except Refusal (StepAsk v in
   let shape ← shapesT L v.machines S.machines S.records
   let (inv, ci0) ← v.invariants.code L
   let (rules, ci) ← encodeInvariants L inv S.records
-  let (checks, ck) ← encodeInstChecks L T v.machines S.machines S.records S.now
+  let (checks, ck) ← encodeInstChecks L T v.machines senv.machines S.machines S.records S.now
   let held := andT (allT (rules.map (·.2))) (allT (checks.toList.map instHoldT))
   let side := andT t.codes (andT t.sites (andT ci0 (andT ci ck)))
   let tys := stateTys v (shapes v) ++ inp.tys

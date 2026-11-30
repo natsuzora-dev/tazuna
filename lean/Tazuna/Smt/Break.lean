@@ -49,7 +49,7 @@ end
 def StepGoal.breaks {v : ServiceV} {n : Nat} (g : FaultTarget) : StepGoal v n := fun _ inp out => breakT g inp out
 
 section
-variable (L : Layout) (T : List TypeDecl) (P : List AnySite) (v : ServiceV) (senv : StepEnv L (shapes v))
+variable (L : Layout) (T : List TypeDecl) (P : List AnySite) (v : ServiceV) (senv : ServiceEnv L v (shapes v))
 
 -- With no step in `B`, the break step starts at the initial state `S0`.
 set_option linter.tazuna.silentDefault false in
@@ -74,7 +74,7 @@ variable {L : Layout} {T : List TypeDecl} {P : List AnySite} {v : ServiceV} {E :
 /-- A leaf of the search for a run that breaks `g`: the break cube `ps` (its picks in step order, the break step's
 last) has no model, as an unsat answer to its question (`cubeAsk` with `breakGoal`) or a goal false by its shape says,
 and refuses no input kind. -/
-def BreakLeaf (senv : StepEnv L (shapes v)) (g : FaultTarget) (d : Nat) (ps : List Nat) : Prop :=
+def BreakLeaf (senv : ServiceEnv L v (shapes v)) (g : FaultTarget) (d : Nat) (ps : List Nat) : Prop :=
   ∃ k Bj Bd B S0, ps.getLast? = some k ∧ unrollBase L T P v senv (List.replicate (d - ps.length) none) = .ok Bj ∧
     unrollBase L T P v senv (List.replicate d none) = .ok Bd ∧ initState L v = some S0 ∧
     extendBase L T P v senv S0 Bj (ps.dropLast.map some) = .ok B ∧ B.refused = [] ∧
@@ -85,14 +85,14 @@ def BreakLeaf (senv : StepEnv L (shapes v)) (g : FaultTarget) (d : Nat) (ps : Li
 /-- A dead pick of the search for a run that breaks `g`: for every kind of the pick, the step question (`stepAsk`)
 whether its step breaks `g` (`breakT`), or any target a fault breaks (`breakAnyT`), is unsat, or `breakT` is false by
 its terms. -/
-def BreakDead (senv : StepEnv L (shapes v)) (g : FaultTarget) (k : Nat) : Prop :=
+def BreakDead (senv : ServiceEnv L v (shapes v)) (g : FaultTarget) (k : Nat) : Prop :=
   v.Equivariant ∧ Step.invariants (Step.State.init v) = [] ∧ initFits L v = true ∧
     ∀ inp ∈ stepInputs v (shapes v) senv.nT (stateWidth v), ∃ a, stepAsk L T P v senv inp = .ok a ∧
       (inp.pick = k → Unsat L (a.ask (breakT g inp a.t.out)) ∨ Unsat L (a.ask (breakAnyT inp a.t.out)) ∨
         (breakT g inp a.t.out).const?.map Val.toBool = some false)
 
 /-- What search shows of a depth for a run that breaks `g`. -/
-abbrev BreakCover (senv : StepEnv L (shapes v)) (g : FaultTarget) (d : Nat) : List Nat → Prop :=
+abbrev BreakCover (senv : ServiceEnv L v (shapes v)) (g : FaultTarget) (d : Nat) : List Nat → Prop :=
   Cover v d (BreakLeaf (T := T) (P := P) senv g d) (BreakDead (T := T) (P := P) senv g)
 
 theorem shownRun_last {x : Input v} : (ys : List (Input v)) → (seen : List IdV) → (s : State v) →
@@ -104,7 +104,7 @@ theorem shownRun_last {x : Input v} : (ys : List (Input v)) → (seen : List IdV
     exact ⟨⟨h1, ih.1⟩, by simpa [runSeen, run] using ih.2⟩
 
 /-- A run of `n + 1` steps has the constants of a run of `n` steps and then one unrolled step's. -/
-theorem unrollBase_tys_succ (senv : StepEnv L (shapes v)) {fs : List (Option Nat)} {B Bd : UnrollBase v senv.nT}
+theorem unrollBase_tys_succ (senv : ServiceEnv L v (shapes v)) {fs : List (Option Nat)} {B Bd : UnrollBase v senv.nT}
     (hB : unrollBase L T P v senv fs = .ok B) (hBd : unrollBase L T P v senv (List.replicate (fs.length + 1) none) = .ok Bd)
     (goal : StepGoal v senv.nT) (S : SymState v) (shown : List (Term × Term)) (p : Option Nat) :
     Bd.tys = B.tys ++ (unrollOne L T P v senv goal S shown fs.length B.tys.length p).1 := by
@@ -129,7 +129,7 @@ set_option linter.tazuna.silentDefault false in
 no run from the initial state of `d` inputs that fit the slots and are valid, whose steps stay within the slots and
 whose steps before the last fault nowhere, faults at its last step by a fault `g` covers. search's "unsettled within
 k steps" is this at every depth up to k (`noModel_breaks_upto`). -/
-theorem noModel_breaks (chk : Checked P E T v) (senv : StepEnv L (shapes v)) (hL : SortedLayout L)
+theorem noModel_breaks (chk : Checked P E T v) (senv : ServiceEnv L v (shapes v)) (hL : SortedLayout L)
     {g : FaultTarget} {d : Nat} (hc : BreakCover (T := T) (P := P) senv g d [])
     {ys : List (Input v)} {x : Input v} (hlen : ys.length + 1 = d)
     (hin : RunIn L T P v chk.callerData (Step.State.init v) (ys ++ [x]))
@@ -310,7 +310,7 @@ theorem noModel_breaks (chk : Checked P E T v) (senv : StepEnv L (shapes v)) (hL
 /-- search's "unsettled within k steps" (Search.unsettled): where its break cubes cover every depth from 1 to `k` with
 no model, no run from the initial state of at most `k` inputs within the slots, on valid inputs, whose steps before
 the last fault nowhere, faults at its last step by a fault the target covers: `noModel_breaks` at the run's length. -/
-theorem noModel_breaks_upto (chk : Checked P E T v) (senv : StepEnv L (shapes v)) (hL : SortedLayout L)
+theorem noModel_breaks_upto (chk : Checked P E T v) (senv : ServiceEnv L v (shapes v)) (hL : SortedLayout L)
     {g : FaultTarget} {k : Nat} (hc : ∀ d, 1 ≤ d → d ≤ k → BreakCover (T := T) (P := P) senv g d [])
     {ys : List (Input v)} {x : Input v} (hlen : ys.length + 1 ≤ k)
     (hin : RunIn L T P v chk.callerData (Step.State.init v) (ys ++ [x]))

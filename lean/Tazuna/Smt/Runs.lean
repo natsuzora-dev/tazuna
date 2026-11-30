@@ -71,7 +71,7 @@ theorem run_keeps (c : CheckedSpec) (hv : v ∈ c.spec.services) {xs : List (Inp
 
 /-- What a step line's answers say, whichever verdict it reads: the input kind's questions are built, and its bound
 question is unsat (`Prove.proved`) or `F` holds, the fit of the step the line's scope names (`Prove.withinBounds`). -/
-def StepLine (L : Layout) (T : List TypeDecl) (P : List AnySite) (v : ServiceV) (senv : StepEnv L (shapes v)) (F : Prop)
+def StepLine (L : Layout) (T : List TypeDecl) (P : List AnySite) (v : ServiceV) (senv : ServiceEnv L v (shapes v)) (F : Prop)
     (inp : SymInput v (shapes v) senv.nT) : Prop :=
   ∃ gs qs, questions L T P v senv inp = .ok (gs, qs) ∧
     ((∀ q ∈ qs, q.target = none → Unsat L q.ask) ∨ F)
@@ -81,7 +81,7 @@ within the slots and its input kind's step line reads proved, or within the boun
 (`StepFits`): the bound question or the scope makes the step stay within the slots, and there its encoding relates each
 own effect its events or timers queue to a value. -/
 theorem begins_coded {P : List AnySite} {E : List AnyEffectSite} {T : List TypeDecl} (chk : Checked P E T v)
-    (senv : StepEnv L (shapes v)) {s : State v} {x : Input v}
+    (senv : ServiceEnv L v (shapes v)) {s : State v} {x : Input v}
     (hq : ∀ inp ∈ stepInputs v (shapes v) senv.nT (stateWidth v),
       StepLine L T P v senv (StepFits L T P v s x) inp)
     (hinv : Step.Inv P s) (hsupp : Step.StateSupp s) (hheld : Step.invariants s = []) (hkeys : Step.KeysOk T s)
@@ -127,7 +127,7 @@ theorem begins_coJ {M : Model} {T : List TypeDecl} {P : List AnySite} {E : List 
 /-- The cascade a step of a run starts has its own effects among those the input's kind can queue
 (`begins_liveJ`), and as the kind reads them together (`begins_coJ`). -/
 theorem begins_live {P : List AnySite} {E : List AnyEffectSite} {T : List TypeDecl} (chk : Checked P E T v)
-    (senv : StepEnv L (shapes v)) {s : State v} {x : Input v} (hinv : Step.Inv P s) (hkeys : Step.KeysOk T s)
+    (senv : ServiceEnv L v (shapes v)) {s : State v} {x : Input v} (hinv : Step.Inv P s) (hkeys : Step.KeysOk T s)
     (hW : Within L (shapes v) s) (hx : (inputVals L chk.callerData x).isSome) {a : Step.Acc v}
     (hb : Step.Begins T s x a) :
     ∃ inp ∈ stepInputs v (shapes v) senv.nT (stateWidth v), inp.LiveJ P a ∧ inp.CoJ P a := by
@@ -143,7 +143,7 @@ step in progress it reaches in any order fits the slots, every input kind's step
 bounds where the step fits (`StepLine`), and every listed commute target reads proved or within the bounds where
 the cascade fits (`CommuteLine`, `CascadeFits`), or no input kind's cascade has the two waiting together (`CommuteOk`,
 `Layout.apart`, `Layout.alone`). -/
-theorem run_lines (c : CheckedSpec) (hv : v ∈ c.spec.services) (hL : SortedLayout L) (senv : StepEnv L (shapes v))
+theorem run_lines (c : CheckedSpec) (hv : v ∈ c.spec.services) (hL : SortedLayout L) (senv : ServiceEnv L v (shapes v))
     (hinit : Step.invariants (Step.State.init v) = [])
     {xs : List (Input v)} (hxs : Step.Assumption.validInputs.Holds c.T (Step.State.init v) xs) :
     (∀ {x : Input v}, x.Valid (run c.T v (Step.State.init v) xs).1 →

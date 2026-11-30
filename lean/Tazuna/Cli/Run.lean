@@ -24,23 +24,25 @@ def solverFailed (output : String) : String :=
   s!"the solver printed what does not read as an answer: {output.trimAscii}"
 
 /-- A service of a checked spec with what its checks give the commands: its membership, so `c.checked` applies, the
-bounds its model's scope gives it, and its layout's step environment, which `stepEnv_ofService` proves is found. -/
+bounds its model's scope gives it, and its layout's service environment, which `serviceEnv_ofService` proves is
+found. -/
 structure CheckedService (c : CheckedSpec) where
   v : ServiceV
   mem : v ∈ c.spec.services
   b : BoundsV v.records
-  senv : StepEnv (Layout.ofService c.program.defs v b) (shapes v)
+  senv : ServiceEnv (Layout.ofService c.program.defs v b) v (shapes v)
 
-/-- The step environment a found one proves exists. -/
-def stepEnvOf {L : Layout} {v : ServiceV} (h : ∃ senv, StepEnv.of L (shapes v) = .ok senv) : StepEnv L (shapes v) :=
-  match e : StepEnv.of L (shapes v) with
+/-- The service environment a found one proves exists. -/
+def serviceEnvOf {L : Layout} {v : ServiceV} (h : ∃ senv, ServiceEnv.of L v (shapes v) = .ok senv) :
+    ServiceEnv L v (shapes v) :=
+  match e : ServiceEnv.of L v (shapes v) with
   | .ok senv => senv
   | .error _ => False.elim (by obtain ⟨_, h⟩ := h; rw [e] at h; cases h)
 
 /-- Each service of the model's spec, in order, within the bounds the model gives it. -/
 def CheckedModel.services (cm : CheckedModel) : List (CheckedService cm.checked) :=
   cm.checked.spec.services.attach.map fun ⟨v, hv⟩ =>
-    ⟨v, hv, cm.bounds v hv, stepEnvOf (stepEnv_ofService (bnd := cm.bounds v hv) cm.checked.program.defs (cm.checked.checked v hv))⟩
+    ⟨v, hv, cm.bounds v hv, serviceEnvOf (serviceEnv_ofService (bnd := cm.bounds v hv) hv)⟩
 
 abbrev CheckedService.L {c : CheckedSpec} (s : CheckedService c) : Layout := Layout.ofService c.program.defs s.v s.b
 

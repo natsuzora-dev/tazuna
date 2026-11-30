@@ -43,7 +43,7 @@ theorem forall_zipIdx_iff {α : Type} (p : α → Prop) (l : List α) : (∀ x �
 
 section
 variable {M : Model} {L : Layout} {T : List TypeDecl} {v : ServiceV} {P : List AnySite} {live : Option (List SiteId)}
-  {shs : List (PendingShape v.event)} {senv : StepEnv L shs} {apply : Code (Ty.fn [Ty.applyCtx v.records, v.event] v.records)}
+  {shs : List (PendingShape v.event)} {senv : ServiceEnv L v shs} {apply : Code (Ty.fn [Ty.applyCtx v.records, v.event] v.records)}
 
 theorem ownKind_codes {nR : Nat} {records now fresh n q eff : Term} {xs : PerMachine (fun _ => Term) v.machines}
     {j : Nat} {key : OwnKey} {k : Encoded (OwnKindStep v)}
@@ -126,7 +126,7 @@ variable {M : Model} {L : Layout} {T : List TypeDecl}
 
 /-- Exactness of the sites condition for every step kind: a step whose kind ends with a cascade has it exactly when
 every own kind's functions fit wherever the cascade may run; a query and an unmatched answer ask nothing. -/
-theorem step_sites {P : List AnySite} {v : ServiceV} (senv : StepEnv L (shapes v)) (S : SymState v)
+theorem step_sites {P : List AnySite} {v : ServiceV} (senv : ServiceEnv L v (shapes v)) (S : SymState v)
     {inp : SymInput v (shapes v) senv.nT} {t : EncodedStep v inp.stepKind} (henc : encodeStep L T P v senv S inp = .ok t) :
     Holds M t.sites ↔ match inp with
       | .query .. | .unmatched .. => True
@@ -182,7 +182,6 @@ theorem step_sites {P : List AnySite} {v : ServiceV} (senv : StepEnv L (shapes v
     obtain ⟨⟨o, c, cs⟩, hcl, henc⟩ := bind_ok.1 henc
     cases pure_ok.1 henc
     unfold encodeClock at hcl
-    obtain ⟨_, -, hcl⟩ := bind_ok.1 hcl
     obtain ⟨_, -, hcl⟩ := bind_ok.1 hcl
     obtain ⟨_, -, hcl⟩ := bind_ok.1 hcl
     obtain ⟨_, -, hcl⟩ := bind_ok.1 hcl

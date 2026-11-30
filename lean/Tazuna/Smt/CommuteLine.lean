@@ -282,7 +282,7 @@ effects are the program's, and whose two effects some value codes, some input ki
 (`coQueued`) and have inputs their sites send (`sendPat`), where every line reading within the bounds has the two
 orders fit the slots. -/
 theorem commutes_at {P : List AnySite} {E : List AnyEffectSite} (chk : Checked P E T v) (hv : v.Equivariant)
-    (hL : SortedLayout L) (senv : StepEnv L (shapes v))
+    (hL : SortedLayout L) (senv : ServiceEnv L v (shapes v))
     {a0 : Step.Acc v} {x1 x2 : OwnEffectV v.event}
     (hall : ∀ p ∈ L.commutePlaces v.event, CommuteOk L T P v senv (CommuteFits L.count T a0 x1 x2) p)
     (hkeys : Step.KeysOk T a0.state) (hW : Within L (shapes v) a0.state)
