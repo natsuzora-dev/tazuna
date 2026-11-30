@@ -5,4 +5,4 @@
 {"caller":{"tag":"User"},"id":"2","in":"request","input":{"fresh":"id1"},"name":"complete","time":0}
 {"out":"answer","outcome":"accepted","time":0,"to":"2"}
 {"out":"event","time":0,"value":{"tag":"Completed","task":{"fresh":"id1"}}}
-{"in":"clock","time":3600000}
+{"in":"clock","time":0}

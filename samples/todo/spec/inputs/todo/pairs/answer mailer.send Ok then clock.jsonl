@@ -6,4 +6,4 @@
 {"out":"event","time":3600000,"value":{"tag":"ReminderDue","task":{"fresh":"id1"},"title":"Buy milk"}}
 {"external":"mailer","id":"r1","input":{"subject":"Buy milk","tag":"Mail"},"name":"send","out":"request","time":3600000}
 {"in":"answer","ok":null,"time":3600000,"to":"r1"}
-{"in":"clock","time":7200000}
+{"in":"clock","time":3600001}

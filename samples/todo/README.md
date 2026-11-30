@@ -97,12 +97,12 @@ gleam run -m tazuna -- search todo_spec inputs
 First it prints the `prove` lines above.
 Then `explore` searches the states the service reaches from its initial state breadth first, as TLC does, trying every input from each state.
 `add` takes the titles the model's `values` list, `""` and `"Buy milk"`; every id field takes the ids the state holds, and `complete` also the one outside id its `values` ask for, `0`, which names no task.
-A clock line moves time by the model's wait of an hour, to each deadline the state holds and the millisecond after it, and to each reminder's time plus its minute of lateness.
+Wherever a time enters a step, explore tries the instants the state holds (each reminder's time, that time plus its minute of lateness, the end of each waiting response), each plus and minus each length of time the spec writes (an hour, a minute, 61 minutes) and the model's wait, with the millisecond before and after; a clock line goes to these times and to the state's time plus the wait.
 A clock line that fires a timer names one reminder that is due, so reminders due at one time fire on clock lines of their own.
 The search stops at `explore_depth`, six inputs:
 
 ```json
-{"kind":"Explore.covered","scope":{"capped":false,"depth":6,"exhausted":false,"exploreDepth":6,"exploreStates":10000,"model":"model","othersAtMost":2,"untried":[],"values":[{"dates":[],"input":"command add","ints":[],"outsideIds":0,"strings":["","Buy milk"]},{"dates":[],"input":"command complete","ints":[],"outsideIds":1,"strings":[]}],"waits":[3600000]},"service":"todo","states":[1,1,7,23,77,238,710],"transitions":7454}
+{"kind":"Explore.covered","scope":{"capped":false,"depth":6,"exhausted":false,"exploreDepth":6,"exploreStates":10000,"model":"model","othersAtMost":2,"untried":[],"values":[{"dates":[],"input":"command add","ints":[],"outsideIds":0,"strings":["","Buy milk"]},{"dates":[],"input":"command complete","ints":[],"outsideIds":1,"strings":[]}],"waits":[3600000]},"service":"todo","states":[1,1,17,58,344,1541,7448],"transitions":140358}
 ```
 
 `explore` reaches every class of output, such as `add accepted` or `request mailer.send`, and writes one trace for each to `inputs/todo/`:

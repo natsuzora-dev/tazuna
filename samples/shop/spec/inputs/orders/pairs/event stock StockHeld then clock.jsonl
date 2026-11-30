@@ -8,4 +8,4 @@
 {"in":"event","name":"stock","source":"inventory","time":0,"value":{"order":{"fresh":"id1"},"tag":"StockHeld"}}
 {"out":"event","time":0,"value":{"news":{"order":{"fresh":"id1"},"tag":"StockHeld"},"tag":"StockNews"}}
 {"out":"event","time":0,"value":{"amount":2,"order":{"fresh":"id1"},"tag":"PaymentDue"}}
-{"in":"clock","time":900000}
+{"in":"clock","time":1}
