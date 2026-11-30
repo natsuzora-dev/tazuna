@@ -259,13 +259,13 @@ the program's, over the definitions before its global. -/
 section
 variable {G : List Ty}
 
-/-- A site of `D` whose captured types and body's node types are among `T`, whose body's sites are among `S` and
-handles among `Hs`. -/
-def Inside (D : Defs G) (T : List Ty) (S : List AnySite) (Hs : List HandleSite) (s : AnySite) : Prop :=
-  (∀ u ∈ s.1, u ∈ T) ∧ (∀ u ∈ Expr.tys s.2.2.body, u ∈ T) ∧ (∀ x ∈ Expr.sites s.2.2.defs s.2.2.body, x ∈ S) ∧
-    (∀ h ∈ Expr.handles s.2.2.body, h ∈ Hs) ∧ s.2.2.G = G ∧ HEq s.2.2.defs D
+/-- A site core of `D` whose captured types and body's node types are among `T`, whose body's sites are among `S`
+and handles among `Hs`. -/
+def Inside (D : Defs G) (T : List Ty) (S : List AnySite) (Hs : List HandleSite) (s : SiteCore) : Prop :=
+  (∀ u ∈ s.Γ, u ∈ T) ∧ (∀ u ∈ Expr.tys s.body, u ∈ T) ∧ (∀ x ∈ Expr.sites s.defs s.body, x ∈ S) ∧
+    (∀ h ∈ Expr.handles s.body, h ∈ Hs) ∧ s.G = G ∧ HEq s.defs D
 
-theorem Inside.mono {D : Defs G} {T T' : List Ty} {S S' : List AnySite} {Hs Hs' : List HandleSite} {s : AnySite}
+theorem Inside.mono {D : Defs G} {T T' : List Ty} {S S' : List AnySite} {Hs Hs' : List HandleSite} {s : SiteCore}
     (h : Inside D T S Hs s) (hT : ∀ u ∈ T, u ∈ T') (hS : ∀ x ∈ S, x ∈ S') (hH : ∀ x ∈ Hs, x ∈ Hs') :
     Inside D T' S' Hs' s :=
   ⟨fun u hu => hT u (h.1 u hu), fun u hu => hT u (h.2.1 u hu), fun x hx => hS x (h.2.2.1 x hx),
@@ -286,19 +286,6 @@ theorem sites_of_handleAt {Γ ps : List Ty} {r : Ty} (D : Defs G) {f : Expr G Γ
   · rfl
   · simp at hh
 
-/-- An effect site of `D` whose captured types and body's node types are among `T`, whose body's sites are among `S`
-and handles among `Hs`. -/
-def InsideE (D : Defs G) (T : List Ty) (S : List AnySite) (Hs : List HandleSite) (s : AnyEffectSite) : Prop :=
-  (∀ u ∈ s.1, u ∈ T) ∧ (∀ u ∈ Expr.tys s.2.2.2.body, u ∈ T) ∧
-    (∀ x ∈ Expr.sites s.2.2.2.defs s.2.2.2.body, x ∈ S) ∧ (∀ h ∈ Expr.handles s.2.2.2.body, h ∈ Hs) ∧
-    s.2.2.2.G = G ∧ HEq s.2.2.2.defs D
-
-theorem InsideE.mono {D : Defs G} {T T' : List Ty} {S S' : List AnySite} {Hs Hs' : List HandleSite}
-    {s : AnyEffectSite} (h : InsideE D T S Hs s) (hT : ∀ u ∈ T, u ∈ T') (hS : ∀ x ∈ S, x ∈ S')
-    (hH : ∀ x ∈ Hs, x ∈ Hs') : InsideE D T' S' Hs' s :=
-  ⟨fun u hu => hT u (h.1 u hu), fun u hu => hT u (h.2.1 u hu), fun x hx => hS x (h.2.2.1 x hx),
-    fun x hx => hH x (h.2.2.2.1 x hx), h.2.2.2.2⟩
-
 theorem effectSites_of_handleAt {Γ ps : List Ty} {r : Ty} (D : Defs G) {f : Expr G Γ (.fn ps r)}
     {args : Exprs G Γ ps} {h : HandleSite} (hh : handleAt f args = some h) : Expr.effectSites D f = [] := by
   unfold handleAt at hh
@@ -309,272 +296,161 @@ theorem effectSites_of_handleAt {Γ ps : List Ty} {r : Ty} (D : Defs G) {f : Exp
 
 variable (D : Defs G)
 
+theorem mem_cores_append {A B : List AnySite} {A' B' : List AnyEffectSite} {c : SiteCore}
+    (h : c ∈ (A ++ B).map siteCore ++ (A' ++ B').map effectCore) :
+    c ∈ A.map siteCore ++ A'.map effectCore ∨ c ∈ B.map siteCore ++ B'.map effectCore := by
+  simp only [List.map_append, List.mem_append] at h ⊢
+  rcases h with (h | h) | h | h
+  · exact .inl (.inl h)
+  · exact .inr (.inl h)
+  · exact .inl (.inr h)
+  · exact .inr (.inr h)
+
+theorem mem_append_cons {α : Type} {X Y : List α} {y c : α} (h : c ∈ X ++ y :: Y) : c = y ∨ c ∈ X ++ Y := by
+  simp only [List.mem_append, List.mem_cons] at h ⊢
+  rcases h with h | h | h
+  · exact .inr (.inl h)
+  · exact .inl h
+  · exact .inr (.inr h)
+
 mutual
-theorem Expr.inside : {Γ : List Ty} → {t : Ty} → (e : Expr G Γ t) → ∀ s ∈ Expr.sites D e,
-    Inside D (Expr.tys e) (Expr.sites D e) (Expr.handles e) s
+/-- Every site and effect site an expression writes is inside it (`Expr.cores`). -/
+theorem Expr.inside : {Γ : List Ty} → {t : Ty} → (e : Expr G Γ t) → ∀ c ∈ Expr.cores D e,
+    Inside D (Expr.tys e) (Expr.sites D e) (Expr.handles e) c
   | _, _, .int _, _, h | _, _, .str _, _, h | _, _, .var _, _, h | _, _, .global _, _, h | _, _, .prim .., _, h => by
-    simp [Expr.sites] at h
-  | _, _, .ctor _ es, s, h => (Exprs.inside es s h).mono (fun u hu => by simp [Expr.tys, hu])
+    simp [Expr.cores, Expr.sites, Expr.effectSites] at h
+  | _, _, .ctor _ es, c, h => (Exprs.inside es c h).mono (fun u hu => by simp [Expr.tys, hu])
       (fun x hx => by simpa [Expr.sites] using hx) (fun x hx => by simpa [Expr.handles] using hx)
-  | _, _, .tuple es, s, h => (Exprs.inside es s h).mono (fun u hu => by simp [Expr.tys, hu])
+  | _, _, .tuple es, c, h => (Exprs.inside es c h).mono (fun u hu => by simp [Expr.tys, hu])
       (fun x hx => by simpa [Expr.sites] using hx) (fun x hx => by simpa [Expr.handles] using hx)
-  | _, _, .field _ _ _ e, s, h => (Expr.inside e s h).mono (fun u hu => by simp [Expr.tys, hu])
+  | _, _, .field _ _ _ e, c, h => (Expr.inside e c h).mono (fun u hu => by simp [Expr.tys, hu])
       (fun x hx => by simpa [Expr.sites] using hx) (fun x hx => by simpa [Expr.handles] using hx)
-  | _, _, .index e _, s, h => (Expr.inside e s h).mono (fun u hu => by simp [Expr.tys, hu])
+  | _, _, .index e _, c, h => (Expr.inside e c h).mono (fun u hu => by simp [Expr.tys, hu])
       (fun x hx => by simpa [Expr.sites] using hx) (fun x hx => by simpa [Expr.handles] using hx)
-  | _, _, .not e, s, h => (Expr.inside e s h).mono (fun u hu => by simp [Expr.tys, hu])
+  | _, _, .not e, c, h => (Expr.inside e c h).mono (fun u hu => by simp [Expr.tys, hu])
       (fun x hx => by simpa [Expr.sites] using hx) (fun x hx => by simpa [Expr.handles] using hx)
-  | _, _, .neg e, s, h => (Expr.inside e s h).mono (fun u hu => by simp [Expr.tys, hu])
+  | _, _, .neg e, c, h => (Expr.inside e c h).mono (fun u hu => by simp [Expr.tys, hu])
       (fun x hx => by simpa [Expr.sites] using hx) (fun x hx => by simpa [Expr.handles] using hx)
-  | _, _, .lam e, s, h => (Expr.inside e s h).mono (fun u hu => by simp [Expr.tys, hu])
+  | _, _, .lam e, c, h => (Expr.inside e c h).mono (fun u hu => by simp [Expr.tys, hu])
       (fun x hx => by simpa [Expr.sites] using hx) (fun x hx => by simpa [Expr.handles] using hx)
-  | _, _, .list items, s, h => (Items.inside items s h).mono (fun u hu => by simp [Expr.tys, hu])
+  | _, _, .list items, c, h => (Items.inside items c h).mono (fun u hu => by simp [Expr.tys, hu])
       (fun x hx => by simpa [Expr.sites] using hx) (fun x hx => by simpa [Expr.handles] using hx)
-  | _, _, .update e p, s, h => by
-    simp only [Expr.sites, List.mem_append] at h
-    rcases h with h | h
-    · exact (Expr.inside e s h).mono (fun u hu => by simp [Expr.tys, hu]) (fun x hx => by simp [Expr.sites, hx])
+  | _, _, .update e p, c, h => by
+    simp only [Expr.cores, Expr.sites, Expr.effectSites] at h
+    rcases mem_cores_append h with h | h
+    · exact (Expr.inside e c h).mono (fun u hu => by simp [Expr.tys, hu]) (fun x hx => by simp [Expr.sites, hx])
         (fun x hx => by simp [Expr.handles, hx])
-    · exact (Patch.inside p s h).mono (fun u hu => by simp [Expr.tys, hu]) (fun x hx => by simp [Expr.sites, hx])
+    · exact (Patch.inside p c h).mono (fun u hu => by simp [Expr.tys, hu]) (fun x hx => by simp [Expr.sites, hx])
         (fun x hx => by simp [Expr.handles, hx])
-  | _, _, .let_ e body, s, h => by
-    simp only [Expr.sites, List.mem_append] at h
-    rcases h with h | h
-    · exact (Expr.inside e s h).mono (fun u hu => by simp [Expr.tys, hu]) (fun x hx => by simp [Expr.sites, hx])
+  | _, _, .let_ e body, c, h => by
+    simp only [Expr.cores, Expr.sites, Expr.effectSites] at h
+    rcases mem_cores_append h with h | h
+    · exact (Expr.inside e c h).mono (fun u hu => by simp [Expr.tys, hu]) (fun x hx => by simp [Expr.sites, hx])
         (fun x hx => by simp [Expr.handles, hx])
-    · exact (Expr.inside body s h).mono (fun u hu => by simp [Expr.tys, hu]) (fun x hx => by simp [Expr.sites, hx])
+    · exact (Expr.inside body c h).mono (fun u hu => by simp [Expr.tys, hu]) (fun x hx => by simp [Expr.sites, hx])
         (fun x hx => by simp [Expr.handles, hx])
-  | _, _, .bin _ l r, s, h => by
-    simp only [Expr.sites, List.mem_append] at h
-    rcases h with h | h
-    · exact (Expr.inside l s h).mono (fun u hu => by simp [Expr.tys, hu]) (fun x hx => by simp [Expr.sites, hx])
+  | _, _, .bin _ l r, c, h => by
+    simp only [Expr.cores, Expr.sites, Expr.effectSites] at h
+    rcases mem_cores_append h with h | h
+    · exact (Expr.inside l c h).mono (fun u hu => by simp [Expr.tys, hu]) (fun x hx => by simp [Expr.sites, hx])
         (fun x hx => by simp [Expr.handles, hx])
-    · exact (Expr.inside r s h).mono (fun u hu => by simp [Expr.tys, hu]) (fun x hx => by simp [Expr.sites, hx])
+    · exact (Expr.inside r c h).mono (fun u hu => by simp [Expr.tys, hu]) (fun x hx => by simp [Expr.sites, hx])
         (fun x hx => by simp [Expr.handles, hx])
-  | _, _, .case e cs _, s, h => by
-    simp only [Expr.sites, List.mem_append] at h
-    rcases h with h | h
-    · exact (Expr.inside e s h).mono (fun u hu => by simp [Expr.tys, hu]) (fun x hx => by simp [Expr.sites, hx])
+  | _, _, .case e cs _, c, h => by
+    simp only [Expr.cores, Expr.sites, Expr.effectSites] at h
+    rcases mem_cores_append h with h | h
+    · exact (Expr.inside e c h).mono (fun u hu => by simp [Expr.tys, hu]) (fun x hx => by simp [Expr.sites, hx])
         (fun x hx => by simp [Expr.handles, hx])
-    · exact (Clauses.inside cs s h).mono (fun u hu => by simp [Expr.tys, hu]) (fun x hx => by simp [Expr.sites, hx])
+    · exact (Clauses.inside cs c h).mono (fun u hu => by simp [Expr.tys, hu]) (fun x hx => by simp [Expr.sites, hx])
         (fun x hx => by simp [Expr.handles, hx])
-  | _, _, .call f args, s, h => by
-    simp only [Expr.sites, List.mem_append] at h
+  | _, _, .call f args, c, h => by
+    simp only [Expr.cores, Expr.sites, Expr.effectSites] at h
     cases hha : handleAt f args with
     | some hd =>
-      rcases h with h | h
-      · rw [sites_of_handleAt D hha] at h; cases h
-      · exact (Exprs.inside args s h).mono (fun u hu => by simp [Expr.tys, hu]) (fun x hx => by simp [Expr.sites, hx])
+      rcases mem_cores_append h with h | h
+      · rw [sites_of_handleAt D hha, effectSites_of_handleAt D hha] at h; cases h
+      · exact (Exprs.inside args c h).mono (fun u hu => by simp [Expr.tys, hu]) (fun x hx => by simp [Expr.sites, hx])
           (fun x hx => by simp [Expr.handles, hha, hx])
     | none =>
-      rcases h with h | h
-      · exact (Expr.inside f s h).mono (fun u hu => by simp [Expr.tys, hu]) (fun x hx => by simp [Expr.sites, hx])
+      rcases mem_cores_append h with h | h
+      · exact (Expr.inside f c h).mono (fun u hu => by simp [Expr.tys, hu]) (fun x hx => by simp [Expr.sites, hx])
           (fun x hx => by simp [Expr.handles, hha, hx])
-      · exact (Exprs.inside args s h).mono (fun u hu => by simp [Expr.tys, hu]) (fun x hx => by simp [Expr.sites, hx])
+      · exact (Exprs.inside args c h).mono (fun u hu => by simp [Expr.tys, hu]) (fun x hx => by simp [Expr.sites, hx])
           (fun x hx => by simp [Expr.handles, hha, hx])
-  | _, _, @Expr.close _ _ Γ' t' site env hΓ ht body, s, h => by
-    simp only [Expr.sites, List.mem_cons, List.mem_append] at h
-    rcases h with (rfl | h) | h
+  | _, _, @Expr.close _ _ Γ' t' site env hΓ ht body, c, h => by
+    simp only [Expr.cores, Expr.sites, Expr.effectSites, List.map_cons, List.cons_append, List.mem_cons] at h
+    rcases h with rfl | h
     · exact ⟨fun u hu => by simp [Expr.tys, Exprs.tys_types env u hu], fun u hu => by simp [Expr.tys, hu],
         fun x hx => by simp [Expr.sites, hx], fun x hx => by simp [Expr.handles, hx], rfl, HEq.rfl⟩
-    · exact (Exprs.inside env s h).mono (fun u hu => by simp [Expr.tys, hu]) (fun x hx => by simp [Expr.sites, hx])
+    rcases mem_cores_append h with h | h
+    · exact (Exprs.inside env c h).mono (fun u hu => by simp [Expr.tys, hu]) (fun x hx => by simp [Expr.sites, hx])
         (fun x hx => by simp [Expr.handles, hx])
-    · exact (Expr.inside body s h).mono (fun u hu => by simp [Expr.tys, hu]) (fun x hx => by simp [Expr.sites, hx])
+    · exact (Expr.inside body c h).mono (fun u hu => by simp [Expr.tys, hu]) (fun x hx => by simp [Expr.sites, hx])
         (fun x hx => by simp [Expr.handles, hx])
-  | _, _, .closeEffect _ env _ _ body, s, h => by
-    simp only [Expr.sites, List.mem_append] at h
-    rcases h with h | h
-    · exact (Exprs.inside env s h).mono (fun u hu => by simp [Expr.tys, hu]) (fun x hx => by simp [Expr.sites, hx])
+  | _, _, @Expr.closeEffect _ _ Γ' ps r site env hΓ hps body, c, h => by
+    simp only [Expr.cores, Expr.sites, Expr.effectSites] at h
+    rcases mem_append_cons h with rfl | h
+    · exact ⟨fun u hu => by simp [Expr.tys, Exprs.tys_types env u hu], fun u hu => by simp [Expr.tys, hu],
+        fun x hx => by simp [Expr.sites, hx], fun x hx => by simp [Expr.handles, hx], rfl, HEq.rfl⟩
+    rcases mem_cores_append h with h | h
+    · exact (Exprs.inside env c h).mono (fun u hu => by simp [Expr.tys, hu]) (fun x hx => by simp [Expr.sites, hx])
         (fun x hx => by simp [Expr.handles, hx])
-    · exact (Expr.inside body s h).mono (fun u hu => by simp [Expr.tys, hu]) (fun x hx => by simp [Expr.sites, hx])
+    · exact (Expr.inside body c h).mono (fun u hu => by simp [Expr.tys, hu]) (fun x hx => by simp [Expr.sites, hx])
         (fun x hx => by simp [Expr.handles, hx])
-theorem Exprs.inside : {Γ ts : List Ty} → (es : Exprs G Γ ts) → ∀ s ∈ Exprs.sites D es,
-    Inside D (Exprs.tys es) (Exprs.sites D es) (Exprs.handles es) s
+theorem Exprs.inside : {Γ ts : List Ty} → (es : Exprs G Γ ts) → ∀ c ∈ (Exprs.sites D es).map siteCore ++ (Exprs.effectSites D es).map effectCore,
+    Inside D (Exprs.tys es) (Exprs.sites D es) (Exprs.handles es) c
   | _, _, .nil, _, h => nomatch h
-  | _, _, .cons e es, s, h => by
-    simp only [Exprs.sites, List.mem_append] at h
-    rcases h with h | h
-    · exact (Expr.inside e s h).mono (fun u hu => by simp [Exprs.tys, hu]) (fun x hx => by simp [Exprs.sites, hx])
+  | _, _, .cons e es, c, h => by
+    simp only [Exprs.sites, Exprs.effectSites] at h
+    rcases mem_cores_append h with h | h
+    · exact (Expr.inside e c h).mono (fun u hu => by simp [Exprs.tys, hu]) (fun x hx => by simp [Exprs.sites, hx])
         (fun x hx => by simp [Exprs.handles, hx])
-    · exact (Exprs.inside es s h).mono (fun u hu => by simp [Exprs.tys, hu]) (fun x hx => by simp [Exprs.sites, hx])
+    · exact (Exprs.inside es c h).mono (fun u hu => by simp [Exprs.tys, hu]) (fun x hx => by simp [Exprs.sites, hx])
         (fun x hx => by simp [Exprs.handles, hx])
-theorem Items.inside : {Γ : List Ty} → {t : Ty} → (es : Items G Γ t) → ∀ s ∈ Items.sites D es,
-    Inside D (Items.tys es) (Items.sites D es) (Items.handles es) s
+theorem Items.inside : {Γ : List Ty} → {t : Ty} → (es : Items G Γ t) → ∀ c ∈ (Items.sites D es).map siteCore ++ (Items.effectSites D es).map effectCore,
+    Inside D (Items.tys es) (Items.sites D es) (Items.handles es) c
   | _, _, .nil, _, h => nomatch h
-  | _, _, .cons e es, s, h => by
-    simp only [Items.sites, List.mem_append] at h
-    rcases h with h | h
-    · exact (Expr.inside e s h).mono (fun u hu => by simp [Items.tys, hu]) (fun x hx => by simp [Items.sites, hx])
+  | _, _, .cons e es, c, h => by
+    simp only [Items.sites, Items.effectSites] at h
+    rcases mem_cores_append h with h | h
+    · exact (Expr.inside e c h).mono (fun u hu => by simp [Items.tys, hu]) (fun x hx => by simp [Items.sites, hx])
         (fun x hx => by simp [Items.handles, hx])
-    · exact (Items.inside es s h).mono (fun u hu => by simp [Items.tys, hu]) (fun x hx => by simp [Items.sites, hx])
+    · exact (Items.inside es c h).mono (fun u hu => by simp [Items.tys, hu]) (fun x hx => by simp [Items.sites, hx])
         (fun x hx => by simp [Items.handles, hx])
-theorem Patch.inside : {Γ ts : List Ty} → (p : Patch G Γ ts) → ∀ s ∈ Patch.sites D p,
-    Inside D (Patch.tys p) (Patch.sites D p) (Patch.handles p) s
+theorem Patch.inside : {Γ ts : List Ty} → (p : Patch G Γ ts) → ∀ c ∈ (Patch.sites D p).map siteCore ++ (Patch.effectSites D p).map effectCore,
+    Inside D (Patch.tys p) (Patch.sites D p) (Patch.handles p) c
   | _, _, .nil, _, h => nomatch h
-  | _, _, .keep rest, s, h => (Patch.inside rest s (by simpa [Patch.sites] using h)).mono
+  | _, _, .keep rest, c, h => (Patch.inside rest c (by simpa [Patch.sites, Patch.effectSites] using h)).mono
       (fun u hu => by simpa [Patch.tys] using hu) (fun x hx => by simpa [Patch.sites] using hx)
       (fun x hx => by simpa [Patch.handles] using hx)
-  | _, _, .set e rest, s, h => by
-    simp only [Patch.sites, List.mem_append] at h
-    rcases h with h | h
-    · exact (Expr.inside e s h).mono (fun u hu => by simp [Patch.tys, hu]) (fun x hx => by simp [Patch.sites, hx])
+  | _, _, .set e rest, c, h => by
+    simp only [Patch.sites, Patch.effectSites] at h
+    rcases mem_cores_append h with h | h
+    · exact (Expr.inside e c h).mono (fun u hu => by simp [Patch.tys, hu]) (fun x hx => by simp [Patch.sites, hx])
         (fun x hx => by simp [Patch.handles, hx])
-    · exact (Patch.inside rest s h).mono (fun u hu => by simp [Patch.tys, hu]) (fun x hx => by simp [Patch.sites, hx])
+    · exact (Patch.inside rest c h).mono (fun u hu => by simp [Patch.tys, hu]) (fun x hx => by simp [Patch.sites, hx])
         (fun x hx => by simp [Patch.handles, hx])
 theorem Clauses.inside : {Γ : List Ty} → {t r : Ty} → {sh : List Shape} → {ne : Bool} → (cs : Clauses G Γ t r sh ne) →
-    ∀ s ∈ Clauses.sites D cs, Inside D (Clauses.tys cs) (Clauses.sites D cs) (Clauses.handles cs) s
+    ∀ c ∈ (Clauses.sites D cs).map siteCore ++ (Clauses.effectSites D cs).map effectCore, Inside D (Clauses.tys cs) (Clauses.sites D cs) (Clauses.handles cs) c
   | _, _, _, _, _, .nil, _, h => nomatch h
-  | _, _, _, _, _, .cons _ body rest, s, h => by
-    simp only [Clauses.sites, List.mem_append] at h
-    rcases h with h | h
-    · exact (Expr.inside body s h).mono (fun u hu => by simp [Clauses.tys, hu])
+  | _, _, _, _, _, .cons _ body rest, c, h => by
+    simp only [Clauses.sites, Clauses.effectSites] at h
+    rcases mem_cores_append h with h | h
+    · exact (Expr.inside body c h).mono (fun u hu => by simp [Clauses.tys, hu])
         (fun x hx => by simp [Clauses.sites, hx]) (fun x hx => by simp [Clauses.handles, hx])
-    · exact (Clauses.inside rest s h).mono (fun u hu => by simp [Clauses.tys, hu])
+    · exact (Clauses.inside rest c h).mono (fun u hu => by simp [Clauses.tys, hu])
         (fun x hx => by simp [Clauses.sites, hx]) (fun x hx => by simp [Clauses.handles, hx])
-  | _, _, _, _, _, .guarded _ g body rest, s, h => by
-    simp only [Clauses.sites, List.mem_append] at h
-    rcases h with (h | h) | h
-    · exact (Expr.inside g s h).mono (fun u hu => by simp [Clauses.tys, hu])
+  | _, _, _, _, _, .guarded _ g body rest, c, h => by
+    simp only [Clauses.sites, Clauses.effectSites] at h
+    rcases mem_cores_append h with h | h
+    rcases mem_cores_append h with h | h
+    · exact (Expr.inside g c h).mono (fun u hu => by simp [Clauses.tys, hu])
         (fun x hx => by simp [Clauses.sites, hx]) (fun x hx => by simp [Clauses.handles, hx])
-    · exact (Expr.inside body s h).mono (fun u hu => by simp [Clauses.tys, hu])
+    · exact (Expr.inside body c h).mono (fun u hu => by simp [Clauses.tys, hu])
         (fun x hx => by simp [Clauses.sites, hx]) (fun x hx => by simp [Clauses.handles, hx])
-    · exact (Clauses.inside rest s h).mono (fun u hu => by simp [Clauses.tys, hu])
+    · exact (Clauses.inside rest c h).mono (fun u hu => by simp [Clauses.tys, hu])
         (fun x hx => by simp [Clauses.sites, hx]) (fun x hx => by simp [Clauses.handles, hx])
 end
-
-mutual
-theorem Expr.insideE : {Γ : List Ty} → {t : Ty} → (e : Expr G Γ t) → ∀ s ∈ Expr.effectSites D e,
-    InsideE D (Expr.tys e) (Expr.sites D e) (Expr.handles e) s
-  | _, _, .int _, _, h | _, _, .str _, _, h | _, _, .var _, _, h | _, _, .global _, _, h | _, _, .prim .., _, h => by
-    simp [Expr.effectSites] at h
-  | _, _, .ctor _ es, s, h => (Exprs.insideE es s h).mono (fun u hu => by simp [Expr.tys, hu])
-      (fun x hx => by simpa [Expr.sites] using hx) (fun x hx => by simpa [Expr.handles] using hx)
-  | _, _, .tuple es, s, h => (Exprs.insideE es s h).mono (fun u hu => by simp [Expr.tys, hu])
-      (fun x hx => by simpa [Expr.sites] using hx) (fun x hx => by simpa [Expr.handles] using hx)
-  | _, _, .field _ _ _ e, s, h => (Expr.insideE e s h).mono (fun u hu => by simp [Expr.tys, hu])
-      (fun x hx => by simpa [Expr.sites] using hx) (fun x hx => by simpa [Expr.handles] using hx)
-  | _, _, .index e _, s, h => (Expr.insideE e s h).mono (fun u hu => by simp [Expr.tys, hu])
-      (fun x hx => by simpa [Expr.sites] using hx) (fun x hx => by simpa [Expr.handles] using hx)
-  | _, _, .not e, s, h => (Expr.insideE e s h).mono (fun u hu => by simp [Expr.tys, hu])
-      (fun x hx => by simpa [Expr.sites] using hx) (fun x hx => by simpa [Expr.handles] using hx)
-  | _, _, .neg e, s, h => (Expr.insideE e s h).mono (fun u hu => by simp [Expr.tys, hu])
-      (fun x hx => by simpa [Expr.sites] using hx) (fun x hx => by simpa [Expr.handles] using hx)
-  | _, _, .lam e, s, h => (Expr.insideE e s h).mono (fun u hu => by simp [Expr.tys, hu])
-      (fun x hx => by simpa [Expr.sites] using hx) (fun x hx => by simpa [Expr.handles] using hx)
-  | _, _, .list items, s, h => (Items.insideE items s h).mono (fun u hu => by simp [Expr.tys, hu])
-      (fun x hx => by simpa [Expr.sites] using hx) (fun x hx => by simpa [Expr.handles] using hx)
-  | _, _, .update e p, s, h => by
-    simp only [Expr.effectSites, List.mem_append] at h
-    rcases h with h | h
-    · exact (Expr.insideE e s h).mono (fun u hu => by simp [Expr.tys, hu]) (fun x hx => by simp [Expr.sites, hx])
-        (fun x hx => by simp [Expr.handles, hx])
-    · exact (Patch.insideE p s h).mono (fun u hu => by simp [Expr.tys, hu]) (fun x hx => by simp [Expr.sites, hx])
-        (fun x hx => by simp [Expr.handles, hx])
-  | _, _, .let_ e body, s, h => by
-    simp only [Expr.effectSites, List.mem_append] at h
-    rcases h with h | h
-    · exact (Expr.insideE e s h).mono (fun u hu => by simp [Expr.tys, hu]) (fun x hx => by simp [Expr.sites, hx])
-        (fun x hx => by simp [Expr.handles, hx])
-    · exact (Expr.insideE body s h).mono (fun u hu => by simp [Expr.tys, hu]) (fun x hx => by simp [Expr.sites, hx])
-        (fun x hx => by simp [Expr.handles, hx])
-  | _, _, .bin _ l r, s, h => by
-    simp only [Expr.effectSites, List.mem_append] at h
-    rcases h with h | h
-    · exact (Expr.insideE l s h).mono (fun u hu => by simp [Expr.tys, hu]) (fun x hx => by simp [Expr.sites, hx])
-        (fun x hx => by simp [Expr.handles, hx])
-    · exact (Expr.insideE r s h).mono (fun u hu => by simp [Expr.tys, hu]) (fun x hx => by simp [Expr.sites, hx])
-        (fun x hx => by simp [Expr.handles, hx])
-  | _, _, .case e cs _, s, h => by
-    simp only [Expr.effectSites, List.mem_append] at h
-    rcases h with h | h
-    · exact (Expr.insideE e s h).mono (fun u hu => by simp [Expr.tys, hu]) (fun x hx => by simp [Expr.sites, hx])
-        (fun x hx => by simp [Expr.handles, hx])
-    · exact (Clauses.insideE cs s h).mono (fun u hu => by simp [Expr.tys, hu]) (fun x hx => by simp [Expr.sites, hx])
-        (fun x hx => by simp [Expr.handles, hx])
-  | _, _, .call f args, s, h => by
-    simp only [Expr.effectSites, List.mem_append] at h
-    cases hha : handleAt f args with
-    | some hd =>
-      rcases h with h | h
-      · rw [effectSites_of_handleAt D hha] at h; cases h
-      · exact (Exprs.insideE args s h).mono (fun u hu => by simp [Expr.tys, hu]) (fun x hx => by simp [Expr.sites, hx])
-          (fun x hx => by simp [Expr.handles, hha, hx])
-    | none =>
-      rcases h with h | h
-      · exact (Expr.insideE f s h).mono (fun u hu => by simp [Expr.tys, hu]) (fun x hx => by simp [Expr.sites, hx])
-          (fun x hx => by simp [Expr.handles, hha, hx])
-      · exact (Exprs.insideE args s h).mono (fun u hu => by simp [Expr.tys, hu]) (fun x hx => by simp [Expr.sites, hx])
-          (fun x hx => by simp [Expr.handles, hha, hx])
-  | _, _, .close _ env _ _ body, s, h => by
-    simp only [Expr.effectSites, List.mem_append] at h
-    rcases h with h | h
-    · exact (Exprs.insideE env s h).mono (fun u hu => by simp [Expr.tys, hu]) (fun x hx => by simp [Expr.sites, hx])
-        (fun x hx => by simp [Expr.handles, hx])
-    · exact (Expr.insideE body s h).mono (fun u hu => by simp [Expr.tys, hu]) (fun x hx => by simp [Expr.sites, hx])
-        (fun x hx => by simp [Expr.handles, hx])
-  | _, _, @Expr.closeEffect _ _ Γ' ps r site env hΓ hps body, s, h => by
-    simp only [Expr.effectSites, List.mem_cons, List.mem_append] at h
-    rcases h with (rfl | h) | h
-    · exact ⟨fun u hu => by simp [Expr.tys, Exprs.tys_types env u hu], fun u hu => by simp [Expr.tys, hu],
-        fun x hx => by simp [Expr.sites, hx], fun x hx => by simp [Expr.handles, hx], rfl, HEq.rfl⟩
-    · exact (Exprs.insideE env s h).mono (fun u hu => by simp [Expr.tys, hu]) (fun x hx => by simp [Expr.sites, hx])
-        (fun x hx => by simp [Expr.handles, hx])
-    · exact (Expr.insideE body s h).mono (fun u hu => by simp [Expr.tys, hu]) (fun x hx => by simp [Expr.sites, hx])
-        (fun x hx => by simp [Expr.handles, hx])
-theorem Exprs.insideE : {Γ ts : List Ty} → (es : Exprs G Γ ts) → ∀ s ∈ Exprs.effectSites D es,
-    InsideE D (Exprs.tys es) (Exprs.sites D es) (Exprs.handles es) s
-  | _, _, .nil, _, h => nomatch h
-  | _, _, .cons e es, s, h => by
-    simp only [Exprs.effectSites, List.mem_append] at h
-    rcases h with h | h
-    · exact (Expr.insideE e s h).mono (fun u hu => by simp [Exprs.tys, hu]) (fun x hx => by simp [Exprs.sites, hx])
-        (fun x hx => by simp [Exprs.handles, hx])
-    · exact (Exprs.insideE es s h).mono (fun u hu => by simp [Exprs.tys, hu]) (fun x hx => by simp [Exprs.sites, hx])
-        (fun x hx => by simp [Exprs.handles, hx])
-theorem Items.insideE : {Γ : List Ty} → {t : Ty} → (es : Items G Γ t) → ∀ s ∈ Items.effectSites D es,
-    InsideE D (Items.tys es) (Items.sites D es) (Items.handles es) s
-  | _, _, .nil, _, h => nomatch h
-  | _, _, .cons e es, s, h => by
-    simp only [Items.effectSites, List.mem_append] at h
-    rcases h with h | h
-    · exact (Expr.insideE e s h).mono (fun u hu => by simp [Items.tys, hu]) (fun x hx => by simp [Items.sites, hx])
-        (fun x hx => by simp [Items.handles, hx])
-    · exact (Items.insideE es s h).mono (fun u hu => by simp [Items.tys, hu]) (fun x hx => by simp [Items.sites, hx])
-        (fun x hx => by simp [Items.handles, hx])
-theorem Patch.insideE : {Γ ts : List Ty} → (p : Patch G Γ ts) → ∀ s ∈ Patch.effectSites D p,
-    InsideE D (Patch.tys p) (Patch.sites D p) (Patch.handles p) s
-  | _, _, .nil, _, h => nomatch h
-  | _, _, .keep rest, s, h => (Patch.insideE rest s (by simpa [Patch.effectSites] using h)).mono
-      (fun u hu => by simpa [Patch.tys] using hu) (fun x hx => by simpa [Patch.sites] using hx)
-      (fun x hx => by simpa [Patch.handles] using hx)
-  | _, _, .set e rest, s, h => by
-    simp only [Patch.effectSites, List.mem_append] at h
-    rcases h with h | h
-    · exact (Expr.insideE e s h).mono (fun u hu => by simp [Patch.tys, hu]) (fun x hx => by simp [Patch.sites, hx])
-        (fun x hx => by simp [Patch.handles, hx])
-    · exact (Patch.insideE rest s h).mono (fun u hu => by simp [Patch.tys, hu]) (fun x hx => by simp [Patch.sites, hx])
-        (fun x hx => by simp [Patch.handles, hx])
-theorem Clauses.insideE : {Γ : List Ty} → {t r : Ty} → {sh : List Shape} → {ne : Bool} → (cs : Clauses G Γ t r sh ne) →
-    ∀ s ∈ Clauses.effectSites D cs, InsideE D (Clauses.tys cs) (Clauses.sites D cs) (Clauses.handles cs) s
-  | _, _, _, _, _, .nil, _, h => nomatch h
-  | _, _, _, _, _, .cons _ body rest, s, h => by
-    simp only [Clauses.effectSites, List.mem_append] at h
-    rcases h with h | h
-    · exact (Expr.insideE body s h).mono (fun u hu => by simp [Clauses.tys, hu])
-        (fun x hx => by simp [Clauses.sites, hx]) (fun x hx => by simp [Clauses.handles, hx])
-    · exact (Clauses.insideE rest s h).mono (fun u hu => by simp [Clauses.tys, hu])
-        (fun x hx => by simp [Clauses.sites, hx]) (fun x hx => by simp [Clauses.handles, hx])
-  | _, _, _, _, _, .guarded _ g body rest, s, h => by
-    simp only [Clauses.effectSites, List.mem_append] at h
-    rcases h with (h | h) | h
-    · exact (Expr.insideE g s h).mono (fun u hu => by simp [Clauses.tys, hu])
-        (fun x hx => by simp [Clauses.sites, hx]) (fun x hx => by simp [Clauses.handles, hx])
-    · exact (Expr.insideE body s h).mono (fun u hu => by simp [Clauses.tys, hu])
-        (fun x hx => by simp [Clauses.sites, hx]) (fun x hx => by simp [Clauses.handles, hx])
-    · exact (Clauses.insideE rest s h).mono (fun u hu => by simp [Clauses.tys, hu])
-        (fun x hx => by simp [Clauses.sites, hx]) (fun x hx => by simp [Clauses.handles, hx])
-end
-
 end
 
 section
@@ -655,12 +531,14 @@ def Nested {α : Type} (f : Collect α) : Prop :=
   ∀ {G Γ : List Ty} {t : Ty} (D : Defs G) (e : Expr G Γ t), ∀ s ∈ Expr.sites D e, ∀ y ∈ f s.2.2.defs s.2.2.body,
     y ∈ f D e
 
-theorem nested_sites : Nested sitesC := fun D e s hs y hy => (Expr.inside D e s hs).2.2.1 y hy
+theorem nested_sites : Nested sitesC := fun D e s hs y hy =>
+  (Expr.inside D e (siteCore s) (List.mem_append_left _ (List.mem_map_of_mem hs))).2.2.1 y hy
 
-theorem nested_handles : Nested handlesC := fun D e s hs y hy => (Expr.inside D e s hs).2.2.2.1 y hy
+theorem nested_handles : Nested handlesC := fun D e s hs y hy =>
+  (Expr.inside D e (siteCore s) (List.mem_append_left _ (List.mem_map_of_mem hs))).2.2.2.1 y hy
 
 theorem inside_defs {G Γ : List Ty} {t : Ty} {D : Defs G} {e : Expr G Γ t} {s : AnySite} (hs : s ∈ Expr.sites D e) :
-    s.2.2.G = G ∧ HEq s.2.2.defs D := (Expr.inside D e s hs).2.2.2.2
+    s.2.2.G = G ∧ HEq s.2.2.defs D := (Expr.inside D e (siteCore s) (List.mem_append_left _ (List.mem_map_of_mem hs))).2.2.2.2
 
 /-- What a site that a global's value holds uses is among what that global uses. -/
 theorem Defs.usesAt_closed {α : Type} {f : Collect α} (hf : Nested f) : {G : List Ty} → (D : Defs G) → (i : Nat) →
@@ -782,75 +660,61 @@ def DefsOk (L : Layout) (P : List AnySite) (ds : List (String × ExternalDeclare
     (D : Defs G) : Prop :=
   (∀ u ∈ D.tys, Avail L u) ∧ (∀ x ∈ D.sites, x ∈ P) ∧ (∀ h ∈ D.handles, HandleOk ds H h)
 
-/-- The site is covered: its captured types and body's node types are available, its body's sites are `P`'s and
+/-- The site core is covered: its captured types and body's node types are available, its body's sites are `P`'s and
 handles accepted, and the definitions it sees are covered. -/
-def SiteOk (L : Layout) (P : List AnySite) (ds : List (String × ExternalDeclaredV)) (H : List HandleSite) (s : AnySite) :
+def SiteOk (L : Layout) (P : List AnySite) (ds : List (String × ExternalDeclaredV)) (H : List HandleSite) (s : SiteCore) :
     Prop :=
-  (∀ u ∈ s.1, Avail L u) ∧ (∀ u ∈ Expr.tys s.2.2.body, Avail L u) ∧ (∀ x ∈ Expr.sites s.2.2.defs s.2.2.body, x ∈ P) ∧
-    (∀ h ∈ Expr.handles s.2.2.body, HandleOk ds H h) ∧ DefsOk L P ds H s.2.2.defs
+  (∀ u ∈ s.Γ, Avail L u) ∧ (∀ u ∈ Expr.tys s.body, Avail L u) ∧ (∀ x ∈ Expr.sites s.defs s.body, x ∈ P) ∧
+    (∀ h ∈ Expr.handles s.body, HandleOk ds H h) ∧ DefsOk L P ds H s.defs
+
+theorem defsOk_init {G : List Ty} {defs : Defs G} {u0 : Ty} {body : Expr G [] u0}
+    (h : DefsOk L P ds H (defs.snoc u0 body)) : DefsOk L P ds H defs :=
+  ⟨fun u hu => h.1 u (by simp [Defs.tys, hu]), fun x hx => h.2.1 x (by simp [Defs.sites, hx]),
+    fun x hx => h.2.2 x (by simp [Defs.handles, hx])⟩
+
+/-- A site core of the last global of covered definitions is covered. A model's definition gives the layout its
+kept functions' types (`Expr.siteTys`), any other all its own. -/
+theorem siteOk_last {G : List Ty} {defs : Defs G} {u0 : Ty} {body : Expr G [] u0}
+    (h : DefsOk L P ds H (defs.snoc u0 body)) {s : SiteCore} (hs : s ∈ Expr.cores defs body) :
+    SiteOk L P ds H s := by
+  have hin := Expr.inside defs body s hs
+  have hown : ∀ u ∈ s.tys, Avail L u := by
+    intro u hu
+    apply h.1 u
+    cases hm : u0.outsideSteps
+    · rcases List.mem_append.1 hu with hu | hu
+      · simp [Defs.tys, hm, hin.1 u hu]
+      · simp [Defs.tys, hm, hin.2.1 u hu]
+    · simp only [Defs.tys, hm, ite_true, List.mem_append, Expr.siteTys, List.mem_flatMap]
+      exact .inr ⟨s, hs, hu⟩
+  obtain ⟨-, -, hbs, hbh, hG, hD⟩ := hin
+  obtain ⟨Γ, t, G', D', b⟩ := s
+  simp only [SiteCore.tys] at hG hD hbs hbh hown ⊢
+  subst hG
+  obtain rfl := eq_of_heq hD
+  exact ⟨fun u hu => hown u (List.mem_append_left _ hu), fun u hu => hown u (List.mem_append_right _ hu),
+    fun x hx => h.2.1 x (by simp [Defs.sites, hbs x hx]), fun x hx => h.2.2 x (by simp [Defs.handles, hbh x hx]),
+    defsOk_init h⟩
 
 /-- Every site of covered definitions is covered. -/
-theorem siteOk_of : {G : List Ty} → (defs : Defs G) → DefsOk L P ds H defs → ∀ s ∈ defs.sites, SiteOk L P ds H s
+theorem siteOk_of : {G : List Ty} → (defs : Defs G) → DefsOk L P ds H defs → ∀ s ∈ defs.sites,
+    SiteOk L P ds H (siteCore s)
   | [], .nil, _, _, h => nomatch h
-  | _ :: _, .snoc defs u0 body, ⟨ht, hs, hh⟩, s, h => by
-    have hd : DefsOk L P ds H defs := ⟨fun u hu => ht u (by simp [Defs.tys, hu]),
-      fun x hx => hs x (by simp [Defs.sites, hx]), fun x hx => hh x (by simp [Defs.handles, hx])⟩
+  | _ :: _, .snoc defs u0 body, hd, s, h => by
     simp only [Defs.sites, List.mem_append] at h
     rcases h with h | h
-    · exact siteOk_of defs hd s h
-    · -- A model's definition gives the layout its kept functions' types (`Expr.siteTys`), any other all its own.
-      have hown : ∀ u ∈ s.1 ++ Expr.tys s.2.2.body, Avail L u := by
-        obtain ⟨hΓ, hb, -⟩ := Expr.inside defs body s h
-        intro u hu
-        apply ht u
-        cases hm : u0.outsideSteps
-        · rcases List.mem_append.1 hu with hu | hu
-          · simp [Defs.tys, hm, hΓ u hu]
-          · simp [Defs.tys, hm, hb u hu]
-        · simp only [Defs.tys, hm, ite_true, Expr.siteTys, List.mem_append, List.mem_flatMap]
-          exact .inr (.inl ⟨s, h, List.mem_append.1 hu⟩)
-      obtain ⟨hΓ, hb, hbs, hbh, hG, hD⟩ := Expr.inside defs body s h
-      obtain ⟨Γ, t, ⟨site, G', D', hΓ', ht', b⟩⟩ := s
-      simp only at hG hD hΓ hb hbs hbh hown ⊢
-      subst hG
-      obtain rfl := eq_of_heq hD
-      exact ⟨fun u hu => hown u (List.mem_append_left _ hu), fun u hu => hown u (List.mem_append_right _ hu),
-        fun x hx => hs x (by simp [Defs.sites, hbs x hx]), fun x hx => hh x (by simp [Defs.handles, hbh x hx]), hd⟩
-
-/-- The effect site is covered, as `SiteOk` says of a site. -/
-def EffectSiteOk (L : Layout) (P : List AnySite) (ds : List (String × ExternalDeclaredV)) (H : List HandleSite)
-    (s : AnyEffectSite) : Prop :=
-  (∀ u ∈ s.1, Avail L u) ∧ (∀ u ∈ Expr.tys s.2.2.2.body, Avail L u) ∧
-    (∀ x ∈ Expr.sites s.2.2.2.defs s.2.2.2.body, x ∈ P) ∧ (∀ h ∈ Expr.handles s.2.2.2.body, HandleOk ds H h) ∧
-    DefsOk L P ds H s.2.2.2.defs
+    · exact siteOk_of defs (defsOk_init hd) s h
+    · exact siteOk_last hd (List.mem_append_left _ (List.mem_map_of_mem h))
 
 /-- Every effect site of covered definitions is covered. -/
 theorem effectSiteOk_of : {G : List Ty} → (defs : Defs G) → DefsOk L P ds H defs → ∀ s ∈ defs.effectSites,
-    EffectSiteOk L P ds H s
+    SiteOk L P ds H (effectCore s)
   | [], .nil, _, _, h => nomatch h
-  | _ :: _, .snoc defs u0 body, ⟨ht, hs, hh⟩, s, h => by
-    have hd : DefsOk L P ds H defs := ⟨fun u hu => ht u (by simp [Defs.tys, hu]),
-      fun x hx => hs x (by simp [Defs.sites, hx]), fun x hx => hh x (by simp [Defs.handles, hx])⟩
+  | _ :: _, .snoc defs u0 body, hd, s, h => by
     simp only [Defs.effectSites, List.mem_append] at h
     rcases h with h | h
-    · exact effectSiteOk_of defs hd s h
-    · have hown : ∀ u ∈ s.1 ++ Expr.tys s.2.2.2.body, Avail L u := by
-        obtain ⟨hΓ, hb, -⟩ := Expr.insideE defs body s h
-        intro u hu
-        apply ht u
-        cases hm : u0.outsideSteps
-        · rcases List.mem_append.1 hu with hu | hu
-          · simp [Defs.tys, hm, hΓ u hu]
-          · simp [Defs.tys, hm, hb u hu]
-        · simp only [Defs.tys, hm, ite_true, Expr.siteTys, List.mem_append, List.mem_flatMap]
-          exact .inr (.inr ⟨s, h, List.mem_append.1 hu⟩)
-      obtain ⟨hΓ, hb, hbs, hbh, hG, hD⟩ := Expr.insideE defs body s h
-      obtain ⟨Γ, ps, r, ⟨site, G', D', hΓ', hps', b⟩⟩ := s
-      simp only at hG hD hΓ hb hbs hbh hown ⊢
-      subst hG
-      obtain rfl := eq_of_heq hD
-      exact ⟨fun u hu => hown u (List.mem_append_left _ hu), fun u hu => hown u (List.mem_append_right _ hu),
-        fun x hx => hs x (by simp [Defs.sites, hbs x hx]), fun x hx => hh x (by simp [Defs.handles, hbh x hx]), hd⟩
+    · exact effectSiteOk_of defs (defsOk_init hd) s h
+    · exact siteOk_last hd (List.mem_append_right _ (List.mem_map_of_mem h))
 
 theorem envCodes_ok : (Γ : List Ty) → (ρ : Ty.dens Γ) → (σ : Codes Γ) → envCodes L Γ ρ = some σ →
     (∀ u ∈ Γ, Avail L u) → CodesOk L P ds H Γ σ
@@ -869,38 +733,14 @@ theorem envCodes_ok : (Γ : List Ty) → (ρ : Ty.dens Γ) → (σ : Codes Γ) �
           obtain ⟨rfl, rfl⟩ := h
           exact ⟨codeOk_ofTerm hc (ha t (by simp)), envCodes_ok Γ xs _ hcs fun u hu => ha u (by simp [hu])⟩
 
-/-- A site's code over related captured values has no gap behind it, where its body's node types are available and
-what it uses is covered. -/
-theorem Site.code_sound (hC : Covers L P ds) {Γ : List Ty} {t : Ty} (s : Site Γ t)
-    (hb : ∀ u ∈ Expr.tys s.body, Avail L u) (hu : UsesOk L P ds H s.defs s.body)
-    (hw : ∀ x ∈ s.body.uses sendsC s.defs, x.Covered L P H)
-    (σ : Codes Γ) (hσ : CodesOk L P ds H Γ σ) : Sound (fun p => CodeOk L P ds H t p.1) (s.code L σ) :=
+/-- A site core's code over codes of its captured values has no gap behind it, where its body's node types are
+available and what it uses is covered. -/
+theorem SiteCore.code_sound (hC : Covers L P ds) (s : SiteCore) (hb : ∀ u ∈ Expr.tys s.body, Avail L u)
+    (hu : UsesOk L P ds H s.defs s.body) (hw : ∀ x ∈ s.body.uses sendsC s.defs, x.Covered L P H) (σ : Codes s.Γ)
+    (hσ : CodesOk L P ds H s.Γ σ) : Sound (fun p => CodeOk L P ds H s.t p.1) (encode L (s.defs.encode L) s.body σ) :=
   encode_sound s.defs (s.defs.encode L) hC s.body σ hσ hb (fun x h => hu.2.1 x (List.mem_append_left _ h))
     (fun h hm => hu.2.2 h (List.mem_append_left _ hm)) (fun x hx => hw x (List.mem_append_left _ hx))
     (globs_of_uses hC hu hw)
-
-/-- A kept function has a code with no gap behind it, where its captured types and body's node types are available
-and what it uses is covered. -/
-theorem Fun.code_sound (hC : Covers L P ds) {t : Ty} (f : Fun t) (hΓ : ∀ u ∈ f.Γ, Avail L u)
-    (hb : ∀ u ∈ Expr.tys f.body, Avail L u) (hu : UsesOk L P ds H f.defs f.body)
-    (hw : ∀ x ∈ f.body.uses sendsC f.defs, x.Covered L P H) :
-    Sound (fun p => CodeOk L P ds H t p.1) (f.code L) := by
-  unfold Fun.code
-  refine sound_bind (sound_need fun _ => rfl) fun σ hσ => ?_
-  exact encode_sound f.defs (f.defs.encode L) hC f.body σ (envCodes_ok _ _ σ hσ hΓ) hb
-    (fun x h => hu.2.1 x (List.mem_append_left _ h)) (fun h hm => hu.2.2 h (List.mem_append_left _ hm))
-    (fun x hx => hw x (List.mem_append_left _ hx)) (globs_of_uses hC hu hw)
-
-/-- A kept function that returns effects has a code with no gap behind it, as `Fun.code_sound` says. -/
-theorem EffectFun.code_sound (hC : Covers L P ds) {ps : List Ty} {r : Ty} (f : EffectFun ps r)
-    (hΓ : ∀ u ∈ f.Γ, Avail L u) (hb : ∀ u ∈ Expr.tys f.body, Avail L u) (hu : UsesOk L P ds H f.defs f.body)
-    (hw : ∀ x ∈ f.body.uses sendsC f.defs, x.Covered L P H) :
-    Sound (fun p => CodeOk L P ds H (.fn ps r) p.1) (f.code L) := by
-  unfold EffectFun.code
-  refine sound_bind (sound_need fun _ => rfl) fun σ hσ => ?_
-  exact encode_sound f.defs (f.defs.encode L) hC f.body σ (envCodes_ok _ _ σ hσ hΓ) hb
-    (fun x h => hu.2.1 x (List.mem_append_left _ h)) (fun h hm => hu.2.2 h (List.mem_append_left _ hm))
-    (fun x hx => hw x (List.mem_append_left _ hx)) (globs_of_uses hC hu hw)
 
 /-- What covered definitions' site uses is covered. -/
 theorem usesOk_of_defsOk {G Γ : List Ty} {t : Ty} {D : Defs G} {e : Expr G Γ t} (hD : DefsOk L P ds H D)
@@ -917,13 +757,18 @@ theorem usesOk_of_defsOk {G Γ : List Ty} {t : Ty} {D : Defs G} {e : Expr G Γ t
 
 end
 
+/-- A checked spec's definitions are covered in each service's layout. -/
+theorem defsOk_ofService (c : CheckedSpec) {v : ServiceV} {bnd : BoundsV v.records} (hv : v ∈ c.spec.services) :
+    DefsOk (Layout.ofService c.program.defs v bnd) c.P v.declared c.program.defs.handles c.program.defs :=
+  ⟨fun u hu hs => ofService_has c.program.defs v bnd u
+    (List.mem_filter.2 ⟨List.mem_append_left _ (List.mem_append_right _ hu), sortable_of_sorted u hs⟩), fun _ h => h,
+    fun h hm => handleOk_of_named hv hm (c.handles h hm)⟩
+
 /-- Every site of a checked spec's program is covered in each service's layout, so a kept function at one of them,
 and a pending request's `on_answer` and `ensures`, have codes with no layout gap behind them. -/
 theorem sites_ofService (c : CheckedSpec) {v : ServiceV} {bnd : BoundsV v.records} (hv : v ∈ c.spec.services) :
-    ∀ s ∈ c.P, SiteOk (Layout.ofService c.program.defs v bnd) c.P v.declared c.program.defs.handles s :=
-  siteOk_of c.program.defs ⟨fun u hu hs => ofService_has c.program.defs v bnd u
-    (List.mem_filter.2 ⟨List.mem_append_left _ (List.mem_append_right _ hu), sortable_of_sorted u hs⟩), fun _ h => h,
-    fun h hm => handleOk_of_named hv hm (c.handles h hm)⟩
+    ∀ s ∈ c.P, SiteOk (Layout.ofService c.program.defs v bnd) c.P v.declared c.program.defs.handles (siteCore s) :=
+  siteOk_of c.program.defs (defsOk_ofService c hv)
 
 /-- A site's code over related captured values has no gap behind it. -/
 def SiteCodeOk (L : Layout) (P : List AnySite) (ds : List (String × ExternalDeclaredV)) (H : List HandleSite) (s : AnySite) :
@@ -991,6 +836,24 @@ theorem root_response {r : ResponseV v.records v.event} (hr : r ∈ v.responses)
 
 end
 
+/-- A site core covered in a service's layout whose sites, handles and sends are among those of a function the step
+runs (`rootUses`) has a code with no layout gap behind it over codes of its captured values, where its type reads none
+of the program's sites or handles. -/
+theorem SiteCore.code_ofService (c : CheckedSpec) {v : ServiceV} {bnd : BoundsV v.records} (s : SiteCore)
+    (h : SiteOk (Layout.ofService c.program.defs v bnd) c.P v.declared c.program.defs.handles s)
+    {r : Uses} (hr : r ∈ rootUses v) (hS : ∀ x ∈ s.body.uses sitesC s.defs, x ∈ r.1)
+    (hH : ∀ x ∈ s.body.uses handlesC s.defs, x ∈ r.2.1) (hW : ∀ x ∈ s.body.uses sendsC s.defs, x ∈ rootSends r)
+    (hfree : s.t.phFree = true) (σ : Codes s.Γ)
+    (hσ : CodesOk (Layout.ofService c.program.defs v bnd) (s.body.uses sitesC s.defs) v.declared
+      (s.body.uses handlesC s.defs) s.Γ σ) :
+    Sound (fun p => CodeOk (Layout.ofService c.program.defs v bnd) c.P v.declared c.program.defs.handles s.t p.1)
+      (encode (Layout.ofService c.program.defs v bnd) (s.defs.encode (Layout.ofService c.program.defs v bnd)) s.body σ) := by
+  have hu := usesOk_of_defsOk h.2.2.2.2 h.2.2.1 h.2.2.2.1
+  have hC := covers_uses (bnd := bnd) c.program.defs.parts v hu.2.1
+  have hw := sends_covered (bnd := bnd) c.program.defs.parts v hr hS hH hu.2.1
+  exact sound_free hfree (SiteCore.code_sound hC s h.2.1 ⟨hu.1, fun _ h => h, fun x hx => ⟨hx, (hu.2.2 x hx).2⟩⟩
+    (fun x hx => hw x (hW x hx)) σ hσ)
+
 /-- A site of a checked spec's program that a function of the step uses, as a pending request's `on_answer` and
 `ensures` and an own command's `on_answer` are, has a code with no layout gap behind it in each service's layout: it
 is read against what it uses, which the layout covers, and its type reads none of the program's sites or handles. -/
@@ -999,16 +862,9 @@ theorem Site.code_ofService (c : CheckedSpec) {v : ServiceV} {bnd : BoundsV v.re
     SiteCodeOk (Layout.ofService c.program.defs v bnd) c.P v.declared c.program.defs.handles s := fun σ hσ => by
   obtain ⟨r, hr, hsr⟩ := hr
   obtain ⟨G, Γ, t, D, e, rfl⟩ := rootUses_form r hr
-  have h := sites_ofService (bnd := bnd) c hv _ hs
-  have hu := usesOk_of_defsOk h.2.2.2.2 h.2.2.1 h.2.2.2.1
-  have hC := covers_uses (bnd := bnd) c.program.defs.parts v hu.2.1
-  have hw := sends_covered (bnd := bnd) c.program.defs.parts v hr (Expr.uses_closed nested_sites hsr)
-    (Expr.uses_closed nested_handles hsr) hu.2.1
-  have hΓ : Ty.isDatas s.1 = true := s.2.2.hΓ
-  exact sound_free (phFree_of_data _ s.2.2.ht) (Site.code_sound hC s.2.2 h.2.1
-    ⟨hu.1, fun _ h => h, fun x hx => ⟨hx, (hu.2.2 x hx).2⟩⟩
-    (fun x hx => hw x (List.mem_append_right _ (List.mem_flatMap.2 ⟨s, hsr, hx⟩)))
-    σ ((codesOk_free s.1 (phFrees_of_data _ hΓ) σ).1 hσ))
+  exact SiteCore.code_ofService c (siteCore s) (sites_ofService c hv _ hs) hr (Expr.uses_closed nested_sites hsr)
+    (Expr.uses_closed nested_handles hsr) (fun x hx => List.mem_append_right _ (List.mem_flatMap.2 ⟨s, hsr, hx⟩))
+    (phFree_of_data _ s.2.2.ht) σ ((codesOk_free s.1 (phFrees_of_data _ s.2.2.hΓ) σ).1 hσ)
 
 /-- A function the step runs, at a site of a checked spec's program, has a code with no layout gap behind it in each
 service's layout, as `Site.code_ofService` says. -/
@@ -1017,11 +873,10 @@ theorem Fun.code_ofService (c : CheckedSpec) {v : ServiceV} {bnd : BoundsV v.rec
     Sound (fun p => CodeOk (Layout.ofService c.program.defs v bnd) c.P v.declared c.program.defs.handles t p.1)
       (f.code (Layout.ofService c.program.defs v bnd)) := by
   have h := sites_ofService (bnd := bnd) c hv _ hf
-  have hu := usesOk_of_defsOk h.2.2.2.2 h.2.2.1 h.2.2.2.1
-  have hC := covers_uses (bnd := bnd) c.program.defs.parts v hu.2.1
-  have hw := sends_covered (bnd := bnd) c.program.defs.parts v hr (fun _ h => h) (fun _ h => h) hu.2.1
-  exact sound_free (phFree_of_data t f.ht) (Fun.code_sound hC f h.1 h.2.1
-    ⟨hu.1, fun _ h => h, fun x hx => ⟨hx, (hu.2.2 x hx).2⟩⟩ (fun x hx => hw x (List.mem_append_left _ hx)))
+  unfold Fun.code
+  exact sound_bind (sound_need fun _ => rfl) fun σ hσ => SiteCore.code_ofService c (siteCore f.asSite) h hr
+    (fun _ h => h) (fun _ h => h) (fun x hx => List.mem_append_left _ hx) (phFree_of_data t f.ht) σ
+    (envCodes_ok _ _ σ hσ h.1)
 
 /-- A function returning effects that the step runs, at an effect site of a checked spec's program, has a code with
 no layout gap behind it in each service's layout, where its type reads none of the program's sites or handles. -/
@@ -1029,14 +884,9 @@ theorem EffectFun.code_ofService (c : CheckedSpec) {v : ServiceV} {bnd : BoundsV
     (f : EffectFun ps r) (hf : f.asSite ∈ c.E) (hr : f.uses ∈ rootUses v) (hfree : (Ty.fn ps r).phFree = true) :
     Sound (fun p => CodeOk (Layout.ofService c.program.defs v bnd) c.P v.declared c.program.defs.handles (.fn ps r) p.1)
       (f.code (Layout.ofService c.program.defs v bnd)) := by
-  have h := effectSiteOk_of c.program.defs
-    ⟨fun u hu hs => ofService_has c.program.defs v bnd u
-      (List.mem_filter.2 ⟨List.mem_append_left _ (List.mem_append_right _ hu), sortable_of_sorted u hs⟩), fun _ h => h,
-      fun h hm => handleOk_of_named hv hm (c.handles h hm)⟩ _ hf
-  have hu := usesOk_of_defsOk h.2.2.2.2 h.2.2.1 h.2.2.2.1
-  have hC := covers_uses (bnd := bnd) c.program.defs.parts v hu.2.1
-  have hw := sends_covered (bnd := bnd) c.program.defs.parts v hr (fun _ h => h) (fun _ h => h) hu.2.1
-  exact sound_free hfree (EffectFun.code_sound hC f h.1 h.2.1 ⟨hu.1, fun _ h => h, fun x hx => ⟨hx, (hu.2.2 x hx).2⟩⟩
-    (fun x hx => hw x (List.mem_append_left _ hx)))
+  have h := effectSiteOk_of c.program.defs (defsOk_ofService (bnd := bnd) c hv) _ hf
+  unfold EffectFun.code
+  exact sound_bind (sound_need fun _ => rfl) fun σ hσ => SiteCore.code_ofService c (effectCore f.asSite) h hr
+    (fun _ h => h) (fun _ h => h) (fun x hx => List.mem_append_left _ hx) hfree σ (envCodes_ok _ _ σ hσ h.1)
 
 end Tazuna.Smt

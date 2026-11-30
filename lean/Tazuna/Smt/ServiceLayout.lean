@@ -19,12 +19,33 @@ open Tazuna.Ir
 section
 variable {G : List Ty}
 
+/-- What coverage reads of a site or an effect site: the types of the values it captures and its body over the
+definitions it sees. The two kinds of site differ only in what their body returns. -/
+structure SiteCore where
+  Γ : List Ty
+  t : Ty
+  G : List Ty
+  defs : Defs G
+  body : Expr G Γ t
+
+/-- A site's core. -/
+abbrev siteCore (s : AnySite) : SiteCore := ⟨s.1, s.2.1, s.2.2.G, s.2.2.defs, s.2.2.body⟩
+
+/-- An effect site's core. -/
+abbrev effectCore (s : AnyEffectSite) : SiteCore := ⟨s.1, .fn s.2.1 s.2.2.1, s.2.2.2.G, s.2.2.2.defs, s.2.2.2.body⟩
+
+/-- The types a site core captures and computes with. -/
+def SiteCore.tys (s : SiteCore) : List Ty := s.Γ ++ Expr.tys s.body
+
+/-- The cores of the sites and effect sites an expression writes. -/
+def _root_.Tazuna.Ir.Expr.cores {Γ : List Ty} {t : Ty} (D : Defs G) (e : Expr G Γ t) : List SiteCore :=
+  (Expr.sites D e).map siteCore ++ (Expr.effectSites D e).map effectCore
+
 /-- The types a model's definition gives a layout: those its kept functions capture and compute with, as a create
 bound's table is read through its code, and none of the model's own values, which are no state, input or effect of a
 service. -/
 def _root_.Tazuna.Ir.Expr.siteTys {Γ : List Ty} {t : Ty} (D : Defs G) (e : Expr G Γ t) : List Ty :=
-  (Expr.sites D e).flatMap (fun s => s.1 ++ Tazuna.Smt.Expr.tys s.2.2.body) ++
-    (Expr.effectSites D e).flatMap (fun s => s.1 ++ Tazuna.Smt.Expr.tys s.2.2.2.body)
+  (Expr.cores D e).flatMap SiteCore.tys
 
 /-- The type of every node of every definition, but of a model's or a scenario's definition (`Ty.outsideSteps`) only
 its kept functions'. -/

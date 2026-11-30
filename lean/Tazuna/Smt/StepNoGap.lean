@@ -1191,10 +1191,7 @@ theorem Fun.uses_sub {t : Ty} {f : Fun t} (hf : f.asSite ∈ c.P) : ∀ s ∈ f.
 
 theorem EffectFun.uses_sub {ps : List Ty} {r : Ty} {f : EffectFun ps r} (hf : f.asSite ∈ c.E) :
     ∀ s ∈ f.uses.1, s ∈ c.P := by
-  have h := effectSiteOk_of c.program.defs
-    ⟨fun u hu hs => ofService_has c.program.defs v ⟨[], 0, 0⟩ u
-      (List.mem_filter.2 ⟨List.mem_append_left _ (List.mem_append_right _ hu), sortable_of_sorted u hs⟩), fun _ h => h,
-      fun h hm => handleOk_of_named hv hm (c.handles h hm)⟩ _ hf
+  have h := effectSiteOk_of c.program.defs (defsOk_ofService (bnd := ⟨[], 0, 0⟩) c hv) _ hf
   exact (usesOk_of_defsOk h.2.2.2.2 h.2.2.1 h.2.2.2.1).2.1
 
 /-- What the step's and the response goals' functions use is the program's. -/
