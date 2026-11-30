@@ -381,6 +381,13 @@ theorem holds_ite_tt {c a : Term} {b : Bool} (h : (c.denote M).toBool = b) : Hol
 theorem holds_ite_hit {c a : Term} : Holds M (.ite c a tt) ↔ (Holds M c → Holds M a) := by
   rw [holds_ite]; unfold Holds; cases (c.denote M).toBool <;> simp; rfl
 
+/-- A guarded condition `ite c a tt` that both bounds a fact `Q` and implies `R` wherever `c` holds, from one proof
+under `c`. -/
+theorem holds_ite_split {c a : Term} {Q R : Prop} (h : Holds M c → (Holds M a ↔ Q) ∧ (Holds M a → R)) :
+    (Holds M (.ite c a tt) ↔ (Holds M c → Q)) ∧ (Holds M (.ite c a tt) → Holds M c → R) := by
+  rw [holds_ite_hit]
+  exact ⟨imp_congr_right fun hc => (h hc).1, fun ha hc => (h hc).2 (ha hc)⟩
+
 end
 
 end Tazuna.Smt
