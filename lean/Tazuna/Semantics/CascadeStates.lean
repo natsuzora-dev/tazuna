@@ -1,7 +1,7 @@
 import Tazuna.Semantics.StepRen
 
-/-! The steps in progress a step's cascade passes in the semantics' order: where the cascade starts (`begins`, read
-off `step`'s branches as `Begins` is), and each step in progress `settle` reaches from there. explore checks two
+/-! The steps in progress a step's cascade passes in the semantics' order: where the cascade starts (`begins`), and
+each step in progress `settle` reaches from there. explore checks two
 waiting own effects of a commute target at each of them, reading them off the one run of the step (`stepStates`,
 which is `step` with them, `stepStates_eq`). Related states on related inputs pass related steps in progress
 (`begins_ren`, `cascadeStates_ren`). -/
@@ -9,78 +9,6 @@ which is `step` with them, `stepStates_eq`). Related states on related inputs pa
 namespace Tazuna.Ir.Step
 
 variable (T : List TypeDecl) {v : ServiceV}
-
-/-- Where a step from `s` on `x` starts its cascade (`Begins`), or none where it starts none: an accepted command, a
-matched answer whose `ensures` holds, an event, or a clock line the state does not refuse (`clockRefusal`) whose timer
-is due, each
-where its events apply without a fault. -/
-def begins (s : State v) : Input v → Option (Acc v)
-  | .command i caller input =>
-    match execCommand T { state := s } (v.commands.get i) (outside caller) input with
-    | .ok (.accepted a) => some a
-    | _ => none
-  | .query .. => none
-  | .answer to ⟨t, value⟩ =>
-    match s.pending.find? (·.id == to) with
-    | none => none
-    | some p => match Ty.same t (answerTy p.request.output p.request.rejection) with
-      | none => none
-      | some ⟨h⟩ => match broken (p.request.holds (h ▸ value)) with
-        | _ :: _ => none
-        | [] => (applyEvents T { state := { s with pending := s.pending.filter (·.id != to) } }
-            (p.request.onAnswer.fn (h ▸ value, ()))).toOption
-  | .event i value => (applyEvents T { state := s } [(v.subscribes.get i).wrap.fn (value, ())]).toOption
-  | .clock time t =>
-    match clockRefusal s time with
-    | some _ => none
-    | none =>
-    match fire { s with now := time } t with
-    | none => none
-    | some (s', effs) => (start { state := s' } effs).toOption
-
-theorem begins_spec {s : State v} {x : Input v} {a : Acc v} (h : begins T s x = some a) : Begins T s x a := by
-  cases x with
-  | command i caller input =>
-    simp only [begins] at h
-    split at h
-    · cases h; exact .command i caller input a (by assumption)
-    · cases h
-  | query => simp [begins] at h
-  | answer to w =>
-    obtain ⟨t, value⟩ := w
-    simp only [begins] at h
-    split at h
-    · cases h
-    · rename_i p hp
-      split at h
-      · cases h
-      · rename_i he _
-        split at h
-        · cases h
-        · rename_i hb
-          cases ha : applyEvents T { state := { s with pending := s.pending.filter (·.id != to) } }
-            (p.request.onAnswer.fn (he ▸ value, ())) with
-          | error => rw [ha] at h; cases h
-          | ok a' =>
-            rw [ha] at h
-            cases h
-            exact .answer to value p he _ hp hb ha
-  | event i value =>
-    simp only [begins] at h
-    cases ha : applyEvents T { state := s } [(v.subscribes.get i).wrap.fn (value, ())] with
-    | error => rw [ha] at h; cases h
-    | ok a' => rw [ha] at h; cases h; exact .event i value _ ha
-  | clock time t =>
-    simp only [begins] at h
-    split at h
-    · cases h
-    · rename_i hnow
-      split at h
-      · cases h
-      · rename_i s' effs hf
-        cases ha : start { state := s' } effs with
-        | error => rw [ha] at h; cases h
-        | ok a' => rw [ha] at h; cases h; exact .clock time t s' effs _ hnow hf ha
 
 /-- The steps in progress the cascade passes from `a` in the semantics' order: `a`, then after each internal step
 the one it reaches, until no own effect waits, the fuel ends or an internal step faults. -/
@@ -186,12 +114,12 @@ theorem stepStates_eq (s : State v) (x : Input v) :
   | event i value => simp only [stepStates, step, begins]; rw [finishStates_eq]
   | clock time t =>
     simp only [stepStates, step, begins]
-    split
-    · rfl
-    · rename_i hcr
+    cases hcr : clockRefusal s time with
+    | some => rfl
+    | none =>
       cases hf : fire { s with now := time } t with
-      | none => simp only [hcr]; rfl
-      | some y => obtain ⟨s', effs⟩ := y; simp only [hcr]; rw [finishStates_eq]
+      | none => rfl
+      | some y => obtain ⟨s', effs⟩ := y; simp only; rw [finishStates_eq]
 
 section Ren
 variable {T} {R : Ren}

@@ -577,6 +577,78 @@ inductive Begins (s : State v) : Input v → Acc v → Prop
       clockRefusal s time = none → fire { s with now := time } t = some (s', effs) → start { state := s' } effs = .ok a →
       Begins s (.clock time t) a
 
+/-- Where a step from `s` on `x` starts its cascade (`Begins`), or none where it starts none: an accepted command, a
+matched answer whose `ensures` holds, an event, or a clock line the state does not refuse (`clockRefusal`) whose timer
+is due, each
+where its events apply without a fault. -/
+def begins (s : State v) : Input v → Option (Acc v)
+  | .command i caller input =>
+    match execCommand T { state := s } (v.commands.get i) (outside caller) input with
+    | .ok (.accepted a) => some a
+    | _ => none
+  | .query .. => none
+  | .answer to ⟨t, value⟩ =>
+    match s.pending.find? (·.id == to) with
+    | none => none
+    | some p => match Ty.same t (answerTy p.request.output p.request.rejection) with
+      | none => none
+      | some ⟨h⟩ => match broken (p.request.holds (h ▸ value)) with
+        | _ :: _ => none
+        | [] => (applyEvents T { state := { s with pending := s.pending.filter (·.id != to) } }
+            (p.request.onAnswer.fn (h ▸ value, ()))).toOption
+  | .event i value => (applyEvents T { state := s } [(v.subscribes.get i).wrap.fn (value, ())]).toOption
+  | .clock time t =>
+    match clockRefusal s time with
+    | some _ => none
+    | none =>
+    match fire { s with now := time } t with
+    | none => none
+    | some (s', effs) => (start { state := s' } effs).toOption
+
+theorem begins_spec {s : State v} {x : Input v} {a : Acc v} (h : begins T s x = some a) : Begins T s x a := by
+  cases x with
+  | command i caller input =>
+    simp only [begins] at h
+    split at h
+    · cases h; exact .command i caller input a (by assumption)
+    · cases h
+  | query => simp [begins] at h
+  | answer to w =>
+    obtain ⟨t, value⟩ := w
+    simp only [begins] at h
+    split at h
+    · cases h
+    · rename_i p hp
+      split at h
+      · cases h
+      · rename_i he _
+        split at h
+        · cases h
+        · rename_i hb
+          cases ha : applyEvents T { state := { s with pending := s.pending.filter (·.id != to) } }
+            (p.request.onAnswer.fn (he ▸ value, ())) with
+          | error => rw [ha] at h; cases h
+          | ok a' =>
+            rw [ha] at h
+            cases h
+            exact .answer to value p he _ hp hb ha
+  | event i value =>
+    simp only [begins] at h
+    cases ha : applyEvents T { state := s } [(v.subscribes.get i).wrap.fn (value, ())] with
+    | error => rw [ha] at h; cases h
+    | ok a' => rw [ha] at h; cases h; exact .event i value _ ha
+  | clock time t =>
+    simp only [begins] at h
+    split at h
+    · cases h
+    · rename_i hnow
+      split at h
+      · cases h
+      · rename_i s' effs hf
+        cases ha : start { state := s' } effs with
+        | error => rw [ha] at h; cases h
+        | ok a' => rw [ha] at h; cases h; exact .clock time t s' effs _ hnow hf ha
+
 end Step
 
 /-- Runs the inputs in order from `s`: the final state and every step's result. -/
