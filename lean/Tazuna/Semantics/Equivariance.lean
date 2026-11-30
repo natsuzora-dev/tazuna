@@ -138,7 +138,7 @@ theorem pick_multi {α β : Type} {r : α → β → Prop} {wins : Int → Int �
     (∃ e, Builtin.pick wins key xs = .error e ∧ Builtin.pick wins key' ys = .error e) ∨
       ∃ a b, Builtin.pick wins key xs = .ok a ∧ Builtin.pick wins key' ys = .ok b ∧ r a b := by
   match xs, ys, h.length_eq with
-  | [], [], _ => exact .inl ⟨false, rfl, rfl⟩
+  | [], [], _ => exact .inl ⟨.empty, rfl, rfl⟩
   | x :: rest, y :: rest', _ =>
     have hb : rest.foldl (fun m z => if wins (key z) m then key z else m) (key x) =
         rest'.foldl (fun m z => if wins (key' z) m then key' z else m) (key' y) := by
@@ -163,11 +163,11 @@ theorem pick_multi {α β : Type} {r : α → β → Prop} {wins : Int → Int �
     | l, [b] =>
       obtain ⟨a, rfl, hab⟩ := hf.flip.singleton
       exact .inr ⟨a, b, rfl, rfl, hab⟩
-    | [], [] => exact .inl ⟨true, rfl, rfl⟩
+    | [], [] => exact .inl ⟨.tie, rfl, rfl⟩
     | [], _ :: _ :: _ | _ :: _ :: _, [] => exact absurd hf.length_eq (by simp)
-    | _ :: _ :: _, _ :: _ :: _ => exact .inl ⟨true, rfl, rfl⟩
+    | _ :: _ :: _, _ :: _ :: _ => exact .inl ⟨.tie, rfl, rfl⟩
 
-theorem ofPick_rel {a : Ty} {x y : Except Bool a.den}
+theorem ofPick_rel {a : Ty} {x y : Except Builtin.PickFailure a.den}
     (h : (∃ e, x = .error e ∧ y = .error e) ∨ ∃ u v, x = .ok u ∧ y = .ok v ∧ Ty.relV R a u v) :
     Ty.relV R (Ty.result a .pickError) (Ty.ofPick x) (Ty.ofPick y) := by
   rcases h with ⟨e, rfl, rfl⟩ | ⟨u, v, rfl, rfl, huv⟩

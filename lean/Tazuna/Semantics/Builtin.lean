@@ -10,14 +10,19 @@ namespace Tazuna.Ir
 
 namespace Builtin
 
-/-- The one item whose key wins against every other: `none` reports an empty bag, `some none` a tie. -/
-def pick {α : Type} (wins : Int → Int → Bool) (key : α → Int) : List α → Except Bool α
-  | [] => .error false
+/-- Why `pick` found no item, as the DSL's `PickError` says it. -/
+inductive PickFailure where
+  | empty
+  | tie
+
+/-- The one item whose key wins against every other. -/
+def pick {α : Type} (wins : Int → Int → Bool) (key : α → Int) : List α → Except PickFailure α
+  | [] => .error .empty
   | x :: rest =>
     let best := rest.foldl (fun m y => if wins (key y) m then key y else m) (key x)
     match (x :: rest).filter (key · == best) with
     | [w] => .ok w
-    | _ => .error true
+    | _ => .error .tie
 
 def sumBy {α : Type} (f : α → Int) (xs : List α) : Int := (xs.map f).foldl (· + ·) 0
 
@@ -59,10 +64,10 @@ def Ty.error {a e : Ty} (x : e.den) : (Ty.result a e).den := .inr (.inl (x, ()))
 def Ty.some {a : Ty} (x : a.den) : (Ty.option a).den := .inl (x, ())
 def Ty.none {a : Ty} : (Ty.option a).den := .inr (.inl ())
 
-def Ty.ofPick {a : Ty} : Except Bool a.den → (Ty.result a .pickError).den
+def Ty.ofPick {a : Ty} : Except PickFailure a.den → (Ty.result a .pickError).den
   | .ok x => Ty.ok x
-  | .error false => Ty.error (e := .pickError) (.inl ())
-  | .error true => Ty.error (e := .pickError) (.inr (.inl ()))
+  | .error .empty => Ty.error (e := .pickError) (.inl ())
+  | .error .tie => Ty.error (e := .pickError) (.inr (.inl ()))
 
 mutual
 theorem Ty.isData_inst {args : List Ty} (h : ∀ t ∈ args, t.isData = true) :

@@ -1635,7 +1635,7 @@ theorem pick_best (htot : ∀ a b, a ≠ b → wins a b = true ∨ wins b a = tr
 theorem pick_eq (htot : ∀ a b, a ≠ b → wins a b = true ∨ wins b a = true) (l : List α) :
     Builtin.pick wins key l = match l.find? (winsAll wins key l) with
       | some w => .ok w
-      | none => .error (!l.isEmpty) := by
+      | none => .error (if l.isEmpty then .empty else .tie) := by
   match l with
   | [] => rfl
   | x :: rest =>
@@ -1808,7 +1808,7 @@ theorem pickCode_rel (lt : Term → Term → Term) (wins : Int → Int → Bool)
       exact ctorOf_rel (vs := [[a], [Ty.pickError]]) ⟨1, by simp⟩ _ emT h8 (Alts.inj ⟨0, by simp⟩ (), ())
         ⟨_, _, rfl, ctorOf_rel (vs := [[], []]) ⟨0, by simp⟩ [] emI h7 () rfl, rfl⟩
     | cons y ys =>
-      simp only [List.any_cons, Bool.true_or, ite_true, List.isEmpty_cons, Bool.not_false]
+      simp only [List.any_cons, Bool.true_or, ite_true, List.isEmpty_cons]
       exact ctorOf_rel (vs := [[a], [Ty.pickError]]) ⟨1, by simp⟩ _ tieT h6 (Alts.inj ⟨1, by simp⟩ (), ())
         ⟨_, _, rfl, ctorOf_rel (vs := [[], []]) ⟨1, by simp⟩ [] tieI h5 () rfl, rfl⟩
 
