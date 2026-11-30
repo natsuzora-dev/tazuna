@@ -56,19 +56,29 @@ def SymInput.LiveJ (P : List AnySite) (inp : SymInput v shs n) (a : Step.Acc v) 
   ∀ i ns, eventDecl v = some i → inp.evs P i = some ns →
     Step.LiveOk i (· ∈ ns) (v.liveSites i (fun k => ns.contains k) inp.isClock) a
 
-/-- Whether some kind of `inps` can have an effect answered at `s1` and one answered at `s2` waiting together: the own
-effects it can queue (`SymInput.live`) take both sites, or it cannot bound them. -/
-def together (P : List AnySite) (inps : List (SymInput v shs n)) (s1 s2 : SiteId) : Bool :=
-  inps.any fun inp => match inp.live P with
-    | some l => decide (s1 ∈ l ∧ s2 ∈ l)
-    | none => true
+/-- Whether a step of the kind can queue an own effect answered at `s`: the own effects it can queue
+(`SymInput.live`) take the site, or it cannot bound them. -/
+def SymInput.queues (P : List AnySite) (inp : SymInput v shs n) (s : SiteId) : Bool :=
+  match inp.live P with
+  | some l => decide (s ∈ l)
+  | none => true
 
-theorem together_of {P : List AnySite} {inps : List (SymInput v shs n)} {inp : SymInput v shs n} (hm : inp ∈ inps)
-    {s1 s2 : SiteId} (h : ∀ l, inp.live P = some l → s1 ∈ l ∧ s2 ∈ l) : together P inps s1 s2 = true := by
-  refine List.any_eq_true.2 ⟨inp, hm, ?_⟩
+theorem SymInput.queues_of {P : List AnySite} {inp : SymInput v shs n} {s : SiteId}
+    (h : ∀ l, inp.live P = some l → s ∈ l) : inp.queues P s = true := by
+  unfold SymInput.queues
   cases hl : inp.live P with
   | none => rfl
   | some l => exact decide_eq_true (h l hl)
+
+/-- Whether some kind of `inps` can have an effect answered at `s1` and one answered at `s2` waiting together: it can
+queue both. -/
+def together (P : List AnySite) (inps : List (SymInput v shs n)) (s1 s2 : SiteId) : Bool :=
+  inps.any fun inp => inp.queues P s1 && inp.queues P s2
+
+theorem together_of {P : List AnySite} {inps : List (SymInput v shs n)} {inp : SymInput v shs n} (hm : inp ∈ inps)
+    {s1 s2 : SiteId} (h : ∀ l, inp.live P = some l → s1 ∈ l ∧ s2 ∈ l) : together P inps s1 s2 = true :=
+  List.any_eq_true.2 ⟨inp, hm, by
+    rw [Bool.and_eq_true]; exact ⟨SymInput.queues_of fun l hl => (h l hl).1, SymInput.queues_of fun l hl => (h l hl).2⟩⟩
 
 /-- The events the cascade's internal steps can apply: those its functions build (`ServiceV.cascadeEvs`) and those an
 `on_answer` returns, read off every answer site; none where a value a step starts from or an answer site captures can
@@ -109,12 +119,10 @@ def SymInput.co (P : List AnySite) (inp : SymInput v shs n) : Option KindCo := d
 def SymInput.CoJ (P : List AnySite) (inp : SymInput v shs n) (a : Step.Acc v) : Prop :=
   ∀ c, inp.co P = some c → Step.QueueCo c.casc c.entry a
 
-/-- Whether some kind of `inps` can have effects answered at `s1` and `s2` waiting together: both are among the own
-effects it can queue (`SymInput.live`) and its steps can start the two together (`SymInput.co`). -/
+/-- Whether some kind of `inps` can have effects answered at `s1` and `s2` waiting together: it can queue both and its
+steps can start the two together (`SymInput.co`). -/
 def coQueued (P : List AnySite) (inps : List (SymInput v shs n)) (s1 s2 : SiteId) : Bool :=
-  inps.any fun inp => (match inp.live P with
-    | some l => decide (s1 ∈ l ∧ s2 ∈ l)
-    | none => true) && match inp.co P with
+  inps.any fun inp => (inp.queues P s1 && inp.queues P s2) && match inp.co P with
     | some c => c.rel s1 s2
     | none => true
 
@@ -126,9 +134,7 @@ def KindCo.pat (c : KindCo) (s : SiteId) : SPat :=
 /-- What an effect answered at `s` sends in any step of `inps` that can queue it: what every such kind allows. -/
 def sendPat (P : List AnySite) (inps : List (SymInput v shs n)) (s : SiteId) : SPat :=
   SPat.common (inps.filterMap fun inp =>
-    if (match inp.live P with
-      | some l => decide (s ∈ l)
-      | none => true) then
+    if inp.queues P s then
       some (match inp.co P with
         | some c => c.pat s
         | none => .any)
@@ -138,11 +144,8 @@ theorem coQueued_of {P : List AnySite} {inps : List (SymInput v shs n)} {inp : S
     {s1 s2 : SiteId} (hl : ∀ l, inp.live P = some l → s1 ∈ l ∧ s2 ∈ l)
     (hc : ∀ c, inp.co P = some c → c.rel s1 s2 = true) : coQueued P inps s1 s2 = true := by
   refine List.any_eq_true.2 ⟨inp, hm, ?_⟩
-  rw [Bool.and_eq_true]
-  constructor
-  · cases h : inp.live P with
-    | none => rfl
-    | some l => exact decide_eq_true (hl l h)
+  rw [Bool.and_eq_true, Bool.and_eq_true]
+  refine ⟨⟨SymInput.queues_of fun l h => (hl l h).1, SymInput.queues_of fun l h => (hl l h).2⟩, ?_⟩
   · cases h : inp.co P with
     | none => rfl
     | some c => exact hc c h
@@ -514,12 +517,7 @@ theorem fits_at {inps : List (SymInput v shs n)} {inp : SymInput v shs n} (hm : 
         rcases (hc c hco).1 o ho with h | ⟨p, hp, hf⟩
         · exact absurd h hn
         · exact OwnEffectV.fits_common (List.mem_map.2 ⟨_, List.mem_filter.2 ⟨hp, by simp⟩, rfl⟩) hf
-  have hlive : (match inp.live P with
-      | some l => decide (o.site ∈ l)
-      | none => true) = true := by
-    cases h : inp.live P with
-    | none => rfl
-    | some l => exact decide_eq_true (liveJ_site hl o ho l h)
+  have hlive : inp.queues P o.site = true := SymInput.queues_of fun l h => liveJ_site hl o ho l h
   exact OwnEffectV.fits_common (List.mem_filterMap.2 ⟨inp, hm, by rw [hlive]; rfl⟩) hkind
 
 end
