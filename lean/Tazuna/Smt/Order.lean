@@ -19,17 +19,50 @@ def lexT (a b : Term × Term) : Term × Term :=
   let eq := Term.and a.2 (.not a.1)
   (.or a.1 (.and eq b.1), .or a.1 (.and eq b.2))
 
--- Every index comes from `List.range ats.length`, so the default is never read (`getD_map_range`).
-set_option linter.tazuna.silentDefault false in
-/-- Pairs of variant indices below `n` whose atoms stand in `rel`. -/
-def atomPairs (ats : List String) (rel : String → String → Bool) : List (Nat × Nat) :=
-  (List.range ats.length).flatMap fun k => (List.range ats.length).filterMap fun j =>
-    if rel (ats.getD k "") (ats.getD j "") then some (k, j) else none
+/-- The rank of `s` among the strings `S`: how many of them come before it. -/
+def rank (S : List String) (s : String) : Int := ((S.filter (· < s)).length : Int)
 
-/-- An enumeration's order: `isK k x` says `x` is variant `k`, and variants compare by their atoms `ats`. -/
+theorem rank_lt {S : List String} {s t : String} (hs : s ∈ S) (h : s < t) : rank S s < rank S t := by
+  unfold rank
+  have e : (S.filter (· < t)).filter (· < s) = S.filter (· < s) := by
+    rw [List.filter_filter]
+    congr 1; funext x
+    by_cases hx : x < s
+    · simp [hx, String.lt_trans hx h]
+    · simp [hx]
+  have hl := List.length_eq_countP_add_countP (fun x => decide (x < s)) (l := S.filter (· < t))
+  simp only [List.countP_eq_length_filter, e] at hl
+  have hm : s ∈ (S.filter (· < t)).filter (fun x => decide ¬ (decide (x < s) = true)) := by
+    simp [List.mem_filter, hs, h]
+  have hp := List.length_pos_of_mem hm
+  omega
+
+theorem rank_lt_iff {S : List String} {s t : String} (hs : s ∈ S) (ht : t ∈ S) : rank S s < rank S t ↔ s < t := by
+  refine ⟨fun h => ?_, rank_lt hs⟩
+  by_cases hst : s < t
+  · exact hst
+  · by_cases hts : t < s
+    · exact absurd (rank_lt ht hts) (by omega)
+    · rw [String.le_antisymm hts hst] at h; omega
+
+theorem rank_inj {S : List String} {s t : String} (hs : s ∈ S) (ht : t ∈ S) (h : rank S s = rank S t) : s = t := by
+  by_cases hst : s < t
+  · exact absurd (rank_lt hs hst) (by omega)
+  · by_cases hts : t < s
+    · exact absurd (rank_lt ht hts) (by omega)
+    · exact String.le_antisymm hts hst
+
+/-- The term of `rs` at the index of the variant `z` is, counting from `k`: `isK k z` says `z` is variant `k`. -/
+def byVariantT (isK : Nat → Term → Term) (z : Term) : List Term → Nat → Term
+  | [], _ => .int 0
+  | [r], _ => r
+  | r :: r' :: rs, k => .ite (isK k z) r (byVariantT isK z (r' :: rs) (k + 1))
+
+/-- An enumeration's order: `isK k x` says `x` is variant `k`, and variants compare by their atoms `ats`, as the
+atoms' ranks among them. -/
 def enumOrd (isK : Nat → Term → Term) (ats : List String) (x y : Term) : Term × Term :=
-  let anyOf (ps : List (Nat × Nat)) := anyT (ps.map fun (k, j) => Term.and (isK k x) (isK j y))
-  (anyOf (atomPairs ats fun a b => decide (a < b)), anyOf (atomPairs ats fun a b => decide (a < b ∨ a = b)))
+  let r z := byVariantT isK z (ats.map fun a => .int (rank ats a)) 0
+  (.lt (r x) (r y), .le (r x) (r y))
 
 /-- An id's order: fresh ids by their step's counter, then their index, before named ones, which compare by name. -/
 def idOrd (d : Nat) (x y : Term) : Term × Term :=
@@ -107,49 +140,40 @@ theorem int_cmp (a b : Int) : (compare a b == .lt) = decide (a < b) ∧ (compare
     · simp [e]
     · simp [h, e]; omega
 
--- Every index comes from `List.range ats.length`, so the default is never read (`getD_map_range`).
-set_option linter.tazuna.silentDefault false in
-theorem mem_atomPairs {ats : List String} {rel : String → String → Bool} {k j : Nat} :
-    (k, j) ∈ atomPairs ats rel ↔ k < ats.length ∧ j < ats.length ∧ rel (ats.getD k "") (ats.getD j "") = true := by
-  simp only [atomPairs, List.mem_flatMap, List.mem_range, List.mem_filterMap]
-  constructor
-  · rintro ⟨k', hk', j', hj', h⟩
-    split at h
-    · cases h; exact ⟨hk', hj', by assumption⟩
-    · cases h
-  · rintro ⟨hk, hj, h⟩; exact ⟨k, hk, j, hj, by simp only [h, ite_true]⟩
+theorem byVariantT_den {isK : Nat → Term → Term} {z : Term} {n kz : Nat}
+    (hz : ∀ k < n, (isK k z).denote M = .bool (k == kz)) : (rs : List Term) → (k : Nat) → (h1 : k ≤ kz) →
+    (h2 : kz < k + rs.length) → k + rs.length ≤ n → (byVariantT isK z rs k).denote M = (rs[kz - k]'(by omega)).denote M
+  | [], _, h1, h2, _ => absurd h2 (by simp; omega)
+  | [r], k, h1, h2, _ => by
+    obtain rfl : kz = k := by simp at h2; omega
+    simp [byVariantT]
+  | r :: r' :: rs, k, h1, h2, h3 => by
+    simp only [List.length_cons] at h2 h3
+    simp only [byVariantT, Term.denote, hz k (by omega), Val.toBool]
+    by_cases e : k = kz
+    · subst e; simp
+    · rw [ite_eq_right (by simpa using e), byVariantT_den hz (r' :: rs) (k + 1) (by omega) (by simp; omega) (by simp; omega)]
+      have hj : kz - k = kz - (k + 1) + 1 := by omega
+      simp only [hj, List.getElem_cons_succ]
 
-/-- Under `isK`, `x` is variant `kx` and `y` variant `ky` of `n`: the pairs' disjunction holds exactly when the pair
-is listed. -/
-theorem anyPairs_den {isK : Nat → Term → Term} {x y : Term} {n kx ky : Nat}
-    (hx : ∀ k < n, (isK k x).denote M = .bool (k == kx)) (hy : ∀ k < n, (isK k y).denote M = .bool (k == ky))
-    (ps : List (Nat × Nat)) (hps : ∀ p ∈ ps, p.1 < n ∧ p.2 < n) :
-    (anyT (ps.map fun (k, j) => Term.and (isK k x) (isK j y))).denote M = .bool (decide ((kx, ky) ∈ ps)) := by
-  rw [anyT_denote]
-  congr 1
-  rw [Bool.eq_iff_iff, List.any_eq_true, decide_eq_true_iff]
-  constructor
-  · rintro ⟨_, hm, h⟩
-    obtain ⟨⟨k, j⟩, hkj, rfl⟩ := List.mem_map.1 hm
-    have hb := hps _ hkj
-    simp only [Term.denote, hx k hb.1, hy j hb.2, Val.toBool, Bool.and_eq_true, beq_iff_eq] at h
-    obtain ⟨rfl, rfl⟩ := h; exact hkj
-  · intro h
-    have hb := hps _ h
-    exact ⟨_, List.mem_map.2 ⟨(kx, ky), h, rfl⟩, by simp [Term.denote, hx kx hb.1, hy ky hb.2, Val.toBool]⟩
-
--- Every index comes from `List.range ats.length`, so the default is never read (`getD_map_range`).
-set_option linter.tazuna.silentDefault false in
 theorem enumOrd_den {isK : Nat → Term → Term} {x y : Term} {kx ky : Nat} (ats : List String)
     (hkx : kx < ats.length) (hky : ky < ats.length)
     (hx : ∀ k < ats.length, (isK k x).denote M = .bool (k == kx))
     (hy : ∀ k < ats.length, (isK k y).denote M = .bool (k == ky)) :
-    OrdDen M (enumOrd isK ats x y) (compare (ats.getD kx "") (ats.getD ky "")) := by
-  have hps (rel : String → String → Bool) : ∀ p ∈ atomPairs ats rel, p.1 < ats.length ∧ p.2 < ats.length :=
-    fun ⟨k, j⟩ h => by have := mem_atomPairs.1 h; exact ⟨this.1, this.2.1⟩
-  simp only [OrdDen, enumOrd, anyPairs_den hx hy _ (hps _), mem_atomPairs, hkx, hky, true_and,
-    (string_cmp _ _).1, (string_cmp _ _).2]
-  simp
+    OrdDen M (enumOrd isK ats x y) (compare ats[kx] ats[ky]) := by
+  have hr {z kz} (hkz : kz < ats.length) (hz : ∀ k < ats.length, (isK k z).denote M = .bool (k == kz)) :
+      (byVariantT isK z (ats.map fun a => .int (rank ats a)) 0).denote M = .int (rank ats ats[kz]) := by
+    rw [byVariantT_den hz _ 0 (Nat.zero_le _) (by simpa using hkz) (by simp)]
+    simp [Term.denote]
+  have mx := List.getElem_mem hkx
+  have my := List.getElem_mem hky
+  simp only [OrdDen, enumOrd, Term.denote, hr hkx hx, hr hky hy, Val.toInt, (string_cmp _ _).1, (string_cmp _ _).2,
+    rank_lt_iff mx my, Int.le_iff_lt_or_eq]
+  by_cases h : ats[kx] = ats[ky]
+  · simp [h]
+  · simp only [h, or_false]
+    refine ⟨trivial, ?_⟩
+    exact congrArg Val.bool (decide_eq_decide.2 ⟨fun h' => h'.elim id (fun e => absurd (rank_inj mx my e) h), .inl⟩)
 
 /-- An enumeration's value is its variant's constructor without fields, and its term the variant's atom. -/
 theorem enum_rel (L : Layout) (T : List TypeDecl) (decl : List Variant) (d i : Nat) (a : List Ty) : (k0 : Nat) → (vs : List (List Ty)) →
@@ -196,11 +220,6 @@ theorem erl_compare (a b : Erl) : compare a b = Erl.cmp a b := rfl
 
 theorem string_compare_self (s : String) : compare s s = .eq := by
   simp only [compare, String.compare, compareOfLessAndEq]; simp
-
--- The lemma that shows the default unread.
-set_option linter.tazuna.silentDefault false in
-theorem getD_map_range (f : Nat → String) {k n : Nat} (h : k < n) : ((List.range n).map f).getD k "" = f k := by
-  simp [List.getD_eq_getElem?_getD, h]
 
 theorem id_ord (T : List TypeDecl) {x y : Term} {d : Nat} (a b : IdV) (ha : x.denote M = idVal d a)
     (hb : y.denote M = idVal d b) : OrdDen M (idOrd d x y) (Ty.cmp T .id a b) := by
@@ -317,7 +336,7 @@ theorem ordOf_rel (L : Layout) (T : List TypeDecl) : (t : Ty) → (x y : Term) �
       have := enumOrd_den (isK := Term.is d) (x := x) (y := y)
         ((List.range (f1 :: f2 :: vs).length).map (atomAt (variantsAt T i)))
         (by rw [hlen]; exact hkx) (by rw [hlen]; exact hky) (fun k _ => hisx k) (fun k _ => hisy k)
-      rw [getD_map_range _ hkx, getD_map_range _ hky] at this
+      simp only [List.getElem_map, List.getElem_range] at this
       show OrdDen M _ (Erl.cmp (Ty.erlAlts T (variantsAt T i) 0 _ a) (Ty.erlAlts T (variantsAt T i) 0 _ b))
       rw [ex, ey, Erl.cmp_atom]; exact this
     · cases h

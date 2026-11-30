@@ -1,5 +1,6 @@
 import Tazuna.Smt.StrCode
 import Tazuna.Smt.EncodeThm
+import Tazuna.Smt.Order
 
 /-! Strings as codes keep a script's models (`abs_model`): a model of the script gives one of its abstract variant.
 The strings the model compares with `str.<`, with the literals and `""`, are finitely many, so ranking them keeps the
@@ -15,41 +16,8 @@ namespace Tazuna.Smt
 theorem not_lt_empty (s : String) : ¬ s < "" := by
   rw [String.lt_iff]; simp
 
-/-- The rank of `s` among the strings `S`: how many of them come before it. -/
-def rank (S : List String) (s : String) : Int := ((S.filter (· < s)).length : Int)
-
 theorem rank_empty (S : List String) : rank S "" = 0 := by
   simp [rank, not_lt_empty]
-
-theorem rank_lt {S : List String} {s t : String} (hs : s ∈ S) (h : s < t) : rank S s < rank S t := by
-  unfold rank
-  have e : (S.filter (· < t)).filter (· < s) = S.filter (· < s) := by
-    rw [List.filter_filter]
-    congr 1; funext x
-    by_cases hx : x < s
-    · simp [hx, String.lt_trans hx h]
-    · simp [hx]
-  have hl := List.length_eq_countP_add_countP (fun x => decide (x < s)) (l := S.filter (· < t))
-  simp only [List.countP_eq_length_filter, e] at hl
-  have hm : s ∈ (S.filter (· < t)).filter (fun x => decide ¬ (decide (x < s) = true)) := by
-    simp [List.mem_filter, hs, h]
-  have hp := List.length_pos_of_mem hm
-  omega
-
-theorem rank_lt_iff {S : List String} {s t : String} (hs : s ∈ S) (ht : t ∈ S) : rank S s < rank S t ↔ s < t := by
-  refine ⟨fun h => ?_, rank_lt hs⟩
-  by_cases hst : s < t
-  · exact hst
-  · by_cases hts : t < s
-    · exact absurd (rank_lt ht hts) (by omega)
-    · rw [String.le_antisymm hts hst] at h; omega
-
-theorem rank_inj {S : List String} {s t : String} (hs : s ∈ S) (ht : t ∈ S) (h : rank S s = rank S t) : s = t := by
-  by_cases hst : s < t
-  · exact absurd (rank_lt hs hst) (by omega)
-  · by_cases hts : t < s
-    · exact absurd (rank_lt ht hts) (by omega)
-    · exact String.le_antisymm hts hst
 
 /-- A number for each string, no two alike: its characters as digits in base `0x110001`, each one more than its code
 point. -/
