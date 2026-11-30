@@ -1,5 +1,5 @@
 import Tazuna.Ir.Canonical
-import Tazuna.Smt.Sha256
+import Tazuna.Sha256
 
 /-! What a kept function is, apart from where it is written: its content, as Unison and git name a definition by a
 digest of what it says. A site's content is its body over the values it captures, with every global it calls inlined
@@ -207,7 +207,7 @@ def sites (T : List TypeDecl) {G : List Ty} (d : Defs G) : List (SiteId × Info)
   (raw.toList.flatMap collect).map fun (s, caps, body, send) =>
     let body := reduce 10000 (inline full body)
     match send with
-    | none => (s, { label := "", digest := Smt.Sha256.hex (text body s!"site {caps} ").toUTF8 })
+    | none => (s, { label := "", digest := Sha256.hex (text body s!"site {caps} ").toUTF8 })
     | some (payload, env) =>
       let payload := reduce 10000 (inline full payload)
       let env := env.map fun e => reduce 10000 (inline full e)
@@ -215,6 +215,6 @@ def sites (T : List TypeDecl) {G : List Ty} (d : Defs G) : List (SiteId × Info)
       let label := match literals payload with
         | [] => "(_)"
         | ls => s!"({", ".intercalate ls})"
-      (s, { label, digest := Smt.Sha256.hex (text body (parts.foldl (fun o k => text k o) s!"send {caps} ")).toUTF8 })
+      (s, { label, digest := Sha256.hex (text body (parts.foldl (fun o k => text k o) s!"send {caps} ")).toUTF8 })
 
 end Tazuna.Ir.Content

@@ -1,6 +1,6 @@
 import Tazuna.Smt.Share
 import Tazuna.Smt.Syntax
-import Tazuna.Smt.Sha256
+import Tazuna.Sha256
 
 /-! A script is one question to the solver in standard SMT-LIB 2.6: declarations, definitions of its shared terms,
 assertions, a plain `(check-sat)`, the solver's reason where it answers unknown, and, for a sat answer, the values of

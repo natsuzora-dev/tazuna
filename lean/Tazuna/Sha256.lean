@@ -1,9 +1,9 @@
 import Tazuna.Linter
 
-/-! SHA-256 (FIPS 180-4), for the answer cache's keys: a key names a script's whole text, so two scripts share an
-answer only if their texts hash alike, which for SHA-256 no one has ever found. -/
+/-! SHA-256 (FIPS 180-4), for keys that name a whole text: the answer cache's keys and the IR's content digests. Two
+texts share a key only if they hash alike, which for SHA-256 no one has ever found. -/
 
-namespace Tazuna.Smt.Sha256
+namespace Tazuna.Sha256
 
 def k : Array UInt32 := #[
   0x428a2f98, 0x71374491, 0xb5c0fbcf, 0xe9b5dba5, 0x3956c25b, 0x59f111f1, 0x923f82a4, 0xab1c5ed5,
@@ -89,4 +89,4 @@ def hex (b : ByteArray) : String := Id.run do
 #guard hex (ByteArray.mk (Array.replicate 1000000 97)) ==
   "cdc76e5c9914fb9281a1c7e284d73e67f1809a48a497200e046d39ccc7112cd0"
 
-end Tazuna.Smt.Sha256
+end Tazuna.Sha256

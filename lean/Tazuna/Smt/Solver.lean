@@ -1,6 +1,6 @@
 import Tazuna.Smt.Sent
 import Tazuna.Smt.Confirm
-import Tazuna.Smt.Sha256
+import Tazuna.Sha256
 import Std.Sync.Semaphore
 
 /-! Running the solver. Each script runs in its own solver process, which reads the script from a file and prints its
