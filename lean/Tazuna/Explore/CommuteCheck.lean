@@ -1,6 +1,6 @@
 import Tazuna.Semantics.CascadeStates
-import Tazuna.Smt.CommuteOrdersRen
-import Tazuna.Smt.Encode
+import Tazuna.Semantics.CommuteOrdersRen
+import Tazuna.Semantics.OwnKey
 
 /-! explore's check of a commute target on the cascades it runs, as TLC checks a property on the states it reaches:
 at each step in progress the cascade of a step passes in the semantics' order, every two waiting own effects of the
@@ -10,7 +10,7 @@ run is a counterexample (`commuteBreak_sound`), not a counterexample to inductio
 
 namespace Tazuna.Explore
 
-open Tazuna.Ir Tazuna.Ir.Step Tazuna.Smt
+open Tazuna.Ir Tazuna.Ir.Step
 
 variable {T : List TypeDecl} {v : ServiceV}
 

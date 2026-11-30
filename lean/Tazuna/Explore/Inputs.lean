@@ -1,5 +1,4 @@
 import Tazuna.Semantics.Run
-import Tazuna.Smt.NameCode
 
 /-! The inputs `explore` tries from a state, TLC's next-state relation over the constants a model gives: per input
 kind, every value its type allows over the leaves the model and the state give (`Domain`). An Int, String or Date

@@ -209,7 +209,7 @@ def ProveKind.explanation : ProveKind → Explanation
       starts",
     questionFields ++ [fromField, state, Field.violated, assumes]⟩
   | .unproved => ⟨docOf% ProveKind.unproved,
-    .theorems [`Tazuna.Smt.cti_sound, `Tazuna.Ir.step_settled, `Tazuna.Smt.resp_cti, `Tazuna.Smt.commute_violates],
+    .theorems [`Tazuna.Smt.cti_sound, `Tazuna.Ir.step_settled, `Tazuna.Smt.resp_cti, `Tazuna.Ir.commute_violates],
     questionFields ++ [fromField, state, input, after, outcome, out, first, second,
       firstThenSecond, secondThenFirst, trigger, Field.violated, assumes, widened]⟩
   | .unreachable => ⟨docOf% ProveKind.unreachable, .theorems [`Tazuna.Smt.unshown_sound], [service, target, assumes]⟩
@@ -233,7 +233,7 @@ def ExploreKind.explanation : ExploreKind → Explanation
   | .unreached => ⟨docOf% ExploreKind.unreached, .theorems [`Tazuna.Explore.explore_sound],
     [service, target, scope, assumes]⟩
   | .violated => ⟨docOf% ExploreKind.violated, .theorems [`Tazuna.Cli.break_trace, `Tazuna.Explore.response_trace,
-    `Tazuna.Explore.commute_trace, `Tazuna.Smt.commute_violates, `Tazuna.Cli.traceFile_inj],
+    `Tazuna.Explore.commute_trace, `Tazuna.Ir.commute_violates, `Tazuna.Cli.traceFile_inj],
     [service, target, written, steps, outcome]⟩
   | .notViolated => ⟨docOf% ExploreKind.notViolated,
     .theorems [`Tazuna.Explore.explore_sound, `Tazuna.Explore.explore_response_sound,

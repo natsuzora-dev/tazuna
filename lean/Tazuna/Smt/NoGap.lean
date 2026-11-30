@@ -585,7 +585,7 @@ theorem encodeBin_sound (hL : SortedLayout L) {a b c : Ty} (op : BinOp a b c) (x
 
 end
 
-theorem SiteKey.same_self (a : SiteKey) : a.same a = true := by
+theorem _root_.Tazuna.Ir.SiteKey.same_self (a : SiteKey) : a.same a = true := by
   simp [SiteKey.same, Ty_sames_self]
 
 theorem optSame_self {α : Type} {f : α → α → Bool} (hf : ∀ a, f a a = true) : (a : Option α) → optSame f a a = true
@@ -597,7 +597,7 @@ theorem EffectKey.same_self (a : EffectKey) : a.same a = true := by
   have h2 := optSame_self SiteKey.same_self a.ensures
   simp [EffectKey.same, Ty_same_self, SiteKey.same_self, h1, h2]
 
-theorem OwnKey.same_self (a : OwnKey) : a.same a = true := by
+theorem _root_.Tazuna.Ir.OwnKey.same_self (a : OwnKey) : a.same a = true := by
   cases a <;> simp [OwnKey.same, Ty_same_self, SiteKey.same_self]
 
 theorem sitesOf_mono {S S' : List AnySite} (h : ∀ s ∈ S, s ∈ S') {t : Ty} {x : (Γ : List Ty) × Site Γ t}

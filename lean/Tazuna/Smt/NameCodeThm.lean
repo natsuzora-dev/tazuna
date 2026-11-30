@@ -770,6 +770,7 @@ theorem code_model {d : Nat} {ts ts' : List Term} (hc : Term.codes d ts = some t
 
 section
 open Ir.Literal
+open Tazuna.Ir (nameOf)
 
 theorem decimalDigits_ne_nil (n : Nat) : decimalDigits n ≠ [] := by
   rw [decimalDigits]; split <;> simp

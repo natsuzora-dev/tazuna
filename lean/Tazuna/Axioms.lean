@@ -168,7 +168,7 @@ elab "#check_tazuna_reach" : command => do
     -- A commute line's counterexample is honest, and so is explore's: the two effects do not commute. Its orders show a
     -- disabling, a fault in one order only, or different ends under both renamings of the two effects' counters, with
     -- the wire ids they sent compared without their numbers, which meet wherever `Same` relates them (`same_meets`).
-    ``Tazuna.Smt.commute_violates,
+    ``Tazuna.Ir.commute_violates,
     -- No unsat answer is free and none is out of reach: `Unsat` asks that the sorts hold values, and the sorts of every
     -- question an encoder builds in a layout whose datatypes have sorts (as `Layout.ofParts`'s, `sorted_ofParts`) do:
     -- an input kind's step and bound questions, a commute target's, a response's and a search's cubes.

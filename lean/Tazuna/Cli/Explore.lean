@@ -72,7 +72,7 @@ theorem pair_trace {chk : Ir.Checked P E T v} (hv : v.Equivariant) {a b : InputK
 
 /-- The trace explore writes for a commute target: the trace of the run on `ys` and `x` (`foundTrace`) where, run in
 Lean from the initial state, no step faults and the cascade of the step on `x` breaks the target (`commuteBreak`). -/
-def commuteTrace (chk : Ir.Checked P E T v) (k1 k2 : Smt.OwnKey) (ys : List (Input v)) (x : Input v) :
+def commuteTrace (chk : Ir.Checked P E T v) (k1 k2 : Ir.OwnKey) (ys : List (Input v)) (x : Input v) :
     Except String TraceFile := do
   let tr ← foundTrace chk (ys ++ [x])
   if TakenRun T (State.init v) (ys ++ [x]) ∧ (commuteBreak T (run T v (State.init v) ys).1 x k1 k2).isSome then .ok tr
@@ -83,13 +83,13 @@ of tries, its run from the initial state faults nowhere, and the cascade its las
 semantics' order, a step in progress with two waiting own effects of the target's kinds whose orders show that they
 do not commute from it (`commute_violates`): a run reaches the state, so the order of own steps changes an outcome of
 the spec. -/
-theorem commute_trace {chk : Ir.Checked P E T v} (hv : v.Equivariant) {k1 k2 : Smt.OwnKey} {ys : List (Input v)}
+theorem commute_trace {chk : Ir.Checked P E T v} (hv : v.Equivariant) {k1 k2 : Ir.OwnKey} {ys : List (Input v)}
     {x : Input v} {tr : TraceFile} (h : commuteTrace chk k1 k2 ys x = .ok tr) :
     Reads T v (State.init v) {} tr.numbered ∧ TakenRun T (State.init v) (ys ++ [x]) ∧
       ∃ a, Begins T (run T v (State.init v) ys).1 x a ∧ ∃ b ∈ cascadeStates T v.cascadeNat a, ∃ i j,
         ∃ (hi : i < b.own.length) (hj : j < b.own.length), i ≠ j ∧ ownKindOf k1 b.own[i] = true ∧
           ownKindOf k2 b.own[j] = true ∧
-          (Smt.commuteOrders T { b with own := dropTwo b.own i j } b.own[i] b.own[j]).violated = true := by
+          (Ir.commuteOrders T { b with own := dropTwo b.own i j } b.own[i] b.own[j]).violated = true := by
   simp only [commuteTrace, bind, Except.bind] at h
   split at h
   · cases h
@@ -206,7 +206,7 @@ def exploreStage (cm : CheckedModel) (name dir : String) (opts : Options) (deadl
         continue
     -- Each commute target explore takes, by its two own kinds, checked on the cascades the search runs.
     let owns := sv.L.ownsOf v.event
-    let mut commutes : Array (Target × Smt.OwnKey × Smt.OwnKey) := #[]
+    let mut commutes : Array (Target × Ir.OwnKey × Ir.OwnKey) := #[]
     let info := Content.sites c.T c.program.defs
     for pr in taken do
       if let .commute n1 n2 := pr.target then

@@ -920,4 +920,32 @@ theorem Ty.relAltsV_up {R : PBij} (k : Nat) (a : List Ty) : (vs : List (List Ty)
     exact Iff.rfl
 end
 
+/-- Lists whose images under `f` and `g` are the same multiset relate item by item once the second is reordered. -/
+theorem multi_of_perm_map {α β γ : Type} {f : α → γ} {g : β → γ} :
+    (xs : List α) → (ys : List β) → (xs.map f).Perm (ys.map g) → Multi (fun a b => f a = g b) xs ys
+  | [], ys, h => by
+    have := h.length_eq; cases ys with
+    | nil => exact Multi.nil
+    | cons => simp at this
+  | x :: xs, ys, h => by
+    have hm : f x ∈ ys.map g := h.mem_iff.1 (by simp)
+    obtain ⟨y, hy, hfy⟩ := List.mem_map.1 hm
+    obtain ⟨l1, l2, rfl⟩ := List.append_of_mem hy
+    have hp : (l1 ++ y :: l2).Perm (y :: (l1 ++ l2)) := List.perm_middle
+    have h' : (xs.map f).Perm ((l1 ++ l2).map g) := by
+      have := h.trans (hp.map g); rw [List.map_cons, List.map_cons, ← hfy] at this; exact this.cons_inv
+    exact (Multi.cons (r := fun a b => f a = g b) hfy.symm (multi_of_perm_map xs _ h')).perm_right hp.symm
+
+theorem map_eq_of_forall2 {α β γ : Type} {f : α → γ} {g : β → γ} :
+    {xs : List α} → {zs : List β} → Forall2 (fun a b => f a = g b) xs zs → xs.map f = zs.map g
+  | [], [], _ => rfl
+  | _ :: _, _ :: _, ⟨h, hs⟩ => by rw [List.map_cons, List.map_cons, h, map_eq_of_forall2 hs]
+  | [], _ :: _, h | _ :: _, [], h => h.elim
+
+/-- Lists related item by item once the second is reordered have images that are the same multiset. -/
+theorem perm_map_of_multi {α β γ : Type} {f : α → γ} {g : β → γ} {xs : List α} {ys : List β}
+    (h : Multi (fun a b => f a = g b) xs ys) : (xs.map f).Perm (ys.map g) := by
+  obtain ⟨zs, h, hz⟩ := h
+  rw [map_eq_of_forall2 h]; exact hz.map g
+
 end Tazuna.Ir

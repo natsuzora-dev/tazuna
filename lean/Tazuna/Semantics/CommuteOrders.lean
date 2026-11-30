@@ -7,9 +7,10 @@ in progress as one term (`orderTerm`) with collections as sorted lists, as `Ty.c
 functions by their site and captured values, and every wire id the two effects sent as one same number, and compares `A` with
 the other order under each of the two counter renamings (`sameUpToSwap`). Steps in progress that `Same` relates meet
 under one of them (`same_meets`), so two effects whose orders meet under neither does not commute (`commute_violates`).
-`commuteOrders` is the one reading of two effects' orders that prove's commute lines and smt-check both use. -/
+`commuteOrders` is the one reading of two effects' orders that prove's commute lines, explore's commute check and
+smt-check use. -/
 
-namespace Tazuna.Smt
+namespace Tazuna.Ir
 
 open Tazuna.Ir Tazuna.Ir.Step
 
@@ -347,4 +348,4 @@ theorem commute_violates (T : List TypeDecl) {a0 : Step.Acc v} {e1 e2 : OwnEffec
       rw [runOwn_fresh T h3, runOwn_fresh T h1]
     simp [same_meets hs hf, CommuteOrders.violated] at hr
 
-end Tazuna.Smt
+end Tazuna.Ir

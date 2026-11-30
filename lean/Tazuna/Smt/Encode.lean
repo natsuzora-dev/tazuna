@@ -1,5 +1,6 @@
 import Tazuna.Semantics.Eval
 import Tazuna.Smt.Slots
+import Tazuna.Semantics.OwnKey
 
 /-! The encoding of typed IR expressions as SMT terms. It follows `eval` clause by clause: a value of a first-order
 type is coded as a term, a list too (slots in order, sized by its type's longest literal), and a function as a Lean
@@ -77,11 +78,6 @@ structure Encoded (α : Type) where
   cond : Term
   codes : Term
 
-/-- What a kept function's code says of it: where it is written and the types of the values it captured. -/
-structure SiteKey where
-  site : SiteId
-  Γ : List Ty
-
 /-- One kind of effect a program writes: a request to the external command (with a rejection type) or query `name`
 of these types, from the event type `event`, whose `on_answer` and (for a query) `ensures` are written at these
 sites. An effect of the kind is coded by its variant of the effect datatype, whose fields are what varies: the input
@@ -101,27 +97,6 @@ set_option linter.tazuna.silentDefault false in
 def EffectKey.fields (k : EffectKey) : List Ty :=
   [k.input, .tuple ((k.ensures.map (·.Γ)).getD []), .tuple k.answer.Γ]
 
-/-- One kind of effect that runs a command or query of the service's own: its name, the types of its caller and
-input, its rejection (a command) or output (a query), and the site of its `on_answer`, from the event type `event`.
-An effect of the kind is coded by its variant of the effect datatype, after the request kinds' variants; its fields
-are the input and the values the site captured (the origin is always `Own`). -/
-inductive OwnKey where
-  | command (event : Ty) (name : String) (caller input rejection : Ty) (answer : SiteKey)
-  | query (event : Ty) (name : String) (caller input output : Ty) (answer : SiteKey)
-
-def OwnKey.event : OwnKey → Ty
-  | .command e .. | .query e .. => e
-
-def OwnKey.name : OwnKey → String
-  | .command _ n .. | .query _ n .. => n
-
-def OwnKey.answer : OwnKey → SiteKey
-  | .command _ _ _ _ _ a | .query _ _ _ _ _ a => a
-
-/-- The types of what varies among the effects of a kind. -/
-def OwnKey.fields : OwnKey → List Ty
-  | .command _ _ _ i _ a | .query _ _ _ i _ a => [i, .tuple a.Γ]
-
 /-- The datatypes a script declares: each type in the list is datatype `D<i>` by its position, with the number of
 slots it holds when it is a bag, a table or a list. `effects` and `owns` list the kinds of effect values the script
 codes: the type `Effect(event)` is a datatype with one variant per kind of that event type, requests first. -/
@@ -140,7 +115,7 @@ def Layout.ownsOf (L : Layout) (e : Ty) : List OwnKey := L.owns.filter fun k => 
 def Layout.effectFields (L : Layout) (e : Ty) : List (List Ty) :=
   (L.effectsOf e).map (·.fields) ++ (L.ownsOf e).map (·.fields)
 
-def SiteKey.same (a b : SiteKey) : Bool := a.site == b.site && (Ty.sames a.Γ b.Γ).isSome
+def _root_.Tazuna.Ir.SiteKey.same (a b : SiteKey) : Bool := a.site == b.site && (Ty.sames a.Γ b.Γ).isSome
 
 def optSame {α : Type} (f : α → α → Bool) : Option α → Option α → Bool
   | none, none => true
@@ -153,7 +128,7 @@ def EffectKey.same (a b : EffectKey) : Bool :=
     (Ty.same a.output b.output).isSome && optSame (fun x y => (Ty.same x y).isSome) a.rejection b.rejection &&
     optSame SiteKey.same a.ensures b.ensures && a.answer.same b.answer
 
-def OwnKey.same : OwnKey → OwnKey → Bool
+def _root_.Tazuna.Ir.OwnKey.same : OwnKey → OwnKey → Bool
   | .command e n c i j a, .command e' n' c' i' j' a' | .query e n c i j a, .query e' n' c' i' j' a' =>
     (Ty.same e e').isSome && n == n' && (Ty.same c c').isSome && (Ty.same i i').isSome && (Ty.same j j').isSome &&
       a.same a'

@@ -11,7 +11,7 @@ namespace Tazuna.Explore
 
 open Tazuna.Ir Tazuna.Ir.Step
 
-variable {T : List TypeDecl} {v : ServiceV} {sc : Tries} {checks : List (Smt.OwnKey × Smt.OwnKey)}
+variable {T : List TypeDecl} {v : ServiceV} {sc : Tries} {checks : List (Ir.OwnKey × Ir.OwnKey)}
 
 /-- The nodes explore reaches from the initial one in `k` transitions on the scope's inputs, faulting nowhere. -/
 inductive Reach (T : List TypeDecl) (sc : Tries) : Nat → Node v → Prop

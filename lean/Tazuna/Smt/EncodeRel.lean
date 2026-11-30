@@ -72,7 +72,7 @@ def EffectKey.Holds {e : Ty} (key : EffectKey) : EffectV e → List Val → Prop
 
 /-- An effect of the own kind `key` and its variant's fields: the same command or query, with its input and its
 `on_answer`'s captured values coded by the fields, and its `on_answer` written at the kind's site. -/
-def OwnKey.Holds {e : Ty} : OwnKey → EffectV e → List Val → Prop
+def _root_.Tazuna.Ir.OwnKey.Holds {e : Ty} : OwnKey → EffectV e → List Val → Prop
   | .command _ name c i j a, .command name' c' i' j' value onAnswer, vals =>
       name' = name ∧ c' = c ∧ i' = i ∧ j' = j ∧ onAnswer.site = a.site ∧ onAnswer.Γ = a.Γ ∧
       ∃ vi va, vals = [vi, va] ∧ RelD L i' value vi ∧ CapRel L onAnswer va

@@ -1,7 +1,7 @@
 import Tazuna.Explore.Search
+import Tazuna.Semantics.Checked
 import Tazuna.Explore.KeyRead
 import Tazuna.Semantics.StepRen
-import Tazuna.Smt.PendingEntry
 
 /-! Nodes with equal keys are related by a renaming `step_ren` takes (`key_link`): the renaming that relates the
 counters, and the wire ids, each key renames alike, with instants moved from one state's time to the other's. -/
@@ -87,7 +87,7 @@ theorem keyable {P : List AnySite} {E : List AnyEffectSite} {T : List TypeDecl} 
     have := hty.1.1.2.1
     simpa [pendingEntry, pendingDecl, Ty.embeddable] using this
   obtain ⟨x, hx⟩ := hs.shaped p hp
-  obtain ⟨sh, hsh, fx, e⟩ := Smt.pendingOf_mem (shapes v) p.id x
+  obtain ⟨sh, hsh, fx, e⟩ := Ir.pendingOf_mem (shapes v) p.id x
   rw [hx] at e
   rw [e] at hreach ⊢
   obtain ⟨hon, hens, -, -⟩ := hreach

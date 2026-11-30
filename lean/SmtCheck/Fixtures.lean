@@ -5,7 +5,7 @@ import Tazuna.Smt.Bounds
 import Tazuna.Smt.Solver
 import Tazuna.Smt.ServiceLayout
 import Tazuna.Smt.Commute
-import Tazuna.Smt.CommuteOrders
+import Tazuna.Semantics.CommuteOrders
 import Tazuna.Smt.Unroll
 import Tazuna.Semantics.StepExamples
 import Tazuna.Cli.Prove

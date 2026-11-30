@@ -95,7 +95,7 @@ def _root_.Tazuna.Ir.SendSite.keys (es : List Ty) (P : List AnySite) (H : List H
 /-- The text a kind of effect sorts by: its name, its types and its sites (each by its captured types and ordinal, not
 by the name of the function that writes it), so the layout's order, and with it every variant number in a script,
 follows what the kinds are and not the order the program's functions are elaborated in or what they are called. -/
-def _root_.Tazuna.Smt.SiteKey.order (a : SiteKey) : String :=
+def _root_.Tazuna.Ir.SiteKey.order (a : SiteKey) : String :=
   Canonical.tys a.Γ (Canonical.siteId a.site "")
 
 -- No `ensures` site sorts as `-`, before every site's text.
@@ -104,7 +104,7 @@ def _root_.Tazuna.Smt.EffectKey.order (k : EffectKey) : String :=
   s!"{k.name.length}:{k.name} " ++ Canonical.ty k.event (Canonical.ty k.input (Canonical.ty k.output
     (Canonical.tys k.rejection.toList ""))) ++ ((k.ensures.map SiteKey.order).getD "-") ++ " " ++ k.answer.order
 
-def _root_.Tazuna.Smt.OwnKey.order : OwnKey → String
+def _root_.Tazuna.Ir.OwnKey.order : OwnKey → String
   | .command e n c i j a => s!"command {n.length}:{n} " ++ Canonical.tys [e, c, i, j] "" ++ a.order
   | .query e n c i o a => s!"query {n.length}:{n} " ++ Canonical.tys [e, c, i, o] "" ++ a.order
 

@@ -1,6 +1,5 @@
-import Tazuna.Smt.CommuteOrders
+import Tazuna.Semantics.CommuteOrders
 import Tazuna.Semantics.StepRen
-import Tazuna.Trace.Tree
 
 /-! `commuteOrders` reads steps in progress that a renaming `step_ren` takes relates alike (`commuteOrders_ren`): the
 runs it compares relate under the same renaming (`runOwn_ren`, `canonOther_ren`), and two terms it compares stay
@@ -9,7 +8,7 @@ type, so the terms carry the types of the values whose types differ between item
 values of one type, and a renaming acts on both alike. explore checks a commute target at the states it keeps, so
 this carries its check to every state a run reaches. -/
 
-namespace Tazuna.Smt
+namespace Tazuna.Ir
 
 open Tazuna.Ir Tazuna.Ir.Step
 
@@ -36,9 +35,9 @@ variable [Ord γ] [Std.TransOrd γ] [Std.LawfulEqOrd γ]
 theorem sort_transport (ht : ∀ a a' b b', r a a' → r b b' → f a = g b → f' a' = g' b') {xs xs' ys ys' : List α}
     (hx : Multi r xs xs') (hy : Multi r ys ys') (h : Erl.sort (xs.map f) = Erl.sort (ys.map g)) :
     Erl.sort (xs'.map f') = Erl.sort (ys'.map g') := by
-  have hm := Trace.multi_of_perm_map xs ys ((Erl.sort_eq_iff _ _).1 h)
+  have hm := multi_of_perm_map xs ys ((Erl.sort_eq_iff _ _).1 h)
   have hc := (hx.flip.comp hm).comp hy
-  exact (Erl.sort_eq_iff _ _).2 (Trace.perm_map_of_multi
+  exact (Erl.sort_eq_iff _ _).2 (perm_map_of_multi
     (hc.imp fun a' b' ⟨b, ⟨a, hxa, hab⟩, hby⟩ => ht a a' b b' hxa hby hab))
 
 end Lists
@@ -479,4 +478,4 @@ theorem commuteOrders_ren {a0 a0' : Acc v} (ha : AccRen R a0 a0') {e1 e1' e2 e2'
 
 end Orders
 
-end Tazuna.Smt
+end Tazuna.Ir

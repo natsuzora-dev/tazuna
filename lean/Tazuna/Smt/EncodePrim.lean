@@ -253,7 +253,7 @@ theorem Ty.eq_of_same {a b : Ty} (h : (Ty.same a b).isSome = true) : a = b := by
 theorem Ty.eq_of_sames {a b : List Ty} (h : (Ty.sames a b).isSome = true) : a = b := by
   obtain ⟨⟨e⟩, _⟩ := Option.isSome_iff_exists.1 h; exact e
 
-theorem SiteKey.eq_of_same {a b : SiteKey} (h : a.same b = true) : a = b := by
+theorem _root_.Tazuna.Ir.SiteKey.eq_of_same {a b : SiteKey} (h : a.same b = true) : a = b := by
   obtain ⟨s, Γ⟩ := a; obtain ⟨s', Γ'⟩ := b
   simp only [SiteKey.same, Bool.and_eq_true, beq_iff_eq] at h
   rw [h.1, Ty.eq_of_sames h.2]
@@ -289,7 +289,7 @@ theorem effectT_ok {key : EffectKey} {it : Term} {ens ans : List Term} {t : Term
   refine ⟨d, n, k, de, da, need_ok.1 h1, ?_, tupleD_ok h3, tupleD_ok h4, rfl⟩
   rw [List.getElem?_eq_getElem hk, EffectKey.eq_of_same hsame]
 
-theorem OwnKey.eq_of_same : {a b : OwnKey} → a.same b = true → a = b
+theorem _root_.Tazuna.Ir.OwnKey.eq_of_same : {a b : OwnKey} → a.same b = true → a = b
   | .command .., .command .., h | .query .., .query .., h => by
     simp only [OwnKey.same, Bool.and_eq_true, beq_iff_eq] at h
     obtain ⟨⟨⟨⟨⟨he, hn⟩, hc⟩, hi⟩, hj⟩, ha⟩ := h

@@ -56,7 +56,7 @@ def ownNames (L : Layout) (e : Ty) (dE : Nat) (k : OwnPlace L e) (n z : Term) : 
   ((L.ownsOf e)[k].fields.zipIdx.mapM fun (t, j) => namesT L n t (.sel dE (L.ownCtor e k) j z)).map allT
 
 /-- The type of an own kind's `on_answer`: it takes the command's result or the query's output. -/
-def OwnKey.answerFn (e : Ty) : OwnKey → Ty
+def _root_.Tazuna.Ir.OwnKey.answerFn (e : Ty) : OwnKey → Ty
   | .command _ _ _ _ rj _ => Ty.fn [Ty.result Ty.nil rj] (.list e)
   | .query _ _ _ _ o _ => Ty.fn [o] (.list e)
 
@@ -161,7 +161,7 @@ def encodeCommute (S : SymState v) (e1 e2 : Term) (k1 k2 : OwnPlace L v.event) (
     ⟨viol, allT [c1, c3, .ite a1.fault tt c2, .ite b1.fault tt c4], allT [ca, x1, x2, x3, x4], bags⟩
 
 /-- The input type of an own kind. -/
-def OwnKey.input : OwnKey → Ty
+def _root_.Tazuna.Ir.OwnKey.input : OwnKey → Ty
   | .command _ _ _ i _ _ | .query _ _ _ i _ _ => i
 
 mutual
@@ -953,7 +953,7 @@ theorem CommuteOk.mono {P : List AnySite} {senv : ServiceEnv L v (shapes v)} {F 
   Or.imp_left (CommuteLine.mono h)
 
 /-- An own effect is answered at the site of the own kind whose variant codes it. -/
-theorem OwnKey.holds_site {e : Ty} {key : OwnKey} {x : OwnEffectV e} {vals : List Val} (h : key.Holds L x.effect vals) :
+theorem _root_.Tazuna.Ir.OwnKey.holds_site {e : Ty} {key : OwnKey} {x : OwnEffectV e} {vals : List Val} (h : key.Holds L x.effect vals) :
     key.answer.site = x.site := by
   cases key <;> cases x <;> simp only [OwnKey.Holds, OwnEffectV.effect] at h <;>
     first | exact h.elim | exact h.2.2.2.2.1.symm

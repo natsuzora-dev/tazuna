@@ -595,4 +595,11 @@ end
 def AtShapes {e : Ty} (shs : List (PendingShape e)) (p : Step.Pending e) : Prop :=
   ∃ x, pendingOf shs p.id x = p
 
+theorem pendingOf_mem {e : Ty} : (shs : List (PendingShape e)) → (id : Nat) → (y : Ty.alts (shs.map PendingShape.fields)) →
+    ∃ sh ∈ shs, ∃ fx, pendingOf shs id y = sh.pending id fx
+  | sh :: _, id, .inl fx => ⟨sh, List.mem_cons_self, fx, rfl⟩
+  | _ :: shs, id, .inr y => by
+    obtain ⟨sh, hm, fx, h⟩ := pendingOf_mem shs id y
+    exact ⟨sh, List.mem_cons_of_mem _ hm, fx, h⟩
+
 end Tazuna.Ir

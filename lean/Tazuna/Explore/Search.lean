@@ -1,4 +1,5 @@
 import Tazuna.Explore.Key
+import Tazuna.Ir.Literal
 import Tazuna.Explore.CommuteCheck
 import Tazuna.Semantics.InputKind
 import Tazuna.Semantics.Response
@@ -58,14 +59,14 @@ def IdV.isNamed : IdV → Bool
   | .named _ => true
   | .fresh .. => false
 
-/-- The names of the first `count` outside ids the spec does not name: the code names (`Smt.nameStr`) from code 0
+/-- The names of the first `count` outside ids the spec does not name: the code names (`Ir.nameStr`) from code 0
 on, skipping the names in `named`. The same for every state, so they are ids no input carried before only where the
 state holds none of them. -/
 def anonNames (named : List Str) (count : Nat) : List Str :=
   let rec go : Nat → Nat → Nat → List Str
     | 0, _, _ | _, 0, _ => []
     | fuel + 1, n + 1, k =>
-      if named.contains (Smt.nameStr k) then go fuel (n + 1) (k + 1) else Smt.nameStr k :: go fuel n (k + 1)
+      if named.contains (Ir.nameStr k) then go fuel (n + 1) (k + 1) else Ir.nameStr k :: go fuel n (k + 1)
   go (count + named.length) count 0
 
 /-- The ids an input of a kind trying `count` anonymous outside ids may carry from a node: the shown ones, then the
@@ -345,7 +346,7 @@ def move (n : Node v) (x : Input v) : Move v := moveOf T n (step T v n.state x)
 
 /-- The transition from the node on the input, and the places in `checks` of the commute targets an accepted step's
 cascade breaks (`commuteBreaks`), read off the one run of the step (`Step.stepStates`). -/
-def moveChecked (checks : List (Smt.OwnKey × Smt.OwnKey)) (n : Node v) (x : Input v) : Move v × List Nat :=
+def moveChecked (checks : List (Ir.OwnKey × Ir.OwnKey)) (n : Node v) (x : Input v) : Move v × List Nat :=
   match checks with
   | [] => (move T n x, [])
   | _ :: _ =>
@@ -356,7 +357,7 @@ def moveChecked (checks : List (Smt.OwnKey × Smt.OwnKey)) (n : Node v) (x : Inp
 
 theorem moveOf_result (n : Node v) (r : Result v) : (moveOf T n r).result = r := rfl
 
-theorem moveChecked_eq (checks : List (Smt.OwnKey × Smt.OwnKey)) (n : Node v) (x : Input v) :
+theorem moveChecked_eq (checks : List (Ir.OwnKey × Ir.OwnKey)) (n : Node v) (x : Input v) :
     moveChecked T checks n x = (move T n x, match checks, (move T n x).result.outcome with
       | _ :: _, .accepted => commuteBreaks T checks n.state x
       | _, _ => []) := by
@@ -482,7 +483,7 @@ structure SearchSt (v : ServiceV) where
   classes : Hits OutClass v
   faults : Hits Fault v
   responses : Hits Nat v
-  checks : List (Smt.OwnKey × Smt.OwnKey)
+  checks : List (Ir.OwnKey × Ir.OwnKey)
   commutes : Hits Nat v
   full : Bool
   transitions : Nat
@@ -564,7 +565,7 @@ def levels (T : List TypeDecl) (sc : Tries) (depth cap k : Nat) (st : SearchSt v
 termination_by depth - k
 
 /-- The search's start: the initial node kept, nothing found, the commute targets `checks` to check. -/
-def SearchSt.init (v : ServiceV) (checks : List (Smt.OwnKey × Smt.OwnKey)) : SearchSt v :=
+def SearchSt.init (v : ServiceV) (checks : List (Ir.OwnKey × Ir.OwnKey)) : SearchSt v :=
   { nodes := #[(Node.init v, 0, none)], seen := ({} : Std.HashSet Erl).insert (Node.init v).key, classes := #[],
     faults := #[], responses := #[], checks, commutes := #[], full := false, transitions := 0, pairIn := {},
     pairOut := {} }
@@ -586,7 +587,7 @@ def kindPairs (st : SearchSt v) : Std.HashMap (InputKind × InputKind) (Nat × I
 
 /-- Searches from the initial node, at most `depth` inputs deep, keeping at most `cap` nodes, and checks the commute
 targets `checks` on the cascades it runs. -/
-def search (T : List TypeDecl) (v : ServiceV) (sc : Tries) (depth cap : Nat) (checks : List (Smt.OwnKey × Smt.OwnKey)) :
+def search (T : List TypeDecl) (v : ServiceV) (sc : Tries) (depth cap : Nat) (checks : List (Ir.OwnKey × Ir.OwnKey)) :
     Found v :=
   let ⟨st, sizes, covered, stopped⟩ := levels T sc depth cap 0 (SearchSt.init v checks) 0 1 #[1]
   { nodes := st.nodes

@@ -3,7 +3,7 @@ import Tazuna.Trace.Run
 import Tazuna.Smt.Prove
 import Tazuna.Semantics.After
 import Tazuna.Smt.ServiceLayout
-import Tazuna.Smt.CommuteOrders
+import Tazuna.Semantics.CommuteOrders
 import Tazuna.Smt.Commute
 import Tazuna.Smt.Dead
 import Tazuna.Smt.RespStepThm

@@ -1,4 +1,4 @@
-import Tazuna.Linter
+import Tazuna.Ir.Str
 
 /-! Gleam's literal tokens. The IR carries an Int or String literal as the exact source text, and Lean reads it here by
 Gleam's lexical rules, so the converter never decides what a literal means. -/
@@ -197,3 +197,38 @@ theorem parseStr_printStr (s : String) : parseStr (printStr s) = some s := by
     "\"\\'\"", "\"a\"b\"", "\"open", "bare"].all (parseStr · = none)
 
 end Tazuna.Ir.Literal
+
+namespace Tazuna.Ir
+
+/-- The name of code `n`, in the order of the codes (`nameOf_lt`): a code from 0 is its decimal digits after one `~`
+per digit past the first (`7`, `~42`, `~~100`), so a longer number sorts later; a code below 0 is `-`, one `!` per
+digit past the first, then each digit of its magnitude as 9 less it (-1 is `-8`, -10 is `-!89`), so a larger
+magnitude sorts earlier, and every such name before every name of a code from 0. -/
+def nameOf (n : Int) : String :=
+  match n with
+  | .ofNat m =>
+    let ds := Ir.Literal.decimalDigits m
+    String.ofList (List.replicate (ds.length - 1) '~' ++ ds.map Ir.Literal.digitChar)
+  | .negSucc m =>
+    let ds := Ir.Literal.decimalDigits (m + 1)
+    String.ofList ('-' :: List.replicate (ds.length - 1) '!' ++ ds.map fun d => Ir.Literal.digitChar (9 - d))
+
+theorem inDomain_nameOf (n : Int) : inDomain (nameOf n) = true := by
+  have hd : ∀ m, ∀ d ∈ Ir.Literal.decimalDigits m, (Ir.Literal.digitChar d).toNat ≤ maxChar ∧
+      (Ir.Literal.digitChar (9 - d)).toNat ≤ maxChar := fun m d h => by
+    match d, Ir.Literal.decimalDigits_lt m d h with
+    | 0, _ | 1, _ | 2, _ | 3, _ | 4, _ | 5, _ | 6, _ | 7, _ | 8, _ | 9, _ => decide
+  cases n with
+  | ofNat m =>
+    simp only [nameOf, inDomain, String.toList_ofList, List.all_append, List.all_map, Bool.and_eq_true,
+      List.all_eq_true, List.mem_replicate, Function.comp_apply, decide_eq_true_eq]
+    exact ⟨fun c h => by rw [h.2]; decide, fun d h => (hd m d h).1⟩
+  | negSucc m =>
+    simp only [nameOf, inDomain, String.toList_ofList, List.all_cons, List.all_append, List.all_map,
+      Bool.and_eq_true, List.all_eq_true, List.mem_replicate, Function.comp_apply, decide_eq_true_eq]
+    exact ⟨⟨by decide, fun c h => by rw [h.2]; decide⟩, fun d h => (hd (m + 1) d h).2⟩
+
+/-- `nameOf n` as a string of tazuna's domain. -/
+def nameStr (n : Int) : Str := ⟨nameOf n, inDomain_nameOf n⟩
+
+end Tazuna.Ir

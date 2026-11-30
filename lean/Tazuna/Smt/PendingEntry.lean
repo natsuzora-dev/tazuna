@@ -385,13 +385,6 @@ def ShapedFrom (shs : List (PendingShape e)) (ds : List (String × ExternalDecla
     Prop :=
   ∀ req x, eff = .request req → req.ownerIn ds = some x → ∀ id, AtShapes shs ⟨id, snd, x, req⟩
 
-theorem pendingOf_mem : (shs : List (PendingShape e)) → (id : Nat) → (y : Ty.alts (shs.map PendingShape.fields)) →
-    ∃ sh ∈ shs, ∃ fx, pendingOf shs id y = sh.pending id fx
-  | sh :: _, id, .inl fx => ⟨sh, List.mem_cons_self, fx, rfl⟩
-  | _ :: shs, id, .inr y => by
-    obtain ⟨sh, hm, fx, h⟩ := pendingOf_mem shs id y
-    exact ⟨sh, List.mem_cons_of_mem _ hm, fx, h⟩
-
 theorem senderSame_of_sender : {ks ks' : List Ty} → (a : SenderShape ks) → (b : SenderShape ks') →
     (ka : (Ty.tuple ks).den0) → (kb : (Ty.tuple ks').den0) → a.sender ka = b.sender kb → senderSame a b = true
   | _, _, .machine n k, .machine n' k', (_, ()), (_, ()), h => by
