@@ -494,11 +494,150 @@ def ServiceV.lists (v : ServiceV) (h : HandleSite) : Bool :=
   | .query (some n) _ c i o => same c v.caller && v.queries.any fun x => x.name == n && same i x.input && same o x.output
   | _ => true
 
-/-- Every broken structure rule of `s`, whose user types are `T` and whose program makes `handles` and kept functions
+/-- The structure rules a service breaks, each rule's findings under its name. -/
+structure ServiceFindings where
+  inits : List (Illegal × String)
+  wireNames : List (Illegal × String)
+  subscriptionNames : List (Illegal × String)
+  machineNames : List (Illegal × String)
+  owners : List (Illegal × String)
+  wireTypes : List (Illegal × String)
+  stateTypes : List (Illegal × String)
+  unknown : List (Illegal × String)
+  rejections : List (Illegal × String)
+  keys : List (Illegal × String)
+  negative : List (Illegal × String)
+  scenarioNames : List (Illegal × String)
+  perScenario : List (Illegal × String)
+  tableKeys : List (Illegal × String)
+  responses : List (Illegal × String)
+
+/-- The rules in the order check reports their findings. -/
+def ServiceFindings.rules : List (ServiceFindings → List (Illegal × String)) :=
+  [inits, wireNames, subscriptionNames, machineNames, owners, wireTypes, stateTypes, unknown, rejections, keys,
+    negative, scenarioNames, perScenario, tableKeys, responses]
+
+def ServiceFindings.all (f : ServiceFindings) : List (Illegal × String) := ServiceFindings.rules.flatMap (· f)
+
+/-- The structure rules the service `v` breaks, whose user types are `T`. -/
+def ServiceV.findings (T : List TypeDecl) (v : ServiceV) : ServiceFindings :=
+  let requests := v.commands.map (·.name) ++ v.queries.map (·.name)
+  let inits := v.machines.filterMap fun m => if (m.instances.fn (v.init, ())).isEmpty then none else
+    some (Illegal.initialInstances, s!"{v.name}.{m.name}: instances gives keys at the initial records, but no instance runs before the first event; make the initial records give none")
+  let wireNames := (duplicates requests ++ duplicates (v.sources.map (·.1))).map (fun n =>
+    (Illegal.wireName, s!"{v.name}.{n} names more than one request or source"))
+  let subscriptionNames := if (v.subscribes.map fun sub => (sub.source, sub.name)).Nodup then [] else
+    [(Illegal.wireName, s!"{v.name} subscribes to one source's event more than once")]
+  let machineNames := (duplicates (v.machines.map (·.name))).map (fun n =>
+    (Illegal.wireName, s!"{v.name}.{n} names more than one machine, so a clock line could not name its timer"))
+  let owners := v.declares.filterMap fun
+    | .externalCommand n .. | .externalQuery n .. =>
+      some (Illegal.owner, s!"{v.name} declares {n}, an external's command or query")
+    | _ => none
+  let wireList := [("caller", v.caller), ("event", v.event)] ++
+      v.commands.flatMap (fun c => [(c.name ++ " input", c.input), (c.name ++ " rejection", c.rejection)]) ++
+      v.queries.flatMap (fun q => [(q.name ++ " input", q.input), (q.name ++ " output", q.output)]) ++
+      v.sources.map (fun (n, t) => (n ++ " event", t))
+  let wireTypes := wireList.filterMap
+    fun (what, t) => if t.wire then none else some (Illegal.wireType, s!"{v.name}: the {what} type crosses the wire, so it holds no functions")
+  let stateList := ("records", v.records) :: v.machines.map fun m => (m.name ++ " state", m.state)
+  let stateTypes := stateList.filterMap
+    fun (what, t) => if t.wire then none else some (Illegal.stateType, s!"{v.name}: the {what} type is stored state, so it holds no functions")
+  let unknown := v.subscribes.filterMap fun sub =>
+    if sub.source.isSome then none
+    else some (Illegal.unknownSource, s!"{v.name} subscribes to the source {sub.name}, which no service or external declares with its event type")
+  let rejections := v.commands.filterMap fun c => if c.rejection.rejectable then none else
+    some (Illegal.rejection, s!"{v.name}.{c.name}: the rejection type is no custom type, Nil or Never")
+  let keys := v.machines.filterMap fun m => if m.key.orderable && m.key.ordered T then none else
+    some (Illegal.machineKey, s!"{v.name}.{m.name}: the instance key type has no canonical order the solver can compare; use Int, String, Date, Id, Bool, an enumeration, or a tuple or one-variant record of these")
+  let negative := (if v.cascade < 0 then [(Illegal.bounds, s!"{v.name}: the cascade bound is negative")] else []) ++
+    v.machines.filterMap fun m => match m.bound with
+      | some b => if b < 0 then some (Illegal.bounds, s!"{v.name}.{m.name}: the firing bound is negative") else none
+      | none => none
+  let scenarioNames := (duplicates (v.scenarios.map (·.name))).map fun n =>
+    (Illegal.scenario, s!"{v.name}/{n} names more than one scenario")
+  let perScenario := v.scenarios.flatMap fun sc =>
+    let here := s!"the scenario {v.name}/{sc.name}"
+    let fileName := if sc.name.isEmpty || sc.name.contains '/' || sc.name.startsWith "." then
+        [(Illegal.scenario, s!"{here} has a name that is no file name")] else []
+    let steps := sc.steps.zipIdx.filterMap fun (st, k) =>
+      let unlisted (kind n : String) := some (Illegal.scenario, s!"{here}: step {k + 1} sends the {kind} {n}, which {v.name} does not declare")
+      match st with
+      | .command x _ _ _ =>
+        if v.commands.any fun c => c.name == x.name && (Ty.same c.input x.input).isSome &&
+          (Ty.same c.rejection x.rejection).isSome then none else unlisted "command" x.name
+      | .query x _ _ =>
+        if v.queries.any fun q => q.name == x.name && (Ty.same q.input x.input).isSome &&
+          (Ty.same q.output x.output).isSome then none else unlisted "query" x.name
+      | _ => none
+    fileName ++ steps
+  let tableKeys := (wireList ++ stateList ++ v.machines.map fun m => (m.name ++ " key", m.key)).filterMap
+    fun (what, t) => if t.plainKeys then none else
+      some (Illegal.tableKey, s!"{v.name}: the {what} type holds a table whose key is no plain value; {tableKeyAdvice}")
+  let responses := (duplicates (v.responses.map (·.name))).map (fun n =>
+      (Illegal.response, s!"{v.name}, response {n}: more than one response has this name")) ++
+    v.responses.filterMap fun r => if r.within < 0 then
+      some (Illegal.response, s!"{v.name}, response {r.name}: the within is negative") else none
+  { inits, wireNames, subscriptionNames, machineNames, owners, wireTypes, stateTypes, unknown, rejections, keys, negative, scenarioNames, perScenario,
+    tableKeys, responses }
+
+/-- The structure rules an external breaks, each rule's findings under its name. -/
+structure ExternalFindings where
+  wireNames : List (Illegal × String)
+  owners : List (Illegal × String)
+  wireTypes : List (Illegal × String)
+  rejections : List (Illegal × String)
+  tableKeys : List (Illegal × String)
+
+/-- The rules in the order check reports their findings. -/
+def ExternalFindings.rules : List (ExternalFindings → List (Illegal × String)) :=
+  [wireNames, owners, wireTypes, rejections, tableKeys]
+
+def ExternalFindings.all (f : ExternalFindings) : List (Illegal × String) := ExternalFindings.rules.flatMap (· f)
+
+/-- The structure rules the external `x` breaks. -/
+def ExternalV.findings (x : ExternalV) : ExternalFindings :=
+  let all := x.declares
+  let wireNames := (duplicates (all.map (·.name))).map fun n =>
+    (Illegal.wireName, s!"{x.name}.{n} is declared more than once")
+  let owners := all.filterMap fun
+    | .command c => some (Illegal.owner, s!"{x.name} declares {c.name}, a service's command")
+    | .query q => some (Illegal.owner, s!"{x.name} declares {q.name}, a service's query")
+    | _ => none
+  let wireTypes := (all.filter fun d => !d.wireTypes.all Ty.wire).map fun d =>
+    (Illegal.wireType, s!"{x.name}.{d.name}: its types cross the wire, so they hold no functions")
+  let rejections := all.filterMap fun
+    | .externalCommand n _ _ j => if j.rejectable then none else
+      some (Illegal.rejection, s!"{x.name}.{n}: the rejection type is no custom type, Nil or Never")
+    | _ => none
+  let tableKeys := (all.filter fun d => !d.wireTypes.all Ty.plainKeys).map fun d =>
+    (Illegal.tableKey, s!"{x.name}.{d.name}: its types hold a table whose key is no plain value; {tableKeyAdvice}")
+  { wireNames, owners, wireTypes, rejections, tableKeys }
+
+/-- The structure rules a spec breaks, each rule's findings under its name. -/
+structure SpecFindings where
+  tagLabels : List (Illegal × String)
+  topNames : List (Illegal × String)
+  sharedOwners : List (Illegal × String)
+  perService : List (Illegal × String)
+  perExternal : List (Illegal × String)
+  unknownHandles : List (Illegal × String)
+  unlistedSends : List (Illegal × String)
+  capturedKeys : List (Illegal × String)
+  declaredTypes : List (Illegal × String)
+
+/-- The rules in the order check reports their findings. -/
+def SpecFindings.rules : List (SpecFindings → List (Illegal × String)) :=
+  [tagLabels, topNames, sharedOwners, perService, perExternal, unknownHandles, unlistedSends, capturedKeys,
+    declaredTypes]
+
+def SpecFindings.all (f : SpecFindings) : List (Illegal × String) := SpecFindings.rules.flatMap (· f)
+
+/-- The structure rules `s` breaks, by rule, whose user types are `T` and whose program makes `handles` and kept functions
 capturing values of the types `captures`, and whose service `v`'s own sends can name the handles `sent v`, with a
 message naming the definition. -/
-def SpecV.illegal (T : List TypeDecl) (s : SpecV) (handles : List HandleSite) (captures : List (SiteId × List Ty))
-    (sent : ServiceV → List HandleSite) : List (Illegal × String) :=
+def SpecV.findings (T : List TypeDecl) (s : SpecV) (handles : List HandleSite) (captures : List (SiteId × List Ty))
+    (sent : ServiceV → List HandleSite) : SpecFindings :=
   let tagLabels := T.flatMap fun d => d.variants.filterMap fun var =>
     if var.fields.any (·.label == some "tag") then
       some (Illegal.tagLabel, s!"{d.name}.{var.name} has a field labelled tag, the key its variant's name sits under on the wire; rename the field")
@@ -514,83 +653,8 @@ def SpecV.illegal (T : List TypeDecl) (s : SpecV) (handles : List HandleSite) (c
       o' != o && kd == kd' && n == n' && (Ty.sames ts ts').isSome with
     | some (o', _) => some (Illegal.owner, s!"{o'} and {o} both declare the {kd.text} {n}")
     | none => none)
-  let perService := s.services.flatMap fun v =>
-    let requests := v.commands.map (·.name) ++ v.queries.map (·.name)
-    let inits := v.machines.filterMap fun m => if (m.instances.fn (v.init, ())).isEmpty then none else
-      some (Illegal.initialInstances, s!"{v.name}.{m.name}: instances gives keys at the initial records, but no instance runs before the first event; make the initial records give none")
-    let wireNames := (duplicates requests ++ duplicates (v.sources.map (·.1))).map (fun n =>
-      (Illegal.wireName, s!"{v.name}.{n} names more than one request or source")) ++
-      (if (v.subscribes.map fun sub => (sub.source, sub.name)).Nodup then [] else
-        [(Illegal.wireName, s!"{v.name} subscribes to one source's event more than once")]) ++
-      (duplicates (v.machines.map (·.name))).map (fun n =>
-        (Illegal.wireName, s!"{v.name}.{n} names more than one machine, so a clock line could not name its timer"))
-    let owners := v.declares.filterMap fun
-      | .externalCommand n .. | .externalQuery n .. =>
-        some (Illegal.owner, s!"{v.name} declares {n}, an external's command or query")
-      | _ => none
-    let wireList := [("caller", v.caller), ("event", v.event)] ++
-        v.commands.flatMap (fun c => [(c.name ++ " input", c.input), (c.name ++ " rejection", c.rejection)]) ++
-        v.queries.flatMap (fun q => [(q.name ++ " input", q.input), (q.name ++ " output", q.output)]) ++
-        v.sources.map (fun (n, t) => (n ++ " event", t))
-    let wireTypes := wireList.filterMap
-      fun (what, t) => if t.wire then none else some (Illegal.wireType, s!"{v.name}: the {what} type crosses the wire, so it holds no functions")
-    let stateList := ("records", v.records) :: v.machines.map fun m => (m.name ++ " state", m.state)
-    let stateTypes := stateList.filterMap
-      fun (what, t) => if t.wire then none else some (Illegal.stateType, s!"{v.name}: the {what} type is stored state, so it holds no functions")
-    let unknown := v.subscribes.filterMap fun sub =>
-      if sub.source.isSome then none
-      else some (Illegal.unknownSource, s!"{v.name} subscribes to the source {sub.name}, which no service or external declares with its event type")
-    let rejections := v.commands.filterMap fun c => if c.rejection.rejectable then none else
-      some (Illegal.rejection, s!"{v.name}.{c.name}: the rejection type is no custom type, Nil or Never")
-    let keys := v.machines.filterMap fun m => if m.key.orderable && m.key.ordered T then none else
-      some (Illegal.machineKey, s!"{v.name}.{m.name}: the instance key type has no canonical order the solver can compare; use Int, String, Date, Id, Bool, an enumeration, or a tuple or one-variant record of these")
-    let negative := (if v.cascade < 0 then [(Illegal.bounds, s!"{v.name}: the cascade bound is negative")] else []) ++
-      v.machines.filterMap fun m => match m.bound with
-        | some b => if b < 0 then some (Illegal.bounds, s!"{v.name}.{m.name}: the firing bound is negative") else none
-        | none => none
-    let scenarioNames := (duplicates (v.scenarios.map (·.name))).map fun n =>
-      (Illegal.scenario, s!"{v.name}/{n} names more than one scenario")
-    let perScenario := v.scenarios.flatMap fun sc =>
-      let here := s!"the scenario {v.name}/{sc.name}"
-      let fileName := if sc.name.isEmpty || sc.name.contains '/' || sc.name.startsWith "." then
-          [(Illegal.scenario, s!"{here} has a name that is no file name")] else []
-      let steps := sc.steps.zipIdx.filterMap fun (st, k) =>
-        let unlisted (kind n : String) := some (Illegal.scenario, s!"{here}: step {k + 1} sends the {kind} {n}, which {v.name} does not declare")
-        match st with
-        | .command x _ _ _ =>
-          if v.commands.any fun c => c.name == x.name && (Ty.same c.input x.input).isSome &&
-            (Ty.same c.rejection x.rejection).isSome then none else unlisted "command" x.name
-        | .query x _ _ =>
-          if v.queries.any fun q => q.name == x.name && (Ty.same q.input x.input).isSome &&
-            (Ty.same q.output x.output).isSome then none else unlisted "query" x.name
-        | _ => none
-      fileName ++ steps
-    let tableKeys := (wireList ++ stateList ++ v.machines.map fun m => (m.name ++ " key", m.key)).filterMap
-      fun (what, t) => if t.plainKeys then none else
-        some (Illegal.tableKey, s!"{v.name}: the {what} type holds a table whose key is no plain value; {tableKeyAdvice}")
-    let responses := (duplicates (v.responses.map (·.name))).map (fun n =>
-        (Illegal.response, s!"{v.name}, response {n}: more than one response has this name")) ++
-      v.responses.filterMap fun r => if r.within < 0 then
-        some (Illegal.response, s!"{v.name}, response {r.name}: the within is negative") else none
-    inits ++ wireNames ++ owners ++ wireTypes ++ stateTypes ++ unknown ++ rejections ++ keys ++ negative ++ scenarioNames ++ perScenario ++
-      tableKeys ++ responses
-  let perExternal := s.externals.flatMap fun x =>
-    let all := x.declares
-    let wireNames := (duplicates (all.map (·.name))).map fun n =>
-      (Illegal.wireName, s!"{x.name}.{n} is declared more than once")
-    let owners := all.filterMap fun
-      | .command c => some (Illegal.owner, s!"{x.name} declares {c.name}, a service's command")
-      | .query q => some (Illegal.owner, s!"{x.name} declares {q.name}, a service's query")
-      | _ => none
-    let wireTypes := (all.filter fun d => !d.wireTypes.all Ty.wire).map fun d =>
-      (Illegal.wireType, s!"{x.name}.{d.name}: its types cross the wire, so they hold no functions")
-    let rejections := all.filterMap fun
-      | .externalCommand n _ _ j => if j.rejectable then none else
-        some (Illegal.rejection, s!"{x.name}.{n}: the rejection type is no custom type, Nil or Never")
-      | _ => none
-    let tableKeys := (all.filter fun d => !d.wireTypes.all Ty.plainKeys).map fun d =>
-      (Illegal.tableKey, s!"{x.name}.{d.name}: its types hold a table whose key is no plain value; {tableKeyAdvice}")
-    wireNames ++ owners ++ wireTypes ++ rejections ++ tableKeys
+  let perService := s.services.flatMap fun v => (v.findings T).all
+  let perExternal := s.externals.flatMap (·.findings.all)
   -- Each service's `declared` lists every external's declarations; reading it, not `s.externals`, checks the list the
   -- step encodes requests from.
   let unknownHandles := handles.filterMap fun h => match h.name with
@@ -610,8 +674,20 @@ def SpecV.illegal (T : List TypeDecl) (s : SpecV) (handles : List HandleSite) (c
   -- reports already is dropped as a duplicate.
   let declaredTypes := s.services.flatMap fun v => (v.declared.filter fun (_, d) => !d.wireTypes.all Ty.wire).map
     fun (x, d) => (Illegal.wireType, s!"{x}.{d.name}: its types cross the wire, so they hold no functions")
-  (tagLabels ++ topNames ++ sharedOwners ++ perService ++ perExternal ++ unknownHandles ++ unlistedSends ++ capturedKeys ++
-    declaredTypes).eraseDups
+  { tagLabels, topNames, sharedOwners, perService, perExternal, unknownHandles, unlistedSends, capturedKeys,
+    declaredTypes }
+
+/-- Every broken structure rule of `s`, whose user types are `T` and whose program makes `handles` and kept functions
+capturing values of the types `captures`, and whose service `v`'s own sends can name the handles `sent v`, with a
+message naming the definition. -/
+def SpecV.illegal (T : List TypeDecl) (s : SpecV) (handles : List HandleSite) (captures : List (SiteId × List Ty))
+    (sent : ServiceV → List HandleSite) : List (Illegal × String) :=
+  (s.findings T handles captures sent).all.eraseDups
+
+/-- Findings of no rule leave none of each rule. -/
+theorem nil_of_rules {F β : Type} {rules : List (F → List β)} {f : F} (h : rules.flatMap (· f) = []) {r : F → List β}
+    (hr : r ∈ rules) : r f = [] :=
+  List.flatMap_eq_nil_iff.1 h r hr
 
 /-- Whether the entry is an input kind of the service: a command or query it declares, a source it subscribes to, or an
 external command or query whose answers it may receive. -/

@@ -132,9 +132,6 @@ abbrev CheckedSpec.T (c : CheckedSpec) : List TypeDecl := c.program.types
 abbrev CheckedSpec.P (c : CheckedSpec) : List AnySite := c.program.defs.sites
 abbrev CheckedSpec.E (c : CheckedSpec) : List AnyEffectSite := c.program.defs.effectSites
 
-theorem nilL {α : Type} {a b : List α} (h : a ++ b = []) : a = [] := (List.append_eq_nil_iff.1 h).1
-theorem nilR {α : Type} {a b : List α} (h : a ++ b = []) : b = [] := (List.append_eq_nil_iff.1 h).2
-
 theorem none_of_ite {α : Type} {c : Prop} [Decidable c] {x : α} (h : (if c then none else some x) = none) : c := by
   split at h
   · assumption
@@ -159,6 +156,27 @@ theorem nil_of_eraseDups {α : Type} [BEq α] {l : List α} (h : l.eraseDups = [
   | nil => rfl
   | cons a as => simp [List.eraseDups_cons] at h
 
+section
+variable {T : List TypeDecl} {s : SpecV} {handles : List HandleSite} {captures : List (SiteId × List Ty)}
+  {sent : ServiceV → List HandleSite}
+
+/-- A check with no finding breaks no rule of the spec's. -/
+theorem spec_nil (h : SpecV.illegal T s handles captures sent = []) {r : SpecFindings → List (Illegal × String)}
+    (hr : r ∈ SpecFindings.rules) : r (s.findings T handles captures sent) = [] :=
+  nil_of_rules (nil_of_eraseDups h) hr
+
+/-- A check with no finding breaks no rule of a service's. -/
+theorem service_nil (h : SpecV.illegal T s handles captures sent = []) {v : ServiceV} (hv : v ∈ s.services)
+    {r : ServiceFindings → List (Illegal × String)} (hr : r ∈ ServiceFindings.rules) : r (v.findings T) = [] :=
+  nil_of_rules (List.flatMap_eq_nil_iff.1 (spec_nil h (r := SpecFindings.perService) (by simp [SpecFindings.rules])) v hv) hr
+
+/-- A check with no finding breaks no rule of an external's. -/
+theorem external_nil (h : SpecV.illegal T s handles captures sent = []) {x : ExternalV} (hx : x ∈ s.externals)
+    {r : ExternalFindings → List (Illegal × String)} (hr : r ∈ ExternalFindings.rules) : r x.findings = [] :=
+  nil_of_rules (List.flatMap_eq_nil_iff.1 (spec_nil h (r := SpecFindings.perExternal) (by simp [SpecFindings.rules])) x hx) hr
+
+end
+
 /-- Check's wireType rule reads every type `ServiceV.wireTys` lists: a check with no finding leaves no function or
 fresh-id source on the wire, so `Checked.wire` fails only for what the loader builds (type variables, the prelude's
 Bool and Nil, a variant's keys and atoms), never for a user's spec. -/
@@ -166,16 +184,12 @@ theorem wireTys_wire {T : List TypeDecl} {s : SpecV} {handles : List HandleSite}
     {sent : ServiceV → List HandleSite} (h : SpecV.illegal T s handles captures sent = []) :
     ∀ v ∈ s.services, ∀ t ∈ v.wireTys, t.wire = true := by
   intro v hv t ht
-  simp only [SpecV.illegal] at h
-  have h0 := nil_of_eraseDups h
-  have htop := nilL h0
   have own : ∀ w ∈ s.services, ∀ what t, (what, t) ∈ [("caller", w.caller), ("event", w.event)] ++
       w.commands.flatMap (fun c => [(c.name ++ " input", c.input), (c.name ++ " rejection", c.rejection)]) ++
       w.queries.flatMap (fun q => [(q.name ++ " input", q.input), (q.name ++ " output", q.output)]) ++
       w.sources.map (fun (n, t) => (n ++ " event", t)) → t.wire = true := fun w hw what t hp => by
-    have hs := nilL (List.flatMap_eq_nil_iff.1 (nilR (nilL (nilL (nilL (nilL htop))))) w hw)
-    have hwire := List.filterMap_eq_nil_iff.1 (nilR (nilL (nilL (nilL (nilL (nilL (nilL (nilL (nilL hs)))))))))
-    exact none_of_ite (hwire (what, t) hp)
+    exact none_of_ite (List.filterMap_eq_nil_iff.1
+      (service_nil h hw (r := ServiceFindings.wireTypes) (by simp [ServiceFindings.rules])) (what, t) hp)
   simp only [ServiceV.wireTys, List.mem_cons, List.mem_append, List.mem_flatMap, List.mem_map] at ht
   rcases ht with ((((rfl | rfl | ⟨c, hc, ht⟩) | ⟨q, hq, ht⟩) | ⟨sub, hsub, rfl⟩) | ⟨⟨x, d⟩, hd, ht⟩) | ⟨m, hm, rfl⟩
   · exact own v hv "caller" _ (by simp)
@@ -189,8 +203,8 @@ theorem wireTys_wire {T : List TypeDecl} {s : SpecV} {handles : List HandleSite}
     · exact own v hv (q.name ++ " output") _ (by simp only [List.mem_append, List.mem_flatMap]; exact .inl (.inr ⟨q, hq, by simp⟩))
     · simp at ht
   · -- A subscription's event is its owner's source's, which the owner's own checks make wire.
-    have hs := nilL (List.flatMap_eq_nil_iff.1 (nilR (nilL (nilL (nilL (nilL htop))))) v hv)
-    have hunk := List.filterMap_eq_nil_iff.1 (nilR (nilL (nilL (nilL (nilL (nilL (nilL hs))))))) sub hsub
+    have hunk := List.filterMap_eq_nil_iff.1
+      (service_nil h hv (r := ServiceFindings.unknown) (by simp [ServiceFindings.rules])) sub hsub
     obtain ⟨o, ho⟩ := Option.isSome_iff_exists.1 (none_of_ite hunk)
     rcases List.mem_append.1 (s.sourced v hv sub hsub o ho) with hm | hm
     · obtain ⟨w, hw, hm⟩ := List.mem_flatMap.1 hm
@@ -205,11 +219,12 @@ theorem wireTys_wire {T : List TypeDecl} {s : SpecV} {handles : List HandleSite}
       | source n' u' =>
         simp only [Option.some.injEq, Prod.mk.injEq] at hdu
         obtain ⟨-, rfl, rfl⟩ := hdu
-        have hext := List.filter_eq_nil_iff.1 (List.map_eq_nil_iff.1 (nilR (nilL (nilL (List.flatMap_eq_nil_iff.1
-          (nilR (nilL (nilL (nilL htop)))) x hx))))) _ hd
+        have hext := List.filter_eq_nil_iff.1 (List.map_eq_nil_iff.1
+          (external_nil h hx (r := ExternalFindings.wireTypes) (by simp [ExternalFindings.rules]))) _ hd
         simpa [DeclaredV.wireTypes, DeclaredV.types] using hext
       | _ => simp at hdu
-  · have hdecl := List.filter_eq_nil_iff.1 (List.map_eq_nil_iff.1 (List.flatMap_eq_nil_iff.1 (nilR h0) v hv)) _ hd
+  · have hdecl := List.filter_eq_nil_iff.1 (List.map_eq_nil_iff.1 (List.flatMap_eq_nil_iff.1
+      (spec_nil h (r := SpecFindings.declaredTypes) (by simp [SpecFindings.rules])) v hv)) _ hd
     simp only [Bool.not_eq_true', Bool.not_eq_false, List.all_eq_true] at hdecl
     cases d with
     | externalCommand _ i o j =>
@@ -220,8 +235,8 @@ theorem wireTys_wire {T : List TypeDecl} {s : SpecV} {handles : List HandleSite}
       exact hdecl t (by simp [DeclaredV.wireTypes, DeclaredV.types, ht])
     | _ => simp at ht
   · -- An instance key, which a clock line names, has a canonical order, so it holds no function.
-    have hs := nilL (List.flatMap_eq_nil_iff.1 (nilR (nilL (nilL (nilL (nilL htop))))) v hv)
-    have hk := none_of_ite (List.filterMap_eq_nil_iff.1 (nilR (nilL (nilL (nilL (nilL hs))))) m hm)
+    have hk := none_of_ite (List.filterMap_eq_nil_iff.1
+      (service_nil h hv (r := ServiceFindings.keys) (by simp [ServiceFindings.rules])) m hm)
     exact wire_of_orderable _ (by simp only [Bool.and_eq_true] at hk; exact hk.1)
 
 /-- A check with no finding establishes `Checked` of every service, at the sites of the program the spec came from:
@@ -232,17 +247,15 @@ theorem check_ok {T : List TypeDecl} {P : List AnySite} {E : List AnyEffectSite}
     (h : SpecV.illegal T s handles captures ServiceV.sentHandles = []) (hrules : ∀ v ∈ s.services, v.ruleNameRules = []) :
     ∀ v ∈ s.services, Checked P E T v := by
   intro v hv
-  simp only [SpecV.illegal] at h
-  replace h := nilL (nil_of_eraseDups h)
-  have hs := nilL (List.flatMap_eq_nil_iff.1 (nilR (nilL (nilL (nilL (nilL h))))) v hv)
-  have hsent := List.filterMap_eq_nil_iff.1 (List.flatMap_eq_nil_iff.1 (nilR (nilL h)) v hv)
-  have hkeys := List.filterMap_eq_nil_iff.1 (nilR (nilL (nilL (nilL (nilL hs)))))
-  have hstate := List.filterMap_eq_nil_iff.1 (nilR (nilL (nilL (nilL (nilL (nilL (nilL (nilL hs))))))))
-  have hwire := List.filterMap_eq_nil_iff.1 (nilR (nilL (nilL (nilL (nilL (nilL (nilL (nilL (nilL hs)))))))))
-  have hnames := nilR (nilL (nilL (nilL (nilL (nilL (nilL (nilL (nilL (nilL (nilL hs))))))))))
-  have hinits := List.filterMap_eq_nil_iff.1 (nilL (nilL (nilL (nilL (nilL (nilL (nilL (nilL (nilL (nilL (nilL hs)))))))))))
-  have htables := List.filterMap_eq_nil_iff.1 (nilR hs)
-  have hunknown := List.filterMap_eq_nil_iff.1 (nilR (nilL (nilL (nilL (nilL (nilL (nilL hs)))))))
+  have hsent := List.filterMap_eq_nil_iff.1 (List.flatMap_eq_nil_iff.1
+    (spec_nil h (r := SpecFindings.unlistedSends) (by simp [SpecFindings.rules])) v hv)
+  have hkeys := List.filterMap_eq_nil_iff.1 (service_nil h hv (r := ServiceFindings.keys) (by simp [ServiceFindings.rules]))
+  have hstate := List.filterMap_eq_nil_iff.1 (service_nil h hv (r := ServiceFindings.stateTypes) (by simp [ServiceFindings.rules]))
+  have hwire := List.filterMap_eq_nil_iff.1 (service_nil h hv (r := ServiceFindings.wireTypes) (by simp [ServiceFindings.rules]))
+  have hnames := (service_nil h hv (r := ServiceFindings.wireNames) (by simp [ServiceFindings.rules]))
+  have hinits := List.filterMap_eq_nil_iff.1 (service_nil h hv (r := ServiceFindings.inits) (by simp [ServiceFindings.rules]))
+  have htables := List.filterMap_eq_nil_iff.1 (service_nil h hv (r := ServiceFindings.tableKeys) (by simp [ServiceFindings.rules]))
+  have hunknown := List.filterMap_eq_nil_iff.1 (service_nil h hv (r := ServiceFindings.unknown) (by simp [ServiceFindings.rules]))
   refine ⟨hP, hreach v hv, fun m hm => ?_, fun q hq => ?_, ⟨?_, fun m hm => ?_⟩,
     fun x hx => ?_, hloaded v hv, ⟨?_, fun m hm => ?_, ?_, ?_⟩, hok v hv, ?_, ?_, ?_, fun sub hsub => ?_, ?_,
     fun m hm => ?_, v.literalRules_of_ruleNameRules (hrules v hv)⟩
@@ -262,11 +275,11 @@ theorem check_ok {T : List TypeDecl} {P : List AnySite} {E : List AnyEffectSite}
       (List.mem_append_left _ (List.mem_append_right _ (List.mem_cons_of_mem _ (List.mem_map_of_mem hm)))))
   · exact none_of_ite (htables ("event", v.event) (by simp))
   · exact none_of_ite (htables ("caller", v.caller) (by simp))
-  · exact nodup_of_duplicates (nilL (List.map_eq_nil_iff.1 (nilL (nilL hnames))))
+  · exact nodup_of_duplicates (List.append_eq_nil_iff.1 (List.map_eq_nil_iff.1 hnames)).1
   · have hx : ∀ x ∈ s.externals, (x.declares.map (·.name)).Nodup := fun x hx => nodup_of_duplicates
-      (List.map_eq_nil_iff.1 (nilL (nilL (nilL (nilL (List.flatMap_eq_nil_iff.1 (nilR (nilL (nilL (nilL h)))) x hx))))))
+      (List.map_eq_nil_iff.1 (external_nil h hx (r := ExternalFindings.wireNames) (by simp [ExternalFindings.rules])))
     have htop := (List.nodup_append.1 (nodup_of_duplicates
-      (List.map_eq_nil_iff.1 (nilR (nilL (nilL (nilL (nilL (nilL (nilL h)))))))))).2.1
+      (List.map_eq_nil_iff.1 (spec_nil h (r := SpecFindings.topNames) (by simp [SpecFindings.rules]))))).2.1
     refine ((s.declared v hv).map _).nodup_iff.2 ?_
     simp only [List.map_flatMap, List.map_map, Function.comp_def]
     refine List.pairwise_flatMap.2 ⟨fun x hx' => ?_, (List.pairwise_map.1 htop).imp fun hne p hp q hq hpq => ?_⟩
@@ -276,12 +289,13 @@ theorem check_ok {T : List TypeDecl} {P : List AnySite} {E : List AnyEffectSite}
       obtain ⟨_, -, rfl⟩ := hp
       obtain ⟨_, -, rfl⟩ := hq
       exact hne (Prod.mk.inj hpq).1
-  · have h2 := nilR (nilL hnames)
+  · have h2 := (service_nil h hv (r := ServiceFindings.subscriptionNames) (by simp [ServiceFindings.rules]))
+    dsimp only [ServiceV.findings] at h2
     split at h2
     · assumption
     · cases h2
   · exact none_of_ite (hunknown sub hsub)
-  · exact nodup_of_duplicates (List.map_eq_nil_iff.1 (nilR hnames))
+  · exact nodup_of_duplicates (List.map_eq_nil_iff.1 (service_nil h hv (r := ServiceFindings.machineNames) (by simp [ServiceFindings.rules])))
   · have h := hinits m hm
     cases he : (m.instances.fn (v.init, ())).isEmpty
     · simp [he] at h
@@ -292,9 +306,7 @@ theorem handles_ok {T : List TypeDecl} {s : SpecV} {handles : List HandleSite} {
     {sent : ServiceV → List HandleSite} (h : SpecV.illegal T s handles captures sent = []) :
     ∀ x ∈ handles, x.Named s := by
   intro x hx
-  simp only [SpecV.illegal] at h
-  replace h := nilL (nil_of_eraseDups h)
-  have hu := List.filterMap_eq_nil_iff.1 (nilR (nilL (nilL h))) x hx
+  have hu := List.filterMap_eq_nil_iff.1 (spec_nil h (r := SpecFindings.unknownHandles) (by simp [SpecFindings.rules])) x hx
   cases hn : x.name with
   | none => simp [hn] at hu
   | some n =>
