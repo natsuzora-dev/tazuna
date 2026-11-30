@@ -105,7 +105,7 @@ The trace is written by `traceOf`, the writer of every trace explore and search 
 
 `scenarioTrace_reads`: a scenario's trace reads as the spec from the initial state.
 `TraceFile.read_wires`: reading a written trace back gives its header and lines back.
-So with `replay_iff` (see verify), a snapshot that `test` wrote or passed is one `verify` passes unless it runs out of tries.
+So with `replayAt_iff` (see verify), a snapshot that `test` wrote or passed is one `verify` passes unless it runs out of tries.
 
 ## prove: invariants, ensures, and the cascade (T4)
 
@@ -341,7 +341,11 @@ One binding, one to one, names the spec's fresh ids by the trace's names, each f
 An id from outside the service is its name on the wire and compares as that string, so it needs no binding.
 `Verify.differs` of a window shows all of the spec's `out` lines and all of the window's, the spec's with the binding's names, and an id or request id no line has named yet as `?id1` or `?r1`, numbered by first appearance in those lines.
 
-`replay_iff`: unless `verify` runs out of tries, it prints `Verify.passed` exactly when some binding reads every window as the spec's.
+A trace's times carry only their differences: `verify` reads the trace from the initial state at the time of its first line, so an implementation's recorder writes its own clock's values as they are.
+The initial state holds no instant but its time, and a step reads no origin of time (`step_shift`), so this is the reading from time 0 of the trace with every time moved back by its first.
+A trace explore, search or test writes starts at time 0, where the initial state at that time is `State.init` itself, unless its run starts with a clock line that moves time.
+
+`replayAt_iff`: unless `verify` runs out of tries, it prints `Verify.passed` exactly when some binding reads every window as the spec's from the initial state at the trace's first time.
 After 100,000 tries it prints `Undecided.limit`.
 
 ## Assumptions
@@ -393,6 +397,7 @@ Everything between them is proved or checked.
 <!-- End of the generated kinds. -->
 - No theorem yet says that a commute question's counterexample is one whose orders Lean finds different as the question compares them. Where Lean finds them the same, the engine reports a bug.
 - No theorem yet shows that a step reads a time only as `times_cover` covers it. A spec that computes with a time, by `duration.to_milliseconds` of a difference, a duration whose amount it reads from a value, or a comparison of two differences such as `instant.diff` of `a` and `x` against that of `x` and `b`, can tell apart times `explore` treats as one, and `explore` does not try the others. The cover is of one step: a later step compares what this one stored, and the times tried for it are spread only by single written lengths, not by sums of them.
+- A written trace whose run starts with a clock line that moves time is read by `verify` from that line's time, where the line keeps the time instead of moving it from 0. No theorem shows that the two readings agree; the initial state holds no instant and no machine instance that such a line could act on.
 - The `bounds` list in `scope` over-states lists. A list type no value from outside or kept value holds appears with its longest literal, though only literals build it, so it cannot grow.
 - Ids that cannot be guessed, authentication, and anything else outside the spec's values are the implementation's concern.
 - `check` validates, rather than derives, a few facts of the program loading builds: no two kept functions share a site, the types of the state, events and callers have SMT values, the pending table's entries have plain keys, and every wire type has a wire form and the canonical order. A program that breaks one prints `Internal.engine`, a tazuna bug.

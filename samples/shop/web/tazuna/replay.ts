@@ -15,8 +15,11 @@ type Json = any;
 
 const roles: Record<string, "customer" | "staff"> = { Customer: "customer", Staff: "staff" };
 
+// The service runs on a clock of its own, which starts at a real date; a spec trace counts time from 0.
+const start = Date.UTC(2026, 0, 1);
+
 async function replay(lines: Json[], service: string): Promise<Line[]> {
-  const clock = new ManualClock(0);
+  const clock = new ManualClock(start);
   const { shop, services, recorders } = recordedShop({ names: [service], clock });
   const recorder = recorders.get(service);
   const [target] = services;
@@ -73,7 +76,7 @@ async function replay(lines: Json[], service: string): Promise<Line[]> {
 
   for (const [index, line] of lines.entries()) {
     if (!line.in) continue;
-    clock.set(line.time);
+    clock.set(start + line.time);
     const before = lines.slice(0, index);
     switch (line.in) {
       case "request": {

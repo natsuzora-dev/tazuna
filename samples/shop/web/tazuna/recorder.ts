@@ -26,7 +26,6 @@ export class Recorder {
   readonly lines: Line[];
   readonly mapping: ServiceMapping;
   readonly #clock: Clock;
-  readonly #origin: number;
   readonly #made = new Set<string>();
   #queue: Promise<unknown> = Promise.resolve();
 
@@ -36,7 +35,6 @@ export class Recorder {
     if (!mapping) throw new Error(`no mapping for service ${service}`);
     this.mapping = mapping;
     this.#clock = clock;
-    this.#origin = clock.now();
   }
 
   /** An id as the trace writes it: fresh where this service made it (`ServiceMapping.makes`), else from outside. */
@@ -47,9 +45,9 @@ export class Recorder {
     for (const id of this.mapping.makes(type, data)) this.#made.add(id);
   }
 
-  /** Writes a line at the service's time. A trace starts at time 0, and no outcome depends on where time starts. */
+  /** Writes a line at the service's clock time as it is: verify reads a trace's times from its first line's. */
   write(line: Line): void {
-    this.lines.push({ ...line, time: this.#clock.now() - this.#origin });
+    this.lines.push({ ...line, time: this.#clock.now() });
   }
 
   /**

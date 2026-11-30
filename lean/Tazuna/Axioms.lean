@@ -88,9 +88,10 @@ elab "#check_tazuna_reach" : command => do
     -- Traces: reading back a written trace's header and lines gives them back. (Reading back a written value,
     -- `dec_enc`, is T6's.)
     ``Tazuna.Trace.TraceFile.read_wires,
-    -- verify, unless out of tries, passes a trace exactly when one bijection of ids reads every window as the spec's,
-    -- each out line decoding to the spec's (a date label and its day number being one value, `render_parse`).
-    ``Tazuna.Trace.replay_iff,
+    -- verify, unless out of tries, passes a trace exactly when one bijection of ids reads every window as the spec's
+    -- from the initial state at the trace's first time, each out line decoding to the spec's (a date label and its day
+    -- number being one value, `render_parse`).
+    ``Tazuna.Trace.replayAt_iff,
     -- One spec for every command: a model's program extends `spec()`'s own, so the `spec()` prove, explore and search
     -- judge is the one test and verify judge, and verify replays their traces against it.
     ``Tazuna.Ir.Load.loadModel_spec,

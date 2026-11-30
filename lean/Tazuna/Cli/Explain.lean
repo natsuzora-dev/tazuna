@@ -189,12 +189,12 @@ where
 
 def TestKind.explanation : TestKind → Explanation
   | .passed => ⟨docOf% TestKind.passed, .theorems [`Tazuna.Trace.TraceFile.read_wires, `Tazuna.Cli.scenarioTrace_reads,
-      `Tazuna.Trace.replay_iff],
+      `Tazuna.Trace.replayAt_iff],
     [service, scenario]⟩
   | .changed => ⟨docOf% TestKind.changed, .theorems [`Tazuna.Trace.TraceFile.read_wires],
     [service, scenario, path, line, expected, actual]⟩
   | .written => ⟨docOf% TestKind.written, .theorems [`Tazuna.Trace.TraceFile.read_wires, `Tazuna.Cli.scenarioTrace_reads,
-      `Tazuna.Trace.replay_iff],
+      `Tazuna.Trace.replayAt_iff],
     [service, scenario, path]⟩
   | .badStep => ⟨docOf% TestKind.badStep,
     .definitional "Lean runs the scenario's steps, and this one names what the service does not list, is an input the state does not enable, or carries an id no out line showed (`Trace.BadStep`)",
@@ -250,7 +250,7 @@ def ExploreKind.explanation : ExploreKind → Explanation
 
 def UndecidedKind.explanation : UndecidedKind → Explanation
   | .unknown => ⟨docOf% UndecidedKind.unknown, .notAVerdict, questionFields ++ [depth, why, scope]⟩
-  | .limit => ⟨docOf% UndecidedKind.limit, .theorems [`Tazuna.Trace.replay_iff],
+  | .limit => ⟨docOf% UndecidedKind.limit, .theorems [`Tazuna.Trace.replayAt_iff],
     questionFields ++ [trace, line, Field.limit]⟩
 
 namespace Kind
@@ -267,10 +267,10 @@ def explanation : Kind → Explanation
   | checkPassed => ⟨docOf% Kind.checkPassed, .theorems [`Tazuna.Smt.wireTys_wire], [service]⟩
   | fault k => k.explanation
   | test k => k.explanation
-  | verifyPassed => ⟨docOf% Kind.verifyPassed, .theorems [`Tazuna.Trace.replay_iff], [trace]⟩
-  | verifyDiffers => ⟨docOf% Kind.verifyDiffers, .theorems [`Tazuna.Trace.replay_iff],
+  | verifyPassed => ⟨docOf% Kind.verifyPassed, .theorems [`Tazuna.Trace.replayAt_iff], [trace]⟩
+  | verifyDiffers => ⟨docOf% Kind.verifyDiffers, .theorems [`Tazuna.Trace.replayAt_iff],
     [trace, line, cause, expected, actual, rules]⟩
-  | traceInvalid => ⟨docOf% Kind.traceInvalid, .theorems [`Tazuna.Trace.replay_iff],
+  | traceInvalid => ⟨docOf% Kind.traceInvalid, .theorems [`Tazuna.Trace.replayAt_iff],
     [trace, line, cause, what, handle, string, freshName, time, now, service, message, lineKey, type, value]⟩
   | prove k => k.explanation
   | search k => k.explanation

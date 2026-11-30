@@ -4,7 +4,7 @@ import Tazuna.Trace.WriteOk
 import Tazuna.Semantics.StepSame
 
 /-! A trace the writer writes for a run reads as the spec (`traceOf_reads`), so verify replays it as passed unless it
-runs out of tries (`replay_iff`). Verify's states follow the writer's up to the order bags and tables are stored in
+runs out of tries (`replayAt_iff`). Verify's states follow the writer's up to the order bags and tables are stored in
 (`StateSame`): an in line reads back as the writer's input up to that order (`dec_enc`), so its step is the writer's up
 to that order (`step_same`); the binding is the writer's names; and each out line, read as a tree, is the spec's value
 up to that order once the names name its ids (`enc_tree`, `valTree_same`), so it decodes to that value
@@ -1416,7 +1416,7 @@ theorem init_same (hc : v.records.comparable = true) : StateSame (State.init v) 
   | cons m ms ih => exact ⟨trivial, ih⟩
 
 /-- A trace explore or search writes for a run from the initial state reads as the spec, so verify replays it as passed unless
-it runs out of tries (`replay_iff`): where no step of the run faults and each input carries only ids from outside and
+it runs out of tries (`replayAt_iff`): where no step of the run faults and each input carries only ids from outside and
 ids an earlier out line showed. -/
 theorem traceOf_reads (chk : Smt.Checked P E T v) (ho : Ordered T v) {xs : List (Input v)}
     (hnf : TakenRun T (State.init v) xs) (hkn : knownRun T [] (State.init v) xs = true) {tr : TraceFile}
@@ -1438,13 +1438,12 @@ theorem traceOf_reads (chk : Smt.Checked P E T v) (ho : Ordered T v) {xs : List 
 
 end Run
 
-/-- Verify's oracle comparison: unless it runs out of tries (`tryCap`), it reads a trace as passed exactly when some
-binding reads it: one bijection of the spec's ids and wire ids with the trace's names, grown window by window, under
-which every in line reads as the spec's input and every window's out lines decode, in some order, to the spec's out
-lines. -/
-theorem replay_iff {P : List AnySite} {E : List AnyEffectSite} {T : List TypeDecl} {v : ServiceV}
-    (chk : Smt.Checked P E T v) (lines : List (Nat × Line)) (h : ∀ k, replay T v lines ≠ .limit k) :
-    replay T v lines = .passed ↔ Reads T v (State.init v) {} lines :=
-  replay_iff_of T v (I := Inv P) (fun _ x hs => inv_out chk hs x) init_inv lines h
+/-- `verify`'s replay of a trace that writes the implementation's own clock values: unless it runs out of tries, it
+passes exactly when some binding reads the trace from the initial state at the trace's first time. -/
+theorem replayAt_iff {P : List AnySite} {E : List AnyEffectSite} {T : List TypeDecl} {v : ServiceV}
+    (chk : Smt.Checked P E T v) (lines : List (Nat × Line)) (h : ∀ k, replayAt T v lines ≠ .limit k) :
+    replayAt T v lines = .passed ↔ Reads T v { State.init v with now := origin lines } {} lines :=
+  readFrom_iff_of T v (I := Inv P) (fun _ x hs => inv_out chk hs x)
+    ⟨by simp [State.init], by simp [State.init], by simp [State.init], by simp [State.init]⟩ lines h
 
 end Tazuna.Trace

@@ -7,8 +7,8 @@ appearance in an out line (`Reads`); an id from outside the service is written a
 binding. Verify does not choose a binding for alike ids a window shows: it keeps them in blocks, each a set of keys
 that are a set of names in some one-to-one way (`Cands`), narrows the blocks as later lines tell the ids apart, and
 decides a key by trying each name of its block only where a line needs it: an in line that names one, or a window whose
-items tie undecided keys. `replay_iff`: unless it runs out of tries, verify passes a trace exactly when some binding
-reads it. -/
+items tie undecided keys. `replayAt_iff`: unless it runs out of tries, verify passes a trace exactly when some
+binding reads it from the initial state at the trace's first time (`replayAt`). -/
 
 namespace Tazuna.Trace
 
@@ -1302,6 +1302,18 @@ end
 /-- Replays the lines after the header, each with its line number. -/
 def replay (lines : List (Nat × Line)) : Verdict := (readFrom T v tryCap (State.init v) {} lines).1
 
+/-- The time a trace starts at: its first line's. A trace with no line steps nowhere, so any time does. -/
+def origin : List (Nat × Line) → Int
+  | (_, l) :: _ => l.time
+  | [] => 0
+
+/-- Replays a trace from the initial state at the trace's origin, so a trace may write its implementation's own clock
+values: only the differences between its times carry meaning. The initial state holds no instant but its time, and the
+step reads no origin of time (`step_shift`), so this is the replay from time 0 of the trace with every time moved back
+by the origin. -/
+def replayAt (lines : List (Nat × Line)) : Verdict :=
+  (readFrom T v tryCap { State.init v with now := origin lines } {} lines).1
+
 section
 variable (T : List TypeDecl) (v : ServiceV)
 
@@ -1585,21 +1597,21 @@ theorem readFrom_complete {s : State v} {b : Bind} {lines : List (Nat × Line)} 
       exact windowFrom_complete T v ih _ C₁ b'.name rfl hok₁ hβ₁ ha₁ (fun k hk => (hkeys₁ k).2 (.inr hk))
         (fun x hx => (hnames₁ x).2 (.inr hx)) hsame' fuel
 
-/-- Verify's oracle comparison, for a service whose reachable states keep an invariant `I` under which every step's out
-lines carry values of comparable types: unless it runs out of tries (`tryCap`), it reads a trace as passed exactly when
-some binding reads it. -/
-theorem replay_iff_of {I : State v → Prop} (hI : ∀ s x, I s → I (step T v s x).state ∧ OutComparable v (step T v s x))
-    (h0 : I (State.init v)) (lines : List (Nat × Line)) (h : ∀ k, replay T v lines ≠ .limit k) :
-    replay T v lines = .passed ↔ Reads T v (State.init v) {} lines := by
+/-- Verify's oracle comparison from a state `s0`, for a service whose reachable states keep an invariant `I` under
+which every step's out lines carry values of comparable types: unless it runs out of tries (`tryCap`), it reads a
+trace as passed exactly when some binding reads it. -/
+theorem readFrom_iff_of {I : State v → Prop}
+    (hI : ∀ s x, I s → I (step T v s x).state ∧ OutComparable v (step T v s x)) {s0 : State v} (h0 : I s0)
+    (lines : List (Nat × Line)) (h : ∀ k, (readFrom T v tryCap s0 {} lines).1 ≠ .limit k) :
+    (readFrom T v tryCap s0 {} lines).1 = .passed ↔ Reads T v s0 {} lines := by
   have hok : Cands.Ok {} := ⟨by simp [Cands.keys], by simp [Cands.names], by simp, by simp⟩
   have hag : ∀ β, Agrees {} β {} := fun β => ⟨by simp [Cands.keys], by simp [Cands.keys]⟩
   refine ⟨fun hp => ?_, fun hr => ?_⟩
   · obtain ⟨β, -, hr⟩ := readFrom_sound hI lines _ _ h0 _ hok hp
     exact hr {} (hag β)
   · have := readFrom_complete T v hr {} (fun _ => default) hok (fun _ h => by simp at h) (hag _) tryCap
-    unfold replay at h ⊢
     revert this h
-    cases (readFrom T v tryCap (State.init v) {} lines).1 <;> simp [Verdict.settled]
+    cases (readFrom T v tryCap s0 {} lines).1 <;> simp [Verdict.settled]
 
 end
 

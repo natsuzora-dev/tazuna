@@ -95,7 +95,7 @@ def scenarioTrace (chk : Smt.Checked P E T v) (steps : List (StepV v.records v.e
     | .error _ => absurd h (by obtain ⟨tr, h'⟩ := traceOf_ok chk hnf; rw [h']; nofun)
 
 /-- A scenario's trace reads as the spec from the initial state, so verify replays it as passed unless it runs out of
-tries (`replay_iff`). -/
+tries (`replayAt_iff`). -/
 theorem scenarioTrace_reads {chk : Smt.Checked P E T v} (hv : v.Equivariant) {steps : List (StepV v.records v.event v.caller)}
     {tr : TraceFile} (h : scenarioTrace chk steps = .ok tr) : Reads T v (State.init v) {} tr.numbered := by
   unfold scenarioTrace at h
@@ -183,7 +183,7 @@ def verify (root dir path : String) : Cmd Unit := do
       | .error (n, e) =>
         printLine .traceInvalid ([at_, ("line", Json.num n)] ++ e.fields)
       | .ok ⟨v, lines⟩ =>
-        match replay c.T v lines with
+        match replayAt c.T v lines with
         | .passed => printLine .verifyPassed [at_]
         | .differs n expected actual =>
           let texts (ws : List Wire) := Json.arr (ws.map (Json.str ·.text)).toArray

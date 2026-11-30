@@ -283,7 +283,7 @@ def foundTrace {P : List AnySite} {E : List AnyEffectSite} {T : List TypeDecl} {
     .error s!"faults at step {k + 1}"
 
 /-- A found run's trace reads as the spec from the initial state, so verify replays it as passed unless it runs out
-of tries (`replay_iff`). -/
+of tries (`replayAt_iff`). -/
 theorem foundTrace_reads {P : List AnySite} {E : List AnyEffectSite} {T : List TypeDecl} {v : ServiceV}
     {chk : Smt.Checked P E T v} (hv : v.Equivariant) {xs : List (Input v)} {tr : TraceFile}
     (h : foundTrace chk xs = .ok tr) : Reads T v (State.init v) {} tr.numbered := by
@@ -400,7 +400,7 @@ def reachTrace {P : List AnySite} {E : List AnyEffectSite} (chk : Checked P E T 
   if lastHits T v g xs then .ok tr else .error "misses the target"
 
 /-- T6: a written trace reaches its target. Its lines read as the spec from the initial state, so verify replays them
-as passed unless it runs out of tries (`replay_iff`), and the last step of its run from the initial state shows a
+as passed unless it runs out of tries (`replayAt_iff`), and the last step of its run from the initial state shows a
 class the target aims at. -/
 theorem reach_trace {P : List AnySite} {E : List AnyEffectSite} {chk : Checked P E T v} (hv : v.Equivariant)
     {xs : List (Input v)} {tr : TraceFile} (h : reachTrace T v g chk xs = .ok tr) :
