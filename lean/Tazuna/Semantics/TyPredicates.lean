@@ -34,6 +34,27 @@ is `tag`. -/
 def writable (decl : List Variant) (k : Nat) (var : Variant) : Bool :=
   decl.findIdx? (·.name == var.name) == some k && (fieldKeys var.fields).Nodup && !(fieldKeys var.fields).contains "tag"
 
+/-- How every codec writes variant `k` of `decl`: its tag and its fields' keys, when it can be written (`writable`). -/
+def variantKeys? (decl : List Variant) (k : Nat) : Option (String × List String) :=
+  decl[k]?.bind fun var => if writable decl k var then some (var.name, fieldKeys var.fields) else none
+
+theorem variantKeys?_eq {decl : List Variant} {k : Nat} {tag : String} {keys : List String} :
+    variantKeys? decl k = some (tag, keys) ↔
+      ∃ var, decl[k]? = some var ∧ writable decl k var = true ∧ tag = var.name ∧ keys = fieldKeys var.fields := by
+  simp only [variantKeys?, Option.bind_eq_some_iff]
+  constructor
+  · rintro ⟨var, hv, h⟩
+    split at h
+    · cases h; exact ⟨var, hv, ‹_›, rfl, rfl⟩
+    · cases h
+  · rintro ⟨var, hv, hw, rfl, rfl⟩; exact ⟨var, hv, by simp [hw]⟩
+
+/-- A variant's tag finds it first among the variants. -/
+theorem variantKeys?_idx {decl : List Variant} {k : Nat} {tag : String} {keys : List String}
+    (h : variantKeys? decl k = some (tag, keys)) : decl.findIdx? (·.name == tag) = some k := by
+  obtain ⟨var, -, hw, rfl, -⟩ := variantKeys?_eq.1 h
+  simp only [writable, Bool.and_eq_true, beq_iff_eq] at hw; exact hw.1.1
+
 section
 variable (T : List TypeDecl)
 
@@ -60,8 +81,8 @@ def Ty.encodess : List Ty → Bool
 /-- The variants `vs`, which are the declaration's variants from index `k` on. -/
 def Ty.encodesAlts (decl : List Variant) (k : Nat) : List (List Ty) → Bool
   | [] => true
-  | fs :: vs => (match decl[k]? with
-      | .some d => Ir.writable decl k d && (fieldKeys d.fields).length == fs.length
+  | fs :: vs => (match variantKeys? decl k with
+      | .some (_, keys) => keys.length == fs.length
       | .none => false) && Ty.encodess fs && Ty.encodesAlts decl (k + 1) vs
 end
 

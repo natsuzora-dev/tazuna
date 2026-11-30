@@ -238,7 +238,7 @@ theorem valAlts_same (decl : List Variant) : (k : Nat) → (vs : List (List Ty))
   | _, [], x, _, _, _, _ => nomatch x
   | k, fs :: _, .inl x, .inl y, h, te, hx => by
     simp only [valAlts, Option.bind_eq_bind, Option.bind_eq_some_iff] at hx
-    obtain ⟨var, hvar, ts, hts, hx⟩ := hx
+    obtain ⟨⟨tag, keys⟩, hvar, ts, hts, hx⟩ := hx
     obtain ⟨ts', hts', hs⟩ := valTrees_same fs x y h ts hts
     have hl : ts.length = ts'.length := forall2_length hs
     split at hx
@@ -246,7 +246,7 @@ theorem valAlts_same (decl : List Variant) : (k : Nat) → (vs : List (List Ty))
     case isTrue hw =>
       simp only [Option.pure_def, Option.some.injEq] at hx
       subst hx
-      refine ⟨.seq (.atom (.bin var.name) :: ts'), ?_, Tree.same_seq.2 ⟨rfl, hs⟩⟩
+      refine ⟨.seq (.atom (.bin tag) :: ts'), ?_, Tree.same_seq.2 ⟨rfl, hs⟩⟩
       simp only [valAlts, Option.bind_eq_bind, hvar, Option.bind_some, hts', ← hl]
       simp [hw]
   | k, _ :: vs, .inr x, .inr y, h, te, hx => by
@@ -271,16 +271,6 @@ theorem litTree_same {α γ : Type} [Leaf γ] {f : α → γ} {w w' : Wire} {t :
     | rfl
     | (rename_i b b'; cases b <;> cases b' <;> simp_all)
 
-theorem findIdx_name {decl : List Variant} {tag : String} {k : Nat} {var : Variant}
-    (hk : decl.findIdx? (·.name == tag) = some k) (hv : decl[k]? = some var) : var.name = tag := by
-  obtain ⟨h, hp, -⟩ := List.findIdx?_eq_some_iff_getElem.1 hk
-  rw [List.getElem?_eq_getElem h, Option.some.injEq] at hv
-  subst hv; simpa using hp
-
-theorem writable_idx {decl : List Variant} {k : Nat} {var : Variant} (h : writable decl k var = true) :
-    decl.findIdx? (·.name == var.name) = some k := by
-  simp only [writable, Bool.and_eq_true, beq_iff_eq] at h; exact h.1.1
-
 theorem head_name {α γ : Type} [Leaf γ] {f : α → γ} {a b : String} {ts : List (Tree α)} {ts' : List (Tree γ)}
     (h : Tree.Same ((Tree.seq (.atom (.bin a) :: ts)).map f) (.seq (.atom (.bin b) :: ts'))) : a = b := by
   simp only [Tree.map, Tree.maps, Tree.same_seq] at h
@@ -289,25 +279,23 @@ theorem head_name {α γ : Type} [Leaf γ] {f : α → γ} {a b : String} {ts : 
 /-- A value of a custom type has the tree of the variant it is, from index `j` on, with its name first. -/
 theorem valAlts_head (decl : List Variant) : (j : Nat) → (vs : List (List Ty)) → (x : (Ty.semAltsWith Dsl.base vs).1) →
     (te : Tree Key) → valAlts T decl j vs x = some te →
-    ∃ m var ts, j ≤ m ∧ decl[m]? = some var ∧ writable decl m var = true ∧ te = .seq (.atom (.bin var.name) :: ts)
+    ∃ m tag keys ts, j ≤ m ∧ variantKeys? decl m = some (tag, keys) ∧ te = .seq (.atom (.bin tag) :: ts)
   | _, [], x, _, _ => nomatch x
   | j, _ :: _, .inl x, te, h => by
     simp only [valAlts, Option.bind_eq_bind, Option.bind_eq_some_iff] at h
-    obtain ⟨var, hvar, ts, -, h⟩ := h
+    obtain ⟨⟨tag, keys⟩, hvar, ts, -, h⟩ := h
     split at h
-    · rename_i hw
-      simp only [Option.pure_def, Option.some.injEq] at h
-      simp only [Bool.and_eq_true] at hw
-      exact ⟨j, var, ts, Nat.le_refl j, hvar, hw.1, h.symm⟩
+    · simp only [Option.pure_def, Option.some.injEq] at h
+      exact ⟨j, tag, keys, ts, Nat.le_refl j, hvar, h.symm⟩
     · cases h
   | j, _ :: vs, .inr x, te, h => by
     simp only [valAlts] at h
-    obtain ⟨m, var, ts, hm, h1, h2, h3⟩ := valAlts_head decl (j + 1) vs x te h
-    exact ⟨m, var, ts, by omega, h1, h2, h3⟩
+    obtain ⟨m, tag, keys, ts, hm, h1, h2⟩ := valAlts_head decl (j + 1) vs x te h
+    exact ⟨m, tag, keys, ts, by omega, h1, h2⟩
 
 theorem wireAlts_head (decl : List Variant) (kvs : List (String × Wire)) (k : Nat) : (j : Nat) → (vs : List (List Ty)) →
     (tl : Tree Name) → wireAlts T decl kvs k j vs = some tl →
-    ∃ var ts, decl[k]? = some var ∧ tl = .seq (.atom (.bin var.name) :: ts)
+    ∃ tag keys ts, variantKeys? decl k = some (tag, keys) ∧ tl = .seq (.atom (.bin tag) :: ts)
   | _, [], _, h => by simp [wireAlts] at h
   | j, _ :: vs, tl, h => by
     simp only [wireAlts] at h
@@ -315,11 +303,11 @@ theorem wireAlts_head (decl : List Variant) (kvs : List (String × Wire)) (k : N
     · rename_i hkj
       subst hkj
       simp only [Option.bind_eq_bind, Option.bind_eq_some_iff] at h
-      obtain ⟨var, hvar, h⟩ := h
+      obtain ⟨⟨tag, keys⟩, hvar, h⟩ := h
       split at h
       · simp only [Option.bind_eq_some_iff, Option.pure_def, Option.some.injEq] at h
         obtain ⟨ts, -, h⟩ := h
-        exact ⟨var, ts, hvar, h.symm⟩
+        exact ⟨tag, keys, ts, hvar, h.symm⟩
       · cases h
     · exact wireAlts_head decl kvs k (j + 1) vs tl h
 
@@ -573,12 +561,12 @@ theorem alts_dec (decl : List Variant) (tag : String) (kvs : List (String × Wir
     simp only [Ty.comparabless, Bool.and_eq_true] at hc
     have hx0 := hx
     simp only [valAlts, Option.bind_eq_bind, Option.bind_eq_some_iff] at hx
-    obtain ⟨var, hvar, ts, hts, hx⟩ := hx
+    obtain ⟨⟨tag0, keys⟩, hvar, ts, hts, hx⟩ := hx
     split at hx
     · rename_i hwr
       simp only [Option.pure_def, Option.some.injEq] at hx
       subst hx
-      simp only [Bool.and_eq_true, beq_iff_eq] at hwr
+      simp only [beq_iff_eq] at hwr
       by_cases hkj : k = j
       · subst hkj
         simp only [wireAlts, ↓reduceIte, hvar, Option.bind_eq_bind, Option.bind_some] at hw
@@ -591,13 +579,12 @@ theorem alts_dec (decl : List Variant) (tag : String) (kvs : List (String × Wir
           obtain ⟨y, hy, hr⟩ := fields_dec kvs fs hc.1 _ x ts tls hts htls (forall2_map_left_iff.1 hs.2)
             (hu.mono fun _ hk => by simp [Tree.leaves, Tree.leavess, hk])
           refine ⟨.inl y, ?_, hr⟩
-          simp [decAlts, hvar, hwr.1, hlen, hy]
+          simp [decAlts, hvar, hlen, hy]
         · cases hw
       · simp only [wireAlts, hkj, ↓reduceIte] at hw
-        obtain ⟨var', ts', hvar', rfl⟩ := wireAlts_head T decl kvs k (j + 1) vs tl hw
-        have e := head_name hs
-        have h1 := writable_idx hwr.1
-        rw [e, findIdx_name hk hvar', hk] at h1
+        obtain ⟨tag', keys', ts', hvar', rfl⟩ := wireAlts_head T decl kvs k (j + 1) vs tl hw
+        have h1 := variantKeys?_idx hvar
+        rw [head_name hs, variantKeys?_idx hvar'] at h1
         exact absurd (Option.some.inj h1) hkj
     · cases hx
   | j, _ :: vs, hc, .inr x, te, tl, hx, hw, hs, hu => by
@@ -605,11 +592,10 @@ theorem alts_dec (decl : List Variant) (tag : String) (kvs : List (String × Wir
     simp only [valAlts] at hx
     by_cases hkj : k = j
     · subst hkj
-      obtain ⟨m, var, ts, hm, hvar, hwr, rfl⟩ := valAlts_head T decl (k + 1) vs x te hx
-      obtain ⟨var', ts', hvar', rfl⟩ := wireAlts_head T decl kvs k k (_ :: vs) tl hw
-      have e := head_name hs
-      have h1 := writable_idx hwr
-      rw [e, findIdx_name hk hvar', hk] at h1
+      obtain ⟨m, tag0, keys, ts, hm, hvar, rfl⟩ := valAlts_head T decl (k + 1) vs x te hx
+      obtain ⟨tag', keys', ts', hvar', rfl⟩ := wireAlts_head T decl kvs k k (_ :: vs) tl hw
+      have h1 := variantKeys?_idx hvar
+      rw [head_name hs, variantKeys?_idx hvar'] at h1
       have := Option.some.inj h1
       omega
     · simp only [wireAlts, hkj, ↓reduceIte] at hw
@@ -807,19 +793,19 @@ theorem decAlts_trees (decl : List Variant) (kvs : List (String × Wire)) (k : N
     by_cases hkj : k = j
     · subst hkj
       simp only [decAlts, ↓reduceIte, Option.bind_eq_bind, Option.bind_eq_some_iff] at h
-      obtain ⟨var, hvar, h⟩ := h
+      obtain ⟨⟨tag, keys⟩, hvar, h⟩ := h
       split at h
       · rename_i hc
-        simp only [Bool.and_eq_true, beq_iff_eq] at hc
+        simp only [beq_iff_eq] at hc
         simp only [Option.bind_eq_some_iff, Option.pure_def] at h
         obtain ⟨ys, hys, he⟩ := h
         cases Option.some.inj he
         obtain ⟨tes, tls, h1, h2, h3⟩ := decFields_trees kvs fs _ ys hys
-        have hlen : (fieldKeys var.fields).length = tes.length := by
+        have hlen : keys.length = tes.length := by
           rw [forall2_length h3, wireFields_length T kvs fs _ tls h2]
-        refine ⟨.seq (.atom (.bin var.name) :: tes), .seq (.atom (.bin var.name) :: tls), ?_, ?_, ?_⟩
-        · simp [valAlts, hvar, h1, hc.1, hlen]
-        · simp [wireAlts, hvar, hc.2, h2]
+        refine ⟨.seq (.atom (.bin tag) :: tes), .seq (.atom (.bin tag) :: tls), ?_, ?_, ?_⟩
+        · simp [valAlts, hvar, h1, hlen]
+        · simp [wireAlts, hvar, hc, h2]
         · simp only [Tree.map, Tree.maps, Tree.same_seq]
           refine ⟨rfl, ?_⟩
           rw [Tree.maps_eq]; exact forall2_map_left_iff.2 h3

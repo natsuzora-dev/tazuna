@@ -88,11 +88,11 @@ theorem encAlts_isSome : (vs : List (List Ty)) → (decl : List Variant) → (k 
     simp only [Ty.encodesAlts, Bool.and_eq_true] at he
     obtain ⟨⟨hv, hfs⟩, -⟩ := he
     split at hv
-    · rename_i var hvar
-      simp only [Bool.and_eq_true, beq_iff_eq] at hv
+    · rename_i tag keys hvar
+      simp only [beq_iff_eq] at hv
       obtain ⟨ws, hws⟩ := Option.isSome_iff_exists.1 (encs_isSome fs hfs x h)
       have hlen := encs_length T name fs x ws hws
-      simp [encAlts, hvar, hws, hv.1, hv.2, hlen]
+      simp [encAlts, hvar, hws, hv, hlen]
     · cases hv
   | _ :: vs, decl, k, he, .inr y, h => by
     simp only [Ty.encodesAlts, Bool.and_eq_true] at he

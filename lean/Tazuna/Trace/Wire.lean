@@ -134,11 +134,9 @@ def encs : (ts : List Ty) → (Ty.semsWith Dsl.base ts).1 → Option (List Wire)
 def encAlts (decl : List Variant) (k : Nat) : (vs : List (List Ty)) → (Ty.semAltsWith Dsl.base vs).1 → Option Wire
   | [], x => nomatch x
   | fs :: _, .inl x => do
-    let var ← decl[k]?
+    let (tag, keys) ← variantKeys? decl k
     let ws ← encs fs x
-    if writable decl k var && (fieldKeys var.fields).length == ws.length then
-      pure (.obj (("tag", .str var.name) :: (fieldKeys var.fields).zip ws))
-    else none
+    if keys.length == ws.length then pure (.obj (("tag", .str tag) :: keys.zip ws)) else none
   | _ :: vs, .inr y => encAlts decl (k + 1) vs y
 end
 
@@ -199,9 +197,8 @@ def decAlts (decl : List Variant) (kvs : List (String × Wire)) (k : Nat) (j : N
   | [] => none
   | fs :: vs =>
     if k = j then do
-      let var ← decl[j]?
-      let keys := fieldKeys var.fields
-      if writable decl j var && kvs.length == keys.length + 1 then pure (.inl (← decFields kvs fs keys)) else none
+      let (_, keys) ← variantKeys? decl j
+      if kvs.length == keys.length + 1 then pure (.inl (← decFields kvs fs keys)) else none
     else (decAlts decl kvs k (j + 1) vs).map .inr
 end
 

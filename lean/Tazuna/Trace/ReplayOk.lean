@@ -148,30 +148,19 @@ theorem encAlts_trees : (vs : List (List Ty)) → (decl : List Variant) → (j :
   | [], _, _, x, _, _ => nomatch x
   | fs :: _, decl, j, .inl x, w, h => by
     simp only [encAlts, Option.bind_eq_bind, Option.bind_eq_some_iff] at h
-    obtain ⟨var, hvar, ws, hws, h⟩ := h
+    obtain ⟨⟨tag, keys⟩, hvar, ws, hws, h⟩ := h
     split at h
     case isFalse => simp at h
-    case isTrue hw =>
+    case isTrue hlen =>
       simp only [Option.pure_def, Option.some.injEq] at h
       subst h
-      have hw' := hw
-      simp only [writable, Bool.and_eq_true, beq_iff_eq, Bool.not_eq_true', decide_eq_true_eq] at hw'
-      obtain ⟨⟨⟨hidx, hnd⟩, htag⟩, hlen⟩ := hw'
-      refine ⟨_, var.name, j, rfl, by simp, hidx, Nat.le_refl j, ?_⟩
-      have hnotag : "tag" ∉ fieldKeys var.fields := by simpa using htag
-      have hkv : ∀ k w, (k, w) ∈ (fieldKeys var.fields).zip ws →
-          List.lookup k (("tag", Wire.str var.name) :: (fieldKeys var.fields).zip ws) = some w := by
-        intro k w hm
-        have hk' : k ≠ "tag" := fun e => hnotag (e ▸ (List.of_mem_zip hm).1)
-        have hk : (k == "tag") = false := by simp [hk']
-        simp only [List.lookup_cons, hk]; exact lookup_zip _ ws hnd k w hm
-      obtain ⟨tes, tls, h1, h2, h3⟩ := fields_trees fs x ws hws _ _ hlen hkv
+      simp only [beq_iff_eq] at hlen
+      refine ⟨_, tag, j, rfl, by simp, variantKeys?_idx hvar, Nat.le_refl j, ?_⟩
+      obtain ⟨tes, tls, h1, h2, h3⟩ := fields_trees fs x ws hws _ _ hlen (variantKeys?_lookup hvar ws)
       have hl1 : tes.length = tls.length := forall2_length h3
       have hl2 := wireFields_length T _ fs _ tls h2
-      have hwr : writable decl j var = true := by
-        simp only [Bool.and_eq_true] at hw; exact hw.1
-      refine ⟨.seq (.atom (.bin var.name) :: tes), .seq (.atom (.bin var.name) :: tls), ?_, ?_, ?_⟩
-      · simp only [valAlts, Option.bind_eq_bind, hvar, Option.bind_some, h1, hwr, Bool.true_and]
+      refine ⟨.seq (.atom (.bin tag) :: tes), .seq (.atom (.bin tag) :: tls), ?_, ?_, ?_⟩
+      · simp only [valAlts, Option.bind_eq_bind, hvar, Option.bind_some, h1]
         simp [hl1, hl2]
       · simp only [wireAlts, ↓reduceIte, Option.bind_eq_bind, hvar, Option.bind_some, List.length_cons,
           List.length_zip, hlen, Nat.min_self]

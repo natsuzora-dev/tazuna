@@ -38,6 +38,17 @@ theorem lookup_zip : (keys : List String) → (ws : List Wire) → keys.Nodup �
       have hk : (k == key) = false := by simp [hk']
       simp only [hk]; exact lookup_zip keys ws hnd.2 k w h
 
+/-- A written variant's object: its tag first, then each field under its key, none of which is `tag`. -/
+theorem variantKeys?_lookup {decl : List Variant} {j : Nat} {tag : String} {keys : List String}
+    (h : variantKeys? decl j = some (tag, keys)) (ws : List Wire) :
+    ∀ k w, (k, w) ∈ keys.zip ws → List.lookup k (("tag", Wire.str tag) :: keys.zip ws) = some w := by
+  obtain ⟨var, -, hw, rfl, rfl⟩ := variantKeys?_eq.1 h
+  simp only [writable, Bool.and_eq_true, beq_iff_eq, Bool.not_eq_true', decide_eq_true_eq] at hw
+  intro k w hm
+  have hk' : k ≠ "tag" := fun e => (by simpa using hw.2 : "tag" ∉ fieldKeys var.fields) (e ▸ (List.of_mem_zip hm).1)
+  have hk : (k == "tag") = false := by simp [hk']
+  simp only [List.lookup_cons, hk]; exact lookup_zip _ ws hw.1.2 k w hm
+
 -- `encNil` has overlapping patterns, so each case unfolds it by definition.
 theorem decNil_encNil (vs : List (List Ty)) (x : (Ty.semAltsWith Dsl.base vs).1) (w : Wire)
     (h : encNil vs x = some w) : decNil vs w = some x := by
@@ -190,25 +201,16 @@ theorem decAlts_encAlts : (vs : List (List Ty)) → (decl : List Variant) → (j
   | fs :: _, decl, j, ho, .inl x, w, h => by
     simp only [Ty.orderedss, Bool.and_eq_true] at ho
     simp only [encAlts, Option.bind_eq_bind, Option.bind_eq_some_iff] at h
-    obtain ⟨var, hvar, ws, hws, h⟩ := h
+    obtain ⟨⟨tag, keys⟩, hvk, ws, hws, h⟩ := h
     split at h
     case isFalse => simp at h
-    case isTrue hw =>
+    case isTrue hlen =>
       simp only [Option.pure_def, Option.some.injEq] at h
       subst h
-      simp only [writable, Bool.and_eq_true, beq_iff_eq, Bool.not_eq_true', decide_eq_true_eq] at hw
-      obtain ⟨⟨⟨hidx, hnd⟩, htag⟩, hlen⟩ := hw
-      refine ⟨_, var.name, j, rfl, by simp, hidx, Nat.le_refl j, ?_⟩
-      have hnotag : "tag" ∉ fieldKeys var.fields := by simpa using htag
-      have hkv : ∀ k w, (k, w) ∈ (fieldKeys var.fields).zip ws →
-          List.lookup k (("tag", Wire.str var.name) :: (fieldKeys var.fields).zip ws) = some w := by
-        intro k w hm
-        have hk' : k ≠ "tag" := fun e => hnotag (e ▸ (List.of_mem_zip hm).1)
-        have hk : (k == "tag") = false := by simp [hk']
-        simp only [List.lookup_cons, hk]; exact lookup_zip _ ws hnd k w hm
-      obtain ⟨y, hy, e⟩ := decFields_encs fs ho.1 x ws hws _ _ hlen hkv
-      have hw : writable decl j var = true := by simp [writable, hidx, hnd, hnotag]
-      refine ⟨.inl y, by simp [decAlts, hvar, hy, hw, hlen], ?_⟩
+      refine ⟨_, tag, j, rfl, by simp, variantKeys?_idx hvk, Nat.le_refl j, ?_⟩
+      simp only [beq_iff_eq] at hlen
+      obtain ⟨y, hy, e⟩ := decFields_encs fs ho.1 x ws hws _ _ hlen (variantKeys?_lookup hvk ws)
+      refine ⟨.inl y, by simp [decAlts, hvk, hy, hlen], ?_⟩
       cases fs with
       | nil => rfl
       | cons => simp only [Ty.erlAlts, e]
