@@ -35,30 +35,39 @@ def reactionCtxT (records now : Term) : Except Refusal Term :=
 def applyCtxT (records now : Term) : Except Refusal Term :=
   ctorOf L (Ty.applyCtx r) 0 [records, now]
 
-/-- Every reaction's effects on the event `ev`, reactions in order: the pending table slots of the requests from the
-wire id `n` and the id after them, the own slots of the own commands and queries from the queue place `q` and the place
-after them, and the condition. With no own kinds every effect is a request, and the list's slots are used as they
-are. -/
-def encodeReactions (shs : List (PendingShape e)) (ds : List (String × ExternalDeclaredV)) (dE dP : Nat) :
+/-- Every reaction's effects, reactions in order, applied to the codes `cx` of its context and `evc` of the event:
+the pending table slots of the requests from the wire id `n` and the id after them, the own slots of the own commands
+and queries from the queue place `q` and the place after them, and the condition. `(d, nl, dt)` is the effect list's
+datatype, slot count and slots' datatype, and `dU` the empty tuple's, a reaction's key. With no own kinds every effect is a request, and the list's slots are used
+as they are. -/
+def reactionSlots (shs : List (PendingShape e)) (ds : List (String × ExternalDeclaredV)) (senv : StepEnv L shs)
+    (d nl dt dU : Nat) (cx : Code (Ty.reactionCtx r)) (evc : Code e) :
+    List (ReactionV r e) → (n q : Term) → Except Refusal (List PendingSlot × Term × List OwnSlot × Term × Term)
+  | [], n, q => pure ([], n, [], q, tt)
+  | x :: xs, n, q => do
+    let (rc, c0) ← x.react.code L
+    let (l, c1) ← rc (cx, evc, ())
+    let lt ← Code.dataTermE _ l
+    let js ← shapeIdxs shs ds ⟨[], .reaction x.name⟩ (L.effectsOf e)
+    let LS := slotsOf d dt nl 1 lt
+    let none := (L.ownsOf e).isEmpty
+    let gate (own : Bool) := gateOwn senv.dE (L.effectsOf e).length (L.ownsOf e).length own LS
+    let (S, n') := reactSlots senv.dE senv.dP dU senv.pdflt js (if none then LS else gate false) n
+    let (O, q') := if none then ([], q) else ownSlots (gate true) q
+    let (rest, n'', orest, q'', c2) ← reactionSlots shs ds senv d nl dt dU cx evc xs n' q'
+    pure (S ++ rest, n'', O ++ orest, q'', andT c0 (andT c1 c2))
+
+/-- Every reaction's effects on the event `ev` from the records and the time (`reactionSlots`); the context, the
+event, the effect list and the empty tuple are looked up once, and only when some reaction reads them. -/
+def encodeReactions (shs : List (PendingShape e)) (ds : List (String × ExternalDeclaredV)) (senv : StepEnv L shs) :
     List (ReactionV r e) → (records now ev n q : Term) → Except Refusal (List PendingSlot × Term × List OwnSlot × Term × Term)
   | [], _, _, _, n, q => pure ([], n, [], q, tt)
   | x :: xs, records, now, ev, n, q => do
-    let (rc, c0) ← x.react.code L
     let cx ← Code.ofDataE _ (← reactionCtxT (r := r) L records now)
     let evc ← Code.ofDataE e ev
-    let (l, c1) ← rc (cx, evc, ())
-    let lt ← Code.dataTermE _ l
     let (d, nl, dt) ← collD L (.list (.dsl .effect [e])) [.dsl .effect [e]]
-    let (dk, _) ← L.findE (.tuple [])
-    let js ← shapeIdxs shs ds ⟨[], .reaction x.name⟩ (L.effectsOf e)
-    let dflt ← defaultE L (pendingEntry shs)
-    let LS := slotsOf d dt nl 1 lt
-    let none := (L.ownsOf e).isEmpty
-    let gate (own : Bool) := gateOwn dE (L.effectsOf e).length (L.ownsOf e).length own LS
-    let (S, n') := reactSlots dE dP dk dflt js (if none then LS else gate false) n
-    let (O, q') := if none then ([], q) else ownSlots (gate true) q
-    let (rest, n'', orest, q'', c2) ← encodeReactions shs ds dE dP xs records now ev n' q'
-    pure (S ++ rest, n'', O ++ orest, q'', andT c0 (andT c1 c2))
+    let (dU, _) ← L.findE (.tuple [])
+    reactionSlots L shs ds senv d nl dt dU cx evc (x :: xs) n q
 
 end
 
@@ -219,22 +228,23 @@ theorem reaction_parts {P : List AnySite} (hP : SitesUnique P) (name : String) {
     obtain ⟨o1, o2⟩ := ownSlots_rel _ sv2 _ hS2 hh2 hq
     exact ⟨by simpa using r1, r2, o1, o2⟩
 
-/-- The reactions' effects: the condition holds exactly when every reaction's kept source fits and its application
-to the event fits, and wherever it holds the pending slots hold, where occupied, the requests among the reactions'
-effects in the step's order at the ids from `n0`, and the own slots the own commands and queries at the places from
-`q0`; each term after them denotes the id or place after them. -/
-theorem reactions_encode {P : List AnySite} {E : List AnyEffectSite} (hP : SitesUnique P) {shs : List (PendingShape e)}
+/-- The reactions' effects from their codes' arguments: the condition holds exactly when every reaction's kept source
+fits and its application to the event fits, and wherever it holds the pending slots hold, where occupied, the requests
+among the reactions' effects in the step's order at the ids from `n0`, and the own slots the own commands and queries
+at the places from `q0`; each term after them denotes the id or place after them. -/
+theorem reactionSlots_encode {P : List AnySite} {E : List AnyEffectSite} (hP : SitesUnique P) {shs : List (PendingShape e)}
     (hshs : ∀ sh ∈ shs, sh.InSites P) {ds : List (String × ExternalDeclaredV)}
-    {dE nE dP nP : Nat} (hE : L.find? (.dsl .effect [e]) = some (dE, nE))
-    (hPE : L.find? (pendingEntry shs) = some (dP, nP))
-    (recs : r.den0) (tnow : Int) (ev : e.den0) (hrd : r.isData = true) (hed : e.isData = true)
+    (senv : StepEnv L shs) (recs : r.den0) (tnow : Int) (ev : e.den0) (hrd : r.isData = true) (hed : e.isData = true)
     {records now evT : Term} (hrec : RelV L r (Ty.up _ hrd recs) (records.denote M)) (hnow : now.denote M = .int tnow)
-    (hev : RelV L e (Ty.up _ hed ev) (evT.denote M)) :
+    (hev : RelV L e (Ty.up _ hed ev) (evT.denote M)) {ctxT : Term} (h2 : reactionCtxT (r := r) L records now = .ok ctxT)
+    {cx : Code (Ty.reactionCtx r)} (h3 : Code.ofDataE _ ctxT = .ok cx) {evc : Code e} (h4 : Code.ofDataE e evT = .ok evc)
+    {d nl dt : Nat} (h7 : collD L (.list (.dsl .effect [e])) [.dsl .effect [e]] = .ok (d, nl, dt)) {dU nU : Nat}
+    (h8 : L.find? (.tuple []) = some (dU, nU)) :
     (xs : List (ReactionV r e)) → (∀ x ∈ xs, x.Reach P E) →
     (∀ x ∈ xs, ∀ eff, eff.Reach x.react.usedSites → ShapedFrom shs ds (.reaction x.name) eff) →
     {n q : Term} → {news : List PendingSlot} → {n' : Term} →
     {owns : List OwnSlot} → {q' c : Term} →
-    encodeReactions L shs ds dE dP xs records now evT n q = .ok (news, n', owns, q', c) →
+    reactionSlots L shs ds senv d nl dt dU cx evc xs n q = .ok (news, n', owns, q', c) →
     (Holds M c ↔ ∀ x ∈ xs, (x.react.fits L.count).1 ∧ x.react.appFits L.count (.inl (recs, tnow, ()), ev, ())) ∧
     (∀ {n0 q0 : Nat}, n.denote M = .int n0 → q.denote M = .int q0 → Holds M c →
       n'.denote M = .int ((n0 + (Step.reqsOf (reactionEffects xs ev recs tnow)).length : Nat) : Int) ∧
@@ -242,25 +252,19 @@ theorem reactions_encode {P : List AnySite} {E : List AnyEffectSite} (hP : Sites
       q'.denote M = .int ((q0 + (Step.queuedOf (reactionEffects xs ev recs tnow)).length : Nat) : Int) ∧
       OwnRel M L owns (Step.queuedOf (reactionEffects xs ev recs tnow)) q0)
   | [], _, _, n, q, news, n', owns, q', c, henc => by
-    simp only [encodeReactions, pure, Except.pure, Except.ok.injEq, Prod.mk.injEq] at henc
+    simp only [reactionSlots, pure, Except.pure, Except.ok.injEq, Prod.mk.injEq] at henc
     obtain ⟨rfl, rfl, rfl, rfl, rfl⟩ := henc
     exact ⟨by simp [holds_tt], fun hn hq _ => ⟨by simpa using hn,
       ⟨[], [], trivial, by simp, by simp [Holds2, occupied, Forall2], [], by simp, trivial⟩, by simpa using hq,
       ownRel_nil _⟩⟩
   | x :: xs, hreach, hshaped, n, q, news, n', owns, q', c, henc => by
     obtain ⟨⟨rc, c0⟩, h1, henc⟩ := bind_ok.1 henc
-    obtain ⟨ctxT, h2, henc⟩ := bind_ok.1 henc
-    obtain ⟨cx, h3, henc⟩ := bind_ok.1 henc
-    obtain ⟨evc, h4, henc⟩ := bind_ok.1 henc
     obtain ⟨⟨l, c1⟩, h5, henc⟩ := bind_ok.1 henc
     obtain ⟨lt, h6, henc⟩ := bind_ok.1 henc
-    obtain ⟨⟨d, nl, dt⟩, h7, henc⟩ := bind_ok.1 henc
-    obtain ⟨⟨dk, nk⟩, h8, henc⟩ := bind_ok.1 henc
     obtain ⟨js, h9, henc⟩ := bind_ok.1 henc
-    obtain ⟨dflt, -, henc⟩ := bind_ok.1 henc
     obtain ⟨⟨rest, n'', orest, q'', c2⟩, h10, henc⟩ := bind_ok.1 henc
     cases pure_ok.1 henc
-    have IH := reactions_encode hP hshs hE hPE recs tnow ev hrd hed hrec hnow hev xs
+    have IH := reactionSlots_encode hP hshs senv recs tnow ev hrd hed hrec hnow hev h2 h3 h4 h7 h8 xs
       (fun y hy => hreach y (by simp [hy])) (fun y hy => hshaped y (by simp [hy])) h10
     refine ⟨?_, fun {n0 q0} hn hq hc => ?_⟩
     · have e0 := (x.react.code_exact (M := M) h1).1
@@ -287,7 +291,7 @@ theorem reactions_encode {P : List AnySite} {E : List AnyEffectSite} (hP : Sites
     have hr1 := ReactionV.reach_effectsAt P x (hreach x (by simp)) ev recs tnow
     have hat1 : ∀ eff ∈ x.effectsAt ev recs tnow, ShapedFrom shs ds (.reaction x.name) eff := fun eff he =>
       hshaped x (by simp) eff (ReactionV.reach_effectsAt _ x (EffectFun.reach_own P (hreach x (by simp))) ev recs tnow eff he)
-    obtain ⟨hn1, hnews1, hq1, hown1⟩ := reaction_parts hP x.name hshs h9 hE hPE (need_ok.1 h8) dflt
+    obtain ⟨hn1, hnews1, hq1, hown1⟩ := reaction_parts hP x.name hshs h9 senv.hE senv.hPE h8 senv.pdflt
       (effs := x.effectsAt ev recs tnow) hS hh hr1 hat1 hn hq
     obtain ⟨hn2, hnews2, hq2, hown2⟩ := IH.2 hn1 hq1 hc2
     have hfl : ∀ a b : List (Sender × EffectV e), Step.reqsOf (a ++ b) = Step.reqsOf a ++ Step.reqsOf b ∧
@@ -298,6 +302,41 @@ theorem reactions_encode {P : List AnySite} {E : List AnyEffectSite} (hP : Sites
     refine ⟨?_, newsRel_append hnews1 hnews2, ?_, ownRel_append hown1 hown2⟩
     · rw [hn2, List.length_append]; congr 2; omega
     · rw [hq2, List.length_append]; congr 2; omega
+
+/-- The reactions' effects: the condition holds exactly when every reaction's kept source fits and its application
+to the event fits, and wherever it holds the pending slots hold, where occupied, the requests among the reactions'
+effects in the step's order at the ids from `n0`, and the own slots the own commands and queries at the places from
+`q0`; each term after them denotes the id or place after them. -/
+theorem reactions_encode {P : List AnySite} {E : List AnyEffectSite} (hP : SitesUnique P) {shs : List (PendingShape e)}
+    (hshs : ∀ sh ∈ shs, sh.InSites P) {ds : List (String × ExternalDeclaredV)}
+    (senv : StepEnv L shs) (recs : r.den0) (tnow : Int) (ev : e.den0) (hrd : r.isData = true) (hed : e.isData = true)
+    {records now evT : Term} (hrec : RelV L r (Ty.up _ hrd recs) (records.denote M)) (hnow : now.denote M = .int tnow)
+    (hev : RelV L e (Ty.up _ hed ev) (evT.denote M)) :
+    (xs : List (ReactionV r e)) → (∀ x ∈ xs, x.Reach P E) →
+    (∀ x ∈ xs, ∀ eff, eff.Reach x.react.usedSites → ShapedFrom shs ds (.reaction x.name) eff) →
+    {n q : Term} → {news : List PendingSlot} → {n' : Term} →
+    {owns : List OwnSlot} → {q' c : Term} →
+    encodeReactions L shs ds senv xs records now evT n q = .ok (news, n', owns, q', c) →
+    (Holds M c ↔ ∀ x ∈ xs, (x.react.fits L.count).1 ∧ x.react.appFits L.count (.inl (recs, tnow, ()), ev, ())) ∧
+    (∀ {n0 q0 : Nat}, n.denote M = .int n0 → q.denote M = .int q0 → Holds M c →
+      n'.denote M = .int ((n0 + (Step.reqsOf (reactionEffects xs ev recs tnow)).length : Nat) : Int) ∧
+      NewsRel M L shs ds news (Step.reqsOf (reactionEffects xs ev recs tnow)) n0 ∧
+      q'.denote M = .int ((q0 + (Step.queuedOf (reactionEffects xs ev recs tnow)).length : Nat) : Int) ∧
+      OwnRel M L owns (Step.queuedOf (reactionEffects xs ev recs tnow)) q0)
+  | [], _, _, n, q, news, n', owns, q', c, henc => by
+    simp only [encodeReactions, pure, Except.pure, Except.ok.injEq, Prod.mk.injEq] at henc
+    obtain ⟨rfl, rfl, rfl, rfl, rfl⟩ := henc
+    exact ⟨by simp [holds_tt], fun hn hq _ => ⟨by simpa using hn,
+      ⟨[], [], trivial, by simp, by simp [Holds2, occupied, Forall2], [], by simp, trivial⟩, by simpa using hq,
+      ownRel_nil _⟩⟩
+  | x :: xs, hreach, hshaped, n, q, news, n', owns, q', c, henc => by
+    obtain ⟨ctxT, h2, henc⟩ := bind_ok.1 henc
+    obtain ⟨cx, h3, henc⟩ := bind_ok.1 henc
+    obtain ⟨evc, h4, henc⟩ := bind_ok.1 henc
+    obtain ⟨⟨d, nl, dt⟩, h7, henc⟩ := bind_ok.1 henc
+    obtain ⟨⟨dU, nU⟩, h8, henc⟩ := bind_ok.1 henc
+    exact reactionSlots_encode hP hshs senv recs tnow ev hrd hed hrec hnow hev h2 h3 h4 h7 (need_ok.1 h8) (x :: xs) hreach
+      hshaped henc
 
 end
 

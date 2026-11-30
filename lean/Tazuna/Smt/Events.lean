@@ -123,7 +123,7 @@ def encodeEvents (v : ServiceV) (shs : List (PendingShape v.event)) (senv : Step
     let rt := Term.share rt
     let (outs, cm) ← encodeMachines L v.machines xs rt now ev
     let (news, nT, oS, qT) ← encodeStarts L T shs v.declared senv v.machines (outs.map (·.starts)) n q
-    let (rnews, nR, rown, qR, cr) ← encodeReactions L shs v.declared senv.dE senv.dP v.reactions rt now ev nT qT
+    let (rnews, nR, rown, qR, cr) ← encodeReactions L shs v.declared senv v.reactions rt now ev nT qT
     let pick (a b : Term) := Term.share (.ite f a b)
     let (o, c) ← encodeEvents v shs senv apply now S (pick rt records)
       (PerMachine.zipWith pick (outs.map (·.table)) xs) (pick nR n) (pick qR q)
@@ -357,7 +357,7 @@ theorem events_encode {P : List AnySite} {E : List AnyEffectSite} (chk : Checked
               hor h5).1
           have e3 : ∀ hca : Holds M ca, (Holds M cr ↔ ∀ x ∈ v.reactions, (x.react.fits L.count).1 ∧
               x.react.appFits L.count (.inl (recs', s.now, ()), ev, ())) :=
-            fun hca => (reactions_encode chk.sites hshs senv.hE senv.hPE recs' s.now ev v.records_data v.event_data
+            fun hca => (reactions_encode chk.sites hshs senv recs' s.now ev v.records_data v.event_data
               (hrt hca) hnow hevT v.reactions chk.reactions (fun x hx eff he => hshp _ (Step.reaction_from hx he)) h7).1
           have e4 : ∀ (hca : Holds M ca) (hcm : Holds M cm), (Holds M c' ↔ eventsFit L.count T (Step.react T s ev).1 evs) :=
             fun hca hcm => by
@@ -438,7 +438,7 @@ theorem events_encode {P : List AnySite} {E : List AnyEffectSite} (chk : Checked
           rw [hfls] at hnT hnews1 hqT hown1
           have hnews1' : NewsRel M L shs v.declared news (Step.reqsOf (startedBy T s recs' ev)) n0 := hnews1
           have hown1' : OwnRel M L oS (Step.queuedOf (startedBy T s recs' ev)) q0 := hown1
-          obtain ⟨hnR, hnews2, hqR, hown2⟩ := (reactions_encode chk.sites hshs senv.hE senv.hPE recs' s.now ev
+          obtain ⟨hnR, hnews2, hqR, hown2⟩ := (reactions_encode chk.sites hshs senv recs' s.now ev
             v.records_data v.event_data hrt hnow hevT v.reactions chk.reactions
             (fun x hx eff he => hshp _ (Step.reaction_from hx he)) h7).2 hnT hqT hcr
           have hrec' : RelV L v.records (Ty.up _ v.records_data recs')

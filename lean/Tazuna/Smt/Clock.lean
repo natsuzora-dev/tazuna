@@ -355,12 +355,11 @@ def roundStarts (shs : List (PendingShape e)) (ds : List (String × ExternalDecl
   | m :: ms, .cons st sts, nid, q => do
     let (dk, _) ← L.findE (.tuple [m.key])
     let js ← shapeIdxs shs ds ⟨[m.key], .machine m.name m.key⟩ (L.effectsOf e)
-    let dflt ← defaultE L (pendingEntry shs)
     let sp := st.map (splitStart senv.dE (L.effectsOf e).length (L.ownsOf e).length senv.dopt)
     let rq := if (L.ownsOf e).isEmpty then st else sp.map (·.1)
     let oq := if (L.ownsOf e).isEmpty then [] else sp.map (·.2)
     let (rest, k, orest, ko) ← roundStarts shs ds senv ms sts nid q
-    pure (entrySlots senv.dE senv.dP dk dflt js (rq.map (onceStart senv.dopt nid)) ++ rest, .add (startCount senv.dopt rq) k,
+    pure (entrySlots senv.dE senv.dP dk senv.pdflt js (rq.map (onceStart senv.dopt nid)) ++ rest, .add (startCount senv.dopt rq) k,
       ownItems (oq.map (onceStart senv.dopt q)) ++ orest, .add (startCount senv.dopt oq) ko)
 
 end
@@ -421,7 +420,6 @@ theorem roundStarts_rel {P : List AnySite} (hP : SitesUnique P) {shs : List (Pen
   | m :: ms, .cons st sts, .cons effs effss, ⟨hst, hrest⟩, hone, hreach, hshaped, news, cnt, owns, ocnt, henc => by
     obtain ⟨⟨dk, nk⟩, h1, henc⟩ := bind_ok.1 henc
     obtain ⟨js, h2, henc⟩ := bind_ok.1 henc
-    obtain ⟨dflt, -, henc⟩ := bind_ok.1 henc
     obtain ⟨⟨rest, k, orest, ko⟩, h3, henc⟩ := bind_ok.1 henc
     cases pure_ok.1 henc
     rw [PerMachine.toList_cons, List.flatten_cons, List.length_append] at hone
@@ -460,7 +458,7 @@ theorem roundStarts_rel {P : List AnySite} (hP : SitesUnique P) {shs : List (Pen
     have hat : ∀ x ∈ ys, ShapedFrom shs ds x.1.1 x.1.2 :=
       fun x hx => hshaped x.1 (by simp [(List.mem_filter.1 (hmem x hx)).1])
     obtain ⟨sv1, zs1, hS1, -, hw1, hh1, hq1⟩ :=
-      entrySlots_rel hP m hshs h2 senv.hE senv.hPE (need_ok.1 h1) dflt hS hy hr hat hrq
+      entrySlots_rel hP m hshs h2 senv.hE senv.hPE (need_ok.1 h1) senv.pdflt hS hy hr hat hrq
     obtain ⟨hk, hnews, hko, hown⟩ := roundStarts_rel hP hshs senv hn hq ms sts effss hrest (by omega)
       (fun x h => hreach x (by simp [h])) (fun x h => hshaped x (by simp [h])) h3
     have hor : effs.length = 0 ∨ effss.toList.flatten.length = 0 := by omega
