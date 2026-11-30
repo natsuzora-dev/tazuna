@@ -70,19 +70,7 @@ def ResultShift (d : Option Int) (r r' : Result v) : Prop :=
 abbrev ResultSame (r r' : Result v) : Prop := ResultShift none r r'
 
 /-- Inputs the same up to the order of their values' bags and tables and the time shift `d`. -/
-inductive Input.Shift (d : Option Int) : Input v → Input v → Prop
-  | command (i : Fin v.commands.length) {c c' : v.caller.den0} {x x' : (v.commands.get i).input.den0} :
-      Ty.rel0 (PBij.shifted d) v.caller c c' → Ty.rel0 (PBij.shifted d) _ x x' →
-      Input.Shift d (.command i c x) (.command i c' x')
-  | query (i : Fin v.queries.length) {c c' : v.caller.den0} {x x' : (v.queries.get i).input.den0} :
-      Ty.rel0 (PBij.shifted d) v.caller c c' → Ty.rel0 (PBij.shifted d) _ x x' →
-      Input.Shift d (.query i c x) (.query i c' x')
-  | answer (to : Nat) {w w' : WireVal} : WireVal.Rel (PBij.shifted d) w w' →
-      Input.Shift d (.answer to w) (.answer to w')
-  | event (i : Fin v.subscribes.length) {x x' : (v.subscribes.get i).event.den0} :
-      Ty.rel0 (PBij.shifted d) _ x x' → Input.Shift d (.event i x) (.event i x')
-  | clock {t t' : Int} {tm tm' : Option (TimerRef v)} : (PBij.shifted d).point .ms t t' →
-      TimerRen (PBij.shifted d) tm tm' → Input.Shift d (.clock t tm) (.clock t' tm')
+abbrev Input.Shift (d : Option Int) : Input v → Input v → Prop := Input.Ren (Ren.shifted d)
 
 /-- Inputs the same up to the order of their values' bags and tables. -/
 abbrev Input.Same : Input v → Input v → Prop := Input.Shift none
@@ -95,18 +83,11 @@ theorem StateRen.shift {s s' : State v} (h : StateRen (Ren.shifted d) s s') : St
   obtain ⟨hrec, hmach, hpend, hnow, hf, hn⟩ := h
   exact ⟨hrec, hmach, hpend, hnow, hf 0, hn 0⟩
 
-theorem Input.Shift.ren {x x' : Input v} : Input.Shift d x x' → Input.Ren (Ren.shifted d) x x'
-  | .command i hc hx => .command i hc hx
-  | .query i hc hx => .query i hc hx
-  | .answer _ hw => .answer rfl hw
-  | .event i hx => .event i hx
-  | .clock ht htm => .clock ht htm
-
 /-- The step reads no bag's or table's order and no origin of time: from states the same up to that order and the
 time shift `d`, on inputs the same up to them, it steps to results the same up to them, item by item. -/
 theorem step_shift (ho : Ordered T v) {s s' : State v} (hs : StateShift d s s') {x x' : Input v}
     (hx : Input.Shift d x x') : ResultShift d (step T v s x) (step T v s' x') := by
-  obtain ⟨hst, hout, hev, hol⟩ := step_ren ho (PBij.mono_of_eq PBij.shifted_rel) hs.ren hx.ren
+  obtain ⟨hst, hout, hev, hol⟩ := step_ren ho (PBij.mono_of_eq PBij.shifted_rel) hs.ren hx
   exact ⟨hst.shift, hout, hev, hol⟩
 
 /-- The step reads no bag's or table's order: from states the same up to that order, on inputs the same up to it, it

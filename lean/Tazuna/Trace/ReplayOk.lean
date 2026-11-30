@@ -1163,7 +1163,7 @@ theorem inLine_reads (chk : Smt.Checked P E T v) {w : Run v} {s : State v} (hg :
       simp only at hout hrej
       subst hout hrej
       refine ⟨.answer w.state.now wn a, .answer to ⟨_, x'⟩, none, { w with names := ns1 }, rfl, rfl, hn1.symm, hw, rfl,
-        ?_, .answer to (.mk hsx), fun _ => noAnswer w.state _ (fun _ _ _ h => nomatch h) (fun _ _ _ h => nomatch h),
+        ?_, .answer rfl (.mk hsx), fun _ => noAnswer w.state _ (fun _ _ _ h => nomatch h) (fun _ _ _ h => nomatch h),
         fun a' b' => hids a' b'⟩
       have hwire : w.names.bindOf.wire? wn = some to := hpid ▸ hg.wire? hwn
       simp [readIn, hnow, hwire, hq, hdec _ rfl]
