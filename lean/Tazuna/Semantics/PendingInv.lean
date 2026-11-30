@@ -22,7 +22,7 @@ theorem mem_sitesOf_self {P : List AnySite} {t : Ty} {f : Fun t} (h : f.asSite �
   simp only [sitesOf, List.mem_filterMap]
   exact ⟨f.asSite, h, by simp only [Fun.asSite, Ty_same_rfl]; rfl⟩
 
-theorem ownerIn_mem {e : Ty} {r : RequestV e} {ds : List (String × DeclaredV)} {x : String} (h : r.ownerIn ds = some x) :
+theorem ownerIn_mem {e : Ty} {r : RequestV e} {ds : List (String × ExternalDeclaredV)} {x : String} (h : r.ownerIn ds = some x) :
     ∃ d, (x, d) ∈ ds ∧ r.declaredBy (x, d) = true := by
   simp only [RequestV.ownerIn, Option.map_eq_some_iff] at h
   obtain ⟨⟨x', d⟩, hf, rfl⟩ := h

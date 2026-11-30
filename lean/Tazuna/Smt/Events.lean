@@ -150,7 +150,7 @@ theorem gateOwns_slot (f : Term) (S : List OwnSlot) :
     (gateOwns f S).map OwnSlot.slot = gateSlots f (S.map OwnSlot.slot) := by
   simp [gateOwns, gateSlots, OwnSlot.slot]
 
-theorem newsRel_gate {shs : List (PendingShape e)} {ds : List (String × DeclaredV)} {f : Term}
+theorem newsRel_gate {shs : List (PendingShape e)} {ds : List (String × ExternalDeclaredV)} {f : Term}
     (hf : f.denote M = .bool true) {S : List PendingSlot} {effs : List (Sender × EffectV e)} {n0 : Nat}
     (h : NewsRel M L shs ds S effs n0) : NewsRel M L shs ds (gatePending f S) effs n0 := by
   obtain ⟨sv, zs, hS, hw, hh, xs, hp, hq⟩ := h
@@ -161,7 +161,7 @@ theorem denotes_length : (xs : List Term) → (Term.denotes M xs).length = xs.le
   | _ :: xs => congrArg (· + 1) (denotes_length xs)
 
 /-- Slots gated by a false flag hold nothing. -/
-theorem newsRel_gate_false {shs : List (PendingShape e)} {ds : List (String × DeclaredV)} {f : Term}
+theorem newsRel_gate_false {shs : List (PendingShape e)} {ds : List (String × ExternalDeclaredV)} {f : Term}
     (hf : f.denote M = .bool false) {S : List PendingSlot} (n0 : Nat) :
     NewsRel M L shs ds (gatePending f S) [] n0 := by
   have hS : SlotsDen M ((gatePending f S).map PendingSlot.slot)

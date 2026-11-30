@@ -873,7 +873,7 @@ def askR : ReactionV recordsT .int := ⟨"ask", .closed (.lam
   (.let_ (.close ⟨"m.f2", 1⟩ (.cons (.int 0) .nil) rfl rfl rateAnswerE)
   (.let_ (.close ⟨"m.f3", 1⟩ .nil rfl rfl rateEnsuresE) (.list .nil)))))⟩
 
-def fxDeclared : List (String × DeclaredV) :=
+def fxDeclared : List (String × ExternalDeclaredV) :=
   [("fx", .externalCommand "pay" .str .int .str), ("fx", .externalQuery "rate" .str .int (.closed rateEnsuresE))]
 
 def insertSvc : ServiceV := { querySvc with apply := .closed insertE, invariants := .closed invariantsE }
@@ -3982,7 +3982,7 @@ def stampSvc : ServiceV :=
   { name := "stamp", records := stampT, event := .int, caller := .int, init := .inr (.inl ()),
     apply := .closed (.lam (.ctor (vs := [[instT], []]) ⟨0, by decide⟩
       (.cons (addMs (.field (ft := instT) "now" 1 (by simp) (.var .here)) (.var (.there .here))) .nil))),
-    subscribes := [], declares := [.command stampT .int .int stamp], commands := [stamp], queries := [], sources := [],
+    subscribes := [], declares := [.command stamp], commands := [stamp], queries := [], sources := [],
     machines := [], reactions := [], invariants := .closed (.lam (.list .nil)), responses := [],
     cascade := 2, scenarios := [], declared := [] }
 

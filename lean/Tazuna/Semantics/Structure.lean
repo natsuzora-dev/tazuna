@@ -151,18 +151,22 @@ structure ReactionV (r e : Ty) where
   name : String
   react : EffectFun [Ty.reactionCtx r, e] (.list (.dsl .effect [e]))
 
-/-- A declaration, for the service or external that owns it: the handle, with the types that make it that handle. -/
-inductive DeclaredV where
-  | command (r e c : Ty) (x : CommandV r e c)
-  | query (r c : Ty) (x : QueryV r c)
+/-- A declaration, for the service or external that owns it: the handle, with the types that make it that handle. It is
+typed by its owner's records, event and caller, so a service's list holds only commands and queries of its own types. -/
+inductive DeclaredV (r e c : Ty) where
+  | command (x : CommandV r e c)
+  | query (x : QueryV r c)
   | externalCommand (name : String) (input output rejection : Ty)
   | externalQuery (name : String) (input output : Ty) (holds : Fun (Ty.fn [input, output] Ty.rules))
   | source (name : String) (event : Ty)
 
+/-- A declaration of an external, whose list holds `Declared(Nil, Nil, Nil)`. -/
+abbrev ExternalDeclaredV := DeclaredV Ty.nil Ty.nil Ty.nil
+
 /-- An external: the commands, queries and sources it declares. -/
 structure ExternalV where
   name : String
-  declares : List DeclaredV
+  declares : List ExternalDeclaredV
 
 /-- Another service's or an external's source, whose events this service receives as its own. -/
 structure SubscriptionV (e : Ty) where
@@ -252,9 +256,13 @@ def DomainV.leaf : DomainV → Leaf
   | .strings _ => .string
   | .dates _ => .date
 
-/-- The values `explore` tries for one input kind's Int, String and Date fields, as the model lists them. -/
+/-- The values `explore` tries for one input kind's Int, String and Date fields, as the model lists them. `values` is
+typed by no service, so the entry keeps the types it was declared with. -/
 structure ValuesV where
-  input : DeclaredV
+  records : Ty
+  event : Ty
+  caller : Ty
+  input : DeclaredV records event caller
   domains : List DomainV
 
 /-- The Ints the value set tries. -/
@@ -294,8 +302,8 @@ structure ServiceV where
   apply : Fun (Ty.fn [Ty.applyCtx records, event] records)
   subscribes : List (SubscriptionV event)
   /-- What it declares, as written. -/
-  declares : List DeclaredV
-  /-- The commands it lists that are typed for it. -/
+  declares : List (DeclaredV records event caller)
+  /-- The commands it lists. -/
   commands : List (CommandV records event caller)
   queries : List (QueryV records caller)
   /-- The sources it lists: names and event types. -/
@@ -310,7 +318,7 @@ structure ServiceV where
   scenarios : List (ScenarioV records event caller)
   /-- The commands and queries the spec's externals list, each with its external, which `spec` fills in: an effect
   may request only these. -/
-  declared : List (String × DeclaredV)
+  declared : List (String × ExternalDeclaredV)
 
 /-- The cascade bound as a count; check rejects a negative one (`Illegal.bounds`). -/
 def ServiceV.cascadeNat (v : ServiceV) : Nat := v.cascade.toNat
@@ -367,7 +375,7 @@ def Dsl.val : Dsl → List Ty → Sem
       | .externalCommand, [_, _, _] => String
       | .externalQuery, [i, o] => String × Fun (Ty.fn [i, o] Ty.rules)
       | .source, [_] => String
-      | .declared, _ => DeclaredV
+      | .declared, [r, e, c] => DeclaredV r e c
       | .effect, [e] => EffectV e
       | .subscription, [e] => SubscriptionV e
       | .model, _ => ModelV

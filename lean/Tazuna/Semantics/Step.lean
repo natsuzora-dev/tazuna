@@ -269,7 +269,7 @@ structure Acc (v : ServiceV) where
   own : List (OwnEffectV v.event) := []
 
 /-- Whether a declaration lists the command or query a request asks for, with its types. -/
-def _root_.Tazuna.Ir.RequestV.declaredBy {e : Ty} (r : RequestV e) (xd : String × DeclaredV) : Bool :=
+def _root_.Tazuna.Ir.RequestV.declaredBy {e : Ty} (r : RequestV e) (xd : String × ExternalDeclaredV) : Bool :=
   let same (a b : Ty) := (Ty.same a b).isSome
   match xd.2, r.rejection with
   | .externalCommand n i o j, some j' => n == r.name && same i r.input && same o r.output && same j j'
@@ -277,7 +277,7 @@ def _root_.Tazuna.Ir.RequestV.declaredBy {e : Ty} (r : RequestV e) (xd : String 
   | _, _ => false
 
 /-- The external that lists the command or query a request asks for, with its types. -/
-def _root_.Tazuna.Ir.RequestV.ownerIn {e : Ty} (r : RequestV e) (ds : List (String × DeclaredV)) : Option String :=
+def _root_.Tazuna.Ir.RequestV.ownerIn {e : Ty} (r : RequestV e) (ds : List (String × ExternalDeclaredV)) : Option String :=
   (ds.find? r.declaredBy).map (·.1)
 
 /-- Whether an effect is a request to an external, which goes out at once; the others wait in the own queue. -/

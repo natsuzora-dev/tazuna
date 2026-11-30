@@ -114,7 +114,7 @@ def svc : ServiceV :=
   { name := "sum", records := .int, event := .int, caller := .int, init := (0 : Int),
     apply := .closed (.lam (.bin .add (applyRecordsE (.var .here)) (.var (.there .here)))),
     subscribes := [{ source := "peer", name := "moved", event := .int, wrap := .closed (.lam (.var .here)) }],
-    declares := [.command .int .int .int add, .query .int .int total],
+    declares := [.command add, .query total],
     commands := [add], queries := [total], sources := [], machines := [watch], reactions := [], scenarios := [],
     invariants := .closed (.lam (ruleE "under 50" (.bin .lt (.var .here) (.int 50)))), responses := [],
     cascade := 2,

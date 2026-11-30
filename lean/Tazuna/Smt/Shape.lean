@@ -249,7 +249,7 @@ theorem shapes_holds {v : ServiceV} (recs : v.records.den0) {records : Term}
 end
 
 section
-variable {L : Layout} {P : List AnySite} {ds : List (String × DeclaredV)} {H : List HandleSite} {r e : Ty}
+variable {L : Layout} {P : List AnySite} {ds : List (String × ExternalDeclaredV)} {H : List HandleSite} {r e : Ty}
 
 theorem shapeT_sound (hL : SortedLayout L) {m : MachineV r e} (h : MachineGot L m) (hc : MachineCodes L P ds H m)
     (tbl records : Term) : Sound (fun _ => True) (shapeT L m tbl records) := by

@@ -13,7 +13,7 @@ namespace Tazuna.Smt
 open Tazuna.Ir
 
 section
-variable {L : Layout} {P : List AnySite} {ds : List (String × DeclaredV)} {H : List HandleSite}
+variable {L : Layout} {P : List AnySite} {ds : List (String × ExternalDeclaredV)} {H : List HandleSite}
 
 theorem ofDataE_sound {t : Ty} (x : Term) (ha : Avail L t) :
     Sound (fun c => CodeOk L P ds H t c) (Code.ofDataE t x) :=
@@ -135,7 +135,7 @@ end
 
 
 section
-variable {L : Layout} {P : List AnySite} {ds : List (String × DeclaredV)} {H : List HandleSite} {r e : Ty}
+variable {L : Layout} {P : List AnySite} {ds : List (String × ExternalDeclaredV)} {H : List HandleSite} {r e : Ty}
 
 /-- The types a machine's step looks up are in the layout. -/
 structure MachineGot (L : Layout) (m : MachineV r e) : Prop where
@@ -153,7 +153,7 @@ structure MachineGot (L : Layout) (m : MachineV r e) : Prop where
   rules : Got L Ty.rules
 
 /-- A machine's kept functions have codes with no gap behind them. -/
-structure MachineCodes (L : Layout) (P : List AnySite) (ds : List (String × DeclaredV)) (H : List HandleSite)
+structure MachineCodes (L : Layout) (P : List AnySite) (ds : List (String × ExternalDeclaredV)) (H : List HandleSite)
     (m : MachineV r e) : Prop where
   instances : Sound (fun p => CodeOk L P ds H _ p.1) (m.instances.code L)
   on : Sound (fun p => CodeOk L P ds H _ p.1) (m.on.code L)
@@ -303,10 +303,10 @@ end
 
 
 section
-variable {L : Layout} {P : List AnySite} {ds : List (String × DeclaredV)} {H : List HandleSite} {r e : Ty}
+variable {L : Layout} {P : List AnySite} {ds : List (String × ExternalDeclaredV)} {H : List HandleSite} {r e : Ty}
 
 /-- Every request kind of the layout of the event type `e` has an external in `ds`. -/
-def OwnersOk (L : Layout) (e : Ty) (ds : List (String × DeclaredV)) : Prop :=
+def OwnersOk (L : Layout) (e : Ty) (ds : List (String × ExternalDeclaredV)) : Prop :=
   ∀ key ∈ L.effectsOf e, ∃ x, key.owner ds = some x
 
 theorem shapeIdxs_sound {shs : List (PendingShape e)} {snd : (ks : List Ty) × SenderShape ks}
@@ -356,14 +356,14 @@ theorem encodePending_sound (hL : SortedLayout L) {shs : List (PendingShape e)} 
   exact sound_bind (collD_sound hL (avail_of_got ht) fun g => ⟨g.2.2.2, g.2.2.1⟩) fun _ _ => trivial
 
 /-- The types and codes a reaction's step needs. -/
-structure ReactionOk (L : Layout) (P : List AnySite) (ds : List (String × DeclaredV)) (H : List HandleSite)
-    (shs : List (PendingShape e)) (ds' : List (String × DeclaredV)) (x : ReactionV r e) : Prop where
+structure ReactionOk (L : Layout) (P : List AnySite) (ds : List (String × ExternalDeclaredV)) (H : List HandleSite)
+    (shs : List (PendingShape e)) (ds' : List (String × ExternalDeclaredV)) (x : ReactionV r e) : Prop where
   code : Sound (fun p => CodeOk L P ds H _ p.1) (x.react.code L)
   shapes : OwnersOk L e ds'
   ctx : Avail L (Ty.reactionCtx r)
   effects : Got L (.list (.dsl .effect [e]))
 
-theorem encodeReactions_sound (hL : SortedLayout L) {shs : List (PendingShape e)} {ds' : List (String × DeclaredV)}
+theorem encodeReactions_sound (hL : SortedLayout L) {shs : List (PendingShape e)} {ds' : List (String × ExternalDeclaredV)}
     (dE dP : Nat) (hev : Avail L e) (hu : Got L (.tuple [])) (hent : Got L (pendingEntry shs)) :
     (xs : List (ReactionV r e)) → (∀ x ∈ xs, ReactionOk L P ds H shs ds' x) → (records now ev n q : Term) →
     Sound (fun _ => True) (encodeReactions L shs ds' dE dP xs records now ev n q)
@@ -391,11 +391,11 @@ end
 
 
 section
-variable {L : Layout} {P : List AnySite} {ds : List (String × DeclaredV)} {H : List HandleSite} {v : ServiceV}
+variable {L : Layout} {P : List AnySite} {ds : List (String × ExternalDeclaredV)} {H : List HandleSite} {v : ServiceV}
   {live : Option (List SiteId)}
 
 /-- The types and codes a command's step needs. -/
-structure CommandOk (L : Layout) (P : List AnySite) (ds : List (String × DeclaredV)) (H : List HandleSite)
+structure CommandOk (L : Layout) (P : List AnySite) (ds : List (String × ExternalDeclaredV)) (H : List HandleSite)
     (v : ServiceV) (x : CommandV v.records v.event v.caller) : Prop where
   accepts : Sound (fun p => CodeOk L P ds H _ p.1) (x.accepts.code L)
   decide : Sound (fun p => CodeOk L P ds H _ p.1) (x.decide.code L)
@@ -405,7 +405,7 @@ structure CommandOk (L : Layout) (P : List AnySite) (ds : List (String × Declar
   result : Avail L (Ty.result (.list v.event) x.rejection)
 
 /-- The types and codes a query's step needs. -/
-structure QueryOk (L : Layout) (P : List AnySite) (ds : List (String × DeclaredV)) (H : List HandleSite)
+structure QueryOk (L : Layout) (P : List AnySite) (ds : List (String × ExternalDeclaredV)) (H : List HandleSite)
     (v : ServiceV) (q : QueryV v.records v.caller) : Prop where
   accepts : Sound (fun p => CodeOk L P ds H _ p.1) (q.accepts.code L)
   resolve : Sound (fun p => CodeOk L P ds H _ p.1) (q.resolve.code L)
@@ -414,7 +414,7 @@ structure QueryOk (L : Layout) (P : List AnySite) (ds : List (String × Declared
   ctx : Avail L (Ty.queryCtx v.records q.input v.caller)
 
 /-- What an own kind's internal step needs: its command's or query's, the captured values' tuple, and its site. -/
-def OwnOk (L : Layout) (P : List AnySite) (ds : List (String × DeclaredV)) (H : List HandleSite) (v : ServiceV)
+def OwnOk (L : Layout) (P : List AnySite) (ds : List (String × ExternalDeclaredV)) (H : List HandleSite) (v : ServiceV)
     (key : OwnKey) : Prop :=
   match ownShape v P key with
   | some (.command x Γ site) => CommandOk L P ds H v x ∧ Got L (.tuple Γ) ∧ SiteCodeOk L P ds H ⟨Γ, _, site⟩ ∧
@@ -424,7 +424,7 @@ def OwnOk (L : Layout) (P : List AnySite) (ds : List (String × DeclaredV)) (H :
   | none => False
 
 /-- Everything a step of the service looks up is in the layout, and every code it applies has no gap behind it. -/
-structure ServiceGot (L : Layout) (P : List AnySite) (ds : List (String × DeclaredV)) (H : List HandleSite)
+structure ServiceGot (L : Layout) (P : List AnySite) (ds : List (String × ExternalDeclaredV)) (H : List HandleSite)
     (v : ServiceV) (shs : List (PendingShape v.event)) : Prop where
   sorted : SortedLayout L
   records : Got L v.records
@@ -509,7 +509,7 @@ end
 
 
 section
-variable {L : Layout} {P : List AnySite} {ds : List (String × DeclaredV)} {H : List HandleSite} {v : ServiceV}
+variable {L : Layout} {P : List AnySite} {ds : List (String × ExternalDeclaredV)} {H : List HandleSite} {v : ServiceV}
   {live : Option (List SiteId)}
 
 theorem tupleCodes_ok (d : Nat) (x : Term) : (Γ : List Ty) → (i : Nat) → {σ : Codes Γ} →
@@ -622,7 +622,7 @@ end
 
 
 section
-variable {L : Layout} {P : List AnySite} {ds : List (String × DeclaredV)} {H : List HandleSite} {v : ServiceV}
+variable {L : Layout} {P : List AnySite} {ds : List (String × ExternalDeclaredV)} {H : List HandleSite} {v : ServiceV}
   {live : Option (List SiteId)}
 
 theorem encodeSettle_sound {shs : List (PendingShape v.event)} (h : ServiceGot L P ds H v shs) (T : List TypeDecl)
@@ -702,12 +702,12 @@ end
 
 
 section
-variable {L : Layout} {P : List AnySite} {ds : List (String × DeclaredV)} {H : List HandleSite} {v : ServiceV}
+variable {L : Layout} {P : List AnySite} {ds : List (String × ExternalDeclaredV)} {H : List HandleSite} {v : ServiceV}
   {live : Option (List SiteId)}
 
 /-- What an answer to a request of the shape needs: the captured values' tuples, the input's and answer's types and
 the shape's sites. -/
-structure AnswerOk (L : Layout) (P : List AnySite) (ds : List (String × DeclaredV)) (H : List HandleSite)
+structure AnswerOk (L : Layout) (P : List AnySite) (ds : List (String × ExternalDeclaredV)) (H : List HandleSite)
     {e : Ty} (sh : PendingShape e) : Prop where
   answerΓ : Got L (.tuple sh.answerΓ)
   ensuresΓ : Got L (.tuple sh.ensuresΓ)
@@ -756,7 +756,7 @@ end
 
 
 section
-variable {L : Layout} {P : List AnySite} {ds : List (String × DeclaredV)} {H : List HandleSite} {r e : Ty}
+variable {L : Layout} {P : List AnySite} {ds : List (String × ExternalDeclaredV)} {H : List HandleSite} {r e : Ty}
 
 theorem encodeTimers_sound (hL : SortedLayout L) {m : MachineV r e} (h : MachineGot L m)
     {tc : Code (Ty.fn [Ty.timerCtx m.key m.state r] (Ty.option (Ty.timer m.state)))} (htc : CodeOk L P ds H _ tc)
@@ -863,7 +863,7 @@ theorem roundStarts_sound (hL : SortedLayout L) {shs : List (PendingShape e)} (s
 end
 
 section
-variable {L : Layout} {P : List AnySite} {ds : List (String × DeclaredV)} {H : List HandleSite} {v : ServiceV}
+variable {L : Layout} {P : List AnySite} {ds : List (String × ExternalDeclaredV)} {H : List HandleSite} {v : ServiceV}
   {live : Option (List SiteId)}
 
 theorem encodeClock_sound {shs : List (PendingShape v.event)} (h : ServiceGot L P ds H v shs) (T : List TypeDecl)
@@ -882,7 +882,7 @@ end
 
 
 section
-variable {L : Layout} {P : List AnySite} {ds : List (String × DeclaredV)} {H : List HandleSite} {v : ServiceV}
+variable {L : Layout} {P : List AnySite} {ds : List (String × ExternalDeclaredV)} {H : List HandleSite} {v : ServiceV}
   {live : Option (List SiteId)}
 
 /-- The step encoding refuses only for the spec's reasons where the layout has every type the step looks up and the
@@ -1030,7 +1030,7 @@ theorem kinds_owner {v : ServiceV} {P : List AnySite} {rs : RequestShape v.event
         exact absurd (hown _ hd0) (by simp [RequestShape.key, Ty_same_self])
       | some x1 => exact ⟨x1, rfl⟩
     · cases hrs
-  | command _ _ _ _ | query _ _ _ | source _ _ => simp at hrs
+  | command _ | query _ | source _ _ => simp at hrs
 
 theorem ownersOk_ofService (c : CheckedSpec) (v : ServiceV) {bnd : BoundsV v.records} :
     OwnersOk (Layout.ofService c.program.defs v bnd) v.event v.declared := by

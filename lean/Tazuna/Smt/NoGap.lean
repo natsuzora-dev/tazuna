@@ -93,7 +93,7 @@ theorem has_of_find (hL : SortedLayout L) {t : Ty} (ha : Avail L t) {x : Nat × 
 end
 
 section
-variable (L : Layout) (P : List AnySite) (ds : List (String × DeclaredV)) (H : List HandleSite)
+variable (L : Layout) (P : List AnySite) (ds : List (String × ExternalDeclaredV)) (H : List HandleSite)
 
 /-- The program writes a kept function of type `t` at the code's site, capturing values of the code's types. -/
 def ClosOk (t : Ty) (c : ClosureCode) : Prop := ∃ s ∈ sitesOf P t, s.2.site = c.key.site ∧ s.1 = c.key.Γ
@@ -142,7 +142,7 @@ end
 end
 
 section
-variable {L : Layout} {P : List AnySite} {ds : List (String × DeclaredV)} {H : List HandleSite}
+variable {L : Layout} {P : List AnySite} {ds : List (String × ExternalDeclaredV)} {H : List HandleSite}
 
 theorem codeOk_ofTerm : {t : Ty} → {x : Term} → {c : Code t} → Code.ofTerm? t x = some c → Avail L t →
     CodeOk L P ds H t c
@@ -456,7 +456,7 @@ theorem listOf_sound (hL : SortedLayout L) {t : Ty} (items : List Term) (ha : Av
 end
 
 section
-variable {L : Layout} {P : List AnySite} {ds : List (String × DeclaredV)} {H : List HandleSite}
+variable {L : Layout} {P : List AnySite} {ds : List (String × ExternalDeclaredV)} {H : List HandleSite}
 
 theorem sound_need_limit {α : Type} {l : Limit} {o : Option α} : Sound (fun a => o = some a) (need (.limit l) o) :=
   sound_need fun _ => rfl
@@ -494,7 +494,7 @@ end
 end
 
 section
-variable {L : Layout} {P : List AnySite} {ds : List (String × DeclaredV)} {H : List HandleSite}
+variable {L : Layout} {P : List AnySite} {ds : List (String × ExternalDeclaredV)} {H : List HandleSite}
 
 theorem sound_termE {t : Ty} {c : Code t} : Sound (fun x => Code.term? t c = some x) (Code.termE t c) :=
   sound_need fun _ => rfl
@@ -609,7 +609,7 @@ theorem sitesOf_mono {S S' : List AnySite} (h : ∀ s ∈ S, s ∈ S') {t : Ty} 
 
 /-- What a layout covers of a program with sites `P` and declarations `ds`: its datatypes and kinds have sorts, and it
 has every request kind the program can make whose fields are data with sorts. -/
-structure Covers (L : Layout) (P : List AnySite) (ds : List (String × DeclaredV)) : Prop where
+structure Covers (L : Layout) (P : List AnySite) (ds : List (String × ExternalDeclaredV)) : Prop where
   sorted : SortedLayout L
   requests : ∀ e, ∀ sh ∈ requestShapesAt ds e P, Ty.sorteds sh.key.fields = true →
     (Ty.tuple sh.key.fields).isData = true → sh.key ∈ L.effects
@@ -725,7 +725,7 @@ theorem ownT_sound (hL : SortedLayout L) (key : OwnKey) (input : Term) (answer :
 end
 
 section
-variable {P : List AnySite} {ds : List (String × DeclaredV)}
+variable {P : List AnySite} {ds : List (String × ExternalDeclaredV)}
 
 theorem declared_command {n : String} {i o j : Ty} (hd : Declares ds (.externalCommand (some n) i o j)) :
     ∃ x, (x, DeclaredV.externalCommand n i o j) ∈ ds := by
@@ -793,7 +793,7 @@ theorem requestQuery_shape {n : String} {i o e : Ty} {ens oa : ClosureCode}
 end
 
 section
-variable {L : Layout} {P : List AnySite} {ds : List (String × DeclaredV)} {H : List HandleSite}
+variable {L : Layout} {P : List AnySite} {ds : List (String × ExternalDeclaredV)} {H : List HandleSite}
 
 theorem avail_bool : Avail L Ty.bool := fun _ => trivial
 
@@ -836,7 +836,7 @@ theorem pickCode_sound (hL : SortedLayout L) (lt : Term → Term → Term) {a : 
 end
 
 section
-variable {L : Layout} {P : List AnySite} {ds : List (String × DeclaredV)} {H : List HandleSite}
+variable {L : Layout} {P : List AnySite} {ds : List (String × ExternalDeclaredV)} {H : List HandleSite}
 
 theorem avail_date {u : TimeUnit} : Avail L (.point u) := fun _ => trivial
 
@@ -1033,10 +1033,10 @@ theorem primCode_sound (hC : Covers L P ds) (p : Prim) (args : List Ty) (h : p.o
 end
 
 section
-variable {L : Layout} {P : List AnySite} {ds : List (String × DeclaredV)} {H : List HandleSite}
+variable {L : Layout} {P : List AnySite} {ds : List (String × ExternalDeclaredV)} {H : List HandleSite}
 
 /-- A handle the program makes is one `H` lists, with a literal name, and an external's is declared in `ds`. -/
-def HandleOk (ds : List (String × DeclaredV)) (H : List HandleSite) (h : HandleSite) : Prop :=
+def HandleOk (ds : List (String × ExternalDeclaredV)) (H : List HandleSite) (h : HandleSite) : Prop :=
   h ∈ H ∧ h.name.isSome = true ∧ (h.kind.isExternal = true → Declares ds h)
 
 theorem lit?_eq {G Γ : List Ty} {t : Ty} {e : Expr G Γ t} {n : String} (h : e.lit? = some n) :
@@ -1131,7 +1131,7 @@ theorem handleCall_sound {G Γ ps : List Ty} {r : Ty} (gs : Encs G) (σ : Codes 
 end
 
 section
-variable {L : Layout} {P : List AnySite} {ds : List (String × DeclaredV)} {H : List HandleSite}
+variable {L : Layout} {P : List AnySite} {ds : List (String × ExternalDeclaredV)} {H : List HandleSite}
 
 theorem lacks_of_avail {t : Ty} (ha : Avail L t) (hn : L.find? t = none) (hf : L.Has t → (L.find? t).isSome = true) :
     (lacks t).gap = false := by
@@ -1164,7 +1164,7 @@ variable {G : List Ty} (D : Defs G) (gs : Encs G)
 /-- The globals of `D` at the positions `is` make handles check accepted and covered sends, and have codes with no gap
 behind them for the handles `H` and for any fewer that still hold the handles each makes: a send that names a
 global's handle names one that global makes. -/
-def GlobsOk (L : Layout) (P : List AnySite) (ds : List (String × DeclaredV)) (H : List HandleSite) {G : List Ty}
+def GlobsOk (L : Layout) (P : List AnySite) (ds : List (String × ExternalDeclaredV)) (H : List HandleSite) {G : List Ty}
     (D : Defs G) (gs : Encs G) (is : List Nat) : Prop :=
   ∀ {u : Ty} (w : Var G u), w.idx ∈ is →
     (∀ h ∈ D.usesAt handlesC w.idx, HandleOk ds H h) ∧ (∀ x ∈ D.usesAt sendsC w.idx, x.Covered L P H) ∧
@@ -1565,7 +1565,7 @@ end
 end
 
 section
-variable {L : Layout} {P : List AnySite} {ds : List (String × DeclaredV)} {H : List HandleSite}
+variable {L : Layout} {P : List AnySite} {ds : List (String × ExternalDeclaredV)} {H : List HandleSite}
 
 /-- The global at `v` has a code with no gap behind it, in a layout that covers the kept functions, handles and sends
 it and the globals it reads write: the definitions' node types are available, those kept functions are sites of `P`,
@@ -1598,7 +1598,7 @@ theorem Defs.encode_sound (hC : Covers L P ds) : {G : List Ty} → (defs : Defs 
 
 /-- The definitions' node types are available, and the kept functions and handles an expression and the globals it
 reads write are sites of `P` and handles check accepted. -/
-def UsesOk (L : Layout) (P : List AnySite) (ds : List (String × DeclaredV)) (H : List HandleSite) {G Γ : List Ty}
+def UsesOk (L : Layout) (P : List AnySite) (ds : List (String × ExternalDeclaredV)) (H : List HandleSite) {G Γ : List Ty}
     {t : Ty} (D : Defs G) (e : Expr G Γ t) : Prop :=
   (∀ u ∈ D.tys, Avail L u) ∧ (∀ x ∈ e.uses sitesC D, x ∈ P) ∧ (∀ h ∈ e.uses handlesC D, HandleOk ds H h)
 
@@ -1717,7 +1717,7 @@ theorem ownKey_same_iff (a b : OwnKey) : a.same b = true ↔ a = b :=
 theorem ty_same_iff (a b : Ty) : (Ty.same a b).isSome = true ↔ a = b :=
   ⟨eq_of_same, fun h => h ▸ Ty_same_self a⟩
 
-theorem requestShapesAt_site {ds : List (String × DeclaredV)} {e : Ty} {P : List AnySite} {sh : RequestShape e}
+theorem requestShapesAt_site {ds : List (String × ExternalDeclaredV)} {e : Ty} {P : List AnySite} {sh : RequestShape e}
     (h : sh ∈ requestShapesAt ds e P) : (⟨sh.answerΓ, _, sh.onAnswer⟩ : AnySite) ∈ P := by
   simp only [requestShapesAt, List.mem_flatMap] at h
   obtain ⟨⟨x, d⟩, -, hd⟩ := h
@@ -1773,7 +1773,7 @@ theorem sorted_ofParts (p : ProgramParts) (v : ServiceV) {bnd : BoundsV v.record
   have hS := allSorted_ofParts (bnd := bnd) p v
   exact ⟨hS.1, fun k hk => hK k (hS.2.1 ▸ hk), fun k hk => hO k (hS.2.2 ▸ hk)⟩
 
-theorem requestShapesAt_mono {ds : List (String × DeclaredV)} {e : Ty} {S S' : List AnySite} (h : ∀ s ∈ S, s ∈ S')
+theorem requestShapesAt_mono {ds : List (String × ExternalDeclaredV)} {e : Ty} {S S' : List AnySite} (h : ∀ s ∈ S, s ∈ S')
     {sh : RequestShape e} (hsh : sh ∈ requestShapesAt ds e S) : sh ∈ requestShapesAt ds e S' := by
   simp only [requestShapesAt, List.mem_flatMap] at hsh ⊢
   obtain ⟨⟨x, d⟩, hxd, hsh⟩ := hsh
@@ -2306,7 +2306,7 @@ namespace Tazuna.Smt
 open Tazuna.Ir
 
 section
-variable {L : Layout} {P P' : List AnySite} {ds : List (String × DeclaredV)} {H H' : List HandleSite}
+variable {L : Layout} {P P' : List AnySite} {ds : List (String × ExternalDeclaredV)} {H H' : List HandleSite}
 
 mutual
 /-- At such a type a code has no gap behind it whatever sites and handles it is read against. -/
@@ -2357,16 +2357,16 @@ theorem sound_free {t : Ty} (h : t.phFree = true) {x : Except Refusal (Code t ×
 end
 
 section
-variable {L : Layout} {P : List AnySite} {ds : List (String × DeclaredV)} {H : List HandleSite}
+variable {L : Layout} {P : List AnySite} {ds : List (String × ExternalDeclaredV)} {H : List HandleSite}
 
 /-- The definitions are covered: their node types are available, their sites are `P`'s, their handles accepted. -/
-def DefsOk (L : Layout) (P : List AnySite) (ds : List (String × DeclaredV)) (H : List HandleSite) {G : List Ty}
+def DefsOk (L : Layout) (P : List AnySite) (ds : List (String × ExternalDeclaredV)) (H : List HandleSite) {G : List Ty}
     (D : Defs G) : Prop :=
   (∀ u ∈ D.tys, Avail L u) ∧ (∀ x ∈ D.sites, x ∈ P) ∧ (∀ h ∈ D.handles, HandleOk ds H h)
 
 /-- The site is covered: its captured types and body's node types are available, its body's sites are `P`'s and
 handles accepted, and the definitions it sees are covered. -/
-def SiteOk (L : Layout) (P : List AnySite) (ds : List (String × DeclaredV)) (H : List HandleSite) (s : AnySite) :
+def SiteOk (L : Layout) (P : List AnySite) (ds : List (String × ExternalDeclaredV)) (H : List HandleSite) (s : AnySite) :
     Prop :=
   (∀ u ∈ s.1, Avail L u) ∧ (∀ u ∈ Expr.tys s.2.2.body, Avail L u) ∧ (∀ x ∈ Expr.sites s.2.2.defs s.2.2.body, x ∈ P) ∧
     (∀ h ∈ Expr.handles s.2.2.body, HandleOk ds H h) ∧ DefsOk L P ds H s.2.2.defs
@@ -2400,7 +2400,7 @@ theorem siteOk_of : {G : List Ty} → (defs : Defs G) → DefsOk L P ds H defs �
         fun x hx => hs x (by simp [Defs.sites, hbs x hx]), fun x hx => hh x (by simp [Defs.handles, hbh x hx]), hd⟩
 
 /-- The effect site is covered, as `SiteOk` says of a site. -/
-def EffectSiteOk (L : Layout) (P : List AnySite) (ds : List (String × DeclaredV)) (H : List HandleSite)
+def EffectSiteOk (L : Layout) (P : List AnySite) (ds : List (String × ExternalDeclaredV)) (H : List HandleSite)
     (s : AnyEffectSite) : Prop :=
   (∀ u ∈ s.1, Avail L u) ∧ (∀ u ∈ Expr.tys s.2.2.2.body, Avail L u) ∧
     (∀ x ∈ Expr.sites s.2.2.2.defs s.2.2.2.body, x ∈ P) ∧ (∀ h ∈ Expr.handles s.2.2.2.body, HandleOk ds H h) ∧
@@ -2508,7 +2508,7 @@ theorem sites_ofService (c : CheckedSpec) {v : ServiceV} {bnd : BoundsV v.record
     fun h hm => handleOk_of_named hv hm (c.handles h hm)⟩
 
 /-- A site's code over related captured values has no gap behind it. -/
-def SiteCodeOk (L : Layout) (P : List AnySite) (ds : List (String × DeclaredV)) (H : List HandleSite) (s : AnySite) :
+def SiteCodeOk (L : Layout) (P : List AnySite) (ds : List (String × ExternalDeclaredV)) (H : List HandleSite) (s : AnySite) :
     Prop :=
   ∀ σ : Codes s.1, CodesOk L P ds H s.1 σ → Sound (fun p => CodeOk L P ds H s.2.1 p.1) (s.2.2.code L σ)
 

@@ -79,7 +79,7 @@ def ownStarts (m : MachineV r e) (dopt : Nat) (none : Bool) (os : List (StartSlo
 machines before it, the next wire id after them all, the own slots of the own commands and queries they start, each
 at its place in the queue from `q`, and the place after them. With no own kinds every effect is a request, and the
 start slots are used as they are. -/
-def encodeStarts (shs : List (PendingShape e)) (ds : List (String × DeclaredV)) (senv : StepEnv L shs) :
+def encodeStarts (shs : List (PendingShape e)) (ds : List (String × ExternalDeclaredV)) (senv : StepEnv L shs) :
     (ms : List (MachineV r e)) → PerMachine (fun _ => List StartSlot) ms → (n q : Term) →
     Except Refusal (List PendingSlot × Term × List OwnSlot × Term)
   | [], .nil, n, q => pure ([], n, [], q)
@@ -107,13 +107,13 @@ section
 variable {L : Layout} {T : List TypeDecl} {M : Model} {r e : Ty}
 
 /-- An entry of the pending table with its wire id is the request the step writes for an effect. -/
-def WritesEntry (shs : List (PendingShape e)) (ds : List (String × DeclaredV)) (x : (Sender × EffectV e) × Nat)
+def WritesEntry (shs : List (PendingShape e)) (ds : List (String × ExternalDeclaredV)) (x : (Sender × EffectV e) × Nat)
     (y : (Ty.dsl .fresh []).den × (pendingEntry shs).den) : Prop :=
   y.1 = x.2 ∧ Step.Writes ds x (pendingOf shs y.1 y.2)
 
 /-- A machine's pending slots hold, where flagged, the entries of the requests its effect slots hold. -/
 theorem entrySlots_rel {P : List AnySite} (hP : SitesUnique P) (m : MachineV r e)
-    {shs : List (PendingShape e)} (hshs : ∀ sh ∈ shs, sh.InSites P) {ds : List (String × DeclaredV)}
+    {shs : List (PendingShape e)} (hshs : ∀ sh ∈ shs, sh.InSites P) {ds : List (String × ExternalDeclaredV)}
     {js : List (Option Nat)} (hjs : shapeIdxs shs ds ⟨[m.key], .machine m.name m.key⟩ (L.effectsOf e) = .ok js)
     {dE nE dP nP dk nk : Nat} (hE : L.find? (.dsl .effect [e]) = some (dE, nE))
     (hPE : L.find? (pendingEntry shs) = some (dP, nP)) (hdk : L.find? (.tuple [m.key]) = some (dk, nk))
@@ -161,12 +161,12 @@ theorem holds2_append {α : Type} {E : α → List Val → Prop} {ys zs : List �
   exact forall2_append h1 h2
 
 /-- The pending slots hold, where flagged, the entries of the requests written for `effs` at ids from `n0`. -/
-def NewsRel (M : Model) (L : Layout) (shs : List (PendingShape e)) (ds : List (String × DeclaredV))
+def NewsRel (M : Model) (L : Layout) (shs : List (PendingShape e)) (ds : List (String × ExternalDeclaredV))
     (news : List PendingSlot) (effs : List (Sender × EffectV e)) (n0 : Nat) : Prop :=
   ∃ sv zs, SlotsDen M (news.map PendingSlot.slot) sv ∧ (∀ p ∈ sv, p.2.length = 2) ∧ Holds2 (ETab L (.dsl .fresh []) (pendingEntry shs)) zs sv ∧
     ∃ xs, xs.Perm (effs.zipIdx n0) ∧ Forall2 (WritesEntry shs ds) xs zs
 
-theorem newsRel_append {shs : List (PendingShape e)} {ds : List (String × DeclaredV)} {S S' : List PendingSlot}
+theorem newsRel_append {shs : List (PendingShape e)} {ds : List (String × ExternalDeclaredV)} {S S' : List PendingSlot}
     {effs effs' : List (Sender × EffectV e)} {n0 : Nat} (h : NewsRel M L shs ds S effs n0)
     (h' : NewsRel M L shs ds S' effs' (n0 + effs.length)) : NewsRel M L shs ds (S ++ S') (effs ++ effs') n0 := by
   obtain ⟨sv, zs, hS, hw, hh, xs, hp, hq⟩ := h
@@ -290,7 +290,7 @@ of the requests the step writes for them at their wire ids (each machine's after
 id term denotes the next id after them, and the own slots hold the own commands and queries they queue, at their
 places from `q0`. -/
 theorem starts_rel {P : List AnySite} (hP : SitesUnique P) {shs : List (PendingShape e)}
-    (hshs : ∀ sh ∈ shs, sh.InSites P) {ds : List (String × DeclaredV)}
+    (hshs : ∀ sh ∈ shs, sh.InSites P) {ds : List (String × ExternalDeclaredV)}
     (senv : StepEnv L shs) :
     (ms : List (MachineV r e)) → (sts : PerMachine (fun _ => List StartSlot) ms) →
     (effss : PerMachine (fun _ => List (Sender × EffectV e)) ms) → StartsRel M L T ms sts effss →
@@ -375,7 +375,7 @@ theorem zipIdx_snd {α : Type} : (l : List α) → (n : Nat) → (l.zipIdx n).ma
 /-- T2 for writing the new entries into the pending table: wherever the condition holds, the new table denotes the
 state's pending requests with the requests the step writes for the effects (in some order: pending requests are a
 multiset), when the state's wire ids are distinct and below the first new id. -/
-theorem pending_rel {v : ServiceV} {shs : List (PendingShape v.event)} {ds : List (String × DeclaredV)}
+theorem pending_rel {v : ServiceV} {shs : List (PendingShape v.event)} {ds : List (String × ExternalDeclaredV)}
     {pending : Term} {ps0 : List (Step.Pending v.event)} (hpend : PendingRel L shs (pending.denote M) ps0)
     {n0 : Nat} (hbelow : ∀ p ∈ ps0, p.id < n0) (hnd : (ps0.map (·.id)).Nodup)
     {effs : List (Sender × EffectV v.event)} {news : List PendingSlot} {sv : List (Bool × List Val)}
@@ -449,7 +449,7 @@ theorem pending_exact {v : ServiceV} {shs : List (PendingShape v.event)}
     {zs : List ((Ty.dsl .fresh []).den × (pendingEntry shs).den)} (hS : SlotsDen M (news.map PendingSlot.slot) sv)
     (hw : ∀ p ∈ sv, p.2.length = 2) (hh : Holds2 (ETab L (.dsl .fresh []) (pendingEntry shs)) zs sv)
     {xs : List ((Sender × EffectV v.event) × Nat)} {n0 : Nat} (hxs : xs.Perm (effs.zipIdx n0))
-    {ds : List (String × DeclaredV)} (hq : Forall2 (WritesEntry shs ds) xs zs)
+    {ds : List (String × ExternalDeclaredV)} (hq : Forall2 (WritesEntry shs ds) xs zs)
     {pT c : Term} (henc : encodePending L shs pending news = .ok (pT, c)) :
     Holds M c ↔ ps0.length + effs.length ≤ L.count (pendingTable shs) := by
   obtain ⟨⟨d, n, dt⟩, h1, henc⟩ := bind_ok.1 henc

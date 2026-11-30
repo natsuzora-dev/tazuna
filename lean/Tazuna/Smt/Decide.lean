@@ -81,7 +81,7 @@ theorem eventsRel_gate_false {f : Term} (hf : f.denote M = .bool false) (S : Lis
   gate_false_events hf S
 
 /-- The news slots name pending requests for the requests they hold: externals list each. -/
-theorem newsRel_writes {shs : List (PendingShape v.event)} {ds : List (String × DeclaredV)} {news : List PendingSlot}
+theorem newsRel_writes {shs : List (PendingShape v.event)} {ds : List (String × ExternalDeclaredV)} {news : List PendingSlot}
     {effs : List (Sender × EffectV v.event)} {n0 : Nat} (h : NewsRel M L shs ds news effs n0) :
     ∃ ps, Forall2 (Step.Writes ds) (effs.zipIdx n0) ps := by
   obtain ⟨sv, zs, -, -, -, xs, hp, hq⟩ := h
@@ -174,7 +174,7 @@ theorem loop_acc {P : List AnySite} {E : List AnyEffectSite} (chk : Checked P E 
   simp only [Step.Acc.wrote, Step.Acc.queued, hl, Step.reactAll_pending]
   rw [hk]
 
-theorem writes_unique {ds : List (String × DeclaredV)} {e : Ty} :
+theorem writes_unique {ds : List (String × ExternalDeclaredV)} {e : Ty} :
     {xs : List ((Sender × EffectV e) × Nat)} → {ps qs : List (Step.Pending e)} →
     Forall2 (Step.Writes ds) xs ps → Forall2 (Step.Writes ds) xs qs → ps = qs
   | [], [], [], _, _ => rfl

@@ -515,7 +515,7 @@ theorem pendingOf_alike {R : PBij} {e : Ty} : (shs : List (PendingShape e)) → 
   | _ :: _, _, _, .inl _, .inr _, h | _ :: _, _, _, .inr _, .inl _, h => h.elim
 
 /-- The requests a step writes from the wire id `n0` have the ids from `n0` on, one each, in order. -/
-theorem writes_ids_range {ds : List (String × DeclaredV)} {e : Ty} : {effs : List (Sender × EffectV e)} → {n0 : Nat} →
+theorem writes_ids_range {ds : List (String × ExternalDeclaredV)} {e : Ty} : {effs : List (Sender × EffectV e)} → {n0 : Nat} →
     {ps : List (Step.Pending e)} → Forall2 (Step.Writes ds) (effs.zipIdx n0) ps →
     ps.map (·.id) = List.range' n0 ps.length
   | [], _, [], _ => rfl
@@ -655,7 +655,7 @@ theorem eff_same {P : List AnySite} (hP : SitesUnique P) {e : Ty} {x y : EffectV
 
 /-- News slots whose occupied items are the same multiset, read without their wire ids, hold requests written from the first wire ids `nA`
 and `nC` that are alike as multisets. -/
-theorem news_multi {e : Ty} {shs : List (PendingShape e)} {ds : List (String × DeclaredV)} {A C : List PendingSlot}
+theorem news_multi {e : Ty} {shs : List (PendingShape e)} {ds : List (String × ExternalDeclaredV)} {A C : List PendingSlot}
     {effsA effsC : List (Sender × EffectV e)} {nA nC : Nat} (hA : NewsRel M L shs ds A effsA nA)
     (hC : NewsRel M L shs ds C effsC nC)
     (h : (codesOf M (shareSlots (seconds (A.map (·.slot))))).Perm (codesOf M (shareSlots (seconds (C.map (·.slot)))))) :

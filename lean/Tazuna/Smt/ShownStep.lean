@@ -62,7 +62,7 @@ theorem mem_flatMap_of_forall2 {α β γ : Type} {R : α → β → Prop} {g : �
       · exact .inl ((hu _ _ _ hr h1).1 hc)
       · exact .inr ⟨a', ha', b', hr, hc⟩
 
-theorem writes_one {ds : List (String × DeclaredV)} {x : (Sender × EffectV e) × Nat} {p p' : Step.Pending e}
+theorem writes_one {ds : List (String × ExternalDeclaredV)} {x : (Sender × EffectV e) × Nat} {p p' : Step.Pending e}
     (h : Step.Writes ds x p) (h' : Step.Writes ds x p') : p = p' := by
   obtain ⟨r, o, h1, h2, rfl⟩ := h
   obtain ⟨r', o', h1', h2', rfl⟩ := h'
@@ -130,7 +130,7 @@ where
       simpa [entryIds] using h
 
 /-- The news slots' positions are exactly the ids of the inputs of the requests the step writes for them. -/
-theorem news_exact {shs : List (PendingShape e)} {ds : List (String × DeclaredV)}
+theorem news_exact {shs : List (PendingShape e)} {ds : List (String × ExternalDeclaredV)}
     {news : List PendingSlot} {effs : List (Sender × EffectV e)} {n0 : Nat} {written : List (Step.Pending e)}
     (hn : NewsRel M L shs ds news effs n0) (hw : Forall2 (Step.Writes ds) (effs.zipIdx n0) written) :
     IdsExact M L (newsIdsT L shs news) (linesIds T written) := by

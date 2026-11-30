@@ -14,7 +14,7 @@ variable {v : ServiceV}
 def Pending.line {e : Ty} (p : Pending e) : OutLine := ⟨p.id, p.external, p.request.name, ⟨p.request.input, p.request.value⟩⟩
 
 /-- An effect with its wire id is the request `p` the step writes for it: a request, to the external that lists it. -/
-def Writes (ds : List (String × DeclaredV)) {e : Ty} (x : (Sender × EffectV e) × Nat) (p : Pending e) : Prop :=
+def Writes (ds : List (String × ExternalDeclaredV)) {e : Ty} (x : (Sender × EffectV e) × Nat) (p : Pending e) : Prop :=
   ∃ r o, x.1.2 = .request r ∧ r.ownerIn ds = some o ∧ p = ⟨x.2, x.1.1, o, r⟩
 
 /-- The step in progress `a` with the requests `ps` written and sent and the next id `n`. -/

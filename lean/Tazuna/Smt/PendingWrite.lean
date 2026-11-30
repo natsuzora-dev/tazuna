@@ -227,7 +227,7 @@ def _root_.Tazuna.Ir.PendingShape.fits (sh : PendingShape e) (snd : (ks : List T
   siteMatch sh.onAnswer key.answer
 
 /-- The external a request of the kind goes to: `RequestV.ownerIn` reads only the kind's name and types. -/
-def _root_.Tazuna.Smt.EffectKey.owner (key : EffectKey) (ds : List (String × DeclaredV)) : Option String :=
+def _root_.Tazuna.Smt.EffectKey.owner (key : EffectKey) (ds : List (String × ExternalDeclaredV)) : Option String :=
   let same (a b : Ty) := (Ty.same a b).isSome
   (ds.find? fun (_, d) => match d, key.rejection with
     | .externalCommand n i o j, some j' => n == key.name && same i key.input && same o key.output && same j j'
@@ -235,7 +235,7 @@ def _root_.Tazuna.Smt.EffectKey.owner (key : EffectKey) (ds : List (String × De
     | _, _ => false).map (·.1)
 
 theorem owner_eq {key : EffectKey} {r : RequestV e} {vals : List Val} (h : key.Holds L (.request r) vals)
-    (ds : List (String × DeclaredV)) : r.ownerIn ds = key.owner ds := by
+    (ds : List (String × ExternalDeclaredV)) : r.ownerIn ds = key.owner ds := by
   obtain ⟨name, input, output, rej, value, ens, onA⟩ := r
   obtain ⟨h1, h2, h3, h4, -⟩ := h
   dsimp only at h1 h2 h3 h4
@@ -338,7 +338,7 @@ theorem relAlts_pendingInj (d : Nat) : (shs : List (PendingShape e)) → (k j : 
 /-- The shape index of each request kind, for requests the sender `snd` starts: the shape that fits the kind and the
 external that lists it, none where no shape of the sender fits (the sender never starts a request of that kind). Own
 kinds have none: their effects never reach the pending table. -/
-def shapeIdxs (shs : List (PendingShape e)) (ds : List (String × DeclaredV)) (snd : (ks : List Ty) × SenderShape ks)
+def shapeIdxs (shs : List (PendingShape e)) (ds : List (String × ExternalDeclaredV)) (snd : (ks : List Ty) × SenderShape ks)
     (keys : List EffectKey) : Except Refusal (List (Option Nat)) :=
   keys.mapM fun key => do
     let x ← need (.layout (.effectKind key.name)) (key.owner ds)
@@ -381,7 +381,7 @@ theorem entryT_den {M : Model} (dE dP dk : Nat) (dflt : Term) (keyT : List Term)
     rfl
 
 /-- The shapes hold every request the sender `snd` starts for the effect, with the external `x` that lists it. -/
-def ShapedFrom (shs : List (PendingShape e)) (ds : List (String × DeclaredV)) (snd : Sender) (eff : EffectV e) :
+def ShapedFrom (shs : List (PendingShape e)) (ds : List (String × ExternalDeclaredV)) (snd : Sender) (eff : EffectV e) :
     Prop :=
   ∀ req x, eff = .request req → req.ownerIn ds = some x → ∀ id, AtShapes shs ⟨id, snd, x, req⟩
 
@@ -447,7 +447,7 @@ theorem fits_of_atShapes {shs : List (PendingShape e)} {ks : List Ty} {sd : Send
 
 /-- The shapes hold every request a sender of the service starts, with the external `ds` names for it: as the
 service's own shapes do (`shapesHold_shapes`). -/
-def ShapesHold {v : ServiceV} (shs : List (PendingShape v.event)) (ds : List (String × DeclaredV)) : Prop :=
+def ShapesHold {v : ServiceV} (shs : List (PendingShape v.event)) (ds : List (String × ExternalDeclaredV)) : Prop :=
   ∀ x, Tazuna.Ir.FromSender v x → ShapedFrom shs ds x.1 x.2
 
 theorem shapesHold_shapes (v : ServiceV) : ShapesHold (shapes v) v.declared := by
@@ -460,7 +460,7 @@ theorem shapesHold_shapes (v : ServiceV) : ShapesHold (shapes v) v.declared := b
 items denote them, the entry term denotes an entry that codes the request with its sender and the external that lists
 it. -/
 theorem entry_rel {M : Model} {P : List AnySite} (hP : SitesUnique P) {e : Ty} {ks : List Ty} (sd : SenderShape ks)
-    {shs : List (PendingShape e)} (hshs : ∀ sh ∈ shs, sh.InSites P) {ds : List (String × DeclaredV)}
+    {shs : List (PendingShape e)} (hshs : ∀ sh ∈ shs, sh.InSites P) {ds : List (String × ExternalDeclaredV)}
     {js : List (Option Nat)} (hjs : shapeIdxs shs ds ⟨ks, sd⟩ (L.effectsOf e) = .ok js)
     {dE nE dP nP dk : Nat} (hE : L.find? (.dsl .effect [e]) = some (dE, nE))
     (hPE : L.find? (pendingEntry shs) = some (dP, nP))

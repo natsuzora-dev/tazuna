@@ -66,9 +66,9 @@ structure QueryV.Reach {r c : Ty} (x : QueryV r c) : Prop where
   accepts : x.accepts.asSite ∈ P
   resolve : x.resolve.asSite ∈ P
 
-def DeclaredV.Reach : DeclaredV → Prop
-  | .command _ _ _ x => x.Reach P
-  | .query _ _ x => x.Reach P
+def DeclaredV.Reach {r e c : Ty} : DeclaredV r e c → Prop
+  | .command x => x.Reach P
+  | .query x => x.Reach P
   | _ => True
 
 /-- A machine's timers, if it has them, keep a `due` that is a record of `P`. -/
@@ -116,7 +116,7 @@ def Reach : (t : Ty) → t.den → Prop
   | .dsl .effectClosure [.fn _ _], f => EffectFun.Reach P E f
   | .dsl .command [_, _, _, _, _], x => CommandV.Reach P x.1
   | .dsl .query [_, _, _, _], x => QueryV.Reach P x.1
-  | .dsl .declared _, d => DeclaredV.Reach P d
+  | .dsl .declared [_, _, _], d => DeclaredV.Reach P d
   | .dsl .subscription [_], x => (x : SubscriptionV _).wrap.asSite ∈ P
   | .dsl .response [_, _], r => (r : ResponseV _ _).after.asSite ∈ P ∧ r.then_.asSite ∈ P ∧ r.deadline.asSite ∈ P
   | .dsl .create [_], x => (x : CreateV _).table.asSite ∈ P
@@ -404,25 +404,11 @@ theorem Prim.reach (p : Prim) (args : List Ty) (h : p.ok args = true) : Reach P 
     rintro ⟨name, init, apply, subs, decl, ms, xs, inv, resp, bnds, scs, ⟨⟩⟩ ⟨-, -, ha, hs, hd, hm, hx, hi, hr, hb, -⟩
     refine ⟨hm, hx, ha, hi, fun x hx' => ?_, fun x hx' => ?_, hs, hr⟩
     · obtain ⟨d, hdm, hdx⟩ := List.mem_filterMap.1 hx'
-      have hdr := hd d hdm
-      cases d with
-      | command r e c y =>
-        dsimp only at hdx
-        split at hdx
-        · rename_i h1 h2 h3 _ _ _
-          cases hdx; subst h1 h2 h3; exact hdr
-        · cases hdx
-      | _ => cases hdx
+      match d, hdx, hd d hdm with
+      | .command _, rfl, hdr => exact hdr
     · obtain ⟨d, hdm, hdx⟩ := List.mem_filterMap.1 hx'
-      have hdr := hd d hdm
-      cases d with
-      | query r c y =>
-        dsimp only at hdx
-        split at hdx
-        · rename_i h1 h2 _ _
-          cases hdx; subst h1 h2; exact hdr
-        · cases hdx
-      | _ => cases hdx
+      match d, hdx, hd d hdm with
+      | .query _, rfl, hdr => exact hdr
   case spec =>
     rintro ⟨services, externals, ⟨⟩⟩ ⟨hs, -, -⟩ v hv
     obtain ⟨w, hw, rfl⟩ := List.mem_map.1 hv

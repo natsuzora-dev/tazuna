@@ -56,7 +56,7 @@ end
 section
 variable {L : Layout} {T : List TypeDecl} {M : Model} {v : ServiceV} {live : Option (List SiteId)}
 
-theorem newsRel_nil {e : Ty} {shs : List (PendingShape e)} {ds : List (String × DeclaredV)} {n0 : Nat} :
+theorem newsRel_nil {e : Ty} {shs : List (PendingShape e)} {ds : List (String × ExternalDeclaredV)} {n0 : Nat} :
     NewsRel M L shs ds [] [] n0 :=
   ⟨[], [], trivial, by simp, by simp [Holds2, occupied, Forall2], [], by simp, trivial⟩
 

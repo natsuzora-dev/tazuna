@@ -348,7 +348,7 @@ variable (L : Layout) (T : List TypeDecl) {r e : Ty}
 /-- The pending slots of the requests a round's start slots start, machine by machine, with how many, and the own
 slots of the own commands and queries they queue, with how many. A round fires at most one instance, so every request
 slot takes the round's next id `nid` and every own slot the round's queue place `q`. -/
-def roundStarts (shs : List (PendingShape e)) (ds : List (String × DeclaredV)) (senv : StepEnv L shs) :
+def roundStarts (shs : List (PendingShape e)) (ds : List (String × ExternalDeclaredV)) (senv : StepEnv L shs) :
     (ms : List (MachineV r e)) → PerMachine (fun _ => List StartSlot) ms → (nid q : Term) →
     Except Refusal (List PendingSlot × Term × List OwnSlot × Term)
   | [], .nil, _, _ => pure ([], .int 0, [], .int 0)
@@ -401,7 +401,7 @@ theorem own_once (m : MachineV v.records v.event) {dopt nopt : Nat}
 the request for it at the id `nid`, the own slots the own command or query at the place `q`, and the count terms
 denote how many of each there are. -/
 theorem roundStarts_rel {P : List AnySite} (hP : SitesUnique P) {shs : List (PendingShape v.event)}
-    (hshs : ∀ sh ∈ shs, sh.InSites P) {ds : List (String × DeclaredV)}
+    (hshs : ∀ sh ∈ shs, sh.InSites P) {ds : List (String × ExternalDeclaredV)}
     (senv : StepEnv L shs) {nid q : Term} {n0 q0 : Nat}
     (hn : nid.denote M = .int n0) (hq : q.denote M = .int q0) :
     (ms : List (MachineV v.records v.event)) → (sts : PerMachine (fun _ => List StartSlot) ms) →

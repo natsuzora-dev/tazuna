@@ -247,9 +247,12 @@ end
 def duplicates (names : List String) : List String :=
   (names.filter fun n => names.count n > 1).eraseDups
 
-def DeclaredV.name : DeclaredV → String
-  | .command _ _ _ x => x.name
-  | .query _ _ x => x.name
+section
+variable {r e c : Ty}
+
+def DeclaredV.name : DeclaredV r e c → String
+  | .command x => x.name
+  | .query x => x.name
   | .externalCommand n .. | .externalQuery n .. | .source n _ => n
 
 /-- What a declaration entry or a handle is. -/
@@ -270,7 +273,7 @@ def DeclKind.isExternal : DeclKind → Bool
   | .externalCommand | .externalQuery => true
   | .command | .query | .source => false
 
-def DeclaredV.kind : DeclaredV → DeclKind
+def DeclaredV.kind : DeclaredV r e c → DeclKind
   | .command .. => .command
   | .query .. => .query
   | .externalCommand .. => .externalCommand
@@ -278,22 +281,24 @@ def DeclaredV.kind : DeclaredV → DeclKind
   | .source .. => .source
 
 /-- The types that, with the kind and name, make an entry the handle it is. -/
-def DeclaredV.types : DeclaredV → List Ty
-  | .command r e c x => [r, e, c, x.input, x.rejection]
-  | .query r c x => [r, c, x.input, x.output]
+def DeclaredV.types : DeclaredV r e c → List Ty
+  | .command x => [r, e, c, x.input, x.rejection]
+  | .query x => [r, c, x.input, x.output]
   | .externalCommand _ i o j => [i, o, j]
   | .externalQuery _ i o _ => [i, o]
   | .source _ t => [t]
 
 /-- The types that cross the wire when the handle is used. -/
-def DeclaredV.wireTypes : DeclaredV → List Ty
-  | .command _ _ _ x => [x.input, x.rejection]
-  | .query _ _ x => [x.input, x.output]
+def DeclaredV.wireTypes : DeclaredV r e c → List Ty
+  | .command x => [x.input, x.rejection]
+  | .query x => [x.input, x.output]
   | d => d.types
 
-/-- Whether two entries are one handle. -/
-def DeclaredV.same (a b : DeclaredV) : Bool :=
+/-- Whether two entries, of owners of any types, are one handle. -/
+def DeclaredV.same {r' e' c' : Ty} (a : DeclaredV r e c) (b : DeclaredV r' e' c') : Bool :=
   a.kind == b.kind && a.name == b.name && (Ty.sames a.types b.types).isSome
+
+end
 
 /-- What a rejection may be: a custom type of the spec's own, Nil, or Never for a command that never rejects. -/
 def Ty.rejectable : Ty → Bool
@@ -389,7 +394,7 @@ def types : HandleSite → List Ty
   | .externalQuery _ i o => [i, o]
 
 /-- Whether the entry declares the handle named `n`: the same kind, name and types. -/
-def declaredBy (h : HandleSite) (n : String) (d : DeclaredV) : Bool :=
+def declaredBy {r e c : Ty} (h : HandleSite) (n : String) (d : DeclaredV r e c) : Bool :=
   d.kind == h.kind && d.name == n && (Ty.sames d.types h.types).isSome
 
 end HandleSite
@@ -482,11 +487,14 @@ def SpecV.illegal (T : List TypeDecl) (s : SpecV) (handles : List HandleSite) (c
     else none
   let names := s.services.map (·.name) ++ s.externals.map (·.name)
   let topNames := (duplicates names).map fun n => (.wireName, s!"{n} names more than one service or external")
-  let entries : List (String × DeclaredV) := s.services.flatMap (fun v => v.declares.map (v.name, ·)) ++
-    s.externals.flatMap fun x => x.declares.map (x.name, ·)
-  let sharedOwners := (entries.zipIdx.filterMap fun ((o, d), k) =>
-    match (entries.take k).find? fun (o', d') => o' != o && d.same d' with
-    | some (o', _) => some (Illegal.owner, s!"{o'} and {o} both declare the {d.kind.text} {d.name}")
+  -- Each entry as its owner, kind, name and types: the entries of services and externals are typed apart.
+  let entries : List (String × DeclKind × String × List Ty) :=
+    s.services.flatMap (fun v => v.declares.map fun d => (v.name, d.kind, d.name, d.types)) ++
+      s.externals.flatMap fun x => x.declares.map fun d => (x.name, d.kind, d.name, d.types)
+  let sharedOwners := (entries.zipIdx.filterMap fun ((o, kd, n, ts), k) =>
+    match (entries.take k).find? fun (o', kd', n', ts') =>
+      o' != o && kd == kd' && n == n' && (Ty.sames ts ts').isSome with
+    | some (o', _) => some (Illegal.owner, s!"{o'} and {o} both declare the {kd.text} {n}")
     | none => none)
   let sources := s.services.flatMap (fun v => v.sources.map fun (n, t) => (n, t)) ++
     s.externals.flatMap fun x => x.declares.filterMap fun | .source n t => some (n, t) | _ => none
@@ -555,8 +563,8 @@ def SpecV.illegal (T : List TypeDecl) (s : SpecV) (handles : List HandleSite) (c
     let wireNames := (duplicates (all.map (·.name))).map fun n =>
       (Illegal.wireName, s!"{x.name}.{n} is declared more than once")
     let owners := all.filterMap fun
-      | .command _ _ _ c => some (Illegal.owner, s!"{x.name} declares {c.name}, a service's command")
-      | .query _ _ q => some (Illegal.owner, s!"{x.name} declares {q.name}, a service's query")
+      | .command c => some (Illegal.owner, s!"{x.name} declares {c.name}, a service's command")
+      | .query q => some (Illegal.owner, s!"{x.name} declares {q.name}, a service's query")
       | _ => none
     let wireTypes := (all.filter fun d => !d.wireTypes.all Ty.wire).map fun d =>
       (Illegal.wireType, s!"{x.name}.{d.name}: its types cross the wire, so they hold no functions")
@@ -591,9 +599,9 @@ def SpecV.illegal (T : List TypeDecl) (s : SpecV) (handles : List HandleSite) (c
 
 /-- Whether the entry is an input kind of the service: a command or query it declares, a source it subscribes to, or an
 external command or query whose answers it may receive. -/
-def ServiceV.inputKind (v : ServiceV) : DeclaredV → Bool
-  | .command _ _ _ x => v.commands.any (·.name == x.name)
-  | .query _ _ x => v.queries.any (·.name == x.name)
+def ServiceV.inputKind {r e c : Ty} (v : ServiceV) : DeclaredV r e c → Bool
+  | .command x => v.commands.any (·.name == x.name)
+  | .query x => v.queries.any (·.name == x.name)
   | .source n t => v.subscribes.any fun sub => sub.name == n && (Ty.same sub.event t).isSome
   | d => v.declared.any fun (_, d') => d'.same d
 

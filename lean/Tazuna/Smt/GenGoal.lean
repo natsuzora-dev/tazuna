@@ -611,7 +611,7 @@ theorem finished_out {shs : List (PendingShape v.event)} {fo : FinishOut v} {s0 
       obtain ⟨effs, hN, hW⟩ := h.news
       exact ⟨e.written, effs, by rw [h.result]; rfl, hN, hW⟩
 
-theorem writes_det {ds : List (String × DeclaredV)} {e : Ty} {x : (Sender × EffectV e) × Nat} {p q : Step.Pending e}
+theorem writes_det {ds : List (String × ExternalDeclaredV)} {e : Ty} {x : (Sender × EffectV e) × Nat} {p q : Step.Pending e}
     (hp : Step.Writes ds x p) (hq : Step.Writes ds x q) : p = q := by
   have := writes_unique (xs := [x]) (ps := [p]) (qs := [q]) ⟨hp, trivial⟩ ⟨hq, trivial⟩
   simpa using this

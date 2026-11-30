@@ -254,43 +254,19 @@ theorem stripped_of_map {f g : ServiceV → ServiceV} {l l' : List ServiceV}
     l.map ServiceV.stripped = l'.map ServiceV.stripped :=
   (map_stripped f hf l).symm.trans (h.trans (map_stripped g hg l'))
 
-theorem Self.commands_of {r e c : Ty} {ds : List DeclaredV} (h : ∀ d ∈ ds, d = d → DeclaredV.Self R d) :
-    ∀ x ∈ ds.filterMap (fun
-      | .command r' e' c' x => match Ty.same r' r, Ty.same e' e, Ty.same c' c with
-        | some ⟨h1⟩, some ⟨h2⟩, some ⟨h3⟩ => some (h1 ▸ h2 ▸ h3 ▸ x)
-        | _, _, _ => none
-      | _ => none), CommandV.Self R x := by
+theorem Self.commands_of {r e c : Ty} {ds : List (DeclaredV r e c)} (h : ∀ d ∈ ds, d = d → DeclaredV.Self R d) :
+    ∀ x ∈ ds.filterMap (fun | .command x => some x | _ => none), CommandV.Self R x := by
   intro x hx
   obtain ⟨d, hd, hdx⟩ := List.mem_filterMap.1 hx
-  have hs := h d hd rfl
-  match d, hdx, hs with
-  | .command r' e' c' y, hdx, hs =>
-    revert hdx
-    dsimp only
-    split
-    · next h1 h2 h3 _ _ _ =>
-      obtain ⟨⟩ := h1; obtain ⟨⟩ := h2; obtain ⟨⟩ := h3
-      intro hdx; cases hdx; exact hs
-    · intro hdx; cases hdx
+  match d, hdx, h d hd rfl with
+  | .command _, rfl, hs => exact hs
 
-theorem Self.queries_of {r c : Ty} {ds : List DeclaredV} (h : ∀ d ∈ ds, d = d → DeclaredV.Self R d) :
-    ∀ x ∈ ds.filterMap (fun
-      | .query r' c' x => match Ty.same r' r, Ty.same c' c with
-        | some ⟨h1⟩, some ⟨h2⟩ => some (h1 ▸ h2 ▸ x)
-        | _, _ => none
-      | _ => none), QueryV.Self R x := by
+theorem Self.queries_of {r e c : Ty} {ds : List (DeclaredV r e c)} (h : ∀ d ∈ ds, d = d → DeclaredV.Self R d) :
+    ∀ x ∈ ds.filterMap (fun | .query x => some x | _ => none), QueryV.Self R x := by
   intro x hx
   obtain ⟨d, hd, hdx⟩ := List.mem_filterMap.1 hx
-  have hs := h d hd rfl
-  match d, hdx, hs with
-  | .query r' c' y, hdx, hs =>
-    revert hdx
-    dsimp only
-    split
-    · next h1 h2 _ _ =>
-      obtain ⟨⟩ := h1; obtain ⟨⟩ := h2
-      intro hdx; cases hdx; exact hs
-    · intro hdx; cases hdx
+  match d, hdx, h d hd rfl with
+  | .query _, rfl, hs => exact hs
 
 theorem Prim.den_rel (p : Prim) (args : List Ty) (h : p.ok args = true) :
     Ty.relV R (p.ty.inst args) (p.den args h) (p.den args h) := by
@@ -486,13 +462,11 @@ theorem Prim.den_rel (p : Prim) (args : List Ty) (h : p.ok args = true) :
   | declareCommand =>
     rintro ⟨x, ⟨⟩⟩ ⟨x', ⟨⟩⟩ ⟨hx, -⟩ h
     simp only [Prim.den] at h
-    obtain ⟨-, -, -, h⟩ := DeclaredV.command.inj h
-    exact hx.2 (Subtype.ext (eq_of_heq h))
+    exact hx.2 (Subtype.ext (DeclaredV.command.inj h))
   | declareQuery =>
     rintro ⟨x, ⟨⟩⟩ ⟨x', ⟨⟩⟩ ⟨hx, -⟩ h
     simp only [Prim.den] at h
-    obtain ⟨-, -, h⟩ := DeclaredV.query.inj h
-    exact hx.2 (Subtype.ext (eq_of_heq h))
+    exact hx.2 (Subtype.ext (DeclaredV.query.inj h))
   | declareSource | declareExternalCommand | declareExternalQuery => intro _ _ _ _; trivial
   | model => intro _ _ _; trivial
   | spec =>

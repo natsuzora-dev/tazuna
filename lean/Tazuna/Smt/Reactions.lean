@@ -39,7 +39,7 @@ def applyCtxT (records now : Term) : Except Refusal Term :=
 wire id `n` and the id after them, the own slots of the own commands and queries from the queue place `q` and the place
 after them, and the condition. With no own kinds every effect is a request, and the list's slots are used as they
 are. -/
-def encodeReactions (shs : List (PendingShape e)) (ds : List (String × DeclaredV)) (dE dP : Nat) :
+def encodeReactions (shs : List (PendingShape e)) (ds : List (String × ExternalDeclaredV)) (dE dP : Nat) :
     List (ReactionV r e) → (records now ev n q : Term) → Except Refusal (List PendingSlot × Term × List OwnSlot × Term × Term)
   | [], _, _, _, n, q => pure ([], n, [], q, tt)
   | x :: xs, records, now, ev, n, q => do
@@ -68,7 +68,7 @@ variable {L : Layout} {M : Model} {e : Ty}
 /-- T2 for a reaction's effect slots: the pending slots hold, where occupied, the requests for its effects in list
 order at the ids from `n0`, and the id term after them denotes the id after them. -/
 theorem reactSlots_rel {P : List AnySite} (hP : SitesUnique P) (name : String) {shs : List (PendingShape e)}
-    (hshs : ∀ sh ∈ shs, sh.InSites P) {ds : List (String × DeclaredV)} {js : List (Option Nat)}
+    (hshs : ∀ sh ∈ shs, sh.InSites P) {ds : List (String × ExternalDeclaredV)} {js : List (Option Nat)}
     (hjs : shapeIdxs shs ds ⟨[], .reaction name⟩ (L.effectsOf e) = .ok js)
     {dE nE dP nP dk nk : Nat} (hE : L.find? (.dsl .effect [e]) = some (dE, nE))
     (hPE : L.find? (pendingEntry shs) = some (dP, nP)) (hdk : L.find? (.tuple []) = some (dk, nk)) (dflt : Term) :
@@ -170,7 +170,7 @@ theorem react_args (x : ReactionV r e) (recs : r.den0) (tnow : Int) (ev : e.den0
 list order at the ids from `n0`, and the own slots the own commands and queries at the places from `q0`; each term
 after them denotes the id or place after them. -/
 theorem reaction_parts {P : List AnySite} (hP : SitesUnique P) (name : String) {shs : List (PendingShape e)}
-    (hshs : ∀ sh ∈ shs, sh.InSites P) {ds : List (String × DeclaredV)} {js : List (Option Nat)}
+    (hshs : ∀ sh ∈ shs, sh.InSites P) {ds : List (String × ExternalDeclaredV)} {js : List (Option Nat)}
     (hjs : shapeIdxs shs ds ⟨[], .reaction name⟩ (L.effectsOf e) = .ok js)
     {dE nE dP nP dk nk : Nat} (hE : L.find? (.dsl .effect [e]) = some (dE, nE))
     (hPE : L.find? (pendingEntry shs) = some (dP, nP)) (hdk : L.find? (.tuple []) = some (dk, nk)) (dflt : Term)
@@ -224,7 +224,7 @@ to the event fits, and wherever it holds the pending slots hold, where occupied,
 effects in the step's order at the ids from `n0`, and the own slots the own commands and queries at the places from
 `q0`; each term after them denotes the id or place after them. -/
 theorem reactions_encode {P : List AnySite} {E : List AnyEffectSite} (hP : SitesUnique P) {shs : List (PendingShape e)}
-    (hshs : ∀ sh ∈ shs, sh.InSites P) {ds : List (String × DeclaredV)}
+    (hshs : ∀ sh ∈ shs, sh.InSites P) {ds : List (String × ExternalDeclaredV)}
     {dE nE dP nP : Nat} (hE : L.find? (.dsl .effect [e]) = some (dE, nE))
     (hPE : L.find? (pendingEntry shs) = some (dP, nP))
     (recs : r.den0) (tnow : Int) (ev : e.den0) (hrd : r.isData = true) (hed : e.isData = true)

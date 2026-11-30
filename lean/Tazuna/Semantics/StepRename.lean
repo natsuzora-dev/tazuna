@@ -370,12 +370,12 @@ theorem Lifted.shift {R : Ren} {a a' a1 a1' : Acc v} {x x' : Except Fault (Acc v
   · exact .inl h
   · exact .inr ⟨b, b', R', h1, h2, hc, hr, by omega, by omega, by omega, by omega, by rw [← hn, ← hn']; exact hw⟩
 
-theorem RequestV.ownerIn_rel {R : PBij} {e : Ty} {r r' : RequestV e} (h : RequestV.Rel R r r') (ds : List (String × DeclaredV)) :
+theorem RequestV.ownerIn_rel {R : PBij} {e : Ty} {r r' : RequestV e} (h : RequestV.Rel R r r') (ds : List (String × ExternalDeclaredV)) :
     r.ownerIn ds = r'.ownerIn ds := by
   cases h; rfl
 
 /-- An effect that is a request no external lists. -/
-def Undeclared (ds : List (String × DeclaredV)) {e : Ty} (x : Sender × EffectV e) : Prop :=
+def Undeclared (ds : List (String × ExternalDeclaredV)) {e : Ty} (x : Sender × EffectV e) : Prop :=
   ∃ r, x.2 = .request r ∧ r.ownerIn ds = none
 
 theorem start_undeclared (effs : List (Sender × EffectV v.event)) (h : ∃ x ∈ effs, Undeclared v.declared x) :
@@ -407,7 +407,7 @@ theorem start_undeclared (effs : List (Sender × EffectV v.event)) (h : ∃ x �
       | command => exact ih h' _
       | query => exact ih h' _
 
-theorem writes_of_declared (ds : List (String × DeclaredV)) {e : Ty} : (l : List (Sender × EffectV e)) → (N : Nat) →
+theorem writes_of_declared (ds : List (String × ExternalDeclaredV)) {e : Ty} : (l : List (Sender × EffectV e)) → (N : Nat) →
     (∀ x ∈ l, x.2.isRequest = true ∧ ¬ Undeclared ds x) → ∃ ps, Forall2 (Writes ds) (l.zipIdx N) ps
   | [], _, _ => ⟨[], trivial⟩
   | (snd, eff) :: l, N, h => by
@@ -437,7 +437,7 @@ theorem Started.rel_isRequest {R : PBij} {e : Ty} {x y : Sender × EffectV e} (h
   rcases h with ⟨_, h⟩
   cases h <;> rfl
 
-theorem Started.rel_undeclared {R : PBij} {e : Ty} {ds : List (String × DeclaredV)} {x y : Sender × EffectV e}
+theorem Started.rel_undeclared {R : PBij} {e : Ty} {ds : List (String × ExternalDeclaredV)} {x y : Sender × EffectV e}
     (h : Started.Rel R x y) : Undeclared ds x ↔ Undeclared ds y := by
   obtain ⟨_, ex⟩ := x
   obtain ⟨_, ey⟩ := y

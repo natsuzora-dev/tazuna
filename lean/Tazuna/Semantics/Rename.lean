@@ -783,9 +783,9 @@ structure ResponseV.Self (x : ResponseV r e) : Prop where
   then_ : Fun.Rel R x.then_ x.then_
   deadline : Fun.Rel R x.deadline x.deadline
 
-def DeclaredV.Self : DeclaredV → Prop
-  | .command _ _ _ x => x.Self R
-  | .query _ _ x => x.Self R
+def DeclaredV.Self {r e c : Ty} : DeclaredV r e c → Prop
+  | .command x => x.Self R
+  | .query x => x.Self R
   | _ => True
 
 structure ServiceV.Self (v : ServiceV) : Prop where
@@ -826,7 +826,7 @@ def Dsl.relV (R : PBij) : (k : Dsl) → (a : List Ty) → (Dsl.val k a).1 → (D
   | .spec, _, s, s' => s = s' → ∀ v ∈ (s : SpecV).services, v.Self R
   | .service, [_], v, w => ServiceV.stripped v.1 = ServiceV.stripped w.1 → ServiceV.Self R v.1
   | .anyService, _, v, w => ServiceV.stripped v = ServiceV.stripped w → ServiceV.Self R v
-  | .declared, _, d, d' => d = d' → DeclaredV.Self R d
+  | .declared, [_, _, _], d, d' => d = d' → DeclaredV.Self R d
   | .command, [_, _, _, _, _], x, y => x.1.name = y.1.name ∧ (x = y → x.1.Self R)
   | .query, [_, _, _, _], x, y => x.1.name = y.1.name ∧ (x = y → x.1.Self R)
   | .machine, [_, _, _, _], x, y => x.1.name = y.1.name ∧ (x.1 = y.1 → x.1.Self R)

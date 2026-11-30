@@ -178,22 +178,14 @@ def Prim.den : (p : Prim) → (args : List Ty) → p.ok args = true → (p.ty.in
     let R := (Ty.param 0).inst args
     let E := (Ty.param 1).inst args
     let C := (Ty.param 2).inst args
-    let declares : List DeclaredV := declares
+    let declares : List (DeclaredV R E C) := declares
     let v : ServiceV :=
       { name := name.1, records := R, event := E, caller := C,
         init := Prim.dn d (.param 0) rfl init, apply,
         subscribes, machines, reactions,
         declares,
-        commands := declares.filterMap fun
-          | .command r e c x => match Ty.same r R, Ty.same e E, Ty.same c C with
-            | some ⟨h1⟩, some ⟨h2⟩, some ⟨h3⟩ => some (h1 ▸ h2 ▸ h3 ▸ x)
-            | _, _, _ => none
-          | _ => none,
-        queries := declares.filterMap fun
-          | .query r c x => match Ty.same r R, Ty.same c C with
-            | some ⟨h1⟩, some ⟨h2⟩ => some (h1 ▸ h2 ▸ x)
-            | _, _ => none
-          | _ => none,
+        commands := declares.filterMap fun | .command x => some x | _ => none,
+        queries := declares.filterMap fun | .query x => some x | _ => none,
         sources := declares.filterMap fun | .source n t => some (n, t) | _ => none,
         invariants, responses, cascade, scenarios,
         declared := [] }
@@ -211,9 +203,8 @@ def Prim.den : (p : Prim) → (args : List Ty) → p.ok args = true → (p.ty.in
     { name := name.1, input := (Ty.param 2).inst args, output := (Ty.param 3).inst args,
       callers := Prim.dn d (.list (.origin (.param 1))) rfl callers,
       accepts, resolve } ⟨rfl, rfl⟩
-  | .declareCommand, args, _ => fun (x, ()) =>
-    .command ((Ty.param 0).inst args) ((Ty.param 1).inst args) ((Ty.param 2).inst args) x.1
-  | .declareQuery, args, _ => fun (x, ()) => .query ((Ty.param 0).inst args) ((Ty.param 2).inst args) x.1
+  | .declareCommand, _, _ => fun (x, ()) => .command x.1
+  | .declareQuery, _, _ => fun (x, ()) => .query x.1
   | .declareSource, args, _ => fun (name, ()) => .source name ((Ty.param 3).inst args)
   | .declareExternalCommand, args, _ => fun (name, ()) =>
     .externalCommand name ((Ty.param 0).inst args) ((Ty.param 1).inst args) ((Ty.param 2).inst args)
@@ -261,7 +252,7 @@ def Prim.den : (p : Prim) → (args : List Ty) → p.ok args = true → (p.ty.in
     let v : { v : ServiceV // v.records = (Ty.param 0).inst args } := v
     { service := v.1.name, records := (Ty.param 0).inst args, creates, items, steps, exploreDepth, exploreStates,
       waits, values := vs }
-  | .values, _, _ => fun (input, domains, ()) => { input, domains }
+  | .values, _, _ => fun (input, domains, ()) => ⟨_, _, _, input, domains⟩
   | .ints, _, _ => fun (xs, ()) => .ints xs
   | .strings, _, _ => fun (xs, ()) => .strings xs
   | .dates, _, _ => fun (xs, ()) => .dates xs

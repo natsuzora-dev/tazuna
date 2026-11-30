@@ -939,7 +939,7 @@ theorem hasWiths_of_mem {L : Layout} {D : Dsl → List Ty → Prop} : {vs : List
   | _ :: _, ⟨_, h⟩, fs, .tail _ hf => hasWiths_of_mem h fs hf
 
 section
-variable {L : Layout} {P : List AnySite} {ds : List (String × DeclaredV)} {H : List HandleSite} {r e : Ty}
+variable {L : Layout} {P : List AnySite} {ds : List (String × ExternalDeclaredV)} {H : List HandleSite} {r e : Ty}
 
 theorem tablesEqT_sound (hL : SortedLayout L) : (ms : List (MachineV r e)) → (∀ m ∈ ms, Avail L m.table) →
     (xs ys : PerMachine (fun _ => Term) ms) → Sound (fun _ => True) (tablesEqT L ms xs ys)

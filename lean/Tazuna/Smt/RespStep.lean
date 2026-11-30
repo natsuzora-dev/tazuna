@@ -258,7 +258,7 @@ end
 end
 
 section
-variable {L : Layout} {P : List AnySite} {ds : List (String × DeclaredV)} {H : List HandleSite} {v : ServiceV} {n : Nat}
+variable {L : Layout} {P : List AnySite} {ds : List (String × ExternalDeclaredV)} {H : List HandleSite} {v : ServiceV} {n : Nat}
 
 theorem predT_sound {e : Ty} {f : Code (Ty.fn [e] Ty.bool)} (hf : CodeOk L P ds H _ f) (he : Avail L e) (ev : Term) :
     Sound (fun _ => True) (predT f ev) :=
@@ -286,7 +286,7 @@ theorem kindHitsT_sound (out : StepOut v) : Sound (fun _ => True) (kindHitsT pre
 
 end
 
-theorem kindTimelyT_sound {L : Layout} {P : List AnySite} {ds : List (String × DeclaredV)} {H : List HandleSite}
+theorem kindTimelyT_sound {L : Layout} {P : List AnySite} {ds : List (String × ExternalDeclaredV)} {H : List HandleSite}
     {v : ServiceV} {n : Nat} (hL : SortedLayout L)
     (hm : ∀ m ∈ v.machines, MachineGot L m ∧ MachineCodes L P ds H m) (S : SymState v) :
     (inp : SymInput v (shapes v) n) → Sound (fun _ => True) (kindTimelyT L S inp)
@@ -1169,7 +1169,7 @@ theorem response_holds (chk : Checked P E T v) (he : v.Equivariant) (senv : Step
 end
 
 section
-variable {L : Layout} {P : List AnySite} {ds : List (String × DeclaredV)} {H : List HandleSite} {v : ServiceV}
+variable {L : Layout} {P : List AnySite} {ds : List (String × ExternalDeclaredV)} {H : List HandleSite} {v : ServiceV}
 
 theorem deadlineT_sound (hL : SortedLayout L) {fd : Code (Ty.fn [v.records, v.event] (Ty.option (.point .ms)))}
     (hfd : CodeOk L P ds H _ fd) (hr : Avail L v.records) (he : Avail L v.event) (ho : Avail L (Ty.option (.point .ms)))

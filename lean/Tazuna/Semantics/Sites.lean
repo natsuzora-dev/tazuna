@@ -520,7 +520,7 @@ set_option linter.tazuna.silentDefault false in
 /-- Every shape of request the effects of the event type `e` can make, given the program's sites: each external
 command or query `declared` lists, and each site of the type its `on_answer` and `ensures` must have, whose fields
 are data. -/
-def requestShapesAt (declared : List (String × DeclaredV)) (e : Ty) (sites : List AnySite) : List (RequestShape e) :=
+def requestShapesAt (declared : List (String × ExternalDeclaredV)) (e : Ty) (sites : List AnySite) : List (RequestShape e) :=
   declared.flatMap fun (x, d) =>
     let mk (name : String) (i o : Ty) (j : Option Ty)
         (ens : Option ((Γ : List Ty) × Site Γ (Ty.fn [i, answerTy o j] Ty.rules))) : List (RequestShape e) :=
