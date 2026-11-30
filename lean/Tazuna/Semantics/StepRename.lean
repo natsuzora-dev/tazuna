@@ -1,4 +1,5 @@
 import Tazuna.Semantics.Equivariance
+import Tazuna.Semantics.Checked
 import Tazuna.Semantics.Start
 import Tazuna.Semantics.Interleave
 
@@ -1112,5 +1113,16 @@ end Step
 theorem _root_.Tazuna.Ir.Site.fn_rel {R : PBij} {Γ : List Ty} {t : Ty} (s : Site Γ t) {env env' : (Ty.tuple Γ).den0}
     (h : Ty.rel0 R (.tuple Γ) env env') : Fun.Rel R (s.fn env) (s.fn env') :=
   ⟨env', rfl, h⟩
+
+/-- Every service of a checked spec respects every renaming of the ids steps make: its functions and the values they
+captured relate to themselves under every renaming, and its caller, key and state types are comparable. -/
+theorem CheckedSpec.equivariant (c : CheckedSpec) : ∀ v ∈ c.spec.services, v.Equivariant := by
+  intro v hv
+  have hk := c.checked v hv
+  refine ⟨?_, fun m hm => (hk.machinesComparable m hm).1, fun m hm => (hk.machinesComparable m hm).2, fun R => ?_⟩
+  · have h := hk.stateTysOk
+    simp only [ServiceV.stateTysOk, Bool.and_eq_true] at h
+    exact comparable_of_embeddable _ h.2.1
+  · exact c.self R v hv
 
 end Tazuna.Ir

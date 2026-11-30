@@ -24,6 +24,28 @@ theorem MachineV.records_data (m : MachineV r e) : r.isData = true := by
 theorem MachineV.table_data (m : MachineV r e) : m.table.isData = true := by
   simp [MachineV.table, Ty.isData, m.key_data, m.state_data]
 
+theorem MachineV.inv_data (m : MachineV r e) : (Ty.fn [Ty.machineCtx m.key m.state r] Ty.rules).isData = true :=
+  m.invariants.ht
+
+theorem MachineV.ctx_data (m : MachineV r e) : (Ty.machineCtx m.key m.state r).isData = true := by
+  have h := m.invariants.ht
+  simp only [Ty.isData, Ty.isDatas, Bool.and_eq_true] at h
+  exact h.1.1
+
+theorem MachineV.timer_data (m : MachineV r e) : (Ty.option (Ty.timer m.state)).isData = true := by
+  simp [Ty.option, Ty.timer, Ty.isData, Ty.isDatas, Ty.isDatass, m.state_data]
+
+theorem MachineV.next_data (m : MachineV r e) : (Ty.next m.state).isData = true := by
+  simp [Ty.next, Ty.isData, Ty.isDatas, Ty.isDatass, m.state_data]
+
+theorem MachineV.event_data (m : MachineV r e) : e.isData = true := by
+  have h := m.on.ht
+  simp only [Ty.isData, Ty.isDatas, Bool.and_eq_true] at h
+  exact h.1.2.1
+
+theorem MachineV.tctx_data (m : MachineV r e) : (Ty.timerCtx m.key m.state r).isData = true := by
+  simp [Ty.timerCtx, Ty.isData, Ty.isDatas, Ty.isDatass, m.key_data, m.state_data, m.records_data]
+
 theorem ServiceV.records_data (v : ServiceV) : v.records.isData = true := by
   have h := v.apply.ht
   simp only [Ty.isData, Ty.isDatas, Bool.and_eq_true] at h

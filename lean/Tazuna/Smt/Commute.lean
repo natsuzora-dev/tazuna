@@ -55,11 +55,6 @@ def ownWf (L : Layout) (e : Ty) (dE : Nat) (k : OwnPlace L e) (z : Term) : Optio
 def ownNames (L : Layout) (e : Ty) (dE : Nat) (k : OwnPlace L e) (n z : Term) : Option Term :=
   ((L.ownsOf e)[k].fields.zipIdx.mapM fun (t, j) => namesT L n t (.sel dE (L.ownCtor e k) j z)).map allT
 
-/-- The type of an own kind's `on_answer`: it takes the command's result or the query's output. -/
-def _root_.Tazuna.Ir.OwnKey.answerFn (e : Ty) : OwnKey → Ty
-  | .command _ _ _ _ rj _ => Ty.fn [Ty.result Ty.nil rj] (.list e)
-  | .query _ _ _ _ o _ => Ty.fn [o] (.list e)
-
 /-- Whether the program writes the own kind `k`'s `on_answer` at a site of `P`, so its effects decode
 (`decodeOwn`). A kind the layout lists but the program never builds has no effect that reaches `P`
 (`ownFound_of_reach`). -/
@@ -159,10 +154,6 @@ def encodeCommute (S : SymState v) (e1 e2 : Term) (k1 k2 : OwnPlace L v.event) (
   let bags := (a1.done.join a2.done).bags (b1.done.join b2.done) ++ (a1.done.join a2.done).bags (d1.done.join d2.done)
   need' (.unexpected .slotVars) (Term.varsLtsC w (bags.flatMap fun b => slotParts b.1 ++ slotParts b.2) {}).1
     ⟨viol, allT [c1, c3, .ite a1.fault tt c2, .ite b1.fault tt c4], allT [ca, x1, x2, x3, x4], bags⟩
-
-/-- The input type of an own kind. -/
-def _root_.Tazuna.Ir.OwnKey.input : OwnKey → Ty
-  | .command _ _ _ i _ _ | .query _ _ _ i _ _ => i
 
 mutual
 /-- That a value of type `t`, coded by `z`, is what the pattern says (`SPat.Fits`). -/

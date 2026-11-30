@@ -20,12 +20,6 @@ namespace Tazuna.Smt
 
 open Tazuna.Ir
 
-/-- Whether only a query's answer shows the target's class. -/
-def _root_.Tazuna.Ir.GenTarget.byQuery (v : ServiceV) : GenTarget → Bool
-  | .answered _ => true
-  | .invalidCaller c | .invalid c _ => v.queries.any (·.name == c)
-  | _ => false
-
 section
 variable {v : ServiceV} {shs : List (PendingShape v.event)} {n : Nat}
 

@@ -1162,11 +1162,6 @@ theorem _root_.Tazuna.Ir.EffectFun.code_exact {M : Model} {L : Layout} {ps : Lis
   exact encode_exact f.defs f.defs.eval (f.defs.encode L) (f.defs.fits L.count) (Defs.encode_agrees M L f.defs)
     (Defs.encode_exact M L f.defs) f.body σ _ _ hr (frels_of_notFn (envCodes_notFn _ _ _ (need_ok.1 hσ)) _ _ _) s c h
 
-theorem _root_.Tazuna.Ir.Fun.args_data {ps : List Ty} {r : Ty} (f : Fun (.fn ps r)) : (Ty.tuple ps).isData = true := by
-  have := f.ht
-  simp only [Ty.isData, Bool.and_eq_true] at this ⊢
-  exact this.1
-
 /-- Whether a kept function's application to data fits. -/
 def _root_.Tazuna.Ir.Fun.appFits (S : Ty → Nat) {ps : List Ty} {r : Ty} (f : Fun (.fn ps r))
     (xs : (Ty.tuple ps).den0) : Prop :=

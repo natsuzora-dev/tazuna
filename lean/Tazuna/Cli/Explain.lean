@@ -232,14 +232,14 @@ def ExploreKind.explanation : ExploreKind → Explanation
     `Tazuna.Cli.traceFile_inj], [service, target, written, steps]⟩
   | .unreached => ⟨docOf% ExploreKind.unreached, .theorems [`Tazuna.Explore.explore_sound],
     [service, target, scope, assumes]⟩
-  | .violated => ⟨docOf% ExploreKind.violated, .theorems [`Tazuna.Cli.break_trace, `Tazuna.Explore.response_trace,
-    `Tazuna.Explore.commute_trace, `Tazuna.Ir.commute_violates, `Tazuna.Cli.traceFile_inj],
+  | .violated => ⟨docOf% ExploreKind.violated, .theorems [`Tazuna.Cli.break_trace, `Tazuna.Cli.response_trace,
+    `Tazuna.Cli.commute_trace, `Tazuna.Ir.commute_violates, `Tazuna.Cli.traceFile_inj],
     [service, target, written, steps, outcome]⟩
   | .notViolated => ⟨docOf% ExploreKind.notViolated,
     .theorems [`Tazuna.Explore.explore_sound, `Tazuna.Explore.explore_response_sound,
       `Tazuna.Explore.explore_commute_covers],
     [service, target, scope, assumes]⟩
-  | .pairReached => ⟨docOf% ExploreKind.pairReached, .theorems [`Tazuna.Explore.pair_trace, `Tazuna.Cli.traceFile_inj],
+  | .pairReached => ⟨docOf% ExploreKind.pairReached, .theorems [`Tazuna.Cli.pair_trace, `Tazuna.Cli.traceFile_inj],
     [service, target, written, steps]⟩
   | .pairUnseen => ⟨docOf% ExploreKind.pairUnseen, .theorems [`Tazuna.Explore.explore_pairs_sound],
     [service, target, scope]⟩

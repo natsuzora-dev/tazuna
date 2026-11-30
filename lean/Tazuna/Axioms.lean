@@ -203,7 +203,7 @@ elab "#check_tazuna_reach" : command => do
     ``Tazuna.Cli.break_trace,
     -- A run explore reports as breaking a response does (Explore.violated): its trace reads as the spec, its clock
     -- lines pass no waiting timer, and its steps violate the response as `ResponseV.Violated` defines it.
-    ``Tazuna.Explore.response_trace,
+    ``Tazuna.Cli.response_trace,
     -- A scenario's trace, which test writes or compares (Test.written, Test.passed), reads as the spec, so verify
     -- replays it as passed unless out of tries: its inputs are each taken and carry only ids an out line showed, and
     -- `traceOf` writes them as it writes every trace.
@@ -211,7 +211,7 @@ elab "#check_tazuna_reach" : command => do
     -- A run explore writes for a pair of input kinds (Explore.pairReached) takes them in a row: its trace reads as the
     -- spec, no step faults, and its last two inputs are an accepted one of the first kind and one of the second; each
     -- pair has its own file.
-    ``Tazuna.Explore.pair_trace,
+    ``Tazuna.Cli.pair_trace,
     -- explore covers what it reports (Explore.unreached, Explore.notViolated): every transition of a run of the
     -- scope's inputs within the reported coverage shows only classes and faults the search keeps, and no such run
     -- violates a response the search did not see broken (`ResponseV.Violated`). Their chain:
@@ -234,7 +234,7 @@ elab "#check_tazuna_reach" : command => do
     -- every accepted transition it runs from a kept node (Explore.notViolated), and every node a run reaches within the
     -- coverage renames to a kept node whose transitions break the same targets, since `commuteOrders` reads related
     -- steps in progress alike (`explore_commute_covers`, `commuteOrders_ren`).
-    ``Tazuna.Explore.commute_trace, ``Tazuna.Explore.explore_commute_covers,
+    ``Tazuna.Cli.commute_trace, ``Tazuna.Explore.explore_commute_covers,
     -- search's "unsettled within k steps" (Search.unsettled): where the certificate of each depth's break cubes
     -- checks (`certOk`) and the solver answered unsat where it and the kinds' answers say, its break cubes at a depth
     -- cover it with no model, or the step question whether a step breaks the target is unsat for every kind of a
@@ -259,6 +259,14 @@ elab "#check_tazuna_reach" : command => do
     | .error e => throwError "could not read the theorems explain names: {e}"
   let notRoots := backing.eraseDups.filter (!roots.contains ·)
   unless notRoots.isEmpty do throwError "explain names theorems that are no roots: {notRoots}"
+  -- explain prints these names, so a name says where its theorem lives: Tazuna.Ir's in Ir or Semantics, and every
+  -- other namespace's in the directory of that name.
+  let misplaced := backing.eraseDups.filter fun n =>
+    match n.components, (env.getModuleIdxFor? n).map (env.header.moduleNames[·.toNat]!.components) with
+    | `Tazuna :: ns :: _, some (`Tazuna :: d :: _ :: _) =>
+      !(d == ns || (ns == `Ir && d == `Semantics))
+    | _, _ => true
+  unless misplaced.isEmpty do throwError "explain names theorems outside the directory their name says: {misplaced}"
   -- Every kind names its theorems or why it has none (`Backing`), so no verdict ships with nothing behind it.
   let bare ← match unsafe env.evalConst (List String) (← getOptions) ``Tazuna.Kind.bare with
     | .ok b => pure b

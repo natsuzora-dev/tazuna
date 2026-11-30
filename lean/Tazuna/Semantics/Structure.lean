@@ -577,4 +577,9 @@ theorem Ty.deq_up (t : Ty) (h : t.isData = true) (a b : t.den0) :
 /-- The table a machine's instances are: key to state. -/
 def MachineV.table {r e : Ty} (m : MachineV r e) : Ty := .table m.key m.state
 
+theorem Fun.args_data {ps : List Ty} {r : Ty} (f : Fun (.fn ps r)) : (Ty.tuple ps).isData = true := by
+  have := f.ht
+  simp only [Ty.isData, Bool.and_eq_true] at this ⊢
+  exact this.1
+
 end Tazuna.Ir

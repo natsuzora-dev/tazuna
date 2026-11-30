@@ -288,13 +288,6 @@ end
 section
 variable {P : List AnySite} {v : ServiceV}
 
-/-- Dropping pending requests keeps the step invariant. -/
-theorem _root_.Tazuna.Ir.Step.Inv.filterPending {s : State v} (h : Step.Inv P s) (q : Step.Pending v.event → Bool) :
-    Step.Inv P { s with pending := s.pending.filter q } :=
-  ⟨fun p hp => h.below p ((List.mem_filter.1 hp).1), h.nodup.sublist ((List.filter_sublist).map _),
-    fun p hp => h.reach p ((List.mem_filter.1 hp).1),
-    fun p hp => h.shaped p ((List.mem_filter.1 hp).1)⟩
-
 end
 
 section

@@ -885,4 +885,10 @@ theorem classes_covered (T : List TypeDecl) {P : List AnySite} {E : List AnyEffe
       ((mem_dedupBy (fun _ _ => beq_iff_eq) _ _).2 (List.mem_map.2 ⟨sh, hsh, rfl⟩)),
       by simp [GenTarget.covers, Step.Pending.line, hx, hn]⟩
 
+/-- Whether only a query's answer shows the target's class. -/
+def GenTarget.byQuery (v : ServiceV) : GenTarget → Bool
+  | .answered _ => true
+  | .invalidCaller c | .invalid c _ => v.queries.any (·.name == c)
+  | _ => false
+
 end Tazuna.Ir

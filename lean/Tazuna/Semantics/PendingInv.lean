@@ -558,4 +558,11 @@ theorem run_inv (T : List TypeDecl) {P : List AnySite} {E : List AnyEffectSite} 
   | _, hs, [] => hs
   | s, hs, i :: is => run_inv T hv _ (step_inv T hv s hs i) is
 
+/-- Dropping pending requests keeps the step invariant. -/
+theorem Step.Inv.filterPending {P : List AnySite} {v : ServiceV} {s : State v} (h : Step.Inv P s) (q : Step.Pending v.event → Bool) :
+    Step.Inv P { s with pending := s.pending.filter q } :=
+  ⟨fun p hp => h.below p ((List.mem_filter.1 hp).1), h.nodup.sublist ((List.filter_sublist).map _),
+    fun p hp => h.reach p ((List.mem_filter.1 hp).1),
+    fun p hp => h.shaped p ((List.mem_filter.1 hp).1)⟩
+
 end Tazuna.Ir

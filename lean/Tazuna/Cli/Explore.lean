@@ -10,9 +10,9 @@ broke it. The run of the first such transition is played back with the writers s
 spec and verify replays them (`reach_trace`, `break_trace`, `response_trace`); every other target's line names what
 the search covered. -/
 
-namespace Tazuna.Explore
+namespace Tazuna.Cli
 
-open Tazuna.Ir Tazuna.Ir.Step Tazuna.Trace Tazuna.Cli
+open Tazuna.Ir Tazuna.Ir.Step Tazuna.Trace Tazuna.Explore
 
 section
 variable {P : List AnySite} {E : List AnyEffectSite} {T : List TypeDecl} {v : ServiceV}
@@ -105,7 +105,7 @@ theorem commute_trace {chk : Ir.Checked P E T v} (hv : v.Equivariant) {k1 k2 : I
 
 end
 
-end Tazuna.Explore
+end Tazuna.Cli
 
 namespace Tazuna.Cli
 

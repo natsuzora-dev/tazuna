@@ -1,6 +1,7 @@
 import Tazuna.Semantics.Eval
 import Tazuna.Smt.Slots
 import Tazuna.Semantics.OwnKey
+import Tazuna.Semantics.Sites
 
 /-! The encoding of typed IR expressions as SMT terms. It follows `eval` clause by clause: a value of a first-order
 type is coded as a term, a list too (slots in order, sized by its type's longest literal), and a function as a Lean
@@ -115,8 +116,6 @@ def Layout.ownsOf (L : Layout) (e : Ty) : List OwnKey := L.owns.filter fun k => 
 def Layout.effectFields (L : Layout) (e : Ty) : List (List Ty) :=
   (L.effectsOf e).map (·.fields) ++ (L.ownsOf e).map (·.fields)
 
-def _root_.Tazuna.Ir.SiteKey.same (a b : SiteKey) : Bool := a.site == b.site && (Ty.sames a.Γ b.Γ).isSome
-
 def optSame {α : Type} (f : α → α → Bool) : Option α → Option α → Bool
   | none, none => true
   | some a, some b => f a b
@@ -127,12 +126,6 @@ def EffectKey.same (a b : EffectKey) : Bool :=
   (Ty.same a.event b.event).isSome && a.name == b.name && (Ty.same a.input b.input).isSome &&
     (Ty.same a.output b.output).isSome && optSame (fun x y => (Ty.same x y).isSome) a.rejection b.rejection &&
     optSame SiteKey.same a.ensures b.ensures && a.answer.same b.answer
-
-def _root_.Tazuna.Ir.OwnKey.same : OwnKey → OwnKey → Bool
-  | .command e n c i j a, .command e' n' c' i' j' a' | .query e n c i j a, .query e' n' c' i' j' a' =>
-    (Ty.same e e').isSome && n == n' && (Ty.same c c').isSome && (Ty.same i i').isSome && (Ty.same j j').isSome &&
-      a.same a'
-  | _, _ => false
 
 /-- The datatype index and slot count of the first type of `ts` the same as `t`, counting indices from `d`. -/
 def Layout.findFrom (t : Ty) : List (Ty × Nat) → Nat → Option (Nat × Nat)
@@ -1278,11 +1271,6 @@ end
 
 section
 variable {G : List Ty}
-
-/-- Whether the expression is a built-in that builds a scenario or one of its steps, which no step of a service runs. -/
-def _root_.Tazuna.Ir.Expr.scenarioPrim {Γ : List Ty} {t : Ty} : Expr G Γ t → Bool
-  | .prim p _ _ => p.scenarioPart
-  | _ => false
 
 mutual
 /-- The type and length of every list literal of an expression but a scenario's, which no step runs. A list type's

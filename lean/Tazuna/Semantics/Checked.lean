@@ -381,4 +381,37 @@ theorem handles_ok {T : List TypeDecl} {s : SpecV} {handles : List HandleSite} {
     · simp only [hb] at hu; cases hu
     · rfl
 
+theorem isData_of_embeddable : (t : Ty) → t.embeddable = true → t.isData = true
+  | .int, _ | .str, _ | .point _, _ | .id, _ | .span, _ | .bool, _ => rfl
+  | .dsl k _, h => by simpa [Ty.embeddable, Ty.isData] using h
+  | .adt _ _ vs, h => by simpa [Ty.embeddable, Ty.isData] using isDatass_of vs h
+  | .tuple ts, h => by simpa [Ty.embeddable, Ty.isData] using isDatas_of ts h
+  | .list t, h | .bag t, h => by simpa [Ty.embeddable, Ty.isData] using isData_of_embeddable t h
+  | .table k w, h => by
+    simp only [Ty.embeddable, Bool.and_eq_true] at h
+    simp [Ty.isData, isData_of_embeddable k h.1, isData_of_embeddable w h.2]
+  | .fn .., h | .param _, h => by simp [Ty.embeddable] at h
+where
+  isDatas_of : (ts : List Ty) → Ty.embeddables ts = true → Ty.isDatas ts = true
+    | [], _ => rfl
+    | t :: ts, h => by
+      simp only [Ty.embeddables, Bool.and_eq_true] at h
+      simp [Ty.isDatas, isData_of_embeddable t h.1, isDatas_of ts h.2]
+  isDatass_of : (vs : List (List Ty)) → Ty.embeddabless vs = true → Ty.isDatass vs = true
+    | [], _ => rfl
+    | ts :: vs, h => by
+      simp only [Ty.embeddabless, Bool.and_eq_true] at h
+      simp [Ty.isDatass, isDatas_of ts h.1, isDatass_of vs h.2]
+
+theorem stateTysOk_iff {v : ServiceV} : v.stateTysOk = true ↔
+    (v.records.embeddable = true ∧ v.records.plainKeys = true) ∧
+      (∀ m ∈ v.machines, m.table.embeddable = true ∧ m.table.plainKeys = true) ∧
+      (pendingEntry (shapes v)).embeddable = true ∧ (pendingEntry (shapes v)).plainKeys = true ∧
+      (v.event.embeddable = true ∧ v.event.plainKeys = true) ∧ (v.caller.embeddable = true ∧ v.caller.plainKeys = true) := by
+  simp [ServiceV.stateTysOk, and_assoc]
+
+theorem Checked.callerData {P : List AnySite} {E : List AnyEffectSite} {T : List TypeDecl} {v : ServiceV}
+    (chk : Checked P E T v) : v.caller.isData = true :=
+  isData_of_embeddable _ (stateTysOk_iff.1 chk.stateTysOk).2.2.2.2.2.1
+
 end Tazuna.Ir

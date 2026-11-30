@@ -94,10 +94,6 @@ theorem eq_of_sames {a b : List Ty} (h : (Ty.sames a b).isSome = true) : a = b :
 section
 variable {e : Ty} {L : Layout}
 
-/-- The sites a shape names are sites of `P`. -/
-def _root_.Tazuna.Ir.PendingShape.InSites (P : List AnySite) (sh : PendingShape e) : Prop :=
-  (⟨sh.answerΓ, _, sh.onAnswer⟩ : AnySite) ∈ P ∧ ∀ s ∈ sh.ensures, (⟨s.1, _, s.2⟩ : AnySite) ∈ P
-
 theorem mem_sitesOf {sites : List AnySite} {t : Ty} {Γ : List Ty} {s : Site Γ t} (h : ⟨Γ, s⟩ ∈ sitesOf sites t) :
     (⟨Γ, t, s⟩ : AnySite) ∈ sites := by
   simp only [sitesOf, List.mem_filterMap] at h

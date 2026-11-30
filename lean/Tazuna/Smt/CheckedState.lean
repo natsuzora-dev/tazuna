@@ -142,13 +142,6 @@ end
 section
 variable {G : List Ty} (defs : Defs G) {T : List TypeDecl} {v : ServiceV} {bnd : BoundsV v.records}
 
-theorem stateTysOk_iff : v.stateTysOk = true ↔
-    (v.records.embeddable = true ∧ v.records.plainKeys = true) ∧
-      (∀ m ∈ v.machines, m.table.embeddable = true ∧ m.table.plainKeys = true) ∧
-      (pendingEntry (shapes v)).embeddable = true ∧ (pendingEntry (shapes v)).plainKeys = true ∧
-      (v.event.embeddable = true ∧ v.event.plainKeys = true) ∧ (v.caller.embeddable = true ∧ v.caller.plainKeys = true) := by
-  simp [ServiceV.stateTysOk, and_assoc]
-
 theorem wfMachines_isSome {L : Layout} : (ms : List (MachineV v.records v.event)) →
     (∀ m ∈ ms, L.Has m.table ∧ m.table.embeddable = true ∧ m.table.plainKeys = true) →
     (xs : PerMachine (fun _ => Term) ms) → (wfMachines L ms xs).isSome = true

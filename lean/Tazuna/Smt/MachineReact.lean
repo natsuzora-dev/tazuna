@@ -99,9 +99,6 @@ theorem lookup_eq (m : MachineV r e) (hpl : m.key.plain = true) (tbl : m.table.d
   rw [hf]
   rfl
 
-theorem _root_.Tazuna.Ir.MachineV.timer_data (m : MachineV r e) : (Ty.option (Ty.timer m.state)).isData = true := by
-  simp [Ty.option, Ty.timer, Ty.isData, Ty.isDatas, Ty.isDatass, m.state_data]
-
 /-- What the terms of a timer value read: whether there is one, and its deadline and the state it enters. -/
 theorem timer_view (m : MachineV r e) {dopt n1 dtm n2 : Nat}
     (h1 : L.find? (Ty.option (Ty.timer m.state)) = some (dopt, n1)) (h2 : L.find? (Ty.timer m.state) = some (dtm, n2))
@@ -144,14 +141,6 @@ theorem timer_view (m : MachineV r e) {dopt n1 dtm n2 : Nat}
 theorem any_find? {α : Type} (p : α → Bool) (l : List α) : l.any p = (l.find? p).isSome := by
   rw [Bool.eq_iff_iff, List.any_eq_true, List.find?_isSome]
 
-theorem _root_.Tazuna.Ir.MachineV.next_data (m : MachineV r e) : (Ty.next m.state).isData = true := by
-  simp [Ty.next, Ty.isData, Ty.isDatas, Ty.isDatass, m.state_data]
-
-theorem _root_.Tazuna.Ir.MachineV.event_data (m : MachineV r e) : e.isData = true := by
-  have h := m.on.ht
-  simp only [Ty.isData, Ty.isDatas, Bool.and_eq_true] at h
-  exact h.1.2.1
-
 /-- What `on` answers, as its value's constructor: Stay is constructor 0, Enter(s) constructor 1 with the state. -/
 theorem next_rel (m : MachineV r e) {dn nn : Nat} (hdn : L.find? (Ty.next m.state) = some (dn, nn))
     (x : (Ty.next m.state).den0) (w : Val) (h : RelV L _ (Ty.up _ m.next_data x) w) :
@@ -188,9 +177,6 @@ theorem ctx_rel (m : MachineV r e) {key st records now ctxT : Term} {k : m.key.d
     ⟨_, _, rfl, hk, _, _, rfl, hs, _, _, rfl, hrec, _, _, rfl, hnow, rfl⟩
   rw [← up_mctx m m.ctx_data] at hctx
   exact (rel_ofTerm hcx _).2 hctx
-
-theorem _root_.Tazuna.Ir.MachineV.tctx_data (m : MachineV r e) : (Ty.timerCtx m.key m.state r).isData = true := by
-  simp [Ty.timerCtx, Ty.isData, Ty.isDatas, Ty.isDatass, m.key_data, m.state_data, m.records_data]
 
 /-- The timer context of an instance, read at the level codes relate to. -/
 theorem up_tctx (m : MachineV r e) (k : m.key.den0) (st : m.state.den0) (recs : r.den0) :

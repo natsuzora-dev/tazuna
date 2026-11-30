@@ -50,14 +50,6 @@ theorem up_mctx (m : MachineV r e) (h : (Ty.machineCtx m.key m.state r).isData =
   refine (Ty.up_tuple _ _ _ m.records_data (by simp [Ty.isData, Ty.isDatas]) _).trans (congrArg _ ?_)
   exact (Ty.up_tuple _ _ _ rfl rfl _)
 
-theorem _root_.Tazuna.Ir.MachineV.inv_data (m : MachineV r e) : (Ty.fn [Ty.machineCtx m.key m.state r] Ty.rules).isData = true :=
-  m.invariants.ht
-
-theorem _root_.Tazuna.Ir.MachineV.ctx_data (m : MachineV r e) : (Ty.machineCtx m.key m.state r).isData = true := by
-  have h := m.invariants.ht
-  simp only [Ty.isData, Ty.isDatas, Bool.and_eq_true] at h
-  exact h.1.1
-
 /-- One occupied slot's check: its key term denotes the slot's key, and its rules' names and holds terms the
 instance's invariants. -/
 theorem inst_check (m : MachineV r e) {inv : Code (Ty.fn [Ty.machineCtx m.key m.state r] Ty.rules)}
