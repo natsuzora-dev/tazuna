@@ -10,12 +10,11 @@ namespace Tazuna.Smt
 
 open Tazuna.Ir
 
-/-- The terms of `decide` and what follows it: whether it accepted, its rejection and its events, what the events loop
-leaves (nothing on a rejection), and the `ensures` rules on the records after. -/
+/-- The terms of `decide` and what follows it: whether it accepted, its rejection, what the events loop leaves (nothing
+on a rejection), and the `ensures` rules on the records after. -/
 structure DecideOut (v : ServiceV) where
   ok : Term
   rejection : Term
-  events : Term
   after : EventsOut v
   ensures : List (String × Term)
 
@@ -40,7 +39,7 @@ def encodeDecide (v : ServiceV) (shs : List (PendingShape v.event)) (senv : Serv
   let rfc ← Code.ofDataE v.records o.records
   let (ens, c4) ← cc.ensures (ctx, rfc, ())
   let ensures ← ruleTerms L ens
-  pure (⟨ok, .sel d 1 0 res, evs, o, ensures⟩, andT c2 (andT c3 (.ite ok c4 tt)))
+  pure (⟨ok, .sel d 1 0 res, o, ensures⟩, andT c2 (andT c3 (.ite ok c4 tt)))
 
 end
 

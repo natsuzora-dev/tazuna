@@ -130,7 +130,7 @@ def StepOut.after {v : ServiceV} {n : Nat} (S : SymState v) :
     let reached := allT (o.rules.map (·.2))
     (.or (.not reached) o.finish.ok, SymState.ite reached (o.finish.state S.now) S)
   | .unmatched .., .unmatched _ => (.bool false, S)
-  | .event .., .event o => (o.finish.ok, o.finish.state S.now)
+  | .event .., .event o => (o.ok, o.state S.now)
   | .clock time _, .clock o =>
     (.or (.not o.taken) o.finish.ok, SymState.ite o.taken (o.finish.state time) S)
 

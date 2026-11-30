@@ -122,21 +122,14 @@ end
 section
 variable (L : Layout) (T : List TypeDecl)
 
-/-- The terms of an event step: the event the subscription wraps the value into, what the events loop over it leaves,
-and the step's end. -/
-structure EventOut (v : ServiceV) where
-  event : Term
-  after : EventsOut v
-  finish : FinishOut v
-
-/-- An event step's terms, its condition and the codes' condition, from the subscription's and the service's codes
+/-- An event step's end terms, its condition and the codes' condition, from the subscription's and the service's codes
 and the terms of the state and the received value. -/
 def encodeEvent (P : List AnySite) (live : Option (List SiteId)) (v : ServiceV) (shs : List (PendingShape v.event)) (senv : ServiceEnv L v shs)
-    {i : Fin v.subscribes.length} (ec : EventCode v i) (S : SymState v) (value : Term) : Except Refusal (Encoded (EventOut v)) := do
+    {i : Fin v.subscribes.length} (ec : EventCode v i) (S : SymState v) (value : Term) : Except Refusal (Encoded (FinishOut v)) := do
   let (et, cw) ← encodeWrap ec value
   let (o, c) ← encodeEvents L T v shs senv ec.apply S.now [(tt, ⟨[et], rfl⟩)] S.records S.machines S.nextId (.int 0)
   let ⟨fo, cf, cx⟩ ← encodeFinish L T P live v shs senv ec.apply ec.invariants S.now S.fresh S.pending o
-  pure ⟨⟨et, o, fo⟩, andT cw (andT c cf), cx⟩
+  pure ⟨fo, andT cw (andT c cf), cx⟩
 
 end
 
@@ -153,7 +146,7 @@ theorem event_encode {P : List AnySite} {E : List AnyEffectSite} (chk : Checked 
     (hec : EventCode.of L v i = .ok (ec, ce)) (hce : Holds M ce) {S : SymState v} (hR : StateRel M L T shs S s) {sv : Term}
     (hsv : RelV L _ (Ty.up _ ((v.eventData i)).value value) (sv.denote M))
     (senv : ServiceEnv L v shs)
-    {o : EventOut v} {c cx : Term}
+    {o : FinishOut v} {c cx : Term}
     {live : Option (List SiteId)} (J : Step.Acc v → Prop)
     (hJl : ∀ b, J b → ∀ o ∈ b.own, ∀ l, live = some l → o.site ∈ l)
     (hJr : ∀ b o b', J b → o ∈ b.own → Step.runOwn T b o = .ok b' → J b')
@@ -163,7 +156,7 @@ theorem event_encode {P : List AnySite} {E : List AnyEffectSite} (chk : Checked 
     let ev := (v.subscribes.get i).wrap.fn (value, ())
     (Holds M c ↔ (v.subscribes.get i).wrap.appFits L.count (value, ()) ∧ eventsFit L.count T s [ev] ∧
       finishFits L.count T shs (Step.applyEvents T { state := s } [ev])) ∧
-    (Holds M c → Finished M L T shs o.finish s { state := s } .accepted (step T v s (.event i value))) ∧
+    (Holds M c → Finished M L T shs o s { state := s } .accepted (step T v s (.event i value))) ∧
     (Holds M c → ∀ a, Step.applyEvents T { state := s } [ev] = .ok a → QueueCoded L a) := by
   intro ev
   have he := EventCode.rel_of hec hce

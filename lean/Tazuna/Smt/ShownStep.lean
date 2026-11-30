@@ -39,7 +39,7 @@ def StepOut.shownT {v : ServiceV} {n : Nat} : (inp : SymInput v (shapes v) n) �
     guardIds (andT o.callerOk (allT (o.rules.map (·.2)))) (idsT L (v.queries.get i).output o.output)
   | .answer .., .answer o => guardIds (allT (o.rules.map (·.2))) (o.finish.shownT L (shapes v))
   | .unmatched .., .unmatched _ => []
-  | .event .., .event o => o.finish.shownT L (shapes v)
+  | .event .., .event o => o.shownT L (shapes v)
   | .clock .., .clock o => guardIds o.taken (o.finish.shownT L (shapes v))
 
 end

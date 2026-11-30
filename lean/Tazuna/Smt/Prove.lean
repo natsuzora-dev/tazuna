@@ -106,7 +106,7 @@ def StepOut.reached {v : ServiceV} {k : StepKind} : StepOut v k → Term
 def StepOut.finish? {v : ServiceV} {k : StepKind} : StepOut v k → Option (FinishOut v)
   | .command o => some o.finish
   | .answer o => some o.finish
-  | .event o => some o.finish
+  | .event o => some o
   | .clock o => some o.finish
   | _ => none
 

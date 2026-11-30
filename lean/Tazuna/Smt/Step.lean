@@ -24,7 +24,7 @@ inductive StepOut (v : ServiceV) : StepKind → Type where
   | query (o : QueryOut) : StepOut v .query
   | answer (o : AnswerOut v) : StepOut v .answer
   | unmatched (u : Term) : StepOut v .unmatched
-  | event (o : EventOut v) : StepOut v .event
+  | event (o : FinishOut v) : StepOut v .event
   | clock (o : ClockOut v) : StepOut v .clock
 
 /-- The case a script asks about, which its theorems assume: for an answer, that the slot holds the request it names
@@ -125,7 +125,7 @@ def StepOut.Rel (shs : List (PendingShape v.event)) (s : State v) {k : StepKind}
   | .query o, .query i _ _, r => r.state = s ∧ o.Rel M L ((v.queries.get i).data).output r.outcome
   | .answer o, .answer to _, r => o.Rel M L T shs s to r
   | .unmatched _, .answer .., r => r = ⟨s, .refused .unmatched, [], []⟩
-  | .event o, .event .., r => Finished M L T shs o.finish s { state := s } .accepted r
+  | .event o, .event .., r => Finished M L T shs o s { state := s } .accepted r
   | .clock o, .clock time _, r => o.Rel M L T shs s time r
   | _, _, _ => False
 

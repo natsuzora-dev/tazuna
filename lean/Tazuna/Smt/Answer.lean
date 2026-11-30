@@ -245,13 +245,10 @@ def ensuresFits (S : Ty → Nat) {i a : Ty} : Option (Fun (Ty.fn [i, a] Ty.rules
 end
 
 /-- The terms of an answer step at one slot: whether the slot holds the request `to` names as an entry of the shape,
-the `ensures` rules, the events of `on_answer`, what the events loop leaves, and the step's end from the pending table
-without the request. -/
+the `ensures` rules, and the step's end from the pending table without the request. -/
 structure AnswerOut (v : ServiceV) where
   hit : Term
   rules : List (String × Term)
-  events : Term
-  after : EventsOut v
   finish : FinishOut v
 
 section
@@ -280,7 +277,7 @@ def encodeAnswer (P : List AnySite) (live : Option (List SiteId)) (shs : List (P
     (.int 0)
   let ⟨fo, cf, cfx⟩ ← encodeFinish L T P live v shs senv fin.apply fin.invariants S.now S.fresh
     (slotsTerm senv.dT senv.dtT (filterSlots PS (keepQs to PS))) o
-  pure ⟨⟨hit, rules, evt, o, fo⟩,
+  pure ⟨⟨hit, rules, fo⟩,
     .ite hit (andT c1 (andT c2 (andT c3 (.ite (allT (rules.map (·.2))) (andT c4 cf) tt)))) tt, cfx⟩
 
 end
