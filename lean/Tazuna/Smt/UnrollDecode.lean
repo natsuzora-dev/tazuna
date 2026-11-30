@@ -587,7 +587,7 @@ variable {P : List AnySite} {E : List AnyEffectSite} (chk : Checked P E T v) (se
 /-- One unrolled step in a model of its assertions, from terms that denote the run's state `s`, after steps whose
 shown positions are exactly the ids `seen`, is the step from `s` on the input it decodes to; that input is one
 `Input.Shown` allows after `seen`, and the step's own shown positions are exactly the ids its result shows. -/
-theorem unrollOne_at (hL : SortedLayout L) (S : SymState v) (shown : List (Term × Term)) (i b : Nat) (f : Option Nat) {s : State v}
+theorem unrollOne_at (hL : SortedLayout L) (S : SymState v) (shown : List (Term × Term)) (i b : Nat) (f : Option (PickKind v)) {s : State v}
     {seen : List IdV} (hR : StateRel M L T (shapes v) S s) (hinv : Step.Inv P s) (hs : IdsExact M L shown seen)
     (hsrt : ∀ t ∈ (unrollOne L T P v senv .taken S shown i b f).tys, (L.srt? t).isSome = true)
     (hA : ∀ a ∈ (unrollOne L T P v senv .taken S shown i b f).asserts, Holds M a) {x : Input v}
@@ -596,7 +596,7 @@ theorem unrollOne_at (hL : SortedLayout L) (S : SymState v) (shown : List (Term 
       IdsExact M L (unrollOne L T P v senv .taken S shown i b f).step.shows ((step T v s x).shownIds T) := by
   rcases hp : placeKinds (unrollKinds v (shapes v) senv.nT (i != 0)) (b + 1) with ⟨inps, e⟩
   simp only [unrollOne, hp] at hA hx hsrt ⊢
-  generalize hoks : ((inps.filter fun inp => f.all (· == inp.pick)).map fun inp => unrollKind L T P v senv .taken S shown (.var b) inp).filterMap
+  generalize hoks : ((inps.filter fun inp => f.all (· == inp.kind)).map fun inp => unrollKind L T P v senv .taken S shown (.var b) inp).filterMap
     (fun | .ok x => some x | .error _ => none) = oks at hA hx ⊢
   have hok : ∀ y ∈ oks, ∃ inp ∈ inps, unrollKind L T P v senv .taken S shown (.var b) inp = .ok y := fun y hy => by
     rw [← hoks] at hy

@@ -35,26 +35,44 @@ def unrollKinds (v : ServiceV) (shs : List (PendingShape v.event)) (n : Nat) (an
     (1, fun b => .clock (.var b) none) ::
     v.timed.map (fun j => (2, fun b => .clock (.var b) (some (j, .var (b + 1)))))
 
-/-- What an unrolled step's selector tells apart: a command, query or subscription by its index, an answer (any shape
-and slot), a clock line that names no timer, and one that names a timer of the machine at `j`. -/
-inductive PickKind where
-  | command (i : Nat)
-  | query (i : Nat)
+end
+
+/-- What an unrolled step's selector tells apart: a command, query or subscription, an answer (any shape and slot), a
+clock line that names no timer, and one that names a timer of a machine. -/
+inductive PickKind (v : ServiceV) where
+  | command (i : Fin v.commands.length)
+  | query (i : Fin v.queries.length)
   | answer
-  | event (i : Nat)
+  | event (i : Fin v.subscribes.length)
   | clock
-  | timer (j : Nat)
+  | timer (j : Fin v.machines.length)
+deriving DecidableEq, Hashable
 
-/-- The selector's value for the kind. -/
-def PickKind.pick (v : ServiceV) : PickKind → Nat
-  | .command i => i
-  | .query i => v.commands.length + i
-  | .answer => v.commands.length + v.queries.length
-  | .event i => v.commands.length + v.queries.length + 1 + i
-  | .clock => v.commands.length + v.queries.length + 1 + v.subscribes.length
-  | .timer j => v.commands.length + v.queries.length + 1 + v.subscribes.length + 1 + j
+/-- Every kind a selector tells apart, in selector order. -/
+def PickKind.all (v : ServiceV) : List (PickKind v) :=
+  (List.finRange _).map .command ++ (List.finRange _).map .query ++ .answer :: (List.finRange _).map .event ++
+    .clock :: (List.finRange _).map .timer
 
-def SymInput.kind : SymInput v shs n → PickKind
+theorem PickKind.mem_all {v : ServiceV} (k : PickKind v) : k ∈ PickKind.all v := by
+  cases k <;> simp [PickKind.all]
+
+/-- The selector's value for the kind: its position in `PickKind.all`. -/
+def PickKind.pick {v : ServiceV} (k : PickKind v) : Nat := (PickKind.all v).idxOf k
+
+theorem PickKind.pick_lt {v : ServiceV} (k : PickKind v) : k.pick < (PickKind.all v).length :=
+  List.idxOf_lt_length_of_mem k.mem_all
+
+theorem PickKind.getElem?_pick {v : ServiceV} (k : PickKind v) : (PickKind.all v)[k.pick]? = some k := by
+  rw [List.getElem?_eq_getElem k.pick_lt]
+  exact congrArg some (List.getElem_idxOf k.pick_lt)
+
+theorem PickKind.pick_inj {v : ServiceV} {a b : PickKind v} (h : a.pick = b.pick) : a = b :=
+  Option.some.inj (a.getElem?_pick.symm.trans (h ▸ b.getElem?_pick))
+
+section
+variable {v : ServiceV} {shs : List (PendingShape v.event)} {n : Nat}
+
+def SymInput.kind : SymInput v shs n → PickKind v
   | .command i _ _ => .command i
   | .query i _ _ => .query i
   | .answer .. | .unmatched .. => .answer
@@ -62,19 +80,13 @@ def SymInput.kind : SymInput v shs n → PickKind
   | .clock _ none => .clock
   | .clock _ (some (j, _)) => .timer j
 
-/-- The value an unrolled step's selector takes for the input kind. -/
-def SymInput.pick (x : SymInput v shs n) : Nat := x.kind.pick v
-
-def _root_.Tazuna.Ir.Input.kind : Input v → PickKind
+def _root_.Tazuna.Ir.Input.kind : Input v → PickKind v
   | .command i _ _ => .command i
   | .query i _ _ => .query i
   | .answer .. => .answer
   | .event i _ => .event i
   | .clock _ none => .clock
   | .clock _ (some t) => .timer t.machine
-
-/-- The value a step's selector takes for the input's kind, as `SymInput.pick` reads a kind. -/
-def _root_.Tazuna.Ir.Input.pick (x : Input v) : Nat := x.kind.pick v
 
 /-- The kinds with their terms at consecutive constants from `b` on, and the constant after the last. -/
 def placeKinds : List (Nat × (Nat → SymInput v shs n)) → Nat → List (SymInput v shs n) × Nat
@@ -170,7 +182,7 @@ structure UnrollStep (v : ServiceV) (n : Nat) where
 /-- Whether the selector `sel` takes the kind: it names the kind's input kind and the model is in the case the kind's
 terms ask about (for an answer, that its slot holds the request). -/
 def selectsT {v : ServiceV} {n : Nat} (sel : Term) (k : KindStep v n) : Term :=
-  andT (.eq sel (.int k.1.pick)) k.2.out.case
+  andT (.eq sel (.int k.1.kind.pick)) k.2.out.case
 
 /-- Whether the step takes the kind (`selectsT` of its selector). -/
 def UnrollStep.picks {v : ServiceV} {n : Nat} (st : UnrollStep v n) (k : KindStep v n) :
@@ -331,11 +343,11 @@ at the constant `b`, then its kinds' inputs: the types of its constants, its ass
 where none is, which the last assertion rules out), and so are the ids it shows. Answers are no kind of the first
 step, since no request waits in the initial state. A step whose pick `p` is fixed encodes only the kinds of that
 pick, with every kind's constants still declared, so its constants are the same whatever the pick. -/
-def unrollOne (goal : StepGoal v senv.nT) (S : SymState v) (shown : List (Term × Term)) (i b : Nat) (p : Option Nat) :
-    StepPart v senv.nT :=
+def unrollOne (goal : StepGoal v senv.nT) (S : SymState v) (shown : List (Term × Term)) (i b : Nat)
+    (p : Option (PickKind v)) : StepPart v senv.nT :=
   let sel : Term := .var b
   let (inps, e) := placeKinds (unrollKinds v (shapes v) senv.nT (i != 0)) (b + 1)
-  let rs := (inps.filter fun inp => p.all (· == inp.pick)).map fun inp => unrollKind L T P v senv goal S shown sel inp
+  let rs := (inps.filter fun inp => p.all (· == inp.kind)).map fun inp => unrollKind L T P v senv goal S shown sel inp
   let oks := rs.filterMap fun | .ok x => some x | .error _ => none
   let refused := rs.filterMap fun | .error x => some x | .ok _ => none
   let S' := (oks.foldr (fun x r => SymState.ite x.picks x.after r) S).share
@@ -347,7 +359,7 @@ def unrollOne (goal : StepGoal v senv.nT) (S : SymState v) (shown : List (Term �
 /-- The steps of an unrolled run from step `i`, one per pick of `fs` (none: every kind), from `S` after steps whose out
 lines show `shown`, with the first selector at the constant `b`. -/
 def unrollSteps (S : SymState v) (shown : List (Term × Term)) (i b : Nat) :
-    List (Option Nat) → UnrollPart v senv.nT
+    List (Option (PickKind v)) → UnrollPart v senv.nT
   | [] => ⟨[], [], [], [], S⟩
   | p :: fs =>
     let o := unrollOne L T P v senv .taken S shown i b p
@@ -363,7 +375,7 @@ def initBase : Except Refusal (UnrollBase v senv.nT) := do
   pure ⟨dts, [], [], [], [], [], S0⟩
 
 /-- The run `B` with one step per pick of `fs` after its steps, from the state its last step leaves. -/
-def extendBase (B : UnrollBase v senv.nT) (fs : List (Option Nat)) : Except Refusal (UnrollBase v senv.nT) := do
+def extendBase (B : UnrollBase v senv.nT) (fs : List (Option (PickKind v))) : Except Refusal (UnrollBase v senv.nT) := do
   let r := unrollSteps L T P v senv B.last (B.steps.flatMap (·.shows)) B.steps.length B.tys.length fs
   let vars ← r.tys.mapM fun ty => need (lacks ty) (L.srt? ty)
   pure ⟨B.datatypes, B.tys ++ r.tys, B.vars ++ vars, B.asserts ++ r.asserts, B.steps ++ r.steps, B.refused ++ r.refused,
@@ -371,7 +383,7 @@ def extendBase (B : UnrollBase v senv.nT) (fs : List (Option Nat)) : Except Refu
 
 /-- The runs of one input per pick of `fs` from the initial state, before a goal: what every goal on those steps
 shares. -/
-def unrollBase (fs : List (Option Nat)) : Except Refusal (UnrollBase v senv.nT) := do
+def unrollBase (fs : List (Option (PickKind v))) : Except Refusal (UnrollBase v senv.nT) := do
   extendBase L T P v senv (← initBase L v senv) fs
 
 /-- The run of no step starts at the initial state. -/
@@ -385,7 +397,7 @@ theorem initBase_ok {B : UnrollBase v senv.nT} (hB : initBase L v senv = .ok B) 
   exact ⟨need_ok.1 hS0, need_ok.1 hdts, rfl, rfl, rfl, rfl, rfl⟩
 
 /-- The runs declare each variable at its type's sort. -/
-theorem unrollBase_vars {fs : List (Option Nat)} {B : UnrollBase v senv.nT} (hB : unrollBase L T P v senv fs = .ok B) :
+theorem unrollBase_vars {fs : List (Option (PickKind v))} {B : UnrollBase v senv.nT} (hB : unrollBase L T P v senv fs = .ok B) :
     B.tys.mapM L.srt? = some B.vars := by
   simp only [unrollBase] at hB
   obtain ⟨B0, h0, hB⟩ := bind_ok.1 hB
@@ -396,7 +408,7 @@ theorem unrollBase_vars {fs : List (Option Nat)} {B : UnrollBase v senv.nT} (hB 
   simpa [ht, hv] using mapM_need hvars
 
 /-- The runs declare the layout's datatypes. -/
-theorem unrollBase_dts {fs : List (Option Nat)} {B : UnrollBase v senv.nT} (hB : unrollBase L T P v senv fs = .ok B) :
+theorem unrollBase_dts {fs : List (Option (PickKind v))} {B : UnrollBase v senv.nT} (hB : unrollBase L T P v senv fs = .ok B) :
     L.datatypes? = some B.datatypes := by
   simp only [unrollBase] at hB
   obtain ⟨B0, h0, hB⟩ := bind_ok.1 hB

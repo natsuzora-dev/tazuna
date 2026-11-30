@@ -3,7 +3,7 @@ import Tazuna.Smt.Dead
 /-! search's split of a depth into cubes (cube and conquer, Heule, Kullmann, Wieringa and Biere 2011). A cube fixes
 the input kinds of the last steps of a depth-`d` run (`cubeFilters`); its steps encode only those kinds
 (`unrollOne`'s pick), so its script is smaller and easier than the whole depth's. A cube the solver leaves undecided
-splits on the step before it, one cube per pick (`pickCount`), until the first step. A cube is asked as the run of
+splits on the step before it, one cube per pick (`PickKind.all`), until the first step. A cube is asked as the run of
 its unfixed steps, shared by every cube and target on that many steps, then its fixed steps and the goal as one
 assertion (`cubeGoal`, `extendBase`). Every input's pick is one the split lists, so cubes that cover the depth and
 have no model leave no run of `d` inputs that reaches the target (`noModel_cubes`, T6b at depth `d`). -/
@@ -52,37 +52,27 @@ prefix's text and then the goal's (`TypedScript.exact_text`). -/
 def cubeAsk {v : ServiceV} {n : Nat} (Bj Bd : UnrollBase v n) (q : Term) : TypedScript :=
   { cubePrefix Bj Bd with asserts := [q] }
 
-/-- The values a step's selector tells apart: every input's pick is below it. -/
-def pickCount (v : ServiceV) : Nat := v.commands.length + v.queries.length + 1 + v.subscribes.length + 1 + v.machines.length
-
-theorem Input.pick_lt {v : ServiceV} (x : Input v) : x.pick < pickCount v := by
-  cases x with
-  | clock _ tm =>
-    cases tm with
-    | none => simp only [Input.pick, Input.kind, PickKind.pick, pickCount]; omega
-    | some t => have := t.machine.2; simp only [Input.pick, Input.kind, PickKind.pick, pickCount]; omega
-  | _ => simp only [Input.pick, Input.kind, PickKind.pick, pickCount]; omega
-
 /-- The steps of a depth-`d` run whose last `ps.length` steps take the kinds `ps` picks, in step order. -/
-def cubeFilters (d : Nat) (ps : List Nat) : List (Option Nat) := List.replicate (d - ps.length) none ++ ps.map some
+def cubeFilters {v : ServiceV} (d : Nat) (ps : List (PickKind v)) : List (Option (PickKind v)) :=
+  List.replicate (d - ps.length) none ++ ps.map some
 
 section
 variable {L : Layout} {T : List TypeDecl} {P : List AnySite} {v : ServiceV} {senv : ServiceEnv L v (shapes v)}
 
 theorem unrollSteps_length (S : SymState v) (shown : List (Term × Term)) (i b : Nat) :
-    (fs : List (Option Nat)) → (unrollSteps L T P v senv S shown i b fs).steps.length = fs.length
+    (fs : List (Option (PickKind v))) → (unrollSteps L T P v senv S shown i b fs).steps.length = fs.length
   | [] => rfl
   | f :: fs => by simp only [unrollSteps, List.length_cons, unrollSteps_length]
 
 /-- An unrolled step's constants are its kinds', whatever its goal, state, shown ids and fixed pick. -/
 theorem unrollOne_tys (goal goal' : StepGoal v senv.nT) (S S' : SymState v) (shown shown' : List (Term × Term))
-    (i b : Nat) (f f' : Option Nat) :
+    (i b : Nat) (f f' : Option (PickKind v)) :
     (unrollOne L T P v senv goal S shown i b f).tys = (unrollOne L T P v senv goal' S' shown' i b f').tys ∧
       (unrollOne L T P v senv goal S shown i b f).next = (unrollOne L T P v senv goal' S' shown' i b f').next :=
   ⟨rfl, rfl⟩
 
 /-- An unrolled run's constants depend only on its number of steps. -/
-theorem unrollSteps_tys : (fs fs' : List (Option Nat)) → fs.length = fs'.length → (S S' : SymState v) →
+theorem unrollSteps_tys : (fs fs' : List (Option (PickKind v))) → fs.length = fs'.length → (S S' : SymState v) →
     (shown shown' : List (Term × Term)) → (i b : Nat) →
     (unrollSteps L T P v senv S shown i b fs).tys = (unrollSteps L T P v senv S' shown' i b fs').tys
   | [], [], _, _, _, _, _, _, _ => rfl
@@ -100,7 +90,7 @@ def _root_.Tazuna.Smt.UnrollPart.append {v : ServiceV} {n : Nat} (r r' : UnrollP
 
 /-- An unrolled run on `fs1 ++ fs2` is the run on `fs1` and then, from the state its last step leaves and after the
 ids its steps show, the run on `fs2`. -/
-theorem unrollSteps_append : (fs1 fs2 : List (Option Nat)) → (S : SymState v) → (shown : List (Term × Term)) →
+theorem unrollSteps_append : (fs1 fs2 : List (Option (PickKind v))) → (S : SymState v) → (shown : List (Term × Term)) →
     (i b : Nat) → unrollSteps L T P v senv S shown i b (fs1 ++ fs2) =
       (unrollSteps L T P v senv S shown i b fs1).append
         (unrollSteps L T P v senv (unrollSteps L T P v senv S shown i b fs1).last
@@ -118,7 +108,7 @@ theorem unrollSteps_append : (fs1 fs2 : List (Option Nat)) → (S : SymState v) 
       List.length_cons, List.length_append, Nat.add_assoc, Nat.add_comm 1]
 
 /-- Runs on as many steps have the same constants. -/
-theorem unrollBase_tys {fs fs' : List (Option Nat)} {B B' : UnrollBase v senv.nT}
+theorem unrollBase_tys {fs fs' : List (Option (PickKind v))} {B B' : UnrollBase v senv.nT}
     (hB : unrollBase L T P v senv fs = .ok B) (hB' : unrollBase L T P v senv fs' = .ok B')
     (hl : fs.length = fs'.length) : B.tys = B'.tys := by
   simp only [unrollBase] at hB hB'
@@ -134,7 +124,7 @@ theorem unrollBase_tys {fs fs' : List (Option Nat)} {B B' : UnrollBase v senv.nT
   rw [unrollSteps_tys fs fs' hl B0.last B0.last _ _ _ _]
 
 /-- `extendBase` is the run on the base's picks then `fs`. -/
-theorem extendBase_ok {fs1 fs2 : List (Option Nat)} {B B' : UnrollBase v senv.nT}
+theorem extendBase_ok {fs1 fs2 : List (Option (PickKind v))} {B B' : UnrollBase v senv.nT}
     (hB : unrollBase L T P v senv fs1 = .ok B) (hB' : extendBase L T P v senv B fs2 = .ok B') :
     unrollBase L T P v senv (fs1 ++ fs2) = .ok B' := by
   simp only [unrollBase] at hB ⊢
@@ -202,9 +192,9 @@ theorem within_runIn (chk : Checked P E T v) (he : v.Equivariant) (senv : Servic
       (step_keys T s hkeys x) hxs hins
       (within_fits chk senv hasks hinv hsupp hheld hkeys hW (inputVals_isSome hvals) hfit)
 
-theorem SymInput.pick_of_decode {shs : List (PendingShape v.event)} {n : Nat} {M : Model}
+theorem SymInput.kind_of_decode {shs : List (PendingShape v.event)} {n : Nat} {M : Model}
     {hc : v.caller.isData = true} {inp : SymInput v shs n} {x : Input v} (h : inp.decode M L hc = some x) :
-    inp.pick = x.pick := by
+    inp.kind = x.kind := by
   cases inp with
   | command => obtain ⟨_, _, rfl, -, -⟩ := decode_command h; rfl
   | query => obtain ⟨_, _, rfl, -, -⟩ := decode_query h; rfl
@@ -221,16 +211,16 @@ theorem SymInput.pick_of_decode {shs : List (PendingShape v.event)} {n : Nat} {M
 (`Leaf ps`, a fact about its own question), or its last pick `k` is dead (`Dead k`, a fact about every step of that
 pick from a state a run reaches), or it splits on the step before its fixed ones, into one cube per pick. search's two
 searches are its instances: a run to a target (`CubesCover`) and a run that breaks one (`BreakCover`). -/
-inductive Cover (v : ServiceV) (d : Nat) (Leaf : List Nat → Prop) (Dead : Nat → Prop) : List Nat → Prop
-  | leaf {ps : List Nat} : ps.length ≤ d → Leaf ps → Cover v d Leaf Dead ps
-  | dead {ps : List Nat} {k : Nat} : ps.getLast? = some k → Dead k → Cover v d Leaf Dead ps
-  | split {ps : List Nat} : ps.length < d → (∀ k < pickCount v, Cover v d Leaf Dead (k :: ps)) →
-    Cover v d Leaf Dead ps
+inductive Cover (v : ServiceV) (d : Nat) (Leaf : List (PickKind v) → Prop) (Dead : PickKind v → Prop) :
+    List (PickKind v) → Prop
+  | leaf {ps : List (PickKind v)} : ps.length ≤ d → Leaf ps → Cover v d Leaf Dead ps
+  | dead {ps : List (PickKind v)} {k : PickKind v} : ps.getLast? = some k → Dead k → Cover v d Leaf Dead ps
+  | split {ps : List (PickKind v)} : ps.length < d → (∀ k, Cover v d Leaf Dead (k :: ps)) → Cover v d Leaf Dead ps
 
 /-- A leaf of the search for a run to the target: the cube has no model, as an unsat answer to its question
 (`cubeAsk`) or a goal false by its shape says, and refuses no input kind; or the code rules out that any kind its last
 step takes shows the target (`mayShow`). -/
-def ReachLeaf (senv : ServiceEnv L v (shapes v)) (g : GenTarget) (d : Nat) (ps : List Nat) : Prop :=
+def ReachLeaf (senv : ServiceEnv L v (shapes v)) (g : GenTarget) (d : Nat) (ps : List (PickKind v)) : Prop :=
   (∃ Bj Bd B, unrollBase L T P v senv (List.replicate (d - ps.length) none) = .ok Bj ∧
     unrollBase L T P v senv (List.replicate d none) = .ok Bd ∧
     extendBase L T P v senv Bj (ps.map some) = .ok B ∧ B.refused = [] ∧
@@ -242,25 +232,25 @@ def ReachLeaf (senv : ServiceEnv L v (shapes v)) (g : GenTarget) (d : Nat) (ps :
 
 /-- A dead pick of the search for a run to the target: prove's dead-target question (`showsAsk`) of every kind of the
 pick is unsat. -/
-def ReachDead (senv : ServiceEnv L v (shapes v)) (g : GenTarget) (k : Nat) : Prop :=
+def ReachDead (senv : ServiceEnv L v (shapes v)) (g : GenTarget) (k : PickKind v) : Prop :=
   g.byQuery v = false ∧ v.Equivariant ∧ Step.invariants (Step.State.init v) = [] ∧ initFits L v = true ∧
     ∀ inp ∈ stepInputs v (shapes v) senv.nT (stateWidth v), ∃ a, stepAsk L T P v senv inp = .ok a ∧
-      (inp.pick = k → ∀ q, showsAsk L T g P inp a = some q → Unsat L q)
+      (inp.kind = k → ∀ q, showsAsk L T g P inp a = some q → Unsat L q)
 
 /-- What search shows of a depth for a run to the target. -/
-abbrev CubesCover (senv : ServiceEnv L v (shapes v)) (g : GenTarget) (d : Nat) : List Nat → Prop :=
+abbrev CubesCover (senv : ServiceEnv L v (shapes v)) (g : GenTarget) (d : Nat) : List (PickKind v) → Prop :=
   Cover v d (ReachLeaf (T := T) (P := P) senv g d) (ReachDead (T := T) (P := P) senv g)
 
 theorem picksFit_none : (ys : List (Input v)) → PicksFit (List.replicate ys.length none) ys
   | [] => trivial
   | _ :: ys => ⟨by simp, picksFit_none ys⟩
 
-theorem picksFit_some : (ys : List (Input v)) → PicksFit ((ys.map (·.pick)).map some) ys
+theorem picksFit_some : (ys : List (Input v)) → PicksFit ((ys.map (·.kind)).map some) ys
   | [] => trivial
   | _ :: ys => ⟨by simp, picksFit_some ys⟩
 
-theorem picksFit_cube {d : Nat} {ps : List Nat} {xs : List (Input v)} (hlen : xs.length = d)
-    (hx : (xs.drop (d - ps.length)).map (·.pick) = ps) : PicksFit (cubeFilters d ps) xs := by
+theorem picksFit_cube {d : Nat} {ps : List (PickKind v)} {xs : List (Input v)} (hlen : xs.length = d)
+    (hx : (xs.drop (d - ps.length)).map (·.kind) = ps) : PicksFit (cubeFilters d ps) xs := by
   have hl : (xs.take (d - ps.length)).length = d - ps.length := by rw [List.length_take, hlen]; omega
   have e := List.take_append_drop (d - ps.length) xs
   generalize xs.take (d - ps.length) = pre at e hl
@@ -281,7 +271,7 @@ theorem noModel_cubes (chk : Checked P E T v) (senv : ServiceEnv L v (shapes v))
     ¬ Hits T v g x (step T v (run T v (Step.State.init v) ys).1 x) := by
   have hxl : (ys ++ [x]).length = d := by simp [hlen]
   suffices h : ∀ ps, CubesCover (T := T) (P := P) senv g d ps →
-      ((ys ++ [x]).drop (d - ps.length)).map (·.pick) = ps →
+      ((ys ++ [x]).drop (d - ps.length)).map (·.kind) = ps →
       ¬ Hits T v g x (step T v (run T v (Step.State.init v) ys).1 x) from
     h [] hc (by simp; omega)
   intro ps hcov
@@ -327,7 +317,7 @@ theorem noModel_cubes (chk : Checked P E T v) (senv : ServiceEnv L v (shapes v))
     obtain ⟨hg, he, hinit, h0, hasks⟩ := hd
     intro hx hhit
     have hne : ps ≠ [] := by rintro rfl; cases hk
-    have hxk : x.pick = k := by
+    have hxk : x.kind = k := by
       have h1 := congrArg List.getLast? hx
       rw [List.getLast?_map, hk, List.getLast?_drop, List.getLast?_concat] at h1
       split at h1
@@ -345,7 +335,7 @@ theorem noModel_cubes (chk : Checked P E T v) (senv : ServiceEnv L v (shapes v))
     obtain ⟨ivs, hivs⟩ := Option.isSome_iff_exists.1 (inputVals_isSome hinX.1)
     rcases covered chk senv hkeys hW x hivs with ⟨inp, hmem, hc, M, hM, hsel, hS, hxd, hcase⟩ | ⟨-, -, -, hq | hf⟩
     · obtain ⟨a, ha, hshow⟩ := hasks inp hmem
-      have hpk : inp.pick = k := (SymInput.pick_of_decode hxd).trans hxk
+      have hpk : inp.kind = k := (SymInput.kind_of_decode hxd).trans hxk
       refine step_unshown chk senv ha (fun q hq => ?_) hS (run_inv T chk.reach _ Step.init_inv ys) hsupp hkeys
         (Tazuna.Ir.run_invariants T _ ys hinit) hxd hcase (.inr hinX.2) (Outcome.taken_fault hnoX) hhit
       have hq' := hq
@@ -364,8 +354,7 @@ theorem noModel_cubes (chk : Checked P E T v) (senv : ServiceEnv L v (shapes v))
   | @split ps hp _ ih =>
     intro hx
     have hj : 0 < d - ps.length := by omega
-    have hk : ((ys ++ [x])[d - ps.length - 1]'(by omega)).pick < pickCount v := Input.pick_lt _
-    refine ih _ hk ?_
+    refine ih ((ys ++ [x])[d - ps.length - 1]'(by omega)).kind ?_
     rw [List.length_cons, show d - (ps.length + 1) = d - ps.length - 1 by omega,
       List.drop_eq_getElem_cons (by omega), List.map_cons, show d - ps.length - 1 + 1 = d - ps.length by omega, hx]
 

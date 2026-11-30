@@ -774,7 +774,7 @@ theorem unrollKind_gap (S : SymState v) (shown : List (Term × Term)) (sel : Ter
       | error r => simp only [h1, h2, h3] at h; cases h; exact sound_error (wfIn_sound inp ha.2) h3
       | ok wf => simp only [h1, h2, h3] at h; cases h
 
-theorem unrollOne_gap (S : SymState v) (shown : List (Term × Term)) (i b : Nat) (f : Option Nat) :
+theorem unrollOne_gap (S : SymState v) (shown : List (Term × Term)) (i b : Nat) (f : Option (PickKind v)) :
     ∀ p ∈ (unrollOne (Layout.ofService c.program.defs v bnd) T c.P v senv .taken S shown i b f).refused, p.2.gap = false := by
   intro p hp
   simp only [unrollOne, List.mem_filterMap, List.mem_map, List.mem_filter] at hp
@@ -786,7 +786,7 @@ theorem unrollOne_gap (S : SymState v) (shown : List (Term × Term)) (i b : Nat)
   · cases hr
 
 omit hv in
-theorem unrollOne_avail (S : SymState v) (shown : List (Term × Term)) (i b : Nat) (f : Option Nat) :
+theorem unrollOne_avail (S : SymState v) (shown : List (Term × Term)) (i b : Nat) (f : Option (PickKind v)) :
     ∀ t ∈ (unrollOne (Layout.ofService c.program.defs v bnd) T c.P v senv .taken S shown i b f).tys, Avail (Layout.ofService c.program.defs v bnd) t := by
   intro t ht
   simp only [unrollOne, List.mem_append, List.mem_singleton, List.mem_flatMap] at ht
@@ -795,7 +795,7 @@ theorem unrollOne_avail (S : SymState v) (shown : List (Term × Term)) (i b : Na
   · obtain ⟨k, hk, b', rfl⟩ := mem_placeKinds _ _ inp hinp
     exact (unrollKinds_avail c v k hk b').1 t ht
 
-theorem unrollSteps_gap : (S : SymState v) → (shown : List (Term × Term)) → (i b : Nat) → (fs : List (Option Nat)) →
+theorem unrollSteps_gap : (S : SymState v) → (shown : List (Term × Term)) → (i b : Nat) → (fs : List (Option (PickKind v))) →
     (∀ p ∈ (unrollSteps (Layout.ofService c.program.defs v bnd) T c.P v senv S shown i b fs).refused, p.2.gap = false) ∧
       ∀ t ∈ (unrollSteps (Layout.ofService c.program.defs v bnd) T c.P v senv S shown i b fs).tys,
         Avail (Layout.ofService c.program.defs v bnd) t
@@ -817,7 +817,7 @@ theorem unrollSteps_gap : (S : SymState v) → (shown : List (Term × Term)) →
 /-- In each service's layout, the unrolled run never refuses with a layout gap, nor does any input kind it leaves out:
 every refusal is the spec's (initial records past the slots, a limit, a string outside SMT-LIB's, a case the types
 rule out). -/
-theorem unrollBase_ofService (fs : List (Option Nat)) :
+theorem unrollBase_ofService (fs : List (Option (PickKind v))) :
     Sound (fun B => ∀ p ∈ B.refused, p.2.gap = false)
       (unrollBase (Layout.ofService c.program.defs v bnd) T c.P v senv fs) := by
   unfold unrollBase

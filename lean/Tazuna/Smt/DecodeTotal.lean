@@ -421,7 +421,7 @@ theorem unrollKinds_terms {ans : Bool} :
   · rcases hp with rfl | ⟨j, -, rfl⟩ <;> exact ⟨rfl, rfl⟩
 
 /-- An unrolled step's constants: its selector, then its kinds' terms, so the next step starts past them. -/
-theorem unrollOne_next (S : SymState v) (shown : List (Term × Term)) (i b : Nat) (p : Option Nat) :
+theorem unrollOne_next (S : SymState v) (shown : List (Term × Term)) (i b : Nat) (p : Option (PickKind v)) :
     (unrollOne L T P v senv .taken S shown i b p).next =
       b + (unrollOne L T P v senv .taken S shown i b p).tys.length := by
   have hk := placeKinds_at (unrollKinds v (shapes v) senv.nT (i != 0)) (b + 1) (unrollKinds_terms senv)
@@ -454,7 +454,7 @@ variable {L : Layout} {T : List TypeDecl} {P : List AnySite} {v : ServiceV}
 
 /-- An unrolled run declares an Int per step's selector and its kinds' types, all data. -/
 theorem unrollSteps_data {senv : ServiceEnv L v (shapes v)} (hc : v.caller.isData = true) :
-    (fs : List (Option Nat)) → (S : SymState v) → (shown : List (Term × Term)) → (i b : Nat) →
+    (fs : List (Option (PickKind v))) → (S : SymState v) → (shown : List (Term × Term)) → (i b : Nat) →
     ∀ t ∈ (unrollSteps L T P v senv S shown i b fs).tys, t.isData = true
   | [], _, _, _, _ => fun _ h => by cases h
   | f :: fs, S, shown, i, b => by
@@ -472,7 +472,7 @@ theorem unrollSteps_data {senv : ServiceEnv L v (shapes v)} (hc : v.caller.isDat
 /-- The sorts of a search's unrolled run hold values, and so do those of every cube's question over it, which
 declares the depth's run (`cubeAsk`). -/
 theorem cube_sorts (hL : SortedLayout L) {senv : ServiceEnv L v (shapes v)} (hc : v.caller.isData = true)
-    {fs : List (Option Nat)} {B : UnrollBase v senv.nT} (hB : unrollBase L T P v senv fs = .ok B) :
+    {fs : List (Option (PickKind v))} {B : UnrollBase v senv.nT} (hB : unrollBase L T P v senv fs = .ok B) :
     SortsInhabited L B.tys := by
   refine sorts_inhabited hL (unrollBase_dts L T P v senv hB) (unrollBase_vars L T P v senv hB) fun t ht => .inl ?_
   simp only [unrollBase] at hB

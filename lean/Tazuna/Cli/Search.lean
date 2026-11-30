@@ -91,11 +91,11 @@ inductive CubeAnswer (α : Type) where
 
 /-- A depth's certificate (`CoverCert`) from what the driver recorded of its cubes: an unsat answer (true) or a split
 (false); a cube with no record needed no question, which the checker recomputes. The tree is at most `fuel` deep. -/
-def certOf (outcomes : Std.HashMap (List Nat) Bool) (n : Nat) : Nat → List Nat → CoverCert
+def certOf {v : ServiceV} (outcomes : Std.HashMap (List (PickKind v)) Bool) : Nat → List (PickKind v) → CoverCert
   | 0, _ => .settled
   | fuel + 1, ps => match outcomes[ps]? with
     | some true => .unsat
-    | some false => .split ((List.range n).map fun k => certOf outcomes n fuel (k :: ps))
+    | some false => .split ((PickKind.all v).map fun k => certOf outcomes fuel (k :: ps))
     | none => .settled
 
 section
@@ -113,7 +113,7 @@ unless a model is found. Where every depth's cubes have no model, the driver wri
 (`certOf`), and the search reads unreached only where the checker accepts it (`certOk`); else the driver is wrong, an
 engine bug, as is a cube its depth's run rules out. `what` names the search in an engine bug's message. -/
 def searchDepths {α : Type} (what : String) (ds : Array (Task (Option (Depth s))))
-    (cube : CubeFn s.v s.senv.nT) (dead : Nat → Bool) (play : List (Input s.v) → Except String α) :
+    (cube : CubeFn s.v s.senv.nT) (dead : PickKind s.v → Bool) (play : List (Input s.v) → Except String α) :
     IO (Except String (SearchResult α)) := do
   let fail (m : String) : Except String (SearchResult α) := .error s!"service {s.v.name}, {what}: {m}"
   let undecided (step : Option String) (r : Refused) : Except String (SearchResult α) :=
@@ -138,22 +138,23 @@ def searchDepths {α : Type} (what : String) (ds : Array (Task (Option (Depth s)
     if refused.isNone then refused := rd.refused.head?
     -- A cube's question: the steps a model of it decodes from and its goal after the run of its unfixed steps; none
     -- where it needs no question.
-    let prepare (ps : List Nat) :
-        IO (Except (Except String (SearchResult α)) (Option (List Nat × List (UnrollStep s.v s.senv.nT) × Term))) := do
+    let prepare (ps : List (PickKind s.v)) : IO (Except (Except String (SearchResult α))
+        (Option (List (PickKind s.v) × List (UnrollStep s.v s.senv.nT) × Term))) := do
       if ps.getLast?.any dead then return .ok none
       let rj ← match ← depth (d - ps.length) with
         | .error e => return .error e
         | .ok r => pure r
       match cube rj.base ps with
-      | none => return .error (fail s!"cube {ps} of depth {d} fixes no step it needs")
-      | some (.error _) => return .error (fail s!"cube {ps} of depth {d} refused, which its depth's run rules out")
+      | none => return .error (fail s!"cube {ps.map (·.pick)} of depth {d} fixes no step it needs")
+      | some (.error _) =>
+        return .error (fail s!"cube {ps.map (·.pick)} of depth {d} refused, which its depth's run rules out")
       | some (.ok C) =>
         if !C.refused.isEmpty && rd.refused.isEmpty then
-          return .error (fail s!"cube {ps} of depth {d} refused a kind its depth's run did not")
+          return .error (fail s!"cube {ps.map (·.pick)} of depth {d} refused a kind its depth's run did not")
         return .ok (C.goal.map fun q => (ps, C.steps, (rj.merged.shareCommon q).1))
     -- A cube asked with the prefix of its unfixed steps at this depth (`TypedScript.exact_text`: what is sent is
     -- `cubeAsk`'s text); the exact script only once every step is fixed.
-    let ask (cube : List Nat × List (UnrollStep s.v s.senv.nT) × Term) :
+    let ask (cube : List (PickKind s.v) × List (UnrollStep s.v s.senv.nT) × Term) :
         IO (Except (Except String (SearchResult α)) (CubeAnswer α)) := do
       let (ps, steps, q) := cube
       let j := d - ps.length
@@ -179,10 +180,10 @@ def searchDepths {α : Type} (what : String) (ds : Array (Task (Option (Depth s)
         match play (dropRefused c.T (State.init s.v) xs) with
         | .ok a => return .ok (.found a)
         | .error why => return .ok (rejected why)
-    let splits (ps : List Nat) : List (List Nat) := (List.range (pickCount s.v)).map (· :: ps)
+    let splits (ps : List (PickKind s.v)) : List (List (PickKind s.v)) := (PickKind.all s.v).map (· :: ps)
     let mut todo := splits []
     -- What the certificate records of each cube: an unsat answer (true) or a split (false).
-    let mut outcomes : Std.HashMap (List Nat) Bool := ({} : Std.HashMap (List Nat) Bool).insert [] false
+    let mut outcomes : Std.HashMap (List (PickKind s.v)) Bool := ({} : Std.HashMap _ Bool).insert [] false
     let mut open? : Option (Kind × List (String × Json)) := none
     while !todo.isEmpty do
       -- The next `cubeChunk` cubes in order that need the solver.
@@ -210,10 +211,10 @@ def searchDepths {α : Type} (what : String) (ds : Array (Task (Option (Depth s)
           if ps.length < d then
             next := next ++ splits ps
             outcomes := outcomes.insert ps false
-          else return fail s!"cube {ps} of depth {d} fixes every step and was not asked"
+          else return fail s!"cube {ps.map (·.pick)} of depth {d} fixes every step and was not asked"
       todo := next ++ todo
     if let some (kind, fields) := open? then return .ok (.undecided kind fields)
-    certs := certs.push (certOf outcomes (pickCount s.v) (d + 1) [])
+    certs := certs.push (certOf outcomes (d + 1) [])
   match refused with
   | some (inp, r) => return undecided (some inp.text) r
   | none =>

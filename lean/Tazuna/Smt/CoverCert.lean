@@ -20,43 +20,47 @@ inductive CoverCert where
   | split (cs : List CoverCert)
 
 mutual
-/-- Whether the tree settles the cube `ps` of a depth `d` whose steps take `n` picks, where `settled` says a cube needs
-no question and `asked` that its question is one the checker reads. -/
-def CoverCert.check (n d : Nat) (settled asked : List Nat → Bool) : CoverCert → List Nat → Bool
+/-- Whether the tree settles the cube `ps` of a depth `d`, where `settled` says a cube needs no question and `asked`
+that its question is one the checker reads. -/
+def CoverCert.check (v : ServiceV) (d : Nat) (settled asked : List (PickKind v) → Bool) :
+    CoverCert → List (PickKind v) → Bool
   | .unsat, ps => decide (ps.length ≤ d) && asked ps
   | .settled, ps => decide (ps.length ≤ d) && settled ps
-  | .split cs, ps => decide (ps.length < d) && cs.length == n && CoverCert.checkAll n d settled asked cs 0 ps
+  | .split cs, ps => decide (ps.length < d) && cs.length == (PickKind.all v).length &&
+    CoverCert.checkAll v d settled asked cs (PickKind.all v) ps
 
-/-- Whether the trees settle the cubes `k :: ps`, `k + 1 :: ps`, ... -/
-def CoverCert.checkAll (n d : Nat) (settled asked : List Nat → Bool) : List CoverCert → Nat → List Nat → Bool
-  | [], _, _ => true
-  | c :: cs, k, ps => c.check n d settled asked (k :: ps) && CoverCert.checkAll n d settled asked cs (k + 1) ps
+/-- Whether the trees settle the cubes `k :: ps` for the picks `k` of `ks`, one tree each in order. -/
+def CoverCert.checkAll (v : ServiceV) (d : Nat) (settled asked : List (PickKind v) → Bool) :
+    List CoverCert → List (PickKind v) → List (PickKind v) → Bool
+  | c :: cs, k :: ks, ps => c.check v d settled asked (k :: ps) && CoverCert.checkAll v d settled asked cs ks ps
+  | _, _, _ => true
 end
 
 mutual
 /-- The cubes the tree of the cube `ps` says the solver answered unsat. -/
-def CoverCert.unsats : CoverCert → List Nat → List (List Nat)
+def CoverCert.unsats (v : ServiceV) : CoverCert → List (PickKind v) → List (List (PickKind v))
   | .unsat, ps => [ps]
   | .settled, _ => []
-  | .split cs, ps => CoverCert.unsatsAll cs 0 ps
+  | .split cs, ps => CoverCert.unsatsAll v cs (PickKind.all v) ps
 
-/-- The cubes the trees of the cubes `k :: ps`, `k + 1 :: ps`, ... say the solver answered unsat. -/
-def CoverCert.unsatsAll : List CoverCert → Nat → List Nat → List (List Nat)
-  | [], _, _ => []
-  | c :: cs, k, ps => c.unsats (k :: ps) ++ CoverCert.unsatsAll cs (k + 1) ps
+/-- The cubes the trees of the cubes `k :: ps` for the picks `k` of `ks` say the solver answered unsat. -/
+def CoverCert.unsatsAll (v : ServiceV) : List CoverCert → List (PickKind v) → List (PickKind v) →
+    List (List (PickKind v))
+  | c :: cs, k :: ks, ps => c.unsats v (k :: ps) ++ CoverCert.unsatsAll v cs ks ps
+  | _, _, _ => []
 end
 
 section
-variable {v : ServiceV} {d : Nat} {Leaf : List Nat → Prop} {Dead : Nat → Prop} {settled asked : List Nat → Bool}
-  {Answered : List Nat → Prop}
+variable {v : ServiceV} {d : Nat} {Leaf : List (PickKind v) → Prop} {Dead : PickKind v → Prop}
+  {settled asked : List (PickKind v) → Bool} {Answered : List (PickKind v) → Prop}
 
 mutual
 /-- A tree that checks covers its cube, where a cube that needs no question is covered, and so is one whose question
 the checker reads and the solver answered unsat. -/
 theorem CoverCert.cover (hs : ∀ ps, ps.length ≤ d → settled ps = true → Cover v d Leaf Dead ps)
     (ha : ∀ ps, ps.length ≤ d → asked ps = true → Answered ps → Cover v d Leaf Dead ps) :
-    (c : CoverCert) → (ps : List Nat) → c.check (pickCount v) d settled asked ps = true →
-    (∀ q ∈ c.unsats ps, Answered q) → Cover v d Leaf Dead ps
+    (c : CoverCert) → (ps : List (PickKind v)) → c.check v d settled asked ps = true →
+    (∀ q ∈ c.unsats v ps, Answered q) → Cover v d Leaf Dead ps
   | .unsat, ps, h, hu => by
     simp only [CoverCert.check, Bool.and_eq_true, decide_eq_true_eq] at h
     exact ha ps h.1 h.2 (hu ps (by simp [CoverCert.unsats]))
@@ -66,25 +70,23 @@ theorem CoverCert.cover (hs : ∀ ps, ps.length ≤ d → settled ps = true → 
   | .split cs, ps, h, hu => by
     simp only [CoverCert.check, Bool.and_eq_true, decide_eq_true_eq, beq_iff_eq] at h
     obtain ⟨⟨hlt, hn⟩, hall⟩ := h
-    refine .split hlt fun k hk => ?_
-    exact CoverCert.coverAll hs ha cs 0 ps hall (fun q hq => hu q (by simpa [CoverCert.unsats] using hq)) k
-      (Nat.zero_le k) (by omega)
+    exact .split hlt fun k => CoverCert.coverAll hs ha cs (PickKind.all v) ps hn hall
+      (fun q hq => hu q (by simpa [CoverCert.unsats] using hq)) k k.mem_all
 
 /-- Trees that check cover the cubes `k :: ps` they stand for. -/
 theorem CoverCert.coverAll (hs : ∀ ps, ps.length ≤ d → settled ps = true → Cover v d Leaf Dead ps)
     (ha : ∀ ps, ps.length ≤ d → asked ps = true → Answered ps → Cover v d Leaf Dead ps) :
-    (cs : List CoverCert) → (j : Nat) → (ps : List Nat) →
-    CoverCert.checkAll (pickCount v) d settled asked cs j ps = true →
-    (∀ q ∈ CoverCert.unsatsAll cs j ps, Answered q) → ∀ k, j ≤ k → k < j + cs.length → Cover v d Leaf Dead (k :: ps)
-  | [], _, _, _, _, k, h1, h2 => by simp at h2; omega
-  | c :: cs, j, ps, h, hu, k, h1, h2 => by
+    (cs : List CoverCert) → (ks ps : List (PickKind v)) → cs.length = ks.length →
+    CoverCert.checkAll v d settled asked cs ks ps = true →
+    (∀ q ∈ CoverCert.unsatsAll v cs ks ps, Answered q) → ∀ k ∈ ks, Cover v d Leaf Dead (k :: ps)
+  | [], [], _, _, _, _, _, hk => by cases hk
+  | [], _ :: _, _, hl, _, _, _, _ | _ :: _, [], _, hl, _, _, _, _ => by simp at hl
+  | c :: cs, k' :: ks, ps, hl, h, hu, k, hk => by
     simp only [CoverCert.checkAll, Bool.and_eq_true] at h
     simp only [CoverCert.unsatsAll, List.mem_append] at hu
-    by_cases hk : k = j
-    · subst hk
-      exact CoverCert.cover hs ha c (k :: ps) h.1 fun q hq => hu q (.inl hq)
-    · exact CoverCert.coverAll hs ha cs (j + 1) ps h.2 (fun q hq => hu q (.inr hq)) k (by omega)
-        (by simp at h2; omega)
+    rcases List.mem_cons.1 hk with rfl | hk
+    · exact CoverCert.cover hs ha c (k :: ps) h.1 fun q hq => hu q (.inl hq)
+    · exact CoverCert.coverAll hs ha cs ks ps (by simpa using hl) h.2 (fun q hq => hu q (.inr hq)) k hk
 end
 
 end
@@ -103,7 +105,7 @@ abbrev DepthBases (L : Layout) (T : List TypeDecl) (P : List AnySite) (v : Servi
 
 /-- How a search builds a cube from the run `Bj` of its unfixed steps: none where it fixes no step it needs, or its
 fixed steps' encoding is refused. The driver asks the cube this gives, and the checker recomputes it. -/
-abbrev CubeFn (v : ServiceV) (n : Nat) := UnrollBase v n → List Nat → Option (Except Refusal (CubeRun v n))
+abbrev CubeFn (v : ServiceV) (n : Nat) := UnrollBase v n → List (PickKind v) → Option (Except Refusal (CubeRun v n))
 
 section
 variable {L : Layout} {T : List TypeDecl} {P : List AnySite} {v : ServiceV} {senv : ServiceEnv L v (shapes v)}
@@ -111,7 +113,7 @@ variable {L : Layout} {T : List TypeDecl} {P : List AnySite} {v : ServiceV} {sen
 /-- What the checker reads of the cube `ps` of a depth `d`: some goal or none, as its question has one; nothing where
 its runs are missing or refused, or it refuses a kind. -/
 def cubeLeaf (cube : CubeFn v senv.nT) (base : DepthBases L T P v senv) (d : Nat)
-    (ps : List Nat) : Option (Option Term) :=
+    (ps : List (PickKind v)) : Option (Option Term) :=
   (base (d - ps.length)).bind fun Bj =>
     match cube Bj.1 ps with
     | some (.ok C) => if C.refused.isEmpty then some C.goal else none
@@ -129,35 +131,35 @@ def leafAsked : Option (Option Term) → Bool
 
 /-- Whether a depth `d`'s tree checks: its run exists, and the tree settles the cube that fixes no step, where a cube
 whose last pick is `dead` needs no question. -/
-def depthOk (cube : CubeFn v senv.nT) (dead : Nat → Bool) (base : DepthBases L T P v senv) (d : Nat)
+def depthOk (cube : CubeFn v senv.nT) (dead : PickKind v → Bool) (base : DepthBases L T P v senv) (d : Nat)
     (c : CoverCert) : Bool :=
   match base d with
   | some _ =>
-    c.check (pickCount v) d (fun ps => ps.getLast?.any dead || leafSettled (cubeLeaf cube base d ps))
+    c.check v d (fun ps => ps.getLast?.any dead || leafSettled (cubeLeaf cube base d ps))
       (fun ps => leafAsked (cubeLeaf cube base d ps)) []
   | none => false
 
 /-- Whether the trees of the depths `d`, `d + 1`, ... check. -/
-def certOk (cube : CubeFn v senv.nT) (dead : Nat → Bool) (base : DepthBases L T P v senv) :
+def certOk (cube : CubeFn v senv.nT) (dead : PickKind v → Bool) (base : DepthBases L T P v senv) :
     Nat → List CoverCert → Bool
   | _, [] => true
   | d, c :: cs => depthOk cube dead base d c && certOk cube dead base (d + 1) cs
 
 /-- The solver answered unsat to the question of the cube `ps` of a depth `d`: its goal after the run of its unfixed
 steps, with the depth's declarations (`cubeAsk`). This is what search trusts of the solver. -/
-def CubeAnswered (cube : CubeFn v senv.nT) (base : DepthBases L T P v senv) (d : Nat) (ps : List Nat) : Prop :=
+def CubeAnswered (cube : CubeFn v senv.nT) (base : DepthBases L T P v senv) (d : Nat) (ps : List (PickKind v)) : Prop :=
   ∀ Bj Bd C q, base (d - ps.length) = some Bj → base d = some Bd →
     cube Bj.1 ps = some (.ok C) → C.goal = some q → Unsat L (cubeAsk Bj.1 Bd.1 q)
 
 /-- A depth's tree that checks covers the depth, where a cube that refuses no kind and needs no question or was
 answered unsat is a leaf, and a dead pick is dead. -/
-theorem depthOk_cover {Leaf : List Nat → Prop} {Dead : Nat → Prop} {cube : CubeFn v senv.nT} {dead : Nat → Bool}
+theorem depthOk_cover {Leaf : List (PickKind v) → Prop} {Dead : PickKind v → Prop} {cube : CubeFn v senv.nT} {dead : PickKind v → Bool}
     {base : DepthBases L T P v senv} {d : Nat}
     (hleaf : ∀ ps Bj Bd C, ps.length ≤ d →
       base (d - ps.length) = some Bj → base d = some Bd → cube Bj.1 ps = some (.ok C) → C.refused = [] →
       (C.goal = none ∨ ∃ q, C.goal = some q ∧ Unsat L (cubeAsk Bj.1 Bd.1 q)) → Leaf ps)
     (hdead : ∀ k, dead k = true → Dead k) {c : CoverCert} (hok : depthOk cube dead base d c = true)
-    (hans : ∀ ps ∈ c.unsats [], CubeAnswered cube base d ps) : Cover v d Leaf Dead [] := by
+    (hans : ∀ ps ∈ c.unsats v [], CubeAnswered cube base d ps) : Cover v d Leaf Dead [] := by
   unfold depthOk at hok
   split at hok
   case h_2 => cases hok
@@ -202,14 +204,14 @@ theorem depthOk_cover {Leaf : List Nat → Prop} {Dead : Nat → Prop} {cube : C
           (.inr ⟨q, hgoal, hu Bj Bd C q hBj hBd hC hgoal⟩))
 
 /-- Trees that check cover their depths `d`, `d + 1`, ..., one depth each, from the solver's unsat answers. -/
-theorem certOk_cover {Leaf : Nat → List Nat → Prop} {Dead : Nat → Prop} {cube : CubeFn v senv.nT}
-    {dead : Nat → Bool} {base : DepthBases L T P v senv}
+theorem certOk_cover {Leaf : Nat → List (PickKind v) → Prop} {Dead : PickKind v → Prop} {cube : CubeFn v senv.nT}
+    {dead : PickKind v → Bool} {base : DepthBases L T P v senv}
     (hleaf : ∀ d ps Bj Bd C, ps.length ≤ d →
       base (d - ps.length) = some Bj → base d = some Bd → cube Bj.1 ps = some (.ok C) → C.refused = [] →
       (C.goal = none ∨ ∃ q, C.goal = some q ∧ Unsat L (cubeAsk Bj.1 Bd.1 q)) → Leaf d ps)
     (hdead : ∀ k, dead k = true → Dead k) :
     (d : Nat) → (cs : List CoverCert) → certOk cube dead base d cs = true →
-    (∀ i c, cs[i]? = some c → ∀ ps ∈ c.unsats [], CubeAnswered cube base (d + i) ps) →
+    (∀ i c, cs[i]? = some c → ∀ ps ∈ c.unsats v [], CubeAnswered cube base (d + i) ps) →
     ∀ i < cs.length, Cover v (d + i) (Leaf (d + i)) Dead []
   | _, [], _, _, i, hi => by simp at hi
   | d, c :: cs, h, hans, i, hi => by
@@ -283,9 +285,9 @@ abbrev KindAnswers (L : Layout) (T : List TypeDecl) (P : List AnySite) (v : Serv
 
 /-- Whether no kind of the pick `k` has a step that may break `g` (`BreakDead`); false where the kinds' questions are
 missing. -/
-def breakDead (g : FaultTarget) : KindAnswers L T P v senv → Nat → Bool
+def breakDead (g : FaultTarget) : KindAnswers L T P v senv → PickKind v → Bool
   | some (xs, any, brk), k => xs.1.length == any.length && xs.1.length == brk.length &&
-    (xs.1.zip (any.zip brk)).all fun (e, a, b) => e.inp.pick != k || !e.mayBreak g a b
+    (xs.1.zip (any.zip brk)).all fun (e, a, b) => e.inp.kind != k || !e.mayBreak g a b
   | none, _ => false
 
 /-- The solver answered unsat to each kind's step question with `breakAnyT` and with `breakT` where the kinds' answers
@@ -315,7 +317,7 @@ theorem mem_zip_of_length {α β : Type} {a : α} {xs : List α} {ys : List β} 
 
 /-- A pick the kinds' answers read as dead is dead (`BreakDead`), where the solver answered as they say. -/
 theorem breakDead_dead (he : v.Equivariant) {g : FaultTarget} {asks : KindAnswers L T P v senv}
-    (hans : KindsAnswered g asks) {k : Nat} (h : breakDead g asks k = true) : BreakDead (T := T) (P := P) senv g k := by
+    (hans : KindsAnswered g asks) {k : PickKind v} (h : breakDead g asks k = true) : BreakDead (T := T) (P := P) senv g k := by
   match asks, hans, h with
   | some (⟨xs, hxs⟩, any, brk), hans, h =>
     simp only [breakDead, Bool.and_eq_true, beq_iff_eq, List.all_eq_true] at h
@@ -350,7 +352,7 @@ section
 variable {L : Layout} {T : List TypeDecl} {P : List AnySite} {v : ServiceV} {E : List AnyEffectSite}
 
 /-- A reach cube the checker reads as settled or answered unsat is a leaf of `CubesCover`. -/
-theorem reachCube_leaf {senv : ServiceEnv L v (shapes v)} {g : GenTarget} (d : Nat) (ps : List Nat)
+theorem reachCube_leaf {senv : ServiceEnv L v (shapes v)} {g : GenTarget} (d : Nat) (ps : List (PickKind v))
     (Bj : {B // unrollBase L T P v senv (List.replicate (d - ps.length) none) = .ok B})
     (Bd : {B // unrollBase L T P v senv (List.replicate d none) = .ok B}) (C : CubeRun v senv.nT)
     (hC : reachCube L T P v senv g Bj.1 ps = some (.ok C))
@@ -378,7 +380,7 @@ theorem reachCube_leaf {senv : ServiceEnv L v (shapes v)} {g : GenTarget} (d : N
         exact .inl ⟨Bj.1, Bd.1, B, Bj.2, Bd.2, hB, hr, .inl hu⟩
 
 /-- A break cube the checker reads as settled or answered unsat is a leaf of `BreakCover`. -/
-theorem breakCube_leaf {senv : ServiceEnv L v (shapes v)} {g : FaultTarget} (d : Nat) (ps : List Nat)
+theorem breakCube_leaf {senv : ServiceEnv L v (shapes v)} {g : FaultTarget} (d : Nat) (ps : List (PickKind v))
     (Bj : {B // unrollBase L T P v senv (List.replicate (d - ps.length) none) = .ok B})
     (Bd : {B // unrollBase L T P v senv (List.replicate d none) = .ok B}) (C : CubeRun v senv.nT)
     (hC : breakCube L T P v senv g Bj.1 ps = some (.ok C))
@@ -404,7 +406,7 @@ inputs within the slots, on which the line's `assumes` hold, shows the target's 
 theorem reachCert_sound (chk : Checked P E T v) (senv : ServiceEnv L v (shapes v)) (hL : SortedLayout L)
     {g : GenTarget} {base : DepthBases L T P v senv} {cs : List CoverCert}
     (hok : certOk (reachCube L T P v senv g) (fun _ => false) base 1 cs = true)
-    (hans : ∀ i c, cs[i]? = some c → ∀ ps ∈ c.unsats [], CubeAnswered (reachCube L T P v senv g) base (1 + i) ps)
+    (hans : ∀ i c, cs[i]? = some c → ∀ ps ∈ c.unsats v [], CubeAnswered (reachCube L T P v senv g) base (1 + i) ps)
     {xs : List (Input v)} (hlen : xs.length ≤ cs.length) (hin : RunIn L T P v chk.callerData (Step.State.init v) xs)
     (has : ∀ a ∈ Step.Assumption.ofRuns, a.Holds T (Step.State.init v) xs)
     {ys zs : List (Input v)} {x : Input v} (he : xs = ys ++ x :: zs) :
@@ -425,7 +427,7 @@ theorem breakCert_sound (chk : Checked P E T v) (senv : ServiceEnv L v (shapes v
     (hv : v.Equivariant) {g : FaultTarget} {base : DepthBases L T P v senv} {asks : KindAnswers L T P v senv}
     (hkinds : KindsAnswered g asks) {cs : List CoverCert}
     (hok : certOk (breakCube L T P v senv g) (breakDead g asks) base 1 cs = true)
-    (hans : ∀ i c, cs[i]? = some c → ∀ ps ∈ c.unsats [], CubeAnswered (breakCube L T P v senv g) base (1 + i) ps)
+    (hans : ∀ i c, cs[i]? = some c → ∀ ps ∈ c.unsats v [], CubeAnswered (breakCube L T P v senv g) base (1 + i) ps)
     {ys : List (Input v)} {x : Input v} (hlen : ys.length + 1 ≤ cs.length)
     (hin : RunIn L T P v chk.callerData (Step.State.init v) (ys ++ [x]))
     (has : ∀ a ∈ Step.Assumption.ofBreaks, a.Holds T (Step.State.init v) (ys ++ [x])) {f : Fault}

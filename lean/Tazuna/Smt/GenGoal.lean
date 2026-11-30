@@ -676,7 +676,7 @@ refused and no model, no run from the initial state of one input per step, each 
 the slots and are valid, whose steps stay within the slots and fault nowhere, answers at its last step in a class the
 target aims at. With no step fixed this is depth `fs.length` (`noModel_cubes` gathers the fixed ones). -/
 theorem generate_unreached (chk : Checked P E T v) (senv : ServiceEnv L v (shapes v)) (hL : SortedLayout L)
-    {g : GenTarget} {fs : List (Option Nat)} {B : UnrollBase v senv.nT}
+    {g : GenTarget} {fs : List (Option (PickKind v))} {B : UnrollBase v senv.nT}
     (hB : unrollBase L T P v senv fs = .ok B) (hnr : B.refused = [])
     (hun : ∀ M : Model, (∀ n (h : n < B.tys.length), VarSorted L B.tys[n] (M.vars n)) → LayoutSorted L B.tys M →
       ∃ a ∈ (B.withGoal (genGoal L T g B.steps)).ask.script.asserts, ¬ Holds M a)

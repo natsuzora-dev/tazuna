@@ -2,7 +2,7 @@ import Tazuna.Smt.UnrollDecode
 
 /-! Every run is a model of its unrolled script (`runs_covered`). A run whose inputs
 fit the slots, are valid, do not fault and whose steps stay within the slots gives a model: each step's selector holds
-the input's kind (`Input.pick`), and each kind of the step holds the input's values where the kind is the input's
+the input's kind (`Input.kind`), and each kind of the step holds the input's values where the kind is the input's
 (`kindVals`). An answer's kinds all hold the answer's wire id, so the one slot that holds the request is the only case
 that can hold, and the kinds whose shape answers with the answer's type all hold its value. The other constants hold
 any value of their sort. So "no model within `d` steps" means no such run of `d` inputs, and a step that fixes its
@@ -25,6 +25,20 @@ def SymInput.isOf {shs : List (PendingShape v.event)} {n : Nat} (x : Input v) : 
   | .event i _ => match x with | .event i' _ => i == i' | _ => false
   | .clock _ none => match x with | .clock _ none => true | _ => false
   | .clock _ (some (j, _)) => match x with | .clock _ (some t) => j == t.machine | _ => false
+
+/-- A kind other than an answer is the input's where both have one pick kind. -/
+theorem SymInput.isOf_of_kind {shs : List (PendingShape v.event)} {n : Nat} {x : Input v} {inp : SymInput v shs n}
+    (h : x.kind = inp.kind) (ha : inp.kind ≠ .answer) : inp.isOf x = true := by
+  cases inp with
+  | answer | unmatched => simp [SymInput.kind] at ha
+  | clock _ tm =>
+    cases x with
+    | clock _ tx => cases tm <;> cases tx <;> simp_all [SymInput.isOf, Input.kind, SymInput.kind]
+    | _ => cases tm <;> simp [Input.kind, SymInput.kind] at h
+  | _ =>
+    cases x with
+    | clock _ tx => cases tx <;> simp [Input.kind, SymInput.kind] at h
+    | _ => simp_all [SymInput.isOf, Input.kind, SymInput.kind]
 
 variable (L : Layout)
 
@@ -191,24 +205,15 @@ theorem isOf_of_picks {ans : Bool} {p : Nat × (Nat → SymInput v (shapes v) se
     (hR : StateRel M L T (shapes v) S s) {x : Input v} (hno : (step T v s x).outcome ≠ .refused .unmatched)
     (hv : (unrollVals L hc x).isSome = true)
     (hvars : ∀ q (h : q < (kindVals L hc x (p.2 c)).length), M.vars (c + q) = (kindVals L hc x (p.2 c))[q])
-    {b : Nat} (hb : M.vars b = .int (x.pick : Int)) {t : EncodedStep v (p.2 c).stepKind}
+    {b : Nat} (hb : M.vars b = .int (x.kind.pick : Int)) {t : EncodedStep v (p.2 c).stepKind}
     (ht : encodeStep L T P v senv S (p.2 c) = .ok t)
     (hpk : Holds M (selectsT (.var b) ⟨p.2 c, t⟩)) : (p.2 c).isOf x = true := by
   obtain ⟨hsel, hcase⟩ := (holds_andT _ _).1 hpk
-  have he := pick_of_eq hsel hb
+  have he := PickKind.pick_inj (pick_of_eq hsel hb)
   simp only [unrollKinds, List.mem_append, List.mem_map, List.mem_cons] at hp
   rcases hp with (((⟨i, -, rfl⟩ | ⟨i, -, rfl⟩) | hp) | ⟨i, -, rfl⟩) | hp
-  · have := i.2
-    cases x with
-    | command i' => simp only [Input.pick, SymInput.pick, Input.kind, SymInput.kind, PickKind.pick] at he; simp [SymInput.isOf, Fin.ext_iff, he]
-    | clock _ tm => cases tm <;> (simp only [Input.pick, SymInput.pick, Input.kind, SymInput.kind, PickKind.pick] at he; omega)
-    | _ => simp only [Input.pick, SymInput.pick, Input.kind, SymInput.kind, PickKind.pick] at he; omega
-  · have := i.2
-    cases x with
-    | query i' => simp only [Input.pick, SymInput.pick, Input.kind, SymInput.kind, PickKind.pick] at he; simp [SymInput.isOf, Fin.ext_iff]; omega
-    | command i' => have := i'.2; simp only [Input.pick, SymInput.pick, Input.kind, SymInput.kind, PickKind.pick] at he; omega
-    | clock _ tm => cases tm <;> (simp only [Input.pick, SymInput.pick, Input.kind, SymInput.kind, PickKind.pick] at he; omega)
-    | _ => simp only [Input.pick, SymInput.pick, Input.kind, SymInput.kind, PickKind.pick] at he; omega
+  · exact SymInput.isOf_of_kind he (by simp [SymInput.kind])
+  · exact SymInput.isOf_of_kind he (by simp [SymInput.kind])
   · split at hp
     · simp only [List.mem_flatMap, List.mem_map] at hp
       obtain ⟨k, -, j, -, rfl⟩ := hp
@@ -227,36 +232,11 @@ theorem isOf_of_picks {ans : Bool} {p : Nat × (Nat → SymInput v (shapes v) se
         simp only [SymInput.isOf]
         rw [hty, hout, hrej]
         exact Ty_same_self _
-      | command i' => have := i'.2; simp only [Input.pick, SymInput.pick, Input.kind, SymInput.kind, PickKind.pick] at he; omega
-      | query i' => have := i'.2; simp only [Input.pick, SymInput.pick, Input.kind, SymInput.kind, PickKind.pick] at he; omega
-      | event i' => simp only [Input.pick, SymInput.pick, Input.kind, SymInput.kind, PickKind.pick] at he; omega
-      | clock _ tm => cases tm <;> (simp only [Input.pick, SymInput.pick, Input.kind, SymInput.kind, PickKind.pick] at he; omega)
+      | clock _ tm => cases tm <;> simp [Input.kind, SymInput.kind] at he
+      | _ => simp [Input.kind, SymInput.kind] at he
     · cases hp
-  · have := i.2
-    cases x with
-    | event i' => simp only [Input.pick, SymInput.pick, Input.kind, SymInput.kind, PickKind.pick] at he; simp [SymInput.isOf, Fin.ext_iff]; omega
-    | command i' => have := i'.2; simp only [Input.pick, SymInput.pick, Input.kind, SymInput.kind, PickKind.pick] at he; omega
-    | query i' => have := i'.2; simp only [Input.pick, SymInput.pick, Input.kind, SymInput.kind, PickKind.pick] at he; omega
-    | clock _ tm => cases tm <;> (simp only [Input.pick, SymInput.pick, Input.kind, SymInput.kind, PickKind.pick] at he; omega)
-    | _ => simp only [Input.pick, SymInput.pick, Input.kind, SymInput.kind, PickKind.pick] at he; omega
-  · rcases hp with rfl | ⟨j, -, rfl⟩
-    · cases x with
-      | clock _ tm => cases tm with
-        | none => rfl
-        | some t => simp only [Input.pick, SymInput.pick, Input.kind, SymInput.kind, PickKind.pick] at he; omega
-      | command i' => have := i'.2; simp only [Input.pick, SymInput.pick, Input.kind, SymInput.kind, PickKind.pick] at he; omega
-      | query i' => have := i'.2; simp only [Input.pick, SymInput.pick, Input.kind, SymInput.kind, PickKind.pick] at he; omega
-      | event i' => have := i'.2; simp only [Input.pick, SymInput.pick, Input.kind, SymInput.kind, PickKind.pick] at he; omega
-      | _ => simp only [Input.pick, SymInput.pick, Input.kind, SymInput.kind, PickKind.pick] at he; omega
-    · have := j.2
-      cases x with
-      | clock _ tm => cases tm with
-        | none => simp only [Input.pick, SymInput.pick, Input.kind, SymInput.kind, PickKind.pick] at he; omega
-        | some t => simp only [Input.pick, SymInput.pick, Input.kind, SymInput.kind, PickKind.pick] at he; simp [SymInput.isOf, Fin.ext_iff]; omega
-      | command i' => have := i'.2; simp only [Input.pick, SymInput.pick, Input.kind, SymInput.kind, PickKind.pick] at he; omega
-      | query i' => have := i'.2; simp only [Input.pick, SymInput.pick, Input.kind, SymInput.kind, PickKind.pick] at he; omega
-      | event i' => have := i'.2; simp only [Input.pick, SymInput.pick, Input.kind, SymInput.kind, PickKind.pick] at he; omega
-      | _ => simp only [Input.pick, SymInput.pick, Input.kind, SymInput.kind, PickKind.pick] at he; omega
+  · exact SymInput.isOf_of_kind he (by simp [SymInput.kind])
+  · rcases hp with rfl | ⟨j, -, rfl⟩ <;> exact SymInput.isOf_of_kind he (by simp [SymInput.kind])
 
 end
 
@@ -615,7 +595,7 @@ variable (L : Layout) (T : List TypeDecl) (P : List AnySite) (v : ServiceV) (hc 
 /-- The values of an unrolled step's constants in the model of a run whose step takes the input `x`: the selector holds
 the input's kind, then each kind's values. -/
 noncomputable def stepVals (n i b : Nat) (x : Input v) : List Val :=
-  .int (x.pick : Int) :: (placeKinds (unrollKinds v (shapes v) n (i != 0)) (b + 1)).1.flatMap (kindVals L hc x)
+  .int (x.kind.pick : Int) :: (placeKinds (unrollKinds v (shapes v) n (i != 0)) (b + 1)).1.flatMap (kindVals L hc x)
 
 /-- The step from `s` on `x` after out lines that showed `seen` is one an unrolled step can take: the input's values
 fit the slots, the step stays within the slots, the input is valid and carries only ids from outside or shown
@@ -641,7 +621,7 @@ fitting values from a state within the slots, on a valid input of shown ids, tha
 assertions and decodes to `x`, where `x`'s step meets `goal` wherever a kind's terms say what it is. The state after it
 is `unrollOne_at`'s, for a step of a run. -/
 theorem unrollOne_covers (hL : SortedLayout L) (goal : StepGoal v senv.nT) (S : SymState v) (shown : List (Term × Term))
-    (i b : Nat) (f : Option Nat) {s : State v} {seen : List IdV} (hR : StateRel M L T (shapes v) S s)
+    (i b : Nat) (f : Option (PickKind v)) {s : State v} {seen : List IdV} (hR : StateRel M L T (shapes v) S s)
     (hinv : Step.Inv P s) (h0 : i = 0 → s.pending = []) (hs : IdsExact M L shown seen)
     (hsrt : ∀ t ∈ (unrollOne L T P v senv goal S shown i b f).tys, (L.srt? t).isSome = true)
     (hnr : (unrollOne L T P v senv goal S shown i b f).refused = []) {x : Input v}
@@ -649,7 +629,7 @@ theorem unrollOne_covers (hL : SortedLayout L) (goal : StepGoal v senv.nT) (S : 
     (hnu : ∀ w, (step T v s x).outcome ≠ .refused w)
     (hgoal : ∀ inp t, inp.decode M L chk.callerData = some x → encodeStep L T P v senv S inp = .ok t →
       t.out.Rel M L T (shapes v) s x (step T v s x) → Holds M (goal S inp t.out))
-    (hf : f.all (· == x.pick) = true)
+    (hf : f.all (· == x.kind) = true)
     (hvars : ∀ q (h : q < (stepVals L v chk.callerData senv.nT i b x).length),
       M.vars (b + q) = (stepVals L v chk.callerData senv.nT i b x)[q]) :
     (∀ a ∈ (unrollOne L T P v senv goal S shown i b f).asserts, Holds M a) ∧
@@ -667,7 +647,7 @@ theorem unrollOne_covers (hL : SortedLayout L) (goal : StepGoal v senv.nT) (S : 
   dsimp only at hsplit hat hmem
   simp only [unrollOne, hp] at hsrt hnr ⊢
   simp only [stepVals, hp] at hvars
-  have hb : M.vars b = .int (x.pick : Int) := by simpa using hvars 0 (by simp)
+  have hb : M.vars b = .int (x.kind.pick : Int) := by simpa using hvars 0 (by simp)
   have hlen : ∀ y ∈ inps, (kindVals L hc x y).length = y.tys.length := fun y hy => by
     obtain ⟨⟨p, hpk, c, rfl⟩, -⟩ := hat.2 y hy
     exact (forall2_length (kindVals_sorted hc hpk c x)).symm
@@ -693,7 +673,7 @@ theorem unrollOne_covers (hL : SortedLayout L) (goal : StepGoal v senv.nT) (S : 
       omega
     simp only [e1, List.getElem_cons_succ]
     exact (List.getElem?_eq_some_iff.1 hidx).2
-  generalize hfil : inps.filter (fun inp => f.all (· == inp.pick)) = kept at hnr
+  generalize hfil : inps.filter (fun inp => f.all (· == inp.kind)) = kept at hnr
   generalize hoks : (kept.map fun inp => unrollKind L T P v senv goal S shown (.var b) inp).filterMap
     (fun | .ok x => some x | .error _ => none) = oks
   have hok : ∀ y ∈ oks, ∃ inp ∈ inps, unrollKind L T P v senv goal S shown (.var b) inp = .ok y := fun y hy => by
@@ -740,14 +720,15 @@ theorem unrollOne_covers (hL : SortedLayout L) (goal : StepGoal v senv.nT) (S : 
       exact ⟨SymInput.wf_of_decode hwf hdec, hcodes, hsites, hcond, hokH, hvalid, hknown⟩
     · exact .inl hpk
   -- The input's own kind is picked.
-  have hpickEq : ∀ inp : SymInput v (shapes v) senv.nT, inp.pick = x.pick → Holds M (.eq (.var b) (.int inp.pick)) :=
+  have hpickEq : ∀ inp : SymInput v (shapes v) senv.nT, inp.kind = x.kind →
+      Holds M (.eq (.var b) (.int inp.kind.pick)) :=
     fun inp he => by
       simp only [Holds, Term.denote, hb, he, Val.toBool]
       show Val.beq (.int _) (.int _) = true
       simp [Val.beq]
-  have hfound : ∃ inp ∈ inps, inp.pick = x.pick ∧ ∀ t, encodeStep L T P v senv S inp = .ok t →
+  have hfound : ∃ inp ∈ inps, inp.kind = x.kind ∧ ∀ t, encodeStep L T P v senv S inp = .ok t →
       Holds M (selectsT (.var b) ⟨inp, t⟩) := by
-    have hone : ∀ inp : SymInput v (shapes v) senv.nT, inp.pick = x.pick → (∀ k j to w, inp ≠ .answer k j to w) →
+    have hone : ∀ inp : SymInput v (shapes v) senv.nT, inp.kind = x.kind → (∀ k j to w, inp ≠ .answer k j to w) →
         (∀ ty to w, inp ≠ .unmatched ty to w) → ∀ t, encodeStep L T P v senv S inp = .ok t →
         Holds M (selectsT (.var b) ⟨inp, t⟩) := fun inp he ha hu t ht => by
       rw [selectsT, holds_andT, encodeStep_case_tt ht ha hu]
@@ -883,8 +864,8 @@ noncomputable def runVals (n : Nat) : Nat → Nat → List (Input v) → List Va
 end
 
 /-- Each input's kind is the pick its step fixes, where it fixes one (`unrollOne`). -/
-def PicksFit {v : ServiceV} (fs : List (Option Nat)) (xs : List (Input v)) : Prop :=
-  Forall2 (fun f x => f.all (· == x.pick) = true) fs xs
+def PicksFit {v : ServiceV} (fs : List (Option (PickKind v))) (xs : List (Input v)) : Prop :=
+  Forall2 (fun f x => f.all (· == x.kind) = true) fs xs
 
 theorem forall2_flatMap {α β γ : Type} {R : β → γ → Prop} {f : α → List β} {g : α → List γ} :
     (l : List α) → (∀ a ∈ l, Forall2 R (f a) (g a)) → Forall2 R (l.flatMap f) (l.flatMap g)
@@ -905,7 +886,7 @@ variable {M : Model} {L : Layout} {T : List TypeDecl} {v : ServiceV} {P : List A
 /-- An unrolled step's constants and their values in a run's model: one value per constant, of its sort wherever the
 sort holds one, all data. -/
 theorem unrollOne_vals (goal : StepGoal v senv.nT) (S : SymState v) (shown : List (Term × Term)) (i b : Nat)
-    (f : Option Nat) (x : Input v) :
+    (f : Option (PickKind v)) (x : Input v) :
     Forall2 (SortedIf L) (unrollOne L T P v senv goal S shown i b f).tys (stepVals L v chk.callerData senv.nT i b x) ∧
       ∀ t ∈ (unrollOne L T P v senv goal S shown i b f).tys, t.isData = true := by
   have hat := placeKinds_at _ (b + 1) (unrollKinds_terms senv (ans := i != 0))
@@ -923,11 +904,11 @@ theorem unrollOne_vals (goal : StepGoal v senv.nT) (S : SymState v) (shown : Lis
       exact (unrollKinds_shape chk.callerData hpk c).2.2 t ht
 
 /-- The constant after an unrolled step is past its values. -/
-theorem unrollOne_next_vals (S : SymState v) (shown : List (Term × Term)) (i b : Nat) (f : Option Nat) (x : Input v) :
+theorem unrollOne_next_vals (S : SymState v) (shown : List (Term × Term)) (i b : Nat) (f : Option (PickKind v)) (x : Input v) :
     (unrollOne L T P v senv .taken S shown i b f).next = b + (stepVals L v chk.callerData senv.nT i b x).length := by
   rw [unrollOne_next senv S shown i b f, forall2_length (unrollOne_vals chk senv .taken S shown i b f x).1]
 
-theorem unrollSteps_vals : (xs : List (Input v)) → (fs : List (Option Nat)) → fs.length = xs.length →
+theorem unrollSteps_vals : (xs : List (Input v)) → (fs : List (Option (PickKind v))) → fs.length = xs.length →
     (S : SymState v) → (shown : List (Term × Term)) → (i b : Nat) →
     Forall2 (SortedIf L) (unrollSteps L T P v senv S shown i b fs).tys (runVals L v chk.callerData senv.nT i b xs) ∧
       ∀ t ∈ (unrollSteps L T P v senv S shown i b fs).tys, t.isData = true
@@ -947,7 +928,7 @@ theorem unrollSteps_vals : (xs : List (Input v)) → (fs : List (Option Nat)) �
 /-- The steps of an unrolled run from terms that denote the run's state `s`, after steps whose shown positions are
 exactly `seen`, whose constants hold a fitting run's values, hold their assertions and are that run; the state their
 last step leaves denotes the run's last state, and their shown positions are exactly the ids its out lines showed. -/
-theorem unrollSteps_covers (hL : SortedLayout L) : (xs : List (Input v)) → (fs : List (Option Nat)) →
+theorem unrollSteps_covers (hL : SortedLayout L) : (xs : List (Input v)) → (fs : List (Option (PickKind v))) →
     PicksFit fs xs → (S : SymState v) →
     (shown : List (Term × Term)) → (i b : Nat) → {s : State v} → {seen : List IdV} → StateRel M L T (shapes v) S s →
     Step.Inv P s → (i = 0 → s.pending = []) → IdsExact M L shown seen →
@@ -1013,7 +994,7 @@ step from the initial state, each of the kind its step fixes (`PicksFit`), whose
 model whose variables hold values of their sorts, whose steps are that run, and which satisfies every assertion of the
 run. So the run with a goal has no model exactly when no such run satisfies the goal (`UnrollBase.holds_withGoal`):
 search's "unreached within `d` steps" rests on this. -/
-theorem runs_covered (hL : SortedLayout L) {fs : List (Option Nat)} {B : UnrollBase v senv.nT}
+theorem runs_covered (hL : SortedLayout L) {fs : List (Option (PickKind v))} {B : UnrollBase v senv.nT}
     (hB : unrollBase L T P v senv fs = .ok B) (hnr : B.refused = [])
     {xs : List (Input v)} (hpk : PicksFit fs xs) (hfits : RunFits L T P v chk.callerData [] (Step.State.init v) xs) :
     ∃ M : Model, (∀ n (h : n < B.tys.length), VarSorted L B.tys[n] (M.vars n)) ∧ LayoutSorted L B.tys M ∧
