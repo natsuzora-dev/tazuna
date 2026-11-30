@@ -268,8 +268,9 @@ theorem noModel_breaks (chk : Checked P E T v) (senv : ServiceEnv L v (shapes v)
     have hsupp := Step.run_supp T he chk.reach _ Step.init_inv (Step.init_supp he) ys hshYs.valid
     have hkeys := run_keys T _ (Step.init_keys T hord chk.idle) ys
     obtain ⟨ivs, hivs⟩ := Option.isSome_iff_exists.1 (inputVals_isSome hinX.1)
-    rcases covered chk senv hkeys hW x hivs with ⟨inp, hmem, hc, M, hM, hsel, hS, hxd, hcase⟩ | h
-    · have hpk : inp.kind = k := (SymInput.kind_of_decode hxd).trans hxk
+    rcases covered chk senv hkeys hW x hivs with ⟨inp, hmem, hc, M, hM, hsel, hS, hxd, hcase, -⟩ | h
+    · simp only [List.append_nil] at hM hsel
+      have hpk : inp.kind = k := (SymInput.kind_of_decode hxd).trans hxk
       obtain ⟨a, ha, hun⟩ := hasks inp hmem
       have hinvs := run_inv T chk.reach _ Step.init_inv ys
       obtain ⟨hside, hheld, hcond, hrel⟩ := stepAsk_step chk senv ha hS hinvs hsupp hkeys

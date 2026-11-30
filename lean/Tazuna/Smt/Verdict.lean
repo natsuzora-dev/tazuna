@@ -904,17 +904,6 @@ theorem bound_cond {P : List AnySite} {E : List AnyEffectSite} (chk : Checked P 
     exact ⟨hside.1, hside.2.1⟩
   exact ⟨a.t, stepAsk_t ha, hparts.1, hparts.2, hcond⟩
 
-/-- The questions about the input kind `inp` cover the step from `s` on `x`: some model whose variables hold values of
-their types, and which is an SMT-LIB structure for the questions' declarations, holds the state and the input, in the
-case the questions ask about. A state and an input within the slots are some model's (`decode_reachable`,
-T3). -/
-def Covered (L : Layout) (T : List TypeDecl) (P : List AnySite) (v : ServiceV) (senv : ServiceEnv L v (shapes v))
-    (inp : SymInput v (shapes v) senv.nT) (s : State v) (x : Input v) : Prop :=
-  ∃ (hc : v.caller.isData = true) (M : Model),
-    (∀ j (h : j < (stateTys v (shapes v) ++ inp.tys).length), Sorted L (stateTys v (shapes v) ++ inp.tys)[j] (M.vars j)) ∧
-    LayoutSorted L (stateTys v (shapes v) ++ inp.tys) M ∧
-    (SymState.vars 0).decode M L T (shapes v) = some s ∧ inp.decode M L hc = some x ∧
-    ∀ t, encodeStep L T P v senv (SymState.vars 0) inp = .ok t → Holds M t.out.case
 
 end
 

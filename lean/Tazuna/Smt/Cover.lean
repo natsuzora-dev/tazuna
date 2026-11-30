@@ -405,7 +405,11 @@ theorem query_no_fault (T : List TypeDecl) (s : State v) (i : Fin v.queries.leng
   simp only [step]
   split <;> simp
 
-/-- `Covered`, with the variables after the input's holding `ws`, values of the types `etys`. -/
+/-- The questions about the input kind `inp` cover the step from `s` on `x`, with the variables after the input's holding `ws`, values of
+the types `etys`: some model whose variables hold values of
+their types, and which is an SMT-LIB structure for the questions' declarations, holds the state and the input, in the
+case the questions ask about. A state and an input within the slots are some model's (`decode_reachable`,
+T3). -/
 def CoveredWith (L : Layout) (T : List TypeDecl) (P : List AnySite) (v : ServiceV) (senv : ServiceEnv L v (shapes v))
     (etys : List Ty) (ws : List Val) (inp : SymInput v (shapes v) senv.nT) (s : State v) (x : Input v) : Prop :=
   ∃ (hc : v.caller.isData = true) (M : Model),
@@ -415,6 +419,11 @@ def CoveredWith (L : Layout) (T : List TypeDecl) (P : List AnySite) (v : Service
     (SymState.vars 0).decode M L T (shapes v) = some s ∧ inp.decode M L hc = some x ∧
     (∀ t, encodeStep L T P v senv (SymState.vars 0) inp = .ok t → Holds M t.out.case) ∧
     ∀ j (h : j < ws.length), M.vars (stateWidth v + inp.tys.length + j) = ws[j]
+
+/-- `CoveredWith` with no variables after the input's. -/
+abbrev Covered (L : Layout) (T : List TypeDecl) (P : List AnySite) (v : ServiceV) (senv : ServiceEnv L v (shapes v))
+    (inp : SymInput v (shapes v) senv.nT) (s : State v) (x : Input v) : Prop :=
+  CoveredWith L T P v senv [] [] inp s x
 
 /-- The questions cover every step within the slots from a state whose instances are in the step's form: either some
 input kind's questions cover the state and the input, an answer's at the first slot where its request waits first, or
@@ -603,9 +612,8 @@ theorem covered {E : List AnyEffectSite} (chk : Checked P E T v) (senv : Service
       (∀ f, (step T v s x).outcome ≠ .fault f) ∧ (∀ a, ¬ Step.Begins T s x a) ∧
         (step T v s x).state = s ∧
         ((∃ i c y, x = .query i c y) ∨ ∃ w, step T v s x = ⟨s, .refused w, [], []⟩) := by
-  rcases covered_with chk senv hkeys hs x hx [] [] trivial trivial (by simp) with
-    ⟨inp, hmem, -, hc, M, hM, hsel, hS, hxd, hcase, -⟩ | h
-  · exact .inl ⟨inp, hmem, hc, M, by simpa using hM, by simpa using hsel, hS, hxd, hcase⟩
+  rcases covered_with chk senv hkeys hs x hx [] [] trivial trivial (by simp) with ⟨inp, hmem, -, hcov⟩ | h
+  · exact .inl ⟨inp, hmem, hcov⟩
   · exact .inr h
 
 /-- The step from the moved state fits the slots exactly where the step from the state does. -/
@@ -668,10 +676,7 @@ theorem covered_front {E : List AnyEffectSite} (chk : Checked P E T v) (senv : S
       (∀ f, (step T v s x).outcome ≠ .fault f) ∧ (∀ a, ¬ Step.Begins T s x a) ∧
         (step T v s x).state = s ∧
         ((∃ i c y, x = .query i c y) ∨ ∃ w, step T v s x = ⟨s, .refused w, [], []⟩) := by
-  rcases covered_front_with chk senv hkeys hs x hx [] [] trivial trivial (by simp) with
-    ⟨inp, hmem, hc, M, hM, hsel, hS, hxd, hcase, -⟩ | h
-  · exact .inl ⟨inp, hmem, hc, M, by simpa using hM, by simpa using hsel, hS, hxd, hcase⟩
-  · exact .inr h
+  exact covered_front_with chk senv hkeys hs x hx [] [] trivial trivial (by simp)
 
 /-- What an input kind's lines about the target `g` say, whichever verdict they read: its questions are built, each
 question about a target that meets `g` is unsat or needs no solver (`Question.decided`), and its bound question is unsat (`Prove.proved`) or `F` holds, the fit of the step the line's scope names
@@ -701,7 +706,8 @@ theorem fault_sound {E : List AnyEffectSite} (chk : Checked P E T v) (he : v.Equ
   have hheld := Tazuna.Ir.run_invariants T _ is hinit
   rcases covered_front chk senv hkeys hs x hivs with ⟨inp, hmem, hcov⟩ | h
   · obtain ⟨gs, qs, hqs, htg, hor⟩ := hq inp hmem
-    obtain ⟨hc, M, hM, hsel, hS, hxd, hcase⟩ := hcov
+    obtain ⟨hc, M, hM, hsel, hS, hxd, hcase, -⟩ := hcov
+    simp only [List.append_nil] at hM hsel
     have hno : ∀ q ∈ qs, Unsat L q.ask ∨ q.decided = true → ∃ a ∈ q.script.asserts, ¬ Holds M a := fun q hq' hu =>
       hu.elim (fun hu => hu.noModel_at (questions_tys L T P v senv hqs q hq') (questions_dts L T P v senv hqs q hq')
         (questions_vars L T P v senv hqs q hq') M (fun n h => varSorted_of_sorted (hM n h)) hsel)

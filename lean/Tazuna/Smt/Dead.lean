@@ -228,8 +228,9 @@ theorem unshown_at (chk : Checked P E T v) (he : v.Equivariant) (senv : ServiceE
   have hsupp := Step.run_supp T he chk.reach _ Step.init_inv (Step.init_supp he) is hvalid
   have hkeys := run_keys T _ (Step.init_keys T hord chk.idle) is
   rcases covered_front chk senv hkeys hs x hivs with
-    ⟨inp, hmem, hc, M, hM, hsel, hS, hxd, hcase⟩ | ⟨-, -, -, hq | hf⟩
-  · obtain ⟨a, ha, hshow, hor⟩ := hl inp hmem
+    ⟨inp, hmem, hc, M, hM, hsel, hS, hxd, hcase, -⟩ | ⟨-, -, -, hq | hf⟩
+  · simp only [List.append_nil] at hM hsel
+    obtain ⟨a, ha, hshow, hor⟩ := hl inp hmem
     obtain ⟨hr, hm, -⟩ := Step.front_fields (run T v (Step.State.init v) is).1 x
     obtain ⟨ho, -⟩ := Step.step_front (T := T) (run T v (Step.State.init v) is).1 x
     rw [← hits_front]

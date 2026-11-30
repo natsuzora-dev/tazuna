@@ -866,8 +866,9 @@ theorem state_keeps_fixed (chk : Checked P E T v) (senv : ServiceEnv L v (shapes
       have hq := (step_quiet s x hna).1
       exact ⟨fun ev hev => (by rw [hq] at hev; cases hev), fun _ dv hdv => ⟨fun _ => ⟨dv, by rw [hst]; exact hdv,
         Int.le_refl _⟩, .inr (by rw [hst])⟩⟩
-  rcases covered_front chk senv hkeys hW x hivs with ⟨inp, hmem, hc, M, hM, hsel, hS, hxd, hcase⟩ | ⟨-, -, hst, halt⟩
-  · rw [hfix] at hS
+  rcases covered_front chk senv hkeys hW x hivs with ⟨inp, hmem, hc, M, hM, hsel, hS, hxd, hcase, -⟩ | ⟨-, -, hst, halt⟩
+  · simp only [List.append_nil] at hM hsel
+    rw [hfix] at hS
     obtain ⟨a, -, -, ha, -, -⟩ := hl inp hmem
     have hb : (∃ c ∈ a.bound.script.asserts, ¬ Holds M c) ∨ StepFits L T P v s x := by
       obtain ⟨vs, hvs⟩ : ∃ vs, (stateTys v (shapes v) ++ inp.tys ++ []).mapM L.srt? = some vs :=

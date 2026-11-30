@@ -354,8 +354,9 @@ theorem within_step {E : List AnyEffectSite} (chk : Checked P E T v) (senv : Ser
   have hord : ∀ m ∈ v.machines, m.key.ordered T = true := fun m hm => (chk.keys m hm).2
   rcases inputs_fit chk hin hW x with hx | hu
   · obtain ⟨ivs, hivs⟩ := Option.isSome_iff_exists.1 hx
-    rcases covered_front chk senv hkeys hW x hivs with ⟨inp, hmem, _, M, hM, hsel, hS, hxd, hcase⟩ | h
-    · obtain ⟨gs, qs, hqs, hun⟩ := hb inp hmem
+    rcases covered_front chk senv hkeys hW x hivs with ⟨inp, hmem, _, M, hM, hsel, hS, hxd, hcase, -⟩ | h
+    · simp only [List.append_nil] at hM hsel
+      obtain ⟨gs, qs, hqs, hun⟩ := hb inp hmem
       obtain ⟨hr, hm, -⟩ := Step.front_fields s x
       have hinv' := Step.front_inv hinv x
       obtain ⟨t, ht, hcodes, hsites, hcond⟩ := bound_cond chk senv inp hqs hS hinv' (Step.front_supp hsupp x)

@@ -89,8 +89,9 @@ theorem begins_coded {P : List AnySite} {E : List AnyEffectSite} {T : List TypeD
     (hb : Step.Begins T s x a) : QueueCoded L a := by
   obtain ⟨ivs, hivs⟩ := Option.isSome_iff_exists.1 hx
   have hord : ∀ m ∈ v.machines, m.key.ordered T = true := fun m hm => (chk.keys m hm).2
-  rcases covered_front chk senv hkeys hW x hivs with ⟨inp, hmem, _, M, hM, hsel, hS, hxd, hcase⟩ | h
-  · obtain ⟨gs, qs, hqs, hor⟩ := hq inp hmem
+  rcases covered_front chk senv hkeys hW x hivs with ⟨inp, hmem, _, M, hM, hsel, hS, hxd, hcase, -⟩ | h
+  · simp only [List.append_nil] at hM hsel
+    obtain ⟨gs, qs, hqs, hor⟩ := hq inp hmem
     obtain ⟨hr, hm, -⟩ := Step.front_fields s x
     replace hb := Step.begins_front.2 hb
     replace hfit' := hor.imp_right (stepFits_front (L := L) (P := P)).2
@@ -140,7 +141,7 @@ theorem begins_live {P : List AnySite} {E : List AnyEffectSite} {T : List TypeDe
     (hb : Step.Begins T s x a) :
     ∃ inp ∈ stepInputs v (shapes v) senv.nT (stateWidth v), inp.LiveJ P a ∧ inp.CoJ P a := by
   obtain ⟨ivs, hivs⟩ := Option.isSome_iff_exists.1 hx
-  rcases covered chk senv hkeys hW x hivs with ⟨inp, hmem, _, M, -, -, -, hxd, -⟩ | h
+  rcases covered chk senv hkeys hW x hivs with ⟨inp, hmem, _, M, -, -, -, hxd, -, -⟩ | h
   · exact ⟨inp, hmem, begins_liveJ chk.reach hinv hxd hb, begins_coJ chk.reach hxd hb⟩
   · exact (h.2.1 a hb).elim
 

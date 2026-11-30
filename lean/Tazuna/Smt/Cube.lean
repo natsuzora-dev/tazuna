@@ -165,8 +165,9 @@ theorem within_fits (chk : Checked P E T v) (senv : ServiceEnv L v (shapes v))
     (hkeys : Step.KeysOk T s) (hW : Within L (shapes v) s) {x : Input v} (hx : (inputVals L chk.callerData x).isSome)
     (hfit : StepFits L T P v s x) : Within L (shapes v) (step T v s x).state := by
   obtain ⟨ivs, hivs⟩ := Option.isSome_iff_exists.1 hx
-  rcases covered chk senv hkeys hW x hivs with ⟨inp, hmem, hc, M, hM, hsel, hS, hxd, hcase⟩ | h
-  · obtain ⟨a, ha⟩ := hasks inp hmem
+  rcases covered chk senv hkeys hW x hivs with ⟨inp, hmem, hc, M, hM, hsel, hS, hxd, hcase, -⟩ | h
+  · simp only [List.append_nil] at hM hsel
+    obtain ⟨a, ha⟩ := hasks inp hmem
     exact within_stepRel chk.embeddable (stepAsk_step chk senv ha hS hinv hsupp hkeys hheld hxd hcase (.inr hfit)).2.2.2
       hW
   · rw [h.2.2.1]; exact hW
@@ -332,8 +333,9 @@ theorem noModel_cubes (chk : Checked P E T v) (senv : ServiceEnv L v (shapes v))
     have hsupp := Step.run_supp T he chk.reach _ Step.init_inv (Step.init_supp he) ys hvalidYs
     have hkeys := run_keys T _ (Step.init_keys T hord chk.idle) ys
     obtain ⟨ivs, hivs⟩ := Option.isSome_iff_exists.1 (inputVals_isSome hinX.1)
-    rcases covered chk senv hkeys hW x hivs with ⟨inp, hmem, hc, M, hM, hsel, hS, hxd, hcase⟩ | ⟨-, -, -, hq | hf⟩
-    · obtain ⟨a, ha, hshow⟩ := hasks inp hmem
+    rcases covered chk senv hkeys hW x hivs with ⟨inp, hmem, hc, M, hM, hsel, hS, hxd, hcase, -⟩ | ⟨-, -, -, hq | hf⟩
+    · simp only [List.append_nil] at hM hsel
+      obtain ⟨a, ha, hshow⟩ := hasks inp hmem
       have hpk : inp.kind = k := (SymInput.kind_of_decode hxd).trans hxk
       refine step_unshown chk senv ha (fun q hq => ?_) hS (run_inv T chk.reach _ Step.init_inv ys) hsupp hkeys
         (Tazuna.Ir.run_invariants T _ ys hinit) hxd hcase (.inr hinX.2) (Outcome.taken_fault hnoX) hhit
