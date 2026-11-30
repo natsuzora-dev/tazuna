@@ -47,14 +47,15 @@ variable (L : Layout) (T : List TypeDecl)
 
 /-- A step's terms from the symbolic state and input, by the input's kind. -/
 def encodeStep (P : List AnySite) (v : ServiceV) (senv : StepEnv L (shapes v))
-    (S : SymState v) : (inp : SymInput v (shapes v) senv.nT) → Except Refusal (EncodedStep v inp.stepKind)
+    (S : SymState v) (inp : SymInput v (shapes v) senv.nT) : Except Refusal (EncodedStep v inp.stepKind) :=
+  let live := inp.live P
+  match inp with
   | .command i caller input => do
     let x := v.commands.get i
     let (cc, cx) ← CommandCode.of L x
     let (apply, ca) ← v.apply.code L
     let (inv, ci) ← v.invariants.code L
     let ks ← need (.limit (.slots v.caller)) (callerTerms L x.data.origin x.callers)
-    let live := (SymInput.command (shs := shapes v) (slots := senv.nT) i caller input).live P
     let ⟨o, c, cs⟩ ← encodeCommand L T P live v (shapes v) senv x cc apply inv ks S caller input
     pure ⟨.command o, c, andT cx (andT ca ci), cs⟩
   | .query i caller input => do
@@ -66,19 +67,16 @@ def encodeStep (P : List AnySite) (v : ServiceV) (senv : StepEnv L (shapes v))
   | .answer k j to value => do
     let (apply, ca) ← v.apply.code L
     let (inv, ci) ← v.invariants.code L
-    let live := (SymInput.answer (v := v) (shs := shapes v) k j to value).live P
     let ⟨o, c, cs⟩ ← encodeAnswer L T P live (shapes v) k (shapes v)[k] senv j apply inv S to value
     pure ⟨.answer o, c, andT ca ci, cs⟩
   | .unmatched t to _ => pure ⟨.unmatched (answerUnmatchedT L senv t S.pending to), tt, tt, tt⟩
   | .event i value => do
     let (ec, ce) ← EventCode.of L v i
-    let live := (SymInput.event (shs := shapes v) (slots := senv.nT) i value).live P
     let ⟨o, c, cs⟩ ← encodeEvent L T P live v (shapes v) senv ec S value
     pure ⟨.event o, c, ce, cs⟩
   | .clock time tm => do
     let (apply, ca) ← v.apply.code L
     let (inv, ci) ← v.invariants.code L
-    let live := (SymInput.clock (v := v) (shs := shapes v) (slots := senv.nT) time tm).live P
     let ⟨o, c, cs⟩ ← encodeClock L T P live v (shapes v) senv apply inv S time tm
     pure ⟨.clock o, c, andT ca ci, cs⟩
 
