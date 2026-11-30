@@ -626,7 +626,7 @@ def proveStage (cm : CheckedModel) (name : String) (opts : Options) (deadline : 
   let c := cm.checked
   let model := cm.model
   let rm : RunModel := ⟨name, model⟩
-  let solver := { (← Solver.find) with rlimit := model.rlimit.toNat, deadline }
+  let solver := { (← Solver.find) with rlimit := model.rlimitNat, deadline }
   -- The engine's own digest names this build in the direct keys; it is read while the questions are built.
   let engine ← IO.asTask (prio := .dedicated) do return Sha256.hex (← IO.FS.readBinFile (← IO.appPath))
   let z3 ← IO.asTask (prio := .dedicated) solver.digest

@@ -264,7 +264,7 @@ def searchStage (cm : CheckedModel) (name dir : String) (opts : Options) (deadli
   -- At most `jobs` solvers run at once, and at most `jobs` depth builds; a search builds its cubes' scripts while
   -- others' solvers run.
   let gate ← Std.Semaphore.new opts.jobs
-  let solver := { (← Solver.find) with gate := some gate, rlimit := model.rlimit.toNat, deadline }
+  let solver := { (← Solver.find) with gate := some gate, rlimit := model.rlimitNat, deadline }
   let pool ← Std.Semaphore.new opts.jobs
   let cache := p.cache
   let inputs := p.inputs

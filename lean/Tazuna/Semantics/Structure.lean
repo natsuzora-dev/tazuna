@@ -339,6 +339,12 @@ def ScopeV.createsOf (sc : ScopeV) (v : ServiceV) : List (CreateV v.records) :=
 def ScopeV.boundsOf (sc : ScopeV) (v : ServiceV) : BoundsV v.records :=
   { creates := sc.createsOf v, items := sc.items, steps := sc.steps }
 
+/-- The explore caps and the resource limit as counts, for everything after check, which rejects a depth below 0 and
+a state cap or resource limit below 1 (`Illegal.model`); the only places that convert. -/
+def ScopeV.exploreDepthNat (sc : ScopeV) : Nat := sc.exploreDepth.toNat
+def ScopeV.exploreStatesNat (sc : ScopeV) : Nat := sc.exploreStates.toNat
+def ModelV.rlimitNat (m : ModelV) : Nat := m.rlimit.toNat
+
 /-- The scope the model gives the service, by its name. -/
 def ModelV.scopeOf (m : ModelV) (v : ServiceV) : Option ScopeV := m.scopes.find? (·.service == v.name)
 

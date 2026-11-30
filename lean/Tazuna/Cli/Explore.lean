@@ -207,7 +207,7 @@ def exploreStage (cm : CheckedModel) (name dir : String) (opts : Options) (deadl
         commutes := commutes.push (pr.target, owns[k1], owns[k2])
     let checks := commutes.toList.map (·.2)
     let task ← IO.asTask (prio := .dedicated)
-      (pure (search c.T v sc sc.exploreDepth.toNat sc.exploreStates.toNat checks))
+      (pure (search c.T v sc sc.exploreDepthNat sc.exploreStatesNat checks))
     let found? ← match deadline with
       | none => pure (some (← IO.ofExcept (← IO.wait task)))
       | some d =>
