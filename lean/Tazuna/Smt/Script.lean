@@ -21,14 +21,14 @@ def Datatype.text (i : Nat) (d : Datatype) : String :=
     s!"({(Name.ctor i k).text}{String.join fields})"
   s!"(declare-datatypes ((D{i} 0)) (({" ".intercalate (d.ctors.zipIdx.map fun (fs, k) => ctor k fs)})))"
 
-/-- The sort of a term, given the sorts of the datatypes' fields, of the variables and of the definitions. -/
-def Term.srt? (dts : List Datatype) (vars : List Srt) (defs : Array Srt) : Term → Option Srt
+/-- The sort of a script term, given the sorts of the datatypes' fields, of the variables and of the definitions. -/
+def STerm.srt? (dts : List Datatype) (vars : List Srt) (defs : Array Srt) : STerm → Option Srt
   | .var n => vars[n]?
   | .ref i => defs[i]?
   | .int _ | .add .. | .sub .. | .mul .. | .div .. | .mod .. | .len _ => some .int
   | .str _ | .cat .. => some .str
   | .bool _ | .not _ | .and .. | .or .. | .eq .. | .lt .. | .le .. | .slt .. | .is .. => some .bool
-  | .ite _ a _ | .shared _ a => a.srt? dts vars defs
+  | .ite _ a _ => a.srt? dts vars defs
   | .ctor d _ _ => some (.dt d)
   | .app .. => some .int
   | .sel d k j _ => do (← (← (← dts[d]?).ctors[k]?)[j]?)
@@ -45,10 +45,10 @@ structure Script where
   shows : List Nat := []
 
 /-- The line defining `s<i>` as the body `b` of the sort `srt`. -/
-def defineLine (i : Nat) (b : Term) (srt : Srt) : String := s!"(define-fun {(Name.def_ i).text} () {srt.text} {b.print})"
+def defineLine (i : Nat) (b : STerm) (srt : Srt) : String := s!"(define-fun {(Name.def_ i).text} () {srt.text} {b.print})"
 
 /-- The lines defining `s<i>`, `s<i+1>`, ... as the bodies `ds` of their sorts. -/
-def defineLines : Nat → List ((Term × Term) × Srt) → List String
+def defineLines : Nat → List ((Term × STerm) × Srt) → List String
   | _, [] => []
   | i, ((_, b), srt) :: ds => defineLine i b srt :: defineLines (i + 1) ds
 
@@ -94,16 +94,14 @@ def Script.start (s : Script) (header : List String) : ScriptPrefix :=
   ⟨{ s with asserts := [] }, {}, #[], parts, Sha256.hex (frame [parts.head, parts.body, parts.tail]).toUTF8⟩
 
 /-- The sorts of the definitions before `e` with the sort of its body. -/
-def pushSort (dts : List Datatype) (vars : List Srt) (acc : Array Srt) (e : Term × Term) : Option (Array Srt) := do
+def pushSort (dts : List Datatype) (vars : List Srt) (acc : Array Srt) (e : Term × STerm) : Option (Array Srt) := do
   pure (acc.push (← e.2.srt? dts vars acc))
 
 /-- The prefix with `goals` as its next assertions: their shared terms not yet defined, defined after the prefix's
 definitions, and the goals asserted after its assertions, with shared terms as references (`Term.extracts`). The
 digest covers the prefix's digest and the two new pieces, so it names the whole text without hashing the prefix's
-again. `none` when a goal holds a reference itself or a definition has no sort, which the encoder never builds: such a
-script is never sent, as `NoModel` records (`refFree`). -/
+again. `none` when a definition has no sort, which the encoder never builds. -/
 def ScriptPrefix.extend (p : ScriptPrefix) (goals : List Term) : Option ScriptPrefix := do
-  guard (Term.refFrees goals)
   let (gs, D) := Term.extracts goals p.defs
   let fresh := D.entries.toList.drop p.defs.entries.size
   let sorts ← fresh.foldlM (pushSort p.script.datatypes p.script.vars) p.sorts

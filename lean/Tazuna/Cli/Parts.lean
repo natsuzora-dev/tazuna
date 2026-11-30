@@ -22,9 +22,8 @@ private def kids : Term → List Term
 private def opBytes : Term → Nat
   | .var n => 1 + (toString n).length
   | .int n => (toString n).length + (if n < 0 then 4 else 0)
-  | .str s => s.length + 2
+  | .str s => s.1.length + 2
   | .bool b => if b then 4 else 5
-  | .ref i => 1 + (toString i).length
   | .not _ | .and .. | .ite .. | .div .. | .mod .. => 3
   | .or .. | .le .. | .app .. => 2
   | .eq .. | .lt .. | .add .. | .sub .. | .mul .. => 1

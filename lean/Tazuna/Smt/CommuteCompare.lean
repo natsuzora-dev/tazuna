@@ -31,7 +31,7 @@ mutual
 /-- Whether every variable the term reads is below `k`. -/
 def Term.varsLt (k : Nat) : Term → Bool
   | .var n => decide (n < k)
-  | .int _ | .str _ | .bool _ | .ref _ => true
+  | .int _ | .str _ | .bool _ => true
   | .shared _ a | .not a | .len a | .is _ _ a | .sel _ _ _ a => a.varsLt k
   | .and a b | .or a b | .eq a b | .lt a b | .le a b | .add a b | .sub a b | .mul a b | .div a b | .mod a b
   | .cat a b | .slt a b => a.varsLt k && b.varsLt k
@@ -51,14 +51,14 @@ def VarsCache.Ok (k : Nat) (c : VarsCache) : Prop :=
 -- A hash with no bucket has no terms.
 set_option linter.tazuna.silentDefault false in
 mutual
-/-- Whether every variable the term reads is below `k`, as `Term.varsLt` says, with each shared term checked once
-(`Term.refFreeC`). -/
+/-- Whether every variable the term reads is below `k`, as `Term.varsLt` says, with each shared term checked once,
+kept by its hash and confirmed by `Term.same`. -/
 def Term.varsLtC (k : Nat) : Term → VarsCache → Bool × VarsCache
   | .shared h t, c =>
     if (c.getD h []).any (·.same t) then (true, c)
     else let (b, c) := t.varsLtC k c; (b, if b then c.insert h (t :: c.getD h []) else c)
   | .var n, c => (decide (n < k), c)
-  | .int _, c | .str _, c | .bool _, c | .ref _, c => (true, c)
+  | .int _, c | .str _, c | .bool _, c => (true, c)
   | .not a, c | .len a, c | .is _ _ a, c | .sel _ _ _ a, c => a.varsLtC k c
   | .and a b, c | .or a b, c | .eq a b, c | .lt a b, c | .le a b, c | .add a b, c | .sub a b, c | .mul a b, c
   | .div a b, c | .mod a b, c | .cat a b, c | .slt a b, c =>
@@ -140,7 +140,7 @@ theorem Term.varsLtC_ok (k : Nat) : (t : Term) → (c : VarsCache) → c.Ok k �
       split
       · rename_i hb; exact VarsCache.ok_insert ih.2 h (ih.1 ▸ hb)
       · exact ih.2
-  | .var _, c, hc | .int _, c, hc | .str _, c, hc | .bool _, c, hc | .ref _, c, hc => ⟨rfl, hc⟩
+  | .var _, c, hc | .int _, c, hc | .str _, c, hc | .bool _, c, hc => ⟨rfl, hc⟩
   | .not a, c, hc | .len a, c, hc | .is _ _ a, c, hc | .sel _ _ _ a, c, hc => by
     simpa [Term.varsLtC, Term.varsLt] using Term.varsLtC_ok k a c hc
   | .and a b, c, hc | .or a b, c, hc | .eq a b, c, hc | .lt a b, c, hc | .le a b, c, hc | .add a b, c, hc
@@ -187,7 +187,7 @@ mutual
 theorem Term.denote_vars (M : Model) {f : Nat → Val} {k : Nat} (hf : ∀ n < k, f n = M.vars n) :
     (t : Term) → t.varsLt k = true → t.denote { M with vars := f } = t.denote M
   | .var n, h => by simp only [Term.varsLt, decide_eq_true_eq] at h; simp [Term.denote, hf n h]
-  | .ref _, _ | .int _, _ | .str _, _ | .bool _, _ => rfl
+  | .int _, _ | .str _, _ | .bool _, _ => rfl
   | .shared _ a, h | .not a, h | .len a, h | .is _ _ a, h => by
     simp only [Term.varsLt] at h; simp [Term.denote, Term.denote_vars M hf a h]
   | .sel _ _ _ a, h => by

@@ -125,12 +125,10 @@ def modelOf (vs : List (Nat × Val)) : Model :=
   { vars := fun n => (vs.lookup n).getD default, divZero := fun _ => 0, modZero := fun _ => 0,
     selOther := fun _ _ _ _ => default, defs := fun _ => default, funs := fun _ _ => 0 }
 
-/-- Why a script has no text (`ScriptPrefix.extend`): a shared term without a sort, or an assertion holding a reference.
-The encoder builds neither, but no theorem states it, so where it happens it is an engine bug, never a spec's
-undecided line. -/
+/-- Why a script has no text (`ScriptPrefix.extend`): a shared term without a sort. The encoder builds none, but no
+theorem states it, so where it happens it is an engine bug, never a spec's undecided line. -/
 def noText : String :=
-  "the script has a shared term without a sort or an assertion holding a reference; the encoder builds neither " ++
-    "(unproved)"
+  "the script has a shared term without a sort; the encoder builds none (unproved)"
 
 /-- Runs one script and reads the answer; smt-check's runner, which reads a script without text as unknown. -/
 def Solver.run (s : Solver) (script : Script) : IO Answer := do

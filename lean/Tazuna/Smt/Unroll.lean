@@ -220,15 +220,23 @@ def collT (c : Ty) (item : List Ty) (xs : List (SlotItems item.length)) : Option
   if xs.length ≤ n then some (slotsTerm d dt (xs.map (tt, ·) ++ List.replicate (n - xs.length) (.bool false, dflt)))
   else none
 
+/-- The constant term of an id: `idVal` as a term. -/
+def idT (d : Nat) : IdV → Term
+  | .fresh s i => .ctor d 0 [.int s, .int i]
+  | .named s => .ctor d 1 [.str s]
+
+theorem idT_denote (M : Model) (d : Nat) : (x : IdV) → (idT d x).denote M = idVal d x
+  | .fresh _ _ | .named _ => rfl
+
 mutual
 /-- The constant term of a value: what `embedV` gives, as a term, with every free slot holding its sort's default
 items, so the term is well sorted. -/
 def dataT : (t : Ty) → t.den → Option Term
   | .int, n | .span, n => some (.int n)
-  | .str, s => some (.str (s : Str).1)
+  | .str, s => some (.str (s : Str))
   | .point _, n => some (.int n)
   | .dsl .fresh _, n => some (.int (Int.ofNat n))
-  | .id, x => (L.find? .id).map fun (d, _) => (idVal d x).term
+  | .id, x => (L.find? .id).map fun (d, _) => idT d x
   | .bool, x => some (.bool x)
   | .adt i a vs, x => match L.find? (.adt i a vs) with
     | some (d, _) => dataAlts d 0 vs x

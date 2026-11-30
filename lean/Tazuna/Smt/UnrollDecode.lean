@@ -471,7 +471,7 @@ theorem dataT_rel : (t : Ty) → (x : t.den) → (a : Term) → dataT L t x = so
   | .dsl .fresh _, x, a, h => by cases h; rfl
   | .id, x, a, h => by
     obtain ⟨⟨d, n⟩, hf, rfl⟩ := map_some.1 h
-    exact ⟨d, n, hf, Val.denote_term M _⟩
+    exact ⟨d, n, hf, idT_denote M d x⟩
   | .bool, x, a, h => by cases h; rfl
   | .adt i b vs, x, a, h => by
     simp only [dataT] at h

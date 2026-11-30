@@ -252,7 +252,7 @@ theorem firstSlots_sound (hL : SortedLayout L) {t : Ty} (ht : Avail L t) :
 
 theorem reactAt_sound (hL : SortedLayout L) {m : MachineV r e} (h : MachineGot L m) {rc : ReactCode m}
     (hon : CodeOk L P ds H _ rc.on) (hfx : CodeOk L P ds H _ rc.effect)
-    (dn : Nat) (So : List InstSlot) (init : Val) (dflt noneT records now : Term) (evc : Code e)
+    (dn : Nat) (So : List InstSlot) (init : Term) (dflt noneT records now : Term) (evc : Code e)
     (hevc : CodeOk L P ds H e evc) (x : Slot 1 × Term) :
     Sound (fun _ => True) (reactAt L m rc dn So init dflt noneT records now evc x) := by
   obtain ⟨⟨f, xs⟩, first⟩ := x

@@ -493,7 +493,7 @@ def encodePat {t : Ty} {Δ : List Ty} : Pat t Δ → Code t → Except Refusal (
   | .wild, _ => .ok (tt, ())
   | .bind, s => .ok (tt, (s, ()))
   | .int n, s => .ok (.eq s (.int n), ())
-  | .str lit, s => .ok (.eq s (.str lit.1), ())
+  | .str lit, s => .ok (.eq s (.str lit), ())
   | .bool b, s => .ok (if b then s else .not s, ())
   | @Pat.tuple ts _ ps, s => do
     let d ← tupleD L ts
@@ -524,7 +524,7 @@ mutual
 def defaultWith : Ty → Option Term
   | .int | .point _ | .span => some (.int 0)
   | .bool => some (.bool false)
-  | .str => some (.str "")
+  | .str => some (.str (str! ""))
   | .adt i a vs => do
     let (d, _) ← L.find? (.adt i a vs)
     pure (.ctor d 0 (← firstWith vs))
@@ -968,10 +968,10 @@ def primCode (p : Prim) (args : List Ty) (h : p.ok args = true) : Except Refusal
     let (d, _) ← L.findE .id
     pure (.ctor d 1 [name], tt)
   | .externalCommand, _, _ => .ok fun (name, ()) => match name with
-    | .str n => .ok (n, tt)
+    | .str n => .ok (n.1, tt)
     | _ => .error (.limit .dynamicName)
   | .externalQuery, _, _ => .ok fun (name, ens, ()) => match name with
-    | .str n => .ok ((n, ens), tt)
+    | .str n => .ok ((n.1, ens), tt)
     | _ => .error (.limit .dynamicName)
   | .requestCommand, args, _ => .ok fun (name, input, oa, ()) => do
     let it ← Code.termE _ input
@@ -984,10 +984,10 @@ def primCode (p : Prim) (args : List Ty) (h : p.ok args = true) : Except Refusal
       some ens.key, oa.key⟩
     pure (← effectT L key it ens.env oa.env, tt)
   | .command, _, _ => .ok fun (name, _, _, _, _, ()) => match name with
-    | .str n => .ok (n, tt)
+    | .str n => .ok (n.1, tt)
     | _ => .error (.limit .dynamicName)
   | .query, _, _ => .ok fun (name, _, _, _, ()) => match name with
-    | .str n => .ok (n, tt)
+    | .str n => .ok (n.1, tt)
     | _ => .error (.limit .dynamicName)
   | .sendCommand, args, _ => .ok fun (name, input, oa, ()) => do
     let it ← Code.termE _ input
@@ -1016,7 +1016,7 @@ mutual
 /-- The code of an expression whose variables have the codes `σ`, with its condition. -/
 def encode {Γ : List Ty} {t : Ty} : Expr G Γ t → Codes Γ → Enc (Code t)
   | .int n, _ => .ok (.int n, tt)
-  | .str s, _ => .ok (.str s.1, tt)
+  | .str s, _ => .ok (.str s, tt)
   | .bool b, _ => .ok (.bool b, tt)
   | .var v, σ => .ok (v.code σ, tt)
   | .global v, _ => v.enc gs

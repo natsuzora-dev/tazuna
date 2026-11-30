@@ -65,7 +65,7 @@ theorem Term.codeC_ok (d : Nat) : (t : Term) → (c : CodeCache) → c.Ok d →
           have e : (Term.shared h t).code d = some (.shared h t') := by simp [Term.code, ← ih.1]
           exact ⟨e.symm, CodeCache.add_ok ih.2 h e⟩
         | none => simp only at ih ⊢; exact ⟨by simp [Term.code, ← ih.1], ih.2⟩
-  | .var _, c, hc | .int _, c, hc | .str _, c, hc | .bool _, c, hc | .ref _, c, hc => ⟨rfl, hc⟩
+  | .var _, c, hc | .int _, c, hc | .str _, c, hc | .bool _, c, hc => ⟨rfl, hc⟩
   | .not a, c, hc | .len a, c, hc | .is _ _ a, c, hc => by
     have ih := Term.codeC_ok d a c hc
     simp only [Term.codeC, Term.code, ih.1]
@@ -123,7 +123,7 @@ theorem Term.codeNameC_ok (d : Nat) : (t : Term) → (c : CodeCache) → c.Ok d 
     split
     · simp only [ih.1]; exact ⟨by first | rfl | trivial, ih.2⟩
     · exact ⟨rfl, hc⟩
-  | .var _, c, hc | .int _, c, hc | .str _, c, hc | .bool _, c, hc | .ref _, c, hc | .not _, c, hc | .len _, c, hc
+  | .var _, c, hc | .int _, c, hc | .str _, c, hc | .bool _, c, hc | .not _, c, hc | .len _, c, hc
   | .is .., c, hc | .and .., c, hc | .or .., c, hc | .lt .., c, hc | .le .., c, hc | .add .., c, hc | .sub .., c, hc
   | .mul .., c, hc | .div .., c, hc | .mod .., c, hc | .cat .., c, hc | .eq .., c, hc | .slt .., c, hc
   | .ite .., c, hc | .ctor .., c, hc | .app .., c, hc => ⟨rfl, hc⟩
@@ -345,7 +345,7 @@ def Term.nameStrs (d : Nat) (M : Model) : Term → List String
   | .cat a b | .slt a b => a.nameStrs d M ++ b.nameStrs d M
   | .ite c a b => c.nameStrs d M ++ a.nameStrs d M ++ b.nameStrs d M
   | .ctor _ _ args | .app _ args => Term.nameStrss d M args
-  | .var _ | .int _ | .str _ | .bool _ | .ref _ => []
+  | .var _ | .int _ | .str _ | .bool _ => []
 def Term.nameStrss (d : Nat) (M : Model) : List Term → List String
   | [] => []
   | t :: ts => t.nameStrs d M ++ Term.nameStrss d M ts
@@ -357,7 +357,7 @@ theorem Term.isName_mem {d : Nat} {M : Model} : (a : Term) → a.isName d = true
     simp only [Term.isName, Bool.and_eq_true, beq_iff_eq] at h
     obtain ⟨⟨rfl, rfl⟩, rfl⟩ := h
     simp [Term.nameStrs]
-  | .var _, h | .int _, h | .str _, h | .bool _, h | .ref _, h | .not _, h | .len _, h | .is .., h | .and .., h
+  | .var _, h | .int _, h | .str _, h | .bool _, h | .not _, h | .len _, h | .is .., h | .and .., h
   | .or .., h | .eq .., h | .lt .., h | .le .., h | .add .., h | .sub .., h | .mul .., h | .div .., h | .mod .., h
   | .cat .., h | .slt .., h | .ite .., h | .ctor .., h => by simp [Term.isName] at h
 
@@ -487,7 +487,6 @@ mutual
 theorem code_denote : (t t' : Term) → t.code d = some t' → (∀ s ∈ t.nameStrs d M, s ∈ S) →
     t'.denote (codedModel d S M) = codeV d S (t.denote M)
   | .var n, t', h, _ | .int n, t', h, _ | .str n, t', h, _ | .bool n, t', h, _ => by cases h; rfl
-  | .ref _, _, h, _ => by cases h
   | .shared _ a, t', h, hs => by
     simp only [Term.code, Option.map_eq_some_iff] at h
     obtain ⟨a', ha, rfl⟩ := h
@@ -581,7 +580,7 @@ theorem codeName_denote : (t t' : Term) → t.codeName d = some t' → (∀ s �
         simp only [Term.nameStrs]; exact List.mem_append_right _ hm)
       rw [denote_sel, denote_sel, code_denote a a' ha hs', selOf_codeN]
     · cases h
-  | .var _, _, h, _ | .int _, _, h, _ | .str _, _, h, _ | .bool _, _, h, _ | .ref _, _, h, _ | .not _, _, h, _
+  | .var _, _, h, _ | .int _, _, h, _ | .str _, _, h, _ | .bool _, _, h, _ | .not _, _, h, _
   | .len _, _, h, _ | .is .., _, h, _ | .and .., _, h, _ | .or .., _, h, _ | .lt .., _, h, _ | .le .., _, h, _
   | .add .., _, h, _ | .sub .., _, h, _ | .mul .., _, h, _ | .div .., _, h, _ | .mod .., _, h, _ | .cat .., _, h, _
   | .eq .., _, h, _ | .slt .., _, h, _ | .ite .., _, h, _ | .ctor .., _, h, _ | .app .., _, h, _ => by cases h

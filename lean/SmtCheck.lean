@@ -26,6 +26,10 @@ instance {w : Nat} : Inhabited (SlotItems w) := ⟨⟨List.replicate w tt, by si
 
 abbrev E (t : Ty) := Expr [] [] t
 
+/-- The literal term of a rule or kind name a fixture reads; a name outside the SMT-LIB domain gives a Bool, which
+no string equals, so the fixture fails. -/
+def strT (s : String) : Term := if h : inDomain s then .str ⟨s, h⟩ else .bool false
+
 /-- The records `apply` sees. -/
 def recsE {Γ : List Ty} {r : Ty} (x : Expr [] Γ (Ty.applyCtx r)) : Expr [] Γ r := .field (ft := r) "records" 0 (by simp) x
 
@@ -270,7 +274,7 @@ def overflows : List (String × (t : Ty) × E t) :=
 
 def dt : Script :=
   { datatypes := [Datatype.mk [[.int, .str], []], Datatype.mk [[.dt 0]]], vars := [.dt 1, .dt 0],
-    asserts := [.eq (.var 0) (.ctor 1 0 [.ctor 0 0 [.int (-3), .str "x"]]), .eq (.var 1) (.ctor 0 1 [])],
+    asserts := [.eq (.var 0) (.ctor 1 0 [.ctor 0 0 [.int (-3), .str (str! "x")]]), .eq (.var 1) (.ctor 0 1 [])],
     shows := [0, 1] }
 
 /-- `n` slots for every bag and table type, and none beyond its literals for a list: a fixture's lists are built
@@ -409,7 +413,7 @@ def queryScript (goal : List Term) : Except String (Script × QueryOut) := do
   let [(name, holds)] := o.rules | throw "not one rule"
   pure ({ datatypes := dts, vars := [rsrt, .int, .int, .int, .str, .int, .bool, .bool, .str, osrt, psrt],
           asserts := [t.codes, t.sites, t.cond, wf,
-            .eq (.var 6) o.callerOk, .eq (.var 7) holds, .eq (.var 8) (.str name), .eq (.var 9) o.output] ++ goal,
+            .eq (.var 6) o.callerOk, .eq (.var 7) holds, .eq (.var 8) (strT name), .eq (.var 9) o.output] ++ goal,
           shows := List.range 11 }, o)
 
 /-- Goals that only a state that does not decode meets: two occupied slots with one key, a negative counter. The
@@ -524,7 +528,7 @@ def eventScript (goal : List Term) : Except String Script := do
   let [(name, holds)] := o.finish.invariants | throw "not one invariant"
   pure { datatypes := dts, vars := [rsrt, .int, .int, .int, esrt, rsrt, esrt, .bool, .str, psrt],
          asserts := [t.codes, t.sites, t.cond, wf, .eq (.var 5) o.finish.settle.terms.done.records, .eq (.var 6) o.event,
-           .eq (.var 7) holds, .eq (.var 8) (.str name)] ++ goal,
+           .eq (.var 7) holds, .eq (.var 8) (strT name)] ++ goal,
          shows := List.range 10 }
 
 /-- Whether the model's value decodes to a value `==` to `x`. -/
@@ -628,7 +632,7 @@ def evMScript (goal : List InstCheck → List Term) :
   pure ({ datatypes := dts,
           vars := [rsrt, .int, .int, .int, psrt, msrt, esrt, rsrt, esrt, .bool, .str, msrt, psrt, .int],
           asserts := [t.codes, t.sites, t.cond, wf, below, .eq (.var 7) d.records, .eq (.var 8) o.event,
-            .eq (.var 9) holds, .eq (.var 10) (.str name), .eq (.var 11) tbl, .eq (.var 12) o.finish.pending,
+            .eq (.var 9) holds, .eq (.var 10) (strT name), .eq (.var 11) tbl, .eq (.var 12) o.finish.pending,
             .eq (.var 13) d.nextId] ++ goal cs,
           shows := List.range 14 }, checks)
 
@@ -707,7 +711,7 @@ def clockScript (goal : List Term) : Except String Script := do
   let some dts := L.datatypes? | throw "no datatypes"
   let [(name, holds)] := o.finish.invariants | throw "not one invariant"
   pure { datatypes := dts, vars := [rsrt, .int, .int, .int, .int, .bool, .bool, .str, .bool, psrt, psrt, .int],
-         asserts := [t.codes, t.sites, t.cond, wf, below, .eq (.var 5) o.forward, .eq (.var 6) holds, .eq (.var 7) (.str name),
+         asserts := [t.codes, t.sites, t.cond, wf, below, .eq (.var 5) o.forward, .eq (.var 6) holds, .eq (.var 7) (strT name),
            .eq (.var 8) o.found, .eq (.var 10) o.finish.pending, .eq (.var 11) o.finish.settle.terms.done.nextId] ++ goal,
          shows := List.range 12 }
 
@@ -803,9 +807,9 @@ def commandScript (goal : List Term) : Except String Script := do
   pure { datatypes := dts,
          vars := [rsrt, .int, .int, .int, .str, .int, .bool, .bool, .str, .bool, .str, lsrt, .bool, .str, rsrt, .bool,
            .str, psrt],
-         asserts := [t.codes, t.sites, t.cond, wf, .eq (.var 6) o.callerOk, .eq (.var 7) ah, .eq (.var 8) (.str an), .eq (.var 9) o.decided.ok,
-           .eq (.var 10) o.decided.rejection, .eq (.var 11) o.decided.events, .eq (.var 12) eh, .eq (.var 13) (.str en),
-           .eq (.var 14) o.decided.after.records, .eq (.var 15) ih, .eq (.var 16) (.str iname)] ++ goal,
+         asserts := [t.codes, t.sites, t.cond, wf, .eq (.var 6) o.callerOk, .eq (.var 7) ah, .eq (.var 8) (strT an), .eq (.var 9) o.decided.ok,
+           .eq (.var 10) o.decided.rejection, .eq (.var 11) o.decided.events, .eq (.var 12) eh, .eq (.var 13) (strT en),
+           .eq (.var 14) o.decided.after.records, .eq (.var 15) ih, .eq (.var 16) (strT iname)] ++ goal,
          shows := List.range 18 }
 
 def commandCase (solver : Solver) (name : String) (goal : List Term) : IO Bool := do
@@ -1045,12 +1049,12 @@ def ordAgree (solver : Solver) (t : Ty) (ht : t.isData = true) (pairs : List (t.
     | return .error "no order term"
   let mut all := true
   for (a, b) in pairs do
-    let some va := embedV L t (Ty.up t ht a) | return .error "no value"
-    let some vb := embedV L t (Ty.up t ht b) | return .error "no value"
+    let some va := (embedV L t (Ty.up t ht a)).bind Val.term? | return .error "no value"
+    let some vb := (embedV L t (Ty.up t ht b)).bind Val.term? | return .error "no value"
     let script : Script :=
       { datatypes := dts
         vars := [srt, srt, Srt.bool, Srt.bool]
-        asserts := [.eq (.var 0) va.term, .eq (.var 1) vb.term, .eq (.var 2) lt, .eq (.var 3) le]
+        asserts := [.eq (.var 0) va, .eq (.var 1) vb, .eq (.var 2) lt, .eq (.var 3) le]
         shows := [2, 3] }
     match ← solver.run script with
     | .sat vs =>
@@ -1109,9 +1113,9 @@ def answerScript (shift : Int) (goal : List Term) : Except String Script := do
   let [(iname, ih)] := o.finish.invariants | throw "not one invariant"
   pure { datatypes := dts,
          vars := [rsrt, .int, .int, .int, psrt, .int, .int, .bool, .bool, .str, lsrt, rsrt, .bool, .str, psrt],
-         asserts := [t.codes, t.sites, t.cond, wf, .le (.int 0) (.var 5), .eq (.var 7) o.hit, .eq (.var 8) rh, .eq (.var 9) (.str rn),
+         asserts := [t.codes, t.sites, t.cond, wf, .le (.int 0) (.var 5), .eq (.var 7) o.hit, .eq (.var 8) rh, .eq (.var 9) (strT rn),
            .eq (.var 10) o.events, .eq (.var 11) o.finish.settle.terms.done.records, .eq (.var 12) ih,
-           .eq (.var 13) (.str iname), .eq (.var 14) o.finish.pending] ++ goal,
+           .eq (.var 13) (strT iname), .eq (.var 14) o.finish.pending] ++ goal,
          shows := List.range 15 }
 
 /-- The script whose goal is that no slot holds a request of the answer's type that the wire id names. -/
@@ -3424,7 +3428,7 @@ holds a string and declares the id datatype, so what the solver reads codes name
 `Script.absWith`). -/
 def reshared (depth : Nat) : Script :=
   let level (p : Term × Term) : Term × Term := ((Term.and p.1 p.2).share, (Term.and p.2 p.1).share)
-  let base := Term.eq (.var 0) (.str "a")
+  let base := Term.eq (.var 0) (.str (str! "a"))
   let (a, b) := (List.range depth).foldl (fun p _ => level p) (base, base)
   { datatypes := [idDatatype], vars := [.str], asserts := [.and a b] }
 
@@ -3450,21 +3454,6 @@ def reshareCheck (depth : Nat) : IO Bool := do
   if !coded || !plain then
     IO.println s!"smt-check: re-shared chain: no abstract variant (with codes {coded}, without {plain})"; return false
   return true
-
-/-- A script whose assertion holds a reference is never sent: the shared term `x or not x` prints as `s0`, and an
-assertion reading `s0` itself would leave Lean's model free where the solver's `define-fun` fixes it, so asking it
-is an engine bug (`noText`), while the same script without that assertion gets an answer. -/
-def refCheck (solver : Solver) : IO Bool := IO.FS.withTempDir fun tmp => do
-  let shared := (Term.or (.var 0) (.not (.var 0))).share
-  let base : Script := { vars := [.bool], asserts := [shared] }
-  let dir := tmp / "cache"
-  let ok ← match ← solver.runCached dir none { base with asserts := base.asserts ++ [.not (.ref 0)] } with
-    | .error m => pure (m == noText)
-    | .ok (a, _) => IO.println s!"smt-check: an assertion holding a reference was asked: {repr a}"; pure false
-  match ← solver.runCached dir none base with
-  | .ok (.sat _, _) => pure ok
-  | .ok (a, _) => IO.println s!"smt-check: the script without the reference: {repr a}"; pure false
-  | .error m => IO.println s!"smt-check: the script without the reference: {m}"; pure false
 
 /-- A script prints a list's items one space apart inside its parentheses, as solvers print, and a shared term once
 as a definition; the solver answers the printed script. -/
@@ -4120,7 +4109,6 @@ def check (z3 : String) : IO Bool := do
   unless ← eventsCheck solver do ok := false
   unless ← twiceCheck solver do ok := false
   unless ← answerMCheck solver do ok := false
-  unless ← refCheck solver do ok := false
   unless ← unknownCheck solver do ok := false
   unless ← layoutCheck solver do ok := false
   unless ← directCheck solver do ok := false

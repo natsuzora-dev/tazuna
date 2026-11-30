@@ -24,12 +24,13 @@ structure Datatype where
   ctors : List (List Srt)
 deriving DecidableEq, Repr, Inhabited
 
-/-- A term. Variable `n` is the constant `v<n>` a script declares. An Int literal below zero is written `(- n)`;
-negation is `(- 0 a)`. -/
+/-- A term the encoding builds. Variable `n` is the constant `v<n>` a script declares. An Int literal below zero is
+written `(- n)`; negation is `(- 0 a)`. A script holds these terms only through `Term.extract`, which turns each shared
+term into a reference to its definition (`STerm`). -/
 inductive Term where
   | var (n : Nat)
   | int (n : Int)
-  | str (s : String)
+  | str (s : Str)
   | bool (b : Bool)
   | not (a : Term)
   | and (a b : Term)
@@ -59,8 +60,6 @@ inductive Term where
   /-- `t`, which a script defines once however often it occurs (`Term.share` builds it). `h` is a hash of `t` that
   finds repeats quickly; it never decides one. -/
   | shared (h : UInt64) (t : Term)
-  /-- The definition `s<i>` a script makes of a shared term. -/
-  | ref (i : Nat)
   /-- `(u<f> args)`: a function from Ints to an Int that the script declares and leaves to the model, an
   uninterpreted function. -/
   | app (f : Nat) (args : List Term)
@@ -69,7 +68,7 @@ deriving Repr, Inhabited
 mutual
 /-- Equality of terms. Deriving `DecidableEq` fails for a nested inductive, so it is written out. -/
 def Term.beq : Term → Term → Bool
-  | .var a, .var b | .ref a, .ref b => a == b
+  | .var a, .var b => a == b
   | .int a, .int b => a == b
   | .str a, .str b => a == b
   | .bool a, .bool b => a == b
@@ -92,7 +91,7 @@ end
 
 mutual
 theorem Term.beq_refl : (t : Term) → t.beq t = true
-  | .var _ | .ref _ | .int _ | .str _ | .bool _ => by simp [Term.beq]
+  | .var _ | .int _ | .str _ | .bool _ => by simp [Term.beq]
   | .not a | .len a => by simp [Term.beq, Term.beq_refl a]
   | .and a b | .or a b | .eq a b | .lt a b | .le a b | .add a b | .sub a b | .mul a b | .div a b | .mod a b
   | .cat a b | .slt a b => by simp [Term.beq, Term.beq_refl a, Term.beq_refl b]
@@ -106,7 +105,7 @@ end
 
 mutual
 theorem Term.eq_of_beq : (a b : Term) → a.beq b = true → a = b
-  | .var _, b, h | .ref _, b, h | .int _, b, h | .str _, b, h | .bool _, b, h => by
+  | .var _, b, h | .int _, b, h | .str _, b, h | .bool _, b, h => by
     cases b <;> try (simp [Term.beq] at h; done)
     all_goals simp only [Term.beq, beq_iff_eq] at h; rw [h]
   | .not a, b, h | .len a, b, h => by
@@ -197,7 +196,7 @@ the shared terms in it. -/
 def Term.hash0 : Term → UInt64
   | .var n => mixHash 1 (hash n)
   | .int n => mixHash 2 (hash n)
-  | .str s => mixHash 3 (hash s)
+  | .str s => mixHash 3 (hash s.1)
   | .bool b => mixHash 4 (hash b)
   | .not a => mixHash 5 a.hash0
   | .and a b => mixHash 6 (mixHash a.hash0 b.hash0)
@@ -218,7 +217,6 @@ def Term.hash0 : Term → UInt64
   | .is d k a => mixHash 20 (mixHash (hash (d, k)) a.hash0)
   | .sel d k j a => mixHash 21 (mixHash (hash (d, k, j)) a.hash0)
   | .shared h _ => h
-  | .ref i => mixHash 22 (hash i)
   | .app f args => mixHash 24 (mixHash (hash f) (Term.hash0s args))
 def Term.hash0s : List Term → UInt64
   | [] => 23
@@ -229,7 +227,7 @@ end
 it may use more than once, so a script grows with the operations, not with the tree of their terms. -/
 def Term.share (t : Term) : Term :=
   match t with
-  | .var _ | .int _ | .str _ | .bool _ | .ref _ | .shared .. => t
+  | .var _ | .int _ | .str _ | .bool _ | .shared .. => t
   | t => .shared t.hash0 t
 
 /-- A value in a model. -/
@@ -315,7 +313,7 @@ mutual
 def Term.denote (M : Model) : Term → Val
   | .var n => M.vars n
   | .int n => .int n
-  | .str s => .str s
+  | .str s => .str s.1
   | .bool b => .bool b
   | .not a => .bool !(a.denote M).toBool
   | .and a b => .bool ((a.denote M).toBool && (b.denote M).toBool)
@@ -346,11 +344,84 @@ def Term.denote (M : Model) : Term → Val
     | .ctor d' k' vs => if d' = d ∧ k' = k then vs[j]?.getD default else M.selOther d k j (.ctor d' k' vs)
     | v => M.selOther d k j v
   | .shared _ t => t.denote M
-  | .ref i => M.defs i
   | .app f args => .int (M.funs f ((Term.denotes M args).map Val.toInt))
 def Term.denotes (M : Model) : List Term → List Val
   | [] => []
   | t :: ts => t.denote M :: Term.denotes M ts
+end
+
+/-- A term as a script writes it: a term the encoding built (`Term`) with each shared term replaced by a reference to
+its definition (`Term.extract`), or a value a solver's model reads back. -/
+inductive STerm where
+  | var (n : Nat)
+  | int (n : Int)
+  | str (s : Str)
+  | bool (b : Bool)
+  | not (a : STerm)
+  | and (a b : STerm)
+  | or (a b : STerm)
+  | ite (c a b : STerm)
+  | eq (a b : STerm)
+  | lt (a b : STerm)
+  | le (a b : STerm)
+  | add (a b : STerm)
+  | sub (a b : STerm)
+  | mul (a b : STerm)
+  | div (a b : STerm)
+  | mod (a b : STerm)
+  | len (a : STerm)
+  | cat (a b : STerm)
+  | slt (a b : STerm)
+  | ctor (d k : Nat) (args : List STerm)
+  | is (d k : Nat) (a : STerm)
+  | sel (d k j : Nat) (a : STerm)
+  /-- The definition `s<i>` a script makes of a shared term. -/
+  | ref (i : Nat)
+  | app (f : Nat) (args : List STerm)
+deriving Repr, Inhabited
+
+-- As `Term.denote`.
+set_option linter.tazuna.silentDefault false in
+mutual
+/-- What a script term means in a model: as `Term.denote`, with a reference denoting its definition's value. -/
+def STerm.denote (M : Model) : STerm → Val
+  | .var n => M.vars n
+  | .int n => .int n
+  | .str s => .str s.1
+  | .bool b => .bool b
+  | .not a => .bool !(a.denote M).toBool
+  | .and a b => .bool ((a.denote M).toBool && (b.denote M).toBool)
+  | .or a b => .bool ((a.denote M).toBool || (b.denote M).toBool)
+  | .ite c a b => if (c.denote M).toBool then a.denote M else b.denote M
+  | .eq a b => .bool (a.denote M == b.denote M)
+  | .lt a b => .bool (decide ((a.denote M).toInt < (b.denote M).toInt))
+  | .le a b => .bool (decide ((a.denote M).toInt ≤ (b.denote M).toInt))
+  | .add a b => .int ((a.denote M).toInt + (b.denote M).toInt)
+  | .sub a b => .int ((a.denote M).toInt - (b.denote M).toInt)
+  | .mul a b => .int ((a.denote M).toInt * (b.denote M).toInt)
+  | .div a b =>
+    let x := (a.denote M).toInt
+    let y := (b.denote M).toInt
+    .int (if y = 0 then M.divZero x else x / y)
+  | .mod a b =>
+    let x := (a.denote M).toInt
+    let y := (b.denote M).toInt
+    .int (if y = 0 then M.modZero x else x % y)
+  | .len a => .int (a.denote M).toStr.length
+  | .cat a b => .str ((a.denote M).toStr ++ (b.denote M).toStr)
+  | .slt a b => .bool (decide ((a.denote M).toStr < (b.denote M).toStr))
+  | .ctor d k args => .ctor d k (STerm.denotes M args)
+  | .is d k a => .bool (match a.denote M with
+    | .ctor d' k' _ => d' == d && k' == k
+    | _ => false)
+  | .sel d k j a => match a.denote M with
+    | .ctor d' k' vs => if d' = d ∧ k' = k then vs[j]?.getD default else M.selOther d k j (.ctor d' k' vs)
+    | v => M.selOther d k j v
+  | .ref i => M.defs i
+  | .app f args => .int (M.funs f ((STerm.denotes M args).map Val.toInt))
+def STerm.denotes (M : Model) : List STerm → List Val
+  | [] => []
+  | t :: ts => t.denote M :: STerm.denotes M ts
 end
 
 @[simp] theorem Term.denote_share (M : Model) (t : Term) : t.share.denote M = t.denote M := by
@@ -398,9 +469,8 @@ def Term.evalC (M : Model) : Term → EvalCache → Val × EvalCache
     | none => let (w, c) := t.evalC M c; (w, c.add h t w)
   | .var n, c => (M.vars n, c)
   | .int n, c => (.int n, c)
-  | .str s, c => (.str s, c)
+  | .str s, c => (.str s.1, c)
   | .bool b, c => (.bool b, c)
-  | .ref i, c => (M.defs i, c)
   | .not a, c => let (x, c) := a.evalC M c; (.bool !x.toBool, c)
   | .len a, c => let (x, c) := a.evalC M c; (.int x.toStr.length, c)
   | .is d k a, c => let (x, c) := a.evalC M c
@@ -473,7 +543,7 @@ theorem Term.evalC_ok (M : Model) : (t : Term) → (c : EvalCache) → c.Ok M �
       simp only
       rw [ih.1]
       exact EvalCache.add_ok ih.2 h t
-  | .var _, c, hc | .int _, c, hc | .str _, c, hc | .bool _, c, hc | .ref _, c, hc => ⟨rfl, hc⟩
+  | .var _, c, hc | .int _, c, hc | .str _, c, hc | .bool _, c, hc => ⟨rfl, hc⟩
   | .not a, c, hc | .len a, c, hc | .is _ _ a, c, hc | .sel _ _ _ a, c, hc => by
     have ih := Term.evalC_ok M a c hc
     simp only [Term.evalC, Term.denote, ih.1]

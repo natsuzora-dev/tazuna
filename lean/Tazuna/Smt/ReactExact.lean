@@ -65,7 +65,7 @@ theorem react_at_exact (m : MachineV r e) (hpl : m.key.plain = true) (rc : React
     (hS : SlotsDen M (So.map InstSlot.slot) sv) (hp : ys.Perm (Ty.up _ m.table_data tbl).1)
     (hh : Holds2 (ETab L m.key m.state) ys sv)
     {dn nn : Nat} (hdn : L.find? (Ty.next m.state) = some (dn, nn))
-    {init : Val} (hinit : embedV L m.state (Ty.up _ m.state_data m.initial) = some init) (dflt noneT : Term)
+    {init : Term} (hinit : RelV L m.state (Ty.up _ m.state_data m.initial) (init.denote M)) (dflt noneT : Term)
     {f first : Term} {xs : SlotItems 1} {zk : Val} (hf : f.denote M = .bool true) (hxs : Term.denotes M xs.1 = [zk])
     (k : m.key.den0) (hk : RelV L m.key (Ty.up _ m.key_data k) zk)
     {sl : InstSlot} {fx cj : Term}
@@ -102,9 +102,9 @@ theorem react_at_exact (m : MachineV r e) (hpl : m.key.plain = true) (rc : React
     rw [hfind] at hfound
     have hfd : (anyT (hits.map fun (g, h, _) => .and g h)).denote M = .bool false := hfound
     have hst : (Term.ite (anyT (hits.map fun (g, h, _) => .and g h)) (.ite (.is dn 1 ot) (.sel dn 1 0 ot)
-        (pickT dflt hits)) init.term).denote M = init := by
-      simp only [Term.denote, hfd, Val.toBool, Bool.false_eq_true, ite_false, Val.denote_term]
-    have hstr : RelV L m.state (Ty.up _ m.state_data m.initial) init := embed_rel _ _ _ hinit
+        (pickT dflt hits)) init).denote M = init.denote M := by
+      simp only [Term.denote, hfd, Val.toBool, Bool.false_eq_true, ite_false]
+    have hstr : RelV L m.state (Ty.up _ m.state_data m.initial) (init.denote M) := hinit
     have hcx := ctx_rel m hkr (hst ▸ hstr) hrec hnow h7 (need_ok.1 h8)
     have e1 : Holds M (.ite (anyT (hits.map fun (g, h, _) => .and g h)) c1 tt) := by
       simp [holds_ite, hfd, Val.toBool, holds_tt]
@@ -139,7 +139,7 @@ theorem react_at_exact (m : MachineV r e) (hpl : m.key.plain = true) (rc : React
           rw [hon'] at hot
           obtain ⟨vs, hvs, hvsr⟩ := next_rel m hdn _ _ hot
           have hst : (Term.ite (anyT (hits.map fun (g, h, _) => .and g h)) (.ite (.is dn 1 ot) (.sel dn 1 0 ot)
-              (pickT dflt hits)) init.term).denote M = vs := by
+              (pickT dflt hits)) init).denote M = vs := by
             simp [Term.denote, hfd, hvs, Val.toBool]
           have hcx := ctx_rel m hkr (by rw [hst]; exact hvsr) hrec hnow h7 (need_ok.1 h8)
           have e2 : Holds M (.ite (.or (.not (anyT (hits.map fun (g, h, _) => .and g h))) (.is dn 1 ot)) c3 tt) ↔
@@ -163,7 +163,7 @@ theorem react_at_exact (m : MachineV r e) (hpl : m.key.plain = true) (rc : React
           rw [hon'] at hot hrest
           obtain ⟨vs, hvs, hvsr⟩ := next_rel m hdn _ _ hot
           have hst : (Term.ite (anyT (hits.map fun (g, h, _) => .and g h)) (.ite (.is dn 1 ot) (.sel dn 1 0 ot)
-              (pickT dflt hits)) init.term).denote M = vs := by
+              (pickT dflt hits)) init).denote M = vs := by
             simp [Term.denote, hfd, hvs, Val.toBool]
           have hcx := ctx_rel m hkr (by rw [hst]; exact hvsr) hrec hnow h7 (need_ok.1 h8)
           have e2 : Holds M (.ite (.or (.not (anyT (hits.map fun (g, h, _) => .and g h))) (.is dn 1 ot)) c3 tt) ↔
@@ -238,7 +238,7 @@ theorem allT_slots_exact {α : Type} {E : α → List Val → Prop} {P : α → 
     rw [← ih, ← hy, show allT (c :: cs) = .and c (allT cs) from rfl, holds_and]
   | (_, _) :: _, (true, _) :: _, [], _, _, he, _ => by simp [Holds2, occupied, Forall2] at he
 
-theorem reactAt_cond (m : MachineV r e) {rc : ReactCode m} {dn : Nat} {So : List InstSlot} {init : Val}
+theorem reactAt_cond (m : MachineV r e) {rc : ReactCode m} {dn : Nat} {So : List InstSlot} {init : Term}
     {dflt noneT records now : Term} {evc : Code e} {f first : Term} {xs : SlotItems 1} {sl : InstSlot} {fx cj : Term}
     (hg : reactAt L m rc dn So init dflt noneT records now evc ((f, xs), first) = .ok ((sl, fx), cj)) :
     ∃ X, cj = .ite f X tt := by
@@ -323,7 +323,7 @@ theorem react_exact (m : MachineV r e) (hpl : m.key.plain = true) {rc : ReactCod
     · obtain ⟨zk, hzk, hzr⟩ := hey
       have hzr' : RelV L m.key (Ty.up _ hkd (Ty.down _ hkd y)) zk := by rw [Ty.up_down]; exact hzr
       exact react_at_exact (T := T) m hpl _ hon hx recs tnow ev hrec hnow hevc tbl hS hp hh h3
-        (need_ok.1 h9) dflt _ hf hzk (Ty.down _ hkd y) hzr' hg
+        (initial_rel m (need_ok.1 h9)) dflt _ hf hzk (Ty.down _ hkd y) hzr' hg
 
 end
 

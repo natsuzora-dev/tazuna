@@ -65,7 +65,7 @@ theorem Term.scodeC_ok : (t : Term) → (c : SCodeCache) → c.Ok dts vars lit �
         have e : (Term.shared h t).scode dts vars lit = r.map fun (t, s) => (.shared h t, s) := by
           simp [Term.scode, ← ih.1]
         exact ⟨e.symm, SCodeCache.add_ok ih.2 h e⟩
-  | .var _, c, hc | .int _, c, hc | .str _, c, hc | .bool _, c, hc | .ref _, c, hc | .app .., c, hc => ⟨rfl, hc⟩
+  | .var _, c, hc | .int _, c, hc | .str _, c, hc | .bool _, c, hc | .app .., c, hc => ⟨rfl, hc⟩
   | .not a, c, hc | .len a, c, hc | .is _ _ a, c, hc | .sel _ _ _ a, c, hc => by
     have ih := Term.scodeC_ok a c hc
     simp only [Term.scodeC, Term.scode, ih.1]
@@ -330,7 +330,7 @@ def Term.sltStrs (M : Model) : Term → List String
   | .cat a b => a.sltStrs M ++ b.sltStrs M
   | .ite c a b => c.sltStrs M ++ a.sltStrs M ++ b.sltStrs M
   | .ctor _ _ args | .app _ args => Term.sltStrss M args
-  | .var _ | .int _ | .str _ | .bool _ | .ref _ => []
+  | .var _ | .int _ | .str _ | .bool _ => []
 def Term.sltStrss (M : Model) : List Term → List String
   | [] => []
   | t :: ts => t.sltStrs M ++ Term.sltStrss M ts
@@ -469,7 +469,7 @@ theorem scode_denote (h0 : "" ∈ S) (hlit : ∀ x i, lit x = some i → vars[i]
     obtain ⟨i, hi, rfl⟩ := h
     obtain ⟨hv, hl⟩ := hlit x i hi
     simp [Term.denote, scodedModel, hv, hl, scodeV]
-  | .ref _, _, h, _ | .app .., _, h, _ => by simp [Term.scode] at h
+  | .app .., _, h, _ => by simp [Term.scode] at h
   | .shared _ a, r, h, hs => by
     simp only [Term.scode, Option.map_eq_some_iff] at h
     obtain ⟨⟨a', s⟩, ha, rfl⟩ := h

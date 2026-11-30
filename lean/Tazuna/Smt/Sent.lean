@@ -302,7 +302,7 @@ theorem abs_text {s : Script} {ids : Option Nat} {header lits : List String} {go
   obtain ⟨B, hq, habs, hsent⟩ := sent_base hs
   rw [habs] at ha
   obtain ⟨ps1, h1, h2, hp1, h3, hpre, hcache, hlits, horder⟩ := Script.absPrefix_some ha
-  obtain ⟨_, _, _, hqe⟩ := ScriptPrefix.extend_some hq
+  obtain ⟨_, _, hqe⟩ := ScriptPrefix.extend_some hq
   have hd : q.script.datatypes = B.datatypes := by rw [hqe]; rfl
   have hv : q.script.vars = B.vars := by rw [hqe]; rfl
   rw [hsent]

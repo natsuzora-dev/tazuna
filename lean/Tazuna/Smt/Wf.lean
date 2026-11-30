@@ -11,24 +11,38 @@ namespace Tazuna.Smt
 open Tazuna.Ir
 
 mutual
-/-- The term that writes a value as a constant. -/
-def Val.term : Val → Term
-  | .int n => .int n
-  | .bool b => .bool b
-  | .str s => .str s
-  | .ctor d k args => .ctor d k (Val.terms args)
-def Val.terms : List Val → List Term
-  | [] => []
-  | w :: ws => w.term :: Val.terms ws
+/-- The term that writes a value as a constant; none where a string of it lies outside the SMT-LIB domain, which no
+embedded value holds. -/
+def Val.term? : Val → Option Term
+  | .int n => some (.int n)
+  | .bool b => some (.bool b)
+  | .str s => (Str.of? s).map .str
+  | .ctor d k args => (Val.terms? args).map (.ctor d k)
+def Val.terms? : List Val → Option (List Term)
+  | [] => some []
+  | w :: ws => do pure ((← w.term?) :: (← Val.terms? ws))
 end
 
 mutual
-theorem Val.denote_term (M : Model) : (w : Val) → w.term.denote M = w
-  | .int _ | .bool _ | .str _ => rfl
-  | .ctor d k args => by simp only [Val.term, Term.denote, Val.denotes_terms M args]
-theorem Val.denotes_terms (M : Model) : (ws : List Val) → Term.denotes M (Val.terms ws) = ws
-  | [] => rfl
-  | w :: ws => by simp only [Val.terms, Term.denotes, Val.denote_term M w, Val.denotes_terms M ws]
+theorem Val.denote_term (M : Model) : (w : Val) → {t : Term} → w.term? = some t → t.denote M = w
+  | .int _, _, h | .bool _, _, h => by simp only [Val.term?, Option.some.injEq] at h; subst h; rfl
+  | .str s, _, h => by
+    simp only [Val.term?, Option.map_eq_some_iff, Str.of?] at h
+    obtain ⟨a, ha, rfl⟩ := h
+    split at ha
+    · cases ha; rfl
+    · cases ha
+  | .ctor d k args, _, h => by
+    simp only [Val.term?, Option.map_eq_some_iff] at h
+    obtain ⟨ts, hts, rfl⟩ := h
+    simp only [Term.denote, Val.denotes_terms M args hts]
+theorem Val.denotes_terms (M : Model) : (ws : List Val) → {ts : List Term} → Val.terms? ws = some ts →
+    Term.denotes M ts = ws
+  | [], _, h => by simp only [Val.terms?, Option.some.injEq] at h; subst h; rfl
+  | w :: ws, _, h => by
+    simp only [Val.terms?, Option.bind_eq_bind, Option.bind_eq_some_iff, Option.pure_def, Option.some.injEq] at h
+    obtain ⟨t, ht, ts, hts, rfl⟩ := h
+    simp only [Term.denotes, Val.denote_term M w ht, Val.denotes_terms M ws hts]
 end
 
 section

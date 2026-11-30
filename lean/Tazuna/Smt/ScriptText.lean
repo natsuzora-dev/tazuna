@@ -6,10 +6,6 @@ cube, a shared prefix and then the cube's goal, is the text of the cube's whole 
 
 namespace Tazuna.Smt
 
-theorem Term.refFrees_append : (as bs : List Term) → Term.refFrees (as ++ bs) = (Term.refFrees as && Term.refFrees bs)
-  | [], _ => by simp [Term.refFrees]
-  | a :: as, bs => by simp [Term.refFrees, Term.refFrees_append as bs, Bool.and_assoc]
-
 theorem Term.extracts_append : (as bs : List Term) → (D : Defs) → Term.extracts (as ++ bs) D =
     ((Term.extracts as D).1 ++ (Term.extracts bs (Term.extracts as D).2).1,
       (Term.extracts bs (Term.extracts as D).2).2)
@@ -39,7 +35,7 @@ theorem Defs.Le.entries {D D' : Defs} (h : D.Le D') :
   conv => lhs; rw [← List.take_append_drop D.entries.size D'.entries.toList]
   rw [ht]
 
-theorem foldlM_pushSort {dts : List Datatype} {vars : List Srt} : (l : List (Term × Term)) → (init r : Array Srt) →
+theorem foldlM_pushSort {dts : List Datatype} {vars : List Srt} : (l : List (Term × STerm)) → (init r : Array Srt) →
     l.foldlM (pushSort dts vars) init = some r → ∃ ys, r.toList = init.toList ++ ys ∧ ys.length = l.length
   | [], init, r, h => by simp at h; subst h; exact ⟨[], by simp, rfl⟩
   | e :: l, init, r, h => by
@@ -50,7 +46,7 @@ theorem foldlM_pushSort {dts : List Datatype} {vars : List Srt} : (l : List (Ter
     obtain ⟨ys, hys, hl'⟩ := foldlM_pushSort l _ r hl
     exact ⟨srt :: ys, by simp [hys], by simp [hl']⟩
 
-theorem defineLines_append : (i : Nat) → (a b : List ((Term × Term) × Srt)) →
+theorem defineLines_append : (i : Nat) → (a b : List ((Term × STerm) × Srt)) →
     defineLines i (a ++ b) = defineLines i a ++ defineLines (i + a.length) b
   | _, [], _ => by simp [defineLines]
   | i, ((_, _), _) :: a, b => by
@@ -62,7 +58,7 @@ theorem linesText_append (a b : List String) : linesText (a ++ b) = linesText a 
   simp [linesText, String.join_append]
 
 theorem ScriptPrefix.extend_some {p p' : ScriptPrefix} {goals : List Term} (h : p.extend goals = some p') :
-    Term.refFrees goals = true ∧ ∃ sorts,
+    ∃ sorts,
       ((Term.extracts goals p.defs).2.entries.toList.drop p.defs.entries.size).foldlM
         (pushSort p.script.datatypes p.script.vars) p.sorts = some sorts ∧
       p' = ⟨{ p.script with asserts := p.script.asserts ++ goals }, (Term.extracts goals p.defs).2, sorts,
@@ -75,22 +71,20 @@ theorem ScriptPrefix.extend_some {p p' : ScriptPrefix} {goals : List Term} (h : 
             (sorts.toList.drop p.sorts.size))),
           linesText ((Term.extracts goals p.defs).1.map fun g => s!"(assert {g.print})")]).toUTF8⟩ := by
   unfold ScriptPrefix.extend at h
-  by_cases hr : Term.refFrees goals = true
-  · cases hf : ((Term.extracts goals p.defs).2.entries.toList.drop p.defs.entries.size).foldlM
-        (pushSort p.script.datatypes p.script.vars) p.sorts with
-    | none => simp [hr, guard, hf] at h
-    | some sorts =>
-      simp only [hr, guard, ite_true, hf] at h
-      exact ⟨hr, sorts, rfl, (Option.some.inj h).symm⟩
-  · simp [hr, guard, failure] at h
+  cases hf : ((Term.extracts goals p.defs).2.entries.toList.drop p.defs.entries.size).foldlM
+      (pushSort p.script.datatypes p.script.vars) p.sorts with
+  | none => simp [hf] at h
+  | some sorts =>
+    simp only [hf] at h
+    exact ⟨sorts, rfl, (Option.some.inj h).symm⟩
 
 /-- Writing a prefix and then goals after it is writing the script with both at once: the same text in the same
 parts, the same script and the same definitions. -/
 theorem ScriptPrefix.extend_append {p p1 p2 : ScriptPrefix} {as bs : List Term} (hw : p.defs.Wf)
     (h1 : p.extend as = some p1) (h2 : p1.extend bs = some p2) :
     ∃ p', p.extend (as ++ bs) = some p' ∧ p'.parts = p2.parts ∧ p'.script = p2.script := by
-  obtain ⟨hr1, s1, hs1, rfl⟩ := ScriptPrefix.extend_some h1
-  obtain ⟨hr2, s2, hs2, rfl⟩ := ScriptPrefix.extend_some h2
+  obtain ⟨s1, hs1, rfl⟩ := ScriptPrefix.extend_some h1
+  obtain ⟨s2, hs2, rfl⟩ := ScriptPrefix.extend_some h2
   dsimp only at hs2 ⊢
   have hok1 := Term.extracts_ok as p.defs hw
   have hok2 := Term.extracts_ok bs _ hok1.1
@@ -111,9 +105,9 @@ theorem ScriptPrefix.extend_append {p p1 p2 : ScriptPrefix} {as bs : List Term} 
   cases hext : p.extend (as ++ bs) with
   | none =>
     unfold ScriptPrefix.extend at hext
-    simp [Term.refFrees_append, hr1, hr2, Term.extracts_append, hD1, hD2, hfresh, hfold, guard] at hext
+    simp [Term.extracts_append, hD1, hD2, hfresh, hfold] at hext
   | some p' =>
-    obtain ⟨-, s', hs', rfl⟩ := ScriptPrefix.extend_some hext
+    obtain ⟨s', hs', rfl⟩ := ScriptPrefix.extend_some hext
     rw [Term.extracts_append, hD1, hD2, hfresh, hfold, Option.some.injEq] at hs'
     rw [← hs']
     refine ⟨_, rfl, ?_, by simp [List.append_assoc]⟩

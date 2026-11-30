@@ -30,7 +30,6 @@ def Term.code (d : Nat) : Term → Option Term
   | .int n => some (.int n)
   | .str s => some (.str s)
   | .bool b => some (.bool b)
-  | .ref _ => none
   | .not a => (a.code d).map .not
   | .len a => (a.code d).map .len
   | .and a b => do pure (.and (← a.code d) (← b.code d))
@@ -101,7 +100,6 @@ def Term.codeC (d : Nat) : Term → CodeCache → Option Term × CodeCache
   | .int n, c => (some (.int n), c)
   | .str s, c => (some (.str s), c)
   | .bool b, c => (some (.bool b), c)
-  | .ref _, c => (none, c)
   | .not a, c => let (x, c) := a.codeC d c; (x.map .not, c)
   | .len a, c => let (x, c) := a.codeC d c; (x.map .len, c)
   | .is e k a, c => let (x, c) := a.codeC d c; (x.map (.is e k), c)

@@ -152,7 +152,7 @@ def hitAt (m : MachineV r e) (kc : Code m.key) : InstSlot → Except Refusal (Te
 /-- The new table's slot for one slot of the instances bag, the effect it starts, and its condition: flagged by
 `first`, it holds the key and the state of the instance after the event. The effect is the `effect` code's option
 where the instance enters a state (it starts, or `on` gives Enter), else `noneT`. -/
-def reactAt (m : MachineV r e) (rc : ReactCode m) (dn : Nat) (So : List InstSlot) (init : Val)
+def reactAt (m : MachineV r e) (rc : ReactCode m) (dn : Nat) (So : List InstSlot) (init : Term)
     (dflt noneT records now : Term) (evc : Code e) : Slot 1 × Term → Except Refusal ((InstSlot × Term) × Term)
   | ((f, xs), first) => do
     let key := xs[0]
@@ -163,7 +163,7 @@ def reactAt (m : MachineV r e) (rc : ReactCode m) (dn : Nat) (So : List InstSlot
     let octx ← Code.ofDataE _ (← instCtxT L m key old records now)
     let (o, c1) ← rc.on (octx, evc, ())
     let ot ← Code.dataTermE _ o
-    let st := Term.ite found (.ite (.is dn 1 ot) (.sel dn 1 0 ot) old) init.term
+    let st := Term.ite found (.ite (.is dn 1 ot) (.sel dn 1 0 ot) old) init
     let nctx ← Code.ofDataE _ (← instCtxT L m key st records now)
     let entered := Term.or (.not found) (.is dn 1 ot)
     let (x, c2) ← rc.effect (nctx, ())
@@ -200,7 +200,7 @@ def encodeReact (m : MachineV r e) (rc : ReactCode m) (tbl records now ev : Term
   let bagT ← Code.dataTermE _ bag
   let SB := slotsOf me.db me.dtb me.nb 1 bagT
   let So := instSlotsOf me.dd me.dt me.n tbl
-  let init ← need (.limit (.slots m.state)) (embedV L m.state (Ty.up _ m.state_data m.initial))
+  let init ← need (.limit (.slots m.state)) ((embedV L m.state (Ty.up _ m.state_data m.initial)).bind Val.term?)
   let firsts ← firstSlots L m.key [] SB
   let slots ← (SB.zip firsts).mapM (reactAt L m rc me.dn So init me.sdflt (.ctor dopt 1 []) records now evc)
   let pad := List.replicate (me.n - me.nb) (⟨.bool false, me.kdflt, me.sdflt⟩ : InstSlot)
@@ -757,6 +757,13 @@ theorem none_rel {dopt nopt : Nat} (hopt : L.find? (Ty.option (.dsl .effect [e])
     RelV L (Ty.option (.dsl .effect [e])) (.inr (.inl ())) (.ctor dopt 1 []) :=
   ⟨dopt, nopt, hopt, [], rfl, by simp [RelVs]⟩
 
+/-- The term of a machine's initial state denotes it. -/
+theorem initial_rel (m : MachineV r e) {init : Term}
+    (h : (embedV L m.state (Ty.up _ m.state_data m.initial)).bind Val.term? = some init) :
+    RelV L m.state (Ty.up _ m.state_data m.initial) (init.denote M) := by
+  obtain ⟨w, hw, hwt⟩ := Option.bind_eq_some_iff.1 h
+  rw [Val.denote_term M w hwt]; exact embed_rel _ _ _ hw
+
 /-- One occupied slot of the instances bag, holding the key `k`: its new table slot holds `k` and the entry of the
 instance the step gives that key. -/
 theorem react_at (m : MachineV r e) (hpl : m.key.plain = true) (rc : ReactCode m)
@@ -768,7 +775,7 @@ theorem react_at (m : MachineV r e) (hpl : m.key.plain = true) (rc : ReactCode m
     (hS : SlotsDen M (So.map InstSlot.slot) sv) (hp : ys.Perm (Ty.up _ m.table_data tbl).1)
     (hh : Holds2 (ETab L m.key m.state) ys sv)
     {dn nn : Nat} (hdn : L.find? (Ty.next m.state) = some (dn, nn))
-    {init : Val} (hinit : embedV L m.state (Ty.up _ m.state_data m.initial) = some init) (dflt : Term)
+    {init : Term} (hinit : RelV L m.state (Ty.up _ m.state_data m.initial) (init.denote M)) (dflt : Term)
     (hfx : EffectCodeRel (M := M) (L := L) m rc.effect) {dopt nopt : Nat}
     (hopt : L.find? (Ty.option (.dsl .effect [e])) = some (dopt, nopt))
     {f first : Term} {xs : SlotItems 1} {zk : Val} (hf : f.denote M = .bool true) (hxs : Term.denotes M xs.1 = [zk])
@@ -815,9 +822,9 @@ theorem react_at (m : MachineV r e) (hpl : m.key.plain = true) (rc : ReactCode m
       unfold startedOf; rw [hfind]
     rw [hreact, hstarted]
     have hst : (Term.ite (anyT (hits.map fun (g, h, _) => .and g h)) (.ite (.is dn 1 ot) (.sel dn 1 0 ot)
-        (pickT dflt hits)) init.term).denote M = init := by
-      simp only [Term.denote, hfd, Val.toBool, Bool.false_eq_true, ite_false, Val.denote_term]
-    have hstr : RelV L m.state (Ty.up _ m.state_data m.initial) init := embed_rel _ _ _ hinit
+        (pickT dflt hits)) init).denote M = init.denote M := by
+      simp only [Term.denote, hfd, Val.toBool, Bool.false_eq_true, ite_false]
+    have hstr : RelV L m.state (Ty.up _ m.state_data m.initial) (init.denote M) := hinit
     have hcx := ctx_rel m hkr (hst ▸ hstr) hrec hnow h7 (need_ok.1 h8)
     have hc3 : Holds M c3 := by
       have := (holds_ite _ _ _).1 hc23'; simpa [Term.denote, hfd, Val.toBool] using this
@@ -858,7 +865,7 @@ theorem react_at (m : MachineV r e) (hpl : m.key.plain = true) (rc : ReactCode m
         rw [hon'] at hot
         obtain ⟨vs, hvs, hvsr⟩ := next_rel m hdn _ _ hot
         have hst : (Term.ite (anyT (hits.map fun (g, h, _) => .and g h)) (.ite (.is dn 1 ot) (.sel dn 1 0 ot)
-            (pickT dflt hits)) init.term).denote M = vs := by
+            (pickT dflt hits)) init).denote M = vs := by
           simp [Term.denote, hfd, hvs, Val.toBool]
         have hcx := ctx_rel m hkr (by rw [hst]; exact hvsr) hrec hnow h7 (need_ok.1 h8)
         have hc3 : Holds M c3 := by
@@ -871,7 +878,7 @@ theorem react_at (m : MachineV r e) (hpl : m.key.plain = true) (rc : ReactCode m
         · simpa [Term.denote, hfd, hvs, Val.toBool] using hxo
       | .inr y => nomatch y
 
-theorem reactAt_shape (m : MachineV r e) {rc : ReactCode m} {dn : Nat} {So : List InstSlot} {init : Val}
+theorem reactAt_shape (m : MachineV r e) {rc : ReactCode m} {dn : Nat} {So : List InstSlot} {init : Term}
     {dflt noneT records now : Term} {evc : Code e} {f first : Term} {xs : SlotItems 1} {sl : InstSlot} {fx cj : Term}
     (hg : reactAt L m rc dn So init dflt noneT records now evc ((f, xs), first) = .ok ((sl, fx), cj)) :
     ∃ kt et, sl = ⟨first, kt, et⟩ ∧ xs[0] = kt := by
@@ -963,7 +970,7 @@ theorem assemble (m : MachineV r e) (hpl : m.key.plain = true) (rc : ReactCode m
     (hS : SlotsDen M (So.map InstSlot.slot) sv) (hp : ys.Perm (Ty.up _ m.table_data tbl).1)
     (hh : Holds2 (ETab L m.key m.state) ys sv)
     {dn nn : Nat} (hdn : L.find? (Ty.next m.state) = some (dn, nn))
-    {init : Val} (hinit : embedV L m.state (Ty.up _ m.state_data m.initial) = some init) (dflt : Term)
+    {init : Term} (hinit : RelV L m.state (Ty.up _ m.state_data m.initial) (init.denote M)) (dflt : Term)
     (hfx : EffectCodeRel (M := M) (L := L) m rc.effect) {dopt nopt : Nat}
     (hopt : L.find? (Ty.option (.dsl .effect [e])) = some (dopt, nopt)) :
     (SB : List (Slot 1)) → (svB : List (Bool × List Val)) → (ysB : List m.key.den) →
@@ -1147,7 +1154,7 @@ theorem react_step (m : MachineV r e) (hor : m.key.orderable = true) {rc : React
   rw [← instSlotsOf_slot] at hS
   -- The new slots.
   obtain ⟨svN, svX, E, hN, hlN, hwN, hE, hhN, hX, hhX⟩ := assemble (T := T) m hpl _ hon recs tnow ev hrec hnow hevc
-    tbl hS hp hh h3 (need_ok.1 h9) dflt hfx (need_ok.1 h3') _ svB ysB [] [] [] hSB hyB trivial trivial h11
+    tbl hS hp hh h3 (initial_rel m (need_ok.1 h9)) dflt hfx (need_ok.1 h3') _ svB ysB [] [] [] hSB hyB trivial trivial h11
     (mapM_ok _ _ _ h12) (fun o ho => (holds_allT _).1 hcs o.2 (List.mem_map.2 ⟨o, ho, rfl⟩))
   simp only [List.nil_append, List.map_nil] at hE
   rw [show dedupBy (Ty.semWith Dsl.base m.key).2 [] = [] from rfl, List.nil_append] at hE

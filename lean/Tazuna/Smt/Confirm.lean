@@ -112,7 +112,7 @@ def confirmations (vars : List Srt) (lits : List String) (vs : List (Nat × Val)
   let codes := inputs.flatMap fun (_, s, w) => strCodes dts s w
   let named := strictStrings litCodes codes
   let strict := inputs.mapM fun (n, s, w) =>
-    (fixTerm dts (fun c => (named.lookup c).map Term.str) s w).map (Term.eq (.var n))
+    (fixTerm dts (fun c => (named.lookup c).bind fun t => (Str.of? t).map Term.str) s w).map (Term.eq (.var n))
   let loose := inputs.flatMap fun (n, s, w) => looseFix dts s (.var n) w
   (if inputs.length = vars.length && litCodes.length = lits.length then strict.toList else []) ++ [loose]
 

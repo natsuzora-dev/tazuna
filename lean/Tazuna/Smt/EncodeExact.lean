@@ -1121,8 +1121,11 @@ theorem envCodes_notFn {L : Layout} : (Γ : List Ty) → (ρ : Ty.dens Γ) → (
     cases hw : embedV L t x with
     | none => simp [envCodes, hw] at h
     | some w =>
-      cases hc : Code.ofTerm? t w.term with
-      | none => simp [envCodes, hw, hc] at h
+      cases ht : w.term? with
+      | none => simp [envCodes, hw, ht] at h
+      | some tw =>
+      cases hc : Code.ofTerm? t tw with
+      | none => simp [envCodes, hw, ht, hc] at h
       | some c' =>
         cases hcs : envCodes L Γ xs with
         | none => simp [envCodes, hw, hcs] at h

@@ -76,7 +76,7 @@ def Term.scode (dts : List Datatype) (vars : List Srt) (lit : String → Option 
   | .int n => some (.int n, .int)
   | .bool b => some (.bool b, .bool)
   | .str s => (lit s).map fun i => (.var i, .str)
-  | .ref _ | .app .. => none
+  | .app .. => none
   | .not a => scode1 .not .bool .bool (a.scode dts vars lit)
   | .len a => scode1 (fun a => .app 1 [a]) .str .int (a.scode dts vars lit)
   | .and a b => scode2 .and .bool .bool .bool (a.scode dts vars lit) (b.scode dts vars lit)
@@ -179,7 +179,7 @@ def Term.litsInto : Term → Std.HashSet UInt64 × Std.HashSet String → Std.Ha
   | .mul a b, st | .div a b, st | .mod a b, st | .cat a b, st | .slt a b, st => b.litsInto (a.litsInto st)
   | .ite c a b, st => b.litsInto (a.litsInto (c.litsInto st))
   | .ctor _ _ args, st | .app _ args, st => Term.litsIntos args st
-  | .var _, st | .int _, st | .bool _, st | .ref _, st => st
+  | .var _, st | .int _, st | .bool _, st => st
 def Term.litsIntos : List Term → Std.HashSet UInt64 × Std.HashSet String → Std.HashSet UInt64 × Std.HashSet String
   | [], st => st
   | t :: ts, st => Term.litsIntos ts (t.litsInto st)
