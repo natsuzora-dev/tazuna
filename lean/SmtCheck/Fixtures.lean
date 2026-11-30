@@ -66,14 +66,22 @@ def qctxT : Ty := Ty.queryCtx recordsT .int .str
 /-- A refusal as the fixtures' error. -/
 def enc {α : Type} (x : Except Refusal α) : Except String α := x.mapError fun r => s!"no encoding: {repr r}"
 
-/-- A step's terms through `encodeStep`, the encoding `step_encode` proves, for the input of the kind `k` built at the
-layout's pending table size. -/
-def stepOf (k : StepKind) (L : Layout) (P : List AnySite) (v : ServiceV) (S : SymState v)
-    (inp : (slots : Nat) → Except String (SymInput v (shapes v) slots)) : Except String (EncodedStep v k) := do
+/-- The bound question `prove` asks for the input kind, the script a whole step's sizes row measures. -/
+def boundScript (L : Layout) (P : List AnySite) (v : ServiceV)
+    (inp : (slots : Nat) → Except String (SymInput v (shapes v) slots)) : Except String Script := do
   let senv ← enc (ServiceEnv.of L v (shapes v))
-  let i ← inp senv.nT
-  if h : i.stepKind = k then return h ▸ (← enc (encodeStep L prelude P v senv S i))
-  else throw "the input is of another kind"
+  pure (← enc (stepAsk L prelude P v senv (← inp senv.nT))).bound.script
+
+/-- A script over the state at `v0..` and variables of the types `inputs` after it, their sorts read from the layout
+as `stepAsk` reads them, asserting the state well formed with its pending ids below the next id: what a sizes row
+of one encoder adds its assertions to. -/
+def overState (L : Layout) (v : ServiceV) (inputs : List Ty) (asserts : List Term) : Except String Script := do
+  let S : SymState v := SymState.vars 0
+  let some wf := S.wf L (shapes v) | throw "no well-formedness"
+  let below ← enc (pendingBelowT L (shapes v) S.pending S.nextId)
+  let some vars := (stateTys v (shapes v) ++ inputs).mapM L.srt? | throw "no sort"
+  let some dts := L.datatypes? | throw "no datatypes"
+  pure { datatypes := dts, vars, asserts := wf :: below :: asserts }
 
 /-- The answer at the `k`-th pending shape and the `j`-th pending slot. -/
 def answerAt {v : ServiceV} {shs : List (PendingShape v.event)} (k j : Nat) (to value : Term) (slots : Nat) :
@@ -126,13 +134,6 @@ def eventSvc : ServiceV :=
     scenarios := [], declared := [] }
 
 def eventI : Fin eventSvc.subscribes.length := ⟨0, by decide⟩
-
-/-- An event step's terms through `encodeStep`. -/
-def eventTerms (L : Layout) (P : List AnySite) (v : ServiceV) (i : Fin v.subscribes.length) (S : SymState v)
-    (value : Term) : Except String (EventOut v × EncodedStep v .event) := do
-  let t ← stepOf .event L P v S (fun _ => pure (.event i value))
-  let .event o := t.out
-  pure (o, t)
 
 /-! The service `em`: `e` with a machine `calm` whose instances are the records' keys; an instance in state 0 enters
 1 on any event, and its invariant `calm` holds below state 1. -/
@@ -258,8 +259,7 @@ def dueM : MachineV recordsT .int :=
     effect := .closed (startEffectOf dueT), invariants := .closed (.lam (.list .nil)) }
 
 /-! The service `w`: it inserts each event's value into its records, keeps the machine `start`, and lists the
-external `mail`'s command `send`. The event step's script starts from key 3 in state 0, one request pending at wire
-id 2 and next id 40. -/
+external `mail`'s command `send`. -/
 
 def wrapIntE : E (.fn [.int] .int) := .lam (.var .here)
 
@@ -277,31 +277,10 @@ def writeShapes : List (PendingShape writeSvc.event) := writeShapesOf startM
 
 def writeLayout (slots : Nat) : Layout := svcLayout writeSvc slots
 
-/-- v0..v5 the state (v4 the pending table, v5 the instance table), v6 the event value, v7 the new pending table, v8
-the next id after, v9 the records after, v10 the new instance table. -/
-def writeScriptOf (m : MachineV recordsT .int) (L : Layout) : Except String Script := do
-  let v := writeSvcOf m
-  let shs := writeShapesOf m
-  let S := SymState.vars 0
-  let (o, t) ← eventTerms L writeSites v ⟨0, by simp [v, writeSvcOf]⟩ S (.var 6)
-  let d := o.finish.settle.terms.done
-  let below ← enc (pendingBelowT L shs S.pending S.nextId)
-  let some wf := S.wf L (v := v) shs | throw "no well-formedness"
-  let some rsrt := L.srt? recordsT | throw "no records sort"
-  let some psrt := L.srt? (pendingTable shs) | throw "no pending sort"
-  let some msrt := L.srt? m.table | throw "no table sort"
-  let some dts := L.datatypes? | throw "no datatypes"
-  let [tbl] := d.tables.toList | throw "not one machine"
-  pure { datatypes := dts, vars := [rsrt, .int, .int, .int, psrt, msrt, .int, psrt, .int, rsrt, msrt],
-          asserts := [wf, below, t.codes, t.sites, t.cond, .eq (.var 7) o.finish.pending, .eq (.var 8) d.nextId,
-            .eq (.var 9) d.records, .eq (.var 10) tbl],
-          shows := List.range 11 }
-
 def writeScript (slots : Nat) : Except String Script :=
-  writeScriptOf startM (writeLayout slots)
+  boundScript (svcLayout writeSvc slots) writeSites writeSvc fun _ => pure (.event ⟨0, by decide⟩ (.var (stateWidth writeSvc)))
 
-/-! A clock line on `w` with the machine `due`: keys 7 and 3 due at 80 and 100, one request pending at wire id 2,
-next id 40, now 50; the line at 100 names the timer of key 3. -/
+/-! A clock line that names a timer, on `w` with the machine `due`. -/
 
 def clockFireSvc : ServiceV := { writeSvcOf dueM with name := "k", cascade := 2 }
 
@@ -311,60 +290,30 @@ def dueLayout (slots : Nat) : Layout := svcLayout (writeSvcOf dueM) slots
 
 def clockShapes : List (PendingShape clockFireSvc.event) := shapes clockFireSvc
 
-/-- v0..v5 the state (v4 the pending table, v5 the instance table), v6 the line's time, v7 the new pending table, v8
-the next id after, v9 the new instance table, v10 the key the line names. -/
-def clockFireScript (slots : Nat) : Except String Script := do
-  let v := clockFireSvc
-  let L := dueLayout slots
-  let S := SymState.vars 0
-  let t ← stepOf .clock L dueSites v S (fun _ => pure (.clock (.var 6) (some (⟨0, by decide⟩, .var 10))))
-  let .clock o := t.out
-  let below ← enc (pendingBelowT L clockShapes S.pending S.nextId)
-  let some wf := S.wf L (v := v) clockShapes | throw "no well-formedness"
-  let some rsrt := L.srt? recordsT | throw "no records sort"
-  let some psrt := L.srt? (pendingTable clockShapes) | throw "no pending sort"
-  let some msrt := L.srt? dueM.table | throw "no table sort"
-  let some dts := L.datatypes? | throw "no datatypes"
-  let [tbl] := o.finish.settle.terms.done.tables.toList | throw "not one machine"
-  pure { datatypes := dts, vars := [rsrt, .int, .int, .int, psrt, msrt, .int, psrt, .int, msrt, .int],
-          asserts := [wf, below, t.codes, t.sites, t.cond, .eq (.var 7) o.finish.pending,
-            .eq (.var 8) o.finish.settle.terms.done.nextId, .eq (.var 9) tbl],
-          shows := List.range 11 }
+def clockFireScript (slots : Nat) : Except String Script :=
+  let w := stateWidth clockFireSvc
+  boundScript (dueLayout slots) dueSites clockFireSvc fun _ => pure (.clock (.var w) (some (⟨0, by decide⟩, .var (w + 1))))
 
-/-! A list of events in one step on `w`: from no records and no instances, at now 100 and next id 40 with request
-2 pending, the events 3 and 3 run. -/
+/-! A list of events in one step on `w`. -/
 
 /-- The service `w`'s layout, in a program that also writes a list literal of `slots` Ints, as a `decide` returning
 that many events would: the list's slots are its longest literal. -/
 def eventsLayout (slots : Nat) : Layout := svcLayout writeSvc slots ⟨[], [], [], [(.list .int, slots)]⟩
 
-/-- v0..v5 the state (v4 the pending table, v5 the instance table), v6 the event list, v7 the new pending table, v8
-the next id after, v9 the records after, v10 the new instance table. -/
 def eventsScript (slots : Nat) : Except String Script := do
   let L := eventsLayout slots
   let S := SymState.vars 0
   let (apply, ca) ← enc (writeSvc.apply.code L)
   let (dl, nl, dlt) ← enc (collD L (.list .int) [.int])
   let senv ← enc (ServiceEnv.of L writeSvc writeShapes)
-  let (o, c) ← enc (encodeEvents L prelude writeSvc writeShapes senv apply S.now (slotsOf dl dlt nl 1 (.var 6))
+  let events : Term := .var (stateWidth writeSvc)
+  let (o, c) ← enc (encodeEvents L prelude writeSvc writeShapes senv apply S.now (slotsOf dl dlt nl 1 events)
     S.records S.machines S.nextId (.int 0))
-  let (pT, cp) ← enc (encodePending L writeShapes S.pending o.news)
-  let below ← enc (pendingBelowT L writeShapes S.pending S.nextId)
-  let some wf := S.wf L (v := writeSvc) writeShapes | throw "no well-formedness"
-  let some wfl := wfT L (.list .int) (.var 6) | throw "no list well-formedness"
-  let some rsrt := L.srt? recordsT | throw "no records sort"
-  let some psrt := L.srt? (pendingTable writeShapes) | throw "no pending sort"
-  let some msrt := L.srt? startM.table | throw "no table sort"
-  let some lsrt := L.srt? (.list .int) | throw "no list sort"
-  let some dts := L.datatypes? | throw "no datatypes"
-  let [tbl] := o.tables.toList | throw "not one machine"
-  pure { datatypes := dts, vars := [rsrt, .int, .int, .int, psrt, msrt, lsrt, psrt, .int, rsrt, msrt],
-          asserts := [wf, wfl, below, ca, c, cp, .eq (.var 7) pT, .eq (.var 8) o.nextId, .eq (.var 9) o.records,
-            .eq (.var 10) tbl],
-          shows := List.range 11 }
+  let (_, cp) ← enc (encodePending L writeShapes S.pending o.news)
+  let some wfl := wfT L (.list .int) events | throw "no list well-formedness"
+  overState L writeSvc [.list .int] [wfl, ca, c, cp]
 
-/-! The command `twice` on `w`, whose `decide` accepts any positive input with the events [input, input]. The
-command step's script runs alice's `twice 3` from no records, no instances, request 2 pending, next id 40, now 100. -/
+/-! The command `twice` on `w`, whose `decide` accepts any positive input with the events [input, input]. -/
 
 def twiceDecideE : E (.fn [cctxT] (Ty.result (.list .int) .str)) :=
   .lam (.ctor (vs := [[.list .int], [.str]]) ⟨0, by decide⟩ (.cons (.list (.cons inputOf (.cons inputOf .nil))) .nil))
@@ -379,52 +328,16 @@ def twiceShapes : List (PendingShape twiceSvc.event) := shapes twiceSvc
 
 def twiceLayoutOf (slots : Nat) : Layout := svcLayout twiceSvc slots
 
-/-- v0..v5 the state (v4 the pending table, v5 the instance table), v6 the caller, v7 the input, v8 the new pending
-table, v9 the next id after, v10 the records after, v11 the new instance table. -/
-def twiceScriptOf (slots : Nat) : Except String Script := do
-  let L := twiceLayoutOf slots
-  let S := SymState.vars 0
-  let t ← stepOf .command L writeSites twiceSvc S (fun _ => pure (.command ⟨0, by decide⟩ (.var 6) (.var 7)))
-  let .command o := t.out
-  let below ← enc (pendingBelowT L twiceShapes S.pending S.nextId)
-  let some wf := S.wf L (v := twiceSvc) twiceShapes | throw "no well-formedness"
-  let some rsrt := L.srt? recordsT | throw "no records sort"
-  let some psrt := L.srt? (pendingTable twiceShapes) | throw "no pending sort"
-  let some msrt := L.srt? startM.table | throw "no table sort"
-  let some dts := L.datatypes? | throw "no datatypes"
-  let d := o.finish.settle.terms.done
-  let [tbl] := d.tables.toList | throw "not one machine"
-  pure { datatypes := dts, vars := [rsrt, .int, .int, .int, psrt, msrt, .str, .int, psrt, .int, rsrt, msrt],
-          asserts := [wf, below, t.codes, t.sites, t.cond, .eq (.var 8) o.finish.pending, .eq (.var 9) d.nextId,
-            .eq (.var 10) d.records, .eq (.var 11) tbl],
-          shows := List.range 12 }
+def twiceScriptOf (slots : Nat) : Except String Script :=
+  let w := stateWidth twiceSvc
+  boundScript (twiceLayoutOf slots) writeSites twiceSvc fun _ => pure (.command ⟨0, by decide⟩ (.var w) (.var (w + 1)))
 
-/-! An answer on `w`: key 3 in the records and its instance in state 0, at now 100 and next id 40. Request 2 in
-slot 0 is the instance's `send`, whose `on_answer` captured key 3; the answer is Ok to 2. -/
+/-! An answer on `w` to the request in pending slot 0, with wire id 2. -/
 
 def answerMLayoutOf (slots : Nat) : Layout := svcLayout writeSvc slots
 
-/-- v0..v5 the state (v4 the pending table, v5 the instance table), v6 the answer, v7 the new pending table, v8 the
-next id after, v9 the records after, v10 the new instance table. -/
-def answerMScriptOf (slots : Nat) : Except String Script := do
-  let L := answerMLayoutOf slots
-  let S := SymState.vars 0
-  let t ← stepOf .answer L writeSites writeSvc S (answerAt 0 0 (.int 2) (.var 6))
-  let .answer o := t.out
-  let below ← enc (pendingBelowT L writeShapes S.pending S.nextId)
-  let some wf := S.wf L (v := writeSvc) writeShapes | throw "no well-formedness"
-  let some wfa := wfT L (answerTy Ty.nil Ty.nil) (.var 6) | throw "no answer well-formedness"
-  let some rsrt := L.srt? recordsT | throw "no records sort"
-  let some psrt := L.srt? (pendingTable writeShapes) | throw "no pending sort"
-  let some msrt := L.srt? startM.table | throw "no table sort"
-  let some asrt := L.srt? (answerTy Ty.nil Ty.nil) | throw "no answer sort"
-  let some dts := L.datatypes? | throw "no datatypes"
-  let d := o.finish.settle.terms.done
-  let [tbl] := d.tables.toList | throw "not one machine"
-  pure { datatypes := dts, vars := [rsrt, .int, .int, .int, psrt, msrt, asrt, psrt, .int, rsrt, msrt],
-          asserts := [wf, wfa, below, t.codes, t.sites, t.cond, o.hit, .eq (.var 7) o.finish.pending, .eq (.var 8) d.nextId,
-            .eq (.var 9) d.records, .eq (.var 10) tbl],
-          shows := List.range 11 }
+def answerMScriptOf (slots : Nat) : Except String Script :=
+  boundScript (answerMLayoutOf slots) writeSites writeSvc (answerAt 0 0 (.int 2) (.var (stateWidth writeSvc)))
 
 /-! The handle of the own command `put`. -/
 
@@ -436,7 +349,7 @@ def putHandleE {Γ : List Ty} : Expr [] Γ (.dsl .command [recordsT, .int, .str,
           (.cons (.close ⟨"m.f20", 3⟩ .nil rfl rfl (.lam (.list .nil) : E (.fn [cctxT, recordsT] Ty.rules))) .nil)))))
 
 /-! An own command's internal step: `twice` runs as an own effect whose `on_answer` captured 5 and returns [5] on
-any answer, from the state of the command step. -/
+any answer. -/
 
 def answerFiveE : Expr [] [.int] (.fn [Ty.result Ty.nil .str] (.list .int)) := .lam (.list (.cons (.var (.there .here)) .nil))
 
@@ -444,9 +357,6 @@ def answerFive : Site [.int] (.fn [Ty.result Ty.nil .str] (.list .int)) := ⟨�
 
 def internalLayoutOf (slots : Nat) : Layout := svcLayout twiceSvc slots (siteParts answerFive)
 
-/-- v0..v5 the state (v4 the pending table, v5 the instance table), v6 unused (an own step runs as `Own`), v7 the
-input, v8 the records after, v9 the next id after, v10 the instance table after, then per new request slot its flag
-and id. -/
 def internalScriptOf (slots : Nat) : Except String Script := do
   let L := internalLayoutOf slots
   let S := SymState.vars 0
@@ -455,23 +365,9 @@ def internalScriptOf (slots : Nat) : Except String Script := do
   let some ks := callerTerms L rfl twiceC.callers | throw "no caller terms"
   let senv ← enc (ServiceEnv.of L twiceSvc twiceShapes)
   let some five := Code.ofTerm? .int (.int 5) | throw "no capture code"
-  let (o, cond) ← enc (encodeOwnCommand L prelude twiceSvc twiceShapes senv twiceC cc answerFive (five, ()) apply
-    ks S.records S.now S.fresh S.nextId (.int 0) (← enc (ownOriginT L .str)) (.var 7) S.machines)
-  let below ← enc (pendingBelowT L twiceShapes S.pending S.nextId)
-  let some wf := S.wf L (v := twiceSvc) twiceShapes | throw "no well-formedness"
-  let some rsrt := L.srt? recordsT | throw "no records sort"
-  let some psrt := L.srt? (pendingTable twiceShapes) | throw "no pending sort"
-  let some msrt := L.srt? startM.table | throw "no table sort"
-  let some dts := L.datatypes? | throw "no datatypes"
-  let [tbl] := o.answered.tables.toList | throw "not one machine"
-  let news := o.decided.after.news ++ o.answered.news
-  let slots := news.zipIdx.flatMap fun (sl, j) => [.eq (.var (11 + 2 * j)) sl.flag, .eq (.var (12 + 2 * j)) sl.id]
-  pure { datatypes := dts,
-          vars := [rsrt, .int, .int, .int, psrt, msrt, .str, .int, rsrt, .int, msrt] ++
-            (news.map fun _ => [Srt.bool, .int]).flatten,
-          asserts := [wf, below, cx, ca, cond, .eq (.var 8) o.answered.records, .eq (.var 9) o.answered.nextId,
-            .eq (.var 10) tbl] ++ slots,
-          shows := List.range (11 + 2 * news.length) }
+  let (_, cond) ← enc (encodeOwnCommand L prelude twiceSvc twiceShapes senv twiceC cc answerFive (five, ()) apply
+    ks S.records S.now S.fresh S.nextId (.int 0) (← enc (ownOriginT L .str)) (.var (stateWidth twiceSvc)) S.machines)
+  overState L twiceSvc [.int] [cx, ca, cond]
 
 /-! The own query `next`, which answers its input plus one, and an `on_answer` that returns the answer as the one
 event. -/
@@ -488,7 +384,7 @@ def answerIsEventE : Expr [] [] (.fn [.int] (.list .int)) := .lam (.list (.cons 
 def answerIsEvent : Site [] (.fn [.int] (.list .int)) := ⟨⟨"m.f23", 1⟩, [], .nil, rfl, rfl, answerIsEventE⟩
 
 /-! An own effect's internal step: the service lists `twice` and `next`, and the layout has two own kinds, `twice`
-and `next`, and a third, `twice` answered at a site the program lacks. -/
+and `next`. -/
 
 def dispSvc : ServiceV := { twiceSvc with name := "o", queries := [nextQ] }
 
@@ -506,39 +402,18 @@ def dispLayoutOf (slots : Nat) : Layout :=
     ⟨[], [], [Ty.nil, Ty.result Ty.nil .str, .tuple [.int], .tuple []], []⟩])
   Layout.addTys (fun _ => slots) { L with owns := L.owns ++ [twiceKey, nextKey] } []
 
-/-- v0..v5 the state, v6 the effect, v7 the records after, v8 the next id after, v9 the instance table after, v10 the
-fault, v11 the fresh counter after, then per new request slot its flag and id. -/
 def dispScriptOf (slots : Nat) (effect : Layout → Except Refusal Term) : Except String Script := do
   let L := dispLayoutOf slots
   let S := SymState.vars 0
   let (apply, ca) ← enc (dispSvc.apply.code L)
   let senv ← enc (ServiceEnv.of L dispSvc dispShapes)
-  let eff ← enc (effect L)
-  let ⟨o, cond, codes⟩ ← enc (encodeOwnStep L prelude dispSites none dispSvc dispShapes senv apply S.records S.now
-    S.fresh S.nextId (.int 0) (.var 6) S.machines)
-  let below ← enc (pendingBelowT L dispShapes S.pending S.nextId)
-  let some wf := S.wf L (v := dispSvc) dispShapes | throw "no well-formedness"
-  let some rsrt := L.srt? recordsT | throw "no records sort"
-  let some psrt := L.srt? (pendingTable dispShapes) | throw "no pending sort"
-  let some msrt := L.srt? startM.table | throw "no table sort"
-  let some esrt := L.srt? (.dsl .effect [.int]) | throw "no effect sort"
-  let some dts := L.datatypes? | throw "no datatypes"
-  let [tbl] := o.terms.done.tables.toList | throw "not one machine"
-  let news := o.terms.done.news
-  let slots := news.zipIdx.flatMap fun (sl, j) => [.eq (.var (12 + 2 * j)) sl.flag, .eq (.var (13 + 2 * j)) sl.id]
-  pure { datatypes := dts,
-          vars := [rsrt, .int, .int, .int, psrt, msrt, esrt, rsrt, .int, msrt, .bool, .int] ++
-            (news.map fun _ => [Srt.bool, .int]).flatten,
-          asserts := [wf, below, ca, codes, cond, .eq (.var 6) eff, .eq (.var 7) o.terms.done.records,
-            .eq (.var 8) o.terms.done.nextId, .eq (.var 9) tbl, .eq (.var 10) o.terms.fault,
-            .eq (.var 11) o.terms.fresh] ++ slots,
-          shows := List.range (12 + 2 * news.length) }
+  let eff : Term := .var (stateWidth dispSvc)
+  let ⟨_, cond, codes⟩ ← enc (encodeOwnStep L prelude dispSites none dispSvc dispShapes senv apply S.records S.now
+    S.fresh S.nextId (.int 0) eff S.machines)
+  overState L dispSvc [.dsl .effect [.int]] [ca, codes, cond, .eq eff (← enc (effect L))]
 
 /-! The cascade: the own queue holds alice's `twice 3` (5 captured) and her `next 3`, at places 0 and 1. -/
 
-/-- v0..v5 the state, v6 the records after, v7 the next id after, v8 the instance table after, v9 whether an internal
-step faults, v10 whether a place past the bound is occupied, v11 the fresh counter after, then per new request slot
-its flag and id. -/
 def cascadeTermsOf (slots fuel : Nat) (effects : List (Layout → Except Refusal Term)) : Except String Script := do
   let L := dispLayoutOf slots
   let S := SymState.vars 0
@@ -548,27 +423,12 @@ def cascadeTermsOf (slots fuel : Nat) (effects : List (Layout → Except Refusal
   let e :: _ := effs | throw "no effect"
   let queue : List OwnSlot := effs.zipIdx.map fun (e, j) => ⟨tt, .int j, e⟩
   let t : StepTerms dispSvc := ⟨.bool false, ⟨S.records, S.machines, S.nextId, [], [], .int effs.length, []⟩, S.fresh⟩
-  let ⟨o, cond, codes⟩ ← enc (encodeSettle L prelude dispSites none dispSvc dispShapes senv apply e S.now
+  let ⟨_, cond, codes⟩ ← enc (encodeSettle L prelude dispSites none dispSvc dispShapes senv apply e S.now
     fuel 0 queue t)
-  let below ← enc (pendingBelowT L dispShapes S.pending S.nextId)
-  let some wf := S.wf L (v := dispSvc) dispShapes | throw "no well-formedness"
-  let some rsrt := L.srt? recordsT | throw "no records sort"
-  let some psrt := L.srt? (pendingTable dispShapes) | throw "no pending sort"
-  let some msrt := L.srt? startM.table | throw "no table sort"
-  let some dts := L.datatypes? | throw "no datatypes"
-  let [tbl] := o.terms.done.tables.toList | throw "not one machine"
-  let news := o.terms.done.news
-  let slots := news.zipIdx.flatMap fun (sl, j) => [.eq (.var (12 + 2 * j)) sl.flag, .eq (.var (13 + 2 * j)) sl.id]
-  pure { datatypes := dts,
-          vars := [rsrt, .int, .int, .int, psrt, msrt, rsrt, .int, msrt, .bool, .bool, .int] ++
-            (news.map fun _ => [Srt.bool, .int]).flatten,
-          asserts := [wf, below, ca, codes, cond, .eq (.var 6) o.terms.done.records, .eq (.var 7) o.terms.done.nextId,
-            .eq (.var 8) tbl, .eq (.var 9) o.terms.fault, .eq (.var 10) o.over, .eq (.var 11) o.terms.fresh] ++ slots,
-          shows := List.range (12 + 2 * news.length) }
+  overState L dispSvc [] [ca, codes, cond]
 
 /-! The service `c`: `w` with the command `put` (`twice` renamed) and the reaction `once`, which queues alice's
-`put (ev + 10)`, answered with no events, for an event below 5. Its event step starts from no records, no instances,
-request 2 pending, next id 40, fresh 7 and now 100. -/
+`put (ev + 10)`, answered with no events, for an event below 5. -/
 
 def onceBodyE : Expr [] [] (.fn [Ty.result Ty.nil .str] (.list .int)) := .lam (.list .nil)
 
@@ -596,29 +456,13 @@ def onceKey : OwnKey := .command .int "put" .str .int .str ⟨⟨"m.f24", 1⟩, 
 
 def cascLayout (cascade : Int) (slots : Nat) : Layout := svcLayout (cascSvc cascade) slots
 
-/-- v0..v5 the state, v6 the event value, v7 the records after, v8 the fresh counter after, v9 the next id after, v10
-the pending table after, v11 the instance table after. -/
-def cascEventTermsOf (cascade : Int) (slots : Nat) : Except String Script := do
+def cascEventTermsOf (cascade : Int) (slots : Nat) : Except String Script :=
   let v := cascSvc cascade
-  let shs := cascShapes cascade
-  let L := cascLayout cascade slots
-  let S := SymState.vars 0
-  let (o, t) ← eventTerms L cascSites v ⟨0, by simp [v, cascSvc, writeSvc, writeSvcOf]⟩ S (.var 6)
-  let fo := o.finish
-  let below ← enc (pendingBelowT L shs S.pending S.nextId)
-  let some wf := S.wf L (v := v) shs | throw "no well-formedness"
-  let some rsrt := L.srt? recordsT | throw "no records sort"
-  let some psrt := L.srt? (pendingTable shs) | throw "no pending sort"
-  let some msrt := L.srt? startM.table | throw "no table sort"
-  let some dts := L.datatypes? | throw "no datatypes"
-  let d := fo.settle.terms.done
-  let [tbl] := d.tables.toList | throw "not one machine"
-  pure { datatypes := dts, vars := [rsrt, .int, .int, .int, psrt, msrt, .int, rsrt, .int, .int, psrt, msrt],
-         asserts := [wf, below, t.codes, t.cond, t.sites, .eq (.var 7) d.records, .eq (.var 8) fo.settle.terms.fresh,
-           .eq (.var 9) d.nextId, .eq (.var 10) fo.pending, .eq (.var 11) tbl] }
+  boundScript (cascLayout cascade slots) cascSites v fun _ =>
+    pure (.event ⟨0, by simp [v, cascSvc, writeSvc, writeSvcOf]⟩ (.var (stateWidth v)))
 
 /-! The machine `tick`: `due` whose effect, for a key below 10, is alice's `put (key + 10)` answered with no events,
-in the service `c` without its reaction. The line at 100 fires keys 7 and 3. -/
+in the service `c` without its reaction. -/
 
 def tickCtxT : Ty := Ty.machineCtx .int dueT recordsT
 
@@ -644,28 +488,10 @@ def tickShapes (cascade : Int) : List (PendingShape (tickSvc cascade).event) := 
 
 def tickLayout (cascade : Int) (slots : Nat) : Layout := svcLayout (tickSvc cascade) slots
 
-/-- v0..v5 the state, v6 the line's time, v7 the records after, v8 the fresh counter after, v9 the next id after, v10
-the pending table after, v11 the instance table after, v12 whether the line's timer is found, v13 the key it names. -/
-def tickClockTermsOf (cascade : Int) (slots : Nat) : Except String Script := do
-  let v := tickSvc cascade
-  let shs := tickShapes cascade
-  let L := tickLayout cascade slots
-  let S := SymState.vars 0
-  let t ← stepOf .clock L (tickSites cascade) v S (fun _ => pure (.clock (.var 6) (some (⟨0, Nat.zero_lt_succ _⟩, .var 13))))
-  let .clock o := t.out
-  let below ← enc (pendingBelowT L shs S.pending S.nextId)
-  let some wf := S.wf L (v := v) shs | throw "no well-formedness"
-  let some rsrt := L.srt? recordsT | throw "no records sort"
-  let some psrt := L.srt? (pendingTable shs) | throw "no pending sort"
-  let some msrt := L.srt? tickM.table | throw "no table sort"
-  let some dts := L.datatypes? | throw "no datatypes"
-  let d := o.finish.settle.terms.done
-  let [tbl] := d.tables.toList | throw "not one machine"
-  pure { datatypes := dts,
-          vars := [rsrt, .int, .int, .int, psrt, msrt, .int, rsrt, .int, .int, psrt, msrt, .bool, .int],
-          asserts := [wf, below, t.codes, t.sites, t.cond, .eq (.var 7) d.records, .eq (.var 8) o.finish.settle.terms.fresh,
-            .eq (.var 9) d.nextId, .eq (.var 10) o.finish.pending, .eq (.var 11) tbl, .eq (.var 12) o.found],
-          shows := List.range 14 }
+def tickClockTermsOf (cascade : Int) (slots : Nat) : Except String Script :=
+  let w := stateWidth (tickSvc cascade)
+  boundScript (tickLayout cascade slots) (tickSites cascade) (tickSvc cascade) fun _ =>
+    pure (.clock (.var w) (some (⟨0, Nat.zero_lt_succ _⟩, .var (w + 1))))
 
 /-! The commute service `p` keeps rows of `#(key, value)`, and alice's own commands are `ins k`, which inserts
 `#(k, k)`, `set k`, which writes `#(0, k)`, and `cap k`, which inserts `#(k, k)` and ensures at most one row. -/

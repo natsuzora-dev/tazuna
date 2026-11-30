@@ -37,7 +37,9 @@ def unrolledSum (d : Nat) : Except String Script := do
   let u ← (unroll L prelude (svcParts v).sites v senv d fun _ => pure tt).mapError fun r => s!"no unrolling: {repr r}"
   pure u.ask.script
 
-/-- The step scripts whose sizes are measured, each as a function of the slots (or the bound, or the levels). -/
+/-- The step scripts whose sizes are measured, each as a function of the slots (or the bound, or the levels). A whole
+step's row is the bound question `prove` asks for its input kind; an encoder's row is that encoder's assertions over
+the state. -/
 def sizeRows : List (String × (Nat → Except String Script)) :=
   let twice (L : Layout) : Except Refusal Term := ownT L twiceKey (.int 3) [.int 5]
   let queue := [twice, fun L => ownT L nextKey (.int 3) []]

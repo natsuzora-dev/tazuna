@@ -1,12 +1,12 @@
 event: 1604/4677/15805/57988
-event list: 2821/16152/109117/800167
+event list: 2510/15382/106800/792219
 command: 2946/8627/29253/107569
 answer: 1729/4839/16040/58370
 clock: 2365/5827/16756/54622
-own command step: 4884/14608/49833/183392
-own effect step (2 kinds): 7447/22022/74489/272691
-cascade of 2: 16090/47340/159007/579015
-cascade at 3 slots (bound, not slots): 29666/59283/120059/247779
+own command step: 2639/7249/23608/84914
+own effect step (2 kinds): 3677/10100/32834/117895
+cascade of 2: 10528/30618/102526/373277
+cascade at 3 slots (bound, not slots): 19251/45566/99809/214664
 event with a cascade of 1: 8144/23090/76446/277015
 event with a cascade at 3 slots (bound, not slots): 26011/49502/99469/211351
 clock whose timers queue own commands (bound 2): 13517/39624/132267/479267
