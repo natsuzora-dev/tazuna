@@ -12,6 +12,7 @@ if [ -n "$unlinted" ]; then
   echo "These Lean modules import no tazuna module, so the linters skip them. Import Tazuna.Linter: $unlinted"
   exit 1
 fi
+scripts/layers
 (cd lean && lake build --wfail && lake exe gen-dsl ..)
 
 gleam_version=$(sed -n 's/^version = "\(.*\)"$/\1/p' gleam/gleam.toml)

@@ -1,0 +1,55 @@
+#!/bin/sh
+# Fails on a Lean import against the layer order. Trust flows one way, Gleam -> IR -> Lean semantics -> SMT, so a
+# directory of lean/Tazuna (or a module at its top) imports only itself and the ones its row lists. Smt and Explore
+# are two engines over one semantics and import neither each other; Trace sits below both, since each writes traces.
+# Also fails when Tazuna/Axioms.lean does not reach every module through its imports: its checks see only those.
+set -eu
+cd "$(dirname "$0")/../lean"
+
+layers='
+Linter
+Version   Linter
+Sha256    Linter
+Ir        Linter Sha256
+Semantics Linter Ir
+Trace     Linter Ir Semantics
+Smt       Linter Sha256 Ir Semantics Trace
+Explore   Linter Ir Semantics Trace
+Cli       Linter Version Sha256 Ir Semantics Trace Smt Explore
+Axioms    Linter Version Ir Semantics Trace Smt Explore Cli
+'
+
+find Tazuna -name '*.lean' | sort | xargs grep -H '^import Tazuna\.' | LAYERS="$layers" awk '
+BEGIN {
+  n = split(ENVIRON["LAYERS"], rows, "\n")
+  for (i = 1; i <= n; i++) {
+    k = split(rows[i], w, " ")
+    if (k == 0) continue
+    known[w[1]] = 1
+    ok[w[1] " " w[1]] = 1
+    for (j = 2; j <= k; j++) ok[w[1] " " w[j]] = 1
+  }
+}
+{
+  split($0, a, ":")
+  file = a[1]
+  split(file, p, "/"); from = p[2]; sub(/\.lean$/, "", from)
+  split($2, q, "."); to = q[2]
+  mod = file; sub(/\.lean$/, "", mod); gsub("/", ".", mod)
+  mods[mod] = 1; imports[mod] = imports[mod] " " $2
+  if (!(from in known)) { print file ": " from " has no row in scripts/layers"; bad = 1; next }
+  if (!((from " " to) in ok)) { print file ": " from " may not import " $2; bad = 1 }
+}
+END {
+  stack[1] = "Tazuna.Axioms"; top = 1
+  while (top > 0) {
+    m = stack[top--]
+    if (m in seen) continue
+    seen[m] = 1
+    k = split(imports[m], w, " ")
+    for (j = 1; j <= k; j++) stack[++top] = w[j]
+  }
+  for (m in mods) if (!(m in seen)) { print "Tazuna/Axioms.lean does not reach " m " through its imports"; bad = 1 }
+  exit bad
+}
+'
