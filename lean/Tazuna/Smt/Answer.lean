@@ -328,6 +328,13 @@ end
 section
 variable {M : Model} {L : Layout} {T : List TypeDecl} {v : ServiceV}
 
+/-- What an answer's terms say of its result `r` from the state `s`, for the answer to the wire id `to`. -/
+def AnswerOut.Rel (M : Model) (L : Layout) (T : List TypeDecl) {v : ServiceV} (shs : List (PendingShape v.event))
+    (s : State v) (to : Nat) (o : AnswerOut v) (r : Result v) : Prop :=
+  match brokenIn M o.rules with
+  | n :: ns => r = ⟨s, .refused (.answerBreaks (n :: ns)), [], []⟩
+  | [] => Finished M L T shs o.finish s { state := { s with pending := s.pending.filter (·.id != to) } } .accepted r
+
 /-- An answer at the slot `j` and the shape `sh`: where the codes' conditions hold and the slot holds the request the
 answer names, the condition holds exactly when what the step applies for that request fits (`answerFits`); wherever
 it holds, a broken `ensures` rule makes the answer Invalid, and otherwise the request leaves the pending table, the
@@ -357,11 +364,7 @@ theorem answer_encode {P : List AnySite} {E : List AnyEffectSite} (chk : Checked
     let r := step T v s (.answer to ⟨_, value⟩)
     (Holds M cond ↔ (Holds M o.hit →
       ∀ p, s.pending.find? (·.id == to) = some p → answerFits L.count T shs s p to ⟨_, value⟩)) ∧
-    (Holds M cond → Holds M o.hit →
-      (match brokenIn M o.rules with
-      | n :: ns => r = ⟨s, .refused (.answerBreaks (n :: ns)), [], []⟩
-      | [] => Finished M L T shs o.finish s { state := { s with pending := s.pending.filter (·.id != to) } }
-          .accepted r) ∧
+    (Holds M cond → Holds M o.hit → o.Rel M L T shs s to r ∧
       ∀ p, s.pending.find? (·.id == to) = some p →
         ∀ h : answerTy sh.output sh.rejection = answerTy p.request.output p.request.rejection,
         Step.broken (p.request.holds (h ▸ value)) = [] → ∀ a,
@@ -827,7 +830,7 @@ theorem answer_encode {P : List AnySite} {E : List AnyEffectSite} (chk : Checked
     have hinv' : Step.Inv P s' := hsinv.filterPending _
     refine ⟨?_, fun p hp h hhold a happly => ?_⟩
     · have hr : r = _ := hstep
-      rw [hr, hbroken]
+      rw [AnswerOut.Rel, hr, hbroken]
       cases hb : Step.broken ((sh.pending to (f0, f1, f2, f3, ())).request.holds value) with
       | cons n ns => rfl
       | nil =>

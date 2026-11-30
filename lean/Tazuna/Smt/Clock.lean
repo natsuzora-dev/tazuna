@@ -773,6 +773,16 @@ theorem clock_parts {P : List AnySite} {E : List AnyEffectSite} (chk : Checked P
       rw [Term.denote_share]; simp only [Term.denote, hcntO, Val.toInt]; push_cast; rfl
     exact ⟨rfl, fired_done (shs := shs) s time rfl hR.records hR.fresh hrel hnid hnews hq hown, hinv', hreach, hfrom⟩
 
+/-- What a clock line's terms say of its result `r` from the state `s`, for the line to `time`. -/
+def ClockOut.Rel (M : Model) (L : Layout) (T : List TypeDecl) {v : ServiceV} (shs : List (PendingShape v.event))
+    (s : State v) (time : Int) (o : ClockOut v) (r : Result v) : Prop :=
+  if (o.forward.denote M).toBool then
+    if (o.timely.denote M).toBool then
+      if (o.found.denote M).toBool then Finished M L T shs o.finish s { state := { s with now := time } } .accepted r
+      else r = ⟨s, .refused .timerNotDue, [], []⟩
+    else r = ⟨s, .refused .timerLate, [], []⟩
+  else r = ⟨s, .refused .clockBackwards, [], []⟩
+
 /-- A clock line: where the codes' conditions hold, the condition holds exactly when, for a time not before the
 state's, the timers' and the firing's functions fit and, where the line's timer fires, the step's end fits; wherever
 it holds, a time before the state's is Invalid, a timer the line names that no instance holds due is Invalid, and
@@ -800,13 +810,7 @@ theorem clock_encode {P : List AnySite} {E : List AnyEffectSite} (chk : Checked 
       clockFit L.count { s with now := time } t ∧
       ∀ s' effs, Step.fire { s with now := time } t = some (s', effs) →
         finishFits L.count T shs (Step.start { state := s' } effs))) ∧
-    (Holds M cond →
-      if (o.forward.denote M).toBool then
-        if (o.timely.denote M).toBool then
-          if (o.found.denote M).toBool then Finished M L T shs o.finish s { state := { s with now := time } } .accepted r
-          else r = ⟨s, .refused .timerNotDue, [], []⟩
-        else r = ⟨s, .refused .timerLate, [], []⟩
-      else r = ⟨s, .refused .clockBackwards, [], []⟩) ∧
+    (Holds M cond → o.Rel M L T shs s time r) ∧
     (Holds M cond → ¬ time < s.now → ∀ s' effs,
       Step.fire { s with now := time } t = some (s', effs) →
       ∀ a, Step.start { state := s' } effs = .ok a → QueueCoded L a) := by
@@ -867,7 +871,7 @@ theorem clock_encode {P : List AnySite} {E : List AnyEffectSite} (chk : Checked 
     · simp only [ht, decide_false, toBool_bool, Bool.false_eq_true, ite_false, false_implies, iff_true]
       exact holds_tt
   · rw [holds_ite, hfw] at hc
-    simp only [hfw]
+    simp only [ClockOut.Rel, hfw]
     by_cases ht : s.now ≤ time
     · have hlt : ¬time < s.now := by omega
       simp only [ht, decide_true, toBool_bool, ite_true] at hc ⊢

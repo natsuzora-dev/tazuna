@@ -255,7 +255,7 @@ theorem after_rel_matched {n : Nat} {hc : v.caller.isData = true} {S : SymState 
     cases out with
     | command o =>
       generalize step T v s _ = r at hrel ⊢
-      simp only [StepOut.Rel] at hrel
+      simp only [StepOut.Rel, CommandOut.Rel] at hrel
       simp only [StepOut.after, holds_andT, holds_or, holds_not, holds_allT_rules]
       have hbump := stateRel_bump hR
       -- Where the step is not admitted, it takes a counter and leaves the rest.
@@ -319,7 +319,7 @@ theorem after_rel_matched {n : Nat} {hc : v.caller.isData = true} {S : SymState 
     cases out with
     | answer o =>
       generalize step T v s _ = r at hrel ⊢
-      simp only [StepOut.Rel] at hrel
+      simp only [StepOut.Rel, AnswerOut.Rel] at hrel
       simp only [StepOut.after, holds_or, holds_not, holds_allT_rules]
       split at hrel
       · rename_i m ms hr
@@ -340,7 +340,7 @@ theorem after_rel_matched {n : Nat} {hc : v.caller.isData = true} {S : SymState 
     cases out with
     | clock o =>
       generalize step T v s _ = r at hrel ⊢
-      simp only [StepOut.Rel] at hrel
+      simp only [StepOut.Rel, ClockOut.Rel] at hrel
       have htk : Holds M o.taken ↔ Holds M o.forward ∧ Holds M o.timely ∧ Holds M o.found := by
         simp only [ClockOut.taken, holds_andT]
       simp only [StepOut.after, ClockOut.taken, holds_or, holds_not, holds_andT]

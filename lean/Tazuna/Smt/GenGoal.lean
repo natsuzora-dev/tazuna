@@ -244,7 +244,7 @@ theorem answerHitT_holds {g : GenTarget} {n : Nat} {hc : v.caller.isData = true}
     obtain ⟨caller, input, rfl, -, -⟩ := decode_command hx
     cases out with
     | command o =>
-      simp only [StepOut.Rel] at hrel
+      simp only [StepOut.Rel, CommandOut.Rel] at hrel
       simp only [answerHitT]
       split at hrel
       · rename_i hcall
@@ -443,7 +443,7 @@ theorem rel_finished {n : Nat} {hc : v.caller.isData = true} {inp : SymInput v (
       subst hfo
       simp only [StepOut.reached, holds_andT] at hre
       obtain ⟨hcall, hr, hok, he⟩ := hre
-      simp only [StepOut.Rel, show (o.callerOk.denote M).toBool = true from hcall, ite_true,
+      simp only [StepOut.Rel, CommandOut.Rel, show (o.callerOk.denote M).toBool = true from hcall, ite_true,
         (holds_allT_rules _).1 hr, show (o.decided.ok.denote M).toBool = true from hok,
         (holds_allT_rules _).1 he] at hrel
       exact ⟨_, _, rfl, rfl, hrel⟩
@@ -459,7 +459,7 @@ theorem rel_finished {n : Nat} {hc : v.caller.isData = true} {inp : SymInput v (
       simp only [StepOut.finish?, Option.some.injEq] at hfo
       subst hfo
       simp only [StepOut.reached] at hre
-      simp only [StepOut.Rel, (holds_allT_rules _).1 hre] at hrel
+      simp only [StepOut.Rel, AnswerOut.Rel, (holds_allT_rules _).1 hre] at hrel
       exact ⟨_, _, rfl, rfl, hrel⟩
   | unmatched t to w =>
     obtain ⟨-, to, value, rfl, -, -⟩ := decode_answer hx
@@ -480,7 +480,7 @@ theorem rel_finished {n : Nat} {hc : v.caller.isData = true} {inp : SymInput v (
       subst hfo
       simp only [StepOut.reached, ClockOut.taken, holds_andT] at hre
       obtain ⟨hfw, hti, hfd⟩ := hre
-      simp only [StepOut.Rel, show (o.forward.denote M).toBool = true from hfw,
+      simp only [StepOut.Rel, ClockOut.Rel, show (o.forward.denote M).toBool = true from hfw,
         show (o.timely.denote M).toBool = true from hti, show (o.found.denote M).toBool = true from hfd,
         ite_true] at hrel
       exact ⟨_, _, rfl, rfl, hrel⟩
@@ -508,7 +508,7 @@ theorem rel_end {n : Nat} {hc : v.caller.isData = true} {inp : SymInput v (shape
       obtain ⟨caller, input, rfl, -, -⟩ := decode_command hx
       cases out with
       | command o =>
-        simp only [StepOut.Rel] at hrel
+        simp only [StepOut.Rel, CommandOut.Rel] at hrel
         split at hrel
         · rename_i hcall
           split at hrel
@@ -532,7 +532,7 @@ theorem rel_end {n : Nat} {hc : v.caller.isData = true} {inp : SymInput v (shape
       obtain ⟨-, to, value, rfl, -, -⟩ := decode_answer hx
       cases out with
       | answer o =>
-        simp only [StepOut.Rel] at hrel
+        simp only [StepOut.Rel, AnswerOut.Rel] at hrel
         split at hrel
         · subst hrel; cases hacc
         · rename_i hr; exact ⟨_, rfl, (holds_allT_rules _).2 hr⟩
@@ -548,7 +548,7 @@ theorem rel_end {n : Nat} {hc : v.caller.isData = true} {inp : SymInput v (shape
       obtain ⟨time, t, rfl, -, -⟩ := decode_clock hx
       cases out with
       | clock o =>
-        simp only [StepOut.Rel] at hrel
+        simp only [StepOut.Rel, ClockOut.Rel] at hrel
         split at hrel
         · rename_i hfw
           split at hrel

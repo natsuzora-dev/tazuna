@@ -236,7 +236,7 @@ theorem shown_exact {v : ServiceV} {n : Nat} {hc : v.caller.isData = true}
     obtain ⟨c, -, hdec⟩ := Option.bind_eq_some_iff.1 hdec
     obtain ⟨xi, -, rfl⟩ := Option.map_eq_some_iff.1 hdec
     cases o
-    simp only [StepOut.Rel] at hrel
+    simp only [StepOut.Rel, CommandOut.Rel] at hrel
     rename_i co
     simp only [StepOut.shownT]
     generalize hr : step T v s (.command i (Ty.down _ hc c) (Ty.down _ (v.commands.get i).input_data xi)) = r at hrel hnf
@@ -320,7 +320,7 @@ theorem shown_exact {v : ServiceV} {n : Nat} {hc : v.caller.isData = true}
     · obtain ⟨w, -, hdec⟩ := Option.bind_eq_some_iff.1 hdec
       obtain ⟨y, -, rfl⟩ := Option.map_eq_some_iff.1 hdec
       cases o with | answer ao => ?_
-      simp only [StepOut.Rel] at hrel
+      simp only [StepOut.Rel, AnswerOut.Rel] at hrel
       simp only [StepOut.shownT]
       split at hrel
       · rename_i n ns hb
@@ -347,7 +347,7 @@ theorem shown_exact {v : ServiceV} {n : Nat} {hc : v.caller.isData = true}
   | clock time tm =>
     obtain ⟨t', tmr, rfl, -, -⟩ := decode_clock hdec
     cases o
-    simp only [StepOut.Rel] at hrel
+    simp only [StepOut.Rel, ClockOut.Rel] at hrel
     rename_i co
     simp only [StepOut.shownT]
     have htk : Holds M co.taken ↔ Holds M co.forward ∧ Holds M co.timely ∧ Holds M co.found := by

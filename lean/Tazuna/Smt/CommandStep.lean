@@ -55,6 +55,22 @@ def decidedFits (S : Ty → Nat) (T : List TypeDecl) (shs : List (PendingShape v
 
 end
 
+/-- What a command step's terms say of its result `r` from the state `s`, for the command at `i`. -/
+def CommandOut.Rel (M : Model) (L : Layout) (T : List TypeDecl) {v : ServiceV} (shs : List (PendingShape v.event))
+    (s : State v) (i : Fin v.commands.length) (o : CommandOut v) (r : Result v) : Prop :=
+  let s' := { s with fresh := s.fresh + 1 }
+  if (o.callerOk.denote M).toBool then
+    match brokenIn M o.rules with
+    | n :: ns => r = ⟨s', .invalid (.rules (n :: ns)), [], []⟩
+    | [] =>
+      if (o.decided.ok.denote M).toBool then
+        match brokenIn M o.decided.ensures with
+        | n :: ns => r = ⟨s', .fault (.ensures (v.commands.get i).name (n :: ns)), [], []⟩
+        | [] => Finished M L T shs o.finish s' { state := s' } .accepted r
+      else r.state = s' ∧ ∃ j, r.outcome = .rejected ⟨(v.commands.get i).rejection, j⟩ ∧
+        RelV L _ (Ty.up _ ((v.commands.get i).data).rejection j) (o.decided.rejection.denote M)
+  else r = ⟨s', .invalid .callers, [], []⟩
+
 section
 variable {M : Model} {L : Layout} {T : List TypeDecl}
 
@@ -87,27 +103,15 @@ theorem command_encode {P : List AnySite} {E : List AnyEffectSite} {v : ServiceV
     let x := v.commands.get i
     let ctx := Step.ctx s s.records (Step.outside caller) input
     let r := step T v s (.command i caller input)
-    let s' := { s with fresh := s.fresh + 1 }
     (Holds M cond ↔ (x.callers.any ((Ty.semWith Dsl.base (Ty.origin v.caller)).2 (Step.outside caller)) = true →
       x.accepts.appFits L.count (input, ()) ∧
       (Step.broken (x.accepts.fn (input, ())) = [] →
         x.decide.appFits L.count (ctx, ()) ∧
           decidedFits L.count T shs { s with fresh := s.fresh + 1 } x ctx (x.decide.fn (ctx, ()))))) ∧
-    (Holds M cond →
-      if (o.callerOk.denote M).toBool then
-        match brokenIn M o.rules with
-        | n :: ns => r = ⟨s', .invalid (.rules (n :: ns)), [], []⟩
-        | [] =>
-          if (o.decided.ok.denote M).toBool then
-            match brokenIn M o.decided.ensures with
-            | n :: ns => r = ⟨s', .fault (.ensures x.name (n :: ns)), [], []⟩
-            | [] => Finished M L T shs o.finish s' { state := s' } .accepted r
-          else r.state = s' ∧ ∃ j, r.outcome = .rejected ⟨(v.commands.get i).rejection, j⟩ ∧
-            RelV L _ (Ty.up _ ((v.commands.get i).data).rejection j) (o.decided.rejection.denote M)
-      else r = ⟨s', .invalid .callers, [], []⟩) ∧
+    (Holds M cond → o.Rel M L T shs s i r) ∧
     (Holds M cond → ∀ a, Step.execCommand T { state := s } x (Step.outside caller) input = .ok (.accepted a) →
       QueueCoded L a) := by
-  intro x ctx r s'
+  intro x ctx r
   have hcR := CommandCode.rel_of hcc hccx
   obtain ⟨sco, h0, henc⟩ := bind_ok.1 henc
   obtain ⟨⟨adm, c1⟩, h1, henc⟩ := bind_ok.1 henc
@@ -183,7 +187,7 @@ theorem command_encode {P : List AnySite} {E : List AnyEffectSite} {v : ServiceV
     · rintro ⟨p1, px⟩
       have hc1 := e1.2 p1
       exact ⟨hc1, (hrest hc1).2 px⟩
-  · simp only [r, s', step, Step.execCommand, Step.admit, bind, Except.bind]
+  · simp only [CommandOut.Rel, r, step, Step.execCommand, Step.admit, bind, Except.bind]
     cases hin : (v.commands.get i).callers.any ((Ty.semWith Dsl.base (Ty.origin v.caller)).2 (Step.outside caller))
     case false => simp only [hok, hin, Val.toBool, Bool.false_eq_true, ite_false]
     simp only [hok, hin, Val.toBool, ite_true]

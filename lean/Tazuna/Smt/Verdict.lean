@@ -553,7 +553,7 @@ theorem rel_faults {shs : List (PendingShape v.event)} {s : State v} {k : StepKi
     cases x with
     | command i caller input =>
       have hc := hcmd i caller input rfl
-      simp only [StepOut.Rel] at hrel
+      simp only [StepOut.Rel, CommandOut.Rel] at hrel
       split at hrel
       · rename_i hcall
         split at hrel
@@ -593,7 +593,7 @@ theorem rel_faults {shs : List (PendingShape v.event)} {s : State v} {k : StepKi
   | answer ao =>
     cases x with
     | answer to value =>
-      simp only [StepOut.Rel] at hrel
+      simp only [StepOut.Rel, AnswerOut.Rel] at hrel
       split at hrel
       · subst hrel; cases ho
       · rename_i hrules
@@ -610,7 +610,7 @@ theorem rel_faults {shs : List (PendingShape v.event)} {s : State v} {k : StepKi
   | clock co =>
     cases x with
     | clock time t =>
-      simp only [StepOut.Rel] at hrel
+      simp only [StepOut.Rel, ClockOut.Rel] at hrel
       split at hrel
       · rename_i hfw
         split at hrel

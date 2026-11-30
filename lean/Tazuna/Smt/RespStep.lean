@@ -470,7 +470,7 @@ theorem rel_reached {n : Nat} {hc : v.caller.isData = true} {inp : SymInput v (s
     obtain ⟨caller, input, rfl, -, -⟩ := decode_command hx
     cases out with
     | command o =>
-      simp only [StepOut.Rel] at hrel
+      simp only [StepOut.Rel, CommandOut.Rel] at hrel
       split at hrel
       · rename_i hcall
         split at hrel
@@ -494,7 +494,7 @@ theorem rel_reached {n : Nat} {hc : v.caller.isData = true} {inp : SymInput v (s
     obtain ⟨-, to, value, rfl, -, -⟩ := decode_answer hx
     cases out with
     | answer o =>
-      simp only [StepOut.Rel] at hrel
+      simp only [StepOut.Rel, AnswerOut.Rel] at hrel
       split at hrel
       · subst hrel; cases hacc
       · rename_i hr; exact ⟨_, rfl, (holds_allT_rules _).2 hr, _, _, by exact hR.now, hrel⟩
@@ -510,7 +510,7 @@ theorem rel_reached {n : Nat} {hc : v.caller.isData = true} {inp : SymInput v (s
     obtain ⟨time, t, rfl, htm, -⟩ := decode_clock hx
     cases out with
     | clock o =>
-      simp only [StepOut.Rel] at hrel
+      simp only [StepOut.Rel, ClockOut.Rel] at hrel
       split at hrel
       · rename_i hfw
         split at hrel
@@ -576,7 +576,7 @@ theorem rel_quiet {n : Nat} {hc : v.caller.isData = true} {inp : SymInput v (sha
     obtain ⟨caller, input, rfl, -, -⟩ := decode_command hx
     cases out with
     | command o =>
-      simp only [StepOut.Rel] at hrel
+      simp only [StepOut.Rel, CommandOut.Rel] at hrel
       split at hrel
       · split at hrel
         · subst hrel; exact ⟨rfl, rfl⟩
@@ -599,7 +599,7 @@ theorem rel_quiet {n : Nat} {hc : v.caller.isData = true} {inp : SymInput v (sha
     obtain ⟨-, to, value, rfl, -, -⟩ := decode_answer hx
     cases out with
     | answer o =>
-      simp only [StepOut.Rel] at hrel
+      simp only [StepOut.Rel, AnswerOut.Rel] at hrel
       split at hrel
       · subst hrel; exact ⟨rfl, rfl⟩
       · exact fin rfl hrel hna
@@ -615,7 +615,7 @@ theorem rel_quiet {n : Nat} {hc : v.caller.isData = true} {inp : SymInput v (sha
     obtain ⟨time, t, rfl, -, -⟩ := decode_clock hx
     cases out with
     | clock o =>
-      simp only [StepOut.Rel] at hrel
+      simp only [StepOut.Rel, ClockOut.Rel] at hrel
       split at hrel
       · split at hrel
         · split at hrel

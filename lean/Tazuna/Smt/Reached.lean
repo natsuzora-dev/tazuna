@@ -174,7 +174,7 @@ theorem within_finished {shs : List (PendingShape v.event)} (he : Embeddable v s
 theorem within_stepRel {shs : List (PendingShape v.event)} (he : Embeddable v shs) {k : StepKind} {out : StepOut v k} {s : State v}
     {x : Input v} {r : Result v} (h : out.Rel M L T shs s x r) (hs : Within L shs s) : Within L shs r.state := by
   have hf : ∀ k, Within L shs ({ s with fresh := k } : State v) := fun _ => within_congr hs rfl rfl rfl
-  cases out <;> cases x <;> simp only [StepOut.Rel] at h
+  cases out <;> cases x <;> simp only [StepOut.Rel, CommandOut.Rel, AnswerOut.Rel, ClockOut.Rel] at h
   · split at h
     · split at h
       · subst h; exact hf _
