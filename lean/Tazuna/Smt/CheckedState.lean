@@ -236,22 +236,6 @@ theorem embedState_ofService (hk : Checked defs.sites defs.effectSites T v) (s :
   exact embedState_iff T s pv (hs _ (by simp [stepTys])) her (hs _ (by simp [stepTys])) (embeddable_pending hep)
     (fun m hm => ⟨hs _ (by simp only [stepTys]; exact List.mem_append_left _ (List.mem_append_right _ (List.mem_map_of_mem hm))), (hms m hm).1⟩) hok
 
-/-- The service's layout holds every datatype a step script looks up once, so its step environment is found. -/
-theorem stepEnv_ofService (hk : Checked defs.sites defs.effectSites T v) :
-    ∃ senv, StepEnv.of (Layout.ofService defs v bnd) (shapes v) = .ok senv := by
-  have hs := stepTys_has (bnd := bnd) defs hk
-  have ho := find_of_has_option (e := v.event) (hs _ (by simp [stepTys]))
-  have hp : (Layout.ofService defs v bnd).Has (pendingTable (shapes v)) := hs _ (by simp [stepTys])
-  obtain ⟨⟨dE, nE⟩, hE⟩ := Option.isSome_iff_exists.1 ho.1
-  obtain ⟨⟨dopt, nopt⟩, hopt⟩ := Option.isSome_iff_exists.1 ho.2
-  obtain ⟨⟨dP, nP⟩, hPE⟩ := Option.isSome_iff_exists.1 hp.2.1.2
-  replace hPE : (Layout.ofService defs v bnd).find? (pendingEntry (shapes v)) = some (dP, nP) := hPE
-  obtain ⟨⟨dT, nT, dtT⟩, hT⟩ := collD_of_has_table hp
-  unfold StepEnv.of
-  split
-  · exact ⟨_, rfl⟩
-  all_goals simp_all [pendingTable]
-
 /-- The service's layout holds the pending table, so the wire-id invariant's term is built. -/
 theorem pendingBelowT_ofService (hk : Checked defs.sites defs.effectSites T v) (pending nextId : Term) :
     ∃ t, pendingBelowT (Layout.ofService defs v bnd) (shapes v) pending nextId = .ok t := by

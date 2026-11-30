@@ -1773,6 +1773,28 @@ theorem sorted_ofParts (p : ProgramParts) (v : ServiceV) {bnd : BoundsV v.record
   have hS := allSorted_ofParts (bnd := bnd) p v
   exact ⟨hS.1, fun k hk => hK k (hS.2.1 ▸ hk), fun k hk => hO k (hS.2.2 ▸ hk)⟩
 
+/-- The service's layout holds every datatype a step script looks up once, so its step environment is found. -/
+theorem stepEnv_ofService {G : List Ty} (defs : Defs G) {T : List TypeDecl} {v : ServiceV} {bnd : BoundsV v.records}
+    (hk : Checked defs.sites defs.effectSites T v) :
+    ∃ senv, StepEnv.of (Layout.ofService defs v bnd) (shapes v) = .ok senv := by
+  have hs := stepTys_has (bnd := bnd) defs hk
+  have hoh : (Layout.ofService defs v bnd).Has (Ty.option (.dsl .effect [v.event])) := hs _ (by simp [stepTys])
+  have ho := find_of_has_option hoh
+  have hp : (Layout.ofService defs v bnd).Has (pendingTable (shapes v)) := hs _ (by simp [stepTys])
+  obtain ⟨⟨dE, nE⟩, hE⟩ := Option.isSome_iff_exists.1 ho.1
+  obtain ⟨⟨dopt, nopt⟩, hopt⟩ := Option.isSome_iff_exists.1 ho.2
+  obtain ⟨⟨dP, nP⟩, hPE⟩ := Option.isSome_iff_exists.1 hp.2.1.2
+  replace hPE : (Layout.ofService defs v bnd).find? (pendingEntry (shapes v)) = some (dP, nP) := hPE
+  obtain ⟨⟨dT, nT, dtT⟩, hT⟩ := collD_of_has_table hp
+  have hee := (stateTys_iff.1 hk.stateTys).2.2.2.2.1.1
+  obtain ⟨dflt, hdflt⟩ := Option.isSome_iff_exists.1 (defaultT_isSome (t := .dsl .effect [v.event])
+    (sorted_ofParts defs.parts v) hoh.1.1.1 (by simpa [Ty.sorted] using sorted_of_embeddable _ hee))
+  replace hdflt : effectDefault (Layout.ofService defs v bnd) v.event = some dflt := hdflt
+  unfold StepEnv.of
+  split
+  · exact ⟨_, rfl⟩
+  all_goals simp_all [pendingTable]
+
 theorem requestShapesAt_mono {ds : List (String × ExternalDeclaredV)} {e : Ty} {S S' : List AnySite} (h : ∀ s ∈ S, s ∈ S')
     {sh : RequestShape e} (hsh : sh ∈ requestShapesAt ds e S) : sh ∈ requestShapesAt ds e S' := by
   simp only [requestShapesAt, List.mem_flatMap] at hsh ⊢

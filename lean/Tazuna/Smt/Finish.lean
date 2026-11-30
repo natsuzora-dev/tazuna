@@ -105,17 +105,13 @@ structure FinishOut (v : ServiceV) where
 section
 variable (L : Layout) (T : List TypeDecl)
 
--- `queueAt` reads the default effect only where no own slot holds the place, and no fit asks that value.
-set_option linter.tazuna.silentDefault false in
 /-- A step's end after the events loop `o`, from the pending table term the step began with: its terms, its condition
 and the codes' condition. The pending write and the invariants are asked only where the cascade does not fault, since
 the step then leaves the state it began with. -/
 def encodeFinish (P : List AnySite) (live : Option (List SiteId)) (v : ServiceV) (shs : List (PendingShape v.event)) (senv : StepEnv L shs)
     (apply : Code (Ty.fn [Ty.applyCtx v.records, v.event] v.records)) (inv : Code (Ty.fn [v.records] Ty.rules))
     (now fresh pending : Term) (o : EventsOut v) : Except Refusal (Encoded (FinishOut v)) := do
-  -- `queueAt` reads the default only where no own slot holds the place, so its value is never asked.
-  let dflt := (effectDefault L v.event).getD tt
-  let ⟨so, cs, cx⟩ ← encodeSettle L T P live v shs senv apply dflt now v.cascadeNat 0 o.owns
+  let ⟨so, cs, cx⟩ ← encodeSettle L T P live v shs senv apply senv.dflt now v.cascadeNat 0 o.owns
     ⟨.bool false, o, fresh⟩
   let (pT, cp) ← encodePending L shs pending (o.news ++ so.terms.done.news)
   let (rules, ci) ← encodeInvariants L inv so.terms.done.records

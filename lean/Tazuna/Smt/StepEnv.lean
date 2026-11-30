@@ -1,16 +1,16 @@
 import Tazuna.Smt.PendingWrite
 
 /-! What every step encoding of a service reads from the layout, looked up once: the effect datatype of its event
-type, the pending entry of its pending shapes, the option of an effect and the pending table, each index with the
-lookup that found it. The layout holds all four for every service, with an effect datatype of no variant for a service without effects
+type, the pending entry of its pending shapes, the option of an effect, the pending table and the effect value free
+slots hold, each with the lookup that found it. The layout holds all five for every service, with an effect datatype of no variant for a service without effects
 (`Layout.datatype?`). -/
 
 namespace Tazuna.Smt
 
 open Tazuna.Ir
 
-/-- The layout's indices of the effect datatype, the pending entry at `shs`, the effect option, and the pending table
-at `shs` with its slot count and its slots' datatype. -/
+/-- The layout's indices of the effect datatype, the pending entry at `shs`, the effect option, the pending table
+at `shs` with its slot count and its slots' datatype, and the effect free slots hold. -/
 structure StepEnv (L : Layout) {e : Ty} (shs : List (PendingShape e)) where
   dE : Nat
   nE : Nat
@@ -25,16 +25,19 @@ structure StepEnv (L : Layout) {e : Ty} (shs : List (PendingShape e)) where
   nT : Nat
   dtT : Nat
   hT : collD L (pendingTable shs) [.dsl .fresh [], pendingEntry shs] = .ok (dT, nT, dtT)
+  dflt : Term
+  hdflt : effectDefault L e = some dflt
 
 /-- The step environment of the layout at the pending shapes `shs`. -/
 def StepEnv.of (L : Layout) {e : Ty} (shs : List (PendingShape e)) : Except Refusal (StepEnv L shs) :=
   match hE : L.find? (.dsl .effect [e]), hPE : L.find? (pendingEntry shs), hopt : L.find? (Ty.option (.dsl .effect [e])),
-    hT : collD L (pendingTable shs) [.dsl .fresh [], pendingEntry shs] with
-  | some (dE, nE), some (dP, nP), some (dopt, nopt), .ok (dT, nT, dtT) =>
-    .ok ⟨dE, nE, hE, dP, nP, hPE, dopt, nopt, hopt, dT, nT, dtT, hT⟩
-  | none, _, _, _ => .error (lacks (.dsl .effect [e]))
-  | _, none, _, _ => .error (lacks (pendingEntry shs))
-  | _, _, none, _ => .error (lacks (Ty.option (.dsl .effect [e])))
-  | _, _, _, .error r => .error r
+    hT : collD L (pendingTable shs) [.dsl .fresh [], pendingEntry shs], hdflt : effectDefault L e with
+  | some (dE, nE), some (dP, nP), some (dopt, nopt), .ok (dT, nT, dtT), some dflt =>
+    .ok ⟨dE, nE, hE, dP, nP, hPE, dopt, nopt, hopt, dT, nT, dtT, hT, dflt, hdflt⟩
+  | none, _, _, _, _ => .error (lacks (.dsl .effect [e]))
+  | _, none, _, _, _ => .error (lacks (pendingEntry shs))
+  | _, _, none, _, _ => .error (lacks (Ty.option (.dsl .effect [e])))
+  | _, _, _, .error r, _ => .error r
+  | _, _, _, _, none => .error (lacks (.dsl .effect [e]))
 
 end Tazuna.Smt
