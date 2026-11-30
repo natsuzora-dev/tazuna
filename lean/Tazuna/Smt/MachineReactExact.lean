@@ -1,4 +1,4 @@
-import Tazuna.Smt.Machines
+import Tazuna.Smt.MachineReact
 import Tazuna.Smt.EncodeExact
 
 /-! The condition of a machine's reaction is exact: it holds exactly when every function the step applies fits the

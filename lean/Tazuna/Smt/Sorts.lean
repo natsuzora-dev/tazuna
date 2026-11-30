@@ -1,8 +1,8 @@
 import Tazuna.Smt.Commute
 import Tazuna.Smt.Cover
-import Tazuna.Smt.ReactExact
+import Tazuna.Smt.MachineReactExact
 import Tazuna.Smt.Verdict
-import Tazuna.Smt.NoGap
+import Tazuna.Smt.LayoutCovers
 
 /-! Every sort a script declares holds a value, so `Unsat`'s premise is never free: a sort with no value would make
 every question over it unsat whatever it asked. A script declares its variables at `Layout.srt?` of their types and

@@ -1,6 +1,6 @@
 import Tazuna.Smt.Commute
 import Tazuna.Smt.Cover
-import Tazuna.Smt.NoGap
+import Tazuna.Smt.LayoutCovers
 
 /-! What a commute line's answers say of a state: the two effects of its kinds commute from every step in progress whose
 state fits the slots and whose two effects some value codes (`commutes_at`). The state's values and the two effects'

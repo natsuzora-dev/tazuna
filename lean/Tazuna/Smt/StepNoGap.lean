@@ -1,5 +1,5 @@
 import Tazuna.Smt.Step
-import Tazuna.Smt.NoGap
+import Tazuna.Smt.LayoutCovers
 
 /-! No layout gap in the step: `encodeStep` refuses only for the spec's reasons in each service's layout built from a
 checked spec (`encodeStep_ofService`). Each encoder's lemma takes the types it looks up as `Got` or `Avail` facts and

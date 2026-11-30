@@ -1,4 +1,4 @@
-import Tazuna.Smt.Machines
+import Tazuna.Smt.MachineReact
 
 /-! The effects a machine's instances start on an event, with their wire ids. The step starts them in the canonical
 order of the keys and gives each the next wire id, so the effect of the key `k` gets the state's next id plus the

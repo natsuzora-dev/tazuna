@@ -1,6 +1,6 @@
 import Tazuna.Smt.Layout
 import Tazuna.Ir.Canonical
-import Tazuna.Smt.EventPending
+import Tazuna.Smt.PendingStarts
 import Tazuna.Smt.Bounds
 
 /-! The layout of a service's scripts, derived from its program and bounds (`Layout.ofService`), with nothing to state

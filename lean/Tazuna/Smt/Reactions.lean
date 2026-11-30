@@ -1,5 +1,5 @@
-import Tazuna.Smt.EventPending
-import Tazuna.Smt.ReactExact
+import Tazuna.Smt.PendingStarts
+import Tazuna.Smt.MachineReactExact
 
 /-! The effects an event's reactions start. A reaction returns a list of effects, coded as list slots in order. The
 step starts them after the machines' effects, reactions in order and each reaction's effects in list order: a request

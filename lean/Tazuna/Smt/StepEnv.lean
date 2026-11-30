@@ -1,4 +1,4 @@
-import Tazuna.Smt.PendingWrite
+import Tazuna.Smt.PendingEntry
 
 /-! What every step encoding of a service reads from the layout, looked up once: the effect datatype of its event
 type, the pending entry of its pending shapes, the option of an effect, the pending table, the effect value free

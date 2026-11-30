@@ -6,7 +6,7 @@ import Tazuna.Smt.ServiceLayout
 import Tazuna.Smt.CommuteOrders
 import Tazuna.Smt.Commute
 import Tazuna.Smt.Dead
-import Tazuna.Smt.RespStep
+import Tazuna.Smt.RespStepThm
 import Tazuna.Ir.Canonical
 import Tazuna.Ir.Content
 import Tazuna.Smt.VerdictOf

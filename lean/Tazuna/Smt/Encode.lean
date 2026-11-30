@@ -645,6 +645,25 @@ def putSlots (S : List (Slot 2)) (k v : Term) : List (Slot 2) × Term :=
 def need' {α : Type} (r : Refusal) (b : Bool) (a : α) : Except Refusal α :=
   if b then .ok a else .error r
 
+theorem bind_ok {ε α β : Type} {x : Except ε α} {f : α → Except ε β} {b : β} :
+    (x >>= f) = .ok b ↔ ∃ a, x = .ok a ∧ f a = .ok b := by
+  cases x <;> simp [bind, Except.bind]
+
+theorem map_ok {ε α β : Type} {x : Except ε α} {f : α → β} {b : β} :
+    f <$> x = .ok b ↔ ∃ a, x = .ok a ∧ f a = b := by
+  cases x <;> simp [Functor.map, Except.map]
+
+theorem pure_ok {ε α : Type} {a b : α} : (pure a : Except ε α) = .ok b ↔ a = b := by
+  simp [pure, Except.pure]
+
+theorem need_ok {α : Type} {w : Refusal} {o : Option α} {a : α} : need w o = .ok a ↔ o = some a := by
+  cases o <;> simp [need]
+
+theorem need'_ok {α : Type} {w : Refusal} {b : Bool} {a a' : α} (h : need' w b a = .ok a') : b = true ∧ a' = a := by
+  unfold need' at h; split at h
+  · cases h; exact ⟨by assumption, rfl⟩
+  · cases h
+
 /-- The slots `T` where `f` holds and `S` where it does not, slot by slot. -/
 def iteSlots {w : Nat} (f : Term) (T S : List (Slot w)) : List (Slot w) :=
   List.zipWith (fun a b => (.ite f a.1 b.1, ⟨List.zipWith (.ite f) a.2.1 b.2.1, by simp [a.2.2, b.2.2]⟩)) T S

@@ -1,5 +1,5 @@
 import Tazuna.Smt.EventMachines
-import Tazuna.Smt.ReactExact
+import Tazuna.Smt.MachineReactExact
 import Tazuna.Semantics.Fire
 
 /-! A clock line's firing on a machine's instance table. A slot's timer is the `timer` code at its key, its state and

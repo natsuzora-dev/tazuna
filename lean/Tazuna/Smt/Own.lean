@@ -1,4 +1,4 @@
-import Tazuna.Smt.Starts
+import Tazuna.Smt.MachineStarts
 
 /-! Own commands and queries among the effects a step starts. A request goes out at once with the next wire id; an
 own command or query waits in the own queue and runs later as an internal step, in the order the step started it

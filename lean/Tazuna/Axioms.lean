@@ -34,7 +34,7 @@ import Tazuna.Smt.Step
 import Tazuna.Smt.Bounds
 import Tazuna.Smt.ServiceLayout
 import Tazuna.Smt.CheckedState
-import Tazuna.Smt.NoGap
+import Tazuna.Smt.LayoutCovers
 import Tazuna.Smt.StepNoGap
 import Tazuna.Smt.StepSites
 import Tazuna.Smt.Solver

@@ -1,5 +1,5 @@
-import Tazuna.Smt.Starts
-import Tazuna.Smt.ReactExact
+import Tazuna.Smt.MachineStarts
+import Tazuna.Smt.MachineReactExact
 
 /-! The machines' part of an event: every machine reacts to the event on the records after it (`encodeReact`),
 yielding its new instance table and its start slots, the effects its instances start, which `Tazuna.Smt.Reactions`

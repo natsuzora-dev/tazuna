@@ -1,7 +1,7 @@
 import Tazuna.Explore.Search
 import Tazuna.Explore.KeyRead
 import Tazuna.Semantics.StepRen
-import Tazuna.Smt.PendingWrite
+import Tazuna.Smt.PendingEntry
 
 /-! Nodes with equal keys are related by a renaming `step_ren` takes (`key_link`): the renaming that relates the
 counters, and the wire ids, each key renames alike, with instants moved from one state's time to the other's. -/
