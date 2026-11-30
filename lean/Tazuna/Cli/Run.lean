@@ -65,16 +65,13 @@ def _root_.Tazuna.Smt.SymInput.text : SymInput v shs n → String
   | .clock _ none => "clock"
   | .clock _ (some (j, _)) => "clock firing " ++ (v.machines.get j).name
 
-/-- The input kind by its place, which tells apart kinds whose text is the same (answers to two pending shapes with
-the same request and sender). -/
-def _root_.Tazuna.Smt.SymInput.place : SymInput v shs n → String
-  | .command i .. => s!"command {(i : Nat)}"
-  | .query i .. => s!"query {(i : Nat)}"
-  | .answer k j .. => s!"answer {(k : Nat)} {(j : Nat)}"
-  | .unmatched .. => "unmatched answer"
-  | .event i _ => s!"event {(i : Nat)}"
-  | .clock _ none => "clock"
-  | .clock _ (some (j, _)) => s!"clock {(j : Nat)}"
+/-- The input kind as a question's name holds it: its text, which names it by what the spec calls it, so adding or
+removing another kind renames no question; an answer adds its shape's and slot's places, which tell apart answers
+whose text is the same (two pending shapes with the same request and sender). -/
+def _root_.Tazuna.Smt.SymInput.place (inp : SymInput v shs n) : String :=
+  match inp with
+  | .answer k j .. => s!"{inp.text} {(k : Nat)} {(j : Nat)}"
+  | _ => inp.text
 
 end
 

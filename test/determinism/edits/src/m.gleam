@@ -14,6 +14,11 @@ pub type Caller {
   User
 }
 
+/// A declared type with a parameter, which the edits rename.
+pub type Pair(a) {
+  Pair(left: a, right: a)
+}
+
 fn send() -> tazuna.ExternalCommand(Int, Nil, Nil) {
   tazuna.external_command(name: "send")
 }

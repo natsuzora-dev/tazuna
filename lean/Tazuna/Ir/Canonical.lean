@@ -1,7 +1,8 @@
 import Tazuna.Ir.Core
 
 /-! A canonical text of an elaborated program, which the direct cache keys hash (`Smt.directKey`): two programs give
-the same text exactly where they are equal, proofs aside. Elaboration has resolved names, labels, positions and the
+the same text exactly where they are equal, proofs and the names of declared types' parameters aside, which no
+term reads (a field's type reads a parameter by its index). Elaboration has resolved names, labels, positions and the
 source's declaration order away, so an edit that changes no meaning keeps the text, and since the text is the program
 the engine runs, nothing the engine reads is left out of it, as Bazel keys an action by the digests of exactly its
 inputs.
@@ -52,7 +53,7 @@ def typeDecl (d : TypeDecl) (out : String) : String :=
       | some l => str l (atom "label" out)
       | none => atom "nolabel" out)
   list (fun (v : Variant) out => list field v.fields (str v.name out)) d.variants
-    (list str d.params (str d.name out))
+    (atom (toString d.params.length) (str d.name out))
 
 def binOp {a b c : Ty} : BinOp a b c → String → String
   | .add, out => atom "+" out

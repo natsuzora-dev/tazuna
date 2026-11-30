@@ -84,13 +84,13 @@ done
   { echo "determinism: verify did not pass the traces search wrote:"; cat "$work/gone/verify.jsonl"; exit 1; }
 
 # An edit that changes no meaning changes no output: edits/ searched as it is and with a comment and blank lines
-# added, an import added, its declarations in reverse order, a local variable, a shorthand label's variable and a type
-# variable renamed, each from an empty cache, must print the same lines, exit the same, write the same files and ask
-# the same scripts under the same direct keys (the cache's file names). The direct keys hash the program as written,
-# so edits/ with its service's declares and reactions listed in the other order must print, exit and write the same
-# and ask the same scripts, and only its direct keys may differ. A script encodes the program as written too, so edits/
-# with edits/moved.patch applied (case clauses in the other order, which moves its sends, and a helper extracted from
-# an `on_answer`) must print, exit and write the same, and its scripts may differ.
+# added, an import added, its declarations in reverse order, a local variable, a shorthand label's variable, a type
+# variable and a declared type's parameter renamed, each from an empty cache, must print the same lines, exit the
+# same, write the same files and ask the same scripts under the same direct keys (the cache's file names). The direct
+# keys hash the program as written, so edits/ with its service's declares and reactions listed in the other order must
+# print, exit and write the same and ask the same scripts, and only its direct keys may differ. A script encodes the
+# program as written too, so edits/ with edits/moved.patch applied (case clauses in the other order, which moves its
+# sends, and a helper extracted from an `on_answer`) must print, exit and write the same, and its scripts may differ.
 mkdir -p "$work/plain" "$work/edited/src" "$work/listed/src" "$work/moved/src"
 cp -R "$here/edits/src" "$work/plain/"
 {
@@ -101,8 +101,11 @@ cp -R "$here/edits/src" "$work/plain/"
   sed '1d' "$here/edits/src/m.gleam" | awk 'BEGIN { RS = ""; ORS = "\n\n" } /^import/ { print; next } { p[++n] = $0 }
     END { for (i = n; i >= 1; i--) print p[i] }' | sed -E 's/(^|[^a-z_])got([^a-z_0-9]|$)/\1amount_in\2/g' |
     sed 's/Added(amount:) -> Records(..r, total: r.total + amount)/Added(amount: n) -> Records(..r, total: r.total + n)/
-      s/_note: a)/_note: note)/'
+      s/_note: a)/_note: note)/
+      s/Pair(a)/Pair(item)/
+      s/Pair(left: a, right: a)/Pair(left: item, right: item)/'
 } >"$work/edited/src/m.gleam"
+grep -q 'Pair(left: item, right: item)' "$work/edited/src/m.gleam" || { echo "determinism: edits/ lost its type parameter"; exit 1; }
 sed 's/declares: \[tazuna.declare_command(add()), tazuna.declare_command(audit())\]/declares: [tazuna.declare_command(audit()), tazuna.declare_command(add())]/
   s/reactions: \[notify(), recheck()\]/reactions: [recheck(), notify()]/' "$here/edits/src/m.gleam" >"$work/listed/src/m.gleam"
 [ "$(grep -c 'declare_command(audit()), tazuna.declare_command(add())\|recheck(), notify()' "$work/listed/src/m.gleam")" = 2 ] ||
