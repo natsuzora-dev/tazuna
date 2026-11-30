@@ -167,16 +167,27 @@ theorem strNum_inj : (a b : List Char) → strNum a = strNum b → a = b
 
 theorem rank_nonneg (S : List String) (s : String) : 0 ≤ rank S s := Int.natCast_nonneg _
 
+/-- A string's code: its rank among `S`, else an Int below 0 that no other string has. -/
+def codeOf (S : List String) (s : String) : Int := if s ∈ S then rank S s else -1 - strNum s.toList
+
+theorem codeOf_inj {S : List String} {s t : String} (h : codeOf S s = codeOf S t) : s = t := by
+  unfold codeOf at h
+  split at h <;> split at h
+  · exact rank_inj ‹_› ‹_› h
+  · have := rank_nonneg S s; omega
+  · have := rank_nonneg S t; omega
+  · exact String.ext (strNum_inj _ _ (by omega))
+
 /-! Values with names as codes. -/
 
 section
 variable (d : Nat) (S : List String)
 
-/-- A name as its code: its rank where it is ranked, else an Int below 0 that no other name has (`strNum`), so every
-name has an Int code, as the selector of a name gives an Int where the solver reads codes. A value that is not a name
-is kept as it is under datatype `d + 1`'s constructor 0, which no code is. -/
+/-- A name as its code (`codeOf`), so every name has an Int code, as the selector of a name gives an Int where the
+solver reads codes. A value that is not a name is kept as it is under datatype `d + 1`'s constructor 0, which no code
+is. -/
 def codeN : Val → Val
-  | .str s => if s.1 ∈ S then .int (rank S s.1) else .int (-1 - strNum s.1.toList)
+  | .str s => .int (codeOf S s.1)
   | v => .ctor (d + 1) 0 [v]
 
 -- A constructor 1 of `d` that is not a name keeps its fields after the code of what its name selector reads, the
@@ -203,11 +214,8 @@ section
 variable {d : Nat} {S : List String}
 
 theorem codeN_inj {a b : Val} (h : codeN d S a = codeN d S b) : a = b := by
-  cases a <;> cases b <;> simp only [codeN] at h <;> (try split at h) <;> (try split at h) <;> simp_all
-  · rename_i ha hb; exact Subtype.ext (rank_inj ha hb h)
-  · rename_i s _ _ _; have := rank_nonneg S s.1; omega
-  · rename_i _ t _ _; have := rank_nonneg S t.1; omega
-  · exact Subtype.ext (String.ext (strNum_inj _ _ (by omega)))
+  cases a <;> cases b <;> simp only [codeN, Val.int.injEq, Val.ctor.injEq] at h <;> simp_all
+  exact Subtype.ext (codeOf_inj h)
 
 theorem codeV_ctor_is (e k : Nat) (as : List Val) : ∃ bs, codeV d S (.ctor e k as) = .ctor e k bs := by
   unfold codeV
@@ -282,7 +290,7 @@ theorem codeV_toBool (v : Val) : (codeV d S v).toBool = v.toBool := by
 /-- A name's code orders as its rank: a value that is not a name reads as `""` in `str.<` and as 0 in `<`. -/
 theorem codeN_toInt {v : Val} (h : v.toStr.1 ∈ S) : (codeN d S v).toInt = rank S v.toStr.1 := by
   cases v with
-  | str s => simp only [Val.toStr] at h; simp [codeN, h, Val.toInt, Val.toStr]
+  | str s => simp only [Val.toStr] at h; simp [codeN, codeOf, h, Val.toInt, Val.toStr]
   | _ => simp [codeN, Val.toInt, Val.toStr, rank_empty]
 
 theorem codeVs_map_toInt : (vs : List Val) → (codeVs d S vs).map Val.toInt = vs.map Val.toInt
@@ -606,7 +614,7 @@ theorem coded_codeV : (v : Val) → (∀ s ∈ v.names d, s ∈ S) → Coded d (
       by_cases hs : ∃ s, as = [.str s]
       · obtain ⟨s, rfl⟩ := hs
         have hm : s.1 ∈ S := h s.1 (by simp [Val.names])
-        have hv : codeV e S (.ctor e 1 [.str s]) = .ctor e 1 [.int (rank S s.1)] := by simp [codeV, codeN, hm]
+        have hv : codeV e S (.ctor e 1 [.str s]) = .ctor e 1 [.int (rank S s.1)] := by simp [codeV, codeN, codeOf, hm]
         rw [hv]
         exact ⟨rfl, rfl, by simp only [and_self, ↓reduceIte]; intro s' h'; cases h'; rfl⟩
       · obtain ⟨bs, hb⟩ := codeV_ctor_is (d := e) (S := S) e 1 as
@@ -643,8 +651,7 @@ codes. -/
 section
 variable {d : Nat} {S : List String} {dts : List Datatype}
 
-theorem codeN_str (s : Str) : ∃ n, codeN d S (.str s) = .int n := by
-  by_cases h : s.1 ∈ S <;> simp [codeN, h]
+theorem codeN_str (s : Str) : ∃ n, codeN d S (.str s) = .int n := ⟨_, rfl⟩
 
 theorem ctors_set (hd : dts[d]? = some idDatatype) {e k : Nat} (hn : ¬ (e = d ∧ k = 1)) :
     (dts.set d codedIdDatatype)[e]?.bind (·.ctors[k]?) = dts[e]?.bind (·.ctors[k]?) := by

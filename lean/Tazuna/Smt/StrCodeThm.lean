@@ -145,17 +145,6 @@ end
 
 /-! Codes of strings. -/
 
-/-- A string's code: its rank among `S`, else an Int below 0 that no other string has. -/
-def codeOf (S : List String) (s : String) : Int := if s ∈ S then rank S s else -1 - strNum s.toList
-
-theorem codeOf_inj {S : List String} {s t : String} (h : codeOf S s = codeOf S t) : s = t := by
-  unfold codeOf at h
-  split at h <;> split at h
-  · exact rank_inj ‹_› ‹_› h
-  · have := rank_nonneg S s; omega
-  · have := rank_nonneg S t; omega
-  · exact String.ext (strNum_inj _ _ (by omega))
-
 theorem codeOf_empty {S : List String} (h : "" ∈ S) : codeOf S "" = 0 := by
   simp [codeOf, h, rank_empty]
 
