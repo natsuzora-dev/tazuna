@@ -125,7 +125,6 @@ structure ConstDef where
   pos : At
 
 structure Program where
-  version : Nat
   root : String
   sources : List (String × String)
   types : List TypeDef
@@ -320,9 +319,15 @@ def topLevel {α} (r : R α) : ExceptT ReadError Id α :=
   | (.ok a, _) => pure a
   | (.error e, pos) => throw ⟨none, pos, e⟩
 
-/-- Reads an IR whose types may also name the aliases in `owned`, which the `tazuna` module declares. -/
+/-- The version of the IR's JSON contract this engine reads. -/
+def irVersion : Nat := 2
+
+/-- Reads an IR whose types may also name the aliases in `owned`, which the `tazuna` module declares. The version
+comes first: an IR of another version is refused before its declarations are read. -/
 def readProgram (owned : List AliasDef) (j : Json) : Except ReadError Program := do
   let version ← topLevel (nat j "tazuna_ir")
+  unless version == irVersion do
+    throw ⟨none, none, s!"IR version {version}; this engine reads version {irVersion}"⟩
   let root ← topLevel (str j "root")
   let sources ← topLevel do (← arr j "sources").mapM fun s => do return (← str s "module", ← str s "path")
   let aliases ← (← topLevel (arr j "aliases")).mapM fun a => do
@@ -352,6 +357,6 @@ def readProgram (owned : List AliasDef) (j : Json) : Except ReadError Program :=
     inGlobal visible name do
       let pos ← readAt c
       return { name, ty := ← readTy (← get c "ty"), value := ← readExpr (← get c "value"), pos : ConstDef }
-  return { version, root, sources, types, aliases, functions, constants }
+  return { root, sources, types, aliases, functions, constants }
 
 end Tazuna.Ir.Surface

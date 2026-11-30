@@ -9,9 +9,6 @@ namespace Tazuna.Ir.Load
 open Surface (STy At)
 open Elab
 
-/-- The version of the IR's JSON contract this engine reads. -/
-def irVersion : Nat := 2
-
 inductive Body where
   | fn (params : List (Option String × String × STy)) (ret : STy) (body : Surface.Expr)
   | const (ty : STy) (value : Surface.Expr)
@@ -247,13 +244,11 @@ structure Prepared where
 /-- The state elaboration starts in: no definitions yet. -/
 def St.empty {T : List TypeDecl} : St T Defs.nil := { G := [], defs := .nil, pre := .refl, done := [] }
 
-/-- Checks the IR version, the types, the aliases and the globals of `p`, that no global depends on itself and that
+/-- Checks the types, the aliases and the globals of `p`, that no global depends on itself and that
 `root` is a global. Every global is elaborated at its own type variables so that unused code is checked too, but a
 program holds only its roots and the instances they demand: a copy at type variables never runs, and its kept functions
 and handles would give the pending table and the layout types that have no value. -/
 def prepare (p : Surface.Program) (root : String) : Except LoadError Prepared := do
-  unless p.version == irVersion do
-    throw ⟨none, none, s!"IR version {p.version}; this engine reads version {irVersion}", none⟩
   let fileOf (g : String) := p.sources.lookup (moduleOf g)
   let user ← userTypes fileOf p.types p.aliases
   let T := prelude ++ user
