@@ -160,6 +160,16 @@ inductive DeclaredV (r e c : Ty) where
   | externalQuery (name : String) (input output : Ty) (holds : Fun (Ty.fn [input, output] Ty.rules))
   | source (name : String) (event : Ty)
 
+def DeclaredV.name {r e c : Ty} : DeclaredV r e c → String
+  | .command x => x.name
+  | .query x => x.name
+  | .externalCommand n .. | .externalQuery n .. | .source n _ => n
+
+/-- A list a spec writes as a set, in the order of its names. Which order the spec writes its declarations, machines,
+reactions, services and externals in is no meaning (concepts.md), so the order the engine computes in follows names
+and no output depends on the written order. -/
+def byName {α : Type} (name : α → String) (xs : List α) : List α := xs.mergeSort fun a b => decide (name a ≤ name b)
+
 /-- A declaration of an external, whose list holds `Declared(Nil, Nil, Nil)`. -/
 abbrev ExternalDeclaredV := DeclaredV Ty.nil Ty.nil Ty.nil
 
@@ -366,6 +376,45 @@ structure SpecV where
   /-- Each subscription's owner lists a source of its name and event type, as `spec` resolved it. -/
   sourced : ∀ v ∈ services, ∀ sub ∈ v.subscribes, ∀ o ∈ sub.source,
     (o, sub.name, sub.event) ∈ services.flatMap (·.sourceEntries) ++ externals.flatMap (·.sourceEntries)
+
+@[simp] theorem mem_byName {α : Type} {name : α → String} {xs : List α} {x : α} : x ∈ byName name xs ↔ x ∈ xs :=
+  List.mem_mergeSort
+
+/-- The service with each list it writes as a set in the order of names (`byName`). -/
+def ServiceOf.canon {Sub : Ty → Type} (subName : ∀ {e : Ty}, Sub e → String) (v : ServiceOf Sub) : ServiceOf Sub :=
+  { v with subscribes := byName subName v.subscribes, declares := byName (·.name) v.declares,
+           commands := byName (·.name) v.commands, queries := byName (·.name) v.queries,
+           sources := byName (·.1) v.sources, machines := byName (·.name) v.machines,
+           reactions := byName (·.name) v.reactions, responses := byName (·.name) v.responses,
+           scenarios := byName (·.name) v.scenarios }
+
+def ServiceV.canon (v : ServiceV) : ServiceV :=
+  { v with toServiceOf := v.toServiceOf.canon (·.name), declared := byName (·.2.name) v.declared }
+
+def ExternalV.canon (x : ExternalV) : ExternalV := { x with declares := byName (·.name) x.declares }
+
+theorem ServiceOf.mem_sourceEntries_canon {Sub : Ty → Type} {subName : ∀ {e : Ty}, Sub e → String} {v : ServiceOf Sub}
+    {y : String × String × Ty} : y ∈ (v.canon subName).sourceEntries ↔ y ∈ v.sourceEntries := by
+  simp [ServiceOf.sourceEntries, ServiceOf.canon]
+
+theorem ExternalV.mem_sourceEntries_canon {x : ExternalV} {y : String × String × Ty} :
+    y ∈ x.canon.sourceEntries ↔ y ∈ x.sourceEntries := by
+  simp [ExternalV.sourceEntries, ExternalV.canon]
+
+/-- The spec with its services, its externals and each of their lists in the order of names: the spec the engine
+checks, so that no output depends on the order the spec writes its lists in. -/
+def SpecV.canon (s : SpecV) : SpecV where
+  services := byName (·.name) (s.services.map ServiceV.canon)
+  externals := byName (·.name) (s.externals.map ExternalV.canon)
+  sourced := by
+    intro v hv sub hsub o ho
+    obtain ⟨w, hw, rfl⟩ := List.mem_map.1 (mem_byName.1 hv)
+    have hsub' : sub ∈ w.subscribes := mem_byName.1 hsub
+    have h := s.sourced w hw sub hsub' o ho
+    simp only [List.mem_append, List.mem_flatMap, mem_byName, List.mem_map] at h ⊢
+    rcases h with ⟨u, hu, hy⟩ | ⟨x, hx, hy⟩
+    · exact .inl ⟨u.canon, ⟨u, hu, rfl⟩, ServiceOf.mem_sourceEntries_canon.2 hy⟩
+    · exact .inr ⟨x.canon, ⟨x, hx, rfl⟩, ExternalV.mem_sourceEntries_canon.2 hy⟩
 
 /-- A model: a scope per service of the root module's `spec()`, and the solver's resource limit per question. -/
 structure ModelV where

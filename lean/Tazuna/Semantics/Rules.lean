@@ -250,11 +250,6 @@ def duplicates (names : List String) : List String :=
 section
 variable {r e c : Ty}
 
-def DeclaredV.name : DeclaredV r e c → String
-  | .command x => x.name
-  | .query x => x.name
-  | .externalCommand n .. | .externalQuery n .. | .source n _ => n
-
 /-- What a declaration entry or a handle is. -/
 inductive DeclKind where
   | command | query | externalCommand | externalQuery | source

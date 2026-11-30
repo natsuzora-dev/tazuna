@@ -85,10 +85,11 @@ done
 
 # An edit that changes no meaning changes no output: edits/ searched as it is and with a comment and blank lines
 # added, an import added, its declarations in reverse order, a local variable, a shorthand label's variable and a type
-# variable renamed, each from an empty cache,
-# must print the same lines, exit the same, write the same files and ask the same scripts under the same direct keys
-# (the cache's file names).
-mkdir -p "$work/plain" "$work/edited/src"
+# variable renamed, each from an empty cache, must print the same lines, exit the same, write the same files and ask
+# the same scripts under the same direct keys (the cache's file names). The program the direct keys hash still holds
+# the order a spec writes its lists in, so edits/ with its service's declares and reactions listed in the other order
+# must print, exit and write the same and ask the same scripts, and only its direct keys may differ.
+mkdir -p "$work/plain" "$work/edited/src" "$work/moved/src"
 cp -R "$here/edits/src" "$work/plain/"
 {
   printf '// A comment that changes no meaning.\n\n\n'
@@ -100,21 +101,30 @@ cp -R "$here/edits/src" "$work/plain/"
     sed 's/Added(amount:) -> Records(..r, total: r.total + amount)/Added(amount: n) -> Records(..r, total: r.total + n)/
       s/_note: a)/_note: note)/'
 } >"$work/edited/src/m.gleam"
-for name in plain edited; do
+sed 's/declares: \[tazuna.declare_command(add()), tazuna.declare_command(audit())\]/declares: [tazuna.declare_command(audit()), tazuna.declare_command(add())]/
+  s/reactions: \[notify(), recheck()\]/reactions: [recheck(), notify()]/' "$here/edits/src/m.gleam" >"$work/moved/src/m.gleam"
+[ "$(grep -c 'declare_command(audit()), tazuna.declare_command(add())\|recheck(), notify()' "$work/moved/src/m.gleam")" = 2 ] ||
+  { echo "determinism: edits/ lost the lists the reorder case swaps"; exit 1; }
+for name in plain edited moved; do
   code=0
   (cd "$work/$name" && launch search m written >out.jsonl) || code=$?
   echo "$code" >"$work/$name/exit"
   (cd "$work/$name/build/tazuna/prove-cache" && find . -type f | sort) >"$work/$name/cache"
+  grep -v '/direct/' "$work/$name/cache" >"$work/$name/scripts" || true
 done
-if ! cmp -s "$work/plain/out.jsonl" "$work/edited/out.jsonl" || ! cmp -s "$work/plain/exit" "$work/edited/exit"; then
-  echo "determinism: an edit that changes no meaning changed search's lines or exit code:"
-  diff "$work/plain/out.jsonl" "$work/edited/out.jsonl" || true
-  exit 1
-fi
-diff -r "$work/plain/written" "$work/edited/written" >/dev/null ||
-  { echo "determinism: an edit that changes no meaning changed the files search wrote"; exit 1; }
+for name in edited moved; do
+  if ! cmp -s "$work/plain/out.jsonl" "$work/$name/out.jsonl" || ! cmp -s "$work/plain/exit" "$work/$name/exit"; then
+    echo "determinism: an edit that changes no meaning ($name) changed search's lines or exit code:"
+    diff "$work/plain/out.jsonl" "$work/$name/out.jsonl" || true
+    exit 1
+  fi
+  diff -r "$work/plain/written" "$work/$name/written" >/dev/null ||
+    { echo "determinism: an edit that changes no meaning ($name) changed the files search wrote"; exit 1; }
+  cmp -s "$work/plain/scripts" "$work/$name/scripts" ||
+    { echo "determinism: an edit that changes no meaning ($name) changed a script:"; diff "$work/plain/scripts" "$work/$name/scripts" || true; exit 1; }
+done
 cmp -s "$work/plain/cache" "$work/edited/cache" ||
-  { echo "determinism: an edit that changes no meaning changed a script or a direct key:"; diff "$work/plain/cache" "$work/edited/cache" || true; exit 1; }
+  { echo "determinism: an edit that changes no meaning changed a direct key:"; diff "$work/plain/cache" "$work/edited/cache" || true; exit 1; }
 
 # A cached answer serves only the question it answered. Two models of models/ with the same resource limit and other
 # slots, and shadow/ with its helper's parameter renamed to the shorthand label's name, so that the helper returns the

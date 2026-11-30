@@ -55,6 +55,23 @@ def readIr (root path : String) : Cmd (Option Json) := do
     invalidIr e
     return none
 
+theorem reach_canon {P : List Ir.AnySite} {E : List Ir.AnyEffectSite} {s : Ir.SpecV}
+    (h : ∀ v ∈ s.services, v.Reach P E) : ∀ v ∈ s.canon.services, v.Reach P E := by
+  intro v hv
+  obtain ⟨w, hw, rfl⟩ := List.mem_map.1 (Ir.mem_byName.1 hv)
+  have h := h w hw
+  exact ⟨fun m hm => h.machines m (Ir.mem_byName.1 hm), fun x hx => h.reactions x (Ir.mem_byName.1 hx), h.apply,
+    h.invariants, fun x hx => h.commands x (Ir.mem_byName.1 hx), fun x hx => h.queries x (Ir.mem_byName.1 hx),
+    fun x hx => h.subscribes x (Ir.mem_byName.1 hx), fun r hr => h.responses r (Ir.mem_byName.1 hr)⟩
+
+theorem self_canon {s : Ir.SpecV} (h : ∀ R, ∀ v ∈ s.services, v.Self R) : ∀ R, ∀ v ∈ s.canon.services, v.Self R := by
+  intro R v hv
+  obtain ⟨w, hw, rfl⟩ := List.mem_map.1 (Ir.mem_byName.1 hv)
+  have h := h R w hw
+  exact ⟨h.init, h.apply, fun x hx => h.subscribes x (Ir.mem_byName.1 hx), fun x hx => h.commands x (Ir.mem_byName.1 hx),
+    fun x hx => h.queries x (Ir.mem_byName.1 hx), fun m hm => h.machines m (Ir.mem_byName.1 hm),
+    fun x hx => h.reactions x (Ir.mem_byName.1 hx), fun x hx => h.responses x (Ir.mem_byName.1 hx), h.invariants⟩
+
 /-- The checked spec `s` of the program `p`, when `s` breaks no structure rule and its model has no finding of its
 own (`modelFindings`, none for `spec()`); otherwise none, and one line per finding is printed, each prefixed by
 `context`. Its services must reach only the program's sites and relate to themselves, as `p`'s root gives them. -/
@@ -111,8 +128,8 @@ def loadSpecOf (j : Json) : Cmd (Option Smt.CheckedSpec) := do
     return none
   | .ok p =>
     have hreach : ∀ v ∈ (p.eval ()).services, v.Reach p.defs.sites p.defs.effectSites := Ir.Program.reach p () trivial
-    return (← checkedOf p (p.eval ()) [] "" hreach
-      fun R => Ir.Var.get_rel p.root (Ir.Defs.eval_rel (R := R) p.defs) () () trivial rfl).map (·.1)
+    return (← checkedOf p (p.eval ()).canon [] "" (reach_canon hreach)
+      (self_canon fun R => Ir.Var.get_rel p.root (Ir.Defs.eval_rel (R := R) p.defs) () () trivial rfl)).map (·.1)
 
 /-- `loadSpecOf` the IR at `path`, when it reads and `root` is its root module. -/
 def loadSpec (root path : String) : Cmd (Option Smt.CheckedSpec) := do
@@ -141,8 +158,10 @@ def loadNamedModel (j : Json) (name : String) : Cmd (Option CheckedModel) := do
   | .ok (_, p) =>
     let m : Ir.ModelV := (p.eval ()).2.1
     have hs : Ir.Reach p.defs.sites p.defs.effectSites Ir.Ty.spec (p.eval ()).1 := (Ir.Program.reach p () trivial).1
-    let some ⟨c, hc, hm⟩ ← checkedOf p (p.eval ()).1 (m.illegal p.types (p.eval ()).1) s!"model {name}(): " hs
-      fun R => (Ir.Var.get_rel p.root (Ir.Defs.eval_rel (R := R) p.defs) () () trivial).1 rfl | return none
+    let s := (p.eval ()).1.canon
+    let some ⟨c, hc, hm⟩ ← checkedOf p s (m.illegal p.types s) s!"model {name}(): " (reach_canon hs)
+      (self_canon fun R => (Ir.Var.get_rel p.root (Ir.Defs.eval_rel (R := R) p.defs) () () trivial).1 rfl)
+      | return none
     have hscope := Ir.ModelV.scopeOf_isSome hm
     return some ⟨c, m, fun v hv => (m.scopeOf v).get (hscope v (hc ▸ hv))⟩
 

@@ -51,7 +51,8 @@ So a spec cannot read an order it does not own:
 - A `Table` maps keys to values, with at most one value per key.
 - Out lines and pending requests are multisets, and ids are compared up to renaming.
 
-The engine still computes in one fixed order: machines and reactions in declaration order, a machine's instances by key, and own commands in queue order.
+The engine still computes in one fixed order: machines and reactions in the order of their names, a machine's instances by key, and own commands in queue order.
+The order a spec writes a list of declarations, machines, reactions, services or externals in is no meaning: the engine reads each such list as a set, in the order of names, so reordering one changes no output.
 `prove`'s commute lines check that no outcome depends on that order, and `explore` checks the ones `prove` leaves open on the cascades its runs reach.
 Timers leave the engine no order to pick: a clock line fires one timer, the one it names, so timers due at one instant fire on separate clock lines in the order the log writes, as TLA+ makes each timer's firing its own action.
 Two own effects whose orders differ, in a state a run reaches, are a bug in the spec, and the fix writes the order into the spec.
