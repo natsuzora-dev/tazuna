@@ -1,4 +1,4 @@
 {"service":"counter","trace":1}
-{"caller":{"tag":"User"},"id":"1","in":"request","input":{"by":"admin","day":"1970-01-03","tag":"Booking"},"name":"schedule","time":0}
+{"caller":{"tag":"User"},"id":"1","in":"request","input":{"at":-11,"by":"admin","day":"1970-01-03","tag":"Booking"},"name":"schedule","time":0}
 {"out":"answer","outcome":"accepted","time":0,"to":"1"}
 {"out":"event","time":0,"value":{"amount":2,"tag":"Added"}}

@@ -45,6 +45,8 @@ def sortIds (xs : List IdV) : List IdV := (xs.mergeSort IdV.le).eraseDups
 structure Tries where
   scope : ScopeV
   named : List Str
+  /-- The lengths of time the spec writes as a duration of a literal amount, in milliseconds (`Defs.spans`). -/
+  spans : List Int
 
 /-- The scope's value set for the input kind `kind` named `name`; none where it gives none, which tries no Int, String,
 Date or id from outside the spec does not name. -/
@@ -71,15 +73,161 @@ outside ones its state holds, the ones the spec names and the kind's anonymous o
 def Node.ids (sc : Tries) (n : Node v) (count : Nat) : List IdV :=
   n.shown ++ sortIds ((stateIds n.state).filter IdV.isNamed ++ (sc.named ++ anonNames sc.named count).map .named)
 
+/-- The instants the node holds: in its state's data, each timer's deadline and that plus its machine's firing bound,
+the latest time a clock line may come to while it waits, and the end of `within` for each trigger a response waits on.
+-/
+def Node.held (n : Node v) : List Int :=
+  let s := n.state
+  let timers := s.machines.toSigma.flatMap fun ⟨_, insts⟩ => insts.filterMap fun i =>
+    (timerOf s.records i).map (·.1)
+  let bounds := s.machines.toSigma.flatMap fun ⟨m, insts⟩ => match m.bound with
+    | some b => insts.filterMap fun i => (timerOf s.records i).map (·.1 + b)
+    | none => []
+  let dues := (v.responses.zip n.watch).flatMap fun (resp, trs) => trs.map fun (_, t) => t + (resp.withinNat : Int)
+  stateInstants s ++ timers ++ bounds ++ dues
+
+/-- Each instant, and that instant plus and minus each of `spans`. -/
+def spread (spans refs : List Int) : List Int := refs ++ refs.flatMap fun r => spans.flatMap fun d => [r + d, r - d]
+
+/-- Each point with the millisecond before and the millisecond after, ascending and each once. -/
+def around (points : List Int) : List Int := ((points.flatMap fun t => [t - 1, t, t + 1]).mergeSort (· ≤ ·)).eraseDups
+
+theorem mem_around {points : List Int} {t d : Int} (ht : t ∈ points) (hd : d = t - 1 ∨ d = t ∨ d = t + 1) :
+    d ∈ around points := by
+  unfold around
+  rw [List.mem_eraseDups, List.mem_mergeSort, List.mem_flatMap]
+  refine ⟨t, ht, ?_⟩
+  rcases hd with rfl | rfl | rfl <;> simp
+
+/-- The greatest point below `x`, where there is one. -/
+theorem below_max (x : Int) : (points : List Int) →
+    (∀ p ∈ points, ¬ p < x) ∨ ∃ m ∈ points, m < x ∧ ∀ p ∈ points, p < x → p ≤ m
+  | [] => .inl (by simp)
+  | q :: ps => by
+    rcases below_max x ps with h | ⟨m, hm, hmx, hle⟩
+    · by_cases hq : q < x
+      · exact .inr ⟨q, List.mem_cons_self, hq, fun p hp hpx => by
+          rcases List.mem_cons.1 hp with rfl | hp
+          · omega
+          · exact absurd hpx (h p hp)⟩
+      · exact .inl fun p hp => by
+          rcases List.mem_cons.1 hp with rfl | hp
+          · exact hq
+          · exact h p hp
+    · by_cases hq : q < x ∧ m < q
+      · exact .inr ⟨q, List.mem_cons_self, hq.1, fun p hp hpx => by
+          rcases List.mem_cons.1 hp with rfl | hp
+          · omega
+          · have := hle p hp hpx; omega⟩
+      · exact .inr ⟨m, List.mem_cons_of_mem _ hm, hmx, fun p hp hpx => by
+          rcases List.mem_cons.1 hp with rfl | hp
+          · omega
+          · exact hle p hp hpx⟩
+
+/-- The least point above `x`, where there is one. -/
+theorem above_min (x : Int) : (points : List Int) →
+    (∀ p ∈ points, ¬ x < p) ∨ ∃ m ∈ points, x < m ∧ ∀ p ∈ points, x < p → m ≤ p
+  | [] => .inl (by simp)
+  | q :: ps => by
+    rcases above_min x ps with h | ⟨m, hm, hmx, hle⟩
+    · by_cases hq : x < q
+      · exact .inr ⟨q, List.mem_cons_self, hq, fun p hp hpx => by
+          rcases List.mem_cons.1 hp with rfl | hp
+          · omega
+          · exact absurd hpx (h p hp)⟩
+      · exact .inl fun p hp => by
+          rcases List.mem_cons.1 hp with rfl | hp
+          · exact hq
+          · exact h p hp
+    · by_cases hq : x < q ∧ q < m
+      · exact .inr ⟨q, List.mem_cons_self, hq.1, fun p hp hpx => by
+          rcases List.mem_cons.1 hp with rfl | hp
+          · omega
+          · have := hle p hp hpx; omega⟩
+      · exact .inr ⟨m, List.mem_cons_of_mem _ hm, hmx, fun p hp hpx => by
+          rcases List.mem_cons.1 hp with rfl | hp
+          · omega
+          · exact hle p hp hpx⟩
+
+/-- The one-dimensional regions of Alur and Dill: for any time `x` and any points but none, one of `around points`
+lies on the same side of every point as `x` does, or at it where `x` is. A step that reads a time only by comparing it
+with the points cannot tell `x` from that time. -/
+theorem around_cover {points : List Int} (hne : points ≠ []) (x : Int) :
+    ∃ c ∈ around points, ∀ q ∈ points, (x < q ↔ c < q) ∧ (q < x ↔ q < c) := by
+  by_cases hx : x ∈ points
+  · exact ⟨x, mem_around hx (.inr (.inl rfl)), fun _ _ => ⟨Iff.rfl, Iff.rfl⟩⟩
+  rcases below_max x points with hb | ⟨m, hm, hmx, hle⟩
+  · rcases above_min x points with ha | ⟨m, hm, hmx, hle⟩
+    · obtain ⟨q, hq⟩ := List.exists_mem_of_ne_nil points hne
+      have h1 := hb q hq
+      have h2 := ha q hq
+      exact absurd (show x = q by omega ▸ hq) hx
+    · refine ⟨m - 1, mem_around hm (.inl rfl), fun q hq => ?_⟩
+      have hqx : x < q := by
+        rcases Int.lt_trichotomy x q with h | rfl | h
+        · exact h
+        · exact absurd hq hx
+        · exact absurd h (hb q hq)
+      have := hle q hq hqx
+      omega
+  · refine ⟨m + 1, mem_around hm (.inr (.inr rfl)), fun q hq => ?_⟩
+    by_cases hqx : q < x
+    · have := hle q hq hqx
+      omega
+    · have : q ≠ x := fun e => hx (e ▸ hq)
+      omega
+
+/-- The lengths of time explore spreads instants by: each the spec writes as a literal, and each wait. -/
+def Tries.lengths (sc : Tries) : List Int := sc.spans ++ sc.scope.waits
+
+/-- The times an instant field of an input takes from the node: the state's time and each instant the node holds,
+each spread by `Tries.lengths`, each with the millisecond before and after. The step compares the field with the
+state's time and with what the state holds. -/
+def Node.times (sc : Tries) (n : Node v) : List Int := around (spread sc.lengths (n.state.now :: n.held))
+
+/-- The times a clock line goes to from the node: each instant the node holds spread by `Tries.lengths`, the state's
+time and that time plus each wait, each with the millisecond before and after, and one before the state's time moved to
+it, as a clock line back would be refused. A clock line's time becomes the state's time, so its step compares it with
+what the state holds and with the time it keeps (`timely`), not with the time before plus a length. -/
+def Node.clockTimes (sc : Tries) (n : Node v) : List Int :=
+  let now := n.state.now
+  (((around (now :: sc.scope.waits.map (now + ·) ++ spread sc.lengths n.held)).map (max now)).mergeSort
+    (· ≤ ·)).eraseDups
+
+/-- `explore` covers every time an instant field can take, as far as a step reads it by comparing it with the state's
+time or an instant the node holds, each spread by a length of time the spec writes as a literal or a wait: some time it
+tries lies on the same side of each such instant. -/
+theorem times_cover (sc : Tries) (n : Node v) (x : Int) :
+    ∃ c ∈ n.times sc, ∀ q ∈ spread sc.lengths (n.state.now :: n.held), (x < q ↔ c < q) ∧ (q < x ↔ q < c) :=
+  around_cover (by simp [spread]) x
+
+/-- `explore` covers every time a clock line can go to, as far as its step reads the time by comparing it with the
+state's time and that time plus a wait or with an instant the node holds, spread by a length of time the spec writes as
+a literal or a wait: some time it moves the clock to lies on the same side of each. -/
+theorem clockTimes_cover (sc : Tries) (n : Node v) {x : Int} (hx : n.state.now ≤ x) :
+    ∃ c ∈ n.clockTimes sc, ∀ q ∈ n.state.now :: sc.scope.waits.map (n.state.now + ·) ++ spread sc.lengths n.held,
+      (x < q ↔ c < q) ∧ (q < x ↔ q < c) := by
+  obtain ⟨c, hc, h⟩ := around_cover (List.cons_ne_nil _ _) x
+    (points := n.state.now :: sc.scope.waits.map (n.state.now + ·) ++ spread sc.lengths n.held)
+  have hnow := h n.state.now List.mem_cons_self
+  have hcn : n.state.now ≤ c := by
+    rcases Int.lt_or_eq_of_le hx with hlt | heq
+    · have := hnow.2.1 hlt; omega
+    · have : ¬ c < n.state.now := fun hc' => by have := hnow.1.2 hc'; omega
+      omega
+  refine ⟨c, ?_, h⟩
+  unfold Node.clockTimes
+  rw [List.mem_eraseDups, List.mem_mergeSort, List.mem_map]
+  exact ⟨c, hc, by omega⟩
+
 -- A kind with no value set tries no Int, String or Date and no anonymous outside id: the empty list is the meaning,
 -- as `tazuna.values` says.
 set_option linter.tazuna.silentDefault false in
-/-- The leaves an input of the kind tries from the node. -/
-def domainOf (sc : Tries) (n : Node v) (kind : DeclKind) (name : String) : Domain :=
+/-- The leaves an input of the kind tries from the node, its instant fields taking the `times` given. -/
+def domainOf (sc : Tries) (n : Node v) (times : List Int) (kind : DeclKind) (name : String) : Domain :=
   let vs := valuesOf sc.scope kind name
   { ints := (vs.map (·.ints)).getD [], strs := (vs.map (·.strings)).getD [], dates := (vs.map (·.dates)).getD [],
-    ids := n.ids sc ((vs.map (·.outsideIds)).getD 0),
-    instants := n.state.now :: sc.scope.waits.map (n.state.now + ·), items := sc.scope.items.toNat }
+    ids := n.ids sc ((vs.map (·.outsideIds)).getD 0), instants := times, items := sc.scope.items.toNat }
 
 /-- The kind of a request to an external: a command's has a rejection type, a query's none. -/
 def requestKindOf : Option Ty → DeclKind
@@ -130,24 +278,6 @@ def untried (sc : ScopeV) (v : ServiceV) : List (String × List Leaf) :=
 /-- Whether a request kind is a command's: it has a rejection type. -/
 def requestKind {e : Ty} (r : RequestV e) : DeclKind := requestKindOf r.rejection
 
-/-- The times explore moves the clock to from the node, ascending: the state's time plus each wait, each deadline the
-state holds and the millisecond after it, where a deadline is a timer's or the end of a waiting trigger's `within`,
-and each timer's deadline plus its machine's firing bound, the latest time a clock line may come to while it waits. A
-timer comes due, a response comes due, and a clock line comes past a firing bound only as time reaches or passes such
-a time, so these times tell apart every set of due timers a clock line can name one of, every response it can break
-and every bound it can keep (the region construction of timed automata, Alur and Dill 1994). A time before the
-state's moves to the state's time. -/
-def clockTimes (sc : Tries) (n : Node v) : List Int :=
-  let s := n.state
-  let timers := s.machines.toSigma.flatMap fun ⟨_, insts⟩ => insts.filterMap fun i =>
-    (timerOf s.records i).map (·.1)
-  let bounds := s.machines.toSigma.flatMap fun ⟨m, insts⟩ => match m.bound with
-    | some b => insts.filterMap fun i => (timerOf s.records i).map (·.1 + b)
-    | none => []
-  let dues := (v.responses.zip n.watch).flatMap fun (resp, trs) => trs.map fun (_, t) => t + (resp.withinNat : Int)
-  let times := sc.scope.waits.map (s.now + ·) ++ (timers ++ dues).flatMap (fun d => [d, d + 1]) ++ bounds
-  ((times.map (max s.now)).mergeSort (· ≤ ·)).eraseDups
-
 /-- The clock lines explore tries to the time `t`: one that names no timer, and one that names each timer due at `t`,
 machines in order and instances in key order. -/
 def clockLines (n : Node v) (t : Int) : List (Input v) :=
@@ -156,21 +286,22 @@ def clockLines (n : Node v) (t : Int) : List (Input v) :=
 
 /-- Every input explore tries from the node, in a fixed order: each command with each caller and input, each query
 likewise, an answer of each value to each pending request in the order of their wire ids, each subscribed event,
-then the clock lines to each of `clockTimes`. -/
+then the clock lines to each of `Node.clockTimes`. -/
 def inputsOf (sc : Tries) (n : Node v) : List (Input v) :=
   let s := n.state
+  let ts := n.times sc
   let commands := (List.finRange v.commands.length).flatMap fun i =>
-    let d := domainOf sc n .command (v.commands.get i).name
+    let d := domainOf sc n ts .command (v.commands.get i).name
     (cands d v.caller).flatMap fun c => (cands d (v.commands.get i).input).map (.command i c ·)
   let queries := (List.finRange v.queries.length).flatMap fun i =>
-    let d := domainOf sc n .query (v.queries.get i).name
+    let d := domainOf sc n ts .query (v.queries.get i).name
     (cands d v.caller).flatMap fun c => (cands d (v.queries.get i).input).map (.query i c ·)
   let answers := s.pending.flatMap fun p =>
     let t := answerTy p.request.output p.request.rejection
-    (cands (domainOf sc n (requestKind p.request) p.request.name) t).map fun x => .answer p.id ⟨t, x⟩
+    (cands (domainOf sc n ts (requestKind p.request) p.request.name) t).map fun x => .answer p.id ⟨t, x⟩
   let events := (List.finRange v.subscribes.length).flatMap fun i =>
-    (cands (domainOf sc n .source (v.subscribes.get i).name) (v.subscribes.get i).event).map (.event i ·)
-  commands ++ queries ++ answers ++ events ++ (clockTimes sc n).flatMap (clockLines n)
+    (cands (domainOf sc n ts .source (v.subscribes.get i).name) (v.subscribes.get i).event).map (.event i ·)
+  commands ++ queries ++ answers ++ events ++ (n.clockTimes sc).flatMap (clockLines n)
 
 section
 variable (T : List TypeDecl)

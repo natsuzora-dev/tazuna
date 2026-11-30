@@ -62,7 +62,7 @@ The model gives each service a scope, and the Z3 solver gets a fixed number of s
 - Every collection type gets at least as many slots as the longest list literal in the spec that writes its items: a list type its own, `Bag(a)` that of `List(a)`, and `Table(k, v)` that of `List(#(k, v))`, as `bag.from_list` and `table.from_list` take them. So every value the spec writes fits, and the line names such a type's bound `longest literal`. A scenario's literals count for none: they change neither a service's slots nor its scripts.
 - `steps` limits the inputs of a run that `search` unrolls.
 - `resource_limit` is Z3's deterministic resource limit per question, so one Z3 build gives the same answer on every machine.
-- `explore_depth`, `explore_states`, `waits` and `values` are `explore`'s: how deep it searches, how many states it keeps, the clock steps it tries besides the state's deadlines, and the Ints, Strings and Dates an input kind's fields take.
+- `explore_depth`, `explore_states`, `waits` and `values` are `explore`'s: how deep it searches, how many states it keeps, lengths of time it spreads instants by besides those the spec writes, and the Ints, Strings and Dates an input kind's fields take.
 
 A service's `cascade`, the most internal steps one input may take, is part of what the spec means, so it stays in `service`: an input that needs more faults in every command.
 
@@ -254,17 +254,21 @@ With `--only`, a run removes the file of each target it ran and ended without a 
 
 `explore <root> <dir>` runs `prove`, then, for each service with a target `prove` left or a pair of input kinds, searches the states the service reaches from its initial state breadth first, as TLC searches a TLA+ spec, on the inputs the scope generates.
 From each state it tries every command, query, answer to a pending request and subscribed event over the values its types allow, and clock lines.
-A clock line moves time by each of `waits`, and to each deadline the state holds and the millisecond after it: each instance's timer, and the end of `within` for each trigger a response waits on.
+Wherever a time enters a step, in a clock line or in an instant field, explore takes its times by one rule.
+The instants a node holds are the instants in its state's data, each timer's deadline and that plus its machine's firing bound, and the end of `within` for each trigger a response waits on.
+Each is spread by every length of time the spec writes as a duration of a literal amount (`Defs.spans`; an amount written as arithmetic on literals counts) and every wait, plus and minus, and each of those points is tried with the millisecond before and the millisecond after.
+An instant field adds the state's time to the instants it spreads, since the step compares the field with it.
+A clock line's time becomes the state's time, so its step compares it with what the state holds and with the time it keeps, not with the time before plus a length: it adds only the state's time and that time plus each wait, and a time before the state's moves to it.
 At each of these times explore tries a clock line that names no timer and one that names each timer due then.
-A timer comes due, and a response comes due, only as time reaches or passes its deadline, so these times tell apart every set of due timers and every response a clock line can break, as the regions of a timed automaton do (Alur and Dill, 1994); a deadline already past moves the clock to the state's time.
-The other clock lines are not tried.
+`times_cover` and `clockTimes_cover`: for any time, one of the tried times lies on the same side of every such point, or at it, as the regions of a timed automaton do (Alur and Dill, 1994).
+So a step that reads a time only by comparing it, or it plus a written length, with what the state holds or its time cannot tell an untried time from a tried one.
 An Int, String or Date field takes the kind's `values` of its type, and a Duration field the kind's Ints as milliseconds.
 A kind whose `values` give none of a leaf type never takes an input that holds a field of that type, and every scoped explore line lists such kinds under `untried`, with the types.
 An id field takes an id the service made that an out line showed and the state still holds, an outside id the state holds, every outside id the spec names, and the kind's `outside_ids`: that many code names, `0`, `1` and on, skipping the names the spec writes, the same from every state.
 The spec names an outside id by a string literal in `outside_id` (check refuses any other, `Illegal.outsideIdName`), so the named ids are known before any run, and a branch only the admin takes is tried from every state.
 A kind with no `outside_ids` takes no outside id the spec does not name unless the state holds it, and `untried` lists it with `Id`.
 A state holds an id in its records, its machines' instances and its pending requests' senders and values, and the values its closures captured.
-An instant field takes the state's time or that time plus a wait, and a list, bag or table at most `others_at_most` items.
+A list, bag or table field takes at most `others_at_most` items.
 A state is kept once per key: two states share a key when they are the same once the counters their ids came from and the wire ids of their pending requests are renamed and every instant is read relative to the state's time.
 A counter below the next one a step takes is renamed to its rank among those the state holds, and one from there on keeps its distance from it; wire ids likewise.
 A step cannot tell such states apart, since no spec writes an instant or a counter and the canonical order compares fresh ids by their counters' order alone: `step_ren` proves that from states related by a renaming that keeps the counters' order and moves every instant alike, related inputs step to related results, faulting by the same fault where one faults.
@@ -388,7 +392,7 @@ Everything between them is proved or checked.
 <!-- Kinds no theorem backs yet: generated from lean/Tazuna/Cli/Explain.lean by `lake exe gen-dsl --write ..` in lean/. -->
 <!-- End of the generated kinds. -->
 - No theorem yet says that a commute question's counterexample is one whose orders Lean finds different as the question compares them. Where Lean finds them the same, the engine reports a bug.
-- No theorem yet shows that the clock lines `explore` tries stand for the others. The regions argument covers the due timers of one clock line; a later time can depend on the time a clock line picked, through `now` plus a wait or a timer set from `now`. So `explore`'s lines speak only of runs whose clock lines go to the times it tries.
+- No theorem yet shows that a step reads a time only as `times_cover` covers it. A spec that computes with a time, by `duration.to_milliseconds` of a difference, a duration whose amount it reads from a value, or a comparison of two differences such as `instant.diff` of `a` and `x` against that of `x` and `b`, can tell apart times `explore` treats as one, and `explore` does not try the others. The cover is of one step: a later step compares what this one stored, and the times tried for it are spread only by single written lengths, not by sums of them.
 - The `bounds` list in `scope` over-states lists. A list type no value from outside or kept value holds appears with its longest literal, though only literals build it, so it cannot grow.
 - Ids that cannot be guessed, authentication, and anything else outside the spec's values are the implementation's concern.
 - `check` validates, rather than derives, a few facts of the program loading builds: no two kept functions share a site, the types of the state, events and callers have SMT values, the pending table's entries have plain keys, and every wire type has a wire form and the canonical order. A program that breaks one prints `Internal.engine`, a tazuna bug.

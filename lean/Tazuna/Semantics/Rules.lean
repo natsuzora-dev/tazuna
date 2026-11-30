@@ -467,59 +467,99 @@ def Defs.handles : {G : List Ty} → Defs G → List HandleSite
 section
 variable {G : List Ty}
 
-/-- The name an `outside_id` call writes as a string literal; none where its name is computed. -/
-def outsideNameAt {Γ : List Ty} {ps : List Ty} {r : Ty} (f : Expr G Γ (.fn ps r)) (args : Exprs G Γ ps) :
-    Option (Option Str) :=
-  match f, args with
-  | .prim .outsideId _ _, .cons (.str s) _ => some (some s)
-  | .prim .outsideId _ _, _ => some none
-  | _, _ => none
+/-- A literal a built-in call takes as its first argument. -/
+inductive Lit where
+  | int (n : Int)
+  | str (s : Str)
+
+/-- The Int an expression of literals, negation, addition, subtraction and multiplication gives. -/
+def Expr.intConst {Γ : List Ty} {t : Ty} : Expr G Γ t → Option Int
+  | .int n => some n
+  | .neg e => e.intConst.map (- ·)
+  | .bin .add l r => return (← l.intConst) + (← r.intConst)
+  | .bin .sub l r => return (← l.intConst) - (← r.intConst)
+  | .bin .mul l r => return (← l.intConst) * (← r.intConst)
+  | _ => none
+
+/-- The first argument where it is a literal, an Int one written as arithmetic on literals included. -/
+def Exprs.firstLit {Γ ps : List Ty} : Exprs G Γ ps → Option Lit
+  | .cons (.str s) _ => some (.str s)
+  | .cons e _ => e.intConst.map .int
+  | .nil => none
+
+/-- The call's built-in where `want` picks it, with its first argument where that is a literal. -/
+def primUseAt (want : Prim → Bool) {Γ : List Ty} {ps : List Ty} {r : Ty} (f : Expr G Γ (.fn ps r))
+    (args : Exprs G Γ ps) : Option (Prim × Option Lit) :=
+  match f with
+  | .prim p _ _ => if want p then some (p, args.firstLit) else none
+  | _ => none
 
 mutual
-/-- The outside ids an expression names with `outside_id`, nested functions included: each call's literal name, or
-none where the name is computed or the built-in is passed as a value. -/
-def Expr.outsideNames {Γ : List Ty} {t : Ty} : Expr G Γ t → List (Option Str)
+/-- Each use of a built-in `want` picks, nested functions included: the built-in with its first argument where a call
+writes it as a literal, none where the call computes it or the built-in is passed as a value. -/
+def Expr.primUses (want : Prim → Bool) {Γ : List Ty} {t : Ty} : Expr G Γ t → List (Prim × Option Lit)
   | .int _ | .str _ | .bool _ | .var _ | .global _ => []
-  | .prim .outsideId _ _ => [none]
-  | .prim .. => []
-  | .ctor _ es | .tuple es => Exprs.outsideNames es
-  | .field _ _ _ e | .index e _ | .not e | .neg e | .lam e => Expr.outsideNames e
-  | .update e p => Expr.outsideNames e ++ Patch.outsideNames p
-  | .call f args => match outsideNameAt f args with
-    | some n => n :: Exprs.outsideNames args
-    | none => Expr.outsideNames f ++ Exprs.outsideNames args
-  | .let_ e body | .bin _ e body => Expr.outsideNames e ++ Expr.outsideNames body
-  | .case e cs _ => Expr.outsideNames e ++ Clauses.outsideNames cs
-  | .list items => Items.outsideNames items
-  | .close _ env _ _ body | .closeEffect _ env _ _ body => Exprs.outsideNames env ++ Expr.outsideNames body
-def Exprs.outsideNames {Γ ts : List Ty} : Exprs G Γ ts → List (Option Str)
+  | .prim p _ _ => if want p then [(p, none)] else []
+  | .ctor _ es | .tuple es => Exprs.primUses want es
+  | .field _ _ _ e | .index e _ | .not e | .neg e | .lam e => Expr.primUses want e
+  | .update e p => Expr.primUses want e ++ Patch.primUses want p
+  | .call f args => match primUseAt want f args with
+    | some u => u :: Exprs.primUses want args
+    | none => Expr.primUses want f ++ Exprs.primUses want args
+  | .let_ e body | .bin _ e body => Expr.primUses want e ++ Expr.primUses want body
+  | .case e cs _ => Expr.primUses want e ++ Clauses.primUses want cs
+  | .list items => Items.primUses want items
+  | .close _ env _ _ body | .closeEffect _ env _ _ body => Exprs.primUses want env ++ Expr.primUses want body
+def Exprs.primUses (want : Prim → Bool) {Γ ts : List Ty} : Exprs G Γ ts → List (Prim × Option Lit)
   | .nil => []
-  | .cons e es => Expr.outsideNames e ++ Exprs.outsideNames es
-def Items.outsideNames {Γ : List Ty} {t : Ty} : Items G Γ t → List (Option Str)
+  | .cons e es => Expr.primUses want e ++ Exprs.primUses want es
+def Items.primUses (want : Prim → Bool) {Γ : List Ty} {t : Ty} : Items G Γ t → List (Prim × Option Lit)
   | .nil => []
-  | .cons e es => Expr.outsideNames e ++ Items.outsideNames es
-def Patch.outsideNames {Γ ts : List Ty} : Patch G Γ ts → List (Option Str)
+  | .cons e es => Expr.primUses want e ++ Items.primUses want es
+def Patch.primUses (want : Prim → Bool) {Γ ts : List Ty} : Patch G Γ ts → List (Prim × Option Lit)
   | .nil => []
-  | .keep rest => Patch.outsideNames rest
-  | .set e rest => Expr.outsideNames e ++ Patch.outsideNames rest
-def Clauses.outsideNames {Γ : List Ty} {t r : Ty} {sh : List Shape} {ne : Bool} :
-    Clauses G Γ t r sh ne → List (Option Str)
+  | .keep rest => Patch.primUses want rest
+  | .set e rest => Expr.primUses want e ++ Patch.primUses want rest
+def Clauses.primUses (want : Prim → Bool) {Γ : List Ty} {t r : Ty} {sh : List Shape} {ne : Bool} :
+    Clauses G Γ t r sh ne → List (Prim × Option Lit)
   | .nil => []
-  | .cons _ body rest => Expr.outsideNames body ++ Clauses.outsideNames rest
-  | .guarded _ g body rest => Expr.outsideNames g ++ Expr.outsideNames body ++ Clauses.outsideNames rest
+  | .cons _ body rest => Expr.primUses want body ++ Clauses.primUses want rest
+  | .guarded _ g body rest => Expr.primUses want g ++ Expr.primUses want body ++ Clauses.primUses want rest
 end
 
 end
 
-/-- The outside ids the spec names with `outside_id`, outside its model's and scenarios' definitions, which only
+/-- The uses of the built-ins `want` picks in the spec, outside its model's and scenarios' definitions, which only
 `test` runs (`Ty.outsideSteps`). -/
-def Defs.outsideNames : {G : List Ty} → Defs G → List (Option Str)
+def Defs.primUses (want : Prim → Bool) : {G : List Ty} → Defs G → List (Prim × Option Lit)
   | [], .nil => []
-  | _ :: _, .snoc defs t body => defs.outsideNames ++ if t.outsideSteps then [] else body.outsideNames
+  | _ :: _, .snoc defs t body => defs.primUses want ++ if t.outsideSteps then [] else body.primUses want
+
+/-- The outside ids the spec names with `outside_id`: each call's literal name, none where it computes the name. -/
+def Defs.outsideNames {G : List Ty} (defs : Defs G) : List (Option Str) :=
+  (defs.primUses (· == .outsideId)).map fun
+    | (_, some (.str s)) => some s
+    | _ => none
 
 /-- The outside ids the spec names, sorted and each once: `explore` tries every one in every Id field. -/
 def Defs.namedIds {G : List Ty} (defs : Defs G) : List Str :=
   ((defs.outsideNames.filterMap id).mergeSort (·.1 ≤ ·.1)).eraseDups
+
+/-- The milliseconds in one of the unit a duration built-in counts, for the built-ins that make a duration. -/
+def Prim.spanUnit : Prim → Option Int
+  | .durationMilliseconds => some 1
+  | .durationSeconds => some 1000
+  | .durationMinutes => some 60000
+  | .durationHours => some 3600000
+  | _ => none
+
+/-- The lengths of time the spec writes as a duration of a literal amount, in milliseconds, sorted and each once:
+`explore` spreads each instant a step can meet by each of them. An amount written as arithmetic on literals
+(`hours(5 * 24)`) is literal; one read from a value gives none. -/
+def Defs.spans {G : List Ty} (defs : Defs G) : List Int :=
+  (((defs.primUses (·.spanUnit.isSome)).filterMap fun
+    | (p, some (.int n)) => p.spanUnit.map (n * ·)
+    | _ => none).mergeSort (· ≤ ·)).eraseDups
 
 /-- An `outside_id` call of the spec whose name is no string literal (`Illegal.outsideIdName`). -/
 def Defs.outsideNameRules {G : List Ty} (defs : Defs G) : List (Illegal × String) :=

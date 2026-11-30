@@ -42,6 +42,30 @@ theorem idsAltsIn_rel : (vs : List (List Ty)) → (x y : (Ty.semAltsWith Dsl.bas
   | _ :: _, .inl _, .inr _, h | _ :: _, .inr _, .inl _, h => h.elim
 end
 
+mutual
+theorem instantsIn_rel : (t : Ty) → (x y : t.den0) → Ty.rel0 R t x y →
+    Multi (R.point .ms) (instantsIn t x) (instantsIn t y)
+  | .list t, _, _, h => Multi.flatMap (fun a b hab => instantsIn_rel t a b hab) (Multi.of_forall2 h)
+  | .bag t, _, _, h => Multi.flatMap (fun a b hab => instantsIn_rel t a b hab) h
+  | .table k v, _, _, h =>
+    Multi.flatMap (fun _ _ hab => (instantsIn_rel k _ _ hab.1).append (instantsIn_rel v _ _ hab.2)) h
+  | .tuple ts, x, y, h => instantssIn_rel ts x y h
+  | .adt _ _ vs, x, y, h => instantsAltsIn_rel vs x y h
+  | .point .ms, _, _, h => Multi.of_forall2 ⟨h, trivial⟩
+  | .int, _, _, _ | .str, _, _, _ | .point .day, _, _, _ | .id, _, _, _ | .fn .., _, _, _ | .param _, _, _, _
+  | .dsl .., _, _, _ | .span, _, _, _ | .bool, _, _, _ => Multi.nil
+theorem instantssIn_rel : (ts : List Ty) → (x y : (Ty.semsWith Dsl.base ts).1) →
+    Ty.relsWith Dsl.base (Dsl.rel0 R) R ts x y → Multi (R.point .ms) (instantssIn ts x) (instantssIn ts y)
+  | [], (), (), _ => Multi.nil
+  | t :: ts, (x, xs), (y, ys), ⟨h, hs⟩ => (instantsIn_rel t x y h).append (instantssIn_rel ts xs ys hs)
+theorem instantsAltsIn_rel : (vs : List (List Ty)) → (x y : (Ty.semAltsWith Dsl.base vs).1) →
+    Ty.relAltsWith Dsl.base (Dsl.rel0 R) R vs x y → Multi (R.point .ms) (instantsAltsIn vs x) (instantsAltsIn vs y)
+  | [], x, _, _ => nomatch x
+  | fs :: _, .inl x, .inl y, h => instantssIn_rel fs x y h
+  | _ :: vs, .inr x, .inr y, h => instantsAltsIn_rel vs x y h
+  | _ :: _, .inl _, .inr _, h | _ :: _, .inr _, .inl _, h => h.elim
+end
+
 variable (T : List TypeDecl)
 
 mutual
@@ -115,6 +139,45 @@ theorem stateIds_rel {s s' : State v} (h : StateRen R s s') :
     Multi (IdV.Rel R.ctr) (stateIds s) (stateIds s') :=
   ((idsIn_rel _ _ _ h.1).append (machineIds_rel h.2.1)).append
     (Multi.flatMap (fun _ _ hab => pendingIds_rel hab) (Multi.of_forall2 h.2.2.1))
+
+theorem machineInstants_rel {r e : Ty} : {ms : List (MachineV r e)} → {l l' : Machines ms} → Machines.Ren R.ctr l l' →
+    Multi (R.ctr.point .ms)
+      (l.toSigma.flatMap fun ⟨m, insts⟩ => insts.flatMap fun i => instantsIn m.key i.key ++ instantsIn m.state i.state)
+      (l'.toSigma.flatMap fun ⟨m, insts⟩ => insts.flatMap fun i => instantsIn m.key i.key ++ instantsIn m.state i.state)
+  | [], .nil, .nil, _ => Multi.nil
+  | _ :: _, .cons _ _, .cons _ _, h => by
+    simp only [PerMachine.toSigma_cons, List.flatMap_cons]
+    exact (Multi.flatMap (fun _ _ hab => (instantsIn_rel _ _ _ hab.1).append (instantsIn_rel _ _ _ hab.2))
+      (Multi.of_forall2 h.1)).append (machineInstants_rel h.2)
+
+theorem pendingInstants_rel {e : Ty} {p q : Pending e} (h : Pending.Rel R p q) :
+    Multi (R.ctr.point .ms) (pendingInstants p) (pendingInstants q) := by
+  obtain ⟨id, snd, ext, req⟩ := p
+  obtain ⟨id', snd', ext', req'⟩ := q
+  obtain ⟨-, hs, -, hr⟩ := h
+  have hfun : ∀ {t : Ty} {f g : Fun t}, Fun.Rel R.ctr f g →
+      Multi (R.ctr.point .ms) (funInstants f) (funInstants g) := by
+    intro t f g hf
+    obtain ⟨env', rfl, he⟩ := hf
+    exact instantsIn_rel _ _ _ he
+  refine ((Multi.append ?_ ?_).append ?_).append ?_
+  · cases hs with
+    | machine n hk => cases hk with | mk hk => exact instantsIn_rel _ _ _ hk
+    | reaction n => exact Multi.nil
+  · cases hr with
+    | mk _ _ _ _ hv _ _ => exact instantsIn_rel _ _ _ hv
+  · cases hr with
+    | mk _ _ _ _ _ he _ =>
+      cases he with
+      | none => exact Multi.nil
+      | some he => simpa using hfun he
+  · cases hr with
+    | mk _ _ _ _ _ _ ha => exact hfun ha
+
+theorem stateInstants_rel {s s' : State v} (h : StateRen R s s') :
+    Multi (R.ctr.point .ms) (stateInstants s) (stateInstants s') :=
+  ((instantsIn_rel _ _ _ h.1).append (machineInstants_rel h.2.1)).append
+    (Multi.flatMap (fun _ _ hab => pendingInstants_rel hab) (Multi.of_forall2 h.2.2.1))
 
 end StateIds
 
@@ -360,10 +423,10 @@ theorem ids_rel (hmo : R.ctr.Mono) {a b : Node v} (h : NodeRen R a b) (sc : Trie
 theorem point_add {P : PBij} {a b : Int} (h : P.point .ms a b) (w : Int) : P.point .ms (a + w) (b + w) :=
   PBij.point_ms_of (by rw [PBij.point_ms_eq h]; omega)
 
-theorem domainOf_rel (hmo : R.ctr.Mono) {a b : Node v} (h : NodeRen R a b) (sc : Tries) (kind : DeclKind)
-    (name : String) : DomRel R.ctr (domainOf sc a kind name) (domainOf sc b kind name) :=
-  ⟨rfl, rfl, rfl, ids_rel hmo h sc _, ⟨h.state.2.2.2.1, forall2_map2 (fun w w' (e : w = w') => by
-    subst e; exact point_add h.state.2.2.2.1 w) (forall2_refl_of sc.scope.waits fun _ _ => rfl)⟩, rfl⟩
+theorem domainOf_rel (hmo : R.ctr.Mono) {a b : Node v} (h : NodeRen R a b) (sc : Tries) {ts ts' : List Int}
+    (ht : Forall2 (R.ctr.point .ms) ts ts') (kind : DeclKind) (name : String) :
+    DomRel R.ctr (domainOf sc a ts kind name) (domainOf sc b ts' kind name) :=
+  ⟨rfl, rfl, rfl, ids_rel hmo h sc _, ht, rfl⟩
 
 theorem timers_rel {records records' : v.records.den0} (hrec : Ty.rel0 R.ctr v.records records records') :
     {ms : List (MachineV v.records v.event)} → (∀ m ∈ ms, m.Equi) → {l l' : Machines ms} → Machines.Ren R.ctr l l' →
@@ -418,26 +481,66 @@ theorem eraseDups_sort_rel {P : PBij} {l l' : List Int} (h : Forall2 (P.point .m
     (forall2_mergeSort h fun _ _ _ _ ha hb => by
       rw [Bool.eq_iff_iff, decide_eq_true_eq, decide_eq_true_eq]; exact (PBij.point_ms_iff ha hb).2.1)
 
+theorem int_sort_perm_eq {l l' : List Int} (h : l.Perm l') : l.mergeSort (· ≤ ·) = l'.mergeSort (· ≤ ·) :=
+  List.Perm.eq_of_pairwise (le := fun a b => decide (a ≤ b) = true) (fun _ _ _ _ h h' => by
+      simp only [decide_eq_true_eq] at h h'; omega)
+    (List.pairwise_mergeSort (le := fun a b => decide (a ≤ b)) (fun _ _ _ h h' => by
+      simp only [decide_eq_true_eq] at h h' ⊢; omega) (fun a b => by
+      simp only [Bool.or_eq_true, decide_eq_true_eq]; omega) l)
+    (List.pairwise_mergeSort (le := fun a b => decide (a ≤ b)) (fun _ _ _ h h' => by
+      simp only [decide_eq_true_eq] at h h' ⊢; omega) (fun a b => by
+      simp only [Bool.or_eq_true, decide_eq_true_eq]; omega) l')
+    (((List.mergeSort_perm _ _).trans h).trans (List.mergeSort_perm _ _).symm)
+
+/-- Instants that relate up to order, sorted and deduplicated, relate item by item. -/
+theorem sortInts_rel {P : PBij} {l l' : List Int} (h : Multi (P.point .ms) l l') :
+    Forall2 (P.point .ms) ((l.mergeSort (· ≤ ·)).eraseDups) ((l'.mergeSort (· ≤ ·)).eraseDups) := by
+  obtain ⟨zs, hz, hp⟩ := h
+  have h1 := eraseDups_sort_rel hz
+  rwa [int_sort_perm_eq hp] at h1
+
+/-- Related nodes hold related instants, up to order. -/
+theorem held_rel (ho : Ordered T v) {a b : Node v} (h : NodeRen R a b) :
+    Multi (R.ctr.point .ms) a.held b.held := by
+  unfold Node.held
+  simp only
+  refine ((stateInstants_rel h.state).append (Multi.of_forall2
+    (timers_rel h.state.1 ho.equi.machines h.state.2.1))).append (Multi.of_forall2
+    (bounds_rel h.state.1 ho.equi.machines h.state.2.1)) |>.append (Multi.of_forall2 ?_)
+  refine forall2_flatMap2 (fun x y hxy => ?_) (forall2_zip_same v.responses h.watch)
+  obtain ⟨hr, htrs⟩ := hxy
+  rw [hr]
+  exact forall2_map2 (fun e e' he => point_add he.2 _) htrs
+
+theorem spread_rel {P : PBij} (spans : List Int) {l l' : List Int} (h : Multi (P.point .ms) l l') :
+    Multi (P.point .ms) (spread spans l) (spread spans l') :=
+  h.append (Multi.flatMap (fun x y hxy => Multi.of_forall2
+    (forall2_flatMap2 (f := fun d => [x + d, x - d]) (g := fun d => [y + d, y - d])
+      (fun d d' (e : d = d') => by subst e; exact ⟨point_add hxy d, point_add hxy (-d), trivial⟩)
+      (forall2_refl_of spans fun _ _ => rfl))) h)
+
+theorem around_rel {P : PBij} {l l' : List Int} (h : Multi (P.point .ms) l l') :
+    Forall2 (P.point .ms) (around l) (around l') :=
+  sortInts_rel (Multi.flatMap (f := fun t => [t - 1, t, t + 1]) (g := fun t => [t - 1, t, t + 1])
+    (fun x y hxy => Multi.of_forall2
+      ⟨by simpa [Int.sub_eq_add_neg] using point_add hxy (-1), hxy, point_add hxy 1, trivial⟩) h)
+
+/-- Related nodes give related times to instant fields, in the same order. -/
+theorem times_rel (ho : Ordered T v) (sc : Tries) {a b : Node v} (h : NodeRen R a b) :
+    Forall2 (R.ctr.point .ms) (a.times sc) (b.times sc) :=
+  around_rel (spread_rel _ (Multi.cons h.state.2.2.2.1 (held_rel ho h)))
+
 /-- Related nodes move the clock to related times. -/
 theorem clockTimes_rel (ho : Ordered T v) (sc : Tries) {a b : Node v} (h : NodeRen R a b) :
-    Forall2 (R.ctr.point .ms) (clockTimes sc a) (clockTimes sc b) := by
+    Forall2 (R.ctr.point .ms) (a.clockTimes sc) (b.clockTimes sc) := by
   have hnow := h.state.2.2.2.1
-  unfold clockTimes
-  simp only
-  refine eraseDups_sort_rel (forall2_map2 (fun x y hxy => ?_) (forall2_append (forall2_append
-    (forall2_map2 (fun w w' (e : w = w') => by subst e; exact point_add hnow w)
-      (forall2_refl_of sc.scope.waits fun _ _ => rfl))
-    (forall2_flatMap2 (f := fun d => [d, d + 1]) (g := fun d => [d, d + 1])
-      (fun x y hxy => ⟨hxy, point_add hxy 1, trivial⟩) (forall2_append
-      (timers_rel h.state.1 ho.equi.machines h.state.2.1) ?_)))
-    (bounds_rel h.state.1 ho.equi.machines h.state.2.1)))
-  · have e1 := PBij.point_ms_eq hnow
-    have e2 := PBij.point_ms_eq hxy
-    exact PBij.point_ms_of (by rw [e1, e2]; omega)
-  · refine forall2_flatMap2 (fun x y hxy => ?_) (forall2_zip_same v.responses h.watch)
-    obtain ⟨hr, htrs⟩ := hxy
-    rw [hr]
-    exact forall2_map2 (fun e e' he => point_add he.2 _) htrs
+  unfold Node.clockTimes
+  refine eraseDups_sort_rel (forall2_map2 (fun x y hxy => ?_) (around_rel (Multi.cons hnow
+    ((Multi.of_forall2 (forall2_map2 (fun w w' (e : w = w') => by subst e; exact point_add hnow w)
+      (forall2_refl_of sc.scope.waits fun _ _ => rfl))).append (spread_rel _ (held_rel ho h))))))
+  have e1 := PBij.point_ms_eq hnow
+  have e2 := PBij.point_ms_eq hxy
+  exact PBij.point_ms_of (by rw [e1, e2]; omega)
 
 end Nodes
 
@@ -501,16 +604,17 @@ theorem inputsOf_rel {P : List AnySite} {E : List AnyEffectSite} (chk : Smt.Chec
     Forall2 (Input.Ren R) (inputsOf sc a) (inputsOf sc b) := by
   have hw : ∀ t ∈ v.wireTys, t.comparable = true := fun t ht => (Trace.wire_ordered chk ht).2
   have hcaller := hw _ Trace.caller_wire
+  have hts := times_rel ho sc h
   unfold inputsOf
   simp only
   refine forall2_append (forall2_append (forall2_append (forall2_append ?_ ?_) ?_) ?_)
     (forall2_flatMap2 (fun _ _ ht => clockLines_rel ho h ht) (clockTimes_rel ho sc h))
   · refine forall2_flatMap_same _ fun i _ => ?_
-    have hd := domainOf_rel hmo h sc .command (v.commands.get i).name
+    have hd := domainOf_rel hmo h sc hts .command (v.commands.get i).name
     exact forall2_flatMap2 (r := Ty.rel0 R.ctr v.caller) (fun c c' hc => forall2_map2 (fun x x' hx => Input.Ren.command i hc hx)
       (cands_rel hd _ (hw _ (Trace.command_wire i)))) (cands_rel hd _ hcaller)
   · refine forall2_flatMap_same _ fun i _ => ?_
-    have hd := domainOf_rel hmo h sc .query (v.queries.get i).name
+    have hd := domainOf_rel hmo h sc hts .query (v.queries.get i).name
     exact forall2_flatMap2 (r := Ty.rel0 R.ctr v.caller) (fun c c' hc => forall2_map2 (fun x x' hx => Input.Ren.query i hc hx)
       (cands_rel hd _ (hw _ (Trace.query_wire i)))) (cands_rel hd _ hcaller)
   · refine forall2_flatMap_mem (fun p hp q hpq => ?_) h.state.2.2.1
@@ -520,10 +624,10 @@ theorem inputsOf_rel {P : List AnySite} {E : List AnyEffectSite} (chk : Smt.Chec
     obtain ⟨hid, -, -, hreq⟩ := hpq
     cases hreq with
     | mk name input output rejection hval hholds hon =>
-      exact forall2_map2 (fun x x' hx => Input.Ren.answer hid (.mk hx)) (cands_rel (domainOf_rel hmo h sc _ name) _
+      exact forall2_map2 (fun x x' hx => Input.Ren.answer hid (.mk hx)) (cands_rel (domainOf_rel hmo h sc hts _ name) _
         (answerTy_comparable (hw _ htys.2.1) fun j hj => hw _ (htys.2.2 j hj)))
   · refine forall2_flatMap_same _ fun i _ => ?_
-    have hd := domainOf_rel hmo h sc .source (v.subscribes.get i).name
+    have hd := domainOf_rel hmo h sc hts .source (v.subscribes.get i).name
     exact forall2_map2 (fun x x' hx => Input.Ren.event i hx) (cands_rel hd _ (hw _ (Trace.subscribe_wire i)))
 
 end Inputs

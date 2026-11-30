@@ -191,7 +191,7 @@ def exploreStage (cm : CheckedModel) (name dir : String) (opts : Options) (deadl
     let taken := kept.filter fun pr => pr.target.route pr.leaves != .prove
     if taken.isEmpty then continue
     let sc := cm.scope v sv.mem
-    let tries : Tries := ⟨sc, c.program.defs.namedIds⟩
+    let tries : Tries := ⟨sc, c.program.defs.namedIds, c.program.defs.spans⟩
     -- The search is pure; past the deadline its service's lines are not printed, nor any later service's.
     let cutOff := unfinished ++ (taken.map (v.name, ·.target)).toArray
     if let some d := deadline then

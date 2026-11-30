@@ -1,10 +1,11 @@
-import gleam/option.{None}
+import gleam/option.{type Option, None, Some}
 import tazuna.{type Ctx}
 import tazuna/date.{type Date}
 import tazuna/duration
+import tazuna/instant.{type Instant}
 
 pub type Records {
-  Records(total: Int)
+  Records(total: Int, until: Option(Instant))
 }
 
 pub type Event {
@@ -16,16 +17,21 @@ pub type Caller {
 }
 
 pub type Booking {
-  Booking(by: tazuna.Id, day: Date)
+  Booking(by: tazuna.Id, day: Date, at: Instant)
 }
 
 pub type Refusal {
   NotAdmin
+  Late
 }
 
 fn apply(ctx: tazuna.ApplyCtx(Records), e: Event) -> Records {
   case e {
-    Added(n) -> Records(total: ctx.records.total + n)
+    Added(n) ->
+      Records(
+        total: ctx.records.total + n,
+        until: Some(instant.add(ctx.now, duration.milliseconds(10))),
+      )
   }
 }
 
@@ -47,9 +53,14 @@ fn schedule() -> tazuna.Command(Records, Event, Caller, Booking, Refusal) {
     callers: [tazuna.Outside(User)],
     accepts: fn(b: Booking) { [#("after the epoch", days(b.day) > 0)] },
     decide: fn(c: Ctx(Records, Booking, Caller)) {
-      case c.input.by == tazuna.outside_id("admin") {
-        True -> Ok([Added(days(c.input.day))])
-        False -> Error(NotAdmin)
+      case c.input.by == tazuna.outside_id("admin"), c.records.until {
+        False, _ -> Error(NotAdmin)
+        True, Some(until) ->
+          case instant.is_after(c.input.at, until) {
+            True -> Error(Late)
+            False -> Ok([Added(days(c.input.day))])
+          }
+        True, None -> Ok([Added(days(c.input.day))])
       }
     },
     ensures: fn(_c: Ctx(Records, Booking, Caller), _r: Records) { [] },
@@ -63,7 +74,7 @@ fn days(d: Date) -> Int {
 fn counter() -> tazuna.Service(Records) {
   tazuna.service(
     name: "counter",
-    init: Records(total: 0),
+    init: Records(total: 0, until: None),
     apply: apply,
     subscribes: [],
     declares: [

@@ -215,6 +215,10 @@ elab "#check_tazuna_reach" : command => do
     -- `key_link` (equal keys give a renaming that keeps the counters' order), `link_move` (such nodes move alike,
     -- through `step_ren`), `levels_spec` (the breadth-first levels), `watchBreaks_of` (the watch misses no violation).
     ``Tazuna.Explore.explore_sound, ``Tazuna.Explore.explore_response_sound,
+    -- The times explore tries cover a step's time, an instant field's or a clock line's, as far as the step reads it
+    -- by comparing it with what the node holds spread by a written length: some tried time lies on the same side of
+    -- every such instant (`around_cover`, the regions of Alur and Dill). No theorem yet says a step reads a time only so.
+    ``Tazuna.Explore.times_cover, ``Tazuna.Explore.clockTimes_cover,
     -- explore's pairs of input kinds miss no run of the coverage (Explore.pairUnseen): an accepted input that changes
     -- the state, no chain of renamings relating the states before and after it, followed by one that does not fault,
     -- is a pair the search kept. Its chain adds `Link.symm` (a renaming read backwards) and the kind and acceptance of

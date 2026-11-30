@@ -30,6 +30,24 @@ def idsAltsIn : (vs : List (List Ty)) → (Ty.semAltsWith Dsl.base vs).1 → Lis
 end
 
 mutual
+/-- The instants a value holds, in no particular order. -/
+def instantsIn : (t : Ty) → t.den0 → List Int
+  | .list t, xs | .bag t, xs => xs.flatMap (instantsIn t)
+  | .tuple ts, x => instantssIn ts x
+  | .adt _ _ vs, x => instantsAltsIn vs x
+  | .table k v, x => x.1.flatMap fun e => instantsIn k e.1 ++ instantsIn v e.2
+  | .point .ms, d => [d]
+  | .int, _ | .str, _ | .bool, _ | .point .day, _ | .id, _ | .fn .., _ | .param _, _ | .dsl .., _ | .span, _ => []
+def instantssIn : (ts : List Ty) → (Ty.semsWith Dsl.base ts).1 → List Int
+  | [], () => []
+  | t :: ts, (x, xs) => instantsIn t x ++ instantssIn ts xs
+def instantsAltsIn : (vs : List (List Ty)) → (Ty.semAltsWith Dsl.base vs).1 → List Int
+  | [], x => nomatch x
+  | fs :: _, .inl x => instantssIn fs x
+  | _ :: vs, .inr y => instantsAltsIn vs y
+end
+
+mutual
 /-- The step counters a value holds: of its fresh ids and its fresh-id sources, in no particular order. -/
 def ctrsIn : (t : Ty) → t.den0 → List Nat
   | .list t, xs | .bag t, xs => xs.flatMap (ctrsIn t)
@@ -158,6 +176,24 @@ def stateIds (s : State v) : List IdV :=
   idsIn v.records s.records ++
     (s.machines.toSigma.flatMap fun ⟨m, insts⟩ => insts.flatMap fun i => idsIn m.key i.key ++ idsIn m.state i.state) ++
     s.pending.flatMap pendingIds
+
+def senderInstants : Sender → List Int
+  | .machine _ ⟨t, k⟩ => instantsIn t k
+  | .reaction _ => []
+
+def funInstants {t : Ty} (f : Fun t) : List Int := instantsIn (.tuple f.Γ) f.env
+
+/-- The instants a pending request holds: in its sender, its value and the values its kept functions captured. -/
+def pendingInstants {e : Ty} (p : Pending e) : List Int :=
+  senderInstants p.sender ++ instantsIn p.request.input p.request.value ++
+    (p.request.ensures.toList.flatMap funInstants) ++ funInstants p.request.onAnswer
+
+/-- The instants the state holds as data: in its records, its machines' instances and its pending requests. -/
+def stateInstants (s : State v) : List Int :=
+  instantsIn v.records s.records ++
+    (s.machines.toSigma.flatMap fun ⟨m, insts⟩ =>
+      insts.flatMap fun i => instantsIn m.key i.key ++ instantsIn m.state i.state) ++
+    s.pending.flatMap pendingInstants
 
 /-- The step counters the state holds. -/
 def stateCtrs (s : State v) : List Nat :=

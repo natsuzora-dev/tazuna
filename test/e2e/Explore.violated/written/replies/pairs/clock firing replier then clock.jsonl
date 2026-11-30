@@ -4,4 +4,4 @@
 {"out":"event","time":0,"value":{"key":1,"tag":"Asked"}}
 {"in":"clock","key":1,"machine":"replier","time":10}
 {"out":"event","time":10,"value":{"key":1,"tag":"Replied"}}
-{"in":"clock","time":15}
+{"in":"clock","time":10}

@@ -5,7 +5,7 @@ import Tazuna.Smt.NameCode
 kind, every value its type allows over the leaves the model and the state give (`Domain`). An Int, String or Date
 field takes the kind's values of its leaf type (`tazuna.values`), an id one the service made that an out line showed
 and the state still holds, an outside id the state holds or the spec names, or one of the kind's `outside_ids`, an
-instant the state's time or that time plus a wait, and a list, bag or table at most `others_at_most` items. A
+instant one of the times a step can tell apart (`Node.times`), and a list, bag or table at most `others_at_most` items. A
 fresh-id source takes none: it never crosses the wire. Every choice is a list in a fixed order, so the inputs and
 their order are a function of the state. -/
 
