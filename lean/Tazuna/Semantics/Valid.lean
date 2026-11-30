@@ -254,7 +254,7 @@ theorem clock_begin (hv : v.Equivariant) {s : State v}
 
 theorem finish_supp (hv : v.Equivariant) {s0 : State v} (hs0 : StateSupp s0) (x : Except Fault (Acc v))
     (hx : ∀ a, x = .ok a → Supp a) : StateSupp (finish T s0 x).state := by
-  unfold finish
+  unfold finish ended
   split
   · exact hs0
   · rename_i b hb

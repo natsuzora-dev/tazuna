@@ -185,7 +185,7 @@ theorem invariants_from (s : State v) : ∀ b ∈ Step.invariants s, AtomFrom v 
 theorem finish_from (s0 : State v) (x : Except Fault (Step.Acc v)) (hx : ErrFrom v x) :
     ∀ f, (Step.finish T s0 x).outcome = .fault f → FaultFrom v f := by
   intro f hf
-  unfold Step.finish at hf
+  unfold Step.finish Step.ended at hf
   cases hs : x >>= Step.settle T v.cascadeNat with
   | error e =>
     rw [hs] at hf

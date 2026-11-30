@@ -375,7 +375,7 @@ theorem runOwn_inv (T : List TypeDecl) (hv : v.Reach P E) (a : Acc v) (ha : Inv 
 
 theorem finish_inv (T : List TypeDecl) (hv : v.Reach P E) (s0 : State v) (hs : Inv P s0) (x : Except Fault (Acc v))
     (hx : ∀ a, x = .ok a → Inv P a.state) : Inv P (finish T s0 x).state := by
-  unfold finish
+  unfold finish ended
   split
   · exact hs
   · rename_i a ha

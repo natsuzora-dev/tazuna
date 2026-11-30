@@ -43,7 +43,7 @@ theorem step_settled (T : List TypeDecl) {v : ServiceV} (s : State v) (x : Input
     simp only [hs', Except.toOption, Option.some.injEq] at hs
     subst hs
     rw [hstep]
-    unfold Step.finish
+    unfold Step.finish Step.ended
     simp only [bind, Except.bind, hs']
     cases Step.invariants b.state <;> rfl
 
@@ -53,7 +53,7 @@ hold. So every state a run reaches from a state whose invariants hold is one. -/
 theorem step_invariants (T : List TypeDecl) {v : ServiceV} (s : State v) (x : Input v) (h : Step.invariants s = []) :
     Step.invariants (step T v s x).state = [] := by
   refine Step.step_keeps T (fun s => Step.invariants s = []) h h fun s0 r h0 _ => ?_
-  unfold Step.finish
+  unfold Step.finish Step.ended
   split
   · exact h0
   · split

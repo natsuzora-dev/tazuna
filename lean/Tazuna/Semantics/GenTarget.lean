@@ -555,7 +555,7 @@ theorem finish_sent (s0 : State v) (r : Except Fault (Acc v)) {base : List (Pend
     (h0 : base.Sublist s0.pending) (hr : ∀ a, r = .ok a → Sent base a) :
     ∃ base' ps, base'.Sublist s0.pending ∧ (finish T s0 r).state.pending = base' ++ ps ∧
       (finish T s0 r).out = ps.map Pending.line := by
-  unfold finish
+  unfold finish ended
   split
   · exact ⟨_, [], .refl _, by simp, rfl⟩
   · rename_i a h

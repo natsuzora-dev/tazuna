@@ -467,14 +467,16 @@ theorem settle_keeps (P : Acc v → Prop)
       · rename_i a1 h1
         exact settle_keeps P h f a1 (h a e rest hown ha a1 h1) b hb
 
-/-- Ends a step: runs what waits and checks the invariants. A fault leaves the state as `s0`; otherwise the step is
+/-- How a step ends once its cascade has: a fault or a broken invariant leaves the state as `s0`; otherwise the step is
 accepted. -/
-def finish (s0 : State v) (a : Except Fault (Acc v)) : Result v :=
-  match a >>= settle T v.cascadeNat with
+def ended (s0 : State v) : Except Fault (Acc v) → Result v
   | .error f => ⟨s0, .fault f, [], []⟩
   | .ok a => match invariants a.state with
     | b :: bs => ⟨s0, .fault (.invariant (b :: bs)), [], []⟩
     | [] => ⟨a.state, .accepted, a.events, a.out⟩
+
+/-- Ends a step: runs what waits and checks the invariants (`ended`). -/
+def finish (s0 : State v) (a : Except Fault (Acc v)) : Result v := ended s0 (a >>= settle T v.cascadeNat)
 
 /-- Which instance each machine fires on a clock line: at most one machine has a key. -/
 abbrev Sel {r e : Ty} (ms : List (MachineV r e)) := PerMachine (fun m => Option m.key.den0) ms
@@ -796,7 +798,7 @@ theorem step_timerNotDue {s : State v} {time : Int} {t : Option (TimerRef v)} (h
 /-- A finished cascade is accepted or a fault. -/
 theorem finish_outcome (s0 : State v) (a : Except Fault (Acc v)) :
     (finish T s0 a).outcome = .accepted ∨ ∃ f, (finish T s0 a).outcome = .fault f := by
-  unfold finish
+  unfold finish ended
   split
   · exact .inr ⟨_, rfl⟩
   · split
@@ -805,7 +807,7 @@ theorem finish_outcome (s0 : State v) (a : Except Fault (Acc v)) :
 
 theorem finish_quiet (s0 : State v) (a : Except Fault (Acc v)) (h : (finish T s0 a).outcome ≠ .accepted) :
     (finish T s0 a).events = [] ∧ (finish T s0 a).out = [] := by
-  unfold finish at h ⊢
+  unfold finish ended at h ⊢
   split
   · exact ⟨rfl, rfl⟩
   · split

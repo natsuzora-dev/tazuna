@@ -331,7 +331,7 @@ theorem finish_encode {P : List AnySite} {E : List AnyEffectSite} (chk : Checked
       (by rw [e4, ← hl1]; rfl) (by simpa [hown] using e6) hset hcx).2 hcs
     unfold Finished
     refine ⟨hF, ?_⟩
-    unfold Step.finish
+    unfold Step.finish Step.ended
     rw [hra]
     simp only [bind, Except.bind]
     rw [Step.settle_eq_from]

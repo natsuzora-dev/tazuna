@@ -910,7 +910,7 @@ theorem runOwn_ok {b : Bool} (a : Acc v) (ha : AccOk i okV b a) (eff : OwnEffect
 theorem finish_ok {b : Bool} (s0 : State v) (x : Except Fault (Acc v)) (hx : ∀ a, x = .ok a → AccOk i okV b a) :
     (∀ ev ∈ (finish T s0 x).events, ∀ h : v.event.isData = true, Ok i okV v.event (Ty.up _ h ev)) ∧
       (b = true → (finish T s0 x).out = [] ∨ (finish T s0 x).events ≠ []) := by
-  unfold finish
+  unfold finish ended
   split
   · exact ⟨fun _ h => (by cases h), fun _ => .inl rfl⟩
   · rename_i a ha

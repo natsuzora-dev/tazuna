@@ -206,7 +206,7 @@ theorem runOwn_keys (a : Acc v) (ha : KeysOk T a.state) (eff : OwnEffectV v.even
 
 theorem finish_keys (s0 : State v) (hs : KeysOk T s0) (x : Except Fault (Acc v))
     (hx : ∀ a, x = .ok a → KeysOk T a.state) : KeysOk T (finish T s0 x).state := by
-  unfold finish
+  unfold finish ended
   split
   · exact hs
   · rename_i a ha

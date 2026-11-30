@@ -396,7 +396,7 @@ theorem finish_ren (ho : Ordered T v) (hmo : R.ctr.Mono) {s0 s0' : State v} (hs0
     (ha : ExRen R a a') :
     ResultRen R (finish T s0 a) (finish T s0' a') := by
   have h := ha.bind fun b b' hb => (cascade_ren ho hmo v.cascadeNat hb).2
-  unfold finish
+  unfold finish ended
   revert h
   generalize a >>= settle T v.cascadeNat = y
   generalize a' >>= settle T v.cascadeNat = y'

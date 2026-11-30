@@ -104,7 +104,7 @@ theorem step_front (s : State v) (x : Input v) :
       · simp
       · split
         · simp
-        · simp only [Begun.finish_cascade]; unfold finish
+        · simp only [Begun.finish_cascade]; unfold finish ended
           split
           · simp
           · split <;> simp

@@ -17,14 +17,8 @@ def cascadeStates (fuel : Nat) (a : Acc v) : List (Acc v) := (Diamond.firstRun (
 /-- `finish` that also gives the steps in progress the cascade passes. -/
 def finishStates (s0 : State v) (a : Except Fault (Acc v)) : Result v × List (Acc v) :=
   match a with
-  | .error f => (⟨s0, .fault f, [], []⟩, [])
-  | .ok a =>
-    let r := Diamond.firstRun (ownSys T v) v.cascadeNat a
-    (match r.2 with
-      | .error f => ⟨s0, .fault f, [], []⟩
-      | .ok a => match invariants a.state with
-        | b :: bs => ⟨s0, .fault (.invariant (b :: bs)), [], []⟩
-        | [] => ⟨a.state, .accepted, a.events, a.out⟩, r.1)
+  | .error f => (ended s0 (.error f), [])
+  | .ok a => let r := Diamond.firstRun (ownSys T v) v.cascadeNat a; (ended s0 r.2, r.1)
 
 theorem finishStates_eq (s0 : State v) (a : Except Fault (Acc v)) :
     finishStates T s0 a = (finish T s0 a, a.toOption.elim [] (cascadeStates T v.cascadeNat)) := by
