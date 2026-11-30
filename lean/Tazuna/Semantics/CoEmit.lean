@@ -279,11 +279,6 @@ end
 section
 variable {G : List Ty} (i : Nat) (ok : Nat → Bool) (D : Defs G)
 
-/-- The kept functions an expression writes for allowed variables, with those of every global it reads
-(`Expr.reach_live`). -/
-def Expr.liveAll {Γ : List Ty} {t : Ty} (e : Expr G Γ t) : List AnySite :=
-  Expr.liveSites i ok D e ++ (Expr.liveGlobals i ok D e).flatMap (D.usesAt sitesC)
-
 /-- What an effect an expression returns can be: answered at the site of a `send_command` or `send_query` whose
 `on_answer` is written in place, with an input its second argument builds; else answered at any site the expression
 writes. -/
@@ -292,9 +287,9 @@ def Expr.oneCo {Γ : List Ty} {t : Ty} (e : Expr G Γ t) : Co :=
   | .call f args => if sendPrim f then
       match args.closeSiteAt? 2 with
       | some s => ⟨[(s, args.spatAt 1)], []⟩
-      | none => Co.one ((e.liveAll i ok D).map (·.2.2.site))
-    else Co.one ((e.liveAll i ok D).map (·.2.2.site))
-  | e => Co.one ((e.liveAll i ok D).map (·.2.2.site))
+      | none => Co.one ((e.liveSites i ok D).map (·.2.2.site))
+    else Co.one ((e.liveSites i ok D).map (·.2.2.site))
+  | e => Co.one ((e.liveSites i ok D).map (·.2.2.site))
 
 /-- What the fields an expression builds hold, each one effect. -/
 def Exprs.oneCos {Γ : List Ty} : {ts : List Ty} → Exprs G Γ ts → Co
@@ -310,10 +305,10 @@ def Expr.co {Γ : List Ty} {t : Ty} : Expr G Γ t → Co
   | .list items => Items.co items
   | .ctor _ es => Exprs.oneCos i ok D es
   | @Expr.case _ _ u _ _ x cs hc =>
-    if x.okIn i ok D && u.isData then Clauses.co cs else Co.any ((Expr.case x cs hc).liveAll i ok D)
+    if x.okIn i ok D && u.isData then Clauses.co cs else Co.any ((Expr.case x cs hc).liveSites i ok D)
   | @Expr.let_ _ _ u _ x body =>
-    if x.okIn i ok D && u.isData then Expr.co body else Co.any ((Expr.let_ x body).liveAll i ok D)
-  | e => Co.any (e.liveAll i ok D)
+    if x.okIn i ok D && u.isData then Expr.co body else Co.any ((Expr.let_ x body).liveSites i ok D)
+  | e => Co.any (e.liveSites i ok D)
 def Items.co {Γ : List Ty} {t : Ty} : Items G Γ t → Co
   | .nil => Co.empty
   | .cons x xs => (x.oneCo i ok D).append (Items.co xs)
@@ -366,21 +361,19 @@ include hDE hi hok
 set_option linter.unusedSectionVars false
 
 /-- Where its variables hold data built with allowed constructors, an expression's value reaches only the kept
-functions it writes (`Expr.liveAll`). -/
-theorem Expr.reach_liveAll {Γ : List Ty} {t : Ty} (e : Expr G Γ t) (he : ∀ s ∈ e.effectSites D, s ∈ E)
+functions it writes (`Expr.liveSites`). -/
+theorem Expr.reach_liveSites {Γ : List Ty} {t : Ty} (e : Expr G Γ t) (he : ∀ s ∈ e.effectSites D, s ∈ E)
     (ρ : Ty.dens Γ) (hρ : ∀ P, Reaches P E Γ ρ) (hoρ : Oks i okV Γ ρ) :
-    Reach (e.liveAll i ok D) E t (e.eval D D.eval ρ) :=
-  Expr.reach_live (P := e.liveAll i ok D) (fun v h => Defs.reach _ D hDE v h) hDE hi hok e
-    (fun _ h => List.mem_append_left _ h) (fun j hj _ hs => List.mem_append_right _ (List.mem_flatMap.2 ⟨j, hj, hs⟩))
-    he ρ (hρ _) hoρ
+    Reach (e.liveSites i ok D) E t (e.eval D D.eval ρ) :=
+  Expr.reach_live (P := e.liveSites i ok D) (fun v h => Defs.reach _ D hDE v h) hDE hi hok e (fun _ h => h) he ρ (hρ _) hoρ
 
 theorem Expr.oneCo_ok {Γ : List Ty} {u : Ty} (e : Expr G Γ u) (he : ∀ s ∈ e.effectSites D, s ∈ E)
     (ρ : Ty.dens Γ) (hρ : ∀ P, Reaches P E Γ ρ) (hoρ : Oks i okV Γ ρ) :
     CoOkL (e.oneCo i ok D) u [e.eval D D.eval ρ] := by
-  have hr := Expr.reach_liveAll hDE hi hok e he ρ hρ hoρ
+  have hr := Expr.reach_liveSites hDE hi hok e he ρ hρ hoρ
   intro ev hu
   subst hu
-  have hdf : CoOk (Co.one ((e.liveAll i ok D).map (·.2.2.site))) [e.eval D D.eval ρ] :=
+  have hdf : CoOk (Co.one ((e.liveSites i ok D).map (·.2.2.site))) [e.eval D D.eval ρ] :=
     CoOk.one (own_site_of_reach hr)
   unfold Expr.oneCo
   split
@@ -396,8 +389,8 @@ theorem Expr.oneCo_ok {Γ : List Ty} {u : Ty} (e : Expr G Γ u) (he : ∀ s ∈ 
 
 theorem Expr.coAny_ok {Γ : List Ty} {t : Ty} (e : Expr G Γ t) (he : ∀ s ∈ e.effectSites D, s ∈ E)
     (ρ : Ty.dens Γ) (hρ : ∀ P, Reaches P E Γ ρ) (hoρ : Oks i okV Γ ρ) :
-    CoOkT (Co.any (e.liveAll i ok D)) t (e.eval D D.eval ρ) :=
-  CoOkT.any (Expr.reach_liveAll hDE hi hok e he ρ hρ hoρ)
+    CoOkT (Co.any (e.liveSites i ok D)) t (e.eval D D.eval ρ) :=
+  CoOkT.any (Expr.reach_liveSites hDE hi hok e he ρ hρ hoρ)
 
 mutual
 /-- Where its variables hold data built with allowed constructors, the list of effects an expression returns holds

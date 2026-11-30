@@ -1065,35 +1065,23 @@ variable {G : List Ty} (D : Defs G)
 def Expr.okIn {Γ : List Ty} {t : Ty} (e : Expr G Γ t) : Bool := (e.evs i (D.evs i)).all ok
 
 mutual
-/-- The kept functions an expression writes when its variables hold only allowed values: a `let` or a `case` whose
-subject builds only allowed constructors keeps them allowed, and such a `case` takes only the clauses an allowed value
-can match. -/
+/-- The kept functions an expression writes when its variables hold only allowed values, with those of every global it
+reads (`Expr.uses`): a `let` or a `case` whose subject builds only allowed constructors keeps them allowed, and such a
+`case` takes only the clauses an allowed value can match. -/
 def Expr.liveSites {Γ : List Ty} {t : Ty} : Expr G Γ t → List AnySite
-  | .let_ e body => e.sites D ++ (if e.okIn i ok D then Expr.liveSites body else body.sites D)
-  | .case e cs _ => e.sites D ++ (if e.okIn i ok D then Clauses.liveSites cs else Clauses.sites D cs)
-  | e => e.sites D
+  | .let_ e body => if e.okIn i ok D then e.uses sitesC D ++ Expr.liveSites body else (Expr.let_ e body).uses sitesC D
+  | .case e cs hc => if e.okIn i ok D then e.uses sitesC D ++ Clauses.liveSites cs else (Expr.case e cs hc).uses sitesC D
+  | e => e.uses sitesC D
 def Clauses.liveSites {Γ : List Ty} {t r : Ty} {sh : List Shape} {ne : Bool} : Clauses G Γ t r sh ne → List AnySite
   | .nil => []
   | .cons p body rest => (if p.live i ok then Expr.liveSites body else []) ++ Clauses.liveSites rest
-  | .guarded p g body rest => (if p.live i ok then g.sites D ++ Expr.liveSites body else []) ++ Clauses.liveSites rest
+  | .guarded p g body rest => (if p.live i ok then g.uses sitesC D ++ Expr.liveSites body else []) ++
+    Clauses.liveSites rest
 end
 
-mutual
-/-- The globals an expression reads when its variables hold only allowed values (`Expr.liveSites`). -/
-def Expr.liveGlobals {Γ : List Ty} {t : Ty} : Expr G Γ t → List Nat
-  | .let_ e body => e.globals ++ (if e.okIn i ok D then Expr.liveGlobals body else body.globals)
-  | .case e cs _ => e.globals ++ (if e.okIn i ok D then Clauses.liveGlobals cs else Clauses.globals cs)
-  | e => e.globals
-def Clauses.liveGlobals {Γ : List Ty} {t r : Ty} {sh : List Shape} {ne : Bool} : Clauses G Γ t r sh ne → List Nat
-  | .nil => []
-  | .cons p body rest => (if p.live i ok then Expr.liveGlobals body else []) ++ Clauses.liveGlobals rest
-  | .guarded p g body rest => (if p.live i ok then g.globals ++ Expr.liveGlobals body else []) ++ Clauses.liveGlobals rest
-end
-
-/-- The kept functions a function's value writes when its arguments hold only allowed values, with those of every
-global it reads. -/
+/-- The kept functions a function's value writes when its arguments hold only allowed values. -/
 def Expr.liveUses {Γ : List Ty} {t : Ty} : Expr G Γ t → List AnySite
-  | .lam body => Expr.liveSites i ok D body ++ (Expr.liveGlobals i ok D body).flatMap (D.usesAt sitesC)
+  | .lam body => Expr.liveSites i ok D body
   | e => e.uses sitesC D
 
 mutual
@@ -1273,76 +1261,80 @@ theorem Expr.okIn_ok {Γ : List Ty} {t : Ty} (e : Expr G Γ t) (h : e.okIn i ok 
     (hρ : Oks i okV Γ ρ) : Ok i okV t (e.eval D D.eval ρ) :=
   Expr.ok hi D (Defs.ok hi D) e (fun k hk => (hok k).2 (List.all_eq_true.1 h k hk)) ρ hρ
 
+/-- An expression reaches only the kept functions it writes and those of the globals it reads. -/
+theorem Expr.reach_uses {Γ : List Ty} {t : Ty} (e : Expr G Γ t) (hs : ∀ s ∈ e.uses sitesC D, s ∈ P)
+    (he : ∀ s ∈ e.effectSites D, s ∈ E) (ρ : Ty.dens Γ) (hρ : Reaches P E Γ ρ) : Reach P E t (e.eval D D.eval ρ) := by
+  simp only [Expr.uses, Expr.usesWith, sitesC] at hs
+  exact Expr.reach P D D.eval hg hDE e (sub_l hs) (fun j hj s h => sub_r hs s (List.mem_flatMap.2 ⟨j, hj, h⟩)) he ρ hρ
+
 mutual
 /-- Where its variables hold only allowed values, an expression reaches only the sites it writes for them
 (`Expr.liveSites`). -/
 theorem Expr.reach_live {Γ : List Ty} {t : Ty} : (e : Expr G Γ t) → (∀ s ∈ Expr.liveSites i ok D e, s ∈ P) →
-    GlobalsIn P D (Expr.liveGlobals i ok D e) → (∀ s ∈ e.effectSites D, s ∈ E) → (ρ : Ty.dens Γ) →
-    Reaches P E Γ ρ → Oks i okV Γ ρ → Reach P E t (e.eval D D.eval ρ)
-  | .let_ e body, hs, hu, he, ρ, hρ, hoρ => by
-    simp only [Expr.liveSites, Expr.liveGlobals] at hs hu
-    simp only [Expr.effectSites] at he
-    have hx := Expr.reach P D D.eval hg hDE e (sub_l hs) (sub_l hu) (sub_l he) ρ hρ
-    simp only [Expr.eval]
+    (∀ s ∈ e.effectSites D, s ∈ E) → (ρ : Ty.dens Γ) → Reaches P E Γ ρ → Oks i okV Γ ρ →
+    Reach P E t (e.eval D D.eval ρ)
+  | .let_ e body, hs, he, ρ, hρ, hoρ => by
+    simp only [Expr.liveSites] at hs
     by_cases hk : e.okIn i ok D = true
-    · simp only [hk, ite_true] at hs hu
-      exact Expr.reach_live body (sub_r hs) (sub_r hu) (sub_r he) _ ⟨hx, hρ⟩
-        ⟨Expr.okIn_ok hg hDE hi hok e hk ρ hoρ, hoρ⟩
-    · simp only [hk] at hs hu
-      exact Expr.reach P D D.eval hg hDE body (sub_r hs) (sub_r hu) (sub_r he) _ ⟨hx, hρ⟩
-  | .case e cs hc, hs, hu, he, ρ, hρ, hoρ => by
-    simp only [Expr.liveSites, Expr.liveGlobals] at hs hu
-    by_cases hk : e.okIn i ok D = true
-    · simp only [hk, ite_true] at hs hu
+    · simp only [hk, ite_true] at hs
       simp only [Expr.effectSites] at he
-      have hx := Expr.reach P D D.eval hg hDE e (sub_l hs) (sub_l hu) (sub_l he) ρ hρ
+      have hx := Expr.reach_uses hg hDE hi hok e (sub_l hs) (sub_l he) ρ hρ
       simp only [Expr.eval]
-      exact Clauses.reach_live cs (sub_r hs) (sub_r hu) (sub_r he) ρ hρ hoρ _ hx
-        (Expr.okIn_ok hg hDE hi hok e hk ρ hoρ) _
-    · simp only [hk] at hs hu
-      exact Expr.reach P D D.eval hg hDE (.case e cs hc) hs hu he ρ hρ
-  | .int _, hs, hu, he, ρ, hρ, _ | .str _, hs, hu, he, ρ, hρ, _ | .var _, hs, hu, he, ρ, hρ, _
-  | .global _, hs, hu, he, ρ, hρ, _ | .ctor .., hs, hu, he, ρ, hρ, _ | .field .., hs, hu, he, ρ, hρ, _
-  | .index .., hs, hu, he, ρ, hρ, _ | .update .., hs, hu, he, ρ, hρ, _ | .call .., hs, hu, he, ρ, hρ, _
-  | .lam _, hs, hu, he, ρ, hρ, _ | .list _, hs, hu, he, ρ, hρ, _ | .tuple _, hs, hu, he, ρ, hρ, _
-  | .bin .., hs, hu, he, ρ, hρ, _ | .not _, hs, hu, he, ρ, hρ, _ | .neg _, hs, hu, he, ρ, hρ, _
-  | .prim .., hs, hu, he, ρ, hρ, _ | .close .., hs, hu, he, ρ, hρ, _ | .closeEffect .., hs, hu, he, ρ, hρ, _ | .bool _, hs, hu, he, ρ, hρ, _ =>
-    Expr.reach P D D.eval hg hDE _ hs hu he ρ hρ
+      exact Expr.reach_live body (sub_r hs) (sub_r he) _ ⟨hx, hρ⟩ ⟨Expr.okIn_ok hg hDE hi hok e hk ρ hoρ, hoρ⟩
+    · simp only [hk] at hs
+      exact Expr.reach_uses hg hDE hi hok _ hs he ρ hρ
+  | .case e cs hc, hs, he, ρ, hρ, hoρ => by
+    simp only [Expr.liveSites] at hs
+    by_cases hk : e.okIn i ok D = true
+    · simp only [hk, ite_true] at hs
+      simp only [Expr.effectSites] at he
+      have hx := Expr.reach_uses hg hDE hi hok e (sub_l hs) (sub_l he) ρ hρ
+      simp only [Expr.eval]
+      exact Clauses.reach_live cs (sub_r hs) (sub_r he) ρ hρ hoρ _ hx (Expr.okIn_ok hg hDE hi hok e hk ρ hoρ) _
+    · simp only [hk] at hs
+      exact Expr.reach_uses hg hDE hi hok _ hs he ρ hρ
+  | .int _, hs, he, ρ, hρ, _ | .str _, hs, he, ρ, hρ, _ | .var _, hs, he, ρ, hρ, _
+  | .global _, hs, he, ρ, hρ, _ | .ctor .., hs, he, ρ, hρ, _ | .field .., hs, he, ρ, hρ, _
+  | .index .., hs, he, ρ, hρ, _ | .update .., hs, he, ρ, hρ, _ | .call .., hs, he, ρ, hρ, _
+  | .lam _, hs, he, ρ, hρ, _ | .list _, hs, he, ρ, hρ, _ | .tuple _, hs, he, ρ, hρ, _
+  | .bin .., hs, he, ρ, hρ, _ | .not _, hs, he, ρ, hρ, _ | .neg _, hs, he, ρ, hρ, _
+  | .prim .., hs, he, ρ, hρ, _ | .close .., hs, he, ρ, hρ, _ | .closeEffect .., hs, he, ρ, hρ, _ | .bool _, hs, he, ρ, hρ, _ =>
+    Expr.reach_uses hg hDE hi hok _ hs he ρ hρ
 /-- The clause an allowed value takes reaches only the sites the live clauses write. -/
 theorem Clauses.reach_live {Γ : List Ty} {t r : Ty} {sh : List Shape} {ne : Bool} :
     (cs : Clauses G Γ t r sh ne) → (∀ s ∈ Clauses.liveSites i ok D cs, s ∈ P) →
-    GlobalsIn P D (Clauses.liveGlobals i ok D cs) → (∀ s ∈ Clauses.effectSites D cs, s ∈ E) → (ρ : Ty.dens Γ) →
+    (∀ s ∈ Clauses.effectSites D cs, s ∈ E) → (ρ : Ty.dens Γ) →
     Reaches P E Γ ρ → Oks i okV Γ ρ → (x : t.den) → Reach P E t x → Ok i okV t x →
     (h : ∃ s ∈ sh, Shape.Matches t s x) → Reach P E r (Clauses.eval D D.eval cs ρ x h)
-  | .nil, _, _, _, _, _, _, _, _, _, h => False.elim (by simp at h)
-  | .cons p body rest, hs, hu, he, ρ, hρ, hoρ, x, hx, hox, h => by
+  | .nil, _, _, _, _, _, _, _, _, h => False.elim (by simp at h)
+  | .cons p body rest, hs, he, ρ, hρ, hoρ, x, hx, hox, h => by
     simp only [Clauses.eval]
     split
     · rename_i δ hm
       have hl := Pat.live_of_match (fun k => (hok k).1) p x hm hox
-      simp only [Clauses.liveSites, Clauses.liveGlobals, hl, ite_true] at hs hu
+      simp only [Clauses.liveSites, hl, ite_true] at hs
       simp only [Clauses.effectSites] at he
-      exact Expr.reach_live body (sub_l hs) (sub_l hu) (sub_l he) _
+      exact Expr.reach_live body (sub_l hs) (sub_l he) _
         (Dens.reach_append P δ ρ (Pat.reach_match P p x hm hx) hρ)
         (Dens.ok_append δ ρ (Pat.ok_match p x hm hox) hoρ)
-    · simp only [Clauses.liveSites, Clauses.liveGlobals] at hs hu
+    · simp only [Clauses.liveSites] at hs
       simp only [Clauses.effectSites] at he
-      exact Clauses.reach_live rest (sub_r hs) (sub_r hu) (sub_r he) ρ hρ hoρ x hx hox _
-  | .guarded p guard body rest, hs, hu, he, ρ, hρ, hoρ, x, hx, hox, h => by
+      exact Clauses.reach_live rest (sub_r hs) (sub_r he) ρ hρ hoρ x hx hox _
+  | .guarded p guard body rest, hs, he, ρ, hρ, hoρ, x, hx, hox, h => by
     simp only [Clauses.eval]
     split
     · rename_i δ hm
       have hl := Pat.live_of_match (fun k => (hok k).1) p x hm hox
-      simp only [Clauses.liveSites, Clauses.liveGlobals, hl, ite_true] at hs hu
+      simp only [Clauses.liveSites, hl, ite_true] at hs
       simp only [Clauses.effectSites] at he
       split
-      · exact Expr.reach_live body (sub_r (sub_l hs)) (sub_r (sub_l hu)) (sub_r (sub_l he)) _
+      · exact Expr.reach_live body (sub_r (sub_l hs)) (sub_r (sub_l he)) _
           (Dens.reach_append P δ ρ (Pat.reach_match P p x hm hx) hρ)
           (Dens.ok_append δ ρ (Pat.ok_match p x hm hox) hoρ)
-      · exact Clauses.reach_live rest (sub_r hs) (sub_r hu) (sub_r he) ρ hρ hoρ x hx hox h
-    · simp only [Clauses.liveSites, Clauses.liveGlobals] at hs hu
+      · exact Clauses.reach_live rest (sub_r hs) (sub_r he) ρ hρ hoρ x hx hox h
+    · simp only [Clauses.liveSites] at hs
       simp only [Clauses.effectSites] at he
-      exact Clauses.reach_live rest (sub_r hs) (sub_r hu) (sub_r he) ρ hρ hoρ x hx hox h
+      exact Clauses.reach_live rest (sub_r hs) (sub_r he) ρ hρ hoρ x hx hox h
 end
 
 end
@@ -1378,9 +1370,7 @@ theorem EffectFun.reach_live {i : Nat} {okV : Nat → Prop} {ok : Nat → Bool} 
     cases eq_of_heq h2
     intro hP' hu _
     simp only [Expr.eval]
-    exact Expr.reach_live hg hf.defsEffectSites hi hok _ (sub_l hP')
-      (fun j hj s hs => sub_r hP' s (List.mem_flatMap.2 ⟨j, hj, hs⟩))
-      (by simpa [Expr.effectSites] using hu) _ (Dens.reach_append P' (Ty.up _ f.hps xs) _ hps hρ)
+    exact Expr.reach_live hg hf.defsEffectSites hi hok _ hP' (by simpa [Expr.effectSites] using hu) _ (Dens.reach_append P' (Ty.up _ f.hps xs) _ hps hρ)
       (Dens.ok_append _ _ hxs (oks_free _ hΓ _))
   · intro hP' _ hdflt
     exact hdflt hP'
