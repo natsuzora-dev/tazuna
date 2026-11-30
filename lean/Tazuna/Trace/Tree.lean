@@ -231,18 +231,10 @@ theorem Same.leaves : {x y : Tree α} → Same x y → x.leaves.Perm y.leaves
     obtain ⟨zs, hz, hp⟩ := same_bag.1 h
     simp only [Tree.leaves]
     exact (forall2_leaves hz).trans (by rw [leavess_eq, leavess_eq]; exact hp.flatMap_right _)
-  | .leaf _, .atom _, h => absurd h.tag (by simp [Tree.tag])
-  | .leaf _, .seq _, h => absurd h.tag (by simp [Tree.tag])
-  | .leaf _, .bag _, h => absurd h.tag (by simp [Tree.tag])
-  | .atom _, .leaf _, h => absurd h.tag (by simp [Tree.tag])
-  | .atom _, .seq _, h => absurd h.tag (by simp [Tree.tag])
-  | .atom _, .bag _, h => absurd h.tag (by simp [Tree.tag])
-  | .seq _, .leaf _, h => absurd h.tag (by simp [Tree.tag])
-  | .seq _, .atom _, h => absurd h.tag (by simp [Tree.tag])
-  | .seq _, .bag _, h => absurd h.tag (by simp [Tree.tag])
-  | .bag _, .leaf _, h => absurd h.tag (by simp [Tree.tag])
-  | .bag _, .atom _, h => absurd h.tag (by simp [Tree.tag])
-  | .bag _, .seq _, h => absurd h.tag (by simp [Tree.tag])
+  | .leaf _, .atom _, h | .leaf _, .seq _, h | .leaf _, .bag _, h | .atom _, .leaf _, h | .atom _, .seq _, h
+  | .atom _, .bag _, h | .seq _, .leaf _, h | .seq _, .atom _, h | .seq _, .bag _, h | .bag _, .leaf _, h
+  | .bag _, .atom _, h | .bag _, .seq _, h =>
+    absurd h.tag (by simp [Tree.tag])
 theorem forall2_leaves : {xs ys : List (Tree α)} → Forall2 Same xs ys → (leavess xs).Perm (leavess ys)
   | [], [], _ => .refl _
   | _ :: _, _ :: _, ⟨h, hs⟩ => (Same.leaves h).append (forall2_leaves hs)
@@ -262,18 +254,10 @@ theorem Same.map (f : α → β) : {x y : Tree α} → Same x y → Same (x.map 
     obtain ⟨zs, hz, hp⟩ := same_bag.1 h
     simp only [Tree.map, maps_eq]
     exact same_bag.2 ⟨zs.map (Tree.map f), forall2_map_same f hz, hp.map _⟩
-  | .leaf _, .atom _, h => absurd h.tag (by simp [Tree.tag])
-  | .leaf _, .seq _, h => absurd h.tag (by simp [Tree.tag])
-  | .leaf _, .bag _, h => absurd h.tag (by simp [Tree.tag])
-  | .atom _, .leaf _, h => absurd h.tag (by simp [Tree.tag])
-  | .atom _, .seq _, h => absurd h.tag (by simp [Tree.tag])
-  | .atom _, .bag _, h => absurd h.tag (by simp [Tree.tag])
-  | .seq _, .leaf _, h => absurd h.tag (by simp [Tree.tag])
-  | .seq _, .atom _, h => absurd h.tag (by simp [Tree.tag])
-  | .seq _, .bag _, h => absurd h.tag (by simp [Tree.tag])
-  | .bag _, .leaf _, h => absurd h.tag (by simp [Tree.tag])
-  | .bag _, .atom _, h => absurd h.tag (by simp [Tree.tag])
-  | .bag _, .seq _, h => absurd h.tag (by simp [Tree.tag])
+  | .leaf _, .atom _, h | .leaf _, .seq _, h | .leaf _, .bag _, h | .atom _, .leaf _, h | .atom _, .seq _, h
+  | .atom _, .bag _, h | .seq _, .leaf _, h | .seq _, .atom _, h | .seq _, .bag _, h | .bag _, .leaf _, h
+  | .bag _, .atom _, h | .bag _, .seq _, h =>
+    absurd h.tag (by simp [Tree.tag])
 theorem forall2_map_same (f : α → β) : {xs ys : List (Tree α)} → Forall2 Same xs ys →
     Forall2 Same (xs.map (Tree.map f)) (ys.map (Tree.map f))
   | [], [], _ => trivial
@@ -316,18 +300,10 @@ theorem same_of_skel {σ : Type} [Leaf σ] (bk : γ → σ) (bn : α → σ) (g 
       (by simpa [Tree.leaves] using hzl b hb)
     exact same_bag.2 ((Multi.of_forall2 this).map (r' := Same) (g := id) (fun _ _ h => h) |>.perm_right
       (by simpa using hp))
-  | .leaf _, .atom _, h, _ => absurd ((tag_map _ _).symm.trans (h.tag.trans (tag_map _ _))) (by simp [Tree.tag])
-  | .leaf _, .seq _, h, _ => absurd ((tag_map _ _).symm.trans (h.tag.trans (tag_map _ _))) (by simp [Tree.tag])
-  | .leaf _, .bag _, h, _ => absurd ((tag_map _ _).symm.trans (h.tag.trans (tag_map _ _))) (by simp [Tree.tag])
-  | .atom _, .leaf _, h, _ => absurd ((tag_map _ _).symm.trans (h.tag.trans (tag_map _ _))) (by simp [Tree.tag])
-  | .atom _, .seq _, h, _ => absurd ((tag_map _ _).symm.trans (h.tag.trans (tag_map _ _))) (by simp [Tree.tag])
-  | .atom _, .bag _, h, _ => absurd ((tag_map _ _).symm.trans (h.tag.trans (tag_map _ _))) (by simp [Tree.tag])
-  | .seq _, .leaf _, h, _ => absurd ((tag_map _ _).symm.trans (h.tag.trans (tag_map _ _))) (by simp [Tree.tag])
-  | .seq _, .atom _, h, _ => absurd ((tag_map _ _).symm.trans (h.tag.trans (tag_map _ _))) (by simp [Tree.tag])
-  | .seq _, .bag _, h, _ => absurd ((tag_map _ _).symm.trans (h.tag.trans (tag_map _ _))) (by simp [Tree.tag])
-  | .bag _, .leaf _, h, _ => absurd ((tag_map _ _).symm.trans (h.tag.trans (tag_map _ _))) (by simp [Tree.tag])
-  | .bag _, .atom _, h, _ => absurd ((tag_map _ _).symm.trans (h.tag.trans (tag_map _ _))) (by simp [Tree.tag])
-  | .bag _, .seq _, h, _ => absurd ((tag_map _ _).symm.trans (h.tag.trans (tag_map _ _))) (by simp [Tree.tag])
+  | .leaf _, .atom _, h, _ | .leaf _, .seq _, h, _ | .leaf _, .bag _, h, _ | .atom _, .leaf _, h, _
+  | .atom _, .seq _, h, _ | .atom _, .bag _, h, _ | .seq _, .leaf _, h, _ | .seq _, .atom _, h, _
+  | .seq _, .bag _, h, _ | .bag _, .leaf _, h, _ | .bag _, .atom _, h, _ | .bag _, .seq _, h, _ =>
+    absurd ((tag_map _ _).symm.trans (h.tag.trans (tag_map _ _))) (by simp [Tree.tag])
 theorem forall2_skel {σ : Type} [Leaf σ] (bk : γ → σ) (bn : α → σ) (g : γ → α) : (xs : List (Tree γ)) → (ys : List (Tree α)) →
     Forall2 (fun a b => Same (a.map bk) (b.map bn)) xs ys →
     (∀ a ∈ leavess xs, ∀ b ∈ leavess ys, bk a = bn b → g a = b) → Forall2 (fun a b => Same (a.map g) b) xs ys
