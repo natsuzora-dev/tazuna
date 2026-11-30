@@ -176,7 +176,7 @@ theorem erls_length (T : List TypeDecl) : (ts : List Ty) → (x : (Ty.semsWith D
   | [], () => rfl
   | _ :: ts, (_, xs) => by simp [Ty.erls, erls_length T ts xs]
 
-theorem val_str_beq (a b : String) : (Val.str a == Val.str b) = decide (a = b) := by
+theorem val_str_beq (a b : Str) : (Val.str a == Val.str b) = decide (a.1 = b.1) := by
   show Val.beq _ _ = _
   simp only [Val.beq]; rw [Bool.eq_iff_iff]; simp
 
@@ -185,10 +185,10 @@ theorem int_ord {x y : Term} {a b : Int} (ha : x.denote M = .int a) (hb : y.deno
   simp only [OrdDen, Term.denote]; rw [ha, hb]
   simp only [Val.toInt, Erl.cmp_int, (int_cmp a b).1, (int_cmp a b).2]; exact ⟨rfl, rfl⟩
 
-theorem str_ord {x y : Term} {a b : String} (ha : x.denote M = .str a) (hb : y.denote M = .str b) :
-    OrdDen M (.slt x y, .or (.slt x y) (.eq x y)) (Erl.cmp (.bin a) (.bin b)) := by
+theorem str_ord {x y : Term} {a b : Str} (ha : x.denote M = .str a) (hb : y.denote M = .str b) :
+    OrdDen M (.slt x y, .or (.slt x y) (.eq x y)) (Erl.cmp (.bin a.1) (.bin b.1)) := by
   simp only [OrdDen, Term.denote]; rw [ha, hb]
-  simp only [Val.toStr, Erl.cmp_bin, (string_cmp a b).1, (string_cmp a b).2, val_str_beq, Val.toBool]
+  simp only [Val.toStr, Erl.cmp_bin, (string_cmp a.1 b.1).1, (string_cmp a.1 b.1).2, val_str_beq, Val.toBool]
   refine ⟨rfl, ?_⟩
   congr 1
 
@@ -238,7 +238,7 @@ theorem ordOf_rel (L : Layout) (T : List TypeDecl) : (t : Ty) → (x y : Term) �
     exact int_ord ha hb
   | .str, x, y, p, h, _, a, b, ha, hb => by
     simp only [ordOf?, Option.some.injEq] at h; subst h
-    change x.denote M = .str a.1 at ha; change y.denote M = .str b.1 at hb
+    change x.denote M = .str a at ha; change y.denote M = .str b at hb
     exact str_ord ha hb
   | .id, x, y, p, h, _, a, b, ha, hb => by
     obtain ⟨d, n, hf, ha⟩ := ha

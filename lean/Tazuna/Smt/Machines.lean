@@ -206,7 +206,7 @@ def encodeReact (m : MachineV r e) (me : MachineEnv L m) (rc : ReactCode m) (tbl
   let bagT ← Code.dataTermE _ bag
   let SB := slotsOf me.db me.dtb me.nb 1 bagT
   let So := instSlotsOf me.dd me.dt me.n tbl
-  let init ← need (.limit (.slots m.state)) ((embedV L m.state (Ty.up _ m.state_data m.initial)).bind Val.term?)
+  let init ← need (.limit (.slots m.state)) ((embedV L m.state (Ty.up _ m.state_data m.initial)).map Val.term)
   let firsts ← firstSlots L m.key [] SB
   let slots ← (SB.zip firsts).mapM (reactAt L m rc me.dn So init me.sdflt (.ctor dopt 1 []) records now evc)
   let pad := List.replicate (me.n - me.nb) (⟨.bool false, me.kdflt, me.sdflt⟩ : InstSlot)
@@ -729,10 +729,10 @@ theorem none_rel {dopt nopt : Nat} (hopt : L.find? (Ty.option (.dsl .effect [e])
 
 /-- The term of a machine's initial state denotes it. -/
 theorem initial_rel (m : MachineV r e) {init : Term}
-    (h : (embedV L m.state (Ty.up _ m.state_data m.initial)).bind Val.term? = some init) :
+    (h : (embedV L m.state (Ty.up _ m.state_data m.initial)).map Val.term = some init) :
     RelV L m.state (Ty.up _ m.state_data m.initial) (init.denote M) := by
-  obtain ⟨w, hw, hwt⟩ := Option.bind_eq_some_iff.1 h
-  rw [Val.denote_term M w hwt]; exact embed_rel _ _ _ hw
+  obtain ⟨w, hw, rfl⟩ := Option.map_eq_some_iff.1 h
+  rw [Val.denote_term M w]; exact embed_rel _ _ _ hw
 
 /-- One occupied slot of the instances bag, holding the key `k`: its new table slot holds `k` and the entry of the
 instance the step gives that key. -/

@@ -210,7 +210,7 @@ variable (d : Nat) (S : List String)
 name has an Int code, as the selector of a name gives an Int where the solver reads codes. A value that is not a name
 is kept as it is under datatype `d + 1`'s constructor 0, which no code is. -/
 def codeN : Val → Val
-  | .str s => if s ∈ S then .int (rank S s) else .int (-1 - strNum s.toList)
+  | .str s => if s.1 ∈ S then .int (rank S s.1) else .int (-1 - strNum s.1.toList)
   | v => .ctor (d + 1) 0 [v]
 
 -- A constructor 1 of `d` that is not a name keeps its fields after the code of what its name selector reads, the
@@ -238,10 +238,10 @@ variable {d : Nat} {S : List String}
 
 theorem codeN_inj {a b : Val} (h : codeN d S a = codeN d S b) : a = b := by
   cases a <;> cases b <;> simp only [codeN] at h <;> (try split at h) <;> (try split at h) <;> simp_all
-  · rename_i ha hb; exact rank_inj ha hb h
-  · rename_i s _ _ _; have := rank_nonneg S s; omega
-  · rename_i _ t _ _; have := rank_nonneg S t; omega
-  · exact String.ext (strNum_inj _ _ (by omega))
+  · rename_i ha hb; exact Subtype.ext (rank_inj ha hb h)
+  · rename_i s _ _ _; have := rank_nonneg S s.1; omega
+  · rename_i _ t _ _; have := rank_nonneg S t.1; omega
+  · exact Subtype.ext (String.ext (strNum_inj _ _ (by omega)))
 
 theorem codeV_ctor_is (e k : Nat) (as : List Val) : ∃ bs, codeV d S (.ctor e k as) = .ctor e k bs := by
   unfold codeV
@@ -314,7 +314,7 @@ theorem codeV_toBool (v : Val) : (codeV d S v).toBool = v.toBool := by
   | _ => rfl
 
 /-- A name's code orders as its rank: a value that is not a name reads as `""` in `str.<` and as 0 in `<`. -/
-theorem codeN_toInt {v : Val} (h : v.toStr ∈ S) : (codeN d S v).toInt = rank S v.toStr := by
+theorem codeN_toInt {v : Val} (h : v.toStr.1 ∈ S) : (codeN d S v).toInt = rank S v.toStr.1 := by
   cases v with
   | str s => simp only [Val.toStr] at h; simp [codeN, h, Val.toInt, Val.toStr]
   | _ => simp [codeN, Val.toInt, Val.toStr, rank_empty]
@@ -339,7 +339,7 @@ mutual
 /-- The names the term's name selectors denote in the model, as `str.<` reads them: these are what its order
 compares. -/
 def Term.nameStrs (d : Nat) (M : Model) : Term → List String
-  | .sel e k j a => (if e = d ∧ k = 1 ∧ j = 0 then [((Term.sel e k j a).denote M).toStr] else []) ++ a.nameStrs d M
+  | .sel e k j a => (if e = d ∧ k = 1 ∧ j = 0 then [((Term.sel e k j a).denote M).toStr.1] else []) ++ a.nameStrs d M
   | .shared _ a | .not a | .len a | .is _ _ a => a.nameStrs d M
   | .and a b | .or a b | .eq a b | .lt a b | .le a b | .add a b | .sub a b | .mul a b | .div a b | .mod a b
   | .cat a b | .slt a b => a.nameStrs d M ++ b.nameStrs d M
@@ -351,7 +351,7 @@ def Term.nameStrss (d : Nat) (M : Model) : List Term → List String
   | t :: ts => t.nameStrs d M ++ Term.nameStrss d M ts
 end
 
-theorem Term.isName_mem {d : Nat} {M : Model} : (a : Term) → a.isName d = true → (a.denote M).toStr ∈ a.nameStrs d M
+theorem Term.isName_mem {d : Nat} {M : Model} : (a : Term) → a.isName d = true → (a.denote M).toStr.1 ∈ a.nameStrs d M
   | .shared _ a, h => by simpa [Term.isName, Term.denote, Term.nameStrs] using Term.isName_mem a h
   | .sel e k j a, h => by
     simp only [Term.isName, Bool.and_eq_true, beq_iff_eq] at h
@@ -603,7 +603,7 @@ def Val.names (d : Nat) : Val → List String
   | .ctor e k as =>
     if e = d ∧ k = 1 then
       match as with
-      | [.str s] => [s]
+      | [.str s] => [s.1]
       | _ => []
     else Val.namess d as
   | _ => []
@@ -618,7 +618,7 @@ not a name, `w` may hold anything: no value of a variable's type has such a cons
 and SMT-LIB reads nothing in a free slot. -/
 def Coded (d : Nat) (c : String → Int) : Val → Val → Prop
   | .ctor e k as, .ctor e' k' bs =>
-    e' = e ∧ k' = k ∧ if e = d ∧ k = 1 then ∀ s, as = [.str s] → bs = [.int (c s)] else CodedL d c as bs
+    e' = e ∧ k' = k ∧ if e = d ∧ k = 1 then ∀ s, as = [.str s] → bs = [.int (c s.1)] else CodedL d c as bs
   | .ctor .., _ => False
   | .int n, w => w = .int n
   | .bool b, w => w = .bool b
@@ -639,8 +639,8 @@ theorem coded_codeV : (v : Val) → (∀ s ∈ v.names d, s ∈ S) → Coded d (
     · obtain ⟨rfl, rfl⟩ := he
       by_cases hs : ∃ s, as = [.str s]
       · obtain ⟨s, rfl⟩ := hs
-        have hm : s ∈ S := h s (by simp [Val.names])
-        have hv : codeV e S (.ctor e 1 [.str s]) = .ctor e 1 [.int (rank S s)] := by simp [codeV, codeN, hm]
+        have hm : s.1 ∈ S := h s.1 (by simp [Val.names])
+        have hv : codeV e S (.ctor e 1 [.str s]) = .ctor e 1 [.int (rank S s.1)] := by simp [codeV, codeN, hm]
         rw [hv]
         exact ⟨rfl, rfl, by simp only [and_self, ↓reduceIte]; intro s' h'; cases h'; rfl⟩
       · obtain ⟨bs, hb⟩ := codeV_ctor_is (d := e) (S := S) e 1 as
@@ -677,8 +677,8 @@ codes. -/
 section
 variable {d : Nat} {S : List String} {dts : List Datatype}
 
-theorem codeN_str (s : String) : ∃ n, codeN d S (.str s) = .int n := by
-  by_cases h : s ∈ S <;> simp [codeN, h]
+theorem codeN_str (s : Str) : ∃ n, codeN d S (.str s) = .int n := by
+  by_cases h : s.1 ∈ S <;> simp [codeN, h]
 
 theorem ctors_set (hd : dts[d]? = some idDatatype) {e k : Nat} (hn : ¬ (e = d ∧ k = 1)) :
     (dts.set d codedIdDatatype)[e]?.bind (·.ctors[k]?) = dts[e]?.bind (·.ctors[k]?) := by
@@ -736,7 +736,7 @@ theorem inSrt_uncoded (hd : dts[d]? = some idDatatype) : (s : Srt) → (w : Val)
     obtain ⟨rfl, fs, hfs, hvs⟩ := h
     by_cases hn : e = d ∧ k = 1
     · obtain ⟨rfl, rfl⟩ := hn
-      exact ⟨.ctor e 1 [.str ""], rfl, [.str], by rw [hd]; rfl, rfl, trivial⟩
+      exact ⟨.ctor e 1 [.str default], rfl, [.str], by rw [hd]; rfl, trivial, trivial⟩
     · obtain ⟨ws, hws⟩ := inSrts_uncoded hd fs vs hvs
       exact ⟨.ctor e k ws, rfl, fs, (ctors_set hd hn).symm.trans hfs, hws⟩
   | .int, .bool _, h | .int, .str _, h | .int, .ctor .., h | .bool, .int _, h | .bool, .str _, h
@@ -763,7 +763,7 @@ theorem selSorted_codedModel (hd : dts[d]? = some idDatatype) {M : Model} (hM : 
     simp only [fieldSrt?, ctors_set_name hd] at hf
     cases hf
     have hstr : fieldSrt? dts e 1 0 = some .str := by simp only [fieldSrt?, hd]; rfl
-    match hw : M.selOther e 1 0 (uncodeV e S v), hM e 1 0 .str (uncodeV e S v) hstr ⟨.str "", rfl⟩ with
+    match hw : M.selOther e 1 0 (uncodeV e S v), hM e 1 0 .str (uncodeV e S v) hstr ⟨.str default, trivial⟩ with
     | .str t, _ => obtain ⟨n, hc⟩ := codeN_str (d := e) (S := S) t; rw [hc]; trivial
   · rename_i hn
     have hf' : fieldSrt? dts e k j = some s := by

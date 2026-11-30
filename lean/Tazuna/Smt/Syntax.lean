@@ -416,22 +416,22 @@ theorem STerm.parse_print (t : STerm) : STerm.parse t.print = some t := by
   simp [STerm.parse, STerm.print, SExp.parse_print _ (SExp.ok_wf _ (STerm.toSExp_ok t)), STerm.ofSExp_toSExp t]
 
 mutual
-/-- The value as a term; none where a string of it lies outside the SMT-LIB domain, which no script holds. -/
-def Val.toTerm? : Val → Option STerm
-  | .int n => some (.int n)
-  | .bool b => some (.bool b)
-  | .str s => (Str.of? s).map .str
-  | .ctor d k args => (Val.toTerms? args).map (.ctor d k)
-def Val.toTerms? : List Val → Option (List STerm)
-  | [] => some []
-  | v :: vs => do pure ((← v.toTerm?) :: (← Val.toTerms? vs))
+/-- The value as a term. -/
+def Val.toTerm : Val → STerm
+  | .int n => .int n
+  | .bool b => .bool b
+  | .str s => .str s
+  | .ctor d k args => .ctor d k (Val.toTerms args)
+def Val.toTerms : List Val → List STerm
+  | [] => []
+  | v :: vs => v.toTerm :: Val.toTerms vs
 end
 
 mutual
 def STerm.toVal : STerm → Option Val
   | .int n => some (.int n)
   | .bool b => some (.bool b)
-  | .str s => some (.str s.1)
+  | .str s => some (.str s)
   | .ctor d k args => (STerm.toVals args).map (.ctor d k)
   | _ => none
 def STerm.toVals : List STerm → Option (List Val)
@@ -440,37 +440,23 @@ def STerm.toVals : List STerm → Option (List Val)
 end
 
 mutual
-theorem Val.toVal_toTerm : (v : Val) → {t : STerm} → v.toTerm? = some t → t.toVal = some v
-  | .int _, _, h | .bool _, _, h => by simp only [Val.toTerm?, Option.some.injEq] at h; subst h; rfl
-  | .str s, _, h => by
-    simp only [Val.toTerm?, Option.map_eq_some_iff, Str.of?] at h
-    obtain ⟨a, ha, rfl⟩ := h
-    split at ha
-    · cases ha; rfl
-    · cases ha
-  | .ctor d k args, _, h => by
-    simp only [Val.toTerm?, Option.map_eq_some_iff] at h
-    obtain ⟨ts, hts, rfl⟩ := h
-    simp [STerm.toVal, Val.toVals_toTerms args hts]
-theorem Val.toVals_toTerms : (vs : List Val) → {ts : List STerm} → Val.toTerms? vs = some ts → STerm.toVals ts = some vs
-  | [], _, h => by simp only [Val.toTerms?, Option.some.injEq] at h; subst h; rfl
-  | v :: vs, _, h => by
-    simp only [Val.toTerms?, Option.bind_eq_bind, Option.bind_eq_some_iff, Option.pure_def, Option.some.injEq] at h
-    obtain ⟨t, ht, ts, hts, rfl⟩ := h
-    simp [STerm.toVals, Val.toVal_toTerm v ht, Val.toVals_toTerms vs hts]
+theorem Val.toVal_toTerm : (v : Val) → v.toTerm.toVal = some v
+  | .int _ | .bool _ | .str _ => rfl
+  | .ctor d k args => by simp [Val.toTerm, STerm.toVal, Val.toVals_toTerms args]
+theorem Val.toVals_toTerms : (vs : List Val) → STerm.toVals (Val.toTerms vs) = some vs
+  | [] => rfl
+  | v :: vs => by simp [Val.toTerms, STerm.toVals, Val.toVal_toTerm v, Val.toVals_toTerms vs]
 end
 
-/-- The value as a script writes it; none where a string of it lies outside the SMT-LIB domain. -/
-def Val.print (v : Val) : Option String := v.toTerm?.map (·.print)
+/-- The value as a script writes it. -/
+def Val.print (v : Val) : String := v.toTerm.print
 
 def Val.ofSExp (e : SExp) : Option Val := (STerm.ofSExp e).bind STerm.toVal
 
 def Val.parse (text : String) : Option Val := (STerm.parse text).bind STerm.toVal
 
 /-- Reading back a printed value gives it. -/
-theorem Val.parse_print (v : Val) {text : String} (h : v.print = some text) : Val.parse text = some v := by
-  simp only [Val.print, Option.map_eq_some_iff] at h
-  obtain ⟨t, ht, rfl⟩ := h
-  simp [Val.parse, STerm.parse_print, Val.toVal_toTerm v ht]
+theorem Val.parse_print (v : Val) : Val.parse v.print = some v := by
+  simp [Val.parse, Val.print, STerm.parse_print, Val.toVal_toTerm v]
 
 end Tazuna.Smt

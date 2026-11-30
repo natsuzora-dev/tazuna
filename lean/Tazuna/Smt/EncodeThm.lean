@@ -17,14 +17,14 @@ def Holds (c : Term) : Prop := (c.denote M).toBool = true
 /-- An id as a value of its datatype `d`: a fresh one by its step's counter and index, an outside one by its name. -/
 def idVal (d : Nat) : IdV → Val
   | .fresh s i => .ctor d 0 [.int s, .int i]
-  | .named s => .ctor d 1 [.str s.1]
+  | .named s => .ctor d 1 [.str s]
 
 mutual
 /-- A data value as the step holds it (`Ty.den0`) and the SMT value that codes it: `RelV` for the data a structure
 value holds, such as an effect's input and the values its kept functions captured. -/
 def RelD : (t : Ty) → t.den0 → Val → Prop
   | .int, x, v | .span, x, v => v = .int x
-  | .str, x, v => v = .str (x : Str).1
+  | .str, x, v => v = .str (x : Str)
   | .point _, x, v => v = .int x
   | .id, x, v => ∃ d n, L.find? .id = some (d, n) ∧ v = idVal d x
   | .bool, x, v => v = .bool x
@@ -93,7 +93,7 @@ mutual
 /-- A value of a first-order type and the SMT value that codes it. -/
 def RelV : (t : Ty) → t.den → Val → Prop
   | .int, x, v | .span, x, v => v = .int x
-  | .str, x, v => v = .str (x : Str).1
+  | .str, x, v => v = .str (x : Str)
   | .point _, x, v => v = .int x
   | .id, x, v => ∃ d n, L.find? .id = some (d, n) ∧ v = idVal d x
   | .bool, x, v => v = .bool x
@@ -553,7 +553,7 @@ theorem encodePat_agrees {t : Ty} {Δ : List Ty} : (p : Pat t Δ) → (x : t.den
     simp only [Rel, RelV] at hx
     refine ⟨?_, fun _ _ => trivial⟩
     simp only [Term.denote, hx, Pat.match]
-    show Val.bool (Val.beq (.str x) (.str lit)) = _
+    show Val.bool (Val.beq (.str ⟨x, hxd⟩) (.str ⟨lit, hl⟩)) = _
     by_cases hb : x = lit
     · subst hb; simp [Val.beq]; rfl
     · have : (@BEq.beq Str _ ⟨x, hxd⟩ ⟨lit, hl⟩) = false := by simp [hb]
@@ -1197,7 +1197,8 @@ end
 
 mutual
 theorem Val.eq_of_beq : (a b : Val) → Val.beq a b = true → a = b
-  | .int _, .int _, h | .bool _, .bool _, h | .str _, .str _, h => by simp [Val.beq] at h; rw [h]
+  | .int _, .int _, h | .bool _, .bool _, h => by simp [Val.beq] at h; rw [h]
+  | .str _, .str _, h => by simp [Val.beq] at h; rw [Subtype.ext h]
   | .ctor d k as, .ctor d' k' bs, h => by
     simp only [Val.beq, Bool.and_eq_true, beq_iff_eq] at h; rw [h.1.1, h.1.2, Val.eq_of_beqs as bs h.2]
   | .int _, .bool _, h | .int _, .str _, h | .int _, .ctor .., h | .bool _, .int _, h | .bool _, .str _, h
@@ -1562,7 +1563,7 @@ theorem encodeBin_agrees {a b c : Ty} (op : BinOp a b c) (sx : Code a) (sy : Cod
   | or =>
     cases h; replace hx := (rel_bool _ _).1 hx; replace hy := (rel_bool _ _).1 hy; refine (rel_bool _ _).2 ?_
     simp only [Term.denote, hx, hy, Val.toBool, BinOp.eval, toBool_ofBool]
-  | concat => cases h; simp only [Rel, RelV] at hx hy ⊢; simp [Term.denote, hx, hy, Val.toStr, BinOp.eval, Str.append]
+  | concat => cases h; simp only [Rel, RelV] at hx hy ⊢; simp only [Term.denote, hx, hy, Val.toStr, BinOp.eval]; rfl
   | eq hc =>
     simp only [encodeBin] at h
     refine (rel_bool _ _).2 ?_
@@ -2365,7 +2366,7 @@ theorem primCode_agrees (p : Prim) (args : List Ty) (hp : p.ok args = true) (s :
     split at hr
     · cases hr
       simp only [RelV, Term.denote] at hx
-      exact (Val.str.inj hx).symm
+      cases Val.str.inj hx; rfl
     · cases hr
   case requestCommand =>
     simp only [primCode] at h; cases h
@@ -2408,7 +2409,7 @@ theorem primCode_agrees (p : Prim) (args : List Ty) (hp : p.ok args = true) (s :
     split at hr
     · cases hr
       simp only [RelV, Term.denote] at hx
-      exact ⟨(Val.str.inj hx).symm, hf⟩
+      cases Val.str.inj hx; exact ⟨rfl, hf⟩
     · cases hr
   case command =>
     simp only [primCode] at h; cases h
@@ -2418,7 +2419,7 @@ theorem primCode_agrees (p : Prim) (args : List Ty) (hp : p.ok args = true) (s :
     split at hr
     · cases hr
       simp only [RelV, Term.denote] at hx
-      exact (Val.str.inj hx).symm
+      cases Val.str.inj hx; rfl
     · cases hr
   case query =>
     simp only [primCode] at h; cases h
@@ -2428,7 +2429,7 @@ theorem primCode_agrees (p : Prim) (args : List Ty) (hp : p.ok args = true) (s :
     split at hr
     · cases hr
       simp only [RelV, Term.denote] at hx
-      exact (Val.str.inj hx).symm
+      cases Val.str.inj hx; rfl
     · cases hr
   case sendCommand =>
     simp only [primCode] at h; cases h

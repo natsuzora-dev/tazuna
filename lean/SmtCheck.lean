@@ -1049,8 +1049,8 @@ def ordAgree (solver : Solver) (t : Ty) (ht : t.isData = true) (pairs : List (t.
   let (lt, le) := if swap then ord (.var 1) (.var 0) else ord (.var 0) (.var 1)
   let mut all := true
   for (a, b) in pairs do
-    let some va := (embedV L t (Ty.up t ht a)).bind Val.term? | return .error "no value"
-    let some vb := (embedV L t (Ty.up t ht b)).bind Val.term? | return .error "no value"
+    let some va := (embedV L t (Ty.up t ht a)).map Val.term | return .error "no value"
+    let some vb := (embedV L t (Ty.up t ht b)).map Val.term | return .error "no value"
     let script : Script :=
       { datatypes := dts
         vars := [srt, srt, Srt.bool, Srt.bool]
@@ -4127,7 +4127,7 @@ def check (z3 : String) : IO Bool := do
   -- A datatype value with a negative field and an empty constructor.
   match ← solver.run dt with
   | .sat vs =>
-    let want := [(0, Val.ctor 1 0 [.ctor 0 0 [.int (-3), .str "x"]]), (1, Val.ctor 0 1 [])]
+    let want := [(0, Val.ctor 1 0 [.ctor 0 0 [.int (-3), .str (str! "x")]]), (1, Val.ctor 0 1 [])]
     if vs.map (fun (n, v) => (n, v.print)) != want.map (fun (n, v) => (n, v.print)) then
       IO.println "smt-check: datatype values differ"; ok := false
   | a => IO.println s!"smt-check: datatypes: {repr a}"; ok := false

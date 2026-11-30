@@ -156,7 +156,7 @@ variable (L : Layout)
 
 /-- The constants of the callers a definition lists. -/
 def callerTerms {c : Ty} (hc : c.isData = true) (callers : List c.den0) : Option (List Term) :=
-  callers.mapM fun x => (embedV L c (Ty.up c hc x)).bind Val.term?
+  callers.mapM fun x => (embedV L c (Ty.up c hc x)).map Val.term
 
 /-- The terms of the rules' names and of whether each holds, one per slot of the rules' list: a free slot's rule
 holds, so it is never broken. -/
@@ -287,14 +287,14 @@ theorem callers_any {c : Ty} (hc : c.isData = true) {caller : c.den0} {cc : Code
     simp only [callerTerms, List.mapM_cons, Option.bind_eq_bind, Option.bind_eq_some_iff, Option.pure_def,
       Option.some.injEq] at hk
     obtain ⟨k, hk1, ks', hks, rfl⟩ := hk
-    obtain ⟨w, hw, hwk⟩ := hk1
+    obtain ⟨w, hw, rfl⟩ := Option.map_eq_some_iff.1 hk1
     rw [List.mapM_cons] at he
     obtain ⟨e, he1, he⟩ := bind_ok.1 he
     obtain ⟨es, he2, he⟩ := bind_ok.1 he
     cases pure_ok.1 he
     obtain ⟨kc, hkc, he1⟩ := bind_ok.1 he1
     have hkc' := need_ok.1 hkc
-    have hxk : Smt.Rel M L c (Ty.up c hc x) kc := (rel_ofTerm hkc' _).2 (by rw [Val.denote_term M w hwk]; exact embed_rel _ _ _ hw)
+    have hxk : Smt.Rel M L c (Ty.up c hc x) kc := (rel_ofTerm hkc' _).2 (by rw [Val.denote_term M w]; exact embed_rel _ _ _ hw)
     have heq := eqCode_rel hcc hxk he1
     rw [show Ty.deq c (Ty.up c hc caller) (Ty.up c hc x) = _ from Ty.deq_up c hc caller x] at heq
     have ih := callers_any hc hcc xs ks' hks es he2

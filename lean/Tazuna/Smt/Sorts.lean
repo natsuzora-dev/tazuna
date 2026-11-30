@@ -67,13 +67,13 @@ theorem sorted_exists (hd : L.datatypes? = some dts) : (t : Ty) → (L.srt? t).i
     ∃ w, Sorted L t w
   | .int, _, _ | .point _, _, _ | .span, _, _ => ⟨.int 0, 0, rfl⟩
   | .bool, _, _ => ⟨.bool false, false, rfl⟩
-  | .str, _, _ => ⟨.str "", "", rfl, rfl⟩
+  | .str, _, _ => ⟨.str default, default, rfl⟩
   | .dsl k a, _, hx => by
     obtain rfl := sorted_dsl_data hx
     exact ⟨.int 0, 0, rfl⟩
   | .id, hs, _ => by
     obtain ⟨⟨d, n⟩, hf⟩ := srt_found hs (by simp) (by simp) (by simp) (by simp) (by simp)
-    exact ⟨.ctor d 1 [.str ""], d, n, hf, .inr ⟨"", rfl, rfl⟩⟩
+    exact ⟨.ctor d 1 [.str default], d, n, hf, .inr ⟨default, rfl⟩⟩
   | .adt i a [], hs, _ => by
     obtain ⟨⟨d, n⟩, hf⟩ := srt_found hs (by simp) (by simp) (by simp) (by simp) (by simp)
     exact ⟨.ctor d 0 [], d, n, hf, rfl, rfl⟩

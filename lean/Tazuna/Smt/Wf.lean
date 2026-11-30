@@ -11,38 +11,24 @@ namespace Tazuna.Smt
 open Tazuna.Ir
 
 mutual
-/-- The term that writes a value as a constant; none where a string of it lies outside the SMT-LIB domain, which no
-embedded value holds. -/
-def Val.term? : Val → Option Term
-  | .int n => some (.int n)
-  | .bool b => some (.bool b)
-  | .str s => (Str.of? s).map .str
-  | .ctor d k args => (Val.terms? args).map (.ctor d k)
-def Val.terms? : List Val → Option (List Term)
-  | [] => some []
-  | w :: ws => do pure ((← w.term?) :: (← Val.terms? ws))
+/-- The term that writes a value as a constant. -/
+def Val.term : Val → Term
+  | .int n => .int n
+  | .bool b => .bool b
+  | .str s => .str s
+  | .ctor d k args => .ctor d k (Val.terms args)
+def Val.terms : List Val → List Term
+  | [] => []
+  | w :: ws => w.term :: Val.terms ws
 end
 
 mutual
-theorem Val.denote_term (M : Model) : (w : Val) → {t : Term} → w.term? = some t → t.denote M = w
-  | .int _, _, h | .bool _, _, h => by simp only [Val.term?, Option.some.injEq] at h; subst h; rfl
-  | .str s, _, h => by
-    simp only [Val.term?, Option.map_eq_some_iff, Str.of?] at h
-    obtain ⟨a, ha, rfl⟩ := h
-    split at ha
-    · cases ha; rfl
-    · cases ha
-  | .ctor d k args, _, h => by
-    simp only [Val.term?, Option.map_eq_some_iff] at h
-    obtain ⟨ts, hts, rfl⟩ := h
-    simp only [Term.denote, Val.denotes_terms M args hts]
-theorem Val.denotes_terms (M : Model) : (ws : List Val) → {ts : List Term} → Val.terms? ws = some ts →
-    Term.denotes M ts = ws
-  | [], _, h => by simp only [Val.terms?, Option.some.injEq] at h; subst h; rfl
-  | w :: ws, _, h => by
-    simp only [Val.terms?, Option.bind_eq_bind, Option.bind_eq_some_iff, Option.pure_def, Option.some.injEq] at h
-    obtain ⟨t, ht, ts, hts, rfl⟩ := h
-    simp only [Term.denotes, Val.denote_term M w ht, Val.denotes_terms M ws hts]
+theorem Val.denote_term (M : Model) : (w : Val) → w.term.denote M = w
+  | .int _ | .bool _ | .str _ => rfl
+  | .ctor d k args => by simp only [Val.term, Term.denote, Val.denotes_terms M args]
+theorem Val.denotes_terms (M : Model) : (ws : List Val) → Term.denotes M (Val.terms ws) = ws
+  | [] => rfl
+  | w :: ws => by simp only [Val.terms, Term.denotes, Val.denote_term M w, Val.denotes_terms M ws]
 end
 
 section
@@ -93,13 +79,13 @@ end
 
 mutual
 /-- The value has the shape of the type's sort, as every value of a well-sorted model does: slots for a bag or
-table or list, a declared constructor for an ADT, a string of SMT-LIB's domain (`inDomain`). The items of free slots are
+table or list, a declared constructor for an ADT. The items of free slots are
 left open: no value reads them. -/
 def Sorted : Ty → Val → Prop
   | .int, w | .point _, w | .dsl .fresh _, w | .span, w => ∃ n, w = .int n
-  | .str, w => ∃ s, inDomain s ∧ w = .str s
+  | .str, w => ∃ s, w = .str s
   | .id, w => ∃ d n, L.find? .id = some (d, n) ∧
-      ((∃ m i, w = .ctor d 0 [.int m, .int i]) ∨ ∃ s, inDomain s ∧ w = .ctor d 1 [.str s])
+      ((∃ m i, w = .ctor d 0 [.int m, .int i]) ∨ ∃ s, w = .ctor d 1 [.str s])
   | .bool, w => ∃ b, w = .bool b
   | .adt i a vs, w => ∃ d n, L.find? (.adt i a vs) = some (d, n) ∧ SortedAlts d 0 vs w
   | .tuple ts, w => ∃ d n vals, L.find? (.tuple ts) = some (d, n) ∧ w = .ctor d 0 vals ∧ SortedVs ts vals
@@ -228,20 +214,20 @@ theorem wf_iff : (t : Ty) → (x : Term) → (c : Term) → wfT L t x = some c �
     (Holds M c ↔ (decodeV L t (x.denote M)).isSome = true)
   | .int, x, c, h, ⟨n, hn⟩ | .point _, x, c, h, ⟨n, hn⟩ | .span, x, c, h, ⟨n, hn⟩ => by
     simp only [wfT, Option.some.injEq] at h; subst h; simp [Holds, tt, Term.denote, Val.toBool, hn, decodeV]; rfl
-  | .str, x, c, h, ⟨s, hd, hs⟩ => by
-    simp only [wfT, Option.some.injEq] at h; subst h; simp [Holds, tt, Term.denote, Val.toBool, hs, decodeV, hd]; rfl
+  | .str, x, c, h, ⟨s, hs⟩ => by
+    simp only [wfT, Option.some.injEq] at h; subst h; simp [Holds, tt, Term.denote, Val.toBool, hs, decodeV]; rfl
   | .dsl .fresh _, x, c, h, ⟨n, hn⟩ => by
     simp only [wfT, Option.some.injEq] at h; subst h
     simp only [Holds, Term.denote, hn, Val.toBool, Val.toInt, decodeV, decide_eq_true_eq]
     split <;> simp_all; rfl
   | .id, x, c, h, ⟨d, n, hf, hw⟩ => by
     simp only [wfT, hf, Option.map_some, Option.some.injEq] at h; subst h
-    rcases hw with ⟨m, i, hm⟩ | ⟨s, hd, hs⟩
+    rcases hw with ⟨m, i, hm⟩ | ⟨s, hs⟩
     · simp only [Holds, Term.denote, hm, Val.toBool, Val.toInt, decodeV, hf, decodeId, beq_self_eq_true,
         Bool.and_self, Bool.not_true, ite_true, Bool.false_or, decide_eq_true_eq, and_self, List.getElem?_cons_zero,
         Option.getD_some]
       by_cases h0 : 0 ≤ m <;> simp [h0] <;> rfl
-    · simp [Holds, Term.denote, hs, Val.toBool, decodeV, hf, decodeId, Str.of?, hd]; rfl
+    · simp [Holds, Term.denote, hs, Val.toBool, decodeV, hf, decodeId]; rfl
   | .bool, x, c, h, ⟨b, hb⟩ => by
     simp only [wfT, Option.some.injEq] at h; subst h
     simp [Holds, tt, Term.denote, Val.toBool, hb, decodeV, Option.isSome]
@@ -429,11 +415,7 @@ mutual
 /-- A value that decodes has the shape of its type's sort. -/
 theorem decode_sorted : (t : Ty) → (v : Val) → (x : t.den) → decodeV L t v = some x → Sorted L t v
   | .int, .int n, _, _ | .point _, .int n, _, _ | .dsl .fresh _, .int n, _, _ | .span, .int n, _, _ => ⟨n, rfl⟩
-  | .str, .str s, x, h => by
-    simp only [decodeV] at h
-    split at h
-    · rename_i hd; exact ⟨s, hd, rfl⟩
-    · cases h
+  | .str, .str s, _, _ => ⟨s, rfl⟩
   | .id, .ctor d' k args, x, h => by
     simp only [decodeV] at h
     split at h
@@ -445,7 +427,7 @@ theorem decode_sorted : (t : Ty) → (v : Val) → (x : t.den) → decodeV L t v
         rw [decodeId_val d' h]
         cases x with
         | fresh m i => exact .inl ⟨m, i, rfl⟩
-        | named s => exact .inr ⟨s.1, s.2, rfl⟩
+        | named s => exact .inr ⟨s, rfl⟩
       · simp [hd] at h
     · cases h
   | .bool, .bool b, _, _ => ⟨b, rfl⟩

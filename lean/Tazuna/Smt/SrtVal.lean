@@ -120,9 +120,7 @@ theorem fixV_inSrt (hd : L.datatypes? = some dts) : (t : Ty) → t.isData = true
     unfold fixV; split <;> simp [Val.InSrt]
   | .str, _, w, σ, hs => by
     simp only [Layout.srt?, Option.some.injEq] at hs; subst hs
-    unfold fixV; split
-    · split <;> simp_all [Val.InSrt]; rfl
-    · simp [Val.InSrt]; rfl
+    unfold fixV; split <;> trivial
   | .id, _, w, σ, hs => by
     obtain ⟨d, n, hf, rfl⟩ := srt_dt hs (by simp) (by simp) (by simp) (by simp) (by simp) (by simp)
     obtain ⟨D, hD1, hD2⟩ := find_datatype hd hf
@@ -130,8 +128,8 @@ theorem fixV_inSrt (hd : L.datatypes? = some dts) : (t : Ty) → t.isData = true
     unfold fixV; simp only [hf]
     split
     · exact inSrt_ctor hD2 rfl (by simp [Val.InSrts, Val.InSrt])
-    · exact inSrt_ctor hD2 rfl (by split <;> simp_all [Val.InSrts, Val.InSrt]; rfl)
-    · exact inSrt_ctor hD2 rfl (by simp [Val.InSrts, Val.InSrt]; rfl)
+    · exact inSrt_ctor hD2 rfl (by simp [Val.InSrts, Val.InSrt])
+    · exact inSrt_ctor hD2 rfl (by simp [Val.InSrts, Val.InSrt])
   | .adt i a [], _, w, σ, hs => by
     obtain ⟨d, n, hf, rfl⟩ := srt_dt hs (by simp) (by simp) (by simp) (by simp) (by simp) (by simp)
     obtain ⟨D, hD1, hD2⟩ := find_datatype hd hf
@@ -271,7 +269,7 @@ theorem embedV_inSrt (hd : L.datatypes? = some dts) : (t : Ty) → t.isData = tr
     simp only [embedV, Option.some.injEq] at h; subst h; trivial
   | .str, _, x, w, h, σ, hs => by
     simp only [Layout.srt?, Option.some.injEq] at hs; subst hs
-    simp only [embedV, Option.some.injEq] at h; subst h; exact x.2
+    simp only [embedV, Option.some.injEq] at h; subst h; trivial
   | .id, _, x, w, h, σ, hs => by
     obtain ⟨d, n, hf, rfl⟩ := srt_dt hs (by simp) (by simp) (by simp) (by simp) (by simp) (by simp)
     obtain ⟨D, hD1, hD2⟩ := find_datatype hd hf
@@ -279,7 +277,7 @@ theorem embedV_inSrt (hd : L.datatypes? = some dts) : (t : Ty) → t.isData = tr
     simp only [embedV, hf, Option.map_some, Option.some.injEq] at h; subst h
     cases x with
     | fresh s i => exact inSrt_ctor hD2 rfl (by simp [Val.InSrts, Val.InSrt])
-    | named s => exact inSrt_ctor hD2 rfl (by simpa [Val.InSrts, Val.InSrt] using s.2)
+    | named s => exact inSrt_ctor hD2 rfl (by simp [Val.InSrts, Val.InSrt])
   | .adt i a [], _, x, _, _, _, _ => nomatch x
   | .adt i a (fs :: rest), hx, x, w, h, σ, hs => by
     obtain ⟨d, n, hf, rfl⟩ := srt_dt hs (by simp) (by simp) (by simp) (by simp) (by simp) (by simp)
@@ -439,13 +437,13 @@ mutual
 theorem fixV_relD : (t : Ty) → (x : t.den0) → (w : Val) → RelD L t x w → RelD L t x (fixV L t w)
   | .int, _, _, h | .point _, _, _, h | .span, _, _, h => by subst h; rfl
   | .bool, _, _, h => by subst h; rfl
-  | .str, x, _, h => by subst h; simp [fixV, x.2, RelD]
+  | .str, x, _, h => by subst h; simp [fixV, RelD]
   | .id, x, _, ⟨d, n, hf, h⟩ => by
     subst h
     refine ⟨d, n, hf, ?_⟩
     cases x with
     | fresh s i => simp [fixV, hf, idVal]
-    | named s => simp [fixV, hf, idVal, s.2]
+    | named s => simp [fixV, hf, idVal]
   | .adt i a vs, x, w, ⟨d, n, hf, h⟩ => by
     obtain ⟨k, vals, rfl, -, hk, h'⟩ := fixAlts_relDAlts d 0 vs x w h
     refine ⟨d, n, hf, ?_⟩
@@ -510,12 +508,12 @@ mutual
 theorem fixV_sorted : (t : Ty) → (w : Val) → Sorted L t w → Sorted L t (fixV L t w)
   | .int, _, ⟨n, e⟩ | .point _, _, ⟨n, e⟩ | .span, _, ⟨n, e⟩ => by subst e; exact ⟨n, rfl⟩
   | .bool, _, ⟨b, e⟩ => by subst e; exact ⟨b, rfl⟩
-  | .str, _, ⟨s, hs, e⟩ => by subst e; exact ⟨s, hs, by simp [fixV, hs]⟩
+  | .str, _, ⟨s, e⟩ => by subst e; exact ⟨s, rfl⟩
   | .id, _, ⟨d, n, hf, h⟩ => by
     refine ⟨d, n, hf, ?_⟩
-    rcases h with ⟨m, i, rfl⟩ | ⟨s, hs, rfl⟩
+    rcases h with ⟨m, i, rfl⟩ | ⟨s, rfl⟩
     · exact .inl ⟨m, i, by simp [fixV, hf]⟩
-    · exact .inr ⟨s, hs, by simp [fixV, hf, hs]⟩
+    · exact .inr ⟨s, by simp [fixV, hf]⟩
   | .adt i a [], w, ⟨d, n, hf, h, e⟩ => by
     subst e; exact ⟨d, n, hf, rfl, by simp [fixV, hf, fixAlts]⟩
   | .adt i a (fs :: rest), w, ⟨d, n, hf, h⟩ => by

@@ -17,7 +17,7 @@ def envCodes : (Γ : List Ty) → Ty.dens Γ → Option (Codes Γ)
   | [], () => some ()
   | t :: Γ, (x, xs) => do
     let w ← embedV L t x
-    let c ← Code.ofTerm? t (← w.term?)
+    let c ← Code.ofTerm? t w.term
     pure (c, ← envCodes Γ xs)
 
 /-- A kept function's code and condition. -/
@@ -41,19 +41,16 @@ theorem envCodes_rels : (Γ : List Ty) → (ρ : Ty.dens Γ) → (σ : Codes Γ)
     cases hw : embedV L t x with
     | none => simp [envCodes, hw] at h
     | some w =>
-      cases ht : w.term? with
-      | none => simp [envCodes, hw, ht] at h
-      | some tw =>
-      cases hc : Code.ofTerm? t tw with
-      | none => simp [envCodes, hw, ht, hc] at h
+      cases hc : Code.ofTerm? t w.term with
+      | none => simp [envCodes, hw, hc] at h
       | some c' =>
         cases hcs : envCodes L Γ xs with
         | none => simp [envCodes, hw, hcs] at h
         | some cs' =>
-          simp only [envCodes, hw, ht, hc, hcs, Option.bind_some, Option.pure_def,
+          simp only [envCodes, hw, hc, hcs, Option.bind_some, Option.pure_def,
             bind] at h
           obtain ⟨rfl, rfl⟩ := h
-          exact ⟨(rel_ofTerm hc _).2 (by rw [Val.denote_term M w ht]; exact embed_rel _ _ _ hw),
+          exact ⟨(rel_ofTerm hc _).2 (by rw [Val.denote_term M w]; exact embed_rel _ _ _ hw),
             envCodes_rels Γ xs _ hcs⟩
 
 /-- A kept function's code denotes the function the step applies, wherever its condition holds. -/

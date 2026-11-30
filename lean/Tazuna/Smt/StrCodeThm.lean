@@ -221,7 +221,7 @@ mutual
 datatype's keeps the fields the datatype has as they read (missing ones as `default` reads), then its own length, so
 it stays apart from every other value and reads as before. -/
 def scodeV : Srt → Val → Val
-  | .str, .str s => .int (c s)
+  | .str, .str s => .int (c s.1)
   | .str, .int n => wrapS (.int n)
   | .str, .bool b => wrapS (.bool b)
   | .str, .ctor e k vs => wrapS (.ctor e k vs)
@@ -271,7 +271,7 @@ theorem scodeV_inj (hc : ∀ s t, c s = c t → s = t) : (s : Srt) → (a b : Va
   | .int, a, b, h => by simpa [scodeV_int] using h
   | .bool, a, b, h => by simpa [scodeV_bool] using h
   | .str, a, b, h => by
-    cases a <;> cases b <;> simp [scodeV, wrapS] at h ⊢ <;> first | exact hc _ _ h | exact h
+    cases a <;> cases b <;> simp [scodeV, wrapS] at h ⊢ <;> first | exact Subtype.ext (hc _ _ h) | exact h
   | .dt i, .ctor e k as, .ctor e' k' bs, h => by
     obtain ⟨xs, hx⟩ := scodeV_ctor_tags (dts := dts) (c := c) i e k as
     obtain ⟨ys, hy⟩ := scodeV_ctor_tags (dts := dts) (c := c) i e' k' bs
@@ -324,7 +324,7 @@ end
 mutual
 /-- The strings the term's `str.<` compares in the model: what the order on codes must keep. -/
 def Term.sltStrs (M : Model) : Term → List String
-  | .slt a b => [(a.denote M).toStr, (b.denote M).toStr] ++ a.sltStrs M ++ b.sltStrs M
+  | .slt a b => [(a.denote M).toStr.1, (b.denote M).toStr.1] ++ a.sltStrs M ++ b.sltStrs M
   | .shared _ a | .not a | .len a | .is _ _ a | .sel _ _ _ a => a.sltStrs M
   | .and a b | .or a b | .eq a b | .lt a b | .le a b | .add a b | .sub a b | .mul a b | .div a b | .mod a b
   | .cat a b => a.sltStrs M ++ b.sltStrs M
@@ -378,7 +378,7 @@ theorem uncodeD_scodeV (i : Nat) (v : Val) : uncodeD dts S (scodeV dts (codeOf S
   rw [dite_eq_left_of_eq_true (eq_true h)]
   exact scodeV_inj (fun _ _ => codeOf_inj) (.dt 0) _ _ ((Classical.choose_spec h).trans (scodeV_dt i 0 v))
 
-theorem scodeV_str_toInt (h0 : "" ∈ S) (v : Val) : (scodeV dts (codeOf S) .str v).toInt = codeOf S v.toStr := by
+theorem scodeV_str_toInt (h0 : "" ∈ S) (v : Val) : (scodeV dts (codeOf S) .str v).toInt = codeOf S v.toStr.1 := by
   cases v <;> simp [scodeV, wrapS, Val.toInt, Val.toStr, codeOf_empty h0]
 
 -- `Term.denote`'s default for a missing field.
@@ -495,12 +495,12 @@ theorem scode_denote (h0 : "" ∈ S) (hlit : ∀ x i, lit x = some i → vars[i]
     obtain ⟨a', b', ha, hb, rfl⟩ := scode2_some h
     simp only [Term.sltStrs] at hs
     simp only [Term.denote, Term.denotes, scode_denote h0 hlit a _ ha (sub_l hs), scode_denote h0 hlit b _ hb (sub_r hs), List.map,
-      scodedModel_cat, scodeV_str_toInt h0, decOf_codeOf, scodeV]
+      scodedModel_cat, scodeV_str_toInt h0, decOf_codeOf, scodeV, Str.append_val]
   | .slt a b, r, h, hs => by
     obtain ⟨a', b', ha, hb, rfl⟩ := scode2_some h
     simp only [Term.sltStrs] at hs
-    have hx : (a.denote M).toStr ∈ S := hs _ (by simp)
-    have hy : (b.denote M).toStr ∈ S := hs _ (by simp)
+    have hx : (a.denote M).toStr.1 ∈ S := hs _ (by simp)
+    have hy : (b.denote M).toStr.1 ∈ S := hs _ (by simp)
     have hs' : ∀ s ∈ a.sltStrs M ++ b.sltStrs M, s ∈ S := fun s hm => by
       rcases List.mem_append.1 hm with hm | hm
       · exact hs s (List.mem_append_left _ (List.mem_append_right _ hm))
@@ -623,7 +623,7 @@ mutual
 theorem inSrt_uncode : (s : Srt) → (w : Val) → Val.InSrt (dts.map Datatype.code) s.code w → ∃ v, Val.InSrt dts s v
   | .int, _, _ => ⟨.int 0, trivial⟩
   | .bool, _, _ => ⟨.bool false, trivial⟩
-  | .str, _, _ => ⟨.str "", rfl⟩
+  | .str, _, _ => ⟨.str default, trivial⟩
   | .dt i, .ctor e k ws, h => by
     obtain ⟨rfl, fs', hfs', hws⟩ := h
     have hf : fieldsOf (dts.map Datatype.code) e k = some fs' := hfs'

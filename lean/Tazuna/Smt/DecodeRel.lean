@@ -42,13 +42,13 @@ mutual
 theorem decode_isSome_of_relV : (t : Ty) → t.comparable = true → (x : t.den) → (z : Val) → RelV L t x z →
     (decodeV L t z).isSome = true
   | .int, _, _, _, h | .point _, _, _, _, h | .span, _, _, _, h | .bool, _, _, _, h => by cases h; rfl
-  | .str, _, x, _, h => by cases h; simp [decodeV, (x : Str).2]; rfl
+  | .str, _, x, _, h => by cases h; simp [decodeV]
   | .dsl .fresh _, _, x, _, h => by
     cases h
     have hm : ∀ m : Nat, (if 0 ≤ Int.ofNat m then some (Int.ofNat m).toNat else none).isSome = true := by
       intro m; simp
     exact hm x
-  | .id, _, x, _, ⟨d, n, hf, h⟩ => by cases h; cases x <;> simp [idVal, decodeV, hf, decodeId, Str.of?_val] <;> rfl
+  | .id, _, x, _, ⟨d, n, hf, h⟩ => by cases h; cases x <;> simp [idVal, decodeV, hf, decodeId] <;> rfl
   | .adt i a vs, hc, x, z, ⟨d, n, hf, h⟩ => by
     simp only [decodeV, hf]
     exact decodeAlts_isSome_of_relV d 0 vs (by simpa [Ty.comparable] using hc) x z h

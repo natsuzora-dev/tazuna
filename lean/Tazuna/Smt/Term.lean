@@ -234,7 +234,7 @@ def Term.share (t : Term) : Term :=
 inductive Val where
   | int (n : Int)
   | bool (b : Bool)
-  | str (s : String)
+  | str (s : Str)
   | ctor (d k : Nat) (args : List Val)
 deriving Repr, Inhabited
 
@@ -242,7 +242,7 @@ mutual
 def Val.beq : Val → Val → Bool
   | .int a, .int b => a == b
   | .bool a, .bool b => a == b
-  | .str a, .str b => a == b
+  | .str a, .str b => a.1 == b.1
   | .ctor d k as, .ctor d' k' bs => d == d' && k == k' && Val.beqs as bs
   | _, _ => false
 def Val.beqs : List Val → List Val → Bool
@@ -261,9 +261,9 @@ def Val.toInt : Val → Int
   | .int n => n
   | _ => 0
 
-def Val.toStr : Val → String
+def Val.toStr : Val → Str
   | .str s => s
-  | _ => ""
+  | _ => default
 
 /-- A model: the value of each variable, and the values the standard leaves open. -/
 structure Model where
@@ -283,7 +283,7 @@ mutual
 domain, or a constructor of the datatype with fields of their sorts. -/
 def Val.InSrt (dts : List Datatype) : Srt → Val → Prop
   | .int, .int _ | .bool, .bool _ => True
-  | .str, .str s => inDomain s = true
+  | .str, .str _ => True
   | .dt i, .ctor e k vs => e = i ∧ ∃ fs, (dts[i]?.bind (·.ctors[k]?)) = some fs ∧ Val.InSrts dts fs vs
   | _, _ => False
 def Val.InSrts (dts : List Datatype) : List Srt → List Val → Prop
@@ -313,7 +313,7 @@ mutual
 def Term.denote (M : Model) : Term → Val
   | .var n => M.vars n
   | .int n => .int n
-  | .str s => .str s.1
+  | .str s => .str s
   | .bool b => .bool b
   | .not a => .bool !(a.denote M).toBool
   | .and a b => .bool ((a.denote M).toBool && (b.denote M).toBool)
@@ -333,9 +333,9 @@ def Term.denote (M : Model) : Term → Val
     let x := (a.denote M).toInt
     let y := (b.denote M).toInt
     .int (if y = 0 then M.modZero x else x % y)
-  | .len a => .int (a.denote M).toStr.length
+  | .len a => .int (a.denote M).toStr.1.length
   | .cat a b => .str ((a.denote M).toStr ++ (b.denote M).toStr)
-  | .slt a b => .bool (decide ((a.denote M).toStr < (b.denote M).toStr))
+  | .slt a b => .bool (decide ((a.denote M).toStr.1 < (b.denote M).toStr.1))
   | .ctor d k args => .ctor d k (Term.denotes M args)
   | .is d k a => .bool (match a.denote M with
     | .ctor d' k' _ => d' == d && k' == k
@@ -387,7 +387,7 @@ mutual
 def STerm.denote (M : Model) : STerm → Val
   | .var n => M.vars n
   | .int n => .int n
-  | .str s => .str s.1
+  | .str s => .str s
   | .bool b => .bool b
   | .not a => .bool !(a.denote M).toBool
   | .and a b => .bool ((a.denote M).toBool && (b.denote M).toBool)
@@ -407,9 +407,9 @@ def STerm.denote (M : Model) : STerm → Val
     let x := (a.denote M).toInt
     let y := (b.denote M).toInt
     .int (if y = 0 then M.modZero x else x % y)
-  | .len a => .int (a.denote M).toStr.length
+  | .len a => .int (a.denote M).toStr.1.length
   | .cat a b => .str ((a.denote M).toStr ++ (b.denote M).toStr)
-  | .slt a b => .bool (decide ((a.denote M).toStr < (b.denote M).toStr))
+  | .slt a b => .bool (decide ((a.denote M).toStr.1 < (b.denote M).toStr.1))
   | .ctor d k args => .ctor d k (STerm.denotes M args)
   | .is d k a => .bool (match a.denote M with
     | .ctor d' k' _ => d' == d && k' == k
@@ -469,10 +469,10 @@ def Term.evalC (M : Model) : Term → EvalCache → Val × EvalCache
     | none => let (w, c) := t.evalC M c; (w, c.add h t w)
   | .var n, c => (M.vars n, c)
   | .int n, c => (.int n, c)
-  | .str s, c => (.str s.1, c)
+  | .str s, c => (.str s, c)
   | .bool b, c => (.bool b, c)
   | .not a, c => let (x, c) := a.evalC M c; (.bool !x.toBool, c)
-  | .len a, c => let (x, c) := a.evalC M c; (.int x.toStr.length, c)
+  | .len a, c => let (x, c) := a.evalC M c; (.int x.toStr.1.length, c)
   | .is d k a, c => let (x, c) := a.evalC M c
     (.bool (match x with | .ctor d' k' _ => d' == d && k' == k | _ => false), c)
   | .sel d k j a, c => let (x, c) := a.evalC M c
@@ -492,7 +492,7 @@ def Term.evalC (M : Model) : Term → EvalCache → Val × EvalCache
   | .mod a b, c => let (x, c) := a.evalC M c; let (y, c) := b.evalC M c
     (.int (if y.toInt = 0 then M.modZero x.toInt else x.toInt % y.toInt), c)
   | .cat a b, c => let (x, c) := a.evalC M c; let (y, c) := b.evalC M c; (.str (x.toStr ++ y.toStr), c)
-  | .slt a b, c => let (x, c) := a.evalC M c; let (y, c) := b.evalC M c; (.bool (decide (x.toStr < y.toStr)), c)
+  | .slt a b, c => let (x, c) := a.evalC M c; let (y, c) := b.evalC M c; (.bool (decide (x.toStr.1 < y.toStr.1)), c)
   | .ite a b e, c => let (x, c) := a.evalC M c; if x.toBool then b.evalC M c else e.evalC M c
   | .ctor d k args, c => let (xs, c) := Term.evalsC M args c; (.ctor d k xs, c)
   | .app f args, c => let (xs, c) := Term.evalsC M args c; (.int (M.funs f (xs.map Val.toInt)), c)
