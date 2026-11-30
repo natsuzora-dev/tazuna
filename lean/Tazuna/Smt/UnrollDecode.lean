@@ -210,8 +210,8 @@ theorem stateRel_bump {S : SymState v} {s : State v} (hR : StateRel M L T shs S 
 
 /-- A step's end that does not fault: its `ok` term holds exactly when the result does not fault, and then the state
 its terms end with denotes the result's state. -/
-theorem finished_after {fo : FinishOut v} {s0 : State v} {a : Step.Acc v} {outcome : Outcome} {r : Result v}
-    (hf : Finished M L T shs fo s0 a outcome r) (hacc : ∀ f, outcome ≠ .fault f) {now : Term}
+theorem finished_after {fo : FinishOut v} {s0 : State v} {a : Step.Acc v} {r : Result v}
+    (hf : Finished M L T shs fo s0 a r) {now : Term}
     (hnow : now.denote M = .int a.state.now) :
     (Holds M fo.ok ↔ ∀ f, r.outcome ≠ .fault f) ∧ (Holds M fo.ok → StateRel M L T shs (fo.state now) r.state) := by
   obtain ⟨hF, hm⟩ := hf
@@ -240,7 +240,7 @@ theorem finished_after {fo : FinishOut v} {s0 : State v} {a : Step.Acc v} {outco
     · rename_i hl
       obtain ⟨⟨recs, ms, fr, evs, ps⟩, rfl, hrec, hms, hfr, hni, hpend, -⟩ := hm
       have hok' : Holds M fo.ok := hok.2 ⟨hF', by simpa only [List.append_eq_nil_iff, List.map_eq_nil_iff] using hl⟩
-      refine ⟨⟨fun _ f h => hacc f h, fun _ => hok'⟩, fun _ => ⟨hrec, hnow, ?_, hni, hpend, hms⟩⟩
+      refine ⟨⟨fun _ f h => (nomatch h), fun _ => hok'⟩, fun _ => ⟨hrec, hnow, ?_, hni, hpend, hms⟩⟩
       simpa [FinishOut.state, EndVals.result] using hfr
 
 /-- `after_rel` for every kind of step's terms but an answer that names no request. -/
@@ -295,7 +295,7 @@ theorem after_rel_matched {n : Nat} {hc : v.caller.isData = true} {S : SymState 
               have hreach : Holds M (andT (andT o.callerOk (andT (allT (o.rules.map (·.2))) o.decided.ok))
                   (allT (o.decided.ensures.map (·.2)))) := by
                 simp only [holds_andT, holds_allT_rules]; exact ⟨hadm, he⟩
-              have fin := finished_after hrel (fun f h => by cases h) (now := S.now) hR.now
+              have fin := finished_after hrel (now := S.now) hR.now
               exact ⟨⟨fun h => fin.1.1 (h.2.resolve_left fun h' => h' ⟨hadm, he⟩),
                 fun h => ⟨.inr he, .inr (fin.1.2 h)⟩⟩,
                 fun h => stateRel_ite_pos hreach _ (fin.2 (h.2.resolve_left fun h' => h' ⟨hadm, he⟩))⟩
@@ -328,13 +328,13 @@ theorem after_rel_matched {n : Nat} {hc : v.caller.isData = true} {S : SymState 
         exact ⟨⟨(fun _ f h => by cases h), fun _ => .inl hn⟩,
           fun _ => stateRel_ite_neg (fun h => hn ((holds_allT_rules _).1 h)) _ hR⟩
       · rename_i hr
-        have fin := finished_after hrel (fun f h => nomatch h) (now := S.now) hR.now
+        have fin := finished_after hrel (now := S.now) hR.now
         refine ⟨⟨fun h => fin.1.1 (h.resolve_left (fun h' => h' hr)), fun h => .inr (fin.1.2 h)⟩,
           fun h => stateRel_ite_pos ((holds_allT_rules _).2 hr) _ (fin.2 (h.resolve_left (fun h' => h' hr)))⟩
   | event i sv =>
     obtain ⟨value, rfl, -⟩ := decode_event hx
     cases out with
-    | event o => exact finished_after hrel (fun f h => nomatch h) hR.now
+    | event o => exact finished_after hrel hR.now
   | clock st tm =>
     obtain ⟨time, t, rfl, hst, -⟩ := decode_clock hx
     cases out with
@@ -354,7 +354,7 @@ theorem after_rel_matched {n : Nat} {hc : v.caller.isData = true} {S : SymState 
           · rename_i hfd
             have hfd' : Holds M o.found := hfd
             have hc : Holds M o.taken := htk.2 ⟨hfw', hti', hfd'⟩
-            have fin := finished_after hrel (fun f h => nomatch h) (now := st) hst
+            have fin := finished_after hrel (now := st) hst
             exact ⟨⟨fun h => fin.1.1 (h.resolve_left (fun h' => h' ⟨hfw', hti', hfd'⟩)), fun h => .inr (fin.1.2 h)⟩,
               fun h => stateRel_ite_pos hc _ (fin.2 (h.resolve_left (fun h' => h' ⟨hfw', hti', hfd'⟩)))⟩
           · rename_i hfd

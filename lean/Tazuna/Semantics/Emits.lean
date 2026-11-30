@@ -907,9 +907,9 @@ theorem runOwn_ok {b : Bool} (a : Acc v) (ha : AccOk i okV b a) (eff : OwnEffect
         subst ho
         exact fun h => runQuery_ok T hi hq hc a ha x _ _ _ (he (hq.queries x hmem)) h
 
-theorem finish_ok {b : Bool} (s0 : State v) (x : Except Fault (Acc v)) (hx : ∀ a, x = .ok a → AccOk i okV b a)
-    (o : Outcome) : (∀ ev ∈ (finish T s0 x o).events, ∀ h : v.event.isData = true, Ok i okV v.event (Ty.up _ h ev)) ∧
-      (b = true → (finish T s0 x o).out = [] ∨ (finish T s0 x o).events ≠ []) := by
+theorem finish_ok {b : Bool} (s0 : State v) (x : Except Fault (Acc v)) (hx : ∀ a, x = .ok a → AccOk i okV b a) :
+    (∀ ev ∈ (finish T s0 x).events, ∀ h : v.event.isData = true, Ok i okV v.event (Ty.up _ h ev)) ∧
+      (b = true → (finish T s0 x).out = [] ∨ (finish T s0 x).events ≠ []) := by
   unfold finish
   split
   · exact ⟨fun _ h => (by cases h), fun _ => .inl rfl⟩
@@ -967,10 +967,10 @@ theorem step_events (hi : UserDecl i) (hq : Quiet i v) (hc : ∀ k ∈ v.cascade
       (∀ ev ∈ r.events, ∀ h : v.event.isData = true, Ok i okV v.event (Ty.up _ h ev)) ∧
         (x.isClock = false → r.out = [] ∨ r.events ≠ []) := fun r he ho =>
     ⟨fun ev hev => (by rw [he] at hev; cases hev), fun _ => .inl ho⟩
-  have fin : ∀ (s0 : State v) (y : Except Fault (Acc v)) (o : Outcome), (∀ a, y = .ok a → AccOk i okV true a) →
-      (∀ ev ∈ (finish T s0 y o).events, ∀ h : v.event.isData = true, Ok i okV v.event (Ty.up _ h ev)) ∧
-        (x.isClock = false → (finish T s0 y o).out = [] ∨ (finish T s0 y o).events ≠ []) := fun s0 y o hy =>
-    let h := finish_ok T hi hq hc s0 y hy o
+  have fin : ∀ (s0 : State v) (y : Except Fault (Acc v)), (∀ a, y = .ok a → AccOk i okV true a) →
+      (∀ ev ∈ (finish T s0 y).events, ∀ h : v.event.isData = true, Ok i okV v.event (Ty.up _ h ev)) ∧
+        (x.isClock = false → (finish T s0 y).out = [] ∨ (finish T s0 y).events ≠ []) := fun s0 y hy =>
+    let h := finish_ok T hi hq hc s0 y hy
     ⟨h.1, fun _ => h.2 rfl⟩
   cases x with
   | command k caller input =>
@@ -984,7 +984,7 @@ theorem step_events (hi : UserDecl i) (hq : Quiet i v) (hc : ∀ k ∈ v.cascade
       rcases hx with hx | hx
       · simp only [execCommand, admit, any_outside _ hx] at ha
         cases ha
-      · exact fin _ _ _ fun a' h => by
+      · exact fin _ _ fun a' h => by
           cases h; exact execCommand_ok T hi hq hc _ (accOk_start true s) _ hmem hx _ _ ha _ (.inl rfl)
   | query k caller input =>
     simp only [step, Step.begin]
@@ -1000,7 +1000,7 @@ theorem step_events (hi : UserDecl i) (hq : Quiet i v) (hc : ∀ k ∈ v.cascade
       · rename_i h _
         split
         · exact none_ok _ rfl rfl
-        · refine fin _ _ _ fun a ha => ?_
+        · refine fin _ _ fun a ha => ?_
           have hpm := List.mem_of_find?_eq_some hp
           have hsite := mem_sitesOf_self (hs.reach p hpm).1
           subst h
@@ -1012,7 +1012,7 @@ theorem step_events (hi : UserDecl i) (hq : Quiet i v) (hc : ∀ k ∈ v.cascade
           exact applyEvents_ok T hi hq hc _ (fn_events _ hps _ (hf _ (oks_free _ (by
             simp only [Ty.mentionsL, ht]; rfl) _))) _ (accOk_start true _) ha
   | event k value =>
-    refine fin _ _ _ fun a ha => applyEvents_ok T hi hq hc _ ?_ _ (accOk_start true s) ha
+    refine fin _ _ fun a ha => applyEvents_ok T hi hq hc _ ?_ _ (accOk_start true s) ha
     intro ev hev he
     simp only [List.mem_singleton] at hev
     subst hev
@@ -1030,7 +1030,7 @@ theorem step_events (hi : UserDecl i) (hq : Quiet i v) (hc : ∀ k ∈ v.cascade
       · exact none_ok _ rfl rfl
       · rename_i s' effs hr
         have h := finish_ok T hi hq hc (b := false) s _ (fun a ha =>
-          start_ok _ effs (accOk_start false s') (fire_ok hi hq hc _ _ hr) (fun h => by cases h) ha) .accepted
+          start_ok _ effs (accOk_start false s') (fire_ok hi hq hc _ _ hr) (fun h => by cases h) ha)
         exact ⟨h.1, fun h' => by cases h'⟩
 
 end Step

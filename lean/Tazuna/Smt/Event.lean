@@ -105,7 +105,7 @@ theorem event_encode {P : List AnySite} {E : List AnyEffectSite} (chk : Checked 
     let ev := (v.subscribes.get i).wrap.fn (value, ())
     (Holds M c ↔ (v.subscribes.get i).wrap.appFits L.count (value, ()) ∧ eventsFit L.count T s [ev] ∧
       finishFits L.count T shs (Step.applyEvents T { state := s } [ev])) ∧
-    (Holds M c → Finished M L T shs o s { state := s } .accepted (step T v s (.event i value))) ∧
+    (Holds M c → Finished M L T shs o s { state := s } (step T v s (.event i value))) ∧
     (Holds M c → ∀ a, Step.applyEvents T { state := s } [ev] = .ok a → QueueCoded L a) := by
   intro ev
   obtain ⟨apply, c1, inv, c3⟩ := fin
@@ -127,7 +127,7 @@ theorem event_encode {P : List AnySite} {E : List AnyEffectSite} (chk : Checked 
       (evs := [ev]) (hevT hcw) hR.records hR.machines hR.nextId (q := .int 0) (q0 := 0) rfl hR.fresh hev hc
   have ef := fun (hcw : Holds M cw) (hc : Holds M ce') =>
     finish_encode chk hshs hshp g1 hc1 g3 hc3 senv s
-      .accepted { state := s } rfl hinv hR.now hR.pending (hacc hcw hc)
+      { state := s } rfl hinv hR.now hR.pending (hacc hcw hc)
       (applyEvents_ok chk.reach _ rfl hinv _) J hJl hJr hJ hf hcx
   rw [holds_andT, holds_andT]
   refine ⟨⟨fun ⟨hcw, hc, hcf⟩ => ⟨ew.1.1 hcw, (e2 hcw).1 hc, ((ef hcw hc).1).1 hcf⟩, fun ⟨p1, p2, p3⟩ => ?_⟩,

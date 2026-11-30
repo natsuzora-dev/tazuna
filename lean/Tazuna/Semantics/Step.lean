@@ -428,13 +428,14 @@ theorem settle_keeps (P : Acc v → Prop)
       · rename_i a1 h1
         exact settle_keeps P h f a1 (h a e rest hown ha a1 h1) b hb
 
-/-- Ends a step: runs what waits and checks the invariants. A fault leaves the state as `s0`. -/
-def finish (s0 : State v) (a : Except Fault (Acc v)) (outcome : Outcome) : Result v :=
+/-- Ends a step: runs what waits and checks the invariants. A fault leaves the state as `s0`; otherwise the step is
+accepted. -/
+def finish (s0 : State v) (a : Except Fault (Acc v)) : Result v :=
   match a >>= settle T v.cascadeNat with
   | .error f => ⟨s0, .fault f, [], []⟩
   | .ok a => match invariants a.state with
     | b :: bs => ⟨s0, .fault (.invariant (b :: bs)), [], []⟩
-    | [] => ⟨a.state, outcome, a.events, a.out⟩
+    | [] => ⟨a.state, .accepted, a.events, a.out⟩
 
 /-- Which instance each machine fires on a clock line: at most one machine has a key. -/
 abbrev Sel {r e : Ty} (ms : List (MachineV r e)) := PerMachine (fun m => Option m.key.den0) ms
@@ -561,12 +562,12 @@ def begin (s : State v) : Input v → Begun v
 /-- The step's result from where it began: a cascade ends accepted through `finish`. -/
 def Begun.finish : Begun v → Result v
   | .done r => r
-  | .cascade s0 a => Step.finish T s0 a .accepted
+  | .cascade s0 a => Step.finish T s0 a
 
 @[simp] theorem Begun.finish_done (r : Result v) : (Begun.done r).finish T = r := rfl
 
 @[simp] theorem Begun.finish_cascade (s0 : State v) (a : Except Fault (Acc v)) :
-    (Begun.cascade s0 a).finish T = Step.finish T s0 a .accepted := rfl
+    (Begun.cascade s0 a).finish T = Step.finish T s0 a := rfl
 
 /-- The step in progress a cascade starts from, where the step begins one and its events met no fault. -/
 def Begun.acc : Begun v → Option (Acc v)
@@ -663,7 +664,7 @@ theorem begin_state (s : State v) (x : Input v) :
 /-- What holds of the state a step began with and of a command's with the counter advanced, and what `finish` keeps
 from the state a fault leaves, holds of the state every step ends with. -/
 theorem step_keeps (P : State v → Prop) {s : State v} {x : Input v} (hs : P s) (hf : P { s with fresh := s.fresh + 1 })
-    (hfin : ∀ s0 a, P s0 → begin T s x = .cascade s0 a → P (finish T s0 a .accepted).state) :
+    (hfin : ∀ s0 a, P s0 → begin T s x = .cascade s0 a → P (finish T s0 a).state) :
     P (step T v s x).state := by
   have h := begin_state T s x
   simp only [step]

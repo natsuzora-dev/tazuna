@@ -296,7 +296,7 @@ theorem rel_reached {n : Nat} {hc : v.caller.isData = true} {inp : SymInput v (s
     (hrel : out.Rel M L T (shapes v) s x (step T v s x)) (hacc : (step T v s x).outcome = .accepted) :
     ∃ fo, out.finish? = some fo ∧ Holds M out.reached ∧ ∃ s0 a,
       (inp.nowAfter (SymState.vars 0)).denote M = .int a.state.now ∧
-      Finished M L T (shapes v) fo s0 a .accepted (step T v s x) := by
+      Finished M L T (shapes v) fo s0 a (step T v s x) := by
   generalize step T v s x = r at hrel hacc
   cases inp with
   | command i sc si =>
@@ -394,7 +394,7 @@ theorem rel_quiet {n : Nat} {hc : v.caller.isData = true} {inp : SymInput v (sha
     (hrel : out.Rel M L T (shapes v) s x (step T v s x)) (hna : (step T v s x).outcome ≠ .accepted) :
     (step T v s x).state.records = s.records ∧ (step T v s x).state.now = s.now := by
   have fin : ∀ {fo : FinishOut v} {s0 : State v} {a : Step.Acc v} {r : Result v}, s0 = s →
-      Finished M L T (shapes v) fo s0 a .accepted r → r.outcome ≠ .accepted →
+      Finished M L T (shapes v) fo s0 a r → r.outcome ≠ .accepted →
       r.state.records = s.records ∧ r.state.now = s.now := by
     intro fo s0 a r h0 hF hn
     obtain ⟨-, hm⟩ := hF

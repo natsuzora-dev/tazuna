@@ -214,8 +214,8 @@ theorem hits_request {e n : String} {x : Input v} {r : Result v} :
     exact ⟨_, .inr ⟨o, ho, rfl⟩, by simp [GenTarget.covers]⟩
 
 theorem finished_outcome {shs : List (PendingShape v.event)} {fo : FinishOut v} {s0 : State v} {a : Step.Acc v}
-    {outcome : Outcome} {r : Result v} (hf : Finished M L T shs fo s0 a outcome r) (hno : ∀ f, r.outcome ≠ .fault f) :
-    r.outcome = outcome := by
+    {r : Result v} (hf : Finished M L T shs fo s0 a r) (hno : ∀ f, r.outcome ≠ .fault f) :
+    r.outcome = .accepted := by
   obtain ⟨-, hm⟩ := hf
   split at hm
   · subst hm; exact absurd rfl (hno _)
@@ -370,8 +370,8 @@ theorem eventsHitT_holds {S : List (Slot 1)} {evs : List v.event.den0} (h : Even
   exact variantT_holds _ _ ev hr
 
 theorem finish_quiet (s0 : State v) (a : Except Fault (Step.Acc v))
-    (h : (Step.finish T s0 a .accepted).outcome ≠ .accepted) :
-    (Step.finish T s0 a .accepted).events = [] ∧ (Step.finish T s0 a .accepted).out = [] := by
+    (h : (Step.finish T s0 a).outcome ≠ .accepted) :
+    (Step.finish T s0 a).events = [] ∧ (Step.finish T s0 a).out = [] := by
   unfold Step.finish at h ⊢
   split
   · exact ⟨rfl, rfl⟩
@@ -422,7 +422,7 @@ a step in progress with no event and no out line yet. -/
 theorem rel_finished {n : Nat} {hc : v.caller.isData = true} {inp : SymInput v (shapes v) n} {out : StepOut v inp.stepKind}
     {s : State v} {x : Input v} (hx : inp.decode M L hc = some x) (hrel : out.Rel M L T (shapes v) s x (step T v s x))
     {fo : FinishOut v} (hfo : out.finish? = some fo) (hre : Holds M out.reached) : ∃ s0 a, a.events = [] ∧ a.out = [] ∧
-      Finished M L T (shapes v) fo s0 a .accepted (step T v s x) := by
+      Finished M L T (shapes v) fo s0 a (step T v s x) := by
   generalize step T v s x = r at hrel
   cases inp with
   | command i sc si =>
@@ -482,7 +482,7 @@ theorem rel_end {n : Nat} {hc : v.caller.isData = true} {inp : SymInput v (shape
     {s : State v} {x : Input v} (hx : inp.decode M L hc = some x) (hrel : out.Rel M L T (shapes v) s x (step T v s x))
     (hno : ∀ f, (step T v s x).outcome ≠ .fault f) :
     (∀ fo, out.finish? = some fo → Holds M out.reached → ∃ s0 a, a.events = [] ∧ a.out = [] ∧
-      Finished M L T (shapes v) fo s0 a .accepted (step T v s x)) ∧
+      Finished M L T (shapes v) fo s0 a (step T v s x)) ∧
     ((step T v s x).events ≠ [] ∨ (step T v s x).out ≠ [] →
       ∃ fo, out.finish? = some fo ∧ Holds M out.reached) := by
   refine ⟨fun fo hfo hre => rel_finished hx hrel hfo hre, fun hne => ?_⟩
@@ -553,7 +553,7 @@ theorem rel_end {n : Nat} {hc : v.caller.isData = true} {inp : SymInput v (shape
         · subst hrel; cases hacc
 
 theorem finished_events {shs : List (PendingShape v.event)} {fo : FinishOut v} {s0 : State v} {a : Step.Acc v}
-    {outcome : Outcome} {r : Result v} (hf : Finished M L T shs fo s0 a outcome r) (hno : ∀ f, r.outcome ≠ .fault f) :
+    {r : Result v} (hf : Finished M L T shs fo s0 a r) (hno : ∀ f, r.outcome ≠ .fault f) :
     ∃ evs, r.events = a.events ++ evs ∧ EventsRel M L fo.events evs := by
   obtain ⟨-, hm⟩ := hf
   split at hm
@@ -564,7 +564,7 @@ theorem finished_events {shs : List (PendingShape v.event)} {fo : FinishOut v} {
       exact ⟨e.events, by rw [h.result]; rfl, h.events⟩
 
 theorem finished_out {shs : List (PendingShape v.event)} {fo : FinishOut v} {s0 : State v} {a : Step.Acc v}
-    {outcome : Outcome} {r : Result v} (hf : Finished M L T shs fo s0 a outcome r) (hno : ∀ f, r.outcome ≠ .fault f) :
+    {r : Result v} (hf : Finished M L T shs fo s0 a r) (hno : ∀ f, r.outcome ≠ .fault f) :
     ∃ ps effs, r.out = a.out ++ ps.map Step.Pending.line ∧ NewsRel M L shs v.declared fo.news effs a.state.nextId ∧
       Forall2 (Step.Writes v.declared) (effs.zipIdx a.state.nextId) ps := by
   obtain ⟨-, hm⟩ := hf

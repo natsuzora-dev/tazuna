@@ -205,7 +205,7 @@ theorem runOwn_keys (a : Acc v) (ha : KeysOk T a.state) (eff : OwnEffectV v.even
         exact fun h => hqry x _ _ _ h
 
 theorem finish_keys (s0 : State v) (hs : KeysOk T s0) (x : Except Fault (Acc v))
-    (hx : ∀ a, x = .ok a → KeysOk T a.state) (o : Outcome) : KeysOk T (finish T s0 x o).state := by
+    (hx : ∀ a, x = .ok a → KeysOk T a.state) : KeysOk T (finish T s0 x).state := by
   unfold finish
   split
   · exact hs
@@ -253,7 +253,7 @@ theorem Step.begins_keys (T : List TypeDecl) {v : ServiceV} {s : State v} (hs : 
 theorem step_keys (T : List TypeDecl) {v : ServiceV} (s : State v) (hs : KeysOk T s) (i : Input v) :
     KeysOk T (step T v s i).state :=
   step_keeps T (KeysOk T) hs hs fun s0 e h0 hb =>
-    finish_keys T s0 h0 e (fun _ ha => Step.begins_keys T hs (begins_of_cascade T (ha ▸ hb))) _
+    finish_keys T s0 h0 e (fun _ ha => Step.begins_keys T hs (begins_of_cascade T (ha ▸ hb)))
 
 /-- Every state a run reaches from a state whose instances are in the step's form keeps them so. -/
 theorem run_keys (T : List TypeDecl) {v : ServiceV} :

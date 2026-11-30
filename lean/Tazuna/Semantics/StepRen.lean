@@ -383,8 +383,8 @@ def ResultRen (R : Ren) (r r' : Result v) : Prop :=
     Forall2 (Ty.rel0 R.ctr v.event) r.events r'.events ∧ Forall2 (OutLine.Rel R) r.out r'.out
 
 theorem finish_ren (ho : Ordered T v) (hmo : R.ctr.Mono) {s0 s0' : State v} (hs0 : StateRen R s0 s0') {a a' : Except Fault (Acc v)}
-    (ha : ExRen R a a') {o o' : Outcome} (hoo : Outcome.Ren R o o') :
-    ResultRen R (finish T s0 a o) (finish T s0' a' o') := by
+    (ha : ExRen R a a') :
+    ResultRen R (finish T s0 a) (finish T s0' a') := by
   have h := ha.bind fun b b' hb => settle_ren ho hmo v.cascadeNat hb
   unfold finish
   revert h
@@ -398,7 +398,7 @@ theorem finish_ren (ho : Ordered T v) (hmo : R.ctr.Mono) {s0 s0' : State v} (hs0
     rw [invariants_ren ho hb.1]
     cases invariants b'.state with
     | cons n ns => exact ⟨hs0, rfl, trivial, trivial⟩
-    | nil => exact ⟨hb.1, hoo, hb.2.1, hb.2.2.1⟩
+    | nil => exact ⟨hb.1, trivial, hb.2.1, hb.2.2.1⟩
 
 section Fire
 variable {r e : Ty}
@@ -708,7 +708,7 @@ theorem step_ren (ho : Ordered T v) (hmo : R.ctr.Mono) {s s' : State v} (hs : St
   intro h
   match b, b', h with
   | .done _, .done _, h => exact h
-  | .cascade _ _, .cascade _ _, ⟨hs0, ha⟩ => exact finish_ren ho hmo hs0 ha trivial
+  | .cascade _ _, .cascade _ _, ⟨hs0, ha⟩ => exact finish_ren ho hmo hs0 ha
 
 section Inverse
 variable {R : Ren}

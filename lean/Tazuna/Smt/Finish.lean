@@ -170,19 +170,19 @@ structure EndVals (v : ServiceV) where
   events : List v.event.den0
   written : List (Step.Pending v.event)
 
-/-- The result of a step in progress `a` whose end leaves `e` with the outcome. -/
-def EndVals.result {v : ServiceV} (e : EndVals v) (a : Step.Acc v) (outcome : Outcome) : Result v :=
+/-- The result of a step in progress `a` whose end leaves `e`, accepted. -/
+def EndVals.result {v : ServiceV} (e : EndVals v) (a : Step.Acc v) : Result v :=
   ⟨{ a.state with records := e.records, machines := e.machines, fresh := e.fresh, pending := a.state.pending ++ e.written,
                   nextId := a.state.nextId + e.written.length },
-    outcome, a.events ++ e.events, a.out ++ e.written.map Step.Pending.line⟩
+    .accepted, a.events ++ e.events, a.out ++ e.written.map Step.Pending.line⟩
 
 /-- What a step's end terms say of its result `r` where the step does not fault, from the step in progress `a` before
-its events: the outcome with the records, machines and fresh counter the terms denote, the events applied as the event
+its events: accepted, with the records, machines and fresh counter the terms denote, the events applied as the event
 slots hold, the requests written for the requests `effs` the step starts, at wire ids from the next id in order, and
 sent, as the news slots hold, and the pending table and next id terms denoting what follows (pending as a multiset). -/
 structure Ended (M : Model) (L : Layout) (T : List TypeDecl) (shs : List (PendingShape v.event)) (fo : FinishOut v)
-    (a : Step.Acc v) (outcome : Outcome) (r : Result v) (e : EndVals v) : Prop where
-  result : r = e.result a outcome
+    (a : Step.Acc v) (r : Result v) (e : EndVals v) : Prop where
+  result : r = e.result a
   records : RelV L v.records (Ty.up _ v.records_data e.records) (fo.settle.terms.done.records.denote M)
   machines : MachinesRel M L T v.machines fo.settle.terms.done.tables e.machines
   fresh : fo.settle.terms.fresh.denote M = .int (e.fresh : Int)
@@ -198,14 +198,14 @@ structure Ended (M : Model) (L : Layout) (T : List TypeDecl) (shs : List (Pendin
 else every broken invariant (the service's, then each machine's instances in key order), else what the step's end
 leaves (`Ended`). A fault leaves `s0`. -/
 def Finished (M : Model) (L : Layout) (T : List TypeDecl)
-    (shs : List (PendingShape v.event)) (fo : FinishOut v) (s0 : State v) (a : Step.Acc v) (outcome : Outcome)
+    (shs : List (PendingShape v.event)) (fo : FinishOut v) (s0 : State v) (a : Step.Acc v)
     (r : Result v) : Prop :=
   fo.settle.faultT.denote M = .bool (fo.settle.fault? M).isSome ∧
   match fo.settle.fault? M with
   | some f => r = ⟨s0, .fault f, [], []⟩
   | none => match (brokenIn M fo.invariants).map (InvariantRule.mk none) ++ checksBroken M v.machines fo.checks with
     | b :: bs => r = ⟨s0, .fault (.invariant (b :: bs)), [], []⟩
-    | [] => ∃ e, Ended M L T shs fo a outcome r e
+    | [] => ∃ e, Ended M L T shs fo a r e
 
 /-- Whether a step's end fits, for the result `r` of its events: the internal steps the cascade runs
 (`settleFits`) and, where it does not fault, every pending request in the pending table, the service's and every
@@ -226,7 +226,7 @@ theorem finish_encode {P : List AnySite} {E : List AnyEffectSite} (chk : Checked
     {inv : Code (Ty.fn [v.records] Ty.rules)} {ci0 : Term} (hinvc : v.invariants.code L = .ok (inv, ci0))
     (hci0 : Holds M ci0)
     (senv : ServiceEnv L v shs)
-    (s0 : State v) (outcome : Outcome) (a : Step.Acc v) (hown : a.own = []) (hinv : Step.Inv P a.state)
+    (s0 : State v) (a : Step.Acc v) (hown : a.own = []) (hinv : Step.Inv P a.state)
     {now fresh pending : Term} (hnow : now.denote M = .int a.state.now)
     (hpend : PendingRel L shs (pending.denote M) a.state.pending)
     {o : EventsOut v} {r : Except Fault (Step.Acc v)} (hdone : AccRel M L T shs a o fresh 0 r)
@@ -238,7 +238,7 @@ theorem finish_encode {P : List AnySite} {E : List AnyEffectSite} (chk : Checked
     (henc : encodeFinish L T P live v shs senv apply inv now fresh pending o = .ok ⟨fo, c, cx⟩)
     (hcx : Holds M cx) :
     (Holds M c ↔ finishFits L.count T shs r) ∧
-    (Holds M c → Finished M L T shs fo s0 a outcome (Step.finish T s0 r outcome)) := by
+    (Holds M c → Finished M L T shs fo s0 a (Step.finish T s0 r)) := by
   obtain ⟨recs1, ms1, fr1, evs1, effs1, os1, hr1, e1, e2, e3, e4, e5, e6, e7, e8⟩ := hdone
   obtain ⟨ps1, hps1⟩ := newsRel_writes e5
   have hl1 := forall2_zipIdx_length _ _ hps1

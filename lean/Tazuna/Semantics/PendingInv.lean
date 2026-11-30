@@ -374,7 +374,7 @@ theorem runOwn_inv (T : List TypeDecl) (hv : v.Reach P E) (a : Acc v) (ha : Inv 
         exact fun h => runQuery_inv T hv a ha x _ _ _ h
 
 theorem finish_inv (T : List TypeDecl) (hv : v.Reach P E) (s0 : State v) (hs : Inv P s0) (x : Except Fault (Acc v))
-    (hx : ∀ a, x = .ok a → Inv P a.state) (o : Outcome) : Inv P (finish T s0 x o).state := by
+    (hx : ∀ a, x = .ok a → Inv P a.state) : Inv P (finish T s0 x).state := by
   unfold finish
   split
   · exact hs
@@ -535,7 +535,7 @@ theorem Step.begins_stepInv (T : List TypeDecl) {P : List AnySite} {E : List Any
 theorem step_inv (T : List TypeDecl) {P : List AnySite} {E : List AnyEffectSite} {v : ServiceV} (hv : v.Reach P E) (s : State v)
     (hs : Inv P s) (i : Input v) : Inv P (step T v s i).state :=
   step_keeps T (Inv P) hs (Inv.congr hs rfl rfl) fun s0 e h0 hb =>
-    finish_inv T hv s0 h0 e (fun _ ha => Step.begins_stepInv T hv hs (begins_of_cascade T (ha ▸ hb))) _
+    finish_inv T hv s0 h0 e (fun _ ha => Step.begins_stepInv T hv hs (begins_of_cascade T (ha ▸ hb)))
 
 /-- Every state a run reaches from an invariant state keeps the invariant. -/
 theorem run_inv (T : List TypeDecl) {P : List AnySite} {E : List AnyEffectSite} {v : ServiceV} (hv : v.Reach P E) :

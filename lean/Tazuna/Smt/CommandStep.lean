@@ -95,7 +95,7 @@ def CommandOut.Rel (M : Model) (L : Layout) (T : List TypeDecl) {v : ServiceV} (
       if (o.decided.ok.denote M).toBool then
         match brokenIn M o.decided.ensures with
         | n :: ns => r = ⟨s', .fault (.ensures (v.commands.get i).name (n :: ns)), [], []⟩
-        | [] => Finished M L T shs o.finish s' { state := s' } .accepted r
+        | [] => Finished M L T shs o.finish s' { state := s' } r
       else r.state = s' ∧ ∃ j, r.outcome = .rejected ⟨(v.commands.get i).rejection, j⟩ ∧
         RelV L _ (Ty.up _ ((v.commands.get i).data).rejection j) (o.decided.rejection.denote M)
   else r = ⟨s', .invalid .callers, [], []⟩
@@ -163,7 +163,7 @@ theorem command_encode {P : List AnySite} {E : List AnyEffectSite} {v : ServiceV
   have hfin := fun events (hdv : x.decide.fn (ctx, ()) = .inl (events, ()))
       (hacc : AccRel M L T shs { state := s1 } dc.after (.add S.fresh (.int 1)) 0
       (Step.applyEvents T { state := s1 } events)) =>
-    finish_encode chk hshs hshp happ hca hinv hci senv s1 .accepted { state := s1 } rfl hinv1 hR.now hR.pending hacc
+    finish_encode chk hshs hshp happ hca hinv hci senv s1 { state := s1 } rfl hinv1 hR.now hR.pending hacc
       (applyEvents_ok chk.reach _ rfl hinv1 events) J hJl hJr (fun a1 h => hJ events a1 hdv h) h3 hcfx
   refine ⟨?_, fun hc => ?_, fun hc a hex => ?_⟩
   · obtain ⟨⟨_, c1'⟩, g1, hcc0⟩ := bind_ok.1 hcc
@@ -266,7 +266,7 @@ theorem command_encode {P : List AnySite} {E : List AnyEffectSite} {v : ServiceV
               simp only [Term.denote, toBool_bool, hokt, toBool_allT_rules, hbe, Bool.true_and]
               exact decide_eq_true (by rw [← hr]; exact hbe'))).1 hct rfl
           rw [happly] at hacc
-          exact (finish_encode chk hshs hshp happ hca hinv hci senv s1 .accepted { state := s1 } rfl hinv1 hR.now hR.pending hacc
+          exact (finish_encode chk hshs hshp happ hca hinv hci senv s1 { state := s1 } rfl hinv1 hR.now hR.pending hacc
             (fun a1 h => applyEvents_ok chk.reach _ rfl hinv1 events a1 (happly.trans h)) J hJl hJr
             (fun a1 h => hJ events a1 hdec (happly.trans h)) h3 hcfx).2 hcf
   · simp only [Step.execCommand, x] at hex

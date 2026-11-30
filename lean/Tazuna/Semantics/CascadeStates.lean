@@ -44,7 +44,7 @@ theorem settleStates_eq (fuel : Nat) (a : Acc v) :
       | error e => rfl
 
 /-- `finish` that also gives the steps in progress the cascade passes. -/
-def finishStates (s0 : State v) (a : Except Fault (Acc v)) (outcome : Outcome) : Result v × List (Acc v) :=
+def finishStates (s0 : State v) (a : Except Fault (Acc v)) : Result v × List (Acc v) :=
   match a with
   | .error f => (⟨s0, .fault f, [], []⟩, [])
   | .ok a =>
@@ -53,10 +53,10 @@ def finishStates (s0 : State v) (a : Except Fault (Acc v)) (outcome : Outcome) :
       | .error f => ⟨s0, .fault f, [], []⟩
       | .ok a => match invariants a.state with
         | b :: bs => ⟨s0, .fault (.invariant (b :: bs)), [], []⟩
-        | [] => ⟨a.state, outcome, a.events, a.out⟩, r.1)
+        | [] => ⟨a.state, .accepted, a.events, a.out⟩, r.1)
 
-theorem finishStates_eq (s0 : State v) (a : Except Fault (Acc v)) (outcome : Outcome) :
-    finishStates T s0 a outcome = (finish T s0 a outcome, a.toOption.elim [] (cascadeStates T v.cascadeNat)) := by
+theorem finishStates_eq (s0 : State v) (a : Except Fault (Acc v)) :
+    finishStates T s0 a = (finish T s0 a, a.toOption.elim [] (cascadeStates T v.cascadeNat)) := by
   cases a with
   | error f => rfl
   | ok a => simp only [finishStates, finish, settleStates_eq]; rfl
@@ -65,14 +65,14 @@ theorem finishStates_eq (s0 : State v) (a : Except Fault (Acc v)) (outcome : Out
 def stepStates (s : State v) (x : Input v) : Result v × List (Acc v) :=
   match begin T s x with
   | .done r => (r, [])
-  | .cascade s0 a => finishStates T s0 a .accepted
+  | .cascade s0 a => finishStates T s0 a
 
 theorem stepStates_eq (s : State v) (x : Input v) :
     stepStates T s x = (step T v s x, (begins T s x).elim [] (cascadeStates T v.cascadeNat)) := by
   simp only [stepStates, step, begins]
   cases begin T s x with
   | done r => rfl
-  | cascade s0 a => exact finishStates_eq T s0 a .accepted
+  | cascade s0 a => exact finishStates_eq T s0 a
 
 section Ren
 variable {T} {R : Ren}

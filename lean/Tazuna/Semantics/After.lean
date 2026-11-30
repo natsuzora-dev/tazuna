@@ -14,7 +14,7 @@ def settled (s : State v) (x : Input v) : Option (Acc v) :=
 
 /-- A step that starts a cascade hands it to `finish`. -/
 theorem step_of_begins {s : State v} {x : Input v} {a : Acc v} (h : begins T s x = some a) :
-    ∃ s0, step T v s x = finish T s0 (.ok a) .accepted := by
+    ∃ s0, step T v s x = finish T s0 (.ok a) := by
   simp only [begins] at h
   cases hb : begin T s x with
   | done r => simp [hb, Begun.acc] at h

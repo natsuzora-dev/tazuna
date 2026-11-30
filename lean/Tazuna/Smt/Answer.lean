@@ -313,7 +313,7 @@ def AnswerOut.Rel (M : Model) (L : Layout) (T : List TypeDecl) {v : ServiceV} (s
     (s : State v) (to : Nat) (o : AnswerOut v) (r : Result v) : Prop :=
   match brokenIn M o.rules with
   | n :: ns => r = ⟨s, .refused (.answerBreaks (n :: ns)), [], []⟩
-  | [] => Finished M L T shs o.finish s { state := { s with pending := s.pending.filter (·.id != to) } } .accepted r
+  | [] => Finished M L T shs o.finish s { state := { s with pending := s.pending.filter (·.id != to) } } r
 
 /-- An answer at the slot `j` and the shape `sh`: where the codes' conditions hold and the slot holds the request the
 answer names, the condition holds exactly when what the step applies for that request fits (`answerFits`); wherever
@@ -553,7 +553,7 @@ theorem answer_encode {P : List AnySite} {E : List AnyEffectSite} (chk : Checked
       have e4 : Holds M c4 ↔ eventsFit L.count T s' evL :=
         (events_encode chk hshs hshp happ hca senv _ svl hSl _ hhl s' hR.now hR.records hR.machines h12).1
       have ef : Holds M c4 → (Holds M cf ↔ finishFits L.count T (sh0 :: rest) (Step.applyEvents T { state := s' } evL)) :=
-        fun hc4 => (finish_encode chk hshs hshp happ hca hinv hci senv s .accepted
+        fun hc4 => (finish_encode chk hshs hshp happ hca hinv hci senv s
           { state := s' } rfl hinv' hR.now hrem (loop_acc (T := T) chk hshs hshp happ hca senv
             { state := s' } hR.now hSl hhl hR.records hR.machines hR.nextId (q := .int 0) (q0 := 0) rfl hR.fresh h12 hc4) (applyEvents_ok chk.reach _ rfl hinv' _) J hJl hJr
           (fun a1 h => hJ _ a1 h) h12' hcfx).1
@@ -581,7 +581,7 @@ theorem answer_encode {P : List AnySite} {E : List AnyEffectSite} (chk : Checked
     have hstep : step T v s (.answer to ⟨_, value⟩) = match Step.broken ((sh.pending to (f0, f1, f2, f3, ())).request.holds value) with
         | r :: rs => ⟨s, .refused (.answerBreaks (r :: rs)), [], []⟩
         | [] => Step.finish T s (Step.applyEvents T { state := { s with pending := s.pending.filter (·.id != to) } }
-            ((sh.pending to (f0, f1, f2, f3, ())).request.onAnswer.fn (value, ()))) .accepted := by
+            ((sh.pending to (f0, f1, f2, f3, ())).request.onAnswer.fn (value, ()))) := by
       have e : (answerTy sh.output sh.rejection).same
           (answerTy (sh.pending to (f0, f1, f2, f3, ())).request.output (sh.pending to (f0, f1, f2, f3, ())).request.rejection) = some ⟨rfl⟩ :=
         Ty_same_rfl _
@@ -617,7 +617,7 @@ theorem answer_encode {P : List AnySite} {E : List AnyEffectSite} (chk : Checked
       simp only
       obtain ⟨hcf, hdone⟩ := hnil hb
       exact (finish_encode chk hshs hshp happ hca hinv hci senv s
-        .accepted { state := s' } rfl hinv' hR.now hrem hdone (applyEvents_ok chk.reach _ rfl hinv' _) J hJl hJr
+        { state := s' } rfl hinv' hR.now hrem hdone (applyEvents_ok chk.reach _ rfl hinv' _) J hJl hJr
         (fun a1 h => hJ _ a1 h) h12' hcfx).2 hcf
     · rw [hfind] at hp
       cases hp

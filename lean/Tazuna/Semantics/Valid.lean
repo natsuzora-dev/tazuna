@@ -253,7 +253,7 @@ theorem clock_begin (hv : v.Equivariant) {s : State v}
     (fun x hx => he x hx P hP) h
 
 theorem finish_supp (hv : v.Equivariant) {s0 : State v} (hs0 : StateSupp s0) (x : Except Fault (Acc v))
-    (hx : ∀ a, x = .ok a → Supp a) (o : Outcome) : StateSupp (finish T s0 x o).state := by
+    (hx : ∀ a, x = .ok a → Supp a) : StateSupp (finish T s0 x).state := by
   unfold finish
   split
   · exact hs0
@@ -283,7 +283,7 @@ theorem step_supp (hv : v.Equivariant) {s : State v}
     · rename_i a ha
       exact finish_supp T hv hfresh _ (fun a' h => by
         cases h
-        exact command_begin T hv hs hb (List.get_mem _ _) (fun P hP => rel0_outside (hx P hP).1) (fun P hP => (hx P hP).2) ha) _
+        exact command_begin T hv hs hb (List.get_mem _ _) (fun P hP => rel0_outside (hx P hP).1) (fun P hP => (hx P hP).2) ha)
   | query i caller input =>
     simp only [step, Step.begin]
     split <;> exact hs
@@ -299,9 +299,9 @@ theorem step_supp (hv : v.Equivariant) {s : State v}
         split
         · exact hs
         · exact finish_supp T hv hs _ (fun a ha =>
-            answer_begin T hv hs hb (List.mem_of_find?_eq_some hp) to hx h ha) _
+            answer_begin T hv hs hb (List.mem_of_find?_eq_some hp) to hx h ha)
   | event i value =>
-    exact finish_supp T hv hs _ (fun a ha => event_begin T hv hs hb i hx ha) _
+    exact finish_supp T hv hs _ (fun a ha => event_begin T hv hs hb i hx ha)
   | clock time t =>
     simp only [step, Step.begin]
     split
@@ -309,7 +309,7 @@ theorem step_supp (hv : v.Equivariant) {s : State v}
     · split
       · exact hs
       · rename_i s' effs hr
-        exact finish_supp T hv hs _ (fun a ha => clock_begin hv hs hb time hr ha) _
+        exact finish_supp T hv hs _ (fun a ha => clock_begin hv hs hb time hr ha)
 
 /-- A clock line that is not timely is refused, and leaves the state as it was. -/
 theorem step_untimely {s : State v} {x : Input v} (h : timelyAt s x = false) :

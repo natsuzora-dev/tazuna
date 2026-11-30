@@ -551,10 +551,10 @@ theorem runOwn_sent {base : List (Pending v.event)} (a : Acc v) (e : OwnEffectV 
         · refine applyEvents_sent T _ _ ?_ b hb
           exact h
 
-theorem finish_sent (s0 : State v) (r : Except Fault (Acc v)) (o : Outcome) {base : List (Pending v.event)}
+theorem finish_sent (s0 : State v) (r : Except Fault (Acc v)) {base : List (Pending v.event)}
     (h0 : base.Sublist s0.pending) (hr : ∀ a, r = .ok a → Sent base a) :
-    ∃ base' ps, base'.Sublist s0.pending ∧ (finish T s0 r o).state.pending = base' ++ ps ∧
-      (finish T s0 r o).out = ps.map Pending.line := by
+    ∃ base' ps, base'.Sublist s0.pending ∧ (finish T s0 r).state.pending = base' ++ ps ∧
+      (finish T s0 r).out = ps.map Pending.line := by
   unfold finish
   split
   · exact ⟨_, [], .refl _, by simp, rfl⟩
@@ -585,7 +585,7 @@ theorem step_sent (s : State v) (x : Input v) :
     · exact ⟨_, [], .refl _, by simp, rfl⟩
     · exact ⟨_, [], .refl _, by simp, rfl⟩
     · rename_i a ha
-      exact finish_sent T { s with fresh := s.fresh + 1 } _ _ (base := s.pending) (.refl _) fun b hb => by
+      exact finish_sent T { s with fresh := s.fresh + 1 } _ (base := s.pending) (.refl _) fun b hb => by
         obtain rfl := Except.ok.inj hb; exact (execCommand_sent T _ _ _ _ (h0 s)).1 a ha
   | query i caller input =>
     simp only [step, Step.begin]
@@ -599,9 +599,9 @@ theorem step_sent (s : State v) (x : Input v) :
       · exact ⟨_, [], .refl _, by simp, rfl⟩
       · split
         · exact ⟨_, [], .refl _, by simp, rfl⟩
-        · exact finish_sent T s _ .accepted List.filter_sublist fun b hb => applyEvents_sent T _ _ (h0 _) b hb
+        · exact finish_sent T s _ List.filter_sublist fun b hb => applyEvents_sent T _ _ (h0 _) b hb
   | event i value =>
-    exact finish_sent T s _ .accepted (.refl _) fun b hb => applyEvents_sent T _ _ (h0 _) b hb
+    exact finish_sent T s _ (.refl _) fun b hb => applyEvents_sent T _ _ (h0 _) b hb
   | clock time t =>
     simp only [step, Step.begin]
     split
@@ -609,7 +609,7 @@ theorem step_sent (s : State v) (x : Input v) :
     · split
       · exact ⟨_, [], .refl _, by simp, rfl⟩
       · rename_i s' effs hf
-        exact finish_sent T s _ .accepted (base := s.pending) (.refl _) fun b hb =>
+        exact finish_sent T s _ (base := s.pending) (.refl _) fun b hb =>
           start_sent _ _ (by have := h0 s'; rwa [fire_pending _ _ s' effs hf] at this) b hb
 
 /-- Every out line of a step is the line of a request that waits after it. -/
@@ -634,8 +634,8 @@ theorem pendingOf_shape {e : Ty} : (shs : List (PendingShape e)) → (id : Nat) 
 section
 variable {T : List TypeDecl} {v : ServiceV}
 
-theorem finish_outcome (s0 : State v) (r : Except Fault (Acc v)) (o : Outcome) :
-    (finish T s0 r o).outcome = o ∨ ∃ f, (finish T s0 r o).outcome = .fault f := by
+theorem finish_outcome (s0 : State v) (r : Except Fault (Acc v)) :
+    (finish T s0 r).outcome = .accepted ∨ ∃ f, (finish T s0 r).outcome = .fault f := by
   unfold finish
   split
   · exact .inr ⟨_, rfl⟩
@@ -701,7 +701,7 @@ theorem step_command_outcome (s : State v) (i : Fin v.commands.length) (caller :
     exact ⟨cx, j, rfl, hd⟩
   · exact ⟨fun _ h => (nomatch h), fun _ h => (nomatch h)⟩
   · rename_i a _
-    rcases finish_outcome (T := T) { s with fresh := s.fresh + 1 } (.ok a) .accepted with h | ⟨f, h⟩
+    rcases finish_outcome (T := T) { s with fresh := s.fresh + 1 } (.ok a) with h | ⟨f, h⟩
     · refine ⟨fun _ h' => ?_, fun _ h' => ?_⟩ <;> (erw [h] at h'; cases h')
     · refine ⟨fun _ h' => ?_, fun _ h' => ?_⟩ <;> (erw [h] at h'; cases h')
 

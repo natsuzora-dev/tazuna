@@ -209,7 +209,7 @@ theorem events_exact {v : ServiceV} {S : List (Slot 1)} {evs : List v.event.den0
 /-- A step's end that does not fault, from a step in progress that has applied and sent nothing yet: its positions are
 exactly the ids its result shows. -/
 theorem finish_exact {v : ServiceV} {shs : List (PendingShape v.event)}
-    {fo : FinishOut v} {s0 : State v} {a : Step.Acc v} {r : Result v} (hF : Finished M L T shs fo s0 a .accepted r)
+    {fo : FinishOut v} {s0 : State v} {a : Step.Acc v} {r : Result v} (hF : Finished M L T shs fo s0 a r)
     (hnf : ∀ f, r.outcome ≠ .fault f) (ha : a.events = []) (ho : a.out = []) :
     IdsExact M L (fo.shownT L shs) (r.shownIds T) := by
   obtain ⟨-, hF⟩ := hF

@@ -196,8 +196,8 @@ section
 variable (T : List TypeDecl) {v : ServiceV}
 
 theorem finish_answers {s0 : State v} {r : Except Fault (Acc v)} {w : WireVal} :
-    (finish T s0 r .accepted).outcome ≠ .answered w ∧ (finish T s0 r .accepted).outcome ≠ .rejected w := by
-  rcases finish_outcome (T := T) s0 r .accepted with h | ⟨f, h⟩ <;> rw [h] <;> exact ⟨nofun, nofun⟩
+    (finish T s0 r).outcome ≠ .answered w ∧ (finish T s0 r).outcome ≠ .rejected w := by
+  rcases finish_outcome (T := T) s0 r with h | ⟨f, h⟩ <;> rw [h] <;> exact ⟨nofun, nofun⟩
 
 /-- A step answers with a query's output and rejects with a command's rejection, which are wire types. -/
 theorem step_outcome_tys (s : State v) (x : Input v) :

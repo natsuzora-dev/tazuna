@@ -149,7 +149,7 @@ theorem within_of_rel {shs : List (PendingShape v.event)} (he : Embeddable v shs
     cases embedPending L shs ⟨l', keysUnique_perm hl'.symm tbl.2⟩ <;> cases embedMachines L s.machines <;> simp
 
 theorem within_finished {shs : List (PendingShape v.event)} (he : Embeddable v shs) {fo : FinishOut v} {s0 : State v}
-    {a : Step.Acc v} {o : Outcome} {r : Result v} (h : Finished M L T shs fo s0 a o r) (h0 : Within L shs s0) :
+    {a : Step.Acc v} {r : Result v} (h : Finished M L T shs fo s0 a r) (h0 : Within L shs s0) :
     Within L shs r.state := by
   obtain ⟨-, h⟩ := h
   split at h

@@ -66,14 +66,12 @@ theorem front_front (s : State v) (x : Input v) : (s.front x).front x = s.front 
 /-- A refused step leaves the state as it was and says nothing. -/
 theorem step_refused {s : State v} {x : Input v} {w : NotEnabled} (h : (step T v s x).outcome = .refused w) :
     step T v s x = ⟨s, .refused w, [], []⟩ := by
-  have hfin : ∀ (s0 : State v) a o, (finish T s0 a o).outcome = .refused w → o = .refused w := by
-    intro s0 a o h
+  have hfin : ∀ (s0 : State v) a, (finish T s0 a).outcome ≠ .refused w := by
+    intro s0 a h
     unfold finish at h
     split at h
     · cases h
-    · split at h
-      · cases h
-      · exact h
+    · split at h <;> cases h
   revert h
   cases x with
   | answer to a =>
@@ -82,13 +80,13 @@ theorem step_refused {s : State v} {x : Input v} {w : NotEnabled} (h : (step T v
     repeat' split
     all_goals first
       | (intro h; cases h; rfl)
-      | (intro h; cases hfin _ _ _ h)
+      | (intro h; cases hfin _ _ h)
   | _ =>
     simp only [step, Step.begin, Step.Begun.finish_cascade]
     repeat' split
     all_goals first
       | (intro h; cases h; rfl)
-      | (intro h; cases hfin _ _ _ h)
+      | (intro h; cases hfin _ _ h)
       | (intro h; cases h)
 
 /-- An answer's step from the moved state: the same outcome, events and out lines, and the same state where the

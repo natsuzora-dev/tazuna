@@ -404,11 +404,11 @@ theorem settle_targets_ne {o : SettleOut v} {g : FaultTarget} (h : g ∈ o.targe
   · cases hk' : k.2 <;> simp [hk', OwnKindOut.targets] at hk
   · cases h
 
-/-- Where a step's end faults with `f` other than its own outcome, the cascade breaks its targets, or the cascade
+/-- Where a step's end faults with `f`, the cascade breaks its targets, or the cascade
 does not fault and the end breaks invariant targets. -/
 theorem finished_faults {shs : List (PendingShape v.event)} {fo : FinishOut v} {s0 : State v} {a : Step.Acc v}
-    {outcome : Outcome} {res : Result v} {f : Fault} (hf : Finished M L T shs fo s0 a outcome res)
-    (ho : res.outcome = .fault f) (hacc : outcome ≠ .fault f) :
+    {res : Result v} {f : Fault} (hf : Finished M L T shs fo s0 a res)
+    (ho : res.outcome = .fault f) :
     (BreaksAll f fo.settle.targets fun g => Holds M (fo.settle.breaks g)) ∨
     (¬ Holds M fo.settle.faultT ∧ BreaksAll f (invariantTargets fo.invariants fo.checks) fun g =>
       ∃ mach rule, g = .invariant mach rule ∧ Holds M (fo.broken mach rule)) := by
@@ -447,13 +447,13 @@ theorem finished_faults {shs : List (PendingShape v.event)} {fo : FinishOut v} {
           exact ⟨mc, hmc, by simp [hc]⟩
     · obtain ⟨_, h⟩ := hm
       rw [h.result] at ho
-      exact absurd ho hacc
+      cases ho
 
 theorem breaks_of_finished {k : StepKind} {o : StepOut v k} {cmd : Option String} {fo : FinishOut v} (hfo : o.finish? = some fo)
     (hreach : Holds M o.reached) {shs : List (PendingShape v.event)} {s0 : State v} {a : Step.Acc v} {res : Result v}
-    {f : Fault} (hf : Finished M L T shs fo s0 a .accepted res) (ho : res.outcome = .fault f) :
+    {f : Fault} (hf : Finished M L T shs fo s0 a res) (ho : res.outcome = .fault f) :
     BreaksAll f (o.targets cmd) fun g => Holds M (o.breaks cmd g) := by
-  rcases finished_faults hf ho (by simp) with h | ⟨hF, h⟩
+  rcases finished_faults hf ho with h | ⟨hF, h⟩
   · refine h.mono fun g hg hb => ⟨by simp [StepOut.targets, hfo, hg], ?_⟩
     have hs : Holds M (anyT (o.topBreaks cmd g ++ [andT o.reached (fo.settle.breaks g)])) :=
       (holds_anyT _).2 ⟨_, List.mem_append_right _ (List.mem_singleton_self _), (holds_andT _ _).2 ⟨hreach, hb⟩⟩
