@@ -451,6 +451,18 @@ partial def Found.path (f : Found v) (i : Nat) : List (Input v) :=
 /-- The run's inputs of a hit: its node's path and its input. -/
 def Found.hitPath (f : Found v) (h : Hit v) : List (Input v) := f.path h.node ++ [h.input]
 
+/-- The run of a pair of input kinds `a then b` from its entry in `pairs`, the node at `i` and its input `x` of kind
+`a`: the path to the node, `x`, and a second input of kind `b`, one that changes the state where one can, else the first
+that does not fault. -/
+def Found.pairRun (T : List TypeDecl) (sc : Tries) (f : Found v) (b : InputKind) (i : Nat) (x : Input v) :
+    Except String (List (Input v) × Input v × Input v) := do
+  let ys := f.path i
+  let some m := (ys ++ [x]).foldlM (fun n z => (move T n z).next) (Node.init v) | throw "the run explore found faults"
+  let moves := ((inputsOf sc m).filter fun y => inputKind T v m.state y == some b).filterMap fun y =>
+    (move T m y).next.map (y, ·.key != m.key)
+  let some (y, _) := (moves.find? (·.2)).or moves.head? | throw "explore found no second step"
+  pure (ys, x, y)
+
 /-- The first transition per key that shows it, in the order explore met them. The search goes level by level, so a
 hit met later has at least as many inputs. -/
 abbrev Hits (κ : Type) (v : ServiceV) := Array (κ × Hit v)

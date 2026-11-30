@@ -162,6 +162,18 @@ def clearTraces (dir : String) : IO Unit := do
 def unwriteTarget (dir service : String) (t : Target) : IO Unit := do
   if let some f := traceFile service t then unwriteTrace dir f
 
+/-- What explore's lines say of one target: the run it found, as its trace, its number of inputs and the met line's
+further fields, and the kinds of the met and unmet lines, with the assumptions the unmet line names (none: no field). -/
+structure Row where
+  met : Option (TraceFile × Nat × List (String × Json))
+  metKind : ExploreKind
+  unmetKind : ExploreKind
+  assumes : Option (List String)
+
+/-- A trace error of the run explore found, as the stop message for the target `pre` names. -/
+def foundRun {α : Type} (pre : String) (r : Except String α) : Except String α :=
+  r.mapError (s!"{pre}the run explore found {·}")
+
 /-- The explore stage: for each service, the search over its states where prove left a target to it, and one line
 per such target. A target whose route ends at prove (`Target.route`) gets no line, and its trace goes. A target explore
 reaches or breaks ends here; one it does not ends here too unless its route goes on to search and `searches` says
@@ -226,101 +238,53 @@ def exploreStage (cm : CheckedModel) (name dir : String) (opts : Options) (deadl
     let assumes (texts : List String) := ("assumes", Json.arr ((texts ++ v.firingTexts).map Json.str).toArray)
     printLine (.explore .covered) [("service", Json.str v.name), ("scope", Json.mkObj scope),
       ("states", Json.arr (cov.levels.map Lean.toJson).toArray), ("transitions", Lean.toJson cov.transitions)]
-    -- A target explore did not reach or break goes on to search where its route does and search runs next; search
-    -- then owns its trace.
-    let unmet (pr : Proved) (file : String) : IO Bool := do
-      if searches && pr.target.route pr.leaves == .search then return true
-      unwriteTrace dir file
-      return false
     for pr in taken do
       let t := pr.target
       let some file := traceFile v.name t | return ← stop s!"service {v.name}, {t.text}: explore takes a target with no file"
-      match t with
-      | .behavior g =>
-        -- The first met has the fewest inputs (`Hits`).
-        match (found.classes.find? (g.covers ·.1)).map (·.2) with
-        | some h =>
-          match reachTrace c.T v g chk (found.hitPath h) with
-          | .ok tr =>
-            writeTrace dir file tr
-            verdicts := verdicts.push (v.name, t, .explore .reached)
-            printLine (.explore .reached) (common t ++ [("file", Json.str file), ("steps", Lean.toJson h.depth)])
-          | .error m => return ← stop s!"service {v.name}, {t.text}: the run explore found {m}"
-        | none =>
-          verdicts := verdicts.push (v.name, t, .explore .unreached)
-          printLine (.explore .unreached) (common t ++ [("scope", Json.mkObj scope), assumes (Assumption.ofRuns.map (·.text))])
-          if ← unmet pr file then left := left.push (v.name, t)
-      | .fault g =>
-        match (found.faults.find? (g.covers ·.1)).map (·.2) with
-        | some h =>
-          match breakTrace c.T v g (found.hitPath h) with
-          | .ok (tr, f) =>
-            writeTrace dir file tr
-            verdicts := verdicts.push (v.name, t, .explore .violated)
-            printLine (.explore .violated) (common t ++ [("file", Json.str file), ("steps", Lean.toJson h.depth),
-              ("outcome", (Outcome.fault f).json)])
-          | .error m => return ← stop s!"service {v.name}, {t.text}: the run explore found {m}"
-        | none =>
-          verdicts := verdicts.push (v.name, t, .explore .notViolated)
-          printLine (.explore .notViolated) (common t ++ [("scope", Json.mkObj scope),
-            assumes (Assumption.ofBreaks.map (·.text))])
-          if ← unmet pr file then left := left.push (v.name, t)
-      | .response n =>
-        let some (resp, j) := v.responses.zipIdx.find? (·.1.name == n)
-          | return ← stop s!"service {v.name} has no response named {n}"
-        match found.responses.lookup j with
-        | some h =>
-          match responseTrace chk resp (found.hitPath h) with
-          | .ok tr =>
-            writeTrace dir file tr
-            verdicts := verdicts.push (v.name, t, .explore .violated)
-            printLine (.explore .violated) (common t ++ [("file", Json.str file), ("steps", Lean.toJson h.depth),
-              ("outcome", Json.str "late")])
-          | .error m => return ← stop s!"service {v.name}, {t.text}: the run explore found {m}"
-        | none =>
-          unwriteTrace dir file
-          verdicts := verdicts.push (v.name, t, .explore .notViolated)
-          printLine (.explore .notViolated) (common t ++ [("scope", Json.mkObj scope),
-            assumes [Assumption.validInputs.text, Assumption.taken.text]])
-      | .pair a b =>
-        let kinds := common t
-        match found.pairs.get? (a, b) with
-        | some (i, x) =>
-          let ys := found.path i
-          let some m := (ys ++ [x]).foldlM (fun n z => (move c.T n z).next) (Node.init v)
-            | return ← stop s!"service {v.name}, {t.text}: the run explore found faults"
-          -- The second step changes the state where an input of its kind can, else it is the first that does not fault.
-          let seconds := (inputsOf tries m).filter fun y => inputKind c.T v m.state y == some b
-          let moves := seconds.filterMap fun y => ((move c.T m y).next.map (y, ·.key != m.key))
-          let second? := ((moves.find? (·.2)).or moves.head?).map (·.1)
-          let some y := second? | return ← stop s!"service {v.name}, {t.text}: explore found no second step"
-          match pairTrace chk a b ys x y with
-          | .ok tr =>
-            writeTrace dir file tr
-            verdicts := verdicts.push (v.name, t, .explore .pairReached)
-            printLine (.explore .pairReached) (kinds ++ [("file", Json.str file), ("steps", Lean.toJson (ys.length + 2))])
-          | .error m => return ← stop s!"service {v.name}, {t.text}: the run explore found {m}"
-        | none =>
-          unwriteTrace dir file
-          verdicts := verdicts.push (v.name, t, .explore .pairUnseen)
-          printLine (.explore .pairUnseen) (kinds ++ [("scope", Json.mkObj scope)])
-      | .commute .. =>
-        let mine := commutes.toList.zipIdx.filter fun ((t', _), _) => t' == t
-        if mine.isEmpty then
-          return ← stop s!"service {v.name}, {t.text}: explore checked no own kinds of the commute target"
-        match mine.findSome? (fun ((_, k1, k2), cix) => (found.commutes.lookup cix).map (k1, k2, ·)) with
-        | some (k1, k2, h) =>
-          match commuteTrace chk k1 k2 (found.path h.node) h.input with
-          | .ok tr =>
-            writeTrace dir file tr
-            verdicts := verdicts.push (v.name, t, .explore .violated)
-            printLine (.explore .violated) (common t ++ [("file", Json.str file), ("steps", Lean.toJson h.depth)])
-          | .error m => return ← stop s!"service {v.name}, {t.text}: the run explore found {m}"
-        | none =>
-          unwriteTrace dir file
-          verdicts := verdicts.push (v.name, t, .explore .notViolated)
-          printLine (.explore .notViolated) (common t ++ [("scope", Json.mkObj scope),
-            assumes [Assumption.validInputs.text, Assumption.taken.text]])
+      let pre := s!"service {v.name}, {t.text}: "
+      let row? : Except String Row := match t with
+        | .behavior g => do
+          -- The first met has the fewest inputs (`Hits`).
+          let met ← ((found.classes.find? (g.covers ·.1)).map (·.2)).mapM fun h => do
+            pure (← foundRun pre (reachTrace c.T v g chk (found.hitPath h)), h.depth, [])
+          pure ⟨met, .reached, .unreached, some (Assumption.ofRuns.map (·.text))⟩
+        | .fault g => do
+          let met ← ((found.faults.find? (g.covers ·.1)).map (·.2)).mapM fun h => do
+            let (tr, f) ← foundRun pre (breakTrace c.T v g (found.hitPath h))
+            pure (tr, h.depth, [("outcome", (Outcome.fault f).json)])
+          pure ⟨met, .violated, .notViolated, some (Assumption.ofBreaks.map (·.text))⟩
+        | .response n => do
+          let some (resp, j) := v.responses.zipIdx.find? (·.1.name == n)
+            | throw s!"service {v.name} has no response named {n}"
+          let met ← (found.responses.lookup j).mapM fun h => do
+            pure (← foundRun pre (responseTrace chk resp (found.hitPath h)), h.depth, [("outcome", Json.str "late")])
+          pure ⟨met, .violated, .notViolated, some [Assumption.validInputs.text, Assumption.taken.text]⟩
+        | .pair a b => do
+          let met ← (found.pairs.get? (a, b)).mapM fun (i, x) => do
+            let (ys, x, y) ← (found.pairRun c.T tries b i x).mapError (pre ++ ·)
+            pure (← foundRun pre (pairTrace chk a b ys x y), ys.length + 2, [])
+          pure ⟨met, .pairReached, .pairUnseen, none⟩
+        | .commute .. => do
+          let mine := commutes.toList.zipIdx.filter fun ((t', _), _) => t' == t
+          if mine.isEmpty then throw (pre ++ "explore checked no own kinds of the commute target")
+          let met ← (mine.findSome? fun ((_, k1, k2), cix) => (found.commutes.lookup cix).map (k1, k2, ·)).mapM
+            fun (k1, k2, h) => do pure (← foundRun pre (commuteTrace chk k1 k2 (found.path h.node) h.input), h.depth, [])
+          pure ⟨met, .violated, .notViolated, some [Assumption.validInputs.text, Assumption.taken.text]⟩
+      let row ← match row? with
+        | .ok r => pure r
+        | .error m => return ← stop m
+      match row.met with
+      | some (tr, steps, more) =>
+        writeTrace dir file tr
+        verdicts := verdicts.push (v.name, t, .explore row.metKind)
+        printLine (.explore row.metKind) (common t ++ [("file", Json.str file), ("steps", Lean.toJson steps)] ++ more)
+      | none =>
+        verdicts := verdicts.push (v.name, t, .explore row.unmetKind)
+        printLine (.explore row.unmetKind) (common t ++ [("scope", Json.mkObj scope)] ++ (row.assumes.map assumes).toList)
+        -- A target explore did not reach or break goes on to search where its route does and search runs next; search
+        -- then owns its trace.
+        if searches && t.route pr.leaves == .search then left := left.push (v.name, t)
+        else unwriteTrace dir file
   return some { left := left.toList, unfinished := unfinished.toList, verdicts := verdicts.toList }
 
 /-- The `explore` command: the prove stage, then the explore stage for the targets prove left. -/
