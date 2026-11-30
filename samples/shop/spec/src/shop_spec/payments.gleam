@@ -301,12 +301,16 @@ pub fn scope() -> tazuna.Scope {
     values: [
       tazuna.values(of: tazuna.declare_source(shared.order_events()), try: [
         tazuna.ints([0, 1]),
+        tazuna.outside_ids(2),
       ]),
       tazuna.values(of: tazuna.declare_command(take()), try: [
         tazuna.ints([0, 1]),
       ]),
       tazuna.values(of: tazuna.declare_external_command(charge()), try: [
         tazuna.strings(["", "T-1"]),
+      ]),
+      tazuna.values(of: tazuna.declare_query(payment_status()), try: [
+        tazuna.outside_ids(1),
       ]),
     ],
   )

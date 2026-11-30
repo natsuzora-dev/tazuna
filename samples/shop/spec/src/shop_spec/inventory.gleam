@@ -228,6 +228,7 @@ pub fn scope() -> tazuna.Scope {
       tazuna.values(of: tazuna.declare_source(shared.order_events()), try: [
         tazuna.ints([0, 1]),
         tazuna.strings(["", "MUG"]),
+        tazuna.outside_ids(2),
       ]),
     ],
   )

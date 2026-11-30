@@ -40,43 +40,46 @@ def IdV.le : IdV → IdV → Bool
 /-- Sorted and distinct. -/
 def sortIds (xs : List IdV) : List IdV := (xs.mergeSort IdV.le).eraseDups
 
-/-- The scope's value set for the input kind `kind` named `name`; none where it gives none, which tries no Int, String
-or Date. -/
+/-- What explore's inputs range over: the model's scope for the service, and the outside ids the spec names
+(`Defs.namedIds`), sorted and distinct. -/
+structure Tries where
+  scope : ScopeV
+  named : List Str
+
+/-- The scope's value set for the input kind `kind` named `name`; none where it gives none, which tries no Int, String,
+Date or id from outside the spec does not name. -/
 def valuesOf (sc : ScopeV) (kind : DeclKind) (name : String) : Option ValuesV :=
   sc.values.find? fun vs => vs.input.kind == kind && vs.input.name == name
-
-/-- An outside id's name. -/
-def IdV.nameOf : IdV → Option String
-  | .named s => some s.1
-  | .fresh .. => none
 
 /-- Whether an id is from outside. -/
 def IdV.isNamed : IdV → Bool
   | .named _ => true
   | .fresh .. => false
 
-/-- The first outside id whose name the ids do not use: the code names search gives outside ids. -/
-def newId (held : List IdV) : IdV :=
-  let used := held.filterMap IdV.nameOf
-  let rec go : Nat → Nat → IdV
-    | 0, _ => .named ⟨"", rfl⟩
-    | fuel + 1, k =>
-      if used.contains (Smt.nameOf k) then go fuel (k + 1) else .named (Smt.nameStr k)
-  go (used.length + 1) 0
+/-- The names of the first `count` outside ids the spec does not name: the code names (`Smt.nameStr`) from code 0
+on, skipping the names in `named`. The same for every state, so they are ids no input carried before only where the
+state holds none of them. -/
+def anonNames (named : List Str) (count : Nat) : List Str :=
+  let rec go : Nat → Nat → Nat → List Str
+    | 0, _, _ | _, 0, _ => []
+    | fuel + 1, n + 1, k =>
+      if named.contains (Smt.nameStr k) then go fuel (n + 1) (k + 1) else Smt.nameStr k :: go fuel n (k + 1)
+  go (count + named.length) count 0
 
-/-- The ids an input may carry from a node: the shown ones, the outside ones its state holds, and a new outside one. -/
-def Node.ids (n : Node v) : List IdV :=
-  let held := n.shown ++ sortIds ((stateIds n.state).filter IdV.isNamed)
-  held ++ [newId held]
+/-- The ids an input of a kind trying `count` anonymous outside ids may carry from a node: the shown ones, then the
+outside ones its state holds, the ones the spec names and the kind's anonymous ones, sorted and distinct. -/
+def Node.ids (sc : Tries) (n : Node v) (count : Nat) : List IdV :=
+  n.shown ++ sortIds ((stateIds n.state).filter IdV.isNamed ++ (sc.named ++ anonNames sc.named count).map .named)
 
--- A kind with no value set tries no Int, String or Date: the empty list is the meaning, as `tazuna.values` says.
+-- A kind with no value set tries no Int, String or Date and no anonymous outside id: the empty list is the meaning,
+-- as `tazuna.values` says.
 set_option linter.tazuna.silentDefault false in
 /-- The leaves an input of the kind tries from the node. -/
-def domainOf (sc : ScopeV) (n : Node v) (kind : DeclKind) (name : String) : Domain :=
-  let vs := valuesOf sc kind name
+def domainOf (sc : Tries) (n : Node v) (kind : DeclKind) (name : String) : Domain :=
+  let vs := valuesOf sc.scope kind name
   { ints := (vs.map (·.ints)).getD [], strs := (vs.map (·.strings)).getD [], dates := (vs.map (·.dates)).getD [],
-    ids := n.ids,
-    instants := n.state.now :: sc.waits.map (n.state.now + ·), items := sc.items.toNat }
+    ids := n.ids sc ((vs.map (·.outsideIds)).getD 0),
+    instants := n.state.now :: sc.scope.waits.map (n.state.now + ·), items := sc.scope.items.toNat }
 
 /-- The kind of a request to an external: a command's has a rejection type, a query's none. -/
 def requestKindOf : Option Ty → DeclKind
@@ -89,11 +92,12 @@ def leafTys : Ty → List Leaf
   | .int | .span => [.int]
   | .str => [.string]
   | .point .day => [.date]
+  | .id => [.id]
   | .list t | .bag t => leafTys t
   | .table k w => leafTys k ++ leafTys w
   | .tuple ts => leafTyss ts
   | .adt _ _ vs => leafTysss vs
-  | .point .ms | .id | .bool | .fn .. | .param _ | .dsl .. => []
+  | .point .ms | .bool | .fn .. | .param _ | .dsl .. => []
 def leafTyss : List Ty → List Leaf
   | [] => []
   | t :: ts => leafTys t ++ leafTyss ts
@@ -110,7 +114,8 @@ def missingLeaves (vs : Option ValuesV) (tys : List Ty) : List Leaf :=
 
 /-- Each input kind the scope tries no input of that holds a field of a leaf type its values give none of, with those
 types, as `kind name`: of the commands and queries an outside caller may send (caller and input), the external
-requests the service sends (the answer) and its subscriptions (the event). -/
+requests the service sends (the answer) and its subscriptions (the event). For `Id` it is the kind's anonymous outside
+ids it tries none of: such a field still takes the ids a state holds and those the spec names. -/
 def untried (sc : ScopeV) (v : ServiceV) : List (String × List Leaf) :=
   let kinds : List (DeclKind × String × List Ty) :=
     (v.commands.filter (hasOutside ·.callers)).map (fun x => (.command, x.name, [v.caller, x.input])) ++
@@ -132,7 +137,7 @@ timer comes due, a response comes due, and a clock line comes past a firing boun
 a time, so these times tell apart every set of due timers a clock line can name one of, every response it can break
 and every bound it can keep (the region construction of timed automata, Alur and Dill 1994). A time before the
 state's moves to the state's time. -/
-def clockTimes (sc : ScopeV) (n : Node v) : List Int :=
+def clockTimes (sc : Tries) (n : Node v) : List Int :=
   let s := n.state
   let timers := s.machines.toSigma.flatMap fun ⟨_, insts⟩ => insts.filterMap fun i =>
     (timerOf s.records i).map (·.1)
@@ -140,7 +145,7 @@ def clockTimes (sc : ScopeV) (n : Node v) : List Int :=
     | some b => insts.filterMap fun i => (timerOf s.records i).map (·.1 + b)
     | none => []
   let dues := (v.responses.zip n.watch).flatMap fun (resp, trs) => trs.map fun (_, t) => t + (resp.withinNat : Int)
-  let times := sc.waits.map (s.now + ·) ++ (timers ++ dues).flatMap (fun d => [d, d + 1]) ++ bounds
+  let times := sc.scope.waits.map (s.now + ·) ++ (timers ++ dues).flatMap (fun d => [d, d + 1]) ++ bounds
   ((times.map (max s.now)).mergeSort (· ≤ ·)).eraseDups
 
 /-- The clock lines explore tries to the time `t`: one that names no timer, and one that names each timer due at `t`,
@@ -152,7 +157,7 @@ def clockLines (n : Node v) (t : Int) : List (Input v) :=
 /-- Every input explore tries from the node, in a fixed order: each command with each caller and input, each query
 likewise, an answer of each value to each pending request in the order of their wire ids, each subscribed event,
 then the clock lines to each of `clockTimes`. -/
-def inputsOf (sc : ScopeV) (n : Node v) : List (Input v) :=
+def inputsOf (sc : Tries) (n : Node v) : List (Input v) :=
   let s := n.state
   let commands := (List.finRange v.commands.length).flatMap fun i =>
     let d := domainOf sc n .command (v.commands.get i).name
@@ -389,7 +394,7 @@ def visit (T : List TypeDecl) (cap k i : Nat) (n : Node v) (nk : Erl) (st : Sear
         if ks.contains b then st.pairOut else st.pairOut.insert nk (ks ++ [b]) }
 
 /-- The search after running every transition from the nodes at `lo` up to `hi`, which form level `k`. -/
-def level (T : List TypeDecl) (sc : ScopeV) (cap k : Nat) (st : SearchSt v) (lo hi : Nat) : SearchSt v :=
+def level (T : List TypeDecl) (sc : Tries) (cap k : Nat) (st : SearchSt v) (lo hi : Nat) : SearchSt v :=
   (List.range' lo (hi - lo)).foldl (fun st i => match st.nodes[i]? with
     | some (n, _, _) =>
       let nk := n.key
@@ -406,7 +411,7 @@ structure Levels (v : ServiceV) where
 /-- The search from level `k` on, whose nodes are those at `lo` up to `hi`, the last kept: it stops at `depth`
 levels, at an empty level, or once a level hits the cap. A level starts with `full` false, since the levels go on only
 while it is. -/
-def levels (T : List TypeDecl) (sc : ScopeV) (depth cap k : Nat) (st : SearchSt v) (lo hi : Nat)
+def levels (T : List TypeDecl) (sc : Tries) (depth cap k : Nat) (st : SearchSt v) (lo hi : Nat)
     (sizes : Array Nat) : Levels v :=
   if k < depth then
     if lo = hi then ⟨st, sizes, k, .exhausted⟩
@@ -441,7 +446,7 @@ def kindPairs (st : SearchSt v) : Std.HashMap (InputKind × InputKind) (Nat × I
 
 /-- Searches from the initial node, at most `depth` inputs deep, keeping at most `cap` nodes, and checks the commute
 targets `checks` on the cascades it runs. -/
-def search (T : List TypeDecl) (v : ServiceV) (sc : ScopeV) (depth cap : Nat) (checks : List (Smt.OwnKey × Smt.OwnKey)) :
+def search (T : List TypeDecl) (v : ServiceV) (sc : Tries) (depth cap : Nat) (checks : List (Smt.OwnKey × Smt.OwnKey)) :
     Found v :=
   let ⟨st, sizes, covered, stopped⟩ := levels T sc depth cap 0 (SearchSt.init v checks) 0 1 #[1]
   { nodes := st.nodes

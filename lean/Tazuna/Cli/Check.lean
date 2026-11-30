@@ -84,9 +84,10 @@ def checkedOf {r : Ir.Ty} (p : Ir.Program r) (s : Ir.SpecV) (modelFindings : Lis
       printLine (.illegal k) [("message", Json.str (context ++ message))]
   if hP : Ir.SitesUnique p.defs.sites then
     let captures := p.defs.sites.map fun ⟨Γ, _, s⟩ => (s.site, Γ)
-    -- No proof reads the callers rule, a send it misses still being a fault (`Fault.invalidEffect`), nor the ruleName
-    -- and caseName rules. The computedRuleName rule gives `Checked.literalRules`.
-    let callerFindings := s.services.flatMap (fun v => v.callerRules ++ v.ruleNameRules) ++ s.caseNameRules p.types
+    -- No proof reads the callers rule, a send it misses still being a fault (`Fault.invalidEffect`), nor the ruleName,
+    -- caseName and outsideIdName rules. The computedRuleName rule gives `Checked.literalRules`.
+    let callerFindings := s.services.flatMap (fun v => v.callerRules ++ v.ruleNameRules) ++ s.caseNameRules p.types ++
+      p.defs.outsideNameRules
     match h : Ir.SpecV.illegal p.types s p.defs.handles captures Ir.ServiceV.sentHandles with
     | [] =>
       match hm : modelFindings with
@@ -100,7 +101,8 @@ def checkedOf {r : Ir.Ty} (p : Ir.Program r) (s : Ir.SpecV) (modelFindings : Lis
         else
           have hnil : callerFindings = [] := by simpa using hcf
           have hrules : ∀ v ∈ s.services, v.ruleNameRules = [] := fun v hv =>
-            (List.append_eq_nil_iff.1 (List.flatMap_eq_nil_iff.1 (List.append_eq_nil_iff.1 hnil).1 v hv)).2
+            (List.append_eq_nil_iff.1 (List.flatMap_eq_nil_iff.1
+              (List.append_eq_nil_iff.1 (List.append_eq_nil_iff.1 hnil).1).1 v hv)).2
           if htys : s.services.all (·.loadedTys) = true then
             if hw : s.services.all (·.wireOk p.types) = true then
               return some ⟨⟨r, p, s, Smt.check_ok hP hreach (by simpa using htys) (by simpa using hw) h hrules,

@@ -589,6 +589,18 @@ pub fn scope() -> tazuna.Scope {
         tazuna.ints([0, 1, 10, 11]),
         tazuna.strings(["MUG"]),
       ]),
+      tazuna.values(of: tazuna.declare_command(cancel_order()), try: [
+        tazuna.outside_ids(1),
+      ]),
+      tazuna.values(of: tazuna.declare_query(order_status()), try: [
+        tazuna.outside_ids(1),
+      ]),
+      tazuna.values(of: tazuna.declare_source(shared.payment_events()), try: [
+        tazuna.outside_ids(1),
+      ]),
+      tazuna.values(of: tazuna.declare_source(shared.stock_events()), try: [
+        tazuna.outside_ids(1),
+      ]),
     ],
   )
 }

@@ -96,13 +96,13 @@ gleam run -m tazuna -- search todo_spec inputs
 `search` runs three stages, and each stage takes only the targets the stages before it left open.
 First it prints the `prove` lines above.
 Then `explore` searches the states the service reaches from its initial state breadth first, as TLC does, trying every input from each state.
-`add` takes the titles the model's `values` list, `""` and `"Buy milk"`; every id field takes the ids the state holds and one new one.
+`add` takes the titles the model's `values` list, `""` and `"Buy milk"`; every id field takes the ids the state holds, and `complete` also the one outside id its `values` ask for, `0`, which names no task.
 A clock line moves time by the model's wait of an hour, to each deadline the state holds and the millisecond after it, and to each reminder's time plus its minute of lateness.
 A clock line that fires a timer names one reminder that is due, so reminders due at one time fire on clock lines of their own.
 The search stops at `explore_depth`, six inputs:
 
 ```json
-{"kind":"Explore.covered","scope":{"capped":false,"depth":6,"exhausted":false,"exploreDepth":6,"exploreStates":10000,"model":"model","othersAtMost":2,"untried":[],"values":[{"dates":[],"input":"command add","ints":[],"strings":["","Buy milk"]}],"waits":[3600000]},"service":"todo","states":[1,1,7,23,77,238,710],"transitions":7801}
+{"kind":"Explore.covered","scope":{"capped":false,"depth":6,"exhausted":false,"exploreDepth":6,"exploreStates":10000,"model":"model","othersAtMost":2,"untried":[],"values":[{"dates":[],"input":"command add","ints":[],"outsideIds":0,"strings":["","Buy milk"]},{"dates":[],"input":"command complete","ints":[],"outsideIds":1,"strings":[]}],"waits":[3600000]},"service":"todo","states":[1,1,7,23,77,238,710],"transitions":7454}
 ```
 
 `explore` reaches every class of output, such as `add accepted` or `request mailer.send`, and writes one trace for each to `inputs/todo/`:

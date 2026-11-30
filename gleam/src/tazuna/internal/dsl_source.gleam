@@ -413,7 +413,7 @@ pub fn scope(
   panic as \"tazuna's built-ins run only in the engine\"
 }
 
-/// The values `explore` tries for each Int, String and Date field of an input of the kind `of`, one list per leaf type in `try`: a command or query the service declares, a source it subscribes to, or an external command or query whose answers it receives. A Duration field takes the Ints as milliseconds. A kind tries no input that holds a field of a leaf type `try` gives no values of, and each explore line lists such kinds under `untried`.
+/// The values `explore` tries for each Int, String, Date and Id field of an input of the kind `of`, one entry per leaf type in `try`: a command or query the service declares, a source it subscribes to, or an external command or query whose answers it receives. A Duration field takes the Ints as milliseconds. An Id field takes the ids the service showed, the outside ids the state holds and those the spec names, and as many others as `outside_ids` says. A kind tries no input that holds an Int, String or Date field `try` gives no values of, and no outside id the spec does not name without `outside_ids`; each explore line lists such kinds under `untried`.
 pub fn values(
   of _of: Declared(records, event, caller),
   try _try: List(Domain),
@@ -433,6 +433,11 @@ pub fn strings(_values: List(String)) -> Domain {
 
 /// The Dates `values` tries.
 pub fn dates(_values: List(Date)) -> Domain {
+  panic as \"tazuna's built-ins run only in the engine\"
+}
+
+/// How many outside ids the spec does not name `values` tries in each Id field, the same ones from every state: explore names them `0`, `1`, and so on, skipping the names the spec gives `outside_id`.
+pub fn outside_ids(_count: Int) -> Domain {
   panic as \"tazuna's built-ins run only in the engine\"
 }
 
@@ -1123,6 +1128,7 @@ pub const builtins = [
   "tazuna.ints",
   "tazuna.strings",
   "tazuna.dates",
+  "tazuna.outside_ids",
   "tazuna.create",
   "tazuna.response",
   "tazuna.scenario",

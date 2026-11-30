@@ -115,6 +115,7 @@ inductive Prim where
   | external | externalCommand | externalQuery | source
   | declareCommand | declareQuery | declareSource | declareExternalCommand | declareExternalQuery
   | requestCommand | requestQuery | sendCommand | sendQuery | subscribe | model | scope | values | ints | strings | dates
+  | outsideIds
   | create | response
   | scenario | stepCommand | stepQuery | stepWait | stepTimer | stepAnswerCommand | stepAnswerQuery | stepEvent | fromMachine | fromReaction | fresh | outsideId | stepCommandThen
 deriving Repr, DecidableEq
@@ -389,13 +390,15 @@ def sig : Prim → PrimSig :=
       ret := .dsl .scope [] }
   | .values =>
     { name := "values",
-      doc := "The values `explore` tries for each Int, String and Date field of an input of the kind `of`, one list per leaf type in `try`: a command or query the service declares, a source it subscribes to, or an external command or query whose answers it receives. A Duration field takes the Ints as milliseconds. A kind tries no input that holds a field of a leaf type `try` gives no values of, and each explore line lists such kinds under `untried`.",
+      doc := "The values `explore` tries for each Int, String, Date and Id field of an input of the kind `of`, one entry per leaf type in `try`: a command or query the service declares, a source it subscribes to, or an external command or query whose answers it receives. A Duration field takes the Ints as milliseconds. An Id field takes the ids the service showed, the outside ids the state holds and those the spec names, and as many others as `outside_ids` says. A kind tries no input that holds an Int, String or Date field `try` gives no values of, and no outside id the spec does not name without `outside_ids`; each explore line lists such kinds under `untried`.",
       tvars := ["records", "event", "caller"], dataArgs := true,
       params := [l "of" (.dsl .declared [a, b, param 2]), l "try" (.list (.dsl .domain []))],
       ret := .dsl .values [] }
   | .ints => ⟨"ints", "The Ints `values` tries.", [], [p "values" (.list .int)], .dsl .domain [], [], false⟩
   | .strings => ⟨"strings", "The Strings `values` tries.", [], [p "values" (.list .str)], .dsl .domain [], [], false⟩
   | .dates => ⟨"dates", "The Dates `values` tries.", [], [p "values" (.list (.point .day))], .dsl .domain [], [], false⟩
+  | .outsideIds =>
+    ⟨"outside_ids", "How many outside ids the spec does not name `values` tries in each Id field, the same ones from every state: explore names them `0`, `1`, and so on, skipping the names the spec gives `outside_id`.", [], [p "count" .int], .dsl .domain [], [], false⟩
   | .create =>
     { name := "create",
       doc := "At most this many records in the table field of the records that `table` reads, written `fn(r) { r.field }`, at any time.",
@@ -485,7 +488,7 @@ def all : List Prim :=
    .service, .eraseService, .command, .query, .machine, .erase, .timer, .noTimer, .lateByAtMost, .noBound, .reaction,
    .external, .externalCommand, .externalQuery, .source, .declareCommand, .declareQuery, .declareSource,
    .declareExternalCommand, .declareExternalQuery, .requestCommand, .requestQuery,
-   .sendCommand, .sendQuery, .subscribe, .model, .scope, .values, .ints, .strings, .dates, .create, .response, .scenario, .stepCommand, .stepQuery, .stepWait, .stepTimer,
+   .sendCommand, .sendQuery, .subscribe, .model, .scope, .values, .ints, .strings, .dates, .outsideIds, .create, .response, .scenario, .stepCommand, .stepQuery, .stepWait, .stepTimer,
    .stepAnswerCommand, .stepAnswerQuery, .stepEvent, .fromMachine, .fromReaction, .fresh, .outsideId, .stepCommandThen]
 
 theorem mem_all (p : Prim) : p ∈ all := by cases p <;> simp [all]
@@ -516,7 +519,7 @@ def module : Prim → DslModule
   | .lateByAtMost | .noBound | .reaction
   | .external | .externalCommand | .externalQuery | .source | .declareCommand | .declareQuery | .declareSource
   | .declareExternalCommand | .declareExternalQuery | .requestCommand | .requestQuery | .sendCommand | .sendQuery
-  | .subscribe | .model | .scope | .values | .ints | .strings | .dates | .create | .response | .scenario
+  | .subscribe | .model | .scope | .values | .ints | .strings | .dates | .outsideIds | .create | .response | .scenario
   | .stepCommand | .stepQuery | .stepWait | .stepTimer | .stepAnswerCommand | .stepAnswerQuery | .stepEvent
   | .fromMachine | .fromReaction | .fresh | .outsideId | .stepCommandThen => .tazuna
 

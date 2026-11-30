@@ -125,7 +125,7 @@ A response that a timer answers allows for the bound: its `deadline` and `within
 A deadline that a command checks when it runs, by comparing `ctx.now` with a time the records keep, needs no machine and no bound.
 
 A command makes new ids with `tazuna.fresh` from its context.
-An `Id` compares with `==` only, and an id from outside the service comes by its name, which a scenario writes with `tazuna.outside_id("alice")`.
+An `Id` compares with `==` only, and an id from outside the service comes by its name, which a spec or a scenario writes with `tazuna.outside_id("admin")`; a spec writes the name as a string literal.
 Where `prove`, `explore` or `search` picks an id from outside, it names it by a number, in the order of ids: `0`, `7`, `~42`, and `-8` for one before `0`.
 An external is a service outside the spec, known by the commands, queries, and events it declares.
 

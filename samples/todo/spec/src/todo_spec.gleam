@@ -340,6 +340,9 @@ pub fn model() -> tazuna.Model {
         tazuna.values(of: tazuna.declare_command(add()), try: [
           tazuna.strings(["", "Buy milk"]),
         ]),
+        tazuna.values(of: tazuna.declare_command(complete()), try: [
+          tazuna.outside_ids(1),
+        ]),
       ],
     ),
   ])

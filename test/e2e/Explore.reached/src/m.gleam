@@ -15,6 +15,14 @@ pub type Caller {
   User
 }
 
+pub type Booking {
+  Booking(by: tazuna.Id, day: Date)
+}
+
+pub type Refusal {
+  NotAdmin
+}
+
 fn apply(ctx: tazuna.ApplyCtx(Records), e: Event) -> Records {
   case e {
     Added(n) -> Records(total: ctx.records.total + n)
@@ -33,13 +41,18 @@ fn add() -> tazuna.Command(Records, Event, Caller, Int, tazuna.Never) {
   )
 }
 
-fn schedule() -> tazuna.Command(Records, Event, Caller, Date, tazuna.Never) {
+fn schedule() -> tazuna.Command(Records, Event, Caller, Booking, Refusal) {
   tazuna.command(
     name: "schedule",
     callers: [tazuna.Outside(User)],
-    accepts: fn(d: Date) { [#("after the epoch", days(d) > 0)] },
-    decide: fn(c: Ctx(Records, Date, Caller)) { Ok([Added(days(c.input))]) },
-    ensures: fn(_c: Ctx(Records, Date, Caller), _r: Records) { [] },
+    accepts: fn(b: Booking) { [#("after the epoch", days(b.day) > 0)] },
+    decide: fn(c: Ctx(Records, Booking, Caller)) {
+      case c.input.by == tazuna.outside_id("admin") {
+        True -> Ok([Added(days(c.input.day))])
+        False -> Error(NotAdmin)
+      }
+    },
+    ensures: fn(_c: Ctx(Records, Booking, Caller), _r: Records) { [] },
   )
 }
 
@@ -92,6 +105,7 @@ pub fn model() -> tazuna.Model {
         tazuna.values(of: tazuna.declare_command(add()), try: [tazuna.ints([1])]),
         tazuna.values(of: tazuna.declare_command(schedule()), try: [
           tazuna.dates([date.from_epoch_day(2)]),
+          tazuna.outside_ids(1),
         ]),
       ],
     ),

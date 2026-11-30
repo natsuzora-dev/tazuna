@@ -128,7 +128,8 @@ def exploreScope (name : String) (v : ServiceV) (sc : ScopeV) (c : Coverage) : L
     ("values", Json.arr (sc.values.map fun vs => Json.mkObj [("input", Json.str (vs.input.kind.text ++ " " ++ vs.input.name)),
       ("ints", Json.arr (vs.ints.map Lean.toJson).toArray),
       ("strings", Json.arr (vs.strings.map (Json.str ·.1)).toArray),
-      ("dates", Json.arr (vs.dates.map (Json.str <| Trace.renderDate ·)).toArray)]).toArray),
+      ("dates", Json.arr (vs.dates.map (Json.str <| Trace.renderDate ·)).toArray),
+      ("outsideIds", Lean.toJson vs.outsideIds)]).toArray),
     ("untried", Json.arr ((untried sc v).map fun (k, ts) =>
       Json.mkObj [("input", Json.str k), ("types", Json.arr (ts.map (Json.str ·.name)).toArray)]).toArray)]
 
@@ -190,6 +191,7 @@ def exploreStage (cm : CheckedModel) (name dir : String) (opts : Options) (deadl
     let taken := kept.filter fun pr => pr.target.route pr.leaves != .prove
     if taken.isEmpty then continue
     let sc := cm.scope v sv.mem
+    let tries : Tries := ⟨sc, c.program.defs.namedIds⟩
     -- The search is pure; past the deadline its service's lines are not printed, nor any later service's.
     let cutOff := unfinished ++ (taken.map (v.name, ·.target)).toArray
     if let some d := deadline then
@@ -211,7 +213,7 @@ def exploreStage (cm : CheckedModel) (name dir : String) (opts : Options) (deadl
           commutes := commutes.push (pr.target, owns[k1], owns[k2])
     let checks := commutes.toList.map (·.2)
     let task ← IO.asTask (prio := .dedicated)
-      (pure (search c.T v sc sc.exploreDepthNat sc.exploreStatesNat checks))
+      (pure (search c.T v tries sc.exploreDepthNat sc.exploreStatesNat checks))
     let found? ← match deadline with
       | none => pure (some (← IO.ofExcept (← IO.wait task)))
       | some d =>
@@ -293,7 +295,7 @@ def exploreStage (cm : CheckedModel) (name dir : String) (opts : Options) (deadl
           let some m := (ys ++ [x]).foldlM (fun n z => (move c.T n z).next) (Node.init v)
             | return ← stop s!"service {v.name}, {t.text}: the run explore found faults"
           -- The second step changes the state where an input of its kind can, else it is the first that does not fault.
-          let seconds := (inputsOf sc m).filter fun y => inputKind c.T v m.state y == some b
+          let seconds := (inputsOf tries m).filter fun y => inputKind c.T v m.state y == some b
           let moves := seconds.filterMap fun y => ((move c.T m y).next.map (y, ·.key != m.key))
           let second? := ((moves.find? (·.2)).or moves.head?).map (·.1)
           let some y := second? | return ← stop s!"service {v.name}, {t.text}: explore found no second step"

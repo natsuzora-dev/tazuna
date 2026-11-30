@@ -15,6 +15,10 @@ pub type Caller {
   User
 }
 
+pub type Booking {
+  Booking(by: tazuna.Id, day: Date)
+}
+
 fn apply(ctx: tazuna.ApplyCtx(Records), e: Event) -> Records {
   case e {
     Added(n) -> Records(total: ctx.records.total + n)
@@ -33,13 +37,15 @@ fn add() -> tazuna.Command(Records, Event, Caller, Int, tazuna.Never) {
   )
 }
 
-fn schedule() -> tazuna.Command(Records, Event, Caller, Date, tazuna.Never) {
+fn schedule() -> tazuna.Command(Records, Event, Caller, Booking, tazuna.Never) {
   tazuna.command(
     name: "schedule",
     callers: [tazuna.Outside(User)],
-    accepts: fn(d: Date) { [#("after the epoch", days(d) > 0)] },
-    decide: fn(c: Ctx(Records, Date, Caller)) { Ok([Added(days(c.input))]) },
-    ensures: fn(_c: Ctx(Records, Date, Caller), _r: Records) { [] },
+    accepts: fn(b: Booking) { [#("after the epoch", days(b.day) > 0)] },
+    decide: fn(c: Ctx(Records, Booking, Caller)) {
+      Ok([Added(days(c.input.day))])
+    },
+    ensures: fn(_c: Ctx(Records, Booking, Caller), _r: Records) { [] },
   )
 }
 

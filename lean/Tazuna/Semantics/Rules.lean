@@ -74,11 +74,15 @@ inductive Illegal where
   starts only when an event is applied, so the key would have no instance until the first event. Starting instances
   at time 0 would need effects at time 0, before any input. -/
   | initialInstances
+  /-- A spec's `outside_id` takes a name that is no string literal. `explore` tries every outside id the spec names in
+  every Id field, so check must see each name without running the spec; a scenario's steps, which only `test` runs,
+  may compute theirs. -/
+  | outsideIdName
   /-- A model gives a service no scope or more than one, or a scope to a service its spec does not have; a scope's
   create bounds read records of another type than its service's; a value set names no input kind of its service, or
-  one input kind twice; or the resource limit, `explore_states` or a wait is below 1, or `explore_depth` below 0. The
-  scope is what prove, explore and search check a service in, so each service has exactly one, and every value it holds is
-  one they can use. -/
+  one input kind twice, or one leaf type twice; or the resource limit, `explore_states`, a wait or a count of
+  `outside_ids` is below 1, or `explore_depth` below 0. The scope is what prove, explore and search check a service in,
+  so each service has exactly one, and every value it holds is one they can use. -/
   | model
 deriving Repr, DecidableEq
 
@@ -86,7 +90,8 @@ namespace Illegal
 
 def all : List Illegal :=
   [wireName, owner, unknownSource, creates, wireType, stateType, bounds, scenario, rejection, machineKey, unknownHandle,
-    handleName, tableKey, response, ruleName, computedRuleName, tagLabel, caseName, callers, initialInstances, model]
+    handleName, tableKey, response, ruleName, computedRuleName, tagLabel, caseName, callers, initialInstances,
+    outsideIdName, model]
 
 theorem mem_all (k : Illegal) : k ∈ all := by cases k <;> simp [all]
 
@@ -111,6 +116,7 @@ def name : Illegal → String
   | caseName => "caseName"
   | callers => "callers"
   | initialInstances => "initialInstances"
+  | outsideIdName => "outsideIdName"
   | model => "model"
 
 end Illegal
@@ -458,6 +464,69 @@ def Defs.handles : {G : List Ty} → Defs G → List HandleSite
   | [], .nil => []
   | _ :: _, .snoc defs _ body => defs.handles ++ body.handles
 
+section
+variable {G : List Ty}
+
+/-- The name an `outside_id` call writes as a string literal; none where its name is computed. -/
+def outsideNameAt {Γ : List Ty} {ps : List Ty} {r : Ty} (f : Expr G Γ (.fn ps r)) (args : Exprs G Γ ps) :
+    Option (Option Str) :=
+  match f, args with
+  | .prim .outsideId _ _, .cons (.str s) _ => some (some s)
+  | .prim .outsideId _ _, _ => some none
+  | _, _ => none
+
+mutual
+/-- The outside ids an expression names with `outside_id`, nested functions included: each call's literal name, or
+none where the name is computed or the built-in is passed as a value. -/
+def Expr.outsideNames {Γ : List Ty} {t : Ty} : Expr G Γ t → List (Option Str)
+  | .int _ | .str _ | .bool _ | .var _ | .global _ => []
+  | .prim .outsideId _ _ => [none]
+  | .prim .. => []
+  | .ctor _ es | .tuple es => Exprs.outsideNames es
+  | .field _ _ _ e | .index e _ | .not e | .neg e | .lam e => Expr.outsideNames e
+  | .update e p => Expr.outsideNames e ++ Patch.outsideNames p
+  | .call f args => match outsideNameAt f args with
+    | some n => n :: Exprs.outsideNames args
+    | none => Expr.outsideNames f ++ Exprs.outsideNames args
+  | .let_ e body | .bin _ e body => Expr.outsideNames e ++ Expr.outsideNames body
+  | .case e cs _ => Expr.outsideNames e ++ Clauses.outsideNames cs
+  | .list items => Items.outsideNames items
+  | .close _ env _ _ body | .closeEffect _ env _ _ body => Exprs.outsideNames env ++ Expr.outsideNames body
+def Exprs.outsideNames {Γ ts : List Ty} : Exprs G Γ ts → List (Option Str)
+  | .nil => []
+  | .cons e es => Expr.outsideNames e ++ Exprs.outsideNames es
+def Items.outsideNames {Γ : List Ty} {t : Ty} : Items G Γ t → List (Option Str)
+  | .nil => []
+  | .cons e es => Expr.outsideNames e ++ Items.outsideNames es
+def Patch.outsideNames {Γ ts : List Ty} : Patch G Γ ts → List (Option Str)
+  | .nil => []
+  | .keep rest => Patch.outsideNames rest
+  | .set e rest => Expr.outsideNames e ++ Patch.outsideNames rest
+def Clauses.outsideNames {Γ : List Ty} {t r : Ty} {sh : List Shape} {ne : Bool} :
+    Clauses G Γ t r sh ne → List (Option Str)
+  | .nil => []
+  | .cons _ body rest => Expr.outsideNames body ++ Clauses.outsideNames rest
+  | .guarded _ g body rest => Expr.outsideNames g ++ Expr.outsideNames body ++ Clauses.outsideNames rest
+end
+
+end
+
+/-- The outside ids the spec names with `outside_id`, outside its model's and scenarios' definitions, which only
+`test` runs (`Ty.outsideSteps`). -/
+def Defs.outsideNames : {G : List Ty} → Defs G → List (Option Str)
+  | [], .nil => []
+  | _ :: _, .snoc defs t body => defs.outsideNames ++ if t.outsideSteps then [] else body.outsideNames
+
+/-- The outside ids the spec names, sorted and each once: `explore` tries every one in every Id field. -/
+def Defs.namedIds {G : List Ty} (defs : Defs G) : List Str :=
+  ((defs.outsideNames.filterMap id).mergeSort (·.1 ≤ ·.1)).eraseDups
+
+/-- An `outside_id` call of the spec whose name is no string literal (`Illegal.outsideIdName`). -/
+def Defs.outsideNameRules {G : List Ty} (defs : Defs G) : List (Illegal × String) :=
+  if defs.outsideNames.any (·.isNone) then
+    [(Illegal.outsideIdName, "an outside_id's name is not a string literal; write the id as tazuna.outside_id(\"name\")")]
+  else []
+
 def tableKeyAdvice : String :=
   "the solver finds an entry by comparing keys, so make the key Int, String, Date, Id, or a custom type or tuple of these"
 
@@ -618,8 +687,12 @@ def ModelV.illegal (T : List TypeDecl) (spec : SpecV) (m : ModelV) : List (Illeg
           (Illegal.model, s!"{v.name}: the values of the {vs.input.kind.text} {vs.input.name} are of no input kind of the service")) ++
         (duplicates (sc.values.map fun vs => vs.input.kind.text ++ " " ++ vs.input.name)).map (fun n =>
           (Illegal.model, s!"{v.name}: more than one value set is of the {n}")) ++
-        sc.values.flatMap fun vs => (duplicates (vs.domains.map (·.leaf.name))).map fun t =>
-          (Illegal.model, s!"{v.name}: the values of the {vs.input.kind.text} {vs.input.name} try {t}s more than once")
+        (sc.values.flatMap fun vs => (duplicates (vs.domains.map (·.leaf.name))).map fun t =>
+          (Illegal.model, s!"{v.name}: the values of the {vs.input.kind.text} {vs.input.name} try {t}s more than once")) ++
+        sc.values.flatMap fun vs => vs.domains.filterMap fun
+          | .outsideIds n => if n < 1 then some (Illegal.model,
+              s!"{v.name}: the values of the {vs.input.kind.text} {vs.input.name} try {n} outside ids, below 1") else none
+          | _ => none
       let b := sc.boundsOf v
       let tables := tableFields T v.records
       let reads := b.creates.map fun c => c.reads.filter tables.contains

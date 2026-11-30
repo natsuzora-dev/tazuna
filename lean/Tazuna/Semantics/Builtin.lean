@@ -279,6 +279,7 @@ def Prim.den : (p : Prim) → (args : List Ty) → p.ok args = true → (p.ty.in
   | .ints, _, _ => fun (xs, ()) => .ints xs
   | .strings, _, _ => fun (xs, ()) => .strings xs
   | .dates, _, _ => fun (xs, ()) => .dates xs
+  | .outsideIds, _, _ => fun (n, ()) => .outsideIds n
   | .create, args, _ => fun (table, atMost, ()) =>
     { key := (Ty.param 1).inst args, value := (Ty.param 2).inst args, table, atMost }
   | .response, _, _ => fun (name, after, then_, within, deadline, ()) => { name := name.1, after, then_, within, deadline }

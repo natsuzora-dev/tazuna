@@ -1004,8 +1004,8 @@ def primCode (p : Prim) (args : List Ty) (h : p.ok args = true) : Except Refusal
   | p@.noTimer, _, _ | p@.lateByAtMost, _, _ | p@.noBound, _, _ | p@.reaction, _, _ | p@.external, _, _
   | p@.source, _, _ | p@.declareCommand, _, _ | p@.declareQuery, _, _ | p@.declareSource, _, _
   | p@.declareExternalCommand, _, _ | p@.declareExternalQuery, _, _ | p@.subscribe, _, _ | p@.model, _, _
-  | p@.scope, _, _ | p@.values, _, _ | p@.ints, _, _ | p@.strings, _, _ | p@.dates, _, _ | p@.create, _, _
-  | p@.response, _, _ | p@.scenario, _, _ | p@.stepCommand, _, _ | p@.stepQuery, _, _ | p@.stepWait, _, _
+  | p@.scope, _, _ | p@.values, _, _ | p@.ints, _, _ | p@.strings, _, _ | p@.dates, _, _ | p@.outsideIds, _, _
+  | p@.create, _, _ | p@.response, _, _ | p@.scenario, _, _ | p@.stepCommand, _, _ | p@.stepQuery, _, _ | p@.stepWait, _, _
   | p@.stepTimer, _, _ | p@.stepAnswerCommand, _, _ | p@.stepAnswerQuery, _, _ | p@.stepEvent, _, _
   | p@.fromMachine, _, _ | p@.fromReaction, _, _ | p@.stepCommandThen, _, _
     => .error (.limit (.builtin p.sig.name))

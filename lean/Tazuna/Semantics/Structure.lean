@@ -247,15 +247,17 @@ structure ScenarioV (r e c : Ty) where
   name : String
   steps : List (StepV r e c)
 
-/-- The values of one leaf type that `explore` tries: Ints, Strings, or Dates as day numbers. -/
+/-- The values of one leaf type that `explore` tries: Ints, Strings, Dates as day numbers, or how many ids from outside
+that the spec never names. -/
 inductive DomainV where
   | ints (xs : List Int)
   | strings (xs : List Str)
   | dates (xs : List Int)
+  | outsideIds (count : Int)
 
 /-- A type whose values a model lists for `explore`. -/
 inductive Leaf where
-  | int | string | date
+  | int | string | date | id
 deriving DecidableEq
 
 /-- The type's name in the DSL. -/
@@ -263,15 +265,17 @@ def Leaf.name : Leaf → String
   | .int => "Int"
   | .string => "String"
   | .date => "Date"
+  | .id => "Id"
 
 /-- The leaf type the values are of. -/
 def DomainV.leaf : DomainV → Leaf
   | .ints _ => .int
   | .strings _ => .string
   | .dates _ => .date
+  | .outsideIds _ => .id
 
-/-- The values `explore` tries for one input kind's Int, String and Date fields, as the model lists them. `values` is
-typed by no service, so the entry keeps the types it was declared with. -/
+/-- The values `explore` tries for one input kind's Int, String, Date and Id fields, as the model lists them. `values`
+is typed by no service, so the entry keeps the types it was declared with. -/
 structure ValuesV where
   records : Ty
   event : Ty
@@ -288,11 +292,16 @@ def ValuesV.strings (vs : ValuesV) : List Str := vs.domains.flatMap fun | .strin
 /-- The Dates the value set tries, as day numbers. -/
 def ValuesV.dates (vs : ValuesV) : List Int := vs.domains.flatMap fun | .dates xs => xs | _ => []
 
+/-- How many ids from outside that the spec never names the value set tries. -/
+def ValuesV.outsideIds (vs : ValuesV) : Nat :=
+  (vs.domains.map fun | .outsideIds n => n.toNat | _ => 0).sum
+
 /-- Whether the value set tries some value of the leaf type. -/
 def ValuesV.gives (vs : ValuesV) : Leaf → Bool
   | .int => !vs.ints.isEmpty
   | .string => !vs.strings.isEmpty
   | .date => !vs.dates.isEmpty
+  | .id => vs.outsideIds > 0
 
 /-- How far prove, explore and search look in one service, as its model writes it, in Gleam's Int: `service` is the
 service's name, and `creates` reads records of the type `records`, which check requires to be the service's. -/

@@ -260,12 +260,18 @@ A timer comes due, and a response comes due, only as time reaches or passes its 
 The other clock lines are not tried.
 An Int, String or Date field takes the kind's `values` of its type, and a Duration field the kind's Ints as milliseconds.
 A kind whose `values` give none of a leaf type never takes an input that holds a field of that type, and every scoped explore line lists such kinds under `untried`, with the types.
-An id field takes an id the service made that an out line showed and the state still holds, an outside id the state holds, or one new outside id; a state holds an id in its records, its machines' instances and its pending requests' senders and values, and the values its closures captured.
+An id field takes an id the service made that an out line showed and the state still holds, an outside id the state holds, every outside id the spec names, and the kind's `outside_ids`: that many code names, `0`, `1` and on, skipping the names the spec writes, the same from every state.
+The spec names an outside id by a string literal in `outside_id` (check refuses any other, `Illegal.outsideIdName`), so the named ids are known before any run, and a branch only the admin takes is tried from every state.
+A kind with no `outside_ids` takes no outside id the spec does not name unless the state holds it, and `untried` lists it with `Id`.
+A state holds an id in its records, its machines' instances and its pending requests' senders and values, and the values its closures captured.
 An instant field takes the state's time or that time plus a wait, and a list, bag or table at most `others_at_most` items.
 A state is kept once per key: two states share a key when they are the same once the counters their ids came from and the wire ids of their pending requests are renamed and every instant is read relative to the state's time.
 A counter below the next one a step takes is renamed to its rank among those the state holds, and one from there on keeps its distance from it; wire ids likewise.
 A step cannot tell such states apart, since no spec writes an instant or a counter and the canonical order compares fresh ids by their counters' order alone: `step_ren` proves that from states related by a renaming that keeps the counters' order and moves every instant alike, related inputs step to related results, faulting by the same fault where one faults.
 `key_link` proves that two states explore reaches with equal keys are related by such a renaming, and `link_move` that from related states each input explore tries has a related one it tries, whose transition shows the same classes, the same fault and the same broken responses and reaches related states.
+Outside ids keep their names in the key, so states that differ only in which of the kind's `outside_ids` they hold stay apart.
+The canonical order compares outside ids by name, so a step can tell such states apart: a table keyed by user ids lists its keys in name order.
+A renaming that keeps that order maps a fixed set of names only to itself, so none merges them; TLC's symmetry sets assume the spec cannot tell their values apart and leave that to the user to check.
 A faulted step ends its run.
 The search stops after `explore_depth` inputs or once it keeps `explore_states` states, never by wall time, so its lines are a function of the spec and the model.
 `Explore.covered` gives the states first reached at each depth, and every scoped line names the coverage: `depth`, every run of at most that many inputs, and `exhausted`, every state the inputs reach was seen, so runs of the scope's inputs of any length are covered.
@@ -383,7 +389,6 @@ Everything between them is proved or checked.
 <!-- End of the generated kinds. -->
 - No theorem yet says that a commute question's counterexample is one whose orders Lean finds different as the question compares them. Where Lean finds them the same, the engine reports a bug.
 - No theorem yet shows that the clock lines `explore` tries stand for the others. The regions argument covers the due timers of one clock line; a later time can depend on the time a clock line picked, through `now` plus a wait or a timer set from `now`. So `explore`'s lines speak only of runs whose clock lines go to the times it tries.
-- No theorem yet shows that one new outside id per input stands for every id the state does not hold. An input with two id fields never carries two different such ids, so `explore` tries no input that names two outside ids no step has seen.
 - The `bounds` list in `scope` over-states lists. A list type no value from outside or kept value holds appears with its longest literal, though only literals build it, so it cannot grow.
 - Ids that cannot be guessed, authentication, and anything else outside the spec's values are the implementation's concern.
 - `check` validates, rather than derives, a few facts of the program loading builds: no two kept functions share a site, the types of the state, events and callers have SMT values, the pending table's entries have plain keys, and every wire type has a wire form and the canonical order. A program that breaks one prints `Internal.engine`, a tazuna bug.

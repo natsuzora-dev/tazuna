@@ -150,13 +150,14 @@ It takes about 37 seconds, and `explore` takes about 28 of them.
 `explore` runs the service from its initial state, tries every input from each state it reaches, and keeps going for six inputs.
 For a field that holds a number or a string, it tries the values `model()` lists for that input.
 They are the values on both sides of each limit the spec names, and `""` for a string that must not be empty.
+An id field takes the ids the state holds, and as many other outside ids as the input's `outside_ids` says: one order that the service does not know for `cancel order` or `order status`, and two orders at once in the order events inventory and payments receive, so two charges can wait at the gateway together.
 For `place order`, that is the quantities 0, 1, 10, and 11, around the rule `each quantity is 1 to 10`, and the one string `MUG`, since no rule of it limits a string:
 
 | Service | States per depth | Transitions | Note |
 | --- | --- | --- | --- |
-| orders | 1, 1, 5, 75, 795, 9165, 9958 | 1,229,811 | stops at its cap of 20,000 states |
-| inventory | 1, 2, 4, 10, 21, 44, 93 | 6,108 | |
-| payments | 1, 1, 5, 12, 40, 112, 353 | 8,993 | |
+| orders | 1, 1, 5, 75, 795, 9165, 9958 | 1,109,307 | stops at its cap of 20,000 states |
+| inventory | 1, 3, 6, 11, 15, 16, 16 | 2,728 | |
+| payments | 1, 2, 10, 16, 33, 34, 37 | 2,624 | |
 
 `explore` reaches all 49 classes of output, such as `place order rejected UnknownProduct` or `request payment gateway.refund`, and writes one trace for each to `inputs/`.
 For example, `inputs/payments/event RefundDone.jsonl` charges an order, receives its cancellation after the gateway took the money, and refunds it.

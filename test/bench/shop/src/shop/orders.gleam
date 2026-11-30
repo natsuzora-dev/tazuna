@@ -597,10 +597,21 @@ pub fn scope() -> tazuna.Scope {
       ]),
       tazuna.values(of: tazuna.declare_source(shared.reservations()), try: [
         tazuna.strings(["MUG-01"]),
+        tazuna.outside_ids(1),
       ]),
       tazuna.values(of: tazuna.declare_source(shared.payment_outcomes()), try: [
         tazuna.ints([1]),
         tazuna.strings(["declined"]),
+        tazuna.outside_ids(1),
+      ]),
+      tazuna.values(of: tazuna.declare_command(cancel_order()), try: [
+        tazuna.outside_ids(1),
+      ]),
+      tazuna.values(of: tazuna.declare_query(order_status()), try: [
+        tazuna.outside_ids(1),
+      ]),
+      tazuna.values(of: tazuna.declare_source(shared.deliveries()), try: [
+        tazuna.outside_ids(1),
       ]),
     ],
   )

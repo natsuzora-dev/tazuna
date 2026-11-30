@@ -346,50 +346,24 @@ end Domain
 section Nodes
 variable {T : List TypeDecl} {v : ServiceV} {R : Ren}
 
-theorem newId_go_named (used : List String) : (fuel k : Nat) → ∃ s, newId.go used fuel k = .named s
-  | 0, _ => ⟨_, rfl⟩
-  | fuel + 1, k => by
-    unfold newId.go
-    split
-    · exact newId_go_named used fuel (k + 1)
-    · exact ⟨_, rfl⟩
-
-theorem filterMap_named_eq {l l' : List IdV} (h : Forall2 (IdV.Rel R.ctr) l l') :
-    l.filterMap IdV.nameOf = l'.filterMap IdV.nameOf := by
-  induction l generalizing l' with
-  | nil => cases l' <;> first | rfl | exact h.elim
-  | cons a l ih =>
-    cases l' with
-    | nil => exact h.elim
-    | cons b l' =>
-      obtain ⟨hab, h⟩ := h
-      rcases hab with ⟨s, rfl, rfl⟩ | ⟨c, c', i, -, rfl, rfl⟩
-      · simp only [List.filterMap_cons, IdV.nameOf, ih h]
-      · simp only [List.filterMap_cons, IdV.nameOf]; exact ih h
-
 /-- Related nodes offer related ids, in the same order. -/
-theorem ids_rel (hmo : R.ctr.Mono) {a b : Node v} (h : NodeRen R a b) : Forall2 (IdV.Rel R.ctr) a.ids b.ids := by
-  have hs := sortIds_rel hmo (Multi.filter (p := IdV.isNamed) (q := IdV.isNamed)
-    (fun x y hxy => by rcases hxy with ⟨s, rfl, rfl⟩ | ⟨c, c', i, -, rfl, rfl⟩ <;> rfl) (stateIds_rel h.state))
-  have hheld := forall2_append h.shown hs
-  unfold Node.ids
-  simp only
-  refine forall2_append hheld ⟨?_, trivial⟩
-  unfold newId
-  simp only
-  rw [filterMap_named_eq hheld]
-  obtain ⟨s, hs⟩ := newId_go_named ((b.shown ++ sortIds ((stateIds b.state).filter IdV.isNamed)).filterMap
-    IdV.nameOf) _ 0
-  rw [hs]
-  exact .inl ⟨s, rfl, rfl⟩
+theorem ids_rel (hmo : R.ctr.Mono) {a b : Node v} (h : NodeRen R a b) (sc : Tries) (count : Nat) :
+    Forall2 (IdV.Rel R.ctr) (a.ids sc count) (b.ids sc count) := by
+  have hc : ∀ x ∈ (sc.named ++ anonNames sc.named count).map IdV.named, IdV.Rel R.ctr x x := fun x hx => by
+    obtain ⟨s, -, rfl⟩ := List.mem_map.1 hx
+    exact .inl ⟨s, rfl, rfl⟩
+  have hs := sortIds_rel hmo ((Multi.filter (p := IdV.isNamed) (q := IdV.isNamed)
+    (fun x y hxy => by rcases hxy with ⟨s, rfl, rfl⟩ | ⟨c, c', i, -, rfl, rfl⟩ <;> rfl) (stateIds_rel h.state)).append
+    (Multi.of_forall2 (forall2_refl_of _ hc)))
+  exact forall2_append h.shown hs
 
 theorem point_add {P : PBij} {a b : Int} (h : P.point .ms a b) (w : Int) : P.point .ms (a + w) (b + w) :=
   PBij.point_ms_of (by rw [PBij.point_ms_eq h]; omega)
 
-theorem domainOf_rel (hmo : R.ctr.Mono) {a b : Node v} (h : NodeRen R a b) (sc : ScopeV) (kind : DeclKind) (name : String) :
-    DomRel R.ctr (domainOf sc a kind name) (domainOf sc b kind name) :=
-  ⟨rfl, rfl, rfl, ids_rel hmo h, ⟨h.state.2.2.2.1, forall2_map2 (fun w w' (e : w = w') => by
-    subst e; exact point_add h.state.2.2.2.1 w) (forall2_refl_of sc.waits fun _ _ => rfl)⟩, rfl⟩
+theorem domainOf_rel (hmo : R.ctr.Mono) {a b : Node v} (h : NodeRen R a b) (sc : Tries) (kind : DeclKind)
+    (name : String) : DomRel R.ctr (domainOf sc a kind name) (domainOf sc b kind name) :=
+  ⟨rfl, rfl, rfl, ids_rel hmo h sc _, ⟨h.state.2.2.2.1, forall2_map2 (fun w w' (e : w = w') => by
+    subst e; exact point_add h.state.2.2.2.1 w) (forall2_refl_of sc.scope.waits fun _ _ => rfl)⟩, rfl⟩
 
 theorem timers_rel {records records' : v.records.den0} (hrec : Ty.rel0 R.ctr v.records records records') :
     {ms : List (MachineV v.records v.event)} → (∀ m ∈ ms, m.Equi) → {l l' : Machines ms} → Machines.Ren R.ctr l l' →
@@ -445,14 +419,14 @@ theorem eraseDups_sort_rel {P : PBij} {l l' : List Int} (h : Forall2 (P.point .m
       rw [Bool.eq_iff_iff, decide_eq_true_eq, decide_eq_true_eq]; exact (PBij.point_ms_iff ha hb).2.1)
 
 /-- Related nodes move the clock to related times. -/
-theorem clockTimes_rel (ho : Ordered T v) (sc : ScopeV) {a b : Node v} (h : NodeRen R a b) :
+theorem clockTimes_rel (ho : Ordered T v) (sc : Tries) {a b : Node v} (h : NodeRen R a b) :
     Forall2 (R.ctr.point .ms) (clockTimes sc a) (clockTimes sc b) := by
   have hnow := h.state.2.2.2.1
   unfold clockTimes
   simp only
   refine eraseDups_sort_rel (forall2_map2 (fun x y hxy => ?_) (forall2_append (forall2_append
     (forall2_map2 (fun w w' (e : w = w') => by subst e; exact point_add hnow w)
-      (forall2_refl_of sc.waits fun _ _ => rfl))
+      (forall2_refl_of sc.scope.waits fun _ _ => rfl))
     (forall2_flatMap2 (f := fun d => [d, d + 1]) (g := fun d => [d, d + 1])
       (fun x y hxy => ⟨hxy, point_add hxy 1, trivial⟩) (forall2_append
       (timers_rel h.state.1 ho.equi.machines h.state.2.1) ?_)))
@@ -523,7 +497,7 @@ theorem clockLines_rel (ho : Ordered T v) {a b : Node v} (h : NodeRen R a b) {t 
 
 /-- Related nodes offer related inputs, in the same order. -/
 theorem inputsOf_rel {P : List AnySite} {E : List AnyEffectSite} (chk : Smt.Checked P E T v) (ho : Ordered T v)
-    (hmo : R.ctr.Mono) (sc : ScopeV) {a b : Node v} (ha : Inv P a.state) (h : NodeRen R a b) :
+    (hmo : R.ctr.Mono) (sc : Tries) {a b : Node v} (ha : Inv P a.state) (h : NodeRen R a b) :
     Forall2 (Input.Ren R) (inputsOf sc a) (inputsOf sc b) := by
   have hw : ∀ t ∈ v.wireTys, t.comparable = true := fun t ht => (Trace.wire_ordered chk ht).2
   have hcaller := hw _ Trace.caller_wire
@@ -727,7 +701,7 @@ theorem option_rel_mono {α β : Type} {r s : α → β → Prop} (h : ∀ a b, 
 the same classes, fault and broken responses, reaches a linked node, is accepted where the first is, is of the
 first's kind, and breaks the same commute targets. -/
 theorem link_move {P : List AnySite} {E : List AnyEffectSite} (chk : Smt.Checked P E T v) (ho : Ordered T v)
-    (sc : ScopeV) {a b : Node v} (hl : Link a b) (ha : Inv P a.state) {x : Input v} (hx : x ∈ inputsOf sc a) :
+    (sc : Tries) {a b : Node v} (hl : Link a b) (ha : Inv P a.state) {x : Input v} (hx : x ∈ inputsOf sc a) :
     ∃ x' ∈ inputsOf sc b, classes T v x (move T a x).result = classes T v x' (move T b x').result ∧
       (∀ f, (move T a x).result.outcome = .fault f ↔ (move T b x').result.outcome = .fault f) ∧
       (move T a x).broken = (move T b x').broken ∧ Option.Rel Link (move T a x).next (move T b x').next ∧
