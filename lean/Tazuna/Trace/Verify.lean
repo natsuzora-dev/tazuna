@@ -441,24 +441,10 @@ def tryAll {α : Type} (n : Nat) (empty : Verdict) (fuel : Nat) (f : Nat → α 
       let r₂ := tryAll n empty r₁.2 f as
       if r₂.1.settled then r₂ else (r₁.1.further r₂.1, r₂.2)
 
-/-- Every way to pick one item of each list, in order. -/
-def product {α : Type} : List (List α) → List (List α)
-  | [] => [[]]
-  | xs :: xss => xs.flatMap fun x => (product xss).map (x :: ·)
-
 /-- The position of `a` in the list, where it is in it. -/
 def indexIn {α : Type} [DecidableEq α] (a : α) : List α → Nat
   | [] => 0
   | x :: l => if x = a then 0 else indexIn a l + 1
-
-theorem get_indexIn {α : Type} [DecidableEq α] {a : α} : {l : List α} → a ∈ l → l[indexIn a l]? = some a
-  | [], h => absurd h (by simp)
-  | x :: l, h => by
-    unfold indexIn
-    split
-    · rename_i hx; subst hx; simp
-    · rename_i hx
-      simpa using get_indexIn ((List.mem_cons.1 h).resolve_left (Ne.symm hx))
 
 -- A key the binding leaves unbound gets a placeholder name.
 set_option linter.tazuna.silentDefault false in
@@ -473,23 +459,13 @@ def Expect.texts (now : Int) (b : Bind) (es : List (Expect v)) : List Wire :=
   let wireName (n : Nat) := (b.wires.lookup n).getD s!"?r{indexIn n freeWires + 1}"
   (es.filterMap (·.toLine T v now idName wireName)).map Line.toWire
 
-/-- A window's line as verify compares it: its tree after the index of its value's type among the window's types
-`tys`, so a trace line read with one type meets only expected lines of that type. -/
-def winTree {α : Type} (tys : List (Option Ty)) (ty : Option Ty) (t : Tree α) : Tree α :=
-  .seq [.atom (.int (indexIn ty tys)), t]
-
-/-- The types of the expected lines' values, each once. -/
-def Expect.tys (es : List (Expect v)) : List (Option Ty) := Cands.nub (es.map (Expect.ty v))
-
 /-- The expected lines' trees, if every one has one. -/
-def expTrees (now : Int) (es : List (Expect v)) : Option (List (Tree Key)) :=
-  es.mapM fun e => (e.tree T v now).map (winTree (Expect.tys v es) (Expect.ty v e))
+def expTrees (now : Int) (es : List (Expect v)) : Option (List (Tree Key)) := es.mapM (·.tree T v now)
 
-/-- Every reading of the window's out lines: each line read with a type an expected line of its head has. -/
-def readings (now : Int) (es : List (Expect v)) (ls : List Line) : List (List (Tree Name)) :=
-  product (ls.map fun (l : Line) =>
-    (Cands.nub ((es.filter fun (e : Expect v) => some (e.head v now) == l.head).map (Expect.ty v))).filterMap fun ty =>
-      (lineTree T ty l).map (winTree (Expect.tys v es) ty))
+/-- The window's out lines' trees, each line read with the type of an expected line of its head. A step's expected
+lines of one head have one type (`expects_heads`), so this is the one way to read them. -/
+def reading (now : Int) (es : List (Expect v)) (ls : List Line) : Option (List (Tree Name)) :=
+  ls.mapM fun l => do lineTree T (Expect.ty v (← es.find? fun e => some (e.head v now) == l.head)) l
 
 theorem afterWindow_length (more : List (Nat × Line)) : (afterWindow more).length ≤ more.length :=
   (List.dropWhile_suffix _).length_le
@@ -773,18 +749,6 @@ variable {C : Cands} {β : Key → Name}
 
 end Cands
 
-theorem mem_product {α : Type} : (xss : List (List α)) → (R : List α) →
-    (R ∈ product xss ↔ Forall2 (fun xs r => r ∈ xs) xss R)
-  | [], R => by cases R <;> simp [product, Forall2]
-  | xs :: xss, R => by
-    cases R with
-    | nil => simp [product, Forall2]
-    | cons r R =>
-      simp only [product, List.mem_flatMap, List.mem_map, List.cons.injEq, Forall2, ← mem_product xss R]
-      constructor
-      · rintro ⟨x, hx, R', hR', rfl, rfl⟩; exact ⟨hx, hR'⟩
-      · rintro ⟨hx, hR⟩; exact ⟨r, hx, R, hR, rfl, rfl⟩
-
 theorem forall2_comp {α β γ : Type} {A : α → β → Prop} {B : β → γ → Prop} :
     {as : List α} → {bs : List β} → {cs : List γ} → Forall2 A as bs → Forall2 B bs cs →
     Forall2 (fun a c => ∃ b, A a b ∧ B b c) as cs
@@ -817,18 +781,8 @@ theorem same_atoms {α : Type} [Leaf α] {H H' : List Erl} (h : Tree.Same (α :=
     true_and, and_true] at h
   exact map_inj_of (fun a b e => by simpa [Tree.erl] using e) h
 
-theorem winTree_same {α : Type} [Leaf α] {tys : List (Option Ty)} {t₁ t₂ : Option Ty} {a b : Tree α}
-    (h₁ : t₁ ∈ tys) (h₂ : t₂ ∈ tys) : Tree.Same (winTree tys t₁ a) (winTree tys t₂ b) ↔ t₁ = t₂ ∧ Tree.Same a b := by
-  simp only [winTree, Tree.same_seq, Forall2, Tree.same_atom, Erl.int.injEq, and_true]
-  constructor
-  · rintro ⟨hi, hs⟩
-    refine ⟨?_, hs⟩
-    have := congrArg (tys[·]?) (Int.ofNat_inj.1 hi)
-    simpa [get_indexIn h₁, get_indexIn h₂] using this
-  · rintro ⟨rfl, hs⟩; exact ⟨rfl, hs⟩
-
 theorem tree_heads {v : ServiceV} {T : List TypeDecl} {β : Key → Name} {now : Int} {e : Expect v} {l : Line}
-    {te : Tree Key} {tl : Tree Name} (he : e.tree T v now = some te) (hl : lineTree T (Expect.ty v e) l = some tl)
+    {te : Tree Key} {tl : Tree Name} {ty : Option Ty} (he : e.tree T v now = some te) (hl : lineTree T ty l = some tl)
     (hs : Tree.Same (te.map β) tl) : l.head = some (e.head v now) := by
   simp only [Expect.tree, Option.map_eq_some_iff] at he
   obtain ⟨b, -, rfl⟩ := he
@@ -1041,54 +995,46 @@ theorem treeW_of_lineW {b : Bind} (hone : b.OneToOne) {now : Int} {e : Expect v}
     show Tree.Same (.leaf (b.name (.wire id))) _
     rw [Bind.name_wire hone (Bind.wire?_mem hw)]; rfl
 
-theorem winTree_map {α γ : Type} (tys : List (Option Ty)) (ty : Option Ty) (f : α → γ) (t : Tree α) :
-    (winTree tys ty t).map f = winTree tys ty (t.map f) := rfl
-
-theorem mem_tys {es : List (Expect v)} {e : Expect v} (he : e ∈ es) : Expect.ty v e ∈ Expect.tys v es :=
-  Cands.mem_nub.2 (List.mem_map_of_mem he)
-
-theorem mem_readings {now : Int} {es : List (Expect v)} {ls : List Line} {R : List (Tree Name)} :
-    R ∈ readings T v now es ls ↔ Forall2 (fun l r => ∃ ty, (∃ e ∈ es, l.head = some (e.head v now) ∧ Expect.ty v e = ty) ∧
-      ∃ tl, lineTree T ty l = some tl ∧ r = winTree (Expect.tys v es) ty tl) ls R := by
-  rw [readings, mem_product, forall2_map_left_iff]
-  refine ⟨fun h => forall2_imp (fun l r h => ?_) h, fun h => forall2_imp (fun l r h => ?_) h⟩
-  · obtain ⟨ty, hty, h⟩ := List.mem_filterMap.1 h
-    obtain ⟨e, he, rfl⟩ := List.mem_map.1 (Cands.mem_nub.1 hty)
-    obtain ⟨he1, he2⟩ := List.mem_filter.1 he
-    obtain ⟨tl, htl, rfl⟩ := Option.map_eq_some_iff.1 h
-    exact ⟨_, ⟨e, he1, (beq_iff_eq.1 he2).symm, rfl⟩, tl, htl, rfl⟩
-  · obtain ⟨ty, ⟨e, he, hh, rfl⟩, tl, htl, rfl⟩ := h
-    exact List.mem_filterMap.2 ⟨_, Cands.mem_nub.2 (List.mem_map.2 ⟨e, List.mem_filter.2 ⟨he, by simp [hh]⟩, rfl⟩),
-      by simp [htl]⟩
+theorem mem_reading {now : Int} {es : List (Expect v)} {ls : List Line} {R : List (Tree Name)}
+    (h : reading T v now es ls = some R) : Forall2 (fun l r => ∃ e ∈ es, l.head = some (e.head v now) ∧
+      lineTree T (Expect.ty v e) l = some r) ls R :=
+  forall2_imp (fun l r h => by
+    simp only [Option.bind_eq_bind, Option.bind_eq_some_iff] at h
+    obtain ⟨e, hf, h⟩ := h
+    have hp := List.find?_some hf
+    simp only [beq_iff_eq] at hp
+    exact ⟨e, List.mem_of_find?_eq_some hf, hp.symm, h⟩) (mapM_forall2 h)
 
 theorem expTrees_spec {now : Int} {es : List (Expect v)} {ets : List (Tree Key)} (h : expTrees T v now es = some ets) :
-    Forall2 (fun e t => ∃ te, e.tree T v now = some te ∧ t = winTree (Expect.tys v es) (Expect.ty v e) te) es ets :=
-  forall2_imp (fun _ _ h => by obtain ⟨te, h1, h2⟩ := Option.map_eq_some_iff.1 h; exact ⟨te, h1, h2.symm⟩)
-    (mapM_forall2 h)
+    Forall2 (fun e t => e.tree T v now = some t) es ets :=
+  mapM_forall2 h
 
-/-- A reading under which the expected trees are the trace's makes the window's lines write the expected lines. -/
-theorem readings_sound {β : Key → Name} {now : Int} {es : List (Expect v)} {ls : List Line} {R : List (Tree Name)}
-    {ets : List (Tree Key)} (hR : R ∈ readings T v now es ls) (he : expTrees T v now es = some ets)
-    (hm : Multi (fun a b => Tree.Same (a.map β) b) ets R) : Multi (TreeW T v β now) es ls := by
-  have h1 := forall2_multi_comp (expTrees_spec he) hm
-  have h2 := multi_forall2_comp h1 (mem_readings.1 hR)
-  refine Multi.imp_mem (fun e he' l _ h => ?_) h2
-  obtain ⟨r, ⟨t, ⟨te, hte, rfl⟩, hs⟩, ⟨ty, ⟨e', he'', _, rfl⟩, tl, htl, rfl⟩⟩ := h
-  rw [winTree_map, winTree_same (mem_tys he') (mem_tys he'')] at hs
-  obtain ⟨hty, hs⟩ := hs
-  exact ⟨te, tl, hte, hty ▸ htl, hs⟩
+/-- Expected lines of one head have one type. -/
+def HeadsTyped (now : Int) (es : List (Expect v)) : Prop :=
+  ∀ e ∈ es, ∀ e' ∈ es, e.head v now = e'.head v now → Expect.ty v e = Expect.ty v e'
 
-/-- Lines that write the expected lines give a reading under which the expected trees are the trace's. -/
-theorem readings_complete {β : Key → Name} {now : Int} {es : List (Expect v)} {ls : List Line}
-    (hm : Multi (TreeW T v β now) es ls) :
-    ∃ ets, expTrees T v now es = some ets ∧ ∃ R ∈ readings T v now es ls,
+/-- The window's reading, where the expected trees are the trace's, makes the window's lines write the expected
+lines. -/
+theorem reading_sound {β : Key → Name} {now : Int} {es : List (Expect v)} {ls : List Line} {R : List (Tree Name)}
+    {ets : List (Tree Key)} (ht : HeadsTyped now es) (hR : reading T v now es ls = some R)
+    (he : expTrees T v now es = some ets) (hm : Multi (fun a b => Tree.Same (a.map β) b) ets R) :
+    Multi (TreeW T v β now) es ls := by
+  refine Multi.imp_mem (fun e he' l _ h => ?_) (multi_forall2_comp (forall2_multi_comp (expTrees_spec he) hm)
+    (mem_reading hR))
+  obtain ⟨r, ⟨te, hte, hs⟩, e', he'', hh, hl⟩ := h
+  exact ⟨te, r, hte, ht e he' e' he'' (Option.some.inj ((tree_heads hte hl hs).symm.trans hh)) ▸ hl, hs⟩
+
+/-- Lines that write the expected lines, of which one head has one type, read as trees the expected trees are. -/
+theorem reading_complete {β : Key → Name} {now : Int} {es : List (Expect v)} {ls : List Line}
+    (ht : HeadsTyped now es) (hm : Multi (TreeW T v β now) es ls) :
+    ∃ ets, expTrees T v now es = some ets ∧ ∃ R, reading T v now es ls = some R ∧
       Multi (fun a b => Tree.Same (a.map β) b) ets R := by
   obtain ⟨ls', hf, hp⟩ := hm
   have build : ∀ (es' : List (Expect v)) (ls'' : List Line), (∀ e ∈ es', e ∈ es) → Forall2 (TreeW T v β now) es' ls'' →
-      ∃ ets R', Forall2 (fun e t => (e.tree T v now).map (winTree (Expect.tys v es) (Expect.ty v e)) = some t) es' ets ∧
+      ∃ ets R', Forall2 (fun e t => e.tree T v now = some t) es' ets ∧
         Forall2 (fun a b => Tree.Same (a.map β) b) ets R' ∧
-        Forall2 (fun l r => ∃ ty, (∃ e ∈ es, l.head = some (e.head v now) ∧ Expect.ty v e = ty) ∧
-          ∃ tl, lineTree T ty l = some tl ∧ r = winTree (Expect.tys v es) ty tl) ls'' R' := by
+        Forall2 (fun l r => (do lineTree T (Expect.ty v (← es.find? fun e => some (e.head v now) == l.head)) l) = some r)
+          ls'' R' := by
     intro es' ls''
     induction es' generalizing ls'' with
     | nil => intro _ h; cases ls'' with
@@ -1100,17 +1046,18 @@ theorem readings_complete {β : Key → Name} {now : Int} {es : List (Expect v)}
       | nil => exact h.elim
       | cons l ls'' =>
         obtain ⟨⟨te, tl, hte, htl, hs⟩, hs'⟩ := h
-        obtain ⟨ets, R', h1, h2, h3⟩ := ih ls'' (fun e' he' => hsub e' (by simp [he'])) hs'
-        have hes : e ∈ es := hsub e (by simp)
-        refine ⟨winTree (Expect.tys v es) (Expect.ty v e) te :: ets, winTree (Expect.tys v es) (Expect.ty v e) tl :: R',
-          ⟨by simp [hte], h1⟩, ⟨?_, h2⟩, ⟨⟨_, ⟨e, hes, tree_heads hte htl hs, rfl⟩, tl, htl, rfl⟩, h3⟩⟩
-        show Tree.Same ((winTree (Expect.tys v es) (Expect.ty v e) te).map β) _
-        rw [winTree_map, winTree_same (mem_tys hes) (mem_tys hes)]
-        exact ⟨rfl, hs⟩
+        obtain ⟨ets, R', h1, h2, h3⟩ := ih ls'' (fun e' he' => hsub e' (List.mem_cons_of_mem _ he')) hs'
+        have hes := hsub e List.mem_cons_self
+        have hh := tree_heads hte htl hs
+        obtain ⟨e', hf'⟩ := Option.isSome_iff_exists.1
+          (List.find?_isSome (p := fun e => some (e.head v now) == l.head) |>.2 ⟨e, hes, by simp [hh]⟩)
+        have hp := List.find?_some hf'
+        simp only [beq_iff_eq] at hp
+        have hty := ht _ (List.mem_of_find?_eq_some hf') e hes (Option.some.inj (hp.trans hh))
+        exact ⟨te :: ets, tl :: R', ⟨hte, h1⟩, ⟨hs, h2⟩, ⟨by simp [hf', hty, htl], h3⟩⟩
   obtain ⟨ets, R', h1, h2, h3⟩ := build es ls' (fun _ h => h) hf
-  obtain ⟨R, hRp, hR⟩ := forall2_perm (R := fun r l => ∃ ty, (∃ e ∈ es, l.head = some (e.head v now) ∧
-    Expect.ty v e = ty) ∧ ∃ tl, lineTree T ty l = some tl ∧ r = winTree (Expect.tys v es) ty tl) hp (forall2_flip h3)
-  exact ⟨ets, mapM_of_forall2 h1, R, mem_readings.2 (forall2_flip hR), R', h2, hRp.symm⟩
+  obtain ⟨R, hRp, hR⟩ := forall2_perm hp (forall2_flip h3)
+  exact ⟨ets, mapM_of_forall2 h1, R, mapM_of_forall2 (forall2_flip hR), R', h2, hRp.symm⟩
 
 end
 
@@ -1179,7 +1126,6 @@ theorem leavess_ets {now : Int} {es : List (Expect v)} {ets : List (Tree Key)} (
     Tree.leavess ets = es.flatMap (Expect.keys T v now) := by
   have hf := expTrees_spec h
   clear h
-  generalize Expect.tys v es = tys at hf
   induction es generalizing ets with
   | nil => cases ets with
     | nil => rfl
@@ -1188,9 +1134,8 @@ theorem leavess_ets {now : Int} {es : List (Expect v)} {ets : List (Tree Key)} (
     cases ets with
     | nil => exact hf.elim
     | cons t ets =>
-      obtain ⟨⟨te, hte, rfl⟩, hs⟩ := hf
-      simp only [Tree.leavess, List.flatMap_cons, winTree, Tree.leaves, Tree.leavess, List.nil_append,
-        List.append_nil, Expect.keys, hte, Option.map_some, Option.getD_some]
+      obtain ⟨hte, hs⟩ := hf
+      simp only [Tree.leavess, List.flatMap_cons, Expect.keys, hte, Option.map_some, Option.getD_some]
       rw [ih hs]
 
 theorem treeW_congr {β β' : Key → Name} {now : Int} {e : Expect v} {l : Line}
@@ -1268,9 +1213,11 @@ def readFrom (fuel : Nat) (s : State v) (C : Cands) : List (Nat × Line) → Ver
         let fail := Verdict.differs n (Expect.texts T v now C.bind es) ((window more).map Line.toWire)
         match expTrees T v now es with
         | none => (fail, fuel)
-        | some ets => tryAll n fail fuel (fun fuel R => match C.addNew (Tree.leavess ets) (Tree.leavess R) with
+        | some ets => match reading T v now es (window more) with
+          | none => (fail, fuel)
+          | some R => match C.addNew (Tree.leavess ets) (Tree.leavess R) with
             | some C₁ => windowFrom fuel n fail r.state C₁ ets R (afterWindow more)
-            | none => (fail, fuel)) (readings T v now es (window more))
+            | none => (fail, fuel)
 termination_by ls => (ls.length, 1, C.weight)
 decreasing_by
   · obtain ⟨-, hb, -, h2⟩ := undecidedIn_some _h
@@ -1315,12 +1262,14 @@ def replayAt (lines : List (Nat × Line)) : Verdict :=
 section
 variable (T : List TypeDecl) (v : ServiceV)
 
-/-- Every value a result's out lines carry has a comparable type. -/
-def OutComparable (r : Result v) : Prop :=
+/-- A result's out lines read back one way: every value they carry has a comparable type, and requests to one
+external's command or query carry values of one type. -/
+def OutReadable (r : Result v) : Prop :=
   v.event.comparable = true ∧ (∀ w, r.outcome = .answered w → w.1.comparable = true) ∧
-    (∀ w, r.outcome = .rejected w → w.1.comparable = true) ∧ ∀ o ∈ r.out, o.input.1.comparable = true
+    (∀ w, r.outcome = .rejected w → w.1.comparable = true) ∧ (∀ o ∈ r.out, o.input.1.comparable = true) ∧
+    ∀ o ∈ r.out, ∀ o' ∈ r.out, o.external = o'.external → o.name = o'.name → o.input.1 = o'.input.1
 
-theorem expects_comparable {r : Result v} (hr : OutComparable v r) (a : Option String) :
+theorem expects_comparable {r : Result v} (hr : OutReadable v r) (a : Option String) :
     ∀ e ∈ expects v a r, ∀ t, Expect.ty v e = some t → t.comparable = true := by
   intro e he t ht
   simp only [expects, List.mem_append, List.mem_map] at he
@@ -1331,7 +1280,30 @@ theorem expects_comparable {r : Result v} (hr : OutComparable v r) (a : Option S
     · subst ht; exact hr.2.1 _ hout
     · subst ht; exact hr.2.2.1 _ hout
   · simp only [Expect.ty, Option.some.injEq] at ht; subst ht; exact hr.1
-  · simp only [Expect.ty, Option.some.injEq] at ht; subst ht; exact hr.2.2.2 o ho
+  · simp only [Expect.ty, Option.some.injEq] at ht; subst ht; exact hr.2.2.2.1 o ho
+
+/-- A step's expected lines of one head have one type: one answer at most, events of the service's event type, and
+requests to one external's command or query of one input type. -/
+theorem expects_heads {r : Result v} (hr : OutReadable v r) (a : Option String) (now : Int) :
+    HeadsTyped now (expects v a r) := by
+  have key : ∀ e ∈ expects v a r, (∃ to, a = some to ∧ e = .answered to r.outcome) ∨ (∃ ev, e = .applied ev) ∨
+      ∃ o ∈ r.out, e = .sent o.id o.external o.name o.input := by
+    intro e he
+    simp only [expects, List.mem_append, List.mem_map] at he
+    rcases he with (he | ⟨ev, -, rfl⟩) | ⟨o, ho, rfl⟩
+    · cases a <;> simp at he
+      exact .inl ⟨_, rfl, he⟩
+    · exact .inr (.inl ⟨ev, rfl⟩)
+    · exact .inr (.inr ⟨o, ho, rfl⟩)
+  intro e he e' he' hh
+  rcases key e he with ⟨to, rfl, rfl⟩ | ⟨ev, rfl⟩ | ⟨o, ho, rfl⟩ <;>
+    rcases key e' he' with ⟨to', h', rfl⟩ | ⟨ev', rfl⟩ | ⟨o', ho', rfl⟩ <;>
+    simp only [Expect.head, List.cons.injEq, Erl.atom.injEq, Erl.bin.injEq, reduceCtorEq, false_and, and_false] at hh
+  · cases h'; rfl
+  · rfl
+  · have := hr.2.2.2.2 o ho o' ho' hh.2.2.1 hh.2.2.2.1
+    obtain ⟨_, _⟩ := o; obtain ⟨_, _⟩ := o'
+    simp_all [Expect.ty]
 
 theorem stepIn_ok {s : State v} {b : Bind} {n : Nat} {l : Line} {r : Result v}
     {es : List (Expect v)} (h : stepIn T v s b n l = .ok (r, es)) :
@@ -1347,7 +1319,7 @@ theorem stepIn_ok {s : State v} {b : Bind} {n : Nat} {l : Line} {r : Result v}
     · cases h
     · cases h; exact ⟨input, answerTo, rfl, rfl⟩
 
-variable {T v} {I : State v → Prop} (hI : ∀ s x, I s → I (step T v s x).state ∧ OutComparable v (step T v s x))
+variable {T v} {I : State v → Prop} (hI : ∀ s x, I s → I (step T v s x).state ∧ OutReadable v (step T v s x))
 include hI
 
 -- One mutual block proves the theorems together; `windowFrom_sound` passes the invariant on without using it.
@@ -1381,14 +1353,16 @@ theorem readFrom_sound : (lines : List (Nat × Line)) → (fuel : Nat) → (s : 
         split at h
         · cases h
         · rename_i ets hets
-          obtain ⟨R, hR, fuel', h'⟩ := tryAll_sound (by simp) _ _ h
-          split at h'
+          split at h
+          · cases h
+          rename_i R hR
+          split at h
           · rename_i C₁ hC₁
             obtain ⟨hok₁, hsub₁, hkeys₁, hnames₁, -⟩ := Cands.addNew_ok (β := fun _ => default) hC hC₁
             obtain ⟨x, a, hrx, hes⟩ := stepIn_ok T v hstep
             have hIr := hI s x hs
             rw [← hrx] at hIr
-            obtain ⟨β, hβ, hsame, hr⟩ := windowFrom_sound fuel' n _ r.state hIr.1 C₁ ets R (afterWindow more) h'
+            obtain ⟨β, hβ, hsame, hr⟩ := windowFrom_sound fuel n _ r.state hIr.1 C₁ ets R (afterWindow more) h
               (by simp) hok₁ (fun k hk => (hkeys₁ k).2 (.inr hk)) (fun x hx => (hnames₁ x).2 (.inr hx))
             have hβC : C.Has β := fun bl hbl => hβ bl (hsub₁ bl hbl)
             refine ⟨β, hβC, fun b ha => ?_⟩
@@ -1403,9 +1377,10 @@ theorem readFrom_sound : (lines : List (Nat × Line)) → (fuel : Nat) → (s : 
             refine .cons (hst.trans hstep) hg ?_ (hr _ ha₁)
             refine Multi.imp_mem (fun e he l _ hw => lineW_of_treeW hg.one
               (fun k hk => hg.covers k (List.mem_flatMap.2 ⟨e, he, hk⟩)) (expects_comparable v hIr.2 a e (hes ▸ he))
-              (treeW_congr (fun k hk => ?_) hw)) (readings_sound hR hets (same_bag_map.1 hsame))
+              (treeW_congr (fun k hk => ?_) hw))
+              (reading_sound (hes ▸ expects_heads v hIr.2 a _) hR hets (same_bag_map.1 hsame))
             exact (Cands.name_eq hok₁ hβ ha₁ ((hks k).2 (.inr (List.mem_flatMap.2 ⟨e, he, hk⟩)))).symm
-          · cases h'
+          · cases h
 termination_by lines _ _ _ C => (lines.length, 1, C.weight)
 decreasing_by
   · exact Prod.Lex.right _ (Prod.Lex.right _ (Cands.narrow_lt hbl hk h2))
@@ -1513,11 +1488,17 @@ theorem windowFrom_complete {fail : Verdict} {n : Nat} {s : State v} {b' : Bind}
       exact tryAll_complete (a := ⟨β k, hnm⟩) hsub _ (List.mem_attach _ _) fuel
 
 /-- A trace that reads as the spec is passed, unless the tries run out first. -/
-theorem readFrom_complete {s : State v} {b : Bind} {lines : List (Nat × Line)} (h : Reads T v s b lines) :
-    ∀ C β, C.Ok → C.Has β → Agrees b β C → ∀ fuel, (readFrom T v fuel s C lines).1.settled = true := by
+theorem readFrom_complete {I : State v → Prop}
+    (hI : ∀ s x, I s → I (step T v s x).state ∧ OutReadable v (step T v s x)) {s : State v} {b : Bind}
+    {lines : List (Nat × Line)} (h : Reads T v s b lines) :
+    I s → ∀ C β, C.Ok → C.Has β → Agrees b β C → ∀ fuel, (readFrom T v fuel s C lines).1.settled = true := by
   induction h with
-  | nil => intro _ _ _ _ _ _; simp [readFrom, Verdict.settled]
+  | nil => intro _ _ _ _ _ _ _; simp [readFrom, Verdict.settled]
   | @cons s b b' n l more r es hstep hgrow hm _ ih =>
+    intro hs
+    obtain ⟨x, a, hrx, hes⟩ := stepIn_ok T v hstep
+    have hIr := hI s x hs
+    rw [← hrx] at hIr
     suffices key : ∀ w C β, C.weight = w → C.Ok → C.Has β → Agrees b β C →
         ∀ fuel, (readFrom T v fuel s C ((n, l) :: more)).1.settled = true from
       fun C β hC hβ ha fuel => key _ C β rfl hC hβ ha fuel
@@ -1553,7 +1534,8 @@ theorem readFrom_complete {s : State v} {b : Bind} {lines : List (Nat × Line)} 
           rw [ht, Bind.name_wire hone (hgrow.wires _ ((ha.2 m t).2 ⟨hk, ht⟩))]
       have hβ₀ := Cands.Has.congr hβ' hβ
       have ha₀ := Cands.agrees_congr hβ' ha
-      obtain ⟨ets, hets, R, hR, hsame⟩ := readings_complete (Multi.imp (fun _ _ h => treeW_of_lineW hone h) hm)
+      obtain ⟨ets, hets, R, hR, hsame⟩ := reading_complete (hes ▸ expects_heads v hIr.2 a _)
+        (Multi.imp (fun _ _ h => treeW_of_lineW hone h) hm)
       rw [hets]
       dsimp only
       have hks := leavess_ets hets
@@ -1590,16 +1572,17 @@ theorem readFrom_complete {s : State v} {b : Bind} {lines : List (Nat × Line)} 
           · exact (hkeys₁ _).2 (.inr (hks ▸ hp))
         · obtain ⟨t', ht'⟩ := binds1 _ hk
           rw [Bind.name_wire hone ht'] at he; cases he; exact ht'
-      refine tryAll_complete (a := R) (fun fuel => ?_) _ hR fuel
+      rw [hR]
+      dsimp only
       rw [hC₁]
-      exact windowFrom_complete T v ih _ C₁ b'.name rfl hok₁ hβ₁ ha₁ (fun k hk => (hkeys₁ k).2 (.inr hk))
+      exact windowFrom_complete T v (ih hIr.1) _ C₁ b'.name rfl hok₁ hβ₁ ha₁ (fun k hk => (hkeys₁ k).2 (.inr hk))
         (fun x hx => (hnames₁ x).2 (.inr hx)) hsame' fuel
 
 /-- Verify's oracle comparison from a state `s0`, for a service whose reachable states keep an invariant `I` under
 which every step's out lines carry values of comparable types: unless it runs out of tries (`tryCap`), it reads a
 trace as passed exactly when some binding reads it. -/
 theorem readFrom_iff_of {I : State v → Prop}
-    (hI : ∀ s x, I s → I (step T v s x).state ∧ OutComparable v (step T v s x)) {s0 : State v} (h0 : I s0)
+    (hI : ∀ s x, I s → I (step T v s x).state ∧ OutReadable v (step T v s x)) {s0 : State v} (h0 : I s0)
     (lines : List (Nat × Line)) (h : ∀ k, (readFrom T v tryCap s0 {} lines).1 ≠ .limit k) :
     (readFrom T v tryCap s0 {} lines).1 = .passed ↔ Reads T v s0 {} lines := by
   have hok : Cands.Ok {} := ⟨by simp [Cands.keys], by simp [Cands.names], by simp, by simp⟩
@@ -1607,7 +1590,7 @@ theorem readFrom_iff_of {I : State v → Prop}
   refine ⟨fun hp => ?_, fun hr => ?_⟩
   · obtain ⟨β, -, hr⟩ := readFrom_sound hI lines _ _ h0 _ hok hp
     exact hr {} (hag β)
-  · have := readFrom_complete T v hr {} (fun _ => default) hok (fun _ h => by simp at h) (hag _) tryCap
+  · have := readFrom_complete T v hI hr h0 {} (fun _ => default) hok (fun _ h => by simp at h) (hag _) tryCap
     revert this h
     cases (readFrom T v tryCap s0 {} lines).1 <;> simp [Verdict.settled]
 

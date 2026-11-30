@@ -385,6 +385,8 @@ structure SpecV where
   /-- Each subscription's owner lists a source of its name and event type, as `spec` resolved it. -/
   sourced : ∀ v ∈ services, ∀ sub ∈ v.subscribes, ∀ o ∈ sub.source,
     (o, sub.name, sub.event) ∈ services.flatMap (·.sourceEntries) ++ externals.flatMap (·.sourceEntries)
+  /-- Each service's `declared` lists what the externals declare, as `spec` built it, in some order. -/
+  declared : ∀ v ∈ services, v.declared.Perm (externals.flatMap fun x => x.declares.map (x.name, ·))
 
 @[simp] theorem mem_byName {α : Type} {name : α → String} {xs : List α} {x : α} : x ∈ byName name xs ↔ x ∈ xs :=
   List.mem_mergeSort
@@ -410,6 +412,13 @@ theorem ExternalV.mem_sourceEntries_canon {x : ExternalV} {y : String × String 
     y ∈ x.canon.sourceEntries ↔ y ∈ x.sourceEntries := by
   simp [ExternalV.sourceEntries, ExternalV.canon]
 
+theorem perm_flatMap {α β : Type} {f g : α → List β} : (l : List α) → (∀ x ∈ l, (f x).Perm (g x)) →
+    (l.flatMap f).Perm (l.flatMap g)
+  | [], _ => .refl _
+  | a :: l, h => by
+    simp only [List.flatMap_cons]
+    exact (h a List.mem_cons_self).append (perm_flatMap l fun x hx => h x (List.mem_cons_of_mem _ hx))
+
 /-- The spec with its services, its externals and each of their lists in the order of names: the spec the engine
 checks, so that no output depends on the order the spec writes its lists in. -/
 def SpecV.canon (s : SpecV) : SpecV where
@@ -424,6 +433,13 @@ def SpecV.canon (s : SpecV) : SpecV where
     rcases h with ⟨u, hu, hy⟩ | ⟨x, hx, hy⟩
     · exact .inl ⟨u.canon, ⟨u, hu, rfl⟩, ServiceOf.mem_sourceEntries_canon.2 hy⟩
     · exact .inr ⟨x.canon, ⟨x, hx, rfl⟩, ExternalV.mem_sourceEntries_canon.2 hy⟩
+  declared := by
+    intro v hv
+    obtain ⟨w, hw, rfl⟩ := List.mem_map.1 (mem_byName.1 hv)
+    refine ((List.mergeSort_perm _ _).trans (s.declared w hw)).trans ?_
+    refine List.Perm.trans ?_ ((List.mergeSort_perm _ _).flatMap_right _).symm
+    rw [List.flatMap_map]
+    exact perm_flatMap _ fun x _ => ((List.mergeSort_perm _ _).map _).symm
 
 /-- A model: a scope per service of the root module's `spec()`, and the solver's resource limit per question. -/
 structure ModelV where

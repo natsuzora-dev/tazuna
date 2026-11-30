@@ -149,9 +149,9 @@ theorem pendingOf_mem {e : Ty} : (shs : List (PendingShape e)) → (id : Nat) �
     obtain ⟨sh, hsh, z, hz⟩ := pendingOf_mem shs id y
     exact ⟨sh, List.mem_cons_of_mem _ hsh, z, hz⟩
 
-/-- A request a state can hold asks with types the service may request, which are wire types. -/
-theorem atShapes_tys {p : Step.Pending v.event} (h : AtShapes (shapes v) p) :
-    p.request.input ∈ v.wireTys ∧ p.request.output ∈ v.wireTys ∧ ∀ j, p.request.rejection = some j → j ∈ v.wireTys := by
+/-- A request a state can hold is one an external declares, with its name and types. -/
+theorem atShapes_declared {p : Step.Pending v.event} (h : AtShapes (shapes v) p) : ∃ d, (p.external, d) ∈ v.declared ∧
+    d.name = p.request.name ∧ d.types = p.request.input :: p.request.output :: p.request.rejection.toList := by
   obtain ⟨x, hx⟩ := h
   obtain ⟨sh, hsh, y, hy⟩ := pendingOf_mem _ _ x
   rw [hx] at hy
@@ -163,32 +163,32 @@ theorem atShapes_tys {p : Step.Pending v.event} (h : AtShapes (shapes v) p) :
   · obtain ⟨r, hr, rfl⟩ := List.mem_map.1 hsh
     simp only [requestShapes, requestShapesAt, List.mem_flatMap] at hr
     obtain ⟨⟨o, d⟩, hd, hr⟩ := hr
-    have hdecl : ∀ t ∈ (match d with
-        | .externalCommand _ i o j => [i, o, j]
-        | .externalQuery _ i o _ => [i, o]
-        | _ => []), t ∈ v.wireTys := fun t ht => by
-      simp only [ServiceV.wireTys]
-      exact List.mem_cons_of_mem _ (List.mem_cons_of_mem _ (List.mem_append_left _ (List.mem_append_right _ (List.mem_flatMap.2 ⟨(o, d), hd, ht⟩))))
     cases d with
     | externalCommand n i o' j =>
-      simp only [List.mem_filterMap] at hr
-      obtain ⟨⟨aΓ, a⟩, -, hr⟩ := hr
+      obtain ⟨⟨aΓ, a⟩, -, hr⟩ := List.mem_filterMap.1 hr
       split at hr
-      · cases hr
-        refine ⟨hdecl i (by simp), hdecl o' (by simp), fun j' hj => ?_⟩
-        cases hj
-        exact hdecl j (by simp)
+      · cases hr; exact ⟨_, hd, rfl, rfl⟩
       · cases hr
     | externalQuery n i o' f =>
-      dsimp only at hr
       obtain ⟨_, -, hr⟩ := List.mem_flatMap.1 hr
       obtain ⟨⟨aΓ, a⟩, -, hr⟩ := List.mem_filterMap.1 hr
       split at hr
-      · cases hr
-        exact ⟨hdecl i (by simp), hdecl o' (by simp), fun j' hj => nomatch hj⟩
+      · cases hr; exact ⟨_, hd, rfl, rfl⟩
       · cases hr
     | command | query | source => simp at hr
   · simp at hsh
+
+/-- A request a state can hold asks with types the service may request, which are wire types. -/
+theorem atShapes_tys {p : Step.Pending v.event} (h : AtShapes (shapes v) p) :
+    p.request.input ∈ v.wireTys ∧ p.request.output ∈ v.wireTys ∧ ∀ j, p.request.rejection = some j → j ∈ v.wireTys := by
+  obtain ⟨d, hd, -, hts⟩ := atShapes_declared h
+  have hdecl : ∀ t ∈ d.types, t ∈ v.wireTys := fun t ht => by
+    simp only [ServiceV.wireTys]
+    refine List.mem_cons_of_mem _ (List.mem_cons_of_mem _ (List.mem_append_left _ (List.mem_append_right _
+      (List.mem_flatMap.2 ⟨(p.external, d), hd, ?_⟩))))
+    cases d <;> cases hrj : p.request.rejection <;> simp_all [DeclaredV.types]
+  rw [hts] at hdecl
+  exact ⟨hdecl _ (by simp), hdecl _ (by simp), fun j hj => hdecl _ (by simp [hj])⟩
 
 end
 

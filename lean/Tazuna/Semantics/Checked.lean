@@ -83,6 +83,9 @@ structure Checked (P : List AnySite) (E : List AnyEffectSite) (T : List TypeDecl
   wire : v.wireOk T = true
   /-- No two commands or queries share a name, so an in line's name picks one. -/
   requests : (v.commands.map (·.name) ++ v.queries.map (·.name)).Nodup
+  /-- Check's wireName rules: no two externals share a name and no external declares a name twice, so a request line's
+  external and name pick one declaration. -/
+  declaredOnce : (v.declared.map fun xd => (xd.1, xd.2.name)).Nodup
   /-- No two subscriptions name one source's event, so an event line picks one. -/
   subscriptions : (v.subscribes.map fun sub => (sub.source, sub.name)).Nodup
   /-- Check's unknownSource rule: every subscription has its source's owner, which an event line names. -/
@@ -334,7 +337,7 @@ theorem check_ok {T : List TypeDecl} {P : List AnySite} {E : List AnyEffectSite}
   have htables := List.filterMap_eq_nil_iff.1 (nilR hs)
   have hunknown := List.filterMap_eq_nil_iff.1 (nilR (nilL (nilL (nilL (nilL (nilL (nilL hs)))))))
   refine ⟨hP, hreach v hv, fun m hm => ?_, fun q hq => ?_, ⟨?_, fun m hm => ?_⟩,
-    fun x hx => ?_, hloaded v hv, ⟨?_, fun m hm => ?_, ?_, ?_⟩, hok v hv, ?_, ?_, fun sub hsub => ?_, ?_,
+    fun x hx => ?_, hloaded v hv, ⟨?_, fun m hm => ?_, ?_, ?_⟩, hok v hv, ?_, ?_, ?_, fun sub hsub => ?_, ?_,
     fun m hm => ?_, v.literalRules_of_ruleNameRules (hrules v hv)⟩
   · simpa using none_of_ite (hkeys m hm)
   · exact isFn_of_wire _ (none_of_ite (hwire (q.name ++ " output", q.output)
@@ -353,6 +356,19 @@ theorem check_ok {T : List TypeDecl} {P : List AnySite} {E : List AnyEffectSite}
   · exact none_of_ite (htables ("event", v.event) (by simp))
   · exact none_of_ite (htables ("caller", v.caller) (by simp))
   · exact nodup_of_duplicates (nilL (List.map_eq_nil_iff.1 (nilL (nilL hnames))))
+  · have hx : ∀ x ∈ s.externals, (x.declares.map (·.name)).Nodup := fun x hx => nodup_of_duplicates
+      (List.map_eq_nil_iff.1 (nilL (nilL (nilL (nilL (List.flatMap_eq_nil_iff.1 (nilR (nilL (nilL (nilL h)))) x hx))))))
+    have htop := (List.nodup_append.1 (nodup_of_duplicates
+      (List.map_eq_nil_iff.1 (nilR (nilL (nilL (nilL (nilL (nilL (nilL h)))))))))).2.1
+    refine ((s.declared v hv).map _).nodup_iff.2 ?_
+    simp only [List.map_flatMap, List.map_map, Function.comp_def]
+    refine List.pairwise_flatMap.2 ⟨fun x hx' => ?_, (List.pairwise_map.1 htop).imp fun hne p hp q hq hpq => ?_⟩
+    · simpa [List.map_map, Function.comp_def] using
+        (hx x hx').map (fun n => (x.name, n)) fun _ _ hab h => hab (Prod.mk.inj h).2
+    · simp only [List.mem_map] at hp hq
+      obtain ⟨_, -, rfl⟩ := hp
+      obtain ⟨_, -, rfl⟩ := hq
+      exact hne (Prod.mk.inj hpq).1
   · have h2 := nilR (nilL hnames)
     split at h2
     · assumption

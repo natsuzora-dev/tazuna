@@ -953,15 +953,23 @@ theorem wire_ordered {P : List AnySite} {E : List AnyEffectSite} (chk : Ir.Check
   exact ⟨(h t ht).1.2, (h t ht).2⟩
 
 /-- A step from a state of the invariant keeps it, and its out lines carry values of wire types, which are
-comparable. -/
+comparable, each request with the input type of the one declaration its external and name pick. -/
 theorem inv_out {P : List AnySite} {E : List AnyEffectSite} (chk : Ir.Checked P E T v) {s : State v} (hs : Inv P s) (x : Input v) :
-    Inv P (step T v s x).state ∧ OutComparable v (step T v s x) := by
+    Inv P (step T v s x).state ∧ OutReadable v (step T v s x) := by
   have hc : ∀ t ∈ v.wireTys, t.comparable = true := fun t ht => (wire_ordered chk ht).2
   refine ⟨step_inv T chk.reach s hs x, hc _ (List.mem_cons_of_mem _ List.mem_cons_self),
     fun w hw => hc _ ((step_outcome_tys T s x).1 w hw), fun w hw => hc _ ((step_outcome_tys T s x).2 w hw),
-    fun o ho => ?_⟩
-  obtain ⟨p, hp, rfl⟩ := step_outsWait T s x o ho
-  exact hc _ (atShapes_tys ((step_inv T chk.reach s hs x).shaped p hp)).1
+    fun o ho => ?_, fun o ho o' ho' hx hn => ?_⟩
+  · obtain ⟨p, hp, rfl⟩ := step_outsWait T s x o ho
+    exact hc _ (atShapes_tys ((step_inv T chk.reach s hs x).shaped p hp)).1
+  · obtain ⟨p, hp, rfl⟩ := step_outsWait T s x o ho
+    obtain ⟨p', hp', rfl⟩ := step_outsWait T s x o' ho'
+    obtain ⟨d, hd, hdn, hdt⟩ := atShapes_declared ((step_inv T chk.reach s hs x).shaped p hp)
+    obtain ⟨d', hd', hdn', hdt'⟩ := atShapes_declared ((step_inv T chk.reach s hs x).shaped p' hp')
+    simp only [Pending.line] at hx hn ⊢
+    have := eq_of_nodup_map (g := fun xd => xd.2.types) chk.declaredOnce hd hd' (by simp [hx, hdn, hdn', hn])
+    simp only [hdt, hdt', List.cons.injEq] at this
+    exact this.1
 
 theorem answerWire_names (ns : Names) (o : Ty) : (rj : Option Ty) → (x : (answerTy o rj).den0) →
     (ns.answerWire T o rj x).1 = ns.bind (idsOf T (answerTy o rj) x)

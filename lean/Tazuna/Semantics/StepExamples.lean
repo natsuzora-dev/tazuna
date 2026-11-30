@@ -198,9 +198,11 @@ def ev (x : Int) : Input loop := .event ⟨0, by decide⟩ x
 #guard (step prelude loop (State.init loop) (ev 3)).outcome.summary == "fault invalidEffect add rules [small]"
 -- More internal steps than the cascade bound is a fault.
 #guard (step prelude loop (State.init loop) (ev 1)).outcome.summary == "fault cascadeLimit"
-/-- A spec of the services without their subscriptions, so none needs a source's owner. -/
+/-- A spec of the services without their subscriptions, so none needs a source's owner, each declaring what the
+externals declare. -/
 def specOf (vs : List ServiceV) (xs : List ExternalV) : SpecV :=
-  ⟨vs.map fun v => { v with subscribes := [] }, xs, by simp⟩
+  ⟨vs.map fun v => { v with subscribes := [], declared := xs.flatMap fun x => x.declares.map (x.name, ·) }, xs, by simp,
+    by simp⟩
 -- Two services that list the same command and query break the owner rule, once for each.
 #guard ((SpecV.illegal prelude (specOf [svc, { svc with name := "other" }] []) [] [] fun _ => []) |>.filter (·.1 == .owner)).length == 2
 -- So does a service that declares an external's command.

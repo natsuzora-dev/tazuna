@@ -196,7 +196,8 @@ def Prim.den : (p : Prim) → (args : List Ty) → p.ok args = true → (p.ty.in
     let externals : List ExternalV := externals
     let declared := externals.flatMap fun x => x.declares.map (x.name, ·)
     let sources := services.flatMap (·.sourceEntries) ++ externals.flatMap (·.sourceEntries)
-    ⟨services.map (·.resolve declared (sourceOwner sources)), externals, resolve_sourced services externals declared⟩
+    ⟨services.map (·.resolve declared (sourceOwner sources)), externals, resolve_sourced services externals declared,
+      by simp [ServiceDecl.resolve, declared]⟩
   | .service, args, h => let d := Prim.dataOf h rfl
     fun (name, init, apply, subscribes, declares, machines, reactions, invariants, responses, cascade, scenarios, ()) =>
     let R := (Ty.param 0).inst args
