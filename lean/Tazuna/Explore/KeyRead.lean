@@ -28,14 +28,6 @@ end Lists
 section Read
 variable {σ σ' : Nat → Nat} {δ δ' : Int}
 
-theorem keyAltsBy_tag : (k : Nat) → (vs : List (List Ty)) → (y : (Ty.semAltsWith Dsl.base vs).1) →
-    ∃ m ≥ k, ∃ rest, keyAltsBy σ δ k vs y = .tuple (.int (m : Nat) :: rest)
-  | _, [], y => nomatch y
-  | k, _ :: _, .inl _ => ⟨k, Nat.le_refl k, _, rfl⟩
-  | k, _ :: vs, .inr y => by
-    obtain ⟨m, hm, rest, h⟩ := keyAltsBy_tag (k + 1) vs y
-    exact ⟨m, by omega, rest, h⟩
-
 variable {A B : Nat → Prop} {R : PBij}
 
 attribute [local instance] lexOrd in
@@ -44,9 +36,9 @@ mutual
 instants from the origin `-δ` to `-δ'`: a key reads every part `Ty.rel0` compares, on a comparable type. -/
 theorem keyBy_read (hR : ∀ c c', A c → B c' → σ c = σ' c' → R.rel c c') (hsh : R.shift = (δ - δ')) :
     (t : Ty) → t.comparable = true → (x y : t.den0) → (∀ c ∈ ctrsIn t x, A c) → (∀ c ∈ ctrsIn t y, B c) →
-    keyBy σ δ t x = keyBy σ' δ' t y → Ty.rel0 R t x y
+    Ty.canonBy σ δ t x = Ty.canonBy σ' δ' t y → Ty.rel0 R t x y
   | .int, _, x, y, _, _, h | .span, _, x, y, _, _, h => Erl.int.inj h
-  | .bool, _, x, y, _, _, h => by cases x <;> cases y <;> first | rfl | exact absurd h (by simp [keyBy])
+  | .bool, _, x, y, _, _, h => by cases x <;> cases y <;> first | rfl | exact absurd h (by simp [Ty.canonBy])
   | .str, _, x, y, _, _, h => Subtype.ext (Erl.bin.inj h)
   | .point .ms, _, x, y, _, _, h => by
     have e := Erl.int.inj h
@@ -56,10 +48,10 @@ theorem keyBy_read (hR : ∀ c c', A c → B c' → σ c = σ' c' → R.rel c c'
     omega
   | .point .day, _, x, y, _, _, h => Erl.int.inj h
   | .id, _, .fresh c i, .fresh c' i', hx, hy, h => by
-    simp only [keyBy, Erl.tuple.injEq, List.cons.injEq, Erl.int.injEq, Int.ofNat_inj, and_true] at h
+    simp only [Ty.canonBy, Erl.tuple.injEq, List.cons.injEq, Erl.int.injEq, Int.ofNat_inj, and_true] at h
     exact .inr ⟨c, c', i, hR c c' (hx c (by simp [ctrsIn])) (hy c' (by simp [ctrsIn])) h.1, rfl, h.2 ▸ rfl⟩
   | .id, _, .named s, .named s', _, _, h => .inl ⟨s, rfl, by rw [Subtype.ext (Erl.bin.inj h)]⟩
-  | .id, _, .fresh .., .named _, _, _, h | .id, _, .named _, .fresh .., _, _, h => by simp [keyBy] at h
+  | .id, _, .fresh .., .named _, _, _, h | .id, _, .named _, .fresh .., _, _, h => by simp [Ty.canonBy] at h
   | .list t, hc, xs, ys, hx, hy, h =>
     forall2_of_map_eq2 (Erl.list.inj h) fun a ha b hb e =>
       keyBy_read hR hsh t hc a b (fun c hc' => hx c (List.mem_flatMap.2 ⟨a, ha, hc'⟩))
@@ -70,7 +62,7 @@ theorem keyBy_read (hR : ∀ c c', A c → B c' → σ c = σ' c' → R.rel c c'
         (fun c hc' => hy c (List.mem_flatMap.2 ⟨b, hb, hc'⟩)) e
   | .table k v, hc, x, y, hx, hy, h => by
     simp only [Ty.comparable, Bool.and_eq_true] at hc
-    simp only [keyBy, Erl.map.injEq] at h
+    simp only [Ty.canonBy, Erl.map.injEq] at h
     have hp := (Erl.sort_eq_iff _ _).1 ((map_fst_snd_iff _ _).1 h)
     refine (Ir.multi_of_perm_map _ _ hp).imp_mem fun a ha b hb e => ?_
     simp only [Prod.mk.injEq] at e
@@ -88,41 +80,41 @@ theorem keyBy_read (hR : ∀ c c', A c → B c' → σ c = σ' c' → R.rel c c'
     cases k <;> simp [Ty.comparable] at hc
     revert x y
     show ∀ x y : Nat, (∀ c ∈ ctrsIn (.dsl .fresh _) x, A c) → (∀ c ∈ ctrsIn (.dsl .fresh _) y, B c) →
-      keyBy σ δ (.dsl .fresh _) x = keyBy σ' δ' (.dsl .fresh _) y → R.rel x y
+      Ty.canonBy σ δ (.dsl .fresh _) x = Ty.canonBy σ' δ' (.dsl .fresh _) y → R.rel x y
     intro x y hx hy h
-    simp only [keyBy, Erl.int.injEq, Int.ofNat_inj] at h
+    simp only [Ty.canonBy, Erl.int.injEq, Int.ofNat_inj] at h
     exact hR x y (hx x (by simp [ctrsIn])) (hy y (by simp [ctrsIn])) h
 theorem keysBy_read (hR : ∀ c c', A c → B c' → σ c = σ' c' → R.rel c c') (hsh : R.shift = (δ - δ')) :
     (ts : List Ty) → Ty.comparables ts = true → (x y : (Ty.semsWith Dsl.base ts).1) →
-    (∀ c ∈ ctrssIn ts x, A c) → (∀ c ∈ ctrssIn ts y, B c) → keysBy σ δ ts x = keysBy σ' δ' ts y →
+    (∀ c ∈ ctrssIn ts x, A c) → (∀ c ∈ ctrssIn ts y, B c) → Ty.canonsBy σ δ ts x = Ty.canonsBy σ' δ' ts y →
     Ty.relsWith Dsl.base (Dsl.rel0 R) R ts x y
   | [], _, (), (), _, _, _ => trivial
   | t :: ts, hc, (x, xs), (y, ys), hx, hy, h => by
     simp only [Ty.comparables, Bool.and_eq_true] at hc
-    simp only [keysBy, List.cons.injEq] at h
+    simp only [Ty.canonsBy, List.cons.injEq] at h
     exact ⟨keyBy_read hR hsh t hc.1 x y (fun c h' => hx c (List.mem_append_left _ h'))
         (fun c h' => hy c (List.mem_append_left _ h')) h.1,
       keysBy_read hR hsh ts hc.2 xs ys (fun c h' => hx c (List.mem_append_right _ h'))
         (fun c h' => hy c (List.mem_append_right _ h')) h.2⟩
 theorem keyAltsBy_read (hR : ∀ c c', A c → B c' → σ c = σ' c' → R.rel c c') (hsh : R.shift = (δ - δ'))
     (k : Nat) : (vs : List (List Ty)) → Ty.comparabless vs = true → (x y : (Ty.semAltsWith Dsl.base vs).1) →
-    (∀ c ∈ ctrsAltsIn vs x, A c) → (∀ c ∈ ctrsAltsIn vs y, B c) → keyAltsBy σ δ k vs x = keyAltsBy σ' δ' k vs y →
+    (∀ c ∈ ctrsAltsIn vs x, A c) → (∀ c ∈ ctrsAltsIn vs y, B c) → Ty.canonAltsBy σ δ k vs x = Ty.canonAltsBy σ' δ' k vs y →
     Ty.relAltsWith Dsl.base (Dsl.rel0 R) R vs x y
   | [], _, x, _, _, _, _ => nomatch x
   | fs :: _, hc, .inl x, .inl y, hx, hy, h => by
     simp only [Ty.comparabless, Bool.and_eq_true] at hc
-    simp only [keyAltsBy, Erl.tuple.injEq, List.cons.injEq, true_and] at h
+    simp only [Ty.canonAltsBy, Erl.tuple.injEq, List.cons.injEq, true_and] at h
     exact keysBy_read hR hsh fs hc.1 x y hx hy h
   | _ :: vs, hc, .inr x, .inr y, hx, hy, h => by
     simp only [Ty.comparabless, Bool.and_eq_true] at hc
     exact keyAltsBy_read hR hsh (k + 1) vs hc.2 x y hx hy h
   | _ :: vs, _, .inl x, .inr y, _, _, h => by
-    obtain ⟨m, hm, rest, ht⟩ := keyAltsBy_tag (σ := σ') (δ := δ') (k + 1) vs y
-    simp only [keyAltsBy, ht, Erl.tuple.injEq, List.cons.injEq, Erl.int.injEq, Int.ofNat_inj] at h
+    obtain ⟨m, hm, rest, ht⟩ := Ty.canonAltsBy_tag σ' δ' (k + 1) vs y
+    simp only [Ty.canonAltsBy, ht, Erl.tuple.injEq, List.cons.injEq, Erl.int.injEq, Int.ofNat_inj] at h
     omega
   | _ :: vs, _, .inr x, .inl y, _, _, h => by
-    obtain ⟨m, hm, rest, ht⟩ := keyAltsBy_tag (σ := σ) (δ := δ) (k + 1) vs x
-    simp only [keyAltsBy, ht, Erl.tuple.injEq, List.cons.injEq, Erl.int.injEq, Int.ofNat_inj] at h
+    obtain ⟨m, hm, rest, ht⟩ := Ty.canonAltsBy_tag σ δ (k + 1) vs x
+    simp only [Ty.canonAltsBy, ht, Erl.tuple.injEq, List.cons.injEq, Erl.int.injEq, Int.ofNat_inj] at h
     omega
 end
 

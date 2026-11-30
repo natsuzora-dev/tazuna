@@ -389,12 +389,12 @@ def Node.key (n : Node v) : Erl :=
   let ω := n.wireRen
   let δ := -s.now
   .tuple [.int (belowOf n.ctrs s.fresh).size, .int (belowOf (s.pending.map (·.id)) s.nextId).size,
-    keyBy σ δ v.records s.records,
+    Ty.canonBy σ δ v.records s.records,
     .list (s.machines.toSigma.map fun ⟨m, insts⟩ =>
-      .list (insts.map fun i => .tuple [keyBy σ δ m.key i.key, keyBy σ δ m.state i.state])),
+      .list (insts.map fun i => .tuple [Ty.canonBy σ δ m.key i.key, Ty.canonBy σ δ m.state i.state])),
     .list (s.pending.map (pendingKey σ ω δ)),
-    .list (n.shown.map (keyBy σ δ .id)),
-    .list (n.watch.map fun trs => .list (trs.map fun (ev, t) => .tuple [keyBy σ δ v.event ev, .int (t + δ)]))]
+    .list (n.shown.map (Ty.canonBy σ δ .id)),
+    .list (n.watch.map fun trs => .list (trs.map fun (ev, t) => .tuple [Ty.canonBy σ δ v.event ev, .int (t + δ)]))]
 
 /-- A structural hash of a term. -/
 partial def Erl.hash : Erl → UInt64

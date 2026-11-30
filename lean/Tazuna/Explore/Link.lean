@@ -158,9 +158,9 @@ theorem machines_read {r e : Ty} (hR : ∀ c c', A c → B c' → σ c = σ' c' 
     (∀ x ∈ xs.toSigma, ∀ i ∈ x.2, ∀ c ∈ ctrsIn x.1.key i.key ++ ctrsIn x.1.state i.state, A c) →
     (∀ x ∈ ys.toSigma, ∀ i ∈ x.2, ∀ c ∈ ctrsIn x.1.key i.key ++ ctrsIn x.1.state i.state, B c) →
     (xs.toSigma.map fun ⟨m, insts⟩ =>
-      Erl.list (insts.map fun (i : Instance m) => .tuple [keyBy σ δ m.key i.key, keyBy σ δ m.state i.state])) =
+      Erl.list (insts.map fun (i : Instance m) => .tuple [Ty.canonBy σ δ m.key i.key, Ty.canonBy σ δ m.state i.state])) =
       (ys.toSigma.map fun ⟨m, insts⟩ =>
-        Erl.list (insts.map fun (i : Instance m) => .tuple [keyBy σ' δ' m.key i.key, keyBy σ' δ' m.state i.state])) →
+        Erl.list (insts.map fun (i : Instance m) => .tuple [Ty.canonBy σ' δ' m.key i.key, Ty.canonBy σ' δ' m.state i.state])) →
     Machines.Ren R.ctr xs ys
   | _, _, .nil, .nil, _, _, _ => trivial
   | m :: _, hms, .cons l rest, .cons l' rest', hx, hy, h => by

@@ -96,14 +96,6 @@ end
 section Canon
 variable {R : PBij} {σ1 σ2 σ1' σ2' : Nat → Nat}
 
-theorem Ty.canonAltsBy_tag (σ : Nat → Nat) : (k : Nat) → (vs : List (List Ty)) → (y : (Ty.semAltsWith Dsl.base vs).1) →
-    ∃ m ≥ k, ∃ rest, Ty.canonAltsBy σ k vs y = .tuple (.int (m : Nat) :: rest)
-  | _, [], y => nomatch y
-  | k, _ :: _, .inl _ => ⟨k, Nat.le_refl k, _, rfl⟩
-  | k, _ :: vs, .inr y => by
-    obtain ⟨m, hm, rest, h⟩ := Ty.canonAltsBy_tag σ (k + 1) vs y
-    exact ⟨m, by omega, rest, h⟩
-
 theorem PBij.point_det {u : TimeUnit} {a b b' : Int} (h : R.point u a b) (h' : R.point u a b') : b = b' := by
   cases u with
   | day => exact h.symm.trans h'
@@ -116,12 +108,17 @@ mutual
 renaming `R` relates them (`hσ`): `Ty.canonBy` reads a counter only through `σ`, an instant as moved by `R` on both
 sides, and a bag or table as a multiset. -/
 theorem Ty.canonBy_transport (hσ : ∀ {c c' d d'}, R.rel c c' → R.rel d d' → σ1 c = σ2 d → σ1' c' = σ2' d') : (t : Ty) → {x x' y y' : t.den0} → Ty.rel0 R t x x' → Ty.rel0 R t y y' →
-    Ty.canonBy σ1 t x = Ty.canonBy σ2 t y → Ty.canonBy σ1' t x' = Ty.canonBy σ2' t y'
+    Ty.canonBy σ1 0 t x = Ty.canonBy σ2 0 t y → Ty.canonBy σ1' 0 t x' = Ty.canonBy σ2' 0 t y'
   | .int, _, _, _, _, hx, hy, h | .str, _, _, _, _, hx, hy, h | .span, _, _, _, _, hx, hy, h => by
     cases hx; cases hy; exact h
   | .bool, x, _, y, _, hx, hy, h => by
     cases hx; cases hy; cases x <;> cases y <;> first | rfl | exact absurd h (by simp [Ty.canonBy])
-  | .point _, _, _, _, _, hx, hy, h => by
+  | .point .ms, x, _, y, _, hx, hy, h => by
+    have e : x = y := by have e := Erl.int.inj h; rwa [Int.add_zero, Int.add_zero] at e
+    subst e
+    show Erl.int (_ + 0) = Erl.int (_ + 0)
+    rw [PBij.point_det hx hy]
+  | .point .day, _, _, _, _, hx, hy, h => by
     have e : _ = _ := Erl.int.inj h
     subst e
     exact congrArg Erl.int (PBij.point_det hx hy)
@@ -155,25 +152,25 @@ theorem Ty.canonBy_transport (hσ : ∀ {c c' d d'}, R.rel c c' → R.rel d d' �
       | exact congrArg (fun n : Nat => Erl.int n) (hσ hx hy (Int.ofNat_inj.1 (Erl.int.inj h)))
 theorem Ty.canonsBy_transport (hσ : ∀ {c c' d d'}, R.rel c c' → R.rel d d' → σ1 c = σ2 d → σ1' c' = σ2' d') : (ts : List Ty) → {x x' y y' : (Ty.semsWith Dsl.base ts).1} →
     Ty.relsWith Dsl.base (Dsl.rel0 R) R ts x x' → Ty.relsWith Dsl.base (Dsl.rel0 R) R ts y y' →
-    Ty.canonsBy σ1 ts x = Ty.canonsBy σ2 ts y → Ty.canonsBy σ1' ts x' = Ty.canonsBy σ2' ts y'
+    Ty.canonsBy σ1 0 ts x = Ty.canonsBy σ2 0 ts y → Ty.canonsBy σ1' 0 ts x' = Ty.canonsBy σ2' 0 ts y'
   | [], _, _, _, _, _, _, _ => rfl
   | t :: ts, (_, _), (_, _), (_, _), (_, _), ⟨hx, hxs⟩, ⟨hy, hys⟩, h => by
     simp only [Ty.canonsBy, List.cons.injEq] at h ⊢
     exact ⟨Ty.canonBy_transport hσ t hx hy h.1, Ty.canonsBy_transport hσ ts hxs hys h.2⟩
 theorem Ty.canonAltsBy_transport (hσ : ∀ {c c' d d'}, R.rel c c' → R.rel d d' → σ1 c = σ2 d → σ1' c' = σ2' d') (k : Nat) : (vs : List (List Ty)) → {x x' y y' : (Ty.semAltsWith Dsl.base vs).1} →
     Ty.relAltsWith Dsl.base (Dsl.rel0 R) R vs x x' → Ty.relAltsWith Dsl.base (Dsl.rel0 R) R vs y y' →
-    Ty.canonAltsBy σ1 k vs x = Ty.canonAltsBy σ2 k vs y → Ty.canonAltsBy σ1' k vs x' = Ty.canonAltsBy σ2' k vs y'
+    Ty.canonAltsBy σ1 0 k vs x = Ty.canonAltsBy σ2 0 k vs y → Ty.canonAltsBy σ1' 0 k vs x' = Ty.canonAltsBy σ2' 0 k vs y'
   | [], x, _, _, _, _, _, _ => nomatch x
   | fs :: _, .inl _, .inl _, .inl _, .inl _, hx, hy, h => by
     simp only [Ty.canonAltsBy, Erl.tuple.injEq, List.cons.injEq, true_and] at h ⊢
     exact Ty.canonsBy_transport hσ fs hx hy h
   | _ :: vs, .inr _, .inr _, .inr _, .inr _, hx, hy, h => Ty.canonAltsBy_transport hσ (k + 1) vs hx hy h
   | _ :: vs, .inl _, .inl _, .inr y, .inr _, _, _, h => by
-    obtain ⟨m, hm, rest, ht⟩ := Ty.canonAltsBy_tag σ2 (k + 1) vs y
+    obtain ⟨m, hm, rest, ht⟩ := Ty.canonAltsBy_tag σ2 0 (k + 1) vs y
     simp only [Ty.canonAltsBy, ht, Erl.tuple.injEq, List.cons.injEq, Erl.int.injEq, Int.ofNat_inj] at h
     omega
   | _ :: vs, .inr x, .inr _, .inl _, .inl _, _, _, h => by
-    obtain ⟨m, hm, rest, ht⟩ := Ty.canonAltsBy_tag σ1 (k + 1) vs x
+    obtain ⟨m, hm, rest, ht⟩ := Ty.canonAltsBy_tag σ1 0 (k + 1) vs x
     simp only [Ty.canonAltsBy, ht, Erl.tuple.injEq, List.cons.injEq, Erl.int.injEq, Int.ofNat_inj] at h
     omega
   | _ :: _, .inl _, .inr _, _, _, hx, _, _ | _ :: _, .inr _, .inl _, _, _, hx, _, _

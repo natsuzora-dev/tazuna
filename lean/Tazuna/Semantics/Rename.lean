@@ -354,38 +354,48 @@ section Canon
 attribute [local instance] lexOrd
 
 mutual
-/-- A data value as a term, with each fresh id's step counter renamed by `σ`. -/
-def Ty.canonBy (σ : Nat → Nat) : (t : Ty) → t.den0 → Erl
+/-- A data value as a term, with each fresh id's step counter renamed by `σ` and each instant moved by `δ`
+milliseconds. -/
+def Ty.canonBy (σ : Nat → Nat) (δ : Int) : (t : Ty) → t.den0 → Erl
   | .int, n | .span, n => .int n
   | .bool, true => .tuple [.int 0]
   | .bool, false => .tuple [.int 1]
   | .str, s => .bin s.1
-  | .list t, xs => .list (xs.map (Ty.canonBy σ t))
-  | .bag t, xs => .list (Erl.sort (xs.map (Ty.canonBy σ t)))
-  | .tuple ts, x => .tuple (Ty.canonsBy σ ts x)
-  | .adt _ _ vs, x => Ty.canonAltsBy σ 0 vs x
+  | .list t, xs => .list (xs.map (Ty.canonBy σ δ t))
+  | .bag t, xs => .list (Erl.sort (xs.map (Ty.canonBy σ δ t)))
+  | .tuple ts, x => .tuple (Ty.canonsBy σ δ ts x)
+  | .adt _ _ vs, x => Ty.canonAltsBy σ δ 0 vs x
   | .table k v, x =>
-    let ps := Erl.sort (x.1.map fun e => (Ty.canonBy σ k e.1, Ty.canonBy σ v e.2))
+    let ps := Erl.sort (x.1.map fun e => (Ty.canonBy σ δ k e.1, Ty.canonBy σ δ v e.2))
     .map (ps.map (·.1)) (ps.map (·.2))
-  | .point _, d => .int d
+  | .point .ms, d => .int ((show Int from d) + δ)
+  | .point .day, d => .int d
   | .id, .fresh s i => .tuple [.int (σ s), .int i]
   | .id, .named s => .bin s.1
   | .dsl .fresh _, n => .int (σ (show Nat from n))
   | .param _, _ | .fn .., _ | .dsl .., _ => .atom ""
-def Ty.canonsBy (σ : Nat → Nat) : (ts : List Ty) → (Ty.semsWith Dsl.base ts).1 → List Erl
+def Ty.canonsBy (σ : Nat → Nat) (δ : Int) : (ts : List Ty) → (Ty.semsWith Dsl.base ts).1 → List Erl
   | [], () => []
-  | t :: ts, (x, xs) => Ty.canonBy σ t x :: Ty.canonsBy σ ts xs
-def Ty.canonAltsBy (σ : Nat → Nat) (k : Nat) : (vs : List (List Ty)) → (Ty.semAltsWith Dsl.base vs).1 → Erl
+  | t :: ts, (x, xs) => Ty.canonBy σ δ t x :: Ty.canonsBy σ δ ts xs
+def Ty.canonAltsBy (σ : Nat → Nat) (δ : Int) (k : Nat) : (vs : List (List Ty)) → (Ty.semAltsWith Dsl.base vs).1 → Erl
   | [], x => nomatch x
-  | fs :: _, .inl x => .tuple (.int k :: Ty.canonsBy σ fs x)
-  | _ :: vs, .inr y => Ty.canonAltsBy σ (k + 1) vs y
+  | fs :: _, .inl x => .tuple (.int k :: Ty.canonsBy σ δ fs x)
+  | _ :: vs, .inr y => Ty.canonAltsBy σ δ (k + 1) vs y
 end
 
+theorem Ty.canonAltsBy_tag (σ : Nat → Nat) (δ : Int) : (k : Nat) → (vs : List (List Ty)) → (y : (Ty.semAltsWith Dsl.base vs).1) →
+    ∃ m ≥ k, ∃ rest, Ty.canonAltsBy σ δ k vs y = .tuple (.int (m : Nat) :: rest)
+  | _, [], y => nomatch y
+  | k, _ :: _, .inl _ => ⟨k, Nat.le_refl k, _, rfl⟩
+  | k, _ :: vs, .inr y => by
+    obtain ⟨m, hm, rest, h⟩ := Ty.canonAltsBy_tag σ δ (k + 1) vs y
+    exact ⟨m, by omega, rest, h⟩
+
 /-- A data value as a term that two values share exactly when `==` holds between them, on comparable types. -/
-abbrev Ty.canon (t : Ty) (x : t.den0) : Erl := Ty.canonBy _root_.id t x
-abbrev Ty.canons (ts : List Ty) (x : (Ty.semsWith Dsl.base ts).1) : List Erl := Ty.canonsBy _root_.id ts x
+abbrev Ty.canon (t : Ty) (x : t.den0) : Erl := Ty.canonBy _root_.id 0 t x
+abbrev Ty.canons (ts : List Ty) (x : (Ty.semsWith Dsl.base ts).1) : List Erl := Ty.canonsBy _root_.id 0 ts x
 abbrev Ty.canonAlts (k : Nat) (vs : List (List Ty)) (x : (Ty.semAltsWith Dsl.base vs).1) : Erl :=
-  Ty.canonAltsBy _root_.id k vs x
+  Ty.canonAltsBy _root_.id 0 k vs x
 
 theorem Ty.canonAlts_tag : (k : Nat) → (vs : List (List Ty)) → (y : (Ty.semAltsWith Dsl.base vs).1) →
     ∃ m ≥ k, ∃ rest, Ty.canonAlts k vs y = .tuple (.int (m : Nat) :: rest)
@@ -401,7 +411,9 @@ theorem Ty.canon_iff : (t : Ty) → t.comparable = true → (x y : t.den0) →
   | .int, _, x, y | .span, _, x, y => (beq_iff_eq (α := Int) (a := x) (b := y)).trans ⟨congrArg Erl.int, Erl.int.inj⟩
   | .bool, _, x, y => by cases x <;> cases y <;> simp [Ty.semWith, Ty.canon, Ty.canonBy]
   | .str, _, x, y => (beq_iff_eq (α := Str) (a := x) (b := y)).trans ⟨fun h => h ▸ rfl, fun h => Subtype.ext (Erl.bin.inj h)⟩
-  | .point _, _, x, y => (beq_iff_eq (α := Int) (a := x) (b := y)).trans ⟨congrArg Erl.int, Erl.int.inj⟩
+  | .point .ms, _, x, y => (beq_iff_eq (α := Int) (a := x) (b := y)).trans
+    ⟨fun h => h ▸ rfl, fun h => by have e := Erl.int.inj h; dsimp only at e; omega⟩
+  | .point .day, _, x, y => (beq_iff_eq (α := Int) (a := x) (b := y)).trans ⟨congrArg Erl.int, Erl.int.inj⟩
   | .param _, _, x, y => by simp [Ty.semWith, Ty.canon, Ty.canonBy]
   | .id, _, x, y => by cases x <;> cases y <;> simp [Ty.semWith, Ty.canon, Ty.canonBy, Subtype.ext_iff]; omega
   | .list t, h, xs, ys => by
@@ -468,21 +480,20 @@ mutual
 /-- Related data values are one term once each side's counters are renamed so that related counters meet:
 `Ty.canonBy` reads exactly what `Ty.rel0` compares by equality, and reads functions as nothing. -/
 theorem Ty.canonBy_rel {R : PBij} {σ σ' : Nat → Nat} (hσ : ∀ {c c'}, R.rel c c' → σ' c = σ c') (hshift : R.shift = 0) :
-    (t : Ty) → (x y : t.den0) → Ty.rel0 R t x y → Ty.canonBy σ' t x = Ty.canonBy σ t y
+    (t : Ty) → (x y : t.den0) → Ty.rel0 R t x y → Ty.canonBy σ' 0 t x = Ty.canonBy σ 0 t y
   | .int, _, _, h | .str, _, _, h | .span, _, _, h => by
-    show Ty.canonBy σ' _ _ = Ty.canonBy σ _ _
+    show Ty.canonBy σ' 0 _ _ = Ty.canonBy σ 0 _ _
     cases h; rfl
   | .bool, x, _, h => by
     obtain rfl : _ = _ := h
     cases x <;> rfl
-  | .point _, _, _, h => by
-    show Erl.int _ = Erl.int _
-    rw [PBij.point_eq hshift h]
+  | .point u, _, _, h => by
+    cases u <;> simp only [Ty.canonBy] <;> rw [PBij.point_eq hshift h]
   | .list t, _, _, h => congrArg Erl.list (forall2_map_eq _ _ (Ty.canonBy_rel hσ hshift t) h)
   | .bag t, _, _, h => congrArg Erl.list (Multi.sort_map (Ty.canonBy_rel hσ hshift t) h)
   | .table k v, x, y, h => by
-    have e := Multi.sort_map (f := fun e => (Ty.canonBy σ' k e.1, Ty.canonBy σ' v e.2))
-      (g := fun e => (Ty.canonBy σ k e.1, Ty.canonBy σ v e.2))
+    have e := Multi.sort_map (f := fun e => (Ty.canonBy σ' 0 k e.1, Ty.canonBy σ' 0 v e.2))
+      (g := fun e => (Ty.canonBy σ 0 k e.1, Ty.canonBy σ 0 v e.2))
       (fun a b hab => by rw [Ty.canonBy_rel hσ hshift k _ _ hab.1, Ty.canonBy_rel hσ hshift v _ _ hab.2]) h
     simp only [Ty.canonBy, e]
   | .tuple ts, x, y, h => congrArg Erl.tuple (Ty.canonsBy_rel hσ hshift ts x y h)
@@ -496,13 +507,13 @@ theorem Ty.canonBy_rel {R : PBij} {σ σ' : Nat → Nat} (hσ : ∀ {c c'}, R.re
     cases k <;> first | rfl | exact congrArg (fun n : Nat => Erl.int n) (hσ h)
 theorem Ty.canonsBy_rel {R : PBij} {σ σ' : Nat → Nat} (hσ : ∀ {c c'}, R.rel c c' → σ' c = σ c') (hshift : R.shift = 0) :
     (ts : List Ty) → (x y : (Ty.semsWith Dsl.base ts).1) → Ty.relsWith Dsl.base (Dsl.rel0 R) R ts x y →
-    Ty.canonsBy σ' ts x = Ty.canonsBy σ ts y
+    Ty.canonsBy σ' 0 ts x = Ty.canonsBy σ 0 ts y
   | [], (), (), _ => rfl
   | t :: ts, (x, xs), (y, ys), ⟨h, hs⟩ => by
     simp only [Ty.canonsBy, Ty.canonBy_rel hσ hshift t x y h, Ty.canonsBy_rel hσ hshift ts xs ys hs]
 theorem Ty.canonAltsBy_rel {R : PBij} {σ σ' : Nat → Nat} (hσ : ∀ {c c'}, R.rel c c' → σ' c = σ c') (hshift : R.shift = 0) (k : Nat) :
     (vs : List (List Ty)) → (x y : (Ty.semAltsWith Dsl.base vs).1) →
-    Ty.relAltsWith Dsl.base (Dsl.rel0 R) R vs x y → Ty.canonAltsBy σ' k vs x = Ty.canonAltsBy σ k vs y
+    Ty.relAltsWith Dsl.base (Dsl.rel0 R) R vs x y → Ty.canonAltsBy σ' 0 k vs x = Ty.canonAltsBy σ 0 k vs y
   | [], x, _, _ => nomatch x
   | fs :: _, .inl x, .inl y, h => by simp only [Ty.canonAltsBy, Ty.canonsBy_rel hσ hshift fs x y h]
   | _ :: vs, .inr x, .inr y, h => Ty.canonAltsBy_rel hσ hshift (k + 1) vs x y h

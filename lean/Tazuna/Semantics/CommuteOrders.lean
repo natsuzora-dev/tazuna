@@ -50,9 +50,9 @@ def siteTerm (s : SiteId) : Erl := .tuple [.bin s.global, .int s.ordinal]
 
 /-- A kept function by its site and captured values. The values' types are part of the term, as in every term of a
 value whose type differs between items, so that equal terms read values of one type. -/
-def funTerm {t : Ty} (f : Fun t) : Erl := .tuple [siteTerm f.site, Ty.term (.tuple f.Γ), Ty.canonBy σ (.tuple f.Γ) f.env]
+def funTerm {t : Ty} (f : Fun t) : Erl := .tuple [siteTerm f.site, Ty.term (.tuple f.Γ), Ty.canonBy σ 0 (.tuple f.Γ) f.env]
 
-def wireTerm (w : WireVal) : Erl := .tuple [Ty.term w.1, Ty.canonBy σ w.1 w.2]
+def wireTerm (w : WireVal) : Erl := .tuple [Ty.term w.1, Ty.canonBy σ 0 w.1 w.2]
 
 def senderTerm : Sender → Erl
   | .machine n k => .tuple [.bin n, wireTerm σ k]
@@ -60,15 +60,15 @@ def senderTerm : Sender → Erl
 
 /-- A request, with its kept functions read by `fn`. -/
 def requestTerm {e : Ty} (r : RequestV e) : Erl :=
-  .tuple [.bin r.name, Ty.term r.input, Ty.canonBy σ r.input r.value, .list (r.ensures.toList.map fun f => fn f),
+  .tuple [.bin r.name, Ty.term r.input, Ty.canonBy σ 0 r.input r.value, .list (r.ensures.toList.map fun f => fn f),
     fn r.onAnswer]
 
 def ownTerm {e : Ty} : OwnEffectV e → Erl
-  | .command n _ i _ value f => .tuple [.atom "command", .bin n, Ty.term i, Ty.canonBy σ i value, fn f]
-  | .query n _ i _ value f => .tuple [.atom "query", .bin n, Ty.term i, Ty.canonBy σ i value, fn f]
+  | .command n _ i _ value f => .tuple [.atom "command", .bin n, Ty.term i, Ty.canonBy σ 0 i value, fn f]
+  | .query n _ i _ value f => .tuple [.atom "query", .bin n, Ty.term i, Ty.canonBy σ 0 i value, fn f]
 
 def instTerm {r e : Ty} {m : MachineV r e} (i : Instance m) : Erl :=
-  .tuple [Ty.canonBy σ m.key i.key, Ty.canonBy σ m.state i.state]
+  .tuple [Ty.canonBy σ 0 m.key i.key, Ty.canonBy σ 0 m.state i.state]
 
 def machinesTerm {r e : Ty} : {ms : List (MachineV r e)} → Machines ms → List Erl
   | [], .nil => []
@@ -77,11 +77,11 @@ def machinesTerm {r e : Ty} : {ms : List (MachineV r e)} → Machines ms → Lis
 /-- A step in progress as one term, with fresh ids' counters renamed by `σ`, wire ids by `τ` and kept functions read
 by `fn`, and every multiset as a sorted list. -/
 def accTerm (a : Acc v) : Erl :=
-  .tuple [Ty.canonBy σ v.records a.state.records, .list (machinesTerm σ a.state.machines),
+  .tuple [Ty.canonBy σ 0 v.records a.state.records, .list (machinesTerm σ a.state.machines),
     .list (Erl.sort (a.state.pending.map fun p =>
       .tuple [.int (τ p.id), senderTerm σ p.sender, .bin p.external, requestTerm σ fn p.request])),
     .int a.state.now, .int a.state.fresh, .int a.state.nextId,
-    .list (Erl.sort (a.events.map (Ty.canonBy σ v.event))),
+    .list (Erl.sort (a.events.map (Ty.canonBy σ 0 v.event))),
     .list (Erl.sort (a.out.map fun o => .tuple [.int (τ o.id), .bin o.external, .bin o.name, wireTerm σ o.input])),
     .list (Erl.sort (a.own.map (ownTerm σ fn)))]
 

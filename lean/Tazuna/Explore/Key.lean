@@ -69,35 +69,6 @@ end
 section Key
 attribute [local instance] lexOrd
 
-mutual
-/-- A data value as a term, with each fresh id's step counter renamed by `σ` and each instant moved by `δ`
-milliseconds: `Ty.canonBy` with a time shift. -/
-def keyBy (σ : Nat → Nat) (δ : Int) : (t : Ty) → t.den0 → Erl
-  | .int, n | .span, n => .int n
-  | .str, s => .bin s.1
-  | .bool, true => .tuple [.int 0]
-  | .bool, false => .tuple [.int 1]
-  | .list t, xs => .list (xs.map (keyBy σ δ t))
-  | .bag t, xs => .list (Erl.sort (xs.map (keyBy σ δ t)))
-  | .tuple ts, x => .tuple (keysBy σ δ ts x)
-  | .adt _ _ vs, x => keyAltsBy σ δ 0 vs x
-  | .table k v, x =>
-    let ps := Erl.sort (x.1.map fun e => (keyBy σ δ k e.1, keyBy σ δ v e.2))
-    .map (ps.map (·.1)) (ps.map (·.2))
-  | .point .ms, d => .int ((show Int from d) + δ)
-  | .point .day, d => .int d
-  | .id, .fresh s i => .tuple [.int (σ s), .int i]
-  | .id, .named s => .bin s.1
-  | .dsl .fresh _, n => .int (σ (show Nat from n))
-  | .param _, _ | .fn .., _ | .dsl .., _ => .atom ""
-def keysBy (σ : Nat → Nat) (δ : Int) : (ts : List Ty) → (Ty.semsWith Dsl.base ts).1 → List Erl
-  | [], () => []
-  | t :: ts, (x, xs) => keyBy σ δ t x :: keysBy σ δ ts xs
-def keyAltsBy (σ : Nat → Nat) (δ : Int) (k : Nat) : (vs : List (List Ty)) → (Ty.semAltsWith Dsl.base vs).1 → Erl
-  | [], x => nomatch x
-  | fs :: _, .inl x => .tuple (.int k :: keysBy σ δ fs x)
-  | _ :: vs, .inr y => keyAltsBy σ δ (k + 1) vs y
-end
 
 end Key
 
@@ -107,7 +78,7 @@ def siteKey (s : SiteId) : Erl := .tuple [.bin s.global, .int s.ordinal]
 /-- A kept function as a term: its site and the values it captured. Sites are told apart by name (`SitesUnique`), so
 the site gives the source. -/
 def funKey (σ : Nat → Nat) (δ : Int) {t : Ty} (f : Fun t) : Erl :=
-  .tuple [siteKey f.site, keyBy σ δ (.tuple f.Γ) f.env]
+  .tuple [siteKey f.site, Ty.canonBy σ δ (.tuple f.Γ) f.env]
 
 mutual
 /-- A type as a term, one per type: a pending request's types are part of it. -/
@@ -135,7 +106,7 @@ def tyssKey : List (List Ty) → List Erl
 end
 
 def senderKey (σ : Nat → Nat) (δ : Int) : Sender → Erl
-  | .machine n ⟨t, k⟩ => .tuple [.bin n, tyKey t, keyBy σ δ t k]
+  | .machine n ⟨t, k⟩ => .tuple [.bin n, tyKey t, Ty.canonBy σ δ t k]
   | .reaction n => .bin n
 
 -- A command's answers keep no rules: no `ensures` is a meaning, not a fallback.
@@ -144,7 +115,7 @@ set_option linter.tazuna.silentDefault false in
 def pendingKey (σ : Nat → Nat) (ω : Nat → Nat) (δ : Int) {e : Ty} (p : Pending e) : Erl :=
   .tuple [.int (ω p.id), senderKey σ δ p.sender, .bin p.external, .bin p.request.name,
     .tuple [tyKey p.request.input, tyKey p.request.output, .list (p.request.rejection.toList.map tyKey)],
-    keyBy σ δ p.request.input p.request.value, (p.request.ensures.map (funKey σ δ)).getD (.atom ""),
+    Ty.canonBy σ δ p.request.input p.request.value, (p.request.ensures.map (funKey σ δ)).getD (.atom ""),
     funKey σ δ p.request.onAnswer]
 
 def senderCtrs : Sender → List Nat
