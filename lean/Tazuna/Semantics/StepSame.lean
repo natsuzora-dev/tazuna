@@ -8,17 +8,16 @@ are the same up to that order and the shift when they relate under it with the s
 
 namespace Tazuna.Ir
 
-/-- The renaming that keeps every counter and moves every instant by `d` milliseconds, or keeps them when `d` is
-none. -/
-def PBij.shifted (d : Option Int) : PBij := { PBij.refl with shift := d }
+/-- The renaming that keeps every counter and moves every instant by `d` milliseconds. -/
+def PBij.shifted (d : Int) : PBij := { PBij.refl with shift := d }
 
-theorem PBij.shifted_rel {d : Option Int} {a b : Nat} (h : (PBij.shifted d).rel a b) : a = b := h
+theorem PBij.shifted_rel {d : Int} {a b : Nat} (h : (PBij.shifted d).rel a b) : a = b := h
 
 /-- The renaming that keeps every counter and every wire id and moves every instant by `d`. -/
-def Ren.shifted (d : Option Int) : Ren := ⟨PBij.shifted d, PBij.refl⟩
+def Ren.shifted (d : Int) : Ren := ⟨PBij.shifted d, PBij.refl⟩
 
 /-- The renaming that keeps every counter, every wire id and every instant. -/
-abbrev Ren.refl : Ren := Ren.shifted none
+abbrev Ren.refl : Ren := Ren.shifted 0
 
 /-- Values the same up to the order their bags and tables are stored in. -/
 abbrev Ty.Same (t : Ty) : t.den0 → t.den0 → Prop := Ty.rel0 PBij.refl t
@@ -32,48 +31,48 @@ section Machine
 variable {r e : Ty}
 
 /-- Instances the same up to order and a time shift, item by item. -/
-abbrev Insts.Shift (d : Option Int) {m : MachineV r e} : List (Instance m) → List (Instance m) → Prop :=
+abbrev Insts.Shift (d : Int) {m : MachineV r e} : List (Instance m) → List (Instance m) → Prop :=
   Insts.Ren (PBij.shifted d)
 
-abbrev Machines.Shift (d : Option Int) {ms : List (MachineV r e)} : Machines ms → Machines ms → Prop :=
+abbrev Machines.Shift (d : Int) {ms : List (MachineV r e)} : Machines ms → Machines ms → Prop :=
   Machines.Ren (PBij.shifted d)
 
 /-- Instances the same up to order, item by item. -/
-abbrev Machines.Same {ms : List (MachineV r e)} : Machines ms → Machines ms → Prop := Machines.Shift none
+abbrev Machines.Same {ms : List (MachineV r e)} : Machines ms → Machines ms → Prop := Machines.Shift 0
 
 end Machine
 
-variable {v : ServiceV} {d : Option Int} {T : List TypeDecl}
+variable {v : ServiceV} {d : Int} {T : List TypeDecl}
 
 /-- States the same up to the order their bags and tables are stored in and the time shift `d`. -/
-def StateShift (d : Option Int) (s s' : State v) : Prop :=
+def StateShift (d : Int) (s s' : State v) : Prop :=
   Ty.rel0 (PBij.shifted d) v.records s.records s'.records ∧ Machines.Shift d s.machines s'.machines ∧
     Forall2 (Pending.Rel (Ren.shifted d)) s.pending s'.pending ∧ (PBij.shifted d).point .ms s.now s'.now ∧
     s.fresh = s'.fresh ∧ s.nextId = s'.nextId
 
 /-- States the same up to the order their bags and tables are stored in. -/
-abbrev StateSame (s s' : State v) : Prop := StateShift none s s'
+abbrev StateSame (s s' : State v) : Prop := StateShift 0 s s'
 
 /-- Outcomes the same up to order and a time shift: the same fault on both sides, or the same outcome with related
   values. -/
-abbrev Outcome.Shift (d : Option Int) : Outcome → Outcome → Prop := Outcome.Ren (Ren.shifted d)
+abbrev Outcome.Shift (d : Int) : Outcome → Outcome → Prop := Outcome.Ren (Ren.shifted d)
 
 /-- Outcomes the same up to order. -/
-abbrev Outcome.Same : Outcome → Outcome → Prop := Outcome.Shift none
+abbrev Outcome.Same : Outcome → Outcome → Prop := Outcome.Shift 0
 
 /-- Results the same up to order and a time shift. -/
-def ResultShift (d : Option Int) (r r' : Result v) : Prop :=
+def ResultShift (d : Int) (r r' : Result v) : Prop :=
   StateShift d r.state r'.state ∧ Outcome.Shift d r.outcome r'.outcome ∧
     Forall2 (Ty.rel0 (PBij.shifted d) v.event) r.events r'.events ∧ Forall2 (OutLine.Rel (Ren.shifted d)) r.out r'.out
 
 /-- Results the same up to order. -/
-abbrev ResultSame (r r' : Result v) : Prop := ResultShift none r r'
+abbrev ResultSame (r r' : Result v) : Prop := ResultShift 0 r r'
 
 /-- Inputs the same up to the order of their values' bags and tables and the time shift `d`. -/
-abbrev Input.Shift (d : Option Int) : Input v → Input v → Prop := Input.Ren (Ren.shifted d)
+abbrev Input.Shift (d : Int) : Input v → Input v → Prop := Input.Ren (Ren.shifted d)
 
 /-- Inputs the same up to the order of their values' bags and tables. -/
-abbrev Input.Same : Input v → Input v → Prop := Input.Shift none
+abbrev Input.Same : Input v → Input v → Prop := Input.Shift 0
 
 theorem StateShift.ren {s s' : State v} (h : StateShift d s s') : StateRen (Ren.shifted d) s s' := by
   obtain ⟨hrec, hmach, hpend, hnow, hf, hn⟩ := h

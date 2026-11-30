@@ -61,7 +61,7 @@ attribute [local instance] lexOrd in
 mutual
 /-- Values whose keys are equal relate by `R`, where `R` relates the counters `σ` and `σ'` rename alike and moves
 instants from the origin `-δ` to `-δ'`: a key reads every part `Ty.rel0` compares, on a comparable type. -/
-theorem keyBy_read (hR : ∀ c c', A c → B c' → σ c = σ' c' → R.rel c c') (hsh : R.shift = some (δ - δ')) :
+theorem keyBy_read (hR : ∀ c c', A c → B c' → σ c = σ' c' → R.rel c c') (hsh : R.shift = (δ - δ')) :
     (t : Ty) → t.comparable = true → (x y : t.den0) → (∀ c ∈ ctrsIn t x, A c) → (∀ c ∈ ctrsIn t y, B c) →
     keyBy σ δ t x = keyBy σ' δ' t y → Ty.rel0 R t x y
   | .int, _, x, y, _, _, h | .span, _, x, y, _, _, h => Erl.int.inj h
@@ -111,7 +111,7 @@ theorem keyBy_read (hR : ∀ c c', A c → B c' → σ c = σ' c' → R.rel c c'
     intro x y hx hy h
     simp only [keyBy, Erl.int.injEq, Int.ofNat_inj] at h
     exact hR x y (hx x (by simp [ctrsIn])) (hy y (by simp [ctrsIn])) h
-theorem keysBy_read (hR : ∀ c c', A c → B c' → σ c = σ' c' → R.rel c c') (hsh : R.shift = some (δ - δ')) :
+theorem keysBy_read (hR : ∀ c c', A c → B c' → σ c = σ' c' → R.rel c c') (hsh : R.shift = (δ - δ')) :
     (ts : List Ty) → Ty.comparables ts = true → (x y : (Ty.semsWith Dsl.base ts).1) →
     (∀ c ∈ ctrssIn ts x, A c) → (∀ c ∈ ctrssIn ts y, B c) → keysBy σ δ ts x = keysBy σ' δ' ts y →
     Ty.relsWith Dsl.base (Dsl.rel0 R) R ts x y
@@ -123,7 +123,7 @@ theorem keysBy_read (hR : ∀ c c', A c → B c' → σ c = σ' c' → R.rel c c
         (fun c h' => hy c (List.mem_append_left _ h')) h.1,
       keysBy_read hR hsh ts hc.2 xs ys (fun c h' => hx c (List.mem_append_right _ h'))
         (fun c h' => hy c (List.mem_append_right _ h')) h.2⟩
-theorem keyAltsBy_read (hR : ∀ c c', A c → B c' → σ c = σ' c' → R.rel c c') (hsh : R.shift = some (δ - δ'))
+theorem keyAltsBy_read (hR : ∀ c c', A c → B c' → σ c = σ' c' → R.rel c c') (hsh : R.shift = (δ - δ'))
     (k : Nat) : (vs : List (List Ty)) → Ty.comparabless vs = true → (x y : (Ty.semAltsWith Dsl.base vs).1) →
     (∀ c ∈ ctrsAltsIn vs x, A c) → (∀ c ∈ ctrsAltsIn vs y, B c) → keyAltsBy σ δ k vs x = keyAltsBy σ' δ' k vs y →
     Ty.relAltsWith Dsl.base (Dsl.rel0 R) R vs x y
@@ -306,7 +306,7 @@ theorem renameBelow_compare {cs : Array Nat} {base : Nat}
 
 /-- The renaming two keys read, relating what each renames in order to what the other renames alike. -/
 def keyRen (σ σ' : Nat → Nat) (D D' : Nat → Prop) (hσ : ∀ a b, D a → D b → compare (σ a) (σ b) = compare a b)
-    (hσ' : ∀ a b, D' a → D' b → compare (σ' a) (σ' b) = compare a b) (shift : Option Int) : PBij where
+    (hσ' : ∀ a b, D' a → D' b → compare (σ' a) (σ' b) = compare a b) (shift : Int) : PBij where
   rel c c' := D c ∧ D' c' ∧ σ c = σ' c'
   func := fun ⟨_, hb, e⟩ ⟨_, hb', e'⟩ => by
     have := hσ' _ _ hb hb'
@@ -319,7 +319,7 @@ def keyRen (σ σ' : Nat → Nat) (D D' : Nat → Prop) (hσ : ∀ a b, D a → 
   shift := shift
 
 theorem keyRen_mono {σ σ' : Nat → Nat} {D D' : Nat → Prop} (hσ : ∀ a b, D a → D b → compare (σ a) (σ b) = compare a b)
-    (hσ' : ∀ a b, D' a → D' b → compare (σ' a) (σ' b) = compare a b) (shift : Option Int) :
+    (hσ' : ∀ a b, D' a → D' b → compare (σ' a) (σ' b) = compare a b) (shift : Int) :
     (keyRen σ σ' D D' hσ hσ' shift).Mono := by
   intro a b a' b' h h'
   rw [← hσ _ _ h.1 h'.1, ← hσ' _ _ h.2.1 h'.2.1, h.2.2, h'.2.2]
@@ -330,7 +330,7 @@ variable {σ σ' : Nat → Nat} {δ δ' : Int} {A B : Nat → Prop} {R : PBij}
 /-- Kept functions of the unique sites `P` whose keys are equal relate: the site gives the source, and the captured
 values read back. -/
 theorem funKey_read {P : List AnySite} (hP : SitesUnique P) (hR : ∀ c c', A c → B c' → σ c = σ' c' → R.rel c c')
-    (hsh : R.shift = some (δ - δ')) {t : Ty} {f g : Fun t} (hf : f.asSite ∈ P) (hg : g.asSite ∈ P)
+    (hsh : R.shift = (δ - δ')) {t : Ty} {f g : Fun t} (hf : f.asSite ∈ P) (hg : g.asSite ∈ P)
     (hc : (Ty.tuple f.Γ).comparable = true) (hx : ∀ c ∈ funCtrs f, A c) (hy : ∀ c ∈ funCtrs g, B c)
     (h : funKey σ δ f = funKey σ' δ' g) : Fun.Rel R f g := by
   simp only [funKey, siteKey, Erl.tuple.injEq, List.cons.injEq, Erl.bin.injEq, Erl.int.injEq, Int.ofNat_inj,

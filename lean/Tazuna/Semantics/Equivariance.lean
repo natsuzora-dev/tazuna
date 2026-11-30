@@ -329,7 +329,7 @@ theorem Prim.den_rel (p : Prim) (args : List Ty) (h : p.ok args = true) :
     rintro ⟨d, n, ⟨⟩⟩ ⟨d', n', ⟨⟩⟩ ⟨hd, hn, -⟩
     have e := PBij.point_ms_eq (a := d) (b := d') hd
     obtain rfl : n = n' := hn
-    exact PBij.point_ms_of (show @HAdd.hAdd Int Int Int _ d' n = @HAdd.hAdd Int Int Int _ d n + R.shiftMs by omega)
+    exact PBij.point_ms_of (show @HAdd.hAdd Int Int Int _ d' n = @HAdd.hAdd Int Int Int _ d n + R.shift by omega)
   | instantDiff =>
     rintro ⟨a, b, ⟨⟩⟩ ⟨a', b', ⟨⟩⟩ ⟨ha, hb, -⟩
     have ea := PBij.point_ms_eq (a := a) (b := a') ha

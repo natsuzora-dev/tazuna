@@ -153,7 +153,7 @@ theorem Ty.cmp_shift (hR : R.Mono) : (t : Ty) → t.ordered T = true → {x x' y
   | .point .ms, _, x, x', y, y', hx, hy => by
     show Erl.cmp (.int x) (.int y) = Erl.cmp (.int x') (.int y')
     rw [PBij.point_ms_eq hx, PBij.point_ms_eq hy]
-    exact (cmp_int_add x y R.shiftMs).symm
+    exact (cmp_int_add x y R.shift).symm
   | .id, _, _, _, _, _, hx, hy => by
     rcases hx with ⟨s, rfl, rfl⟩ | ⟨c, c', i, hc, rfl, rfl⟩ <;>
       rcases hy with ⟨s', rfl, rfl⟩ | ⟨e, e', j, he, rfl, rfl⟩

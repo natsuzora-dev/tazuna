@@ -146,7 +146,7 @@ theorem actual_canon (hv : v.Equivariant) {a0 : Acc v} (ha : Below Acc.Self a0.s
       simp only [Acc.withFresh] at hn hn' hl1 hl2 hw1 hw2
       refine .inl (.base ⟨_, ?_, (hd.withFresh d.state.fresh (f + 2)).mapWire wireSwap_inj fun _ => wireSwap_lt,
         ?_, ?_, ?_, fun n hn2 => ?_, fun i hi => ?_⟩)
-      · show R''.ctr.shift = Option.none
+      · show R''.ctr.shift = 0
         rw [hc', hc]; rfl
       · show d.state.fresh = f + 2; exact hfd
       · show d.state.nextId = d'.state.nextId

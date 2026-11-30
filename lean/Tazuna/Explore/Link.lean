@@ -101,7 +101,7 @@ section Read
 variable {σ σ' ω ω' : Nat → Nat} {δ δ' : Int} {A B W W' : Nat → Prop} {R : Ren}
 
 theorem senderKey_read (hR : ∀ c c', A c → B c' → σ c = σ' c' → R.ctr.rel c c')
-    (hsh : R.ctr.shift = some (δ - δ')) {a b : Sender}
+    (hsh : R.ctr.shift = (δ - δ')) {a b : Sender}
     (ha : ∀ n t k, a = .machine n ⟨t, k⟩ → t.comparable = true) (hx : ∀ c ∈ senderCtrs a, A c)
     (hy : ∀ c ∈ senderCtrs b, B c) (h : senderKey σ δ a = senderKey σ' δ' b) : Sender.Rel R.ctr a b := by
   match a, b, h with
@@ -117,7 +117,7 @@ theorem senderKey_read (hR : ∀ c c', A c → B c' → σ c = σ' c' → R.ctr.
   | .machine .., .reaction _, h | .reaction _, .machine .., h => simp [senderKey] at h
 
 theorem pendingKey_read {P : List AnySite} (hP : SitesUnique P) (hR : ∀ c c', A c → B c' → σ c = σ' c' → R.ctr.rel c c')
-    (hW : ∀ w w', W w → W' w' → ω w = ω' w' → R.wire.rel w w') (hsh : R.ctr.shift = some (δ - δ')) {e : Ty}
+    (hW : ∀ w w', W w → W' w' → ω w = ω' w' → R.wire.rel w w') (hsh : R.ctr.shift = (δ - δ')) {e : Ty}
     {p q : Pending e} (hp : PendingKeyable P p) (hq : PendingKeyable P q) (hx : ∀ c ∈ pendingCtrs p, A c)
     (hy : ∀ c ∈ pendingCtrs q, B c) (hpw : W p.id) (hqw : W' q.id)
     (h : pendingKey σ ω δ p = pendingKey σ' ω' δ' q) : Pending.Rel R p q := by
@@ -153,7 +153,7 @@ theorem pendingKey_read {P : List AnySite} (hP : SitesUnique P) (hR : ∀ c c', 
       (fun c h => hy c (.inr h)) hon
 
 theorem machines_read {r e : Ty} (hR : ∀ c c', A c → B c' → σ c = σ' c' → R.ctr.rel c c')
-    (hsh : R.ctr.shift = some (δ - δ')) : {ms : List (MachineV r e)} →
+    (hsh : R.ctr.shift = (δ - δ')) : {ms : List (MachineV r e)} →
     (∀ m ∈ ms, m.key.comparable = true ∧ m.state.comparable = true) → (xs ys : Machines ms) →
     (∀ x ∈ xs.toSigma, ∀ i ∈ x.2, ∀ c ∈ ctrsIn x.1.key i.key ++ ctrsIn x.1.state i.state, A c) →
     (∀ x ∈ ys.toSigma, ∀ i ∈ x.2, ∀ c ∈ ctrsIn x.1.key i.key ++ ctrsIn x.1.state i.state, B c) →
@@ -227,10 +227,10 @@ theorem key_link {P : List AnySite} {E : List AnyEffectSite} {T : List TypeDecl}
   have hwb := belowOf_sorted (b.state.pending.map (·.id)) b.state.nextId
   let R : Ren := ⟨keyRen a.ctrRen b.ctrRen (InRename (belowOf a.ctrs a.state.fresh) a.state.fresh)
       (InRename (belowOf b.ctrs b.state.fresh) b.state.fresh) (fun _ _ => renameBelow_compare hca)
-      (fun _ _ => renameBelow_compare hcb) (some (-a.state.now - -b.state.now)),
+      (fun _ _ => renameBelow_compare hcb) (-a.state.now - -b.state.now),
     keyRen a.wireRen b.wireRen (InRename (belowOf (a.state.pending.map (·.id)) a.state.nextId) a.state.nextId)
       (InRename (belowOf (b.state.pending.map (·.id)) b.state.nextId) b.state.nextId)
-      (fun _ _ => renameBelow_compare hwa) (fun _ _ => renameBelow_compare hwb) none⟩
+      (fun _ _ => renameBelow_compare hwa) (fun _ _ => renameBelow_compare hwb) 0⟩
   have hR : ∀ c c', InRename (belowOf a.ctrs a.state.fresh) a.state.fresh c →
       InRename (belowOf b.ctrs b.state.fresh) b.state.fresh c' → a.ctrRen c = b.ctrRen c' → R.ctr.rel c c' :=
     fun _ _ h1 h2 e => ⟨h1, h2, e⟩
@@ -238,7 +238,7 @@ theorem key_link {P : List AnySite} {E : List AnyEffectSite} {T : List TypeDecl}
       InRename (belowOf (b.state.pending.map (·.id)) b.state.nextId) b.state.nextId w' → a.wireRen w = b.wireRen w' →
       R.wire.rel w w' :=
     fun _ _ h1 h2 e => ⟨h1, h2, e⟩
-  have hsh : R.ctr.shift = some (-a.state.now - -b.state.now) := rfl
+  have hsh : R.ctr.shift = (-a.state.now - -b.state.now) := rfl
   have hA : ∀ c ∈ a.ctrs, InRename (belowOf a.ctrs a.state.fresh) a.state.fresh c := fun _ hc hlt => mem_belowOf hc hlt
   have hB : ∀ c ∈ b.ctrs, InRename (belowOf b.ctrs b.state.fresh) b.state.fresh c := fun _ hc hlt => mem_belowOf hc hlt
   have hcmp := comparable_records chk

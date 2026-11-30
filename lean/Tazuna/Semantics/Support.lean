@@ -8,7 +8,7 @@ nominal techniques, Pitts 2013). -/
 namespace Tazuna.Ir
 
 /-- `P` keeps every instant and every counter below `n`. -/
-def PBij.Fixes (P : PBij) (n : Nat) : Prop := P.shift = Option.none ∧ ∀ c < n, P.rel c c
+def PBij.Fixes (P : PBij) (n : Nat) : Prop := P.shift = 0 ∧ ∀ c < n, P.rel c c
 
 /-- Each counter below `n` to itself, and nothing else. -/
 def PBij.below (n : Nat) : PBij where

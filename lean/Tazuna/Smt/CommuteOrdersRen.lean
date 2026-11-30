@@ -110,7 +110,7 @@ theorem PBij.point_det {u : TimeUnit} {a b b' : Int} (h : R.point u a b) (h' : R
   | day => exact h.symm.trans h'
   | ms =>
     simp only [PBij.point] at h h'
-    cases hs : R.shift <;> simp only [hs] at h h' <;> omega
+    omega
 
 mutual
 /-- Two values whose terms are equal have related values' terms equal, where the counters' renamings meet as the

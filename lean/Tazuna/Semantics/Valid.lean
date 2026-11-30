@@ -26,7 +26,7 @@ def State.Self (P : PBij) (s : State v) : Prop :=
 /-- A state whose names are below its counter. -/
 abbrev StateSupp (s : State v) : Prop := Below State.Self s.fresh s
 
-theorem State.Self.acc {P : PBij} (h0 : P.shift = Option.none) {s : State v} (h : State.Self P s)
+theorem State.Self.acc {P : PBij} (h0 : P.shift = 0) {s : State v} (h : State.Self P s)
     (hb : ∀ p ∈ s.pending, p.id < s.nextId) : Acc.Self P ({ state := s } : Acc v) :=
   ⟨⟨⟨h.1, h.2.1, Multi.of_forall2 (forall2_refl_of h.2.2), PBij.point_of_eq h0 rfl, hb, hb⟩, Multi.nil, Multi.nil, nofun, nofun, Multi.nil⟩,
     h.2.2, nofun⟩

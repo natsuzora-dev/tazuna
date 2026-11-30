@@ -548,7 +548,7 @@ wire ids that keeps every id below `n0` and nothing else below it. -/
 theorem wire_match {e : Ty} {n0 : Nat} {xs ys : List (Step.Pending e)} (h : Multi (PendingAlike PBij.refl) xs ys)
     (hx : (xs.map (·.id)).Nodup) (hy : (ys.map (·.id)).Nodup) (hxn : ∀ p ∈ xs, n0 ≤ p.id)
     (hyn : ∀ p ∈ ys, n0 ≤ p.id) :
-    ∃ W : PBij, W.shift = none ∧ (∀ i < n0, W.rel i i) ∧ (∀ {i j}, W.rel i j → i < n0 → j = i) ∧
+    ∃ W : PBij, W.shift = 0 ∧ (∀ i < n0, W.rel i i) ∧ (∀ {i j}, W.rel i j → i < n0 → j = i) ∧
       Multi (Step.Pending.Rel ⟨PBij.refl, W⟩) xs ys := by
   obtain ⟨zs, hz, hzp⟩ := h
   have hl := forall2_length hz

@@ -188,7 +188,7 @@ theorem Multi.zipIdx {r : α → β → Prop} : {xs : List α} → {ys : List β
   | [], ys, h, _, _ => by
     have : ys = [] := List.eq_nil_of_length_eq_zero h.length_eq.symm
     subst this
-    exact ⟨⟨fun _ _ => False, False.elim, False.elim, Option.none⟩, False.elim, Multi.nil⟩
+    exact ⟨⟨fun _ _ => False, False.elim, False.elim, 0⟩, False.elim, Multi.nil⟩
   | x :: xs, _, h, N, N' => by
     obtain ⟨l1, y, l2, rfl, hxy, hm⟩ := h.cons_inv
     obtain ⟨τ', hb', hm'⟩ := Multi.zipIdx hm (N + 1) N'
@@ -196,7 +196,7 @@ theorem Multi.zipIdx {r : α → β → Prop} : {xs : List α} → {ys : List β
     let sh : Nat → Nat := fun j => if j < c then j else j + 1
     have sh_inj : ∀ {a b}, sh a = sh b → a = b := by intro a b; simp only [sh]; split <;> split <;> omega
     have sh_ne : ∀ j, sh j ≠ c := by intro j; simp only [sh]; split <;> omega
-    refine ⟨⟨fun i j => (i = N ∧ j = c) ∨ ∃ j0, τ'.rel i j0 ∧ j = sh j0, ?_, ?_, Option.none⟩, ?_, ?_⟩
+    refine ⟨⟨fun i j => (i = N ∧ j = c) ∨ ∃ j0, τ'.rel i j0 ∧ j = sh j0, ?_, ?_, 0⟩, ?_, ?_⟩
     · rintro i j j' (⟨rfl, rfl⟩ | ⟨j0, h0, rfl⟩) (⟨_, rfl⟩ | ⟨j1, h1, rfl⟩)
       · rfl
       · exact absurd (hb' h1).1 (by omega)
@@ -552,7 +552,7 @@ mutual
 /-- Every comparable value relates to itself with every name kept. -/
 theorem Ty.rel0_refl : (t : Ty) → t.comparable = true → (x : t.den0) → Ty.rel0 PBij.refl t x x
   | .int, _, _ | .str, _, _ | .span, _, _ | .bool, _, _ => rfl
-  | .point u, _, _ => by cases u <;> rfl
+  | .point u, _, x => by cases u; rfl; exact (Int.add_zero x).symm
   | .param _, _, _ => trivial
   | .id, _, .named _ => .inl ⟨_, rfl, rfl⟩
   | .id, _, .fresh _ _ => .inr ⟨_, _, _, rfl, rfl, rfl⟩
@@ -1044,7 +1044,7 @@ variable {v : ServiceV}
 `n0` on, at the same counter and next wire id and at the same time: the base of the equivalence the own cascade is
 checked up to. Names made before stay as they are, as the oracle keeps the names earlier lines showed. -/
 def RenamedFrom (f0 n0 : Nat) (a a' : Acc v) : Prop :=
-  ∃ R : Ren, R.ctr.shift = Option.none ∧ Acc.Rel R a a' ∧ a.state.fresh = a'.state.fresh ∧ a.state.nextId = a'.state.nextId ∧
+  ∃ R : Ren, R.ctr.shift = 0 ∧ Acc.Rel R a a' ∧ a.state.fresh = a'.state.fresh ∧ a.state.nextId = a'.state.nextId ∧
     n0 ≤ a.state.nextId ∧ (∀ n, (n < f0 ∨ a.state.fresh ≤ n) → R.ctr.rel n n) ∧ ∀ i < n0, R.wire.rel i i
 
 theorem RenamedFrom.symm {f0 n0 : Nat} {a a' : Acc v} : RenamedFrom f0 n0 a a' → RenamedFrom f0 n0 a' a

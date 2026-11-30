@@ -384,7 +384,7 @@ theorem tree_dec : (t : Ty) → t.comparable = true → (x : t.den0) → (w : Wi
     simp only [valTree, Option.some.injEq] at hx hw; subst hx hw
     simp only [Tree.map, Tree.same_atom] at hs
     cases Erl.int.inj hs
-    exact ⟨_, rfl, rfl⟩
+    exact ⟨_, rfl, (Int.add_zero _).symm⟩
   | .id, _, .fresh a b, w, te, tl, hx, hw, hs, hu => by
     simp only [valTree, Option.some.injEq] at hx; subst hx
     rcases wireTree_id T hw with ⟨s, rfl, rfl⟩ | ⟨s, rfl, rfl⟩

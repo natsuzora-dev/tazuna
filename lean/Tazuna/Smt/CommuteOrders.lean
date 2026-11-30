@@ -170,13 +170,13 @@ def SwapCovered (f n0 : Nat) (a b : Acc v) : Prop :=
   ∀ σ, CtrRen f σ → ∃ σ', CtrRen f σ' ∧ orderTerm σ n0 b = orderTerm σ' n0 a
 
 theorem instTerm_rel {R : PBij} {σ σ' : Nat → Nat} (hσ : ∀ {c c'}, R.rel c c' → σ' c = σ c')
-    (h0 : R.shift = Option.none) {r e : Ty} {m : MachineV r e} {i j : Instance m} (h : Instance.Rel R i j) :
+    (h0 : R.shift = 0) {r e : Ty} {m : MachineV r e} {i j : Instance m} (h : Instance.Rel R i j) :
     instTerm σ' i = instTerm σ j := by
   obtain ⟨hk, hs⟩ := h
   simp only [instTerm, Ty.canonBy_rel hσ h0 _ _ _ hk, Ty.canonBy_rel hσ h0 _ _ _ hs]
 
 theorem machinesTerm_rel {R : PBij} {σ σ' : Nat → Nat} (hσ : ∀ {c c'}, R.rel c c' → σ' c = σ c')
-    (h0 : R.shift = Option.none) {r e : Ty} :
+    (h0 : R.shift = 0) {r e : Ty} :
     {ms : List (MachineV r e)} → (x y : Machines ms) → Machines.Rel R x y → machinesTerm σ' x = machinesTerm σ y
   | [], .nil, .nil, _ => rfl
   | _ :: _, .cons _ _, .cons _ _, h => by
@@ -185,18 +185,18 @@ theorem machinesTerm_rel {R : PBij} {σ σ' : Nat → Nat} (hσ : ∀ {c c'}, R.
       machinesTerm_rel hσ h0 _ _ h'.2]
 
 theorem wireTerm_rel {R : PBij} {σ σ' : Nat → Nat} (hσ : ∀ {c c'}, R.rel c c' → σ' c = σ c')
-    (h0 : R.shift = Option.none) {x y : WireVal} (h : WireVal.Rel R x y) : wireTerm σ' x = wireTerm σ y := by
+    (h0 : R.shift = 0) {x y : WireVal} (h : WireVal.Rel R x y) : wireTerm σ' x = wireTerm σ y := by
   cases h with | mk h => simp only [wireTerm, Ty.canonBy_rel hσ h0 _ _ _ h]
 
 theorem funTerm_rel {R : PBij} {σ σ' : Nat → Nat} (hσ : ∀ {c c'}, R.rel c c' → σ' c = σ c')
-    (h0 : R.shift = Option.none) {t : Ty} {f g : Fun t} (h : Fun.Rel R f g) : funTerm σ' f = funTerm σ g := by
+    (h0 : R.shift = 0) {t : Ty} {f g : Fun t} (h : Fun.Rel R f g) : funTerm σ' f = funTerm σ g := by
   obtain ⟨env', rfl, he⟩ := h
   simp only [funTerm, Ty.canonBy_rel hσ h0 _ _ _ he]
 
 /-- Steps in progress related by `R` with the same counter and next wire id are one term once each side's names are
 renamed so that the names `R` relates meet. -/
 theorem accTerm_rel {R : Ren} {σ σ' τ τ' : Nat → Nat} (hσ : ∀ {c c'}, R.ctr.rel c c' → σ' c = σ c')
-    (hτ : ∀ {i j}, R.wire.rel i j → τ' i = τ j) (h0 : R.ctr.shift = Option.none) {a b : Acc v} (h : Acc.Rel R a b)
+    (hτ : ∀ {i j}, R.wire.rel i j → τ' i = τ j) (h0 : R.ctr.shift = 0) {a b : Acc v} (h : Acc.Rel R a b)
     (hf : a.state.fresh = b.state.fresh) (hn : a.state.nextId = b.state.nextId) :
     accTerm σ' τ' (funTerm σ') a = accTerm σ τ (funTerm σ) b := by
   obtain ⟨⟨hrec, hmach, hpend, hnow, -, -⟩, hev, hout, -, -, hown⟩ := h
