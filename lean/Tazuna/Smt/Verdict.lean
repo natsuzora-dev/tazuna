@@ -642,7 +642,6 @@ theorem stepAsk_context {P : List AnySite} {E : List AnyEffectSite} (chk : Check
   obtain ⟨_, -, ha⟩ := bind_ok.1 ha
   obtain ⟨_, -, ha⟩ := bind_ok.1 ha
   obtain ⟨_, -, ha⟩ := bind_ok.1 ha
-  obtain ⟨_, -, ha⟩ := bind_ok.1 ha
   cases pure_ok.1 ha
   have hR := decode_state hS
   have hc := stateContext_holds chk hctx hS hinv.below hsupp
@@ -698,12 +697,12 @@ theorem stepAsk_step {P : List AnySite} {E : List AnyEffectSite} (chk : Checked 
   obtain ⟨_, -, ha⟩ := bind_ok.1 ha
   obtain ⟨_, -, ha⟩ := bind_ok.1 ha
   obtain ⟨_, -, ha⟩ := bind_ok.1 ha
-  obtain ⟨⟨inv, ci0⟩, hinvc, ha⟩ := bind_ok.1 ha
   obtain ⟨⟨rules, ci⟩, hrules, ha⟩ := bind_ok.1 ha
   obtain ⟨⟨checks, ck⟩, hchecks, ha⟩ := bind_ok.1 ha
   obtain ⟨vars, -, ha⟩ := bind_ok.1 ha
   obtain ⟨dts, -, ha⟩ := bind_ok.1 ha
   cases pure_ok.1 ha
+  have hinvc := (ServiceCode.of_ok (encodeStep_service ht)).2
   have hR := decode_state hS
   have henc := step_encode chk senv hR hinv hx ht
   have hfd : (Ty.fn [v.records] Ty.rules).isData = true := by
@@ -713,7 +712,7 @@ theorem stepAsk_step {P : List AnySite} {E : List AnyEffectSite} (chk : Checked 
       (Step.broken (v.invariants.fn (s.records, ()))).map (InvariantRule.mk none) ++
         instancesBroken s.records s.now s.machines := rfl
   rw [hsplit, List.append_eq_nil_iff, List.map_eq_nil_iff] at hheld
-  have hsc : Holds M (andT t.codes (andT t.sites (andT ci0 (andT ci ck)))) ∧
+  have hsc : Holds M (andT t.codes (andT t.sites (andT t.service.invariantsFits (andT ci ck)))) ∧
       (Holds M (andT (allT (rules.map (·.2))) (allT (checks.toList.map instHoldT))) → Holds M t.cond) := by
     rcases hb with hb | ⟨hcf, hsf, hif, haf, hkf, hstf⟩
     · obtain ⟨c, hc', hna⟩ := stepAsk_own ha0 hctx hb

@@ -114,7 +114,7 @@ theorem command_encode {P : List AnySite} {E : List AnyEffectSite} {v : ServiceV
     (s : State v) (hsinv : Step.Inv P s)
     (i : Fin v.commands.length) (caller : v.caller.den0) (input : (v.commands.get i).input.den0)
     {ce : CommandEnv v (v.commands.get i)} {cx : Term} (hce : CommandEnv.of L v _ = .ok (ce, cx)) (hccx : Holds M cx)
-    {fin : ServiceCode v} {cf : Term} (hfin : ServiceCode.of L v = .ok (fin, cf)) (hcf : Holds M cf)
+    {fin : ServiceCode v} (hfin : ServiceCode.of L v = .ok fin) (hcf : Holds M fin.fits)
     (senv : ServiceEnv L v shs)
     {S : SymState v} (hR : StateRel M L T shs S s) {sc si : Term}
     (hsc : RelV L v.caller (Ty.up _ ((v.commands.get i).data).caller caller) (sc.denote M))
@@ -139,9 +139,9 @@ theorem command_encode {P : List AnySite} {E : List AnyEffectSite} {v : ServiceV
       QueueCoded L a) := by
   intro x ctx r
   obtain ⟨cc, ks⟩ := ce
-  obtain ⟨apply, inv⟩ := fin
+  obtain ⟨apply, ca, inv, ci⟩ := fin
   obtain ⟨hcc, hks⟩ := CommandEnv.of_ok hce
-  obtain ⟨ca, ci, happ, hinv, rfl⟩ := ServiceCode.of_ok hfin
+  obtain ⟨happ, hinv⟩ := ServiceCode.of_ok hfin
   obtain ⟨hca, hci⟩ := (holds_andT _ _).1 hcf
   have hcR := CommandCode.rel_of hcc hccx
   obtain ⟨sco, h0, henc⟩ := bind_ok.1 henc

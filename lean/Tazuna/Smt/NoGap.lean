@@ -40,6 +40,11 @@ theorem sound_mono {x : Except Refusal α} {p' : α → Prop} (hx : Sound p x) (
   | error r => exact hx
   | ok a => exact h a hx
 
+theorem sound_self {x : Except Refusal α} (hx : Sound p x) : Sound (fun a => p a ∧ x = .ok a) x := by
+  cases x with
+  | error r => exact hx
+  | ok a => exact ⟨hx, rfl⟩
+
 theorem sound_need {r : Refusal} {o : Option α} (h : o = none → r.gap = false) : Sound (fun a => o = some a) (need r o) := by
   cases o with
   | none => exact h rfl

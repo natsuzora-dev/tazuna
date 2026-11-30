@@ -325,7 +325,7 @@ theorem answer_encode {P : List AnySite} {E : List AnyEffectSite} (chk : Checked
     (s : State v) (hsinv : Step.Inv P s)
     {k : Nat} {sh : PendingShape v.event} (hk : shs[k]? = some sh)
     (to : Nat) (value : (answerTy sh.output sh.rejection).den0)
-    {fin : ServiceCode v} {cf : Term} (hfin : ServiceCode.of L v = .ok (fin, cf)) (hcf : Holds M cf)
+    {fin : ServiceCode v} (hfin : ServiceCode.of L v = .ok fin) (hcf : Holds M fin.fits)
     (senv : ServiceEnv L v shs) (j : Fin senv.nT)
     {S : SymState v} (hR : StateRel M L T shs S s) {toT valT : Term} (hto : toT.denote M = .int (Int.ofNat to))
     (hans : (answerTy sh.output sh.rejection).isData = true)
@@ -349,8 +349,8 @@ theorem answer_encode {P : List AnySite} {E : List AnyEffectSite} (chk : Checked
         Step.applyEvents T { state := { s with pending := s.pending.filter (·.id != to) } }
           (p.request.onAnswer.fn (h ▸ value, ())) = .ok a → QueueCoded L a) := by
   intro r
-  obtain ⟨apply, inv⟩ := fin
-  obtain ⟨ca, ci, happ, hinv, rfl⟩ := ServiceCode.of_ok hfin
+  obtain ⟨apply, ca, inv, ci⟩ := fin
+  obtain ⟨happ, hinv⟩ := ServiceCode.of_ok hfin
   obtain ⟨hca, hci⟩ := (holds_andT _ _).1 hcf
   unfold encodeAnswer at henc
   have h1 := senv.hT

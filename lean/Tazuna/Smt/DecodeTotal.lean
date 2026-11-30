@@ -170,11 +170,7 @@ theorem questions_decode (senv : ServiceEnv L v (shapes v)) {inp : SymInput v (s
   obtain ⟨ctx, hctx0, ha⟩ := bind_ok.1 ha
   obtain ⟨iwf, hiwf, ha⟩ := bind_ok.1 ha
   obtain ⟨shape, -, ha⟩ := bind_ok.1 ha
-  obtain ⟨_, -, ha⟩ := bind_ok.1 ha
-  obtain ⟨_, -, ha⟩ := bind_ok.1 ha
-  obtain ⟨_, -, ha⟩ := bind_ok.1 ha
-  obtain ⟨_, -, ha⟩ := bind_ok.1 ha
-  obtain ⟨_, -, ha⟩ := bind_ok.1 ha
+  repeat (obtain ⟨_, -, ha⟩ := bind_ok.1 ha)
   cases pure_ok.1 ha
   have hcx : q.ask.context = [ctx.wf, iwf, ctx.below, ctx.names, t.out.case, shape] := by
     rcases List.mem_cons.1 hqm with rfl | hqm

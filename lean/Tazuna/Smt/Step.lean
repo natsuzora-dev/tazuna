@@ -35,12 +35,14 @@ def StepOut.case {v : ServiceV} {k : StepKind} : StepOut v k → Term
   | _ => tt
 
 /-- A step's terms and conditions: the step's own (exact, `stepFits`), the codes of the functions it applies (exact,
-`codesFit`), and the codes the cascade's internal steps build at captured values. -/
+`codesFit`), the codes the cascade's internal steps build at captured values, and the service's codes the step built
+(`ServiceCode.of`), which a question reads again for the invariants at the state before. -/
 structure EncodedStep (v : ServiceV) (k : StepKind) where
   out : StepOut v k
   cond : Term
   codes : Term
   sites : Term
+  service : ServiceCode v
 
 section
 variable (L : Layout) (T : List TypeDecl)
@@ -49,28 +51,28 @@ variable (L : Layout) (T : List TypeDecl)
 def encodeStep (P : List AnySite) (v : ServiceV) (senv : ServiceEnv L v (shapes v))
     (S : SymState v) (inp : SymInput v (shapes v) senv.nT) : Except Refusal (EncodedStep v inp.stepKind) :=
   let live := inp.live P
-  ServiceCode.of L v >>= fun (fin, cf) => match inp with
+  ServiceCode.of L v >>= fun fin => match inp with
   | .command i caller input => do
     let x := v.commands.get i
     let (ce, cx) ← CommandEnv.of L v x
     let ⟨o, c, cs⟩ ← encodeCommand L T P live v (shapes v) senv x ce fin S caller input
-    pure ⟨.command o, c, andT cx cf, cs⟩
+    pure ⟨.command o, c, andT cx fin.fits, cs, fin⟩
   | .query i caller input => do
     let q := v.queries.get i
     let (qe, cq) ← QueryEnv.of L q
     let (o, c) ← encodeQuery L q qe S caller input
-    pure ⟨.query o, c, cq, tt⟩
+    pure ⟨.query o, c, cq, tt, fin⟩
   | .answer k j to value => do
     let ⟨o, c, cs⟩ ← encodeAnswer L T P live (shapes v) k (shapes v)[k] senv j fin S to value
-    pure ⟨.answer o, c, cf, cs⟩
-  | .unmatched t to _ => pure ⟨.unmatched (answerUnmatchedT L senv.toStepEnv t S.pending to), tt, tt, tt⟩
+    pure ⟨.answer o, c, fin.fits, cs, fin⟩
+  | .unmatched t to _ => pure ⟨.unmatched (answerUnmatchedT L senv.toStepEnv t S.pending to), tt, tt, tt, fin⟩
   | .event i value => do
     let (w, cw) ← (v.subscribes.get i).wrap.code L
     let ⟨o, c, cs⟩ ← encodeEvent L T P live v (shapes v) senv fin w S value
-    pure ⟨.event o, c, andT cw cf, cs⟩
+    pure ⟨.event o, c, andT cw fin.fits, cs, fin⟩
   | .clock time tm => do
     let ⟨o, c, cs⟩ ← encodeClock L T P live v (shapes v) senv fin S time tm
-    pure ⟨.clock o, c, cf, cs⟩
+    pure ⟨.clock o, c, fin.fits, cs, fin⟩
 
 end
 
@@ -136,6 +138,13 @@ end
 section
 variable {M : Model} {L : Layout} {T : List TypeDecl}
 
+/-- The service's codes a step's terms carry are the ones `ServiceCode.of` builds. -/
+theorem encodeStep_service {P : List AnySite} {v : ServiceV} {senv : ServiceEnv L v (shapes v)} {S : SymState v}
+    {inp : SymInput v (shapes v) senv.nT} {t : EncodedStep v inp.stepKind} (h : encodeStep L T P v senv S inp = .ok t) :
+    ServiceCode.of L v = .ok t.service := by
+  obtain ⟨fin, hfin, h⟩ := bind_ok.1 h
+  cases inp <;> (repeat (obtain ⟨_, -, h⟩ := bind_ok.1 h)) <;> cases pure_ok.1 h <;> exact hfin
+
 /-- T2 and exactness for every step kind. Wherever a model's values of the symbolic state denote a state `s` that
 keeps the step invariant (a decoded state, or the state a step's end terms denote, `StateRel`) and the input's decode
 to an input: the codes' condition holds exactly when the codes fit; where it,
@@ -152,7 +161,7 @@ theorem step_encode {P : List AnySite} {E : List AnyEffectSite} {v : ServiceV} (
       (Holds M t.cond ↔ stepFits L.count T (shapes v) s x) ∧
       (Holds M t.cond → t.out.Rel M L T (shapes v) s x (step T v s x)) ∧
       (Holds M t.cond → ∀ a, Step.Begins T s x a → QueueCoded L a)) := by
-  obtain ⟨⟨fin, cf⟩, hfin, henc⟩ := bind_ok.1 henc
+  obtain ⟨fin, hfin, henc⟩ := bind_ok.1 henc
   cases inp with
   | command i sc si =>
     obtain ⟨caller, input, rfl, hsc, hsi⟩ := decode_command hx

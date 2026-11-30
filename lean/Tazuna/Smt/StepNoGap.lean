@@ -860,7 +860,7 @@ variable {L : Layout} {P : List AnySite} {ds : List (String × ExternalDeclaredV
   {live : Option (List SiteId)}
 
 theorem serviceCode_sound {shs : List (PendingShape v.event)} (h : ServiceGot L P ds H v shs) :
-    Sound (fun p => CodeOk L P ds H _ p.1.apply ∧ CodeOk L P ds H _ p.1.invariants) (ServiceCode.of L v) := by
+    Sound (fun p => CodeOk L P ds H _ p.apply ∧ CodeOk L P ds H _ p.invariants) (ServiceCode.of L v) := by
   unfold ServiceCode.of
   exact sound_bind h.apply fun _ happ => sound_bind h.invariants fun _ hinv => ⟨happ, hinv⟩
 
@@ -882,7 +882,7 @@ theorem encodeStep_sound (h : ServiceGot L P ds H v (shapes v))
     (S : SymState v) (inp : SymInput v (shapes v) senv.nT) :
     Sound (fun _ => True) (encodeStep L T P v senv S inp) := by
   unfold encodeStep
-  refine sound_bind (serviceCode_sound h) fun ⟨fin, cf⟩ ⟨happ, hinv⟩ => ?_
+  refine sound_bind (serviceCode_sound h) fun fin ⟨happ, hinv⟩ => ?_
   cases inp with
   | command i caller input =>
     have hx := h.commands _ (List.get_mem v.commands i)

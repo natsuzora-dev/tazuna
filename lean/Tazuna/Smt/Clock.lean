@@ -787,7 +787,7 @@ it starts waiting only on own effects the own slots code. -/
 theorem clock_encode {P : List AnySite} {E : List AnyEffectSite} (chk : Checked P E T v)
     {shs : List (PendingShape v.event)} (hshs : ∀ sh ∈ shs, sh.InSites P) (hshp : ShapesHold shs v.declared)
     (s : State v) (hinv : Step.Inv P s) (time : Int) (t : Option (TimerRef v))
-    {fin : ServiceCode v} {cf0 : Term} (hfin : ServiceCode.of L v = .ok (fin, cf0)) (hcf0 : Holds M cf0)
+    {fin : ServiceCode v} (hfin : ServiceCode.of L v = .ok fin) (hcf0 : Holds M fin.fits)
     {S : SymState v} (hR : StateRel M L T shs S s) {st : Term} (hst : st.denote M = .int time)
     {tm : Option (Fin v.machines.length × Term)} (htm : TimerDen M L v tm t)
     (senv : ServiceEnv L v shs)
@@ -809,8 +809,8 @@ theorem clock_encode {P : List AnySite} {E : List AnyEffectSite} (chk : Checked 
       Step.fire { s with now := time } t = some (s', effs) →
       ∀ a, Step.start { state := s' } effs = .ok a → QueueCoded L a) := by
   intro r
-  obtain ⟨apply, inv⟩ := fin
-  obtain ⟨ca, ci', happ, hci, rfl⟩ := ServiceCode.of_ok hfin
+  obtain ⟨apply, ca, inv, ci'⟩ := fin
+  obtain ⟨happ, hci⟩ := ServiceCode.of_ok hfin
   obtain ⟨hca, hcinv⟩ := (holds_andT _ _).1 hcf0
   obtain ⟨⟨tmss, ct⟩, h0, henc⟩ := bind_ok.1 henc
   let lates := lateAll L v.machines senv.machines tmss st

@@ -322,11 +322,10 @@ def stepAsk (inp : SymInput v (shapes v) senv.nT) : Except Refusal (StepAsk v in
   let ctx ← stateContext L v S
   let iwf ← need (lacksDatas inp.dataTys) (inp.wf L)
   let shape ← shapesT L v.machines S.machines S.records
-  let (inv, ci0) ← v.invariants.code L
-  let (rules, ci) ← encodeInvariants L inv S.records
+  let (rules, ci) ← encodeInvariants L t.service.invariants S.records
   let (checks, ck) ← encodeInstChecks L T v.machines senv.machines S.machines S.records S.now
   let held := andT (allT (rules.map (·.2))) (allT (checks.toList.map instHoldT))
-  let side := andT t.codes (andT t.sites (andT ci0 (andT ci ck)))
+  let side := andT t.codes (andT t.sites (andT t.service.invariantsFits (andT ci ck)))
   let tys := stateTys v (shapes v) ++ inp.tys
   let vars ← tys.mapM fun ty => need (lacks ty) (L.srt? ty)
   let dts ← need (.layout (.type v.records)) L.datatypes?
@@ -397,7 +396,7 @@ theorem stepAsk_tys {inp : SymInput v (shapes v) senv.nT} {a : StepAsk v inp.ste
 theorem stepAsk_dts {inp : SymInput v (shapes v) senv.nT} {a : StepAsk v inp.stepKind} (ha : stepAsk L T P v senv inp = .ok a)
     (X : List Term) : L.datatypes? = some (a.script X).datatypes := by
   simp only [stepAsk] at ha
-  iterate 8 obtain ⟨_, -, ha⟩ := bind_ok.1 ha
+  iterate 7 obtain ⟨_, -, ha⟩ := bind_ok.1 ha
   obtain ⟨dts, hdts, ha⟩ := bind_ok.1 ha
   cases pure_ok.1 ha
   exact need_ok.1 hdts
@@ -417,7 +416,7 @@ theorem questions_dts {inp : SymInput v (shapes v) senv.nT} {gs : List FaultTarg
 theorem stepAsk_vars {inp : SymInput v (shapes v) senv.nT} {a : StepAsk v inp.stepKind} (ha : stepAsk L T P v senv inp = .ok a)
     (X : List Term) : (a.script X).tys.mapM L.srt? = some (a.script X).vars := by
   simp only [stepAsk] at ha
-  iterate 7 obtain ⟨_, -, ha⟩ := bind_ok.1 ha
+  iterate 6 obtain ⟨_, -, ha⟩ := bind_ok.1 ha
   obtain ⟨vars, hvars, ha⟩ := bind_ok.1 ha
   obtain ⟨_, -, ha⟩ := bind_ok.1 ha
   cases pure_ok.1 ha

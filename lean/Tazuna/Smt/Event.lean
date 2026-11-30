@@ -89,8 +89,8 @@ cascade it starts waits only on own effects the own slots code. -/
 theorem event_encode {P : List AnySite} {E : List AnyEffectSite} (chk : Checked P E T v)
     {shs : List (PendingShape v.event)} (hshs : ∀ sh ∈ shs, sh.InSites P) (hshp : ShapesHold shs v.declared)
     (s : State v) (hinv : Step.Inv P s) (i : Fin v.subscribes.length)
-    (value : (v.subscribes.get i).event.den0) {fin : ServiceCode v} {cf0 : Term}
-    (hfin : ServiceCode.of L v = .ok (fin, cf0)) (hcf0 : Holds M cf0)
+    (value : (v.subscribes.get i).event.den0) {fin : ServiceCode v}
+    (hfin : ServiceCode.of L v = .ok fin) (hcf0 : Holds M fin.fits)
     {w : Code (Ty.fn [(v.subscribes.get i).event] v.event)} {cw0 : Term} (hw : (v.subscribes.get i).wrap.code L = .ok (w, cw0))
     (hcw0 : Holds M cw0) {S : SymState v} (hR : StateRel M L T shs S s) {sv : Term}
     (hsv : RelV L _ (Ty.up _ ((v.eventData i)).value value) (sv.denote M))
@@ -108,8 +108,8 @@ theorem event_encode {P : List AnySite} {E : List AnyEffectSite} (chk : Checked 
     (Holds M c → Finished M L T shs o s { state := s } .accepted (step T v s (.event i value))) ∧
     (Holds M c → ∀ a, Step.applyEvents T { state := s } [ev] = .ok a → QueueCoded L a) := by
   intro ev
-  obtain ⟨apply, inv⟩ := fin
-  obtain ⟨c1, c3, g1, g3, rfl⟩ := ServiceCode.of_ok hfin
+  obtain ⟨apply, c1, inv, c3⟩ := fin
+  obtain ⟨g1, g3⟩ := ServiceCode.of_ok hfin
   obtain ⟨hc1, hc3⟩ := (holds_andT _ _).1 hcf0
   obtain ⟨⟨et, cw⟩, hwr, henc⟩ := bind_ok.1 henc
   obtain ⟨⟨eo, ce'⟩, hev, henc⟩ := bind_ok.1 henc
