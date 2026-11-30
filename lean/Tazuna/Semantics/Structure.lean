@@ -352,9 +352,20 @@ def ServiceV.cascadeNat (v : ServiceV) : Nat := v.cascade.toNat
 def ServiceV.timed (v : ServiceV) : List (Fin v.machines.length) :=
   (List.finRange v.machines.length).filter fun j => (v.machines.get j).timer.isSome
 
+/-- The sources the service lists, each with its name as the owner: (owner, name, event type). -/
+def ServiceOf.sourceEntries {Sub : Ty → Type} (v : ServiceOf Sub) : List (String × String × Ty) :=
+  v.sources.map fun (n, t) => (v.name, n, t)
+
+/-- The sources the external declares, each with its name as the owner: (owner, name, event type). -/
+def ExternalV.sourceEntries (x : ExternalV) : List (String × String × Ty) :=
+  x.declares.filterMap fun | .source n t => some (x.name, n, t) | _ => none
+
 structure SpecV where
   services : List ServiceV
   externals : List ExternalV
+  /-- Each subscription's owner lists a source of its name and event type, as `spec` resolved it. -/
+  sourced : ∀ v ∈ services, ∀ sub ∈ v.subscribes, ∀ o ∈ sub.source,
+    (o, sub.name, sub.event) ∈ services.flatMap (·.sourceEntries) ++ externals.flatMap (·.sourceEntries)
 
 /-- A model: a scope per service of the root module's `spec()`, and the solver's resource limit per question. -/
 structure ModelV where

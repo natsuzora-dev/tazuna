@@ -284,26 +284,23 @@ theorem wireTys_wire {T : List TypeDecl} {s : SpecV} {handles : List HandleSite}
     · exact own v hv (q.name ++ " input") _ (by simp only [List.mem_append, List.mem_flatMap]; exact .inl (.inr ⟨q, hq, by simp⟩))
     · exact own v hv (q.name ++ " output") _ (by simp only [List.mem_append, List.mem_flatMap]; exact .inl (.inr ⟨q, hq, by simp⟩))
     · simp at ht
-  · -- A subscription's event is a source's, which its declaring service or external checks.
+  · -- A subscription's event is its owner's source's, which the owner's own checks make wire.
     have hs := nilL (List.flatMap_eq_nil_iff.1 (nilR (nilL (nilL (nilL (nilL htop))))) v hv)
     have hunk := List.filterMap_eq_nil_iff.1 (nilR (nilL (nilL (nilL (nilL (nilL (nilL hs))))))) sub hsub
-    have hany := (Bool.and_eq_true _ _ ▸ none_of_ite hunk).2
-    obtain ⟨⟨n, u⟩, hm, hnu⟩ := List.any_eq_true.1 hany
-    simp only [Bool.and_eq_true, beq_iff_eq] at hnu
-    obtain ⟨⟨e⟩, -⟩ := Option.isSome_iff_exists.1 hnu.2
-    rw [← e]
-    rcases List.mem_append.1 hm with hm | hm
+    obtain ⟨o, ho⟩ := Option.isSome_iff_exists.1 (none_of_ite hunk)
+    rcases List.mem_append.1 (s.sourced v hv sub hsub o ho) with hm | hm
     · obtain ⟨w, hw, hm⟩ := List.mem_flatMap.1 hm
       obtain ⟨⟨n', u'⟩, hm', he⟩ := List.mem_map.1 hm
       simp only [Prod.mk.injEq] at he
-      obtain ⟨rfl, rfl⟩ := he
-      exact own w hw (n' ++ " event") _ (List.mem_append_right _ (List.mem_map.2 ⟨(n', u'), hm', rfl⟩))
+      obtain ⟨-, -, hu⟩ := he
+      subst hu
+      exact own w hw (n' ++ " event") _ (List.mem_append_right _ (List.mem_map.2 ⟨(n', sub.event), hm', rfl⟩))
     · obtain ⟨x, hx, hm⟩ := List.mem_flatMap.1 hm
       obtain ⟨d, hd, hdu⟩ := List.mem_filterMap.1 hm
       cases d with
       | source n' u' =>
         simp only [Option.some.injEq, Prod.mk.injEq] at hdu
-        obtain ⟨rfl, rfl⟩ := hdu
+        obtain ⟨-, rfl, rfl⟩ := hdu
         have hext := List.filter_eq_nil_iff.1 (List.map_eq_nil_iff.1 (nilR (nilL (nilL (List.flatMap_eq_nil_iff.1
           (nilR (nilL (nilL (nilL htop)))) x hx))))) _ hd
         simpa [DeclaredV.wireTypes, DeclaredV.types] using hext
@@ -366,7 +363,7 @@ theorem check_ok {T : List TypeDecl} {P : List AnySite} {E : List AnyEffectSite}
     split at h2
     · assumption
     · cases h2
-  · exact (Bool.and_eq_true _ _ ▸ none_of_ite (hunknown sub hsub)).1
+  · exact none_of_ite (hunknown sub hsub)
   · exact nodup_of_duplicates (List.map_eq_nil_iff.1 (nilR hnames))
   · have h := hinits m hm
     cases he : (m.instances.fn (v.init, ())).isEmpty

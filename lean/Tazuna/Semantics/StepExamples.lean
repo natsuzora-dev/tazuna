@@ -185,10 +185,13 @@ def ev (x : Int) : Input loop := .event ⟨0, by decide⟩ x
 #guard (step prelude loop (State.init loop) (ev 3)).outcome.summary == "fault invalidEffect add rules [small]"
 -- More internal steps than the cascade bound is a fault.
 #guard (step prelude loop (State.init loop) (ev 1)).outcome.summary == "fault cascadeLimit"
+/-- A spec of the services without their subscriptions, so none needs a source's owner. -/
+def specOf (vs : List ServiceV) (xs : List ExternalV) : SpecV :=
+  ⟨vs.map fun v => { v with subscribes := [] }, xs, by simp⟩
 -- Two services that list the same command and query break the owner rule, once for each.
-#guard ((SpecV.illegal prelude ⟨[svc, { svc with name := "other" }], []⟩ [] [] fun _ => []) |>.filter (·.1 == .owner)).length == 2
+#guard ((SpecV.illegal prelude (specOf [svc, { svc with name := "other" }] []) [] [] fun _ => []) |>.filter (·.1 == .owner)).length == 2
 -- So does a service that declares an external's command.
-#guard ((SpecV.illegal prelude ⟨[{ svc with declares := [.externalCommand "ping" .str .int .str] }], []⟩ [] [] fun _ => []) |>.filter
+#guard ((SpecV.illegal prelude (specOf [{ svc with declares := [.externalCommand "ping" .str .int .str] }] []) [] [] fun _ => []) |>.filter
   (·.1 == .owner)).length == 1
 -- A test helper: a run with no step prints empty.
 set_option linter.tazuna.silentDefault false in
@@ -198,25 +201,24 @@ def last (v : ServiceV) (is : List (Input v)) : String :=
 -- The handle `pingE` makes: check compares it with what each service's `declared` lists, which the spec built from
 -- the externals' declarations.
 #guard (pingE (Γ := [])).handles.map (fun h => (h.kind, h.name)) == [(.externalCommand, some "ping")]
-#guard ((SpecV.illegal prelude ⟨[svc], [⟨"mail", [.externalCommand "ping" .str .int .str]⟩]⟩ (pingE (Γ := [])).handles [] fun _ => []) |>.filter
+#guard ((SpecV.illegal prelude (specOf [svc] [⟨"mail", [.externalCommand "ping" .str .int .str]⟩]) (pingE (Γ := [])).handles [] fun _ => []) |>.filter
   (·.1 == .unknownHandle)).isEmpty
-#guard ((SpecV.illegal prelude ⟨[{ svc with declared := [("mail", .externalCommand "ping" .str .int .int)] }],
-    [⟨"mail", [.externalCommand "ping" .str .int .int]⟩]⟩ (pingE (Γ := [])).handles [] fun _ => []) |>.filter
+#guard ((SpecV.illegal prelude (specOf [{ svc with declared := [("mail", .externalCommand "ping" .str .int .int)] }] [⟨"mail", [.externalCommand "ping" .str .int .int]⟩]) (pingE (Γ := [])).handles [] fun _ => []) |>.filter
   (·.1 == .unknownHandle)).length == 1
 -- A service sends only the commands and queries it declares, by the name and types its own effects carry.
-#guard ((SpecV.illegal prelude ⟨[svc], []⟩ [] [] fun _ => [.command (some "add") .int .int .int .int .str]) |>.filter
+#guard ((SpecV.illegal prelude (specOf [svc] []) [] [] fun _ => [.command (some "add") .int .int .int .int .str]) |>.filter
   (·.1 == .unknownHandle)).isEmpty
-#guard ((SpecV.illegal prelude ⟨[svc], []⟩ [] [] fun _ => [.command (some "other") .int .int .int .int .int]) |>.filter
+#guard ((SpecV.illegal prelude (specOf [svc] []) [] [] fun _ => [.command (some "other") .int .int .int .int .int]) |>.filter
   (·.1 == .unknownHandle)).length == 1
 -- A handle built-in passed as a value has no name check can read, so it is Illegal.handleName too.
-#guard ((SpecV.illegal prelude ⟨[svc], [⟨"mail", [.externalCommand "ping" .str .int .str]⟩]⟩
+#guard ((SpecV.illegal prelude (specOf [svc] [⟨"mail", [.externalCommand "ping" .str .int .str]⟩])
   (Expr.prim (G := []) (Γ := []) .externalCommand [.str, .int, .str] rfl).handles [] fun _ => []) |>.filter
   (·.1 == .handleName)).length == 1
 -- A handle whose name is no string literal is Illegal.handleName, own ones included; an own handle with a literal name
 -- needs no external.
-#guard ((SpecV.illegal prelude ⟨[svc], []⟩ [.command none .int .int .int .int .int, .externalQuery none .int .int] [] fun _ => []) |>.filter
+#guard ((SpecV.illegal prelude (specOf [svc] []) [.command none .int .int .int .int .int, .externalQuery none .int .int] [] fun _ => []) |>.filter
   (·.1 == .handleName)).length == 2
-#guard ((SpecV.illegal prelude ⟨[svc], []⟩ [.command (some "add") .int .int .int .int .int, .query (some "get") .int .int .int .int] [] fun _ => []) |>.filter
+#guard ((SpecV.illegal prelude (specOf [svc] []) [.command (some "add") .int .int .int .int .int, .query (some "get") .int .int .int .int] [] fun _ => []) |>.filter
   fun f => f.1 == .handleName || f.1 == .unknownHandle).isEmpty
 -- Check reports a handle no external declares as Illegal.unknownHandle, so no checked spec reaches this fault: a
 -- request to a command no external declares.

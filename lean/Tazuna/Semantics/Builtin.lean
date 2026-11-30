@@ -118,6 +118,35 @@ def Ty.toOption {t : Ty} : (Ty.option t).den → Option t.den
   | .inl (x, ()) => Option.some x
   | .inr _ => Option.none
 
+/-- The owner of the first of `sources` (owner, name, event type) with the name and event type. -/
+def sourceOwner (sources : List (String × String × Ty)) (name : String) (t : Ty) : Option String :=
+  (sources.find? fun (_, n, u) => n == name && (Ty.same t u).isSome).map (·.1)
+
+theorem sourceOwner_mem {sources : List (String × String × Ty)} {name : String} {t : Ty} {o : String}
+    (h : o ∈ sourceOwner sources name t) : (o, name, t) ∈ sources := by
+  simp only [sourceOwner, Option.mem_def, Option.map_eq_some_iff] at h
+  obtain ⟨⟨o', n, u⟩, hf, rfl⟩ := h
+  have hp := List.find?_some hf
+  simp only [Bool.and_eq_true, beq_iff_eq] at hp
+  obtain ⟨rfl, hs⟩ := hp
+  obtain ⟨⟨rfl⟩, -⟩ := Option.isSome_iff_exists.1 hs
+  exact List.mem_of_find?_eq_some hf
+
+/-- `spec` resolves each subscription to the owner of a source the spec lists with its name and event type. -/
+theorem resolve_sourced (services : List ServiceDecl) (externals : List ExternalV)
+    (declared : List (String × ExternalDeclaredV)) :
+    let sources := services.flatMap (·.sourceEntries) ++ externals.flatMap (·.sourceEntries)
+    let vs := services.map (·.resolve declared (sourceOwner sources))
+    ∀ v ∈ vs, ∀ sub ∈ v.subscribes, ∀ o ∈ sub.source,
+      (o, sub.name, sub.event) ∈ vs.flatMap (·.sourceEntries) ++ externals.flatMap (·.sourceEntries) := by
+  intro sources vs v hv sub hsub o ho
+  have hvs : vs.flatMap (·.sourceEntries) = services.flatMap (·.sourceEntries) := by
+    simp only [vs, List.flatMap_map]; rfl
+  obtain ⟨d, -, rfl⟩ := List.mem_map.1 hv
+  obtain ⟨s, -, rfl⟩ := List.mem_map.1 hsub
+  rw [hvs]
+  exact sourceOwner_mem ho
+
 -- The built-in's arity (`Prim.ok`) guarantees the type argument, so that default is never read.
 set_option linter.tazuna.silentDefault false in
 /-- The value of a built-in at the type arguments `args`, which meet its demands. -/
@@ -166,11 +195,8 @@ def Prim.den : (p : Prim) → (args : List Ty) → p.ok args = true → (p.ty.in
     let services : List ServiceDecl := services
     let externals : List ExternalV := externals
     let declared := externals.flatMap fun x => x.declares.map (x.name, ·)
-    let sources := services.flatMap (fun v => v.sources.map fun (n, t) => (v.name, n, t)) ++
-      externals.flatMap fun x => x.declares.filterMap fun | .source n t => some (x.name, n, t) | _ => none
-    let ownerOf (name : String) (t : Ty) : Option String :=
-      (sources.find? fun (_, n, u) => n == name && (Ty.same t u).isSome).map (·.1)
-    ⟨services.map (·.resolve declared ownerOf), externals⟩
+    let sources := services.flatMap (·.sourceEntries) ++ externals.flatMap (·.sourceEntries)
+    ⟨services.map (·.resolve declared (sourceOwner sources)), externals, resolve_sourced services externals declared⟩
   | .service, args, h => let d := Prim.dataOf h rfl
     fun (name, init, apply, subscribes, declares, machines, reactions, invariants, responses, cascade, scenarios, ()) =>
     let R := (Ty.param 0).inst args
