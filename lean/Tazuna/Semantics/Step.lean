@@ -652,25 +652,27 @@ theorem done_inv {s : State v} {x : Input v} {r : Result v} (h : begin T s x = .
       · cases h; rename_i hf; exact ⟨rfl, rfl, nofun, rfl, .inr ⟨hcr, hf, rfl⟩⟩
       · cases h
 
-/-- Where a cascade starts and from what, by input kind: an accepted command from its state with the counter
-advanced, a matched answer whose `ensures` holds, an event, a clock line the state does not refuse whose timer is
-due. A query never starts one. -/
+/-- What a cascade's start `a` says of the input that began it from `s`: the command accepted with `a`, the answer
+matched a pending request of its type whose `ensures` holds and its events gave `a`, the event's gave `a`, or the clock
+line was not refused, its timer was due and its effects gave `a`. A query starts none. -/
+def Starts (s : State v) : Input v → Except Fault (Acc v) → Prop
+  | .command i caller input, a => ∃ b, a = .ok b ∧
+      execCommand T { state := s } (v.commands.get i) (outside caller) input = .ok (.accepted b)
+  | .query .., _ => False
+  | .answer to ⟨t, value⟩, a => ∃ p : Pending v.event, ∃ e : t = answerTy p.request.output p.request.rejection,
+      s.pending.find? (·.id == to) = some p ∧ broken (p.request.holds (e ▸ value)) = [] ∧
+      applyEvents T { state := { s with pending := s.pending.filter (·.id != to) } }
+        (p.request.onAnswer.fn (e ▸ value, ())) = a
+  | .event i value, a => applyEvents T { state := s } [(v.subscribes.get i).wrap.fn (value, ())] = a
+  | .clock time t, a => ∃ s' effs, clockRefusal s time = none ∧ fire { s with now := time } t = some (s', effs) ∧
+      start { state := s' } effs = a
+
 theorem cascade_inv {s : State v} {x : Input v} {s0 : State v} {a : Except Fault (Acc v)}
-    (h : begin T s x = .cascade s0 a) : match x with
-    | .command i caller input => s0 = { s with fresh := s.fresh + 1 } ∧ ∃ b,
-        execCommand T { state := s } (v.commands.get i) (outside caller) input = .ok (.accepted b) ∧ a = .ok b
-    | .query .. => False
-    | .answer to ⟨t, value⟩ => s0 = s ∧ ∃ p : Pending v.event, ∃ e : t = answerTy p.request.output p.request.rejection,
-        s.pending.find? (·.id == to) = some p ∧ broken (p.request.holds (e ▸ value)) = [] ∧
-        a = applyEvents T { state := { s with pending := s.pending.filter (·.id != to) } }
-          (p.request.onAnswer.fn (e ▸ value, ()))
-    | .event i value => s0 = s ∧ a = applyEvents T { state := s } [(v.subscribes.get i).wrap.fn (value, ())]
-    | .clock time t => s0 = s ∧ ∃ s' effs, clockRefusal s time = none ∧ fire { s with now := time } t = some (s', effs) ∧
-        a = start { state := s' } effs := by
+    (h : begin T s x = .cascade s0 a) : Starts T s x a := by
   cases x with
   | command i caller input =>
     simp only [begin] at h
-    split at h <;> cases h; rename_i he; exact ⟨rfl, _, he, rfl⟩
+    split at h <;> cases h; rename_i he; exact ⟨_, rfl, he⟩
   | query i caller input => simp only [begin] at h; split at h <;> cases h
   | answer to w =>
     obtain ⟨t, value⟩ := w
@@ -683,8 +685,8 @@ theorem cascade_inv {s : State v} {x : Input v} {s0 : State v} {a : Except Fault
       · rename_i e _
         split at h
         · cases h
-        · cases h; rename_i hb; exact ⟨rfl, p, e, hf, hb, rfl⟩
-  | event => simp only [begin] at h; cases h; exact ⟨rfl, rfl⟩
+        · cases h; rename_i hb; exact ⟨p, e, hf, hb, rfl⟩
+  | event => simp only [begin] at h; cases h; rfl
   | clock time t =>
     simp only [begin] at h
     split at h
@@ -692,40 +694,20 @@ theorem cascade_inv {s : State v} {x : Input v} {s0 : State v} {a : Except Fault
     · rename_i hcr
       split at h
       · cases h
-      · cases h; rename_i s' effs hf; exact ⟨rfl, s', effs, hcr, hf, rfl⟩
+      · cases h; rename_i s' effs hf; exact ⟨s', effs, hcr, hf, rfl⟩
 
 /-- Where a step from `s` on `x` starts its cascade, or none where it starts none: an accepted command, a matched
 answer whose `ensures` holds, an event, or a clock line the state does not refuse (`clockRefusal`) whose timer is due,
 each where its events apply without a fault. -/
 abbrev begins (s : State v) (x : Input v) : Option (Acc v) := (begin T s x).acc
 
-/-- What a cascade's start says of the input's kind: the command accepted, the answer matched a pending request of its
-type whose `ensures` holds and its events applied, the event applied, or the clock line was not refused, its timer was
-due and the effects started. -/
-theorem begins_inv {s : State v} {x : Input v} {a : Acc v} : begins T s x = some a →
-    match x with
-    | .command i caller input => execCommand T { state := s } (v.commands.get i) (outside caller) input = .ok (.accepted a)
-    | .query .. => False
-    | .answer to ⟨t, value⟩ => ∃ p : Pending v.event, ∃ e : t = answerTy p.request.output p.request.rejection,
-        s.pending.find? (·.id == to) = some p ∧ broken (p.request.holds (e ▸ value)) = [] ∧
-        applyEvents T { state := { s with pending := s.pending.filter (·.id != to) } }
-          (p.request.onAnswer.fn (e ▸ value, ())) = .ok a
-    | .event i value => applyEvents T { state := s } [(v.subscribes.get i).wrap.fn (value, ())] = .ok a
-    | .clock time t => ∃ s' effs, clockRefusal s time = none ∧ fire { s with now := time } t = some (s', effs) ∧
-        start { state := s' } effs = .ok a := by
-  intro h
+theorem begins_inv {s : State v} {x : Input v} {a : Acc v} (h : begins T s x = some a) : Starts T s x (.ok a) := by
   simp only [begins] at h
   cases hb : begin T s x with
   | done r => simp [hb, Begun.acc] at h
   | cascade s0 e =>
     obtain rfl : e = .ok a := by cases e <;> simp_all [Begun.acc, Except.toOption]
-    have hc := cascade_inv T hb
-    cases x with
-    | command => obtain ⟨-, b, he, hb'⟩ := hc; cases hb'; exact he
-    | query => exact hc.elim
-    | answer to w => obtain ⟨-, p, e, hp, hbr, ha⟩ := hc; exact ⟨p, e, hp, hbr, ha.symm⟩
-    | event => exact hc.2.symm
-    | clock => obtain ⟨-, s', effs, hcr, hf, ha⟩ := hc; exact ⟨s', effs, hcr, hf, ha.symm⟩
+    exact cascade_inv T hb
 
 theorem begins_of_cascade {s : State v} {x : Input v} {s0 : State v} {a : Acc v}
     (h : begin T s x = .cascade s0 (.ok a)) : begins T s x = some a := by

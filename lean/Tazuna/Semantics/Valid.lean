@@ -299,6 +299,7 @@ theorem begins_supp (hv : v.Equivariant) {s : State v}
   have hi := begins_inv T h
   cases x with
   | command i caller input =>
+    obtain ⟨_, ⟨⟩, hi⟩ := hi
     exact command_begin T hv hs hb (List.get_mem _ _) (fun P hP => rel0_outside (hx P hP).1) (fun P hP => (hx P hP).2) hi
   | query => exact hi.elim
   | answer to w =>

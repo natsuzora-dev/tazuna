@@ -221,14 +221,14 @@ theorem step_from (s : State v) (x : Input v) :
     | clock => obtain ⟨-, ⟨why, -, ho⟩ | ⟨-, -, ho⟩⟩ := h <;> rw [ho] at hf <;> cases hf
   · have hc := Step.cascade_inv T hb
     cases x with
-    | command => obtain ⟨-, b, -, rfl⟩ := hc; exact errFrom_ok _
+    | command => obtain ⟨b, rfl, -⟩ := hc; exact errFrom_ok _
     | query => exact hc.elim
     | answer to w =>
       obtain ⟨t, value⟩ := w
-      obtain ⟨-, p, e, -, -, rfl⟩ := hc
+      obtain ⟨p, e, -, -, rfl⟩ := hc
       exact applyEvents_from T _ _
-    | event => obtain ⟨-, rfl⟩ := hc; exact applyEvents_from T _ _
-    | clock => obtain ⟨-, s', effs, -, -, rfl⟩ := hc; exact start_from _ _
+    | event => obtain rfl := hc; exact applyEvents_from T _ _
+    | clock => obtain ⟨s', effs, -, -, rfl⟩ := hc; exact start_from _ _
 
 end
 

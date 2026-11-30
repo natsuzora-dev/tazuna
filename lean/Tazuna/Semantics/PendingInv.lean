@@ -517,7 +517,7 @@ theorem Step.begins_stepInv (T : List TypeDecl) {P : List AnySite} {E : List Any
   have hi := begins_inv T h
   cases x with
   | query => exact hi.elim
-  | command i caller input => exact execCommand_inv T hv _ hs _ _ _ hi a (.inl rfl)
+  | command i caller input => obtain ⟨_, ⟨⟩, hi⟩ := hi; exact execCommand_inv T hv _ hs _ _ _ hi a (.inl rfl)
   | answer to w =>
     obtain ⟨_, value⟩ := w
     obtain ⟨p, _, -, -, happ⟩ := hi

@@ -29,6 +29,7 @@ theorem begins_keeps (c : CheckedSpec) (hv : v ∈ c.spec.services) {s : State v
   cases x with
   | query => exact hi.elim
   | command i caller input =>
+    obtain ⟨_, ⟨⟩, hi⟩ := hi
     rcases Step.execCommand_acc c.T _ _ _ _ hi a (.inl rfl) with rfl | ⟨evs, he⟩
     · exact hnil _
     · exact Step.applyEvents_queue c.T hr evs _ he (Step.Inv.congr hinv rfl rfl) (hnil _)

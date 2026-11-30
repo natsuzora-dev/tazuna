@@ -174,7 +174,8 @@ theorem step_encode {P : List AnySite} {E : List AnyEffectSite} {v : ServiceV} (
       hcx hfin hcf senv hR hsc hsi _ (fun _ hb => liveJ_site hb) (fun _ o _ hb ho h => liveJ_run T chk.reach hb o ho h)
       (fun _ _ hdec h => liveJ_command T chk.reach i s _ input hdec h) hcmd hcs
     refine ⟨ex.1, ex.2.1, fun hcond a hb => ?_⟩
-    exact ex.2.2 hcond a (Step.begins_inv T hb)
+    obtain ⟨_, ⟨⟩, h⟩ := Step.begins_inv T hb
+    exact ex.2.2 hcond a h
   | query i sc si =>
     obtain ⟨caller, input, rfl, hsc, hsi⟩ := decode_query hx
     obtain ⟨⟨qe, cq⟩, hqe, henc⟩ := bind_ok.1 henc
@@ -240,7 +241,7 @@ theorem begins_liveJ {P : List AnySite} {E : List AnyEffectSite} {v : ServiceV} 
   cases inp with
   | command k sc si =>
     obtain ⟨caller, input, rfl, -, -⟩ := decode_command hx
-    have h := Step.begins_inv T hb
+    obtain ⟨_, ⟨⟩, h⟩ := Step.begins_inv T hb
     simp only [Step.execCommand] at h
     split at h
     · cases h

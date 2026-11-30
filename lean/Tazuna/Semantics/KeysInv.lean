@@ -238,7 +238,7 @@ theorem Step.begins_keys (T : List TypeDecl) {v : ServiceV} {s : State v} (hs : 
   have hi := begins_inv T h
   cases x with
   | query => exact hi.elim
-  | command i caller input => exact execCommand_keys T _ hs _ _ _ hi a (.inl rfl)
+  | command i caller input => obtain ⟨_, ⟨⟩, hi⟩ := hi; exact execCommand_keys T _ hs _ _ _ hi a (.inl rfl)
   | answer to w =>
     obtain ⟨_, value⟩ := w
     obtain ⟨p, _, -, -, happ⟩ := hi

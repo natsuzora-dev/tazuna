@@ -979,7 +979,7 @@ theorem step_events (hi : UserDecl i) (hq : Quiet i v) (hc : ∀ k ∈ v.cascade
   cases x with
   | command k caller input =>
     have hmem : v.commands.get k ∈ v.commands := List.get_mem _ _
-    obtain ⟨rfl, a, ha, rfl⟩ := hca
+    obtain ⟨a, rfl, ha⟩ := hca
     rcases hx with hx | hx
     · simp only [execCommand, admit, any_outside _ hx] at ha
       cases ha
@@ -988,7 +988,7 @@ theorem step_events (hi : UserDecl i) (hq : Quiet i v) (hc : ∀ k ∈ v.cascade
   | query => exact hca.elim
   | answer to w =>
     obtain ⟨t, value⟩ := w
-    obtain ⟨rfl, p, h, hp, -, rfl⟩ := hca
+    obtain ⟨p, h, hp, -, rfl⟩ := hca
     refine fin _ _ fun a ha => ?_
     have hpm := List.mem_of_find?_eq_some hp
     have hsite := mem_sitesOf_self (hs.reach p hpm).1
@@ -1001,7 +1001,7 @@ theorem step_events (hi : UserDecl i) (hq : Quiet i v) (hc : ∀ k ∈ v.cascade
     exact applyEvents_ok T hi hq hc _ (fn_events _ hps _ (hf _ (oks_free _ (by
       simp only [Ty.mentionsL, ht]; rfl) _))) _ (accOk_start true _) ha
   | event k value =>
-    obtain ⟨rfl, rfl⟩ := hca
+    obtain rfl := hca
     refine fin _ _ fun a ha => applyEvents_ok T hi hq hc _ ?_ _ (accOk_start true _) ha
     intro ev hev he
     simp only [List.mem_singleton] at hev
@@ -1013,7 +1013,7 @@ theorem step_events (hi : UserDecl i) (hq : Quiet i v) (hc : ∀ k ∈ v.cascade
     erw [Fun.fn_app _ hps he, Ty.up_down]
     exact Fun.ok_eval hi _ hx (oks_free _ hΓ _) _ (oks_free _ (by simp only [Ty.mentionsL, hevt]; rfl) _)
   | clock time t =>
-    obtain ⟨rfl, s', effs, -, hr, rfl⟩ := hca
+    obtain ⟨s', effs, -, hr, rfl⟩ := hca
     exact ⟨(finish_ok T hi hq hc (b := false) _ _ (fun a ha =>
       start_ok _ effs (accOk_start false s') (fire_ok hi hq hc _ _ hr) (fun h => by cases h) ha)).1, fun h' => by cases h'⟩
 

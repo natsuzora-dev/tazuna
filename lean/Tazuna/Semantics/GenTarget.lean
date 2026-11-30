@@ -580,23 +580,28 @@ theorem step_sent (s : State v) (x : Input v) :
   refine step_cases T (fun r hb => ?_) (fun s0 a hb => ?_)
   · obtain ⟨-, ho, -⟩ := done_inv T hb
     exact ⟨_, [], .refl _, by rcases done_state T hb with h | h <;> simp [h], by simp [ho]⟩
+  have hp : s0.pending = s.pending := by
+    have h := begin_state T s x
+    rw [hb] at h
+    rcases h with h | h <;> rw [show s0 = _ from h]
+  rw [← hp]
   have hc := cascade_inv T hb
   cases x with
   | command i caller input =>
-    obtain ⟨rfl, b, he, rfl⟩ := hc
-    exact finish_sent T { s with fresh := s.fresh + 1 } _ (base := s.pending) (.refl _) fun b' hb' => by
+    obtain ⟨b, rfl, he⟩ := hc
+    exact finish_sent T s0 _ (base := s.pending) (by rw [hp]; exact .refl _) fun b' hb' => by
       obtain rfl := Except.ok.inj hb'; exact (execCommand_sent T _ _ _ _ (h0 s)).1 b he
   | query => exact hc.elim
   | answer to w =>
     obtain ⟨t, value⟩ := w
-    obtain ⟨rfl, p, e, -, -, rfl⟩ := hc
-    exact finish_sent T _ _ List.filter_sublist fun b hb => applyEvents_sent T _ _ (h0 _) b hb
+    obtain ⟨p, e, -, -, rfl⟩ := hc
+    exact finish_sent T s0 _ (by rw [hp]; exact List.filter_sublist) fun b hb => applyEvents_sent T _ _ (h0 _) b hb
   | event i value =>
-    obtain ⟨rfl, rfl⟩ := hc
-    exact finish_sent T _ _ (.refl _) fun b hb => applyEvents_sent T _ _ (h0 _) b hb
+    obtain rfl := hc
+    exact finish_sent T s0 _ (base := s.pending) (by rw [hp]; exact .refl _) fun b hb => applyEvents_sent T _ _ (h0 _) b hb
   | clock time t =>
-    obtain ⟨rfl, s', effs, -, hf, rfl⟩ := hc
-    exact finish_sent T _ _ (base := s0.pending) (.refl _) fun b hb =>
+    obtain ⟨s', effs, -, hf, rfl⟩ := hc
+    exact finish_sent T s0 _ (base := s.pending) (by rw [hp]; exact .refl _) fun b hb =>
       start_sent _ _ (by have := h0 s'; rwa [fire_pending _ _ s' effs hf] at this) b hb
 
 /-- Every out line of a step is the line of a request that waits after it. -/
