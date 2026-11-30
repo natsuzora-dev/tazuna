@@ -785,7 +785,7 @@ theorem state_keeps_fixed (chk : Checked P E T v) (senv : ServiceEnv L v (shapes
     (hkeys : Step.KeysOk T s) (hW : Within L (shapes v) s)
     (hx : (inputVals L chk.callerData x).isSome ∨
       step T v s x = ⟨s, .refused .unmatched, [], []⟩)
-    (hfit : StepFits L T P v s x ∨ ∀ inp ∈ proveInputs v (shapes v) senv.nT (stateWidth v), BoundUnsat L T P v senv inp)
+    (hfit : StepFits L T P v s x ∨ ∀ inp ∈ proveInputs v (shapes v) senv.nT (stateWidth v), BoundLine L T P v senv False inp)
     (hrf : (∀ tr, (embedV L v.event (Ty.up _ v.event_data tr)).isSome → RespFits L T resp s x tr) ∨
       ∀ inp ∈ proveInputs v (shapes v) senv.nT (stateWidth v), RespBoundUnsat L T P senv resp inp) :
     resp.Keeps T (instFitsAt L.count v.machines) (fun tr => (embedV L v.event (Ty.up _ v.event_data tr)).isSome)
@@ -821,11 +821,9 @@ theorem state_keeps_fixed (chk : Checked P E T v) (senv : ServiceEnv L v (shapes
     intro inp hmem a M more vs ha hvs hM hsel
     rcases hfit with hfit | hbu
     · exact .inr hfit
-    · obtain ⟨gs, qs, hqs, hun⟩ := hbu inp hmem
-      have hqs' := hqs
-      simp only [questions, ha, bind, Except.bind] at hqs'
-      cases pure_ok.1 hqs'
-      have hu := hun _ (List.mem_cons_self ..) rfl
+    · obtain ⟨b, hb, hun⟩ := hbu inp hmem
+      rw [ha] at hb; cases hb
+      have hu := hun.resolve_right id
       refine .inl (hu.noModel_at (stepAsk_tys L T P v senv ha _) (stepAsk_dts L T P v senv ha _) (stepAsk_vars L T P v senv ha _) M
         (fun n h => varSorted_of_sorted (by
           have := hM n (by simp at h ⊢; omega)
@@ -938,7 +936,7 @@ theorem state_keeps (chk : Checked P E T v) (senv : ServiceEnv L v (shapes v)) {
     (hkeys : Step.KeysOk T s) (hW : Within L (shapes v) s) {x : Input v}
     (hx : (inputVals L chk.callerData x).isSome ∨
       step T v s x = ⟨s, .refused .unmatched, [], []⟩)
-    (hfit : StepFits L T P v s x ∨ ∀ inp ∈ proveInputs v (shapes v) senv.nT (stateWidth v), BoundUnsat L T P v senv inp)
+    (hfit : StepFits L T P v s x ∨ ∀ inp ∈ proveInputs v (shapes v) senv.nT (stateWidth v), BoundLine L T P v senv False inp)
     (hrf : (∀ tr, (embedV L v.event (Ty.up _ v.event_data tr)).isSome → RespFits L T resp s x tr) ∨
       ∀ inp ∈ proveInputs v (shapes v) senv.nT (stateWidth v), RespBoundUnsat L T P senv resp inp) :
     resp.Keeps T (instFitsAt L.count v.machines) (fun tr => (embedV L v.event (Ty.up _ v.event_data tr)).isSome)
@@ -957,7 +955,7 @@ def RespScope (L : Layout) (T : List TypeDecl) (P : List AnySite) (senv : Servic
     (resp : ResponseV v.records v.event) (s : State v) (x : Input v) : Prop :=
   Within L (shapes v) s ∧
     ((inputVals L hc x).isSome ∨ step T v s x = ⟨s, .refused .unmatched, [], []⟩) ∧
-    (StepFits L T P v s x ∨ ∀ inp ∈ proveInputs v (shapes v) senv.nT (stateWidth v), BoundUnsat L T P v senv inp) ∧
+    (StepFits L T P v s x ∨ ∀ inp ∈ proveInputs v (shapes v) senv.nT (stateWidth v), BoundLine L T P v senv False inp) ∧
     ((∀ tr, (embedV L v.event (Ty.up _ v.event_data tr)).isSome → RespFits L T resp s x tr) ∨
       ∀ inp ∈ proveInputs v (shapes v) senv.nT (stateWidth v), RespBoundUnsat L T P senv resp inp)
 
@@ -993,7 +991,7 @@ theorem response_scoped (chk : Checked P E T v) (he : v.Equivariant) (senv : Ser
 are unsat, every input fits and the state the run starts from is within them. -/
 theorem scope_of_bounds (chk : Checked P E T v) (he : v.Equivariant) (senv : ServiceEnv L v (shapes v))
     {resp : ResponseV v.records v.event} (hin : inputsFit L v = true)
-    (hb : ∀ inp ∈ proveInputs v (shapes v) senv.nT (stateWidth v), BoundUnsat L T P v senv inp)
+    (hb : ∀ inp ∈ proveInputs v (shapes v) senv.nT (stateWidth v), BoundLine L T P v senv False inp)
     (hrb : ∀ inp ∈ proveInputs v (shapes v) senv.nT (stateWidth v), RespBoundUnsat L T P senv resp inp) :
     (xs : List (Input v)) → (s : State v) → Step.Inv P s → Step.StateSupp s → Step.invariants s = [] →
     Step.KeysOk T s → Within L (shapes v) s → Step.ValidRun T s xs →
@@ -1012,7 +1010,7 @@ theorem response_holds (chk : Checked P E T v) (he : v.Equivariant) (senv : Serv
     {resp : ResponseV v.records v.event}
     (hl : ∀ inp ∈ proveInputs v (shapes v) senv.nT (stateWidth v), RespLine L T P senv resp inp)
     (hrb : ∀ inp ∈ proveInputs v (shapes v) senv.nT (stateWidth v), RespBoundUnsat L T P senv resp inp)
-    (hb : ∀ inp ∈ proveInputs v (shapes v) senv.nT (stateWidth v), BoundUnsat L T P v senv inp)
+    (hb : ∀ inp ∈ proveInputs v (shapes v) senv.nT (stateWidth v), BoundLine L T P v senv False inp)
     (hinit : Step.invariants (Step.State.init v) = []) (h0 : initFits L v = true) (hin : inputsFit L v = true)
     (xs : List (Input v)) (hvalid : Step.ValidRun T (Step.State.init v) xs) :
     ¬ resp.Violated ((run T v (Step.State.init v) xs).2.map Result.moment) := by

@@ -59,8 +59,8 @@ def showsAsk (P : List AnySite) {n : Nat} (inp : SymInput v (shapes v) n) (a : S
 unsat or not asked, and its bound question is unsat (any depth) or `F` holds, the fit of the step the scope names. -/
 def ShowsLine (P : List AnySite) (senv : ServiceEnv L v (shapes v)) (F : Prop) (inp : SymInput v (shapes v) senv.nT) :
     Prop :=
-  ∃ a, stepAsk L T P v senv inp = .ok a ∧ (∀ q, showsAsk L T g P inp a = some q → Unsat L q) ∧
-    (Unsat L a.bound ∨ F)
+  BoundLine L T P v senv F inp ∧
+    ∀ a, stepAsk L T P v senv inp = .ok a → ∀ q, showsAsk L T g P inp a = some q → Unsat L q
 
 end
 
@@ -193,14 +193,6 @@ theorem step_unshown (chk : Checked P E T v) (senv : ServiceEnv L v (shapes v)) 
       cases hh
   · exact stepAsk_goal chk senv ha hS hinv hsupp hkeys hx hcase hside hheldH hcond (hshow _ rfl) hh
 
-theorem boundUnsat_of_ask {senv : ServiceEnv L v (shapes v)} {inp : SymInput v (shapes v) senv.nT} {a : StepAsk v inp.stepKind}
-    (ha : stepAsk L T P v senv inp = .ok a) (hb : Unsat L a.bound) : BoundUnsat L T P v senv inp := by
-  refine ⟨_, _, by simp only [questions, ha, bind, Except.bind, pure, Except.pure]; rfl, fun q hq hn => ?_⟩
-  simp only [List.mem_cons, List.mem_map] at hq
-  rcases hq with rfl | ⟨_, -, rfl⟩
-  · exact hb
-  · cases hn
-
 /-- The classes a step shows read its outcome, events and out lines, which moving the answered request first keeps. -/
 theorem hits_front {g : GenTarget} {s : State v} {x : Input v} :
     Hits T v g x (step T v (s.front x) x) ↔ Hits T v g x (step T v s x) := by
@@ -224,7 +216,8 @@ theorem unshown_at (chk : Checked P E T v) (he : v.Equivariant) (senv : ServiceE
   rcases covered_front chk senv hkeys hs x hivs with
     ⟨inp, hmem, hc, M, hM, hsel, hS, hxd, hcase, -⟩ | ⟨-, -, -, hq | hf⟩
   · simp only [List.append_nil] at hM hsel
-    obtain ⟨a, ha, hshow, hor⟩ := hl inp hmem
+    obtain ⟨⟨a, ha, hor⟩, hshow⟩ := hl inp hmem
+    replace hshow := hshow a ha
     obtain ⟨hr, hm, -⟩ := Step.front_fields (run T v (Step.State.init v) is).1 x
     obtain ⟨ho, -⟩ := Step.step_front (T := T) (run T v (Step.State.init v) is).1 x
     rw [← hits_front]
@@ -277,9 +270,8 @@ theorem unshown_sound (chk : Checked P E T v) (he : v.Equivariant) (senv : Servi
     (is : List (Input v)) (hvalid : Step.ValidRun T (Step.State.init v) is) (x : Input v)
     (hno : ∀ f, (step T v (run T v (Step.State.init v) is).1 x).outcome ≠ .fault f) :
     ¬ Hits T v g x (step T v (run T v (Step.State.init v) is).1 x) := by
-  have hb : ∀ inp ∈ proveInputs v (shapes v) senv.nT (stateWidth v), BoundUnsat L T P v senv inp := fun inp hm => by
-    obtain ⟨a, ha, -, hor⟩ := hl inp hm
-    exact boundUnsat_of_ask ha (hor.resolve_right id)
+  have hb : ∀ inp ∈ proveInputs v (shapes v) senv.nT (stateWidth v), BoundLine L T P v senv False inp :=
+    fun inp hm => (hl inp hm).1
   have hW := run_within chk he senv hin hb hinit h0 is hvalid
   rcases inputs_fit chk hin hW x with hx | hu
   · exact unshown_at chk he senv hg hinit is hvalid x False.elim hl hW hx hno

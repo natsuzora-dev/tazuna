@@ -657,9 +657,9 @@ question about a target that meets `g` is unsat or needs no solver (`Question.de
 (`Prove.withinBounds`). -/
 def FaultLine (L : Layout) (T : List TypeDecl) (P : List AnySite) (v : ServiceV) (senv : ServiceEnv L v (shapes v))
     (g : FaultTarget) (F : Prop) (inp : SymInput v (shapes v) senv.nT) : Prop :=
-  ∃ gs qs, questions L T P v senv inp = .ok (gs, qs) ∧
-    (∀ q ∈ qs, (∃ g', q.target = some g' ∧ g'.meets g = true) → Unsat L q.ask ∨ q.decided = true) ∧
-    ((∀ q ∈ qs, q.target = none → Unsat L q.ask) ∨ F)
+  (∃ gs qs, questions L T P v senv inp = .ok (gs, qs) ∧
+    ∀ q ∈ qs, (∃ g', q.target = some g' ∧ g'.meets g = true) → Unsat L q.ask ∨ q.decided = true) ∧
+    BoundLine L T P v senv F inp
 
 /-- T4: where every input kind's lines about the target `g` read proved, or within the bounds where the step fits the
 slots, no step of a run on valid inputs from an initial state whose invariants hold faults with a fault `g` covers,
@@ -679,7 +679,7 @@ theorem fault_sound {E : List AnyEffectSite} (chk : Checked P E T v) (he : v.Equ
   have hinv := run_inv T chk.reach _ Step.init_inv is
   have hheld := Tazuna.Ir.run_invariants T _ is hinit
   rcases covered_front chk senv hkeys hs x hivs with ⟨inp, hmem, hcov⟩ | h
-  · obtain ⟨gs, qs, hqs, htg, hor⟩ := hq inp hmem
+  · obtain ⟨⟨gs, qs, hqs, htg⟩, a, ha, hor⟩ := hq inp hmem
     obtain ⟨hc, M, hM, hsel, hS, hxd, hcase, -⟩ := hcov
     simp only [List.append_nil] at hM hsel
     have hno : ∀ q ∈ qs, Unsat L q.ask ∨ q.decided = true → ∃ a ∈ q.script.asserts, ¬ Holds M a := fun q hq' hu =>
@@ -688,11 +688,12 @@ theorem fault_sound {E : List AnyEffectSite} (chk : Checked P E T v) (he : v.Equ
         (fun hd => questions_decided L T P v senv hqs q hq' hd M)
     obtain ⟨hr, hm, -⟩ := Step.front_fields (run T v (Step.State.init v) is).1 x
     rw [← (Step.step_front (T := T) _ x).1]
-    refine question_fault chk senv inp hqs hS (Step.front_inv hinv x) (Step.front_supp hsupp x)
+    refine question_fault chk senv inp hqs ha hS (Step.front_inv hinv x) (Step.front_supp hsupp x)
       (Step.KeysOk.congr T hkeys hm hr) (by rw [Step.front_invariants]; exact hheld) hxd hcase ?_ g f hf
       fun q hq' hg => hno q hq' (htg q hq' hg)
     rcases hor with hb | hfit
-    · exact .inl fun q hq' h => hno q hq' (.inl (hb q hq' h))
+    · exact .inl (hb.noModel_at (stepAsk_tys L T P v senv ha _) (stepAsk_dts L T P v senv ha _)
+        (stepAsk_vars L T P v senv ha _) M (fun n h => varSorted_of_sorted (hM n h)) hsel)
     · exact .inr (stepFits_front.2 hfit)
   · exact h.1 f
 

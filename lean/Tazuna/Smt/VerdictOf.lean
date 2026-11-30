@@ -153,7 +153,8 @@ theorem faultVerdict_proved_lines {g : FaultTarget} {fits : Bool}
   have hbu : k.bound = .unsat := by
     have := List.all_eq_true.1 hb.2 _ (List.mem_map_of_mem (f := (·.2)) hk)
     simpa using this
-  exact ⟨gs, qs, hq, htg, .inl (hreads.1 hbu)⟩
+  obtain ⟨a, ha, q, hq', hn, e⟩ := questions_bound hq
+  exact ⟨⟨gs, qs, hq, htg⟩, a, ha, .inl (e ▸ hreads.1 hbu q hq' hn)⟩
 
 /-- T4 behind a proved verdict: where `faultVerdict` reads `g` as proved from statuses that read the service's
 questions, with `fits` the fit of every input and the initial state, no step of any run on valid inputs from an initial
@@ -182,7 +183,8 @@ theorem faultVerdict_within {E : List AnyEffectSite} (chk : Checked P E T v) (he
     (step T v (run T v (Step.State.init v) is).1 x).outcome ≠ .fault f := by
   refine fault_sound chk he senv g f hf hinit is hvalid x (fun inp hinp => ?_) hs hx
   obtain ⟨_, gs, qs, -, hq, -, htg⟩ := faultVerdict_lines hr h inp hinp
-  exact ⟨gs, qs, hq, htg, .inr hfit⟩
+  obtain ⟨a, ha, -⟩ := questions_bound hq
+  exact ⟨⟨gs, qs, hq, htg⟩, a, ha, .inr hfit⟩
 
 end
 

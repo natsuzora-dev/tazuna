@@ -778,6 +778,20 @@ theorem stepAsk_goal {P : List AnySite} {E : List AnyEffectSite} (chk : Checked 
   · exact hna hcond
   · exact hna hg
 
+/-- An input kind's bound question is built and has no model, or `F` holds: what every line rests the step's fit on. -/
+def BoundLine (L : Layout) (T : List TypeDecl) (P : List AnySite) (v : ServiceV) (senv : ServiceEnv L v (shapes v)) (F : Prop)
+    (inp : SymInput v (shapes v) senv.nT) : Prop :=
+  ∃ a, stepAsk L T P v senv inp = .ok a ∧ (Unsat L a.bound ∨ F)
+
+/-- The questions of an input kind open with its bound question. -/
+theorem questions_bound {P : List AnySite} {senv : ServiceEnv L v (shapes v)} {inp : SymInput v (shapes v) senv.nT}
+    {gs : List FaultTarget} {qs : List (Question v (shapes v) senv.nT)} (hq : questions L T P v senv inp = .ok (gs, qs)) :
+    ∃ a, stepAsk L T P v senv inp = .ok a ∧ ∃ q ∈ qs, q.target = none ∧ q.ask = a.bound := by
+  simp only [questions] at hq
+  obtain ⟨a, ha, hq⟩ := bind_ok.1 hq
+  cases pure_ok.1 hq
+  exact ⟨a, ha, _, List.mem_cons_self .., rfl, rfl⟩
+
 /-- T4 for one input kind, in one model: where the symbolic state and input decode to a state of the right shape
 whose names are below its counter and whose invariants hold and to an input of the kind, the model satisfies no
 question about a target that meets `g`, and it satisfies the kind's bound question nowhere or the step fits the slots, the step does not fault with a fault `g`
@@ -785,20 +799,19 @@ covers. -/
 theorem question_fault {P : List AnySite} {E : List AnyEffectSite} (chk : Checked P E T v)
     (senv : ServiceEnv L v (shapes v)) (inp : SymInput v (shapes v) senv.nT)
     {gs : List FaultTarget} {qs : List (Question v (shapes v) senv.nT)} (hq : questions L T P v senv inp = .ok (gs, qs))
+    {a : StepAsk v inp.stepKind} (ha : stepAsk L T P v senv inp = .ok a)
     {s : State v} (hS : (SymState.vars (v := v) 0).decode M L T (shapes v) = some s)
     (hinv : Step.Inv P s) (hsupp : Step.StateSupp s) (hkeys : Step.KeysOk T s) (hheld : Step.invariants s = [])
     {hc : v.caller.isData = true} {x : Input v} (hx : inp.decode M L hc = some x)
     (hcase : ∀ t, encodeStep L T P v senv (SymState.vars 0) inp = .ok t → Holds M t.out.case)
-    (hb : (∀ q ∈ qs, q.target = none → ∃ a ∈ q.script.asserts, ¬ Holds M a) ∨ StepFits L T P v s x)
+    (hb : (∃ c ∈ a.bound.script.asserts, ¬ Holds M c) ∨ StepFits L T P v s x)
     (g0 : FaultTarget) (f : Fault) (hf : g0.covers f = true)
     (hun : ∀ q ∈ qs, (∃ g, q.target = some g ∧ g.meets g0 = true) → ∃ a ∈ q.script.asserts, ¬ Holds M a) :
     (step T v s x).outcome ≠ .fault f := by
   intro hfault
-  simp only [questions] at hq
-  obtain ⟨a, ha, hq⟩ := bind_ok.1 hq
+  simp only [questions, ha] at hq
   cases pure_ok.1 hq
-  obtain ⟨hside, hheldH, hcond, hrel⟩ := stepAsk_step chk senv ha hS hinv hsupp hkeys hheld hx hcase
-    (hb.imp (fun h => h _ (List.mem_cons_self ..) rfl) id)
+  obtain ⟨hside, hheldH, hcond, hrel⟩ := stepAsk_step chk senv ha hS hinv hsupp hkeys hheld hx hcase hb
   obtain ⟨at0, hat, hm0⟩ := List.any_eq_true.1 hf
   obtain ⟨g, hg, hm, hbr⟩ := rel_faults (command?_of_decode hx) hrel hfault at0 hat
   have hn : g.meets g0 = true := FaultTarget.meets_of_atom hat hm0 hm
@@ -811,19 +824,15 @@ the case the questions ask about, the step's codes, the cascade's codes and the 
 stays within the slots. -/
 theorem bound_cond {P : List AnySite} {E : List AnyEffectSite} (chk : Checked P E T v)
     (senv : ServiceEnv L v (shapes v)) (inp : SymInput v (shapes v) senv.nT)
-    {gs : List FaultTarget} {qs : List (Question v (shapes v) senv.nT)} (hq : questions L T P v senv inp = .ok (gs, qs))
+    {a : StepAsk v inp.stepKind} (ha : stepAsk L T P v senv inp = .ok a)
     {s : State v} (hS : (SymState.vars (v := v) 0).decode M L T (shapes v) = some s)
     (hinv : Step.Inv P s) (hsupp : Step.StateSupp s) (hkeys : Step.KeysOk T s) (hheld : Step.invariants s = [])
     {hc : v.caller.isData = true} {x : Input v} (hx : inp.decode M L hc = some x)
     (hcase : ∀ t, encodeStep L T P v senv (SymState.vars 0) inp = .ok t → Holds M t.out.case)
-    (hun : ∀ q ∈ qs, q.target = none → ∃ a ∈ q.script.asserts, ¬ Holds M a) :
+    (hun : ∃ c ∈ a.bound.script.asserts, ¬ Holds M c) :
     ∃ t, encodeStep L T P v senv (SymState.vars 0) inp = .ok t ∧ Holds M t.codes ∧ Holds M t.sites ∧
       Holds M t.cond := by
-  simp only [questions] at hq
-  obtain ⟨a, ha, hq⟩ := bind_ok.1 hq
-  cases pure_ok.1 hq
-  obtain ⟨hside, -, hcond, -⟩ := stepAsk_step chk senv ha hS hinv hsupp hkeys hheld hx hcase
-    (.inl (hun _ (List.mem_cons_self ..) rfl))
+  obtain ⟨hside, -, hcond, -⟩ := stepAsk_step chk senv ha hS hinv hsupp hkeys hheld hx hcase (.inl hun)
   have hparts : Holds M a.t.codes ∧ Holds M a.t.sites := by
     simp only [stepAsk] at ha
     repeat (obtain ⟨_, -, ha⟩ := bind_ok.1 ha)
