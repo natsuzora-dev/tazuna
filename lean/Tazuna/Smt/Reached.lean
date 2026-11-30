@@ -29,21 +29,21 @@ theorem embed_of_relV : (t : Ty) → t.embeddable = true → (x : t.den) → (z 
   | .tuple ts, he, x, _, ⟨d, n, vals, hf, _, hr⟩ => by
     simp only [embedV, hf, Option.isSome_map]
     exact embedVs_of_relVs ts he x vals hr
-  | .list t, he, xs, _, ⟨d, n, dt, m, sv, hl, hp, hn, _, _, h2⟩ => by
-    simp only [embedV, hl, hp]
+  | .list t, he, xs, _, ⟨d, n, dt, sv, hl, hn, _, _, h2⟩ => by
+    simp only [embedV, hl]
     refine (bind_fill_isSome (fun x => (embedV L t x).map ([·])) xs n _ (slotsVal d dt)).2 ⟨fun x hx => ?_, ?_⟩
     · obtain ⟨_, -, z, rfl, hz⟩ := forall2_mem_left h2 x hx
       simpa using embed_of_relV t he x z hz
     · have := forall2_length h2; have := occupied_length_le sv; omega
-  | .bag t, he, xs, _, ⟨d, n, dt, m, sv, hl, hp, hn, _, _, ys, hys, h2⟩ => by
-    simp only [embedV, hl, hp]
+  | .bag t, he, xs, _, ⟨d, n, dt, sv, hl, hn, _, _, ys, hys, h2⟩ => by
+    simp only [embedV, hl]
     refine (bind_fill_isSome (fun x => (embedV L t x).map ([·])) xs n _ (slotsVal d dt)).2 ⟨fun x hx => ?_, ?_⟩
     · obtain ⟨_, -, z, rfl, hz⟩ := forall2_mem_left h2 x (hys.mem_iff.2 hx)
       simpa using embed_of_relV t he x z hz
     · have := forall2_length h2; have := occupied_length_le sv; have := hys.length_eq; omega
-  | .table k w, he, x, _, ⟨d, n, dt, m, sv, hl, hp, hn, _, _, ys, hys, h2⟩ => by
+  | .table k w, he, x, _, ⟨d, n, dt, sv, hl, hn, _, _, ys, hys, h2⟩ => by
     simp only [Ty.embeddable, Bool.and_eq_true] at he
-    simp only [embedV, hl, hp]
+    simp only [embedV, hl]
     refine (bind_fill_isSome (fun e => (embedV L k e.1).bind fun a => (embedV L w e.2).map fun b => [a, b]) x.1 n _
       (slotsVal d dt)).2 ⟨fun e hx => ?_, ?_⟩
     · obtain ⟨_, -, zk, zv, rfl, hzk, hzv⟩ := forall2_mem_left h2 e (hys.mem_iff.2 hx)

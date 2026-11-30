@@ -50,22 +50,22 @@ def wfT : Ty → Term → Option Term
   | .id, x => (L.find? .id).map fun (d, _) => .or (.not (.is d 0 x)) (.le (.int 0) (.sel d 0 0 x))
   | .adt i a vs, x => (L.find? (.adt i a vs)).bind fun (d, _) => wfAlts d 0 vs x
   | .tuple ts, x => (L.find? (.tuple ts)).bind fun (d, _) => wfFields d 0 ts x 0
-  | .bag t, x => match L.find? (.bag t), L.find? (.tuple [Ty.bool, t]) with
-    | some (d, n), some (dt, _) =>
+  | .bag t, x => match L.coll? (.bag t) [t] with
+    | some (d, n, dt) =>
       ((slotsOf d dt n 1 x).mapM fun sl : Slot 1 => (wfT t sl.2[0]).map (Term.or (.not sl.1) ·)).map allT
-    | _, _ => none
-  | .list t, x => match L.find? (.list t), L.find? (.tuple [Ty.bool, t]) with
-    | some (d, n), some (dt, _) =>
+    | none => none
+  | .list t, x => match L.coll? (.list t) [t] with
+    | some (d, n, dt) =>
       ((slotsOf d dt n 1 x).mapM fun sl : Slot 1 => (wfT t sl.2[0]).map (Term.or (.not sl.1) ·)).map allT
-    | _, _ => none
-  | .table k w, x => match L.find? (.table k w), L.find? (.tuple [Ty.bool, k, w]) with
-    | some (d, n), some (dt, _) =>
+    | none => none
+  | .table k w, x => match L.coll? (.table k w) [k, w] with
+    | some (d, n, dt) =>
       if k.eqable then
         ((slotsOf d dt n 2 x).mapM fun sl : Slot 2 => ((wfT k sl.2[0]).bind fun ck =>
           (wfT w sl.2[1]).map fun cw => Term.and ck cw).map (Term.or (.not sl.1) ·)).map fun cs =>
             .and (allT cs) (distinctT (slotsOf d dt n 2 x))
       else none
-    | _, _ => none
+    | none => none
   | _, _ => none
 /-- The fields' well-formedness, from field `j` of constructor `k` of datatype `d`. -/
 def wfFields (d k : Nat) : List Ty → Term → Nat → Option Term
@@ -89,12 +89,9 @@ def Sorted : Ty → Val → Prop
   | .bool, w => ∃ b, w = .bool b
   | .adt i a vs, w => ∃ d n, L.find? (.adt i a vs) = some (d, n) ∧ SortedAlts d 0 vs w
   | .tuple ts, w => ∃ d n vals, L.find? (.tuple ts) = some (d, n) ∧ w = .ctor d 0 vals ∧ SortedVs ts vals
-  | .bag t, w => ∃ d n dt m sv, L.find? (.bag t) = some (d, n) ∧ L.find? (.tuple [Ty.bool, t]) = some (dt, m) ∧
-      collView d dt n 1 w = some sv ∧ ∀ p ∈ sv, p.1 = true → ∀ z, p.2 = [z] → Sorted t z
-  | .list t, w => ∃ d n dt m sv, L.find? (.list t) = some (d, n) ∧ L.find? (.tuple [Ty.bool, t]) = some (dt, m) ∧
-      collView d dt n 1 w = some sv ∧ ∀ p ∈ sv, p.1 = true → ∀ z, p.2 = [z] → Sorted t z
-  | .table k v, w => ∃ d n dt m sv, L.find? (.table k v) = some (d, n) ∧
-      L.find? (.tuple [Ty.bool, k, v]) = some (dt, m) ∧ collView d dt n 2 w = some sv ∧
+  | .bag t, w => ∃ d n dt sv, L.coll? (.bag t) [t] = some (d, n, dt) ∧ collView d dt n 1 w = some sv ∧ ∀ p ∈ sv, p.1 = true → ∀ z, p.2 = [z] → Sorted t z
+  | .list t, w => ∃ d n dt sv, L.coll? (.list t) [t] = some (d, n, dt) ∧ collView d dt n 1 w = some sv ∧ ∀ p ∈ sv, p.1 = true → ∀ z, p.2 = [z] → Sorted t z
+  | .table k v, w => ∃ d n dt sv, L.coll? (.table k v) [k, v] = some (d, n, dt) ∧ collView d dt n 2 w = some sv ∧
       ∀ p ∈ sv, p.1 = true → ∀ zk zv, p.2 = [zk, zv] → Sorted k zk ∧ Sorted v zv
   | _, _ => False
 def SortedVs : List Ty → List Val → Prop
@@ -239,15 +236,15 @@ theorem wf_iff : (t : Ty) → (x : Term) → (c : Term) → wfT L t x = some c �
     simp only [wfT, hf, Option.bind_some] at h
     simp only [decodeV, hf, hx, and_self]
     exact wfFields_iff d 0 ts x vals hx 0 c h hs
-  | .bag t, x, c, h, ⟨d, n, dt, m, sv, hf, hft, hsv, hQ⟩ => by
-    simp only [wfT, hf, hft] at h
+  | .bag t, x, c, h, ⟨d, n, dt, sv, hco, hsv, hQ⟩ => by
+    simp only [wfT, hco] at h
     obtain ⟨cs, hcs, rfl⟩ := Option.map_eq_some_iff.1 h
     obtain ⟨hx, hn, hw⟩ := collView_eq hsv
     subst hn
     have hS := slotsOf_den d dt 1 x sv hx hw
     have hdec : (decodeV L (.bag t) (x.denote M)).isSome =
         ((occupied sv).mapM fun | [z] => decodeV L t z | _ => none).isSome := by
-      simp only [decodeV, hf, hft, hsv]; rfl
+      simp only [decodeV, hco, hsv]; rfl
     rw [hdec, mapM_isSome]
     refine slots_all (g := fun xs => wfT L t xs[0]) (Q := fun vs => ∃ z, vs = [z] ∧ Sorted L t z) ?_ _ sv
       hS ?_ cs hcs
@@ -262,15 +259,15 @@ theorem wf_iff : (t : Ty) → (x : Term) → (c : Term) → wfT L t x = some c �
       have hl := hw p hp
       match p, hl with
       | (b, [z]), _ => exact ⟨z, rfl, hQ _ hp hb z rfl⟩
-  | .list t, x, c, h, ⟨d, n, dt, m, sv, hf, hft, hsv, hQ⟩ => by
-    simp only [wfT, hf, hft] at h
+  | .list t, x, c, h, ⟨d, n, dt, sv, hco, hsv, hQ⟩ => by
+    simp only [wfT, hco] at h
     obtain ⟨cs, hcs, rfl⟩ := Option.map_eq_some_iff.1 h
     obtain ⟨hx, hn, hw⟩ := collView_eq hsv
     subst hn
     have hS := slotsOf_den d dt 1 x sv hx hw
     have hdec : (decodeV L (.list t) (x.denote M)).isSome =
         ((occupied sv).mapM fun | [z] => decodeV L t z | _ => none).isSome := by
-      simp only [decodeV, hf, hft, hsv]; rfl
+      simp only [decodeV, hco, hsv]; rfl
     rw [hdec, mapM_isSome]
     refine slots_all (g := fun xs => wfT L t xs[0]) (Q := fun vs => ∃ z, vs = [z] ∧ Sorted L t z) ?_ _ sv
       hS ?_ cs hcs
@@ -285,8 +282,8 @@ theorem wf_iff : (t : Ty) → (x : Term) → (c : Term) → wfT L t x = some c �
       have hl := hw p hp
       match p, hl with
       | (b, [z]), _ => exact ⟨z, rfl, hQ _ hp hb z rfl⟩
-  | .table k w, x, c, h, ⟨d, n, dt, m, sv, hf, hft, hsv, hQ⟩ => by
-    simp only [wfT, hf, hft] at h
+  | .table k w, x, c, h, ⟨d, n, dt, sv, hco, hsv, hQ⟩ => by
+    simp only [wfT, hco] at h
     split at h
     · rename_i hk
       obtain ⟨cs, hcs, rfl⟩ := Option.map_eq_some_iff.1 h
@@ -321,7 +318,7 @@ theorem wf_iff : (t : Ty) → (x : Term) → (c : Term) → wfT L t x = some c �
       rw [holds_and, hall, distinctT_den _ sv hS]
       have hdec : (decodeV L (.table k w) (x.denote M)).isSome =
           (((occupied sv).mapM f2).bind (uniqueKeys (Ty.semWith Dsl.val k).2)).isSome := by
-        simp only [decodeV, hf, hft, hsv]; rfl
+        simp only [decodeV, hco, hsv]; rfl
       rw [hdec]
       cases hm : (occupied sv).mapM f2 with
       | none =>
@@ -449,9 +446,9 @@ theorem decode_sorted : (t : Ty) → (v : Val) → (x : t.den) → decodeV L t v
   | .bag t, v, x, h => by
     simp only [decodeV] at h
     split at h
-    · rename_i d n dt m hf hft
+    · rename_i d n dt hco
       obtain ⟨sv, hsv, h⟩ := bind_some.1 h
-      refine ⟨d, n, dt, m, sv, hf, hft, hsv, fun p hp hb z hz => ?_⟩
+      refine ⟨d, n, dt, sv, hco, hsv, fun p hp hb z hz => ?_⟩
       obtain ⟨b, vs⟩ := p
       simp only at hb hz
       subst hz
@@ -461,9 +458,9 @@ theorem decode_sorted : (t : Ty) → (v : Val) → (x : t.den) → decodeV L t v
   | .list t, v, x, h => by
     simp only [decodeV] at h
     split at h
-    · rename_i d n dt m hf hft
+    · rename_i d n dt hco
       obtain ⟨sv, hsv, h⟩ := bind_some.1 h
-      refine ⟨d, n, dt, m, sv, hf, hft, hsv, fun p hp hb z hz => ?_⟩
+      refine ⟨d, n, dt, sv, hco, hsv, fun p hp hb z hz => ?_⟩
       obtain ⟨b, vs⟩ := p
       simp only at hb hz
       subst hz
@@ -473,10 +470,10 @@ theorem decode_sorted : (t : Ty) → (v : Val) → (x : t.den) → decodeV L t v
   | .table k w, v, x, h => by
     simp only [decodeV] at h
     split at h
-    · rename_i d n dt m hf hft
+    · rename_i d n dt hco
       obtain ⟨sv, hsv, h⟩ := bind_some.1 h
       obtain ⟨xs, hxs, _⟩ := bind_some.1 h
-      refine ⟨d, n, dt, m, sv, hf, hft, hsv, fun p hp hb zk zv hz => ?_⟩
+      refine ⟨d, n, dt, sv, hco, hsv, fun p hp hb zk zv hz => ?_⟩
       obtain ⟨b, vs⟩ := p
       simp only at hb hz
       subst hz

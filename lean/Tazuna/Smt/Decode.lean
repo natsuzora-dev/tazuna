@@ -55,24 +55,24 @@ def decodeV : (t : Ty) → Val → Option t.den
   | .tuple ts, .ctor d' k vals => match L.find? (.tuple ts) with
     | some (d, _) => if d' = d ∧ k = 0 then decodeVs ts vals else none
     | none => none
-  | .bag t, v => match L.find? (.bag t), L.find? (.tuple [Ty.bool, t]) with
-    | some (d, n), some (dt, _) => (collView d dt n 1 v).bind fun sv =>
+  | .bag t, v => match L.coll? (.bag t) [t] with
+    | some (d, n, dt) => (collView d dt n 1 v).bind fun sv =>
       (occupied sv).mapM fun
         | [z] => decodeV t z
         | _ => none
-    | _, _ => none
-  | .list t, v => match L.find? (.list t), L.find? (.tuple [Ty.bool, t]) with
-    | some (d, n), some (dt, _) => (collView d dt n 1 v).bind fun sv =>
+    | none => none
+  | .list t, v => match L.coll? (.list t) [t] with
+    | some (d, n, dt) => (collView d dt n 1 v).bind fun sv =>
       (occupied sv).mapM fun
         | [z] => decodeV t z
         | _ => none
-    | _, _ => none
-  | .table k w, v => match L.find? (.table k w), L.find? (.tuple [Ty.bool, k, w]) with
-    | some (d, n), some (dt, _) => (collView d dt n 2 v).bind fun sv =>
+    | none => none
+  | .table k w, v => match L.coll? (.table k w) [k, w] with
+    | some (d, n, dt) => (collView d dt n 2 v).bind fun sv =>
       ((occupied sv).mapM fun
         | [zk, zv] => (decodeV k zk).bind fun a => (decodeV w zv).map fun b => (a, b)
         | _ => none).bind (uniqueKeys (Ty.semWith Dsl.val k).2)
-    | _, _ => none
+    | none => none
   | _, _ => none
 def decodeVs : (ts : List Ty) → List Val → Option (Ty.dens ts)
   | [], [] => some ()
@@ -130,16 +130,16 @@ def fixV : Ty → Val → Val
   | .tuple ts, w => match L.find? (.tuple ts) with
     | some (d, _) => .ctor d 0 (fixVs ts w.args)
     | none => w
-  | .bag t, w => match L.find? (.bag t), L.find? (.tuple [Ty.bool, t]) with
-    | some (d, n), some (dt, _) => slotsVal d dt (fixSlots (fun zs => [fixV t (zs.headD default)]) n w.args)
-    | _, _ => w
-  | .list t, w => match L.find? (.list t), L.find? (.tuple [Ty.bool, t]) with
-    | some (d, n), some (dt, _) => slotsVal d dt (fixSlots (fun zs => [fixV t (zs.headD default)]) n w.args)
-    | _, _ => w
-  | .table k v, w => match L.find? (.table k v), L.find? (.tuple [Ty.bool, k, v]) with
-    | some (d, n), some (dt, _) =>
+  | .bag t, w => match L.coll? (.bag t) [t] with
+    | some (d, n, dt) => slotsVal d dt (fixSlots (fun zs => [fixV t (zs.headD default)]) n w.args)
+    | none => w
+  | .list t, w => match L.coll? (.list t) [t] with
+    | some (d, n, dt) => slotsVal d dt (fixSlots (fun zs => [fixV t (zs.headD default)]) n w.args)
+    | none => w
+  | .table k v, w => match L.coll? (.table k v) [k, v] with
+    | some (d, n, dt) =>
       slotsVal d dt (fixSlots (fun zs => [fixV k (zs.headD default), fixV v (zs.tail.headD default)]) n w.args)
-    | _, _ => w
+    | none => w
   | _, w => w
 /-- The fields `vals` fixed at the types `ts`, one per type. -/
 def fixVs : List Ty → List Val → List Val
@@ -172,19 +172,19 @@ def embedV : (t : Ty) → t.den → Option Val
   | .tuple ts, x => match L.find? (.tuple ts) with
     | some (d, _) => (embedVs ts x).map (.ctor d 0)
     | none => none
-  | .bag t, xs => match L.find? (.bag t), L.find? (.tuple [Ty.bool, t]) with
-    | some (d, n), some (dt, _) =>
+  | .bag t, xs => match L.coll? (.bag t) [t] with
+    | some (d, n, dt) =>
       ((xs.mapM fun x => (embedV t x).map ([·])).bind (fillSlots n [fixV L t default])).map (slotsVal d dt)
-    | _, _ => none
-  | .list t, xs => match L.find? (.list t), L.find? (.tuple [Ty.bool, t]) with
-    | some (d, n), some (dt, _) =>
+    | none => none
+  | .list t, xs => match L.coll? (.list t) [t] with
+    | some (d, n, dt) =>
       ((xs.mapM fun x => (embedV t x).map ([·])).bind (fillSlots n [fixV L t default])).map (slotsVal d dt)
-    | _, _ => none
-  | .table k w, x => match L.find? (.table k w), L.find? (.tuple [Ty.bool, k, w]) with
-    | some (d, n), some (dt, _) =>
+    | none => none
+  | .table k w, x => match L.coll? (.table k w) [k, w] with
+    | some (d, n, dt) =>
       ((x.1.mapM fun e => (embedV k e.1).bind fun a => (embedV w e.2).map fun b => [a, b]).bind
         (fillSlots n [fixV L k default, fixV L w default])).map (slotsVal d dt)
-    | _, _ => none
+    | none => none
   | _, _ => none
 def embedVs : (ts : List Ty) → Ty.dens ts → Option (List Val)
   | [], _ => some []
@@ -332,10 +332,10 @@ theorem decode_rel : (t : Ty) → (v : Val) → (x : t.den) → decodeV L t v = 
   | .bag t, v, x, h => by
     simp only [decodeV] at h
     split at h
-    · rename_i d n dt m hf hft
+    · rename_i d n dt hco
       obtain ⟨sv, hsv, h⟩ := bind_some.1 h
       obtain ⟨hv, hn, hw⟩ := collView_eq hsv
-      refine ⟨d, n, dt, m, sv, hf, hft, hn, hv, hw, x, List.Perm.refl _, ?_⟩
+      refine ⟨d, n, dt, sv, hco, hn, hv, hw, x, List.Perm.refl _, ?_⟩
       refine mapM_forall2 (fun b a hb => ?_) _ _ h
       match b, hb with
       | [z], hb => exact ⟨z, rfl, decode_rel t z a hb⟩
@@ -343,10 +343,10 @@ theorem decode_rel : (t : Ty) → (v : Val) → (x : t.den) → decodeV L t v = 
   | .list t, v, x, h => by
     simp only [decodeV] at h
     split at h
-    · rename_i d n dt m hf hft
+    · rename_i d n dt hco
       obtain ⟨sv, hsv, h⟩ := bind_some.1 h
       obtain ⟨hv, hn, hw⟩ := collView_eq hsv
-      refine ⟨d, n, dt, m, sv, hf, hft, hn, hv, hw, ?_⟩
+      refine ⟨d, n, dt, sv, hco, hn, hv, hw, ?_⟩
       refine mapM_forall2 (fun b a hb => ?_) _ _ h
       match b, hb with
       | [z], hb => exact ⟨z, rfl, decode_rel t z a hb⟩
@@ -354,14 +354,14 @@ theorem decode_rel : (t : Ty) → (v : Val) → (x : t.den) → decodeV L t v = 
   | .table k w, v, x, h => by
     simp only [decodeV] at h
     split at h
-    · rename_i d n dt m hf hft
+    · rename_i d n dt hco
       obtain ⟨sv, hsv, h⟩ := bind_some.1 h
       obtain ⟨xs, hxs, h⟩ := bind_some.1 h
       obtain ⟨hv, hn, hw⟩ := collView_eq hsv
       unfold uniqueKeys at h
       split at h
       · cases h
-        refine ⟨d, n, dt, m, sv, hf, hft, hn, hv, hw, xs, List.Perm.refl _, ?_⟩
+        refine ⟨d, n, dt, sv, hco, hn, hv, hw, xs, List.Perm.refl _, ?_⟩
         refine mapM_forall2 (fun b a hb => ?_) _ _ hxs
         match b, hb with
         | [zk, zv], hb =>
@@ -444,7 +444,7 @@ theorem decode_embed : (t : Ty) → (x : t.den) → (v : Val) → embedV L t x =
   | .bag t, xs, v, h => by
     simp only [embedV] at h
     split at h
-    · rename_i d n dt m hf hft
+    · rename_i d n dt hco
       obtain ⟨sv, h1, rfl⟩ := map_some.1 h
       obtain ⟨zs, hzs, hsv⟩ := bind_some.1 h1
       have hw := fill_width (mapM_lengths (w := 1) (fun a z hz => by
@@ -452,7 +452,7 @@ theorem decode_embed : (t : Ty) → (x : t.den) → (v : Val) → embedV L t x =
       obtain ⟨hocc, hn⟩ := occupied_fill n _ zs sv hsv
       have hc := collView_slots (d := d) (dt := dt) sv hw
       rw [hn] at hc
-      simp only [decodeV, hf, hft, hc]
+      simp only [decodeV, hco, hc]
       show (occupied sv).mapM (fun | [z] => decodeV L t z | _ => none) = some xs
       rw [hocc]
       refine mapM_inverse (fun a z hz => ?_) _ _ hzs
@@ -462,7 +462,7 @@ theorem decode_embed : (t : Ty) → (x : t.den) → (v : Val) → embedV L t x =
   | .list t, xs, v, h => by
     simp only [embedV] at h
     split at h
-    · rename_i d n dt m hf hft
+    · rename_i d n dt hco
       obtain ⟨sv, h1, rfl⟩ := map_some.1 h
       obtain ⟨zs, hzs, hsv⟩ := bind_some.1 h1
       have hw := fill_width (mapM_lengths (w := 1) (fun a z hz => by
@@ -470,7 +470,7 @@ theorem decode_embed : (t : Ty) → (x : t.den) → (v : Val) → embedV L t x =
       obtain ⟨hocc, hn⟩ := occupied_fill n _ zs sv hsv
       have hc := collView_slots (d := d) (dt := dt) sv hw
       rw [hn] at hc
-      simp only [decodeV, hf, hft, hc]
+      simp only [decodeV, hco, hc]
       show (occupied sv).mapM (fun | [z] => decodeV L t z | _ => none) = some xs
       rw [hocc]
       refine mapM_inverse (fun a z hz => ?_) _ _ hzs
@@ -480,7 +480,7 @@ theorem decode_embed : (t : Ty) → (x : t.den) → (v : Val) → embedV L t x =
   | .table k w, x, v, h => by
     simp only [embedV] at h
     split at h
-    · rename_i d n dt m hf hft
+    · rename_i d n dt hco
       obtain ⟨sv, h1, rfl⟩ := map_some.1 h
       obtain ⟨zs, hzs, hsv⟩ := bind_some.1 h1
       have hw := fill_width (mapM_lengths (w := 2) (fun a z hz => by
@@ -496,7 +496,7 @@ theorem decode_embed : (t : Ty) → (x : t.den) → (v : Val) → embedV L t x =
         obtain ⟨z1, hz1, h⟩ := bind_some.1 hz
         obtain ⟨z2, hz2, rfl⟩ := map_some.1 h
         simp [decode_embed k a.1 z1 hz1, decode_embed w a.2 z2 hz2]
-      simp only [decodeV, hf, hft, hc]
+      simp only [decodeV, hco, hc]
       show ((occupied sv).mapM (fun
           | [zk, zv] => (decodeV L k zk).bind fun a => (decodeV L w zv).map fun b => (a, b)
           | _ => none)).bind (uniqueKeys (Ty.semWith Dsl.val k).2) = some x

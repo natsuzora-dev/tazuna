@@ -24,23 +24,23 @@ theorem relD_up : (t : Ty) → (h : t.isData = true) → (y : t.den0) → (v : V
   | .bool, _, _, _, hv => hv
   | .adt i a vs, h, y, v, ⟨d, n, hf, hr⟩ => ⟨d, n, hf, relDAlts_up d i a 0 vs h y v hr⟩
   | .tuple ts, h, y, v, ⟨d, n, vals, hf, hv, hr⟩ => ⟨d, n, vals, hf, hv, relDs_up ts h y vals hr⟩
-  | .bag t, h, xs, v, ⟨d, n, dt, m, sv, h1, h2, h3, h4, h5, ys, hp, hh⟩ => by
+  | .bag t, h, xs, v, ⟨d, n, dt, sv, h1, h3, h4, h5, ys, hp, hh⟩ => by
     have ht : t.isData = true := by simpa [Ty.isData] using h
     rw [Ty.up_bag t h ht]
-    exact ⟨d, n, dt, m, sv, h1, h2, h3, h4, h5, ys.map (Ty.up t ht), hp.map _,
+    exact ⟨d, n, dt, sv, h1, h3, h4, h5, ys.map (Ty.up t ht), hp.map _,
       forall2_map _ (fun y vs ⟨z, hz, hyz⟩ => ⟨z, hz, relD_up t ht _ z hyz⟩) hh⟩
-  | .list t, h, xs, v, ⟨d, n, dt, m, sv, h1, h2, h3, h4, h5, hh⟩ => by
+  | .list t, h, xs, v, ⟨d, n, dt, sv, h1, h3, h4, h5, hh⟩ => by
     have ht : t.isData = true := by simpa [Ty.isData] using h
     rw [Ty.up_list t h ht]
-    exact ⟨d, n, dt, m, sv, h1, h2, h3, h4, h5,
+    exact ⟨d, n, dt, sv, h1, h3, h4, h5,
       forall2_map _ (fun y vs ⟨z, hz, hyz⟩ => ⟨z, hz, relD_up t ht _ z hyz⟩) hh⟩
-  | .table k w, h, x, v, ⟨d, n, dt, m, sv, h1, h2, h3, h4, h5, ys, hp, hh⟩ => by
+  | .table k w, h, x, v, ⟨d, n, dt, sv, h1, h3, h4, h5, ys, hp, hh⟩ => by
     have h' := h
     simp only [Ty.isData, Bool.and_eq_true] at h'
     have hk : k.isData = true := h'.1
     have hw : w.isData = true := h'.2
     let up : k.den0 × w.den0 → k.den × w.den := fun p => (Ty.up k hk p.1, Ty.up w hw p.2)
-    refine ⟨d, n, dt, m, sv, h1, h2, h3, h4, h5, ys.map up, ?_, ?_⟩
+    refine ⟨d, n, dt, sv, h1, h3, h4, h5, ys.map up, ?_, ?_⟩
     · rw [Ty.up_table k w h hk hw]; exact hp.map _
     · exact forall2_map up (fun e vs ⟨zk, zv, hz, h1, h2⟩ =>
         ⟨zk, zv, hz, relD_up k hk _ zk h1, relD_up w hw _ zv h2⟩) hh

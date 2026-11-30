@@ -32,16 +32,13 @@ def RelWith (D : Dsl → List Ty → Sem) (dsl : (k : Dsl) → (a : List Ty) →
   | .adt i a vs, x, v => ∃ d n, L.find? (.adt i a vs) = some (d, n) ∧ RelWithAlts D dsl d 0 vs x v
   | .tuple ts, x, v => ∃ d n vals, L.find? (.tuple ts) = some (d, n) ∧ v = .ctor d 0 vals ∧ RelWiths D dsl ts x vals
   /- The slots hold the bag's items in some order. -/
-  | .bag t, xs, v => ∃ d n dt m sv, L.find? (.bag t) = some (d, n) ∧ L.find? (.tuple [Ty.bool, t]) = some (dt, m) ∧
-      sv.length = n ∧ v = slotsVal d dt sv ∧ (∀ p ∈ sv, p.2.length = 1) ∧
+  | .bag t, xs, v => ∃ d n dt sv, L.coll? (.bag t) [t] = some (d, n, dt) ∧ sv.length = n ∧ v = slotsVal d dt sv ∧ (∀ p ∈ sv, p.2.length = 1) ∧
       ∃ ys : List (Ty.semWith D t).1, ys.Perm xs ∧ Holds2 (fun y vs => ∃ z, vs = [z] ∧ RelWith D dsl t y z) ys sv
-  | .table k w, x, v => ∃ d n dt m sv, L.find? (.table k w) = some (d, n) ∧
-      L.find? (.tuple [Ty.bool, k, w]) = some (dt, m) ∧ sv.length = n ∧ v = slotsVal d dt sv ∧
+  | .table k w, x, v => ∃ d n dt sv, L.coll? (.table k w) [k, w] = some (d, n, dt) ∧ sv.length = n ∧ v = slotsVal d dt sv ∧
       (∀ p ∈ sv, p.2.length = 2) ∧ ∃ ys : List ((Ty.semWith D k).1 × (Ty.semWith D w).1), ys.Perm x.1 ∧
         Holds2 (fun e vs => ∃ zk zv, vs = [zk, zv] ∧ RelWith D dsl k e.1 zk ∧ RelWith D dsl w e.2 zv) ys sv
   /- The occupied slots hold the list's items in order. -/
-  | .list t, xs, v => ∃ d n dt m sv, L.find? (.list t) = some (d, n) ∧ L.find? (.tuple [Ty.bool, t]) = some (dt, m) ∧
-      sv.length = n ∧ v = slotsVal d dt sv ∧ (∀ p ∈ sv, p.2.length = 1) ∧
+  | .list t, xs, v => ∃ d n dt sv, L.coll? (.list t) [t] = some (d, n, dt) ∧ sv.length = n ∧ v = slotsVal d dt sv ∧ (∀ p ∈ sv, p.2.length = 1) ∧
       Holds2 (fun y vs => ∃ z, vs = [z] ∧ RelWith D dsl t y z) xs sv
   | .dsl k a, x, v => dsl k a x v
   | .fn .., _, _ | .param _, _, _ => False
@@ -189,31 +186,31 @@ theorem relV_up : (t : Ty) → (h : t.isData = true) → (y : t.den0) → (v : V
   | .bool, _, _, _, hv => hv
   | .adt i a vs, h, y, v, ⟨d, n, hf, hr⟩ => ⟨d, n, hf, relAlts_up d i a 0 vs h y v hr⟩
   | .tuple ts, h, y, v, ⟨d, n, vals, hf, hv, hr⟩ => ⟨d, n, vals, hf, hv, relVs_up ts h y vals hr⟩
-  | .bag t, h, xs, v, ⟨d, n, dt, m, sv, h1, h2, h3, h4, h5, ys, hp, hh⟩ => by
+  | .bag t, h, xs, v, ⟨d, n, dt, sv, h1, h3, h4, h5, ys, hp, hh⟩ => by
     have ht : t.isData = true := by simpa [Ty.isData] using h
     rw [Ty.up_bag t h ht] at hp
-    refine ⟨d, n, dt, m, sv, h1, h2, h3, h4, h5, ys.map (Ty.down t ht), ?_, ?_⟩
+    refine ⟨d, n, dt, sv, h1, h3, h4, h5, ys.map (Ty.down t ht), ?_, ?_⟩
     · have := hp.map (Ty.down t ht)
       erw [map_down_up t ht] at this
       exact this
     · exact forall2_map _ (fun y vs ⟨z, hz, hyz⟩ => ⟨z, hz, relV_up t ht _ z (by rw [Ty.up_down]; exact hyz)⟩) hh
-  | .list t, h, xs, v, ⟨d, n, dt, m, sv, h1, h2, h3, h4, h5, hh⟩ => by
+  | .list t, h, xs, v, ⟨d, n, dt, sv, h1, h3, h4, h5, hh⟩ => by
     have ht : t.isData = true := by simpa [Ty.isData] using h
     rw [Ty.up_list t h ht] at hh
-    refine ⟨d, n, dt, m, sv, h1, h2, h3, h4, h5, ?_⟩
+    refine ⟨d, n, dt, sv, h1, h3, h4, h5, ?_⟩
     have := forall2_map (R := fun y vs => ∃ z, vs = [z] ∧ RelV L t y z)
       (R' := fun y vs => ∃ z, vs = [z] ∧ RelD L t y z) (Ty.down t ht)
       (fun y vs ⟨z, hz, hyz⟩ => ⟨z, hz, relV_up t ht _ z (by rw [Ty.up_down]; exact hyz)⟩) hh
     erw [map_down_up t ht] at this
     exact this
-  | .table k w, h, x, v, ⟨d, n, dt, m, sv, h1, h2, h3, h4, h5, ys, hp, hh⟩ => by
+  | .table k w, h, x, v, ⟨d, n, dt, sv, h1, h3, h4, h5, ys, hp, hh⟩ => by
     have h' := h
     simp only [Ty.isData, Bool.and_eq_true] at h'
     have hk : k.isData = true := h'.1
     have hw : w.isData = true := h'.2
     rw [Ty.up_table k w h hk hw] at hp
     let dn : k.den × w.den → k.den0 × w.den0 := fun p => (Ty.down k hk p.1, Ty.down w hw p.2)
-    refine ⟨d, n, dt, m, sv, h1, h2, h3, h4, h5, ys.map dn, ?_, ?_⟩
+    refine ⟨d, n, dt, sv, h1, h3, h4, h5, ys.map dn, ?_, ?_⟩
     · have := hp.map dn
       rwa [List.map_map, show dn ∘ (fun p : k.den0 × w.den0 => (Ty.up k hk p.1, Ty.up w hw p.2)) = id from
         funext fun p => by simp [dn, Ty.down_up], List.map_id] at this

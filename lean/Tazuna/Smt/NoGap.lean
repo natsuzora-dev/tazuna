@@ -228,12 +228,12 @@ theorem defaultWith_isSome (hd : DslDefaults D dsl fx) : (t : Ty) → Layout.Has
     obtain ⟨⟨d, n⟩, hd'⟩ := Option.isSome_iff_exists.1 hf
     obtain ⟨⟨dt, m⟩, hdt⟩ := Option.isSome_iff_exists.1 ht
     obtain ⟨x, hx'⟩ := Option.isSome_iff_exists.1 (defaultWith_isSome hd t hv hs (by simpa [Ty.isData] using hx))
-    simp [defaultWith, hd', hdt, hx']
+    simp [defaultWith, Layout.coll?_of hd' hdt, hx']
   | .list t, ⟨hv, ht, hf⟩, hs, hx => by
     obtain ⟨⟨d, n⟩, hd'⟩ := Option.isSome_iff_exists.1 hf
     obtain ⟨⟨dt, m⟩, hdt⟩ := Option.isSome_iff_exists.1 ht
     obtain ⟨x, hx'⟩ := Option.isSome_iff_exists.1 (defaultWith_isSome hd t hv hs (by simpa [Ty.isData] using hx))
-    simp [defaultWith, hd', hdt, hx']
+    simp [defaultWith, Layout.coll?_of hd' hdt, hx']
   | .table k w, ⟨hk, hw, ht, hf⟩, hs, hx => by
     simp only [Ty.sorted, Bool.and_eq_true] at hs
     have hx2 : fx = false → k.isData = true ∧ w.isData = true := fun h => by simpa [Ty.isData] using hx h
@@ -241,7 +241,7 @@ theorem defaultWith_isSome (hd : DslDefaults D dsl fx) : (t : Ty) → Layout.Has
     obtain ⟨⟨dt, m⟩, hdt⟩ := Option.isSome_iff_exists.1 ht
     obtain ⟨x, hx'⟩ := Option.isSome_iff_exists.1 (defaultWith_isSome hd k hk hs.1 fun h => (hx2 h).1)
     obtain ⟨y, hy⟩ := Option.isSome_iff_exists.1 (defaultWith_isSome hd w hw hs.2 fun h => (hx2 h).2)
-    simp [defaultWith, hd', hdt, hx', hy]
+    simp [defaultWith, Layout.coll?_of hd' hdt, hx', hy]
   | .dsl k a, hD, hs, hx => hd k a hs hx hD
   | .fn .., _, hs, _ | .param _, _, hs, _ => by simp [Ty.sorted] at hs
 theorem defaultsWith_isSome (hd : DslDefaults D dsl fx) : (ts : List Ty) → Layout.HasWiths L D ts → Ty.sorteds ts = true →
@@ -370,16 +370,18 @@ theorem adtView_sound (hL : SortedLayout L) {i : Nat} {a : List Ty} {vs : List (
 theorem collD_sound (hL : SortedLayout L) {c : Ty} {item : List Ty} (ha : Avail L c)
     (hf : L.Has c → (L.find? c).isSome = true ∧ (L.find? (.tuple (Ty.bool :: item))).isSome = true) :
     Sound (fun r => L.find? c = some (r.1, r.2.1) ∧ Got L c) (collD L c item) := by
-  unfold collD; split
-  · rename_i d n dt _ h _; exact ⟨h, got_of_find hL ha h⟩
-  · rename_i h
+  unfold collD
+  cases hc : L.coll? c item with
+  | some r =>
+    obtain ⟨d, n, dt⟩ := r
+    have h := (Layout.coll?_eq.1 hc).1
+    exact ⟨h, got_of_find hL ha h⟩
+  | none =>
     cases hg : (lacks c).gap with
     | false => exact hg
     | true =>
-      obtain ⟨h1, h2⟩ := hf (ha (lacks_gap hg))
-      obtain ⟨⟨d, n⟩, hd⟩ := Option.isSome_iff_exists.1 h1
-      obtain ⟨⟨dt, m⟩, hdt⟩ := Option.isSome_iff_exists.1 h2
-      exact absurd (h d n dt m hd hdt) (by simp)
+      have := Layout.coll?_isSome.2 (hf (ha (lacks_gap hg)))
+      rw [hc] at this; cases this
 
 theorem defaultE_ok (hL : SortedLayout L) {t : Ty} (h : Got L t) : ∃ x, defaultE L t = .ok x := by
   obtain ⟨x, hx⟩ := Option.isSome_iff_exists.1 (defaultT_isSome hL h.1 h.2)

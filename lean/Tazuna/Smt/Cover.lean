@@ -296,10 +296,10 @@ theorem answer_hit_front {shs : List (PendingShape v.event)} (senv : StepEnv L s
       Holds M (Term.and (pendingSlotAt senv.dT senv.dtT j pending).flag
         (.and (.eq (pendingSlotAt senv.dT senv.dtT j pending).id toT)
           (.is senv.dP k (pendingSlotAt senv.dT senv.dtT j pending).entry))) := by
-  obtain ⟨hfd, m, hft⟩ := collD_ok senv.hT
+  have hco := collD_coll senv.hT
   simp only [embedPending, pendingTable, embedV] at hw
-  rw [pendingTable] at hfd
-  rw [hfd, hft, hl] at hw
+  rw [pendingTable] at hco
+  rw [hco, hl] at hw
   obtain ⟨sv, hsv, rfl⟩ := map_some.1 hw
   obtain ⟨zs, hzs, hfill⟩ := bind_some.1 hsv
   rw [List.mapM_cons] at hzs

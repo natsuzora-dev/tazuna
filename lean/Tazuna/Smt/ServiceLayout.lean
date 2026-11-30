@@ -238,7 +238,7 @@ theorem collD_of_has_table {L : Layout} {k w : Ty} (h : L.Has (.table k w)) : �
   obtain ⟨-, -, ht, hc⟩ := h
   obtain ⟨⟨d, n⟩, hd⟩ := Option.isSome_iff_exists.1 hc
   obtain ⟨⟨dt, m⟩, hdt⟩ := Option.isSome_iff_exists.1 ht
-  exact ⟨(d, n, dt), by simp [collD, hd, hdt]⟩
+  exact ⟨(d, n, dt), by simp [collD, Layout.coll?_of hd hdt, need]⟩
 
 /-- Every datatype of the layout holds the slots `S` gives its type, and its kinds of effect are `K`'s. -/
 def Slotted (S : Ty → Nat) (K L : Layout) : Prop := (∀ p ∈ L.types, p.2 = S p.1) ∧ L.effects = K.effects ∧ L.owns = K.owns

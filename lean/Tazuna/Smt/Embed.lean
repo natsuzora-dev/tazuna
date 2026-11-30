@@ -86,7 +86,7 @@ theorem embed_iff : (t : Ty) → Layout.HasWith L D t → t.embeddable = true �
   | .list t, ⟨ht, hp, hl⟩, he, xs => by
     obtain ⟨⟨d, n⟩, hl⟩ := Option.isSome_iff_exists.1 hl
     obtain ⟨⟨dt, m⟩, hp⟩ := Option.isSome_iff_exists.1 hp
-    simp only [embedV, hl, hp, FitsV, count_of_find hl]
+    simp only [embedV, Layout.coll?_of hl hp, FitsV, count_of_find hl]
     refine (bind_fill_isSome (fun x => (embedV L t x).map ([·])) xs n _ (slotsVal d dt)).trans ?_
     refine ⟨fun ⟨a, b⟩ => ⟨b, fun x hx => ?_⟩, fun ⟨a, b⟩ => ⟨fun x hx => ?_, a⟩⟩
     · exact (embed_iff t ht he x).1 (by simpa using a x hx)
@@ -94,7 +94,7 @@ theorem embed_iff : (t : Ty) → Layout.HasWith L D t → t.embeddable = true �
   | .bag t, ⟨ht, hp, hl⟩, he, xs => by
     obtain ⟨⟨d, n⟩, hl⟩ := Option.isSome_iff_exists.1 hl
     obtain ⟨⟨dt, m⟩, hp⟩ := Option.isSome_iff_exists.1 hp
-    simp only [embedV, hl, hp, FitsV, count_of_find hl]
+    simp only [embedV, Layout.coll?_of hl hp, FitsV, count_of_find hl]
     refine (bind_fill_isSome (fun x => (embedV L t x).map ([·])) xs n _ (slotsVal d dt)).trans ?_
     refine ⟨fun ⟨a, b⟩ => ⟨b, fun x hx => ?_⟩, fun ⟨a, b⟩ => ⟨fun x hx => ?_, a⟩⟩
     · exact (embed_iff t ht he x).1 (by simpa using a x hx)
@@ -103,7 +103,7 @@ theorem embed_iff : (t : Ty) → Layout.HasWith L D t → t.embeddable = true �
     simp only [Ty.embeddable, Bool.and_eq_true] at he
     obtain ⟨⟨d, n⟩, hl⟩ := Option.isSome_iff_exists.1 hl
     obtain ⟨⟨dt, m⟩, hp⟩ := Option.isSome_iff_exists.1 hp
-    simp only [embedV, hl, hp, FitsV, count_of_find hl]
+    simp only [embedV, Layout.coll?_of hl hp, FitsV, count_of_find hl]
     refine (bind_fill_isSome (fun e => (embedV L k e.1).bind fun a => (embedV L w e.2).map fun b => [a, b]) x.1 n _
       (slotsVal d dt)).trans ?_
     have hpair : ∀ e : k.den × w.den, (((embedV L k e.1).bind fun a => (embedV L w e.2).map fun b => [a, b]).isSome ↔

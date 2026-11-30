@@ -96,21 +96,21 @@ theorem sorted_exists (hd : L.datatypes? = some dts) : (t : Ty) → (L.srt? t).i
     simp only [Layout.datatype?, Option.pure_def, Option.bind_eq_bind, Option.isSome_bind] at hdt
     obtain ⟨⟨dt, m⟩, hft⟩ := srt_found (t := .tuple [Ty.bool, t]) (by simpa using hdt) (by simp) (by simp) (by simp)
       (by simp) (by simp)
-    exact ⟨_, d, n, dt, m, _, hf, hft, collView_free d dt n [.int 0], fun _ hp h => (free_occupied hp h).elim⟩
+    exact ⟨_, d, n, dt, _, Layout.coll?_of hf hft, collView_free d dt n [.int 0], fun _ hp h => (free_occupied hp h).elim⟩
   | .list t, hs, _ => by
     obtain ⟨⟨d, n⟩, hf⟩ := srt_found hs (by simp) (by simp) (by simp) (by simp) (by simp)
     have hdt := datatype_of_find hd hf
     simp only [Layout.datatype?, Option.pure_def, Option.bind_eq_bind, Option.isSome_bind] at hdt
     obtain ⟨⟨dt, m⟩, hft⟩ := srt_found (t := .tuple [Ty.bool, t]) (by simpa using hdt) (by simp) (by simp) (by simp)
       (by simp) (by simp)
-    exact ⟨_, d, n, dt, m, _, hf, hft, collView_free d dt n [.int 0], fun _ hp h => (free_occupied hp h).elim⟩
+    exact ⟨_, d, n, dt, _, Layout.coll?_of hf hft, collView_free d dt n [.int 0], fun _ hp h => (free_occupied hp h).elim⟩
   | .table k v, hs, _ => by
     obtain ⟨⟨d, n⟩, hf⟩ := srt_found hs (by simp) (by simp) (by simp) (by simp) (by simp)
     have hdt := datatype_of_find hd hf
     simp only [Layout.datatype?, Option.pure_def, Option.bind_eq_bind, Option.isSome_bind] at hdt
     obtain ⟨⟨dt, m⟩, hft⟩ := srt_found (t := .tuple [Ty.bool, k, v]) (by simpa using hdt) (by simp) (by simp)
       (by simp) (by simp) (by simp)
-    exact ⟨_, d, n, dt, m, _, hf, hft, collView_free d dt n [.int 0, .int 0], fun _ hp h => (free_occupied hp h).elim⟩
+    exact ⟨_, d, n, dt, _, Layout.coll?_of hf hft, collView_free d dt n [.int 0, .int 0], fun _ hp h => (free_occupied hp h).elim⟩
   | .fn .., hs, _ | .param _, hs, _ => by
     obtain ⟨x, hf⟩ := srt_found hs (by simp) (by simp) (by simp) (by simp) (by simp)
     have := datatype_of_find hd hf

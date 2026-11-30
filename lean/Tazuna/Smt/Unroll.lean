@@ -220,8 +220,7 @@ variable (L : Layout)
 /-- The collection of type `c` holding the items, in its slots, with the default items in the free ones; none when
 they do not fit. -/
 def collT (c : Ty) (item : List Ty) (xs : List (SlotItems item.length)) : Option Term := do
-  let (d, n) ← L.find? c
-  let (dt, _) ← L.find? (.tuple (Ty.bool :: item))
+  let (d, n, dt) ← L.coll? c item
   let dflt ← (defaultItems L item).toOption
   if xs.length ≤ n then some (slotsTerm d dt (xs.map (tt, ·) ++ List.replicate (n - xs.length) (.bool false, dflt)))
   else none

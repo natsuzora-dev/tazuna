@@ -171,7 +171,7 @@ theorem fixV_inSrt (hd : L.datatypes? = some dts) : (t : Ty) → t.isData = true
       simp only [Layout.datatype?, Option.pure_def, Option.bind_eq_bind, Option.bind_eq_some_iff,
         Option.some.injEq] at h
       obtain ⟨s, hs, rfl⟩ := h; exact ⟨s, hs, rfl⟩
-    unfold fixV; simp only [hf, hft]
+    unfold fixV; simp only [Layout.coll?_of hf hft]
     refine inSrt_slots (by rw [fixSlots_length]; exact hD) hT fun p hp => ?_
     obtain ⟨zs, hz⟩ := fixSlots_mem hp
     rw [hz]
@@ -185,7 +185,7 @@ theorem fixV_inSrt (hd : L.datatypes? = some dts) : (t : Ty) → t.isData = true
       simp only [Layout.datatype?, Option.pure_def, Option.bind_eq_bind, Option.bind_eq_some_iff,
         Option.some.injEq] at h
       obtain ⟨s, hs, rfl⟩ := h; exact ⟨s, hs, rfl⟩
-    unfold fixV; simp only [hf, hft]
+    unfold fixV; simp only [Layout.coll?_of hf hft]
     refine inSrt_slots (by rw [fixSlots_length]; exact hD) hT fun p hp => ?_
     obtain ⟨zs, hz⟩ := fixSlots_mem hp
     rw [hz]
@@ -199,7 +199,7 @@ theorem fixV_inSrt (hd : L.datatypes? = some dts) : (t : Ty) → t.isData = true
       simp only [Layout.datatype?, Option.pure_def, Option.bind_eq_bind, Option.bind_eq_some_iff,
         Option.some.injEq] at h
       obtain ⟨s, hs, rfl⟩ := h; exact ⟨s, hs, rfl⟩
-    unfold fixV; simp only [hf, hft]
+    unfold fixV; simp only [Layout.coll?_of hf hft]
     refine inSrt_slots (by rw [fixSlots_length]; exact hD) hT fun p hp => ?_
     obtain ⟨zs, hz⟩ := fixSlots_mem hp
     rw [hz]
@@ -307,7 +307,7 @@ theorem embedV_inSrt (hd : L.datatypes? = some dts) : (t : Ty) → t.isData = tr
       Option.some.injEq] at hss
     obtain ⟨s, hs', _, rfl, rfl⟩ := hss
     have hxt : t.isData = true := by simpa [Ty.isData] using hx
-    simp only [embedV, hf, hft] at h
+    simp only [embedV, Layout.coll?_of hf hft] at h
     obtain ⟨sv, h1, rfl⟩ := map_some.1 h
     obtain ⟨zs, hzs, hsv⟩ := bind_some.1 h1
     refine inSrt_slots (by rw [(occupied_fill n _ zs sv hsv).2]; exact hD) hT fun p hp => ?_
@@ -327,7 +327,7 @@ theorem embedV_inSrt (hd : L.datatypes? = some dts) : (t : Ty) → t.isData = tr
       Option.some.injEq] at hss
     obtain ⟨s, hs', _, rfl, rfl⟩ := hss
     have hxt : t.isData = true := by simpa [Ty.isData] using hx
-    simp only [embedV, hf, hft] at h
+    simp only [embedV, Layout.coll?_of hf hft] at h
     obtain ⟨sv, h1, rfl⟩ := map_some.1 h
     obtain ⟨zs, hzs, hsv⟩ := bind_some.1 h1
     refine inSrt_slots (by rw [(occupied_fill n _ zs sv hsv).2]; exact hD) hT fun p hp => ?_
@@ -347,7 +347,7 @@ theorem embedV_inSrt (hd : L.datatypes? = some dts) : (t : Ty) → t.isData = tr
       Option.some.injEq] at hss
     obtain ⟨sk, hsk, _, ⟨sv', hsv', _, rfl, rfl⟩, rfl⟩ := hss
     simp only [Ty.isData, Bool.and_eq_true] at hx
-    simp only [embedV, hf, hft] at h
+    simp only [embedV, Layout.coll?_of hf hft] at h
     obtain ⟨sv, h1, rfl⟩ := map_some.1 h
     obtain ⟨zs, hzs, hsv⟩ := bind_some.1 h1
     refine inSrt_slots (by rw [(occupied_fill n _ zs sv hsv).2]; exact hD) hT fun p hp => ?_
@@ -451,20 +451,20 @@ theorem fixV_relD : (t : Ty) → (x : t.den0) → (w : Val) → RelD L t x w →
     simp only [Nat.zero_add] at hk
     simp only [hk, ite_true]; exact h'
   | .tuple ts, x, _, ⟨d, n, vals, hf, rfl, h⟩ => ⟨d, n, _, hf, by simp [fixV, hf, Val.args], fixVs_relDs ts x vals h⟩
-  | .bag t, xs, _, ⟨d, n, dt, m, sv, hl, hp, hn, rfl, hw, ys, hys, h2⟩ => by
-    refine ⟨d, n, dt, m, sv.map fun p => (p.1, [fixV L t (p.2.headD default)]), hl, hp, by simpa using hn, by simp only [fixV, hl, hp]; exact fixV_slots hn,
+  | .bag t, xs, _, ⟨d, n, dt, sv, hl, hn, rfl, hw, ys, hys, h2⟩ => by
+    refine ⟨d, n, dt, sv.map fun p => (p.1, [fixV L t (p.2.headD default)]), hl, by simpa using hn, by simp only [fixV, hl]; exact fixV_slots hn,
       fun p hp => ?_, ys, hys, ?_⟩
     · obtain ⟨q, -, rfl⟩ := List.mem_map.1 hp; rfl
     · exact holds2_fix (E := fun y vs => ∃ z, vs = [z] ∧ RelD L t y z) (f := fun vs => [fixV L t (vs.headD default)])
         (fun y vs ⟨z, e, hz⟩ => ⟨_, by subst e; rfl, fixV_relD t y z hz⟩) h2
-  | .list t, xs, _, ⟨d, n, dt, m, sv, hl, hp, hn, rfl, hw, h2⟩ => by
-    refine ⟨d, n, dt, m, sv.map fun p => (p.1, [fixV L t (p.2.headD default)]), hl, hp, by simpa using hn, by simp only [fixV, hl, hp]; exact fixV_slots hn,
+  | .list t, xs, _, ⟨d, n, dt, sv, hl, hn, rfl, hw, h2⟩ => by
+    refine ⟨d, n, dt, sv.map fun p => (p.1, [fixV L t (p.2.headD default)]), hl, by simpa using hn, by simp only [fixV, hl]; exact fixV_slots hn,
       fun p hp => ?_, ?_⟩
     · obtain ⟨q, -, rfl⟩ := List.mem_map.1 hp; rfl
     · exact holds2_fix (E := fun y vs => ∃ z, vs = [z] ∧ RelD L t y z) (f := fun vs => [fixV L t (vs.headD default)])
         (fun y vs ⟨z, e, hz⟩ => ⟨_, by subst e; rfl, fixV_relD t y z hz⟩) h2
-  | .table k v, x, _, ⟨d, n, dt, m, sv, hl, hp, hn, rfl, hw, ys, hys, h2⟩ => by
-    refine ⟨d, n, dt, m, sv.map fun p => (p.1, [fixV L k (p.2.headD default), fixV L v (p.2.tail.headD default)]), hl, hp, by simpa using hn, by simp only [fixV, hl, hp]; exact fixV_slots hn,
+  | .table k v, x, _, ⟨d, n, dt, sv, hl, hn, rfl, hw, ys, hys, h2⟩ => by
+    refine ⟨d, n, dt, sv.map fun p => (p.1, [fixV L k (p.2.headD default), fixV L v (p.2.tail.headD default)]), hl, by simpa using hn, by simp only [fixV, hl]; exact fixV_slots hn,
       fun p hp => ?_, ys, hys, ?_⟩
     · obtain ⟨q, -, rfl⟩ := List.mem_map.1 hp; rfl
     · exact holds2_fix (E := fun e vs => ∃ zk zv, vs = [zk, zv] ∧ RelD L k e.1 zk ∧ RelD L v e.2 zv)
@@ -523,9 +523,9 @@ theorem fixV_sorted : (t : Ty) → (w : Val) → Sorted L t w → Sorted L t (fi
     simp only [fixV, hf, hk, ite_true, Nat.sub_zero] at h' ⊢
     exact h'
   | .tuple ts, _, ⟨d, n, vals, hf, rfl, h⟩ => ⟨d, n, _, hf, by simp [fixV, hf, Val.args], fixVs_sorted ts vals h⟩
-  | .bag t, w, ⟨d, n, dt, m, sv, hl, hp, hc, h⟩ => by
-    refine ⟨d, n, dt, m, sv.map fun p => (p.1, [fixV L t (p.2.headD default)]), hl, hp, ?_, fun p hp' hb z hz => ?_⟩
-    · simp only [fixV, hl, hp]
+  | .bag t, w, ⟨d, n, dt, sv, hl, hc, h⟩ => by
+    refine ⟨d, n, dt, sv.map fun p => (p.1, [fixV L t (p.2.headD default)]), hl, ?_, fun p hp' hb z hz => ?_⟩
+    · simp only [fixV, hl]
       exact collView_fix (fix := fun zs => [fixV L t (zs.headD default)]) hc (fun _ => rfl)
     · obtain ⟨q, hq, rfl⟩ := List.mem_map.1 hp'
       obtain ⟨-, -, hw⟩ := collView_eq hc
@@ -534,9 +534,9 @@ theorem fixV_sorted : (t : Ty) → (w : Val) → Sorted L t w → Sorted L t (fi
         simp only [hq2, List.headD_cons, List.cons.injEq, and_true] at hz
         subst hz
         exact fixV_sorted t z' (h q hq hb z' hq2)
-  | .list t, w, ⟨d, n, dt, m, sv, hl, hp, hc, h⟩ => by
-    refine ⟨d, n, dt, m, sv.map fun p => (p.1, [fixV L t (p.2.headD default)]), hl, hp, ?_, fun p hp' hb z hz => ?_⟩
-    · simp only [fixV, hl, hp]
+  | .list t, w, ⟨d, n, dt, sv, hl, hc, h⟩ => by
+    refine ⟨d, n, dt, sv.map fun p => (p.1, [fixV L t (p.2.headD default)]), hl, ?_, fun p hp' hb z hz => ?_⟩
+    · simp only [fixV, hl]
       exact collView_fix (fix := fun zs => [fixV L t (zs.headD default)]) hc (fun _ => rfl)
     · obtain ⟨q, hq, rfl⟩ := List.mem_map.1 hp'
       obtain ⟨-, -, hw⟩ := collView_eq hc
@@ -545,10 +545,10 @@ theorem fixV_sorted : (t : Ty) → (w : Val) → Sorted L t w → Sorted L t (fi
         simp only [hq2, List.headD_cons, List.cons.injEq, and_true] at hz
         subst hz
         exact fixV_sorted t z' (h q hq hb z' hq2)
-  | .table k v, w, ⟨d, n, dt, m, sv, hl, hp, hc, h⟩ => by
-    refine ⟨d, n, dt, m, sv.map fun p => (p.1, [fixV L k (p.2.headD default), fixV L v (p.2.tail.headD default)]),
-      hl, hp, ?_, fun p hp' hb zk zv hz => ?_⟩
-    · simp only [fixV, hl, hp]
+  | .table k v, w, ⟨d, n, dt, sv, hl, hc, h⟩ => by
+    refine ⟨d, n, dt, sv.map fun p => (p.1, [fixV L k (p.2.headD default), fixV L v (p.2.tail.headD default)]),
+      hl, ?_, fun p hp' hb zk zv hz => ?_⟩
+    · simp only [fixV, hl]
       exact collView_fix (fix := fun zs => [fixV L k (zs.headD default), fixV L v (zs.tail.headD default)]) hc
         (fun _ => rfl)
     · obtain ⟨q, hq, rfl⟩ := List.mem_map.1 hp'

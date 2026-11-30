@@ -383,11 +383,8 @@ theorem pending_rel {v : ServiceV} {shs : List (PendingShape v.event)} {ds : Lis
       PendingRel L shs (pT.denote M) (ps0 ++ ps) := by
   obtain ⟨⟨d, n, dt⟩, h1, henc⟩ := bind_ok.1 henc
   cases pure_ok.1 henc
-  obtain ⟨tbl, ⟨d', n', dt', m', sv0, hf, hft, hl, hv, hw0, ys0, hp0, hh0⟩, hlist⟩ := hpend
-  obtain ⟨hf1, m1, hft1⟩ := collD_ok h1
-  obtain rfl : d = d' := find_det hf1 hf
-  obtain rfl : n = n' := by have := hf1.symm.trans hf; cases this; rfl
-  obtain rfl : dt = dt' := find_det hft1 hft
+  obtain ⟨tbl, ⟨d', n', dt', sv0, hc0, hl, hv, hw0, ys0, hp0, hh0⟩, hlist⟩ := hpend
+  obtain ⟨rfl, rfl, rfl⟩ := Layout.coll?_det (collD_coll h1) hc0
   have hT := slotsOf_den d dt 2 pending sv0 hv hw0
   rw [hl] at hT
   obtain ⟨tv', zs', hS', hl', hw', hperm, hh'⟩ := moveAll_rel d dt hS hw hh hT hw0 hh0 hc
@@ -449,16 +446,13 @@ theorem pending_exact {v : ServiceV} {shs : List (PendingShape v.event)}
     Holds M c ↔ ps0.length + effs.length ≤ L.count (pendingTable shs) := by
   obtain ⟨⟨d, n, dt⟩, h1, henc⟩ := bind_ok.1 henc
   cases pure_ok.1 henc
-  obtain ⟨tbl, ⟨d', n', dt', m', sv0, hf, hft, hl, hv, hw0, ys0, hp0, hh0⟩, hlist⟩ := hpend
-  obtain ⟨hf1, m1, hft1⟩ := collD_ok h1
-  obtain rfl : d = d' := find_det hf1 hf
-  obtain rfl : n = n' := by have := hf1.symm.trans hf; cases this; rfl
-  obtain rfl : dt = dt' := find_det hft1 hft
+  obtain ⟨tbl, ⟨d', n', dt', sv0, hc0, hl, hv, hw0, ys0, hp0, hh0⟩, hlist⟩ := hpend
+  obtain ⟨rfl, rfl, rfl⟩ := Layout.coll?_det (collD_coll h1) hc0
   have hT := slotsOf_den d dt 2 pending sv0 hv hw0
   rw [hl] at hT
   rw [moveAll_exact d dt hS hw hT hw0, ← holds2_length hh, ← holds2_length hh0, ← forall2_length hq, hxs.length_eq,
     List.length_zipIdx, hp0.length_eq, hl, ← hlist.length_eq, pendingList, List.length_map]
-  have hc : L.count (pendingTable shs) = n := by simp [Layout.count, hf1]
+  have hc : L.count (pendingTable shs) = n := by simp [Layout.count, (collD_ok h1).1]
   rw [hc]
   omega
 
@@ -518,11 +512,8 @@ theorem pendingBelow_iff {v : ServiceV} {shs : List (PendingShape v.event)}
     Holds M t ↔ ∀ p ∈ ps0, p.id < n0 := by
   obtain ⟨⟨d, n, dt⟩, h1, henc⟩ := bind_ok.1 henc
   cases pure_ok.1 henc
-  obtain ⟨tbl, ⟨d', n', dt', m', sv0, hf, hft, hl, hv, hw0, ys0, hp0, hh0⟩, hlist⟩ := hpend
-  obtain ⟨hf1, m1, hft1⟩ := collD_ok h1
-  obtain rfl : d = d' := find_det hf1 hf
-  obtain rfl : n = n' := by have := hf1.symm.trans hf; cases this; rfl
-  obtain rfl : dt = dt' := find_det hft1 hft
+  obtain ⟨tbl, ⟨d', n', dt', sv0, hc0, hl, hv, hw0, ys0, hp0, hh0⟩, hlist⟩ := hpend
+  obtain ⟨rfl, rfl, rfl⟩ := Layout.coll?_det (collD_coll h1) hc0
   have hT := slotsOf_den d dt 2 pending sv0 hv hw0
   rw [hl, ← pendingSlotsOf_slot] at hT
   rw [belowT_iff hn hT hh0]

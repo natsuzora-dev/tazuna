@@ -30,16 +30,16 @@ def idsT : Ty → Term → List (Term × Term)
   | .tuple ts, x => match L.find? (.tuple ts) with
     | some (d, _) => idsFields d 0 ts x 0
     | none => []
-  | .bag t, x => match L.find? (.bag t), L.find? (.tuple [Ty.bool, t]) with
-    | some (d, m), some (dt, _) => (slotsOf d dt m 1 x).flatMap fun sl => guardIds sl.1 (idsT t sl.2[0])
-    | _, _ => []
-  | .list t, x => match L.find? (.list t), L.find? (.tuple [Ty.bool, t]) with
-    | some (d, m), some (dt, _) => (slotsOf d dt m 1 x).flatMap fun sl => guardIds sl.1 (idsT t sl.2[0])
-    | _, _ => []
-  | .table k w, x => match L.find? (.table k w), L.find? (.tuple [Ty.bool, k, w]) with
-    | some (d, m), some (dt, _) =>
+  | .bag t, x => match L.coll? (.bag t) [t] with
+    | some (d, m, dt) => (slotsOf d dt m 1 x).flatMap fun sl => guardIds sl.1 (idsT t sl.2[0])
+    | none => []
+  | .list t, x => match L.coll? (.list t) [t] with
+    | some (d, m, dt) => (slotsOf d dt m 1 x).flatMap fun sl => guardIds sl.1 (idsT t sl.2[0])
+    | none => []
+  | .table k w, x => match L.coll? (.table k w) [k, w] with
+    | some (d, m, dt) =>
       (slotsOf d dt m 2 x).flatMap fun sl => guardIds sl.1 (idsT k sl.2[0] ++ idsT w sl.2[1])
-    | _, _ => []
+    | none => []
   | _, _ => []
 /-- The fields' id positions, from field `j` of constructor `k` of datatype `d`. -/
 def idsFields (d k : Nat) : List Ty → Term → Nat → List (Term × Term)
@@ -193,22 +193,22 @@ theorem ids_exact : (t : Ty) → (x : Term) → {v : t.den} → RelV L t v (x.de
   | .tuple ts, x, v, ⟨d', _, vals, hf, hx, hvs⟩ => by
     simp only [idsT, hf, idsV]
     exact idsFields_exact d' 0 ts x vals hx 0 (by simpa using hvs)
-  | .bag t, x, v, ⟨d', m, dt, _, sv, hf, hft, hm, hx, hw, ys, hp, hh⟩ => by
-    simp only [idsT, hf, hft, idsV]
+  | .bag t, x, v, ⟨d', m, dt, sv, hco, hm, hx, hw, ys, hp, hh⟩ => by
+    simp only [idsT, hco, idsV]
     subst hm
     refine (slots_ids (g := fun xs => idsT L t xs[0]) (f := idsV t) (fun xs y ⟨z, hz, hyz⟩ => by
         obtain ⟨x0, rfl, hx0⟩ := singleton_terms hz
         simp only [SlotItems.getElem_mk, List.getElem_cons_zero]
         exact ids_exact t x0 (hx0 ▸ hyz)) _ sv (slotsOf_den d' dt 1 x sv hx hw) ys hh).congr fun i => mem_flatMap_perm hp i
-  | .list t, x, v, ⟨d', m, dt, _, sv, hf, hft, hm, hx, hw, hh⟩ => by
-    simp only [idsT, hf, hft, idsV]
+  | .list t, x, v, ⟨d', m, dt, sv, hco, hm, hx, hw, hh⟩ => by
+    simp only [idsT, hco, idsV]
     subst hm
     exact slots_ids (g := fun xs => idsT L t xs[0]) (f := idsV t) (fun xs y ⟨z, hz, hyz⟩ => by
         obtain ⟨x0, rfl, hx0⟩ := singleton_terms hz
         simp only [SlotItems.getElem_mk, List.getElem_cons_zero]
         exact ids_exact t x0 (hx0 ▸ hyz)) _ sv (slotsOf_den d' dt 1 x sv hx hw) v hh
-  | .table k w, x, v, ⟨d', m, dt, _, sv, hf, hft, hm, hx, hw, ys, hp, hh⟩ => by
-    simp only [idsT, hf, hft, idsV]
+  | .table k w, x, v, ⟨d', m, dt, sv, hco, hm, hx, hw, ys, hp, hh⟩ => by
+    simp only [idsT, hco, idsV]
     subst hm
     refine (slots_ids (g := fun xs : SlotItems 2 => idsT L k xs[0] ++ idsT L w xs[1])
       (f := fun e => idsV k e.1 ++ idsV w e.2) (fun xs e ⟨zk, zv, hz, hk, hv⟩ => by

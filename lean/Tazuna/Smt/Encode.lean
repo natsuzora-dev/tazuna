@@ -137,6 +137,43 @@ with `zipIdx`, whose list was rebuilt on every call and took most of the engine'
 `Layout.find?_eq` states it as that pairing. -/
 def Layout.find? (L : Layout) (t : Ty) : Option (Nat × Nat) := Layout.findFrom t L.types 0
 
+/-- The datatype of the bag, list or table type `c`, its slot count, and the datatype of its slots, each a flag and
+the items `item`. -/
+def Layout.coll? (L : Layout) (c : Ty) (item : List Ty) : Option (Nat × Nat × Nat) :=
+  match L.find? c, L.find? (.tuple (Ty.bool :: item)) with
+  | some (d, n), some (dt, _) => some (d, n, dt)
+  | _, _ => none
+
+theorem Layout.coll?_eq {L : Layout} {c : Ty} {item : List Ty} {d n dt : Nat} :
+    L.coll? c item = some (d, n, dt) ↔ L.find? c = some (d, n) ∧ ∃ m, L.find? (.tuple (Ty.bool :: item)) = some (dt, m) := by
+  unfold Layout.coll?
+  split
+  · rename_i d' n' dt' m' h1 h2
+    simp only [Option.some.injEq, Prod.mk.injEq, h1, h2]
+    exact ⟨fun ⟨a, b, c⟩ => ⟨⟨a, b⟩, m', c, rfl⟩, fun ⟨⟨a, b⟩, _, c, _⟩ => ⟨a, b, c⟩⟩
+  · rename_i h
+    simp only [reduceCtorEq, false_iff, not_and, not_exists]
+    intro h1 m h2
+    exact h _ _ _ _ h1 h2
+
+theorem Layout.coll?_of {L : Layout} {c : Ty} {item : List Ty} {d n dt m : Nat} (h : L.find? c = some (d, n))
+    (h' : L.find? (.tuple (Ty.bool :: item)) = some (dt, m)) : L.coll? c item = some (d, n, dt) :=
+  Layout.coll?_eq.2 ⟨h, m, h'⟩
+
+theorem Layout.coll?_det {L : Layout} {c : Ty} {item : List Ty} {d n dt d' n' dt' : Nat}
+    (h : L.coll? c item = some (d, n, dt)) (h' : L.coll? c item = some (d', n', dt')) : d = d' ∧ n = n' ∧ dt = dt' := by
+  rw [h] at h'; cases h'; exact ⟨rfl, rfl, rfl⟩
+
+theorem Layout.coll?_isSome {L : Layout} {c : Ty} {item : List Ty} :
+    (L.coll? c item).isSome ↔ (L.find? c).isSome ∧ (L.find? (.tuple (Ty.bool :: item))).isSome := by
+  unfold Layout.coll?
+  split
+  · simp_all
+  · rename_i h
+    simp only [Option.isSome_none, Bool.false_eq_true, false_iff, not_and, Option.isSome_iff_exists]
+    rintro ⟨⟨d, n⟩, h1⟩ ⟨⟨dt, m⟩, h2⟩
+    exact h _ _ _ _ h1 h2
+
 theorem Layout.findFrom_eq (t : Ty) (ts : List (Ty × Nat)) (d : Nat) :
     Layout.findFrom t ts d =
       ((ts.zipIdx d).find? fun ((u, _), _) => (Ty.same u t).isSome).map fun ((_, n), d) => (d, n) := by
@@ -503,16 +540,13 @@ def defaultWith : Ty → Option Term
     let (d, _) ← L.find? .id
     pure (.ctor d 0 [.int 0, .int 0])
   | .bag t => do
-    let (d, n) ← L.find? (.bag t)
-    let (dt, _) ← L.find? (.tuple [Ty.bool, t])
+    let (d, n, dt) ← L.coll? (.bag t) [t]
     pure (slotsTerm d dt (List.replicate n (.bool false, ⟨[← defaultWith t], rfl⟩)))
   | .table k v => do
-    let (d, n) ← L.find? (.table k v)
-    let (dt, _) ← L.find? (.tuple [Ty.bool, k, v])
+    let (d, n, dt) ← L.coll? (.table k v) [k, v]
     pure (slotsTerm d dt (List.replicate n (.bool false, ⟨[← defaultWith k, ← defaultWith v], rfl⟩)))
   | .list t => do
-    let (d, n) ← L.find? (.list t)
-    let (dt, _) ← L.find? (.tuple [Ty.bool, t])
+    let (d, n, dt) ← L.coll? (.list t) [t]
     pure (slotsTerm d dt (List.replicate n (.bool false, ⟨[← defaultWith t], rfl⟩)))
   | .dsl k a => dsl k a
   | .fn .. | .param _ => none
@@ -551,10 +585,7 @@ def defaultT : Ty → Option Term :=
 abbrev defaultE (t : Ty) : Except Refusal Term := need (lacks t) (defaultT L t)
 
 /-- The datatype of a bag or table type, its slot count, and the datatype of its slots. -/
-def collD (c : Ty) (item : List Ty) : Except Refusal (Nat × Nat × Nat) :=
-  match L.find? c, L.find? (.tuple (Ty.bool :: item)) with
-  | some (d, n), some (dt, _) => .ok (d, n, dt)
-  | _, _ => .error (lacks c)
+def collD (c : Ty) (item : List Ty) : Except Refusal (Nat × Nat × Nat) := need (lacks c) (L.coll? c item)
 
 theorem mapM_some_length {α β : Type} (g : α → Option β) : (xs : List α) → (ys : List β) → xs.mapM g = some ys →
     ys.length = xs.length

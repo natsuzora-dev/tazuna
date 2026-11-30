@@ -23,19 +23,19 @@ def namesT : Ty → Term → Option Term
   | .id, x => (L.find? .id).map fun (d, _) => .or (.not (.is d 0 x)) (.lt (.sel d 0 0 x) n)
   | .adt i a vs, x => (L.find? (.adt i a vs)).bind fun (d, _) => namesAlts d 0 vs x
   | .tuple ts, x => (L.find? (.tuple ts)).bind fun (d, _) => namesFields d 0 ts x 0
-  | .bag t, x => match L.find? (.bag t), L.find? (.tuple [Ty.bool, t]) with
-    | some (d, m), some (dt, _) =>
+  | .bag t, x => match L.coll? (.bag t) [t] with
+    | some (d, m, dt) =>
       ((slotsOf d dt m 1 x).mapM fun sl : Slot 1 => (namesT t sl.2[0]).map (Term.or (.not sl.1) ·)).map allT
-    | _, _ => none
-  | .list t, x => match L.find? (.list t), L.find? (.tuple [Ty.bool, t]) with
-    | some (d, m), some (dt, _) =>
+    | none => none
+  | .list t, x => match L.coll? (.list t) [t] with
+    | some (d, m, dt) =>
       ((slotsOf d dt m 1 x).mapM fun sl : Slot 1 => (namesT t sl.2[0]).map (Term.or (.not sl.1) ·)).map allT
-    | _, _ => none
-  | .table k w, x => match L.find? (.table k w), L.find? (.tuple [Ty.bool, k, w]) with
-    | some (d, m), some (dt, _) =>
+    | none => none
+  | .table k w, x => match L.coll? (.table k w) [k, w] with
+    | some (d, m, dt) =>
       ((slotsOf d dt m 2 x).mapM fun sl : Slot 2 => ((namesT k sl.2[0]).bind fun ck =>
         (namesT w sl.2[1]).map fun cw => Term.and ck cw).map (Term.or (.not sl.1) ·)).map allT
-    | _, _ => none
+    | none => none
   | _, _ => none
 /-- The fields' names, from field `j` of constructor `k` of datatype `d`. -/
 def namesFields (d k : Nat) : List Ty → Term → Nat → Option Term
@@ -148,8 +148,8 @@ theorem names_iff (hn : n.denote M = .int (N : Int)) : (t : Ty) → t.comparable
   | .tuple ts, hc, x, c, h, v, ⟨d, _, vals, hf, hx, hvs⟩ => by
     simp only [namesT, hf, Option.bind_some] at h
     exact namesFields_iff hn d 0 ts hc x vals hx 0 c h (by simpa using hvs)
-  | .bag t, hc, x, c, h, v, ⟨d, m, dt, _, sv, hf, hft, hm, hx, hw, ys, hp, hh⟩ => by
-    simp only [namesT, hf, hft] at h
+  | .bag t, hc, x, c, h, v, ⟨d, m, dt, sv, hco, hm, hx, hw, ys, hp, hh⟩ => by
+    simp only [namesT, hco] at h
     obtain ⟨cs, hcs, rfl⟩ := Option.map_eq_some_iff.1 h
     subst hm
     have hS := slotsOf_den d dt 1 x sv hx hw
@@ -160,8 +160,8 @@ theorem names_iff (hn : n.denote M = .int (N : Int)) : (t : Ty) → t.comparable
     refine Iff.trans ?_ (multi_self_iff (r := Ty.relV (PBij.below N) t) (fun _ _ h => relV_self_below (t := t) hc h)
       (xs := v)).symm
     exact ⟨fun h y hy => h y (hp.mem_iff.2 hy), fun h y hy => h y (hp.mem_iff.1 hy)⟩
-  | .list t, hc, x, c, h, v, ⟨d, m, dt, _, sv, hf, hft, hm, hx, hw, hh⟩ => by
-    simp only [namesT, hf, hft] at h
+  | .list t, hc, x, c, h, v, ⟨d, m, dt, sv, hco, hm, hx, hw, hh⟩ => by
+    simp only [namesT, hco] at h
     obtain ⟨cs, hcs, rfl⟩ := Option.map_eq_some_iff.1 h
     subst hm
     have hS := slotsOf_den d dt 1 x sv hx hw
@@ -170,9 +170,9 @@ theorem names_iff (hn : n.denote M = .int (N : Int)) : (t : Ty) → t.comparable
         simp only [SlotItems.getElem_mk, List.getElem_cons_zero] at hc'
         exact names_iff hn t hc x0 c' hc' (hx0 ▸ hyz)) _ sv hS v hh cs hcs]
     exact ⟨forall2_refl_of, forall2_self⟩
-  | .table k w, hc, x, c, h, v, ⟨d, m, dt, _, sv, hf, hft, hm, hx, hw, ys, hp, hh⟩ => by
+  | .table k w, hc, x, c, h, v, ⟨d, m, dt, sv, hco, hm, hx, hw, ys, hp, hh⟩ => by
     simp only [Ty.comparable, Bool.and_eq_true] at hc
-    simp only [namesT, hf, hft] at h
+    simp only [namesT, hco] at h
     obtain ⟨cs, hcs, rfl⟩ := Option.map_eq_some_iff.1 h
     subst hm
     have hS := slotsOf_den d dt 2 x sv hx hw

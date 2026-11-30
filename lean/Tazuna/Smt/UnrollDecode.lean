@@ -404,44 +404,40 @@ variable {M : Model} {L : Layout}
 /-- A collection's constant: the slots hold the items in order, then the default items in free slots. -/
 theorem collT_some {c : Ty} {item : List Ty} {xs : List (SlotItems item.length)} {a : Term}
     (h : collT L c item xs = some a) :
-    ∃ d n dt m sv, L.find? c = some (d, n) ∧ L.find? (.tuple (Ty.bool :: item)) = some (dt, m) ∧ sv.length = n ∧
+    ∃ d n dt sv, L.coll? c item = some (d, n, dt) ∧ sv.length = n ∧
       a.denote M = slotsVal d dt sv ∧ (∀ p ∈ sv, p.2.length = item.length) ∧
       occupied sv = xs.map fun x => Term.denotes M x.1 := by
   unfold collT at h
-  cases h1 : L.find? c with
+  cases h1 : L.coll? c item with
   | none => simp [h1] at h
   | some p =>
-    obtain ⟨d, n⟩ := p
-    cases h2 : L.find? (.tuple (Ty.bool :: item)) with
-    | none => simp [h1, h2] at h
-    | some q =>
-      obtain ⟨dt, m⟩ := q
-      cases h3 : defaultItems L item with
-      | error e => simp [h1, h2, h3, Except.toOption] at h
-      | ok dflt =>
-        simp only [h1, h2, h3, Except.toOption, Option.bind_eq_bind, Option.bind_some] at h
-        split at h
-        · rename_i hle
-          cases h
-          refine ⟨d, n, dt, m, (xs.map fun x => (true, Term.denotes M x.1)) ++
-            List.replicate (n - xs.length) (false, Term.denotes M dflt.1), rfl, rfl, by simp; omega, ?_, ?_, ?_⟩
-          · simp only [slotsTerm, Term.denote_share, Term.denote, slotsVal, denotes_eq_map, List.map_append,
-              List.map_map, List.map_replicate]
-            congr 2
-            · exact List.map_congr_left fun x _ => by simp [Term.denote, denotes_eq_map, tt]
-          · intro p hp
-            simp only [List.mem_append, List.mem_map, List.mem_replicate] at hp
-            rcases hp with ⟨x, -, rfl⟩ | ⟨-, rfl⟩
-            · simp [denotes_eq_map, x.2]
-            · simp [denotes_eq_map, dflt.2]
-          · simp [occupied, List.filterMap_append, List.filterMap_map, Function.comp_def]
-        · cases h
+    obtain ⟨d, n, dt⟩ := p
+    cases h3 : defaultItems L item with
+    | error e => simp [h1, h3, Except.toOption] at h
+    | ok dflt =>
+      simp only [h1, h3, Except.toOption, Option.bind_eq_bind, Option.bind_some] at h
+      split at h
+      · rename_i hle
+        cases h
+        refine ⟨d, n, dt, (xs.map fun x => (true, Term.denotes M x.1)) ++
+          List.replicate (n - xs.length) (false, Term.denotes M dflt.1), rfl, by simp; omega, ?_, ?_, ?_⟩
+        · simp only [slotsTerm, Term.denote_share, Term.denote, slotsVal, denotes_eq_map, List.map_append,
+            List.map_map, List.map_replicate]
+          congr 2
+          · exact List.map_congr_left fun x _ => by simp [Term.denote, denotes_eq_map, tt]
+        · intro p hp
+          simp only [List.mem_append, List.mem_map, List.mem_replicate] at hp
+          rcases hp with ⟨x, -, rfl⟩ | ⟨-, rfl⟩
+          · simp [denotes_eq_map, x.2]
+          · simp [denotes_eq_map, dflt.2]
+        · simp [occupied, List.filterMap_append, List.filterMap_map, Function.comp_def]
+      · cases h
 
 /-- An empty collection's constant denotes the empty collection. -/
 theorem collT_nil_rel {k w : Ty} {x : (Ty.table k w).den} (hx : x.1 = []) {a : Term}
     (h : collT L (.table k w) [k, w] [] = some a) : RelV L (.table k w) x (a.denote M) := by
-  obtain ⟨d, n, dt, m, sv, hf, hft, hl, hv, hw, hocc⟩ := collT_some (M := M) h
-  refine ⟨d, n, dt, m, sv, hf, hft, hl, hv, hw, x.1, .refl _, ?_⟩
+  obtain ⟨d, n, dt, sv, hco, hl, hv, hw, hocc⟩ := collT_some (M := M) h
+  refine ⟨d, n, dt, sv, hco, hl, hv, hw, x.1, .refl _, ?_⟩
   unfold Holds2
   rw [hocc, hx]
   trivial

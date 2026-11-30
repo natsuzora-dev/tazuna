@@ -410,21 +410,19 @@ def EBag (L : Layout) (t : Ty) : t.den → List Val → Prop := fun y vs => ∃ 
 def ETab (L : Layout) (k w : Ty) : k.den × w.den → List Val → Prop :=
   fun e vs => ∃ zk zv, vs = [zk, zv] ∧ RelV L k e.1 zk ∧ RelV L w e.2 zv
 
+theorem collD_coll {c : Ty} {item : List Ty} {d n dt : Nat} (h : collD L c item = .ok (d, n, dt)) :
+    L.coll? c item = some (d, n, dt) := need_ok.1 h
+
 theorem collD_ok {c : Ty} {item : List Ty} {d n dt : Nat} (h : collD L c item = .ok (d, n, dt)) :
-    L.find? c = some (d, n) ∧ ∃ m, L.find? (.tuple (Ty.bool :: item)) = some (dt, m) := by
-  unfold collD at h
-  split at h
-  · cases h; exact ⟨by assumption, _, by assumption⟩
-  · cases h
+    L.find? c = some (d, n) ∧ ∃ m, L.find? (.tuple (Ty.bool :: item)) = some (dt, m) :=
+  Layout.coll?_eq.1 (collD_coll h)
 
 theorem bag_view {t : Ty} {xs : (Ty.bag t).den} {b : Term} (hb : Rel M L (.bag t) xs b) {d n dt : Nat}
     (hc : collD L (.bag t) [t] = .ok (d, n, dt)) :
     ∃ sv ys, SlotsDen M (slotsOf d dt n 1 b) sv ∧ sv.length = n ∧ (∀ p ∈ sv, p.2.length = 1) ∧ ys.Perm xs ∧
       Holds2 (EBag L t) ys sv := by
-  obtain ⟨hf, m, hft⟩ := collD_ok hc
-  obtain ⟨d', n', dt', m', sv, hf', hft', hl, hv, hw, ys, hp, hh⟩ := hb
-  rw [hf] at hf'; cases hf'
-  rw [hft] at hft'; cases hft'
+  obtain ⟨d', n', dt', sv, hc', hl, hv, hw, ys, hp, hh⟩ := hb
+  rw [collD_coll hc] at hc'; cases hc'
   refine ⟨sv, ys, ?_, hl, hw, hp, hh⟩
   rw [← hl]; exact slotsOf_den d dt 1 b sv hv hw
 
@@ -432,17 +430,14 @@ theorem bag_mk {t : Ty} {xs : (Ty.bag t).den} {d n dt : Nat} (hc : collD L (.bag
     {S : List (Slot 1)} {sv : List (Bool × List Val)} (hS : SlotsDen M S sv) (hl : sv.length = n)
     (hw : ∀ p ∈ sv, p.2.length = 1) {ys : List t.den} (hp : ys.Perm xs) (hh : Holds2 (EBag L t) ys sv) :
     Rel M L (.bag t) xs (slotsTerm d dt S) := by
-  obtain ⟨hf, m, hft⟩ := collD_ok hc
-  exact ⟨d, n, dt, m, sv, hf, hft, hl, slotsTerm_den d dt hS, hw, ys, hp, hh⟩
+  exact ⟨d, n, dt, sv, collD_coll hc, hl, slotsTerm_den d dt hS, hw, ys, hp, hh⟩
 
 theorem table_view {k w : Ty} {x : (Ty.table k w).den} {b : Term} (hb : Rel M L (.table k w) x b) {d n dt : Nat}
     (hc : collD L (.table k w) [k, w] = .ok (d, n, dt)) :
     ∃ sv ys, SlotsDen M (slotsOf d dt n 2 b) sv ∧ sv.length = n ∧ (∀ p ∈ sv, p.2.length = 2) ∧ ys.Perm x.1 ∧
       Holds2 (ETab L k w) ys sv := by
-  obtain ⟨hf, m, hft⟩ := collD_ok hc
-  obtain ⟨d', n', dt', m', sv, hf', hft', hl, hv, hw, ys, hp, hh⟩ := hb
-  rw [hf] at hf'; cases hf'
-  rw [hft] at hft'; cases hft'
+  obtain ⟨d', n', dt', sv, hc', hl, hv, hw, ys, hp, hh⟩ := hb
+  rw [collD_coll hc] at hc'; cases hc'
   refine ⟨sv, ys, ?_, hl, hw, hp, hh⟩
   rw [← hl]; exact slotsOf_den d dt 2 b sv hv hw
 
@@ -450,8 +445,7 @@ theorem table_mk {k w : Ty} {x : (Ty.table k w).den} {d n dt : Nat} (hc : collD 
     {S : List (Slot 2)} {sv : List (Bool × List Val)} (hS : SlotsDen M S sv) (hl : sv.length = n)
     (hw : ∀ p ∈ sv, p.2.length = 2) {ys : List (k.den × w.den)} (hp : ys.Perm x.1) (hh : Holds2 (ETab L k w) ys sv) :
     Rel M L (.table k w) x (slotsTerm d dt S) := by
-  obtain ⟨hf, m, hft⟩ := collD_ok hc
-  exact ⟨d, n, dt, m, sv, hf, hft, hl, slotsTerm_den d dt hS, hw, ys, hp, hh⟩
+  exact ⟨d, n, dt, sv, collD_coll hc, hl, slotsTerm_den d dt hS, hw, ys, hp, hh⟩
 
 theorem foldl_add (acc : Int) (l : List Int) : l.foldl (· + ·) acc = acc + l.sum := by
   induction l generalizing acc with
@@ -728,10 +722,8 @@ theorem putFrom_rel {k w : Ty} (hk : k.eqable = true) (d dt dp : Nat) (hdp : ∃
 theorem list_view {t : Ty} {xs : (Ty.list t).den} {b : Term} (hb : Rel M L (.list t) xs b) {d n dt : Nat}
     (hc : collD L (.list t) [t] = .ok (d, n, dt)) :
     ∃ sv, SlotsDen M (slotsOf d dt n 1 b) sv ∧ sv.length = n ∧ (∀ p ∈ sv, p.2.length = 1) ∧ Holds2 (EBag L t) xs sv := by
-  obtain ⟨hf, m, hft⟩ := collD_ok hc
-  obtain ⟨d', n', dt', m', sv, hf', hft', hl, hv, hw, hh⟩ := hb
-  rw [hf] at hf'; cases hf'
-  rw [hft] at hft'; cases hft'
+  obtain ⟨d', n', dt', sv, hc', hl, hv, hw, hh⟩ := hb
+  rw [collD_coll hc] at hc'; cases hc'
   refine ⟨sv, ?_, hl, hw, hh⟩
   rw [← hl]; exact slotsOf_den d dt 1 b sv hv hw
 
@@ -760,7 +752,6 @@ theorem listOf_rel {t : Ty} : {xs : List t.den} → {ts : List Term} →
   intro xs ts hx r c h hc
   obtain ⟨⟨d, n, dt⟩, h1, h⟩ := bind_ok.1 h
   obtain ⟨dflt, h2, h⟩ := bind_ok.1 h
-  obtain ⟨hf, m, hft⟩ := collD_ok h1
   split at h
   · rename_i hle
     cases pure_ok.1 h
@@ -768,7 +759,7 @@ theorem listOf_rel {t : Ty} : {xs : List t.den} → {ts : List Term} →
     have hS : SlotsDen M (ts.map ((tt, ⟨[·], rfl⟩) : Term → Slot 1) ++
         List.replicate (n - ts.length) (.bool false, ⟨[dflt], rfl⟩)) sv :=
       slotsDen_append (items_den ts) (empty_den ⟨[dflt], rfl⟩ _)
-    refine ⟨d, n, dt, m, sv, hf, hft, by simp [sv]; omega, slotsTerm_den d dt hS, ?_, ?_⟩
+    refine ⟨d, n, dt, sv, collD_coll h1, by simp [sv]; omega, slotsTerm_den d dt hS, ?_, ?_⟩
     · intro p hp
       simp only [sv, List.mem_append, List.mem_map, List.mem_replicate] at hp
       rcases hp with ⟨_, _, rfl⟩ | ⟨_, rfl⟩ <;> rfl

@@ -56,25 +56,25 @@ theorem decode_isSome_of_relV : (t : Ty) → t.comparable = true → (x : t.den)
     subst hz
     simp only [decodeV, hf, and_self]
     exact decodeVs_isSome_of_relVs ts (by simpa [Ty.comparable] using hc) x vals h
-  | .bag t, hc, _, _, ⟨d, n, dt, m, sv, h1, h2, h3, h4, h5, ys, _, hh⟩ => by
+  | .bag t, hc, _, _, ⟨d, n, dt, sv, h1, h3, h4, h5, ys, _, hh⟩ => by
     subst h3 h4
     have ht : t.comparable = true := by simpa [Ty.comparable] using hc
-    simp only [decodeV, h1, h2, collView_slots sv h5]
+    simp only [decodeV, h1, collView_slots sv h5]
     show ((occupied sv).mapM (fun | [z] => decodeV L t z | _ => none)).isSome = true
     rw [mapM_isSome, List.all_eq_true]
     intro vs hvs
     obtain ⟨y, -, z, rfl, hr⟩ := forall2_mem_right hh vs hvs
     exact decode_isSome_of_relV t ht y z hr
-  | .list t, hc, _, _, ⟨d, n, dt, m, sv, h1, h2, h3, h4, h5, hh⟩ => by
+  | .list t, hc, _, _, ⟨d, n, dt, sv, h1, h3, h4, h5, hh⟩ => by
     subst h3 h4
     have ht : t.comparable = true := by simpa [Ty.comparable] using hc
-    simp only [decodeV, h1, h2, collView_slots sv h5]
+    simp only [decodeV, h1, collView_slots sv h5]
     show ((occupied sv).mapM (fun | [z] => decodeV L t z | _ => none)).isSome = true
     rw [mapM_isSome, List.all_eq_true]
     intro vs hvs
     obtain ⟨y, -, z, rfl, hr⟩ := forall2_mem_right hh vs hvs
     exact decode_isSome_of_relV t ht y z hr
-  | .table k w, hc, x, _, ⟨d, n, dt, m, sv, h1, h2, h3, h4, h5, ys, hp, hh⟩ => by
+  | .table k w, hc, x, _, ⟨d, n, dt, sv, h1, h3, h4, h5, ys, hp, hh⟩ => by
     subst h3 h4
     have hk : k.comparable = true := by simp only [Ty.comparable, Bool.and_eq_true] at hc; exact hc.1
     have hw : w.comparable = true := by simp only [Ty.comparable, Bool.and_eq_true] at hc; exact hc.2
@@ -103,7 +103,7 @@ theorem decode_isSome_of_relV : (t : Ty) → t.comparable = true → (x : t.den)
           obtain ⟨qs, hqs, hr⟩ := ih h.2
           exact ⟨q :: qs, by simp [List.mapM_cons, hq, hqs], hrq, hr⟩
     obtain ⟨qs, hqs, hr⟩ := hmap hh
-    simp only [decodeV, h1, h2, collView_slots sv h5]
+    simp only [decodeV, h1, collView_slots sv h5]
     show (((occupied sv).mapM g).bind (uniqueKeys (Ty.semWith Dsl.val k).2)).isSome = true
     rw [hqs]
     have hys : ys.Pairwise fun a b => (Ty.semWith Dsl.val k).2 a.1 b.1 = false ∧ (Ty.semWith Dsl.val k).2 b.1 a.1 = false :=

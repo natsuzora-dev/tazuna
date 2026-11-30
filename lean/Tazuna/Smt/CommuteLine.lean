@@ -43,23 +43,23 @@ theorem sorted_of_relD : (t : Ty) → (x : t.den0) → (z : Val) → RelD L t x 
     | named s => exact ⟨d, n, hf, .inr ⟨s, rfl⟩⟩
   | .adt i a vs, x, z, ⟨d, n, hf, h⟩ => ⟨d, n, hf, sortedAlts_of_relD d 0 vs x z h⟩
   | .tuple ts, x, z, ⟨d, n, vals, hf, hz, h⟩ => ⟨d, n, vals, hf, hz, sortedVs_of_relDs ts x vals h⟩
-  | .bag t, _, _, ⟨d, n, dt, m, sv, h1, h2, h3, h4, h5, _, _, hh⟩ => by
+  | .bag t, _, _, ⟨d, n, dt, sv, h1, h3, h4, h5, _, _, hh⟩ => by
     subst h3 h4
-    refine ⟨d, sv.length, dt, m, sv, h1, h2, collView_slots sv h5, fun p hp hb z hz => ?_⟩
+    refine ⟨d, sv.length, dt, sv, h1, collView_slots sv h5, fun p hp hb z hz => ?_⟩
     obtain ⟨y, -, z', hz', hr⟩ := forall2_mem_right hh p.2 (occupied_mem hp hb)
     rw [hz] at hz'
     cases hz'
     exact sorted_of_relD t y _ hr
-  | .list t, _, _, ⟨d, n, dt, m, sv, h1, h2, h3, h4, h5, hh⟩ => by
+  | .list t, _, _, ⟨d, n, dt, sv, h1, h3, h4, h5, hh⟩ => by
     subst h3 h4
-    refine ⟨d, sv.length, dt, m, sv, h1, h2, collView_slots sv h5, fun p hp hb z hz => ?_⟩
+    refine ⟨d, sv.length, dt, sv, h1, collView_slots sv h5, fun p hp hb z hz => ?_⟩
     obtain ⟨y, -, z', hz', hr⟩ := forall2_mem_right hh p.2 (occupied_mem hp hb)
     rw [hz] at hz'
     cases hz'
     exact sorted_of_relD t y _ hr
-  | .table k w, _, _, ⟨d, n, dt, m, sv, h1, h2, h3, h4, h5, _, _, hh⟩ => by
+  | .table k w, _, _, ⟨d, n, dt, sv, h1, h3, h4, h5, _, _, hh⟩ => by
     subst h3 h4
-    refine ⟨d, sv.length, dt, m, sv, h1, h2, collView_slots sv h5, fun p hp hb zk zv hz => ?_⟩
+    refine ⟨d, sv.length, dt, sv, h1, collView_slots sv h5, fun p hp hb zk zv hz => ?_⟩
     obtain ⟨y, -, zk', zv', hz', hk, hw⟩ := forall2_mem_right hh p.2 (occupied_mem hp hb)
     rw [hz] at hz'
     cases hz'

@@ -411,19 +411,19 @@ theorem namesT_isSome : (t : Ty) → Layout.HasWith L D t → t.embeddable = tru
     obtain ⟨⟨dt, m⟩, hdt⟩ := Option.isSome_iff_exists.1 hf1
     obtain ⟨⟨d, k⟩, hd⟩ := Option.isSome_iff_exists.1 hf2
     simp only [Ty.embeddable] at he
-    simp only [namesT, hd, hdt, Option.isSome_map]
+    simp only [namesT, Layout.coll?_of hd hdt, Option.isSome_map]
     exact mapM_some_of fun sl _ => by rw [Option.isSome_map]; exact namesT_isSome t ht he _
   | .list t, ⟨ht, hf1, hf2⟩, he, x => by
     obtain ⟨⟨dt, m⟩, hdt⟩ := Option.isSome_iff_exists.1 hf1
     obtain ⟨⟨d, k⟩, hd⟩ := Option.isSome_iff_exists.1 hf2
     simp only [Ty.embeddable] at he
-    simp only [namesT, hd, hdt, Option.isSome_map]
+    simp only [namesT, Layout.coll?_of hd hdt, Option.isSome_map]
     exact mapM_some_of fun sl _ => by rw [Option.isSome_map]; exact namesT_isSome t ht he _
   | .table k w, ⟨hk, hw, hf1, hf2⟩, he, x => by
     obtain ⟨⟨dt, m⟩, hdt⟩ := Option.isSome_iff_exists.1 hf1
     obtain ⟨⟨d, j⟩, hd⟩ := Option.isSome_iff_exists.1 hf2
     simp only [Ty.embeddable, Bool.and_eq_true] at he
-    simp only [namesT, hd, hdt, Option.isSome_map]
+    simp only [namesT, Layout.coll?_of hd hdt, Option.isSome_map]
     refine mapM_some_of fun sl _ => ?_
     rw [Option.isSome_map]
     obtain ⟨ck, hck⟩ := Option.isSome_iff_exists.1 (namesT_isSome k hk he.1 sl.2[0])
@@ -466,7 +466,7 @@ theorem collT_isSome {c : Ty} {item : List Ty} {xs : List (SlotItems item.length
     · exact ⟨_, rfl⟩
     · rename_i h; rw [h] at hds; cases hds
   obtain ⟨y, hy⟩ := hd
-  simp [collT, hc, hdt, hy, hlen]
+  simp [collT, Layout.coll?_of hc hdt, hy, hlen]
 
 -- The three theorems use `hL` through one another.
 set_option linter.unusedSectionVars false in

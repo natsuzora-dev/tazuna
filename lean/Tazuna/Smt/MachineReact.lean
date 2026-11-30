@@ -735,7 +735,7 @@ theorem react_step (m : MachineV r e) (hor : m.key.orderable = true) {rc : React
   obtain ⟨hf1, m1, hft1⟩ := collD_ok h1
   have hpad := slotsDen_replicate (M := M) false (⟨[kd, dflt], rfl⟩ : SlotItems 2) rfl (n - nb)
   have hlS : (slotsOf db dtb nb 1 bagT).length = nb := by simp [slotsOf]
-  refine ⟨d, n, dt, m1, svN ++ List.replicate (n - nb) (false, Term.denotes M [kd, dflt]), hf1, hft1, ?_,
+  refine ⟨d, n, dt, svN ++ List.replicate (n - nb) (false, Term.denotes M [kd, dflt]), Layout.coll?_of hf1 hft1, ?_,
     slotsTerm_den d dt (by rw [List.map_append, List.map_replicate]; exact slotsDen_append hN hpad), ?_, E.map (entryUp m (instancesOf T m tbl) recs tnow ev), ?_, ?_⟩
   · simp only [List.length_append, List.length_replicate, hlN, hlS]; omega
   · intro p hp

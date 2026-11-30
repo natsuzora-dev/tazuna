@@ -81,20 +81,18 @@ theorem relD_same : (t : Ty) → {x y : t.den0} → {z : Val} → RelD L t x z �
     rw [hx] at hy
     cases hy
     exact relDs_same ts hvs hvs'
-  | .bag t, _, _, _, ⟨d, _, dt, _, sv, hf, hft, _, hx, _, ys, hp, hh⟩,
-      ⟨d', _, dt', _, sv', hf', hft', _, hy, _, ys', hp', hh'⟩ => by
-    obtain rfl := find_det hf hf'
-    obtain rfl := find_det hft hft'
+  | .bag t, _, _, _, ⟨d, _, dt, sv, hc, _, hx, _, ys, hp, hh⟩,
+      ⟨d', _, dt', sv', hc', _, hy, _, ys', hp', hh'⟩ => by
+    obtain ⟨rfl, -, rfl⟩ := Layout.coll?_det hc hc'
     rw [hx] at hy
     obtain rfl := slotsVal_inj hy
     have hs : Forall2 (Ty.rel0 PBij.refl t) ys ys' := holds2_same (fun _ _ _ ⟨_, e1, h1⟩ ⟨_, e2, h2⟩ => by
       rw [e1, List.cons.injEq] at e2
       exact relD_same t h1 (e2.1 ▸ h2)) hh hh'
     exact ((Multi.of_forall2 hs).perm_left hp).perm_right hp'
-  | .table k w, _, _, _, ⟨d, _, dt, _, sv, hf, hft, _, hx, _, ys, hp, hh⟩,
-      ⟨d', _, dt', _, sv', hf', hft', _, hy, _, ys', hp', hh'⟩ => by
-    obtain rfl := find_det hf hf'
-    obtain rfl := find_det hft hft'
+  | .table k w, _, _, _, ⟨d, _, dt, sv, hc, _, hx, _, ys, hp, hh⟩,
+      ⟨d', _, dt', sv', hc', _, hy, _, ys', hp', hh'⟩ => by
+    obtain ⟨rfl, -, rfl⟩ := Layout.coll?_det hc hc'
     rw [hx] at hy
     obtain rfl := slotsVal_inj hy
     have hs : Forall2 (fun e e' => Ty.rel0 PBij.refl k e.1 e'.1 ∧ Ty.rel0 PBij.refl w e.2 e'.2) ys ys' :=
@@ -102,9 +100,8 @@ theorem relD_same : (t : Ty) → {x y : t.den0} → {z : Val} → RelD L t x z �
         rw [e1, List.cons.injEq, List.cons.injEq] at e2
         exact ⟨relD_same k hk1 (e2.1 ▸ hk2), relD_same w hw1 (e2.2.1 ▸ hw2)⟩) hh hh'
     exact ((Multi.of_forall2 hs).perm_left hp).perm_right hp'
-  | .list t, _, _, _, ⟨d, _, dt, _, sv, hf, hft, _, hx, _, hh⟩, ⟨d', _, dt', _, sv', hf', hft', _, hy, _, hh'⟩ => by
-    obtain rfl := find_det hf hf'
-    obtain rfl := find_det hft hft'
+  | .list t, _, _, _, ⟨d, _, dt, sv, hc, _, hx, _, hh⟩, ⟨d', _, dt', sv', hc', _, hy, _, hh'⟩ => by
+    obtain ⟨rfl, -, rfl⟩ := Layout.coll?_det hc hc'
     rw [hx] at hy
     obtain rfl := slotsVal_inj hy
     exact holds2_same (fun _ _ _ ⟨_, e1, h1⟩ ⟨_, e2, h2⟩ => by

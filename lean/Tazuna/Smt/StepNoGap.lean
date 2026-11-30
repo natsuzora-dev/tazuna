@@ -182,7 +182,7 @@ theorem env (hL : SortedLayout L) : ∃ me, MachineEnv.of L m = .ok me := by
   obtain ⟨⟨dn, nn⟩, hn⟩ : ∃ x, L.find? (Ty.next m.state) = some x := Option.isSome_iff_exists.1 (has_find h.next.1)
   obtain ⟨⟨db, nb⟩, hbf⟩ := Option.isSome_iff_exists.1 h.bag.1.2.2
   obtain ⟨⟨dtb, mb⟩, hbt⟩ := Option.isSome_iff_exists.1 h.bag.1.2.1
-  have hb : collD L (.bag m.key) [m.key] = .ok (db, nb, dtb) := by simp [collD, hbf, hbt]
+  have hb : collD L (.bag m.key) [m.key] = .ok (db, nb, dtb) := by simp [collD, Layout.coll?_of hbf hbt, need]
   obtain ⟨sd, hsd⟩ := Option.isSome_iff_exists.1 (defaultT_isSome hL h.entry.1 h.entry.2)
   obtain ⟨kd, hkd⟩ := Option.isSome_iff_exists.1 (defaultT_isSome hL h.key.1 h.key.2)
   obtain ⟨⟨dto, nto⟩, hto⟩ : ∃ x, L.find? (Ty.option (Ty.timer m.state)) = some x :=

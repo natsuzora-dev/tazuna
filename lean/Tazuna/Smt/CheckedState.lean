@@ -62,20 +62,20 @@ theorem wfT_isSome : (t : Ty) → Layout.HasWith L D t → t.embeddable = true �
     obtain ⟨⟨dt, m⟩, hdt⟩ := Option.isSome_iff_exists.1 hf1
     obtain ⟨⟨d, n⟩, hd⟩ := Option.isSome_iff_exists.1 hf2
     simp only [Ty.embeddable, Ty.plainKeys] at he hk
-    simp only [wfT, hd, hdt, Option.isSome_map]
+    simp only [wfT, Layout.coll?_of hd hdt, Option.isSome_map]
     exact mapM_some_of fun sl _ => by rw [Option.isSome_map]; exact wfT_isSome t ht he hk _
   | .list t, ⟨ht, hf1, hf2⟩, he, hk, x => by
     obtain ⟨⟨dt, m⟩, hdt⟩ := Option.isSome_iff_exists.1 hf1
     obtain ⟨⟨d, n⟩, hd⟩ := Option.isSome_iff_exists.1 hf2
     simp only [Ty.embeddable, Ty.plainKeys] at he hk
-    simp only [wfT, hd, hdt, Option.isSome_map]
+    simp only [wfT, Layout.coll?_of hd hdt, Option.isSome_map]
     exact mapM_some_of fun sl _ => by rw [Option.isSome_map]; exact wfT_isSome t ht he hk _
   | .table k w, ⟨hk', hw, hf1, hf2⟩, he, hk, x => by
     obtain ⟨⟨dt, m⟩, hdt⟩ := Option.isSome_iff_exists.1 hf1
     obtain ⟨⟨d, n⟩, hd⟩ := Option.isSome_iff_exists.1 hf2
     simp only [Ty.embeddable, Ty.plainKeys, Bool.and_eq_true] at he hk
     have hkp := plainKeys_of_plain k hk.1
-    simp only [wfT, hd, hdt, eqable_of_plain k he.1 hk.1, ite_true, Option.isSome_map]
+    simp only [wfT, Layout.coll?_of hd hdt, eqable_of_plain k he.1 hk.1, ite_true, Option.isSome_map]
     refine mapM_some_of fun sl _ => ?_
     rw [Option.isSome_map]
     obtain ⟨ck, hck⟩ := Option.isSome_iff_exists.1 (wfT_isSome k hk' he.1 hkp sl.2[0])
@@ -108,7 +108,7 @@ theorem wfT_pending_isSome {e : Ty} {shs : List (PendingShape e)} (hh : Layout.H
   obtain ⟨⟨dt, m⟩, hdt⟩ := Option.isSome_iff_exists.1 hf1
   obtain ⟨⟨d, n⟩, hd⟩ := Option.isSome_iff_exists.1 hf2
   simp only [pendingTable] at hd hdt ⊢
-  simp only [wfT, hd, hdt]
+  simp only [wfT, Layout.coll?_of hd hdt]
   simp only [Ty.eqable, ite_true, Option.isSome_map]
   refine mapM_some_of fun sl _ => ?_
   rw [Option.isSome_map]
