@@ -134,9 +134,6 @@ theorem step_sites {P : List AnySite} {v : ServiceV} (senv : ServiceEnv L v (sha
   cases inp with
   | command i sc si =>
     obtain ⟨_, -, henc⟩ := bind_ok.1 henc
-    obtain ⟨_, -, henc⟩ := bind_ok.1 henc
-    obtain ⟨_, -, henc⟩ := bind_ok.1 henc
-    obtain ⟨_, -, henc⟩ := bind_ok.1 henc
     obtain ⟨⟨o, c, cs⟩, hcmd, henc⟩ := bind_ok.1 henc
     cases pure_ok.1 henc
     unfold encodeCommand at hcmd
@@ -150,11 +147,9 @@ theorem step_sites {P : List AnySite} {v : ServiceV} (senv : ServiceEnv L v (sha
   | query i sc si =>
     obtain ⟨_, -, henc⟩ := bind_ok.1 henc
     obtain ⟨_, -, henc⟩ := bind_ok.1 henc
-    obtain ⟨_, -, henc⟩ := bind_ok.1 henc
     cases pure_ok.1 henc
     exact iff_of_true holds_tt trivial
   | answer k j toT valT =>
-    obtain ⟨_, -, henc⟩ := bind_ok.1 henc
     obtain ⟨_, -, henc⟩ := bind_ok.1 henc
     obtain ⟨⟨o, c, cs⟩, hans, henc⟩ := bind_ok.1 henc
     cases pure_ok.1 henc
@@ -177,7 +172,6 @@ theorem step_sites {P : List AnySite} {v : ServiceV} (senv : ServiceEnv L v (sha
     cases pure_ok.1 hev
     exact finish_codes hf
   | clock st tm =>
-    obtain ⟨_, -, henc⟩ := bind_ok.1 henc
     obtain ⟨_, -, henc⟩ := bind_ok.1 henc
     obtain ⟨⟨o, c, cs⟩, hcl, henc⟩ := bind_ok.1 henc
     cases pure_ok.1 henc

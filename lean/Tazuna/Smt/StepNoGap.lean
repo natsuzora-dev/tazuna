@@ -119,11 +119,11 @@ theorem encodeInvariants_sound (hL : SortedLayout L) {r : Ty} {inv : Code (Ty.fn
   refine sound_bind (apply_sound hinv ⟨hrc, trivial⟩ (avail_of_got hR)) fun _ _ => ?_
   exact sound_bind (ruleTerms_sound hL hR _) fun _ _ => trivial
 
-theorem encodeQuery_sound (hL : SortedLayout L) {r c : Ty} {v : ServiceV} (q : QueryV r c) (qc : QueryCode q)
-    (hacc : CodeOk L P ds H _ qc.accepts) (hres : CodeOk L P ds H _ qc.resolve) (hc : Avail L (Ty.origin c))
+theorem encodeQuery_sound (hL : SortedLayout L) {r c : Ty} {v : ServiceV} (q : QueryV r c) (qe : QueryEnv q)
+    (hacc : CodeOk L P ds H _ qe.code.accepts) (hres : CodeOk L P ds H _ qe.code.resolve) (hc : Avail L (Ty.origin c))
     (hi : Avail L q.input) (ho : Avail L q.output) (hr : Got L Ty.rules) (hctx : Avail L (Ty.queryCtx r q.input c))
-    (callers : List Term) (S : SymState v) (caller input : Term) :
-    Sound (fun _ => True) (encodeQuery L q qc callers S caller input) := by
+    (S : SymState v) (caller input : Term) :
+    Sound (fun _ => True) (encodeQuery L q qe S caller input) := by
   unfold encodeQuery
   refine sound_bind (ctorOf_sound hc _ _) fun _ _ => ?_
   refine sound_bind (encodeAdmit_sound hL hacc hc hi hr _ _ _) fun _ _ => ?_
@@ -667,11 +667,10 @@ theorem encodeFinish_sound {shs : List (PendingShape v.event)} (h : ServiceGot L
 
 theorem encodeCommand_sound {shs : List (PendingShape v.event)} (h : ServiceGot L P ds H v shs) (T : List TypeDecl)
     (senv : ServiceEnv L v shs) {x : CommandV v.records v.event v.caller} (hx : CommandOk L P ds H v x)
-    {cc : CommandCode x} (hacc : CodeOk L P ds H _ cc.accepts) (hdec : CodeOk L P ds H _ cc.decide)
-    (hens : CodeOk L P ds H _ cc.ensures) {apply : Code (Ty.fn [Ty.applyCtx v.records, v.event] v.records)}
-    (happ : CodeOk L P ds H _ apply) {inv : Code (Ty.fn [v.records] Ty.rules)} (hinv : CodeOk L P ds H _ inv)
-    (callers : List Term) (S : SymState v) (caller input : Term) :
-    Sound (fun _ => True) (encodeCommand L T P live v shs senv x cc apply inv callers S caller input) := by
+    {ce : CommandEnv v x} (hacc : CodeOk L P ds H _ ce.code.accepts) (hdec : CodeOk L P ds H _ ce.code.decide)
+    (hens : CodeOk L P ds H _ ce.code.ensures) (happ : CodeOk L P ds H _ ce.fin.apply)
+    (hinv : CodeOk L P ds H _ ce.fin.invariants) (S : SymState v) (caller input : Term) :
+    Sound (fun _ => True) (encodeCommand L T P live v shs senv x ce S caller input) := by
   have hL := h.sorted
   unfold encodeCommand
   refine sound_bind (ctorOf_sound (avail_of_got h.origin) _ _) fun _ _ => ?_
@@ -743,9 +742,8 @@ theorem ensuresTerms_sound (hL : SortedLayout L) (hr : Got L Ty.rules) {e : Ty}
 
 theorem encodeAnswer_sound {shs : List (PendingShape v.event)} (h : ServiceGot L P ds H v shs) (T : List TypeDecl)
     (k : Nat) {sh : PendingShape v.event} (ha : AnswerOk L P ds H sh) (senv : ServiceEnv L v shs) (j : Fin senv.nT)
-    {apply : Code (Ty.fn [Ty.applyCtx v.records, v.event] v.records)} (happ : CodeOk L P ds H _ apply)
-    {inv : Code (Ty.fn [v.records] Ty.rules)} (hinv : CodeOk L P ds H _ inv) (S : SymState v) (to value : Term) :
-    Sound (fun _ => True) (encodeAnswer L T P live shs k sh senv j apply inv S to value) := by
+    {fin : EndCode v} (happ : CodeOk L P ds H _ fin.apply) (hinv : CodeOk L P ds H _ fin.invariants) (S : SymState v)
+    (to value : Term) : Sound (fun _ => True) (encodeAnswer L T P live shs k sh senv j fin S to value) := by
   have hL := h.sorted
   unfold encodeAnswer
   refine sound_bind (findE_sound hL (avail_of_got ha.answerΓ) has_find_tuple) fun _ _ => ?_
@@ -851,10 +849,9 @@ variable {L : Layout} {P : List AnySite} {ds : List (String × ExternalDeclaredV
   {live : Option (List SiteId)}
 
 theorem encodeClock_sound {shs : List (PendingShape v.event)} (h : ServiceGot L P ds H v shs) (T : List TypeDecl)
-    (senv : ServiceEnv L v shs) {apply : Code (Ty.fn [Ty.applyCtx v.records, v.event] v.records)} (happ : CodeOk L P ds H _ apply)
-    {inv : Code (Ty.fn [v.records] Ty.rules)} (hinv : CodeOk L P ds H _ inv) (S : SymState v) (time : Term)
-    (tm : Option (Fin v.machines.length × Term)) :
-    Sound (fun _ => True) (encodeClock L T P live v shs senv apply inv S time tm) := by
+    (senv : ServiceEnv L v shs) {fin : EndCode v} (happ : CodeOk L P ds H _ fin.apply)
+    (hinv : CodeOk L P ds H _ fin.invariants) (S : SymState v) (time : Term) (tm : Option (Fin v.machines.length × Term)) :
+    Sound (fun _ => True) (encodeClock L T P live v shs senv fin S time tm) := by
   unfold encodeClock
   refine sound_bind (timersAll_sound _ (fun m hm => (h.machines m hm).1) senv.machines _ _) fun _ _ => ?_
   refine sound_bind (encodeFires_sound h.sorted _ (fun m hm => (h.machines m hm).1) senv.machines _ _ _ _ _)
@@ -870,6 +867,25 @@ section
 variable {L : Layout} {P : List AnySite} {ds : List (String × ExternalDeclaredV)} {H : List HandleSite} {v : ServiceV}
   {live : Option (List SiteId)}
 
+theorem endCode_sound {shs : List (PendingShape v.event)} (h : ServiceGot L P ds H v shs) :
+    Sound (fun p => CodeOk L P ds H _ p.1.apply ∧ CodeOk L P ds H _ p.1.invariants) (EndCode.of L v) := by
+  unfold EndCode.of
+  exact sound_bind h.apply fun _ happ => sound_bind h.invariants fun _ hinv => ⟨happ, hinv⟩
+
+theorem commandEnv_sound {shs : List (PendingShape v.event)} (h : ServiceGot L P ds H v shs)
+    {x : CommandV v.records v.event v.caller} (hx : CommandOk L P ds H v x) :
+    Sound (fun p => (CodeOk L P ds H _ p.1.code.accepts ∧ CodeOk L P ds H _ p.1.code.decide ∧
+      CodeOk L P ds H _ p.1.code.ensures) ∧ CodeOk L P ds H _ p.1.fin.apply ∧ CodeOk L P ds H _ p.1.fin.invariants)
+      (CommandEnv.of L v x) := by
+  unfold CommandEnv.of
+  exact sound_bind (commandCode_sound hx) fun _ hc => sound_bind (endCode_sound h) fun _ hf =>
+    sound_bind sound_need_limit fun _ _ => ⟨hc, hf⟩
+
+theorem queryEnv_sound {q : QueryV v.records v.caller} (hq : QueryOk L P ds H v q) :
+    Sound (fun p => CodeOk L P ds H _ p.1.code.accepts ∧ CodeOk L P ds H _ p.1.code.resolve) (QueryEnv.of L q) := by
+  unfold QueryEnv.of
+  exact sound_bind (queryCode_sound hq) fun _ hc => sound_bind sound_need_limit fun _ _ => hc
+
 /-- The step encoding refuses only for the spec's reasons where the layout has every type the step looks up and the
 pending shapes' types and sites. -/
 theorem encodeStep_sound (h : ServiceGot L P ds H v (shapes v))
@@ -880,20 +896,17 @@ theorem encodeStep_sound (h : ServiceGot L P ds H v (shapes v))
   | command i caller input =>
     have hx := h.commands _ (List.get_mem v.commands i)
     simp only [encodeStep]
-    refine sound_bind (commandCode_sound hx) fun _ ⟨h1, h2, h3⟩ => ?_
-    refine sound_bind h.apply fun _ happ => sound_bind h.invariants fun _ hinv => ?_
-    refine sound_bind sound_need_limit fun _ _ => ?_
-    exact sound_bind (encodeCommand_sound h T senv hx h1 h2 h3 happ hinv _ _ _ _) fun _ _ => trivial
+    refine sound_bind (commandEnv_sound h hx) fun _ ⟨⟨h1, h2, h3⟩, happ, hinv⟩ => ?_
+    exact sound_bind (encodeCommand_sound h T senv hx h1 h2 h3 happ hinv _ _ _) fun _ _ => trivial
   | query i caller input =>
     have hq := h.queries _ (List.get_mem v.queries i)
     simp only [encodeStep]
-    refine sound_bind (queryCode_sound hq) fun _ ⟨h1, h2⟩ => ?_
-    refine sound_bind sound_need_limit fun _ _ => ?_
+    refine sound_bind (queryEnv_sound hq) fun _ ⟨h1, h2⟩ => ?_
     exact sound_bind (encodeQuery_sound h.sorted _ _ h1 h2 (avail_of_got h.origin) hq.input hq.output h.rules hq.ctx
-      _ _ _ _) fun _ _ => trivial
+      _ _ _) fun _ _ => trivial
   | answer k j to value =>
     simp only [encodeStep]
-    refine sound_bind h.apply fun _ happ => sound_bind h.invariants fun _ hinv => ?_
+    refine sound_bind (endCode_sound h) fun _ ⟨happ, hinv⟩ => ?_
     exact sound_bind (encodeAnswer_sound h T k (hans _ (List.getElem_mem k.2)) senv j happ hinv _ _ _) fun _ _ =>
       trivial
   | unmatched t to value => trivial
@@ -903,7 +916,7 @@ theorem encodeStep_sound (h : ServiceGot L P ds H v (shapes v))
     exact sound_bind (encodeEvent_sound h T senv h1 h2 h3 _ _) fun _ _ => trivial
   | clock time tm =>
     simp only [encodeStep]
-    refine sound_bind h.apply fun _ happ => sound_bind h.invariants fun _ hinv => ?_
+    refine sound_bind (endCode_sound h) fun _ ⟨happ, hinv⟩ => ?_
     exact sound_bind (encodeClock_sound h T senv happ hinv _ _ _) fun _ _ => trivial
 
 end

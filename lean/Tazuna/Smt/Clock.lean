@@ -520,8 +520,7 @@ def ClockOut.taken {v : ServiceV} (o : ClockOut v) : Term := andT o.forward (and
 step's end from the requests and own effects it starts. Each part's condition is asked only where the step reaches it;
 the second term is the codes' condition. -/
 def encodeClock (P : List AnySite) (live : Option (List SiteId)) (v : ServiceV) (shs : List (PendingShape v.event))
-    (senv : ServiceEnv L v shs) (apply : Code (Ty.fn [Ty.applyCtx v.records, v.event] v.records))
-    (invariants : Code (Ty.fn [v.records] Ty.rules)) (S : SymState v) (time : Term)
+    (senv : ServiceEnv L v shs) (fin : EndCode v) (S : SymState v) (time : Term)
     (tm : Option (Fin v.machines.length × Term)) : Except Refusal (Encoded (ClockOut v)) := do
   let sels := selTerms tm
   let (tmss, ct) ← timersAll L v.machines senv.machines S.machines S.records
@@ -529,7 +528,7 @@ def encodeClock (P : List AnySite) (live : Option (List SiteId)) (v : ServiceV) 
   let (os, cf) ← encodeFires L v.machines senv.machines S.machines tmss sels S.records time
   let (news, n, owns, no) ← roundStarts L shs v.declared senv.toStepEnv v.machines senv.machines (os.map (·.starts)) S.nextId (.int 0)
   let found := foundT v.machines os sels
-  let ⟨fo, cfin, cfx⟩ ← encodeFinish L T P live v shs senv apply invariants time S.fresh S.pending
+  let ⟨fo, cfin, cfx⟩ ← encodeFinish L T P live v shs senv fin.apply fin.invariants time S.fresh S.pending
     ⟨S.records, os.map (·.table), .share (.add S.nextId n), news, owns, .share (.add (.int 0) no), []⟩
   let forward := Term.le S.now time
   pure ⟨⟨forward, timelyT S.now time lates, found, fo⟩, .ite forward (andT ct (andT cf (.ite found cfin tt))) tt, cfx⟩
@@ -780,9 +779,7 @@ it starts waiting only on own effects the own slots code. -/
 theorem clock_encode {P : List AnySite} {E : List AnyEffectSite} (chk : Checked P E T v)
     {shs : List (PendingShape v.event)} (hshs : ∀ sh ∈ shs, sh.InSites P) (hshp : ShapesHold shs v.declared)
     (s : State v) (hinv : Step.Inv P s) (time : Int) (t : Option (TimerRef v))
-    {apply : Code (Ty.fn [Ty.applyCtx v.records, v.event] v.records)} {ca : Term} (happ : v.apply.code L = .ok (apply, ca))
-    (hca : Holds M ca)
-    {inv : Code (Ty.fn [v.records] Ty.rules)} {ci : Term} (hci : v.invariants.code L = .ok (inv, ci)) (hcinv : Holds M ci)
+    {fin : EndCode v} {cf0 : Term} (hfin : EndCode.of L v = .ok (fin, cf0)) (hcf0 : Holds M cf0)
     {S : SymState v} (hR : StateRel M L T shs S s) {st : Term} (hst : st.denote M = .int time)
     {tm : Option (Fin v.machines.length × Term)} (htm : TimerDen M L v tm t)
     (senv : ServiceEnv L v shs)
@@ -792,7 +789,7 @@ theorem clock_encode {P : List AnySite} {E : List AnyEffectSite} (chk : Checked 
     (hJr : ∀ b o b', J b → o ∈ b.own → Step.runOwn T b o = .ok b' → J b')
     (hJ : ∀ s' effs a1, Step.fire { s with now := time } t = some (s', effs) →
       Step.start { state := s' } effs = .ok a1 → J a1)
-    (henc : encodeClock L T P live v shs senv apply inv S st tm = .ok ⟨o, cond, cfx⟩)
+    (henc : encodeClock L T P live v shs senv fin S st tm = .ok ⟨o, cond, cfx⟩)
     (hcfx : Holds M cfx) :
     let r := step T v s (.clock time t)
     (Holds M cond ↔ (s.now ≤ time →
@@ -804,6 +801,9 @@ theorem clock_encode {P : List AnySite} {E : List AnyEffectSite} (chk : Checked 
       Step.fire { s with now := time } t = some (s', effs) →
       ∀ a, Step.start { state := s' } effs = .ok a → QueueCoded L a) := by
   intro r
+  obtain ⟨apply, inv⟩ := fin
+  obtain ⟨ca, ci', happ, hci, rfl⟩ := EndCode.of_ok hfin
+  obtain ⟨hca, hcinv⟩ := (holds_andT _ _).1 hcf0
   obtain ⟨⟨tmss, ct⟩, h0, henc⟩ := bind_ok.1 henc
   let lates := lateAll L v.machines senv.machines S.machines tmss st
   obtain ⟨⟨os, cf⟩, h1, henc⟩ := bind_ok.1 henc

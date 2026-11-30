@@ -260,11 +260,11 @@ section
 variable (L : Layout) (T : List TypeDecl) {v : ServiceV}
 
 /-- An answer step's terms at slot `j` for requests of the shape `sh`, the `k`-th of `shs`, its condition and the
-codes' condition, from the codes of the service's `apply` and `invariants` and the terms of the state, the wire id
-the answer names and the answer. -/
+codes' condition, from the service's end codes and the terms of the state, the wire id the answer names and the
+answer. -/
 def encodeAnswer (P : List AnySite) (live : Option (List SiteId)) (shs : List (PendingShape v.event)) (k : Nat) (sh : PendingShape v.event)
-    (senv : ServiceEnv L v shs) (j : Fin senv.nT) (apply : Code (Ty.fn [Ty.applyCtx v.records, v.event] v.records))
-    (invariants : Code (Ty.fn [v.records] Ty.rules)) (S : SymState v) (to value : Term) : Except Refusal (Encoded (AnswerOut v)) := do
+    (senv : ServiceEnv L v shs) (j : Fin senv.nT) (fin : EndCode v) (S : SymState v) (to value : Term) :
+    Except Refusal (Encoded (AnswerOut v)) := do
   let de := senv.dP
   let PS := slotsOf senv.dT senv.dtT senv.nT 2 S.pending
   let sl := pendingSlotAt senv.dT senv.dtT j S.pending
@@ -278,8 +278,9 @@ def encodeAnswer (P : List AnySite) (live : Option (List SiteId)) (shs : List (P
   let (rules, c3) ← ensuresTerms L sh de k entry vc
   let evt ← Code.dataTermE _ evs
   let (dl, nl, dtl) ← collD L (.list v.event) [v.event]
-  let (o, c4) ← encodeEvents L T v shs senv apply S.now (slotsOf dl dtl nl 1 evt) S.records S.machines S.nextId (.int 0)
-  let ⟨fo, cf, cfx⟩ ← encodeFinish L T P live v shs senv apply invariants S.now S.fresh
+  let (o, c4) ← encodeEvents L T v shs senv fin.apply S.now (slotsOf dl dtl nl 1 evt) S.records S.machines S.nextId
+    (.int 0)
+  let ⟨fo, cf, cfx⟩ ← encodeFinish L T P live v shs senv fin.apply fin.invariants S.now S.fresh
     (slotsTerm senv.dT senv.dtT (filterSlots PS (keepQs to PS))) o
   pure ⟨⟨hit, rules, evt, o, fo⟩,
     .ite hit (andT c1 (andT c2 (andT c3 (.ite (allT (rules.map (·.2))) (andT c4 cf) tt)))) tt, cfx⟩
@@ -345,9 +346,7 @@ theorem answer_encode {P : List AnySite} {E : List AnyEffectSite} (chk : Checked
     (s : State v) (hsinv : Step.Inv P s)
     {k : Nat} {sh : PendingShape v.event} (hk : shs[k]? = some sh)
     (to : Nat) (value : (answerTy sh.output sh.rejection).den0)
-    {apply : Code (Ty.fn [Ty.applyCtx v.records, v.event] v.records)} {ca : Term} (happ : v.apply.code L = .ok (apply, ca))
-    (hca : Holds M ca)
-    {inv : Code (Ty.fn [v.records] Ty.rules)} {ci : Term} (hinv : v.invariants.code L = .ok (inv, ci)) (hci : Holds M ci)
+    {fin : EndCode v} {cf : Term} (hfin : EndCode.of L v = .ok (fin, cf)) (hcf : Holds M cf)
     (senv : ServiceEnv L v shs) (j : Fin senv.nT)
     {S : SymState v} (hR : StateRel M L T shs S s) {toT valT : Term} (hto : toT.denote M = .int (Int.ofNat to))
     (hans : (answerTy sh.output sh.rejection).isData = true)
@@ -359,7 +358,7 @@ theorem answer_encode {P : List AnySite} {E : List AnyEffectSite} (chk : Checked
     (hJ : ∀ (env : (Ty.tuple sh.answerΓ).den0) a1,
       Step.applyEvents T { state := { s with pending := s.pending.filter (·.id != to) } }
         ((sh.onAnswer.fn env).fn (value, ())) = .ok a1 → J a1)
-    (henc : encodeAnswer L T P live shs k sh senv j apply inv S toT valT =
+    (henc : encodeAnswer L T P live shs k sh senv j fin S toT valT =
       .ok ⟨o, cond, cfx⟩) (hcfx : Holds M cfx) :
     let r := step T v s (.answer to ⟨_, value⟩)
     (Holds M cond ↔ (Holds M o.hit →
@@ -371,6 +370,9 @@ theorem answer_encode {P : List AnySite} {E : List AnyEffectSite} (chk : Checked
         Step.applyEvents T { state := { s with pending := s.pending.filter (·.id != to) } }
           (p.request.onAnswer.fn (h ▸ value, ())) = .ok a → QueueCoded L a) := by
   intro r
+  obtain ⟨apply, inv⟩ := fin
+  obtain ⟨ca, ci, happ, hinv, rfl⟩ := EndCode.of_ok hfin
+  obtain ⟨hca, hci⟩ := (holds_andT _ _).1 hcf
   unfold encodeAnswer at henc
   have h1 := senv.hT
   have h2 := senv.hPE

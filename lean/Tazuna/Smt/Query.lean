@@ -71,6 +71,33 @@ theorem queryCode_exact {M : Model} {L : Layout} {r c : Ty} {q : QueryV r c} {qc
   cases pure_ok.1 h
   rw [holds_andT, (q.accepts.code_exact (M := M) h1).1, (q.resolve.code_exact (M := M) h2).1]
 
+/-- What a query step reads besides the state and the input: the query's codes and the constants of the origins it
+lists. -/
+structure QueryEnv {r c : Ty} (q : QueryV r c) where
+  code : QueryCode q
+  callers : List Term
+
+/-- A query step's environment, with the codes' condition. -/
+def QueryEnv.of (L : Layout) {r c : Ty} (q : QueryV r c) : Except Refusal (QueryEnv q × Term) := do
+  let (qc, cq) ← QueryCode.of L q
+  let ks ← need (.limit (.slots c)) (callerTerms L q.data.origin q.callers)
+  pure (⟨qc, ks⟩, cq)
+
+theorem QueryEnv.of_ok {L : Layout} {r c : Ty} {q : QueryV r c} {qc : QueryCode q} {ks : List Term} {cq : Term}
+    (h : QueryEnv.of L q = .ok (⟨qc, ks⟩, cq)) :
+    QueryCode.of L q = .ok (qc, cq) ∧ callerTerms L q.data.origin q.callers = some ks := by
+  obtain ⟨⟨qc', cq'⟩, h1, h⟩ := bind_ok.1 h
+  obtain ⟨ks', h2, h⟩ := bind_ok.1 h
+  cases pure_ok.1 h
+  exact ⟨h1, need_ok.1 h2⟩
+
+/-- A query step's codes' condition is exact: it holds exactly when its two kept sources fit. -/
+theorem queryEnv_exact {M : Model} {L : Layout} {r c : Ty} {q : QueryV r c} {qe : QueryEnv q} {cq : Term}
+    (h : QueryEnv.of L q = .ok (qe, cq)) :
+    Holds M cq ↔ (q.accepts.fits L.count).1 ∧ (q.resolve.fits L.count).1 := by
+  obtain ⟨qc, ks⟩ := qe
+  exact queryCode_exact (QueryEnv.of_ok h).1
+
 /-- The terms of a query step's outcome: whether the caller is one the query lists, each `accepts` rule's name and
 whether it holds, and the output. -/
 structure QueryOut where
@@ -81,15 +108,15 @@ structure QueryOut where
 section
 variable (L : Layout)
 
-/-- A query step's outcome terms and its condition, from the terms of the records, the time, the outside caller and
-the input, and the constants of the listed origins. The condition asks only for what the step computes:
-the rules when the origin is listed, the output when the rules hold too. -/
-def encodeQuery {r c : Ty} {v : ServiceV} (q : QueryV r c) (qc : QueryCode q) (callers : List Term)
-    (S : SymState v) (caller input : Term) : Except Refusal (QueryOut × Term) := do
+/-- A query step's outcome terms and its condition, from the query step's environment and the terms of the records,
+the time, the outside caller and the input. The condition asks only for what the step computes: the rules when the
+origin is listed, the output when the rules hold too. -/
+def encodeQuery {r c : Ty} {v : ServiceV} (q : QueryV r c) (qe : QueryEnv q) (S : SymState v) (caller input : Term) :
+    Except Refusal (QueryOut × Term) := do
   let origin ← outsideT L (c := c) caller
-  let (a, c1) ← encodeAdmit (c := Ty.origin c) L qc.accepts callers origin input
+  let (a, c1) ← encodeAdmit (c := Ty.origin c) L qe.code.accepts qe.callers origin input
   let cx ← encodeQueryCtx L S.records S.now origin input
-  let (o, c2) ← qc.resolve (cx, ())
+  let (o, c2) ← qe.code.resolve (cx, ())
   let ot ← Code.dataTermE q.output o
   pure (⟨a.callerOk, a.rules, ot⟩, .ite a.callerOk (andT c1 (.ite (allT (a.rules.map (·.2))) c2 tt)) tt)
 
@@ -125,15 +152,17 @@ def queryFits (S : Ty → Nat) {v : ServiceV} (s : State v) (q : QueryV v.record
 when what the step applies fits (`queryFits`), and wherever it holds the outcome terms denote the step's outcome and
 the state stays. -/
 theorem query_encode {v : ServiceV} (s : State v) (i : Fin v.queries.length) (caller : v.caller.den0)
-    (input : (v.queries.get i).input.den0) {qc : QueryCode (v.queries.get i)}
-    {cq : Term} (hqc : QueryCode.of L _ = .ok (qc, cq)) (hcq : Holds M cq) {ks : List Term}
-    (hks : callerTerms L ((v.queries.get i).data).origin (v.queries.get i).callers = some ks) {shs : List (PendingShape v.event)} {S : SymState v} (hR : StateRel M L T shs S s) {sc si : Term}
+    (input : (v.queries.get i).input.den0) {qe : QueryEnv (v.queries.get i)} {cq : Term}
+    (hqe : QueryEnv.of L _ = .ok (qe, cq)) (hcq : Holds M cq) {shs : List (PendingShape v.event)} {S : SymState v}
+    (hR : StateRel M L T shs S s) {sc si : Term}
     (hsc : RelV L v.caller (Ty.up _ ((v.queries.get i).data).caller caller) (sc.denote M))
     (hsi : RelV L (v.queries.get i).input (Ty.up _ ((v.queries.get i).data).input input) (si.denote M))
-    {o : QueryOut} {cond : Term} (henc : encodeQuery L (v.queries.get i) qc ks S sc si = .ok (o, cond)) :
+    {o : QueryOut} {cond : Term} (henc : encodeQuery L (v.queries.get i) qe S sc si = .ok (o, cond)) :
     (Holds M cond ↔ queryFits L.count s (v.queries.get i) caller input) ∧
     (Holds M cond → (step T v s (.query i caller input)).state = s ∧
       o.Rel M L ((v.queries.get i).data).output (step T v s (.query i caller input)).outcome) := by
+  obtain ⟨qc, ks⟩ := qe
+  obtain ⟨hqc, hks⟩ := QueryEnv.of_ok hqe
   have hq := QueryCode.rel_of hqc hcq
   obtain ⟨⟨a, ca1⟩, g1, hqc'⟩ := bind_ok.1 hqc
   obtain ⟨⟨x, ca2⟩, g2, hqc'⟩ := bind_ok.1 hqc'

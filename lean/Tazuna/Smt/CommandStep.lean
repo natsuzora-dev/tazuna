@@ -17,22 +17,60 @@ structure CommandOut (v : ServiceV) where
   decided : DecideOut v
   finish : FinishOut v
 
+/-- What a command step reads besides the state and the input: the command's codes, the service's end codes and the
+constants of the origins the command lists. -/
+structure CommandEnv (v : ServiceV) (x : CommandV v.records v.event v.caller) where
+  code : CommandCode x
+  fin : EndCode v
+  callers : List Term
+
+/-- A command step's environment, with the codes' condition. -/
+def CommandEnv.of (L : Layout) (v : ServiceV) (x : CommandV v.records v.event v.caller) :
+    Except Refusal (CommandEnv v x × Term) := do
+  let (cc, cx) ← CommandCode.of L x
+  let (fin, cf) ← EndCode.of L v
+  let ks ← need (.limit (.slots v.caller)) (callerTerms L x.data.origin x.callers)
+  pure (⟨cc, fin, ks⟩, andT cx cf)
+
+section
+variable {L : Layout} {v : ServiceV}
+
+theorem CommandEnv.of_ok {x : CommandV v.records v.event v.caller} {cc : CommandCode x} {fin : EndCode v}
+    {ks : List Term} {c : Term} (h : CommandEnv.of L v x = .ok (⟨cc, fin, ks⟩, c)) :
+    ∃ cx cf, CommandCode.of L x = .ok (cc, cx) ∧ EndCode.of L v = .ok (fin, cf) ∧
+      callerTerms L x.data.origin x.callers = some ks ∧ c = andT cx cf := by
+  obtain ⟨⟨cc', cx⟩, h1, h⟩ := bind_ok.1 h
+  obtain ⟨⟨fin', cf⟩, h2, h⟩ := bind_ok.1 h
+  obtain ⟨ks', h3, h⟩ := bind_ok.1 h
+  cases pure_ok.1 h
+  exact ⟨cx, cf, h1, h2, need_ok.1 h3, rfl⟩
+
+/-- A command step's codes' condition is exact: it holds exactly when the command's and the end's sources fit. -/
+theorem commandEnv_exact {M : Model} {x : CommandV v.records v.event v.caller} {ce : CommandEnv v x} {c : Term}
+    (h : CommandEnv.of L v x = .ok (ce, c)) :
+    Holds M c ↔ ((x.accepts.fits L.count).1 ∧ (x.decide.fits L.count).1 ∧ (x.ensures.fits L.count).1) ∧
+      (v.apply.fits L.count).1 ∧ (v.invariants.fits L.count).1 := by
+  obtain ⟨cc, fin, ks⟩ := ce
+  obtain ⟨cx, cf, h1, h2, -, rfl⟩ := CommandEnv.of_ok h
+  rw [holds_andT, commandCode_exact h1, endCode_exact h2]
+
+end
+
 section
 variable (L : Layout) (T : List TypeDecl)
 
-/-- A command step's outcome terms, its condition and the codes' condition, from the codes of the command's and the
-service's functions, the terms of the state, the outside caller and the input, and the listed origins' constants. The
-condition asks only for what the step computes: the step's end only where `decide` accepted and `ensures` held. -/
+/-- A command step's outcome terms, its condition and the codes' condition, from the command step's environment, the
+terms of the state, the outside caller and the input. The condition asks only for what the step computes: the step's
+end only where `decide` accepted and `ensures` held. -/
 def encodeCommand (P : List AnySite) (live : Option (List SiteId)) (v : ServiceV) (shs : List (PendingShape v.event)) (senv : ServiceEnv L v shs)
-    (x : CommandV v.records v.event v.caller) (cc : CommandCode x) (apply : Code (Ty.fn [Ty.applyCtx v.records, v.event] v.records))
-    (invariants : Code (Ty.fn [v.records] Ty.rules)) (callers : List Term)
-    (S : SymState v) (caller input : Term) :
+    (x : CommandV v.records v.event v.caller) (ce : CommandEnv v x) (S : SymState v) (caller input : Term) :
     Except Refusal (Encoded (CommandOut v)) := do
   let origin ← outsideT L (c := v.caller) caller
-  let (a, c1) ← encodeAdmit (c := Ty.origin v.caller) L cc.accepts callers origin input
+  let (a, c1) ← encodeAdmit (c := Ty.origin v.caller) L ce.code.accepts ce.callers origin input
   let cx ← encodeCtx L S.records S.now S.fresh origin input
-  let (dc, cd) ← encodeDecide L T v shs senv x cc apply cx S.now S.records S.machines S.nextId (.int 0)
-  let ⟨fo, cf, cfx⟩ ← encodeFinish L T P live v shs senv apply invariants S.now (.add S.fresh (.int 1)) S.pending dc.after
+  let (dc, cd) ← encodeDecide L T v shs senv x ce.code ce.fin.apply cx S.now S.records S.machines S.nextId (.int 0)
+  let ⟨fo, cf, cfx⟩ ← encodeFinish L T P live v shs senv ce.fin.apply ce.fin.invariants S.now (.add S.fresh (.int 1))
+    S.pending dc.after
   pure ⟨⟨a.callerOk, a.rules, dc, fo⟩,
     .ite a.callerOk (andT c1 (.ite (allT (a.rules.map (·.2)))
       (andT cd (.ite (.and dc.ok (allT (dc.ensures.map (·.2)))) cf tt)) tt)) tt, cfx⟩
@@ -83,12 +121,8 @@ slots code. The fresh counter advances in every case. -/
 theorem command_encode {P : List AnySite} {E : List AnyEffectSite} {v : ServiceV} (chk : Checked P E T v)
     {shs : List (PendingShape v.event)} (hshs : ∀ sh ∈ shs, sh.InSites P) (hshp : ShapesHold shs v.declared)
     (s : State v) (hsinv : Step.Inv P s)
-    (i : Fin v.commands.length) (caller : v.caller.den0) (input : (v.commands.get i).input.den0) {cc : CommandCode (v.commands.get i)} {cx : Term}
-    (hcc : CommandCode.of L _ = .ok (cc, cx)) (hccx : Holds M cx)
-    {apply : Code (Ty.fn [Ty.applyCtx v.records, v.event] v.records)} {ca : Term} (happ : v.apply.code L = .ok (apply, ca))
-    (hca : Holds M ca)
-    {inv : Code (Ty.fn [v.records] Ty.rules)} {ci : Term} (hinv : v.invariants.code L = .ok (inv, ci)) (hci : Holds M ci)
-    {ks : List Term} (hks : callerTerms L ((v.commands.get i).data).origin (v.commands.get i).callers = some ks)
+    (i : Fin v.commands.length) (caller : v.caller.den0) (input : (v.commands.get i).input.den0)
+    {ce : CommandEnv v (v.commands.get i)} {c0 : Term} (hce : CommandEnv.of L v _ = .ok (ce, c0)) (hc0 : Holds M c0)
     (senv : ServiceEnv L v shs)
     {S : SymState v} (hR : StateRel M L T shs S s) {sc si : Term}
     (hsc : RelV L v.caller (Ty.up _ ((v.commands.get i).data).caller caller) (sc.denote M))
@@ -99,7 +133,7 @@ theorem command_encode {P : List AnySite} {E : List AnyEffectSite} {v : ServiceV
     (hJr : ∀ b o b', J b → o ∈ b.own → Step.runOwn T b o = .ok b' → J b')
     (hJ : ∀ events a1, (v.commands.get i).decide.fn (Step.ctx s s.records (Step.outside caller) input, ()) = .inl (events, ()) →
       Step.applyEvents T { state := { s with fresh := s.fresh + 1 } } events = .ok a1 → J a1)
-    (henc : encodeCommand L T P live v shs senv (v.commands.get i) cc apply inv ks S sc si = .ok ⟨o, cond, cfx⟩) (hcfx : Holds M cfx) :
+    (henc : encodeCommand L T P live v shs senv (v.commands.get i) ce S sc si = .ok ⟨o, cond, cfx⟩) (hcfx : Holds M cfx) :
     let x := v.commands.get i
     let ctx := Step.ctx s s.records (Step.outside caller) input
     let r := step T v s (.command i caller input)
@@ -112,6 +146,10 @@ theorem command_encode {P : List AnySite} {E : List AnyEffectSite} {v : ServiceV
     (Holds M cond → ∀ a, Step.execCommand T { state := s } x (Step.outside caller) input = .ok (.accepted a) →
       QueueCoded L a) := by
   intro x ctx r
+  obtain ⟨cc, ⟨apply, inv⟩, ks⟩ := ce
+  obtain ⟨cx, cf, hcc, hfin, hks, rfl⟩ := CommandEnv.of_ok hce
+  obtain ⟨ca, ci, happ, hinv, rfl⟩ := EndCode.of_ok hfin
+  obtain ⟨hccx, hca, hci⟩ : Holds M cx ∧ Holds M ca ∧ Holds M ci := by rw [holds_andT, holds_andT] at hc0; exact hc0
   have hcR := CommandCode.rel_of hcc hccx
   obtain ⟨sco, h0, henc⟩ := bind_ok.1 henc
   obtain ⟨⟨adm, c1⟩, h1, henc⟩ := bind_ok.1 henc
