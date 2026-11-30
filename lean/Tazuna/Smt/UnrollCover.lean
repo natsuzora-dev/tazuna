@@ -502,7 +502,7 @@ theorem valid_of_isOf (hL : SortedLayout L) {n : Nat} {ans : Bool} {p : Nat × (
 
 theorem known_holds {shown : List (Term × Term)} {seen : List IdV} (hs : IdsExact M L shown seen) (T : List TypeDecl)
     {t : Ty} (hd : t.isData = true) {x : Term} {y : t.den0} {w : Val} (hw : embedV L t (Ty.up t hd y) = some w)
-    (hx : x.denote M = w) (hy : ∀ i ∈ Trace.idsOf T t y, i.Known seen) : Holds M (knownT L shown t x) :=
+    (hx : x.denote M = w) (hy : ∀ i ∈ Ir.idsOf T t y, i.Known seen) : Holds M (knownT L shown t x) :=
   (knownT_iff hs (hx ▸ embed_rel _ _ _ hw)).2 fun i hi => hy i ((idsOf_up T t hd y i).2 hi)
 
 /-- A kind that is the input's, whose constants hold the input's values, holds its `knownT` term where every id the

@@ -4,7 +4,7 @@ import Tazuna.Smt.Verdict
 /-! The ids a value holds, as terms: each id position of the value's term with the condition under which the value
 holds an id there (`idsT`). A position under a constructor the value was not built with, or in a free slot, has a
 false condition, so the positions whose conditions hold are exactly the ids the value holds (`ids_exact`, against
-`idsV`, which `Trace.idsOf` agrees with up to order, `idsOf_up`). A type without a datatype in the layout has no
+`idsV`, which `Ir.idsOf` agrees with up to order, `idsOf_up`). A type without a datatype in the layout has no
 position: a value of it has no term, so nothing is lost and nothing is refused. An unrolled run asks of each input that
 every id it carries that the service made is one an earlier step's out lines showed (`knownT`). -/
 
@@ -250,7 +250,7 @@ variable (T : List TypeDecl)
 
 mutual
 /-- The trace writer's ids of a data value are the ids it holds at the structure level, up to order. -/
-theorem idsOf_up : (t : Ty) → (h : t.isData = true) → (x : t.den0) → ∀ i, (i ∈ Trace.idsOf T t x ↔ i ∈ idsV t (Ty.up t h x))
+theorem idsOf_up : (t : Ty) → (h : t.isData = true) → (x : t.den0) → ∀ i, (i ∈ Ir.idsOf T t x ↔ i ∈ idsV t (Ty.up t h x))
   | .int, _, _, _ | .str, _, _, _ | .point _, _, _, _ | .id, _, _, _ | .param _, _, _, _ | .span, _, _, _ | .bool, _, _, _ => Iff.rfl
   | .list t, h, xs, i => by
     have ht : t.isData = true := h
@@ -270,19 +270,19 @@ theorem idsOf_up : (t : Ty) → (h : t.isData = true) → (x : t.den0) → ∀ i
       simp only [List.mem_append]; exact or_congr (idsOf_up k hk e.1 i) (idsOf_up w hw e.2 i)) x.1)
   | .tuple ts, h, x, i => idsOfs_up ts h x i
   | .adt k a vs, h, x, i => idsOfAlts_up k a vs h x i
-  | .fn .., _, _, _ | .dsl .., _, _, _ => by simp [Trace.idsOf, idsV]
+  | .fn .., _, _, _ | .dsl .., _, _, _ => by simp [Ir.idsOf, idsV]
 theorem idsOfs_up : (ts : List Ty) → (h : (Ty.tuple ts).isData = true) → (x : (Ty.tuple ts).den0) →
-    ∀ i, (i ∈ Trace.idsOfs T ts x ↔ i ∈ idsVs ts (Ty.up (.tuple ts) h x))
-  | [], _, (), _ => by simp [Trace.idsOfs, idsVs]
+    ∀ i, (i ∈ Ir.idsOfs T ts x ↔ i ∈ idsVs ts (Ty.up (.tuple ts) h x))
+  | [], _, (), _ => by simp [Ir.idsOfs, idsVs]
   | t :: ts, h, x, i => by
     have ht : t.isData = true := (Bool.and_eq_true _ _ ▸ h).1
     have hts : (Ty.tuple ts).isData = true := (Bool.and_eq_true _ _ ▸ h).2
     rw [Ty.up_tuple t ts h ht hts x]
     obtain ⟨a, b⟩ := x
-    simp only [Trace.idsOfs, idsVs, List.mem_append]
+    simp only [Ir.idsOfs, idsVs, List.mem_append]
     exact or_congr (idsOf_up t ht a i) (idsOfs_up ts hts b i)
 theorem idsOfAlts_up (k : Nat) (a : List Ty) : (vs : List (List Ty)) → (h : (Ty.adt k a vs).isData = true) →
-    (x : (Ty.adt k a vs).den0) → ∀ i, (i ∈ Trace.idsOfAlts T vs x ↔ i ∈ idsAltsV vs (Ty.up _ h x))
+    (x : (Ty.adt k a vs).den0) → ∀ i, (i ∈ Ir.idsOfAlts T vs x ↔ i ∈ idsAltsV vs (Ty.up _ h x))
   | [], _, x, _ => nomatch x
   | fs :: vs, h, .inl x, i => by
     have hfs : (Ty.tuple fs).isData = true := (Bool.and_eq_true _ _ ▸ h).1
@@ -295,7 +295,7 @@ theorem idsOfAlts_up (k : Nat) (a : List Ty) : (vs : List (List Ty)) → (h : (T
 end
 
 theorem idsOf_down {t : Ty} (h : t.isData = true) (x : t.den) (i : IdV) :
-    i ∈ Trace.idsOf T t (Ty.down t h x) ↔ i ∈ idsV t x := by
+    i ∈ Ir.idsOf T t (Ty.down t h x) ↔ i ∈ idsV t x := by
   rw [idsOf_up T t h, Ty.up_down]
 
 end

@@ -69,33 +69,33 @@ end
 variable (T : List TypeDecl)
 
 mutual
-theorem idsOf_perm : (t : Ty) → (x : t.den0) → (Trace.idsOf T t x).Perm (idsIn t x)
+theorem idsOf_perm : (t : Ty) → (x : t.den0) → (Ir.idsOf T t x).Perm (idsIn t x)
   | .list t, xs => by
-    simp only [Trace.idsOf, idsIn]
+    simp only [Ir.idsOf, idsIn]
     exact perm_flatMap_congr xs fun a _ => idsOf_perm t a
   | .bag t, xs => by
-    simp only [Trace.idsOf, idsIn]
+    simp only [Ir.idsOf, idsIn]
     exact ((List.mergeSort_perm _ _).flatMap_right _).trans (perm_flatMap_congr xs fun a _ => idsOf_perm t a)
   | .table k v, x => by
-    simp only [Trace.idsOf, idsIn]
+    simp only [Ir.idsOf, idsIn]
     exact ((List.mergeSort_perm _ _).flatMap_right _).trans
       (perm_flatMap_congr x.1 fun a _ => (idsOf_perm k a.1).append (idsOf_perm v a.2))
   | .tuple ts, x => idsOfs_perm ts x
   | .adt _ _ vs, x => idsOfAlts_perm vs x
   | .id, _ => .refl _
   | .int, _ | .str, _ | .point _, _ | .fn .., _ | .param _, _ | .dsl .., _ | .span, _ | .bool, _ => .refl _
-theorem idsOfs_perm : (ts : List Ty) → (x : (Ty.semsWith Dsl.base ts).1) → (Trace.idsOfs T ts x).Perm (idssIn ts x)
+theorem idsOfs_perm : (ts : List Ty) → (x : (Ty.semsWith Dsl.base ts).1) → (Ir.idsOfs T ts x).Perm (idssIn ts x)
   | [], () => .refl _
   | t :: ts, (x, xs) => (idsOf_perm t x).append (idsOfs_perm ts xs)
 theorem idsOfAlts_perm : (vs : List (List Ty)) → (x : (Ty.semAltsWith Dsl.base vs).1) →
-    (Trace.idsOfAlts T vs x).Perm (idsAltsIn vs x)
+    (Ir.idsOfAlts T vs x).Perm (idsAltsIn vs x)
   | [], x => nomatch x
   | fs :: _, .inl x => idsOfs_perm fs x
   | _ :: vs, .inr y => idsOfAlts_perm vs y
 end
 
 theorem idsOf_rel {t : Ty} {x y : t.den0} (h : Ty.rel0 R t x y) :
-    Multi (IdV.Rel R) (Trace.idsOf T t x) (Trace.idsOf T t y) :=
+    Multi (IdV.Rel R) (Ir.idsOf T t x) (Ir.idsOf T t y) :=
   ((idsIn_rel t x y h).perm_left (idsOf_perm T t x).symm).perm_right (idsOf_perm T t y).symm
 
 end Ids

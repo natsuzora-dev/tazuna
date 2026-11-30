@@ -1,5 +1,4 @@
 import Tazuna.Semantics.Valid
-import Tazuna.Trace.Wire
 
 /-! What a verdict assumes of a run. What a line's `assumes` states (`Assumption.text`) is that ids the service made are
 used only after they appeared on an out line, and outside ids are unrestricted: guarding against guessed ids is the
@@ -51,19 +50,19 @@ abbrev TakenRun : State v → List (Input v) → Prop := EachStep T fun s x => (
 /-- The ids an input carries, in the order its in line writes them: a request's caller and input, an answer's value,
 an event's value, the key of the timer a clock line names. -/
 def _root_.Tazuna.Ir.Input.ids : Input v → List IdV
-  | .command i caller input => Trace.idsOf T v.caller caller ++ Trace.idsOf T (v.commands.get i).input input
-  | .query i caller input => Trace.idsOf T v.caller caller ++ Trace.idsOf T (v.queries.get i).input input
-  | .answer _ ⟨t, value⟩ => Trace.idsOf T t value
-  | .event i value => Trace.idsOf T (v.subscribes.get i).event value
+  | .command i caller input => Ir.idsOf T v.caller caller ++ Ir.idsOf T (v.commands.get i).input input
+  | .query i caller input => Ir.idsOf T v.caller caller ++ Ir.idsOf T (v.queries.get i).input input
+  | .answer _ ⟨t, value⟩ => Ir.idsOf T t value
+  | .event i value => Ir.idsOf T (v.subscribes.get i).event value
   | .clock _ none => []
-  | .clock _ (some t) => Trace.idsOf T _ t.key
+  | .clock _ (some t) => Ir.idsOf T _ t.key
 
 /-- The ids a step's out lines show: its answer's output or rejection, its events, the inputs of the requests it
 sends. -/
 def _root_.Tazuna.Ir.Result.shownIds (r : Result v) : List IdV :=
   (match r.outcome with
-    | .answered ⟨t, x⟩ | .rejected ⟨t, x⟩ => Trace.idsOf T t x
-    | _ => []) ++ r.events.flatMap (Trace.idsOf T v.event) ++ r.out.flatMap fun o => Trace.idsOf T o.input.1 o.input.2
+    | .answered ⟨t, x⟩ | .rejected ⟨t, x⟩ => Ir.idsOf T t x
+    | _ => []) ++ r.events.flatMap (Ir.idsOf T v.event) ++ r.out.flatMap fun o => Ir.idsOf T o.input.1 o.input.2
 
 /-- Whether an id is from outside the service, or one of `seen`. -/
 def _root_.Tazuna.Ir.IdV.Known (seen : List IdV) : IdV → Prop

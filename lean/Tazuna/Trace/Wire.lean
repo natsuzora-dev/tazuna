@@ -199,30 +199,6 @@ namespace Tazuna.Trace
 open Tazuna.Ir
 
 section
-variable (T : List TypeDecl)
-
-mutual
-/-- The ids a value holds, in the order its wire form writes them. -/
-def idsOf : (t : Ty) → t.den0 → List IdV
-  | .list t, xs => xs.flatMap (idsOf t)
-  | .bag t, xs => (Ty.sortBy T t xs).flatMap (idsOf t)
-  | .tuple ts, x => idsOfs ts x
-  | .adt _ _ vs, x => idsOfAlts vs x
-  | .table k v, x => (Ty.sortKeys T k v x.1).flatMap fun (a, b) => idsOf k a ++ idsOf v b
-  | .id, n => [n]
-  | .int, _ | .str, _ | .point _, _ | .fn .., _ | .param _, _ | .dsl .., _ | .span, _ | .bool, _ => []
-def idsOfs : (ts : List Ty) → (Ty.semsWith Dsl.base ts).1 → List IdV
-  | [], () => []
-  | t :: ts, (x, xs) => idsOf t x ++ idsOfs ts xs
-def idsOfAlts : (vs : List (List Ty)) → (Ty.semAltsWith Dsl.base vs).1 → List IdV
-  | [], x => nomatch x
-  | fs :: _, .inl x => idsOfs fs x
-  | _ :: vs, .inr y => idsOfAlts vs y
-end
-
-end
-
-section
 variable (T : List TypeDecl) (lookup : String → Option IdV)
 
 -- A type index past the table has no variants, so no tag matches.

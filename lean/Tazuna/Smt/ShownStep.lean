@@ -74,7 +74,7 @@ theorem writes_one {ds : List (String × ExternalDeclaredV)} {x : (Sender × Eff
 
 /-- The ids the requests' lines show. -/
 abbrev linesIds (T : List TypeDecl) (ps : List (Step.Pending e)) : List IdV :=
-  ps.flatMap fun p => Trace.idsOf T p.request.input p.request.value
+  ps.flatMap fun p => Ir.idsOf T p.request.input p.request.value
 
 theorem down_snd_fst {a b : Ty} {rest : List Ty} (h : (Ty.tuple (a :: b :: rest)).isData = true)
     (hb : b.isData = true) (x : Ty.dens (a :: b :: rest)) : (Ty.down _ h x).2.1 = Ty.down b hb x.2.1 := by
@@ -89,11 +89,11 @@ theorem down_snd_fst {a b : Ty} {rest : List Ty} (h : (Ty.tuple (a :: b :: rest)
 
 /-- The ids of a request's input are the structure-level ids of its fields' input. -/
 theorem pending_ids {sh : PendingShape e} (id : Nat) (fx : Ty.dens sh.fields) (i : IdV) :
-    i ∈ Trace.idsOf T (sh.pending id fx).request.input (sh.pending id fx).request.value ↔ i ∈ idsV sh.input fx.2.1 := by
+    i ∈ Ir.idsOf T (sh.pending id fx).request.input (sh.pending id fx).request.value ↔ i ∈ idsV sh.input fx.2.1 := by
   have hr : (Ty.tuple sh.toRequestShape.fields).isData = true := sh.hfields
   have hin : sh.input.isData = true := by
     simp only [RequestShape.fields, Ty.isData, Ty.isDatas, Bool.and_eq_true] at hr; exact hr.1
-  show i ∈ Trace.idsOf T sh.input (Ty.down (.tuple (.tuple sh.ks :: sh.input :: [.tuple sh.ensuresΓ,
+  show i ∈ Ir.idsOf T sh.input (Ty.down (.tuple (.tuple sh.ks :: sh.input :: [.tuple sh.ensuresΓ,
     .tuple sh.answerΓ])) sh.hdata fx).2.1 ↔ _
   rw [down_snd_fst sh.hdata hin fx]
   exact idsOf_down T hin _ i
@@ -103,7 +103,7 @@ theorem entryIds_exact {d' : Nat} {entry : Term} (id : Nat) :
     (shs : List (PendingShape e)) → (k0 : Nat) → (x : Ty.alts (shs.map PendingShape.fields)) →
     RelAlts L d' k0 (shs.map PendingShape.fields) x (entry.denote M) →
     IdsExact M L (entryIds L d' entry shs k0)
-      (Trace.idsOf T (pendingOf shs id x).request.input (pendingOf shs id x).request.value)
+      (Ir.idsOf T (pendingOf shs id x).request.input (pendingOf shs id x).request.value)
   | sh :: shs, k0, .inl fx, ⟨vals, hx, hvs⟩ => by
     obtain ⟨w0, ws0, h0, -, hws⟩ := hvs
     obtain ⟨w1, ws1, h1, hw1, -⟩ := hws
@@ -136,7 +136,7 @@ theorem news_exact {shs : List (PendingShape e)} {ds : List (String × ExternalD
     IdsExact M L (newsIdsT L shs news) (linesIds T written) := by
   obtain ⟨sv, zs, hS, -, hh, xs, hp, hq⟩ := hn
   let f := fun z : (Ty.dsl .fresh []).den × (pendingEntry shs).den =>
-    Trace.idsOf T (pendingOf shs z.1 z.2).request.input (pendingOf shs z.1 z.2).request.value
+    Ir.idsOf T (pendingOf shs z.1 z.2).request.input (pendingOf shs z.1 z.2).request.value
   have hex : IdsExact M L (newsIdsT L shs news) (zs.flatMap f) := by
     unfold newsIdsT
     split
@@ -159,7 +159,7 @@ theorem news_exact {shs : List (PendingShape e)} {ds : List (String × ExternalD
         | o :: os, ⟨⟨zk, zv, _, _, dP, nP, hf', _⟩, _⟩ => exact absurd (hf.symm.trans hf') (by simp)
   refine hex.congr fun i => ?_
   have hu : ∀ (x : (Sender × EffectV e) × Nat) (p p' : Step.Pending e), Step.Writes ds x p → Step.Writes ds x p' →
-      (i ∈ Trace.idsOf T p.request.input p.request.value ↔ i ∈ Trace.idsOf T p'.request.input p'.request.value) :=
+      (i ∈ Ir.idsOf T p.request.input p.request.value ↔ i ∈ Ir.idsOf T p'.request.input p'.request.value) :=
     fun x p p' h h' => by rw [writes_one h h']
   rw [mem_flatMap_of_forall2 (R := fun x z => Step.Writes ds x (pendingOf shs z.1 z.2))
       (fun x z z' h h' => hu x _ _ h h') (forall2_imp (fun _ _ h => h.2) hq),
@@ -197,7 +197,7 @@ theorem step_rejected_quiet (T : List TypeDecl) {v : ServiceV} {s : State v} {i 
 /-- The event slots' positions are exactly the ids of the events applied. -/
 theorem events_exact {v : ServiceV} {S : List (Slot 1)} {evs : List v.event.den0}
     (h : EventsRel M L S evs) :
-    IdsExact M L (S.flatMap fun sl => guardIds sl.1 (idsT L v.event sl.2[0])) (evs.flatMap (Trace.idsOf T v.event)) := by
+    IdsExact M L (S.flatMap fun sl => guardIds sl.1 (idsT L v.event sl.2[0])) (evs.flatMap (Ir.idsOf T v.event)) := by
   obtain ⟨sv, hS, hh⟩ := h
   refine (slots_ids (g := fun xs => idsT L v.event xs[0]) (f := idsV v.event) (fun xs y ⟨z, hz, hyz⟩ => by
       obtain ⟨x0, rfl, hx0⟩ := singleton_terms hz
