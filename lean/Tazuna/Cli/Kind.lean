@@ -1,4 +1,5 @@
 import Tazuna.Semantics.Step
+import Tazuna.Enum
 import Tazuna.Ir.Restricted
 
 /-- A step that cannot happen in a correct spec, by kind (`Tazuna.Ir.Fault` without its details). -/
@@ -194,22 +195,9 @@ inductive Tazuna.Kind : Type
 
 namespace Tazuna
 
-def InternalKind.all : List InternalKind := [.invalidIr, .convert, .engine]
+enum_table InternalKind
 
-theorem InternalKind.mem_all (k : InternalKind) : k ∈ InternalKind.all := by cases k <;> simp [InternalKind.all]
-
-def InternalKind.name : InternalKind → String
-  | .invalidIr => "invalidIr"
-  | .convert => "convert"
-  | .engine => "engine"
-
-def UsageKind.all : List UsageKind := [.arguments, .system]
-
-theorem UsageKind.mem_all (k : UsageKind) : k ∈ UsageKind.all := by cases k <;> simp [UsageKind.all]
-
-def UsageKind.name : UsageKind → String
-  | .arguments => "arguments"
-  | .system => "system"
+enum_table UsageKind
 
 /-- What a command's run comes to, by its worst line: the exit code. -/
 inductive Exit : Type
@@ -236,15 +224,7 @@ def Exit.rank : Exit → Nat
 /-- The worse of two outcomes. -/
 def Exit.max (a b : Exit) : Exit := if a.rank < b.rank then b else a
 
-def FaultKind.all : List FaultKind := [.invariant, .ensures, .cascadeLimit, .invalidEffect]
-
-theorem FaultKind.mem_all (k : FaultKind) : k ∈ FaultKind.all := by cases k <;> simp [FaultKind.all]
-
-def FaultKind.name : FaultKind → String
-  | .invariant => "invariant"
-  | .ensures => "ensures"
-  | .cascadeLimit => "cascadeLimit"
-  | .invalidEffect => "invalidEffect"
+enum_table FaultKind
 
 def Ir.Fault.kind : Ir.Fault → FaultKind
   | .invariant _ => .invariant
@@ -307,59 +287,15 @@ def Ir.Outcome.json : Ir.Outcome → Json
 
 end
 
-def TestKind.all : List TestKind := [.passed, .changed, .written, .badStep]
+enum_table TestKind
 
-theorem TestKind.mem_all (k : TestKind) : k ∈ TestKind.all := by cases k <;> simp [TestKind.all]
+enum_table ProveKind
 
-def TestKind.name : TestKind → String
-  | .passed => "passed"
-  | .changed => "changed"
-  | .written => "written"
-  | .badStep => "badStep"
+enum_table SearchKind
 
-def ProveKind.all : List ProveKind :=
-  [.proved, .withinBounds, .violated, .unproved, .unreachable, .unreachableWithinBounds]
+enum_table ExploreKind
 
-theorem ProveKind.mem_all (k : ProveKind) : k ∈ ProveKind.all := by cases k <;> simp [ProveKind.all]
-
-def ProveKind.name : ProveKind → String
-  | .proved => "proved"
-  | .withinBounds => "withinBounds"
-  | .violated => "violated"
-  | .unproved => "unproved"
-  | .unreachable => "unreachable"
-  | .unreachableWithinBounds => "unreachableWithinBounds"
-
-def SearchKind.all : List SearchKind := [.reached, .unreached, .violated, .unsettled]
-
-theorem SearchKind.mem_all (k : SearchKind) : k ∈ SearchKind.all := by cases k <;> simp [SearchKind.all]
-
-def SearchKind.name : SearchKind → String
-  | .reached => "reached"
-  | .unreached => "unreached"
-  | .violated => "violated"
-  | .unsettled => "unsettled"
-
-def ExploreKind.all : List ExploreKind := [.reached, .unreached, .violated, .notViolated, .pairReached, .pairUnseen, .covered]
-
-theorem ExploreKind.mem_all (k : ExploreKind) : k ∈ ExploreKind.all := by cases k <;> simp [ExploreKind.all]
-
-def ExploreKind.name : ExploreKind → String
-  | .reached => "reached"
-  | .unreached => "unreached"
-  | .violated => "violated"
-  | .notViolated => "notViolated"
-  | .pairReached => "pairReached"
-  | .pairUnseen => "pairUnseen"
-  | .covered => "covered"
-
-def UndecidedKind.all : List UndecidedKind := [.unknown, .limit]
-
-theorem UndecidedKind.mem_all (k : UndecidedKind) : k ∈ UndecidedKind.all := by cases k <;> simp [UndecidedKind.all]
-
-def UndecidedKind.name : UndecidedKind → String
-  | .unknown => "unknown"
-  | .limit => "limit"
+enum_table UndecidedKind
 
 namespace Kind
 

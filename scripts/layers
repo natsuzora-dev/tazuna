@@ -10,12 +10,13 @@ layers='
 Linter
 Version   Linter
 Sha256    Linter
-Ir        Linter Sha256
-Semantics Linter Ir
+Enum      Linter
+Ir        Linter Sha256 Enum
+Semantics Linter Ir Enum
 Trace     Linter Ir Semantics
 Smt       Linter Sha256 Ir Semantics
 Explore   Linter Ir Semantics Trace
-Cli       Linter Version Sha256 Ir Semantics Trace Smt Explore
+Cli       Linter Version Sha256 Enum Ir Semantics Trace Smt Explore
 Axioms    Linter Version Ir Semantics Trace Smt Explore Cli
 '
 

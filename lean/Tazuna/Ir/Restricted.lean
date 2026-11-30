@@ -1,4 +1,5 @@
 import Tazuna.Linter
+import Tazuna.Enum
 
 /-- Gleam outside the subset Lean gives meaning to, by kind: the spec must change. The converter reports what it reads
 off the syntax, and elaboration (`Tazuna.Ir.Elab`) what meaning decides (`byEngine`), so each rule is decided in one
@@ -71,41 +72,7 @@ deriving DecidableEq
 
 namespace Tazuna.Restricted
 
-def all : List Restricted :=
-  [unreadSyntax, float, highCodePoint, bitArray, panic, todo, echo, letAssert, assert, listSpread, listPattern, stringPrefixPattern, external,
-    foreignFunction, foreignType, recursion, recursiveType, incomparable, keptCapture, structureValue, shadowedImport, mixedReference,
-    multiVariantUpdate, variantField, constructorValue, annotationNeeded, rootSpec]
-
-theorem mem_all (k : Restricted) : k ∈ all := by cases k <;> simp [all]
-
-def name : Restricted → String
-  | unreadSyntax => "unreadSyntax"
-  | float => "float"
-  | highCodePoint => "highCodePoint"
-  | bitArray => "bitArray"
-  | panic => "panic"
-  | todo => "todo"
-  | echo => "echo"
-  | letAssert => "letAssert"
-  | assert => "assert"
-  | listSpread => "listSpread"
-  | listPattern => "listPattern"
-  | stringPrefixPattern => "stringPrefixPattern"
-  | external => "external"
-  | foreignFunction => "foreignFunction"
-  | foreignType => "foreignType"
-  | recursion => "recursion"
-  | recursiveType => "recursiveType"
-  | incomparable => "incomparable"
-  | keptCapture => "keptCapture"
-  | structureValue => "structureValue"
-  | shadowedImport => "shadowedImport"
-  | mixedReference => "mixedReference"
-  | multiVariantUpdate => "multiVariantUpdate"
-  | variantField => "variantField"
-  | constructorValue => "constructorValue"
-  | annotationNeeded => "annotationNeeded"
-  | rootSpec => "rootSpec"
+enum_table Restricted
 
 /-- Whether elaboration reports the kind, not the converter: rules about types and captures, which the elaborated
 program decides. -/

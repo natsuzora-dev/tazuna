@@ -1,6 +1,7 @@
 import Tazuna.Semantics.Eval
 import Tazuna.Semantics.Order
 import Tazuna.Semantics.TyPredicates
+import Tazuna.Enum
 
 /-! The structure rules: what a spec's structure must satisfy before any step runs. Each broken rule is one finding,
 named after the definition that breaks it. -/
@@ -89,36 +90,7 @@ deriving Repr, DecidableEq
 
 namespace Illegal
 
-def all : List Illegal :=
-  [wireName, owner, unknownSource, creates, wireType, stateType, bounds, scenario, rejection, machineKey, unknownHandle,
-    handleName, tableKey, response, ruleName, computedRuleName, tagLabel, caseName, callers, initialInstances,
-    outsideIdName, model]
-
-theorem mem_all (k : Illegal) : k ∈ all := by cases k <;> simp [all]
-
-def name : Illegal → String
-  | wireName => "wireName"
-  | owner => "owner"
-  | unknownSource => "unknownSource"
-  | creates => "creates"
-  | wireType => "wireType"
-  | stateType => "stateType"
-  | bounds => "bounds"
-  | scenario => "scenario"
-  | rejection => "rejection"
-  | machineKey => "machineKey"
-  | unknownHandle => "unknownHandle"
-  | handleName => "handleName"
-  | tableKey => "tableKey"
-  | response => "response"
-  | ruleName => "ruleName"
-  | computedRuleName => "computedRuleName"
-  | tagLabel => "tagLabel"
-  | caseName => "caseName"
-  | callers => "callers"
-  | initialInstances => "initialInstances"
-  | outsideIdName => "outsideIdName"
-  | model => "model"
+enum_table Illegal
 
 end Illegal
 
