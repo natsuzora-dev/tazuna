@@ -26,25 +26,23 @@ def recsE {Γ : List Ty} {r : Ty} (x : Expr [] Γ (Ty.applyCtx r)) : Expr [] Γ 
 key from the caller "alice", accepts a positive key, and answers `table.get(ctx.records, key)`. -/
 
 /-- What the layout builder reads of a kept function's source. -/
-def funParts {t : Ty} (f : Fun t) : ProgramParts :=
-  ⟨Tazuna.Ir.Expr.sites f.defs f.body, Tazuna.Ir.Expr.handles f.body, Tazuna.Smt.Expr.tys f.body,
-    Tazuna.Smt.Expr.lits f.body⟩
-
-def effParts {ps : List Ty} {r : Ty} (f : EffectFun ps r) : ProgramParts :=
-  ⟨Tazuna.Ir.Expr.sites f.defs f.body, Tazuna.Ir.Expr.handles f.body, Tazuna.Smt.Expr.tys f.body,
-    Tazuna.Smt.Expr.lits f.body⟩
+def sourceParts {Γ : List Ty} {t : Ty} (s : Source Γ t) : ProgramParts :=
+  ⟨Tazuna.Ir.Expr.sites s.defs s.body, Tazuna.Ir.Expr.handles s.body, Tazuna.Smt.Expr.tys s.body,
+    Tazuna.Smt.Expr.lits s.body⟩
 
 def joinParts (ps : List ProgramParts) : ProgramParts :=
   ⟨ps.flatMap (·.sites), ps.flatMap (·.handles), ps.flatMap (·.tys), ps.flatMap (·.lits)⟩
 
 /-- The sources of every function a service keeps, which stand for its program: a case has no loaded program. -/
 def svcParts (v : ServiceV) : ProgramParts :=
-  joinParts ([funParts v.apply, funParts v.invariants] ++ v.subscribes.map (funParts ·.wrap) ++
-    v.commands.flatMap (fun c => [funParts c.accepts, funParts c.decide, funParts c.ensures]) ++
-    v.queries.flatMap (fun q => [funParts q.accepts, funParts q.resolve]) ++
-    v.machines.flatMap (fun m => [funParts m.instances, funParts m.on] ++ m.timer.toList.map (funParts ·.due) ++
-      [effParts m.effect, funParts m.invariants]) ++
-    v.reactions.map (effParts ·.react))
+  joinParts ([sourceParts v.apply.source, sourceParts v.invariants.source] ++
+    v.subscribes.map (sourceParts ·.wrap.source) ++
+    v.commands.flatMap (fun c => [sourceParts c.accepts.source, sourceParts c.decide.source,
+      sourceParts c.ensures.source]) ++
+    v.queries.flatMap (fun q => [sourceParts q.accepts.source, sourceParts q.resolve.source]) ++
+    v.machines.flatMap (fun m => [sourceParts m.instances.source, sourceParts m.on.source] ++
+      m.timer.toList.map (sourceParts ·.due.source) ++ [sourceParts m.effect.source, sourceParts m.invariants.source]) ++
+    v.reactions.map (sourceParts ·.react.source))
 
 /-- The listed origins `[Outside("alice"), Own]` as a spec writes them. -/
 def aliceOwnE {G Γ : List Ty} : Expr G Γ (.list (Ty.origin .str)) :=
@@ -345,7 +343,7 @@ any answer. -/
 
 def answerFiveE : Expr [] [.int] (.fn [Ty.result Ty.nil .str] (.list .int)) := .lam (.list (.cons (.var (.there .here)) .nil))
 
-def answerFive : Site [.int] (.fn [Ty.result Ty.nil .str] (.list .int)) := ⟨⟨"m.f22", 1⟩, [], .nil, rfl, rfl, answerFiveE⟩
+def answerFive : Site [.int] (.fn [Ty.result Ty.nil .str] (.list .int)) := ⟨⟨⟨"m.f22", 1⟩, [], .nil, rfl, answerFiveE⟩, rfl⟩
 
 def internalScriptOf (slots : Nat) : Except String Script := do
   let L := svcLayout twiceSvc slots (siteParts answerFive)
@@ -371,7 +369,7 @@ def nextQ : QueryV recordsT .str :=
 
 def answerIsEventE : Expr [] [] (.fn [.int] (.list .int)) := .lam (.list (.cons (.var .here) .nil))
 
-def answerIsEvent : Site [] (.fn [.int] (.list .int)) := ⟨⟨"m.f23", 1⟩, [], .nil, rfl, rfl, answerIsEventE⟩
+def answerIsEvent : Site [] (.fn [.int] (.list .int)) := ⟨⟨⟨"m.f23", 1⟩, [], .nil, rfl, answerIsEventE⟩, rfl⟩
 
 /-! An own effect's internal step: the service lists `twice` and `next`, and the layout has two own kinds, `twice`
 and `next`. -/
@@ -422,7 +420,7 @@ def cascadeTermsOf (slots fuel : Nat) (effects : List (Layout → Except Refusal
 
 def onceBodyE : Expr [] [] (.fn [Ty.result Ty.nil .str] (.list .int)) := .lam (.list .nil)
 
-def onceSite : Site [] (.fn [Ty.result Ty.nil .str] (.list .int)) := ⟨⟨"m.f24", 1⟩, [], .nil, rfl, rfl, onceBodyE⟩
+def onceSite : Site [] (.fn [Ty.result Ty.nil .str] (.list .int)) := ⟨⟨⟨"m.f24", 1⟩, [], .nil, rfl, onceBodyE⟩, rfl⟩
 
 def oncePutE : Expr [] [Ty.reactionCtx recordsT, .int] (.dsl .effect [.int]) :=
   let ev : Expr [] [Ty.reactionCtx recordsT, .int] .int := .var (.there .here)
@@ -482,7 +480,7 @@ def tickClockTermsOf (cascade : Int) (slots : Nat) : Except String Script :=
 /-! The commute service `p` keeps rows of `#(key, value)`, and alice's own commands are `ins k`, which inserts
 `#(k, k)`, `set k`, which writes `#(0, k)`, and `cap k`, which inserts `#(k, k)` and ensures at most one row. -/
 
-def commuteOnAnswer : Site [] (.fn [Ty.result Ty.nil .str] (.list evT)) := ⟨⟨"m.f31", 1⟩, [], .nil, rfl, rfl, .lam (.list .nil)⟩
+def commuteOnAnswer : Site [] (.fn [Ty.result Ty.nil .str] (.list evT)) := ⟨⟨⟨"m.f31", 1⟩, [], .nil, rfl, .lam (.list .nil)⟩, rfl⟩
 
 /-- `Ok([#(key, input)])`, the key from the input. -/
 def rowDecideE (key : Expr [] [cctxT] .int) : E (.fn [cctxT] (Ty.result (.list evT) .str)) :=

@@ -9,21 +9,7 @@ with its fields (`PendingShape.pending`), the form a symbolic state holds it in.
 
 namespace Tazuna.Ir
 
-/-- Where a program writes a kept function: its source over the definitions before the global that holds it, with
-the types `Γ` of the values it captures. With those values it is the closure record `Site.fn`. -/
-structure Site (Γ : List Ty) (t : Ty) where
-  site : SiteId
-  G : List Ty
-  defs : Defs G
-  hΓ : (Ty.tuple Γ).isData = true
-  ht : t.isData = true
-  body : Expr G Γ t
-
 abbrev AnySite := (Γ : List Ty) × (t : Ty) × Site Γ t
-
-/-- The closure record of the site with the captured values `env`. -/
-def Site.fn {Γ : List Ty} {t : Ty} (s : Site Γ t) (env : (Ty.tuple Γ).den0) : Fun t :=
-  ⟨s.site, s.G, s.defs, Γ, env, s.hΓ, s.ht, s.body⟩
 
 section
 variable {G : List Ty} (D : Defs G)
@@ -39,7 +25,7 @@ def Expr.sites {Γ : List Ty} {t : Ty} : Expr G Γ t → List AnySite
   | .let_ e body | .bin _ e body => Expr.sites e ++ Expr.sites body
   | .case e cs _ => Expr.sites e ++ Clauses.sites cs
   | .list items => Items.sites items
-  | @Expr.close _ _ Γ' t' site env hΓ ht body => ⟨Γ', t', ⟨site, G, D, hΓ, ht, body⟩⟩ :: Exprs.sites env ++ Expr.sites body
+  | @Expr.close _ _ Γ' t' site env hΓ ht body => ⟨Γ', t', ⟨⟨site, G, D, hΓ, body⟩, ht⟩⟩ :: Exprs.sites env ++ Expr.sites body
   | .closeEffect _ env _ _ body => Exprs.sites env ++ Expr.sites body
 def Exprs.sites {Γ ts : List Ty} : Exprs G Γ ts → List AnySite
   | .nil => []
@@ -65,16 +51,6 @@ def Defs.sites : {G : List Ty} → Defs G → List AnySite
   | [], .nil => []
   | _ :: _, .snoc defs _ body => defs.sites ++ body.sites defs
 
-/-- Where a program writes a kept function that returns effects (`Expr.closeEffect`): like a site, but what it returns
-holds effects, so it is no site a pending request or code names; its records are `EffectFun`s. -/
-structure EffectSite (Γ ps : List Ty) (r : Ty) where
-  site : SiteId
-  G : List Ty
-  defs : Defs G
-  hΓ : (Ty.tuple Γ).isData = true
-  hps : (Ty.tuple ps).isData = true
-  body : Expr G Γ (.fn ps r)
-
 abbrev AnyEffectSite := (Γ : List Ty) × (ps : List Ty) × (r : Ty) × EffectSite Γ ps r
 
 section
@@ -93,7 +69,7 @@ def Expr.effectSites {Γ : List Ty} {t : Ty} : Expr G Γ t → List AnyEffectSit
   | .list items => Items.effectSites items
   | .close _ env _ _ body => Exprs.effectSites env ++ Expr.effectSites body
   | @Expr.closeEffect _ _ Γ' ps r site env hΓ hps body =>
-    ⟨Γ', ps, r, ⟨site, G, D, hΓ, hps, body⟩⟩ :: Exprs.effectSites env ++ Expr.effectSites body
+    ⟨Γ', ps, r, ⟨⟨site, G, D, hΓ, body⟩, hps⟩⟩ :: Exprs.effectSites env ++ Expr.effectSites body
 def Exprs.effectSites {Γ ts : List Ty} : Exprs G Γ ts → List AnyEffectSite
   | .nil => []
   | .cons e es => Expr.effectSites e ++ Exprs.effectSites es
@@ -369,19 +345,17 @@ def PendingShape.pending {e : Ty} (sh : PendingShape e) (id : Nat) (x : Ty.dens 
     { name := sh.name, input := sh.input, output := sh.output, rejection := sh.rejection, value := y.2.1,
       ensures := ensuresFn sh.ensures y.2.2.1, onAnswer := sh.onAnswer.fn y.2.2.2.1 }⟩
 
-/-- The kept functions an effect function's source and the globals it reads write: all its effects can hold. -/
-def EffectFun.usedSites {ps : List Ty} {r : Ty} (f : EffectFun ps r) : List AnySite := f.body.uses sitesC f.defs
 
 /-- What a function of the step and the globals it reads write: kept functions, handles and sends. -/
 abbrev Uses := List AnySite × List HandleSite × List SendSite
 
-/-- The kept functions, handles and sends a kept function's source and the globals it reads write. -/
-def Fun.uses {t : Ty} (f : Fun t) : Uses :=
-  (f.body.uses sitesC f.defs, f.body.uses handlesC f.defs, f.body.uses sendsC f.defs)
+/-- The kept functions a kept function's source and the globals it reads write: all its values can hold. Computed
+alone where only they are read, since each part of `Closure.uses` walks the definitions. -/
+def Closure.usedSites {t : Ty} (f : Closure t) : List AnySite := f.source.body.uses sitesC f.source.defs
 
-/-- The kept functions, handles and sends a kept function that returns effects, and the globals it reads, write. -/
-def EffectFun.uses {ps : List Ty} {r : Ty} (f : EffectFun ps r) : Uses :=
-  (f.usedSites, f.body.uses handlesC f.defs, f.body.uses sendsC f.defs)
+/-- The kept functions, handles and sends a kept function's source and the globals it reads write. -/
+def Closure.uses {t : Ty} (f : Closure t) : Uses :=
+  (f.usedSites, f.source.body.uses handlesC f.source.defs, f.source.body.uses sendsC f.source.defs)
 
 /-- What each function a step of the service runs, each response function a run's goal applies and each create's
 table function uses: every kept function of the service (`rootUses_eq`). A site such a function uses (a pending

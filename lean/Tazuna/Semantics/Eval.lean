@@ -61,9 +61,9 @@ def Expr.eval {Γ : List Ty} {t : Ty} : Expr G Γ t → Ty.dens Γ → t.den
   | .not e, ρ => Ty.ofBool (!Ty.toBool (Expr.eval e ρ))
   | .neg e, ρ => @Neg.neg Int _ (Expr.eval e ρ)
   | .prim p args h, _ => p.den args h
-  | .close site env hΓ ht body, ρ => show Fun _ from ⟨site, G, D, _, Ty.down _ hΓ (Exprs.eval env ρ), hΓ, ht, body⟩
+  | .close site env hΓ ht body, ρ => show Fun _ from ⟨⟨_, ⟨site, G, D, hΓ, body⟩, Ty.down _ hΓ (Exprs.eval env ρ)⟩, ht⟩
   | .closeEffect site env hΓ hps body, ρ =>
-    show EffectFun _ _ from ⟨site, G, D, _, Ty.down _ hΓ (Exprs.eval env ρ), hΓ, hps, body⟩
+    show EffectFun _ _ from ⟨⟨_, ⟨site, G, D, hΓ, body⟩, Ty.down _ hΓ (Exprs.eval env ρ)⟩, hps⟩
 def Exprs.eval {Γ : List Ty} {ts : List Ty} : Exprs G Γ ts → Ty.dens Γ → Ty.dens ts
   | .nil, _ => ()
   | .cons e es, ρ => (Expr.eval e ρ, Exprs.eval es ρ)
@@ -98,15 +98,16 @@ def Defs.eval : {G : List Ty} → Defs G → Ty.dens G
   | [], .nil => ()
   | _ :: _, .snoc defs _ body => let g := defs.eval; (body.eval defs g (), g)
 
-/-- What a kept function means: its source's value over its definitions, at the values it captured. -/
-def Fun.eval {t : Ty} (f : Fun t) : t.den := f.body.eval f.defs f.defs.eval (Ty.up _ f.hΓ f.env)
+/-- What a closure record means: its source's value over its definitions, at the values it captured. -/
+def Closure.eval {t : Ty} (f : Closure t) : t.den :=
+  f.source.body.eval f.source.defs f.source.defs.eval (Ty.up _ f.source.hΓ f.env)
 
 /-- A kept function as the step applies it. -/
 def Fun.fn {t : Ty} (f : Fun t) : t.den0 := Ty.down t f.ht f.eval
 
 /-- What a kept function that returns effects means at the arguments `xs`: its source's value. -/
 def EffectFun.apply {ps : List Ty} {r : Ty} (f : EffectFun ps r) (xs : (Ty.tuple ps).den0) : r.den :=
-  f.body.eval f.defs f.defs.eval (Ty.up _ f.hΓ f.env) (Ty.up _ f.hps xs)
+  f.eval (Ty.up _ f.hps xs)
 
 /-- The effect an instance of the machine starts on entering `st`. -/
 def MachineV.effectAt {r e : Ty} (m : MachineV r e) (key : m.key.den0) (st : m.state.den0) (records : r.den0)

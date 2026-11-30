@@ -325,8 +325,8 @@ theorem liveJ_command (hv : v.Reach P E) (k : Fin v.commands.length) {sc si : Te
     obtain ⟨hin, -, hΓ⟩ := hq.commands _ hmem
     have hUser := (eventDecl_some hi).1
     simp only [List.get_eq_getElem] at hin
-    have hf := Fun.ok_eval (okV := (· ∈ (v.commands.get k).decide.evs i ++ v.cascadeEvs i)) (eventDecl_some hi).1
-      (v.commands.get k).decide (fun k hk => List.mem_append_left _ hk) (oks_free _ hΓ _)
+    have hf := (v.commands.get k).decide.ok_eval (okV := (· ∈ (v.commands.get k).decide.evs i ++ v.cascadeEvs i))
+      (eventDecl_some hi).1 (fun k hk => List.mem_append_left _ hk) (oks_free _ hΓ _)
     have hps : (Ty.tuple [Ty.ctx v.records (v.commands.get k).input v.caller]).isData = true := by
       have := (v.commands.get k).decide.ht; simp only [Ty.isData, Bool.and_eq_true] at this; exact this.1
     exact Step.result_events _ hps _ (hf _ (oks_free _ (by
@@ -351,7 +351,7 @@ theorem liveJ_event (hv : v.Reach P E) (k : Fin v.subscribes.length) {sv : Term}
     have hps : (Ty.tuple [(v.subscribes.get k).event]).isData = true := by
       have := (v.subscribes.get k).wrap.ht; simp only [Ty.isData, Bool.and_eq_true] at this; exact this.1
     erw [Fun.fn_app _ hps he, Ty.up_down]
-    exact Fun.ok_eval (eventDecl_some hi).1 _ (fun k hk => List.mem_append_left _ hk) (oks_free _ hΓ _) _
+    exact Closure.ok_eval (eventDecl_some hi).1 _ (fun k hk => List.mem_append_left _ hk) (oks_free _ hΓ _) _
       (oks_free _ (by simp only [Ty.mentionsL, hevt]; rfl) _)
   · cases hns
 
@@ -363,14 +363,14 @@ theorem liveJ_onAnswer (hv : v.Reach P E) {inp : SymInput v shs n} {t : Ty}
     (h : Step.applyEvents T { state := s } (f.fn (value, ())) = .ok a) : inp.LiveJ P a := by
   refine liveJ_apply T hv _ _ (fun i ns hi hns => ?_) h
   obtain ⟨-, -, ht, hs⟩ := answerEvs_some (hevs i ns hns)
-  have hmem : (⟨f.Γ, ⟨f.site, f.G, f.defs, f.hΓ, f.ht, f.body⟩⟩ : (Γ : List Ty) × Site Γ _) ∈
+  have hmem : (⟨f.Γ, f.toSite⟩ : (Γ : List Ty) × Site Γ _) ∈
       sitesOf P (.fn [t] (.list v.event)) := by
     simp only [sitesOf, List.mem_filterMap]
     exact ⟨_, hf, by simp [Fun.asSite, Ty_same_rfl]⟩
   obtain ⟨hΓ, hev⟩ := hs _ hmem
   have hps : (Ty.tuple [t]).isData = true := by
     have := f.ht; simp only [Ty.isData, Bool.and_eq_true] at this; exact this.1
-  have hf' := Fun.ok_eval (okV := (· ∈ ns)) (eventDecl_some hi).1 f hev (oks_free _ hΓ _)
+  have hf' := f.ok_eval (okV := (· ∈ ns)) (eventDecl_some hi).1 hev (oks_free _ hΓ _)
   exact fn_events _ hps (value, ()) (hf' _ (oks_free _ (by simp [Ty.mentionsL, ht]) _))
 
 theorem liveJ_answer (hv : v.Reach P E) {k : Fin shs.length} {j : Fin n} {toT valT : Term}
@@ -440,7 +440,7 @@ theorem coJ_event (hv : v.Reach P E) (k : Fin v.subscribes.length) {sv : Term} (
   have hps : (Ty.tuple [(v.subscribes.get k).event]).isData = true := by
     have := (v.subscribes.get k).wrap.ht; simp only [Ty.isData, Bool.and_eq_true] at this; exact this.1
   erw [Fun.fn_app _ hps he, Ty.up_down]
-  exact Fun.ok_eval hUser _ (fun k hk => List.mem_append_left _ hk) (oks_free _ hΓ _) _
+  exact Closure.ok_eval hUser _ (fun k hk => List.mem_append_left _ hk) (oks_free _ hΓ _) _
     (oks_free _ (by simp only [Ty.mentionsL, hevt]; rfl) _)
 
 /-- The cascade of a clock line starts with what its kind reads. -/

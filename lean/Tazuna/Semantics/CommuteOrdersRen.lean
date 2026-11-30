@@ -189,8 +189,8 @@ theorem funTerm_transport {t u : Ty} {f f' : Fun t} {g g' : Fun u} (hf : Fun.Rel
     (h : funTerm σ1 f = funTerm σ2 g) : funTerm σ1' f' = funTerm σ2' g' := by
   obtain ⟨e1, rfl, he1⟩ := hf
   obtain ⟨e2, rfl, he2⟩ := hg
-  obtain ⟨s1, G1, d1, Γ1, x1, hΓ1, ht1, b1⟩ := f
-  obtain ⟨s2, G2, d2, Γ2, x2, hΓ2, ht2, b2⟩ := g
+  obtain ⟨⟨Γ1, ⟨s1, G1, d1, hΓ1, b1⟩, x1⟩, ht1⟩ := f
+  obtain ⟨⟨Γ2, ⟨s2, G2, d2, hΓ2, b2⟩, x2⟩, ht2⟩ := g
   simp only [funTerm, Erl.tuple.injEq, List.cons.injEq, and_true] at h ⊢
   obtain ⟨hs, hT, hc⟩ := h
   cases Ty.term_inj _ hT

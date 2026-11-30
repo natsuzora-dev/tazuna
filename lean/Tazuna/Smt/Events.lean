@@ -266,7 +266,7 @@ theorem events_encode {P : List AnySite} {E : List AnyEffectSite} (chk : Checked
         [], by simp [Step.reactAll], trivial⟩, by simpa [Step.reactAll] using hq, ownRel_nil _⟩
   | (f, ys) :: S, (b, vs) :: sv, ⟨hf, hys, hS⟩, evs, hev, s, hnow, records, hrec, xs, hms, n, q, o, c, henc => by
     have hor : ∀ m ∈ v.machines, m.key.orderable = true := fun m hm => (chk.keys m hm).1
-    have happ := v.apply.code_fn v.apply.ht hap hca0
+    have happ := v.apply.code_fn hap hca0
     have hcd : (Ty.applyCtx v.records).isData = true := by
       have h := v.apply.ht
       simp only [Ty.isData, Ty.isDatas, Bool.and_eq_true] at h

@@ -21,8 +21,6 @@ section
 variable {v : ServiceV} {i : Fin v.subscribes.length} (hd : EventData v i)
 include hd
 
-theorem EventData.wrap : (Ty.fn [(v.subscribes.get i).event] v.event).isData = true := by
-  simp only [Ty.isData, Ty.isDatas, hd.value, hd.event, Bool.and_self]
 theorem EventData.wrapArgs : (Ty.tuple [(v.subscribes.get i).event]).isData = true := by
   simp only [Ty.isData, Ty.isDatas, hd.value, Bool.and_self]
 
@@ -59,7 +57,7 @@ theorem wrap_encode {v : ServiceV} (i : Fin v.subscribes.length) (value : (v.sub
   have hvc : Smt.Rel M L _ (Ty.up _ ((v.eventData i)).value value) vc := (rel_ofTerm (need_ok.1 h1) _).2 hsv
   refine ⟨(v.subscribes.get i).wrap.app_exact hw hcw (by simpa using ofTerm_notFn (need_ok.1 h1)) _ _
     (rels1 ((v.eventData i)).value ((v.eventData i)).wrapArgs hvc) h2, fun hc => ?_⟩
-  have hev := (v.subscribes.get i).wrap.code_fn ((v.eventData i)).wrap hw hcw _ (vc, ()) (rels1 ((v.eventData i)).value ((v.eventData i)).wrapArgs hvc) ev c h2 hc
+  have hev := (v.subscribes.get i).wrap.code_fn hw hcw _ (vc, ()) (rels1 ((v.eventData i)).value ((v.eventData i)).wrapArgs hvc) ev c h2 hc
   erw [Ty.up_fn _ _ _ ((v.eventData i)).wrapArgs v.event_data] at hev
   exact (rel_term (need_ok.1 h3) _).1 hev
 

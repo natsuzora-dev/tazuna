@@ -200,10 +200,11 @@ variable {L : Layout} {T : List TypeDecl} {M : Model} {v : ServiceV}
 /-- A function that reaches `P` is found at its own site and captures' types: a kind of an effect that reaches `P`
 always has its site. -/
 theorem siteFor_reach {P : List AnySite} {t : Ty} {k : SiteKey} {f : Fun t} (hP : f.asSite ∈ P)
-    (hs : f.site = k.site) (hΓ : f.Γ = k.Γ) : siteFor P t k ≠ none := by
+    (hs : f.source.site = k.site) (hΓ : f.Γ = k.Γ) : siteFor P t k ≠ none := by
   intro h
   have := List.find?_eq_none.1 h _ (mem_sitesOf_self hP)
-  simp only [siteMatch, Fun.toSite, hs, beq_self_eq_true, Bool.true_and] at this
+  simp only [siteMatch] at this
+  simp only [hs, beq_self_eq_true, Bool.true_and] at this
   exact this (hΓ ▸ Ty_sames_self _)
 
 theorem siteFor_spec {P : List AnySite} {t : Ty} {k : SiteKey} {Γ : List Ty} {s : Site Γ t}
@@ -339,9 +340,9 @@ theorem ownKind_encode {P : List AnySite} {E : List AnyEffectSite} (chk : Checke
     cases pure_ok.1 henc
     have hd := CommandV.data x
     obtain ⟨hsP, hss, hsΓ⟩ := siteFor_spec hsf
-    obtain ⟨os, oG, odefs, oΓ, oenv, ohΓ, oht, obody⟩ := onAnswer
+    obtain ⟨⟨oΓ, ⟨os, oG, odefs, ohΓ, obody⟩, oenv⟩, oht⟩ := onAnswer
     dsimp only at hsite hΓ
-    obtain ⟨e, hA⟩ := Fun.eq_siteFn chk.sites ⟨os, oG, odefs, oΓ, oenv, ohΓ, oht, obody⟩ s hreach hsP (hsite.trans hss.symm)
+    obtain ⟨e, hA⟩ := Fun.eq_siteFn chk.sites ⟨⟨oΓ, ⟨os, oG, odefs, ohΓ, obody⟩, oenv⟩, oht⟩ s hreach hsP (hsite.trans hss.symm)
     dsimp only at e hA
     subst e
     obtain ⟨d', n', vals', hd', rfl, hrds⟩ := hva
@@ -356,7 +357,7 @@ theorem ownKind_encode {P : List AnySite} {E : List AnyEffectSite} (chk : Checke
     have E := ownCommand_encode chk hshs hshp a x Step.own value hcc hcx happ hca s oenv hσ'
       (tupleCodes_notFn _ _ _ (need_ok.1 hσ)) hks' senv hrec hnow hfresh hn hq hms hsc hsi hoe
     simp only [cast_eq]
-    rw [show (⟨os, oG, odefs, oΓ, oenv, ohΓ, oht, obody⟩ : Fun _) = s.fn oenv from hA]
+    rw [show (⟨⟨oΓ, ⟨os, oG, odefs, ohΓ, obody⟩, oenv⟩, oht⟩ : Fun _) = s.fn oenv from hA]
     refine ⟨E.1, fun hc => ?_⟩
     have H := E.2 hc
     refine ⟨fault_command x.name o, ?_⟩
@@ -425,9 +426,9 @@ theorem ownKind_encode {P : List AnySite} {E : List AnyEffectSite} (chk : Checke
     cases pure_ok.1 henc
     have hd := QueryV.data x
     obtain ⟨hsP, hss, hsΓ⟩ := siteFor_spec hsf
-    obtain ⟨os, oG, odefs, oΓ, oenv, ohΓ, oht, obody⟩ := onAnswer
+    obtain ⟨⟨oΓ, ⟨os, oG, odefs, ohΓ, obody⟩, oenv⟩, oht⟩ := onAnswer
     dsimp only at hsite hΓ
-    obtain ⟨e, hA⟩ := Fun.eq_siteFn chk.sites ⟨os, oG, odefs, oΓ, oenv, ohΓ, oht, obody⟩ s hreach hsP (hsite.trans hss.symm)
+    obtain ⟨e, hA⟩ := Fun.eq_siteFn chk.sites ⟨⟨oΓ, ⟨os, oG, odefs, ohΓ, obody⟩, oenv⟩, oht⟩ s hreach hsP (hsite.trans hss.symm)
     dsimp only at e hA
     subst e
     obtain ⟨d', n', vals', hd', rfl, hrds⟩ := hva
@@ -443,7 +444,7 @@ theorem ownKind_encode {P : List AnySite} {E : List AnyEffectSite} (chk : Checke
       (tupleCodes_notFn _ _ _ (need_ok.1 hσ)) (chk.outputs x (ownQuery_mem hox)) hks' senv
       hrec hnow hfresh hn hq hms hsc hsi hoe
     simp only [cast_eq]
-    rw [show (⟨os, oG, odefs, oΓ, oenv, ohΓ, oht, obody⟩ : Fun _) = s.fn oenv from hA]
+    rw [show (⟨⟨oΓ, ⟨os, oG, odefs, ohΓ, obody⟩, oenv⟩, oht⟩ : Fun _) = s.fn oenv from hA]
     refine ⟨E.1, fun hc => ?_⟩
     have H := E.2 hc
     refine ⟨fault_query x.name o, ?_⟩

@@ -644,7 +644,7 @@ theorem Expr.eval_rel (hD : Ty.relsV R G D.eval D.eval) {Γ : List Ty} {t : Ty} 
   | .prim p args hp, _, _, _ => Prim.den_rel p args hp
   | .close _ env hΓ ht body, _, _, h => ⟨_, rfl, Ty.rel0_down hΓ (Exprs.eval_rel hD env h)⟩
   | .closeEffect _ env hΓ _ _, _, _, h => fun he => by
-    obtain ⟨-, -, -, -, he, -⟩ := EffectFun.mk.inj he
+    obtain ⟨-, -, he⟩ := Closure.mk.inj (EffectFun.mk.inj he)
     have hr := Ty.rel0_down hΓ (Exprs.eval_rel hD env h)
     rw [← eq_of_heq he] at hr
     exact hr
@@ -710,7 +710,7 @@ theorem Defs.eval_rel : {G : List Ty} → (D : Defs G) → Ty.relsV R G D.eval D
 to themselves. -/
 theorem EffectFun.apply_rel {ps : List Ty} {r : Ty} (f : EffectFun ps r) (h : Ty.rel0 R (.tuple f.Γ) f.env f.env)
     {xs ys : (Ty.tuple ps).den0} (hxy : Ty.rel0 R (.tuple ps) xs ys) : Ty.relV R r (f.apply xs) (f.apply ys) :=
-  Expr.eval_rel f.defs (Defs.eval_rel f.defs) f.body ((Ty.relsV_up f.Γ f.hΓ f.env f.env).2 h) _ _
+  Expr.eval_rel f.source.defs (Defs.eval_rel f.source.defs) f.source.body ((Ty.relsV_up f.Γ f.source.hΓ f.env f.env).2 h) _ _
     ((Ty.relsV_up ps f.hps xs ys).2 hxy)
 
 end Tazuna.Ir
@@ -722,15 +722,14 @@ variable {R : PBij}
 /-- Kept functions written at one site with related captured values have related meanings. -/
 theorem Fun.Rel.fn {t : Ty} {f g : Fun t} (h : Fun.Rel R f g) : Ty.rel0 R t f.fn g.fn := by
   obtain ⟨env', rfl, he⟩ := h
-  exact Ty.rel0_down f.ht (Expr.eval_rel f.defs (Defs.eval_rel f.defs) f.body ((Ty.relsV_up f.Γ f.hΓ f.env env').2 he))
+  exact Ty.rel0_down f.ht (Expr.eval_rel f.source.defs (Defs.eval_rel f.source.defs) f.source.body ((Ty.relsV_up f.Γ f.source.hΓ f.env env').2 he))
 
 /-- A kept function related to itself has its captured values related to themselves. -/
 theorem Fun.Rel.self_env {t : Ty} {f : Fun t} (h : Fun.Rel R f f) : Ty.rel0 R (.tuple f.Γ) f.env f.env := by
   obtain ⟨env', he, hr⟩ := h
-  obtain ⟨site, G, defs, Γ, env, hΓ, ht, body⟩ := f
+  obtain ⟨⟨Γ, source, env⟩, ht⟩ := f
   have e : env = env' := by
-    simp only [Fun.mk.injEq, heq_eq_eq, true_and] at he
-    exact he.1
+    simpa only [Fun.mk.injEq, Closure.mk.injEq, heq_eq_eq, true_and] using he
   subst e
   exact hr
 

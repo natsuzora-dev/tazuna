@@ -78,7 +78,7 @@ def siteKey (s : SiteId) : Erl := .tuple [.bin s.global, .int s.ordinal]
 /-- A kept function as a term: its site and the values it captured. Sites are told apart by name (`SitesUnique`), so
 the site gives the source. -/
 def funKey (σ : Nat → Nat) (δ : Int) {t : Ty} (f : Fun t) : Erl :=
-  .tuple [siteKey f.site, Ty.canonBy σ δ (.tuple f.Γ) f.env]
+  .tuple [siteKey f.source.site, Ty.canonBy σ δ (.tuple f.Γ) f.env]
 
 mutual
 /-- A type as a term, one per type: a pending request's types are part of it. -/

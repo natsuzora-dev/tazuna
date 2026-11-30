@@ -73,7 +73,7 @@ theorem CommandCode.rel_of {M : Model} {L : Layout} {r e c : Ty} {x : CommandV r
   cases pure_ok.1 h
   have hc := (holds_andT _ _).1 hc
   have hc' := (holds_andT _ _).1 hc.2
-  exact ⟨x.accepts.code_fn _ h1 hc.1, x.decide.code_fn _ h2 hc'.1, x.ensures.code_fn _ h3 hc'.2⟩
+  exact ⟨x.accepts.code_fn h1 hc.1, x.decide.code_fn h2 hc'.1, x.ensures.code_fn h3 hc'.2⟩
 
 section
 variable {M : Model} {L : Layout}

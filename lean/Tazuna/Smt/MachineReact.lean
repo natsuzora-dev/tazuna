@@ -652,8 +652,8 @@ theorem react_step (m : MachineV r e) (hor : m.key.orderable = true) {rc : React
   obtain ⟨hc2, hc4⟩ := (holds_andT _ _).1 hc23
   have hfx := effect_codeRel (M := M) m g4 hc4
   have hbagd : (Ty.fn [r] (.bag m.key)).isData = true := m.instances.ht
-  have hi := m.instances.code_fn hbagd g1 hc1
-  have hon := m.on.code_fn m.on.ht g2 hc2
+  have hi := m.instances.code_fn g1 hc1
+  have hon := m.on.code_fn g2 hc2
   obtain ⟨d, n, dt, h1, dn, nn, h3, db, nb, dtb, h8, h13, dflt, h10, kd, h14⟩ := me
   obtain ⟨⟨dopt, nopt⟩, h3', henc⟩ := bind_ok.1 henc
   obtain ⟨rcd, h4, henc⟩ := bind_ok.1 henc

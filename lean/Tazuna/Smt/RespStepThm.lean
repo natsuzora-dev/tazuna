@@ -34,7 +34,7 @@ theorem predT_encode {e : Ty} (he : e.isData = true) (f : Fun (Ty.fn [e] Ty.bool
   have hargs1 : (Ty.tuple [e]).isData = true := by simp [Ty.isData, Ty.isDatas, he]
   have hnf : ∀ t ∈ [e], t.isFn = false := by simpa using ofTerm_notFn (need_ok.1 h1)
   refine ⟨f.app_exact hf hc1 hnf _ _ (rels1 he hargs1 hrc) h, fun hc => ?_⟩
-  have hfn := f.code_fn f.ht hf hc1
+  have hfn := f.code_fn hf hc1
   have hb := hfn _ _ (rels1 he hargs1 hrc) t c h hc
   erw [Ty.up_fn _ Ty.bool _ hargs1 rfl] at hb
   have hb' := (rel_bool _ _).1 hb
@@ -54,7 +54,7 @@ theorem pred2T_encode {e : Ty} (he : e.isData = true) (f : Fun (Ty.fn [e, e] Ty.
   have hargs : (Ty.tuple [e, e]).isData = true := by simp [Ty.isData, Ty.isDatas, he]
   have hnf : ∀ t ∈ [e, e], t.isFn = false := by simpa using ofTerm_notFn (need_ok.1 h1)
   refine ⟨f.app_exact hf hc1 hnf _ _ (rels2 he he hargs hrt hre) h, fun hc => ?_⟩
-  have hfn := f.code_fn f.ht hf hc1
+  have hfn := f.code_fn hf hc1
   have hb := hfn _ _ (rels2 he he hargs hrt hre) t c h hc
   erw [Ty.up_fn _ Ty.bool _ hargs rfl] at hb
   have hb' := (rel_bool _ _).1 hb
@@ -283,7 +283,7 @@ theorem deadlineT_encode (resp : ResponseV v.records v.event) {fd : Code (Ty.fn 
     simp [ofTerm_notFn (need_ok.1 h1), ofTerm_notFn (need_ok.1 h2)]
   refine ⟨resp.deadline.app_exact hfd hcd hnf _ _ (rels2 v.records_data v.event_data hargs hrc hec) h3, fun hc => ?_⟩
   have hod : (Ty.option (.point .ms)).isData = true := by simp [Ty.option, Ty.isData, Ty.isDatass, Ty.isDatas]
-  have hb := resp.deadline.code_fn resp.deadline.ht hfd hcd _ _ (rels2 v.records_data v.event_data hargs hrc hec) o c h3 hc
+  have hb := resp.deadline.code_fn hfd hcd _ _ (rels2 v.records_data v.event_data hargs hrc hec) o c h3 hc
   erw [Ty.up_fn _ (Ty.option (.point .ms)) _ hargs hod] at hb
   have hot := (rel_term (need_ok.1 h4) _).1 hb
   obtain ⟨his, hsel⟩ := optionInt_view (need_ok.1 h5) hod _ hot

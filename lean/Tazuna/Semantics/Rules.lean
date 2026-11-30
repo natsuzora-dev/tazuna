@@ -252,7 +252,7 @@ end
 
 /-- The table field of the records a create reads: its function's source, which must be a field projection, as a
 handle's name must be a literal (`Illegal.handleName`), so the field is known without running the function. -/
-def CreateV.reads {r : Ty} (c : CreateV r) : Option String := c.table.body.projection?
+def CreateV.reads {r : Ty} (c : CreateV r) : Option String := c.table.source.body.projection?
 
 /-- A command, query, external command or external query handle the program makes: its name when the program writes it
 as a string literal, and its types. -/
@@ -769,7 +769,7 @@ end
 
 /-- The names of the rules a kept function gives, read off its source as `Step.broken` reads them: each rule's
 literal, none for a rule whose name is no literal. -/
-def Fun.written {t : Ty} (f : Fun t) : List (Option String) := f.body.lamRuleNames
+def Fun.written {t : Ty} (f : Fun t) : List (Option String) := f.source.body.lamRuleNames
 
 /-- Whether every rule the kept function gives is named by a string literal (`Illegal.computedRuleName`). -/
 def Fun.literal {t : Ty} (f : Fun t) : Bool := f.written.all Option.isSome

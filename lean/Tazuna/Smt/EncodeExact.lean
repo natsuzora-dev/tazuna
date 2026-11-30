@@ -1143,33 +1143,23 @@ theorem Defs.encode_exact (M : Model) (L : Layout) : {G : List Ty} → (defs : D
           trivial trivial s c h
     | there v => exact Defs.encode_exact M L defs t v s c h
 
-/-- A site's condition over codes `σ` of the values it captured is exact: it holds exactly when the closure record's
-evaluation fits, and where it holds its code agrees with what the record carries. -/
-theorem _root_.Tazuna.Ir.Site.code_exact {M : Model} {L : Layout} {Γ : List Ty} {t : Ty} (st : Site Γ t)
+/-- A source's condition over codes `σ` of the values it captured is exact: it holds exactly when the closure
+record's evaluation fits, and where it holds its code agrees with what the record carries. -/
+theorem _root_.Tazuna.Ir.Source.code_exact {M : Model} {L : Layout} {Γ : List Ty} {t : Ty} (st : Source Γ t)
     {env : (Ty.tuple Γ).den0} {σ : Codes Γ} (hσ : Rels M L Γ (Ty.up _ st.hΓ env) σ) (hnf : ∀ u ∈ Γ, u.isFn = false)
     {s : Code t} {c : Term} (h : st.code L σ = .ok (s, c)) :
-    (Holds M c ↔ ((st.fn env).fits L.count).1) ∧
-      (Holds M c → FRel M L t (st.fn env).eval ((st.fn env).fits L.count).2 s) :=
+    (Holds M c ↔ (Closure.fits L.count ⟨Γ, st, env⟩).1) ∧
+      (Holds M c → FRel M L t (Closure.eval ⟨Γ, st, env⟩) (Closure.fits L.count ⟨Γ, st, env⟩).2 s) :=
   encode_exact st.defs st.defs.eval (st.defs.encode L) (st.defs.fits L.count) (Defs.encode_agrees M L st.defs)
     (Defs.encode_exact M L st.defs) st.body σ _ _ hσ (frels_of_notFn hnf _ _ _) s c h
 
-/-- A kept function's condition is exact: it holds exactly when its source's evaluation fits, and where it holds its
-code agrees with what the function carries. -/
-theorem _root_.Tazuna.Ir.Fun.code_exact {M : Model} {L : Layout} {t : Ty} (f : Fun t) {s : Code t} {c : Term}
+/-- A closure record's condition is exact: it holds exactly when its source's evaluation fits, and where it holds
+its code agrees with what the record carries. -/
+theorem _root_.Tazuna.Ir.Closure.code_exact {M : Model} {L : Layout} {t : Ty} (f : Closure t) {s : Code t} {c : Term}
     (h : f.code L = .ok (s, c)) : (Holds M c ↔ (f.fits L.count).1) ∧ (Holds M c → FRel M L t f.eval (f.fits L.count).2 s) := by
   obtain ⟨σ, hσ, h⟩ := bind_ok.1 h
-  exact Site.code_exact ⟨f.site, f.G, f.defs, f.hΓ, f.ht, f.body⟩ (env := f.env)
-    (envCodes_rels (M := M) _ _ σ (need_ok.1 hσ)) (envCodes_notFn _ _ _ (need_ok.1 hσ)) h
-
-/-- The same for a kept function that returns effects. -/
-theorem _root_.Tazuna.Ir.EffectFun.code_exact {M : Model} {L : Layout} {ps : List Ty} {r : Ty} (f : EffectFun ps r)
-    {s : Code (.fn ps r)} {c : Term} (h : f.code L = .ok (s, c)) :
-    (Holds M c ↔ (f.fits L.count).1) ∧
-      (Holds M c → FRel M L (.fn ps r) (f.body.eval f.defs f.defs.eval (Ty.up _ f.hΓ f.env)) (f.fits L.count).2 s) := by
-  obtain ⟨σ, hσ, h⟩ := bind_ok.1 h
-  have hr := envCodes_rels (M := M) _ _ σ (need_ok.1 hσ)
-  exact encode_exact f.defs f.defs.eval (f.defs.encode L) (f.defs.fits L.count) (Defs.encode_agrees M L f.defs)
-    (Defs.encode_exact M L f.defs) f.body σ _ _ hr (frels_of_notFn (envCodes_notFn _ _ _ (need_ok.1 hσ)) _ _ _) s c h
+  exact f.source.code_exact (env := f.env) (envCodes_rels (M := M) _ _ σ (need_ok.1 hσ))
+    (envCodes_notFn _ _ _ (need_ok.1 hσ)) h
 
 /-- Whether a kept function's application to data fits. -/
 def _root_.Tazuna.Ir.Fun.appFits (S : Ty → Nat) {ps : List Ty} {r : Ty} (f : Fun (.fn ps r))

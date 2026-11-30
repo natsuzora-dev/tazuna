@@ -255,7 +255,7 @@ theorem fits_pending {P : List AnySite} (hP : SitesUnique P) {e : Ty} {sh : Pend
   obtain ⟨⟨ext, name, input, output, rej, ens, aΓ, onA, hf⟩, ks0, snd, hks⟩ := sh
   obtain ⟨rname, rinput, routput, rrej, rvalue, rens, ronA⟩ := req
   obtain ⟨kev, kname, kinput, koutput, krej, kens, ⟨ksite, kΓ⟩⟩ := key
-  obtain ⟨rs, rG, rdefs, rΓ, renv, rhΓ, rht, rbody⟩ := ronA
+  obtain ⟨⟨rΓ, ⟨rs, rG, rdefs, rhΓ, rbody⟩, renv⟩, rht⟩ := ronA
   obtain ⟨h1, h2, h3, h4, h5, h6, vi, ve, va, rfl, hvi, hva, hens⟩ := hh
   dsimp only at h1 h2 h3 h4 h5 h6
   subst h1 h2 h3 h4
@@ -292,7 +292,7 @@ theorem fits_pending {P : List AnySite} (hP : SitesUnique P) {e : Ty} {sh : Pend
           rw [hA]
           rfl
     | some f =>
-      obtain ⟨fs, fG, fdefs, fΓ, fenv, fhΓ, fht, fbody⟩ := f
+      obtain ⟨⟨fΓ, ⟨fs, fG, fdefs, fhΓ, fbody⟩, fenv⟩, fht⟩ := f
       cases kens with
       | none => exact hens.elim
       | some sk =>

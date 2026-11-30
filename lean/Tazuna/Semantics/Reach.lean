@@ -35,11 +35,11 @@ section
 variable (P : List AnySite) (E : List AnyEffectSite)
 
 /-- The site record of a kept function. -/
-def Fun.asSite {t : Ty} (f : Fun t) : AnySite := ⟨f.Γ, t, ⟨f.site, f.G, f.defs, f.hΓ, f.ht, f.body⟩⟩
+def Fun.asSite {t : Ty} (f : Fun t) : AnySite := ⟨f.Γ, t, f.toSite⟩
 
 /-- The effect site record of a kept function that returns effects. -/
 def EffectFun.asSite {ps : List Ty} {r : Ty} (f : EffectFun ps r) : AnyEffectSite :=
-  ⟨f.Γ, ps, r, ⟨f.site, f.G, f.defs, f.hΓ, f.hps, f.body⟩⟩
+  ⟨f.Γ, ps, r, f.toSite⟩
 
 /-- A kept function that returns effects is a record of `E`, its source and the globals it reads write only sites of
 `P`, and its source and definitions only effect sites of `E`. -/
@@ -47,8 +47,8 @@ structure EffectFun.Reach {ps : List Ty} {r : Ty} (f : EffectFun ps r) : Prop wh
   site : f.asSite ∈ E
   /-- The kept functions its source writes and those of every global it reads, transitively. -/
   used : ∀ s ∈ f.usedSites, s ∈ P
-  effectSites : ∀ s ∈ f.body.effectSites f.defs, s ∈ E
-  defsEffectSites : ∀ s ∈ f.defs.effectSites, s ∈ E
+  effectSites : ∀ s ∈ f.source.body.effectSites f.source.defs, s ∈ E
+  defsEffectSites : ∀ s ∈ f.source.defs.effectSites, s ∈ E
 
 /-- An own effect's `on_answer` is a record of `P`. -/
 def OwnEffectV.Reach {e : Ty} : OwnEffectV e → Prop
@@ -502,7 +502,7 @@ theorem Expr.reach {Γ : List Ty} {t : Ty} : (e : Expr G Γ t) → (∀ s ∈ e.
   | .close site env hΓ ht body, hs, _, _, _, _ => hs _ List.mem_cons_self
   | .closeEffect _ _ _ _ body, hs, hu, he, _, _ =>
     ⟨he _ List.mem_cons_self, fun s h => by
-      simp only [EffectFun.usedSites, Expr.uses, Expr.usesWith, List.mem_append, List.mem_flatMap] at h
+      simp only [Closure.usedSites, Expr.uses, Expr.usesWith, List.mem_append, List.mem_flatMap] at h
       rcases h with h | ⟨i, hi, h⟩
       · exact sub_r hs s h
       · exact sub_r hu i hi s h,
@@ -573,10 +573,10 @@ theorem Program.reach {t : Ty} (p : Program t) : Reach p.defs.sites p.defs.effec
 theorem EffectFun.reach_apply {ps : List Ty} {r : Ty} (f : EffectFun ps r) (hf : f.Reach P E)
     (xs : (Ty.tuple ps).den0) : Tazuna.Ir.Reach P E r (f.apply xs) := by
   have hu := hf.used
-  simp only [EffectFun.usedSites, Expr.uses, Expr.usesWith, sitesC] at hu
-  exact Expr.reach P f.defs f.defs.eval (fun v h => Defs.reach P f.defs hf.defsEffectSites v h) hf.defsEffectSites
-    f.body (sub_l hu) (fun i hi s h => sub_r hu s (List.mem_flatMap.2 ⟨i, hi, h⟩)) hf.effectSites _
-    (reach_data P (.tuple f.Γ) f.hΓ _) _ (reach_data P (.tuple ps) f.hps _)
+  simp only [Closure.usedSites, Expr.uses, Expr.usesWith, sitesC] at hu
+  exact Expr.reach P f.source.defs f.source.defs.eval (fun v h => Defs.reach P f.source.defs hf.defsEffectSites v h) hf.defsEffectSites
+    f.source.body (sub_l hu) (fun i hi s h => sub_r hu s (List.mem_flatMap.2 ⟨i, hi, h⟩)) hf.effectSites _
+    (reach_data P (.tuple f.Γ) f.source.hΓ _) _ (reach_data P (.tuple ps) f.hps _)
 
 /-- A kept function that returns effects reaches the kept functions its source and the globals it reads write. -/
 theorem EffectFun.reach_own {ps : List Ty} {r : Ty} {f : EffectFun ps r} (hf : f.Reach P E) :
@@ -605,10 +605,10 @@ end
 /-- A closure's id fixes its source: a kept function that is a record of the unique sites `P` is the closure record
 of `P`'s site with its id, at its captured values. -/
 theorem Fun.eq_siteFn {P : List AnySite} (hP : SitesUnique P) {Γ : List Ty} {t : Ty} (f : Fun t) (s : Site Γ t)
-    (hf : f.asSite ∈ P) (hs : ⟨Γ, t, s⟩ ∈ P) (h : f.site = s.site) : ∃ e : f.Γ = Γ, f = s.fn (e ▸ f.env) := by
+    (hf : f.asSite ∈ P) (hs : ⟨Γ, t, s⟩ ∈ P) (h : f.source.site = s.site) : ∃ e : f.Γ = Γ, f = s.fn (e ▸ f.env) := by
   have he := site_eq hP hf hs h
-  obtain ⟨site, G, defs, Γf, env, hΓ, ht, body⟩ := f
-  simp only [Fun.asSite, Sigma.mk.injEq] at he
+  obtain ⟨⟨Γf, source, env⟩, ht⟩ := f
+  simp only [Fun.asSite, Fun.toSite, Sigma.mk.injEq] at he
   obtain ⟨rfl, he⟩ := he
   simp only [heq_eq_eq, Sigma.mk.injEq, true_and] at he
   subst he

@@ -50,7 +50,7 @@ def siteTerm (s : SiteId) : Erl := .tuple [.bin s.global, .int s.ordinal]
 
 /-- A kept function by its site and captured values. The values' types are part of the term, as in every term of a
 value whose type differs between items, so that equal terms read values of one type. -/
-def funTerm {t : Ty} (f : Fun t) : Erl := .tuple [siteTerm f.site, Ty.term (.tuple f.Γ), Ty.canonBy σ 0 (.tuple f.Γ) f.env]
+def funTerm {t : Ty} (f : Fun t) : Erl := .tuple [siteTerm f.source.site, Ty.term (.tuple f.Γ), Ty.canonBy σ 0 (.tuple f.Γ) f.env]
 
 def wireTerm (w : WireVal) : Erl := .tuple [Ty.term w.1, Ty.canonBy σ 0 w.1 w.2]
 

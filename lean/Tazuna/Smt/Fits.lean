@@ -162,13 +162,9 @@ def _root_.Tazuna.Ir.Defs.fits (S : Ty → Nat) : {G : List Ty} → Defs G → G
   | [], .nil => ()
   | _ :: _, .snoc defs _ body => let gf := defs.fits S; (Expr.fits S defs defs.eval gf body () (), gf)
 
-/-- Whether a kept function's source evaluation fits, and what its value carries; it captured data. -/
-def _root_.Tazuna.Ir.Fun.fits (S : Ty → Nat) {t : Ty} (f : Fun t) : Prop × FT t :=
-  Expr.fits S f.defs f.defs.eval (f.defs.fits S) f.body (Ty.up _ f.hΓ f.env) (FTs.dflt _)
-
-/-- The same for a kept function that returns effects. -/
-def _root_.Tazuna.Ir.EffectFun.fits (S : Ty → Nat) {ps : List Ty} {r : Ty} (f : EffectFun ps r) :
-    Prop × FT (.fn ps r) :=
-  Expr.fits S f.defs f.defs.eval (f.defs.fits S) f.body (Ty.up _ f.hΓ f.env) (FTs.dflt _)
+/-- Whether a closure record's source evaluation fits, and what its value carries; it captured data. -/
+def _root_.Tazuna.Ir.Closure.fits (S : Ty → Nat) {t : Ty} (f : Closure t) : Prop × FT t :=
+  Expr.fits S f.source.defs f.source.defs.eval (f.source.defs.fits S) f.source.body (Ty.up _ f.source.hΓ f.env)
+    (FTs.dflt _)
 
 end Tazuna.Smt

@@ -120,7 +120,7 @@ theorem createT_encode (hr : r.isData = true) (c : CreateV r) {records l k : Ter
   rw [holds_andT, e1]
   refine ⟨⟨fun ⟨p1, p2⟩ => ⟨p1, (c.table.app_exact h1 (e1.2 p1) hnf _ _ hargs h3).1 p2⟩,
     fun ⟨p1, p2⟩ => ⟨p1, (c.table.app_exact h1 (e1.2 p1) hnf _ _ hargs h3).2 p2⟩⟩, fun ⟨p1, p2⟩ => ?_⟩
-  have hf := c.table.code_fn ht h1 (e1.2 p1)
+  have hf := c.table.code_fn h1 (e1.2 p1)
   have htab := hf _ _ hargs t c2 h3 p2
   erw [Ty.up_fn _ _ _ hargs1 hkw] at htab
   obtain ⟨sv, ys, hS, -, -, hperm, hh⟩ := table_view htab h4

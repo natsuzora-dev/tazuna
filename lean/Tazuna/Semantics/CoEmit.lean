@@ -13,8 +13,8 @@ namespace Tazuna.Ir
 
 /-- The site of the kept function an own effect runs at its answer. -/
 def OwnEffectV.site {e : Ty} : OwnEffectV e → SiteId
-  | .command _ _ _ _ _ f => f.site
-  | .query _ _ _ _ _ f => f.site
+  | .command _ _ _ _ _ f => f.source.site
+  | .query _ _ _ _ _ f => f.source.site
 
 /-- What an expression's value can be, read off the constructors and integer literals it writes: anything, an
 integer, or a constructor with what its fields can be. -/
@@ -522,30 +522,30 @@ end
 
 /-- What a function that returns effects starts for allowed arguments (`Expr.co` of a function written in place). -/
 def EffectFun.co (i : Nat) (ok : Nat → Bool) {ps : List Ty} {r : Ty} (f : EffectFun ps r) : Co :=
-  match f.body with
-  | .lam body => body.co i ok f.defs
-  | body => Co.any (body.uses sitesC f.defs)
+  match f.source.body with
+  | .lam body => body.co i ok f.source.defs
+  | body => Co.any (body.uses sitesC f.source.defs)
 
 /-- A function that returns effects starts, for allowed arguments, what `EffectFun.co` reads off it, where the values
 it captured are allowed. -/
 theorem EffectFun.co_ok {i : Nat} {okV : Nat → Prop} {ok : Nat → Bool} (hi : UserDecl i)
     (hok : ∀ k, okV k ↔ ok k = true) {P : List AnySite} {E : List AnyEffectSite} {ps : List Ty} {r : Ty}
-    (f : EffectFun ps r) (hf : f.Reach P E) (henv : Oks i okV f.Γ (Ty.up _ f.hΓ f.env))
+    (f : EffectFun ps r) (hf : f.Reach P E) (henv : Oks i okV f.Γ (Ty.up _ f.source.hΓ f.env))
     (xs : (Ty.tuple ps).den0) (hxs : Oks i okV ps (Ty.up _ f.hps xs)) : CoOkT (f.co i ok) r (f.apply xs) := by
   have hu := hf.effectSites
-  have hρ : ∀ P', Reaches P' E f.Γ (Ty.up _ f.hΓ f.env) := fun P' => reach_data P' (.tuple f.Γ) f.hΓ _
+  have hρ : ∀ P', Reaches P' E f.Γ (Ty.up _ f.source.hΓ f.env) := fun P' => reach_data P' (.tuple f.Γ) f.source.hΓ _
   have hps : ∀ P', Reaches P' E ps (Ty.up _ f.hps xs) := fun P' => reach_data P' (.tuple ps) f.hps _
   revert hu
-  unfold EffectFun.co EffectFun.apply
-  generalize f.body = body
+  unfold EffectFun.co EffectFun.apply Closure.eval
+  generalize f.source.body = body
   intro hu
   split
   · exact Expr.co_ok hf.defsEffectSites hi hok _ (by simpa [Expr.effectSites] using hu) _
       (fun P' => Dens.reach_append P' _ _ (hps P') (hρ P')) (Dens.ok_append _ _ hxs henv)
   · refine CoOkT.any (E := E) ?_
-    have h : ∀ s ∈ body.uses sitesC f.defs, s ∈ body.uses sitesC f.defs := fun _ h => h
+    have h : ∀ s ∈ body.uses sitesC f.source.defs, s ∈ body.uses sitesC f.source.defs := fun _ h => h
     simp only [Expr.uses, Expr.usesWith, sitesC] at h
-    exact Expr.reach _ f.defs f.defs.eval (fun v h => Defs.reach _ f.defs hf.defsEffectSites v h)
+    exact Expr.reach _ f.source.defs f.source.defs.eval (fun v h => Defs.reach _ f.source.defs hf.defsEffectSites v h)
       hf.defsEffectSites body (sub_l h) (fun j hj s hs => sub_r h s (List.mem_flatMap.2 ⟨j, hj, hs⟩)) hu _ (hρ _) _
       (hps _)
 
@@ -778,12 +778,12 @@ theorem effOk_of_answer {P : List AnySite} {i : Nat} {okV : Nat → Prop} (hi : 
       ∀ k ∈ s.2.2.body.evs i (s.2.2.defs.evs i), okV k)
     {eff : OwnEffectV v.event} (h : eff.Reach P) : EffOk i okV (EffectV.own eff) := by
   have key : ∀ {u : Ty} (f : Fun (Ty.fn [u] (.list v.event))), f.asSite ∈ P → u.mentions i = false →
-      ∀ y, ∀ z ∈ Ty.listItems ((Fun.eval f : (Ty.fn [u] (.list v.event)).den) y), Ok i okV v.event z := by
+      ∀ y, ∀ z ∈ Ty.listItems ((f.eval : (Ty.fn [u] (.list v.event)).den) y), Ok i okV v.event z := by
     intro u f hf hu y z hz
     have hmem : f.asSite ∈ answerSites P v.event := List.mem_filter.2 ⟨hf, by
       simp only [Fun.asSite]; exact Ty_same_self _⟩
     obtain ⟨hΓ, hev⟩ := hP _ hmem
-    exact Fun.ok_eval hi f hev (oks_free _ hΓ _) y (oks_free _ (by simp [Ty.mentionsL, hu]) y) z hz
+    exact f.ok_eval hi hev (oks_free _ hΓ _) y (oks_free _ (by simp [Ty.mentionsL, hu]) y) z hz
   cases eff with
   | command n c inp j value f =>
     intro hj

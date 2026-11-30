@@ -298,7 +298,7 @@ theorem instChecks_encode (recs : v.records.den0) (tnow : Int) {records now : Te
         exact ⟨p0, (instInvariants_exact m h1 (e0.2 p0) recs tnow hrec' hnow tbl htbl h2).2 p1, p2⟩
     · obtain ⟨hc0, hc12⟩ := (holds_andT _ _).1 hc
       obtain ⟨hc1, hc2⟩ := (holds_andT _ _).1 hc12
-      have hinv := m.invariants.code_fn m.inv_data h1 hc0
+      have hinv := m.invariants.code_fn h1 hc0
       have hb := instBroken_eq m (hord m (by simp)) hinv recs tnow hrec' hnow tbl htbl h2 hc1
       have ih := IH.2 hc2
       simp only [checksBroken, PerMachine.toSigma_cons, List.flatMap_cons, instancesBroken] at ih ⊢

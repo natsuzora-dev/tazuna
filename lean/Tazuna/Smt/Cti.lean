@@ -100,7 +100,7 @@ theorem ask_sound {P : List AnySite} {E : List AnyEffectSite} (chk : Checked P E
   have hinv := decode_inv chk.reach hS ((pendingBelow_iff hR.pending hR.nextId (stateContext_ok hctx).2.1).1 hbelowH)
   have hfd : (Ty.fn [v.records] Ty.rules).isData = true := by
     simp [Ty.isData, Ty.isDatas, Ty.rules, v.records_data]
-  have hb := invariants_rel v.invariants v.records_data hfd (v.invariants.code_fn hfd hinvc hci0) s.records hR.records
+  have hb := invariants_rel v.invariants v.records_data hfd (v.invariants.code_fn hinvc hci0) s.records hR.records
     hrules hci
   have hord : ∀ m ∈ v.machines, m.key.ordered T = true := fun m hm => (chk.keys m hm).2
   have hbs := (instChecks_encode s.records s.now hR.records hR.now v.machines _ _ s.machines hR.machines hord hchecks).2 hck

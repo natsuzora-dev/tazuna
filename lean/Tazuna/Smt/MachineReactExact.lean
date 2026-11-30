@@ -266,8 +266,8 @@ theorem react_exact (m : MachineV r e) (hpl : m.key.plain = true) {rc : ReactCod
   obtain ⟨hc1, hc23⟩ := (holds_andT _ _).1 hcrc
   obtain ⟨hc2, -⟩ := (holds_andT _ _).1 hc23
   have hbagd : (Ty.fn [r] (.bag m.key)).isData = true := m.instances.ht
-  have hi := m.instances.code_fn hbagd g1 hc1
-  have hon := m.on.code_fn m.on.ht g2 hc2
+  have hi := m.instances.code_fn g1 hc1
+  have hon := m.on.code_fn g2 hc2
   obtain ⟨d, n, dt, h1, dn, nn, h3, db, nb, dtb, h8, _, dflt⟩ := me
   obtain ⟨⟨dopt, nopt⟩, h3', henc⟩ := bind_ok.1 henc
   obtain ⟨rcd, h4, henc⟩ := bind_ok.1 henc

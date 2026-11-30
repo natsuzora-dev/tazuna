@@ -182,7 +182,7 @@ theorem shape_holds (m : MachineV r e) (hor : m.key.orderable = true) (recs : r.
   refine holds_ite_hit.2 fun hc => ?_
   obtain ⟨hc1, hc0⟩ := (holds_andT _ _).1 hc
   have hbagd : (Ty.fn [r] (.bag m.key)).isData = true := m.instances.ht
-  have hi := m.instances.code_fn hbagd g1 hc1
+  have hi := m.instances.code_fn g1 hc1
   have hrcd : Smt.Rel M L r (Ty.up _ m.records_data recs) rcd := (rel_ofTerm (need_ok.1 h4) _).2 hrec
   have hargs : (Ty.tuple [r]).isData = true := by simp [Ty.isData, Ty.isDatas, m.records_data]
   have hbagT : (Ty.bag m.key).isData = true := by simp [Ty.isData, hkd]

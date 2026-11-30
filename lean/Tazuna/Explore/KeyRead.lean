@@ -309,16 +309,16 @@ theorem funKey_read {P : List AnySite} (hP : SitesUnique P) (hR : ∀ c c', A c 
   simp only [funKey, siteKey, Erl.tuple.injEq, List.cons.injEq, Erl.bin.injEq, Erl.int.injEq, Int.ofNat_inj,
     and_true] at h
   obtain ⟨⟨hm, hi⟩, he⟩ := h
-  have hs : f.site = g.site := by
-    cases hf' : f.site; cases hg' : g.site; rw [hf', hg'] at hm hi; simp_all
+  have hs : f.source.site = g.source.site := by
+    cases hf' : f.source.site; cases hg' : g.source.site; rw [hf', hg'] at hm hi; simp_all
   have e := site_eq hP hf hg hs
-  obtain ⟨site, G, defs, Γ, env, hΓ, ht, body⟩ := f
-  obtain ⟨site', G', defs', Γ', env', hΓ', ht', body'⟩ := g
+  obtain ⟨⟨Γ, ⟨site, G, defs, hΓ, body⟩, env⟩, ht⟩ := f
+  obtain ⟨⟨Γ', ⟨site', G', defs', hΓ', body'⟩, env'⟩, ht'⟩ := g
   simp only [Fun.asSite, Sigma.mk.injEq] at e
   obtain ⟨rfl, e⟩ := e
   simp only [heq_eq_eq, Sigma.mk.injEq, true_and] at e
   cases e
-  exact Site.fn_rel ⟨site, G, defs, hΓ, ht, body⟩ (keyBy_read hR hsh _ hc env env' hx hy he)
+  exact Site.fn_rel ⟨⟨site, G, defs, hΓ, body⟩, ht⟩ (keyBy_read hR hsh _ hc env env' hx hy he)
 
 end Funs
 

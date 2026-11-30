@@ -73,21 +73,21 @@ def CapRel {t : Ty} (f : Fun t) (v : Val) : Prop :=
 captured values coded by the fields, and its kept functions written at the kind's sites. -/
 def EffectKey.Holds {e : Ty} (key : EffectKey) (r : RequestV e) (vals : List Val) : Prop :=
   r.name = key.name ∧ r.input = key.input ∧ r.output = key.output ∧
-    r.rejection = key.rejection ∧ r.onAnswer.site = key.answer.site ∧ r.onAnswer.Γ = key.answer.Γ ∧
+    r.rejection = key.rejection ∧ r.onAnswer.source.site = key.answer.site ∧ r.onAnswer.Γ = key.answer.Γ ∧
     ∃ vi ve va, vals = [vi, ve, va] ∧ RelD L r.input r.value vi ∧ CapRel L r.onAnswer va ∧
     match r.ensures, key.ensures with
     | none, none => ∃ d n, L.find? (.tuple []) = some (d, n) ∧ ve = .ctor d 0 []
-    | some f, some sk => f.site = sk.site ∧ f.Γ = sk.Γ ∧ CapRel L f ve
+    | some f, some sk => f.source.site = sk.site ∧ f.Γ = sk.Γ ∧ CapRel L f ve
     | _, _ => False
 
 /-- An own effect of the own kind `key` and its variant's fields: the same command or query, with its input and its
 `on_answer`'s captured values coded by the fields, and its `on_answer` written at the kind's site. -/
 def _root_.Tazuna.Ir.OwnKey.Holds {e : Ty} : OwnKey → OwnEffectV e → List Val → Prop
   | .command _ name c i j a, .command name' c' i' j' value onAnswer, vals =>
-      name' = name ∧ c' = c ∧ i' = i ∧ j' = j ∧ onAnswer.site = a.site ∧ onAnswer.Γ = a.Γ ∧
+      name' = name ∧ c' = c ∧ i' = i ∧ j' = j ∧ onAnswer.source.site = a.site ∧ onAnswer.Γ = a.Γ ∧
       ∃ vi va, vals = [vi, va] ∧ RelD L i' value vi ∧ CapRel L onAnswer va
   | .query _ name c i o a, .query name' c' i' o' value onAnswer, vals =>
-      name' = name ∧ c' = c ∧ i' = i ∧ o' = o ∧ onAnswer.site = a.site ∧ onAnswer.Γ = a.Γ ∧
+      name' = name ∧ c' = c ∧ i' = i ∧ o' = o ∧ onAnswer.source.site = a.site ∧ onAnswer.Γ = a.Γ ∧
       ∃ vi va, vals = [vi, va] ∧ RelD L i' value vi ∧ CapRel L onAnswer va
   | _, _, _ => False
 
@@ -115,7 +115,7 @@ abbrev RelAlts (d : Nat) : (k : Nat) → (vs : List (List Ty)) → Ty.alts vs �
 /-- A kept function and its closure code: written at the code's site, with the captured values the code's terms
 denote. -/
 def ClosureRel {t : Ty} (f : Fun t) (c : ClosureCode) : Prop :=
-  f.site = c.key.site ∧ f.Γ = c.key.Γ ∧ RelDs L f.Γ f.env (Term.denotes M c.env)
+  f.source.site = c.key.site ∧ f.Γ = c.key.Γ ∧ RelDs L f.Γ f.env (Term.denotes M c.env)
 
 /-- A structure value and its code: a kept function by its closure code, a handle by its name (and a query's
 `ensures`), anything else by the term that denotes it. -/

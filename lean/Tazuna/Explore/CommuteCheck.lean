@@ -18,10 +18,10 @@ variable {T : List TypeDecl} {v : ServiceV}
 output types, and the site of its `on_answer`, as `OwnKey.Holds` reads them without the values. -/
 def ownKindOf {e : Ty} : OwnKey → OwnEffectV e → Bool
   | .command _ n c i j a, .command n' c' i' j' _ f =>
-    n == n' && (Ty.same c c').isSome && (Ty.same i i').isSome && (Ty.same j j').isSome && f.site == a.site &&
+    n == n' && (Ty.same c c').isSome && (Ty.same i i').isSome && (Ty.same j j').isSome && f.source.site == a.site &&
       (Ty.sames f.Γ a.Γ).isSome
   | .query _ n c i o a, .query n' c' i' o' _ f =>
-    n == n' && (Ty.same c c').isSome && (Ty.same i i').isSome && (Ty.same o o').isSome && f.site == a.site &&
+    n == n' && (Ty.same c c').isSome && (Ty.same i i').isSome && (Ty.same o o').isSome && f.source.site == a.site &&
       (Ty.sames f.Γ a.Γ).isSome
   | _, _ => false
 

@@ -1480,7 +1480,7 @@ theorem encode_sound (hC : Covers L P ds) : {Γ : List Ty} → {t : Ty} → (e :
     refine sound_bind (encodes_sound hC env σ hσ (fun u hu => ht u (by simp [Expr.tys, hu]))
       (fun s h => hs s (by simp [Expr.sites, h])) (fun h hm => hh h (by simp [Expr.handles, hm])) (fun x hx => hR x (by simp [Expr.sends, hx])) (fun w hw => hg w (by simp [Expr.globals, hw])))
       fun _ _ => sound_bind sound_need_limit fun _ _ => ?_
-    exact ⟨_, sitesOf_mem (s := ⟨site, G, D, hΓ', ht', body⟩) (hs _ (by simp [Expr.sites])), rfl, rfl⟩
+    exact ⟨_, sitesOf_mem (s := ⟨⟨site, G, D, hΓ', body⟩, ht'⟩) (hs _ (by simp [Expr.sites])), rfl, rfl⟩
   | _, _, .closeEffect .., _, _, _, _, _, _, _ => rfl
 theorem encodes_sound (hC : Covers L P ds) : {Γ : List Ty} → {ts : List Ty} → (es : Exprs G Γ ts) → (σ : Codes Γ) →
     CodesOk L P ds H Γ σ → (∀ u ∈ Exprs.tys es, Avail L u) → (∀ s ∈ Exprs.sites D es, s ∈ P) →

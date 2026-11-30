@@ -78,7 +78,7 @@ theorem timer_app (m : MachineV r e)
   split at htc
   · rename_i t ht
     rw [ht]
-    exact due_app m t (t.due.code_fn t.due.ht htc hc0) hcx h hc
+    exact due_app m t (t.due.code_fn htc hc0) hcx h hc
   · rename_i ht
     rw [ht]
     obtain ⟨⟨dopt, nopt⟩, hf, htc⟩ := bind_ok.1 htc

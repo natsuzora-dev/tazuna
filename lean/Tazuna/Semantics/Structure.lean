@@ -5,31 +5,49 @@ holds data (`Ty.den0`) and the types of that data, so a list of commands can hol
 
 namespace Tazuna.Ir
 
-/-- A function a structure value keeps, as its source: `body` over the program's definitions `defs`, with the data
-values `env` it captured, so its meaning is `body`'s value there (`Fun.fn`) and its code is `body`'s encoding. This is
-the closure record of defunctionalization: which function it is, and what it captured. -/
-structure Fun (t : Ty) where
+/-- Where a program writes a kept function, and its source there: `body` over the program's definitions `defs`, with
+the types `Γ` of the values it captures, all data. -/
+structure Source (Γ : List Ty) (t : Ty) where
   /-- Where the function is written, as `Expr.close` names it. -/
   site : SiteId
   G : List Ty
   defs : Defs G
-  Γ : List Ty
-  env : (Ty.tuple Γ).den0
   hΓ : (Ty.tuple Γ).isData = true
-  ht : t.isData = true
   body : Expr G Γ t
 
-/-- A function a structure value keeps that takes data, of the types `ps`, and returns `r`, which holds effects, so
-it has no data meaning: its meaning is its source's value (`EffectFun.apply`). Like `Fun`, it is a closure record. -/
-structure EffectFun (ps : List Ty) (r : Ty) where
-  site : SiteId
-  G : List Ty
-  defs : Defs G
-  Γ : List Ty
-  env : (Ty.tuple Γ).den0
-  hΓ : (Ty.tuple Γ).isData = true
+/-- A site (`Expr.close`): a source whose function is data. -/
+structure Site (Γ : List Ty) (t : Ty) extends Source Γ t where
+  ht : t.isData = true
+
+/-- An effect site (`Expr.closeEffect`): a source of a function that takes data, of the types `ps`, and returns `r`,
+which holds effects. -/
+structure EffectSite (Γ ps : List Ty) (r : Ty) extends Source Γ (.fn ps r) where
   hps : (Ty.tuple ps).isData = true
-  body : Expr G Γ (.fn ps r)
+
+/-- The closure record of defunctionalization: which function it is (its source) and the data values `env` it
+captured. Its meaning is the source's value there (`Closure.eval`) and its code the source's encoding. -/
+structure Closure (t : Ty) where
+  Γ : List Ty
+  source : Source Γ t
+  env : (Ty.tuple Γ).den0
+
+/-- A function a structure value keeps, written at a site: a closure record whose function is data (`Fun.fn`). -/
+structure Fun (t : Ty) extends Closure t where
+  ht : t.isData = true
+
+/-- A function a structure value keeps that takes data, of the types `ps`, and returns `r`, which holds effects, so
+it has no data meaning: its meaning is its source's value (`EffectFun.apply`). -/
+structure EffectFun (ps : List Ty) (r : Ty) extends Closure (.fn ps r) where
+  hps : (Ty.tuple ps).isData = true
+
+/-- The site a kept function is written at. -/
+abbrev Fun.toSite {t : Ty} (f : Fun t) : Site f.Γ t := ⟨f.source, f.ht⟩
+
+/-- The kept function written at the site `s` with the captured values `env`. -/
+def Site.fn {Γ : List Ty} {t : Ty} (s : Site Γ t) (env : (Ty.tuple Γ).den0) : Fun t := ⟨⟨Γ, s.toSource, env⟩, s.ht⟩
+
+/-- The effect site a kept function that returns effects is written at. -/
+abbrev EffectFun.toSite {ps : List Ty} {r : Ty} (f : EffectFun ps r) : EffectSite f.Γ ps r := ⟨f.source, f.hps⟩
 
 /-- A value with its type, as it crosses the wire. -/
 abbrev WireVal := (t : Ty) × t.den0

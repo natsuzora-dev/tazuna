@@ -60,7 +60,7 @@ theorem QueryCode.rel_of {M : Model} {L : Layout} {r c : Ty} {q : QueryV r c} {q
   obtain ⟨⟨x, c2⟩, h2, h⟩ := bind_ok.1 h
   cases pure_ok.1 h
   have hc := (holds_andT _ _).1 hc
-  exact ⟨q.accepts.code_fn _ h1 hc.1, q.resolve.code_fn _ h2 hc.2⟩
+  exact ⟨q.accepts.code_fn h1 hc.1, q.resolve.code_fn h2 hc.2⟩
 
 /-- A query's codes' own condition is exact: it holds exactly when its two kept sources fit. -/
 theorem queryCode_exact {M : Model} {L : Layout} {r c : Ty} {q : QueryV r c} {qc : QueryCode q} {cq : Term}
