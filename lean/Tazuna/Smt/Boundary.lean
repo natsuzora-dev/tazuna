@@ -468,102 +468,8 @@ theorem collT_isSome {c : Ty} {item : List Ty} {xs : List (SlotItems item.length
   obtain ⟨y, hy⟩ := hd
   simp [collT, hc, hdt, hy, hlen]
 
-omit hL in
-theorem bind_isSome {α β : Type} {x : Option α} {f : α → Option β} (h : (x.bind f).isSome = true) :
-    ∃ a, x = some a ∧ (f a).isSome = true := by
-  cases x with
-  | none => cases h
-  | some a => exact ⟨a, rfl, h⟩
-
-/-- A collection's items with SMT values, within the slots, have a constant term. -/
-theorem collItems_isSome {α : Type} {c : Ty} {item : List Ty} {xs : List α} {d n : Nat}
-    (hc : L.find? c = some (d, n)) (ht : (L.find? (.tuple (Ty.bool :: item))).isSome = true)
-    (hi : ∀ u ∈ item, L.Has u ∧ u.sorted = true) {e : α → Option (List Val)} {g : α → Option (SlotItems item.length)}
-    (heg : ∀ x ∈ xs, (e x).isSome = true → (g x).isSome = true) {fv : List Val}
-    (he : ((xs.mapM e).bind (fillSlots n fv)).isSome = true) :
-    ((xs.mapM g).bind (collT L c item)).isSome = true := by
-  obtain ⟨zs, hzs, hfill⟩ := bind_isSome he
-  have hle := (fillSlots_isSome n fv zs).1 hfill
-  rw [mapM_some_length e xs zs hzs] at hle
-  obtain ⟨ys, hys⟩ := Option.isSome_iff_exists.1
-    ((mapM_isSome_iff g xs).2 fun x hx => heg x hx ((mapM_isSome_iff e xs).1 (by simp [hzs]) x hx))
-  rw [hys, Option.bind_some]
-  exact collT_isSome hL hc ht hi (by rw [mapM_some_length g xs ys hys]; exact hle)
-
 -- The three theorems use `hL` through one another.
 set_option linter.unusedSectionVars false in
-mutual
-/-- A value with an SMT value (`embedV`) has a constant term too, wherever the layout has its type's datatypes: the
-term only adds default items in the free slots, which every sorted type has. -/
-theorem dataT_isSome : (t : Ty) → L.Has t → t.sorted = true → (x : t.den) → (embedV L t x).isSome = true →
-    (dataT L t x).isSome = true
-  | .int, _, _, _, _ | .str, _, _, _, _ | .point _, _, _, _, _ | .span, _, _, _, _ | .bool, _, _, _, _ => rfl
-  | .id, _, _, _, he => by simpa [dataT, embedV] using he
-  | .adt i a vs, ⟨hvs, hf⟩, hs, x, he => by
-    obtain ⟨⟨d, m⟩, hd⟩ := Option.isSome_iff_exists.1 hf
-    simp only [embedV, hd] at he
-    simp only [dataT, hd]
-    exact dataAlts_isSome d 0 vs hvs (by simpa [Ty.sorted] using hs) x he
-  | .tuple ts, ⟨hts, hf⟩, hs, x, he => by
-    obtain ⟨⟨d, m⟩, hd⟩ := Option.isSome_iff_exists.1 hf
-    simp only [embedV, hd, Option.isSome_map] at he
-    simp only [dataT, hd, Option.isSome_map]
-    exact dataTs_isSome ts hts (by simpa [Ty.sorted] using hs) x he
-  | .bag t, ⟨ht, hf1, hf2⟩, hs, xs, he => by
-    obtain ⟨⟨dt, m⟩, hdt⟩ := Option.isSome_iff_exists.1 hf1
-    obtain ⟨⟨d, n⟩, hd⟩ := Option.isSome_iff_exists.1 hf2
-    have hst : t.sorted = true := by simpa [Ty.sorted] using hs
-    simp only [embedV, hd, hdt, Option.isSome_map] at he
-    exact collItems_isSome hL hd hf1 (by simp [ht, hst]) (fun x _ hx => by
-      rw [Option.isSome_map] at hx ⊢; exact dataT_isSome t ht hst x hx) he
-  | .list t, ⟨ht, hf1, hf2⟩, hs, xs, he => by
-    obtain ⟨⟨dt, m⟩, hdt⟩ := Option.isSome_iff_exists.1 hf1
-    obtain ⟨⟨d, n⟩, hd⟩ := Option.isSome_iff_exists.1 hf2
-    have hst : t.sorted = true := by simpa [Ty.sorted] using hs
-    simp only [embedV, hd, hdt, Option.isSome_map] at he
-    exact collItems_isSome hL hd hf1 (by simp [ht, hst]) (fun x _ hx => by
-      rw [Option.isSome_map] at hx ⊢; exact dataT_isSome t ht hst x hx) he
-  | .table k w, ⟨hk, hw, hf1, hf2⟩, hs, x, he => by
-    obtain ⟨⟨dt, m⟩, hdt⟩ := Option.isSome_iff_exists.1 hf1
-    obtain ⟨⟨d, n⟩, hd⟩ := Option.isSome_iff_exists.1 hf2
-    have hst : k.sorted = true ∧ w.sorted = true := by simpa [Ty.sorted] using hs
-    simp only [embedV, hd, hdt, Option.isSome_map] at he
-    refine collItems_isSome hL hd hf1 (by simp [hk, hw, hst]) (fun e _ hx => ?_) he
-    obtain ⟨a, ha, hb⟩ := bind_isSome hx
-    rw [Option.isSome_map] at hb
-    obtain ⟨a', ha'⟩ := Option.isSome_iff_exists.1 (dataT_isSome k hk hst.1 e.1 (by simp [ha]))
-    obtain ⟨b', hb'⟩ := Option.isSome_iff_exists.1 (dataT_isSome w hw hst.2 e.2 hb)
-    simp [ha', hb']
-  | .dsl k a, _, hs, x, he => by
-    match k, a with
-    | .fresh, _ => rfl
-    | .effect, [e] => simp [embedV] at he
-    | .effect, [] | .effect, _ :: _ :: _ | .spec, _ | .service, _ | .command, _ | .query, _ | .machine, _
-    | .reaction, _ | .external, _ | .externalCommand, _ | .externalQuery, _ | .source, _ | .declared, _
-    | .subscription, _ | .firing, _ | .anyService, _ | .anyMachine, _ | .machineTimer, _ | .model, _ | .scope, _ | .values, _ | .domain, _ | .create, _ | .response, _ | .scenario, _ | .step, _ | .sender, _
-    | .closure, _ | .effectClosure, _ => simp [Ty.sorted] at hs
-  | .fn .., _, hs, _, _ | .param _, _, hs, _, _ => by simp [Ty.sorted] at hs
-theorem dataTs_isSome : (ts : List Ty) → Layout.HasWiths L (Layout.HasDsl L) ts → Ty.sorteds ts = true →
-    (x : Ty.dens ts) → (embedVs L ts x).isSome = true → (dataTs L ts x).isSome = true
-  | [], _, _, _, _ => rfl
-  | t :: ts, ⟨ht, hts⟩, hs, (x, xs), he => by
-    simp only [Ty.sorteds, Bool.and_eq_true] at hs
-    obtain ⟨a, ha, he⟩ := bind_isSome he
-    rw [Option.isSome_map] at he
-    obtain ⟨a', ha'⟩ := Option.isSome_iff_exists.1 (dataT_isSome t ht hs.1 x (by simp [ha]))
-    obtain ⟨b', hb'⟩ := Option.isSome_iff_exists.1 (dataTs_isSome ts hts hs.2 xs he)
-    simp [dataTs, ha', hb']
-theorem dataAlts_isSome (d : Nat) : (k : Nat) → (vs : List (List Ty)) → Layout.HasWithss L (Layout.HasDsl L) vs →
-    Ty.sortedss vs = true → (x : Ty.alts vs) → (embedAlts L d k vs x).isSome = true → (dataAlts L d k vs x).isSome = true
-  | k, fs :: _, ⟨hfs, _⟩, hs, .inl x, he => by
-    simp only [Ty.sortedss, Bool.and_eq_true] at hs
-    simp only [embedAlts, Option.isSome_map] at he
-    simp only [dataAlts, Option.isSome_map]
-    exact dataTs_isSome fs hfs hs.1 x he
-  | k, _ :: vs, ⟨_, hvs⟩, hs, .inr y, he => by
-    simp only [Ty.sortedss, Bool.and_eq_true] at hs
-    exact dataAlts_isSome d (k + 1) vs hvs hs.2 y he
-end
 
 end
 
@@ -596,8 +502,7 @@ theorem initState_ofService (c : CheckedSpec) {v : ServiceV} {bnd : BoundsV v.re
   have hs := stepTys_has (bnd := bnd) c.program.defs hk
   have hL := sorted_ofParts (bnd := bnd) c.program.defs.parts v
   obtain ⟨⟨her, -⟩, hms, hep, -, -⟩ := stateTysOk_iff.1 hk.stateTysOk
-  obtain ⟨r, hr⟩ := Option.isSome_iff_exists.1
-    (dataT_isSome hL v.records (hs _ (by simp [stepTys])) (sorted_of_embeddable _ her) _ he)
+  obtain ⟨r, hr⟩ := Option.isSome_iff_exists.1 he
   have hp : (Layout.ofService c.program.defs v bnd).Has (pendingTable (shapes v)) := hs _ (by simp [stepTys])
   obtain ⟨-, hw1, ht1, hf1⟩ := hp
   obtain ⟨⟨d, n⟩, hd⟩ := Option.isSome_iff_exists.1 hf1

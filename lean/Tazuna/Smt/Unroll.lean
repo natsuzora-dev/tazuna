@@ -226,47 +226,9 @@ def collT (c : Ty) (item : List Ty) (xs : List (SlotItems item.length)) : Option
   if xs.length ≤ n then some (slotsTerm d dt (xs.map (tt, ·) ++ List.replicate (n - xs.length) (.bool false, dflt)))
   else none
 
-/-- The constant term of an id: `idVal` as a term. -/
-def idT (d : Nat) : IdV → Term
-  | .fresh s i => .ctor d 0 [.int s, .int i]
-  | .named s => .ctor d 1 [.str s]
-
-theorem idT_denote (M : Model) (d : Nat) : (x : IdV) → (idT d x).denote M = idVal d x
-  | .fresh _ _ | .named _ => rfl
-
-mutual
-/-- The constant term of a value: what `embedV` gives, as a term, with every free slot holding its sort's default
-items, so the term is well sorted. -/
-def dataT : (t : Ty) → t.den → Option Term
-  | .int, n | .span, n => some (.int n)
-  | .str, s => some (.str (s : Str))
-  | .point _, n => some (.int n)
-  | .dsl .fresh _, n => some (.int (Int.ofNat n))
-  | .id, x => (L.find? .id).map fun (d, _) => idT d x
-  | .bool, x => some (.bool x)
-  | .adt i a vs, x => match L.find? (.adt i a vs) with
-    | some (d, _) => dataAlts d 0 vs x
-    | none => none
-  | .tuple ts, x => match L.find? (.tuple ts) with
-    | some (d, _) => (dataTs ts x).map (.ctor d 0)
-    | none => none
-  | .bag t, xs => (xs.mapM fun x => (dataT t x).map fun a => (⟨[a], rfl⟩ : SlotItems 1)).bind (collT L (.bag t) [t])
-  | .list t, xs => (xs.mapM fun x => (dataT t x).map fun a => (⟨[a], rfl⟩ : SlotItems 1)).bind (collT L (.list t) [t])
-  | .table k w, x =>
-    (x.1.mapM fun e => (dataT k e.1).bind fun a => (dataT w e.2).map fun b => (⟨[a, b], rfl⟩ : SlotItems 2)).bind
-      (collT L (.table k w) [k, w])
-  | _, _ => none
-def dataTs : (ts : List Ty) → Ty.dens ts → Option (List Term)
-  | [], _ => some []
-  | t :: ts, (x, xs) => (dataT t x).bind fun a => (dataTs ts xs).map (a :: ·)
-def dataAlts (d : Nat) : (k : Nat) → (vs : List (List Ty)) → Ty.alts vs → Option Term
-  | k, fs :: _, .inl x => (dataTs fs x).map (.ctor d k)
-  | k, _ :: vs, .inr y => dataAlts d (k + 1) vs y
-end
-
 /-- The initial state as constants: the initial records, no instance, no pending request, time and counters 0. -/
 def initState (v : ServiceV) : Option (SymState v) := do
-  let r ← dataT L v.records (Ty.up _ v.records_data v.init)
+  let r ← (embedV L v.records (Ty.up _ v.records_data v.init)).map Val.term
   let p ← collT L (pendingTable (shapes v)) [.dsl .fresh [], pendingEntry (shapes v)] []
   let tables ← tablesOf v.machines
   pure ⟨r, .int 0, .int 0, .int 0, p, tables⟩

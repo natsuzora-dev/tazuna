@@ -437,93 +437,15 @@ theorem collT_some {c : Ty} {item : List Ty} {xs : List (SlotItems item.length)}
           · simp [occupied, List.filterMap_append, List.filterMap_map, Function.comp_def]
         · cases h
 
-theorem forall2_items1 {t : Ty} : {xs : List t.den} → {items : List (SlotItems 1)} →
-    xs.mapM (fun x => (dataT L t x).map fun a => (⟨[a], rfl⟩ : SlotItems 1)) = some items →
-    (∀ x ∈ xs, ∀ a, dataT L t x = some a → RelV L t x (a.denote M)) →
-    Forall2 (fun y vs => ∃ z, vs = [z] ∧ RelV L t y z) xs (items.map fun i => Term.denotes M i.1)
-  | [], _, h, _ => by simp only [List.mapM_nil, Option.pure_def, Option.some.injEq] at h; subst h; trivial
-  | x :: xs, _, h, ih => by
-    simp only [List.mapM_cons, Option.bind_eq_bind, Option.bind_eq_some_iff, Option.pure_def,
-      Option.some.injEq, Option.map_eq_some_iff] at h
-    obtain ⟨_, ⟨a, ha, rfl⟩, rest, hrest, rfl⟩ := h
-    exact ⟨⟨a.denote M, rfl, ih x (by simp) a ha⟩, forall2_items1 hrest fun y hy => ih y (by simp [hy])⟩
+/-- An empty collection's constant denotes the empty collection. -/
+theorem collT_nil_rel {k w : Ty} {x : (Ty.table k w).den} (hx : x.1 = []) {a : Term}
+    (h : collT L (.table k w) [k, w] [] = some a) : RelV L (.table k w) x (a.denote M) := by
+  obtain ⟨d, n, dt, m, sv, hf, hft, hl, hv, hw, hocc⟩ := collT_some (M := M) h
+  refine ⟨d, n, dt, m, sv, hf, hft, hl, hv, hw, x.1, .refl _, ?_⟩
+  unfold Holds2
+  rw [hocc, hx]
+  trivial
 
-theorem forall2_items2 {k w : Ty} : {xs : List (k.den × w.den)} → {items : List (SlotItems 2)} →
-    xs.mapM (fun e => (dataT L k e.1).bind fun a => (dataT L w e.2).map fun b => (⟨[a, b], rfl⟩ : SlotItems 2)) =
-      some items →
-    (∀ e ∈ xs, ∀ a, dataT L k e.1 = some a → RelV L k e.1 (a.denote M)) →
-    (∀ e ∈ xs, ∀ b, dataT L w e.2 = some b → RelV L w e.2 (b.denote M)) →
-    Forall2 (fun e vs => ∃ zk zv, vs = [zk, zv] ∧ RelV L k e.1 zk ∧ RelV L w e.2 zv) xs
-      (items.map fun i => Term.denotes M i.1)
-  | [], _, h, _, _ => by simp only [List.mapM_nil, Option.pure_def, Option.some.injEq] at h; subst h; trivial
-  | e :: xs, _, h, ik, iw => by
-    simp only [List.mapM_cons, Option.bind_eq_bind, Option.bind_eq_some_iff, Option.pure_def,
-      Option.some.injEq, Option.map_eq_some_iff] at h
-    obtain ⟨_, ⟨a, ha, b, hb, rfl⟩, rest, hrest, rfl⟩ := h
-    exact ⟨⟨a.denote M, b.denote M, rfl, ik e (by simp) a ha, iw e (by simp) b hb⟩,
-      forall2_items2 hrest (fun y hy => ik y (by simp [hy])) (fun y hy => iw y (by simp [hy]))⟩
-
-mutual
-/-- A value's constant denotes it. -/
-theorem dataT_rel : (t : Ty) → (x : t.den) → (a : Term) → dataT L t x = some a → RelV L t x (a.denote M)
-  | .int, x, a, h | .point _, x, a, h | .span, x, a, h => by cases h; rfl
-  | .str, x, a, h => by cases h; rfl
-  | .dsl .fresh _, x, a, h => by cases h; rfl
-  | .id, x, a, h => by
-    obtain ⟨⟨d, n⟩, hf, rfl⟩ := map_some.1 h
-    exact ⟨d, n, hf, idT_denote M d x⟩
-  | .bool, x, a, h => by cases h; rfl
-  | .adt i b vs, x, a, h => by
-    simp only [dataT] at h
-    split at h
-    · rename_i d n hf
-      exact ⟨d, n, hf, dataAlts_rel d 0 vs x a h⟩
-    · cases h
-  | .tuple ts, x, a, h => by
-    simp only [dataT] at h
-    split at h
-    · rename_i d n hf
-      obtain ⟨as, has, rfl⟩ := map_some.1 h
-      exact ⟨d, n, _, hf, rfl, dataTs_rel ts x as has⟩
-    · cases h
-  | .bag t, xs, a, h => by
-    simp only [dataT] at h
-    obtain ⟨items, hitems, hc⟩ := bind_some.1 h
-    obtain ⟨d, n, dt, m, sv, hf, hft, hl, hv, hw, hocc⟩ := collT_some (M := M) hc
-    refine ⟨d, n, dt, m, sv, hf, hft, hl, hv, hw, xs, .refl _, ?_⟩
-    unfold Holds2
-    rw [hocc]
-    exact forall2_items1 hitems fun y _ a ha => dataT_rel t y a ha
-  | .list t, xs, a, h => by
-    simp only [dataT] at h
-    obtain ⟨items, hitems, hc⟩ := bind_some.1 h
-    obtain ⟨d, n, dt, m, sv, hf, hft, hl, hv, hw, hocc⟩ := collT_some (M := M) hc
-    refine ⟨d, n, dt, m, sv, hf, hft, hl, hv, hw, ?_⟩
-    unfold Holds2
-    rw [hocc]
-    exact forall2_items1 hitems fun y _ a ha => dataT_rel t y a ha
-  | .table k w, x, a, h => by
-    simp only [dataT] at h
-    obtain ⟨items, hitems, hc⟩ := bind_some.1 h
-    obtain ⟨d, n, dt, m, sv, hf, hft, hl, hv, hw, hocc⟩ := collT_some (M := M) hc
-    refine ⟨d, n, dt, m, sv, hf, hft, hl, hv, hw, x.1, .refl _, ?_⟩
-    unfold Holds2
-    rw [hocc]
-    exact forall2_items2 hitems (fun e _ a ha => dataT_rel k e.1 a ha) (fun e _ b hb => dataT_rel w e.2 b hb)
-theorem dataTs_rel : (ts : List Ty) → (x : Ty.dens ts) → (as : List Term) → dataTs L ts x = some as →
-    RelVs L ts x (Term.denotes M as)
-  | [], _, _, h => by cases h; rfl
-  | t :: ts, (x, xs), _, h => by
-    obtain ⟨a, ha, h⟩ := bind_some.1 h
-    obtain ⟨as, has, rfl⟩ := map_some.1 h
-    exact ⟨a.denote M, Term.denotes M as, rfl, dataT_rel t x a ha, dataTs_rel ts xs as has⟩
-theorem dataAlts_rel (d : Nat) : (k : Nat) → (vs : List (List Ty)) → (x : Ty.alts vs) → (a : Term) →
-    dataAlts L d k vs x = some a → RelAlts L d k vs x (a.denote M)
-  | k, fs :: _, .inl x, _, h => by
-    obtain ⟨as, has, rfl⟩ := map_some.1 h
-    exact ⟨_, rfl, dataTs_rel fs x as has⟩
-  | k, _ :: vs, .inr y, a, h => dataAlts_rel d (k + 1) vs y a h
-end
 
 end
 
@@ -673,10 +595,7 @@ theorem initTables_rel : (ms : List (MachineV v.records v.event)) → {xs : PerM
         exact List.eq_nil_of_length_eq_zero this
       obtain ⟨rfl, rfl⟩ : m.key = k ∧ m.state = w := by
         simp only [MachineV.table, Ty.table.injEq] at hm; exact hm
-      refine dataT_rel m.table _ t ?_
-      simp only [MachineV.table, dataT] at hnil ⊢
-      rw [hnil]
-      exact ht
+      exact collT_nil_rel hnil ht
     · rename_i hm; simp [MachineV.table] at hm
 
 /-- The initial state's constants denote the initial state. -/
@@ -686,9 +605,9 @@ theorem init_rel {S0 : SymState v} (h : initState L v = some S0) : StateRel M L 
   obtain ⟨p, hp, h⟩ := bind_some.1 h
   obtain ⟨tables, ht, h⟩ := bind_some.1 h
   cases h
-  refine ⟨dataT_rel _ _ r hr, rfl, rfl, rfl, ⟨⟨[], List.Pairwise.nil⟩, dataT_rel (pendingTable (shapes v)) _ p ?_, .nil⟩,
-    initTables_rel v.machines ht⟩
-  simpa [dataT, pendingTable] using hp
+  obtain ⟨w, hw, rfl⟩ := map_some.1 hr
+  refine ⟨(Val.denote_term M w).symm ▸ embed_rel _ _ w hw, rfl, rfl, rfl,
+    ⟨⟨[], List.Pairwise.nil⟩, collT_nil_rel rfl hp, .nil⟩, initTables_rel v.machines ht⟩
 
 end
 
