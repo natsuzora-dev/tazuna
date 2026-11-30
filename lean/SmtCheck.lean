@@ -517,7 +517,7 @@ def familyQuestions : Except String (List (String × TypedScript)) := do
   let ov : ServiceV := { eventSvc with name := "open", invariants := .closed noRulesE }
   let oL := svcLayout ov 3
   let osenv ← (ServiceEnv.of oL ov (shapes ov)).mapError fun r => s!"no step environment: {repr r}"
-  let (_, oqs) ← (questions oL prelude [] ov osenv (.event eventI (.var 5))).mapError fun r => s!"no questions: {repr r}"
+  let (_, oqs) ← (questions oL prelude [] ov osenv (.event eventI (.var (stateWidth ov)))).mapError fun r => s!"no questions: {repr r}"
   let some bound := oqs.find? (·.target.isNone) | throw "no bound question"
   let some target := qs.find? (·.target == some (.invariant none "small")) | throw "no question about small"
   let pL := commuteLayoutOf 3

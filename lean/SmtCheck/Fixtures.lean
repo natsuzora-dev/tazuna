@@ -275,8 +275,6 @@ def writeShapesOf (m : MachineV recordsT .int) : List (PendingShape (writeSvcOf 
 
 def writeShapes : List (PendingShape writeSvc.event) := writeShapesOf startM
 
-def writeLayout (slots : Nat) : Layout := svcLayout writeSvc slots
-
 def writeScript (slots : Nat) : Except String Script :=
   boundScript (svcLayout writeSvc slots) writeSites writeSvc fun _ => pure (.event ⟨0, by decide⟩ (.var (stateWidth writeSvc)))
 
@@ -286,13 +284,11 @@ def clockFireSvc : ServiceV := { writeSvcOf dueM with name := "k", cascade := 2 
 
 def dueSites : List AnySite := Tazuna.Ir.Expr.sites .nil (startEffectOf dueT)
 
-def dueLayout (slots : Nat) : Layout := svcLayout (writeSvcOf dueM) slots
-
 def clockShapes : List (PendingShape clockFireSvc.event) := shapes clockFireSvc
 
 def clockFireScript (slots : Nat) : Except String Script :=
   let w := stateWidth clockFireSvc
-  boundScript (dueLayout slots) dueSites clockFireSvc fun _ => pure (.clock (.var w) (some (⟨0, by decide⟩, .var (w + 1))))
+  boundScript (svcLayout (writeSvcOf dueM) slots) dueSites clockFireSvc fun _ => pure (.clock (.var w) (some (⟨0, by decide⟩, .var (w + 1))))
 
 /-! A list of events in one step on `w`. -/
 
@@ -326,18 +322,14 @@ def twiceSvc : ServiceV := { writeSvc with name := "t", commands := [twiceC] }
 
 def twiceShapes : List (PendingShape twiceSvc.event) := shapes twiceSvc
 
-def twiceLayoutOf (slots : Nat) : Layout := svcLayout twiceSvc slots
-
 def twiceScriptOf (slots : Nat) : Except String Script :=
   let w := stateWidth twiceSvc
-  boundScript (twiceLayoutOf slots) writeSites twiceSvc fun _ => pure (.command ⟨0, by decide⟩ (.var w) (.var (w + 1)))
+  boundScript (svcLayout twiceSvc slots) writeSites twiceSvc fun _ => pure (.command ⟨0, by decide⟩ (.var w) (.var (w + 1)))
 
 /-! An answer on `w` to the request in pending slot 0, with wire id 2. -/
 
-def answerMLayoutOf (slots : Nat) : Layout := svcLayout writeSvc slots
-
 def answerMScriptOf (slots : Nat) : Except String Script :=
-  boundScript (answerMLayoutOf slots) writeSites writeSvc (answerAt 0 0 (.int 2) (.var (stateWidth writeSvc)))
+  boundScript (svcLayout writeSvc slots) writeSites writeSvc (answerAt 0 0 (.int 2) (.var (stateWidth writeSvc)))
 
 /-! The handle of the own command `put`. -/
 
@@ -355,10 +347,8 @@ def answerFiveE : Expr [] [.int] (.fn [Ty.result Ty.nil .str] (.list .int)) := .
 
 def answerFive : Site [.int] (.fn [Ty.result Ty.nil .str] (.list .int)) := ⟨⟨"m.f22", 1⟩, [], .nil, rfl, rfl, answerFiveE⟩
 
-def internalLayoutOf (slots : Nat) : Layout := svcLayout twiceSvc slots (siteParts answerFive)
-
 def internalScriptOf (slots : Nat) : Except String Script := do
-  let L := internalLayoutOf slots
+  let L := svcLayout twiceSvc slots (siteParts answerFive)
   let S := SymState.vars 0
   let (cc, cx) ← enc (CommandCode.of L twiceC)
   let (apply, ca) ← enc (twiceSvc.apply.code L)
@@ -454,11 +444,9 @@ def cascSites : List AnySite := writeSites ++ [⟨[], _, onceSite⟩]
 
 def onceKey : OwnKey := .command .int "put" .str .int .str ⟨⟨"m.f24", 1⟩, []⟩
 
-def cascLayout (cascade : Int) (slots : Nat) : Layout := svcLayout (cascSvc cascade) slots
-
 def cascEventTermsOf (cascade : Int) (slots : Nat) : Except String Script :=
   let v := cascSvc cascade
-  boundScript (cascLayout cascade slots) cascSites v fun _ =>
+  boundScript (svcLayout (cascSvc cascade) slots) cascSites v fun _ =>
     pure (.event ⟨0, by simp [v, cascSvc, writeSvc, writeSvcOf]⟩ (.var (stateWidth v)))
 
 /-! The machine `tick`: `due` whose effect, for a key below 10, is alice's `put (key + 10)` answered with no events,
@@ -486,11 +474,9 @@ def tickSites (cascade : Int) : List AnySite := (svcParts (tickSvc cascade)).sit
 
 def tickShapes (cascade : Int) : List (PendingShape (tickSvc cascade).event) := shapes (tickSvc cascade)
 
-def tickLayout (cascade : Int) (slots : Nat) : Layout := svcLayout (tickSvc cascade) slots
-
 def tickClockTermsOf (cascade : Int) (slots : Nat) : Except String Script :=
   let w := stateWidth (tickSvc cascade)
-  boundScript (tickLayout cascade slots) (tickSites cascade) (tickSvc cascade) fun _ =>
+  boundScript (svcLayout (tickSvc cascade) slots) (tickSites cascade) (tickSvc cascade) fun _ =>
     pure (.clock (.var w) (some (⟨0, Nat.zero_lt_succ _⟩, .var (w + 1))))
 
 /-! The commute service `p` keeps rows of `#(key, value)`, and alice's own commands are `ins k`, which inserts
