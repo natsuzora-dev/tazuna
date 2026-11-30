@@ -42,21 +42,18 @@ def Term.varsLts (k : Nat) : List Term → Bool
   | t :: ts => t.varsLt k && Term.varsLts k ts
 end
 
-/-- Shared terms found to read only variables below the bound, by hash. -/
-abbrev VarsCache := Std.HashMap UInt64 (List Term)
+/-- Shared terms found to read only variables below the bound. -/
+abbrev VarsCache := SharedMap Unit
 
-def VarsCache.Ok (k : Nat) (c : VarsCache) : Prop :=
-  ∀ (h : UInt64) (l : List Term), c[h]? = some l → ∀ t ∈ l, t.varsLt k = true
+abbrev VarsCache.Ok (k : Nat) (c : VarsCache) : Prop := SharedMap.Ok (fun t _ => t.varsLt k = true) c
 
--- A hash with no bucket has no terms.
-set_option linter.tazuna.silentDefault false in
 mutual
 /-- Whether every variable the term reads is below `k`, as `Term.varsLt` says, with each shared term checked once,
 kept by its hash and confirmed by `Term.same`. -/
 def Term.varsLtC (k : Nat) : Term → VarsCache → Bool × VarsCache
   | .shared h t, c =>
-    if (c.getD h []).any (·.same t) then (true, c)
-    else let (b, c) := t.varsLtC k c; (b, if b then c.insert h (t :: c.getD h []) else c)
+    if (c.find? h t).isSome then (true, c)
+    else let (b, c) := t.varsLtC k c; (b, if b then c.add h t () else c)
   | .var n, c => (decide (n < k), c)
   | .int _, c | .str _, c | .bool _, c => (true, c)
   | .not a, c | .len a, c | .is _ _ a, c | .sel _ _ _ a, c => a.varsLtC k c
@@ -99,46 +96,20 @@ def codesOf (M : Model) (S : List (Slot 1)) : List Val :=
 /-- The flags and items of the slots. -/
 def slotParts (S : List (Slot 1)) : List Term := S.flatMap fun sl => [sl.1, sl.2[0]]
 
--- A hash with no bucket has no terms.
-set_option linter.tazuna.silentDefault false in
-theorem VarsCache.ok_insert {k : Nat} {c : VarsCache} (hc : c.Ok k) (h : UInt64) {t : Term} (ht : t.varsLt k = true) :
-    VarsCache.Ok k (c.insert h (t :: c.getD h [])) := by
-  intro h' l hl u hu
-  by_cases hh : h = h'
-  · subst hh
-    simp only [Std.HashMap.getElem?_insert_self, Option.some.injEq] at hl
-    subst hl
-    rcases List.mem_cons.1 hu with rfl | hu
-    · exact ht
-    · rw [Std.HashMap.getD_eq_getD_getElem?] at hu
-      cases hg : c[h]? with
-      | none => simp [hg] at hu
-      | some l => simp only [hg, Option.getD_some] at hu; exact hc h l hg u hu
-  · simp only [Std.HashMap.getElem?_insert, beq_iff_eq, hh, ite_false] at hl
-    exact hc h' l hl u hu
-
--- A hash with no bucket has no terms.
-set_option linter.tazuna.silentDefault false in
-theorem VarsCache.varsLt_of_any {k : Nat} {c : VarsCache} (hc : c.Ok k) {h : UInt64} {t : Term}
-    (ha : (c.getD h []).any (·.same t) = true) : t.varsLt k = true := by
-  obtain ⟨u, hu, hs⟩ := List.any_eq_true.1 ha
-  rw [Std.HashMap.getD_eq_getD_getElem?] at hu
-  cases hg : c[h]? with
-  | none => simp [hg] at hu
-  | some l => simp only [hg, Option.getD_some] at hu; rw [← Term.eq_of_same hs]; exact hc h l hg u hu
-
 mutual
 theorem Term.varsLtC_ok (k : Nat) : (t : Term) → (c : VarsCache) → c.Ok k →
     (t.varsLtC k c).1 = t.varsLt k ∧ (t.varsLtC k c).2.Ok k
   | .shared h t, c, hc => by
     unfold Term.varsLtC
     split
-    · rename_i ha; exact ⟨by simp [Term.varsLt, VarsCache.varsLt_of_any hc ha], hc⟩
+    · rename_i ha
+      obtain ⟨_, hf⟩ := Option.isSome_iff_exists.1 ha
+      exact ⟨by simp [Term.varsLt, SharedMap.find?_ok hc hf], hc⟩
     · have ih := Term.varsLtC_ok k t c hc
       refine ⟨by simp [Term.varsLt, ih.1], ?_⟩
       simp only
       split
-      · rename_i hb; exact VarsCache.ok_insert ih.2 h (ih.1 ▸ hb)
+      · rename_i hb; exact SharedMap.add_ok ih.2 h (ih.1 ▸ hb)
       · exact ih.2
   | .var _, c, hc | .int _, c, hc | .str _, c, hc | .bool _, c, hc => ⟨rfl, hc⟩
   | .not a, c, hc | .len a, c, hc | .is _ _ a, c, hc | .sel _ _ _ a, c, hc => by
@@ -175,7 +146,7 @@ theorem Term.varsLtsC_ok (k : Nat) : (ts : List Term) → (c : VarsCache) → c.
 end
 
 theorem Term.varsLtsC_empty (k : Nat) (ts : List Term) : (Term.varsLtsC k ts {}).1 = Term.varsLts k ts :=
-  (Term.varsLtsC_ok k ts {} (fun _ _ hl => by simp at hl)).1
+  (Term.varsLtsC_ok k ts {} SharedMap.ok_empty).1
 
 theorem Term.varsLt_of_mem {k : Nat} : {ts : List Term} → Term.varsLts k ts = true → ∀ {t}, t ∈ ts → t.varsLt k = true
   | _ :: _, h, _, .head _ => by simp only [Term.varsLts, Bool.and_eq_true] at h; exact h.1

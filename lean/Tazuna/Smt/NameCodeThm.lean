@@ -13,47 +13,13 @@ namespace Tazuna.Smt
 
 /-! Coding with sharing is coding. -/
 
-theorem CodeCache.find?_ok {d : Nat} {c : CodeCache} (hc : c.Ok d) {h : UInt64} {t t' : Term}
-    (hf : c.find? h t = some t') : t.code d = some t' := by
-  unfold CodeCache.find? at hf
-  split at hf
-  · rename_i l hl
-    obtain ⟨p, hp, rfl⟩ := Option.map_eq_some_iff.1 hf
-    have hs : p.1.same t = true := by simpa using List.find?_some hp
-    rw [← Term.eq_of_same hs]
-    exact hc h l hl p (List.mem_of_find?_eq_some hp)
-  · cases hf
-
-theorem CodeCache.add_ok {d : Nat} {c : CodeCache} (hc : c.Ok d) (h : UInt64) {t t' : Term} (ht : t.code d = some t') :
-    (c.add h t t').Ok d := by
-  intro h' l hl p hp
-  unfold CodeCache.add at hl
-  by_cases hh : h = h'
-  · subst hh
-    split at hl
-    · rename_i l0 heq
-      simp only [Std.HashMap.getElem?_insert_self, Option.some.injEq] at hl
-      subst hl
-      rcases List.mem_cons.1 hp with rfl | hp
-      · exact ht
-      · exact hc h l0 heq p hp
-    · simp only [Std.HashMap.getElem?_insert_self, Option.some.injEq] at hl
-      subst hl
-      rcases List.mem_cons.1 hp with rfl | hp
-      · exact ht
-      · cases hp
-  · split at hl <;> simp [Std.HashMap.getElem?_insert, hh] at hl <;> exact hc h' l hl p hp
-
-theorem CodeCache.ok_empty (d : Nat) : ({} : CodeCache).Ok d := by
-  intro h l hl; simp at hl
-
 mutual
 theorem Term.codeC_ok (d : Nat) : (t : Term) → (c : CodeCache) → c.Ok d →
     (t.codeC d c).1 = t.code d ∧ (t.codeC d c).2.Ok d
   | .shared h t, c, hc => by
     unfold Term.codeC
     split
-    · rename_i t' hf; exact ⟨(CodeCache.find?_ok hc hf).symm, hc⟩
+    · rename_i t' hf; exact ⟨(SharedMap.find?_ok hc hf).symm, hc⟩
     · have ih := Term.codeC_ok d t c hc
       revert ih
       cases t.codeC d c with
@@ -63,7 +29,7 @@ theorem Term.codeC_ok (d : Nat) : (t : Term) → (c : CodeCache) → c.Ok d →
         | some t' =>
           simp only at ih ⊢
           have e : (Term.shared h t).code d = some (.shared h t') := by simp [Term.code, ← ih.1]
-          exact ⟨e.symm, CodeCache.add_ok ih.2 h e⟩
+          exact ⟨e.symm, SharedMap.add_ok ih.2 h e⟩
         | none => simp only at ih ⊢; exact ⟨by simp [Term.code, ← ih.1], ih.2⟩
   | .var _, c, hc | .int _, c, hc | .str _, c, hc | .bool _, c, hc => ⟨rfl, hc⟩
   | .not a, c, hc | .len a, c, hc | .is _ _ a, c, hc => by

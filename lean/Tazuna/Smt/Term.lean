@@ -441,22 +441,66 @@ states, each read by the next step) costs time exponential in the nesting. `Term
 value once, kept by the stored hash and confirmed by `Term.same`, as extraction does; `evalC_ok` proves it is
 `Term.denote`, and `denote_eq_denoteFast` makes compiled code use it (`csimp`, as the printer's `print_eq_printFast`). -/
 
-/-- Values of shared terms already evaluated, by the shared term's hash. -/
-abbrev EvalCache := Std.HashMap UInt64 (List (Term × Val))
+/-- What is kept of shared terms, by the shared term's hash, each entry confirmed by `Term.same`: the caches of
+evaluating, coding and abstracting terms with sharing. -/
+abbrev SharedMap (α : Type) := Std.HashMap UInt64 (List (Term × α))
 
-/-- Every value in the cache is its term's in the model. -/
-def EvalCache.Ok (M : Model) (c : EvalCache) : Prop :=
-  ∀ (h : UInt64) (l : List (Term × Val)), c[h]? = some l → ∀ p ∈ l, p.2 = p.1.denote M
+/-- Every entry of the map is a shared term with what `P` says it keeps. -/
+def SharedMap.Ok {α : Type} (P : Term → α → Prop) (c : SharedMap α) : Prop :=
+  ∀ (h : UInt64) (l : List (Term × α)), c[h]? = some l → ∀ p ∈ l, P p.1 p.2
 
-def EvalCache.find? (c : EvalCache) (h : UInt64) (t : Term) : Option Val :=
+def SharedMap.find? {α : Type} (c : SharedMap α) (h : UInt64) (t : Term) : Option α :=
   match c[h]? with
   | some l => (l.find? fun p => p.1.same t).map (·.2)
   | none => none
 
-def EvalCache.add (c : EvalCache) (h : UInt64) (t : Term) (w : Val) : EvalCache :=
+def SharedMap.add {α : Type} (c : SharedMap α) (h : UInt64) (t : Term) (a : α) : SharedMap α :=
   match c[h]? with
-  | some l => c.insert h ((t, w) :: l)
-  | none => c.insert h [(t, w)]
+  | some l => c.insert h ((t, a) :: l)
+  | none => c.insert h [(t, a)]
+
+section
+variable {α : Type} {P : Term → α → Prop} {c : SharedMap α}
+
+theorem SharedMap.find?_ok (hc : c.Ok P) {h : UInt64} {t : Term} {a : α} (hf : c.find? h t = some a) : P t a := by
+  unfold SharedMap.find? at hf
+  split at hf
+  · rename_i l hl
+    obtain ⟨p, hp, rfl⟩ := Option.map_eq_some_iff.1 hf
+    have hs : p.1.same t = true := by simpa using List.find?_some hp
+    rw [← Term.eq_of_same hs]
+    exact hc h l hl p (List.mem_of_find?_eq_some hp)
+  · cases hf
+
+theorem SharedMap.add_ok (hc : c.Ok P) (h : UInt64) {t : Term} {a : α} (ht : P t a) : (c.add h t a).Ok P := by
+  intro h' l hl p hp
+  unfold SharedMap.add at hl
+  by_cases hh : h = h'
+  · subst hh
+    split at hl
+    · rename_i l0 heq
+      simp only [Std.HashMap.getElem?_insert_self, Option.some.injEq] at hl
+      subst hl
+      rcases List.mem_cons.1 hp with rfl | hp
+      · exact ht
+      · exact hc h l0 heq p hp
+    · simp only [Std.HashMap.getElem?_insert_self, Option.some.injEq] at hl
+      subst hl
+      rcases List.mem_cons.1 hp with rfl | hp
+      · exact ht
+      · cases hp
+  · split at hl <;> simp [Std.HashMap.getElem?_insert, hh] at hl <;> exact hc h' l hl p hp
+
+theorem SharedMap.ok_empty : ({} : SharedMap α).Ok P := by
+  intro h l hl; simp at hl
+
+end
+
+/-- Values of shared terms already evaluated. -/
+abbrev EvalCache := SharedMap Val
+
+/-- Every value in the cache is its term's in the model. -/
+abbrev EvalCache.Ok (M : Model) (c : EvalCache) : Prop := SharedMap.Ok (fun t w => w = t.denote M) c
 
 -- SMT-LIB leaves a selector on a field its constructor lacks to the model, and the default stands for that value, as
 -- in `Term.denote`.
@@ -501,48 +545,18 @@ def Term.evalsC (M : Model) : List Term → EvalCache → List Val × EvalCache
   | t :: ts, c => let (x, c) := t.evalC M c; let (xs, c) := Term.evalsC M ts c; (x :: xs, c)
 end
 
-theorem EvalCache.find?_ok {M : Model} {c : EvalCache} (hc : c.Ok M) {h : UInt64} {t : Term} {w : Val}
-    (hf : c.find? h t = some w) : w = t.denote M := by
-  unfold EvalCache.find? at hf
-  split at hf
-  · rename_i l hl
-    obtain ⟨p, hp, rfl⟩ := Option.map_eq_some_iff.1 hf
-    have hs : p.1.same t = true := by simpa using List.find?_some hp
-    rw [hc h l hl p (List.mem_of_find?_eq_some hp), Term.eq_of_same hs]
-  · cases hf
-
-theorem EvalCache.add_ok {M : Model} {c : EvalCache} (hc : c.Ok M) (h : UInt64) (t : Term) :
-    (c.add h t (t.denote M)).Ok M := by
-  intro h' l hl p hp
-  unfold EvalCache.add at hl
-  by_cases hh : h = h'
-  · subst hh
-    split at hl
-    · rename_i l0 heq
-      simp only [Std.HashMap.getElem?_insert_self, Option.some.injEq] at hl
-      subst hl
-      rcases List.mem_cons.1 hp with rfl | hp
-      · rfl
-      · exact hc h l0 heq p hp
-    · simp only [Std.HashMap.getElem?_insert_self, Option.some.injEq] at hl
-      subst hl
-      rcases List.mem_cons.1 hp with rfl | hp
-      · rfl
-      · cases hp
-  · split at hl <;> simp [Std.HashMap.getElem?_insert, hh] at hl <;> exact hc h' l hl p hp
-
 mutual
 theorem Term.evalC_ok (M : Model) : (t : Term) → (c : EvalCache) → c.Ok M →
     (t.evalC M c).1 = t.denote M ∧ (t.evalC M c).2.Ok M
   | .shared h t, c, hc => by
     unfold Term.evalC
     split
-    · rename_i w hf; exact ⟨(EvalCache.find?_ok hc hf).trans rfl, hc⟩
+    · rename_i w hf; exact ⟨(SharedMap.find?_ok hc hf).trans rfl, hc⟩
     · have ih := Term.evalC_ok M t c hc
       refine ⟨by simp [Term.denote, ih.1], ?_⟩
       simp only
       rw [ih.1]
-      exact EvalCache.add_ok ih.2 h t
+      exact SharedMap.add_ok ih.2 h rfl
   | .var _, c, hc | .int _, c, hc | .str _, c, hc | .bool _, c, hc => ⟨rfl, hc⟩
   | .not a, c, hc | .len a, c, hc | .is _ _ a, c, hc | .sel _ _ _ a, c, hc => by
     have ih := Term.evalC_ok M a c hc
@@ -579,9 +593,6 @@ theorem Term.evalsC_ok (M : Model) : (ts : List Term) → (c : EvalCache) → c.
     exact ⟨by first | rfl | trivial, hs.2⟩
 end
 
-theorem EvalCache.ok_empty (M : Model) : ({} : EvalCache).Ok M := by
-  intro h l hl; simp at hl
-
 /-- The term's value, each shared term in it evaluated once. -/
 def Term.denoteFast (M : Model) (t : Term) : Val := (t.evalC M {}).1
 
@@ -589,6 +600,6 @@ def Term.denoteFast (M : Model) (t : Term) : Val := (t.evalC M {}).1
 definitions, not as trees. The theorems are about `Term.denote`, which this makes the code compute. -/
 @[csimp] theorem Term.denote_eq_denoteFast : @Term.denote = @Term.denoteFast := by
   funext M t
-  exact (Term.evalC_ok M t {} (EvalCache.ok_empty M)).1.symm
+  exact (Term.evalC_ok M t {} SharedMap.ok_empty).1.symm
 
 end Tazuna.Smt

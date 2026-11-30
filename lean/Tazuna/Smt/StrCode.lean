@@ -105,22 +105,12 @@ end
 /-! Coding with sharing, as `Term.codeC` codes names: each shared term once, so equal shared terms come out as one
 object (`scodeC_ok`). -/
 
-/-- Shared terms already coded, by the shared term's hash. -/
-abbrev SCodeCache := Std.HashMap UInt64 (List (Term × Option (Term × Srt)))
+/-- Shared terms already coded. -/
+abbrev SCodeCache := SharedMap (Option (Term × Srt))
 
 /-- Every entry of the cache is a shared term with its code. -/
-def SCodeCache.Ok (dts : List Datatype) (vars : List Srt) (lit : String → Option Nat) (c : SCodeCache) : Prop :=
-  ∀ (h : UInt64) (l : List (Term × Option (Term × Srt))), c[h]? = some l → ∀ p ∈ l, p.1.scode dts vars lit = p.2
-
-def SCodeCache.find? (c : SCodeCache) (h : UInt64) (t : Term) : Option (Option (Term × Srt)) :=
-  match c[h]? with
-  | some l => (l.find? fun p => p.1.same t).map (·.2)
-  | none => none
-
-def SCodeCache.add (c : SCodeCache) (h : UInt64) (t : Term) (r : Option (Term × Srt)) : SCodeCache :=
-  match c[h]? with
-  | some l => c.insert h ((t, r) :: l)
-  | none => c.insert h [(t, r)]
+abbrev SCodeCache.Ok (dts : List Datatype) (vars : List Srt) (lit : String → Option Nat) (c : SCodeCache) : Prop :=
+  SharedMap.Ok (fun t r => t.scode dts vars lit = r) c
 
 section
 variable (dts : List Datatype) (vars : List Srt) (lit : String → Option Nat)

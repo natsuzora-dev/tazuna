@@ -129,7 +129,7 @@ theorem TypedScript.abs_text {L : Layout} {q : TypedScript} {header lits : List 
 
 theorem Script.code_asserts {d : Nat} {s s' : Script} (h : s.code d = some s') : Term.codes d s.asserts = some s'.asserts := by
   unfold Script.code at h
-  rw [(Term.codesC_ok d s.asserts {} (CodeCache.ok_empty d)).1] at h
+  rw [(Term.codesC_ok d s.asserts {} SharedMap.ok_empty).1] at h
   cases hc : Term.codes d s.asserts with
   | none => simp [hc] at h
   | some as =>

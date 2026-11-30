@@ -15,47 +15,13 @@ namespace Tazuna.Smt
 section
 variable {dts : List Datatype} {vars : List Srt} {lit : String → Option Nat}
 
-theorem SCodeCache.find?_ok {c : SCodeCache} (hc : c.Ok dts vars lit) {h : UInt64} {t : Term} {r : Option (Term × Srt)}
-    (hf : c.find? h t = some r) : t.scode dts vars lit = r := by
-  unfold SCodeCache.find? at hf
-  split at hf
-  · rename_i l hl
-    obtain ⟨p, hp, rfl⟩ := Option.map_eq_some_iff.1 hf
-    have hs : p.1.same t = true := by simpa using List.find?_some hp
-    rw [← Term.eq_of_same hs]
-    exact hc h l hl p (List.mem_of_find?_eq_some hp)
-  · cases hf
-
-theorem SCodeCache.add_ok {c : SCodeCache} (hc : c.Ok dts vars lit) (h : UInt64) {t : Term} {r : Option (Term × Srt)}
-    (ht : t.scode dts vars lit = r) : (c.add h t r).Ok dts vars lit := by
-  intro h' l hl p hp
-  unfold SCodeCache.add at hl
-  by_cases hh : h = h'
-  · subst hh
-    split at hl
-    · rename_i l0 heq
-      simp only [Std.HashMap.getElem?_insert_self, Option.some.injEq] at hl
-      subst hl
-      rcases List.mem_cons.1 hp with rfl | hp
-      · exact ht
-      · exact hc h l0 heq p hp
-    · simp only [Std.HashMap.getElem?_insert_self, Option.some.injEq] at hl
-      subst hl
-      rcases List.mem_cons.1 hp with rfl | hp
-      · exact ht
-      · cases hp
-  · split at hl <;> simp [Std.HashMap.getElem?_insert, hh] at hl <;> exact hc h' l hl p hp
-
-theorem SCodeCache.ok_empty : ({} : SCodeCache).Ok dts vars lit := by
-  intro h l hl; simp at hl
-
 mutual
 theorem Term.scodeC_ok : (t : Term) → (c : SCodeCache) → c.Ok dts vars lit →
     (t.scodeC dts vars lit c).1 = t.scode dts vars lit ∧ (t.scodeC dts vars lit c).2.Ok dts vars lit
   | .shared h t, c, hc => by
     unfold Term.scodeC
     split
-    · rename_i r hf; exact ⟨(SCodeCache.find?_ok hc hf).symm, hc⟩
+    · rename_i r hf; exact ⟨(SharedMap.find?_ok hc hf).symm, hc⟩
     · have ih := Term.scodeC_ok t c hc
       revert ih
       cases t.scodeC dts vars lit c with
@@ -64,7 +30,7 @@ theorem Term.scodeC_ok : (t : Term) → (c : SCodeCache) → c.Ok dts vars lit �
         simp only at ih ⊢
         have e : (Term.shared h t).scode dts vars lit = r.map fun (t, s) => (.shared h t, s) := by
           simp [Term.scode, ← ih.1]
-        exact ⟨e.symm, SCodeCache.add_ok ih.2 h e⟩
+        exact ⟨e.symm, SharedMap.add_ok ih.2 h e⟩
   | .var _, c, hc | .int _, c, hc | .str _, c, hc | .bool _, c, hc | .app .., c, hc => ⟨rfl, hc⟩
   | .not a, c, hc | .len a, c, hc | .is _ _ a, c, hc | .sel _ _ _ a, c, hc => by
     have ih := Term.scodeC_ok a c hc
@@ -703,7 +669,7 @@ theorem abs_model {lits : List String} {s s' : Script} (h : s.absWith lits = som
       (∀ n, s.vars.length ≤ n → ∃ i, M'.vars n = .int i) ∧
       WellSorted s'.datatypes s'.vars M' ∧ ∀ a ∈ s'.asserts, (a.denote M').toBool = true := by
   obtain ⟨ps, hps, hall, rfl⟩ := Script.absWith_some h
-  rw [(Term.scodesC_ok s.asserts {} SCodeCache.ok_empty).1] at hps
+  rw [(Term.scodesC_ok s.asserts {} SharedMap.ok_empty).1] at hps
   let base := s.vars.length
   let S := "" :: lits ++ Term.sltStrss M s.asserts
   let litAt := litAtOf lits base

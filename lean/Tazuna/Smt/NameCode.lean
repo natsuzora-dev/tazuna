@@ -71,22 +71,11 @@ nesting. `Term.codeC` codes each shared term once, kept by its stored hash and c
 shared terms also come out as one object, which the script's extraction finds at once; `codeC_ok` proves it is
 `Term.code`, and `code_eq_codeFast` makes compiled code use it. -/
 
-/-- Shared terms already coded, by the shared term's hash. -/
-abbrev CodeCache := Std.HashMap UInt64 (List (Term × Term))
+/-- Shared terms already coded. -/
+abbrev CodeCache := SharedMap Term
 
 /-- Every entry of the cache is a shared term with its code. -/
-def CodeCache.Ok (d : Nat) (c : CodeCache) : Prop :=
-  ∀ (h : UInt64) (l : List (Term × Term)), c[h]? = some l → ∀ p ∈ l, p.1.code d = some p.2
-
-def CodeCache.find? (c : CodeCache) (h : UInt64) (t : Term) : Option Term :=
-  match c[h]? with
-  | some l => (l.find? fun p => p.1.same t).map (·.2)
-  | none => none
-
-def CodeCache.add (c : CodeCache) (h : UInt64) (t t' : Term) : CodeCache :=
-  match c[h]? with
-  | some l => c.insert h ((t, t') :: l)
-  | none => c.insert h [(t, t')]
+abbrev CodeCache.Ok (d : Nat) (c : CodeCache) : Prop := SharedMap.Ok (fun t t' => t.code d = some t') c
 
 mutual
 /-- `Term.code` with each shared term coded once. -/
