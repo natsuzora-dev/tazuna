@@ -17,8 +17,8 @@ inductive Illegal where
   | owner
   /-- A subscription names a source that no service or external lists with that name and event type. -/
   | unknownSource
-  /-- In a model's scope, a table field of the service's records has no `create` bound or more than one, or a `create`
-  reads no table field. -/
+  /-- In a model's scope, a table field of the service's records has no `create` bound or more than one, or a `create`'s
+  function is not written `fn(r) { r.field }` for a table field. -/
   | creates
   /-- A type that crosses the wire holds a function or a fresh-id source. -/
   | wireType
@@ -325,37 +325,42 @@ def Ty.defaultAlt? : (vs : List (List Ty)) → Option (Ty.semAltsWith Dsl.base v
     | Option.none => (Ty.defaultAlt? vs).map .inr
 end
 
-/-- Fields with defaults, except field `k`, which is a table of one entry. -/
-def probeFields : (fs : List Ty) → Nat → Option (Ty.semsWith Dsl.base fs).1
-  | [], _ => none
-  | .table kt vt :: fs, 0 => do
-    let entry : kt.den0 × vt.den0 := (← Ty.default? kt, ← Ty.default? vt)
-    pure (⟨[entry], List.pairwise_singleton _ _⟩, ← Ty.defaults? fs)
-  | _ :: _, 0 => none
-  | f :: fs, k + 1 => do pure (← Ty.default? f, ← probeFields fs k)
-
-/-- A value of variant `i` whose only nonempty table is its field `k`. -/
-def probeAlts : (vs : List (List Ty)) → Nat → Nat → Option (Ty.semAltsWith Dsl.base vs).1
-  | [], _, _ => none
-  | fs :: _, 0, k => (probeFields fs k).map .inl
-  | _ :: vs, i + 1, k => (probeAlts vs i k).map .inr
-
--- Probe labels for messages: a field without a label is named by its position.
+-- Table labels for messages: a field without a label is named by its position.
 set_option linter.tazuna.silentDefault false in
-/-- The table fields of a records type, each with its label and a records value whose only nonempty table it is. A
-table whose key or value type has no value never holds an entry, so it has no probe. -/
-def tableProbes (T : List TypeDecl) : (r : Ty) → List (String × r.den0)
+/-- The labels of a records type's table fields, per variant in order. A table whose key or value type has no value
+never holds an entry, so it is left out. -/
+def tableFields (T : List TypeDecl) : Ty → List String
   | .adt i _ vs =>
     let decl := (T[i]?.map (·.variants)).getD []
-    (vs.zipIdx.flatMap fun (fs, vi) => fs.zipIdx.filterMap fun (f, fi) => match f with
-      | .table .. => (probeAlts vs vi fi).map fun x =>
-        (((decl[vi]?.bind (·.fields[fi]?)).bind (·.label)).getD s!"{fi}", x)
-      | _ => none)
+    vs.zipIdx.flatMap fun (fs, vi) => fs.zipIdx.filterMap fun (f, fi) => match f with
+      | .table kt vt => if (Ty.default? kt).isSome && (Ty.default? vt).isSome then
+          some (((decl[vi]?.bind (·.fields[fi]?)).bind (·.label)).getD s!"{fi}") else none
+      | _ => none
   | _ => []
 
-/-- The labels of the table fields a create reads: those whose probe makes its table nonempty. -/
-def CreateV.reads {r : Ty} (c : CreateV r) (probes : List (String × r.den0)) : List String :=
-  probes.filterMap fun (label, x) => if (c.table.fn (x, ())).1.isEmpty then none else some label
+/-- Whether the variable is the innermost one. -/
+def Var.isHere {Γ : List Ty} {t : Ty} : Var Γ t → Bool
+  | .here => true
+  | .there _ => false
+
+section
+variable {G : List Ty}
+
+/-- The label of the field the expression reads off the innermost variable, where it is written `x.label`. -/
+def Expr.fieldOfHere? {Γ : List Ty} {t : Ty} : Expr G Γ t → Option String
+  | .field label _ _ (.var x) => if x.isHere then some label else none
+  | _ => none
+
+/-- The label of the field a function returns of its argument, where it is written `fn(r) { r.label }`. -/
+def Expr.projection? {Γ : List Ty} {t : Ty} : Expr G Γ t → Option String
+  | .lam body => body.fieldOfHere?
+  | _ => none
+
+end
+
+/-- The table field of the records a create reads: its function's source, which must be a field projection, as a
+handle's name must be a literal (`Illegal.handleName`), so the field is known without running the function. -/
+def CreateV.reads {r : Ty} (c : CreateV r) : Option String := c.table.body.projection?
 
 /-- A command, query, external command or external query handle the program makes: its name when the program writes it
 as a string literal, and its types. -/
@@ -615,17 +620,19 @@ def ModelV.illegal (T : List TypeDecl) (spec : SpecV) (m : ModelV) : List (Illeg
         sc.values.flatMap fun vs => (duplicates (vs.domains.map (·.leaf.name))).map fun t =>
           (Illegal.model, s!"{v.name}: the values of the {vs.input.kind.text} {vs.input.name} try {t}s more than once")
       let b := sc.boundsOf v
-      let probes := tableProbes T v.records
-      let reads := b.creates.map (·.reads probes)
-      let creates := (probes.filterMap fun (t, _) => match (reads.filter (·.contains t)).length with
+      let tables := tableFields T v.records
+      let reads := b.creates.map fun c => c.reads.filter tables.contains
+      let creates := (tables.filterMap fun t => match (reads.filter (· == some t)).length with
           | 0 => some (Illegal.creates, s!"{v.name}: the table {t} needs a create bound")
           | 1 => none
           | _ => some (Illegal.creates, s!"{v.name}: the table {t} has more than one create bound")) ++
-        ((reads.filter (·.isEmpty)).map fun _ =>
+        ((reads.filter (·.isNone)).map fun _ =>
           (Illegal.creates, s!"{v.name}: a create bound reads no table field of the records"))
       -- Each bound with its least legal value: `steps` 1, since a search of no depth would read as a verdict.
       let bounds : List (String × Int × Int) := [("others_at_most", b.items, 0), ("steps", b.steps, 1)] ++
-        (b.creates.zip reads).map fun (c, ts) => ("create " ++ ", ".intercalate ts, c.atMost, 0)
+        (b.creates.zip reads).map fun (c, t) => (match t with
+          | some t => "create " ++ t
+          | none => "create ", c.atMost, 0)
       let negative := bounds.filterMap fun (what, n, least) => if n < least then
           some (Illegal.bounds, if least = 0 then s!"{v.name}: the {what} bound is negative"
             else s!"{v.name}: the {what} bound is below {least}") else none

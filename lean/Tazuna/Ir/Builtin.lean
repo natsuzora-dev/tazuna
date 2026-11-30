@@ -398,7 +398,7 @@ def sig : Prim → PrimSig :=
   | .dates => ⟨"dates", "The Dates `values` tries.", [], [p "values" (.list (.point .day))], .dsl .domain [], [], false⟩
   | .create =>
     { name := "create",
-      doc := "At most this many records in the table that `table` reads, a table field of the records, at any time.",
+      doc := "At most this many records in the table field of the records that `table` reads, written `fn(r) { r.field }`, at any time.",
       tvars := ["records", "k", "v"], dataArgs := true,
       params := [l "table" (kept (.fn [a] (.table b (param 2)))), l "at_most" .int], ret := .dsl .create [a] }
   | .response =>

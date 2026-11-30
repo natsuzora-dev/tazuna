@@ -436,7 +436,7 @@ pub fn dates(_values: List(Date)) -> Domain {
   panic as \"tazuna's built-ins run only in the engine\"
 }
 
-/// At most this many records in the table that `table` reads, a table field of the records, at any time.
+/// At most this many records in the table field of the records that `table` reads, written `fn(r) { r.field }`, at any time.
 pub fn create(
   table _table: fn(records) -> Table(k, v),
   at_most _at_most: Int,
