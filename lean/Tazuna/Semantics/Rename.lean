@@ -788,10 +788,11 @@ def DeclaredV.Self {r e c : Ty} : DeclaredV r e c → Prop
   | .query x => x.Self R
   | _ => True
 
-structure ServiceV.Self (v : ServiceV) : Prop where
+/-- A service's parts, whose subscriptions `sub` reads as written. -/
+structure ServiceOf.Self {Sub : Ty → Type} (sub : ∀ {e : Ty}, Sub e → SubscriptionDecl e) (v : ServiceOf Sub) : Prop where
   init : Ty.rel0 R v.records v.init v.init
   apply : Fun.Rel R v.apply v.apply
-  subscribes : ∀ s ∈ v.subscribes, Fun.Rel R s.wrap s.wrap
+  subscribes : ∀ s ∈ v.subscribes, Fun.Rel R (sub s).wrap (sub s).wrap
   commands : ∀ x ∈ v.commands, x.Self R
   queries : ∀ x ∈ v.queries, x.Self R
   machines : ∀ m ∈ v.machines, m.Self R
@@ -799,33 +800,29 @@ structure ServiceV.Self (v : ServiceV) : Prop where
   responses : ∀ x ∈ v.responses, x.Self R
   invariants : Fun.Rel R v.invariants v.invariants
 
+abbrev ServiceDecl.Self (v : ServiceDecl) : Prop := ServiceOf.Self R (fun s => s) v
+
+abbrev ServiceV.Self (v : ServiceV) : Prop := ServiceOf.Self R (·.toSubscriptionDecl) v.toServiceOf
+
 end Self
-
-/-- A subscription without the source `spec` finds for it. -/
-def SubscriptionV.stripped {e : Ty} (s : SubscriptionV e) : SubscriptionV e := { s with source := "" }
-
-/-- A service without what `spec` fills in, which `ServiceV.Self` does not read. -/
-def ServiceV.stripped (v : ServiceV) : ServiceV :=
-  { v with declared := [], subscribes := v.subscribes.map SubscriptionV.stripped }
 
 /-- A machine's timers, the same on both sides, keep their `due` related to itself. -/
 def TimerV.Rel (R : PBij) {k s r : Ty} (x y : Option (TimerV k s r)) : Prop := x = y → ∀ t ∈ x, Fun.Rel R t.due t.due
 
 /-- What structure values relate by. A command, query, machine or reaction is read by a step through its name, so
 related ones have the same name; a structure value that is the same on both sides keeps parts related to themselves,
-which is all a closed program's spec gives, since evaluating it relates it to itself. A service relates once `spec`'s
-additions are set aside, since `spec` writes them from the other services. The other values a spec is built from hold
-no name a step makes, so they relate trivially. -/
+which is all a closed program's spec gives, since evaluating it relates it to itself. The other values a spec is built
+from hold no name a step makes, so they relate trivially. -/
 def Dsl.relV (R : PBij) : (k : Dsl) → (a : List Ty) → (Dsl.val k a).1 → (Dsl.val k a).1 → Prop
   | .fresh, _, x, y => R.rel x y
   | .effect, [_], x, y => EffectV.Rel R x y
   | .closure, [_], f, g => Fun.Rel R f g
   | .effectClosure, [.fn _ _], f, g => f = g → Ty.rel0 R (.tuple f.Γ) f.env f.env
   | .sender, _, x, y => Sender.Rel R x y
-  | .subscription, [_], x, y => x.stripped = y.stripped → Fun.Rel R x.wrap x.wrap
+  | .subscription, [_], x, y => x = y → Fun.Rel R x.wrap x.wrap
   | .spec, _, s, s' => s = s' → ∀ v ∈ (s : SpecV).services, v.Self R
-  | .service, [_], v, w => ServiceV.stripped v.1 = ServiceV.stripped w.1 → ServiceV.Self R v.1
-  | .anyService, _, v, w => ServiceV.stripped v = ServiceV.stripped w → ServiceV.Self R v
+  | .service, [_], v, w => v = w → v.1.Self R
+  | .anyService, _, v, w => v = w → ServiceDecl.Self R v
   | .declared, [_, _, _], d, d' => d = d' → DeclaredV.Self R d
   | .command, [_, _, _, _, _], x, y => x.1.name = y.1.name ∧ (x = y → x.1.Self R)
   | .query, [_, _, _, _], x, y => x.1.name = y.1.name ∧ (x = y → x.1.Self R)

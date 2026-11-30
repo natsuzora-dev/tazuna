@@ -267,9 +267,10 @@ def Run.input (run : Run v) (k : Nat) : Input v → Except Stop (Run v)
     { run with names := ns }.finish' T v (.answer to ⟨ty, value⟩) [.answer run.state.now w a] none k
   | .event i value => do
     let sub := v.subscribes.get i
+    let some src := sub.source | throw (.internal k "the subscription has no source")
     let (ns, w) := run.names.enc T sub.event value
     let some w := w | throw (.internal k "the event has no wire form")
-    { run with names := ns }.finish' T v (.event i value) [.event run.state.now sub.source sub.name w] none k
+    { run with names := ns }.finish' T v (.event i value) [.event run.state.now src sub.name w] none k
   | .clock t none => run.finish' T v (.clock t none) [.clock t none] none k
   | .clock t (some tm) => do
     let m := v.machines.get tm.machine

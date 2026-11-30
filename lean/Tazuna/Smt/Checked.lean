@@ -91,6 +91,8 @@ structure Checked (P : List AnySite) (E : List AnyEffectSite) (T : List TypeDecl
   requests : (v.commands.map (·.name) ++ v.queries.map (·.name)).Nodup
   /-- No two subscriptions name one source's event, so an event line picks one. -/
   subscriptions : (v.subscribes.map fun sub => (sub.source, sub.name)).Nodup
+  /-- Check's unknownSource rule: every subscription has its source's owner, which an event line names. -/
+  sources : ∀ sub ∈ v.subscribes, sub.source.isSome = true
   /-- No two machines share a name, so a clock line's machine picks one. -/
   machineNames : (v.machines.map (·.name)).Nodup
   /-- No machine's `instances` gives a key at the initial records, which hold no instance. -/
@@ -285,7 +287,7 @@ theorem wireTys_wire {T : List TypeDecl} {s : SpecV} {handles : List HandleSite}
   · -- A subscription's event is a source's, which its declaring service or external checks.
     have hs := nilL (List.flatMap_eq_nil_iff.1 (nilR (nilL (nilL (nilL (nilL htop))))) v hv)
     have hunk := List.filterMap_eq_nil_iff.1 (nilR (nilL (nilL (nilL (nilL (nilL (nilL hs))))))) sub hsub
-    have hany := none_of_ite hunk
+    have hany := (Bool.and_eq_true _ _ ▸ none_of_ite hunk).2
     obtain ⟨⟨n, u⟩, hm, hnu⟩ := List.any_eq_true.1 hany
     simp only [Bool.and_eq_true, beq_iff_eq] at hnu
     obtain ⟨⟨e⟩, -⟩ := Option.isSome_iff_exists.1 hnu.2
@@ -339,9 +341,10 @@ theorem check_ok {T : List TypeDecl} {P : List AnySite} {E : List AnyEffectSite}
   have hnames := nilR (nilL (nilL (nilL (nilL (nilL (nilL (nilL (nilL (nilL (nilL hs))))))))))
   have hinits := List.filterMap_eq_nil_iff.1 (nilL (nilL (nilL (nilL (nilL (nilL (nilL (nilL (nilL (nilL (nilL hs)))))))))))
   have htables := List.filterMap_eq_nil_iff.1 (nilR hs)
+  have hunknown := List.filterMap_eq_nil_iff.1 (nilR (nilL (nilL (nilL (nilL (nilL (nilL hs)))))))
   refine ⟨hP, hreach v hv, fun m hm => ?_, fun q hq => ?_, ⟨?_, fun m hm => ?_⟩,
-    fun x hx => ?_, hloaded v hv, ⟨?_, fun m hm => ?_, ?_, ?_⟩, hok v hv, ?_, ?_, ?_, fun m hm => ?_,
-    v.literalRules_of_ruleNameRules (hrules v hv)⟩
+    fun x hx => ?_, hloaded v hv, ⟨?_, fun m hm => ?_, ?_, ?_⟩, hok v hv, ?_, ?_, fun sub hsub => ?_, ?_,
+    fun m hm => ?_, v.literalRules_of_ruleNameRules (hrules v hv)⟩
   · simpa using none_of_ite (hkeys m hm)
   · exact isFn_of_wire _ (none_of_ite (hwire (q.name ++ " output", q.output)
       (List.mem_append_left _ (List.mem_append_right _ (List.mem_flatMap.2 ⟨q, hq, by simp⟩)))))
@@ -363,6 +366,7 @@ theorem check_ok {T : List TypeDecl} {P : List AnySite} {E : List AnyEffectSite}
     split at h2
     · assumption
     · cases h2
+  · exact (Bool.and_eq_true _ _ ▸ none_of_ite (hunknown sub hsub)).1
   · exact nodup_of_duplicates (List.map_eq_nil_iff.1 (nilR hnames))
   · have h := hinits m hm
     cases he : (m.instances.fn (v.init, ())).isEmpty

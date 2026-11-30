@@ -437,8 +437,8 @@ this from compiling until it is listed or matched as `_`; `rootUses_eq` then hol
 commands and queries the service lists and the externals' declarations, whose functions a step reaches through the
 program's sites; `scenarios` run in `test` alone. -/
 def keptUses : ServiceV → List Uses
-  | ⟨_name, _records, _event, _caller, _init, apply, subscribes, _declares, commands, queries, _sources, machines,
-      reactions, invariants, responses, _cascade, _scenarios, _declared⟩ =>
+  | ⟨⟨_name, _records, _event, _caller, _init, apply, subscribes, _declares, commands, queries, _sources, machines,
+      reactions, invariants, responses, _cascade, _scenarios⟩, _declared⟩ =>
     [apply.uses, invariants.uses] ++
       commands.flatMap (fun (⟨_name, _input, _rejection, _callers, accepts, decide, ensures⟩ : CommandV _records _event _caller) =>
         [accepts.uses, decide.uses, ensures.uses]) ++
@@ -449,13 +449,13 @@ def keptUses : ServiceV → List Uses
         [instances.uses, on.uses] ++ timer.toList.map (fun (⟨due, _firing⟩ : TimerV _ _ _) => due.uses) ++
           [invariants.uses, effect.uses]) ++
       reactions.map (fun (⟨_name, react⟩ : ReactionV _records _event) => react.uses) ++
-      subscribes.map (fun (⟨_source, _name, _sourceEvent, wrap⟩ : SubscriptionV _event) => wrap.uses) ++
+      subscribes.map (fun (⟨⟨_name, _sourceEvent, wrap⟩, _source⟩ : SubscriptionV _event) => wrap.uses) ++
       responses.flatMap (fun (⟨_name, after, then_, _within, deadline⟩ : ResponseV _records _event) =>
         [after.uses, then_.uses, deadline.uses])
 
 /-- `rootUses` reads every kept function of the service. -/
 theorem rootUses_eq (v : ServiceV) : rootUses v = keptUses v := by
-  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _⟩ := v
+  obtain ⟨⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _⟩, _⟩ := v
   rfl
 
 /-- The handles of `H` a send can make. -/

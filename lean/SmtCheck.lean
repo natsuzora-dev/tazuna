@@ -489,7 +489,7 @@ def invariantsE : E (.fn [recordsT] Ty.rules) :=
 def eventSvc : ServiceV :=
   { name := "e", records := recordsT, event := evT, caller := .str, init := Builtin.tableEmpty,
     apply := .closed applyE,
-    subscribes := [⟨"x", "set", evT, .closed wrapE⟩], declares := [], commands := [],
+    subscribes := [⟨⟨"set", evT, .closed wrapE⟩, some "x"⟩], declares := [], commands := [],
     queries := [], sources := [], machines := [], reactions := [],
     invariants := .closed invariantsE, responses := [], cascade := 0,
     scenarios := [], declared := [] }
@@ -1199,7 +1199,7 @@ def createsB (atMostB : Int) : List (CreateV recordsB) :=
 def boundSvc : ServiceV :=
   { name := "b", records := recordsB, event := evT, caller := .str,
     init := ((Builtin.tableEmpty, Builtin.tableEmpty, ()) : recordsB.den0), apply := .closed applyB,
-    subscribes := [⟨"x", "set", evT, .closed wrapE⟩], declares := [], commands := [], queries := [], sources := [],
+    subscribes := [⟨⟨"set", evT, .closed wrapE⟩, some "x"⟩], declares := [], commands := [], queries := [], sources := [],
     machines := [], reactions := [], invariants := .closed (.lam (.list .nil)), responses := [],
     cascade := 0, scenarios := [], declared := [] }
 
@@ -1881,7 +1881,7 @@ and the step really holds four. -/
 def wrapIntE : E (.fn [.int] .int) := .lam (.var .here)
 
 def writeSvcOf (m : MachineV recordsT .int) : ServiceV :=
-  { insertSvc with name := "w", queries := [], subscribes := [⟨"x", "set", .int, .closed wrapIntE⟩],
+  { insertSvc with name := "w", queries := [], subscribes := [⟨⟨"set", .int, .closed wrapIntE⟩, some "x"⟩],
                    machines := [m], declared := [("mail", .externalCommand "send" .int Ty.nil Ty.nil)] }
 
 def writeSvc : ServiceV := writeSvcOf startM

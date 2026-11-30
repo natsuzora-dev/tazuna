@@ -453,6 +453,9 @@ theorem runInput_ok (chk : Smt.Checked P E T v) {run : Run v} (hinv : Inv P run.
   | event i value =>
     unfold Run.input
     dsimp only
+    obtain ⟨src, hsrc⟩ := Option.isSome_iff_exists.1 (chk.sources _ (List.get_mem _ i))
+    rw [hsrc]
+    dsimp only
     obtain ⟨h1, h3⟩ := Names.enc_ok hok (wire_encodes chk (subscribe_wire i)) value
     revert h1 h3
     generalize run.names.enc T (v.subscribes.get i).event value = q

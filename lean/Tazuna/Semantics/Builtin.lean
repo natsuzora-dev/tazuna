@@ -118,8 +118,7 @@ def Ty.toOption {t : Ty} : (Ty.option t).den → Option t.den
   | .inl (x, ()) => Option.some x
   | .inr _ => Option.none
 
--- The built-in's arity (`Prim.ok`) guarantees the type argument, so that default is never read. A subscription
--- whose event no source declares has no owner, which the empty name says.
+-- The built-in's arity (`Prim.ok`) guarantees the type argument, so that default is never read.
 set_option linter.tazuna.silentDefault false in
 /-- The value of a built-in at the type arguments `args`, which meet its demands. -/
 def Prim.den : (p : Prim) → (args : List Ty) → p.ok args = true → (p.ty.inst args).den
@@ -164,22 +163,21 @@ def Prim.den : (p : Prim) → (args : List Ty) → p.ok args = true → (p.ty.in
   | .instantIsAfter, _, _ => fun (a, b, ()) => Ty.ofBool (decide ((show Int from b) < (show Int from a)))
   | .require, _, _ => fun (holds, rejection, next, ()) => if Ty.toBool holds then next () else Ty.error rejection
   | .spec, _, _ => fun (services, externals, ()) =>
-    let services : List ServiceV := services
+    let services : List ServiceDecl := services
     let externals : List ExternalV := externals
     let declared := externals.flatMap fun x => x.declares.map (x.name, ·)
     let sources := services.flatMap (fun v => v.sources.map fun (n, t) => (v.name, n, t)) ++
       externals.flatMap fun x => x.declares.filterMap fun | .source n t => some (x.name, n, t) | _ => none
-    let ownerOf (name : String) (t : Ty) : String :=
-      ((sources.find? fun (_, n, u) => n == name && (Ty.same t u).isSome).map (·.1)).getD ""
-    ⟨services.map fun v => { v with declared, subscribes := v.subscribes.map fun sub =>
-      { sub with source := ownerOf sub.name sub.event } }, externals⟩
+    let ownerOf (name : String) (t : Ty) : Option String :=
+      (sources.find? fun (_, n, u) => n == name && (Ty.same t u).isSome).map (·.1)
+    ⟨services.map (·.resolve declared ownerOf), externals⟩
   | .service, args, h => let d := Prim.dataOf h rfl
     fun (name, init, apply, subscribes, declares, machines, reactions, invariants, responses, cascade, scenarios, ()) =>
     let R := (Ty.param 0).inst args
     let E := (Ty.param 1).inst args
     let C := (Ty.param 2).inst args
     let declares : List (DeclaredV R E C) := declares
-    let v : ServiceV :=
+    let v : ServiceDecl :=
       { name := name.1, records := R, event := E, caller := C,
         init := Prim.dn d (.param 0) rfl init, apply,
         subscribes, machines, reactions,
@@ -187,9 +185,8 @@ def Prim.den : (p : Prim) → (args : List Ty) → p.ok args = true → (p.ty.in
         commands := declares.filterMap fun | .command x => some x | _ => none,
         queries := declares.filterMap fun | .query x => some x | _ => none,
         sources := declares.filterMap fun | .source n t => some (n, t) | _ => none,
-        invariants, responses, cascade, scenarios,
-        declared := [] }
-    Subtype.mk (p := fun (v : ServiceV) => v.records = R) v rfl
+        invariants, responses, cascade, scenarios }
+    Subtype.mk (p := fun (v : ServiceDecl) => v.records = R) v rfl
   | .eraseService, _, _ => fun (v, ()) => v.1
   | .command, args, h => let d := Prim.dataOf h rfl
     fun (name, callers, accepts, decide, ensures, ()) =>
@@ -246,10 +243,10 @@ def Prim.den : (p : Prim) → (args : List Ty) → p.ok args = true → (p.ty.in
       ((Ty.param 4).inst args) := q
     .query q.1.name ((Ty.param 2).inst args) _ _ (Prim.dn d (.param 3) rfl input) onAnswer
   | .subscribe, args, _ => fun (name, wrap, ()) =>
-    { source := "", name, event := (Ty.param 1).inst args, wrap }
+    { name, event := (Ty.param 1).inst args, wrap }
   | .model, _, _ => fun (scopes, rlimit, ()) => { scopes, rlimit }
   | .scope, args, _ => fun (v, creates, items, steps, exploreDepth, exploreStates, waits, vs, ()) =>
-    let v : { v : ServiceV // v.records = (Ty.param 0).inst args } := v
+    let v : { v : ServiceDecl // v.records = (Ty.param 0).inst args } := v
     { service := v.1.name, records := (Ty.param 0).inst args, creates, items, steps, exploreDepth, exploreStates,
       waits, values := vs }
   | .values, _, _ => fun (input, domains, ()) => ⟨_, _, _, input, domains⟩

@@ -521,8 +521,9 @@ def SpecV.illegal (T : List TypeDecl) (s : SpecV) (handles : List HandleSite) (c
     let stateList := ("records", v.records) :: v.machines.map fun m => (m.name ++ " state", m.state)
     let stateTypes := stateList.filterMap
       fun (what, t) => if t.wire then none else some (Illegal.stateType, s!"{v.name}: the {what} type is stored state, so it holds no functions")
+    -- `spec` finds the owner from the same sources; the list gives the event's type a source's own checks.
     let unknown := v.subscribes.filterMap fun sub =>
-      if sources.any fun (n, t) => n == sub.name && (Ty.same t sub.event).isSome then none
+      if sub.source.isSome && sources.any fun (n, t) => n == sub.name && (Ty.same t sub.event).isSome then none
       else some (Illegal.unknownSource, s!"{v.name} subscribes to the source {sub.name}, which no service or external declares with its event type")
     let rejections := v.commands.filterMap fun c => if c.rejection.rejectable then none else
       some (Illegal.rejection, s!"{v.name}.{c.name}: the rejection type is no custom type, Nil or Never")

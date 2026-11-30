@@ -1169,6 +1169,8 @@ theorem inLine_reads (chk : Smt.Checked P E T v) {w : Run v} {s : State v} (hg :
       simp [readIn, hnow, hwire, hq, hdec _ rfl]
   | event i value =>
     unfold Run.input at hw
+    obtain ⟨src, hsrc⟩ := Option.isSome_iff_exists.1 (chk.sources _ (List.get_mem _ i))
+    simp only [hsrc] at hw
     rcases h1 : w.names.enc T (v.subscribes.get i).event value with ⟨ns1, ew⟩
     simp only [h1] at hw
     obtain ⟨e1, rfl⟩ := enc_eq h1
@@ -1178,11 +1180,12 @@ theorem inLine_reads (chk : Smt.Checked P E T v) {w : Run v} {s : State v} (hg :
     simp only [he] at hw
     obtain ⟨value', hde, hse⟩ := dec_same (wire_ordered chk (subscribe_wire i)).1
       (wire_ordered chk (subscribe_wire i)).2 (named hn1 (.refl _)) he
-    have hfin : finIdx v.subscribes (fun sub => sub.source == (v.subscribes.get i).source &&
-        sub.name == (v.subscribes.get i).name) = some i :=
-      finIdx_eq (by simp) fun j hj => nodup_get_inj (f := fun sub => (sub.source, sub.name)) chk.subscriptions
+    have hfin : finIdx v.subscribes (fun sub => sub.source == some src &&
+        sub.name == (v.subscribes.get i).name) = some i := by
+      rw [← hsrc]
+      exact finIdx_eq (by simp) fun j hj => nodup_get_inj (f := fun sub => (sub.source, sub.name)) chk.subscriptions
         (by simp only [Bool.and_eq_true, beq_iff_eq] at hj; simpa using hj)
-    refine ⟨.event w.state.now (v.subscribes.get i).source (v.subscribes.get i).name ew, .event i value', none,
+    refine ⟨.event w.state.now src (v.subscribes.get i).name ew, .event i value', none,
       { w with names := ns1 }, rfl, rfl, hn1.symm, hw, rfl, ?_, .event i hse,
       fun _ => noAnswer w.state _ (fun _ _ _ h => nomatch h) (fun _ _ _ h => nomatch h), fun a' b' => ?_⟩
     · simp only [List.get_eq_getElem] at hfin hde

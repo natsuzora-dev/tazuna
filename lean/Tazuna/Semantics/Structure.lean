@@ -168,14 +168,18 @@ structure ExternalV where
   name : String
   declares : List ExternalDeclaredV
 
-/-- Another service's or an external's source, whose events this service receives as its own. -/
-structure SubscriptionV (e : Ty) where
-  /-- The service or external that lists the source with this name and event type, which `spec` finds; empty when
-  none does. -/
-  source : String
+/-- Another service's or an external's source, whose events this service receives as its own, as `subscribe` writes
+it. -/
+structure SubscriptionDecl (e : Ty) where
   name : String
   event : Ty
   wrap : Fun (Ty.fn [event] e)
+
+/-- A subscription in a spec. -/
+structure SubscriptionV (e : Ty) extends SubscriptionDecl e where
+  /-- The service or external that lists the source with this name and event type, which `spec` finds; check rejects
+  a subscription with none (`Illegal.unknownSource`). -/
+  source : Option String
 
 /-- A bound on the records the table `table` reads from the records holds at any time. `table` is kept, so the
 bound's encoding reads the table through the accessor's code. -/
@@ -293,14 +297,15 @@ structure ScopeV where
   waits : List Int
   values : List ValuesV
 
-structure ServiceV where
+/-- A service, whose subscriptions are `Sub`: as `service` writes it (`ServiceDecl`), or in a spec (`ServiceV`). -/
+structure ServiceOf (Sub : Ty → Type) where
   name : String
   records : Ty
   event : Ty
   caller : Ty
   init : records.den0
   apply : Fun (Ty.fn [Ty.applyCtx records, event] records)
-  subscribes : List (SubscriptionV event)
+  subscribes : List (Sub event)
   /-- What it declares, as written. -/
   declares : List (DeclaredV records event caller)
   /-- The commands it lists. -/
@@ -316,9 +321,29 @@ structure ServiceV where
   it faults. -/
   cascade : Int
   scenarios : List (ScenarioV records event caller)
-  /-- The commands and queries the spec's externals list, each with its external, which `spec` fills in: an effect
-  may request only these. -/
+
+/-- A service as `service` writes it, before `spec` sees the services and externals around it. -/
+abbrev ServiceDecl := ServiceOf SubscriptionDecl
+
+/-- A service in a spec: each subscription with its source's owner, and what the spec's externals declare. -/
+structure ServiceV extends ServiceOf SubscriptionV where
+  /-- The commands and queries the spec's externals list, each with its external: an effect may request only these. -/
   declared : List (String × ExternalDeclaredV)
+
+/-- The service `spec` builds from the one written, given what the spec's externals declare and the owner of each
+source by its name and event type. -/
+def ServiceDecl.resolve (d : ServiceDecl) (declared : List (String × ExternalDeclaredV))
+    (ownerOf : String → Ty → Option String) : ServiceV :=
+  { d with subscribes := d.subscribes.map fun s => { s with source := ownerOf s.name s.event }, declared }
+
+/-- The service as written, without what `spec` resolved. -/
+def ServiceV.decl (v : ServiceV) : ServiceDecl :=
+  { v.toServiceOf with subscribes := v.subscribes.map (·.toSubscriptionDecl) }
+
+/-- `resolve` keeps the service as written, so equal specs come from equal services as written. -/
+theorem ServiceDecl.decls_resolve (ds : List ServiceDecl) (declared : List (String × ExternalDeclaredV))
+    (ownerOf : String → Ty → Option String) : (ds.map (·.resolve declared ownerOf)).map ServiceV.decl = ds := by
+  simp [ServiceV.decl, ServiceDecl.resolve, Function.comp_def]
 
 /-- The cascade bound as a count; check rejects a negative one (`Illegal.bounds`). -/
 def ServiceV.cascadeNat (v : ServiceV) : Nat := v.cascade.toNat
@@ -362,8 +387,8 @@ def Dsl.val : Dsl → List Ty → Sem
   | k, args =>
     let carrier : Type := match k, args with
       | .spec, _ => SpecV
-      | .service, [r] => { v : ServiceV // v.records = r }
-      | .anyService, _ => ServiceV
+      | .service, [r] => { v : ServiceDecl // v.records = r }
+      | .anyService, _ => ServiceDecl
       | .command, [r, e, c, i, j] => CommandOf r e c i j
       | .query, [r, c, i, o] => QueryOf r c i o
       | .machine, [r, e, k, s] => { m : MachineV r e // m.key = k ∧ m.state = s }
@@ -377,7 +402,7 @@ def Dsl.val : Dsl → List Ty → Sem
       | .source, [_] => String
       | .declared, [r, e, c] => DeclaredV r e c
       | .effect, [e] => EffectV e
-      | .subscription, [e] => SubscriptionV e
+      | .subscription, [e] => SubscriptionDecl e
       | .model, _ => ModelV
       | .scope, _ => ScopeV
       | .values, _ => ValuesV

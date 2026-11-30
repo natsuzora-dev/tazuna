@@ -211,49 +211,6 @@ theorem Prim.comparable0 {p : Prim} {args : List Ty} (h : p.ok args = true) (hp 
   | none => rw [e] at this; cases this
   | some t => rw [e] at this; simpa using this
 
-/-- Services whose lists relate, with the same parts once `spec`'s additions are set aside, keep parts related to
-themselves. -/
-theorem Self.of_stripped {vs ws : List ServiceV}
-    (h : Forall2 (fun v w => ServiceV.stripped v = ServiceV.stripped w → ServiceV.Self R v) vs ws)
-    (he : vs.map ServiceV.stripped = ws.map ServiceV.stripped) : ∀ v ∈ vs, ServiceV.Self R v := by
-  induction vs generalizing ws with
-  | nil => intro _ hv; nomatch hv
-  | cons v vs ih =>
-    cases ws with
-    | nil => exact h.elim
-    | cons w ws =>
-      simp only [List.map_cons, List.cons.injEq] at he
-      intro x hx
-      rcases List.mem_cons.1 hx with rfl | hx
-      · exact h.1 he.1
-      · exact ih h.2 he.2 x hx
-
-/-- Items that are the same once stripped relate to themselves where the relation says so. -/
-theorem self_of_map {α : Type} {c : α → α} {P : α → Prop} {xs ys : List α}
-    (h : Forall2 (fun x y => c x = c y → P x) xs ys) (he : xs.map c = ys.map c) : ∀ x ∈ xs, P x := by
-  induction xs generalizing ys with
-  | nil => intro _ hx; nomatch hx
-  | cons x xs ih =>
-    cases ys with
-    | nil => exact h.elim
-    | cons y ys =>
-      simp only [List.map_cons, List.cons.injEq] at he
-      intro z hz
-      rcases List.mem_cons.1 hz with rfl | hz
-      · exact h.1 he.1
-      · exact ih h.2 he.2 z hz
-
-theorem map_stripped (f : ServiceV → ServiceV) (hf : ∀ v, (f v).stripped = v.stripped) :
-    (l : List ServiceV) → (l.map f).map ServiceV.stripped = l.map ServiceV.stripped
-  | [] => rfl
-  | v :: l => by simp only [List.map_cons, hf, map_stripped f hf l]
-
-theorem stripped_of_map {f g : ServiceV → ServiceV} {l l' : List ServiceV}
-    (hf : ∀ v, (f v).stripped = v.stripped) (hg : ∀ v, (g v).stripped = v.stripped)
-    (h : (l.map f).map ServiceV.stripped = (l'.map g).map ServiceV.stripped) :
-    l.map ServiceV.stripped = l'.map ServiceV.stripped :=
-  (map_stripped f hf l).symm.trans (h.trans (map_stripped g hg l'))
-
 theorem Self.commands_of {r e c : Ty} {ds : List (DeclaredV r e c)} (h : ∀ d ∈ ds, d = d → DeclaredV.Self R d) :
     ∀ x ∈ ds.filterMap (fun | .command x => some x | _ => none), CommandV.Self R x := by
   intro x hx
@@ -471,36 +428,35 @@ theorem Prim.den_rel (p : Prim) (args : List Ty) (h : p.ok args = true) :
   | model => intro _ _ _; trivial
   | spec =>
     rintro ⟨vs, xs, ⟨⟩⟩ ⟨vs', xs', ⟨⟩⟩ ⟨hvs, -, -⟩ h
-    simp only [Prim.den] at h
-    have hm := congrArg (List.map ServiceV.stripped) (SpecV.mk.inj h).1
-    replace hm := stripped_of_map (fun _ => by simp [ServiceV.stripped, SubscriptionV.stripped, Function.comp_def])
-      (fun _ => by simp [ServiceV.stripped, SubscriptionV.stripped, Function.comp_def]) hm
+    have hm : vs = vs' := (ServiceDecl.decls_resolve _ _ _).symm.trans
+      ((congrArg (fun s : SpecV => s.services.map ServiceV.decl) h).trans (ServiceDecl.decls_resolve _ _ _))
+    subst hm
     intro v hv
     obtain ⟨w, hw, rfl⟩ := List.mem_map.1 hv
-    have hs := Self.of_stripped hvs hm w hw
+    have hs : ServiceDecl.Self R w := forall2_self hvs w hw rfl
     refine ⟨hs.init, hs.apply, fun s hs' => ?_, hs.commands, hs.queries, hs.machines, hs.reactions, hs.responses,
       hs.invariants⟩
     obtain ⟨s0, hs0, rfl⟩ := List.mem_map.1 hs'
     exact hs.subscribes s0 hs0
-  | eraseService => rintro ⟨v, ⟨⟩⟩ ⟨w, ⟨⟩⟩ ⟨h, -⟩; exact h
+  | eraseService => rintro ⟨v, ⟨⟩⟩ ⟨w, ⟨⟩⟩ ⟨h, -⟩ e; exact h (Subtype.ext e)
   | erase => rintro ⟨m, ⟨⟩⟩ ⟨m', ⟨⟩⟩ ⟨h, -⟩; exact h
   | service =>
     rintro ⟨n, ini, app, subs, ds, ms, xs, inv, rsp, bnd, scs, ⟨⟩⟩
       ⟨n', ini', app', subs', ds', ms', xs', inv', rsp', bnd', scs', ⟨⟩⟩
       ⟨-, hini, happ, hsubs, hds, hms, hxs, hinv, hrsp, -⟩ h
     dsimp only [Prim.den] at h
-    simp only [ServiceV.stripped] at h
-    obtain ⟨-, -, -, -, hini', rfl, hsubs', rfl, -, -, -, rfl, rfl, rfl, rfl, -⟩ := ServiceV.mk.inj h
+    obtain ⟨-, -, -, -, hini', rfl, hsubs', rfl, -, -, -, rfl, rfl, rfl, rfl, -⟩ := ServiceOf.mk.inj (congrArg Subtype.val h)
     clear h
+    obtain rfl := eq_of_heq hsubs'
     have hi := Ty.rel0_down (Ty.isData_inst (Prim.dataOf h rfl) (.param 0) rfl) hini
-    exact ⟨(congrArg (Ty.rel0 R _ _) (eq_of_heq hini')).mpr hi, happ, self_of_map hsubs (eq_of_heq hsubs'),
+    exact ⟨(congrArg (Ty.rel0 R _ _) (eq_of_heq hini')).mpr hi, happ, fun x hx => forall2_self hsubs x hx rfl,
       Self.commands_of (forall2_self hds), Self.queries_of (forall2_self hds),
       fun m hm => (forall2_self hms m hm).2 rfl, fun x hx => (forall2_self hxs x hx).2 rfl,
       fun x hx => forall2_self hrsp x hx rfl, hinv⟩
   | subscribe =>
     rintro ⟨n, w, ⟨⟩⟩ ⟨n', w', ⟨⟩⟩ ⟨-, hw, -⟩ h
-    simp only [Prim.den, SubscriptionV.stripped] at h
-    obtain ⟨-, -, -, hw'⟩ := SubscriptionV.mk.inj h
+    simp only [Prim.den] at h
+    obtain ⟨-, -, hw'⟩ := SubscriptionDecl.mk.inj h
     cases eq_of_heq hw'
     exact hw
   | externalCommand => rintro ⟨n, _⟩ ⟨n', _⟩ ⟨hn, -⟩; exact congrArg Subtype.val hn

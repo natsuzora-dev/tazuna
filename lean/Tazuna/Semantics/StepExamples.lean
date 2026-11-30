@@ -113,7 +113,7 @@ def total : QueryV .int .int :=
 def svc : ServiceV :=
   { name := "sum", records := .int, event := .int, caller := .int, init := (0 : Int),
     apply := .closed (.lam (.bin .add (applyRecordsE (.var .here)) (.var (.there .here)))),
-    subscribes := [{ source := "peer", name := "moved", event := .int, wrap := .closed (.lam (.var .here)) }],
+    subscribes := [{ source := some "peer", name := "moved", event := .int, wrap := .closed (.lam (.var .here)) }],
     declares := [.command add, .query total],
     commands := [add], queries := [total], sources := [], machines := [watch], reactions := [], scenarios := [],
     invariants := .closed (.lam (ruleE "under 50" (.bin .lt (.var .here) (.int 50)))), responses := [],
@@ -242,10 +242,10 @@ def askingUntil : List (Input asking) :=
 #guard last asking (askingUntil ++ [.answer 0 ⟨.int, (-1 : Int)⟩, .answer 0 ⟨.int, (3 : Int)⟩]) == "accepted"
 -- `spec` finds the owner of each subscribed source by its name and event type: the external that declares `moved`
 -- with Int events, not the one whose `moved` carries text.
-def specWith (xs : List ExternalV) : SpecV := Prim.spec.den [] rfl (([svc] : List ServiceV), xs, ())
+def specWith (xs : List ExternalV) : SpecV := Prim.spec.den [] rfl (([svc.decl] : List ServiceDecl), xs, ())
 #guard ((specWith [⟨"text", [.source "moved" .str]⟩, ⟨"clock", [.source "moved" .int]⟩]).services.map fun v =>
-  v.subscribes.map (·.source)) == [["clock"]]
-#guard ((specWith [⟨"text", [.source "moved" .str]⟩]).services.map fun v => v.subscribes.map (·.source)) == [[""]]
+  v.subscribes.map (·.source)) == [[some "clock"]]
+#guard ((specWith [⟨"text", [.source "moved" .str]⟩]).services.map fun v => v.subscribes.map (·.source)) == [[none]]
 #guard ((SpecV.illegal prelude (specWith [⟨"text", [.source "moved" .str]⟩]) [] [] fun _ => []) |>.filter (·.1 == .unknownSource)).length == 1
 -- Every input has one outcome.
 #guard (run prelude svc s0 [cmd 1 5, cmd 2 5, wait 3]).2.length == 3
@@ -265,7 +265,7 @@ def perKey : MachineV (.bag .int) .int :=
 def keyed : ServiceV :=
   { name := "keyed", records := .bag .int, event := .int, caller := .int, init := ([] : List Int),
     apply := .closed (.lam (applyRecordsE (.var .here))),
-    subscribes := [{ source := "p", name := "e", event := .int, wrap := .closed (.lam (.var .here)) }],
+    subscribes := [{ source := some "p", name := "e", event := .int, wrap := .closed (.lam (.var .here)) }],
     declares := [], commands := [], queries := [], sources := [], machines := [perKey], reactions := [],
     scenarios := [], invariants := .closed (.lam (.list .nil)), responses := [],
     cascade := 2,

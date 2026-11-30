@@ -83,16 +83,21 @@ structure MachineV.Reach {r e : Ty} (m : MachineV r e) : Prop where
 
 def ReactionV.Reach {r e : Ty} (x : ReactionV r e) : Prop := x.react.Reach P E
 
-/-- Every function the service keeps is a record of `P` or `E`. -/
-structure ServiceV.Reach (v : ServiceV) : Prop where
+/-- Every function the service keeps is a record of `P` or `E`; `sub` reads its subscriptions as written. -/
+structure ServiceOf.Reach {Sub : Ty → Type} (sub : ∀ {e : Ty}, Sub e → SubscriptionDecl e) (v : ServiceOf Sub) :
+    Prop where
   machines : ∀ m ∈ v.machines, m.Reach P E
   reactions : ∀ x ∈ v.reactions, x.Reach P E
   apply : v.apply.asSite ∈ P
   invariants : v.invariants.asSite ∈ P
   commands : ∀ x ∈ v.commands, x.Reach P
   queries : ∀ x ∈ v.queries, x.Reach P
-  subscribes : ∀ x ∈ v.subscribes, x.wrap.asSite ∈ P
+  subscribes : ∀ x ∈ v.subscribes, (sub x).wrap.asSite ∈ P
   responses : ∀ r ∈ v.responses, r.after.asSite ∈ P ∧ r.then_.asSite ∈ P ∧ r.deadline.asSite ∈ P
+
+abbrev ServiceDecl.Reach (v : ServiceDecl) : Prop := ServiceOf.Reach P E (fun s => s) v
+
+abbrev ServiceV.Reach (v : ServiceV) : Prop := ServiceOf.Reach P E (·.toSubscriptionDecl) v.toServiceOf
 
 def Ty.listItems {t : Ty} (xs : (Ty.list t).den) : List t.den := xs
 def Ty.bagItems {t : Ty} (xs : (Ty.bag t).den) : List t.den := xs
@@ -117,7 +122,7 @@ def Reach : (t : Ty) → t.den → Prop
   | .dsl .command [_, _, _, _, _], x => CommandV.Reach P x.1
   | .dsl .query [_, _, _, _], x => QueryV.Reach P x.1
   | .dsl .declared [_, _, _], d => DeclaredV.Reach P d
-  | .dsl .subscription [_], x => (x : SubscriptionV _).wrap.asSite ∈ P
+  | .dsl .subscription [_], x => (x : SubscriptionDecl _).wrap.asSite ∈ P
   | .dsl .response [_, _], r => (r : ResponseV _ _).after.asSite ∈ P ∧ r.then_.asSite ∈ P ∧ r.deadline.asSite ∈ P
   | .dsl .create [_], x => (x : CreateV _).table.asSite ∈ P
   | .dsl .scope _, sc => ∀ x ∈ (sc : ScopeV).creates, x.table.asSite ∈ P
@@ -126,8 +131,8 @@ def Reach : (t : Ty) → t.den → Prop
   | .dsl .anyMachine [_, _], m => MachineV.Reach P E m
   | .dsl .machineTimer [_, _, _], x => TimerV.Reach P x
   | .dsl .reaction [_, _], x => ReactionV.Reach P E x
-  | .dsl .service [_], v => ServiceV.Reach P E v.1
-  | .dsl .anyService _, v => ServiceV.Reach P E v
+  | .dsl .service [_], v => ServiceDecl.Reach P E v.1
+  | .dsl .anyService _, v => ServiceDecl.Reach P E v
   | .dsl .spec _, s => ∀ v ∈ (s : SpecV).services, ServiceV.Reach P E v
   | .dsl _ _, _ => True
 def Reaches : (ts : List Ty) → Ty.dens ts → Prop
@@ -412,7 +417,7 @@ theorem Prim.reach (p : Prim) (args : List Ty) (h : p.ok args = true) : Reach P 
   case spec =>
     rintro ⟨services, externals, ⟨⟩⟩ ⟨hs, -, -⟩ v hv
     obtain ⟨w, hw, rfl⟩ := List.mem_map.1 hv
-    have h : ServiceV.Reach P E w := hs w hw
+    have h : ServiceDecl.Reach P E w := hs w hw
     refine ⟨h.machines, h.reactions, h.apply, h.invariants, h.commands, h.queries, fun x hx => ?_, h.responses⟩
     obtain ⟨y, hy, rfl⟩ := List.mem_map.1 hx
     exact h.subscribes y hy

@@ -211,7 +211,7 @@ def readIn (s : State v) (b : Bind) : Line → Except NoInput (Input v × Option
         .error (unreadable T b t (match res with | .ok w | .error w => w) "answer" (p.external ++ "." ++ p.request.name))
   | .event t src name w => do
     if t != s.now then throw (.unread (.time t s.now))
-    let some k := finIdx v.subscribes fun sub => sub.source == src && sub.name == name
+    let some k := finIdx v.subscribes fun sub => sub.source == some src && sub.name == name
       | throw (.unread <| .unlisted "source" (src ++ "." ++ name))
     match dec T b.idOf (v.subscribes.get k).event w with
     | some x => .ok (.event k x, none)
