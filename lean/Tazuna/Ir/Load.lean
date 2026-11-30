@@ -1,5 +1,4 @@
 import Tazuna.Ir.Elab
-import Tazuna.Semantics.Sites
 
 /-! Loading a whole IR: the type table, every global's signature, the check that no global depends on itself (through
 calls, constants or function values alike), elaboration in dependency order, and the root's type. -/
@@ -319,11 +318,6 @@ def withModel (p : Program (.fn [] Ty.spec)) {G : List Ty} {d : Defs G} (pre : D
   { types := p.types, globals := modelRoot :: G, defs := .snoc d modelRoot (pairBody (p.root.liftPre pre) m),
     root := .here }
 
-/-- A model's program gives `spec()` the value `spec()`'s own program gives it. -/
-theorem withModel_spec (p : Program (.fn [] Ty.spec)) {G : List Ty} {d : Defs G} (pre : Defs.Prefix p.defs d)
-    (m : Var G (.fn [] (.dsl .model []))) : ((withModel p pre m).eval ()).1 = p.eval () :=
-  congrFun (Var.get_liftPre pre p.root) ()
-
 /-- Loads the IR as `spec()`'s program and as the model function `name`'s, whose root returns the root module's
 `spec()` beside the model: a model holds no spec of its own, so every model checks the one spec, as a TLA+ spec's
 `.cfg` files and an Alloy module's `run` commands do. The model's elaboration goes on from where `spec()`'s ended, so
@@ -334,21 +328,5 @@ def loadModel (j : Lean.Json) (name : String) :
   let ⟨st, m⟩ ← elabRoot s.pr { G := s.st.G, defs := s.st.defs, pre := .refl, done := s.st.done }
     (s.module ++ "." ++ name) (.fn [] (.dsl .model []))
   return (s.program, withModel s.program st.pre m)
-
-/-- prove, explore and search judge the `spec()` of a model's program, test and verify that of `load`'s: they are the
-one value. -/
-theorem loadModel_spec {j : Lean.Json} {name : String} {r : Program (.fn [] Ty.spec) × Program modelRoot}
-    (h : loadModel j name = .ok r) : load j = .ok r.1 ∧ (r.2.eval ()).1 = r.1.eval () := by
-  simp only [loadModel, bind, Except.bind] at h
-  cases hs : loadSpec j with
-  | error e => simp [hs] at h
-  | ok s =>
-    simp only [hs] at h
-    split at h
-    · cases h
-    · rename_i x _
-      obtain ⟨st, m⟩ := x
-      cases h
-      exact ⟨by simp [load, hs, Except.map], withModel_spec _ _ _⟩
 
 end Tazuna.Ir.Load

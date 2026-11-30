@@ -10,7 +10,7 @@ import Tazuna.Semantics.After
 import Tazuna.Smt.Prove
 import Tazuna.Smt.Reached
 import Tazuna.Smt.Cti
-import Tazuna.Ir.Examples
+import Tazuna.Semantics.LoadExamples
 import Tazuna.Semantics.Eval
 import Tazuna.Semantics.StepExamples
 import Tazuna.Semantics.RunExamples

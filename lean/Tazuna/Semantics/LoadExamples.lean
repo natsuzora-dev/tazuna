@@ -1,11 +1,10 @@
 import Lean.Data.Json.Elab
-import Tazuna.Ir.Load
-import Tazuna.Semantics.Eval
+import Tazuna.Semantics.Load
 
 /-! Hand-made IRs: one well-typed program that uses every surface construct, and one refusal per kind of converter
 bug the loader must catch. Each fixture's types are chosen so that a wrong desugaring or placement would be ill-typed. -/
 
-namespace Tazuna.Ir.Examples
+namespace Tazuna.Ir.LoadExamples
 
 open Lean (Json)
 
@@ -348,4 +347,4 @@ def useTwice (ann : Json) : Json := block 40 3 I [
 -- An IR of another version, such as the spike's (which had no `tazuna_ir`).
 #guard verdict rootStr (json% {"types": [], "functions": []}) == "missing \"tazuna_ir\" in {\"functions\":[],\"types\":[]}"
 
-end Tazuna.Ir.Examples
+end Tazuna.Ir.LoadExamples
