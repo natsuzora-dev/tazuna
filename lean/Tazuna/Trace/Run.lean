@@ -375,8 +375,11 @@ structure TraceFile where
 /-- The trace as its file holds it, one wire value per line: the header, then each line. -/
 def TraceFile.wires (tr : TraceFile) : List Wire := header tr.service :: tr.lines.map Line.toWire
 
+/-- Lines numbered from line `m + 2` on, as verify numbers a trace's lines after its header. -/
+def numberFrom (m : Nat) (L : List Line) : List (Nat × Line) := (L.zipIdx m).map fun (l, j) => (j + 2, l)
+
 /-- The lines, each with its line number in the trace's file, where the header is line 1: as verify numbers them. -/
-def TraceFile.numbered (tr : TraceFile) : List (Nat × Line) := tr.lines.zipIdx.map fun (l, k) => (k + 2, l)
+def TraceFile.numbered (tr : TraceFile) : List (Nat × Line) := numberFrom 0 tr.lines
 
 /-- Reading a trace's wire values back gives what was written: the header names its service, and every line after it
 reads as itself (`Line.ofWire_toWire`). Between the wire values and the file's text stand only Lean's JSON printer

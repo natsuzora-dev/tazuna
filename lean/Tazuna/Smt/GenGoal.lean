@@ -669,7 +669,7 @@ theorem generate_unreached (chk : Checked P E T v) (senv : ServiceEnv L v (shape
     {g : GenTarget} {fs : List (Option (PickKind v))} {B : UnrollBase v senv.nT}
     (hB : unrollBase L T P v senv fs = .ok B) (hnr : B.refused = [])
     (hun : ∀ M : Model, (∀ n (h : n < B.tys.length), VarSorted L B.tys[n] (M.vars n)) → LayoutSorted L B.tys M →
-      ∃ a ∈ (B.withGoal (genGoal L T g B.steps)).ask.script.asserts, ¬ Holds M a)
+      ∃ a ∈ (B.withGoal (genGoal L T g B.steps)).script.asserts, ¬ Holds M a)
     {ys : List (Input v)} {x : Input v} (hpk : PicksFit fs (ys ++ [x]))
     (hin : RunIn L T P v chk.callerData (Step.State.init v) (ys ++ [x]))
     (has : ∀ a ∈ Step.Assumption.ofRuns, a.Holds T (Step.State.init v) (ys ++ [x])) :

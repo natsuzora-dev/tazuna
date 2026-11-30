@@ -19,7 +19,7 @@ def reshared (depth : Nat) : Script :=
 
 /-- The unrolled run of `d` inputs with the goal its steps give as its last assertion. -/
 def unroll (L : Layout) (T : List TypeDecl) (P : List AnySite) (v : ServiceV) (senv : ServiceEnv L v (shapes v)) (d : Nat)
-    (goal : List (UnrollStep v senv.nT) → Except Refusal Term) : Except Refusal (Unrolled v senv.nT) := do
+    (goal : List (UnrollStep v senv.nT) → Except Refusal Term) : Except Refusal TypedScript := do
   let B ← unrollBase L T P v senv (List.replicate d none)
   pure (B.withGoal (← goal B.steps))
 
@@ -35,7 +35,7 @@ def unrolledSum (d : Nat) : Except String Script := do
   let L := svcLayout v 3
   let senv ← (ServiceEnv.of L v (shapes v)).mapError fun r => s!"no step environment: {repr r}"
   let u ← (unroll L prelude (svcParts v).sites v senv d fun _ => pure tt).mapError fun r => s!"no unrolling: {repr r}"
-  pure u.ask.script
+  pure u.script
 
 /-- The step scripts whose sizes are measured, each as a function of the slots (or the bound, or the levels). A whole
 step's row is the bound question `prove` asks for its input kind; an encoder's row is that encoder's assertions over

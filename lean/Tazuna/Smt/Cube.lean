@@ -289,7 +289,6 @@ theorem noModel_cubes (chk : Checked P E T v) (senv : ServiceEnv L v (shapes v))
     intro hx
     have hBc : unrollBase L T P v senv (cubeFilters d ps) = .ok B := extendBase_ok hBj hB
     refine generate_unreached chk senv hL hBc hnr (fun M hM hS => ?_) (picksFit_cube hxl hx) hin has
-    -- The cube's constants are the depth's, and its assertions hold exactly where the question's do.
     have htys : Bd.tys = B.tys := unrollBase_tys hBd hBc (by simp [cubeFilters, hp])
     have hBa : B.asserts = Bj.asserts ++ B.asserts.drop Bj.asserts.length := by
       simp only [extendBase] at hB
@@ -305,7 +304,7 @@ theorem noModel_cubes (chk : Checked P E T v) (senv : ServiceEnv L v (shapes v))
       · intro hh
         exact Term.not_holds_of_falsy _ hf (hh _ (by simp))
     refine Classical.byContradiction fun hne => hall fun a ha => ?_
-    have hA : ∀ a ∈ (B.withGoal (genGoal L T g B.steps)).ask.script.asserts, Holds M a :=
+    have hA : ∀ a ∈ (B.withGoal (genGoal L T g B.steps)).script.asserts, Holds M a :=
       fun a ha => Classical.byContradiction fun hna => hne ⟨a, ha, hna⟩
     rw [UnrollBase.holds_withGoal] at hA
     simp only [List.mem_append, List.mem_cons, List.not_mem_nil, or_false] at ha

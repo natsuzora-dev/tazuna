@@ -757,7 +757,6 @@ theorem outLines_reads {ns : Names} (hg : ns.Good) {answerTo : Option String} {r
     · exact .inl (by revert hi; cases r.outcome <;> simp [outcomeIds])
     · exact .inr (.inl hi)
     · exact .inr (.inr hi)
-  -- The events' and the sent requests' lines, after the answer's.
   have rest : ∀ (ns1 : Names) (a : List Line) (Ea : List (Expect v)), ns1.Good →
       OutNames ns ns1 (Ea.flatMap (Expect.keys T v r'.state.now)) →
       (∀ β, ns1.Fits β → Forall2 (TreeW T v β r'.state.now) Ea a) → (∀ l ∈ a, l.isIn = false) →
@@ -1320,9 +1319,6 @@ def knownRun : List IdV → State v → List (Input v) → Bool
   | seen, s, x :: xs => (x.ids T).all (fun
       | .named _ => true
       | i => seen.contains i) && knownRun (seen ++ (step T v s x).shownIds T) (step T v s x).state xs
-
-/-- Lines numbered from line `m + 2` on, as verify numbers a trace's lines after its header. -/
-def numberFrom (m : Nat) (L : List Line) : List (Nat × Line) := (L.zipIdx m).map fun (l, j) => (j + 2, l)
 
 theorem numberFrom_append (m : Nat) (A B : List Line) :
     numberFrom m (A ++ B) = numberFrom m A ++ numberFrom (m + A.length) B := by

@@ -166,7 +166,6 @@ theorem unmatched_types (s : State v) {shs : List (PendingShape v.event)} (to : 
     | ⟨[], _⟩, hlist => simp only [pendingList, List.map_nil, List.nil_perm] at hlist; simp [hlist] at hf
     | ⟨(_, x) :: _, _⟩, _ => exact nomatch x
   | sh0 :: rest, ⟨tbl, htbl, hlist⟩, senv, hu =>
-  -- The request found sits in an occupied slot with its wire id.
   have hp := List.mem_of_find?_eq_some hf
   have hpid : p.id = to := by simpa using List.find?_some hf
   replace hp := hlist.mem_iff.2 hp
@@ -188,7 +187,6 @@ theorem unmatched_types (s : State v) {shs : List (PendingShape v.event)} (to : 
   have hde := find_det hf' senv.hPE
   subst d'
   obtain ⟨j', sh', fx, vals, hj', hzv', -, hpo⟩ := relAlts_pending (L := L) y1 (sh0 :: rest) 0 y2 zv hra
-  -- The slot's test is false, so no shape of the answer's type is that entry's.
   have hslot := (holds_allT _).1 hu _ (List.mem_map_of_mem hq)
   have hkey : (y1 : Nat) = to := (pendingOf_id _ _ _).symm.trans hpid
   change zk = Val.int (Int.ofNat y1) at hzk
@@ -300,11 +298,6 @@ theorem _root_.Tazuna.Ir.Step.Inv.filterPending {s : State v} (h : Step.Inv P s)
 end
 
 section
-variable {M : Model} {L : Layout} {T : List TypeDecl}
-
-end
-
-section
 variable {v : ServiceV}
 
 /-- Whether what an answer step applies fits, for the pending request `p` the answer names by `to` and the answer `a`
@@ -403,7 +396,6 @@ theorem answer_encode {P : List AnySite} {E : List AnyEffectSite} (chk : Checked
     | sh0 :: rest, hk, ⟨tbl, htbl, hlist⟩, henc, hshs, senv =>
     rw [holds_ite_hit]
     refine imp_congr_right fun hhit => ?_
-    -- The slot holds the request `to` names, as an entry of the shape `sh`.
     obtain ⟨hhf, hhrest⟩ := (holds_and _ _).1 hhit
     obtain ⟨hheq, hhis⟩ := (holds_and _ _).1 hhrest
     obtain ⟨sv, ys, hS, hl, hw, hperm, hh⟩ := table_view (M := M) htbl h1
@@ -433,7 +425,6 @@ theorem answer_encode {P : List AnySite} {E : List AnyEffectSite} (chk : Checked
     have hfind : s.pending.find? (·.id == to) = some (sh.pending to fx) := by
       rw [find?_perm_ids hlist (pendingList_ids _ tbl.1 tbl.2), ← hpo, ← hkey]
       exact find_pending (sh0 :: rest) tbl.1 tbl.2 y (hperm.mem_iff.1 hy)
-    -- The entry's fields: the sender's key, the input, and each site's captured values.
     obtain ⟨f0, f1, f2, f3, ⟨⟩⟩ := fx
     obtain ⟨v0, vs0, rfl, -, v1, vs1, rfl, hv1, v2, vs2, rfl, hv2, v3, vs3, rfl, hv3, rfl⟩ := hfx
     have hsel (i : Nat) (w : Val) (hw : [v0, v1, v2, v3][i]? = some w) : (Term.sel de k i te).denote M = w := by
@@ -459,7 +450,6 @@ theorem answer_encode {P : List AnySite} {E : List AnyEffectSite} (chk : Checked
     have hY1 : (Ty.down (.tuple sh.fields) sh.hdata (f0, f1, f2, f3, ())).2.1 = Ty.down _ hd1 f1 := by rw [hdown]
     have hY2 : (Ty.down (.tuple sh.fields) sh.hdata (f0, f1, f2, f3, ())).2.2.1 = Ty.down _ hd2 f2 := by rw [hdown]
     have hY3 : (Ty.down (.tuple sh.fields) sh.hdata (f0, f1, f2, f3, ())).2.2.2.1 = Ty.down _ hd3 f3 := by rw [hdown]
-    -- `on_answer` at the captured values, applied to the answer.
     obtain ⟨da', na', vals3, hfa, hv3e, hrel3⟩ := hv3
     obtain rfl := find_det hfa (need_ok.1 h4)
     have hσa : Rels M L sh.answerΓ f3 σa :=
@@ -643,7 +633,6 @@ theorem answer_encode {P : List AnySite} {E : List AnyEffectSite} (chk : Checked
     have happ := v.apply.code_fn v.apply.ht happ hca
     match shs, hk, hR.pending, henc, hshs, senv with
     | sh0 :: rest, hk, ⟨tbl, htbl, hlist⟩, henc, hshs, senv =>
-    -- The slot holds the request `to` names, as an entry of the shape `sh`.
     obtain ⟨hhf, hhrest⟩ := (holds_and _ _).1 hhit
     obtain ⟨hheq, hhis⟩ := (holds_and _ _).1 hhrest
     obtain ⟨sv, ys, hS, hl, hw, hperm, hh⟩ := table_view (M := M) htbl h1
@@ -683,7 +672,6 @@ theorem answer_encode {P : List AnySite} {E : List AnyEffectSite} (chk : Checked
       simp only [step, hfind]
       rw [e]
       rfl
-    -- The entry's fields: the sender's key, the input, and each site's captured values.
     obtain ⟨f0, f1, f2, f3, ⟨⟩⟩ := fx
     obtain ⟨v0, vs0, rfl, -, v1, vs1, rfl, hv1, v2, vs2, rfl, hv2, v3, vs3, rfl, hv3, rfl⟩ := hfx
     have hsel (i : Nat) (w : Val) (hw : [v0, v1, v2, v3][i]? = some w) : (Term.sel de k i te).denote M = w := by
@@ -709,7 +697,6 @@ theorem answer_encode {P : List AnySite} {E : List AnyEffectSite} (chk : Checked
     have hY1 : (Ty.down (.tuple sh.fields) sh.hdata (f0, f1, f2, f3, ())).2.1 = Ty.down _ hd1 f1 := by rw [hdown]
     have hY2 : (Ty.down (.tuple sh.fields) sh.hdata (f0, f1, f2, f3, ())).2.2.1 = Ty.down _ hd2 f2 := by rw [hdown]
     have hY3 : (Ty.down (.tuple sh.fields) sh.hdata (f0, f1, f2, f3, ())).2.2.2.1 = Ty.down _ hd3 f3 := by rw [hdown]
-    -- `on_answer` at the captured values, applied to the answer.
     obtain ⟨da', na', vals3, hfa, hv3e, hrel3⟩ := hv3
     obtain rfl := find_det hfa (need_ok.1 h4)
     have hσa : Rels M L sh.answerΓ f3 σa :=
@@ -729,7 +716,6 @@ theorem answer_encode {P : List AnySite} {E : List AnyEffectSite} (chk : Checked
     have hevs := hoa' _ (vc, ()) hargs evs c2 h8 hc2
     have hle : (Ty.list v.event).isData = true := by simp [Ty.isData, v.event_data]
     erw [Ty.up_fn _ _ _ hta hle] at hevs
-    -- The query's `ensures` at the captured values, on the input and the answer.
     have hbroken : brokenIn M rules = Step.broken ((sh.pending to (f0, f1, f2, f3, ())).request.holds value) := by
       show brokenIn M rules = Step.broken (RequestV.holds ⟨sh.name, sh.input, sh.output, sh.rejection,
         (Ty.down (.tuple sh.fields) sh.hdata (f0, f1, f2, f3, ())).2.1,
@@ -778,7 +764,6 @@ theorem answer_encode {P : List AnySite} {E : List AnyEffectSite} (chk : Checked
         rw [rules_broken g6 _ hrs]
         rfl
     have hle : (Ty.list v.event).isData = true := by simp [Ty.isData, v.event_data]
-    -- The table without the request: its slots filtered by key, as `table.remove` does.
     have hrem : PendingRel L (sh0 :: rest) ((slotsTerm d dt (filterSlots (slotsOf d dt n 2 S.pending)
         (keepQs toT (slotsOf d dt n 2 S.pending)))).denote M) (s.pending.filter (·.id != to)) := by
       have ha := keep_aligned (L := L) (k := .dsl .fresh []) (w := pendingEntry (sh0 :: rest)) rfl (to : Nat) toT hto hS hh
@@ -794,7 +779,6 @@ theorem answer_encode {P : List AnySite} {E : List AnyEffectSite} (chk : Checked
       have hrel := table_mk (x := tbl') h1 hS' hl' hw' (hperm.filter _) hh'
       refine ⟨tbl', hrel, ?_⟩
       exact (List.Perm.of_eq (filter_pendingList (sh0 :: rest) to tbl.1)).trans (hlist.filter _)
-    -- The step itself: Invalid on a broken rule, else the events run and the invariants decide.
     let s' : State v := { s with pending := s.pending.filter (·.id != to) }
     have hnil : Step.broken ((sh.pending to (f0, f1, f2, f3, ())).request.holds value) = [] →
         Holds M cf ∧ AccRel M L T (sh0 :: rest) { state := s' } oe S.fresh 0
@@ -805,7 +789,6 @@ theorem answer_encode {P : List AnySite} {E : List AnyEffectSite} (chk : Checked
       obtain ⟨hc4, hcf⟩ : Holds M c4 ∧ Holds M cf := by
         have := (holds_ite _ _ _).1 hc45; rw [hall] at this
         simpa [Val.toBool, holds_andT] using this
-      -- The events of `on_answer`, run through the events loop.
       have hevs' : RelV L (.list v.event) (Ty.up _ hle ((sh.pending to (f0, f1, f2, f3, ())).request.onAnswer.fn (value, ())))
           (evt.denote M) := by
         show RelV L (.list v.event) (Ty.up _ hle ((sh.onAnswer.fn

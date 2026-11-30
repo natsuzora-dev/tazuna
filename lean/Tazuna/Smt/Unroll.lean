@@ -189,13 +189,6 @@ def UnrollStep.picks {v : ServiceV} {n : Nat} (st : UnrollStep v n) (k : KindSte
     Term :=
   selectsT st.sel k
 
-/-- An unrolled run's script, its steps (what a goal reads and decoding needs) and the input kinds whose encoding was
-refused, which the script therefore lacks. -/
-structure Unrolled (v : ServiceV) (n : Nat) where
-  ask : TypedScript
-  steps : List (UnrollStep v n)
-  refused : List (SymInput v (shapes v) n × Refusal)
-
 /-- An unrolled run before its goal: the datatypes, the types and sorts of its constants, its assertions, its steps,
 the input kinds refused, and the state its last step leaves (the initial state where it has none). -/
 structure UnrollBase (v : ServiceV) (n : Nat) where
@@ -212,13 +205,13 @@ def UnrollBase.script {v : ServiceV} {n : Nat} (B : UnrollBase v n) : Script :=
   ({ datatypes := B.datatypes, tys := B.tys, vars := B.vars, context := [], asserts := B.asserts } : TypedScript).script
 
 /-- The unrolled run with `goal`, a term on its steps, as its last assertion. -/
-def UnrollBase.withGoal {v : ServiceV} {n : Nat} (B : UnrollBase v n) (goal : Term) : Unrolled v n :=
-  ⟨⟨B.datatypes, B.tys, B.vars, [], B.asserts ++ [goal]⟩, B.steps, B.refused⟩
+def UnrollBase.withGoal {v : ServiceV} {n : Nat} (B : UnrollBase v n) (goal : Term) : TypedScript :=
+  ⟨B.datatypes, B.tys, B.vars, [], B.asserts ++ [goal]⟩
 
 /-- The goal is the unrolled script's last assertion: a model of the script's assertions is one of the run's and of the
 goal, and back. -/
 theorem UnrollBase.holds_withGoal {v : ServiceV} {n : Nat} {M : Model} (B : UnrollBase v n) (goal : Term) :
-    (∀ a ∈ (B.withGoal goal).ask.script.asserts, Holds M a) ↔ (∀ a ∈ B.asserts, Holds M a) ∧ Holds M goal := by
+    (∀ a ∈ (B.withGoal goal).script.asserts, Holds M a) ↔ (∀ a ∈ B.asserts, Holds M a) ∧ Holds M goal := by
   simp [UnrollBase.withGoal, TypedScript.script, or_imp, forall_and]
 
 section
