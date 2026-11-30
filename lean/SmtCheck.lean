@@ -3,7 +3,7 @@ import SmtCheck.Sizes
 
 /-! Checks what the theorems leave to the solver and to code no theorem covers. The theorems prove the encodings
 against `Term.denote`, so a case that compares a model's terms with `eval` or `step` restates a theorem; those were
-dropped (run-log 75a). What stays, by class:
+dropped. What stays, by class:
 - Not proved, the solver: z3 reads every kind of term as `Term.denote` does (`termCheck`), reads the printed text
   (`layoutCheck`), and its answers read back: values of every type (the expression cases), an unknown with its
   reason, a crash as failed (`unknownCheck`), `false` as unsat.
@@ -17,6 +17,13 @@ dropped (run-log 75a). What stays, by class:
 Usage: smt-check <z3 executable> | smt-check --sizes [budget file]. -/
 
 open Tazuna Tazuna.Ir Tazuna.Smt
+
+/-- Runs one script and reads the answer, with no cache; a script without text reads as failed. -/
+def Tazuna.Smt.Solver.run (s : Solver) (script : Script) : IO Answer := do
+  let some p := script.written s.header | return .failed noText
+  match ← s.runText p.parts.text with
+  | .ok out => return (Answer.parse out).named p.names.back
+  | .error a => return a
 
 def optI : Ty := Ty.option .int
 /-- A record with two variants that share an Int field `id` at index 0. -/

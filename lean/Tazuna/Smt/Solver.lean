@@ -130,13 +130,6 @@ theorem states it, so where it happens it is an engine bug, never a spec's undec
 def noText : String :=
   "the script has a shared term without a sort; the encoder builds none (unproved)"
 
-/-- Runs one script and reads the answer; smt-check's runner, which reads a script without text as unknown. -/
-def Solver.run (s : Solver) (script : Script) : IO Answer := do
-  let some p := script.written s.header | return .failed noText
-  match ← s.runText p.parts.text with
-  | .ok out => return (Answer.parse out).named p.names.back
-  | .error a => return a
-
 /-- Runs the keyed script, or reads its answer from the cache directory `dir` under its key, as ccache and Bazel key
 results by a digest of their inputs, so the cache keeps no script. The text holds the solver's header (resource limit,
 seeds) and `dir` is the z3 build's (`Solver.digest`), so a raised limit or another z3 asks again. Only a decided answer is kept
