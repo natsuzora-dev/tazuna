@@ -111,9 +111,6 @@ elab "#check_tazuna_reach" : command => do
     -- T3, completeness: every state a run reaches, within the slots, is the decoding of any model holding its values,
     -- so an unsat question loses no reachable state. (A model's state need not be one a run reaches.)
     ``Tazuna.Smt.decode_run,
-    -- The solver reads names of ids from outside as codes (an unsat answer is the script's: `Unsat.noModel`); a model's
-    -- codes read back as names in the codes' order, so the names keep what `<` said and stay distinct.
-    ``Tazuna.Smt.nameOf_lt,
     -- SMT-LIB text: printing then parsing gives the values back (and the terms, which values rest on), and shared
     -- definitions keep the meaning.
     ``Tazuna.Smt.Val.parse_print, ``Tazuna.Smt.shared_agrees,

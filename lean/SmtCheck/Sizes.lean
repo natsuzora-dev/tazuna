@@ -7,13 +7,12 @@ open Tazuna Tazuna.Ir Tazuna.Smt
 /-- A chain of `depth` levels where each level builds the same shared term twice as two objects, each over both
 copies of the level below: what an encoder does when it shares a term at each use instead of where it is built.
 Comparing the two copies as trees takes time exponential in depth. Its script has one definition per level, and it
-holds a string and declares the id datatype, so what the solver reads codes names and strings in it (`Script.sent`,
-`Script.absWith`). -/
+holds a string and declares the id datatype, so the solver's abstract variant codes its strings (`Script.absWith`). -/
 def reshared (depth : Nat) : Script :=
   let level (p : Term × Term) : Term × Term := ((Term.and p.1 p.2).share, (Term.and p.2 p.1).share)
   let base := Term.eq (.var 0) (.str (str! "a"))
   let (a, b) := (List.range depth).foldl (fun p _ => level p) (base, base)
-  { datatypes := [idDatatype], vars := [.str], asserts := [.and a b] }
+  { datatypes := [⟨[[.int, .int], [.str]]⟩], vars := [.str], asserts := [.and a b] }
 
 /-! The unrolled run of the example service `sum` (Semantics/StepExamples). -/
 

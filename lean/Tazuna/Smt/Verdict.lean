@@ -1,7 +1,6 @@
 import Tazuna.Smt.Prove
 import Tazuna.Semantics.After
 import Tazuna.Smt.StepSites
-import Tazuna.Smt.NameCodeThm
 import Tazuna.Smt.StrCodeThm
 import Tazuna.Smt.Sent
 
@@ -32,9 +31,6 @@ theorem varSorted_of_sorted {L : Layout} {t : Ty} {w : Val} (h : Sorted L t w) :
   · simp [Sorted] at h
   · exact h
 
-/-- The id datatype, if the layout has one: what `Script.sent` codes names in. -/
-def Layout.ids (L : Layout) : Option Nat := (L.find? .id).map (·.1)
-
 /-- The model is an SMT-LIB structure (`WellSorted`) for the declarations of every question built from the layout
 whose variables have the types `tys`: such a question declares the layout's datatypes and each variable at its type's
 sort. -/
@@ -46,25 +42,18 @@ for the declarations has variables of the types. -/
 def SortsInhabited (L : Layout) (tys : List Ty) : Prop :=
   ∃ M : Model, (∀ n (h : n < tys.length), VarSorted L tys[n] (M.vars n)) ∧ LayoutSorted L tys M
 
-/-- What the solver reads for the question (`Script.sent`): its script with names as codes where the layout has ids
-and every assertion has a variant, else its script. -/
-def TypedScript.sent (L : Layout) (q : TypedScript) : Script := q.script.sent L.ids
-
 /-- The model's variables hold values of the sorts of the question's types, strings among them only of SMT-LIB's
-domain (`Sorted`): with each name as its code, by one coding `c` (`Coded`), where the solver reads names as codes. -/
-def SentSorted (L : Layout) (q : TypedScript) (M : Model) : Prop :=
-  match L.ids.bind (q.script.code ·) with
-  | some _ => ∃ d c, L.ids = some d ∧
-    ∀ n (h : n < q.tys.length), ∃ w, VarSorted L q.tys[n] w ∧ Coded d c w (M.vars n)
-  | none => ∀ n (h : n < q.tys.length), VarSorted L q.tys[n] (M.vars n)
+domain (`Sorted`). -/
+def VarsSorted (L : Layout) (q : TypedScript) (M : Model) : Prop :=
+  ∀ n (h : n < q.tys.length), VarSorted L q.tys[n] (M.vars n)
 
-/-- The model's variables hold, by one coding `c` of strings, the values of a model with sent-sorted variables
-(`SentSorted`) with strings as codes, each by the sort the sent script declares it at (`scodeV`); the literals'
-variables the variant adds hold Ints. -/
+/-- The model's variables hold, by one coding `c` of strings, the values of a model with sorted variables
+(`VarsSorted`) with strings as codes, each by the sort the script declares it at (`scodeV`); the literals' variables
+the variant adds hold Ints. -/
 def AbsSorted (L : Layout) (q : TypedScript) (M : Model) : Prop :=
-  ∃ M₀ c, SentSorted L q M₀ ∧
-    (∀ n σ, (q.sent L).vars[n]? = some σ → n < q.tys.length → M.vars n = scodeV (q.sent L).datatypes c σ (M₀.vars n)) ∧
-    ∀ n, (q.sent L).vars.length ≤ n → ∃ i, M.vars n = .int i
+  ∃ M₀ c, VarsSorted L q M₀ ∧
+    (∀ n σ, q.script.vars[n]? = some σ → n < q.tys.length → M.vars n = scodeV q.script.datatypes c σ (M₀.vars n)) ∧
+    ∀ n, q.script.vars.length ≤ n → ∃ i, M.vars n = .int i
 
 /-- No model of the script satisfying `P` that is an SMT-LIB structure for the script's declarations (`WellSorted`)
 and gives each shared definition its body's value, as `define-fun` does (`Defs.Sat`), satisfies every assertion. -/
@@ -80,8 +69,8 @@ theorem NoModel.none {s : Script} {P : Model → Prop} (h : NoModel s P) (M : Mo
   obtain ⟨a, ha, hna⟩ := h _ (hP f) hS hf
   exact ⟨a, ha, fun hh => hna (by simpa [Holds, Term.denote_defs M f a] using hh)⟩
 
-/-- The solver found no model of a script it read for the question: of what it reads (`TypedScript.sent`), no model
-whose variables hold values of the sorts of the question's types (`SentSorted`); or of the abstract variant it reads
+/-- The solver found no model of a script it read for the question: of its script, no model whose variables hold
+values of the sorts of the question's types (`VarsSorted`); or of the abstract variant it reads
 first (`Script.absWith`, with strings as codes too, for whatever literals it names), no model whose variables hold
 such values with strings as codes (`AbsSorted`). This says no
 more than an unsat answer, because each value a model holds is one an SMT-LIB structure for the script holds:
@@ -104,102 +93,41 @@ scripts hold values: an input kind's step questions (`questions_sorts`), a commu
 response's (`resp_sorts`) and a search's cubes (`cube_sorts`). -/
 structure Unsat (L : Layout) (q : TypedScript) : Prop where
   sorts : SortsInhabited L q.tys
-  answered : NoModel (q.sent L) (SentSorted L q) ∨
-    ∃ lits s, (q.sent L).absWith lits = some s ∧ NoModel s (AbsSorted L q)
+  answered : NoModel q.script (VarsSorted L q) ∨
+    ∃ lits s, q.script.absWith lits = some s ∧ NoModel s (AbsSorted L q)
 
 /-- A question's script is its context's with its assertions added. -/
 theorem TypedScript.script_split (q : TypedScript) :
     q.script = { q.contextScript with asserts := q.contextScript.asserts ++ q.asserts } := rfl
 
 /-- What search sends for a question, its context written once and its assertions after it
-(`Script.sentPrefix`), is the text of what the solver reads for it (`TypedScript.sent`), the script `Unsat` names. -/
-theorem TypedScript.exact_text {L : Layout} {q : TypedScript} {header lits : List String} {k : Keyed}
-    (h : (q.contextScript.sentPrefix L.ids header lits).exactAsk q.asserts = some k) :
-    some (k.text ()) = (q.sent L).text header := by
-  rw [TypedScript.sent, TypedScript.script_split]
+(`Script.sentPrefix`), is the text of its script, the one `Unsat` names. -/
+theorem TypedScript.exact_text {q : TypedScript} {header lits : List String} {k : Keyed}
+    (h : (q.contextScript.sentPrefix header lits).exactAsk q.asserts = some k) :
+    some (k.text ()) = q.script.text header := by
+  rw [TypedScript.script_split]
   exact Tazuna.Smt.exact_text h
 
 /-- What search sends first for a question is the text of an abstract variant of what the solver reads for it, the
 script `Unsat` names, with the literals the prefix names. -/
-theorem TypedScript.abs_text {L : Layout} {q : TypedScript} {header lits : List String} {a : AbsPrefix} {k : Keyed}
-    (h : (q.contextScript.sentPrefix L.ids header lits).absAsk q.asserts = some (a, k)) :
-    ∃ s, (q.sent L).absWith lits = some s ∧ some (k.text ()) = s.text header := by
-  rw [TypedScript.sent, TypedScript.script_split]
+theorem TypedScript.abs_text {q : TypedScript} {header lits : List String} {a : AbsPrefix} {k : Keyed}
+    (h : (q.contextScript.sentPrefix header lits).absAsk q.asserts = some (a, k)) :
+    ∃ s, q.script.absWith lits = some s ∧ some (k.text ()) = s.text header := by
+  rw [TypedScript.script_split]
   exact Tazuna.Smt.abs_text h
 
-theorem Script.code_asserts {d : Nat} {s s' : Script} (h : s.code d = some s') : Term.codes d s.asserts = some s'.asserts := by
-  unfold Script.code at h
-  rw [(Term.codesC_ok d s.asserts {} SharedMap.ok_empty).1] at h
-  cases hc : Term.codes d s.asserts with
-  | none => simp [hc] at h
-  | some as =>
-    simp only [hc] at h
-    by_cases hg : (s.datatypes[d]? == some idDatatype) = true
-    · simp only [hg, guard, ite_true, Option.pure_def] at h
-      cases h; rfl
-    · simp [hg, guard, failure] at h
-
-/-- An unsat question has no model whose variables hold values of its types: where the solver read names as codes,
-a model would give one of what it read with each name as its code (`code_model`). -/
-theorem Script.code_datatypes {d : Nat} {s s' : Script} (h : s.code d = some s') :
-    s.datatypes[d]? = some idDatatype ∧ s'.datatypes = s.datatypes.set d codedIdDatatype := by
-  unfold Script.code at h
-  cases hc : (Term.codesC d s.asserts {}).1 with
-  | none => simp [hc] at h
-  | some as =>
-    simp only [hc] at h
-    by_cases hg : (s.datatypes[d]? == some idDatatype) = true
-    · simp only [hg, guard, ite_true, Option.pure_def] at h
-      cases h; exact ⟨by simpa using hg, rfl⟩
-    · simp [hg, guard, failure] at h
-
-theorem Script.code_vars {d : Nat} {s s' : Script} (h : s.code d = some s') : s'.vars = s.vars := by
-  unfold Script.code at h
-  cases hc : (Term.codesC d s.asserts {}).1 with
-  | none => simp [hc] at h
-  | some as =>
-    simp only [hc] at h
-    by_cases hg : (s.datatypes[d]? == some idDatatype) = true
-    · simp only [hg, guard, ite_true, Option.pure_def] at h
-      cases h; rfl
-    · simp [hg, guard, failure] at h
-
-/-- A model of the question's script whose variables hold values of its types gives one of what the solver reads for
-it: where the solver reads names as codes, the model with each name as its code (`code_model`). -/
-theorem sent_model {L : Layout} {q : TypedScript} (M : Model)
-    (hM : ∀ n (h : n < q.tys.length), VarSorted L q.tys[n] (M.vars n)) (hS : WellSorted q.datatypes q.vars M)
-    (hall : ∀ a ∈ q.script.asserts, Holds M a) :
-    ∃ M₁, SentSorted L q M₁ ∧ WellSorted (q.sent L).datatypes (q.sent L).vars M₁ ∧
-      ∀ a ∈ (q.sent L).asserts, Holds M₁ a := by
-  cases hc : L.ids.bind fun x => q.script.code x with
-  | some s' =>
-    obtain ⟨d, hd, hsc⟩ := Option.bind_eq_some_iff.1 hc
-    obtain ⟨hid, hdts⟩ := Script.code_datatypes hsc
-    obtain ⟨M', c, hcod, hsel, hall'⟩ := code_model (Script.code_asserts hsc) M q.tys.length hall hid hS
-    have e : q.sent L = s' := by simp [TypedScript.sent, Script.sent, ShareCommon.shareCommon', hc]
-    refine ⟨M', ?_, by rw [e, hdts, Script.code_vars hsc]; exact hsel, by rw [e]; exact hall'⟩
-    simp only [SentSorted, hc]
-    exact ⟨d, c, hd, fun n hn => ⟨M.vars n, hM n hn, hcod n hn⟩⟩
-  | none =>
-    have e : q.sent L = q.script := by simp [TypedScript.sent, Script.sent, ShareCommon.shareCommon', hc]
-    refine ⟨M, ?_, by rw [e]; exact hS, by rw [e]; exact hall⟩
-    simp only [SentSorted, hc]
-    exact hM
-
 /-- An unsat question has no model whose variables hold values of its types that is an SMT-LIB structure for its
-declarations: such a model gives one of what the solver reads (`sent_model`), and that one gives one of the abstract
-variant with strings as codes (`abs_model`). -/
+declarations: such a model gives one of the abstract variant with strings as codes (`abs_model`). -/
 theorem Unsat.noModel {L : Layout} {q : TypedScript} (h : Unsat L q) (M : Model)
     (hM : ∀ n (h : n < q.tys.length), VarSorted L q.tys[n] (M.vars n)) (hS : WellSorted q.datatypes q.vars M) :
     ∃ a ∈ q.script.asserts, ¬ Holds M a := by
   refine Classical.byContradiction fun hno => ?_
   have hall : ∀ a ∈ q.script.asserts, Holds M a := fun a ha => Classical.byContradiction fun hna => hno ⟨a, ha, hna⟩
-  obtain ⟨M₁, hs₁, hS₁, hall₁⟩ := sent_model M hM hS hall
   rcases h.answered with hn | ⟨_, s, hs, hn⟩
-  · obtain ⟨a, ha, hna⟩ := hn.none M₁ (fun _ => hs₁) hS₁
-    exact hna (hall₁ a ha)
-  · obtain ⟨M₂, c, hv, hi, hS₂, hall₂⟩ := abs_model hs M₁ hall₁ hS₁
-    obtain ⟨a, ha, hna⟩ := hn.none M₂ (fun _ => ⟨M₁, c, hs₁, fun n σ hn _ => hv n σ hn, hi⟩) hS₂
+  · obtain ⟨a, ha, hna⟩ := hn.none M (fun _ => hM) hS
+    exact hna (hall a ha)
+  · obtain ⟨M₂, c, hv, hi, hS₂, hall₂⟩ := abs_model hs M hall hS
+    obtain ⟨a, ha, hna⟩ := hn.none M₂ (fun _ => ⟨M, c, hM, fun n σ hn _ => hv n σ hn, hi⟩) hS₂
     exact hna (hall₂ a ha)
 
 /-- An unsat question has no model whose variables hold values of the types it was built with that is an SMT-LIB

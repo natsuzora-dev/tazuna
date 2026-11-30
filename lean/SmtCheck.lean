@@ -428,27 +428,26 @@ def perSendCheck : IO Bool := do
   IO.println s!"smt-check: own kinds per send: {owns.length} kinds, not dbl and inc each at its send's site"
   return false
 
-/-- Prints `reshared depth`, with one definition per level, and builds what the solver reads for it with and without
-names as codes, with strings as codes too: none may compare the copies as trees, which is exponential in depth and at
+/-- Prints `reshared depth`, with one definition per level, and builds its abstract variant, with strings as codes:
+neither may compare the copies as trees, which is exponential in depth and at
 40 levels never ends. Its size is the sizes budget's row; here a guard of 30 seconds, far above the milliseconds it
 takes, only stops a hang, after which the process exits at once (the work still runs), so it runs last. -/
 def reshareCheck (depth : Nat) : IO Bool := do
   let task := Task.spawn (prio := .dedicated) fun _ =>
-    let s := reshared depth
+    let s := (reshared depth).shared
     (match s.written [] with
       | some p => p.defs.entries.size
-      | none => 0, ((s.sent (some 0)).absWith (s.sent (some 0)).lits |>.isSome,
-        (s.sent none).absWith (s.sent none).lits |>.isSome))
+      | none => 0, (s.absWith s.lits).isSome)
   let start ← IO.monoMsNow
   while !(← IO.hasFinished task) && (← IO.monoMsNow) - start < 30000 do IO.sleep 10
   unless ← IO.hasFinished task do
     IO.println "smt-check: re-shared chain: did not finish in 30 s (shared copies compared as trees?)"
     IO.Process.exit 1
-  let (defs, coded, plain) := task.get
+  let (defs, abs) := task.get
   if defs != depth then
     IO.println s!"smt-check: re-shared chain: {defs} definitions, want {depth}"; return false
-  if !coded || !plain then
-    IO.println s!"smt-check: re-shared chain: no abstract variant (with codes {coded}, without {plain})"; return false
+  if !abs then
+    IO.println "smt-check: re-shared chain: no abstract variant"; return false
   return true
 
 /-- A script prints a list's items one space apart inside its parentheses, as solvers print, and a shared term once
@@ -498,7 +497,7 @@ def directCheck (solver : Solver) : IO Bool := IO.FS.withTempDir fun tmp => do
     ("another spec", solver, inputs "engine" "ir 2", unsat, false)]
   let mut ok := true
   for (what, s, ins, script, wantSat) in cases do
-    match ← s.ask dir (directKey ins name) none script with
+    match ← s.ask dir (directKey ins name) script with
     | .ok (.sat _) => if !wantSat then IO.println s!"smt-check: direct key, {what}: sat, want unsat"; ok := false
     | .ok .unsat => if wantSat then IO.println s!"smt-check: direct key, {what}: unsat, want sat"; ok := false
     | .ok a => IO.println s!"smt-check: direct key, {what}: {repr a}"; ok := false

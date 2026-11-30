@@ -46,10 +46,9 @@ def depthAt (ds : Array (Task (Option (Depth s)))) (d : Nat) : Depth s :=
     let refused := B.refused.attach.map fun ⟨p, hp⟩ => (p.1, p.2.refused (hs p hp))
     let shared := (ShareCommon.State.mk Lean.ShareCommon.persistentObjectFactory).shareCommon B
     let ls := shared.1.script.lits
-    let ids := s.L.ids
     let prefixes := (List.range d).toArray.map fun j => Thunk.mk fun _ =>
       match (ds[j]?).bind (·.get) with
-      | some (.ok r) => some ((cubePrefix r.base shared.1).contextScript.sentPrefix ids solver.header ls)
+      | some (.ok r) => some ((cubePrefix r.base shared.1).contextScript.sentPrefix solver.header ls)
       | _ => none
     .ok ⟨d, shared.1, hB, shared.2, refused, prefixes⟩
 
@@ -128,7 +127,6 @@ def searchDepths {α : Type} (what : String) (ds : Array (Task (Option (Depth s)
     | some (.ok r) => return .ok r
   -- The layout once: `CheckedService.L` derives it from the program at each use.
   let L := s.L
-  let ids := L.ids
   let mut refused : Option (SymInput s.v (shapes s.v) s.senv.nT × Refused) := none
   let mut certs : Array CoverCert := #[]
   for d in List.range' 1 (ds.size - 1) do
@@ -159,7 +157,7 @@ def searchDepths {α : Type} (what : String) (ds : Array (Task (Option (Depth s)
       let (ps, steps, q) := cube
       let j := d - ps.length
       let some pre := (rd.prefixes[j]?.map (·.get)).join | return .error (fail s!"depth {d} has no prefix for {j} steps")
-      let answer ← match ← solver.askPrefixed cache ids pre [q] (fallback := j == 0) with
+      let answer ← match ← solver.askPrefixed cache pre [q] (fallback := j == 0) with
         | .answered a _ => pure a
         | .notAsked => return .ok .split
         | .noText => return .error (fail s!"depth {d}: {noText}")
@@ -227,10 +225,10 @@ end
 /-- Whether each input kind's step breaks no target a fault breaks (its question with `breakAnyT` is unsat), in kind
 order, all asked at once; every kind is asked, so which are asked does not depend on the schedule. -/
 def breakAnyDead {L : Layout} {T : List TypeDecl} {P : List AnySite} {v : ServiceV} {senv : ServiceEnv L v (shapes v)}
-    (solver : Solver) (cache : System.FilePath) (inputs : List String) (ids : Option Nat) (service : String)
+    (solver : Solver) (cache : System.FilePath) (inputs : List String) (service : String)
     (an : Fin (shapes v).length → String) (xs : List (KindAsk L T P v senv)) : IO (Except String (List Bool)) := do
   let ts ← xs.mapM fun e => IO.asTask (prio := .dedicated) do
-    allUnsat solver cache inputs ids
+    allUnsat solver cache inputs
       [(["breaks", service, e.inp.place an], Thunk.mk fun _ => some (e.ask.ask (breakAnyT e.inp e.ask.t.out)))]
   let mut out := #[]
   for t in ts do
@@ -292,7 +290,7 @@ def searchStage (cm : CheckedModel) (name dir : String) (opts : Options) (deadli
       builds := builds.push (0, fun _ => do
         let r ← match h : kindAsks L c.T c.P v sv.senv with
           | none => pure (.ok none)
-          | some xs => pure ((← breakAnyDead solver cache inputs L.ids v.name (answerName info (shapes v)) xs).map fun any => some (⟨xs, h⟩, any))
+          | some xs => pure ((← breakAnyDead solver cache inputs v.name (answerName info (shapes v)) xs).map fun any => some (⟨xs, h⟩, any))
         anyDead.resolve r)
     for g in gs do
       let (j, r) ← Job.of do
@@ -314,7 +312,7 @@ def searchStage (cm : CheckedModel) (name dir : String) (opts : Options) (deadli
             let goal := breakT g e.inp e.ask.t.out
             if a || goal.const?.map Val.toBool == some false then return none
             some <$> IO.asTask (prio := .dedicated) do
-              allUnsat solver cache inputs L.ids
+              allUnsat solver cache inputs
                 [(["break", v.name, g.text, e.inp.place (answerName info (shapes v))], Thunk.mk fun _ => some (e.ask.ask goal))]
           let mut brk : Array Bool := #[]
           for t in ts do

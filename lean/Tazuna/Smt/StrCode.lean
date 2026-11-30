@@ -1,4 +1,4 @@
-import Tazuna.Smt.NameCode
+import Tazuna.Smt.Script
 
 /-! Strings as codes. z3's string theory is slow on most scripts of a realistic spec, though most strings there are
 only compared, or put together for an output nobody constrains. So the solver first reads an abstract variant of each
@@ -102,7 +102,7 @@ def Term.scodes (dts : List Datatype) (vars : List Srt) (lit : String → Option
   | t :: ts => scodeCons (t.scode dts vars lit) (Term.scodes dts vars lit ts)
 end
 
-/-! Coding with sharing, as `Term.codeC` codes names: each shared term once, so equal shared terms come out as one
+/-! Coding with sharing: each shared term once, so equal shared terms come out as one
 object (`scodeC_ok`). -/
 
 /-- Shared terms already coded. -/

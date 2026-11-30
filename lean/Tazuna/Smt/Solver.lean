@@ -150,12 +150,6 @@ def Solver.runKeyed (s : Solver) (dir : System.FilePath) (q : Keyed) : IO Answer
       IO.FS.rename partFile answerFile
     return a
 
-/-- The answer with each name the solver gave as a code (`Script.sent`) read as its name. -/
-def Answer.uncode (ids : Option Nat) (a : Answer) : Answer :=
-  match ids, a with
-  | some d, .sat vs => .sat (vs.map fun (n, v) => (n, v.uncode d))
-  | _, a => a
-
 /-- What asking a question gave: an answer with the keyed script that gave it, whose kept answer it is; no
 question, where the abstract variant decided nothing and the exact script was left unasked; or no text to send
 (`noText`). -/
@@ -168,41 +162,40 @@ inductive Asked where
 variables are `dts` and `vars` and whose literals are `lits`; an unsat answer is the answer, as `Unsat` reads it. A sat
 answer is confirmed by the exact script with the variant's model fixed (`confirmations`, keyed by `fixed`), whose sat
 answer is the answer; where no fixing confirms it, or the variant has no verdict, `exact` answers. Every script asked
-is cached by its own text, and an answer's names are read back (`Answer.uncode`). -/
-def Solver.overApprox (s : Solver) (dir : System.FilePath) (ids : Option Nat) (dts : List Datatype) (vars : List Srt)
+is cached by its own text. -/
+def Solver.overApprox (s : Solver) (dir : System.FilePath) (dts : List Datatype) (vars : List Srt)
     (lits : List String) (abs : Keyed) (fixed : List Term → Option Keyed) (exact : IO Asked) : IO Asked := do
   match ← s.runKeyed dir abs with
   | .unsat => return .answered .unsat abs
   | .sat vs =>
     for fixes in confirmations dts vars lits vs do
       if let some q := fixed fixes then
-        if let .sat ws ← s.runKeyed dir q then return .answered ((Answer.sat ws).uncode ids) q
+        if let .sat ws ← s.runKeyed dir q then return .answered (.sat ws) q
     exact
   | _ => exact
 
 /-- Asks what the solver reads for the prefix `p`'s script with `goals` added: its abstract variant first where it
 has one (`Solver.overApprox`), else the exact script, each written by `p` (`exact_text`, `abs_text`). Without
 `fallback`, an abstract variant that decides nothing answers unknown instead of asking the exact script: a cube that
-can still split is cheaper split (`Asked.notAsked`). Each answer read from the cache directory `dir` where kept, names
-read back where `ids` is the id datatype (`Answer.uncode`). -/
-def Solver.askPrefixed (s : Solver) (dir : System.FilePath) (ids : Option Nat) (p : SentPrefix) (goals : List Term)
+can still split is cheaper split (`Asked.notAsked`). Each answer read from the cache directory `dir` where kept. -/
+def Solver.askPrefixed (s : Solver) (dir : System.FilePath) (p : SentPrefix) (goals : List Term)
     (fallback : Bool := true) : IO Asked := do
   let exact : IO Asked := do
     let some q := p.exactAsk goals | return .noText
-    return .answered ((← s.runKeyed dir q).uncode ids) q
+    return .answered (← s.runKeyed dir q) q
   let some (a, k) := p.absAsk goals | exact
-  let some (q, _, _) := p.sent goals | return .noText
-  s.overApprox dir ids q.script.datatypes q.script.vars a.lits k (fun fixes => p.fixedAsk goals fixes)
+  let some q := p.exact.get | return .noText
+  s.overApprox dir q.script.datatypes q.script.vars a.lits k (fun fixes => p.fixedAsk goals fixes)
     (if fallback then exact else pure .notAsked)
 
-/-- Asks what the solver reads for a script (`Script.sent`, `ids` being the id datatype if the script has one), as
-the empty prefix with all its assertions (`whole_exact_text`, `whole_abs_text`), its abstract variant naming the
-script's own literals; an engine bug where a script has no text (`noText`). -/
-def Solver.runCached (s : Solver) (dir : System.FilePath) (ids : Option Nat) (script : Script) :
+/-- Asks a script, shared (`Script.shared`), as the empty prefix with all its assertions (`whole_exact_text`,
+`whole_abs_text`), its abstract variant naming the script's own literals; an engine bug where a script has no text
+(`noText`). -/
+def Solver.runCached (s : Solver) (dir : System.FilePath) (script : Script) :
     IO (Except String (Answer × Keyed)) := do
-  let e := script.sent ids
-  let p := ({ e with asserts := [] } : Script).sentPrefix none s.header e.lits
-  return match ← s.askPrefixed dir ids p e.asserts with
+  let e := script.shared
+  let p := ({ e with asserts := [] } : Script).sentPrefix s.header e.lits
+  return match ← s.askPrefixed dir p e.asserts with
     | .answered a q => .ok (a, q)
     | .notAsked => .error "an exact script was left unasked"
     | .noText => .error noText
@@ -224,13 +217,13 @@ def entryOf (text : String) : Option (String × Array Nat) :=
   | _ => none
 
 /-- The answer the direct key `direct` names in the cache directory `dir`, where the entry and its answer are kept. -/
-def Solver.cached (dir : System.FilePath) (direct : String) (ids : Option Nat) : IO (Option Answer) := do
+def Solver.cached (dir : System.FilePath) (direct : String) : IO (Option Answer) := do
   let entry := dir / "direct" / direct
   if ← entry.pathExists then
     let some (key, back) := entryOf (← IO.FS.readFile entry) | return none
     let answerFile := dir / (key ++ ".answer")
     if ← answerFile.pathExists then
-      return some (((Answer.parse (← IO.FS.readFile answerFile)).named back).uncode ids)
+      return some ((Answer.parse (← IO.FS.readFile answerFile)).named back)
   return none
 
 /-- Asks a script as `Solver.runCached` does, first reading the answer its direct key `direct` (`directKey`) names in
@@ -238,11 +231,11 @@ the cache directory `dir`, without building the script: the key's entry holds th
 decided and its datatype numbers (`entryText`). That trusts the engine to build the same script from the same inputs, as it is deterministic. Where the entry
 or its answer is missing (another spec, another engine), the script's text keys still find each answer kept, and the
 entry is written for a decided answer (`Answer.decided`), as `Solver.runKeyed` keeps one. -/
-def Solver.ask (s : Solver) (dir : System.FilePath) (direct : String) (ids : Option Nat) (script : Script) :
+def Solver.ask (s : Solver) (dir : System.FilePath) (direct : String) (script : Script) :
     IO (Except String Answer) := do
-  if let some a ← Solver.cached dir direct ids then return .ok a
+  if let some a ← Solver.cached dir direct then return .ok a
   let entry := dir / "direct" / direct
-  match ← s.runCached dir ids script with
+  match ← s.runCached dir script with
   | .error m => return .error m
   | .ok (a, q) =>
     if a.decided then
@@ -252,13 +245,11 @@ def Solver.ask (s : Solver) (dir : System.FilePath) (direct : String) (ids : Opt
       IO.FS.rename partFile entry
     return .ok a
 
-/-- A question to the solver that owns its call: the script, the id datatype if it has one, and how its answer reads
-as a result. Nothing pairs answers with questions by position. -/
+/-- A question to the solver that owns its call: the script and how its answer reads as a result. Nothing pairs answers with questions by position. -/
 structure Obligation (α : Type) where
   /-- Which question of its spec it is, unique among them: its direct key's part (`directKey`). -/
   name : List String
   script : Script
-  ids : Option Nat
   read : Answer → α
 
 end Tazuna.Smt

@@ -1,14 +1,102 @@
 import Tazuna.Smt.StrCode
-import Tazuna.Smt.NameCodeThm
+import Tazuna.Smt.EncodeThm
 
 /-! Strings as codes keep a script's models (`abs_model`): a model of the script gives one of its abstract variant.
 The strings the model compares with `str.<`, with the literals and `""`, are finitely many, so ranking them keeps the
-order (`rank`, as for names); every other string gets an Int below 0 that no other string has, so `=` stays exact.
+order (`rank`); every other string gets an Int below 0 that no other string has, so `=` stays exact.
 `str.++` and `str.len` read their arguments back through the inverse of the codes. A value where a string belongs that
 is not one, which a Lean model may hold in a free slot, is kept apart from every code and reads as `""`, as it reads
 in the script. -/
 
 namespace Tazuna.Smt
+
+/-! Ranks keep the order of the strings ranked. -/
+
+theorem not_lt_empty (s : String) : ¬ s < "" := by
+  rw [String.lt_iff]; simp
+
+/-- The rank of `s` among the strings `S`: how many of them come before it. -/
+def rank (S : List String) (s : String) : Int := ((S.filter (· < s)).length : Int)
+
+theorem rank_empty (S : List String) : rank S "" = 0 := by
+  simp [rank, not_lt_empty]
+
+theorem rank_lt {S : List String} {s t : String} (hs : s ∈ S) (h : s < t) : rank S s < rank S t := by
+  unfold rank
+  have e : (S.filter (· < t)).filter (· < s) = S.filter (· < s) := by
+    rw [List.filter_filter]
+    congr 1; funext x
+    by_cases hx : x < s
+    · simp [hx, String.lt_trans hx h]
+    · simp [hx]
+  have hl := List.length_eq_countP_add_countP (fun x => decide (x < s)) (l := S.filter (· < t))
+  simp only [List.countP_eq_length_filter, e] at hl
+  have hm : s ∈ (S.filter (· < t)).filter (fun x => decide ¬ (decide (x < s) = true)) := by
+    simp [List.mem_filter, hs, h]
+  have hp := List.length_pos_of_mem hm
+  omega
+
+theorem rank_lt_iff {S : List String} {s t : String} (hs : s ∈ S) (ht : t ∈ S) : rank S s < rank S t ↔ s < t := by
+  refine ⟨fun h => ?_, rank_lt hs⟩
+  by_cases hst : s < t
+  · exact hst
+  · by_cases hts : t < s
+    · exact absurd (rank_lt ht hts) (by omega)
+    · rw [String.le_antisymm hts hst] at h; omega
+
+theorem rank_inj {S : List String} {s t : String} (hs : s ∈ S) (ht : t ∈ S) (h : rank S s = rank S t) : s = t := by
+  by_cases hst : s < t
+  · exact absurd (rank_lt hs hst) (by omega)
+  · by_cases hts : t < s
+    · exact absurd (rank_lt ht hts) (by omega)
+    · exact String.le_antisymm hts hst
+
+/-- A number for each string, no two alike: its characters as digits in base `0x110001`, each one more than its code
+point. -/
+def strNum : List Char → Nat
+  | [] => 0
+  | c :: cs => c.toNat + 1 + 0x110001 * strNum cs
+
+theorem char_toNat_lt (c : Char) : c.toNat < 0x110000 := by
+  have := c.valid
+  simp only [Char.toNat, UInt32.isValidChar, Nat.isValidChar] at *
+  omega
+
+theorem strNum_inj : (a b : List Char) → strNum a = strNum b → a = b
+  | [], [], _ => rfl
+  | [], c :: cs, h | c :: cs, [], h => by simp only [strNum] at h; omega
+  | c :: cs, c' :: cs', h => by
+    simp only [strNum] at h
+    have hc := char_toNat_lt c
+    have hc' := char_toNat_lt c'
+    have h1 : c.toNat = c'.toNat := by omega
+    rw [Char.toNat_inj.1 h1, strNum_inj cs cs' (by omega)]
+
+theorem rank_nonneg (S : List String) (s : String) : 0 ≤ rank S s := Int.natCast_nonneg _
+
+/-- A string's code: its rank among `S`, else an Int below 0 that no other string has. -/
+def codeOf (S : List String) (s : String) : Int := if s ∈ S then rank S s else -1 - strNum s.toList
+
+theorem codeOf_inj {S : List String} {s t : String} (h : codeOf S s = codeOf S t) : s = t := by
+  unfold codeOf at h
+  split at h <;> split at h
+  · exact rank_inj ‹_› ‹_› h
+  · have := rank_nonneg S s; omega
+  · have := rank_nonneg S t; omega
+  · exact String.ext (strNum_inj _ _ (by omega))
+
+theorem val_beq_iff {a b : Val} : Val.beq a b = true ↔ a = b :=
+  ⟨Val.eq_of_beq a b, fun h => h ▸ Val.beq_refl a⟩
+
+-- `Term.denote`'s default for a missing field.
+set_option linter.tazuna.silentDefault false in
+/-- What a selector reads from a value in the model, as `Term.denote` says. -/
+def selOf (M : Model) (e k j : Nat) : Val → Val
+  | .ctor e' k' vs => if e' = e ∧ k' = k then vs[j]?.getD default else M.selOther e k j (.ctor e' k' vs)
+  | v => M.selOther e k j v
+
+theorem denote_sel (M : Model) (e k j : Nat) (a : Term) : (Term.sel e k j a).denote M = selOf M e k j (a.denote M) := by
+  simp only [Term.denote]; cases a.denote M <;> rfl
 
 /-! Coding with sharing is coding. -/
 

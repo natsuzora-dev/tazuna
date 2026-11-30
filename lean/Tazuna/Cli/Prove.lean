@@ -374,15 +374,15 @@ def refusedItems (step : LineStep) (g : Option Target) (r : Refused) : Except St
 /-- The lines of a question family with one target and two questions (a timer machine, a commute target): its
 bound question and its target question where `--only` keeps the target, else the target skipped; `place` tells the
 family apart where `step` may not, for the questions' names. -/
-def familyItems (ids : Option Nat) (only : String → Bool) (g : Target) (step : LineStep) (place : String)
+def familyItems (only : String → Bool) (g : Target) (step : LineStep) (place : String)
     (built : Except Refused (TypedScript × TypedScript)) (report : Smt.Answer → Except String Report)
     (targetUnsat : Bool := false) : Except String (List Item) :=
   match built with
   | .error r => refusedItems c v step (some g) r
   | .ok (bq, tq) => .ok (if only (v.name ++ "/" ++ g.text ++ "/" ++ step.text) then
-      [.ask v.name none ⟨["bound", v.name, g.text, place], bq.script, ids, boundReport v.name step⟩,
+      [.ask v.name none ⟨["bound", v.name, g.text, place], bq.script, boundReport v.name step⟩,
         if targetUnsat then .ready (.unsat v.name step (some g))
-        else .ask v.name (some g) ⟨["target", v.name, g.text, place], tq.script, ids, report⟩]
+        else .ask v.name (some g) ⟨["target", v.name, g.text, place], tq.script, report⟩]
     else [.skipped v.name step g])
 
 -- The bound question has no target, and its name says so.
@@ -421,9 +421,9 @@ def serviceItems (sv : CheckedService c) (only : String → Bool) : Except Strin
         if only (v.name ++ "/" ++ g.text ++ "/" ++ inp.text an) then
           match Sound.get (respQuestions L senv.machines resp inp a) (respQuestions_ofService c sv.mem hr senv.machines inp a) with
           | .ok ⟨(bq, tq), _⟩ =>
-            items := items ++ [.ask v.name (some g) ⟨["bound", v.name, g.text, inp.place an], bq.script, L.ids,
+            items := items ++ [.ask v.name (some g) ⟨["bound", v.name, g.text, inp.place an], bq.script,
                 respBoundReport v.name step g⟩,
-              .ask v.name (some g) ⟨["response", v.name, g.text, inp.place an], tq.script, L.ids,
+              .ask v.name (some g) ⟨["response", v.name, g.text, inp.place an], tq.script,
                 respReport c v L senv sv.callerData resp step inp⟩]
           | .error r => items := items ++ (← refusedItems c v step (some g) r)
         else items := items ++ [.skipped v.name step g]
@@ -445,7 +445,7 @@ def serviceItems (sv : CheckedService c) (only : String → Bool) : Except Strin
           if q.decided then .ready (.unsat v.name step (q.target.map .fault))
           else .ask v.name (q.target.map .fault) ⟨match q.target with
             | some g => ["target", v.name, g.text, inp.place an]
-            | none => ["bound", v.name, "", inp.place an], q.script, L.ids, answerReport c v L senv sv.callerData step q⟩) ++
+            | none => ["bound", v.name, "", inp.place an], q.script, answerReport c v L senv sv.callerData step q⟩) ++
         (qs.filterMap fun q => q.target.bind fun g => if kept.any (·.target == some g) then none else some (.fault g)).map
           (.skipped v.name step)
   let owns := L.ownsOf v.event
@@ -474,7 +474,7 @@ def serviceItems (sv : CheckedService c) (only : String → Bool) : Except Strin
       items := items ++ [if only (v.name ++ "/" ++ g.text ++ "/" ++ step.text) then .ready (.unsat v.name step (some g))
         else .skipped v.name step g]
       continue
-    items := items ++ (← familyItems c v L.ids only g step s!"own {k1} {k2}"
+    items := items ++ (← familyItems c v only g step s!"own {k1} {k2}"
         ((Sound.get (commuteQuestions L c.T c.P v senv k1 k2) (commuteQuestions_ofService sv.mem c.T senv k1 k2)).map (·.1))
         (commuteReport c v L k1 k2 g step) (targetUnsat := ask = .bound))
   let declared := faultTargetsOf v
@@ -636,10 +636,10 @@ def proveStage (cm : CheckedModel) (name : String) (opts : Options) (deadline : 
   -- The engine's own digest names this build in the direct keys; it is read while the questions are built.
   let engine ← IO.asTask (prio := .dedicated) do return Sha256.hex (← IO.FS.readBinFile (← IO.appPath))
   let z3 ← IO.asTask (prio := .dedicated) solver.digest
-  let mut scopes : List (String × Option Nat × ServiceItems) := []
+  let mut scopes : List (String × ServiceItems) := []
   for sv in cm.services do
     match serviceItems c sv opts.keeps with
-    | .ok r => scopes := scopes ++ [(sv.v.name, sv.L.ids, r)]
+    | .ok r => scopes := scopes ++ [(sv.v.name, r)]
     | .error m => return ← stop m
   let cache := opts.cache / (← IO.ofExcept (← IO.wait z3))
   -- What builds every question's script, for the direct keys: the engine and the program it loaded, from which it
@@ -649,7 +649,7 @@ def proveStage (cm : CheckedModel) (name : String) (opts : Options) (deadline : 
   let mut questions : Array Job := #[]
   let mut placed : Array Placed := #[]
   let mut deads : Array (String × GenTarget × IO.Ref (Option (Except String Bool))) := #[]
-  for (s, ids, sc) in scopes do
+  for (s, sc) in scopes do
     for it in sc.shows do
       let mut asks := []
       for (step, q) in it.asks do
@@ -657,10 +657,10 @@ def proveStage (cm : CheckedModel) (name : String) (opts : Options) (deadline : 
         if names.contains name then return ← stop s!"two questions are named {name}"
         names := names.insert name
         asks := asks ++ [(name, q)]
-      let (j, r) ← Job.of (allUnsat solver cache inputs ids asks)
+      let (j, r) ← Job.of (allUnsat solver cache inputs asks)
       questions := questions.push j
       deads := deads.push (s, it.target, r)
-  for (_, _, sc) in scopes do
+  for (_, sc) in scopes do
     for it in sc.items do
       match it with
       | .ready r => placed := placed.push (.ready r)
@@ -668,7 +668,7 @@ def proveStage (cm : CheckedModel) (name : String) (opts : Options) (deadline : 
       | .ask s g o =>
         if names.contains o.name then return ← stop s!"two questions are named {o.name}"
         names := names.insert o.name
-        let (j, r) ← Job.of do pure ((← solver.ask cache (directKey inputs o.name) o.ids o.script) >>= o.read)
+        let (j, r) ← Job.of do pure ((← solver.ask cache (directKey inputs o.name) o.script) >>= o.read)
         questions := questions.push j
         placed := placed.push (.asked s g r)
   runAll solver opts.jobs questions
@@ -695,11 +695,11 @@ def proveStage (cm : CheckedModel) (name : String) (opts : Options) (deadline : 
       | none => return ← stop "a question's job never ran"
   if let some (s, step) := reports.findSome? (fun r => match r with
       | .boundReached s step | .respBound s step _ true =>
-        if (scopes.find? (·.1 == s)).any (·.2.2.scope.isEmpty) then some (s, step) else none
+        if (scopes.find? (·.1 == s)).any (·.2.scope.isEmpty) then some (s, step) else none
       | _ => none) then
     return ← stop s!"service {s}, {step.text}: a step left the slots of a layout with no collection"
   let mut judged : List (String × ServiceItems × List Proved × (Bool → Option (List Json)) × Bool) := []
-  for (s, _, sc) in scopes do
+  for (s, sc) in scopes do
     if cut.contains s then continue
     let rs := reports.filter (·.service == s)
     let skips := (skipped.filter (·.1 == s)).map (·.2)
@@ -817,7 +817,7 @@ def proveStage (cm : CheckedModel) (name : String) (opts : Options) (deadline : 
       | some (_, _, l, k) => { p with leaves := l, verdict := some k }
       | none => p
     | _ => p)
-  let unfinished := scopes.flatMap fun (s, _, sc) =>
+  let unfinished := scopes.flatMap fun (s, sc) =>
     if cut.contains s then (sc.targets.filter fun t => (match t with | .pair .. => false | _ => true) &&
       opts.keeps (s ++ "/" ++ t.text)).map (s, ·)
     else []

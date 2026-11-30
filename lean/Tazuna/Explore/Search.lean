@@ -59,9 +59,9 @@ def IdV.isNamed : IdV → Bool
   | .named _ => true
   | .fresh .. => false
 
-/-- The names of the first `count` outside ids the spec does not name: the code names (`Ir.nameStr`) from code 0
-on, skipping the names in `named`. The same for every state, so they are ids no input carried before only where the
-state holds none of them. -/
+/-- The names of the first `count` outside ids the spec does not name: the names `Ir.nameStr` gives from 0 on,
+skipping the names in `named`. The same for every state, so they are ids no input carried before only where the state
+holds none of them. -/
 def anonNames (named : List Str) (count : Nat) : List Str :=
   let rec go : Nat → Nat → Nat → List Str
     | 0, _, _ | _, 0, _ => []

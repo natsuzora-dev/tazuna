@@ -243,18 +243,18 @@ def withPermit {α : Type} (pool : Std.Semaphore) (f : IO α) : IO α := do
 settles that the target is not dead, so the rest are not asked. One job asks them all, so which run is a function of
 the spec and the solver, not of the schedule. A question's script is built only where its direct key has no answer:
 an entry is written only for a question asked from the same inputs, so the kind has that question. -/
-def allUnsat (solver : Solver) (cache : System.FilePath) (inputs : List String) (ids : Option Nat) :
+def allUnsat (solver : Solver) (cache : System.FilePath) (inputs : List String) :
     List (List String × Thunk (Option TypedScript)) → IO (Except String Bool)
   | [] => pure (.ok true)
   | (name, q) :: rest => do
     let key := directKey inputs name
-    let answer ← match ← Solver.cached cache key ids with
+    let answer ← match ← Solver.cached cache key with
       | some a => pure (some (.ok a))
       | none => match q.get with
-        | some q => some <$> solver.ask cache key ids q.script
+        | some q => some <$> solver.ask cache key q.script
         | none => pure none
     match answer with
-    | none | some (.ok .unsat) => allUnsat solver cache inputs ids rest
+    | none | some (.ok .unsat) => allUnsat solver cache inputs rest
     | some (.ok (.failed out)) => pure (.error (solverFailed out))
     | some (.ok _) => pure (.ok false)
     | some (.error m) => pure (.error m)
