@@ -960,7 +960,7 @@ include hv
 theorem machineGot_ofService {m : MachineV v.records v.event} (hm : m ∈ v.machines) :
     MachineGot (Layout.ofService c.program.defs v bnd) m := by
   have chk := c.checked v hv
-  obtain ⟨⟨her, -⟩, hms, -, -, ⟨hee, -⟩, -⟩ := stateTys_iff.1 chk.stateTys
+  obtain ⟨⟨her, -⟩, hms, -, -, ⟨hee, -⟩, -⟩ := stateTysOk_iff.1 chk.stateTysOk
   have ht := sorted_of_embeddable _ (hms m hm).1
   have hkey : m.key.sorted = true := by simp only [MachineV.table, Ty.sorted, Bool.and_eq_true] at ht; exact ht.1
   have hst : m.state.sorted = true := by
@@ -1172,7 +1172,7 @@ include hv
 theorem commandOk_ofService {x : CommandV v.records v.event v.caller} (hx : x ∈ v.commands) :
     CommandOk (Layout.ofService c.program.defs v bnd) c.P v.declared c.program.defs.handles v x := by
   have chk := c.checked v hv
-  obtain ⟨⟨her, -⟩, -, -, -, -, ⟨hec, -⟩⟩ := stateTys_iff.1 chk.stateTys
+  obtain ⟨⟨her, -⟩, -, -, -, -, ⟨hec, -⟩⟩ := stateTysOk_iff.1 chk.stateTysOk
   have hu : ∀ t ∈ [Ty.ctx v.records x.input v.caller, Ty.result (.list v.event) x.rejection, x.input],
       t ∈ useTys v (Layout.kindsOf c.program.defs.parts v) := fun t ht => by
     simp only [useTys, List.mem_append, List.mem_flatMap]
@@ -1187,7 +1187,7 @@ theorem commandOk_ofService {x : CommandV v.records v.event v.caller} (hx : x �
 theorem queryOk_ofService {q : QueryV v.records v.caller} (hq : q ∈ v.queries) :
     QueryOk (Layout.ofService c.program.defs v bnd) c.P v.declared c.program.defs.handles v q := by
   have chk := c.checked v hv
-  obtain ⟨⟨her, -⟩, -, -, -, -, ⟨hec, -⟩⟩ := stateTys_iff.1 chk.stateTys
+  obtain ⟨⟨her, -⟩, -, -, -, -, ⟨hec, -⟩⟩ := stateTysOk_iff.1 chk.stateTysOk
   have hu : ∀ t ∈ [Ty.queryCtx v.records q.input v.caller, q.output, q.input],
       t ∈ useTys v (Layout.kindsOf c.program.defs.parts v) := fun t ht => by
     simp only [useTys, List.mem_append, List.mem_flatMap]
@@ -1335,7 +1335,7 @@ theorem shapes_root {sh : PendingShape v.event} (hsh : sh ∈ shapes v) :
 
 theorem entry_ofService : Got (Layout.ofService c.program.defs v bnd) (pendingEntry (shapes v)) := by
   have chk := c.checked v hv
-  obtain ⟨-, -, hep, -, -, -⟩ := stateTys_iff.1 chk.stateTys
+  obtain ⟨-, -, hep, -, -, -⟩ := stateTysOk_iff.1 chk.stateTysOk
   exact (got_table (got_of_avail (avail_stepTy c v (t := pendingTable (shapes v)) (List.mem_append_left _ (List.mem_append_left _ (List.mem_cons_of_mem _ (List.mem_cons_of_mem _
     (List.mem_cons_of_mem _ (List.mem_cons_of_mem _ (List.mem_cons_of_mem _ List.mem_cons_self))))))))
     (sorted_of_embeddable _ (embeddable_pending hep)))).2.1
@@ -1368,7 +1368,7 @@ theorem timerCode_ofService {m : MachineV v.records v.event} (hm : m ∈ v.machi
 theorem serviceGot_ofService :
     ServiceGot (Layout.ofService c.program.defs v bnd) c.P v.declared c.program.defs.handles v (shapes v) := by
   have chk := c.checked v hv
-  obtain ⟨⟨her, -⟩, hms, hep, -, ⟨hee, -⟩, ⟨hec, -⟩⟩ := stateTys_iff.1 chk.stateTys
+  obtain ⟨⟨her, -⟩, hms, hep, -, ⟨hee, -⟩, ⟨hec, -⟩⟩ := stateTysOk_iff.1 chk.stateTysOk
   have hev := sorted_of_embeddable _ hee
   refine ⟨sorted_ofParts _ v, got_of_avail (avail_stepTy c v (by simp [stepTys])) (sorted_of_embeddable _ her),
     got_of_avail (avail_stepTy c v (by simp [stepTys])) hev,

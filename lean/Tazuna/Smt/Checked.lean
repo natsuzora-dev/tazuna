@@ -41,7 +41,7 @@ open Tazuna.Ir
 /-- Whether the state's types, its events' and its callers' have SMT values and well-formedness terms: no function,
 no type variable, and a plain key for every table but the pending table, whose keys are wire
 ids. -/
-def _root_.Tazuna.Ir.ServiceV.stateTys (v : ServiceV) : Bool :=
+def _root_.Tazuna.Ir.ServiceV.stateTysOk (v : ServiceV) : Bool :=
   let ok (t : Ty) := t.embeddable && t.plainKeys
   ok v.records && v.machines.all (ok ·.table) && ok (pendingEntry (shapes v)) && ok v.event && ok v.caller
 
@@ -103,13 +103,13 @@ structure Checked (P : List AnySite) (E : List AnyEffectSite) (T : List TypeDecl
 
 /-- The state's, events' and callers' types have SMT values whose tables have plain keys: the loader's facts and
 check's tableKey and machineKey rules. -/
-theorem Checked.stateTys {P : List AnySite} {E : List AnyEffectSite} {T : List TypeDecl} {v : ServiceV}
-    (hk : Checked P E T v) : v.stateTys = true := by
+theorem Checked.stateTysOk {P : List AnySite} {E : List AnyEffectSite} {T : List TypeDecl} {v : ServiceV}
+    (hk : Checked P E T v) : v.stateTysOk = true := by
   have hl := hk.loaded
   obtain ⟨hr, hm, he, hc⟩ := hk.plainKeys
   simp only [ServiceV.loadedTys, Bool.and_eq_true, List.all_eq_true] at hl
   obtain ⟨⟨⟨⟨⟨hr', hm'⟩, hp⟩, hpk⟩, he'⟩, hc'⟩ := hl
-  simp only [ServiceV.stateTys, Bool.and_eq_true, List.all_eq_true]
+  simp only [ServiceV.stateTysOk, Bool.and_eq_true, List.all_eq_true]
   refine ⟨⟨⟨⟨⟨hr', hr⟩, fun m hmm => ⟨hm' m hmm, ?_⟩⟩, ⟨hp, hpk⟩⟩, ⟨he', he⟩⟩, ⟨hc', hc⟩⟩
   simp only [MachineV.table, Ty.plainKeys, Bool.and_eq_true]
   exact ⟨Ty.plain_of_orderable _ (hk.keys m hmm).1, hm m hmm⟩
@@ -164,8 +164,8 @@ end
 /-- A checked service's records are comparable: its records type is embeddable. -/
 theorem Checked.recordsComparable {P : List AnySite} {E : List AnyEffectSite} {T : List TypeDecl} {v : ServiceV}
     (hk : Checked P E T v) : v.records.comparable = true := by
-  have h := hk.stateTys
-  simp only [ServiceV.stateTys, Bool.and_eq_true] at h
+  have h := hk.stateTysOk
+  simp only [ServiceV.stateTysOk, Bool.and_eq_true] at h
   exact comparable_of_embeddable _ h.1.1.1.1.1
 
 /-- A checked service's machine keys and states are comparable: keys have the canonical order, and instance tables are
@@ -173,8 +173,8 @@ embeddable. -/
 theorem Checked.machinesComparable {P : List AnySite} {E : List AnyEffectSite} {T : List TypeDecl} {v : ServiceV}
     (hk : Checked P E T v) : ∀ m ∈ v.machines, m.key.comparable = true ∧ m.state.comparable = true := fun m hm => by
   refine ⟨comparable_of_plain _ (Ty.plain_of_orderable _ (hk.keys m hm).1), ?_⟩
-  have h := hk.stateTys
-  simp only [ServiceV.stateTys, Bool.and_eq_true, List.all_eq_true] at h
+  have h := hk.stateTysOk
+  simp only [ServiceV.stateTysOk, Bool.and_eq_true, List.all_eq_true] at h
   have hm' := (h.1.1.1.2 m hm)
   simp only [MachineV.table, Ty.embeddable, Bool.and_eq_true] at hm'
   exact comparable_of_embeddable _ hm'.1.2

@@ -128,7 +128,7 @@ structure Embeddable (v : ServiceV) (shs : List (PendingShape v.event)) : Prop w
 
 theorem Checked.embeddable {P : List AnySite} {E : List AnyEffectSite} (chk : Checked P E T v) :
     Embeddable v (shapes v) := by
-  obtain ⟨⟨her, -⟩, hms, hep, -⟩ := stateTys_iff.1 chk.stateTys
+  obtain ⟨⟨her, -⟩, hms, hep, -⟩ := stateTysOk_iff.1 chk.stateTysOk
   exact ⟨her, embeddable_pending hep, fun m hm => (hms m hm).1⟩
 
 /-- A state whose records, pending requests and instances are related to SMT values is within the slots. -/

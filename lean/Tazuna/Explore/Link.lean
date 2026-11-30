@@ -81,8 +81,8 @@ theorem keyable {P : List AnySite} {E : List AnyEffectSite} {T : List TypeDecl} 
     {s : State v} (hs : Inv P s) : ∀ p ∈ s.pending, PendingKeyable P p := by
   intro p hp
   have hreach := hs.reach p hp
-  have hty := chk.stateTys
-  simp only [ServiceV.stateTys, Bool.and_eq_true] at hty
+  have hty := chk.stateTysOk
+  simp only [ServiceV.stateTysOk, Bool.and_eq_true] at hty
   have hemb : Ty.embeddabless ((shapes v).map PendingShape.fields) = true := by
     have := hty.1.1.2.1
     simpa [pendingEntry, pendingDecl, Ty.embeddable] using this
@@ -207,8 +207,8 @@ end Ctrs
 
 theorem comparable_records {P : List AnySite} {E : List AnyEffectSite} {T : List TypeDecl}
     (chk : Smt.Checked P E T v) : v.records.comparable = true ∧ v.event.comparable = true := by
-  have hty := chk.stateTys
-  simp only [ServiceV.stateTys, Bool.and_eq_true] at hty
+  have hty := chk.stateTysOk
+  simp only [ServiceV.stateTysOk, Bool.and_eq_true] at hty
   exact ⟨Smt.comparable_of_embeddable _ hty.1.1.1.1.1, Smt.comparable_of_embeddable _ hty.1.2.1⟩
 
 theorem renameBelow_from {cs : Array Nat} {base : Nat} (k : Nat) : renameBelow cs base (base + k) = cs.size + k := by

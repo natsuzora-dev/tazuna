@@ -3,7 +3,7 @@ import Tazuna.Smt.Embed
 
 /-! A checked service's state in its own layout: the well-formedness term of its symbolic state is always built
 (`wf_ofService`), and a state embeds exactly when it fits its slots (`embedState_ofService`), with no hypothesis left
-about the types: check establishes them (`Checked.stateTys`) and the layout holds their datatypes (`ofService_has`). -/
+about the types: check establishes them (`Checked.stateTysOk`) and the layout holds their datatypes (`ofService_has`). -/
 
 namespace Tazuna.Smt
 
@@ -142,12 +142,12 @@ end
 section
 variable {G : List Ty} (defs : Defs G) {T : List TypeDecl} {v : ServiceV} {bnd : BoundsV v.records}
 
-theorem stateTys_iff : v.stateTys = true ↔
+theorem stateTysOk_iff : v.stateTysOk = true ↔
     (v.records.embeddable = true ∧ v.records.plainKeys = true) ∧
       (∀ m ∈ v.machines, m.table.embeddable = true ∧ m.table.plainKeys = true) ∧
       (pendingEntry (shapes v)).embeddable = true ∧ (pendingEntry (shapes v)).plainKeys = true ∧
       (v.event.embeddable = true ∧ v.event.plainKeys = true) ∧ (v.caller.embeddable = true ∧ v.caller.plainKeys = true) := by
-  simp [ServiceV.stateTys, and_assoc]
+  simp [ServiceV.stateTysOk, and_assoc]
 
 theorem wfMachines_isSome {L : Layout} : (ms : List (MachineV v.records v.event)) →
     (∀ m ∈ ms, L.Has m.table ∧ m.table.embeddable = true ∧ m.table.plainKeys = true) →
@@ -192,7 +192,7 @@ theorem sortable_of_embeddable (t : Ty) (h : t.embeddable = true) : t.sortable =
 
 /-- Every step type of a checked service has a sort, so its datatypes are in the service's layout. -/
 theorem stepTys_has (hk : Checked defs.sites defs.effectSites T v) : ∀ t ∈ stepTys v, (Layout.ofService defs v bnd).Has t := by
-  obtain ⟨⟨her, -⟩, hms, hep, -, ⟨hee, -⟩, ⟨hec, -⟩⟩ := stateTys_iff.1 hk.stateTys
+  obtain ⟨⟨her, -⟩, hms, hep, -, ⟨hee, -⟩, ⟨hec, -⟩⟩ := stateTysOk_iff.1 hk.stateTysOk
   have hsort : ∀ t ∈ stepTys v, t.sortable = true := by
     intro t ht
     simp only [stepTys, List.mem_append, List.mem_cons, List.mem_map, List.not_mem_nil, or_false] at ht
@@ -214,7 +214,7 @@ theorem stepTys_has (hk : Checked defs.sites defs.effectSites T v) : ∀ t ∈ s
 theorem wf_ofService (hk : Checked defs.sites defs.effectSites T v) (S : SymState v) :
     (S.wf (Layout.ofService defs v bnd) (shapes v)).isSome = true := by
   have hs := stepTys_has (bnd := bnd) defs hk
-  obtain ⟨⟨her, hkr⟩, hms, hep, hkp, -⟩ := stateTys_iff.1 hk.stateTys
+  obtain ⟨⟨her, hkr⟩, hms, hep, hkp, -⟩ := stateTysOk_iff.1 hk.stateTysOk
   obtain ⟨c, hc⟩ := Option.isSome_iff_exists.1
     (wfT_isSome v.records (hs _ (by simp [stepTys])) her hkr S.records)
   obtain ⟨cp, hcp⟩ := Option.isSome_iff_exists.1
@@ -232,7 +232,7 @@ theorem embedState_ofService (hk : Checked defs.sites defs.effectSites T v) (s :
         FitsV (Layout.ofService defs v bnd) (pendingTable (shapes v)) pv ∧
         MachinesFit (Layout.ofService defs v bnd) s.machines := by
   have hs := stepTys_has (bnd := bnd) defs hk
-  obtain ⟨⟨her, -⟩, hms, hep, -, -⟩ := stateTys_iff.1 hk.stateTys
+  obtain ⟨⟨her, -⟩, hms, hep, -, -⟩ := stateTysOk_iff.1 hk.stateTysOk
   exact embedState_iff T s pv (hs _ (by simp [stepTys])) her (hs _ (by simp [stepTys])) (embeddable_pending hep)
     (fun m hm => ⟨hs _ (by simp only [stepTys]; exact List.mem_append_left _ (List.mem_append_right _ (List.mem_map_of_mem hm))), (hms m hm).1⟩) hok
 

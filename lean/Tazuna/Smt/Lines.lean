@@ -23,8 +23,8 @@ theorem CheckedSpec.equivariant (c : CheckedSpec) : ∀ v ∈ c.spec.services, v
   intro v hv
   have hk := c.checked v hv
   refine ⟨?_, fun m hm => (hk.machinesComparable m hm).1, fun m hm => (hk.machinesComparable m hm).2, fun R => ?_⟩
-  · have h := hk.stateTys
-    simp only [ServiceV.stateTys, Bool.and_eq_true] at h
+  · have h := hk.stateTysOk
+    simp only [ServiceV.stateTysOk, Bool.and_eq_true] at h
     exact comparable_of_embeddable _ h.2.1
   · exact c.self R v hv
 

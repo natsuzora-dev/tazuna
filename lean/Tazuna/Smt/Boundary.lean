@@ -595,7 +595,7 @@ theorem initState_ofService (c : CheckedSpec) {v : ServiceV} {bnd : BoundsV v.re
   have hk := c.checked v hv
   have hs := stepTys_has (bnd := bnd) c.program.defs hk
   have hL := sorted_ofParts (bnd := bnd) c.program.defs.parts v
-  obtain ⟨⟨her, -⟩, hms, hep, -, -⟩ := stateTys_iff.1 hk.stateTys
+  obtain ⟨⟨her, -⟩, hms, hep, -, -⟩ := stateTysOk_iff.1 hk.stateTysOk
   obtain ⟨r, hr⟩ := Option.isSome_iff_exists.1
     (dataT_isSome hL v.records (hs _ (by simp [stepTys])) (sorted_of_embeddable _ her) _ he)
   have hp : (Layout.ofService c.program.defs v bnd).Has (pendingTable (shapes v)) := hs _ (by simp [stepTys])
@@ -883,7 +883,7 @@ theorem stepAsk_ofService (inp : SymInput v (shapes v) senv.nT)
   obtain ⟨b, hb⟩ := pendingBelowT_ofService c.program.defs chk (SymState.vars 0 : SymState v).pending
     (SymState.vars 0 : SymState v).nextId
   refine sound_bind_ok hb ?_
-  obtain ⟨⟨her, -⟩, hms, -, -, -⟩ := stateTys_iff.1 chk.stateTys
+  obtain ⟨⟨her, -⟩, hms, -, -, -⟩ := stateTysOk_iff.1 chk.stateTysOk
   have hs := stepTys_has (bnd := bnd) c.program.defs chk
   refine sound_bind (sound_need fun hn => by
     obtain ⟨c1, h1⟩ := Option.isSome_iff_exists.1 (namesT_isSome (SymState.vars 0 : SymState v).fresh v.records
@@ -967,7 +967,7 @@ theorem commuteQuestions_ofService (k1 k2 : OwnPlace (Layout.ofService c.program
   have h := serviceGot_ofService (bnd := bnd) hv
   have chk := c.checked v hv
   have hL := h.sorted
-  obtain ⟨⟨her, -⟩, hms, -, -, -⟩ := stateTys_iff.1 chk.stateTys
+  obtain ⟨⟨her, -⟩, hms, -, -, -⟩ := stateTysOk_iff.1 chk.stateTysOk
   have hs := stepTys_has (bnd := bnd) c.program.defs chk
   have heff : (Layout.ofService c.program.defs v bnd).Has (.dsl .effect [v.event]) :=
     (hs (Ty.option (.dsl .effect [v.event])) (by simp [stepTys])).1.1.1

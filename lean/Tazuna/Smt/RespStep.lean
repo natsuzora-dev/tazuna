@@ -956,7 +956,7 @@ theorem state_keeps_fixed (chk : Checked P E T v) (senv : ServiceEnv L v (shapes
       ∀ inp ∈ proveInputs v (shapes v) senv.nT (stateWidth v), RespBoundUnsat L T P senv resp inp) :
     resp.Keeps T (instFitsAt L.count v.machines) (fun tr => (embedV L v.event (Ty.up _ v.event_data tr)).isSome)
       s x := by
-  have hevE : v.event.embeddable = true := (stateTys_iff.1 chk.stateTys).2.2.2.2.1.1
+  have hevE : v.event.embeddable = true := (stateTysOk_iff.1 chk.stateTysOk).2.2.2.2.1.1
   have quiet : (step T v s x).outcome ≠ .accepted → (step T v s x).state.records = s.records →
       (step T v s x).state.now = s.now →
       resp.Keeps T (instFitsAt L.count v.machines) (fun tr => (embedV L v.event (Ty.up _ v.event_data tr)).isSome)
@@ -1215,7 +1215,7 @@ theorem respQuestions_ofService (c : CheckedSpec) {v : ServiceV} {bnd : BoundsV 
   have hev := avail_of_got h.event
   have hrec := avail_of_got h.records
   have hopt : Avail (Layout.ofService c.program.defs v bnd) (Ty.option (.point .ms)) := avail_use c v (by simp [useTys])
-  obtain ⟨-, -, -, -, ⟨hee, hep⟩, -⟩ := stateTys_iff.1 chk.stateTys
+  obtain ⟨-, -, -, -, ⟨hee, hep⟩, -⟩ := stateTysOk_iff.1 chk.stateTysOk
   have hreach := chk.reach.responses resp hr
   have hroot := root_response hr
   unfold respQuestions
