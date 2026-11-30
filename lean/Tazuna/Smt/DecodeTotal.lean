@@ -357,11 +357,10 @@ theorem unrollKinds_shape (hc : v.caller.isData = true) {ans : Bool} {p : Nat ×
     · simp only [List.mem_flatMap, List.mem_map] at hp
       obtain ⟨k, hk, j, -, rfl⟩ := hp
       refine ⟨rfl, rfl, ?_⟩
-      simp only [answerShapes, List.mem_filter] at hk
       simp only [SymInput.tys, List.mem_cons, List.not_mem_nil, or_false]
       rintro t (rfl | rfl)
       · rfl
-      · exact hk.2
+      · exact shs[k].answer_data
     · cases hp
   · refine ⟨rfl, rfl, ?_⟩
     simp only [SymInput.tys, List.mem_cons, List.not_mem_nil, or_false]

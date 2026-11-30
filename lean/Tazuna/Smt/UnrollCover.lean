@@ -785,14 +785,11 @@ theorem unrollOne_covers (hL : SortedLayout L) (goal : StepGoal v senv.nT) (S : 
         split at hvs
         · assumption
         · cases hvs
-      have hkm : k ∈ answerShapes (shapes v) := by
-        simp only [answerShapes, List.mem_filter, List.mem_finRange, true_and]
-        rw [htk]; exact htd
       obtain ⟨c, hc'⟩ := hmem (2, fun b => .answer k j (.var b) (.var (b + 1))) (by
         unfold unrollKinds
         rw [ite_eq_left hi0]
         exact List.mem_append_left _ (List.mem_append_left _ (List.mem_append_right _
-          (List.mem_flatMap.2 ⟨k, hkm, List.mem_map.2 ⟨j, List.mem_finRange j, rfl⟩⟩))))
+          (List.mem_flatMap.2 ⟨k, List.mem_finRange k, List.mem_map.2 ⟨j, List.mem_finRange j, rfl⟩⟩))))
       refine ⟨_, hc', rfl, fun t ht => ?_⟩
       obtain ⟨p', hp', c', heq, hv, -⟩ := hplaced _ hc'
       have heq' : SymInput.answer k j (.var c) (.var (c + 1)) = p'.2 c' := heq

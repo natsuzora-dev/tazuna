@@ -361,6 +361,12 @@ structure RequestShape (e : Ty) where
   /-- What varies, each value data: the input, and the values each site captured. -/
   hfields : (Ty.tuple [input, .tuple ((ensures.map (·.1)).getD []), .tuple answerΓ]).isData = true
 
+/-- An answer is data: the `on_answer` site's type takes it, and a site's type is data. -/
+theorem RequestShape.answer_data {e : Ty} (sh : RequestShape e) : (answerTy sh.output sh.rejection).isData = true := by
+  have h := sh.onAnswer.ht
+  simp only [Ty.isData, Ty.isDatas, Bool.and_eq_true] at h
+  exact h.1.1
+
 -- No `ensures` site means no captured values: the empty list is the meaning, not a fallback.
 set_option linter.tazuna.silentDefault false in
 /-- The types of the values the `ensures` captured; none without one. -/

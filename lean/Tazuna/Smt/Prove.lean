@@ -63,22 +63,17 @@ def SymInput.terms : SymInput v shs n → List Term
   | .clock time none => [time]
   | .clock time (some (_, k)) => [time, k]
 
-/-- The pending shapes an answer can be to: those whose answers are data. An answer is an input, whose values are
-data, so an answer to another shape is never one a run takes. -/
-def answerShapes (shs : List (PendingShape v.event)) : List (Fin shs.length) :=
-  (List.finRange shs.length).filter fun k => (answerTy shs[k].output shs[k].rejection).isData
-
 /-- The clock lines with their terms the constants from `v<b>` on: one that names no timer, and one per machine that
 names a timer of it, by its key. -/
 def clockInputs (v : ServiceV) {shs : List (PendingShape v.event)} {n : Nat} (b : Nat) : List (SymInput v shs n) :=
   .clock (.var b) none :: (List.finRange v.machines.length).map fun j => .clock (.var b) (some (j, .var (b + 1)))
 
 /-- The inputs whose step can break a rule, with their terms the constants from `v<b>` on: each command, an answer
-at each pending shape an answer can be to and each slot, each subscription, the clock lines. A query or an answer that
+at each pending shape and each slot, each subscription, the clock lines. A query or an answer that
 matches no request leaves the state as it is. -/
 def stepInputs (v : ServiceV) (shs : List (PendingShape v.event)) (n b : Nat) : List (SymInput v shs n) :=
   (List.finRange v.commands.length).map (fun i => .command i (.var b) (.var (b + 1))) ++
-    (answerShapes shs).flatMap (fun k => (List.finRange n).map fun j => .answer k j (.var b) (.var (b + 1))) ++
+    (List.finRange shs.length).flatMap (fun k => (List.finRange n).map fun j => .answer k j (.var b) (.var (b + 1))) ++
     (List.finRange v.subscribes.length).map (fun i => .event i (.var b)) ++ clockInputs v b
 
 end

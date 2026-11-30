@@ -175,10 +175,9 @@ theorem stepInputs_data {v : ServiceV} {shs : List (PendingShape v.event)} {n b 
   · rintro t (rfl | rfl)
     · exact hc
     · exact CommandV.input_data _
-  · simp only [answerShapes, List.mem_filter] at hk
-    rintro t (rfl | rfl)
+  · rintro t (rfl | rfl)
     · rfl
-    · exact hk.2
+    · exact shs[k].answer_data
   · rintro t rfl; exact SubscriptionV.event_data _
   · rintro t rfl; rfl
   · rintro t (rfl | rfl)
@@ -418,10 +417,10 @@ theorem covered_with {E : List AnyEffectSite} (chk : Checked P E T v) (senv : St
           rw [hout, hrej] at he
           subst he
           refine .inl ⟨.answer k j (.var (stateWidth v)) (.var (stateWidth v + 1)),
-            by simp only [stepInputs, answerShapes]; simpa using Or.inl htd, hc, M,
+            by simp [stepInputs], hc, M,
             forall2_sorted_vars (forall2_append (forall2_append hsorted ⟨⟨_, rfl⟩, sorted_of_embed hw, trivial⟩) hws),
             layoutSorted_coverModel (forall2_append (forall2_append hsrt ⟨srtVal_int ⟨_, rfl⟩, embedV_srtVal hw, trivial⟩) hwv)
-              (hdata _ (by simp only [stepInputs, answerShapes]; simpa using Or.inl htd)), hS, ?_,
+              (hdata _ (by simp [stepInputs])), hS, ?_,
             fun t ht => by rw [encodeStep_answer_case ht]; exact hhit,
             fun j hj => by simpa [SymInput.tys] using hext j hj⟩
           simp [SymInput.decode, decodeAnswer, Term.denote, h0, h1, natOf]
