@@ -112,12 +112,6 @@ namespace Tazuna.Cli
 open Lean (Json)
 open Tazuna.Ir Tazuna.Ir.Step Tazuna.Smt Tazuna.Trace Tazuna.Explore
 
-/-- The earliest of the hits: fewest inputs, then first met. -/
-def earliest {v : ServiceV} (hs : List (Hit v)) : Option (Hit v) :=
-  hs.foldl (fun best h => match best with
-    | some b => if h.depth < b.depth || (h.depth == b.depth && h.order < b.order) then some h else some b
-    | none => some h) none
-
 /-- The scope fields of a service's explore lines: the model, what the search covered, what its inputs try, and the
 input kinds whose inputs with a field of some leaf type it never tries. -/
 def exploreScope (name : String) (v : ServiceV) (sc : ScopeV) (c : Coverage) : List (String × Json) :=
@@ -243,7 +237,8 @@ def exploreStage (cm : CheckedModel) (name dir : String) (opts : Options) (deadl
       let some file := traceFile v.name t | return ← stop s!"service {v.name}, {t.text}: explore takes a target with no file"
       match t with
       | .behavior g =>
-        match earliest (found.classes.filterMap fun (cl, h) => if g.covers cl then some h else none) with
+        -- The first met has the fewest inputs (`Hits`).
+        match (found.classes.find? (g.covers ·.1)).map (·.2) with
         | some h =>
           match reachTrace c.T v g chk (found.hitPath h) with
           | .ok tr =>
@@ -256,7 +251,7 @@ def exploreStage (cm : CheckedModel) (name dir : String) (opts : Options) (deadl
           printLine (.explore .unreached) (common t ++ [("scope", Json.mkObj scope), assumes (Assumption.ofRuns.map (·.text))])
           if ← unmet pr file then left := left.push (v.name, t)
       | .fault g =>
-        match earliest (found.faults.filterMap fun (f, h) => if g.covers f then some h else none) with
+        match (found.faults.find? (g.covers ·.1)).map (·.2) with
         | some h =>
           match breakTrace c.T v g (found.hitPath h) with
           | .ok (tr, f) =>

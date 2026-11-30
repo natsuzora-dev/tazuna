@@ -410,8 +410,6 @@ instance : Hashable Erl := ⟨Erl.hash⟩
 structure Hit (v : ServiceV) where
   /-- The number of inputs of the run. -/
   depth : Nat
-  /-- The order explore met it in, which breaks ties between equal depths. -/
-  order : Nat
   node : Nat
   input : Input v
 
@@ -432,8 +430,9 @@ structure Coverage where
   transitions : Nat
 
 /-- What explore found: each node it kept with the node and input it came from, the first transition per class of
-out line, per fault, per broken response (by index) and per broken commute target (by its place in the checks), per
-pair of input kinds the first run's node and input of its first kind (`kindPairs`), and what it covered. -/
+out line and per fault (in the order met, `Hits`), per broken response (by index) and per broken commute target (by its
+place in the checks), per pair of input kinds the first run's node and input of its first kind (`kindPairs`), and what
+it covered. -/
 structure Found (v : ServiceV) where
   nodes : Array (Node v × Nat × Option (Input v))
   classes : List (OutClass × Hit v)
@@ -452,34 +451,35 @@ partial def Found.path (f : Found v) (i : Nat) : List (Input v) :=
 /-- The run's inputs of a hit: its node's path and its input. -/
 def Found.hitPath (f : Found v) (h : Hit v) : List (Input v) := f.path h.node ++ [h.input]
 
-/-- Where the search is: the nodes kept and their keys, the first transition per class, fault and broken response
-with the order classes and faults were first met in, how many hits were taken, whether the current level hit the
-state cap, and the transitions run. For pairs of input kinds: per key of a state a transition reached, each kind of
+/-- The first transition per key that shows it, in the order explore met them. The search goes level by level, so a
+hit met later has at least as many inputs. -/
+abbrev Hits (κ : Type) (v : ServiceV) := Array (κ × Hit v)
+
+/-- Whether the hits hold one for `c`. -/
+def Hits.has {κ : Type} [BEq κ] (hs : Hits κ v) (c : κ) : Bool := hs.any (·.1 == c)
+
+/-- Where the search is: the nodes kept and their keys, the first transition per class, fault and broken response,
+whether the current level hit the state cap, and the transitions run. For pairs of input kinds: per key of a state a transition reached, each kind of
 an accepted input that reached it from a node of another key, first with the node and input it came from
 (`pairIn`), and per key of a node the kinds of the inputs from it whose step does not fault (`pairOut`). For the
 commute targets explore checks (`checks`, each by its two own kinds): the first accepted transition whose cascade
-breaks each (`byCommute`, by its place in `checks`). -/
+breaks each (`commutes`, by its place in `checks`). -/
 structure SearchSt (v : ServiceV) where
   nodes : Array (Node v × Nat × Option (Input v))
   seen : Std.HashSet Erl
-  byClass : Std.HashMap OutClass (Hit v)
-  classOrder : Array OutClass
-  byFault : Std.HashMap Fault (Hit v)
-  faultOrder : Array Fault
-  byResp : Std.HashMap Nat (Hit v)
+  classes : Hits OutClass v
+  faults : Hits Fault v
+  responses : Hits Nat v
   checks : List (Smt.OwnKey × Smt.OwnKey)
-  byCommute : Std.HashMap Nat (Hit v)
-  order : Nat
+  commutes : Hits Nat v
   full : Bool
   transitions : Nat
   pairIn : Std.HashMap Erl (List (InputKind × Nat × Input v))
   pairOut : Std.HashMap Erl (List InputKind)
 
-/-- The hits after a transition that shows `c`: kept with `hit` and put last in the order unless `c` is kept already,
-with whether it was. -/
-def addHit {κ : Type} [BEq κ] [Hashable κ] (hit : Hit v) (acc : Std.HashMap κ (Hit v) × Array κ × Bool) (c : κ) :
-    Std.HashMap κ (Hit v) × Array κ × Bool :=
-  if acc.1.contains c then acc else (acc.1.insert c hit, acc.2.1.push c, true)
+/-- The hits after a transition that shows `c`: `hit` put last unless `c` has one already. -/
+def addHit {κ : Type} [BEq κ] (hit : Hit v) (hs : Hits κ v) (c : κ) : Hits κ v :=
+  if hs.has c then hs else hs.push (c, hit)
 
 /-- The nodes, their keys and whether the level hit the cap, after a transition from the node at `i` on `x` that
 reaches `next`: a node is kept unless one with its key is, or the level hit the cap. -/
@@ -499,18 +499,15 @@ node it reaches is kept (`keep`). -/
 def visit (T : List TypeDecl) (cap k i : Nat) (n : Node v) (nk : Erl) (st : SearchSt v) (x : Input v) : SearchSt v :=
   let mc := moveChecked T st.checks n x
   let mv := mc.1
-  let hit : Hit v := ⟨k + 1, st.order, i, x⟩
-  let cls := (classes T v x mv.result).foldl (addHit hit) (st.byClass, st.classOrder, false)
-  let flt := match mv.result.outcome with
-    | .fault f => addHit hit (st.byFault, st.faultOrder, false) f
-    | _ => (st.byFault, st.faultOrder, false)
-  let rsp := mv.broken.foldl (addHit hit) (st.byResp, #[], false)
-  let cmt := mc.2.foldl (addHit hit) (st.byCommute, #[], false)
+  let hit : Hit v := ⟨k + 1, i, x⟩
   let kept := keep cap i x st mv.next
   let kind := inputKind T v n.state x
-  { nodes := kept.1, seen := kept.2.1, byClass := cls.1, classOrder := cls.2.1, byFault := flt.1,
-    faultOrder := flt.2.1, byResp := rsp.1, checks := st.checks, byCommute := cmt.1, full := kept.2.2,
-    order := if cls.2.2 || flt.2.2 || rsp.2.2 || cmt.2.2 then st.order + 1 else st.order,
+  { nodes := kept.1, seen := kept.2.1, classes := (classes T v x mv.result).foldl (addHit hit) st.classes,
+    faults := match mv.result.outcome with
+      | .fault f => addHit hit st.faults f
+      | _ => st.faults
+    responses := mv.broken.foldl (addHit hit) st.responses, checks := st.checks,
+    commutes := mc.2.foldl (addHit hit) st.commutes, full := kept.2.2,
     transitions := st.transitions + 1
     pairIn := match kind, mv.result.outcome, mv.next with
       | some a, .accepted, some n' =>
@@ -556,9 +553,9 @@ termination_by depth - k
 
 /-- The search's start: the initial node kept, nothing found, the commute targets `checks` to check. -/
 def SearchSt.init (v : ServiceV) (checks : List (Smt.OwnKey × Smt.OwnKey)) : SearchSt v :=
-  { nodes := #[(Node.init v, 0, none)], seen := ({} : Std.HashSet Erl).insert (Node.init v).key, byClass := {},
-    classOrder := #[], byFault := {}, faultOrder := #[], byResp := {}, checks, byCommute := {}, order := 0,
-    full := false, transitions := 0, pairIn := {}, pairOut := {} }
+  { nodes := #[(Node.init v, 0, none)], seen := ({} : Std.HashSet Erl).insert (Node.init v).key, classes := #[],
+    faults := #[], responses := #[], checks, commutes := #[], full := false, transitions := 0, pairIn := {},
+    pairOut := {} }
 
 -- A node's key with no entry was reached by no accepted input yet: the empty list is the meaning.
 set_option linter.tazuna.silentDefault false in
@@ -581,10 +578,10 @@ def search (T : List TypeDecl) (v : ServiceV) (sc : Tries) (depth cap : Nat) (ch
     Found v :=
   let ⟨st, sizes, covered, stopped⟩ := levels T sc depth cap 0 (SearchSt.init v checks) 0 1 #[1]
   { nodes := st.nodes
-    classes := st.classOrder.toList.filterMap fun c => (st.byClass.get? c).map (c, ·)
-    faults := st.faultOrder.toList.filterMap fun f => (st.byFault.get? f).map (f, ·)
-    responses := st.byResp.toList.mergeSort fun a b => a.1 ≤ b.1
-    commutes := st.byCommute.toList.mergeSort fun a b => a.1 ≤ b.1
+    classes := st.classes.toList
+    faults := st.faults.toList
+    responses := st.responses.toList.mergeSort fun a b => a.1 ≤ b.1
+    commutes := st.commutes.toList.mergeSort fun a b => a.1 ≤ b.1
     pairs := kindPairs st
     coverage := { depth := covered, stopped, levels := sizes.toList, transitions := st.transitions } }
 

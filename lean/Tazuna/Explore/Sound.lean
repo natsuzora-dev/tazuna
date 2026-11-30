@@ -39,101 +39,85 @@ set_option linter.tazuna.silentDefault false in
 breaks; its kind as a pair's first, at the key it reaches, where it is accepted and changes the key; and its kind as a
 pair's second, at the key of `n`, where it does not fault. -/
 structure Recorded (T : List TypeDecl) (st : SearchSt v) (n : Node v) (x : Input v) : Prop where
-  classes : ∀ c ∈ classes T v x (move T n x).result, st.byClass.contains c = true
-  faults : ∀ f, (move T n x).result.outcome = .fault f → st.byFault.contains f = true
-  responses : ∀ j ∈ (move T n x).broken, st.byResp.contains j = true
+  classes : ∀ c ∈ classes T v x (move T n x).result, st.classes.has c = true
+  faults : ∀ f, (move T n x).result.outcome = .fault f → st.faults.has f = true
+  responses : ∀ j ∈ (move T n x).broken, st.responses.has j = true
   pairIn : ∀ a n', inputKind T v n.state x = some a → (move T n x).result.outcome = .accepted →
     (move T n x).next = some n' → n'.key ≠ n.key → ∃ e ∈ st.pairIn.getD n'.key [], e.1 = a
   pairOut : ∀ b, inputKind T v n.state x = some b → (∀ f, (move T n x).result.outcome ≠ .fault f) →
     b ∈ st.pairOut.getD n.key []
   commutes : (move T n x).result.outcome = .accepted → ∀ c k1 k2, st.checks[c]? = some (k1, k2) →
-    (commuteBreak T n.state x k1 k2).isSome = true → st.byCommute.contains c = true
+    (commuteBreak T n.state x k1 k2).isSome = true → st.commutes.has c = true
 
 -- A key with no pair entry has seen no kind yet: the empty list is the meaning, as in `visit`.
 set_option linter.tazuna.silentDefault false in
 /-- `st'` keeps everything `st` keeps. -/
 structure Ext (st st' : SearchSt v) : Prop where
-  byClass : ∀ c, st.byClass.contains c = true → st'.byClass.contains c = true
-  byFault : ∀ f, st.byFault.contains f = true → st'.byFault.contains f = true
-  byResp : ∀ j, st.byResp.contains j = true → st'.byResp.contains j = true
+  classes : ∀ c, st.classes.has c = true → st'.classes.has c = true
+  faults : ∀ f, st.faults.has f = true → st'.faults.has f = true
+  responses : ∀ j, st.responses.has j = true → st'.responses.has j = true
   seen : ∀ key, st.seen.contains key = true → st'.seen.contains key = true
   size : st.nodes.size ≤ st'.nodes.size
   nodes : ∀ i (h : i < st.nodes.size), st'.nodes[i]'(Nat.lt_of_lt_of_le h size) = st.nodes[i]
   pairIn : ∀ key e, e ∈ st.pairIn.getD key [] → e ∈ st'.pairIn.getD key []
   pairOut : ∀ key b, b ∈ st.pairOut.getD key [] → b ∈ st'.pairOut.getD key []
   checks : st'.checks = st.checks
-  byCommute : ∀ c, st.byCommute.contains c = true → st'.byCommute.contains c = true
+  commutes : ∀ c, st.commutes.has c = true → st'.commutes.has c = true
 
 theorem Ext.refl (st : SearchSt v) : Ext st st :=
   ⟨fun _ h => h, fun _ h => h, fun _ h => h, fun _ h => h, Nat.le_refl _, fun _ _ => rfl, fun _ _ h => h,
     fun _ _ h => h, rfl, fun _ h => h⟩
 
 theorem Ext.trans {st st' st'' : SearchSt v} (h : Ext st st') (h' : Ext st' st'') : Ext st st'' :=
-  ⟨fun c hc => h'.byClass c (h.byClass c hc), fun f hf => h'.byFault f (h.byFault f hf),
-    fun j hj => h'.byResp j (h.byResp j hj), fun k hk => h'.seen k (h.seen k hk), Nat.le_trans h.size h'.size,
+  ⟨fun c hc => h'.classes c (h.classes c hc), fun f hf => h'.faults f (h.faults f hf),
+    fun j hj => h'.responses j (h.responses j hj), fun k hk => h'.seen k (h.seen k hk), Nat.le_trans h.size h'.size,
     fun i hi => (h'.nodes i (Nat.lt_of_lt_of_le hi h.size)).trans (h.nodes i hi),
     fun k e he => h'.pairIn k e (h.pairIn k e he), fun k b hb => h'.pairOut k b (h.pairOut k b hb),
-    h'.checks.trans h.checks, fun c hc => h'.byCommute c (h.byCommute c hc)⟩
+    h'.checks.trans h.checks, fun c hc => h'.commutes c (h.commutes c hc)⟩
 
 theorem Recorded.mono {st st' : SearchSt v} (h : Ext st st') {n : Node v} {x : Input v} (hr : Recorded T st n x) :
     Recorded T st' n x :=
-  ⟨fun c hc => h.byClass c (hr.classes c hc), fun f hf => h.byFault f (hr.faults f hf),
-    fun j hj => h.byResp j (hr.responses j hj),
+  ⟨fun c hc => h.classes c (hr.classes c hc), fun f hf => h.faults f (hr.faults f hf),
+    fun j hj => h.responses j (hr.responses j hj),
     fun a n' hk ha hn hne => (hr.pairIn a n' hk ha hn hne).imp fun e he => ⟨h.pairIn _ e he.1, he.2⟩,
     fun b hk hf => h.pairOut _ b (hr.pairOut b hk hf),
-    fun ha c k1 k2 hc hb => h.byCommute c (hr.commutes ha c k1 k2 (h.checks ▸ hc) hb)⟩
+    fun ha c k1 k2 hc hb => h.commutes c (hr.commutes ha c k1 k2 (h.checks ▸ hc) hb)⟩
 
-/-- What the search keeps true: every key it holds is a kept node's, every node it keeps is reached, and every class
-and fault it keeps is in its order. -/
+/-- What the search keeps true: every key it holds is a kept node's, and every node it keeps is reached. -/
 structure Good (T : List TypeDecl) (sc : Tries) (st : SearchSt v) : Prop where
   seen : ∀ key, st.seen.contains key = true → ∃ i, ∃ h : i < st.nodes.size, (st.nodes[i]).1.key = key
   reach : ∀ i (h : i < st.nodes.size), ∃ k, Reach T sc k (st.nodes[i]).1
-  classOrder : ∀ c, st.byClass.contains c = true → c ∈ st.classOrder
-  faultOrder : ∀ f, st.byFault.contains f = true → f ∈ st.faultOrder
 
 section AddHit
-variable {κ : Type} [BEq κ] [Hashable κ] [LawfulBEq κ] (hit : Hit v)
+variable {κ : Type} [BEq κ] [LawfulBEq κ] (hit : Hit v)
 
-theorem addHit_mono (acc : Std.HashMap κ (Hit v) × Array κ × Bool) (c d : κ) (h : acc.1.contains d = true) :
-    (addHit hit acc c).1.contains d = true := by
+theorem Hits.has_iff {hs : Hits κ v} {c : κ} : hs.has c = true ↔ ∃ h, (c, h) ∈ hs.toList := by
+  simp only [Hits.has, ← Array.any_toList, List.any_eq_true, beq_iff_eq]
+  exact ⟨fun ⟨⟨d, h⟩, hm, e⟩ => ⟨h, e ▸ hm⟩, fun ⟨h, hm⟩ => ⟨(c, h), hm, rfl⟩⟩
+
+theorem addHit_mono (hs : Hits κ v) (c d : κ) (h : hs.has d = true) : (addHit hit hs c).has d = true := by
   unfold addHit
   split
   · exact h
-  · simp [Std.HashMap.contains_insert, h]
+  · simp_all [Hits.has]
 
-theorem addHit_self (acc : Std.HashMap κ (Hit v) × Array κ × Bool) (c : κ) : (addHit hit acc c).1.contains c = true := by
+theorem addHit_self (hs : Hits κ v) (c : κ) : (addHit hit hs c).has c = true := by
   unfold addHit
   split
   · assumption
-  · simp [Std.HashMap.contains_insert]
+  · simp [Hits.has]
 
-theorem addHit_order (acc : Std.HashMap κ (Hit v) × Array κ × Bool) (hacc : ∀ d, acc.1.contains d = true → d ∈ acc.2.1)
-    (c : κ) : ∀ d, (addHit hit acc c).1.contains d = true → d ∈ (addHit hit acc c).2.1 := by
-  intro d hd
-  unfold addHit at hd ⊢
-  by_cases hc : acc.1.contains c = true
-  · simp only [hc, ↓reduceIte] at hd ⊢
-    exact hacc d hd
-  · simp only [hc, Bool.false_eq_true, ↓reduceIte] at hd ⊢
-    simp only [Std.HashMap.contains_insert, Bool.or_eq_true, beq_iff_eq] at hd
-    simp only [Array.mem_push]
-    rcases hd with rfl | hd
-    · exact .inr rfl
-    · exact .inl (hacc d hd)
-
-theorem foldl_addHit (l : List κ) : (acc : Std.HashMap κ (Hit v) × Array κ × Bool) →
-    (∀ d, acc.1.contains d = true → (l.foldl (addHit hit) acc).1.contains d = true) ∧
-    (∀ c ∈ l, (l.foldl (addHit hit) acc).1.contains c = true) ∧
-    ((∀ d, acc.1.contains d = true → d ∈ acc.2.1) →
-      ∀ d, (l.foldl (addHit hit) acc).1.contains d = true → d ∈ (l.foldl (addHit hit) acc).2.1) := by
+theorem foldl_addHit (l : List κ) : (hs : Hits κ v) →
+    (∀ d, hs.has d = true → (l.foldl (addHit hit) hs).has d = true) ∧
+    (∀ c ∈ l, (l.foldl (addHit hit) hs).has c = true) := by
   induction l with
-  | nil => intro acc; exact ⟨fun _ h => h, by simp, fun h => h⟩
+  | nil => intro hs; exact ⟨fun _ h => h, by simp⟩
   | cons c l ih =>
-    intro acc
-    obtain ⟨h1, h2, h3⟩ := ih (addHit hit acc c)
-    refine ⟨fun d hd => h1 d (addHit_mono hit acc c d hd), fun d hd => ?_, fun h => h3 (addHit_order hit acc h c)⟩
+    intro hs
+    obtain ⟨h1, h2⟩ := ih (addHit hit hs c)
+    refine ⟨fun d hd => h1 d (addHit_mono hit hs c d hd), fun d hd => ?_⟩
     rcases List.mem_cons.1 hd with rfl | hd
-    · exact h1 d (addHit_self hit acc d)
+    · exact h1 d (addHit_self hit hs d)
     · exact h2 d hd
 
 end AddHit
@@ -241,36 +225,31 @@ theorem visit_spec (hg : Good T sc st) (hn : ∃ k, Reach T sc k n) (hx : x ∈ 
       (st.full = true → (visit T cap k i n n.key st x).full = true) := by
   obtain ⟨p1, p2, p3, p4⟩ := visit_pairs (T := T) (cap := cap) (k := k) (i := i) (n := n) (st := st) (x := x)
   obtain ⟨kk, hkk⟩ := hn
-  have hc := foldl_addHit ⟨k + 1, st.order, i, x⟩ (classes T v x (move T n x).result) (st.byClass, st.classOrder, false)
-  have hr := foldl_addHit ⟨k + 1, st.order, i, x⟩ (move T n x).broken (st.byResp, #[], false)
-  have hb := foldl_addHit ⟨k + 1, st.order, i, x⟩ (match st.checks, (move T n x).result.outcome with
+  have hc := foldl_addHit ⟨k + 1, i, x⟩ (classes T v x (move T n x).result) st.classes
+  have hr := foldl_addHit ⟨k + 1, i, x⟩ (move T n x).broken st.responses
+  have hb := foldl_addHit ⟨k + 1, i, x⟩ (match st.checks, (move T n x).result.outcome with
     | _ :: _, .accepted => commuteBreaks T st.checks n.state x
-    | _, _ => []) (st.byCommute, #[], false)
-  have hf : (∀ f, st.byFault.contains f = true → (match (move T n x).result.outcome with
-        | .fault f => addHit ⟨k + 1, st.order, i, x⟩ (st.byFault, st.faultOrder, false) f
-        | _ => (st.byFault, st.faultOrder, false)).1.contains f = true) ∧
+    | _, _ => []) st.commutes
+  have hf : (∀ f, st.faults.has f = true → (match (move T n x).result.outcome with
+        | .fault f => addHit ⟨k + 1, i, x⟩ st.faults f
+        | _ => st.faults).has f = true) ∧
       (∀ f, (move T n x).result.outcome = .fault f → (match (move T n x).result.outcome with
-        | .fault f => addHit ⟨k + 1, st.order, i, x⟩ (st.byFault, st.faultOrder, false) f
-        | _ => (st.byFault, st.faultOrder, false)).1.contains f = true) ∧
-      (∀ f, (match (move T n x).result.outcome with
-        | .fault f => addHit ⟨k + 1, st.order, i, x⟩ (st.byFault, st.faultOrder, false) f
-        | _ => (st.byFault, st.faultOrder, false)).1.contains f = true → f ∈ (match (move T n x).result.outcome with
-        | .fault f => addHit ⟨k + 1, st.order, i, x⟩ (st.byFault, st.faultOrder, false) f
-        | _ => (st.byFault, st.faultOrder, false)).2.1) := by
+        | .fault f => addHit ⟨k + 1, i, x⟩ st.faults f
+        | _ => st.faults).has f = true) := by
     generalize (move T n x).result.outcome = o
     cases o with
     | fault f =>
-      refine ⟨fun d hd => addHit_mono _ _ f d hd, fun d hd => ?_, addHit_order _ _ hg.faultOrder f⟩
+      refine ⟨fun d hd => addHit_mono _ _ f d hd, fun d hd => ?_⟩
       simp only [Outcome.fault.injEq] at hd
       subst hd
       exact addHit_self _ _ _
-    | _ => exact ⟨fun _ h => h, (fun _ h => nomatch h), hg.faultOrder⟩
+    | _ => exact ⟨fun _ h => h, fun _ h => nomatch h⟩
   have hk := keep_spec (cap := cap) (i := i) (x := x) (st := st) (move T n x).next
   unfold visit at p1 p2 p3 p4 ⊢
   simp only [moveChecked_eq] at p1 p2 p3 p4 ⊢
   obtain ⟨hk1, hk2, hk3, hk4⟩ := hk
-  refine ⟨⟨fun key hkey => ?_, fun j hj => ?_, hc.2.2 hg.classOrder, hf.2.2⟩,
-    ⟨hc.1, hf.1, hr.1, hk1, ?_, ?_, p1, p2, rfl, hb.1⟩, ⟨hc.2.1, hf.2.1, hr.2.1, p3, p4, ?_⟩, hk3, hk4⟩
+  refine ⟨⟨fun key hkey => ?_, fun j hj => ?_⟩,
+    ⟨hc.1, hf.1, hr.1, hk1, ?_, ?_, p1, p2, rfl, hb.1⟩, ⟨hc.2, hf.2, hr.2, p3, p4, ?_⟩, hk3, hk4⟩
   · rcases hk2 with ⟨he, hs⟩ | ⟨n', hnext, he, hs⟩
     · obtain ⟨j, hj, e⟩ := hg.seen key (hs key hkey)
       exact ⟨j, by rw [he]; exact hj, by simp only [he]; exact e⟩
@@ -293,7 +272,7 @@ theorem visit_spec (hg : Good T sc st) (hn : ∃ k, Reach T sc k n) (hx : x ∈ 
     · simp only [he]
     · simp only [he, Array.getElem_push_lt hj]
   · intro ha c k1 k2 hc hbr
-    refine hb.2.1 c ?_
+    refine hb.2 c ?_
     have hm := mem_commuteBreaks hc hbr
     revert hm
     cases hch : st.checks with
@@ -618,7 +597,7 @@ theorem levels_spec (chk : Smt.Checked P E T v) (hv : v.Equivariant) {depth cap 
     · simp only [hk, ↓reduceIte]
       exact stop_case chk hv hg hhi hpl hC hT hE hD1 hD2 (by split <;> simp_all)
 theorem good_init : Good T sc (SearchSt.init v checks) := by
-  refine ⟨fun key h => ⟨0, by simp [SearchSt.init], ?_⟩, fun i h => ⟨0, ?_⟩, fun c h => ?_, fun f h => ?_⟩
+  refine ⟨fun key h => ⟨0, by simp [SearchSt.init], ?_⟩, fun i h => ⟨0, ?_⟩⟩
   · simp only [SearchSt.init, Std.HashSet.contains_insert, Bool.or_eq_true, beq_iff_eq] at h
     rcases h with h | h
     · simpa [SearchSt.init] using h
@@ -626,8 +605,6 @@ theorem good_init : Good T sc (SearchSt.init v checks) := by
   · have : i = 0 := by simp [SearchSt.init] at h; omega
     subst this
     exact .init
-  · simp [SearchSt.init] at h
-  · simp [SearchSt.init] at h
 
 /-- What the whole search covers (`Covers`). -/
 theorem levels_spec_init {P : List AnySite} {E : List AnyEffectSite} (chk : Smt.Checked P E T v) (hv : v.Equivariant)
@@ -665,22 +642,10 @@ theorem explore_covers {P : List AnySite} {E : List AnyEffectSite} (chk : Smt.Ch
   obtain ⟨x', hx', e1, e2, e3, -⟩ := sim_move chk ho hs hx
   have hr := hrec x' hx'
   refine ⟨fun c hc => ?_, fun f hf => ?_, fun r hr' => ?_⟩
-  · have hcon := hr.classes c (e1 ▸ hc)
-    rw [Std.HashMap.contains_eq_isSome_getElem?, Option.isSome_iff_exists] at hcon
-    obtain ⟨h, hh⟩ := hcon
-    refine ⟨h, List.mem_filterMap.2 ⟨c, Array.mem_toList_iff.2 (hg.classOrder c ?_), ?_⟩⟩
-    · rw [Std.HashMap.contains_eq_isSome_getElem?, hh]; rfl
-    · simp [Std.HashMap.get?_eq_getElem?, hh]
-  · have hcon := hr.faults f ((e2 f).1 hf)
-    rw [Std.HashMap.contains_eq_isSome_getElem?, Option.isSome_iff_exists] at hcon
-    obtain ⟨h, hh⟩ := hcon
-    refine ⟨h, List.mem_filterMap.2 ⟨f, Array.mem_toList_iff.2 (hg.faultOrder f ?_), ?_⟩⟩
-    · rw [Std.HashMap.contains_eq_isSome_getElem?, hh]; rfl
-    · simp [Std.HashMap.get?_eq_getElem?, hh]
-  · have hcon := hr.responses r (e3 ▸ hr')
-    rw [Std.HashMap.contains_eq_isSome_getElem?, Option.isSome_iff_exists] at hcon
-    obtain ⟨h, hh⟩ := hcon
-    exact ⟨h, (List.mergeSort_perm _ _).symm.subset (Std.HashMap.mem_toList_iff_getElem?_eq_some.2 hh)⟩
+  · exact Hits.has_iff.1 (hr.classes c (e1 ▸ hc))
+  · exact Hits.has_iff.1 (hr.faults f ((e2 f).1 hf))
+  · obtain ⟨h, hh⟩ := Hits.has_iff.1 (hr.responses r (e3 ▸ hr'))
+    exact ⟨h, (List.mergeSort_perm _ _).symm.subset hh⟩
 
 /-- explore covers what it reports: every transition of a run of the scope's inputs that faults nowhere before it, from
 a node reached within `coverage.depth` transitions, or at any depth where `coverage.stopped` is `exhausted` (no state was left),
@@ -866,9 +831,8 @@ theorem explore_commute_covers {P : List AnySite} {E : List AnyEffectSite} (chk 
   intro x0 hx0 ha0 c k1 k2 hc hb0
   obtain ⟨x, hx, -, -, -, -, hacc, -, hcb⟩ := sim_move chk ho hs hx0
   have hcon := (hrec x hx).commutes (hacc.1 ha0) c k1 k2 (by rw [hch]; exact hc) ((hcb k1 k2).symm.trans hb0)
-  rw [Std.HashMap.contains_eq_isSome_getElem?, Option.isSome_iff_exists] at hcon
-  obtain ⟨h, hh⟩ := hcon
-  exact ⟨h, (List.mergeSort_perm _ _).symm.subset (Std.HashMap.mem_toList_iff_getElem?_eq_some.2 hh)⟩
+  obtain ⟨h, hh⟩ := Hits.has_iff.1 hcon
+  exact ⟨h, (List.mergeSort_perm _ _).symm.subset hh⟩
 
 end Commutes
 
