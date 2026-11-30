@@ -10,13 +10,14 @@ namespace Tazuna.Smt
 
 open Tazuna.Ir
 
-/-- The codes of the service functions a step's end applies: `apply` to each event and `invariants` after. -/
-structure EndCode (v : ServiceV) where
+/-- The codes of the service's functions a step applies: `apply` to each event and `invariants` at the step's end. A
+step builds them once and every part of it reads them. -/
+structure ServiceCode (v : ServiceV) where
   apply : Code (Ty.fn [Ty.applyCtx v.records, v.event] v.records)
   invariants : Code (Ty.fn [v.records] Ty.rules)
 
-/-- The service's end codes, from the sources it keeps, with their condition. -/
-def EndCode.of (L : Layout) (v : ServiceV) : Except Refusal (EndCode v × Term) := do
+/-- The service's codes, from the sources it keeps, with their condition. -/
+def ServiceCode.of (L : Layout) (v : ServiceV) : Except Refusal (ServiceCode v × Term) := do
   let (apply, ca) ← v.apply.code L
   let (inv, ci) ← v.invariants.code L
   pure (⟨apply, inv⟩, andT ca ci)
@@ -24,19 +25,19 @@ def EndCode.of (L : Layout) (v : ServiceV) : Except Refusal (EndCode v × Term) 
 section
 variable {L : Layout} {v : ServiceV}
 
-theorem EndCode.of_ok {apply : Code (Ty.fn [Ty.applyCtx v.records, v.event] v.records)}
-    {inv : Code (Ty.fn [v.records] Ty.rules)} {c : Term} (h : EndCode.of L v = .ok (⟨apply, inv⟩, c)) :
+theorem ServiceCode.of_ok {apply : Code (Ty.fn [Ty.applyCtx v.records, v.event] v.records)}
+    {inv : Code (Ty.fn [v.records] Ty.rules)} {c : Term} (h : ServiceCode.of L v = .ok (⟨apply, inv⟩, c)) :
     ∃ ca ci, v.apply.code L = .ok (apply, ca) ∧ v.invariants.code L = .ok (inv, ci) ∧ c = andT ca ci := by
   obtain ⟨⟨a, ca⟩, h1, h⟩ := bind_ok.1 h
   obtain ⟨⟨n, ci⟩, h2, h⟩ := bind_ok.1 h
   cases pure_ok.1 h
   exact ⟨ca, ci, h1, h2, rfl⟩
 
-/-- The end codes' own condition is exact: it holds exactly when `apply` and `invariants` fit. -/
-theorem endCode_exact {M : Model} {fin : EndCode v} {c : Term} (h : EndCode.of L v = .ok (fin, c)) :
+/-- The service's codes' own condition is exact: it holds exactly when `apply` and `invariants` fit. -/
+theorem serviceCode_exact {M : Model} {fin : ServiceCode v} {c : Term} (h : ServiceCode.of L v = .ok (fin, c)) :
     Holds M c ↔ (v.apply.fits L.count).1 ∧ (v.invariants.fits L.count).1 := by
   obtain ⟨apply, inv⟩ := fin
-  obtain ⟨ca, ci, h1, h2, rfl⟩ := EndCode.of_ok h
+  obtain ⟨ca, ci, h1, h2, rfl⟩ := ServiceCode.of_ok h
   rw [holds_andT, (v.apply.code_exact (M := M) h1).1, (v.invariants.code_exact (M := M) h2).1]
 
 end

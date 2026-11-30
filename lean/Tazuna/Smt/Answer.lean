@@ -258,7 +258,7 @@ variable (L : Layout) (T : List TypeDecl) {v : ServiceV}
 codes' condition, from the service's end codes and the terms of the state, the wire id the answer names and the
 answer. -/
 def encodeAnswer (P : List AnySite) (live : Option (List SiteId)) (shs : List (PendingShape v.event)) (k : Nat) (sh : PendingShape v.event)
-    (senv : ServiceEnv L v shs) (j : Fin senv.nT) (fin : EndCode v) (S : SymState v) (to value : Term) :
+    (senv : ServiceEnv L v shs) (j : Fin senv.nT) (fin : ServiceCode v) (S : SymState v) (to value : Term) :
     Except Refusal (Encoded (AnswerOut v)) := do
   let de := senv.dP
   let PS := slotsOf senv.dT senv.dtT senv.nT 2 S.pending
@@ -325,7 +325,7 @@ theorem answer_encode {P : List AnySite} {E : List AnyEffectSite} (chk : Checked
     (s : State v) (hsinv : Step.Inv P s)
     {k : Nat} {sh : PendingShape v.event} (hk : shs[k]? = some sh)
     (to : Nat) (value : (answerTy sh.output sh.rejection).den0)
-    {fin : EndCode v} {cf : Term} (hfin : EndCode.of L v = .ok (fin, cf)) (hcf : Holds M cf)
+    {fin : ServiceCode v} {cf : Term} (hfin : ServiceCode.of L v = .ok (fin, cf)) (hcf : Holds M cf)
     (senv : ServiceEnv L v shs) (j : Fin senv.nT)
     {S : SymState v} (hR : StateRel M L T shs S s) {toT valT : Term} (hto : toT.denote M = .int (Int.ofNat to))
     (hans : (answerTy sh.output sh.rejection).isData = true)
@@ -350,7 +350,7 @@ theorem answer_encode {P : List AnySite} {E : List AnyEffectSite} (chk : Checked
           (p.request.onAnswer.fn (h ▸ value, ())) = .ok a → QueueCoded L a) := by
   intro r
   obtain ⟨apply, inv⟩ := fin
-  obtain ⟨ca, ci, happ, hinv, rfl⟩ := EndCode.of_ok hfin
+  obtain ⟨ca, ci, happ, hinv, rfl⟩ := ServiceCode.of_ok hfin
   obtain ⟨hca, hci⟩ := (holds_andT _ _).1 hcf
   unfold encodeAnswer at henc
   have h1 := senv.hT

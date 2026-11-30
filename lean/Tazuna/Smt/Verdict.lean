@@ -587,7 +587,7 @@ def inputCodesFit : Input v → Prop
     ((x.accepts.fits S).1 ∧ (x.decide.fits S).1 ∧ (x.ensures.fits S).1) ∧ (v.apply.fits S).1 ∧ (v.invariants.fits S).1
   | .query i _ _ => ((v.queries.get i).accepts.fits S).1 ∧ ((v.queries.get i).resolve.fits S).1
   | .answer .. => (v.apply.fits S).1 ∧ (v.invariants.fits S).1
-  | .event i _ => (v.apply.fits S).1 ∧ ((v.subscribes.get i).wrap.fits S).1 ∧ (v.invariants.fits S).1
+  | .event i _ => ((v.subscribes.get i).wrap.fits S).1 ∧ (v.apply.fits S).1 ∧ (v.invariants.fits S).1
   | .clock .. => (v.apply.fits S).1 ∧ (v.invariants.fits S).1
 
 end

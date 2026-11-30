@@ -131,6 +131,7 @@ theorem step_sites {P : List AnySite} {v : ServiceV} (senv : ServiceEnv L v (sha
     Holds M t.sites ↔ match inp with
       | .query .. | .unmatched .. => True
       | _ => SitesFit L P v := by
+  obtain ⟨_, -, henc⟩ := bind_ok.1 henc
   cases inp with
   | command i sc si =>
     obtain ⟨_, -, henc⟩ := bind_ok.1 henc
@@ -150,7 +151,6 @@ theorem step_sites {P : List AnySite} {v : ServiceV} (senv : ServiceEnv L v (sha
     cases pure_ok.1 henc
     exact iff_of_true holds_tt trivial
   | answer k j toT valT =>
-    obtain ⟨_, -, henc⟩ := bind_ok.1 henc
     obtain ⟨⟨o, c, cs⟩, hans, henc⟩ := bind_ok.1 henc
     cases pure_ok.1 henc
     unfold encodeAnswer at hans
@@ -172,7 +172,6 @@ theorem step_sites {P : List AnySite} {v : ServiceV} (senv : ServiceEnv L v (sha
     cases pure_ok.1 hev
     exact finish_codes hf
   | clock st tm =>
-    obtain ⟨_, -, henc⟩ := bind_ok.1 henc
     obtain ⟨⟨o, c, cs⟩, hcl, henc⟩ := bind_ok.1 henc
     cases pure_ok.1 henc
     unfold encodeClock at hcl

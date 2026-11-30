@@ -561,8 +561,8 @@ theorem unrollOne_at (hL : SortedLayout L) (S : SymState v) (shown : List (Term 
   have hnf := hafter.1 hokH
   have hnu : ∀ ty a b', inp ≠ .unmatched ty a b' := by
     rintro ty a b' rfl
-    simp only [encodeStep, pure, Except.pure, Except.ok.injEq] at henc
-    subst henc
+    obtain ⟨_, -, henc⟩ := bind_ok.1 henc
+    cases pure_ok.1 henc
     simp [StepGoal.taken, StepOut.after, Holds, Val.toBool, Term.denote] at hokH
   have hsi : ∀ ty ∈ inp.tys, (L.srt? ty).isSome = true := fun ty hty =>
     hsrt ty (List.mem_append_right _ (List.mem_flatMap.2 ⟨inp, hinp', hty⟩))

@@ -670,9 +670,9 @@ theorem encodeFinish_sound {shs : List (PendingShape v.event)} (h : ServiceGot L
 theorem encodeCommand_sound {shs : List (PendingShape v.event)} (h : ServiceGot L P ds H v shs) (T : List TypeDecl)
     (senv : ServiceEnv L v shs) {x : CommandV v.records v.event v.caller} (hx : CommandOk L P ds H v x)
     {ce : CommandEnv v x} (hacc : CodeOk L P ds H _ ce.code.accepts) (hdec : CodeOk L P ds H _ ce.code.decide)
-    (hens : CodeOk L P ds H _ ce.code.ensures) (happ : CodeOk L P ds H _ ce.fin.apply)
-    (hinv : CodeOk L P ds H _ ce.fin.invariants) (S : SymState v) (caller input : Term) :
-    Sound (fun _ => True) (encodeCommand L T P live v shs senv x ce S caller input) := by
+    (hens : CodeOk L P ds H _ ce.code.ensures) {fin : ServiceCode v} (happ : CodeOk L P ds H _ fin.apply)
+    (hinv : CodeOk L P ds H _ fin.invariants) (S : SymState v) (caller input : Term) :
+    Sound (fun _ => True) (encodeCommand L T P live v shs senv x ce fin S caller input) := by
   have hL := h.sorted
   unfold encodeCommand
   refine sound_bind (ctorOf_sound (avail_of_got h.origin) _ _) fun _ _ => ?_
@@ -681,30 +681,23 @@ theorem encodeCommand_sound {shs : List (PendingShape v.event)} (h : ServiceGot 
   refine sound_bind (encodeDecide_sound h T senv hx hdec hens happ ha _ _ _ _ _) fun _ _ => ?_
   exact sound_bind (encodeFinish_sound h T senv happ hinv _ _ _ _) fun _ _ => trivial
 
-theorem encodeWrap_sound {i : Fin v.subscribes.length} {ec : EventCode v i} (hw : CodeOk L P ds H _ ec.wrap)
-    (hu : Avail L (v.subscribes.get i).event) (he : Avail L v.event) (value : Term) :
-    Sound (fun _ => True) (encodeWrap ec value) := by
+theorem encodeWrap_sound {i : Fin v.subscribes.length} {w : Code (Ty.fn [(v.subscribes.get i).event] v.event)}
+    (hw : CodeOk L P ds H _ w) (hu : Avail L (v.subscribes.get i).event) (he : Avail L v.event) (value : Term) :
+    Sound (fun _ => True) (encodeWrap w value) := by
   unfold encodeWrap
   refine sound_bind (ofDataE_sound (P := P) (ds := ds) (H := H) _ hu) fun vc hvc => ?_
   refine sound_bind (apply_sound hw ⟨hvc, trivial⟩ he) fun _ _ => ?_
   exact sound_bind (dataTermE_sound _) fun _ _ => trivial
 
 theorem encodeEvent_sound {shs : List (PendingShape v.event)} (h : ServiceGot L P ds H v shs) (T : List TypeDecl)
-    (senv : ServiceEnv L v shs) {i : Fin v.subscribes.length} {ec : EventCode v i} (ha : CodeOk L P ds H _ ec.apply)
-    (hw : CodeOk L P ds H _ ec.wrap) (hn : CodeOk L P ds H _ ec.invariants) (S : SymState v) (value : Term) :
-    Sound (fun _ => True) (encodeEvent L T P live v shs senv ec S value) := by
+    (senv : ServiceEnv L v shs) {fin : ServiceCode v} (ha : CodeOk L P ds H _ fin.apply)
+    (hn : CodeOk L P ds H _ fin.invariants) {i : Fin v.subscribes.length}
+    {w : Code (Ty.fn [(v.subscribes.get i).event] v.event)} (hw : CodeOk L P ds H _ w) (S : SymState v) (value : Term) :
+    Sound (fun _ => True) (encodeEvent L T P live v shs senv fin w S value) := by
   unfold encodeEvent
   refine sound_bind (encodeWrap_sound hw (h.subscribes i).1 (avail_of_got h.event) _) fun _ _ => ?_
   refine sound_bind (encodeEvents_sound h T senv ha _ _ _ _ _ _) fun _ _ => ?_
   exact sound_bind (encodeFinish_sound h T senv ha hn _ _ _ _) fun _ _ => trivial
-
-theorem eventCode_sound {shs : List (PendingShape v.event)} (h : ServiceGot L P ds H v shs)
-    (i : Fin v.subscribes.length) :
-    Sound (fun p => CodeOk L P ds H _ p.1.apply ∧ CodeOk L P ds H _ p.1.wrap ∧ CodeOk L P ds H _ p.1.invariants)
-      (EventCode.of L v i) := by
-  unfold EventCode.of
-  exact sound_bind h.apply fun _ h1 => sound_bind (h.subscribes i).2 fun _ h2 => sound_bind h.invariants fun _ h3 =>
-    ⟨h1, h2, h3⟩
 
 end
 
@@ -744,7 +737,7 @@ theorem ensuresTerms_sound (hL : SortedLayout L) (hr : Got L Ty.rules) {e : Ty}
 
 theorem encodeAnswer_sound {shs : List (PendingShape v.event)} (h : ServiceGot L P ds H v shs) (T : List TypeDecl)
     (k : Nat) {sh : PendingShape v.event} (ha : AnswerOk L P ds H sh) (senv : ServiceEnv L v shs) (j : Fin senv.nT)
-    {fin : EndCode v} (happ : CodeOk L P ds H _ fin.apply) (hinv : CodeOk L P ds H _ fin.invariants) (S : SymState v)
+    {fin : ServiceCode v} (happ : CodeOk L P ds H _ fin.apply) (hinv : CodeOk L P ds H _ fin.invariants) (S : SymState v)
     (to value : Term) : Sound (fun _ => True) (encodeAnswer L T P live shs k sh senv j fin S to value) := by
   have hL := h.sorted
   unfold encodeAnswer
@@ -848,7 +841,7 @@ variable {L : Layout} {P : List AnySite} {ds : List (String × ExternalDeclaredV
   {live : Option (List SiteId)}
 
 theorem encodeClock_sound {shs : List (PendingShape v.event)} (h : ServiceGot L P ds H v shs) (T : List TypeDecl)
-    (senv : ServiceEnv L v shs) {fin : EndCode v} (happ : CodeOk L P ds H _ fin.apply)
+    (senv : ServiceEnv L v shs) {fin : ServiceCode v} (happ : CodeOk L P ds H _ fin.apply)
     (hinv : CodeOk L P ds H _ fin.invariants) (S : SymState v) (time : Term) (tm : Option (Fin v.machines.length × Term)) :
     Sound (fun _ => True) (encodeClock L T P live v shs senv fin S time tm) := by
   unfold encodeClock
@@ -866,19 +859,16 @@ section
 variable {L : Layout} {P : List AnySite} {ds : List (String × ExternalDeclaredV)} {H : List HandleSite} {v : ServiceV}
   {live : Option (List SiteId)}
 
-theorem endCode_sound {shs : List (PendingShape v.event)} (h : ServiceGot L P ds H v shs) :
-    Sound (fun p => CodeOk L P ds H _ p.1.apply ∧ CodeOk L P ds H _ p.1.invariants) (EndCode.of L v) := by
-  unfold EndCode.of
+theorem serviceCode_sound {shs : List (PendingShape v.event)} (h : ServiceGot L P ds H v shs) :
+    Sound (fun p => CodeOk L P ds H _ p.1.apply ∧ CodeOk L P ds H _ p.1.invariants) (ServiceCode.of L v) := by
+  unfold ServiceCode.of
   exact sound_bind h.apply fun _ happ => sound_bind h.invariants fun _ hinv => ⟨happ, hinv⟩
 
-theorem commandEnv_sound {shs : List (PendingShape v.event)} (h : ServiceGot L P ds H v shs)
-    {x : CommandV v.records v.event v.caller} (hx : CommandOk L P ds H v x) :
-    Sound (fun p => (CodeOk L P ds H _ p.1.code.accepts ∧ CodeOk L P ds H _ p.1.code.decide ∧
-      CodeOk L P ds H _ p.1.code.ensures) ∧ CodeOk L P ds H _ p.1.fin.apply ∧ CodeOk L P ds H _ p.1.fin.invariants)
-      (CommandEnv.of L v x) := by
+theorem commandEnv_sound {x : CommandV v.records v.event v.caller} (hx : CommandOk L P ds H v x) :
+    Sound (fun p => CodeOk L P ds H _ p.1.code.accepts ∧ CodeOk L P ds H _ p.1.code.decide ∧
+      CodeOk L P ds H _ p.1.code.ensures) (CommandEnv.of L v x) := by
   unfold CommandEnv.of
-  exact sound_bind (commandCode_sound hx) fun _ hc => sound_bind (endCode_sound h) fun _ hf =>
-    sound_bind sound_need_limit fun _ _ => ⟨hc, hf⟩
+  exact sound_bind (commandCode_sound hx) fun _ hc => sound_bind sound_need_limit fun _ _ => hc
 
 theorem queryEnv_sound {q : QueryV v.records v.caller} (hq : QueryOk L P ds H v q) :
     Sound (fun p => CodeOk L P ds H _ p.1.code.accepts ∧ CodeOk L P ds H _ p.1.code.resolve) (QueryEnv.of L q) := by
@@ -891,31 +881,26 @@ theorem encodeStep_sound (h : ServiceGot L P ds H v (shapes v))
     (hans : ∀ sh ∈ shapes v, AnswerOk L P ds H sh) (T : List TypeDecl) (senv : ServiceEnv L v (shapes v))
     (S : SymState v) (inp : SymInput v (shapes v) senv.nT) :
     Sound (fun _ => True) (encodeStep L T P v senv S inp) := by
+  unfold encodeStep
+  refine sound_bind (serviceCode_sound h) fun ⟨fin, cf⟩ ⟨happ, hinv⟩ => ?_
   cases inp with
   | command i caller input =>
     have hx := h.commands _ (List.get_mem v.commands i)
-    simp only [encodeStep]
-    refine sound_bind (commandEnv_sound h hx) fun _ ⟨⟨h1, h2, h3⟩, happ, hinv⟩ => ?_
+    refine sound_bind (commandEnv_sound hx) fun _ ⟨h1, h2, h3⟩ => ?_
     exact sound_bind (encodeCommand_sound h T senv hx h1 h2 h3 happ hinv _ _ _) fun _ _ => trivial
   | query i caller input =>
     have hq := h.queries _ (List.get_mem v.queries i)
-    simp only [encodeStep]
     refine sound_bind (queryEnv_sound hq) fun _ ⟨h1, h2⟩ => ?_
     exact sound_bind (encodeQuery_sound h.sorted _ _ h1 h2 (avail_of_got h.origin) hq.input hq.output h.rules hq.ctx
       _ _ _) fun _ _ => trivial
   | answer k j to value =>
-    simp only [encodeStep]
-    refine sound_bind (endCode_sound h) fun _ ⟨happ, hinv⟩ => ?_
     exact sound_bind (encodeAnswer_sound h T k (hans _ (List.getElem_mem k.2)) senv j happ hinv _ _ _) fun _ _ =>
       trivial
   | unmatched t to value => trivial
   | event i value =>
-    simp only [encodeStep]
-    refine sound_bind (eventCode_sound h i) fun _ ⟨h1, h2, h3⟩ => ?_
-    exact sound_bind (encodeEvent_sound h T senv h1 h2 h3 _ _) fun _ _ => trivial
+    refine sound_bind (h.subscribes i).2 fun _ hw => ?_
+    exact sound_bind (encodeEvent_sound h T senv happ hinv hw _ _) fun _ _ => trivial
   | clock time tm =>
-    simp only [encodeStep]
-    refine sound_bind (endCode_sound h) fun _ ⟨happ, hinv⟩ => ?_
     exact sound_bind (encodeClock_sound h T senv happ hinv _ _ _) fun _ _ => trivial
 
 end
