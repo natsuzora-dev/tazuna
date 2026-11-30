@@ -92,8 +92,9 @@ def _root_.Tazuna.Ir.SendSite.sitesIn (w : SendSite) (P : List AnySite) : List A
 def _root_.Tazuna.Ir.SendSite.keys (es : List Ty) (P : List AnySite) (H : List HandleSite) (w : SendSite) : List OwnKey :=
   (w.handlesIn H).flatMap (ownKeys es (w.sitesIn P))
 
-/-- The text a kind of effect sorts by: its name, its types and its sites, so the layout's order, and with it every
-variant number in a script, follows what the kinds are and not the order the program's functions are elaborated in. -/
+/-- The text a kind of effect sorts by: its name, its types and its sites (each by its captured types and ordinal, not
+by the name of the function that writes it), so the layout's order, and with it every variant number in a script,
+follows what the kinds are and not the order the program's functions are elaborated in or what they are called. -/
 def _root_.Tazuna.Smt.SiteKey.order (a : SiteKey) : String :=
   Canonical.tys a.Γ (Canonical.siteId a.site "")
 

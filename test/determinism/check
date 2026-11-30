@@ -85,7 +85,7 @@ done
 
 # An edit that changes no meaning changes no output: edits/ searched as it is and with a comment and blank lines
 # added, an import added, its declarations in reverse order, a local variable, a shorthand label's variable, a type
-# variable and a declared type's parameter renamed, each from an empty cache, must print the same lines, exit the
+# variable, a declared type's parameter and a function that holds kept functions renamed, each from an empty cache, must print the same lines, exit the
 # same, write the same files and ask the same scripts under the same direct keys (the cache's file names). The direct
 # keys hash the program as written, so edits/ with its service's declares and reactions listed in the other order, and
 # edits/ with an unused local of a type nothing else has, must print, exit and write the same and ask the same scripts
@@ -108,9 +108,11 @@ cp -R "$here/edits/src" "$work/plain/"
     sed 's/Added(amount:) -> Records(..r, total: r.total + amount)/Added(amount: n) -> Records(..r, total: r.total + n)/
       s/_note: a)/_note: note)/
       s/Pair(a)/Pair(item)/
-      s/Pair(left: a, right: a)/Pair(left: item, right: item)/'
+      s/Pair(left: a, right: a)/Pair(left: item, right: item)/
+      s/audit_noting/note_audit/g'
 } >"$work/edited/src/m.gleam"
 grep -q 'Pair(left: item, right: item)' "$work/edited/src/m.gleam" || { echo "determinism: edits/ lost its type parameter"; exit 1; }
+grep -q 'fn note_audit(' "$work/edited/src/m.gleam" || { echo "determinism: edits/ lost the helper the edits rename"; exit 1; }
 sed 's/declares: \[tazuna.declare_command(add()), tazuna.declare_command(audit())\]/declares: [tazuna.declare_command(audit()), tazuna.declare_command(add())]/
   s/reactions: \[notify(), recheck()\]/reactions: [recheck(), notify()]/' "$here/edits/src/m.gleam" >"$work/listed/src/m.gleam"
 [ "$(grep -c 'declare_command(audit()), tazuna.declare_command(add())\|recheck(), notify()' "$work/listed/src/m.gleam")" = 2 ] ||

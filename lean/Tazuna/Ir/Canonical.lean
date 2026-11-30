@@ -1,8 +1,9 @@
 import Tazuna.Ir.Core
 
 /-! A canonical text of an elaborated program, which the direct cache keys hash (`Smt.directKey`): two programs give
-the same text exactly where they are equal, proofs and the names of declared types' parameters aside, which no
-term reads (a field's type reads a parameter by its index). Elaboration has resolved names, labels, positions and the
+the same text exactly where they are equal, proofs, the names of declared types' parameters and the names sites carry
+of the functions that write them aside, which no term reads (a field's type reads a parameter by its index; a site's
+owner tells sites apart and orders nothing a script holds). Elaboration has resolved names, labels, positions and the
 source's declaration order away, so an edit that changes no meaning keeps the text, and since the text is the program
 the engine runs, nothing the engine reads is left out of it, as Bazel keys an action by the digests of exactly its
 inputs.
@@ -86,7 +87,9 @@ def pats {ts Δ : List Ty} : Pats ts Δ → String → String
   | .cons p ps, out => pats ps (pat p (atom "," out))
 end
 
-def siteId (s : SiteId) (out : String) : String := atom (toString s.ordinal) (str s.global out)
+/-- A kept function's site by its ordinal alone: the site's owner is the definition whose body writes it, which the
+text's position already says, so renaming that function keeps the text. -/
+def siteId (s : SiteId) (out : String) : String := atom (toString s.ordinal) out
 
 section
 variable {G : List Ty}
