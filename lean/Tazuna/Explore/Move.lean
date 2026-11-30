@@ -350,12 +350,9 @@ theorem newId_go_named (used : List String) : (fuel k : Nat) → ∃ s, newId.go
   | 0, _ => ⟨_, rfl⟩
   | fuel + 1, k => by
     unfold newId.go
-    dsimp only
     split
     · exact newId_go_named used fuel (k + 1)
-    · split
-      · exact ⟨_, rfl⟩
-      · exact newId_go_named used fuel (k + 1)
+    · exact ⟨_, rfl⟩
 
 theorem filterMap_named_eq {l l' : List IdV} (h : Forall2 (IdV.Rel R.ctr) l l') :
     l.filterMap IdV.nameOf = l'.filterMap IdV.nameOf := by

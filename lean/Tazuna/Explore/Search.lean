@@ -61,10 +61,7 @@ def newId (held : List IdV) : IdV :=
   let rec go : Nat → Nat → IdV
     | 0, _ => .named ⟨"", rfl⟩
     | fuel + 1, k =>
-      let n := Smt.nameOf k
-      if used.contains n then go fuel (k + 1) else match Str.of? n with
-        | some s => .named s
-        | none => go fuel (k + 1)
+      if used.contains (Smt.nameOf k) then go fuel (k + 1) else .named (Smt.nameStr k)
   go (used.length + 1) 0
 
 /-- The ids an input may carry from a node: the shown ones, the outside ones its state holds, and a new outside one. -/
