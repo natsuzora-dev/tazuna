@@ -77,10 +77,10 @@ theorem queued_at {P : List AnySite} {E : List AnyEffectSite} (chk : Checked P E
   obtain ⟨_, -, h2⟩ := own_key hx2 ht2 rfl
   obtain ⟨bq, tq, hq, -, hor⟩ := (hcf p hp).resolve_right fun hap => by
     obtain ⟨inp, hm, hl⟩ := hl
-    rcases hap with hap | ⟨-, hne⟩
-    · rw [not_apart senv h1 h2 (together_of hm fun l h => ⟨hl l h, hl l h⟩)] at hap
-      cases hap
-    · exact hne ((OwnKey.holds_site h1).trans (OwnKey.holds_site h2).symm)
+    have hsite := (OwnKey.holds_site h1).trans (OwnKey.holds_site h2).symm
+    simp only [Layout.commuteAsk, not_apart senv h1 h2 (together_of hm fun l h => ⟨hl l h, hl l h⟩), hsite,
+      Bool.false_eq_true, ite_false, ite_true] at hap
+    split at hap <;> cases hap
   obtain ⟨o, ho, hb, -⟩ := commute_unfold chk hL senv hq hM hsel hS hinv.below hsupp hbx hbx hx1 hx2 ht1 ht2 hreach hreach
   have hR := decode_state hS
   have hfit : Holds (Mw fun _ => 0) o.codes ∧ ownFits L.count T a0.state x := hor.elim

@@ -944,13 +944,12 @@ theorem CommuteLine.mono {P : List AnySite} {senv : ServiceEnv L v (shapes v)} {
     CommuteLine L T P v senv F p → CommuteLine L T P v senv G p
   | ⟨bq, tq, hq, ht, hb⟩ => ⟨bq, tq, hq, ht, hb.imp_right fun ⟨hc, hf⟩ => ⟨hc, h hf⟩⟩
 
-/-- What a listed commute target' line says: its answers (`CommuteLine`), that the two are apart (`Layout.apart`), or
-that they are alone and answered at different sites, so neither is the other's kind and no step's own effect needs
-the target's bound question. -/
+/-- What a listed commute target' line says: its answers (`CommuteLine`), or that it gets no question
+(`Layout.commuteAsk`): the two are apart, or alone and answered at different sites, so neither is the other's kind and
+no step's own effect needs the target's bound question. -/
 def CommuteOk (L : Layout) (T : List TypeDecl) (P : List AnySite) (v : ServiceV) (senv : ServiceEnv L v (shapes v))
     (F : Prop) (p : OwnPlace L v.event × OwnPlace L v.event) : Prop :=
-  CommuteLine L T P v senv F p ∨ L.apart P v senv p.1 p.2 = true ∨
-    L.alone P v senv p.1 p.2 = true ∧ (L.ownsOf v.event)[p.1].answer.site ≠ (L.ownsOf v.event)[p.2].answer.site
+  CommuteLine L T P v senv F p ∨ L.commuteAsk P v senv p.1 p.2 = .none
 
 theorem CommuteOk.mono {P : List AnySite} {senv : ServiceEnv L v (shapes v)} {F G : Prop} (h : F → G)
     {p : OwnPlace L v.event × OwnPlace L v.event} : CommuteOk L T P v senv F p → CommuteOk L T P v senv G p :=

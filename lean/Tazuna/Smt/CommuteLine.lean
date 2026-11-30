@@ -299,13 +299,10 @@ theorem commutes_at {P : List AnySite} {E : List AnyEffectSite} (chk : Checked P
   obtain ⟨p, hp, ht1, ht2⟩ := commute_kinds senv hx1 hx2
   obtain ⟨_, -, h1⟩ := own_key hx1 ht1 rfl
   obtain ⟨_, -, h2⟩ := own_key hx2 ht2 rfl
-  rcases hall p hp with hline | hap | ⟨hal, -⟩
+  rcases hall p hp with hline | hnone
   · exact commute_sound chk hv hL senv hline (not_alone senv h1 h2 hco) hfam hM hsel hS hinv.below hsupp hqk hsa hb1 hb2
       hx1 hx2 hreach1 hreach2 ht1 ht2 hp1 hp2
-  · rw [not_apart senv h1 h2 (coQueued_together hco)] at hap
-    cases hap
-  · rw [not_alone senv h1 h2 hco] at hal
-    cases hal
+  · simp [Layout.commuteAsk, not_apart senv h1 h2 (coQueued_together hco), not_alone senv h1 h2 hco] at hnone
 
 end
 
