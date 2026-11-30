@@ -8,30 +8,6 @@ with no finding, so `prove` starts from these facts rather than assuming them (p
 
 namespace Tazuna.Ir
 
-mutual
-/-- Whether a value of the type has an SMT value: data without functions or type variables. -/
-def Ty.embeddable : Ty → Bool
-  | .int | .str | .point _ | .id | .span | .bool => true
-  | .dsl k _ => k == .fresh
-  | .adt _ _ vs => Ty.embeddabless vs
-  | .tuple ts => Ty.embeddables ts
-  | .list t | .bag t => Ty.embeddable t
-  | .table k v => Ty.embeddable k && Ty.embeddable v
-  | .fn .. | .param _ => false
-def Ty.embeddables : List Ty → Bool
-  | [] => true
-  | t :: ts => Ty.embeddable t && Ty.embeddables ts
-def Ty.embeddabless : List (List Ty) → Bool
-  | [] => true
-  | ts :: vs => Ty.embeddables ts && Ty.embeddabless vs
-end
-
-end Tazuna.Ir
-
-namespace Tazuna.Ir
-
-open Tazuna.Ir
-
 /-- Whether the state's types, its events' and its callers' have SMT values and well-formedness terms: no function,
 no type variable, and a plain key for every table but the pending table, whose keys are wire
 ids. -/
@@ -117,47 +93,6 @@ theorem Checked.machines {P : List AnySite} {E : List AnyEffectSite} {T : List T
 theorem Checked.reactions {P : List AnySite} {E : List AnyEffectSite} {T : List TypeDecl} {v : ServiceV}
     (hk : Checked P E T v) : ∀ x ∈ v.reactions, x.Reach P E := hk.reach.reactions
 
-mutual
-theorem comparable_of_plain : (t : Ty) → t.plain = true → t.comparable = true
-  | .int, _ | .point _, _ | .str, _ | .id, _ | .span, _ | .bool, _ => rfl
-  | .tuple ts, h => comparables_of_plains ts h
-  | .adt _ _ vs, h => comparabless_of_plainss vs h
-  | .list _, h | .bag _, h | .table .., h | .fn .., h | .param _, h | .dsl .., h => by simp [Ty.plain] at h
-theorem comparables_of_plains : (ts : List Ty) → Ty.plains ts = true → Ty.comparables ts = true
-  | [], _ => rfl
-  | t :: ts, h => by
-    simp only [Ty.plains, Bool.and_eq_true] at h
-    simp [Ty.comparables, comparable_of_plain t h.1, comparables_of_plains ts h.2]
-theorem comparabless_of_plainss : (vs : List (List Ty)) → Ty.plainss vs = true → Ty.comparabless vs = true
-  | [], _ => rfl
-  | ts :: vs, h => by
-    simp only [Ty.plainss, Bool.and_eq_true] at h
-    simp [Ty.comparabless, comparables_of_plains ts h.1, comparabless_of_plainss vs h.2]
-end
-
-mutual
-theorem comparable_of_embeddable : (t : Ty) → t.embeddable = true → t.comparable = true
-  | .int, _ | .point _, _ | .str, _ | .id, _ | .span, _ | .bool, _ => rfl
-  | .dsl k _, h => h
-  | .adt _ _ vs, h => comparabless_of_embeddabless vs h
-  | .tuple ts, h => comparables_of_embeddables ts h
-  | .list t, h | .bag t, h => comparable_of_embeddable t h
-  | .table k v, h => by
-    simp only [Ty.embeddable, Bool.and_eq_true] at h
-    simp [Ty.comparable, comparable_of_embeddable k h.1, comparable_of_embeddable v h.2]
-  | .fn _ _, h | .param _, h => by simp [Ty.embeddable] at h
-theorem comparables_of_embeddables : (ts : List Ty) → Ty.embeddables ts = true → Ty.comparables ts = true
-  | [], _ => rfl
-  | t :: ts, h => by
-    simp only [Ty.embeddables, Bool.and_eq_true] at h
-    simp [Ty.comparables, comparable_of_embeddable t h.1, comparables_of_embeddables ts h.2]
-theorem comparabless_of_embeddabless : (vs : List (List Ty)) → Ty.embeddabless vs = true → Ty.comparabless vs = true
-  | [], _ => rfl
-  | ts :: vs, h => by
-    simp only [Ty.embeddabless, Bool.and_eq_true] at h
-    simp [Ty.comparabless, comparables_of_embeddables ts h.1, comparabless_of_embeddabless vs h.2]
-end
-
 /-- A checked service's records are comparable: its records type is embeddable. -/
 theorem Checked.recordsComparable {P : List AnySite} {E : List AnyEffectSite} {T : List TypeDecl} {v : ServiceV}
     (hk : Checked P E T v) : v.records.comparable = true := by
@@ -197,11 +132,6 @@ abbrev CheckedSpec.T (c : CheckedSpec) : List TypeDecl := c.program.types
 abbrev CheckedSpec.P (c : CheckedSpec) : List AnySite := c.program.defs.sites
 abbrev CheckedSpec.E (c : CheckedSpec) : List AnyEffectSite := c.program.defs.effectSites
 
-theorem isFn_of_wire : (t : Ty) → t.wire = true → t.isFn = false
-  | .fn .., h => by simp [Ty.wire] at h
-  | .int, _ | .str, _ | .param _, _ | .point _, _ | .id, _ | .list _, _ | .bag _, _ | .tuple _, _ | .adt .., _
-  | .table .., _ | .dsl .., _ | .span, _ | .bool, _ => rfl
-
 theorem nilL {α : Type} {a b : List α} (h : a ++ b = []) : a = [] := (List.append_eq_nil_iff.1 h).1
 theorem nilR {α : Type} {a b : List α} (h : a ++ b = []) : b = [] := (List.append_eq_nil_iff.1 h).2
 
@@ -232,29 +162,6 @@ theorem nil_of_eraseDups {α : Type} [BEq α] {l : List α} (h : l.eraseDups = [
 /-- Check's wireType rule reads every type `ServiceV.wireTys` lists: a check with no finding leaves no function or
 fresh-id source on the wire, so `Checked.wire` fails only for what the loader builds (type variables, the prelude's
 Bool and Nil, a variant's keys and atoms), never for a user's spec. -/
-theorem wiress_of_empty : (vs : List (List Ty)) → vs.all (·.isEmpty) = true → Ty.wiress vs = true
-  | [], _ => rfl
-  | [] :: vs, h => by simp only [List.all_cons, List.isEmpty_nil, Bool.true_and] at h; simp [Ty.wiress, Ty.wires, wiress_of_empty vs h]
-  | (_ :: _) :: _, h => by simp at h
-
-mutual
-/-- An instance key type crosses the wire: it holds no function. -/
-theorem wire_of_orderable : (t : Ty) → t.orderable = true → t.wire = true
-  | .int, _ | .point _, _ | .str, _ | .id, _ | .span, _ => rfl
-  | .tuple ts, h => wires_of_orderables ts h
-  | .bool, _ => rfl
-  | .adt _ _ [fs], h => by
-    simp only [Ty.wire, Ty.wiress, wires_of_orderables fs h, Bool.and_true]
-  | .adt _ _ [], _ => rfl
-  | .adt _ _ (f :: g :: vs), h => wiress_of_empty _ h
-  | .list _, h | .bag _, h | .table .., h | .fn .., h | .param _, h | .dsl .., h => by simp [Ty.orderable] at h
-theorem wires_of_orderables : (ts : List Ty) → Ty.orderables ts = true → Ty.wires ts = true
-  | [], _ => rfl
-  | t :: ts, h => by
-    simp only [Ty.orderables, Bool.and_eq_true] at h
-    simp [Ty.wires, wire_of_orderable t h.1, wires_of_orderables ts h.2]
-end
-
 theorem wireTys_wire {T : List TypeDecl} {s : SpecV} {handles : List HandleSite} {captures : List (SiteId × List Ty)}
     {sent : ServiceV → List HandleSite} (h : SpecV.illegal T s handles captures sent = []) :
     ∀ v ∈ s.services, ∀ t ∈ v.wireTys, t.wire = true := by
@@ -396,28 +303,6 @@ theorem handles_ok {T : List TypeDecl} {s : SpecV} {handles : List HandleSite} {
     cases hb : (!x.kind.isExternal || s.services.all fun v => v.declared.any fun (_, d) => x.declaredBy n d)
     · simp only [hb] at hu; cases hu
     · rfl
-
-theorem isData_of_embeddable : (t : Ty) → t.embeddable = true → t.isData = true
-  | .int, _ | .str, _ | .point _, _ | .id, _ | .span, _ | .bool, _ => rfl
-  | .dsl k _, h => by simpa [Ty.embeddable, Ty.isData] using h
-  | .adt _ _ vs, h => by simpa [Ty.embeddable, Ty.isData] using isDatass_of vs h
-  | .tuple ts, h => by simpa [Ty.embeddable, Ty.isData] using isDatas_of ts h
-  | .list t, h | .bag t, h => by simpa [Ty.embeddable, Ty.isData] using isData_of_embeddable t h
-  | .table k w, h => by
-    simp only [Ty.embeddable, Bool.and_eq_true] at h
-    simp [Ty.isData, isData_of_embeddable k h.1, isData_of_embeddable w h.2]
-  | .fn .., h | .param _, h => by simp [Ty.embeddable] at h
-where
-  isDatas_of : (ts : List Ty) → Ty.embeddables ts = true → Ty.isDatas ts = true
-    | [], _ => rfl
-    | t :: ts, h => by
-      simp only [Ty.embeddables, Bool.and_eq_true] at h
-      simp [Ty.isDatas, isData_of_embeddable t h.1, isDatas_of ts h.2]
-  isDatass_of : (vs : List (List Ty)) → Ty.embeddabless vs = true → Ty.isDatass vs = true
-    | [], _ => rfl
-    | ts :: vs, h => by
-      simp only [Ty.embeddabless, Bool.and_eq_true] at h
-      simp [Ty.isDatass, isDatas_of ts h.1, isDatass_of vs h.2]
 
 theorem stateTysOk_iff {v : ServiceV} : v.stateTysOk = true ↔
     (v.records.embeddable = true ∧ v.records.plainKeys = true) ∧

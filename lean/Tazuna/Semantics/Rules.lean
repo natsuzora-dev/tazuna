@@ -1,5 +1,6 @@
 import Tazuna.Semantics.Eval
 import Tazuna.Semantics.Order
+import Tazuna.Semantics.TyPredicates
 
 /-! The structure rules: what a spec's structure must satisfy before any step runs. Each broken rule is one finding,
 named after the definition that breaks it. -/
@@ -122,112 +123,6 @@ def name : Illegal → String
 end Illegal
 
 mutual
-/-- Whether values of a type can cross the wire: data without functions or fresh-id sources. -/
-def Ty.wire : Ty → Bool
-  | .int | .str | .param _ | .point _ | .id | .span | .bool => true
-  | .list t | .bag t => Ty.wire t
-  | .tuple ts => Ty.wires ts
-  | .fn .. | .dsl .. => false
-  | .adt _ _ vs => Ty.wiress vs
-  | .table k v => Ty.wire k && Ty.wire v
-def Ty.wires : List Ty → Bool
-  | [] => true
-  | t :: ts => Ty.wire t && Ty.wires ts
-def Ty.wiress : List (List Ty) → Bool
-  | [] => true
-  | ts :: vs => Ty.wires ts && Ty.wiress vs
-end
-
--- A field without a label is keyed by its position, as Gleam writes it.
-set_option linter.tazuna.silentDefault false in
-/-- The keys a variant's fields sit under: their labels, or their positions. -/
-def fieldKeys (fs : List Field) : List String :=
-  fs.zipIdx.map fun (f, k) => f.label.getD (toString k)
-
-/-- Whether a variant can be written: its name finds it first among the variants, and its keys are distinct and none
-is `tag`. -/
-def writable (decl : List Variant) (k : Nat) (var : Variant) : Bool :=
-  decl.findIdx? (·.name == var.name) == some k && (fieldKeys var.fields).Nodup && !(fieldKeys var.fields).contains "tag"
-
-section
-variable (T : List TypeDecl)
-
--- A type index past the table has no variants, so no variant passes.
-set_option linter.tazuna.silentDefault false in
-mutual
-/-- Whether every value of the type has a wire form once its ids have names: no function, type variable or fresh-id
-source, Nil as the prelude declares it, and every variant of a custom type `writable` with a key for each
-field. -/
-def Ty.encodes : Ty → Bool
-  | .int | .str | .point _ | .id | .span | .bool => true
-  | .list t | .bag t => Ty.encodes t
-  | .tuple ts => Ty.encodess ts
-  | .adt 0 _ _ => false
-  | .adt 1 _ vs => match vs with
-    | [[]] => true
-    | _ => false
-  | .adt (i + 2) _ vs => Ty.encodesAlts (variantsAt T (i + 2)) 0 vs
-  | .table k v => Ty.encodes k && Ty.encodes v
-  | .fn .. | .param _ | .dsl .. => false
-def Ty.encodess : List Ty → Bool
-  | [] => true
-  | t :: ts => Ty.encodes t && Ty.encodess ts
-/-- The variants `vs`, which are the declaration's variants from index `k` on. -/
-def Ty.encodesAlts (decl : List Variant) (k : Nat) : List (List Ty) → Bool
-  | [] => true
-  | fs :: vs => (match decl[k]? with
-      | .some d => Ir.writable decl k d && (fieldKeys d.fields).length == fs.length
-      | .none => false) && Ty.encodess fs && Ty.encodesAlts decl (k + 1) vs
-end
-
-end
-
-mutual
-/-- Whether the solver compares values of a type by terms (`Tazuna.Smt.ordOf?`): Ints, dates, strings and ids, Bool and
-enumerations, and tuples and one-variant records of such types. -/
-def Ty.orderable : Ty → Bool
-  | .int | .point _ | .str | .id | .span | .bool => true
-  | .tuple ts => Ty.orderables ts
-  | .adt _ _ [fs] => Ty.orderables fs
-  | .adt _ _ vs => vs.all (·.isEmpty)
-  | _ => false
-def Ty.orderables : List Ty → Bool
-  | [] => true
-  | t :: ts => Ty.orderable t && Ty.orderables ts
-end
-
-mutual
-/-- Whether `==` on the type is equality of values: no list, bag, table, function or type parameter inside. -/
-def Ty.plain : Ty → Bool
-  | .int | .str | .point _ | .id | .span | .bool => true
-  | .tuple ts => Ty.plains ts
-  | .adt _ _ vs => Ty.plainss vs
-  | _ => false
-def Ty.plains : List Ty → Bool
-  | [] => true
-  | t :: ts => Ty.plain t && Ty.plains ts
-def Ty.plainss : List (List Ty) → Bool
-  | [] => true
-  | ts :: vs => Ty.plains ts && Ty.plainss vs
-end
-
-mutual
-/-- Whether every table inside a value of the type has a plain key (`Ty.plain`). -/
-def Ty.plainKeys : Ty → Bool
-  | .list t | .bag t => Ty.plainKeys t
-  | .tuple ts => Ty.plainKeyss ts
-  | .adt _ _ vs => Ty.plainKeysss vs
-  | .table k v => Ty.plain k && Ty.plainKeys v
-  | _ => true
-def Ty.plainKeyss : List Ty → Bool
-  | [] => true
-  | t :: ts => Ty.plainKeys t && Ty.plainKeyss ts
-def Ty.plainKeysss : List (List Ty) → Bool
-  | [] => true
-  | ts :: vs => Ty.plainKeyss ts && Ty.plainKeysss vs
-end
-
-mutual
 theorem Ty.beq_plain : (t : Ty) → t.plain = true → (x y : t.den0) → ((Ty.semWith Dsl.base t).2 x y = true ↔ x = y)
   | .int, _, x, y | .span, _, x, y => beq_iff_eq (α := Int) (a := x) (b := y)
   | .str, _, x, y => beq_iff_eq (α := Str) (a := x) (b := y)
@@ -266,31 +161,6 @@ theorem Ty.beq_plainss : (vs : List (List Ty)) → Ty.plainss vs = true → (x y
     · exact ⟨fun e => (nomatch e), fun e => by cases e⟩
     · refine (Ty.beq_plainss vs h.2 a b).trans ⟨fun e => e ▸ rfl, fun e => ?_⟩
       cases e; rfl
-end
-
-mutual
-theorem Ty.plain_of_orderable : (t : Ty) → t.orderable = true → t.plain = true
-  | .int, _ | .point _, _ | .str, _ | .id, _ | .span, _ | .bool, _ => rfl
-  | .tuple ts, h => Ty.plains_of_orderables ts h
-  | .adt _ _ vs, h => by
-    rcases vs with _ | ⟨fs, _ | ⟨gs, ws⟩⟩
-    · rfl
-    · simp only [Ty.orderable] at h
-      simp [Ty.plain, Ty.plainss, Ty.plains_of_orderables fs h]
-    · simp only [Ty.orderable, List.all_cons, Bool.and_eq_true, List.isEmpty_iff, List.all_eq_true] at h
-      obtain ⟨rfl, rfl, hw⟩ := h
-      simp only [Ty.plain, Ty.plainss, Ty.plains, Bool.true_and]
-      induction ws with
-      | nil => rfl
-      | cons w ws ih =>
-        rw [hw w (by simp)]
-        exact ih fun x hx => hw x (by simp [hx])
-  | .list _, h | .bag _, h | .table .., h | .fn .., h | .param _, h | .dsl .., h => by simp [Ty.orderable] at h
-theorem Ty.plains_of_orderables : (ts : List Ty) → Ty.orderables ts = true → Ty.plains ts = true
-  | [], _ => rfl
-  | t :: ts, h => by
-    simp only [Ty.orderables, Bool.and_eq_true] at h
-    simp [Ty.plains, Ty.plain_of_orderable t h.1, Ty.plains_of_orderables ts h.2]
 end
 
 /-- The names that occur more than once. -/

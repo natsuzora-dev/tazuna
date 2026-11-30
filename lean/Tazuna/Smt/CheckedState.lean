@@ -32,24 +32,6 @@ theorem eqabless_of_plainss : (vs : List (List Ty)) → Ty.embeddabless vs = tru
     exact ⟨eqables_of_plains ts he.1 hp.1, eqabless_of_plainss vs he.2 hp.2⟩
 end
 
-mutual
-theorem plainKeys_of_plain : (t : Ty) → t.plain = true → t.plainKeys = true
-  | .int, _ | .str, _ | .point _, _ | .id, _ | .span, _ | .bool, _ => rfl
-  | .tuple ts, hp => by simp only [Ty.plain, Ty.plainKeys] at hp ⊢; exact plainKeyss_of_plains ts hp
-  | .adt _ _ vs, hp => by simp only [Ty.plain, Ty.plainKeys] at hp ⊢; exact plainKeysss_of_plainss vs hp
-  | .list _, hp | .bag _, hp | .table .., hp | .fn .., hp | .param _, hp | .dsl .., hp => by simp [Ty.plain] at hp
-theorem plainKeyss_of_plains : (ts : List Ty) → Ty.plains ts = true → Ty.plainKeyss ts = true
-  | [], _ => rfl
-  | t :: ts, hp => by
-    simp only [Ty.plains, Ty.plainKeyss, Bool.and_eq_true] at hp ⊢
-    exact ⟨plainKeys_of_plain t hp.1, plainKeyss_of_plains ts hp.2⟩
-theorem plainKeysss_of_plainss : (vs : List (List Ty)) → Ty.plainss vs = true → Ty.plainKeysss vs = true
-  | [], _ => rfl
-  | ts :: vs, hp => by
-    simp only [Ty.plainss, Ty.plainKeysss, Bool.and_eq_true] at hp ⊢
-    exact ⟨plainKeyss_of_plains ts hp.1, plainKeysss_of_plainss vs hp.2⟩
-end
-
 section
 variable {L : Layout} {D : Dsl → List Ty → Prop}
 

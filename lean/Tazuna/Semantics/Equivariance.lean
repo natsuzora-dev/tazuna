@@ -1,4 +1,5 @@
 import Tazuna.Semantics.Rename
+import Tazuna.Semantics.TyPredicates
 
 /-! Every built-in, and so every expression, preserves the renaming relation: given related arguments it gives related
 results. For the bag and table built-ins this is the claim `Tazuna.Semantics.Builtin` makes in prose, that no
@@ -12,32 +13,6 @@ namespace Tazuna.Ir
 variable {R : PBij}
 
 section Lemmas
-
-mutual
-theorem Ty.isData_of_comparable : (t : Ty) → t.comparable = true → t.isData = true
-  | .int, _ | .str, _ | .bool, _ | .param _, _ | .point _, _ | .id, _ | .span, _ => rfl
-  | .list t, h | .bag t, h => Ty.isData_of_comparable t h
-  | .table k v, h => by
-    simp only [Ty.comparable, Bool.and_eq_true] at h
-    simp only [Ty.isData, Bool.and_eq_true]
-    exact ⟨Ty.isData_of_comparable k h.1, Ty.isData_of_comparable v h.2⟩
-  | .tuple ts, h => Ty.isDatas_of_comparables ts h
-  | .adt _ _ vs, h => Ty.isDatass_of_comparabless vs h
-  | .fn .., h => by simp [Ty.comparable] at h
-  | .dsl _ _, h => h
-theorem Ty.isDatas_of_comparables : (ts : List Ty) → Ty.comparables ts = true → Ty.isDatas ts = true
-  | [], _ => rfl
-  | t :: ts, h => by
-    simp only [Ty.comparables, Bool.and_eq_true] at h
-    simp only [Ty.isDatas, Bool.and_eq_true]
-    exact ⟨Ty.isData_of_comparable t h.1, Ty.isDatas_of_comparables ts h.2⟩
-theorem Ty.isDatass_of_comparabless : (vs : List (List Ty)) → Ty.comparabless vs = true → Ty.isDatass vs = true
-  | [], _ => rfl
-  | ts :: vs, h => by
-    simp only [Ty.comparabless, Bool.and_eq_true] at h
-    simp only [Ty.isDatass, Bool.and_eq_true]
-    exact ⟨Ty.isDatas_of_comparables ts h.1, Ty.isDatass_of_comparabless vs h.2⟩
-end
 
 theorem Ty.rel0_down {t : Ty} (h : t.isData = true) {x y : t.den} (hxy : Ty.relV R t x y) :
     Ty.rel0 R t (Ty.down t h x) (Ty.down t h y) :=
