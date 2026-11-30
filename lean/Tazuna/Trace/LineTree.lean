@@ -43,7 +43,7 @@ def valTree : (t : Ty) → t.den0 → Option (Tree Key)
   | .tuple ts, x => (valTrees ts x).map .seq
   | .adt i _ vs, x =>
     if i = 0 then none else if i = 1 then (encNil vs x).bind litTree
-    else valAlts ((T[i]?.map (·.variants)).getD []) 0 vs x
+    else valAlts (variantsAt T i) 0 vs x
   | .table k v, x => (x.1.mapM fun (a, b) => do pure (Tree.seq [← valTree k a, ← valTree v b])).map .bag
   | .point .day, d => some (.atom (.bin (renderDate d)))
   | .point .ms, n => some (.atom (.int n))
@@ -81,7 +81,7 @@ def wireTree : (t : Ty) → Wire → Option (Tree Name)
     else if i = 1 then (if (decNil vs w).isSome then litTree w else none)
     else match w with
       | .obj kvs => do
-        let decl := (T[i]?.map (·.variants)).getD []
+        let decl := variantsAt T i
         let .str tag ← kvs.lookup "tag" | none
         let k ← decl.findIdx? (·.name == tag)
         wireAlts decl kvs k 0 vs

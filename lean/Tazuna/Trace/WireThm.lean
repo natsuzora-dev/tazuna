@@ -87,12 +87,12 @@ theorem dec_enc : (t : Ty) → t.ordered T = true → (x : t.den0) → (w : Wire
     obtain ⟨kvs, tag, k, rfl, htag, hk, _, y, hdec, he⟩ := decAlts_encAlts vs _ 0 ho.2 x w h
     refine ⟨y, ?_, he⟩
     show (do
-      let decl := (T[i + 2]?.map (·.variants)).getD []
+      let decl := variantsAt T (i + 2)
       let .str tag ← kvs.lookup "tag" | none
       let k ← decl.findIdx? (·.name == tag)
       decAlts T lookup decl kvs k 0 vs) = some y
     rw [htag]
-    show (List.findIdx? (fun (var : Variant) => var.name == tag) ((T[i + 2]?.map (·.variants)).getD []) >>= fun k => decAlts T lookup ((T[i + 2]?.map (·.variants)).getD []) kvs k 0 vs) = some y
+    show (List.findIdx? (fun (var : Variant) => var.name == tag) (variantsAt T (i + 2)) >>= fun k => decAlts T lookup (variantsAt T (i + 2)) kvs k 0 vs) = some y
     rw [hk]
     exact hdec
   | .table k v, ho, x, w, h => by

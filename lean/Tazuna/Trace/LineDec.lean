@@ -451,7 +451,7 @@ theorem tree_dec : (t : Ty) → t.comparable = true → (x : t.den0) → (w : Wi
     cases w with
     | obj kvs =>
       have hw' : (do
-          let decl := (T[i + 2]?.map (·.variants)).getD []
+          let decl := variantsAt T (i + 2)
           let .str tag ← kvs.lookup "tag" | none
           let k ← decl.findIdx? (·.name == tag)
           wireAlts T decl kvs k 0 vs) = some tl := hw
@@ -465,7 +465,7 @@ theorem tree_dec : (t : Ty) → t.comparable = true → (x : t.den0) → (w : Wi
           obtain ⟨y, hy, hr⟩ := alts_dec _ tag kvs k hk 0 vs hc x te tl hx hwa hs hu
           refine ⟨y, ?_, hr⟩
           show (do
-            let decl := (T[i + 2]?.map (·.variants)).getD []
+            let decl := variantsAt T (i + 2)
             let .str tag ← kvs.lookup "tag" | none
             let k ← decl.findIdx? (·.name == tag)
             decAlts T lookup decl kvs k 0 vs) = some y
@@ -703,7 +703,7 @@ theorem dec_tree : (t : Ty) → (w : Wire) → (y : t.den0) → dec T lookup t w
       rw [h]; rfl
   | .adt (i + 2) a vs, .obj kvs, y, h => by
     have h' : (do
-        let decl := (T[i + 2]?.map (·.variants)).getD []
+        let decl := variantsAt T (i + 2)
         let .str tag ← kvs.lookup "tag" | none
         let k ← decl.findIdx? (·.name == tag)
         decAlts T lookup decl kvs k 0 vs) = some y := h
@@ -713,14 +713,14 @@ theorem dec_tree : (t : Ty) → (w : Wire) → (y : t.den0) → dec T lookup t w
       cases tw with
       | str tag =>
         simp only [hl, Option.bind_eq_bind, Option.bind_some] at h'
-        cases hk : ((T[i + 2]?.map (·.variants)).getD []).findIdx? (·.name == tag) with
+        cases hk : (variantsAt T (i + 2)).findIdx? (·.name == tag) with
         | none => simp [hk] at h'
         | some k =>
         simp only [hk] at h'
         obtain ⟨te, tl, h1, h2, h3⟩ := decAlts_trees _ kvs k 0 vs y h'
         refine ⟨te, tl, h1, ?_, h3⟩
         show (do
-          let decl := (T[i + 2]?.map (·.variants)).getD []
+          let decl := variantsAt T (i + 2)
           let .str tag ← kvs.lookup "tag" | none
           let k ← decl.findIdx? (·.name == tag)
           wireAlts T decl kvs k 0 vs) = some tl

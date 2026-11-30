@@ -331,7 +331,7 @@ set_option linter.tazuna.silentDefault false in
 never holds an entry, so it is left out. -/
 def tableFields (T : List TypeDecl) : Ty → List String
   | .adt i _ vs =>
-    let decl := (T[i]?.map (·.variants)).getD []
+    let decl := variantsAt T i
     vs.zipIdx.flatMap fun (fs, vi) => fs.zipIdx.filterMap fun (f, fi) => match f with
       | .table kt vt => if (Ty.default? kt).isSome && (Ty.default? vt).isSome then
           some (((decl[vi]?.bind (·.fields[fi]?)).bind (·.label)).getD s!"{fi}") else none

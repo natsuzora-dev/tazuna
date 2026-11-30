@@ -131,7 +131,7 @@ def enc : (t : Ty) → t.den0 → Option Wire
   | .tuple ts, x => (encs ts x).map .arr
   | .adt i _ vs, x =>
     if i = 0 then none else if i = 1 then encNil vs x
-    else encAlts ((T[i]?.map (·.variants)).getD []) 0 vs x
+    else encAlts (variantsAt T i) 0 vs x
   | .table k v, x => ((Ty.sortKeys T k v x.1).mapM fun (a, b) => do pure (Wire.arr [← enc k a, ← enc v b])).map .arr
   | .point .day, d => some (.str (renderDate d))
   | .point .ms, n => some (.num n)
@@ -176,7 +176,7 @@ def Ty.encodes : Ty → Bool
   | .adt 1 _ vs => match vs with
     | [[]] => true
     | _ => false
-  | .adt (i + 2) _ vs => Ty.encodesAlts ((T[i + 2]?.map (·.variants)).getD []) 0 vs
+  | .adt (i + 2) _ vs => Ty.encodesAlts (variantsAt T (i + 2)) 0 vs
   | .table k v => Ty.encodes k && Ty.encodes v
   | .fn .. | .param _ | .dsl .. => false
 def Ty.encodess : List Ty → Bool
@@ -240,7 +240,7 @@ def dec : (t : Ty) → Wire → Option t.den0
     if i = 0 then none else if i = 1 then decNil vs w
     else match w with
       | .obj kvs => do
-        let decl := (T[i]?.map (·.variants)).getD []
+        let decl := variantsAt T i
         let .str tag ← kvs.lookup "tag" | none
         let k ← decl.findIdx? (·.name == tag)
         decAlts decl kvs k 0 vs

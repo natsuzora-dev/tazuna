@@ -341,11 +341,11 @@ theorem dec_congr : (t : Ty) → (w : Wire) → (∀ s ∈ w.strs, f s = g s) �
   | .adt 1 _ vs, w, _ => rfl
   | .adt (i + 2) _ vs, .obj kvs, h => by
     show ((do
-      let decl : List Variant := (T[i + 2]?.map (·.variants)).getD []
+      let decl : List Variant := variantsAt T (i + 2)
       let .str tag ← kvs.lookup "tag" | none
       let k ← decl.findIdx? (fun (var : Variant) => var.name == tag)
       decAlts T f decl kvs k 0 vs) : Option (Ty.semAltsWith Dsl.base vs).1) = (do
-      let decl : List Variant := (T[i + 2]?.map (·.variants)).getD []
+      let decl : List Variant := variantsAt T (i + 2)
       let .str tag ← kvs.lookup "tag" | none
       let k ← decl.findIdx? (fun (var : Variant) => var.name == tag)
       decAlts T g decl kvs k 0 vs)

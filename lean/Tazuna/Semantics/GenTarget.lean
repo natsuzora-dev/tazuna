@@ -31,7 +31,7 @@ theorem altIndex_lt : (vs : List (List Ty)) → (x : (Ty.semAltsWith Dsl.base vs
   | _ :: vs, .inr y => by simpa [altIndex] using altIndex_lt vs y
 
 /-- The name of constructor `k` of the type the table declares at `i`; none where the table has none. -/
-def variantName (i k : Nat) : Option String := ((T[i]?).bind (·.variants[k]?)).map (·.name)
+def variantName (i k : Nat) : Option String := ((variantsAt T i)[k]?).map (·.name)
 
 /-- The constructor a value of a custom type is built with, by name; none for other types. -/
 def variantOf : (t : Ty) → t.den0 → Option String

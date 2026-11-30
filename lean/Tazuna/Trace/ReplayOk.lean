@@ -76,13 +76,13 @@ theorem enc_tree : (t : Ty) → (x : t.den0) → (w : Wire) → enc T name t x =
     obtain ⟨kvs, tag, k, rfl, htag, hk, _, te, tl, h1, h2, h3⟩ := encAlts_trees vs _ 0 x w h
     refine ⟨te, tl, h1, ?_, h3⟩
     show (do
-      let decl := (T[i + 2]?.map (·.variants)).getD []
+      let decl := variantsAt T (i + 2)
       let .str tag ← kvs.lookup "tag" | none
       let k ← decl.findIdx? (·.name == tag)
       wireAlts T decl kvs k 0 vs) = some tl
     rw [htag]
-    show (List.findIdx? (fun (var : Variant) => var.name == tag) ((T[i + 2]?.map (·.variants)).getD []) >>= fun k =>
-      wireAlts T ((T[i + 2]?.map (·.variants)).getD []) kvs k 0 vs) = some tl
+    show (List.findIdx? (fun (var : Variant) => var.name == tag) (variantsAt T (i + 2)) >>= fun k =>
+      wireAlts T (variantsAt T (i + 2)) kvs k 0 vs) = some tl
     rw [hk]
     exact h2
   | .table k v, x, w, h => by
