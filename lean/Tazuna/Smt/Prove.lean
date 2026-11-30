@@ -63,10 +63,10 @@ def SymInput.terms : SymInput v shs n → List Term
   | .clock time none => [time]
   | .clock time (some (_, k)) => [time, k]
 
-/-- The clock lines with their terms the constants from `v<b>` on: one that names no timer, and one per machine that
-names a timer of it, by its key. -/
+/-- The clock lines with their terms the constants from `v<b>` on: one that names no timer, and one per machine with a
+timer that names one of its instances, by its key. -/
 def clockInputs (v : ServiceV) {shs : List (PendingShape v.event)} {n : Nat} (b : Nat) : List (SymInput v shs n) :=
-  .clock (.var b) none :: (List.finRange v.machines.length).map fun j => .clock (.var b) (some (j, .var (b + 1)))
+  .clock (.var b) none :: v.timed.map fun j => .clock (.var b) (some (j, .var (b + 1)))
 
 /-- The inputs whose step can break a rule, with their terms the constants from `v<b>` on: each command, an answer
 at each pending shape and each slot, each subscription, the clock lines. A query or an answer that

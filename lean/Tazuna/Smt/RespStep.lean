@@ -1052,7 +1052,7 @@ theorem state_keeps (chk : Checked P E T v) (senv : StepEnv L (shapes v)) {resp 
         (bnd inp hmem a M [v.event] tq.vars ha (by rw [← ht]; exact hv) hM hsel) htime
         (by rw [hvar]; exact decode_embed _ _ _ htw) hunB
     · have hna : (step T v s x).outcome ≠ .accepted := by
-        rcases halt with ⟨i, c, y, rfl⟩ | h
+        rcases halt with ⟨i, c, y, rfl⟩ | ⟨w, h⟩
         · simp only [step]; split <;> simp
         · rw [h]; simp
       have hq := (step_quiet s x hna).1
@@ -1090,7 +1090,7 @@ theorem state_keeps (chk : Checked P E T v) (senv : StepEnv L (shapes v)) {resp 
     · obtain ⟨hrec, hnow⟩ := rel_quiet hxd hrel hacc
       exact quiet hacc hrec hnow
   · have hna : (step T v s x).outcome ≠ .accepted := by
-      rcases halt with ⟨i, c, y, rfl⟩ | h
+      rcases halt with ⟨i, c, y, rfl⟩ | ⟨w, h⟩
       · simp only [step]; split <;> simp
       · rw [h]; simp
     exact quiet hna (by rw [hst]) (by rw [hst])

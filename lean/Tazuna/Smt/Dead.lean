@@ -248,7 +248,8 @@ theorem unshown_at (chk : Checked P E T v) (he : v.Equivariant) (senv : StepEnv 
       · cases hq
   · obtain ⟨i, c, y, rfl⟩ := hq
     exact query_unshown hg _ i c y
-  · rw [hf]; rintro ⟨c, hc, -⟩; simp [classes, answerClasses] at hc
+  · obtain ⟨w, hf⟩ := hf
+    rw [hf]; rintro ⟨c, hc, -⟩; simp [classes, answerClasses] at hc
 
 /-- Dead targets within the slots: where every input kind's dead-target answers about a target that not only a query
 shows read unsat, with each bound question unsat or the step fitting the slots, no step of a run on valid inputs from

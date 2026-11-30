@@ -64,8 +64,8 @@ def inputKind (s : State v) : Input v → Option InputKind
 
 /-- Every kind of input a run can take, in a fixed order: each command and query an outside caller may send, per
 constructor of its input; an answer to each external command or query some sender can send, per constructor of the
-answer; each subscription's events, per constructor; a clock line that names no timer; and one per machine that names
-its timer. A command or query that lists no outside caller is no kind: every input of it is refused for its caller,
+answer; each subscription's events, per constructor; a clock line that names no timer; and one per machine with a timer
+that names it. A command or query that lists no outside caller is no kind: every input of it is refused for its caller,
 whatever came before. -/
 def inputKinds : List InputKind :=
   (v.commands.flatMap fun x => if hasOutside x.callers then (kindVariants T x.input).map (.command x.name) else []) ++
@@ -73,7 +73,7 @@ def inputKinds : List InputKind :=
   dedupBy (· == ·) ((shapes v).flatMap fun sh =>
     (kindVariants T (answerTy sh.output sh.rejection)).map (.answer sh.external sh.name)) ++
   (v.subscribes.flatMap fun sb => (kindVariants T sb.event).map (.event sb.name)) ++
-  .clock none :: v.machines.map fun m => .clock (some m.name)
+  .clock none :: v.timed.map fun j => .clock (some (v.machines.get j).name)
 
 /-- Every pair of kinds explore looks for a run of, in a fixed order: a first kind that can change the state, so not
 a query, then any kind. -/

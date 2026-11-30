@@ -637,7 +637,7 @@ variable {M : Model} {L : Layout} {T : List TypeDecl} {v : ServiceV} {P : List A
   (chk : Checked P E T v) (senv : StepEnv L (shapes v))
 
 /-- One unrolled step from terms that denote the run's state `s`, whose constants hold the values of a step `x` with
-fitting values from a state within the slots, on a valid input of shown ids, that is not an unmatched answer, holds its
+fitting values from a state within the slots, on a valid input of shown ids, that is not refused, holds its
 assertions and decodes to `x`, where `x`'s step meets `goal` wherever a kind's terms say what it is. The state after it
 is `unrollOne_at`'s, for a step of a run. -/
 theorem unrollOne_covers (hL : SortedLayout L) (goal : StepGoal v senv.nT) (S : SymState v) (shown : List (Term × Term))
@@ -646,7 +646,7 @@ theorem unrollOne_covers (hL : SortedLayout L) (goal : StepGoal v senv.nT) (S : 
     (hsrt : ∀ t ∈ (unrollOne L T P v senv goal S shown i b f).1, (L.srt? t).isSome = true)
     (hnr : (unrollOne L T P v senv goal S shown i b f).2.2.2.1 = []) {x : Input v}
     (hvs : (unrollVals L chk.callerData x).isSome) (hfit : StepFits L T P v s x) (hsh : x.Shown T seen s)
-    (hnu : (step T v s x).outcome ≠ .refused .unmatched)
+    (hnu : ∀ w, (step T v s x).outcome ≠ .refused w)
     (hgoal : ∀ inp t, inp.decode M L chk.callerData = some x → encodeStep L T P v senv S inp = .ok t →
       t.out.Rel M L T (shapes v) s x (step T v s x) → Holds M (goal S inp t.out))
     (hf : f.all (· == x.pick) = true)
@@ -716,7 +716,7 @@ theorem unrollOne_covers (hL : SortedLayout L) (goal : StepGoal v senv.nT) (S : 
       Holds M (selectsT (.var b) (inp, t)) → inp.decode M L hc = some x := by
     intro inp hi t ht hpk
     obtain ⟨p, hpk', c, rfl, hv, -⟩ := hplaced inp hi
-    exact decode_of_isOf hc hpk' c hvs' hv (isOf_of_picks hc senv hpk' c hR hnu hvs hv hb ht hpk)
+    exact decode_of_isOf hc hpk' c hvs' hv (isOf_of_picks hc senv hpk' c hR (hnu _) hvs hv hb ht hpk)
   have hassert : ∀ y ∈ oks, Holds M y.2.2.1 := by
     intro y hy
     obtain ⟨inp, hi, hu⟩ := hok y hy
@@ -725,7 +725,7 @@ theorem unrollOne_covers (hL : SortedLayout L) (goal : StepGoal v senv.nT) (S : 
     by_cases hpk : Holds M (selectsT (.var b) (inp, t))
     · right
       obtain ⟨p, hpk', c, rfl, hv, hs'⟩ := hplaced inp hi
-      have hio := isOf_of_picks hc senv hpk' c hR hnu hvs hv hb ht hpk
+      have hio := isOf_of_picks hc senv hpk' c hR (hnu _) hvs hv hb ht hpk
       have hdec := decode_of_isOf hc hpk' c hvs' hv hio
       have ex := step_encode chk senv hR hinv hdec ht
       have hcodes := ex.1.2 (codesFit_of_decode hdec hcf)
@@ -768,11 +768,20 @@ theorem unrollOne_covers (hL : SortedLayout L) (goal : StepGoal v senv.nT) (S : 
         obtain ⟨c, hc'⟩ := hmem (1, fun b => .clock (.var b) none) (by simp [unrollKinds])
         exact ⟨_, hc', rfl, hone _ rfl (by simp) (by simp)⟩
       | some t =>
-        obtain ⟨c, hc'⟩ := hmem (2, fun b => .clock (.var b) (some (t.machine, .var (b + 1)))) (by simp [unrollKinds])
+        have htm : (v.machines.get t.machine).timer.isSome = true := by
+          cases hm : (v.machines.get t.machine).timer with
+          | none =>
+            obtain ⟨w, hst⟩ := Step.step_untimed T s time t hm
+            exact absurd (by rw [hst]) (hnu w)
+          | some _ => rfl
+        obtain ⟨c, hc'⟩ := hmem (2, fun b => .clock (.var b) (some (t.machine, .var (b + 1))))
+          (List.mem_append_right _ (List.mem_cons_of_mem _ (List.mem_map_of_mem (f := fun j =>
+            ((2, fun b => .clock (.var b) (some (j, .var (b + 1)))) : Nat × (Nat → SymInput v (shapes v) senv.nT)))
+            (List.mem_filter.2 ⟨List.mem_finRange _, htm⟩))))
         exact ⟨_, hc', rfl, hone _ rfl (by simp) (by simp)⟩
     | answer to w =>
       obtain ⟨ty, value⟩ := w
-      obtain ⟨p0, hf, hty⟩ := answer_found hnu
+      obtain ⟨p0, hf, hty⟩ := answer_found (hnu _)
       have hi0 : (i != 0) = true := by
         cases i with
         | zero => rw [h0 rfl] at hf; cases hf
@@ -986,7 +995,7 @@ theorem unrollSteps_covers (hL : SortedLayout L) : (xs : List (Input v)) → (fs
       rw [ho]; exact fun t ht => hsrt t (List.mem_append_left _ ht)
     obtain ⟨hvs, hfit1, hsh, hno⟩ := hfit
     have hc1 := unrollOne_covers chk senv hL .taken S shown i b f hR hinv h0 hs hsrt1
-      (by rw [ho]; exact (List.append_eq_nil_iff.1 hnr).1) hvs hfit1 hsh (fun h => by rw [h] at hno; cases hno)
+      (by rw [ho]; exact (List.append_eq_nil_iff.1 hnr).1) hvs hfit1 hsh (fun _ h => by rw [h] at hno; cases hno)
       (fun _ _ hdec _ hrel => (after_rel hR hdec hrel).2.1 hno) hf hvars1
     have hat := unrollOne_at chk senv hL S shown i b f hR hinv hs hsrt1 hc1.1 hc1.2
     rw [ho] at hc1 hat

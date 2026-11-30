@@ -395,7 +395,8 @@ theorem noModel_cubes (chk : Checked P E T v) (senv : StepEnv L (shapes v)) (hL 
       · cases hq'
     · obtain ⟨i, c, y, rfl⟩ := hq
       exact query_unshown hg _ i c y hhit
-    · rw [hf] at hnoX; cases hnoX
+    · obtain ⟨w, hf⟩ := hf
+      rw [hf] at hnoX; cases hnoX
   | @split ps hp _ ih =>
     intro hx
     have hj : 0 < d - ps.length := by omega

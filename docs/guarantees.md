@@ -111,7 +111,7 @@ So with `replay_iff` (see verify), a snapshot that `test` wrote or passed is one
 
 `prove` asks about each target of each service: every service and machine invariant, each `ensures` rule, `cascade bound` (no input takes more internal steps than `cascade`), and `effect <name> accepted` (no own effect asks for what its target does not accept).
 It prints one `init` line per service invariant, from evaluating the initial state.
-For each target it prints one line per input kind whose step can break it: each command, each answer to a pending request, each subscribed event, a clock line that names no timer (`clock`), and, per machine, a clock line that names one of its timers (`clock firing <machine>`).
+For each target it prints one line per input kind whose step can break it: each command, each answer to a pending request, each subscribed event, a clock line that names no timer (`clock`), and, per machine with a timer, a clock line that names one of its timers (`clock firing <machine>`). A machine declared with `no_timer()` has no such line: a clock line naming its instance is refused, so it breaks nothing.
 The step's structure decides which targets a kind can break: every invariant and the cascade bound, since every step that ends checks them; its own command's `ensures` rules; and the `ensures` rules and acceptance of each own command or query its cascade can queue, read off the code it runs (the cone of influence of its effects).
 A question whose goal is false by its terms needs no solver; its line reads as an unsat answer does.
 
@@ -282,7 +282,7 @@ So `explore` also writes, for each pair of input kinds `a then b`, a run that ta
 This is the transition-pair criterion of model-based testing (Chow's switch cover, 1978; Offutt et al.'s transition-pair coverage, 2003): every two transitions in a row, so an implementation sees both orders of any two kinds.
 
 An input's kind is what the spec's code tells inputs apart by: the function that takes it, and, where its value is of a custom type with more than one constructor, the constructor, since the code goes on by a `case` on it.
-The kinds of a service are `command <name>` and `query <name>` for each command and query an outside caller may send, `answer <external>.<request>` for each request some sender can send, `event <source>` for each subscription, `clock`, and `clock firing <machine>` for each machine, each followed by the constructor where there is one to name: `event order OrderCancelled`, `answer payment gateway.charge Ok`.
+The kinds of a service are `command <name>` and `query <name>` for each command and query an outside caller may send, `answer <external>.<request>` for each request some sender can send, `event <source>` for each subscription, `clock`, and `clock firing <machine>` for each machine with a timer, each followed by the constructor where there is one to name: `event order OrderCancelled`, `answer payment gateway.charge Ok`.
 A command or query that no outside caller may send is no kind, since every input of it is refused for its caller whatever came before.
 The pairs are every first kind but a query, each with every kind.
 

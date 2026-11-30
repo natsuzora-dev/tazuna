@@ -218,7 +218,7 @@ theorem noModel_breaks (chk : Checked P E T v) (senv : StepEnv L (shapes v)) (hL
     have hbrk := unrollOne_covers chk senv hL (.breaks g) ((steps.getLast?.map (·.after)).getD S0')
       (steps.flatMap (·.shows)) ys.length tys.length (some k) hRend (run_inv T chk.reach _ Step.init_inv ys)
       (fun h => by rw [List.length_eq_zero_iff.1 h]; rfl) hsEnd (by exact hsrtB) (by exact hnr') hinX.1 hinX.2 hshX
-      (by rw [hf]; intro h; cases h) (fun _ _ hdec _ hrel => breakT_holds (command?_of_decode hdec) hrel hf hg)
+      (fun _ => by rw [hf]; intro h; cases h) (fun _ _ hdec _ hrel => breakT_holds (command?_of_decode hdec) hrel hf hg)
       (by simp [hsplit.2]) fun q h => coverModel_vars (by
         rw [List.getElem?_append_right (by omega), show tys.length + q - (runVals L v hc senv.nT 0 0 ys).length = q
           by omega]

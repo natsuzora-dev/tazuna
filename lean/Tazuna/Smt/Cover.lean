@@ -291,7 +291,8 @@ def CoveredWith (L : Layout) (T : List TypeDecl) (P : List AnySite) (v : Service
 
 /-- The questions cover every step within the slots from a state whose instances are in the step's form: either some
 input kind's questions cover the state and the input, or the step does not fault, starts no cascade and leaves the
-state as it was: its input is a query, or an answer refused as naming no request of its type. -/
+state as it was: its input is a query, or it is refused (an answer naming no request of its type, or a clock line
+naming an instance of a machine without a timer). -/
 theorem covered_with {E : List AnyEffectSite} (chk : Checked P E T v) (senv : StepEnv L (shapes v)) {s : State v}
     (hkeys : Step.KeysOk T s) (hs : Within L (shapes v) s) (x : Input v) {ivs : List Val}
     (hx : inputVals L chk.callerData x = some ivs) (etys : List Ty) (ws : List Val) (hws : Forall2 (Sorted L) etys ws)
@@ -299,7 +300,7 @@ theorem covered_with {E : List AnyEffectSite} (chk : Checked P E T v) (senv : St
     (∃ inp ∈ stepInputs v (shapes v) senv.nT (stateWidth v), CoveredWith L T P v senv etys ws inp s x) ∨
       (∀ f, (step T v s x).outcome ≠ .fault f) ∧ (∀ a, ¬ Step.Begins T s x a) ∧
         (step T v s x).state = s ∧
-        ((∃ i c y, x = .query i c y) ∨ step T v s x = ⟨s, .refused .unmatched, [], []⟩) := by
+        ((∃ i c y, x = .query i c y) ∨ ∃ w, step T v s x = ⟨s, .refused w, [], []⟩) := by
   obtain ⟨pv, hpv, hsome⟩ := hs
   obtain ⟨vals, hvals⟩ := Option.isSome_iff_exists.1 hsome
   have hlen : vals.length = stateWidth v := by
@@ -369,9 +370,15 @@ theorem covered_with {E : List AnyEffectSite} (chk : Checked P E T v) (senv : St
       simp [SymInput.decode, Term.denote, h0, intOf]
     | some t =>
       obtain ⟨w, hw, rfl⟩ := map_some.1 hx
+      by_cases htm : (v.machines.get t.machine).timer.isSome = false
+      · have hm : (v.machines.get t.machine).timer = none := by simpa using htm
+        obtain ⟨w', hst⟩ := Step.step_untimed T s time t hm
+        refine .inr ⟨fun f => by rw [hst]; simp, fun a hb => ?_, by rw [hst], .inr ⟨w', hst⟩⟩
+        cases hb with
+        | clock _ _ _ _ _ _ hfire _ => rw [Step.fire_untimed _ t hm] at hfire; cases hfire
       have hmem : (SymInput.clock (.var (stateWidth v)) (some (t.machine, .var (stateWidth v + 1))) :
           SymInput v (shapes v) senv.nT) ∈ stepInputs v (shapes v) senv.nT (stateWidth v) := by
-        simp [stepInputs, clockInputs]
+        simpa [stepInputs, clockInputs, ServiceV.timed, Option.isSome_iff_ne_none] using htm
       refine .inl ⟨.clock (.var (stateWidth v)) (some (t.machine, .var (stateWidth v + 1))), hmem, hc, M,
         forall2_sorted_vars (forall2_append (forall2_append hsorted ⟨⟨_, rfl⟩, sorted_of_embed hw, trivial⟩) hws),
           layoutSorted_coverModel (forall2_append (forall2_append hsrt ⟨srtVal_int ⟨_, rfl⟩, embedV_srtVal hw, trivial⟩)
@@ -392,14 +399,14 @@ theorem covered_with {E : List AnyEffectSite} (chk : Checked P E T v) (senv : St
       cases hf : s.pending.find? (·.id == to) with
       | none =>
         refine .inr ⟨fun f => by simp [step, hf], fun _ hb => ?_, by simp only [step, hf],
-          .inr (by simp only [step, hf])⟩
+          .inr ⟨.unmatched, by simp only [step, hf]⟩⟩
         cases hb with
         | answer _ _ p _ _ hp _ _ => rw [hf] at hp; cases hp
       | some p =>
         cases hsame : Ty.same t (answerTy p.request.output p.request.rejection) with
         | none =>
           refine .inr ⟨fun f => by simp [step, hf, hsame], fun _ hb => ?_,
-            by simp only [step, hf, hsame], .inr (by simp only [step, hf, hsame])⟩
+            by simp only [step, hf, hsame], .inr ⟨.unmatched, by simp only [step, hf, hsame]⟩⟩
           cases hb with
           | answer _ _ p' h _ hp _ _ =>
             rw [hf] at hp
@@ -433,7 +440,7 @@ theorem covered {E : List AnyEffectSite} (chk : Checked P E T v) (senv : StepEnv
     (∃ inp ∈ stepInputs v (shapes v) senv.nT (stateWidth v), Covered L T P v senv inp s x) ∨
       (∀ f, (step T v s x).outcome ≠ .fault f) ∧ (∀ a, ¬ Step.Begins T s x a) ∧
         (step T v s x).state = s ∧
-        ((∃ i c y, x = .query i c y) ∨ step T v s x = ⟨s, .refused .unmatched, [], []⟩) := by
+        ((∃ i c y, x = .query i c y) ∨ ∃ w, step T v s x = ⟨s, .refused w, [], []⟩) := by
   rcases covered_with chk senv hkeys hs x hx [] [] trivial trivial (by simp) with
     ⟨inp, hmem, hc, M, hM, hsel, hS, hxd, hcase, -⟩ | h
   · exact .inl ⟨inp, hmem, hc, M, by simpa using hM, by simpa using hsel, hS, hxd, hcase⟩

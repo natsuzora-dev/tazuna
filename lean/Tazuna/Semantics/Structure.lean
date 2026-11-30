@@ -315,6 +315,10 @@ structure ServiceV where
 /-- The cascade bound as a count; check rejects a negative one (`Illegal.bounds`). -/
 def ServiceV.cascadeNat (v : ServiceV) : Nat := v.cascade.toNat
 
+/-- The machines with a timer, by index: a clock line naming another machine's instance is never due. -/
+def ServiceV.timed (v : ServiceV) : List (Fin v.machines.length) :=
+  (List.finRange v.machines.length).filter fun j => (v.machines.get j).timer.isSome
+
 structure SpecV where
   services : List ServiceV
   externals : List ExternalV

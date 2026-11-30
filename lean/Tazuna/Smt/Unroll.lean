@@ -23,7 +23,7 @@ variable {v : ServiceV} {shs : List (PendingShape v.event)} {n : Nat}
 /-- The input kinds a step of an unrolled run can take, each with how many constants its terms take and its terms
 from a given constant on: each command, each query (which writes nothing, but answers), an answer at each pending
 shape and slot where requests can wait (`answers`), each subscription, a clock line that names no
-timer, and one per machine that names a timer of it. An answer that matches no request always faults, so it is no
+timer, and one per machine with a timer that names one of its instances. An answer that matches no request always faults, so it is no
 kind. -/
 def unrollKinds (v : ServiceV) (shs : List (PendingShape v.event)) (n : Nat) (answers : Bool) :
     List (Nat × (Nat → SymInput v shs n)) :=
@@ -33,7 +33,7 @@ def unrollKinds (v : ServiceV) (shs : List (PendingShape v.event)) (n : Nat) (an
       (2, fun b => .answer k j (.var b) (.var (b + 1))) else []) ++
     (List.finRange v.subscribes.length).map (fun i => (1, fun b => .event i (.var b))) ++
     (1, fun b => .clock (.var b) none) ::
-    (List.finRange v.machines.length).map (fun j => (2, fun b => .clock (.var b) (some (j, .var (b + 1)))))
+    v.timed.map (fun j => (2, fun b => .clock (.var b) (some (j, .var (b + 1)))))
 
 /-- What an unrolled step's selector tells apart: a command, query or subscription by its index, an answer (any shape
 and slot), a clock line that names no timer, and one that names a timer of the machine at `j`. -/

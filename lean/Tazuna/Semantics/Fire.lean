@@ -235,6 +235,31 @@ theorem fireSel_some (records : r.den0) (now : Int) : {ms : List (MachineV r e)}
         obtain ⟨k', st, hy⟩ := a3 y hy
         exact ⟨_, List.mem_cons_self, k', st, hy⟩
 
+/-- A machine without a timer fires no instance. -/
+theorem fireKey_untimed {m : MachineV r e} (hm : m.timer = Option.none) (records : r.den0) (now : Int)
+    (k : m.key.den0) : (insts : List (Instance m)) → fireKey m records now k insts = Option.none
+  | [] => rfl
+  | i :: is => by
+    have hnone : timerOf records i = Option.none := by
+      simp only [timerOf, MachineV.timerAt, MachineV.timerFn, hm, timerVal]
+    simp only [fireKey, hnone, fireKey_untimed hm records now k is, Option.map_none]
+    split <;> rfl
+
+/-- A clock line naming an instance of a machine without a timer fires nothing. -/
+theorem fireSel_untimed (records : r.den0) (now : Int) : {ms : List (MachineV r e)} → (j : Fin ms.length) →
+    (ms.get j).timer = Option.none → (k : (ms.get j).key.den0) → (sms : Machines ms) →
+    fireSel records now (Sel.at j k) sms = Option.none
+  | [], j, _, _, _ => j.elim0
+  | m :: _, ⟨0, _⟩, hm, k, .cons insts rest => by
+    have hm' : m.timer = Option.none := hm
+    simp only [Sel.at, fireSel, fireOne]
+    rw [fireKey_untimed hm' records now k insts]
+    rfl
+  | _ :: ms, ⟨j + 1, h⟩, hm, k, .cons insts rest => by
+    simp only [Sel.at, fireSel, fireOne, Option.bind_some]
+    rw [fireSel_untimed records now ⟨j, Nat.lt_of_succ_lt_succ h⟩ hm k rest]
+    rfl
+
 /-- The instances of the machine at `j`. -/
 def Machines.get {r e : Ty} : {ms : List (MachineV r e)} → Machines ms → (j : Fin ms.length) → List (Instance (ms.get j))
   | _, .cons insts _, ⟨0, _⟩ => insts
@@ -261,6 +286,20 @@ theorem mem_fire_effs {v : ServiceV} {s : State v} {t : Option (TimerRef v)} {r 
       ∀ x ∈ r.2, ∃ sm ∈ s.machines.toSigma, ∃ k st, x ∈ (enter sm.1 s.records s.now k st).2 := by
   obtain ⟨x, hx, rfl⟩ := Option.map_eq_some_iff.1 h
   exact (fireSel_some s.records s.now _ (TimerRef.sel_one t) s.machines hx).2
+
+theorem fire_untimed {v : ServiceV} (s : State v) (t : TimerRef v) (hm : (v.machines.get t.machine).timer = Option.none) :
+    fire s (some t) = Option.none := by
+  simp only [fire, TimerRef.sel, fireSel_untimed _ _ t.machine hm, Option.map_none]
+
+/-- A clock line naming an instance of a machine without a timer is refused and leaves the state as it was. -/
+theorem step_untimed (T : List TypeDecl) {v : ServiceV} (s : State v) (time : Int) (t : TimerRef v)
+    (hm : (v.machines.get t.machine).timer = Option.none) :
+    ∃ w, step T v s (.clock time (some t)) = ⟨s, .refused w, [], []⟩ := by
+  simp only [step]
+  split
+  · exact ⟨_, rfl⟩
+  · simp only [fire_untimed _ t hm]
+    exact ⟨_, rfl⟩
 
 end Step
 

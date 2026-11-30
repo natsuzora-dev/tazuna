@@ -692,7 +692,7 @@ theorem unrollKinds_avail {n : Nat} {a : Bool} : ∀ k ∈ unrollKinds v (shapes
   intro k hk b
   simp only [unrollKinds, List.mem_append, List.mem_map, List.mem_finRange, true_and,
     List.mem_cons] at hk
-  rcases hk with (((⟨i, rfl⟩ | ⟨i, rfl⟩) | hk) | ⟨i, rfl⟩) | (rfl | ⟨j, rfl⟩)
+  rcases hk with (((⟨i, rfl⟩ | ⟨i, rfl⟩) | hk) | ⟨i, rfl⟩) | (rfl | ⟨j, -, rfl⟩)
   · exact kindAvail c v _ fun _ _ _ h => by cases h
   · exact kindAvail c v _ fun _ _ _ h => by cases h
   · split at hk
