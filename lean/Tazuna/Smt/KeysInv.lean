@@ -204,20 +204,6 @@ theorem runOwn_keys (a : Acc v) (ha : KeysOk T a.state) (eff : OwnEffectV v.even
         obtain ⟨x, hi, ho⟩ := x
         exact fun h => hqry x _ _ _ h
 
-theorem settle_keys : (fuel : Nat) → (a : Acc v) → KeysOk T a.state → {a' : Acc v} → settle T fuel a = .ok a' →
-    KeysOk T a'.state
-  | fuel, a, ha, a', h => by
-    unfold settle at h
-    split at h
-    · simp only [Except.ok.injEq] at h; exact h ▸ ha
-    · cases h
-    · rename_i eff rest f _
-      simp only [bind, Except.bind] at h
-      split at h
-      · cases h
-      · rename_i a1 h1
-        exact settle_keys f a1 (runOwn_keys T { a with own := rest } ha eff h1) h
-
 theorem finish_keys (s0 : State v) (hs : KeysOk T s0) (x : Except Fault (Acc v))
     (hx : ∀ a, x = .ok a → KeysOk T a.state) (o : Outcome) : KeysOk T (finish T s0 x o).state := by
   unfold finish
@@ -228,7 +214,9 @@ theorem finish_keys (s0 : State v) (hs : KeysOk T s0) (x : Except Fault (Acc v))
     · exact hs
     · cases x with
       | error e => cases ha
-      | ok a0 => exact settle_keys T _ a0 (hx a0 rfl) ha
+      | ok a0 =>
+        exact settle_keeps T (fun a => KeysOk T a.state)
+          (fun a eff rest _ ha b h => runOwn_keys T { a with own := rest } ha eff h) _ a0 (hx a0 rfl) _ ha
 
 theorem fire_keys (s : State v) (hs : KeysOk T s) (t : Option (TimerRef v)) {r : State v × List (Sender × EffectV v.event)} :
     fire s t = some r → KeysOk T r.1 := by

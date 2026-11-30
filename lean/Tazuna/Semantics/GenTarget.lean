@@ -565,21 +565,6 @@ theorem runOwn_sent {base : List (Pending v.event)} (a : Acc v) (e : OwnEffectV 
         · refine applyEvents_sent T _ _ ?_ b hb
           exact h
 
-theorem settle_sent {base : List (Pending v.event)} : (fuel : Nat) → (a : Acc v) → Sent base a →
-    ∀ b, settle T fuel a = .ok b → Sent base b
-  | fuel, a, h, b, hb => by
-    unfold settle at hb
-    match hown : a.own, fuel, hb with
-    | [], _, hb => cases hb; exact h
-    | _ :: _, 0, hb => cases hb
-    | e :: rest, f + 1, hb =>
-      simp only [bind, Except.bind] at hb
-      split at hb
-      · cases hb
-      · rename_i a1 h1
-        refine settle_sent f a1 (runOwn_sent T _ e ?_ a1 h1) b hb
-        exact h
-
 theorem finish_sent (s0 : State v) (r : Except Fault (Acc v)) (o : Outcome) {base : List (Pending v.event)}
     (h0 : base.Sublist s0.pending) (hr : ∀ a, r = .ok a → Sent base a) :
     ∃ base' ps, base'.Sublist s0.pending ∧ (finish T s0 r o).state.pending = base' ++ ps ∧
@@ -594,7 +579,8 @@ theorem finish_sent (s0 : State v) (r : Except Fault (Acc v)) (o : Outcome) {bas
       | error => simp [bind, Except.bind] at h
       | ok a0 =>
         simp only [bind, Except.bind] at h
-        obtain ⟨ps, h1, h2⟩ := settle_sent T _ a0 (hr a0 rfl) a h
+        obtain ⟨ps, h1, h2⟩ := settle_keeps T (Sent base)
+          (fun a e rest _ h b hb => runOwn_sent T { a with own := rest } e h b hb) _ a0 (hr a0 rfl) a h
         exact ⟨base, ps, h0, h1, h2⟩
 
 theorem fire_pending (s : State v) (t : Option (TimerRef v)) : ∀ s' effs, fire s t = some (s', effs) →

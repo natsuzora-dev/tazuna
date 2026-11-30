@@ -373,20 +373,6 @@ theorem runOwn_inv (T : List TypeDecl) (hv : v.Reach P E) (a : Acc v) (ha : Inv 
         obtain ⟨x, hi, ho⟩ := x
         exact fun h => runQuery_inv T hv a ha x _ _ _ h
 
-theorem settle_inv (T : List TypeDecl) (hv : v.Reach P E) : (fuel : Nat) → (a : Acc v) → Inv P a.state →
-    {a' : Acc v} → settle T fuel a = .ok a' → Inv P a'.state
-  | fuel, a, ha, a', h => by
-    unfold settle at h
-    split at h
-    · simp only [Except.ok.injEq] at h; exact h ▸ ha
-    · cases h
-    · rename_i eff rest f _
-      simp only [bind, Except.bind] at h
-      split at h
-      · cases h
-      · rename_i a1 h1
-        exact settle_inv T hv f a1 (runOwn_inv T hv { a with own := rest } (Inv.congr ha rfl rfl) eff h1) h
-
 theorem finish_inv (T : List TypeDecl) (hv : v.Reach P E) (s0 : State v) (hs : Inv P s0) (x : Except Fault (Acc v))
     (hx : ∀ a, x = .ok a → Inv P a.state) (o : Outcome) : Inv P (finish T s0 x o).state := by
   unfold finish
@@ -397,7 +383,9 @@ theorem finish_inv (T : List TypeDecl) (hv : v.Reach P E) (s0 : State v) (hs : I
     · exact hs
     · cases x with
       | error e => cases ha
-      | ok a0 => exact settle_inv T hv _ a0 (hx a0 rfl) ha
+      | ok a0 =>
+        exact settle_keeps T (fun a => Inv P a.state)
+          (fun a eff rest _ ha b h => runOwn_inv T hv { a with own := rest } ha eff h) _ a0 (hx a0 rfl) _ ha
 
 /-- The own queue holds own commands and queries whose kept functions are records of `P`: an internal step runs
 each at the site its `on_answer` names. -/

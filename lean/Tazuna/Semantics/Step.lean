@@ -412,6 +412,22 @@ def settle : Nat → Acc v → Except Fault (Acc v)
     | _ :: _, 0 => .error .cascadeLimit
     | eff :: rest, f + 1 => do settle f (← runOwn T { a with own := rest } eff)
 
+/-- What every internal step keeps, the own cascade keeps. -/
+theorem settle_keeps (P : Acc v → Prop)
+    (h : ∀ a eff rest, a.own = eff :: rest → P a → ∀ b, runOwn T { a with own := rest } eff = .ok b → P b) :
+    (fuel : Nat) → (a : Acc v) → P a → ∀ b, settle T fuel a = .ok b → P b
+  | fuel, a, ha, b, hb => by
+    unfold settle at hb
+    match hown : a.own, fuel, hb with
+    | [], _, hb => cases hb; exact ha
+    | _ :: _, 0, hb => cases hb
+    | e :: rest, f + 1, hb =>
+      simp only [bind, Except.bind] at hb
+      split at hb
+      · cases hb
+      · rename_i a1 h1
+        exact settle_keeps P h f a1 (h a e rest hown ha a1 h1) b hb
+
 /-- Ends a step: runs what waits and checks the invariants. A fault leaves the state as `s0`. -/
 def finish (s0 : State v) (a : Except Fault (Acc v)) (outcome : Outcome) : Result v :=
   match a >>= settle T v.cascadeNat with

@@ -18,25 +18,6 @@ namespace Step
 
 variable (T : List TypeDecl) {v : ServiceV}
 
-/-- The own cascade keeps every name below the counter. -/
-theorem settle_supp (hv : v.Equivariant) :
-    (fuel : Nat) → (a : Acc v) → Supp a → ∀ b, settle T fuel a = .ok b → Supp b
-  | fuel, a, ha, b, h => by
-    unfold settle at h
-    match hown : a.own, fuel, h with
-    | [], _, h => cases h; exact ha
-    | _ :: _, 0, h => cases h
-    | e :: rest, f + 1, h =>
-      simp only [bind, Except.bind] at h
-      cases h1 : runOwn T { a with own := rest } e with
-      | error _ => rw [h1] at h; cases h
-      | ok a1 =>
-        rw [h1] at h
-        have hi : 0 < a.own.length := by rw [hown]; simp
-        have hpick : (ownSys T v).pick a 0 = .ok a1 := by
-          simp only [ownSys, hown, List.getElem?_cons_zero, List.eraseIdx_cons_zero]; exact h1
-        exact settle_supp hv f a1 (ownSys_preserved T hv a 0 a1 ha hi hpick) b h
-
 /-- The state's records and instances related to themselves by `P`, and each pending request on its own. -/
 def State.Self (P : PBij) (s : State v) : Prop :=
   Ty.rel0 P v.records s.records s.records ∧ Machines.Rel P s.machines s.machines ∧
@@ -287,7 +268,9 @@ theorem finish_supp (hv : v.Equivariant) {s0 : State v} (hs0 : StateSupp s0) (x 
     · cases x with
       | error e => cases hb
       | ok a =>
-        exact fun P hP => (settle_supp T hv _ a (hx a rfl) b hb P hP).state
+        refine fun P hP => (settle_keeps T Supp (fun a e rest hown ha a1 h1 => ownSys_preserved T hv a 0 a1 ha
+          (by simp [ownSys, hown]) (by simp only [ownSys, hown, List.getElem?_cons_zero, List.eraseIdx_cons_zero]; exact h1))
+          _ a (hx a rfl) b hb P hP).state
 
 /-- A step on a valid input keeps the state's names below its counter. -/
 theorem step_supp (hv : v.Equivariant) {s : State v}

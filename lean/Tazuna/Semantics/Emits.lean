@@ -907,22 +907,6 @@ theorem runOwn_ok {b : Bool} (a : Acc v) (ha : AccOk i okV b a) (eff : OwnEffect
         subst ho
         exact fun h => runQuery_ok T hi hq hc a ha x _ _ _ (he (hq.queries x hmem)) h
 
-theorem settle_ok {b : Bool} : (fuel : Nat) → (a : Acc v) → AccOk i okV b a → {a' : Acc v} →
-    settle T fuel a = .ok a' → AccOk i okV b a'
-  | fuel, a, ha, a', h => by
-    unfold settle at h
-    split at h
-    · simp only [Except.ok.injEq] at h; exact h ▸ ha
-    · cases h
-    · rename_i eff rest f hown
-      simp only [bind, Except.bind] at h
-      split at h
-      · cases h
-      · rename_i a1 h1
-        have hq1 : AccOk i okV b ({ a with own := rest } : Acc v) :=
-          ⟨ha.events, fun o ho => ha.own o (by rw [hown]; exact List.mem_cons_of_mem _ ho), ha.out⟩
-        exact settle_ok f a1 (runOwn_ok T hi hq hc _ hq1 eff (ha.own eff (by rw [hown]; exact List.mem_cons_self)) h1) h
-
 theorem finish_ok {b : Bool} (s0 : State v) (x : Except Fault (Acc v)) (hx : ∀ a, x = .ok a → AccOk i okV b a)
     (o : Outcome) : (∀ ev ∈ (finish T s0 x o).events, ∀ h : v.event.isData = true, Ok i okV v.event (Ty.up _ h ev)) ∧
       (b = true → (finish T s0 x o).out = [] ∨ (finish T s0 x o).events ≠ []) := by
@@ -935,7 +919,9 @@ theorem finish_ok {b : Bool} (s0 : State v) (x : Except Fault (Acc v)) (hx : ∀
     · cases x with
       | error e => cases ha
       | ok a0 =>
-        have h := settle_ok T hi hq hc _ a0 (hx a0 rfl) ha
+        have h := settle_keeps T (AccOk i okV b) (fun a eff rest hown ha a1 h1 =>
+          runOwn_ok T hi hq hc { a with own := rest } ⟨ha.events, fun o ho => ha.own o (by rw [hown]; exact List.mem_cons_of_mem _ ho),
+            ha.out⟩ eff (ha.own eff (by rw [hown]; exact List.mem_cons_self)) h1) _ a0 (hx a0 rfl) _ ha
         exact ⟨h.events, h.out⟩
 
 theorem fire_ok (s : State v) (t : Option (TimerRef v)) {r : State v × List (Sender × EffectV v.event)} :
