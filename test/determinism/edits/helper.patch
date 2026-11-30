@@ -1,0 +1,25 @@
+--- m.gleam
++++ m.gleam
+@@ -41,16 +41,18 @@
+     name: "add",
+     callers: [tazuna.Outside(User)],
+     accepts: fn(got: Int) { [#("positive", got > 0)] },
+-    decide: fn(c: Ctx(Records, Int, Caller)) {
+-      use <- tazuna.require(c.input < 1000, or: TooLarge)
+-      Ok([Added(c.input)])
+-    },
++    decide: fn(c: Ctx(Records, Int, Caller)) { add_within(c.input) },
+     ensures: fn(c: Ctx(Records, Int, Caller), r: Records) {
+       [#("grows", r.total > c.records.total)]
+     },
+   )
+ }
+ 
++fn add_within(amount: Int) -> Result(List(Event), Refusal) {
++  use <- tazuna.require(amount < 1000, or: TooLarge)
++  Ok([Added(amount)])
++}
++
+ fn audit() -> tazuna.Command(Records, Event, Caller, Int, tazuna.Never) {
+   tazuna.command(
+     name: "audit",

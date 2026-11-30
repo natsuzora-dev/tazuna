@@ -92,7 +92,11 @@ done
 # (a script declares only the datatypes it reads), and only their direct keys may differ. A script encodes the
 # program as written too, so edits/ with edits/moved.patch applied (case clauses in the other order, which moves its
 # sends, and a helper extracted from an `on_answer`) must print, exit and write the same, and its scripts may differ.
-mkdir -p "$work/plain" "$work/edited/src" "$work/listed/src" "$work/typed/src" "$work/moved/src"
+# edits/ with edits/rejecting.patch applied (a `decide` that rejects) and then edits/helper.patch (that `decide` moved
+# into a helper) must name the same targets with the same verdicts: the helper's rejections are read as the
+# `decide`'s. Their scripts differ, so a counterexample the solver picks may too.
+mkdir -p "$work/plain" "$work/edited/src" "$work/listed/src" "$work/typed/src" "$work/moved/src" "$work/rejecting/src" \
+  "$work/helper/src"
 cp -R "$here/edits/src" "$work/plain/"
 {
   printf '// A comment that changes no meaning.\n\n\n'
@@ -115,7 +119,9 @@ sed 's/^fn audit_noting(got: Int, _note: a) -> tazuna.Effect(Event) {$/&\
   let _unused = #(got, "unused", True)/' "$here/edits/src/m.gleam" >"$work/typed/src/m.gleam"
 grep -q '_unused' "$work/typed/src/m.gleam" || { echo "determinism: edits/ lost the helper the typed case adds to"; exit 1; }
 patch -s -o "$work/moved/src/m.gleam" "$here/edits/src/m.gleam" "$here/edits/moved.patch"
-for name in plain edited listed typed moved; do
+patch -s -o "$work/rejecting/src/m.gleam" "$here/edits/src/m.gleam" "$here/edits/rejecting.patch"
+patch -s -o "$work/helper/src/m.gleam" "$work/rejecting/src/m.gleam" "$here/edits/helper.patch"
+for name in plain edited listed typed moved rejecting helper; do
   code=0
   (cd "$work/$name" && launch search m written >out.jsonl) || code=$?
   echo "$code" >"$work/$name/exit"
@@ -135,6 +141,9 @@ for name in edited listed typed; do
   cmp -s "$work/plain/scripts" "$work/$name/scripts" ||
     { echo "determinism: an edit that changes no meaning ($name) changed a script:"; diff "$work/plain/scripts" "$work/$name/scripts" || true; exit 1; }
 done
+for name in rejecting helper; do grep '"kind":"Target.final"' "$work/$name/out.jsonl" >"$work/$name/targets"; done
+cmp -s "$work/rejecting/targets" "$work/helper/targets" ||
+  { echo "determinism: moving a decide into a helper changed a target or verdict:"; diff "$work/rejecting/targets" "$work/helper/targets" || true; exit 1; }
 cmp -s "$work/plain/cache" "$work/edited/cache" ||
   { echo "determinism: an edit that changes no meaning changed a direct key:"; diff "$work/plain/cache" "$work/edited/cache" || true; exit 1; }
 

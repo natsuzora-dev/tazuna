@@ -2,10 +2,11 @@ import Tazuna.Semantics.Eval
 
 /-! The rejections a command's `decide` may return, read off its source, as `Fun.ruleNames` reads rule names off
 `accepts`. A `decide` is written as a block of `use <- tazuna.require(holds, or: R)` and
-`use v <- table.lookup(table, key, or: R)` lines, `let`s and `case`s ending in `Ok(..)` or `Error(R)`. Where every
-rejection it can return is written in place as a constructor, the constructors it names are all it may return
-(`Expr.rejects_sound`); anywhere else (a rejection held in a variable, a helper function's result) the reading gives
-up, and every constructor of the rejection type stays possible. -/
+`use v <- table.lookup(table, key, or: R)` lines, `let`s and `case`s ending in `Ok(..)` or `Error(R)`, or calls of
+helper functions written the same way, so extracting part of a `decide` into a helper keeps what it may return. Where
+every rejection it can return is written in place as a constructor, the constructors it names are all it may return
+(`Expr.rejects_sound`); anywhere else (a rejection held in a variable or passed to a helper) the reading gives up, and
+every constructor of the rejection type stays possible. -/
 
 namespace Tazuna.Ir
 
@@ -22,9 +23,17 @@ def Expr.isPrim {Γ : List Ty} {t : Ty} (p : Prim) : Expr G Γ t → Bool
   | .prim q _ _ => q == p
   | _ => false
 
+/-- What a call of the function may return in `Error`, by the table `tbl` of what each global's calls may (innermost
+first): a global's entry; none for any other function. -/
+def Expr.callRejects (tbl : List (Option (List Nat))) {Γ : List Ty} {t : Ty} : Expr G Γ t → Option (List Nat)
+  | .global v => (tbl[v.idx]?).join
+  | _ => none
+
+variable (tbl : List (Option (List Nat)))
+
 mutual
-/-- The constructors of the rejection an expression of a `Result` type may hold in `Error`, counted from 0; none
-where the source does not say. -/
+/-- The constructors of the rejection an expression of a `Result` type may hold in `Error`, counted from 0, by the
+table `tbl` of what each global's calls may; none where the source does not say. -/
 def Expr.rejects {Γ : List Ty} {t : Ty} : Expr G Γ t → Option (List Nat)
   | .ctor v es => if v.val = 0 then some [] else Exprs.errorRejects es
   | .let_ _ body => Expr.rejects body
@@ -32,7 +41,7 @@ def Expr.rejects {Γ : List Ty} {t : Ty} : Expr G Γ t → Option (List Nat)
   | .call f args =>
     if f.isPrim .require then Exprs.thenRejects 1 args
     else if f.isPrim .tableLookup then Exprs.thenRejects 2 args
-    else none
+    else f.callRejects tbl
   | _ => none
 /-- `Error(R)`'s field: `R`'s constructor. -/
 def Exprs.errorRejects {Γ ts : List Ty} : Exprs G Γ ts → Option (List Nat)
@@ -62,6 +71,12 @@ end
 
 end
 
+/-- What each global's calls may return in `Error`, innermost first: a helper function written as a `decide` is
+(`Expr.thenRejects`), reading the helpers it calls by the entries before it. -/
+def Defs.rejectTable : {G : List Ty} → Defs G → List (Option (List Nat))
+  | [], .nil => []
+  | _ :: _, .snoc defs _ body => body.thenRejects defs.rejectTable :: defs.rejectTable
+
 /-- Which constructor built a value of a custom type, counted from 0; none for any other type. -/
 def ctorIdxOf : (t : Ty) → t.den → Option Nat
   | .adt _ _ _, x => some (Alts.view x).1.val
@@ -74,6 +89,17 @@ def errIndex : (t : Ty) → t.den → Option Nat
 
 section
 variable {G : List Ty} (D : Defs G) (g : Ty.dens G)
+
+/-- The table says what calls of each global may return in `Error`, the globals' values being `g`. -/
+def RejectsOk (tbl : List (Option (List Nat))) : Prop :=
+  ∀ {t : Ty} {ps : List Ty} {r : Ty} (v : Var G t) (ht : t = .fn ps r) {ks : List Nat}, (tbl[v.idx]?).join = some ks →
+    ∀ xs n, errIndex r ((ht ▸ v.get g : (Ty.fn ps r).den) xs) = some n → n ∈ ks
+
+theorem Expr.callRejects_sound {tbl : List (Option (List Nat))} (htbl : RejectsOk g tbl) {Γ : List Ty} {t : Ty}
+    (f : Expr G Γ t) {ks : List Nat} (h : f.callRejects tbl = some ks) {ps : List Ty} {r : Ty} (ht : t = .fn ps r) (ρ : Ty.dens Γ)
+    (xs : Ty.dens ps) (n : Nat) (hn : errIndex r ((ht ▸ f.eval D g ρ : (Ty.fn ps r).den) xs) = some n) : n ∈ ks := by
+  cases f <;> simp only [Expr.callRejects, reduceCtorEq] at h
+  exact htbl _ ht h xs n hn
 
 theorem Expr.isPrim_eval {Γ : List Ty} {T : Ty} (f : Expr G Γ T) (p : Prim) (hf : f.isPrim p = true) :
     ∃ targs hp, ∃ _ : p.ty.inst targs = T, ∀ ρ, HEq (f.eval D g ρ) (p.den targs hp) := by
@@ -115,9 +141,11 @@ theorem lookup_errIndex {kt vt a e : Ty} (hp : Prim.tableLookup.ok [kt, vt, a, e
   · exact .inr ⟨_, h⟩
   · exact .inl h
 
+variable {tbl : List (Option (List Nat))}
+
 mutual
-theorem Expr.rejects_sound {Γ : List Ty} : {t : Ty} → (e : Expr G Γ t) → {ks : List Nat} →
-    e.rejects = some ks → ∀ ρ n, errIndex t (e.eval D g ρ) = some n → n ∈ ks
+theorem Expr.rejects_sound (htbl : RejectsOk g tbl) {Γ : List Ty} : {t : Ty} → (e : Expr G Γ t) → {ks : List Nat} →
+    e.rejects tbl = some ks → ∀ ρ n, errIndex t (e.eval D g ρ) = some n → n ∈ ks
   | _, .ctor v es, ks, h, ρ, n, hn => by
     obtain ⟨i, as, a, e, ht, y, hx, hy⟩ := errIndex_some hn
     cases ht
@@ -140,13 +168,20 @@ theorem Expr.rejects_sound {Γ : List Ty} : {t : Ty} → (e : Expr G Γ t) → {
         rw [Expr.ctorIndex?_eval D g r hr ρ] at hy
         cases hy
         exact List.mem_singleton.2 rfl
-  | _, .let_ _ body, _, h, ρ, n, hn => Expr.rejects_sound body h _ n hn
-  | _, .case e cs hc, _, h, ρ, n, hn => Clauses.rejects_sound cs h ρ (e.eval D g ρ) (hc.sound _) n hn
-  | _, .call f .nil, _, h, _, _, _ | _, .call f (.cons _ .nil), _, h, _, _, _
-  | _, .call f (.cons _ (.cons _ .nil)), _, h, _, _, _ => by
-    simp [Expr.rejects, Exprs.thenRejects, Exprs.callbackRejects] at h
+  | _, .let_ _ body, _, h, ρ, n, hn => Expr.rejects_sound htbl body h _ n hn
+  | _, .case e cs hc, _, h, ρ, n, hn => Clauses.rejects_sound htbl cs h ρ (e.eval D g ρ) (hc.sound _) n hn
+  | _, .call f .nil, ks, h, ρ, n, hn | _, .call f (.cons _ .nil), ks, h, ρ, n, hn
+  | _, .call f (.cons _ (.cons _ .nil)), ks, h, ρ, n, hn => by
+    have h' : f.callRejects tbl = some ks := by
+      simp only [Expr.rejects] at h
+      split at h
+      · first | (simp [Exprs.thenRejects] at h; done) | simp [Exprs.thenRejects, Exprs.callbackRejects] at h
+      · split at h
+        · simp [Exprs.thenRejects] at h
+        · exact h
+    exact Expr.callRejects_sound D g htbl f h' rfl ρ _ n hn
   | _, .call f (.cons a0 (.cons r (.cons k .nil))), ks, h, ρ, n, hn => by
-    have ihk := @Expr.thenRejects_sound _ _ k
+    have ihk := @Expr.thenRejects_sound htbl _ _ k
     simp only [Expr.rejects] at h
     split at h
     · rename_i hf
@@ -157,7 +192,7 @@ theorem Expr.rejects_sound {Γ : List Ty} : {t : Ty} → (e : Expr G Γ t) → {
         have hT' : Ty.fn [.bool, e, .fn [] (.result a e)] (.result a e) = _ := hT
         cases hT'
         simp only [Exprs.thenRejects] at h
-        cases hr : r.ctorIndex? <;> cases hk : k.thenRejects <;>
+        cases hr : r.ctorIndex? <;> cases hk : k.thenRejects tbl <;>
           simp only [hr, hk, Exprs.callbackRejects, Option.bind, Option.map, reduceCtorEq, Option.some.injEq] at h
         subst h
         have hn2 : errIndex (.result a _)
@@ -170,9 +205,9 @@ theorem Expr.rejects_sound {Γ : List Ty} : {t : Ty} → (e : Expr G Γ t) → {
           exact List.mem_cons_self
     · split at h
       · simp [Exprs.thenRejects, Exprs.callbackRejects] at h
-      · cases h
+      · exact Expr.callRejects_sound D g htbl f h rfl ρ _ n hn
   | _, .call f (.cons a0 (.cons a1 (.cons r (.cons k .nil)))), ks, h, ρ, n, hn => by
-    have ihk := @Expr.thenRejects_sound _ _ k
+    have ihk := @Expr.thenRejects_sound htbl _ _ k
     simp only [Expr.rejects] at h
     split at h
     · simp [Exprs.thenRejects, Exprs.callbackRejects] at h
@@ -185,7 +220,7 @@ theorem Expr.rejects_sound {Γ : List Ty} : {t : Ty} → (e : Expr G Γ t) → {
           have hT' : Ty.fn [.table kt vt, kt, e, .fn [vt] (.result a e)] (.result a e) = _ := hT
           cases hT'
           simp only [Exprs.thenRejects] at h
-          cases hr : r.ctorIndex? <;> cases hk : k.thenRejects <;>
+          cases hr : r.ctorIndex? <;> cases hk : k.thenRejects tbl <;>
             simp only [hr, hk, Exprs.callbackRejects, Option.bind, Option.map, reduceCtorEq, Option.some.injEq] at h
           subst h
           have hn2 : errIndex (.result a _) (Prim.tableLookup.den [_, _, a, _] hp
@@ -196,21 +231,28 @@ theorem Expr.rejects_sound {Γ : List Ty} : {t : Ty} → (e : Expr G Γ t) → {
             cases hn
             exact List.mem_cons_self
           · exact List.mem_cons_of_mem _ (ihk hk rfl ρ _ n hn)
-      · cases h
-  | _, .call f (.cons _ (.cons _ (.cons _ (.cons _ (.cons _ _))))), _, h, _, _, _ => by
-    simp [Expr.rejects, Exprs.thenRejects, Exprs.callbackRejects] at h
+      · exact Expr.callRejects_sound D g htbl f h rfl ρ _ n hn
+  | _, .call f (.cons _ (.cons _ (.cons _ (.cons _ (.cons _ _))))), ks, h, ρ, n, hn => by
+    have h' : f.callRejects tbl = some ks := by
+      simp only [Expr.rejects] at h
+      split at h
+      · simp [Exprs.thenRejects, Exprs.callbackRejects] at h
+      · split at h
+        · simp [Exprs.thenRejects, Exprs.callbackRejects] at h
+        · exact h
+    exact Expr.callRejects_sound D g htbl f h' rfl ρ _ n hn
   | _, .int _, _, h, _, _, _ | _, .str _, _, h, _, _, _ | _, .var _, _, h, _, _, _ | _, .global _, _, h, _, _, _
   | _, .field .., _, h, _, _, _ | _, .index .., _, h, _, _, _ | _, .update .., _, h, _, _, _
   | _, .lam _, _, h, _, _, _ | _, .list _, _, h, _, _, _ | _, .tuple _, _, h, _, _, _ | _, .bin .., _, h, _, _, _
   | _, .not _, _, h, _, _, _ | _, .neg _, _, h, _, _, _ | _, .prim .., _, h, _, _, _ | _, .close .., _, h, _, _, _
   | _, .closeEffect .., _, h, _, _, _ => by simp [Expr.rejects] at h
 termination_by structural _ e => e
-theorem Expr.thenRejects_sound {Γ : List Ty} : {t : Ty} → (k : Expr G Γ t) → {ks : List Nat} →
-    k.thenRejects = some ks → {ps : List Ty} → {r : Ty} → (ht : t = .fn ps r) → ∀ ρ xs n,
+theorem Expr.thenRejects_sound (htbl : RejectsOk g tbl) {Γ : List Ty} : {t : Ty} → (k : Expr G Γ t) → {ks : List Nat} →
+    k.thenRejects tbl = some ks → {ps : List Ty} → {r : Ty} → (ht : t = .fn ps r) → ∀ ρ xs n,
     errIndex r ((ht ▸ k.eval D g ρ : (Ty.fn ps r).den) xs) = some n → n ∈ ks
   | _, .lam body, _, h, _, _, ht, ρ, xs, n, hn => by
     cases ht
-    exact Expr.rejects_sound body h _ n hn
+    exact Expr.rejects_sound htbl body h _ n hn
   | _, .int _, _, h, _, _, _, _, _, _, _ | _, .str _, _, h, _, _, _, _, _, _, _
   | _, .var _, _, h, _, _, _, _, _, _, _ | _, .global _, _, h, _, _, _, _, _, _, _
   | _, .ctor .., _, h, _, _, _, _, _, _, _ | _, .field .., _, h, _, _, _, _, _, _, _
@@ -222,31 +264,38 @@ theorem Expr.thenRejects_sound {Γ : List Ty} : {t : Ty} → (k : Expr G Γ t) �
   | _, .prim .., _, h, _, _, _, _, _, _, _ | _, .close .., _, h, _, _, _, _, _, _, _
   | _, .closeEffect .., _, h, _, _, _, _, _, _, _ => by simp [Expr.thenRejects] at h
 termination_by structural _ k => k
-theorem Clauses.rejects_sound {Γ : List Ty} {t r : Ty} : {sh : List Shape} → {ne : Bool} → (cs : Clauses G Γ t r sh ne) →
-    {ks : List Nat} → cs.rejects = some ks →
+theorem Clauses.rejects_sound (htbl : RejectsOk g tbl) {Γ : List Ty} {t r : Ty} : {sh : List Shape} → {ne : Bool} → (cs : Clauses G Γ t r sh ne) →
+    {ks : List Nat} → cs.rejects tbl = some ks →
     ∀ ρ x hx n, errIndex r (Clauses.eval D g cs ρ x hx) = some n → n ∈ ks
   | _, _, .nil, _, _, _, _, hx, _, _ => by simp at hx
   | _, _, .cons p body rest, ks, h, ρ, x, hx, n, hn => by
     simp only [Clauses.rejects] at h
-    cases hb : body.rejects <;> cases hr : rest.rejects <;> simp only [hb, hr, reduceCtorEq, Option.some.injEq] at h
+    cases hb : body.rejects tbl <;> cases hr : rest.rejects tbl <;> simp only [hb, hr, reduceCtorEq, Option.some.injEq] at h
     subst h
     simp only [Clauses.eval] at hn
     split at hn
-    · exact List.mem_append_left _ (Expr.rejects_sound body hb _ n hn)
-    · exact List.mem_append_right _ (Clauses.rejects_sound rest hr ρ x _ n hn)
+    · exact List.mem_append_left _ (Expr.rejects_sound htbl body hb _ n hn)
+    · exact List.mem_append_right _ (Clauses.rejects_sound htbl rest hr ρ x _ n hn)
   | _, _, .guarded p guard body rest, ks, h, ρ, x, hx, n, hn => by
     simp only [Clauses.rejects] at h
-    cases hb : body.rejects <;> cases hr : rest.rejects <;> simp only [hb, hr, reduceCtorEq, Option.some.injEq] at h
+    cases hb : body.rejects tbl <;> cases hr : rest.rejects tbl <;> simp only [hb, hr, reduceCtorEq, Option.some.injEq] at h
     subst h
     simp only [Clauses.eval] at hn
     split at hn
     · split at hn
-      · exact List.mem_append_left _ (Expr.rejects_sound body hb _ n hn)
-      · exact List.mem_append_right _ (Clauses.rejects_sound rest hr ρ x _ n hn)
-    · exact List.mem_append_right _ (Clauses.rejects_sound rest hr ρ x _ n hn)
+      · exact List.mem_append_left _ (Expr.rejects_sound htbl body hb _ n hn)
+      · exact List.mem_append_right _ (Clauses.rejects_sound htbl rest hr ρ x _ n hn)
+    · exact List.mem_append_right _ (Clauses.rejects_sound htbl rest hr ρ x _ n hn)
 termination_by structural _ _ cs => cs
 end
 
 end
+
+/-- The table of what each global's calls may return says it of the globals' values. -/
+theorem Defs.rejectTable_ok : {G : List Ty} → (D : Defs G) → RejectsOk D.eval D.rejectTable
+  | [], .nil, _, _, _, v, _, _, _, _, _, _ => nomatch v
+  | _ :: _, .snoc defs _ body, _, _, _, .here, ht, _, h, xs, n, hn =>
+    Expr.thenRejects_sound defs defs.eval (Defs.rejectTable_ok defs) body h ht () xs n hn
+  | _ :: _, .snoc defs _ _, _, _, _, .there v, ht, _, h, xs, n, hn => Defs.rejectTable_ok defs v ht h xs n hn
 
 end Tazuna.Ir

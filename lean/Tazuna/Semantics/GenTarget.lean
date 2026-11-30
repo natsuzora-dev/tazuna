@@ -201,7 +201,7 @@ def invalidTargets (rules : RuleNames) (request : String) (c : Ty) (callers : Li
 /-- The constructors of its rejection a command's answers can name: those its `decide`'s source names
 (`Expr.rejects`), or every one where the source does not say (`rejected_mem`). -/
 def rejectionsOf {r e c : Ty} (x : CommandV r e c) : List (Option String) :=
-  match x.rejection, x.decide.body.thenRejects with
+  match x.rejection, x.decide.body.thenRejects x.decide.defs.rejectTable with
   | .adt i _ _, some ks => dedupBy (· == ·) (ks.map (variantName T i))
   | t, _ => variantsOf T t
 
@@ -366,7 +366,8 @@ theorem Fun.fn_app {ps : List Ty} {r : Ty} (f : Fun (.fn ps r)) (hps : (Ty.tuple
 
 /-- A kept `decide` that returns the rejection `j` returns a constructor its source names (`Expr.rejects_sound`). -/
 theorem Fun.rejects_mem {ctx a : Ty} {i : Nat} {as : List Ty} {vs : List (List Ty)}
-    (f : Fun (.fn [ctx] (.result a (.adt i as vs)))) {ks : List Nat} (hk : f.body.thenRejects = some ks)
+    (f : Fun (.fn [ctx] (.result a (.adt i as vs)))) {ks : List Nat}
+    (hk : f.body.thenRejects f.defs.rejectTable = some ks)
     (cx : ctx.den0) (j : (Ty.adt i as vs).den0) (hd : f.fn (cx, ()) = .inr (.inl (j, ()))) : altIndex vs j ∈ ks := by
   have ht := f.ht
   simp only [Ty.isData, Ty.isDatas, Bool.and_eq_true, Bool.and_true] at ht
@@ -386,7 +387,7 @@ theorem Fun.rejects_mem {ctx a : Ty} {i : Nat} {as : List Ty} {vs : List (List T
     erw [Ty.up_inl 2 _ [.adt i as vs] [] h1 h2, Ty.up_tuple _ [] h2 hR rfl] at this
     exact this
   rw [hup] at hy
-  have hn := Expr.thenRejects_sound f.defs f.defs.eval f.body hk rfl (Ty.up _ f.hΓ f.env)
+  have hn := Expr.thenRejects_sound f.defs f.defs.eval (Defs.rejectTable_ok f.defs) f.body hk rfl (Ty.up _ f.hΓ f.env)
     (Ty.up (.tuple [ctx]) hps (cx, ())) (Alts.view (Ty.up _ hR j)).1.val
   rw [← view_up i as vs hR j]
   apply hn
@@ -402,7 +403,7 @@ theorem rejected_mem (T : List TypeDecl) {r e c : Ty} (x : CommandV r e c) (cx :
   unfold rejectionsOf
   cases rejection
   case adt i as vs =>
-    cases hk : decide.body.thenRejects with
+    cases hk : decide.body.thenRejects decide.defs.rejectTable with
     | none => exact variantOf_mem T _ j
     | some ks =>
       exact (mem_dedupBy (fun _ _ => beq_iff_eq) _ _).2 (List.mem_map.2 ⟨_, Fun.rejects_mem decide hk cx j hd, rfl⟩)
