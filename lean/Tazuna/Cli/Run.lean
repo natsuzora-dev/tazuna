@@ -99,33 +99,36 @@ def _root_.Tazuna.Smt.Limit.text (T : List TypeDecl) : Limit → String
   | .tableKey t => s!"a value of {tyText T t} holds a table whose key is no plain value"
 
 /-- Every bound of the service's layout among the types `keep` holds: each table, bag and list type, and the pending
-requests where the service has a request shape, with the bound its slots come from (`stepBound`), its slots as
+requests where the service has a request shape, with the bound its slots come from (`stepSlots`), its slots as
 `Layout.count` gives them, the function every slot-fit premise (`StepFits`, `RunIn`, `RespFits`, `inputVals`) reads,
 and the machines whose table of instances has the type. -/
-def boundsOf (T : List TypeDecl) (L : Layout) (v : ServiceV) (b : BoundsV v.records) (keep : Ty → Bool) : List Json :=
+def boundsOf (T : List TypeDecl) (L : Layout) (v : ServiceV) (b : BoundsV v.records) (lits : List (Ty × Nat))
+    (keep : Ty → Bool) : List Json :=
   L.types.filterMap fun (t, _) =>
     let machines := (v.machines.filter fun m => (Ty.same m.table t).isSome).map (Json.str ·.name)
-    let line (name bound : String) : Option Json :=
-      some (Json.mkObj ([("type", Json.str name), ("bound", Json.str bound), ("slots", Lean.toJson (L.count t))] ++
+    let line (name : String) : Option Json :=
+      some (Json.mkObj ([("type", Json.str name), ("bound", Json.str (stepSlots v b lits t).2.name),
+          ("slots", Lean.toJson (L.count t))] ++
         if machines.isEmpty then [] else [("machines", Json.arr machines.toArray)]))
     if !keep t then none
     else if (Ty.same t (pendingTable (shapes v))).isSome then
-      if (shapes v).isEmpty then none else line "pending requests" (stepBound v b (L.count t) t)
+      if (shapes v).isEmpty then none else line "pending requests"
     else match t with
-      | .table .. | .bag _ => line (tyText T t) (stepBound v b (L.count t) t)
-      | .list _ => line (tyText T t) (stepBound v b (L.count t) t)
+      | .table .. | .bag _ | .list _ => line (tyText T t)
       | _ => none
 
 /-- Every bound a step of the service can go past: each bound of its layout. A list from an input can be longer than
 every literal of its type, so lists are named too. -/
-def scopeBounds (T : List TypeDecl) (L : Layout) (v : ServiceV) (b : BoundsV v.records) : List Json :=
-  boundsOf T L v b fun _ => true
+def scopeBounds (T : List TypeDecl) (L : Layout) (v : ServiceV) (b : BoundsV v.records) (lits : List (Ty × Nat)) :
+    List Json :=
+  boundsOf T L v b lits fun _ => true
 
 /-- The bounds an input of the service can go past: the lists, bags and tables its inputs carry. A verdict over runs
 covers every run only where every input fits them (`proved_sound`), so a line whose inputs may not fit names them. -/
-def inputBounds (T : List TypeDecl) (L : Layout) (v : ServiceV) (b : BoundsV v.records) : List Json :=
+def inputBounds (T : List TypeDecl) (L : Layout) (v : ServiceV) (b : BoundsV v.records) (lits : List (Ty × Nat)) :
+    List Json :=
   let held := Ty.collectionsOf (inputTys v)
-  boundsOf T L v b fun t => held.any fun u => (Ty.same t u).isSome
+  boundsOf T L v b lits fun t => held.any fun u => (Ty.same t u).isSome
 
 /-- The bounds a line about runs is scoped to, from whether a step can go past the slots (`left`: a bound question is
 not unsat) and whether every input and the initial state fit them: none where neither can leave them, as every state

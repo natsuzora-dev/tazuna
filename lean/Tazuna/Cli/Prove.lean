@@ -485,8 +485,8 @@ def serviceItems (sv : CheckedService c) (only : String → Bool) : Except Strin
     targets
     items := init ++ if initHolds then items else []
     shows := dead
-    scope := scopeBounds c.T L v sv.b
-    inputScope := inputBounds c.T L v sv.b
+    scope := scopeBounds c.T L v sv.b c.program.defs.lits
+    inputScope := inputBounds c.T L v sv.b c.program.defs.lits
     kinds := (stepInputs v (shapes v) senv.nT b).length
     refused
     fits
