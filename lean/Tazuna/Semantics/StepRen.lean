@@ -80,27 +80,8 @@ theorem reactKey_ren {m : MachineV r e} (hm : m.Equi) {insts insts' : List (Inst
     (hl : Insts.Ren R insts insts') {records records' : r.den0} (hrec : Ty.rel0 R r records records')
     {now now' : Int} (hnow : R.point .ms now now') {ev ev' : e.den0}
     (hev : Ty.rel0 R e ev ev') {k k' : m.key.den0} (hk : Ty.rel0 R m.key k k') :
-    Reacted.Rel R (reactKey m insts records now ev k) (reactKey m insts' records' now' ev' k') := by
-  unfold reactKey
-  have hf := forall2_find? (p := (m.key.deq0 k ·.key)) (q := (m.key.deq0 k' ·.key))
-    (fun a b hab => Ty.rel0_deq m.key hm.key hk hab.1) hl
-  revert hf
-  generalize insts.find? _ = a
-  generalize insts'.find? _ = b
-  intro hf
-  cases hf with
-  | none => exact enter_rel hm hrec hnow hk (hm.self _).initial
-  | @some i i' hi =>
-    dsimp only
-    have hon := (hm.self R).on.fn (.inl (i.key, i.state, records, now, ()), ev, ())
-      (.inl (i'.key, i'.state, records', now', ()), ev', ()) ⟨⟨hi.1, hi.2, hrec, hnow, trivial⟩, hev, trivial⟩
-    revert hon
-    generalize m.on.fn (.inl (i.key, i.state, records, now, ()), ev, ()) = x
-    generalize m.on.fn (.inl (i'.key, i'.state, records', now', ()), ev', ()) = y
-    intro hon
-    match x, y, hon with
-    | .inr (.inl (s, ())), .inr (.inl (s', ())), ⟨hs, _⟩ => exact enter_rel hm hrec hnow hi.1 hs
-    | .inl (), .inl (), _ => exact ⟨hi, trivial⟩
+    Reacted.Rel R (reactKey m insts records now ev k) (reactKey m insts' records' now' ev' k') :=
+  reactKey_of_find hm hrec hnow hev hk (forall2_find? (fun _ _ hab => Ty.rel0_deq m.key hm.key hk hab.1) hl)
 
 theorem machineStep_ren (T : List TypeDecl) (hmo : R.Mono) {m : MachineV r e} (hm : m.Equi) (ho : m.key.ordered T = true)
     {records records' : r.den0} (hrec : Ty.rel0 R r records records') {now now' : Int}
@@ -109,14 +90,7 @@ theorem machineStep_ren (T : List TypeDecl) (hmo : R.Mono) {m : MachineV r e} (h
     Insts.Ren R (machineStep T records now ev m insts).1 (machineStep T records' now' ev' m insts').1 ∧
       Forall2 (Started.Rel R) (machineStep T records now ev m insts).2
         (machineStep T records' now' ev' m insts').2 := by
-  have hb : Multi (Ty.rel0 R m.key) (m.instances.fn (records, ())) (m.instances.fn (records', ())) :=
-    (hm.self R).instances.fn _ _ ⟨hrec, trivial⟩
-  have hd : Multi (Ty.rel0 R m.key) (dedupBy m.key.deq0 (m.instances.fn (records, ())))
-      (dedupBy m.key.deq0 (m.instances.fn (records', ()))) := by
-    obtain ⟨zs, h, hz⟩ := hb
-    exact ((Multi.of_forall2 (forall2_dedupBy (f := m.key.deq0) (f' := m.key.deq0)
-      (fun _ _ _ _ => Ty.rel0_deq m.key hm.key) h)).comp
-      (dedupBy_perm_multi (Ty.canon_iff m.key hm.key) hz)).imp fun _ _ ⟨_, h1, h2⟩ => Ty.rel0_deq_right hm.key h1 h2
+  have hd := instanceKeys_rel hm hrec
   have hr := forall2_map2 (r' := Reacted.Rel R) (fun _ _ hk => reactKey_ren hm hl hrec hnow hev hk)
     (Ty.sortBy_ren T hmo hm.key ho hd)
   exact ⟨forall2_map2 (fun _ _ h => h.1) hr, forall2_flatMap2 (fun _ _ h => h.2) hr⟩
@@ -350,40 +324,9 @@ theorem runQuery_ren (ho : Ordered T v) (hmo : R.ctr.Mono) {a a' : Acc v} (ha : 
       ⟨⟨hrec, hmach, hpend, hnow, from_succ hfr, hn⟩, hevs0, hout, hown⟩
 
 theorem runOwn_ren (ho : Ordered T v) (hmo : R.ctr.Mono) {a a' : Acc v} (ha : AccRen R a a') {eff eff' : OwnEffectV v.event}
-    (he : OwnEffectV.Rel R.ctr eff eff') : ExRen R (runOwn T a eff) (runOwn T a' eff') := by
-  cases he with
-  | command name c i j hval hf =>
-    unfold runOwn
-    dsimp only
-    generalize Ty.same c v.caller = oc
-    generalize hox : ownCommand (v := v) name i j = ox
-    cases oc with
-    | none => trivial
-    | some hcp =>
-      cases ox with
-      | none => trivial
-      | some x =>
-        obtain ⟨hcp⟩ := hcp
-        have hmem := ownCommand_mem hox
-        obtain ⟨x, hi, hj⟩ := x
-        subst hcp hi hj
-        exact runCommand_ren ho hmo ha hmem rel0_own hval hf
-  | query name c i o hval hf =>
-    unfold runOwn
-    dsimp only
-    generalize Ty.same c v.caller = oc
-    generalize hox : ownQuery (v := v) name i o = ox
-    cases oc with
-    | none => trivial
-    | some hcp =>
-      cases ox with
-      | none => trivial
-      | some x =>
-        obtain ⟨hcp⟩ := hcp
-        have hmem := ownQuery_mem hox
-        obtain ⟨x, hi, ho'⟩ := x
-        subst hcp hi ho'
-        exact runQuery_ren ho hmo ha hmem rel0_own hval hf
+    (he : OwnEffectV.Rel R.ctr eff eff') : ExRen R (runOwn T a eff) (runOwn T a' eff') :=
+  runOwn_lift T (Q := ExRen R) (fun _ => rfl) (fun _ hmem _ _ hval _ _ hf => runCommand_ren ho hmo ha hmem rel0_own hval hf)
+    (fun _ hmem _ _ hval _ _ hf => runQuery_ren ho hmo ha hmem rel0_own hval hf) he
 
 theorem settle_ren (ho : Ordered T v) (hmo : R.ctr.Mono) : (fuel : Nat) → {a a' : Acc v} → AccRen R a a' →
     ExRen R (settle T fuel a) (settle T fuel a')

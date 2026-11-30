@@ -682,12 +682,13 @@ theorem find_rel {m : MachineV r e} (hm : m.Equi) {l l' : List (Instance m)} (hl
 def Reacted.Rel (R : PBij) {m : MachineV r e} (p q : Instance m × List (Sender × EffectV e)) : Prop :=
   Instance.Rel R p.1 q.1 ∧ Forall2 (Started.Rel R) p.2 q.2
 
-theorem reactKey_rel {m : MachineV r e} (hm : m.Equi) {insts insts' : List (Instance m)} (hl : Insts.Rel R insts insts')
+/-- Related instances react to related events alike once the instances their keys find relate. -/
+theorem reactKey_of_find {m : MachineV r e} (hm : m.Equi) {insts insts' : List (Instance m)}
     {records records' : r.den0} (hrec : Ty.rel0 R r records records') {now now' : Int} (hnow : R.point .ms now now')
-    {ev ev' : e.den0} (hev : Ty.rel0 R e ev ev') {k k' : m.key.den0} (hk : Ty.rel0 R m.key k k') :
+    {ev ev' : e.den0} (hev : Ty.rel0 R e ev ev') {k k' : m.key.den0} (hk : Ty.rel0 R m.key k k')
+    (hf : Option.Rel (Instance.Rel R) (insts.find? (m.key.deq0 k ·.key)) (insts'.find? (m.key.deq0 k' ·.key))) :
     Reacted.Rel R (reactKey m insts records now ev k) (reactKey m insts' records' now' ev' k') := by
   unfold reactKey
-  have hf := find_rel hm hl hk
   revert hf
   generalize insts.find? _ = a
   generalize insts'.find? _ = b
@@ -706,6 +707,12 @@ theorem reactKey_rel {m : MachineV r e} (hm : m.Equi) {insts insts' : List (Inst
     | .inr (.inl (s, ())), .inr (.inl (s', ())), ⟨hs, _⟩ => exact enter_rel hm hrec hnow hi.1 hs
     | .inl (), .inl (), _ => exact ⟨hi, trivial⟩
 
+theorem reactKey_rel {m : MachineV r e} (hm : m.Equi) {insts insts' : List (Instance m)} (hl : Insts.Rel R insts insts')
+    {records records' : r.den0} (hrec : Ty.rel0 R r records records') {now now' : Int} (hnow : R.point .ms now now')
+    {ev ev' : e.den0} (hev : Ty.rel0 R e ev ev') {k k' : m.key.den0} (hk : Ty.rel0 R m.key k k') :
+    Reacted.Rel R (reactKey m insts records now ev k) (reactKey m insts' records' now' ev' k') :=
+  reactKey_of_find hm hrec hnow hev hk (find_rel hm hl hk)
+
 theorem enter_key {m : MachineV r e} (records : r.den0) (now : Int) (k : m.key.den0) (st : m.state.den0) :
     (enter m records now k st).1.key = k := rfl
 
@@ -719,19 +726,22 @@ theorem reactKey_key {m : MachineV r e} (hm : m.Equi) (insts : List (Instance m)
     dsimp only
     split <;> exact Ty.deq0_symm hm.key hki
 
+/-- Related records give related keys of instances, as a multiset once duplicates go. -/
+theorem instanceKeys_rel {m : MachineV r e} (hm : m.Equi) {records records' : r.den0}
+    (hrec : Ty.rel0 R r records records') :
+    Multi (Ty.rel0 R m.key) (dedupBy m.key.deq0 (m.instances.fn (records, ())))
+      (dedupBy m.key.deq0 (m.instances.fn (records', ()))) := by
+  obtain ⟨zs, h, hz⟩ := (hm.self R).instances.fn (records, ()) (records', ()) ⟨hrec, trivial⟩
+  exact ((Multi.of_forall2 (forall2_dedupBy (f := m.key.deq0) (f' := m.key.deq0)
+    (fun _ _ _ _ => Ty.rel0_deq m.key hm.key) h)).comp
+    (dedupBy_perm_multi (Ty.canon_iff m.key hm.key) hz)).imp fun _ _ ⟨_, h1, h2⟩ => Ty.rel0_deq_right hm.key h1 h2
+
 theorem machineStep_rel (T : List TypeDecl) {m : MachineV r e} (hm : m.Equi) {records records' : r.den0}
     (hrec : Ty.rel0 R r records records') {now now' : Int} (hnow : R.point .ms now now') {ev ev' : e.den0}
     (hev : Ty.rel0 R e ev ev') {insts insts' : List (Instance m)} (hl : Insts.Rel R insts insts') :
     Insts.Rel R (machineStep T records now ev m insts).1 (machineStep T records' now' ev' m insts').1 ∧
       Multi (Started.Rel R) (machineStep T records now ev m insts).2 (machineStep T records' now' ev' m insts').2 := by
-  have hb : Multi (Ty.rel0 R m.key) (m.instances.fn (records, ())) (m.instances.fn (records', ())) :=
-    (hm.self R).instances.fn _ _ ⟨hrec, trivial⟩
-  have hd : Multi (Ty.rel0 R m.key) (dedupBy m.key.deq0 (m.instances.fn (records, ())))
-      (dedupBy m.key.deq0 (m.instances.fn (records', ()))) := by
-    obtain ⟨zs, h, hz⟩ := hb
-    exact ((Multi.of_forall2 (forall2_dedupBy (f := m.key.deq0) (f' := m.key.deq0)
-      (fun _ _ _ _ => Ty.rel0_deq m.key hm.key) h)).comp
-      (dedupBy_perm_multi (Ty.canon_iff m.key hm.key) hz)).imp fun _ _ ⟨_, h1, h2⟩ => Ty.rel0_deq_right hm.key h1 h2
+  have hd := instanceKeys_rel hm hrec
   have hs : Multi (Ty.rel0 R m.key) (Ty.sortBy T m.key (dedupBy m.key.deq0 (m.instances.fn (records, ()))))
       (Ty.sortBy T m.key (dedupBy m.key.deq0 (m.instances.fn (records', ())))) :=
     (hd.perm_left (List.mergeSort_perm _ _).symm).perm_right (List.mergeSort_perm _ _).symm
@@ -936,10 +946,17 @@ theorem ownQuery_mem {name : String} {i o : Ty}
     · cases hf
   · cases hf
 
-/-- Running related own effects from related steps, with related counters, faults on both sides or ends related. -/
-theorem runOwn_rel (T : List TypeDecl) (hv : v.Equivariant) {R : Ren} {a a' : Acc v} (ha : Acc.Rel R a a')
-    (hctr : R.ctr.rel a.state.fresh a'.state.fresh) {eff eff' : OwnEffectV v.event} (he : OwnEffectV.Rel R.ctr eff eff') :
-    Lifted R a a' (runOwn T a eff) (runOwn T a' eff') := by
+/-- Running related own effects gives results that `Q` relates, where `Q` relates every fault to itself and the
+results of running related inputs and kept functions through each listed command and query. -/
+theorem runOwn_lift (T : List TypeDecl) {P : PBij} {a a' : Acc v} {Q : Except Fault (Acc v) → Except Fault (Acc v) → Prop}
+    (herr : ∀ f, Q (.error f) (.error f))
+    (hcmd : ∀ x ∈ v.commands, ∀ i i' : x.input.den0, Ty.rel0 P x.input i i' →
+      ∀ f f' : Fun (Ty.fn [Ty.result Ty.nil x.rejection] (.list v.event)), Fun.Rel P f f' →
+      Q (runCommand T a x own i f) (runCommand T a' x own i' f'))
+    (hqry : ∀ x ∈ v.queries, ∀ i i' : x.input.den0, Ty.rel0 P x.input i i' →
+      ∀ f f' : Fun (Ty.fn [x.output] (.list v.event)), Fun.Rel P f f' →
+      Q (runQuery T a x own i f) (runQuery T a' x own i' f'))
+    {eff eff' : OwnEffectV v.event} (he : OwnEffectV.Rel P eff eff') : Q (runOwn T a eff) (runOwn T a' eff') := by
   cases he with
   | command name c i j hval hf =>
     unfold runOwn
@@ -947,32 +964,39 @@ theorem runOwn_rel (T : List TypeDecl) (hv : v.Equivariant) {R : Ren} {a a' : Ac
     generalize Ty.same c v.caller = oc
     generalize hox : ownCommand (v := v) name i j = ox
     cases oc with
-    | none => exact lifted_error
+    | none => exact herr _
     | some hcp =>
       cases ox with
-      | none => exact lifted_error
+      | none => exact herr _
       | some x =>
         obtain ⟨hcp⟩ := hcp
         have hmem := ownCommand_mem hox
         obtain ⟨x, hi, hj⟩ := x
         subst hcp hi hj
-        exact runCommand_rel T hv ha hctr hmem rel0_own hval hf
+        exact hcmd x hmem _ _ hval _ _ hf
   | query name c i o hval hf =>
     unfold runOwn
     dsimp only
     generalize Ty.same c v.caller = oc
     generalize hox : ownQuery (v := v) name i o = ox
     cases oc with
-    | none => exact lifted_error
+    | none => exact herr _
     | some hcp =>
       cases ox with
-      | none => exact lifted_error
+      | none => exact herr _
       | some x =>
         obtain ⟨hcp⟩ := hcp
         have hmem := ownQuery_mem hox
         obtain ⟨x, hi, ho⟩ := x
         subst hcp hi ho
-        exact runQuery_rel T hv ha hmem rel0_own hval hf
+        exact hqry x hmem _ _ hval _ _ hf
+
+/-- Running related own effects from related steps, with related counters, faults on both sides or ends related. -/
+theorem runOwn_rel (T : List TypeDecl) (hv : v.Equivariant) {R : Ren} {a a' : Acc v} (ha : Acc.Rel R a a')
+    (hctr : R.ctr.rel a.state.fresh a'.state.fresh) {eff eff' : OwnEffectV v.event} (he : OwnEffectV.Rel R.ctr eff eff') :
+    Lifted R a a' (runOwn T a eff) (runOwn T a' eff') :=
+  runOwn_lift T (fun _ => lifted_error) (fun _ hmem _ _ hval _ _ hf => runCommand_rel T hv ha hctr hmem rel0_own hval hf)
+    (fun _ hmem _ _ hval _ _ hf => runQuery_rel T hv ha hmem rel0_own hval hf) he
 
 end Step
 
