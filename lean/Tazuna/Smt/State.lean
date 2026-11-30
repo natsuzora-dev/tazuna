@@ -205,6 +205,39 @@ def SymInput.decode {shs : List (PendingShape v.event)} {n : Nat} (hc : v.caller
 
 end
 
+/-- Which functions a step of an input applies, and what an unrolled step's selector tells apart: a command, query or
+subscription, an answer (any shape and slot), a clock line that names no timer, and one that names a timer of a
+machine. -/
+inductive PickKind (v : ServiceV) where
+  | command (i : Fin v.commands.length)
+  | query (i : Fin v.queries.length)
+  | answer
+  | event (i : Fin v.subscribes.length)
+  | clock
+  | timer (j : Fin v.machines.length)
+deriving DecidableEq, Hashable
+
+section
+variable {v : ServiceV} {shs : List (PendingShape v.event)} {n : Nat}
+
+def SymInput.kind : SymInput v shs n → PickKind v
+  | .command i _ _ => .command i
+  | .query i _ _ => .query i
+  | .answer .. | .unmatched .. => .answer
+  | .event i _ => .event i
+  | .clock _ none => .clock
+  | .clock _ (some (j, _)) => .timer j
+
+def _root_.Tazuna.Ir.Input.kind : Input v → PickKind v
+  | .command i _ _ => .command i
+  | .query i _ _ => .query i
+  | .answer .. => .answer
+  | .event i _ => .event i
+  | .clock _ none => .clock
+  | .clock _ (some t) => .timer t.machine
+
+end
+
 theorem intOf_eq {w : Val} {n : Int} (h : intOf w = some n) : w = .int n := by
   unfold intOf at h; split at h <;> cases h; rfl
 

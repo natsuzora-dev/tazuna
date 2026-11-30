@@ -77,16 +77,20 @@ end
 section
 variable (S : Ty → Nat) (T : List TypeDecl) {v : ServiceV}
 
-/-- Whether the codes of the functions a step of the input's kind applies fit their slots. -/
-def codesFit {shs : List (PendingShape v.event)} {n : Nat} : SymInput v shs n → Prop
-  | .command i _ _ =>
+/-- Whether the codes of the functions a step of the kind applies fit their slots. -/
+def kindCodesFit : PickKind v → Prop
+  | .command i =>
     let x := v.commands.get i
     ((x.accepts.fits S).1 ∧ (x.decide.fits S).1 ∧ (x.ensures.fits S).1) ∧ (v.apply.fits S).1 ∧ (v.invariants.fits S).1
-  | .query i _ _ => ((v.queries.get i).accepts.fits S).1 ∧ ((v.queries.get i).resolve.fits S).1
-  | .answer .. => (v.apply.fits S).1 ∧ (v.invariants.fits S).1
+  | .query i => ((v.queries.get i).accepts.fits S).1 ∧ ((v.queries.get i).resolve.fits S).1
+  | .event i => ((v.subscribes.get i).wrap.fits S).1 ∧ (v.apply.fits S).1 ∧ (v.invariants.fits S).1
+  | .answer | .clock | .timer _ => (v.apply.fits S).1 ∧ (v.invariants.fits S).1
+
+/-- Whether the codes of the functions a step of the symbolic input's kind applies fit their slots: an answer that
+matches no pending request applies none. -/
+def codesFit {shs : List (PendingShape v.event)} {n : Nat} : SymInput v shs n → Prop
   | .unmatched .. => True
-  | .event i _ => ((v.subscribes.get i).wrap.fits S).1 ∧ (v.apply.fits S).1 ∧ (v.invariants.fits S).1
-  | .clock .. => (v.apply.fits S).1 ∧ (v.invariants.fits S).1
+  | inp => kindCodesFit S inp.kind
 
 /-- Whether what the step applies fits the slots, clause by clause as `step` runs: a command's admission, `decide`
 and what follows it; a query's admission and `resolve`; an answer's request functions and what follows; an event's
@@ -213,7 +217,7 @@ theorem step_encode {P : List AnySite} {E : List AnyEffectSite} {v : ServiceV} (
     obtain ⟨time, tm, rfl, hst, htm⟩ := decode_clock hx
     obtain ⟨⟨o, c, cs⟩, hcl, henc⟩ := bind_ok.1 henc
     cases pure_ok.1 henc
-    refine ⟨serviceCode_exact hfin, fun hcodes hcs _ => ?_⟩
+    refine ⟨by rcases tm' with _ | ⟨_, _⟩ <;> exact serviceCode_exact hfin, fun hcodes hcs _ => ?_⟩
     have ex := clock_encode chk (fun _ => shapes_inSites chk.reach) (shapesHold_shapes v) s hinv time tm hfin hcodes
       hR hst htm senv _ (fun _ hb => liveJ_site hb) (fun _ o _ hb ho h => liveJ_run T chk.reach hb o ho h)
       (fun _ _ _ hf h => liveJ_clock chk.reach _ _ hf h) hcl hcs

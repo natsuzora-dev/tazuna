@@ -577,21 +577,6 @@ theorem command?_of_decode {shs : List (PendingShape v.event)} {n : Nat} {hc : v
 
 end
 
-section
-variable (S : Ty → Nat) {v : ServiceV}
-
-/-- Whether the codes of the functions a step on the input applies fit their slots: `codesFit` of its kind. -/
-def inputCodesFit : Input v → Prop
-  | .command i _ _ =>
-    let x := v.commands.get i
-    ((x.accepts.fits S).1 ∧ (x.decide.fits S).1 ∧ (x.ensures.fits S).1) ∧ (v.apply.fits S).1 ∧ (v.invariants.fits S).1
-  | .query i _ _ => ((v.queries.get i).accepts.fits S).1 ∧ ((v.queries.get i).resolve.fits S).1
-  | .answer .. => (v.apply.fits S).1 ∧ (v.invariants.fits S).1
-  | .event i _ => ((v.subscribes.get i).wrap.fits S).1 ∧ (v.apply.fits S).1 ∧ (v.invariants.fits S).1
-  | .clock .. => (v.apply.fits S).1 ∧ (v.invariants.fits S).1
-
-end
-
 /-- Whether the own kinds' codes fit where a step on the input runs a cascade: every kind's step but a query's. -/
 def inputSitesFit (L : Layout) (P : List AnySite) {v : ServiceV} : Input v → Prop
   | .query .. => True
@@ -600,7 +585,7 @@ def inputSitesFit (L : Layout) (P : List AnySite) {v : ServiceV} : Input v → P
 /-- Whether the step from `s` on `x` stays within the slots: the codes of what it applies, the cascade's own kinds'
 codes (no query runs a cascade), the invariants at `s`, and what the step applies all fit. -/
 def StepFits (L : Layout) (T : List TypeDecl) (P : List AnySite) (v : ServiceV) (s : State v) (x : Input v) : Prop :=
-  inputCodesFit L.count x ∧ inputSitesFit L P x ∧
+  kindCodesFit L.count x.kind ∧ inputSitesFit L P x ∧
     (v.invariants.fits L.count).1 ∧ v.invariants.appFits L.count (s.records, ()) ∧
     instChecksFit L.count s.records s.now s.machines ∧ stepFits L.count T (shapes v) s x
 
@@ -608,7 +593,7 @@ section
 variable {L : Layout} {T : List TypeDecl} {M : Model} {v : ServiceV}
 
 theorem codesFit_of_decode {shs : List (PendingShape v.event)} {n : Nat} {hc : v.caller.isData = true}
-    {inp : SymInput v shs n} {x : Input v} (hx : inp.decode M L hc = some x) (h : inputCodesFit L.count x) :
+    {inp : SymInput v shs n} {x : Input v} (hx : inp.decode M L hc = some x) (h : kindCodesFit L.count x.kind) :
     codesFit L.count inp := by
   cases inp with
   | command => obtain ⟨_, _, rfl, -, -⟩ := decode_command hx; exact h
@@ -616,7 +601,7 @@ theorem codesFit_of_decode {shs : List (PendingShape v.event)} {n : Nat} {hc : v
   | answer => obtain ⟨_, _, _, rfl, -, -⟩ := decode_answer hx; exact h
   | unmatched => trivial
   | event => obtain ⟨_, rfl, -⟩ := decode_event hx; exact h
-  | clock => obtain ⟨_, _, rfl, -, -⟩ := decode_clock hx; exact h
+  | clock _ tm => obtain ⟨_, tx, rfl, -, -⟩ := decode_clock hx; cases tm <;> cases tx <;> exact h
 
 theorem sites_of_decode {P : List AnySite} (senv : ServiceEnv L v (shapes v)) {S : SymState v}
     {inp : SymInput v (shapes v) senv.nT} {t : EncodedStep v inp.stepKind} (henc : encodeStep L T P v senv S inp = .ok t)

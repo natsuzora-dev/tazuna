@@ -37,17 +37,6 @@ def unrollKinds (v : ServiceV) (shs : List (PendingShape v.event)) (n : Nat) (an
 
 end
 
-/-- What an unrolled step's selector tells apart: a command, query or subscription, an answer (any shape and slot), a
-clock line that names no timer, and one that names a timer of a machine. -/
-inductive PickKind (v : ServiceV) where
-  | command (i : Fin v.commands.length)
-  | query (i : Fin v.queries.length)
-  | answer
-  | event (i : Fin v.subscribes.length)
-  | clock
-  | timer (j : Fin v.machines.length)
-deriving DecidableEq, Hashable
-
 /-- Every kind a selector tells apart, in selector order. -/
 def PickKind.all (v : ServiceV) : List (PickKind v) :=
   (List.finRange _).map .command ++ (List.finRange _).map .query ++ .answer :: (List.finRange _).map .event ++
@@ -71,22 +60,6 @@ theorem PickKind.pick_inj {v : ServiceV} {a b : PickKind v} (h : a.pick = b.pick
 
 section
 variable {v : ServiceV} {shs : List (PendingShape v.event)} {n : Nat}
-
-def SymInput.kind : SymInput v shs n → PickKind v
-  | .command i _ _ => .command i
-  | .query i _ _ => .query i
-  | .answer .. | .unmatched .. => .answer
-  | .event i _ => .event i
-  | .clock _ none => .clock
-  | .clock _ (some (j, _)) => .timer j
-
-def _root_.Tazuna.Ir.Input.kind : Input v → PickKind v
-  | .command i _ _ => .command i
-  | .query i _ _ => .query i
-  | .answer .. => .answer
-  | .event i _ => .event i
-  | .clock _ none => .clock
-  | .clock _ (some t) => .timer t.machine
 
 /-- The kinds with their terms at consecutive constants from `b` on, and the constant after the last. -/
 def placeKinds : List (Nat × (Nat → SymInput v shs n)) → Nat → List (SymInput v shs n) × Nat
