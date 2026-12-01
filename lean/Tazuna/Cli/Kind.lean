@@ -231,7 +231,6 @@ def Exit.rank : Exit → Nat
   | .usage => 4
   | .internal => 5
 
-/-- The worse of two outcomes. -/
 def Exit.max (a b : Exit) : Exit := if a.rank < b.rank then b else a
 
 enum_table FaultKind

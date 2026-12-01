@@ -79,12 +79,10 @@ inductive LineStep where
   | kind (index : Nat) (text : String)
   | commute (text : String)
 
-/-- The `step` field of a line. -/
 def LineStep.text : LineStep → String
   | .init => "init"
   | .kind _ t | .commute t => t
 
-/-- The input kind's index, where the line is about one. -/
 def LineStep.index? : LineStep → Option Nat
   | .kind k _ => some k
   | _ => none
@@ -194,7 +192,6 @@ def stepFields (s : State v) (x : Input v) (r : Result v) (after : Option (Acc v
 
 -- A step that does not reach its invariant check shows no rules broken there.
 set_option linter.tazuna.silentDefault false in
-/-- The report of one question's answer. -/
 def answerReport (L : Layout) (senv : ServiceEnv L v (shapes v)) (hc : v.caller.isData = true) (here : LineStep)
     (q : Question v (shapes v) senv.nT) : Smt.Answer → Except String Report :=
   let name := here.text

@@ -478,7 +478,6 @@ theorem Expr.uses_closed {α : Type} {f : Collect α} (hf : Nested f) {G Γ : Li
 /-- A kept function of any type. -/
 abbrev AnyClosure := (t : Ty) × Closure t
 
-/-- The kept function with its type. -/
 abbrev Closure.any {t : Ty} (f : Closure t) : AnyClosure := ⟨t, f⟩
 
 /-- What `c` collects of a kept function's source and of every global it reads, transitively: the kept functions its

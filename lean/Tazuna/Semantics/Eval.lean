@@ -127,7 +127,6 @@ def ensuresRules {i a : Ty} : Option (Fun (Ty.fn [i, a] Ty.rules)) â†’ i.den0 â†
 def RequestV.holds {e : Ty} (r : RequestV e) (answer : (answerTy r.output r.rejection).den0) : Ty.rules.den0 :=
   ensuresRules r.ensures.get? r.value answer
 
-/-- The value of a loaded program's root. -/
 def Program.eval {rootTy : Ty} (p : Program rootTy) : rootTy.den := p.root.get p.defs.eval
 
 /-- Definitions that extend `d0` give each of its globals the value `d0` gives it. -/

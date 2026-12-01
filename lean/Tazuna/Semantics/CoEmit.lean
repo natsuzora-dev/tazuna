@@ -152,7 +152,6 @@ def any (ss : List AnySite) : Co :=
   let ids := ss.map (·.source.site)
   ⟨ids.map (·, .any), ids.flatMap fun a => ids.map (a, ·)⟩
 
-/-- What one of two alternatives holds. -/
 def union (a b : Co) : Co := ⟨a.items ++ b.items, a.pairs ++ b.pairs⟩
 
 /-- What `a` holds followed by what `b` holds. -/

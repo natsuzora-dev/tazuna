@@ -40,7 +40,6 @@ def fail {α} (pos : At) (msg : String) : E α := throw ⟨some pos, msg, none�
 /-- A spec outside the subset Lean gives meaning to, which the spec must change. -/
 def refuse {α} (k : Restricted) (pos : At) (msg : String) : E α := throw ⟨some pos, msg, some k⟩
 
-/-- A String token's value. -/
 def strLit (pos : At) (text : String) : E Str := do
   let some s := Literal.parseStr text | fail pos s!"not a Gleam String literal: {text}"
   let some s := Str.of? s

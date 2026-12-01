@@ -81,7 +81,6 @@ inductive SearchResult (α : Type) where
 inductive CubeAnswer (α : Type) where
   /-- A model, played back. -/
   | found (a : α)
-  /-- Unsat. -/
   | unsat
   /-- No answer: the kind and fields of its undecided line. -/
   | open (kind : Kind) (fields : List (String × Json))

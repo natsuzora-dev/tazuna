@@ -18,7 +18,6 @@ structure Printed where
 
 abbrev Cmd := ReaderT (IO.Ref Printed) IO
 
-/-- Prints one line of the kind with its fields. -/
 def printLine (kind : Kind) (fields : List (String × Json)) : Cmd Unit := do
   IO.println (Json.mkObj (("kind", Json.str kind.name) :: fields)).compress
   let undecided := match kind with

@@ -68,8 +68,7 @@ def generatedTheorem (env : Lean.Environment) : Lean.Name → Bool
   | _ => true
 
 /-! Every theorem of tazuna is used by a root: what the engine runs, a theorem its answers rest on, or a statement of
-meaning a reader checks the definitions against. A theorem nothing uses is dead or has lost its user, as the step's
-exactness did when per-kind theorems were deleted without notice. A root another root uses is not a root: listing it
+meaning a reader checks the definitions against. A theorem nothing uses is dead or has lost its user. A root another root uses is not a root: listing it
 would keep it alive after the top statement stops using it, so the check fails on it too. `simp` uses a lemma proved
 by `rfl` without naming it in the proof, so those are not checked. -/
 

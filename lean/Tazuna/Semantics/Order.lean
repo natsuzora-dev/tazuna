@@ -345,7 +345,6 @@ theorem cmp_tuple_bin (xs : List Erl) (s : String) : cmp (.tuple xs) (.bin s) = 
 theorem cmp_bin_tuple (s : String) (xs : List Erl) : cmp (.bin s) (.tuple xs) = .gt := by
   simp [cmp, ser, List.compareLex_cons_cons, Tok.cmp]; rfl
 
-/-- Sorted ascending. -/
 def sort {α : Type} [Ord α] (xs : List α) : List α := xs.mergeSort fun a b => (compare a b).isLE
 
 /-- Two lists sort to the same list exactly when they hold the same items as often. -/

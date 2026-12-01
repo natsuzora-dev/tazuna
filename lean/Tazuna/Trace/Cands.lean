@@ -383,7 +383,6 @@ theorem refineBy_has : (cs : Cons) → {C C' : Cands} → C.Ok →
     · rintro ⟨⟨h1, h2⟩, h3⟩; exact ⟨h1, h2, h3⟩
     · rintro ⟨h1, h2, h3⟩; exact ⟨⟨h1, h2⟩, h3⟩
 
-/-- The block holding a key, if any. -/
 def blockOf (C : Cands) (k : Key) : Option Block := C.blocks.find? (·.1.contains k)
 
 def blockOfName (C : Cands) (s : Name) : Option Block := C.blocks.find? (·.2.contains s)

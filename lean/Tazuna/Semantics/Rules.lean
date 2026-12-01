@@ -8,7 +8,6 @@ named after the definition that breaks it. -/
 
 namespace Tazuna.Ir
 
-/-- The structure rules. -/
 inductive Illegal where
   /-- Two services or externals share a name, or two commands or queries of one service, or two machines of one
   service, or two entries of one external, or a service subscribes to one source's event twice: an in line names what
@@ -165,7 +164,6 @@ theorem Ty.beq_plainss : (vs : List (List Ty)) → Ty.plainss vs = true → (x y
       cases e; rfl
 end
 
-/-- The names that occur more than once. -/
 def duplicates (names : List String) : List String :=
   (names.filter fun n => names.count n > 1).eraseDups
 
@@ -260,7 +258,6 @@ def tableFields (T : List TypeDecl) : Ty → List String
       | _ => none
   | _ => []
 
-/-- Whether the variable is the innermost one. -/
 def Var.isHere {Γ : List Ty} {t : Ty} : Var Γ t → Bool
   | .here => true
   | .there _ => false
@@ -862,7 +859,6 @@ theorem ModelV.scopeOf_isSome {T : List TypeDecl} {spec : SpecV} {m : ModelV} (h
 section
 variable {G : List Ty}
 
-/-- A string literal's text. -/
 def Expr.strLit? {Γ : List Ty} {t : Ty} : Expr G Γ t → Option String
   | .str s => some s.1
   | _ => none

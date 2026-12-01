@@ -38,7 +38,6 @@ def IdV.le : IdV → IdV → Bool
   | .named _, .fresh .. => false
   | .named a, .named b => a.1 ≤ b.1
 
-/-- Sorted and distinct. -/
 def sortIds (xs : List IdV) : List IdV := (xs.mergeSort IdV.le).eraseDups
 
 /-- What explore's inputs range over: the model's scope for the service, and the outside ids the spec names
@@ -397,7 +396,6 @@ def moveOf (n : Node v) (r : Result v) : Move v :=
     | .fault _ => none
     | _ => some ⟨r.state, shownNext T n r, w.2⟩⟩
 
-/-- The transition from the node on the input. -/
 def move (n : Node v) (x : Input v) : Move v := moveOf T n (step T v n.state x)
 
 /-- The transition from the node on the input, and the places in `checks` of the commute targets an accepted step's
@@ -452,7 +450,6 @@ def Node.key (n : Node v) : Erl :=
     .list (n.shown.map (Ty.canonBy σ δ .id)),
     .list (n.watch.map fun trs => .list (trs.map fun (ev, t) => .tuple [Ty.canonBy σ δ v.event ev, .int (t + δ)]))]
 
-/-- A structural hash of a term. -/
 partial def Erl.hash : Erl → UInt64
   | .int n => mixHash 1 (Hashable.hash n)
   | .atom s => mixHash 2 (Hashable.hash s)
@@ -529,7 +526,6 @@ def Found.pairRun (T : List TypeDecl) (sc : Tries) (f : Found v) (b : InputKind)
 hit met later has at least as many inputs. -/
 abbrev Hits (κ : Type) (v : ServiceV) := Array (κ × Hit v)
 
-/-- Whether the hits hold one for `c`. -/
 def Hits.has {κ : Type} [BEq κ] (hs : Hits κ v) (c : κ) : Bool := hs.any (·.1 == c)
 
 /-- Where the search is: the nodes kept and their keys, the first transition per class, fault and broken response,

@@ -20,7 +20,6 @@ def eventDecl (v : ServiceV) : Option Nat :=
 section
 variable {v : ServiceV} {shs : List (PendingShape v.event)} {n : Nat}
 
-/-- Whether the kind is a clock line. -/
 def SymInput.isClock : SymInput v shs n → Bool
   | .clock .. => true
   | _ => false

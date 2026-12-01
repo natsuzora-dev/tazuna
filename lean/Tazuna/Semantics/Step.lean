@@ -20,7 +20,6 @@ namespace Step
 
 def toB (b : Ty.bool.den0) : Bool := b
 
-/-- The names of the rules that do not hold. -/
 def broken (xs : Ty.rules.den0) : List String := xs.filterMap fun (n, b, ()) => if toB b then none else some (n : Str).1
 
 /-- One live machine instance: its key and its state. The timer it waits for is not held: `timer` gives it from the

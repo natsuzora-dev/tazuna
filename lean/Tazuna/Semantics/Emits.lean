@@ -495,9 +495,7 @@ theorem Closure.ok_eval {i : Nat} {okV : Nat → Prop} (hi : UserDecl i) {t : Ty
     (hf : ∀ k ∈ f.evs i, okV k) (henv : Oks i okV f.Γ (Ty.up _ f.source.hΓ f.env)) : Ok i okV t f.eval :=
   Expr.ok hi f.source.defs (Defs.ok hi f.source.defs) f.source.body hf _ henv
 
-/-! The step. -/
 
-/-- Whether an origin is an outside caller's. -/
 def isOutside {c : Ty} : (Ty.origin c).den0 → Bool
   | .inl _ => true
   | .inr _ => false
@@ -921,7 +919,6 @@ def EntryOk (P : List AnySite) (i : Nat) (okV : Nat → Prop) : Input v → Prop
   | .event k _ => ∀ n ∈ (v.subscribes.get k).wrap.evs i, okV n
   | .clock _ _ => True
 
-/-- Whether the input is a clock line. -/
 def _root_.Tazuna.Ir.Input.isClock : Input v → Bool
   | .clock _ _ => true
   | _ => false

@@ -8,7 +8,6 @@ namespace Tazuna
 /-- The largest code point an SMT-LIB string holds. -/
 def maxChar : Nat := 0x2FFFF
 
-/-- Whether every character of `s` is at most U+2FFFF. -/
 def inDomain (s : String) : Bool := s.toList.all (·.toNat ≤ maxChar)
 
 /-- A string of tazuna's domain. -/

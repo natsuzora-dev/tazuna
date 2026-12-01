@@ -257,7 +257,6 @@ def _root_.Tazuna.Ir.Elab.LoadError.before (a b : LoadError) : Bool :=
   (noneLast a.file b.file |>.then (noneLast (a.pos.map (·.line)) (b.pos.map (·.line)))
     |>.then (noneLast (a.pos.map (·.col)) (b.pos.map (·.col)))) != .gt
 
-/-- The state elaboration starts in: no definitions yet. -/
 def St.empty {T : List TypeDecl} : St T Defs.nil := { G := [], defs := .nil, pre := .refl, done := [] }
 
 /-- Checks the types, the aliases and the globals of `p`, that no global depends on itself and that

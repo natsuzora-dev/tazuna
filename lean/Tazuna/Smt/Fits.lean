@@ -57,7 +57,6 @@ def _root_.Tazuna.Ir.Pat.fts {t : Ty} : {Δ : List Ty} → Pat t Δ → FT t →
   | _, .as p, x => FTs.append (p.fts x) (x, ())
   | Δ, _, _ => FTs.dflt Δ
 
-/-- Each item satisfies `P`. -/
 def allFit {α : Type} (xs : List α) (P : α → Prop) : Prop := ∀ x ∈ xs, P x
 
 /-- Each table `table.from_list` builds on its way, inserting the pairs in turn into `t`, has at most `n` entries. -/

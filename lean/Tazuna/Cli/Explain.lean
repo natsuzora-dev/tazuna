@@ -311,7 +311,6 @@ def unguaranteed : List String := all.filterMap fun k =>
   | .unguaranteed why => some why
   | _ => none
 
-/-- The line `explain` prints for the kind. -/
 def explainFields (k : Kind) : List (String × Json) :=
   let e := k.explanation
   let (basis, reason) : String × Option String := match e.backedBy with
@@ -328,7 +327,6 @@ end Kind
 
 namespace Cli
 
-/-- Prints what the kind named `name` means, or every kind's when none is named. -/
 def explain : Option String → Cmd Unit
   | none => Kind.all.forM fun k => printLine .explain k.explainFields
   | some name => match Kind.all.find? (·.name == name) with

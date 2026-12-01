@@ -14,7 +14,6 @@ namespace Tazuna.Ir
 
 open Step
 
-/-- An input's kind. -/
 inductive InputKind where
   | command (name : String) (variant : Option String)
   | query (name : String) (variant : Option String)

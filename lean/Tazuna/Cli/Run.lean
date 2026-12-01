@@ -32,7 +32,6 @@ structure CheckedService (c : CheckedSpec) where
   b : BoundsV v.records
   senv : ServiceEnv (Layout.ofService c.program.defs v b) v (shapes v)
 
-/-- The service environment a found one proves exists. -/
 def serviceEnvOf {L : Layout} {v : ServiceV} (h : ∃ senv, ServiceEnv.of L v (shapes v) = .ok senv) :
     ServiceEnv L v (shapes v) :=
   match e : ServiceEnv.of L v (shapes v) with
@@ -79,7 +78,6 @@ end
 
 -- A type the table does not declare shows by its index.
 set_option linter.tazuna.silentDefault false in
-/-- A type as Gleam writes it. -/
 partial def tyText (T : List TypeDecl) : Ty → String
   | .tuple ts => s!"#({", ".intercalate (ts.map (tyText T))})"
   | .fn ps r => s!"fn({", ".intercalate (ps.map (tyText T))}) -> {tyText T r}"
@@ -158,7 +156,6 @@ structure Options where
   cache : System.FilePath := "prove-cache"
   timeout : Option Nat := none
 
-/-- Whether `--only` keeps the line named `name`. -/
 def Options.keeps (o : Options) (name : String) : Bool := match o.only with
   | some p => p.isPrefixOf name
   | none => true

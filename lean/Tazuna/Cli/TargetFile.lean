@@ -233,7 +233,6 @@ theorem _root_.Tazuna.Ir.GenTarget.words_inj {g g' : GenTarget} (h : g.words = g
   all_goals (try simp only [true_and] at h); all_goals (first | (subst h; rfl) | (obtain ⟨rfl, rfl⟩ := h; rfl))
 
 
-/-- Words joined by spaces. -/
 def joinWords : List (List Char) → List Char
   | [] => []
   | [w] => w

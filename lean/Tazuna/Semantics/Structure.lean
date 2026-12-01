@@ -319,7 +319,6 @@ def Leaf.name : Leaf → String
   | .date => "Date"
   | .id => "Id"
 
-/-- The leaf type the values are of. -/
 def DomainV.leaf : DomainV → Leaf
   | .ints _ => .int
   | .strings _ => .string
@@ -335,10 +334,8 @@ structure ValuesV where
   input : DeclaredV records event caller
   domains : List DomainV
 
-/-- The Ints the value set tries. -/
 def ValuesV.ints (vs : ValuesV) : List Int := vs.domains.flatMap fun | .ints xs => xs | _ => []
 
-/-- The Strings the value set tries. -/
 def ValuesV.strings (vs : ValuesV) : List Str := vs.domains.flatMap fun | .strings xs => xs | _ => []
 
 /-- The Dates the value set tries, as day numbers. -/
@@ -348,7 +345,6 @@ def ValuesV.dates (vs : ValuesV) : List Int := vs.domains.flatMap fun | .dates x
 def ValuesV.outsideIds (vs : ValuesV) : Nat :=
   (vs.domains.map fun | .outsideIds n => n.toNat | _ => 0).sum
 
-/-- Whether the value set tries some value of the leaf type. -/
 def ValuesV.gives (vs : ValuesV) : Leaf → Bool
   | .int => !vs.ints.isEmpty
   | .string => !vs.strings.isEmpty
@@ -379,7 +375,6 @@ structure ServiceOf (Sub : Ty → Type) where
   subscribes : List (Sub event)
   /-- What it declares, as written. -/
   declares : List (DeclaredV records event caller)
-  /-- The commands it lists. -/
   commands : List (CommandV records event caller)
   queries : List (QueryV records caller)
   /-- The sources it lists: names and event types. -/

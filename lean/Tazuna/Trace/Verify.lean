@@ -19,7 +19,6 @@ structure Bind where
   ids : List (IdV × String) := []
   wires : List (Nat × String) := []
 
-/-- The id bound to the name, if one is. -/
 def Bind.idOf (b : Bind) (s : String) : Option IdV := (b.ids.find? (·.2 == s)).map (·.1)
 
 def Bind.wire? (b : Bind) (s : String) : Option Nat := (b.wires.find? (·.2 == s)).map (·.1)
@@ -29,7 +28,6 @@ set_option linter.tazuna.silentDefault false in
 /-- The binding's names as a binding of every id and wire id. -/
 def Bind.binding (b : Bind) : Binding := ⟨fun x => (b.ids.lookup x).getD "", fun n => (b.wires.lookup n).getD ""⟩
 
-/-- The name the binding gives a key. -/
 abbrev Bind.name (b : Bind) : Key → Name := b.binding.name
 
 /-- No id or wire id has two names, and no name two ids or two wire ids. -/
@@ -39,7 +37,6 @@ structure Bind.OneToOne (b : Bind) : Prop where
   wires : ∀ n s s', (n, s) ∈ b.wires → (n, s') ∈ b.wires → s = s'
   wireNames : ∀ n n' s, (n, s) ∈ b.wires → (n', s) ∈ b.wires → n = n'
 
-/-- Whether the binding names the key. -/
 def Bind.Binds (b : Bind) : Key → Prop
   | .id x => ∃ s, (x, s) ∈ b.ids
   | .wire n => ∃ s, (n, s) ∈ b.wires
@@ -220,7 +217,6 @@ def readIn (s : State v) (b : Bind) : Line → Except NoInput (Input v × Option
 /-- The window an in line opens: the out lines up to the next in line. -/
 def window (more : List (Nat × Line)) : List Line := (more.takeWhile (!·.2.isIn)).map (·.2)
 
-/-- The lines after the window. -/
 def afterWindow (more : List (Nat × Line)) : List (Nat × Line) := more.dropWhile (!·.2.isIn)
 
 /-- What the spec steps to from `s` on the in line `l`, read under `b`: the result and the out lines the spec expects;
@@ -442,7 +438,6 @@ def tryAll {α : Type} (n : Nat) (empty : Verdict) (fuel : Nat) (f : Nat → α 
       let r₂ := tryAll n empty r₁.2 f as
       if r₂.1.settled then r₂ else (r₁.1.further r₂.1, r₂.2)
 
-/-- The position of `a` in the list, where it is in it. -/
 def indexIn {α : Type} [DecidableEq α] (a : α) : List α → Nat
   | [] => 0
   | x :: l => if x = a then 0 else indexIn a l + 1

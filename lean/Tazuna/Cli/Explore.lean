@@ -36,7 +36,6 @@ theorem response_trace {chk : Ir.Checked P T v} (hv : v.Equivariant) {resp : Res
     exact ⟨foundTrace_reads hv h, (resp.violated_iff _).1 hvi⟩
   · cases h
 
-/-- Whether a step's outcome is `accepted`. -/
 def _root_.Tazuna.Ir.Outcome.isAccepted : Outcome → Bool
   | .accepted => true
   | _ => false
@@ -136,7 +135,6 @@ structure Explored where
   verdicts : List (String × Target × Kind)
   spent : ExploreSpent
 
-/-- Writes a trace to `file` under `dir`. -/
 def writeTrace (dir file : String) (tr : TraceFile) : IO Unit := do
   let path := System.FilePath.mk dir / file
   if let some d := path.parent then IO.FS.createDirAll d
@@ -160,7 +158,6 @@ def clearTraces (dir : String) : IO Unit := do
   for d in (← paths.filterM (·.isDir)).qsort (·.components.length > ·.components.length) do
     if (← d.readDir).isEmpty then IO.FS.removeDir d
 
-/-- Removes the trace of a target, where it has a file. -/
 def unwriteTarget (dir service : String) (t : Target) : IO Unit := do
   if let some f := traceFile service t then unwriteTrace dir f
 

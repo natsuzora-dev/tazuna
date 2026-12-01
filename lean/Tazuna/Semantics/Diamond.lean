@@ -35,7 +35,6 @@ def Lift (E : α → α → Prop) : Except ε α → Except ε α → Prop
   | .error e, .error e' => e = e'
   | _, _ => False
 
-/-- Whether a result is a fault. -/
 def Faults : Except ε α → Prop
   | .error _ => True
   | .ok _ => False

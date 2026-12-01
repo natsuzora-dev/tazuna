@@ -416,7 +416,6 @@ theorem STerm.parse_print (t : STerm) : STerm.parse t.print = some t := by
   simp [STerm.parse, STerm.print, SExp.parse_print _ (SExp.ok_wf _ (STerm.toSExp_ok t)), STerm.ofSExp_toSExp t]
 
 mutual
-/-- The value as a term. -/
 def Val.toTerm : Val → STerm
   | .int n => .int n
   | .bool b => .bool b
@@ -448,7 +447,6 @@ theorem Val.toVals_toTerms : (vs : List Val) → STerm.toVals (Val.toTerms vs) =
   | v :: vs => by simp [Val.toTerms, STerm.toVals, Val.toVal_toTerm v, Val.toVals_toTerms vs]
 end
 
-/-- The value as a script writes it. -/
 def Val.print (v : Val) : String := v.toTerm.print
 
 def Val.ofSExp (e : SExp) : Option Val := (STerm.ofSExp e).bind STerm.toVal

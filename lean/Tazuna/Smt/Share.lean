@@ -81,7 +81,6 @@ def Term.extracts : List Term → Defs → List STerm × Defs
   | t :: ts, D => let (t, D) := t.extract D; let (ts, D) := Term.extracts ts D; (t :: ts, D)
 end
 
-/-! Correctness. -/
 
 /-- `D'` keeps every entry of `D`. -/
 def Defs.Le (D D' : Defs) : Prop := ∀ (i : Nat) (e : Term × STerm), D.entries[i]? = some e → D'.entries[i]? = some e

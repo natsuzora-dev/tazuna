@@ -175,7 +175,6 @@ def Expect.head (now : Int) : Expect v → List Erl
   | .applied _ => [.atom "event", .int now]
   | .sent _ x n _ => [.atom "request", .int now, .bin x, .bin n]
 
-/-- The type of an expected line's value, if it has one. -/
 def Expect.ty : Expect v → Option Ty
   | .answered _ (.answered ⟨t, _⟩) | .answered _ (.rejected ⟨t, _⟩) => some t
   | .answered _ _ => none

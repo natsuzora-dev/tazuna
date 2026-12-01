@@ -56,7 +56,6 @@ inductive Pat : Ty → List Ty → Type
   | bind {t} : Pat t [t]
   | int (n : Int) : Pat .int []
   | str (s : Str) : Pat .str []
-  /-- `True` or `False`. -/
   | bool (b : Bool) : Pat .bool []
   | tuple {ts Δ} (ps : Pats ts Δ) : Pat (.tuple ts) Δ
   | ctor {i args vs Δ} (v : Fin vs.length) (ps : Pats (vs.get v) Δ) : Pat (.adt i args vs) Δ
@@ -154,7 +153,6 @@ the locals `Γ`. Calls are positional: elaboration has placed every labelled arg
 inductive Expr (G : List Ty) : List Ty → Ty → Type
   | int {Γ} (n : Int) : Expr G Γ .int
   | str {Γ} (s : Str) : Expr G Γ .str
-  /-- `True` or `False`. -/
   | bool {Γ} (b : Bool) : Expr G Γ .bool
   | var {Γ t} (v : Var Γ t) : Expr G Γ t
   | global {Γ t} (v : Var G t) : Expr G Γ t

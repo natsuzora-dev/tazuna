@@ -72,7 +72,6 @@ attribute [local instance] lexOrd
 
 end Key
 
-/-- A site as a term. -/
 def siteKey (s : SiteId) : Erl := .tuple [.bin s.global, .int s.ordinal]
 
 /-- A kept function as a term: its site and the values it captured. Sites are told apart by name (`SitesUnique`), so
@@ -169,7 +168,6 @@ def stateInstants (s : State v) : List Int :=
       insts.flatMap fun i => instantsIn m.key i.key ++ instantsIn m.state i.state) ++
     s.pending.flatMap pendingInstants
 
-/-- The step counters the state holds. -/
 def stateCtrs (s : State v) : List Nat :=
   ctrsIn v.records s.records ++
     (s.machines.toSigma.flatMap fun ⟨m, insts⟩ => insts.flatMap fun i => ctrsIn m.key i.key ++ ctrsIn m.state i.state) ++

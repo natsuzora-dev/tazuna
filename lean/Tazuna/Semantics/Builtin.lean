@@ -29,7 +29,6 @@ def sumBy {α : Type} (f : α → Int) (xs : List α) : Int := (xs.map f).foldl 
 section Table
 variable {k v : Sem}
 
-/-- Whether `a` and `b` are the same key, asked both ways. -/
 def sameKey (k : Sem) (a b : k.1) : Bool := k.2 a b || k.2 b a
 
 def tableEmpty : (Sem.table k v).1 := ⟨[], .nil⟩

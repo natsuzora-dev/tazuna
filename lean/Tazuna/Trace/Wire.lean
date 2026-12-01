@@ -81,7 +81,6 @@ def decNil : (vs : List (List Ty)) → Wire → Option (Ty.semAltsWith Dsl.base 
   | [] :: _, .null => some (.inl ())
   | _, _ => none
 
-/-- A fresh id's wire form, from its name. -/
 def freshWire (s : String) : Wire := .obj [("fresh", .str s)]
 
 /-- The name a fresh id's wire form carries, where the object is one. -/

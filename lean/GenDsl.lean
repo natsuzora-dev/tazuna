@@ -9,10 +9,8 @@ set_option linter.tazuna.silentDefault false
 
 open Tazuna Tazuna.Ir
 
-/-- The module's path under gleam/src. -/
 def Tazuna.Ir.DslModule.path (m : DslModule) : String := m.name ++ ".gleam"
 
-/-- What the module is. -/
 def Tazuna.Ir.DslModule.doc : DslModule → String
   | .tazuna => "The tazuna DSL: a spec's services, the externals they talk to, and their scenarios."
   | .bag => "Bags: multisets, whose items have no order."
@@ -148,7 +146,6 @@ def launcherGroups : List (String × List Tazuna.Kind) :=
   [("Internal", InternalKind.all.map .internal), ("Usage", UsageKind.all.map .usage),
     ("Restricted", converterRestricted.map .restricted)]
 
-/-- The Gleam variant of a kind: its name after the group, capitalized. -/
 def kindVariant (k : Tazuna.Kind) : String :=
   match k.name.splitOn "." with
   | [_, n] => n.capitalize

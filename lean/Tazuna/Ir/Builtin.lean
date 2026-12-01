@@ -31,7 +31,6 @@ end DslModule
 
 /-- A type `tazuna` declares without variants: Lean gives it a meaning of its own. -/
 structure OpaqueType where
-  /-- The module of the `tazuna` package that declares it. -/
   module : DslModule
   name : String
   params : List String
@@ -99,7 +98,6 @@ def builtinAliases : List (Surface.AliasDef × String) :=
   [ (⟨"tazuna.Rules", [], .con "List" [.tuple [.con "String" [], .con "Bool" []]], ⟨0, 0⟩⟩,
       "Named rules, as `invariants`, `accepts` and `ensures` return them: each holds or not. Write each as `#(\"name\", holds)` with its name a string literal, in a list the function returns, after any `let`s: a lambda, or the module function the definer names (`invariants: invariants`).") ]
 
-/-- The built-in functions. -/
 inductive Prim where
   | length
   | bagFromList | bagInsert | bagSize | bagFilter | bagMap | bagCount | bagSum | bagAny | bagAll | bagContains
@@ -548,7 +546,6 @@ def scenarioPart : Prim → Bool
 /-- The global name, such as `tazuna/bag.filter`. -/
 def global (p : Prim) : String := p.module.name ++ "." ++ p.sig.name
 
-/-- The built-in a global name refers to. -/
 def byName? (name : String) : Option Prim := all.find? (·.global == name)
 
 end Prim

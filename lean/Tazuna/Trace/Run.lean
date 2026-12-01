@@ -357,7 +357,6 @@ def scenarioInputs (steps : List (StepV v.records v.event v.caller)) :
 
 end
 
-/-- The header line of a trace of `service`. -/
 def header (service : String) : Wire := .obj [("trace", .num 1), ("service", .str service)]
 
 /-- The service a header line names: a header has exactly the keys `trace` and `service`. -/

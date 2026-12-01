@@ -150,7 +150,6 @@ abbrev GenTarget := OutClass
 /-- The rule names a command's or query's answers can name, by its name. -/
 abbrev RuleNames := String → List String
 
-/-- Whether the target aims at the class. -/
 def GenTarget.covers (g : GenTarget) (c : OutClass) : Bool := g == c
 
 theorem GenTarget.covers_iff {g : GenTarget} {c : OutClass} : g.covers c = true ↔ g = c := beq_iff_eq

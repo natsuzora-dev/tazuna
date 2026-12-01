@@ -122,7 +122,6 @@ end
   funext e
   simp [SExp.print, SExp.printFast, SExp.write_eq]
 
-/-! Reading. -/
 
 /-- Where the reader is inside a string literal's escapes. A backslash that starts no `\u{...}` escape stands for
 itself, as SMT-LIB 2.6 says, so `raw` keeps what an escape in progress has read. -/

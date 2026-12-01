@@ -159,7 +159,6 @@ end
 -- A type parameter past the arguments stays itself, unapplied.
 set_option linter.tazuna.silentDefault false in
 mutual
-/-- Replaces `param k` with `args[k]`. -/
 def inst (args : List Ty) : Ty → Ty
   | .int => .int
   | .str => .str
@@ -213,7 +212,6 @@ def fieldAt (k : Nat) (ft : Ty) : (vs : List (List Ty)) → Option (PLift (∀ f
         | tail _ hm => exact p gs hm⟩
     | _, _ => none
 
-/-- Whether a type is a function type. -/
 def isFn : Ty → Bool
   | .fn .. => true
   | _ => false
@@ -410,7 +408,6 @@ def Ty.isDatass : List (List Ty) → Bool
 end
 
 
-/-- The prelude type `p` at `args`. -/
 def Ty.ofPrelude : PreludeTy → List Ty → Ty
   | .bool, _ => .bool
   | p, args => .adt p.index args (p.decl.variantTys args)
