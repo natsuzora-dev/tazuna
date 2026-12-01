@@ -252,7 +252,7 @@ def ExploreKind.explanation : ExploreKind → Explanation
     [service, target, written, steps]⟩
   | .pairUnseen => ⟨docOf% ExploreKind.pairUnseen, .theorems [`Tazuna.Explore.explore_pairs_sound, `Tazuna.Explore.times_cover,
     `Tazuna.Explore.clockTimes_cover],
-    [service, target, scope]⟩
+    [service, target, scope, assumes]⟩
   | .inconclusive => ⟨docOf% ExploreKind.inconclusive, .notAVerdict, [service, target, scope]⟩
   | .covered => ⟨docOf% ExploreKind.covered, .notAVerdict, [service, scope, states, transitions]⟩
 

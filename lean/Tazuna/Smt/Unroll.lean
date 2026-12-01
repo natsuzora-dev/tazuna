@@ -5,13 +5,14 @@ as CBMC and Kani unroll). The initial state is constants, so the solver folds th
 kind chosen by a selector: the chosen kind's step encoding (`encodeStep`, T2) holds from the state before, its input
 carries only names the service made or names from outside (`namesT`, `Input.Valid`), every id it carries that the
 service made is one an earlier step's out lines showed (`SymInput.knownT`, `Input.Shown`), the step stays within the
-slots (its condition) and does not fault. The state after is the chosen kind's end terms, one shared term per component,
-which the next step reads as its state. A script stays linear in `d` because each component is defined once however
-often later steps read it, and its only constants are the selectors and the inputs, whose values a run fixes one by
-one: so every run is a model without any argument about which constants a term reads (`runs_covered`). An answer's
-kinds (one per pending shape and slot) share one selector value and are told apart by the case each asks about, so
-the selector's value is the input's kind, whichever slot holds the request. A goal on the steps (what search
-asks) is the only part callers add, as the last assertion (`UnrollBase.withGoal`). -/
+slots (its condition) and takes place (neither faults nor is refused). The state after is the chosen kind's end terms,
+one shared term per component, which the next step reads as its state. A script stays linear in `d` because each
+component is defined once however often later steps read it, and its only constants are the selectors and the inputs,
+whose values a run fixes one by one: so every taken run is a model without any argument about which constants a term
+reads (`runs_covered`), and every model is a taken run (`unrollOne_at`). An answer's kinds (one per pending shape
+and slot) share one selector value and are told apart by the case each asks about, so the selector's value is the
+input's kind, whichever slot holds the request. A goal on the steps (what search asks) is the only part callers add,
+as the last assertion (`UnrollBase.withGoal`). -/
 
 namespace Tazuna.Smt
 
@@ -88,9 +89,10 @@ invariant of the service and every instance's holds on the state the cascade lea
 def FinishOut.ok {v : ServiceV} (fo : FinishOut v) : Term :=
   andT (.not fo.settle.faultT) (andT (allT (fo.invariants.map (·.2))) (allT (fo.checks.toList.map instHoldT)))
 
-/-- What a step of the kind does to the state `S`, read off its terms: whether it does not fault, and the state after
-it. Where the step reaches its end the state is the end's; elsewhere it is Invalid or rejected (a command's still
-takes a counter) or a query, and the state stays. -/
+/-- What a step of the kind does to the state `S`, read off its terms: whether it takes place (neither faults nor is
+refused, `Outcome.taken`), and the state after it where it does. Where the step reaches its end the state is the
+end's; elsewhere it is Invalid or rejected (a command's still takes a counter) or a query, and the state stays. An
+answer that breaks its request's rules and a clock line the state does not enable are refused, so no run takes them. -/
 def StepOut.after {v : ServiceV} {n : Nat} (S : SymState v) :
     (inp : SymInput v (shapes v) n) → StepOut v inp.stepKind → Term × SymState v
   | .command .., .command o =>
@@ -99,13 +101,10 @@ def StepOut.after {v : ServiceV} {n : Nat} (S : SymState v) :
     (andT (.or (.not admitted) (allT (o.decided.ensures.map (·.2)))) (.or (.not reached) o.finish.ok),
       SymState.ite reached (o.finish.state S.now) { S with fresh := .add S.fresh (.int 1) })
   | .query .., .query _ => (tt, S)
-  | .answer .., .answer o =>
-    let reached := allT (o.rules.map (·.2))
-    (.or (.not reached) o.finish.ok, SymState.ite reached (o.finish.state S.now) S)
+  | .answer .., .answer o => (andT (allT (o.rules.map (·.2))) o.finish.ok, o.finish.state S.now)
   | .unmatched .., .unmatched _ => (.bool false, S)
   | .event .., .event o => (o.ok, o.state S.now)
-  | .clock time _, .clock o =>
-    (.or (.not o.taken) o.finish.ok, SymState.ite o.taken (o.finish.state time) S)
+  | .clock time _, .clock o => (andT o.taken o.finish.ok, o.finish.state time)
 
 section
 variable (L : Layout) {v : ServiceV} {n : Nat}
@@ -213,11 +212,11 @@ where
 
 end
 
-/-- What an unrolled step asserts of the step its taken kind makes from the state `S`, beside its encoding: that it does
-not fault, for a step of a run (`StepGoal.taken`), or that it breaks a target, for search's break step (`breakT`). -/
+/-- What an unrolled step asserts of the step its taken kind makes from the state `S`, beside its encoding: that it takes
+place, for a step of a run (`StepGoal.taken`), or that it breaks a target, for search's break step (`breakT`). -/
 abbrev StepGoal (v : ServiceV) (n : Nat) := SymState v → (inp : SymInput v (shapes v) n) → StepOut v inp.stepKind → Term
 
-/-- A run's step does not fault (`StepOut.after`). -/
+/-- A run's step takes place: it neither faults nor is refused (`StepOut.after`). -/
 def StepGoal.taken {v : ServiceV} {n : Nat} : StepGoal v n := fun S inp out => (out.after S inp).1
 
 /-- What one input kind adds to a step of an unrolled run: the kind with its terms, the condition that it is the one

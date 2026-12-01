@@ -174,9 +174,9 @@ def searchDepths {α : Type} (what : String) (ds : Array (Task (Option (Depth s)
         -- written trace rests on that replay (`reach_trace`, `break_trace`), as CBMC and Kani re-run a solver's
         -- counterexample, not on the model. A model the replay rejects read z3's own values where `modelOf` reads
         -- defaults (division by zero, a declared function, a selector on another constructor), so the cube stays
-        -- open. A refused step is a stutter in the unrolled run, which a trace does not write.
+        -- open.
         let some xs := steps.mapM (·.decode (modelOf vs) L s.callerData) | return .ok (rejected "does not decode")
-        match play (dropRefused c.T (State.init s.v) xs) with
+        match play xs with
         | .ok a => return .ok (.found a)
         | .error why => return .ok (rejected why)
     let splits (ps : List (PickKind s.v)) : List (List (PickKind s.v)) := (PickKind.all s.v).map (· :: ps)
@@ -369,7 +369,7 @@ def searchStage (cm : CheckedModel) (name dir : String) (opts : Options) (runSto
       printLine (.search .violated) (common ++ [("file", Json.str job.file), ("steps", Lean.toJson d),
         ("outcome", (Outcome.fault f).json)])
     -- `breakCert_sound`: no run of at most `k` inputs, within the bounds, whose steps before
-    -- the last fault nowhere, breaks the target at its last step.
+    -- the last take place, breaks the target at its last step.
     | .brk (.noModel k) =>
       unwriteTrace dir job.file
       verdicts := verdicts.push (job.service, job.target, .search .unsettled)

@@ -67,16 +67,16 @@ deriving DecidableEq
 inductive Tazuna.SearchKind : Type
   /-- A run from the initial state whose last step shows the target's class of out line: its trace is written. -/
   | reached
-  /-- No run of at most the scope's steps within the slots, on which its `assumes` hold (valid inputs, no step faults),
-  shows the target's class at any step. Not "unreachable": a longer run or larger slots may reach it. -/
+  /-- No run of at most the scope's steps within the slots, on which its `assumes` hold (valid inputs, no step faults or
+  is refused), shows the target's class at any step. Not "unreachable": a longer run or larger slots may reach it. -/
   | unreached
-  /-- A run from the initial state on valid inputs whose steps before the last fault nowhere, and whose last step
-  faults by a fault the target covers: prove's target is broken in a state a run reaches. Its trace is written, and
-  verify replays it to that fault at its last line. -/
+  /-- A run from the initial state on valid inputs whose steps before the last take place (none faults or is refused),
+  and whose last step faults by a fault the target covers: prove's target is broken in a state a run reaches. Its
+  trace is written, and verify replays it to that fault at its last line. -/
   | violated
   /-- prove left the target open (a step breaks it from a state whose invariants hold, or a question has no answer),
   explore broke it in no run it covered, and no run of at most the scope's steps within the slots, on valid inputs,
-  whose steps before the last fault nowhere, faults by it at its last step. Not settled: a longer run or larger slots
+  whose steps before the last take place, faults by it at its last step. Not settled: a longer run or larger slots
   may break the target, or no run may. -/
   | unsettled
 deriving DecidableEq
@@ -91,27 +91,29 @@ inductive Tazuna.ExploreKind : Type
   "unreachable": other inputs or a longer run may reach it. Only a service whose scope lists no `uncoveredTimes` gets
   it, as `notViolated` and `pairUnseen`: elsewhere explore prints `inconclusive`. -/
   | unreached
-  /-- A run from the initial state on the scope's inputs whose steps before the last fault nowhere and whose last
-  step faults by a fault the target covers, or, for a response, a run whose clock lines pass no waiting timer and
-  whose steps violate it, or, for a commute target, a run that faults nowhere and whose last step's cascade, in the
-  semantics' order, has two waiting own effects of the target's kinds whose two orders end differently: its trace is
-  written, and verify replays it, to that fault at its last line for a fault. -/
+  /-- A run from the initial state on the scope's inputs whose steps before the last take place (none faults or is
+  refused) and whose last step faults by a fault the target covers, or, for a response, a run whose clock lines pass
+  no waiting timer and whose steps violate it, or, for a commute target, a run whose steps take place and whose last
+  step's cascade, in the semantics' order, has two waiting own effects of the target's kinds whose two orders end
+  differently: its trace is written, and verify replays it, to that fault at its last line for a fault. -/
   | violated
-  /-- No run explore covered breaks the target: as `unreached`, of the runs whose steps before the last fault
-  nowhere, and for a response of those whose clock lines pass no waiting timer. For a commute target, explore checked
+  /-- No run explore covered breaks the target: as `unreached`, of the runs whose steps before the last take
+  place, and for a response of those whose clock lines pass no waiting timer. For a commute target, explore checked
   the cascade of every accepted transition it ran from a state it kept, and a run through a state it did not keep is
   checked at the kept state it renames to. Not "proved": other inputs or a longer run may break it. Only where the
   scope lists no `uncoveredTimes`, as for `unreached`. -/
   | notViolated
   /-- A run from the initial state on the scope's inputs whose last two steps take an input of the pair's first kind,
-  which the service accepts and which changes its state, and then one of its second kind, and no step of which faults:
+  which the service accepts and which changes its state, and then one of its second kind, and every step of which
+  takes place (none faults or is refused):
   its trace is written, so an implementation sees both orders of two kinds of input. Of the runs explore met, one of
   the fewest inputs; its last input changes the state where one of its kind can. -/
   | pairReached
-  /-- No run of the line's coverage, on which no step faults, takes an input of the pair's first kind, which the
-  service accepts and which changes its state (no renaming of ids and instants relates the states before and after
-  it), and right after it one of the second kind. A first kind whose inputs never change the state, such as an event
-  the service ignores, has no such run. Not "never": other inputs or a longer run may take the pair. Only where the
+  /-- No run of the line's coverage, on which its `assumes` hold (valid inputs, no step faults or is refused), takes
+  an input of the pair's first kind, which the service accepts and which changes its state (no renaming of ids and
+  instants relates the states before and after it), and right after it one of the second kind. A first kind whose
+  inputs never change the state, such as an event the service ignores, has no such run, nor has a second kind whose
+  inputs the state never enables there, such as an answer that breaks its request's rules. Not "never": other inputs or a longer run may take the pair. Only where the
   scope lists no `uncoveredTimes`, as for `unreached`. -/
   | pairUnseen
   /-- explore found no run that reaches or breaks the target, but judges nothing of it: the service computes with times

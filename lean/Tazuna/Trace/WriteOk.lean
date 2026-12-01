@@ -5,8 +5,8 @@ import Tazuna.Semantics.GenTarget
 
 /-! Writing never fails where check's facts hold: a value of a type that `encodes` has a wire form once every id it holds
 has a name (`enc_isSome`), every type a run writes is one of the service's wire types, whose values check found to
-encode, and the writer names every fresh id; an id from outside is written as itself. So a run that faults nowhere
-writes a trace (`traceOf_ok`). -/
+encode, and the writer names every fresh id; an id from outside is written as itself. So a run whose steps take
+place (`TakenRun`) writes a trace (`traceOf_ok`). -/
 
 namespace Tazuna.Trace
 

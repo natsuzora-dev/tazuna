@@ -615,7 +615,7 @@ theorem unrollRun_last {M : Model} {hc : v.caller.isData = true} {n : Nat} (x : 
 
 /-- T6b: where search's script for the target on the steps `fs` (each fixing an input kind or not) has no input kind
 refused and no model, no run from the initial state of one input per step, each of the kind its step fixes, that fit
-the slots and are valid, whose steps stay within the slots and fault nowhere, answers at its last step in a class the
+the slots and are valid, whose steps stay within the slots and take place, answers at its last step in a class the
 target aims at. With no step fixed this is depth `fs.length` (`noModel_cubes` gathers the fixed ones). -/
 theorem generate_unreached (chk : Checked P T v) (senv : ServiceEnv L v (shapes v)) (hL : SortedLayout L)
     {g : GenTarget} {fs : List (Option (PickKind v))} {B : UnrollBase v senv.nT}
@@ -632,7 +632,7 @@ theorem generate_unreached (chk : Checked P T v) (senv : ServiceEnv L v (shapes 
   refine hna (((B.holds_withGoal _).2 ⟨hA, ?_⟩) a ha)
   obtain ⟨st, hlast, ⟨k, hk, hdec, hrel⟩, hno, -⟩ := unrollRun_last x ys _ _ hrun
   simp only [genGoal, hlast]
-  exact (holds_takenT _ _).2 ⟨k, hk, kindHitT_holds hdec hrel hno hhit⟩
+  exact (holds_takenT _ _).2 ⟨k, hk, kindHitT_holds hdec hrel (Outcome.taken_fault hno) hhit⟩
 
 end
 

@@ -511,14 +511,14 @@ partial def Found.path (f : Found v) (i : Nat) : List (Input v) :=
 def Found.hitPath (f : Found v) (h : Hit v) : List (Input v) := f.path h.node ++ [h.input]
 
 /-- The run of a pair of input kinds `a then b` from its entry in `pairs`, the node at `i` and its input `x` of kind
-`a`: the path to the node, `x`, and a second input of kind `b`, one that changes the state where one can, else the first
-that does not fault. -/
+`a`: the path to the node, `x`, and a second input of kind `b` whose step takes place, one that changes the state where
+one can, else the first. -/
 def Found.pairRun (T : List TypeDecl) (sc : Tries) (f : Found v) (b : InputKind) (i : Nat) (x : Input v) :
     Except String (List (Input v) × Input v × Input v) := do
   let ys := f.path i
   let some m := (ys ++ [x]).foldlM (fun n z => (move T n z).next) (Node.init v) | throw "the run explore found faults"
-  let moves := ((inputsOf sc m).filter fun y => inputKind T v m.state y == some b).filterMap fun y =>
-    (move T m y).next.map (y, ·.key != m.key)
+  let moves := ((inputsOf sc m).filter fun y => inputKind T v m.state y == some b &&
+    (move T m y).result.outcome.taken).filterMap fun y => (move T m y).next.map (y, ·.key != m.key)
   let some (y, _) := (moves.find? (·.2)).or moves.head? | throw "explore found no second step"
   pure (ys, x, y)
 
@@ -531,9 +531,9 @@ def Hits.has {κ : Type} [BEq κ] (hs : Hits κ v) (c : κ) : Bool := hs.any (·
 /-- Where the search is: the nodes kept and their keys, the first transition per class, fault and broken response,
 whether the current level hit the state cap, and the transitions run. For pairs of input kinds: per key of a state a transition reached, each kind of
 an accepted input that reached it from a node of another key, first with the node and input it came from
-(`pairIn`), and per key of a node the kinds of the inputs from it whose step does not fault (`pairOut`). For the
-commute targets explore checks (`checks`, each by its two own kinds): the first accepted transition whose cascade
-breaks each (`commutes`, by its place in `checks`). -/
+(`pairIn`), and per key of a node the kinds of the inputs from it whose step takes place (`pairOut`,
+`Outcome.taken`). For the commute targets explore checks (`checks`, each by its two own kinds): the first accepted
+transition whose cascade breaks each (`commutes`, by its place in `checks`). -/
 structure SearchSt (v : ServiceV) where
   nodes : Array (Node v × Nat × Option (Input v))
   seen : Std.HashSet Erl
@@ -585,11 +585,11 @@ def visit (T : List TypeDecl) (cap k i : Nat) (n : Node v) (nk : Erl) (st : Sear
         let es := st.pairIn.getD key []
         if es.any (·.1 == a) || key == nk then st.pairIn else st.pairIn.insert key (es ++ [(a, i, x)])
       | _, _, _ => st.pairIn
-    pairOut := match kind, mv.result.outcome with
-      | _, .fault _ | none, _ => st.pairOut
-      | some b, _ =>
+    pairOut := match kind with
+      | some b =>
         let ks := st.pairOut.getD nk []
-        if ks.contains b then st.pairOut else st.pairOut.insert nk (ks ++ [b]) }
+        if !mv.result.outcome.taken || ks.contains b then st.pairOut else st.pairOut.insert nk (ks ++ [b])
+      | none => st.pairOut }
 
 /-- The search after running every transition from the nodes at `lo` up to `hi`, which form level `k`. -/
 def level (T : List TypeDecl) (sc : Tries) (cap k : Nat) (st : SearchSt v) (lo hi : Nat) : SearchSt v :=
@@ -630,7 +630,7 @@ def SearchSt.init (v : ServiceV) (checks : List (Ir.OwnKey × Ir.OwnKey)) : Sear
 -- A node's key with no entry was reached by no accepted input yet: the empty list is the meaning.
 set_option linter.tazuna.silentDefault false in
 /-- Per pair of input kinds `a then b`, the node and input of a transition of kind `a` whose input is accepted and
-changes the key, reaching the key of a kept node from which a transition of kind `b` does not fault: the one from the
+changes the key, reaching the key of a kept node from which a transition of kind `b` takes place: the one from the
 earliest node, so the run is one of the fewest inputs among them. A transition that reaches a state already kept
 counts for the node with its key, so every two transitions in a row that the search ran count. -/
 def kindPairs (st : SearchSt v) : Std.HashMap (InputKind × InputKind) (Nat × Input v) :=

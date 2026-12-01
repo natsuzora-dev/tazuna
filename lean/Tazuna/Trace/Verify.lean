@@ -258,7 +258,7 @@ def LineW (b : Bind) (now : Int) : Expect v → Line → Prop
   | _, _ => False
 
 /-- The trace reads as the spec from `s` under `b`: each in line reads as an input under the binding so far, and its
-step does not fault; the binding grows one to one by the keys the spec's out lines show; and the window's out lines,
+step takes place (neither faults nor is refused); the binding grows one to one by the keys the spec's out lines show; and the window's out lines,
 in some order, write the spec's out lines under it. -/
 inductive Reads : State v → Bind → List (Nat × Line) → Prop
   | nil (s : State v) (b : Bind) : Reads s b []

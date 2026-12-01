@@ -261,9 +261,9 @@ def allUnsat (solver : Solver) (cache : System.FilePath) (inputs : List String) 
     | some (.ok _) => pure (.ok false)
     | some (.error m) => pure (.error m)
 
-/-- The trace of a run a search found, or why it has none. A run that faults nowhere and whose inputs carry only ids
-from outside or ones an earlier out line showed always writes (`traceOf_ok`), and its trace reads as the spec
-(`foundTrace_reads`). -/
+/-- The trace of a run a search found, or why it has none. A run whose steps take place (`TakenRun`) and whose inputs
+carry only ids from outside or ones an earlier out line showed always writes (`traceOf_ok`), and its trace reads as
+the spec (`foundTrace_reads`). -/
 def foundTrace {P : List AnySite} {T : List TypeDecl} {v : ServiceV}
     (chk : Ir.Checked P T v) (xs : List (Input v)) : Except String TraceFile :=
   if hnf : TakenRun T (State.init v) xs then
@@ -273,10 +273,9 @@ def foundTrace {P : List AnySite} {T : List TypeDecl} {v : ServiceV}
       | .error _ => absurd h (by obtain ⟨tr, h'⟩ := traceOf_ok chk hnf; rw [h']; nofun)
     else .error "carries an id no earlier out line showed"
   else
-    let k := (run T v (State.init v) xs).2.findIdx fun r => match r.outcome with
-      | .fault _ => true
-      | _ => false
-    .error s!"faults at step {k + 1}"
+    match (run T v (State.init v) xs).2.zipIdx.find? (!·.1.outcome.taken) with
+    | some (r, k) => .error s!"{r.outcome.summary} at step {k + 1}"
+    | none => .error "does not take every step"
 
 /-- A found run's trace reads as the spec from the initial state, so verify replays it as passed unless it runs out
 of tries (`replayAt_iff`). -/
@@ -296,7 +295,7 @@ theorem foundTrace_reads {P : List AnySite} {T : List TypeDecl} {v : ServiceV}
         obtain ⟨tr'', h''⟩ := traceOf_ok chk hnf
         rw [h''] at htr; cases htr
     · cases h
-  · cases h
+  · split at h <;> cases h
 
 def _root_.Tazuna.Ir.FaultTarget.text : FaultTarget → String
   | .invariant none r => "invariant " ++ r
@@ -426,9 +425,10 @@ end
 section
 variable (T : List TypeDecl) (v : ServiceV) (g : FaultTarget)
 
-/-- The trace explore and search write for a run that breaks the target, with the fault: the run on `xs` from the initial state,
-run in Lean, faults nowhere before its last step and faults there by a fault the target covers, and verify replays its
-trace (the run's lines up to the last step's in line) to a fault the target covers at its last line; else why not. -/
+/-- The trace explore and search write for a run that breaks the target, with the fault: the run on `xs` from the
+initial state, run in Lean, takes every step before its last (none faults or is refused) and faults there by a fault
+the target covers, and verify replays its trace (the run's lines up to the last step's in line) to a fault the target
+covers at its last line; else why not. -/
 def breakTrace (xs : List (Input v)) : Except String (TraceFile × Fault) :=
   match xs.getLast? with
   | none => .error "is empty"
@@ -448,10 +448,10 @@ def breakTrace (xs : List (Input v)) : Except String (TraceFile × Fault) :=
           | _ => .error "writes no trace that ends at its fault"
         else .error s!"faults by {(Outcome.fault f).summary}, which the target does not name"
       | _ => .error "does not fault at its last step"
-    else .error "faults before its last step"
+    else .error "does not take a step before its last"
 
-/-- A run explore or search reports as breaking a target does: the run of its inputs from the initial state faults nowhere
-before its last step and faults there by a fault the target covers, and verify replays the written trace to such a
+/-- A run explore or search reports as breaking a target does: the run of its inputs from the initial state takes every
+step before its last and faults there by a fault the target covers, and verify replays the written trace to such a
 fault at its last line. -/
 theorem break_trace {xs : List (Input v)} {tr : TraceFile} {f : Fault}
     (h : breakTrace T v g xs = .ok (tr, f)) :

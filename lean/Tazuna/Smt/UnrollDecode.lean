@@ -3,7 +3,8 @@ import Tazuna.Smt.UnrollSorts
 import Tazuna.Smt.Cover
 
 /-! What an unrolled run means. Where a step's terms say what its result is (`StepOut.Rel`, T2), the state its
-`StepOut.after` reads off the terms denotes the result's state exactly when the step does not fault (`after_rel`). The
+`StepOut.after` reads off the terms holds its condition exactly when the step takes place, and then denotes the result's
+state (`after_rel`). The
 denotation is `StateRel`, with the pending requests as a multiset, so the next step's theorems start from the run's own
 state: no decoding between steps and no step congruence is needed. The initial state's constants denote the initial
 state (`init_rel`). search does not rest on decoding a model: it replays the decoded run in Lean (`reach_trace`). -/
@@ -208,12 +209,12 @@ theorem stateRel_bump {S : SymState v} {s : State v} (hR : StateRel M L T shs S 
   pending := hR.pending
   machines := hR.machines
 
-/-- A step's end that does not fault: its `ok` term holds exactly when the result does not fault, and then the state
-its terms end with denotes the result's state. -/
+/-- A step's end: its `ok` term holds exactly when the result takes place (an end never refuses, so exactly when it does
+not fault), and then the state its terms end with denotes the result's state. -/
 theorem finished_after {fo : FinishOut v} {s0 : State v} {a : Step.Acc v} {r : Result v}
     (hf : Finished M L T shs fo s0 a r) {now : Term}
     (hnow : now.denote M = .int a.state.now) :
-    (Holds M fo.ok ↔ ∀ f, r.outcome ≠ .fault f) ∧ (Holds M fo.ok → StateRel M L T shs (fo.state now) r.state) := by
+    (Holds M fo.ok ↔ r.outcome.taken = true) ∧ (Holds M fo.ok → StateRel M L T shs (fo.state now) r.state) := by
   obtain ⟨hF, hm⟩ := hf
   have hok : Holds M fo.ok ↔ ¬ Holds M fo.settle.faultT ∧ brokenIn M fo.invariants = [] ∧
       checksBroken M v.machines fo.checks = [] := by
@@ -224,7 +225,7 @@ theorem finished_after {fo : FinishOut v} {s0 : State v} {a : Step.Acc v} {r : R
     rw [hfo] at hm hF
     subst hm
     have hn : ¬ Holds M fo.ok := fun h => (hok.1 h).1 (by simp [Holds, hF, Val.toBool])
-    exact ⟨⟨fun h => absurd h hn, fun h => absurd rfl (h f)⟩, fun h => absurd h hn⟩
+    exact ⟨⟨fun h => absurd h hn, fun h => by simp [Outcome.taken] at h⟩, fun h => absurd h hn⟩
   | none =>
     rw [hfo] at hm hF
     have hF' : ¬ Holds M fo.settle.faultT := by simp [Holds, hF, Val.toBool]
@@ -236,11 +237,11 @@ theorem finished_after {fo : FinishOut v} {s0 : State v} {a : Step.Acc v} {r : R
         obtain ⟨-, h1, h2⟩ := hok.1 h
         rw [h1, h2] at hl
         cases hl
-      exact ⟨⟨fun h => absurd h hn, fun h => absurd rfl (h _)⟩, fun h => absurd h hn⟩
+      exact ⟨⟨fun h => absurd h hn, fun h => by simp [Outcome.taken] at h⟩, fun h => absurd h hn⟩
     · rename_i hl
       obtain ⟨⟨recs, ms, fr, evs, ps⟩, rfl, hrec, hms, hfr, hni, hpend, -⟩ := hm
       have hok' : Holds M fo.ok := hok.2 ⟨hF', by simpa only [List.append_eq_nil_iff, List.map_eq_nil_iff] using hl⟩
-      refine ⟨⟨fun _ f h => (nomatch h), fun _ => hok'⟩, fun _ => ⟨hrec, hnow, ?_, hni, hpend, hms⟩⟩
+      refine ⟨⟨fun _ => by simp [EndVals.result, Outcome.taken], fun _ => hok'⟩, fun _ => ⟨hrec, hnow, ?_, hni, hpend, hms⟩⟩
       simpa [FinishOut.state, EndVals.result] using hfr
 
 /-- `after_rel` for every kind of step's terms but an answer that names no request. -/
@@ -248,7 +249,7 @@ theorem after_rel_matched {n : Nat} {hc : v.caller.isData = true} {S : SymState 
     (hR : StateRel M L T (shapes v) S s) {inp : SymInput v (shapes v) n} {out : StepOut v inp.stepKind} {x : Input v}
     (hx : inp.decode M L hc = some x) (hrel : out.Rel M L T (shapes v) s x (step T v s x))
     (hnu : ∀ ty a b, inp ≠ .unmatched ty a b) :
-    (Holds M (out.after S inp).1 ↔ ∀ f, (step T v s x).outcome ≠ .fault f) ∧
+    (Holds M (out.after S inp).1 ↔ (step T v s x).outcome.taken = true) ∧
     (Holds M (out.after S inp).1 → StateRel M L T (shapes v) (out.after S inp).2 (step T v s x).state) := by
   cases inp with
   | command i sc si =>
@@ -260,11 +261,11 @@ theorem after_rel_matched {n : Nat} {hc : v.caller.isData = true} {S : SymState 
       simp only [StepOut.after, holds_andT, holds_or, holds_not, holds_allT_rules]
       have hbump := stateRel_bump hR
       have notAdm : ¬ (Holds M o.callerOk ∧ brokenIn M o.rules = [] ∧ Holds M o.decided.ok) →
-          r.state = { s with fresh := s.fresh + 1 } → (∀ f, r.outcome ≠ .fault f) →
+          r.state = { s with fresh := s.fresh + 1 } → r.outcome.taken = true →
           (((¬ (Holds M o.callerOk ∧ brokenIn M o.rules = [] ∧ Holds M o.decided.ok) ∨
               brokenIn M o.decided.ensures = []) ∧
             (¬ ((Holds M o.callerOk ∧ brokenIn M o.rules = [] ∧ Holds M o.decided.ok) ∧
-              brokenIn M o.decided.ensures = []) ∨ Holds M o.finish.ok)) ↔ ∀ f, r.outcome ≠ .fault f) ∧
+              brokenIn M o.decided.ensures = []) ∨ Holds M o.finish.ok)) ↔ r.outcome.taken = true) ∧
           (((¬ (Holds M o.callerOk ∧ brokenIn M o.rules = [] ∧ Holds M o.decided.ok) ∨
               brokenIn M o.decided.ensures = []) ∧
             (¬ ((Holds M o.callerOk ∧ brokenIn M o.rules = [] ∧ Holds M o.decided.ok) ∧
@@ -279,7 +280,7 @@ theorem after_rel_matched {n : Nat} {hc : v.caller.isData = true} {S : SymState 
         split at hrel
         · rename_i m ms hr
           subst hrel
-          exact notAdm (fun h => by rw [hr] at h; cases h.2.1) rfl (fun f h => by cases h)
+          exact notAdm (fun h => by rw [hr] at h; cases h.2.1) rfl rfl
         · rename_i hr
           split at hrel
           · rename_i hok
@@ -289,7 +290,7 @@ theorem after_rel_matched {n : Nat} {hc : v.caller.isData = true} {S : SymState 
             · rename_i m ms he
               subst hrel
               have hne : ¬ brokenIn M o.decided.ensures = [] := by simp [he]
-              exact ⟨⟨fun h => (hne (h.1.resolve_left fun h' => h' hadm)).elim, fun h => absurd rfl (h _)⟩,
+              exact ⟨⟨fun h => (hne (h.1.resolve_left fun h' => h' hadm)).elim, fun h => by simp [Outcome.taken] at h⟩,
                 fun h => (hne (h.1.resolve_left fun h' => h' hadm)).elim⟩
             · rename_i he
               have hreach : Holds M (andT (andT o.callerOk (andT (allT (o.rules.map (·.2))) o.decided.ok))
@@ -301,15 +302,19 @@ theorem after_rel_matched {n : Nat} {hc : v.caller.isData = true} {S : SymState 
                 fun h => stateRel_ite_pos hreach _ (fin.2 (h.2.resolve_left fun h' => h' ⟨hadm, he⟩))⟩
           · rename_i hok
             obtain ⟨hst, j, hj, -⟩ := hrel
-            exact notAdm (fun h => hok h.2.2) hst (fun f h => by rw [hj] at h; cases h)
+            exact notAdm (fun h => hok h.2.2) hst (by rw [hj]; rfl)
       · rename_i hcall
         subst hrel
-        exact notAdm (fun h => hcall h.1) rfl (fun f h => by cases h)
+        exact notAdm (fun h => hcall h.1) rfl rfl
   | query i sc si =>
     obtain ⟨caller, input, rfl, -, -⟩ := decode_query hx
     cases out with
     | query o =>
-      refine ⟨⟨fun _ => query_no_fault T s i caller input, fun _ => holds_tt⟩, fun _ => ?_⟩
+      have htaken : (step T v s (.query i caller input)).outcome.taken = true := by
+        obtain ⟨hl, hb, hs⟩ := Step.query_done T s i caller input
+        rw [hs]
+        obtain ⟨w, rfl, -⟩ | ⟨o, rfl, -⟩ := Step.done_inv T hb <;> rfl
+      refine ⟨⟨fun _ => htaken, fun _ => holds_tt⟩, fun _ => ?_⟩
       simp only [StepOut.after]
       rw [hrel.1]
       exact hR
@@ -320,17 +325,15 @@ theorem after_rel_matched {n : Nat} {hc : v.caller.isData = true} {S : SymState 
     | answer o =>
       generalize step T v s _ = r at hrel ⊢
       simp only [StepOut.Rel, AnswerOut.Rel] at hrel
-      simp only [StepOut.after, holds_or, holds_not, holds_allT_rules]
+      simp only [StepOut.after, holds_andT, holds_allT_rules]
       split at hrel
       · rename_i m ms hr
         subst hrel
         have hn : ¬ brokenIn M o.rules = [] := by simp [hr]
-        exact ⟨⟨(fun _ f h => by cases h), fun _ => .inl hn⟩,
-          fun _ => stateRel_ite_neg (fun h => hn ((holds_allT_rules _).1 h)) _ hR⟩
+        exact ⟨⟨fun h => absurd h.1 hn, fun h => by simp [Outcome.taken] at h⟩, fun h => absurd h.1 hn⟩
       · rename_i hr
         have fin := finished_after hrel (now := S.now) hR.now
-        refine ⟨⟨fun h => fin.1.1 (h.resolve_left (fun h' => h' hr)), fun h => .inr (fin.1.2 h)⟩,
-          fun h => stateRel_ite_pos ((holds_allT_rules _).2 hr) _ (fin.2 (h.resolve_left (fun h' => h' hr)))⟩
+        exact ⟨⟨fun h => fin.1.1 h.2, fun h => ⟨hr, fin.1.2 h⟩⟩, fun h => fin.2 h.2⟩
   | event i sv =>
     obtain ⟨value, rfl, -⟩ := decode_event hx
     cases out with
@@ -341,9 +344,14 @@ theorem after_rel_matched {n : Nat} {hc : v.caller.isData = true} {S : SymState 
     | clock o =>
       generalize step T v s _ = r at hrel ⊢
       simp only [StepOut.Rel, ClockOut.Rel] at hrel
-      have htk : Holds M o.taken ↔ Holds M o.forward ∧ Holds M o.timely ∧ Holds M o.found := by
-        simp only [ClockOut.taken, holds_andT]
-      simp only [StepOut.after, ClockOut.taken, holds_or, holds_not, holds_andT]
+      simp only [StepOut.after, ClockOut.taken, holds_andT]
+      have refused : ∀ w, ¬ (Holds M o.forward ∧ Holds M o.timely ∧ Holds M o.found) →
+          r = ⟨s, .refused w, [], []⟩ →
+          ((((Holds M o.forward ∧ Holds M o.timely ∧ Holds M o.found) ∧ Holds M o.finish.ok) ↔ r.outcome.taken = true) ∧
+            (((Holds M o.forward ∧ Holds M o.timely ∧ Holds M o.found) ∧ Holds M o.finish.ok) →
+              StateRel M L T (shapes v) (o.finish.state st) r.state)) := fun _ hn hr => by
+        subst hr
+        exact ⟨⟨fun h => absurd h.1 hn, fun h => by simp [Outcome.taken] at h⟩, fun h => absurd h.1 hn⟩
       split at hrel
       · rename_i hfw
         have hfw' : Holds M o.forward := hfw
@@ -353,48 +361,36 @@ theorem after_rel_matched {n : Nat} {hc : v.caller.isData = true} {S : SymState 
           split at hrel
           · rename_i hfd
             have hfd' : Holds M o.found := hfd
-            have hc : Holds M o.taken := htk.2 ⟨hfw', hti', hfd'⟩
             have fin := finished_after hrel (now := st) hst
-            exact ⟨⟨fun h => fin.1.1 (h.resolve_left (fun h' => h' ⟨hfw', hti', hfd'⟩)), fun h => .inr (fin.1.2 h)⟩,
-              fun h => stateRel_ite_pos hc _ (fin.2 (h.resolve_left (fun h' => h' ⟨hfw', hti', hfd'⟩)))⟩
+            exact ⟨⟨fun h => fin.1.1 h.2, fun h => ⟨⟨hfw', hti', hfd'⟩, fin.1.2 h⟩⟩, fun h => fin.2 h.2⟩
           · rename_i hfd
-            subst hrel
-            have hn : ¬ (Holds M o.forward ∧ Holds M o.timely ∧ Holds M o.found) := fun h => hfd h.2.2
-            exact ⟨⟨(fun _ f h => by cases h), fun _ => .inl hn⟩,
-              fun _ => stateRel_ite_neg (fun h => hn (htk.1 h)) _ hR⟩
+            exact refused _ (fun h => hfd h.2.2) hrel
         · rename_i hti
-          subst hrel
-          have hn : ¬ (Holds M o.forward ∧ Holds M o.timely ∧ Holds M o.found) := fun h => hti h.2.1
-          exact ⟨⟨(fun _ f h => by cases h), fun _ => .inl hn⟩,
-            fun _ => stateRel_ite_neg (fun h => hn (htk.1 h)) _ hR⟩
+          exact refused _ (fun h => hti h.2.1) hrel
       · rename_i hfw
-        subst hrel
-        have hn : ¬ (Holds M o.forward ∧ Holds M o.timely ∧ Holds M o.found) := fun h => hfw h.1
-        exact ⟨⟨(fun _ f h => by cases h), fun _ => .inl hn⟩,
-          fun _ => stateRel_ite_neg (fun h => hn (htk.1 h)) _ hR⟩
+        exact refused _ (fun h => hfw h.1) hrel
 
 
 /-- What an unrolled step's terms leave: where a step's terms say what its result from `s` is, the step's `ok` term
-holds only where the step does not fault, and wherever the step takes place (neither faults nor is refused), and then
-the state `StepOut.after` reads off the terms denotes the result's state. An answer that names no request is refused
-and its `ok` term is false, so an unrolled run takes no such step. -/
+holds exactly where the step takes place (neither faults nor is refused, `Outcome.taken`), and then the state
+`StepOut.after` reads off the terms denotes the result's state. So a model of an unrolled run takes only steps that
+take place, and every run whose steps take place is one. An answer that names no request is refused and its `ok` term
+is false. -/
 theorem after_rel {n : Nat} {hc : v.caller.isData = true} {S : SymState v} {s : State v}
     (hR : StateRel M L T (shapes v) S s) {inp : SymInput v (shapes v) n} {out : StepOut v inp.stepKind} {x : Input v}
     (hx : inp.decode M L hc = some x) (hrel : out.Rel M L T (shapes v) s x (step T v s x)) :
-    (Holds M (out.after S inp).1 → ∀ f, (step T v s x).outcome ≠ .fault f) ∧
-    ((step T v s x).outcome.taken = true → Holds M (out.after S inp).1) ∧
+    (Holds M (out.after S inp).1 ↔ (step T v s x).outcome.taken = true) ∧
     (Holds M (out.after S inp).1 → StateRel M L T (shapes v) (out.after S inp).2 (step T v s x).state) := by
   by_cases hu : ∃ ty a b, inp = .unmatched ty a b
   · obtain ⟨ty, a, b, rfl⟩ := hu
     cases out with | unmatched u => ?_
     have hf : ¬ Holds M (StepOut.after (n := n) S (.unmatched ty a b) (.unmatched u)).1 := by
       simp [StepOut.after, Holds, Term.denote, Val.toBool]
-    refine ⟨fun h => (hf h).elim, fun ht => ?_, fun h => (hf h).elim⟩
+    refine ⟨⟨fun h => (hf h).elim, fun ht => ?_⟩, fun h => (hf h).elim⟩
     cases x with
     | answer => simp only [StepOut.Rel] at hrel; rw [hrel] at ht; cases ht
     | _ => simp only [StepOut.Rel] at hrel
-  · have h := after_rel_matched hR hx hrel fun ty a b h => hu ⟨ty, a, b, h⟩
-    exact ⟨h.1.1, fun ht => h.1.2 (Outcome.taken_fault ht), h.2⟩
+  · exact after_rel_matched hR hx hrel fun ty a b h => hu ⟨ty, a, b, h⟩
 
 end
 
@@ -482,13 +478,13 @@ theorem foldr_ite_rel {α : Type} {shs : List (PendingShape v.event)} (g : α �
 
 variable (L T) in
 /-- What a model says of an unrolled step from `s` on `x`: it takes a kind whose input decodes to `x` and whose terms
-say what the step's result is, the step does not fault, the state after the step denotes the result's state, and the
-state before it denotes `s`. -/
+say what the step's result is, the step takes place (neither faults nor is refused), the state after the step denotes
+the result's state, and the state before it denotes `s`. -/
 def StepAt (M : Model) (hc : v.caller.isData = true) {n : Nat} (st : UnrollStep v n) (s : State v) (x : Input v) :
     Prop :=
   (∃ k, st.taken M = some k ∧ k.1.decode M L hc = some x ∧
     k.2.out.Rel M L T (shapes v) s x (step T v s x)) ∧
-  (∀ f, (step T v s x).outcome ≠ .fault f) ∧ StateRel M L T (shapes v) st.after (step T v s x).state ∧
+  (step T v s x).outcome.taken = true ∧ StateRel M L T (shapes v) st.after (step T v s x).state ∧
   StateRel M L T (shapes v) st.before s
 
 variable (L T) in
@@ -558,7 +554,7 @@ theorem unrollOne_at (hL : SortedLayout L) (S : SymState v) (shown : List (Term 
   have ex := step_encode chk senv hR hinv hdec henc
   have hrel := ((ex.2 hcodes hsites hcase).2.1) hcond
   have hafter := after_rel hR hdec hrel
-  have hnf := hafter.1 hokH
+  have hnf := hafter.1.1 hokH
   have hnu : ∀ ty a b', inp ≠ .unmatched ty a b' := by
     rintro ty a b' rfl
     obtain ⟨_, -, henc⟩ := bind_ok.1 henc
@@ -568,9 +564,9 @@ theorem unrollOne_at (hL : SortedLayout L) (S : SymState v) (shown : List (Term 
     hsrt ty (List.mem_append_right _ (List.mem_flatMap.2 ⟨inp, hinp', hty⟩))
   refine ⟨⟨⟨_, htaken, hdec, hrel⟩, hnf, stateRel_share ?_, hR⟩,
     input_shown hL T hR.fresh hvt hvalid hknown hs hsi hnu hdec, ?_⟩
-  · exact foldr_ite_rel (fun x => x.picks) (fun x => x.after) S oks hfind (hafter.2.2 hokH)
+  · exact foldr_ite_rel (fun x => x.picks) (fun x => x.after) S oks hfind (hafter.2 hokH)
   · exact shows_exact (fun x => x.picks) (fun x => x.kind.2.out.shownT L x.kind.1) oks tt holds_tt hfind
-      (shown_exact hdec hrel hnf)
+      (shown_exact hdec hrel (Outcome.taken_fault hnf))
 end
 
 section

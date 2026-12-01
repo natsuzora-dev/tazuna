@@ -37,14 +37,14 @@ theorem Reach.inv {P : List AnySite} (hv : v.Reach P) {k : Nat} {n : Node v}
 set_option linter.tazuna.silentDefault false in
 /-- The search keeps the transition from `n` on `x`: each class it shows, the fault it ends in and each response it
 breaks; its kind as a pair's first, at the key it reaches, where it is accepted and changes the key; and its kind as a
-pair's second, at the key of `n`, where it does not fault. -/
+pair's second, at the key of `n`, where it takes place. -/
 structure Recorded (T : List TypeDecl) (st : SearchSt v) (n : Node v) (x : Input v) : Prop where
   classes : ∀ c ∈ classes T v x (move T n x).result, st.classes.has c = true
   faults : ∀ f, (move T n x).result.outcome = .fault f → st.faults.has f = true
   responses : ∀ j ∈ (move T n x).broken, st.responses.has j = true
   pairIn : ∀ a n', inputKind T v n.state x = some a → (move T n x).result.outcome = .accepted →
     (move T n x).next = some n' → n'.key ≠ n.key → ∃ e ∈ st.pairIn.getD n'.key [], e.1 = a
-  pairOut : ∀ b, inputKind T v n.state x = some b → (∀ f, (move T n x).result.outcome ≠ .fault f) →
+  pairOut : ∀ b, inputKind T v n.state x = some b → (move T n x).result.outcome.taken = true →
     b ∈ st.pairOut.getD n.key []
   commutes : (move T n x).result.outcome = .accepted → ∀ c k1 k2, st.checks[c]? = some (k1, k2) →
     (commuteBreak T n.state x k1 k2).isSome = true → st.commutes.has c = true
@@ -179,14 +179,14 @@ theorem mem_getD_append_self {κ α : Type} [BEq κ] [Hashable κ] [LawfulBEq κ
 -- A key with no pair entry has seen no kind yet: the empty list is the meaning, as in `visit`.
 set_option linter.tazuna.silentDefault false in
 /-- A transition keeps every pair entry, adds its kind as a first at the key it reaches where it is accepted and
-changes the key, and as a second at the node's key where it does not fault. -/
+changes the key, and as a second at the node's key where it takes place. -/
 theorem visit_pairs :
     (∀ key e, e ∈ st.pairIn.getD key [] → e ∈ (visit T cap k i n n.key st x).pairIn.getD key []) ∧
     (∀ key b, b ∈ st.pairOut.getD key [] → b ∈ (visit T cap k i n n.key st x).pairOut.getD key []) ∧
     (∀ a n', inputKind T v n.state x = some a → (move T n x).result.outcome = .accepted →
       (move T n x).next = some n' → n'.key ≠ n.key →
       ∃ e ∈ (visit T cap k i n n.key st x).pairIn.getD n'.key [], e.1 = a) ∧
-    (∀ b, inputKind T v n.state x = some b → (∀ f, (move T n x).result.outcome ≠ .fault f) →
+    (∀ b, inputKind T v n.state x = some b → (move T n x).result.outcome.taken = true →
       b ∈ (visit T cap k i n n.key st x).pairOut.getD n.key []) := by
   refine ⟨fun key e he => ?_, fun key b hb => ?_, fun a n' hk ho hn hne => ?_, fun b hk hf => ?_⟩
   · simp only [visit, moveChecked_eq]
@@ -197,11 +197,10 @@ theorem visit_pairs :
     · exact he
   · simp only [visit, moveChecked_eq]
     split
-    · exact hb
-    · exact hb
     · split
       · exact hb
       · exact mem_getD_append hb
+    · exact hb
   · simp only [visit, moveChecked_eq, hk, ho, hn]
     split
     · rename_i hc
@@ -210,12 +209,10 @@ theorem visit_pairs :
       obtain ⟨e, he, hea⟩ := List.any_eq_true.1 hany
       exact ⟨e, he, by simpa using hea⟩
     · exact ⟨(a, i, x), mem_getD_append_self, rfl⟩
-  · cases ho : (move T n x).result.outcome <;> simp only [visit, moveChecked_eq, hk, ho] <;>
-      first
-        | exact absurd ho (hf _)
-        | (split
-           · next hc => simpa using hc
-           · exact mem_getD_append_self)
+  · simp only [visit, moveChecked_eq, hk, hf, Bool.not_true, Bool.false_or]
+    split
+    · next hc => simpa using hc
+    · exact mem_getD_append_self
 
 theorem visit_spec (hg : Good T sc st) (hn : ∃ k, Reach T sc k n) (hx : x ∈ inputsOf sc n) :
     Good T sc (visit T cap k i n n.key st x) ∧ Ext st (visit T cap k i n n.key st x) ∧
@@ -372,14 +369,15 @@ theorem sim_move (chk : Ir.Checked P T v) (ho : Ordered T v) {a b : Node v} (h :
       (move T a x).broken = (move T b x').broken ∧ Option.Rel (Sim P) (move T a x).next (move T b x').next ∧
       ((move T a x).result.outcome = .accepted ↔ (move T b x').result.outcome = .accepted) ∧
       inputKind T v a.state x = inputKind T v b.state x' ∧
-      ∀ k1 k2, (commuteBreak T a.state x k1 k2).isSome = (commuteBreak T b.state x' k1 k2).isSome := by
+      (∀ k1 k2, (commuteBreak T a.state x k1 k2).isSome = (commuteBreak T b.state x' k1 k2).isSome) ∧
+      (move T a x).result.outcome.taken = (move T b x').result.outcome.taken := by
   induction h with
-  | refl => exact ⟨x, hx, rfl, fun _ => Iff.rfl, rfl, option_rel_refl Sim.refl _, Iff.rfl, rfl, fun _ _ => rfl⟩
+  | refl => exact ⟨x, hx, rfl, fun _ => Iff.rfl, rfl, option_rel_refl Sim.refl _, Iff.rfl, rfl, fun _ _ => rfl, rfl⟩
   | @tail b c h1 hl ih =>
-    obtain ⟨xb, hxb, e1, e2, e3, e4, e5, e6, e7⟩ := ih
-    obtain ⟨xc, hxc, f1, f2, f3, f4, f5, f6, f7⟩ := link_move chk ho sc hl.1 hl.2.1 hxb
+    obtain ⟨xb, hxb, e1, e2, e3, e4, e5, e6, e7, e8⟩ := ih
+    obtain ⟨xc, hxc, f1, f2, f3, f4, f5, f6, f7, f8⟩ := link_move chk ho sc hl.1 hl.2.1 hxb
     refine ⟨xc, hxc, e1.trans f1, fun f => (e2 f).trans (f2 f), e3.trans f3, ?_, e5.trans f5, e6.trans f6,
-      fun k1 k2 => (e7 k1 k2).trans (f7 k1 k2)⟩
+      fun k1 k2 => (e7 k1 k2).trans (f7 k1 k2), e8.trans f8⟩
     have hb' : ∀ n', (move T b xb).next = some n' → Inv P n'.state := fun n' hn => by
       rw [move_next_state hn]; exact step_inv T chk.reach _ hl.2.1 _
     have hc' : ∀ n', (move T c xc).next = some n' → Inv P n'.state := fun n' hn => by
@@ -827,7 +825,7 @@ theorem explore_commute_covers {P : List AnySite} (chk : Ir.Checked P T v)
   obtain ⟨-, hc2, -⟩ := hl
   obtain ⟨e, -, hs, hrec⟩ := hc2 j m hm hcov
   intro x0 hx0 ha0 c k1 k2 hc hb0
-  obtain ⟨x, hx, -, -, -, -, hacc, -, hcb⟩ := sim_move chk ho hs hx0
+  obtain ⟨x, hx, -, -, -, -, hacc, -, hcb, -⟩ := sim_move chk ho hs hx0
   have hcon := (hrec x hx).commutes (hacc.1 ha0) c k1 k2 (by rw [hch]; exact hc) ((hcb k1 k2).symm.trans hb0)
   obtain ⟨h, hh⟩ := Hits.has_iff.1 hcon
   exact ⟨h, (List.mergeSort_perm _ _).symm.subset hh⟩
@@ -914,15 +912,15 @@ theorem kindPairs_contains (st : SearchSt v) {j : Nat} (hj : j < st.nodes.size) 
 
 /-- explore's pairs of input kinds miss no run of its coverage: from a node reached in `j` inputs, where `j + 2`
 inputs are within `coverage.depth` or no state was left, an accepted input of kind `a` that changes the state (no
-chain of renamings relates the states before and after it) followed by an input of kind `b` that does not fault is a
-pair the search kept. So a pair it did not keep (`Explore.pairUnseen`) has no such run within the coverage. -/
+chain of renamings relates the states before and after it) followed by an input of kind `b` whose step takes place
+(neither faults nor is refused) is a pair the search kept. So a pair it did not keep (`Explore.pairUnseen`) has no such run within the coverage. -/
 theorem explore_pairs_sound {P : List AnySite} (chk : Ir.Checked P T v)
     (hv : v.Equivariant) (sc : Tries) (depth cap : Nat) {j : Nat} {m : Node v} (hm : Reach T sc j m)
     (hcov : j + 1 < (search T v sc depth cap checks).coverage.depth ∨ (search T v sc depth cap checks).coverage.stopped = .exhausted)
     {x : Input v} (hx : x ∈ inputsOf sc m) {a : InputKind} (ha : inputKind T v m.state x = some a)
     (hacc : (move T m x).result.outcome = .accepted) {m' : Node v} (hn : (move T m x).next = some m')
     (hch : ¬ Sim P m m') {y : Input v} (hy : y ∈ inputsOf sc m') {b : InputKind}
-    (hb : inputKind T v m'.state y = some b) (hnf : ∀ f, (move T m' y).result.outcome ≠ .fault f) :
+    (hb : inputKind T v m'.state y = some b) (htk : (move T m' y).result.outcome.taken = true) :
     (search T v sc depth cap checks).pairs.contains (a, b) = true := by
   have ho : Ordered T v := ⟨hv, fun m hm => (chk.keys m hm).2⟩
   have hl := levels_spec_init (P := P) (checks := checks) chk hv (sc := sc) depth cap
@@ -954,8 +952,8 @@ theorem explore_pairs_sound {P : List AnySite} (chk : Ir.Checked P T v)
     have hinvi' := hk1.inv chk.reach
     have hs' : Sim P m' (st.nodes[i']).1 :=
       Sim.tail hsim ⟨key_link chk hv hinv'' hinvi' hkey.symm, hinv'', hinvi'⟩
-    obtain ⟨y', hy', -, hf2, -, -, -, hk2, -⟩ := sim_move chk ho hs' hy
-    have hout := (hcl' y' hy').pairOut b (hk2.symm.trans hb) (fun f hf => hnf f ((hf2 f).2 hf))
+    obtain ⟨y', hy', -, -, -, -, -, hk2, -, ht2⟩ := sim_move chk ho hs' hy
+    have hout := (hcl' y' hy').pairOut b (hk2.symm.trans hb) (ht2.symm.trans htk)
     rw [← hkey] at he
     exact kindPairs_contains st hi' he hout
 

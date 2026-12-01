@@ -34,14 +34,6 @@ def _root_.Tazuna.Ir.Outcome.taken : Outcome → Bool
 theorem _root_.Tazuna.Ir.Outcome.taken_fault {o : Outcome} (h : o.taken = true) (f : Fault) : o ≠ .fault f := by
   rintro rfl; cases h
 
-/-- The run with every refused step left out: a refused input leaves the state as it was and shows no out line, so
-the run left keeps every state and every line of the run. -/
-def dropRefused : State v → List (Input v) → List (Input v)
-  | _, [] => []
-  | s, x :: xs => match (step T v s x).outcome with
-    | .refused _ => dropRefused s xs
-    | _ => x :: dropRefused (step T v s x).state xs
-
 /-- Every step of the run takes place: none faults, none is refused. A fault is a spec bug that prove reports on its
 own, and a search over runs leaves runs through one out; a refused input leaves the state as it was and shows no out
 line, so leaving it out loses no state and no line. -/

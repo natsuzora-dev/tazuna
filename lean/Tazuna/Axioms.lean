@@ -224,12 +224,12 @@ elab "#check_tazuna_reach" : command => do
     -- every such instant (`around_cover`, the regions of Alur and Dill). No theorem yet says a step reads a time only so.
     ``Tazuna.Explore.times_cover, ``Tazuna.Explore.clockTimes_cover,
     -- explore's pairs of input kinds miss no run of the coverage (Explore.pairUnseen): an accepted input that changes
-    -- the state, no chain of renamings relating the states before and after it, followed by one that does not fault,
-    -- is a pair the search kept. Its chain adds `Link.symm` (a renaming read backwards) and the kind and acceptance of
-    -- related transitions (`link_move`, `inputKind_rel`).
+    -- the state, no chain of renamings relating the states before and after it, followed by one that takes place,
+    -- is a pair the search kept. Its chain adds `Link.symm` (a renaming read backwards) and the kind, acceptance and
+    -- taking place of related transitions (`link_move`, `inputKind_rel`).
     ``Tazuna.Explore.explore_pairs_sound,
     -- A run explore writes for a commute target (Explore.violated) is a counterexample a run reaches: its trace reads
-    -- as the spec, no step faults, and the cascade its last step starts passes, in the semantics' order, two waiting
+    -- as the spec, every step takes place, and the cascade its last step starts passes, in the semantics' order, two waiting
     -- own effects of the target's kinds whose orders Lean reads as not commuting (`commuteBreak_sound`), which
     -- `commute_violates` says they do not. explore checks
     -- every accepted transition it runs from a kept node (Explore.notViolated), and every node a run reaches within the

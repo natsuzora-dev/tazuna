@@ -41,7 +41,8 @@ def _root_.Tazuna.Ir.Outcome.isAccepted : Outcome → Bool
   | _ => false
 
 /-- The trace explore writes for the pair `a then b`: the trace of the run on `ys`, `x` and `y` (`foundTrace`) where,
-run in Lean from the initial state, no step faults, `x` is of kind `a` and accepted, and `y` is of kind `b`. -/
+run in Lean from the initial state, every step takes place (none faults or is refused), `x` is of kind `a` and
+accepted, and `y` is of kind `b`. -/
 def pairTrace (chk : Ir.Checked P T v) (a b : InputKind) (ys : List (Input v)) (x y : Input v) :
     Except String TraceFile := do
   let tr ← foundTrace chk (ys ++ [x, y])
@@ -52,8 +53,8 @@ def pairTrace (chk : Ir.Checked P T v) (a b : InputKind) (ys : List (Input v)) (
   else .error "does not take the pair's kinds in a row"
 
 /-- A trace explore writes for a pair reads as the spec, so verify replays it as passed unless it runs out of tries,
-and its run from the initial state faults nowhere and ends with an accepted input of the pair's first kind and then
-an input of its second. -/
+and every step of its run from the initial state takes place, ending with an accepted input of the pair's first kind
+and then an input of its second. -/
 theorem pair_trace {chk : Ir.Checked P T v} (hv : v.Equivariant) {a b : InputKind} {ys : List (Input v)}
     {x y : Input v} {tr : TraceFile} (h : pairTrace chk a b ys x y = .ok tr) :
     Reads T v (State.init v) {} tr.numbered ∧ TakenRun T (State.init v) (ys ++ [x, y]) ∧
@@ -71,7 +72,8 @@ theorem pair_trace {chk : Ir.Checked P T v} (hv : v.Equivariant) {a b : InputKin
     · cases h
 
 /-- The trace explore writes for a commute target: the trace of the run on `ys` and `x` (`foundTrace`) where, run in
-Lean from the initial state, no step faults and the cascade of the step on `x` breaks the target (`commuteBreak`). -/
+Lean from the initial state, every step takes place and the cascade of the step on `x` breaks the target
+(`commuteBreak`). -/
 def commuteTrace (chk : Ir.Checked P T v) (k1 k2 : Ir.OwnKey) (ys : List (Input v)) (x : Input v) :
     Except String TraceFile := do
   let tr ← foundTrace chk (ys ++ [x])
@@ -79,8 +81,8 @@ def commuteTrace (chk : Ir.Checked P T v) (k1 k2 : Ir.OwnKey) (ys : List (Input 
   else .error "breaks no commute target of these kinds"
 
 /-- A trace explore writes for a commute target reads as the spec, so verify replays it as passed unless it runs out
-of tries, its run from the initial state faults nowhere, and the cascade its last step starts passes, in the
-semantics' order, a step in progress with two waiting own effects of the target's kinds whose orders show that they
+of tries, every step of its run from the initial state takes place, and the cascade its last step starts passes, in
+the semantics' order, a step in progress with two waiting own effects of the target's kinds whose orders show that they
 do not commute from it (`commute_violates`): a run reaches the state, so the order of own steps changes an outcome of
 the spec. -/
 theorem commute_trace {chk : Ir.Checked P T v} (hv : v.Equivariant) {k1 k2 : Ir.OwnKey} {ys : List (Input v)}
@@ -271,7 +273,7 @@ def exploreStage (cm : CheckedModel) (name dir : String) (opts : Options) (runSt
           let met ← (found.pairs.get? (a, b)).mapM fun (i, x) => do
             let (ys, x, y) ← (found.pairRun c.T tries b i x).mapError (pre ++ ·)
             pure (← foundRun pre (pairTrace chk a b ys x y), ys.length + 2, [])
-          pure ⟨met, .pairReached, .pairUnseen, none⟩
+          pure ⟨met, .pairReached, .pairUnseen, some (Assumption.ofRuns.map (·.text))⟩
         | .commute .. => do
           let mine := commutes.toList.zipIdx.filter fun ((t', _), _) => t' == t
           if mine.isEmpty then throw (pre ++ "explore checked no own kinds of the commute target")

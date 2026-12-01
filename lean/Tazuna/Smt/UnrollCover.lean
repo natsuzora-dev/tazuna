@@ -598,7 +598,7 @@ noncomputable def stepVals (n i b : Nat) (x : Input v) : List Val :=
 
 /-- The step from `s` on `x` after out lines that showed `seen` is one an unrolled step can take: the input's values
 fit the slots, the step stays within the slots, the input is valid and carries only ids from outside or shown
-(`Input.Shown`), and the step does not fault. -/
+(`Input.Shown`), and the step takes place (neither faults nor is refused). -/
 def RunStep (seen : List IdV) (s : State v) (x : Input v) : Prop :=
   (unrollVals L hc x).isSome ∧ StepFits L T P v s x ∧ x.Shown T seen s ∧ (step T v s x).outcome.taken = true
 
@@ -962,7 +962,7 @@ theorem unrollSteps_covers (hL : SortedLayout L) : (xs : List (Input v)) → (fs
     obtain ⟨hvs, hfit1, hsh, hno⟩ := hfit
     have hc1 := unrollOne_covers chk senv hL .taken S shown i b f hR hinv h0 hs hsrt1
       (by rw [ho]; exact (List.append_eq_nil_iff.1 hnr).1) hvs hfit1 hsh (fun _ h => by rw [h] at hno; cases hno)
-      (fun _ _ hdec _ hrel => (after_rel hR hdec hrel).2.1 hno) hf hvars1
+      (fun _ _ hdec _ hrel => (after_rel hR hdec hrel).1.2 hno) hf hvars1
     have hat := unrollOne_at chk senv hL S shown i b f hR hinv hs hsrt1 hc1.1 hc1.2
     rw [ho] at hc1 hat
     dsimp only at hc1 hat

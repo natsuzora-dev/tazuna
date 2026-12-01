@@ -762,7 +762,7 @@ theorem shownNext_rel (hmo : R.ctr.Mono) {a b : Node v} (h : NodeRen R a b) {r r
       rcases hxy with ⟨s, rfl, rfl⟩ | ⟨c, c', i, -, rfl, rfl⟩ <;> rfl) (shownIds_rel hr))))
 
 /-- Related nodes on related inputs show the same classes, the same fault and the same broken responses, reach
-related nodes, and break the same commute targets in their cascades. -/
+related nodes, break the same commute targets in their cascades, and take place alike. -/
 theorem move_rel (ho : Ordered T v) (hmo : R.ctr.Mono) {a b : Node v} (h : NodeRen R a b) {x x' : Input v}
     (hx : Input.Ren R x x') :
     classes T v x (move T a x).result = classes T v x' (move T b x').result ∧
@@ -770,12 +770,13 @@ theorem move_rel (ho : Ordered T v) (hmo : R.ctr.Mono) {a b : Node v} (h : NodeR
       (move T a x).broken = (move T b x').broken ∧ Option.Rel (NodeRen R) (move T a x).next (move T b x').next ∧
       ((move T a x).result.outcome = .accepted ↔ (move T b x').result.outcome = .accepted) ∧
       inputKind T v a.state x = inputKind T v b.state x' ∧
-      ∀ k1 k2, (commuteBreak T a.state x k1 k2).isSome = (commuteBreak T b.state x' k1 k2).isSome := by
+      (∀ k1 k2, (commuteBreak T a.state x k1 k2).isSome = (commuteBreak T b.state x' k1 k2).isSome) ∧
+      (move T a x).result.outcome.taken = (move T b x').result.outcome.taken := by
   have hr := step_ren ho hmo h.state hx
   have hw := watchNext_rel ho h hr
   have hro := hr.2.1
   refine ⟨classes_rel hx hr, fun f => ?_, hw.1, ?_, ?_, inputKind_rel h.state hx,
-    commuteBreak_ren ho hmo h.state hx⟩
+    commuteBreak_ren ho hmo h.state hx, ?_⟩
   · show (step T v a.state x).outcome = .fault f ↔ (step T v b.state x').outcome = .fault f
     revert hro
     cases (step T v a.state x).outcome <;> cases (step T v b.state x').outcome <;> intro hro <;> cases hro <;>
@@ -795,6 +796,10 @@ theorem move_rel (ho : Ordered T v) (hmo : R.ctr.Mono) {a b : Node v} (h : NodeR
     revert hro
     cases (step T v a.state x).outcome <;> cases (step T v b.state x').outcome <;> intro hro <;> cases hro <;>
       simp
+  · show (step T v a.state x).outcome.taken = (step T v b.state x').outcome.taken
+    revert hro
+    cases (step T v a.state x).outcome <;> cases (step T v b.state x').outcome <;> intro hro <;> cases hro <;>
+      rfl
 
 theorem option_rel_mono {α β : Type} {r s : α → β → Prop} (h : ∀ a b, r a b → s a b) :
     {x : Option α} → {y : Option β} → Option.Rel r x y → Option.Rel s x y
@@ -803,7 +808,7 @@ theorem option_rel_mono {α β : Type} {r s : α → β → Prop} (h : ∀ a b, 
 
 /-- From linked nodes, each input explore tries from the first has one it tries from the second whose transition shows
 the same classes, fault and broken responses, reaches a linked node, is accepted where the first is, is of the
-first's kind, and breaks the same commute targets. -/
+first's kind, breaks the same commute targets, and takes place where the first does. -/
 theorem link_move {P : List AnySite} (chk : Ir.Checked P T v) (ho : Ordered T v)
     (sc : Tries) {a b : Node v} (hl : Link a b) (ha : Inv P a.state) {x : Input v} (hx : x ∈ inputsOf sc a) :
     ∃ x' ∈ inputsOf sc b, classes T v x (move T a x).result = classes T v x' (move T b x').result ∧
@@ -811,11 +816,12 @@ theorem link_move {P : List AnySite} (chk : Ir.Checked P T v) (ho : Ordered T v)
       (move T a x).broken = (move T b x').broken ∧ Option.Rel Link (move T a x).next (move T b x').next ∧
       ((move T a x).result.outcome = .accepted ↔ (move T b x').result.outcome = .accepted) ∧
       inputKind T v a.state x = inputKind T v b.state x' ∧
-      ∀ k1 k2, (commuteBreak T a.state x k1 k2).isSome = (commuteBreak T b.state x' k1 k2).isSome := by
+      (∀ k1 k2, (commuteBreak T a.state x k1 k2).isSome = (commuteBreak T b.state x' k1 k2).isSome) ∧
+      (move T a x).result.outcome.taken = (move T b x').result.outcome.taken := by
   obtain ⟨R, hmo, h⟩ := hl
   obtain ⟨x', hx', hxx⟩ := forall2_mem_left (inputsOf_rel chk ho hmo sc ha h) x hx
-  obtain ⟨h1, h2, h3, h4, h5, h6, h7⟩ := move_rel ho hmo h hxx
-  exact ⟨x', hx', h1, h2, h3, option_rel_mono (fun _ _ hn => ⟨R, hmo, hn⟩) h4, h5, h6, h7⟩
+  obtain ⟨h1, h2, h3, h4, h5, h6, h7, h8⟩ := move_rel ho hmo h hxx
+  exact ⟨x', hx', h1, h2, h3, option_rel_mono (fun _ _ hn => ⟨R, hmo, hn⟩) h4, h5, h6, h7, h8⟩
 
 end Moves
 
