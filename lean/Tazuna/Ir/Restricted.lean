@@ -12,7 +12,7 @@ inductive Tazuna.Restricted : Type
   | float
   /-- A String literal holding a code point above U+2FFFF: SMT-LIB strings stop there, so tazuna's strings do too. -/
   | highCodePoint
-  /-- A bit array, as a value or a pattern. -/
+  /-- A bit array, as a value or a pattern: hold the data as an Int, a String or a custom type. -/
   | bitArray
   /-- `panic`: a spec names its failures as rejections. -/
   | panic
@@ -26,19 +26,21 @@ inductive Tazuna.Restricted : Type
   | assert
   /-- A list spread `[x, ..xs]`: a spec builds lists as literals. -/
   | listSpread
-  /-- A list pattern: a spec reads lists through tazuna's functions. -/
+  /-- A list pattern: read the list as a bag, `bag.from_list(items)`, with `tazuna/bag`'s functions. -/
   | listPattern
-  /-- A string prefix pattern `"a" <> rest`. -/
+  /-- A string prefix pattern `"a" <> rest`: compare whole strings with `==`, or keep the parts in fields of their own. -/
   | stringPrefixPattern
   /-- An `@external` function: its body is outside Gleam, so it has no meaning to give. -/
   | external
-  /-- A function of a module outside the spec's `src/` and tazuna's built-ins, such as the standard library's. -/
+  /-- A function of a module outside the spec's `src/` and tazuna's built-ins, such as the standard library's: use
+  `tazuna/bag`, `tazuna/table`, `tazuna/string`, `tazuna/date`, `tazuna/duration` or `tazuna/instant`, or write the
+  function in `src/`. -/
   | foreignFunction
   /-- A type of a module outside the spec's `src/` and tazuna's own types. -/
   | foreignType
   /-- A function that calls itself, directly or through others: evaluation must end, and the solver needs it unrolled. -/
   | recursion
-  /-- A type that holds itself, directly or through others. -/
+  /-- A type that holds itself, directly or through others: keep the nested values in a table keyed by an id. -/
   | recursiveType
   /-- `==` or `!=` on a type holding functions, also inside a generic function at the type it is called at, or a
   built-in that compares values of such a type, such as a table's keys: Gleam compares functions by reference, which

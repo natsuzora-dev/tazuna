@@ -623,7 +623,7 @@ fn recursive_type(
         d.definition.location,
         "recursive type: "
           <> string.join(path, " -> ")
-          <> "; a spec walks values without recursion, so a type must not contain itself",
+          <> "; a spec walks values without recursion, so keep the nested values in a table keyed by an id",
       )
     })
   })
@@ -728,7 +728,7 @@ fn type_global(
             m,
             BitArray,
             span,
-            "BitArray is outside the spec subset",
+            "BitArray is outside the spec subset: hold the data as an Int, a String or a custom type",
           ))
         False, _, _ ->
           Error(finding(
@@ -1122,7 +1122,11 @@ fn expr(cx: Cx, st: St, e: g.Expression, hint: Option(Ty)) -> R(Expr) {
     g.Echo(span, _, _) ->
       restrict(Echo, span, "echo: debugging output is not part of a spec")
     g.BitString(span, _) ->
-      restrict(BitArray, span, "bit arrays are outside the spec subset")
+      restrict(
+        BitArray,
+        span,
+        "bit arrays are outside the spec subset: hold the data as an Int, a String or a custom type",
+      )
     g.FnCapture(span, label, f, before, after) ->
       capture(cx, st, span, label, f, before, after)
     g.Variable(span, name) ->
@@ -1317,7 +1321,7 @@ fn value_global(
               ForeignFunction,
               span,
               global
-                <> " is outside the spec: a spec calls its own functions and tazuna's",
+                <> " is outside the spec: use tazuna/bag, tazuna/table, tazuna/string, tazuna/date, tazuna/duration or tazuna/instant, or write the function in src/",
             ))
         }
     }
@@ -2235,16 +2239,20 @@ fn pattern(
       restrict(
         ListPattern,
         span,
-        "list pattern: a spec reads lists through tazuna's functions",
+        "list pattern: read the list as a bag, bag.from_list(items), with tazuna/bag's functions",
       )
     g.PatternConcatenate(span, ..) ->
       restrict(
         StringPrefixPattern,
         span,
-        "string prefix pattern is outside the spec subset",
+        "string prefix pattern is outside the spec subset: compare whole strings with ==, or keep the parts in fields of their own",
       )
     g.PatternBitString(span, ..) ->
-      restrict(BitArray, span, "bit array pattern is outside the spec subset")
+      restrict(
+        BitArray,
+        span,
+        "bit array patterns are outside the spec subset: hold the data as an Int, a String or a custom type",
+      )
     g.PatternAssignment(span, inner, name) -> {
       use #(#(q, bs), st) <- result.map(pattern(cx, st, inner, t))
       #(#(pat(span, ir.PAs(q, name)), list.append(bs, [#(name, t)])), st)
