@@ -255,20 +255,39 @@ def leafTysss : List (List Ty) → List Leaf
   | ts :: vs => leafTyss ts ++ leafTysss vs
 end
 
+/-- How many instants a value can hold: none, one, or more than one. -/
+inductive Instants where
+  | zero
+  | one
+  | many
+deriving DecidableEq
+
+def Instants.add : Instants → Instants → Instants
+  | .zero, n | n, .zero => n
+  | _, _ => .many
+
+def Instants.max : Instants → Instants → Instants
+  | .zero, n | n, .zero => n
+  | .one, n | n, .one => n
+  | .many, .many => .many
+
 mutual
-def instantCount : Ty → Nat
-  | .point .ms => 1
-  | .list t | .bag t => if instantCount t = 0 then 0 else 2
-  | .table k w => if instantCount k + instantCount w = 0 then 0 else 2
-  | .tuple ts => min 2 (instantCounts ts)
-  | .adt _ _ vs => min 2 (instantCountss vs)
-  | .int | .span | .str | .point .day | .id | .bool | .fn .. | .param _ | .dsl .. => 0
-def instantCounts : List Ty → Nat
-  | [] => 0
-  | t :: ts => instantCount t + instantCounts ts
-def instantCountss : List (List Ty) → Nat
-  | [] => 0
-  | ts :: vs => max (instantCounts ts) (instantCountss vs)
+/-- How many instants a value of the type can hold: a list, a bag or a table holds any number of its items'. -/
+def instants : Ty → Instants
+  | .point .ms => .one
+  | .list t | .bag t => if instants t == .zero then .zero else .many
+  | .table k w => if (instants k).add (instants w) == .zero then .zero else .many
+  | .tuple ts => instantss ts
+  | .adt _ _ vs => instantsss vs
+  | .int | .span | .str | .point .day | .id | .bool | .fn .. | .param _ | .dsl .. => .zero
+/-- How many instants values of all the types hold together. -/
+def instantss : List Ty → Instants
+  | [] => .zero
+  | t :: ts => (instants t).add (instantss ts)
+/-- How many instants a value of one of the variants holds at most. -/
+def instantsss : List (List Ty) → Instants
+  | [] => .zero
+  | ts :: vs => (instantss ts).max (instantsss vs)
 end
 
 /-- The leaf types among `tys` the values give none of, each once; with no value set, every one. -/
@@ -309,8 +328,8 @@ def keptTys (v : ServiceV) : List Ty :=
 
 def timeUses (v : ServiceV) : List Ir.TimeUse :=
   TimeUse.ofUses ((stepFuns v).flatMap fun r => r.2.uses fun _ e => e.primUses Prim.computesTime) ++
-    (if (inputTys v).any (fun (_, _, tys) => instantCounts tys ≥ 2) then [.inputTimes] else []) ++
-    if instantCounts (keptTys v) > 0 then [.keptTimes] else []
+    (if (inputTys v).any (fun (_, _, tys) => instantss tys == .many) then [.inputTimes] else []) ++
+    if instantss (keptTys v) != .zero then [.keptTimes] else []
 
 /-- Whether explore's line for a target of the service that it finds no run of judges the target: only where
 `timeUses` lists nothing. Elsewhere the line would speak of times explore never tried, so explore prints
