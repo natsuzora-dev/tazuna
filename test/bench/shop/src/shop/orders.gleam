@@ -556,9 +556,15 @@ fn an_unpaid_order_expires() -> tazuna.Scenario(Records, Event, Caller) {
 pub fn scope() -> tazuna.Scope {
   tazuna.scope(
     service: service(),
-    creates: [
-      tazuna.create(table: fn(records: Records) { records.orders }, at_most: 3),
-      tazuna.create(table: fn(records: Records) { records.prices }, at_most: 3),
+    tables: [
+      tazuna.table_bound(
+        table: fn(records: Records) { records.orders },
+        at_most: 3,
+      ),
+      tazuna.table_bound(
+        table: fn(records: Records) { records.prices },
+        at_most: 3,
+      ),
     ],
     others_at_most: 2,
     steps: 4,

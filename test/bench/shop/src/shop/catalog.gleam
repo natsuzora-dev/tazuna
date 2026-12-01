@@ -458,12 +458,15 @@ fn a_sale_runs_for_a_day() -> tazuna.Scenario(Records, Event, Caller) {
 pub fn scope() -> tazuna.Scope {
   tazuna.scope(
     service: service(),
-    creates: [
-      tazuna.create(
+    tables: [
+      tazuna.table_bound(
         table: fn(records: Records) { records.products },
         at_most: 3,
       ),
-      tazuna.create(table: fn(records: Records) { records.sales }, at_most: 2),
+      tazuna.table_bound(
+        table: fn(records: Records) { records.sales },
+        at_most: 2,
+      ),
     ],
     others_at_most: 2,
     steps: 4,

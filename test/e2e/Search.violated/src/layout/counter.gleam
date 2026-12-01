@@ -23,7 +23,7 @@ pub fn service() -> tazuna.Service(Records) {
 pub fn scope() -> tazuna.Scope {
   tazuna.scope(
     service: service(),
-    creates: [],
+    tables: [],
     others_at_most: 1,
     steps: 5,
     explore_depth: 0,

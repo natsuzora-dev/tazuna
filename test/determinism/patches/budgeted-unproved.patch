@@ -1,11 +1,44 @@
 --- m.gleam
 +++ m.gleam
-@@ -19,7 +19,7 @@
+@@ -19,18 +19,29 @@
  }
  
  pub fn model() -> tazuna.Model {
 -  tazuna.model(resource_limit: 50_000_000, budgets: [], scopes: [
-+  tazuna.model(resource_limit: 50_000_000, budgets: [tazuna.questions(at_most: 1_000_000), tazuna.script_bytes(at_most: 1_000_000_000_000), tazuna.largest_script_bytes(at_most: 1_000_000_000_000), tazuna.states(at_most: 1_000_000_000), tazuna.transitions(at_most: 1_000_000_000), tazuna.undecided(at_most: 1_000_000)], scopes: [
-     tazuna.scope(
-       service: counter(),
-       creates: [],
+-    tazuna.scope(
+-      service: counter(),
+-      tables: [],
+-      others_at_most: 1,
+-      steps: 5,
+-      explore_depth: 0,
+-      explore_states: 1,
+-      waits: [],
+-      values: [],
+-    ),
+-  ])
++  tazuna.model(
++    resource_limit: 50_000_000,
++    budgets: [
++      tazuna.questions(at_most: 1_000_000),
++      tazuna.script_bytes(at_most: 1_000_000_000_000),
++      tazuna.largest_script_bytes(at_most: 1_000_000_000_000),
++      tazuna.states(at_most: 1_000_000_000),
++      tazuna.transitions(at_most: 1_000_000_000),
++      tazuna.undecided(at_most: 1_000_000),
++    ],
++    scopes: [
++      tazuna.scope(
++        service: counter(),
++        tables: [],
++        others_at_most: 1,
++        steps: 5,
++        explore_depth: 0,
++        explore_states: 1,
++        waits: [],
++        values: [],
++      ),
++    ],
++  )
+ }
+ 
+ fn counter() -> tazuna.Service(Records) {

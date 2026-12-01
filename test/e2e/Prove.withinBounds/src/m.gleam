@@ -27,7 +27,7 @@ pub fn model() -> tazuna.Model {
   tazuna.model(resource_limit: 50_000_000, budgets: [], scopes: [
     tazuna.scope(
       service: tasks(),
-      creates: [tazuna.create(table: task_table, at_most: 2)],
+      tables: [tazuna.table_bound(table: task_table, at_most: 2)],
       others_at_most: 1,
       steps: 5,
       explore_depth: 0,

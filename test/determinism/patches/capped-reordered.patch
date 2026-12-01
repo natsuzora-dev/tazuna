@@ -1,6 +1,6 @@
 --- m.gleam
 +++ m.gleam
-@@ -1,146 +1,147 @@
+@@ -1,150 +1,150 @@
  import gleam/option.{type Option, None, Some}
  import tazuna.{type CommandContext}
  
@@ -10,13 +10,17 @@
 +  tazuna.model(resource_limit: 50_000_000, budgets: [], scopes: [
 +    tazuna.scope(
 +      service: counter(),
-+      creates: [],
++      tables: [],
 +      others_at_most: 1,
 +      steps: 3,
 +      explore_depth: 4,
 +      explore_states: 12,
 +      waits: [],
-+      values: [tazuna.values(of: tazuna.declare_command(add()), try: [tazuna.ints([1, 2])])],
++      values: [
++        tazuna.values(of: tazuna.declare_command(add()), try: [
++          tazuna.ints([1, 2]),
++        ]),
++      ],
 +    ),
 +  ])
  }
@@ -211,13 +215,17 @@
 -  tazuna.model(resource_limit: 50_000_000, budgets: [], scopes: [
 -    tazuna.scope(
 -      service: counter(),
--      creates: [],
+-      tables: [],
 -      others_at_most: 1,
 -      steps: 3,
 -      explore_depth: 4,
 -      explore_states: 12,
 -      waits: [],
--      values: [tazuna.values(of: tazuna.declare_command(add()), try: [tazuna.ints([1, 2])])],
+-      values: [
+-        tazuna.values(of: tazuna.declare_command(add()), try: [
+-          tazuna.ints([1, 2]),
+-        ]),
+-      ],
 -    ),
 -  ])
 +fn apply(ctx: tazuna.ApplyContext(Records), e: Event) -> Records {
@@ -249,4 +257,3 @@
 +pub type Records {
 +  Records(total: Int, last: Option(Int))
 +}
-+

@@ -1,11 +1,84 @@
 --- m.gleam
 +++ m.gleam
-@@ -41,7 +41,7 @@
+@@ -41,38 +41,49 @@
  }
  
  pub fn model() -> tazuna.Model {
 -  tazuna.model(resource_limit: 50_000_000, budgets: [], scopes: [
-+  tazuna.model(resource_limit: 50_000_000, budgets: [tazuna.questions(at_most: 1_000_000), tazuna.script_bytes(at_most: 1_000_000_000_000), tazuna.largest_script_bytes(at_most: 1_000_000_000_000), tazuna.states(at_most: 1_000_000_000), tazuna.transitions(at_most: 1_000_000_000), tazuna.undecided(at_most: 1_000_000)], scopes: [
-     tazuna.scope(
-       service: counter(),
-       creates: [],
+-    tazuna.scope(
+-      service: counter(),
+-      tables: [],
+-      others_at_most: 1,
+-      steps: 5,
+-      explore_depth: 0,
+-      explore_states: 1,
+-      waits: [],
+-      values: [],
+-    ),
+-    tazuna.scope(
+-      service: probe(),
+-      tables: [],
+-      others_at_most: 1,
+-      steps: 5,
+-      explore_depth: 5,
+-      explore_states: 10_000,
+-      waits: [],
+-      values: [
+-        tazuna.values(of: tazuna.declare_command(open()), try: [
+-          tazuna.ints([1]),
+-        ]),
+-        tazuna.values(of: tazuna.declare_command(mark()), try: [
+-          tazuna.ints([1]),
+-        ]),
+-        tazuna.values(of: tazuna.declare_command(check()), try: [
+-          tazuna.ints([1]),
+-        ]),
+-      ],
+-    ),
+-  ])
++  tazuna.model(
++    resource_limit: 50_000_000,
++    budgets: [
++      tazuna.questions(at_most: 1_000_000),
++      tazuna.script_bytes(at_most: 1_000_000_000_000),
++      tazuna.largest_script_bytes(at_most: 1_000_000_000_000),
++      tazuna.states(at_most: 1_000_000_000),
++      tazuna.transitions(at_most: 1_000_000_000),
++      tazuna.undecided(at_most: 1_000_000),
++    ],
++    scopes: [
++      tazuna.scope(
++        service: counter(),
++        tables: [],
++        others_at_most: 1,
++        steps: 5,
++        explore_depth: 0,
++        explore_states: 1,
++        waits: [],
++        values: [],
++      ),
++      tazuna.scope(
++        service: probe(),
++        tables: [],
++        others_at_most: 1,
++        steps: 5,
++        explore_depth: 5,
++        explore_states: 10_000,
++        waits: [],
++        values: [
++          tazuna.values(of: tazuna.declare_command(open()), try: [
++            tazuna.ints([1]),
++          ]),
++          tazuna.values(of: tazuna.declare_command(mark()), try: [
++            tazuna.ints([1]),
++          ]),
++          tazuna.values(of: tazuna.declare_command(check()), try: [
++            tazuna.ints([1]),
++          ]),
++        ],
++      ),
++    ],
++  )
+ }
+ 
+ fn counter() -> tazuna.Service(Records) {

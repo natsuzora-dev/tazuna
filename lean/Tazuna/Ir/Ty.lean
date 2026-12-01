@@ -51,7 +51,7 @@ def decl : Dsl → String × List String × String
   | .values => ("Values", [], "The values `explore` tries for one input kind's fields, by leaf type.")
   | .domain => ("Domain", [], "The values of one leaf type that `explore` tries: Ints, Strings or Dates.")
   | .budget => ("Budget", [], "At most how much of one measure a run of the model may spend.")
-  | .create => ("Create", ["records"], "At most how many records one table of the records holds at any time.")
+  | .create => ("TableBound", ["records"], "At most how many records one table of the records holds at any time.")
   | .response => ("Response", ["records", "event"], "After one event, another within a time, by a deadline the records keep.")
   | .scenario => ("Scenario", ["records", "event", "caller"],
       "Steps a service takes from its initial records, compared with a snapshot.")

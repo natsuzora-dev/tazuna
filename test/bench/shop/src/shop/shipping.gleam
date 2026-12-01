@@ -529,8 +529,8 @@ fn a_booked_parcel_arrives_returns_or_is_late_within_5_days() -> tazuna.Response
 pub fn scope() -> tazuna.Scope {
   tazuna.scope(
     service: service(),
-    creates: [
-      tazuna.create(
+    tables: [
+      tazuna.table_bound(
         table: fn(records: Records) { records.shipments },
         at_most: 3,
       ),

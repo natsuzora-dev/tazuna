@@ -159,7 +159,7 @@ def Ir.Illegal.means : Ir.Illegal → String
   | .wireName => docOf% Ir.Illegal.wireName
   | .owner => docOf% Ir.Illegal.owner
   | .unknownSource => docOf% Ir.Illegal.unknownSource
-  | .creates => docOf% Ir.Illegal.creates
+  | .tables => docOf% Ir.Illegal.tables
   | .wireType => docOf% Ir.Illegal.wireType
   | .stateType => docOf% Ir.Illegal.stateType
   | .minimum => docOf% Ir.Illegal.minimum

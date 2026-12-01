@@ -35,9 +35,15 @@ pub fn service() -> tazuna.Service(Records) {
 pub fn scope() -> tazuna.Scope {
   tazuna.scope(
     service: service(),
-    creates: [
-      tazuna.create(table: fn(records: Records) { records.stock }, at_most: 2),
-      tazuna.create(table: fn(records: Records) { records.holds }, at_most: 2),
+    tables: [
+      tazuna.table_bound(
+        table: fn(records: Records) { records.stock },
+        at_most: 2,
+      ),
+      tazuna.table_bound(
+        table: fn(records: Records) { records.holds },
+        at_most: 2,
+      ),
     ],
     others_at_most: 2,
     steps: 3,

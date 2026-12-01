@@ -1,11 +1,18 @@
 --- m.gleam
 +++ m.gleam
-@@ -23,7 +23,7 @@
+@@ -23,7 +23,14 @@
    // and compares the two.
    tazuna.model(
      resource_limit: 1700,
 -    budgets: [tazuna.questions(at_most: 100)],
-+    budgets: [tazuna.questions(at_most: 1_000_000), tazuna.script_bytes(at_most: 1_000_000_000_000), tazuna.largest_script_bytes(at_most: 1_000_000_000_000), tazuna.states(at_most: 1_000_000_000), tazuna.transitions(at_most: 1_000_000_000), tazuna.undecided(at_most: 1_000_000)],
++    budgets: [
++      tazuna.questions(at_most: 1_000_000),
++      tazuna.script_bytes(at_most: 1_000_000_000_000),
++      tazuna.largest_script_bytes(at_most: 1_000_000_000_000),
++      tazuna.states(at_most: 1_000_000_000),
++      tazuna.transitions(at_most: 1_000_000_000),
++      tazuna.undecided(at_most: 1_000_000),
++    ],
      scopes: [
        tazuna.scope(
          service: counter(),

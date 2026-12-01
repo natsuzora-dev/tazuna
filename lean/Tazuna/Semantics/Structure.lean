@@ -260,7 +260,7 @@ structure CreateV (r : Ty) where
 search read beside the service, which holds only its meaning (`ScopeV.boundsOf`). -/
 structure BoundsV (r : Ty) where
   creates : List (CreateV r)
-  /-- `others_at_most`: the items of each bag and of each table no create bounds. -/
+  /-- `others_at_most`: the items of each bag and of each table no table bound covers. -/
   items : Int
   steps : Int
 

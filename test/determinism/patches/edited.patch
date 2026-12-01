@@ -1,11 +1,10 @@
 --- m.gleam
 +++ m.gleam
-@@ -1,146 +1,151 @@
+@@ -1,146 +1,159 @@
 +// A comment that changes no meaning.
 +
-+
- import gleam/option.{type Option, None, Some}
 +import gleam/int
+ import gleam/option.{type Option, None, Some}
  import tazuna.{type CommandContext}
  
 -pub type Records {
@@ -14,7 +13,7 @@
 +  tazuna.model(resource_limit: 50_000_000, budgets: [], scopes: [
 +    tazuna.scope(
 +      service: counter(),
-+      creates: [],
++      tables: [],
 +      others_at_most: 1,
 +      steps: 3,
 +      explore_depth: 2,
@@ -109,25 +108,32 @@
 -        Added(got) -> [
 -          tazuna.request_command(command: send(), input: got, on_answer: fn(_a) {
 -            [Audited(got)]
-+        Added(amount_in) -> [
-+          tazuna.send_command(command: audit(), input: amount_in, on_answer: fn(_a) {
-+            [Audited(amount_in)]
-           }),
+-          }),
 -          tazuna.send_command(command: audit(), input: got, on_answer: fn(_a) {
+-            []
+-          }),
+-          audit_noting(got, Nil),
++        Added(amount_in) -> [
++          tazuna.send_command(
++            command: audit(),
++            input: amount_in,
++            on_answer: fn(_a) { [Audited(amount_in)] },
++          ),
 +          tazuna.send_command(
 +            command: audit(),
 +            input: amount_in + 1,
 +            on_answer: fn(_a) { [] },
 +          ),
 +          note_audit(amount_in, 0),
-+        ]
-+        Audited(amount_in) -> [
-+          tazuna.request_command(command: send(), input: amount_in, on_answer: fn(_a) {
-             []
-           }),
--          audit_noting(got, Nil),
          ]
 -        Audited(_) -> []
++        Audited(amount_in) -> [
++          tazuna.request_command(
++            command: send(),
++            input: amount_in,
++            on_answer: fn(_a) { [] },
++          ),
++        ]
        }
      },
    )
@@ -143,24 +149,27 @@
 -        Added(got) -> [
 -          tazuna.send_command(command: audit(), input: got, on_answer: fn(_a) {
 -            [Audited(got)]
+-          }),
 +        Added(amount_in) -> [
-+          tazuna.request_command(command: send(), input: amount_in, on_answer: fn(_a) {
-+            [Audited(amount_in)]
-           }),
--          tazuna.send_command(
--            command: audit(),
++          tazuna.request_command(
++            command: send(),
++            input: amount_in,
++            on_answer: fn(_a) { [Audited(amount_in)] },
++          ),
+           tazuna.send_command(
+             command: audit(),
 -            input: got + 1,
--            on_answer: fn(_a) { [] },
--          ),
++            input: amount_in,
+             on_answer: fn(_a) { [] },
+           ),
 -          audit_noting(got, 0),
--        ]
--        Audited(got) -> [
--          tazuna.request_command(command: send(), input: got, on_answer: fn(_a) {
-+          tazuna.send_command(command: audit(), input: amount_in, on_answer: fn(_a) {
-             []
-           }),
 +          note_audit(amount_in, Nil),
          ]
+-        Audited(got) -> [
+-          tazuna.request_command(command: send(), input: got, on_answer: fn(_a) {
+-            []
+-          }),
+-        ]
 +        Audited(_) -> []
        }
      },
@@ -182,7 +191,9 @@
 -    scenarios: [],
 +/// A generic helper written once and used at two types: each use is its own place.
 +fn note_audit(amount_in: Int, _note: note) -> tazuna.Effect(Event) {
-+  tazuna.send_command(command: audit(), input: amount_in, on_answer: fn(_a) { [] })
++  tazuna.send_command(command: audit(), input: amount_in, on_answer: fn(_a) {
++    []
++  })
 +}
 +
 +fn audit() -> tazuna.Command(Records, Event, Caller, Int, tazuna.Never) {
@@ -219,7 +230,7 @@
 -  tazuna.model(resource_limit: 50_000_000, budgets: [], scopes: [
 -    tazuna.scope(
 -      service: counter(),
--      creates: [],
+-      tables: [],
 -      others_at_most: 1,
 -      steps: 3,
 -      explore_depth: 2,
@@ -257,4 +268,3 @@
 +pub type Records {
 +  Records(total: Int, last: Option(Int))
 +}
-+

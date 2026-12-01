@@ -1,16 +1,16 @@
 --- m.gleam
 +++ m.gleam
-@@ -70,6 +70,9 @@
-         tazuna.values(of: tazuna.declare_command(check()), try: [
-           tazuna.ints([1]),
-         ]),
-+        tazuna.values(of: tazuna.declare_command(check_again()), try: [
-+          tazuna.ints([1]),
-+        ]),
-       ],
-     ),
-   ])
-@@ -154,6 +157,7 @@
+@@ -80,6 +80,9 @@
+           tazuna.values(of: tazuna.declare_command(check()), try: [
+             tazuna.ints([1]),
+           ]),
++          tazuna.values(of: tazuna.declare_command(check_again()), try: [
++            tazuna.ints([1]),
++          ]),
+         ],
+       ),
+     ],
+@@ -165,6 +168,7 @@
        tazuna.declare_command(open()),
        tazuna.declare_command(mark()),
        tazuna.declare_command(check()),
@@ -18,7 +18,7 @@
      ],
      machines: [],
      reactions: [],
-@@ -200,6 +204,44 @@
+@@ -211,6 +215,44 @@
  fn check() -> tazuna.Command(Marks, MarkEvent, Caller, Int, Miss) {
    tazuna.command(
      name: "check",

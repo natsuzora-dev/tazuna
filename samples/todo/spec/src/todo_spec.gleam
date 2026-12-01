@@ -317,8 +317,11 @@ fn remind_the_open_task() -> tazuna.Scenario(Records, Event, Caller) {
 fn scope() -> tazuna.Scope {
   tazuna.scope(
     service: service(),
-    creates: [
-      tazuna.create(table: fn(records: Records) { records.tasks }, at_most: 2),
+    tables: [
+      tazuna.table_bound(
+        table: fn(records: Records) { records.tasks },
+        at_most: 2,
+      ),
     ],
     others_at_most: 2,
     steps: 3,

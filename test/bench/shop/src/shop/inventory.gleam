@@ -410,9 +410,12 @@ fn restocking_adds_up() -> tazuna.Scenario(Records, Event, Caller) {
 pub fn scope() -> tazuna.Scope {
   tazuna.scope(
     service: service(),
-    creates: [
-      tazuna.create(table: fn(records: Records) { records.stock }, at_most: 3),
-      tazuna.create(
+    tables: [
+      tazuna.table_bound(
+        table: fn(records: Records) { records.stock },
+        at_most: 3,
+      ),
+      tazuna.table_bound(
         table: fn(records: Records) { records.reservations },
         at_most: 3,
       ),

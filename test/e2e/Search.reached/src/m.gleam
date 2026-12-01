@@ -44,7 +44,7 @@ pub fn model() -> tazuna.Model {
   tazuna.model(resource_limit: 50_000_000, budgets: [], scopes: [
     tazuna.scope(
       service: counter(),
-      creates: [],
+      tables: [],
       others_at_most: 1,
       steps: 5,
       explore_depth: 0,
@@ -54,7 +54,7 @@ pub fn model() -> tazuna.Model {
     ),
     tazuna.scope(
       service: probe(),
-      creates: [],
+      tables: [],
       others_at_most: 1,
       steps: 5,
       explore_depth: 5,

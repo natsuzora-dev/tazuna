@@ -43,7 +43,7 @@ pub fn model() -> tazuna.Model {
   tazuna.model(resource_limit: 50_000_000, budgets: [], scopes: [
     tazuna.scope(
       service: counter(),
-      creates: [],
+      tables: [],
       others_at_most: 1,
       steps: 5,
       explore_depth: 0,
@@ -53,7 +53,7 @@ pub fn model() -> tazuna.Model {
     ),
     tazuna.scope(
       service: marks(),
-      creates: [],
+      tables: [],
       others_at_most: 2,
       steps: 3,
       explore_depth: 0,
@@ -63,7 +63,7 @@ pub fn model() -> tazuna.Model {
     ),
     tazuna.scope(
       service: calendar_checks(),
-      creates: [],
+      tables: [],
       others_at_most: 1,
       steps: 1,
       explore_depth: 0,

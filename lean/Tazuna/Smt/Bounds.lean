@@ -1,7 +1,7 @@
 import Tazuna.Smt.EncodeExact
 import Tazuna.Semantics.Sites
 
-/-! The bounds a script checks within. `create(table:, at_most:)` bounds the records in one table of the records at any
+/-! The bounds a script checks within. `table_bound(table:, at_most:)` bounds the records in one table of the records at any
 time, so a table type gets as many slots as the largest `at_most` among the creates of that type (`boundSlots`): every
 table a create bounds fits, and one sort serves every table of the type, which the type-generic built-in encodings
 need. Where creates of one type differ, the smaller ones are terms: `createsT` says, of a records term, that each

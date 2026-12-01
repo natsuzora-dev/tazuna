@@ -81,7 +81,7 @@ pub type Domain
 pub type Budget
 
 /// At most how many records one table of the records holds at any time.
-pub type Create(records)
+pub type TableBound(records)
 
 /// After one event, another within a time, by a deadline the records keep.
 pub type Response(records, event)
@@ -396,10 +396,10 @@ pub fn model(
   panic as "tazuna's built-ins run only in the engine"
 }
 
-/// How far prove, explore and search look in `service`: records per table (`creates`); items per bag and per table no create bounds (`others_at_most`), which covers bags in records and values, tables in values, each machine's table of instances, the pending requests, and lists in records, inputs, answers and events; and inputs per run that search unrolls (`steps`, at least 1). The rest is `explore`'s, which stops after `explore_depth` inputs or once it keeps `explore_states` states, and tries, wherever a time enters a step, each instant the state holds and the state's time spread by each duration the spec writes and each of `waits`, with the millisecond before and after (a clock line spreads only what the state holds, and moves by each of `waits`), naming no timer or each timer due then, and tries the values of `values` for an input kind's Int, String and Date fields. prove and search name each bag and table type a bound gave slots, a machine's table by the machine.
+/// How far prove, explore and search look in `service`: records per table (`tables`, one `table_bound` per table field of the records); items per bag and per table no table bound covers (`others_at_most`), which covers bags in records and values, tables in values, each machine's table of instances, the pending requests, and lists in records, inputs, answers and events; and inputs per run that search unrolls (`steps`, at least 1). The rest is `explore`'s, which stops after `explore_depth` inputs or once it keeps `explore_states` states, and tries, wherever a time enters a step, each instant the state holds and the state's time spread by each duration the spec writes and each of `waits`, with the millisecond before and after (a clock line spreads only what the state holds, and moves by each of `waits`), naming no timer or each timer due then, and tries the values of `values` for an input kind's Int, String and Date fields. prove and search name each bag and table type a bound gave slots, a machine's table by the machine.
 pub fn scope(
   service _service: Service(records),
-  creates _creates: List(Create(records)),
+  tables _tables: List(TableBound(records)),
   others_at_most _others_at_most: Int,
   steps _steps: Int,
   explore_depth _explore_depth: Int,
@@ -469,10 +469,10 @@ pub fn undecided(at_most _at_most: Int) -> Budget {
 }
 
 /// At most this many records in the table field of the records that `table` reads, written `fn(r) { r.field }`, at any time.
-pub fn create(
+pub fn table_bound(
   table _table: fn(records) -> Table(k, v),
   at_most _at_most: Int,
-) -> Create(records) {
+) -> TableBound(records) {
   panic as "tazuna's built-ins run only in the engine"
 }
 

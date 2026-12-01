@@ -178,12 +178,12 @@ def _root_.Tazuna.Ir.ServiceV.holds (v : ServiceV) (t : Ty) : Bool :=
 
 /-- The bound of the spec a type's slots come from, as a bounds line names it. -/
 inductive SlotSource where
-  | creates
+  | tables
   | othersAtMost
   | longestLiteral
 
 def SlotSource.name : SlotSource → String
-  | .creates => "creates"
+  | .tables => "tables"
   | .othersAtMost => "others_at_most"
   | .longestLiteral => "longest literal"
 
@@ -193,7 +193,7 @@ def SlotSource.max (a b : Nat × SlotSource) : Nat × SlotSource := if a.1 < b.1
 theorem SlotSource.max_fst (a b : Nat × SlotSource) : (SlotSource.max a b).1 = Max.max a.1 b.1 := by
   simp only [SlotSource.max]; split <;> omega
 
-/-- The slots of a type with the bound they come from: its bound's (`creates` where a create bounds the table, else
+/-- The slots of a type with the bound they come from: its bound's (`tables` where a table bound covers the table, else
 `others_at_most`); a list a held value can hold (`heldTys`) `others_at_most`, any other list none; for a machine's
 instance table at least its instances bag's (`others_at_most`, or a longer literal of the keys), as it holds an
 instance per key of the bag; and at least the longest literal that writes its items. A records table of the same
@@ -202,7 +202,7 @@ def stepSlots (v : ServiceV) (b : BoundsV v.records) (lits : List (Ty × Nat)) (
   let bound : Nat × SlotSource := match t with
     | .table k w =>
       let own := (boundSlots b (.table k w),
-        if b.creates.any (·.bounds (.table k w)) then SlotSource.creates else .othersAtMost)
+        if b.creates.any (·.bounds (.table k w)) then SlotSource.tables else .othersAtMost)
       if v.machines.any (fun m => (Ty.same m.table (.table k w)).isSome) then
         SlotSource.max (SlotSource.max own (b.itemsNat, .othersAtMost)) (longestLit lits (.bag k), .longestLiteral)
       else own

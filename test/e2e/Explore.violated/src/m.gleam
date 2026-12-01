@@ -81,8 +81,8 @@ pub fn model() -> tazuna.Model {
   tazuna.model(resource_limit: 50_000_000, budgets: [], scopes: [
     tazuna.scope(
       service: replies(),
-      creates: [
-        tazuna.create(
+      tables: [
+        tazuna.table_bound(
           table: fn(records: ReplyRecords) { records.asked },
           at_most: 1,
         ),
@@ -98,7 +98,7 @@ pub fn model() -> tazuna.Model {
     ),
     tazuna.scope(
       service: counter(),
-      creates: [],
+      tables: [],
       others_at_most: 1,
       steps: 3,
       explore_depth: 3,
@@ -110,12 +110,12 @@ pub fn model() -> tazuna.Model {
     ),
     tazuna.scope(
       service: alarms(),
-      creates: [
-        tazuna.create(
+      tables: [
+        tazuna.table_bound(
           table: fn(records: AlarmRecords) { records.opened },
           at_most: 1,
         ),
-        tazuna.create(
+        tazuna.table_bound(
           table: fn(records: AlarmRecords) { records.armed },
           at_most: 1,
         ),
@@ -134,7 +134,7 @@ pub fn model() -> tazuna.Model {
     ),
     tazuna.scope(
       service: ledger(),
-      creates: [],
+      tables: [],
       others_at_most: 1,
       steps: 2,
       explore_depth: 1,

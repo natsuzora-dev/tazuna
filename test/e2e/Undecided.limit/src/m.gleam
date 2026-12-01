@@ -21,9 +21,15 @@ pub fn model() -> tazuna.Model {
   tazuna.model(resource_limit: 50_000_000, budgets: [], scopes: [
     tazuna.scope(
       service: watcher(),
-      creates: [
-        tazuna.create(table: fn(records: Records) { records.seen }, at_most: 2),
-        tazuna.create(table: fn(records: Records) { records.last }, at_most: 2),
+      tables: [
+        tazuna.table_bound(
+          table: fn(records: Records) { records.seen },
+          at_most: 2,
+        ),
+        tazuna.table_bound(
+          table: fn(records: Records) { records.last },
+          at_most: 2,
+        ),
       ],
       others_at_most: 1,
       steps: 5,

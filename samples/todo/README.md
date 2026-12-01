@@ -42,7 +42,7 @@ The first line says that the initial records keep the invariant `no title is emp
 ```
 
 The step lines read `Prove.withinBounds`, and the command exits 0.
-No step breaks its target while the state fits the model's slots, but a step can grow the task table past the two tasks that `creates` allows, and each line's `scope` lists that bound.
+No step breaks its target while the state fits the model's slots, but a step can grow the task table past the two tasks that its `table_bound` allows, and each line's `scope` lists that bound.
 
 The reminder runs as a job that a deployment schedules once a minute, so the machine's timer says `firing: tazuna.late_by_at_most(firing_bound())`.
 The response therefore promises 61 minutes, not an hour.

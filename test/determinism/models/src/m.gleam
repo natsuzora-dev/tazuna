@@ -52,7 +52,9 @@ pub fn spec() -> tazuna.Spec {
 fn scope(slots: Int) -> tazuna.Scope {
   tazuna.scope(
     service: tasks(),
-    creates: [tazuna.create(table: fn(r: Records) { r.tasks }, at_most: slots)],
+    tables: [
+      tazuna.table_bound(table: fn(r: Records) { r.tasks }, at_most: slots),
+    ],
     others_at_most: 1,
     steps: 3,
     explore_depth: 0,

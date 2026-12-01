@@ -59,7 +59,7 @@ So a target whose step line reads `Prove.unproved` keeps exit 2 unless a run bre
 `prove`, `explore` and `search` check the root module's `spec()` in a model, which `--model <name>` picks.
 The model holds no spec of its own, so every command judges the same `spec()`.
 
-The model gives the solver a fixed number of slots per collection, from `creates` and `others_at_most`.
+The model gives the solver a fixed number of slots per collection, from `tables` and `others_at_most`.
 Every collection type also gets at least as many slots as the longest list literal in the spec that writes its items, so every value the spec writes fits.
 A verdict speaks only of steps whose evaluation stays within the slots.
 Each line whose verdict rests on that names the model and lists in `bounds` every bound a step of the service can go past.

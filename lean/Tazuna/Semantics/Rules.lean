@@ -18,9 +18,9 @@ inductive Illegal where
   | owner
   /-- A subscription names a source that no service or external lists with that name and event type. -/
   | unknownSource
-  /-- In a model's scope, a table field of the service's records has no `create` bound or more than one, or a `create`'s
-  function is not written `fn(r) { r.field }` for a table field. -/
-  | creates
+  /-- In a model's scope, a table field of the service's records has no `table_bound` or more than one, or a
+  `table_bound`'s function is not written `fn(r) { r.field }` for a table field. -/
+  | tables
   /-- A type that crosses the wire holds a function or a fresh-id source. -/
   | wireType
   /-- The records type or a machine's state type holds a function or a fresh-id source: the state is durable data, so
@@ -28,7 +28,7 @@ inductive Illegal where
   | stateType
   /-- A number the spec or a model writes is below its least value: the service's `cascade`, a machine's
   `late_by_at_most` and a response's `within` below 0; in a model, the `resource_limit` below 1 and a budget below 0, and in a scope
-  `others_at_most`, a `create`'s `at_most` and `explore_depth` below 0, `steps`, `explore_states`, each of `waits` and a
+  `others_at_most`, a `table_bound`'s `at_most` and `explore_depth` below 0, `steps`, `explore_states`, each of `waits` and a
   value set's `outside_ids` below 1. A bound of no slots or a deadline before its trigger means nothing, and a search of
   no depth, a cap of no state, a wait of no time or a limit of no work would read as a verdict. -/
   | minimum
@@ -84,7 +84,7 @@ inductive Illegal where
   may compute theirs. -/
   | outsideIdName
   /-- A model gives a service no scope or more than one, or a scope to a service its spec does not have; a scope's
-  create bounds read records of another type than its service's; a value set names no input kind of its service, or
+  table bounds read records of another type than its service's; a value set names no input kind of its service, or
   one input kind twice, or one leaf type twice; the model's budgets list one measure twice. The scope is what prove,
   explore and search check a service in, so each service has exactly one, and every value set names what it tries; a
   measure has one budget, so no line's verdict hangs on which of two applies. -/
@@ -824,8 +824,8 @@ def ModelV.leasts (m : ModelV) : List Least :=
     let row (name : String) (value least : Int) : Least := ⟨sc.service, name, value, least, false⟩
     [row "others_at_most" sc.items 0, row "steps" sc.steps 1] ++
       sc.creates.map (fun c => row (match c.reads with
-        | some t => s!"create {t} at_most"
-        | none => "create at_most") c.atMost 0) ++
+        | some t => s!"table_bound {t} at_most"
+        | none => "table_bound at_most") c.atMost 0) ++
       [row "explore_depth" sc.exploreDepth 0, row "explore_states" sc.exploreStates 1] ++
       sc.waits.zipIdx.map (fun (w, k) => ⟨sc.service, s!"waits[{k + 1}]", w, 1, true⟩) ++
       sc.values.flatMap fun vs => vs.domains.filterMap fun
@@ -833,7 +833,7 @@ def ModelV.leasts (m : ModelV) : List Least :=
         | _ => none
 
 /-- Every broken rule of the model's own, whose user types are `T`: its scopes against the services of `spec`, each table
-of a service's records with one create bound, and no number below its least value. -/
+of a service's records with one table bound, and no number below its least value. -/
 def ModelV.illegal (T : List TypeDecl) (spec : SpecV) (m : ModelV) : List Finding :=
   let services := spec.services.map (·.name)
   let limit := Least.findings m.leasts ++ (duplicates (m.budgets.map (·.measure.dslName))).map fun n =>
@@ -845,7 +845,7 @@ def ModelV.illegal (T : List TypeDecl) (spec : SpecV) (m : ModelV) : List Findin
     | [] => [(Finding.of .model s!"{v.name} has no scope; give it one in the model's scopes")]
     | [sc] =>
       let records := if sc.creates.isEmpty || (Ty.same sc.records v.records).isSome then [] else
-        [(Finding.of .model s!"{v.name}: the scope's create bounds read records of another type than the service's")]
+        [(Finding.of .model s!"{v.name}: the scope's table bounds read records of another type than the service's")]
       let values := (sc.values.filter fun vs => !v.inputKind vs.input).map (fun vs =>
           (Finding.of .model s!"{v.name}: the values of the {vs.text v} are of no input kind of the service")) ++
         (duplicates (sc.values.map (·.text v))).map (fun n =>
@@ -856,11 +856,11 @@ def ModelV.illegal (T : List TypeDecl) (spec : SpecV) (m : ModelV) : List Findin
       let tables := tableFields T v.records
       let reads := b.creates.map fun c => c.reads.filter tables.contains
       let creates := (tables.filterMap fun t => match (reads.filter (· == some t)).length with
-          | 0 => some (Finding.of .creates s!"{v.name}: the table {t} needs a create bound")
+          | 0 => some (Finding.of .tables s!"{v.name}: the table {t} needs a table bound")
           | 1 => none
-          | _ => some (Finding.of .creates s!"{v.name}: the table {t} has more than one create bound")) ++
+          | _ => some (Finding.of .tables s!"{v.name}: the table {t} has more than one table bound")) ++
         ((reads.filter (·.isNone)).map fun _ =>
-          (Finding.of .creates s!"{v.name}: a create bound reads no table field of the records"))
+          (Finding.of .tables s!"{v.name}: a table bound reads no table field of the records"))
       records ++ values ++ creates
     | _ => [(Finding.of .model s!"{v.name} has more than one scope")]
   limit ++ unknown ++ perService

@@ -35,7 +35,7 @@ pub fn scope() -> tazuna.Scope {
   tazuna.scope(
     service: orders(),
     // mismatch
-    creates: [tazuna.create(table: fn(s: Stock) { s.items }, at_most: 2)],
+    tables: [tazuna.table_bound(table: fn(s: Stock) { s.items }, at_most: 2)],
     others_at_most: 1,
     steps: 1,
     explore_depth: 1,

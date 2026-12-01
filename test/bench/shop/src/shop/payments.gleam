@@ -535,8 +535,8 @@ fn screening_ends_within_5_minutes() -> tazuna.Response(Records, Event) {
 pub fn scope() -> tazuna.Scope {
   tazuna.scope(
     service: service(),
-    creates: [
-      tazuna.create(
+    tables: [
+      tazuna.table_bound(
         table: fn(records: Records) { records.payments },
         at_most: 3,
       ),
