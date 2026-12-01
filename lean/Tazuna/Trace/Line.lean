@@ -162,8 +162,9 @@ theorem Line.ofWire_toWire (l : Line) : Line.ofWire l.toWire = .ok l := by
   | _ => simp [Line.toWire, Line.ofWire, Line.read, Wire.keys, List.lookup, bind, Except.bind, pure, Except.pure]
 
 /-! Text. A line of text is JSON, which `Wire.parse` reads with the primitives of Lean's JSON parser (strings,
-numbers, white space) and Lean's JSON library prints. A number is integer digits, and an object holds each key once:
-Lean's own parser keeps the last of a repeated key, so a line could carry a value no reader of it sees. -/
+numbers, white space) and Lean's JSON library prints. A number is integer digits, at most `maxDigits` of them, and an
+object holds each key once: Lean's own parser keeps the last of a repeated key, so a line could carry a value no
+reader of it sees. -/
 
 open Lean (Json JsonNumber)
 
@@ -179,6 +180,25 @@ def Wire.text (w : Wire) : String := w.toJson.compress
 
 section
 open Std.Internal.Parsec Std.Internal.Parsec.String
+
+/-- The most digits a number may have. Building a number costs time quadratic in its digits (100,000 digits took 2 s,
+a million 4 minutes), so Python reads at most 4300 digits of an int from text by default (CVE-2020-10735); the
+bound is Python's. -/
+def maxDigits : Nat := 4300
+
+/-- A number's digits as `Json.Parser.nat` reads them, a leading zero being the whole number, but at most
+`maxDigits` of them. -/
+partial def wireNat : Parser Nat := do
+  if (← peek!) == '0' then skip; return 0
+  Json.Parser.lookahead (fun c => '1' <= c && c <= '9') "1-9"
+  go 0 0
+where
+  go (acc k : Nat) : Parser Nat := do
+    let some c ← peek? | return acc
+    if !('0' <= c && c <= '9') then return acc
+    if k == maxDigits then fail s!"a number has more than {maxDigits} digits"
+    skip
+    go (10 * acc + (c.val - '0'.val).toNat) (k + 1)
 
 mutual
 partial def wireArray (acc : Array Wire) : Parser (Array Wire) := do
@@ -218,7 +238,7 @@ partial def wireAny : Parser Wire := do
   else if c == 't' then skipString "true"; ws; return .bool true
   else if c == 'n' then skipString "null"; ws; return .null
   else if c == '-' || ('0' <= c && c <= '9') then
-    let n := (← Json.Parser.numSign) * (← Json.Parser.nat)
+    let n := (← Json.Parser.numSign) * (← wireNat)
     -- Lean's parser multiplies an exponent out (`1e999999999` is a number of a billion digits), so a number is
     -- digits only.
     if !(← isEof) then
@@ -239,5 +259,6 @@ end
 #guard Wire.parse "{\"time\":0, \"in\":\"clock\"}" == .ok (.obj [("time", .num 0), ("in", .str "clock")])
 #guard (Wire.parse "1.5").toOption.isNone && (Wire.parse "2e1").toOption.isNone
 #guard Wire.parse "[-12,0]" == .ok (.arr [.num (-12), .num 0]) && (Wire.parse "01").toOption.isNone
+#guard Wire.parse ("-" ++ "".pushn '9' maxDigits) == .ok (.num (1 - 10 ^ maxDigits))
 
 end Tazuna.Trace
