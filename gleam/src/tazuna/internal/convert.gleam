@@ -7,8 +7,10 @@
 import glance as g
 import gleam/bit_array
 import gleam/dict.{type Dict}
+import gleam/int
 import gleam/list
 import gleam/option.{type Option, None, Some}
+import gleam/order
 import gleam/result
 import gleam/set.{type Set}
 import gleam/string
@@ -461,13 +463,26 @@ fn partition(results: List(Result(a, e))) -> #(List(a), List(e)) {
   )
 }
 
+/// Stops with the findings, in the order the engine prints its refusals: by file, line and column, one without a
+/// position after those with one.
 fn bail(
   findings: List(Finding),
   next: fn() -> Result(a, List(Finding)),
 ) -> Result(a, List(Finding)) {
   case findings {
     [] -> next()
-    _ -> Error(findings)
+    _ -> Error(list.sort(findings, by_place))
+  }
+}
+
+fn by_place(a: Finding, b: Finding) -> order.Order {
+  use <- order.lazy_break_tie(string.compare(a.file, b.file))
+  case a.at, b.at {
+    Some(x), Some(y) ->
+      order.break_tie(int.compare(x.line, y.line), int.compare(x.col, y.col))
+    Some(_), None -> order.Lt
+    None, Some(_) -> order.Gt
+    None, None -> order.Eq
   }
 }
 

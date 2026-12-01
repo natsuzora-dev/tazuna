@@ -247,6 +247,17 @@ def one {α : Type} (e : Except LoadError α) : Except (List LoadError) α := e.
 def _root_.Tazuna.Ir.Elab.LoadError.same (a b : LoadError) : Bool :=
   a.file == b.file && a.pos == b.pos && a.message == b.message
 
+/-- Whether `a` prints before `b`: by file, line and column, as tsc and rustc order their errors, one without a file
+or a position after those with one. -/
+def _root_.Tazuna.Ir.Elab.LoadError.before (a b : LoadError) : Bool :=
+  let noneLast {α : Type} [Ord α] : Option α → Option α → Ordering
+    | some x, some y => compare x y
+    | some _, none => .lt
+    | none, some _ => .gt
+    | none, none => .eq
+  (noneLast a.file b.file |>.then (noneLast (a.pos.map (·.line)) (b.pos.map (·.line)))
+    |>.then (noneLast (a.pos.map (·.col)) (b.pos.map (·.col)))) != .gt
+
 /-- The state elaboration starts in: no definitions yet. -/
 def St.empty {T : List TypeDecl} : St T Defs.nil := { G := [], defs := .nil, pre := .refl, done := [] }
 
@@ -256,8 +267,8 @@ program holds only its roots and the instances they demand: a copy at type varia
 and handles would give the pending table and the layout types that have no value.
 
 Each global is elaborated on its own, from the state the ones before it left, so an error stops only that global's
-elaboration: every global's first error is reported, each once, in the globals' order (by name), as a compiler reports
-each definition's errors and goes on to the next. -/
+elaboration: every global's first error is reported, each once, by file, line and column (`LoadError.before`), as a
+compiler reports each definition's errors and goes on to the next. -/
 def prepare (p : Surface.Program) (root : String) : Except (List LoadError) Prepared := do
   let fileOf (g : String) := p.sources.lookup (moduleOf g)
   let user ← one <| userTypes fileOf p.types p.aliases
@@ -271,7 +282,7 @@ def prepare (p : Surface.Program) (root : String) : Except (List LoadError) Prep
     match (demand c g.name (g.sig.tvars.zipIdx.map fun (_, k) => Ty.param k) : M T Defs.nil Unit).run st with
     | .ok ((), st') => (st', errors)
     | .error e => (st, if errors.any e.same then errors else errors ++ [e])
-  unless errors.isEmpty do throw errors
+  unless errors.isEmpty do throw (errors.mergeSort LoadError.before)
   return ⟨T, c⟩
 
 /-- Elaborates the global `name`, which must be a function of type `rootTy` without type variables, from the state

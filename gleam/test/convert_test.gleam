@@ -185,6 +185,14 @@ pub fn a_constant_whose_value_leaves_its_type_open_needs_its_type_test() {
   assert f.at == Some(ir.At(1, 1))
 }
 
+pub fn findings_print_in_source_order_test() {
+  let text =
+    "pub fn a() -> Int {\n  panic\n}\n\npub fn b() -> Int {\n  todo\n}\n\npub fn c() -> Int {\n  echo 1\n}"
+  let assert Error(findings) = convert_text(text)
+  assert list.map(findings, fn(f) { f.at })
+    == [Some(ir.At(2, 3)), Some(ir.At(6, 3)), Some(ir.At(10, 3))]
+}
+
 pub fn a_finding_is_one_json_line_test() {
   let text = "pub fn f() -> Int {\n  panic\n}"
   let assert Error([f]) = convert_text(text)
