@@ -41,11 +41,31 @@ pub fn spec() -> tazuna.Spec {
 /// over the inputs a state tries with those values, so explore's share of the
 /// run is about 6 million transitions.
 pub fn model() -> tazuna.Model {
-  tazuna.model(resource_limit: 50_000_000, budgets: [], scopes: [
-    catalog.scope(),
-    orders.scope(),
-    inventory.scope(),
-    payments.scope(),
-    shipping.scope(),
-  ])
+  tazuna.model(
+    resource_limit: 50_000_000,
+    // Each budget was fixed before its first measurement from the wall times in
+    // ../performance-budget (prove 120 s, explore 90 s, search 90 s at --jobs 4).
+    budgets: [
+      // 120 s of prove at --jobs 4 is 480 solver-seconds, and the 3-services
+      // bench's questions average 0.12 s of wall time each at --jobs 4, so about
+      // 1500 questions fit. explore and search count prove's questions too.
+      tazuna.questions(at_most: 1500),
+      // z3 read a 12 MB script in about 0.9 s, so 512 MiB keeps reading all
+      // scripts near 10 s at --jobs 4.
+      tazuna.script_bytes(at_most: 536_870_912),
+      // A state stays in memory: 3-services' take 1.6 KB each, and a shop state
+      // holds several tables of records, so take 4 times that; 150,000 states
+      // then keep about 1 GB.
+      tazuna.states(at_most: 150_000),
+      // Every question decides at the default resource limit.
+      tazuna.undecided(at_most: 0),
+    ],
+    scopes: [
+      catalog.scope(),
+      orders.scope(),
+      inventory.scope(),
+      payments.scope(),
+      shipping.scope(),
+    ],
+  )
 }
