@@ -1,8 +1,8 @@
 #!/bin/sh
 # Runs a bench spec as a user runs it and reports each run's wall time: check, prove from an empty cache and again
 # from the cache, explore from prove's cache, and search, which runs prove, explore and search, from an empty cache.
-# The counts are the budgets on the spec's model, which each run prints as Budget lines; a Budget.over line fails the
-# script (exit 1). A `wall-times` file in the spec's directory gives reference wall times, one `<run>.seconds <number>`
+# The budgets on the spec's model bound its measures, which each run prints as Budget lines; a Budget.over line fails
+# the script (exit 1). A `wall-times` file in the spec's directory gives reference wall times, one `<run>.seconds <number>`
 # per line, which are only printed beside the measured ones, since wall time differs by machine; a line of another form
 # exits 3. It also prints the prove cache's answers and size, and the kinds of the lines prove and search printed.
 # shop is a realistic spec with budgets; each N-service directory is one spec of N alike services (a create-bounded

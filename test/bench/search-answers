@@ -23,6 +23,6 @@ mkdir -p "$out"
 echo "$code" >"$out/exit"
 cp -R "$work/search.jsonl" "$work/traces" "$out/"
 if grep '"kind":"Budget\.over"' "$work/search.jsonl"; then
-  echo "search-answers: a count is over its budget on the spec's model"
+  echo "search-answers: a measure is over its budget on the spec's model"
   exit 1
 fi

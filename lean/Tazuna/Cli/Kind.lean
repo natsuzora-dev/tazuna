@@ -191,15 +191,16 @@ inductive Tazuna.Kind : Type
   | explain
   /-- The engine's version, which is the Gleam package's: `tazuna-engine` with no arguments prints it. -/
   | version
-  /-- A count of the run is within the model's budget for it (`budgets`): `measure` names the count, `value` is the
-  run's and `atMost` the budget's. The counts are the scripts the questions send the solver, an answer the cache keeps
+  /-- A measure of the run is within the model's budget for it (`budgets`): `measure` names it, `value` is the run's
+  and `atMost` the budget's. The measures are the scripts the questions send the solver, an answer the cache keeps
   counted as sent (`questions`), their bytes together (`scriptBytes`), the largest one's bytes (`largestScriptBytes`),
-  the states explore keeps over every service and depth (`states`), the transitions it runs and checks over every
-  service (`transitions`), and the Undecided lines (`undecided`). Each depends on the spec, the model, `--only` and the
+  the states explore keeps over every service and depth (`states`, the sum of `Explore.covered`'s `states`), the
+  transitions it runs and checks over every service (`transitions`, the sum of its `transitions`), and the Undecided
+  lines (`undecided`). Each depends on the spec, the model, `--only` and the
   engine, never on the machine, the schedule or the cache. A run prints one such line or `Budget.over` per budget it
   measures, before its `Target.final` lines, and none where it is left unfinished. -/
   | budgetWithin
-  /-- A count of the run is over the model's budget for it, with the fields of `Budget.within`: the spec or the model
+  /-- A measure of the run is over the model's budget for it, with the fields of `Budget.within`: the spec or the model
   makes the run spend more than the budget allows, so one of the three must change. -/
   | budgetOver
   /-- The run's `--timeout` passed, or a solver ran past the wall-clock safety net of ten minutes per question, before

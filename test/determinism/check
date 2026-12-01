@@ -5,9 +5,10 @@
 # --only, must print some of the full run's lines, each the same apart from `assumes`: an invariant --only leaves out
 # is not proved in that run, so it is assumed. search, which runs prove, explore and search, run the same ways, must
 # print the same lines and write the same files, and with --only the files it writes must be the full run's. The
-# --jobs runs bound every count a model bounds, far above what the specs reach, so their lines carry the counts, which
-# must not be zero. A question that exhausts z3's resource limit is undecided the same way on a loaded machine: the
-# e2e spec whose question does so, proved while the --jobs 4 run loads the machine, must print the e2e case's lines.
+# --jobs runs bound every measure a model bounds, far above what the specs reach, so their lines carry the measures,
+# which must not be zero. A question that exhausts z3's resource limit is undecided the same way on a loaded machine:
+# the e2e spec whose question does so, proved while the --jobs 4 run loads the machine, must print the e2e case's
+# lines.
 # Usage: test/determinism/check <engine> <the Gleam package's build/dev directory>
 set -eu
 here=$(cd "$(dirname "$0")" && pwd)
