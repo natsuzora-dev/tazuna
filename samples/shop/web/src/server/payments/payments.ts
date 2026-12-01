@@ -48,7 +48,7 @@ export function createPayments({ db, clock, gateway }: { db: PaymentsDb; clock: 
   return {
     get: (orderId: string) => db.select().from(payments).where(eq(payments.orderId, orderId)).get(),
 
-    /** Charges an order once. Orders never asks for nothing; if it did, its payment deadline cancels the order. */
+    /** Charges an order once; an amount that is not positive starts no charge. */
     charge(orderId: string, amount: number) {
       afterCommit((tx) => {
         if (amount <= 0 || tx.select().from(payments).where(eq(payments.orderId, orderId)).get()) return;
