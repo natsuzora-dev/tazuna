@@ -1,6 +1,4 @@
-{"cause":"notJson","kind":"Trace.invalid","line":2,"message":"offset 4321: a number has more than 4300 digits","trace":"traces/digits.jsonl"}
 {"cause":"notJson","kind":"Trace.invalid","line":2,"message":"offset 30: the key time appears twice","trace":"traces/duplicate-key.jsonl"}
-{"cause":"notJson","kind":"Trace.invalid","line":2,"message":"offset 22: a number has a fraction or an exponent","trace":"traces/exponent.jsonl"}
 {"cause":"extraKey","key":"extra","kind":"Trace.invalid","line":2,"trace":"traces/extra-key.jsonl"}
 {"cause":"notType","handle":"find","kind":"Trace.invalid","line":2,"trace":"traces/fresh-string.jsonl","what":"input"}
 {"cause":"noHeader","kind":"Trace.invalid","line":1,"trace":"traces/header-key.jsonl"}

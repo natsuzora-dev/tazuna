@@ -1,4 +1,2 @@
 check other --ir ir.json
 check m --ir duplicate-key.json
-check m --ir exponent.json
-check m --ir digits.json

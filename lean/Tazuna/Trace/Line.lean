@@ -260,5 +260,6 @@ end
 #guard (Wire.parse "1.5").toOption.isNone && (Wire.parse "2e1").toOption.isNone
 #guard Wire.parse "[-12,0]" == .ok (.arr [.num (-12), .num 0]) && (Wire.parse "01").toOption.isNone
 #guard Wire.parse ("-" ++ "".pushn '9' maxDigits) == .ok (.num (1 - 10 ^ maxDigits))
+#guard (Wire.parse ("".pushn '9' (maxDigits + 1))).toOption.isNone
 
 end Tazuna.Trace

@@ -1,4 +1,2 @@
 {"kind":"Internal.invalidIr","message":"the IR's root is m.spec, but the launcher was asked for other"}
 {"kind":"Internal.invalidIr","message":"not JSON: offset 125: the key constants appears twice"}
-{"kind":"Internal.invalidIr","message":"not JSON: offset 15: a number has a fraction or an exponent"}
-{"kind":"Internal.invalidIr","message":"not JSON: offset 4314: a number has more than 4300 digits"}
