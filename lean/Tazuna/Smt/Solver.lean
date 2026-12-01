@@ -97,14 +97,23 @@ def Solver.drain (s : Solver) : IO Unit := do
 /-- What a solver call throws past the run's deadline or the safety net. -/
 def cutOff : IO.Error := .userError "the run's --timeout passed, or a solver ran past the wall-clock safety net"
 
-/-- z3 beside the engine's executable, where the launcher puts the z3 it fetched with the engine; else z3 on PATH, as
-for an engine built from lean/ that `TAZUNA_ENGINE` names. On Windows both places hold `z3.exe`, which a search of PATH
-by name (`Solver.executable`) finds only with its extension. -/
+/-- z3 beside the engine's executable, where the launcher puts the z3 it fetched with the engine; else the first z3 on
+PATH, as for an engine built from lean/ that `TAZUNA_ENGINE` names (`z3.exe` on Windows in both places). The path is
+made absolute once, so the file `Solver.digest` reads is the one every process starts: on Windows, starting a bare name
+searches the engine's directory and the current directory before PATH. -/
 def Solver.find : IO Solver := do
   let file := if System.Platform.isWindows then "z3.exe" else "z3"
   let beside := (← IO.appDir) / file
-  let path := if ← beside.pathExists then beside.toString else file
-  return { path, running := some (← IO.mkRef 0), stop := some (← RunStop.new none) }
+  let found ← if ← beside.pathExists then pure beside else onPath file
+  return { path := (← IO.FS.realPath found).toString, running := some (← IO.mkRef 0),
+           stop := some (← RunStop.new none) }
+where
+  onPath (file : String) : IO System.FilePath := do
+    let some dirs ← IO.getEnv "PATH" | throw (.userError s!"{file} is not beside the engine and PATH is not set")
+    for d in dirs.splitOn System.SearchPath.separator.toString do
+      let candidate := System.FilePath.mk d / file
+      if ← candidate.pathExists then return candidate
+    throw (.userError s!"{file} is not beside the engine or on PATH")
 
 /-- z3 prints a value with `let` aliases, which values in SMT-LIB's model syntax do not have, beyond depth 5 and for a
 part of size 10 or more that occurs twice; both limits are raised so every value prints as a term. -/
@@ -148,22 +157,11 @@ where
     finally
       if let some r := s.running then r.modify (· - 1)
 
-/-- The executable `s.path` names: itself where it has a directory part, else the first one on PATH, as starting the
-process finds it. -/
-def Solver.executable (s : Solver) : IO System.FilePath := do
-  let path : System.FilePath := s.path
-  if path.components.length > 1 then return path
-  let some dirs ← IO.getEnv "PATH" | throw (.userError s!"{s.path} has no directory and PATH is not set")
-  for d in dirs.splitOn System.SearchPath.separator.toString do
-    let candidate := System.FilePath.mk d / path
-    if ← candidate.pathExists then return candidate
-  throw (.userError s!"{s.path} is not on PATH")
-
 /-- Which z3 build answers, for the cache directory that keeps its answers apart from every other build's: the
 SHA-256 of its executable and of the version it prints, which also tells apart builds that load their solver from a
 shared library. -/
 def Solver.digest (s : Solver) : IO String := do
-  let binary := Sha256.hex (← IO.FS.readBinFile (← s.executable))
+  let binary := Sha256.hex (← IO.FS.readBinFile s.path)
   let out ← IO.Process.output { cmd := s.path, args := #["-version"] }
   return Sha256.hex (frame [binary, out.stdout.trimAscii.toString]).toUTF8
 
