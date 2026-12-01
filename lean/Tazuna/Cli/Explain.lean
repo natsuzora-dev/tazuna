@@ -205,10 +205,10 @@ def TestKind.explanation : TestKind → Explanation
     [service, scenario, step, cause, what, handle, count, ms, rules]⟩
 
 def ProveKind.explanation : ProveKind → Explanation
-  | .proved => ⟨docOf% ProveKind.proved, .theorems [`Tazuna.Smt.line_proved, `Tazuna.Smt.response_holds],
+  | .proved => ⟨docOf% ProveKind.proved, .theorems [`Tazuna.Smt.line_proved, `Tazuna.Smt.resp_line_proved],
     questionFields ++ [assumes]⟩
   | .withinBounds => ⟨docOf% ProveKind.withinBounds,
-    .theorems [`Tazuna.Smt.line_within, `Tazuna.Smt.run_lines, `Tazuna.Smt.response_scoped,
+    .theorems [`Tazuna.Smt.line_within, `Tazuna.Smt.run_lines, `Tazuna.Smt.resp_line_within,
       `Tazuna.Smt.boundReached_iff],
     questionFields ++ [assumes, scope, widened]⟩
   | .violated => ⟨docOf% ProveKind.violated, initEvaluated, questionFields ++ [fromField, state, Field.violated, assumes]⟩
@@ -294,7 +294,7 @@ def explanation : Kind → Explanation
     [Field.model, Field.measure, Field.spent, Field.atMost]⟩
   | unfinished => ⟨docOf% Kind.unfinished, .notAVerdict, [Field.cause, Field.targets]⟩
   | final => ⟨docOf% Kind.final, .theorems [`Tazuna.Smt.faultVerdict_proved, `Tazuna.Smt.faultVerdict_within,
-      `Tazuna.Smt.commuteVerdict_within],
+      `Tazuna.Smt.commuteVerdict_within, `Tazuna.Smt.responseVerdict_proved, `Tazuna.Smt.responseVerdict_within],
       [Field.service, Field.target, Field.verdict]⟩
 
 /-- Every theorem `explain` names: lean/Tazuna/Axioms.lean fails the build unless each is one of its roots. -/

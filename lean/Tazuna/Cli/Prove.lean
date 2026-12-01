@@ -10,6 +10,7 @@ import Tazuna.Smt.RespStepThm
 import Tazuna.Ir.Canonical
 import Tazuna.Ir.Content
 import Tazuna.Smt.CommuteVerdict
+import Tazuna.Smt.ResponseVerdict
 import Tazuna.Semantics.FaultCover
 
 /-! The `prove` command: for each target of each service, the base case by evaluating the initial state and one
@@ -751,7 +752,23 @@ def proveStage (cm : CheckedModel) (name : String) (opts : Options) (runStop : R
       | .respBound _ _ t' reached => reached && t' == t
       | .undecided _ _ _ (some t') _ => t' == t
       | _ => false
-    let skippedAny (t : Target) := skips.any (·.2 == t)
+    -- Each input kind's statuses about the response `t` (`responseVerdict`); a refused encoding is no answer. Each
+    -- question gives one line, so a question with no line of its own kind is the one an undecided line answers.
+    let respStatus (t : Target) (k : Nat) : RespStatus :=
+      let here (r : Report) := (stepOf r).index? == some k
+      let about (r : Report) : Option Status := match r with
+        | .respBound _ _ t' _ | .unsat _ _ (some t') | .violated _ _ t' _ | .undecided _ _ _ (some t') _ =>
+          if here r && t' == t then some r.status else none
+        | _ => none
+      let undecided := rs.any (about · == some .undecided)
+      let statusOf (r? : Option Report) : Status := match r? with
+        | some r => r.status
+        | none => if undecided then .undecided else .skipped
+      if sc.refused.contains k then ⟨.undecided, .undecided⟩
+      else if skips.any fun (st, t') => t' == t && st.index? == some k then ⟨.skipped, .skipped⟩
+      else
+        ⟨statusOf (rs.find? fun r => (about r).isSome && r matches .respBound ..),
+          statusOf (rs.find? fun r => (about r).isSome && (r matches .unsat .. || r matches .violated ..))⟩
     -- Each commute place's statuses, by the index its lines carry (`commuteVerdict`).
     let pairStatus (k : Nat) (unasked : Bool) : PairStatus :=
       let here (st : LineStep) := match st with
@@ -778,13 +795,13 @@ def proveStage (cm : CheckedModel) (name : String) (opts : Options) (runStop : R
               | some (.fault g') => g'.meets g
               | _ => false)
       | .response _ =>
-        if !sc.initHolds || skippedAny t then (.open, none)
-        else if (lines t).any (·.status == .sat) then (.open, some (.prove .unproved))
-        else if !sc.refused.isEmpty || boundOpen || (lines t).any (·.status == .undecided) then
-          (.open, firstUndecided (· == some t))
-        else match reach (respLeft t) with
-          | none => (.settled, some (.prove .proved))
-          | some _ => (.pastSlots, some (.prove .withinBounds))
+        if !sc.initHolds then (.open, none)
+        else match responseVerdict ((List.range sc.kinds).map (respStatus t)) sc.fits statuses with
+          | .proved => (.settled, some (.prove .proved))
+          | .withinBounds => (.pastSlots, some (.prove .withinBounds))
+          | .unproved => (.open, some (.prove .unproved))
+          | .skipped => (.open, none)
+          | .undecided => (.open, firstUndecided (· == some t))
       -- No commute target is settled: no theorem yet says two kinds no step has waiting together commute past the
       -- slots, so explore looks past them for every target.
       | .commute .. =>

@@ -23,6 +23,7 @@ import Tazuna.Semantics.StepSame
 import Tazuna.Smt.Commute
 import Tazuna.Smt.CommuteLine
 import Tazuna.Smt.CommuteVerdict
+import Tazuna.Smt.ResponseVerdict
 import Tazuna.Smt.Lines
 import Tazuna.Smt.Runs
 import Tazuna.Smt.Sorts
@@ -249,14 +250,20 @@ elab "#check_tazuna_reach" : command => do
     -- last fault nowhere faults at its last step by a fault the target covers (`unrollOne_covers` with the break goal:
     -- the break step of such a run holds its assertions).
     ``Tazuna.Smt.breakCert_sound,
-    -- T7, a response by induction over steps (Lamport sec 3.3): where every input kind's response target question is
-    -- unsat, no run on valid inputs whose steps stay within the slots, the response's functions
-    -- included, violates it (Prove.withinBounds); where every bound question and response bound question is unsat too
-    -- and every input and the initial state fit, no such run at all, at any length (Prove.proved). The target question
-    -- asks whether a step opens a trigger with no deadline in time, lets a waiting deadline go or move later without its
-    -- answer, or is a clock line the step takes moving time past one; `not_violated` turns those one-step facts into
-    -- the run's.
-    ``Tazuna.Smt.response_scoped, ``Tazuna.Smt.response_holds,
+    -- T7 per line (Prove.proved and Prove.withinBounds of a response): one input kind's response line speaks of the
+    -- steps only its questions cover, from a state a run on valid inputs reaches from an initial state whose
+    -- invariants hold (`state_keeps`, as `response_scoped` uses it), and of every such state where every bound
+    -- question is unsat and every input and the initial state fit (`run_within`). The target question asks whether a
+    -- step opens a trigger with no deadline in time, lets a waiting deadline go or move later without its answer, or
+    -- is a clock line the step takes moving time past one.
+    ``Tazuna.Smt.resp_line_within, ``Tazuna.Smt.resp_line_proved,
+    -- T7, a response by induction over steps (Lamport sec 3.3), read from the answers (Target.final): where
+    -- `responseVerdict` reads a response as proved or within the bounds from statuses that read the service's
+    -- questions, every input kind's response target question is unsat, so no run on valid inputs whose steps stay
+    -- within the slots, the response's functions included, violates it (`response_scoped`); where it reads proved,
+    -- every bound question and response bound question is unsat too and every input and the initial state fit, so no
+    -- such run at all, at any length (`response_holds`). `not_violated` turns the one-step facts into the run's.
+    ``Tazuna.Smt.responseVerdict_within, ``Tazuna.Smt.responseVerdict_proved,
     -- Check's wireType rule reads every wire type, so a user's spec never fails `Checked.wire`: a function on the wire
     -- is Illegal.wireType, and only a loader bug is left to break it (exit 4).
     ``Tazuna.Ir.wireTys_wire]
