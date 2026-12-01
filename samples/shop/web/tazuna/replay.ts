@@ -78,6 +78,7 @@ async function replay(lines: Json[], service: string): Promise<Line[]> {
     if (!line.in) continue;
     clock.set(start + line.time);
     const before = lines.slice(0, index);
+    const written = recorder.lines.length;
     switch (line.in) {
       case "request": {
         const op = mapping.requests.find((request) => request.name === line.name);
@@ -139,6 +140,11 @@ async function replay(lines: Json[], service: string): Promise<Line[]> {
         break;
       }
     }
+    // An input the recorder missed leaves the recorded trace without it, and verify would pass a trace that checks
+    // nothing about that input.
+    if (!recorder.lines.slice(written).some((recorded) => recorded.in)) {
+      throw new Error(`${service} recorded no in line for ${JSON.stringify(line)}`);
+    }
   }
   return recorder.lines;
 }
@@ -161,6 +167,8 @@ for (const file of traces(from)) {
     .map((text) => JSON.parse(text));
   const out = join(to, relative(from, file));
   mkdirSync(dirname(out), { recursive: true });
-  const trace = await replay(lines, header.service);
+  const trace = await replay(lines, header.service).catch((error) => {
+    throw new Error(`${file}: ${error.message}`, { cause: error });
+  });
   writeFileSync(out, `${trace.map((line) => JSON.stringify(line)).join("\n")}\n`);
 }

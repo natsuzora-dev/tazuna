@@ -149,12 +149,18 @@ export function recordService(service: Service, recorder: Recorder): Service {
     })
     .route("/", service.routes);
 
+  const unmapped = service.subscribes.filter((type) => !mapping.inbound.some((entry) => entry.type === type));
+  if (unmapped.length > 0)
+    throw new Error(`${service.name} consumes ${unmapped.join()}, which the mapping does not know`);
+
   return {
     ...service,
     routes: recorded,
+    // The spec's subscription, not the service's: an event the service ignores is still one of the spec's inputs.
+    subscribes: mapping.inbound.map((entry) => entry.type),
     async handle(message: Message) {
       const inbound = mapping.inbound.find((entry) => entry.type === message.type);
-      if (!inbound || !service.subscribes.includes(message.type)) return service.handle(message);
+      if (!inbound) return service.handle(message);
       await recorder.input(async () => {
         const value = inbound.toSpec(message.payload, recorder.id);
         recorder.write({ in: "event", name: inbound.source, source: inbound.publisher, value });
