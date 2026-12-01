@@ -422,6 +422,12 @@ inductive Stopped where
   | depth
   deriving DecidableEq
 
+/-- The reason as explore's scope prints it. -/
+def Stopped.name : Stopped → String
+  | exhausted => "exhausted"
+  | capped => "capped"
+  | depth => "depth"
+
 /-- What explore covered: every run of at most `depth` inputs on the scope's inputs, or of any length where it
 stopped `exhausted`. `levels` counts the states first reached at each depth. -/
 structure Coverage where

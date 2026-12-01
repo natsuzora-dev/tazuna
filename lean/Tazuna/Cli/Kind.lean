@@ -84,7 +84,7 @@ inductive Tazuna.ExploreKind : Type
   trace is written, the first such run explore met, so one of the fewest inputs. -/
   | reached
   /-- No run explore covered shows the target's class at any step: every run of at most `depth` inputs, or of any
-  length where `exhausted`, on the inputs the scope generates (the line's `scope`), on which its `assumes` hold. Not
+  length where it stopped `exhausted`, on the inputs the scope generates (the line's `scope`), on which its `assumes` hold. Not
   "unreachable": other inputs or a longer run may reach it. -/
   | unreached
   /-- A run from the initial state on the scope's inputs whose steps before the last fault nowhere and whose last
@@ -109,8 +109,8 @@ inductive Tazuna.ExploreKind : Type
   the service ignores, has no such run. Not "never": other inputs or a longer run may take the pair. -/
   | pairUnseen
   /-- What explore covered of the service: the states it first reached at each depth (`states`, from the initial
-  state's 1), the transitions it checked, and whether it saw every state the scope's inputs reach (`exhausted`) or
-  the state cap stopped it before its depth (`capped`). Every other line of the service names the same coverage. -/
+  state's 1), the transitions it checked, and why it stopped (`stopped`): it saw every state the scope's inputs reach
+  (`exhausted`), the state cap stopped it before its depth (`capped`), or it reached its depth (`depth`). Every other line of the service names the same coverage. -/
   | covered
 deriving DecidableEq
 
