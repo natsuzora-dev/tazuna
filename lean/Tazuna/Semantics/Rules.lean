@@ -391,16 +391,25 @@ def Exprs.args {Γ ps : List Ty} : Exprs G Γ ps → List Arg
   | .cons e es => e.arg :: es.args
   | .nil => []
 
+/-- How the spec uses a built-in: called with these arguments, or passed as a value, whose arguments no call site
+shows. -/
+inductive PrimUse where
+  | call (p : Prim) (args : List Arg)
+  | value (p : Prim)
+
+def PrimUse.prim : PrimUse → Prim
+  | .call p _ | .value p => p
+
 def primUseAt (want : Prim → Bool) {Γ : List Ty} {ps : List Ty} {r : Ty} (f : Expr G Γ (.fn ps r))
-    (args : Exprs G Γ ps) : Option (Prim × List Arg) :=
+    (args : Exprs G Γ ps) : Option PrimUse :=
   match f with
-  | .prim p _ _ => if want p then some (p, args.args) else none
+  | .prim p _ _ => if want p then some (.call p args.args) else none
   | _ => none
 
 mutual
-def Expr.primUses (want : Prim → Bool) {Γ : List Ty} {t : Ty} : Expr G Γ t → List (Prim × List Arg)
+def Expr.primUses (want : Prim → Bool) {Γ : List Ty} {t : Ty} : Expr G Γ t → List PrimUse
   | .int _ | .str _ | .bool _ | .var _ | .global _ => []
-  | .prim p _ _ => if want p then [(p, [])] else []
+  | .prim p _ _ => if want p then [.value p] else []
   | .ctor _ es | .tuple es => Exprs.primUses want es
   | .field _ _ _ e | .index e _ | .not e | .neg e | .lam e => Expr.primUses want e
   | .update e p => Expr.primUses want e ++ Patch.primUses want p
@@ -411,18 +420,18 @@ def Expr.primUses (want : Prim → Bool) {Γ : List Ty} {t : Ty} : Expr G Γ t �
   | .case e cs _ => Expr.primUses want e ++ Clauses.primUses want cs
   | .list items => Items.primUses want items
   | .close _ env _ _ body | .closeEffect _ env _ _ _ body => Exprs.primUses want env ++ Expr.primUses want body
-def Exprs.primUses (want : Prim → Bool) {Γ ts : List Ty} : Exprs G Γ ts → List (Prim × List Arg)
+def Exprs.primUses (want : Prim → Bool) {Γ ts : List Ty} : Exprs G Γ ts → List PrimUse
   | .nil => []
   | .cons e es => Expr.primUses want e ++ Exprs.primUses want es
-def Items.primUses (want : Prim → Bool) {Γ : List Ty} {t : Ty} : Items G Γ t → List (Prim × List Arg)
+def Items.primUses (want : Prim → Bool) {Γ : List Ty} {t : Ty} : Items G Γ t → List PrimUse
   | .nil => []
   | .cons e es => Expr.primUses want e ++ Items.primUses want es
-def Patch.primUses (want : Prim → Bool) {Γ ts : List Ty} : Patch G Γ ts → List (Prim × List Arg)
+def Patch.primUses (want : Prim → Bool) {Γ ts : List Ty} : Patch G Γ ts → List PrimUse
   | .nil => []
   | .keep rest => Patch.primUses want rest
   | .set e rest => Expr.primUses want e ++ Patch.primUses want rest
 def Clauses.primUses (want : Prim → Bool) {Γ : List Ty} {t r : Ty} {sh : List Shape} {ne : Bool} :
-    Clauses G Γ t r sh ne → List (Prim × List Arg)
+    Clauses G Γ t r sh ne → List PrimUse
   | .nil => []
   | .cons _ body rest => Expr.primUses want body ++ Clauses.primUses want rest
   | .guarded _ g body rest => Expr.primUses want g ++ Expr.primUses want body ++ Clauses.primUses want rest
@@ -432,14 +441,14 @@ end
 
 /-- The uses of the built-ins `want` picks in the spec, outside its model's and scenarios' definitions, which only
 `test` runs (`Ty.outsideSteps`). -/
-def Defs.primUses (want : Prim → Bool) : {G : List Ty} → Defs G → List (Prim × List Arg)
+def Defs.primUses (want : Prim → Bool) : {G : List Ty} → Defs G → List PrimUse
   | [], .nil => []
   | _ :: _, .snoc defs t body => defs.primUses want ++ if t.outsideSteps then [] else body.primUses want
 
 /-- The outside ids the spec names with `outside_id`: each call's literal name, none where it computes the name. -/
 def Defs.outsideNames {G : List Ty} (defs : Defs G) : List (Option Str) :=
   (defs.primUses (· == .outsideId)).map fun
-    | (_, .lit (.str s) :: _) => some s
+    | .call _ (.lit (.str s) :: _) => some s
     | _ => none
 
 /-- The outside ids the spec names, sorted and each once: `explore` tries every one in every Id field. -/
@@ -451,7 +460,7 @@ def Defs.namedIds {G : List Ty} (defs : Defs G) : List Str :=
 (`hours(5 * 24)`) is literal; one read from a value gives none. -/
 def Defs.spans {G : List Ty} (defs : Defs G) : List Int :=
   (((defs.primUses (·.spanUnit.isSome)).filterMap fun
-    | (p, .lit (.int n) :: _) => p.spanUnit.map (n * ·)
+    | .call p (.lit (.int n) :: _) => p.spanUnit.map (n * ·)
     | _ => none).mergeSort (· ≤ ·)).eraseDups
 
 /-- A way a service computes with a time that the times explore tries are not shown to cover. `times_cover` and
@@ -492,13 +501,23 @@ def TimeUse.name : TimeUse → String
 def Prim.computesTime (p : Prim) : Bool :=
   p == .durationToMilliseconds || p.spanUnit.isSome || p == .instantDiff || p == .instantAdd
 
-def TimeUse.ofUses (uses : List (Prim × List Arg)) : List TimeUse :=
-  let has (f : Prim × List Arg → Bool) := uses.any f
-  (if has (·.1 == .durationToMilliseconds) then [.toMilliseconds] else []) ++
-    (if has (fun (p, as) => (p.spanUnit.isSome && !(match as with | .lit _ :: _ => true | _ => false)) ||
-      (p == .instantAdd && !(match as with | [_, .span] => true | _ => false))) then [.durationFromValue] else []) ++
-    (if has (·.1 == .instantDiff) then [.diff] else []) ++
-    (if has (fun (p, as) => p == .instantAdd && !(match as with | .now :: _ => true | _ => false)) then [.sum] else [])
+def TimeUse.ofUses (uses : List PrimUse) : List TimeUse :=
+  let has (f : PrimUse → Bool) := uses.any f
+  -- A built-in passed as a value takes arguments no call site shows, so none of them is a literal or `now`.
+  let litAmount : PrimUse → Bool
+    | .call _ (.lit _ :: _) => true
+    | _ => false
+  let spanAmount : PrimUse → Bool
+    | .call _ [_, .span] => true
+    | _ => false
+  let fromNow : PrimUse → Bool
+    | .call _ (.now :: _) => true
+    | _ => false
+  (if has (·.prim == .durationToMilliseconds) then [.toMilliseconds] else []) ++
+    (if has (fun u => (u.prim.spanUnit.isSome && !litAmount u) || (u.prim == .instantAdd && !spanAmount u))
+      then [.durationFromValue] else []) ++
+    (if has (·.prim == .instantDiff) then [.diff] else []) ++
+    (if has (fun u => u.prim == .instantAdd && !fromNow u) then [.sum] else [])
 
 -- The time built-ins `TimeUse.ofUses` reads: the duration constructors and `instant.add` by their arguments,
 -- `to_milliseconds` and `diff` always; `is_before` and `is_after` compare. A new one fails here until it is classified.
