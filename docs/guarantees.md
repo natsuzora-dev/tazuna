@@ -55,7 +55,7 @@ Where every input kind's question whether its step breaks a target is unsat, `se
 
 ## Verdicts are scoped to the model
 
-`prove`, `explore` and `search` check the root module's `spec()` in a model: a function of the root module that takes nothing and returns `tazuna.model(scopes:, resource_limit:)`.
+`prove`, `explore` and `search` check the root module's `spec()` in a model: a function of the root module that takes nothing and returns `tazuna.model(scopes:, resource_limit:, budgets:)`.
 A model holds no spec of its own, so `prove`, `explore`, `search`, `test` and `verify` all judge the same `spec()`: the model's program extends `spec()`'s own, so the two give `spec()` one value (`loadModel_spec`).
 `--model <name>` picks it; with one model function it is the one, and with none or several and no flag the command stops with `Usage.arguments`.
 `check` checks every model function, and the model's own rules are `Illegal.model`. Every number the spec or a model writes that has a least value, a bound, a cap, a wait, a time limit or the resource limit, is checked by one rule, `Illegal.minimum`, whose `explain` lists each with its least value.
@@ -67,6 +67,13 @@ The model gives each service a scope, and the Z3 solver gets a fixed number of s
 - `steps` limits the inputs of a run that `search` unrolls.
 - `resource_limit` is Z3's deterministic resource limit per question, so one Z3 build gives the same answer on every machine.
 - `explore_depth`, `explore_states`, `waits` and `values` are `explore`'s: how deep it searches, how many states it keeps, lengths of time it spreads instants by besides those the spec writes, and the Ints, Strings and Dates an input kind's fields take.
+
+`budgets` bounds what a run of the model spends, never what it checks: `tazuna.questions(at_most:)` the scripts its questions send the solver, `tazuna.script_bytes(at_most:)` their bytes together, `tazuna.states(at_most:)` the states `explore` keeps over every service and depth, and `tazuna.undecided(at_most:)` its `Undecided` lines.
+Each count depends on the spec, the model, `--only` and the engine, not on the machine, the schedule or the cache: an answer the cache keeps counts as sent, as a run from an empty cache sends it.
+Wall time is not a budget for that reason.
+A run prints one `Budget.within` or `Budget.over` line for each budget it measures, before its `Target.final` lines: `prove` measures all but `states`, `explore` and `search` all four, and a run left unfinished prints none.
+`Budget.over` exits 1, as the spec or the model must change, or the budget.
+`budgets: []` sets none; a count listed twice is `Illegal.model`, and a budget below 0 is `Illegal.minimum`.
 
 A service's `cascade`, the most internal steps one input may take, is part of what the spec means, so it stays in `service`: an input that needs more faults in every command.
 

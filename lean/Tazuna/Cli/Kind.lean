@@ -191,6 +191,16 @@ inductive Tazuna.Kind : Type
   | explain
   /-- The engine's version, which is the Gleam package's: `tazuna-engine` with no arguments prints it. -/
   | version
+  /-- A count of the run is within the model's budget for it (`budgets`): `measure` names the count, `value` is the
+  run's and `atMost` the budget's. The counts are the scripts the questions send the solver, an answer the cache keeps
+  counted as sent (`questions`), their bytes together (`scriptBytes`), the states explore keeps over every service and
+  depth (`states`), and the Undecided lines (`undecided`). Each depends on the spec, the model, `--only` and the engine,
+  never on the machine, the schedule or the cache. A run prints one such line or `Budget.over` per budget it measures,
+  before its `Target.final` lines, and none where it is left unfinished. -/
+  | budgetWithin
+  /-- A count of the run is over the model's budget for it, with the fields of `Budget.within`: the spec or the model
+  makes the run spend more than the budget allows, so one of the three must change. -/
+  | budgetOver
   /-- The run's `--timeout` passed, or a solver ran past the wall-clock safety net of ten minutes per question, before
   every target was done: the lines before this one are the ones a run without either prints for the finished targets,
   and this line names which of the two stopped it (`cause`) and lists the targets left. Which targets finish depends on the machine; what a printed line says does
@@ -326,13 +336,15 @@ def name : Kind → String
   | undecided k => "Undecided." ++ k.name
   | explain => "Explain.kind"
   | version => "Engine.version"
+  | budgetWithin => "Budget.within"
+  | budgetOver => "Budget.over"
   | unfinished => "Run.unfinished"
   | final => "Target.final"
 
 def all : List Kind :=
   InternalKind.all.map internal ++ UsageKind.all.map usage ++ Restricted.all.map restricted ++ Ir.Illegal.all.map illegal ++ [checkPassed] ++ FaultKind.all.map fault ++ TestKind.all.map test ++
     [verifyPassed, verifyDiffers, traceInvalid] ++ ProveKind.all.map prove ++
-    SearchKind.all.map search ++ ExploreKind.all.map explore ++ UndecidedKind.all.map undecided ++ [explain, version, unfinished, final]
+    SearchKind.all.map search ++ ExploreKind.all.map explore ++ UndecidedKind.all.map undecided ++ [explain, version, budgetWithin, budgetOver, unfinished, final]
 
 theorem mem_all (k : Kind) : k ∈ all := by
   cases k with
@@ -356,7 +368,7 @@ def e2e : Kind → Bool
   | internal .convert | internal .engine => false
   | internal .invalidIr | usage _ | illegal _ | checkPassed | fault _ | test _ | verifyPassed | verifyDiffers | traceInvalid | prove _
   | search _ | explore _ | undecided .unknown | undecided .limit
-  | explain | version | unfinished | final => true
+  | explain | version | budgetWithin | budgetOver | unfinished | final => true
 
 /-- The outcome a line of the kind gives its command; the command exits with its worst line's (`Exit.max`). -/
 def exit : Kind → Exit
@@ -376,6 +388,8 @@ def exit : Kind → Exit
   | explore .inconclusive | explore .covered => .ok
   | explore .violated => .violation
   | undecided _ => .undecided
+  | budgetWithin => .ok
+  | budgetOver => .violation
   | unfinished => .unfinished
   | final => .ok
 

@@ -51,7 +51,7 @@ pub fn spec() -> tazuna.Spec {
 }
 
 pub fn model() -> tazuna.Model {
-  tazuna.model(resource_limit: 0, scopes: [
+  tazuna.model(resource_limit: 0, budgets: [tazuna.undecided(at_most: -1)], scopes: [
     tazuna.scope(
       service: counter(),
       creates: [],

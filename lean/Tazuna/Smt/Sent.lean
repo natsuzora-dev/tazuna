@@ -18,9 +18,12 @@ structure Keyed where
   text : Unit → String
   /-- The datatypes' numbers in the text, to read the answer back (`Answer.named`). -/
   names : DtNames
+  /-- The text's size in UTF-8 bytes, what the solver reads, known without printing the text. -/
+  bytes : Nat
 
 /-- The script written by `p`, keyed. -/
-def ScriptPrefix.keyed (p : ScriptPrefix) : Keyed := ⟨p.digest, fun _ => p.parts.text, p.names⟩
+def ScriptPrefix.keyed (p : ScriptPrefix) : Keyed :=
+  ⟨p.digest, fun _ => p.parts.text, p.names, p.parts.head.utf8ByteSize + p.parts.body.utf8ByteSize + p.parts.tail.utf8ByteSize⟩
 
 /-- The script keyed; none as `Script.written`. -/
 def Script.keyed (s : Script) (header : List String) : Option Keyed := (s.written header).map (·.keyed)

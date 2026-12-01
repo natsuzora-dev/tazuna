@@ -46,6 +46,14 @@ def RunStop.stoppedBy (s : RunStop) : IO (Option RunStop.Cause) := do
 
 def RunStop.stopped (s : RunStop) : IO Bool := return (← s.stoppedBy).isSome
 
+/-- What a run's questions sent the solver: how many scripts, and their bytes together. An answer read from the cache
+counts as sent, so the tally is the same from an empty cache and a full one. -/
+structure Tally where
+  scripts : Nat := 0
+  bytes : Nat := 0
+
+def Tally.add (a b : Tally) : Tally := ⟨a.scripts + b.scripts, a.bytes + b.bytes⟩
+
 structure Solver where
   path : String
   /-- z3's deterministic resource limit, so one z3 build gives the same script the same verdict on any machine. prove
@@ -66,6 +74,8 @@ structure Solver where
   stop : Option RunStop := none
   /-- How many solver processes run, so a run cut off waits for every one it killed (`Solver.drain`). -/
   running : Option (IO.Ref Nat) := none
+  /-- Where the scripts it is asked are tallied, for the run's budgets. -/
+  tally : Option (IO.Ref Tally) := none
 
 def Solver.within (s : Solver) (runStop : RunStop) : Solver := { s with stop := some runStop }
 
@@ -73,6 +83,9 @@ def Solver.stopped (s : Solver) : IO Bool := do
   match s.stop with
   | some r => r.stopped
   | none => return false
+
+def Solver.count (s : Solver) (t : Tally) : IO Unit := do
+  if let some r := s.tally then r.modify (·.add t)
 
 /-- Waits until no solver process runs: each one past the deadline kills itself within a few milliseconds. -/
 def Solver.drain (s : Solver) : IO Unit := do
@@ -185,6 +198,7 @@ results by a digest of their inputs, so the cache keeps no script. The text hold
 seeds) and `dir` is the z3 build's (`Solver.digest`), so a raised limit or another z3 asks again. Only a decided answer is kept
 (`Answer.decided`): never output that does not read. -/
 def Solver.runKeyed (s : Solver) (dir : System.FilePath) (q : Keyed) : IO Answer := do
+  s.count ⟨1, q.bytes⟩
   let answerFile := dir / (q.key ++ ".answer")
   if ← answerFile.pathExists then
     return (Answer.parse (← IO.FS.readFile answerFile)).named q.names.back
@@ -254,23 +268,31 @@ questions it is. -/
 def directKey (inputs name : List String) : String := Sha256.hex (frame [frame inputs, frame name]).toUTF8
 
 /-- A direct key's entry: the text key of the script whose answer decided, then the datatype each of its datatype
-numbers stands for (`DtNames.back`), to read the answer back without building the script. -/
-def entryText (q : Keyed) : String := q.key ++ "\n" ++ " ".intercalate (q.names.back.toList.map toString)
+numbers stands for (`DtNames.back`), to read the answer back without building the script, then what asking it sent
+the solver (`Tally`), which a run that reads the entry tallies as sent. -/
+def entryText (q : Keyed) (t : Tally) : String :=
+  q.key ++ "\n" ++ " ".intercalate (q.names.back.toList.map toString) ++ s!"\n{t.scripts} {t.bytes}"
 
-/-- The text key and the datatype numbers an entry holds; none for text that is no entry. -/
-def entryOf (text : String) : Option (String × Array Nat) :=
+/-- The text key, the datatype numbers and the tally an entry holds; none for text that is no entry, such as an
+entry an engine without tallies wrote. -/
+def entryOf (text : String) : Option (String × Array Nat × Tally) :=
   match text.splitOn "\n" with
-  | [key, nums] => do pure (key, (← ((nums.splitOn " ").filter (· ≠ "")).mapM String.toNat?).toArray)
+  | [key, nums, tally] => do
+    let back := (← ((nums.splitOn " ").filter (· ≠ "")).mapM String.toNat?).toArray
+    match tally.splitOn " " with
+    | [n, b] => pure (key, back, ⟨← n.toNat?, ← b.toNat?⟩)
+    | _ => none
   | _ => none
 
-/-- The answer the direct key `direct` names in the cache directory `dir`, where the entry and its answer are kept. -/
-def Solver.cached (dir : System.FilePath) (direct : String) : IO (Option Answer) := do
+/-- The answer the direct key `direct` names in the cache directory `dir`, where the entry and its answer are kept,
+with what asking it sent the solver. -/
+def Solver.cached (dir : System.FilePath) (direct : String) : IO (Option (Answer × Tally)) := do
   let entry := dir / "direct" / direct
   if ← entry.pathExists then
-    let some (key, back) := entryOf (← IO.FS.readFile entry) | return none
+    let some (key, back, t) := entryOf (← IO.FS.readFile entry) | return none
     let answerFile := dir / (key ++ ".answer")
     if ← answerFile.pathExists then
-      return some ((Answer.parse (← IO.FS.readFile answerFile)).named back)
+      return some ((Answer.parse (← IO.FS.readFile answerFile)).named back, t)
   return none
 
 /-- Asks a script as `Solver.runCached` does, first reading the answer its direct key `direct` (`directKey`) names in
@@ -280,14 +302,21 @@ or its answer is missing (another spec, another engine), the script's text keys 
 entry is written for a decided answer (`Answer.decided`), as `Solver.runKeyed` keeps one. -/
 def Solver.ask (s : Solver) (dir : System.FilePath) (direct : String) (script : Script) :
     IO (Except String Answer) := do
-  if let some a ← Solver.cached dir direct then return .ok a
+  if let some (a, t) ← Solver.cached dir direct then
+    s.count t
+    return .ok a
   let entry := dir / "direct" / direct
-  match ← s.runCached dir script with
+  -- This question's own tally, kept in its entry; jobs share the run's.
+  let mine ← IO.mkRef ({} : Tally)
+  let result ← { s with tally := some mine }.runCached dir script
+  let t ← mine.get
+  s.count t
+  match result with
   | .error m => return .error m
   | .ok (a, q) =>
     if a.decided then
       IO.FS.createDirAll (dir / "direct")
-      writeWhole entry (entryText q)
+      writeWhole entry (entryText q t)
     return .ok a
 
 /-- A question to the solver that owns its call: the script and how its answer reads as a result. Nothing pairs answers with questions by position. -/

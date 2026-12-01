@@ -12,21 +12,30 @@ namespace Tazuna.Cli
 
 open Lean (Json)
 
-/-- A command: it prints its lines and keeps the worst outcome they give, which is its exit code (`Kind.exit`). -/
-abbrev Cmd := ReaderT (IO.Ref Exit) IO
+/-- What a command's lines came to so far: the worst outcome they give, which is its exit code (`Kind.exit`), and how
+many are Undecided lines, which a budget bounds. -/
+structure Printed where
+  worst : Exit := .ok
+  undecided : Nat := 0
+
+/-- A command: it prints its lines and keeps what they come to. -/
+abbrev Cmd := ReaderT (IO.Ref Printed) IO
 
 /-- Prints one line of the kind with its fields. -/
 def printLine (kind : Kind) (fields : List (String × Json)) : Cmd Unit := do
   IO.println (Json.mkObj (("kind", Json.str kind.name) :: fields)).compress
-  (← read).modify (·.max kind.exit)
+  let undecided := match kind with
+    | .undecided _ => 1
+    | _ => 0
+  (← read).modify fun p => { worst := p.worst.max kind.exit, undecided := p.undecided + undecided }
 
 /-- Runs a command; its exit code. An error the system raises (a file that does not read, a program that does not
 start) is a Usage.system line: none of the engine's own checks throws. -/
 def Cmd.exitCode (c : Cmd Unit) : IO UInt32 := do
-  let worst ← IO.mkRef Exit.ok
-  try c.run worst
-  catch e => (printLine (.usage .system) [("message", Json.str (toString e))]).run worst
-  return (← worst.get).code
+  let printed ← IO.mkRef ({} : Printed)
+  try c.run printed
+  catch e => (printLine (.usage .system) [("message", Json.str (toString e))]).run printed
+  return (← printed.get).worst.code
 
 /-- Prints the engine's bug: a state its proofs rule out. The command stops after it. -/
 def internal (message : String) : Cmd Unit := printLine (.internal .engine) [("message", Json.str message)]

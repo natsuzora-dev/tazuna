@@ -54,7 +54,7 @@ pub fn model() -> tazuna.Model {
   // splits twice before its cubes are unsat, so the case runs search's split path and
   // the certificate that covers it. It prints the same lines as at 50_000_000, where
   // no cube splits.
-  tazuna.model(resource_limit: 1_700, scopes: [
+  tazuna.model(resource_limit: 1_700, budgets: [], scopes: [
     tazuna.scope(
       service: counter(),
       creates: [],

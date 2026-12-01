@@ -70,6 +70,10 @@ def limit : Field := ⟨"limit", "why there is no verdict: a construct the encod
 def name : Field := ⟨"name", "the kind explained"⟩
 def place : Field := ⟨"where", "where the number is written, as the message says it: the service, machine or response, the model and the scope's service, or the model alone for its resource limit"⟩
 def numberName : Field := ⟨"name", "the name the DSL gives the number, with the entry's place from 1 for a list's entry, as waits[2]"⟩
+def model : Field := ⟨"model", "the model whose budget it is"⟩
+def measure : Field := ⟨"measure", "the count: questions, scriptBytes, states or undecided"⟩
+def spent : Field := ⟨"value", "the run's count"⟩
+def atMost : Field := ⟨"atMost", "the budget: the most the model allows"⟩
 def numberValue : Field := ⟨"value", "the number written, a duration in milliseconds"⟩
 def least : Field := ⟨"least", "the least value the number may take"⟩
 def means : Field := ⟨"means", "what a line of the kind means"⟩
@@ -282,6 +286,10 @@ def explanation : Kind → Explanation
   | explain => ⟨docOf% Kind.explain, .notAVerdict,
     [Field.name, Field.means, Field.exit, Field.basis, Field.backedBy, Field.reason, Field.fields]⟩
   | version => ⟨docOf% Kind.version, .notAVerdict, [Field.version]⟩
+  | budgetWithin => ⟨docOf% Kind.budgetWithin, .definitional "the line compares the run's count with the model's budget",
+    [Field.model, Field.measure, Field.spent, Field.atMost]⟩
+  | budgetOver => ⟨docOf% Kind.budgetOver, .definitional "the line compares the run's count with the model's budget",
+    [Field.model, Field.measure, Field.spent, Field.atMost]⟩
   | unfinished => ⟨docOf% Kind.unfinished, .notAVerdict, [Field.cause, Field.targets]⟩
   | final => ⟨docOf% Kind.final, .definitional
       "it repeats the verdict of the target's last stage that judged it (finalKind): a prove verdict of a target a fault breaks is faultVerdict's, which the theorems behind Prove.proved and Prove.withinBounds read; any other is the kind of its stage's line, and Explore.inconclusive only where no stage judged the target",

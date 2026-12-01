@@ -60,7 +60,7 @@ theorem datatype_isSome_iff (L : Layout) (t : Ty) (n : Nat) : (L.datatype? (t, n
       · rw [← mapM_mapM_isSome]; cases (L.effectFields e).mapM (fun fs : List Ty => fs.mapM L.srt?) <;> simp
     | .effect, [] | .effect, _ :: _ :: _ | .spec, _ | .service, _ | .command, _ | .query, _ | .machine, _
     | .reaction, _ | .external, _ | .externalCommand, _ | .externalQuery, _ | .source, _ | .declared, _
-    | .subscription, _ | .firing, _ | .anyService, _ | .anyMachine, _ | .machineTimer, _ | .model, _ | .scope, _ | .values, _ | .domain, _ | .create, _ | .response, _ | .scenario, _ | .step, _ | .sender, _
+    | .subscription, _ | .firing, _ | .anyService, _ | .anyMachine, _ | .machineTimer, _ | .model, _ | .scope, _ | .values, _ | .domain, _ | .budget, _ | .create, _ | .response, _ | .scenario, _ | .step, _ | .sender, _
     | .closure, _ | .effectClosure, _ | .fresh, _ => simp [datatype?, DtCond]
   | int | span | str | bool | point _ | fn | param => simp [datatype?, DtCond]
 
@@ -112,7 +112,7 @@ theorem addTyWith_srt
     | .fresh, _ => rfl
     | .effect, [] | .effect, _ :: _ :: _ | .spec, _ | .service, _ | .command, _ | .query, _ | .machine, _
     | .reaction, _ | .external, _ | .externalCommand, _ | .externalQuery, _ | .source, _ | .declared, _
-    | .subscription, _ | .firing, _ | .anyService, _ | .anyMachine, _ | .machineTimer, _ | .model, _ | .scope, _ | .values, _ | .domain, _ | .create, _ | .response, _ | .scenario, _ | .step, _ | .sender, _
+    | .subscription, _ | .firing, _ | .anyService, _ | .anyMachine, _ | .machineTimer, _ | .model, _ | .scope, _ | .values, _ | .domain, _ | .budget, _ | .create, _ | .response, _ | .scenario, _ | .step, _ | .sender, _
     | .closure, _ | .effectClosure, _ => simp [Ty.sorted] at ht
   | int | span | str | bool | point _ => rfl
   | fn | param => simp [Ty.sorted] at ht
@@ -328,7 +328,7 @@ theorem srt_of_has : (t : Ty) → L.Has t → t.sorted = true → (L.srt? t).isS
     | .fresh, _ => rfl
     | .effect, [] | .effect, _ :: _ :: _ | .spec, _ | .service, _ | .command, _ | .query, _ | .machine, _
     | .reaction, _ | .external, _ | .externalCommand, _ | .externalQuery, _ | .source, _ | .declared, _
-    | .subscription, _ | .firing, _ | .anyService, _ | .anyMachine, _ | .machineTimer, _ | .model, _ | .scope, _ | .values, _ | .domain, _ | .create, _ | .response, _ | .scenario, _ | .step, _ | .sender, _
+    | .subscription, _ | .firing, _ | .anyService, _ | .anyMachine, _ | .machineTimer, _ | .model, _ | .scope, _ | .values, _ | .domain, _ | .budget, _ | .create, _ | .response, _ | .scenario, _ | .step, _ | .sender, _
     | .closure, _ | .effectClosure, _ => simp [Ty.sorted] at hs
 
 /-- A lookup refused as `lacks t` is no gap where the layout has `t`'s datatypes whenever it has a sort and the lookup

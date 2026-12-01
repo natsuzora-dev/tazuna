@@ -271,7 +271,7 @@ def Prim.den : (p : Prim) → (args : List Ty) → p.ok args = true → (p.ty.in
     .own (.query q.1.name ((Ty.param 2).inst args) _ _ (Prim.dn d (.param 3) rfl input) onAnswer)
   | .subscribe, args, _ => fun (name, wrap, ()) =>
     { name, event := (Ty.param 1).inst args, wrap }
-  | .model, _, _ => fun (scopes, rlimit, ()) => { scopes, rlimit }
+  | .model, _, _ => fun (scopes, rlimit, budgets, ()) => { scopes, rlimit, budgets }
   | .scope, args, _ => fun (v, creates, items, steps, exploreDepth, exploreStates, waits, vs, ()) =>
     let v : { v : ServiceDecl // v.records = (Ty.param 0).inst args } := v
     { service := v.1.name, records := (Ty.param 0).inst args, creates, items, steps, exploreDepth, exploreStates,
@@ -281,6 +281,10 @@ def Prim.den : (p : Prim) → (args : List Ty) → p.ok args = true → (p.ty.in
   | .strings, _, _ => fun (xs, ()) => .strings xs
   | .dates, _, _ => fun (xs, ()) => .dates xs
   | .outsideIds, _, _ => fun (n, ()) => .outsideIds n
+  | .budgetQuestions, _, _ => fun (n, ()) => ⟨.questions, n⟩
+  | .budgetScriptBytes, _, _ => fun (n, ()) => ⟨.scriptBytes, n⟩
+  | .budgetStates, _, _ => fun (n, ()) => ⟨.states, n⟩
+  | .budgetUndecided, _, _ => fun (n, ()) => ⟨.undecided, n⟩
   | .create, args, _ => fun (table, atMost, ()) =>
     { key := (Ty.param 1).inst args, value := (Ty.param 2).inst args, table, atMost }
   | .response, _, _ => fun (name, after, then_, within, deadline, ()) => { name := name.1, after, then_, within, deadline }

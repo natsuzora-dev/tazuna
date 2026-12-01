@@ -249,7 +249,9 @@ def allUnsat (solver : Solver) (cache : System.FilePath) (inputs : List String) 
   | (name, q) :: rest => do
     let key := directKey inputs name
     let answer ← match ← Solver.cached cache key with
-      | some a => pure (some (.ok a))
+      | some (a, t) =>
+        solver.count t
+        pure (some (.ok a))
       | none => match q.get with
         | some q => some <$> solver.ask cache key q.script
         | none => pure none

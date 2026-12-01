@@ -627,12 +627,12 @@ def Report.status : Report → Status
   | .undecided .. => .undecided
 
 /-- The prove stage: its lines, and what they leave of each target. -/
-def proveStage (cm : CheckedModel) (name : String) (opts : Options) (runStop : RunStop) :
+def proveStage (cm : CheckedModel) (name : String) (opts : Options) (runStop : RunStop) (tally : IO.Ref Tally) :
     Cmd (Option Proven) := do
   let c := cm.checked
   let model := cm.model
   let rm : RunModel := ⟨name, model⟩
-  let solver := { (← Solver.find) with rlimit := model.rlimitNat }.within runStop
+  let solver := { (← Solver.find) with rlimit := model.rlimitNat, tally := some tally }.within runStop
   -- The engine's own digest names this build in the direct keys; it is read while the questions are built.
   let engine ← IO.asTask (prio := .dedicated) do return Sha256.hex (← IO.FS.readBinFile (← IO.appPath))
   let z3 ← IO.asTask (prio := .dedicated) solver.digest
@@ -836,7 +836,7 @@ def finish (runStop : RunStop) (unfinished : List (String × Target)) : Cmd Unit
     | none => internal "the run left targets unfinished, but nothing stopped it"
   if runStop.deadline.isSome || !unfinished.isEmpty then
     (← IO.getStdout).flush
-    IO.Process.exit (← (← read).get).code.toUInt8
+    IO.Process.exit (← (← read).get).worst.code.toUInt8
 
 def finalKind (later : List Kind) (proved : Option Kind) : Option Kind :=
   (later.filter judges).getLast? <|> proved <|> later.getLast?
@@ -869,16 +869,40 @@ def printFinals (opts : Options) (p : Proven) (later : List (String × Target ×
       if let some k := finalKind mine pr.verdict then
         printLine .final [("service", Json.str s), ("target", pr.target.json), ("verdict", Json.str k.name)]
 
-/-- The model the run checks in, and when its wall clock ends: none where it does not load, and the lines are printed. -/
-def startRun (root path : String) (opts : Options) : Cmd (Option (CheckedModel × String × RunStop)) := do
+/-- Prints one line per budget of the model the run measures, in the order of `Measure`: `Budget.within` or
+`Budget.over`. `states` is explore's count, none where the command runs no explore. An unfinished run prints none, as
+its counts are not the run's. -/
+def printBudgets (name : String) (m : ModelV) (tally : IO.Ref Tally) (states : Option Nat)
+    (unfinished : List (String × Target)) : Cmd Unit := do
+  unless unfinished.isEmpty do return
+  let t ← tally.get
+  let undecided := (← (← read).get).undecided
+  for measure in [Measure.questions, .scriptBytes, .states, .undecided] do
+    let some b := m.budgets.find? (·.measure == measure) | continue
+    let spent : Option Nat := match measure with
+      | .questions => some t.scripts
+      | .scriptBytes => some t.bytes
+      | .states => states
+      | .undecided => some undecided
+    let some v := spent | continue
+    printLine (if (v : Int) ≤ b.atMost then .budgetWithin else .budgetOver)
+      [("model", Json.str name), ("measure", Json.str measure.name), ("value", Lean.toJson v),
+        ("atMost", Lean.toJson b.atMost)]
+
+/-- The model the run checks in, when its wall clock ends, and the tally its solvers keep for its budgets: none where
+it does not load, and the lines are printed. -/
+def startRun (root path : String) (opts : Options) :
+    Cmd (Option (CheckedModel × String × RunStop × IO.Ref Tally)) := do
   let start ← IO.monoMsNow
   let runStop ← RunStop.new (opts.timeout.map (start + 1000 * ·))
-  return (← loadModel root path opts.model).map fun (cm, name) => (cm, name, runStop)
+  let tally ← IO.mkRef ({} : Tally)
+  return (← loadModel root path opts.model).map fun (cm, name) => (cm, name, runStop, tally)
 
 /-- The `prove` command: the prove stage alone. -/
 def prove (root path : String) (opts : Options) : Cmd Unit := do
-  let some (cm, name, runStop) ← startRun root path opts | return
-  let some p ← proveStage cm name opts runStop | return
+  let some (cm, name, runStop, tally) ← startRun root path opts | return
+  let some p ← proveStage cm name opts runStop tally | return
+  printBudgets name cm.model tally none p.unfinished
   printFinals opts p [] p.unfinished
   finish runStop p.unfinished
 

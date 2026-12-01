@@ -41,7 +41,7 @@ pub fn spec() -> tazuna.Spec {
 /// over the inputs a state tries with those values, so explore's share of the
 /// run is about 6 million transitions.
 pub fn model() -> tazuna.Model {
-  tazuna.model(resource_limit: 50_000_000, scopes: [
+  tazuna.model(resource_limit: 50_000_000, budgets: [], scopes: [
     catalog.scope(),
     orders.scope(),
     inventory.scope(),

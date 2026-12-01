@@ -325,7 +325,7 @@ pub fn spec() -> tazuna.Spec {
 /// in every other collection, and search's runs of up to three inputs. explore
 /// tries an empty title and one other for `add`, and looks six inputs deep.
 pub fn model() -> tazuna.Model {
-  tazuna.model(resource_limit: 50_000_000, scopes: [
+  tazuna.model(resource_limit: 50_000_000, budgets: [], scopes: [
     tazuna.scope(
       service: todo_service(),
       creates: [

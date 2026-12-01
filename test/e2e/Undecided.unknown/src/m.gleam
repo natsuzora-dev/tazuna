@@ -98,7 +98,7 @@ pub fn spec() -> tazuna.Spec {
 }
 
 pub fn model() -> tazuna.Model {
-  tazuna.model(resource_limit: 1, scopes: [
+  tazuna.model(resource_limit: 1, budgets: [], scopes: [
     tazuna.scope(
       service: cubes(),
       creates: [],

@@ -9,7 +9,7 @@ built-ins and never looks inside them. `fresh` is the source of new ids a step h
 inductive Dsl where
   | spec | service | command | query | machine | firing | reaction | external
   | externalCommand | externalQuery | source | declared | effect | subscription
-  | model | scope | values | domain | create | response | scenario | step | sender | fresh | closure | effectClosure
+  | model | scope | values | domain | budget | create | response | scenario | step | sender | fresh | closure | effectClosure
   | anyService | anyMachine | machineTimer
 deriving Repr, DecidableEq, Inhabited
 
@@ -17,7 +17,7 @@ namespace Dsl
 
 def all : List Dsl :=
   [.spec, .service, .command, .query, .machine, .firing, .reaction, .external, .externalCommand, .externalQuery,
-   .source, .declared, .effect, .subscription, .model, .scope, .values, .domain, .create, .response,
+   .source, .declared, .effect, .subscription, .model, .scope, .values, .domain, .budget, .create, .response,
    .scenario, .step, .sender, .fresh, .closure, .effectClosure, .anyService, .anyMachine, .machineTimer]
 
 theorem mem_all (k : Dsl) : k ∈ all := by cases k <;> simp [all]
@@ -50,6 +50,7 @@ def decl : Dsl → String × List String × String
   | .scope => ("Scope", [], "How far prove, explore and search look in one service: slots, run length, explore caps, values.")
   | .values => ("Values", [], "The values `explore` tries for one input kind's fields, by leaf type.")
   | .domain => ("Domain", [], "The values of one leaf type that `explore` tries: Ints, Strings or Dates.")
+  | .budget => ("Budget", [], "At most how much of one count a run of the model may spend.")
   | .create => ("Create", ["records"], "At most how many records one table of the records holds at any time.")
   | .response => ("Response", ["records", "event"], "After one event, another within a time, by a deadline the records keep.")
   | .scenario => ("Scenario", ["records", "event", "caller"],
@@ -377,7 +378,7 @@ theorem UserDecl.ge {i : Nat} (h : UserDecl i) : 15 ≤ i := h
 returns one: they choose how far prove, explore and search look, and no service reads them. -/
 def Ty.ofModel : Ty → Bool
   | .fn _ r => r.ofModel
-  | .dsl k _ => k == .model || k == .scope || k == .values || k == .domain
+  | .dsl k _ => k == .model || k == .scope || k == .values || k == .domain || k == .budget
   | _ => false
 
 /-- Whether a definition of the type builds a scenario, its steps or a step's sender, or is a function that returns

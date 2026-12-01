@@ -492,10 +492,37 @@ def SpecV.canon (s : SpecV) : SpecV where
     rw [List.flatMap_map]
     exact perm_flatMap _ fun x _ => ((List.mergeSort_perm _ _).map _).symm
 
-/-- A model: a scope per service of the root module's `spec()`, and the solver's resource limit per question. -/
+/-- A count a run of the model spends, which a budget bounds: the scripts its questions send the solver, their bytes,
+the states explore keeps, and its Undecided lines. Each depends on the spec, the model and the engine only. -/
+inductive Measure where
+  | questions | scriptBytes | states | undecided
+deriving DecidableEq
+
+/-- The name a Budget line gives the count. -/
+def Measure.name : Measure → String
+  | .questions => "questions"
+  | .scriptBytes => "scriptBytes"
+  | .states => "states"
+  | .undecided => "undecided"
+
+/-- The name of the built-in that sets the count's budget. -/
+def Measure.dslName : Measure → String
+  | .questions => "questions"
+  | .scriptBytes => "script_bytes"
+  | .states => "states"
+  | .undecided => "undecided"
+
+/-- At most how much of one count a run of the model may spend. -/
+structure BudgetV where
+  measure : Measure
+  atMost : Int
+
+/-- A model: a scope per service of the root module's `spec()`, the solver's resource limit per question, and the
+budgets of a run. -/
 structure ModelV where
   scopes : List ScopeV
   rlimit : Int
+  budgets : List BudgetV
 
 /-- The scope's create bounds, where they read records of the service's type (check requires it of a scope that has
 any); none otherwise. -/
@@ -543,6 +570,7 @@ def Dsl.val : Dsl → List Ty → Sem
       | .scope, _ => ScopeV
       | .values, _ => ValuesV
       | .domain, _ => DomainV
+      | .budget, _ => BudgetV
       | .create, [r] => CreateV r
       | .response, [r, e] => ResponseV r e
       | .scenario, [r, e, c] => ScenarioV r e c

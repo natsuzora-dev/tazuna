@@ -77,6 +77,9 @@ pub type Values
 /// The values of one leaf type that `explore` tries: Ints, Strings or Dates.
 pub type Domain
 
+/// At most how much of one count a run of the model may spend.
+pub type Budget
+
 /// At most how many records one table of the records holds at any time.
 pub type Create(records)
 
@@ -383,10 +386,11 @@ pub fn subscribe(
   panic as "tazuna's built-ins run only in the engine"
 }
 
-/// A model: the scope prove, explore and search check each service of the root module's `spec()` in, and the solver's resource limit per question, z3's deterministic `rlimit`, with which one z3 build decides the same answers on every machine. A model function is a function of the root module that takes nothing and returns a `Model`; `--model <name>` picks one, and with a single one it is the one. Each line whose verdict rests on the scope names the model and the values it rests on.
+/// A model: the scope prove, explore and search check each service of the root module's `spec()` in, and the solver's resource limit per question, z3's deterministic `rlimit`, with which one z3 build decides the same answers on every machine. A model function is a function of the root module that takes nothing and returns a `Model`; `--model <name>` picks one, and with a single one it is the one. Each line whose verdict rests on the scope names the model and the values it rests on. `budgets` lists the counts a run may spend, each at most once: prove, explore and search print one Budget line for each count they measure (`questions`, `script_bytes` and `undecided`; explore and search also `states`), and a count over its budget fails the run. An empty list sets none.
 pub fn model(
   scopes _scopes: List(Scope),
   resource_limit _resource_limit: Int,
+  budgets _budgets: List(Budget),
 ) -> Model {
   panic as "tazuna's built-ins run only in the engine"
 }
@@ -430,6 +434,26 @@ pub fn dates(_values: List(Date)) -> Domain {
 
 /// How many outside ids the spec does not name `values` tries in each Id field, the same ones from every state: explore names them `0`, `1`, and so on, skipping the names the spec gives `outside_id`.
 pub fn outside_ids(_count: Int) -> Domain {
+  panic as "tazuna's built-ins run only in the engine"
+}
+
+/// A budget: at most this many scripts the run's questions send the solver, an answer the cache keeps counted as sent, so the count is the same from an empty cache and a full one.
+pub fn questions(at_most _at_most: Int) -> Budget {
+  panic as "tazuna's built-ins run only in the engine"
+}
+
+/// A budget: at most this many bytes in the scripts `questions` counts, together.
+pub fn script_bytes(at_most _at_most: Int) -> Budget {
+  panic as "tazuna's built-ins run only in the engine"
+}
+
+/// A budget: at most this many states `explore` keeps, over every service and depth together.
+pub fn states(at_most _at_most: Int) -> Budget {
+  panic as "tazuna's built-ins run only in the engine"
+}
+
+/// A budget: at most this many Undecided lines in the run.
+pub fn undecided(at_most _at_most: Int) -> Budget {
   panic as "tazuna's built-ins run only in the engine"
 }
 
