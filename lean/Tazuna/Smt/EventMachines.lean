@@ -189,6 +189,12 @@ end
 section
 variable {L : Layout} {T : List TypeDecl} {M : Model} {r e : Ty}
 
+/-- Whether the functions one machine's reaction to an event applies fit: its kept sources and its reaction
+(`keyFits` for each key of the bag `instances` returns). -/
+def machineFits (S : Ty → Nat) (sm : Step.MachineState r e) (recs : r.den0) (tnow : Int) (ev : e.den0) : Prop :=
+  ((sm.1.instances.fits S).1 ∧ (sm.1.on.fits S).1 ∧ (sm.1.effect.fits S).1) ∧
+    (sm.1.instances.appFits S (recs, ()) ∧ allFit (sm.1.instances.fn (recs, ())) (keyFits S sm.1 sm.2 recs tnow ev))
+
 /-- One machine's reaction to an event: the condition holds exactly when the machine's kept sources fit and its
 reaction fits (`react_exact`), and wherever it holds the new table term denotes the instances after the step. -/
 theorem machine_encode (m : MachineV r e) (hor : m.key.orderable = true)
@@ -197,9 +203,7 @@ theorem machine_encode (m : MachineV r e) (hor : m.key.orderable = true)
     (hevT : RelV L e (Ty.up _ m.event_data ev) (evT.denote M))
     (tbl : m.table.den0) {x : Term} (htbl : RelV L m.table (Ty.up _ m.table_data tbl) (x.denote M))
     {me : MachineEnv L m} {mo : ReactOut} {c : Term} (henc : encodeMachine L m me x records now evT = .ok (mo, c)) :
-    (Holds M c ↔ ((m.instances.fits L.count).1 ∧ (m.on.fits L.count).1 ∧ (m.effect.fits L.count).1) ∧
-      (m.instances.appFits L.count (recs, ()) ∧
-        allFit (m.instances.fn (recs, ())) (keyFits L.count m (instancesOf T m tbl) recs tnow ev))) ∧
+    (Holds M c ↔ machineFits L.count ⟨m, instancesOf T m tbl⟩ recs tnow ev) ∧
     (Holds M c → ∃ tbl', RelV L m.table (Ty.up _ m.table_data tbl') (mo.table.denote M) ∧
       instancesOf T m tbl' = (Step.machineStep T recs tnow ev m (instancesOf T m tbl)).1) := by
   have hpl := Ty.plain_of_orderable _ hor
@@ -207,7 +211,7 @@ theorem machine_encode (m : MachineV r e) (hor : m.key.orderable = true)
   obtain ⟨⟨o, c1⟩, h2, henc⟩ := bind_ok.1 henc
   cases pure_ok.1 henc
   refine ⟨?_, fun hc => ?_⟩
-  · rw [holds_andT, ← reactCode_exact (M := M) m h1]
+  · rw [holds_andT, machineFits, ← reactCode_exact (M := M) m h1]
     exact ⟨fun ⟨hc0, hc1⟩ => ⟨hc0, (react_exact (T := T) m hpl h1 hc0 recs tnow ev hrec hnow hevT tbl htbl h2).1 hc1⟩,
       fun ⟨hc0, p1⟩ => ⟨hc0, (react_exact (T := T) m hpl h1 hc0 recs tnow ev hrec hnow hevT tbl htbl h2).2 p1⟩⟩
   · obtain ⟨hc0, hc1⟩ := (holds_andT _ _).1 hc
@@ -217,12 +221,6 @@ end
 
 section
 variable {r e : Ty}
-
-/-- Whether the functions one machine's reaction to an event applies fit: its kept sources and its reaction
-(`keyFits` for each key of the bag `instances` returns). -/
-def machineFits (S : Ty → Nat) (sm : Step.MachineState r e) (recs : r.den0) (tnow : Int) (ev : e.den0) : Prop :=
-  ((sm.1.instances.fits S).1 ∧ (sm.1.on.fits S).1 ∧ (sm.1.effect.fits S).1) ∧
-    (sm.1.instances.appFits S (recs, ()) ∧ allFit (sm.1.instances.fn (recs, ())) (keyFits S sm.1 sm.2 recs tnow ev))
 
 /-- Whether every machine's invariants fit at its instances: the source, and applied at each instance. -/
 def instChecksFit (S : Ty → Nat) (recs : r.den0) (now : Int) : {ms : List (MachineV r e)} → Step.Machines ms → Prop
@@ -260,7 +258,6 @@ theorem machines_encode (recs : v.records.den0) (tnow : Int) (ev : v.event.den0)
     refine ⟨?_, fun hc => ?_⟩
     · rw [holds_andT, E.1, IH.1]
       simp only [PerMachine.toSigma_cons, List.mem_cons, forall_eq_or_imp]
-      rfl
     · obtain ⟨hc1, hc2⟩ := (holds_andT _ _).1 hc
       obtain ⟨tbl', ht', hi'⟩ := E.2 hc1
       exact ⟨⟨tbl', ht', hi'.symm⟩, IH.2 hc2⟩

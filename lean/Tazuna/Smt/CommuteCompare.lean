@@ -422,12 +422,6 @@ theorem rel0_of_eqFn {t : Ty} (hd : t.isData = true) (hc : t.comparable = true) 
   rw [show Ty.deq t (Ty.up t hd x) (Ty.up t hd y) = Ty.deq0 t x y from Ty.deq_up t hd x y] at he
   exact Ty.rel0_deq_right hc (Ty.rel0_refl t hc x) he
 
-/-- An instance from related table entries. -/
-theorem instOf_rel {r e : Ty} {m : MachineV r e} {R : PBij} {k k' : m.key.den0} {x x' : m.state.den0}
-    (hk : Ty.rel0 R m.key k k') (hx : Ty.rel0 R m.state x x') :
-    Step.Instance.Rel R (instOf m k x) (instOf m k' x') := by
-  exact ⟨hk, hx⟩
-
 theorem keysDistinct_instancesOf {r e : Ty} (m : MachineV r e) (tbl : m.table.den0) :
     Step.KeysDistinct (instancesOf T m tbl) := by
   have h := (instancesOf_ok (T := T) m tbl).2
@@ -440,7 +434,7 @@ theorem keysDistinct_instancesOf {r e : Ty} (m : MachineV r e) (tbl : m.table.de
 theorem insts_of_table {r e : Ty} {m : MachineV r e} {R : PBij} {t t' : m.table.den0} (h : Ty.rel0 R m.table t t') :
     Step.Insts.Rel R (instancesOf T m t) (instancesOf T m t') := by
   have hm : Multi (Step.Instance.Rel R) (t.1.map fun (k, x) => instOf m k x) (t'.1.map fun (k, x) => instOf m k x) :=
-    Multi.map (fun a b hab => instOf_rel hab.1 hab.2) h
+    Multi.map (fun _ _ hab => ⟨hab.1, hab.2⟩) h
   refine ⟨((hm.perm_left (List.mergeSort_perm _ _).symm).perm_right (List.mergeSort_perm _ _).symm),
     keysDistinct_instancesOf m t, keysDistinct_instancesOf m t'⟩
 
