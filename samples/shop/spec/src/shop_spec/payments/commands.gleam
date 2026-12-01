@@ -61,7 +61,8 @@ pub fn start_refund() -> tazuna.Command(
         or: NothingToRefund,
       )
       case payment.status {
-        Captured(transaction) -> Ok([RefundStarted(ctx.input, transaction)])
+        Captured(transaction) ->
+          Ok([RefundStarted(ctx.input, transaction, payment.amount)])
         _ -> Error(NothingToRefund)
       }
     },

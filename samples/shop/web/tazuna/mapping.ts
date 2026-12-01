@@ -272,10 +272,11 @@ export const mappings: Record<string, ServiceMapping> = {
         transaction,
       }),
       "payment.declined": ({ orderId }, id) => ({ tag: "ChargeDeclined", order: id(orderId) }),
-      "payment.refund_started": ({ orderId, transaction }, id) => ({
+      "payment.refund_started": ({ orderId, transaction, amount }, id) => ({
         tag: "RefundStarted",
         order: id(orderId),
         transaction,
+        amount,
       }),
       "payment.refunded": ({ orderId }, id) => ({ tag: "RefundDone", order: id(orderId) }),
       "payment.refund_failed": ({ orderId }, id) => ({ tag: "RefundFailed", order: id(orderId) }),

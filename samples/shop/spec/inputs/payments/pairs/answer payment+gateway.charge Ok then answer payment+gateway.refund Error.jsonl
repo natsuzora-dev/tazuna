@@ -7,7 +7,7 @@
 {"out":"event","time":0,"value":{"news":{"order":"0","tag":"OrderCancelled"},"tag":"OrderNews"}}
 {"in":"answer","ok":{"tag":"Receipt","transaction":""},"time":0,"to":"r1"}
 {"out":"event","time":0,"value":{"order":"0","tag":"ChargeCaptured","transaction":""}}
-{"out":"event","time":0,"value":{"order":"0","tag":"RefundStarted","transaction":""}}
+{"out":"event","time":0,"value":{"amount":1,"order":"0","tag":"RefundStarted","transaction":""}}
 {"external":"payment gateway","id":"r2","input":{"amount":1,"tag":"Refund","transaction":""},"name":"refund","out":"request","time":0}
 {"error":{"tag":"RefundWindowClosed"},"in":"answer","time":0,"to":"r2"}
 {"out":"event","time":0,"value":{"order":"0","tag":"RefundFailed"}}

@@ -1,4 +1,4 @@
-import gleam/option.{None, Some}
+import gleam/option.{Some}
 import shop_spec/events
 import shop_spec/payment_gateway.{Charge, Refund}
 import shop_spec/payments/commands.{Due}
@@ -36,22 +36,18 @@ pub fn gateway() -> tazuna.Reaction(Records, state.Event) {
             },
           ),
         ]
-        RefundStarted(order, transaction) ->
-          case table.get(ctx.records.payments, order) {
-            Some(payment) -> [
-              tazuna.request_command(
-                command: payment_gateway.refund(),
-                input: Refund(transaction, payment.amount),
-                on_answer: fn(answer) {
-                  case answer {
-                    Ok(Nil) -> [RefundDone(order)]
-                    Error(_) -> [RefundFailed(order)]
-                  }
-                },
-              ),
-            ]
-            None -> []
-          }
+        RefundStarted(order, transaction, amount) -> [
+          tazuna.request_command(
+            command: payment_gateway.refund(),
+            input: Refund(transaction, amount),
+            on_answer: fn(answer) {
+              case answer {
+                Ok(Nil) -> [RefundDone(order)]
+                Error(_) -> [RefundFailed(order)]
+              }
+            },
+          ),
+        ]
         ChargeCaptured(order, _) -> refund_if_cancelled(ctx.records, order)
         OrderNews(events.OrderCancelled(order)) ->
           refund_if_cancelled(ctx.records, order)

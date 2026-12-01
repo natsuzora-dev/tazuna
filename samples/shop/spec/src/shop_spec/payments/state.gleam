@@ -27,7 +27,7 @@ pub type Event {
   ChargeStarted(order: Id, amount: Int)
   ChargeCaptured(order: Id, transaction: String)
   ChargeDeclined(order: Id)
-  RefundStarted(order: Id, transaction: String)
+  RefundStarted(order: Id, transaction: String, amount: Int)
   RefundDone(order: Id)
   RefundFailed(order: Id)
   OrderNews(news: OrderEvent)
@@ -45,7 +45,7 @@ pub fn apply(ctx: ApplyContext(Records), event: Event) -> Records {
     ChargeCaptured(order, transaction) ->
       set_status(records, order, Captured(transaction))
     ChargeDeclined(order) -> set_status(records, order, Declined)
-    RefundStarted(order, transaction) ->
+    RefundStarted(order, transaction, _amount) ->
       set_status(records, order, Refunding(transaction))
     RefundDone(order) -> set_status(records, order, Refunded)
     RefundFailed(order) ->
