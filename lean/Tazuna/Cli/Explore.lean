@@ -202,11 +202,9 @@ def exploreStage (cm : CheckedModel) (name dir : String) (opts : Options) (runSt
     let tries : Tries := ⟨sc, c.program.defs.namedIds, c.program.defs.spans⟩
     -- The search is pure; past the deadline its service's lines are not printed, nor any later service's.
     let cutOff := unfinished ++ (taken.map (v.name, ·.target)).toArray
-    if let some d := runStop.deadline then
-      if d ≤ (← IO.monoMsNow) then
-        runStop.halt .timeout
-        unfinished := cutOff
-        continue
+    if ← runStop.deadlinePassed then
+      unfinished := cutOff
+      continue
     -- Each commute target explore takes, by its two own kinds, checked on the cascades the search runs.
     let owns := sv.L.ownsOf v.event
     let mut commutes : Array (Target × Ir.OwnKey × Ir.OwnKey) := #[]
@@ -231,6 +229,7 @@ def exploreStage (cm : CheckedModel) (name dir : String) (opts : Options) (runSt
         | .ok (some f) => pure (some f)
         | _ => pure none
     if found?.isNone then
+      -- The timer stands for the deadline, so the stop records it rather than reading the clock again.
       runStop.halt .timeout
       unfinished := cutOff
       continue

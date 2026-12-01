@@ -674,13 +674,13 @@ def proveStage (cm : CheckedModel) (name : String) (opts : Options) (runStop : R
   runAll solver opts.jobs questions
   -- A line reads every question of its service (the bound questions and which targets are proved), so a service
   -- with a question the run's deadline cut off prints none, and its targets are listed as unfinished.
-  let past? ← solver.past
+  let stopped? ← solver.stopped
   let mut cut : List String := []
   for p in placed do
     if let .asked s _ r := p then
-      if (← r.get).isNone && past? && !cut.contains s then cut := cut ++ [s]
+      if (← r.get).isNone && stopped? && !cut.contains s then cut := cut ++ [s]
   for (s, _, r) in deads do
-    if (← r.get).isNone && past? && !cut.contains s then cut := cut ++ [s]
+    if (← r.get).isNone && stopped? && !cut.contains s then cut := cut ++ [s]
   let mut reports : List Report := []
   let mut skipped : List (String × LineStep × Target) := []
   for p in placed do
@@ -828,7 +828,7 @@ the two stopped it, and ends a run that has one at once: a cut-off explore searc
 waiting on a cut-off one never ends, and the deadline's timer sleeps on. -/
 def finish (runStop : RunStop) (unfinished : List (String × Target)) : Cmd Unit := do
   unless unfinished.isEmpty do
-    match ← runStop.cause.get with
+    match ← runStop.stoppedBy with
     | some cause =>
       printLine .unfinished [("cause", Json.str cause.name),
         ("targets", Json.arr (unfinished.eraseDups.map fun (s, t) =>

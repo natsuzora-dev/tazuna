@@ -334,7 +334,7 @@ def searchStage (cm : CheckedModel) (name dir : String) (opts : Options) (runSto
   -- One pool: the builds first, so a search waits only on a build some worker runs. Its workers mostly wait on
   -- their cubes, so there are enough of them to keep every solver busy.
   runAll solver (opts.jobs * cubeChunk) (builds ++ searches)
-  let cut ← solver.past
+  let cut ← solver.stopped
   let mut unfinished : Array (String × Target) := #[]
   let mut verdicts : Array (String × Target × Kind) := #[]
   for job in jobs do

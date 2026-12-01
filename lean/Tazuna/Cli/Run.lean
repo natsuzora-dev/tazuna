@@ -210,23 +210,23 @@ def Job.of {α : Type} (f : IO α) : IO (Job × IO.Ref (Option α)) := do
   pure ((0, fun _ => do r.set (some (← f))), r)
 
 /-- Every job, at most `jobs` at a time, each taken in order by the next free worker. Past the solver's deadline
-(`Solver.past`, which a solver past the safety net also sets) no worker takes another job, and the call returns at
+(`Solver.stopped`, which a solver past the safety net also sets) no worker takes another job, and the call returns at
 once without waiting for the jobs that run: their solvers stop themselves, and a job waiting on one that never ran
 would never end. A job cut off so never writes its result. -/
 def runAll (solver : Solver) (jobs : Nat) (xs : Array Job) : IO Unit := do
   let next ← IO.mkRef 0
   let worker : IO Unit := do
     repeat
-      if ← solver.past then break
+      if ← solver.stopped then break
       let i ← next.modifyGet fun i => (i, i + 1)
       if h : i < xs.size then
         try xs[i].2 xs[i].1
-        catch e => if ← solver.past then break else throw e
+        catch e => if ← solver.stopped then break else throw e
       else break
   let tasks ← (List.range (max jobs 1)).mapM fun _ => IO.asTask worker (prio := .dedicated)
-  while !(← tasks.allM fun t => IO.hasFinished t) && !(← solver.past) do
+  while !(← tasks.allM fun t => IO.hasFinished t) && !(← solver.stopped) do
     IO.sleep 20
-  if ← solver.past then
+  if ← solver.stopped then
     solver.drain
     return
   for t in tasks do

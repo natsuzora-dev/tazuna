@@ -21,24 +21,30 @@ def RunStop.Cause.name : RunStop.Cause → String
   | safetyNet => "safetyNet"
 
 /-- What stops a run before every target is done, which all its solvers share: its `--timeout` deadline
-(`IO.monoMsNow`), and the cause, none until the run stops and then written once by the first stop, as Go's
-`context.Cause` keeps the first cancellation's. -/
+(`IO.monoMsNow`), and a cause a stop records, none until one does and then the first one's, as Go's `context.Cause`
+keeps the first cancellation's. -/
 structure RunStop where
   deadline : Option Nat
   cause : IO.Ref (Option RunStop.Cause)
 
 def RunStop.new (deadline : Option Nat) : IO RunStop := return { deadline, cause := ← IO.mkRef none }
 
+/-- Records what stopped the run, unless a cause is already recorded: the first stop wins. -/
 def RunStop.halt (s : RunStop) (c : RunStop.Cause) : IO Unit := s.cause.modify (·.or (some c))
 
-def RunStop.past (s : RunStop) : IO Bool := do
-  if (← s.cause.get).isSome then return true
+def RunStop.deadlinePassed (s : RunStop) : IO Bool := do
   match s.deadline with
-  | some d =>
-    if (← IO.monoMsNow) < d then return false
-    s.halt .timeout
-    return true
+  | some d => return d ≤ (← IO.monoMsNow)
   | none => return false
+
+/-- What stopped the run, if anything has; reads only. A recorded cause comes first: the safety net records itself
+only while the deadline has not passed, so it stopped the run first. Else a passed deadline stopped it. -/
+def RunStop.stoppedBy (s : RunStop) : IO (Option RunStop.Cause) := do
+  if let some c ← s.cause.get then return some c
+  if ← s.deadlinePassed then return some .timeout
+  return none
+
+def RunStop.stopped (s : RunStop) : IO Bool := return (← s.stoppedBy).isSome
 
 structure Solver where
   path : String
@@ -63,9 +69,9 @@ structure Solver where
 
 def Solver.within (s : Solver) (runStop : RunStop) : Solver := { s with stop := some runStop }
 
-def Solver.past (s : Solver) : IO Bool := do
+def Solver.stopped (s : Solver) : IO Bool := do
   match s.stop with
-  | some r => r.past
+  | some r => r.stopped
   | none => return false
 
 /-- Waits until no solver process runs: each one past the deadline kills itself within a few milliseconds. -/
@@ -107,15 +113,15 @@ where
     -- Counted before the deadline is read, so a process that starts is one `drain` waits for.
     if let some r := s.running then r.modify (· + 1)
     try
-      if ← s.past then throw cutOff
+      if ← s.stopped then throw cutOff
       let child ← IO.Process.spawn
         { cmd := s.path, args := #["-smt2", path.toString], stdin := .null, stdout := .piped, stderr := .null }
       let out ← IO.asTask (prio := .dedicated) child.stdout.readToEnd
       let deadline := (← IO.monoMsNow) + s.timeoutMs
-      while !(← IO.hasFinished out) && (← IO.monoMsNow) < deadline && !(← s.past) do
+      while !(← IO.hasFinished out) && (← IO.monoMsNow) < deadline && !(← s.stopped) do
         IO.sleep 5
       if !(← IO.hasFinished out) then
-        if let some r := s.stop then unless ← r.past do r.halt .safetyNet
+        if let some r := s.stop then unless ← r.stopped do r.halt .safetyNet
         child.kill
         let _ ← child.wait
         throw cutOff
