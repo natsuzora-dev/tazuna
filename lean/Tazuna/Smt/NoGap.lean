@@ -1552,47 +1552,49 @@ end
 section
 variable {L : Layout} {P : List AnySite} {ds : List (String × ExternalDeclaredV)} {H : List HandleSite}
 
-/-- The global at `v` has a code with no gap behind it, in a layout that covers the kept functions, handles and sends
-it and the globals it reads write: the definitions' node types are available, those kept functions are sites of `P`,
-those handles ones check accepted and those sends covered. -/
-theorem Defs.encode_sound (hC : Covers L P ds) : {G : List Ty} → (defs : Defs G) → (∀ u ∈ defs.tys, Avail L u) →
-    {t : Ty} → {K : List HandleSite} → (v : Var G t) → (∀ s ∈ defs.usesAt sitesC v.idx, s ∈ P) →
+/-- The global at `v` has a code with no gap behind it, in a layout that covers the node types, kept functions,
+handles and sends it and the globals it reads write: those types are available, those kept functions are sites of
+`P`, those handles ones check accepted and those sends covered. -/
+theorem Defs.encode_sound (hC : Covers L P ds) : {G : List Ty} → (defs : Defs G) → {t : Ty} → {K : List HandleSite} →
+    (v : Var G t) → (∀ u ∈ defs.usesAt tysC v.idx, Avail L u) → (∀ s ∈ defs.usesAt sitesC v.idx, s ∈ P) →
     (∀ h ∈ defs.usesAt handlesC v.idx, HandleOk ds K h) → (∀ x ∈ defs.usesAt sendsC v.idx, x.Covered L P K) →
     Sound (fun p => CodeOk L P ds K t p.1) (v.enc (defs.encode L))
-  | _ :: _, .snoc defs u0 body, ht, _, _, .here, hs, hh, hw => by
-    simp only [Defs.usesAt, Defs.uses, Var.idx, List.getD_cons_zero, Expr.usesWith, sitesC, handlesC, sendsC] at hs hh hw
-    have htd : ∀ u ∈ defs.tys, Avail L u := fun u hu => ht u (by simp [Defs.tys, hu])
+  | _ :: _, .snoc defs u0 body, _, _, .here, ht, hs, hh, hw => by
+    simp only [Defs.usesAt, Defs.uses, Var.idx, List.getD_cons_zero, Expr.usesWith, tysC, sitesC, handlesC, sendsC]
+      at ht hs hh hw
     rw [show Var.here.enc (Defs.encode L (defs.snoc u0 body)) = (if u0.outsideSteps = true then
         .error (.limit (.unsortable u0)) else Smt.encode L (defs.encode L) body ()) from rfl]
     split
     · rfl
     rename_i hm
     exact Tazuna.Smt.encode_sound defs (defs.encode L) hC body () trivial
-      (fun u hu => ht u (by simp [Defs.tys, hm, hu]))
+      (fun u hu => ht u (List.mem_append_left _ hu))
       (fun s h => hs s (List.mem_append_left _ h)) (fun h hm => hh h (List.mem_append_left _ hm))
       (fun x hx => hw x (List.mem_append_left _ hx))
       (fun w hi => ⟨fun h hm => hh h (List.mem_append_right _ (List.mem_flatMap.2 ⟨_, hi, hm⟩)),
         fun x hx => hw x (List.mem_append_right _ (List.mem_flatMap.2 ⟨_, hi, hx⟩)),
-        fun _ hsub hin => Defs.encode_sound hC defs htd w
+        fun _ hsub hin => Defs.encode_sound hC defs w
+          (fun u h => ht u (List.mem_append_right _ (List.mem_flatMap.2 ⟨_, hi, h⟩)))
           (fun s h => hs s (List.mem_append_right _ (List.mem_flatMap.2 ⟨_, hi, h⟩)))
           (fun h hm => ⟨hin h hm, (hh h (List.mem_append_right _ (List.mem_flatMap.2 ⟨_, hi, hm⟩))).2⟩)
           (fun x hx => SendSite.Covered.mono (hw x (List.mem_append_right _ (List.mem_flatMap.2 ⟨_, hi, hx⟩))) (fun _ h => h) hsub)⟩)
-  | _ :: _, .snoc defs _ _, ht, _, _, .there v, hs, hh, hw => by
-    simp only [Defs.usesAt, Defs.uses, Var.idx, List.getD_cons_succ] at hs hh hw
-    exact Defs.encode_sound hC defs (fun u hu => ht u (by simp [Defs.tys, hu])) v hs hh hw
+  | _ :: _, .snoc defs _ _, _, _, .there v, ht, hs, hh, hw => by
+    simp only [Defs.usesAt, Defs.uses, Var.idx, List.getD_cons_succ] at ht hs hh hw
+    exact Defs.encode_sound hC defs v ht hs hh hw
 
-/-- The definitions' node types are available, and the kept functions and handles an expression and the globals it
-reads write are sites of `P` and handles check accepted. -/
+/-- The node types, kept functions and handles an expression and the globals it reads write are available, sites of
+`P` and handles check accepted. -/
 def UsesOk (L : Layout) (P : List AnySite) (ds : List (String × ExternalDeclaredV)) (H : List HandleSite) {G Γ : List Ty}
     {t : Ty} (D : Defs G) (e : Expr G Γ t) : Prop :=
-  (∀ u ∈ D.tys, Avail L u) ∧ (∀ x ∈ e.uses sitesC D, x ∈ P) ∧ (∀ h ∈ e.uses handlesC D, HandleOk ds H h)
+  (∀ u ∈ e.uses tysC D, Avail L u) ∧ (∀ x ∈ e.uses sitesC D, x ∈ P) ∧ (∀ h ∈ e.uses handlesC D, HandleOk ds H h)
 
 theorem globs_of_uses (hC : Covers L P ds) {G Γ : List Ty} {t : Ty} {D : Defs G} {e : Expr G Γ t}
     (hu : UsesOk L P ds H D e) (hw : ∀ x ∈ e.uses sendsC D, x.Covered L P H) :
     GlobsOk L P ds H D (D.encode L) e.globals :=
   fun w hi => ⟨fun h hm => hu.2.2 h (List.mem_append_right _ (List.mem_flatMap.2 ⟨_, hi, hm⟩)),
     fun x hx => hw x (List.mem_append_right _ (List.mem_flatMap.2 ⟨_, hi, hx⟩)),
-    fun _ hsub hin => Defs.encode_sound hC D hu.1 w
+    fun _ hsub hin => Defs.encode_sound hC D w
+      (fun u h => hu.1 u (List.mem_append_right _ (List.mem_flatMap.2 ⟨_, hi, h⟩)))
       (fun s h => hu.2.1 s (List.mem_append_right _ (List.mem_flatMap.2 ⟨_, hi, h⟩)))
       (fun h hm => ⟨hin h hm, (hu.2.2 h (List.mem_append_right _ (List.mem_flatMap.2 ⟨_, hi, hm⟩))).2⟩)
       (fun x hx => SendSite.Covered.mono (hw x (List.mem_append_right _ (List.mem_flatMap.2 ⟨_, hi, hx⟩))) (fun _ h => h) hsub)⟩

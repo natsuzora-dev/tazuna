@@ -1304,6 +1304,9 @@ end
 
 end
 
+/-- The types an expression computes with: every node's, the kept functions it writes included. -/
+def tysC : Collect Ty := fun _ e => Expr.tys e
+
 section
 variable {G : List Ty}
 
@@ -1340,6 +1343,9 @@ def Clauses.lits {Γ : List Ty} {t r : Ty} {sh : List Shape} {ne : Bool} : Claus
 end
 
 end
+
+/-- The type and length of every list literal an expression writes. -/
+def litsC : Collect (Ty × Nat) := fun _ e => Expr.lits e
 
 /-- The list type whose literals write a collection's items: a list's own, a bag's of its items and a table's of its
 pairs, as `bag.from_list` and `table.from_list` take them. -/

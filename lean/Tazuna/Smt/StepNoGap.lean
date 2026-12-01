@@ -921,7 +921,7 @@ theorem avail_stepTy {t : Ty} (ht : t ∈ stepTys v) : Avail (Layout.ofService c
 theorem got_of_avail {L : Layout} {t : Ty} (h : Avail L t) (hs : t.sorted = true) : Got L t := ⟨h hs, hs⟩
 
 theorem count_ofService {t : Ty} {x : Nat × Nat} (h : (Layout.ofService c.program.defs v bnd).find? t = some x) :
-    x.2 = Layout.effectSlots (stepCount v bnd c.program.defs.lits) (Layout.kindsOf c.program.defs.parts v) t := by
+    x.2 = Layout.effectSlots (stepCount v bnd (reachLits v)) (Layout.kindsOf c.program.defs.parts v) t := by
   have := ofService_count c.program.defs v bnd (t := t) (by simp [h])
   simpa [Layout.count, h] using this
 
@@ -974,7 +974,7 @@ theorem machineGot_ofService {m : MachineV v.records v.event} (hm : m ∈ v.mach
   have hany : v.machines.any (fun m' => (Ty.same m'.table m.table).isSome) = true :=
     List.any_eq_true.2 ⟨m, hm, Ty_same_self _⟩
   simp only [Layout.effectSlots, MachineV.table]
-  exact stepCount_instances v bnd c.program.defs.lits hany
+  exact stepCount_instances v bnd (reachLits v) hany
 
 
 /-- The service's layout holds its step's datatypes and every machine's, so its service environment is found. -/
@@ -1185,9 +1185,8 @@ theorem queryOk_ofService {q : QueryV v.records v.caller} (hq : q ∈ v.queries)
     avail_use c v (hu _ (by simp)), avail_use c v (hu _ (by simp))⟩
 
 theorem Closure.uses_sub {t : Ty} {f : Closure t} (hf : f.asSite ∈ c.P) : ∀ s ∈ f.uses sitesC, s ∈ c.P := by
-  -- The uses do not depend on the layout, so any bounds give one to read them through.
-  have h := sites_ofService (bnd := ⟨[], 0, 0⟩) c hv _ hf
-  exact (usesOk_of_defsOk h.2.2.2.2 h.2.2.1 h.2.2.2.1).2.1
+  have h := sites_spec c hv _ hf
+  exact usesSites_of_defsOk h.2.2 h.1
 
 /-- What the step's and the response goals' functions use is the program's. -/
 theorem rootFuns_sub : ∀ r ∈ rootFuns v, ∀ s ∈ r.2.uses sitesC, s ∈ c.P := by

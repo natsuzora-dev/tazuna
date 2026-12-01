@@ -277,7 +277,7 @@ def searchStage (cm : CheckedModel) (name dir : String) (opts : Options) (runSto
     if gs.isEmpty && bs.isEmpty then continue
     let (bjs, ds) ← depthJobs solver sv pool sv.b.stepsNat
     builds := builds ++ bjs
-    let scope := scopeBounds c.T L v sv.b c.program.defs.lits
+    let scope := scopeBounds c.T L v sv.b (reachLits v)
     -- Whether each kind's step breaks no target a fault breaks (`breakAnyT` unsat), asked once for all of the
     -- service's break targets by its own job; none where `BreakDead` does not apply (`kindAsks`).
     let anyDead : IO.Promise (Except String (Option ({xs // kindAsks L c.T c.P v sv.senv = some xs} × List Bool))) ←

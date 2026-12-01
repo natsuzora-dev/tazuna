@@ -300,7 +300,7 @@ end Layout
 found. -/
 theorem datatypes_ofParts (p : ProgramParts) (v : ServiceV) {bnd : BoundsV v.records} : ∃ dts, (Layout.ofParts p v bnd).datatypes? = some dts := by
   obtain ⟨hK, hO⟩ := kindsOf_fields p v
-  have h := Layout.addTys_dts (stepCount v bnd p.lits) (Layout.kindsOf p v) rfl (fun e fs hfs t ht => by
+  have h := Layout.addTys_dts (stepCount v bnd (reachLits v)) (Layout.kindsOf p v) rfl (fun e fs hfs t ht => by
       simp only [Layout.effectFields, Layout.effectsOf, Layout.ownsOf, List.mem_append, List.mem_map,
         List.mem_filter] at hfs
       have hdata : ∀ {fs : List Ty}, Ty.sorteds fs = true ∧ (Ty.tuple fs).isData = true → t ∈ fs →
@@ -309,7 +309,7 @@ theorem datatypes_ofParts (p : ProgramParts) (v : ServiceV) {bnd : BoundsV v.rec
       rcases hfs with ⟨k, ⟨hk, -⟩, rfl⟩ | ⟨k, ⟨hk, -⟩, rfl⟩
       · exact hdata (hK k hk) ht
       · exact hdata (hO k hk) ht)
-    ((stepTys v ++ p.tys ++ useTys v (Layout.kindsOf p v)).filter Ty.sortable) (fun t ht => (List.mem_filter.1 ht).2)
+    ((stepTys v ++ reachTys v bnd ++ useTys v (Layout.kindsOf p v)).filter Ty.sortable) (fun t ht => (List.mem_filter.1 ht).2)
   exact Option.isSome_iff_exists.1 ((mapM_isSome_iff _ _).2 fun q hq => (Layout.datatype_isSome_iff _ q.1 q.2).2 (h q hq))
 
 section

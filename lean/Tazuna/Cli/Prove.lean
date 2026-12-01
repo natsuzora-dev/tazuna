@@ -449,7 +449,7 @@ def serviceItems (sv : CheckedService c) (only : String → Bool) : Except Strin
         (qs.filterMap fun q => q.target.bind fun g => if kept.any (·.target == some g) then none else some (.fault g)).map
           (.skipped v.name step)
   let owns := L.ownsOf v.event
-  let exact := Layout.exactOwns c.program.defs.parts v
+  let exact := Layout.exactOwns v
   let mut commutes : List Target := []
   let mut widenedAt : List (Target × List OwnName) := []
   let mut places : List (Target × Bool) := []
@@ -491,8 +491,8 @@ def serviceItems (sv : CheckedService c) (only : String → Bool) : Except Strin
     targets
     items := init ++ if initHolds then items else []
     shows := dead
-    scope := scopeBounds c.T L v sv.b c.program.defs.lits
-    inputScope := inputBounds c.T L v sv.b c.program.defs.lits
+    scope := scopeBounds c.T L v sv.b (reachLits v)
+    inputScope := inputBounds c.T L v sv.b (reachLits v)
     kinds := (proveInputs v (shapes v) senv.nT b).length
     refused
     fits

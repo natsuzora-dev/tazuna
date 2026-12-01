@@ -154,6 +154,20 @@ done
 for v in rejecting helper; do grep '"kind":"Target.final"' "$work/$v/out.jsonl" >"$work/$v/targets"; done
 cmp -s "$work/rejecting/targets" "$work/helper/targets" || fail "moving a decide into a helper changed a target or verdict"
 
+# A service's lines depend on its own code alone (docs/guarantees.md): edits/ with a second service that has its own
+# types, literals and request (joined) prints the counter's lines, writes its files and asks its scripts as edits/
+# alone.
+run joined joined search m written
+grep -v '"service":"ledger"' "$work/joined/out.jsonl" >"$work/joined/counter" || true
+mv "$work/joined/counter" "$work/joined/out.jsonl"
+rm -rf "$work/joined/written/ledger"
+same plain joined "another service in the spec"
+scripts joined >"$work/joined/scripts"
+scripts plain >"$work/plain/scripts"
+while IFS= read -r s; do
+  grep -qxF "$s" "$work/joined/scripts" || fail "another service in the spec changed a script of the counter"
+done <"$work/plain/scripts"
+
 # Two kinds check tells apart never tie in an order the engine computes in: two helpers whose requests' sites differ
 # only in what they return (tie), and two sources of one name from two owners (sources), listed in the other order,
 # print, exit, write and ask the same. The sources case names each owner's event apart.

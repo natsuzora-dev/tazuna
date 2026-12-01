@@ -1,0 +1,114 @@
+--- m.gleam
++++ m.gleam
+@@ -1,5 +1,6 @@
+ import gleam/option.{type Option, None, Some}
+ import tazuna.{type CommandContext}
++import tazuna/table.{type Table}
+ 
+ pub type Records {
+   Records(total: Int, last: Option(Int))
+@@ -123,16 +124,29 @@
+ }
+ 
+ pub fn spec() -> tazuna.Spec {
+-  tazuna.spec(services: [tazuna.erase_service(counter())], externals: [
+-    tazuna.external(name: "mail", declares: [
+-      tazuna.declare_external_command(send()),
+-    ]),
+-  ])
++  tazuna.spec(
++    services: [tazuna.erase_service(counter()), tazuna.erase_service(ledger())],
++    externals: [
++      tazuna.external(name: "mail", declares: [
++        tazuna.declare_external_command(send()),
++      ]),
++    ],
++  )
+ }
+ 
+ pub fn model() -> tazuna.Model {
+   tazuna.model(resource_limit: 50_000_000, budgets: [], scopes: [
+     tazuna.scope(
++      service: ledger(),
++      creates: [tazuna.create(table: fn(b: Books) { b.entries }, at_most: 2)],
++      others_at_most: 2,
++      steps: 2,
++      explore_depth: 1,
++      explore_states: 10,
++      waits: [],
++      values: [],
++    ),
++    tazuna.scope(
+       service: counter(),
+       creates: [],
+       others_at_most: 1,
+@@ -144,3 +158,69 @@
+     ),
+   ])
+ }
++
++/// A second service with types, literals and a request of its own, none of which may reach the counter's lines.
++pub type Books {
++  Books(entries: Table(Int, String), notes: List(String))
++}
++
++pub type Booking {
++  Booked(key: Int, title: String)
++  Sent(key: Int)
++}
++
++fn ledger() -> tazuna.Service(Books) {
++  tazuna.service(
++    name: "ledger",
++    init: Books(entries: table.new(), notes: []),
++    apply: fn(ctx: tazuna.ApplyContext(Books), e: Booking) {
++      case e {
++        Booked(k, t) ->
++          Books(entries: table.insert(ctx.records.entries, k, t), notes: [
++            "a",
++            "b",
++            "c",
++          ])
++        Sent(_) -> ctx.records
++      }
++    },
++    subscribes: [],
++    declares: [tazuna.declare_command(book())],
++    machines: [],
++    reactions: [mail_booking()],
++    invariants: fn(_b: Books) {
++      [#("one", True), #("two", True), #("three", True), #("four", True)]
++    },
++    responses: [],
++    cascade: 2,
++    scenarios: [],
++  )
++}
++
++fn book() -> tazuna.Command(Books, Booking, Caller, Int, tazuna.Never) {
++  tazuna.command(
++    name: "book",
++    callers: [tazuna.Outside(User)],
++    accepts: fn(_k: Int) { [] },
++    decide: fn(c: CommandContext(Books, Caller, Int)) {
++      Ok([Booked(c.input, "x")])
++    },
++    ensures: fn(_c, _r) { [] },
++  )
++}
++
++fn mail_booking() -> tazuna.Reaction(Books, Booking) {
++  tazuna.reaction(
++    name: "mail_booking",
++    react: fn(_c: tazuna.ReactionContext(Books), e: Booking) {
++      case e {
++        Booked(k, _) -> [
++          tazuna.request_command(command: send(), input: k, on_answer: fn(_a) {
++            [Sent(k)]
++          }),
++        ]
++        Sent(_) -> []
++      }
++    },
++  )
++}

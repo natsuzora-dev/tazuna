@@ -377,11 +377,11 @@ def freshScript (step : Nat) (index : Int) : Except String (Layout × Script) :=
 
 /-- The builder's own kinds are the handles a function of the step makes, each with the `on_answer` sites that
 function writes: `once` sends `put` with its site, so `put` at that site is the only kind, even with `twice` listed
-too and other sites of the same type in the program. -/
+too. -/
 def unsentSvc : ServiceV := { cascSvc 1 with commands := [{ twiceC with name := "put" }, twiceC] }
 
 def ownKindsCheck : IO Bool := do
-  let owns := (svcLayout unsentSvc 2 (siteParts answerFive)).owns
+  let owns := (svcLayout unsentSvc 2).owns
   if owns.length == 1 && owns.all (·.same onceKey) then return true
   IO.println s!"smt-check: own kinds: {owns.length} kinds, not put at once's site alone"
   return false
