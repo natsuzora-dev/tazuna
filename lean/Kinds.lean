@@ -17,7 +17,7 @@ def unexplained (text : String) : List String :=
           | .error _ => []
         (keys.filter fun key => key != "kind" && !known.contains key).map (s!"{name} has a field {·} explain does not name")
 
-def unfinal (texts : List String) : List String := Id.run do
+def targetsWithoutOneFinal (texts : List String) : List String := Id.run do
   let mut named : Array String := #[]
   let mut finals : Array String := #[]
   for text in texts do
@@ -42,7 +42,7 @@ def main : List String → IO UInt32
     let mut ok := true
     for file in files do
       let texts := ((← IO.FS.readFile file).splitOn "\n").filter (!·.isEmpty)
-      for problem in texts.flatMap unexplained ++ unfinal texts do
+      for problem in texts.flatMap unexplained ++ targetsWithoutOneFinal texts do
         IO.eprintln s!"{file}: {problem}"
         ok := false
     return if ok then 0 else 1
