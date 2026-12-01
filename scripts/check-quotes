@@ -1,0 +1,18 @@
+#!/bin/sh
+# Fails when a Markdown file quotes, in a json block, a line that none of the given files holds byte for byte, so a
+# change to an output cannot leave a doc's example behind. Verify.differs lines are left out: the docs quote them from
+# an implementation they ask the reader to break.
+# Usage: scripts/check-quotes <doc.md> <file>...
+set -eu
+doc=$1
+shift
+held=$(mktemp)
+cat "$@" >"$held"
+missing=$(awk '/^ *```json/ { quoted = 1; next } /^ *```/ { quoted = 0 } quoted' "$doc" | sed 's/^ *//' |
+  grep -v '"kind":"Verify.differs"' | grep -vxF -f "$held" || true)
+rm "$held"
+if [ -n "$missing" ]; then
+  echo "$doc quotes lines no output holds:"
+  echo "$missing"
+  exit 1
+fi

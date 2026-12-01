@@ -1,0 +1,46 @@
+#!/bin/sh
+# Fails when a Markdown file names something tazuna does not have, so a rename cannot leave the docs behind: a command
+# or flag the engine's usage does not list, a kind of output line `explain` does not list, a function of a tazuna module
+# that module does not define, or any other identifier in backticks that no file but Markdown holds.
+# Usage: scripts/check-doc-names <engine>
+set -eu
+cd "$(dirname "$0")/.."
+kinds=$("$1" explain | sed 's/.*"name":"\([^"]*\)".*/\1/')
+usage=$("$1" help | sed 's/.*usage: //; s/"}$//')
+docs=$(git ls-files '*.md')
+bad=""
+
+for command in $(grep -ho 'gleam run -m tazuna -- [a-z]*' $docs | sed 's/.* //' | sort -u); do
+  printf '%s\n' "$usage" | tr '|' '\n' | grep -q "^ *$command " || bad="$bad
+command $command"
+done
+for flag in $(grep -h 'tazuna -- ' $docs | grep -o -- ' --[a-z-]*' | sort -u) $(grep -ho '`--[a-z-]*' $docs | tr -d '`' | sort -u); do
+  case "$usage" in *"[$flag"*) ;; *) bad="$bad
+flag $flag" ;; esac
+done
+
+# Backticked words only, so prose, code blocks and JSON quotes are left out.
+names=$(grep -ho '`[A-Za-z_][A-Za-z0-9_.]*\(()\)\{0,1\}`' $docs | tr -d '`' | sed 's/()$//' | sort -u)
+groups=$(printf '%s\n' "$kinds" | sed 's/\..*//' | sort -u)
+modules=$(git ls-files 'gleam/src/tazuna/*.gleam' | sed 's|.*/||; s|\.gleam$||')
+for name in $names; do
+  prefix=${name%%.*}
+  last=${name##*.}
+  if [ "$prefix" != "$name" ] && printf '%s\n' "$groups" | grep -qx "$prefix"; then
+    printf '%s\n' "$kinds" | grep -qxF "$name" || bad="$bad
+kind $name"
+  elif [ "$prefix.$last" = "$name" ] && printf '%s\n' tazuna $modules | grep -qx "$prefix"; then
+    file=gleam/src/tazuna/$prefix.gleam
+    [ "$prefix" = tazuna ] && file=gleam/src/tazuna.gleam
+    grep -q "^pub fn $last(" "$file" || bad="$bad
+function $name"
+  else
+    git grep -qwF "$last" -- ':!*.md' || bad="$bad
+name $name"
+  fi
+done
+
+if [ -n "$bad" ]; then
+  echo "The docs name what tazuna does not have:$bad"
+  exit 1
+fi
