@@ -1,6 +1,6 @@
 import tazuna.{type Id}
 
-/// A charge at the gateway, in cents. The order is the idempotency key.
+/// A charge at the gateway, in cents.
 pub type Charge {
   Charge(order: Id, amount: Int)
 }

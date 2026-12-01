@@ -1,6 +1,5 @@
 //// A todo service: users add tasks and complete them, and an hour after a
-//// task is added, if it is still open, the service mails a reminder. At most
-//// two tasks are open at a time.
+//// task is added, if it is still open, the service mails a reminder.
 
 import gleam/option.{None, Some}
 import tazuna.{
