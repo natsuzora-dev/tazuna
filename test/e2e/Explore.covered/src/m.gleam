@@ -31,8 +31,8 @@ fn add() -> tazuna.Command(Records, Event, Caller, Int, tazuna.Never) {
     name: "add",
     callers: [tazuna.Outside(User)],
     accepts: fn(n: Int) { [#("positive", n > 0)] },
-    decide: fn(c: CommandContext(Records, Int, Caller)) { Ok([Added(c.input)]) },
-    ensures: fn(c: CommandContext(Records, Int, Caller), r: Records) {
+    decide: fn(c: CommandContext(Records, Caller, Int)) { Ok([Added(c.input)]) },
+    ensures: fn(c: CommandContext(Records, Caller, Int), r: Records) {
       [#("grows", r.total > c.records.total)]
     },
   )
@@ -43,13 +43,13 @@ fn schedule() -> tazuna.Command(Records, Event, Caller, Booking, tazuna.Never) {
     name: "schedule",
     callers: [tazuna.Outside(User)],
     accepts: fn(b: Booking) { [#("after the epoch", days(b.day) > 0)] },
-    decide: fn(c: CommandContext(Records, Booking, Caller)) {
+    decide: fn(c: CommandContext(Records, Caller, Booking)) {
       case instant.is_before(c.input.from, c.input.until) {
         True -> Ok([Added(days(c.input.day))])
         False -> Ok([])
       }
     },
-    ensures: fn(_c: CommandContext(Records, Booking, Caller), _r: Records) {
+    ensures: fn(_c: CommandContext(Records, Caller, Booking), _r: Records) {
       []
     },
   )

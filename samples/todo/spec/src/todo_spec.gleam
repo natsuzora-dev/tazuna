@@ -84,10 +84,10 @@ fn add() -> tazuna.Command(Records, Event, Caller, String, Rejection) {
     name: "add",
     callers: [tazuna.Outside(User)],
     accepts: fn(title) { [#("title is not empty", title != "")] },
-    decide: fn(ctx: CommandContext(Records, String, Caller)) {
+    decide: fn(ctx: CommandContext(Records, Caller, String)) {
       Ok([Added(tazuna.fresh(ctx.fresh, 0), ctx.input)])
     },
-    ensures: fn(ctx: CommandContext(Records, String, Caller), after: Records) {
+    ensures: fn(ctx: CommandContext(Records, Caller, String), after: Records) {
       [
         #(
           "the new task is open",
@@ -108,11 +108,11 @@ fn complete() -> tazuna.Command(Records, Event, Caller, Id, Rejection) {
     name: "complete",
     callers: [tazuna.Outside(User)],
     accepts: fn(_id) { [] },
-    decide: fn(ctx: CommandContext(Records, Id, Caller)) {
+    decide: fn(ctx: CommandContext(Records, Caller, Id)) {
       use _task <- table.lookup(ctx.records.tasks, ctx.input, or: NoSuchTask)
       Ok([Completed(ctx.input)])
     },
-    ensures: fn(ctx: CommandContext(Records, Id, Caller), after: Records) {
+    ensures: fn(ctx: CommandContext(Records, Caller, Id), after: Records) {
       [
         #("the task is gone", table.get(after.tasks, ctx.input) == None),
       ]
@@ -125,7 +125,7 @@ fn remind() -> tazuna.Command(Records, Event, Caller, Id, Rejection) {
     name: "remind",
     callers: [tazuna.Own],
     accepts: fn(_id) { [] },
-    decide: fn(ctx: CommandContext(Records, Id, Caller)) {
+    decide: fn(ctx: CommandContext(Records, Caller, Id)) {
       use task <- table.lookup(ctx.records.tasks, ctx.input, or: NoSuchTask)
       Ok([ReminderDue(ctx.input, task.title)])
     },
@@ -138,7 +138,7 @@ fn open_tasks() -> tazuna.Query(Records, Caller, Nil, Int) {
     name: "open tasks",
     callers: [tazuna.Outside(User)],
     accepts: fn(_input) { [] },
-    resolve: fn(ctx: QueryContext(Records, Nil, Caller)) {
+    resolve: fn(ctx: QueryContext(Records, Caller, Nil)) {
       table.size(ctx.records.tasks)
     },
   )
@@ -157,7 +157,7 @@ fn reminder() -> tazuna.Machine(Records, Event, Id, Phase) {
     initial: Waiting,
     on: fn(_ctx, _event) { tazuna.Stay },
     timer: tazuna.timer(
-      due: fn(ctx: TimerContext(Id, Phase, Records)) {
+      due: fn(ctx: TimerContext(Records, Id, Phase)) {
         case ctx.state, table.get(ctx.records.tasks, ctx.key) {
           Waiting, Some(task) ->
             Some(tazuna.Timer(at: task.remind_at, enter: Due))
@@ -168,7 +168,7 @@ fn reminder() -> tazuna.Machine(Records, Event, Id, Phase) {
       // minute after its time.
       firing: tazuna.late_by_at_most(duration.minutes(1)),
     ),
-    effect: fn(ctx: MachineContext(Id, Phase, Records)) {
+    effect: fn(ctx: MachineContext(Records, Id, Phase)) {
       case ctx.state {
         Waiting -> None
         Due ->
@@ -181,7 +181,7 @@ fn reminder() -> tazuna.Machine(Records, Event, Id, Phase) {
           )
       }
     },
-    invariants: fn(ctx: MachineContext(Id, Phase, Records)) {
+    invariants: fn(ctx: MachineContext(Records, Id, Phase)) {
       [
         #(
           "a due reminder went out",

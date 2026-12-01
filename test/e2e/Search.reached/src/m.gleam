@@ -31,8 +31,8 @@ fn add() -> tazuna.Command(Records, Event, Caller, Int, tazuna.Never) {
     name: "add",
     callers: [tazuna.Outside(User)],
     accepts: fn(n: Int) { [#("positive", n > 0)] },
-    decide: fn(c: CommandContext(Records, Int, Caller)) { Ok([Added(c.input)]) },
-    ensures: fn(c: CommandContext(Records, Int, Caller), r: Records) {
+    decide: fn(c: CommandContext(Records, Caller, Int)) { Ok([Added(c.input)]) },
+    ensures: fn(c: CommandContext(Records, Caller, Int), r: Records) {
       [#("grows", r.total > c.records.total)]
     },
   )
@@ -43,7 +43,7 @@ fn audit() -> tazuna.Command(Records, Event, Caller, Int, tazuna.Never) {
     name: "audit",
     callers: [tazuna.Own],
     accepts: fn(_n: Int) { [] },
-    decide: fn(_c: CommandContext(Records, Int, Caller)) { Ok([]) },
+    decide: fn(_c: CommandContext(Records, Caller, Int)) { Ok([]) },
     ensures: fn(_c, _r) { [] },
   )
 }
@@ -110,7 +110,7 @@ fn open() -> tazuna.Command(Marks, MarkEvent, Caller, Int, tazuna.Never) {
     name: "open",
     callers: [tazuna.Outside(User)],
     accepts: fn(_n: Int) { [] },
-    decide: fn(c: CommandContext(Marks, Int, Caller)) {
+    decide: fn(c: CommandContext(Marks, Caller, Int)) {
       Ok([Opened(instant.add(c.now, duration.milliseconds(1000)))])
     },
     ensures: fn(_c, _r) { [] },
@@ -122,7 +122,7 @@ fn mark() -> tazuna.Command(Marks, MarkEvent, Caller, Int, tazuna.Never) {
     name: "mark",
     callers: [tazuna.Outside(User)],
     accepts: fn(_n: Int) { [] },
-    decide: fn(c: CommandContext(Marks, Int, Caller)) {
+    decide: fn(c: CommandContext(Marks, Caller, Int)) {
       Ok([Marked(instant.add(c.now, duration.milliseconds(50)))])
     },
     ensures: fn(_c, _r) { [] },
@@ -134,7 +134,7 @@ fn check() -> tazuna.Command(Marks, MarkEvent, Caller, Int, Miss) {
     name: "check",
     callers: [tazuna.Outside(User)],
     accepts: fn(_n: Int) { [] },
-    decide: fn(c: CommandContext(Marks, Int, Caller)) {
+    decide: fn(c: CommandContext(Marks, Caller, Int)) {
       case c.records.h, c.records.at {
         Some(h), Some(at) ->
           case

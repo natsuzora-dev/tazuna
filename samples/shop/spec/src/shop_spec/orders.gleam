@@ -162,7 +162,7 @@ fn set_price() -> tazuna.Command(Records, Event, Caller, NewPrice, Rejection) {
         #("price is positive", input.price > 0),
       ]
     },
-    decide: fn(ctx: CommandContext(Records, NewPrice, Caller)) {
+    decide: fn(ctx: CommandContext(Records, Caller, NewPrice)) {
       Ok([PriceSet(ctx.input.sku, ctx.input.price)])
     },
     ensures: fn(_ctx, _after) { [] },
@@ -184,7 +184,7 @@ fn place_order() -> tazuna.Command(Records, Event, Caller, NewOrder, Rejection) 
         ),
       ]
     },
-    decide: fn(ctx: CommandContext(Records, NewOrder, Caller)) {
+    decide: fn(ctx: CommandContext(Records, Caller, NewOrder)) {
       let prices = ctx.records.prices
       use <- tazuna.require(
         bag.all(ctx.input.lines, satisfying: fn(line: Line) {
@@ -205,7 +205,7 @@ fn place_order() -> tazuna.Command(Records, Event, Caller, NewOrder, Rejection) 
         ),
       ])
     },
-    ensures: fn(ctx: CommandContext(Records, NewOrder, Caller), after: Records) {
+    ensures: fn(ctx: CommandContext(Records, Caller, NewOrder), after: Records) {
       [
         #(
           "the new order waits for stock",
@@ -224,7 +224,7 @@ fn cancel_order() -> tazuna.Command(Records, Event, Caller, Id, Rejection) {
     name: "cancel order",
     callers: [tazuna.Outside(Customer)],
     accepts: fn(_id) { [] },
-    decide: fn(ctx: CommandContext(Records, Id, Caller)) {
+    decide: fn(ctx: CommandContext(Records, Caller, Id)) {
       use order <- table.lookup(ctx.records.orders, ctx.input, or: NoSuchOrder)
       use <- tazuna.require(open(order.status), or: NotOpen)
       Ok([OrderCancelled(ctx.input, ByCustomer)])
@@ -239,7 +239,7 @@ fn request_payment() -> tazuna.Command(Records, Event, Caller, Id, Rejection) {
     name: "request payment",
     callers: [tazuna.Own],
     accepts: fn(_id) { [] },
-    decide: fn(ctx: CommandContext(Records, Id, Caller)) {
+    decide: fn(ctx: CommandContext(Records, Caller, Id)) {
       use order <- table.lookup(ctx.records.orders, ctx.input, or: NoSuchOrder)
       use <- tazuna.require(order.status == AwaitingStock, or: NotAwaitingStock)
       Ok([PaymentDue(ctx.input, order.total)])
@@ -253,7 +253,7 @@ fn confirm() -> tazuna.Command(Records, Event, Caller, Id, Rejection) {
     name: "confirm",
     callers: [tazuna.Own],
     accepts: fn(_id) { [] },
-    decide: fn(ctx: CommandContext(Records, Id, Caller)) {
+    decide: fn(ctx: CommandContext(Records, Caller, Id)) {
       use order <- table.lookup(ctx.records.orders, ctx.input, or: NoSuchOrder)
       use <- tazuna.require(
         order.status == AwaitingPayment,
@@ -278,7 +278,7 @@ fn cancel_for() -> tazuna.Command(
     name: "cancel for",
     callers: [tazuna.Own],
     accepts: fn(_input) { [] },
-    decide: fn(ctx: CommandContext(Records, Cancellation, Caller)) {
+    decide: fn(ctx: CommandContext(Records, Caller, Cancellation)) {
       let id = ctx.input.order
       use order <- table.lookup(ctx.records.orders, id, or: NoSuchOrder)
       use <- tazuna.require(open(order.status), or: NotOpen)
@@ -293,7 +293,7 @@ fn order_status() -> tazuna.Query(Records, Caller, Id, Option(Status)) {
     name: "order status",
     callers: [tazuna.Outside(Customer)],
     accepts: fn(_id) { [] },
-    resolve: fn(ctx: QueryContext(Records, Id, Caller)) {
+    resolve: fn(ctx: QueryContext(Records, Caller, Id)) {
       case table.get(ctx.records.orders, ctx.input) {
         Some(order) -> Some(order.status)
         None -> None
@@ -330,7 +330,7 @@ fn payment_deadline() -> tazuna.Machine(Records, Event, Id, Deadline) {
     initial: Running,
     on: fn(_ctx, _event) { tazuna.Stay },
     timer: tazuna.timer(
-      due: fn(ctx: TimerContext(Id, Deadline, Records)) {
+      due: fn(ctx: TimerContext(Records, Id, Deadline)) {
         case ctx.state, table.get(ctx.records.orders, ctx.key) {
           Running, Some(order) ->
             Some(tazuna.Timer(at: order.pay_by, enter: Passed))
@@ -339,7 +339,7 @@ fn payment_deadline() -> tazuna.Machine(Records, Event, Id, Deadline) {
       },
       firing: tazuna.late_by_at_most(firing_bound()),
     ),
-    effect: fn(ctx: MachineContext(Id, Deadline, Records)) {
+    effect: fn(ctx: MachineContext(Records, Id, Deadline)) {
       case ctx.state {
         Running -> None
         Passed ->
@@ -352,7 +352,7 @@ fn payment_deadline() -> tazuna.Machine(Records, Event, Id, Deadline) {
           )
       }
     },
-    invariants: fn(ctx: MachineContext(Id, Deadline, Records)) {
+    invariants: fn(ctx: MachineContext(Records, Id, Deadline)) {
       [#("a passed deadline has cancelled its order", ctx.state == Running)]
     },
   )

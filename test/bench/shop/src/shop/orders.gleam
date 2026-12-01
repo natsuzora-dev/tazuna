@@ -181,7 +181,7 @@ pub fn place_order() -> tazuna.Command(
         ),
       ]
     },
-    decide: fn(ctx: CommandContext(Records, NewOrder, Caller)) {
+    decide: fn(ctx: CommandContext(Records, Caller, NewOrder)) {
       use <- tazuna.require(
         bag.all(ctx.input.lines, satisfying: fn(line: Line) {
           table.get(ctx.records.prices, line.sku) == Some(line.unit_price)
@@ -199,7 +199,7 @@ pub fn place_order() -> tazuna.Command(
         ),
       ])
     },
-    ensures: fn(ctx: CommandContext(Records, NewOrder, Caller), after: Records) {
+    ensures: fn(ctx: CommandContext(Records, Caller, NewOrder), after: Records) {
       [
         #(
           "the order waits for stock",
@@ -218,7 +218,7 @@ pub fn cancel_order() -> tazuna.Command(Records, Event, Caller, Id, Rejection) {
     name: "cancel order",
     callers: [tazuna.Outside(Customer), tazuna.Outside(Staff)],
     accepts: fn(_order: Id) { [] },
-    decide: fn(ctx: CommandContext(Records, Id, Caller)) {
+    decide: fn(ctx: CommandContext(Records, Caller, Id)) {
       use order <- table.lookup(ctx.records.orders, ctx.input, or: UnknownOrder)
       use <- tazuna.require(cancellable(order.status), or: TooLate)
       let reason = case ctx.caller {
@@ -227,7 +227,7 @@ pub fn cancel_order() -> tazuna.Command(Records, Event, Caller, Id, Rejection) {
       }
       Ok([OrderCancelled(ctx.input, reason)])
     },
-    ensures: fn(ctx: CommandContext(Records, Id, Caller), after: Records) {
+    ensures: fn(ctx: CommandContext(Records, Caller, Id), after: Records) {
       [
         #("the order is cancelled", case table.get(after.orders, ctx.input) {
           Some(order) -> order.status == Cancelled
@@ -253,7 +253,7 @@ pub fn cancel_for() -> tazuna.Command(
     accepts: fn(input: Cancellation) {
       [#("a reason is given", input.reason != "")]
     },
-    decide: fn(ctx: CommandContext(Records, Cancellation, Caller)) {
+    decide: fn(ctx: CommandContext(Records, Caller, Cancellation)) {
       use order <- table.lookup(
         ctx.records.orders,
         ctx.input.order,
@@ -271,7 +271,7 @@ pub fn order_status() -> tazuna.Query(Records, Caller, Id, Option(Status)) {
     name: "order status",
     callers: [tazuna.Outside(Customer), tazuna.Outside(Staff)],
     accepts: fn(_order: Id) { [] },
-    resolve: fn(ctx: QueryContext(Records, Id, Caller)) {
+    resolve: fn(ctx: QueryContext(Records, Caller, Id)) {
       case table.get(ctx.records.orders, ctx.input) {
         Some(order) -> Some(order.status)
         None -> None
@@ -286,7 +286,7 @@ pub fn open_orders() -> tazuna.Query(Records, Caller, String, Int) {
     name: "open orders",
     callers: [tazuna.Outside(Customer), tazuna.Outside(Staff)],
     accepts: fn(customer: String) { [#("customer is named", customer != "")] },
-    resolve: fn(ctx: QueryContext(Records, String, Caller)) {
+    resolve: fn(ctx: QueryContext(Records, Caller, String)) {
       table.count(ctx.records.orders, where: fn(_id, order: Order) {
         order.customer == ctx.input && open(order.status)
       })
@@ -307,11 +307,11 @@ fn payment_deadline() -> tazuna.Machine(Records, Event, Id, Deadline) {
       )
     },
     initial: Open,
-    on: fn(_ctx: MachineContext(Id, Deadline, Records), _event: Event) {
+    on: fn(_ctx: MachineContext(Records, Id, Deadline), _event: Event) {
       tazuna.Stay
     },
     timer: tazuna.timer(
-      due: fn(ctx: TimerContext(Id, Deadline, Records)) {
+      due: fn(ctx: TimerContext(Records, Id, Deadline)) {
         case ctx.state, table.get(ctx.records.orders, ctx.key) {
           Open, Some(order) ->
             Some(tazuna.Timer(at: order.pay_by, enter: Expired))
@@ -320,7 +320,7 @@ fn payment_deadline() -> tazuna.Machine(Records, Event, Id, Deadline) {
       },
       firing: tazuna.late_by_at_most(duration.milliseconds(0)),
     ),
-    effect: fn(ctx: MachineContext(Id, Deadline, Records)) {
+    effect: fn(ctx: MachineContext(Records, Id, Deadline)) {
       case ctx.state {
         Open -> None
         Expired ->
@@ -333,7 +333,7 @@ fn payment_deadline() -> tazuna.Machine(Records, Event, Id, Deadline) {
           )
       }
     },
-    invariants: fn(ctx: MachineContext(Id, Deadline, Records)) {
+    invariants: fn(ctx: MachineContext(Records, Id, Deadline)) {
       [#("an expired order is already cancelled", ctx.state == Open)]
     },
   )

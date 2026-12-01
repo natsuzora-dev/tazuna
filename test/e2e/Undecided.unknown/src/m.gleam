@@ -26,7 +26,7 @@ fn set() -> tazuna.Command(Records, Event, Caller, #(Int, Int, Int), Nil) {
     accepts: fn(x: #(Int, Int, Int)) {
       [#("positive", x.0 > 0 && x.1 > 0 && x.2 > 0)]
     },
-    decide: fn(c: CommandContext(Records, #(Int, Int, Int), Caller)) {
+    decide: fn(c: CommandContext(Records, Caller, #(Int, Int, Int))) {
       Ok([Set(c.input.0, c.input.1, c.input.2)])
     },
     ensures: fn(_c, _r) { [] },
@@ -70,7 +70,7 @@ fn add() -> tazuna.Command(Tasks, TaskEvent, Caller, Int, tazuna.Never) {
     name: "add",
     callers: [tazuna.Outside(User)],
     accepts: fn(_k: Int) { [] },
-    decide: fn(c: CommandContext(Tasks, Int, Caller)) {
+    decide: fn(c: CommandContext(Tasks, Caller, Int)) {
       Ok([Added(c.input, "task")])
     },
     ensures: fn(_c, _r) { [] },

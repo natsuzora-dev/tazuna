@@ -24,10 +24,10 @@ fn label() -> tazuna.Command(Records, Event, Caller, Int, tazuna.Never) {
     name: "label",
     callers: [tazuna.Outside(User)],
     accepts: fn(_n: Int) { [] },
-    decide: fn(c: CommandContext(Records, Int, Caller)) {
+    decide: fn(c: CommandContext(Records, Caller, Int)) {
       Ok([Labelled(tag: c.input)])
     },
-    ensures: fn(_c: CommandContext(Records, Int, Caller), _r: Records) { [] },
+    ensures: fn(_c: CommandContext(Records, Caller, Int), _r: Records) { [] },
   )
 }
 

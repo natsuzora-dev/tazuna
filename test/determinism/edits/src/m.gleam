@@ -36,8 +36,8 @@ fn add() -> tazuna.Command(Records, Event, Caller, Int, tazuna.Never) {
     name: "add",
     callers: [tazuna.Outside(User)],
     accepts: fn(got: Int) { [#("positive", got > 0)] },
-    decide: fn(c: CommandContext(Records, Int, Caller)) { Ok([Added(c.input)]) },
-    ensures: fn(c: CommandContext(Records, Int, Caller), r: Records) {
+    decide: fn(c: CommandContext(Records, Caller, Int)) { Ok([Added(c.input)]) },
+    ensures: fn(c: CommandContext(Records, Caller, Int), r: Records) {
       [#("grows", r.total > c.records.total)]
     },
   )
@@ -48,7 +48,7 @@ fn audit() -> tazuna.Command(Records, Event, Caller, Int, tazuna.Never) {
     name: "audit",
     callers: [tazuna.Own],
     accepts: fn(_got: Int) { [] },
-    decide: fn(c: CommandContext(Records, Int, Caller)) {
+    decide: fn(c: CommandContext(Records, Caller, Int)) {
       Ok([Audited(c.input)])
     },
     ensures: fn(_c, _r) { [] },

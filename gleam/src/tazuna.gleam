@@ -105,9 +105,9 @@ pub type AnyService
 pub type AnyMachine(records, event)
 
 /// Whether a machine's instances wait for timers, and if they do, the timer each waits for and how late it fires: `timer` or `no_timer` makes one.
-pub type MachineTimer(key, state, records)
+pub type MachineTimer(records, key, state)
 
-pub type CommandContext(records, input, caller) {
+pub type CommandContext(records, caller, input) {
   CommandContext(
     records: records,
     input: input,
@@ -127,7 +127,7 @@ pub type Timer(state) {
   Timer(at: Instant, enter: state)
 }
 
-pub type MachineContext(key, state, records) {
+pub type MachineContext(records, key, state) {
   MachineContext(key: key, state: state, records: records, now: Instant)
 }
 
@@ -135,7 +135,7 @@ pub type ReactionContext(records) {
   ReactionContext(records: records, now: Instant)
 }
 
-pub type QueryContext(records, input, caller) {
+pub type QueryContext(records, caller, input) {
   QueryContext(
     records: records,
     input: input,
@@ -159,7 +159,7 @@ pub type ApplyContext(records) {
 }
 
 /// What `due` sees of one instance: its key and state and the records, but no time, so a timer it gives cannot move on with the clock.
-pub type TimerContext(key, state, records) {
+pub type TimerContext(records, key, state) {
   TimerContext(key: key, state: state, records: records)
 }
 
@@ -216,9 +216,9 @@ pub fn command(
   name _name: String,
   callers _callers: List(Origin(caller)),
   accepts _accepts: fn(input) -> Rules,
-  decide _decide: fn(CommandContext(records, input, caller)) ->
+  decide _decide: fn(CommandContext(records, caller, input)) ->
     Result(List(event), rejection),
-  ensures _ensures: fn(CommandContext(records, input, caller), records) -> Rules,
+  ensures _ensures: fn(CommandContext(records, caller, input), records) -> Rules,
 ) -> Command(records, event, caller, input, rejection) {
   panic as "tazuna's built-ins run only in the engine"
 }
@@ -228,7 +228,7 @@ pub fn query(
   name _name: String,
   callers _callers: List(Origin(caller)),
   accepts _accepts: fn(input) -> Rules,
-  resolve _resolve: fn(QueryContext(records, input, caller)) -> output,
+  resolve _resolve: fn(QueryContext(records, caller, input)) -> output,
 ) -> Query(records, caller, input, output) {
   panic as "tazuna's built-ins run only in the engine"
 }
@@ -238,11 +238,11 @@ pub fn machine(
   name _name: String,
   instances _instances: fn(records) -> Bag(key),
   initial _initial: state,
-  on _on: fn(MachineContext(key, state, records), event) -> Next(state),
-  timer _timer: MachineTimer(key, state, records),
-  effect _effect: fn(MachineContext(key, state, records)) ->
+  on _on: fn(MachineContext(records, key, state), event) -> Next(state),
+  timer _timer: MachineTimer(records, key, state),
+  effect _effect: fn(MachineContext(records, key, state)) ->
     Option(Effect(event)),
-  invariants _invariants: fn(MachineContext(key, state, records)) -> Rules,
+  invariants _invariants: fn(MachineContext(records, key, state)) -> Rules,
 ) -> Machine(records, event, key, state) {
   panic as "tazuna's built-ins run only in the engine"
 }
@@ -256,14 +256,14 @@ pub fn erase_machine(
 
 /// A machine's instances wait for timers: `due` gives the timer an instance waits for, read off its state and the records, and `firing` states how late after its deadline the timer fires (`late_by_at_most` or `no_bound`): no real scheduler fires on time, so the spec says what its implementation meets. `due` sees no time, so a deadline is a time the records keep, which `apply` writes.
 pub fn timer(
-  due _due: fn(TimerContext(key, state, records)) -> Option(Timer(state)),
+  due _due: fn(TimerContext(records, key, state)) -> Option(Timer(state)),
   firing _firing: Firing,
-) -> MachineTimer(key, state, records) {
+) -> MachineTimer(records, key, state) {
   panic as "tazuna's built-ins run only in the engine"
 }
 
 /// A machine's instances wait for no timer, so no clock line names them and the machine states no firing bound.
-pub fn no_timer() -> MachineTimer(key, state, records) {
+pub fn no_timer() -> MachineTimer(records, key, state) {
   panic as "tazuna's built-ins run only in the engine"
 }
 

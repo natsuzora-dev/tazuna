@@ -22,7 +22,7 @@ fn rank() -> tazuna.Command(Records, Event, Caller, Int, tazuna.Never) {
     name: "rank",
     callers: [tazuna.Outside(User)],
     accepts: fn(_n: Int) { [] },
-    decide: fn(_c: CommandContext(Records, Int, Caller)) { Ok([Ranked]) },
+    decide: fn(_c: CommandContext(Records, Caller, Int)) { Ok([Ranked]) },
     ensures: fn(_c, _r) { [] },
   )
 }

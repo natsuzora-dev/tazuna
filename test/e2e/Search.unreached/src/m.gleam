@@ -32,11 +32,11 @@ fn add() -> tazuna.Command(Records, Event, Caller, Int, Rejection) {
     name: "add",
     callers: [tazuna.Outside(User)],
     accepts: fn(n: Int) { [#("positive", n > 0)] },
-    decide: fn(c: CommandContext(Records, Int, Caller)) {
+    decide: fn(c: CommandContext(Records, Caller, Int)) {
       use <- tazuna.require(c.records.count < 4, Full)
       Ok([Added(c.input)])
     },
-    ensures: fn(c: CommandContext(Records, Int, Caller), r: Records) {
+    ensures: fn(c: CommandContext(Records, Caller, Int), r: Records) {
       [#("grows", r.count > c.records.count)]
     },
   )

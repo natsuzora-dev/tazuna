@@ -30,8 +30,8 @@ fn add() -> tazuna.Command(Records, Event, Caller, Int, tazuna.Never) {
     name: "add",
     callers: [tazuna.Outside(User)],
     accepts: fn(n: Int) { [#("positive", n > 0)] },
-    decide: fn(c: CommandContext(Records, Int, Caller)) { Ok([Added(c.input)]) },
-    ensures: fn(c: CommandContext(Records, Int, Caller), r: Records) {
+    decide: fn(c: CommandContext(Records, Caller, Int)) { Ok([Added(c.input)]) },
+    ensures: fn(c: CommandContext(Records, Caller, Int), r: Records) {
       [#("grows", r.total > c.records.total)]
     },
   )
@@ -86,8 +86,8 @@ fn go() -> tazuna.Command(MarkRecords, MarkEvent, Caller, Nil, tazuna.Never) {
     name: "go",
     callers: [tazuna.Outside(User)],
     accepts: fn(_n: Nil) { [] },
-    decide: fn(_c: CommandContext(MarkRecords, Nil, Caller)) { Ok([Went]) },
-    ensures: fn(_c: CommandContext(MarkRecords, Nil, Caller), _r: MarkRecords) {
+    decide: fn(_c: CommandContext(MarkRecords, Caller, Nil)) { Ok([Went]) },
+    ensures: fn(_c: CommandContext(MarkRecords, Caller, Nil), _r: MarkRecords) {
       []
     },
   )
@@ -98,10 +98,10 @@ fn mark() -> tazuna.Command(MarkRecords, MarkEvent, Caller, Nil, tazuna.Never) {
     name: "mark",
     callers: [tazuna.Outside(User), tazuna.Own],
     accepts: fn(_n: Nil) { [] },
-    decide: fn(c: CommandContext(MarkRecords, Nil, Caller)) {
+    decide: fn(c: CommandContext(MarkRecords, Caller, Nil)) {
       Ok([Marked(tazuna.fresh(c.fresh, 0))])
     },
-    ensures: fn(_c: CommandContext(MarkRecords, Nil, Caller), _r: MarkRecords) {
+    ensures: fn(_c: CommandContext(MarkRecords, Caller, Nil), _r: MarkRecords) {
       []
     },
   )
@@ -145,8 +145,8 @@ fn check() -> tazuna.Command(Records, Event, Caller, Date, tazuna.Never) {
     name: "check",
     callers: [tazuna.Outside(User)],
     accepts: fn(_input: Date) { [] },
-    decide: fn(_c: CommandContext(Records, Date, Caller)) { Ok([Added(0)]) },
-    ensures: fn(c: CommandContext(Records, Date, Caller), _r: Records) {
+    decide: fn(_c: CommandContext(Records, Caller, Date)) { Ok([Added(0)]) },
+    ensures: fn(c: CommandContext(Records, Caller, Date), _r: Records) {
       let d = c.input
       [
         #(

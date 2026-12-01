@@ -27,7 +27,7 @@ fn tag() -> tazuna.Command(Records, Event, Caller, String, tazuna.Never) {
     name: "tag",
     callers: [tazuna.Outside(User)],
     accepts: fn(_t) { [] },
-    decide: fn(c: CommandContext(Records, String, Caller)) {
+    decide: fn(c: CommandContext(Records, Caller, String)) {
       case bag.size(c.records.tags) >= 2 {
         True -> Ok([Crowded])
         False -> Ok([Tagged(c.input)])

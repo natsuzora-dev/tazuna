@@ -268,7 +268,7 @@ def sig : Prim → PrimSig :=
       tvars := ["records", "event", "key", "state"], dataArgs := true, needsEq := [2],
       params := [l "name" .str, l "instances" (kept (.fn [a] (.bag (param 2)))), l "initial" (param 3),
         l "on" (kept (.fn [.machineCtx (param 2) (param 3) a, b] (.next (param 3)))),
-        l "timer" (.dsl .machineTimer [param 2, param 3, a]),
+        l "timer" (.dsl .machineTimer [a, param 2, param 3]),
         l "effect" (keptEffects (.fn [.machineCtx (param 2) (param 3) a] (.option (.dsl .effect [b])))),
         l "invariants" (kept (.fn [.machineCtx (param 2) (param 3) a] Ty.rules))],
       ret := .dsl .machine [a, b, param 2, param 3] }
@@ -282,12 +282,12 @@ def sig : Prim → PrimSig :=
       doc := "A machine's instances wait for timers: `due` gives the timer an instance waits for, read off its state and the records, and `firing` states how late after its deadline the timer fires (`late_by_at_most` or `no_bound`): no real scheduler fires on time, so the spec says what its implementation meets. `due` sees no time, so a deadline is a time the records keep, which `apply` writes.",
       tvars := ["key", "state", "records"], dataArgs := true,
       params := [l "due" (kept (.fn [.timerCtx a b (param 2)] (.option (.timer b)))), l "firing" (.dsl .firing [])],
-      ret := .dsl .machineTimer [a, b, param 2] }
+      ret := .dsl .machineTimer [param 2, a, b] }
   | .noTimer =>
     { name := "no_timer",
       doc := "A machine's instances wait for no timer, so no clock line names them and the machine states no firing bound.",
       tvars := ["key", "state", "records"], dataArgs := true,
-      params := [], ret := .dsl .machineTimer [a, b, param 2] }
+      params := [], ret := .dsl .machineTimer [param 2, a, b] }
   | .lateByAtMost =>
     { name := "late_by_at_most",
       doc := "A machine's timers each fire at most `bound` after their deadline: no clock line moves time past a waiting timer's deadline plus `bound` without firing it, and a clock line that keeps the time may still fire it. prove, explore and search judge every target on runs that keep the bound, and verify reads a log that breaks it as differing from the spec.",

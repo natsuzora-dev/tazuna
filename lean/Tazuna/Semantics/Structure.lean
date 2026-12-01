@@ -549,7 +549,7 @@ def Dsl.val : Dsl → List Ty → Sem
       | .machine, [r, e, k, s] => { m : MachineV r e // m.key = k ∧ m.state = s }
       | .anyMachine, [r, e] => MachineV r e
       | .firing, _ => FiringV
-      | .machineTimer, [k, s, r] => Option (TimerV k s r)
+      | .machineTimer, [r, k, s] => Option (TimerV k s r)
       | .reaction, [r, e] => ReactionV r e
       | .external, _ => ExternalV
       | .externalCommand, [_, _, _] => String

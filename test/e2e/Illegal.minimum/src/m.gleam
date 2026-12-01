@@ -29,7 +29,7 @@ fn add() -> tazuna.Command(Records, Event, Caller, String, tazuna.Never) {
     name: "add",
     callers: [tazuna.Outside(User)],
     accepts: fn(_t: String) { [] },
-    decide: fn(c: CommandContext(Records, String, Caller)) {
+    decide: fn(c: CommandContext(Records, Caller, String)) {
       Ok([Added(c.input)])
     },
     ensures: fn(_c, _r) { [] },
@@ -43,11 +43,11 @@ fn remind() -> tazuna.Machine(Records, Event, Int, Phase) {
     initial: Idle,
     on: fn(_c, _e) { tazuna.Stay },
     timer: tazuna.timer(
-      due: fn(_c: tazuna.TimerContext(Int, Phase, Records)) { None },
+      due: fn(_c: tazuna.TimerContext(Records, Int, Phase)) { None },
       firing: tazuna.late_by_at_most(duration.milliseconds(-1)),
     ),
-    effect: fn(_c: tazuna.MachineContext(Int, Phase, Records)) { None },
-    invariants: fn(_c: tazuna.MachineContext(Int, Phase, Records)) { [] },
+    effect: fn(_c: tazuna.MachineContext(Records, Int, Phase)) { None },
+    invariants: fn(_c: tazuna.MachineContext(Records, Int, Phase)) { [] },
   )
 }
 

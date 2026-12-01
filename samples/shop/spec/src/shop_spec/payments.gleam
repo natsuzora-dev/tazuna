@@ -128,7 +128,7 @@ fn take() -> tazuna.Command(Records, Event, Caller, Due, Rejection) {
     name: "take",
     callers: [tazuna.Own],
     accepts: fn(_input) { [] },
-    decide: fn(ctx: CommandContext(Records, Due, Caller)) {
+    decide: fn(ctx: CommandContext(Records, Caller, Due)) {
       let Due(order, amount) = ctx.input
       use <- tazuna.require(
         table.get(ctx.records.payments, order) == None,
@@ -147,7 +147,7 @@ fn give_back() -> tazuna.Command(Records, Event, Caller, Id, Rejection) {
     name: "give back",
     callers: [tazuna.Own],
     accepts: fn(_id) { [] },
-    decide: fn(ctx: CommandContext(Records, Id, Caller)) {
+    decide: fn(ctx: CommandContext(Records, Caller, Id)) {
       use payment <- table.lookup(
         ctx.records.payments,
         ctx.input,
@@ -167,7 +167,7 @@ fn payment_status() -> tazuna.Query(Records, Caller, Id, Option(Status)) {
     name: "payment status",
     callers: [tazuna.Outside(Staff)],
     accepts: fn(_id) { [] },
-    resolve: fn(ctx: QueryContext(Records, Id, Caller)) {
+    resolve: fn(ctx: QueryContext(Records, Caller, Id)) {
       case table.get(ctx.records.payments, ctx.input) {
         Some(payment) -> Some(payment.status)
         None -> None

@@ -30,7 +30,7 @@ fn add() -> tazuna.Command(Records, Event, Caller, Int, tazuna.Never) {
     name: "add",
     callers: [tazuna.Outside(User)],
     accepts: fn(n: Int) { [#("positive", n > 0)] },
-    decide: fn(c: CommandContext(Records, Int, Caller)) { Ok([Added(c.input)]) },
+    decide: fn(c: CommandContext(Records, Caller, Int)) { Ok([Added(c.input)]) },
     ensures: fn(_c, _r) { [] },
   )
 }
@@ -40,7 +40,7 @@ fn check() -> tazuna.Command(Records, Event, Caller, Nil, Rejection) {
     name: "check",
     callers: [tazuna.Outside(User)],
     accepts: fn(_n) { [] },
-    decide: fn(c: CommandContext(Records, Nil, Caller)) {
+    decide: fn(c: CommandContext(Records, Caller, Nil)) {
       use <- tazuna.require(c.records.total >= 0, Negative)
       Ok([])
     },

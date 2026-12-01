@@ -173,7 +173,7 @@ pub fn start_screening() -> tazuna.Command(
     name: "start screening",
     callers: [tazuna.Own],
     accepts: fn(_order: Id) { [] },
-    decide: fn(ctx: CommandContext(Records, Id, Caller)) {
+    decide: fn(ctx: CommandContext(Records, Caller, Id)) {
       use payment <- table.lookup(
         ctx.records.payments,
         ctx.input,
@@ -182,7 +182,7 @@ pub fn start_screening() -> tazuna.Command(
       use <- tazuna.require(payment.state == Awaiting, or: NotAwaiting)
       Ok([ScreeningStarted(ctx.input)])
     },
-    ensures: fn(ctx: CommandContext(Records, Id, Caller), after: Records) {
+    ensures: fn(ctx: CommandContext(Records, Caller, Id), after: Records) {
       [
         #(
           "the payment is screened",
@@ -199,7 +199,7 @@ pub fn retry_payment() -> tazuna.Command(Records, Event, Caller, Id, Rejection) 
     name: "retry payment",
     callers: [tazuna.Outside(Staff)],
     accepts: fn(_order: Id) { [] },
-    decide: fn(ctx: CommandContext(Records, Id, Caller)) {
+    decide: fn(ctx: CommandContext(Records, Caller, Id)) {
       use payment <- table.lookup(
         ctx.records.payments,
         ctx.input,
@@ -208,7 +208,7 @@ pub fn retry_payment() -> tazuna.Command(Records, Event, Caller, Id, Rejection) 
       use <- tazuna.require(payment.state == Failed, or: NotFailed)
       Ok([ScreeningStarted(ctx.input)])
     },
-    ensures: fn(ctx: CommandContext(Records, Id, Caller), after: Records) {
+    ensures: fn(ctx: CommandContext(Records, Caller, Id), after: Records) {
       [
         #(
           "the payment is screened",
@@ -224,7 +224,7 @@ pub fn refund_payment() -> tazuna.Command(Records, Event, Caller, Id, Rejection)
     name: "refund payment",
     callers: [tazuna.Outside(Staff)],
     accepts: fn(_order: Id) { [] },
-    decide: fn(ctx: CommandContext(Records, Id, Caller)) {
+    decide: fn(ctx: CommandContext(Records, Caller, Id)) {
       use payment <- table.lookup(
         ctx.records.payments,
         ctx.input,
@@ -233,7 +233,7 @@ pub fn refund_payment() -> tazuna.Command(Records, Event, Caller, Id, Rejection)
       use <- tazuna.require(payment.state == Captured, or: NotCaptured)
       Ok([RefundStarted(ctx.input)])
     },
-    ensures: fn(ctx: CommandContext(Records, Id, Caller), after: Records) {
+    ensures: fn(ctx: CommandContext(Records, Caller, Id), after: Records) {
       [#("the refund runs", state_of(after, ctx.input) == Some(Refunding))]
     },
   )
@@ -245,7 +245,7 @@ pub fn withdraw() -> tazuna.Command(Records, Event, Caller, Id, Rejection) {
     name: "withdraw",
     callers: [tazuna.Own],
     accepts: fn(_order: Id) { [] },
-    decide: fn(ctx: CommandContext(Records, Id, Caller)) {
+    decide: fn(ctx: CommandContext(Records, Caller, Id)) {
       use payment <- table.lookup(
         ctx.records.payments,
         ctx.input,
@@ -258,7 +258,7 @@ pub fn withdraw() -> tazuna.Command(Records, Event, Caller, Id, Rejection) {
         Voided | Refunding | Refunded -> Error(Settled)
       }
     },
-    ensures: fn(ctx: CommandContext(Records, Id, Caller), after: Records) {
+    ensures: fn(ctx: CommandContext(Records, Caller, Id), after: Records) {
       [
         #(
           "nothing more is charged",
@@ -276,7 +276,7 @@ pub fn give_up() -> tazuna.Command(Records, Event, Caller, Id, Rejection) {
     name: "give up",
     callers: [tazuna.Own],
     accepts: fn(_order: Id) { [] },
-    decide: fn(ctx: CommandContext(Records, Id, Caller)) {
+    decide: fn(ctx: CommandContext(Records, Caller, Id)) {
       use payment <- table.lookup(
         ctx.records.payments,
         ctx.input,
@@ -297,7 +297,7 @@ pub fn payment_state() -> tazuna.Query(Records, Caller, Id, Option(PayState)) {
     name: "payment state",
     callers: [tazuna.Outside(Staff)],
     accepts: fn(_order: Id) { [] },
-    resolve: fn(ctx: QueryContext(Records, Id, Caller)) {
+    resolve: fn(ctx: QueryContext(Records, Caller, Id)) {
       state_of(ctx.records, ctx.input)
     },
   )
@@ -346,14 +346,14 @@ fn gateway_call() -> tazuna.Machine(Records, Event, Id, Call) {
       )
     },
     initial: Calling,
-    on: fn(ctx: MachineContext(Id, Call, Records), event: Event) {
+    on: fn(ctx: MachineContext(Records, Id, Call), event: Event) {
       case event {
         RiskScored(order:, ..) if order == ctx.key -> tazuna.Enter(Calling)
         _ -> tazuna.Stay
       }
     },
     timer: tazuna.timer(
-      due: fn(ctx: TimerContext(Id, Call, Records)) {
+      due: fn(ctx: TimerContext(Records, Id, Call)) {
         case ctx.state, table.get(ctx.records.payments, ctx.key) {
           Calling, Some(payment) ->
             Some(tazuna.Timer(at: payment.call_by, enter: TimedOut))
@@ -362,7 +362,7 @@ fn gateway_call() -> tazuna.Machine(Records, Event, Id, Call) {
       },
       firing: tazuna.late_by_at_most(duration.milliseconds(0)),
     ),
-    effect: fn(ctx: MachineContext(Id, Call, Records)) {
+    effect: fn(ctx: MachineContext(Records, Id, Call)) {
       let order = ctx.key
       case ctx.state, table.get(ctx.records.payments, order) {
         Calling, Some(payment) ->
@@ -437,7 +437,7 @@ fn gateway_call() -> tazuna.Machine(Records, Event, Id, Call) {
         _, _ -> None
       }
     },
-    invariants: fn(ctx: MachineContext(Id, Call, Records)) {
+    invariants: fn(ctx: MachineContext(Records, Id, Call)) {
       [
         #("a timed-out call is already given up", ctx.state == Calling),
         #(

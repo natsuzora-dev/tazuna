@@ -26,8 +26,8 @@ fn add() -> tazuna.Command(Records, Event, Caller, String, tazuna.Never) {
     accepts: fn(name: String) {
       [#("by the admin", tazuna.outside_id(name) == tazuna.outside_id("admin"))]
     },
-    decide: fn(_c: CommandContext(Records, String, Caller)) { Ok([Added(1)]) },
-    ensures: fn(_c: CommandContext(Records, String, Caller), _r: Records) { [] },
+    decide: fn(_c: CommandContext(Records, Caller, String)) { Ok([Added(1)]) },
+    ensures: fn(_c: CommandContext(Records, Caller, String), _r: Records) { [] },
   )
 }
 

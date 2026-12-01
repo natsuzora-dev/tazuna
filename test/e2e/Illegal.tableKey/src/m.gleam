@@ -23,7 +23,7 @@ fn add() -> tazuna.Command(Records, Event, Caller, String, tazuna.Never) {
     name: "add",
     callers: [tazuna.Outside(User)],
     accepts: fn(_t: String) { [] },
-    decide: fn(c: CommandContext(Records, String, Caller)) {
+    decide: fn(c: CommandContext(Records, Caller, String)) {
       Ok([Added(c.input)])
     },
     ensures: fn(_c, _r) { [] },

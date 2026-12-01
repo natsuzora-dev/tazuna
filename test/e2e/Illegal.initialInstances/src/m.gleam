@@ -25,12 +25,12 @@ fn remind() -> tazuna.Machine(Records, Event, Int, Phase) {
     name: "remind",
     instances: fn(r: Records) { bag.from_list(r.open) },
     initial: Idle,
-    on: fn(_c: tazuna.MachineContext(Int, Phase, Records), _e: Event) {
+    on: fn(_c: tazuna.MachineContext(Records, Int, Phase), _e: Event) {
       tazuna.Stay
     },
     timer: tazuna.no_timer(),
-    effect: fn(_c: tazuna.MachineContext(Int, Phase, Records)) { None },
-    invariants: fn(_c: tazuna.MachineContext(Int, Phase, Records)) { [] },
+    effect: fn(_c: tazuna.MachineContext(Records, Int, Phase)) { None },
+    invariants: fn(_c: tazuna.MachineContext(Records, Int, Phase)) { [] },
   )
 }
 

@@ -22,7 +22,7 @@ fn bump() -> tazuna.Command(Records, Event, Caller, Int, tazuna.Never) {
     name: "bump",
     callers: [tazuna.Outside(User), tazuna.Own],
     accepts: fn(_n) { [] },
-    decide: fn(_c: CommandContext(Records, Int, Caller)) { Ok([Sent]) },
+    decide: fn(_c: CommandContext(Records, Caller, Int)) { Ok([Sent]) },
     ensures: fn(_c, _r) { [] },
   )
 }

@@ -29,7 +29,7 @@ fn see() -> tazuna.Command(Records, Event, Caller, Int, tazuna.Never) {
     name: "see",
     callers: [tazuna.Outside(User)],
     accepts: fn(_n: Int) { [] },
-    decide: fn(c: CommandContext(Records, Int, Caller)) { Ok([Seen(c.input)]) },
+    decide: fn(c: CommandContext(Records, Caller, Int)) { Ok([Seen(c.input)]) },
     ensures: fn(_c, _r) { [] },
   )
 }

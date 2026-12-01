@@ -51,11 +51,11 @@ fn add() -> tazuna.Command(Records, Event, Caller, Int, Rejection) {
     name: "add",
     callers: [tazuna.Outside(User)],
     accepts: fn(n: Int) { [#("positive", n > 0)] },
-    decide: fn(c: CommandContext(Records, Int, Caller)) {
+    decide: fn(c: CommandContext(Records, Caller, Int)) {
       use <- tazuna.require(c.input < 100, or: TooBig)
       Ok([Added(c.input), Tagged(tazuna.fresh(c.fresh, 0))])
     },
-    ensures: fn(c: CommandContext(Records, Int, Caller), r: Records) {
+    ensures: fn(c: CommandContext(Records, Caller, Int), r: Records) {
       [#("grows", r.total > c.records.total)]
     },
   )
@@ -66,10 +66,10 @@ fn pair() -> tazuna.Command(Records, Event, Caller, Nil, Rejection) {
     name: "pair",
     callers: [tazuna.Outside(User)],
     accepts: fn(_n) { [] },
-    decide: fn(c: CommandContext(Records, Nil, Caller)) {
+    decide: fn(c: CommandContext(Records, Caller, Nil)) {
       Ok([Made(tazuna.fresh(c.fresh, 0)), Made(tazuna.fresh(c.fresh, 1))])
     },
-    ensures: fn(_c: CommandContext(Records, Nil, Caller), _r: Records) { [] },
+    ensures: fn(_c: CommandContext(Records, Caller, Nil), _r: Records) { [] },
   )
 }
 
@@ -78,7 +78,7 @@ fn is_first() -> tazuna.Query(Records, Caller, Id, Bool) {
     name: "is_first",
     callers: [tazuna.Outside(User)],
     accepts: fn(_n) { [] },
-    resolve: fn(c: QueryContext(Records, Id, Caller)) {
+    resolve: fn(c: QueryContext(Records, Caller, Id)) {
       c.records.first == Some(c.input)
     },
   )
@@ -89,7 +89,7 @@ fn total() -> tazuna.Query(Records, Caller, Nil, Int) {
     name: "total",
     callers: [tazuna.Outside(User)],
     accepts: fn(_n) { [] },
-    resolve: fn(c: QueryContext(Records, Nil, Caller)) { c.records.total },
+    resolve: fn(c: QueryContext(Records, Caller, Nil)) { c.records.total },
   )
 }
 
@@ -103,14 +103,14 @@ fn watch() -> tazuna.Machine(Records, Event, Int, Phase) {
       }
     },
     initial: Idle,
-    on: fn(c: tazuna.MachineContext(Int, Phase, Records), e: Event) {
+    on: fn(c: tazuna.MachineContext(Records, Int, Phase), e: Event) {
       case c.state, e {
         Idle, Added(_) -> tazuna.Enter(Waiting)
         _, _ -> tazuna.Stay
       }
     },
     timer: tazuna.timer(
-      due: fn(c: tazuna.TimerContext(Int, Phase, Records)) {
+      due: fn(c: tazuna.TimerContext(Records, Int, Phase)) {
         case c.state, c.records.moved_at {
           Waiting, Some(moved_at) ->
             Some(tazuna.Timer(
@@ -122,7 +122,7 @@ fn watch() -> tazuna.Machine(Records, Event, Int, Phase) {
       },
       firing: tazuna.late_by_at_most(duration.milliseconds(0)),
     ),
-    effect: fn(c: tazuna.MachineContext(Int, Phase, Records)) {
+    effect: fn(c: tazuna.MachineContext(Records, Int, Phase)) {
       case c.state {
         Pinging ->
           Some(
@@ -140,7 +140,7 @@ fn watch() -> tazuna.Machine(Records, Event, Int, Phase) {
         _ -> None
       }
     },
-    invariants: fn(_c: tazuna.MachineContext(Int, Phase, Records)) { [] },
+    invariants: fn(_c: tazuna.MachineContext(Records, Int, Phase)) { [] },
   )
 }
 

@@ -105,7 +105,7 @@ fn restock() -> tazuna.Command(Records, Event, Caller, Delivery, Rejection) {
         #("units is positive", input.units > 0),
       ]
     },
-    decide: fn(ctx: CommandContext(Records, Delivery, Caller)) {
+    decide: fn(ctx: CommandContext(Records, Caller, Delivery)) {
       Ok([Restocked(ctx.input.sku, ctx.input.units)])
     },
     ensures: fn(_ctx, _after) { [] },
@@ -118,7 +118,7 @@ fn hold() -> tazuna.Command(Records, Event, Caller, Hold, Rejection) {
     name: "hold",
     callers: [tazuna.Own],
     accepts: fn(_input) { [] },
-    decide: fn(ctx: CommandContext(Records, Hold, Caller)) {
+    decide: fn(ctx: CommandContext(Records, Caller, Hold)) {
       let Hold(order, lines) = ctx.input
       let stock = ctx.records.stock
       use <- tazuna.require(
@@ -148,7 +148,7 @@ fn stock_level() -> tazuna.Query(Records, Caller, String, Int) {
     name: "stock level",
     callers: [tazuna.Outside(Customer), tazuna.Outside(Staff)],
     accepts: fn(_sku) { [] },
-    resolve: fn(ctx: QueryContext(Records, String, Caller)) {
+    resolve: fn(ctx: QueryContext(Records, Caller, String)) {
       units_of(ctx.records.stock, ctx.input)
     },
   )

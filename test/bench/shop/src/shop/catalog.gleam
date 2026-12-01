@@ -131,7 +131,7 @@ pub fn add_product() -> tazuna.Command(
         #("price is positive", input.price > 0),
       ]
     },
-    decide: fn(ctx: CommandContext(Records, NewProduct, Caller)) {
+    decide: fn(ctx: CommandContext(Records, Caller, NewProduct)) {
       use <- tazuna.require(
         table.get(ctx.records.products, ctx.input.sku) == None,
         or: DuplicateSku,
@@ -139,7 +139,7 @@ pub fn add_product() -> tazuna.Command(
       Ok([ProductAdded(ctx.input.sku, ctx.input.name, ctx.input.price)])
     },
     ensures: fn(
-      ctx: CommandContext(Records, NewProduct, Caller),
+      ctx: CommandContext(Records, Caller, NewProduct),
       after: Records,
     ) {
       [
@@ -170,7 +170,7 @@ pub fn change_price() -> tazuna.Command(
     accepts: fn(input: PriceChange) {
       [#("price is positive", input.price > 0)]
     },
-    decide: fn(ctx: CommandContext(Records, PriceChange, Caller)) {
+    decide: fn(ctx: CommandContext(Records, Caller, PriceChange)) {
       use product <- table.lookup(
         ctx.records.products,
         ctx.input.sku,
@@ -180,7 +180,7 @@ pub fn change_price() -> tazuna.Command(
       Ok([PriceSet(ctx.input.sku, ctx.input.price)])
     },
     ensures: fn(
-      ctx: CommandContext(Records, PriceChange, Caller),
+      ctx: CommandContext(Records, Caller, PriceChange),
       after: Records,
     ) {
       [
@@ -204,7 +204,7 @@ pub fn retire_product() -> tazuna.Command(
     name: "retire product",
     callers: [tazuna.Outside(Staff)],
     accepts: fn(_sku: String) { [] },
-    decide: fn(ctx: CommandContext(Records, String, Caller)) {
+    decide: fn(ctx: CommandContext(Records, Caller, String)) {
       use product <- table.lookup(
         ctx.records.products,
         ctx.input,
@@ -217,7 +217,7 @@ pub fn retire_product() -> tazuna.Command(
       )
       Ok([ProductRetired(ctx.input)])
     },
-    ensures: fn(ctx: CommandContext(Records, String, Caller), after: Records) {
+    ensures: fn(ctx: CommandContext(Records, Caller, String), after: Records) {
       [
         #(
           "the product is no longer sold",
@@ -249,7 +249,7 @@ pub fn start_sale() -> tazuna.Command(
         ),
       ]
     },
-    decide: fn(ctx: CommandContext(Records, SaleStart, Caller)) {
+    decide: fn(ctx: CommandContext(Records, Caller, SaleStart)) {
       use product <- table.lookup(
         ctx.records.products,
         ctx.input.sku,
@@ -262,7 +262,7 @@ pub fn start_sale() -> tazuna.Command(
       )
       Ok([SaleStarted(ctx.input.sku, ctx.input.percent)])
     },
-    ensures: fn(ctx: CommandContext(Records, SaleStart, Caller), after: Records) {
+    ensures: fn(ctx: CommandContext(Records, Caller, SaleStart), after: Records) {
       [
         #("the sale runs", case table.get(after.sales, ctx.input.sku) {
           Some(sale) -> sale.percent == ctx.input.percent
@@ -278,11 +278,11 @@ pub fn end_sale() -> tazuna.Command(Records, Event, Caller, String, Rejection) {
     name: "end sale",
     callers: [tazuna.Own],
     accepts: fn(_sku: String) { [] },
-    decide: fn(ctx: CommandContext(Records, String, Caller)) {
+    decide: fn(ctx: CommandContext(Records, Caller, String)) {
       use _sale <- table.lookup(ctx.records.sales, ctx.input, or: NotOnSale)
       Ok([SaleEnded(ctx.input)])
     },
-    ensures: fn(ctx: CommandContext(Records, String, Caller), after: Records) {
+    ensures: fn(ctx: CommandContext(Records, Caller, String), after: Records) {
       [#("the sale is over", table.get(after.sales, ctx.input) == None)]
     },
   )
@@ -294,7 +294,7 @@ pub fn price_of() -> tazuna.Query(Records, Caller, String, Option(Int)) {
     name: "price of",
     callers: [tazuna.Outside(Customer), tazuna.Outside(Staff)],
     accepts: fn(_sku: String) { [] },
-    resolve: fn(ctx: QueryContext(Records, String, Caller)) {
+    resolve: fn(ctx: QueryContext(Records, Caller, String)) {
       case table.get(ctx.records.products, ctx.input) {
         Some(product) if product.active ->
           case table.get(ctx.records.sales, ctx.input) {
@@ -313,11 +313,11 @@ fn sale_clock() -> tazuna.Machine(Records, Event, String, SalePhase) {
     name: "sale clock",
     instances: fn(records: Records) { table.keys(records.sales) },
     initial: Running,
-    on: fn(_ctx: MachineContext(String, SalePhase, Records), _event: Event) {
+    on: fn(_ctx: MachineContext(Records, String, SalePhase), _event: Event) {
       tazuna.Stay
     },
     timer: tazuna.timer(
-      due: fn(ctx: TimerContext(String, SalePhase, Records)) {
+      due: fn(ctx: TimerContext(Records, String, SalePhase)) {
         case ctx.state, table.get(ctx.records.sales, ctx.key) {
           Running, Some(sale) -> Some(tazuna.Timer(at: sale.ends, enter: Over))
           _, _ -> None
@@ -325,7 +325,7 @@ fn sale_clock() -> tazuna.Machine(Records, Event, String, SalePhase) {
       },
       firing: tazuna.late_by_at_most(duration.milliseconds(0)),
     ),
-    effect: fn(ctx: MachineContext(String, SalePhase, Records)) {
+    effect: fn(ctx: MachineContext(Records, String, SalePhase)) {
       case ctx.state {
         Running -> None
         Over ->
@@ -338,7 +338,7 @@ fn sale_clock() -> tazuna.Machine(Records, Event, String, SalePhase) {
           )
       }
     },
-    invariants: fn(ctx: MachineContext(String, SalePhase, Records)) {
+    invariants: fn(ctx: MachineContext(Records, String, SalePhase)) {
       [
         #("an ended sale is already gone", ctx.state == Running),
         #(
