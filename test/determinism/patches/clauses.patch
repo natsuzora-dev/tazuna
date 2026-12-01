@@ -1,0 +1,17 @@
+--- m.gleam
++++ m.gleam
+@@ -95,10 +95,13 @@
+             on_answer: fn(_a) { [] },
+           ),
+           audit_noting(got, 0),
++          tazuna.request_command(command: send(), input: got, on_answer: fn(_a) {
++            [Audited(got)]
++          }),
+         ]
+         Audited(got) -> [
+           tazuna.request_command(command: send(), input: got, on_answer: fn(_a) {
+-            []
++            [Added(got)]
+           }),
+         ]
+       }

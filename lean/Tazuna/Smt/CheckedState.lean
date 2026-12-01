@@ -166,7 +166,7 @@ theorem sortable_of_embeddable (t : Ty) (h : t.embeddable = true) : t.sortable =
   sortable_of_sorted t (sorted_of_embeddable t h)
 
 /-- Every step type of a checked service has a sort, so its datatypes are in the service's layout. -/
-theorem stepTys_has (hk : Checked defs.sites T v) : ∀ t ∈ stepTys v, (Layout.ofService defs v bnd).Has t := by
+theorem stepTys_has (hk : Checked defs.sites T v) : ∀ t ∈ stepTys v, (Layout.ofService v bnd).Has t := by
   obtain ⟨⟨her, -⟩, hms, hep, -, ⟨hee, -⟩, ⟨hec, -⟩⟩ := stateTysOk_iff.1 hk.stateTysOk
   have hsort : ∀ t ∈ stepTys v, t.sortable = true := by
     intro t ht
@@ -183,11 +183,11 @@ theorem stepTys_has (hk : Checked defs.sites T v) : ∀ t ∈ stepTys v, (Layout
     · have h := sorted_of_embeddable _ (hms m hm).1
       simp only [MachineV.table, Ty.sorted, Bool.and_eq_true] at h
       exact sortable_of_sorted _ (by simp [Ty.sorted, Ty.sorteds, h.1])
-  exact fun t ht => ofService_has defs v bnd t (List.mem_filter.2 ⟨List.mem_append_left _ (List.mem_append_left _ ht), hsort t ht⟩)
+  exact fun t ht => ofService_has v bnd t (List.mem_filter.2 ⟨List.mem_append_left _ (List.mem_append_left _ ht), hsort t ht⟩)
 
 /-- The well-formedness term of a checked service's symbolic state is always built in its layout. -/
 theorem wf_ofService (hk : Checked defs.sites T v) (S : SymState v) :
-    (S.wf (Layout.ofService defs v bnd) (shapes v)).isSome = true := by
+    (S.wf (Layout.ofService v bnd) (shapes v)).isSome = true := by
   have hs := stepTys_has (bnd := bnd) defs hk
   obtain ⟨⟨her, hkr⟩, hms, hep, hkp, -⟩ := stateTysOk_iff.1 hk.stateTysOk
   obtain ⟨c, hc⟩ := Option.isSome_iff_exists.1
@@ -202,10 +202,10 @@ theorem wf_ofService (hk : Checked defs.sites T v) (S : SymState v) :
 their slots: no assumption about the types is left. -/
 theorem embedState_ofService (hk : Checked defs.sites T v) (s : State v) (pv : PendingVal (shapes v))
     (hok : ∀ sm ∈ s.machines.toSigma, InstancesOk T sm.1 sm.2) :
-    (embedState (Layout.ofService defs v bnd) s pv).isSome ↔
-      FitsV (Layout.ofService defs v bnd) v.records (Ty.up _ v.records_data s.records) ∧
-        FitsV (Layout.ofService defs v bnd) (pendingTable (shapes v)) pv ∧
-        MachinesFit (Layout.ofService defs v bnd) s.machines := by
+    (embedState (Layout.ofService v bnd) s pv).isSome ↔
+      FitsV (Layout.ofService v bnd) v.records (Ty.up _ v.records_data s.records) ∧
+        FitsV (Layout.ofService v bnd) (pendingTable (shapes v)) pv ∧
+        MachinesFit (Layout.ofService v bnd) s.machines := by
   have hs := stepTys_has (bnd := bnd) defs hk
   obtain ⟨⟨her, -⟩, hms, hep, -, -⟩ := stateTysOk_iff.1 hk.stateTysOk
   exact embedState_iff T s pv (hs _ (by simp [stepTys])) her (hs _ (by simp [stepTys])) (embeddable_pending hep)
@@ -213,8 +213,8 @@ theorem embedState_ofService (hk : Checked defs.sites T v) (s : State v) (pv : P
 
 /-- The service's layout holds the pending table, so the wire-id invariant's term is built. -/
 theorem pendingBelowT_ofService (hk : Checked defs.sites T v) (pending nextId : Term) :
-    ∃ t, pendingBelowT (Layout.ofService defs v bnd) (shapes v) pending nextId = .ok t := by
-  have hp : (Layout.ofService defs v bnd).Has (pendingTable (shapes v)) :=
+    ∃ t, pendingBelowT (Layout.ofService v bnd) (shapes v) pending nextId = .ok t := by
+  have hp : (Layout.ofService v bnd).Has (pendingTable (shapes v)) :=
     stepTys_has (bnd := bnd) defs hk _ (by simp [stepTys])
   obtain ⟨x, hx⟩ := collD_of_has_table hp
   exact ⟨_, by simp only [pendingBelowT, pendingTable] at hx ⊢; rw [hx]; rfl⟩

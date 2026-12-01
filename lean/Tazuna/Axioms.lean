@@ -178,7 +178,7 @@ elab "#check_tazuna_reach" : command => do
     -- the wire ids they sent compared without their numbers, which meet wherever `Same` relates them (`same_meets`).
     ``Tazuna.Ir.commute_violates,
     -- No unsat answer is free and none is out of reach: `Unsat` asks that the sorts hold values, and the sorts of every
-    -- question an encoder builds in a layout whose datatypes have sorts (as `Layout.ofParts`'s, `sorted_ofParts`) do:
+    -- question an encoder builds in a layout whose datatypes have sorts (as `Layout.ofService`'s, `sorted_ofService`) do:
     -- an input kind's step and bound questions, a commute target's, a response's and a search's cubes.
     -- What prove and search send is the text of the scripts `Unsat` names: a question's context is written once
     -- and its assertions after it (`Script.sentPrefix`), and writing a prefix then goals writes the whole script

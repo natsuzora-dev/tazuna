@@ -309,9 +309,7 @@ theorem funKey_read {P : List AnySite} (hP : SitesUnique P) (hR : ∀ c c', A c 
   simp only [funKey, siteKey, Erl.tuple.injEq, List.cons.injEq, Erl.bin.injEq, Erl.int.injEq, Int.ofNat_inj,
     and_true] at h
   obtain ⟨⟨hm, hi⟩, he⟩ := h
-  have hs : f.source.site = g.source.site := by
-    cases hf' : f.source.site; cases hg' : g.source.site; rw [hf', hg'] at hm hi; simp_all
-  have e := site_eq hP hf hg hs
+  have e := site_eq_named hP hf hg hm (by exact_mod_cast hi)
   obtain ⟨⟨Γ, ⟨site, G, defs, hΓ, body⟩, env⟩, ht⟩ := f
   obtain ⟨⟨Γ', ⟨site', G', defs', hΓ', body'⟩, env'⟩, ht'⟩ := g
   simp only [Closure.asSite, AnySite.mk.injEq, true_and] at e

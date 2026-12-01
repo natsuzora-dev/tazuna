@@ -124,7 +124,7 @@ theorem begins_live {P : List AnySite} {T : List TypeDecl} (chk : Checked P T v)
   · simp [h.2.1] at hb
 
 /-- T5 for runs, scoped to the slots: in a checked spec's service whose initial state keeps its invariants, and a layout
-whose datatypes have sorts (as the service's, `sorted_ofParts`), take a run from the initial state on valid inputs. Every cascade a step of the run starts, at a state and an input within the
+whose datatypes have sorts (as the service's, `sorted_ofService`), take a run from the initial state on valid inputs. Every cascade a step of the run starts, at a state and an input within the
 slots, ends in every order as `settle` does, up to renaming the names the cascade made, or both fault, wherever every
 step in progress it reaches in any order fits the slots, every input kind's step line reads proved or within the
 bounds where the step fits (`BoundLine`), and every listed commute target's bound question is unsat or its codes fit

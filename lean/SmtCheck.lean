@@ -396,11 +396,11 @@ def cmdHandleTy : Ty := .dsl .command [recordsT, .int, .str, .int, .str]
 def namedHandleE {G : List Ty} (n : Str) (line : Nat) : Expr G [] (.fn [] cmdHandleTy) :=
   .lam (.call (.prim .command [recordsT, .int, .str, .int, .str] rfl)
     (.cons (.str n) (.cons aliceOwnE
-      (.cons (.close ⟨s!"m.f{line}", 1⟩ .nil rfl rfl (.lam (.list .nil) : Expr G [] (.fn [.int] Ty.rules)))
-        (.cons (.close ⟨s!"m.f{line}", 2⟩ .nil rfl rfl
+      (.cons (.close ⟨s!"m.f{line}", 1, ""⟩ .nil rfl rfl (.lam (.list .nil) : Expr G [] (.fn [.int] Ty.rules)))
+        (.cons (.close ⟨s!"m.f{line}", 2, ""⟩ .nil rfl rfl
           (.lam (.ctor (vs := [[.list .int], [.str]]) ⟨0, by decide⟩ (.cons (.list .nil) .nil)) :
             Expr G [] (.fn [cctxT] (Ty.result (.list .int) .str))))
-          (.cons (.close ⟨s!"m.f{line}", 3⟩ .nil rfl rfl (.lam (.list .nil) : Expr G [] (.fn [cctxT, recordsT] Ty.rules)))
+          (.cons (.close ⟨s!"m.f{line}", 3, ""⟩ .nil rfl rfl (.lam (.list .nil) : Expr G [] (.fn [cctxT, recordsT] Ty.rules)))
             .nil))))))
 
 abbrev bothG : List Ty := [.fn [] cmdHandleTy, .fn [] cmdHandleTy]
@@ -411,7 +411,7 @@ def sendFromE (h : Var bothG (.fn [] cmdHandleTy)) (line : Nat) :
     Expr bothG [Ty.reactionCtx recordsT, .int] (.dsl .effect [.int]) :=
   .call (.prim .sendCommand [recordsT, .int, .str, .int, .str] rfl)
     (.cons (.call (.global h) .nil) (.cons (.int 1)
-      (.cons (.close ⟨s!"m.f{line}", 1⟩ .nil rfl rfl (.lam (.list .nil) :
+      (.cons (.close ⟨s!"m.f{line}", 1, ""⟩ .nil rfl rfl (.lam (.list .nil) :
         Expr bothG [] (.fn [Ty.result Ty.nil .str] (.list .int)))) .nil)))
 
 def bothE : Expr bothG [] (.fn [Ty.reactionCtx recordsT, .int] (.list (.dsl .effect [.int]))) :=
@@ -419,12 +419,12 @@ def bothE : Expr bothG [] (.fn [Ty.reactionCtx recordsT, .int] (.list (.dsl .eff
 
 def bothSvc : ServiceV :=
   { cascSvc 1 with commands := [{ twiceC with name := "dbl" }, { twiceC with name := "inc" }],
-                   reactions := [⟨"both", ⟨⟨[], ⟨⟨"m.f33", 1⟩, _, bothDefs, rfl, bothE⟩, ()⟩, rfl, rfl⟩⟩] }
+                   reactions := [⟨"both", ⟨⟨[], ⟨⟨"m.f33", 1, ""⟩, _, bothDefs, rfl, bothE⟩, ()⟩, rfl, rfl⟩⟩] }
 
 def perSendCheck : IO Bool := do
   let owns := (svcLayout bothSvc 2).owns
-  let dbl : OwnKey := .command .int "dbl" .str .int .str ⟨⟨"m.f34", 1⟩, []⟩
-  let inc : OwnKey := .command .int "inc" .str .int .str ⟨⟨"m.f35", 1⟩, []⟩
+  let dbl : OwnKey := .command .int "dbl" .str .int .str ⟨⟨"m.f34", 1, ""⟩, []⟩
+  let inc : OwnKey := .command .int "inc" .str .int .str ⟨⟨"m.f35", 1, ""⟩, []⟩
   if owns.length == 2 && owns.any (·.same dbl) && owns.any (·.same inc) then return true
   IO.println s!"smt-check: own kinds per send: {owns.length} kinds, not dbl and inc each at its send's site"
   return false

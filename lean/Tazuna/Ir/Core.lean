@@ -9,10 +9,13 @@ namespace Tazuna.Ir
 that changes no meaning (a blank line, an import, the order of declarations) names every site the same, as rustc
 names a closure by its definition path and `{closure#n}`: the global instance that writes it (its name, with its type
 arguments where it has type variables, since each instance is a global of its own) and which of that instance's kept
-functions it is, counted from 1 in source order. Ordinal 0 is no site of the program's. -/
+functions it is, counted from 1 in source order. Ordinal 0 is no site of the program's. `digest` is the site's
+content (`Content.Info.digest`, with types and variants by index), which loading sets: what orders sites apart from
+where they are written. -/
 structure SiteId where
   global : String
   ordinal : Nat
+  digest : String
 deriving DecidableEq, Repr
 
 /-- A variable of type `t` in the context `Γ`, the innermost binding first. -/

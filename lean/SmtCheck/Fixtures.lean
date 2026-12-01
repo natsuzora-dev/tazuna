@@ -30,11 +30,11 @@ def aliceOwnE {G Γ : List Ty} : Expr G Γ (.list (Ty.origin .str)) :=
   .list (.cons (.ctor (i := 12) (args := [.str]) ⟨0, by decide⟩ (.cons (.str (str! "alice")) .nil))
     (.cons (.ctor (i := 12) (args := [.str]) ⟨1, by decide⟩ .nil) .nil))
 
-/-- The layout `prove` builds for the service (`Layout.ofParts`), with `slots` for every bag and table, and with the
+/-- The layout `prove` builds for the service (`Layout.ofService`), with `slots` for every bag and table, and with the
 types and literals of program code the case writes as terms rather than as the service's functions. -/
 def svcLayout (v : ServiceV) (slots : Nat) (tys : List Ty := []) (lits : List (Ty × Nat) := []) : Layout :=
   let b : BoundsV v.records := ⟨[], slots, 1⟩
-  let K := Layout.kindsOf ⟨[]⟩ v
+  let K := Layout.kindsOf v
   Layout.addTys (stepCount v b (reachLits v ++ lits)) K ((stepTys v ++ reachTys v b ++ tys ++ useTys v K).filter Ty.sortable)
 
 /-- The type of every node of a site's source. -/
@@ -208,7 +208,7 @@ def startEffectOf (st : Ty) : Expr [] [] (.fn [Ty.machineCtx .int st recordsT] (
     .call (.prim .externalCommand [.int, Ty.nil, Ty.nil] rfl) (.cons (.str (str! "send")) .nil)
   let body : Expr [] [.int] answerTyE := .lam (.list (.cons (.var (.there .here)) .nil))
   let clo : Expr [] [Ty.machineCtx .int st recordsT] (.dsl .closure [answerTyE]) :=
-    .close ⟨"m.f3", 7⟩ (.cons key .nil) rfl rfl body
+    .close ⟨"m.f3", 7, ""⟩ (.cons key .nil) rfl rfl body
   let req : Expr [] [Ty.machineCtx .int st recordsT] (.dsl .effect [.int]) :=
     .call (.prim .requestCommand effArgs rfl) (.cons handle (.cons (.bin .add key (.int 1)) (.cons clo .nil)))
   .lam (.ctor (vs := [[Ty.dsl .effect [.int]], []]) ⟨0, by decide⟩ (.cons req .nil))
@@ -316,16 +316,16 @@ def answerMScriptOf (slots : Nat) : Except String Script :=
 def putHandleE {Γ : List Ty} : Expr [] Γ (.dsl .command [recordsT, .int, .str, .int, .str]) :=
   .call (.prim .command [recordsT, .int, .str, .int, .str] rfl)
     (.cons (.str (str! "put")) (.cons aliceOwnE
-      (.cons (.close ⟨"m.f20", 1⟩ .nil rfl rfl acceptsE)
-        (.cons (.close ⟨"m.f20", 2⟩ .nil rfl rfl twiceDecideE)
-          (.cons (.close ⟨"m.f20", 3⟩ .nil rfl rfl (.lam (.list .nil) : E (.fn [cctxT, recordsT] Ty.rules))) .nil)))))
+      (.cons (.close ⟨"m.f20", 1, ""⟩ .nil rfl rfl acceptsE)
+        (.cons (.close ⟨"m.f20", 2, ""⟩ .nil rfl rfl twiceDecideE)
+          (.cons (.close ⟨"m.f20", 3, ""⟩ .nil rfl rfl (.lam (.list .nil) : E (.fn [cctxT, recordsT] Ty.rules))) .nil)))))
 
 /-! An own command's internal step: `twice` runs as an own effect whose `on_answer` captured 5 and returns [5] on
 any answer. -/
 
 def answerFiveE : Expr [] [.int] (.fn [Ty.result Ty.nil .str] (.list .int)) := .lam (.list (.cons (.var (.there .here)) .nil))
 
-def answerFive : DataSite [.int] (.fn [Ty.result Ty.nil .str] (.list .int)) := ⟨⟨⟨"m.f22", 1⟩, [], .nil, rfl, answerFiveE⟩, rfl⟩
+def answerFive : DataSite [.int] (.fn [Ty.result Ty.nil .str] (.list .int)) := ⟨⟨⟨"m.f22", 1, ""⟩, [], .nil, rfl, answerFiveE⟩, rfl⟩
 
 def internalScriptOf (slots : Nat) : Except String Script := do
   let L := svcLayout twiceSvc slots (siteTys answerFive)
@@ -351,7 +351,7 @@ def nextQ : QueryV recordsT .str :=
 
 def answerIsEventE : Expr [] [] (.fn [.int] (.list .int)) := .lam (.list (.cons (.var .here) .nil))
 
-def answerIsEvent : DataSite [] (.fn [.int] (.list .int)) := ⟨⟨⟨"m.f23", 1⟩, [], .nil, rfl, answerIsEventE⟩, rfl⟩
+def answerIsEvent : DataSite [] (.fn [.int] (.list .int)) := ⟨⟨⟨"m.f23", 1, ""⟩, [], .nil, rfl, answerIsEventE⟩, rfl⟩
 
 /-! An own effect's internal step: the service lists `twice` and `next`, and the layout has two own kinds, `twice`
 and `next`. -/
@@ -402,12 +402,12 @@ def cascadeTermsOf (slots fuel : Nat) (effects : List (Layout → Except Refusal
 
 def onceBodyE : Expr [] [] (.fn [Ty.result Ty.nil .str] (.list .int)) := .lam (.list .nil)
 
-def onceSite : DataSite [] (.fn [Ty.result Ty.nil .str] (.list .int)) := ⟨⟨⟨"m.f24", 1⟩, [], .nil, rfl, onceBodyE⟩, rfl⟩
+def onceSite : DataSite [] (.fn [Ty.result Ty.nil .str] (.list .int)) := ⟨⟨⟨"m.f24", 1, ""⟩, [], .nil, rfl, onceBodyE⟩, rfl⟩
 
 def oncePutE : Expr [] [Ty.reactionCtx recordsT, .int] (.dsl .effect [.int]) :=
   let ev : Expr [] [Ty.reactionCtx recordsT, .int] .int := .var (.there .here)
   let clo : Expr [] [Ty.reactionCtx recordsT, .int] (.dsl .closure [.fn [Ty.result Ty.nil .str] (.list .int)]) :=
-    .close ⟨"m.f24", 1⟩ .nil rfl rfl onceBodyE
+    .close ⟨"m.f24", 1, ""⟩ .nil rfl rfl onceBodyE
   .call (.prim .sendCommand [recordsT, .int, .str, .int, .str] rfl)
     (.cons putHandleE (.cons (.bin .add ev (.int 10)) (.cons clo .nil)))
 
@@ -422,7 +422,7 @@ def cascShapes (cascade : Int) : List (PendingShape (cascSvc cascade).event) := 
 
 def cascSites : List AnySite := writeSites ++ [onceSite.any]
 
-def onceKey : OwnKey := .command .int "put" .str .int .str ⟨⟨"m.f24", 1⟩, []⟩
+def onceKey : OwnKey := .command .int "put" .str .int .str ⟨⟨"m.f24", 1, ""⟩, []⟩
 
 def cascEventTermsOf (cascade : Int) (slots : Nat) : Except String Script :=
   let v := cascSvc cascade
@@ -438,7 +438,7 @@ def tickEffectE : Expr [] [] (.fn [tickCtxT] (Ty.option (.dsl .effect [.int]))) 
   let ctx : Expr [] [tickCtxT] tickCtxT := .var .here
   let key : Expr [] [tickCtxT] .int := .field (ft := .int) "key" 0 (by simp) ctx
   let clo : Expr [] [tickCtxT] (.dsl .closure [.fn [Ty.result Ty.nil .str] (.list .int)]) :=
-    .close ⟨"m.f24", 1⟩ .nil rfl rfl onceBodyE
+    .close ⟨"m.f24", 1, ""⟩ .nil rfl rfl onceBodyE
   let put : Expr [] [tickCtxT] (.dsl .effect [.int]) :=
     .call (.prim .sendCommand [recordsT, .int, .str, .int, .str] rfl)
       (.cons putHandleE (.cons (.bin .add key (.int 10)) (.cons clo .nil)))
@@ -462,7 +462,7 @@ def tickClockTermsOf (cascade : Int) (slots : Nat) : Except String Script :=
 /-! The commute service `p` keeps rows of `#(key, value)`, and alice's own commands are `ins k`, which inserts
 `#(k, k)`, `set k`, which writes `#(0, k)`, and `cap k`, which inserts `#(k, k)` and ensures at most one row. -/
 
-def commuteOnAnswer : DataSite [] (.fn [Ty.result Ty.nil .str] (.list evT)) := ⟨⟨⟨"m.f31", 1⟩, [], .nil, rfl, .lam (.list .nil)⟩, rfl⟩
+def commuteOnAnswer : DataSite [] (.fn [Ty.result Ty.nil .str] (.list evT)) := ⟨⟨⟨"m.f31", 1, ""⟩, [], .nil, rfl, .lam (.list .nil)⟩, rfl⟩
 
 /-- `Ok([#(key, input)])`, the key from the input. -/
 def rowDecideE (key : Expr [] [cctxT] .int) : E (.fn [cctxT] (Ty.result (.list evT) .str)) :=
@@ -524,7 +524,7 @@ def reqSendE (input : Expr [] [reqCtxT, evT] .int) : Expr [] [reqCtxT, evT] (.ds
   let handle : Expr [] [reqCtxT, evT] (.dsl .externalCommand [.int, Ty.nil, Ty.nil]) :=
     .call (.prim .externalCommand [.int, Ty.nil, Ty.nil] rfl) (.cons (.str (str! "send")) .nil)
   let clo : Expr [] [reqCtxT, evT] (.dsl .closure [.fn [Ty.result Ty.nil Ty.nil] (.list evT)]) :=
-    .close ⟨"m.f32", 1⟩ (.cons key .nil) rfl rfl reqAnswerE
+    .close ⟨"m.f32", 1, ""⟩ (.cons key .nil) rfl rfl reqAnswerE
   .call (.prim .requestCommand [evT, .int, Ty.nil, Ty.nil] rfl) (.cons handle (.cons input (.cons clo .nil)))
 
 def echoE : Expr [] [] (.fn [reqCtxT, evT] (.list (.dsl .effect [evT]))) :=

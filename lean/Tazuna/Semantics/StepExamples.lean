@@ -8,13 +8,13 @@ then pings an external whose answer adds 1. -/
 namespace Tazuna.Ir
 
 /-- A kept function whose source is a closed expression without definitions, as examples write one. -/
-def Fun.closed {t : Ty} (body : Expr [] [] t) (ht : t.isData = true := by rfl) : Fun t := ⟨⟨[], ⟨⟨"", 0⟩, [], .nil, rfl, body⟩, ()⟩, ht⟩
+def Fun.closed {t : Ty} (body : Expr [] [] t) (ht : t.isData = true := by rfl) : Fun t := ⟨⟨[], ⟨⟨"", 0, ""⟩, [], .nil, rfl, body⟩, ()⟩, ht⟩
 
 /-- A kept function that returns effects, whose source is a closed expression without definitions, as examples write
 one. -/
 def EffectFun.closed {ps : List Ty} {r : Ty} (body : Expr [] [] (.fn ps r)) (hps : (Ty.tuple ps).isData = true := by rfl)
     (hr : r.isData = false := by rfl) : EffectFun ps r :=
-  ⟨⟨[], ⟨⟨"", 0⟩, [], .nil, rfl, body⟩, ()⟩, hps, hr⟩
+  ⟨⟨[], ⟨⟨"", 0, ""⟩, [], .nil, rfl, body⟩, ()⟩, hps, hr⟩
 
 end Tazuna.Ir
 
@@ -65,7 +65,7 @@ private def noneE {Γ : List Ty} {t : Ty} : Expr [] Γ (Ty.option t) := .ctor (v
 /-- The `n`th kept function of the global `examples`, capturing nothing. -/
 private def keptE {Γ : List Ty} {t : Ty} (n : Nat) (body : Expr [] [] t) (ht : t.isData = true := by rfl) :
     Expr [] Γ (.dsl .closure [t]) :=
-  .close ⟨"examples", n⟩ .nil rfl ht body
+  .close ⟨"examples", n, ""⟩ .nil rfl ht body
 
 /-- `request_command(external_command("ping"), "hi", fn(answer) { case answer { Ok(_) -> [1]  Error(_) -> [] } })`. -/
 private def pingE {Γ : List Ty} : Expr [] Γ (.dsl .effect [.int]) :=

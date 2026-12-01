@@ -1,4 +1,5 @@
 import Tazuna.Ir.Elab
+import Tazuna.Ir.Content
 
 /-! Loading a whole IR: the type table, every global's signature, the check that no global depends on itself (through
 calls, constants or function values alike), elaboration in dependency order, and the root's type. -/
@@ -56,6 +57,9 @@ structure St (T : List TypeDecl) {G0 : List Ty} (base : Defs G0) where
   pre : Defs.Prefix base defs
   /-- Each elaborated instance: global name and type arguments, position from the bottom of `G`, type. -/
   done : List ((String × List Ty) × Nat × Ty)
+  /-- Each definition's content term, oldest first, with types and variants by index and what it reads in place
+  (`Content.inlined`), from which a later definition's sites get their digests. -/
+  content : Array Content.CT
 
 def St.glob {T : List TypeDecl} {G0 : List Ty} {base : Defs G0} (st : St T base) (n : String) (args : List Ty) : Option ((t : Ty) × Var st.G t) :=
   match st.done.find? fun ((m, a), _) => m == n && (Ty.sames a args).isSome with
@@ -75,6 +79,8 @@ def inGlobal {α T} {G0 : List Ty} {base : Defs G0} (c : Ctx) (g : String) (e : 
   | .ok a => pure a
   | .error f => throw ⟨c.file g, f.pos, s!"{g}: {f.message}", f.restricted⟩
 
+-- `Content.collect` lists every site of a body, so the empty digest is never read.
+set_option linter.tazuna.silentDefault false in
 /-- Elaborates `g` at the type arguments `args`, after every instance its body refers to. Terminates because the
 references are acyclic (checked before). -/
 partial def demand {T : List TypeDecl} {G0 : List Ty} {base : Defs G0} (c : Ctx) (name : String) (args : List Ty) :
@@ -93,7 +99,7 @@ partial def demand {T : List TypeDecl} {G0 : List Ty} {base : Defs G0} (c : Ctx)
   let key (p : At) : Nat := p.line * 2 ^ 32 + p.col
   let ⟨t, body⟩ ← (inGlobal c g.name do
     let cx : Cx T st.G :=
-      { site := fun p => ⟨owner, key p⟩, σ, sigs := c.globals.map fun g => (g.name, g.sig), glob := st.glob }
+      { site := fun p => ⟨owner, key p, ""⟩, σ, sigs := c.globals.map fun g => (g.name, g.sig), glob := st.glob }
     let ty (s : STy) : E Ty := match toTy T σ s with | .ok t => pure t | .error e => fail g.pos e
     match g.body with
     | .fn params ret b =>
@@ -117,10 +123,16 @@ partial def demand {T : List TypeDecl} {G0 : List Ty} {base : Defs G0} (c : Ctx)
   let ranked := (keys.toList.zipIdx.mergeSort fun a b => a.1 < b.1 || (a.1 == b.1 && a.2 ≤ b.2)).map (·.2)
   let body := Id.run ((body.mapSitesM (m := StateM Nat) fun _ => do
     let i ← modifyGet fun i => (i, i + 1)
-    pure ⟨owner, ranked.idxOf i + 1⟩) |>.run' 0)
+    pure ⟨owner, ranked.idxOf i + 1, ""⟩) |>.run' 0)
+  -- Each site's digest, as `Content.sites` gives it for the whole program: a site's content reads only its global and
+  -- the definitions before it.
+  let raw := Content.ofExpr [] body
+  let digests := (Content.collect raw).map fun x => let (s, i) := Content.info st.content x; (s.ordinal, i.digest)
+  let body := Id.run (body.mapSitesM (m := Id) fun s => pure { s with digest := (digests.lookup s.ordinal).getD "" })
   let next : St T base :=
     { G := t :: st.G, defs := .snoc st.defs t body, pre := Defs.Prefix.snoc st.pre t body,
-      done := ((name, args), st.G.length, t) :: st.done }
+      done := ((name, args), st.G.length, t) :: st.done,
+      content := st.content.push (Content.reduce 10000 (Content.inline st.content raw)) }
   set next
 
 /-- Finds a global that depends on itself, reporting the reference that closes the cycle. -/
@@ -257,7 +269,7 @@ def _root_.Tazuna.Ir.Elab.LoadError.before (a b : LoadError) : Bool :=
   (noneLast a.file b.file |>.then (noneLast (a.pos.map (·.line)) (b.pos.map (·.line)))
     |>.then (noneLast (a.pos.map (·.col)) (b.pos.map (·.col)))) != .gt
 
-def St.empty {T : List TypeDecl} : St T Defs.nil := { G := [], defs := .nil, pre := .refl, done := [] }
+def St.empty {T : List TypeDecl} : St T Defs.nil := { G := [], defs := .nil, pre := .refl, done := [], content := #[] }
 
 /-- Checks the types, the aliases and the globals of `p`, that no global depends on itself and that
 `root` is a global. Every global is elaborated at its own type variables so that unused code is checked too, but a
@@ -346,7 +358,8 @@ its program extends `spec()`'s (`loadModel_spec`). -/
 def loadModel (j : Lean.Json) (name : String) :
     Except (List LoadError) (Program (.fn [] Ty.spec) × Program modelRoot) := do
   let s ← loadSpec j
-  let ⟨st, m⟩ ← one <| elabRoot s.pr { G := s.st.G, defs := s.st.defs, pre := .refl, done := s.st.done }
+  let st0 : St s.pr.T s.st.defs := { G := s.st.G, defs := s.st.defs, pre := .refl, done := s.st.done, content := s.st.content }
+  let ⟨st, m⟩ ← one <| elabRoot s.pr st0
     (s.module ++ "." ++ name) (.fn [] (.dsl .model []))
   return (s.program, withModel s.program st.pre m)
 

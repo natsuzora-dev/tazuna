@@ -9,15 +9,17 @@ with its fields (`PendingShape.pending`), the form a symbolic state holds it in.
 
 namespace Tazuna.Ir
 
-/-- The data sites of the type `t`. -/
+/-- The data sites of the type `t`, in the order of their content (`SiteId.digest`), so the pending shapes they give
+and every variant number those take in a script follow what the sites are, not where the program writes them: two
+case clauses in the other order write the same sites. -/
 def sitesOf (sites : List AnySite) (t : Ty) : List ((Γ : List Ty) × DataSite Γ t) :=
-  (dataSites sites).filterMap fun ⟨Γ, u, s⟩ => (Ty.same u t).map fun ⟨h⟩ => ⟨Γ, h ▸ s⟩
+  byName (·.2.site.digest) ((dataSites sites).filterMap fun ⟨Γ, u, s⟩ => (Ty.same u t).map fun ⟨h⟩ => ⟨Γ, h ▸ s⟩)
 
 /-- A site is one of the sites of its type exactly when its source is one of `sites`. -/
 theorem mem_sitesOf {sites : List AnySite} {t : Ty} {x : (Γ : List Ty) × DataSite Γ t} :
     x ∈ sitesOf sites t ↔ x.2.any ∈ sites := by
   obtain ⟨Γ, s⟩ := x
-  simp only [sitesOf, List.mem_filterMap]
+  simp only [sitesOf, mem_byName, List.mem_filterMap]
   constructor
   · rintro ⟨⟨Γ', u, s'⟩, hm, hs⟩
     cases hu : Ty.same u t with

@@ -210,12 +210,10 @@ partial def collect : CT → List (SiteId × String × CT × Option (CT × List 
   | .close s caps env body => (s, caps, body, none) :: (env.flatMap collect ++ collect body)
   | _ => []
 
-/-- Each site of the definitions with its content (`Info`). Two sites have one digest exactly when, past a SHA-256
-collision, their content is the same. -/
-def sites (T : List TypeDecl) {G : List Ty} (d : Defs G) : List (SiteId × Info) :=
-  let raw := ofDefs T d
-  let full := inlined raw
-  (raw.toList.flatMap collect).map fun (s, caps, body, send) =>
+/-- A site `collect` found, with its content (`Info`), `full` holding each definition's term with what it reads in
+place (`inlined`). -/
+def info (full : Array CT) : SiteId × String × CT × Option (CT × List CT) → SiteId × Info
+  | (s, caps, body, send) =>
     let body := reduce 10000 (inline full body)
     match send with
     | none => (s, { label := "", digest := Sha256.hex (text body s!"site {caps} ").toUTF8 })
@@ -228,8 +226,10 @@ def sites (T : List TypeDecl) {G : List Ty} (d : Defs G) : List (SiteId × Info)
         | ls => s!"({", ".intercalate ls})"
       (s, { label, digest := Sha256.hex (text body (parts.foldl (fun o k => text k o) s!"send {caps} ")).toUTF8 })
 
-/-- Each site's digest (`sites`), with declared types and variants by their indices: what the order of the kinds of
-effect reads (`SiteKey.order`), which needs no names. -/
-def digests {G : List Ty} (d : Defs G) : List (SiteId × String) := (sites [] d).map fun (s, i) => (s, i.digest)
+/-- Each site of the definitions with its content (`Info`). Two sites have one digest exactly when, past a SHA-256
+collision, their content is the same. -/
+def sites (T : List TypeDecl) {G : List Ty} (d : Defs G) : List (SiteId × Info) :=
+  let raw := ofDefs T d
+  (raw.toList.flatMap collect).map (info (inlined raw))
 
 end Tazuna.Ir.Content

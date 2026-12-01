@@ -136,9 +136,9 @@ theorem mem_eventTys {v : ServiceV} {Γ : List Ty} {u e : Ty} {s : DataSite Γ (
   exact List.mem_cons_of_mem _ (List.mem_filterMap.2 ⟨_, h, rfl⟩)
 
 /-- The kinds of the service's layout have fields that are data with sorts. -/
-theorem kindsOf_fields (p : ProgramParts) (v : ServiceV) :
-    (∀ k ∈ (Layout.kindsOf p v).effects, Ty.sorteds k.fields = true ∧ (Ty.tuple k.fields).isData = true) ∧
-      ∀ k ∈ (Layout.kindsOf p v).owns, Ty.sorteds k.fields = true ∧ (Ty.tuple k.fields).isData = true := by
+theorem kindsOf_fields (v : ServiceV) :
+    (∀ k ∈ (Layout.kindsOf v).effects, Ty.sorteds k.fields = true ∧ (Ty.tuple k.fields).isData = true) ∧
+      ∀ k ∈ (Layout.kindsOf v).owns, Ty.sorteds k.fields = true ∧ (Ty.tuple k.fields).isData = true := by
   refine ⟨fun k hk => ?_, fun k hk => ?_⟩
   · simp only [Layout.kindsOf] at hk
     rw [mem_byName, mem_dedupBy effectKey_same_iff, List.mem_filter, Bool.and_eq_true] at hk
@@ -148,44 +148,44 @@ theorem kindsOf_fields (p : ProgramParts) (v : ServiceV) :
     exact hk.2
 
 /-- The service's layout keeps its kinds, and its datatypes have sorts. -/
-theorem allSorted_ofParts (p : ProgramParts) (v : ServiceV) {bnd : BoundsV v.records} : Layout.AllSorted (Layout.kindsOf p v) (Layout.ofParts p v bnd) :=
+theorem allSorted_ofService (v : ServiceV) {bnd : BoundsV v.records} : Layout.AllSorted (Layout.kindsOf v) (Layout.ofService v bnd) :=
   by
-  obtain ⟨hK, hO⟩ := kindsOf_fields p v
-  exact Layout.allSorted_addTys (stepCount v bnd (reachLits v)) (Layout.kindsOf p v)
+  obtain ⟨hK, hO⟩ := kindsOf_fields v
+  exact Layout.allSorted_addTys (stepCount v bnd (reachLits v)) (Layout.kindsOf v)
     ⟨(fun _ h => nomatch h), rfl, rfl⟩ (fun e fs hfs => by
       simp only [Layout.effectFields, Layout.effectsOf, Layout.ownsOf, List.mem_append, List.mem_map,
         List.mem_filter] at hfs
       rcases hfs with ⟨k, ⟨hk, -⟩, rfl⟩ | ⟨k, ⟨hk, -⟩, rfl⟩
       · exact (hK k hk).1
-      · exact (hO k hk).1) ((stepTys v ++ reachTys v bnd ++ useTys v (Layout.kindsOf p v)).filter Ty.sortable)
+      · exact (hO k hk).1) ((stepTys v ++ reachTys v bnd ++ useTys v (Layout.kindsOf v)).filter Ty.sortable)
       (fun t ht => (List.mem_filter.1 ht).2)
 
-theorem sorted_ofParts (p : ProgramParts) (v : ServiceV) {bnd : BoundsV v.records} : SortedLayout (Layout.ofParts p v bnd) := by
-  obtain ⟨hK, hO⟩ := kindsOf_fields p v
-  have hS := allSorted_ofParts (bnd := bnd) p v
+theorem sorted_ofService (v : ServiceV) {bnd : BoundsV v.records} : SortedLayout (Layout.ofService v bnd) := by
+  obtain ⟨hK, hO⟩ := kindsOf_fields v
+  have hS := allSorted_ofService (bnd := bnd) v
   exact ⟨hS.1, fun k hk => hK k (hS.2.1 ▸ hk), fun k hk => hO k (hS.2.2 ▸ hk)⟩
 
 /-- The service's layout holds every datatype a step script looks up once, so its step environment is found. -/
 theorem stepEnv_ofService {G : List Ty} (defs : Defs G) {T : List TypeDecl} {v : ServiceV} {bnd : BoundsV v.records}
     (hk : Checked defs.sites T v) :
-    ∃ senv, StepEnv.of (Layout.ofService defs v bnd) (shapes v) = .ok senv := by
+    ∃ senv, StepEnv.of (Layout.ofService v bnd) (shapes v) = .ok senv := by
   have hs := stepTys_has (bnd := bnd) defs hk
-  have hoh : (Layout.ofService defs v bnd).Has (Ty.option (.dsl .effect [v.event])) := hs _ (by simp [stepTys])
+  have hoh : (Layout.ofService v bnd).Has (Ty.option (.dsl .effect [v.event])) := hs _ (by simp [stepTys])
   have ho := find_of_has_option hoh
-  have hp : (Layout.ofService defs v bnd).Has (pendingTable (shapes v)) := hs _ (by simp [stepTys])
+  have hp : (Layout.ofService v bnd).Has (pendingTable (shapes v)) := hs _ (by simp [stepTys])
   obtain ⟨⟨dE, nE⟩, hE⟩ := Option.isSome_iff_exists.1 ho.1
   obtain ⟨⟨dopt, nopt⟩, hopt⟩ := Option.isSome_iff_exists.1 ho.2
   obtain ⟨⟨dP, nP⟩, hPE⟩ := Option.isSome_iff_exists.1 hp.2.1.2
-  replace hPE : (Layout.ofService defs v bnd).find? (pendingEntry (shapes v)) = some (dP, nP) := hPE
+  replace hPE : (Layout.ofService v bnd).find? (pendingEntry (shapes v)) = some (dP, nP) := hPE
   obtain ⟨⟨dT, nT, dtT⟩, hT⟩ := collD_of_has_table hp
   have hee := (stateTysOk_iff.1 hk.stateTysOk).2.2.2.2.1.1
   obtain ⟨dflt, hdflt⟩ := Option.isSome_iff_exists.1 (defaultT_isSome (t := .dsl .effect [v.event])
-    (sorted_ofParts defs.parts v) hoh.1.1.1 (by simpa [Ty.sorted] using sorted_of_embeddable _ hee))
-  replace hdflt : effectDefault (Layout.ofService defs v bnd) v.event = some dflt := hdflt
+    (sorted_ofService v) hoh.1.1.1 (by simpa [Ty.sorted] using sorted_of_embeddable _ hee))
+  replace hdflt : effectDefault (Layout.ofService v bnd) v.event = some dflt := hdflt
   have hps : (pendingTable (shapes v)).sorted = true :=
     sorted_of_embeddable _ (embeddable_pending (stateTysOk_iff.1 hk.stateTysOk).2.2.1)
   obtain ⟨pdflt, hpdflt⟩ := Option.isSome_iff_exists.1 (defaultT_isSome (t := pendingEntry (shapes v))
-    (sorted_ofParts defs.parts v) hp.2.1 (by simp only [pendingTable, Ty.sorted, Bool.and_eq_true] at hps; exact hps.2))
+    (sorted_ofService v) hp.2.1 (by simp only [pendingTable, Ty.sorted, Bool.and_eq_true] at hps; exact hps.2))
   unfold StepEnv.of
   split
   · exact ⟨_, rfl⟩
@@ -208,12 +208,12 @@ theorem requestShapesAt_mono {ds : List (String × ExternalDeclaredV)} {e : Ty} 
   | command | query | source => simp at hsh
 
 /-- The layout covers any sites the service can meet: its request kinds have the request shapes of those sites. -/
-theorem covers_uses (p : ProgramParts) (v : ServiceV) {bnd : BoundsV v.records} {S : List AnySite}
+theorem covers_uses (v : ServiceV) {bnd : BoundsV v.records} {S : List AnySite}
     (hP : ∀ s ∈ S, s ∈ reachSites v) :
-    Covers (Layout.ofParts p v bnd) S v.declared := by
-  have hS' := allSorted_ofParts (bnd := bnd) p v
-  have hE : (Layout.ofParts p v bnd).effects = (Layout.kindsOf p v).effects := hS'.2.1
-  refine ⟨sorted_ofParts p v, ?_⟩
+    Covers (Layout.ofService v bnd) S v.declared := by
+  have hS' := allSorted_ofService (bnd := bnd) v
+  have hE : (Layout.ofService v bnd).effects = (Layout.kindsOf v).effects := hS'.2.1
+  refine ⟨sorted_ofService v, ?_⟩
   intro e sh hsh hs hd
   have hsh := requestShapesAt_mono hP hsh
   rw [hE]
@@ -223,10 +223,10 @@ theorem covers_uses (p : ProgramParts) (v : ServiceV) {bnd : BoundsV v.records} 
 
 /-- Every send one function of the step can run is covered for any of that function's sites and handles: the layout has
 each own kind it makes there. -/
-theorem sends_covered (p : ProgramParts) (v : ServiceV) {bnd : BoundsV v.records} {r : AnyClosure} (hr : r ∈ rootFuns v) {S : List AnySite}
+theorem sends_covered (v : ServiceV) {bnd : BoundsV v.records} {r : AnyClosure} (hr : r ∈ rootFuns v) {S : List AnySite}
     {Hs : List HandleSite} (hS : ∀ s ∈ S, s ∈ r.2.uses sitesC) (hH : ∀ h ∈ Hs, h ∈ r.2.uses handlesC) (hP : ∀ s ∈ S, s ∈ reachSites v) :
-    ∀ w ∈ rootSends r, w.Covered (Layout.ofParts p v bnd) S Hs := by
-  have hW : (Layout.ofParts p v bnd).owns = (Layout.kindsOf p v).owns := (allSorted_ofParts (bnd := bnd) p v).2.2
+    ∀ w ∈ rootSends r, w.Covered (Layout.ofService v bnd) S Hs := by
+  have hW : (Layout.ofService v bnd).owns = (Layout.kindsOf v).owns := (allSorted_ofService (bnd := bnd) v).2.2
   intro w hw
   refine ⟨fun n rt e c i j hh s hs hso hd => ?_, fun n rt e c i o hh s hs hso hd => ?_⟩
   · rw [hW]
@@ -530,9 +530,9 @@ theorem sites_spec (c : CheckedSpec) {v : ServiceV} (hv : v ∈ c.spec.services)
 
 /-- The types each function the service's scripts run captures and computes with, and those of the globals it reads,
 are available in the service's layout. -/
-theorem avail_scope (c : CheckedSpec) {v : ServiceV} {bnd : BoundsV v.records} {r : AnyClosure}
-    (hr : r ∈ scopeFuns v bnd) : ∀ u ∈ r.2.Γ ++ r.2.uses tysC, Avail (Layout.ofService c.program.defs v bnd) u :=
-  fun u hu hs => ofService_has c.program.defs v bnd u
+theorem avail_scope {v : ServiceV} {bnd : BoundsV v.records} {r : AnyClosure}
+    (hr : r ∈ scopeFuns v bnd) : ∀ u ∈ r.2.Γ ++ r.2.uses tysC, Avail (Layout.ofService v bnd) u :=
+  fun u hu hs => ofService_has v bnd u
     (List.mem_filter.2 ⟨List.mem_append_left _ (List.mem_append_right _ (by unfold reachTys; exact List.mem_flatMap.2 ⟨r, hr, hu⟩)),
       sortable_of_sorted u hs⟩)
 
@@ -602,16 +602,16 @@ theorem AnySite.code_ofService (c : CheckedSpec) {v : ServiceV} {bnd : BoundsV v
     (hT : ∀ u ∈ s.source.body.uses tysC s.source.defs, u ∈ r.2.uses tysC) (hS : ∀ x ∈ s.source.body.uses sitesC s.source.defs, x ∈ r.2.uses sitesC)
     (hH : ∀ x ∈ s.source.body.uses handlesC s.source.defs, x ∈ r.2.uses handlesC) (hW : ∀ x ∈ s.source.body.uses sendsC s.source.defs, x ∈ rootSends r)
     (hfree : s.t.phFree = true) (σ : Codes s.1)
-    (hσ : CodesOk (Layout.ofService c.program.defs v bnd) (s.source.body.uses sitesC s.source.defs) v.declared
+    (hσ : CodesOk (Layout.ofService v bnd) (s.source.body.uses sitesC s.source.defs) v.declared
       (s.source.body.uses handlesC s.source.defs) s.1 σ) :
-    Sound (fun p => CodeOk (Layout.ofService c.program.defs v bnd) c.P v.declared c.program.defs.handles s.t p.1)
-      (s.source.code (Layout.ofService c.program.defs v bnd) σ) := by
+    Sound (fun p => CodeOk (Layout.ofService v bnd) c.P v.declared c.program.defs.handles s.t p.1)
+      (s.source.code (Layout.ofService v bnd) σ) := by
   have hrS : ∀ x ∈ s.source.body.uses sitesC s.source.defs, x ∈ reachSites v :=
     fun x hx => by unfold reachSites; exact List.mem_flatMap.2 ⟨r, hr, hS x hx⟩
-  have hu := usesOk_of_siteOk (L := Layout.ofService c.program.defs v bnd) h
-    (fun u hu => avail_scope c (root_scope hr) u (List.mem_append_right _ (hT u hu)))
-  have hC := covers_uses (bnd := bnd) c.program.defs.parts v hrS
-  have hw := sends_covered (bnd := bnd) c.program.defs.parts v hr hS hH hrS
+  have hu := usesOk_of_siteOk (L := Layout.ofService v bnd) h
+    (fun u hu => avail_scope (root_scope hr) u (List.mem_append_right _ (hT u hu)))
+  have hC := covers_uses (bnd := bnd) v hrS
+  have hw := sends_covered (bnd := bnd) v hr hS hH hrS
   exact sound_free hfree (AnySite.code_sound hC s ⟨hu.1, fun _ h => h, fun x hx => ⟨hx, (hu.2.2 x hx).2⟩⟩
     (fun x hx => hw x (hW x hx)) σ hσ)
 
@@ -622,7 +622,7 @@ handles. -/
 theorem DataSite.code_ofService (c : CheckedSpec) {v : ServiceV} {bnd : BoundsV v.records} (hv : v ∈ c.spec.services)
     {Γ : List Ty} {t : Ty} (s : DataSite Γ t) (hs : s.any ∈ c.P)
     (hr : ∃ r ∈ rootFuns v, s.any ∈ r.2.uses sitesC) :
-    SiteCodeOk (Layout.ofService c.program.defs v bnd) c.P v.declared c.program.defs.handles s.any :=
+    SiteCodeOk (Layout.ofService v bnd) c.P v.declared c.program.defs.handles s.any :=
     fun σ hσ => by
   obtain ⟨r, hr, hsr⟩ := hr
   exact AnySite.code_ofService c _ (sites_spec c hv _ hs) hr (Expr.uses_closed nested_tys hsr)
@@ -635,19 +635,19 @@ each service's layout, where its type reads none of the program's sites or handl
 theorem _root_.Tazuna.Ir.Closure.code_ofService (c : CheckedSpec) {v : ServiceV} {bnd : BoundsV v.records}
     (hv : v ∈ c.spec.services) {t : Ty} (f : Closure t) (hf : f.asSite ∈ c.P) (hr : f.any ∈ rootFuns v)
     (hfree : t.phFree = true) :
-    Sound (fun p => CodeOk (Layout.ofService c.program.defs v bnd) c.P v.declared c.program.defs.handles t p.1)
-      (f.code (Layout.ofService c.program.defs v bnd)) := by
+    Sound (fun p => CodeOk (Layout.ofService v bnd) c.P v.declared c.program.defs.handles t p.1)
+      (f.code (Layout.ofService v bnd)) := by
   have h := sites_spec c hv _ hf
   unfold Closure.code
   exact sound_bind (sound_need fun _ => rfl) fun σ hσ => AnySite.code_ofService c _ h hr
     (fun _ h => h) (fun _ h => h) (fun _ h => h) (fun x hx => List.mem_append_left _ hx) hfree σ
-    (envCodes_ok _ _ σ hσ fun u hu => avail_scope c (root_scope hr) u (List.mem_append_left _ hu))
+    (envCodes_ok _ _ σ hσ fun u hu => avail_scope (root_scope hr) u (List.mem_append_left _ hu))
 
 /-- So has one whose function is data. -/
 theorem Fun.code_ofService (c : CheckedSpec) {v : ServiceV} {bnd : BoundsV v.records} (hv : v ∈ c.spec.services)
     {t : Ty} (f : Fun t) (hf : f.asSite ∈ c.P) (hr : f.any ∈ rootFuns v) :
-    Sound (fun p => CodeOk (Layout.ofService c.program.defs v bnd) c.P v.declared c.program.defs.handles t p.1)
-      (f.code (Layout.ofService c.program.defs v bnd)) :=
+    Sound (fun p => CodeOk (Layout.ofService v bnd) c.P v.declared c.program.defs.handles t p.1)
+      (f.code (Layout.ofService v bnd)) :=
   f.toClosure.code_ofService c hv hf hr (phFree_of_data t f.ht)
 
 end Tazuna.Smt

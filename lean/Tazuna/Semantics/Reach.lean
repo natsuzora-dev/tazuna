@@ -10,16 +10,22 @@ a record's source is covered wherever its site is. -/
 
 namespace Tazuna.Ir
 
-/-- No two sites share an id. The elaborator names each site by its module, position and the global instance that
-holds it, and `check` refuses a program where two coincide. -/
-def SitesUnique (P : List AnySite) : Prop := (P.map (·.source.site)).Nodup
+/-- No two sites share a global instance and an ordinal there, the id's parts that name it (its digest is its
+content). The elaborator names each site by the global instance that holds it and its rank there, and `check` refuses
+a program where two coincide. -/
+def SitesUnique (P : List AnySite) : Prop := (P.map fun a => (a.source.site.global, a.source.site.ordinal)).Nodup
 
 instance (P : List AnySite) : Decidable (SitesUnique P) := inferInstanceAs (Decidable (List.Nodup _))
+
+/-- Among unique sites, the global instance and the ordinal fix the site. -/
+theorem site_eq_named {P : List AnySite} (hP : SitesUnique P) {a b : AnySite} (ha : a ∈ P) (hb : b ∈ P)
+    (hg : a.source.site.global = b.source.site.global) (ho : a.source.site.ordinal = b.source.site.ordinal) : a = b :=
+  nodup_map_inj hP ha hb (by rw [hg, ho])
 
 /-- Among unique sites, the id fixes the site. -/
 theorem site_eq {P : List AnySite} (hP : SitesUnique P) {a b : AnySite} (ha : a ∈ P) (hb : b ∈ P)
     (h : a.source.site = b.source.site) : a = b :=
-  nodup_map_inj hP ha hb h
+  site_eq_named hP ha hb (by rw [h]) (by rw [h])
 
 section
 variable (P : List AnySite)

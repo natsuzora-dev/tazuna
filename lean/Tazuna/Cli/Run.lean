@@ -33,7 +33,7 @@ structure CheckedService (c : CheckedSpec) where
   v : ServiceV
   mem : v ∈ c.spec.services
   b : BoundsV v.records
-  senv : ServiceEnv (Layout.ofService c.program.defs v b) v (shapes v)
+  senv : ServiceEnv (Layout.ofService v b) v (shapes v)
 
 def serviceEnvOf {L : Layout} {v : ServiceV} (h : ∃ senv, ServiceEnv.of L v (shapes v) = .ok senv) :
     ServiceEnv L v (shapes v) :=
@@ -46,7 +46,7 @@ def CheckedModel.services (cm : CheckedModel) : List (CheckedService cm.checked)
   cm.checked.spec.services.attach.map fun ⟨v, hv⟩ =>
     ⟨v, hv, cm.bounds v hv, serviceEnvOf (serviceEnv_ofService (bnd := cm.bounds v hv) hv)⟩
 
-abbrev CheckedService.L {c : CheckedSpec} (s : CheckedService c) : Layout := Layout.ofService c.program.defs s.v s.b
+abbrev CheckedService.L {c : CheckedSpec} (s : CheckedService c) : Layout := Layout.ofService s.v s.b
 
 theorem CheckedService.callerData {c : CheckedSpec} (s : CheckedService c) : s.v.caller.isData = true :=
   (c.checked s.v s.mem).callerData

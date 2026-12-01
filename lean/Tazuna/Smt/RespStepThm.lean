@@ -1060,13 +1060,13 @@ end
 /-- In each service's layout, a response's questions never refuse with a layout gap. -/
 theorem respQuestions_ofService (c : CheckedSpec) {v : ServiceV} {bnd : BoundsV v.records} (hv : v ∈ c.spec.services)
     {resp : ResponseV v.records v.event} (hr : resp ∈ v.responses)
-    (mes : PerMachine (MachineEnv (Layout.ofService c.program.defs v bnd)) v.machines) {n : Nat}
-    (inp : SymInput v (shapes v) n) (a : StepAsk v inp.stepKind) : Sound (fun _ => True) (respQuestions (Layout.ofService c.program.defs v bnd) mes resp inp a) := by
+    (mes : PerMachine (MachineEnv (Layout.ofService v bnd)) v.machines) {n : Nat}
+    (inp : SymInput v (shapes v) n) (a : StepAsk v inp.stepKind) : Sound (fun _ => True) (respQuestions (Layout.ofService v bnd) mes resp inp a) := by
   have h := serviceGot_ofService (bnd := bnd) hv
   have chk := c.checked v hv
   have hev := avail_of_got h.event
   have hrec := avail_of_got h.records
-  have hopt : Avail (Layout.ofService c.program.defs v bnd) (Ty.option (.point .ms)) := avail_use c v (by simp [useTys])
+  have hopt : Avail (Layout.ofService v bnd) (Ty.option (.point .ms)) := avail_use v (by simp [useTys])
   obtain ⟨-, -, -, -, ⟨hee, hep⟩, -⟩ := stateTysOk_iff.1 chk.stateTysOk
   have hreach := chk.reach.responses resp hr
   have hroot := root_response hr

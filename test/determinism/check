@@ -170,9 +170,11 @@ while IFS= read -r s; do
 done <"$work/plain/scripts"
 
 # Two kinds check tells apart never tie in an order the engine computes in: two helpers whose requests' sites differ
-# only in what they return (tie), and two sources of one name from two owners (sources), listed in the other order,
-# print, exit, write and ask the same. The sources case names each owner's event apart.
-for v in tie tie-listed sources sources-swapped; do run "$v" "$v" search m written; done
+# only in what they return (tie), two sources of one name from two owners (sources), and two requests of one reaction
+# written in two case clauses (clauses), listed or written in the other order, print, exit and write the same, and the
+# first two ask the same. The sources case names each owner's event apart.
+for v in tie tie-listed sources sources-swapped clauses clauses-swapped; do run "$v" "$v" search m written; done
+same clauses clauses-swapped "case clauses in the other order"
 for pair in "tie tie-listed" "sources sources-swapped"; do
   set -- $pair
   same "$1" "$2" "listing two kinds in the other order"

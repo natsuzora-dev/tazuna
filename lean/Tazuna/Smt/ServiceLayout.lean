@@ -49,13 +49,6 @@ def stepTys (v : ServiceV) : List Ty :=
   [v.records, v.event, v.caller, Ty.origin v.caller, Ty.option (.dsl .effect [v.event]), pendingTable (shapes v), .tuple []] ++
     v.machines.map (·.table) ++ v.machines.map (fun m => .tuple [m.key])
 
-/-- What the layout builder reads of a program beyond the service: each site's content digest (`Content.digests`). -/
-structure ProgramParts where
-  content : List (SiteId × String)
-
-def _root_.Tazuna.Ir.Defs.parts {G : List Ty} (defs : Defs G) : ProgramParts :=
-  ⟨Content.digests defs⟩
-
 -- `reachSites`, `reachTys` and `reachLits` are irreducible: elaborating a type that holds the layout
 -- (`CheckedService`) would otherwise unfold every function of the service.
 /-- The kept functions a step of the service can meet: those its functions (`rootFuns`) write, or a global they read
@@ -92,8 +85,6 @@ def _root_.Tazuna.Ir.SendSite.sitesIn (w : SendSite) (P : List AnySite) : List A
 def _root_.Tazuna.Ir.SendSite.keys (es : List Ty) (P : List AnySite) (H : List HandleSite) (w : SendSite) : List OwnKey :=
   (w.handlesIn H).flatMap (ownKeys es (w.sitesIn P))
 
--- `Content.digests` lists every site of the program, so the empty digest is never read.
-set_option linter.tazuna.silentDefault false in
 /-- The text a kind of effect sorts by: its name, its types as content (`Ty.unindexed`, not by where the program
 declares them) and its sites (each by its captured types, ordinal and content digest, not by the name of the function
 that writes it), so the layout's order, and with it every variant number in a script, follows what the kinds are and
@@ -101,33 +92,32 @@ not the order the program's functions are elaborated in, what they are called or
 sites of one ordinal in two functions tell apart by their content. Kinds whose text is the same differ only in the
 function that writes the site, so they run the same code on the same captures, and only between them does the
 program's order decide the variant numbers. -/
-def _root_.Tazuna.Ir.SiteKey.order (content : List (SiteId × String)) (a : SiteKey) : String :=
-  Canonical.tys (a.Γ.map Ty.unindexed) (Canonical.siteId a.site "") ++ (content.lookup a.site).getD "" ++ " "
+def _root_.Tazuna.Ir.SiteKey.order (a : SiteKey) : String :=
+  Canonical.tys (a.Γ.map Ty.unindexed) (Canonical.siteId a.site "") ++ a.site.digest ++ " "
 
 /-- A command's missing `ensures` site sorts as `-`, before every site's text. -/
-def _root_.Tazuna.Ir.Ensures.order (content : List (SiteId × String)) {i o : Ty} :
-    {j : Option Ty} → Ensures (fun _ => SiteKey) i o j → String
+def _root_.Tazuna.Ir.Ensures.order {i o : Ty} : {j : Option Ty} → Ensures (fun _ => SiteKey) i o j → String
   | _, .command => "-"
-  | _, .query s => s.order content
+  | _, .query s => s.order
 
-def _root_.Tazuna.Smt.EffectKey.order (content : List (SiteId × String)) (k : EffectKey) : String :=
+def _root_.Tazuna.Smt.EffectKey.order (k : EffectKey) : String :=
   s!"{k.name.length}:{k.name} " ++ Canonical.ty k.event.unindexed (Canonical.ty k.input.unindexed
     (Canonical.ty k.output.unindexed (Canonical.tys (k.rejection.toList.map Ty.unindexed) ""))) ++
-    k.ensures.order content ++ " " ++ k.answer.order content
+    k.ensures.order ++ " " ++ k.answer.order
 
-def _root_.Tazuna.Ir.OwnKey.order (content : List (SiteId × String)) : OwnKey → String
+def _root_.Tazuna.Ir.OwnKey.order : OwnKey → String
   | .command e n c i j a =>
-    s!"command {n.length}:{n} " ++ Canonical.tys ([e, c, i, j].map Ty.unindexed) "" ++ a.order content
-  | .query e n c i o a => s!"query {n.length}:{n} " ++ Canonical.tys ([e, c, i, o].map Ty.unindexed) "" ++ a.order content
+    s!"command {n.length}:{n} " ++ Canonical.tys ([e, c, i, j].map Ty.unindexed) "" ++ a.order
+  | .query e n c i o a => s!"query {n.length}:{n} " ++ Canonical.tys ([e, c, i, o].map Ty.unindexed) "" ++ a.order
 
 /-- The kinds of effect of the service's scripts, from the program it came from, before any datatype: those whose
 fields are data with sorts, so every datatype of the layout has one. An own kind is what one send of a function of
 the step makes: the handle it names with the `on_answer` site it writes (`SendSite`), so a reaction that sends two
 commands, each with its own `on_answer`, has two kinds, not four; a handle no step function sends has none. -/
-def Layout.kindsOf (p : ProgramParts) (v : ServiceV) : Layout :=
-  { effects := byName (EffectKey.order p.content) (dedupBy EffectKey.same (((eventTys v).flatMap fun e =>
+def Layout.kindsOf (v : ServiceV) : Layout :=
+  { effects := byName EffectKey.order (dedupBy EffectKey.same (((eventTys v).flatMap fun e =>
       (requestShapesAt v.declared e (reachSites v)).map (·.key)).filter fun k => Ty.sorteds k.fields && (Ty.tuple k.fields).isData)),
-    owns := byName (OwnKey.order p.content) (dedupBy OwnKey.same (((rootFuns v).flatMap fun r =>
+    owns := byName OwnKey.order (dedupBy OwnKey.same (((rootFuns v).flatMap fun r =>
         let ss := r.2.uses sitesC
         let hs := r.2.uses handlesC
         (rootSends r).flatMap (SendSite.keys (eventTys v) ss hs)).filter
@@ -224,15 +214,10 @@ def stepSlots (v : ServiceV) (b : BoundsV v.records) (lits : List (Ty × Nat)) (
 abbrev stepCount (v : ServiceV) (b : BoundsV v.records) (lits : List (Ty × Nat)) (t : Ty) : Nat :=
   (stepSlots v b lits t).1
 
-/-- The layout of the service's scripts within the bounds `b`, from the program it came from: the datatypes of the
-types with sorts. -/
-def Layout.ofParts (p : ProgramParts) (v : ServiceV) (b : BoundsV v.records) : Layout :=
-  Layout.addTys (stepCount v b (reachLits v)) (Layout.kindsOf p v)
-    ((stepTys v ++ reachTys v b ++ useTys v (Layout.kindsOf p v)).filter Ty.sortable)
-
-/-- The layout of the service's scripts within the bounds `b`, from the program `defs` it came from. -/
-abbrev Layout.ofService {G : List Ty} (defs : Defs G) (v : ServiceV) (b : BoundsV v.records) : Layout :=
-  Layout.ofParts defs.parts v b
+/-- The layout of the service's scripts within the bounds `b`: the datatypes of the types with sorts. -/
+def Layout.ofService (v : ServiceV) (b : BoundsV v.records) : Layout :=
+  Layout.addTys (stepCount v b (reachLits v)) (Layout.kindsOf v)
+    ((stepTys v ++ reachTys v b ++ useTys v (Layout.kindsOf v)).filter Ty.sortable)
 
 theorem hasWiths_mem {L : Layout} {D : Dsl → List Ty → Prop} : {ts : List Ty} → Layout.HasWiths L D ts →
     ∀ t ∈ ts, Layout.HasWith L D t
@@ -241,9 +226,9 @@ theorem hasWiths_mem {L : Layout} {D : Dsl → List Ty → Prop} : {ts : List Ty
 
 /-- Every step type and every expression type of the code the service runs that has a sort has its datatypes in the
 service's layout. -/
-theorem ofService_has {G : List Ty} (defs : Defs G) (v : ServiceV) (b : BoundsV v.records) :
-    ∀ t ∈ (stepTys v ++ reachTys v b ++ useTys v (Layout.kindsOf defs.parts v)).filter Ty.sortable,
-      (Layout.ofService defs v b).Has t :=
+theorem ofService_has (v : ServiceV) (b : BoundsV v.records) :
+    ∀ t ∈ (stepTys v ++ reachTys v b ++ useTys v (Layout.kindsOf v)).filter Ty.sortable,
+      (Layout.ofService v b).Has t :=
   hasWiths_mem (Layout.addTys_has _ _ _)
 
 theorem find_of_has_option {L : Layout} {e : Ty} (h : L.Has (Ty.option (.dsl .effect [e]))) :
@@ -353,11 +338,11 @@ theorem stepCount_plain (v : ServiceV) (b : BoundsV v.records) (lits : List (Ty 
   | _ => rfl
 
 /-- A type the service's layout holds gets the slots of `stepCount`. -/
-theorem ofService_count {G : List Ty} (defs : Defs G) (v : ServiceV) (b : BoundsV v.records) {t : Ty}
-    (hf : ((Layout.ofService defs v b).find? t).isSome = true) :
-    (Layout.ofService defs v b).count t =
-      Layout.effectSlots (stepCount v b (reachLits v)) (Layout.kindsOf defs.parts v) t := by
-  have hS : NoSlots (Layout.effectSlots (stepCount v b (reachLits v)) (Layout.kindsOf defs.parts v)) := by
+theorem ofService_count (v : ServiceV) (b : BoundsV v.records) {t : Ty}
+    (hf : ((Layout.ofService v b).find? t).isSome = true) :
+    (Layout.ofService v b).count t =
+      Layout.effectSlots (stepCount v b (reachLits v)) (Layout.kindsOf v) t := by
+  have hS : NoSlots (Layout.effectSlots (stepCount v b (reachLits v)) (Layout.kindsOf v)) := by
     intro t hb hl ht
     cases t with
     | bag u => exact absurd rfl (hb u)
@@ -379,10 +364,10 @@ theorem stepCount_instances (v : ServiceV) (b : BoundsV v.records) (lits : List 
 
 /-- Every create's bound fits the slots of its table type in the service's layout, so asserting the creates of a
 state loses no state within them. -/
-theorem atMost_le_count {G : List Ty} (defs : Defs G) (v : ServiceV) (b : BoundsV v.records) {c : CreateV v.records}
-    (hc : c ∈ b.creates) (hf : ((Layout.ofService defs v b).find? (.table c.key c.value)).isSome = true) :
-    c.atMostNat ≤ (Layout.ofService defs v b).count (.table c.key c.value) := by
-  rw [ofService_count defs v b hf]
+theorem atMost_le_count (v : ServiceV) (b : BoundsV v.records) {c : CreateV v.records}
+    (hc : c ∈ b.creates) (hf : ((Layout.ofService v b).find? (.table c.key c.value)).isSome = true) :
+    c.atMostNat ≤ (Layout.ofService v b).count (.table c.key c.value) := by
+  rw [ofService_count v b hf]
   exact Nat.le_trans (atMost_le_slots b c hc) (stepCount_table_ge v b _ _ _)
 
 end Tazuna.Smt

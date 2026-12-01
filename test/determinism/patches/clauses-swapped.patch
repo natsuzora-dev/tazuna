@@ -1,0 +1,26 @@
+--- m.gleam
++++ m.gleam
+@@ -85,6 +85,11 @@
+     name: "recheck",
+     react: fn(_c: tazuna.ReactionContext(Records), e: Event) {
+       case e {
++        Audited(got) -> [
++          tazuna.request_command(command: send(), input: got, on_answer: fn(_a) {
++            [Added(got)]
++          }),
++        ]
+         Added(got) -> [
+           tazuna.send_command(command: audit(), input: got, on_answer: fn(_a) {
+             [Audited(got)]
+@@ -99,11 +104,6 @@
+             [Audited(got)]
+           }),
+         ]
+-        Audited(got) -> [
+-          tazuna.request_command(command: send(), input: got, on_answer: fn(_a) {
+-            [Added(got)]
+-          }),
+-        ]
+       }
+     },
+   )
