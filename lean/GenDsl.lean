@@ -189,7 +189,7 @@ def unguaranteedStart : String :=
   "lean/. -->\n"
 def unguaranteedEnd : String := "<!-- End of the generated kinds. -->\n"
 
-/-- docs/guarantees.md with the Not-guaranteed bullet of each kind `explain` backs with no theorem yet
+/-- docs/guarantees.md with the Limits bullet of each kind `explain` backs with no theorem yet
 (`Backing.unguaranteed`) between the markers; none where the markers are missing. -/
 def guaranteesText (text : String) : Option String :=
   match text.splitOn unguaranteedStart with

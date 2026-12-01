@@ -1,0 +1,76 @@
+# Traces
+
+A trace is a log of one run of one service, as JSON lines.
+`test` writes a scenario's trace as its snapshot, `explore` and `search` write traces as test inputs, and `verify` reads an implementation's traces.
+This page is the format an implementation's recorder writes and the way `verify` compares it with the spec.
+
+## A trace is a header, then in and out lines
+
+This is the snapshot of the todo sample's scenario, `samples/todo/spec/snapshots/todo/remind the open task.jsonl`:
+
+```json
+{"service":"todo","trace":1}
+{"caller":{"tag":"User"},"id":"1","in":"request","input":"","name":"add","time":0}
+{"cause":"rules","out":"answer","outcome":"invalid","rules":["title is not empty"],"time":0,"to":"1"}
+{"caller":{"tag":"User"},"id":"2","in":"request","input":"Buy milk","name":"add","time":0}
+{"out":"answer","outcome":"accepted","time":0,"to":"2"}
+{"out":"event","time":0,"value":{"tag":"Added","task":{"fresh":"id1"},"title":"Buy milk"}}
+{"caller":{"tag":"User"},"id":"3","in":"request","input":"Call the bank","name":"add","time":0}
+{"out":"answer","outcome":"accepted","time":0,"to":"3"}
+{"out":"event","time":0,"value":{"tag":"Added","task":{"fresh":"id2"},"title":"Call the bank"}}
+{"caller":{"tag":"User"},"id":"4","in":"request","input":{"fresh":"id1"},"name":"complete","time":0}
+{"out":"answer","outcome":"accepted","time":0,"to":"4"}
+{"out":"event","time":0,"value":{"tag":"Completed","task":{"fresh":"id1"}}}
+{"caller":{"tag":"User"},"id":"5","in":"request","input":null,"name":"open tasks","time":0}
+{"out":"answer","outcome":"answered","output":1,"time":0,"to":"5"}
+{"in":"clock","time":3600000}
+{"in":"clock","key":{"fresh":"id2"},"machine":"reminder","time":3600000}
+{"out":"event","time":3600000,"value":{"tag":"Reminded","task":{"fresh":"id2"},"title":"Call the bank"}}
+{"external":"mailer","id":"r1","input":{"subject":"Call the bank","tag":"Mail"},"name":"send","out":"request","time":3600000}
+{"in":"answer","ok":null,"time":3600000,"to":"r1"}
+```
+
+The header names the service.
+Each later line is an input of the service (`in`) or an output (`out`), with the service's time in milliseconds.
+The inputs are requests, answers to the service's requests, events of subscribed sources, and clock lines.
+An event input names its source, as in `{"in":"event","name":"order","source":"orders","time":0,"value":{"amount":1,"order":"0","tag":"PaymentDue"}}` from the shop sample.
+A clock line moves time to its `time`, and a clock line with `machine` and `key` also fires that instance's timer.
+
+## Every value is written exactly
+
+- A custom type's value is an object whose `tag` names the variant, with exactly the variant's fields beside it.
+- A bag or a table is an array, and a date is its ISO 8601 label.
+- A number is an integer of at most 4300 digits, the bound Python puts on reading an integer from text. It is read and written exactly, also past 2^53, so a JavaScript recorder needs a JSON parser that keeps big integers.
+- Each kind of line has a fixed set of keys, and the header has exactly `service` and `trace`. No object names a key twice.
+
+`verify` reads any other key, or a key that holds another JSON type, as `Trace.invalid`, never as absent.
+
+## An id says where it comes from
+
+An id from outside the service is its name as a string, such as `"0"` for an order another service made.
+An id the service made is `{"fresh":"id1"}`.
+The tag is written, not inferred, because an implementation's own ids and outside names can be the same strings, such as a ticket numbered `1` opened for user `1`.
+
+A trace that tazuna writes names fresh ids `id1`, `id2`, and the service's requests `r1`, `r2`, in the order they first appear.
+An implementation names them its own way, and `verify` binds its names to the spec's.
+
+## verify compares each window as a multiset
+
+The `out` lines after an `in` line, up to the next `in` line, form its window.
+`verify` replays each `in` line as the spec's input and compares the window with the spec's `out` lines as a multiset, so the order in which an implementation writes one window never decides the verdict.
+One binding, one to one, names the spec's fresh ids and request ids by the trace's names, each from its first appearance on an `out` line.
+An outside id compares as its string and needs no binding.
+
+An `in` line the state does not enable, such as an answer to no pending request or a clock line that names a timer that is not due, is `Verify.differs`, since the implementation did what the spec refuses.
+`Trace.invalid` is for a line that cannot be read, such as a name the service does not list or a fresh id no `out` line showed yet.
+
+A trace's times carry only their differences.
+`verify` reads a trace from the initial state at the time of its first line, so a recorder writes its own clock's values as they are.
+
+## What a recorder must keep
+
+The spec's model of a run asks three things of the implementation that no output line states:
+
+- The implementation finishes an input before the next `in` line, so all of an input's `out` lines come before it. A recorder that takes inputs concurrently lets one input at a time into each service.
+- Time moves and timers fire only on clock lines. A clock line fires at most one timer, so timers due at one instant fire on separate clock lines.
+- State is durable. A run has no restart. To specify a restart that loses state, write the loss as an event from a declared external.
