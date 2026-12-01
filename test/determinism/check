@@ -5,9 +5,9 @@
 # --only, must print some of the full run's lines, each the same apart from `assumes`: an invariant --only leaves out
 # is not proved in that run, so it is assumed. search, which runs prove, explore and search, run the same ways, must
 # print the same lines and write the same files, and with --only the files it writes must be the full run's. The
-# --jobs runs bound every count a model bounds, far above what the specs reach, so their lines carry the counts. A
-# question that exhausts z3's resource limit is undecided the same way on a loaded machine: the e2e spec whose
-# question does so, proved while the --jobs 4 run loads the machine, must print the e2e case's lines.
+# --jobs runs bound every count a model bounds, far above what the specs reach, so their lines carry the counts, which
+# must not be zero. A question that exhausts z3's resource limit is undecided the same way on a loaded machine: the
+# e2e spec whose question does so, proved while the --jobs 4 run loads the machine, must print the e2e case's lines.
 # Usage: test/determinism/check <engine> <the Gleam package's build/dev directory>
 set -eu
 here=$(cd "$(dirname "$0")" && pwd)
@@ -27,6 +27,14 @@ budgeted() {
 }
 budgeted Prove.unproved
 budgeted Search.reached
+nonzero() {
+  run=$1
+  shift
+  for measure in "$@"; do
+    grep -q "\"kind\":\"Budget.within\",\"measure\":\"$measure\",\"model\":\"model\",\"value\":[1-9]" "$work/$run/out.jsonl" ||
+      { echo "determinism: $run printed no Budget.within line with a non-zero $measure"; exit 1; }
+  done
+}
 prove() {
   name=$1
   src=$2
@@ -52,6 +60,7 @@ if ! cmp -s "$work/one/out.jsonl" "$work/four/out.jsonl" || ! cmp -s "$work/one/
   diff "$work/one/out.jsonl" "$work/four/out.jsonl" || true
   exit 1
 fi
+nonzero one questions scriptBytes largestScriptBytes
 prove all "$here/../e2e/Prove.proved/src"
 prove only "$here/../e2e/Prove.proved/src" --only "counter/add ensures"
 strip() { sed 's/"assumes":\[[^]]*\],\{0,1\}//' "$1"; }
@@ -79,6 +88,7 @@ if ! cmp -s "$work/gone/out.jsonl" "$work/gfour/out.jsonl" || ! cmp -s "$work/go
   echo "determinism: search printed other lines, exited otherwise or wrote other files with --jobs 1 than with --jobs 4"
   exit 1
 fi
+nonzero gone questions scriptBytes largestScriptBytes states transitions
 search gonly "$here/../e2e/Search.reached/src" --only "counter/add invalid"
 [ -s "$work/gonly/out.jsonl" ] || { echo "determinism: search --only printed no line"; exit 1; }
 while IFS= read -r line; do
