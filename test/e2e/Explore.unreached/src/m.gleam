@@ -2,6 +2,7 @@ import gleam/option.{None}
 import tazuna.{type Ctx}
 import tazuna/date.{type Date}
 import tazuna/duration
+import tazuna/instant.{type Instant}
 
 pub type Records {
   Records(total: Int)
@@ -16,7 +17,7 @@ pub type Caller {
 }
 
 pub type Booking {
-  Booking(by: tazuna.Id, day: Date)
+  Booking(by: tazuna.Id, day: Date, from: Instant, until: Instant)
 }
 
 fn apply(ctx: tazuna.ApplyCtx(Records), e: Event) -> Records {
@@ -43,7 +44,10 @@ fn schedule() -> tazuna.Command(Records, Event, Caller, Booking, tazuna.Never) {
     callers: [tazuna.Outside(User)],
     accepts: fn(b: Booking) { [#("after the epoch", days(b.day) > 0)] },
     decide: fn(c: Ctx(Records, Booking, Caller)) {
-      Ok([Added(days(c.input.day))])
+      case instant.is_before(c.input.from, c.input.until) {
+        True -> Ok([Added(days(c.input.day))])
+        False -> Ok([])
+      }
     },
     ensures: fn(_c: Ctx(Records, Booking, Caller), _r: Records) { [] },
   )
