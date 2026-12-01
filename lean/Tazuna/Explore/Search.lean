@@ -275,15 +275,15 @@ def instants : Ty → Instants
   | .point .ms => .one
   | .list t | .bag t => if instants t == .zero then .zero else .many
   | .table k w => if (instants k).add (instants w) == .zero then .zero else .many
-  | .tuple ts => instantss ts
-  | .adt _ _ vs => instantsss vs
+  | .tuple ts => instantsSum ts
+  | .adt _ _ vs => instantsMaxAlt vs
   | .int | .span | .str | .point .day | .id | .bool | .fn .. | .param _ | .dsl .. => .zero
-def instantss : List Ty → Instants
+def instantsSum : List Ty → Instants
   | [] => .zero
-  | t :: ts => (instants t).add (instantss ts)
-def instantsss : List (List Ty) → Instants
+  | t :: ts => (instants t).add (instantsSum ts)
+def instantsMaxAlt : List (List Ty) → Instants
   | [] => .zero
-  | ts :: vs => (instantss ts).max (instantsss vs)
+  | ts :: vs => (instantsSum ts).max (instantsMaxAlt vs)
 end
 
 /-- The leaf types among `tys` the values give none of, each once; with no value set, every one. -/
@@ -324,8 +324,8 @@ def keptTys (v : ServiceV) : List Ty :=
 
 def timeUses (v : ServiceV) : List Ir.TimeUse :=
   TimeUse.ofUses ((stepFuns v).flatMap fun r => r.2.uses fun _ e => e.primUses Prim.computesTime) ++
-    (if (inputTys v).any (fun (_, _, tys) => instantss tys == .many) then [.inputTimes] else []) ++
-    if instantss (keptTys v) != .zero then [.keptTimes] else []
+    (if (inputTys v).any (fun (_, _, tys) => instantsSum tys == .many) then [.inputTimes] else []) ++
+    if instantsSum (keptTys v) != .zero then [.keptTimes] else []
 
 /-- Whether explore's line for a target of the service that it finds no run of judges the target: only where
 `timeUses` lists nothing. Elsewhere the line would speak of times explore never tried, so explore prints

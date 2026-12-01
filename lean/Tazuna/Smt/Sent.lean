@@ -18,7 +18,7 @@ structure Keyed where
   text : Unit → String
   /-- The datatypes' numbers in the text, to read the answer back (`Answer.named`). -/
   names : DtNames
-  bytes : Nat
+  utf8Bytes : Nat
 
 /-- The script written by `p`, keyed. -/
 def ScriptPrefix.keyed (p : ScriptPrefix) : Keyed :=

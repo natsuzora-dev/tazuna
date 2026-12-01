@@ -195,7 +195,7 @@ results by a digest of their inputs, so the cache keeps no script. The text hold
 seeds) and `dir` is the z3 build's (`Solver.digest`), so a raised limit or another z3 asks again. Only a decided answer is kept
 (`Answer.decided`): never output that does not read. -/
 def Solver.runKeyed (s : Solver) (dir : System.FilePath) (q : Keyed) : IO Answer := do
-  s.count ⟨1, q.bytes, q.bytes⟩
+  s.count ⟨1, q.utf8Bytes, q.utf8Bytes⟩
   let answerFile := dir / (q.key ++ ".answer")
   if ← answerFile.pathExists then
     return (Answer.parse (← IO.FS.readFile answerFile)).named q.names.back
