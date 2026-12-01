@@ -3,7 +3,6 @@ description: Gleam, elan and z3 on PATH for a Linux or Windows x64 job that buil
 runs:
   using: composite
   steps:
-    # gleam.toml's least compiler version is the one the checks run.
     - id: gleam
       shell: bash
       run: echo "version=$(sed -n 's/^gleam = ">= \([0-9.]*\) and .*/\1/p' gleam/gleam.toml)" >>"$GITHUB_OUTPUT"

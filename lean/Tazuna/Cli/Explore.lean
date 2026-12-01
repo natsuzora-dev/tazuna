@@ -232,7 +232,6 @@ def exploreStage (cm : CheckedModel) (name dir : String) (opts : Options) (runSt
         | .ok (some f) => pure (some f)
         | _ => pure none
     if found?.isNone then
-      -- The timer stands for the deadline, so the stop records it rather than reading the clock again.
       runStop.halt .timeout
       unfinished := cutOff
       continue

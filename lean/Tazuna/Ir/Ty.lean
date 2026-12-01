@@ -354,7 +354,6 @@ def decl : PreludeTy → TypeDecl
 /-- Its index in every program's type table. -/
 def index (p : PreludeTy) : Nat := p.ctorIdx
 
-/-- The index of the field holding the step's time, in the contexts that carry one. -/
 def nowField : PreludeTy → Option Nat
   | .ctx | .machineCtx | .queryCtx => some 3
   | .reactionCtx | .applyCtx => some 1

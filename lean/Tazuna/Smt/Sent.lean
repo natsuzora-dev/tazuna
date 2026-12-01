@@ -18,7 +18,6 @@ structure Keyed where
   text : Unit → String
   /-- The datatypes' numbers in the text, to read the answer back (`Answer.named`). -/
   names : DtNames
-  /-- The text's size in UTF-8 bytes, what the solver reads, known without printing the text. -/
   bytes : Nat
 
 /-- The script written by `p`, keyed. -/

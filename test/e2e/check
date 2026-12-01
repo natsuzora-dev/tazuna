@@ -19,7 +19,6 @@ kinds=$work/kinds
 engine=$2
 dev=$3
 ebin=$(printf '%s ' "$dev"/erlang/*/ebin)
-# shellcheck disable=SC2086 # one -pa directory per package
 launch() { erl -noshell -pa $ebin -eval 'tazuna:main()' -extra "$@"; }
 status=0
 "$1" --lines */stdout || status=1
@@ -30,8 +29,6 @@ for dir in */; do
   [ -d "$dir" ] || continue
   case=${dir%/}
   grep -qxF "$case" "$kinds" || { echo "e2e: test/e2e/$dir names no kind. Rename or remove it."; status=1; continue; }
-  # A line of args is words separated by spaces, with no quoting: a character a shell would read as quoting or a
-  # pattern fails the case, so splitting a line, with patterns off, gives exactly its words.
   if grep -q '[^A-Za-z0-9./_ -]' "$case/args"; then
     echo "e2e: $case/args has a character other than letters, digits, '.', '/', '_', '-' and spaces."
     status=1
@@ -41,7 +38,6 @@ for dir in */; do
     out=
     while IFS= read -r run || [ -n "$run" ]; do
       code=0
-      # shellcheck disable=SC2086 # the line's words
       lines=$(cd "$case" && set -f && "$engine" $run) || code=$?
       out=${out:+$out
 }$lines
@@ -58,7 +54,6 @@ for dir in */; do
   out=
   while IFS= read -r run || [ -n "$run" ]; do
     code=0
-    # shellcheck disable=SC2086 # the line's words
     lines=$(cd "$work/$case" && set -f && TAZUNA_ENGINE="$engine" launch $run </dev/null) || code=$?
     out=${out:+$out
 }$lines

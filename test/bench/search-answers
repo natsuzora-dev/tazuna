@@ -1,8 +1,7 @@
 #!/bin/sh
 # Runs search on a bench spec as a user runs it and keeps its answers in <out directory>: stdout in search.jsonl, the
-# exit code in exit, and the written traces in traces/. CI compares a Windows run's answers with Linux's byte for byte.
-# A Budget.over line fails the script (exit 1) after the answers are kept: the exit code cannot show one, since a spec
-# with a violation exits 1 too.
+# exit code in exit, and the written traces in traces/. A Budget.over line fails the script (exit 1) after the answers
+# are kept.
 # Usage: test/bench/search-answers <spec directory, e.g. shop> <engine> <out directory>
 # Needs the launcher built (gleam build) and z3 on PATH.
 set -eu
@@ -15,7 +14,6 @@ trap 'rm -rf "$work"' EXIT
 cp -R "$here/$1/src" "$work/"
 ebin=$(printf '%s ' "$repo"/gleam/build/dev/erlang/*/ebin)
 code=0
-# shellcheck disable=SC2086 # one -pa directory per package
 (cd "$work" && TAZUNA_ENGINE="$engine" erl -noshell -pa $ebin -eval 'tazuna:main()' -extra search m traces --jobs 4 \
   >search.jsonl) || code=$?
 [ -s "$work/search.jsonl" ] || { echo "search-answers: search printed nothing (exit $code)"; exit 1; }

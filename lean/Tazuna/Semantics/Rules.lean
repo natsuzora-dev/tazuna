@@ -392,8 +392,6 @@ def Exprs.args {Γ ps : List Ty} : Exprs G Γ ps → List Arg
   | .cons e es => e.arg :: es.args
   | .nil => []
 
-/-- How the spec uses a built-in: called with these arguments, or passed as a value, whose arguments no call site
-shows. -/
 inductive PrimUse where
   | call (p : Prim) (args : List Arg)
   | value (p : Prim)
@@ -504,7 +502,6 @@ def Prim.computesTime (p : Prim) : Bool :=
 
 def TimeUse.ofUses (uses : List PrimUse) : List TimeUse :=
   let has (f : PrimUse → Bool) := uses.any f
-  -- A built-in passed as a value takes arguments no call site shows, so none of them is a literal or `now`.
   let litAmount : PrimUse → Bool
     | .call _ (.lit _ :: _) => true
     | _ => false

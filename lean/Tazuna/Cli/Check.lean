@@ -12,13 +12,10 @@ namespace Tazuna.Cli
 
 open Lean (Json)
 
-/-- What a command's lines came to so far: the worst outcome they give, which is its exit code (`Kind.exit`), and how
-many are Undecided lines, which a budget bounds. -/
 structure Printed where
   worst : Exit := .ok
   undecided : Nat := 0
 
-/-- A command: it prints its lines and keeps what they come to. -/
 abbrev Cmd := ReaderT (IO.Ref Printed) IO
 
 /-- Prints one line of the kind with its fields. -/

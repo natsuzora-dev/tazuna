@@ -869,15 +869,10 @@ def printFinals (opts : Options) (p : Proven) (later : List (String × Target ×
       if let some k := finalKind mine pr.verdict then
         printLine .final [("service", Json.str s), ("target", pr.target.json), ("verdict", Json.str k.name)]
 
-/-- What explore's searches spent, for the run's budgets: the states they kept over every service and depth, and the
-transitions they ran and checked over every service. -/
 structure ExploreSpent where
   states : Nat
   transitions : Nat
 
-/-- Prints one line per budget of the model the run measures, in the order of `Measure`: `Budget.within` or
-`Budget.over`. `explored` gives explore's counts, none where the command runs no explore. An unfinished run prints
-none, as its counts are not the run's. -/
 def printBudgets (name : String) (m : ModelV) (tally : IO.Ref Tally) (explored : Option ExploreSpent)
     (unfinished : List (String × Target)) : Cmd Unit := do
   unless unfinished.isEmpty do return
@@ -897,8 +892,6 @@ def printBudgets (name : String) (m : ModelV) (tally : IO.Ref Tally) (explored :
       [("model", Json.str name), ("measure", Json.str measure.name), ("value", Lean.toJson v),
         ("atMost", Lean.toJson b.atMost)]
 
-/-- The model the run checks in, when its wall clock ends, and the tally its solvers keep for its budgets: none where
-it does not load, and the lines are printed. -/
 def startRun (root path : String) (opts : Options) :
     Cmd (Option (CheckedModel × String × RunStop × IO.Ref Tally)) := do
   let start ← IO.monoMsNow

@@ -255,7 +255,6 @@ def leafTysss : List (List Ty) → List Leaf
   | ts :: vs => leafTyss ts ++ leafTysss vs
 end
 
-/-- How many instants a value can hold: none, one, or more than one. -/
 inductive Instants where
   | zero
   | one
@@ -272,7 +271,6 @@ def Instants.max : Instants → Instants → Instants
   | .many, .many => .many
 
 mutual
-/-- How many instants a value of the type can hold: a list, a bag or a table holds any number of its items'. -/
 def instants : Ty → Instants
   | .point .ms => .one
   | .list t | .bag t => if instants t == .zero then .zero else .many
@@ -280,11 +278,9 @@ def instants : Ty → Instants
   | .tuple ts => instantss ts
   | .adt _ _ vs => instantsss vs
   | .int | .span | .str | .point .day | .id | .bool | .fn .. | .param _ | .dsl .. => .zero
-/-- How many instants values of all the types hold together. -/
 def instantss : List Ty → Instants
   | [] => .zero
   | t :: ts => (instants t).add (instantss ts)
-/-- How many instants a value of one of the variants holds at most. -/
 def instantsss : List (List Ty) → Instants
   | [] => .zero
   | ts :: vs => (instantss ts).max (instantsss vs)

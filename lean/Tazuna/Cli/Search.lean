@@ -195,8 +195,6 @@ def searchDepths {α : Type} (what : String) (ds : Array (Task (Option (Depth s)
         | .ok none => pure ()
         | .ok (some cube) => chunk := chunk ++ [cube]
       let tasks ← chunk.mapM fun cube => IO.asTask (ask cube) (prio := .dedicated)
-      -- The whole batch ends before any answer is read, so a model in an early cube cannot end the run before a later
-      -- cube's question is counted.
       for t in tasks do discard <| IO.wait t
       let mut next := []
       for ((ps, _), t) in chunk.zip tasks do

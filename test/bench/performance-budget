@@ -5,9 +5,6 @@
 # the script (exit 1). A `wall-times` file in the spec's directory gives reference wall times, one `<run>.seconds <number>`
 # per line, which are only printed beside the measured ones, since wall time differs by machine; a line of another form
 # exits 3. It also prints the prove cache's answers and size, and the kinds of the lines prove and search printed.
-# shop is a realistic spec with budgets; each N-service directory is one spec of N alike services (a create-bounded
-# table, three commands with accepts and ensures, a keyed machine with a timer and an external request, a reaction
-# sending an own command, a source subscription, two responses), for how the runs grow with the services.
 # Usage: test/bench/performance-budget <spec directory, e.g. shop> [jobs, default 4]
 # Needs the engine and the launcher built (scripts/check builds both) and z3 on PATH.
 set -eu
@@ -21,7 +18,6 @@ cp -R "$spec/src" "$work/"
 ebin=$(printf '%s ' "$repo"/gleam/build/dev/erlang/*/ebin)
 cache=$work/build/tazuna/prove-cache
 
-# run <name> <command and arguments>: stdout goes to <name>.jsonl, the wall time to <name>.seconds.
 run() {
   name=$1
   shift

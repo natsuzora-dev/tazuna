@@ -63,7 +63,6 @@ pub fn model() -> tazuna.Model {
       // explore ran 70,000 to 72,000 transitions a second, so its 90 s is about
       // 6.3 million transitions.
       tazuna.transitions(at_most: 6_300_000),
-      // Every question decides at the default resource limit.
       tazuna.undecided(at_most: 0),
     ],
     scopes: [

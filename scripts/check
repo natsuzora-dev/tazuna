@@ -1,5 +1,4 @@
 #!/bin/sh
-# What the commit hook and CI run. CI then runs scripts/check-ci.
 set -eu
 cd "$(dirname "$0")/.."
 export PATH="$HOME/.elan/bin:$PATH"

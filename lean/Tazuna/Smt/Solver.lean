@@ -29,7 +29,6 @@ structure RunStop where
 
 def RunStop.new (deadline : Option Nat) : IO RunStop := return { deadline, cause := ← IO.mkRef none }
 
-/-- Records what stopped the run, unless a cause is already recorded: the first stop wins. -/
 def RunStop.halt (s : RunStop) (c : RunStop.Cause) : IO Unit := s.cause.modify (·.or (some c))
 
 def RunStop.deadlinePassed (s : RunStop) : IO Bool := do
@@ -46,8 +45,6 @@ def RunStop.stoppedBy (s : RunStop) : IO (Option RunStop.Cause) := do
 
 def RunStop.stopped (s : RunStop) : IO Bool := return (← s.stoppedBy).isSome
 
-/-- What a run's questions sent the solver: how many scripts, their bytes together, and the largest one's bytes. An
-answer read from the cache counts as sent, so the tally is the same from an empty cache and a full one. -/
 structure Tally where
   scripts : Nat := 0
   bytes : Nat := 0
@@ -75,7 +72,6 @@ structure Solver where
   stop : Option RunStop := none
   /-- How many solver processes run, so a run cut off waits for every one it killed (`Solver.drain`). -/
   running : Option (IO.Ref Nat) := none
-  /-- Where the scripts it is asked are tallied, for the run's budgets. -/
   tally : Option (IO.Ref Tally) := none
 
 def Solver.within (s : Solver) (runStop : RunStop) : Solver := { s with stop := some runStop }
@@ -285,8 +281,6 @@ def entryOf (text : String) : Option (String × Array Nat × Tally) :=
     | _ => none
   | _ => none
 
-/-- The answer the direct key `direct` names in the cache directory `dir`, where the entry and its answer are kept,
-with what asking it sent the solver. -/
 def Solver.cached (dir : System.FilePath) (direct : String) : IO (Option (Answer × Tally)) := do
   let entry := dir / "direct" / direct
   if ← entry.pathExists then
@@ -307,7 +301,6 @@ def Solver.ask (s : Solver) (dir : System.FilePath) (direct : String) (script : 
     s.count t
     return .ok a
   let entry := dir / "direct" / direct
-  -- This question's own tally, kept in its entry; jobs share the run's.
   let mine ← IO.mkRef ({} : Tally)
   let result ← { s with tally := some mine }.runCached dir script
   let t ← mine.get

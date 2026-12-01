@@ -2,9 +2,8 @@ name: release
 
 # The owner pushes the tag v<version> of a commit whose gleam/gleam.toml has that version. This workflow builds the
 # engine for each platform, takes the official z3 build of the pinned version, and drafts the GitHub release with both
-# gzipped, the third-party notices, and the engine_pin.gleam that pins them. win32-x64 is left out unless its engine
-# gives Linux's answers: the e2e goldens and the shop bench's search, as CI compares them. It never moves a tag, never publishes the draft and never publishes to Hex: the owner
-# commits engine_pin.gleam, publishes the draft, then runs gleam publish.
+# gzipped, the third-party notices, and the engine_pin.gleam that pins them. It never moves a tag, never publishes the
+# draft and never publishes to Hex: the owner commits engine_pin.gleam, publishes the draft, then runs gleam publish.
 
 on:
   push:
@@ -15,7 +14,6 @@ permissions:
 
 env:
   Z3_VERSION: "5.4.1"
-  # The version .github/actions/setup installs for CI.
   ELAN_VERSION: "4.2.4"
 
 jobs:
@@ -113,7 +111,6 @@ jobs:
           name: ${{ matrix.platform }}
           path: dist/
 
-  # The shop bench's search with the release's linux-x64 engine and z3, which windows-answers compares.
   linux-answers:
     needs: build
     runs-on: ubuntu-24.04
@@ -138,8 +135,6 @@ jobs:
           name: linux-answers
           path: ${{ runner.temp }}/linux-answers/
 
-  # win32-x64 ships only if the engine built for it gives Linux's answers: the e2e goldens, which CI checks on Linux,
-  # and the shop bench's search, byte for byte with linux-answers.
   windows-answers:
     needs: [build, linux-answers]
     runs-on: windows-2025
@@ -157,7 +152,6 @@ jobs:
           path: dist
       - uses: ./.github/actions/setup
       - run: (cd lean && lake build kinds) && (cd gleam && gleam build)
-      # z3.exe beside the engine is where the engine looks first, as the launcher puts the pair it fetched.
       - name: Every e2e answer with the release's engine and z3
         run: |
           mkdir engine
@@ -177,7 +171,6 @@ jobs:
 
   release:
     needs: [build, linux-answers, windows-answers]
-    # The release goes out without win32-x64 when its answers differ; it never waits on a Windows fix.
     if: ${{ !cancelled() && needs.build.result == 'success' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 10
@@ -185,7 +178,6 @@ jobs:
       contents: write
     steps:
       - uses: actions/checkout@v4
-      # The platforms' assets only: every platform name ends in 64, linux-answers does not.
       - uses: actions/download-artifact@v4
         with:
           path: dist
@@ -194,8 +186,6 @@ jobs:
       - name: Write the notices and the pin
         run: |
           cd dist
-          # engine-pin pins only the platforms whose assets are present, so the launcher on Windows then prints
-          # Usage.system.
           if [ "${{ needs.windows-answers.result }}" != success ]; then
             rm -f tazuna-engine-win32-x64.gz z3-win32-x64.gz
             echo "win32-x64 left out: windows-answers ended ${{ needs.windows-answers.result }}, linux-answers ${{ needs.linux-answers.result }}" >>"$GITHUB_STEP_SUMMARY"

@@ -4,8 +4,6 @@ description = "Write service specs in Gleam; check, test, and prove them with Le
 licences = ["MIT"]
 repository = { type = "github", user = "natsuzora-dev", repo = "tazuna" }
 target = "erlang"
-# The compiler versions the package is checked with: CI installs the least one (.github/actions/setup reads it here),
-# and Gleam keeps a major version compatible.
 gleam = ">= 1.19.2 and < 2.0.0"
 
 # Fetching the engine on first run uses httpc over TLS, and crypto for SHA-256.
