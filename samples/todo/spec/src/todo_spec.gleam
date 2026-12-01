@@ -35,7 +35,7 @@ pub type Rejection {
   NoSuchTask
 }
 
-/// The reminder's lifecycle for one open task.
+/// The phase of an open task's reminder.
 pub type Phase {
   Waiting
   Due
@@ -167,12 +167,17 @@ fn open_tasks() -> tazuna.Query(Records, Caller, Nil, Int) {
   )
 }
 
-/// One instance per open task. At the task's `remind_at`, the reminder runs
-/// `remind`, so the log shows the reminder as a `Reminded` event.
+/// One instance per open task whose reminder has not gone out. At the task's
+/// `remind_at`, the reminder runs `remind`, so the log shows the reminder as a
+/// `Reminded` event.
 fn reminder() -> tazuna.Machine(Records, Event, Id, Phase) {
   tazuna.machine(
     name: "reminder",
-    instances: fn(records: Records) { table.keys(records.tasks) },
+    instances: fn(records: Records) {
+      table.keys(
+        table.filter(records.tasks, keeping: fn(_id, task) { !task.reminded }),
+      )
+    },
     initial: Waiting,
     on: fn(_ctx, _event) { tazuna.Stay },
     timer: tazuna.timer(
@@ -198,17 +203,7 @@ fn reminder() -> tazuna.Machine(Records, Event, Id, Phase) {
           )
       }
     },
-    invariants: fn(ctx) {
-      [
-        #(
-          "a due reminder went out",
-          case ctx.state, table.get(ctx.records.tasks, ctx.key) {
-            Due, Some(task) -> task.reminded
-            _, _ -> True
-          },
-        ),
-      ]
-    },
+    invariants: fn(ctx) { [#("a due reminder went out", ctx.state == Waiting)] },
   )
 }
 

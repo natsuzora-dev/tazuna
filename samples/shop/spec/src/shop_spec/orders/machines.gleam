@@ -6,14 +6,14 @@ import tazuna/duration
 import tazuna/table
 
 /// The phase of an open order's payment deadline.
-pub type Deadline {
+pub type Phase {
   Running
   Passed
 }
 
 /// One instance per open order. When its pay-by time passes, the order is
 /// cancelled.
-pub fn payment_deadline() -> tazuna.Machine(Records, state.Event, Id, Deadline) {
+pub fn payment_deadline() -> tazuna.Machine(Records, state.Event, Id, Phase) {
   tazuna.machine(
     name: "payment deadline",
     instances: fn(records: Records) {
@@ -26,7 +26,7 @@ pub fn payment_deadline() -> tazuna.Machine(Records, state.Event, Id, Deadline) 
     initial: Running,
     on: fn(_ctx, _event) { tazuna.Stay },
     timer: tazuna.timer(
-      due: fn(ctx: TimerContext(Records, Id, Deadline)) {
+      due: fn(ctx: TimerContext(Records, Id, Phase)) {
         case ctx.state, table.get(ctx.records.orders, ctx.key) {
           Running, Some(order) ->
             Some(tazuna.Timer(at: order.pay_by, enter: Passed))
