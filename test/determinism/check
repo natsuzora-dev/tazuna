@@ -171,7 +171,7 @@ for name in capped capped_reordered capped_moved; do
   (cd "$work/$name" && launch explore m written >out.jsonl) || code=$?
   echo "exit $code" >>"$work/$name/out.jsonl"
 done
-grep -q '"kind":"Explore.covered".*"stopped":"capped"' "$work/capped/out.jsonl" ||
+grep -q '"kind":"Explore.covered".*"stopped":"exploreStates"' "$work/capped/out.jsonl" ||
   { echo "determinism: the capped case's explore no longer stops at its state cap"; exit 1; }
 for name in capped_reordered capped_moved; do
   cmp -s "$work/capped/out.jsonl" "$work/$name/out.jsonl" ||

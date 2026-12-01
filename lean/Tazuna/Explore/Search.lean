@@ -457,19 +457,19 @@ structure Hit (v : ServiceV) where
   node : Nat
   input : Input v
 
-/-- Why the search stopped: no state was left to reach, a level hit the state cap before the depth, or it reached
-its depth with states left. -/
+/-- Why the search stopped: no state was left to reach, or the scope's cap that stopped it, named as the scope prints
+it: a level hit `exploreStates` before the depth, or it reached `exploreDepth` with states left. -/
 inductive Stopped where
   | exhausted
-  | capped
-  | depth
+  | exploreStates
+  | exploreDepth
   deriving DecidableEq
 
 /-- The reason as explore's scope prints it. -/
 def Stopped.name : Stopped → String
   | exhausted => "exhausted"
-  | capped => "capped"
-  | depth => "depth"
+  | exploreStates => "exploreStates"
+  | exploreDepth => "exploreDepth"
 
 /-- What explore covered: every run of at most `depth` inputs on the scope's inputs, or of any length where it
 stopped `exhausted`. `levels` counts the states first reached at each depth. -/
@@ -608,9 +608,9 @@ def levels (T : List TypeDecl) (sc : Tries) (depth cap k : Nat) (st : SearchSt v
     else
       let st' := level T sc cap k st lo hi
       let sizes := sizes.push (st'.nodes.size - hi)
-      if st'.full then ⟨st', sizes, k + 1, .capped⟩
+      if st'.full then ⟨st', sizes, k + 1, .exploreStates⟩
       else levels T sc depth cap (k + 1) st' hi st'.nodes.size sizes
-  else ⟨st, sizes, k, if lo = hi then .exhausted else .depth⟩
+  else ⟨st, sizes, k, if lo = hi then .exhausted else .exploreDepth⟩
 termination_by depth - k
 
 /-- The search's start: the initial node kept, nothing found, the commute targets `checks` to check. -/
