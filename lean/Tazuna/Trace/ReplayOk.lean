@@ -296,12 +296,14 @@ end Same
 
 section Names
 
-theorem wireName_inj {a b : Nat} (h : s!"r{a}" = s!"r{b}") : a = b := by
-  have h2 : ("r" ++ toString a).toList = ("r" ++ toString b).toList := by
-    have := congrArg String.toList h
-    simpa using this
+theorem numberedName_inj {p : String} {a b : Nat} (h : p ++ toString a = p ++ toString b) : a = b := by
+  have h2 : (p ++ toString a).toList = (p ++ toString b).toList := congrArg String.toList h
   simp only [String.toList_append] at h2
   exact Nat.repr_injective (String.toList_injective (List.append_cancel_left h2))
+
+theorem idNames_nodup (n : Nat) : (idNames n).Nodup :=
+  List.Pairwise.map _ (fun a b hab he => hab (by have := numberedName_inj (p := "id") (by simpa using he); omega))
+    List.nodup_range
 
 /-- The binding verify reads a trace with where the writer named its ids and wire ids: the writer's names. -/
 def Names.bindOf (ns : Names) : Bind := ⟨ns.ids, ns.wires⟩
@@ -310,7 +312,8 @@ def Names.bindOf (ns : Names) : Bind := ⟨ns.ids, ns.wires⟩
 def wireNames (n : Nat) : List String := (List.range n).map fun j => s!"r{j + 1}"
 
 theorem wireNames_nodup (n : Nat) : (wireNames n).Nodup :=
-  List.Pairwise.map _ (fun a b hab he => hab (by have := wireName_inj he; omega)) List.nodup_range
+  List.Pairwise.map _ (fun a b hab he => hab (by have := numberedName_inj (p := "r") (by simpa using he); omega))
+    List.nodup_range
 
 /-- What the writer's names keep beside `Names.Ok`: an id or wire id has one name, and wire names are `r1`, `r2`, ...
 in order, so no two wire ids share one. -/
@@ -332,7 +335,7 @@ theorem Names.Sub.trans {a b c : Names} (h : a.Sub b) (h' : b.Sub c) : a.Sub c :
 
 theorem Names.Good.one {ns : Names} (h : ns.Good) : ns.bindOf.OneToOne where
   ids _ _ _ hs hs' := congrArg Prod.snd (nodup_map_inj h.keys hs hs' rfl)
-  idNames _ _ _ hs hs' := congrArg Prod.fst (nodup_map_inj h.ok.nodup hs hs' rfl)
+  idNames _ _ _ hs hs' := congrArg Prod.fst (nodup_map_inj (h.ok.names ▸ idNames_nodup _) hs hs' rfl)
   wires _ _ _ hs hs' := congrArg Prod.snd (nodup_map_inj h.wkeys hs hs' rfl)
   wireNames _ _ _ hs hs' := congrArg Prod.fst (nodup_map_inj (h.wnames ▸ wireNames_nodup _) hs hs' rfl)
 
@@ -431,7 +434,7 @@ theorem Names.wire_good {ns : Names} (h : ns.Good) (n : Nat) :
       obtain ⟨p, hp, rfl⟩ := List.mem_map.1 hm
       obtain ⟨c, hc⟩ := lookup_isSome hp
       rw [hc] at hw; cases hw
-    refine ⟨⟨⟨h.ok.fresh, h.ok.nodup⟩, h.keys, ?_, ?_⟩,
+    refine ⟨⟨⟨h.ok.fresh, h.ok.names⟩, h.keys, ?_, ?_⟩,
       ⟨fun _ hp => hp, fun _ hp => List.mem_append_left _ hp⟩, rfl,
       List.mem_append_right _ List.mem_cons_self, fun p hp => ?_⟩
     · simp only [List.map_append, List.map_cons, List.map_nil]

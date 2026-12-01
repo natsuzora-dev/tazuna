@@ -10,18 +10,15 @@ namespace Tazuna.Trace
 
 open Tazuna.Ir Tazuna.Ir.Step
 
-/-- The names a trace gives the ids the service made and its requests, one to one, each from its first appearance: a
-fresh id the next `idK` no other fresh id is called, a request the next `rK`. An id from outside the service needs no
-name here: the wire writes it as itself, apart from fresh ids (`freshWire`). -/
+/-- The names a trace gives the ids the service made and its requests, one to one, each from its first appearance: the
+`K`-th fresh id `idK`, the `K`-th request `rK`. An id from outside the service needs no name here: the wire writes it
+as itself, apart from fresh ids (`freshWire`). -/
 structure Names where
   ids : List (IdV × String) := []
-  next : Nat := 1
   wires : List (Nat × String) := []
 
 /-- The name a trace writes a fresh id by. -/
 def Names.name (ns : Names) (x : IdV) : Option String := ns.ids.lookup x
-
-def Names.taken (ns : Names) (s : String) : Bool := ns.ids.any (·.2 == s)
 
 /-- The name of the service's request with wire id `n`: `rK` for the `K`-th request the trace names. -/
 def Names.wire (ns : Names) (n : Nat) : Names × String :=
@@ -29,47 +26,23 @@ def Names.wire (ns : Names) (n : Nat) : Names × String :=
   | some w => (ns, w)
   | none => let w := s!"r{ns.wires.length + 1}"; ({ ns with wires := ns.wires ++ [(n, w)] }, w)
 
-/-- A name longer than every name taken, so free. -/
-def Names.long (ns : Names) : String :=
-  String.ofList (List.replicate ((ns.ids.map (·.2.length)).sum + 1) '0')
-
-theorem le_sum_of_mem : {l : List Nat} → {a : Nat} → a ∈ l → a ≤ l.sum
-  | _ :: _, _, .head _ => by simp
-  | _ :: _, _, .tail _ h => by have := le_sum_of_mem h; simp; omega
-
-theorem Names.free_long (ns : Names) : ns.taken ns.long = false := by
-  simp only [Names.taken, List.any_eq_false, beq_iff_eq]
-  intro p hp he
-  have h2 := le_sum_of_mem (List.mem_map_of_mem (f := fun q : IdV × String => q.2.length) hp)
-  rw [he] at h2
-  simp [Names.long] at h2
-  omega
-
--- Of the `ids.length + 1` candidates at most `ids.length` are taken, so `long` stands in only where that count fails;
--- it is free either way.
-set_option linter.tazuna.silentDefault false in
-/-- The name of the next fresh id, free by construction, and the counter after it: the first free `idK` from `next`
-on. -/
-def Names.freshName (ns : Names) : { s : String // ns.taken s = false } × Nat :=
-  match h : (List.range (ns.ids.length + 1)).find? fun j => !ns.taken s!"id{ns.next + j}" with
-  | some k => (⟨s!"id{ns.next + k}", by simpa using List.find?_some h⟩, ns.next + k + 1)
-  | none => (⟨ns.long, ns.free_long⟩, ns.next)
-
 /-- The names with the fresh id `x` named, unless it has a name; an id from outside is written as itself. -/
 def Names.bindOne (ns : Names) (x : IdV) : Names :=
   match x with
   | .named _ => ns
-  | .fresh .. => if ns.ids.any (·.1 == x) then ns else
-    { ns with ids := ns.ids ++ [(x, ns.freshName.1.1)], next := ns.freshName.2 }
+  | .fresh .. => if ns.ids.any (·.1 == x) then ns else { ns with ids := ns.ids ++ [(x, s!"id{ns.ids.length + 1}")] }
 
 def Names.bind (ns : Names) (xs : List IdV) : Names := xs.foldl Names.bindOne ns
 
-/-- What the names keep: only fresh ids are named, and no two share a name. -/
+/-- The names `id1`, `id2`, ... the writer gives the first `n` fresh ids it names. -/
+def idNames (n : Nat) : List String := (List.range n).map fun j => s!"id{j + 1}"
+
+/-- What the names keep: only fresh ids are named, and the `K`-th is `idK`, so no two share a name. -/
 structure Names.Ok (ns : Names) : Prop where
   fresh : ∀ p ∈ ns.ids, ∀ s, p.1 ≠ .named s
-  nodup : (ns.ids.map (·.2)).Nodup
+  names : ns.ids.map (·.2) = idNames ns.ids.length
 
-theorem Names.ok_empty : ({} : Names).Ok := ⟨nofun, .nil⟩
+theorem Names.ok_empty : ({} : Names).Ok := ⟨nofun, rfl⟩
 
 theorem lookup_of_any {x : IdV} : {l : List (IdV × String)} → l.any (·.1 == x) = true → (l.lookup x).isSome
   | [], h => by simp at h
@@ -80,11 +53,6 @@ theorem lookup_of_any {x : IdV} : {l : List (IdV × String)} → l.any (·.1 == 
       simp only [List.any_cons] at h
       simp only [List.lookup, hax]
       exact lookup_of_any (by simpa [Ne.symm hx] using h)
-
-theorem Names.not_taken {ns : Names} {s : String} (h : ns.taken s = false) : ∀ p ∈ ns.ids, p.2 ≠ s := by
-  intro p hp he
-  have : ns.taken s = true := List.any_eq_true.2 ⟨p, hp, by simp [he]⟩
-  rw [h] at this; cases this
 
 theorem Names.bindOne_ok {ns : Names} (h : ns.Ok) (x : IdV) : (ns.bindOne x).Ok ∧
     ∀ y n, ns.name y = some n → (ns.bindOne x).name y = some n := by
@@ -97,16 +65,11 @@ theorem Names.bindOne_ok {ns : Names} (h : ns.Ok) (x : IdV) : (ns.bindOne x).Ok 
     dsimp only
     split
     · exact ⟨h, fun _ _ hy => hy⟩
-    · have hf := ns.freshName.1.2
-      refine ⟨⟨fun p hp s' => ?_, ?_⟩, keep _⟩
+    · refine ⟨⟨fun p hp s' => ?_, ?_⟩, keep _⟩
       · rcases List.mem_append.1 hp with hp | hp
         · exact h.fresh p hp s'
         · simp at hp; subst hp; simp
-      · simp only [List.map_append, List.map_cons, List.map_nil]
-        refine List.nodup_append.2 ⟨h.nodup, List.nodup_cons.2 ⟨List.not_mem_nil, .nil⟩, fun a ha b hb => ?_⟩
-        simp at hb; subst hb
-        obtain ⟨p, hp, rfl⟩ := List.mem_map.1 ha
-        exact Names.not_taken hf p hp
+      · simp [idNames, List.range_succ, h.names]
 
 theorem Names.bindOne_names {ns : Names} (a : Nat) (b : Int) : ((ns.bindOne (.fresh a b)).name (.fresh a b)).isSome := by
   unfold Names.bindOne

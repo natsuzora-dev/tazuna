@@ -117,7 +117,7 @@ theorem Names.wire_ok {ns : Names} (h : ns.Ok) (n : Nat) : (ns.wire n).1.Ok := b
   unfold Names.wire
   split
   · exact h
-  · exact ⟨h.fresh, h.nodup⟩
+  · exact ⟨h.fresh, h.names⟩
 
 theorem writeAll_ok {α : Type} {f : Names → α → Names × Option Line} :
     (as : List α) → (∀ a ∈ as, Keeps f a) → ∀ ns : Names, ns.Ok →
