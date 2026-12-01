@@ -316,6 +316,14 @@ def handleAt {G Γ : List Ty} {ps : List Ty} {r : Ty} (f : Expr G Γ (.fn ps r))
 section
 variable {G : List Ty}
 
+/-- The milliseconds in one of the unit a duration built-in counts, for the built-ins that make a duration. -/
+def Prim.spanUnit : Prim → Option Int
+  | .durationMilliseconds => some 1
+  | .durationSeconds => some 1000
+  | .durationMinutes => some 60000
+  | .durationHours => some 3600000
+  | _ => none
+
 /-- A literal a built-in call takes as its first argument. -/
 inductive Lit where
   | int (n : Int)
@@ -330,25 +338,55 @@ def Expr.intConst {Γ : List Ty} {t : Ty} : Expr G Γ t → Option Int
   | .bin .mul l r => return (← l.intConst) * (← r.intConst)
   | _ => none
 
-/-- The first argument where it is a literal, an Int one written as arithmetic on literals included. -/
+/-- The expression where it is a literal, an Int one written as arithmetic on literals included. -/
+def Expr.litArg? {Γ : List Ty} {t : Ty} : Expr G Γ t → Option Lit
+  | .str s => some (.str s)
+  | e => e.intConst.map .int
+
+/-- The first argument where it is a literal. -/
 def Exprs.firstLit {Γ ps : List Ty} : Exprs G Γ ps → Option Lit
-  | .cons (.str s) _ => some (.str s)
-  | .cons e _ => e.intConst.map .int
+  | .cons e _ => e.litArg?
   | .nil => none
 
-/-- The call's built-in where `want` picks it, with its first argument where that is a literal. -/
+/-- What an argument of a built-in call is, as far as the rules read it. -/
+inductive Arg where
+  /-- A literal (`Expr.litArg?`). -/
+  | lit (l : Lit)
+  /-- A context's `now`: the `now` field of one of tazuna's context types, the time of the step that runs. -/
+  | now
+  /-- A duration of a literal amount: `duration.milliseconds`, `seconds`, `minutes` or `hours` of a literal. -/
+  | span
+  | other
+
+/-- What the expression is as an argument. -/
+def Expr.arg {Γ : List Ty} {t : Ty} (e : Expr G Γ t) : Arg :=
+  match e.litArg? with
+  | some l => .lit l
+  | none => match e with
+    | .field (i := i) label _ _ _ => if label == "now" && i < prelude.length then .now else .other
+    | .call f args => match f with
+      | .prim p _ _ => if p.spanUnit.isSome && args.firstLit.isSome then .span else .other
+      | _ => .other
+    | _ => .other
+
+/-- What each argument is. -/
+def Exprs.args {Γ ps : List Ty} : Exprs G Γ ps → List Arg
+  | .cons e es => e.arg :: es.args
+  | .nil => []
+
+/-- The call's built-in where `want` picks it, with what its arguments are. -/
 def primUseAt (want : Prim → Bool) {Γ : List Ty} {ps : List Ty} {r : Ty} (f : Expr G Γ (.fn ps r))
-    (args : Exprs G Γ ps) : Option (Prim × Option Lit) :=
+    (args : Exprs G Γ ps) : Option (Prim × List Arg) :=
   match f with
-  | .prim p _ _ => if want p then some (p, args.firstLit) else none
+  | .prim p _ _ => if want p then some (p, args.args) else none
   | _ => none
 
 mutual
-/-- Each use of a built-in `want` picks, nested functions included: the built-in with its first argument where a call
-writes it as a literal, none where the call computes it or the built-in is passed as a value. -/
-def Expr.primUses (want : Prim → Bool) {Γ : List Ty} {t : Ty} : Expr G Γ t → List (Prim × Option Lit)
+/-- Each use of a built-in `want` picks, nested functions included: the built-in with what a call's arguments are,
+none where the built-in is passed as a value. -/
+def Expr.primUses (want : Prim → Bool) {Γ : List Ty} {t : Ty} : Expr G Γ t → List (Prim × List Arg)
   | .int _ | .str _ | .bool _ | .var _ | .global _ => []
-  | .prim p _ _ => if want p then [(p, none)] else []
+  | .prim p _ _ => if want p then [(p, [])] else []
   | .ctor _ es | .tuple es => Exprs.primUses want es
   | .field _ _ _ e | .index e _ | .not e | .neg e | .lam e => Expr.primUses want e
   | .update e p => Expr.primUses want e ++ Patch.primUses want p
@@ -359,18 +397,18 @@ def Expr.primUses (want : Prim → Bool) {Γ : List Ty} {t : Ty} : Expr G Γ t �
   | .case e cs _ => Expr.primUses want e ++ Clauses.primUses want cs
   | .list items => Items.primUses want items
   | .close _ env _ _ body | .closeEffect _ env _ _ _ body => Exprs.primUses want env ++ Expr.primUses want body
-def Exprs.primUses (want : Prim → Bool) {Γ ts : List Ty} : Exprs G Γ ts → List (Prim × Option Lit)
+def Exprs.primUses (want : Prim → Bool) {Γ ts : List Ty} : Exprs G Γ ts → List (Prim × List Arg)
   | .nil => []
   | .cons e es => Expr.primUses want e ++ Exprs.primUses want es
-def Items.primUses (want : Prim → Bool) {Γ : List Ty} {t : Ty} : Items G Γ t → List (Prim × Option Lit)
+def Items.primUses (want : Prim → Bool) {Γ : List Ty} {t : Ty} : Items G Γ t → List (Prim × List Arg)
   | .nil => []
   | .cons e es => Expr.primUses want e ++ Items.primUses want es
-def Patch.primUses (want : Prim → Bool) {Γ ts : List Ty} : Patch G Γ ts → List (Prim × Option Lit)
+def Patch.primUses (want : Prim → Bool) {Γ ts : List Ty} : Patch G Γ ts → List (Prim × List Arg)
   | .nil => []
   | .keep rest => Patch.primUses want rest
   | .set e rest => Expr.primUses want e ++ Patch.primUses want rest
 def Clauses.primUses (want : Prim → Bool) {Γ : List Ty} {t r : Ty} {sh : List Shape} {ne : Bool} :
-    Clauses G Γ t r sh ne → List (Prim × Option Lit)
+    Clauses G Γ t r sh ne → List (Prim × List Arg)
   | .nil => []
   | .cons _ body rest => Expr.primUses want body ++ Clauses.primUses want rest
   | .guarded _ g body rest => Expr.primUses want g ++ Expr.primUses want body ++ Clauses.primUses want rest
@@ -380,35 +418,72 @@ end
 
 /-- The uses of the built-ins `want` picks in the spec, outside its model's and scenarios' definitions, which only
 `test` runs (`Ty.outsideSteps`). -/
-def Defs.primUses (want : Prim → Bool) : {G : List Ty} → Defs G → List (Prim × Option Lit)
+def Defs.primUses (want : Prim → Bool) : {G : List Ty} → Defs G → List (Prim × List Arg)
   | [], .nil => []
   | _ :: _, .snoc defs t body => defs.primUses want ++ if t.outsideSteps then [] else body.primUses want
 
 /-- The outside ids the spec names with `outside_id`: each call's literal name, none where it computes the name. -/
 def Defs.outsideNames {G : List Ty} (defs : Defs G) : List (Option Str) :=
   (defs.primUses (· == .outsideId)).map fun
-    | (_, some (.str s)) => some s
+    | (_, .lit (.str s) :: _) => some s
     | _ => none
 
 /-- The outside ids the spec names, sorted and each once: `explore` tries every one in every Id field. -/
 def Defs.namedIds {G : List Ty} (defs : Defs G) : List Str :=
   ((defs.outsideNames.filterMap id).mergeSort (·.1 ≤ ·.1)).eraseDups
 
-/-- The milliseconds in one of the unit a duration built-in counts, for the built-ins that make a duration. -/
-def Prim.spanUnit : Prim → Option Int
-  | .durationMilliseconds => some 1
-  | .durationSeconds => some 1000
-  | .durationMinutes => some 60000
-  | .durationHours => some 3600000
-  | _ => none
-
 /-- The lengths of time the spec writes as a duration of a literal amount, in milliseconds, sorted and each once:
 `explore` spreads each instant a step can meet by each of them. An amount written as arithmetic on literals
 (`hours(5 * 24)`) is literal; one read from a value gives none. -/
 def Defs.spans {G : List Ty} (defs : Defs G) : List Int :=
   (((defs.primUses (·.spanUnit.isSome)).filterMap fun
-    | (p, some (.int n)) => p.spanUnit.map (n * ·)
+    | (p, .lit (.int n) :: _) => p.spanUnit.map (n * ·)
     | _ => none).mergeSort (· ≤ ·)).eraseDups
+
+/-- A way a spec computes with a time that the times explore tries are not shown to cover. `times_cover` and
+`clockTimes_cover` cover a step that compares a time only with the state's time or an instant the state holds, each
+moved by at most one length the spec writes as a literal or a wait: a time explore tries lies on the same side of each
+of those as any other time. -/
+inductive TimeUse where
+  /-- `duration.to_milliseconds`: a duration read as an Int, on which arithmetic can tell any two times apart. -/
+  | toMilliseconds
+  /-- A duration whose amount is no literal: a duration built from a value, or an instant moved by a duration that is
+  no literal `duration.milliseconds`, `seconds`, `minutes` or `hours` call, such as one a record or an input holds. -/
+  | durationFromValue
+  /-- `instant.diff`: a difference compared with another, or moving an instant, measures times against each other. -/
+  | diff
+  /-- `instant.add` on an instant other than a context's `now`: moving an instant the spec moved before, in this step
+  or when an earlier step stored it, or one an input brought, adds two lengths, and explore spreads a time by one. -/
+  | sum
+  /-- An input kind whose values hold more than one instant: a step can compare two of them with each other, and the
+  times explore tries are on the right sides of the state's instants, not of each other. -/
+  | inputTimes
+deriving DecidableEq
+
+def TimeUse.name : TimeUse → String
+  | toMilliseconds => "toMilliseconds"
+  | durationFromValue => "durationFromValue"
+  | diff => "diff"
+  | sum => "sum"
+  | inputTimes => "inputTimes"
+
+/-- The ways the spec's steps compute with times beyond comparing them, outside its model's and scenarios' definitions
+(`Defs.primUses`), in `TimeUse`'s order. -/
+def Defs.timeUses {G : List Ty} (defs : Defs G) : List TimeUse :=
+  let uses := defs.primUses fun p =>
+    p == .durationToMilliseconds || p.spanUnit.isSome || p == .instantDiff || p == .instantAdd
+  let has (f : Prim × List Arg → Bool) := uses.any f
+  (if has (·.1 == .durationToMilliseconds) then [.toMilliseconds] else []) ++
+    (if has (fun (p, as) => (p.spanUnit.isSome && !(match as with | .lit _ :: _ => true | _ => false)) ||
+      (p == .instantAdd && !(match as with | [_, .span] => true | _ => false))) then [.durationFromValue] else []) ++
+    (if has (·.1 == .instantDiff) then [.diff] else []) ++
+    (if has (fun (p, as) => p == .instantAdd && !(match as with | .now :: _ => true | _ => false)) then [.sum] else [])
+
+-- The time built-ins `Defs.timeUses` reads: the duration constructors and `instant.add` by their arguments,
+-- `to_milliseconds` and `diff` always; `is_before` and `is_after` compare. A new one fails here until it is classified.
+#guard Prim.all.filter (fun p => p.module == .duration || p.module == .instant) ==
+  [.durationMilliseconds, .durationSeconds, .durationMinutes, .durationHours, .durationToMilliseconds, .instantAdd,
+    .instantDiff, .instantIsBefore, .instantIsAfter]
 
 /-- An `outside_id` call of the spec whose name is no string literal (`Illegal.outsideIdName`). -/
 def Defs.outsideNameRules {G : List Ty} (defs : Defs G) : List (Illegal × String) :=

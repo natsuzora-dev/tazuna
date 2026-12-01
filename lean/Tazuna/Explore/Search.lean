@@ -255,26 +255,51 @@ def leafTysss : List (List Ty) → List Leaf
   | ts :: vs => leafTyss ts ++ leafTysss vs
 end
 
+mutual
+/-- How many instants a value of the type holds, at most, where it is at most 2: a collection of instants holds 2. -/
+def instantCount : Ty → Nat
+  | .point .ms => 1
+  | .list t | .bag t => if instantCount t = 0 then 0 else 2
+  | .table k w => if instantCount k + instantCount w = 0 then 0 else 2
+  | .tuple ts => min 2 (instantCounts ts)
+  | .adt _ _ vs => min 2 (instantCountss vs)
+  | .int | .span | .str | .point .day | .id | .bool | .fn .. | .param _ | .dsl .. => 0
+def instantCounts : List Ty → Nat
+  | [] => 0
+  | t :: ts => instantCount t + instantCounts ts
+def instantCountss : List (List Ty) → Nat
+  | [] => 0
+  | ts :: vs => max (instantCounts ts) (instantCountss vs)
+end
+
 /-- The leaf types among `tys` the values give none of, each once; with no value set, every one. -/
 def missingLeaves (vs : Option ValuesV) (tys : List Ty) : List Leaf :=
   ((leafTyss tys).filter fun l => match vs with
     | some vs => !vs.gives l
     | none => true).eraseDups
 
-/-- Each input kind the scope tries no input of that holds a field of a leaf type its values give none of, with those
-types, as `kind name`: of the commands and queries an outside caller may send (caller and input), the external
-requests the service sends (the answer) and its subscriptions (the event). For `Id` it is the kind's anonymous outside
-ids it tries none of: such a field still takes the ids a state holds and those the spec names. -/
-def untried (sc : ScopeV) (v : ServiceV) : List (String × List Leaf) :=
-  let kinds : List (DeclKind × String × List Ty) :=
-    (v.commands.filter (hasOutside ·.callers)).map (fun x => (.command, x.name, [v.caller, x.input])) ++
+/-- The input kinds explore tries, each with the types of what an input of it carries: the commands and queries an
+outside caller may send (caller and input), the external requests the service sends (the answer) and its
+subscriptions (the event). -/
+def inputTys (v : ServiceV) : List (DeclKind × String × List Ty) :=
+  (v.commands.filter (hasOutside ·.callers)).map (fun x => (.command, x.name, [v.caller, x.input])) ++
     (v.queries.filter (hasOutside ·.callers)).map (fun q => (.query, q.name, [v.caller, q.input])) ++
     dedupBy (fun a b => a.1 == b.1 && a.2.1 == b.2.1) ((shapes v).map fun sh =>
       (requestKindOf sh.rejection, sh.name, [answerTy sh.output sh.rejection])) ++
     v.subscribes.map fun sb => (.source, sb.name, [sb.event])
-  kinds.filterMap fun (kind, name, tys) => match missingLeaves (valuesOf sc kind name) tys with
+
+/-- Each input kind the scope tries no input of that holds a field of a leaf type its values give none of, with those
+types, as `kind name` (`inputTys`). For `Id` it is the kind's anonymous outside ids it tries none of: such a field
+still takes the ids a state holds and those the spec names. -/
+def untried (sc : ScopeV) (v : ServiceV) : List (String × List Leaf) :=
+  (inputTys v).filterMap fun (kind, name, tys) => match missingLeaves (valuesOf sc kind name) tys with
     | [] => none
     | ms => some (kind.text ++ " " ++ name, ms)
+
+/-- The ways the service's steps compute with times that the times explore tries are not shown to cover: the spec's
+(`Defs.timeUses`), and `inputTimes` where one of its input kinds carries more than one instant. -/
+def timeUses (spec : List Ir.TimeUse) (v : ServiceV) : List Ir.TimeUse :=
+  spec ++ if (inputTys v).any (fun (_, _, tys) => instantCounts tys ≥ 2) then [.inputTimes] else []
 
 /-- Whether a request kind is a command's: it has a rejection type. -/
 def requestKind {e : Ty} (r : RequestV e) : DeclKind := requestKindOf r.rejection

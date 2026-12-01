@@ -112,9 +112,11 @@ namespace Tazuna.Cli
 open Lean (Json)
 open Tazuna.Ir Tazuna.Ir.Step Tazuna.Smt Tazuna.Trace Tazuna.Explore
 
-/-- The scope fields of a service's explore lines: the model, what the search covered, what its inputs try, and the
-input kinds whose inputs with a field of some leaf type it never tries. -/
-def exploreScope (name : String) (v : ServiceV) (sc : ScopeV) (c : Coverage) : List (String × Json) :=
+/-- The scope fields of a service's explore lines: the model, what the search covered, what its inputs try, the
+input kinds whose inputs with a field of some leaf type it never tries, and the ways the spec computes with times that
+the times it tries are not shown to cover (`uses`). -/
+def exploreScope (name : String) (v : ServiceV) (sc : ScopeV) (c : Coverage) (uses : List TimeUse) :
+    List (String × Json) :=
   [("model", Json.str name), ("depth", Lean.toJson c.depth), ("stopped", Json.str c.stopped.name),
     ("exploreDepth", Lean.toJson sc.exploreDepth),
     ("exploreStates", Lean.toJson sc.exploreStates), ("waits", Json.arr (sc.waits.map Lean.toJson).toArray),
@@ -124,6 +126,7 @@ def exploreScope (name : String) (v : ServiceV) (sc : ScopeV) (c : Coverage) : L
       ("strings", Json.arr (vs.strings.map (Json.str ·.1)).toArray),
       ("dates", Json.arr (vs.dates.map (Json.str <| Trace.renderDate ·)).toArray),
       ("outsideIds", Lean.toJson vs.outsideIds)]).toArray),
+    ("uncoveredTimes", Json.arr (uses.map (Json.str ·.name)).toArray),
     ("untried", Json.arr ((untried sc v).map fun (k, ts) =>
       Json.mkObj [("input", Json.str k), ("types", Json.arr (ts.map (Json.str ·.name)).toArray)]).toArray)]
 
@@ -232,7 +235,7 @@ def exploreStage (cm : CheckedModel) (name dir : String) (opts : Options) (runSt
       continue
     let some found := found? | return ← stop s!"service {v.name}: explore's search gave nothing"
     let cov := found.coverage
-    let scope := exploreScope name v sc cov
+    let scope := exploreScope name v sc cov (timeUses c.program.defs.timeUses v)
     let common (t : Target) := [("service", Json.str v.name), ("target", t.json)]
     let chk := c.checked v sv.mem
     let assumes (texts : List String) := ("assumes", Json.arr ((texts ++ v.firingTexts).map Json.str).toArray)
