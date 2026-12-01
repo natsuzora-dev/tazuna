@@ -543,18 +543,9 @@ theorem quiet_facts {v : ServiceV} {i : Nat} (h : v.quiet i = true) : Quiet i v 
 section
 variable {i : Nat} {okV : Nat → Prop}
 
-theorem altIndex_up {k : Nat} {a : List Ty} : (vs : List (List Ty)) → (h : (Ty.adt k a vs).isData = true) →
-    (x : (Ty.adt k a vs).den0) → Alts.index (Ty.up _ h x) = altIndex vs x
-  | [], _, x => nomatch x
-  | fs :: vs, h, .inl x => by
-    have hfs : (Ty.tuple fs).isData = true := by simp_all [Ty.isData, Ty.isDatass]
-    rw [Ty.up_inl k a fs vs h hfs x]; rfl
-  | _ :: vs, h, .inr y => by
-    have hvs : (Ty.adt k a vs).isData = true := by simp_all [Ty.isData, Ty.isDatass]
-    rw [Ty.up_inr k a _ vs h hvs y]
-    have := altIndex_up vs hvs y
-    simp only [Alts.index, Alts.view] at this ⊢
-    simp only [altIndex, this]
+theorem altIndex_up {k : Nat} {a : List Ty} (vs : List (List Ty)) (h : (Ty.adt k a vs).isData = true)
+    (x : (Ty.adt k a vs).den0) : Alts.index (Ty.up _ h x) = altIndex vs x :=
+  view_up k a vs h x
 
 /-- An allowed value of a custom type of the declaration `i` is built with an allowed constructor. -/
 theorem ok_variant (T : List TypeDecl) {V : Option String} {ns : List Nat} : (t : Ty) → (h : t.isData = true) →

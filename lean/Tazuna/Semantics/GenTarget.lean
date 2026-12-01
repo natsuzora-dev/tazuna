@@ -411,13 +411,13 @@ theorem Fun.mem_ruleNames {t : Ty} {f : Fun t} (hl : f.literal = true) {n : Stri
   · exact List.mem_filterMap.2 ⟨_, h, rfl⟩
   · exact absurd (List.all_eq_true.1 hl none h) (by simp)
 
-/-- Every rule an `accepts` function whose rules are named by literals breaks is named by one of them. -/
-theorem Fun.ruleNames_listed {i : Ty} (f : Fun (.fn [i] Ty.rules)) (hl : f.literal = true) (x : i.den0) :
-    ∀ n ∈ broken (f.fn (x, ())), n ∈ f.ruleNames := by
-  have hps : (Ty.tuple [i]).isData = true := by
+/-- Every rule a function of any arity whose rules are named by literals breaks is named by one of them. -/
+theorem Fun.ruleNames_listed {ps : List Ty} (f : Fun (.fn ps Ty.rules)) (hl : f.literal = true)
+    (xs : (Ty.tuple ps).den0) : ∀ n ∈ broken (f.fn xs), n ∈ f.ruleNames := by
+  have hps : (Ty.tuple ps).isData = true := by
     have := f.ht; simp only [Ty.isData, Bool.and_eq_true] at this; simpa [Ty.isData] using this.1
   intro n hn
-  have e := Fun.fn_app f hps rfl (x, ())
+  have e := Fun.fn_app f hps rfl xs
   erw [e] at hn
   exact Fun.mem_ruleNames hl (Expr.lamRuleNames_listedN f.source.defs f.source.defs.eval
     (Defs.ruleTable_ok f.source.defs) _ f.source.body rfl _ n hn)
@@ -434,10 +434,10 @@ theorem rulesListed_ofIr (v : ServiceV) (hl : v.literalRules = true) : RulesList
   refine ⟨fun i input n hn => ?_, fun i input n hn => ?_⟩
   · exact (mem_dedupBy (fun _ _ => beq_iff_eq) _ _).2 (List.mem_append_left _
       (List.mem_flatMap.2 ⟨_, List.mem_filter.2 ⟨List.get_mem _ i, by simp⟩,
-        Fun.ruleNames_listed _ (hc _ (List.get_mem _ i)).1 input n hn⟩))
+        Fun.ruleNames_listed _ (hc _ (List.get_mem _ i)).1 (input, ()) n hn⟩))
   · exact (mem_dedupBy (fun _ _ => beq_iff_eq) _ _).2 (List.mem_append_right _
       (List.mem_flatMap.2 ⟨_, List.mem_filter.2 ⟨List.get_mem _ i, by simp⟩,
-        Fun.ruleNames_listed _ (hq _ (List.get_mem _ i)) input n hn⟩))
+        Fun.ruleNames_listed _ (hq _ (List.get_mem _ i)) (input, ()) n hn⟩))
 
 namespace Step
 

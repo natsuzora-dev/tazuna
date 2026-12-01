@@ -23,17 +23,6 @@ def faultTargetsOf (v : ServiceV) : List FaultTarget :=
     (v.commands.flatMap fun c => c.ensures.ruleNames.map (.ensures c.name ·)) ++ [.cascade] ++
     (v.sentHandles.filterMap fun h => if h.kind.isExternal then none else h.name.map .effect)
 
-/-- Every rule a function of any arity whose rules are named by literals breaks is named by one of them. -/
-theorem Fun.ruleNames_listedN {ps : List Ty} (f : Fun (.fn ps Ty.rules)) (hl : f.literal = true)
-    (xs : (Ty.tuple ps).den0) : ∀ n ∈ broken (f.fn xs), n ∈ f.ruleNames := by
-  have hps : (Ty.tuple ps).isData = true := by
-    have := f.ht; simp only [Ty.isData, Bool.and_eq_true] at this; simpa [Ty.isData] using this.1
-  intro n hn
-  have e := Fun.fn_app f hps rfl xs
-  erw [e] at hn
-  exact Fun.mem_ruleNames hl (Expr.lamRuleNames_listedN f.source.defs f.source.defs.eval
-    (Defs.ruleTable_ok f.source.defs) _ f.source.body rfl _ n hn)
-
 section
 variable {v : ServiceV}
 
@@ -251,19 +240,19 @@ theorem faultTargets_literal (T : List TypeDecl) {v : ServiceV} (hl : v.literalR
   | .invariant none r, ⟨y, hy⟩ =>
     exact .inl ⟨_, mem _ (by
       simp only [List.mem_append]
-      exact .inl (.inl (.inl (.inl (List.mem_map_of_mem (Fun.ruleNames_listedN v.invariants hi y r hy)))))), self _⟩
+      exact .inl (.inl (.inl (.inl (List.mem_map_of_mem (Fun.ruleNames_listed v.invariants hi y r hy)))))), self _⟩
   | .invariant (some m) r, ⟨mm, hmm, hname, y, hy⟩ =>
     subst hname
     exact .inl ⟨_, mem _ (by
       simp only [List.mem_append, List.mem_flatMap]
       exact .inl (.inl (.inl (.inr ⟨mm, hmm, List.mem_map_of_mem
-        (Fun.ruleNames_listedN mm.invariants (hm mm hmm) y r hy)⟩)))), self _⟩
+        (Fun.ruleNames_listed mm.invariants (hm mm hmm) y r hy)⟩)))), self _⟩
   | .ensures c r, ⟨cx, hcx, hname, y, hy⟩ =>
     subst hname
     exact .inl ⟨_, mem _ (by
       simp only [List.mem_append, List.mem_flatMap]
       exact .inl (.inl (.inr ⟨cx, hcx, List.mem_map_of_mem
-        (Fun.ruleNames_listedN cx.ensures (hc cx hcx).2 y r hy)⟩))), self _⟩
+        (Fun.ruleNames_listed cx.ensures (hc cx hcx).2 y r hy)⟩))), self _⟩
   | .cascade, _ => exact .inl ⟨.cascade, mem _ (by simp), rfl⟩
   | .effect n, _ => exact .inr ⟨n, rfl⟩
 
