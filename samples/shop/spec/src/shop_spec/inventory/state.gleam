@@ -57,8 +57,8 @@ pub fn units_of(stock: Table(String, Int), sku: String) -> Int {
 }
 
 /// The stock with the lines' units taken off the shelf (`sign` -1) or put
-/// back (`sign` 1). Inventory holds only SKUs it stocks, so every SKU of a
-/// hold is already in the table.
+/// back (`sign` 1). Every SKU of a hold is already in the table: a held
+/// quantity is positive, and `units_of` gives 0 for a SKU the table lacks.
 fn shift(
   stock: Table(String, Int),
   lines: Bag(Line),

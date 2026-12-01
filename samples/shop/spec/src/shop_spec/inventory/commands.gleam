@@ -59,8 +59,7 @@ pub fn hold() -> tazuna.Command(Records, state.Event, Caller, Hold, Rejection) {
       )
       case
         bag.all(lines, satisfying: fn(line) {
-          table.get(stock, line.sku) != None
-          && state.wanted(lines, line.sku) <= state.units_of(stock, line.sku)
+          state.wanted(lines, line.sku) <= state.units_of(stock, line.sku)
         })
       {
         True -> Ok([Held(order, lines)])
