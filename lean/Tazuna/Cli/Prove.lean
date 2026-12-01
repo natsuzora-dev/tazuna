@@ -174,7 +174,7 @@ def reportOf (service : String) (step : LineStep) (target : Option Target) (unsa
     (sat : List (Nat × Val) → Except String Report) : Smt.Answer → Except String Report
   | .unsat => .ok unsat
   | .sat vs => sat vs
-  | .solverUnknown why => .ok (.undecided (.undecided .unknown) service step target [("why", Json.str why)])
+  | .solverUnknown why => .ok (.undecided (.undecided .unknown) service step target [("why", Json.str why.name)])
   | .failed out => .error (solverFailed out)
 
 -- A step that does not reach its end shows no state after it; out lines without a wire form show as none.

@@ -222,14 +222,44 @@ def Script.written (s : Script) (header : List String) : Option ScriptPrefix :=
 /-- The script's text after the solver's header lines; none as `ScriptPrefix.extend`. -/
 def Script.text (s : Script) (header : List String) : Option String := (s.written header).map (·.parts.text)
 
+/-- Why the solver said unknown, read from its `:reason-unknown` text, whose wording differs between z3 builds: the
+script's resource limit ran out (`resourceLimit`, z3's `max. resource limit exceeded` or its general `canceled`, as
+the script sets no other limit and a run past the wall-clock safety net is cut off with no answer), its theories could
+not decide the question (`incomplete`, a text that says `incomplete`), or any other text (`other`). -/
+inductive Unknown where
+  | resourceLimit
+  | incomplete
+  | other
+deriving Repr, DecidableEq
+
+namespace Unknown
+
+/-- The reason as output prints it. -/
+def name : Unknown → String
+  | resourceLimit => "resourceLimit"
+  | incomplete => "incomplete"
+  | other => "other"
+
+/-- The reason the solver's text names. -/
+def ofText (text : String) : Unknown :=
+  if text == "canceled" || (text.splitOn "resource limit").length > 1 then .resourceLimit
+  else if (text.splitOn "incomplete").length > 1 then .incomplete
+  else .other
+
+#guard ofText "canceled" == .resourceLimit && ofText "max. resource limit exceeded" == .resourceLimit &&
+  ofText "smt tactic failed to show goal to be sat/unsat (incomplete quantifiers)" == .incomplete &&
+  ofText "(incomplete (theory arithmetic))" == .incomplete && ofText "unknown" == .other
+
+end Unknown
+
 /-- What the solver printed for a script. -/
 inductive Answer where
   /-- Satisfiable, with the value of each variable asked for. -/
   | sat (values : List (Nat × Val))
   | unsat
-  /-- No verdict: the solver said unknown, with the reason it gives (`:reason-unknown`), `canceled` where its resource
-  limit stopped it. The limit and the seeds, set in the script's header, decide it the same way on every machine. -/
-  | solverUnknown (reason : String)
+  /-- No verdict: the solver said unknown, for the reason its `:reason-unknown` text names. The limit and the seeds,
+  set in the script's header, decide it the same way on every machine. -/
+  | solverUnknown (reason : Unknown)
   /-- Output that does not read as an answer, such as a crash's, which depends on the machine: an engine fault, never
   a spec's undecided line. -/
   | failed (output : String)
@@ -261,7 +291,7 @@ def Answer.parse (text : String) : Answer :=
   | verdict :: info :: rest =>
     match verdict.trimAscii.toString, reasonOf info with
     | "unsat", some _ => .unsat
-    | "unknown", some r => .solverUnknown r
+    | "unknown", some r => .solverUnknown (.ofText r)
     | "sat", some _ =>
       let pair : SExp → Option (Nat × Val)
         | .list [.sym x, v] => match Name.read x.toList, Val.ofSExp v with
@@ -281,7 +311,7 @@ def Answer.parse (text : String) : Answer :=
 
 -- z3's replies: an unknown with its reason and the error its get-value gets, a sat with values, and a crash.
 #guard match Answer.parse "unknown\n(:reason-unknown \"canceled\")\n(error \"model is not available\")\n" with
-  | .solverUnknown "canceled" => true
+  | .solverUnknown .resourceLimit => true
   | _ => false
 #guard match Answer.parse "sat\n(:reason-unknown \"\")\n((v0 1)\n (v1 true))\n" with
   | .sat [(0, _), (1, _)] => true
@@ -292,6 +322,6 @@ def Answer.parse (text : String) : Answer :=
 #guard match Answer.parse "unknown\n" with
   | .failed _ => true
   | _ => false
-#guard !(Answer.failed "Segmentation fault").decided && (Answer.solverUnknown "canceled").decided
+#guard !(Answer.failed "Segmentation fault").decided && (Answer.solverUnknown .resourceLimit).decided
 
 end Tazuna.Smt

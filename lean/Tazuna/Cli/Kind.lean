@@ -117,7 +117,7 @@ deriving DecidableEq
 /-- Why a question or a trace has no verdict. -/
 inductive Tazuna.UndecidedKind : Type
   /-- The solver answered unknown: its resource limit, which stops it at the same point on every machine, ran out
-  (`canceled`), or it could not decide the question. What makes a question hard is in the spec: `*`, `/` or `%`
+  (`why` is `resourceLimit`), or it could not decide the question. What makes a question hard is in the spec: `*`, `/` or `%`
   between two values neither of which is a literal (nonlinear arithmetic), and strings joined with `<>`, measured with
   `length` or put in order (bag items, machine keys). A smaller scope or a larger `resource_limit` may decide it. -/
   | unknown

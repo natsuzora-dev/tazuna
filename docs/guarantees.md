@@ -69,7 +69,7 @@ A service's `cascade`, the most internal steps one input may take, is part of wh
 A verdict speaks only of steps whose evaluation stays within the slots: the state, the input, and every list, bag and table the step builds on the way.
 `Prove.withinBounds`, `Prove.unreachableWithinBounds`, `Search.unreached` and `Search.unsettled` carry a `scope` that names the model and lists in `bounds` every bound a step of the service can go past; `search`'s lines also give the `steps` they searched.
 That list is the service's static scope, the same in every run.
-`Undecided.unknown` names the model, its `resourceLimit`, and in `why` the solver's reason: `max. resource limit exceeded` or `canceled` where the limit ran out, so a larger limit may decide the question, else what its theories could not decide.
+`Undecided.unknown` names the model, its `resourceLimit`, and in `why` the solver's reason from a fixed list: `resourceLimit` where the limit ran out, so a larger limit may decide the question, `incomplete` where its theories could not decide it, and `other` for any other text the solver gives. The list, not z3's own wording, is printed, as that wording differs between z3 builds.
 
 ## Lines do not depend on the schedule
 

@@ -465,15 +465,14 @@ def layoutCheck (solver : Solver) : IO Bool := do
   | a => IO.println s!"smt-check: layout: {repr a}, want sat"; ok := false
   return ok
 
-/-- An unknown answer carries the solver's reason and is kept in the cache, as the resource limit decides it on every
+/-- An unknown answer names the resource limit where it ran out and is kept in the cache, as the resource limit decides it on every
 machine; output that does not read is a failed answer, never kept. -/
 def unknownCheck (solver : Solver) : IO Bool := IO.FS.withTempDir fun dir => do
   let x := Term.var 0
   let hard : Script := { vars := [.int], asserts := [.eq (.mul (.mul x x) x) (.add (.mul x x) (.int 7))] }
   let some k := hard.keyed { solver with rlimit := 1 }.header | IO.println "smt-check: unknown: no text"; return false
   match ← { solver with rlimit := 1 }.runKeyed dir k with
-  | .solverUnknown r =>
-    if r.isEmpty then IO.println "smt-check: unknown: no reason"; return false
+  | .solverUnknown .resourceLimit =>
     unless ← (dir / (k.key ++ ".answer")).pathExists do
       IO.println "smt-check: unknown: the answer was not kept"; return false
   | a => IO.println s!"smt-check: unknown: {repr a}, want unknown"; return false
