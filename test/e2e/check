@@ -46,7 +46,6 @@ for dir in */; do
   out=
   while IFS= read -r run || [ -n "$run" ]; do
     code=0
-    # shellcheck disable=SC2086 # run holds words to split
     lines=$(cd "$work/$case" && TAZUNA_ENGINE="$engine" launch $run </dev/null) || code=$?
     out=${out:+$out
 }$lines

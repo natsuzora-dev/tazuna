@@ -17,8 +17,6 @@ def unexplained (text : String) : List String :=
           | .error _ => []
         (keys.filter fun key => key != "kind" && !known.contains key).map (s!"{name} has a field {·} explain does not name")
 
-/-- The targets of a file's lines that do not end with exactly one `Target.final`: each target an explore or search
-line names, as explore and search print one line per target they take, and each target with more than one. -/
 def unfinal (texts : List String) : List String := Id.run do
   let mut named : Array String := #[]
   let mut finals : Array String := #[]

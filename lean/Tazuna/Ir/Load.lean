@@ -240,7 +240,6 @@ structure Prepared where
   T : List TypeDecl
   c : Ctx
 
-/-- A load that stops at one error, as one that may report several does. -/
 def one {α : Type} (e : Except LoadError α) : Except (List LoadError) α := e.mapError ([·])
 
 /-- Whether two errors say the same thing at the same place: a global that uses a refused one meets its error again. -/

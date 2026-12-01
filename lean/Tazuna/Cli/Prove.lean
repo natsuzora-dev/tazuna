@@ -838,9 +838,6 @@ def finish (runStop : RunStop) (unfinished : List (String × Target)) : Cmd Unit
     (← IO.getStdout).flush
     IO.Process.exit (← (← read).get).code.toUInt8
 
-/-- The kind a target's `Target.final` names, from the kinds of the later stages' lines about it in the order they
-printed them and prove's verdict: the last later line that judges the target, else prove's verdict, else a later line
-that judges nothing (`Explore.inconclusive`), so that one never replaces a verdict. -/
 def finalKind (later : List Kind) (proved : Option Kind) : Option Kind :=
   (later.filter judges).getLast? <|> proved <|> later.getLast?
 where judges : Kind → Bool

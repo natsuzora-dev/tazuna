@@ -117,11 +117,8 @@ structure Finding where
   least : Option Least
 deriving BEq
 
-/-- The finding of a rule whose line carries only the message. -/
 def Finding.of (kind : Illegal) (message : String) : Finding := ⟨kind, message, none⟩
 
-/-- The finding of a row below its least value: "<place>: <name> is <value>, below its least value <least>", with the
-unit after a duration's numbers. -/
 def Least.finding (r : Least) : Finding :=
   let unit := if r.ms then " ms" else ""
   let at_ := if r.place.isEmpty then "" else r.place ++ ": "
@@ -345,7 +342,6 @@ def handleAt {G Γ : List Ty} {ps : List Ty} {r : Ty} (f : Expr G Γ (.fn ps r))
 section
 variable {G : List Ty}
 
-/-- The milliseconds in one of the unit a duration built-in counts, for the built-ins that make a duration. -/
 def Prim.spanUnit : Prim → Option Int
   | .durationMilliseconds => some 1
   | .durationSeconds => some 1000
@@ -367,27 +363,20 @@ def Expr.intConst {Γ : List Ty} {t : Ty} : Expr G Γ t → Option Int
   | .bin .mul l r => return (← l.intConst) * (← r.intConst)
   | _ => none
 
-/-- The expression where it is a literal, an Int one written as arithmetic on literals included. -/
 def Expr.litArg? {Γ : List Ty} {t : Ty} : Expr G Γ t → Option Lit
   | .str s => some (.str s)
   | e => e.intConst.map .int
 
-/-- The first argument where it is a literal. -/
 def Exprs.firstLit {Γ ps : List Ty} : Exprs G Γ ps → Option Lit
   | .cons e _ => e.litArg?
   | .nil => none
 
-/-- What an argument of a built-in call is, as far as the rules read it. -/
 inductive Arg where
-  /-- A literal (`Expr.litArg?`). -/
   | lit (l : Lit)
-  /-- A context's `now`: the `now` field of one of tazuna's context types, the time of the step that runs. -/
   | now
-  /-- A duration of a literal amount: `duration.milliseconds`, `seconds`, `minutes` or `hours` of a literal. -/
   | span
   | other
 
-/-- What the expression is as an argument. -/
 def Expr.arg {Γ : List Ty} {t : Ty} (e : Expr G Γ t) : Arg :=
   match e.litArg? with
   | some l => .lit l
@@ -398,12 +387,10 @@ def Expr.arg {Γ : List Ty} {t : Ty} (e : Expr G Γ t) : Arg :=
       | _ => .other
     | _ => .other
 
-/-- What each argument is. -/
 def Exprs.args {Γ ps : List Ty} : Exprs G Γ ps → List Arg
   | .cons e es => e.arg :: es.args
   | .nil => []
 
-/-- The call's built-in where `want` picks it, with what its arguments are. -/
 def primUseAt (want : Prim → Bool) {Γ : List Ty} {ps : List Ty} {r : Ty} (f : Expr G Γ (.fn ps r))
     (args : Exprs G Γ ps) : Option (Prim × List Arg) :=
   match f with
@@ -411,8 +398,6 @@ def primUseAt (want : Prim → Bool) {Γ : List Ty} {ps : List Ty} {r : Ty} (f :
   | _ => none
 
 mutual
-/-- Each use of a built-in `want` picks, nested functions included: the built-in with what a call's arguments are,
-none where the built-in is passed as a value. -/
 def Expr.primUses (want : Prim → Bool) {Γ : List Ty} {t : Ty} : Expr G Γ t → List (Prim × List Arg)
   | .int _ | .str _ | .bool _ | .var _ | .global _ => []
   | .prim p _ _ => if want p then [(p, [])] else []
@@ -504,13 +489,9 @@ def TimeUse.name : TimeUse → String
   | inputTimes => "inputTimes"
   | keptTimes => "keptTimes"
 
-/-- The time built-ins that compute with a time: the duration constructors, `to_milliseconds`, `instant.add` and
-`instant.diff`. -/
 def Prim.computesTime (p : Prim) : Bool :=
   p == .durationToMilliseconds || p.spanUnit.isSome || p == .instantDiff || p == .instantAdd
 
-/-- The ways uses of the time built-ins that compute (`Prim.computesTime`), each with what its arguments are, compute
-beyond what the times explore tries cover, in `TimeUse`'s order. -/
 def TimeUse.ofUses (uses : List (Prim × List Arg)) : List TimeUse :=
   let has (f : Prim × List Arg → Bool) := uses.any f
   (if has (·.1 == .durationToMilliseconds) then [.toMilliseconds] else []) ++
@@ -544,11 +525,9 @@ def ServiceV.lists (v : ServiceV) (h : HandleSite) : Bool :=
   | .query (some n) _ c i o => same c v.caller && v.queries.any fun x => x.name == n && same i x.input && same o x.output
   | _ => true
 
-/-- The finding of each row below its least value. -/
 def Least.findings (rows : List Least) : List Finding :=
   rows.filterMap fun r => if r.value < r.least then some r.finding else none
 
-/-- The numbers a service writes: its cascade bound, each machine's firing bound and each response's time limit. -/
 def ServiceV.leasts (v : ServiceV) : List Least :=
   ⟨v.name, "cascade", v.cascade, 0, false⟩ ::
     (v.machines.filterMap fun m => m.bound.map (⟨s!"{v.name}.{m.name}", "late_by_at_most", ·, 0, true⟩)) ++
@@ -745,8 +724,6 @@ def ServiceV.inputKind {r e c : Ty} (v : ServiceV) : DeclaredV r e c → Bool
   | .source n t => v.subscribes.any fun sub => sub.name == n && (Ty.same sub.event t).isSome
   | d => v.declared.any fun (_, d') => d'.same d
 
-/-- The numbers a model writes: its resource limit, and in each scope the bounds, the explore caps, the waits and each
-value set's count of outside ids. -/
 def ModelV.leasts (m : ModelV) : List Least :=
   ⟨"", "resource_limit", m.rlimit, 1, false⟩ :: m.scopes.flatMap fun sc =>
     let row (name : String) (value least : Int) : Least := ⟨sc.service, name, value, least, false⟩

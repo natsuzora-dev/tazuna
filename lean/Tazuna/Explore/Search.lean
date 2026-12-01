@@ -256,7 +256,6 @@ def leafTysss : List (List Ty) → List Leaf
 end
 
 mutual
-/-- How many instants a value of the type holds, at most, where it is at most 2: a collection of instants holds 2. -/
 def instantCount : Ty → Nat
   | .point .ms => 1
   | .list t | .bag t => if instantCount t = 0 then 0 else 2
@@ -278,9 +277,6 @@ def missingLeaves (vs : Option ValuesV) (tys : List Ty) : List Leaf :=
     | some vs => !vs.gives l
     | none => true).eraseDups
 
-/-- The input kinds explore tries, each with the types of what an input of it carries: the commands and queries an
-outside caller may send (caller and input), the external requests the service sends (the answer) and its
-subscriptions (the event). -/
 def inputTys (v : ServiceV) : List (DeclKind × String × List Ty) :=
   (v.commands.filter (hasOutside ·.callers)).map (fun x => (.command, x.name, [v.caller, x.input])) ++
     (v.queries.filter (hasOutside ·.callers)).map (fun q => (.query, q.name, [v.caller, q.input])) ++
@@ -311,9 +307,6 @@ def keptTys (v : ServiceV) : List Ty :=
   v.records :: pendingEntry (shapes v) :: v.machines.flatMap (fun m => [m.key, m.state]) ++
     if v.responses.isEmpty then [] else [v.event]
 
-/-- The ways the service's steps compute with times that the times explore tries are not shown to cover: their uses
-of the time built-ins, in the kept functions they run (`stepFuns`) and every global those read, `inputTimes` where
-one of its input kinds carries more than one instant, and `keptTimes` where what it keeps can hold an instant. -/
 def timeUses (v : ServiceV) : List Ir.TimeUse :=
   TimeUse.ofUses ((stepFuns v).flatMap fun r => r.2.uses fun _ e => e.primUses Prim.computesTime) ++
     (if (inputTys v).any (fun (_, _, tys) => instantCounts tys ≥ 2) then [.inputTimes] else []) ++
@@ -470,7 +463,6 @@ inductive Stopped where
   | exploreDepth
   deriving DecidableEq
 
-/-- The reason as explore's scope prints it. -/
 def Stopped.name : Stopped → String
   | exhausted => "exhausted"
   | exploreStates => "exploreStates"

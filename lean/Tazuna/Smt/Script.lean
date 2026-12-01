@@ -234,13 +234,11 @@ deriving Repr, DecidableEq
 
 namespace Unknown
 
-/-- The reason as output prints it. -/
 def name : Unknown → String
   | resourceLimit => "resourceLimit"
   | incomplete => "incomplete"
   | other => "other"
 
-/-- The reason the solver's text names. -/
 def ofText (text : String) : Unknown :=
   if text == "canceled" || (text.splitOn "resource limit").length > 1 then .resourceLimit
   else if (text.splitOn "incomplete").length > 1 then .incomplete

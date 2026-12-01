@@ -113,9 +113,6 @@ namespace Tazuna.Cli
 open Lean (Json)
 open Tazuna.Ir Tazuna.Ir.Step Tazuna.Smt Tazuna.Trace Tazuna.Explore
 
-/-- The scope fields of a service's explore lines: the model, what the search covered, what its inputs try, the
-input kinds whose inputs with a field of some leaf type it never tries, and the ways the spec computes with times that
-the times it tries are not shown to cover (`uses`). -/
 def exploreScope (name : String) (v : ServiceV) (sc : ScopeV) (c : Coverage) (uses : List TimeUse) :
     List (String × Json) :=
   [("model", Json.str name), ("depth", Lean.toJson c.depth), ("stopped", Json.str c.stopped.name),

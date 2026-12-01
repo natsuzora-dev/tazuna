@@ -27,13 +27,10 @@ structure RunStop where
   deadline : Option Nat
   cause : IO.Ref (Option RunStop.Cause)
 
-/-- A run's stop with the deadline given, not stopped yet. -/
 def RunStop.new (deadline : Option Nat) : IO RunStop := return { deadline, cause := ← IO.mkRef none }
 
-/-- Stops the run for `c`, unless it stopped already: the first stop's cause stays the run's. -/
 def RunStop.halt (s : RunStop) (c : RunStop.Cause) : IO Unit := s.cause.modify (·.or (some c))
 
-/-- Whether the run stopped: earlier, or now as its deadline passes, which stops it for `timeout`. -/
 def RunStop.past (s : RunStop) : IO Bool := do
   if (← s.cause.get).isSome then return true
   match s.deadline with
@@ -64,10 +61,8 @@ structure Solver where
   /-- How many solver processes run, so a run cut off waits for every one it killed (`Solver.drain`). -/
   running : Option (IO.Ref Nat) := none
 
-/-- A solver that stops where the run's `stop` says. -/
 def Solver.within (s : Solver) (runStop : RunStop) : Solver := { s with stop := some runStop }
 
-/-- Whether the run stopped (`RunStop.past`). -/
 def Solver.past (s : Solver) : IO Bool := do
   match s.stop with
   | some r => r.past
@@ -120,7 +115,6 @@ where
       while !(← IO.hasFinished out) && (← IO.monoMsNow) < deadline && !(← s.past) do
         IO.sleep 5
       if !(← IO.hasFinished out) then
-        -- The safety net stops the run unless its deadline stopped it first.
         if let some r := s.stop then unless ← r.past do r.halt .safetyNet
         child.kill
         let _ ← child.wait

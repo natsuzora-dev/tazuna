@@ -145,7 +145,6 @@ def loaded (rootTy : Ty) (j : Json) : Except (List Elab.LoadError) (Program root
 
 -- Message text: an error without a file prints `?`.
 set_option linter.tazuna.silentDefault false in
-/-- The messages of a refused IR with their positions, one per line, or `accepted`. -/
 def verdict (rootTy : Ty) (j : Json) : String :=
   match loaded rootTy j with
   | .ok _ => "accepted"
