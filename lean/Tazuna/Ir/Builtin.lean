@@ -118,7 +118,7 @@ inductive Prim where
   | outsideIds
   | budgetQuestions | budgetScriptBytes | budgetLargestScriptBytes | budgetStates | budgetTransitions | budgetUndecided
   | create | response
-  | scenario | stepCommand | stepQuery | stepWait | stepTimer | stepAnswerCommand | stepAnswerQuery | stepEvent | fromMachine | fromReaction | fresh | outsideId | stepCommandThen
+  | scenario | stepCommand | stepCommandThen | stepQuery | stepWait | stepTimer | stepAnswerCommand | stepAnswerQuery | stepEvent | fromMachine | fromReaction | fresh | outsideId
 deriving Repr, DecidableEq
 
 structure PrimParam where
@@ -437,6 +437,13 @@ def sig : Prim → PrimSig :=
       params := [l "command" (.dsl .command [a, b, param 2, param 3, param 4]), l "caller" (param 2),
         l "input" (param 3)],
       ret := .dsl .step [a, b, param 2] }
+  | .stepCommandThen =>
+    { name := "step_command_then",
+      doc := "A step: the caller sends the command, and `then` gives the steps after it. `then` receives the source of the command's new ids, so `fresh(source, index)` is the id the command made with `fresh(ctx.fresh, index)`; written with `use`, the source is a variable gleam checks.",
+      tvars := ["records", "event", "caller", "input", "rejection"], dataArgs := true,
+      params := [l "command" (.dsl .command [a, b, param 2, param 3, param 4]), l "caller" (param 2),
+        l "input" (param 3), l "then" (.fn [.dsl .fresh []] (.list (.dsl .step [a, b, param 2])))],
+      ret := .dsl .step [a, b, param 2] }
   | .stepQuery =>
     { name := "step_query", doc := "A step: the caller sends the query. The scenario states no expected answer: `test` checks the answer as a line of the trace it compares with the snapshot.",
       tvars := ["records", "event", "caller", "input", "output"], dataArgs := true,
@@ -485,13 +492,6 @@ def sig : Prim → PrimSig :=
     { name := "outside_id",
       doc := "The id from outside the service named `name`, as a trace writes it: one name is one id, and no id a step makes fresh is one. A scenario step names with it an id a caller or another service brings.",
       tvars := [], params := [p "name" .str], ret := .id }
-  | .stepCommandThen =>
-    { name := "step_command_then",
-      doc := "A step: the caller sends the command, and `then` gives the steps after it. `then` receives the source of the command's new ids, so `fresh(source, index)` is the id the command made with `fresh(ctx.fresh, index)`; written with `use`, the source is a variable gleam checks.",
-      tvars := ["records", "event", "caller", "input", "rejection"], dataArgs := true,
-      params := [l "command" (.dsl .command [a, b, param 2, param 3, param 4]), l "caller" (param 2),
-        l "input" (param 3), l "then" (.fn [.dsl .fresh []] (.list (.dsl .step [a, b, param 2])))],
-      ret := .dsl .step [a, b, param 2] }
 
 def all : List Prim :=
   [.length, .bagFromList, .bagInsert, .bagSize, .bagFilter, .bagMap, .bagCount, .bagSum, .bagAny, .bagAll,
@@ -502,8 +502,8 @@ def all : List Prim :=
    .service, .eraseService, .command, .query, .machine, .eraseMachine, .timer, .noTimer, .lateByAtMost, .noBound, .reaction,
    .external, .externalCommand, .externalQuery, .source, .declareCommand, .declareQuery, .declareSource,
    .declareExternalCommand, .declareExternalQuery, .requestCommand, .requestQuery,
-   .sendCommand, .sendQuery, .subscribe, .model, .scope, .values, .ints, .strings, .dates, .outsideIds, .budgetQuestions, .budgetScriptBytes, .budgetLargestScriptBytes, .budgetStates, .budgetTransitions, .budgetUndecided, .create, .response, .scenario, .stepCommand, .stepQuery, .stepWait, .stepTimer,
-   .stepAnswerCommand, .stepAnswerQuery, .stepEvent, .fromMachine, .fromReaction, .fresh, .outsideId, .stepCommandThen]
+   .sendCommand, .sendQuery, .subscribe, .model, .scope, .values, .ints, .strings, .dates, .outsideIds, .budgetQuestions, .budgetScriptBytes, .budgetLargestScriptBytes, .budgetStates, .budgetTransitions, .budgetUndecided, .create, .response, .scenario, .stepCommand, .stepCommandThen, .stepQuery, .stepWait, .stepTimer,
+   .stepAnswerCommand, .stepAnswerQuery, .stepEvent, .fromMachine, .fromReaction, .fresh, .outsideId]
 
 theorem mem_all (p : Prim) : p ∈ all := by cases p <;> simp [all]
 
