@@ -285,8 +285,12 @@ namespace Cands
 
 /-- The bindings the blocks decide, as verify reads an in line with them. -/
 def bind (C : Cands) : Bind where
-  ids := C.ids.decided
-  wires := C.wires.decided
+  ids := C.blocks.filterMap fun
+    | ([.id x], [.id s]) => some (x, s)
+    | _ => none
+  wires := C.blocks.filterMap fun
+    | ([.wire n], [.wire s]) => some (n, s)
+    | _ => none
 
 /-- The first of the names that lies in an undecided block, with the block. -/
 def undecidedIn (C : Cands) (ns : List Name) : Option (Name × Block) :=
@@ -592,11 +596,10 @@ theorem undecidedIn_none (hC : C.Ok) {ns : List Name} (h : C.undecidedIn ns = no
     (hsC : s ∈ C.names) : ∃ k, ([k], [s]) ∈ C.blocks := by
   obtain ⟨b, hb, hsb⟩ := List.mem_flatMap.1 hsC
   have hfind := List.findSome?_eq_none_iff.1 h s hs
-  simp only [blockOfName] at hfind
-  rw [Pool.blockOfName_eq hC hb hsb] at hfind
+  rw [blockOfName_eq hC hb hsb] at hfind
   simp only [Option.bind_some, ite_eq_right_iff, reduceCtorEq, imp_false, Nat.not_le] at hfind
-  have hl := Pool.Ok.len hC b hb
-  have e2 := Pool.eq_single (by omega) hsb
+  have hl := hC.len b hb
+  have e2 := eq_single (by omega) hsb
   obtain ⟨k, hk⟩ : ∃ k, b.1 = [k] := by
     match e : b.1, hl with
     | [k], _ => exact ⟨k, rfl⟩
@@ -628,24 +631,20 @@ namespace Cands
 variable {C : Cands} {β : Binding}
 
 theorem mem_bind_ids {x : IdV} {s : String} : (x, s) ∈ C.bind.ids ↔ ([.id x], [.id s]) ∈ C.blocks := by
-  rw [bind, Pool.mem_decided]
-  refine ⟨fun h => id_mem_blocks h, fun h => ?_⟩
-  rcases mem_blocks h with ⟨b0, hb0, e⟩ | ⟨b0, -, e⟩
-  · obtain ⟨e1, e2⟩ := Prod.mk.inj e
-    obtain ⟨_, h1, e1⟩ := List.map_eq_singleton_iff.1 e1.symm
-    obtain ⟨_, h2, e2⟩ := List.map_eq_singleton_iff.1 e2.symm
-    cases e1; cases e2; obtain ⟨b1, b2⟩ := b0; simp only at h1 h2; subst h1 h2; exact hb0
-  · obtain ⟨_, -, e1⟩ := List.map_eq_singleton_iff.1 (Prod.mk.inj e).1.symm; cases e1
+  simp only [bind, List.mem_filterMap]
+  constructor
+  · rintro ⟨b, hb, h⟩
+    match b, h with
+    | ([.id _], [.id _]), h => cases h; exact hb
+  · intro h; exact ⟨_, h, rfl⟩
 
 theorem mem_bind_wires {n : Nat} {s : String} : (n, s) ∈ C.bind.wires ↔ ([.wire n], [.wire s]) ∈ C.blocks := by
-  rw [bind, Pool.mem_decided]
-  refine ⟨fun h => wire_mem_blocks h, fun h => ?_⟩
-  rcases mem_blocks h with ⟨b0, -, e⟩ | ⟨b0, hb0, e⟩
-  · obtain ⟨_, -, e1⟩ := List.map_eq_singleton_iff.1 (Prod.mk.inj e).1.symm; cases e1
-  · obtain ⟨e1, e2⟩ := Prod.mk.inj e
-    obtain ⟨_, h1, e1⟩ := List.map_eq_singleton_iff.1 e1.symm
-    obtain ⟨_, h2, e2⟩ := List.map_eq_singleton_iff.1 e2.symm
-    cases e1; cases e2; obtain ⟨b1, b2⟩ := b0; simp only at h1 h2; subst h1 h2; exact hb0
+  simp only [bind, List.mem_filterMap]
+  constructor
+  · rintro ⟨b, hb, h⟩
+    match b, h with
+    | ([.wire _], [.wire _]), h => cases h; exact hb
+  · intro h; exact ⟨_, h, rfl⟩
 
 /-- Where a name lies in no undecided block, a binding that agrees with the blocks reads it as the decided bindings
 do. -/
@@ -654,50 +653,50 @@ theorem idOf_bind (hC : C.Ok) (h : C.Has β) {b : Bind} (ha : Agrees b β C) {x 
   simp only [Bind.idOf]
   by_cases hx : Name.id x ∈ C.names
   · obtain ⟨k, hk⟩ := hd hx
-    have hkm : k ∈ C.keys := Pool.mem_keys hk (by simp)
+    have hkm : k ∈ C.keys := mem_keys hk (by simp)
     have hβ : β.name k = .id x := by simpa using h _ hk
     obtain ⟨y, rfl⟩ : ∃ y, k = .id y := by
       cases k with
       | id y => exact ⟨y, rfl⟩
       | wire _ => cases hβ
     have hy : β.ids y = x := by simpa [Binding.name] using hβ
-    have inj := Pool.Has.inj hC h
+    have inj := h.inj hC
     rw [find_pair ((ha.1 y x).2 ⟨hkm, hy⟩) fun y' hy' => by
         obtain ⟨h1, h2⟩ := (ha.1 y' x).1 hy'
         simpa using inj _ h1 _ hkm (by simp [Binding.name, h2, hy]),
       find_pair (mem_bind_ids.2 hk) fun y' hy' => by
-        have := Pool.Ok.block_unique_name hC (mem_bind_ids.1 hy') hk (s := .id x) (by simp) (by simp)
+        have := hC.block_unique_name (mem_bind_ids.1 hy') hk (s := .id x) (by simp) (by simp)
         simpa using this]
   · rw [find_none (L := b.ids) fun y hy => hx (by
         have := (ha.1 y x).1 hy
-        have hm := Pool.Has.mem h this.1
+        have hm := h.mem this.1
         simpa [Binding.name, this.2] using hm),
-      find_none (L := C.bind.ids) fun y hy => hx (Pool.mem_names (mem_bind_ids.1 hy) (by simp))]
+      find_none (L := C.bind.ids) fun y hy => hx (mem_names (mem_bind_ids.1 hy) (by simp))]
 
 theorem wire?_bind (hC : C.Ok) (h : C.Has β) {b : Bind} (ha : Agrees b β C) {x : String}
     (hd : Name.wire x ∈ C.names → ∃ k, ([k], [Name.wire x]) ∈ C.blocks) : b.wire? x = C.bind.wire? x := by
   simp only [Bind.wire?]
   by_cases hx : Name.wire x ∈ C.names
   · obtain ⟨k, hk⟩ := hd hx
-    have hkm : k ∈ C.keys := Pool.mem_keys hk (by simp)
+    have hkm : k ∈ C.keys := mem_keys hk (by simp)
     have hβ : β.name k = .wire x := by simpa using h _ hk
     obtain ⟨y, rfl⟩ : ∃ y, k = .wire y := by
       cases k with
       | wire y => exact ⟨y, rfl⟩
       | id _ => cases hβ
     have hy : β.wires y = x := by simpa [Binding.name] using hβ
-    have inj := Pool.Has.inj hC h
+    have inj := h.inj hC
     rw [find_pair ((ha.2 y x).2 ⟨hkm, hy⟩) fun y' hy' => by
         obtain ⟨h1, h2⟩ := (ha.2 y' x).1 hy'
         simpa using inj _ h1 _ hkm (by simp [Binding.name, h2, hy]),
       find_pair (mem_bind_wires.2 hk) fun y' hy' => by
-        have := Pool.Ok.block_unique_name hC (mem_bind_wires.1 hy') hk (s := .wire x) (by simp) (by simp)
+        have := hC.block_unique_name (mem_bind_wires.1 hy') hk (s := .wire x) (by simp) (by simp)
         simpa using this]
   · rw [find_none (L := b.wires) fun y hy => hx (by
         have := (ha.2 y x).1 hy
-        have hm := Pool.Has.mem h this.1
+        have hm := h.mem this.1
         simpa [Binding.name, this.2] using hm),
-      find_none (L := C.bind.wires) fun y hy => hx (Pool.mem_names (mem_bind_wires.1 hy) (by simp))]
+      find_none (L := C.bind.wires) fun y hy => hx (mem_names (mem_bind_wires.1 hy) (by simp))]
 
 end Cands
 
@@ -733,12 +732,6 @@ theorem Bind.name_wire {b : Bind} (h : b.OneToOne) {n : Nat} {s : String} (hn : 
   obtain ⟨s', hs'⟩ := lookup_isSome hn
   simp only [Bind.name, Bind.binding, Binding.name, hs', Option.getD_some, Name.wire.injEq]
   exact h.wires n s' s (lookup_mem hs') hn
-
-namespace Cands
-
-variable {C : Cands} {β : Binding}
-
-end Cands
 
 theorem forall2_comp {α β γ : Type} {A : α → β → Prop} {B : β → γ → Prop} :
     {as : List α} → {bs : List β} → {cs : List γ} → Forall2 A as bs → Forall2 B bs cs →
@@ -1057,7 +1050,7 @@ namespace Cands
 variable {C : Cands} {β β' : Binding}
 
 theorem Has.congr (hβ : ∀ k ∈ C.keys, β.name k = β'.name k) (h : C.Has β) : C.Has β' := fun b hb => by
-  rw [← List.map_congr_left fun k hk => hβ k (Pool.mem_keys hb hk)]; exact h b hb
+  rw [← List.map_congr_left fun k hk => hβ k (mem_keys hb hk)]; exact h b hb
 
 theorem agrees_congr {b : Bind} (hβ : ∀ k ∈ C.keys, β.name k = β'.name k) (h : Agrees b β C) : Agrees b β' C :=
   ⟨fun x s => (h.1 x s).trans ⟨fun ⟨h1, h2⟩ => ⟨h1, by simpa [Binding.name, h2] using (hβ _ h1).symm⟩,
@@ -1069,7 +1062,7 @@ theorem agrees_keys {C' : Cands} {b : Bind} (hk : ∀ k, k ∈ C.keys ↔ k ∈ 
   ⟨fun x s => (h.1 x s).trans (by rw [hk]), fun n s => (h.2 n s).trans (by rw [hk])⟩
 
 theorem agrees_one (hC : C.Ok) (h : C.Has β) {b : Bind} (ha : Agrees b β C) : b.OneToOne := by
-  have inj := Pool.Has.inj hC h
+  have inj := h.inj hC
   refine ⟨fun x s s' h1 h2 => ?_, fun x x' s h1 h2 => ?_, fun n s s' h1 h2 => ?_, fun n n' s h1 h2 => ?_⟩
   · exact ((ha.1 x s).1 h1).2.symm.trans ((ha.1 x s').1 h2).2
   · have e := inj _ ((ha.1 x s).1 h1).1 _ ((ha.1 x' s).1 h2).1
@@ -1082,25 +1075,29 @@ theorem agrees_one (hC : C.Ok) (h : C.Has β) {b : Bind} (ha : Agrees b β C) : 
 
 /-- The binding `β` gives the blocks' keys, as a binding of lists. -/
 def bindOf (β : Binding) (C : Cands) : Bind where
-  ids := C.keys.filterMap fun k => k.id?.map fun x => (x, β.ids x)
-  wires := C.keys.filterMap fun k => k.wire?.map fun n => (n, β.wires n)
+  ids := C.keys.filterMap fun
+    | .id x => some (x, β.ids x)
+    | .wire _ => none
+  wires := C.keys.filterMap fun
+    | .wire n => some (n, β.wires n)
+    | .id _ => none
 
 theorem bindOf_agrees : Agrees (bindOf β C) β C := by
   refine ⟨fun x s => ?_, fun n s => ?_⟩
-  · simp only [bindOf, List.mem_filterMap, Option.map_eq_some_iff, Prod.mk.injEq]
+  · simp only [bindOf, List.mem_filterMap]
     constructor
-    · rintro ⟨k, hk, y, hy, rfl, rfl⟩
+    · rintro ⟨k, hk, h⟩
       cases k with
-      | id z => cases hy; exact ⟨hk, rfl⟩
-      | wire _ => cases hy
-    · rintro ⟨hk, rfl⟩; exact ⟨_, hk, x, rfl, rfl, rfl⟩
-  · simp only [bindOf, List.mem_filterMap, Option.map_eq_some_iff, Prod.mk.injEq]
+      | id y => cases h; exact ⟨hk, rfl⟩
+      | wire _ => cases h
+    · rintro ⟨hk, rfl⟩; exact ⟨_, hk, rfl⟩
+  · simp only [bindOf, List.mem_filterMap]
     constructor
-    · rintro ⟨k, hk, y, hy, rfl, rfl⟩
+    · rintro ⟨k, hk, h⟩
       cases k with
-      | wire z => cases hy; exact ⟨hk, rfl⟩
-      | id _ => cases hy
-    · rintro ⟨hk, rfl⟩; exact ⟨_, hk, n, rfl, rfl, rfl⟩
+      | wire y => cases h; exact ⟨hk, rfl⟩
+      | id _ => cases h
+    · rintro ⟨hk, rfl⟩; exact ⟨_, hk, rfl⟩
 
 end Cands
 
@@ -1205,8 +1202,8 @@ def readFrom (fuel : Nat) (s : State v) (C : Cands) : List (Nat × Line) → Ver
             | none => (fail, fuel)
 termination_by ls => (ls.length, 1, C.weight)
 decreasing_by
-  · obtain ⟨-, hb, hs, h2⟩ := undecidedIn_some _h
-    exact Prod.Lex.right _ (Prod.Lex.right _ (Cands.narrow_lt hb k.2 hs h2))
+  · obtain ⟨-, hb, -, h2⟩ := undecidedIn_some _h
+    exact Prod.Lex.right _ (Prod.Lex.right _ (Cands.narrow_lt hb k.2 h2))
   · have := afterWindow_length more
     simp only [List.length_cons]
     rcases Nat.lt_or_eq_of_le this with h | h
@@ -1226,7 +1223,7 @@ termination_by (rest.length, 2, C.weight)
 decreasing_by
   · exact Prod.Lex.right _ (Prod.Lex.left _ _ (by omega))
   · obtain ⟨hb, hk, h2⟩ := Cands.window_decide _h
-    exact Prod.Lex.right _ (Prod.Lex.right _ (Cands.narrow_lt hb hk nm.2 h2))
+    exact Prod.Lex.right _ (Prod.Lex.right _ (Cands.narrow_lt hb hk h2))
 end
 
 /-- Replays the lines after the header, each with its line number. -/
@@ -1368,7 +1365,7 @@ theorem readFrom_sound : (lines : List (Nat × Line)) → (fuel : Nat) → (s : 
           · cases h
 termination_by lines _ _ _ C => (lines.length, 1, C.weight)
 decreasing_by
-  · exact Prod.Lex.right _ (Prod.Lex.right _ (Cands.narrow_lt hbl hk hnb h2))
+  · exact Prod.Lex.right _ (Prod.Lex.right _ (Cands.narrow_lt hbl hk h2))
   · have := afterWindow_length more
     simp only [List.length_cons]
     rcases Nat.lt_or_eq_of_le this with h | h
@@ -1399,7 +1396,7 @@ theorem windowFrom_sound : (fuel n : Nat) → (fail : Verdict) → (s : State v)
 termination_by _ _ _ _ _ C _ _ rest => (rest.length, 2, C.weight)
 decreasing_by
   · exact Prod.Lex.right _ (Prod.Lex.left _ _ (by omega))
-  · exact Prod.Lex.right _ (Prod.Lex.right _ (Cands.narrow_lt hbl hkb hnm h2))
+  · exact Prod.Lex.right _ (Prod.Lex.right _ (Cands.narrow_lt hbl hkb h2))
 end
 
 end
@@ -1461,7 +1458,7 @@ theorem windowFrom_complete {fail : Verdict} {n : Nat} {s : State v} {b' : Bind}
   · obtain ⟨-, -, h2⟩ := Cands.window_decide hd
     have hnm : β.name k ∈ bl.2 := (hβ bl hbl).mem_iff.1 (List.mem_map_of_mem hkb)
     obtain ⟨hok, hkeys, hnames⟩ := Cands.narrow_ok hC hbl hkb hnm
-    have hsub := fun fuel => iw _ (hw ▸ Cands.narrow_lt hbl hkb hnm h2) (C.narrow k (β.name k)) β rfl hok
+    have hsub := fun fuel => iw _ (hw ▸ Cands.narrow_lt hbl hkb h2) (C.narrow k (β.name k)) β rfl hok
       ((Cands.narrow_has hC hbl hkb hnm).2 ⟨hβ, rfl⟩) (Cands.agrees_keys (fun x => hkeys.mem_iff.symm) ha)
       (fun x hx => hkeys.mem_iff.2 (hes x hx)) (fun x hx => hnames.mem_iff.2 (hRs x hx)) hs fuel
     unfold windowFrom
@@ -1497,7 +1494,7 @@ theorem readFrom_complete {I : State v → Prop}
       obtain ⟨-, hbl, hnb, h2⟩ := undecidedIn_some hu
       obtain ⟨k, hk, hkn⟩ := List.mem_map.1 ((hβ bl hbl).mem_iff.2 hnb)
       obtain ⟨hok, hkeys, -⟩ := Cands.narrow_ok hC hbl hk hnb
-      exact tryAll_complete (a := ⟨k, hk⟩) (fun fuel => iw _ (hw ▸ Cands.narrow_lt hbl hk hnb h2) _ β rfl hok
+      exact tryAll_complete (a := ⟨k, hk⟩) (fun fuel => iw _ (hw ▸ Cands.narrow_lt hbl hk h2) _ β rfl hok
         ((Cands.narrow_has hC hbl hk hnb).2 ⟨hβ, hkn⟩) (Cands.agrees_keys (fun x => hkeys.mem_iff.symm) ha) fuel)
         _ (List.mem_attach _ _) fuel
     · rename_i hu
@@ -1564,15 +1561,12 @@ theorem readFrom_iff_of {I : State v → Prop}
     (hI : ∀ s x, I s → I (step T v s x).state ∧ OutReadable v (step T v s x)) {s0 : State v} (h0 : I s0)
     (lines : List (Nat × Line)) (h : ∀ k, (readFrom T v tryCap s0 {} lines).1 ≠ .limit k) :
     (readFrom T v tryCap s0 {} lines).1 = .passed ↔ Reads T v s0 {} lines := by
-  have hok : Cands.Ok {} :=
-    ⟨by simp [Cands.view, Pool.map, Pool.keys], by simp [Cands.view, Pool.map, Pool.names], by simp [Cands.view, Pool.map]⟩
-  have hag : ∀ β, Agrees {} β {} := fun β =>
-    ⟨by simp [Cands.view, Pool.map, Pool.keys], by simp [Cands.view, Pool.map, Pool.keys]⟩
+  have hok : Cands.Ok {} := ⟨by simp [Cands.keys], by simp [Cands.names], by simp, by simp⟩
+  have hag : ∀ β, Agrees {} β {} := fun β => ⟨by simp [Cands.keys], by simp [Cands.keys]⟩
   refine ⟨fun hp => ?_, fun hr => ?_⟩
   · obtain ⟨β, -, hr⟩ := readFrom_sound hI lines _ _ h0 _ hok hp
     exact hr {} (hag β)
-  · have := readFrom_complete T v hI hr h0 {} default hok (fun _ h => by simp [Cands.view, Pool.map] at h) (hag _)
-      tryCap
+  · have := readFrom_complete T v hI hr h0 {} default hok (fun _ h => by simp at h) (hag _) tryCap
     revert this h
     cases (readFrom T v tryCap s0 {} lines).1 <;> simp [Verdict.settled]
 
