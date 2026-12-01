@@ -229,7 +229,7 @@ elab "#check_tazuna_reach" : command => do
     -- by comparing it with what the node holds spread by a written length: some tried time lies on the same side of
     -- every such instant (`around_cover`, the regions of Alur and Dill). No theorem yet says a step reads a time only so.
     ``Tazuna.Explore.times_cover, ``Tazuna.Explore.clockTimes_cover,
-    -- explore's pairs of input kinds miss no run of the coverage (Explore.pairUnseen): an accepted input that changes
+    -- explore's pairs of input kinds miss no run of the coverage (Explore.pairUnreached): an accepted input that changes
     -- the state, no chain of renamings relating the states before and after it, followed by one that takes place,
     -- is a pair the search kept. Its chain adds `Link.symm` (a renaming read backwards) and the kind, acceptance and
     -- taking place of related transitions (`link_move`, `inputKind_rel`).

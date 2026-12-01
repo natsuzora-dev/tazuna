@@ -99,7 +99,7 @@ For example, `inputs/payments/event RefundDone.jsonl` charges an order, receives
 It also writes a run for each pair of input kinds to `inputs/<service>/pairs/`.
 `event orders.order OrderCancelled then answer payment gateway.charge Ok` cancels an order while its charge is at the gateway, and then the gateway takes the money.
 
-Some pairs read `Explore.pairUnseen`, each for a reason in the spec or the model.
+Some pairs read `Explore.pairUnreached`, each for a reason in the spec or the model.
 Inventory and payments hold no instant, so a clock line never changes their state, and a pair's first input must change it.
 Payments ignores `OrderPlaced`, so that event never changes its state either.
 

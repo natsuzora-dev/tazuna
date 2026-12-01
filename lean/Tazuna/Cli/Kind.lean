@@ -89,7 +89,7 @@ inductive Tazuna.ExploreKind : Type
   /-- No run explore covered shows the target's class at any step: every run of at most `depth` inputs, or of any
   length where it stopped `exhausted`, on the inputs the scope generates, on which its `assumes` hold. Not
   "unreachable": other inputs or a longer run may reach it. Only a service whose scope lists no `uncoveredTimes` gets
-  it, as `notViolated` and `pairUnseen`: elsewhere explore prints `inconclusive`. -/
+  it, as `notViolated` and `pairUnreached`: elsewhere explore prints `inconclusive`. -/
   | unreached
   /-- A run from the initial state on the scope's inputs whose steps before the last take place (none faults or is
   refused) and whose last step faults by a fault the target covers, or, for a response, a run whose clock lines pass
@@ -116,7 +116,7 @@ inductive Tazuna.ExploreKind : Type
   inputs never change the state, such as an event the service ignores, has no such run, nor has a second kind whose
   inputs the state never enables there, such as an answer that breaks its request's rules. Not "never": other inputs or a longer run may take the pair. Only where the
   scope lists no `uncoveredTimes`, as for `unreached`. -/
-  | pairUnseen
+  | pairUnreached
   /-- explore found no run that reaches or breaks the target, but judges nothing of it: the service computes with times
   in ways its tries are not shown to cover (the scope's `uncoveredTimes`), so a run it never tried may reach or break
   it. The target's verdict is what another stage says of it: search's line where it goes on there, else prove's; only
@@ -387,7 +387,7 @@ def exit : Kind → Exit
   | search .reached | search .unreached => .ok
   | search .violated => .violation
   | search .unsettled => .undecided
-  | explore .reached | explore .unreached | explore .notViolated | explore .pairReached | explore .pairUnseen
+  | explore .reached | explore .unreached | explore .notViolated | explore .pairReached | explore .pairUnreached
   | explore .inconclusive | explore .covered => .ok
   | explore .violated => .violation
   | undecided _ => .undecided

@@ -917,7 +917,7 @@ theorem kindPairs_contains (st : SearchSt v) {j : Nat} (hj : j < st.nodes.size) 
 /-- explore's pairs of input kinds miss no run of its coverage: from a node reached in `j` inputs, where `j + 2`
 inputs are within `coverage.depth` or no state was left, an accepted input of kind `a` that changes the state (no
 chain of renamings relates the states before and after it) followed by an input of kind `b` whose step takes place
-(neither faults nor is refused) is a pair the search kept. So a pair it did not keep (`Explore.pairUnseen`) has no such run within the coverage. -/
+(neither faults nor is refused) is a pair the search kept. So a pair it did not keep (`Explore.pairUnreached`) has no such run within the coverage. -/
 theorem explore_pairs_sound {P : List AnySite} (chk : Ir.Checked P T v)
     (hv : v.Equivariant) (sc : Tries) (depth cap : Nat) {j : Nat} {m : Node v} (hm : Reach T sc j m)
     (hcov : j + 1 < (search T v sc depth cap checks).coverage.depth ∨ (search T v sc depth cap checks).coverage.stopped = .exhausted)

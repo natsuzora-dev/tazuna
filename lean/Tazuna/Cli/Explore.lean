@@ -284,7 +284,7 @@ def exploreStage (cm : CheckedModel) (name dir : String) (opts : Options) (runSt
           let met ← (found.pairs.get? (a, b)).mapM fun (i, x) => do
             let (ys, x, y) ← (found.pairRun c.T tries b i x).mapError (pre ++ ·)
             pure (← foundRun pre (pairTrace chk a b ys x y), ys.length + 2, [])
-          pure ⟨met, .pairReached, .pairUnseen, some (Assumption.ofRuns.map (·.text))⟩
+          pure ⟨met, .pairReached, .pairUnreached, some (Assumption.ofRuns.map (·.text))⟩
         | .commute .. => do
           let mine := commutes.toList.zipIdx.filter fun ((t', _), _) => t' == t
           if mine.isEmpty then throw (pre ++ "explore checked no own kinds of the commute target")
