@@ -1,6 +1,7 @@
 import Tazuna.Ir.Builtin
 import Tazuna.Ir.Literal
 import Tazuna.Cli.Explain
+import Tazuna.Smt.Solver
 
 -- Generated Gleam text: a field or parameter with no label prints none; the fallbacks for a type never print, by
 -- `Ty.writable`'s guards in Tazuna/Ir/Builtin.lean.
@@ -222,7 +223,7 @@ def main (args : List String) : IO UInt32 := do
   let stale ← files.filterM fun (path, text) => do pure ((← read path) != text)
   if stale.isEmpty then return 0
   if write then
-    for (path, text) in stale do IO.FS.writeFile path text
+    for (path, text) in stale do Smt.writeWhole path text
     return 0
   IO.eprintln s!"{", ".intercalate (stale.map (·.1))} differ from Lean's table. Run `lake exe gen-dsl --write ..` in lean/."
   return 1

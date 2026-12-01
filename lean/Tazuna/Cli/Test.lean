@@ -136,7 +136,7 @@ def testScenario (c : Ir.CheckedSpec) (v : ServiceV) (hv : v ∈ c.spec.services
     let path := dir / (sc.name ++ ".jsonl")
     if update then
       IO.FS.createDirAll dir
-      IO.FS.writeFile path (String.intercalate "\n" lines ++ "\n")
+      Smt.writeWhole path (String.intercalate "\n" lines ++ "\n")
       printLine (.test .written) (at_ ++ [("path", Json.str path.toString)])
       return
     let expected ← if ← path.pathExists then pure (some (textLines (← IO.FS.readFile path))) else pure none

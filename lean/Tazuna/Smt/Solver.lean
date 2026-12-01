@@ -130,9 +130,11 @@ theorem states it, so where it happens it is an engine bug, never a spec's undec
 def noText : String :=
   "the script has a shared term without a sort; the encoder builds none (unproved)"
 
-/-- Writes `text` to the cache file `file` so that no reader sees part of it: into a part file this writer creates
-for itself, renamed over `file` once written, as mkstemp and rename do. Jobs that ask one script, or runs that share a
-cache, write one file at once; a shared part name let one writer truncate or rename away the other's. -/
+/-- Writes `text` to `file` so that no reader sees part of it: into a part file this writer creates for itself,
+renamed over `file` once written, as mkstemp and rename do. Every file a later run reads is written so (cache files,
+traces, snapshots; scripts/check holds the rule), since a killed run would otherwise leave part of one, and jobs that
+ask one script, or runs that share a cache, write one file at once; a shared part name let one writer truncate or
+rename away the other's. -/
 def writeWhole (file : System.FilePath) (text : String) : IO Unit := do
   let pid ← IO.Process.getPID
   for k in List.range 1024 do

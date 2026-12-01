@@ -138,7 +138,7 @@ structure Explored where
 def writeTrace (dir file : String) (tr : TraceFile) : IO Unit := do
   let path := System.FilePath.mk dir / file
   if let some d := path.parent then IO.FS.createDirAll d
-  IO.FS.writeFile path (String.join (tr.wires.map (·.text ++ "\n")))
+  Smt.writeWhole path (String.join (tr.wires.map (·.text ++ "\n")))
 
 /-- Removes the trace at `file` under `dir`, where there is one: no line of the run reached or broke its target. -/
 def unwriteTrace (dir file : String) : IO Unit := do

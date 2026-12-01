@@ -13,6 +13,13 @@ if [ -n "$unlinted" ]; then
   exit 1
 fi
 scripts/layers
+# A file a later run reads is written whole (Smt.writeWhole), so a killed or concurrent run never leaves part of one.
+writers=$(grep -rnE 'IO\.FS\.(writeFile|writeBinFile|withFile|Handle\.mk)' lean/Tazuna lean/*.lean |
+  grep -v '^lean/Tazuna/Smt/Solver.lean:[0-9]*: *let claimed ← try IO.FS.withFile part .writeNew' || true)
+if [ -n "$writers" ]; then
+  echo "Write files through Smt.writeWhole, which no reader sees half done: $writers"
+  exit 1
+fi
 (cd lean && lake build --wfail && lake exe gen-dsl ..)
 
 gleam_version=$(sed -n 's/^version = "\(.*\)"$/\1/p' gleam/gleam.toml)
