@@ -9,10 +9,6 @@ with its fields (`PendingShape.pending`), the form a symbolic state holds it in.
 
 namespace Tazuna.Ir
 
-/-- A site of either kind (`Expr.close`, `Expr.closeEffect`): where a kept function is written, with its type and
-source. The kinds differ only in typing evidence, which the type itself decides (`dataSites`). -/
-abbrev AnySite := (Γ : List Ty) × (t : Ty) × Source Γ t
-
 section
 variable {G : List Ty} (D : Defs G)
 
@@ -226,28 +222,6 @@ theorem Defs.uses_sub {α : Type} (f : Collect α) : {G : List Ty} → (D : Defs
 
 theorem Ty_same_rfl (t : Ty) : Ty.same t t = some ⟨rfl⟩ := by
   obtain ⟨x, e⟩ := Option.isSome_iff_exists.1 (Ty_same_self t); rw [e]
-
-/-- The sites whose function is data, each as a `Site`: the kept functions an answer can reach and a pending entry
-can hold. A kept function returning effects is no data (`Expr.closeEffect`), so its sites are not among them. -/
-def dataSites (sites : List AnySite) : List ((Γ : List Ty) × (t : Ty) × Site Γ t) :=
-  sites.filterMap fun ⟨Γ, t, s⟩ => if ht : t.isData then some ⟨Γ, t, ⟨s, ht⟩⟩ else none
-
-theorem mem_dataSites {sites : List AnySite} {x : (Γ : List Ty) × (t : Ty) × Site Γ t} :
-    x ∈ dataSites sites ↔ (⟨x.1, x.2.1, x.2.2.toSource⟩ : AnySite) ∈ sites := by
-  obtain ⟨Γ, t, ⟨s, ht⟩⟩ := x
-  simp only [dataSites, List.mem_filterMap]
-  constructor
-  · rintro ⟨⟨Γ', u, s'⟩, hm, hs⟩
-    split at hs
-    · simp only [Option.some.injEq, Sigma.mk.injEq] at hs
-      obtain ⟨rfl, hs⟩ := hs
-      simp only [heq_eq_eq, Sigma.mk.injEq] at hs
-      obtain ⟨rfl, hs⟩ := hs
-      cases hs
-      exact hm
-    · cases hs
-  · intro h
-    exact ⟨_, h, by simp [ht]⟩
 
 /-- The data sites of the type `t`. -/
 def sitesOf (sites : List AnySite) (t : Ty) : List ((Γ : List Ty) × Site Γ t) :=
@@ -544,6 +518,48 @@ theorem pendingOf_mem {e : Ty} : (shs : List (PendingShape e)) → (id : Nat) �
 /-- The sites a shape names are sites of `P`. -/
 def PendingShape.InSites {e : Ty} (P : List AnySite) (sh : PendingShape e) : Prop :=
   (⟨sh.answerΓ, _, sh.onAnswer.toSource⟩ : AnySite) ∈ P ∧ ∀ s ∈ sh.ensures, (⟨s.1, _, s.2.toSource⟩ : AnySite) ∈ P
+
+-- No `ensures` site means no captured values: the empty list is the meaning, not a fallback.
+set_option linter.tazuna.silentDefault false in
+/-- Where each shape a service's states can hold comes from: a sender, whose key types it holds and whose reached
+sites it names, and an external command or query of the service's `declared`, whose wire types hold its input. -/
+theorem shapes_from {v : ServiceV} {sh : PendingShape v.event} (h : sh ∈ shapes v) :
+    ∃ x ∈ senderShapes v, sh.ks = x.1 ∧ sh.InSites x.2.2 ∧ ∃ xd ∈ v.declared, sh.input ∈ xd.2.wireTypes := by
+  simp only [shapes, List.mem_flatMap] at h
+  obtain ⟨⟨ks, snd, S⟩, hS, h⟩ := h
+  refine ⟨⟨ks, snd, S⟩, hS, ?_⟩
+  split at h
+  · simp only [List.mem_map] at h
+    obtain ⟨rq, hrq, rfl⟩ := h
+    simp only [requestShapes, requestShapesAt, List.mem_flatMap] at hrq
+    obtain ⟨⟨x, d⟩, hd, hrq⟩ := hrq
+    have hmk : ∀ (name : String) (i o : Ty) (j : Option Ty)
+        (ens : Option ((Γ : List Ty) × Site Γ (Ty.fn [i, answerTy o j] Ty.rules))),
+        (∀ s ∈ ens, (⟨s.1, _, s.2.toSource⟩ : AnySite) ∈ S) → ∀ rq' ∈ ((sitesOf S (Ty.fn [answerTy o j] (.list v.event))).filterMap
+          fun (⟨aΓ, a⟩ : (Γ : List Ty) × Site Γ _) =>
+          if h : (Ty.tuple [i, .tuple ((ens.map (·.1)).getD []), .tuple aΓ]).isData = true then
+            some (⟨x, name, i, o, j, ens, aΓ, a, h⟩ : RequestShape v.event) else none),
+        rq'.input = i ∧ (⟨rq'.answerΓ, _, rq'.onAnswer.toSource⟩ : AnySite) ∈ S ∧
+          ∀ s ∈ rq'.ensures, (⟨s.1, _, s.2.toSource⟩ : AnySite) ∈ S := by
+      intro name i o j ens hens rq' hrq'
+      simp only [List.mem_filterMap] at hrq'
+      obtain ⟨⟨aΓ, a⟩, ha, hrq'⟩ := hrq'
+      split at hrq'
+      · cases hrq'; exact ⟨rfl, mem_sitesOf.1 ha, hens⟩
+      · cases hrq'
+    split at hrq
+    · rename_i hdq
+      simp only at hdq; subst hdq
+      obtain ⟨hi, hin⟩ := hmk _ _ _ _ none (by intro s hs; cases hs) rq hrq
+      exact ⟨rfl, hin, ⟨x, _⟩, hd, by simp [hi, DeclaredV.wireTypes, DeclaredV.types]⟩
+    · rename_i hdq
+      simp only at hdq; subst hdq
+      obtain ⟨es, hes, hrq⟩ := List.mem_flatMap.1 hrq
+      obtain ⟨hi, hin⟩ := hmk _ _ _ none (some es) (by
+        intro s hs; simp only [Option.mem_def, Option.some.injEq] at hs; subst hs; exact mem_sitesOf.1 hes) rq hrq
+      exact ⟨rfl, hin, ⟨x, _⟩, hd, by simp [hi, DeclaredV.wireTypes, DeclaredV.types]⟩
+    · cases hrq
+  · cases h
 
 /-- Whether the expression is a built-in that builds a scenario or one of its steps, which no step of a service runs. -/
 def Expr.scenarioPrim {G Γ : List Ty} {t : Ty} : Expr G Γ t → Bool

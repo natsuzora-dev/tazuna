@@ -1305,7 +1305,7 @@ omit hv in
 /-- A pending request's `on_answer` and `ensures` sites are ones its sender's effect function uses. -/
 theorem shapes_root {sh : PendingShape v.event} (hsh : sh ∈ shapes v) :
     ∃ r ∈ rootFuns v, sh.InSites (r.2.uses sitesC) := by
-  obtain ⟨⟨ks, snd, S⟩, hS, hin⟩ := shapes_inSender hsh
+  obtain ⟨⟨ks, snd, S⟩, hS, -, hin, -⟩ := shapes_from hsh
   simp only [senderShapes, List.mem_append, List.mem_map] at hS
   rcases hS with ⟨m, hm, he⟩ | ⟨x, hx, he⟩ <;> cases he
   · exact ⟨_, (root_machine hm).2.2.2.2, hin⟩

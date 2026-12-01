@@ -42,6 +42,32 @@ abbrev Fun.toSite {t : Ty} (f : Fun t) : Site f.Γ t := ⟨f.source, f.ht⟩
 /-- The kept function written at the site `s` with the captured values `env`. -/
 def Site.fn {Γ : List Ty} {t : Ty} (s : Site Γ t) (env : (Ty.tuple Γ).den0) : Fun t := ⟨⟨Γ, s.toSource, env⟩, s.ht⟩
 
+/-- A site of either kind (`Expr.close`, `Expr.closeEffect`): where a kept function is written, with its type and
+source. The kinds differ only in typing evidence, which the type itself decides (`dataSites`). -/
+abbrev AnySite := (Γ : List Ty) × (t : Ty) × Source Γ t
+
+/-- The sites whose function is data, each as a `Site`: the kept functions an answer can reach and a pending entry
+can hold. A kept function returning effects is no data (`Expr.closeEffect`), so its sites are not among them. -/
+def dataSites (sites : List AnySite) : List ((Γ : List Ty) × (t : Ty) × Site Γ t) :=
+  sites.filterMap fun ⟨Γ, t, s⟩ => if ht : t.isData then some ⟨Γ, t, ⟨s, ht⟩⟩ else none
+
+theorem mem_dataSites {sites : List AnySite} {x : (Γ : List Ty) × (t : Ty) × Site Γ t} :
+    x ∈ dataSites sites ↔ (⟨x.1, x.2.1, x.2.2.toSource⟩ : AnySite) ∈ sites := by
+  obtain ⟨Γ, t, ⟨s, ht⟩⟩ := x
+  simp only [dataSites, List.mem_filterMap]
+  constructor
+  · rintro ⟨⟨Γ', u, s'⟩, hm, hs⟩
+    split at hs
+    · simp only [Option.some.injEq, Sigma.mk.injEq] at hs
+      obtain ⟨rfl, hs⟩ := hs
+      simp only [heq_eq_eq, Sigma.mk.injEq] at hs
+      obtain ⟨rfl, hs⟩ := hs
+      cases hs
+      exact hm
+    · cases hs
+  · intro h
+    exact ⟨_, h, by simp [ht]⟩
+
 /-- A value with its type, as it crosses the wire. -/
 abbrev WireVal := (t : Ty) × t.den0
 

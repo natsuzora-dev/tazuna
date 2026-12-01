@@ -96,51 +96,6 @@ variable {e : Ty} {L : Layout}
 
 -- No `ensures` site means no captured values: the empty list is the meaning, not a fallback.
 set_option linter.tazuna.silentDefault false in
-/-- Every shape a service's states can hold names sites its sender reaches. -/
-theorem shapes_inSender {v : ServiceV} {sh : PendingShape v.event} (h : sh ∈ shapes v) :
-    ∃ x ∈ senderShapes v, sh.InSites x.2.2 := by
-  simp only [shapes, List.mem_flatMap] at h
-  obtain ⟨⟨ks, snd, S⟩, hS, h⟩ := h
-  refine ⟨⟨ks, snd, S⟩, hS, ?_⟩
-  split at h
-  · simp only [List.mem_map] at h
-    obtain ⟨rq, hrq, rfl⟩ := h
-    simp only [requestShapes, requestShapesAt, List.mem_flatMap] at hrq
-    obtain ⟨⟨x, d⟩, -, hrq⟩ := hrq
-    have hmk : ∀ (name : String) (i o : Ty) (j : Option Ty)
-        (ens : Option ((Γ : List Ty) × Site Γ (Ty.fn [i, answerTy o j] Ty.rules))),
-        (∀ s ∈ ens, (⟨s.1, _, s.2.toSource⟩ : AnySite) ∈ S) → ∀ rq' ∈ ((sitesOf S (Ty.fn [answerTy o j] (.list v.event))).filterMap
-          fun (⟨aΓ, a⟩ : (Γ : List Ty) × Site Γ _) =>
-          if h : (Ty.tuple [i, .tuple ((ens.map (·.1)).getD []), .tuple aΓ]).isData = true then
-            some (⟨x, name, i, o, j, ens, aΓ, a, h⟩ : RequestShape v.event) else none),
-        (⟨rq'.answerΓ, _, rq'.onAnswer.toSource⟩ : AnySite) ∈ S ∧ ∀ s ∈ rq'.ensures, (⟨s.1, _, s.2.toSource⟩ : AnySite) ∈ S := by
-      intro name i o j ens hens rq' hrq'
-      simp only [List.mem_filterMap] at hrq'
-      obtain ⟨⟨aΓ, a⟩, ha, hrq'⟩ := hrq'
-      split at hrq'
-      · cases hrq'; exact ⟨mem_sitesOf.1 ha, hens⟩
-      · cases hrq'
-    split at hrq
-    · exact hmk _ _ _ _ none (by intro s hs; cases hs) rq hrq
-    · obtain ⟨es, hes, hrq⟩ := List.mem_flatMap.1 hrq
-      exact hmk _ _ _ none (some es) (by
-        intro s hs; simp only [Option.mem_def, Option.some.injEq] at hs; subst hs; exact mem_sitesOf.1 hes) rq hrq
-    · cases hrq
-  · cases h
-
-/-- Every shape a service's states can hold names sites of the program. -/
-theorem shapes_inSites {v : ServiceV} {P : List AnySite} (hv : v.Reach P)
-    {sh : PendingShape v.event} (h : sh ∈ shapes v) : sh.InSites P := by
-  obtain ⟨⟨ks, snd, S⟩, hS, hin⟩ := shapes_inSender h
-  have hSP : ∀ s ∈ S, s ∈ P := by
-    simp only [senderShapes, List.mem_append, List.mem_map] at hS
-    rcases hS with ⟨m, hm, he⟩ | ⟨x, hx, he⟩ <;> cases he
-    · exact (hv.machines m hm).effect.used
-    · exact (hv.reactions x hx).used
-  exact ⟨hSP _ hin.1, fun s hs => hSP _ (hin.2 s hs)⟩
-
--- No `ensures` site means no captured values: the empty list is the meaning, not a fallback.
-set_option linter.tazuna.silentDefault false in
 /-- A shape has a rejection exactly when it has no `ensures`: a command's request, or a query's. -/
 theorem shapes_rejection {v : ServiceV} {sh : PendingShape v.event} (h : sh ∈ shapes v) :
     sh.rejection.isSome = sh.ensures.isNone := by

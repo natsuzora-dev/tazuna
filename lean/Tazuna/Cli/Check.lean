@@ -83,13 +83,11 @@ def checkedOf {r : Ir.Ty} (p : Ir.Program r) (s : Ir.SpecV) (modelFindings : Lis
     for (k, message) in findings do
       printLine (.illegal k) [("message", Json.str (context ++ message))]
   if hP : Ir.SitesUnique p.defs.sites then
-    -- The table-key rule reads the captures of data sites, which a pending entry can hold (`Illegal.tableKey`).
-    let captures := (Ir.dataSites p.defs.sites).map fun ⟨Γ, _, s⟩ => (s.site, Γ)
     -- No proof reads the callers rule, a send it misses still being a fault (`Fault.invalidEffect`), nor the ruleName,
     -- caseName and outsideIdName rules. The computedRuleName rule gives `Checked.literalRules`.
     let callerFindings := s.services.flatMap (fun v => v.callerRules ++ v.ruleNameRules) ++ s.caseNameRules p.types ++
       p.defs.outsideNameRules
-    match h : Ir.SpecV.illegal p.types s p.defs.handles captures Ir.ServiceV.sentHandles with
+    match h : Ir.SpecV.illegal p.types s p.defs.handles p.defs.sites Ir.ServiceV.sentHandles with
     | [] =>
       match hm : modelFindings with
       | _ :: _ =>
@@ -112,8 +110,7 @@ def checkedOf {r : Ir.Ty} (p : Ir.Program r) (s : Ir.SpecV) (modelFindings : Lis
               internal "loading gave a wire type a type variable, a variant without a key per field, or no canonical order"
               return none
           else
-            internal "loading gave a state, event or caller type a type variable, or a pending entry a table with no \
-              plain key"
+            internal "loading gave a state, event, caller or pending entry type a type variable"
             return none
     | findings =>
       report (findings ++ callerFindings ++ modelFindings)

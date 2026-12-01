@@ -603,10 +603,10 @@ def SpecFindings.rules : List (SpecFindings → List (Illegal × String)) :=
 
 def SpecFindings.all (f : SpecFindings) : List (Illegal × String) := SpecFindings.rules.flatMap (· f)
 
-/-- The structure rules `s` breaks, by rule, whose user types are `T` and whose program makes `handles` and kept functions
-capturing values of the types `captures`, and whose service `v`'s own sends can name the handles `sent v`, with a
-message naming the definition. -/
-def SpecV.findings (T : List TypeDecl) (s : SpecV) (handles : List HandleSite) (captures : List (SiteId × List Ty))
+/-- The structure rules `s` breaks, by rule, whose user types are `T` and whose program makes `handles` and keeps
+functions at the sites `P`, and whose service `v`'s own sends can name the handles `sent v`, with a message naming
+the definition. -/
+def SpecV.findings (T : List TypeDecl) (s : SpecV) (handles : List HandleSite) (P : List AnySite)
     (sent : ServiceV → List HandleSite) : SpecFindings :=
   let tagLabels := T.flatMap fun d => d.variants.filterMap fun var =>
     if var.fields.any (·.label == some "tag") then
@@ -638,8 +638,8 @@ def SpecV.findings (T : List TypeDecl) (s : SpecV) (handles : List HandleSite) (
     | some n => if v.lists h then none else
       some (Illegal.unknownHandle, s!"{v.name} sends the {h.kind.text} {n}, which it does not declare with these types; add it to {v.name}'s declares")
     | none => none
-  let capturedKeys := captures.filterMap fun (site, Γ) => if (Ty.tuple Γ).plainKeys then none else
-    some (Illegal.tableKey, s!"{site.global}: a function a structure value keeps captures a table whose key is no plain value; {tableKeyAdvice}")
+  let capturedKeys := (dataSites P).filterMap fun ⟨Γ, _, site⟩ => if (Ty.tuple Γ).plainKeys then none else
+    some (Illegal.tableKey, s!"{site.site.global}: a function a structure value keeps captures a table whose key is no plain value; {tableKeyAdvice}")
   -- Each service's `declared` is checked as its wire types read it (`ServiceV.wireTys`); what an external's own entry
   -- reports already is dropped as a duplicate.
   let declaredTypes := s.services.flatMap fun v => (v.declared.filter fun (_, d) => !d.wireTypes.all Ty.wire).map
@@ -647,12 +647,12 @@ def SpecV.findings (T : List TypeDecl) (s : SpecV) (handles : List HandleSite) (
   { tagLabels, topNames, sharedOwners, perService, perExternal, unknownHandles, unlistedSends, capturedKeys,
     declaredTypes }
 
-/-- Every broken structure rule of `s`, whose user types are `T` and whose program makes `handles` and kept functions
-capturing values of the types `captures`, and whose service `v`'s own sends can name the handles `sent v`, with a
-message naming the definition. -/
-def SpecV.illegal (T : List TypeDecl) (s : SpecV) (handles : List HandleSite) (captures : List (SiteId × List Ty))
+/-- Every broken structure rule of `s`, whose user types are `T` and whose program makes `handles` and keeps functions
+at the sites `P`, and whose service `v`'s own sends can name the handles `sent v`, with a message naming the
+definition. -/
+def SpecV.illegal (T : List TypeDecl) (s : SpecV) (handles : List HandleSite) (P : List AnySite)
     (sent : ServiceV → List HandleSite) : List (Illegal × String) :=
-  (s.findings T handles captures sent).all.eraseDups
+  (s.findings T handles P sent).all.eraseDups
 
 /-- Findings of no rule leave none of each rule. -/
 theorem nil_of_rules {F β : Type} {rules : List (F → List β)} {f : F} (h : rules.flatMap (· f) = []) {r : F → List β}
