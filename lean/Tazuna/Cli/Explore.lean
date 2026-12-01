@@ -205,6 +205,7 @@ def exploreStage (cm : CheckedModel) (name dir : String) (opts : Options) (runSt
     let cutOff := unfinished ++ (taken.map (v.name, ·.target)).toArray
     if let some d := runStop.deadline then
       if d ≤ (← IO.monoMsNow) then
+        runStop.halt .timeout
         unfinished := cutOff
         continue
     -- Each commute target explore takes, by its two own kinds, checked on the cascades the search runs.
@@ -231,6 +232,7 @@ def exploreStage (cm : CheckedModel) (name dir : String) (opts : Options) (runSt
         | .ok (some f) => pure (some f)
         | _ => pure none
     if found?.isNone then
+      runStop.halt .timeout
       unfinished := cutOff
       continue
     let some found := found? | return ← stop s!"service {v.name}: explore's search gave nothing"

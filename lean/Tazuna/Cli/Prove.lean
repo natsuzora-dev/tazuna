@@ -828,9 +828,12 @@ the two stopped it, and ends a run that has one at once: a cut-off explore searc
 waiting on a cut-off one never ends, and the deadline's timer sleeps on. -/
 def finish (runStop : RunStop) (unfinished : List (String × Target)) : Cmd Unit := do
   unless unfinished.isEmpty do
-    printLine .unfinished [("cause", Json.str (← runStop.cause).name),
-      ("targets", Json.arr (unfinished.eraseDups.map fun (s, t) =>
-        Json.mkObj [("service", Json.str s), ("target", t.json)]).toArray)]
+    match ← runStop.cause.get with
+    | some cause =>
+      printLine .unfinished [("cause", Json.str cause.name),
+        ("targets", Json.arr (unfinished.eraseDups.map fun (s, t) =>
+          Json.mkObj [("service", Json.str s), ("target", t.json)]).toArray)]
+    | none => internal "the run left targets unfinished, but nothing stopped it"
   if runStop.deadline.isSome || !unfinished.isEmpty then
     (← IO.getStdout).flush
     IO.Process.exit (← (← read).get).code.toUInt8

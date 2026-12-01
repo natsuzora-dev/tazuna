@@ -10,6 +10,39 @@ its resource limit and its random seeds. -/
 
 namespace Tazuna.Smt
 
+/-- What stopped a run before every target was done, as Go's `context.Cause` tells a deadline from a cancellation:
+its `--timeout` deadline passed, or a solver ran past the wall-clock safety net. -/
+inductive RunStop.Cause where
+  | timeout
+  | safetyNet
+
+def RunStop.Cause.name : RunStop.Cause → String
+  | timeout => "timeout"
+  | safetyNet => "safetyNet"
+
+/-- What stops a run before every target is done, which all its solvers share: its `--timeout` deadline
+(`IO.monoMsNow`), and the cause, none until the run stops and then written once by the first stop, as Go's
+`context.Cause` keeps the first cancellation's. -/
+structure RunStop where
+  deadline : Option Nat
+  cause : IO.Ref (Option RunStop.Cause)
+
+/-- A run's stop with the deadline given, not stopped yet. -/
+def RunStop.new (deadline : Option Nat) : IO RunStop := return { deadline, cause := ← IO.mkRef none }
+
+/-- Stops the run for `c`, unless it stopped already: the first stop's cause stays the run's. -/
+def RunStop.halt (s : RunStop) (c : RunStop.Cause) : IO Unit := s.cause.modify (·.or (some c))
+
+/-- Whether the run stopped: earlier, or now as its deadline passes, which stops it for `timeout`. -/
+def RunStop.past (s : RunStop) : IO Bool := do
+  if (← s.cause.get).isSome then return true
+  match s.deadline with
+  | some d =>
+    if (← IO.monoMsNow) < d then return false
+    s.halt .timeout
+    return true
+  | none => return false
+
 structure Solver where
   path : String
   /-- z3's deterministic resource limit, so one z3 build gives the same script the same verdict on any machine. prove
@@ -20,50 +53,24 @@ structure Solver where
   seed : Nat := 0
   /-- The wall-clock safety net: the process is killed after this many ms, a hundred times what the resource limit
   takes on a laptop, so the resource limit stops z3 first on any machine that runs it. Where it fires anyway, the run
-  stops as at its deadline (`stalled`): no answer depends on the machine's speed. -/
+  stops for `safetyNet` (`stop`), as at its deadline: no answer depends on the machine's speed. -/
   timeoutMs : Nat := 600000
   /-- Where set, a solver process runs only while it holds one of the gate's permits, which bound the solvers running
   at once whatever number of threads build scripts. -/
   gate : Option Std.Semaphore := none
-  /-- The run's wall-clock deadline (`IO.monoMsNow`), from `--timeout`: past it no solver process starts, a running
-  one is killed, and the call throws, so the question it served gets no answer rather than a wrong one. -/
-  deadline : Option Nat := none
+  /-- The run's stop: once it stopped, for its `--timeout` deadline or the safety net, no solver process starts, a
+  running one is killed, and the call throws, so the question it served gets no answer rather than a wrong one. -/
+  stop : Option RunStop := none
   /-- How many solver processes run, so a run cut off waits for every one it killed (`Solver.drain`). -/
   running : Option (IO.Ref Nat) := none
-  /-- Set once a solver process ran past the safety net (`timeoutMs`): from then on the run is past its deadline. -/
-  stalled : Option (IO.Ref Bool) := none
-
-/-- What stops a run before every target is done, which all its solvers share: its `--timeout` deadline
-(`IO.monoMsNow`), and whether a solver ran past the wall-clock safety net, after which the run is past its deadline
-too. -/
-structure RunStop where
-  deadline : Option Nat
-  stalled : IO.Ref Bool
-
-/-- Which of the two stopped the run, as Go's `context.Cause` tells a deadline from a cancellation. -/
-inductive RunStop.Cause where
-  | timeout
-  | safetyNet
-
-def RunStop.Cause.name : RunStop.Cause → String
-  | timeout => "timeout"
-  | safetyNet => "safetyNet"
-
-/-- A run's stop with the deadline given and no solver past the safety net yet. -/
-def RunStop.new (deadline : Option Nat) : IO RunStop := return { deadline, stalled := ← IO.mkRef false }
-
-/-- Which stopped the run, once something did: the safety net where a solver ran past it, else the deadline. -/
-def RunStop.cause (s : RunStop) : IO RunStop.Cause := return if ← s.stalled.get then .safetyNet else .timeout
 
 /-- A solver that stops where the run's `stop` says. -/
-def Solver.within (s : Solver) (runStop : RunStop) : Solver := { s with deadline := runStop.deadline, stalled := some runStop.stalled }
+def Solver.within (s : Solver) (runStop : RunStop) : Solver := { s with stop := some runStop }
 
-/-- Whether the run's deadline has passed, or a solver ran past the safety net. -/
+/-- Whether the run stopped (`RunStop.past`). -/
 def Solver.past (s : Solver) : IO Bool := do
-  if let some r := s.stalled then
-    if ← r.get then return true
-  match s.deadline with
-  | some d => return (← IO.monoMsNow) ≥ d
+  match s.stop with
+  | some r => r.past
   | none => return false
 
 /-- Waits until no solver process runs: each one past the deadline kills itself within a few milliseconds. -/
@@ -80,7 +87,7 @@ for an engine built from lean/ that `TAZUNA_ENGINE` names. -/
 def Solver.find : IO Solver := do
   let beside := (← IO.appDir) / (if System.Platform.isWindows then "z3.exe" else "z3")
   let path := if ← beside.pathExists then beside.toString else "z3"
-  return { path, running := some (← IO.mkRef 0), stalled := some (← IO.mkRef false) }
+  return { path, running := some (← IO.mkRef 0), stop := some (← RunStop.new none) }
 
 /-- z3 prints a value with `let` aliases, which values in SMT-LIB's model syntax do not have, beyond depth 5 and for a
 part of size 10 or more that occurs twice; both limits are raised so every value prints as a term. -/
@@ -113,11 +120,10 @@ where
       while !(← IO.hasFinished out) && (← IO.monoMsNow) < deadline && !(← s.past) do
         IO.sleep 5
       if !(← IO.hasFinished out) then
-        -- The safety net stopped it only where the run was not past its deadline already.
-        let net := !(← s.past)
+        -- The safety net stops the run unless its deadline stopped it first.
+        if let some r := s.stop then unless ← r.past do r.halt .safetyNet
         child.kill
         let _ ← child.wait
-        if let some r := s.stalled then if net then r.set true
         throw cutOff
       let _ ← child.wait
       match out.get with
