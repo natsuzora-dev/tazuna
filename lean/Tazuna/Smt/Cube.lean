@@ -231,16 +231,9 @@ def ReachLeaf (senv : ServiceEnv L v (shapes v)) (g : GenTarget) (d : Nat) (ps :
     extendBase L T P v senv Bj (ps.map some) = .ok B ∧ B.refused = [] ∧
     ∀ st, B.steps.getLast? = some st → ∀ k ∈ st.kinds, mayShow P T g k.1 = false
 
-/-- A dead pick of the search for a run to the target: prove's dead-target question (`showsAsk`) of every kind of the
-pick is unsat. -/
-def ReachDead (senv : ServiceEnv L v (shapes v)) (g : GenTarget) (k : PickKind v) : Prop :=
-  g.byQuery v = false ∧ v.Equivariant ∧ Step.invariants (Step.State.init v) = [] ∧ initFits L v = true ∧
-    ∀ inp ∈ stepInputs v (shapes v) senv.nT (stateWidth v), ∃ a, stepAsk L T P v senv inp = .ok a ∧
-      (inp.kind = k → ∀ q, showsAsk L T g P inp a = some q → Unsat L q)
-
-/-- What search shows of a depth for a run to the target. -/
+/-- What search shows of a depth for a run to the target. search marks no pick of it dead. -/
 abbrev CubesCover (senv : ServiceEnv L v (shapes v)) (g : GenTarget) (d : Nat) : List (PickKind v) → Prop :=
-  Cover v d (ReachLeaf (T := T) (P := P) senv g d) (ReachDead (T := T) (P := P) senv g)
+  Cover v d (ReachLeaf (T := T) (P := P) senv g d) (fun _ => False)
 
 theorem picksFit_none : (ys : List (Input v)) → PicksFit (List.replicate ys.length none) ys
   | [] => trivial
@@ -313,45 +306,7 @@ theorem noModel_cubes (chk : Checked P T v) (senv : ServiceEnv L v (shapes v)) (
     · exact hA.1 a (hBa ▸ List.mem_append_left _ ha)
     · rw [cubeGoal, holds_andT, holds_allT]
       exact ⟨fun c hc => hA.1 c (hBa ▸ List.mem_append_right _ hc), hA.2⟩
-  | @dead ps k hk hd =>
-    obtain ⟨hg, he, hinit, h0, hasks⟩ := hd
-    intro hx hhit
-    have hne : ps ≠ [] := by rintro rfl; cases hk
-    have hxk : x.kind = k := by
-      have h1 := congrArg List.getLast? hx
-      rw [List.getLast?_map, hk, List.getLast?_drop, List.getLast?_concat] at h1
-      split at h1
-      · simp at h1
-      · simpa using h1
-    obtain ⟨hinYs, hinX⟩ := eachStep_last ys _ hin
-    have hshown : Step.ShownRun T [] (Step.State.init v) (ys ++ [x]) := has .validInputs (by simp [Step.Assumption.ofRuns])
-    obtain ⟨hvalidYs, -⟩ := eachStep_last ys _ hshown.valid
-    obtain ⟨-, hnoX⟩ := eachStep_last ys _ (has .taken (by simp [Step.Assumption.ofRuns]))
-    have hasks' := fun inp hm => (hasks inp hm).imp fun _ h => h.1
-    have hW := within_runIn chk he senv hasks' hinit h0 ys hvalidYs hinYs
-    have hord : ∀ m ∈ v.machines, m.key.ordered T = true := fun m hm => (chk.keys m hm).2
-    have hsupp := Step.run_supp T he chk.reach _ Step.init_inv (Step.init_supp he) ys hvalidYs
-    have hkeys := run_keys T _ (Step.init_keys T hord chk.idle) ys
-    obtain ⟨ivs, hivs⟩ := Option.isSome_iff_exists.1 (inputVals_isSome hinX.1)
-    rcases covered chk senv hkeys hW x hivs with ⟨inp, hmem, hc, M, hM, hsel, hS, hxd, hcase, -⟩ | ⟨-, -, -, hq | hf⟩
-    · simp only [List.append_nil] at hM hsel
-      obtain ⟨a, ha, hshow⟩ := hasks inp hmem
-      have hpk : inp.kind = k := (SymInput.kind_of_decode hxd).trans hxk
-      refine step_unshown chk senv ha (fun q hq => ?_) hS (run_inv T chk.reach _ Step.init_inv ys) hsupp hkeys
-        (Tazuna.Ir.run_invariants T _ ys hinit) hxd hcase (.inr hinX.2) (Outcome.taken_fault hnoX) hhit
-      have hq' := hq
-      simp only [showsAsk] at hq'
-      split at hq'
-      · split at hq'
-        · cases hq'
-        · cases hq'
-          exact (hshow hpk _ hq).noModel_at (stepAsk_tys L T P v senv ha _) (stepAsk_dts L T P v senv ha _)
-            (stepAsk_vars L T P v senv ha _) M (fun n h => varSorted_of_sorted (hM n h)) hsel
-      · cases hq'
-    · obtain ⟨i, c, y, rfl⟩ := hq
-      exact query_unshown hg _ i c y hhit
-    · obtain ⟨w, hf⟩ := hf
-      rw [hf] at hnoX; cases hnoX
+  | dead _ hd => exact hd.elim
   | @split ps hp _ ih =>
     intro hx
     have hj : 0 < d - ps.length := by omega

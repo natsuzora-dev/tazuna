@@ -411,7 +411,7 @@ theorem reachCert_sound (chk : Checked P T v) (senv : ServiceEnv L v (shapes v))
     {ys zs : List (Input v)} {x : Input v} (he : xs = ys ++ x :: zs) :
     ¬ Hits T v g x (step T v (run T v (Step.State.init v) ys).1 x) := by
   have hc := certOk_cover (Leaf := ReachLeaf (T := T) (P := P) senv g)
-    (Dead := ReachDead (T := T) (P := P) senv g)
+    (Dead := fun _ => False)
     (fun d ps Bj Bd C _ _ _ hC hr hq => reachCube_leaf d ps Bj Bd C hC hr hq)
     (fun _ h => by cases h) 1 cs hok hans
   refine noModel_upto chk senv hL (fun d h1 h2 => ?_) hlen hin has he
