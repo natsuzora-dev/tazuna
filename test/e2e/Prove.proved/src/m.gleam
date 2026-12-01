@@ -360,7 +360,7 @@ fn runner() -> tazuna.Machine(JobRecords, JobEvent, Int, JobPhase) {
     instances: fn(records: JobRecords) { table.keys(records.queued) },
     initial: Due,
     on: fn(_ctx, _event) { tazuna.Stay },
-    timer: tazuna.timer(
+    timers: tazuna.timers(
       due: fn(ctx: TimerContext(JobRecords, Int, JobPhase)) {
         case ctx.state, table.get(ctx.records.queued, ctx.key) {
           Due, Some(at) ->

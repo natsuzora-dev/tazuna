@@ -337,7 +337,7 @@ fn payment_deadline() -> tazuna.Machine(Records, Event, Id, Deadline) {
     },
     initial: Open,
     on: fn(_ctx, _event) { tazuna.Stay },
-    timer: tazuna.timer(
+    timers: tazuna.timers(
       due: fn(ctx: TimerContext(Records, Id, Deadline)) {
         case ctx.state, table.get(ctx.records.orders, ctx.key) {
           Open, Some(order) ->

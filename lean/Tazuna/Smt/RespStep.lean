@@ -59,7 +59,7 @@ def kindHitsT (pred : Term → Except Refusal (Term × Term)) {k : StepKind} (ou
 section
 variable (L : Layout)
 
-/-- A clock line at `time` from `S` is timely (`timelyT`), where every `timer` fits. Other kinds ask nothing. -/
+/-- A clock line at `time` from `S` is timely (`timelyT`), where every `due` fits. Other kinds ask nothing. -/
 def kindTimelyT (mes : PerMachine (MachineEnv L) v.machines) (S : SymState v) :
     SymInput v (shapes v) n → Except Refusal Term
   | .clock time _ => do

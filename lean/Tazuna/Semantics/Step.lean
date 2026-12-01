@@ -20,7 +20,7 @@ namespace Step
 
 def broken (xs : Ty.rules.den0) : List String := xs.filterMap fun (n, b, ()) => if Ty.toBool b then none else some (n : Str).1
 
-/-- One live machine instance: its key and its state. The timer it waits for is not held: `timer` gives it from the
+/-- One live machine instance: its key and its state. The timer it waits for is not held: `due` gives it from the
 state and the records (`timerOf`). -/
 structure Instance {r e : Ty} (m : MachineV r e) where
   key : m.key.den0
@@ -187,7 +187,7 @@ variable {v : ServiceV}
 def State.init (v : ServiceV) : State v :=
   { records := v.init, machines := PerMachine.ofFn (fun _ => []) v.machines, pending := [], now := 0, fresh := 0, nextId := 0 }
 
-/-- A timer as `timer` gives it: its deadline and the state it enters. -/
+/-- A timer as `due` gives it: its deadline and the state it enters. -/
 def timerVal {st : Ty} : (Ty.option (Ty.timer st)).den0 → Option (Int × st.den0)
   | .inl (.inl (d, target, ()), ()) => some ((show Int from d), target)
   | _ => none

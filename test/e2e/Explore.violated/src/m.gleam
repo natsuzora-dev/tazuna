@@ -302,7 +302,7 @@ fn alarm() -> tazuna.Machine(AlarmRecords, AlarmEvent, Int, Phase) {
     instances: fn(records: AlarmRecords) { table.keys(records.armed) },
     initial: Waiting,
     on: fn(_ctx, _event) { tazuna.Stay },
-    timer: tazuna.timer(
+    timers: tazuna.timers(
       due: fn(ctx: TimerContext(AlarmRecords, Int, Phase)) {
         case ctx.state, table.get(ctx.records.opened, ctx.key) {
           Waiting, Some(at) ->
@@ -515,7 +515,7 @@ fn replier() -> tazuna.Machine(ReplyRecords, ReplyEvent, Int, Reply) {
     instances: fn(records: ReplyRecords) { table.keys(records.asked) },
     initial: Pending,
     on: fn(_ctx, _event) { tazuna.Stay },
-    timer: tazuna.timer(
+    timers: tazuna.timers(
       due: fn(ctx: TimerContext(ReplyRecords, Int, Reply)) {
         case ctx.state, table.get(ctx.records.asked, ctx.key) {
           Pending, Some(at) ->

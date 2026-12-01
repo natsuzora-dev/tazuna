@@ -2,7 +2,7 @@ import Tazuna.Smt.EventMachines
 import Tazuna.Smt.MachineReactExact
 import Tazuna.Semantics.Fire
 
-/-! A clock line's firing on a machine's instance table. A slot's timer is the `timer` code at its key, its state and
+/-! A clock line's firing on a machine's instance table. A slot's timer is the `due` code at its key, its state and
 the records (`encodeTimers`), read by the firing and by the timely-clock term. Each slot is encoded alone
 (`Step.fireOne_eq`): it fires where the line names this machine, the slot's key equals the key the line names, and its
 timer is due at the line's time; keys are distinct, so at most one slot fires. A slot that fires holds the state its
@@ -121,7 +121,7 @@ end
 section
 variable (L : Layout) (T : List TypeDecl) {r e : Ty}
 
-/-- A slot with its timer: the `timer` code at the slot's key, its state and the records, and its condition, asked
+/-- A slot with its timer: the `due` code at the slot's key, its state and the records, and its condition, asked
 where the slot holds an instance. -/
 def timerSlot (m : MachineV r e) (tc : Code (Ty.fn [Ty.timerCtx m.key m.state r] (Ty.option (Ty.timer m.state))))
     (records : Term) : InstSlot → Except Refusal ((InstSlot × Term) × Term)
@@ -131,7 +131,7 @@ def timerSlot (m : MachineV r e) (tc : Code (Ty.fn [Ty.timerCtx m.key m.state r]
     let at_ ← Code.dataTermE _ a
     pure ((⟨f, key, st⟩, Term.share at_), .ite f c tt)
 
-/-- Every slot of the instance table `tbl` with its timer at the records, and the condition that `timer` fits at each
+/-- Every slot of the instance table `tbl` with its timer at the records, and the condition that `due` fits at each
 instance. -/
 def encodeTimers (m : MachineV r e) (me : MachineEnv L m)
     (tc : Code (Ty.fn [Ty.timerCtx m.key m.state r] (Ty.option (Ty.timer m.state)))) (tbl records : Term) :
@@ -591,7 +591,7 @@ end
 section
 variable {L : Layout} {T : List TypeDecl} {M : Model} {r e : Ty}
 
-/-- A table's timers: the condition holds exactly when `timer` fits at every instance, and wherever it holds the slots
+/-- A table's timers: the condition holds exactly when `due` fits at every instance, and wherever it holds the slots
 are the table's, each with a timer term that denotes, where the slot is occupied, the timer its instance waits for at
 the records. -/
 theorem timers_encode (m : MachineV r e)

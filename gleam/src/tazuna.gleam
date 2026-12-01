@@ -104,8 +104,8 @@ pub type AnyService
 /// A machine with its key and state types erased, so that a service lists machines of different keys and states: `erase_machine` makes one.
 pub type AnyMachine(records, event)
 
-/// Whether a machine's instances wait for timers, and if they do, the timer each waits for and how late it fires: `timer` or `no_timer` makes one.
-pub type MachineTimer(records, key, state)
+/// Whether a machine's instances wait for timers, and if they do, the timer each waits for and how late it fires: `timers` or `no_timers` makes one.
+pub type Timers(records, key, state)
 
 pub type CommandContext(records, caller, input) {
   CommandContext(
@@ -228,13 +228,13 @@ pub fn query(
   panic as "tazuna's built-ins run only in the engine"
 }
 
-/// A machine: one instance per key in `instances`, starting at `initial` when its key appears; `on` reacts to each event with `Stay` or `Enter`. `timer` says whether instances wait for timers: `no_timer()`, or `timer(due:, firing:)`, whose `due` gives the timer an instance waits for, read off its state and the records: a clock line at or after the timer's `at` that names the instance enters its state, one timer per clock line. Each entry into a state, the start included, runs `effect` once; `Stay` runs nothing, and `Enter` of the current state runs it again. The engine runs a machine's instances in a fixed order of their keys, which no outcome may depend on (`prove`'s commute lines check it); the solver must encode that order, so the key type is Int, String, Date, Id, Bool, an enumeration, or a tuple or one-variant record of these (`Illegal.machineKey`).
+/// A machine: one instance per key in `instances`, starting at `initial` when its key appears; `on` reacts to each event with `Stay` or `Enter`. `timers` says whether instances wait for timers: `no_timers()`, or `timers(due:, firing:)`, whose `due` gives the timer an instance waits for, read off its state and the records: a clock line at or after the timer's `at` that names the instance enters its state, one timer per clock line. Each entry into a state, the start included, runs `effect` once; `Stay` runs nothing, and `Enter` of the current state runs it again. The engine runs a machine's instances in a fixed order of their keys, which no outcome may depend on (`prove`'s commute lines check it); the solver must encode that order, so the key type is Int, String, Date, Id, Bool, an enumeration, or a tuple or one-variant record of these (`Illegal.machineKey`).
 pub fn machine(
   name _name: String,
   instances _instances: fn(records) -> Bag(key),
   initial _initial: state,
   on _on: fn(MachineContext(records, key, state), event) -> Next(state),
-  timer _timer: MachineTimer(records, key, state),
+  timers _timers: Timers(records, key, state),
   effect _effect: fn(MachineContext(records, key, state)) ->
     Option(Effect(event)),
   invariants _invariants: fn(MachineContext(records, key, state)) -> Rules,
@@ -250,15 +250,15 @@ pub fn erase_machine(
 }
 
 /// A machine's instances wait for timers: `due` gives the timer an instance waits for, read off its state and the records, and `firing` states how late after its deadline the timer fires (`late_by_at_most` or `no_bound`): no real scheduler fires on time, so the spec says what its implementation meets. `due` sees no time, so a deadline is a time the records keep, which `apply` writes.
-pub fn timer(
+pub fn timers(
   due _due: fn(TimerContext(records, key, state)) -> Option(Timer(state)),
   firing _firing: Firing,
-) -> MachineTimer(records, key, state) {
+) -> Timers(records, key, state) {
   panic as "tazuna's built-ins run only in the engine"
 }
 
 /// A machine's instances wait for no timer, so no clock line names them and the machine states no firing bound.
-pub fn no_timer() -> MachineTimer(records, key, state) {
+pub fn no_timers() -> Timers(records, key, state) {
   panic as "tazuna's built-ins run only in the engine"
 }
 

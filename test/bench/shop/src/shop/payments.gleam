@@ -345,7 +345,7 @@ fn gateway_call() -> tazuna.Machine(Records, Event, Id, Call) {
         _ -> tazuna.Stay
       }
     },
-    timer: tazuna.timer(
+    timers: tazuna.timers(
       due: fn(ctx: TimerContext(Records, Id, Call)) {
         case ctx.state, table.get(ctx.records.payments, ctx.key) {
           Calling, Some(payment) ->

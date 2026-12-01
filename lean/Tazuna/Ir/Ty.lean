@@ -66,8 +66,8 @@ def decl : Dsl → String × List String × String
       "A service with its records type erased, so that a spec lists services of different records: `erase_service` makes one.")
   | .anyMachine => ("AnyMachine", ["records", "event"],
       "A machine with its key and state types erased, so that a service lists machines of different keys and states: `erase_machine` makes one.")
-  | .machineTimer => ("MachineTimer", ["records", "key", "state"],
-      "Whether a machine's instances wait for timers, and if they do, the timer each waits for and how late it fires: `timer` or `no_timer` makes one.")
+  | .machineTimer => ("Timers", ["records", "key", "state"],
+      "Whether a machine's instances wait for timers, and if they do, the timer each waits for and how late it fires: `timers` or `no_timers` makes one.")
 
 def name (k : Dsl) : String := (decl k).1
 
@@ -283,7 +283,7 @@ def Ty.reactionCtx (r : Ty) : Ty := .adt 9 [r] [[r, .point .ms]]
 def Ty.queryCtx (r i c : Ty) : Ty := .adt 10 [r, c, i] [[r, i, Ty.origin c, .point .ms]]
 /-- What `apply` sees: the records before the event, and the time. -/
 def Ty.applyCtx (r : Ty) : Ty := .adt 13 [r] [[r, .point .ms]]
-/-- What a machine's `timer` sees of one instance: its key and state and the records, but not the time, so a deadline
+/-- What a machine's `due` sees of one instance: its key and state and the records, but not the time, so a deadline
 it gives cannot move on with the clock. -/
 def Ty.timerCtx (k s r : Ty) : Ty := .adt 14 [r, k, s] [[k, s, r]]
 /-- The type with no values, `tazuna.Never`. -/

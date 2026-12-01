@@ -109,7 +109,7 @@ fn watch() -> tazuna.Machine(Records, Event, Int, Phase) {
         _, _ -> tazuna.Stay
       }
     },
-    timer: tazuna.timer(
+    timers: tazuna.timers(
       due: fn(c: tazuna.TimerContext(Records, Int, Phase)) {
         case c.state, c.records.moved_at {
           Waiting, Some(moved_at) ->

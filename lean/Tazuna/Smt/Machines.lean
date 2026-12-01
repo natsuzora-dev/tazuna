@@ -104,7 +104,7 @@ variable (L : Layout) (T : List TypeDecl) {r e : Ty}
 def instCtxT (m : MachineV r e) (key state records now : Term) : Except Refusal Term :=
   ctorOf L (Ty.machineCtx m.key m.state r) 0 [key, state, records, now]
 
-/-- The context `timer` sees of the instance with these terms: no time. -/
+/-- The context `due` sees of the instance with these terms: no time. -/
 def timerCtxT (m : MachineV r e) (key state records : Term) : Except Refusal Term :=
   ctorOf L (Ty.timerCtx m.key m.state r) 0 [key, state, records]
 

@@ -15,7 +15,7 @@ open Tazuna.Ir
 section
 variable (L : Layout) {v : ServiceV}
 
-/-- Every `timer` fits at the state a clock line comes to, which the timely-clock term reads. -/
+/-- Every `due` fits at the state a clock line comes to, which the timely-clock term reads. -/
 def ClockFits (s : State v) : Input v → Prop
   | .clock _ _ => timersFit L.count s.records s.machines
   | _ => True

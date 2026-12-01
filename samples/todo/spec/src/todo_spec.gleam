@@ -180,7 +180,7 @@ fn reminder() -> tazuna.Machine(Records, Event, Id, Phase) {
     },
     initial: Waiting,
     on: fn(_ctx, _event) { tazuna.Stay },
-    timer: tazuna.timer(
+    timers: tazuna.timers(
       due: fn(ctx: TimerContext(Records, Id, Phase)) {
         case ctx.state, table.get(ctx.records.tasks, ctx.key) {
           Waiting, Some(task) ->

@@ -333,7 +333,7 @@ fn sale_clock() -> tazuna.Machine(Records, Event, String, SalePhase) {
     instances: fn(records: Records) { table.keys(records.sales) },
     initial: Running,
     on: fn(_ctx, _event) { tazuna.Stay },
-    timer: tazuna.timer(
+    timers: tazuna.timers(
       due: fn(ctx: TimerContext(Records, String, SalePhase)) {
         case ctx.state, table.get(ctx.records.sales, ctx.key) {
           Running, Some(sale) -> Some(tazuna.Timer(at: sale.ends, enter: Over))

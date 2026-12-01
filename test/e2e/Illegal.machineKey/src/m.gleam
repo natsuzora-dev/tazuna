@@ -28,7 +28,7 @@ fn watch() -> tazuna.Machine(Records, Event, List(Int), Phase) {
     on: fn(_c: tazuna.MachineContext(Records, List(Int), Phase), _e: Event) {
       tazuna.Stay
     },
-    timer: tazuna.no_timer(),
+    timers: tazuna.no_timers(),
     effect: fn(_c: tazuna.MachineContext(Records, List(Int), Phase)) { None },
     invariants: fn(_c: tazuna.MachineContext(Records, List(Int), Phase)) { [] },
   )

@@ -9,7 +9,7 @@ timer's deadline plus its machine's firing bound is refused (`timelyT`, from the
 bound), and so is a line that names a timer no slot holds due (`foundT`).
 
 The condition fails only where a function the step would apply outgrows a slot count. It asks for each machine's
-`timer` and `effect` sources, for `timer` at every instance, for `effect` where an instance fires, and the step's end
+`due` and `effect` sources, for `due` at every instance, for `effect` where an instance fires, and the step's end
 asks what `finishFits` says. It asks the firing's parts of a line that is not timely too, which the step refuses: a
 slot count that only such a line outgrows makes a line within the bounds where it could be proved, never wrong. -/
 
@@ -98,7 +98,7 @@ section
 variable (L : Layout) (T : List TypeDecl) {r e : Ty}
 
 /-- Every machine's slots with their timers at the records, machines in order, and the condition that each machine's
-`timer` fits (its source, and at every instance). -/
+`due` fits (its source, and at every instance). -/
 def timersAll : (ms : List (MachineV r e)) → PerMachine (MachineEnv L) ms → PerMachine (fun _ => Term) ms →
     (records : Term) → Except Refusal (PerMachine (fun _ => List (InstSlot × Term)) ms × Term)
   | [], .nil, .nil, _ => pure (.nil, tt)
@@ -136,13 +136,13 @@ def TimersRel (M : Model) (L : Layout) {r e : Ty} (recs : r.den0) : (ms : List (
     (St.map (·.1) = instSlotsOf me.dd me.dt me.n x ∧ ∀ p ∈ St, TimerOk M L m recs p.1 p.2) ∧
       TimersRel M L recs ms mes xs tmss
 
-/-- Whether every machine's `timer` fits: its source, and at every instance at the records. -/
+/-- Whether every machine's `due` fits: its source, and at every instance at the records. -/
 def timersFit (S : Ty → Nat) {r e : Ty} (recs : r.den0) : {ms : List (MachineV r e)} → Step.Machines ms → Prop
   | _, .nil => True
   | m :: _, .cons insts rest => m.timerFits S ∧
       (∀ i ∈ insts, m.timerAppFits S (.inl (i.key, i.state, recs, ()))) ∧ timersFit S recs rest
 
-/-- Every machine's timers: the condition holds exactly when every `timer` fits (`timersFit`), and wherever it holds
+/-- Every machine's timers: the condition holds exactly when every `due` fits (`timersFit`), and wherever it holds
 the timer terms denote the instances' timers. -/
 theorem timersAll_encode (recs : v.records.den0) {records : Term}
     (hrec : RelV L v.records (Ty.up _ v.records_data recs) (records.denote M)) :
@@ -241,7 +241,7 @@ theorem holds_eq_of {a b : Term} {x y : Int} (ha : a.denote M = .int x) (hb : b.
   show (Val.beq _ _ : Bool) = true ↔ _
   simp [ha, hb, Val.beq]
 
-/-- The timely term holds exactly when the clock line is timely, where every `timer` fits. -/
+/-- The timely term holds exactly when the clock line is timely, where every `due` fits. -/
 theorem timelyT_holds {shs : List (PendingShape v.event)} {S : SymState v} {s : State v}
     (hR : StateRel M L T shs S s) {st : Term} {time : Int} (hst : st.denote M = .int time)
     {mes : PerMachine (MachineEnv L) v.machines} {tmss : PerMachine (fun _ => List (InstSlot × Term)) v.machines} {ct : Term}
@@ -513,7 +513,7 @@ def firesFit (recs : r.den0) (now : Int) : {ms : List (MachineV r e)} → Step.S
         m.effect.appFits S (.inl (i.key, tg, recs, now, ()), ())) ∧
       firesFit recs now ks rest
 
-/-- Whether a clock line's functions fit: every `timer` at every instance, and the `effect` where the line's timer
+/-- Whether a clock line's functions fit: every `due` at every instance, and the `effect` where the line's timer
 fires. -/
 def clockFit {v : ServiceV} (s : State v) (t : Option (TimerRef v)) : Prop :=
   timersFit S s.records s.machines ∧ firesFit S s.records s.now (Step.TimerRef.sel t) s.machines

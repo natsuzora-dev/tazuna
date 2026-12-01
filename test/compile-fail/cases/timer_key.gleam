@@ -22,7 +22,7 @@ fn watch() -> tazuna.Machine(Records, Event, Int, Phase) {
     instances: fn(r: Records) { bag.from_list(r.open) },
     initial: Idle,
     on: fn(_c, _e) { tazuna.Stay },
-    timer: tazuna.no_timer(),
+    timers: tazuna.no_timers(),
     effect: fn(_c) { None },
     invariants: fn(_c) { [] },
   )

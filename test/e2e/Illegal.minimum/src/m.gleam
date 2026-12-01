@@ -42,7 +42,7 @@ fn remind() -> tazuna.Machine(Records, Event, Int, Phase) {
     instances: fn(r: Records) { table.keys(r.tasks) },
     initial: Idle,
     on: fn(_c, _e) { tazuna.Stay },
-    timer: tazuna.timer(
+    timers: tazuna.timers(
       due: fn(_c: tazuna.TimerContext(Records, Int, Phase)) { None },
       firing: tazuna.late_by_at_most(duration.milliseconds(-1)),
     ),

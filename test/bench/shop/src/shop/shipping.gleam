@@ -334,7 +334,7 @@ fn booking() -> tazuna.Machine(Records, Event, Id, Booking) {
     },
     initial: Requesting,
     on: fn(_ctx, _event) { tazuna.Stay },
-    timer: tazuna.no_timer(),
+    timers: tazuna.no_timers(),
     effect: fn(ctx) {
       let order = ctx.key
       case table.get(ctx.records.shipments, order) {
@@ -381,7 +381,7 @@ fn delivery_watch() -> tazuna.Machine(Records, Event, Id, Transit) {
     },
     initial: InTransit,
     on: fn(_ctx, _event) { tazuna.Stay },
-    timer: tazuna.timer(
+    timers: tazuna.timers(
       due: fn(ctx: TimerContext(Records, Id, Transit)) {
         case ctx.state, table.get(ctx.records.shipments, ctx.key) {
           InTransit, Some(shipment) ->
