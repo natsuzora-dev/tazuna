@@ -68,9 +68,9 @@ fn set_status(records: Records, id: Id, status: Status) -> Records {
 
 fn update(records: Records, id: Id, change: fn(Payment) -> Payment) -> Records {
   case table.get(records.payments, id) {
-    Some(payment) ->
+    Ok(payment) ->
       Records(payments: table.insert(records.payments, id, change(payment)))
-    None -> records
+    Error(Nil) -> records
   }
 }
 

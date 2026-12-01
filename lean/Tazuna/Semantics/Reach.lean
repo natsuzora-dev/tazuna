@@ -318,12 +318,13 @@ theorem Prim.reach (p : Prim) (args : List Ty) (h : p.ok args = true) : Reach P 
     exact ht e (List.mem_filter.1 he).1
   case tableGet =>
     rintro ⟨t, k, ⟨⟩⟩ ⟨ht, -, -⟩
-    change ReachAlts P _ (match lookupBy _ k t.1 with | .some v => Ty.some v | .none => Ty.none)
+    change ReachAlts P _ (match lookupBy _ k t.1 with
+      | .some v => Ty.ok (e := Ty.nil) v | .none => Ty.error (e := Ty.nil) (.inl ()))
     cases hl : lookupBy _ k t.1 with
     | some v =>
       obtain ⟨e, he, rfl⟩ := lookupBy_mem _ _ _ hl
       exact ⟨(ht e he).2, trivial⟩
-    | none => exact trivial
+    | none => exact ⟨trivial, trivial⟩
   case tableKeys =>
     rintro ⟨t, ⟨⟩⟩ ⟨ht, -⟩ y hy
     obtain ⟨e, he, rfl⟩ := List.mem_map.1 hy

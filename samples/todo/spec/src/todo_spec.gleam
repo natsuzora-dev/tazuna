@@ -85,16 +85,16 @@ fn apply(ctx: ApplyContext(Records), event: Event) -> Records {
           reminded: False,
         ),
       ))
-    Completed(id) -> Records(tasks: table.remove(records.tasks, id))
+    Completed(id) -> Records(tasks: table.delete(records.tasks, id))
     Reminded(id, _title) ->
       case table.get(records.tasks, id) {
-        Some(task) ->
+        Ok(task) ->
           Records(tasks: table.insert(
             records.tasks,
             id,
             Task(..task, reminded: True),
           ))
-        None -> records
+        Error(Nil) -> records
       }
   }
 }
@@ -115,7 +115,7 @@ fn add() -> tazuna.Command(Records, Event, Caller, String, Rejection) {
         #(
           "the new task is open",
           table.get(after.tasks, tazuna.fresh(ctx.fresh, 0))
-            == Some(Task(
+            == Ok(Task(
             title: ctx.input,
             remind_at: instant.add(ctx.now, time_to_remind()),
             reminded: False,
@@ -137,7 +137,7 @@ fn complete() -> tazuna.Command(Records, Event, Caller, Id, Rejection) {
     },
     ensures: fn(ctx, after) {
       [
-        #("the task is gone", table.get(after.tasks, ctx.input) == None),
+        #("the task is gone", table.get(after.tasks, ctx.input) == Error(Nil)),
       ]
     },
   )
@@ -183,7 +183,7 @@ fn reminder() -> tazuna.Machine(Records, Event, Id, Phase) {
     timers: tazuna.timers(
       due: fn(ctx: TimerContext(Records, Id, Phase)) {
         case ctx.state, table.get(ctx.records.tasks, ctx.key) {
-          Waiting, Some(task) ->
+          Waiting, Ok(task) ->
             Some(tazuna.Timer(at: task.remind_at, enter: Due))
           _, _ -> None
         }
@@ -262,12 +262,12 @@ fn an_added_task_is_reminded_or_done_in_time() -> tazuna.Response(
       case trigger {
         Added(task:, ..) ->
           case table.get(records.tasks, task) {
-            Some(open) ->
+            Ok(open) ->
               case open.reminded {
                 True -> None
                 False -> Some(instant.add(open.remind_at, firing_bound()))
               }
-            None -> None
+            Error(Nil) -> None
           }
         _ -> None
       }

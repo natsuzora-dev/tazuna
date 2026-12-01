@@ -148,7 +148,7 @@ fn apply(ctx: ApplyContext(Records), event: Event) -> Records {
 
 fn set_status(records: Records, order: Id, status: Status) -> Records {
   case table.get(records.orders, order) {
-    Some(found) ->
+    Ok(found) ->
       Records(
         ..records,
         orders: table.insert(
@@ -157,7 +157,7 @@ fn set_status(records: Records, order: Id, status: Status) -> Records {
           Order(..found, status: status),
         ),
       )
-    None -> records
+    Error(Nil) -> records
   }
 }
 
@@ -165,7 +165,7 @@ fn set_status(records: Records, order: Id, status: Status) -> Records {
 /// repeated news leaves it alone.
 fn advance(records: Records, order: Id, from: Status, to: Status) -> Records {
   case table.get(records.orders, order) {
-    Some(found) if found.status == from -> set_status(records, order, to)
+    Ok(found) if found.status == from -> set_status(records, order, to)
     _ -> records
   }
 }
@@ -201,7 +201,7 @@ pub fn place_order() -> tazuna.Command(
     decide: fn(ctx: CommandContext(Records, Caller, NewOrder)) {
       use <- tazuna.require(
         bag.all(ctx.input.lines, satisfying: fn(line) {
-          table.get(ctx.records.prices, line.sku) == Some(line.unit_price)
+          table.get(ctx.records.prices, line.sku) == Ok(line.unit_price)
         }),
         or: StalePrice,
       )
@@ -221,8 +221,8 @@ pub fn place_order() -> tazuna.Command(
         #(
           "the order waits for stock",
           case table.get(after.orders, tazuna.fresh(ctx.fresh, 0)) {
-            Some(order) -> order.status == AwaitingStock
-            None -> False
+            Ok(order) -> order.status == AwaitingStock
+            Error(Nil) -> False
           },
         ),
       ]
@@ -251,8 +251,8 @@ pub fn cancel_order() -> tazuna.Command(Records, Event, Caller, Id, Rejection) {
     ensures: fn(ctx, after) {
       [
         #("the order is cancelled", case table.get(after.orders, ctx.input) {
-          Some(order) -> order.status == Cancelled
-          None -> False
+          Ok(order) -> order.status == Cancelled
+          Error(Nil) -> False
         }),
       ]
     },
@@ -302,8 +302,8 @@ pub fn order_status() -> tazuna.Query(Records, Caller, Id, Option(Status)) {
     accepts: fn(_order) { [] },
     resolve: fn(ctx: QueryContext(Records, Caller, Id)) {
       case table.get(ctx.records.orders, ctx.input) {
-        Some(order) -> Some(order.status)
-        None -> None
+        Ok(order) -> Some(order.status)
+        Error(Nil) -> None
       }
     },
   )
@@ -340,7 +340,7 @@ fn payment_deadline() -> tazuna.Machine(Records, Event, Id, Deadline) {
     timers: tazuna.timers(
       due: fn(ctx: TimerContext(Records, Id, Deadline)) {
         case ctx.state, table.get(ctx.records.orders, ctx.key) {
-          Open, Some(order) ->
+          Open, Ok(order) ->
             Some(tazuna.Timer(at: order.pay_by, enter: Expired))
           _, _ -> None
         }
@@ -403,7 +403,7 @@ fn mail_for(
   subject: String,
 ) -> List(tazuna.Effect(Event)) {
   case table.get(records.orders, order) {
-    Some(found) -> [
+    Ok(found) -> [
       tazuna.request_command(
         command: mailer.send(),
         input: mailer.Mail(
@@ -414,7 +414,7 @@ fn mail_for(
         on_answer: fn(_answer) { [] },
       ),
     ]
-    None -> []
+    Error(Nil) -> []
   }
 }
 
@@ -469,8 +469,8 @@ fn a_placed_order_is_paid_or_cancelled_within_30_minutes() -> tazuna.Response(
       case trigger {
         Placed(order:, ..) ->
           case table.get(records.orders, order) {
-            Some(found) if found.status == AwaitingStock -> Some(found.pay_by)
-            Some(found) if found.status == AwaitingPayment -> Some(found.pay_by)
+            Ok(found) if found.status == AwaitingStock -> Some(found.pay_by)
+            Ok(found) if found.status == AwaitingPayment -> Some(found.pay_by)
             _ -> None
           }
         _ -> None

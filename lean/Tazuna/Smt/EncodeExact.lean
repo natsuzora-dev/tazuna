@@ -451,6 +451,7 @@ theorem primCode_exact (p : Prim) (args : List Ty) (hp : p.ok args = true) (s : 
     obtain ⟨kt, -, hr⟩ := bind_ok.1 hr
     obtain ⟨_, -, hr⟩ := bind_ok.1 hr
     obtain ⟨_, -, hr⟩ := bind_ok.1 hr
+    obtain ⟨_, -, hr⟩ := bind_ok.1 hr
     obtain ⟨_, -, hr⟩ := map_ok.1 hr
     cases hr; rfl
   case tableLookup =>

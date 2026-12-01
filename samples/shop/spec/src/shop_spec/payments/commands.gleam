@@ -32,7 +32,7 @@ pub fn start_charge() -> tazuna.Command(
     decide: fn(ctx: CommandContext(Records, Caller, Due)) {
       let Due(order, amount) = ctx.input
       use <- tazuna.require(
-        table.get(ctx.records.payments, order) == None,
+        table.get(ctx.records.payments, order) == Error(Nil),
         or: AlreadyCharged,
       )
       use <- tazuna.require(amount > 0, or: AmountNotPositive)
@@ -77,8 +77,8 @@ pub fn payment_status() -> tazuna.Query(Records, Caller, Id, Option(Status)) {
     accepts: fn(_id) { [] },
     resolve: fn(ctx: QueryContext(Records, Caller, Id)) {
       case table.get(ctx.records.payments, ctx.input) {
-        Some(payment) -> Some(payment.status)
-        None -> None
+        Ok(payment) -> Some(payment.status)
+        Error(Nil) -> None
       }
     },
   )

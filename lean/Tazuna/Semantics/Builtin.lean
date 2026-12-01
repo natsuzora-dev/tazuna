@@ -168,8 +168,8 @@ def Prim.den : (p : Prim) → (args : List Ty) → p.ok args = true → (p.ty.in
   | .tableInsert, _, _ => fun (t, k, v, ()) => Builtin.tableInsert k v t
   | .tableRemove, _, _ => fun (t, k, ()) => Builtin.tableRemove k t
   | .tableGet, args, _ => fun (t, k, ()) => match lookupBy (Ty.deq (args[0]?.getD (.param 0))) k t.1 with
-    | .some v => Ty.some v
-    | .none => Ty.none
+    | .some v => Ty.ok v
+    | .none => Ty.error (e := Ty.nil) (.inl ())
   | .tableSize, _, _ => fun (t, ()) => (t.1.length : Int)
   | .tableKeys, _, _ => fun (t, ()) => t.1.map (·.1)
   | .tableValues, _, _ => fun (t, ()) => t.1.map (·.2)
@@ -375,8 +375,8 @@ example : (Prim.tableFromList.den [.int, .str] rfl (([((1 : Int), (str! "a"), ()
 example : (Prim.tableInsert.den [.int, .str] rfl (table, (1 : Int), (str! "c"), ())).1 = ([(2, (str! "bb")), (1, (str! "c"))] : List (Int × Str)) := rfl
 example : (Prim.tableInsert.den [.int, .str] rfl (table, (3 : Int), (str! "c"), ())).1 = ([(1, (str! "a")), (2, (str! "bb")), (3, (str! "c"))] : List (Int × Str)) := rfl
 example : (Prim.tableRemove.den [.int, .str] rfl (table, (1 : Int), ())).1 = ([(2, (str! "bb"))] : List (Int × Str)) := rfl
-example : Prim.tableGet.den [.int, .str] rfl (table, (2 : Int), ()) = Ty.some (a := .str) (str! "bb") := rfl
-example : Prim.tableGet.den [.int, .str] rfl (table, (3 : Int), ()) = Ty.none (a := .str) := rfl
+example : Prim.tableGet.den [.int, .str] rfl (table, (2 : Int), ()) = Ty.ok (a := .str) (e := Ty.nil) (str! "bb") := rfl
+example : Prim.tableGet.den [.int, .str] rfl (table, (3 : Int), ()) = Ty.error (a := .str) (e := Ty.nil) (.inl ()) := rfl
 example : Prim.tableSize.den [.int, .str] rfl (table, ()) = (2 : Int) := rfl
 example : Prim.tableKeys.den [.int, .str] rfl (table, ()) = ([1, 2] : List Int) := rfl
 example : Prim.tableValues.den [.int, .str] rfl (table, ()) = [(str! "a"), (str! "bb")] := rfl

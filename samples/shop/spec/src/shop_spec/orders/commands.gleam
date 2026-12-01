@@ -77,7 +77,7 @@ pub fn place_order() -> tazuna.Command(
       let prices = ctx.records.prices
       use <- tazuna.require(
         bag.all(ctx.input.lines, satisfying: fn(line) {
-          table.get(prices, line.sku) != None
+          table.get(prices, line.sku) != Error(Nil)
         }),
         or: UnknownProduct,
       )
@@ -99,8 +99,8 @@ pub fn place_order() -> tazuna.Command(
         #(
           "the new order waits for stock",
           case table.get(after.orders, tazuna.fresh(ctx.fresh, 0)) {
-            Some(order) -> order.status == AwaitingStock
-            None -> False
+            Ok(order) -> order.status == AwaitingStock
+            Error(Nil) -> False
           },
         ),
       ]
@@ -110,8 +110,8 @@ pub fn place_order() -> tazuna.Command(
 
 fn price_of(prices: Table(String, Int), sku: String) -> Int {
   case table.get(prices, sku) {
-    Some(price) -> price
-    None -> 0
+    Ok(price) -> price
+    Error(Nil) -> 0
   }
 }
 
@@ -203,8 +203,8 @@ pub fn order_status() -> tazuna.Query(Records, Caller, Id, Option(Status)) {
     accepts: fn(_id) { [] },
     resolve: fn(ctx: QueryContext(Records, Caller, Id)) {
       case table.get(ctx.records.orders, ctx.input) {
-        Some(order) -> Some(order.status)
-        None -> None
+        Ok(order) -> Some(order.status)
+        Error(Nil) -> None
       }
     },
   )

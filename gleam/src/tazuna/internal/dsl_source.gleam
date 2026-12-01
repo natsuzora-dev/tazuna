@@ -687,7 +687,6 @@ pub fn max_by(_bag: Bag(a), by _by: fn(a) -> Int) -> Result(a, PickError) {
 //// Generated from lean/Tazuna/Ir/Builtin.lean by `lake exe gen-dsl --write ..`
 //// in lean/. DO NOT EDIT.
 
-import gleam/option.{type Option}
 import tazuna/bag.{type Bag}
 
 /// A finite map from keys to values; at most one value per key. A table in the records, a machine state, a type that crosses the wire or what a kept function that returns data, such as an on_answer, captures has a plain key: Int, String, Date, Id, or a custom type or tuple of these.
@@ -709,12 +708,12 @@ pub fn insert(_table: Table(k, v), _key: k, _value: v) -> Table(k, v) {
 }
 
 /// The table without the key.
-pub fn remove(_table: Table(k, v), _key: k) -> Table(k, v) {
+pub fn delete(_table: Table(k, v), _key: k) -> Table(k, v) {
   panic as \"tazuna's built-ins run only in the engine\"
 }
 
-/// The key's value, if the table has the key.
-pub fn get(_table: Table(k, v), _key: k) -> Option(v) {
+/// The key's value, if the table has the key: `Error(Nil)` if not, as `gleam/dict.get` gives.
+pub fn get(_table: Table(k, v), _key: k) -> Result(v, Nil) {
   panic as \"tazuna's built-ins run only in the engine\"
 }
 
@@ -742,7 +741,10 @@ pub fn filter(
 }
 
 /// Each value transformed, keys kept.
-pub fn map(_table: Table(k, v), with _with: fn(k, v) -> w) -> Table(k, w) {
+pub fn map_values(
+  _table: Table(k, v),
+  with _with: fn(k, v) -> w,
+) -> Table(k, w) {
   panic as \"tazuna's built-ins run only in the engine\"
 }
 
@@ -1128,13 +1130,13 @@ pub const builtins = [
   "tazuna/table.new",
   "tazuna/table.from_list",
   "tazuna/table.insert",
-  "tazuna/table.remove",
+  "tazuna/table.delete",
   "tazuna/table.get",
   "tazuna/table.size",
   "tazuna/table.keys",
   "tazuna/table.values",
   "tazuna/table.filter",
-  "tazuna/table.map",
+  "tazuna/table.map_values",
   "tazuna/table.count",
   "tazuna/table.any",
   "tazuna/table.all",

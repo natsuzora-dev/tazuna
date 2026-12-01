@@ -30,12 +30,12 @@ pub fn a_placed_order_is_confirmed_or_cancelled_in_time() -> tazuna.Response(
       case trigger {
         Placed(order:, ..) ->
           case table.get(records.orders, order) {
-            Some(found) ->
+            Ok(found) ->
               case state.is_open(found.status) {
                 True -> Some(instant.add(found.pay_by, machines.firing_bound()))
                 False -> None
               }
-            None -> None
+            Error(Nil) -> None
           }
         _ -> None
       }

@@ -255,12 +255,14 @@ theorem Prim.den_rel (p : Prim) (args : List Ty) (h : p.ok args = true) :
   | tableGet =>
     rintro ⟨t, k, ⟨⟩⟩ ⟨t', k', ⟨⟩⟩ ⟨ht, hk, -⟩
     have := lookup_rel (Prim.comparable0 h rfl) ht hk
-    show Ty.relV R _ (match lookupBy (Ty.deq ((Ty.param 0).inst args)) k t.1 with | .some v => Ty.some v | .none => Ty.none)
-      (match lookupBy (Ty.deq ((Ty.param 0).inst args)) k' t'.1 with | .some v => Ty.some v | .none => Ty.none)
+    show Ty.relV R _ (match lookupBy (Ty.deq ((Ty.param 0).inst args)) k t.1 with
+        | .some v => Ty.ok (e := Ty.nil) v | .none => Ty.error (e := Ty.nil) (.inl ()))
+      (match lookupBy (Ty.deq ((Ty.param 0).inst args)) k' t'.1 with
+        | .some v => Ty.ok (e := Ty.nil) v | .none => Ty.error (e := Ty.nil) (.inl ()))
     revert this
     cases lookupBy (Ty.deq ((Ty.param 0).inst args)) k t.1 <;>
       cases lookupBy (Ty.deq ((Ty.param 0).inst args)) k' t'.1 <;> intro hr <;> cases hr
-    · exact ⟨⟩
+    · exact ⟨⟨⟩, trivial⟩
     · exact ⟨by assumption, trivial⟩
   | tableSize => rintro ⟨t, ⟨⟩⟩ ⟨t', ⟨⟩⟩ ⟨ht, -⟩; exact congrArg (fun n : Nat => (n : Int)) (Multi.length_eq ht)
   | tableKeys => rintro ⟨t, ⟨⟩⟩ ⟨t', ⟨⟩⟩ ⟨ht, -⟩; exact Multi.map (fun _ _ h => h.1) ht

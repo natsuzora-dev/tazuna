@@ -98,12 +98,12 @@ fn apply(ctx: ApplyContext(Records), event: Event) -> Records {
     StockReleased(order, lines) ->
       Records(
         stock: give_back(records.stock, lines),
-        reservations: table.remove(records.reservations, order),
+        reservations: table.delete(records.reservations, order),
       )
     Picked(order) ->
       Records(
         ..records,
-        reservations: table.remove(records.reservations, order),
+        reservations: table.delete(records.reservations, order),
       )
     OrderArrived(..)
     | OrderWithdrawn(..)
@@ -114,13 +114,13 @@ fn apply(ctx: ApplyContext(Records), event: Event) -> Records {
 
 fn on_hand(records: Records, sku: String) -> Int {
   case table.get(records.stock, sku) {
-    Some(units) -> units
-    None -> 0
+    Ok(units) -> units
+    Error(Nil) -> 0
   }
 }
 
 fn take(stock: Table(String, Int), lines: Bag(Line)) -> Table(String, Int) {
-  table.map(stock, with: fn(sku, units) { units - wanted(lines, sku) })
+  table.map_values(stock, with: fn(sku, units) { units - wanted(lines, sku) })
 }
 
 /// Units of the SKU across the lines, which may name it more than once.
@@ -139,7 +139,7 @@ fn give_back(
   stock: Table(String, Int),
   lines: Bag(Line),
 ) -> Table(String, Int) {
-  table.map(stock, with: fn(sku, units) { units + wanted(lines, sku) })
+  table.map_values(stock, with: fn(sku, units) { units + wanted(lines, sku) })
 }
 
 pub fn restock() -> tazuna.Command(Records, Event, Caller, Restock, Rejection) {
@@ -181,7 +181,7 @@ pub fn reserve() -> tazuna.Command(
     },
     decide: fn(ctx: CommandContext(Records, Caller, ReserveRequest)) {
       use <- tazuna.require(
-        table.get(ctx.records.reservations, ctx.input.order) == None,
+        table.get(ctx.records.reservations, ctx.input.order) == Error(Nil),
         or: AlreadyReserved,
       )
       let short = missing(ctx.records, ctx.input.lines)
@@ -192,8 +192,7 @@ pub fn reserve() -> tazuna.Command(
       [
         #(
           "the order holds its lines",
-          table.get(after.reservations, ctx.input.order)
-            == Some(ctx.input.lines),
+          table.get(after.reservations, ctx.input.order) == Ok(ctx.input.lines),
         ),
       ]
     },
@@ -226,7 +225,7 @@ pub fn release() -> tazuna.Command(Records, Event, Caller, Id, Rejection) {
       [
         #(
           "the reservation is gone",
-          table.get(after.reservations, ctx.input) == None,
+          table.get(after.reservations, ctx.input) == Error(Nil),
         ),
       ]
     },
@@ -251,7 +250,7 @@ pub fn pick() -> tazuna.Command(Records, Event, Caller, Id, Rejection) {
       [
         #(
           "the order no longer holds stock",
-          table.get(after.reservations, ctx.input) == None,
+          table.get(after.reservations, ctx.input) == Error(Nil),
         ),
       ]
     },
@@ -264,7 +263,10 @@ pub fn stock_level() -> tazuna.Query(Records, Caller, String, Option(Int)) {
     callers: [tazuna.Outside(Staff), tazuna.Outside(Warehouse)],
     accepts: fn(_sku) { [] },
     resolve: fn(ctx: QueryContext(Records, Caller, String)) {
-      table.get(ctx.records.stock, ctx.input)
+      case table.get(ctx.records.stock, ctx.input) {
+        Ok(units) -> Some(units)
+        Error(Nil) -> None
+      }
     },
   )
 }
@@ -335,14 +337,14 @@ fn allocate() -> tazuna.Reaction(Records, Event) {
         ]
         OrderWithdrawn(cancelled) ->
           case table.get(ctx.records.reservations, cancelled.order) {
-            Some(_lines) -> [
+            Ok(_lines) -> [
               tazuna.send_command(
                 command: release(),
                 input: cancelled.order,
                 on_answer: fn(_answer) { [] },
               ),
             ]
-            None -> []
+            Error(Nil) -> []
           }
         _ -> []
       }

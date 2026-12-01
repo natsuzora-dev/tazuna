@@ -179,17 +179,17 @@ def sig : Prim → PrimSig :=
       ["k", "v"], [p "pairs" (.list (.tuple [k, v]))], .table k v, [0], false⟩
   | .tableInsert => ⟨"insert", "The table with the key mapped to the value, replacing any value it had.",
       ["k", "v"], [p "table" (.table k v), p "key" k, p "value" v], .table k v, [0], false⟩
-  | .tableRemove => ⟨"remove", "The table without the key.", ["k", "v"],
+  | .tableRemove => ⟨"delete", "The table without the key.", ["k", "v"],
       [p "table" (.table k v), p "key" k], .table k v, [0], false⟩
-  | .tableGet => ⟨"get", "The key's value, if the table has the key.", ["k", "v"],
-      [p "table" (.table k v), p "key" k], .option v, [0], false⟩
+  | .tableGet => ⟨"get", "The key's value, if the table has the key: `Error(Nil)` if not, as `gleam/dict.get` gives.", ["k", "v"],
+      [p "table" (.table k v), p "key" k], .result v Ty.nil, [0], false⟩
   | .tableSize => ⟨"size", "The number of keys.", ["k", "v"], [p "table" (.table k v)], .int, [], false⟩
   | .tableKeys => ⟨"keys", "The keys.", ["k", "v"], [p "table" (.table k v)], .bag k, [], false⟩
   | .tableValues => ⟨"values", "The values, one occurrence per key.", ["k", "v"],
       [p "table" (.table k v)], .bag v, [], false⟩
   | .tableFilter => ⟨"filter", "The entries that satisfy the predicate.", ["k", "v"],
       [p "table" (.table k v), l "keeping" (.fn [k, v] .bool)], .table k v, [], false⟩
-  | .tableMap => ⟨"map", "Each value transformed, keys kept.", ["k", "v", "w"],
+  | .tableMap => ⟨"map_values", "Each value transformed, keys kept.", ["k", "v", "w"],
       [p "table" (.table k v), l "with" (.fn [k, v] (param 2))], .table k (param 2), [], false⟩
   | .tableCount => ⟨"count", "The number of entries that satisfy the predicate.", ["k", "v"],
       [p "table" (.table k v), l "where" (.fn [k, v] .bool)], .int, [], false⟩

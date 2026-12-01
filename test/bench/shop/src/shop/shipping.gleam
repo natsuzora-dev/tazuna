@@ -112,8 +112,8 @@ fn apply(ctx: ApplyContext(Records), event: Event) -> Records {
   case event {
     Expected(placed) ->
       case table.get(records.shipments, placed.order) {
-        Some(_) -> records
-        None ->
+        Ok(_) -> records
+        Error(Nil) ->
           Records(shipments: table.insert(
             records.shipments,
             placed.order,
@@ -174,7 +174,7 @@ fn change(
   to: fn(Shipment) -> Shipment,
 ) -> Records {
   case table.get(records.shipments, order) {
-    Some(shipment) ->
+    Ok(shipment) ->
       case when(shipment.state) {
         True ->
           Records(shipments: table.insert(
@@ -184,7 +184,7 @@ fn change(
           ))
         False -> records
       }
-    None -> records
+    Error(Nil) -> records
   }
 }
 
@@ -204,7 +204,7 @@ fn scanned(
   to: ShipState,
 ) -> Records {
   Records(
-    shipments: table.map(records.shipments, with: fn(_order, shipment) {
+    shipments: table.map_values(records.shipments, with: fn(_order, shipment) {
       case shipment.tracking == Some(tracking) && from(shipment.state) {
         True -> Shipment(..shipment, state: to)
         False -> shipment
@@ -247,8 +247,8 @@ pub fn change_address() -> tazuna.Command(
         #(
           "the parcel goes to the new address",
           case table.get(after.shipments, ctx.input.order) {
-            Some(shipment) -> shipment.address == ctx.input.address
-            None -> False
+            Ok(shipment) -> shipment.address == ctx.input.address
+            Error(Nil) -> False
           },
         ),
       ]
@@ -284,8 +284,8 @@ pub fn rebook() -> tazuna.Command(Records, Event, Caller, Id, Rejection) {
 
 fn state_of(records: Records, order: Id) -> Option(ShipState) {
   case table.get(records.shipments, order) {
-    Some(shipment) -> Some(shipment.state)
-    None -> None
+    Ok(shipment) -> Some(shipment.state)
+    Error(Nil) -> None
   }
 }
 
@@ -314,8 +314,8 @@ pub fn tracking() -> tazuna.Query(Records, Caller, Id, Option(String)) {
     accepts: fn(_order) { [] },
     resolve: fn(ctx: QueryContext(Records, Caller, Id)) {
       case table.get(ctx.records.shipments, ctx.input) {
-        Some(shipment) -> shipment.tracking
-        None -> None
+        Ok(shipment) -> shipment.tracking
+        Error(Nil) -> None
       }
     },
   )
@@ -338,7 +338,7 @@ fn booking() -> tazuna.Machine(Records, Event, Id, Booking) {
     effect: fn(ctx) {
       let order = ctx.key
       case table.get(ctx.records.shipments, order) {
-        Some(shipment) ->
+        Ok(shipment) ->
           Some(
             tazuna.request_command(
               command: carrier.book(),
@@ -360,7 +360,7 @@ fn booking() -> tazuna.Machine(Records, Event, Id, Booking) {
               },
             ),
           )
-        None -> None
+        Error(Nil) -> None
       }
     },
     invariants: fn(_ctx) { [] },
@@ -384,7 +384,7 @@ fn delivery_watch() -> tazuna.Machine(Records, Event, Id, Transit) {
     timers: tazuna.timers(
       due: fn(ctx: TimerContext(Records, Id, Transit)) {
         case ctx.state, table.get(ctx.records.shipments, ctx.key) {
-          InTransit, Some(shipment) ->
+          InTransit, Ok(shipment) ->
             Some(tazuna.Timer(at: shipment.late_at, enter: Late))
           _, _ -> None
         }
@@ -409,14 +409,14 @@ fn delivery_watch() -> tazuna.Machine(Records, Event, Id, Transit) {
         #(
           "a parcel on its way has a tracking number",
           case table.get(ctx.records.shipments, ctx.key) {
-            Some(shipment) -> shipment.tracking != None
-            None -> False
+            Ok(shipment) -> shipment.tracking != None
+            Error(Nil) -> False
           },
         ),
         #(
           "a late parcel is reported",
           case ctx.state, table.get(ctx.records.shipments, ctx.key) {
-            Late, Some(shipment) -> shipment.reported_late
+            Late, Ok(shipment) -> shipment.reported_late
             _, _ -> True
           },
         ),
@@ -433,7 +433,7 @@ fn apologise() -> tazuna.Reaction(Records, Event) {
       case event {
         ParcelLate(order) ->
           case table.get(ctx.records.shipments, order) {
-            Some(shipment) -> [
+            Ok(shipment) -> [
               tazuna.request_command(
                 command: mailer.send(),
                 input: mailer.Mail(
@@ -446,7 +446,7 @@ fn apologise() -> tazuna.Reaction(Records, Event) {
                 on_answer: fn(_answer) { [] },
               ),
             ]
-            None -> []
+            Error(Nil) -> []
           }
         _ -> []
       }
@@ -508,7 +508,7 @@ fn a_booked_parcel_arrives_returns_or_is_late_within_5_days() -> tazuna.Response
       case trigger {
         LabelIssued(order:, tracking:) ->
           case table.get(records.shipments, order) {
-            Some(shipment) ->
+            Ok(shipment) ->
               case
                 travelling(shipment.state)
                 && shipment.tracking == Some(tracking)
@@ -517,7 +517,7 @@ fn a_booked_parcel_arrives_returns_or_is_late_within_5_days() -> tazuna.Response
                 True -> Some(shipment.late_at)
                 False -> None
               }
-            None -> None
+            Error(Nil) -> None
           }
         _ -> None
       }

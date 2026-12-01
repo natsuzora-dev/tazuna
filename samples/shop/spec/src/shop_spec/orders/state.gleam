@@ -82,12 +82,12 @@ pub fn time_to_pay() -> duration.Duration {
 
 fn set_status(records: Records, id: Id, status: Status) -> Records {
   case table.get(records.orders, id) {
-    Some(order) ->
+    Ok(order) ->
       Records(
         ..records,
         orders: table.insert(records.orders, id, Order(..order, status: status)),
       )
-    None -> records
+    Error(Nil) -> records
   }
 }
 

@@ -50,7 +50,7 @@ pub fn hold() -> tazuna.Command(Records, state.Event, Caller, Hold, Rejection) {
       let Hold(order, lines) = ctx.input
       let stock = ctx.records.stock
       use <- tazuna.require(
-        table.get(ctx.records.holds, order) == None,
+        table.get(ctx.records.holds, order) == Error(Nil),
         or: AlreadyHeld,
       )
       use <- tazuna.require(

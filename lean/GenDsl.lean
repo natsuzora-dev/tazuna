@@ -35,7 +35,7 @@ def Tazuna.Ir.DslModule.head : DslModule → String
       "pub fn main() -> Nil {\n" ++
       "  launch.main()\n" ++
       "}\n\n"
-  | .table => "import gleam/option.{type Option}\nimport tazuna/bag.{type Bag}\n\n"
+  | .table => "import tazuna/bag.{type Bag}\n\n"
   | .instant => "import tazuna/duration.{type Duration}\n\n"
   | .bag | .date | .duration | .string => ""
 

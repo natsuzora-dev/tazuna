@@ -36,23 +36,23 @@ pub fn apply(ctx: ApplyContext(Records), event: Event) -> Records {
     Unavailable(_) -> records
     OrderNews(events.OrderCancelled(order)) ->
       case table.get(records.holds, order) {
-        Some(lines) ->
+        Ok(lines) ->
           Records(
             stock: shift(records.stock, lines, 1),
-            holds: table.remove(records.holds, order),
+            holds: table.delete(records.holds, order),
           )
-        None -> records
+        Error(Nil) -> records
       }
     OrderNews(events.OrderConfirmed(order)) ->
-      Records(..records, holds: table.remove(records.holds, order))
+      Records(..records, holds: table.delete(records.holds, order))
     OrderNews(_) -> records
   }
 }
 
 pub fn units_of(stock: Table(String, Int), sku: String) -> Int {
   case table.get(stock, sku) {
-    Some(units) -> units
-    None -> 0
+    Ok(units) -> units
+    Error(Nil) -> 0
   }
 }
 
@@ -64,7 +64,9 @@ fn shift(
   lines: Bag(Line),
   sign: Int,
 ) -> Table(String, Int) {
-  table.map(stock, with: fn(sku, units) { units + sign * wanted(lines, sku) })
+  table.map_values(stock, with: fn(sku, units) {
+    units + sign * wanted(lines, sku)
+  })
 }
 
 /// The units of `sku` that the lines ask for in all.

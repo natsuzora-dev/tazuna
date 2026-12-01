@@ -28,7 +28,7 @@ pub fn payment_deadline() -> tazuna.Machine(Records, state.Event, Id, Phase) {
     timers: tazuna.timers(
       due: fn(ctx: TimerContext(Records, Id, Phase)) {
         case ctx.state, table.get(ctx.records.orders, ctx.key) {
-          Running, Some(order) ->
+          Running, Ok(order) ->
             Some(tazuna.Timer(at: order.pay_by, enter: Passed))
           _, _ -> None
         }

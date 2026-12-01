@@ -73,13 +73,13 @@ def answerAt {v : ServiceV} {shs : List (PendingShape v.event)} (k j : Nat) (to 
 def acceptsE : E (.fn [.int] Ty.rules) :=
   .lam (.list (.cons (.tuple (.cons (.str (str! "positive")) (.cons (.bin .gt (.var .here) (.int 0)) .nil))) .nil))
 
-def resolveE : E (.fn [qctxT] (Ty.option .int)) :=
+def resolveE : E (.fn [qctxT] (Ty.result .int Ty.nil)) :=
   .lam (.call (.prim .tableGet [.int, .int] rfl)
     (.cons (.field (ft := recordsT) "records" 0 (by simp) (.var .here))
       (.cons (.field (ft := .int) "input" 1 (by simp) (.var .here)) .nil)))
 
 def getQ : QueryV recordsT .str :=
-  { name := "get", input := .int, output := Ty.option .int, callers := [Step.outside (c := .str) (str! "alice"), Step.own],
+  { name := "get", input := .int, output := Ty.result .int Ty.nil, callers := [Step.outside (c := .str) (str! "alice"), Step.own],
     accepts := .closed acceptsE, resolve := .closed resolveE }
 
 def querySvc : ServiceV :=

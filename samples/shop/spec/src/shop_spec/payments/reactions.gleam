@@ -62,7 +62,7 @@ fn refund_if_cancelled(
   order: Id,
 ) -> List(tazuna.Effect(state.Event)) {
   case table.get(records.payments, order) {
-    Some(Payment(status: Captured(_), cancelled: True, ..)) -> [
+    Ok(Payment(status: Captured(_), cancelled: True, ..)) -> [
       tazuna.send_command(
         command: commands.start_refund(),
         input: order,

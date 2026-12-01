@@ -105,8 +105,8 @@ fn apply(ctx: ApplyContext(Records), event: Event) -> Records {
   case event {
     Ordered(placed) ->
       case table.get(records.payments, placed.order) {
-        Some(_) -> records
-        None ->
+        Ok(_) -> records
+        Error(Nil) ->
           Records(payments: table.insert(
             records.payments,
             placed.order,
@@ -155,7 +155,7 @@ fn update(
   change: fn(Payment) -> Payment,
 ) -> Records {
   case table.get(records.payments, order) {
-    Some(payment) ->
+    Ok(payment) ->
       case bag.contains(bag.from_list(from), payment.state) {
         True ->
           Records(payments: table.insert(
@@ -165,7 +165,7 @@ fn update(
           ))
         False -> records
       }
-    None -> records
+    Error(Nil) -> records
   }
 }
 
@@ -212,8 +212,8 @@ pub fn start_screening() -> tazuna.Command(
 
 fn state_of(records: Records, order: Id) -> Option(PayState) {
   case table.get(records.payments, order) {
-    Some(payment) -> Some(payment.state)
-    None -> None
+    Ok(payment) -> Some(payment.state)
+    Error(Nil) -> None
   }
 }
 
@@ -348,7 +348,7 @@ fn gateway_call() -> tazuna.Machine(Records, Event, Id, Call) {
     timers: tazuna.timers(
       due: fn(ctx: TimerContext(Records, Id, Call)) {
         case ctx.state, table.get(ctx.records.payments, ctx.key) {
-          Calling, Some(payment) ->
+          Calling, Ok(payment) ->
             Some(tazuna.Timer(at: payment.call_by, enter: TimedOut))
           _, _ -> None
         }
@@ -358,7 +358,7 @@ fn gateway_call() -> tazuna.Machine(Records, Event, Id, Call) {
     effect: fn(ctx) {
       let order = ctx.key
       case ctx.state, table.get(ctx.records.payments, order) {
-        Calling, Some(payment) ->
+        Calling, Ok(payment) ->
           case payment.state {
             Screening ->
               Some(
@@ -434,8 +434,8 @@ fn gateway_call() -> tazuna.Machine(Records, Event, Id, Call) {
         #(
           "a call waits no longer than its time",
           case table.get(ctx.records.payments, ctx.key) {
-            Some(payment) -> !instant.is_after(ctx.now, payment.call_by)
-            None -> True
+            Ok(payment) -> !instant.is_after(ctx.now, payment.call_by)
+            Error(Nil) -> True
           },
         ),
       ]
@@ -516,14 +516,14 @@ fn screening_ends_within_5_minutes() -> tazuna.Response(Records, Event) {
       case trigger {
         ScreeningStarted(order:) ->
           case table.get(records.payments, order) {
-            Some(payment) ->
+            Ok(payment) ->
               case payment.state {
                 Screening ->
                   Some(instant.add(payment.call_by, duration.minutes(2)))
                 Charging -> Some(payment.call_by)
                 _ -> None
               }
-            None -> None
+            Error(Nil) -> None
           }
         _ -> None
       }

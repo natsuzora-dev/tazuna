@@ -253,8 +253,8 @@ fn open() -> tazuna.Command(
     accepts: fn(_k: Int) { [] },
     decide: fn(ctx: CommandContext(AlarmRecords, AlarmCaller, Int)) {
       case table.get(ctx.records.opened, ctx.input) {
-        Some(_) -> Ok([])
-        None -> Ok([Opened(ctx.input)])
+        Ok(_) -> Ok([])
+        Error(Nil) -> Ok([Opened(ctx.input)])
       }
     },
     ensures: fn(_ctx, _records) { [] },
@@ -279,7 +279,7 @@ fn arm() -> tazuna.Command(
         table.get(ctx.records.opened, ctx.input),
         table.get(ctx.records.armed, ctx.input)
       {
-        Some(at), None ->
+        Ok(at), Error(Nil) ->
           case
             instant.is_after(
               ctx.now,
@@ -305,7 +305,7 @@ fn alarm() -> tazuna.Machine(AlarmRecords, AlarmEvent, Int, Phase) {
     timers: tazuna.timers(
       due: fn(ctx: TimerContext(AlarmRecords, Int, Phase)) {
         case ctx.state, table.get(ctx.records.opened, ctx.key) {
-          Waiting, Some(at) ->
+          Waiting, Ok(at) ->
             Some(tazuna.Timer(
               at: instant.add(at, duration.milliseconds(50)),
               enter: Rang,
@@ -325,7 +325,11 @@ fn arming_deadline(
   trigger: AlarmEvent,
 ) -> Option(Instant) {
   case trigger {
-    Armed(k) -> table.get(records.armed, k)
+    Armed(k) ->
+      case table.get(records.armed, k) {
+        Ok(at) -> Some(at)
+        Error(Nil) -> None
+      }
     Opened(_) -> None
   }
 }
@@ -445,8 +449,8 @@ fn replies() -> tazuna.Service(ReplyRecords) {
           case t {
             Asked(k) ->
               case table.get(records.asked, k) {
-                Some(at) -> Some(instant.add(at, duration.milliseconds(10)))
-                None -> None
+                Ok(at) -> Some(instant.add(at, duration.milliseconds(10)))
+                Error(Nil) -> None
               }
             Replied(_) -> None
           }
@@ -464,7 +468,7 @@ fn reply_apply(
 ) -> ReplyRecords {
   case event {
     Asked(k) -> ReplyRecords(asked: table.insert(ctx.records.asked, k, ctx.now))
-    Replied(k) -> ReplyRecords(asked: table.remove(ctx.records.asked, k))
+    Replied(k) -> ReplyRecords(asked: table.delete(ctx.records.asked, k))
   }
 }
 
@@ -481,8 +485,8 @@ fn ask() -> tazuna.Command(
     accepts: fn(_k: Int) { [] },
     decide: fn(ctx: CommandContext(ReplyRecords, ReplyCaller, Int)) {
       case table.get(ctx.records.asked, ctx.input) {
-        Some(_) -> Ok([])
-        None -> Ok([Asked(ctx.input)])
+        Ok(_) -> Ok([])
+        Error(Nil) -> Ok([Asked(ctx.input)])
       }
     },
     ensures: fn(_ctx, _records) { [] },
@@ -518,7 +522,7 @@ fn replier() -> tazuna.Machine(ReplyRecords, ReplyEvent, Int, Reply) {
     timers: tazuna.timers(
       due: fn(ctx: TimerContext(ReplyRecords, Int, Reply)) {
         case ctx.state, table.get(ctx.records.asked, ctx.key) {
-          Pending, Some(at) ->
+          Pending, Ok(at) ->
             Some(tazuna.Timer(
               at: instant.add(at, duration.milliseconds(10)),
               enter: Replying,

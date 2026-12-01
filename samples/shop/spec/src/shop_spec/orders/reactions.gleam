@@ -57,13 +57,13 @@ fn mail_about(
   about: MailKind,
 ) -> List(tazuna.Effect(state.Event)) {
   case table.get(records.orders, order) {
-    Some(found) -> [
+    Ok(found) -> [
       tazuna.request_command(
         command: mailer.send(),
         input: Mail(to: found.email, about: about),
         on_answer: fn(_answer) { [] },
       ),
     ]
-    None -> []
+    Error(Nil) -> []
   }
 }

@@ -438,22 +438,24 @@ theorem primCode_agrees (p : Prim) (args : List Ty) (hp : p.ok args = true) (s :
     intro ⟨tb, key, ()⟩ ⟨st, sk, ()⟩ ⟨ht, hk, _⟩ r c hr _
     obtain ⟨kt, h1, hr⟩ := bind_ok.1 hr
     obtain ⟨⟨hit, found⟩, h2, hr⟩ := bind_ok.1 hr
-    obtain ⟨tsome, h3, hr⟩ := bind_ok.1 hr
-    obtain ⟨tnone, h4, hr⟩ := map_ok.1 hr
+    obtain ⟨tok, h3, hr⟩ := bind_ok.1 hr
+    obtain ⟨tnil, h4, hr⟩ := bind_ok.1 hr
+    obtain ⟨terr, h5, hr⟩ := map_ok.1 hr
     cases hr
     obtain ⟨hhit, hval⟩ := lookup_rel ht key kt ((rel_term (need_ok.1 h1) _).1 hk) h2
-    change RelV L (.adt 3 [_] [[_], []]) (match lookupBy (Ty.deq _) key tb.1 with
-      | some v => Ty.some v
-      | none => Ty.none) ((Term.ite hit tsome tnone).denote M)
+    change RelV L (.adt 2 [_, _] [[_], [_]]) (match lookupBy (Ty.deq _) key tb.1 with
+      | some v => Ty.ok v
+      | none => Ty.error (e := Ty.nil) (.inl ())) ((Term.ite hit tok terr).denote M)
     cases hl : lookupBy (Ty.deq _) key tb.1 with
     | none =>
       simp only [hl, Option.isSome_none] at hhit
       simp only [Term.denote, hhit, Val.toBool, Bool.false_eq_true, ite_false]
-      exact ctorOf_rel (M := M) (vs := [[_], []]) ⟨1, by simp⟩ [] tnone h4 () rfl
+      exact ctorOf_rel (M := M) (vs := [[_], [_]]) ⟨1, by simp⟩ [tnil] terr h5 (.inl (), ())
+        ⟨_, _, rfl, ctorOf_rel (M := M) (vs := [[]]) ⟨0, by simp⟩ [] tnil h4 () rfl, rfl⟩
     | some val =>
       simp only [hl, Option.isSome_some] at hhit
       simp only [Term.denote, hhit, Val.toBool, ite_true]
-      exact ctorOf_rel (M := M) (vs := [[_], []]) ⟨0, by simp⟩ [found] tsome h3 (val, ())
+      exact ctorOf_rel (M := M) (vs := [[_], [_]]) ⟨0, by simp⟩ [found] tok h3 (val, ())
         ⟨_, _, rfl, hval val hl, rfl⟩
   case tableLookup =>
     simp only [primCode] at h; cases h

@@ -317,13 +317,14 @@ theorem Prim.den_ok (hi : UserDecl i) (p : Prim) (args : List Ty) (h : p.ok args
     exact ht e (List.mem_filter.1 he).1
   case tableGet =>
     rintro ⟨t, k, ⟨⟩⟩ ⟨ht, -, -⟩
-    refine ⟨hne 3 (by omega) _, ?_⟩
-    change OkAlts i okV _ (match lookupBy _ k t.1 with | .some v => Ty.some v | .none => Ty.none)
+    refine ⟨hne 2 (by omega) _, ?_⟩
+    change OkAlts i okV _ (match lookupBy _ k t.1 with
+      | .some v => Ty.ok (e := Ty.nil) v | .none => Ty.error (e := Ty.nil) (.inl ()))
     cases hl : lookupBy _ k t.1 with
     | some v =>
       obtain ⟨e, he, rfl⟩ := lookupBy_mem _ _ _ hl
       exact ⟨(ht e he).2, trivial⟩
-    | none => exact trivial
+    | none => exact ⟨⟨hne 1 (by omega) _, trivial⟩, trivial⟩
   case tableKeys =>
     rintro ⟨t, ⟨⟩⟩ ⟨ht, -⟩ y hy
     obtain ⟨e, he, rfl⟩ := List.mem_map.1 hy

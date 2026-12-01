@@ -107,7 +107,7 @@ def b2 : E (.bag .int) :=
 def tableOf (kvs : List (Int × Str)) : E (.table .int .str) :=
   let pair (k : Int) (v : Str) : Expr [] [] (.tuple [.int, .str]) := .tuple (.cons (.int k) (.cons (.str v) .nil))
   .call (.prim .tableFromList [.int, .str] rfl) (.cons (.list (kvs.foldr (fun (k, v) r => .cons (pair k v) r) .nil)) .nil)
-def tableGet (t : E (.table .int .str)) (k : Int) : E (Ty.option .str) :=
+def tableGet (t : E (.table .int .str)) (k : Int) : E (Ty.result .str Ty.nil) :=
   .call (.prim .tableGet [.int, .str] rfl) (.cons t (.cons (.int k) .nil))
 /-- `use v <- ref(t, k, "no")` continuing with `Ok(v)`. -/
 def refOk (t : E (.table .int .str)) (k : Int) : E (Ty.result .str .str) :=
@@ -224,7 +224,7 @@ def cases : List (String × (t : Ty) × E t) :=
       (.cons (.call (.prim .tableNew [.int, .str] rfl) .nil) (.cons (.int 5) (.cons (.str (str! "x")) .nil))))⟩),
     ("table keys", ⟨Ty.bool, .bin .and (bagContains .int rfl (tableKeys t2) (.int 1)) (.bin (.eq rfl) (bagSize .int rfl (tableKeys t2)) (.int 1))⟩),
     ("table values", ⟨Ty.bool, .bin .and (bagContains .str rfl (tableValues t2) (.str (str! "c"))) (.not (bagContains .str rfl (tableValues t2) (.str (str! "a"))))⟩),
-    ("table map keeps keys", ⟨Ty.option .str, tableGet (tableBang t2) 1⟩),
+    ("table map keeps keys", ⟨Ty.result .str Ty.nil, tableGet (tableBang t2) 1⟩),
     ("== on bags ignores order", ⟨Ty.bool, .bin (.eq rfl) b3 (bagOf [2, 1, 2])⟩),
     ("== on bags counts occurrences", ⟨Ty.bool, .bin (.eq rfl) b3 (bagOf [1, 1, 2])⟩),
     ("!= on bags of other sizes", ⟨Ty.bool, .bin (.ne rfl) b3 (bagOf [1, 2])⟩),
@@ -232,8 +232,8 @@ def cases : List (String × (t : Ty) × E t) :=
     ("== on tables", ⟨Ty.bool, .bin (.eq rfl) t2 (tableOf [(1, str! "c")])⟩),
     ("== on tables compares values", ⟨Ty.bool, .bin (.eq rfl) t2 (tableOf [(1, str! "a")])⟩),
     ("!= on tables of other sizes", ⟨Ty.bool, .bin (.ne rfl) t2 (tableOf [(1, str! "c"), (2, str! "d")])⟩),
-    ("table get finds the key", ⟨Ty.option .str, tableGet t2 1⟩),
-    ("table get misses a key", ⟨Ty.option .str, tableGet t2 5⟩),
+    ("table get finds the key", ⟨Ty.result .str Ty.nil, tableGet t2 1⟩),
+    ("table get misses a key", ⟨Ty.result .str Ty.nil, tableGet t2 5⟩),
     ("ref continues with the value", ⟨Ty.result .str .str, refOk t2 1⟩),
     ("ref rejects a missing key", ⟨Ty.result .str .str, refOk t2 5⟩),
     ("twelve inserts share their tables", ⟨Ty.bool, tableAnyV (inserts 12) (str! "v11")⟩),

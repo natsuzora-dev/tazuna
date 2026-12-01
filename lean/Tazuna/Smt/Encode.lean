@@ -635,7 +635,7 @@ def slotTerms {ps : List Ty} {r : Ty} {w : Nat} (f : Codes ps → Except Refusal
     let (v, c) ← slotApply f sl.2
     pure (← Code.termE r v, c)
 
-/-- Whether a slot's key differs from `key`, as `table.remove` compares: in either direction. -/
+/-- Whether a slot's key differs from `key`, as `table.delete` compares: in either direction. -/
 def keepQs (key : Term) (S : List (Slot 2)) : List Term :=
   S.map fun (_, xs) => .not (.or (.eq key xs[0]) (.eq xs[0] key))
 
@@ -971,7 +971,9 @@ def primCode (p : Prim) (args : List Ty) (h : p.ok args = true) : Except Refusal
     let v := (Ty.param 1).inst args
     let kt ← Code.termE _ key
     let (hit, found) ← lookupCode L ((Ty.param 0).inst args) v t kt
-    pure (.ite hit (← ctorOf L (Ty.option v) 0 [found]) (← ctorOf L (Ty.option v) 1 []), tt)
+    let ok ← ctorOf L (Ty.result v Ty.nil) 0 [found]
+    let nil ← ctorOf L Ty.nil 0 []
+    pure (.ite hit ok (← ctorOf L (Ty.result v Ty.nil) 1 [nil]), tt)
   | .tableLookup, args, _ => .ok fun (t, key, rej, next, ()) => do
     let kt ← Code.termE _ key
     let (hit, found) ← lookupCode L ((Ty.param 0).inst args) ((Ty.param 1).inst args) t kt

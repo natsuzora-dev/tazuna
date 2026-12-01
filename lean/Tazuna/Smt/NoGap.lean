@@ -971,8 +971,13 @@ theorem primCode_sound (hC : Covers L P ds) (p : Prim) (args : List Ty) (h : p.o
     exact sound_bind_ok hS hr
   | .tableGet, args, _ =>
     intro ⟨t, key, ()⟩ ⟨ht, _, _⟩ hr
-    exact sound_bind sound_termE fun _ _ => sound_bind (lookupCode_sound hL t _ ht) fun _ _ =>
-      sound_bind (adtCtor_sound hr _ _) fun _ _ => sound_bind (adtCtor_sound hr _ _) fun _ _ => hr
+    refine sound_bind sound_termE fun _ _ => sound_bind (lookupCode_sound hL t _ ht) fun _ hc => ?_
+    have hr' : Avail L (Ty.result ((Ty.param 1).inst args) Ty.nil) := hr
+    have hres : L.Has (Ty.result ((Ty.param 1).inst args) Ty.nil) :=
+      hr' (by simp [Ty.result, Ty.nil, Ty.sorted, Ty.sorteds, Ty.sortedss, (got_table hc).2.1.2])
+    have hnil : Avail L Ty.nil := fun _ => hres.1.2.1.1
+    exact sound_bind (adtCtor_sound hr _ _) fun _ _ => sound_bind (adtCtor_sound hnil _ _) fun _ _ =>
+      sound_bind (adtCtor_sound hr _ _) fun _ _ => hr
   | .tableLookup, args, _ =>
     intro ⟨t, key, rej, next, ()⟩ ⟨ht, _, _, hn, _⟩ hr
     refine sound_bind sound_termE fun _ _ => sound_bind (lookupCode_sound hL t _ ht) fun _ hc => ?_

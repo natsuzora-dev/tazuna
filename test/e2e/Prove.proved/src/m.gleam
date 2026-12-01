@@ -321,7 +321,7 @@ fn job_apply(
   case event {
     Queued(k) ->
       JobRecords(queued: table.insert(ctx.records.queued, k, ctx.now))
-    Ran(k) -> JobRecords(queued: table.remove(ctx.records.queued, k))
+    Ran(k) -> JobRecords(queued: table.delete(ctx.records.queued, k))
   }
 }
 
@@ -363,7 +363,7 @@ fn runner() -> tazuna.Machine(JobRecords, JobEvent, Int, JobPhase) {
     timers: tazuna.timers(
       due: fn(ctx: TimerContext(JobRecords, Int, JobPhase)) {
         case ctx.state, table.get(ctx.records.queued, ctx.key) {
-          Due, Some(at) ->
+          Due, Ok(at) ->
             Some(tazuna.Timer(
               at: instant.add(at, duration.milliseconds(10)),
               enter: Running,
@@ -391,7 +391,7 @@ fn runner() -> tazuna.Machine(JobRecords, JobEvent, Int, JobPhase) {
         #(
           "a due job waits at most 15 ms",
           case ctx.state, table.get(ctx.records.queued, ctx.key) {
-            Due, Some(at) ->
+            Due, Ok(at) ->
               !instant.is_after(
                 ctx.now,
                 instant.add(

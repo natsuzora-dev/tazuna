@@ -97,7 +97,7 @@ fn apply(ctx: ApplyContext(Records), event: Event) -> Records {
       )
     PriceSet(sku, price) ->
       case table.get(records.products, sku) {
-        Some(product) ->
+        Ok(product) ->
           Records(
             ..records,
             products: table.insert(
@@ -106,11 +106,11 @@ fn apply(ctx: ApplyContext(Records), event: Event) -> Records {
               Product(..product, price: price),
             ),
           )
-        None -> records
+        Error(Nil) -> records
       }
     ProductRetired(sku) ->
       case table.get(records.products, sku) {
-        Some(product) ->
+        Ok(product) ->
           Records(
             ..records,
             products: table.insert(
@@ -119,7 +119,7 @@ fn apply(ctx: ApplyContext(Records), event: Event) -> Records {
               Product(..product, active: False),
             ),
           )
-        None -> records
+        Error(Nil) -> records
       }
     SaleStarted(sku, percent) ->
       Records(
@@ -131,7 +131,7 @@ fn apply(ctx: ApplyContext(Records), event: Event) -> Records {
         ),
       )
     SaleEnded(sku) ->
-      Records(..records, sales: table.remove(records.sales, sku))
+      Records(..records, sales: table.delete(records.sales, sku))
   }
 }
 
@@ -154,7 +154,7 @@ pub fn add_product() -> tazuna.Command(
     },
     decide: fn(ctx: CommandContext(Records, Caller, NewProduct)) {
       use <- tazuna.require(
-        table.get(ctx.records.products, ctx.input.sku) == None,
+        table.get(ctx.records.products, ctx.input.sku) == Error(Nil),
         or: DuplicateSku,
       )
       Ok([ProductAdded(ctx.input.sku, ctx.input.name, ctx.input.price)])
@@ -164,7 +164,7 @@ pub fn add_product() -> tazuna.Command(
         #(
           "the product is on sale at its price",
           table.get(after.products, ctx.input.sku)
-            == Some(Product(
+            == Ok(Product(
             name: ctx.input.name,
             price: ctx.input.price,
             active: True,
@@ -204,8 +204,8 @@ pub fn change_price() -> tazuna.Command(
     ensures: fn(ctx, after) {
       [
         #("the new price holds", case table.get(after.products, ctx.input.sku) {
-          Some(product) -> product.price == ctx.input.price
-          None -> False
+          Ok(product) -> product.price == ctx.input.price
+          Error(Nil) -> False
         }),
       ]
     },
@@ -231,7 +231,7 @@ pub fn retire_product() -> tazuna.Command(
       )
       use <- tazuna.require(product.active, or: Retired)
       use <- tazuna.require(
-        table.get(ctx.records.sales, ctx.input) == None,
+        table.get(ctx.records.sales, ctx.input) == Error(Nil),
         or: StillOnSale,
       )
       Ok([ProductRetired(ctx.input)])
@@ -241,8 +241,8 @@ pub fn retire_product() -> tazuna.Command(
         #(
           "the product is no longer sold",
           case table.get(after.products, ctx.input) {
-            Some(product) -> !product.active
-            None -> False
+            Ok(product) -> !product.active
+            Error(Nil) -> False
           },
         ),
       ]
@@ -276,7 +276,7 @@ pub fn start_sale() -> tazuna.Command(
       )
       use <- tazuna.require(product.active, or: Retired)
       use <- tazuna.require(
-        table.get(ctx.records.sales, ctx.input.sku) == None,
+        table.get(ctx.records.sales, ctx.input.sku) == Error(Nil),
         or: AlreadyOnSale,
       )
       Ok([SaleStarted(ctx.input.sku, ctx.input.percent)])
@@ -284,8 +284,8 @@ pub fn start_sale() -> tazuna.Command(
     ensures: fn(ctx, after) {
       [
         #("the sale runs", case table.get(after.sales, ctx.input.sku) {
-          Some(sale) -> sale.percent == ctx.input.percent
-          None -> False
+          Ok(sale) -> sale.percent == ctx.input.percent
+          Error(Nil) -> False
         }),
       ]
     },
@@ -302,7 +302,7 @@ pub fn end_sale() -> tazuna.Command(Records, Event, Caller, String, Rejection) {
       Ok([SaleEnded(ctx.input)])
     },
     ensures: fn(ctx, after) {
-      [#("the sale is over", table.get(after.sales, ctx.input) == None)]
+      [#("the sale is over", table.get(after.sales, ctx.input) == Error(Nil))]
     },
   )
 }
@@ -315,10 +315,10 @@ pub fn price_of() -> tazuna.Query(Records, Caller, String, Option(Int)) {
     accepts: fn(_sku) { [] },
     resolve: fn(ctx: QueryContext(Records, Caller, String)) {
       case table.get(ctx.records.products, ctx.input) {
-        Some(product) if product.active ->
+        Ok(product) if product.active ->
           case table.get(ctx.records.sales, ctx.input) {
-            Some(sale) -> Some(product.price * { 100 - sale.percent } / 100)
-            None -> Some(product.price)
+            Ok(sale) -> Some(product.price * { 100 - sale.percent } / 100)
+            Error(Nil) -> Some(product.price)
           }
         _ -> None
       }
@@ -336,7 +336,7 @@ fn sale_clock() -> tazuna.Machine(Records, Event, String, SalePhase) {
     timers: tazuna.timers(
       due: fn(ctx: TimerContext(Records, String, SalePhase)) {
         case ctx.state, table.get(ctx.records.sales, ctx.key) {
-          Running, Some(sale) -> Some(tazuna.Timer(at: sale.ends, enter: Over))
+          Running, Ok(sale) -> Some(tazuna.Timer(at: sale.ends, enter: Over))
           _, _ -> None
         }
       },
@@ -361,8 +361,8 @@ fn sale_clock() -> tazuna.Machine(Records, Event, String, SalePhase) {
         #(
           "a running sale's product is sold",
           case table.get(ctx.records.products, ctx.key) {
-            Some(product) -> product.active
-            None -> False
+            Ok(product) -> product.active
+            Error(Nil) -> False
           },
         ),
       ]
@@ -394,8 +394,8 @@ fn invariants(records: Records) -> tazuna.Rules {
       "every sale is of a product sold",
       table.all(records.sales, satisfying: fn(sku, _sale) {
         case table.get(records.products, sku) {
-          Some(product) -> product.active
-          None -> False
+          Ok(product) -> product.active
+          Error(Nil) -> False
         }
       }),
     ),
@@ -422,8 +422,8 @@ fn a_sale_ends_within_a_day() -> tazuna.Response(Records, Event) {
       case trigger {
         SaleStarted(sku:, ..) ->
           case table.get(records.sales, sku) {
-            Some(sale) -> Some(sale.ends)
-            None -> None
+            Ok(sale) -> Some(sale.ends)
+            Error(Nil) -> None
           }
         _ -> None
       }
