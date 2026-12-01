@@ -51,7 +51,7 @@ def invalidIr (e : Ir.Elab.LoadError) : Cmd Unit :=
 
 /-- The IR at `path` as JSON, when it reads and its root module is `root`; otherwise none, and the line is printed.
 It is read as a trace line is (`Trace.Wire.parse`): an object that names a key twice, which Lean's own parser reads as
-its last value, and a number that is no integer are refused, as the converter writes neither. -/
+its last value, and a number with a fraction or an exponent are refused, as the converter writes neither. -/
 def readIr (root path : String) : Cmd (Option Json) := do
   let text ← IO.FS.readFile path
   let result : Except Ir.Elab.LoadError Json := match Trace.Wire.parse text with

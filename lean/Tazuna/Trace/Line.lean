@@ -162,7 +162,7 @@ theorem Line.ofWire_toWire (l : Line) : Line.ofWire l.toWire = .ok l := by
   | _ => simp [Line.toWire, Line.ofWire, Line.read, Wire.keys, List.lookup, bind, Except.bind, pure, Except.pure]
 
 /-! Text. A line of text is JSON, which `Wire.parse` reads with the primitives of Lean's JSON parser (strings,
-numbers, white space) and Lean's JSON library prints. Numbers must be integers, and an object holds each key once:
+numbers, white space) and Lean's JSON library prints. A number is integer digits, and an object holds each key once:
 Lean's own parser keeps the last of a repeated key, so a line could carry a value no reader of it sees. -/
 
 open Lean (Json JsonNumber)
@@ -218,10 +218,14 @@ partial def wireAny : Parser Wire := do
   else if c == 't' then skipString "true"; ws; return .bool true
   else if c == 'n' then skipString "null"; ws; return .null
   else if c == '-' || ('0' <= c && c <= '9') then
-    let n ← Json.Parser.num
+    let n := (← Json.Parser.numSign) * (← Json.Parser.nat)
+    -- Lean's parser multiplies an exponent out (`1e999999999` is a number of a billion digits), so a number is
+    -- digits only.
+    if !(← isEof) then
+      let c ← peek!
+      if c == '.' || c == 'e' || c == 'E' then fail "a number has a fraction or an exponent"
     ws
-    let d := (10 : Int) ^ n.exponent
-    if n.mantissa % d == 0 then return .num (n.mantissa / d) else fail "a number is not an integer"
+    return .num n
   else fail "unexpected input"
 end
 
@@ -233,6 +237,7 @@ end
 -- Lean's parser keeps the last of a repeated key; this one refuses the line.
 #guard (Wire.parse "{\"a\":1,\"a\":2}").toOption.isNone
 #guard Wire.parse "{\"time\":0, \"in\":\"clock\"}" == .ok (.obj [("time", .num 0), ("in", .str "clock")])
-#guard (Wire.parse "1.5").toOption.isNone && Wire.parse "2e1" == .ok (.num 20)
+#guard (Wire.parse "1.5").toOption.isNone && (Wire.parse "2e1").toOption.isNone
+#guard Wire.parse "[-12,0]" == .ok (.arr [.num (-12), .num 0]) && (Wire.parse "01").toOption.isNone
 
 end Tazuna.Trace
