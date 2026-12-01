@@ -54,7 +54,7 @@ Where every input kind's question whether its step breaks a target is unsat, `se
 `prove`, `explore` and `search` check the root module's `spec()` in a model: a function of the root module that takes nothing and returns `tazuna.model(scopes:, resource_limit:)`.
 A model holds no spec of its own, so `prove`, `explore`, `search`, `test` and `verify` all judge the same `spec()`: the model's program extends `spec()`'s own, so the two give `spec()` one value (`loadModel_spec`).
 `--model <name>` picks it; with one model function it is the one, and with none or several and no flag the command stops with `Usage.arguments`.
-`check` checks every model function, and the model's own rules are `Illegal.model`.
+`check` checks every model function, and the model's own rules are `Illegal.model`. Every number the spec or a model writes that has a least value, a bound, a cap, a wait, a time limit or the resource limit, is checked by one rule, `Illegal.minimum`, whose `explain` lists each with its least value.
 The model gives each service a scope, and the Z3 solver gets a fixed number of slots per collection from it:
 
 - `creates` gives the slots of each table field of the records.

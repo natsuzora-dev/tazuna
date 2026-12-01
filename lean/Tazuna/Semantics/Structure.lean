@@ -258,7 +258,7 @@ structure BoundsV (r : Ty) where
   items : Int
   steps : Int
 
-/-! The bounds as counts, for everything after check. Check rejects a negative bound (`Illegal.bounds`), so `toNat`
+/-! The bounds as counts, for everything after check. Check rejects a bound below 0 (`Illegal.minimum`), so `toNat`
 loses nothing there; these are the only places that convert. -/
 
 def CreateV.atMostNat {r : Ty} (c : CreateV r) : Nat := c.atMost.toNat
@@ -274,7 +274,7 @@ structure ResponseV (r e : Ty) where
   deadline : Fun (Ty.fn [r, e] (Ty.option (.point .ms)))
 
 /-- A response's time limit as a count, for everything after check, which rejects a negative one
-(`Illegal.response`); the only place that converts. -/
+(`Illegal.minimum`); the only place that converts. -/
 def ResponseV.withinNat {r e : Ty} (resp : ResponseV r e) : Nat := resp.within.toNat
 
 /-- One step of a scenario, typed by its service's records, event and caller. -/
@@ -415,7 +415,7 @@ theorem ServiceDecl.decls_resolve (ds : List ServiceDecl) (declared : List (Stri
     (ownerOf : String → Ty → Option String) : (ds.map (·.resolve declared ownerOf)).map ServiceV.decl = ds := by
   simp [ServiceV.decl, ServiceDecl.resolve, Function.comp_def]
 
-/-- The cascade bound as a count; check rejects a negative one (`Illegal.bounds`). -/
+/-- The cascade bound as a count; check rejects a negative one (`Illegal.minimum`). -/
 def ServiceV.cascadeNat (v : ServiceV) : Nat := v.cascade.toNat
 
 /-- The machines with a timer, by index: a clock line naming another machine's instance is never due. -/
@@ -509,7 +509,7 @@ def ScopeV.boundsOf (sc : ScopeV) (v : ServiceV) : BoundsV v.records :=
   { creates := sc.createsOf v, items := sc.items, steps := sc.steps }
 
 /-- The explore caps and the resource limit as counts, for everything after check, which rejects a depth below 0 and
-a state cap or resource limit below 1 (`Illegal.model`); the only places that convert. -/
+a state cap or resource limit below 1 (`Illegal.minimum`); the only places that convert. -/
 def ScopeV.exploreDepthNat (sc : ScopeV) : Nat := sc.exploreDepth.toNat
 def ScopeV.exploreStatesNat (sc : ScopeV) : Nat := sc.exploreStates.toNat
 def ModelV.rlimitNat (m : ModelV) : Nat := m.rlimit.toNat

@@ -1,0 +1,3 @@
+{"kind":"Illegal.minimum","message":"tasks: cascade is -1, below its least value 0"}
+{"kind":"Illegal.minimum","message":"tasks.remind: late_by_at_most is -1, below its least value 0"}
+{"kind":"Illegal.minimum","message":"tasks, response added: within is -1, below its least value 0"}

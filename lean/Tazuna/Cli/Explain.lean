@@ -157,7 +157,7 @@ def Ir.Illegal.means : Ir.Illegal → String
   | .creates => docOf% Ir.Illegal.creates
   | .wireType => docOf% Ir.Illegal.wireType
   | .stateType => docOf% Ir.Illegal.stateType
-  | .bounds => docOf% Ir.Illegal.bounds
+  | .minimum => docOf% Ir.Illegal.minimum
   | .scenario => docOf% Ir.Illegal.scenario
   | .rejection => docOf% Ir.Illegal.rejection
   | .machineKey => docOf% Ir.Illegal.machineKey

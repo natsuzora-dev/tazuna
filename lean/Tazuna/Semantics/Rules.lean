@@ -27,9 +27,12 @@ inductive Illegal where
   /-- The records type or a machine's state type holds a function or a fresh-id source: the state is durable data, so
   every value of it can be written down, as a wire value can. -/
   | stateType
-  /-- A bound is negative: the service's `cascade` or a machine's `late_by_at_most`, or in a model's scope `others_at_most` or a `create`'s `at_most`;
-  or the scope's `steps` is below 1. -/
-  | bounds
+  /-- A number the spec or a model writes is below its least value (`Least`): the service's `cascade`, a machine's
+  `late_by_at_most` and a response's `within` below 0; in a model, the `resource_limit` below 1, and in a scope
+  `others_at_most`, a `create`'s `at_most` and `explore_depth` below 0, `steps`, `explore_states`, each of `waits` and a
+  value set's `outside_ids` below 1. A bound of no slots or a deadline before its trigger means nothing, and a search of
+  no depth, a cap of no state, a wait of no time or a limit of no work would read as a verdict. -/
+  | minimum
   /-- A scenario step sends a request its service does not declare, two scenarios of a service share a name, or a
   scenario's name is no file name. -/
   | scenario
@@ -51,8 +54,7 @@ inductive Illegal where
   the step encoding codes them as state. A function that returns effects runs in the step that makes it and no state
   holds it, so its captures are only read, and a key comparison on them is an `==` that prove reports as a limit. -/
   | tableKey
-  /-- Two responses of a service share a name, or a response's `within` is negative: a response line names its
-  target by the response's name, and a deadline before the opening event is no deadline. -/
+  /-- Two responses of a service share a name: a response line names its target by the response's name. -/
   | response
   /-- Two rules of one owner share a name: two of the service's invariants, of a machine's, of a command's ensures,
   or of a command's or query's accepts. A fault, a refusal and a target name a rule by its owner and its name, so
@@ -85,9 +87,8 @@ inductive Illegal where
   | outsideIdName
   /-- A model gives a service no scope or more than one, or a scope to a service its spec does not have; a scope's
   create bounds read records of another type than its service's; a value set names no input kind of its service, or
-  one input kind twice, or one leaf type twice; or the resource limit, `explore_states`, a wait or a count of
-  `outside_ids` is below 1, or `explore_depth` below 0. The scope is what prove, explore and search check a service in,
-  so each service has exactly one, and every value it holds is one they can use. -/
+  one input kind twice, or one leaf type twice. The scope is what prove, explore and search check a service in, so each
+  service has exactly one, and every value set names what it tries. -/
   | model
 deriving Repr, DecidableEq
 
@@ -428,6 +429,25 @@ def ServiceV.lists (v : ServiceV) (h : HandleSite) : Bool :=
   | .query (some n) _ c i o => same c v.caller && v.queries.any fun x => x.name == n && same i x.input && same o x.output
   | _ => true
 
+/-- A number the spec or a model writes, by the name the DSL gives it and where, with its least legal value: every
+such number is one row of one table, checked by one rule (`Illegal.minimum`), as JSON Schema gives every number one
+`minimum` keyword. -/
+structure Least where
+  name : String
+  value : Int
+  least : Int
+
+/-- The finding of each row below its least value. -/
+def Least.findings (rows : List Least) : List (Illegal × String) :=
+  rows.filterMap fun r => if r.value < r.least then
+    some (.minimum, s!"{r.name} is {r.value}, below its least value {r.least}") else none
+
+/-- The numbers a service writes: its cascade bound, each machine's firing bound and each response's time limit. -/
+def ServiceV.leasts (v : ServiceV) : List Least :=
+  ⟨s!"{v.name}: cascade", v.cascade, 0⟩ ::
+    (v.machines.filterMap fun m => m.bound.map (⟨s!"{v.name}.{m.name}: late_by_at_most", ·, 0⟩)) ++
+    v.responses.map fun r => ⟨s!"{v.name}, response {r.name}: within", r.within, 0⟩
+
 /-- The structure rules a service breaks, each rule's findings under its name. -/
 structure ServiceFindings where
   inits : List (Illegal × String)
@@ -440,7 +460,7 @@ structure ServiceFindings where
   unknown : List (Illegal × String)
   rejections : List (Illegal × String)
   keys : List (Illegal × String)
-  negative : List (Illegal × String)
+  minimums : List (Illegal × String)
   scenarioNames : List (Illegal × String)
   perScenario : List (Illegal × String)
   tableKeys : List (Illegal × String)
@@ -449,7 +469,7 @@ structure ServiceFindings where
 /-- The rules in the order check reports their findings. -/
 def ServiceFindings.rules : List (ServiceFindings → List (Illegal × String)) :=
   [inits, wireNames, subscriptionNames, machineNames, owners, wireTypes, stateTypes, unknown, rejections, keys,
-    negative, scenarioNames, perScenario, tableKeys, responses]
+    minimums, scenarioNames, perScenario, tableKeys, responses]
 
 def ServiceFindings.all (f : ServiceFindings) : List (Illegal × String) := ServiceFindings.rules.flatMap (· f)
 
@@ -484,10 +504,7 @@ def ServiceV.findings (T : List TypeDecl) (v : ServiceV) : ServiceFindings :=
     some (Illegal.rejection, s!"{v.name}.{c.name}: the rejection type is no custom type, Nil or Never")
   let keys := v.machines.filterMap fun m => if m.key.orderable && m.key.ordered T then none else
     some (Illegal.machineKey, s!"{v.name}.{m.name}: the instance key type has no canonical order the solver can compare; use Int, String, Date, Id, Bool, an enumeration, or a tuple or one-variant record of these")
-  let negative := (if v.cascade < 0 then [(Illegal.bounds, s!"{v.name}: the cascade bound is negative")] else []) ++
-    v.machines.filterMap fun m => match m.bound with
-      | some b => if b < 0 then some (Illegal.bounds, s!"{v.name}.{m.name}: the firing bound is negative") else none
-      | none => none
+  let minimums := Least.findings v.leasts
   let scenarioNames := (duplicates (v.scenarios.map (·.name))).map fun n =>
     (Illegal.scenario, s!"{v.name}/{n} names more than one scenario")
   let perScenario := v.scenarios.flatMap fun sc =>
@@ -508,11 +525,9 @@ def ServiceV.findings (T : List TypeDecl) (v : ServiceV) : ServiceFindings :=
   let tableKeys := (wireList ++ stateList ++ v.machines.map fun m => (m.name ++ " key", m.key)).filterMap
     fun (what, t) => if t.plainKeys then none else
       some (Illegal.tableKey, s!"{v.name}: the {what} type holds a table whose key is no plain value; {tableKeyAdvice}")
-  let responses := (duplicates (v.responses.map (·.name))).map (fun n =>
-      (Illegal.response, s!"{v.name}, response {n}: more than one response has this name")) ++
-    v.responses.filterMap fun r => if r.within < 0 then
-      some (Illegal.response, s!"{v.name}, response {r.name}: the within is negative") else none
-  { inits, wireNames, subscriptionNames, machineNames, owners, wireTypes, stateTypes, unknown, rejections, keys, negative, scenarioNames, perScenario,
+  let responses := (duplicates (v.responses.map (·.name))).map fun n =>
+    (Illegal.response, s!"{v.name}, response {n}: more than one response has this name")
+  { inits, wireNames, subscriptionNames, machineNames, owners, wireTypes, stateTypes, unknown, rejections, keys, minimums, scenarioNames, perScenario,
     tableKeys, responses }
 
 /-- The structure rules an external breaks, each rule's findings under its name. -/
@@ -624,11 +639,26 @@ def ServiceV.inputKind {r e c : Ty} (v : ServiceV) : DeclaredV r e c → Bool
   | .source n t => v.subscribes.any fun sub => sub.name == n && (Ty.same sub.event t).isSome
   | d => v.declared.any fun (_, d') => d'.same d
 
+/-- The numbers a model writes: its resource limit, and in each scope the bounds, the explore caps, the waits and each
+value set's count of outside ids. -/
+def ModelV.leasts (m : ModelV) : List Least :=
+  ⟨"resource_limit", m.rlimit, 1⟩ :: m.scopes.flatMap fun sc =>
+    let here (what : String) := s!"{sc.service}: {what}"
+    [⟨here "others_at_most", sc.items, 0⟩, ⟨here "steps", sc.steps, 1⟩] ++
+      sc.creates.map (fun c => ⟨here (match c.reads with
+        | some t => s!"create {t} at_most"
+        | none => "create at_most"), c.atMost, 0⟩) ++
+      [⟨here "explore_depth", sc.exploreDepth, 0⟩, ⟨here "explore_states", sc.exploreStates, 1⟩] ++
+      sc.waits.map (⟨here "waits", ·, 1⟩) ++
+      sc.values.flatMap fun vs => vs.domains.filterMap fun
+        | .outsideIds n => some ⟨here s!"outside_ids of the {vs.input.kind.text} {vs.input.name}", n, 1⟩
+        | _ => none
+
 /-- Every broken rule of the model's own, whose user types are `T`: its scopes against the services of `spec`, each table
-of a service's records with one create bound, and no bound below its least value. -/
+of a service's records with one create bound, and no number below its least value. -/
 def ModelV.illegal (T : List TypeDecl) (spec : SpecV) (m : ModelV) : List (Illegal × String) :=
   let services := spec.services.map (·.name)
-  let limit := if m.rlimit < 1 then [(Illegal.model, s!"the resource limit {m.rlimit} is below 1")] else []
+  let limit := Least.findings m.leasts
   let unknown := (m.scopes.filter fun sc => !services.contains sc.service).map fun sc =>
     (Illegal.model, s!"a scope names {sc.service}, which the spec does not define")
   let perService := spec.services.flatMap fun v =>
@@ -637,19 +667,12 @@ def ModelV.illegal (T : List TypeDecl) (spec : SpecV) (m : ModelV) : List (Illeg
     | [sc] =>
       let records := if sc.creates.isEmpty || (Ty.same sc.records v.records).isSome then [] else
         [(Illegal.model, s!"{v.name}: the scope's create bounds read records of another type than the service's")]
-      let caps := (if sc.exploreDepth < 0 then [(Illegal.model, s!"{v.name}: explore_depth is below 0")] else []) ++
-        (if sc.exploreStates < 1 then [(Illegal.model, s!"{v.name}: explore_states is below 1")] else []) ++
-        (sc.waits.filter (· < 1)).map fun w => (Illegal.model, s!"{v.name}: the wait {w} is below 1")
       let values := (sc.values.filter fun vs => !v.inputKind vs.input).map (fun vs =>
           (Illegal.model, s!"{v.name}: the values of the {vs.input.kind.text} {vs.input.name} are of no input kind of the service")) ++
         (duplicates (sc.values.map fun vs => vs.input.kind.text ++ " " ++ vs.input.name)).map (fun n =>
           (Illegal.model, s!"{v.name}: more than one value set is of the {n}")) ++
         (sc.values.flatMap fun vs => (duplicates (vs.domains.map (·.leaf.name))).map fun t =>
-          (Illegal.model, s!"{v.name}: the values of the {vs.input.kind.text} {vs.input.name} try {t}s more than once")) ++
-        sc.values.flatMap fun vs => vs.domains.filterMap fun
-          | .outsideIds n => if n < 1 then some (Illegal.model,
-              s!"{v.name}: the values of the {vs.input.kind.text} {vs.input.name} try {n} outside ids, below 1") else none
-          | _ => none
+          (Illegal.model, s!"{v.name}: the values of the {vs.input.kind.text} {vs.input.name} try {t}s more than once"))
       let b := sc.boundsOf v
       let tables := tableFields T v.records
       let reads := b.creates.map fun c => c.reads.filter tables.contains
@@ -659,15 +682,7 @@ def ModelV.illegal (T : List TypeDecl) (spec : SpecV) (m : ModelV) : List (Illeg
           | _ => some (Illegal.creates, s!"{v.name}: the table {t} has more than one create bound")) ++
         ((reads.filter (·.isNone)).map fun _ =>
           (Illegal.creates, s!"{v.name}: a create bound reads no table field of the records"))
-      -- Each bound with its least legal value: `steps` 1, since a search of no depth would read as a verdict.
-      let bounds : List (String × Int × Int) := [("others_at_most", b.items, 0), ("steps", b.steps, 1)] ++
-        (b.creates.zip reads).map fun (c, t) => (match t with
-          | some t => "create " ++ t
-          | none => "create ", c.atMost, 0)
-      let negative := bounds.filterMap fun (what, n, least) => if n < least then
-          some (Illegal.bounds, if least = 0 then s!"{v.name}: the {what} bound is negative"
-            else s!"{v.name}: the {what} bound is below {least}") else none
-      records ++ caps ++ values ++ creates ++ negative
+      records ++ values ++ creates
     | _ => [(Illegal.model, s!"{v.name} has more than one scope")]
   limit ++ unknown ++ perService
 
