@@ -65,12 +65,13 @@ A verdict speaks only of steps whose evaluation stays within the slots.
 Each line whose verdict rests on that names the model and lists in `bounds` every bound a step of the service can go past.
 
 `resource_limit` is Z3's deterministic resource limit per question, so one Z3 build gives the same answer on every machine.
-A budget counts a measure that depends on the spec, the model, `--only` and the engine, never on wall time, the machine or the cache. An answer the cache keeps counts as sent.
-So a run over a budget fails the same way on every machine.
+A budget counts a measure that depends on the spec, the model, `--only`, the engine and the Z3 build, never on wall time, the machine or the cache. An answer the cache keeps counts as sent.
+The Z3 build counts because the model Z3 returns for a question decides which further scripts the engine sends to confirm it.
+So with the Z3 build the release pins, a run over a budget fails the same way on every machine.
 
 ## Lines do not depend on the schedule
 
-What a line of `prove`, `explore` or `search` says depends on the spec, the model, and `--only`.
+What a line of `prove`, `explore` or `search` says depends on the spec, the model, `--only`, the engine and the Z3 build.
 It does not depend on `--jobs`, on the machine's speed, on the cache, or on `--timeout`.
 
 `--timeout <seconds>` bounds the run's wall clock and never changes a question.
@@ -87,7 +88,9 @@ Every command but `explain` runs `check` first and stops at a finding.
 A snapshot that `test` wrote or passed is one `verify` passes, unless `verify` runs out of tries.
 
 `prove` prints one `init` line per service invariant and, for each target, one line per input kind whose step can break it.
+A commute target gets one line per two own kinds it names instead.
 A step line asks the solver for a state where every invariant holds and an input whose step breaks the target.
+A commute line asks for any state of the right shape where the two orders of the two effects end differently.
 Its `assumes` lists the invariants it took as holding that this run did not prove.
 The semantics discharges them itself, since a step that breaks an invariant faults and leaves the state as it was.
 The list matters for an implementation that does not roll a faulting step back.
@@ -95,15 +98,17 @@ A commute line names each own effect by what its send writes, never by its place
 
 `explore` searches the states the service reaches, breadth first, on the inputs the scope generates.
 A field takes the values the model lists for its input kind, and an id field takes the ids the state holds, the outside ids the spec names, and the kind's `outside_ids`.
-Wherever a time enters a step, `explore` tries the instants the state holds, each moved by every length of time the spec writes, with the millisecond before and after. For one step, this covers every time, as the regions of a timed automaton do (Alur and Dill, 1994).
+Wherever a time enters a step, `explore` tries the instants the state holds, each moved by every length of time the spec writes, with the millisecond before and after.
+As far as a step only compares a time with those moved instants, these tries cover every time for one step, as the regions of a timed automaton do (Alur and Dill, 1994).
 Two states that differ only in the numbers of their fresh ids, kept in the same order, or by moving every instant alike, are one state, since no step can tell them apart.
 The search stops at `explore_depth` inputs or `explore_states` states, never by wall time, and every scoped line names the coverage it reached.
 `explore` also writes a run for each pair of input kinds, one right after the other, so an implementation sees both orders of any two kinds.
 That is the transition-pair criterion of model-based testing (Chow's switch cover, 1978).
 
 `search` unrolls runs one input longer each time, up to `steps` inputs, and splits each length into cubes by the input kinds of the last steps.
-A `Search.unreached` or `Search.unsettled` line does not rest on the search's own code being right.
-The search writes a certificate of its cubes, and a small checker in Lean accepts the line only where the cubes cover the length, as a SAT solver's unsat answer rests on a DRAT proof.
+A `Search.unreached` or `Search.unsettled` line does not rest on how the search picks and splits its cubes.
+The search writes a certificate of its cubes, and a small checker in Lean accepts the line only where the cubes cover the length.
+That each cube's unsat answer answers that cube's question rests on the code that hands each answer to its question, which the trusted base lists.
 
 ## explore and search own their directory
 
@@ -137,6 +142,7 @@ Everything between them is proved or checked.
 - The Lean kernel checks every proof, and the Lean compiler builds the engine.
 - Lean's JSON printer and parser stand between wire values and a trace's text.
 - The code that runs the solver jobs and hands each answer to its question, as TLAPS trusts its proof manager to send every obligation.
+- The script printer, which writes a question as SMT-LIB text: its declarations, the numbers it gives datatypes in order of first use, the sorts of its `define-fun` lines, and the names it reads back from an answer. The theorems speak of the script as a Lean value and prove the text of its terms. `smt-check` tests the printer by having Z3 read every kind of script.
 - Z3, for an unsat answer to the script it read. A sat answer is not trusted, because Lean decodes the solver's model and recomputes the counterexample or replays the run. The answer cache keys each answer by the SHA-256 of its script and of the Z3 build, so a cached answer is trusted the same way.
 - The engine's determinism. `prove` first looks an answer up by a key of the engine, the program it loaded and the question, without building the script, so it trusts the engine to build the same script from the same program.
 - SMT-LIB. Lean states the standard's meaning of each term, and you trust that Z3 implements it. Division by 0, a declared function, and a selector applied to another constructor are free in a model, as the standard leaves them. Strings hold code points up to U+2FFFF, the standard's string domain, and a spec's strings hold no other.
@@ -148,8 +154,11 @@ Everything between them is proved or checked.
 These are what 0.7.0 does not check or does not prove, with what is planned for each.
 
 - Each service is checked alone. A subscribed event may hold any value of its source's type, whatever the publishing service can emit, so a verdict about one service can rest on an event no publisher sends. No line checks that what one service publishes matches what another expects, nor any property that spans services. Planned for 0.8.0: a publisher declares what it emits and tazuna checks that, a subscriber relies only on that declaration, and properties across services are checked under delay, loss and reordering.
-- `explore` covers the times one step can tell apart, not those a later step can. A state that keeps an instant to a later step, which the scope lists as `keptTimes` under `uncoveredTimes`, can need a time that sums several lengths. For example, a step at time 0 stores `now + 1000 ms`, a clock line goes to `t`, a step stores `now + 50 ms`, and a later step needs its time `y` with `y + 30 ms` after the second instant, `y + 10 ms` before it, `y + 200 ms` before the first and `y + 210 ms` after it. That holds only for `t` from 752 to 778, where `explore` tries no time, and `search` reaches it at `t` = 752. Where the scope lists any `uncoveredTimes`, `explore` prints `Explore.inconclusive` instead of a line that says it found no run, and `search` judges the target within `steps`. Planned for 0.8.0, in the same design as delay between services: measure what stays uncovered, then choose between longer searches and zones as UPPAAL keeps them.
-- No theorem yet says that a commute question's counterexample is one whose orders Lean finds different as the question compares them. Where Lean finds them the same, the engine reports a bug.
+- `explore` covers the times one step can tell apart, not those a later step can. A service that keeps an instant from one step to a later one lists `keptTimes` under the scope's `uncoveredTimes`, because a later step can need a time that sums several lengths, such as one between two stored deadlines. Every service with a timer or a response keeps one, since its records keep each deadline. Where the scope lists any `uncoveredTimes`, `explore` prints `Explore.inconclusive` for each target it finds no run of, instead of a line that says it found no run. A target a fault breaks and a behavior target that `prove` left open then go on to `search`, which judges them within `steps`. A response, a commute target and a target that `prove` holds only within the slots keep `prove`'s verdict where it gave one. A pair of input kinds, which `prove` never judges, ends with `Explore.inconclusive`. Planned for 0.8.0, in the same design as delay between services: measure what stays uncovered, then choose between longer searches and zones as UPPAAL keeps them.
+- Which services compare times only with the instants they hold, moved by written lengths, is read off the spec's source. `explore` lists every other use, such as computing a time, under the scope's `uncoveredTimes`. No theorem yet ties that reading to the step, so the one-step coverage behind `Explore.unreached`, `Explore.notViolated` and `Explore.pairUnseen` rests on it. Planned for 0.8.0 with the zones: a theorem that a step with no listed use acts alike on two times that lie on the same side of every tried instant.
+- `explore` checks a commute target only at the steps in progress that the semantics' order of a cascade passes. A cascade in which another order reaches a step in progress where the two effects end differently can still get `Explore.notViolated`. Planned: check every step in progress that any order of the cascade reaches, as the theorem behind `prove`'s commute lines needs.
+- A commute question compares the events, requests and own effects that the two orders leave by the codes of their values, not by the values. A bag or a table inside one of them has more than one code, so two orders that leave equal values can still give the question a counterexample. Lean then finds the two orders the same, and the run ends with `Internal.engine` (exit 4). Planned: compare them by value, as the question already compares records and instance tables.
+- A response line of one input kind speaks of the steps that its kind's questions cover and that no other kind's questions cover. No theorem yet shows that two kinds' questions never cover one step. A response's `Target.final` rests on every kind's lines together and does not need it.
 - A written trace whose run starts with a clock line that moves time is read by `verify` from that line's time, where the line keeps the time instead of moving it from 0. No theorem shows that the two readings agree.
 - `check` reads the sends in the spec's source to find which commands a service runs as `Own`. A send whose handle it cannot pin down, such as a handle passed as a value, can still reach a command or query without `Own`, which is `Fault.invalidEffect` when it runs. The targets come from the same reading, so no target names that effect: where `explore` meets such a fault, it reports `Internal.engine`.
 - The `bounds` list in `scope` over-states lists. A list type that no value from outside or kept value holds appears with its longest literal, though it cannot grow.

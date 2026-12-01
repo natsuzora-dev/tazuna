@@ -67,7 +67,7 @@ So a spec cannot read an order it does not own:
 - A clock line fires one timer, the one it names, so timers due at one instant fire on separate clock lines in the order the log writes, as TLA+ makes each timer's firing its own action.
 
 The engine still runs own effects in one fixed order.
-`prove`'s commute lines check that no outcome depends on that order, and `explore` checks the ones `prove` leaves open on the cascades its runs reach.
+`prove`'s commute lines check that no outcome depends on that order, and `explore` checks the ones `prove` leaves open on the cascades its runs reach, at the steps the engine's order passes, as [Guarantees](guarantees.md) lists under Limits.
 Two own effects whose orders end differently, in a state a run reaches, are a bug in the spec, and the fix writes the order into the spec.
 
 ## A deadline is a value the records keep

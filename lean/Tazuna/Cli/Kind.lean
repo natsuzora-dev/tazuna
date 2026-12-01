@@ -100,8 +100,9 @@ inductive Tazuna.ExploreKind : Type
   /-- No run explore covered breaks the target: as `unreached`, of the runs whose steps before the last take
   place, and for a response of those whose clock lines pass no waiting timer. For a commute target, explore checked
   the cascade of every accepted transition it ran from a state it kept, and a run through a state it did not keep is
-  checked at the kept state it renames to. Not "proved": other inputs or a longer run may break it. Only where the
-  scope lists no `uncoveredTimes`, as for `unreached`. -/
+  checked at the kept state it renames to. It compares the two effects only at the steps in progress the semantics'
+  order of the cascade passes, not at those another order reaches. Not "proved": other inputs or a longer run may
+  break it. Only where the scope lists no `uncoveredTimes`, as for `unreached`. -/
   | notViolated
   /-- A run from the initial state on the scope's inputs whose last two steps take an input of the pair's first kind,
   which the service accepts and which changes its state, and then one of its second kind, and every step of which
@@ -193,8 +194,8 @@ inductive Tazuna.Kind : Type
   | explain
   /-- The engine's version, which is the Gleam package's: `tazuna-engine` with no arguments prints it. -/
   | version
-  /-- A measure of the run is within the model's budget for it. A measure depends on the spec, the model, `--only`
-  and the engine, never on the machine, the schedule or the cache. A run prints one Budget line per budget it
+  /-- A measure of the run is within the model's budget for it. A measure depends on the spec, the model, `--only`,
+  the engine and the Z3 build, never on the machine, the schedule or the cache. A run prints one Budget line per budget it
   measures, before its `Target.final` lines, and none when it is left unfinished. -/
   | budgetWithin
   /-- A measure of the run is over the model's budget for it, so the run fails: change the spec or the model so the
