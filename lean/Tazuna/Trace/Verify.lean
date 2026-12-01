@@ -1221,18 +1221,15 @@ decreasing_by
     exact Prod.Lex.right _ (Prod.Lex.right _ (Cands.narrow_lt hb hk h2))
 end
 
-/-- Replays the lines after the header, each with its line number. -/
-def replay (lines : List (Nat × Line)) : Verdict := (readFrom T v tryCap (State.init v) {} lines).1
-
 /-- The time a trace starts at: its first line's. A trace with no line steps nowhere, so any time does. -/
 def origin : List (Nat × Line) → Int
   | (_, l) :: _ => l.time
   | [] => 0
 
-/-- Replays a trace from the initial state at the trace's origin, so a trace may write its implementation's own clock
-values: only the differences between its times carry meaning. The initial state holds no instant but its time, and the
-step reads no origin of time (`step_shift`), so this is the replay from time 0 of the trace with every time moved back
-by the origin. -/
+/-- Replays the lines after the header, each with its line number, from the initial state at the trace's origin, so a
+trace may write its implementation's own clock values: the initial state holds no instant but its time, and a step
+on states and inputs whose instants all move alike moves its result's alike (`step_shift`). A trace that reads from
+the initial state at time 0, as every trace tazuna writes does, reads from its origin too (`reads_origin`). -/
 def replayAt (lines : List (Nat × Line)) : Verdict :=
   (readFrom T v tryCap { State.init v with now := origin lines } {} lines).1
 

@@ -29,7 +29,7 @@ def responseTrace (chk : Ir.Checked P T v) (resp : ResponseV v.records v.event) 
 tries, and its run from the initial state violates the response as the semantics defines it (`ResponseV.Violated`). -/
 theorem response_trace {chk : Ir.Checked P T v} (hv : v.Equivariant) {resp : ResponseV v.records v.event}
     {xs : List (Input v)} {tr : TraceFile} (h : responseTrace chk resp xs = .ok tr) :
-    Reads T v (State.init v) {} tr.numbered ∧ resp.Violated ((run T v (State.init v) xs).2.map Result.moment) := by
+    Reads T v { State.init v with now := origin tr.numbered } {} tr.numbered ∧ resp.Violated ((run T v (State.init v) xs).2.map Result.moment) := by
   unfold responseTrace at h
   split at h
   · rename_i hvi
@@ -57,7 +57,7 @@ and every step of its run from the initial state takes place, ending with an acc
 and then an input of its second. -/
 theorem pair_trace {chk : Ir.Checked P T v} (hv : v.Equivariant) {a b : InputKind} {ys : List (Input v)}
     {x y : Input v} {tr : TraceFile} (h : pairTrace chk a b ys x y = .ok tr) :
-    Reads T v (State.init v) {} tr.numbered ∧ TakenRun T (State.init v) (ys ++ [x, y]) ∧
+    Reads T v { State.init v with now := origin tr.numbered } {} tr.numbered ∧ TakenRun T (State.init v) (ys ++ [x, y]) ∧
       inputKind T v (run T v (State.init v) ys).1 x = some a ∧
       (step T v (run T v (State.init v) ys).1 x).outcome.isAccepted = true ∧
       inputKind T v (step T v (run T v (State.init v) ys).1 x).state y = some b := by
@@ -87,7 +87,7 @@ do not commute from it (`commute_violates`): a run reaches the state, so the ord
 the spec. -/
 theorem commute_trace {chk : Ir.Checked P T v} (hv : v.Equivariant) {k1 k2 : Ir.OwnKey} {ys : List (Input v)}
     {x : Input v} {tr : TraceFile} (h : commuteTrace chk k1 k2 ys x = .ok tr) :
-    Reads T v (State.init v) {} tr.numbered ∧ TakenRun T (State.init v) (ys ++ [x]) ∧
+    Reads T v { State.init v with now := origin tr.numbered } {} tr.numbered ∧ TakenRun T (State.init v) (ys ++ [x]) ∧
       ∃ a, begins T (run T v (State.init v) ys).1 x = some a ∧ ∃ b ∈ cascadeStates T v.cascadeNat a, ∃ i j,
         ∃ (hi : i < b.own.length) (hj : j < b.own.length), i ≠ j ∧ ownKindOf k1 b.own[i] = true ∧
           ownKindOf k2 b.own[j] = true ∧

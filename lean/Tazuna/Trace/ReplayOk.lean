@@ -1287,6 +1287,98 @@ theorem input_reads (chk : Ir.Checked P T v) (ho : Ordered T v) {w : Run v} {s :
 
 end Sim
 
+section Origin
+variable {T : List TypeDecl} {v : ServiceV}
+
+/-- The initial state holds no machine instance, so a clock line from it keeps every firing bound, at any time. -/
+theorem timely_init (now t : Int) : timely ({ State.init v with now := now } : State v) t = true := by
+  simp only [timely, State.init]
+  generalize v.machines = ms
+  induction ms with
+  | nil => rfl
+  | cons m ms ih =>
+    simp only [PerMachine.ofFn, PerMachine.toSigma_cons, List.all_cons, ih, Bool.and_true]
+    split <;> rfl
+
+/-- A clock line the initial state takes steps alike from the initial state at the line's time: either way it moves
+time to the line's, and the initial state holds no instance whose firing bound the move could pass. -/
+theorem step_init_clock {t : Int} {k : Option (TimerRef v)}
+    (h : (step T v (State.init v) (.clock t k)).outcome.taken = true) :
+    step T v { State.init v with now := t } (.clock t k) = step T v (State.init v) (.clock t k) := by
+  have hs : clockRefusal (State.init v) t = none := by
+    cases hc : clockRefusal (State.init v) t with
+    | none => rfl
+    | some w => simp [step, begin, hc, Halt.outcome, Outcome.taken] at h
+  have hs' : clockRefusal ({ State.init v with now := t } : State v) t = none := by
+    simp [clockRefusal, timely_init]
+  cases hfire : fire ({ State.init v with now := t } : State v) k with
+  | none => simp [step, begin, hs, hfire, Halt.outcome, Outcome.taken] at h
+  | some p =>
+    simp only [step, begin, base, hs, hfire, Begun.finish_cascade, finish] at h
+    simp only [step, begin, base, hs']
+    erw [hfire]
+    simp only [Begun.finish_cascade, finish]
+    cases ha : (start { state := p.1 } p.2 >>= settle T v.cascadeNat) with
+    | error f => simp [ha, ended, Outcome.taken] at h
+    | ok a =>
+      rw [ha] at h
+      cases hi : invariants a.state with
+      | nil => simp [hs, finish, ha, ended, hi]
+      | cons b bs => simp [ended, hi, Outcome.taken] at h
+
+/-- A clock line reads as a clock line at its own time. -/
+theorem readIn_clock {s : State v} {b : Bind} {t : Int} {k : Option (String × Wire)} {x : Input v}
+    {a : Option String} (h : readIn T v s b (.clock t k) = .ok (x, a)) : ∃ k', x = .clock t k' := by
+  cases k with
+  | none => cases h; exact ⟨_, rfl⟩
+  | some p =>
+    obtain ⟨name, w⟩ := p
+    simp only [readIn] at h
+    split at h
+    · split at h
+      · simp only [Except.ok.injEq, Prod.mk.injEq] at h
+        exact ⟨_, h.1.symm⟩
+      · cases h
+    · cases h
+
+/-- The initial state is at time 0. -/
+theorem init_now_zero : ({ State.init v with now := 0 } : State v) = State.init v := rfl
+
+/-- Where verify reads an in line from the initial state, it reads it alike from the initial state at the line's time:
+a line other than a clock line is read only at the state's time, 0, and a clock line moves time to its own. -/
+theorem stepIn_init {b : Bind} {n : Nat} {l : Line} {re : Result v × List (Expect v)}
+    (h : stepIn T v (State.init v) b n l = .ok re) : stepIn T v { State.init v with now := l.time } b n l = .ok re := by
+  by_cases h0 : l.time = 0
+  · rw [h0, init_now_zero]; exact h
+  cases l
+  case clock t k =>
+    have hr : ∀ s : State v, readIn T v s b (.clock t k) = readIn T v (State.init v) b (.clock t k) := fun s => by
+      cases k <;> rfl
+    simp only [stepIn, Line.time, hr] at h ⊢
+    split at h
+    · cases h
+    · cases h
+    · rename_i x a hx
+      have hc : ∃ k', x = .clock t k' := readIn_clock hx
+      obtain ⟨k', rfl⟩ := hc
+      have ht : (step T v (State.init v) (.clock t k')).outcome.taken = true := by
+        revert h; split <;> simp [Outcome.taken, *]
+      rw [step_init_clock ht]
+      exact h
+  all_goals
+    simp only [Line.time] at h0
+    simp [stepIn, readIn, State.init, h0, bind, Except.bind, throw, throwThe, MonadExceptOf.throw] at h
+
+/-- A trace that reads as the spec from the initial state reads so from the initial state at the trace's origin, where
+verify starts (`replayAt_iff`). -/
+theorem reads_origin {b : Bind} {lines : List (Nat × Line)} (h : Reads T v (State.init v) b lines) :
+    Reads T v { State.init v with now := origin lines } b lines := by
+  cases h with
+  | nil => exact .nil _ _
+  | cons hs hg hm hr => exact .cons (stepIn_init hs) hg hm hr
+
+end Origin
+
 section Run
 variable {T : List TypeDecl} {v : ServiceV} {P : List AnySite}
 
@@ -1390,12 +1482,13 @@ theorem init_same (hc : v.records.comparable = true) : StateSame (State.init v) 
   | nil => trivial
   | cons m ms ih => exact ⟨trivial, ih⟩
 
-/-- A trace explore or search writes for a run from the initial state reads as the spec, so verify replays it as passed unless
-it runs out of tries (`replayAt_iff`): where no step of the run faults and each input carries only ids from outside and
-ids an earlier out line showed. -/
+/-- A trace explore or search writes for a run from the initial state reads as the spec from the initial state at its
+first line's time (`reads_origin`), where verify starts, so verify replays it as passed unless it runs out of tries
+(`replayAt_iff`): where no step of the run faults and each input carries only ids from outside and ids an earlier out
+line showed. -/
 theorem traceOf_reads (chk : Ir.Checked P T v) (ho : Ordered T v) {xs : List (Input v)}
     (hnf : TakenRun T (State.init v) xs) (hkn : knownRun T [] (State.init v) xs = true) {tr : TraceFile}
-    (h : traceOf T v xs = .ok tr) : Reads T v (State.init v) {} tr.numbered := by
+    (h : traceOf T v xs = .ok tr) : Reads T v { State.init v with now := origin tr.numbered } {} tr.numbered := by
   unfold traceOf at h
   simp only [bind, Except.bind] at h
   split at h
@@ -1409,7 +1502,7 @@ theorem traceOf_reads (chk : Ir.Checked P T v) (ho : Ordered T v) {xs : List (In
   simp only [List.nil_append] at hL
   have := hreads 0
   rw [← hL] at this
-  exact this
+  exact reads_origin this
 
 end Run
 

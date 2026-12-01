@@ -277,11 +277,11 @@ def foundTrace {P : List AnySite} {T : List TypeDecl} {v : ServiceV}
     | some (r, k) => .error s!"{r.outcome.summary} at step {k + 1}"
     | none => .error "does not take every step"
 
-/-- A found run's trace reads as the spec from the initial state, so verify replays it as passed unless it runs out
-of tries (`replayAt_iff`). -/
+/-- A found run's trace reads as the spec from the initial state at its first line's time, so verify replays it as
+passed unless it runs out of tries (`replayAt_iff`). -/
 theorem foundTrace_reads {P : List AnySite} {T : List TypeDecl} {v : ServiceV}
     {chk : Ir.Checked P T v} (hv : v.Equivariant) {xs : List (Input v)} {tr : TraceFile}
-    (h : foundTrace chk xs = .ok tr) : Reads T v (State.init v) {} tr.numbered := by
+    (h : foundTrace chk xs = .ok tr) : Reads T v { State.init v with now := origin tr.numbered } {} tr.numbered := by
   unfold foundTrace at h
   split at h
   · rename_i hnf
@@ -395,12 +395,12 @@ def reachTrace {P : List AnySite} (chk : Checked P T v) (xs : List (Input v)) :
   let tr ← foundTrace chk xs
   if lastHits T v g xs then .ok tr else .error "misses the target"
 
-/-- T6: a written trace reaches its target. Its lines read as the spec from the initial state, so verify replays them
-as passed unless it runs out of tries (`replayAt_iff`), and the last step of its run from the initial state shows a
+/-- T6: a written trace reaches its target. Its lines read as the spec from the initial state at its first line's time,
+so verify replays them as passed unless it runs out of tries (`replayAt_iff`), and the last step of its run from the initial state shows a
 class the target aims at. -/
 theorem reach_trace {P : List AnySite} {chk : Checked P T v} (hv : v.Equivariant)
     {xs : List (Input v)} {tr : TraceFile} (h : reachTrace T v g chk xs = .ok tr) :
-    Reads T v (State.init v) {} tr.numbered ∧
+    Reads T v { State.init v with now := origin tr.numbered } {} tr.numbered ∧
       ∃ ys x, xs = ys ++ [x] ∧ Hits T v g x (step T v (run T v (State.init v) ys).1 x) := by
   simp only [reachTrace, bind, Except.bind] at h
   split at h
@@ -441,7 +441,7 @@ def breakTrace (xs : List (Input v)) : Except String (TraceFile × Fault) :=
           match traceOf T v xs with
           | .error (.fault _ _ lines) =>
             let tr : TraceFile := ⟨v.name, lines⟩
-            match replay T v tr.numbered with
+            match replayAt T v tr.numbered with
             | .fault n f' =>
               if n == lines.length + 1 && g.covers f' then .ok (tr, f)
               else .error s!"replays to a fault at line {n}, not to the target's at its last"
@@ -458,7 +458,7 @@ theorem break_trace {xs : List (Input v)} {tr : TraceFile} {f : Fault}
     (h : breakTrace T v g xs = .ok (tr, f)) :
     ∃ ys x, xs = ys ++ [x] ∧ TakenRun T (State.init v) ys ∧
       (step T v (run T v (State.init v) ys).1 x).outcome = .fault f ∧ g.covers f = true ∧
-      ∃ f', replay T v tr.numbered = .fault (tr.lines.length + 1) f' ∧ g.covers f' = true := by
+      ∃ f', replayAt T v tr.numbered = .fault (tr.lines.length + 1) f' ∧ g.covers f' = true := by
   unfold breakTrace at h
   split at h
   · cases h

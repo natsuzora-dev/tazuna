@@ -94,10 +94,10 @@ def scenarioTrace (chk : Ir.Checked P T v) (steps : List (StepV v.records v.even
     | .ok tr => pure tr
     | .error _ => absurd h (by obtain ⟨tr, h'⟩ := traceOf_ok chk hnf; rw [h']; nofun)
 
-/-- A scenario's trace reads as the spec from the initial state, so verify replays it as passed unless it runs out of
-tries (`replayAt_iff`). -/
+/-- A scenario's trace reads as the spec from the initial state at its first line's time, so verify replays it as
+passed unless it runs out of tries (`replayAt_iff`). -/
 theorem scenarioTrace_reads {chk : Ir.Checked P T v} (hv : v.Equivariant) {steps : List (StepV v.records v.event v.caller)}
-    {tr : TraceFile} (h : scenarioTrace chk steps = .ok tr) : Reads T v (State.init v) {} tr.numbered := by
+    {tr : TraceFile} (h : scenarioTrace chk steps = .ok tr) : Reads T v { State.init v with now := origin tr.numbered } {} tr.numbered := by
   unfold scenarioTrace at h
   simp only [bind, Except.bind] at h
   split at h
