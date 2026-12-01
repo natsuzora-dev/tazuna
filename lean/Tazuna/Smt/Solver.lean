@@ -130,6 +130,21 @@ theorem states it, so where it happens it is an engine bug, never a spec's undec
 def noText : String :=
   "the script has a shared term without a sort; the encoder builds none (unproved)"
 
+/-- Writes `text` to the cache file `file` so that no reader sees part of it: into a part file this writer creates
+for itself, renamed over `file` once written, as mkstemp and rename do. Jobs that ask one script, or runs that share a
+cache, write one file at once; a shared part name let one writer truncate or rename away the other's. -/
+def writeWhole (file : System.FilePath) (text : String) : IO Unit := do
+  let pid ← IO.Process.getPID
+  for k in List.range 1024 do
+    let part : System.FilePath := s!"{file}.{pid}-{k}.part"
+    -- writeNew fails where the name is taken, by a writer that is still writing or by a run that stopped mid-write.
+    let claimed ← try IO.FS.withFile part .writeNew (·.putStr text); pure true
+      catch | .alreadyExists .. => pure false | e => throw e
+    if claimed then
+      IO.FS.rename part file
+      return
+  throw (.userError s!"no free part file name beside {file}")
+
 /-- Runs the keyed script, or reads its answer from the cache directory `dir` under its key, as ccache and Bazel key
 results by a digest of their inputs, so the cache keeps no script. The text holds the solver's header (resource limit,
 seeds) and `dir` is the z3 build's (`Solver.digest`), so a raised limit or another z3 asks again. Only a decided answer is kept
@@ -144,10 +159,7 @@ def Solver.runKeyed (s : Solver) (dir : System.FilePath) (q : Keyed) : IO Answer
     let a := (Answer.parse out).named q.names.back
     if a.decided then
       IO.FS.createDirAll dir
-      -- A run stopped mid-write leaves no answer file to misread.
-      let partFile := answerFile.withExtension "part"
-      IO.FS.writeFile partFile out
-      IO.FS.rename partFile answerFile
+      writeWhole answerFile out
     return a
 
 /-- What asking a question gave: an answer with the keyed script that gave it, whose kept answer it is; no
@@ -240,9 +252,7 @@ def Solver.ask (s : Solver) (dir : System.FilePath) (direct : String) (script : 
   | .ok (a, q) =>
     if a.decided then
       IO.FS.createDirAll (dir / "direct")
-      let partFile := entry.withExtension "part"
-      IO.FS.writeFile partFile (entryText q)
-      IO.FS.rename partFile entry
+      writeWhole entry (entryText q)
     return .ok a
 
 /-- A question to the solver that owns its call: the script and how its answer reads as a result. Nothing pairs answers with questions by position. -/
