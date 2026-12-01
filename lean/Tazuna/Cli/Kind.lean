@@ -85,7 +85,8 @@ inductive Tazuna.ExploreKind : Type
   | reached
   /-- No run explore covered shows the target's class at any step: every run of at most `depth` inputs, or of any
   length where it stopped `exhausted`, on the inputs the scope generates (the line's `scope`), on which its `assumes` hold. Not
-  "unreachable": other inputs or a longer run may reach it. -/
+  "unreachable": other inputs or a longer run may reach it. Only a service whose scope lists no `uncoveredTimes` gets
+  it: elsewhere explore prints no line for a target it finds no run of, as for `notViolated` and `pairUnseen`. -/
   | unreached
   /-- A run from the initial state on the scope's inputs whose steps before the last fault nowhere and whose last
   step faults by a fault the target covers, or, for a response, a run whose clock lines pass no waiting timer and
@@ -96,7 +97,8 @@ inductive Tazuna.ExploreKind : Type
   /-- No run explore covered breaks the target: as `unreached`, of the runs whose steps before the last fault
   nowhere, and for a response of those whose clock lines pass no waiting timer. For a commute target, explore checked
   the cascade of every accepted transition it ran from a state it kept, and a run through a state it did not keep is
-  checked at the kept state it renames to. Not "proved": other inputs or a longer run may break it. -/
+  checked at the kept state it renames to. Not "proved": other inputs or a longer run may break it. Only where the
+  scope lists no `uncoveredTimes`. -/
   | notViolated
   /-- A run from the initial state on the scope's inputs whose last two steps take an input of the pair's first kind,
   which the service accepts and which changes its state, and then one of its second kind, and no step of which faults:
@@ -106,7 +108,8 @@ inductive Tazuna.ExploreKind : Type
   /-- No run of the line's coverage, on which no step faults, takes an input of the pair's first kind, which the
   service accepts and which changes its state (no renaming of ids and instants relates the states before and after
   it), and right after it one of the second kind. A first kind whose inputs never change the state, such as an event
-  the service ignores, has no such run. Not "never": other inputs or a longer run may take the pair. -/
+  the service ignores, has no such run. Not "never": other inputs or a longer run may take the pair. Only where the
+  scope lists no `uncoveredTimes`. -/
   | pairUnseen
   /-- What explore covered of the service: the states it first reached at each depth (`states`, from the initial
   state's 1), the transitions it checked, and why it stopped (`stopped`): it saw every state the scope's inputs reach

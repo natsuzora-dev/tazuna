@@ -319,6 +319,11 @@ def timeUses (v : ServiceV) : List Ir.TimeUse :=
     (if (inputTys v).any (fun (_, _, tys) => instantCounts tys ≥ 2) then [.inputTimes] else []) ++
     if instantCounts (keptTys v) > 0 then [.keptTimes] else []
 
+/-- Whether explore's line for a target of the service that it finds no run of judges the target: only where
+`timeUses` lists nothing. Elsewhere the line would speak of times explore never tried, so explore prints none; a target
+`Target.route` sends on to search goes there, and any other keeps prove's lines as its verdict. -/
+def judgesUnmet (v : ServiceV) : Bool := (timeUses v).isEmpty
+
 /-- Whether a request kind is a command's: it has a rejection type. -/
 def requestKind {e : Ty} (r : RequestV e) : DeclKind := requestKindOf r.rejection
 

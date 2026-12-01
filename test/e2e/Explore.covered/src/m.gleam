@@ -1,6 +1,8 @@
 import gleam/option.{None}
 import tazuna.{type Ctx}
+import tazuna/date.{type Date}
 import tazuna/duration
+import tazuna/instant.{type Instant}
 
 pub type Records {
   Records(total: Int)
@@ -12,6 +14,10 @@ pub type Event {
 
 pub type Caller {
   User
+}
+
+pub type Booking {
+  Booking(by: tazuna.Id, day: Date, from: Instant, until: Instant)
 }
 
 fn apply(ctx: tazuna.ApplyCtx(Records), e: Event) -> Records {
@@ -32,13 +38,35 @@ fn add() -> tazuna.Command(Records, Event, Caller, Int, tazuna.Never) {
   )
 }
 
+fn schedule() -> tazuna.Command(Records, Event, Caller, Booking, tazuna.Never) {
+  tazuna.command(
+    name: "schedule",
+    callers: [tazuna.Outside(User)],
+    accepts: fn(b: Booking) { [#("after the epoch", days(b.day) > 0)] },
+    decide: fn(c: Ctx(Records, Booking, Caller)) {
+      case instant.is_before(c.input.from, c.input.until) {
+        True -> Ok([Added(days(c.input.day))])
+        False -> Ok([])
+      }
+    },
+    ensures: fn(_c: Ctx(Records, Booking, Caller), _r: Records) { [] },
+  )
+}
+
+fn days(d: Date) -> Int {
+  date.days_between(from: date.from_epoch_day(0), to: d)
+}
+
 fn counter() -> tazuna.Service(Records) {
   tazuna.service(
     name: "counter",
     init: Records(total: 0),
     apply: apply,
     subscribes: [],
-    declares: [tazuna.declare_command(add())],
+    declares: [
+      tazuna.declare_command(add()),
+      tazuna.declare_command(schedule()),
+    ],
     machines: [],
     reactions: [],
     invariants: fn(r: Records) { [#("below three", r.total < 3)] },
