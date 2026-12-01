@@ -84,7 +84,7 @@ inductive Tazuna.ExploreKind : Type
   trace is written, the first such run explore met, so one of the fewest inputs. -/
   | reached
   /-- No run explore covered shows the target's class at any step: every run of at most `depth` inputs, or of any
-  length where it stopped `exhausted`, on the inputs the scope generates (the line's `scope`), on which its `assumes` hold. Not
+  length where it stopped `exhausted`, on the inputs the scope generates, on which its `assumes` hold. Not
   "unreachable": other inputs or a longer run may reach it. Only a service whose scope lists no `uncoveredTimes` gets
   it, as `notViolated` and `pairUnseen`: elsewhere explore prints `inconclusive`. -/
   | unreached
@@ -116,18 +116,16 @@ inductive Tazuna.ExploreKind : Type
   it. The target's verdict is what another stage says of it: search's line where it goes on there, else prove's; only
   a target no stage judged, such as a pair of input kinds, ends with this kind. -/
   | inconclusive
-  /-- What explore covered of the service: the states it first reached at each depth (`states`, from the initial
-  state's 1), the transitions it checked, and why it stopped (`stopped`): it saw every state the scope's inputs reach
-  (`exhausted`), the state cap stopped it before its depth (`capped`), or it reached its depth (`depth`). Every other line of the service names the same coverage. -/
+  /-- What explore covered of the service. Every other line explore prints for the service rests on this coverage. -/
   | covered
 deriving DecidableEq
 
 /-- Why a question or a trace has no verdict. -/
 inductive Tazuna.UndecidedKind : Type
-  /-- The solver answered unknown: its resource limit, which stops it at the same point on every machine, ran out
-  (`why` is `resourceLimit`), or it could not decide the question. What makes a question hard is in the spec: `*`, `/` or `%`
-  between two values neither of which is a literal (nonlinear arithmetic), and strings joined with `<>`, measured with
-  `length` or put in order (bag items, machine keys). A smaller scope or a larger `resource_limit` may decide it. -/
+  /-- The solver answered unknown: its resource limit ran out, or it could not decide the question. What makes a
+  question hard is in the spec: `*`, `/` or `%` between two values neither of which is a literal (nonlinear
+  arithmetic), and strings joined with `<>`, measured with `length` or put in order (bag items, machine keys). A
+  smaller scope or a larger `resource_limit` may decide it. -/
   | unknown
   /-- The spec uses what the encoding has no terms for, verify ran out of tries to bind the trace's names to the
   spec's ids, or search's solver model failed its replay in Lean: the run it decodes to does not reach the target,
@@ -142,10 +140,8 @@ inductive Tazuna.InternalKind : Type
   | invalidIr
   /-- The converter could not make sense of a module that `gleam build` accepted: a converter bug. -/
   | convert
-  /-- The engine met a state its proofs rule out, or that it checks at run time where no proof exists yet: the solver
-  printed what does not read as an answer (it crashed or ran out of memory), a search's job never ran, an encoder refused for a case the loaded program's types rule out
-  (`Smt.Unexpected`), or loading built types or sites that check validates and no theorem yet derives: two kept
-  functions with one site, or a type no rule of check's reads that has no SMT value. -/
+  /-- The engine reached a state its proofs or its run-time checks rule out: the solver printed no answer (it crashed
+  or ran out of memory), or the engine has a bug. The message says which; report a bug with the spec that shows it. -/
   | engine
 deriving DecidableEq
 
@@ -187,31 +183,24 @@ inductive Tazuna.Kind : Type
   | search (k : Tazuna.SearchKind)
   | explore (k : Tazuna.ExploreKind)
   | undecided (k : Tazuna.UndecidedKind)
-  /-- What a kind of line means, as `explain` prints it. -/
+  /-- One kind's meaning, from `explain <kind>`, or every kind's, from `explain` alone. -/
   | explain
   /-- The engine's version, which is the Gleam package's: `tazuna-engine` with no arguments prints it. -/
   | version
-  /-- A measure of the run is within the model's budget for it (`budgets`): `measure` names it, `value` is the run's
-  and `atMost` the budget's. The measures are the scripts the questions send the solver, an answer the cache keeps
-  counted as sent (`questions`), their bytes together (`scriptBytes`), the largest one's bytes (`largestScriptBytes`),
-  the states explore keeps over every service and depth (`states`, the sum of `Explore.covered`'s `states`), the
-  transitions it runs and checks over every service (`transitions`, the sum of its `transitions`), and the Undecided
-  lines (`undecided`). Each depends on the spec, the model, `--only` and the
-  engine, never on the machine, the schedule or the cache. A run prints one such line or `Budget.over` per budget it
-  measures, before its `Target.final` lines, and none where it is left unfinished. -/
+  /-- A measure of the run is within the model's budget for it. A measure depends on the spec, the model, `--only`
+  and the engine, never on the machine, the schedule or the cache. A run prints one Budget line per budget it
+  measures, before its `Target.final` lines, and none when it is left unfinished. -/
   | budgetWithin
-  /-- A measure of the run is over the model's budget for it, with the fields of `Budget.within`: the spec or the model
-  makes the run spend more than the budget allows, so one of the three must change. -/
+  /-- A measure of the run is over the model's budget for it, so the run fails: change the spec or the model so the
+  run spends less, or raise the budget. -/
   | budgetOver
   /-- The run's `--timeout` passed, or a solver ran past the wall-clock safety net of ten minutes per question, before
-  every target was done: the lines before this one are the ones a run without either prints for the finished targets,
-  and this line names which of the two stopped it (`cause`) and lists the targets left. Which targets finish depends on the machine; what a printed line says does
-  not. -/
+  every target was done: the lines before this one are the ones a run without either prints for the finished targets.
+  Which targets finish depends on the machine; what a printed line says does not. -/
   | unfinished
-  /-- A target's verdict as the run leaves it: the kind its lines in the last stage that took it give it, where that
-  line judges it; `Explore.inconclusive` judges nothing, so a target with an earlier verdict keeps it. A command ends
-  with one such line per target a stage it ran judged or explore took, after every other line, and none for a target
-  `--only` kept only some lines of or the run left unfinished. -/
+  /-- A target's verdict as the run leaves it. A command ends with one such line per target a stage it ran judged or
+  explore took, after every other line, and none for a target `--only` kept only some lines of or the run left
+  unfinished. -/
   | final
 
 namespace Tazuna

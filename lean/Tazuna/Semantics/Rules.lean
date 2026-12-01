@@ -27,7 +27,7 @@ inductive Illegal where
   /-- The records type or a machine's state type holds a function or a fresh-id source: the state is durable data, so
   every value of it can be written down, as a wire value can. -/
   | stateType
-  /-- A number the spec or a model writes is below its least value (`Least`): the service's `cascade`, a machine's
+  /-- A number the spec or a model writes is below its least value: the service's `cascade`, a machine's
   `late_by_at_most` and a response's `within` below 0; in a model, the `resource_limit` below 1 and a budget below 0, and in a scope
   `others_at_most`, a `create`'s `at_most` and `explore_depth` below 0, `steps`, `explore_states`, each of `waits` and a
   value set's `outside_ids` below 1. A bound of no slots or a deadline before its trigger means nothing, and a search of
@@ -39,20 +39,19 @@ inductive Illegal where
   /-- A command's rejection type is neither a custom type, Nil nor Never: a rejection names its reason in a type of
   the spec's own, and Never says the command never rejects. -/
   | rejection
-  /-- A machine's instance key type has no order the solver can encode (`Ty.orderable`): the canonical order of the
-  keys decides which instance reacts, starts and fires first, so the step encoding must compare keys. -/
+  /-- A machine's instance key type has no order the solver can encode: the order of the keys decides which instance
+  reacts, starts and fires first. A key is an Int, String, Date, Id or Bool, an enumeration, or a tuple or one-variant
+  record of these. -/
   | machineKey
   /-- The program makes an external command or query handle that no external declares with its name and types: an
   effect may request only what an external declares. -/
   | unknownHandle
   /-- The program makes a command, query, external command or external query handle whose name is no string literal:
-  a wire name is written once where it is defined, so check and the step encoding see which request a handle names. -/
+  a wire name is written once where it is defined, so check and prove see which request a handle names. -/
   | handleName
-  /-- A table inside the stored state, a type that crosses the wire or the values a kept function that returns data
-  captures has a key that is no plain value (`Ty.plain`): an entry is found by comparing keys, which the solver does on
-  plain values. A function that returns data can wait in a pending entry with its captures, as an `on_answer` does, so
-  the step encoding codes them as state. A function that returns effects runs in the step that makes it and no state
-  holds it, so its captures are only read, and a key comparison on them is an `==` that prove reports as a limit. -/
+  /-- A table inside the stored state, a type that crosses the wire, or what a kept function that returns data
+  (such as an `on_answer`) captures, has a key that holds a list, bag, table, function or type parameter: an entry is
+  found by comparing keys, which the solver does only on plain values. -/
   | tableKey
   /-- Two responses of a service share a name: a response line names its target by the response's name. -/
   | response
@@ -87,9 +86,9 @@ inductive Illegal where
   | outsideIdName
   /-- A model gives a service no scope or more than one, or a scope to a service its spec does not have; a scope's
   create bounds read records of another type than its service's; a value set names no input kind of its service, or
-  one input kind twice, or one leaf type twice; the model's budgets list one count twice. The scope is what prove,
+  one input kind twice, or one leaf type twice; the model's budgets list one measure twice. The scope is what prove,
   explore and search check a service in, so each service has exactly one, and every value set names what it tries; a
-  count has one budget, so no line's verdict hangs on which of two applies. -/
+  measure has one budget, so no line's verdict hangs on which of two applies. -/
   | model
 deriving Repr, DecidableEq
 

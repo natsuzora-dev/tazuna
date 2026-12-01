@@ -139,10 +139,9 @@ inductive Fault where
   | ensures (command : String) (rules : List String)
   /-- The step took more internal steps than `cascade`. -/
   | cascadeLimit
-  /-- An own effect asked for what its target does not accept (`Unaccepted`). Check's unknownHandle rule keeps a
-  target the spec does not list out of checked specs, and its callers rule keeps out an unlisted `Own` for every send
-  whose handle it can pin down; a send it cannot (a handle passed as a value, or a function that makes more than one)
-  can still run without `Own` listed. The step is defined for every service, so they stay faults. -/
+  /-- An own effect asked for what its target does not accept. check rules out a target no one declares, and an
+  unlisted `Own` wherever it can pin down which request a send names; a send it cannot pin down (a handle passed as a
+  value, or a function that makes more than one) can still run without `Own` listed, and faults here. -/
   | invalidEffect (name : String) (why : Unaccepted)
 deriving DecidableEq, Hashable
 

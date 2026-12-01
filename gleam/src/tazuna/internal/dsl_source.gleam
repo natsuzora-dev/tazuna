@@ -85,7 +85,7 @@ pub type Values
 /// The values of one leaf type that `explore` tries: Ints, Strings or Dates.
 pub type Domain
 
-/// At most how much of one count a run of the model may spend.
+/// At most how much of one measure a run of the model may spend.
 pub type Budget
 
 /// At most how many records one table of the records holds at any time.
