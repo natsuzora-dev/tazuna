@@ -18,8 +18,9 @@ kinds=$work/kinds
 "$1" >"$kinds"
 engine=$2
 dev=$3
-# shellcheck disable=SC2046 # one -pa directory per package
-launch() { erl -noshell -pa $(printf '%s ' "$dev"/erlang/*/ebin) -eval 'tazuna:main()' -extra "$@"; }
+ebin=$(printf '%s ' "$dev"/erlang/*/ebin)
+# shellcheck disable=SC2086 # one -pa directory per package
+launch() { erl -noshell -pa $ebin -eval 'tazuna:main()' -extra "$@"; }
 status=0
 "$1" --lines */stdout || status=1
 while read -r kind; do
@@ -29,11 +30,17 @@ for dir in */; do
   [ -d "$dir" ] || continue
   case=${dir%/}
   grep -qxF "$case" "$kinds" || { echo "e2e: test/e2e/$dir names no kind. Rename or remove it."; status=1; continue; }
-  args=$(cat "$case/args")
+  # A line of args is words separated by spaces, with no quoting: a character a shell would read as quoting or a
+  # pattern fails the case, so splitting a line, with patterns off, gives exactly its words.
+  if grep -q '[^A-Za-z0-9./_ -]' "$case/args"; then
+    echo "e2e: $case/args has a character other than letters, digits, '.', '/', '_', '-' and spaces."
+    status=1
+    continue
+  fi
   if [ -f "$case/ir.json" ]; then
     code=0
-    # shellcheck disable=SC2086 # args holds words to split
-    out=$("$engine" $args --ir "$case/ir.json") || code=$?
+    # shellcheck disable=SC2046 # the line's words
+    out=$(set -f && "$engine" $(cat "$case/args") --ir "$case/ir.json") || code=$?
     [ "$out" = "$(cat "$case/stdout")" ] || { printf 'e2e: %s printed\n%s\n' "$case" "$out"; status=1; }
     [ "$code" = "$(cat "$case/exit")" ] || { echo "e2e: $case exited $code, expected $(cat "$case/exit")"; status=1; }
     continue
@@ -46,7 +53,8 @@ for dir in */; do
   out=
   while IFS= read -r run || [ -n "$run" ]; do
     code=0
-    lines=$(cd "$work/$case" && TAZUNA_ENGINE="$engine" launch $run </dev/null) || code=$?
+    # shellcheck disable=SC2086 # the line's words
+    lines=$(cd "$work/$case" && set -f && TAZUNA_ENGINE="$engine" launch $run </dev/null) || code=$?
     out=${out:+$out
 }$lines
   done <"$case/args"
