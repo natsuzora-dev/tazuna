@@ -304,12 +304,20 @@ def stepFuns (v : ServiceV) : List AnyClosure :=
     v.responses.flatMap fun (⟨_name, after, then_, _within, _deadline⟩ : ResponseV v.records v.event) =>
       [after.any, then_.any]
 
+/-- The types of what the service keeps from one step to a later one: its records, each machine's key and state, a
+pending request of each shape (`shapes`), and its event where it has a response, as its waiting triggers are events
+that `then` reads. -/
+def keptTys (v : ServiceV) : List Ty :=
+  v.records :: pendingEntry (shapes v) :: v.machines.flatMap (fun m => [m.key, m.state]) ++
+    if v.responses.isEmpty then [] else [v.event]
+
 /-- The ways the service's steps compute with times that the times explore tries are not shown to cover: their uses
-of the time built-ins, in the kept functions they run (`stepFuns`) and every global those read, and `inputTimes` where
-one of its input kinds carries more than one instant. -/
+of the time built-ins, in the kept functions they run (`stepFuns`) and every global those read, `inputTimes` where
+one of its input kinds carries more than one instant, and `keptTimes` where what it keeps can hold an instant. -/
 def timeUses (v : ServiceV) : List Ir.TimeUse :=
   TimeUse.ofUses ((stepFuns v).flatMap fun r => r.2.uses fun _ e => e.primUses Prim.computesTime) ++
-    if (inputTys v).any (fun (_, _, tys) => instantCounts tys ≥ 2) then [.inputTimes] else []
+    (if (inputTys v).any (fun (_, _, tys) => instantCounts tys ≥ 2) then [.inputTimes] else []) ++
+    if instantCounts (keptTys v) > 0 then [.keptTimes] else []
 
 /-- Whether a request kind is a command's: it has a rejection type. -/
 def requestKind {e : Ty} (r : RequestV e) : DeclKind := requestKindOf r.rejection

@@ -440,10 +440,10 @@ def Defs.spans {G : List Ty} (defs : Defs G) : List Int :=
     | (p, .lit (.int n) :: _) => p.spanUnit.map (n * ·)
     | _ => none).mergeSort (· ≤ ·)).eraseDups
 
-/-- A way a spec computes with a time that the times explore tries are not shown to cover. `times_cover` and
-`clockTimes_cover` cover a step that compares a time only with the state's time or an instant the state holds, each
-moved by at most one length the spec writes as a literal or a wait: a time explore tries lies on the same side of each
-of those as any other time. -/
+/-- A way a service computes with a time that the times explore tries are not shown to cover. `times_cover` and
+`clockTimes_cover` cover one step: a step that compares the time it takes only with the state's time or an instant the
+node holds, each moved by at most one length the spec writes as a literal or a wait, cannot tell a tried time from any
+other time on the same side of each of those. -/
 inductive TimeUse where
   /-- `duration.to_milliseconds`: a duration read as an Int, on which arithmetic can tell any two times apart. -/
   | toMilliseconds
@@ -452,12 +452,19 @@ inductive TimeUse where
   | durationFromValue
   /-- `instant.diff`: a difference compared with another, or moving an instant, measures times against each other. -/
   | diff
-  /-- `instant.add` on an instant other than a context's `now`: moving an instant the spec moved before, in this step
-  or when an earlier step stored it, or one an input brought, adds two lengths, and explore spreads a time by one. -/
+  /-- `instant.add` on an instant other than a context's `now`: an input's instant moved by one length and compared
+  with the state's time moved by another sits two lengths from it, and explore spreads a time by one. Moving a kept
+  instant is listed too, though `keptTimes` already covers it. -/
   | sum
   /-- An input kind whose values hold more than one instant: a step can compare two of them with each other, and the
   times explore tries are on the right sides of the state's instants, not of each other. -/
   | inputTimes
+  /-- A state that can keep an instant from one step to a later one: in its records, a machine's key or state, a
+  pending request, or an event a response waits on. The time an earlier step took fixes what the state keeps, and a
+  later step compares those instants, each moved by a length, with each other and with its own time; whether such a
+  later comparison can hold depends on the earlier time against points that sum several lengths, which explore never
+  tries. -/
+  | keptTimes
 deriving DecidableEq
 
 def TimeUse.name : TimeUse → String
@@ -466,6 +473,7 @@ def TimeUse.name : TimeUse → String
   | diff => "diff"
   | sum => "sum"
   | inputTimes => "inputTimes"
+  | keptTimes => "keptTimes"
 
 /-- The time built-ins that compute with a time: the duration constructors, `to_milliseconds`, `instant.add` and
 `instant.diff`. -/
