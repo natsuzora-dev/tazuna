@@ -113,13 +113,10 @@ pub fn add_months_clamped(date: Date, months: Int) -> Date {
 /// The date that many months later (earlier when negative) on the same day of
 /// the month, or `None` when that month has no such day: January 31 plus a
 /// month is `None`.
-pub fn add_months_exact(date: Date, months: Int) -> Option(Date) {
-  let ymd = year_month_day(date)
+pub fn add_months_exact(start: Date, months: Int) -> Option(Date) {
+  let ymd = year_month_day(start)
   let #(year, month) = shift_month(ymd, months)
-  case ymd.day <= days_in_month(year, month) {
-    True -> Some(from_valid(year, month, ymd.day))
-    False -> None
-  }
+  date(year, month, ymd.day)
 }
 
 fn shift_month(ymd: YearMonthDay, months: Int) -> #(Int, Month) {
