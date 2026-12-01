@@ -1313,8 +1313,7 @@ theorem shapes_root {sh : PendingShape v.event} (hsh : sh ∈ shapes v) :
 theorem entry_ofService : Got (Layout.ofService c.program.defs v bnd) (pendingEntry (shapes v)) := by
   have chk := c.checked v hv
   obtain ⟨-, -, hep, -, -, -⟩ := stateTysOk_iff.1 chk.stateTysOk
-  exact (got_table (got_of_avail (avail_stepTy c v (t := pendingTable (shapes v)) (List.mem_append_left _ (List.mem_append_left _ (List.mem_cons_of_mem _ (List.mem_cons_of_mem _
-    (List.mem_cons_of_mem _ (List.mem_cons_of_mem _ (List.mem_cons_of_mem _ List.mem_cons_self))))))))
+  exact (got_table (got_of_avail (avail_stepTy c v (t := pendingTable (shapes v)) (by simp [stepTys]))
     (sorted_of_embeddable _ (embeddable_pending hep)))).2.1
 
 theorem answerOk_ofService {sh : PendingShape v.event} (hsh : sh ∈ shapes v) :
@@ -1355,8 +1354,7 @@ theorem serviceGot_ofService :
     got_of_avail (avail_use c v (by simp [useTys])) (by decide),
     got_of_avail (avail_use c v (by simp [useTys])) (by simpa [Ty.sorted] using hev),
     got_of_avail (avail_stepTy c v (by simp [stepTys])) rfl,
-    got_of_avail (avail_stepTy c v (t := pendingTable (shapes v)) (List.mem_append_left _ (List.mem_append_left _ (List.mem_cons_of_mem _ (List.mem_cons_of_mem _
-      (List.mem_cons_of_mem _ (List.mem_cons_of_mem _ (List.mem_cons_of_mem _ List.mem_cons_self))))))))
+    got_of_avail (avail_stepTy c v (t := pendingTable (shapes v)) (by simp [stepTys]))
       (sorted_of_embeddable _ (embeddable_pending hep)),
     Fun.code_ofService c hv _ chk.reach.apply root_apply, avail_use c v (by simp [useTys]),
     Fun.code_ofService c hv _ chk.reach.invariants root_invariants,
