@@ -5,7 +5,10 @@ runs:
   steps:
     - id: gleam
       shell: bash
-      run: echo "version=$(sed -n 's/^gleam = ">= \([0-9.]*\) and .*/\1/p' gleam/gleam.toml)" >>"$GITHUB_OUTPUT"
+      run: |
+        version=$(sed -n 's/^gleam *= *"[^0-9"]*\([0-9][0-9.]*\).*/\1/p' gleam/gleam.toml)
+        [ -n "$version" ] || { echo "setup: gleam/gleam.toml's gleam requirement names no version"; exit 1; }
+        echo "version=$version" >>"$GITHUB_OUTPUT"
     - uses: erlef/setup-beam@v1
       with:
         otp-version: "28"
