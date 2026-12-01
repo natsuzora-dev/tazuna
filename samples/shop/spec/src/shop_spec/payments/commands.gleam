@@ -16,9 +16,8 @@ pub type Due {
   Due(order: Id, amount: Int)
 }
 
-/// Starts the charge for an order, once. Orders never asks for an amount that
-/// is not positive; if it did, no outcome is published and the order's payment
-/// deadline cancels it.
+/// Starts the charge for an order, once. An amount that is not positive is
+/// rejected, and no charge starts.
 pub fn start_charge() -> tazuna.Command(
   Records,
   state.Event,

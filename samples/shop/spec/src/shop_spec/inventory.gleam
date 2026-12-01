@@ -1,6 +1,6 @@
 //// Inventory: staff restock products, and inventory holds stock for orders.
 ////
-//// When orders publishes `OrderPlaced`, inventory holds every line of the
+//// When an `OrderPlaced` event arrives, inventory holds every line of the
 //// order or none of them. A confirmed order's held stock is sold; a
 //// cancelled order's goes back on the shelf.
 

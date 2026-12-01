@@ -390,8 +390,6 @@ fn an_arriving_order_is_answered_at_once() -> tazuna.Response(Records, Event) {
   )
 }
 
-/// A scenario cannot write an id that another service made, so no order
-/// arrives here.
 fn restocking_adds_up() -> tazuna.Scenario(Records, Event, Caller) {
   tazuna.scenario(name: "restocking adds up", steps: [
     tazuna.step_command(

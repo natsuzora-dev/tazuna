@@ -316,7 +316,7 @@ pub fn external_query(
   panic as \"tazuna's built-ins run only in the engine\"
 }
 
-/// Events named `name`: the service or external that lists the source sends them.
+/// Events named `name`, of the service or external that declares the source.
 pub fn source(name _name: String) -> Source(event) {
   panic as \"tazuna's built-ins run only in the engine\"
 }
@@ -392,7 +392,7 @@ pub fn send_query(
   panic as \"tazuna's built-ins run only in the engine\"
 }
 
-/// Receives the events of another service's or an external's source as this service's events.
+/// Receives the events of another service's or an external's source as this service's events. tazuna checks each service alone, so an event may hold any value of the source's type: nothing ties it to what the source's owner does.
 pub fn subscribe(
   to _to: Source(source),
   wrap _wrap: fn(source) -> event,

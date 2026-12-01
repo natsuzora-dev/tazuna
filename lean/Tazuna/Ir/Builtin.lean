@@ -317,7 +317,7 @@ def sig : Prim → PrimSig :=
       params := [l "name" .str, l "ensures" (kept (.fn [a, b] Ty.rules))],
       ret := .dsl .externalQuery [a, b] }
   | .source =>
-    { name := "source", doc := "Events named `name`: the service or external that lists the source sends them.",
+    { name := "source", doc := "Events named `name`, of the service or external that declares the source.",
       tvars := ["event"], dataArgs := true,
       params := [l "name" .str], ret := .dsl .source [a] }
   | .declareCommand =>
@@ -373,7 +373,7 @@ def sig : Prim → PrimSig :=
         l "input" (param 3), l "on_answer" (kept (.fn [param 4] (.list b)))],
       ret := .dsl .effect [b] }
   | .subscribe =>
-    { name := "subscribe", doc := "Receives the events of another service's or an external's source as this service's events.",
+    { name := "subscribe", doc := "Receives the events of another service's or an external's source as this service's events. tazuna checks each service alone, so an event may hold any value of the source's type: nothing ties it to what the source's owner does.",
       tvars := ["event", "source"], dataArgs := true,
       params := [l "to" (.dsl .source [b]), l "wrap" (kept (.fn [b] a))], ret := .dsl .subscription [a] }
   | .model =>

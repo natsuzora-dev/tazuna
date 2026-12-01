@@ -1,5 +1,5 @@
-//// What the shop's services share: who calls them, and the events one service
-//// publishes for the others.
+//// What the shop's services share: who calls them, and the event types of
+//// the sources each service owns.
 
 import tazuna.{type Id}
 import tazuna/bag.{type Bag}
@@ -18,7 +18,7 @@ pub type Line {
   Line(sku: String, quantity: Int, unit_price: Int)
 }
 
-/// Orders publishes this once an order is placed.
+/// An order was placed.
 pub type OrderPlaced {
   OrderPlaced(
     order: Id,
@@ -30,33 +30,33 @@ pub type OrderPlaced {
   )
 }
 
-/// Orders publishes this when an order is cancelled, by the customer or
-/// because it was never paid or never reserved.
+/// An order was cancelled, by the customer or because it was never paid or
+/// never reserved.
 pub type OrderCancelled {
   OrderCancelled(order: Id, reason: String)
 }
 
-/// Inventory publishes the outcome of reserving an order's lines: all of
-/// them, or none and the SKUs short of stock.
+/// The outcome of reserving an order's lines: all of them, or none and the
+/// SKUs short of stock.
 pub type Reservation {
   Reserved(order: Id)
   Unavailable(order: Id, missing: Bag(String))
 }
 
-/// Payments publishes the outcome of charging an order.
+/// The outcome of charging an order.
 pub type PaymentOutcome {
   Captured(order: Id, amount: Int)
   Declined(order: Id, reason: String)
   Refunded(order: Id, amount: Int)
 }
 
-/// Shipping publishes how a parcel's journey ended.
+/// How a parcel's journey ended.
 pub type Delivery {
   Delivered(order: Id)
   Returned(order: Id)
 }
 
-/// Catalog publishes a product's new price.
+/// A product's new price.
 pub type PriceChanged {
   PriceChanged(sku: String, price: Int)
 }

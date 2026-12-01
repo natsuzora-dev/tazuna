@@ -16,7 +16,7 @@ pub type Line {
   Line(sku: String, quantity: Int)
 }
 
-/// What orders publishes about an order.
+/// Events about an order.
 pub type OrderEvent {
   /// Hold these lines for the order.
   OrderPlaced(order: Id, lines: Bag(Line))
@@ -28,13 +28,13 @@ pub type OrderEvent {
   OrderCancelled(order: Id)
 }
 
-/// What inventory publishes after it tries to hold an order's lines.
+/// The outcome of holding an order's lines.
 pub type StockEvent {
   StockHeld(order: Id)
   OutOfStock(order: Id)
 }
 
-/// What payments publishes about the charge for an order.
+/// The outcome of the charge for an order.
 pub type PaymentEvent {
   PaymentCaptured(order: Id)
   PaymentFailed(order: Id)

@@ -1,6 +1,6 @@
 //// Payments: charges customers at the payment gateway, and refunds them.
 ////
-//// When orders publishes `PaymentDue`, payments charges the amount. If the
+//// When a `PaymentDue` event arrives, payments charges the amount. If the
 //// order is cancelled, payments refunds a captured charge, including one
 //// the gateway captures after the cancellation.
 
