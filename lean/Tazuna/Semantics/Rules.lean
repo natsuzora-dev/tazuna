@@ -594,12 +594,10 @@ structure SpecFindings where
   unknownHandles : List (Illegal × String)
   unlistedSends : List (Illegal × String)
   capturedKeys : List (Illegal × String)
-  declaredTypes : List (Illegal × String)
 
 /-- The rules in the order check reports their findings. -/
 def SpecFindings.rules : List (SpecFindings → List (Illegal × String)) :=
-  [tagLabels, topNames, sharedOwners, perService, perExternal, unknownHandles, unlistedSends, capturedKeys,
-    declaredTypes]
+  [tagLabels, topNames, sharedOwners, perService, perExternal, unknownHandles, unlistedSends, capturedKeys]
 
 def SpecFindings.all (f : SpecFindings) : List (Illegal × String) := SpecFindings.rules.flatMap (· f)
 
@@ -640,12 +638,7 @@ def SpecV.findings (T : List TypeDecl) (s : SpecV) (handles : List HandleSite) (
     | none => none
   let capturedKeys := (dataSites P).filterMap fun ⟨Γ, _, site⟩ => if (Ty.tuple Γ).plainKeys then none else
     some (Illegal.tableKey, s!"{site.site.global}: a function a structure value keeps captures a table whose key is no plain value; {tableKeyAdvice}")
-  -- Each service's `declared` is checked as its wire types read it (`ServiceV.wireTys`); what an external's own entry
-  -- reports already is dropped as a duplicate.
-  let declaredTypes := s.services.flatMap fun v => (v.declared.filter fun (_, d) => !d.wireTypes.all Ty.wire).map
-    fun (x, d) => (Illegal.wireType, s!"{x}.{d.name}: its types cross the wire, so they hold no functions")
-  { tagLabels, topNames, sharedOwners, perService, perExternal, unknownHandles, unlistedSends, capturedKeys,
-    declaredTypes }
+  { tagLabels, topNames, sharedOwners, perService, perExternal, unknownHandles, unlistedSends, capturedKeys }
 
 /-- Every broken structure rule of `s`, whose user types are `T` and whose program makes `handles` and keeps functions
 at the sites `P`, and whose service `v`'s own sends can name the handles `sent v`, with a message naming the

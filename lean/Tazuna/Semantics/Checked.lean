@@ -220,8 +220,12 @@ theorem wireTys_wire {T : List TypeDecl} {s : SpecV} {handles : List HandleSite}
           (external_nil h hx (r := ExternalFindings.wireTypes) (by simp [ExternalFindings.rules]))) _ hd
         simpa [DeclaredV.wireTypes, DeclaredV.types] using hext
       | _ => simp at hdu
-  · have hdecl := List.filter_eq_nil_iff.1 (List.map_eq_nil_iff.1 (List.flatMap_eq_nil_iff.1
-      (spec_nil h (r := SpecFindings.declaredTypes) (by simp [SpecFindings.rules])) v hv)) _ hd
+  · -- Each service's `declared` lists the externals' declarations, whose own wireType rule reads them.
+    obtain ⟨y, hy, hm⟩ := List.mem_flatMap.1 ((s.declared v hv).mem_iff.1 hd)
+    obtain ⟨d', hd', hdd⟩ := List.mem_map.1 hm
+    cases hdd
+    have hdecl := List.filter_eq_nil_iff.1 (List.map_eq_nil_iff.1
+      (external_nil h hy (r := ExternalFindings.wireTypes) (by simp [ExternalFindings.rules]))) _ hd'
     simp only [Bool.not_eq_true', Bool.not_eq_false, List.all_eq_true] at hdecl
     cases d with
     | externalCommand _ i o j =>
