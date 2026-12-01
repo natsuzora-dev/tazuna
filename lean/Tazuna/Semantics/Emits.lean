@@ -495,11 +495,6 @@ theorem Closure.ok_eval {i : Nat} {okV : Nat → Prop} (hi : UserDecl i) {t : Ty
     (hf : ∀ k ∈ f.evs i, okV k) (henv : Oks i okV f.Γ (Ty.up _ f.source.hΓ f.env)) : Ok i okV t f.eval :=
   Expr.ok hi f.source.defs (Defs.ok hi f.source.defs) f.source.body hf _ henv
 
-
-def isOutside {c : Ty} : (Ty.origin c).den0 → Bool
-  | .inl _ => true
-  | .inr _ => false
-
 namespace ServiceV
 variable (v : ServiceV)
 
@@ -912,7 +907,7 @@ end
 pending request's `on_answer`, which is a site of its answer's type, or a subscription's `wrap`. -/
 def EntryOk (P : List AnySite) (i : Nat) (okV : Nat → Prop) : Input v → Prop
   | .command k _ _ =>
-    (v.commands.get k).callers.any isOutside = false ∨ ∀ n ∈ (v.commands.get k).decide.evs i, okV n
+    hasOutside (v.commands.get k).callers = false ∨ ∀ n ∈ (v.commands.get k).decide.evs i, okV n
   | .query .. => True
   | .answer _ ⟨t, _⟩ => t.mentions i = false ∧ ∀ s ∈ sitesOf P (.fn [t] (.list v.event)),
       (Ty.tuple s.1).mentions i = false ∧ ∀ n ∈ s.2.body.evs i (s.2.defs.evs i), okV n
@@ -922,15 +917,6 @@ def EntryOk (P : List AnySite) (i : Nat) (okV : Nat → Prop) : Input v → Prop
 def _root_.Tazuna.Ir.Input.isClock : Input v → Bool
   | .clock _ _ => true
   | _ => false
-
-theorem any_outside {c : Ty} (callers : List (Ty.origin c).den0) (h : callers.any isOutside = false) (x : c.den0) :
-    callers.any ((Ty.semWith Dsl.base (Ty.origin c)).2 (outside x)) = false := by
-  rw [List.any_eq_false] at h ⊢
-  intro o ho
-  have := h o ho
-  rcases o with o | o
-  · simp [isOutside] at this
-  · simp [outside, Ty.origin, Ty.semWith, Ty.semAltsWith, Sem.sum]
 
 /-- The cone of influence of a step's events: where no value it starts from can hold an event and the functions it
 runs build only allowed constructors, every event it applies is allowed, and an out line goes out only after an
@@ -951,7 +937,9 @@ theorem step_events (hi : UserDecl i) (hq : Quiet i v) (hc : ∀ k ∈ v.cascade
     have hmem : v.commands.get k ∈ v.commands := List.get_mem _ _
     obtain ⟨a, rfl, ha⟩ := hca
     rcases hx with hx | hx
-    · simp only [execCommand, admit, any_outside _ hx] at ha
+    · have hno : (v.commands.get k).callers.any ((Ty.semWith Dsl.base (Ty.origin v.caller)).2 (outside caller)) =
+          false := Bool.eq_false_iff.2 fun h => absurd (hasOutside_of_any h) (by rw [hx]; nofun)
+      simp only [execCommand, admit, hno] at ha
       cases ha
     · exact fin _ _ fun a' h => by
         cases h; exact execCommand_ok T hi hq hc _ (accOk_start true s) _ hmem hx _ _ ha _ (.inl rfl)

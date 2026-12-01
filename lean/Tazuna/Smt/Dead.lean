@@ -26,7 +26,7 @@ variable {v : ServiceV} {shs : List (PendingShape v.event)} {n : Nat}
 /-- Whether a step of the kind applies no event and sends nothing: a query, or a command no outside caller may send. -/
 def SymInput.silent : SymInput v shs n → Bool
   | .query .. => true
-  | .command k _ _ => !(v.commands.get k).callers.any isOutside
+  | .command k _ _ => !hasOutside (v.commands.get k).callers
   | _ => false
 
 /-- Whether the code leaves it possible that a step of the kind shows a class of an event or request target: an event
@@ -105,7 +105,9 @@ theorem silent_step {inp : SymInput v shs n} (h : inp.silent = true) {hc : v.cal
     simp only [SymInput.silent, Bool.not_eq_true'] at h
     simp only [SymInput.decode, Option.bind_eq_some_iff, Option.map_eq_some_iff] at hx
     obtain ⟨c, -, y, -, rfl⟩ := hx
-    simp only [step, Step.begin, Step.execCommand, Step.admit, Step.any_outside _ h]
+    have hno : ∀ x, (v.commands.get k).callers.any ((Ty.semWith Dsl.base (Ty.origin v.caller)).2 (Step.outside x)) =
+        false := fun _ => Bool.eq_false_iff.2 fun ha => absurd (hasOutside_of_any ha) (by rw [h]; nofun)
+    simp only [step, Step.begin, Step.execCommand, Step.admit, hno]
     exact ⟨rfl, rfl⟩
   | _ => simp [SymInput.silent] at h
 
