@@ -225,7 +225,7 @@ end
 /-- T4's targets miss no rule where every rule is named by a literal (`faultTargets_cover` for a checked service). -/
 theorem faultTargets_literal (T : List TypeDecl) {v : ServiceV} (hl : v.literalRules = true) (s : State v)
     (x : Input v) (f : Fault) (hf : (step T v s x).outcome = .fault f) :
-    ∀ a ∈ f.atoms, (∃ g ∈ faultTargetsOf v, g.meets a = true) ∨ ∃ n, a = .effect n := by
+    ∀ a ∈ f.atoms, a ∈ faultTargetsOf v ∨ ∃ n, a = .effect n := by
   intro a ha
   have hfrom := step_from T s x f hf a ha
   simp only [ServiceV.literalRules, Bool.and_eq_true, List.all_eq_true] at hl
@@ -235,25 +235,24 @@ theorem faultTargets_literal (T : List TypeDecl) {v : ServiceV} (hl : v.literalR
       (v.commands.flatMap fun c => c.ensures.ruleNames.map (.ensures c.name ·)) ++ [.cascade] ++
       (v.sentHandles.filterMap fun h => if h.kind.isExternal then none else h.name.map .effect) →
       g ∈ faultTargetsOf v := fun g hg => (mem_dedupBy (fun _ _ => beq_iff_eq) _ _).2 hg
-  have self : ∀ g : FaultTarget, g.meets g = true := fun g => by simp [FaultTarget.meets]
   match a, hfrom with
   | .invariant none r, ⟨y, hy⟩ =>
-    exact .inl ⟨_, mem _ (by
+    exact .inl (mem _ (by
       simp only [List.mem_append]
-      exact .inl (.inl (.inl (.inl (List.mem_map_of_mem (Fun.ruleNames_listed v.invariants hi y r hy)))))), self _⟩
+      exact .inl (.inl (.inl (.inl (List.mem_map_of_mem (Fun.ruleNames_listed v.invariants hi y r hy)))))))
   | .invariant (some m) r, ⟨mm, hmm, hname, y, hy⟩ =>
     subst hname
-    exact .inl ⟨_, mem _ (by
+    exact .inl (mem _ (by
       simp only [List.mem_append, List.mem_flatMap]
       exact .inl (.inl (.inl (.inr ⟨mm, hmm, List.mem_map_of_mem
-        (Fun.ruleNames_listed mm.invariants (hm mm hmm) y r hy)⟩)))), self _⟩
+        (Fun.ruleNames_listed mm.invariants (hm mm hmm) y r hy)⟩)))))
   | .ensures c r, ⟨cx, hcx, hname, y, hy⟩ =>
     subst hname
-    exact .inl ⟨_, mem _ (by
+    exact .inl (mem _ (by
       simp only [List.mem_append, List.mem_flatMap]
       exact .inl (.inl (.inr ⟨cx, hcx, List.mem_map_of_mem
-        (Fun.ruleNames_listed cx.ensures (hc cx hcx).2 y r hy)⟩))), self _⟩
-  | .cascade, _ => exact .inl ⟨.cascade, mem _ (by simp), rfl⟩
+        (Fun.ruleNames_listed cx.ensures (hc cx hcx).2 y r hy)⟩))))
+  | .cascade, _ => exact .inl (mem _ (by simp))
   | .effect n, _ => exact .inr ⟨n, rfl⟩
 
 end Tazuna.Ir

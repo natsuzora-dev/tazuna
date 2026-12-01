@@ -19,9 +19,6 @@ inductive FaultTarget where
   | effect (name : String)
 deriving DecidableEq, Repr, Hashable
 
-/-- Whether some fault falls under both targets: they are one target. -/
-def FaultTarget.meets (g g' : FaultTarget) : Bool := g == g'
-
 /-- What a fault breaks, one target per rule it names, each naming its owner and rule: every rule, not the first, so
 which targets a step breaks does not depend on the order the spec lists its rules in. -/
 def Fault.atoms : Fault → List FaultTarget
@@ -31,12 +28,6 @@ def Fault.atoms : Fault → List FaultTarget
   | .invalidEffect c _ => [.effect c]
 
 /-- Whether a step that faults with `f` breaks the target: the fault names the target's rule of its owner. -/
-def FaultTarget.covers (g : FaultTarget) (f : Fault) : Bool := f.atoms.any g.meets
-
-/-- Two targets that meet one rule a fault names meet each other. -/
-theorem FaultTarget.meets_of_atom {g g' a : FaultTarget} {f : Fault} (_ : a ∈ f.atoms) (h : g.meets a = true)
-    (h' : g'.meets a = true) : g'.meets g = true := by
-  simp only [FaultTarget.meets, beq_iff_eq] at h h' ⊢
-  rw [h, h']
+def FaultTarget.covers (g : FaultTarget) (f : Fault) : Bool := f.atoms.contains g
 
 end Tazuna.Ir

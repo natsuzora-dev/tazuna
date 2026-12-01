@@ -221,7 +221,7 @@ inductive Cover (v : ServiceV) (d : Nat) (Leaf : List (PickKind v) → Prop) (De
 /-- A leaf of the search for a run to the target: the cube has no model, as an unsat answer to its question
 (`cubeAsk`) or a goal false by its shape says, and refuses no input kind; or the code rules out that any kind its last
 step takes shows the target (`mayShow`). -/
-def ReachLeaf (senv : ServiceEnv L v (shapes v)) (g : GenTarget) (d : Nat) (ps : List (PickKind v)) : Prop :=
+def ReachLeaf (senv : ServiceEnv L v (shapes v)) (g : OutClass) (d : Nat) (ps : List (PickKind v)) : Prop :=
   (∃ Bj Bd B, unrollBase L T P v senv (List.replicate (d - ps.length) none) = .ok Bj ∧
     unrollBase L T P v senv (List.replicate d none) = .ok Bd ∧
     extendBase L T P v senv Bj (ps.map some) = .ok B ∧ B.refused = [] ∧
@@ -232,7 +232,7 @@ def ReachLeaf (senv : ServiceEnv L v (shapes v)) (g : GenTarget) (d : Nat) (ps :
     ∀ st, B.steps.getLast? = some st → ∀ k ∈ st.kinds, mayShow P T g k.1 = false
 
 /-- What search shows of a depth for a run to the target. search marks no pick of it dead. -/
-abbrev CubesCover (senv : ServiceEnv L v (shapes v)) (g : GenTarget) (d : Nat) : List (PickKind v) → Prop :=
+abbrev CubesCover (senv : ServiceEnv L v (shapes v)) (g : OutClass) (d : Nat) : List (PickKind v) → Prop :=
   Cover v d (ReachLeaf (T := T) (P := P) senv g d) (fun _ => False)
 
 theorem picksFit_none : (ys : List (Input v)) → PicksFit (List.replicate ys.length none) ys
@@ -258,7 +258,7 @@ the initial state of `d` inputs that fit the slots and are valid, whose steps st
 nowhere, answers at its last step in a class the target aims at. search's "unreached within k steps" is this at
 every depth up to k (`noModel_upto`). -/
 theorem noModel_cubes (chk : Checked P T v) (senv : ServiceEnv L v (shapes v)) (hL : SortedLayout L)
-    {g : GenTarget} {d : Nat} (hc : CubesCover (T := T) (P := P) senv g d [])
+    {g : OutClass} {d : Nat} (hc : CubesCover (T := T) (P := P) senv g d [])
     {ys : List (Input v)} {x : Input v} (hlen : ys.length + 1 = d)
     (hin : RunIn L T P v chk.callerData (Step.State.init v) (ys ++ [x]))
     (has : ∀ a ∈ Step.Assumption.ofRuns, a.Holds T (Step.State.init v) (ys ++ [x])) :
@@ -330,7 +330,7 @@ model, no run from the initial state of at most `k` inputs within the slots, on 
 the target's class at any step. A step of such a run is the last of a run of its prefix's length, on which the
 assumptions still hold, so `noModel_cubes` at that depth rules it out. -/
 theorem noModel_upto (chk : Checked P T v) (senv : ServiceEnv L v (shapes v)) (hL : SortedLayout L)
-    {g : GenTarget} {k : Nat}
+    {g : OutClass} {k : Nat}
     (hc : ∀ d, 1 ≤ d → d ≤ k → CubesCover (T := T) (P := P) senv g d [])
     {xs : List (Input v)} (hlen : xs.length ≤ k) (hin : RunIn L T P v chk.callerData (Step.State.init v) xs)
     (has : ∀ a ∈ Step.Assumption.ofRuns, a.Holds T (Step.State.init v) xs)

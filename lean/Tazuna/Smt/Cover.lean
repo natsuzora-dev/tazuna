@@ -656,12 +656,12 @@ theorem covered_front (chk : Checked P T v) (senv : ServiceEnv L v (shapes v)) {
   exact covered_front_with chk senv hkeys hs x hx [] [] trivial trivial (by simp)
 
 /-- What an input kind's lines about the target `g` say, whichever verdict they read: its questions are built, each
-question about a target that meets `g` is unsat or needs no solver (`Question.decided`), and its bound question is unsat (`Prove.proved`) or `F` holds, the fit of the step the line's scope names
+question about `g` is unsat or needs no solver (`Question.decided`), and its bound question is unsat (`Prove.proved`) or `F` holds, the fit of the step the line's scope names
 (`Prove.withinBounds`). -/
 def FaultLine (L : Layout) (T : List TypeDecl) (P : List AnySite) (v : ServiceV) (senv : ServiceEnv L v (shapes v))
     (g : FaultTarget) (F : Prop) (inp : SymInput v (shapes v) senv.nT) : Prop :=
   (∃ gs qs, questions L T P v senv inp = .ok (gs, qs) ∧
-    ∀ q ∈ qs, (∃ g', q.target = some g' ∧ g'.meets g = true) → Unsat L q.ask ∨ q.decided = true) ∧
+    ∀ q ∈ qs, (∃ g', q.target = some g' ∧ g' = g) → Unsat L q.ask ∨ q.decided = true) ∧
     BoundLine L T P v senv F inp
 
 /-- T4 for one input kind's step: where the kind's lines about the target `g` read proved, or within the bounds where

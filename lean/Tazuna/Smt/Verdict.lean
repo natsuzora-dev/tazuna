@@ -269,9 +269,9 @@ theorem instBrokenT_mono {g : String} {cs cs' : List InstCheck} (hsub : ∀ c �
   obtain ⟨c, hc, rfl⟩ := List.mem_map.1 hx
   exact ⟨_, List.mem_map_of_mem (hsub c hc), hh⟩
 
-/-- Every rule the fault `f` names is met by some target of `gs` that `br` holds of. -/
+/-- Every rule the fault `f` names is a target of `gs` that `br` holds of. -/
 def BreaksAll (f : Fault) (gs : List FaultTarget) (br : FaultTarget → Prop) : Prop :=
-  ∀ a ∈ f.atoms, ∃ g ∈ gs, g.meets a = true ∧ br g
+  ∀ a ∈ f.atoms, ∃ g ∈ gs, g = a ∧ br g
 
 theorem BreaksAll.mono {f : Fault} {gs gs' : List FaultTarget} {br br' : FaultTarget → Prop} (h : BreaksAll f gs br)
     (hg : ∀ g ∈ gs, br g → g ∈ gs' ∧ br' g) : BreaksAll f gs' br' := fun a ha => by
@@ -284,7 +284,7 @@ theorem breaksAll_effect {name : String} {why : Unaccepted} {gs : List FaultTarg
   intro a ha
   simp only [Fault.atoms, List.mem_singleton] at ha
   subst ha
-  exact ⟨_, hmem, by simp [FaultTarget.meets], hb⟩
+  exact ⟨_, hmem, rfl, hb⟩
 
 /-- An internal step's fault breaks its kind's targets, as the kind's terms say. -/
 theorem kind_breaks {f : Fault} : (k : OwnKindOut v) → k.fault? M = some f →
@@ -307,7 +307,7 @@ theorem kind_breaks {f : Fault} : (k : OwnKindOut v) → k.fault? M = some f →
           simp only [Fault.atoms, List.mem_map] at ha
           obtain ⟨r, hr, rfl⟩ := ha
           obtain ⟨hmem, hb⟩ := brokenT_of_mem (M := M) (r := r) (by rw [hens]; exact hr)
-          refine ⟨.ensures name r, by simp [OwnKindOut.targets, hmem], by simp [FaultTarget.meets], ?_⟩
+          refine ⟨.ensures name r, by simp [OwnKindOut.targets, hmem], rfl, ?_⟩
           simp only [OwnKindOut.breaks, ite_true]
           exact (holds_andT _ _).2 ⟨by simpa [Holds] using hcall, (holds_andT _ _).2 ⟨(holds_allT_rules _).2 hl,
             (holds_andT _ _).2 ⟨by simpa [Holds] using hok, hb⟩⟩⟩
@@ -411,13 +411,13 @@ theorem finished_faults {shs : List (PendingShape v.event)} {fo : FinishOut v} {
       rcases List.mem_append.1 hx with h | h
       · obtain ⟨n, hn, rfl⟩ := List.mem_map.1 h
         obtain ⟨hmemg, hb⟩ := brokenT_of_mem hn
-        exact ⟨.invariant none n, List.mem_append_left _ (List.mem_map_of_mem hmemg), by simp [FaultTarget.meets],
+        exact ⟨.invariant none n, List.mem_append_left _ (List.mem_map_of_mem hmemg), rfl,
           none, n, rfl, hb⟩
       · obtain ⟨mc, hmc, hmach, hmemg, hb⟩ := instBrokenT_of_mem v.machines fo.checks h
         refine ⟨.invariant (some mc.1.name) x.rule,
           List.mem_append_right _ (List.mem_flatMap.2 ⟨mc, hmc, List.mem_map_of_mem hmemg⟩), ?_, some mc.1.name,
           x.rule, rfl, ?_⟩
-        · simp [FaultTarget.meets, hmach]
+        · simp [hmach]
         · refine instBrokenT_mono (fun c hc => ?_) hb
           simp only [machineChecks, List.mem_flatMap]
           exact ⟨mc, hmc, by simp [hc]⟩
@@ -468,7 +468,7 @@ theorem rel_faults {shs : List (PendingShape v.event)} {s : State v} {k : StepKi
               obtain ⟨r, hr, rfl⟩ := ht
               obtain ⟨hmem, hb⟩ := brokenT_of_mem (M := M) (r := r) (by rw [hens]; exact hr)
               refine ⟨.ensures (v.commands.get i).name r, by simp [StepOut.targets, StepOut.topTargets, hc, hmem],
-                by simp [FaultTarget.meets], ?_⟩
+                rfl, ?_⟩
               simp only [StepOut.breaks, StepOut.topBreaks, hc, ite_true]
               exact (holds_anyT _).2 ⟨_, List.mem_append_left _ (List.mem_singleton_self _),
                 (holds_andT _ _).2 ⟨hcall, (holds_andT _ _).2 ⟨(holds_allT_rules _).2 hrules,
@@ -763,15 +763,13 @@ theorem question_fault {P : List AnySite} (chk : Checked P T v)
     (hcase : ∀ t, encodeStep L T P v senv (SymState.vars 0) inp = .ok t → Holds M t.out.case)
     (hb : (∃ c ∈ a.bound.script.asserts, ¬ Holds M c) ∨ StepFits L T P v s x)
     (g0 : FaultTarget) (f : Fault) (hf : g0.covers f = true)
-    (hun : ∀ q ∈ qs, (∃ g, q.target = some g ∧ g.meets g0 = true) → ∃ a ∈ q.script.asserts, ¬ Holds M a) :
+    (hun : ∀ q ∈ qs, (∃ g, q.target = some g ∧ g = g0) → ∃ a ∈ q.script.asserts, ¬ Holds M a) :
     (step T v s x).outcome ≠ .fault f := by
   intro hfault
   simp only [questions, ha] at hq
   cases pure_ok.1 hq
   obtain ⟨hside, hheldH, hcond, hrel⟩ := stepAsk_step chk senv ha hS hinv hsupp hkeys hheld hx hcase hb
-  obtain ⟨at0, hat, hm0⟩ := List.any_eq_true.1 hf
-  obtain ⟨g, hg, hm, hbr⟩ := rel_faults (command?_of_decode hx) hrel hfault at0 hat
-  have hn : g.meets g0 = true := FaultTarget.meets_of_atom hat hm0 hm
+  obtain ⟨g, hg, hn, hbr⟩ := rel_faults (command?_of_decode hx) hrel hfault g0 (List.contains_iff_mem.1 hf)
   exact stepAsk_goal chk senv ha hS hinv hsupp hkeys hx hcase hside hheldH hcond (hun ⟨inp, some g, _, _⟩
     (List.mem_cons_of_mem _ (List.mem_map.2 ⟨g, (mem_dedupBy (fun _ _ => beq_iff_eq) _ _).2 hg, rfl⟩)) ⟨g, rfl, hn⟩) hbr
 

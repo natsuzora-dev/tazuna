@@ -245,7 +245,7 @@ def exploreStage (cm : CheckedModel) (name dir : String) (opts : Options) (runSt
     let faultTargets := proveds.filterMap fun pr => match pr.target with
       | .fault g => some g
       | _ => none
-    if let some a := found.faults.findSome? fun (f, _) => f.atoms.find? fun a => !faultTargets.any (·.meets a) then
+    if let some a := found.faults.findSome? fun (f, _) => f.atoms.find? fun a => !faultTargets.contains a then
       return ← stop s!"service {v.name}: explore found a run that breaks {(Target.fault a).text}, which no target names"
     let cov := found.coverage
     states := states + cov.levels.sum
@@ -263,7 +263,7 @@ def exploreStage (cm : CheckedModel) (name dir : String) (opts : Options) (runSt
       let row? : Except String Row := match t with
         | .behavior g => do
           -- The first met has the fewest inputs (`Hits`).
-          let met ← ((found.classes.find? (g.covers ·.1)).map (·.2)).mapM fun h => do
+          let met ← ((found.classes.find? (g == ·.1)).map (·.2)).mapM fun h => do
             pure (← foundRun pre (reachTrace c.T v g chk (found.hitPath h)), h.depth, [])
           pure ⟨met, .reached, .unreached, some (Assumption.ofRuns.map (·.text))⟩
         | .fault g => do

@@ -12,14 +12,14 @@ namespace Tazuna.Ir
 aimed at by one of the targets explore and search make from the checked IR (`ruleNamesOf`, `rejectionsOf`). -/
 theorem targets_cover (T : List TypeDecl) {P : List AnySite} {v : ServiceV}
     (chk : Ir.Checked P T v) {s : State v} (hs : Step.Inv P s) (x : Input v) :
-    ∀ c ∈ classes T v x (step T v s x), ∃ g ∈ targets T v (ruleNamesOf v), g.covers c = true :=
+    ∀ c ∈ classes T v x (step T v s x), c ∈ targets T v (ruleNamesOf v) :=
   classes_covered T chk.reach (rulesListed_ofIr v chk.literalRules) hs x
 
 /-- T4's targets miss no rule: every rule a step's fault names, and the cascade bound, is met by a target of
 `faultTargetsOf`. Of an own effect's acceptance (`.effect n`) the theorem says nothing. -/
 theorem faultTargets_cover (T : List TypeDecl) {P : List AnySite} {v : ServiceV}
     (chk : Ir.Checked P T v) (s : State v) (x : Input v) (f : Fault) (hf : (step T v s x).outcome = .fault f) :
-    ∀ a ∈ f.atoms, (∃ g ∈ faultTargetsOf v, g.meets a = true) ∨ ∃ n, a = .effect n :=
+    ∀ a ∈ f.atoms, a ∈ faultTargetsOf v ∨ ∃ n, a = .effect n :=
   faultTargets_literal T chk.literalRules s x f hf
 
 end Tazuna.Ir

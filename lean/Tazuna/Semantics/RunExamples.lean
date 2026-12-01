@@ -71,7 +71,7 @@ def lax : ServiceV := { svc with machines := [{ watch with timer := watch.timer.
 /-- `sum`'s rule names: `add` names `small`; `total` names none. -/
 def rules : RuleNames := fun n => if n == "add" then ["small"] else []
 
-def targetTexts : List GenTarget := targets prelude svc rules
+def targetTexts : List OutClass := targets prelude svc rules
 
 -- Per command its outcomes (String rejections have no constructor), per query its own, an event of a type with no
 -- constructors, and the request the machine can send.
@@ -81,7 +81,7 @@ def targetTexts : List GenTarget := targets prelude svc rules
 
 /-- Whether some target aims at each class the last input's step shows. -/
 def covered (xs : List (Input svc)) (x : Input svc) : Bool :=
-  (classes prelude svc x (step prelude svc (after s0 xs) x)).all fun c => targetTexts.any (·.covers c)
+  (classes prelude svc x (step prelude svc (after s0 xs) x)).all fun c => targetTexts.contains c
 
 #guard (classes prelude svc (cmd 1 500) (step prelude svc s0 (cmd 1 500))) == [.invalid "add" "small"]
 #guard covered [] (cmd 2 5) && covered [] (cmd 1 0) && covered [] (cmd 1 5)

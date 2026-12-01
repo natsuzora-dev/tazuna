@@ -2,9 +2,8 @@ import Tazuna.Smt.Reached
 
 /-! How `prove` reads the answers to a target's questions into its verdict. Each input kind's questions are its bound
 question and one question per target its step names (`questions`); the solver's answer to each, or its absence, is a
-`Status`. The verdict of a target a fault breaks reads every kind's bound question and every question about a target
-that meets it: no question with a model
-and none without an answer, then proved where every bound question is unsat and the inputs and the initial state fit
+`Status`. The verdict of a target a fault breaks reads every kind's bound question and every question about it: no
+question with a model and none without an answer, then proved where every bound question is unsat and the inputs and the initial state fit
 the slots, else within the bounds (`faultVerdict`). `faultVerdict_lines` says that reading names exactly the
 hypotheses `proved_sound` and `fault_sound` take, so `faultVerdict_proved` and `faultVerdict_within` back the verdict
 with no step of the reading left to trust beyond each status being its question's answer. -/
@@ -31,7 +30,7 @@ structure KindStatus where
 inductive FaultVerdict where
   | proved
   | withinBounds
-  /-- A question about it or about a rule that meets it has a model: a counterexample to induction. -/
+  /-- A question about it has a model: a counterexample to induction. -/
   | unproved
   /-- A question about it, a kind's bound question, or a kind's encoding, has no answer. -/
   | undecided
@@ -42,7 +41,7 @@ deriving DecidableEq, Repr
 /-- The statuses of the questions about targets that meet `g`, over every kind whose questions were built. -/
 def meetingStatuses (g : FaultTarget) (ks : List (Option KindStatus)) : List Status :=
   ks.flatMap fun
-    | some k => (k.about.filter (·.1.meets g)).map (·.2)
+    | some k => (k.about.filter (·.1 == g)).map (·.2)
     | none => []
 
 /-- Whether a kind's bound question has no answer. -/
@@ -82,7 +81,7 @@ section
 variable {L : Layout} {T : List TypeDecl} {P : List AnySite} {v : ServiceV} {senv : ServiceEnv L v (shapes v)}
 
 /-- A proved or within-the-bounds verdict reads every kind's encoding as built, its bound question as answered (no
-unknown bound reads as within the bounds), and every question about a target that meets `g` as unsat. -/
+unknown bound reads as within the bounds), and every question about `g` as unsat. -/
 theorem faultVerdict_open {g : FaultTarget} {fits : Bool} {ks : List (Option KindStatus)}
     (h : faultVerdict g fits ks = .proved ∨ faultVerdict g fits ks = .withinBounds) :
     (∀ k ∈ ks, k.isSome = true) ∧ boundUndecided ks = false ∧ ∀ st ∈ meetingStatuses g ks, st = .unsat := by
@@ -115,7 +114,7 @@ theorem faultVerdict_lines {g : FaultTarget} {fits : Bool}
     (h : faultVerdict g fits (ks.map (·.2)) = .proved ∨ faultVerdict g fits (ks.map (·.2)) = .withinBounds) :
     ∀ inp ∈ proveInputs v (shapes v) senv.nT (stateWidth v), ∃ k gs qs, (inp, some k) ∈ ks ∧
       questions L T P v senv inp = .ok (gs, qs) ∧ k.Reads L qs ∧
-      ∀ q ∈ qs, (∃ g', q.target = some g' ∧ g'.meets g = true) → Unsat L q.ask ∨ q.decided = true := by
+      ∀ q ∈ qs, (∃ g', q.target = some g' ∧ g' = g) → Unsat L q.ask ∨ q.decided = true := by
   obtain ⟨hsome, -, hall⟩ := faultVerdict_open h
   intro inp hinp
   rw [← hr.1] at hinp
@@ -128,7 +127,7 @@ theorem faultVerdict_lines {g : FaultTarget} {fits : Bool}
     obtain ⟨st, hst, hun⟩ := hreads.2 q hq' g' hg'
     refine hun (hall st ?_)
     exact List.mem_flatMap.2 ⟨some k, List.mem_map_of_mem hp,
-      List.mem_map.2 ⟨(g', st), List.mem_filter.2 ⟨hst, hm⟩, rfl⟩⟩
+      List.mem_map.2 ⟨(g', st), List.mem_filter.2 ⟨hst, by simp [hm]⟩, rfl⟩⟩
 
 /-- A proved verdict is every kind's lines about `g` reading proved (`FaultLine` with no fit to rest on), with every
 input and the initial state fitting the slots. -/

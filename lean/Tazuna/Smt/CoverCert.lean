@@ -230,7 +230,7 @@ variable (L : Layout) (T : List TypeDecl) (P : List AnySite) (v : ServiceV) (sen
 
 /-- A reach cube's goal after the run `Bj` of its unfixed steps, where `B` is its run: none where the code rules out
 that any kind its last step takes shows the target (`mayShow`), or where the goal is false by its shape. -/
-def reachGoal (g : GenTarget) (Bj B : UnrollBase v senv.nT) : Option Term :=
+def reachGoal (g : OutClass) (Bj B : UnrollBase v senv.nT) : Option Term :=
   if B.steps.getLast?.any fun st => st.kinds.all fun k => !mayShow P T g k.1 then none
   else
     let q := cubeGoal Bj B (genGoal L T g B.steps)
@@ -238,7 +238,7 @@ def reachGoal (g : GenTarget) (Bj B : UnrollBase v senv.nT) : Option Term :=
 
 /-- A cube of the search for a run to the target (`CubesCover`): the run of its unfixed steps, then one step per pick
 it fixes (`extendBase`), and its goal (`reachGoal`). -/
-def reachCube (g : GenTarget) : CubeFn v senv.nT := fun Bj ps =>
+def reachCube (g : OutClass) : CubeFn v senv.nT := fun Bj ps =>
   some do
     let B ← extendBase L T P v senv Bj (ps.map some)
     pure ⟨B.refused, B.steps, reachGoal L T P v senv g Bj B⟩
@@ -351,7 +351,7 @@ section
 variable {L : Layout} {T : List TypeDecl} {P : List AnySite} {v : ServiceV}
 
 /-- A reach cube the checker reads as settled or answered unsat is a leaf of `CubesCover`. -/
-theorem reachCube_leaf {senv : ServiceEnv L v (shapes v)} {g : GenTarget} (d : Nat) (ps : List (PickKind v))
+theorem reachCube_leaf {senv : ServiceEnv L v (shapes v)} {g : OutClass} (d : Nat) (ps : List (PickKind v))
     (Bj : {B // unrollBase L T P v senv (List.replicate (d - ps.length) none) = .ok B})
     (Bd : {B // unrollBase L T P v senv (List.replicate d none) = .ok B}) (C : CubeRun v senv.nT)
     (hC : reachCube L T P v senv g Bj.1 ps = some (.ok C))
@@ -403,7 +403,7 @@ theorem breakCube_leaf {senv : ServiceEnv L v (shapes v)} {g : FaultTarget} (d :
 `reachCube`) and the solver answered unsat to every cube they say it did, no run from the initial state of at most `k`
 inputs within the slots, on which the line's `assumes` hold, shows the target's class at any step (`noModel_upto`). -/
 theorem reachCert_sound (chk : Checked P T v) (senv : ServiceEnv L v (shapes v)) (hL : SortedLayout L)
-    {g : GenTarget} {base : DepthBases L T P v senv} {cs : List CoverCert}
+    {g : OutClass} {base : DepthBases L T P v senv} {cs : List CoverCert}
     (hok : certOk (reachCube L T P v senv g) (fun _ => false) base 1 cs = true)
     (hans : ∀ i c, cs[i]? = some c → ∀ ps ∈ c.unsats v [], CubeAnswered (reachCube L T P v senv g) base (1 + i) ps)
     {xs : List (Input v)} (hlen : xs.length ≤ cs.length) (hin : RunIn L T P v chk.callerData (Step.State.init v) xs)

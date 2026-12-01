@@ -9,7 +9,7 @@ for one step (`kindHitT`) in place of a broken rule. Every state a run on valid 
 nowhere shows the class: within the slots where some step can leave them (`unshown_within`), at any depth where none
 can and every input and the initial state fit them (`unshown_sound`). A model says nothing: its state may be one no run
 reaches. Only a query's answer shows an `answered` class or a query's `invalid` one, and a query changes nothing, so no
-step question is about it and such a target gets no question (`GenTarget.byQuery`).
+step question is about it and such a target gets no question (`OutClass.byQuery`).
 
 Before any question, the code answers where it can (`mayShow`, the cone of influence of a step): a query and a command
 no outside caller may send apply no event and send nothing, a step whose functions build no constructor of the
@@ -31,7 +31,7 @@ def SymInput.silent : SymInput v shs n → Bool
 
 /-- Whether the code leaves it possible that a step of the kind shows a class of an event or request target: an event
 built with the target's constructor, a request at all. Other targets are left to the questions. -/
-def mayShow (P : List AnySite) (T : List TypeDecl) : GenTarget → SymInput v shs n → Bool
+def mayShow (P : List AnySite) (T : List TypeDecl) : OutClass → SymInput v shs n → Bool
   | .event V, inp => !inp.silent && match eventDecl v with
     | some i => match inp.evs P i with
       | some ns => ns.any fun k => variantName T i k == V
@@ -45,7 +45,7 @@ def mayShow (P : List AnySite) (T : List TypeDecl) : GenTarget → SymInput v sh
 end
 
 section
-variable (L : Layout) (T : List TypeDecl) {v : ServiceV} (g : GenTarget)
+variable (L : Layout) (T : List TypeDecl) {v : ServiceV} (g : OutClass)
 
 /-- The question whether a step of the input kind shows a class the target aims at; none where the code (`mayShow`) or
 the kind's terms say it never does. -/
@@ -68,7 +68,7 @@ section
 variable {L : Layout} {T : List TypeDecl} {M : Model} {v : ServiceV} {P : List AnySite}
 
 /-- A query's step shows only its own answer, so it shows no class of a target that not only a query shows. -/
-theorem query_unshown {g : GenTarget} (hg : g.byQuery v = false) (s : State v)
+theorem query_unshown {g : OutClass} (hg : g.byQuery v = false) (s : State v)
     (i : Fin v.queries.length) (c : v.caller.den0) (y : (v.queries.get i).input.den0) :
     ¬ Hits T v g (.query i c y) (step T v s (.query i c y)) := by
   rintro ⟨cl, hcl, hcov⟩
@@ -80,15 +80,15 @@ theorem query_unshown {g : GenTarget} (hg : g.byQuery v = false) (s : State v)
     · simp only [answerClasses, List.mem_cons, List.not_mem_nil, or_false, List.mem_map] at hcl
       first
       | (subst hcl
-         cases g <;> simp_all [GenTarget.covers, GenTarget.byQuery]
+         cases g <;> simp_all [OutClass.byQuery]
          exact hg _ (List.getElem_mem _) rfl)
       | (obtain ⟨r, -, rfl⟩ := hcl
-         cases GenTarget.covers_iff.1 hcov
-         simp [GenTarget.byQuery] at hg
+         cases hcov
+         simp [OutClass.byQuery] at hg
          exact hg _ (List.get_mem _ _) rfl)
   · simp only [answerClasses, List.mem_cons, List.not_mem_nil, or_false] at hcl
     subst hcl
-    cases g <;> simp_all [GenTarget.covers, GenTarget.byQuery]
+    cases g <;> simp_all [OutClass.byQuery]
 
 section
 variable {v : ServiceV} {shs : List (PendingShape v.event)} {n : Nat} {M : Model} {L : Layout} (T : List TypeDecl)
@@ -113,7 +113,7 @@ theorem silent_step {inp : SymInput v shs n} (h : inp.silent = true) {hc : v.cal
 
 /-- Where the code rules a kind out (`mayShow`), no step of the kind from a state whose pending requests hold the
 program's sites shows a class of the target: the cone of influence of the step's events. -/
-theorem mayShow_sound {P : List AnySite} {g : GenTarget} {inp : SymInput v shs n}
+theorem mayShow_sound {P : List AnySite} {g : OutClass} {inp : SymInput v shs n}
     (h : mayShow P T g inp = false) {hc : v.caller.isData = true} {x : Input v} (hx : inp.decode M L hc = some x)
     {s : State v} (hs : Step.Inv P s) : ¬ Hits T v g x (step T v s x) := by
   have hed : v.event.isData = true := by
@@ -169,7 +169,7 @@ end
 whose names are below its counter and whose invariants hold and to an input of the kind, the model satisfies the
 kind's question about the target nowhere, and its bound question nowhere or the step fits the slots, the step faults
 or shows no class the target aims at. -/
-theorem step_unshown (chk : Checked P T v) (senv : ServiceEnv L v (shapes v)) {g : GenTarget}
+theorem step_unshown (chk : Checked P T v) (senv : ServiceEnv L v (shapes v)) {g : OutClass}
     {inp : SymInput v (shapes v) senv.nT} {a : StepAsk v inp.stepKind} (ha : stepAsk L T P v senv inp = .ok a)
     (hshow : ∀ q, showsAsk L T g P inp a = some q → ∃ c ∈ q.script.asserts, ¬ Holds M c)
     {s : State v} (hS : (SymState.vars (v := v) 0).decode M L T (shapes v) = some s)
@@ -195,7 +195,7 @@ theorem step_unshown (chk : Checked P T v) (senv : ServiceEnv L v (shapes v)) {g
   · exact stepAsk_goal chk senv ha hS hinv hsupp hkeys hx hcase hside hheldH hcond (hshow _ rfl) hh
 
 /-- The classes a step shows read its outcome, events and out lines, which moving the answered request first keeps. -/
-theorem hits_front {g : GenTarget} {s : State v} {x : Input v} :
+theorem hits_front {g : OutClass} {s : State v} {x : Input v} :
     Hits T v g x (step T v (s.front x) x) ↔ Hits T v g x (step T v s x) := by
   obtain ⟨ho, hev, hout, -⟩ := Step.step_front (T := T) s x
   simp only [Hits, classes, ho, hev, hout]
@@ -203,7 +203,7 @@ theorem hits_front {g : GenTarget} {s : State v} {x : Input v} :
 /-- The step of a run within the slots, where every input kind's dead-target answers read unsat with each bound
 question unsat or `F`, which makes the step fit the slots. -/
 theorem unshown_at (chk : Checked P T v) (he : v.Equivariant) (senv : ServiceEnv L v (shapes v)) 
-    {g : GenTarget} (hg : g.byQuery v = false) (hinit : Step.invariants (Step.State.init v) = [])
+    {g : OutClass} (hg : g.byQuery v = false) (hinit : Step.invariants (Step.State.init v) = [])
     (is : List (Input v)) (hvalid : Step.ValidRun T (Step.State.init v) is) (x : Input v)
     {F : Prop} (hF : F → StepFits L T P v (run T v (Step.State.init v) is).1 x)
     (hl : ∀ inp ∈ proveInputs v (shapes v) senv.nT (stateWidth v), ShowsLine L T g P senv F inp)
@@ -251,7 +251,7 @@ shows read unsat, with each bound question unsat or the step fitting the slots, 
 an initial state whose invariants hold that faults nowhere shows a class the target aims at, wherever the state the
 run reached and the input fit the slots. -/
 theorem unshown_within (chk : Checked P T v) (he : v.Equivariant) (senv : ServiceEnv L v (shapes v)) 
-    {g : GenTarget} (hg : g.byQuery v = false) (hinit : Step.invariants (Step.State.init v) = [])
+    {g : OutClass} (hg : g.byQuery v = false) (hinit : Step.invariants (Step.State.init v) = [])
     (is : List (Input v)) (hvalid : Step.ValidRun T (Step.State.init v) is) (x : Input v)
     (hl : ∀ inp ∈ proveInputs v (shapes v) senv.nT (stateWidth v),
       ShowsLine L T g P senv (StepFits L T P v (run T v (Step.State.init v) is).1 x) inp)
@@ -265,7 +265,7 @@ shows read unsat, every bound question too, and the initial state and every valu
 no step of any run on valid inputs from an initial state whose invariants hold that faults nowhere shows a class the
 target aims at. -/
 theorem unshown_sound (chk : Checked P T v) (he : v.Equivariant) (senv : ServiceEnv L v (shapes v)) 
-    {g : GenTarget} (hg : g.byQuery v = false) (hinit : Step.invariants (Step.State.init v) = [])
+    {g : OutClass} (hg : g.byQuery v = false) (hinit : Step.invariants (Step.State.init v) = [])
     (h0 : initFits L v = true) (hin : inputsFit L v = true)
     (hl : ∀ inp ∈ proveInputs v (shapes v) senv.nT (stateWidth v), ShowsLine L T g P senv False inp)
     (is : List (Input v)) (hvalid : Step.ValidRun T (Step.State.init v) is) (x : Input v)

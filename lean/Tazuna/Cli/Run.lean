@@ -350,7 +350,7 @@ def _root_.Tazuna.Ir.FaultTarget.text : FaultTarget → String
   | .cascade => "cascade bound"
   | .effect c => "effect " ++ c ++ " accepted"
 
-def _root_.Tazuna.Ir.GenTarget.text : GenTarget → String
+def _root_.Tazuna.Ir.OutClass.text : OutClass → String
   | .accepted c => c ++ " accepted"
   | .rejected c (some k) => c ++ " rejected " ++ k
   | .rejected c none => c ++ " rejected"
@@ -381,7 +381,7 @@ def _root_.Tazuna.Ir.FaultTarget.json : FaultTarget → Json
   | .cascade => .mkObj [("tag", .str "cascade")]
   | .effect c => .mkObj [("tag", .str "effect"), ("request", .str c)]
 
-def _root_.Tazuna.Ir.GenTarget.json : GenTarget → Json
+def _root_.Tazuna.Ir.OutClass.json : OutClass → Json
   | .accepted c => .mkObj [("tag", .str "accepted"), ("command", .str c)]
   | .rejected c k => .mkObj ([("tag", .str "rejected"), ("command", .str c)] ++ variantField k)
   | .invalidCaller q => .mkObj [("tag", .str "invalid"), ("request", .str q), ("cause", .str "callers")]
@@ -423,7 +423,7 @@ def Target.text : Target → String
   | .pair a b => a.text ++ " then " ++ b.text
 
 section
-variable (T : List TypeDecl) (v : ServiceV) (g : GenTarget)
+variable (T : List TypeDecl) (v : ServiceV) (g : OutClass)
 
 /-- Whether the last step of the run on `xs` from the initial state shows a class the target aims at, by running the
 run in Lean. A written trace rests on this replay (`reach_trace`), not on the solver's model: `modelOf` reads
@@ -431,7 +431,7 @@ run in Lean. A written trace rests on this replay (`reach_trace`), not on the so
 where z3 picks its own values. -/
 def lastHits (xs : List (Input v)) : Bool :=
   match xs.getLast? with
-  | some x => (classes T v x (step T v (run T v (State.init v) xs.dropLast).1 x)).any g.covers
+  | some x => (classes T v x (step T v (run T v (State.init v) xs.dropLast).1 x)).contains g
   | none => false
 
 /-- The trace explore and search write for a run that reaches the target: the run's trace (`foundTrace`, which reads as
@@ -461,9 +461,8 @@ theorem reach_trace {P : List AnySite} {chk : Checked P T v} (hv : v.Equivariant
       · rename_i x hx
         obtain ⟨ys, rfl⟩ := List.getLast?_eq_some_iff.1 hx
         refine ⟨ys, x, rfl, ?_⟩
-        obtain ⟨c, hc, hcov⟩ := List.any_eq_true.1 hit
-        simp only [List.dropLast_concat] at hc
-        exact ⟨c, hc, hcov⟩
+        simp only [List.dropLast_concat, List.contains_iff_mem] at hit
+        exact ⟨g, hit, rfl⟩
       · cases hit
     · cases h
 

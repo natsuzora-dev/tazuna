@@ -16,10 +16,10 @@ open Tazuna.Ir
 section
 variable {v : ServiceV} {shs : List (PendingShape v.event)} {n : Nat}
 
-/-- Whether a step of the kind faults by a fault that falls under `g`, by its terms: it breaks one of its targets that
-meets `g` (`StepOut.breaks`, the terms prove's questions ask about). -/
+/-- Whether a step of the kind faults by a fault that falls under `g`, by its terms: `g` is one of its targets and it
+breaks it (`StepOut.breaks`, the terms prove's questions ask about). -/
 def breakT (g : FaultTarget) (inp : SymInput v shs n) (out : StepOut v inp.stepKind) : Term :=
-  anyT (((out.targets inp.command?).filter (·.meets g)).map (out.breaks inp.command?))
+  anyT (((out.targets inp.command?).filter (· == g)).map (out.breaks inp.command?))
 
 /-- Where a step's terms say what its result is and the result faults by a fault `g` covers, the step's break term
 holds. -/
@@ -28,9 +28,8 @@ theorem breakT_holds {M : Model} {L : Layout} {T : List TypeDecl} {s : State v}
     (hcmd : ∀ i c y, x = .command i c y → inp.command? = some (v.commands.get i).name)
     (hrel : out.Rel M L T shs s x (step T v s x)) (ho : (step T v s x).outcome = .fault f) (hg : g.covers f = true) :
     Holds M (breakT g inp out) := by
-  obtain ⟨a, ha, hm⟩ := List.any_eq_true.1 hg
-  obtain ⟨g', hg', hm', hb⟩ := rel_faults hcmd hrel ho a ha
-  exact (holds_anyT _).2 ⟨_, List.mem_map_of_mem (List.mem_filter.2 ⟨hg', FaultTarget.meets_of_atom ha hm hm'⟩), hb⟩
+  obtain ⟨g', hg', hm', hb⟩ := rel_faults hcmd hrel ho g (List.contains_iff_mem.1 hg)
+  exact (holds_anyT _).2 ⟨_, List.mem_map_of_mem (List.mem_filter.2 ⟨hg', by simp [hm']⟩), hb⟩
 
 /-- Whether a step of the kind faults by a fault that falls under any target a fault breaks, by its terms. One question
 with this goal per input kind rules the kind out for every such target at once where it is unsat. -/

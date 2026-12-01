@@ -115,7 +115,7 @@ inductive Item where
 question whether its step shows a class the target aims at (`showsAsk`), none where the code or the kind's terms rule
 it out. The question is built only when its family's job needs it, so a cached answer builds none. -/
 structure ShowsItem where
-  target : GenTarget
+  target : OutClass
   asks : List (String × Thunk (Option TypedScript))
 
 /-- What `prove` asks of one service, and its targets. -/
@@ -397,7 +397,7 @@ def serviceItems (sv : CheckedService c) (only : String → Bool) : Except Strin
   -- Every theorem behind a step, commute, response or dead-target line starts its induction from the initial state's
   -- invariants (`hinit`), so where the initial state breaks one only the `init` lines are printed.
   let initHolds := (Step.invariants (Step.State.init v)).isEmpty
-  let mut shows : Option (List (GenTarget × List (String × Thunk (Option TypedScript)))) :=
+  let mut shows : Option (List (OutClass × List (String × Thunk (Option TypedScript)))) :=
     if initHolds then some (goals.map (·, [])) else none
   for (⟨inp, hinp⟩, k) in (proveInputs v (shapes v) senv.nT b).attach.zipIdx do
     let step := LineStep.kind k (inp.text an)
@@ -665,7 +665,7 @@ def proveStage (cm : CheckedModel) (name : String) (opts : Options) (runStop : R
   let mut names : Std.HashSet (List String) := {}
   let mut questions : Array Job := #[]
   let mut placed : Array Placed := #[]
-  let mut deads : Array (String × GenTarget × IO.Ref (Option (Except String Bool))) := #[]
+  let mut deads : Array (String × OutClass × IO.Ref (Option (Except String Bool))) := #[]
   for (s, sc) in scopes do
     for it in sc.shows do
       let mut asks := []
@@ -803,7 +803,7 @@ def proveStage (cm : CheckedModel) (name : String) (opts : Options) (runStop : R
           | .unproved => (.open, some (.prove .unproved))
           | .skipped => (.open, none)
           | .undecided => (.open, firstUndecided fun
-              | some (.fault g') => g'.meets g
+              | some (.fault g') => g' == g
               | _ => false)
       | .response _ =>
         if !sc.initHolds then (.open, none)
@@ -842,7 +842,7 @@ def proveStage (cm : CheckedModel) (name : String) (opts : Options) (runStop : R
     judged := judged ++ [(s, sc, proveds, reach, boundOpen)]
   -- A dead target is a fact, not a verdict: only where every kind's question is unsat (`unshown_sound` at any depth,
   -- else `unshown_within`); a model or no answer says nothing, and stops its family's questions.
-  let mut dead : List (String × GenTarget × Leaves × Kind) := []
+  let mut dead : List (String × OutClass × Leaves × Kind) := []
   for (s, g, r) in deads do
     if cut.contains s then continue
     let isDead ← match ← r.get with
