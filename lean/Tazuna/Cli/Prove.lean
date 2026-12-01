@@ -9,7 +9,7 @@ import Tazuna.Smt.Dead
 import Tazuna.Smt.RespStepThm
 import Tazuna.Ir.Canonical
 import Tazuna.Ir.Content
-import Tazuna.Smt.VerdictOf
+import Tazuna.Smt.CommuteVerdict
 import Tazuna.Semantics.FaultCover
 
 /-! The `prove` command: for each target of each service, the base case by evaluating the initial state and one
@@ -73,15 +73,15 @@ def brokenAt {v : ServiceV} (s : State v) : FaultTarget → List String
   | _ => []
 
 /-- What a line's question is about: the initial state, an input kind by its index in `proveInputs` and its text, or
-a commute target by its text. -/
+a commute place by its index in `ServiceItems.places` and its target's text. -/
 inductive LineStep where
   | init
   | kind (index : Nat) (text : String)
-  | commute (text : String)
+  | commute (place : Nat) (text : String)
 
 def LineStep.text : LineStep → String
   | .init => "init"
-  | .kind _ t | .commute t => t
+  | .kind _ t | .commute _ t => t
 
 def LineStep.index? : LineStep → Option Nat
   | .kind k _ => some k
@@ -143,9 +143,9 @@ structure ServiceItems where
   /-- Each commute target with an own kind that only a send whose handle or `on_answer` is not written in place
   makes, with those kinds: such a send stands for every handle or site of its type, so no send may make the kind. -/
   widened : List (Target × List OwnName)
-  /-- The commute targets whose two own kinds no input kind's cascade can have waiting together (`CommuteOk`), which
-  get no question and leave explore nothing to check. -/
-  apart : List Target
+  /-- Each commute place, by the index its lines carry: its target, and whether it gets no question
+  (`Layout.commuteAsk`, `CommuteOk`). Kinds of one content share their names, so places can share a target. -/
+  places : List (Target × Bool)
   /-- How late the service's machines fire their timers (`ServiceV.firingTexts`), which every step line assumes. -/
   firing : List String
 
@@ -451,11 +451,11 @@ def serviceItems (sv : CheckedService c) (only : String → Bool) : Except Strin
   let exact := Layout.exactOwns c.program.defs.parts v
   let mut commutes : List Target := []
   let mut widenedAt : List (Target × List OwnName) := []
-  let mut apart : List Target := []
+  let mut places : List (Target × Bool) := []
   -- In the order of the targets' names, which no place of a send in the source decides.
   let pairText (ks : Fin owns.length × Fin owns.length) : String :=
     (ownName info owns owns[ks.1]).text ++ " and " ++ (ownName info owns owns[ks.2]).text
-  for (k1, k2) in (L.commutePlaces v.event).mergeSort (fun a b => decide (pairText a ≤ pairText b)) do
+  for ((k1, k2), place) in ((L.commutePlaces v.event).mergeSort (fun a b => decide (pairText a ≤ pairText b))).zipIdx do
     let key1 := owns[k1]
     let key2 := owns[k2]
     let widened := [key1, key2].filterMap fun k =>
@@ -464,12 +464,12 @@ def serviceItems (sv : CheckedService c) (only : String → Bool) : Except Strin
     -- Kinds of one content share their names, so their pairs are one target.
     unless commutes.contains g do commutes := commutes ++ [g]
     unless widened.isEmpty do widenedAt := widenedAt ++ [(g, widened.eraseDups)]
-    let step := LineStep.commute ((ownName info owns key1).text ++ " and " ++ (ownName info owns key2).text)
+    let step := LineStep.commute place ((ownName info owns key1).text ++ " and " ++ (ownName info owns key2).text)
     -- Two effects no input kind's step can have waiting together never run in either order (`CommuteOk`, `run_lines`):
     -- the target gets no target question, and no question at all where neither kind is the other's.
     let ask := L.commuteAsk c.P v senv k1 k2
+    places := places ++ [(g, decide (ask = .none))]
     if ask = .none then
-      apart := apart ++ [g]
       items := items ++ [if only (v.name ++ "/" ++ g.text ++ "/" ++ step.text) then .ready (.unsat v.name step (some g))
         else .skipped v.name step g]
       continue
@@ -497,13 +497,16 @@ def serviceItems (sv : CheckedService c) (only : String → Bool) : Except Strin
     fits
     initHolds
     widened := widenedAt
-    apart
+    places
     firing := v.firingTexts }
 end
 
 
 def Report.service : Report → String
   | .unsat s .. | .violated s .. | .boundReached s .. | .respBound s .. | .undecided _ s .. => s
+
+def stepOf : Report → LineStep
+  | .unsat _ st _ | .violated _ st _ _ | .boundReached _ st | .respBound _ st _ _ | .undecided _ _ st _ _ => st
 
 def targetOf : Report → Option Target
   | .unsat _ _ g | .undecided _ _ _ g _ => g
@@ -715,7 +718,7 @@ def proveStage (cm : CheckedModel) (name : String) (opts : Options) (runStop : R
     let past (step : LineStep) : Option (List Json) := match step with
       | .init => none
       | .kind k _ => reach (left (·.index? == some k))
-      | .commute _ => reach false
+      | .commute .. => reach false
     let kindStatus (k : Nat) : Option KindStatus :=
       if sc.refused.contains k then none
       else
@@ -749,6 +752,18 @@ def proveStage (cm : CheckedModel) (name : String) (opts : Options) (runStop : R
       | .undecided _ _ _ (some t') _ => t' == t
       | _ => false
     let skippedAny (t : Target) := skips.any (·.2 == t)
+    -- Each commute place's statuses, by the index its lines carry (`commuteVerdict`).
+    let pairStatus (k : Nat) (unasked : Bool) : PairStatus :=
+      let here (st : LineStep) := match st with
+        | .commute k' _ => k' == k
+        | _ => false
+      -- A place with no line of the question is one `--only` left out.
+      let statusOf (about : Report → Bool) : Status := match rs.find? fun r => about r && here (stepOf r) with
+        | some r => r.status
+        | none => .skipped
+      if unasked then .unasked
+      else .asked (statusOf (targetOf · |>.isNone)) (statusOf (targetOf · |>.isSome))
+    let pairs := sc.places.zipIdx.map fun ((t, unasked), k) => (t, pairStatus k unasked)
     let verdict (t : Target) : Leaves × Option Kind :=
       match t with
       | .fault g =>
@@ -770,13 +785,19 @@ def proveStage (cm : CheckedModel) (name : String) (opts : Options) (runStop : R
         else match reach (respLeft t) with
           | none => (.settled, some (.prove .proved))
           | some _ => (.pastSlots, some (.prove .withinBounds))
+      -- No commute target is settled: no theorem yet says two kinds no step has waiting together commute past the
+      -- slots, so explore looks past them for every target.
       | .commute .. =>
-        if !sc.initHolds || skippedAny t then (.open, none)
-        else match (lines t).head? with
-          | some (.violated ..) => (.open, some (.prove .unproved))
-          | some (.undecided k ..) => (.open, some k)
-          | some _ => (if sc.apart.contains t then .settled else .pastSlots, some (.prove .withinBounds))
-          | none => (.open, none)
+        if !sc.initHolds then (.open, none)
+        else match commuteVerdict ((pairs.filter (·.1 == t)).map (·.2)) (pairs.map (·.2)) statuses with
+          | .withinBounds => (.pastSlots, some (.prove .withinBounds))
+          | .unproved => (.open, some (.prove .unproved))
+          | .undecided => (.open, rs.findSome? fun
+              | .undecided k _ st t' _ => match st with
+                | .commute .. => some k
+                | _ => if t' == some t || (t'.isNone && st.index?.isSome) then some k else none
+              | _ => none)
+          | .skipped | .othersUnproved => (.open, none)
       | .behavior _ | .pair .. => (.open, none)
     let proveds := sc.targets.map fun t => let (l, k) := verdict t; ({ target := t, leaves := l, verdict := k } : Proved)
     let unproved := (proveds.filter fun p => match p.verdict with

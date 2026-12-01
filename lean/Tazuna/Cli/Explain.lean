@@ -293,7 +293,8 @@ def explanation : Kind → Explanation
   | budgetOver => ⟨docOf% Kind.budgetOver, .definitional "the line compares the run's measure with the model's budget",
     [Field.model, Field.measure, Field.spent, Field.atMost]⟩
   | unfinished => ⟨docOf% Kind.unfinished, .notAVerdict, [Field.cause, Field.targets]⟩
-  | final => ⟨docOf% Kind.final, .theorems [`Tazuna.Smt.faultVerdict_proved, `Tazuna.Smt.faultVerdict_within],
+  | final => ⟨docOf% Kind.final, .theorems [`Tazuna.Smt.faultVerdict_proved, `Tazuna.Smt.faultVerdict_within,
+      `Tazuna.Smt.commuteVerdict_within],
       [Field.service, Field.target, Field.verdict]⟩
 
 /-- Every theorem `explain` names: lean/Tazuna/Axioms.lean fails the build unless each is one of its roots. -/

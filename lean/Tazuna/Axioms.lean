@@ -22,6 +22,7 @@ import Tazuna.Semantics.StepReorder
 import Tazuna.Semantics.StepSame
 import Tazuna.Smt.Commute
 import Tazuna.Smt.CommuteLine
+import Tazuna.Smt.CommuteVerdict
 import Tazuna.Smt.Lines
 import Tazuna.Smt.Runs
 import Tazuna.Smt.Sorts
@@ -147,6 +148,11 @@ elab "#check_tazuna_reach" : command => do
     -- from an initial state whose invariants hold faults naming it (`proved_sound`; the bound questions keep every reached
     -- state within the slots, `run_within`, by induction over the run).
     ``Tazuna.Smt.faultVerdict_proved,
+    -- T5 (Target.final's within the bounds of a commute target), read from the answers: where `commuteVerdict` reads a
+    -- commute target within the bounds from statuses that read every commute place's questions and every input kind's,
+    -- every place's line holds or the place gets no question (`CommuteOk`) and every kind's step question was built,
+    -- which is what `cascade_lines` takes, so every order of a cascade a run starts ends as the semantics' order does.
+    ``Tazuna.Smt.commuteVerdict_within,
     -- The targets a fault breaks, read off the declarations, miss no rule a step's fault names, nor the cascade bound.
     ``Tazuna.Ir.faultTargets_cover,
     -- Dead targets: where every input kind's question whether its step, from a state of the right shape whose

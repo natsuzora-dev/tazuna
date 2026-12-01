@@ -207,7 +207,9 @@ inductive Tazuna.Kind : Type
   /-- A target's verdict as the run leaves it. A command ends with one such line per target a stage it ran judged or
   explore took, after every other line, and none for a target `--only` kept only some lines of or the run left
   unfinished. It repeats the verdict of the last stage that judged the target: for a target a fault breaks, `prove`'s
-  is the one every input kind's lines and the initial state's come to together; any other is its stage's line's
+  is the one every input kind's lines and the initial state's come to together; for a commute target, the one every
+  commute place's lines and every input kind's encoding come to together, with none from `prove` where another commute
+  target's line has a counterexample, as the theorem behind it rests on every place; any other is its stage's line's
   kind. -/
   | final
 

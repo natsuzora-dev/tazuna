@@ -211,7 +211,7 @@ def commuteQuestions (k1 k2 : OwnPlace L v.event) : Except Refusal (TypedScript 
     script ([o.codes, o.cond, o.viol] ++ ownPat L P v senv k1 n ++ ownPat L P v senv k2 (n + 1)))
 
 /-- Whether no input kind's cascade can have effects of the own kinds `k1` and `k2` waiting together (`together`): no
-step ever runs the two in either order, so the target needs no question and its line reads proved (`CommuteOk`). -/
+step ever runs the two in either order, so the target needs no question (`CommuteOk`). -/
 def Layout.apart (k1 k2 : OwnPlace L v.event) : Bool :=
   !together P (stepInputs v (shapes v) senv.nT (stateWidth v)) (L.ownsOf v.event)[k1].answer.site
     (L.ownsOf v.event)[k2].answer.site
