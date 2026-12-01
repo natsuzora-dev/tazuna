@@ -1,0 +1,11 @@
+--- a/todo.mjs
++++ b/todo.mjs
+@@ -56,7 +56,7 @@
+     clock(time, task) {
+       now = time;
+       const state = tasks.get(task);
+-      if (state?.dueAt !== undefined && state.dueAt <= now) {
++      if (state?.dueAt !== undefined && state.dueAt < now) {
+         state.dueAt = undefined;
+         remind(task);
+       }

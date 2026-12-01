@@ -47,6 +47,15 @@ jobs:
           node ../web/replay.mjs inputs/todo traces
           node ../web/replay.mjs snapshots/todo traces
           gleam run -m tazuna -- verify todo_spec traces >"$out/verify.jsonl" || { cat "$out/verify.jsonl"; exit 1; }
+          # The README's break: verify must fail the implementation it changes, and the line it quotes must be output.
+          patch -s -p1 -d ../web <../web/late-reminder.patch
+          node ../web/replay.mjs inputs/todo traces
+          node ../web/replay.mjs snapshots/todo traces
+          code=0
+          gleam run -m tazuna -- verify todo_spec traces >"$out/late-reminder.jsonl" || code=$?
+          patch -s -R -p1 -d ../web <../web/late-reminder.patch
+          [ "$code" = 1 ] && grep -q '"kind":"Verify.differs"' "$out/late-reminder.jsonl" ||
+            { cat "$out/late-reminder.jsonl"; echo "verify passed the implementation web/late-reminder.patch breaks"; exit 1; }
           ../../../scripts/check-quotes ../README.md "$out"/*.jsonl
           ../../../scripts/check-quotes ../../../docs/traces.md "snapshots/todo/remind the open task.jsonl"
       - name: Check the shop sample still converts and its inputs are current
@@ -77,6 +86,26 @@ jobs:
           npm run e2e
           npm run -s verify >"$RUNNER_TEMP/shop/verify.jsonl" || { cat "$RUNNER_TEMP/shop/verify.jsonl"; exit 1; }
           npm run verify:e2e
+          # Generated files the typecheck reads must be what their generators make now: e2e's vite build rewrote the
+          # route tree, and db:generate writes a migration for any schema change.
+          git diff --exit-code -- src/client/routeTree.gen.ts ||
+            { echo "src/client/routeTree.gen.ts is stale. Run: npx vite build, and commit it"; exit 1; }
+          npm run -s db:generate
+          [ -z "$(git status --porcelain -- src/server)" ] ||
+            { git status --porcelain -- src/server; echo "A schema changed without its migration. Run: npm run db:generate"; exit 1; }
+          # The README's breaks: each patch must fail exactly the traces the README says, all matching the pattern.
+          broken() {
+            patch -s -p1 <"$1.patch"
+            code=0
+            npm run -s verify >"$RUNNER_TEMP/shop/$1.jsonl" || code=$?
+            patch -s -R -p1 <"$1.patch"
+            all=$(grep -c '"kind":"Verify.differs"' "$RUNNER_TEMP/shop/$1.jsonl" || true)
+            matched=$(grep '"kind":"Verify.differs"' "$RUNNER_TEMP/shop/$1.jsonl" | grep -cF "$2" || true)
+            [ "$code" = 1 ] && [ "$all" = "$3" ] && [ "$matched" = "$3" ] ||
+              { cat "$RUNNER_TEMP/shop/$1.jsonl"; echo "$1.patch should fail $3 traces, each matching $2"; exit 1; }
+          }
+          broken kept-charge 'inputs/payments/pairs/' 3
+          broken last-units 'inputs/inventory/pairs/command restock then event orders.order OrderPlaced.jsonl' 1
           ../../../scripts/check-quotes ../README.md "$RUNNER_TEMP"/shop/*.jsonl
 
   windows:

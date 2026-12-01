@@ -1,8 +1,7 @@
 #!/bin/sh
 # Fails when a Markdown file quotes, in a json block, a line that none of the given files holds byte for byte, so a
 # change to an output cannot leave a doc's example behind, and when it quotes no line at all, so a doc that lost its
-# json blocks, or a wrong path, cannot pass. Verify.differs lines are left out: the docs quote them from an
-# implementation they ask the reader to break.
+# json blocks, or a wrong path, cannot pass.
 # Usage: scripts/check-quotes <doc.md> <file>...
 set -eu
 doc=$1
@@ -11,7 +10,7 @@ quoted=$(awk '/^ *```json/ { quoted = 1; next } /^ *```/ { quoted = 0 } quoted' 
 [ -n "$quoted" ] || { echo "$doc quotes no line in a json block"; exit 1; }
 held=$(mktemp)
 cat "$@" >"$held"
-missing=$(printf '%s\n' "$quoted" | grep -v '"kind":"Verify.differs"' | grep -vxF -f "$held" || true)
+missing=$(printf '%s\n' "$quoted" | grep -vxF -f "$held" || true)
 rm "$held"
 if [ -n "$missing" ]; then
   echo "$doc quotes lines no output holds:"

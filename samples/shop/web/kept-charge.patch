@@ -1,0 +1,11 @@
+--- a/src/server/payments/payments.ts
++++ b/src/server/payments/payments.ts
+@@ -95,7 +95,7 @@
+             const { transaction } = event;
+             set(tx, orderId, { status: "captured", transactionId: transaction });
+             emit(tx, { type: "payment.captured", payload: { orderId, transaction } });
+-            return refundIfCancelled(tx, { ...payment, status: "captured", transactionId: transaction });
++            return;
+           }
+           case "charge.failed":
+             set(tx, orderId, { status: "declined" });
