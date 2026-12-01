@@ -12,7 +12,6 @@ import gleam/string
 import simplifile
 import tazuna/internal/engine_pin.{type Asset}
 
-/// The engine's path, or why there is none.
 pub fn locate() -> Result(String, String) {
   case getenv("TAZUNA_ENGINE") {
     Ok(path) -> Ok(path)

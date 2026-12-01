@@ -27,7 +27,6 @@ pub fn main() -> Nil {
   })
 }
 
-/// Runs the command and gives its exit code.
 fn run(args: List(String)) -> Int {
   case args {
     // explain reads no spec, so there is nothing to convert.
