@@ -258,8 +258,17 @@ def SenderShape.sender : {ks : List Ty} → SenderShape ks → (Ty.tuple ks).den
   | _, .machine n k, (key, ()) => .machine n ⟨k, key⟩
   | _, .reaction n, () => .reaction n
 
--- No `ensures` site means no captured values: the empty list is the meaning, not a fallback.
-set_option linter.tazuna.silentDefault false in
+/-- The types of the values a query's `ensures` site captures; none for a command, which has no `ensures`. -/
+def Ensures.capturedΓ {i o : Ty} : {j : Option Ty} → Ensures (fun t => (Γ : List Ty) × Site Γ t) i o j → List Ty
+  | _, .command => []
+  | _, .query s => s.1
+
+/-- The `ensures` closure record of the site with the captured values `env`. -/
+def Ensures.fn {i o : Ty} : {j : Option Ty} → (k : Ensures (fun t => (Γ : List Ty) × Site Γ t) i o j) →
+    (Ty.tuple k.capturedΓ).den0 → Ensures Fun i o j
+  | _, .command, _ => .command
+  | _, .query ⟨_, s⟩, env => .query (s.fn env)
+
 /-- One shape of request an effect makes: the external command or query of the service's `declared` it asks for,
 and the sites of its `on_answer` and, for a query, of its `ensures`. -/
 structure RequestShape (e : Ty) where
@@ -268,12 +277,12 @@ structure RequestShape (e : Ty) where
   input : Ty
   output : Ty
   rejection : Option Ty
-  /-- A query's `ensures`, with the types of the values it captured; a command has none. -/
-  ensures : Option ((Γ : List Ty) × Site Γ (Ty.fn [input, answerTy output rejection] Ty.rules))
+  /-- A query's `ensures` site, with the types of the values it captured. -/
+  ensures : Ensures (fun t => (Γ : List Ty) × Site Γ t) input output rejection
   answerΓ : List Ty
   onAnswer : Site answerΓ (Ty.fn [answerTy output rejection] (.list e))
   /-- What varies, each value data: the input, and the values each site captured. -/
-  hfields : (Ty.tuple [input, .tuple ((ensures.map (·.1)).getD []), .tuple answerΓ]).isData = true
+  hfields : (Ty.tuple [input, .tuple ensures.capturedΓ, .tuple answerΓ]).isData = true
 
 /-- An answer is data: the `on_answer` site's type takes it, and a site's type is data. -/
 theorem RequestShape.answer_data {e : Ty} (sh : RequestShape e) : (answerTy sh.output sh.rejection).isData = true := by
@@ -281,18 +290,20 @@ theorem RequestShape.answer_data {e : Ty} (sh : RequestShape e) : (answerTy sh.o
   simp only [Ty.isData, Ty.isDatas, Bool.and_eq_true] at h
   exact h.1.1
 
--- No `ensures` site means no captured values: the empty list is the meaning, not a fallback.
-set_option linter.tazuna.silentDefault false in
-/-- The types of the values the `ensures` captured; none without one. -/
-def RequestShape.ensuresΓ {e : Ty} (sh : RequestShape e) : List Ty := (sh.ensures.map (·.1)).getD []
+theorem Ensures.capturedΓ_cases {i o : Ty} {j : Option Ty} (k : Ensures (fun t => (Γ : List Ty) × Site Γ t) i o j) :
+    k.capturedΓ = [] ∨ ∃ s ∈ k.get?, k.capturedΓ = s.1 := by
+  cases k with
+  | command => exact .inl rfl
+  | query s => exact .inr ⟨s, rfl, rfl⟩
 
--- No `ensures` site means no captured values: the empty list is the meaning, not a fallback.
-set_option linter.tazuna.silentDefault false in
-/-- The `ensures` closure record with the captured values `env`. -/
-def ensuresFn {t : Ty} : (ens : Option ((Γ : List Ty) × Site Γ t)) → (Ty.tuple ((ens.map (·.1)).getD [])).den0 →
-    Option (Fun t)
-  | none, _ => none
-  | some ⟨_, s⟩, env => some (s.fn env)
+theorem Ensures.capturedΓ_of_get? {i o : Ty} {j : Option Ty} {k : Ensures (fun t => (Γ : List Ty) × Site Γ t) i o j}
+    {s : (Γ : List Ty) × Site Γ (Ty.fn [i, answerTy o j] Ty.rules)} (h : k.get? = some s) : k.capturedΓ = s.1 := by
+  cases k with
+  | command => cases h
+  | query f => cases h; rfl
+
+/-- The types of the values the `ensures` captured; none without one. -/
+abbrev RequestShape.ensuresΓ {e : Ty} (sh : RequestShape e) : List Ty := sh.ensures.capturedΓ
 
 /-- The types of what varies among the requests of a shape, as an effect value holds them. -/
 def RequestShape.fields {e : Ty} (sh : RequestShape e) : List Ty := [sh.input, .tuple sh.ensuresΓ, .tuple sh.answerΓ]
@@ -316,7 +327,7 @@ def PendingShape.pending {e : Ty} (sh : PendingShape e) (id : Nat) (x : Ty.dens 
   let y := Ty.down (.tuple sh.fields) sh.hdata x
   ⟨id, sh.sender.sender y.1, sh.external,
     { name := sh.name, input := sh.input, output := sh.output, rejection := sh.rejection, value := y.2.1,
-      ensures := ensuresFn sh.ensures y.2.2.1, onAnswer := sh.onAnswer.fn y.2.2.2.1 }⟩
+      ensures := sh.ensures.fn y.2.2.1, onAnswer := sh.onAnswer.fn y.2.2.2.1 }⟩
 
 
 /-- A kept function of any type. -/
@@ -428,22 +439,20 @@ def senderShapes (v : ServiceV) : List ((ks : List Ty) × SenderShape ks × List
   v.machines.map (fun m => ⟨[m.key], .machine m.name m.key, m.effect.uses sitesC⟩) ++
     v.reactions.map fun x => ⟨[], .reaction x.name, x.react.uses sitesC⟩
 
--- No `ensures` site means no captured values: the empty list is the meaning, not a fallback.
-set_option linter.tazuna.silentDefault false in
 /-- Every shape of request the effects of the event type `e` can make, given the program's sites: each external
 command or query `declared` lists, and each site of the type its `on_answer` and `ensures` must have, whose fields
 are data. -/
 def requestShapesAt (declared : List (String × ExternalDeclaredV)) (e : Ty) (sites : List AnySite) : List (RequestShape e) :=
   declared.flatMap fun (x, d) =>
-    let mk (name : String) (i o : Ty) (j : Option Ty)
-        (ens : Option ((Γ : List Ty) × Site Γ (Ty.fn [i, answerTy o j] Ty.rules))) : List (RequestShape e) :=
+    let mk (name : String) (i o : Ty) (j : Option Ty) (ens : Ensures (fun t => (Γ : List Ty) × Site Γ t) i o j) :
+        List (RequestShape e) :=
       (sitesOf sites (Ty.fn [answerTy o j] (.list e))).filterMap fun ⟨aΓ, a⟩ =>
-        if h : (Ty.tuple [i, .tuple ((ens.map (·.1)).getD []), .tuple aΓ]).isData = true then
+        if h : (Ty.tuple [i, .tuple ens.capturedΓ, .tuple aΓ]).isData = true then
           some ⟨x, name, i, o, j, ens, aΓ, a, h⟩
         else none
     match d with
-    | .externalCommand n i o j => mk n i o (some j) none
-    | .externalQuery n i o _ => (sitesOf sites (Ty.fn [i, o] Ty.rules)).flatMap fun s => mk n i o none (some s)
+    | .externalCommand n i o j => mk n i o (some j) .command
+    | .externalQuery n i o _ => (sitesOf sites (Ty.fn [i, o] Ty.rules)).flatMap fun s => mk n i o none (.query s)
     | _ => []
 
 /-- Every shape of request a service's effects can make, given the program's sites. -/
@@ -517,10 +526,8 @@ theorem pendingOf_mem {e : Ty} : (shs : List (PendingShape e)) → (id : Nat) �
 
 /-- The sites a shape names are sites of `P`. -/
 def PendingShape.InSites {e : Ty} (P : List AnySite) (sh : PendingShape e) : Prop :=
-  (⟨sh.answerΓ, _, sh.onAnswer.toSource⟩ : AnySite) ∈ P ∧ ∀ s ∈ sh.ensures, (⟨s.1, _, s.2.toSource⟩ : AnySite) ∈ P
+  (⟨sh.answerΓ, _, sh.onAnswer.toSource⟩ : AnySite) ∈ P ∧ ∀ s ∈ sh.ensures.get?, (⟨s.1, _, s.2.toSource⟩ : AnySite) ∈ P
 
--- No `ensures` site means no captured values: the empty list is the meaning, not a fallback.
-set_option linter.tazuna.silentDefault false in
 /-- Where each shape a service's states can hold comes from: a sender, whose key types it holds and whose reached
 sites it names, and an external command or query of the service's `declared`, whose wire types hold its input. -/
 theorem shapes_from {v : ServiceV} {sh : PendingShape v.event} (h : sh ∈ shapes v) :
@@ -533,14 +540,13 @@ theorem shapes_from {v : ServiceV} {sh : PendingShape v.event} (h : sh ∈ shape
     obtain ⟨rq, hrq, rfl⟩ := h
     simp only [requestShapes, requestShapesAt, List.mem_flatMap] at hrq
     obtain ⟨⟨x, d⟩, hd, hrq⟩ := hrq
-    have hmk : ∀ (name : String) (i o : Ty) (j : Option Ty)
-        (ens : Option ((Γ : List Ty) × Site Γ (Ty.fn [i, answerTy o j] Ty.rules))),
-        (∀ s ∈ ens, (⟨s.1, _, s.2.toSource⟩ : AnySite) ∈ S) → ∀ rq' ∈ ((sitesOf S (Ty.fn [answerTy o j] (.list v.event))).filterMap
+    have hmk : ∀ (name : String) (i o : Ty) (j : Option Ty) (ens : Ensures (fun t => (Γ : List Ty) × Site Γ t) i o j),
+        (∀ s ∈ ens.get?, (⟨s.1, _, s.2.toSource⟩ : AnySite) ∈ S) → ∀ rq' ∈ ((sitesOf S (Ty.fn [answerTy o j] (.list v.event))).filterMap
           fun (⟨aΓ, a⟩ : (Γ : List Ty) × Site Γ _) =>
-          if h : (Ty.tuple [i, .tuple ((ens.map (·.1)).getD []), .tuple aΓ]).isData = true then
+          if h : (Ty.tuple [i, .tuple ens.capturedΓ, .tuple aΓ]).isData = true then
             some (⟨x, name, i, o, j, ens, aΓ, a, h⟩ : RequestShape v.event) else none),
         rq'.input = i ∧ (⟨rq'.answerΓ, _, rq'.onAnswer.toSource⟩ : AnySite) ∈ S ∧
-          ∀ s ∈ rq'.ensures, (⟨s.1, _, s.2.toSource⟩ : AnySite) ∈ S := by
+          ∀ s ∈ rq'.ensures.get?, (⟨s.1, _, s.2.toSource⟩ : AnySite) ∈ S := by
       intro name i o j ens hens rq' hrq'
       simp only [List.mem_filterMap] at hrq'
       obtain ⟨⟨aΓ, a⟩, ha, hrq'⟩ := hrq'
@@ -550,13 +556,13 @@ theorem shapes_from {v : ServiceV} {sh : PendingShape v.event} (h : sh ∈ shape
     split at hrq
     · rename_i hdq
       simp only at hdq; subst hdq
-      obtain ⟨hi, hin⟩ := hmk _ _ _ _ none (by intro s hs; cases hs) rq hrq
+      obtain ⟨hi, hin⟩ := hmk _ _ _ _ .command (by intro s hs; cases hs) rq hrq
       exact ⟨rfl, hin, ⟨x, _⟩, hd, by simp [hi, DeclaredV.wireTypes, DeclaredV.types]⟩
     · rename_i hdq
       simp only at hdq; subst hdq
       obtain ⟨es, hes, hrq⟩ := List.mem_flatMap.1 hrq
-      obtain ⟨hi, hin⟩ := hmk _ _ _ none (some es) (by
-        intro s hs; simp only [Option.mem_def, Option.some.injEq] at hs; subst hs; exact mem_sitesOf.1 hes) rq hrq
+      obtain ⟨hi, hin⟩ := hmk _ _ _ none (.query es) (by
+        intro s hs; cases hs; exact mem_sitesOf.1 hes) rq hrq
       exact ⟨rfl, hin, ⟨x, _⟩, hd, by simp [hi, DeclaredV.wireTypes, DeclaredV.types]⟩
     · cases hrq
   · cases h

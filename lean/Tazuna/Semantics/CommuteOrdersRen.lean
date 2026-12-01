@@ -225,7 +225,7 @@ theorem requestTerm_transport {e : Ty} {r r' q q' : RequestV e} (hr : RequestV.R
       obtain ⟨hn, hT, hc, hens, hon⟩ := h
       cases Ty.term_inj _ hT
       refine ⟨hn, rfl, Ty.canonBy_transport hσ _ hv hv' hc, ?_, funTerm_transport hσ ha ha' hon⟩
-      cases he <;> cases he' <;> simp only [Option.toList, List.map_nil, List.map_cons, Erl.list.injEq,
+      cases he <;> cases he' <;> simp only [Ensures.get?, Option.toList, List.map_nil, List.map_cons, Erl.list.injEq,
         List.cons.injEq, and_true, reduceCtorEq] at hens ⊢
       · exact funTerm_transport hσ (by assumption) (by assumption) hens
 

@@ -715,7 +715,7 @@ structure AnswerOk (L : Layout) (P : List AnySite) (ds : List (String × Externa
   input : Avail L sh.input
   answer : Avail L (answerTy sh.output sh.rejection)
   onAnswer : SiteCodeOk L P ds H ⟨sh.answerΓ, _, sh.onAnswer.toSource⟩
-  ensures : ∀ s ∈ sh.ensures, SiteCodeOk L P ds H ⟨s.1, _, s.2.toSource⟩
+  ensures : ∀ s ∈ sh.ensures.get?, SiteCodeOk L P ds H ⟨s.1, _, s.2.toSource⟩
 
 theorem ensuresTerms_sound (hL : SortedLayout L) (hr : Got L Ty.rules) {e : Ty}
     {sh : PendingShape e} (ha : AnswerOk L P ds H sh) (de k : Nat) (entry : Term)
@@ -726,8 +726,8 @@ theorem ensuresTerms_sound (hL : SortedLayout L) (hr : Got L Ty.rules) {e : Ty}
   · trivial
   · rename_i Γ es hes
     have hg : Got L (.tuple Γ) := by
-      have := ha.ensuresΓ; simp only [RequestShape.ensuresΓ, hes, Option.map_some, Option.getD_some] at this
-      exact this
+      have h := ha.ensuresΓ
+      rwa [RequestShape.ensuresΓ, Ensures.capturedΓ_of_get? hes] at h
     refine sound_bind (findE_sound hL (avail_of_got hg) has_find_tuple) fun _ _ => ?_
     refine sound_bind (capturedCodes_sound (P := P) (ds := ds) (H := H) hg _ _) fun σ hσ => ?_
     refine sound_bind (ofDataE_sound (P := P) (ds := ds) (H := H) _ ha.input) fun ic hic => ?_

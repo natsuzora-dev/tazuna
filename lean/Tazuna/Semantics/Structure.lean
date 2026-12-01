@@ -78,9 +78,22 @@ inductive Sender where
 
 /-- What an answer to a request to an external carries: the output or the rejection for a command, which has a
 rejection type, and the output for a query, which has none. -/
-def answerTy (output : Ty) : Option Ty → Ty
+@[reducible] def answerTy (output : Ty) : Option Ty → Ty
   | some rejection => Ty.result output rejection
   | none => output
+
+/-- A request's `ensures`, which its rejection type decides: an external command, which has a rejection type, has
+none, its answers keeping no rules; an external query has one, at its input and the answer. `F` is how the `ensures`
+is held: a kept function in a request, a site in a request's shape. -/
+inductive Ensures (F : Ty → Type) (input output : Ty) : Option Ty → Type where
+  | command {rejection : Ty} : Ensures F input output (some rejection)
+  | query (f : F (Ty.fn [input, output] Ty.rules)) : Ensures F input output none
+
+/-- The query's `ensures`, at its input and the answer; none for a command. -/
+def Ensures.get? {F : Ty → Type} {i o : Ty} : {j : Option Ty} → Ensures F i o j →
+    Option (F (Ty.fn [i, answerTy o j] Ty.rules))
+  | _, .command => none
+  | _, .query f => some f
 
 /-- A request to an external's command or query; the answer becomes events. The external is the one that lists the
 command or query, which the step finds. -/
@@ -91,8 +104,7 @@ structure RequestV (e : Ty) where
   /-- A command's rejection type; a query has none. -/
   rejection : Option Ty
   value : input.den0
-  /-- What a query's answers satisfy, at its input and the answer; a command's answers satisfy no rules. -/
-  ensures : Option (Fun (Ty.fn [input, answerTy output rejection] Ty.rules))
+  ensures : Ensures Fun input output rejection
   /-- The events an answer becomes: with `value`, the pending request is the closure record of this function. -/
   onAnswer : Fun (Ty.fn [answerTy output rejection] (.list e))
 

@@ -94,38 +94,6 @@ theorem eq_of_sames {a b : List Ty} (h : (Ty.sames a b).isSome = true) : a = b :
 section
 variable {e : Ty} {L : Layout}
 
--- No `ensures` site means no captured values: the empty list is the meaning, not a fallback.
-set_option linter.tazuna.silentDefault false in
-/-- A shape has a rejection exactly when it has no `ensures`: a command's request, or a query's. -/
-theorem shapes_rejection {v : ServiceV} {sh : PendingShape v.event} (h : sh ∈ shapes v) :
-    sh.rejection.isSome = sh.ensures.isNone := by
-  simp only [shapes, List.mem_flatMap] at h
-  obtain ⟨⟨ks, snd, S⟩, -, h⟩ := h
-  split at h
-  · simp only [List.mem_map] at h
-    obtain ⟨rq, hrq, rfl⟩ := h
-    simp only [requestShapes, requestShapesAt, List.mem_flatMap] at hrq
-    obtain ⟨⟨x, d⟩, -, hrq⟩ := hrq
-    have hmk : ∀ (name : String) (i o : Ty) (j : Option Ty)
-        (ens : Option ((Γ : List Ty) × Site Γ (Ty.fn [i, answerTy o j] Ty.rules))), j.isSome = ens.isNone →
-        ∀ rq' ∈ ((sitesOf S (Ty.fn [answerTy o j] (.list v.event))).filterMap
-          fun (⟨aΓ, a⟩ : (Γ : List Ty) × Site Γ _) =>
-          if h : (Ty.tuple [i, .tuple ((ens.map (·.1)).getD []), .tuple aΓ]).isData = true then
-            some (⟨x, name, i, o, j, ens, aΓ, a, h⟩ : RequestShape v.event) else none),
-        rq'.rejection.isSome = rq'.ensures.isNone := by
-      intro name i o j ens hje rq' hrq'
-      simp only [List.mem_filterMap] at hrq'
-      obtain ⟨⟨aΓ, a⟩, -, hrq'⟩ := hrq'
-      split at hrq'
-      · cases hrq'; exact hje
-      · cases hrq'
-    split at hrq
-    · exact hmk _ _ _ _ none rfl rq hrq
-    · obtain ⟨es, -, hrq⟩ := List.mem_flatMap.1 hrq
-      exact hmk _ _ _ none (some es) rfl rq hrq
-    · cases hrq
-  · cases h
-
 /-- Whether a site is the one a kept function's code names. -/
 def siteMatch {Γ : List Ty} {t : Ty} (s : Site Γ t) (k : SiteKey) : Bool :=
   s.site == k.site && (Ty.sames Γ k.Γ).isSome
@@ -156,7 +124,7 @@ def _root_.Tazuna.Ir.PendingShape.fits (sh : PendingShape e) (snd : (ks : List T
   senderSame sh.sender snd.2 &&
   sh.external == x && sh.name == key.name && (Ty.same sh.input key.input).isSome &&
   (Ty.same sh.output key.output).isSome && optSame (fun a b => (Ty.same a b).isSome) sh.rejection key.rejection &&
-  (match sh.ensures, key.ensures with
+  (match sh.ensures.get?, key.ensures with
     | none, none => true
     | some ⟨_, s⟩, some k => siteMatch s k
     | _, _ => false) &&
@@ -211,17 +179,16 @@ theorem fits_pending {P : List AnySite} (hP : SitesUnique P) {e : Ty} {sh : Pend
     subst h5 h6 hans1
     obtain rfl := eq_of_sames hans2
     dsimp only at hvi hva hens hreach
-    obtain ⟨hrA, hrE, -, -⟩ := hreach
+    obtain ⟨hrA, hrE, -⟩ := hreach
     obtain ⟨hsA, hsE⟩ := hsh
     obtain ⟨⟨⟩, hA⟩ := Fun.eq_siteFn hP _ onA hrA hsA rfl
     cases rens with
-    | none =>
+    | command =>
       cases kens with
       | some _ => exact hens.elim
       | none =>
         cases ens with
-        | some _ => simp at hensm
-        | none =>
+        | command =>
           obtain ⟨d0, n0, hd0, rfl⟩ := hens
           refine ⟨Ty.up (.tuple _) (PendingShape.hdata _) (kv, rvalue, (), renv, ()),
             relDs_up _ _ _ _ ⟨_, _, rfl, hK, _, _, rfl, hvi, _, _, rfl, ⟨d0, n0, [], hd0, rfl, rfl⟩, _, _, rfl, hva, rfl⟩,
@@ -231,19 +198,18 @@ theorem fits_pending {P : List AnySite} (hP : SitesUnique P) {e : Ty} {sh : Pend
           dsimp only at hA
           rw [hA]
           rfl
-    | some f =>
+    | query f =>
       obtain ⟨⟨fΓ, ⟨fs, fG, fdefs, fhΓ, fbody⟩, fenv⟩, fht⟩ := f
       cases kens with
       | none => exact hens.elim
       | some sk =>
         obtain ⟨sks, skΓ⟩ := sk
         cases ens with
-        | none => simp at hensm
-        | some es =>
+        | query es =>
           obtain ⟨eΓ, es⟩ := es
           obtain ⟨rfl, rfl, hve⟩ := hens
-          simp only [Bool.and_eq_true, beq_iff_eq] at hensm
-          obtain ⟨hes, hesΓ⟩ := hensm
+          obtain ⟨hes, hesΓ⟩ : es.site = fs ∧ (Ty.sames eΓ fΓ).isSome = true := by
+            cases h : es.site == fs <;> simp_all [Ensures.get?]
           obtain rfl := eq_of_sames hesΓ
           obtain ⟨⟨⟩, hE⟩ := Fun.eq_siteFn hP _ es (hrE _ rfl) (hsE ⟨eΓ, es⟩ rfl) hes.symm
           refine ⟨Ty.up (.tuple _) (PendingShape.hdata _) (kv, rvalue, fenv, renv, ()),
@@ -334,8 +300,6 @@ theorem senderSame_of_sender : {ks ks' : List Ty} → (a : SenderShape ks) → (
   | _, _, .machine _ _, .reaction _, (_, ()), (), h | _, _, .reaction _, .machine _ _, (), (_, ()), h => by
     simp [SenderShape.sender] at h
 
--- No `ensures` site means no captured values: the empty list is the meaning, not a fallback.
-set_option linter.tazuna.silentDefault false in
 /-- A request of a kind that the shapes hold for a sender is of a shape that fits the kind, the sender and the
 external. -/
 theorem fits_of_atShapes {shs : List (PendingShape e)} {ks : List Ty} {sd : SenderShape ks}
@@ -351,27 +315,28 @@ theorem fits_of_atShapes {shs : List (PendingShape e)} {ks : List Ty} {sd : Send
   obtain ⟨⟨ext, name, input, output, rej, ens, aΓ, onA, hf⟩, ks0, snd, hks⟩ := sh
   simp only [PendingShape.pending, Step.Pending.mk.injEq] at hy
   obtain ⟨-, hsnd, rfl, rfl⟩ := hy
+  obtain ⟨kev, kname, kinput, koutput, krej, kens, kans⟩ := key
   obtain ⟨h1, h2, h3, h4, h5, h6, vi, ve, va, -, -, -, hens⟩ := hh
   dsimp only at h1 h2 h3 h4 h5 h6 hens hsnd
   subst h1 h2 h3 h4
   simp only [PendingShape.fits, Bool.and_eq_true, beq_iff_eq, Ty_same_self, senderSame_of_sender _ _ _ _ hsnd,
     siteMatch, true_and]
   refine ⟨⟨?_, ?_⟩, ?_, ?_⟩
-  · cases key.rejection <;> simp [optSame, Ty_same_self]
+  · cases rej <;> simp [optSame, Ty_same_self]
   · revert hens
     cases ens with
-    | none => cases key.ensures <;> simp [ensuresFn]
-    | some s =>
+    | command => cases kens <;> simp [Ensures.fn, Ensures.get?]
+    | query s =>
       obtain ⟨sΓ, s⟩ := s
-      cases key.ensures with
-      | none => simp [ensuresFn]
+      cases kens with
+      | none => simp [Ensures.fn, Ensures.get?]
       | some sk =>
         rintro ⟨h7, h8, -⟩
         simp only [Site.fn] at h7 h8
-        simp only [h7, beq_self_eq_true, Bool.true_and]
+        simp only [Ensures.get?, h7, beq_self_eq_true, Bool.true_and]
         rw [h8]; exact Ty_sames_self _
   · exact h5
-  · have h : aΓ = key.answer.Γ := h6
+  · have h : aΓ = kans.Γ := h6
     rw [← h]; exact Ty_sames_self _
 
 /-- The shapes hold every request a sender of the service starts, with the external `ds` names for it: as the

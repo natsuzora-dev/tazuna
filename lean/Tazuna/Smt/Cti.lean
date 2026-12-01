@@ -11,18 +11,10 @@ open Tazuna.Ir
 section
 variable {v : ServiceV}
 
--- No `ensures` site means no captured values: the empty list is the meaning, not a fallback.
-set_option linter.tazuna.silentDefault false in
-theorem ensuresFn_mem {t : Ty} : (ens : Option ((Γ : List Ty) × Site Γ t)) → (env : (Ty.tuple ((ens.map (·.1)).getD [])).den0) →
-    ∀ f ∈ ensuresFn ens env, ∃ s ∈ ens, f.asSite = ⟨s.1, t, s.2.toSource⟩
-  | none, _, _, hf => by cases hf
-  | some ⟨_, _⟩, _, _, hf => by cases hf; exact ⟨_, rfl, rfl⟩
-
--- No `ensures` site means no captured values: the empty list is the meaning, not a fallback.
-set_option linter.tazuna.silentDefault false in
-theorem ensuresFn_isNone {t : Ty} : (ens : Option ((Γ : List Ty) × Site Γ t)) →
-    (env : (Ty.tuple ((ens.map (·.1)).getD [])).den0) → (ensuresFn ens env).isNone = ens.isNone
-  | none, _ | some _, _ => rfl
+theorem ensuresFn_mem {i o : Ty} {j : Option Ty} : (k : Ensures (fun t => (Γ : List Ty) × Site Γ t) i o j) →
+    (env : (Ty.tuple k.capturedΓ).den0) → ∀ f ∈ (k.fn env).get?, ∃ s ∈ k.get?, f.asSite = ⟨s.1, _, s.2.toSource⟩
+  | .command, _, _, hf => by cases hf
+  | .query ⟨_, _⟩, _, _, hf => by cases hf; exact ⟨_, rfl, rfl⟩
 
 /-- A request of a service's shape keeps its functions within the program's sites. -/
 theorem shape_reach {P : List AnySite} (hv : v.Reach P) {sh : PendingShape v.event}
@@ -31,7 +23,7 @@ theorem shape_reach {P : List AnySite} (hv : v.Reach P) {sh : PendingShape v.eve
   have hin := shapes_inSites hv h
   have hd := sh.hfields
   simp only [Ty.isData, Ty.isDatas, Bool.and_eq_true] at hd
-  refine ⟨hin.1, fun f hf => ?_, hd.1, (shapes_rejection h).trans (ensuresFn_isNone _ _).symm⟩
+  refine ⟨hin.1, fun f hf => ?_, hd.1⟩
   obtain ⟨s, hs, e⟩ := ensuresFn_mem _ _ f hf
   rw [e]
   exact hin.2 s hs

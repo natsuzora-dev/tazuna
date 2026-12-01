@@ -130,8 +130,8 @@ theorem pendingIds_rel {e : Ty} {p q : Pending e} (h : Pending.Rel R p q) :
   · cases hr with
     | mk _ _ _ _ _ he _ =>
       cases he with
-      | none => exact Multi.nil
-      | some he => simpa using hfun he
+      | command => exact Multi.nil
+      | query he => simpa [Ensures.get?] using hfun he
   · cases hr with
     | mk _ _ _ _ _ _ ha => exact hfun ha
 
@@ -169,8 +169,8 @@ theorem pendingInstants_rel {e : Ty} {p q : Pending e} (h : Pending.Rel R p q) :
   · cases hr with
     | mk _ _ _ _ _ he _ =>
       cases he with
-      | none => exact Multi.nil
-      | some he => simpa using hfun he
+      | command => exact Multi.nil
+      | query he => simpa [Ensures.get?] using hfun he
   · cases hr with
     | mk _ _ _ _ _ _ ha => exact hfun ha
 

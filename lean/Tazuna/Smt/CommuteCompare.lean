@@ -452,13 +452,11 @@ effects with one code relate. -/
 def PendingAlike {e : Ty} (R : PBij) (p q : Step.Pending e) : Prop :=
   Sender.Rel R p.sender q.sender ∧ p.external = q.external ∧ RequestV.Rel R p.request q.request
 
--- No `ensures` site means no captured values: the empty list is the meaning, not a fallback.
-set_option linter.tazuna.silentDefault false in
-theorem ensuresFn_rel {R : PBij} {t : Ty} : (ens : Option ((Γ : List Ty) × Site Γ t)) →
-    {a b : (Ty.tuple ((ens.map (·.1)).getD [])).den0} → Ty.rel0 R (.tuple ((ens.map (·.1)).getD [])) a b →
-    Option.Rel (Fun.Rel R) (ensuresFn ens a) (ensuresFn ens b)
-  | none, _, _, _ => .none
-  | some ⟨_, s⟩, _, _, h => .some (s.fn_rel h)
+theorem ensuresFn_rel {R : PBij} {i o : Ty} {j : Option Ty} :
+    (k : Ensures (fun t => (Γ : List Ty) × Site Γ t) i o j) → {a b : (Ty.tuple k.capturedΓ).den0} →
+    Ty.rel0 R (.tuple k.capturedΓ) a b → Ensures.Rel R (k.fn a) (k.fn b)
+  | .command, _, _, _ => .command
+  | .query ⟨_, s⟩, _, _, h => .query (s.fn_rel h)
 
 theorem senderShape_rel {R : PBij} : {ks : List Ty} → (sd : SenderShape ks) → {k k' : (Ty.tuple ks).den0} →
     Ty.rel0 R (.tuple ks) k k' → Sender.Rel R (sd.sender k) (sd.sender k')

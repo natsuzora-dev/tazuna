@@ -115,7 +115,7 @@ set_option linter.tazuna.silentDefault false in
 def pendingKey (σ : Nat → Nat) (ω : Nat → Nat) (δ : Int) {e : Ty} (p : Pending e) : Erl :=
   .tuple [.int (ω p.id), senderKey σ δ p.sender, .bin p.external, .bin p.request.name,
     .tuple [tyKey p.request.input, tyKey p.request.output, .list (p.request.rejection.toList.map tyKey)],
-    Ty.canonBy σ δ p.request.input p.request.value, (p.request.ensures.map (funKey σ δ)).getD (.atom ""),
+    Ty.canonBy σ δ p.request.input p.request.value, (p.request.ensures.get?.map (funKey σ δ)).getD (.atom ""),
     funKey σ δ p.request.onAnswer]
 
 def senderCtrs : Sender → List Nat
@@ -125,7 +125,7 @@ def senderCtrs : Sender → List Nat
 def funCtrs {t : Ty} (f : Fun t) : List Nat := ctrsIn (.tuple f.Γ) f.env
 
 def pendingCtrs {e : Ty} (p : Pending e) : List Nat :=
-  senderCtrs p.sender ++ ctrsIn p.request.input p.request.value ++ (p.request.ensures.toList.flatMap funCtrs) ++
+  senderCtrs p.sender ++ ctrsIn p.request.input p.request.value ++ (p.request.ensures.get?.toList.flatMap funCtrs) ++
     funCtrs p.request.onAnswer
 
 def senderIds : Sender → List IdV
@@ -137,7 +137,7 @@ def funIds {t : Ty} (f : Fun t) : List IdV := idsIn (.tuple f.Γ) f.env
 
 /-- The ids a pending request holds: in its sender, its value and the values its kept functions captured. -/
 def pendingIds {e : Ty} (p : Pending e) : List IdV :=
-  senderIds p.sender ++ idsIn p.request.input p.request.value ++ (p.request.ensures.toList.flatMap funIds) ++
+  senderIds p.sender ++ idsIn p.request.input p.request.value ++ (p.request.ensures.get?.toList.flatMap funIds) ++
     funIds p.request.onAnswer
 
 variable {v : ServiceV}
@@ -157,7 +157,7 @@ def funInstants {t : Ty} (f : Fun t) : List Int := instantsIn (.tuple f.Γ) f.en
 /-- The instants a pending request holds: in its sender, its value and the values its kept functions captured. -/
 def pendingInstants {e : Ty} (p : Pending e) : List Int :=
   senderInstants p.sender ++ instantsIn p.request.input p.request.value ++
-    (p.request.ensures.toList.flatMap funInstants) ++ funInstants p.request.onAnswer
+    (p.request.ensures.get?.toList.flatMap funInstants) ++ funInstants p.request.onAnswer
 
 /-- The instants the state holds as data: in its records, its machines' instances and its pending requests. -/
 def stateInstants (s : State v) : List Int :=

@@ -764,11 +764,11 @@ theorem requestCommand_shape {n : String} {i o j e : Ty} {oa : ClosureCode}
   obtain ⟨⟨aΓ, a⟩, hs, hsite, hΓ⟩ := ho
   simp only at hsite hΓ hdata ⊢
   subst hsite hΓ
-  refine ⟨⟨x, n, i, o, some j, none, aΓ, a, hdata⟩, ?_, rfl⟩
+  refine ⟨⟨x, n, i, o, some j, .command, aΓ, a, hdata⟩, ?_, rfl⟩
   simp only [requestShapesAt, List.mem_flatMap]
   refine ⟨_, hx, ?_⟩
   simp only [List.mem_filterMap]
-  exact ⟨⟨aΓ, a⟩, hs, by simp [hdata]⟩
+  exact ⟨⟨aΓ, a⟩, hs, by simp [Ensures.capturedΓ, hdata]⟩
 
 /-- A request to a declared external query with an `ensures` and an `on_answer` the program writes is one of the
 request shapes. -/
@@ -783,10 +783,10 @@ theorem requestQuery_shape {n : String} {i o e : Ty} {ens oa : ClosureCode}
   obtain ⟨⟨eΓ, es⟩, hes, hesite, heΓ⟩ := hens
   simp only at hsite hΓ hdata hesite heΓ ⊢
   subst hsite hΓ hesite heΓ
-  refine ⟨⟨x, n, i, o, none, some ⟨eΓ, es⟩, aΓ, a, hdata⟩, ?_, rfl⟩
+  refine ⟨⟨x, n, i, o, none, .query ⟨eΓ, es⟩, aΓ, a, hdata⟩, ?_, rfl⟩
   simp only [requestShapesAt, List.mem_flatMap]
   refine ⟨_, hx, ?_⟩
-  exact List.mem_flatMap.2 ⟨⟨eΓ, es⟩, hes, List.mem_filterMap.2 ⟨⟨aΓ, a⟩, hs, by simp [hdata]⟩⟩
+  exact List.mem_flatMap.2 ⟨⟨eΓ, es⟩, hes, List.mem_filterMap.2 ⟨⟨aΓ, a⟩, hs, by simp [Ensures.capturedΓ, hdata]⟩⟩
 
 end
 

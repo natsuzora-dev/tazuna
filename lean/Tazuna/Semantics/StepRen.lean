@@ -638,8 +638,8 @@ theorem answer_ren (ho : Ordered T v) (hmo : R.ctr.Mono) {s s' : State v} (hs : 
             broken (RequestV.holds ⟨name, input, output, rejection, value', holds', onAnswer'⟩ x') := by
           unfold RequestV.holds
           cases hholds with
-          | none => rfl
-          | some hh => exact broken_rel (hh.fn (value, x, ()) (value', x', ()) ⟨hval, hx, trivial⟩)
+          | command => rfl
+          | query hh => exact broken_rel (hh.fn (value, x, ()) (value', x', ()) ⟨hval, hx, trivial⟩)
         rw [hb]
         cases broken (RequestV.holds ⟨name, input, output, rejection, value', holds', onAnswer'⟩ x') with
         | cons r rs => rfl
@@ -746,8 +746,8 @@ theorem _root_.Tazuna.Ir.RequestV.Rel.inv {P : PBij} {e : Ty} {r r' : RequestV e
   | mk n i o j hv hh ho =>
     refine .mk n i o j (Ty.rel0_inv.1 hv) ?_ ho.inv
     cases hh with
-    | none => exact .none
-    | some h => exact .some h.inv
+    | command => exact .command
+    | query h => exact .query h.inv
 
 theorem pending_rel_inv {e : Ty} {p q : Pending e} (h : Pending.Rel R p q) : Pending.Rel R.inv q p :=
   ⟨h.1, h.2.1.inv, h.2.2.1.symm, h.2.2.2.inv⟩

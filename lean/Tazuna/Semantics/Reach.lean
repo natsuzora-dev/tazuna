@@ -41,8 +41,7 @@ def OwnEffectV.Reach {e : Ty} : OwnEffectV e → Prop
 
 /-- An effect's kept functions are records of `P`. -/
 def EffectV.Reach {e : Ty} : EffectV e → Prop
-  | .request r => r.onAnswer.asSite ∈ P ∧ (∀ f ∈ r.ensures, f.asSite ∈ P) ∧ r.input.isData = true ∧
-      r.rejection.isSome = r.ensures.isNone
+  | .request r => r.onAnswer.asSite ∈ P ∧ (∀ f ∈ r.ensures.get?, f.asSite ∈ P) ∧ r.input.isData = true
   | .own o => o.Reach P
 
 structure CommandV.Reach {r e c : Ty} (x : CommandV r e c) : Prop where
@@ -412,10 +411,10 @@ theorem Prim.reach (p : Prim) (args : List Ty) (h : p.ok args = true) : Reach P 
     exact he
   case requestCommand =>
     rintro ⟨name, input, oa, ⟨⟩⟩ ⟨-, -, ho, -⟩
-    exact ⟨ho, (fun f hf => by cases hf), Ty.isData_inst (Prim.dataOf h rfl) (.param 1) rfl, rfl⟩
+    exact ⟨ho, (fun f hf => by cases hf), Ty.isData_inst (Prim.dataOf h rfl) (.param 1) rfl⟩
   case requestQuery =>
     rintro ⟨⟨name, ens⟩, input, oa, ⟨⟩⟩ ⟨he, -, ho, -⟩
-    exact ⟨ho, (fun f hf => by cases hf; exact he), Ty.isData_inst (Prim.dataOf h rfl) (.param 1) rfl, rfl⟩
+    exact ⟨ho, (fun f hf => by cases hf; exact he), Ty.isData_inst (Prim.dataOf h rfl) (.param 1) rfl⟩
   case sendCommand =>
     rintro ⟨c, input, oa, ⟨⟩⟩ ⟨-, -, ho, -⟩
     exact ho

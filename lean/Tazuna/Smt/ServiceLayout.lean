@@ -46,7 +46,7 @@ end
 
 /-- The kind of effect of a request shape: its variant's key, the sites by their ids. -/
 def _root_.Tazuna.Ir.RequestShape.key {e : Ty} (sh : RequestShape e) : EffectKey :=
-  ⟨e, sh.name, sh.input, sh.output, sh.rejection, sh.ensures.map (fun s => ⟨s.2.site, s.1⟩),
+  ⟨e, sh.name, sh.input, sh.output, sh.rejection, sh.ensures.get?.map (fun s => ⟨s.2.site, s.1⟩),
     ⟨sh.onAnswer.site, sh.answerΓ⟩⟩
 
 /-- The own kinds of effect that a command or query handle makes, of each event type `es` lists for a query, one per

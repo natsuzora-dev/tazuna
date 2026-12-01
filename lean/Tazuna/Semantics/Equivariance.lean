@@ -440,11 +440,11 @@ theorem Prim.den_rel (p : Prim) (args : List Ty) (h : p.ok args = true) :
   | requestCommand =>
     rintro ⟨n, x, f, ⟨⟩⟩ ⟨n', x', f', ⟨⟩⟩ ⟨hn, hx, hf, -⟩
     obtain rfl : n = n' := hn
-    exact .request (.mk _ _ _ _ (Ty.rel0_down _ hx) .none hf)
+    exact .request (.mk _ _ _ _ (Ty.rel0_down _ hx) .command hf)
   | requestQuery =>
     rintro ⟨⟨n, e⟩, x, f, ⟨⟩⟩ ⟨⟨n', e'⟩, x', f', ⟨⟩⟩ ⟨⟨hn, he⟩, hx, hf, -⟩
     obtain rfl : n = n' := hn
-    exact .request (.mk _ _ _ _ (Ty.rel0_down _ hx) (.some he) hf)
+    exact .request (.mk _ _ _ _ (Ty.rel0_down _ hx) (.query he) hf)
   | sendCommand =>
     rintro ⟨c, x, f, ⟨⟩⟩ ⟨c', x', f', ⟨⟩⟩ ⟨hc, hx, hf, -⟩
     have hc : c.1.name = c'.1.name := hc.1

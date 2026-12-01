@@ -981,7 +981,7 @@ theorem answerWire_dec {ns : Names} {lookup : String → Option IdV} {o : Ty} (h
     simp only [Names.answerWire, Option.map_eq_some_iff] at ha hid
     obtain ⟨w, hw, rfl⟩ := ha
     obtain ⟨y, hy, hs⟩ := dec_same ho hoc hid hw
-    exact ⟨y, fun b hb => by simp only [decAnswer, hb, hy]; rfl, hs, ids_iff hw hs⟩
+    exact ⟨y, fun b hb => by simp only [decAnswer, hb, hy], hs, ids_iff hw hs⟩
 
 theorem request_types {R : PBij} {e : Ty} {a b : RequestV e} (h : RequestV.Rel R a b) :
     b.output = a.output ∧ b.rejection = a.rejection := by

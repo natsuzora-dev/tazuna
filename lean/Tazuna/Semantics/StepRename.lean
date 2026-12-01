@@ -1008,8 +1008,8 @@ theorem RequestV.rel_inv {R : PBij} {e : Ty} {x y : RequestV e} (h : RequestV.Re
   | mk _ _ _ _ hv hh ho =>
     refine .mk _ _ _ _ (Ty.rel0_inv.1 hv) ?_ (Fun.rel_inv ho)
     cases hh with
-    | none => exact .none
-    | some h => exact .some (Fun.rel_inv h)
+    | command => exact .command
+    | query h => exact .query (Fun.rel_inv h)
 
 theorem OwnEffectV.rel_inv {R : PBij} {e : Ty} {x y : OwnEffectV e} (h : OwnEffectV.Rel R x y) :
     OwnEffectV.Rel R.inv y x := by

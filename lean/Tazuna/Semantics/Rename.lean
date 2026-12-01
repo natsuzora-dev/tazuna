@@ -715,11 +715,16 @@ inductive Sender.Rel (R : PBij) : Sender → Sender → Prop
   | machine (name : String) {k k' : WireVal} : WireVal.Rel R k k' → Sender.Rel R (.machine name k) (.machine name k')
   | reaction (name : String) : Sender.Rel R (.reaction name) (.reaction name)
 
+/-- Related `ensures`: both a command's, or two queries' related functions. -/
+inductive Ensures.Rel (R : PBij) {i o : Ty} : {j : Option Ty} → Ensures Fun i o j → Ensures Fun i o j → Prop
+  | command {rejection : Ty} : Ensures.Rel R (.command (rejection := rejection)) .command
+  | query {f g : Fun (Ty.fn [i, o] Ty.rules)} : Fun.Rel R f g → Ensures.Rel R (.query f) (.query g)
+
 inductive RequestV.Rel (R : PBij) {e : Ty} : RequestV e → RequestV e → Prop
   | mk (name : String) (input output : Ty) (rejection : Option Ty) {value value' : input.den0}
-      {holds holds' : Option (Fun (Ty.fn [input, answerTy output rejection] Ty.rules))}
+      {holds holds' : Ensures Fun input output rejection}
       {onAnswer onAnswer' : Fun (Ty.fn [answerTy output rejection] (.list e))} :
-      Ty.rel0 R input value value' → Option.Rel (Fun.Rel R) holds holds' → Fun.Rel R onAnswer onAnswer' →
+      Ty.rel0 R input value value' → Ensures.Rel R holds holds' → Fun.Rel R onAnswer onAnswer' →
       RequestV.Rel R ⟨name, input, output, rejection, value, holds, onAnswer⟩
         ⟨name, input, output, rejection, value', holds', onAnswer'⟩
 

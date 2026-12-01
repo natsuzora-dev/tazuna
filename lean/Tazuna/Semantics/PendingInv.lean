@@ -43,10 +43,10 @@ theorem atShapes_start {v : ServiceV} {snd : Sender} {r : RequestV v.event} (hs 
     AtShapes (shapes v) ⟨id, snd, x, r⟩ := by
   obtain ⟨ks, sd, P, hsd, hks, ⟨kv, rfl⟩, hr⟩ := hs
   obtain ⟨d, hd, hpred⟩ := ownerIn_mem hx
-  obtain ⟨hA, hE, hin, hkind⟩ := hr
+  obtain ⟨hA, hE, hin⟩ := hr
   obtain ⟨name, input, output, rej, value, ens, onA⟩ := r
   simp only [RequestV.declaredBy] at hpred
-  dsimp only at hA hE hin hkind hpred
+  dsimp only at hA hE hin hpred
   cases d with
   | externalCommand n i o j =>
     cases rej with
@@ -58,11 +58,10 @@ theorem atShapes_start {v : ServiceV} {snd : Sender} {r : RequestV v.event} (hs 
       obtain rfl := same_eq ho
       obtain rfl := same_eq hj
       cases ens with
-      | some _ => simp at hkind
-      | none =>
+      | command =>
         have hf : (Ty.tuple [i, .tuple [], .tuple onA.Γ]).isData = true := by
           have h1 := onA.source.hΓ; simp only [Ty.isData, Ty.isDatas] at h1 ⊢; simp [hin, h1]
-        let rq : RequestShape v.event := ⟨x, n, i, o, some j, none, onA.Γ, onA.toSite, hf⟩
+        let rq : RequestShape v.event := ⟨x, n, i, o, some j, .command, onA.Γ, onA.toSite, hf⟩
         have hrq : rq ∈ requestShapes v P := by
           simp only [requestShapes, requestShapesAt, List.mem_flatMap]
           refine ⟨(x, .externalCommand n i o j), hd, ?_⟩
@@ -71,7 +70,7 @@ theorem atShapes_start {v : ServiceV} {snd : Sender} {r : RequestV v.event} (hs 
         have h := atShapes_of hsd hks hrq id (Ty.up _ (PendingShape.hdata _) (kv, value, (), onA.env, ()))
         have e : PendingShape.pending { rq with ks, sender := sd, hks } id
             (Ty.up _ (PendingShape.hdata _) (kv, value, (), onA.env, ())) =
-            ⟨id, sd.sender kv, x, ⟨n, i, o, some j, value, none, onA⟩⟩ := by
+            ⟨id, sd.sender kv, x, ⟨n, i, o, some j, value, .command, onA⟩⟩ := by
           simp only [PendingShape.pending]; erw [Ty.down_up]; rfl
         exact e ▸ h
   | externalQuery n i o _ =>
@@ -83,12 +82,11 @@ theorem atShapes_start {v : ServiceV} {snd : Sender} {r : RequestV v.event} (hs 
       obtain rfl := same_eq hi
       obtain rfl := same_eq ho
       cases ens with
-      | none => simp at hkind
-      | some f =>
+      | query f =>
         have hf : (Ty.tuple [i, .tuple f.Γ, .tuple onA.Γ]).isData = true := by
           have h1 := onA.source.hΓ; have h2 := f.source.hΓ
           simp only [Ty.isData, Ty.isDatas] at h1 h2 ⊢; simp [hin, h1, h2]
-        let rq : RequestShape v.event := ⟨x, n, i, o, none, some ⟨f.Γ, f.toSite⟩, onA.Γ, onA.toSite, hf⟩
+        let rq : RequestShape v.event := ⟨x, n, i, o, none, .query ⟨f.Γ, f.toSite⟩, onA.Γ, onA.toSite, hf⟩
         have hrq : rq ∈ requestShapes v P := by
           simp only [requestShapes, requestShapesAt, List.mem_flatMap]
           refine ⟨(x, .externalQuery n i o _), hd, ?_⟩
@@ -98,7 +96,7 @@ theorem atShapes_start {v : ServiceV} {snd : Sender} {r : RequestV v.event} (hs 
         have h := atShapes_of hsd hks hrq id (Ty.up _ (PendingShape.hdata _) (kv, value, f.env, onA.env, ()))
         have e : PendingShape.pending { rq with ks, sender := sd, hks } id
             (Ty.up _ (PendingShape.hdata _) (kv, value, f.env, onA.env, ())) =
-            ⟨id, sd.sender kv, x, ⟨n, i, o, none, value, some f, onA⟩⟩ := by
+            ⟨id, sd.sender kv, x, ⟨n, i, o, none, value, .query f, onA⟩⟩ := by
           simp only [PendingShape.pending]; erw [Ty.down_up]; rfl
         exact e ▸ h
   | _ => cases rej <;> simp at hpred

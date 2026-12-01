@@ -45,7 +45,7 @@ are records of the sites `P` capturing values of comparable types. -/
 structure PendingKeyable (P : List AnySite) {e : Ty} (p : Pending e) : Prop where
   sender : ∀ n t k, p.sender = .machine n ⟨t, k⟩ → t.comparable = true
   input : p.request.input.comparable = true
-  ensures : ∀ f ∈ p.request.ensures, f.asSite ∈ P ∧ (Ty.tuple f.Γ).comparable = true
+  ensures : ∀ f ∈ p.request.ensures.get?, f.asSite ∈ P ∧ (Ty.tuple f.Γ).comparable = true
   onAnswer : p.request.onAnswer.asSite ∈ P ∧ (Ty.tuple p.request.onAnswer.Γ).comparable = true
 
 theorem embeddables_of_mem : {vs : List (List Ty)} → Ty.embeddabless vs = true → ∀ fs ∈ vs, Ty.embeddables fs = true
@@ -65,16 +65,11 @@ theorem senderShape_comparable {n : String} {t : Ty} {k : t.den0} : {ks : List T
     simpa [Ty.comparable, Ty.comparables] using hc
   | _, .reaction _, (), _, h => by simp [SenderShape.sender] at h
 
--- No `ensures` site means no captured values: the empty list is the meaning, not a fallback.
-set_option linter.tazuna.silentDefault false in
-theorem ensuresFn_comparable {t : Ty} : (ens : Option ((Γ : List Ty) × Site Γ t)) →
-    (env : (Ty.tuple ((ens.map (·.1)).getD [])).den0) → (Ty.tuple ((ens.map (·.1)).getD [])).comparable = true →
-    ∀ f ∈ ensuresFn ens env, (Ty.tuple f.Γ).comparable = true
-  | none, _, _, f, hf => by simp [ensuresFn] at hf
-  | some ⟨_, _⟩, _, hc, f, hf => by
-    simp only [ensuresFn, Option.mem_def, Option.some.injEq] at hf
-    subst hf
-    exact hc
+theorem ensuresFn_comparable {i o : Ty} {j : Option Ty} : (k : Ensures (fun t => (Γ : List Ty) × Site Γ t) i o j) →
+    (env : (Ty.tuple k.capturedΓ).den0) → (Ty.tuple k.capturedΓ).comparable = true →
+    ∀ f ∈ (k.fn env).get?, (Ty.tuple f.Γ).comparable = true
+  | .command, _, _, _, hf => by cases hf
+  | .query ⟨_, _⟩, _, hc, _, hf => by cases hf; exact hc
 
 /-- The pending requests of a checked service's reachable states read back from their keys. -/
 theorem keyable {P : List AnySite} {T : List TypeDecl} (chk : Ir.Checked P T v)
@@ -90,7 +85,7 @@ theorem keyable {P : List AnySite} {T : List TypeDecl} (chk : Ir.Checked P T v)
   obtain ⟨sh, hsh, fx, e⟩ := Ir.pendingOf_mem (shapes v) p.id x
   rw [hx] at e
   rw [e] at hreach ⊢
-  obtain ⟨hon, hens, -, -⟩ := hreach
+  obtain ⟨hon, hens, -⟩ := hreach
   have hc := Ir.comparables_of_embeddables _ (embeddables_of_mem hemb _ (List.mem_map_of_mem hsh))
   simp only [PendingShape.fields, RequestShape.fields, Ty.comparables, Bool.and_eq_true] at hc
   obtain ⟨hks, hin, hens', hans, -⟩ := hc
@@ -140,15 +135,13 @@ theorem pendingKey_read {P : List AnySite} (hP : SitesUnique P) (hR : ∀ c c', 
   · exact keyBy_read hR hsh input hp.input value value' (fun c h => hx c (.inl (.inl (.inr h))))
       (fun c h => hy c (.inl (.inl (.inr h)))) hval
   · cases ens with
-    | none => cases ens' with
-      | none => exact .none
-      | some _ => simp [funKey] at hens
-    | some f => cases ens' with
-      | none => simp [funKey] at hens
-      | some g =>
-        simp only [Option.map_some, Option.getD_some] at hens
-        exact .some (funKey_read hP hR hsh (hp.ensures f rfl).1 (hq.ensures g rfl).1 (hp.ensures f rfl).2
-          (fun c h => hx c (.inl (.inr ⟨f, by simp, h⟩))) (fun c h => hy c (.inl (.inr ⟨g, by simp, h⟩))) hens)
+    | command => cases ens' with
+      | command => exact .command
+    | query f => cases ens' with
+      | query g =>
+        simp only [Ensures.get?, Option.map_some, Option.getD_some] at hens
+        exact .query (funKey_read hP hR hsh (hp.ensures f rfl).1 (hq.ensures g rfl).1 (hp.ensures f rfl).2
+          (fun c h => hx c (.inl (.inr ⟨f, by simp [Ensures.get?], h⟩))) (fun c h => hy c (.inl (.inr ⟨g, by simp [Ensures.get?], h⟩))) hens)
   · exact funKey_read hP hR hsh hp.onAnswer.1 hq.onAnswer.1 hp.onAnswer.2 (fun c h => hx c (.inr h))
       (fun c h => hy c (.inr h)) hon
 

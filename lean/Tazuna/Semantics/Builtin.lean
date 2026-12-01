@@ -252,13 +252,13 @@ def Prim.den : (p : Prim) → (args : List Ty) → p.ok args = true → (p.ty.in
   | .requestCommand, args, h => let d := Prim.dataOf h rfl
     fun (name, input, onAnswer, ()) => .request
     { name, input := (Ty.param 1).inst args, output := (Ty.param 2).inst args,
-      rejection := some ((Ty.param 3).inst args), value := Prim.dn d (.param 1) rfl input, ensures := none,
+      rejection := some ((Ty.param 3).inst args), value := Prim.dn d (.param 1) rfl input, ensures := .command,
       onAnswer }
   | .requestQuery, args, h => let d := Prim.dataOf h rfl
     fun ((name, ensures), input, onAnswer, ()) =>
     .request
     { name, input := (Ty.param 1).inst args, output := (Ty.param 2).inst args, rejection := none,
-      value := Prim.dn d (.param 1) rfl input, ensures := some ensures, onAnswer }
+      value := Prim.dn d (.param 1) rfl input, ensures := .query ensures, onAnswer }
   | .sendCommand, args, h => let d := Prim.dataOf h rfl
     fun (c, input, onAnswer, ()) =>
     let c : CommandOf ((Ty.param 0).inst args) ((Ty.param 1).inst args) ((Ty.param 2).inst args)

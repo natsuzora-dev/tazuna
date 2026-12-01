@@ -118,11 +118,14 @@ def MachineV.effectAt {r e : Ty} (m : MachineV r e) (key : m.key.den0) (st : m.s
 def ReactionV.effectsAt {r e : Ty} (x : ReactionV r e) (ev : e.den0) (records : r.den0) (now : Int) : List (EffectV e) :=
   x.react.apply (.inl (records, now, ()), ev, ())
 
+/-- The rules a query's `ensures` keeps at the input `x` and the answer `y`; a command's answers keep none. -/
+def ensuresRules {i a : Ty} : Option (Fun (Ty.fn [i, a] Ty.rules)) → i.den0 → a.den0 → Ty.rules.den0
+  | some f, x, y => f.fn (x, y, ())
+  | none, _, _ => []
+
 /-- The rules an answer to the request keeps: its query's `ensures` at the request's input. -/
 def RequestV.holds {e : Ty} (r : RequestV e) (answer : (answerTy r.output r.rejection).den0) : Ty.rules.den0 :=
-  match r.ensures with
-  | some f => f.fn (r.value, answer, ())
-  | none => []
+  ensuresRules r.ensures.get? r.value answer
 
 /-- The value of a loaded program's root. -/
 def Program.eval {rootTy : Ty} (p : Program rootTy) : rootTy.den := p.root.get p.defs.eval

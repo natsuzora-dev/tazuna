@@ -289,10 +289,10 @@ theorem pendingEntry_plainKeys {T : List TypeDecl} {s : SpecV} {handles : List H
       simp [Ty.plainKeys, Ty.plainKeyss, plainKeys_of_plain _ (Ty.plain_of_orderable _ hm.1)]
     · rfl
   have hens : (Ty.tuple sh.ensuresΓ).plainKeys = true := by
-    simp only [RequestShape.ensuresΓ]
-    cases he : sh.ensures with
-    | none => rfl
-    | some es => simpa using hcap ⟨es.1, _, es.2⟩ (mem_dataSites.2 (hin.2 es (by simp [he])))
+    show (Ty.tuple sh.ensures.capturedΓ).plainKeys = true
+    rcases sh.ensures.capturedΓ_cases with he | ⟨es, hes, he⟩
+    · rw [he]; rfl
+    · rw [he]; exact hcap ⟨es.1, _, es.2⟩ (mem_dataSites.2 (hin.2 es hes))
   have hans := hcap ⟨sh.answerΓ, _, sh.onAnswer⟩ (mem_dataSites.2 hin.1)
   simp only [PendingShape.fields, RequestShape.fields, Ty.plainKeyss, Bool.and_eq_true]
   exact ⟨hk, hdecl xd hxd _ hi, hens, hans, trivial⟩

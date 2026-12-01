@@ -60,7 +60,7 @@ def senderTerm : Sender → Erl
 
 /-- A request, with its kept functions read by `fn`. -/
 def requestTerm {e : Ty} (r : RequestV e) : Erl :=
-  .tuple [.bin r.name, Ty.term r.input, Ty.canonBy σ 0 r.input r.value, .list (r.ensures.toList.map fun f => fn f),
+  .tuple [.bin r.name, Ty.term r.input, Ty.canonBy σ 0 r.input r.value, .list (r.ensures.get?.toList.map fun f => fn f),
     fn r.onAnswer]
 
 def ownTerm {e : Ty} : OwnEffectV e → Erl
@@ -214,9 +214,9 @@ theorem accTerm_rel {R : Ren} {σ σ' τ τ' : Nat → Nat} (hσ : ∀ {c c'}, R
         cases hr with
         | mk n i o j hv he ha =>
           cases he with
-          | none => simp only [requestTerm, Ty.canonBy_rel hσ h0 _ _ _ hv, Option.toList, List.map,
+          | command => simp only [requestTerm, Ty.canonBy_rel hσ h0 _ _ _ hv, Ensures.get?, Option.toList, List.map,
               funTerm_rel hσ h0 ha]
-          | some he => simp only [requestTerm, Ty.canonBy_rel hσ h0 _ _ _ hv, Option.toList, List.map,
+          | query he => simp only [requestTerm, Ty.canonBy_rel hσ h0 _ _ _ hv, Ensures.get?, Option.toList, List.map,
               funTerm_rel hσ h0 ha, funTerm_rel hσ h0 he]
       rw [hτ hi, hs', hx, hr']) hpend
   have ho := Multi.sort_map
