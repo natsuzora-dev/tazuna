@@ -1,7 +1,8 @@
 #!/bin/sh
 # Runs search on a bench spec as a user runs it and keeps its answers in <out directory>: stdout in search.jsonl, the
-# exit code in exit, and the written traces in traces/. A Budget.over line fails the script (exit 1) after the answers
-# are kept.
+# exit code in exit, and the written traces in traces/. After the answers are kept, the script fails (exit 1) when
+# search exits 3, 4 or 5 (it did not run as asked, hit an engine bug, or stopped unfinished), so a run that judged
+# nothing cannot pass, and as test/bench/check-budgets fails.
 # Usage: test/bench/search-answers <spec directory, e.g. shop> <engine> <out directory>
 # Needs the launcher built (gleam build) and z3 on PATH.
 set -eu
@@ -19,7 +20,10 @@ code=0
 mkdir -p "$out"
 echo "$code" >"$out/exit"
 cp -R "$work/search.jsonl" "$work/traces" "$out/"
-if grep '"kind":"Budget\.over"' "$work/search.jsonl"; then
-  echo "search-answers: a measure is over its budget on the spec's model"
+case $code in 3 | 4 | 5)
+  cat "$work/search.jsonl"
+  echo "search-answers: search exited $code"
   exit 1
-fi
+  ;;
+esac
+"$here/check-budgets" "$here/$1/src/m.gleam" "$work/search.jsonl" explored

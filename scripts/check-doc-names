@@ -8,6 +8,9 @@ cd "$(dirname "$0")/.."
 kinds=$("$1" explain | sed 's/.*"name":"\([^"]*\)".*/\1/')
 usage=$("$1" help | sed 's/.*usage: //; s/"}$//')
 docs=$(git ls-files '*.md')
+# Each list is what the checks below compare against; an empty one would let every name through.
+[ -n "$kinds" ] && [ -n "$usage" ] && [ -n "$docs" ] ||
+  { echo "check-doc-names: $1 printed no kinds or no usage, or git lists no Markdown file"; exit 1; }
 bad=""
 
 for command in $(grep -ho 'gleam run -m tazuna -- [a-z]*' $docs | sed 's/.* //' | sort -u); do

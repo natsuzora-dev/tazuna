@@ -1,0 +1,26 @@
+#!/bin/sh
+# Fails (exit 1) when a run's lines show a measure over its budget, or lack the Budget line of a measure the spec's
+# model budgets, so a run that printed no Budget line, or stopped before them, cannot pass for one within budget.
+# Usage: test/bench/check-budgets <the spec's root module> <the run's stdout> [explored]
+# Without `explored` (a prove run), states and transitions print no line and are not looked for.
+set -eu
+model=$1
+out=$2
+status=0
+measures=$(grep -o 'tazuna\.[a-z_]*(at_most:' "$model" | sed 's/tazuna\.//; s/(at_most://' |
+  sed 's/^script_bytes$/scriptBytes/; s/^largest_script_bytes$/largestScriptBytes/' | sort -u)
+[ -n "$measures" ] || { echo "check-budgets: $model budgets no measure"; exit 1; }
+for measure in $measures; do
+  case $measure in
+    questions | scriptBytes | largestScriptBytes | undecided) ;;
+    states | transitions) [ "${3:-}" = explored ] || continue ;;
+    *) echo "check-budgets: $model budgets $measure, which no Budget line names"; exit 1 ;;
+  esac
+  grep -q "\"kind\":\"Budget\.[a-z]*\",\"measure\":\"$measure\"" "$out" ||
+    { echo "check-budgets: $out has no Budget line for $measure"; status=1; }
+done
+if grep '"kind":"Budget\.over"' "$out"; then
+  echo "check-budgets: a measure is over its budget on the spec's model"
+  status=1
+fi
+exit $status

@@ -1,0 +1,28 @@
+#!/bin/sh
+# A guard script that passes on empty input would pass a run that checked nothing. Each guard, fed an empty input,
+# must fail: test/bench/check-budgets on a run that printed no line, scripts/check-quotes on a doc that quotes no line
+# and on outputs that hold none of its quotes, and scripts/check-doc-names on an engine that prints nothing.
+# Usage: test/scripts/check
+set -eu
+here=$(cd "$(dirname "$0")" && pwd)
+repo=$(cd "$here/../.." && pwd)
+work=$(mktemp -d)
+trap 'rm -rf "$work"' EXIT
+: >"$work/empty"
+printf '#!/bin/sh\n' >"$work/silent"
+chmod +x "$work/silent"
+printf '# A doc\n\n```json\n{"kind":"Check.passed","service":"s"}\n```\n' >"$work/quoting.md"
+status=0
+fails() {
+  what=$1
+  shift
+  if "$@" >/dev/null 2>&1; then
+    echo "test/scripts: $what passed"
+    status=1
+  fi
+}
+fails "check-budgets on a run with no line" "$repo/test/bench/check-budgets" "$repo/test/bench/shop/src/m.gleam" "$work/empty" explored
+fails "check-quotes on a doc that quotes nothing" "$repo/scripts/check-quotes" "$work/empty" "$work/empty"
+fails "check-quotes on outputs with no line" "$repo/scripts/check-quotes" "$work/quoting.md" "$work/empty"
+fails "check-doc-names on an engine that prints nothing" "$repo/scripts/check-doc-names" "$work/silent"
+exit $status
