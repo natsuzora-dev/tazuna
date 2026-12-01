@@ -381,7 +381,7 @@ def Expr.arg {Γ : List Ty} {t : Ty} (e : Expr G Γ t) : Arg :=
   match e.litArg? with
   | some l => .lit l
   | none => match e with
-    | .field (i := i) label _ _ _ => if label == "now" && i < prelude.length then .now else .other
+    | .field (i := i) _ k _ _ => if (PreludeTy.all[i]?.bind (·.nowField)) == some k then .now else .other
     | .call f args => match f with
       | .prim p _ _ => if p.spanUnit.isSome && args.firstLit.isSome then .span else .other
       | _ => .other

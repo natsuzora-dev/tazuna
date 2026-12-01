@@ -353,12 +353,20 @@ def decl : PreludeTy → TypeDecl
 /-- Its index in every program's type table. -/
 def index (p : PreludeTy) : Nat := p.ctorIdx
 
+/-- The index of the field holding the step's time, in the contexts that carry one. -/
+def nowField : PreludeTy → Option Nat
+  | .ctx | .machineCtx | .queryCtx => some 3
+  | .reactionCtx | .applyCtx => some 1
+  | .bool | .nil | .result | .option | .pickError | .next | .timer | .never | .origin | .timerCtx => none
+
 end PreludeTy
 
 /-- The prelude's declarations, at the start of every program's type table. -/
 def prelude : List TypeDecl := PreludeTy.all.map PreludeTy.decl
 
 #guard PreludeTy.all.zipIdx.all fun (p, i) => p.index == i
+#guard PreludeTy.all.all fun p => p.decl.variants.all fun v =>
+  (v.fields.findIdx? (·.label == some "now")) == p.nowField
 
 /-- Whether the `i`-th declaration of a program's type table is one the program declares, after the prelude. -/
 abbrev UserDecl (i : Nat) : Prop := prelude.length ≤ i
