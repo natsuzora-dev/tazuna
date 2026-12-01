@@ -296,10 +296,20 @@ def untried (sc : ScopeV) (v : ServiceV) : List (String × List Leaf) :=
     | [] => none
     | ms => some (kind.text ++ " " ++ name, ms)
 
-/-- The ways the service's steps compute with times that the times explore tries are not shown to cover: the spec's
-(`Defs.timeUses`), and `inputTimes` where one of its input kinds carries more than one instant. -/
-def timeUses (spec : List Ir.TimeUse) (v : ServiceV) : List Ir.TimeUse :=
-  spec ++ if (inputTys v).any (fun (_, _, tys) => instantCounts tys ≥ 2) then [.inputTimes] else []
+/-- The kept functions the service's steps run: every one (`rootFuns`) but each response's `deadline`, which only
+`prove` reads, as the deadline its proof of the response keeps; explore judges a response by its `within`. Each
+response is matched whole, so a field added to `ResponseV` stops this from compiling until it is classified. -/
+def stepFuns (v : ServiceV) : List AnyClosure :=
+  rootFuns { v with responses := [] } ++
+    v.responses.flatMap fun (⟨_name, after, then_, _within, _deadline⟩ : ResponseV v.records v.event) =>
+      [after.any, then_.any]
+
+/-- The ways the service's steps compute with times that the times explore tries are not shown to cover: their uses
+of the time built-ins, in the kept functions they run (`stepFuns`) and every global those read, and `inputTimes` where
+one of its input kinds carries more than one instant. -/
+def timeUses (v : ServiceV) : List Ir.TimeUse :=
+  TimeUse.ofUses ((stepFuns v).flatMap fun r => r.2.uses fun _ e => e.primUses Prim.computesTime) ++
+    if (inputTys v).any (fun (_, _, tys) => instantCounts tys ≥ 2) then [.inputTimes] else []
 
 /-- Whether a request kind is a command's: it has a rejection type. -/
 def requestKind {e : Ty} (r : RequestV e) : DeclKind := requestKindOf r.rejection

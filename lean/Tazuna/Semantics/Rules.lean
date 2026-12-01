@@ -467,11 +467,14 @@ def TimeUse.name : TimeUse → String
   | sum => "sum"
   | inputTimes => "inputTimes"
 
-/-- The ways the spec's steps compute with times beyond comparing them, outside its model's and scenarios' definitions
-(`Defs.primUses`), in `TimeUse`'s order. -/
-def Defs.timeUses {G : List Ty} (defs : Defs G) : List TimeUse :=
-  let uses := defs.primUses fun p =>
-    p == .durationToMilliseconds || p.spanUnit.isSome || p == .instantDiff || p == .instantAdd
+/-- The time built-ins that compute with a time: the duration constructors, `to_milliseconds`, `instant.add` and
+`instant.diff`. -/
+def Prim.computesTime (p : Prim) : Bool :=
+  p == .durationToMilliseconds || p.spanUnit.isSome || p == .instantDiff || p == .instantAdd
+
+/-- The ways uses of the time built-ins that compute (`Prim.computesTime`), each with what its arguments are, compute
+beyond what the times explore tries cover, in `TimeUse`'s order. -/
+def TimeUse.ofUses (uses : List (Prim × List Arg)) : List TimeUse :=
   let has (f : Prim × List Arg → Bool) := uses.any f
   (if has (·.1 == .durationToMilliseconds) then [.toMilliseconds] else []) ++
     (if has (fun (p, as) => (p.spanUnit.isSome && !(match as with | .lit _ :: _ => true | _ => false)) ||
@@ -479,7 +482,7 @@ def Defs.timeUses {G : List Ty} (defs : Defs G) : List TimeUse :=
     (if has (·.1 == .instantDiff) then [.diff] else []) ++
     (if has (fun (p, as) => p == .instantAdd && !(match as with | .now :: _ => true | _ => false)) then [.sum] else [])
 
--- The time built-ins `Defs.timeUses` reads: the duration constructors and `instant.add` by their arguments,
+-- The time built-ins `TimeUse.ofUses` reads: the duration constructors and `instant.add` by their arguments,
 -- `to_milliseconds` and `diff` always; `is_before` and `is_after` compare. A new one fails here until it is classified.
 #guard Prim.all.filter (fun p => p.module == .duration || p.module == .instant) ==
   [.durationMilliseconds, .durationSeconds, .durationMinutes, .durationHours, .durationToMilliseconds, .instantAdd,

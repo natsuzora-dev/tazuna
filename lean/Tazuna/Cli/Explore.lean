@@ -235,7 +235,7 @@ def exploreStage (cm : CheckedModel) (name dir : String) (opts : Options) (runSt
       continue
     let some found := found? | return ← stop s!"service {v.name}: explore's search gave nothing"
     let cov := found.coverage
-    let scope := exploreScope name v sc cov (timeUses c.program.defs.timeUses v)
+    let scope := exploreScope name v sc cov (timeUses v)
     let common (t : Target) := [("service", Json.str v.name), ("target", t.json)]
     let chk := c.checked v sv.mem
     let assumes (texts : List String) := ("assumes", Json.arr ((texts ++ v.firingTexts).map Json.str).toArray)
