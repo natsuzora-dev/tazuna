@@ -21,18 +21,29 @@ inductive CT where
   | gref (k : Nat)
 deriving Inhabited
 
--- A type the table does not declare shows by its index, as only a loaded program's types reach here.
-set_option linter.tazuna.silentDefault false in
-/-- A type, with each declared type by its name. -/
-partial def tyText (T : List TypeDecl) : Ty → String
-  | .adt i args _ => s!"({(T[i]?.map (·.name)).getD (toString i)}{String.join (args.map (" " ++ tyText T ·))})"
-  | .list t => s!"(list {tyText T t})"
-  | .bag t => s!"(bag {tyText T t})"
-  | .table k v => s!"(table {tyText T k} {tyText T v})"
-  | .tuple ts => s!"(tuple{String.join (ts.map (" " ++ tyText T ·))})"
-  | .fn ps r => s!"(fn{String.join (ps.map (" " ++ tyText T ·))} {tyText T r})"
-  | .dsl k args => s!"({reprStr k}{String.join (args.map (" " ++ tyText T ·))})"
-  | t => Canonical.ty t ""
+/-- The type with every declared type's index set to 0, so it is its arguments and its variants' field types alone. -/
+partial def _root_.Tazuna.Ir.Ty.unindexed : Ty → Ty
+  | .adt _ args vs => .adt 0 (args.map Ty.unindexed) (vs.map (·.map Ty.unindexed))
+  | .list t => .list t.unindexed
+  | .bag t => .bag t.unindexed
+  | .table k v => .table k.unindexed v.unindexed
+  | .tuple ts => .tuple (ts.map Ty.unindexed)
+  | .fn ps r => .fn (ps.map Ty.unindexed) r.unindexed
+  | .dsl k args => .dsl k (args.map Ty.unindexed)
+  | t => t
+
+/-- A type as content (`Canonical.ty`), with no name and no index: a declared type is its arguments and its variants'
+field types, as Unison names a type by its structure. The index is the type's place among the program's types sorted
+by their module-qualified names, so with it, moving a type to another module or declaring another type anywhere in the
+spec would change a content. -/
+def tyText (t : Ty) : String := Canonical.ty t.unindexed ""
+
+/-- A declared type as content: its name without its module, its parameters' count, and each variant's name and its
+fields' labels and types (`tyText`). -/
+def declText (d : TypeDecl) : String :=
+  Canonical.typeDecl { d with
+    name := shortName d.name
+    variants := d.variants.map fun var => { var with fields := var.fields.map fun f => { f with ty := f.ty.unindexed } } } ""
 
 section
 variable (T : List TypeDecl) {G : List Ty}
@@ -61,11 +72,11 @@ def ofExpr {Γ : List Ty} {t : Ty} : Expr G Γ t → CT
   | .bin op l r => .node s!"bin {Canonical.binOp op ""}" [ofExpr l, ofExpr r]
   | .not e => .node "not" [ofExpr e]
   | .neg e => .node "neg" [ofExpr e]
-  | .prim p args _ => .node s!"prim {reprStr p}{String.join (args.map (" " ++ tyText T ·))}" []
+  | .prim p args _ => .node s!"prim {reprStr p}{String.join (args.map (" " ++ tyText ·))}" []
   | @Expr.close _ _ Γ' _ site env _ _ body =>
-    .close site s!"close{String.join (Γ'.map (" " ++ tyText T ·))}" (ofExprs env) (ofExpr body)
+    .close site s!"close{String.join (Γ'.map (" " ++ tyText ·))}" (ofExprs env) (ofExpr body)
   | @Expr.closeEffect _ _ Γ' _ _ site env _ _ _ body =>
-    .close site s!"closeEffect{String.join (Γ'.map (" " ++ tyText T ·))}" (ofExprs env) (ofExpr body)
+    .close site s!"closeEffect{String.join (Γ'.map (" " ++ tyText ·))}" (ofExprs env) (ofExpr body)
 def ofExprs {Γ ts : List Ty} : Exprs G Γ ts → List CT
   | .nil => []
   | .cons e es => ofExpr e :: ofExprs es

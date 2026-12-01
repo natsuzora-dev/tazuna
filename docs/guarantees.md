@@ -74,6 +74,7 @@ So with the Z3 build the release pins, a run over a budget fails the same way on
 What a line of `prove`, `explore` or `search` says depends on the spec, the model, `--only`, the engine and the Z3 build.
 It does not depend on `--jobs`, on the machine's speed, on the cache, or on `--timeout`.
 A line about a service depends on that service, the externals it calls and its scope in the model, not on the spec's other services.
+It names a declared type without its module, adding `~` and a short digest of the type's content only where another type of the service has the same name, so moving a type to another module changes no line.
 
 `--timeout <seconds>` bounds the run's wall clock and never changes a question.
 When it passes, the run prints the lines of every finished target as a run without the flag prints them, and one `Run.unfinished` line for the rest.

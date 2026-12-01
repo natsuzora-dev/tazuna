@@ -116,7 +116,7 @@ def searchDepths {α : Type} (what : String) (ds : Array (Task (Option (Depth s)
     IO (Except String (SearchResult α)) := do
   let fail (m : String) : Except String (SearchResult α) := .error s!"service {s.v.name}, {what}: {m}"
   let undecided (step : Option String) (r : Refused) : Except String (SearchResult α) :=
-    match refusedLine c.T r with
+    match refusedLine c.T s.L r with
     | .ok (kind, fields) => .ok (.undecided kind (step.toList.map (("step", Json.str ·)) ++ fields))
     | .error m => fail m
   let depth (j : Nat) : IO (Except (Except String (SearchResult α)) (DepthRun s)) := do

@@ -274,14 +274,6 @@ def ownDigest (info : List (SiteId × Content.Info)) (key : OwnKey) : String :=
   let content := ((info.lookup key.answer.site).map (·.digest)).getD ""
   Sha256.hex s!"{word} {key.name.length}:{key.name} {content}".toUTF8
 
--- Where every prefix starts another digest, the digests are equal, and the whole digest is the meaning.
-set_option linter.tazuna.silentDefault false in
-/-- The shortest prefix of `d`, of at least 4 characters, that starts none of `others`, as git abbreviates a hash. -/
-def abbrevDigest (d : String) (others : List String) : String :=
-  let n := ((List.range (d.length + 1)).drop 4).find? (fun k => others.all fun o => o.toList.take k != d.toList.take k)
-    |>.getD d.length
-  String.ofList (d.toList.take n)
-
 -- An own kind's `on_answer` is a send's, and `Content.sites` reads every send of the program.
 set_option linter.tazuna.silentDefault false in
 /-- An own kind's name (`OwnName`) among the service's own kinds `owns`: its label, and where kinds of other content
@@ -366,19 +358,19 @@ def commuteReport (L : Layout) (k1 k2 : OwnPlace L v.event) (g : Target) (step :
 
 /-- The line of a refused encoding of the step's questions about `g` (none: all of the step's): undecided where the
 refusal is the spec's, else an engine bug. -/
-def refusedItems (step : LineStep) (g : Option Target) (r : Refused) : Except String (List Item) :=
-  match refusedLine c.T r with
+def refusedItems (L : Layout) (step : LineStep) (g : Option Target) (r : Refused) : Except String (List Item) :=
+  match refusedLine c.T L r with
   | .ok (k, fields) => .ok [.ready (.undecided k v.name step g fields)]
   | .error m => .error s!"service {v.name}, {step.text}: {m}"
 
 /-- The lines of a question family with one target and two questions (a timer machine, a commute target): its
 bound question and its target question where `--only` keeps the target, else the target skipped; `place` tells the
 family apart where `step` may not, for the questions' names. -/
-def familyItems (only : String → Bool) (g : Target) (step : LineStep) (place : String)
+def familyItems (L : Layout) (only : String → Bool) (g : Target) (step : LineStep) (place : String)
     (built : Except Refused (TypedScript × TypedScript)) (report : Smt.Answer → Except String Report)
     (targetUnsat : Bool := false) : Except String (List Item) :=
   match built with
-  | .error r => refusedItems c v step (some g) r
+  | .error r => refusedItems c v L step (some g) r
   | .ok (bq, tq) => .ok (if only (v.name ++ "/" ++ g.text ++ "/" ++ step.text) then
       [.ask v.name none ⟨["bound", v.name, g.text, place], bq.script, boundReport v.name step⟩,
         if targetUnsat then .ready (.unsat v.name step (some g))
@@ -425,12 +417,12 @@ def serviceItems (sv : CheckedService c) (only : String → Bool) : Except Strin
                 respBoundReport v.name step g⟩,
               .ask v.name (some g) ⟨["response", v.name, g.text, inp.place an], tq.script,
                 respReport c v L senv sv.callerData resp step inp⟩]
-          | .error r => items := items ++ (← refusedItems c v step (some g) r)
+          | .error r => items := items ++ (← refusedItems c v L step (some g) r)
         else items := items ++ [.skipped v.name step g]
     match Sound.get (questions L c.T c.P v senv inp) (questions_ofService sv.mem c.T senv inp (proveInputs_sub hinp)) with
     | .error r =>
       refused := refused ++ [k]
-      items := items ++ (← refusedItems c v step none r)
+      items := items ++ (← refusedItems c v L step none r)
     | .ok ⟨(gs, qs), _⟩ =>
       for g in gs do
         unless named.contains g do named := named ++ [g]
@@ -474,7 +466,7 @@ def serviceItems (sv : CheckedService c) (only : String → Bool) : Except Strin
       items := items ++ [if only (v.name ++ "/" ++ g.text ++ "/" ++ step.text) then .ready (.unsat v.name step (some g))
         else .skipped v.name step g]
       continue
-    items := items ++ (← familyItems c v only g step s!"own {k1} {k2}"
+    items := items ++ (← familyItems c v L only g step s!"own {k1} {k2}"
         ((Sound.get (commuteQuestions L c.T c.P v senv k1 k2) (commuteQuestions_ofService sv.mem c.T senv k1 k2)).map (·.1))
         (commuteReport c v L k1 k2 g step) (targetUnsat := ask = .bound))
   let declared := faultTargetsOf v

@@ -1,0 +1,25 @@
+--- m.gleam
++++ m.gleam
+@@ -1,19 +1,9 @@
+ import gleam/option.{type Option, None, Some}
++import kinds.{
++  type Caller, type Event, type Records, Added, Audited, Records, User,
++}
+ import tazuna.{type CommandContext}
+ 
+-pub type Records {
+-  Records(total: Int, last: Option(Int))
+-}
+-
+-pub type Event {
+-  Added(amount: Int)
+-  Audited(amount: Int)
+-}
+-
+-pub type Caller {
+-  User
+-}
+-
+ /// A declared type with a parameter, which the edits rename.
+ pub type Pair(a) {
+   Pair(left: a, right: a)

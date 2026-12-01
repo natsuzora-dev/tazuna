@@ -94,14 +94,15 @@ def _root_.Tazuna.Ir.SendSite.keys (es : List Ty) (P : List AnySite) (H : List H
 
 -- `Content.digests` lists every site of the program, so the empty digest is never read.
 set_option linter.tazuna.silentDefault false in
-/-- The text a kind of effect sorts by: its name, its types and its sites (each by its captured types, ordinal and
-content digest, not by the name of the function that writes it), so the layout's order, and with it every variant
-number in a script, follows what the kinds are and not the order the program's functions are elaborated in or what
-they are called. Two sites of one ordinal in two functions tell apart by their content. Kinds whose text is the same
-differ only in the function that writes the site, so they run the same code on the same captures, and only between
-them does the program's order decide the variant numbers. -/
+/-- The text a kind of effect sorts by: its name, its types as content (`Ty.unindexed`, not by where the program
+declares them) and its sites (each by its captured types, ordinal and content digest, not by the name of the function
+that writes it), so the layout's order, and with it every variant number in a script, follows what the kinds are and
+not the order the program's functions are elaborated in, what they are called or which module declares a type. Two
+sites of one ordinal in two functions tell apart by their content. Kinds whose text is the same differ only in the
+function that writes the site, so they run the same code on the same captures, and only between them does the
+program's order decide the variant numbers. -/
 def _root_.Tazuna.Ir.SiteKey.order (content : List (SiteId × String)) (a : SiteKey) : String :=
-  Canonical.tys a.Γ (Canonical.siteId a.site "") ++ (content.lookup a.site).getD "" ++ " "
+  Canonical.tys (a.Γ.map Ty.unindexed) (Canonical.siteId a.site "") ++ (content.lookup a.site).getD "" ++ " "
 
 /-- A command's missing `ensures` site sorts as `-`, before every site's text. -/
 def _root_.Tazuna.Ir.Ensures.order (content : List (SiteId × String)) {i o : Ty} :
@@ -110,12 +111,14 @@ def _root_.Tazuna.Ir.Ensures.order (content : List (SiteId × String)) {i o : Ty
   | _, .query s => s.order content
 
 def _root_.Tazuna.Smt.EffectKey.order (content : List (SiteId × String)) (k : EffectKey) : String :=
-  s!"{k.name.length}:{k.name} " ++ Canonical.ty k.event (Canonical.ty k.input (Canonical.ty k.output
-    (Canonical.tys k.rejection.toList ""))) ++ k.ensures.order content ++ " " ++ k.answer.order content
+  s!"{k.name.length}:{k.name} " ++ Canonical.ty k.event.unindexed (Canonical.ty k.input.unindexed
+    (Canonical.ty k.output.unindexed (Canonical.tys (k.rejection.toList.map Ty.unindexed) ""))) ++
+    k.ensures.order content ++ " " ++ k.answer.order content
 
 def _root_.Tazuna.Ir.OwnKey.order (content : List (SiteId × String)) : OwnKey → String
-  | .command e n c i j a => s!"command {n.length}:{n} " ++ Canonical.tys [e, c, i, j] "" ++ a.order content
-  | .query e n c i o a => s!"query {n.length}:{n} " ++ Canonical.tys [e, c, i, o] "" ++ a.order content
+  | .command e n c i j a =>
+    s!"command {n.length}:{n} " ++ Canonical.tys ([e, c, i, j].map Ty.unindexed) "" ++ a.order content
+  | .query e n c i o a => s!"query {n.length}:{n} " ++ Canonical.tys ([e, c, i, o].map Ty.unindexed) "" ++ a.order content
 
 /-- The kinds of effect of the service's scripts, from the program it came from, before any datatype: those whose
 fields are data with sorts, so every datatype of the layout has one. An own kind is what one send of a function of

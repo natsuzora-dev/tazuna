@@ -79,26 +79,66 @@ def _root_.Tazuna.Smt.SymInput.place (an : Fin shs.length → String) (inp : Sym
 
 end
 
+-- Where every prefix starts another digest, the digests are equal, and the whole digest is the meaning.
+set_option linter.tazuna.silentDefault false in
+/-- The shortest prefix of `d`, of at least 4 characters, that starts none of `others`, as git abbreviates a hash. -/
+def abbrevDigest (d : String) (others : List String) : String :=
+  let n := ((List.range (d.length + 1)).drop 4).find? (fun k => others.all fun o => o.toList.take k != d.toList.take k)
+    |>.getD d.length
+  String.ofList (d.toList.take n)
+
+/-- The declared types a layout holds, by their index: those a line about its service can name. -/
+def _root_.Tazuna.Smt.Layout.declared (L : Layout) : List Nat :=
+  L.types.filterMap fun (t, _) => match t with
+    | .adt i .. => some i
+    | _ => none
+
 -- A type the table does not declare shows by its index.
 set_option linter.tazuna.silentDefault false in
-partial def tyText (T : List TypeDecl) : Ty → String
-  | .tuple ts => s!"#({", ".intercalate (ts.map (tyText T))})"
-  | .fn ps r => s!"fn({", ".intercalate (ps.map (tyText T))}) -> {tyText T r}"
-  | .param k => s!"t{k}"
-  | t => match t.head? T, t with
-    | some (n, args), .adt .. => applied n (args.map (tyText T))
-    | some (n, args), _ => applied (shortName n) (args.map (tyText T))
-    | none, _ => reprStr t
+/-- The name a line gives the declared type `i`: its name without its module, as code that imports it unqualified
+writes it, and where another type of `scope` of other content has that name too, `~` and the shortest prefix of its
+content digest that tells it from theirs (`Content.declText`; owner rule T10, as Unison's `foo#a1b2`). So the module
+that declares a type reaches no line, and a suffix depends only on the types of `scope`, a service's layout. -/
+def typeName (T : List TypeDecl) (scope : List Nat) (i : Nat) : String :=
+  let name (j : Nat) : String := shortName ((T[j]?.map (·.name)).getD s!"type{j}")
+  let digest (j : Nat) : String := ((T[j]?.map fun d => Sha256.hex (Content.declText d).toUTF8)).getD ""
+  let others := ((scope.filter fun j => j != i && name j == name i).map digest).filter (· != digest i)
+  if others.isEmpty then name i else s!"{name i}~{abbrevDigest (digest i) others}"
 
-def _root_.Tazuna.Smt.Limit.text (T : List TypeDecl) : Limit → String
-  | .function t => s!"a value of {tyText T t} is a function where a term is needed"
-  | .equality t => s!"== on {tyText T t} compares slots in their order, not values"
+section
+private def eventOf (module ctor : String) : TypeDecl := ⟨s!"{module}.Event", [], [⟨ctor, [⟨none, .int⟩]⟩]⟩
+
+-- Alone, a type shows its name; beside another of that name and other content, each gets its own suffix; beside one of
+-- the same content, the two show alike.
+#guard typeName [eventOf "a" "Added", eventOf "b" "Removed"] [0] 0 == "Event"
+#guard (typeName [eventOf "a" "Added", eventOf "b" "Removed"] [0, 1] 0).startsWith "Event~"
+#guard typeName [eventOf "a" "Added", eventOf "b" "Removed"] [0, 1] 0 !=
+  typeName [eventOf "a" "Added", eventOf "b" "Removed"] [0, 1] 1
+#guard typeName [eventOf "a" "Added", eventOf "b" "Added"] [0, 1] 0 == "Event"
+end
+
+-- A type that is no tuple, function or parameter has a name.
+set_option linter.tazuna.silentDefault false in
+/-- A type as Gleam writes it, each declared type by `name` and every other by its name without its module. -/
+partial def tyText (name : Nat → String) : Ty → String
+  | .tuple ts => s!"#({", ".intercalate (ts.map (tyText name))})"
+  | .fn ps r => s!"fn({", ".intercalate (ps.map (tyText name))}) -> {tyText name r}"
+  | .param k => s!"t{k}"
+  | .adt i args _ => applied (name i) (args.map (tyText name))
+  -- The type table names declared types alone, which the case above shows.
+  | t => match t.head? [] with
+    | some (n, args) => applied (shortName n) (args.map (tyText name))
+    | none => reprStr t
+
+def _root_.Tazuna.Smt.Limit.text (name : Nat → String) : Limit → String
+  | .function t => s!"a value of {tyText name t} is a function where a term is needed"
+  | .equality t => s!"== on {tyText name t} compares slots in their order, not values"
   | .dynamicName => "a handle, command or query named by a value that is no literal"
   | .builtin n => s!"the built-in {n} has no terms"
   | .effectClosure => "a kept function returns effects"
-  | .unsortable t => s!"a value of {tyText T t} holds a type variable or a structure value"
-  | .slots t => s!"a value the spec writes of {tyText T t} holds more items than its bounds give"
-  | .tableKey t => s!"a value of {tyText T t} holds a table whose key is no plain value"
+  | .unsortable t => s!"a value of {tyText name t} holds a type variable or a structure value"
+  | .slots t => s!"a value the spec writes of {tyText name t} holds more items than its bounds give"
+  | .tableKey t => s!"a value of {tyText name t} holds a table whose key is no plain value"
 
 /-- Every bound of the service's layout among the types `keep` holds: each table, bag and list type, and the pending
 requests where the service has a request shape, with the bound its slots come from (`stepSlots`), its slots as
@@ -117,7 +157,7 @@ def boundsOf (T : List TypeDecl) (L : Layout) (v : ServiceV) (b : BoundsV v.reco
     else if (Ty.same t (pendingTable (shapes v))).isSome then
       if (shapes v).isEmpty then none else line "pending requests"
     else match t with
-      | .table .. | .bag _ | .list _ => line (tyText T t)
+      | .table .. | .bag _ | .list _ => line (tyText (typeName T L.declared) t)
       | _ => none
   let le (a c : String × Json) : Bool := ((compare a.1 c.1).then (compare a.2.compress c.2.compress)) != .gt
   (lines.mergeSort le).map (·.2)
@@ -146,8 +186,8 @@ def runScope (left fits : Bool) (scope inputScope : List Json) : Option (List Js
 
 /-- A builder's refusal as a line where it is the spec's; else an engine bug, a case the loaded program's types rule
 out. -/
-def refusedLine (T : List TypeDecl) : Refused → Except String (Kind × List (String × Json))
-  | .spec l => .ok (.undecided .limit, [("limit", Json.str (l.text T))])
+def refusedLine (T : List TypeDecl) (L : Layout) : Refused → Except String (Kind × List (String × Json))
+  | .spec l => .ok (.undecided .limit, [("limit", Json.str (l.text (typeName T L.declared)))])
   | .unexpected u => .error s!"the encoding met a case the loaded program's types rule out: {reprStr u}"
 
 /-- The options of `prove`, `explore` and `search`: the model `--model` names, if any, the prefix `--only` keeps lines
