@@ -332,13 +332,13 @@ theorem wf_iff : (t : Ty) → (x : Term) → (c : Term) → wfT L t x = some c �
         simp only [Option.isSome_some] at this
         rw [← this]
         simp only [true_and, Option.bind_some, uniqueKeys]
-        have h2 := mapM_forall2 (E := fun e vs => ∃ zk zv, vs = [zk, zv] ∧ decodeV L k zk = some e.1 ∧
-          decodeV L w zv = some e.2) (f := f2) (fun vs e he => by
+        have h2 := forall2_flip (forall2_imp (R' := fun vs e => ∃ zk zv, vs = [zk, zv] ∧ decodeV L k zk = some e.1 ∧
+          decodeV L w zv = some e.2) (fun vs e he => by
             match vs, he with
             | [zk, zv], he =>
               obtain ⟨a, ha, he⟩ := Option.bind_eq_some_iff.1 he
               obtain ⟨b, hb, rfl⟩ := Option.map_eq_some_iff.1 he
-              exact ⟨zk, zv, rfl, ha, hb⟩) _ _ hm
+              exact ⟨zk, zv, rfl, ha, hb⟩) (mapM_forall2 (f := f2) hm))
         rw [← pairwise_forall2 (P := fun (a b : k.den × w.den) => (Ty.semWith Dsl.val k).2 a.1 b.1 = false ∧
           (Ty.semWith Dsl.val k).2 b.1 a.1 = false) (fun e vs e' vs' ⟨zk, zv, h1, h2, _⟩ ⟨zk', zv', h1', h2', _⟩ => by
           subst h1 h1'

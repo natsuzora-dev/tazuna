@@ -303,16 +303,6 @@ theorem wireName_inj {a b : Nat} (h : s!"r{a}" = s!"r{b}") : a = b := by
   simp only [String.toList_append] at h2
   exact Nat.repr_injective (String.toList_injective (List.append_cancel_left h2))
 
-theorem eq_of_nodup_map {α β γ : Type} {f : α → γ} {g : α → β} : {l : List α} → (l.map f).Nodup → ∀ {a c},
-    a ∈ l → c ∈ l → f a = f c → g a = g c
-  | x :: xs, h, a, c, ha, hc, he => by
-    rw [List.map_cons, List.nodup_cons] at h
-    rcases List.mem_cons.1 ha with ha' | ha' <;> rcases List.mem_cons.1 hc with hc' | hc'
-    · rw [ha', hc']
-    · subst ha'; exact absurd (he ▸ List.mem_map_of_mem hc') h.1
-    · subst hc'; exact absurd (he.symm ▸ List.mem_map_of_mem ha') h.1
-    · exact eq_of_nodup_map h.2 ha' hc' he
-
 /-- The binding verify reads a trace with where the writer named its ids and wire ids: the writer's names. -/
 def Names.bindOf (ns : Names) : Bind := ⟨ns.ids, ns.wires⟩
 
@@ -341,10 +331,10 @@ theorem Names.Sub.trans {a b c : Names} (h : a.Sub b) (h' : b.Sub c) : a.Sub c :
   ⟨fun p hp => h'.ids p (h.ids p hp), fun p hp => h'.wires p (h.wires p hp)⟩
 
 theorem Names.Good.one {ns : Names} (h : ns.Good) : ns.bindOf.OneToOne where
-  ids _ _ _ hs hs' := eq_of_nodup_map (g := Prod.snd) h.keys hs hs' rfl
-  idNames _ _ _ hs hs' := eq_of_nodup_map (g := Prod.fst) h.ok.nodup hs hs' rfl
-  wires _ _ _ hs hs' := eq_of_nodup_map (g := Prod.snd) h.wkeys hs hs' rfl
-  wireNames _ _ _ hs hs' := eq_of_nodup_map (g := Prod.fst) (h.wnames ▸ wireNames_nodup _) hs hs' rfl
+  ids _ _ _ hs hs' := congrArg Prod.snd (nodup_map_inj h.keys hs hs' rfl)
+  idNames _ _ _ hs hs' := congrArg Prod.fst (nodup_map_inj h.ok.nodup hs hs' rfl)
+  wires _ _ _ hs hs' := congrArg Prod.snd (nodup_map_inj h.wkeys hs hs' rfl)
+  wireNames _ _ _ hs hs' := congrArg Prod.fst (nodup_map_inj (h.wnames ▸ wireNames_nodup _) hs hs' rfl)
 
 theorem Names.Good.idOf {ns : Names} (h : ns.Good) {x : IdV} {s : String} (hx : (x, s) ∈ ns.ids) :
     ns.bindOf.idOf s = some x := by
@@ -956,7 +946,7 @@ theorem inv_out {P : List AnySite} (chk : Ir.Checked P T v) {s : State v} (hs : 
     obtain ⟨d, hd, hdn, hdt⟩ := atShapes_declared ((step_inv T chk.reach s hs x).shaped p hp)
     obtain ⟨d', hd', hdn', hdt'⟩ := atShapes_declared ((step_inv T chk.reach s hs x).shaped p' hp')
     simp only [Pending.line] at hx hn ⊢
-    have := eq_of_nodup_map (g := fun xd => xd.2.types) chk.declaredOnce hd hd' (by simp [hx, hdn, hdn', hn])
+    have := congrArg (fun xd => xd.2.types) (nodup_map_inj chk.declaredOnce hd hd' (by simp [hx, hdn, hdn', hn]))
     simp only [hdt, hdt', List.cons.injEq] at this
     exact this.1
 

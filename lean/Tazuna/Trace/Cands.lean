@@ -21,18 +21,6 @@ def Binding.name (β : Binding) : Key → Name
 
 theorem Binding.isWire_name (β : Binding) (k : Key) : (β.name k).isWire = k.isWire := by cases k <;> rfl
 
-theorem inj_of_nodup_map {α β : Type} {f : α → β} : {l : List α} → (l.map f).Nodup →
-    ∀ a ∈ l, ∀ b ∈ l, f a = f b → a = b
-  | [], _, _, ha, _, _, _ => absurd ha (by simp)
-  | x :: l, h, a, ha, b, hb, hab => by
-    simp only [List.map_cons, List.nodup_cons, List.mem_map, not_exists, not_and] at h
-    have h1 := h.1
-    by_cases hax : a = x <;> by_cases hbx : b = x
-    · rw [hax, hbx]
-    · subst hax; exact absurd hab.symm (h1 b ((List.mem_cons.1 hb).resolve_left hbx))
-    · subst hbx; exact absurd hab (h1 a ((List.mem_cons.1 ha).resolve_left hax))
-    · exact inj_of_nodup_map h.2 a ((List.mem_cons.1 ha).resolve_left hax) b ((List.mem_cons.1 hb).resolve_left hbx) hab
-
 theorem nodup_map_of_inj {α β : Type} {f : α → β} : {l : List α} → l.Nodup → (∀ a ∈ l, ∀ b ∈ l, f a = f b → a = b) →
     (l.map f).Nodup
   | [], _, _ => .nil
@@ -92,7 +80,7 @@ theorem perm_flatMap {bs : List Block} (h : ∀ b ∈ bs, (b.1.map β.name).Perm
 theorem Has.perm (h : C.Has β) : (C.keys.map β.name).Perm C.names := perm_flatMap h
 
 theorem Has.inj (hC : C.Ok) (h : C.Has β) : ∀ a ∈ C.keys, ∀ b ∈ C.keys, β.name a = β.name b → a = b :=
-  inj_of_nodup_map ((h.perm).nodup_iff.2 hC.names)
+  fun _ ha _ hb => nodup_map_inj ((h.perm).nodup_iff.2 hC.names) ha hb
 
 theorem Has.mem (h : C.Has β) {k : Key} (hk : k ∈ C.keys) : β.name k ∈ C.names :=
   h.perm.mem_iff.1 (List.mem_map_of_mem hk)
@@ -112,15 +100,6 @@ theorem mem_flatMap_unique {α γ : Type} {f : α → List γ} : {bs : List α} 
     · subst hbc'; exact absurd rfl (h3 x hx' x (hin ((List.mem_cons.1 hb).resolve_left hbc) hx))
     · exact mem_flatMap_unique h2 ((List.mem_cons.1 hb).resolve_left hbc) ((List.mem_cons.1 hb').resolve_left hbc')
         hx hx'
-
-theorem mapM_forall2 {α γ : Type} {f : α → Option γ} : {xs : List α} → {ys : List γ} → xs.mapM f = some ys →
-    Forall2 (fun x y => f x = some y) xs ys
-  | [], ys, h => by simp at h; subst h; trivial
-  | x :: xs, ys, h => by
-    simp only [List.mapM_cons, Option.bind_eq_bind, Option.bind_eq_some_iff, Option.pure_def,
-      Option.some.injEq] at h
-    obtain ⟨y, hy, ys', hys', rfl⟩ := h
-    exact ⟨hy, mapM_forall2 hys'⟩
 
 namespace Cands
 
@@ -204,23 +183,6 @@ def refineBy (C : Cands) (cs : Cons) : Option Cands := cs.foldlM refine1 C
 
 end Cands
 
-theorem forall2_mem_left {α γ : Type} {R : α → γ → Prop} : {xs : List α} → {ys : List γ} → Forall2 R xs ys →
-    ∀ x ∈ xs, ∃ y ∈ ys, R x y
-  | [], [], _, _, hx => absurd hx (by simp)
-  | x :: xs, y :: ys, ⟨h, hs⟩, x', hx => by
-    rcases List.mem_cons.1 hx with rfl | hx
-    · exact ⟨y, by simp, h⟩
-    · obtain ⟨y', hy', h'⟩ := forall2_mem_left hs x' hx; exact ⟨y', by simp [hy'], h'⟩
-  | [], _ :: _, h, _, _ | _ :: _, [], h, _, _ => h.elim
-
-theorem forall2_mem_right {α γ : Type} {R : α → γ → Prop} : {xs : List α} → {ys : List γ} → Forall2 R xs ys →
-    ∀ y ∈ ys, ∃ x ∈ xs, R x y
-  | [], [], _, _, hy => absurd hy (by simp)
-  | x :: xs, y :: ys, ⟨h, hs⟩, y', hy => by
-    rcases List.mem_cons.1 hy with rfl | hy
-    · exact ⟨x, by simp, h⟩
-    · obtain ⟨x', hx', h'⟩ := forall2_mem_right hs y' hy; exact ⟨x', by simp [hx'], h'⟩
-  | [], _ :: _, h, _, _ | _ :: _, [], h, _, _ => h.elim
 
 theorem forall2_flatMap_perm {α γ δ : Type} {R : α → γ → Prop} {f : α → List δ} {g : γ → List δ}
     (hfg : ∀ a b, R a b → (g b).Perm (f a)) : {xs : List α} → {ys : List γ} → Forall2 R xs ys →

@@ -647,8 +647,8 @@ def SiteOk (L : Layout) (P : List AnySite) (ds : List (String × ExternalDeclare
 
 theorem defsOk_init {G : List Ty} {defs : Defs G} {u0 : Ty} {body : Expr G [] u0}
     (h : DefsOk L P ds H (defs.snoc u0 body)) : DefsOk L P ds H defs :=
-  ⟨fun u hu => h.1 u (by simp [Defs.tys, hu]), fun x hx => h.2.1 x (by simp [Defs.sites, hx]),
-    fun x hx => h.2.2 x (by simp [Defs.handles, hx])⟩
+  ⟨fun u hu => h.1 u (by simp [Defs.tys, hu]), fun x hx => h.2.1 x (by simp [Defs.sites, Defs.collect, hx]),
+    fun x hx => h.2.2 x (by simp [Defs.handles, Defs.collect, hx])⟩
 
 /-- A source of the last global of covered definitions is covered. A model's definition gives the layout its
 kept functions' types (`Expr.siteTys`), any other all its own. -/
@@ -671,7 +671,8 @@ theorem siteOk_last {G : List Ty} {defs : Defs G} {u0 : Ty} {body : Expr G [] u0
   subst hG
   obtain rfl := eq_of_heq hD
   exact ⟨fun u hu => hown u (List.mem_append_left _ hu), fun u hu => hown u (List.mem_append_right _ hu),
-    fun x hx => h.2.1 x (by simp [Defs.sites, hbs x hx]), fun x hx => h.2.2 x (by simp [Defs.handles, hbh x hx]),
+    fun x hx => h.2.1 x (by simp [Defs.sites, Defs.collect, sitesC, hbs x hx]),
+    fun x hx => h.2.2 x (by simp [Defs.handles, Defs.collect, handlesC, hbh x hx]),
     defsOk_init h⟩
 
 /-- Every site of covered definitions is covered. -/
@@ -679,7 +680,7 @@ theorem siteOk_of : {G : List Ty} → (defs : Defs G) → DefsOk L P ds H defs �
     SiteOk L P ds H s
   | [], .nil, _, _, h => nomatch h
   | _ :: _, .snoc defs u0 body, hd, s, h => by
-    simp only [Defs.sites, List.mem_append] at h
+    simp only [Defs.sites, Defs.collect, List.mem_append] at h
     rcases h with h | h
     · exact siteOk_of defs (defsOk_init hd) s h
     · exact siteOk_last hd h
@@ -717,11 +718,11 @@ theorem usesOk_of_defsOk {G Γ : List Ty} {t : Ty} {D : Defs G} {e : Expr G Γ t
   · simp only [Expr.uses, Expr.usesWith, sitesC, List.mem_append, List.mem_flatMap] at hx
     rcases hx with hx | ⟨i, -, hx⟩
     · exact hs x hx
-    · exact hD.2.1 x (Defs.collect_sites D ▸ Defs.uses_sub sitesC D i x hx)
+    · exact hD.2.1 x (Defs.uses_sub sitesC D i x hx)
   · simp only [Expr.uses, Expr.usesWith, handlesC, List.mem_append, List.mem_flatMap] at hm
     rcases hm with hm | ⟨i, -, hm⟩
     · exact hh h hm
-    · exact hD.2.2 h (Defs.collect_handles D ▸ Defs.uses_sub handlesC D i h hm)
+    · exact hD.2.2 h (Defs.uses_sub handlesC D i h hm)
 
 end
 

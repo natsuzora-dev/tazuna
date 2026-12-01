@@ -16,12 +16,8 @@ namespace Tazuna.Smt
 
 open Tazuna.Ir
 
-/-- The items, each once, in their order. -/
-def dedup {α : Type} [BEq α] (xs : List α) : List α :=
-  xs.foldl (fun acc n => if acc.contains n then acc else acc ++ [n]) []
-
 /-- The names of the rules, each once, in their order. -/
-def ruleNames (rules : List (String × Term)) : List String := dedup (rules.map (·.1))
+def ruleNames (rules : List (String × Term)) : List String := dedupBy (· == ·) (rules.map (·.1))
 
 /-- Whether a rule of the name `sel` is broken. -/
 def brokenT (sel : String) (rules : List (String × Term)) : Term :=
@@ -347,7 +343,7 @@ def questions (inp : SymInput v (shapes v) senv.nT) :
     Except Refusal (List FaultTarget × List (Question v (shapes v) senv.nT)) := do
   let a ← stepAsk L T P v senv inp
   let cmd := inp.command?
-  let targets := dedup (a.t.out.targets cmd)
+  let targets := dedupBy (· == ·) (a.t.out.targets cmd)
   pure (targets, ⟨inp, none, a.bound, false⟩ :: targets.map fun g =>
     ⟨inp, some g, a.ask (a.t.out.breaks cmd g), (a.t.out.breaks cmd g).const?.map Val.toBool == some false⟩)
 

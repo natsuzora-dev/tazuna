@@ -254,6 +254,17 @@ where
     | _ :: _, _ :: _, ⟨hab, h⟩ => by simp only [List.flatMap_cons]; exact (hfg _ _ hab).append (go h)
     | [], _ :: _, h | _ :: _, [], h => h.elim
 
+/-- Where the images have no repeats, the map is one to one on the list. -/
+theorem nodup_map_inj {f : α → β} {a b : α} : {l : List α} → (l.map f).Nodup → a ∈ l → b ∈ l → f a = f b →
+    a = b
+  | x :: l, hnd, ha, hb, he => by
+    rw [List.map_cons, List.nodup_cons] at hnd
+    rcases List.mem_cons.1 ha with h1 | h1 <;> rcases List.mem_cons.1 hb with h2 | h2
+    · exact h1.trans h2.symm
+    · subst h1; exact absurd (he ▸ List.mem_map_of_mem h2) hnd.1
+    · subst h2; exact absurd (he.symm ▸ List.mem_map_of_mem h1) hnd.1
+    · exact nodup_map_inj hnd.2 h1 h2 he
+
 end Multi
 
 section Relation

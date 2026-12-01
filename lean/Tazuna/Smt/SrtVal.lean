@@ -251,7 +251,7 @@ theorem fill_mem {n : Nat} {item : List Val} {zs : List (List Val)} {sv : List (
 
 theorem mem_of_mapM {α β : Type} {f : α → Option β} {xs : List α} {ys : List β} (h : xs.mapM f = some ys)
     {y : β} (hy : y ∈ ys) : ∃ x ∈ xs, f x = some y :=
-  forall2_mem_left (mapM_forall2 (E := fun y x => f x = some y) (fun _ _ h => h) xs ys h) y hy
+  forall2_mem_right (mapM_forall2 h) y hy
 
 mutual
 /-- An embedded value of a data type the layout has is in its sort: its free slots hold `fixV`'s items. -/

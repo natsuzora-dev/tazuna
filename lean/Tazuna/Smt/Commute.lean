@@ -364,8 +364,7 @@ theorem ownWf_holds (hL : SortedLayout L) {d n : Nat} (hd : L.find? (.dsl .effec
   obtain ⟨cs, hcs, rfl⟩ := map_some.1 hw
   rw [holds_allT]
   intro c' hc'
-  obtain ⟨⟨t, j⟩, hmem, hcj⟩ := forall2_mem_left (mapM_forall2 (E := fun c q => wfT L q.1
-    (.sel d (L.ownCtor v.event k) q.2 (.var i)) = some c) (fun _ _ h => h) _ _ hcs) c' hc'
+  obtain ⟨⟨t, j⟩, hmem, hcj⟩ := forall2_mem_right (mapM_forall2 hcs) c' hc'
   have hj : key.fields[j]? = some t := List.mem_zipIdx_iff_getElem?.1 hmem
   obtain ⟨z, hzj, y, hy⟩ := forall2_getElem? (ownFields_rel hh) hj
   have htc : t.comparable = true := hcmp t (List.mem_of_getElem? hj)
@@ -426,8 +425,7 @@ theorem ownNames_holds (hL : SortedLayout L) {d n : Nat} (hd : L.find? (.dsl .ef
   obtain ⟨cs, hcs, rfl⟩ := map_some.1 hw
   rw [holds_allT]
   intro c' hc'
-  obtain ⟨⟨t, j⟩, hmem, hcj⟩ := forall2_mem_left (mapM_forall2 (E := fun c q => namesT L nt q.1
-    (.sel d (L.ownCtor v.event k) q.2 (.var i)) = some c) (fun _ _ h => h) _ _ hcs) c' hc'
+  obtain ⟨⟨t, j⟩, hmem, hcj⟩ := forall2_mem_right (mapM_forall2 hcs) c' hc'
   have hj : key.fields[j]? = some t := List.mem_zipIdx_iff_getElem?.1 hmem
   obtain ⟨z, hzj, y, hy, hyy⟩ := forall2_getElem? (ownFields_self hh hb) hj
   have htc : t.comparable = true := hcmp t (List.mem_of_getElem? hj)

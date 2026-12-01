@@ -348,11 +348,6 @@ end
 
 end
 
-/-- Every handle a program makes. -/
-def Defs.handles : {G : List Ty} → Defs G → List HandleSite
-  | [], .nil => []
-  | _ :: _, .snoc defs _ body => defs.handles ++ body.handles
-
 section
 variable {G : List Ty}
 

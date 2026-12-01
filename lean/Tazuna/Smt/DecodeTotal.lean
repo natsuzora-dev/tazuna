@@ -230,8 +230,7 @@ theorem decodeOwn_total (hL : SortedLayout L) {d n : Nat} (hE : L.find? (.dsl .e
   unfold ownWf at hw
   obtain ⟨cs, hcs, rfl⟩ := map_some.1 hw
   rw [holds_allT] at hH
-  have hF := forall2_flip (mapM_forall2 (E := fun c q => wfT L q.1 (.sel d (L.ownCtor v.event k) q.2 (.var i)) = some c)
-    (fun _ _ h => h) _ _ hcs)
+  have hF := mapM_forall2 hcs
   have hdec : ∀ (j : Nat) (t : Ty), (L.ownsOf v.event)[k].fields[j]? = some t → ∃ z, vals[j]? = some z ∧ ∃ x, readData L t z = some x := by
     intro j t hj
     obtain ⟨cj, hcj, hwj⟩ := forall2_getElem? hF (i := j) (a := (t, j)) (by simp [List.getElem?_zipIdx]; simpa using hj)

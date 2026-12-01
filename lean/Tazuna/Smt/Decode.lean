@@ -248,15 +248,6 @@ theorem collView_slots {d dt w : Nat} (sv : List (Bool × List Val)) (hw : ∀ p
     collView d dt sv.length w (slotsVal d dt sv) = some sv := by
   simp [collView, slotsVal, slotsView_map sv hw]
 
-theorem mapM_forall2 {α β : Type} {E : α → β → Prop} {f : β → Option α} (hf : ∀ b a, f b = some a → E a b) :
-    (bs : List β) → (as : List α) → bs.mapM f = some as → Forall2 E as bs
-  | [], as, h => by simp only [List.mapM_nil] at h; cases h; trivial
-  | b :: bs, as, h => by
-    simp only [List.mapM_cons, Option.bind_eq_bind, Option.bind_eq_some_iff, Option.pure_def,
-      Option.some.injEq] at h
-    obtain ⟨a, ha, as', has, rfl⟩ := h
-    exact ⟨hf b a ha, mapM_forall2 hf bs as' has⟩
-
 theorem occupied_fill (n : Nat) (item : List Val) (zs : List (List Val)) (sv : List (Bool × List Val))
     (h : fillSlots n item zs = some sv) :
     occupied sv = zs ∧ sv.length = n := by
@@ -336,7 +327,7 @@ theorem decode_rel : (t : Ty) → (v : Val) → (x : t.den) → decodeV L t v = 
       obtain ⟨sv, hsv, h⟩ := bind_some.1 h
       obtain ⟨hv, hn, hw⟩ := collView_eq hsv
       refine ⟨d, n, dt, sv, hco, hn, hv, hw, x, List.Perm.refl _, ?_⟩
-      refine mapM_forall2 (fun b a hb => ?_) _ _ h
+      refine forall2_flip (forall2_imp (fun b a hb => ?_) (mapM_forall2 h))
       match b, hb with
       | [z], hb => exact ⟨z, rfl, decode_rel t z a hb⟩
     · cases h
@@ -347,7 +338,7 @@ theorem decode_rel : (t : Ty) → (v : Val) → (x : t.den) → decodeV L t v = 
       obtain ⟨sv, hsv, h⟩ := bind_some.1 h
       obtain ⟨hv, hn, hw⟩ := collView_eq hsv
       refine ⟨d, n, dt, sv, hco, hn, hv, hw, ?_⟩
-      refine mapM_forall2 (fun b a hb => ?_) _ _ h
+      refine forall2_flip (forall2_imp (fun b a hb => ?_) (mapM_forall2 h))
       match b, hb with
       | [z], hb => exact ⟨z, rfl, decode_rel t z a hb⟩
     · cases h
@@ -362,7 +353,7 @@ theorem decode_rel : (t : Ty) → (v : Val) → (x : t.den) → decodeV L t v = 
       split at h
       · cases h
         refine ⟨d, n, dt, sv, hco, hn, hv, hw, xs, List.Perm.refl _, ?_⟩
-        refine mapM_forall2 (fun b a hb => ?_) _ _ hxs
+        refine forall2_flip (forall2_imp (fun b a hb => ?_) (mapM_forall2 hxs))
         match b, hb with
         | [zk, zv], hb =>
           obtain ⟨y1, h1, h⟩ := bind_some.1 hb

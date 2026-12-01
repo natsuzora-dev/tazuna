@@ -1,5 +1,6 @@
 import Tazuna.Semantics.Sites
 import Tazuna.Semantics.Eval
+import Tazuna.Semantics.Rename
 
 /-! Every kept function a program builds is one of the program's sites: a closure record whose site, definitions and
 source are the site's, with the values it captured (the label invariant of defunctionalization). `Reach P t x`
@@ -15,21 +16,10 @@ def SitesUnique (P : List AnySite) : Prop := (P.map (·.2.2.site)).Nodup
 
 instance (P : List AnySite) : Decidable (SitesUnique P) := inferInstanceAs (Decidable (List.Nodup _))
 
-theorem nodup_map_inj {α β : Type} (f : α → β) : (l : List α) → (l.map f).Nodup → ∀ {a b : α}, a ∈ l → b ∈ l →
-    f a = f b → a = b
-  | [], _, _, _, ha, _, _ => by cases ha
-  | x :: xs, h, a, b, ha, hb, e => by
-    rw [List.map_cons, List.nodup_cons] at h
-    rcases List.mem_cons.1 ha with ha' | ha' <;> rcases List.mem_cons.1 hb with hb' | hb'
-    · rw [ha', hb']
-    · subst ha'; exact absurd (e ▸ List.mem_map_of_mem hb') h.1
-    · subst hb'; exact absurd (e.symm ▸ List.mem_map_of_mem ha') h.1
-    · exact nodup_map_inj f xs h.2 ha' hb' e
-
 /-- Among unique sites, the id fixes the site. -/
 theorem site_eq {P : List AnySite} (hP : SitesUnique P) {a b : AnySite} (ha : a ∈ P) (hb : b ∈ P)
     (h : a.2.2.site = b.2.2.site) : a = b :=
-  nodup_map_inj _ P hP ha hb h
+  nodup_map_inj hP ha hb h
 
 section
 variable (P : List AnySite)
@@ -555,7 +545,7 @@ theorem Defs.reach : {G : List Ty} → (D : Defs G) → {t : Ty} → (v : Var G 
 
 /-- The structure a program evaluates to reaches only the program's sites. -/
 theorem Program.reach {t : Ty} (p : Program t) : Reach p.defs.sites t p.eval :=
-  Defs.reach _ p.defs p.root fun s h => Defs.collect_sites p.defs ▸ Defs.uses_sub sitesC p.defs _ s h
+  Defs.reach _ p.defs p.root fun s h => Defs.uses_sub sitesC p.defs _ s h
 
 /-- What a kept function that returns effects returns reaches only `P` when the kept functions its source and the
 globals it reads write are sites of `P`. -/

@@ -48,12 +48,6 @@ end
 
 end
 
-/-- Every kept function a program writes: each global's, over the definitions before it, as `Defs.eval` evaluates
-it. -/
-def Defs.sites : {G : List Ty} → Defs G → List AnySite
-  | [], .nil => []
-  | _ :: _, .snoc defs _ body => defs.sites ++ body.sites defs
-
 section
 variable {G : List Ty}
 
@@ -88,7 +82,7 @@ end
 
 end
 
-/-- What an expression collects of its own source (`f`), its sites or its handles, over the definitions `D`. -/
+/-- What an expression collects of its own source (`f`), its sites, handles or sends, over the definitions `D`. -/
 abbrev Collect (α : Type) := {G Γ : List Ty} → {t : Ty} → Defs G → Expr G Γ t → List α
 
 -- A global's position is below the table's length, so the empty list is never read.
@@ -99,7 +93,7 @@ def Expr.usesWith {α : Type} (f : Collect α) {G Γ : List Ty} {t : Ty} (D : De
   f D e ++ e.globals.flatMap fun i => tbl.getD i []
 
 /-- For each global, innermost first, what `f` collects of it and of every global it reads, transitively: the kept
-functions or handles its value can hold or make. -/
+functions, handles or sends its value can hold or make. -/
 def Defs.uses {α : Type} (f : Collect α) : {G : List Ty} → Defs G → List (List α)
   | [], .nil => []
   | _ :: _, .snoc defs _ body => body.usesWith f defs (defs.uses f) :: defs.uses f
@@ -123,6 +117,13 @@ def sitesC : Collect AnySite := fun D e => e.sites D
 
 /-- The handles an expression makes. -/
 def handlesC : Collect HandleSite := fun _ e => e.handles
+
+/-- Every kept function a program writes: each global's, over the definitions before it, as `Defs.eval` evaluates
+it. -/
+abbrev Defs.sites {G : List Ty} (D : Defs G) : List AnySite := D.collect sitesC
+
+/-- Every handle a program makes. -/
+abbrev Defs.handles {G : List Ty} (D : Defs G) : List HandleSite := D.collect handlesC
 
 /-- An own command or query a call sends: the handles its first argument can make, when that argument calls a global
 with no arguments (`none`: any of the function's), and the site of its `on_answer`, when written in place (`none`: any
@@ -222,14 +223,6 @@ theorem Defs.uses_sub {α : Type} (f : Collect α) : {G : List Ty} → (D : Defs
     simp only [Defs.usesAt, Defs.uses, List.getD_cons_succ] at h
     simp only [Defs.collect, List.mem_append]
     exact .inl (Defs.uses_sub f defs i x h)
-
-theorem Defs.collect_sites : {G : List Ty} → (D : Defs G) → D.collect sitesC = D.sites
-  | [], .nil => rfl
-  | _ :: _, .snoc defs _ _ => by simp only [Defs.collect, Defs.sites, Defs.collect_sites defs]; rfl
-
-theorem Defs.collect_handles : {G : List Ty} → (D : Defs G) → D.collect handlesC = D.handles
-  | [], .nil => rfl
-  | _ :: _, .snoc defs _ _ => by simp only [Defs.collect, Defs.handles, Defs.collect_handles defs]; rfl
 
 theorem Ty_same_rfl (t : Ty) : Ty.same t t = some ⟨rfl⟩ := by
   obtain ⟨x, e⟩ := Option.isSome_iff_exists.1 (Ty_same_self t); rw [e]

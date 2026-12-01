@@ -37,16 +37,6 @@ theorem relAlts_pending {e : Ty} {d : Nat} (id : Nat) : (shs : List (PendingShap
     obtain ⟨j, sh, fx, vals, hj, e, h, hp⟩ := relAlts_pending id shs (k0 + 1) y w h
     exact ⟨j + 1, sh, fx, vals, by simpa using hj, by rw [e]; congr 1; omega, h, hp⟩
 
-theorem eq_of_nodup_map {α β : Type} {f : α → β} {a b : α} : {l : List α} → (l.map f).Nodup → a ∈ l → b ∈ l →
-    f a = f b → a = b
-  | x :: l, hnd, ha, hb, he => by
-    rw [List.map_cons, List.nodup_cons] at hnd
-    rcases List.mem_cons.1 ha with h1 | h1 <;> rcases List.mem_cons.1 hb with h2 | h2
-    · exact h1.trans h2.symm
-    · subst h1; exact absurd (he ▸ List.mem_map_of_mem h2) hnd.1
-    · subst h2; exact absurd (he.symm ▸ List.mem_map_of_mem h1) hnd.1
-    · exact eq_of_nodup_map hnd.2 h1 h2 he
-
 /-- Finding a request by its wire id does not read the order of requests whose wire ids are distinct. -/
 theorem find?_perm_ids {e : Ty} {l l' : List (Step.Pending e)} (h : l.Perm l') (hnd : (l.map (·.id)).Nodup)
     (to : Nat) : l'.find? (·.id == to) = l.find? (·.id == to) := by
@@ -61,7 +51,7 @@ theorem find?_perm_ids {e : Ty} {l l' : List (Step.Pending e)} (h : l.Perm l') (
       have hb := h.mem_iff.2 (List.mem_of_find?_eq_some hf')
       have hpb := List.find?_some hf'
       simp only [beq_iff_eq] at hpa hpb
-      exact congrArg some (eq_of_nodup_map hnd hb ha (hpb.trans hpa.symm))
+      exact congrArg some (nodup_map_inj hnd hb ha (hpb.trans hpa.symm))
 
 /-- A pending table's requests have distinct wire ids. -/
 theorem pendingList_ids {e : Ty} (shs : List (PendingShape e)) :

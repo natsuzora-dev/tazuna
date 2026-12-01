@@ -164,33 +164,9 @@ theorem mem_brokenIn {rules : List (String × Term)} {n : String} (h : n ∈ bro
     cases h
     exact ⟨(a, b), hm, by simpa [Holds] using hb, rfl⟩
 
-theorem mem_dedup {α : Type} [BEq α] [LawfulBEq α] {xs : List α} {x : α} (h : x ∈ xs) : x ∈ dedup xs := by
-  have key : ∀ (ys acc : List α), (x ∈ acc ∨ x ∈ ys) →
-      x ∈ ys.foldl (fun acc n => if acc.contains n then acc else acc ++ [n]) acc := by
-    intro ys
-    induction ys with
-    | nil => intro acc h; simpa using h
-    | cons y ys ih =>
-      intro acc h
-      apply ih
-      by_cases hy : acc.contains y = true
-      · simp only [hy, ite_true]
-        rcases h with h | h
-        · exact .inl h
-        · rcases List.mem_cons.1 h with rfl | h
-          · exact .inl (by simpa using hy)
-          · exact .inr h
-      · simp only [hy, Bool.false_eq_true, ite_false]
-        rcases h with h | h
-        · exact .inl (List.mem_append_left _ h)
-        · rcases List.mem_cons.1 h with rfl | h
-          · exact .inl (by simp)
-          · exact .inr h
-  exact key xs [] (.inr h)
-
 theorem mem_ruleNames {rules : List (String × Term)} {rule : String × Term} (hm : rule ∈ rules) :
     rule.1 ∈ ruleNames rules :=
-  mem_dedup (List.mem_map_of_mem hm)
+  (mem_dedupBy (fun _ _ => beq_iff_eq) _ _).2 (List.mem_map_of_mem hm)
 
 theorem holds_brokenT {rules : List (String × Term)} {rule : String × Term} (hm : rule ∈ rules)
     (hb : ¬ Holds M rule.2) : Holds M (brokenT rule.1 rules) := by
@@ -797,7 +773,7 @@ theorem question_fault {P : List AnySite} (chk : Checked P T v)
   obtain ⟨g, hg, hm, hbr⟩ := rel_faults (command?_of_decode hx) hrel hfault at0 hat
   have hn : g.meets g0 = true := FaultTarget.meets_of_atom hat hm0 hm
   exact stepAsk_goal chk senv ha hS hinv hsupp hkeys hx hcase hside hheldH hcond (hun ⟨inp, some g, _, _⟩
-    (List.mem_cons_of_mem _ (List.mem_map.2 ⟨g, mem_dedup hg, rfl⟩)) ⟨g, rfl, hn⟩) hbr
+    (List.mem_cons_of_mem _ (List.mem_map.2 ⟨g, (mem_dedupBy (fun _ _ => beq_iff_eq) _ _).2 hg, rfl⟩)) ⟨g, rfl, hn⟩) hbr
 
 /-- What an input kind's bound question says where it has no model: wherever the symbolic state decodes to a state of
 the right shape whose names are below its counter and whose invariants hold and the symbolic input to an input, in

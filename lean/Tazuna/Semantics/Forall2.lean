@@ -229,6 +229,15 @@ theorem forall2_refl_of {α : Type} {r : α → α → Prop} : {xs : List α} �
   | [], _ => trivial
   | _ :: _, h => ⟨h _ List.mem_cons_self, forall2_refl_of fun y hy => h y (List.mem_cons_of_mem _ hy)⟩
 
+theorem mapM_forall2 {f : α → Option β} : {as : List α} → {bs : List β} → as.mapM f = some bs →
+    Forall2 (fun a b => f a = some b) as bs
+  | [], bs, h => by simp at h; subst h; trivial
+  | a :: as, bs, h => by
+    simp only [List.mapM_cons, Option.bind_eq_bind, Option.bind_eq_some_iff, Option.pure_def,
+      Option.some.injEq] at h
+    obtain ⟨b, hb, bs', hbs', rfl⟩ := h
+    exact ⟨hb, mapM_forall2 hbs'⟩
+
 end
 
 end Tazuna.Ir
