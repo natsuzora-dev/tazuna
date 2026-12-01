@@ -1,27 +1,43 @@
 name: setup
-description: Gleam, elan and z3 on PATH for a Linux job that builds and runs tazuna.
+description: Gleam, elan and z3 on PATH for a Linux or Windows x64 job that builds and runs tazuna.
 runs:
   using: composite
   steps:
+    # gleam.toml's least compiler version is the one the checks run.
+    - id: gleam
+      shell: bash
+      run: echo "version=$(sed -n 's/^gleam = ">= \([0-9.]*\) and .*/\1/p' gleam/gleam.toml)" >>"$GITHUB_OUTPUT"
     - uses: erlef/setup-beam@v1
       with:
         otp-version: "28"
-        gleam-version: "1.19.2"
+        gleam-version: ${{ steps.gleam.outputs.version }}
     - name: Install elan
       shell: bash
+      env:
+        ELAN_VERSION: "4.2.4"
+        ELAN_ASSET: ${{ runner.os == 'Windows' && 'x86_64-pc-windows-msvc.zip' || 'x86_64-unknown-linux-gnu.tar.gz' }}
+        ELAN_SHA256: ${{ runner.os == 'Windows' && 'fad2e980a191c15884cc1d80d170ffc5fa84f3774541020145b66d1a644c6111' || '42b94d4244e8353142c456ec0e4ca6528fd898a6c604d4059f494e706e431f63' }}
       run: |
-        curl -sSfL https://raw.githubusercontent.com/leanprover/elan/master/elan-init.sh | sh -s -- -y --default-toolchain none
-        echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
+        cd "$RUNNER_TEMP"
+        curl -sSfL -o "elan-$ELAN_ASSET" "https://github.com/leanprover/elan/releases/download/v$ELAN_VERSION/elan-$ELAN_ASSET"
+        echo "$ELAN_SHA256  elan-$ELAN_ASSET" | sha256sum -c -
+        if [ "$RUNNER_OS" = Windows ]; then 7z x "elan-$ELAN_ASSET" >/dev/null && init=./elan-init.exe
+        else tar xzf "elan-$ELAN_ASSET" && init=./elan-init; fi
+        "$init" -y --default-toolchain none --no-modify-path
+        if [ "$RUNNER_OS" = Windows ]; then cygpath -w "$HOME/.elan/bin"; else echo "$HOME/.elan/bin"; fi >>"$GITHUB_PATH"
     - name: Install z3
       shell: bash
       env:
         Z3_VERSION: "5.4.1"
-        Z3_SHA256: b548bac48ef2452b4e09ea2945cf4b011d5f43fcf39e4799df268ee7e0769d85
+        Z3_ASSET: ${{ runner.os == 'Windows' && 'x64-win' || 'x64-glibc-2.39' }}
+        Z3_SHA256: ${{ runner.os == 'Windows' && 'f16e991e1c883b0cee30c78eb445343e1a3f49c142aa7dead7d6c35f9cc44934' || 'b548bac48ef2452b4e09ea2945cf4b011d5f43fcf39e4799df268ee7e0769d85' }}
       run: |
-        curl -sSfL -o z3.zip "https://github.com/Z3Prover/z3/releases/download/z3-$Z3_VERSION/z3-$Z3_VERSION-x64-glibc-2.39.zip"
+        curl -sSfL -o z3.zip "https://github.com/Z3Prover/z3/releases/download/z3-$Z3_VERSION/z3-$Z3_VERSION-$Z3_ASSET.zip"
         echo "$Z3_SHA256  z3.zip" | sha256sum -c -
-        unzip -q z3.zip -d "$RUNNER_TEMP/z3"
+        if [ "$RUNNER_OS" = Windows ]; then 7z x -o"$RUNNER_TEMP/z3" z3.zip >/dev/null; else unzip -q z3.zip -d "$RUNNER_TEMP/z3"; fi
         rm z3.zip
-        bin="$(dirname "$(find "$RUNNER_TEMP/z3" -type f -name z3 -path '*/bin/*')")"
-        "$bin/z3" --version | grep -qF "$Z3_VERSION"
-        echo "$bin" >> "$GITHUB_PATH"
+        exe=z3
+        if [ "$RUNNER_OS" = Windows ]; then exe=z3.exe; fi
+        bin="$(dirname "$(find "$RUNNER_TEMP/z3" -type f -name "$exe" -path '*/bin/*')")"
+        "$bin/$exe" --version | grep -qF "$Z3_VERSION"
+        if [ "$RUNNER_OS" = Windows ]; then cygpath -w "$bin"; else echo "$bin"; fi >>"$GITHUB_PATH"

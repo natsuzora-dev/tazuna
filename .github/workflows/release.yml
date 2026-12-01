@@ -15,6 +15,8 @@ permissions:
 
 env:
   Z3_VERSION: "5.4.1"
+  # The version .github/actions/setup installs for CI.
+  ELAN_VERSION: "4.2.4"
 
 jobs:
   build:
@@ -25,22 +27,32 @@ jobs:
             runner: macos-15
             z3: arm64-osx-13.3
             z3_sha256: a4a878121e81dfc297d027dd0b51dc4f08feb4296d6ecace42bfbc87a29d6d58
+            elan: aarch64-apple-darwin.tar.gz
+            elan_sha256: 7ad829861392c718dfebde3a83b5c8508df47be02af68894b094b0b3952616e5
           - platform: darwin-x64
             runner: macos-15-intel
             z3: x64-osx-13.3
             z3_sha256: 79e93b0564b82bf2c1b355df130bab543b1ff88d597c985632770fea05f1b249
+            elan: x86_64-apple-darwin.tar.gz
+            elan_sha256: 8a340b309d8ed2e96f930761fa223b3af57a38f5d253b53ac90293c9516f8cd4
           - platform: linux-x64
             runner: ubuntu-24.04
             z3: x64-glibc-2.39
             z3_sha256: b548bac48ef2452b4e09ea2945cf4b011d5f43fcf39e4799df268ee7e0769d85
+            elan: x86_64-unknown-linux-gnu.tar.gz
+            elan_sha256: 42b94d4244e8353142c456ec0e4ca6528fd898a6c604d4059f494e706e431f63
           - platform: linux-arm64
             runner: ubuntu-24.04-arm
             z3: arm64-glibc-2.38
             z3_sha256: 9e8f781f15a423ede5bd491b665966dbb607d9f9c4f9f9b502116f271d1b050f
+            elan: aarch64-unknown-linux-gnu.tar.gz
+            elan_sha256: 05febd124d84ebf994b2e7479922a5650b1e950c17ae3bd1ddd776b65bb72bf9
           - platform: win32-x64
             runner: windows-2025
             z3: x64-win
             z3_sha256: f16e991e1c883b0cee30c78eb445343e1a3f49c142aa7dead7d6c35f9cc44934
+            elan: x86_64-pc-windows-msvc.zip
+            elan_sha256: fad2e980a191c15884cc1d80d170ffc5fa84f3774541020145b66d1a644c6111
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 90
     defaults:
@@ -56,8 +68,12 @@ jobs:
           [ "$GITHUB_REF_NAME" = "v$version" ] || { echo "tag $GITHUB_REF_NAME, but gleam.toml has $version"; exit 1; }
       - name: Build the engine
         run: |
-          curl -sSfL https://raw.githubusercontent.com/leanprover/elan/master/elan-init.sh |
-            sh -s -- -y --default-toolchain none --no-modify-path
+          curl -sSfL -o "$RUNNER_TEMP/elan-${{ matrix.elan }}" \
+            "https://github.com/leanprover/elan/releases/download/v$ELAN_VERSION/elan-${{ matrix.elan }}"
+          echo "${{ matrix.elan_sha256 }}  $RUNNER_TEMP/elan-${{ matrix.elan }}" | shasum -a 256 -c -
+          if [ -n "$EXE" ]; then (cd "$RUNNER_TEMP" && 7z x "elan-${{ matrix.elan }}" >/dev/null)
+          else tar xzf "$RUNNER_TEMP/elan-${{ matrix.elan }}" -C "$RUNNER_TEMP"; fi
+          "$RUNNER_TEMP/elan-init$EXE" -y --default-toolchain none --no-modify-path
           export PATH="$HOME/.elan/bin:$PATH"
           cd lean
           lake build tazuna-engine
@@ -113,14 +129,7 @@ jobs:
         with:
           name: win32-x64
           path: dist
-      - uses: erlef/setup-beam@v1
-        with:
-          otp-version: "28"
-          gleam-version: "1.19.2"
-      - name: Install elan
-        run: |
-          curl -sSfL https://raw.githubusercontent.com/leanprover/elan/master/elan-init.sh | sh -s -- -y --default-toolchain none
-          echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
+      - uses: ./.github/actions/setup
       - run: (cd lean && lake build kinds) && (cd gleam && gleam build)
       # z3.exe beside the engine is where the engine looks first, as the launcher puts the pair it fetched.
       - name: Every e2e answer with the release's engine and z3
