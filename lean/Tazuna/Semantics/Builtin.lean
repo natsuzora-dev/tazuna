@@ -271,7 +271,7 @@ def Prim.den : (p : Prim) → (args : List Ty) → p.ok args = true → (p.ty.in
     .own (.query q.1.name ((Ty.param 2).inst args) _ _ (Prim.dn d (.param 3) rfl input) onAnswer)
   | .subscribe, args, _ => fun (name, wrap, ()) =>
     { name, event := (Ty.param 1).inst args, wrap }
-  | .model, _, _ => fun (scopes, rlimit, budgets, ()) => { scopes, rlimit, budgets }
+  | .model, _, _ => fun (rlimit, budgets, scopes, ()) => { scopes, rlimit, budgets }
   | .scope, args, _ => fun (v, creates, items, steps, exploreDepth, exploreStates, waits, vs, ()) =>
     let v : { v : ServiceDecl // v.records = (Ty.param 0).inst args } := v
     { service := v.1.name, records := (Ty.param 0).inst args, creates, items, steps, exploreDepth, exploreStates,

@@ -373,7 +373,7 @@ theorem Prim.reach (p : Prim) (args : List Ty) (h : p.ok args = true) : Reach P 
     rintro ⟨v, creates, items, steps, depth, states, waits, vs, ⟨⟩⟩ ⟨-, hc, -⟩
     exact hc
   case model =>
-    rintro ⟨scopes, rlimit, ⟨⟩⟩ ⟨hc, -⟩
+    rintro ⟨rlimit, budgets, scopes, ⟨⟩⟩ ⟨-, -, hc, -⟩
     exact hc
   case command =>
     rintro ⟨name, callers, accepts, decide, ensures, ⟨⟩⟩ ⟨-, -, ha, hd, he, -⟩

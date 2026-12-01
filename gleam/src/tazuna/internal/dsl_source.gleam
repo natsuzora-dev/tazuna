@@ -402,9 +402,9 @@ pub fn subscribe(
 
 /// A model: the scope prove, explore and search check each service of the root module's `spec()` in, and the solver's resource limit per question, z3's deterministic `rlimit`, with which one z3 build decides the same answers on every machine. A model function is a function of the root module that takes nothing and returns a `Model`; `--model <name>` picks one, and with a single one it is the one. Each line whose verdict rests on the scope names the model and the values it rests on. `budgets` bounds measures of what a run spends, each at most once: prove, explore and search print one Budget line for each measure they take (`questions`, `script_bytes`, `largest_script_bytes` and `undecided`; explore and search also `states` and `transitions`), and a measure over its budget fails the run. An empty list sets none.
 pub fn model(
-  scopes _scopes: List(Scope),
   resource_limit _resource_limit: Int,
   budgets _budgets: List(Budget),
+  scopes _scopes: List(Scope),
 ) -> Model {
   panic as \"tazuna's built-ins run only in the engine\"
 }
