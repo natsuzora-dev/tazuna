@@ -73,9 +73,8 @@ end
 inductive SearchResult (α : Type) where
   /-- A model at depth `steps`, played back. -/
   | found (steps : Nat) (a : α)
-  /-- No model at any depth up to `steps`, as a certificate the checker read says (`certOk`); `splits` counts the cubes
-  below a depth's own that split, which only `TAZUNA_STATS` shows. -/
-  | noModel (steps : Nat) (splits : Nat)
+  /-- No model at any depth up to `steps`, as a certificate the checker read says (`certOk`). -/
+  | noModel (steps : Nat)
   | undecided (kind : Kind) (fields : List (String × Json))
 
 /-- What a cube's question gave. -/
@@ -88,11 +87,6 @@ inductive CubeAnswer (α : Type) where
   | open (kind : Kind) (fields : List (String × Json))
   /-- Not asked: its abstract variant decided nothing, and a cube with a step left to fix splits instead. -/
   | split
-
-/-- How many cubes split in the tree, its root included. -/
-partial def certSplits : CoverCert → Nat
-  | .unsat | .settled => 0
-  | .split cs => 1 + (cs.map certSplits).sum
 
 /-- A depth's certificate (`CoverCert`) from what the driver recorded of its cubes: an unsat answer (true) or a split
 (false); a cube with no record needed no question, which the checker recomputes. The tree is at most `fuel` deep. -/
@@ -223,9 +217,7 @@ def searchDepths {α : Type} (what : String) (ds : Array (Task (Option (Depth s)
   | some (inp, r) => return undecided (some (inp.text (answerName (Content.sites c.T c.program.defs) (shapes s.v)))) r
   | none =>
     -- `reachCert_sound`, `breakCert_sound`: the verdict rests on the checker, not on this driver.
-    if certOk cube dead (depthBases s ds) 1 certs.toList then
-      -- Each depth's root is a split: its cubes are one per pick of the last step.
-      return .ok (.noModel (ds.size - 1) ((certs.toList.map (certSplits · - 1)).sum))
+    if certOk cube dead (depthBases s ds) 1 certs.toList then return .ok (.noModel (ds.size - 1))
     else return fail "the certificate of its cubes does not check"
 
 end
@@ -345,7 +337,6 @@ def searchStage (cm : CheckedModel) (name dir : String) (opts : Options) (runSto
   let cut ← solver.stopped
   let mut unfinished : Array (String × Target) := #[]
   let mut verdicts : Array (String × Target × Kind) := #[]
-  let mut stats : Array Json := #[]
   for job in jobs do
     let common := [("service", Json.str job.service), ("target", job.target.json)]
     let res ← match ← job.result.get with
@@ -364,8 +355,7 @@ def searchStage (cm : CheckedModel) (name dir : String) (opts : Options) (runSto
       verdicts := verdicts.push (job.service, job.target, .search .reached)
       printLine (.search .reached) (common ++ [("file", Json.str job.file), ("steps", Lean.toJson d)])
     -- T6b (`reachCert_sound`): no run of at most `k` inputs, within the bounds, shows the target at any step.
-    | .reach (.noModel k splits) =>
-      stats := stats.push (Json.mkObj (common ++ [("splits", Lean.toJson splits)]))
+    | .reach (.noModel k) =>
       unwriteTrace dir job.file
       verdicts := verdicts.push (job.service, job.target, .search .unreached)
       printLine (.search .unreached) (common ++ [rm.field [("bounds", Json.arr job.scope.toArray),
@@ -378,8 +368,7 @@ def searchStage (cm : CheckedModel) (name dir : String) (opts : Options) (runSto
         ("outcome", (Outcome.fault f).json)])
     -- `breakCert_sound`: no run of at most `k` inputs, within the bounds, whose steps before
     -- the last fault nowhere, breaks the target at its last step.
-    | .brk (.noModel k splits) =>
-      stats := stats.push (Json.mkObj (common ++ [("splits", Lean.toJson splits)]))
+    | .brk (.noModel k) =>
       unwriteTrace dir job.file
       verdicts := verdicts.push (job.service, job.target, .search .unsettled)
       printLine (.search .unsettled) (common ++ [rm.field [("bounds", Json.arr job.scope.toArray),
@@ -389,10 +378,6 @@ def searchStage (cm : CheckedModel) (name dir : String) (opts : Options) (runSto
       unwriteTrace dir job.file
       verdicts := verdicts.push (job.service, job.target, kind)
       printLine kind (rm.undecided kind (common ++ fields))
-  -- Internal statistics for tazuna's own tests (test/splits): how many cubes each target with no run split. They
-  -- depend on z3's resource count and are no output a verdict rests on, so they never go to stdout.
-  if let some file ← IO.getEnv "TAZUNA_STATS" then
-    writeWhole file (String.join (stats.toList.map (·.compress ++ "\n")))
   return some (unfinished.toList, verdicts.toList)
 
 /-- The `search` command: the prove stage, the explore stage for the targets prove left, then the search stage for the
