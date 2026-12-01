@@ -1,6 +1,8 @@
 #!/bin/sh
 # Runs search on a bench spec as a user runs it and keeps its answers in <out directory>: stdout in search.jsonl, the
 # exit code in exit, and the written traces in traces/. CI compares a Windows run's answers with Linux's byte for byte.
+# A Budget.over line fails the script (exit 1) after the answers are kept: the exit code cannot show one, since a spec
+# with a violation exits 1 too.
 # Usage: test/bench/search-answers <spec directory, e.g. shop> <engine> <out directory>
 # Needs the launcher built (gleam build) and z3 on PATH.
 set -eu
@@ -20,3 +22,7 @@ code=0
 mkdir -p "$out"
 echo "$code" >"$out/exit"
 cp -R "$work/search.jsonl" "$work/traces" "$out/"
+if grep '"kind":"Budget\.over"' "$work/search.jsonl"; then
+  echo "search-answers: a count is over its budget on the spec's model"
+  exit 1
+fi

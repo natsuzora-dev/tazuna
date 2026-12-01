@@ -1,6 +1,7 @@
 #!/bin/sh
 # What CI runs after scripts/check: checks that need the network or load the machine on purpose, which the commit
-# hook leaves out. CI also checks the samples, and once a day the bench counts (test/bench/performance-budget shop).
+# hook leaves out. CI also checks the samples and the shop bench's search within its budgets, and once a day the
+# bench's other runs (test/bench/performance-budget shop).
 set -eu
 cd "$(dirname "$0")/.."
 test/fetch/check "$PWD/lean/.lake/build/bin/tazuna-engine"

@@ -4,7 +4,8 @@ on:
   push:
   pull_request:
   schedule:
-    # The bench counts, once a day: they take minutes and change only when the encoder or a bench spec does.
+    # The shop bench's prove and explore runs and its wall times, once a day: they take minutes and change only when
+    # the encoder or a bench spec does. Its search, with its budgets, runs on every push.
     - cron: "17 3 * * *"
 
 permissions:
@@ -19,7 +20,8 @@ jobs:
       - uses: ./.github/actions/setup
       - run: scripts/check
       - run: scripts/check-ci
-      - name: Keep the shop bench's answers for the Windows job
+      # A Budget.over line fails this step, and the answers are kept for the Windows job.
+      - name: The shop bench's search within its budgets
         run: test/bench/search-answers shop "$PWD/lean/.lake/build/bin/tazuna-engine" "$RUNNER_TEMP/linux-answers"
       - uses: actions/upload-artifact@v4
         with:
