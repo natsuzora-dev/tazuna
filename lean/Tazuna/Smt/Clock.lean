@@ -17,92 +17,30 @@ namespace Tazuna.Smt
 
 open Tazuna.Ir
 
-/-! The earliest due deadline. -/
+/-! Due timers. -/
 
 /-- The deadline of an instance's timer at the records where it is due at `now`. -/
 def dueOf {r e : Ty} {m : MachineV r e} (recs : r.den0) (now : Int) (i : Step.Instance m) : Option Int :=
   (Step.timerOf recs i).bind fun (d, _) => if d ≤ now then some d else none
 
-/-- Per slot of a table with its timer term, whether it holds a timer due at `now`, and its deadline. -/
-def dueSlots (dopt dtm : Nat) (St : List (InstSlot × Term)) (now : Term) : List (Term × Term) :=
-  St.map fun (⟨f, _, _⟩, tm) => (.and f (dueT dopt dtm tm now), Term.sel dtm 0 0 (Term.sel dopt 0 0 tm))
-
-/-- Whether some slot is due, and the least deadline among the due ones. -/
-def minDueT : List (Term × Term) → Term × Term
-  | [] => (.bool false, .int 0)
-  | (u, x) :: rest =>
-    let h := Term.share (minDueT rest).1
-    let v := Term.share (minDueT rest).2
-    (.or u h, .ite (.and u (.or (.not h) (.lt x v))) x v)
+/-- Per slot of a table with its timer term, whether it holds a timer due at `now`. -/
+def dueSlots (dopt dtm : Nat) (St : List (InstSlot × Term)) (now : Term) : List Term :=
+  St.map fun (⟨f, _, _⟩, tm) => .and f (dueT dopt dtm tm now)
 
 section
 variable {M : Model}
 
-/-- A slot's due term and deadline denote the option `o`: due exactly when it holds a deadline, which is then the
-deadline term's value. -/
-def DueRel (M : Model) (t : Term × Term) (o : Option Int) : Prop :=
-  t.1.denote M = .bool o.isSome ∧ ∀ d, o = some d → t.2.denote M = .int d
+/-- A slot's due term denotes whether the option `o` holds a deadline. -/
+def DueRel (M : Model) (t : Term) (o : Option Int) : Prop := t.denote M = .bool o.isSome
 
-theorem foldl_min_assoc (a : Int) : (l : List Int) → (c : Int) → l.foldl min (min a c) = min a (l.foldl min c)
-  | [], _ => rfl
-  | x :: l, c => by simp only [List.foldl_cons]; rw [Int.min_assoc, foldl_min_assoc a l]
-
-theorem minDue_den : {ts : List (Term × Term)} → {os : List (Option Int)} → Forall2 (DueRel M) ts os →
-    (minDueT ts).1.denote M = .bool (os.filterMap id).min?.isSome ∧
-      ∀ d, (os.filterMap id).min? = some d → (minDueT ts).2.denote M = .int d
-  | [], [], _ => ⟨rfl, fun _ h => nomatch h⟩
-  | (u, x) :: ts, o :: os, ⟨⟨hu, hx⟩, hs⟩ => by
-    obtain ⟨h1, h2⟩ := minDue_den hs
-    simp only [minDueT]
-    have hor : ∀ a b : Term, (Term.or a b).denote M = .bool ((a.denote M).toBool || (b.denote M).toBool) := fun _ _ => rfl
-    have hite : ∀ c a b : Term, (Term.ite c a b).denote M = if (c.denote M).toBool then a.denote M else b.denote M :=
-      fun _ _ _ => rfl
-    cases o with
-    | none =>
-      simp only [List.filterMap_cons, id, Option.isSome_none] at hu ⊢
-      refine ⟨by rw [hor, hu, Term.denote_share, h1]; simp [Val.toBool], fun d hd => ?_⟩
-      rw [hite]
-      simp only [Term.denote, hu, Val.toBool, Bool.false_and, Bool.false_eq_true, ite_false, Term.denote_share]
-      exact h2 d hd
-    | some a =>
-      simp only [List.filterMap_cons, id, Option.isSome_some] at hu ⊢
-      refine ⟨by rw [hor, hu]; simp [Val.toBool, List.min?], fun d hd => ?_⟩
-      have hxa := hx a rfl
-      rw [hite]
-      simp only [Term.denote, hu, Val.toBool, Bool.true_and, Term.denote_share]
-      cases hrest : (os.filterMap id).min? with
-      | none =>
-        have hnil : os.filterMap id = [] := List.min?_eq_none_iff.1 hrest
-        rw [hnil] at hd
-        simp only [List.min?, Option.some.injEq] at hd
-        subst hd
-        rw [h1, hrest]
-        simp [hxa]
-      | some b =>
-        have hb := h2 b hrest
-        rw [h1, hrest, hb]
-        have hne : os.filterMap id ≠ [] := fun h => by rw [h] at hrest; cases hrest
-        obtain ⟨c, l, hcl⟩ := List.exists_cons_of_ne_nil hne
-        rw [hcl] at hrest hd
-        have hmin : d = min a b := by
-          simp only [List.min?, Option.some.injEq] at hrest hd
-          rw [← hd, ← hrest, List.foldl_cons, foldl_min_assoc]
-        subst hmin
-        rw [hxa]
-        by_cases hab : a < b
-        · simp [Val.toInt, hab, Int.min_def, Int.le_of_lt hab]
-        · have : min a b = b := Int.min_eq_right (by omega)
-          simp [Val.toInt, hab, this]
-
-theorem min?_perm {l l' : List Int} (h : l.Perm l') : l.min? = l'.min? := by
-  cases hl : l.min? with
-  | none =>
-    have : l = [] := List.min?_eq_none_iff.1 hl
-    subst this
-    rw [List.perm_nil.1 h.symm]; rfl
-  | some a =>
-    obtain ⟨h1, h2⟩ := List.min?_eq_some_iff.1 hl
-    exact (List.min?_eq_some_iff.2 ⟨h.mem_iff.1 h1, fun b hb => h2 b (h.mem_iff.2 hb)⟩).symm
+theorem anyDue_den : {ts : List Term} → {os : List (Option Int)} → Forall2 (DueRel M) ts os →
+    (anyT ts).denote M = .bool !(os.filterMap id).isEmpty
+  | [], [], _ => rfl
+  | u :: ts, o :: os, ⟨hu, hs⟩ => by
+    have h := anyDue_den hs
+    show Val.bool ((u.denote M).toBool || ((anyT ts).denote M).toBool) = _
+    rw [hu, h]
+    cases o <;> simp [Val.toBool]
 
 end
 
@@ -129,7 +67,7 @@ theorem dueSlots_rel (m : MachineV r e) {dopt n1 dtm n2 : Nat}
     cases b with
     | false =>
       obtain ⟨os, h1', h2'⟩ := dueSlots_rel m h1 h2 recs hnow hS hT' (by simpa [Holds2, occupied] using hy)
-      refine ⟨none :: os, ⟨⟨?_, fun _ h => nomatch h⟩, h1'⟩, by simpa using h2'⟩
+      refine ⟨none :: os, ⟨?_, h1'⟩, by simpa using h2'⟩
       show (Term.and f _).denote M = _
       rw [hand, hf]; rfl
     | true =>
@@ -138,7 +76,7 @@ theorem dueSlots_rel (m : MachineV r e) {dopt n1 dtm n2 : Nat}
         obtain ⟨os, h1', h2'⟩ := dueSlots_rel m h1 h2 recs hnow hS hT' hy
         have ht := hT (⟨f, tk, te⟩, tm) (by simp) hf y (hx ▸ hey)
         obtain ⟨his, hdl⟩ := timer_view m h1 h2 _ ht
-        refine ⟨dueOf recs tnow (instOfD m y) :: os, ⟨⟨?_, fun d hd => ?_⟩, h1'⟩, ?_⟩
+        refine ⟨dueOf recs tnow (instOfD m y) :: os, ⟨?_, h1'⟩, ?_⟩
         · show (Term.and f (dueT dopt dtm tm now)).denote M = _
           rw [hand, dueT, hand, hf, his]
           unfold dueOf Step.timerOf MachineV.timerAt
@@ -151,16 +89,6 @@ theorem dueSlots_rel (m : MachineV r e) {dopt n1 dtm n2 : Nat}
             simp only [Term.denote, hX, hnow, Val.toBool, Val.toInt, Option.isSome_some, Bool.true_and,
               Option.bind_some]
             by_cases hle : dl ≤ tnow <;> simp [hle]
-        · unfold dueOf Step.timerOf MachineV.timerAt at hd
-          cases htm : Step.timerVal (m.timerFn (.inl ((instOfD m y).key, (instOfD m y).state, recs, ()), ())) with
-          | none => rw [htm] at hd; cases hd
-          | some p =>
-            obtain ⟨dl, tg⟩ := p
-            rw [htm] at hd
-            simp only [Option.bind_some] at hd
-            split at hd
-            · cases hd; exact (hdl _ _ htm).1
-            · cases hd
         · simp only [List.filterMap_cons, id, List.map_cons, h2']
   | [], _ :: _, _, h, _, _ | _ :: _, [], _, h, _, _ => h.elim
 
@@ -183,7 +111,7 @@ def timersAll : (ms : List (MachineV r e)) → PerMachine (MachineEnv L) ms → 
 /-- The slots a clock line to `time` would pass the firing bound of, machines in order (`Step.lates`): of each
 machine that fires at most `b` late, the slots due at `time - (b + 1)`; a machine with no bound has none. -/
 def lateAll : (ms : List (MachineV r e)) → PerMachine (MachineEnv L) ms →
-    PerMachine (fun _ => List (InstSlot × Term)) ms → Term → List (Term × Term)
+    PerMachine (fun _ => List (InstSlot × Term)) ms → Term → List Term
   | [], .nil, .nil, _ => []
   | m :: ms, .cons me mes, .cons St tmss, time => match m.bound with
     | none => lateAll ms mes tmss time
@@ -191,7 +119,7 @@ def lateAll : (ms : List (MachineV r e)) → PerMachine (MachineEnv L) ms →
 
 /-- Whether a clock line from `now` to `time` is timely (`Step.timely`), from the slots it would pass the firing bound
 of (`lateAll`): it keeps the time, or passes none. -/
-def timelyT (now time : Term) (lates : List (Term × Term)) : Term := .or (.eq time now) (.not (minDueT lates).1)
+def timelyT (now time : Term) (lates : List Term) : Term := .or (.eq time now) (.not (anyT lates))
 
 end
 
@@ -321,13 +249,15 @@ theorem timelyT_holds {shs : List (PendingShape v.event)} {S : SymState v} {s : 
     Holds M (timelyT S.now st (lateAll L v.machines mes tmss st)) ↔ Step.timely s time = true := by
   have ET := timersAll_encode (T := T) s.records hR.records v.machines mes S.machines s.machines hR.machines h0
   obtain ⟨os, hF, hP⟩ := lateAll_rel (T := T) s.records hst v.machines mes S.machines s.machines hR.machines (ET.2 hct)
-  obtain ⟨hhas, -⟩ := minDue_den hF
-  rw [min?_perm hP] at hhas
+  have hhas := anyDue_den hF
+  have hE : (os.filterMap id).isEmpty = (Step.lates s.records s.machines.toSigma time).isEmpty := by
+    cases h1 : os.filterMap id <;> cases h2 : Step.lates s.records s.machines.toSigma time <;>
+      simp_all [List.Perm.eq_nil]
   have hor : ∀ a c : Term, Holds M (.or a c) ↔ Holds M a ∨ Holds M c := fun _ _ => by
     simp [Holds, Term.denote, Val.toBool]
   have hnot : ∀ a : Term, Holds M (.not a) ↔ ¬ Holds M a := fun _ => by simp [Holds, Term.denote, Val.toBool]
   rw [timelyT, hor, hnot, timely_iff_lates, holds_eq_of hst hR.now]
-  simp only [Holds, hhas, Val.toBool, Option.isSome_iff_ne_none, ne_eq, List.min?_eq_none_iff, Decidable.not_not]
+  simp only [Holds, hhas, hE, Val.toBool, Bool.not_eq_true', List.isEmpty_eq_false_iff, ne_eq, Decidable.not_not]
 
 end
 
