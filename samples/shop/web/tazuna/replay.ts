@@ -6,14 +6,13 @@ import { mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "nod
 import { dirname, join, relative } from "node:path";
 import { postWebhook } from "../src/server/fakes/webhook.ts";
 import { ManualClock } from "../src/server/platform/clock.ts";
-import { gatewayWebhook } from "./mapping.ts";
+import { signIns } from "../src/server/testing.ts";
+import { gatewayWebhook, roleOf } from "./mapping.ts";
 import { recordedShop, webhookSecret } from "./recorded-shop.ts";
 import type { Line } from "./recorder.ts";
 
 // biome-ignore lint/suspicious/noExplicitAny: trace lines are untyped JSON
 type Json = any;
-
-const roles: Record<string, "customer" | "staff"> = { Customer: "customer", Staff: "staff" };
 
 // The service runs on a clock of its own, which starts at a real date; a spec trace counts time from 0.
 const start = Date.UTC(2026, 0, 1);
@@ -61,18 +60,7 @@ async function replay(lines: Json[], service: string): Promise<Line[]> {
   const ours = (spec: Json[], value: Json): Json => rename(spec, value, false);
   const ourRequest = (spec: Json[], to: string): string => shown(recorder.lines)[shown(spec).indexOf(to)] ?? to;
 
-  const cookies = new Map<string, string>();
-  const signIn = async (role: string) => {
-    if (!cookies.has(role)) {
-      const response = await shop.app.request("/api/session", {
-        method: "PUT",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({ role }),
-      });
-      cookies.set(role, (response.headers.get("set-cookie") ?? "").split(";")[0] ?? "");
-    }
-    return cookies.get(role) ?? "";
-  };
+  const signIn = signIns(shop.app);
 
   for (const [index, line] of lines.entries()) {
     if (!line.in) continue;
@@ -101,7 +89,7 @@ async function replay(lines: Json[], service: string): Promise<Line[]> {
         const { params = {}, query, body } = op.request(input);
         const path = op.route.path.replace(/:(\w+)/g, (_, name) => encodeURIComponent(params[name] ?? ""));
         const search = query ? `?${new URLSearchParams(query)}` : "";
-        const headers: Record<string, string> = { cookie: await signIn(roles[line.caller.tag] ?? "") };
+        const headers: Record<string, string> = { cookie: await signIn(roleOf(line.caller.tag)) };
         if (body !== undefined) headers["content-type"] = "application/json";
         await shop.app.request(`/api/${service}${path}${search}`, {
           method: op.route.method,

@@ -14,22 +14,21 @@ export const outbox = sqliteTable("outbox", {
   publishedAt: integer(),
 });
 
-export interface Message {
-  id: number;
+/** A published event: its type names it, such as `order.placed`. */
+export interface DomainEvent {
   type: string;
   payload: unknown;
 }
 
-/** A published event: its type names it, such as `order.placed`, and `data` is its payload. */
-export interface DomainEvent {
-  type: string;
-  data: unknown;
+/** A published event as the outbox holds it. */
+export interface Message extends DomainEvent {
+  id: number;
 }
 
 type Db = BaseSQLiteDatabase<"sync", unknown, Record<string, unknown>>;
 
 export function publish(tx: Db, event: DomainEvent, now: number): void {
-  tx.insert(outbox).values({ type: event.type, payload: event.data, occurredAt: now }).run();
+  tx.insert(outbox).values({ type: event.type, payload: event.payload, occurredAt: now }).run();
 }
 
 export interface OutboxReader {

@@ -8,12 +8,12 @@ import { payments } from "./schema.ts";
 
 /** The events payments publishes. */
 export type PaymentsEvent =
-  | { type: "payment.charge_started"; data: { orderId: string; amount: number } }
-  | { type: "payment.captured"; data: { orderId: string; transaction: string } }
-  | { type: "payment.declined"; data: { orderId: string } }
-  | { type: "payment.refund_started"; data: { orderId: string; transaction: string; amount: number } }
-  | { type: "payment.refunded"; data: { orderId: string } }
-  | { type: "payment.refund_failed"; data: { orderId: string } };
+  | { type: "payment.charge_started"; payload: { orderId: string; amount: number } }
+  | { type: "payment.captured"; payload: { orderId: string; transaction: string } }
+  | { type: "payment.declined"; payload: { orderId: string } }
+  | { type: "payment.refund_started"; payload: { orderId: string; transaction: string; amount: number } }
+  | { type: "payment.refunded"; payload: { orderId: string } }
+  | { type: "payment.refund_failed"; payload: { orderId: string } };
 
 export function openPaymentsDb(file = ":memory:") {
   return openDatabase(file, schema, `${import.meta.dirname}/migrations`);
@@ -41,7 +41,7 @@ export function createPayments({ db, clock, gateway }: { db: PaymentsDb; clock: 
     const { orderId, amountCents: amount, transactionId: transaction } = payment;
     const reference = `refund-${orderId}`;
     set(tx, orderId, { status: "refunding", refundReference: reference });
-    emit(tx, { type: "payment.refund_started", data: { orderId, transaction, amount } });
+    emit(tx, { type: "payment.refund_started", payload: { orderId, transaction, amount } });
     return () => gateway.createRefund({ reference, transaction, amount });
   }
 
@@ -62,7 +62,7 @@ export function createPayments({ db, clock, gateway }: { db: PaymentsDb; clock: 
             createdAt: clock.now(),
           })
           .run();
-        emit(tx, { type: "payment.charge_started", data: { orderId, amount } });
+        emit(tx, { type: "payment.charge_started", payload: { orderId, amount } });
         return () => gateway.createCharge({ reference, orderId, amount });
       });
     },
@@ -94,20 +94,20 @@ export function createPayments({ db, clock, gateway }: { db: PaymentsDb; clock: 
           case "charge.succeeded": {
             const { transaction } = event;
             set(tx, orderId, { status: "captured", transactionId: transaction });
-            emit(tx, { type: "payment.captured", data: { orderId, transaction } });
+            emit(tx, { type: "payment.captured", payload: { orderId, transaction } });
             return refundIfCancelled(tx, { ...payment, status: "captured", transactionId: transaction });
           }
           case "charge.failed":
             set(tx, orderId, { status: "declined" });
-            emit(tx, { type: "payment.declined", data: { orderId } });
+            emit(tx, { type: "payment.declined", payload: { orderId } });
             return;
           case "refund.succeeded":
             set(tx, orderId, { status: "refunded" });
-            emit(tx, { type: "payment.refunded", data: { orderId } });
+            emit(tx, { type: "payment.refunded", payload: { orderId } });
             return;
           case "refund.failed":
             if (payment.status === "refunding") set(tx, orderId, { status: "refund_refused" });
-            emit(tx, { type: "payment.refund_failed", data: { orderId } });
+            emit(tx, { type: "payment.refund_failed", payload: { orderId } });
             return;
         }
       });

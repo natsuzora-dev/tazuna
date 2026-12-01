@@ -12,9 +12,9 @@ export interface Line {
 
 /** The events inventory publishes. */
 export type InventoryEvent =
-  | { type: "stock.restocked"; data: { sku: string; units: number } }
-  | { type: "stock.reserved"; data: { orderId: string; lines: Line[] } }
-  | { type: "stock.reservation_failed"; data: { orderId: string } };
+  | { type: "stock.restocked"; payload: { sku: string; units: number } }
+  | { type: "stock.reserved"; payload: { orderId: string; lines: Line[] } }
+  | { type: "stock.reservation_failed"; payload: { orderId: string } };
 
 export function openInventoryDb(file = ":memory:") {
   return openDatabase(file, schema, `${import.meta.dirname}/migrations`);
@@ -64,7 +64,7 @@ export function createInventory({ db, clock }: { db: InventoryDb; clock: Clock }
           .onConflictDoUpdate({ target: stock.sku, set: { onHand: sql`${stock.onHand} + ${units}` } })
           .returning()
           .get();
-        emit(tx, { type: "stock.restocked", data: { sku, units } });
+        emit(tx, { type: "stock.restocked", payload: { sku, units } });
         return row;
       });
     },
@@ -90,7 +90,7 @@ export function createInventory({ db, clock }: { db: InventoryDb; clock: Clock }
           return have !== undefined && units <= have;
         });
         if (!available) {
-          emit(tx, { type: "stock.reservation_failed", data: { orderId } });
+          emit(tx, { type: "stock.reservation_failed", payload: { orderId } });
           return;
         }
         shift(tx, lines, -1);
@@ -100,7 +100,7 @@ export function createInventory({ db, clock }: { db: InventoryDb; clock: Clock }
             .values(lines.map((line, position) => ({ orderId, position, ...line })))
             .run();
         }
-        emit(tx, { type: "stock.reserved", data: { orderId, lines } });
+        emit(tx, { type: "stock.reserved", payload: { orderId, lines } });
       });
     },
 

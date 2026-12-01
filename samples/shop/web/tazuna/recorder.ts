@@ -9,6 +9,7 @@ import type { Env } from "../src/server/platform/http.ts";
 import type { Message } from "../src/server/platform/outbox.ts";
 import type { Service } from "../src/server/platform/service.ts";
 import {
+  callers,
   gatewayAnswer,
   type IdOf,
   mappings,
@@ -19,8 +20,6 @@ import {
 } from "./mapping.ts";
 
 export type Line = Record<string, unknown>;
-
-const callers = { customer: "Customer", staff: "Staff" } as const;
 
 export class Recorder {
   readonly lines: Line[];
@@ -41,8 +40,8 @@ export class Recorder {
   readonly id: IdOf = (id) => (this.#made.has(id) ? { fresh: id } : id);
 
   /** Notes the ids a published event makes, before the event is written. */
-  made(type: string, data: unknown): void {
-    for (const id of this.mapping.makes(type, data)) this.#made.add(id);
+  made(type: string, payload: unknown): void {
+    for (const id of this.mapping.makes(type, payload)) this.#made.add(id);
   }
 
   /** Writes a line at the service's clock time as it is: verify reads a trace's times from its first line's. */

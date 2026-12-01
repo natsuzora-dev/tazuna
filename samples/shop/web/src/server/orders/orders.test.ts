@@ -21,7 +21,7 @@ describe("orders", () => {
     expect(placed.body).toMatchObject({ total: 2400, status: "awaiting_stock", payBy: shop.clock.now() + 900_000 });
     expect(shop.published(shop.orders).at(-1)).toEqual({
       type: "order.placed",
-      data: { orderId: placed.body.id, email: "ann@example.com", lines: twoMugs.lines, total: 2400 },
+      payload: { orderId: placed.body.id, email: "ann@example.com", lines: twoMugs.lines, total: 2400 },
     });
   });
 
@@ -63,7 +63,7 @@ describe("orders", () => {
     await deliver(shop, "stock.reserved", order.id);
     expect(shop.published(shop.orders).at(-1)).toEqual({
       type: "order.payment_requested",
-      data: { orderId: order.id, amount: 2400 },
+      payload: { orderId: order.id, amount: 2400 },
     });
     await deliver(shop, "payment.captured", order.id);
     const status = await shop.call("customer", "GET", `/api/orders/orders/${order.id}`);

@@ -12,6 +12,23 @@ const webhookSecret = "test-webhook-secret";
 
 type Name = "orders" | "inventory" | "payments";
 
+/** Signs in to the app once per role, and gives the session cookie for a role. */
+export function signIns(app: { request(path: string, init: RequestInit): Response | Promise<Response> }) {
+  const cookies = new Map<Role, string>();
+  return async (role: Role) => {
+    const cached = cookies.get(role);
+    if (cached) return cached;
+    const response = await app.request("/api/session", {
+      method: "PUT",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ role }),
+    });
+    const cookie = (response.headers.get("set-cookie") ?? "").split(";")[0] ?? "";
+    cookies.set(role, cookie);
+    return cookie;
+  };
+}
+
 /**
  * The shop on in-memory databases, a manual clock, and a gateway that answers only when told. With `only`, just
  * those services run, and a test plays the others by handing their events to `handle`.
@@ -28,20 +45,7 @@ export function testShop(only: Name[] = ["orders", "inventory", "payments"]) {
     clock,
     sessionSecret: "test-session-secret",
   });
-  const cookies = new Map<Role, string>();
-
-  async function signIn(role: Role) {
-    const cached = cookies.get(role);
-    if (cached) return cached;
-    const response = await shop.app.request("/api/session", {
-      method: "PUT",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify({ role }),
-    });
-    const cookie = (response.headers.get("set-cookie") ?? "").split(";")[0] ?? "";
-    cookies.set(role, cookie);
-    return cookie;
-  }
+  const signIn = signIns(shop.app);
 
   /** Sends a request as a signed-in customer or member of staff. */
   async function call(role: Role, method: string, path: string, body?: unknown) {
@@ -60,7 +64,7 @@ export function testShop(only: Name[] = ["orders", "inventory", "payments"]) {
 
   /** The events a service published, oldest first. */
   const published = (service: { outbox: { after(id: number): { type: string; payload: unknown }[] } }) =>
-    service.outbox.after(0).map(({ type, payload }) => ({ type, data: payload }));
+    service.outbox.after(0).map(({ type, payload }) => ({ type, payload }));
 
   return { ...shop, clock, mailer, paygate, orders, inventory, payments, call, webhook, published };
 }

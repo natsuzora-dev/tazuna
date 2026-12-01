@@ -2,6 +2,7 @@
 // event is which spec event, and which gateway webhook is which answer. The app never sees these names.
 
 import type { WebhookEvent } from "../src/server/payments/index.ts";
+import { type Role, roles } from "../src/server/platform/session.ts";
 
 // biome-ignore lint/suspicious/noExplicitAny: trace values are untyped JSON
 type Json = any;
@@ -41,19 +42,29 @@ export interface Inbound {
   publisher: string;
   tag: string;
   wrap: string;
-  toSpec(data: Json, id: IdOf): Json;
+  toSpec(payload: Json, id: IdOf): Json;
   fromSpec(value: Json): Json;
 }
 
 export interface ServiceMapping {
   requests: RequestOp[];
   /** The spec event for each event the service publishes. */
-  events: Record<string, (data: Json, id: IdOf) => Json>;
+  events: Record<string, (payload: Json, id: IdOf) => Json>;
   inbound: Inbound[];
   /** The spec machine for each kind of scheduled job, and the spec key for a job's key. */
   timers: Record<string, { machine: string; key(jobKey: string, id: IdOf): Json }>;
   /** The ids a published event makes: the service's own, which the trace writes as fresh. */
-  makes(type: string, data: Json): string[];
+  makes(type: string, payload: Json): string[];
+}
+
+/** The spec's caller for each role the app signs in. */
+export const callers: Record<Role, string> = { customer: "Customer", staff: "Staff" };
+
+/** The role the app signs in for a spec caller. */
+export function roleOf(caller: string): Role {
+  const role = roles.find((each) => callers[each] === caller);
+  if (!role) throw new Error(`no role for the spec caller ${caller}`);
+  return role;
 }
 
 const line = ({ sku, quantity }: Json) => ({ tag: "Line", sku, quantity });
@@ -80,7 +91,7 @@ function aboutOrder(type: string, source: string, publisher: string, specTag: st
     publisher,
     tag: specTag,
     wrap,
-    toSpec: (data, id) => ({ tag: specTag, order: id(data.orderId) }),
+    toSpec: (payload, id) => ({ tag: specTag, order: id(payload.orderId) }),
     fromSpec: (value) => ({ orderId: value.order }),
   };
 }
@@ -92,7 +103,7 @@ const ordersInbound = (wrap: string): Inbound[] => [
     publisher: "orders",
     tag: "OrderPlaced",
     wrap,
-    toSpec: (data, id) => ({ tag: "OrderPlaced", order: id(data.orderId), lines: data.lines.map(line) }),
+    toSpec: (payload, id) => ({ tag: "OrderPlaced", order: id(payload.orderId), lines: payload.lines.map(line) }),
     fromSpec: (value) => ({
       orderId: value.order,
       lines: value.lines.map(({ sku, quantity }: Json) => ({ sku, quantity })),
@@ -104,7 +115,7 @@ const ordersInbound = (wrap: string): Inbound[] => [
     publisher: "orders",
     tag: "PaymentDue",
     wrap,
-    toSpec: (data, id) => ({ tag: "PaymentDue", order: id(data.orderId), amount: data.amount }),
+    toSpec: (payload, id) => ({ tag: "PaymentDue", order: id(payload.orderId), amount: payload.amount }),
     fromSpec: (value) => ({ orderId: value.order, amount: value.amount }),
   },
   aboutOrder("order.confirmed", "order", "orders", "OrderConfirmed", wrap),
@@ -209,7 +220,7 @@ export const mappings: Record<string, ServiceMapping> = {
       aboutOrder("payment.declined", "payment", "payments", "PaymentFailed", "PaymentNews"),
     ],
     timers: { payment_deadline: { machine: "payment deadline", key: (orderId, id) => id(orderId) } },
-    makes: (type, data) => (type === "order.placed" ? [data.orderId] : []),
+    makes: (type, payload) => (type === "order.placed" ? [payload.orderId] : []),
   },
 
   inventory: {
@@ -283,6 +294,7 @@ const failures: Record<string, string> = {
   insufficient_funds: "InsufficientFunds",
   refund_window_closed: "RefundWindowClosed",
 };
+const failureCodes = Object.fromEntries(Object.entries(failures).map(([code, tagName]) => [tagName, code]));
 
 /** A gateway webhook as the spec's answer to the request it names. */
 export function gatewayAnswer(event: WebhookEvent): Json {
@@ -300,7 +312,7 @@ export function gatewayAnswer(event: WebhookEvent): Json {
 
 /** The webhook the gateway sends for a spec answer to a `charge` or `refund` request. */
 export function gatewayWebhook(request: "charge" | "refund", answer: Json, reference: string): WebhookEvent {
-  const failure = (tagName: string) => Object.keys(failures).find((code) => failures[code] === tagName) as never;
+  const failure = (tagName: string) => failureCodes[tagName] as never;
   if (request === "charge") {
     return "ok" in answer
       ? { type: "charge.succeeded", reference, transaction: answer.ok.transaction }

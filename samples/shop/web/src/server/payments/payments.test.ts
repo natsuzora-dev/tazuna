@@ -28,8 +28,8 @@ describe("payments", () => {
     await shop.paygate.settle("approve");
     await shop.paygate.settle("decline");
     expect(shop.published(shop.payments).slice(-2)).toEqual([
-      { type: "payment.captured", data: { orderId: "o1", transaction: "txn_1" } },
-      { type: "payment.declined", data: { orderId: "o2" } },
+      { type: "payment.captured", payload: { orderId: "o1", transaction: "txn_1" } },
+      { type: "payment.declined", payload: { orderId: "o2" } },
     ]);
   });
 

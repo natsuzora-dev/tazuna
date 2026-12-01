@@ -40,10 +40,10 @@ describe("inventory", () => {
       { sku: "MUG", quantity: 1 },
     ]);
     expect(shop.published(shop.inventory).slice(-2)).toEqual([
-      { type: "stock.reservation_failed", data: { orderId: "o1" } },
+      { type: "stock.reservation_failed", payload: { orderId: "o1" } },
       {
         type: "stock.reserved",
-        data: {
+        payload: {
           orderId: "o2",
           lines: [
             { sku: "MUG", quantity: 2 },

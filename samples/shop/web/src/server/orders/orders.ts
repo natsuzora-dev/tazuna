@@ -58,7 +58,7 @@ export function createOrders({ db, clock, mailer }: { db: OrdersDb; clock: Clock
 
   function cancel(tx: Tx, order: OrderRow, reason: CancelReason) {
     if (!move(tx, order, "cancel", reason)) return false;
-    emit(tx, { type: "order.cancelled", data: { orderId: order.id, reason } });
+    emit(tx, { type: "order.cancelled", payload: { orderId: order.id, reason } });
     return true;
   }
 
@@ -93,7 +93,7 @@ export function createOrders({ db, clock, mailer }: { db: OrdersDb; clock: Clock
           .values({ sku, priceCents: price })
           .onConflictDoUpdate({ target: prices.sku, set: { priceCents: price } })
           .run();
-        emit(tx, { type: "price.set", data: { sku, price } });
+        emit(tx, { type: "price.set", payload: { sku, price } });
       });
       return { sku, price };
     },
@@ -125,7 +125,7 @@ export function createOrders({ db, clock, mailer }: { db: OrdersDb; clock: Clock
         tx.insert(orderLines)
           .values(lines.map((line, position) => ({ orderId: order.id, position, ...line })))
           .run();
-        emit(tx, { type: "order.placed", data: { orderId: order.id, email, lines, total: order.totalCents } });
+        emit(tx, { type: "order.placed", payload: { orderId: order.id, email, lines, total: order.totalCents } });
         return { ok: true, order: view(order, lines) } as const;
       });
     },
@@ -159,7 +159,7 @@ export function createOrders({ db, clock, mailer }: { db: OrdersDb; clock: Clock
       db.transaction((tx) => {
         const order = find(tx, orderId);
         if (order && move(tx, order, "requestPayment")) {
-          emit(tx, { type: "order.payment_requested", data: { orderId, amount: order.totalCents } });
+          emit(tx, { type: "order.payment_requested", payload: { orderId, amount: order.totalCents } });
         }
       });
     },
@@ -170,7 +170,7 @@ export function createOrders({ db, clock, mailer }: { db: OrdersDb; clock: Clock
       const confirmed = db.transaction((tx) => {
         const order = find(tx, orderId);
         if (!order || !move(tx, order, "confirm")) return undefined;
-        emit(tx, { type: "order.confirmed", data: { orderId } });
+        emit(tx, { type: "order.confirmed", payload: { orderId } });
         return order;
       });
       if (confirmed) mail(confirmed, "Your order is confirmed");
