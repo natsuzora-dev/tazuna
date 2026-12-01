@@ -14,7 +14,7 @@
 {"file":"counter/add accepted.jsonl","kind":"Search.reached","service":"counter","steps":1,"target":{"command":"add","tag":"accepted"}}
 {"file":"counter/event Added.jsonl","kind":"Search.reached","service":"counter","steps":1,"target":{"tag":"event","variant":"Added"}}
 {"assumes":["ids the service made are used only after they appeared on an out line","no step before the last faults or is refused"],"kind":"Search.unsettled","scope":{"bounds":[{"bound":"longest literal","slots":1,"type":"List(#(String, Bool))"},{"bound":"longest literal","slots":1,"type":"List(m.Event)"},{"bound":"longest literal","slots":1,"type":"List(tazuna.Origin(m.Caller))"}],"model":"model","steps":3},"service":"counter","target":{"rule":"not seven","tag":"invariant"}}
-{"atMost":23,"kind":"Budget.within","measure":"questions","model":"model","value":23}
+{"atMost":100,"kind":"Budget.within","measure":"questions","model":"model","value":23}
 {"kind":"Target.final","service":"counter","target":{"command":"add","tag":"accepted"},"verdict":"Search.reached"}
 {"kind":"Target.final","service":"counter","target":{"tag":"event","variant":"Added"},"verdict":"Search.reached"}
 {"kind":"Target.final","service":"counter","target":{"rule":"not seven","tag":"invariant"},"verdict":"Search.unsettled"}

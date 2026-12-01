@@ -84,10 +84,10 @@ pub fn spec() -> tazuna.Spec {
 pub fn model() -> tazuna.Model {
   // The resource limit is this low so that depth 3's cube of `add` is left open and
   // splits into three cubes, each unsat, so the case runs search's split path and the
-  // certificate that covers it. The questions budget shows the split: at 50_000_000,
-  // where no cube splits, the run sends 29 questions instead of 32 and prints the same
-  // lines otherwise.
-  tazuna.model(resource_limit: 12_000, budgets: [tazuna.questions(at_most: 32)], scopes: [
+  // certificate that covers it. The questions line shows the split: at 50_000_000,
+  // where no cube splits, the run sends three questions fewer, the cubes the split
+  // makes, and prints the same lines otherwise.
+  tazuna.model(resource_limit: 12_000, budgets: [tazuna.questions(at_most: 100)], scopes: [
     tazuna.scope(
       service: counter(),
       creates: [],
