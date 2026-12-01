@@ -3,8 +3,11 @@ set -eu
 cd "$(dirname "$0")/.."
 export PATH="$HOME/.elan/bin:$PATH"
 
+# Every Gleam source the repository holds is formatted: specs are what users copy. Tracked files only, since a spec
+# directory's build/ holds its dependencies' sources.
+gleam format --check $(git ls-files '*.gleam')
 # gleam test leaves the converter corpus's IR in gleam/build/corpus.ir.json.
-(cd gleam && gleam format --check src test && gleam build --warnings-as-errors && gleam test)
+(cd gleam && gleam build --warnings-as-errors && gleam test)
 # The linters run only in modules that import them. A module with no tazuna import would miss them, so every module
 # but the linters' own imports one, and the modules that import nothing else of tazuna's import Tazuna.Linter.
 unlinted=$(cd lean && grep -L '^import Tazuna\.' $(find Tazuna -name '*.lean' ! -path 'Tazuna/Linter*') *.lean || true)

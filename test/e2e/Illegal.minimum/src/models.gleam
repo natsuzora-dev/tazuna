@@ -51,16 +51,20 @@ pub fn spec() -> tazuna.Spec {
 }
 
 pub fn model() -> tazuna.Model {
-  tazuna.model(resource_limit: 0, budgets: [tazuna.undecided(at_most: -1)], scopes: [
-    tazuna.scope(
-      service: counter(),
-      creates: [],
-      others_at_most: 1,
-      steps: 1,
-      explore_depth: 1,
-      explore_states: 0,
-      waits: [duration.milliseconds(5), duration.milliseconds(0)],
-      values: [],
-    ),
-  ])
+  tazuna.model(
+    resource_limit: 0,
+    budgets: [tazuna.undecided(at_most: -1)],
+    scopes: [
+      tazuna.scope(
+        service: counter(),
+        creates: [],
+        others_at_most: 1,
+        steps: 1,
+        explore_depth: 1,
+        explore_states: 0,
+        waits: [duration.milliseconds(5), duration.milliseconds(0)],
+        values: [],
+      ),
+    ],
+  )
 }

@@ -40,7 +40,9 @@ fn counter() -> tazuna.Service(Records) {
     declares: [tazuna.declare_command(add())],
     machines: [],
     reactions: [],
-    invariants: fn(r: Records) { [#("not negative", r.total >= 0 && add() == add())] },
+    invariants: fn(r: Records) {
+      [#("not negative", r.total >= 0 && add() == add())]
+    },
     responses: [],
     cascade: 1,
     scenarios: [],

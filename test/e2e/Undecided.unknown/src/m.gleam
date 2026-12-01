@@ -94,7 +94,10 @@ fn tasks() -> tazuna.Service(Tasks) {
 }
 
 pub fn spec() -> tazuna.Spec {
-  tazuna.spec(services: [tazuna.erase_service(cubes()), tazuna.erase_service(tasks())], externals: [])
+  tazuna.spec(
+    services: [tazuna.erase_service(cubes()), tazuna.erase_service(tasks())],
+    externals: [],
+  )
 }
 
 pub fn model() -> tazuna.Model {

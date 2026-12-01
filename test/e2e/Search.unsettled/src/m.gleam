@@ -55,16 +55,20 @@ pub fn model() -> tazuna.Model {
   // certificate that covers it. The questions line shows the split: at 50_000_000,
   // where no cube splits, the run sends two questions fewer, the cubes the split
   // makes, and prints the same lines otherwise.
-  tazuna.model(resource_limit: 1_700, budgets: [tazuna.questions(at_most: 100)], scopes: [
-    tazuna.scope(
-      service: counter(),
-      creates: [],
-      others_at_most: 1,
-      steps: 3,
-      explore_depth: 0,
-      explore_states: 1,
-      waits: [],
-      values: [],
-    ),
-  ])
+  tazuna.model(
+    resource_limit: 1700,
+    budgets: [tazuna.questions(at_most: 100)],
+    scopes: [
+      tazuna.scope(
+        service: counter(),
+        creates: [],
+        others_at_most: 1,
+        steps: 3,
+        explore_depth: 0,
+        explore_states: 1,
+        waits: [],
+        values: [],
+      ),
+    ],
+  )
 }

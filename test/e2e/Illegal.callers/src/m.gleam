@@ -59,23 +59,27 @@ fn again() -> tazuna.Reaction(Records, Event) {
 
 pub fn spec() -> tazuna.Spec {
   tazuna.spec(
-    services: [tazuna.erase_service(tazuna.service(
-        name: "counter",
-        init: Records(count: 0),
-        apply: apply,
-        subscribes: [],
-        declares: [
-          tazuna.declare_command(nobody()),
-          tazuna.declare_command(unsent()),
-          tazuna.declare_command(outside()),
-        ],
-        machines: [],
-        reactions: [again()],
-        invariants: fn(_r) { [] },
-        responses: [],
-        cascade: 2,
-        scenarios: [],
-      ))],
+    services: [
+      tazuna.erase_service(
+        tazuna.service(
+          name: "counter",
+          init: Records(count: 0),
+          apply: apply,
+          subscribes: [],
+          declares: [
+            tazuna.declare_command(nobody()),
+            tazuna.declare_command(unsent()),
+            tazuna.declare_command(outside()),
+          ],
+          machines: [],
+          reactions: [again()],
+          invariants: fn(_r) { [] },
+          responses: [],
+          cascade: 2,
+          scenarios: [],
+        ),
+      ),
+    ],
     externals: [],
   )
 }

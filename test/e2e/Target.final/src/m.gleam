@@ -202,7 +202,14 @@ fn calendar_checks() -> tazuna.Service(Records) {
 }
 
 pub fn spec() -> tazuna.Spec {
-  tazuna.spec(services: [tazuna.erase_service(counter()), tazuna.erase_service(marks()), tazuna.erase_service(calendar_checks())], externals: [])
+  tazuna.spec(
+    services: [
+      tazuna.erase_service(counter()),
+      tazuna.erase_service(marks()),
+      tazuna.erase_service(calendar_checks()),
+    ],
+    externals: [],
+  )
 }
 
 pub fn model() -> tazuna.Model {
