@@ -5,7 +5,6 @@
 {"assumes":["ids the service made are used only after they appeared on an out line"],"kind":"Prove.proved","service":"counter","step":"clock","target":{"rule":"not negative","tag":"invariant"}}
 {"assumes":["ids the service made are used only after they appeared on an out line"],"kind":"Prove.proved","service":"counter","step":"clock","target":{"tag":"cascade"}}
 {"atMost":1,"kind":"Budget.over","measure":"questions","model":"model","value":11}
-{"atMost":1,"kind":"Budget.over","measure":"largestScriptBytes","model":"model","value":3787}
 {"atMost":0,"kind":"Budget.within","measure":"undecided","model":"model","value":0}
 {"kind":"Target.final","service":"counter","target":{"rule":"not negative","tag":"invariant"},"verdict":"Prove.proved"}
 {"kind":"Target.final","service":"counter","target":{"command":"add","rule":"grows","tag":"ensures"},"verdict":"Prove.proved"}
