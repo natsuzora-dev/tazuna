@@ -185,7 +185,7 @@ inductive Tazuna.Kind : Type
   | version
   /-- The run's `--timeout` passed, or a solver ran past the wall-clock safety net of ten minutes per question, before
   every target was done: the lines before this one are the ones a run without either prints for the finished targets,
-  and this line lists the targets left. Which targets finish depends on the machine; what a printed line says does
+  and this line names which of the two stopped it (`cause`) and lists the targets left. Which targets finish depends on the machine; what a printed line says does
   not. -/
   | unfinished
   /-- A target's verdict as the run leaves it: the kind its lines in the last stage that took it give it. A command

@@ -80,7 +80,7 @@ Which stage takes a target depends only on the earlier stages' lines, so it does
 `--timeout <seconds>` bounds the whole run's wall clock and never changes a question.
 When it passes, no solver starts and the running ones are killed.
 A solver still running after ten minutes on one question, a hundred times what the resource limit takes on a laptop, stops the run the same way, with or without the flag, so no run hangs and no question gets an answer that depends on the machine's speed.
-The run then prints the lines of every finished target as a run without the flag prints them, and one `Run.unfinished` line that lists the rest, and exits 5.
+The run then prints the lines of every finished target as a run without the flag prints them, and one `Run.unfinished` line that lists the rest and names in `cause` which stopped the run, `timeout` or `safetyNet`, and exits 5.
 A target the deadline left at one stage goes to no later one.
 Which targets finish in time depends on the machine; what a printed line says does not.
 A `prove` line reads every question of its service (the bound questions, and which invariants are proved for `assumes`), so a service with a question left prints no line, and all of its targets are listed.

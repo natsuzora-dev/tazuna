@@ -254,7 +254,7 @@ structure TargetJob where
 
 /-- The search stage: for each target explore left to it (`Explored.left`), the search for the shortest run that
 reaches or breaks it, and one line per target; the targets the deadline left. -/
-def searchStage (cm : CheckedModel) (name dir : String) (opts : Options) (deadline : Option Nat) (p : Proven)
+def searchStage (cm : CheckedModel) (name dir : String) (opts : Options) (runStop : RunStop) (p : Proven)
     (e : Explored) : Cmd (Option (List (String × Target) × List (String × Target × Kind))) := do
   let c := cm.checked
   let model := cm.model
@@ -262,7 +262,7 @@ def searchStage (cm : CheckedModel) (name dir : String) (opts : Options) (deadli
   -- At most `jobs` solvers run at once, and at most `jobs` depth builds; a search builds its cubes' scripts while
   -- others' solvers run.
   let gate ← Std.Semaphore.new opts.jobs
-  let solver := { (← Solver.find) with gate := some gate, rlimit := model.rlimitNat, deadline }
+  let solver := { (← Solver.find) with gate := some gate, rlimit := model.rlimitNat }.within runStop
   let pool ← Std.Semaphore.new opts.jobs
   let cache := p.cache
   let inputs := p.inputs
@@ -383,12 +383,12 @@ def searchStage (cm : CheckedModel) (name dir : String) (opts : Options) (deadli
 /-- The `search` command: the prove stage, the explore stage for the targets prove left, then the search stage for the
 targets explore left. -/
 def search (root dir path : String) (opts : Options) : Cmd Unit := do
-  let some (cm, name, deadline) ← startRun root path opts | return
-  let some p ← proveStage cm name opts deadline | return
+  let some (cm, name, runStop) ← startRun root path opts | return
+  let some p ← proveStage cm name opts runStop | return
   if opts.only.isNone then clearTraces dir
-  let some e ← exploreStage cm name dir opts deadline p true | return
-  let some (u, found) ← searchStage cm name dir opts deadline p e | return
+  let some e ← exploreStage cm name dir opts runStop p true | return
+  let some (u, found) ← searchStage cm name dir opts runStop p e | return
   printFinals opts p (e.verdicts ++ found) (p.unfinished ++ e.unfinished ++ u)
-  finish deadline (p.unfinished ++ e.unfinished ++ u)
+  finish runStop (p.unfinished ++ e.unfinished ++ u)
 
 end Tazuna.Cli

@@ -627,12 +627,12 @@ def Report.status : Report → Status
   | .undecided .. => .undecided
 
 /-- The prove stage: its lines, and what they leave of each target. -/
-def proveStage (cm : CheckedModel) (name : String) (opts : Options) (deadline : Option Nat) :
+def proveStage (cm : CheckedModel) (name : String) (opts : Options) (runStop : RunStop) :
     Cmd (Option Proven) := do
   let c := cm.checked
   let model := cm.model
   let rm : RunModel := ⟨name, model⟩
-  let solver := { (← Solver.find) with rlimit := model.rlimitNat, deadline }
+  let solver := { (← Solver.find) with rlimit := model.rlimitNat }.within runStop
   -- The engine's own digest names this build in the direct keys; it is read while the questions are built.
   let engine ← IO.asTask (prio := .dedicated) do return Sha256.hex (← IO.FS.readBinFile (← IO.appPath))
   let z3 ← IO.asTask (prio := .dedicated) solver.digest
@@ -823,14 +823,15 @@ def proveStage (cm : CheckedModel) (name : String) (opts : Options) (deadline : 
     else []
   return some { services, cut, unfinished, inputs, cache }
 
-/-- Prints the run's `Run.unfinished` line where its deadline or the solver's safety net left targets, and ends a run
-that has one at once: a cut-off explore search is pure and cannot be stopped, a job waiting on a cut-off one never
-ends, and the deadline's timer sleeps on. -/
-def finish (deadline : Option Nat) (unfinished : List (String × Target)) : Cmd Unit := do
+/-- Prints the run's `Run.unfinished` line where its deadline or the solver's safety net left targets, with which of
+the two stopped it, and ends a run that has one at once: a cut-off explore search is pure and cannot be stopped, a job
+waiting on a cut-off one never ends, and the deadline's timer sleeps on. -/
+def finish (runStop : RunStop) (unfinished : List (String × Target)) : Cmd Unit := do
   unless unfinished.isEmpty do
-    printLine .unfinished [("targets", Json.arr (unfinished.eraseDups.map fun (s, t) =>
-      Json.mkObj [("service", Json.str s), ("target", t.json)]).toArray)]
-  if deadline.isSome || !unfinished.isEmpty then
+    printLine .unfinished [("cause", Json.str (← runStop.cause).name),
+      ("targets", Json.arr (unfinished.eraseDups.map fun (s, t) =>
+        Json.mkObj [("service", Json.str s), ("target", t.json)]).toArray)]
+  if runStop.deadline.isSome || !unfinished.isEmpty then
     (← IO.getStdout).flush
     IO.Process.exit (← (← read).get).code.toUInt8
 
@@ -847,15 +848,16 @@ def printFinals (opts : Options) (p : Proven) (later : List (String × Target ×
         printLine .final [("service", Json.str s), ("target", pr.target.json), ("verdict", Json.str k.name)]
 
 /-- The model the run checks in, and when its wall clock ends: none where it does not load, and the lines are printed. -/
-def startRun (root path : String) (opts : Options) : Cmd (Option (CheckedModel × String × Option Nat)) := do
+def startRun (root path : String) (opts : Options) : Cmd (Option (CheckedModel × String × RunStop)) := do
   let start ← IO.monoMsNow
-  return (← loadModel root path opts.model).map fun (cm, name) => (cm, name, opts.timeout.map (start + 1000 * ·))
+  let runStop ← RunStop.new (opts.timeout.map (start + 1000 * ·))
+  return (← loadModel root path opts.model).map fun (cm, name) => (cm, name, runStop)
 
 /-- The `prove` command: the prove stage alone. -/
 def prove (root path : String) (opts : Options) : Cmd Unit := do
-  let some (cm, name, deadline) ← startRun root path opts | return
-  let some p ← proveStage cm name opts deadline | return
+  let some (cm, name, runStop) ← startRun root path opts | return
+  let some p ← proveStage cm name opts runStop | return
   printFinals opts p [] p.unfinished
-  finish deadline p.unfinished
+  finish runStop p.unfinished
 
 end Tazuna.Cli

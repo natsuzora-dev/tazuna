@@ -178,7 +178,7 @@ def foundRun {α : Type} (pre : String) (r : Except String α) : Except String �
 per such target. A target whose route ends at prove (`Target.route`) gets no line, and its trace goes. A target explore
 reaches or breaks ends here; one it does not ends here too unless its route goes on to search and `searches` says
 search runs next, which then owns its trace. -/
-def exploreStage (cm : CheckedModel) (name dir : String) (opts : Options) (deadline : Option Nat) (p : Proven)
+def exploreStage (cm : CheckedModel) (name dir : String) (opts : Options) (runStop : RunStop) (p : Proven)
     (searches : Bool) : Cmd (Option Explored) := do
   let c := cm.checked
   let mut unfinished : Array (String × Target) := #[]
@@ -200,7 +200,7 @@ def exploreStage (cm : CheckedModel) (name dir : String) (opts : Options) (deadl
     let tries : Tries := ⟨sc, c.program.defs.namedIds, c.program.defs.spans⟩
     -- The search is pure; past the deadline its service's lines are not printed, nor any later service's.
     let cutOff := unfinished ++ (taken.map (v.name, ·.target)).toArray
-    if let some d := deadline then
+    if let some d := runStop.deadline then
       if d ≤ (← IO.monoMsNow) then
         unfinished := cutOff
         continue
@@ -220,7 +220,7 @@ def exploreStage (cm : CheckedModel) (name dir : String) (opts : Options) (deadl
     let checks := commutes.toList.map (·.2)
     let task ← IO.asTask (prio := .dedicated)
       (pure (search c.T v tries sc.exploreDepthNat sc.exploreStatesNat checks))
-    let found? ← match deadline with
+    let found? ← match runStop.deadline with
       | none => pure (some (← IO.ofExcept (← IO.wait task)))
       | some d =>
         let timer ← IO.asTask (prio := .dedicated) (IO.sleep (d - (← IO.monoMsNow)).toUInt32)
@@ -289,11 +289,11 @@ def exploreStage (cm : CheckedModel) (name dir : String) (opts : Options) (deadl
 
 /-- The `explore` command: the prove stage, then the explore stage for the targets prove left. -/
 def explore (root dir path : String) (opts : Options) : Cmd Unit := do
-  let some (cm, name, deadline) ← startRun root path opts | return
-  let some p ← proveStage cm name opts deadline | return
+  let some (cm, name, runStop) ← startRun root path opts | return
+  let some p ← proveStage cm name opts runStop | return
   if opts.only.isNone then clearTraces dir
-  let some e ← exploreStage cm name dir opts deadline p false | return
+  let some e ← exploreStage cm name dir opts runStop p false | return
   printFinals opts p e.verdicts (p.unfinished ++ e.unfinished)
-  finish deadline (p.unfinished ++ e.unfinished)
+  finish runStop (p.unfinished ++ e.unfinished)
 
 end Tazuna.Cli

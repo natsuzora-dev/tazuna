@@ -33,6 +33,31 @@ structure Solver where
   /-- Set once a solver process ran past the safety net (`timeoutMs`): from then on the run is past its deadline. -/
   stalled : Option (IO.Ref Bool) := none
 
+/-- What stops a run before every target is done, which all its solvers share: its `--timeout` deadline
+(`IO.monoMsNow`), and whether a solver ran past the wall-clock safety net, after which the run is past its deadline
+too. -/
+structure RunStop where
+  deadline : Option Nat
+  stalled : IO.Ref Bool
+
+/-- Which of the two stopped the run, as Go's `context.Cause` tells a deadline from a cancellation. -/
+inductive RunStop.Cause where
+  | timeout
+  | safetyNet
+
+def RunStop.Cause.name : RunStop.Cause → String
+  | timeout => "timeout"
+  | safetyNet => "safetyNet"
+
+/-- A run's stop with the deadline given and no solver past the safety net yet. -/
+def RunStop.new (deadline : Option Nat) : IO RunStop := return { deadline, stalled := ← IO.mkRef false }
+
+/-- Which stopped the run, once something did: the safety net where a solver ran past it, else the deadline. -/
+def RunStop.cause (s : RunStop) : IO RunStop.Cause := return if ← s.stalled.get then .safetyNet else .timeout
+
+/-- A solver that stops where the run's `stop` says. -/
+def Solver.within (s : Solver) (runStop : RunStop) : Solver := { s with deadline := runStop.deadline, stalled := some runStop.stalled }
+
 /-- Whether the run's deadline has passed, or a solver ran past the safety net. -/
 def Solver.past (s : Solver) : IO Bool := do
   if let some r := s.stalled then
@@ -88,9 +113,11 @@ where
       while !(← IO.hasFinished out) && (← IO.monoMsNow) < deadline && !(← s.past) do
         IO.sleep 5
       if !(← IO.hasFinished out) then
+        -- The safety net stopped it only where the run was not past its deadline already.
+        let net := !(← s.past)
         child.kill
         let _ ← child.wait
-        if let some r := s.stalled then r.set true
+        if let some r := s.stalled then if net then r.set true
         throw cutOff
       let _ ← child.wait
       match out.get with
