@@ -492,7 +492,7 @@ pub fn response(
   panic as "tazuna's built-ins run only in the engine"
 }
 
-/// A scenario of the service that lists it: its steps run from the initial records at time 0, and `test` compares the trace with snapshots/<service>/<name>.jsonl.
+/// A scenario of the service that lists it: its steps, at least one, run from the initial records at time 0, and `test` compares the trace with snapshots/<service>/<name>.jsonl.
 pub fn scenario(
   name _name: String,
   steps _steps: List(Step(records, event, caller)),

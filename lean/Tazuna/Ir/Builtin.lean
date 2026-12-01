@@ -425,7 +425,7 @@ def sig : Prim → PrimSig :=
       ret := .dsl .response [a, b] }
   | .scenario =>
     { name := "scenario",
-      doc := "A scenario of the service that lists it: its steps run from the initial records at time 0, and `test` compares the trace with snapshots/<service>/<name>.jsonl.",
+      doc := "A scenario of the service that lists it: its steps, at least one, run from the initial records at time 0, and `test` compares the trace with snapshots/<service>/<name>.jsonl.",
       tvars := ["records", "event", "caller"], dataArgs := true,
       params := [l "name" .str, l "steps" (.list (.dsl .step [a, b, param 2]))],
       ret := .dsl .scenario [a, b, param 2] }

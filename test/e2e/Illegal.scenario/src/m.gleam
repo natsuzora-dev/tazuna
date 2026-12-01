@@ -131,7 +131,7 @@ fn counter() -> tazuna.Service(Records) {
     invariants: fn(r: Records) { [#("under 50", r.total < 50)] },
     responses: [],
     cascade: 3,
-    scenarios: [basic()],
+    scenarios: [basic(), tazuna.scenario(name: "nothing", steps: [])],
   )
 }
 

@@ -21,6 +21,8 @@ def _root_.Tazuna.Trace.Unread.fields : Unread → List (String × Json)
 /-- Why a trace file is no trace of the spec before any of its in lines is read. -/
 inductive TraceFileError where
   | empty
+  /-- The header is the trace's only line: there is no line to compare. -/
+  | headerOnly
   /-- The first line is no header `{"trace":1,"service":...}`. -/
   | noHeader
   /-- The header names a service the spec does not list. -/
@@ -33,6 +35,7 @@ inductive TraceFileError where
 def TraceFileError.fields : TraceFileError → List (String × Json)
   | .empty => [("cause", Json.str "empty")]
   | .noHeader => [("cause", Json.str "noHeader")]
+  | .headerOnly => [("cause", Json.str "headerOnly")]
   | .unknownService name => [("cause", Json.str "unknownService"), ("service", Json.str name)]
   | .notTraceLine .notObject => [("cause", Json.str "notObject")]
   | .notTraceLine (.missingKey k) => [("cause", Json.str "missingKey"), ("key", Json.str k)]
@@ -153,6 +156,9 @@ def testScenario (c : Ir.CheckedSpec) (v : ServiceV) (hv : v ∈ c.spec.services
 
 def test (root path : String) (update : Bool) : Cmd Unit := do
   let some c ← loadSpec root path | return
+  if c.spec.services.all (·.scenarios.isEmpty) then
+    return ← printLine (.usage .arguments)
+      [("message", Json.str s!"{root} lists no scenario, so test has nothing to compare")]
   for ⟨v, hv⟩ in c.spec.services.attach do
     for sc in v.scenarios do
       testScenario c v hv sc update
@@ -163,6 +169,7 @@ def readTrace (spec : SpecV) (text : String) : Except (Nat × TraceFileError) ((
   let (n, first) :: rest := raw | throw (1, .empty)
   let some service := (Wire.parse first).toOption.bind headerService? | throw (n, .noHeader)
   let some v := spec.services.find? (·.name == service) | throw (n, .unknownService service)
+  if rest.isEmpty then throw (n, .headerOnly)
   let lines ← rest.mapM fun (k, l) => match Wire.parse l with
     | .ok w => match Line.ofWire w with
       | .ok line => pure (k, line)
@@ -176,6 +183,9 @@ def verify (root dir path : String) : Cmd Unit := do
   | some c =>
     let files := (← System.FilePath.walkDir dir).toList.filter (·.extension == some "jsonl") |>.mergeSort
       fun a b => a.toString ≤ b.toString
+    if files.isEmpty then
+      return ← printLine (.usage .arguments)
+        [("message", Json.str s!"{dir} holds no .jsonl file, so verify has no trace to compare")]
     for file in files do
       let at_ := ("trace", Json.str file.toString)
       let text ← IO.FS.readFile file

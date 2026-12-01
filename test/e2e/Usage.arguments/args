@@ -1,1 +1,4 @@
 prove m --jobs 0
+test m
+verify m src
+prove m --only zzz

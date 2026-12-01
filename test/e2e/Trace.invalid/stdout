@@ -4,6 +4,7 @@
 {"cause":"extraKey","key":"extra","kind":"Trace.invalid","line":2,"trace":"traces/extra-key.jsonl"}
 {"cause":"notType","handle":"find","kind":"Trace.invalid","line":2,"trace":"traces/fresh-string.jsonl","what":"input"}
 {"cause":"noHeader","kind":"Trace.invalid","line":1,"trace":"traces/header-key.jsonl"}
+{"cause":"headerOnly","kind":"Trace.invalid","line":1,"trace":"traces/header-only.jsonl"}
 {"cause":"keyType","key":"machine","kind":"Trace.invalid","line":2,"trace":"traces/key-type.jsonl","type":"string"}
 {"cause":"missingKey","key":"key","kind":"Trace.invalid","line":2,"trace":"traces/missing-key.jsonl"}
 {"cause":"unshownId","fresh":"t-1","kind":"Trace.invalid","line":2,"trace":"traces/unshown-id.jsonl"}

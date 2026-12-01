@@ -155,7 +155,8 @@ deriving DecidableEq
 /-- Why a command did not run as asked; the spec is not judged. -/
 inductive Tazuna.UsageKind : Type
   /-- The command line names no command, or its arguments do not read as the command's: a missing root, an unknown
-  option or kind. -/
+  option or kind. Or they leave the command nothing to judge, which would read as a pass: `test` on a spec with no
+  scenario, `verify` on a directory with no `.jsonl` file, or an `--only` prefix that keeps no target. -/
   | arguments
   /-- The system refused what the command needs: a file or directory to read or write, a program to run (the engine,
   z3), or the engine and z3 the launcher fetches on first run from the release of its version (none for the platform,
@@ -184,7 +185,7 @@ inductive Tazuna.Kind : Type
   | verifyDiffers
   /-- A trace line cannot be read: it is no JSON, has other keys than its kind, names what the service does not list,
   holds a value not of its type or a fresh id no out line before it showed, or names another time than the clock
-  lines brought. -/
+  lines brought. A trace with no line after its header is one too, as it gives verify nothing to compare. -/
   | traceInvalid
   | prove (k : Tazuna.ProveKind)
   | search (k : Tazuna.SearchKind)

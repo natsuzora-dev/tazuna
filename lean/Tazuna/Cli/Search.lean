@@ -386,7 +386,7 @@ def searchStage (cm : CheckedModel) (name dir : String) (opts : Options) (runSto
 targets explore left. -/
 def search (root dir path : String) (opts : Options) : Cmd Unit := do
   let some (cm, name, runStop, tally) ← startRun root path opts | return
-  let some p ← proveStage cm name opts runStop tally | return
+  let some p ← proveStage cm name opts runStop tally true | return
   if opts.only.isNone then clearTraces dir
   let some e ← exploreStage cm name dir opts runStop p true | return
   let some (u, found) ← searchStage cm name dir opts runStop tally p e | return

@@ -310,7 +310,7 @@ def exploreStage (cm : CheckedModel) (name dir : String) (opts : Options) (runSt
 /-- The `explore` command: the prove stage, then the explore stage for the targets prove left. -/
 def explore (root dir path : String) (opts : Options) : Cmd Unit := do
   let some (cm, name, runStop, tally) ← startRun root path opts | return
-  let some p ← proveStage cm name opts runStop tally | return
+  let some p ← proveStage cm name opts runStop tally true | return
   if opts.only.isNone then clearTraces dir
   let some e ← exploreStage cm name dir opts runStop p false | return
   printBudgets name cm.model tally (some e.spent) (p.unfinished ++ e.unfinished)

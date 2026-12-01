@@ -46,8 +46,12 @@ fn counter() -> tazuna.Service(Records) {
     responses: [],
     cascade: 1,
     scenarios: [
-      tazuna.scenario(name: "basic", steps: []),
-      tazuna.scenario(name: "Basic", steps: []),
+      tazuna.scenario(name: "basic", steps: [
+        tazuna.step_command(command: add(), caller: User, input: 1),
+      ]),
+      tazuna.scenario(name: "Basic", steps: [
+        tazuna.step_command(command: add(), caller: User, input: 1),
+      ]),
     ],
   )
 }

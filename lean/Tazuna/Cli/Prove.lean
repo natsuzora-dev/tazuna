@@ -632,9 +632,11 @@ def Report.status : Report → Status
   | .respBound _ _ _ reached => if reached then .sat else .unsat
   | .undecided .. => .undecided
 
-/-- The prove stage: its lines, and what they leave of each target. -/
-def proveStage (cm : CheckedModel) (name : String) (opts : Options) (runStop : RunStop) (tally : IO.Ref Tally) :
-    Cmd (Option Proven) := do
+/-- The prove stage: its lines, and what they leave of each target. A run whose `--only` keeps no question and no
+target the run's stages judge (a pair of input kinds only where `explores`) stops before asking anything, since its
+lines would judge nothing. -/
+def proveStage (cm : CheckedModel) (name : String) (opts : Options) (runStop : RunStop) (tally : IO.Ref Tally)
+    (explores : Bool) : Cmd (Option Proven) := do
   let c := cm.checked
   let model := cm.model
   let rm : RunModel := ⟨name, model⟩
@@ -647,6 +649,23 @@ def proveStage (cm : CheckedModel) (name : String) (opts : Options) (runStop : R
     match serviceItems c sv opts.keeps with
     | .ok r => scopes := scopes ++ [(sv.v.name, r)]
     | .error m => return ← stop m
+  if let some kept := opts.only then
+    let asks : Item → Bool
+      | .ready r => (targetOf r).isSome
+      | .ask _ g _ => g.isSome
+      | .skipped .. => false
+    let judged (s : String) (t : Target) : Bool := match t with
+      | .pair .. => explores && opts.keeps (s ++ "/" ++ t.text)
+      | _ => opts.keeps (s ++ "/" ++ t.text)
+    unless scopes.any fun (s, sc) => !sc.shows.isEmpty || sc.items.any asks || sc.targets.any (judged s) do
+      let names := scopes.flatMap fun (s, sc) =>
+        (sc.targets.filter fun t => match t with | .pair .. => false | _ => true).map fun t => s ++ "/" ++ t.text
+      let such := match names with
+        | n :: _ => s!", such as {n}"
+        | [] => ""
+      printLine (.usage .arguments) [("message", Json.str s!"--only {kept} keeps no target, so the run would judge \
+        nothing: a target reads as <service>/<target>{such}")]
+      return none
   let cache := opts.cache / (← IO.ofExcept (← IO.wait z3))
   -- What builds every question's script, for the direct keys: the engine and the program it loaded, from which it
   -- computes everything else a script holds, the solver's header included.
@@ -942,7 +961,7 @@ def startRun (root path : String) (opts : Options) :
 /-- The `prove` command: the prove stage alone. -/
 def prove (root path : String) (opts : Options) : Cmd Unit := do
   let some (cm, name, runStop, tally) ← startRun root path opts | return
-  let some p ← proveStage cm name opts runStop tally | return
+  let some p ← proveStage cm name opts runStop tally false | return
   printBudgets name cm.model tally none p.unfinished
   printFinals opts p [] p.unfinished
   finish runStop p.unfinished

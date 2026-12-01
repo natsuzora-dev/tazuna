@@ -32,8 +32,8 @@ inductive Illegal where
   value set's `outside_ids` below 1. A bound of no slots or a deadline before its trigger means nothing, and a search of
   no depth, a cap of no state, a wait of no time or a limit of no work would read as a verdict. -/
   | minimum
-  /-- A scenario step sends a request its service does not declare, two scenarios of a service share a name, or a
-  scenario's name is no file name. -/
+  /-- A scenario step sends a request its service does not declare, two scenarios of a service share a name, a
+  scenario's name is no file name, or a scenario has no step, which would pass while comparing nothing. -/
   | scenario
   /-- A command's rejection type is neither a custom type, Nil nor Never: a rejection names its reason in a type of
   the spec's own, and Never says the command never rejects. -/
@@ -670,6 +670,8 @@ def ServiceV.findings (T : List TypeDecl) (v : ServiceV) : ServiceFindings :=
     let here := s!"the scenario {v.name}/{sc.name}"
     let fileName := if sc.name.isEmpty || sc.name.contains '/' || sc.name.startsWith "." then
         [(Finding.of .scenario s!"{here} has a name that is no file name")] else []
+    let empty := if sc.steps.isEmpty then [(Finding.of .scenario s!"{here} has no step, so test compares nothing")]
+      else []
     let steps := sc.steps.zipIdx.filterMap fun (st, k) =>
       let unlisted (kind n : String) := some (Finding.of .scenario s!"{here}: step {k + 1} sends the {kind} {n}, which {v.name} does not declare")
       match st with
@@ -680,7 +682,7 @@ def ServiceV.findings (T : List TypeDecl) (v : ServiceV) : ServiceFindings :=
         if v.queries.any fun q => q.name == x.name && (Ty.same q.input x.input).isSome &&
           (Ty.same q.output x.output).isSome then none else unlisted "query" x.name
       | _ => none
-    fileName ++ steps
+    fileName ++ empty ++ steps
   let tableKeys := (wireList ++ stateList ++ v.machines.map fun m => (m.name ++ " key", m.key)).filterMap
     fun (what, t) => if t.plainKeys then none else
       some (Finding.of .tableKey s!"{v.name}: the {what} type holds a table whose key is no plain value; {tableKeyAdvice}")
