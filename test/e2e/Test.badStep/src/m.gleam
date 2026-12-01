@@ -148,7 +148,7 @@ fn basic() -> tazuna.Scenario(Records, Event, Caller) {
     tazuna.step_command(command: add(), caller: User, input: 5),
     tazuna.step_answer_command(
       command: send(),
-      sender: tazuna.from_machine(machine: watch(), key: 0),
+      requester: tazuna.from_machine(machine: watch(), key: 0),
       with: Ok(Nil),
     ),
   ])

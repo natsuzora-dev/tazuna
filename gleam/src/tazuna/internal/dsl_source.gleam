@@ -100,8 +100,8 @@ pub type Scenario(records, event, caller)
 /// One step of a scenario.
 pub type Step(records, event, caller)
 
-/// What sent a request: a machine instance or a reaction.
-pub type Sender
+/// What sent a request to an external: a machine instance or a reaction.
+pub type Requester
 
 /// Where a command's new ids come from.
 pub type Fresh
@@ -544,19 +544,19 @@ pub fn step_timer(
   panic as \"tazuna's built-ins run only in the engine\"
 }
 
-/// A step: the external answers the one pending request to `command` that `sender` sent.
+/// A step: the external answers the one pending request to `command` that `requester` sent.
 pub fn step_answer_command(
   command _command: ExternalCommand(input, output, rejection),
-  sender _sender: Sender,
+  requester _requester: Requester,
   with _with: Result(output, rejection),
 ) -> Step(records, event, caller) {
   panic as \"tazuna's built-ins run only in the engine\"
 }
 
-/// A step: the external answers the one pending request to `query` that `sender` sent.
+/// A step: the external answers the one pending request to `query` that `requester` sent.
 pub fn step_answer_query(
   query _query: ExternalQuery(input, output),
-  sender _sender: Sender,
+  requester _requester: Requester,
   with _with: output,
 ) -> Step(records, event, caller) {
   panic as \"tazuna's built-ins run only in the engine\"
@@ -570,16 +570,18 @@ pub fn step_event(
   panic as \"tazuna's built-ins run only in the engine\"
 }
 
-/// The instance of the machine whose key is `key`, as the sender of a request.
+/// The instance of the machine whose key is `key`, as the requester of a request to an external.
 pub fn from_machine(
   machine _machine: Machine(records, event, key, state),
   key _key: key,
-) -> Sender {
+) -> Requester {
   panic as \"tazuna's built-ins run only in the engine\"
 }
 
-/// The reaction, as the sender of a request.
-pub fn from_reaction(reaction _reaction: Reaction(records, event)) -> Sender {
+/// The reaction, as the requester of a request to an external.
+pub fn from_reaction(
+  reaction _reaction: Reaction(records, event),
+) -> Requester {
   panic as \"tazuna's built-ins run only in the engine\"
 }
 

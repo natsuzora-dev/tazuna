@@ -500,7 +500,7 @@ fn an_order_is_paid() -> tazuna.Scenario(Records, Event, Caller) {
       [
         tazuna.step_answer_command(
           command: mailer.send(),
-          sender: tazuna.from_reaction(reaction: follow_up()),
+          requester: tazuna.from_reaction(reaction: follow_up()),
           with: Ok(Nil),
         ),
         tazuna.step_event(

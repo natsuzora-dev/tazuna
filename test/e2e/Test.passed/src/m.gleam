@@ -207,7 +207,7 @@ fn basic() -> tazuna.Scenario(Records, Event, Caller) {
     tazuna.step_timer(machine: watch(), key: 0),
     tazuna.step_answer_command(
       command: send(),
-      sender: tazuna.from_machine(machine: watch(), key: 0),
+      requester: tazuna.from_machine(machine: watch(), key: 0),
       with: Ok(Nil),
     ),
     tazuna.step_query(query: day(), caller: User, input: from_epoch_day(0)),

@@ -56,7 +56,7 @@ def decl : Dsl → String × List String × String
   | .scenario => ("Scenario", ["records", "event", "caller"],
       "Steps a service takes from its initial records, compared with a snapshot.")
   | .step => ("Step", ["records", "event", "caller"], "One step of a scenario.")
-  | .sender => ("Sender", [], "What sent a request: a machine instance or a reaction.")
+  | .sender => ("Requester", [], "What sent a request to an external: a machine instance or a reaction.")
   | .fresh => ("Fresh", [], "Where a command's new ids come from.")
   | .closure => ("Closure", ["function"],
       "A function a structure value keeps: Gleam writes it as the function type; Lean keeps its source.")

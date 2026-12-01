@@ -459,16 +459,16 @@ def sig : Prim → PrimSig :=
       params := [l "machine" (.dsl .machine [a, b, param 3, param 4]), l "key" (param 3)], ret := .dsl .step [a, b, param 2] }
   | .stepAnswerCommand =>
     { name := "step_answer_command",
-      doc := "A step: the external answers the one pending request to `command` that `sender` sent.",
+      doc := "A step: the external answers the one pending request to `command` that `requester` sent.",
       tvars := ["records", "event", "caller", "input", "output", "rejection"], dataArgs := true,
-      params := [l "command" (.dsl .externalCommand [param 3, param 4, param 5]), l "sender" (.dsl .sender []),
+      params := [l "command" (.dsl .externalCommand [param 3, param 4, param 5]), l "requester" (.dsl .sender []),
         l "with" (.result (param 4) (param 5))],
       ret := .dsl .step [a, b, param 2] }
   | .stepAnswerQuery =>
     { name := "step_answer_query",
-      doc := "A step: the external answers the one pending request to `query` that `sender` sent.",
+      doc := "A step: the external answers the one pending request to `query` that `requester` sent.",
       tvars := ["records", "event", "caller", "input", "output"], dataArgs := true,
-      params := [l "query" (.dsl .externalQuery [param 3, param 4]), l "sender" (.dsl .sender []),
+      params := [l "query" (.dsl .externalQuery [param 3, param 4]), l "requester" (.dsl .sender []),
         l "with" (param 4)],
       ret := .dsl .step [a, b, param 2] }
   | .stepEvent =>
@@ -477,11 +477,11 @@ def sig : Prim → PrimSig :=
       params := [l "source" (.dsl .source [param 3]), l "value" (param 3)],
       ret := .dsl .step [a, b, param 2] }
   | .fromMachine =>
-    { name := "from_machine", doc := "The instance of the machine whose key is `key`, as the sender of a request.",
+    { name := "from_machine", doc := "The instance of the machine whose key is `key`, as the requester of a request to an external.",
       tvars := ["records", "event", "key", "state"], dataArgs := true,
       params := [l "machine" (.dsl .machine [a, b, param 2, param 3]), l "key" (param 2)], ret := .dsl .sender [] }
   | .fromReaction =>
-    { name := "from_reaction", doc := "The reaction, as the sender of a request.",
+    { name := "from_reaction", doc := "The reaction, as the requester of a request to an external.",
       tvars := ["records", "event"], dataArgs := true,
       params := [l "reaction" (.dsl .reaction [a, b])], ret := .dsl .sender [] }
   | .fresh =>
@@ -539,7 +539,7 @@ def module : Prim → DslModule
   | .stepCommand | .stepQuery | .stepWait | .stepTimer | .stepAnswerCommand | .stepAnswerQuery | .stepEvent
   | .fromMachine | .fromReaction | .fresh | .outsideId | .stepCommandThen => .tazuna
 
-/-- Whether the built-in builds a scenario, one of its steps or a step's sender, which only `test` runs. -/
+/-- Whether the built-in builds a scenario, one of its steps or a step's requester, which only `test` runs. -/
 def scenarioPart : Prim → Bool
   | .scenario | .stepCommand | .stepQuery | .stepWait | .stepTimer | .stepAnswerCommand | .stepAnswerQuery
   | .stepEvent | .stepCommandThen | .fromMachine | .fromReaction => true

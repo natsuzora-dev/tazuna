@@ -46,7 +46,7 @@ pub fn a_paid_order_is_confirmed() -> tazuna.Scenario(
         ),
         tazuna.step_answer_command(
           command: mailer.send(),
-          sender: tazuna.from_reaction(reaction: reactions.checkout()),
+          requester: tazuna.from_reaction(reaction: reactions.checkout()),
           with: Ok(Nil),
         ),
       ]

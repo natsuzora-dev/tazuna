@@ -304,7 +304,7 @@ fn remind_the_open_task() -> tazuna.Scenario(Records, Event, Caller) {
             tazuna.step_timer(machine: reminder(), key: tazuna.fresh(bank, 0)),
             tazuna.step_answer_command(
               command: send(),
-              sender: tazuna.from_reaction(reaction: mail()),
+              requester: tazuna.from_reaction(reaction: mail()),
               with: Ok(Nil),
             ),
           ]
