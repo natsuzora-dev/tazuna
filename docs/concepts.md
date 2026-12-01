@@ -153,6 +153,7 @@ A clock line moves time to its `time`, and one with `machine` and `key` also fir
 A custom type's value is an object whose `tag` names the variant.
 A bag or a table is an array, and a date is its ISO 8601 label.
 A number is an integer of at most 4300 digits, the bound Python puts on reading an integer from text, since reading one costs time quadratic in its digits.
+It is read and written exactly, also past 2^53, where I-JSON (RFC 7493) asks for a string because readers that use doubles round it: a spec's `Int` has no bound, so a JavaScript reader needs a parser that keeps big integers.
 Each kind of line has exactly the keys shown for it, and the header exactly `service` and `trace`; a value's object has exactly its variant's fields beside `tag`, and no object names a key twice.
 `verify` reads any other key, or a key that holds another JSON type, as `Trace.invalid`, never as absent.
 An id says where it comes from: an id from outside the service is its name as a string, and an id the service made is `{"fresh":"id1"}`.
