@@ -1,8 +1,10 @@
 import Tazuna.Semantics.Checked
 import Tazuna.Semantics.FaultCover
 
-/-! The targets explore, search and prove aim at miss nothing a checked service's step can show or break. Check's
-computedRuleName rule (`Checked.literalRules`) is what lets them read every rule name off the source. -/
+/-! The targets explore, search and prove aim at miss no class a checked service's step can show, and no rule or cascade
+bound its fault can break. Check's computedRuleName rule (`Checked.literalRules`) is what lets them read every rule name
+off the source. An own effect's acceptance is a target only where check read the effect's handle off the source's
+sends, which no theorem shows it always can, so explore reports a fault that no target meets as an engine bug. -/
 
 namespace Tazuna.Ir
 
@@ -14,7 +16,7 @@ theorem targets_cover (T : List TypeDecl) {P : List AnySite} {v : ServiceV}
   classes_covered T chk.reach (rulesListed_ofIr v chk.literalRules) hs x
 
 /-- T4's targets miss no rule: every rule a step's fault names, and the cascade bound, is met by a target of
-`faultTargetsOf`; an own effect's acceptance is met where its name is one the service's sends name. -/
+`faultTargetsOf`. Of an own effect's acceptance (`.effect n`) the theorem says nothing. -/
 theorem faultTargets_cover (T : List TypeDecl) {P : List AnySite} {v : ServiceV}
     (chk : Ir.Checked P T v) (s : State v) (x : Input v) (f : Fault) (hf : (step T v s x).outcome = .fault f) :
     ∀ a ∈ f.atoms, (∃ g ∈ faultTargetsOf v, g.meets a = true) ∨ ∃ n, a = .effect n :=

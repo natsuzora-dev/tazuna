@@ -239,6 +239,13 @@ def exploreStage (cm : CheckedModel) (name dir : String) (opts : Options) (runSt
         runStop.halt .timeout
         unfinished := cutOff
         continue
+    -- `faultTargets_cover` leaves an own effect's acceptance to check's reading of the sends, so a fault no target of
+    -- the service meets would print no line: it is reported as a bug instead.
+    let faultTargets := proveds.filterMap fun pr => match pr.target with
+      | .fault g => some g
+      | _ => none
+    if let some a := found.faults.findSome? fun (f, _) => f.atoms.find? fun a => !faultTargets.any (·.meets a) then
+      return ← stop s!"service {v.name}: explore found a run that breaks {(Target.fault a).text}, which no target names"
     let cov := found.coverage
     states := states + cov.levels.sum
     transitions := transitions + cov.transitions

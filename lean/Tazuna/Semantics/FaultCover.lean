@@ -4,9 +4,10 @@ import Tazuna.Semantics.StepReorder
 /-! The targets a fault breaks, read off a service's declarations (`faultTargetsOf`), and the theorem that they miss no
 rule a step can break (`faultTargets_literal`), the fault analogue of `targets_cover`: every rule a fault names is a
 service or machine invariant's or a command's `ensures` rule, so its owner is declared and its name is a literal the
-source writes, the only names check lets a rule have; and every fault the cascade bound or an own effect makes is named by the
-cascade target or by the effect's name. The effect names are the handles the service's sends name (`sentHandles`),
-which check reads off the source: an own effect whose handle the source passes as a value names no listed effect. -/
+source writes, the only names check lets a rule have; and the cascade bound's fault is the cascade target's. An own
+effect's fault names the effect, and the effect targets are the handles the service's sends name (`sentHandles`), which
+check reads off the source. No theorem says every own effect's handle is among them: one whose handle the source passes
+as a value names no listed effect. -/
 
 namespace Tazuna.Ir
 
