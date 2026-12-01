@@ -167,11 +167,11 @@ A kind is a command, a query, an answer to a request, an event of a subscription
 204 pairs read `Explore.pairReached`.
 48 read `Explore.pairUnseen`, each for a reason in the spec or the model: inventory and payments hold no instant and have no timer, so a clock line never changes their state; payments ignores `OrderPlaced` and `OrderConfirmed`, and inventory `PaymentDue`, so these never change the state, which a pair's first input must; two refunds waiting at once take more inputs or values than the model gives.
 Wherever a time enters a step, `explore` tries the instants the state holds, such as each payment deadline and that deadline plus its minute of lateness, each plus and minus each length of time the spec writes, with the millisecond before and after. So orders has many states per depth: its cap of 20,000 states stops it during depth 5.
-Orders keeps each payment deadline from the step that set it to later steps, so its `uncoveredTimes` lists `keptTimes`, and `explore` prints no line for the 12 pairs of orders it finds no run of, such as `answer mailer.send Ok then clock firing payment deadline`: a line saying it found none would rest on times it never tried.
+Orders keeps each payment deadline from the step that set it to later steps, so its `uncoveredTimes` lists `keptTimes`, and the 12 pairs of orders it finds no run of, such as `answer mailer.send Ok then clock firing payment deadline`, read `Explore.inconclusive`, which judges nothing, and end with it as their `Target.final`: a line saying it found none would rest on times it never tried.
 
 The nine targets of inventory and payments that a fault breaks read `Explore.notViolated`: no run of up to six inputs breaks them.
 They include `no cancelled order keeps its money`, whichever comes first of the cancellation and the gateway's answer.
-The nine of orders, among them the response that a placed order is confirmed or cancelled within 16 minutes, get no `explore` line for the same reason as its pairs, so their `Target.final` stays `Prove.withinBounds`.
+The nine of orders, among them the response that a placed order is confirmed or cancelled within 16 minutes, read `Explore.inconclusive` for the same reason as its pairs, so their `Target.final` stays `Prove.withinBounds`.
 
 `search`'s own stage asks the solver for runs that reach what `explore` did not.
 Here nothing is left for it, so it prints no `Search` line.

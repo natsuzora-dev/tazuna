@@ -106,7 +106,7 @@ The search stops at `explore_depth`, six inputs:
 ```
 
 `uncoveredTimes` lists `keptTimes`: the records keep each reminder's time, set from the time of the step that added the task, and later steps compare it with their own time; the theorems cover each step, not those later comparisons (see Not guaranteed in docs/guarantees.md).
-So `explore` prints no line for a target it finds no run of: a line saying it found none would rest on times it never tried.
+So for a target it finds no run of, `explore` prints `Explore.inconclusive`, which judges nothing: a line saying it found none would rest on times it never tried.
 
 `explore` reaches every class of output, such as `add accepted` or `request mailer.send`, and writes one trace for each to `inputs/todo/`:
 
@@ -121,7 +121,7 @@ All 42 pairs read `Explore.pairReached`.
 Its one target, `remind invalid (not in callers)`, is an outside request that the implementation must refuse.
 
 The seven targets a fault or a late answer breaks read `Prove.withinBounds`, so `explore` also looks for runs past the slots that break them.
-It finds none and prints no line for them, so their `Target.final` stays `Prove.withinBounds`.
+It finds none and prints `Explore.inconclusive` for them, so their `Target.final` stays `Prove.withinBounds`.
 
 The third stage asks the solver for runs of up to `steps` inputs within the slots, for the targets `explore` did not reach and `prove` did not settle.
 Here no target is left for it, so `search` prints no `Search` line.
