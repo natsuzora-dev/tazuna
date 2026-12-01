@@ -2,8 +2,8 @@ name: release
 
 # The owner pushes the tag v<version> of a commit whose gleam/gleam.toml has that version. This workflow builds the
 # engine for each platform, takes the official z3 build of the pinned version, and drafts the GitHub release with both
-# gzipped, the third-party notices, and the engine_pin.gleam that pins them. win32-x64 is left out when its engine's e2e
-# answers differ from Linux's. It never moves a tag, never publishes the draft and never publishes to Hex: the owner
+# gzipped, the third-party notices, and the engine_pin.gleam that pins them. win32-x64 is left out unless its engine
+# gives Linux's answers: the e2e goldens and the shop bench's search, as CI compares them. It never moves a tag, never publishes the draft and never publishes to Hex: the owner
 # commits engine_pin.gleam, publishes the draft, then runs gleam publish.
 
 on:
@@ -113,9 +113,35 @@ jobs:
           name: ${{ matrix.platform }}
           path: dist/
 
-  # win32-x64 ships only if the engine built for it gives Linux's answers: the e2e goldens, which CI checks on Linux.
-  windows-answers:
+  # The shop bench's search with the release's linux-x64 engine and z3, which windows-answers compares.
+  linux-answers:
     needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: linux-x64
+          path: dist
+      - uses: ./.github/actions/setup
+      - run: cd gleam && gleam build
+      - name: The shop bench's search with the release's engine and z3
+        run: |
+          mkdir engine
+          gzip -dc dist/tazuna-engine-linux-x64.gz >engine/tazuna-engine
+          gzip -dc dist/z3-linux-x64.gz >engine/z3
+          chmod +x engine/tazuna-engine engine/z3
+          test/bench/search-answers shop "$PWD/engine/tazuna-engine" "$RUNNER_TEMP/linux-answers"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: linux-answers
+          path: ${{ runner.temp }}/linux-answers/
+
+  # win32-x64 ships only if the engine built for it gives Linux's answers: the e2e goldens, which CI checks on Linux,
+  # and the shop bench's search, byte for byte with linux-answers.
+  windows-answers:
+    needs: [build, linux-answers]
     runs-on: windows-2025
     timeout-minutes: 60
     defaults:
@@ -139,9 +165,18 @@ jobs:
           gzip -dc dist/z3-win32-x64.gz >engine/z3.exe
           test/e2e/check "$PWD/lean/.lake/build/bin/kinds.exe" "$(cygpath -m "$PWD/engine/tazuna-engine.exe")" \
             "$PWD/gleam/build/dev"
+      - uses: actions/download-artifact@v4
+        with:
+          name: linux-answers
+          path: ${{ runner.temp }}/linux-answers
+      - name: The shop bench's search, byte for byte with Linux
+        run: |
+          test/bench/search-answers shop "$(cygpath -m "$PWD/engine/tazuna-engine.exe")" "$RUNNER_TEMP/answers"
+          for f in exit search.jsonl; do cmp "$RUNNER_TEMP/linux-answers/$f" "$RUNNER_TEMP/answers/$f"; done
+          diff -r "$RUNNER_TEMP/linux-answers/traces" "$RUNNER_TEMP/answers/traces"
 
   release:
-    needs: [build, windows-answers]
+    needs: [build, linux-answers, windows-answers]
     # The release goes out without win32-x64 when its answers differ; it never waits on a Windows fix.
     if: ${{ !cancelled() && needs.build.result == 'success' }}
     runs-on: ubuntu-24.04
@@ -150,9 +185,11 @@ jobs:
       contents: write
     steps:
       - uses: actions/checkout@v4
+      # The platforms' assets only: every platform name ends in 64, linux-answers does not.
       - uses: actions/download-artifact@v4
         with:
           path: dist
+          pattern: "*64"
           merge-multiple: true
       - name: Write the notices and the pin
         run: |
@@ -161,7 +198,7 @@ jobs:
           # Usage.system.
           if [ "${{ needs.windows-answers.result }}" != success ]; then
             rm -f tazuna-engine-win32-x64.gz z3-win32-x64.gz
-            echo "win32-x64 left out: its e2e answers differ from Linux's" >>"$GITHUB_STEP_SUMMARY"
+            echo "win32-x64 left out: windows-answers ended ${{ needs.windows-answers.result }}, linux-answers ${{ needs.linux-answers.result }}" >>"$GITHUB_STEP_SUMMARY"
           fi
           {
             echo "tazuna-engine-* is tazuna (MIT, the LICENSE below) compiled by Lean $(sed 's/.*://' ../lean/lean-toolchain),"
