@@ -41,7 +41,7 @@ structure OpaqueType where
 def opaqueTypes : List OpaqueType :=
   [ ⟨.bag, "Bag", ["a"], "A multiset: two bags are equal when each value occurs as often in both. Where tazuna puts values in an order the spec does not write, it uses Erlang term order, the order Gleam's Erlang target compares values in; a bag compares as the list of its items in ascending order.",
       fun | [t] => some (.bag t) | _ => none⟩,
-    ⟨.table, "Table", ["k", "v"], "A finite map from keys to values; at most one value per key. A table in the records, a machine state, a type that crosses the wire or what a kept function captures has a plain key: Int, String, Date, Id, or a custom type or tuple of these.",
+    ⟨.table, "Table", ["k", "v"], "A finite map from keys to values; at most one value per key. A table in the records, a machine state, a type that crosses the wire or what a kept function that returns data, such as an on_answer, captures has a plain key: Int, String, Date, Id, or a custom type or tuple of these.",
       fun | [k, v] => some (.table k v) | _ => none⟩,
     ⟨.date, "Date", [], "A day of the proleptic Gregorian calendar, held as its day number since 1970-01-01. A spec makes one from its day number, adds days and counts the days between two dates; `tazuna/calendar` reads its year, month, day and weekday.",
       fun | [] => some (.point .day) | _ => none⟩,

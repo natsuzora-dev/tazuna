@@ -45,8 +45,11 @@ inductive Illegal where
   /-- The program makes a command, query, external command or external query handle whose name is no string literal:
   a wire name is written once where it is defined, so check and the step encoding see which request a handle names. -/
   | handleName
-  /-- A table inside the stored state, a type that crosses the wire or the values a kept function captures has a key
-  that is no plain value (`Ty.plain`): an entry is found by comparing keys, which the solver does on plain values. -/
+  /-- A table inside the stored state, a type that crosses the wire or the values a kept function that returns data
+  captures has a key that is no plain value (`Ty.plain`): an entry is found by comparing keys, which the solver does on
+  plain values. A function that returns data can wait in a pending entry with its captures, as an `on_answer` does, so
+  the step encoding codes them as state. A function that returns effects runs in the step that makes it and no state
+  holds it, so its captures are only read, and a key comparison on them is an `==` that prove reports as a limit. -/
   | tableKey
   /-- Two responses of a service share a name, or a response's `within` is negative: a response line names its
   target by the response's name, and a deadline before the opening event is no deadline. -/
