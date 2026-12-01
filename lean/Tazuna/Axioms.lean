@@ -112,9 +112,8 @@ elab "#check_tazuna_reach" : command => do
     -- T3, completeness: every state a run reaches, within the slots, is the decoding of any model holding its values,
     -- so an unsat question loses no reachable state. (A model's state need not be one a run reaches.)
     ``Tazuna.Smt.decode_run,
-    -- SMT-LIB text: printing then parsing gives the values back (and the terms, which values rest on), and shared
-    -- definitions keep the meaning.
-    ``Tazuna.Smt.Val.parse_print, ``Tazuna.Smt.shared_agrees,
+    -- SMT-LIB text: printing then parsing gives the terms back, and shared definitions keep the meaning.
+    ``Tazuna.Smt.STerm.parse_print, ``Tazuna.Smt.shared_agrees,
     -- The compiled printer appends to a string in place; it is the printer the theorems above are about.
     ``Tazuna.Smt.SExp.print_eq_printFast,
     -- Compiled code evaluates a term with each shared term once, and compares terms stopping at shared terms that are

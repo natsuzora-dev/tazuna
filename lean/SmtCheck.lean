@@ -629,7 +629,7 @@ def freshCheck (solver : Solver) : IO Bool := do
       match ← solver.run script with
       | .sat vs =>
         let back := ((vs.lookup 0).bind (decodeV L .id)).bind (embedV L .id)
-        if back.map (·.print) != (embedV L .id ((freshOf index).eval (G := []) .nil () (step, ()))).map (·.print) then
+        if back.map (·.toTerm.print) != (embedV L .id ((freshOf index).eval (G := []) .nil () (step, ()))).map (·.toTerm.print) then
           IO.println s!"smt-check: fresh({step}, {index}): the solver's id differs from eval's"; ok := false
       | a => IO.println s!"smt-check: fresh({step}, {index}): {repr a}"; ok := false
     | .error m => IO.println s!"smt-check: fresh({step}, {index}): {m}"; ok := false

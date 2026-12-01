@@ -3,8 +3,7 @@ import Tazuna.Smt.Text
 /-! Terms and values as S-expressions. Names are generated so that reading them back needs no table: variable `n` is
 `v<n>`, constructor `k` of datatype `d` is `D<d>_<k>`, its field `j` is `D<d>_<k>_<j>`, and a script's definition `i`
 is `s<i>`. `STerm.ofSExp_toSExp` and
-`STerm.parse_print` prove that reading a printed term gives it back; values are terms without variables or
-operations, so the same holds for them (`Val.parse_print`). -/
+`STerm.parse_print` prove that reading a printed term gives it back. -/
 
 namespace Tazuna.Smt
 
@@ -77,13 +76,6 @@ inductive Sym where
   | name (n : Name)
   | unknown
 deriving DecidableEq, Repr
-
-def Op1.text : Op1 → String
-  | .not => "not" | .len => "str.len"
-
-def Op2.text : Op2 → String
-  | .and => "and" | .or => "or" | .eq => "=" | .lt => "<" | .le => "<=" | .add => "+" | .sub => "-" | .mul => "*"
-  | .div => "div" | .mod => "mod" | .cat => "str.++" | .slt => "str.<"
 
 def symbols : List (String × Sym) :=
   [("not", .op1 .not), ("str.len", .op1 .len), ("and", .op2 .and), ("or", .op2 .or), ("=", .op2 .eq),
@@ -438,23 +430,6 @@ def STerm.toVals : List STerm → Option (List Val)
   | t :: ts => do pure ((← t.toVal) :: (← STerm.toVals ts))
 end
 
-mutual
-theorem Val.toVal_toTerm : (v : Val) → v.toTerm.toVal = some v
-  | .int _ | .bool _ | .str _ => rfl
-  | .ctor d k args => by simp [Val.toTerm, STerm.toVal, Val.toVals_toTerms args]
-theorem Val.toVals_toTerms : (vs : List Val) → STerm.toVals (Val.toTerms vs) = some vs
-  | [] => rfl
-  | v :: vs => by simp [Val.toTerms, STerm.toVals, Val.toVal_toTerm v, Val.toVals_toTerms vs]
-end
-
-def Val.print (v : Val) : String := v.toTerm.print
-
 def Val.ofSExp (e : SExp) : Option Val := (STerm.ofSExp e).bind STerm.toVal
-
-def Val.parse (text : String) : Option Val := (STerm.parse text).bind STerm.toVal
-
-/-- Reading back a printed value gives it. -/
-theorem Val.parse_print (v : Val) : Val.parse v.print = some v := by
-  simp [Val.parse, Val.print, STerm.parse_print, Val.toVal_toTerm v]
 
 end Tazuna.Smt
