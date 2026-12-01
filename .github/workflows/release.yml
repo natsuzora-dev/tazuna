@@ -2,8 +2,9 @@ name: release
 
 # The owner pushes the tag v<version> of a commit whose gleam/gleam.toml has that version. This workflow builds the
 # engine for each platform, takes the official z3 build of the pinned version, and drafts the GitHub release with both
-# gzipped, the third-party notices, and the engine_pin.gleam that pins them. It never moves a tag, never publishes the
-# draft and never publishes to Hex: the owner commits engine_pin.gleam, publishes the draft, then runs gleam publish.
+# gzipped, the third-party notices, and the engine_pin.gleam that pins them. win32-x64 is left out when its engine's e2e
+# answers differ from Linux's. It never moves a tag, never publishes the draft and never publishes to Hex: the owner
+# commits engine_pin.gleam, publishes the draft, then runs gleam publish.
 
 on:
   push:
@@ -96,8 +97,44 @@ jobs:
           name: ${{ matrix.platform }}
           path: dist/
 
-  release:
+  # win32-x64 ships only if the engine built for it gives Linux's answers: the e2e goldens, which CI checks on Linux.
+  windows-answers:
     needs: build
+    runs-on: windows-2025
+    timeout-minutes: 60
+    defaults:
+      run:
+        shell: bash
+    steps:
+      # The goldens are compared byte for byte, so the checkout must not convert line ends to CRLF.
+      - run: git config --global core.autocrlf false
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: win32-x64
+          path: dist
+      - uses: erlef/setup-beam@v1
+        with:
+          otp-version: "28"
+          gleam-version: "1.19.2"
+      - name: Install elan
+        run: |
+          curl -sSfL https://raw.githubusercontent.com/leanprover/elan/master/elan-init.sh | sh -s -- -y --default-toolchain none
+          echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
+      - run: (cd lean && lake build kinds) && (cd gleam && gleam build)
+      # z3.exe beside the engine is where the engine looks first, as the launcher puts the pair it fetched.
+      - name: Every e2e answer with the release's engine and z3
+        run: |
+          mkdir engine
+          gzip -dc dist/tazuna-engine-win32-x64.gz >engine/tazuna-engine.exe
+          gzip -dc dist/z3-win32-x64.gz >engine/z3.exe
+          test/e2e/check "$PWD/lean/.lake/build/bin/kinds.exe" "$(cygpath -m "$PWD/engine/tazuna-engine.exe")" \
+            "$PWD/gleam/build/dev"
+
+  release:
+    needs: [build, windows-answers]
+    # The release goes out without win32-x64 when its answers differ; it never waits on a Windows fix.
+    if: ${{ !cancelled() && needs.build.result == 'success' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     permissions:
@@ -111,6 +148,12 @@ jobs:
       - name: Write the notices and the pin
         run: |
           cd dist
+          # engine-pin pins only the platforms whose assets are present, so the launcher on Windows then prints
+          # Usage.system.
+          if [ "${{ needs.windows-answers.result }}" != success ]; then
+            rm -f tazuna-engine-win32-x64.gz z3-win32-x64.gz
+            echo "win32-x64 left out: its e2e answers differ from Linux's" >>"$GITHUB_STEP_SUMMARY"
+          fi
           {
             echo "tazuna-engine-* is tazuna (MIT, the LICENSE below) compiled by Lean $(sed 's/.*://' ../lean/lean-toolchain),"
             echo "whose runtime it links statically: Lean (Apache 2.0) and the libraries listed in Lean's LICENSES,"
