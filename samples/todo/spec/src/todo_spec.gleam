@@ -66,7 +66,7 @@ fn service() -> tazuna.Service(Records) {
     machines: [tazuna.erase_machine(reminder())],
     reactions: [mail()],
     invariants: invariants,
-    responses: [an_added_task_is_reminded_or_done_within_61_minutes()],
+    responses: [an_added_task_is_reminded_or_done_in_time()],
     cascade: 2,
     scenarios: [remind_the_open_task()],
   )
@@ -238,12 +238,12 @@ fn invariants(records: Records) -> tazuna.Rules {
   ]
 }
 
-fn an_added_task_is_reminded_or_done_within_61_minutes() -> tazuna.Response(
+fn an_added_task_is_reminded_or_done_in_time() -> tazuna.Response(
   Records,
   Event,
 ) {
   tazuna.response(
-    name: "an added task is reminded or done within 61 minutes",
+    name: "an added task is reminded or done in time",
     after: fn(event) {
       case event {
         Added(..) -> True

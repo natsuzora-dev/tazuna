@@ -38,7 +38,7 @@ pub fn service() -> tazuna.Service(Records) {
     reactions: [reactions.checkout()],
     invariants: state.invariants,
     responses: [
-      responses.a_placed_order_is_confirmed_or_cancelled_within_16_minutes(),
+      responses.a_placed_order_is_confirmed_or_cancelled_in_time(),
     ],
     cascade: 1,
     scenarios: [

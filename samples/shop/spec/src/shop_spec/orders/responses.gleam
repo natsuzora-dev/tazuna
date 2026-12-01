@@ -6,12 +6,12 @@ import tazuna/duration
 import tazuna/instant
 import tazuna/table
 
-pub fn a_placed_order_is_confirmed_or_cancelled_within_16_minutes() -> tazuna.Response(
+pub fn a_placed_order_is_confirmed_or_cancelled_in_time() -> tazuna.Response(
   Records,
   state.Event,
 ) {
   tazuna.response(
-    name: "a placed order is confirmed or cancelled within 16 minutes",
+    name: "a placed order is confirmed or cancelled in time",
     after: fn(event) {
       case event {
         Placed(..) -> True

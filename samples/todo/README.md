@@ -52,7 +52,7 @@ The two clock lines then read `Prove.unproved`, since a clock line may move time
 The run ends with one `Target.final` line per target:
 
 ```json
-{"kind":"Target.final","service":"todo","target":{"response":"an added task is reminded or done within 61 minutes","tag":"response"},"verdict":"Prove.withinBounds"}
+{"kind":"Target.final","service":"todo","target":{"response":"an added task is reminded or done in time","tag":"response"},"verdict":"Prove.withinBounds"}
 ```
 
 ## Test the scenario
