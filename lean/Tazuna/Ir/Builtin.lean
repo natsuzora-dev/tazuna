@@ -11,12 +11,12 @@ namespace Tazuna.Ir
 
 /-- A module of the `tazuna` package that Lean declares: gen-dsl writes each one. -/
 inductive DslModule where
-  | tazuna | bag | table | date | duration | instant
+  | tazuna | bag | table | date | duration | instant | string
 deriving Repr, DecidableEq
 
 namespace DslModule
 
-def all : List DslModule := [.tazuna, .bag, .table, .date, .duration, .instant]
+def all : List DslModule := [.tazuna, .bag, .table, .date, .duration, .instant, .string]
 
 /-- The module's name, as a Gleam import and a global name write it. -/
 def name : DslModule → String
@@ -26,6 +26,7 @@ def name : DslModule → String
   | .date => "tazuna/date"
   | .duration => "tazuna/duration"
   | .instant => "tazuna/instant"
+  | .string => "tazuna/string"
 
 end DslModule
 
@@ -150,7 +151,7 @@ def sig : Prim → PrimSig :=
   -- A kept function that takes data and returns effects.
   let keptEffects (t : Ty) : Ty := .dsl .effectClosure [t]
   fun
-  | .length => ⟨"length", "The number of code points.", [], [p "string" .str], .int, [], false⟩
+  | .length => ⟨"length", "The number of code points, where `gleam/string.length` counts graphemes.", [], [p "string" .str], .int, [], false⟩
   | .bagFromList => ⟨"from_list", "A bag of the list's items.", ["a"], [p "items" (.list a)], .bag a, [], false⟩
   | .bagInsert => ⟨"insert", "The bag with one more occurrence of the item.", ["a"],
       [p "bag" (.bag a), p "item" a], .bag a, [], false⟩
@@ -528,7 +529,8 @@ def module : Prim → DslModule
   | .durationMilliseconds | .durationSeconds | .durationMinutes | .durationHours | .durationToMilliseconds
   | .durationAdd => .duration
   | .instantAdd | .instantDiff | .instantIsBefore | .instantIsAfter => .instant
-  | .length | .require | .spec | .service | .eraseService | .command | .query | .machine | .eraseMachine | .timer | .noTimer
+  | .length => .string
+  | .require | .spec | .service | .eraseService | .command | .query | .machine | .eraseMachine | .timer | .noTimer
   | .lateByAtMost | .noBound | .reaction
   | .external | .externalCommand | .externalQuery | .source | .declareCommand | .declareQuery | .declareSource
   | .declareExternalCommand | .declareExternalQuery | .requestCommand | .requestQuery | .sendCommand | .sendQuery

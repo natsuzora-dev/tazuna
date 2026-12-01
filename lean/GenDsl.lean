@@ -18,6 +18,7 @@ def Tazuna.Ir.DslModule.doc : DslModule → String
   | .date => "Dates: days numbered from 1970-01-01. `tazuna/calendar` reads them."
   | .duration => "Durations: lengths of time, each written with its unit."
   | .instant => "Instants: points in time a spec cannot write, only move and compare."
+  | .string => "Strings: what a spec reads of one beyond `==` and `<>`."
 
 /-- The lines before the module's declarations: imports and, for `tazuna`, the launcher's entry point. -/
 def Tazuna.Ir.DslModule.head : DslModule → String
@@ -36,7 +37,7 @@ def Tazuna.Ir.DslModule.head : DslModule → String
       "}\n\n"
   | .table => "import gleam/option.{type Option}\nimport tazuna/bag.{type Bag}\n\n"
   | .instant => "import tazuna/duration.{type Duration}\n\n"
-  | .bag | .date | .duration => ""
+  | .bag | .date | .duration | .string => ""
 
 def moduleHead (m : DslModule) : String :=
   s!"//// {m.doc}\n" ++

@@ -13,7 +13,7 @@ def div (a b : Int) : Int := a.tdiv b
 /-- Gleam's `%` on Int. -/
 def mod (a b : Int) : Int := if b = 0 then 0 else a.tmod b
 
-/-- `tazuna.length`: the number of code points. Gleam's own `string.length` counts graphemes instead; tazuna counts
+/-- `tazuna/string.length`: the number of code points. `gleam/string.length` counts graphemes instead; tazuna counts
 code points because SMT strings are sequences of code points. -/
 def length (s : String) : Int := s.length
 

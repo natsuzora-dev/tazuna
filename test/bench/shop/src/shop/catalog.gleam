@@ -8,6 +8,7 @@ import tazuna.{
 }
 import tazuna/duration
 import tazuna/instant.{type Instant}
+import tazuna/string
 import tazuna/table.{type Table}
 
 pub type Product {
@@ -175,7 +176,7 @@ pub fn add_product() -> tazuna.Command(
 }
 
 fn valid_sku(sku: String) -> Bool {
-  tazuna.length(sku) >= 3 && tazuna.length(sku) <= 12
+  string.length(sku) >= 3 && string.length(sku) <= 12
 }
 
 pub fn change_price() -> tazuna.Command(

@@ -8,6 +8,7 @@ import tazuna/calendar
 import tazuna/date
 import tazuna/duration.{type Duration}
 import tazuna/instant.{type Instant}
+import tazuna/string
 import tazuna/table
 
 pub type Event {
@@ -166,10 +167,10 @@ pub fn builtins(
   at: Instant,
 ) -> Result(#(Int, Instant), Rejection) {
   use title <- table.lookup(titles, id, or: Missing)
-  use <- tazuna.require(tazuna.length(title) <= 10, or: TooLong)
+  use <- tazuna.require(string.length(title) <= 10, or: TooLong)
   let lengths =
     table.values(titles)
-    |> bag.map(with: tazuna.length)
+    |> bag.map(with: string.length)
   let longest = case bag.max_by(lengths, by: fn(n) { n }) {
     Ok(n) -> n
     Error(bag.Empty) -> 0

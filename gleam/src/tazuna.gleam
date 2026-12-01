@@ -167,11 +167,6 @@ pub type TimerContext(records, key, state) {
 pub type Rules =
   List(#(String, Bool))
 
-/// The number of code points.
-pub fn length(_string: String) -> Int {
-  panic as "tazuna's built-ins run only in the engine"
-}
-
 /// `use <- tazuna.require(holds, or: rejection)`: the rest of the block when it holds, else the rejection.
 pub fn require(
   _holds: Bool,

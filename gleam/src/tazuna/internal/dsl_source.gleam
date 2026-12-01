@@ -175,11 +175,6 @@ pub type TimerContext(records, key, state) {
 pub type Rules =
   List(#(String, Bool))
 
-/// The number of code points.
-pub fn length(_string: String) -> Int {
-  panic as \"tazuna's built-ins run only in the engine\"
-}
-
 /// `use <- tazuna.require(holds, or: rejection)`: the rest of the block when it holds, else the rejection.
 pub fn require(
   _holds: Bool,
@@ -893,6 +888,23 @@ pub fn is_after(_instant: Instant, _other: Instant) -> Bool {
 }
 ",
   ),
+  #(
+    "tazuna/string",
+    "tazuna/string.gleam",
+    "//// Strings: what a spec reads of one beyond `==` and `<>`.
+////
+//// Lean gives a spec its meaning, so the bodies here only let a spec
+//// compile; Gleam never runs them.
+////
+//// Generated from lean/Tazuna/Ir/Builtin.lean by `lake exe gen-dsl --write ..`
+//// in lean/. DO NOT EDIT.
+
+/// The number of code points, where `gleam/string.length` counts graphemes.
+pub fn length(_string: String) -> Int {
+  panic as \"tazuna's built-ins run only in the engine\"
+}
+",
+  ),
 ]
 
 /// Each library's name, path under src/ and text. A library is written in
@@ -1098,7 +1110,7 @@ fn floor_mod(a: Int, b: Int) -> Int {
 
 /// The functions of the modules that are built-ins; a spec calls no other.
 pub const builtins = [
-  "tazuna.length",
+  "tazuna/string.length",
   "tazuna/bag.from_list",
   "tazuna/bag.insert",
   "tazuna/bag.size",

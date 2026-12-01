@@ -16,6 +16,7 @@ import tazuna.{
 import tazuna/bag.{type Bag}
 import tazuna/duration
 import tazuna/instant.{type Instant}
+import tazuna/string
 import tazuna/table.{type Table}
 
 pub type Status {
@@ -182,7 +183,7 @@ pub fn place_order() -> tazuna.Command(
     accepts: fn(input: NewOrder) {
       [
         #("customer is named", input.customer != ""),
-        #("email is given", tazuna.length(input.email) >= 3),
+        #("email is given", string.length(input.email) >= 3),
         #("address is given", input.address != ""),
         #("at least one line", bag.size(input.lines) >= 1),
         #(

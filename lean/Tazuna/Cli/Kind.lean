@@ -130,7 +130,7 @@ deriving DecidableEq
 inductive Tazuna.UndecidedKind : Type
   /-- The solver answered unknown: its resource limit ran out, or it could not decide the question. What makes a
   question hard is in the spec: `*`, `/` or `%` between two values neither of which is a literal (nonlinear
-  arithmetic), and strings joined with `<>`, measured with `length` or put in order (bag items, machine keys). A
+  arithmetic), and strings joined with `<>`, measured with `string.length` or put in order (bag items, machine keys). A
   smaller scope or a larger `resource_limit` may decide it. -/
   | unknown
   /-- The spec uses what the encoding has no terms for, verify ran out of tries to bind the trace's names to the
