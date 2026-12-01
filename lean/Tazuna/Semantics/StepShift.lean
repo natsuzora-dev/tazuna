@@ -1,4 +1,4 @@
-import Tazuna.Semantics.StepRename
+import Tazuna.Semantics.StepReorder
 import Tazuna.Semantics.ShiftOrder
 
 /-! The step does not read the order a bag or table is stored in, the names its counters and wire ids happen to have,
@@ -9,7 +9,7 @@ far, and every other part relates item by item, in the same order: instances, pe
 events and out lines (`StateRen`). Where `R` keeps the order of the counters it relates (`PBij.Mono`), as numbering
 them by rank does, stepping such states on such inputs gives such results (`step_ren`). No spec can write an instant
 or a counter, and the canonical order compares fresh ids only by their counters' order, so a step can only move,
-compare and copy what it is given (Lamport, "Real-Time Model Checking is Really Simple", 2005). `StepRename` relates
+compare and copy what it is given (Lamport, "Real-Time Model Checking is Really Simple", 2005). `StepReorder` relates
 the collections only as multisets, since a renaming that reorders counters reorders keys; one that keeps their order
 keeps the canonical order of instance keys (`machineStep`, `Ty.cmp_shift`), so every effect starts, every own command
 runs and every wire id is given in the same order. -/

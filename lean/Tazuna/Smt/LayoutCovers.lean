@@ -110,7 +110,7 @@ theorem ty_same_iff (a b : Ty) : (Ty.same a b).isSome = true ↔ a = b :=
   ⟨eq_of_same, fun h => h ▸ Ty_same_self a⟩
 
 theorem requestShapesAt_site {ds : List (String × ExternalDeclaredV)} {e : Ty} {P : List AnySite} {sh : RequestShape e}
-    (h : sh ∈ requestShapesAt ds e P) : (⟨sh.answerΓ, _, sh.onAnswer.toSource⟩ : AnySite) ∈ P := by
+    (h : sh ∈ requestShapesAt ds e P) : sh.onAnswer.any ∈ P := by
   simp only [requestShapesAt, List.mem_flatMap] at h
   obtain ⟨⟨x, d⟩, -, hd⟩ := h
   cases d with
@@ -129,8 +129,8 @@ theorem requestShapesAt_site {ds : List (String × ExternalDeclaredV)} {e : Ty} 
     · cases hs
   | command | query | source => simp at hd
 
-theorem mem_eventTys {p : ProgramParts} {v : ServiceV} {Γ : List Ty} {u e : Ty} {s : Site Γ (.fn [u] (.list e))}
-    (h : (⟨Γ, _, s.toSource⟩ : AnySite) ∈ p.sites) : e ∈ eventTys p v := by
+theorem mem_eventTys {p : ProgramParts} {v : ServiceV} {Γ : List Ty} {u e : Ty} {s : DataSite Γ (.fn [u] (.list e))}
+    (h : s.any ∈ p.sites) : e ∈ eventTys p v := by
   unfold eventTys
   rw [mem_dedupBy ty_same_iff]
   exact List.mem_cons_of_mem _ (List.mem_filterMap.2 ⟨_, h, rfl⟩)
@@ -262,8 +262,8 @@ variable {G : List Ty}
 /-- A source of `D` whose captured types and body's node types are among `T`, whose body's sites are among `S`
 and handles among `Hs`. -/
 def Inside (D : Defs G) (T : List Ty) (S : List AnySite) (Hs : List HandleSite) (s : AnySite) : Prop :=
-  (∀ u ∈ s.1, u ∈ T) ∧ (∀ u ∈ Expr.tys s.2.2.body, u ∈ T) ∧ (∀ x ∈ Expr.sites s.2.2.defs s.2.2.body, x ∈ S) ∧
-    (∀ h ∈ Expr.handles s.2.2.body, h ∈ Hs) ∧ s.2.2.G = G ∧ HEq s.2.2.defs D
+  (∀ u ∈ s.1, u ∈ T) ∧ (∀ u ∈ Expr.tys s.source.body, u ∈ T) ∧ (∀ x ∈ Expr.sites s.source.defs s.source.body, x ∈ S) ∧
+    (∀ h ∈ Expr.handles s.source.body, h ∈ Hs) ∧ s.source.G = G ∧ HEq s.source.defs D
 
 theorem Inside.mono {D : Defs G} {T T' : List Ty} {S S' : List AnySite} {Hs Hs' : List HandleSite} {s : AnySite}
     (h : Inside D T S Hs s) (hT : ∀ u ∈ T, u ∈ T') (hS : ∀ x ∈ S, x ∈ S') (hH : ∀ x ∈ Hs, x ∈ Hs') :
@@ -434,7 +434,7 @@ variable {G : List Ty} (D : Defs G)
 mutual
 /-- The globals a site's body reads are among the ones the expression that writes it reads. -/
 theorem Expr.globals_inside : {Γ : List Ty} → {t : Ty} → (e : Expr G Γ t) → ∀ s ∈ Expr.sites D e,
-    ∀ i ∈ Expr.globals s.2.2.body, i ∈ e.globals
+    ∀ i ∈ Expr.globals s.source.body, i ∈ e.globals
   | _, _, .int _, _, h, _, _ | _, _, .str _, _, h, _, _ | _, _, .var _, _, h, _, _ | _, _, .global _, _, h, _, _
   | _, _, .prim .., _, h, _, _ => by simp [Expr.sites] at h
   | _, _, .ctor _ es, s, h, i, hi | _, _, .tuple es, s, h, i, hi => Exprs.globals_inside es s h i hi
@@ -469,26 +469,26 @@ theorem Expr.globals_inside : {Γ : List Ty} → {t : Ty} → (e : Expr G Γ t) 
     · exact .inl (Exprs.globals_inside env s h i hi)
     · exact .inr (Expr.globals_inside body s h i hi)
 theorem Exprs.globals_inside : {Γ ts : List Ty} → (es : Exprs G Γ ts) → ∀ s ∈ Exprs.sites D es,
-    ∀ i ∈ Expr.globals s.2.2.body, i ∈ Exprs.globals es
+    ∀ i ∈ Expr.globals s.source.body, i ∈ Exprs.globals es
   | _, _, .nil, _, h, _, _ => nomatch h
   | _, _, .cons e es, s, h, i, hi => by
     simp only [Exprs.sites, List.mem_append] at h; simp only [Exprs.globals, List.mem_append]
     exact h.elim (fun h => .inl (Expr.globals_inside e s h i hi)) (fun h => .inr (Exprs.globals_inside es s h i hi))
 theorem Items.globals_inside : {Γ : List Ty} → {t : Ty} → (es : Items G Γ t) → ∀ s ∈ Items.sites D es,
-    ∀ i ∈ Expr.globals s.2.2.body, i ∈ Items.globals es
+    ∀ i ∈ Expr.globals s.source.body, i ∈ Items.globals es
   | _, _, .nil, _, h, _, _ => nomatch h
   | _, _, .cons e es, s, h, i, hi => by
     simp only [Items.sites, List.mem_append] at h; simp only [Items.globals, List.mem_append]
     exact h.elim (fun h => .inl (Expr.globals_inside e s h i hi)) (fun h => .inr (Items.globals_inside es s h i hi))
 theorem Patch.globals_inside : {Γ ts : List Ty} → (p : Patch G Γ ts) → ∀ s ∈ Patch.sites D p,
-    ∀ i ∈ Expr.globals s.2.2.body, i ∈ Patch.globals p
+    ∀ i ∈ Expr.globals s.source.body, i ∈ Patch.globals p
   | _, _, .nil, _, h, _, _ => nomatch h
   | _, _, .keep rest, s, h, i, hi => Patch.globals_inside rest s h i hi
   | _, _, .set e rest, s, h, i, hi => by
     simp only [Patch.sites, List.mem_append] at h; simp only [Patch.globals, List.mem_append]
     exact h.elim (fun h => .inl (Expr.globals_inside e s h i hi)) (fun h => .inr (Patch.globals_inside rest s h i hi))
 theorem Clauses.globals_inside : {Γ : List Ty} → {t r : Ty} → {sh : List Shape} → {ne : Bool} → (cs : Clauses G Γ t r sh ne) →
-    ∀ s ∈ Clauses.sites D cs, ∀ i ∈ Expr.globals s.2.2.body, i ∈ Clauses.globals cs
+    ∀ s ∈ Clauses.sites D cs, ∀ i ∈ Expr.globals s.source.body, i ∈ Clauses.globals cs
   | _, _, _, _, _, .nil, _, h, _, _ => nomatch h
   | _, _, _, _, _, .cons _ body rest, s, h, i, hi => by
     simp only [Clauses.sites, List.mem_append] at h; simp only [Clauses.globals, List.mem_append]
@@ -506,7 +506,7 @@ end
 /-- What `f` collects of a site's body is among what it collects of the expression that writes it: true of the sites
 and of the handles (`Expr.inside`). -/
 def Nested {α : Type} (f : Collect α) : Prop :=
-  ∀ {G Γ : List Ty} {t : Ty} (D : Defs G) (e : Expr G Γ t), ∀ s ∈ Expr.sites D e, ∀ y ∈ f s.2.2.defs s.2.2.body,
+  ∀ {G Γ : List Ty} {t : Ty} (D : Defs G) (e : Expr G Γ t), ∀ s ∈ Expr.sites D e, ∀ y ∈ f s.source.defs s.source.body,
     y ∈ f D e
 
 theorem nested_sites : Nested sitesC := fun D e s hs y hy =>
@@ -516,11 +516,11 @@ theorem nested_handles : Nested handlesC := fun D e s hs y hy =>
   (Expr.inside D e s hs).2.2.2.1 y hy
 
 theorem inside_defs {G Γ : List Ty} {t : Ty} {D : Defs G} {e : Expr G Γ t} {s : AnySite} (hs : s ∈ Expr.sites D e) :
-    s.2.2.G = G ∧ HEq s.2.2.defs D := (Expr.inside D e s hs).2.2.2.2
+    s.source.G = G ∧ HEq s.source.defs D := (Expr.inside D e s hs).2.2.2.2
 
 /-- What a site that a global's value holds uses is among what that global uses. -/
 theorem Defs.usesAt_closed {α : Type} {f : Collect α} (hf : Nested f) : {G : List Ty} → (D : Defs G) → (i : Nat) →
-    ∀ s ∈ D.usesAt sitesC i, ∀ y ∈ s.2.2.body.uses f s.2.2.defs, y ∈ D.usesAt f i
+    ∀ s ∈ D.usesAt sitesC i, ∀ y ∈ s.source.body.uses f s.source.defs, y ∈ D.usesAt f i
   | [], .nil, _, s, hs, _, _ => by simp [Defs.usesAt, Defs.uses] at hs
   | _ :: _, .snoc defs _ body, 0, s, hs, y, hy => by
     simp only [Defs.usesAt, Defs.uses, List.getD_cons_zero, Expr.usesWith, sitesC, List.mem_append,
@@ -542,7 +542,7 @@ theorem Defs.usesAt_closed {α : Type} {f : Collect α} (hf : Nested f) : {G : L
 
 /-- What a site an expression uses uses is among what the expression uses. -/
 theorem Expr.uses_closed {α : Type} {f : Collect α} (hf : Nested f) {G Γ : List Ty} {t : Ty} {D : Defs G}
-    {e : Expr G Γ t} {s : AnySite} (hs : s ∈ e.uses sitesC D) : ∀ y ∈ s.2.2.body.uses f s.2.2.defs, y ∈ e.uses f D := by
+    {e : Expr G Γ t} {s : AnySite} (hs : s ∈ e.uses sitesC D) : ∀ y ∈ s.source.body.uses f s.source.defs, y ∈ e.uses f D := by
   intro y hy
   simp only [Expr.uses, Expr.usesWith, sitesC, List.mem_append, List.mem_flatMap] at hs ⊢
   rcases hs with hs | ⟨j, hj, hs⟩
@@ -642,8 +642,8 @@ def DefsOk (L : Layout) (P : List AnySite) (ds : List (String × ExternalDeclare
 handles accepted, and the definitions it sees are covered. -/
 def SiteOk (L : Layout) (P : List AnySite) (ds : List (String × ExternalDeclaredV)) (H : List HandleSite) (s : AnySite) :
     Prop :=
-  (∀ u ∈ s.1, Avail L u) ∧ (∀ u ∈ Expr.tys s.2.2.body, Avail L u) ∧ (∀ x ∈ Expr.sites s.2.2.defs s.2.2.body, x ∈ P) ∧
-    (∀ h ∈ Expr.handles s.2.2.body, HandleOk ds H h) ∧ DefsOk L P ds H s.2.2.defs
+  (∀ u ∈ s.1, Avail L u) ∧ (∀ u ∈ Expr.tys s.source.body, Avail L u) ∧ (∀ x ∈ Expr.sites s.source.defs s.source.body, x ∈ P) ∧
+    (∀ h ∈ Expr.handles s.source.body, HandleOk ds H h) ∧ DefsOk L P ds H s.source.defs
 
 theorem defsOk_init {G : List Ty} {defs : Defs G} {u0 : Ty} {body : Expr G [] u0}
     (h : DefsOk L P ds H (defs.snoc u0 body)) : DefsOk L P ds H defs :=
@@ -704,10 +704,10 @@ theorem envCodes_ok : (Γ : List Ty) → (ρ : Ty.dens Γ) → (σ : Codes Γ) �
 
 /-- A source's code over codes of its captured values has no gap behind it, where its body's node types are
 available and what it uses is covered. -/
-theorem AnySite.code_sound (hC : Covers L P ds) (s : AnySite) (hb : ∀ u ∈ Expr.tys s.2.2.body, Avail L u)
-    (hu : UsesOk L P ds H s.2.2.defs s.2.2.body) (hw : ∀ x ∈ s.2.2.body.uses sendsC s.2.2.defs, x.Covered L P H) (σ : Codes s.1)
-    (hσ : CodesOk L P ds H s.1 σ) : Sound (fun p => CodeOk L P ds H s.2.1 p.1) (s.2.2.code L σ) :=
-  encode_sound s.2.2.defs (s.2.2.defs.encode L) hC s.2.2.body σ hσ hb (fun x h => hu.2.1 x (List.mem_append_left _ h))
+theorem AnySite.code_sound (hC : Covers L P ds) (s : AnySite) (hb : ∀ u ∈ Expr.tys s.source.body, Avail L u)
+    (hu : UsesOk L P ds H s.source.defs s.source.body) (hw : ∀ x ∈ s.source.body.uses sendsC s.source.defs, x.Covered L P H) (σ : Codes s.1)
+    (hσ : CodesOk L P ds H s.1 σ) : Sound (fun p => CodeOk L P ds H s.t p.1) (s.source.code L σ) :=
+  encode_sound s.source.defs (s.source.defs.encode L) hC s.source.body σ hσ hb (fun x h => hu.2.1 x (List.mem_append_left _ h))
     (fun h hm => hu.2.2 h (List.mem_append_left _ hm)) (fun x hx => hw x (List.mem_append_left _ hx))
     (globs_of_uses hC hu hw)
 
@@ -742,7 +742,7 @@ theorem sites_ofService (c : CheckedSpec) {v : ServiceV} {bnd : BoundsV v.record
 /-- A site's code over related captured values has no gap behind it. -/
 def SiteCodeOk (L : Layout) (P : List AnySite) (ds : List (String × ExternalDeclaredV)) (H : List HandleSite) (s : AnySite) :
     Prop :=
-  ∀ σ : Codes s.1, CodesOk L P ds H s.1 σ → Sound (fun p => CodeOk L P ds H s.2.1 p.1) (s.2.2.code L σ)
+  ∀ σ : Codes s.1, CodesOk L P ds H s.1 σ → Sound (fun p => CodeOk L P ds H s.t p.1) (s.source.code L σ)
 
 section
 variable {v : ServiceV}
@@ -799,13 +799,13 @@ runs (`rootFuns`) has a code with no layout gap behind it over codes of its capt
 of the program's sites or handles. -/
 theorem AnySite.code_ofService (c : CheckedSpec) {v : ServiceV} {bnd : BoundsV v.records} (s : AnySite)
     (h : SiteOk (Layout.ofService c.program.defs v bnd) c.P v.declared c.program.defs.handles s)
-    {r : AnyClosure} (hr : r ∈ rootFuns v) (hS : ∀ x ∈ s.2.2.body.uses sitesC s.2.2.defs, x ∈ r.2.uses sitesC)
-    (hH : ∀ x ∈ s.2.2.body.uses handlesC s.2.2.defs, x ∈ r.2.uses handlesC) (hW : ∀ x ∈ s.2.2.body.uses sendsC s.2.2.defs, x ∈ rootSends r)
-    (hfree : s.2.1.phFree = true) (σ : Codes s.1)
-    (hσ : CodesOk (Layout.ofService c.program.defs v bnd) (s.2.2.body.uses sitesC s.2.2.defs) v.declared
-      (s.2.2.body.uses handlesC s.2.2.defs) s.1 σ) :
-    Sound (fun p => CodeOk (Layout.ofService c.program.defs v bnd) c.P v.declared c.program.defs.handles s.2.1 p.1)
-      (s.2.2.code (Layout.ofService c.program.defs v bnd) σ) := by
+    {r : AnyClosure} (hr : r ∈ rootFuns v) (hS : ∀ x ∈ s.source.body.uses sitesC s.source.defs, x ∈ r.2.uses sitesC)
+    (hH : ∀ x ∈ s.source.body.uses handlesC s.source.defs, x ∈ r.2.uses handlesC) (hW : ∀ x ∈ s.source.body.uses sendsC s.source.defs, x ∈ rootSends r)
+    (hfree : s.t.phFree = true) (σ : Codes s.1)
+    (hσ : CodesOk (Layout.ofService c.program.defs v bnd) (s.source.body.uses sitesC s.source.defs) v.declared
+      (s.source.body.uses handlesC s.source.defs) s.1 σ) :
+    Sound (fun p => CodeOk (Layout.ofService c.program.defs v bnd) c.P v.declared c.program.defs.handles s.t p.1)
+      (s.source.code (Layout.ofService c.program.defs v bnd) σ) := by
   have hu := usesOk_of_defsOk h.2.2.2.2 h.2.2.1 h.2.2.2.1
   have hC := covers_uses (bnd := bnd) c.program.defs.parts v hu.2.1
   have hw := sends_covered (bnd := bnd) c.program.defs.parts v hr hS hH hu.2.1
@@ -816,10 +816,10 @@ theorem AnySite.code_ofService (c : CheckedSpec) {v : ServiceV} {bnd : BoundsV v
 `ensures` and an own command's `on_answer` are, has a code with no layout gap behind it in each service's layout: it
 is read against what it uses, which the layout covers, and its type, data, reads none of the program's sites or
 handles. -/
-theorem Site.code_ofService (c : CheckedSpec) {v : ServiceV} {bnd : BoundsV v.records} (hv : v ∈ c.spec.services)
-    {Γ : List Ty} {t : Ty} (s : Site Γ t) (hs : ⟨Γ, t, s.toSource⟩ ∈ c.P)
-    (hr : ∃ r ∈ rootFuns v, ⟨Γ, t, s.toSource⟩ ∈ r.2.uses sitesC) :
-    SiteCodeOk (Layout.ofService c.program.defs v bnd) c.P v.declared c.program.defs.handles ⟨Γ, t, s.toSource⟩ :=
+theorem DataSite.code_ofService (c : CheckedSpec) {v : ServiceV} {bnd : BoundsV v.records} (hv : v ∈ c.spec.services)
+    {Γ : List Ty} {t : Ty} (s : DataSite Γ t) (hs : s.any ∈ c.P)
+    (hr : ∃ r ∈ rootFuns v, s.any ∈ r.2.uses sitesC) :
+    SiteCodeOk (Layout.ofService c.program.defs v bnd) c.P v.declared c.program.defs.handles s.any :=
     fun σ hσ => by
   obtain ⟨r, hr, hsr⟩ := hr
   exact AnySite.code_ofService c _ (sites_ofService c hv _ hs) hr (Expr.uses_closed nested_sites hsr)

@@ -458,4 +458,7 @@ theorem Ty_samess_self : (vs : List (List Ty)) → (Ty.samess vs vs).isSome = tr
     simp [Ty.samess, e, e']
 end
 
+theorem Ty_same_rfl (t : Ty) : Ty.same t t = some ⟨rfl⟩ := by
+  obtain ⟨x, e⟩ := Option.isSome_iff_exists.1 (Ty_same_self t); rw [e]
+
 end Tazuna.Ir

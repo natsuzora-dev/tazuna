@@ -20,7 +20,7 @@ section
 variable {G : List Ty}
 
 /-- The types a site captures and computes with. -/
-def _root_.Tazuna.Ir.AnySite.tys (s : AnySite) : List Ty := s.1 ++ Expr.tys s.2.2.body
+def _root_.Tazuna.Ir.AnySite.tys (s : AnySite) : List Ty := s.1 ++ Expr.tys s.source.body
 
 /-- The types a model's definition gives a layout: those its kept functions capture and compute with, as a create
 bound's table is read through its code, and none of the model's own values, which are no state, input or effect of a
@@ -87,7 +87,7 @@ def eventTys (p : ProgramParts) (v : ServiceV) : List Ty :=
 /-- The sites of `P` a send's `on_answer` can be at. -/
 def _root_.Tazuna.Ir.SendSite.sitesIn (w : SendSite) (P : List AnySite) : List AnySite :=
   match w.site with
-  | some s => P.filter (·.2.2.site == s)
+  | some s => P.filter (·.source.site == s)
   | none => P
 
 /-- The own kinds a send can make in a function that uses the sites `P` and the handles `H`. -/

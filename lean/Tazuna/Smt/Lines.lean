@@ -1,6 +1,6 @@
 import Tazuna.Smt.OwnCoded
 import Tazuna.Smt.Verdict
-import Tazuna.Semantics.Interleave
+import Tazuna.Semantics.Settle
 
 /-! T5 from the commute lines' answers, scoped to the slots, as every verdict is: where each listed commute target
 reads `Prove.withinBounds` and the steps it names fit, every order of a cascade ends as `settle`

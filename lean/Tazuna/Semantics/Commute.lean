@@ -282,7 +282,7 @@ theorem cascade_commutes (hv : v.Equivariant) {J : Acc v → Prop}
     rcases hl with ⟨h1, -⟩ | ⟨_, c', _, h1, h2, -⟩
     · rw [hC1] at h1; exact h1.elim
     · exact Diamond.Agree.mono (fun h => Same.mono hf0 hn0 h)
-        ((hp.1 c' h2).trans Diamond.Closure.equiv ((hac C1 hC1).symm Diamond.Closure.equiv))
+        ((hp.1 c' h2).trans Diamond.EqvGen.equiv ((hac C1 hC1).symm Diamond.EqvGen.equiv))
   · refine ⟨⟨_, hk⟩, ?_⟩
     rw [hpb]
     simp only [ownSys, Fin.getElem_fin] at he
@@ -304,7 +304,7 @@ theorem cascade_agrees (hv : v.Equivariant) {J : Acc v → Prop} (hJ : Diamond.P
     (fuel : Nat) (a : Acc v) (ha : Supp a) (haJ : J a) {r : Except Fault (Acc v)}
     (hr : Diamond.Runs (ownSys T v) fuel a r) :
     Diamond.Agree (Same a.state.fresh a.state.nextId) r (settle T fuel a) :=
-  settle_agrees T Diamond.Closure.equiv (ownSys_simulates T hv _ _) (cascade_commutes T hv hP _ _)
+  settle_agrees T Diamond.EqvGen.equiv (ownSys_simulates T hv _ _) (cascade_commutes T hv hP _ _)
     (fun b i c hb hc => ⟨suppFrom_preserved T hv _ _ b i c hb.1 hc, hJ b i c hb.2 hc⟩) fuel a
     ⟨⟨ha, Nat.le_refl _, Nat.le_refl _⟩, haJ⟩ hr
 

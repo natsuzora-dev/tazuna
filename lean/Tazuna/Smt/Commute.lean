@@ -760,7 +760,7 @@ theorem commute_terms {P : List AnySite} (chk : Checked P T v) (hv : v.Equivaria
       have h2 := hac d hd
       rw [hD] at h2
       rw [hA]
-      exact Diamond.Agree.trans Diamond.Closure.equiv (Or.inl (show Diamond.Lift _ (.ok A) (.ok D) from hsame)) h2
+      exact Diamond.Agree.trans Diamond.EqvGen.equiv (Or.inl (show Diamond.Lift _ (.ok A) (.ok D) from hsame)) h2
   · have hfb1 : Holds M b1.fault := (fault_iff_of_encode eC1.2 hc3).2 ⟨g, hg⟩
     have ha2 : Holds M a2.fault := Classical.byContradiction fun h =>
       hv1 ((holds_or _ _).2 (.inl ((holds_and _ _).2 ⟨hfb1, (holds_not _).2 h⟩)))

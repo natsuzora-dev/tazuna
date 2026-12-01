@@ -1,5 +1,5 @@
 import Tazuna.Semantics.CommuteOrders
-import Tazuna.Semantics.StepRen
+import Tazuna.Semantics.StepShift
 
 /-! `commuteOrders` reads steps in progress that a renaming `step_ren` takes relates alike (`commuteOrders_ren`): the
 runs it compares relate under the same renaming (`runOwn_ren`, `canonOther_ren`), and two terms it compares stay

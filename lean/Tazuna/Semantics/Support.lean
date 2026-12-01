@@ -1,4 +1,4 @@
-import Tazuna.Semantics.StepRename
+import Tazuna.Semantics.StepReorder
 
 /-! What a step in progress holds names only below its counter. A renaming that leaves the counters below `n` as they
 are (`PBij.Fixes`) relates such a value to itself; for stored data it is enough that the value relates to anything

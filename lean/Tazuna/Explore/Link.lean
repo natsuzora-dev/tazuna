@@ -1,7 +1,7 @@
 import Tazuna.Explore.Search
 import Tazuna.Semantics.Checked
 import Tazuna.Explore.KeyRead
-import Tazuna.Semantics.StepRen
+import Tazuna.Semantics.StepShift
 
 /-! Nodes with equal keys are related by a renaming `step_ren` takes (`key_link`): the renaming that relates the
 counters, and the wire ids, each key renames alike, with instants moved from one state's time to the other's. -/
@@ -65,7 +65,7 @@ theorem senderShape_comparable {n : String} {t : Ty} {k : t.den0} : {ks : List T
     simpa [Ty.comparable, Ty.comparables] using hc
   | _, .reaction _, (), _, h => by simp [SenderShape.sender] at h
 
-theorem ensuresFn_comparable {i o : Ty} {j : Option Ty} : (k : Ensures (fun t => (Γ : List Ty) × Site Γ t) i o j) →
+theorem ensuresFn_comparable {i o : Ty} {j : Option Ty} : (k : Ensures (fun t => (Γ : List Ty) × DataSite Γ t) i o j) →
     (env : (Ty.tuple k.capturedΓ).den0) → (Ty.tuple k.capturedΓ).comparable = true →
     ∀ f ∈ (k.fn env).get?, (Ty.tuple f.Γ).comparable = true
   | .command, _, _, _, hf => by cases hf

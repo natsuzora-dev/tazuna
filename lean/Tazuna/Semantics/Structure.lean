@@ -16,7 +16,7 @@ structure Source (Γ : List Ty) (t : Ty) where
   body : Expr G Γ t
 
 /-- A site (`Expr.close`): a source whose function is data. -/
-structure Site (Γ : List Ty) (t : Ty) extends Source Γ t where
+structure DataSite (Γ : List Ty) (t : Ty) extends Source Γ t where
   ht : t.isData = true
 
 /-- The closure record of defunctionalization: which function it is (its source) and the data values `env` it
@@ -37,22 +37,31 @@ structure EffectFun (ps : List Ty) (r : Ty) extends Closure (.fn ps r) where
   hr : r.isData = false
 
 /-- The site a kept function is written at. -/
-abbrev Fun.toSite {t : Ty} (f : Fun t) : Site f.Γ t := ⟨f.source, f.ht⟩
+abbrev Fun.toDataSite {t : Ty} (f : Fun t) : DataSite f.Γ t := ⟨f.source, f.ht⟩
 
 /-- The kept function written at the site `s` with the captured values `env`. -/
-def Site.fn {Γ : List Ty} {t : Ty} (s : Site Γ t) (env : (Ty.tuple Γ).den0) : Fun t := ⟨⟨Γ, s.toSource, env⟩, s.ht⟩
+def DataSite.fn {Γ : List Ty} {t : Ty} (s : DataSite Γ t) (env : (Ty.tuple Γ).den0) : Fun t := ⟨⟨Γ, s.toSource, env⟩, s.ht⟩
 
 /-- A site of either kind (`Expr.close`, `Expr.closeEffect`): where a kept function is written, with its type and
 source. The kinds differ only in typing evidence, which the type itself decides (`dataSites`). -/
-abbrev AnySite := (Γ : List Ty) × (t : Ty) × Source Γ t
+structure AnySite where
+  Γ : List Ty
+  t : Ty
+  source : Source Γ t
 
-/-- The sites whose function is data, each as a `Site`: the kept functions an answer can reach and a pending entry
+/-- The site record of a kept function. -/
+def Closure.asSite {t : Ty} (f : Closure t) : AnySite := ⟨f.Γ, t, f.source⟩
+
+/-- A data site as a site of either kind. -/
+abbrev DataSite.any {Γ : List Ty} {t : Ty} (s : DataSite Γ t) : AnySite := ⟨Γ, t, s.toSource⟩
+
+/-- The sites whose function is data, each as a `DataSite`: the kept functions an answer can reach and a pending entry
 can hold. A kept function returning effects is no data (`Expr.closeEffect`), so its sites are not among them. -/
-def dataSites (sites : List AnySite) : List ((Γ : List Ty) × (t : Ty) × Site Γ t) :=
+def dataSites (sites : List AnySite) : List ((Γ : List Ty) × (t : Ty) × DataSite Γ t) :=
   sites.filterMap fun ⟨Γ, t, s⟩ => if ht : t.isData then some ⟨Γ, t, ⟨s, ht⟩⟩ else none
 
-theorem mem_dataSites {sites : List AnySite} {x : (Γ : List Ty) × (t : Ty) × Site Γ t} :
-    x ∈ dataSites sites ↔ (⟨x.1, x.2.1, x.2.2.toSource⟩ : AnySite) ∈ sites := by
+theorem mem_dataSites {sites : List AnySite} {x : (Γ : List Ty) × (t : Ty) × DataSite Γ t} :
+    x ∈ dataSites sites ↔ x.2.2.any ∈ sites := by
   obtain ⟨Γ, t, ⟨s, ht⟩⟩ := x
   simp only [dataSites, List.mem_filterMap]
   constructor
@@ -639,5 +648,68 @@ theorem Fun.args_data {ps : List Ty} {r : Ty} (f : Fun (.fn ps r)) : (Ty.tuple p
   have := f.ht
   simp only [Ty.isData, Bool.and_eq_true] at this ⊢
   exact this.1
+
+section
+variable {r e : Ty}
+
+theorem MachineV.key_data (m : MachineV r e) : m.key.isData = true := by
+  have h := m.on.ht
+  simp only [Ty.machineCtx, Ty.isData, Ty.isDatas, Ty.isDatass, Bool.and_eq_true] at h
+  exact h.1.1.1.1
+theorem MachineV.state_data (m : MachineV r e) : m.state.isData = true := by
+  have h := m.on.ht
+  simp only [Ty.machineCtx, Ty.isData, Ty.isDatas, Ty.isDatass, Bool.and_eq_true] at h
+  exact h.1.1.1.2.1
+theorem MachineV.records_data (m : MachineV r e) : r.isData = true := by
+  have h := m.on.ht
+  simp only [Ty.machineCtx, Ty.isData, Ty.isDatas, Ty.isDatass, Bool.and_eq_true] at h
+  exact h.1.1.1.2.2.1
+theorem MachineV.table_data (m : MachineV r e) : m.table.isData = true := by
+  simp [MachineV.table, Ty.isData, m.key_data, m.state_data]
+
+theorem MachineV.inv_data (m : MachineV r e) : (Ty.fn [Ty.machineCtx m.key m.state r] Ty.rules).isData = true :=
+  m.invariants.ht
+
+theorem MachineV.ctx_data (m : MachineV r e) : (Ty.machineCtx m.key m.state r).isData = true := by
+  have h := m.invariants.ht
+  simp only [Ty.isData, Ty.isDatas, Bool.and_eq_true] at h
+  exact h.1.1
+
+theorem MachineV.timer_data (m : MachineV r e) : (Ty.option (Ty.timer m.state)).isData = true := by
+  simp [Ty.option, Ty.timer, Ty.isData, Ty.isDatas, Ty.isDatass, m.state_data]
+
+theorem MachineV.next_data (m : MachineV r e) : (Ty.next m.state).isData = true := by
+  simp [Ty.next, Ty.isData, Ty.isDatas, Ty.isDatass, m.state_data]
+
+theorem MachineV.event_data (m : MachineV r e) : e.isData = true := by
+  have h := m.on.ht
+  simp only [Ty.isData, Ty.isDatas, Bool.and_eq_true] at h
+  exact h.1.2.1
+
+theorem MachineV.tctx_data (m : MachineV r e) : (Ty.timerCtx m.key m.state r).isData = true := by
+  simp [Ty.timerCtx, Ty.isData, Ty.isDatas, Ty.isDatass, m.key_data, m.state_data, m.records_data]
+
+theorem ServiceV.records_data (v : ServiceV) : v.records.isData = true := by
+  have h := v.apply.ht
+  simp only [Ty.isData, Ty.isDatas, Bool.and_eq_true] at h
+  exact h.2
+theorem ServiceV.event_data (v : ServiceV) : v.event.isData = true := by
+  have h := v.apply.ht
+  simp only [Ty.isData, Ty.isDatas, Bool.and_eq_true] at h
+  exact h.1.2.1
+theorem CommandV.input_data {r e c : Ty} (x : CommandV r e c) : x.input.isData = true := by
+  have h := x.accepts.ht
+  simp only [Ty.isData, Ty.isDatas, Bool.and_eq_true] at h
+  exact h.1.1
+theorem QueryV.input_data {r c : Ty} (q : QueryV r c) : q.input.isData = true := by
+  have h := q.accepts.ht
+  simp only [Ty.isData, Ty.isDatas, Bool.and_eq_true] at h
+  exact h.1.1
+theorem SubscriptionV.event_data {e : Ty} (x : SubscriptionV e) : x.event.isData = true := by
+  have h := x.wrap.ht
+  simp only [Ty.isData, Ty.isDatas, Bool.and_eq_true] at h
+  exact h.1.1
+
+end
 
 end Tazuna.Ir

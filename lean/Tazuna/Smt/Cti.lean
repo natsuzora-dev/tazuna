@@ -11,8 +11,8 @@ open Tazuna.Ir
 section
 variable {v : ServiceV}
 
-theorem ensuresFn_mem {i o : Ty} {j : Option Ty} : (k : Ensures (fun t => (Γ : List Ty) × Site Γ t) i o j) →
-    (env : (Ty.tuple k.capturedΓ).den0) → ∀ f ∈ (k.fn env).get?, ∃ s ∈ k.get?, f.asSite = ⟨s.1, _, s.2.toSource⟩
+theorem ensuresFn_mem {i o : Ty} {j : Option Ty} : (k : Ensures (fun t => (Γ : List Ty) × DataSite Γ t) i o j) →
+    (env : (Ty.tuple k.capturedΓ).den0) → ∀ f ∈ (k.fn env).get?, ∃ s ∈ k.get?, f.asSite = s.2.any
   | .command, _, _, hf => by cases hf
   | .query ⟨_, _⟩, _, _, hf => by cases hf; exact ⟨_, rfl, rfl⟩
 

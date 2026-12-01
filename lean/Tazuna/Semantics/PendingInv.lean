@@ -61,12 +61,12 @@ theorem atShapes_start {v : ServiceV} {snd : Sender} {r : RequestV v.event} (hs 
       | command =>
         have hf : (Ty.tuple [i, .tuple [], .tuple onA.Γ]).isData = true := by
           have h1 := onA.source.hΓ; simp only [Ty.isData, Ty.isDatas] at h1 ⊢; simp [hin, h1]
-        let rq : RequestShape v.event := ⟨x, n, i, o, some j, .command, onA.Γ, onA.toSite, hf⟩
+        let rq : RequestShape v.event := ⟨x, n, i, o, some j, .command, onA.Γ, onA.toDataSite, hf⟩
         have hrq : rq ∈ requestShapes v P := by
           simp only [requestShapes, requestShapesAt, List.mem_flatMap]
           refine ⟨(x, .externalCommand n i o j), hd, ?_⟩
           simp only [List.mem_filterMap]
-          exact ⟨⟨onA.Γ, onA.toSite⟩, mem_sitesOf_self hA, by split <;> first | rfl | contradiction⟩
+          exact ⟨⟨onA.Γ, onA.toDataSite⟩, mem_sitesOf_self hA, by split <;> first | rfl | contradiction⟩
         have h := atShapes_of hsd hks hrq id (Ty.up _ (PendingShape.hdata _) (kv, value, (), onA.env, ()))
         have e : PendingShape.pending { rq with ks, sender := sd, hks } id
             (Ty.up _ (PendingShape.hdata _) (kv, value, (), onA.env, ())) =
@@ -86,13 +86,13 @@ theorem atShapes_start {v : ServiceV} {snd : Sender} {r : RequestV v.event} (hs 
         have hf : (Ty.tuple [i, .tuple f.Γ, .tuple onA.Γ]).isData = true := by
           have h1 := onA.source.hΓ; have h2 := f.source.hΓ
           simp only [Ty.isData, Ty.isDatas] at h1 h2 ⊢; simp [hin, h1, h2]
-        let rq : RequestShape v.event := ⟨x, n, i, o, none, .query ⟨f.Γ, f.toSite⟩, onA.Γ, onA.toSite, hf⟩
+        let rq : RequestShape v.event := ⟨x, n, i, o, none, .query ⟨f.Γ, f.toDataSite⟩, onA.Γ, onA.toDataSite, hf⟩
         have hrq : rq ∈ requestShapes v P := by
           simp only [requestShapes, requestShapesAt, List.mem_flatMap]
           refine ⟨(x, .externalQuery n i o _), hd, ?_⟩
-          refine List.mem_flatMap.2 ⟨⟨f.Γ, f.toSite⟩, mem_sitesOf_self (hE f rfl), ?_⟩
+          refine List.mem_flatMap.2 ⟨⟨f.Γ, f.toDataSite⟩, mem_sitesOf_self (hE f rfl), ?_⟩
           simp only [List.mem_filterMap]
-          exact ⟨⟨onA.Γ, onA.toSite⟩, mem_sitesOf_self hA, by split <;> first | rfl | contradiction⟩
+          exact ⟨⟨onA.Γ, onA.toDataSite⟩, mem_sitesOf_self hA, by split <;> first | rfl | contradiction⟩
         have h := atShapes_of hsd hks hrq id (Ty.up _ (PendingShape.hdata _) (kv, value, f.env, onA.env, ()))
         have e : PendingShape.pending { rq with ks, sender := sd, hks } id
             (Ty.up _ (PendingShape.hdata _) (kv, value, f.env, onA.env, ())) =

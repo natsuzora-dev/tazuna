@@ -311,42 +311,6 @@ def handleAt {G Γ : List Ty} {ps : List Ty} {r : Ty} (f : Expr G Γ (.fn ps r))
   | .prim p ts _ => handleOf p ts name
   | _ => none
 
-section
-variable {G : List Ty}
-
-mutual
-/-- The handles an expression makes, nested functions included. -/
-def Expr.handles {Γ : List Ty} {t : Ty} : Expr G Γ t → List HandleSite
-  | .int _ | .str _ | .bool _ | .var _ | .global _ => []
-  -- A handle built-in passed as a value names whatever its caller gives it, which check cannot see.
-  | .prim p ts _ => (handleOf p ts none).toList
-  | .ctor _ es | .tuple es => Exprs.handles es
-  | .field _ _ _ e | .index e _ | .not e | .neg e | .lam e => Expr.handles e
-  | .update e p => Expr.handles e ++ Patch.handles p
-  | .call f args => match handleAt f args with
-    | some h => h :: Exprs.handles args
-    | none => Expr.handles f ++ Exprs.handles args
-  | .let_ e body | .bin _ e body => Expr.handles e ++ Expr.handles body
-  | .case e cs _ => Expr.handles e ++ Clauses.handles cs
-  | .list items => Items.handles items
-  | .close _ env _ _ body | .closeEffect _ env _ _ _ body => Exprs.handles env ++ Expr.handles body
-def Exprs.handles {Γ ts : List Ty} : Exprs G Γ ts → List HandleSite
-  | .nil => []
-  | .cons e es => Expr.handles e ++ Exprs.handles es
-def Items.handles {Γ : List Ty} {t : Ty} : Items G Γ t → List HandleSite
-  | .nil => []
-  | .cons e es => Expr.handles e ++ Items.handles es
-def Patch.handles {Γ ts : List Ty} : Patch G Γ ts → List HandleSite
-  | .nil => []
-  | .keep rest => Patch.handles rest
-  | .set e rest => Expr.handles e ++ Patch.handles rest
-def Clauses.handles {Γ : List Ty} {t r : Ty} {sh : List Shape} {ne : Bool} : Clauses G Γ t r sh ne → List HandleSite
-  | .nil => []
-  | .cons _ body rest => Expr.handles body ++ Clauses.handles rest
-  | .guarded _ g body rest => Expr.handles g ++ Expr.handles body ++ Clauses.handles rest
-end
-
-end
 
 section
 variable {G : List Ty}

@@ -415,6 +415,16 @@ def ownSys (v : ServiceV) : Diamond.Sys (Acc v) Fault where
 than `fuel` internal steps is a fault. -/
 def settle (fuel : Nat) (a : Acc v) : Except Fault (Acc v) := Diamond.first (ownSys T v) fuel a
 
+/-- `settle` is the run of the own cascade that always picks the first waiting effect, an order the spec does not
+write. Where waiting own effects commute in one step, up to an equivalence the own steps respect, every order of the
+own cascade ends as `settle` does, up to that equivalence, or both fault: the step's result does not depend on the
+order the semantics picked. -/
+theorem settle_agrees {I : Acc v → Prop} {E : Acc v → Acc v → Prop} (hE : Diamond.Equiv E)
+    (hS : Diamond.Simulates (ownSys T v) E) (hD : Diamond.Commutes (ownSys T v) I E)
+    (hI : Diamond.Preserved (ownSys T v) I) (fuel : Nat) (a : Acc v) (ha : I a) {r : Except Fault (Acc v)}
+    (hr : Diamond.Runs (ownSys T v) fuel a r) : Diamond.Agree E r (settle T fuel a) :=
+  Diamond.runs_agree hE hS hD hI fuel a ha hr (Diamond.runs_first _ fuel a)
+
 /-- The own cascade's run by the queue: none waiting ends it, and otherwise the head runs. -/
 theorem firstRun_own (fuel : Nat) (a : Acc v) : Diamond.firstRun (ownSys T v) fuel a = match a.own, fuel with
     | [], _ => ([a], .ok a)

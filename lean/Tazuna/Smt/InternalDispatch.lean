@@ -16,12 +16,12 @@ its `on_answer`, or nothing for a listed one whose `on_answer` site `P` lacks, w
 (`siteFor_reach`). -/
 inductive OwnShape (v : ServiceV) where
   | command (x : CommandV v.records v.event v.caller) (Γ : List Ty)
-      (site : Site Γ (Ty.fn [Ty.result Ty.nil x.rejection] (.list v.event)))
-  | query (x : QueryV v.records v.caller) (Γ : List Ty) (site : Site Γ (Ty.fn [x.output] (.list v.event)))
+      (site : DataSite Γ (Ty.fn [Ty.result Ty.nil x.rejection] (.list v.event)))
+  | query (x : QueryV v.records v.caller) (Γ : List Ty) (site : DataSite Γ (Ty.fn [x.output] (.list v.event)))
   | unreached (name : String)
 
 /-- The site of `P` of the type `t` that a kept function's code names. -/
-def siteFor (P : List AnySite) (t : Ty) (k : SiteKey) : Option ((Γ : List Ty) × Site Γ t) :=
+def siteFor (P : List AnySite) (t : Ty) (k : SiteKey) : Option ((Γ : List Ty) × DataSite Γ t) :=
   (sitesOf P t).find? fun s => siteMatch s.2 k
 
 /-- The shape of an own kind: the command or query `Step.runOwn` runs for its effects, and the site of `P` its
@@ -207,8 +207,8 @@ theorem siteFor_reach {P : List AnySite} {t : Ty} {k : SiteKey} {f : Fun t} (hP 
   simp only [hs, beq_self_eq_true, Bool.true_and] at this
   exact this (hΓ ▸ Ty_sames_self _)
 
-theorem siteFor_spec {P : List AnySite} {t : Ty} {k : SiteKey} {Γ : List Ty} {s : Site Γ t}
-    (h : siteFor P t k = some ⟨Γ, s⟩) : (⟨Γ, t, s.toSource⟩ : AnySite) ∈ P ∧ s.site = k.site ∧ Γ = k.Γ := by
+theorem siteFor_spec {P : List AnySite} {t : Ty} {k : SiteKey} {Γ : List Ty} {s : DataSite Γ t}
+    (h : siteFor P t k = some ⟨Γ, s⟩) : s.any ∈ P ∧ s.site = k.site ∧ Γ = k.Γ := by
   have hm := List.mem_of_find?_eq_some h
   have hs := List.find?_some h
   simp only [siteMatch, Bool.and_eq_true, beq_iff_eq] at hs

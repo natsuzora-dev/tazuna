@@ -251,13 +251,13 @@ theorem runs_agree {I : α → Prop} (hE : Equiv E) (hS : Simulates S E) (hD : C
               exact h1.trans hE ((Agree.trans hE hxx h2))
 
 /-- The equivalence `B` generates: what states are once every renaming and reordering `B` allows is chained. -/
-inductive Closure (B : α → α → Prop) : α → α → Prop
-  | base {a b : α} : B a b → Closure B a b
-  | refl (a : α) : Closure B a a
-  | symm {a b : α} : Closure B a b → Closure B b a
-  | trans {a b c : α} : Closure B a b → Closure B b c → Closure B a c
+inductive EqvGen (B : α → α → Prop) : α → α → Prop
+  | base {a b : α} : B a b → EqvGen B a b
+  | refl (a : α) : EqvGen B a a
+  | symm {a b : α} : EqvGen B a b → EqvGen B b a
+  | trans {a b c : α} : EqvGen B a b → EqvGen B b c → EqvGen B a c
 
-theorem Closure.equiv {B : α → α → Prop} : Equiv (Closure B) := ⟨.refl, .symm, .trans⟩
+theorem EqvGen.equiv {B : α → α → Prop} : Equiv (EqvGen B) := ⟨.refl, .symm, .trans⟩
 
 theorem Agree.mono {E E' : α → α → Prop} (h : ∀ {a b}, E a b → E' a b) : {x y : Except ε α} → Agree E x y → Agree E' x y
   | .ok _, .ok _, .inl hl => .inl (h hl)
@@ -272,10 +272,10 @@ theorem Agree.refl (hE : Equiv E) : (x : Except ε α) → Agree E x x
 /-- Steps that respect a symmetric relation respect the equivalence it generates, so a simulation needs proving only
 for one renaming at a time. -/
 theorem Simulates.closure {B : α → α → Prop} (hB : ∀ {a b}, B a b → B b a) (hS : Simulates S B) :
-    Simulates S (Closure B) := by
-  have both : ∀ {a b}, Closure B a b →
-      (S.len a = S.len b ∧ ∀ i, ∃ j, Agree (Closure B) (S.pick a i) (S.pick b j)) ∧
-      (∀ j, ∃ i, Agree (Closure B) (S.pick b j) (S.pick a i)) := by
+    Simulates S (EqvGen B) := by
+  have both : ∀ {a b}, EqvGen B a b →
+      (S.len a = S.len b ∧ ∀ i, ∃ j, Agree (EqvGen B) (S.pick a i) (S.pick b j)) ∧
+      (∀ j, ∃ i, Agree (EqvGen B) (S.pick b j) (S.pick a i)) := by
     intro a b h
     induction h with
     | base h =>
@@ -284,16 +284,16 @@ theorem Simulates.closure {B : α → α → Prop} (hB : ∀ {a b}, B a b → B 
         exact ⟨j, hl.mono .base⟩
       · obtain ⟨i, hl⟩ := (hS _ _ (hB h)).2 j
         exact ⟨i, hl.mono .base⟩
-    | refl a => exact ⟨⟨rfl, fun i => ⟨i, .refl Closure.equiv _⟩⟩, fun j => ⟨j, .refl Closure.equiv _⟩⟩
+    | refl a => exact ⟨⟨rfl, fun i => ⟨i, .refl EqvGen.equiv _⟩⟩, fun j => ⟨j, .refl EqvGen.equiv _⟩⟩
     | symm _ ih => exact ⟨⟨ih.1.1.symm, ih.2⟩, ih.1.2⟩
     | trans _ _ ih1 ih2 =>
       refine ⟨⟨ih1.1.1.trans ih2.1.1, fun i => ?_⟩, fun k => ?_⟩
       · obtain ⟨j, h1⟩ := ih1.1.2 i
         obtain ⟨k, h2⟩ := ih2.1.2 j
-        exact ⟨k, h1.trans Closure.equiv h2⟩
+        exact ⟨k, h1.trans EqvGen.equiv h2⟩
       · obtain ⟨j, h2⟩ := ih2.2 k
         obtain ⟨i, h1⟩ := ih1.2 j
-        exact ⟨i, h2.trans Closure.equiv h1⟩
+        exact ⟨i, h2.trans EqvGen.equiv h1⟩
   exact fun a b h => (both h).1
 
 variable (S) in

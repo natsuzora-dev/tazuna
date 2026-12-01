@@ -12,20 +12,17 @@ namespace Tazuna.Ir
 
 /-- No two sites share an id. The elaborator names each site by its module, position and the global instance that
 holds it, and `check` refuses a program where two coincide. -/
-def SitesUnique (P : List AnySite) : Prop := (P.map (·.2.2.site)).Nodup
+def SitesUnique (P : List AnySite) : Prop := (P.map (·.source.site)).Nodup
 
 instance (P : List AnySite) : Decidable (SitesUnique P) := inferInstanceAs (Decidable (List.Nodup _))
 
 /-- Among unique sites, the id fixes the site. -/
 theorem site_eq {P : List AnySite} (hP : SitesUnique P) {a b : AnySite} (ha : a ∈ P) (hb : b ∈ P)
-    (h : a.2.2.site = b.2.2.site) : a = b :=
+    (h : a.source.site = b.source.site) : a = b :=
   nodup_map_inj hP ha hb h
 
 section
 variable (P : List AnySite)
-
-/-- The site record of a kept function. -/
-def Closure.asSite {t : Ty} (f : Closure t) : AnySite := ⟨f.Γ, t, f.source⟩
 
 /-- A kept function that returns effects is a record of `P`, and its source and the globals it reads write only sites
 of `P`. -/
@@ -576,13 +573,13 @@ end
 
 /-- A closure's id fixes its source: a kept function that is a record of the unique sites `P` is the closure record
 of `P`'s site with its id, at its captured values. -/
-theorem Fun.eq_siteFn {P : List AnySite} (hP : SitesUnique P) {Γ : List Ty} {t : Ty} (f : Fun t) (s : Site Γ t)
-    (hf : f.asSite ∈ P) (hs : ⟨Γ, t, s.toSource⟩ ∈ P) (h : f.source.site = s.site) : ∃ e : f.Γ = Γ, f = s.fn (e ▸ f.env) := by
+theorem Fun.eq_siteFn {P : List AnySite} (hP : SitesUnique P) {Γ : List Ty} {t : Ty} (f : Fun t) (s : DataSite Γ t)
+    (hf : f.asSite ∈ P) (hs : s.any ∈ P) (h : f.source.site = s.site) : ∃ e : f.Γ = Γ, f = s.fn (e ▸ f.env) := by
   have he := site_eq hP hf hs h
   obtain ⟨⟨Γf, source, env⟩, ht⟩ := f
-  simp only [Closure.asSite, Sigma.mk.injEq] at he
+  simp only [Closure.asSite, AnySite.mk.injEq, true_and] at he
   obtain ⟨rfl, he⟩ := he
-  simp only [heq_eq_eq, Sigma.mk.injEq, true_and] at he
+  simp only [heq_eq_eq] at he
   subst he
   exact ⟨rfl, rfl⟩
 

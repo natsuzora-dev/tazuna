@@ -60,7 +60,7 @@ theorem _root_.Tazuna.Ir.Source.code_rel {Γ : List Ty} {t : Ty} (s : Source Γ 
   encode_agrees s.defs s.defs.eval (s.defs.encode L) (Defs.encode_agrees M L s.defs) s.body σ _ hσ o c h hc
 
 /-- The same for a site, as the step applies the kept function written there to data. -/
-theorem _root_.Tazuna.Ir.Site.code_rel {Γ : List Ty} {t : Ty} (s : Site Γ t) {env : (Ty.tuple Γ).den0} {σ : Codes Γ}
+theorem _root_.Tazuna.Ir.DataSite.code_rel {Γ : List Ty} {t : Ty} (s : DataSite Γ t) {env : (Ty.tuple Γ).den0} {σ : Codes Γ}
     (hσ : Rels M L Γ (Ty.up _ s.hΓ env) σ) {o : Code t} {c : Term} (h : s.code L σ = .ok (o, c)) (hc : Holds M c) :
     Rel M L t (Ty.up _ s.ht (s.fn env).fn) o := by
   rw [Fun.fn, Ty.up_down]; exact s.toSource.code_rel hσ h hc

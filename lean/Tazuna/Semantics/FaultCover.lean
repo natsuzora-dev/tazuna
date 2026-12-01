@@ -1,5 +1,5 @@
 import Tazuna.Semantics.FaultTarget
-import Tazuna.Semantics.StepRename
+import Tazuna.Semantics.StepReorder
 
 /-! The targets a fault breaks, read off a service's declarations (`faultTargetsOf`), and the theorem that they miss no
 rule a step can break (`faultTargets_literal`), the fault analogue of `targets_cover`: every rule a fault names is a

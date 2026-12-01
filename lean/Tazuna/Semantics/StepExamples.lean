@@ -1,5 +1,5 @@
 import Tazuna.Semantics.Builtin
-import Tazuna.Semantics.Step
+import Tazuna.Semantics.Uses
 
 /-! One example per step rule, on a small service: the records are a running total, a command adds a positive amount
 below 100, the total stays under 50, and a machine that the total's moves bring to state 1 waits for its timer at 10 ms,

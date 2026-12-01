@@ -55,8 +55,8 @@ def svcLayout (v : ServiceV) (slots : Nat) (extra : ProgramParts := ⟨[], [], [
   Layout.ofParts (joinParts [svcParts v, extra]) v ⟨[], slots, 1⟩
 
 /-- A site as program code: the site, the type of every node of its source and its list literals. -/
-def siteParts {Γ : List Ty} {t : Ty} (s : Site Γ t) : ProgramParts :=
-  ⟨[⟨Γ, t, s.toSource⟩], Tazuna.Ir.Expr.handles s.body, Tazuna.Smt.Expr.tys s.body, Tazuna.Smt.Expr.lits s.body⟩
+def siteParts {Γ : List Ty} {t : Ty} (s : DataSite Γ t) : ProgramParts :=
+  ⟨[s.any], Tazuna.Ir.Expr.handles s.body, Tazuna.Smt.Expr.tys s.body, Tazuna.Smt.Expr.lits s.body⟩
 
 def recordsT : Ty := .table .int .int
 def qctxT : Ty := Ty.queryCtx recordsT .int .str
@@ -343,7 +343,7 @@ any answer. -/
 
 def answerFiveE : Expr [] [.int] (.fn [Ty.result Ty.nil .str] (.list .int)) := .lam (.list (.cons (.var (.there .here)) .nil))
 
-def answerFive : Site [.int] (.fn [Ty.result Ty.nil .str] (.list .int)) := ⟨⟨⟨"m.f22", 1⟩, [], .nil, rfl, answerFiveE⟩, rfl⟩
+def answerFive : DataSite [.int] (.fn [Ty.result Ty.nil .str] (.list .int)) := ⟨⟨⟨"m.f22", 1⟩, [], .nil, rfl, answerFiveE⟩, rfl⟩
 
 def internalScriptOf (slots : Nat) : Except String Script := do
   let L := svcLayout twiceSvc slots (siteParts answerFive)
@@ -369,7 +369,7 @@ def nextQ : QueryV recordsT .str :=
 
 def answerIsEventE : Expr [] [] (.fn [.int] (.list .int)) := .lam (.list (.cons (.var .here) .nil))
 
-def answerIsEvent : Site [] (.fn [.int] (.list .int)) := ⟨⟨⟨"m.f23", 1⟩, [], .nil, rfl, answerIsEventE⟩, rfl⟩
+def answerIsEvent : DataSite [] (.fn [.int] (.list .int)) := ⟨⟨⟨"m.f23", 1⟩, [], .nil, rfl, answerIsEventE⟩, rfl⟩
 
 /-! An own effect's internal step: the service lists `twice` and `next`, and the layout has two own kinds, `twice`
 and `next`. -/
@@ -378,7 +378,7 @@ def dispSvc : ServiceV := { twiceSvc with name := "o", queries := [nextQ] }
 
 def dispShapes : List (PendingShape dispSvc.event) := shapes dispSvc
 
-def dispSites : List AnySite := writeSites ++ [⟨[.int], _, answerFive.toSource⟩, ⟨[], _, answerIsEvent.toSource⟩]
+def dispSites : List AnySite := writeSites ++ [answerFive.any, answerIsEvent.any]
 
 def twiceKey : OwnKey := .command .int "twice" .str .int .str ⟨answerFive.site, [.int]⟩
 def nextKey : OwnKey := .query .int "next" .str .int .int ⟨answerIsEvent.site, []⟩
@@ -420,7 +420,7 @@ def cascadeTermsOf (slots fuel : Nat) (effects : List (Layout → Except Refusal
 
 def onceBodyE : Expr [] [] (.fn [Ty.result Ty.nil .str] (.list .int)) := .lam (.list .nil)
 
-def onceSite : Site [] (.fn [Ty.result Ty.nil .str] (.list .int)) := ⟨⟨⟨"m.f24", 1⟩, [], .nil, rfl, onceBodyE⟩, rfl⟩
+def onceSite : DataSite [] (.fn [Ty.result Ty.nil .str] (.list .int)) := ⟨⟨⟨"m.f24", 1⟩, [], .nil, rfl, onceBodyE⟩, rfl⟩
 
 def oncePutE : Expr [] [Ty.reactionCtx recordsT, .int] (.dsl .effect [.int]) :=
   let ev : Expr [] [Ty.reactionCtx recordsT, .int] .int := .var (.there .here)
@@ -438,7 +438,7 @@ def cascSvc (cascade : Int) : ServiceV :=
 
 def cascShapes (cascade : Int) : List (PendingShape (cascSvc cascade).event) := shapes (cascSvc cascade)
 
-def cascSites : List AnySite := writeSites ++ [⟨[], _, onceSite.toSource⟩]
+def cascSites : List AnySite := writeSites ++ [onceSite.any]
 
 def onceKey : OwnKey := .command .int "put" .str .int .str ⟨⟨"m.f24", 1⟩, []⟩
 
@@ -480,7 +480,7 @@ def tickClockTermsOf (cascade : Int) (slots : Nat) : Except String Script :=
 /-! The commute service `p` keeps rows of `#(key, value)`, and alice's own commands are `ins k`, which inserts
 `#(k, k)`, `set k`, which writes `#(0, k)`, and `cap k`, which inserts `#(k, k)` and ensures at most one row. -/
 
-def commuteOnAnswer : Site [] (.fn [Ty.result Ty.nil .str] (.list evT)) := ⟨⟨⟨"m.f31", 1⟩, [], .nil, rfl, .lam (.list .nil)⟩, rfl⟩
+def commuteOnAnswer : DataSite [] (.fn [Ty.result Ty.nil .str] (.list evT)) := ⟨⟨⟨"m.f31", 1⟩, [], .nil, rfl, .lam (.list .nil)⟩, rfl⟩
 
 /-- `Ok([#(key, input)])`, the key from the input. -/
 def rowDecideE (key : Expr [] [cctxT] .int) : E (.fn [cctxT] (Ty.result (.list evT) .str)) :=
@@ -508,7 +508,7 @@ def commuteSvc : ServiceV :=
 
 def commuteKey (name : String) : OwnKey := .command evT name .str .int .str ⟨commuteOnAnswer.site, []⟩
 
-def commuteSites : List AnySite := (svcParts commuteSvc).sites ++ [⟨[], _, commuteOnAnswer.toSource⟩]
+def commuteSites : List AnySite := (svcParts commuteSvc).sites ++ [commuteOnAnswer.any]
 
 /-- A service's layout with alice's three own kinds added by hand: no function of the service queues them. -/
 def commuteLayoutFor (v : ServiceV) (slots : Nat) : Layout :=
@@ -553,7 +553,7 @@ def reqSvc (name : String) (react : Expr [] [] (.fn [reqCtxT, evT] (.list (.dsl 
   { commuteSvc with name := name, reactions := [⟨name, .closed react⟩],
                     declared := [("mail", .externalCommand "send" .int Ty.nil Ty.nil)] }
 
-def reqSites (v : ServiceV) : List AnySite := (svcParts v).sites ++ [⟨[], _, commuteOnAnswer.toSource⟩]
+def reqSites (v : ServiceV) : List AnySite := (svcParts v).sites ++ [commuteOnAnswer.any]
 
 /-- The target question of the commute target (`ins`, `ins`) of the service `echo` at `slots`. -/
 def reqTarget (slots : Nat) : Except String Script := do

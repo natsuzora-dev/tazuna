@@ -1,7 +1,7 @@
 import Tazuna.Semantics.Equivariance
 import Tazuna.Semantics.Checked
 import Tazuna.Semantics.Start
-import Tazuna.Semantics.Interleave
+import Tazuna.Semantics.Settle
 
 /-! The step respects renaming. A state relates to another under a renaming `R` when its records, instances, pending
 requests, applied events, out lines and waiting own effects relate under `R`, each collection as a multiset and wire
@@ -1069,7 +1069,7 @@ theorem RenamedFrom.mono {f0 n0 f1 n1 : Nat} (hf : f0 ≤ f1) (hn : n0 ≤ n1) {
 
 /-- The two orders' equivalence: the same up to renaming the wire ids and the ids made from the counter `f0` and the
 next wire id `n0` on, collections as multisets. -/
-abbrev Same (f0 n0 : Nat) : Acc v → Acc v → Prop := Diamond.Closure (RenamedFrom f0 n0)
+abbrev Same (f0 n0 : Nat) : Acc v → Acc v → Prop := Diamond.EqvGen (RenamedFrom f0 n0)
 
 theorem Same.mono {f0 n0 f1 n1 : Nat} (hf : f0 ≤ f1) (hn : n0 ≤ n1) {a b : Acc v} (h : Same f1 n1 a b) :
     Same f0 n0 a b := by
@@ -1107,7 +1107,7 @@ theorem ownSys_simulates (T : List TypeDecl) (hv : v.Equivariant) (f0 n0 : Nat) 
 end Step
 
 /-- A site's closure records with related captured values relate. -/
-theorem _root_.Tazuna.Ir.Site.fn_rel {R : PBij} {Γ : List Ty} {t : Ty} (s : Site Γ t) {env env' : (Ty.tuple Γ).den0}
+theorem _root_.Tazuna.Ir.DataSite.fn_rel {R : PBij} {Γ : List Ty} {t : Ty} (s : DataSite Γ t) {env env' : (Ty.tuple Γ).den0}
     (h : Ty.rel0 R (.tuple Γ) env env') : Fun.Rel R (s.fn env) (s.fn env') :=
   ⟨env', rfl, h⟩
 

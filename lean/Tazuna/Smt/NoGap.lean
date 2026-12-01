@@ -601,7 +601,7 @@ theorem EffectKey.same_self (a : EffectKey) : a.same a = true := by
   have h2 := optSame_self SiteKey.same_self a.ensures
   simp [EffectKey.same, Ty_same_self, SiteKey.same_self, h1, h2]
 
-theorem sitesOf_mono {S S' : List AnySite} (h : ∀ s ∈ S, s ∈ S') {t : Ty} {x : (Γ : List Ty) × Site Γ t}
+theorem sitesOf_mono {S S' : List AnySite} (h : ∀ s ∈ S, s ∈ S') {t : Ty} {x : (Γ : List Ty) × DataSite Γ t}
     (hx : x ∈ sitesOf S t) : x ∈ sitesOf S' t :=
   mem_sitesOf.2 (h _ (mem_sitesOf.1 hx))
 
@@ -1207,8 +1207,8 @@ theorem closeSite_code {Γ : List Ty} {u : Ty} (σ : Codes Γ) (oa : Expr G Γ (
       subst hp; rfl
   · cases hs
 
-theorem sitesOf_filter {P : List AnySite} {t : Ty} {x : (Γ : List Ty) × Site Γ t} (hx : x ∈ sitesOf P t)
-    (s : SiteId) (he : x.2.site = s) : x ∈ sitesOf (P.filter (·.2.2.site == s)) t :=
+theorem sitesOf_filter {P : List AnySite} {t : Ty} {x : (Γ : List Ty) × DataSite Γ t} (hx : x ∈ sitesOf P t)
+    (s : SiteId) (he : x.2.site = s) : x ∈ sitesOf (P.filter (·.source.site == s)) t :=
   mem_sitesOf.2 (List.mem_filter.2 ⟨mem_sitesOf.1 hx, by simpa using he⟩)
 
 theorem Expr.tys_head {G Γ : List Ty} {t : Ty} (e : Expr G Γ t) : t ∈ Expr.tys e := by

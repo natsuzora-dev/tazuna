@@ -1,5 +1,5 @@
 import Tazuna.Semantics.PendingInv
-import Tazuna.Semantics.StepRename
+import Tazuna.Semantics.StepReorder
 import Tazuna.Semantics.GenTarget
 
 /-! Which constructors of the event type a step can apply, read off the code it runs (the cone of influence of the

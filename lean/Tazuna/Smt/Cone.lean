@@ -48,7 +48,7 @@ the kind can apply and, but at a clock line, the machine states it can enter. No
 and then the cascade asks for every own kind. -/
 def SymInput.live (P : List AnySite) (inp : SymInput v shs n) : Option (List SiteId) :=
   match eventDecl v with
-  | some i => (inp.evs P i).map fun ns => (v.liveSites i (fun k => ns.contains k) inp.isClock).map (·.2.2.site)
+  | some i => (inp.evs P i).map fun ns => (v.liveSites i (fun k => ns.contains k) inp.isClock).map (·.source.site)
   | none => none
 
 /-- What the cascade of a step of the kind keeps (`Step.LiveOk`), where the kind bounds its own effects. -/
@@ -86,7 +86,7 @@ hold an event. -/
 def cascEvs (P : List AnySite) (v : ServiceV) (i : Nat) : Option (List Nat) :=
   let ss := answerSites P v.event
   if v.quiet i && ss.all (fun s => !(Ty.tuple s.1).mentions i) then
-    some (v.cascadeEvs i ++ ss.flatMap fun s => s.2.2.body.evs i (s.2.2.defs.evs i))
+    some (v.cascadeEvs i ++ ss.flatMap fun s => s.source.body.evs i (s.source.defs.evs i))
   else none
 
 /-- What effects a step of a kind can have waiting together: any number answered at the sites whose effects its
@@ -108,7 +108,7 @@ with any input. -/
 def SymInput.co (P : List AnySite) (inp : SymInput v shs n) : Option KindCo := do
   let i ← eventDecl v
   let cs ← cascEvs P v i
-  let casc := (v.liveSites i (fun j => cs.contains j) false).map (·.2.2.site)
+  let casc := (v.liveSites i (fun j => cs.contains j) false).map (·.source.site)
   match inp with
   | .event k _ => pure ⟨casc, reactionsCo i (fun j => ((v.subscribes.get k).wrap.evs i ++ v.cascadeEvs i).contains j)
       v.reactions⟩
@@ -370,7 +370,7 @@ theorem liveJ_onAnswer (hv : v.Reach P) {inp : SymInput v shs n} {t : Ty}
   exact fn_events _ hps (value, ()) (hf' _ (oks_free _ (by simp [Ty.mentionsL, ht]) _))
 
 theorem liveJ_answer (hv : v.Reach P) {k : Fin shs.length} {j : Fin n} {toT valT : Term}
-    (hin : (⟨shs[k].answerΓ, _, shs[k].onAnswer.toSource⟩ : AnySite) ∈ P) (s : State v)
+    (hin : shs[k].onAnswer.any ∈ P) (s : State v)
     (value : (answerTy shs[k].output shs[k].rejection).den0)
     (env : (Ty.tuple shs[k].answerΓ).den0) {a : Step.Acc v}
     (h : Step.applyEvents T { state := s } ((shs[k].onAnswer.fn env).fn (value, ())) = .ok a) :
@@ -380,7 +380,7 @@ theorem liveJ_answer (hv : v.Reach P) {k : Fin shs.length} {j : Fin n} {toT valT
 
 theorem cascEvs_some {i : Nat} {cs : List Nat} (h : cascEvs P v i = some cs) :
     Quiet i v ∧ (∀ k ∈ v.cascadeEvs i, k ∈ cs) ∧ ∀ s ∈ answerSites P v.event,
-      (Ty.tuple s.1).mentions i = false ∧ ∀ k ∈ s.2.2.body.evs i (s.2.2.defs.evs i), k ∈ cs := by
+      (Ty.tuple s.1).mentions i = false ∧ ∀ k ∈ s.source.body.evs i (s.source.defs.evs i), k ∈ cs := by
   unfold cascEvs at h
   dsimp only at h
   split at h
@@ -393,7 +393,7 @@ theorem cascEvs_some {i : Nat} {cs : List Nat} (h : cascEvs P v i = some cs) :
 
 theorem co_some {inp : SymInput v shs n} {c : KindCo} (h : inp.co P = some c) :
     ∃ i cs, eventDecl v = some i ∧ cascEvs P v i = some cs ∧
-      c.casc = (v.liveSites i (fun j => cs.contains j) false).map (·.2.2.site) ∧
+      c.casc = (v.liveSites i (fun j => cs.contains j) false).map (·.source.site) ∧
       ((∃ k sv, inp = .event k sv ∧
         c.entry = reactionsCo i (fun j => ((v.subscribes.get k).wrap.evs i ++ v.cascadeEvs i).contains j) v.reactions) ∨
         ∃ t tm, inp = .clock t tm ∧ c.entry = machinesCo v.machines) := by

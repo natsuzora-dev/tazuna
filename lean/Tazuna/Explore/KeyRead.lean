@@ -1,6 +1,6 @@
 import Tazuna.Explore.Key
 import Tazuna.Semantics.Reach
-import Tazuna.Semantics.StepRename
+import Tazuna.Semantics.StepReorder
 import Tazuna.Semantics.ShiftOrder
 
 /-! Reading a key back: data values whose keys are equal relate by any renaming that relates the counters the keys
@@ -314,11 +314,11 @@ theorem funKey_read {P : List AnySite} (hP : SitesUnique P) (hR : ∀ c c', A c 
   have e := site_eq hP hf hg hs
   obtain ⟨⟨Γ, ⟨site, G, defs, hΓ, body⟩, env⟩, ht⟩ := f
   obtain ⟨⟨Γ', ⟨site', G', defs', hΓ', body'⟩, env'⟩, ht'⟩ := g
-  simp only [Closure.asSite, Sigma.mk.injEq] at e
+  simp only [Closure.asSite, AnySite.mk.injEq, true_and] at e
   obtain ⟨rfl, e⟩ := e
-  simp only [heq_eq_eq, Sigma.mk.injEq, true_and] at e
+  simp only [heq_eq_eq] at e
   cases e
-  exact Site.fn_rel ⟨⟨site, G, defs, hΓ, body⟩, ht⟩ (keyBy_read hR hsh _ hc env env' hx hy he)
+  exact DataSite.fn_rel ⟨⟨site, G, defs, hΓ, body⟩, ht⟩ (keyBy_read hR hsh _ hc env env' hx hy he)
 
 end Funs
 

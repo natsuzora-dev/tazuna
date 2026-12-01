@@ -95,7 +95,7 @@ section
 variable {e : Ty} {L : Layout}
 
 /-- Whether a site is the one a kept function's code names. -/
-def siteMatch {Γ : List Ty} {t : Ty} (s : Site Γ t) (k : SiteKey) : Bool :=
+def siteMatch {Γ : List Ty} {t : Ty} (s : DataSite Γ t) (k : SiteKey) : Bool :=
   s.site == k.site && (Ty.sames Γ k.Γ).isSome
 
 /-- Whether two sender shapes are the same. -/
@@ -332,7 +332,7 @@ theorem fits_of_atShapes {shs : List (PendingShape e)} {ks : List Ty} {sd : Send
       | none => simp [Ensures.fn, Ensures.get?]
       | some sk =>
         rintro ⟨h7, h8, -⟩
-        simp only [Site.fn] at h7 h8
+        simp only [DataSite.fn] at h7 h8
         simp only [Ensures.get?, h7, beq_self_eq_true, Bool.true_and]
         rw [h8]; exact Ty_sames_self _
   · exact h5

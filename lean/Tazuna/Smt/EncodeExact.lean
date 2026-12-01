@@ -1182,7 +1182,7 @@ theorem _root_.Tazuna.Ir.Fun.app_exact {ps : List Ty} {r : Ty} (f : Fun (.fn ps 
   exact (hf _ _ cs hxs (frels_of_notFn hnf _ _ _) o c' ho).1
 
 /-- The same for a site's code over codes of the values it captured. -/
-theorem _root_.Tazuna.Ir.Site.app_exact {Γ ps : List Ty} {r : Ty} (st : Site Γ (.fn ps r)) {env : (Ty.tuple Γ).den0}
+theorem _root_.Tazuna.Ir.DataSite.app_exact {Γ ps : List Ty} {r : Ty} (st : DataSite Γ (.fn ps r)) {env : (Ty.tuple Γ).den0}
     {σ : Codes Γ} (hσ : Rels M L Γ (Ty.up _ st.hΓ env) σ) (hΓf : ∀ u ∈ Γ, u.isFn = false) {s : Code (.fn ps r)}
     {c : Term} (h : st.code L σ = .ok (s, c)) (hc : Holds M c) (hnf : ∀ t ∈ ps, t.isFn = false)
     (xs : (Ty.tuple ps).den0) (cs : Codes ps) (hxs : Rels M L ps (Ty.up _ (st.fn env).args_data xs) cs) {o : Code r}

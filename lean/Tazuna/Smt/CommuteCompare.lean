@@ -2,7 +2,7 @@ import Tazuna.Smt.CodeInjective
 import Tazuna.Smt.Fire
 import Tazuna.Smt.Decide
 import Tazuna.Smt.Verdict
-import Tazuna.Semantics.StepRename
+import Tazuna.Semantics.StepReorder
 
 /-! What the commute questions compare, and what a comparison that holds says of the two results. Records and instance
 tables are compared by Gleam's `==` (`eqFn`), which reads bags and tables as multisets; the events two runs apply, the
@@ -453,7 +453,7 @@ def PendingAlike {e : Ty} (R : PBij) (p q : Step.Pending e) : Prop :=
   Sender.Rel R p.sender q.sender ∧ p.external = q.external ∧ RequestV.Rel R p.request q.request
 
 theorem ensuresFn_rel {R : PBij} {i o : Ty} {j : Option Ty} :
-    (k : Ensures (fun t => (Γ : List Ty) × Site Γ t) i o j) → {a b : (Ty.tuple k.capturedΓ).den0} →
+    (k : Ensures (fun t => (Γ : List Ty) × DataSite Γ t) i o j) → {a b : (Ty.tuple k.capturedΓ).den0} →
     Ty.rel0 R (.tuple k.capturedΓ) a b → Ensures.Rel R (k.fn a) (k.fn b)
   | .command, _, _, _ => .command
   | .query ⟨_, s⟩, _, _, h => .query (s.fn_rel h)
@@ -558,14 +558,14 @@ theorem wire_match {e : Ty} {n0 : Nat} {xs ys : List (Step.Pending e)} (h : Mult
 theorem fun_same {P : List AnySite} (hP : SitesUnique P) {t : Ty} {f g : Fun t} (hf : f.asSite ∈ P)
     (hg : g.asSite ∈ P) (hs : f.source.site = g.source.site) {z : Val} (hzf : CapRel L f z) (hzg : CapRel L g z) :
     Fun.Rel PBij.refl f g := by
-  obtain ⟨e, hgf⟩ := Fun.eq_siteFn hP g f.toSite hg hf hs.symm
+  obtain ⟨e, hgf⟩ := Fun.eq_siteFn hP g f.toDataSite hg hf hs.symm
   obtain ⟨⟨Γ, ⟨site, G, defs, hΓ, body⟩, env⟩, ht⟩ := f
   obtain ⟨⟨Γ', ⟨site', G', defs', hΓ', body'⟩, env'⟩, ht'⟩ := g
   dsimp only at e hgf
   subst e
   rw [hgf]
   rw [hgf] at hzg
-  exact Site.fn_rel ⟨⟨site, G, defs, hΓ, body⟩, ht⟩ (relD_same _ hzf hzg)
+  exact DataSite.fn_rel ⟨⟨site, G, defs, hΓ, body⟩, ht⟩ (relD_same _ hzf hzg)
 
 /-- Two own commands or queries of the unique sites `P` with one code relate with every id renamed to itself. -/
 theorem eff_same {P : List AnySite} (hP : SitesUnique P) {e : Ty} {x y : EffectV e} {z : Val}

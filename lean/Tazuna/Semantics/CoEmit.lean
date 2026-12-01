@@ -149,7 +149,7 @@ def one (ss : List SiteId) : Co := ⟨ss.map (·, .any), []⟩
 
 /-- Any number of own effects answered at the kept functions `ss`, with any inputs. -/
 def any (ss : List AnySite) : Co :=
-  let ids := ss.map (·.2.2.site)
+  let ids := ss.map (·.source.site)
   ⟨ids.map (·, .any), ids.flatMap fun a => ids.map (a, ·)⟩
 
 /-- What one of two alternatives holds. -/
@@ -176,7 +176,7 @@ theorem Co.mem_sites {c : Co} {s : SiteId} {p : SPat} (h : (s, p) ∈ c.items) :
   List.mem_map.2 ⟨_, h, rfl⟩
 
 theorem CoOk.any {ss : List AnySite} {xs : List (EffectV e)}
-    (h : ∀ x ∈ xs, ∀ o, x.own? = some o → o.site ∈ ss.map (·.2.2.site)) : CoOk (Co.any ss) xs := by
+    (h : ∀ x ∈ xs, ∀ o, x.own? = some o → o.site ∈ ss.map (·.source.site)) : CoOk (Co.any ss) xs := by
   refine ⟨fun x hx o ho => ⟨.any, List.mem_map.2 ⟨_, h x hx o ho, rfl⟩, o.fits_any⟩,
     List.pairwise_of_forall_mem_list fun x hx y hy o1 o2 h1 h2 => .inl ?_⟩
   exact List.mem_flatMap.2 ⟨_, h x hx o1 h1, List.mem_map.2 ⟨_, h y hy o2 h2, rfl⟩⟩
@@ -250,7 +250,7 @@ theorem CoOkL.empty {t : Ty} : CoOkL Co.empty t [] := fun _ h => by subst h; exa
 
 /-- An effect that reaches `P` is answered at a site of `P`. -/
 theorem own_site_of_reach {P : List AnySite} {x : EffectV e} (h : x.Reach P) :
-    ∀ o, x.own? = some o → o.site ∈ P.map (·.2.2.site) := by
+    ∀ o, x.own? = some o → o.site ∈ P.map (·.source.site) := by
   intro o ho
   cases x with
   | request => cases ho
@@ -286,9 +286,9 @@ def Expr.oneCo {Γ : List Ty} {t : Ty} (e : Expr G Γ t) : Co :=
   | .call f args => if sendPrim f then
       match args.closeSiteAt? 2 with
       | some s => ⟨[(s, args.spatAt 1)], []⟩
-      | none => Co.one ((e.liveSites i ok D).map (·.2.2.site))
-    else Co.one ((e.liveSites i ok D).map (·.2.2.site))
-  | e => Co.one ((e.liveSites i ok D).map (·.2.2.site))
+      | none => Co.one ((e.liveSites i ok D).map (·.source.site))
+    else Co.one ((e.liveSites i ok D).map (·.source.site))
+  | e => Co.one ((e.liveSites i ok D).map (·.source.site))
 
 /-- What the fields an expression builds hold, each one effect. -/
 def Exprs.oneCos {Γ : List Ty} : {ts : List Ty} → Exprs G Γ ts → Co
@@ -372,7 +372,7 @@ theorem Expr.oneCo_ok {Γ : List Ty} {u : Ty} (e : Expr G Γ u)
   have hr := Expr.reach_liveSites (D := D) hi hok e ρ hρ hoρ
   intro ev hu
   subst hu
-  have hdf : CoOk (Co.one ((e.liveSites i ok D).map (·.2.2.site))) [e.eval D D.eval ρ] :=
+  have hdf : CoOk (Co.one ((e.liveSites i ok D).map (·.source.site))) [e.eval D D.eval ρ] :=
     CoOk.one (own_site_of_reach hr)
   unfold Expr.oneCo
   split
@@ -575,7 +575,7 @@ theorem start_own_eq (a : Acc v) (effs : List (Sender × EffectV v.event)) {a' :
       | own => intro h1; cases h1; simp [EffectV.own?]
 
 theorem _root_.Tazuna.Ir.OwnEffectV.site_of_reach {P : List AnySite} {o : OwnEffectV v.event} (h : o.Reach P) :
-    o.site ∈ P.map (·.2.2.site) := by
+    o.site ∈ P.map (·.source.site) := by
   cases o <;> exact List.mem_map.2 ⟨_, h, rfl⟩
 
 section
@@ -619,7 +619,7 @@ theorem reactions_co (ev : v.event.den0) (hev : ∀ h : v.event.isData = true, O
 
 /-- The cascade of one event, from a step in progress with nothing waiting, starts with own effects a machine's
 `effect` writes (`C` holds their sites) or that the reactions start together (`reactionsCo`). -/
-theorem event_queueCo {C : List SiteId} (hC : ∀ m ∈ v.machines, ∀ s ∈ m.liveSites false, s.2.2.site ∈ C)
+theorem event_queueCo {C : List SiteId} (hC : ∀ m ∈ v.machines, ∀ s ∈ m.liveSites false, s.source.site ∈ C)
     (s : State v) (ev : v.event.den0) (hev : ∀ h : v.event.isData = true, Ok i okV v.event (Ty.up _ h ev))
     {a : Acc v} (h : applyEvents T { state := s } [ev] = .ok a) :
     QueueCo C (reactionsCo i ok v.reactions) a := by
@@ -725,7 +725,7 @@ set_option linter.unusedSectionVars false
 /-- An internal step of the cascade keeps `QueueCo`: the effects it starts are answered at sites the cascade's
 functions write for the events it can apply (`C` holds their sites), however many. -/
 theorem queueCo_pick (hc : ∀ k ∈ v.cascadeEvs i, okV k) {C : List SiteId} {c : Co}
-    (hC : ∀ s ∈ v.liveSites i ok false, s.2.2.site ∈ C) {a : Acc v} (ha : QueueCo C c a) {j : Nat}
+    (hC : ∀ s ∈ v.liveSites i ok false, s.source.site ∈ C) {a : Acc v} (ha : QueueCo C c a) {j : Nat}
     (hj : j < a.own.length) (he : EffOk i okV (EffectV.own a.own[j])) {a' : Acc v}
     (h : runOwn T { a with own := a.own.eraseIdx j } a.own[j] = .ok a') : QueueCo C c a' := by
   have hfr : ({ a with own := a.own.eraseIdx j } : Acc v) = Acc.ownFront (a.own.eraseIdx j) { a with own := [] } := by
@@ -752,7 +752,7 @@ end
 
 /-- The sites of `P` that take one value and return events: where an effect's `on_answer` is written. -/
 def _root_.Tazuna.Ir.answerSites (P : List AnySite) (e : Ty) : List AnySite :=
-  P.filter fun s => match s.2.1 with
+  P.filter fun s => match s.t with
     | .fn [_] r => (Ty.same r (.list e)).isSome
     | _ => false
 
@@ -760,7 +760,7 @@ def _root_.Tazuna.Ir.answerSites (P : List AnySite) (e : Ty) : List AnySite :=
 builds only allowed constructors returns only allowed events. -/
 theorem effOk_of_answer {P : List AnySite} {i : Nat} {okV : Nat → Prop} (hi : UserDecl i)
     (hP : ∀ s ∈ answerSites P v.event, (Ty.tuple s.1).mentions i = false ∧
-      ∀ k ∈ s.2.2.body.evs i (s.2.2.defs.evs i), okV k)
+      ∀ k ∈ s.source.body.evs i (s.source.defs.evs i), okV k)
     {eff : OwnEffectV v.event} (h : eff.Reach P) : EffOk i okV (EffectV.own eff) := by
   have key : ∀ {u : Ty} (f : Fun (Ty.fn [u] (.list v.event))), f.asSite ∈ P → u.mentions i = false →
       ∀ y, ∀ z ∈ Ty.listItems ((f.eval : (Ty.fn [u] (.list v.event)).den) y), Ok i okV v.event z := by

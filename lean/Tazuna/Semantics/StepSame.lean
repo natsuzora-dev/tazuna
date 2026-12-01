@@ -1,4 +1,4 @@
-import Tazuna.Semantics.StepRen
+import Tazuna.Semantics.StepShift
 
 /-! The step does not read the order a bag or table is stored in, nor where time starts: `step_ren` with the renaming
 that keeps every name and moves every instant by `d` (`Ren.shifted d`), which keeps the counters' order. Two states
