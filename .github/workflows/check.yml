@@ -95,13 +95,10 @@ jobs:
           echo "$Z3_SHA256  z3.zip" | sha256sum -c -
           7z x -o"$RUNNER_TEMP/z3" z3.zip >/dev/null
           rm z3.zip
-          echo "Z3_EXE=$(find "$RUNNER_TEMP/z3" -type f -name z3.exe -path '*/bin/*')" >> "$GITHUB_ENV"
-      # z3.exe goes beside the engine, where the launcher puts the one it fetches: the engine's search of PATH looks
-      # for z3 without .exe.
-      - run: |
-          (cd lean && lake build tazuna-engine kinds) && (cd gleam && gleam build)
-          cp "$Z3_EXE" lean/.lake/build/bin/z3.exe
-          lean/.lake/build/bin/z3.exe --version | grep -qF 5.4.1
+          bin="$(dirname "$(find "$RUNNER_TEMP/z3" -type f -name z3.exe -path '*/bin/*')")"
+          "$bin/z3.exe" --version | grep -qF "$Z3_VERSION"
+          cygpath -w "$bin" >> "$GITHUB_PATH"
+      - run: (cd lean && lake build tazuna-engine kinds) && (cd gleam && gleam build)
       - name: Every e2e answer, byte for byte
         run: |
           test/e2e/check "$PWD/lean/.lake/build/bin/kinds.exe" "$(cygpath -m "$PWD/lean/.lake/build/bin/tazuna-engine.exe")" \

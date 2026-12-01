@@ -97,10 +97,12 @@ def Solver.drain (s : Solver) : IO Unit := do
 def cutOff : IO.Error := .userError "the run's --timeout passed, or a solver ran past the wall-clock safety net"
 
 /-- z3 beside the engine's executable, where the launcher puts the z3 it fetched with the engine; else z3 on PATH, as
-for an engine built from lean/ that `TAZUNA_ENGINE` names. -/
+for an engine built from lean/ that `TAZUNA_ENGINE` names. On Windows both places hold `z3.exe`, which a search of PATH
+by name (`Solver.executable`) finds only with its extension. -/
 def Solver.find : IO Solver := do
-  let beside := (← IO.appDir) / (if System.Platform.isWindows then "z3.exe" else "z3")
-  let path := if ← beside.pathExists then beside.toString else "z3"
+  let file := if System.Platform.isWindows then "z3.exe" else "z3"
+  let beside := (← IO.appDir) / file
+  let path := if ← beside.pathExists then beside.toString else file
   return { path, running := some (← IO.mkRef 0), stop := some (← RunStop.new none) }
 
 /-- z3 prints a value with `let` aliases, which values in SMT-LIB's model syntax do not have, beyond depth 5 and for a
