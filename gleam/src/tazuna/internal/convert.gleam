@@ -407,13 +407,16 @@ pub fn convert(
       solved: st.solved,
     )
   use <- bail(list.filter_map(mods, round_trip(program, _)))
-  use <- bail(root_findings(program))
+  use <- bail(root_findings(program, alias_defs))
   Ok(program)
 }
 
 /// The root module must define `spec() -> tazuna.Spec`, the function the
 /// engine evaluates.
-fn root_findings(p: ir.Program) -> List(Finding) {
+fn root_findings(
+  p: ir.Program,
+  aliases: Dict(String, #(List(String), Ty)),
+) -> List(Finding) {
   let #(module, _) = names.split(p.root)
   let path = list.key_find(p.sources, module) |> result.unwrap(module)
   case list.find(p.functions, fn(f) { f.name == p.root }) {
@@ -426,7 +429,7 @@ fn root_findings(p: ir.Program) -> List(Finding) {
       ),
     ]
     Ok(f) ->
-      case f.params, unalias(p.aliases, f.ret) {
+      case f.params, expand(aliases, f.ret) {
         [], Con("tazuna.Spec", []) -> []
         _, _ -> [
           Finding(
@@ -437,17 +440,6 @@ fn root_findings(p: ir.Program) -> List(Finding) {
           ),
         ]
       }
-  }
-}
-
-fn unalias(aliases: List(ir.Alias), t: Ty) -> Ty {
-  case t {
-    Con(n, args) ->
-      case list.find(aliases, fn(a) { a.name == n }) {
-        Ok(a) -> unalias(aliases, instantiate(a.ty, list.zip(a.params, args)))
-        Error(Nil) -> t
-      }
-    _ -> t
   }
 }
 
@@ -1805,7 +1797,7 @@ fn callee(cx: Cx, st: St, f: g.Expression) -> R(Callee) {
 
 type Slot {
   Written(index: Int, value: g.Expression)
-  WrittenShorthand(index: Int, label: String)
+  WrittenShorthand(label: String)
   Piped(Expr)
   Back(Callback)
 }
@@ -1868,7 +1860,7 @@ fn apply(
       case a {
         g.UnlabelledField(v) -> #(None, Written(k, v))
         g.LabelledField(l, _, v) -> #(Some(l), Written(k, v))
-        g.ShorthandField(l, _) -> #(Some(l), WrittenShorthand(k, l))
+        g.ShorthandField(l, _) -> #(Some(l), WrittenShorthand(l))
       }
     })
   let slots =
@@ -1938,13 +1930,9 @@ fn apply(
           use #(x, st) <- result.map(check(cx, st, v, want))
           #(dict.insert(done, k, x), back, st)
         }
-        True, WrittenShorthand(k, l) -> {
+        True, WrittenShorthand(l) -> {
           use st <- result.map(shorthand(cx, st, span, l, want))
-          #(
-            done |> dict.insert(k, Expr(at(cx, span), want, ir.Local(l))),
-            back,
-            st,
-          )
+          #(done, back, st)
         }
         True, Piped(x) -> {
           use st <- result.map(expect(cx, st, span, want, x.ty))
@@ -1976,10 +1964,15 @@ fn apply(
   )
   let ir_args =
     list.index_map(args, fn(a, k) {
-      let assert Ok(x) = dict.get(done, k)
       case a {
-        g.UnlabelledField(_) -> ir.Positional(x)
-        g.LabelledField(l, _, _) -> ir.Labelled(l, x)
+        g.UnlabelledField(_) -> {
+          let assert Ok(x) = dict.get(done, k)
+          ir.Positional(x)
+        }
+        g.LabelledField(l, _, _) -> {
+          let assert Ok(x) = dict.get(done, k)
+          ir.Labelled(l, x)
+        }
         g.ShorthandField(l, lspan) -> ir.Shorthand(at(cx, lspan), l)
       }
     })
