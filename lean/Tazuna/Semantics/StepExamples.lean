@@ -204,10 +204,10 @@ def specOf (vs : List ServiceV) (xs : List ExternalV) : SpecV :=
   ⟨vs.map fun v => { v with subscribes := [], declared := xs.flatMap fun x => x.declares.map (x.name, ·) }, xs, by simp,
     by simp⟩
 -- Two services that list the same command and query break the owner rule, once for each.
-#guard ((SpecV.illegal prelude (specOf [svc, { svc with name := "other" }] []) [] [] fun _ => []) |>.filter (·.1 == .owner)).length == 2
+#guard ((SpecV.illegal prelude (specOf [svc, { svc with name := "other" }] []) [] [] fun _ => []) |>.filter (·.kind == .owner)).length == 2
 -- So does a service that declares an external's command.
 #guard ((SpecV.illegal prelude (specOf [{ svc with declares := [.externalCommand "ping" .str .int .str] }] []) [] [] fun _ => []) |>.filter
-  (·.1 == .owner)).length == 1
+  (·.kind == .owner)).length == 1
 -- A test helper: a run with no step prints empty.
 set_option linter.tazuna.silentDefault false in
 /-- The outcome of the last of the inputs, run from the initial state. -/
@@ -217,22 +217,22 @@ def last (v : ServiceV) (is : List (Input v)) : String :=
 -- the externals' declarations.
 #guard (pingE (Γ := [])).handles.map (fun h => (h.kind, h.name)) == [(.externalCommand, some "ping")]
 #guard ((SpecV.illegal prelude (specOf [svc] [⟨"mail", [.externalCommand "ping" .str .int .str]⟩]) (pingE (Γ := [])).handles [] fun _ => []) |>.filter
-  (·.1 == .unknownHandle)).isEmpty
+  (·.kind == .unknownHandle)).isEmpty
 #guard ((SpecV.illegal prelude (specOf [{ svc with declared := [("mail", .externalCommand "ping" .str .int .int)] }] [⟨"mail", [.externalCommand "ping" .str .int .int]⟩]) (pingE (Γ := [])).handles [] fun _ => []) |>.filter
-  (·.1 == .unknownHandle)).length == 1
+  (·.kind == .unknownHandle)).length == 1
 -- A service sends only the commands and queries it declares, by the name and types its own effects carry.
 #guard ((SpecV.illegal prelude (specOf [svc] []) [] [] fun _ => [.command (some "add") .int .int .int .int .str]) |>.filter
-  (·.1 == .unknownHandle)).isEmpty
+  (·.kind == .unknownHandle)).isEmpty
 #guard ((SpecV.illegal prelude (specOf [svc] []) [] [] fun _ => [.command (some "other") .int .int .int .int .int]) |>.filter
-  (·.1 == .unknownHandle)).length == 1
+  (·.kind == .unknownHandle)).length == 1
 -- A handle built-in passed as a value has no name check can read, so it is Illegal.handleName too.
 #guard ((SpecV.illegal prelude (specOf [svc] [⟨"mail", [.externalCommand "ping" .str .int .str]⟩])
   (Expr.prim (G := []) (Γ := []) .externalCommand [.str, .int, .str] rfl).handles [] fun _ => []) |>.filter
-  (·.1 == .handleName)).length == 1
+  (·.kind == .handleName)).length == 1
 -- A handle whose name is no string literal is Illegal.handleName, own ones included; an own handle with a literal name
 -- needs no external.
 #guard ((SpecV.illegal prelude (specOf [svc] []) [.command none .int .int .int .int .int, .externalQuery none .int .int] [] fun _ => []) |>.filter
-  (·.1 == .handleName)).length == 2
+  (·.kind == .handleName)).length == 2
 #guard ((SpecV.illegal prelude (specOf [svc] []) [.command (some "add") .int .int .int .int .int, .query (some "get") .int .int .int .int] [] fun _ => []) |>.filter
   fun f => f.1 == .handleName || f.1 == .unknownHandle).isEmpty
 -- Check reports a handle no external declares as Illegal.unknownHandle, so no checked spec reaches this fault: a
@@ -263,7 +263,7 @@ def specWith (xs : List ExternalV) : SpecV := Prim.spec.den [] rfl (([svc.decl] 
 #guard ((specWith [⟨"text", [.source "moved" .str]⟩, ⟨"clock", [.source "moved" .int]⟩]).services.map fun v =>
   v.subscribes.map (·.source)) == [[some "clock"]]
 #guard ((specWith [⟨"text", [.source "moved" .str]⟩]).services.map fun v => v.subscribes.map (·.source)) == [[none]]
-#guard ((SpecV.illegal prelude (specWith [⟨"text", [.source "moved" .str]⟩]) [] [] fun _ => []) |>.filter (·.1 == .unknownSource)).length == 1
+#guard ((SpecV.illegal prelude (specWith [⟨"text", [.source "moved" .str]⟩]) [] [] fun _ => []) |>.filter (·.kind == .unknownSource)).length == 1
 -- Every input has one outcome.
 #guard (run prelude svc s0 [cmd 1 5, cmd 2 5, wait 3]).2.length == 3
 

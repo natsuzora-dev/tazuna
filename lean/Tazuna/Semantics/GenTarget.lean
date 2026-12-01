@@ -317,9 +317,9 @@ each service's requests, machines, responses, scenarios and each owner's rules, 
 variants of each custom type; and a name that folds to `event`, `then` or `and` without being it. No proof reads the
 rule: it keeps two trace or snapshot files apart on a file system that folds case, which `traceFile_inj`, proved for
 exact strings, does not cover. -/
-def SpecV.caseNameRules (T : List TypeDecl) (s : SpecV) : List (Illegal × String) :=
-  let twins (owner what : String) (names : List String) : List (Illegal × String) :=
-    (caseTwins names).map fun (a, b) => (Illegal.caseName,
+def SpecV.caseNameRules (T : List TypeDecl) (s : SpecV) : List Finding :=
+  let twins (owner what : String) (names : List String) : List Finding :=
+    (caseTwins names).map fun (a, b) => (Finding.of .caseName
       s!"{owner}: the {what} names {a} and {b} differ only by case, so a file system that folds case holds their files as one")
   -- A name spelled exactly as a word a file path parts its names by is escaped (`leadName`, `pairName`, `andName`);
   -- one that is that word only once case is folded is not, so it is refused.
@@ -327,7 +327,7 @@ def SpecV.caseNameRules (T : List TypeDecl) (s : SpecV) : List (Illegal × Strin
     s.externals.flatMap (fun x => x.declares.map (·.name)) ++ T.flatMap (fun d => d.variants.map (·.name)) ++
     s.services.flatMap fun v => v.commands.map (·.name) ++ v.queries.map (·.name) ++ v.machines.map (·.name)
   let words := (names.eraseDups.filter fun n => ["event", "then", "and"].any fun w => n != w && n.toLower == w).map
-    fun n => (Illegal.caseName,
+    fun n => (Finding.of .caseName
       s!"{n} is a word trace files part their names by once case is folded, so a file system that folds case could read it as that word")
   words ++ twins "the spec" "service and external" (s.services.map (·.name) ++ s.externals.map (·.name)) ++
     s.externals.flatMap (fun x => twins x.name "entry" (x.declares.map (·.name))) ++

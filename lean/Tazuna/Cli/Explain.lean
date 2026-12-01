@@ -69,6 +69,10 @@ def why : Field := ⟨"why", "why the solver said unknown: resourceLimit, its re
 def depth : Field := ⟨"depth", "the number of inputs of the run searched when the solver gave up"⟩
 def limit : Field := ⟨"limit", "why there is no verdict: a construct the encoding has no terms for, or verify running out of tries"⟩
 def name : Field := ⟨"name", "the kind explained"⟩
+def place : Field := ⟨"where", "where the number is written, as the message says it: the service, machine or response, the model and the scope's service, or the model alone for its resource limit"⟩
+def numberName : Field := ⟨"name", "the name the DSL gives the number, with the entry's place from 1 for a list's entry, as waits[2]"⟩
+def numberValue : Field := ⟨"value", "the number written, a duration in milliseconds"⟩
+def least : Field := ⟨"least", "the least value the number may take"⟩
 def means : Field := ⟨"means", "what a line of the kind means"⟩
 def exit : Field := ⟨"exit", "the exit code a line of the kind gives; a command exits with its worst line's"⟩
 def backedBy : Field := ⟨"backedBy", "the theorems the line rests on, as lean/Tazuna/Axioms.lean names its roots"⟩
@@ -260,7 +264,8 @@ def explanation : Kind → Explanation
       else "the launcher reads the Gleam source against its table of what the spec subset leaves out"),
     [file, line, col, message]⟩
   | illegal k => ⟨k.means, if k = .wireType then .theorems [`Tazuna.Ir.wireTys_wire]
-    else .definitional "the rule's definition in `Tazuna.Ir.Illegal` is its meaning", [message]⟩
+    else .definitional "the rule's definition in `Tazuna.Ir.Illegal` is its meaning",
+    if k = .minimum then [message, place, numberName, numberValue, least] else [message]⟩
   | checkPassed => ⟨docOf% Kind.checkPassed, .theorems [`Tazuna.Ir.wireTys_wire], [service]⟩
   | fault k => k.explanation
   | test k => k.explanation

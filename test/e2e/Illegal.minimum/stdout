@@ -1,3 +1,6 @@
-{"kind":"Illegal.minimum","message":"tasks: cascade is -1, below its least value 0"}
-{"kind":"Illegal.minimum","message":"tasks.remind: late_by_at_most is -1, below its least value 0"}
-{"kind":"Illegal.minimum","message":"tasks, response added: within is -1, below its least value 0"}
+{"kind":"Illegal.minimum","least":0,"message":"tasks: cascade is -1, below its least value 0","name":"cascade","value":-1,"where":"tasks"}
+{"kind":"Illegal.minimum","least":0,"message":"tasks.remind: late_by_at_most is -1 ms, below its least value 0 ms","name":"late_by_at_most","value":-1,"where":"tasks.remind"}
+{"kind":"Illegal.minimum","least":0,"message":"tasks, response added: within is -1 ms, below its least value 0 ms","name":"within","value":-1,"where":"tasks, response added"}
+{"kind":"Illegal.minimum","least":1,"message":"model model(): resource_limit is 0, below its least value 1","name":"resource_limit","value":0,"where":"model model()"}
+{"kind":"Illegal.minimum","least":1,"message":"model model(): counter: explore_states is 0, below its least value 1","name":"explore_states","value":0,"where":"model model(): counter"}
+{"kind":"Illegal.minimum","least":1,"message":"model model(): counter: waits[2] is 0 ms, below its least value 1 ms","name":"waits[2]","value":0,"where":"model model(): counter"}

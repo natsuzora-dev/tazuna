@@ -158,18 +158,18 @@ variable {T : List TypeDecl} {s : SpecV} {handles : List HandleSite} {P : List A
   {sent : ServiceV → List HandleSite}
 
 /-- A check with no finding breaks no rule of the spec's. -/
-theorem spec_nil (h : SpecV.illegal T s handles P sent = []) {r : SpecFindings → List (Illegal × String)}
+theorem spec_nil (h : SpecV.illegal T s handles P sent = []) {r : SpecFindings → List Finding}
     (hr : r ∈ SpecFindings.rules) : r (s.findings T handles P sent) = [] :=
   nil_of_rules (nil_of_eraseDups h) hr
 
 /-- A check with no finding breaks no rule of a service's. -/
 theorem service_nil (h : SpecV.illegal T s handles P sent = []) {v : ServiceV} (hv : v ∈ s.services)
-    {r : ServiceFindings → List (Illegal × String)} (hr : r ∈ ServiceFindings.rules) : r (v.findings T) = [] :=
+    {r : ServiceFindings → List Finding} (hr : r ∈ ServiceFindings.rules) : r (v.findings T) = [] :=
   nil_of_rules (List.flatMap_eq_nil_iff.1 (spec_nil h (r := SpecFindings.perService) (by simp [SpecFindings.rules])) v hv) hr
 
 /-- A check with no finding breaks no rule of an external's. -/
 theorem external_nil (h : SpecV.illegal T s handles P sent = []) {x : ExternalV} (hx : x ∈ s.externals)
-    {r : ExternalFindings → List (Illegal × String)} (hr : r ∈ ExternalFindings.rules) : r x.findings = [] :=
+    {r : ExternalFindings → List Finding} (hr : r ∈ ExternalFindings.rules) : r x.findings = [] :=
   nil_of_rules (List.flatMap_eq_nil_iff.1 (spec_nil h (r := SpecFindings.perExternal) (by simp [SpecFindings.rules])) x hx) hr
 
 end

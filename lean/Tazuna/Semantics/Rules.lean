@@ -98,6 +98,35 @@ enum_table Illegal
 
 end Illegal
 
+/-- A number the spec or a model writes, with where (`place`, empty for the model's own) and the name the DSL gives
+it, and its least legal value: every such number is one row of one table, checked by one rule (`Illegal.minimum`), as
+JSON Schema gives every number one `minimum` keyword. A duration (`ms`) is in milliseconds. -/
+structure Least where
+  place : String
+  name : String
+  value : Int
+  least : Int
+  ms : Bool
+deriving BEq
+
+/-- A broken structure rule as check prints it: its kind and message, and for `Illegal.minimum` the row below its
+least value, whose parts the line also carries as fields, as ajv's error carries its keyword's params. -/
+structure Finding where
+  kind : Illegal
+  message : String
+  least : Option Least
+deriving BEq
+
+/-- The finding of a rule whose line carries only the message. -/
+def Finding.of (kind : Illegal) (message : String) : Finding := ⟨kind, message, none⟩
+
+/-- The finding of a row below its least value: "<place>: <name> is <value>, below its least value <least>", with the
+unit after a duration's numbers. -/
+def Least.finding (r : Least) : Finding :=
+  let unit := if r.ms then " ms" else ""
+  let at_ := if r.place.isEmpty then "" else r.place ++ ": "
+  ⟨.minimum, s!"{at_}{r.name} is {r.value}{unit}, below its least value {r.least}{unit}", some r⟩
+
 mutual
 theorem Ty.beq_plain : (t : Ty) → t.plain = true → (x y : t.den0) → ((Ty.semWith Dsl.base t).2 x y = true ↔ x = y)
   | .int, _, x, y | .span, _, x, y => beq_iff_eq (α := Int) (a := x) (b := y)
@@ -497,9 +526,9 @@ def TimeUse.ofUses (uses : List (Prim × List Arg)) : List TimeUse :=
     .instantDiff, .instantIsBefore, .instantIsAfter]
 
 /-- An `outside_id` call of the spec whose name is no string literal (`Illegal.outsideIdName`). -/
-def Defs.outsideNameRules {G : List Ty} (defs : Defs G) : List (Illegal × String) :=
+def Defs.outsideNameRules {G : List Ty} (defs : Defs G) : List Finding :=
   if defs.outsideNames.any (·.isNone) then
-    [(Illegal.outsideIdName, "an outside_id's name is not a string literal; write the id as tazuna.outside_id(\"name\")")]
+    [(Finding.of .outsideIdName "an outside_id's name is not a string literal; write the id as tazuna.outside_id(\"name\")")]
   else []
 
 def tableKeyAdvice : String :=
@@ -515,90 +544,81 @@ def ServiceV.lists (v : ServiceV) (h : HandleSite) : Bool :=
   | .query (some n) _ c i o => same c v.caller && v.queries.any fun x => x.name == n && same i x.input && same o x.output
   | _ => true
 
-/-- A number the spec or a model writes, by the name the DSL gives it and where, with its least legal value: every
-such number is one row of one table, checked by one rule (`Illegal.minimum`), as JSON Schema gives every number one
-`minimum` keyword. -/
-structure Least where
-  name : String
-  value : Int
-  least : Int
-
 /-- The finding of each row below its least value. -/
-def Least.findings (rows : List Least) : List (Illegal × String) :=
-  rows.filterMap fun r => if r.value < r.least then
-    some (.minimum, s!"{r.name} is {r.value}, below its least value {r.least}") else none
+def Least.findings (rows : List Least) : List Finding :=
+  rows.filterMap fun r => if r.value < r.least then some r.finding else none
 
 /-- The numbers a service writes: its cascade bound, each machine's firing bound and each response's time limit. -/
 def ServiceV.leasts (v : ServiceV) : List Least :=
-  ⟨s!"{v.name}: cascade", v.cascade, 0⟩ ::
-    (v.machines.filterMap fun m => m.bound.map (⟨s!"{v.name}.{m.name}: late_by_at_most", ·, 0⟩)) ++
-    v.responses.map fun r => ⟨s!"{v.name}, response {r.name}: within", r.within, 0⟩
+  ⟨v.name, "cascade", v.cascade, 0, false⟩ ::
+    (v.machines.filterMap fun m => m.bound.map (⟨s!"{v.name}.{m.name}", "late_by_at_most", ·, 0, true⟩)) ++
+    v.responses.map fun r => ⟨s!"{v.name}, response {r.name}", "within", r.within, 0, true⟩
 
 /-- The structure rules a service breaks, each rule's findings under its name. -/
 structure ServiceFindings where
-  inits : List (Illegal × String)
-  wireNames : List (Illegal × String)
-  subscriptionNames : List (Illegal × String)
-  machineNames : List (Illegal × String)
-  owners : List (Illegal × String)
-  wireTypes : List (Illegal × String)
-  stateTypes : List (Illegal × String)
-  unknown : List (Illegal × String)
-  rejections : List (Illegal × String)
-  keys : List (Illegal × String)
-  minimums : List (Illegal × String)
-  scenarioNames : List (Illegal × String)
-  perScenario : List (Illegal × String)
-  tableKeys : List (Illegal × String)
-  responses : List (Illegal × String)
+  inits : List Finding
+  wireNames : List Finding
+  subscriptionNames : List Finding
+  machineNames : List Finding
+  owners : List Finding
+  wireTypes : List Finding
+  stateTypes : List Finding
+  unknown : List Finding
+  rejections : List Finding
+  keys : List Finding
+  minimums : List Finding
+  scenarioNames : List Finding
+  perScenario : List Finding
+  tableKeys : List Finding
+  responses : List Finding
 
 /-- The rules in the order check reports their findings. -/
-def ServiceFindings.rules : List (ServiceFindings → List (Illegal × String)) :=
+def ServiceFindings.rules : List (ServiceFindings → List Finding) :=
   [inits, wireNames, subscriptionNames, machineNames, owners, wireTypes, stateTypes, unknown, rejections, keys,
     minimums, scenarioNames, perScenario, tableKeys, responses]
 
-def ServiceFindings.all (f : ServiceFindings) : List (Illegal × String) := ServiceFindings.rules.flatMap (· f)
+def ServiceFindings.all (f : ServiceFindings) : List Finding := ServiceFindings.rules.flatMap (· f)
 
 /-- The structure rules the service `v` breaks, whose user types are `T`. -/
 def ServiceV.findings (T : List TypeDecl) (v : ServiceV) : ServiceFindings :=
   let requests := v.commands.map (·.name) ++ v.queries.map (·.name)
   let inits := v.machines.filterMap fun m => if (m.instances.fn (v.init, ())).isEmpty then none else
-    some (Illegal.initialInstances, s!"{v.name}.{m.name}: instances gives keys at the initial records, but no instance runs before the first event; make the initial records give none")
+    some (Finding.of .initialInstances s!"{v.name}.{m.name}: instances gives keys at the initial records, but no instance runs before the first event; make the initial records give none")
   let wireNames := (duplicates requests ++ duplicates (v.sources.map (·.1))).map (fun n =>
-    (Illegal.wireName, s!"{v.name}.{n} names more than one request or source"))
+    (Finding.of .wireName s!"{v.name}.{n} names more than one request or source"))
   let subscriptionNames := if (v.subscribes.map fun sub => (sub.source, sub.name)).Nodup then [] else
-    [(Illegal.wireName, s!"{v.name} subscribes to one source's event more than once")]
+    [(Finding.of .wireName s!"{v.name} subscribes to one source's event more than once")]
   let machineNames := (duplicates (v.machines.map (·.name))).map (fun n =>
-    (Illegal.wireName, s!"{v.name}.{n} names more than one machine, so a clock line could not name its timer"))
+    (Finding.of .wireName s!"{v.name}.{n} names more than one machine, so a clock line could not name its timer"))
   let owners := v.declares.filterMap fun
     | .externalCommand n .. | .externalQuery n .. =>
-      some (Illegal.owner, s!"{v.name} declares {n}, an external's command or query")
+      some (Finding.of .owner s!"{v.name} declares {n}, an external's command or query")
     | _ => none
   let wireList := [("caller", v.caller), ("event", v.event)] ++
       v.commands.flatMap (fun c => [(c.name ++ " input", c.input), (c.name ++ " rejection", c.rejection)]) ++
       v.queries.flatMap (fun q => [(q.name ++ " input", q.input), (q.name ++ " output", q.output)]) ++
       v.sources.map (fun (n, t) => (n ++ " event", t))
   let wireTypes := wireList.filterMap
-    fun (what, t) => if t.wire then none else some (Illegal.wireType, s!"{v.name}: the {what} type crosses the wire, so it holds no functions")
+    fun (what, t) => if t.wire then none else some (Finding.of .wireType s!"{v.name}: the {what} type crosses the wire, so it holds no functions")
   let stateList := ("records", v.records) :: v.machines.map fun m => (m.name ++ " state", m.state)
   let stateTypes := stateList.filterMap
-    fun (what, t) => if t.wire then none else some (Illegal.stateType, s!"{v.name}: the {what} type is stored state, so it holds no functions")
+    fun (what, t) => if t.wire then none else some (Finding.of .stateType s!"{v.name}: the {what} type is stored state, so it holds no functions")
   let unknown := v.subscribes.filterMap fun sub =>
     if sub.source.isSome then none
-    else some (Illegal.unknownSource, s!"{v.name} subscribes to the source {sub.name}, which no service or external declares with its event type")
+    else some (Finding.of .unknownSource s!"{v.name} subscribes to the source {sub.name}, which no service or external declares with its event type")
   let rejections := v.commands.filterMap fun c => if c.rejection.rejectable then none else
-    some (Illegal.rejection, s!"{v.name}.{c.name}: the rejection type is no custom type, Nil or Never")
+    some (Finding.of .rejection s!"{v.name}.{c.name}: the rejection type is no custom type, Nil or Never")
   let keys := v.machines.filterMap fun m => if m.key.orderable && m.key.ordered T then none else
-    some (Illegal.machineKey, s!"{v.name}.{m.name}: the instance key type has no canonical order the solver can compare; use Int, String, Date, Id, Bool, an enumeration, or a tuple or one-variant record of these")
+    some (Finding.of .machineKey s!"{v.name}.{m.name}: the instance key type has no canonical order the solver can compare; use Int, String, Date, Id, Bool, an enumeration, or a tuple or one-variant record of these")
   let minimums := Least.findings v.leasts
   let scenarioNames := (duplicates (v.scenarios.map (·.name))).map fun n =>
-    (Illegal.scenario, s!"{v.name}/{n} names more than one scenario")
+    (Finding.of .scenario s!"{v.name}/{n} names more than one scenario")
   let perScenario := v.scenarios.flatMap fun sc =>
     let here := s!"the scenario {v.name}/{sc.name}"
     let fileName := if sc.name.isEmpty || sc.name.contains '/' || sc.name.startsWith "." then
-        [(Illegal.scenario, s!"{here} has a name that is no file name")] else []
+        [(Finding.of .scenario s!"{here} has a name that is no file name")] else []
     let steps := sc.steps.zipIdx.filterMap fun (st, k) =>
-      let unlisted (kind n : String) := some (Illegal.scenario, s!"{here}: step {k + 1} sends the {kind} {n}, which {v.name} does not declare")
+      let unlisted (kind n : String) := some (Finding.of .scenario s!"{here}: step {k + 1} sends the {kind} {n}, which {v.name} does not declare")
       match st with
       | .command x _ _ _ =>
         if v.commands.any fun c => c.name == x.name && (Ty.same c.input x.input).isSome &&
@@ -610,61 +630,61 @@ def ServiceV.findings (T : List TypeDecl) (v : ServiceV) : ServiceFindings :=
     fileName ++ steps
   let tableKeys := (wireList ++ stateList ++ v.machines.map fun m => (m.name ++ " key", m.key)).filterMap
     fun (what, t) => if t.plainKeys then none else
-      some (Illegal.tableKey, s!"{v.name}: the {what} type holds a table whose key is no plain value; {tableKeyAdvice}")
+      some (Finding.of .tableKey s!"{v.name}: the {what} type holds a table whose key is no plain value; {tableKeyAdvice}")
   let responses := (duplicates (v.responses.map (·.name))).map fun n =>
-    (Illegal.response, s!"{v.name}, response {n}: more than one response has this name")
+    (Finding.of .response s!"{v.name}, response {n}: more than one response has this name")
   { inits, wireNames, subscriptionNames, machineNames, owners, wireTypes, stateTypes, unknown, rejections, keys, minimums, scenarioNames, perScenario,
     tableKeys, responses }
 
 /-- The structure rules an external breaks, each rule's findings under its name. -/
 structure ExternalFindings where
-  wireNames : List (Illegal × String)
-  owners : List (Illegal × String)
-  wireTypes : List (Illegal × String)
-  rejections : List (Illegal × String)
-  tableKeys : List (Illegal × String)
+  wireNames : List Finding
+  owners : List Finding
+  wireTypes : List Finding
+  rejections : List Finding
+  tableKeys : List Finding
 
 /-- The rules in the order check reports their findings. -/
-def ExternalFindings.rules : List (ExternalFindings → List (Illegal × String)) :=
+def ExternalFindings.rules : List (ExternalFindings → List Finding) :=
   [wireNames, owners, wireTypes, rejections, tableKeys]
 
-def ExternalFindings.all (f : ExternalFindings) : List (Illegal × String) := ExternalFindings.rules.flatMap (· f)
+def ExternalFindings.all (f : ExternalFindings) : List Finding := ExternalFindings.rules.flatMap (· f)
 
 /-- The structure rules the external `x` breaks. -/
 def ExternalV.findings (x : ExternalV) : ExternalFindings :=
   let all := x.declares
   let wireNames := (duplicates (all.map (·.name))).map fun n =>
-    (Illegal.wireName, s!"{x.name}.{n} is declared more than once")
+    (Finding.of .wireName s!"{x.name}.{n} is declared more than once")
   let owners := all.filterMap fun
-    | .command c => some (Illegal.owner, s!"{x.name} declares {c.name}, a service's command")
-    | .query q => some (Illegal.owner, s!"{x.name} declares {q.name}, a service's query")
+    | .command c => some (Finding.of .owner s!"{x.name} declares {c.name}, a service's command")
+    | .query q => some (Finding.of .owner s!"{x.name} declares {q.name}, a service's query")
     | _ => none
   let wireTypes := (all.filter fun d => !d.wireTypes.all Ty.wire).map fun d =>
-    (Illegal.wireType, s!"{x.name}.{d.name}: its types cross the wire, so they hold no functions")
+    (Finding.of .wireType s!"{x.name}.{d.name}: its types cross the wire, so they hold no functions")
   let rejections := all.filterMap fun
     | .externalCommand n _ _ j => if j.rejectable then none else
-      some (Illegal.rejection, s!"{x.name}.{n}: the rejection type is no custom type, Nil or Never")
+      some (Finding.of .rejection s!"{x.name}.{n}: the rejection type is no custom type, Nil or Never")
     | _ => none
   let tableKeys := (all.filter fun d => !d.wireTypes.all Ty.plainKeys).map fun d =>
-    (Illegal.tableKey, s!"{x.name}.{d.name}: its types hold a table whose key is no plain value; {tableKeyAdvice}")
+    (Finding.of .tableKey s!"{x.name}.{d.name}: its types hold a table whose key is no plain value; {tableKeyAdvice}")
   { wireNames, owners, wireTypes, rejections, tableKeys }
 
 /-- The structure rules a spec breaks, each rule's findings under its name. -/
 structure SpecFindings where
-  tagLabels : List (Illegal × String)
-  topNames : List (Illegal × String)
-  sharedOwners : List (Illegal × String)
-  perService : List (Illegal × String)
-  perExternal : List (Illegal × String)
-  unknownHandles : List (Illegal × String)
-  unlistedSends : List (Illegal × String)
-  capturedKeys : List (Illegal × String)
+  tagLabels : List Finding
+  topNames : List Finding
+  sharedOwners : List Finding
+  perService : List Finding
+  perExternal : List Finding
+  unknownHandles : List Finding
+  unlistedSends : List Finding
+  capturedKeys : List Finding
 
 /-- The rules in the order check reports their findings. -/
-def SpecFindings.rules : List (SpecFindings → List (Illegal × String)) :=
+def SpecFindings.rules : List (SpecFindings → List Finding) :=
   [tagLabels, topNames, sharedOwners, perService, perExternal, unknownHandles, unlistedSends, capturedKeys]
 
-def SpecFindings.all (f : SpecFindings) : List (Illegal × String) := SpecFindings.rules.flatMap (· f)
+def SpecFindings.all (f : SpecFindings) : List Finding := SpecFindings.rules.flatMap (· f)
 
 /-- The structure rules `s` breaks, by rule, whose user types are `T` and whose program makes `handles` and keeps
 functions at the sites `P`, and whose service `v`'s own sends can name the handles `sent v`, with a message naming
@@ -673,10 +693,10 @@ def SpecV.findings (T : List TypeDecl) (s : SpecV) (handles : List HandleSite) (
     (sent : ServiceV → List HandleSite) : SpecFindings :=
   let tagLabels := T.flatMap fun d => d.variants.filterMap fun var =>
     if var.fields.any (·.label == some "tag") then
-      some (Illegal.tagLabel, s!"{d.name}.{var.name} has a field labelled tag, the key its variant's name sits under on the wire; rename the field")
+      some (Finding.of .tagLabel s!"{d.name}.{var.name} has a field labelled tag, the key its variant's name sits under on the wire; rename the field")
     else none
   let names := s.services.map (·.name) ++ s.externals.map (·.name)
-  let topNames := (duplicates names).map fun n => (.wireName, s!"{n} names more than one service or external")
+  let topNames := (duplicates names).map fun n => (Finding.of .wireName s!"{n} names more than one service or external")
   -- Each entry as its owner, kind, name and types: the entries of services and externals are typed apart.
   let entries : List (String × DeclKind × String × List Ty) :=
     s.services.flatMap (fun v => v.declares.map fun d => (v.name, d.kind, d.name, d.types)) ++
@@ -684,32 +704,32 @@ def SpecV.findings (T : List TypeDecl) (s : SpecV) (handles : List HandleSite) (
   let sharedOwners := (entries.zipIdx.filterMap fun ((o, kd, n, ts), k) =>
     match (entries.take k).find? fun (o', kd', n', ts') =>
       o' != o && kd == kd' && n == n' && (Ty.sames ts ts').isSome with
-    | some (o', _) => some (Illegal.owner, s!"{o'} and {o} both declare the {kd.text} {n}")
+    | some (o', _) => some (Finding.of .owner s!"{o'} and {o} both declare the {kd.text} {n}")
     | none => none)
   let perService := s.services.flatMap fun v => (v.findings T).all
   let perExternal := s.externals.flatMap (·.findings.all)
   -- Each service's `declared` lists every external's declarations; reading it, not `s.externals`, checks the list the
   -- step encodes requests from.
   let unknownHandles := handles.filterMap fun h => match h.name with
-    | none => some (Illegal.handleName, s!"one {h.kind.text} handle's name is no string literal; write it as one, so check can see which request it names")
+    | none => some (Finding.of .handleName s!"one {h.kind.text} handle's name is no string literal; write it as one, so check can see which request it names")
     | some n =>
       if !h.kind.isExternal || s.services.all fun v => v.declared.any fun (_, d) => h.declaredBy n d then none
-      else some (Illegal.unknownHandle, s!"no external declares the {h.kind.text} {n} with these types; add it to an external's declares")
+      else some (Finding.of .unknownHandle s!"no external declares the {h.kind.text} {n} with these types; add it to an external's declares")
   -- An own effect runs the command or query its service lists by the effect's name and types, so a service sends only
   -- what it lists; another service's command would run on records it does not own.
   let unlistedSends := s.services.flatMap fun v => (sent v).filterMap fun h => match h.name with
     | some n => if v.lists h then none else
-      some (Illegal.unknownHandle, s!"{v.name} sends the {h.kind.text} {n}, which it does not declare with these types; add it to {v.name}'s declares")
+      some (Finding.of .unknownHandle s!"{v.name} sends the {h.kind.text} {n}, which it does not declare with these types; add it to {v.name}'s declares")
     | none => none
   let capturedKeys := (dataSites P).filterMap fun ⟨Γ, _, site⟩ => if (Ty.tuple Γ).plainKeys then none else
-    some (Illegal.tableKey, s!"{site.site.global}: a function a structure value keeps captures a table whose key is no plain value; {tableKeyAdvice}")
+    some (Finding.of .tableKey s!"{site.site.global}: a function a structure value keeps captures a table whose key is no plain value; {tableKeyAdvice}")
   { tagLabels, topNames, sharedOwners, perService, perExternal, unknownHandles, unlistedSends, capturedKeys }
 
 /-- Every broken structure rule of `s`, whose user types are `T` and whose program makes `handles` and keeps functions
 at the sites `P`, and whose service `v`'s own sends can name the handles `sent v`, with a message naming the
 definition. -/
 def SpecV.illegal (T : List TypeDecl) (s : SpecV) (handles : List HandleSite) (P : List AnySite)
-    (sent : ServiceV → List HandleSite) : List (Illegal × String) :=
+    (sent : ServiceV → List HandleSite) : List Finding :=
   (s.findings T handles P sent).all.eraseDups
 
 /-- Findings of no rule leave none of each rule. -/
@@ -728,48 +748,48 @@ def ServiceV.inputKind {r e c : Ty} (v : ServiceV) : DeclaredV r e c → Bool
 /-- The numbers a model writes: its resource limit, and in each scope the bounds, the explore caps, the waits and each
 value set's count of outside ids. -/
 def ModelV.leasts (m : ModelV) : List Least :=
-  ⟨"resource_limit", m.rlimit, 1⟩ :: m.scopes.flatMap fun sc =>
-    let here (what : String) := s!"{sc.service}: {what}"
-    [⟨here "others_at_most", sc.items, 0⟩, ⟨here "steps", sc.steps, 1⟩] ++
-      sc.creates.map (fun c => ⟨here (match c.reads with
+  ⟨"", "resource_limit", m.rlimit, 1, false⟩ :: m.scopes.flatMap fun sc =>
+    let row (name : String) (value least : Int) : Least := ⟨sc.service, name, value, least, false⟩
+    [row "others_at_most" sc.items 0, row "steps" sc.steps 1] ++
+      sc.creates.map (fun c => row (match c.reads with
         | some t => s!"create {t} at_most"
-        | none => "create at_most"), c.atMost, 0⟩) ++
-      [⟨here "explore_depth", sc.exploreDepth, 0⟩, ⟨here "explore_states", sc.exploreStates, 1⟩] ++
-      sc.waits.map (⟨here "waits", ·, 1⟩) ++
+        | none => "create at_most") c.atMost 0) ++
+      [row "explore_depth" sc.exploreDepth 0, row "explore_states" sc.exploreStates 1] ++
+      sc.waits.zipIdx.map (fun (w, k) => ⟨sc.service, s!"waits[{k + 1}]", w, 1, true⟩) ++
       sc.values.flatMap fun vs => vs.domains.filterMap fun
-        | .outsideIds n => some ⟨here s!"outside_ids of the {vs.input.kind.text} {vs.input.name}", n, 1⟩
+        | .outsideIds n => some (row s!"outside_ids of the {vs.input.kind.text} {vs.input.name}" n 1)
         | _ => none
 
 /-- Every broken rule of the model's own, whose user types are `T`: its scopes against the services of `spec`, each table
 of a service's records with one create bound, and no number below its least value. -/
-def ModelV.illegal (T : List TypeDecl) (spec : SpecV) (m : ModelV) : List (Illegal × String) :=
+def ModelV.illegal (T : List TypeDecl) (spec : SpecV) (m : ModelV) : List Finding :=
   let services := spec.services.map (·.name)
   let limit := Least.findings m.leasts
   let unknown := (m.scopes.filter fun sc => !services.contains sc.service).map fun sc =>
-    (Illegal.model, s!"a scope names {sc.service}, which the spec does not define")
+    (Finding.of .model s!"a scope names {sc.service}, which the spec does not define")
   let perService := spec.services.flatMap fun v =>
     match m.scopes.filter (·.service == v.name) with
-    | [] => [(Illegal.model, s!"{v.name} has no scope; give it one in the model's scopes")]
+    | [] => [(Finding.of .model s!"{v.name} has no scope; give it one in the model's scopes")]
     | [sc] =>
       let records := if sc.creates.isEmpty || (Ty.same sc.records v.records).isSome then [] else
-        [(Illegal.model, s!"{v.name}: the scope's create bounds read records of another type than the service's")]
+        [(Finding.of .model s!"{v.name}: the scope's create bounds read records of another type than the service's")]
       let values := (sc.values.filter fun vs => !v.inputKind vs.input).map (fun vs =>
-          (Illegal.model, s!"{v.name}: the values of the {vs.input.kind.text} {vs.input.name} are of no input kind of the service")) ++
+          (Finding.of .model s!"{v.name}: the values of the {vs.input.kind.text} {vs.input.name} are of no input kind of the service")) ++
         (duplicates (sc.values.map fun vs => vs.input.kind.text ++ " " ++ vs.input.name)).map (fun n =>
-          (Illegal.model, s!"{v.name}: more than one value set is of the {n}")) ++
+          (Finding.of .model s!"{v.name}: more than one value set is of the {n}")) ++
         (sc.values.flatMap fun vs => (duplicates (vs.domains.map (·.leaf.name))).map fun t =>
-          (Illegal.model, s!"{v.name}: the values of the {vs.input.kind.text} {vs.input.name} try {t}s more than once"))
+          (Finding.of .model s!"{v.name}: the values of the {vs.input.kind.text} {vs.input.name} try {t}s more than once"))
       let b := sc.boundsOf v
       let tables := tableFields T v.records
       let reads := b.creates.map fun c => c.reads.filter tables.contains
       let creates := (tables.filterMap fun t => match (reads.filter (· == some t)).length with
-          | 0 => some (Illegal.creates, s!"{v.name}: the table {t} needs a create bound")
+          | 0 => some (Finding.of .creates s!"{v.name}: the table {t} needs a create bound")
           | 1 => none
-          | _ => some (Illegal.creates, s!"{v.name}: the table {t} has more than one create bound")) ++
+          | _ => some (Finding.of .creates s!"{v.name}: the table {t} has more than one create bound")) ++
         ((reads.filter (·.isNone)).map fun _ =>
-          (Illegal.creates, s!"{v.name}: a create bound reads no table field of the records"))
+          (Finding.of .creates s!"{v.name}: a create bound reads no table field of the records"))
       records ++ values ++ creates
-    | _ => [(Illegal.model, s!"{v.name} has more than one scope")]
+    | _ => [(Finding.of .model s!"{v.name} has more than one scope")]
   limit ++ unknown ++ perService
 
 /-- A model with no finding gives every service of its spec a scope. -/
@@ -842,11 +862,11 @@ def ServiceV.literalRules (v : ServiceV) : Bool :=
 /-- The service's rules whose name is no string literal (`Illegal.computedRuleName`), and the rules that share a
 name with another rule of their owner (`Illegal.ruleName`): two such rules are one name that two conditions break, so
 a line naming it cannot tell which. -/
-def ServiceV.ruleNameRules (v : ServiceV) : List (Illegal × String) :=
-  let check {t : Ty} (owner what : String) (f : Fun t) : List (Illegal × String) :=
+def ServiceV.ruleNameRules (v : ServiceV) : List Finding :=
+  let check {t : Ty} (owner what : String) (f : Fun t) : List Finding :=
     (if f.literal then [] else
-      [(Illegal.computedRuleName, s!"{owner}: an {what}'s name is not a string literal; write the rule as #(\"name\", holds)")]) ++
-    (duplicates f.ruleNames).map fun n => (Illegal.ruleName, s!"{owner}: more than one {what} is named {n}")
+      [(Finding.of .computedRuleName s!"{owner}: an {what}'s name is not a string literal; write the rule as #(\"name\", holds)")]) ++
+    (duplicates f.ruleNames).map fun n => (Finding.of .ruleName s!"{owner}: more than one {what} is named {n}")
   check v.name "invariant" v.invariants ++
     v.machines.flatMap (fun m => check s!"{v.name}.{m.name}" "invariant" m.invariants) ++
     v.commands.flatMap (fun c => check s!"{v.name}.{c.name}" "accepts rule" c.accepts ++
@@ -857,7 +877,7 @@ def ServiceV.ruleNameRules (v : ServiceV) : List (Illegal × String) :=
 theorem ServiceV.literalRules_of_ruleNameRules (v : ServiceV) (h : v.ruleNameRules = []) : v.literalRules = true := by
   simp only [ServiceV.ruleNameRules, List.append_eq_nil_iff, List.flatMap_eq_nil_iff] at h
   simp only [ServiceV.literalRules, Bool.and_eq_true, List.all_eq_true]
-  have hc {b : Bool} {x : Illegal × String} (e : (if b = true then [] else [x]) = []) : b = true := by
+  have hc {b : Bool} {x : Finding} (e : (if b = true then [] else [x]) = []) : b = true := by
     cases b <;> simp_all
   obtain ⟨⟨⟨hi, hm⟩, hcs⟩, hq⟩ := h
   exact ⟨⟨⟨hc hi.1, fun m hmm => hc (hm m hmm).1⟩, fun c hcc => ⟨hc (hcs c hcc).1.1, hc (hcs c hcc).2.1⟩⟩,

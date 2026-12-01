@@ -73,15 +73,26 @@ theorem self_canon {s : Ir.SpecV} (h : ∀ R, ∀ v ∈ s.services, v.Self R) : 
     fun x hx => h.reactions x (Ir.mem_byName.1 hx), fun x hx => h.responses x (Ir.mem_byName.1 hx), h.invariants⟩
 
 /-- The checked spec `s` of the program `p`, when `s` breaks no structure rule and its model has no finding of its
-own (`modelFindings`, none for `spec()`); otherwise none, and one line per finding is printed, each prefixed by
-`context`. Its services must reach only the program's sites and relate to themselves, as `p`'s root gives them. -/
-def checkedOf {r : Ir.Ty} (p : Ir.Program r) (s : Ir.SpecV) (modelFindings : List (Ir.Illegal × String))
-    (context : String) (hreach : ∀ v ∈ s.services, v.Reach p.defs.sites)
+own (`modelFindings`, none for `spec()`); otherwise none, and one line per finding is printed, each naming the model
+function `model` when there is one. Its services must reach only the program's sites and relate to themselves, as
+`p`'s root gives them. -/
+def checkedOf {r : Ir.Ty} (p : Ir.Program r) (s : Ir.SpecV) (modelFindings : List Ir.Finding)
+    (model : Option String) (hreach : ∀ v ∈ s.services, v.Reach p.defs.sites)
     (hself : ∀ R, ∀ v ∈ s.services, v.Self R) :
     Cmd (Option { c : Ir.CheckedSpec // c.spec = s ∧ modelFindings = [] }) := do
-  let report (findings : List (Ir.Illegal × String)) : Cmd Unit :=
-    for (k, message) in findings do
-      printLine (.illegal k) [("message", Json.str (context ++ message))]
+  let context := model.elim "" (s!"model {·}(): ")
+  let report (findings : List Ir.Finding) : Cmd Unit :=
+    for f in findings do
+      let row := match f.least with
+        | none => []
+        | some r =>
+          let place := match model, r.place with
+            | none, at_ => at_
+            | some n, "" => s!"model {n}()"
+            | some n, at_ => s!"model {n}(): {at_}"
+          [("where", Json.str place), ("name", Json.str r.name), ("value", Json.num r.value),
+            ("least", Json.num r.least)]
+      printLine (.illegal f.kind) (("message", Json.str (context ++ f.message)) :: row)
   if hP : Ir.SitesUnique p.defs.sites then
     -- No proof reads the callers rule, a send it misses still being a fault (`Fault.invalidEffect`), nor the ruleName,
     -- caseName and outsideIdName rules. The computedRuleName rule gives `Checked.literalRules`.
@@ -128,7 +139,7 @@ def loadSpecOf (j : Json) : Cmd (Option Ir.CheckedSpec) := do
     return none
   | .ok p =>
     have hreach : ∀ v ∈ (p.eval ()).services, v.Reach p.defs.sites := Ir.Program.reach p () trivial
-    return (← checkedOf p (p.eval ()).canon [] "" (reach_canon hreach)
+    return (← checkedOf p (p.eval ()).canon [] none (reach_canon hreach)
       (self_canon fun R => Ir.Var.get_rel p.root (Ir.Defs.eval_rel (R := R) p.defs) () () trivial rfl)).map (·.1)
 
 /-- `loadSpecOf` the IR at `path`, when it reads and `root` is its root module. -/
@@ -159,7 +170,7 @@ def loadNamedModel (j : Json) (name : String) : Cmd (Option CheckedModel) := do
     let m : Ir.ModelV := (p.eval ()).2.1
     have hs : Ir.Reach p.defs.sites Ir.Ty.spec (p.eval ()).1 := (Ir.Program.reach p () trivial).1
     let s := (p.eval ()).1.canon
-    let some ⟨c, hc, hm⟩ ← checkedOf p s (m.illegal p.types s) s!"model {name}(): " (reach_canon hs)
+    let some ⟨c, hc, hm⟩ ← checkedOf p s (m.illegal p.types s) (some name) (reach_canon hs)
       (self_canon fun R => (Ir.Var.get_rel p.root (Ir.Defs.eval_rel (R := R) p.defs) () () trivial).1 rfl)
       | return none
     have hscope := Ir.ModelV.scopeOf_isSome hm
