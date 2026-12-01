@@ -1,9 +1,12 @@
 //// What the shop's services share: who calls them, an order line, and the
-//// events each service publishes for the others.
+//// events each service's source carries for the others.
 ////
-//// Orders runs the checkout. It asks inventory to hold stock by publishing
-//// `OrderPlaced`, asks payments to charge the customer by publishing
-//// `PaymentDue`, and learns the outcome of each from their events.
+//// Orders owns the source `order`. In the running shop it asks inventory to
+//// hold stock by publishing `OrderPlaced` there, asks payments to charge the
+//// customer by publishing `PaymentDue`, and learns the outcome of each from
+//// their sources. tazuna checks each service alone: a subscriber takes any
+//// event of the source's type, and nothing in orders' spec ties its own
+//// events, such as `Placed`, to the events of `order`.
 
 import tazuna.{type Id}
 import tazuna/bag.{type Bag}
