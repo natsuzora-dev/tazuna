@@ -15,73 +15,6 @@ pub type Caller {
   User
 }
 
-fn send() -> tazuna.ExternalCommand(Int, Nil, Nil) {
-  tazuna.external_command(name: "send")
-}
-
-fn apply(ctx: tazuna.ApplyContext(Records), e: Event) -> Records {
-  let r = ctx.records
-  case e {
-    Added(n) -> Records(total: r.total + n)
-  }
-}
-
-fn add() -> tazuna.Command(Records, Event, Caller, Int, tazuna.Never) {
-  tazuna.command(
-    name: "add",
-    callers: [tazuna.Outside(User)],
-    accepts: fn(n: Int) { [#("positive", n > 0)] },
-    decide: fn(c: CommandContext(Records, Caller, Int)) { Ok([Added(c.input)]) },
-    ensures: fn(c: CommandContext(Records, Caller, Int), r: Records) {
-      [#("grows", r.total > c.records.total)]
-    },
-  )
-}
-
-fn audit() -> tazuna.Command(Records, Event, Caller, Int, tazuna.Never) {
-  tazuna.command(
-    name: "audit",
-    callers: [tazuna.Own],
-    accepts: fn(_n: Int) { [] },
-    decide: fn(_c: CommandContext(Records, Caller, Int)) { Ok([]) },
-    ensures: fn(_c, _r) { [] },
-  )
-}
-
-fn notify() -> tazuna.Reaction(Records, Event) {
-  tazuna.reaction(
-    name: "notify",
-    react: fn(_c: tazuna.ReactionContext(Records), e: Event) {
-      case e {
-        Added(n) -> [
-          tazuna.request_command(command: send(), input: n, on_answer: fn(_a) {
-            []
-          }),
-          tazuna.send_command(command: audit(), input: n, on_answer: fn(_a) {
-            []
-          }),
-        ]
-      }
-    },
-  )
-}
-
-fn counter() -> tazuna.Service(Records) {
-  tazuna.service(
-    name: "counter",
-    init: Records(total: 0),
-    apply: apply,
-    subscribes: [],
-    declares: [tazuna.declare_command(add()), tazuna.declare_command(audit())],
-    machines: [],
-    reactions: [notify()],
-    invariants: fn(r: Records) { [#("not negative", r.total >= 0)] },
-    responses: [],
-    cascade: 1,
-    scenarios: [],
-  )
-}
-
 pub type Marks {
   Marks(h: Option(Instant), at: Option(Instant), hit: Bool)
 }
@@ -94,92 +27,6 @@ pub type MarkEvent {
 
 pub type Miss {
   Miss
-}
-
-fn apply_mark(ctx: tazuna.ApplyContext(Marks), e: MarkEvent) -> Marks {
-  let r = ctx.records
-  case e {
-    Opened(h) -> Marks(..r, h: Some(h))
-    Marked(at) -> Marks(..r, at: Some(at))
-    Hit -> Marks(..r, hit: True)
-  }
-}
-
-fn open() -> tazuna.Command(Marks, MarkEvent, Caller, Int, tazuna.Never) {
-  tazuna.command(
-    name: "open",
-    callers: [tazuna.Outside(User)],
-    accepts: fn(_n: Int) { [] },
-    decide: fn(c: CommandContext(Marks, Caller, Int)) {
-      Ok([Opened(instant.add(c.now, duration.milliseconds(1000)))])
-    },
-    ensures: fn(_c, _r) { [] },
-  )
-}
-
-fn mark() -> tazuna.Command(Marks, MarkEvent, Caller, Int, tazuna.Never) {
-  tazuna.command(
-    name: "mark",
-    callers: [tazuna.Outside(User)],
-    accepts: fn(_n: Int) { [] },
-    decide: fn(c: CommandContext(Marks, Caller, Int)) {
-      Ok([Marked(instant.add(c.now, duration.milliseconds(50)))])
-    },
-    ensures: fn(_c, _r) { [] },
-  )
-}
-
-fn check() -> tazuna.Command(Marks, MarkEvent, Caller, Int, Miss) {
-  tazuna.command(
-    name: "check",
-    callers: [tazuna.Outside(User)],
-    accepts: fn(_n: Int) { [] },
-    decide: fn(c: CommandContext(Marks, Caller, Int)) {
-      case c.records.h, c.records.at {
-        Some(h), Some(at) ->
-          case
-            instant.is_after(instant.add(c.now, duration.milliseconds(30)), at)
-            && instant.is_after(
-              at,
-              instant.add(c.now, duration.milliseconds(10)),
-            )
-            && instant.is_before(
-              instant.add(c.now, duration.milliseconds(200)),
-              h,
-            )
-            && instant.is_after(
-              instant.add(c.now, duration.milliseconds(210)),
-              h,
-            )
-          {
-            True -> Ok([Hit])
-            False -> Error(Miss)
-          }
-        _, _ -> Error(Miss)
-      }
-    },
-    ensures: fn(_c, _r) { [] },
-  )
-}
-
-fn probe() -> tazuna.Service(Marks) {
-  tazuna.service(
-    name: "probe",
-    init: Marks(h: None, at: None, hit: False),
-    apply: apply_mark,
-    subscribes: [],
-    declares: [
-      tazuna.declare_command(open()),
-      tazuna.declare_command(mark()),
-      tazuna.declare_command(check()),
-    ],
-    machines: [],
-    reactions: [],
-    invariants: fn(_r: Marks) { [] },
-    responses: [],
-    cascade: 1,
-    scenarios: [],
-  )
 }
 
 pub fn spec() -> tazuna.Spec {
@@ -226,4 +73,166 @@ pub fn model() -> tazuna.Model {
       ],
     ),
   ])
+}
+
+fn counter() -> tazuna.Service(Records) {
+  tazuna.service(
+    name: "counter",
+    init: Records(total: 0),
+    apply: apply,
+    subscribes: [],
+    declares: [tazuna.declare_command(add()), tazuna.declare_command(audit())],
+    machines: [],
+    reactions: [notify()],
+    invariants: fn(records: Records) { [#("not negative", records.total >= 0)] },
+    responses: [],
+    cascade: 1,
+    scenarios: [],
+  )
+}
+
+fn apply(ctx: tazuna.ApplyContext(Records), event: Event) -> Records {
+  let records = ctx.records
+  case event {
+    Added(n) -> Records(total: records.total + n)
+  }
+}
+
+fn add() -> tazuna.Command(Records, Event, Caller, Int, tazuna.Never) {
+  tazuna.command(
+    name: "add",
+    callers: [tazuna.Outside(User)],
+    accepts: fn(n: Int) { [#("positive", n > 0)] },
+    decide: fn(ctx: CommandContext(Records, Caller, Int)) {
+      Ok([Added(ctx.input)])
+    },
+    ensures: fn(ctx: CommandContext(Records, Caller, Int), records: Records) {
+      [#("grows", records.total > ctx.records.total)]
+    },
+  )
+}
+
+fn audit() -> tazuna.Command(Records, Event, Caller, Int, tazuna.Never) {
+  tazuna.command(
+    name: "audit",
+    callers: [tazuna.Own],
+    accepts: fn(_n: Int) { [] },
+    decide: fn(_ctx: CommandContext(Records, Caller, Int)) { Ok([]) },
+    ensures: fn(_ctx, _records) { [] },
+  )
+}
+
+fn notify() -> tazuna.Reaction(Records, Event) {
+  tazuna.reaction(
+    name: "notify",
+    react: fn(_ctx: tazuna.ReactionContext(Records), event: Event) {
+      case event {
+        Added(n) -> [
+          tazuna.request_command(
+            command: send(),
+            input: n,
+            on_answer: fn(_answer) { [] },
+          ),
+          tazuna.send_command(
+            command: audit(),
+            input: n,
+            on_answer: fn(_answer) { [] },
+          ),
+        ]
+      }
+    },
+  )
+}
+
+fn probe() -> tazuna.Service(Marks) {
+  tazuna.service(
+    name: "probe",
+    init: Marks(h: None, at: None, hit: False),
+    apply: apply_mark,
+    subscribes: [],
+    declares: [
+      tazuna.declare_command(open()),
+      tazuna.declare_command(mark()),
+      tazuna.declare_command(check()),
+    ],
+    machines: [],
+    reactions: [],
+    invariants: fn(_records: Marks) { [] },
+    responses: [],
+    cascade: 1,
+    scenarios: [],
+  )
+}
+
+fn apply_mark(ctx: tazuna.ApplyContext(Marks), event: MarkEvent) -> Marks {
+  let records = ctx.records
+  case event {
+    Opened(h) -> Marks(..records, h: Some(h))
+    Marked(at) -> Marks(..records, at: Some(at))
+    Hit -> Marks(..records, hit: True)
+  }
+}
+
+fn open() -> tazuna.Command(Marks, MarkEvent, Caller, Int, tazuna.Never) {
+  tazuna.command(
+    name: "open",
+    callers: [tazuna.Outside(User)],
+    accepts: fn(_n: Int) { [] },
+    decide: fn(ctx: CommandContext(Marks, Caller, Int)) {
+      Ok([Opened(instant.add(ctx.now, duration.milliseconds(1000)))])
+    },
+    ensures: fn(_ctx, _records) { [] },
+  )
+}
+
+fn mark() -> tazuna.Command(Marks, MarkEvent, Caller, Int, tazuna.Never) {
+  tazuna.command(
+    name: "mark",
+    callers: [tazuna.Outside(User)],
+    accepts: fn(_n: Int) { [] },
+    decide: fn(ctx: CommandContext(Marks, Caller, Int)) {
+      Ok([Marked(instant.add(ctx.now, duration.milliseconds(50)))])
+    },
+    ensures: fn(_ctx, _records) { [] },
+  )
+}
+
+fn check() -> tazuna.Command(Marks, MarkEvent, Caller, Int, Miss) {
+  tazuna.command(
+    name: "check",
+    callers: [tazuna.Outside(User)],
+    accepts: fn(_n: Int) { [] },
+    decide: fn(ctx: CommandContext(Marks, Caller, Int)) {
+      case ctx.records.h, ctx.records.at {
+        Some(h), Some(at) ->
+          case
+            instant.is_after(
+              instant.add(ctx.now, duration.milliseconds(30)),
+              at,
+            )
+            && instant.is_after(
+              at,
+              instant.add(ctx.now, duration.milliseconds(10)),
+            )
+            && instant.is_before(
+              instant.add(ctx.now, duration.milliseconds(200)),
+              h,
+            )
+            && instant.is_after(
+              instant.add(ctx.now, duration.milliseconds(210)),
+              h,
+            )
+          {
+            True -> Ok([Hit])
+            False -> Error(Miss)
+          }
+        _, _ -> Error(Miss)
+      }
+    },
+    ensures: fn(_ctx, _records) { [] },
+  )
+}
+
+fn send() -> tazuna.ExternalCommand(Int, Nil, Nil) {
+  tazuna.external_command(name: "send")
 }

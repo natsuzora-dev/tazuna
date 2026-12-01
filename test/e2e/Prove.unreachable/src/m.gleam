@@ -17,53 +17,6 @@ pub type Rejection {
   Negative
 }
 
-fn apply(ctx: tazuna.ApplyContext(Records), e: Event) -> Records {
-  let r = ctx.records
-  case e {
-    Added(n) -> Records(total: r.total + n)
-    Reset -> Records(total: 0)
-  }
-}
-
-fn add() -> tazuna.Command(Records, Event, Caller, Int, tazuna.Never) {
-  tazuna.command(
-    name: "add",
-    callers: [tazuna.Outside(User)],
-    accepts: fn(n: Int) { [#("positive", n > 0)] },
-    decide: fn(c: CommandContext(Records, Caller, Int)) { Ok([Added(c.input)]) },
-    ensures: fn(_c, _r) { [] },
-  )
-}
-
-fn check() -> tazuna.Command(Records, Event, Caller, Nil, Rejection) {
-  tazuna.command(
-    name: "check",
-    callers: [tazuna.Outside(User)],
-    accepts: fn(_n) { [] },
-    decide: fn(c: CommandContext(Records, Caller, Nil)) {
-      use <- tazuna.require(c.records.total >= 0, Negative)
-      Ok([])
-    },
-    ensures: fn(_c, _r) { [] },
-  )
-}
-
-fn counter() -> tazuna.Service(Records) {
-  tazuna.service(
-    name: "counter",
-    init: Records(total: 0),
-    apply: apply,
-    subscribes: [],
-    declares: [tazuna.declare_command(add()), tazuna.declare_command(check())],
-    machines: [],
-    reactions: [],
-    invariants: fn(r: Records) { [#("not negative", r.total >= 0)] },
-    responses: [],
-    cascade: 1,
-    scenarios: [],
-  )
-}
-
 pub fn spec() -> tazuna.Spec {
   tazuna.spec(services: [tazuna.erase_service(counter())], externals: [])
 }
@@ -81,4 +34,57 @@ pub fn model() -> tazuna.Model {
       values: [],
     ),
   ])
+}
+
+fn counter() -> tazuna.Service(Records) {
+  tazuna.service(
+    name: "counter",
+    init: Records(total: 0),
+    apply: apply,
+    subscribes: [],
+    declares: [tazuna.declare_command(add()), tazuna.declare_command(check())],
+    machines: [],
+    reactions: [],
+    invariants: invariants,
+    responses: [],
+    cascade: 1,
+    scenarios: [],
+  )
+}
+
+fn apply(ctx: tazuna.ApplyContext(Records), event: Event) -> Records {
+  let records = ctx.records
+  case event {
+    Added(n) -> Records(total: records.total + n)
+    Reset -> Records(total: 0)
+  }
+}
+
+fn add() -> tazuna.Command(Records, Event, Caller, Int, tazuna.Never) {
+  tazuna.command(
+    name: "add",
+    callers: [tazuna.Outside(User)],
+    accepts: fn(n: Int) { [#("positive", n > 0)] },
+    decide: fn(ctx: CommandContext(Records, Caller, Int)) {
+      Ok([Added(ctx.input)])
+    },
+    ensures: fn(_ctx, _records) { [] },
+  )
+}
+
+fn check() -> tazuna.Command(Records, Event, Caller, Nil, Rejection) {
+  tazuna.command(
+    name: "check",
+    callers: [tazuna.Outside(User)],
+    accepts: fn(_n) { [] },
+    decide: fn(ctx: CommandContext(Records, Caller, Nil)) {
+      use <- tazuna.require(ctx.records.total >= 0, Negative)
+      Ok([])
+    },
+    ensures: fn(_ctx, _records) { [] },
+  )
+}
+
+fn invariants(records: Records) -> tazuna.Rules {
+  [#("not negative", records.total >= 0)]
 }

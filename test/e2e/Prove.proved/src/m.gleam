@@ -20,23 +20,94 @@ pub type Caller {
   User
 }
 
-fn apply(ctx: tazuna.ApplyContext(Records), e: Event) -> Records {
-  let r = ctx.records
-  case e {
-    Added(n) -> Records(total: r.total + n)
-  }
+/// Two `mark`s waiting together commute only with the counters they make swapped: `last` holds the second one's id.
+pub type MarkRecords {
+  MarkRecords(last: Option(Id))
 }
 
-fn add() -> tazuna.Command(Records, Event, Caller, Int, tazuna.Never) {
-  tazuna.command(
-    name: "add",
-    callers: [tazuna.Outside(User)],
-    accepts: fn(n: Int) { [#("positive", n > 0)] },
-    decide: fn(c: CommandContext(Records, Caller, Int)) { Ok([Added(c.input)]) },
-    ensures: fn(c: CommandContext(Records, Caller, Int), r: Records) {
-      [#("grows ≥ 1", r.total > c.records.total)]
-    },
+pub type MarkEvent {
+  Went
+  Marked(id: Id)
+}
+
+pub type JobRecords {
+  JobRecords(queued: Table(Int, Instant))
+}
+
+pub type JobEvent {
+  Queued(key: Int)
+  Ran(key: Int)
+}
+
+pub type JobCaller {
+  Scheduler
+}
+
+pub type JobPhase {
+  Due
+  Running
+}
+
+pub fn spec() -> tazuna.Spec {
+  tazuna.spec(
+    services: [
+      tazuna.erase_service(counter()),
+      tazuna.erase_service(marks()),
+      tazuna.erase_service(calendar_checks()),
+      tazuna.erase_service(jobs()),
+    ],
+    externals: [],
   )
+}
+
+pub fn model() -> tazuna.Model {
+  tazuna.model(resource_limit: 50_000_000, budgets: [], scopes: [
+    tazuna.scope(
+      service: counter(),
+      creates: [],
+      others_at_most: 1,
+      steps: 5,
+      explore_depth: 0,
+      explore_states: 1,
+      waits: [],
+      values: [],
+    ),
+    tazuna.scope(
+      service: marks(),
+      creates: [],
+      others_at_most: 2,
+      steps: 3,
+      explore_depth: 0,
+      explore_states: 1,
+      waits: [],
+      values: [],
+    ),
+    tazuna.scope(
+      service: jobs(),
+      creates: [
+        tazuna.create(
+          table: fn(records: JobRecords) { records.queued },
+          at_most: 1,
+        ),
+      ],
+      others_at_most: 1,
+      steps: 1,
+      explore_depth: 0,
+      explore_states: 1,
+      waits: [],
+      values: [],
+    ),
+    tazuna.scope(
+      service: calendar_checks(),
+      creates: [],
+      others_at_most: 1,
+      steps: 1,
+      explore_depth: 0,
+      explore_states: 1,
+      waits: [],
+      values: [],
+    ),
+  ])
 }
 
 fn counter() -> tazuna.Service(Records) {
@@ -48,14 +119,14 @@ fn counter() -> tazuna.Service(Records) {
     declares: [tazuna.declare_command(add())],
     machines: [],
     reactions: [],
-    invariants: fn(r: Records) { [#("not negative", r.total >= 0)] },
+    invariants: fn(records: Records) { [#("not negative", records.total >= 0)] },
     responses: [
       tazuna.response(
         name: "an add shows its own amount",
-        after: fn(_e) { True },
-        then: fn(trigger, e) { trigger == e },
+        after: fn(_event) { True },
+        then: fn(trigger, event) { trigger == event },
         within: duration.milliseconds(0),
-        deadline: fn(_r: Records, _trigger: Event) { None },
+        deadline: fn(_records: Records, _trigger: Event) { None },
       ),
     ],
     cascade: 1,
@@ -63,66 +134,25 @@ fn counter() -> tazuna.Service(Records) {
   )
 }
 
-/// Two `mark`s waiting together commute only with the counters they make swapped: `last` holds the second one's id.
-pub type MarkRecords {
-  MarkRecords(last: Option(Id))
-}
-
-pub type MarkEvent {
-  Went
-  Marked(id: Id)
-}
-
-fn apply_mark(
-  ctx: tazuna.ApplyContext(MarkRecords),
-  e: MarkEvent,
-) -> MarkRecords {
-  case e {
-    Went -> ctx.records
-    Marked(id) -> MarkRecords(last: Some(id))
+fn apply(ctx: tazuna.ApplyContext(Records), event: Event) -> Records {
+  let records = ctx.records
+  case event {
+    Added(n) -> Records(total: records.total + n)
   }
 }
 
-fn go() -> tazuna.Command(MarkRecords, MarkEvent, Caller, Nil, tazuna.Never) {
+fn add() -> tazuna.Command(Records, Event, Caller, Int, tazuna.Never) {
   tazuna.command(
-    name: "go",
+    name: "add",
     callers: [tazuna.Outside(User)],
-    accepts: fn(_n: Nil) { [] },
-    decide: fn(_c: CommandContext(MarkRecords, Caller, Nil)) { Ok([Went]) },
-    ensures: fn(_c: CommandContext(MarkRecords, Caller, Nil), _r: MarkRecords) {
-      []
+    accepts: fn(n: Int) { [#("positive", n > 0)] },
+    decide: fn(ctx: CommandContext(Records, Caller, Int)) {
+      Ok([Added(ctx.input)])
+    },
+    ensures: fn(ctx: CommandContext(Records, Caller, Int), records: Records) {
+      [#("grows ≥ 1", records.total > ctx.records.total)]
     },
   )
-}
-
-fn mark() -> tazuna.Command(MarkRecords, MarkEvent, Caller, Nil, tazuna.Never) {
-  tazuna.command(
-    name: "mark",
-    callers: [tazuna.Outside(User), tazuna.Own],
-    accepts: fn(_n: Nil) { [] },
-    decide: fn(c: CommandContext(MarkRecords, Caller, Nil)) {
-      Ok([Marked(tazuna.fresh(c.fresh, 0))])
-    },
-    ensures: fn(_c: CommandContext(MarkRecords, Caller, Nil), _r: MarkRecords) {
-      []
-    },
-  )
-}
-
-fn twice() -> tazuna.Reaction(MarkRecords, MarkEvent) {
-  tazuna.reaction(
-    name: "twice",
-    react: fn(_c: tazuna.ReactionContext(MarkRecords), e: MarkEvent) {
-      case e {
-        Went -> [send_mark(), send_mark()]
-        Marked(_) -> []
-      }
-    },
-  )
-}
-
-fn send_mark() -> tazuna.Effect(MarkEvent) {
-  tazuna.send_command(command: mark(), input: Nil, on_answer: fn(_a) { [] })
 }
 
 fn marks() -> tazuna.Service(MarkRecords) {
@@ -134,9 +164,83 @@ fn marks() -> tazuna.Service(MarkRecords) {
     declares: [tazuna.declare_command(go()), tazuna.declare_command(mark())],
     machines: [],
     reactions: [twice()],
-    invariants: fn(_r: MarkRecords) { [] },
+    invariants: fn(_records: MarkRecords) { [] },
     responses: [],
     cascade: 2,
+    scenarios: [],
+  )
+}
+
+fn apply_mark(
+  ctx: tazuna.ApplyContext(MarkRecords),
+  event: MarkEvent,
+) -> MarkRecords {
+  case event {
+    Went -> ctx.records
+    Marked(id) -> MarkRecords(last: Some(id))
+  }
+}
+
+fn go() -> tazuna.Command(MarkRecords, MarkEvent, Caller, Nil, tazuna.Never) {
+  tazuna.command(
+    name: "go",
+    callers: [tazuna.Outside(User)],
+    accepts: fn(_n: Nil) { [] },
+    decide: fn(_ctx: CommandContext(MarkRecords, Caller, Nil)) { Ok([Went]) },
+    ensures: fn(
+      _ctx: CommandContext(MarkRecords, Caller, Nil),
+      _records: MarkRecords,
+    ) {
+      []
+    },
+  )
+}
+
+fn mark() -> tazuna.Command(MarkRecords, MarkEvent, Caller, Nil, tazuna.Never) {
+  tazuna.command(
+    name: "mark",
+    callers: [tazuna.Outside(User), tazuna.Own],
+    accepts: fn(_n: Nil) { [] },
+    decide: fn(ctx: CommandContext(MarkRecords, Caller, Nil)) {
+      Ok([Marked(tazuna.fresh(ctx.fresh, 0))])
+    },
+    ensures: fn(
+      _ctx: CommandContext(MarkRecords, Caller, Nil),
+      _records: MarkRecords,
+    ) {
+      []
+    },
+  )
+}
+
+fn twice() -> tazuna.Reaction(MarkRecords, MarkEvent) {
+  tazuna.reaction(
+    name: "twice",
+    react: fn(_ctx: tazuna.ReactionContext(MarkRecords), event: MarkEvent) {
+      case event {
+        Went -> [send_mark(), send_mark()]
+        Marked(_) -> []
+      }
+    },
+  )
+}
+
+fn send_mark() -> tazuna.Effect(MarkEvent) {
+  tazuna.send_command(command: mark(), input: Nil, on_answer: fn(_answer) { [] })
+}
+
+fn calendar_checks() -> tazuna.Service(Records) {
+  tazuna.service(
+    name: "calendar",
+    init: Records(total: 0),
+    apply: apply,
+    subscribes: [],
+    declares: [tazuna.declare_command(check())],
+    machines: [],
+    reactions: [],
+    invariants: fn(_records: Records) { [] },
+    responses: [],
+    cascade: 1,
     scenarios: [],
   )
 }
@@ -147,9 +251,9 @@ fn check() -> tazuna.Command(Records, Event, Caller, Date, tazuna.Never) {
     name: "check",
     callers: [tazuna.Outside(User)],
     accepts: fn(_input: Date) { [] },
-    decide: fn(_c: CommandContext(Records, Caller, Date)) { Ok([Added(0)]) },
-    ensures: fn(c: CommandContext(Records, Caller, Date), _r: Records) {
-      let d = c.input
+    decide: fn(_ctx: CommandContext(Records, Caller, Date)) { Ok([Added(0)]) },
+    ensures: fn(ctx: CommandContext(Records, Caller, Date), _records: Records) {
+      let d = ctx.input
       [
         #(
           "1970-01-01 is a Thursday",
@@ -194,42 +298,27 @@ fn check() -> tazuna.Command(Records, Event, Caller, Date, tazuna.Never) {
   )
 }
 
-fn calendar_checks() -> tazuna.Service(Records) {
+fn jobs() -> tazuna.Service(JobRecords) {
   tazuna.service(
-    name: "calendar",
-    init: Records(total: 0),
-    apply: apply,
+    name: "jobs",
+    init: JobRecords(queued: table.new()),
+    apply: job_apply,
     subscribes: [],
-    declares: [tazuna.declare_command(check())],
-    machines: [],
+    declares: [tazuna.declare_command(queue()), tazuna.declare_command(run())],
+    machines: [tazuna.erase_machine(runner())],
     reactions: [],
-    invariants: fn(_r: Records) { [] },
+    invariants: fn(_records: JobRecords) { [] },
     responses: [],
     cascade: 1,
     scenarios: [],
   )
 }
 
-pub type JobRecords {
-  JobRecords(queued: Table(Int, Instant))
-}
-
-pub type JobEvent {
-  Queued(key: Int)
-  Ran(key: Int)
-}
-
-pub type JobCaller {
-  Scheduler
-}
-
-pub type JobPhase {
-  Due
-  Running
-}
-
-fn job_apply(ctx: tazuna.ApplyContext(JobRecords), e: JobEvent) -> JobRecords {
-  case e {
+fn job_apply(
+  ctx: tazuna.ApplyContext(JobRecords),
+  event: JobEvent,
+) -> JobRecords {
+  case event {
     Queued(k) ->
       JobRecords(queued: table.insert(ctx.records.queued, k, ctx.now))
     Ran(k) -> JobRecords(queued: table.remove(ctx.records.queued, k))
@@ -241,13 +330,13 @@ fn queue() -> tazuna.Command(JobRecords, JobEvent, JobCaller, Int, tazuna.Never)
     name: "queue",
     callers: [tazuna.Outside(Scheduler)],
     accepts: fn(_k: Int) { [] },
-    decide: fn(c: CommandContext(JobRecords, JobCaller, Int)) {
-      case table.size(c.records.queued) {
-        0 -> Ok([Queued(c.input)])
+    decide: fn(ctx: CommandContext(JobRecords, JobCaller, Int)) {
+      case table.size(ctx.records.queued) {
+        0 -> Ok([Queued(ctx.input)])
         _ -> Ok([])
       }
     },
-    ensures: fn(_c, _r) { [] },
+    ensures: fn(_ctx, _records) { [] },
   )
 }
 
@@ -256,10 +345,10 @@ fn run() -> tazuna.Command(JobRecords, JobEvent, JobCaller, Int, tazuna.Never) {
     name: "run",
     callers: [tazuna.Own],
     accepts: fn(_k: Int) { [] },
-    decide: fn(c: CommandContext(JobRecords, JobCaller, Int)) {
-      Ok([Ran(c.input)])
+    decide: fn(ctx: CommandContext(JobRecords, JobCaller, Int)) {
+      Ok([Ran(ctx.input)])
     },
-    ensures: fn(_c, _r) { [] },
+    ensures: fn(_ctx, _records) { [] },
   )
 }
 
@@ -268,12 +357,12 @@ fn run() -> tazuna.Command(JobRecords, JobEvent, JobCaller, Int, tazuna.Never) {
 fn runner() -> tazuna.Machine(JobRecords, JobEvent, Int, JobPhase) {
   tazuna.machine(
     name: "runner",
-    instances: fn(r: JobRecords) { table.keys(r.queued) },
+    instances: fn(records: JobRecords) { table.keys(records.queued) },
     initial: Due,
-    on: fn(_c, _e) { tazuna.Stay },
+    on: fn(_ctx, _event) { tazuna.Stay },
     timer: tazuna.timer(
-      due: fn(c: TimerContext(JobRecords, Int, JobPhase)) {
-        case c.state, table.get(c.records.queued, c.key) {
+      due: fn(ctx: TimerContext(JobRecords, Int, JobPhase)) {
+        case ctx.state, table.get(ctx.records.queued, ctx.key) {
           Due, Some(at) ->
             Some(tazuna.Timer(
               at: instant.add(at, duration.milliseconds(10)),
@@ -284,25 +373,27 @@ fn runner() -> tazuna.Machine(JobRecords, JobEvent, Int, JobPhase) {
       },
       firing: tazuna.late_by_at_most(duration.milliseconds(5)),
     ),
-    effect: fn(c: tazuna.MachineContext(JobRecords, Int, JobPhase)) {
-      case c.state {
+    effect: fn(ctx: tazuna.MachineContext(JobRecords, Int, JobPhase)) {
+      case ctx.state {
         Running ->
           Some(
-            tazuna.send_command(command: run(), input: c.key, on_answer: fn(_a) {
-              []
-            }),
+            tazuna.send_command(
+              command: run(),
+              input: ctx.key,
+              on_answer: fn(_answer) { [] },
+            ),
           )
         Due -> None
       }
     },
-    invariants: fn(c: tazuna.MachineContext(JobRecords, Int, JobPhase)) {
+    invariants: fn(ctx: tazuna.MachineContext(JobRecords, Int, JobPhase)) {
       [
         #(
           "a due job waits at most 15 ms",
-          case c.state, table.get(c.records.queued, c.key) {
+          case ctx.state, table.get(ctx.records.queued, ctx.key) {
             Due, Some(at) ->
               !instant.is_after(
-                c.now,
+                ctx.now,
                 instant.add(
                   at,
                   duration.add(
@@ -317,79 +408,4 @@ fn runner() -> tazuna.Machine(JobRecords, JobEvent, Int, JobPhase) {
       ]
     },
   )
-}
-
-fn jobs() -> tazuna.Service(JobRecords) {
-  tazuna.service(
-    name: "jobs",
-    init: JobRecords(queued: table.new()),
-    apply: job_apply,
-    subscribes: [],
-    declares: [tazuna.declare_command(queue()), tazuna.declare_command(run())],
-    machines: [tazuna.erase_machine(runner())],
-    reactions: [],
-    invariants: fn(_r: JobRecords) { [] },
-    responses: [],
-    cascade: 1,
-    scenarios: [],
-  )
-}
-
-pub fn spec() -> tazuna.Spec {
-  tazuna.spec(
-    services: [
-      tazuna.erase_service(counter()),
-      tazuna.erase_service(marks()),
-      tazuna.erase_service(calendar_checks()),
-      tazuna.erase_service(jobs()),
-    ],
-    externals: [],
-  )
-}
-
-pub fn model() -> tazuna.Model {
-  tazuna.model(resource_limit: 50_000_000, budgets: [], scopes: [
-    tazuna.scope(
-      service: counter(),
-      creates: [],
-      others_at_most: 1,
-      steps: 5,
-      explore_depth: 0,
-      explore_states: 1,
-      waits: [],
-      values: [],
-    ),
-    tazuna.scope(
-      service: marks(),
-      creates: [],
-      others_at_most: 2,
-      steps: 3,
-      explore_depth: 0,
-      explore_states: 1,
-      waits: [],
-      values: [],
-    ),
-    tazuna.scope(
-      service: jobs(),
-      creates: [
-        tazuna.create(table: fn(r: JobRecords) { r.queued }, at_most: 1),
-      ],
-      others_at_most: 1,
-      steps: 1,
-      explore_depth: 0,
-      explore_states: 1,
-      waits: [],
-      values: [],
-    ),
-    tazuna.scope(
-      service: calendar_checks(),
-      creates: [],
-      others_at_most: 1,
-      steps: 1,
-      explore_depth: 0,
-      explore_states: 1,
-      waits: [],
-      values: [],
-    ),
-  ])
 }

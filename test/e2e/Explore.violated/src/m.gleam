@@ -16,48 +16,6 @@ pub type Caller {
   User
 }
 
-fn apply(ctx: tazuna.ApplyContext(Records), e: Event) -> Records {
-  case e {
-    Added(n) -> Records(total: ctx.records.total + n)
-  }
-}
-
-fn add() -> tazuna.Command(Records, Event, Caller, Int, tazuna.Never) {
-  tazuna.command(
-    name: "add",
-    callers: [tazuna.Outside(User)],
-    accepts: fn(n: Int) { [#("positive", n > 0)] },
-    decide: fn(c: CommandContext(Records, Caller, Int)) { Ok([Added(c.input)]) },
-    ensures: fn(c: CommandContext(Records, Caller, Int), r: Records) {
-      [#("grows", r.total > c.records.total)]
-    },
-  )
-}
-
-fn counter() -> tazuna.Service(Records) {
-  tazuna.service(
-    name: "counter",
-    init: Records(total: 0),
-    apply: apply,
-    subscribes: [],
-    declares: [tazuna.declare_command(add())],
-    machines: [],
-    reactions: [],
-    invariants: fn(r: Records) { [#("below three", r.total < 3)] },
-    responses: [
-      tazuna.response(
-        name: "acknowledged",
-        after: fn(_e: Event) { True },
-        then: fn(_t: Event, _e: Event) { False },
-        within: duration.milliseconds(1),
-        deadline: fn(_r: Records, _e: Event) { None },
-      ),
-    ],
-    cascade: 1,
-    scenarios: [],
-  )
-}
-
 pub type AlarmRecords {
   AlarmRecords(opened: Table(Int, Instant), armed: Table(Int, Instant))
 }
@@ -76,138 +34,6 @@ pub type Phase {
   Rang
 }
 
-fn alarm_apply(
-  ctx: tazuna.ApplyContext(AlarmRecords),
-  e: AlarmEvent,
-) -> AlarmRecords {
-  let r = ctx.records
-  case e {
-    Opened(k) -> AlarmRecords(..r, opened: table.insert(r.opened, k, ctx.now))
-    Armed(k) ->
-      AlarmRecords(
-        ..r,
-        armed: table.insert(
-          r.armed,
-          k,
-          instant.add(ctx.now, duration.milliseconds(10)),
-        ),
-      )
-  }
-}
-
-fn open() -> tazuna.Command(
-  AlarmRecords,
-  AlarmEvent,
-  AlarmCaller,
-  Int,
-  tazuna.Never,
-) {
-  tazuna.command(
-    name: "open",
-    callers: [tazuna.Outside(Opener)],
-    accepts: fn(_k: Int) { [] },
-    decide: fn(c: CommandContext(AlarmRecords, AlarmCaller, Int)) {
-      case table.get(c.records.opened, c.input) {
-        Some(_) -> Ok([])
-        None -> Ok([Opened(c.input)])
-      }
-    },
-    ensures: fn(_c, _r) { [] },
-  )
-}
-
-/// Arms an opened key more than 50 ms after it was opened, so its alarm, due
-/// 50 ms after the opening, is already overdue when it starts waiting.
-fn arm() -> tazuna.Command(
-  AlarmRecords,
-  AlarmEvent,
-  AlarmCaller,
-  Int,
-  tazuna.Never,
-) {
-  tazuna.command(
-    name: "arm",
-    callers: [tazuna.Outside(Opener)],
-    accepts: fn(_k: Int) { [] },
-    decide: fn(c: CommandContext(AlarmRecords, AlarmCaller, Int)) {
-      case
-        table.get(c.records.opened, c.input),
-        table.get(c.records.armed, c.input)
-      {
-        Some(at), None ->
-          case
-            instant.is_after(c.now, instant.add(at, duration.milliseconds(50)))
-          {
-            True -> Ok([Armed(c.input)])
-            False -> Ok([])
-          }
-        _, _ -> Ok([])
-      }
-    },
-    ensures: fn(_c, _r) { [] },
-  )
-}
-
-fn alarm() -> tazuna.Machine(AlarmRecords, AlarmEvent, Int, Phase) {
-  tazuna.machine(
-    name: "alarm",
-    instances: fn(r: AlarmRecords) { table.keys(r.armed) },
-    initial: Waiting,
-    on: fn(_c, _e) { tazuna.Stay },
-    timer: tazuna.timer(
-      due: fn(c: TimerContext(AlarmRecords, Int, Phase)) {
-        case c.state, table.get(c.records.opened, c.key) {
-          Waiting, Some(at) ->
-            Some(tazuna.Timer(
-              at: instant.add(at, duration.milliseconds(50)),
-              enter: Rang,
-            ))
-          _, _ -> None
-        }
-      },
-      firing: tazuna.late_by_at_most(duration.milliseconds(0)),
-    ),
-    effect: fn(_c) { None },
-    invariants: fn(_c) { [] },
-  )
-}
-
-fn arming_deadline(r: AlarmRecords, trigger: AlarmEvent) -> Option(Instant) {
-  case trigger {
-    Armed(k) -> table.get(r.armed, k)
-    Opened(_) -> None
-  }
-}
-
-fn alarms() -> tazuna.Service(AlarmRecords) {
-  tazuna.service(
-    name: "alarms",
-    init: AlarmRecords(opened: table.new(), armed: table.new()),
-    apply: alarm_apply,
-    subscribes: [],
-    declares: [tazuna.declare_command(open()), tazuna.declare_command(arm())],
-    machines: [tazuna.erase_machine(alarm())],
-    reactions: [],
-    invariants: fn(_r: AlarmRecords) { [] },
-    responses: [
-      tazuna.response(
-        name: "nothing answers an arming",
-        after: fn(e: AlarmEvent) {
-          case e {
-            Armed(_) -> True
-            Opened(_) -> False
-          }
-        },
-        then: fn(_t: AlarmEvent, _e: AlarmEvent) { False },
-        within: duration.milliseconds(10),
-        deadline: arming_deadline,
-      ),
-    ],
-    cascade: 1,
-    scenarios: [],
-  )
-}
-
 pub type LedgerRecords {
   LedgerRecords(last: Int)
 }
@@ -219,87 +45,6 @@ pub type LedgerEvent {
 
 pub type LedgerCaller {
   Clerk
-}
-
-fn ledger_apply(
-  _ctx: tazuna.ApplyContext(LedgerRecords),
-  e: LedgerEvent,
-) -> LedgerRecords {
-  case e {
-    Put(_) -> LedgerRecords(last: 0)
-    Written(n) -> LedgerRecords(last: n)
-  }
-}
-
-fn put() -> tazuna.Command(
-  LedgerRecords,
-  LedgerEvent,
-  LedgerCaller,
-  Int,
-  tazuna.Never,
-) {
-  tazuna.command(
-    name: "put",
-    callers: [tazuna.Outside(Clerk)],
-    accepts: fn(_n: Int) { [] },
-    decide: fn(c: CommandContext(LedgerRecords, LedgerCaller, Int)) {
-      Ok([Put(c.input)])
-    },
-    ensures: fn(_c, _r) { [] },
-  )
-}
-
-fn write() -> tazuna.Command(
-  LedgerRecords,
-  LedgerEvent,
-  LedgerCaller,
-  Int,
-  tazuna.Never,
-) {
-  tazuna.command(
-    name: "write",
-    callers: [tazuna.Own],
-    accepts: fn(_n: Int) { [] },
-    decide: fn(c: CommandContext(LedgerRecords, LedgerCaller, Int)) {
-      Ok([Written(c.input)])
-    },
-    ensures: fn(_c, _r) { [] },
-  )
-}
-
-fn copy() -> tazuna.Reaction(LedgerRecords, LedgerEvent) {
-  tazuna.reaction(
-    name: "copy",
-    react: fn(_c: tazuna.ReactionContext(LedgerRecords), e: LedgerEvent) {
-      case e {
-        Put(n) -> [
-          tazuna.send_command(command: write(), input: n, on_answer: fn(_a) {
-            []
-          }),
-          tazuna.send_command(command: write(), input: n + 1, on_answer: fn(_a) {
-            []
-          }),
-        ]
-        Written(_) -> []
-      }
-    },
-  )
-}
-
-fn ledger() -> tazuna.Service(LedgerRecords) {
-  tazuna.service(
-    name: "ledger",
-    init: LedgerRecords(last: 0),
-    apply: ledger_apply,
-    subscribes: [],
-    declares: [tazuna.declare_command(put()), tazuna.declare_command(write())],
-    machines: [],
-    reactions: [copy()],
-    invariants: fn(_r: LedgerRecords) { [] },
-    responses: [],
-    cascade: 2,
-    scenarios: [],
-  )
 }
 
 pub type ReplyRecords {
@@ -320,136 +65,6 @@ pub type Reply {
   Replying
 }
 
-fn reply_apply(
-  ctx: tazuna.ApplyContext(ReplyRecords),
-  e: ReplyEvent,
-) -> ReplyRecords {
-  case e {
-    Asked(k) -> ReplyRecords(asked: table.insert(ctx.records.asked, k, ctx.now))
-    Replied(k) -> ReplyRecords(asked: table.remove(ctx.records.asked, k))
-  }
-}
-
-fn ask() -> tazuna.Command(
-  ReplyRecords,
-  ReplyEvent,
-  ReplyCaller,
-  Int,
-  tazuna.Never,
-) {
-  tazuna.command(
-    name: "ask",
-    callers: [tazuna.Outside(Asker)],
-    accepts: fn(_k: Int) { [] },
-    decide: fn(c: CommandContext(ReplyRecords, ReplyCaller, Int)) {
-      case table.get(c.records.asked, c.input) {
-        Some(_) -> Ok([])
-        None -> Ok([Asked(c.input)])
-      }
-    },
-    ensures: fn(_c, _r) { [] },
-  )
-}
-
-fn reply() -> tazuna.Command(
-  ReplyRecords,
-  ReplyEvent,
-  ReplyCaller,
-  Int,
-  tazuna.Never,
-) {
-  tazuna.command(
-    name: "reply",
-    callers: [tazuna.Own],
-    accepts: fn(_k: Int) { [] },
-    decide: fn(c: CommandContext(ReplyRecords, ReplyCaller, Int)) {
-      Ok([Replied(c.input)])
-    },
-    ensures: fn(_c, _r) { [] },
-  )
-}
-
-/// Replies 10 ms after an ask, but says nothing of how late its timer may
-/// fire, so nothing keeps the clock from passing the reply's deadline.
-fn replier() -> tazuna.Machine(ReplyRecords, ReplyEvent, Int, Reply) {
-  tazuna.machine(
-    name: "replier",
-    instances: fn(r: ReplyRecords) { table.keys(r.asked) },
-    initial: Pending,
-    on: fn(_c, _e) { tazuna.Stay },
-    timer: tazuna.timer(
-      due: fn(c: TimerContext(ReplyRecords, Int, Reply)) {
-        case c.state, table.get(c.records.asked, c.key) {
-          Pending, Some(at) ->
-            Some(tazuna.Timer(
-              at: instant.add(at, duration.milliseconds(10)),
-              enter: Replying,
-            ))
-          _, _ -> None
-        }
-      },
-      firing: tazuna.no_bound(),
-    ),
-    effect: fn(c: tazuna.MachineContext(ReplyRecords, Int, Reply)) {
-      case c.state {
-        Replying ->
-          Some(
-            tazuna.send_command(
-              command: reply(),
-              input: c.key,
-              on_answer: fn(_a) { [] },
-            ),
-          )
-        Pending -> None
-      }
-    },
-    invariants: fn(_c) { [] },
-  )
-}
-
-fn replies() -> tazuna.Service(ReplyRecords) {
-  tazuna.service(
-    name: "replies",
-    init: ReplyRecords(asked: table.new()),
-    apply: reply_apply,
-    subscribes: [],
-    declares: [tazuna.declare_command(ask()), tazuna.declare_command(reply())],
-    machines: [tazuna.erase_machine(replier())],
-    reactions: [],
-    invariants: fn(_r: ReplyRecords) { [] },
-    responses: [
-      tazuna.response(
-        name: "an ask is replied to",
-        after: fn(e: ReplyEvent) {
-          case e {
-            Asked(_) -> True
-            Replied(_) -> False
-          }
-        },
-        then: fn(t: ReplyEvent, e: ReplyEvent) {
-          case t, e {
-            Asked(k), Replied(j) -> k == j
-            _, _ -> False
-          }
-        },
-        within: duration.milliseconds(10),
-        deadline: fn(r: ReplyRecords, t: ReplyEvent) {
-          case t {
-            Asked(k) ->
-              case table.get(r.asked, k) {
-                Some(at) -> Some(instant.add(at, duration.milliseconds(10)))
-                None -> None
-              }
-            Replied(_) -> None
-          }
-        },
-      ),
-    ],
-    cascade: 1,
-    scenarios: [],
-  )
-}
-
 pub fn spec() -> tazuna.Spec {
   tazuna.spec(
     services: [
@@ -467,7 +82,10 @@ pub fn model() -> tazuna.Model {
     tazuna.scope(
       service: replies(),
       creates: [
-        tazuna.create(table: fn(r: ReplyRecords) { r.asked }, at_most: 1),
+        tazuna.create(
+          table: fn(records: ReplyRecords) { records.asked },
+          at_most: 1,
+        ),
       ],
       others_at_most: 1,
       steps: 3,
@@ -493,8 +111,14 @@ pub fn model() -> tazuna.Model {
     tazuna.scope(
       service: alarms(),
       creates: [
-        tazuna.create(table: fn(r: AlarmRecords) { r.opened }, at_most: 1),
-        tazuna.create(table: fn(r: AlarmRecords) { r.armed }, at_most: 1),
+        tazuna.create(
+          table: fn(records: AlarmRecords) { records.opened },
+          at_most: 1,
+        ),
+        tazuna.create(
+          table: fn(records: AlarmRecords) { records.armed },
+          at_most: 1,
+        ),
       ],
       others_at_most: 1,
       steps: 5,
@@ -521,4 +145,402 @@ pub fn model() -> tazuna.Model {
       ],
     ),
   ])
+}
+
+fn counter() -> tazuna.Service(Records) {
+  tazuna.service(
+    name: "counter",
+    init: Records(total: 0),
+    apply: apply,
+    subscribes: [],
+    declares: [tazuna.declare_command(add())],
+    machines: [],
+    reactions: [],
+    invariants: fn(records: Records) { [#("below three", records.total < 3)] },
+    responses: [
+      tazuna.response(
+        name: "acknowledged",
+        after: fn(_event: Event) { True },
+        then: fn(_t: Event, _event: Event) { False },
+        within: duration.milliseconds(1),
+        deadline: fn(_records: Records, _event: Event) { None },
+      ),
+    ],
+    cascade: 1,
+    scenarios: [],
+  )
+}
+
+fn apply(ctx: tazuna.ApplyContext(Records), event: Event) -> Records {
+  case event {
+    Added(n) -> Records(total: ctx.records.total + n)
+  }
+}
+
+fn add() -> tazuna.Command(Records, Event, Caller, Int, tazuna.Never) {
+  tazuna.command(
+    name: "add",
+    callers: [tazuna.Outside(User)],
+    accepts: fn(n: Int) { [#("positive", n > 0)] },
+    decide: fn(ctx: CommandContext(Records, Caller, Int)) {
+      Ok([Added(ctx.input)])
+    },
+    ensures: fn(ctx: CommandContext(Records, Caller, Int), records: Records) {
+      [#("grows", records.total > ctx.records.total)]
+    },
+  )
+}
+
+fn alarms() -> tazuna.Service(AlarmRecords) {
+  tazuna.service(
+    name: "alarms",
+    init: AlarmRecords(opened: table.new(), armed: table.new()),
+    apply: alarm_apply,
+    subscribes: [],
+    declares: [tazuna.declare_command(open()), tazuna.declare_command(arm())],
+    machines: [tazuna.erase_machine(alarm())],
+    reactions: [],
+    invariants: fn(_records: AlarmRecords) { [] },
+    responses: [
+      tazuna.response(
+        name: "nothing answers an arming",
+        after: fn(event: AlarmEvent) {
+          case event {
+            Armed(_) -> True
+            Opened(_) -> False
+          }
+        },
+        then: fn(_t: AlarmEvent, _event: AlarmEvent) { False },
+        within: duration.milliseconds(10),
+        deadline: arming_deadline,
+      ),
+    ],
+    cascade: 1,
+    scenarios: [],
+  )
+}
+
+fn alarm_apply(
+  ctx: tazuna.ApplyContext(AlarmRecords),
+  event: AlarmEvent,
+) -> AlarmRecords {
+  let records = ctx.records
+  case event {
+    Opened(k) ->
+      AlarmRecords(..records, opened: table.insert(records.opened, k, ctx.now))
+    Armed(k) ->
+      AlarmRecords(
+        ..records,
+        armed: table.insert(
+          records.armed,
+          k,
+          instant.add(ctx.now, duration.milliseconds(10)),
+        ),
+      )
+  }
+}
+
+fn open() -> tazuna.Command(
+  AlarmRecords,
+  AlarmEvent,
+  AlarmCaller,
+  Int,
+  tazuna.Never,
+) {
+  tazuna.command(
+    name: "open",
+    callers: [tazuna.Outside(Opener)],
+    accepts: fn(_k: Int) { [] },
+    decide: fn(ctx: CommandContext(AlarmRecords, AlarmCaller, Int)) {
+      case table.get(ctx.records.opened, ctx.input) {
+        Some(_) -> Ok([])
+        None -> Ok([Opened(ctx.input)])
+      }
+    },
+    ensures: fn(_ctx, _records) { [] },
+  )
+}
+
+/// Arms an opened key more than 50 ms after it was opened, so its alarm, due
+/// 50 ms after the opening, is already overdue when it starts waiting.
+fn arm() -> tazuna.Command(
+  AlarmRecords,
+  AlarmEvent,
+  AlarmCaller,
+  Int,
+  tazuna.Never,
+) {
+  tazuna.command(
+    name: "arm",
+    callers: [tazuna.Outside(Opener)],
+    accepts: fn(_k: Int) { [] },
+    decide: fn(ctx: CommandContext(AlarmRecords, AlarmCaller, Int)) {
+      case
+        table.get(ctx.records.opened, ctx.input),
+        table.get(ctx.records.armed, ctx.input)
+      {
+        Some(at), None ->
+          case
+            instant.is_after(
+              ctx.now,
+              instant.add(at, duration.milliseconds(50)),
+            )
+          {
+            True -> Ok([Armed(ctx.input)])
+            False -> Ok([])
+          }
+        _, _ -> Ok([])
+      }
+    },
+    ensures: fn(_ctx, _records) { [] },
+  )
+}
+
+fn alarm() -> tazuna.Machine(AlarmRecords, AlarmEvent, Int, Phase) {
+  tazuna.machine(
+    name: "alarm",
+    instances: fn(records: AlarmRecords) { table.keys(records.armed) },
+    initial: Waiting,
+    on: fn(_ctx, _event) { tazuna.Stay },
+    timer: tazuna.timer(
+      due: fn(ctx: TimerContext(AlarmRecords, Int, Phase)) {
+        case ctx.state, table.get(ctx.records.opened, ctx.key) {
+          Waiting, Some(at) ->
+            Some(tazuna.Timer(
+              at: instant.add(at, duration.milliseconds(50)),
+              enter: Rang,
+            ))
+          _, _ -> None
+        }
+      },
+      firing: tazuna.late_by_at_most(duration.milliseconds(0)),
+    ),
+    effect: fn(_ctx) { None },
+    invariants: fn(_ctx) { [] },
+  )
+}
+
+fn arming_deadline(
+  records: AlarmRecords,
+  trigger: AlarmEvent,
+) -> Option(Instant) {
+  case trigger {
+    Armed(k) -> table.get(records.armed, k)
+    Opened(_) -> None
+  }
+}
+
+fn ledger() -> tazuna.Service(LedgerRecords) {
+  tazuna.service(
+    name: "ledger",
+    init: LedgerRecords(last: 0),
+    apply: ledger_apply,
+    subscribes: [],
+    declares: [tazuna.declare_command(put()), tazuna.declare_command(write())],
+    machines: [],
+    reactions: [copy()],
+    invariants: fn(_records: LedgerRecords) { [] },
+    responses: [],
+    cascade: 2,
+    scenarios: [],
+  )
+}
+
+fn ledger_apply(
+  _ctx: tazuna.ApplyContext(LedgerRecords),
+  event: LedgerEvent,
+) -> LedgerRecords {
+  case event {
+    Put(_) -> LedgerRecords(last: 0)
+    Written(n) -> LedgerRecords(last: n)
+  }
+}
+
+fn put() -> tazuna.Command(
+  LedgerRecords,
+  LedgerEvent,
+  LedgerCaller,
+  Int,
+  tazuna.Never,
+) {
+  tazuna.command(
+    name: "put",
+    callers: [tazuna.Outside(Clerk)],
+    accepts: fn(_n: Int) { [] },
+    decide: fn(ctx: CommandContext(LedgerRecords, LedgerCaller, Int)) {
+      Ok([Put(ctx.input)])
+    },
+    ensures: fn(_ctx, _records) { [] },
+  )
+}
+
+fn write() -> tazuna.Command(
+  LedgerRecords,
+  LedgerEvent,
+  LedgerCaller,
+  Int,
+  tazuna.Never,
+) {
+  tazuna.command(
+    name: "write",
+    callers: [tazuna.Own],
+    accepts: fn(_n: Int) { [] },
+    decide: fn(ctx: CommandContext(LedgerRecords, LedgerCaller, Int)) {
+      Ok([Written(ctx.input)])
+    },
+    ensures: fn(_ctx, _records) { [] },
+  )
+}
+
+fn copy() -> tazuna.Reaction(LedgerRecords, LedgerEvent) {
+  tazuna.reaction(
+    name: "copy",
+    react: fn(_ctx: tazuna.ReactionContext(LedgerRecords), event: LedgerEvent) {
+      case event {
+        Put(n) -> [
+          tazuna.send_command(
+            command: write(),
+            input: n,
+            on_answer: fn(_answer) { [] },
+          ),
+          tazuna.send_command(
+            command: write(),
+            input: n + 1,
+            on_answer: fn(_answer) { [] },
+          ),
+        ]
+        Written(_) -> []
+      }
+    },
+  )
+}
+
+fn replies() -> tazuna.Service(ReplyRecords) {
+  tazuna.service(
+    name: "replies",
+    init: ReplyRecords(asked: table.new()),
+    apply: reply_apply,
+    subscribes: [],
+    declares: [tazuna.declare_command(ask()), tazuna.declare_command(reply())],
+    machines: [tazuna.erase_machine(replier())],
+    reactions: [],
+    invariants: fn(_records: ReplyRecords) { [] },
+    responses: [
+      tazuna.response(
+        name: "an ask is replied to",
+        after: fn(event: ReplyEvent) {
+          case event {
+            Asked(_) -> True
+            Replied(_) -> False
+          }
+        },
+        then: fn(t: ReplyEvent, event: ReplyEvent) {
+          case t, event {
+            Asked(k), Replied(j) -> k == j
+            _, _ -> False
+          }
+        },
+        within: duration.milliseconds(10),
+        deadline: fn(records: ReplyRecords, t: ReplyEvent) {
+          case t {
+            Asked(k) ->
+              case table.get(records.asked, k) {
+                Some(at) -> Some(instant.add(at, duration.milliseconds(10)))
+                None -> None
+              }
+            Replied(_) -> None
+          }
+        },
+      ),
+    ],
+    cascade: 1,
+    scenarios: [],
+  )
+}
+
+fn reply_apply(
+  ctx: tazuna.ApplyContext(ReplyRecords),
+  event: ReplyEvent,
+) -> ReplyRecords {
+  case event {
+    Asked(k) -> ReplyRecords(asked: table.insert(ctx.records.asked, k, ctx.now))
+    Replied(k) -> ReplyRecords(asked: table.remove(ctx.records.asked, k))
+  }
+}
+
+fn ask() -> tazuna.Command(
+  ReplyRecords,
+  ReplyEvent,
+  ReplyCaller,
+  Int,
+  tazuna.Never,
+) {
+  tazuna.command(
+    name: "ask",
+    callers: [tazuna.Outside(Asker)],
+    accepts: fn(_k: Int) { [] },
+    decide: fn(ctx: CommandContext(ReplyRecords, ReplyCaller, Int)) {
+      case table.get(ctx.records.asked, ctx.input) {
+        Some(_) -> Ok([])
+        None -> Ok([Asked(ctx.input)])
+      }
+    },
+    ensures: fn(_ctx, _records) { [] },
+  )
+}
+
+fn reply() -> tazuna.Command(
+  ReplyRecords,
+  ReplyEvent,
+  ReplyCaller,
+  Int,
+  tazuna.Never,
+) {
+  tazuna.command(
+    name: "reply",
+    callers: [tazuna.Own],
+    accepts: fn(_k: Int) { [] },
+    decide: fn(ctx: CommandContext(ReplyRecords, ReplyCaller, Int)) {
+      Ok([Replied(ctx.input)])
+    },
+    ensures: fn(_ctx, _records) { [] },
+  )
+}
+
+/// Replies 10 ms after an ask, but says nothing of how late its timer may
+/// fire, so nothing keeps the clock from passing the reply's deadline.
+fn replier() -> tazuna.Machine(ReplyRecords, ReplyEvent, Int, Reply) {
+  tazuna.machine(
+    name: "replier",
+    instances: fn(records: ReplyRecords) { table.keys(records.asked) },
+    initial: Pending,
+    on: fn(_ctx, _event) { tazuna.Stay },
+    timer: tazuna.timer(
+      due: fn(ctx: TimerContext(ReplyRecords, Int, Reply)) {
+        case ctx.state, table.get(ctx.records.asked, ctx.key) {
+          Pending, Some(at) ->
+            Some(tazuna.Timer(
+              at: instant.add(at, duration.milliseconds(10)),
+              enter: Replying,
+            ))
+          _, _ -> None
+        }
+      },
+      firing: tazuna.no_bound(),
+    ),
+    effect: fn(ctx: tazuna.MachineContext(ReplyRecords, Int, Reply)) {
+      case ctx.state {
+        Replying ->
+          Some(
+            tazuna.send_command(
+              command: reply(),
+              input: ctx.key,
+              on_answer: fn(_answer) { [] },
+            ),
+          )
+        Pending -> None
+      }
+    },
+    invariants: fn(_ctx) { [] },
+  )
 }

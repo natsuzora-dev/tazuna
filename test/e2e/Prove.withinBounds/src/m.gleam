@@ -19,66 +19,6 @@ pub type Watch {
   Watching
 }
 
-fn apply(ctx: tazuna.ApplyContext(Records), e: Event) -> Records {
-  let r = ctx.records
-  case e {
-    Added(k, t) -> Records(tasks: table.insert(r.tasks, k, t))
-  }
-}
-
-fn add() -> tazuna.Command(Records, Event, Caller, Int, tazuna.Never) {
-  tazuna.command(
-    name: "add",
-    callers: [tazuna.Outside(User)],
-    accepts: fn(_k: Int) { [] },
-    decide: fn(c: CommandContext(Records, Caller, Int)) {
-      Ok([Added(c.input, "task")])
-    },
-    ensures: fn(_c, _r) { [] },
-  )
-}
-
-/// Its table of instances has no create, so the bounds name it by the machine.
-fn watch() -> tazuna.Machine(Records, Event, Int, Watch) {
-  tazuna.machine(
-    name: "watch",
-    instances: fn(r: Records) { table.keys(r.tasks) },
-    initial: Watching,
-    on: fn(_c, _e) { tazuna.Stay },
-    timer: tazuna.no_timer(),
-    effect: fn(_c) { None },
-    invariants: fn(_c) { [] },
-  )
-}
-
-fn tasks() -> tazuna.Service(Records) {
-  tazuna.service(
-    name: "tasks",
-    init: Records(tasks: table.new()),
-    apply: apply,
-    subscribes: [],
-    declares: [tazuna.declare_command(add())],
-    machines: [tazuna.erase_machine(watch())],
-    reactions: [],
-    invariants: fn(r: Records) { [#("at most 2", table.size(r.tasks) <= 2)] },
-    responses: [
-      tazuna.response(
-        name: "every task is titled",
-        after: fn(_e: Event) { True },
-        then: fn(_trigger: Event, e: Event) {
-          case e {
-            Added(_, t) -> t == "task"
-          }
-        },
-        within: duration.milliseconds(0),
-        deadline: fn(_r: Records, _trigger: Event) { None },
-      ),
-    ],
-    cascade: 1,
-    scenarios: [],
-  )
-}
-
 pub fn spec() -> tazuna.Spec {
   tazuna.spec(services: [tazuna.erase_service(tasks())], externals: [])
 }
@@ -98,6 +38,72 @@ pub fn model() -> tazuna.Model {
   ])
 }
 
-fn task_table(r: Records) -> Table(Int, String) {
-  r.tasks
+fn tasks() -> tazuna.Service(Records) {
+  tazuna.service(
+    name: "tasks",
+    init: Records(tasks: table.new()),
+    apply: apply,
+    subscribes: [],
+    declares: [tazuna.declare_command(add())],
+    machines: [tazuna.erase_machine(watch())],
+    reactions: [],
+    invariants: invariants,
+    responses: [every_task_is_titled()],
+    cascade: 1,
+    scenarios: [],
+  )
+}
+
+fn apply(ctx: tazuna.ApplyContext(Records), event: Event) -> Records {
+  let records = ctx.records
+  case event {
+    Added(k, t) -> Records(tasks: table.insert(records.tasks, k, t))
+  }
+}
+
+fn add() -> tazuna.Command(Records, Event, Caller, Int, tazuna.Never) {
+  tazuna.command(
+    name: "add",
+    callers: [tazuna.Outside(User)],
+    accepts: fn(_k: Int) { [] },
+    decide: fn(ctx: CommandContext(Records, Caller, Int)) {
+      Ok([Added(ctx.input, "task")])
+    },
+    ensures: fn(_ctx, _records) { [] },
+  )
+}
+
+/// Its table of instances has no create, so the bounds name it by the machine.
+fn watch() -> tazuna.Machine(Records, Event, Int, Watch) {
+  tazuna.machine(
+    name: "watch",
+    instances: fn(records: Records) { table.keys(records.tasks) },
+    initial: Watching,
+    on: fn(_ctx, _event) { tazuna.Stay },
+    timer: tazuna.no_timer(),
+    effect: fn(_ctx) { None },
+    invariants: fn(_ctx) { [] },
+  )
+}
+
+fn invariants(records: Records) -> tazuna.Rules {
+  [#("at most 2", table.size(records.tasks) <= 2)]
+}
+
+fn every_task_is_titled() -> tazuna.Response(Records, Event) {
+  tazuna.response(
+    name: "every task is titled",
+    after: fn(_event: Event) { True },
+    then: fn(_trigger: Event, event: Event) {
+      case event {
+        Added(_, t) -> t == "task"
+      }
+    },
+    within: duration.milliseconds(0),
+    deadline: fn(_records: Records, _trigger: Event) { None },
+  )
+}
+
+fn task_table(records: Records) -> Table(Int, String) {
+  records.tasks
 }

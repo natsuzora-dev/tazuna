@@ -20,72 +20,6 @@ pub type Booking {
   Booking(by: tazuna.Id, day: Date, from: Instant, until: Instant)
 }
 
-fn apply(ctx: tazuna.ApplyContext(Records), e: Event) -> Records {
-  case e {
-    Added(n) -> Records(total: ctx.records.total + n)
-  }
-}
-
-fn add() -> tazuna.Command(Records, Event, Caller, Int, tazuna.Never) {
-  tazuna.command(
-    name: "add",
-    callers: [tazuna.Outside(User)],
-    accepts: fn(n: Int) { [#("positive", n > 0)] },
-    decide: fn(c: CommandContext(Records, Caller, Int)) { Ok([Added(c.input)]) },
-    ensures: fn(c: CommandContext(Records, Caller, Int), r: Records) {
-      [#("grows", r.total > c.records.total)]
-    },
-  )
-}
-
-fn schedule() -> tazuna.Command(Records, Event, Caller, Booking, tazuna.Never) {
-  tazuna.command(
-    name: "schedule",
-    callers: [tazuna.Outside(User)],
-    accepts: fn(b: Booking) { [#("after the epoch", days(b.day) > 0)] },
-    decide: fn(c: CommandContext(Records, Caller, Booking)) {
-      case instant.is_before(c.input.from, c.input.until) {
-        True -> Ok([Added(days(c.input.day))])
-        False -> Ok([])
-      }
-    },
-    ensures: fn(_c: CommandContext(Records, Caller, Booking), _r: Records) {
-      []
-    },
-  )
-}
-
-fn days(d: Date) -> Int {
-  date.days_between(from: date.from_epoch_day(0), to: d)
-}
-
-fn counter() -> tazuna.Service(Records) {
-  tazuna.service(
-    name: "counter",
-    init: Records(total: 0),
-    apply: apply,
-    subscribes: [],
-    declares: [
-      tazuna.declare_command(add()),
-      tazuna.declare_command(schedule()),
-    ],
-    machines: [],
-    reactions: [],
-    invariants: fn(r: Records) { [#("below three", r.total < 3)] },
-    responses: [
-      tazuna.response(
-        name: "acknowledged",
-        after: fn(_e: Event) { True },
-        then: fn(_t: Event, _e: Event) { False },
-        within: duration.milliseconds(1),
-        deadline: fn(_r: Records, _e: Event) { None },
-      ),
-    ],
-    cascade: 1,
-    scenarios: [],
-  )
-}
-
 pub fn spec() -> tazuna.Spec {
   tazuna.spec(services: [tazuna.erase_service(counter())], externals: [])
 }
@@ -105,4 +39,81 @@ pub fn model() -> tazuna.Model {
       ],
     ),
   ])
+}
+
+fn counter() -> tazuna.Service(Records) {
+  tazuna.service(
+    name: "counter",
+    init: Records(total: 0),
+    apply: apply,
+    subscribes: [],
+    declares: [
+      tazuna.declare_command(add()),
+      tazuna.declare_command(schedule()),
+    ],
+    machines: [],
+    reactions: [],
+    invariants: invariants,
+    responses: [acknowledged()],
+    cascade: 1,
+    scenarios: [],
+  )
+}
+
+fn apply(ctx: tazuna.ApplyContext(Records), event: Event) -> Records {
+  case event {
+    Added(n) -> Records(total: ctx.records.total + n)
+  }
+}
+
+fn add() -> tazuna.Command(Records, Event, Caller, Int, tazuna.Never) {
+  tazuna.command(
+    name: "add",
+    callers: [tazuna.Outside(User)],
+    accepts: fn(n: Int) { [#("positive", n > 0)] },
+    decide: fn(ctx: CommandContext(Records, Caller, Int)) {
+      Ok([Added(ctx.input)])
+    },
+    ensures: fn(ctx: CommandContext(Records, Caller, Int), records: Records) {
+      [#("grows", records.total > ctx.records.total)]
+    },
+  )
+}
+
+fn schedule() -> tazuna.Command(Records, Event, Caller, Booking, tazuna.Never) {
+  tazuna.command(
+    name: "schedule",
+    callers: [tazuna.Outside(User)],
+    accepts: fn(b: Booking) { [#("after the epoch", days(b.day) > 0)] },
+    decide: fn(ctx: CommandContext(Records, Caller, Booking)) {
+      case instant.is_before(ctx.input.from, ctx.input.until) {
+        True -> Ok([Added(days(ctx.input.day))])
+        False -> Ok([])
+      }
+    },
+    ensures: fn(
+      _ctx: CommandContext(Records, Caller, Booking),
+      _records: Records,
+    ) {
+      []
+    },
+  )
+}
+
+fn days(d: Date) -> Int {
+  date.days_between(from: date.from_epoch_day(0), to: d)
+}
+
+fn invariants(records: Records) -> tazuna.Rules {
+  [#("below three", records.total < 3)]
+}
+
+fn acknowledged() -> tazuna.Response(Records, Event) {
+  tazuna.response(
+    name: "acknowledged",
+    after: fn(_event: Event) { True },
+    then: fn(_t: Event, _event: Event) { False },
+    within: duration.milliseconds(1),
+    deadline: fn(_records: Records, _event: Event) { None },
+  )
 }

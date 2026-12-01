@@ -14,57 +14,6 @@ pub type Caller {
   User
 }
 
-fn apply(ctx: tazuna.ApplyContext(Records), e: Event) -> Records {
-  let r = ctx.records
-  case e {
-    Added(n) -> Records(total: r.total + n)
-  }
-}
-
-fn add() -> tazuna.Command(Records, Event, Caller, Int, tazuna.Never) {
-  tazuna.command(
-    name: "add",
-    callers: [tazuna.Outside(User)],
-    accepts: fn(n: Int) { [#("positive", n > 0)] },
-    decide: fn(c: CommandContext(Records, Caller, Int)) { Ok([Added(c.input)]) },
-    ensures: fn(c: CommandContext(Records, Caller, Int), r: Records) {
-      [#("grows", r.total > c.records.total)]
-    },
-  )
-}
-
-fn counter() -> tazuna.Service(Records) {
-  tazuna.service(
-    name: "counter",
-    init: Records(total: 60),
-    apply: apply,
-    subscribes: [],
-    declares: [tazuna.declare_command(add())],
-    machines: [],
-    reactions: [],
-    invariants: fn(r: Records) { [#("under 50", r.total < 50)] },
-    responses: [
-      tazuna.response(
-        name: "a big add is followed by a one",
-        after: fn(e: Event) {
-          case e {
-            Added(n) -> n > 10
-          }
-        },
-        then: fn(_trigger: Event, e: Event) {
-          case e {
-            Added(n) -> n == 1
-          }
-        },
-        within: duration.milliseconds(5),
-        deadline: fn(_r: Records, _trigger: Event) { None },
-      ),
-    ],
-    cascade: 1,
-    scenarios: [],
-  )
-}
-
 pub fn spec() -> tazuna.Spec {
   tazuna.spec(services: [tazuna.erase_service(counter())], externals: [])
 }
@@ -82,4 +31,63 @@ pub fn model() -> tazuna.Model {
       values: [],
     ),
   ])
+}
+
+fn counter() -> tazuna.Service(Records) {
+  tazuna.service(
+    name: "counter",
+    init: Records(total: 60),
+    apply: apply,
+    subscribes: [],
+    declares: [tazuna.declare_command(add())],
+    machines: [],
+    reactions: [],
+    invariants: invariants,
+    responses: [a_big_add_is_followed_by_a_one()],
+    cascade: 1,
+    scenarios: [],
+  )
+}
+
+fn apply(ctx: tazuna.ApplyContext(Records), event: Event) -> Records {
+  let records = ctx.records
+  case event {
+    Added(n) -> Records(total: records.total + n)
+  }
+}
+
+fn add() -> tazuna.Command(Records, Event, Caller, Int, tazuna.Never) {
+  tazuna.command(
+    name: "add",
+    callers: [tazuna.Outside(User)],
+    accepts: fn(n: Int) { [#("positive", n > 0)] },
+    decide: fn(ctx: CommandContext(Records, Caller, Int)) {
+      Ok([Added(ctx.input)])
+    },
+    ensures: fn(ctx: CommandContext(Records, Caller, Int), records: Records) {
+      [#("grows", records.total > ctx.records.total)]
+    },
+  )
+}
+
+fn invariants(records: Records) -> tazuna.Rules {
+  [#("under 50", records.total < 50)]
+}
+
+fn a_big_add_is_followed_by_a_one() -> tazuna.Response(Records, Event) {
+  tazuna.response(
+    name: "a big add is followed by a one",
+    after: fn(event: Event) {
+      case event {
+        Added(n) -> n > 10
+      }
+    },
+    then: fn(_trigger: Event, event: Event) {
+      case event {
+        Added(n) -> n == 1
+      }
+    },
+    within: duration.milliseconds(5),
+    deadline: fn(_records: Records, _trigger: Event) { None },
+  )
 }

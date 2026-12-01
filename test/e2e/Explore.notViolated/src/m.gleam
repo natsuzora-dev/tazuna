@@ -14,48 +14,6 @@ pub type Caller {
   User
 }
 
-fn apply(ctx: tazuna.ApplyContext(Records), e: Event) -> Records {
-  case e {
-    Added(n) -> Records(total: ctx.records.total + n)
-  }
-}
-
-fn add() -> tazuna.Command(Records, Event, Caller, Int, tazuna.Never) {
-  tazuna.command(
-    name: "add",
-    callers: [tazuna.Outside(User)],
-    accepts: fn(n: Int) { [#("positive", n > 0)] },
-    decide: fn(c: CommandContext(Records, Caller, Int)) { Ok([Added(c.input)]) },
-    ensures: fn(c: CommandContext(Records, Caller, Int), r: Records) {
-      [#("grows", r.total > c.records.total)]
-    },
-  )
-}
-
-fn counter() -> tazuna.Service(Records) {
-  tazuna.service(
-    name: "counter",
-    init: Records(total: 0),
-    apply: apply,
-    subscribes: [],
-    declares: [tazuna.declare_command(add())],
-    machines: [],
-    reactions: [],
-    invariants: fn(r: Records) { [#("not seven", r.total != 7)] },
-    responses: [
-      tazuna.response(
-        name: "acknowledged",
-        after: fn(_e: Event) { True },
-        then: fn(_t: Event, _e: Event) { False },
-        within: duration.milliseconds(1),
-        deadline: fn(_r: Records, _e: Event) { None },
-      ),
-    ],
-    cascade: 1,
-    scenarios: [],
-  )
-}
-
 pub fn spec() -> tazuna.Spec {
   tazuna.spec(services: [tazuna.erase_service(counter())], externals: [])
 }
@@ -75,4 +33,54 @@ pub fn model() -> tazuna.Model {
       ],
     ),
   ])
+}
+
+fn counter() -> tazuna.Service(Records) {
+  tazuna.service(
+    name: "counter",
+    init: Records(total: 0),
+    apply: apply,
+    subscribes: [],
+    declares: [tazuna.declare_command(add())],
+    machines: [],
+    reactions: [],
+    invariants: invariants,
+    responses: [acknowledged()],
+    cascade: 1,
+    scenarios: [],
+  )
+}
+
+fn apply(ctx: tazuna.ApplyContext(Records), event: Event) -> Records {
+  case event {
+    Added(n) -> Records(total: ctx.records.total + n)
+  }
+}
+
+fn add() -> tazuna.Command(Records, Event, Caller, Int, tazuna.Never) {
+  tazuna.command(
+    name: "add",
+    callers: [tazuna.Outside(User)],
+    accepts: fn(n: Int) { [#("positive", n > 0)] },
+    decide: fn(ctx: CommandContext(Records, Caller, Int)) {
+      Ok([Added(ctx.input)])
+    },
+    ensures: fn(ctx: CommandContext(Records, Caller, Int), records: Records) {
+      [#("grows", records.total > ctx.records.total)]
+    },
+  )
+}
+
+fn invariants(records: Records) -> tazuna.Rules {
+  [#("not seven", records.total != 7)]
+}
+
+fn acknowledged() -> tazuna.Response(Records, Event) {
+  tazuna.response(
+    name: "acknowledged",
+    after: fn(_event: Event) { True },
+    then: fn(_t: Event, _event: Event) { False },
+    within: duration.milliseconds(1),
+    deadline: fn(_records: Records, _event: Event) { None },
+  )
 }

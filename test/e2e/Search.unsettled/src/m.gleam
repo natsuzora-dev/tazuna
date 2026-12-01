@@ -12,39 +12,6 @@ pub type Caller {
   User
 }
 
-fn apply(ctx: tazuna.ApplyContext(Records), e: Event) -> Records {
-  let r = ctx.records
-  case e {
-    Added -> Records(count: r.count + 1)
-  }
-}
-
-fn add() -> tazuna.Command(Records, Event, Caller, Nil, tazuna.Never) {
-  tazuna.command(
-    name: "add",
-    callers: [tazuna.Outside(User)],
-    accepts: fn(_n) { [] },
-    decide: fn(_c: CommandContext(Records, Caller, Nil)) { Ok([Added]) },
-    ensures: fn(_c, _r) { [] },
-  )
-}
-
-fn counter() -> tazuna.Service(Records) {
-  tazuna.service(
-    name: "counter",
-    init: Records(count: 0),
-    apply: apply,
-    subscribes: [],
-    declares: [tazuna.declare_command(add())],
-    machines: [],
-    reactions: [],
-    invariants: fn(r: Records) { [#("not seven", r.count != 7)] },
-    responses: [],
-    cascade: 1,
-    scenarios: [],
-  )
-}
-
 pub fn spec() -> tazuna.Spec {
   tazuna.spec(services: [tazuna.erase_service(counter())], externals: [])
 }
@@ -71,4 +38,41 @@ pub fn model() -> tazuna.Model {
       ),
     ],
   )
+}
+
+fn counter() -> tazuna.Service(Records) {
+  tazuna.service(
+    name: "counter",
+    init: Records(count: 0),
+    apply: apply,
+    subscribes: [],
+    declares: [tazuna.declare_command(add())],
+    machines: [],
+    reactions: [],
+    invariants: invariants,
+    responses: [],
+    cascade: 1,
+    scenarios: [],
+  )
+}
+
+fn apply(ctx: tazuna.ApplyContext(Records), event: Event) -> Records {
+  let records = ctx.records
+  case event {
+    Added -> Records(count: records.count + 1)
+  }
+}
+
+fn add() -> tazuna.Command(Records, Event, Caller, Nil, tazuna.Never) {
+  tazuna.command(
+    name: "add",
+    callers: [tazuna.Outside(User)],
+    accepts: fn(_n) { [] },
+    decide: fn(_ctx: CommandContext(Records, Caller, Nil)) { Ok([Added]) },
+    ensures: fn(_ctx, _records) { [] },
+  )
+}
+
+fn invariants(records: Records) -> tazuna.Rules {
+  [#("not seven", records.count != 7)]
 }

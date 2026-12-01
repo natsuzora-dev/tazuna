@@ -14,45 +14,6 @@ pub type Caller {
   User
 }
 
-fn apply(ctx: tazuna.ApplyContext(Records), e: Event) -> Records {
-  let r = ctx.records
-  case e {
-    Tagged(t) -> Records(tags: bag.insert(r.tags, t))
-    Crowded -> r
-  }
-}
-
-fn tag() -> tazuna.Command(Records, Event, Caller, String, tazuna.Never) {
-  tazuna.command(
-    name: "tag",
-    callers: [tazuna.Outside(User)],
-    accepts: fn(_t) { [] },
-    decide: fn(c: CommandContext(Records, Caller, String)) {
-      case bag.size(c.records.tags) >= 2 {
-        True -> Ok([Crowded])
-        False -> Ok([Tagged(c.input)])
-      }
-    },
-    ensures: fn(_c, _r) { [] },
-  )
-}
-
-fn tags() -> tazuna.Service(Records) {
-  tazuna.service(
-    name: "tags",
-    init: Records(tags: bag.from_list([])),
-    apply: apply,
-    subscribes: [],
-    declares: [tazuna.declare_command(tag())],
-    machines: [],
-    reactions: [],
-    invariants: fn(_r) { [] },
-    responses: [],
-    cascade: 1,
-    scenarios: [],
-  )
-}
-
 pub fn spec() -> tazuna.Spec {
   tazuna.spec(services: [tazuna.erase_service(tags())], externals: [])
 }
@@ -70,4 +31,43 @@ pub fn model() -> tazuna.Model {
       values: [],
     ),
   ])
+}
+
+fn tags() -> tazuna.Service(Records) {
+  tazuna.service(
+    name: "tags",
+    init: Records(tags: bag.from_list([])),
+    apply: apply,
+    subscribes: [],
+    declares: [tazuna.declare_command(tag())],
+    machines: [],
+    reactions: [],
+    invariants: fn(_records) { [] },
+    responses: [],
+    cascade: 1,
+    scenarios: [],
+  )
+}
+
+fn apply(ctx: tazuna.ApplyContext(Records), event: Event) -> Records {
+  let records = ctx.records
+  case event {
+    Tagged(t) -> Records(tags: bag.insert(records.tags, t))
+    Crowded -> records
+  }
+}
+
+fn tag() -> tazuna.Command(Records, Event, Caller, String, tazuna.Never) {
+  tazuna.command(
+    name: "tag",
+    callers: [tazuna.Outside(User)],
+    accepts: fn(_t) { [] },
+    decide: fn(ctx: CommandContext(Records, Caller, String)) {
+      case bag.size(ctx.records.tags) >= 2 {
+        True -> Ok([Crowded])
+        False -> Ok([Tagged(ctx.input)])
+      }
+    },
+    ensures: fn(_ctx, _records) { [] },
+  )
 }

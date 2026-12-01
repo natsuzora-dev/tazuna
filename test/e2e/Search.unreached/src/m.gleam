@@ -16,63 +16,6 @@ pub type Rejection {
   Full
 }
 
-fn send() -> tazuna.ExternalCommand(Int, Nil, Nil) {
-  tazuna.external_command(name: "send")
-}
-
-fn apply(ctx: tazuna.ApplyContext(Records), e: Event) -> Records {
-  let r = ctx.records
-  case e {
-    Added(_) -> Records(count: r.count + 1)
-  }
-}
-
-fn add() -> tazuna.Command(Records, Event, Caller, Int, Rejection) {
-  tazuna.command(
-    name: "add",
-    callers: [tazuna.Outside(User)],
-    accepts: fn(n: Int) { [#("positive", n > 0)] },
-    decide: fn(c: CommandContext(Records, Caller, Int)) {
-      use <- tazuna.require(c.records.count < 4, Full)
-      Ok([Added(c.input)])
-    },
-    ensures: fn(c: CommandContext(Records, Caller, Int), r: Records) {
-      [#("grows", r.count > c.records.count)]
-    },
-  )
-}
-
-fn notify() -> tazuna.Reaction(Records, Event) {
-  tazuna.reaction(
-    name: "notify",
-    react: fn(_c: tazuna.ReactionContext(Records), e: Event) {
-      case e {
-        Added(n) -> [
-          tazuna.request_command(command: send(), input: n, on_answer: fn(_a) {
-            []
-          }),
-        ]
-      }
-    },
-  )
-}
-
-fn counter() -> tazuna.Service(Records) {
-  tazuna.service(
-    name: "counter",
-    init: Records(count: 0),
-    apply: apply,
-    subscribes: [],
-    declares: [tazuna.declare_command(add())],
-    machines: [],
-    reactions: [notify()],
-    invariants: fn(r: Records) { [#("not negative", r.count >= 0)] },
-    responses: [],
-    cascade: 1,
-    scenarios: [],
-  )
-}
-
 pub fn spec() -> tazuna.Spec {
   tazuna.spec(services: [tazuna.erase_service(counter())], externals: [
     tazuna.external(name: "mail", declares: [
@@ -103,4 +46,67 @@ pub fn model() -> tazuna.Model {
       ),
     ],
   )
+}
+
+fn counter() -> tazuna.Service(Records) {
+  tazuna.service(
+    name: "counter",
+    init: Records(count: 0),
+    apply: apply,
+    subscribes: [],
+    declares: [tazuna.declare_command(add())],
+    machines: [],
+    reactions: [notify()],
+    invariants: invariants,
+    responses: [],
+    cascade: 1,
+    scenarios: [],
+  )
+}
+
+fn apply(ctx: tazuna.ApplyContext(Records), event: Event) -> Records {
+  let records = ctx.records
+  case event {
+    Added(_) -> Records(count: records.count + 1)
+  }
+}
+
+fn add() -> tazuna.Command(Records, Event, Caller, Int, Rejection) {
+  tazuna.command(
+    name: "add",
+    callers: [tazuna.Outside(User)],
+    accepts: fn(n: Int) { [#("positive", n > 0)] },
+    decide: fn(ctx: CommandContext(Records, Caller, Int)) {
+      use <- tazuna.require(ctx.records.count < 4, Full)
+      Ok([Added(ctx.input)])
+    },
+    ensures: fn(ctx: CommandContext(Records, Caller, Int), records: Records) {
+      [#("grows", records.count > ctx.records.count)]
+    },
+  )
+}
+
+fn notify() -> tazuna.Reaction(Records, Event) {
+  tazuna.reaction(
+    name: "notify",
+    react: fn(_ctx: tazuna.ReactionContext(Records), event: Event) {
+      case event {
+        Added(n) -> [
+          tazuna.request_command(
+            command: send(),
+            input: n,
+            on_answer: fn(_answer) { [] },
+          ),
+        ]
+      }
+    },
+  )
+}
+
+fn invariants(records: Records) -> tazuna.Rules {
+  [#("not negative", records.count >= 0)]
+}
+
+fn send() -> tazuna.ExternalCommand(Int, Nil, Nil) {
+  tazuna.external_command(name: "send")
 }

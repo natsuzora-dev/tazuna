@@ -30,120 +30,12 @@ pub type Phase {
   Pinging
 }
 
-fn send() -> tazuna.ExternalCommand(Int, Nil, Nil) {
-  tazuna.external_command(name: "send")
-}
-
-fn apply(ctx: tazuna.ApplyContext(Records), e: Event) -> Records {
-  let r = ctx.records
-  case e {
-    Added(n) ->
-      Records(total: r.total + n, moved_at: case r.total {
-        0 -> Some(ctx.now)
-        _ -> r.moved_at
-      })
-    Tagged(_) | Pinged -> r
-  }
-}
-
-fn add() -> tazuna.Command(Records, Event, Caller, Int, Rejection) {
-  tazuna.command(
-    name: "add",
-    callers: [tazuna.Outside(User)],
-    accepts: fn(n: Int) { [#("positive", n > 0)] },
-    decide: fn(c: CommandContext(Records, Caller, Int)) {
-      use <- tazuna.require(c.input < 100, or: TooBig)
-      Ok([Added(c.input), Tagged(tazuna.fresh(c.fresh, 0))])
-    },
-    ensures: fn(c: CommandContext(Records, Caller, Int), r: Records) {
-      [#("grows", r.total > c.records.total)]
-    },
-  )
-}
-
-fn tag() -> tazuna.Command(Records, Event, Caller, Id, Rejection) {
-  tazuna.command(
-    name: "tag",
-    callers: [tazuna.Outside(User)],
-    accepts: fn(_id: Id) { [] },
-    decide: fn(c: CommandContext(Records, Caller, Id)) { Ok([Tagged(c.input)]) },
-    ensures: fn(_c: CommandContext(Records, Caller, Id), _r: Records) { [] },
-  )
-}
-
-/// The engine runs tazuna/calendar; the trace writes the date's own label beside it.
-fn day() -> tazuna.Query(Records, Caller, Date, #(YearMonthDay, Weekday)) {
-  tazuna.query(
-    name: "day",
-    callers: [tazuna.Outside(User)],
-    accepts: fn(_d) { [] },
-    resolve: fn(c: QueryContext(Records, Caller, Date)) {
-      #(calendar.year_month_day(c.input), calendar.weekday(c.input))
-    },
-  )
-}
-
-fn total() -> tazuna.Query(Records, Caller, Nil, Int) {
-  tazuna.query(
-    name: "total",
-    callers: [tazuna.Outside(User)],
-    accepts: fn(_n) { [] },
-    resolve: fn(c: QueryContext(Records, Caller, Nil)) { c.records.total },
-  )
-}
-
-fn watch() -> tazuna.Machine(Records, Event, Int, Phase) {
-  tazuna.machine(
-    name: "watch",
-    instances: fn(r: Records) {
-      case r.total > 0 {
-        True -> bag.from_list([0])
-        False -> bag.from_list([])
-      }
-    },
-    initial: Idle,
-    on: fn(c: tazuna.MachineContext(Records, Int, Phase), e: Event) {
-      case c.state, e {
-        Idle, Added(_) -> tazuna.Enter(Waiting)
-        _, _ -> tazuna.Stay
-      }
-    },
-    timer: tazuna.timer(
-      due: fn(c: tazuna.TimerContext(Records, Int, Phase)) {
-        case c.state, c.records.moved_at {
-          Waiting, Some(moved_at) ->
-            Some(tazuna.Timer(
-              at: instant.add(
-                moved_at,
-                duration.add(duration.milliseconds(4), duration.milliseconds(6)),
-              ),
-              enter: Pinging,
-            ))
-          _, _ -> None
-        }
-      },
-      firing: tazuna.late_by_at_most(duration.milliseconds(0)),
-    ),
-    effect: fn(c: tazuna.MachineContext(Records, Int, Phase)) {
-      case c.state {
-        Pinging ->
-          Some(
-            tazuna.request_command(
-              command: send(),
-              input: c.records.total,
-              on_answer: fn(a) {
-                case a {
-                  Ok(Nil) -> [Pinged]
-                  Error(_) -> []
-                }
-              },
-            ),
-          )
-        _ -> None
-      }
-    },
-    invariants: fn(_c: tazuna.MachineContext(Records, Int, Phase)) { [] },
-  )
+pub fn spec() -> tazuna.Spec {
+  tazuna.spec(services: [tazuna.erase_service(counter())], externals: [
+    tazuna.external(name: "mail", declares: [
+      tazuna.declare_external_command(send()),
+    ]),
+  ])
 }
 
 fn counter() -> tazuna.Service(Records) {
@@ -160,11 +52,131 @@ fn counter() -> tazuna.Service(Records) {
     ],
     machines: [tazuna.erase_machine(watch())],
     reactions: [],
-    invariants: fn(r: Records) { [#("under 50", r.total < 50)] },
+    invariants: invariants,
     responses: [],
     cascade: 3,
     scenarios: [basic()],
   )
+}
+
+fn apply(ctx: tazuna.ApplyContext(Records), event: Event) -> Records {
+  let records = ctx.records
+  case event {
+    Added(n) ->
+      Records(total: records.total + n, moved_at: case records.total {
+        0 -> Some(ctx.now)
+        _ -> records.moved_at
+      })
+    Tagged(_) | Pinged -> records
+  }
+}
+
+fn add() -> tazuna.Command(Records, Event, Caller, Int, Rejection) {
+  tazuna.command(
+    name: "add",
+    callers: [tazuna.Outside(User)],
+    accepts: fn(n: Int) { [#("positive", n > 0)] },
+    decide: fn(ctx: CommandContext(Records, Caller, Int)) {
+      use <- tazuna.require(ctx.input < 100, or: TooBig)
+      Ok([Added(ctx.input), Tagged(tazuna.fresh(ctx.fresh, 0))])
+    },
+    ensures: fn(ctx: CommandContext(Records, Caller, Int), records: Records) {
+      [#("grows", records.total > ctx.records.total)]
+    },
+  )
+}
+
+fn tag() -> tazuna.Command(Records, Event, Caller, Id, Rejection) {
+  tazuna.command(
+    name: "tag",
+    callers: [tazuna.Outside(User)],
+    accepts: fn(_id: Id) { [] },
+    decide: fn(ctx: CommandContext(Records, Caller, Id)) {
+      Ok([Tagged(ctx.input)])
+    },
+    ensures: fn(_ctx: CommandContext(Records, Caller, Id), _records: Records) {
+      []
+    },
+  )
+}
+
+fn total() -> tazuna.Query(Records, Caller, Nil, Int) {
+  tazuna.query(
+    name: "total",
+    callers: [tazuna.Outside(User)],
+    accepts: fn(_n) { [] },
+    resolve: fn(ctx: QueryContext(Records, Caller, Nil)) { ctx.records.total },
+  )
+}
+
+/// The engine runs tazuna/calendar; the trace writes the date's own label beside it.
+fn day() -> tazuna.Query(Records, Caller, Date, #(YearMonthDay, Weekday)) {
+  tazuna.query(
+    name: "day",
+    callers: [tazuna.Outside(User)],
+    accepts: fn(_d) { [] },
+    resolve: fn(ctx: QueryContext(Records, Caller, Date)) {
+      #(calendar.year_month_day(ctx.input), calendar.weekday(ctx.input))
+    },
+  )
+}
+
+fn watch() -> tazuna.Machine(Records, Event, Int, Phase) {
+  tazuna.machine(
+    name: "watch",
+    instances: fn(records: Records) {
+      case records.total > 0 {
+        True -> bag.from_list([0])
+        False -> bag.from_list([])
+      }
+    },
+    initial: Idle,
+    on: fn(ctx: tazuna.MachineContext(Records, Int, Phase), event: Event) {
+      case ctx.state, event {
+        Idle, Added(_) -> tazuna.Enter(Waiting)
+        _, _ -> tazuna.Stay
+      }
+    },
+    timer: tazuna.timer(
+      due: fn(ctx: tazuna.TimerContext(Records, Int, Phase)) {
+        case ctx.state, ctx.records.moved_at {
+          Waiting, Some(moved_at) ->
+            Some(tazuna.Timer(
+              at: instant.add(
+                moved_at,
+                duration.add(duration.milliseconds(4), duration.milliseconds(6)),
+              ),
+              enter: Pinging,
+            ))
+          _, _ -> None
+        }
+      },
+      firing: tazuna.late_by_at_most(duration.milliseconds(0)),
+    ),
+    effect: fn(ctx: tazuna.MachineContext(Records, Int, Phase)) {
+      case ctx.state {
+        Pinging ->
+          Some(
+            tazuna.request_command(
+              command: send(),
+              input: ctx.records.total,
+              on_answer: fn(answer) {
+                case answer {
+                  Ok(Nil) -> [Pinged]
+                  Error(_) -> []
+                }
+              },
+            ),
+          )
+        _ -> None
+      }
+    },
+    invariants: fn(_ctx: tazuna.MachineContext(Records, Int, Phase)) { [] },
+  )
+}
+
+fn invariants(records: Records) -> tazuna.Rules {
+  [#("under 50", records.total < 50)]
 }
 
 fn basic() -> tazuna.Scenario(Records, Event, Caller) {
@@ -210,10 +222,6 @@ fn basic() -> tazuna.Scenario(Records, Event, Caller) {
   ])
 }
 
-pub fn spec() -> tazuna.Spec {
-  tazuna.spec(services: [tazuna.erase_service(counter())], externals: [
-    tazuna.external(name: "mail", declares: [
-      tazuna.declare_external_command(send()),
-    ]),
-  ])
+fn send() -> tazuna.ExternalCommand(Int, Nil, Nil) {
+  tazuna.external_command(name: "send")
 }
