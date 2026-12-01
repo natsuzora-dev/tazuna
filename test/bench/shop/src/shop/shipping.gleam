@@ -3,13 +3,15 @@
 //// days after booking is reported late, and the customer hears about it.
 
 import gleam/option.{type Option, None, Some}
+import shop/carrier.{type Scan}
+import shop/mailer
 import shop/shared.{
   type Caller, type Line, type OrderCancelled, type OrderPlaced,
-  type PaymentOutcome, type Scan, Customer, Staff,
+  type PaymentOutcome, Customer, Staff,
 }
 import tazuna.{
-  type CommandContext, type Id, type MachineContext, type QueryContext,
-  type TimerContext,
+  type ApplyContext, type CommandContext, type Id, type QueryContext,
+  type ReactionContext, type TimerContext,
 }
 import tazuna/bag
 import tazuna/duration
@@ -75,71 +77,37 @@ pub type Transit {
   Late
 }
 
-fn quantity(line: Line) -> Int {
-  line.quantity
-}
-
-fn state_of(records: Records, order: Id) -> Option(ShipState) {
-  case table.get(records.shipments, order) {
-    Some(shipment) -> Some(shipment.state)
-    None -> None
-  }
-}
-
-fn change(
-  records: Records,
-  order: Id,
-  when: fn(ShipState) -> Bool,
-  to: fn(Shipment) -> Shipment,
-) -> Records {
-  case table.get(records.shipments, order) {
-    Some(shipment) ->
-      case when(shipment.state) {
-        True ->
-          Records(shipments: table.insert(
-            records.shipments,
-            order,
-            to(shipment),
-          ))
-        False -> records
-      }
-    None -> records
-  }
-}
-
-fn into(state: ShipState) -> fn(Shipment) -> Shipment {
-  fn(shipment: Shipment) { Shipment(..shipment, state: state) }
-}
-
-/// Moves every parcel with the tracking number from one state to another.
-fn scanned(
-  records: Records,
-  tracking: String,
-  from: fn(ShipState) -> Bool,
-  to: ShipState,
-) -> Records {
-  Records(
-    shipments: table.map(
-      records.shipments,
-      with: fn(_order: Id, shipment: Shipment) {
-        case shipment.tracking == Some(tracking) && from(shipment.state) {
-          True -> Shipment(..shipment, state: to)
-          False -> shipment
-        }
-      },
-    ),
+pub fn service() -> tazuna.Service(Records) {
+  tazuna.service(
+    name: "shipping",
+    init: Records(shipments: table.new()),
+    apply: apply,
+    subscribes: [
+      tazuna.subscribe(to: shared.order_placed_events(), wrap: Expected),
+      tazuna.subscribe(to: shared.payment_outcome_events(), wrap: PaymentNews),
+      tazuna.subscribe(to: shared.order_cancelled_events(), wrap: CalledOff),
+      tazuna.subscribe(to: carrier.scan_events(), wrap: Scanned),
+    ],
+    declares: [
+      tazuna.declare_command(change_address()),
+      tazuna.declare_command(rebook()),
+      tazuna.declare_command(report_late()),
+      tazuna.declare_query(tracking()),
+      tazuna.declare_source(shared.delivery_events()),
+    ],
+    machines: [
+      tazuna.erase_machine(booking()),
+      tazuna.erase_machine(delivery_watch()),
+    ],
+    reactions: [apologise()],
+    invariants: invariants,
+    responses: [a_booked_parcel_arrives_returns_or_is_late_within_5_days()],
+    cascade: 2,
+    scenarios: [],
   )
 }
 
-fn not_yet_booked(state: ShipState) -> Bool {
-  state == Pending || state == Booking || state == Stuck
-}
-
-fn travelling(state: ShipState) -> Bool {
-  state == Booked || state == OutForDelivery
-}
-
-fn apply(ctx: tazuna.ApplyContext(Records), event: Event) -> Records {
+fn apply(ctx: ApplyContext(Records), event: Event) -> Records {
   let records = ctx.records
   case event {
     Expected(placed) ->
@@ -165,39 +133,88 @@ fn apply(ctx: tazuna.ApplyContext(Records), event: Event) -> Records {
     PaymentNews(_) -> records
     CalledOff(cancelled) ->
       change(records, cancelled.order, not_yet_booked, into(Cancelled))
-    Scanned(shared.OutForDelivery(tracking)) ->
+    Scanned(carrier.OutForDelivery(tracking)) ->
       scanned(records, tracking, fn(state) { state == Booked }, OutForDelivery)
-    Scanned(shared.DeliveredTo(tracking)) ->
+    Scanned(carrier.DeliveredTo(tracking)) ->
       scanned(records, tracking, travelling, Delivered)
-    Scanned(shared.ReturnedToSender(tracking)) ->
+    Scanned(carrier.ReturnedToSender(tracking)) ->
       scanned(records, tracking, travelling, Returned)
     LabelIssued(order, tracking) ->
-      change(
-        records,
-        order,
-        fn(state) { state == Booking },
-        fn(shipment: Shipment) {
-          Shipment(
-            ..shipment,
-            state: Booked,
-            tracking: Some(tracking),
-            late_at: instant.add(ctx.now, duration.hours(5 * 24)),
-          )
-        },
-      )
+      change(records, order, fn(state) { state == Booking }, fn(shipment) {
+        Shipment(
+          ..shipment,
+          state: Booked,
+          tracking: Some(tracking),
+          late_at: instant.add(ctx.now, duration.hours(5 * 24)),
+        )
+      })
     BookingFailed(order, _reason) ->
       change(records, order, fn(state) { state == Booking }, into(Stuck))
     AddressChanged(order, address) ->
-      change(records, order, not_yet_booked, fn(shipment: Shipment) {
+      change(records, order, not_yet_booked, fn(shipment) {
         Shipment(..shipment, address: address)
       })
     Rebooked(order) ->
       change(records, order, fn(state) { state == Stuck }, into(Booking))
     ParcelLate(order) ->
-      change(records, order, travelling, fn(shipment: Shipment) {
+      change(records, order, travelling, fn(shipment) {
         Shipment(..shipment, reported_late: True)
       })
   }
+}
+
+fn quantity(line: Line) -> Int {
+  line.quantity
+}
+
+fn change(
+  records: Records,
+  order: Id,
+  when: fn(ShipState) -> Bool,
+  to: fn(Shipment) -> Shipment,
+) -> Records {
+  case table.get(records.shipments, order) {
+    Some(shipment) ->
+      case when(shipment.state) {
+        True ->
+          Records(shipments: table.insert(
+            records.shipments,
+            order,
+            to(shipment),
+          ))
+        False -> records
+      }
+    None -> records
+  }
+}
+
+fn into(state: ShipState) -> fn(Shipment) -> Shipment {
+  fn(shipment) { Shipment(..shipment, state: state) }
+}
+
+fn not_yet_booked(state: ShipState) -> Bool {
+  state == Pending || state == Booking || state == Stuck
+}
+
+/// Moves every parcel with the tracking number from one state to another.
+fn scanned(
+  records: Records,
+  tracking: String,
+  from: fn(ShipState) -> Bool,
+  to: ShipState,
+) -> Records {
+  Records(
+    shipments: table.map(records.shipments, with: fn(_order, shipment) {
+      case shipment.tracking == Some(tracking) && from(shipment.state) {
+        True -> Shipment(..shipment, state: to)
+        False -> shipment
+      }
+    }),
+  )
+}
+
+fn travelling(state: ShipState) -> Bool {
+  state == Booked || state == OutForDelivery
 }
 
 pub fn change_address() -> tazuna.Command(
@@ -225,10 +242,7 @@ pub fn change_address() -> tazuna.Command(
       )
       Ok([AddressChanged(ctx.input.order, ctx.input.address)])
     },
-    ensures: fn(
-      ctx: CommandContext(Records, Caller, AddressChange),
-      after: Records,
-    ) {
+    ensures: fn(ctx, after) {
       [
         #(
           "the parcel goes to the new address",
@@ -247,7 +261,7 @@ pub fn rebook() -> tazuna.Command(Records, Event, Caller, Id, Rejection) {
   tazuna.command(
     name: "rebook",
     callers: [tazuna.Outside(Staff)],
-    accepts: fn(_order: Id) { [] },
+    accepts: fn(_order) { [] },
     decide: fn(ctx: CommandContext(Records, Caller, Id)) {
       use shipment <- table.lookup(
         ctx.records.shipments,
@@ -257,7 +271,7 @@ pub fn rebook() -> tazuna.Command(Records, Event, Caller, Id, Rejection) {
       use <- tazuna.require(shipment.state == Stuck, or: NotStuck)
       Ok([Rebooked(ctx.input)])
     },
-    ensures: fn(ctx: CommandContext(Records, Caller, Id), after: Records) {
+    ensures: fn(ctx, after) {
       [
         #(
           "the parcel is booked again",
@@ -268,11 +282,18 @@ pub fn rebook() -> tazuna.Command(Records, Event, Caller, Id, Rejection) {
   )
 }
 
+fn state_of(records: Records, order: Id) -> Option(ShipState) {
+  case table.get(records.shipments, order) {
+    Some(shipment) -> Some(shipment.state)
+    None -> None
+  }
+}
+
 pub fn report_late() -> tazuna.Command(Records, Event, Caller, Id, Rejection) {
   tazuna.command(
     name: "report late",
     callers: [tazuna.Own],
-    accepts: fn(_order: Id) { [] },
+    accepts: fn(_order) { [] },
     decide: fn(ctx: CommandContext(Records, Caller, Id)) {
       use shipment <- table.lookup(
         ctx.records.shipments,
@@ -290,7 +311,7 @@ pub fn tracking() -> tazuna.Query(Records, Caller, Id, Option(String)) {
   tazuna.query(
     name: "tracking",
     callers: [tazuna.Outside(Customer), tazuna.Outside(Staff)],
-    accepts: fn(_order: Id) { [] },
+    accepts: fn(_order) { [] },
     resolve: fn(ctx: QueryContext(Records, Caller, Id)) {
       case table.get(ctx.records.shipments, ctx.input) {
         Some(shipment) -> shipment.tracking
@@ -306,35 +327,33 @@ fn booking() -> tazuna.Machine(Records, Event, Id, Booking) {
     name: "booking",
     instances: fn(records: Records) {
       table.keys(
-        table.filter(records.shipments, keeping: fn(_order, shipment: Shipment) {
+        table.filter(records.shipments, keeping: fn(_order, shipment) {
           shipment.state == Booking
         }),
       )
     },
     initial: Requesting,
-    on: fn(_ctx: MachineContext(Records, Id, Booking), _event: Event) {
-      tazuna.Stay
-    },
+    on: fn(_ctx, _event) { tazuna.Stay },
     timer: tazuna.no_timer(),
-    effect: fn(ctx: MachineContext(Records, Id, Booking)) {
+    effect: fn(ctx) {
       let order = ctx.key
       case table.get(ctx.records.shipments, order) {
         Some(shipment) ->
           Some(
             tazuna.request_command(
-              command: shared.book_parcel(),
-              input: shared.Parcel(
+              command: carrier.book(),
+              input: carrier.Parcel(
                 order: order,
                 address: shipment.address,
                 items: shipment.items,
               ),
-              on_answer: fn(answer: Result(shared.Label, shared.BookingRefused)) {
+              on_answer: fn(answer) {
                 case answer {
                   Ok(label) -> [LabelIssued(order, label.tracking)]
-                  Error(shared.Unserviceable) -> [
+                  Error(carrier.Unserviceable) -> [
                     BookingFailed(order, "address not served"),
                   ]
-                  Error(shared.CarrierBusy) -> [
+                  Error(carrier.CarrierBusy) -> [
                     BookingFailed(order, "carrier busy"),
                   ]
                 }
@@ -344,7 +363,7 @@ fn booking() -> tazuna.Machine(Records, Event, Id, Booking) {
         None -> None
       }
     },
-    invariants: fn(_ctx: MachineContext(Records, Id, Booking)) { [] },
+    invariants: fn(_ctx) { [] },
   )
 }
 
@@ -355,15 +374,13 @@ fn delivery_watch() -> tazuna.Machine(Records, Event, Id, Transit) {
     name: "delivery watch",
     instances: fn(records: Records) {
       table.keys(
-        table.filter(records.shipments, keeping: fn(_order, shipment: Shipment) {
+        table.filter(records.shipments, keeping: fn(_order, shipment) {
           travelling(shipment.state)
         }),
       )
     },
     initial: InTransit,
-    on: fn(_ctx: MachineContext(Records, Id, Transit), _event: Event) {
-      tazuna.Stay
-    },
+    on: fn(_ctx, _event) { tazuna.Stay },
     timer: tazuna.timer(
       due: fn(ctx: TimerContext(Records, Id, Transit)) {
         case ctx.state, table.get(ctx.records.shipments, ctx.key) {
@@ -374,7 +391,7 @@ fn delivery_watch() -> tazuna.Machine(Records, Event, Id, Transit) {
       },
       firing: tazuna.late_by_at_most(duration.milliseconds(0)),
     ),
-    effect: fn(ctx: MachineContext(Records, Id, Transit)) {
+    effect: fn(ctx) {
       case ctx.state {
         InTransit -> None
         Late ->
@@ -382,12 +399,12 @@ fn delivery_watch() -> tazuna.Machine(Records, Event, Id, Transit) {
             tazuna.send_command(
               command: report_late(),
               input: ctx.key,
-              on_answer: fn(_answer: Result(Nil, Rejection)) { [] },
+              on_answer: fn(_answer) { [] },
             ),
           )
       }
     },
-    invariants: fn(ctx: MachineContext(Records, Id, Transit)) {
+    invariants: fn(ctx) {
       [
         #(
           "a parcel on its way has a tracking number",
@@ -412,21 +429,21 @@ fn delivery_watch() -> tazuna.Machine(Records, Event, Id, Transit) {
 fn apologise() -> tazuna.Reaction(Records, Event) {
   tazuna.reaction(
     name: "apologise",
-    react: fn(ctx: tazuna.ReactionContext(Records), event: Event) {
+    react: fn(ctx: ReactionContext(Records), event) {
       case event {
         ParcelLate(order) ->
           case table.get(ctx.records.shipments, order) {
             Some(shipment) -> [
               tazuna.request_command(
-                command: shared.send_mail(),
-                input: shared.Mail(
+                command: mailer.send(),
+                input: mailer.Mail(
                   to: shipment.email,
                   subject: "Your parcel is late",
                   body: "We are sorry: your parcel to "
                     <> shipment.address
                     <> " is taking longer than planned.",
                 ),
-                on_answer: fn(_answer: Result(Nil, shared.MailRefused)) { [] },
+                on_answer: fn(_answer) { [] },
               ),
             ]
             None -> []
@@ -437,115 +454,74 @@ fn apologise() -> tazuna.Reaction(Records, Event) {
   )
 }
 
-pub fn service() -> tazuna.Service(Records) {
-  tazuna.service(
-    name: "shipping",
-    init: Records(shipments: table.new()),
-    apply: apply,
-    subscribes: [
-      tazuna.subscribe(to: shared.order_placed(), wrap: fn(placed: OrderPlaced) {
-        Expected(placed)
+fn invariants(records: Records) -> tazuna.Rules {
+  [
+    #(
+      "every parcel has an address",
+      table.all(records.shipments, satisfying: fn(_order, shipment) {
+        shipment.address != ""
       }),
-      tazuna.subscribe(
-        to: shared.payment_outcomes(),
-        wrap: fn(outcome: PaymentOutcome) { PaymentNews(outcome) },
-      ),
-      tazuna.subscribe(
-        to: shared.order_cancelled(),
-        wrap: fn(cancelled: OrderCancelled) { CalledOff(cancelled) },
-      ),
-      tazuna.subscribe(to: shared.scans(), wrap: fn(scan: Scan) {
-        Scanned(scan)
+    ),
+    #(
+      "every parcel holds an item",
+      table.all(records.shipments, satisfying: fn(_order, shipment) {
+        shipment.items >= 1
       }),
-    ],
-    declares: [
-      tazuna.declare_command(change_address()),
-      tazuna.declare_command(rebook()),
-      tazuna.declare_command(report_late()),
-      tazuna.declare_query(tracking()),
-      tazuna.declare_source(shared.deliveries()),
-    ],
-    machines: [
-      tazuna.erase_machine(booking()),
-      tazuna.erase_machine(delivery_watch()),
-    ],
-    reactions: [apologise()],
-    invariants: fn(records: Records) {
-      [
-        #(
-          "every parcel has an address",
-          table.all(
-            records.shipments,
-            satisfying: fn(_order, shipment: Shipment) {
-              shipment.address != ""
-            },
-          ),
-        ),
-        #(
-          "every parcel holds an item",
-          table.all(
-            records.shipments,
-            satisfying: fn(_order, shipment: Shipment) { shipment.items >= 1 },
-          ),
-        ),
-        #(
-          "a booked parcel has a tracking number",
-          table.all(
-            records.shipments,
-            satisfying: fn(_order, shipment: Shipment) {
-              case shipment.state {
-                Booked | OutForDelivery | Delivered | Returned ->
-                  shipment.tracking != None
-                _ -> True
-              }
-            },
-          ),
-        ),
-      ]
+    ),
+    #(
+      "a booked parcel has a tracking number",
+      table.all(records.shipments, satisfying: fn(_order, shipment) {
+        case shipment.state {
+          Booked | OutForDelivery | Delivered | Returned ->
+            shipment.tracking != None
+          _ -> True
+        }
+      }),
+    ),
+  ]
+}
+
+fn a_booked_parcel_arrives_returns_or_is_late_within_5_days() -> tazuna.Response(
+  Records,
+  Event,
+) {
+  tazuna.response(
+    name: "a booked parcel arrives, returns or is late within 5 days",
+    after: fn(event) {
+      case event {
+        LabelIssued(..) -> True
+        _ -> False
+      }
     },
-    responses: [
-      tazuna.response(
-        name: "a booked parcel arrives, returns or is late within 5 days",
-        after: fn(event: Event) {
-          case event {
-            LabelIssued(..) -> True
-            _ -> False
-          }
-        },
-        then: fn(trigger: Event, event: Event) {
-          case trigger, event {
-            LabelIssued(tracking:, ..), Scanned(shared.DeliveredTo(scanned)) ->
-              scanned == tracking
-            LabelIssued(tracking:, ..),
-              Scanned(shared.ReturnedToSender(scanned))
-            -> scanned == tracking
-            LabelIssued(order:, ..), ParcelLate(late) -> late == order
-            _, _ -> False
-          }
-        },
-        within: duration.hours(5 * 24),
-        deadline: fn(records: Records, trigger: Event) {
-          case trigger {
-            LabelIssued(order:, tracking:) ->
-              case table.get(records.shipments, order) {
-                Some(shipment) ->
-                  case
-                    travelling(shipment.state)
-                    && shipment.tracking == Some(tracking)
-                    && !shipment.reported_late
-                  {
-                    True -> Some(shipment.late_at)
-                    False -> None
-                  }
-                None -> None
+    then: fn(trigger, event) {
+      case trigger, event {
+        LabelIssued(tracking:, ..), Scanned(carrier.DeliveredTo(scanned)) ->
+          scanned == tracking
+        LabelIssued(tracking:, ..), Scanned(carrier.ReturnedToSender(scanned))
+        -> scanned == tracking
+        LabelIssued(order:, ..), ParcelLate(late) -> late == order
+        _, _ -> False
+      }
+    },
+    within: duration.hours(5 * 24),
+    deadline: fn(records: Records, trigger) {
+      case trigger {
+        LabelIssued(order:, tracking:) ->
+          case table.get(records.shipments, order) {
+            Some(shipment) ->
+              case
+                travelling(shipment.state)
+                && shipment.tracking == Some(tracking)
+                && !shipment.reported_late
+              {
+                True -> Some(shipment.late_at)
+                False -> None
               }
-            _ -> None
+            None -> None
           }
-        },
-      ),
-    ],
-    cascade: 2,
-    scenarios: [],
+        _ -> None
+      }
+    },
   )
 }
 
@@ -567,27 +543,35 @@ pub fn scope() -> tazuna.Scope {
     values: [
       // Every parcel holds an item and has an address: 0 and 1 units, "" and an
       // address. Scans try the label's tracking number and another.
-      tazuna.values(of: tazuna.declare_source(shared.order_placed()), try: [
-        tazuna.ints([0, 1]),
-        tazuna.strings(["", "1 Chome"]),
-        tazuna.outside_ids(1),
-      ]),
-      tazuna.values(of: tazuna.declare_source(shared.payment_outcomes()), try: [
-        tazuna.ints([1]),
-        tazuna.strings(["declined"]),
-        tazuna.outside_ids(1),
-      ]),
-      tazuna.values(of: tazuna.declare_source(shared.order_cancelled()), try: [
-        tazuna.strings(["cancelled by customer"]),
-        tazuna.outside_ids(1),
-      ]),
-      tazuna.values(of: tazuna.declare_source(shared.scans()), try: [
+      tazuna.values(
+        of: tazuna.declare_source(shared.order_placed_events()),
+        try: [
+          tazuna.ints([0, 1]),
+          tazuna.strings(["", "1 Chome"]),
+          tazuna.outside_ids(1),
+        ],
+      ),
+      tazuna.values(
+        of: tazuna.declare_source(shared.payment_outcome_events()),
+        try: [
+          tazuna.ints([1]),
+          tazuna.strings(["declined"]),
+          tazuna.outside_ids(1),
+        ],
+      ),
+      tazuna.values(
+        of: tazuna.declare_source(shared.order_cancelled_events()),
+        try: [
+          tazuna.strings(["cancelled by customer"]),
+          tazuna.outside_ids(1),
+        ],
+      ),
+      tazuna.values(of: tazuna.declare_source(carrier.scan_events()), try: [
         tazuna.strings(["TRK-1", "TRK-2"]),
       ]),
-      tazuna.values(
-        of: tazuna.declare_external_command(shared.book_parcel()),
-        try: [tazuna.strings(["TRK-1"])],
-      ),
+      tazuna.values(of: tazuna.declare_external_command(carrier.book()), try: [
+        tazuna.strings(["TRK-1"]),
+      ]),
       tazuna.values(of: tazuna.declare_command(change_address()), try: [
         tazuna.strings(["", "2 Chome"]),
         tazuna.outside_ids(1),

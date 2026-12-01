@@ -1,5 +1,5 @@
-//// What the shop's services share: who calls them, the events one service
-//// publishes for the others, and the externals they talk to.
+//// What the shop's services share: who calls them, and the events one service
+//// publishes for the others.
 
 import tazuna.{type Id}
 import tazuna/bag.{type Bag}
@@ -61,110 +61,26 @@ pub type PriceChanged {
   PriceChanged(sku: String, price: Int)
 }
 
-pub fn order_placed() -> tazuna.Source(OrderPlaced) {
+pub fn order_placed_events() -> tazuna.Source(OrderPlaced) {
   tazuna.source(name: "order placed")
 }
 
-pub fn order_cancelled() -> tazuna.Source(OrderCancelled) {
+pub fn order_cancelled_events() -> tazuna.Source(OrderCancelled) {
   tazuna.source(name: "order cancelled")
 }
 
-pub fn reservations() -> tazuna.Source(Reservation) {
+pub fn reservation_events() -> tazuna.Source(Reservation) {
   tazuna.source(name: "reservation")
 }
 
-pub fn payment_outcomes() -> tazuna.Source(PaymentOutcome) {
+pub fn payment_outcome_events() -> tazuna.Source(PaymentOutcome) {
   tazuna.source(name: "payment outcome")
 }
 
-pub fn deliveries() -> tazuna.Source(Delivery) {
+pub fn delivery_events() -> tazuna.Source(Delivery) {
   tazuna.source(name: "delivery")
 }
 
-pub fn price_changes() -> tazuna.Source(PriceChanged) {
+pub fn price_changed_events() -> tazuna.Source(PriceChanged) {
   tazuna.source(name: "price changed")
-}
-
-/// What the mailer is asked to send.
-pub type Mail {
-  Mail(to: String, subject: String, body: String)
-}
-
-pub type MailRefused {
-  BadAddress
-  Throttled
-}
-
-pub fn send_mail() -> tazuna.ExternalCommand(Mail, Nil, MailRefused) {
-  tazuna.external_command(name: "send")
-}
-
-/// A charge at the payment gateway, in cents; the order is the idempotency
-/// key, so the gateway drops a retried charge it already took.
-pub type Charge {
-  Charge(order: Id, amount: Int, currency: String)
-}
-
-pub type Receipt {
-  Receipt(transaction: String)
-}
-
-pub type ChargeRefused {
-  CardDeclined(code: String)
-  GatewayDown
-}
-
-pub type Refund {
-  Refund(transaction: String, amount: Int)
-}
-
-/// The gateway's fraud score for a customer, from 0 (safe) to 100.
-pub type RiskQuestion {
-  RiskQuestion(customer: String, amount: Int)
-}
-
-pub fn charge() -> tazuna.ExternalCommand(Charge, Receipt, ChargeRefused) {
-  tazuna.external_command(name: "charge")
-}
-
-pub fn refund() -> tazuna.ExternalCommand(Refund, Nil, ChargeRefused) {
-  tazuna.external_command(name: "refund")
-}
-
-pub fn risk_score() -> tazuna.ExternalQuery(RiskQuestion, Int) {
-  tazuna.external_query(
-    name: "risk score",
-    ensures: fn(_question: RiskQuestion, score: Int) {
-      [#("score is 0 to 100", score >= 0 && score <= 100)]
-    },
-  )
-}
-
-/// A parcel the carrier is asked to collect.
-pub type Parcel {
-  Parcel(order: Id, address: String, items: Int)
-}
-
-pub type Label {
-  Label(tracking: String)
-}
-
-pub type BookingRefused {
-  Unserviceable
-  CarrierBusy
-}
-
-/// The carrier's scans of a parcel as it travels.
-pub type Scan {
-  OutForDelivery(tracking: String)
-  DeliveredTo(tracking: String)
-  ReturnedToSender(tracking: String)
-}
-
-pub fn book_parcel() -> tazuna.ExternalCommand(Parcel, Label, BookingRefused) {
-  tazuna.external_command(name: "book")
-}
-
-pub fn scans() -> tazuna.Source(Scan) {
-  tazuna.source(name: "scan")
 }

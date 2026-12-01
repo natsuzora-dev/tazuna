@@ -4,12 +4,13 @@
 //// inventory, payments and shipping through their events.
 
 import gleam/option.{type Option, None, Some}
+import shop/mailer
 import shop/shared.{
   type Caller, type Delivery, type Line, type PaymentOutcome, type PriceChanged,
   type Reservation, Customer, Staff,
 }
 import tazuna.{
-  type CommandContext, type Id, type MachineContext, type QueryContext,
+  type ApplyContext, type CommandContext, type Id, type QueryContext,
   type TimerContext,
 }
 import tazuna/bag.{type Bag}
@@ -78,35 +79,36 @@ pub type Deadline {
   Expired
 }
 
-fn line_total(line: Line) -> Int {
-  line.quantity * line.unit_price
+pub fn service() -> tazuna.Service(Records) {
+  tazuna.service(
+    name: "orders",
+    init: Records(orders: table.new(), prices: table.new()),
+    apply: apply,
+    subscribes: [
+      tazuna.subscribe(to: shared.reservation_events(), wrap: StockNews),
+      tazuna.subscribe(to: shared.payment_outcome_events(), wrap: PaymentNews),
+      tazuna.subscribe(to: shared.delivery_events(), wrap: DeliveryNews),
+      tazuna.subscribe(to: shared.price_changed_events(), wrap: PriceNews),
+    ],
+    declares: [
+      tazuna.declare_command(place_order()),
+      tazuna.declare_command(cancel_order()),
+      tazuna.declare_command(cancel_for()),
+      tazuna.declare_query(order_status()),
+      tazuna.declare_query(open_orders()),
+      tazuna.declare_source(shared.order_placed_events()),
+      tazuna.declare_source(shared.order_cancelled_events()),
+    ],
+    machines: [tazuna.erase_machine(payment_deadline())],
+    reactions: [follow_up()],
+    invariants: invariants,
+    responses: [a_placed_order_is_paid_or_cancelled_within_30_minutes()],
+    cascade: 2,
+    scenarios: [an_order_is_paid(), an_unpaid_order_expires()],
+  )
 }
 
-fn set_status(records: Records, order: Id, status: Status) -> Records {
-  case table.get(records.orders, order) {
-    Some(found) ->
-      Records(
-        ..records,
-        orders: table.insert(
-          records.orders,
-          order,
-          Order(..found, status: status),
-        ),
-      )
-    None -> records
-  }
-}
-
-/// Moves the order on only from the status the news is about, so late or
-/// repeated news leaves it alone.
-fn advance(records: Records, order: Id, from: Status, to: Status) -> Records {
-  case table.get(records.orders, order) {
-    Some(found) if found.status == from -> set_status(records, order, to)
-    _ -> records
-  }
-}
-
-fn apply(ctx: tazuna.ApplyContext(Records), event: Event) -> Records {
+fn apply(ctx: ApplyContext(Records), event: Event) -> Records {
   let records = ctx.records
   case event {
     Placed(order, customer, email, address, lines, total) ->
@@ -143,12 +145,28 @@ fn apply(ctx: tazuna.ApplyContext(Records), event: Event) -> Records {
   }
 }
 
-fn open(status: Status) -> Bool {
-  status == AwaitingStock || status == AwaitingPayment
+fn set_status(records: Records, order: Id, status: Status) -> Records {
+  case table.get(records.orders, order) {
+    Some(found) ->
+      Records(
+        ..records,
+        orders: table.insert(
+          records.orders,
+          order,
+          Order(..found, status: status),
+        ),
+      )
+    None -> records
+  }
 }
 
-fn cancellable(status: Status) -> Bool {
-  open(status) || status == Paid
+/// Moves the order on only from the status the news is about, so late or
+/// repeated news leaves it alone.
+fn advance(records: Records, order: Id, from: Status, to: Status) -> Records {
+  case table.get(records.orders, order) {
+    Some(found) if found.status == from -> set_status(records, order, to)
+    _ -> records
+  }
 }
 
 pub fn place_order() -> tazuna.Command(
@@ -169,21 +187,19 @@ pub fn place_order() -> tazuna.Command(
         #("at least one line", bag.size(input.lines) >= 1),
         #(
           "1 to 10 of each product",
-          bag.all(input.lines, satisfying: fn(line: Line) {
+          bag.all(input.lines, satisfying: fn(line) {
             line.quantity >= 1 && line.quantity <= 10
           }),
         ),
         #(
           "prices are positive",
-          bag.all(input.lines, satisfying: fn(line: Line) {
-            line.unit_price > 0
-          }),
+          bag.all(input.lines, satisfying: fn(line) { line.unit_price > 0 }),
         ),
       ]
     },
     decide: fn(ctx: CommandContext(Records, Caller, NewOrder)) {
       use <- tazuna.require(
-        bag.all(ctx.input.lines, satisfying: fn(line: Line) {
+        bag.all(ctx.input.lines, satisfying: fn(line) {
           table.get(ctx.records.prices, line.sku) == Some(line.unit_price)
         }),
         or: StalePrice,
@@ -199,7 +215,7 @@ pub fn place_order() -> tazuna.Command(
         ),
       ])
     },
-    ensures: fn(ctx: CommandContext(Records, Caller, NewOrder), after: Records) {
+    ensures: fn(ctx, after) {
       [
         #(
           "the order waits for stock",
@@ -213,11 +229,15 @@ pub fn place_order() -> tazuna.Command(
   )
 }
 
+fn line_total(line: Line) -> Int {
+  line.quantity * line.unit_price
+}
+
 pub fn cancel_order() -> tazuna.Command(Records, Event, Caller, Id, Rejection) {
   tazuna.command(
     name: "cancel order",
     callers: [tazuna.Outside(Customer), tazuna.Outside(Staff)],
-    accepts: fn(_order: Id) { [] },
+    accepts: fn(_order) { [] },
     decide: fn(ctx: CommandContext(Records, Caller, Id)) {
       use order <- table.lookup(ctx.records.orders, ctx.input, or: UnknownOrder)
       use <- tazuna.require(cancellable(order.status), or: TooLate)
@@ -227,7 +247,7 @@ pub fn cancel_order() -> tazuna.Command(Records, Event, Caller, Id, Rejection) {
       }
       Ok([OrderCancelled(ctx.input, reason)])
     },
-    ensures: fn(ctx: CommandContext(Records, Caller, Id), after: Records) {
+    ensures: fn(ctx, after) {
       [
         #("the order is cancelled", case table.get(after.orders, ctx.input) {
           Some(order) -> order.status == Cancelled
@@ -236,6 +256,14 @@ pub fn cancel_order() -> tazuna.Command(Records, Event, Caller, Id, Rejection) {
       ]
     },
   )
+}
+
+fn cancellable(status: Status) -> Bool {
+  open(status) || status == Paid
+}
+
+fn open(status: Status) -> Bool {
+  status == AwaitingStock || status == AwaitingPayment
 }
 
 /// The service cancels an order itself when stock or payment fails or the
@@ -270,7 +298,7 @@ pub fn order_status() -> tazuna.Query(Records, Caller, Id, Option(Status)) {
   tazuna.query(
     name: "order status",
     callers: [tazuna.Outside(Customer), tazuna.Outside(Staff)],
-    accepts: fn(_order: Id) { [] },
+    accepts: fn(_order) { [] },
     resolve: fn(ctx: QueryContext(Records, Caller, Id)) {
       case table.get(ctx.records.orders, ctx.input) {
         Some(order) -> Some(order.status)
@@ -285,9 +313,9 @@ pub fn open_orders() -> tazuna.Query(Records, Caller, String, Int) {
   tazuna.query(
     name: "open orders",
     callers: [tazuna.Outside(Customer), tazuna.Outside(Staff)],
-    accepts: fn(customer: String) { [#("customer is named", customer != "")] },
+    accepts: fn(customer) { [#("customer is named", customer != "")] },
     resolve: fn(ctx: QueryContext(Records, Caller, String)) {
-      table.count(ctx.records.orders, where: fn(_id, order: Order) {
+      table.count(ctx.records.orders, where: fn(_id, order) {
         order.customer == ctx.input && open(order.status)
       })
     },
@@ -301,15 +329,13 @@ fn payment_deadline() -> tazuna.Machine(Records, Event, Id, Deadline) {
     name: "payment deadline",
     instances: fn(records: Records) {
       table.keys(
-        table.filter(records.orders, keeping: fn(_id, order: Order) {
+        table.filter(records.orders, keeping: fn(_id, order) {
           open(order.status)
         }),
       )
     },
     initial: Open,
-    on: fn(_ctx: MachineContext(Records, Id, Deadline), _event: Event) {
-      tazuna.Stay
-    },
+    on: fn(_ctx, _event) { tazuna.Stay },
     timer: tazuna.timer(
       due: fn(ctx: TimerContext(Records, Id, Deadline)) {
         case ctx.state, table.get(ctx.records.orders, ctx.key) {
@@ -320,7 +346,7 @@ fn payment_deadline() -> tazuna.Machine(Records, Event, Id, Deadline) {
       },
       firing: tazuna.late_by_at_most(duration.milliseconds(0)),
     ),
-    effect: fn(ctx: MachineContext(Records, Id, Deadline)) {
+    effect: fn(ctx) {
       case ctx.state {
         Open -> None
         Expired ->
@@ -328,15 +354,46 @@ fn payment_deadline() -> tazuna.Machine(Records, Event, Id, Deadline) {
             tazuna.send_command(
               command: cancel_for(),
               input: Cancellation(order: ctx.key, reason: "not paid in time"),
-              on_answer: fn(_answer: Result(Nil, Rejection)) { [] },
+              on_answer: fn(_answer) { [] },
             ),
           )
       }
     },
-    invariants: fn(ctx: MachineContext(Records, Id, Deadline)) {
+    invariants: fn(ctx) {
       [#("an expired order is already cancelled", ctx.state == Open)]
     },
   )
+}
+
+/// Mails the customer about their order, and cancels an order whose stock or
+/// payment failed.
+fn follow_up() -> tazuna.Reaction(Records, Event) {
+  tazuna.reaction(name: "follow up", react: fn(ctx, event) {
+    case event {
+      Placed(order:, ..) -> mail_for(ctx.records, order, "received")
+      OrderCancelled(order:, ..) -> mail_for(ctx.records, order, "cancelled")
+      StockNews(shared.Unavailable(order, _missing)) -> [
+        tazuna.send_command(
+          command: cancel_for(),
+          input: Cancellation(order: order, reason: "out of stock"),
+          on_answer: fn(_answer) { [] },
+        ),
+      ]
+      PaymentNews(shared.Declined(order, reason)) -> [
+        tazuna.send_command(
+          command: cancel_for(),
+          input: Cancellation(
+            order: order,
+            reason: "payment declined: " <> reason,
+          ),
+          on_answer: fn(_answer) { [] },
+        ),
+      ]
+      DeliveryNews(shared.Delivered(order)) ->
+        mail_for(ctx.records, order, "delivered")
+      _ -> []
+    }
+  })
 }
 
 fn mail_for(
@@ -347,161 +404,77 @@ fn mail_for(
   case table.get(records.orders, order) {
     Some(found) -> [
       tazuna.request_command(
-        command: shared.send_mail(),
-        input: shared.Mail(
+        command: mailer.send(),
+        input: mailer.Mail(
           to: found.email,
           subject: subject,
           body: "Hello " <> found.customer <> ", your order: " <> subject,
         ),
-        on_answer: fn(_answer: Result(Nil, shared.MailRefused)) { [] },
+        on_answer: fn(_answer) { [] },
       ),
     ]
     None -> []
   }
 }
 
-/// Mails the customer about their order, and cancels an order whose stock or
-/// payment failed.
-fn follow_up() -> tazuna.Reaction(Records, Event) {
-  tazuna.reaction(
-    name: "follow up",
-    react: fn(ctx: tazuna.ReactionContext(Records), event: Event) {
+fn invariants(records: Records) -> tazuna.Rules {
+  [
+    #(
+      "every order has a line",
+      table.all(records.orders, satisfying: fn(_id, order) {
+        bag.size(order.lines) >= 1
+      }),
+    ),
+    #(
+      "every total is the sum of its lines",
+      table.all(records.orders, satisfying: fn(_id, order) {
+        order.total == bag.sum(order.lines, of: line_total)
+      }),
+    ),
+    #(
+      "every total is positive",
+      table.all(records.orders, satisfying: fn(_id, order) { order.total > 0 }),
+    ),
+    #(
+      "every known price is positive",
+      table.all(records.prices, satisfying: fn(_sku, price) { price > 0 }),
+    ),
+  ]
+}
+
+fn a_placed_order_is_paid_or_cancelled_within_30_minutes() -> tazuna.Response(
+  Records,
+  Event,
+) {
+  tazuna.response(
+    name: "a placed order is paid or cancelled within 30 minutes",
+    after: fn(event) {
       case event {
-        Placed(order:, ..) -> mail_for(ctx.records, order, "received")
-        OrderCancelled(order:, ..) -> mail_for(ctx.records, order, "cancelled")
-        StockNews(shared.Unavailable(order, _missing)) -> [
-          tazuna.send_command(
-            command: cancel_for(),
-            input: Cancellation(order: order, reason: "out of stock"),
-            on_answer: fn(_answer: Result(Nil, Rejection)) { [] },
-          ),
-        ]
-        PaymentNews(shared.Declined(order, reason)) -> [
-          tazuna.send_command(
-            command: cancel_for(),
-            input: Cancellation(
-              order: order,
-              reason: "payment declined: " <> reason,
-            ),
-            on_answer: fn(_answer: Result(Nil, Rejection)) { [] },
-          ),
-        ]
-        DeliveryNews(shared.Delivered(order)) ->
-          mail_for(ctx.records, order, "delivered")
-        _ -> []
+        Placed(..) -> True
+        _ -> False
       }
     },
-  )
-}
-
-pub fn service() -> tazuna.Service(Records) {
-  tazuna.service(
-    name: "orders",
-    init: Records(orders: table.new(), prices: table.new()),
-    apply: apply,
-    subscribes: [
-      tazuna.subscribe(to: shared.reservations(), wrap: fn(news: Reservation) {
-        StockNews(news)
-      }),
-      tazuna.subscribe(
-        to: shared.payment_outcomes(),
-        wrap: fn(news: PaymentOutcome) { PaymentNews(news) },
-      ),
-      tazuna.subscribe(to: shared.deliveries(), wrap: fn(news: Delivery) {
-        DeliveryNews(news)
-      }),
-      tazuna.subscribe(to: shared.price_changes(), wrap: fn(news: PriceChanged) {
-        PriceNews(news)
-      }),
-    ],
-    declares: [
-      tazuna.declare_command(place_order()),
-      tazuna.declare_command(cancel_order()),
-      tazuna.declare_command(cancel_for()),
-      tazuna.declare_query(order_status()),
-      tazuna.declare_query(open_orders()),
-      tazuna.declare_source(shared.order_placed()),
-      tazuna.declare_source(shared.order_cancelled()),
-    ],
-    machines: [tazuna.erase_machine(payment_deadline())],
-    reactions: [follow_up()],
-    invariants: fn(records: Records) {
-      [
-        #(
-          "every order has a line",
-          table.all(records.orders, satisfying: fn(_id, order: Order) {
-            bag.size(order.lines) >= 1
-          }),
-        ),
-        #(
-          "every total is the sum of its lines",
-          table.all(records.orders, satisfying: fn(_id, order: Order) {
-            order.total == bag.sum(order.lines, of: line_total)
-          }),
-        ),
-        #(
-          "every total is positive",
-          table.all(records.orders, satisfying: fn(_id, order: Order) {
-            order.total > 0
-          }),
-        ),
-        #(
-          "every known price is positive",
-          table.all(records.prices, satisfying: fn(_sku, price: Int) {
-            price > 0
-          }),
-        ),
-      ]
+    then: fn(trigger, event) {
+      case trigger, event {
+        Placed(order:, ..), PaymentNews(shared.Captured(paid, _)) ->
+          paid == order
+        Placed(order:, ..), OrderCancelled(order: cancelled, ..) ->
+          cancelled == order
+        _, _ -> False
+      }
     },
-    responses: [
-      tazuna.response(
-        name: "a placed order is paid or cancelled within 30 minutes",
-        after: fn(event: Event) {
-          case event {
-            Placed(..) -> True
-            _ -> False
-          }
-        },
-        then: fn(trigger: Event, event: Event) {
-          case trigger, event {
-            Placed(order:, ..), PaymentNews(shared.Captured(paid, _)) ->
-              paid == order
-            Placed(order:, ..), OrderCancelled(order: cancelled, ..) ->
-              cancelled == order
-            _, _ -> False
-          }
-        },
-        within: duration.minutes(30),
-        deadline: fn(records: Records, trigger: Event) {
-          case trigger {
-            Placed(order:, ..) ->
-              case table.get(records.orders, order) {
-                Some(found) if found.status == AwaitingStock ->
-                  Some(found.pay_by)
-                Some(found) if found.status == AwaitingPayment ->
-                  Some(found.pay_by)
-                _ -> None
-              }
+    within: duration.minutes(30),
+    deadline: fn(records: Records, trigger) {
+      case trigger {
+        Placed(order:, ..) ->
+          case table.get(records.orders, order) {
+            Some(found) if found.status == AwaitingStock -> Some(found.pay_by)
+            Some(found) if found.status == AwaitingPayment -> Some(found.pay_by)
             _ -> None
           }
-        },
-      ),
-    ],
-    cascade: 2,
-    scenarios: [an_order_is_paid(), an_unpaid_order_expires()],
-  )
-}
-
-fn mug() -> Line {
-  shared.Line(sku: "MUG-01", quantity: 2, unit_price: 1800)
-}
-
-fn an_order() -> NewOrder {
-  NewOrder(
-    customer: "Aiko",
-    email: "aiko@example.com",
-    address: "1-2-3 Shibuya, Tokyo",
-    lines: bag.from_list([mug()]),
+        _ -> None
+      }
+    },
   )
 }
 
@@ -513,7 +486,7 @@ fn an_order_is_paid() -> tazuna.Scenario(Records, Event, Caller) {
       input: an_order(),
     ),
     tazuna.step_event(
-      source: shared.price_changes(),
+      source: shared.price_changed_events(),
       value: shared.PriceChanged(sku: "MUG-01", price: 1800),
     ),
     {
@@ -525,16 +498,16 @@ fn an_order_is_paid() -> tazuna.Scenario(Records, Event, Caller) {
       let order = tazuna.fresh(placed, 0)
       [
         tazuna.step_answer_command(
-          command: shared.send_mail(),
+          command: mailer.send(),
           sender: tazuna.from_reaction(reaction: follow_up()),
           with: Ok(Nil),
         ),
         tazuna.step_event(
-          source: shared.reservations(),
+          source: shared.reservation_events(),
           value: shared.Reserved(order),
         ),
         tazuna.step_event(
-          source: shared.payment_outcomes(),
+          source: shared.payment_outcome_events(),
           value: shared.Captured(order, 3600),
         ),
         tazuna.step_query(query: order_status(), caller: Customer, input: order),
@@ -549,10 +522,23 @@ fn an_order_is_paid() -> tazuna.Scenario(Records, Event, Caller) {
   ])
 }
 
+fn an_order() -> NewOrder {
+  NewOrder(
+    customer: "Aiko",
+    email: "aiko@example.com",
+    address: "1-2-3 Shibuya, Tokyo",
+    lines: bag.from_list([mug()]),
+  )
+}
+
+fn mug() -> Line {
+  shared.Line(sku: "MUG-01", quantity: 2, unit_price: 1800)
+}
+
 fn an_unpaid_order_expires() -> tazuna.Scenario(Records, Event, Caller) {
   tazuna.scenario(name: "an unpaid order expires", steps: [
     tazuna.step_event(
-      source: shared.price_changes(),
+      source: shared.price_changed_events(),
       value: shared.PriceChanged(sku: "MUG-01", price: 1800),
     ),
     tazuna.step_command(
@@ -594,26 +580,35 @@ pub fn scope() -> tazuna.Scope {
       tazuna.values(of: tazuna.declare_command(cancel_for()), try: [
         tazuna.strings(["", "cancelled by customer"]),
       ]),
-      tazuna.values(of: tazuna.declare_source(shared.price_changes()), try: [
-        tazuna.ints([0, 1]),
-        tazuna.strings(["MUG-01"]),
-      ]),
-      tazuna.values(of: tazuna.declare_source(shared.reservations()), try: [
-        tazuna.strings(["MUG-01"]),
-        tazuna.outside_ids(1),
-      ]),
-      tazuna.values(of: tazuna.declare_source(shared.payment_outcomes()), try: [
-        tazuna.ints([1]),
-        tazuna.strings(["declined"]),
-        tazuna.outside_ids(1),
-      ]),
+      tazuna.values(
+        of: tazuna.declare_source(shared.price_changed_events()),
+        try: [
+          tazuna.ints([0, 1]),
+          tazuna.strings(["MUG-01"]),
+        ],
+      ),
+      tazuna.values(
+        of: tazuna.declare_source(shared.reservation_events()),
+        try: [
+          tazuna.strings(["MUG-01"]),
+          tazuna.outside_ids(1),
+        ],
+      ),
+      tazuna.values(
+        of: tazuna.declare_source(shared.payment_outcome_events()),
+        try: [
+          tazuna.ints([1]),
+          tazuna.strings(["declined"]),
+          tazuna.outside_ids(1),
+        ],
+      ),
       tazuna.values(of: tazuna.declare_command(cancel_order()), try: [
         tazuna.outside_ids(1),
       ]),
       tazuna.values(of: tazuna.declare_query(order_status()), try: [
         tazuna.outside_ids(1),
       ]),
-      tazuna.values(of: tazuna.declare_source(shared.deliveries()), try: [
+      tazuna.values(of: tazuna.declare_source(shared.delivery_events()), try: [
         tazuna.outside_ids(1),
       ]),
     ],
