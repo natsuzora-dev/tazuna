@@ -616,6 +616,22 @@ theorem levels_spec_init {P : List AnySite} (chk : Ir.Checked P T v) (hv : v.Equ
       cases hm
       exact ⟨0, by simp [SearchSt.init], .refl _⟩)
 
+/-- search's result is read off the state `levels` ends in, which covers the coverage the result reports. -/
+theorem search_covers {P : List AnySite} (chk : Ir.Checked P T v) (hv : v.Equivariant) (sc : Tries) (depth cap : Nat) :
+    ∃ st, st = (levels T sc depth cap 0 (SearchSt.init v checks) 0 1 #[1]).st ∧
+      Covers P T sc st (search T v sc depth cap checks).coverage.depth (search T v sc depth cap checks).coverage.stopped ∧
+      (search T v sc depth cap checks).classes = st.classes.toList ∧
+      (search T v sc depth cap checks).faults = st.faults.toList ∧
+      (search T v sc depth cap checks).responses = st.responses.toList.mergeSort (fun a b => a.1 ≤ b.1) ∧
+      (search T v sc depth cap checks).commutes = st.commutes.toList.mergeSort (fun a b => a.1 ≤ b.1) ∧
+      (search T v sc depth cap checks).pairs = kindPairs st := by
+  have hl := levels_spec_init (P := P) (checks := checks) chk hv (sc := sc) depth cap
+  unfold search
+  revert hl
+  generalize levels T sc depth cap 0 (SearchSt.init v checks) 0 1 #[1] = r
+  obtain ⟨st, sizes, covered, stopped⟩ := r
+  exact fun hl => ⟨st, rfl, hl, rfl, rfl, rfl, rfl, rfl⟩
+
 /-- Every transition from a node reached within the coverage shows only classes, faults and broken responses the search
 kept. -/
 theorem explore_covers {P : List AnySite} (chk : Ir.Checked P T v) (hv : v.Equivariant)
@@ -626,14 +642,8 @@ theorem explore_covers {P : List AnySite} (chk : Ir.Checked P T v) (hv : v.Equiv
       (∀ f, (move T m x).result.outcome = .fault f → ∃ h, (f, h) ∈ (search T v sc depth cap checks).faults) ∧
       (∀ r ∈ (move T m x).broken, ∃ h, (r, h) ∈ (search T v sc depth cap checks).responses) := by
   have ho : Ordered T v := ⟨hv, fun m hm => (chk.keys m hm).2⟩
-  have hl := levels_spec_init (P := P) (checks := checks) chk hv (sc := sc) depth cap
-  unfold search at hcov ⊢
-  revert hl hcov
-  generalize levels T sc depth cap 0 (SearchSt.init v checks) 0 1 #[1] = r
-  obtain ⟨st, sizes, covered, stopped⟩ := r
-  intro hcov hl
-  dsimp only at hcov hl ⊢
-  obtain ⟨hg, hc2, -⟩ := hl
+  obtain ⟨st, -, ⟨hg, hc2, -⟩, hcl, hf, hrs, -, -⟩ := search_covers (P := P) (checks := checks) chk hv sc depth cap
+  rw [hcl, hf, hrs]
   obtain ⟨e, -, hs, hrec⟩ := hc2 j m hm hcov
   obtain ⟨x', hx', e1, e2, e3, -⟩ := sim_move chk ho hs hx
   have hr := hrec x' hx'
@@ -813,16 +823,10 @@ theorem explore_commute_covers {P : List AnySite} (chk : Ir.Checked P T v)
       ∀ c k1 k2, checks[c]? = some (k1, k2) → (commuteBreak T m.state x k1 k2).isSome = true →
         ∃ h, (c, h) ∈ (search T v sc depth cap checks).commutes := by
   have ho : Ordered T v := ⟨hv, fun m hm => (chk.keys m hm).2⟩
-  have hl := levels_spec_init (P := P) (checks := checks) chk hv (sc := sc) depth cap
-  have hch := levels_checks (T := T) (sc := sc) (depth := depth) (cap := cap) depth 0 (by omega)
-    (SearchSt.init v checks) 0 1 #[1]
-  unfold search at hcov ⊢
-  revert hl hcov hch
-  generalize levels T sc depth cap 0 (SearchSt.init v checks) 0 1 #[1] = r
-  obtain ⟨st, sizes, covered, stopped⟩ := r
-  intro hcov hl hch
-  dsimp only at hcov hl hch ⊢
-  obtain ⟨-, hc2, -⟩ := hl
+  obtain ⟨st, hst, ⟨-, hc2, -⟩, -, -, -, hco, -⟩ := search_covers (P := P) (checks := checks) chk hv sc depth cap
+  have hch : st.checks = checks := hst ▸ levels_checks (T := T) (sc := sc) (depth := depth) (cap := cap) depth 0
+    (by omega) (SearchSt.init v checks) 0 1 #[1]
+  rw [hco]
   obtain ⟨e, -, hs, hrec⟩ := hc2 j m hm hcov
   intro x0 hx0 ha0 c k1 k2 hc hb0
   obtain ⟨x, hx, -, -, -, -, hacc, -, hcb, -⟩ := sim_move chk ho hs hx0
@@ -923,14 +927,8 @@ theorem explore_pairs_sound {P : List AnySite} (chk : Ir.Checked P T v)
     (hb : inputKind T v m'.state y = some b) (htk : (move T m' y).result.outcome.taken = true) :
     (search T v sc depth cap checks).pairs.contains (a, b) = true := by
   have ho : Ordered T v := ⟨hv, fun m hm => (chk.keys m hm).2⟩
-  have hl := levels_spec_init (P := P) (checks := checks) chk hv (sc := sc) depth cap
-  unfold search at hcov ⊢
-  revert hl hcov
-  generalize levels T sc depth cap 0 (SearchSt.init v checks) 0 1 #[1] = r
-  obtain ⟨st, sizes, covered, stopped⟩ := r
-  intro hcov hl
-  dsimp only at hcov hl ⊢
-  obtain ⟨hg, -, hc3⟩ := hl
+  obtain ⟨st, -, ⟨hg, -, hc3⟩, -, -, -, -, hp⟩ := search_covers (P := P) (checks := checks) chk hv sc depth cap
+  rw [hp]
   obtain ⟨i, hi, hs, hcl, htg⟩ := hc3 j m hm hcov
   obtain ⟨x', hx', -, -, -, hrel, hacc', hk, -⟩ := sim_move chk ho hs hx
   rw [hn] at hrel
