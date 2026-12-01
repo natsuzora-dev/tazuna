@@ -44,10 +44,15 @@ def _root_.Tazuna.Ir.Defs.lits : {G : List Ty} → Defs G → List (Ty × Nat)
 end
 
 
+/-- A shape's `ensures` site by its id. -/
+def _root_.Tazuna.Ir.Ensures.key {i o : Ty} : {j : Option Ty} →
+    Ensures (fun t => (Γ : List Ty) × DataSite Γ t) i o j → Ensures (fun _ => SiteKey) i o j
+  | _, .command => .command
+  | _, .query s => .query ⟨s.2.site, s.1⟩
+
 /-- The kind of effect of a request shape: its variant's key, the sites by their ids. -/
 def _root_.Tazuna.Ir.RequestShape.key {e : Ty} (sh : RequestShape e) : EffectKey :=
-  ⟨e, sh.name, sh.input, sh.output, sh.rejection, sh.ensures.get?.map (fun s => ⟨s.2.site, s.1⟩),
-    ⟨sh.onAnswer.site, sh.answerΓ⟩⟩
+  ⟨e, sh.name, sh.input, sh.output, sh.rejection, sh.ensures.key, ⟨sh.onAnswer.site, sh.answerΓ⟩⟩
 
 /-- The own kinds of effect that a command or query handle makes, of each event type `es` lists for a query, one per
 `on_answer` site of its type. Check rejects a send of a command or query the service does not list
@@ -100,11 +105,14 @@ follows what the kinds are and not the order the program's functions are elabora
 def _root_.Tazuna.Ir.SiteKey.order (a : SiteKey) : String :=
   Canonical.tys a.Γ (Canonical.siteId a.site "")
 
--- No `ensures` site sorts as `-`, before every site's text.
-set_option linter.tazuna.silentDefault false in
+/-- A command's missing `ensures` site sorts as `-`, before every site's text. -/
+def _root_.Tazuna.Ir.Ensures.order {i o : Ty} : {j : Option Ty} → Ensures (fun _ => SiteKey) i o j → String
+  | _, .command => "-"
+  | _, .query s => s.order
+
 def _root_.Tazuna.Smt.EffectKey.order (k : EffectKey) : String :=
   s!"{k.name.length}:{k.name} " ++ Canonical.ty k.event (Canonical.ty k.input (Canonical.ty k.output
-    (Canonical.tys k.rejection.toList ""))) ++ ((k.ensures.map SiteKey.order).getD "-") ++ " " ++ k.answer.order
+    (Canonical.tys k.rejection.toList ""))) ++ k.ensures.order ++ " " ++ k.answer.order
 
 def _root_.Tazuna.Ir.OwnKey.order : OwnKey → String
   | .command e n c i j a => s!"command {n.length}:{n} " ++ Canonical.tys [e, c, i, j] "" ++ a.order

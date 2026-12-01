@@ -75,7 +75,7 @@ def EffectKey.Holds {e : Ty} (key : EffectKey) (r : RequestV e) (vals : List Val
   r.name = key.name ∧ r.input = key.input ∧ r.output = key.output ∧
     r.rejection = key.rejection ∧ r.onAnswer.source.site = key.answer.site ∧ r.onAnswer.Γ = key.answer.Γ ∧
     ∃ vi ve va, vals = [vi, ve, va] ∧ RelD L r.input r.value vi ∧ CapRel L r.onAnswer va ∧
-    match r.ensures.get?, key.ensures with
+    match r.ensures.get?, key.ensures.get? with
     | none, none => ∃ d n, L.find? (.tuple []) = some (d, n) ∧ ve = .ctor d 0 []
     | some f, some sk => f.source.site = sk.site ∧ f.Γ = sk.Γ ∧ CapRel L f ve
     | _, _ => False

@@ -93,7 +93,7 @@ rejection type, and the output for a query, which has none. -/
 
 /-- A request's `ensures`, which its rejection type decides: an external command, which has a rejection type, has
 none, its answers keeping no rules; an external query has one, at its input and the answer. `F` is how the `ensures`
-is held: a kept function in a request, a site in a request's shape. -/
+is held: a kept function in a request, a site in a request's shape, a site's key in an effect kind. -/
 inductive Ensures (F : Ty → Type) (input output : Ty) : Option Ty → Type where
   | command {rejection : Ty} : Ensures F input output (some rejection)
   | query (f : F (Ty.fn [input, output] Ty.rules)) : Ensures F input output none

@@ -268,16 +268,16 @@ theorem EffectKey.eq_of_same {a b : EffectKey} (h : a.same b = true) : a = b := 
   obtain ⟨e, n, i, o, j, en, an⟩ := a; obtain ⟨e', n', i', o', j', en', an'⟩ := b
   simp only [EffectKey.same, Bool.and_eq_true, beq_iff_eq] at h
   obtain ⟨⟨⟨⟨⟨⟨he, hn⟩, hi⟩, ho⟩, hj⟩, hen⟩, han⟩ := h
-  rw [Ty.eq_of_same he, hn, Ty.eq_of_same hi, Ty.eq_of_same ho, optSame_eq (fun _ _ => Ty.eq_of_same) hj,
-    optSame_eq (fun _ _ => SiteKey.eq_of_same) hen, SiteKey.eq_of_same han]
+  obtain rfl := Ty.eq_of_same he; obtain rfl := Ty.eq_of_same hi; obtain rfl := Ty.eq_of_same ho
+  obtain rfl := optSame_eq (fun _ _ => Ty.eq_of_same) hj; obtain rfl := SiteKey.eq_of_same han; subst hn
+  have hen := optSame_eq (fun _ _ => SiteKey.eq_of_same) hen
+  cases en <;> cases en' <;> cases hen <;> rfl
 
--- No `ensures` site means no captured values: the empty list is the meaning, not a fallback.
-set_option linter.tazuna.silentDefault false in
 /-- An effect's code is its kind's variant, with the input and the captured values' tuples as its fields. -/
 theorem effectT_ok {key : EffectKey} {it : Term} {ens ans : List Term} {t : Term}
     (h : effectT L key it ens ans = .ok t) :
     ∃ d n k de da, L.find? (.dsl .effect [key.event]) = some (d, n) ∧ (L.effectsOf key.event)[k]? = some key ∧
-      (∃ m, L.find? (.tuple ((key.ensures.map (·.Γ)).getD [])) = some (de, m)) ∧
+      (∃ m, L.find? (.tuple key.ensures.keyΓ) = some (de, m)) ∧
       (∃ m, L.find? (.tuple key.answer.Γ) = some (da, m)) ∧ t = .ctor d k [it, .ctor de 0 ens, .ctor da 0 ans] := by
   simp only [effectT] at h
   obtain ⟨⟨d, n⟩, h1, h⟩ := bind_ok.1 h

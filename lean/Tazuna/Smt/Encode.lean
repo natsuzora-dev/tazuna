@@ -89,14 +89,17 @@ structure EffectKey where
   input : Ty
   output : Ty
   rejection : Option Ty
-  ensures : Option SiteKey
+  ensures : Ensures (fun _ => SiteKey) input output rejection
   answer : SiteKey
 
--- No `ensures` site means no captured values: the empty list is the meaning, not a fallback.
-set_option linter.tazuna.silentDefault false in
+/-- The types of the values a query's `ensures` site captured; none for a command, which has no `ensures`. -/
+def _root_.Tazuna.Ir.Ensures.keyΓ {i o : Ty} : {j : Option Ty} → Ensures (fun _ => SiteKey) i o j → List Ty
+  | _, .command => []
+  | _, .query s => s.Γ
+
 /-- The types of what varies among the effects of a kind. -/
 def EffectKey.fields (k : EffectKey) : List Ty :=
-  [k.input, .tuple ((k.ensures.map (·.Γ)).getD []), .tuple k.answer.Γ]
+  [k.input, .tuple k.ensures.keyΓ, .tuple k.answer.Γ]
 
 /-- The datatypes a script declares: each type in the list is datatype `D<i>` by its position, with the number of
 slots it holds when it is a bag, a table or a list. `effects` and `owns` list the kinds of effect values the script
@@ -125,7 +128,7 @@ def optSame {α : Type} (f : α → α → Bool) : Option α → Option α → B
 def EffectKey.same (a b : EffectKey) : Bool :=
   (Ty.same a.event b.event).isSome && a.name == b.name && (Ty.same a.input b.input).isSome &&
     (Ty.same a.output b.output).isSome && optSame (fun x y => (Ty.same x y).isSome) a.rejection b.rejection &&
-    optSame SiteKey.same a.ensures b.ensures && a.answer.same b.answer
+    optSame SiteKey.same a.ensures.get? b.ensures.get? && a.answer.same b.answer
 
 /-- The datatype index and slot count of the first type of `ts` the same as `t`, counting indices from `d`. -/
 def Layout.findFrom (t : Ty) : List (Ty × Nat) → Nat → Option (Nat × Nat)
@@ -799,14 +802,12 @@ def pickCode (lt : Term → Term → Term) (a : Ty) (b : Term) (f : Codes [a] �
   let empty ← ctorOf L (Ty.result a Ty.pickError) 1 [← ctorOf L Ty.pickError 0 []]
   pure (.ite (anySlotT S ws) found (.ite (anySlotT S (S.map fun _ => tt)) tie empty), guardsT S (R.map (·.2)))
 
--- No `ensures` site means no captured values: the empty list is the meaning, not a fallback.
-set_option linter.tazuna.silentDefault false in
 /-- An effect of the kind `key`: its variant of the effect datatype, with the input and the terms of the values the
 `ensures` and `on_answer` sites captured. -/
 def effectT (key : EffectKey) (input : Term) (ens answer : List Term) : Except Refusal Term := do
   let (d, _) ← L.findE (.dsl .effect [key.event])
   let k ← need (lacksKind key.name key.fields) ((L.effectsOf key.event).findIdx? (·.same key))
-  let de ← tupleD L ((key.ensures.map (·.Γ)).getD [])
+  let de ← tupleD L key.ensures.keyΓ
   let da ← tupleD L key.answer.Γ
   pure (.ctor d k [input, .ctor de 0 ens, .ctor da 0 answer])
 
@@ -994,12 +995,12 @@ def primCode (p : Prim) (args : List Ty) (h : p.ok args = true) : Except Refusal
   | .requestCommand, args, _ => .ok fun (name, input, oa, ()) => do
     let it ← Code.termE _ input
     let key : EffectKey := ⟨(Ty.param 0).inst args, name, (Ty.param 1).inst args, (Ty.param 2).inst args,
-      some ((Ty.param 3).inst args), none, oa.key⟩
+      some ((Ty.param 3).inst args), .command, oa.key⟩
     pure (← effectT L key it [] oa.env, tt)
   | .requestQuery, args, _ => .ok fun ((name, ens), input, oa, ()) => do
     let it ← Code.termE _ input
     let key : EffectKey := ⟨(Ty.param 0).inst args, name, (Ty.param 1).inst args, (Ty.param 2).inst args, none,
-      some ens.key, oa.key⟩
+      .query ens.key, oa.key⟩
     pure (← effectT L key it ens.env oa.env, tt)
   | .command, _, _ => .ok fun (name, _, _, _, _, ()) => match name with
     | .str n => .ok (n.1, tt)

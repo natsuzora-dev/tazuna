@@ -124,7 +124,7 @@ def _root_.Tazuna.Ir.PendingShape.fits (sh : PendingShape e) (snd : (ks : List T
   senderSame sh.sender snd.2 &&
   sh.external == x && sh.name == key.name && (Ty.same sh.input key.input).isSome &&
   (Ty.same sh.output key.output).isSome && optSame (fun a b => (Ty.same a b).isSome) sh.rejection key.rejection &&
-  (match sh.ensures.get?, key.ensures with
+  (match sh.ensures.get?, key.ensures.get? with
     | none, none => true
     | some ⟨_, s⟩, some k => siteMatch s k
     | _, _ => false) &&
@@ -184,25 +184,22 @@ theorem fits_pending {P : List AnySite} (hP : SitesUnique P) {e : Ty} {sh : Pend
     obtain ⟨⟨⟩, hA⟩ := Fun.eq_siteFn hP _ onA hrA hsA rfl
     cases rens with
     | command =>
-      cases kens with
-      | some _ => exact hens.elim
-      | none =>
-        cases ens with
-        | command =>
-          obtain ⟨d0, n0, hd0, rfl⟩ := hens
-          refine ⟨Ty.up (.tuple _) (PendingShape.hdata _) (kv, rvalue, (), renv, ()),
-            relDs_up _ _ _ _ ⟨_, _, rfl, hK, _, _, rfl, hvi, _, _, rfl, ⟨d0, n0, [], hd0, rfl, rfl⟩, _, _, rfl, hva, rfl⟩,
-            ?_⟩
-          simp only [PendingShape.pending]
-          erw [Ty.down_up]
-          dsimp only at hA
-          rw [hA]
-          rfl
+      cases kens
+      cases ens with
+      | command =>
+        obtain ⟨d0, n0, hd0, rfl⟩ := hens
+        refine ⟨Ty.up (.tuple _) (PendingShape.hdata _) (kv, rvalue, (), renv, ()),
+          relDs_up _ _ _ _ ⟨_, _, rfl, hK, _, _, rfl, hvi, _, _, rfl, ⟨d0, n0, [], hd0, rfl, rfl⟩, _, _, rfl, hva, rfl⟩,
+          ?_⟩
+        simp only [PendingShape.pending]
+        erw [Ty.down_up]
+        dsimp only at hA
+        rw [hA]
+        rfl
     | query f =>
       obtain ⟨⟨fΓ, ⟨fs, fG, fdefs, fhΓ, fbody⟩, fenv⟩, fht⟩ := f
       cases kens with
-      | none => exact hens.elim
-      | some sk =>
+      | query sk =>
         obtain ⟨sks, skΓ⟩ := sk
         cases ens with
         | query es =>
@@ -325,12 +322,11 @@ theorem fits_of_atShapes {shs : List (PendingShape e)} {ks : List Ty} {sd : Send
   · cases rej <;> simp [optSame, Ty_same_self]
   · revert hens
     cases ens with
-    | command => cases kens <;> simp [Ensures.fn, Ensures.get?]
+    | command => cases kens; simp [Ensures.fn, Ensures.get?]
     | query s =>
       obtain ⟨sΓ, s⟩ := s
       cases kens with
-      | none => simp [Ensures.fn, Ensures.get?]
-      | some sk =>
+      | query sk =>
         rintro ⟨h7, h8, -⟩
         simp only [DataSite.fn] at h7 h8
         simp only [Ensures.get?, h7, beq_self_eq_true, Bool.true_and]

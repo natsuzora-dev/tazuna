@@ -598,7 +598,7 @@ theorem optSame_self {α : Type} {f : α → α → Bool} (hf : ∀ a, f a a = t
 
 theorem EffectKey.same_self (a : EffectKey) : a.same a = true := by
   have h1 := optSame_self (f := fun x y => (Ty.same x y).isSome) (fun t => Ty_same_self t) a.rejection
-  have h2 := optSame_self SiteKey.same_self a.ensures
+  have h2 := optSame_self SiteKey.same_self a.ensures.get?
   simp [EffectKey.same, Ty_same_self, SiteKey.same_self, h1, h2]
 
 theorem sitesOf_mono {S S' : List AnySite} (h : ∀ s ∈ S, s ∈ S') {t : Ty} {x : (Γ : List Ty) × DataSite Γ t}
@@ -758,7 +758,7 @@ theorem declared_query {n : String} {i o : Ty} (hd : Declares ds (.externalQuery
 theorem requestCommand_shape {n : String} {i o j e : Ty} {oa : ClosureCode}
     (hd : Declares ds (.externalCommand (some n) i o j)) (ho : ClosOk P (.fn [Ty.result o j] (.list e)) oa)
     (hdata : (Ty.tuple [i, .tuple [], .tuple oa.key.Γ]).isData = true) :
-    ∃ sh ∈ requestShapesAt ds e P, sh.key = ⟨e, n, i, o, some j, none, oa.key⟩ := by
+    ∃ sh ∈ requestShapesAt ds e P, sh.key = ⟨e, n, i, o, some j, .command, oa.key⟩ := by
   obtain ⟨x, hx⟩ := declared_command hd
   obtain ⟨⟨site, Γ⟩, env⟩ := oa
   obtain ⟨⟨aΓ, a⟩, hs, hsite, hΓ⟩ := ho
@@ -775,7 +775,7 @@ request shapes. -/
 theorem requestQuery_shape {n : String} {i o e : Ty} {ens oa : ClosureCode}
     (hd : Declares ds (.externalQuery (some n) i o)) (hens : ClosOk P (.fn [i, o] Ty.rules) ens)
     (ho : ClosOk P (.fn [o] (.list e)) oa) (hdata : (Ty.tuple [i, .tuple ens.key.Γ, .tuple oa.key.Γ]).isData = true) :
-    ∃ sh ∈ requestShapesAt ds e P, sh.key = ⟨e, n, i, o, none, some ens.key, oa.key⟩ := by
+    ∃ sh ∈ requestShapesAt ds e P, sh.key = ⟨e, n, i, o, none, .query ens.key, oa.key⟩ := by
   obtain ⟨x, f, hx⟩ := declared_query hd
   obtain ⟨⟨site, Γ⟩, env⟩ := oa
   obtain ⟨⟨esite, Γe⟩, eenv⟩ := ens
