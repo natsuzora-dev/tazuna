@@ -300,50 +300,70 @@ theorem not_mem_pairName (s : String) : ∀ c ∈ [' ', '.', '/'], c ∉ pairNam
   · intro c hc; simp only [List.mem_cons, List.not_mem_nil, or_false] at hc; rcases hc with rfl | rfl | rfl <;> decide
   · exact not_mem_escName s
 
-/-- The words of an input kind in a pair's file: what its text reads, with each name escaped (`pairName`). -/
+/-- The words of an input kind in a pair's file: what its text reads, with each name escaped (`pairName`; a dotted
+word, an answer's request or an event's source, holds a `.` and so is never `then`). -/
 def _root_.Tazuna.Ir.InputKind.words : InputKind → List (List Char)
   | .command c k => ["command".toList, pairName c] ++ variantWords k
   | .query q k => ["query".toList, pairName q] ++ variantWords k
-  | .answer x n k => ["answer".toList, escName x ++ '.' :: escName n] ++ variantWords k
-  | .event s k => ["event".toList, pairName s] ++ variantWords k
+  | .answer x n k => ["answer".toList, dotted x n] ++ variantWords k
+  | .event (some o) n k => ["event".toList, dotted o n] ++ variantWords k
+  | .event none n k => ["event".toList, pairName n] ++ variantWords k
   | .clock none => ["clock".toList]
   | .clock (some m) => ["clock".toList, "firing".toList, pairName m]
 where
+  dotted (x n : String) : List Char := escName x ++ '.' :: escName n
   variantWords : Option String → List (List Char)
     | some k => [pairName k]
     | none => []
 
+open InputKind.words in
+theorem dotted_inj {x n x' n' : String} : dotted x n = dotted x' n' ↔ x = x' ∧ n = n' := by
+  refine ⟨fun h => ?_, fun ⟨h1, h2⟩ => h1 ▸ h2 ▸ rfl⟩
+  obtain ⟨h1, h2⟩ := sep_inj (not_mem_escName x '.' (by simp)) (not_mem_escName x' '.' (by simp)) h
+  exact ⟨escName_inj h1, escName_inj h2⟩
+
+open InputKind.words in
+theorem dotted_ne_pairName (x n m : String) : dotted x n ≠ pairName m := fun h =>
+  not_mem_pairName m '.' (by simp) (h ▸ List.mem_append_right _ List.mem_cons_self)
+
+open InputKind.words in
+theorem not_mem_dotted (x n : String) : ∀ c ∈ [' ', '/'], c ∉ dotted x n := by
+  intro c hc h
+  rcases List.mem_append.1 h with h | h
+  · exact not_mem_escName x c (by simp at hc ⊢; rcases hc with rfl | rfl <;> simp) h
+  · rcases List.mem_cons.1 h with rfl | h
+    · simp at hc
+    · exact not_mem_escName n c (by simp at hc ⊢; rcases hc with rfl | rfl <;> simp) h
+
 theorem _root_.Tazuna.Ir.InputKind.words_inj {a b : InputKind} (h : a.words = b.words) : a = b := by
   have pn : ∀ {x y}, pairName x = pairName y ↔ x = y := ⟨pairName_inj, fun h => h ▸ rfl⟩
-  have dotted : ∀ {x n x' n'}, escName x ++ '.' :: escName n = escName x' ++ '.' :: escName n' ↔ x = x' ∧ n = n' := by
-    intro x n x' n'
-    refine ⟨fun h => ?_, fun ⟨h1, h2⟩ => h1 ▸ h2 ▸ rfl⟩
-    obtain ⟨h1, h2⟩ := sep_inj (not_mem_escName x '.' (by simp)) (not_mem_escName x' '.' (by simp)) h
-    exact ⟨escName_inj h1, escName_inj h2⟩
-  rcases a with ⟨c, _ | k⟩ | ⟨c, _ | k⟩ | ⟨x, n, _ | k⟩ | ⟨c, _ | k⟩ | (_ | m) <;>
-  rcases b with ⟨c', _ | k'⟩ | ⟨c', _ | k'⟩ | ⟨x', n', _ | k'⟩ | ⟨c', _ | k'⟩ | (_ | m') <;>
+  have dp : ∀ {x n m}, InputKind.words.dotted x n = pairName m ↔ False := ⟨dotted_ne_pairName _ _ _, False.elim⟩
+  have pd : ∀ {x n m}, pairName m = InputKind.words.dotted x n ↔ False :=
+    ⟨fun h => dotted_ne_pairName _ _ _ h.symm, False.elim⟩
+  rcases a with ⟨c, _ | k⟩ | ⟨c, _ | k⟩ | ⟨x, n, _ | k⟩ | ⟨_ | o, c, _ | k⟩ | (_ | m) <;>
+  rcases b with ⟨c', _ | k'⟩ | ⟨c', _ | k'⟩ | ⟨x', n', _ | k'⟩ | ⟨_ | o', c', _ | k'⟩ | (_ | m') <;>
   simp (config := {decide := true}) only [InputKind.words, InputKind.words.variantWords, List.cons_append,
-    List.nil_append, List.cons.injEq, List.cons_ne_nil, pn, dotted, and_true, and_false, false_and,
+    List.nil_append, List.cons.injEq, List.cons_ne_nil, pn, dotted_inj, dp, pd, and_true, and_false, false_and,
     reduceCtorEq] at h ⊢
   all_goals simp_all
 
 theorem _root_.Tazuna.Ir.InputKind.words_spaceless (a : InputKind) : ∀ w ∈ a.words, ' ' ∉ w := by
   have p := fun s => not_mem_pairName s ' ' (by simp)
-  have e := fun s => not_mem_escName s ' ' (by simp)
-  rcases a with ⟨c, _ | k⟩ | ⟨c, _ | k⟩ | ⟨x, n, _ | k⟩ | ⟨c, _ | k⟩ | (_ | m) <;>
-  simp (config := {decide := true}) [InputKind.words, InputKind.words.variantWords, p, e]
+  have d := fun x n => not_mem_dotted x n ' ' (by simp)
+  rcases a with ⟨c, _ | k⟩ | ⟨c, _ | k⟩ | ⟨x, n, _ | k⟩ | ⟨_ | o, c, _ | k⟩ | (_ | m) <;>
+  simp (config := {decide := true}) [InputKind.words, InputKind.words.variantWords, p, d]
 
 theorem _root_.Tazuna.Ir.InputKind.words_slashless (a : InputKind) : ∀ w ∈ a.words, '/' ∉ w := by
   have p := fun s => not_mem_pairName s '/' (by simp)
-  have e := fun s => not_mem_escName s '/' (by simp)
-  rcases a with ⟨c, _ | k⟩ | ⟨c, _ | k⟩ | ⟨x, n, _ | k⟩ | ⟨c, _ | k⟩ | (_ | m) <;>
-  simp (config := {decide := true}) [InputKind.words, InputKind.words.variantWords, p, e]
+  have d := fun x n => not_mem_dotted x n '/' (by simp)
+  rcases a with ⟨c, _ | k⟩ | ⟨c, _ | k⟩ | ⟨x, n, _ | k⟩ | ⟨_ | o, c, _ | k⟩ | (_ | m) <;>
+  simp (config := {decide := true}) [InputKind.words, InputKind.words.variantWords, p, d]
 
 theorem _root_.Tazuna.Ir.InputKind.then_not_mem (a : InputKind) : "then".toList ∉ a.words := by
   have p : ∀ s, ¬['t', 'h', 'e', 'n'] = pairName s := fun s h => pairName_ne_then s (Eq.symm h)
-  have d : ∀ x n, ¬['t', 'h', 'e', 'n'] = escName x ++ '.' :: escName n := fun x n h =>
+  have d : ∀ x n, ¬['t', 'h', 'e', 'n'] = InputKind.words.dotted x n := fun x n h =>
     absurd (h ▸ List.mem_append_right _ List.mem_cons_self : '.' ∈ ['t', 'h', 'e', 'n']) (by decide)
-  rcases a with ⟨c, _ | k⟩ | ⟨c, _ | k⟩ | ⟨x, n, _ | k⟩ | ⟨c, _ | k⟩ | (_ | m) <;>
+  rcases a with ⟨c, _ | k⟩ | ⟨c, _ | k⟩ | ⟨x, n, _ | k⟩ | ⟨_ | o, c, _ | k⟩ | (_ | m) <;>
   simp (config := {decide := true}) [InputKind.words, InputKind.words.variantWords, p, d]
 
 /-- The words of a pair's file: the first kind's words, `then`, and the second kind's. -/
@@ -593,8 +613,9 @@ theorem traceFile_inj {s s' : String} {t t' : Target} {f : String} (h : traceFil
     | (rw [GenTarget.words_inj hws.symm])
     | (obtain ⟨rfl, rfl⟩ := pairWords_inj hws.symm; rfl)
 
-#guard traceFile "payments" (.pair (.event "order" (some "OrderCancelled")) (.answer "payment gateway" "charge" (some "Ok"))) ==
-  some "payments/pairs/event order OrderCancelled then answer payment+gateway.charge Ok.jsonl"
+#guard traceFile "payments" (.pair (.event (some "orders") "order" (some "OrderCancelled"))
+    (.answer "payment gateway" "charge" (some "Ok"))) ==
+  some "payments/pairs/event orders.order OrderCancelled then answer payment+gateway.charge Ok.jsonl"
 #guard traceFile "s" (.pair (.command "then" none) (.clock (some "then"))) ==
   some "s/pairs/command %74hen then clock firing %74hen.jsonl"
 #guard traceFile "counter" (.fault (.invariant none "under 50")) == some "counter/violated/invariant under+50.jsonl"

@@ -222,6 +222,11 @@ reactions, services and externals in is no meaning (concepts.md), so the order t
 and no output depends on the written order. -/
 def byName {α : Type} (name : α → String) (xs : List α) : List α := xs.mergeSort fun a b => decide (name a ≤ name b)
 
+/-- `byName` for a list whose items one name does not tell apart, such as subscriptions to same-named sources of two
+owners: items of one name follow `tie`, so no two items check keeps apart are left in the written order. -/
+def byNameThen {α β : Type} [Ord β] (name : α → String) (tie : α → β) (xs : List α) : List α :=
+  xs.mergeSort fun a b => decide (name a < name b) || (name a == name b && compare (tie a) (tie b) != .gt)
+
 /-- A declaration of an external, whose list holds `Declared(Nil, Nil, Nil)`. -/
 abbrev ExternalDeclaredV := DeclaredV Ty.nil Ty.nil Ty.nil
 
@@ -438,21 +443,38 @@ structure SpecV where
 @[simp] theorem mem_byName {α : Type} {name : α → String} {xs : List α} {x : α} : x ∈ byName name xs ↔ x ∈ xs :=
   List.mem_mergeSort
 
-/-- The service with each list it writes as a set in the order of names (`byName`). -/
-def ServiceOf.canon {Sub : Ty → Type} (subName : ∀ {e : Ty}, Sub e → String) (v : ServiceOf Sub) : ServiceOf Sub :=
-  { v with subscribes := byName subName v.subscribes, declares := byName (·.name) v.declares,
+@[simp] theorem mem_byNameThen {α β : Type} [Ord β] {name : α → String} {tie : α → β} {xs : List α} {x : α} :
+    x ∈ byNameThen name tie xs ↔ x ∈ xs :=
+  List.mem_mergeSort
+
+/-- What kind of declaration it is, as a number: a command and a source may share a name. -/
+def DeclaredV.rank {r e c : Ty} : DeclaredV r e c → Nat
+  | .command _ => 0
+  | .query _ => 1
+  | .externalCommand .. => 2
+  | .externalQuery .. => 3
+  | .source .. => 4
+
+/-- The service with each list it writes as a set in the order of names (`byName`), its subscriptions in the order
+`subs` gives. -/
+def ServiceOf.canon {Sub : Ty → Type} (subs : ∀ {e : Ty}, List (Sub e) → List (Sub e)) (v : ServiceOf Sub) :
+    ServiceOf Sub :=
+  { v with subscribes := subs v.subscribes, declares := byNameThen (·.name) (·.rank) v.declares,
            commands := byName (·.name) v.commands, queries := byName (·.name) v.queries,
            sources := byName (·.1) v.sources, machines := byName (·.name) v.machines,
            reactions := byName (·.name) v.reactions, responses := byName (·.name) v.responses,
            scenarios := byName (·.name) v.scenarios }
 
+/-- The service in the order of names, where check keys subscriptions by source and name and what the externals declare
+by external and name, so those break ties of names by the owner. -/
 def ServiceV.canon (v : ServiceV) : ServiceV :=
-  { v with toServiceOf := v.toServiceOf.canon (·.name), declared := byName (·.2.name) v.declared }
+  { v with toServiceOf := v.toServiceOf.canon (byNameThen (·.name) (·.source)),
+           declared := byNameThen (·.2.name) (·.1) v.declared }
 
-def ExternalV.canon (x : ExternalV) : ExternalV := { x with declares := byName (·.name) x.declares }
+def ExternalV.canon (x : ExternalV) : ExternalV := { x with declares := byNameThen (·.name) (·.rank) x.declares }
 
-theorem ServiceOf.mem_sourceEntries_canon {Sub : Ty → Type} {subName : ∀ {e : Ty}, Sub e → String} {v : ServiceOf Sub}
-    {y : String × String × Ty} : y ∈ (v.canon subName).sourceEntries ↔ y ∈ v.sourceEntries := by
+theorem ServiceOf.mem_sourceEntries_canon {Sub : Ty → Type} {subs : ∀ {e : Ty}, List (Sub e) → List (Sub e)}
+    {v : ServiceOf Sub} {y : String × String × Ty} : y ∈ (v.canon subs).sourceEntries ↔ y ∈ v.sourceEntries := by
   simp [ServiceOf.sourceEntries, ServiceOf.canon]
 
 theorem ExternalV.mem_sourceEntries_canon {x : ExternalV} {y : String × String × Ty} :
@@ -474,7 +496,7 @@ def SpecV.canon (s : SpecV) : SpecV where
   sourced := by
     intro v hv sub hsub o ho
     obtain ⟨w, hw, rfl⟩ := List.mem_map.1 (mem_byName.1 hv)
-    have hsub' : sub ∈ w.subscribes := mem_byName.1 hsub
+    have hsub' : sub ∈ w.subscribes := mem_byNameThen.1 hsub
     have h := s.sourced w hw sub hsub' o ho
     simp only [List.mem_append, List.mem_flatMap, mem_byName, List.mem_map] at h ⊢
     rcases h with ⟨u, hu, hy⟩ | ⟨x, hx, hy⟩

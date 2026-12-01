@@ -19,24 +19,29 @@ inductive InputKind where
   | query (name : String) (variant : Option String)
   /-- An answer to a request to the external's command or query. -/
   | answer (external name : String) (variant : Option String)
-  /-- An event of the source a subscription names. -/
-  | event (source : String) (variant : Option String)
+  /-- An event of the source `name` that `owner` lists, as a trace's event line names it: two owners may list sources
+  of one name. The owner is none only for a subscription check refuses (`Illegal.unknownSource`). -/
+  | event (owner : Option String) (name : String) (variant : Option String)
   /-- A clock line, naming one of the machine's timers or none. -/
   | clock (machine : Option String)
 deriving DecidableEq, Repr, Hashable
 
-/-- The kind as a target's text reads it, such as `event order OrderCancelled` or `clock firing payment deadline`. -/
+/-- The kind as a target's text reads it, such as `event orders.order OrderCancelled` or `clock firing payment
+deadline`. -/
 def InputKind.text : InputKind → String
   | .command c k => "command " ++ c ++ variantText k
   | .query q k => "query " ++ q ++ variantText k
   | .answer x n k => "answer " ++ x ++ "." ++ n ++ variantText k
-  | .event s k => "event " ++ s ++ variantText k
+  | .event o n k => "event " ++ sourceText o n ++ variantText k
   | .clock none => "clock"
   | .clock (some m) => "clock firing " ++ m
 where
   variantText : Option String → String
     | some k => " " ++ k
     | none => ""
+  sourceText : Option String → String → String
+    | some o, n => o ++ "." ++ n
+    | none, n => n
 
 section
 variable (T : List TypeDecl)
@@ -57,7 +62,7 @@ def inputKind (s : State v) : Input v → Option InputKind
   | .command i _ x => some (.command (v.commands.get i).name (kindVariant T _ x))
   | .query i _ x => some (.query (v.queries.get i).name (kindVariant T _ x))
   | .answer to w => (s.pending.find? (·.id == to)).map fun p => .answer p.external p.request.name (kindVariant T w.1 w.2)
-  | .event i x => some (.event (v.subscribes.get i).name (kindVariant T _ x))
+  | .event i x => some (.event (v.subscribes.get i).source (v.subscribes.get i).name (kindVariant T _ x))
   | .clock _ none => some (.clock none)
   | .clock _ (some r) => some (.clock (some (v.machines.get r.1).name))
 
@@ -71,7 +76,7 @@ def inputKinds : List InputKind :=
   (v.queries.flatMap fun q => if hasOutside q.callers then (kindVariants T q.input).map (.query q.name) else []) ++
   dedupBy (· == ·) ((shapes v).flatMap fun sh =>
     (kindVariants T (answerTy sh.output sh.rejection)).map (.answer sh.external sh.name)) ++
-  (v.subscribes.flatMap fun sb => (kindVariants T sb.event).map (.event sb.name)) ++
+  (v.subscribes.flatMap fun sb => (kindVariants T sb.event).map (.event sb.source sb.name)) ++
   .clock none :: v.timed.map fun j => .clock (some (v.machines.get j).name)
 
 /-- Every pair of kinds explore looks for a run of, in a fixed order: a first kind that can change the state, so not

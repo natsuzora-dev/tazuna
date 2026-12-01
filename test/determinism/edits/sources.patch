@@ -1,0 +1,40 @@
+--- m.gleam
++++ m.gleam
+@@ -23,6 +23,14 @@
+   tazuna.external_command(name: "send")
+ }
+ 
++fn ping_count() -> tazuna.Source(Int) {
++  tazuna.source(name: "ping")
++}
++
++fn ping_text() -> tazuna.Source(String) {
++  tazuna.source(name: "ping")
++}
++
+ fn apply(ctx: tazuna.ApplyContext(Records), e: Event) -> Records {
+   let r = ctx.records
+   case e {
+@@ -111,7 +119,10 @@
+     name: "counter",
+     init: Records(total: 0, last: None),
+     apply: apply,
+-    subscribes: [],
++    subscribes: [
++      tazuna.subscribe(to: ping_count(), wrap: fn(n: Int) { Added(n) }),
++      tazuna.subscribe(to: ping_text(), wrap: fn(_t: String) { Audited(0) }),
++    ],
+     declares: [tazuna.declare_command(add()), tazuna.declare_command(audit())],
+     machines: [],
+     reactions: [notify(), recheck()],
+@@ -127,6 +138,10 @@
+     tazuna.external(name: "mail", declares: [
+       tazuna.declare_external_command(send()),
+     ]),
++    tazuna.external(name: "east", declares: [
++      tazuna.declare_source(ping_count()),
++    ]),
++    tazuna.external(name: "west", declares: [tazuna.declare_source(ping_text())]),
+   ])
+ }
+ 

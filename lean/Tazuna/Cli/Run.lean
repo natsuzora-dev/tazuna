@@ -65,7 +65,7 @@ def _root_.Tazuna.Smt.SymInput.text (an : Fin shs.length → String) : SymInput 
   | .query i .. => "query " ++ (v.queries.get i).name
   | .answer k .. => an k
   | .unmatched .. => "unmatched answer"
-  | .event i _ => "event " ++ (v.subscribes.get i).name
+  | .event i _ => (InputKind.event (v.subscribes.get i).source (v.subscribes.get i).name none).text
   | .clock _ none => "clock"
   | .clock _ (some (j, _)) => "clock firing " ++ (v.machines.get j).name
 
@@ -348,7 +348,8 @@ def _root_.Tazuna.Ir.InputKind.json : InputKind → Json
   | .command c k => .mkObj ([("tag", .str "command"), ("name", .str c)] ++ variantField k)
   | .query q k => .mkObj ([("tag", .str "query"), ("name", .str q)] ++ variantField k)
   | .answer x n k => .mkObj ([("tag", .str "answer"), ("external", .str x), ("name", .str n)] ++ variantField k)
-  | .event src k => .mkObj ([("tag", .str "event"), ("source", .str src)] ++ variantField k)
+  | .event o n k =>
+    .mkObj ([("tag", .str "event")] ++ (o.map (("source", Json.str ·))).toList ++ [("name", .str n)] ++ variantField k)
   | .clock m => .mkObj ([("tag", .str "clock")] ++ (m.map (("machine", Json.str ·))).toList)
 
 def OwnName.json (o : OwnName) : Json :=

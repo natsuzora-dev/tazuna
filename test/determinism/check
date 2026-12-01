@@ -168,6 +168,34 @@ cmp -s "$work/rejecting/targets" "$work/helper/targets" ||
 cmp -s "$work/plain/cache" "$work/edited/cache" ||
   { echo "determinism: an edit that changes no meaning changed a direct key:"; diff "$work/plain/cache" "$work/edited/cache" || true; exit 1; }
 
+# Two kinds check tells apart never tie in an order the engine computes in, so the order a spec lists them in reaches no
+# output. edits/ with edits/sources.patch applied (two sources of one name, from two owners) must print, exit, write
+# and ask the same scripts with its subscriptions listed in the other order, and name each owner's event apart.
+mkdir -p "$work/sources/src" "$work/sources_swapped/src"
+patch -s -o "$work/sources/src/m.gleam" "$here/edits/src/m.gleam" "$here/edits/sources.patch"
+sed '/subscribe(to: ping_count()/{h;d;}
+  /subscribe(to: ping_text()/G' "$work/sources/src/m.gleam" >"$work/sources_swapped/src/m.gleam"
+listed_same() {
+  cmp -s "$work/$1/src/m.gleam" "$work/$2/src/m.gleam" && { echo "determinism: $2 lost the list it swaps"; exit 1; }
+  for name in "$1" "$2"; do
+    code=0
+    (cd "$work/$name" && launch search m written >out.jsonl) || code=$?
+    echo "exit $code" >>"$work/$name/out.jsonl"
+    (cd "$work/$name/build/tazuna/prove-cache" && find . -type f | sort) | grep -v '/direct/' >"$work/$name/scripts" || true
+  done
+  cmp -s "$work/$1/out.jsonl" "$work/$2/out.jsonl" ||
+    { echo "determinism: listing two kinds in the other order ($2) changed search's lines:"; diff "$work/$1/out.jsonl" "$work/$2/out.jsonl" || true; exit 1; }
+  diff -r "$work/$1/written" "$work/$2/written" >/dev/null ||
+    { echo "determinism: listing two kinds in the other order ($2) changed the files search wrote"; exit 1; }
+  cmp -s "$work/$1/scripts" "$work/$2/scripts" ||
+    { echo "determinism: listing two kinds in the other order ($2) changed a script"; exit 1; }
+}
+listed_same sources sources_swapped
+for owner in east west; do
+  grep -q "\"step\":\"event $owner.ping\"" "$work/sources/out.jsonl" ||
+    { echo "determinism: the sources case printed no line for $owner's ping:"; cat "$work/sources/out.jsonl"; exit 1; }
+done
+
 # The order explore keeps states in decides which it keeps once it stops at its state cap, so that order must be the
 # canonical one. edits/ with a model whose explore stops at its cap (capped), explored as it is, with its declarations
 # in reverse order and its lists in the other order (capped_reordered), and with edits/moved.patch applied

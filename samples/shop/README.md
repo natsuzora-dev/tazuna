@@ -97,7 +97,7 @@ Orders stops at its cap of 20,000 states during depth 5, since every payment dea
 `explore` reaches every class of output and writes one trace for each to `inputs/`.
 For example, `inputs/payments/event RefundDone.jsonl` charges an order, receives its cancellation after the gateway took the money, and refunds it.
 It also writes a run for each pair of input kinds to `inputs/<service>/pairs/`.
-`event order OrderCancelled then answer payment gateway.charge Ok` cancels an order while its charge is at the gateway, and then the gateway takes the money.
+`event orders.order OrderCancelled then answer payment gateway.charge Ok` cancels an order while its charge is at the gateway, and then the gateway takes the money.
 
 Some pairs read `Explore.pairUnseen`, each for a reason in the spec or the model.
 Inventory and payments hold no instant, so a clock line never changes their state, and a pair's first input must change it.
@@ -132,11 +132,11 @@ To see one, replace `return refundIfCancelled(...)` in the `charge.succeeded` ca
 Three pair traces fail, among them the one that cancels first, because the spec refunds that charge in the same step:
 
 ```json
-{"actual":["{\"out\":\"event\",\"time\":1767225600000,\"value\":{\"order\":\"0\",\"tag\":\"ChargeCaptured\",\"transaction\":\"\"}}"],"cause":"window","expected":["{\"out\":\"event\",\"time\":1767225600000,\"value\":{\"order\":\"0\",\"tag\":\"ChargeCaptured\",\"transaction\":\"\"}}","{\"out\":\"event\",\"time\":1767225600000,\"value\":{\"order\":\"0\",\"tag\":\"RefundStarted\",\"transaction\":\"\"}}","{\"external\":\"payment gateway\",\"id\":\"?r1\",\"input\":{\"amount\":1,\"tag\":\"Refund\",\"transaction\":\"\"},\"name\":\"refund\",\"out\":\"request\",\"time\":1767225600000}"],"kind":"Verify.differs","line":8,"trace":"../web/traces/inputs/payments/pairs/event order OrderCancelled then answer payment+gateway.charge Ok.jsonl"}
+{"actual":["{\"out\":\"event\",\"time\":1767225600000,\"value\":{\"order\":\"0\",\"tag\":\"ChargeCaptured\",\"transaction\":\"\"}}"],"cause":"window","expected":["{\"out\":\"event\",\"time\":1767225600000,\"value\":{\"order\":\"0\",\"tag\":\"ChargeCaptured\",\"transaction\":\"\"}}","{\"out\":\"event\",\"time\":1767225600000,\"value\":{\"order\":\"0\",\"tag\":\"RefundStarted\",\"transaction\":\"\"}}","{\"external\":\"payment gateway\",\"id\":\"?r1\",\"input\":{\"amount\":1,\"tag\":\"Refund\",\"transaction\":\"\"},\"name\":\"refund\",\"out\":\"request\",\"time\":1767225600000}"],"kind":"Verify.differs","line":8,"trace":"../web/traces/inputs/payments/pairs/event orders.order OrderCancelled then answer payment+gateway.charge Ok.jsonl"}
 ```
 
 Pairs order inputs, not values.
 Change `units <= have` to `units < have` in `web/src/server/inventory/inventory.ts`, so the last units on the shelf are never held.
-Only `inputs/inventory/pairs/command restock then event order OrderPlaced.jsonl` fails. It restocks one mug and then holds it.
+Only `inputs/inventory/pairs/command restock then event orders.order OrderPlaced.jsonl` fails. It restocks one mug and then holds it.
 That trace finds the bug only because the values `model()` lists for `restock` and for an order's quantity are both 1.
 So pick the values at each limit with care, write end-to-end tests for the runs your users depend on, and verify their traces too.
