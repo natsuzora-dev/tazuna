@@ -28,10 +28,10 @@ key from the caller "alice", accepts a positive key, and answers `table.get(ctx.
 /-- What the layout builder reads of a kept function's source. -/
 def sourceParts {Γ : List Ty} {t : Ty} (s : Source Γ t) : ProgramParts :=
   ⟨Tazuna.Ir.Expr.sites s.defs s.body, Tazuna.Ir.Expr.handles s.body, Tazuna.Smt.Expr.tys s.body,
-    Tazuna.Smt.Expr.lits s.body⟩
+    Tazuna.Smt.Expr.lits s.body, []⟩
 
 def joinParts (ps : List ProgramParts) : ProgramParts :=
-  ⟨ps.flatMap (·.sites), ps.flatMap (·.handles), ps.flatMap (·.tys), ps.flatMap (·.lits)⟩
+  ⟨ps.flatMap (·.sites), ps.flatMap (·.handles), ps.flatMap (·.tys), ps.flatMap (·.lits), ps.flatMap (·.content)⟩
 
 /-- The sources of every function a service keeps, which stand for its program: a case has no loaded program. -/
 def svcParts (v : ServiceV) : ProgramParts :=
@@ -51,12 +51,12 @@ def aliceOwnE {G Γ : List Ty} : Expr G Γ (.list (Ty.origin .str)) :=
 
 /-- The layout `prove` builds for the service (`Layout.ofParts`), with `slots` for every bag and table; `extra` is
 program code the case writes as terms rather than as the service's functions. -/
-def svcLayout (v : ServiceV) (slots : Nat) (extra : ProgramParts := ⟨[], [], [], []⟩) : Layout :=
+def svcLayout (v : ServiceV) (slots : Nat) (extra : ProgramParts := ⟨[], [], [], [], []⟩) : Layout :=
   Layout.ofParts (joinParts [svcParts v, extra]) v ⟨[], slots, 1⟩
 
 /-- A site as program code: the site, the type of every node of its source and its list literals. -/
 def siteParts {Γ : List Ty} {t : Ty} (s : DataSite Γ t) : ProgramParts :=
-  ⟨[s.any], Tazuna.Ir.Expr.handles s.body, Tazuna.Smt.Expr.tys s.body, Tazuna.Smt.Expr.lits s.body⟩
+  ⟨[s.any], Tazuna.Ir.Expr.handles s.body, Tazuna.Smt.Expr.tys s.body, Tazuna.Smt.Expr.lits s.body, []⟩
 
 def recordsT : Ty := .table .int .int
 def qctxT : Ty := Ty.queryCtx recordsT .int .str
@@ -292,7 +292,7 @@ def clockFireScript (slots : Nat) : Except String Script :=
 
 /-- The service `w`'s layout, in a program that also writes a list literal of `slots` Ints, as a `decide` returning
 that many events would: the list's slots are its longest literal. -/
-def eventsLayout (slots : Nat) : Layout := svcLayout writeSvc slots ⟨[], [], [], [(.list .int, slots)]⟩
+def eventsLayout (slots : Nat) : Layout := svcLayout writeSvc slots ⟨[], [], [], [(.list .int, slots)], []⟩
 
 def eventsScript (slots : Nat) : Except String Script := do
   let L := eventsLayout slots
@@ -387,7 +387,7 @@ def nextKey : OwnKey := .query .int "next" .str .int .int ⟨answerIsEvent.site,
 the builder makes none of them. -/
 def dispLayoutOf (slots : Nat) : Layout :=
   let L := svcLayout dispSvc slots (joinParts [siteParts answerFive, siteParts answerIsEvent,
-    ⟨[], [], [Ty.nil, Ty.result Ty.nil .str, .tuple [.int], .tuple []], []⟩])
+    ⟨[], [], [Ty.nil, Ty.result Ty.nil .str, .tuple [.int], .tuple []], [], []⟩])
   Layout.addTys (fun _ => slots) { L with owns := L.owns ++ [twiceKey, nextKey] } []
 
 def dispScriptOf (slots : Nat) (effect : Layout → Except Refusal Term) : Except String Script := do
@@ -513,7 +513,7 @@ def commuteSites : List AnySite := (svcParts commuteSvc).sites ++ [commuteOnAnsw
 /-- A service's layout with alice's three own kinds added by hand: no function of the service queues them. -/
 def commuteLayoutFor (v : ServiceV) (slots : Nat) : Layout :=
   let L := svcLayout v slots (joinParts [siteParts commuteOnAnswer,
-    ⟨[], [], [Ty.nil, Ty.result Ty.nil .str, .tuple []], []⟩])
+    ⟨[], [], [Ty.nil, Ty.result Ty.nil .str, .tuple []], [], []⟩])
   Layout.addTys (fun _ => slots) { effects := L.effects, owns := L.owns ++ ["ins", "set", "cap"].map commuteKey }
     (L.types.map (·.1))
 

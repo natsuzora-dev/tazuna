@@ -217,4 +217,8 @@ def sites (T : List TypeDecl) {G : List Ty} (d : Defs G) : List (SiteId × Info)
         | ls => s!"({", ".intercalate ls})"
       (s, { label, digest := Sha256.hex (text body (parts.foldl (fun o k => text k o) s!"send {caps} ")).toUTF8 })
 
+/-- Each site's digest (`sites`), with declared types and variants by their indices: what the order of the kinds of
+effect reads (`SiteKey.order`), which needs no names. -/
+def digests {G : List Ty} (d : Defs G) : List (SiteId × String) := (sites [] d).map fun (s, i) => (s, i.digest)
+
 end Tazuna.Ir.Content

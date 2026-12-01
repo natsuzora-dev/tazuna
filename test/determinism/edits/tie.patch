@@ -1,0 +1,44 @@
+--- m.gleam
++++ m.gleam
+@@ -60,15 +60,25 @@
+   tazuna.send_command(command: audit(), input: got, on_answer: fn(_a) { [] })
+ }
+ 
++fn ask_audited(got: Int) -> tazuna.Effect(Event) {
++  tazuna.request_command(command: send(), input: got, on_answer: fn(_a) {
++    [Audited(got)]
++  })
++}
++
++fn ask_added(got: Int) -> tazuna.Effect(Event) {
++  tazuna.request_command(command: send(), input: got, on_answer: fn(_a) {
++    [Added(got)]
++  })
++}
++
+ fn notify() -> tazuna.Reaction(Records, Event) {
+   tazuna.reaction(
+     name: "notify",
+     react: fn(_c: tazuna.ReactionContext(Records), e: Event) {
+       case e {
+         Added(got) -> [
+-          tazuna.request_command(command: send(), input: got, on_answer: fn(_a) {
+-            [Audited(got)]
+-          }),
++          ask_audited(got),
+           tazuna.send_command(command: audit(), input: got, on_answer: fn(_a) {
+             []
+           }),
+@@ -96,11 +106,7 @@
+           ),
+           audit_noting(got, 0),
+         ]
+-        Audited(got) -> [
+-          tazuna.request_command(command: send(), input: got, on_answer: fn(_a) {
+-            []
+-          }),
+-        ]
++        Audited(got) -> [ask_added(got)]
+       }
+     },
+   )

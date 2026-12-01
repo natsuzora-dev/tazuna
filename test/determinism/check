@@ -169,9 +169,13 @@ cmp -s "$work/plain/cache" "$work/edited/cache" ||
   { echo "determinism: an edit that changes no meaning changed a direct key:"; diff "$work/plain/cache" "$work/edited/cache" || true; exit 1; }
 
 # Two kinds check tells apart never tie in an order the engine computes in, so the order a spec lists them in reaches no
-# output. edits/ with edits/sources.patch applied (two sources of one name, from two owners) must print, exit, write
-# and ask the same scripts with its subscriptions listed in the other order, and name each owner's event apart.
-mkdir -p "$work/sources/src" "$work/sources_swapped/src"
+# output. edits/ with edits/tie.patch applied (two helpers, one per reaction, whose requests' `on_answer` sites differ
+# only in what they return) and with edits/sources.patch applied (two sources of one name, from two owners) must each
+# print, exit, write and ask the same scripts with its reactions, or its subscriptions, listed in the other order. The
+# sources case must name each owner's event apart.
+mkdir -p "$work/tie/src" "$work/tie_listed/src" "$work/sources/src" "$work/sources_swapped/src"
+patch -s -o "$work/tie/src/m.gleam" "$here/edits/src/m.gleam" "$here/edits/tie.patch"
+sed 's/reactions: \[notify(), recheck()\]/reactions: [recheck(), notify()]/' "$work/tie/src/m.gleam" >"$work/tie_listed/src/m.gleam"
 patch -s -o "$work/sources/src/m.gleam" "$here/edits/src/m.gleam" "$here/edits/sources.patch"
 sed '/subscribe(to: ping_count()/{h;d;}
   /subscribe(to: ping_text()/G' "$work/sources/src/m.gleam" >"$work/sources_swapped/src/m.gleam"
@@ -190,6 +194,7 @@ listed_same() {
   cmp -s "$work/$1/scripts" "$work/$2/scripts" ||
     { echo "determinism: listing two kinds in the other order ($2) changed a script"; exit 1; }
 }
+listed_same tie tie_listed
 listed_same sources sources_swapped
 for owner in east west; do
   grep -q "\"step\":\"event $owner.ping\"" "$work/sources/out.jsonl" ||

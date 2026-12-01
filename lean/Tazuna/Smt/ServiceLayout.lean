@@ -1,5 +1,6 @@
 import Tazuna.Smt.Layout
 import Tazuna.Ir.Canonical
+import Tazuna.Ir.Content
 import Tazuna.Smt.PendingStarts
 import Tazuna.Smt.Bounds
 
@@ -71,16 +72,17 @@ def stepTys (v : ServiceV) : List Ty :=
   [v.records, v.event, v.caller, Ty.origin v.caller, Ty.option (.dsl .effect [v.event]), pendingTable (shapes v), .tuple []] ++
     v.machines.map (·.table) ++ v.machines.map (fun m => .tuple [m.key])
 
-/-- What the layout builder reads of a program: its sites, its handles, the type of every node and every list
-literal's type and length. -/
+/-- What the layout builder reads of a program: its sites, its handles, the type of every node, every list
+literal's type and length, and each site's content digest (`Content.digests`). -/
 structure ProgramParts where
   sites : List AnySite
   handles : List HandleSite
   tys : List Ty
   lits : List (Ty × Nat)
+  content : List (SiteId × String)
 
 def _root_.Tazuna.Ir.Defs.parts {G : List Ty} (defs : Defs G) : ProgramParts :=
-  ⟨defs.sites, defs.handles, defs.tys, defs.lits⟩
+  ⟨defs.sites, defs.handles, defs.tys, defs.lits, Content.digests defs⟩
 
 /-- The event types an effect of the program can have a kind of: the service's first, then each whose list a site of
 one argument returns, as an `on_answer` does. Any code of the program may run in a step, another service's
@@ -99,33 +101,39 @@ def _root_.Tazuna.Ir.SendSite.sitesIn (w : SendSite) (P : List AnySite) : List A
 def _root_.Tazuna.Ir.SendSite.keys (es : List Ty) (P : List AnySite) (H : List HandleSite) (w : SendSite) : List OwnKey :=
   (w.handlesIn H).flatMap (ownKeys es (w.sitesIn P))
 
-/-- The text a kind of effect sorts by: its name, its types and its sites (each by its captured types and ordinal, not
-by the name of the function that writes it), so the layout's order, and with it every variant number in a script,
-follows what the kinds are and not the order the program's functions are elaborated in or what they are called. -/
-def _root_.Tazuna.Ir.SiteKey.order (a : SiteKey) : String :=
-  Canonical.tys a.Γ (Canonical.siteId a.site "")
+-- `Content.digests` lists every site of the program, so the empty digest is never read.
+set_option linter.tazuna.silentDefault false in
+/-- The text a kind of effect sorts by: its name, its types and its sites (each by its captured types, ordinal and
+content digest, not by the name of the function that writes it), so the layout's order, and with it every variant
+number in a script, follows what the kinds are and not the order the program's functions are elaborated in or what
+they are called. Two sites of one ordinal in two functions tell apart by their content. Kinds whose text is the same
+differ only in the function that writes the site, so they run the same code on the same captures, and only between
+them does the program's order decide the variant numbers. -/
+def _root_.Tazuna.Ir.SiteKey.order (content : List (SiteId × String)) (a : SiteKey) : String :=
+  Canonical.tys a.Γ (Canonical.siteId a.site "") ++ (content.lookup a.site).getD "" ++ " "
 
 /-- A command's missing `ensures` site sorts as `-`, before every site's text. -/
-def _root_.Tazuna.Ir.Ensures.order {i o : Ty} : {j : Option Ty} → Ensures (fun _ => SiteKey) i o j → String
+def _root_.Tazuna.Ir.Ensures.order (content : List (SiteId × String)) {i o : Ty} :
+    {j : Option Ty} → Ensures (fun _ => SiteKey) i o j → String
   | _, .command => "-"
-  | _, .query s => s.order
+  | _, .query s => s.order content
 
-def _root_.Tazuna.Smt.EffectKey.order (k : EffectKey) : String :=
+def _root_.Tazuna.Smt.EffectKey.order (content : List (SiteId × String)) (k : EffectKey) : String :=
   s!"{k.name.length}:{k.name} " ++ Canonical.ty k.event (Canonical.ty k.input (Canonical.ty k.output
-    (Canonical.tys k.rejection.toList ""))) ++ k.ensures.order ++ " " ++ k.answer.order
+    (Canonical.tys k.rejection.toList ""))) ++ k.ensures.order content ++ " " ++ k.answer.order content
 
-def _root_.Tazuna.Ir.OwnKey.order : OwnKey → String
-  | .command e n c i j a => s!"command {n.length}:{n} " ++ Canonical.tys [e, c, i, j] "" ++ a.order
-  | .query e n c i o a => s!"query {n.length}:{n} " ++ Canonical.tys [e, c, i, o] "" ++ a.order
+def _root_.Tazuna.Ir.OwnKey.order (content : List (SiteId × String)) : OwnKey → String
+  | .command e n c i j a => s!"command {n.length}:{n} " ++ Canonical.tys [e, c, i, j] "" ++ a.order content
+  | .query e n c i o a => s!"query {n.length}:{n} " ++ Canonical.tys [e, c, i, o] "" ++ a.order content
 
 /-- The kinds of effect of the service's scripts, from the program it came from, before any datatype: those whose
 fields are data with sorts, so every datatype of the layout has one. An own kind is what one send of a function of
 the step makes: the handle it names with the `on_answer` site it writes (`SendSite`), so a reaction that sends two
 commands, each with its own `on_answer`, has two kinds, not four; a handle no step function sends has none. -/
 def Layout.kindsOf (p : ProgramParts) (v : ServiceV) : Layout :=
-  { effects := byName EffectKey.order (dedupBy EffectKey.same (((eventTys p v).flatMap fun e =>
+  { effects := byName (EffectKey.order p.content) (dedupBy EffectKey.same (((eventTys p v).flatMap fun e =>
       (requestShapesAt v.declared e p.sites).map (·.key)).filter fun k => Ty.sorteds k.fields && (Ty.tuple k.fields).isData)),
-    owns := byName OwnKey.order (dedupBy OwnKey.same (((rootFuns v).flatMap fun r =>
+    owns := byName (OwnKey.order p.content) (dedupBy OwnKey.same (((rootFuns v).flatMap fun r =>
         let ss := r.2.uses sitesC
         let hs := r.2.uses handlesC
         (rootSends r).flatMap (SendSite.keys (eventTys p v) ss hs)).filter
