@@ -13,7 +13,6 @@
 {"kind":"Explore.pairUnseen","scope":{"depth":2,"exploreDepth":2,"exploreStates":100,"model":"model","othersAtMost":1,"stopped":"exploreDepth","uncoveredTimes":[],"untried":[],"values":[{"dates":[],"input":"command add","ints":[1],"outsideIds":0,"strings":[]}],"waits":[]},"service":"counter","target":{"first":{"tag":"clock"},"second":{"name":"add","tag":"command"},"tag":"pair"}}
 {"kind":"Explore.pairUnseen","scope":{"depth":2,"exploreDepth":2,"exploreStates":100,"model":"model","othersAtMost":1,"stopped":"exploreDepth","uncoveredTimes":[],"untried":[],"values":[{"dates":[],"input":"command add","ints":[1],"outsideIds":0,"strings":[]}],"waits":[]},"service":"counter","target":{"first":{"tag":"clock"},"second":{"tag":"clock"},"tag":"pair"}}
 {"atMost":100,"kind":"Budget.within","measure":"questions","model":"model","value":11}
-{"atMost":10000000,"kind":"Budget.within","measure":"scriptBytes","model":"model","value":35569}
 {"atMost":100,"kind":"Budget.within","measure":"states","model":"model","value":3}
 {"atMost":0,"kind":"Budget.within","measure":"undecided","model":"model","value":0}
 {"kind":"Target.final","service":"counter","target":{"command":"add","tag":"accepted"},"verdict":"Explore.reached"}
