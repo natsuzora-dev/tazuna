@@ -323,7 +323,7 @@ def keptTys (v : ServiceV) : List Ty :=
     if v.responses.isEmpty then [] else [v.event]
 
 def timeUses (v : ServiceV) : List Ir.TimeUse :=
-  TimeUse.ofUses ((stepFuns v).flatMap fun r => r.2.uses fun _ e => e.primUses Prim.computesTime) ++
+  TimeUse.ofUses ((stepFuns v).flatMap fun r => r.2.uses fun D e => e.primUses D.consts Prim.computesTime) ++
     (if (inputTys v).any (fun (_, _, tys) => instantsSum tys == .many) then [.inputTimes] else []) ++
     if instantsSum (keptTys v) != .zero then [.keptTimes] else []
 

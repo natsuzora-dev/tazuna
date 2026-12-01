@@ -363,42 +363,88 @@ inductive Lit where
   | int (n : Int)
   | str (s : Str)
 
-/-- The Int an expression of literals, negation, addition, subtraction and multiplication gives. -/
-def Expr.intConst {Γ : List Ty} {t : Ty} : Expr G Γ t → Option Int
-  | .int n => some n
-  | .neg e => e.intConst.map (- ·)
-  | .bin .add l r => return (← l.intConst) + (← r.intConst)
-  | .bin .sub l r => return (← l.intConst) - (← r.intConst)
-  | .bin .mul l r => return (← l.intConst) * (← r.intConst)
-  | _ => none
-
-def Expr.litArg? {Γ : List Ty} {t : Ty} : Expr G Γ t → Option Lit
-  | .str s => some (.str s)
-  | e => e.intConst.map .int
-
-def Exprs.firstLit {Γ ps : List Ty} : Exprs G Γ ps → Option Lit
-  | .cons e _ => e.litArg?
-  | .nil => none
-
+/-- How a reading sees an argument: a literal, a context's `now`, a duration of a literal amount with its length in
+milliseconds, or something else. -/
 inductive Arg where
   | lit (l : Lit)
   | now
-  | span
+  | span (ms : Int)
   | other
 
-def Expr.arg {Γ : List Ty} {t : Ty} (e : Expr G Γ t) : Arg :=
-  match e.litArg? with
-  | some l => .lit l
-  | none => match e with
+/-! Each reading below takes the table `tbl` of what each global gives when called with no arguments (`Defs.consts`),
+innermost first, so a constant named by a function reads as the constant written in place. -/
+
+/-- The position of the global a call of no arguments calls. -/
+def constCall? {Γ ps : List Ty} {r : Ty} (f : Expr G Γ (.fn ps r)) (args : Exprs G Γ ps) : Option Nat :=
+  match f with
+  | .global v => match args with
+    | .nil => some v.idx
+    | .cons .. => none
+  | _ => none
+
+/-- What the table gives for a call of no arguments of a global. -/
+def constOf (tbl : List Arg) {Γ ps : List Ty} {r : Ty} (f : Expr G Γ (.fn ps r)) (args : Exprs G Γ ps) : Option Arg :=
+  (constCall? f args).bind (tbl[·]?)
+
+/-- The Int an expression of literals, negation, addition, subtraction and multiplication gives. -/
+def Expr.intConst (tbl : List Arg) {Γ : List Ty} {t : Ty} : Expr G Γ t → Option Int
+  | .int n => some n
+  | .neg e => (e.intConst tbl).map (- ·)
+  | .bin .add l r => return (← l.intConst tbl) + (← r.intConst tbl)
+  | .bin .sub l r => return (← l.intConst tbl) - (← r.intConst tbl)
+  | .bin .mul l r => return (← l.intConst tbl) * (← r.intConst tbl)
+  | .call f args => match constOf tbl f args with
+    | some (.lit (.int n)) => some n
+    | _ => none
+  | _ => none
+
+def Expr.litArg? (tbl : List Arg) {Γ : List Ty} {t : Ty} : Expr G Γ t → Option Lit
+  | .str s => some (.str s)
+  | e@(.call f args) => match constOf tbl f args with
+    | some (.lit l) => some l
+    | _ => (e.intConst tbl).map .int
+  | e => (e.intConst tbl).map .int
+
+mutual
+/-- The length in milliseconds of a duration of a literal amount: a duration built-in of a literal Int, a
+`duration.add` of two such, or a call of a function of no arguments that returns one. -/
+def Expr.spanConst (tbl : List Arg) {Γ : List Ty} {t : Ty} : Expr G Γ t → Option Int
+  | .call f args => match constOf tbl f args with
+    | some (.span ms) => some ms
+    | _ => match f, args with
+      | .prim p _ _, args => Exprs.primSpan tbl p args
+      | _, _ => none
+  | _ => none
+def Exprs.primSpan (tbl : List Arg) (p : Prim) {Γ ps : List Ty} : Exprs G Γ ps → Option Int
+  | .cons n .nil => return (← p.spanUnit) * (← n.intConst tbl)
+  | .cons l (.cons r .nil) => if p == .durationAdd then return (← l.spanConst tbl) + (← r.spanConst tbl) else none
+  | _ => none
+end
+
+def Expr.arg (tbl : List Arg) {Γ : List Ty} {t : Ty} (e : Expr G Γ t) : Arg :=
+  match e.litArg? tbl, e.spanConst tbl with
+  | some l, _ => .lit l
+  | none, some ms => .span ms
+  | none, none => match e with
     | .field (i := i) _ k _ _ => if (PreludeTy.all[i]?.bind (·.nowField)) == some k then .now else .other
-    | .call f args => match f with
-      | .prim p _ _ => if p.spanUnit.isSome && args.firstLit.isSome then .span else .other
-      | _ => .other
     | _ => .other
 
-def Exprs.args {Γ ps : List Ty} : Exprs G Γ ps → List Arg
-  | .cons e es => e.arg :: es.args
+def Exprs.args (tbl : List Arg) {Γ ps : List Ty} : Exprs G Γ ps → List Arg
+  | .cons e es => e.arg tbl :: es.args tbl
   | .nil => []
+
+/-- What a call with no arguments of a global defined as `body` gives: its body's literal or literal duration. A
+function's own `now` is no constant. -/
+def Expr.constArg (tbl : List Arg) {Γ : List Ty} {t : Ty} : Expr G Γ t → Arg
+  | .lam body => match body.arg tbl with
+    | .now => .other
+    | a => a
+  | _ => .other
+
+/-- What each global gives when called with no arguments (`Expr.constArg`), innermost first. -/
+def Defs.consts : {G : List Ty} → Defs G → List Arg
+  | [], .nil => []
+  | _ :: _, .snoc defs _ body => body.constArg defs.consts :: defs.consts
 
 inductive PrimUse where
   | call (p : Prim) (args : List Arg)
@@ -407,41 +453,41 @@ inductive PrimUse where
 def PrimUse.prim : PrimUse → Prim
   | .call p _ | .value p => p
 
-def primUseAt (want : Prim → Bool) {Γ : List Ty} {ps : List Ty} {r : Ty} (f : Expr G Γ (.fn ps r))
+def primUseAt (tbl : List Arg) (want : Prim → Bool) {Γ : List Ty} {ps : List Ty} {r : Ty} (f : Expr G Γ (.fn ps r))
     (args : Exprs G Γ ps) : Option PrimUse :=
   match f with
-  | .prim p _ _ => if want p then some (.call p args.args) else none
+  | .prim p _ _ => if want p then some (.call p (args.args tbl)) else none
   | _ => none
 
 mutual
-def Expr.primUses (want : Prim → Bool) {Γ : List Ty} {t : Ty} : Expr G Γ t → List PrimUse
+def Expr.primUses (tbl : List Arg) (want : Prim → Bool) {Γ : List Ty} {t : Ty} : Expr G Γ t → List PrimUse
   | .int _ | .str _ | .bool _ | .var _ | .global _ => []
   | .prim p _ _ => if want p then [.value p] else []
-  | .ctor _ es | .tuple es => Exprs.primUses want es
-  | .field _ _ _ e | .index e _ | .not e | .neg e | .lam e => Expr.primUses want e
-  | .update e p => Expr.primUses want e ++ Patch.primUses want p
-  | .call f args => match primUseAt want f args with
-    | some u => u :: Exprs.primUses want args
-    | none => Expr.primUses want f ++ Exprs.primUses want args
-  | .let_ e body | .bin _ e body => Expr.primUses want e ++ Expr.primUses want body
-  | .case e cs _ => Expr.primUses want e ++ Clauses.primUses want cs
-  | .list items => Items.primUses want items
-  | .close _ env _ _ body | .closeEffect _ env _ _ _ body => Exprs.primUses want env ++ Expr.primUses want body
-def Exprs.primUses (want : Prim → Bool) {Γ ts : List Ty} : Exprs G Γ ts → List PrimUse
+  | .ctor _ es | .tuple es => Exprs.primUses tbl want es
+  | .field _ _ _ e | .index e _ | .not e | .neg e | .lam e => Expr.primUses tbl want e
+  | .update e p => Expr.primUses tbl want e ++ Patch.primUses tbl want p
+  | .call f args => match primUseAt tbl want f args with
+    | some u => u :: Exprs.primUses tbl want args
+    | none => Expr.primUses tbl want f ++ Exprs.primUses tbl want args
+  | .let_ e body | .bin _ e body => Expr.primUses tbl want e ++ Expr.primUses tbl want body
+  | .case e cs _ => Expr.primUses tbl want e ++ Clauses.primUses tbl want cs
+  | .list items => Items.primUses tbl want items
+  | .close _ env _ _ body | .closeEffect _ env _ _ _ body => Exprs.primUses tbl want env ++ Expr.primUses tbl want body
+def Exprs.primUses (tbl : List Arg) (want : Prim → Bool) {Γ ts : List Ty} : Exprs G Γ ts → List PrimUse
   | .nil => []
-  | .cons e es => Expr.primUses want e ++ Exprs.primUses want es
-def Items.primUses (want : Prim → Bool) {Γ : List Ty} {t : Ty} : Items G Γ t → List PrimUse
+  | .cons e es => Expr.primUses tbl want e ++ Exprs.primUses tbl want es
+def Items.primUses (tbl : List Arg) (want : Prim → Bool) {Γ : List Ty} {t : Ty} : Items G Γ t → List PrimUse
   | .nil => []
-  | .cons e es => Expr.primUses want e ++ Items.primUses want es
-def Patch.primUses (want : Prim → Bool) {Γ ts : List Ty} : Patch G Γ ts → List PrimUse
+  | .cons e es => Expr.primUses tbl want e ++ Items.primUses tbl want es
+def Patch.primUses (tbl : List Arg) (want : Prim → Bool) {Γ ts : List Ty} : Patch G Γ ts → List PrimUse
   | .nil => []
-  | .keep rest => Patch.primUses want rest
-  | .set e rest => Expr.primUses want e ++ Patch.primUses want rest
-def Clauses.primUses (want : Prim → Bool) {Γ : List Ty} {t r : Ty} {sh : List Shape} {ne : Bool} :
+  | .keep rest => Patch.primUses tbl want rest
+  | .set e rest => Expr.primUses tbl want e ++ Patch.primUses tbl want rest
+def Clauses.primUses (tbl : List Arg) (want : Prim → Bool) {Γ : List Ty} {t r : Ty} {sh : List Shape} {ne : Bool} :
     Clauses G Γ t r sh ne → List PrimUse
   | .nil => []
-  | .cons _ body rest => Expr.primUses want body ++ Clauses.primUses want rest
-  | .guarded _ g body rest => Expr.primUses want g ++ Expr.primUses want body ++ Clauses.primUses want rest
+  | .cons _ body rest => Expr.primUses tbl want body ++ Clauses.primUses tbl want rest
+  | .guarded _ g body rest => Expr.primUses tbl want g ++ Expr.primUses tbl want body ++ Clauses.primUses tbl want rest
 end
 
 end
@@ -450,7 +496,7 @@ end
 `test` runs (`Ty.outsideSteps`). -/
 def Defs.primUses (want : Prim → Bool) : {G : List Ty} → Defs G → List PrimUse
   | [], .nil => []
-  | _ :: _, .snoc defs t body => defs.primUses want ++ if t.outsideSteps then [] else body.primUses want
+  | _ :: _, .snoc defs t body => defs.primUses want ++ if t.outsideSteps then [] else body.primUses defs.consts want
 
 /-- The outside ids the spec names with `outside_id`: each call's literal name, none where it computes the name. -/
 def Defs.outsideNames {G : List Ty} (defs : Defs G) : List (Option Str) :=
@@ -464,9 +510,11 @@ def Defs.namedIds {G : List Ty} (defs : Defs G) : List Str :=
 
 /-- The lengths of time the spec writes as a duration of a literal amount, in milliseconds, sorted and each once:
 `explore` spreads each instant a step can meet by each of them. An amount written as arithmetic on literals
-(`hours(5 * 24)`) is literal; one read from a value gives none. -/
+(`hours(5 * 24)`) is literal, and so is a `duration.add` of two literal durations; a call of a function of no
+arguments reads as what it returns (`Expr.spanConst`), and an amount read from a value gives none. -/
 def Defs.spans {G : List Ty} (defs : Defs G) : List Int :=
-  (((defs.primUses (·.spanUnit.isSome)).filterMap fun
+  (((defs.primUses fun p => p.spanUnit.isSome || p == .durationAdd).filterMap fun
+    | .call .durationAdd [.span l, .span r] => some (l + r)
     | .call p (.lit (.int n) :: _) => p.spanUnit.map (n * ·)
     | _ => none).mergeSort (· ≤ ·)).eraseDups
 
@@ -477,8 +525,8 @@ other time on the same side of each of those. -/
 inductive TimeUse where
   /-- `duration.to_milliseconds`: a duration read as an Int, on which arithmetic can tell any two times apart. -/
   | toMilliseconds
-  /-- A duration whose amount is no literal: a duration built from a value, or an instant moved by a duration that is
-  no literal `duration.milliseconds`, `seconds`, `minutes` or `hours` call, such as one a record or an input holds. -/
+  /-- A duration whose amount is no literal: a duration built from a value, or an instant moved by a duration of no
+  literal amount (`Expr.spanConst`), such as one a record or an input holds. -/
   | durationFromValue
   /-- `instant.diff`: a difference compared with another, or moving an instant, measures times against each other. -/
   | diff
@@ -514,7 +562,7 @@ def TimeUse.ofUses (uses : List PrimUse) : List TimeUse :=
     | .call _ (.lit _ :: _) => true
     | _ => false
   let spanAmount : PrimUse → Bool
-    | .call _ [_, .span] => true
+    | .call _ [_, .span _] => true
     | _ => false
   let fromNow : PrimUse → Bool
     | .call _ (.now :: _) => true
@@ -527,8 +575,8 @@ def TimeUse.ofUses (uses : List PrimUse) : List TimeUse :=
 
 -- The time built-ins `TimeUse.ofUses` reads: the duration constructors and `instant.add` by their arguments,
 -- `to_milliseconds` and `diff` always; `is_before` and `is_after` compare. `duration.add` needs no reading of its own:
--- an instant it moves is moved by `instant.add` with no literal duration, which `durationFromValue` lists. A new one
--- fails here until it is classified.
+-- a sum of literal durations is one (`Expr.spanConst`), and `instant.add` by any other is `durationFromValue`. A new
+-- one fails here until it is classified.
 #guard Prim.all.filter (fun p => p.module == .duration || p.module == .instant) ==
   [.durationMilliseconds, .durationSeconds, .durationMinutes, .durationHours, .durationToMilliseconds, .durationAdd,
     .instantAdd, .instantDiff, .instantIsBefore, .instantIsAfter]

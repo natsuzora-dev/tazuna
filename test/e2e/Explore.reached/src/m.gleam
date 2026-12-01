@@ -31,9 +31,21 @@ fn apply(ctx: tazuna.ApplyContext(Records), e: Event) -> Records {
     Added(n) ->
       Records(
         total: ctx.records.total + n,
-        until: Some(instant.add(ctx.now, duration.milliseconds(10))),
+        until: Some(instant.add(ctx.now, open_for())),
       )
   }
+}
+
+fn open_for() -> duration.Duration {
+  duration.add(half_open(), half_open())
+}
+
+fn half_open() -> duration.Duration {
+  duration.milliseconds(half_open_milliseconds())
+}
+
+fn half_open_milliseconds() -> Int {
+  5
 }
 
 fn add() -> tazuna.Command(Records, Event, Caller, Int, tazuna.Never) {
