@@ -4,9 +4,9 @@
 {"out":"event","time":0,"value":{"price":1,"sku":"MUG","tag":"PriceSet"}}
 {"caller":{"tag":"Customer"},"id":"2","in":"request","input":{"email":"MUG","lines":[{"quantity":1,"sku":"MUG","tag":"Line"},{"quantity":1,"sku":"MUG","tag":"Line"}],"tag":"NewOrder"},"name":"place order","time":0}
 {"out":"answer","outcome":"accepted","time":0,"to":"2"}
-{"out":"event","time":0,"value":{"email":"MUG","lines":[{"quantity":1,"sku":"MUG","tag":"Line"},{"quantity":1,"sku":"MUG","tag":"Line"}],"order":{"fresh":"id1"},"tag":"OrderPlaced","total":2}}
+{"out":"event","time":0,"value":{"email":"MUG","lines":[{"quantity":1,"sku":"MUG","tag":"Line"},{"quantity":1,"sku":"MUG","tag":"Line"}],"order":{"fresh":"id1"},"tag":"Placed","total":2}}
 {"in":"clock","time":1}
 {"caller":{"tag":"Customer"},"id":"3","in":"request","input":{"fresh":"id1"},"name":"cancel order","time":1}
 {"out":"answer","outcome":"accepted","time":1,"to":"3"}
-{"out":"event","time":1,"value":{"order":{"fresh":"id1"},"reason":{"tag":"ByCustomer"},"tag":"OrderCancelled"}}
+{"out":"event","time":1,"value":{"order":{"fresh":"id1"},"reason":{"tag":"ByCustomer"},"tag":"Voided"}}
 {"external":"mailer","id":"r1","input":{"subject":"Your order is cancelled","tag":"Mail","to":"MUG"},"name":"send","out":"request","time":1}

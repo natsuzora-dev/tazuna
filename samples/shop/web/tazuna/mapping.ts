@@ -124,8 +124,8 @@ const ordersInbound = (wrap: string): Inbound[] => [
 
 const cancelReasons: Record<string, string> = {
   customer: "ByCustomer",
-  out_of_stock: "OutOfStock",
-  payment_failed: "PaymentFailed",
+  out_of_stock: "NoStock",
+  payment_failed: "PaymentRefused",
   payment_timeout: "NotPaidInTime",
 };
 
@@ -199,16 +199,20 @@ export const mappings: Record<string, ServiceMapping> = {
     events: {
       "price.set": ({ sku, price }) => ({ tag: "PriceSet", sku, price }),
       "order.placed": ({ orderId, email, lines, total }, id) => ({
-        tag: "OrderPlaced",
+        tag: "Placed",
         order: id(orderId),
         email: specAddress(email),
         lines: lines.map(line),
         total,
       }),
-      "order.payment_requested": ({ orderId, amount }, id) => ({ tag: "PaymentDue", order: id(orderId), amount }),
-      "order.confirmed": ({ orderId }, id) => ({ tag: "OrderConfirmed", order: id(orderId) }),
+      "order.payment_requested": ({ orderId, amount }, id) => ({
+        tag: "PaymentRequested",
+        order: id(orderId),
+        amount,
+      }),
+      "order.confirmed": ({ orderId }, id) => ({ tag: "Paid", order: id(orderId) }),
       "order.cancelled": ({ orderId, reason }, id) => ({
-        tag: "OrderCancelled",
+        tag: "Voided",
         order: id(orderId),
         reason: tag(cancelReasons[reason]),
       }),

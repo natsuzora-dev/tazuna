@@ -3,7 +3,7 @@ import shop_spec/caller.{type Caller, Customer, Staff}
 import shop_spec/events.{type Line}
 import shop_spec/orders/state.{
   type Reason, type Records, type Status, AwaitingPayment, AwaitingStock,
-  ByCustomer, OrderCancelled, OrderConfirmed, OrderPlaced, PaymentDue, PriceSet,
+  ByCustomer, Paid, PaymentRequested, Placed, PriceSet, Voided,
 }
 import tazuna.{type CommandContext, type Id, type QueryContext}
 import tazuna/bag.{type Bag}
@@ -86,7 +86,7 @@ pub fn place_order() -> tazuna.Command(
           line.quantity * price_of(prices, line.sku)
         })
       Ok([
-        OrderPlaced(
+        Placed(
           order: tazuna.fresh(ctx.fresh, 0),
           email: ctx.input.email,
           lines: ctx.input.lines,
@@ -129,7 +129,7 @@ pub fn cancel_order() -> tazuna.Command(
     decide: fn(ctx: CommandContext(Records, Caller, Id)) {
       use order <- table.lookup(ctx.records.orders, ctx.input, or: NoSuchOrder)
       use <- tazuna.require(state.is_open(order.status), or: NotOpen)
-      Ok([OrderCancelled(ctx.input, ByCustomer)])
+      Ok([Voided(ctx.input, ByCustomer)])
     },
     ensures: fn(_ctx, _after) { [] },
   )
@@ -150,7 +150,7 @@ pub fn request_payment() -> tazuna.Command(
     decide: fn(ctx: CommandContext(Records, Caller, Id)) {
       use order <- table.lookup(ctx.records.orders, ctx.input, or: NoSuchOrder)
       use <- tazuna.require(order.status == AwaitingStock, or: NotAwaitingStock)
-      Ok([PaymentDue(ctx.input, order.total)])
+      Ok([PaymentRequested(ctx.input, order.total)])
     },
     ensures: fn(_ctx, _after) { [] },
   )
@@ -167,7 +167,7 @@ pub fn confirm() -> tazuna.Command(Records, state.Event, Caller, Id, Rejection) 
         order.status == AwaitingPayment,
         or: NotAwaitingPayment,
       )
-      Ok([OrderConfirmed(ctx.input)])
+      Ok([Paid(ctx.input)])
     },
     ensures: fn(_ctx, _after) { [] },
   )
@@ -190,7 +190,7 @@ pub fn cancel_for_reason() -> tazuna.Command(
       let id = ctx.input.order
       use order <- table.lookup(ctx.records.orders, id, or: NoSuchOrder)
       use <- tazuna.require(state.is_open(order.status), or: NotOpen)
-      Ok([OrderCancelled(id, ctx.input.reason)])
+      Ok([Voided(id, ctx.input.reason)])
     },
     ensures: fn(_ctx, _after) { [] },
   )

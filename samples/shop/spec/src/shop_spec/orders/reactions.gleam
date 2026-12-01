@@ -3,8 +3,7 @@ import shop_spec/events
 import shop_spec/mailer.{Mail}
 import shop_spec/orders/commands.{Cancellation}
 import shop_spec/orders/state.{
-  type Records, OrderCancelled, OrderConfirmed, OutOfStock, PaymentFailed,
-  PaymentNews, StockNews,
+  type Records, NoStock, Paid, PaymentNews, PaymentRefused, StockNews, Voided,
 }
 import tazuna.{type Id}
 import tazuna/table
@@ -24,7 +23,7 @@ pub fn checkout() -> tazuna.Reaction(Records, state.Event) {
       StockNews(events.OutOfStock(order)) -> [
         tazuna.send_command(
           command: commands.cancel_for_reason(),
-          input: Cancellation(order: order, reason: OutOfStock),
+          input: Cancellation(order: order, reason: NoStock),
           on_answer: fn(_answer) { [] },
         ),
       ]
@@ -38,13 +37,12 @@ pub fn checkout() -> tazuna.Reaction(Records, state.Event) {
       PaymentNews(events.PaymentFailed(order)) -> [
         tazuna.send_command(
           command: commands.cancel_for_reason(),
-          input: Cancellation(order: order, reason: PaymentFailed),
+          input: Cancellation(order: order, reason: PaymentRefused),
           on_answer: fn(_answer) { [] },
         ),
       ]
-      OrderConfirmed(order) ->
-        mail_about(ctx.records, order, "Your order is confirmed")
-      OrderCancelled(order, _reason) ->
+      Paid(order) -> mail_about(ctx.records, order, "Your order is confirmed")
+      Voided(order, _reason) ->
         mail_about(ctx.records, order, "Your order is cancelled")
       _ -> []
     }

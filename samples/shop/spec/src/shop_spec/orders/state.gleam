@@ -15,8 +15,8 @@ pub type Status {
 
 pub type Reason {
   ByCustomer
-  OutOfStock
-  PaymentFailed
+  NoStock
+  PaymentRefused
   NotPaidInTime
 }
 
@@ -39,10 +39,10 @@ pub type Records {
 
 pub type Event {
   PriceSet(sku: String, price: Int)
-  OrderPlaced(order: Id, email: String, lines: Bag(Line), total: Int)
-  PaymentDue(order: Id, amount: Int)
-  OrderConfirmed(order: Id)
-  OrderCancelled(order: Id, reason: Reason)
+  Placed(order: Id, email: String, lines: Bag(Line), total: Int)
+  PaymentRequested(order: Id, amount: Int)
+  Paid(order: Id)
+  Voided(order: Id, reason: Reason)
   StockNews(news: StockEvent)
   PaymentNews(news: PaymentEvent)
 }
@@ -52,7 +52,7 @@ pub fn apply(ctx: ApplyContext(Records), event: Event) -> Records {
   case event {
     PriceSet(sku, price) ->
       Records(..records, prices: table.insert(records.prices, sku, price))
-    OrderPlaced(order, email, lines, total) ->
+    Placed(order, email, lines, total) ->
       Records(
         ..records,
         orders: table.insert(
@@ -67,10 +67,10 @@ pub fn apply(ctx: ApplyContext(Records), event: Event) -> Records {
           ),
         ),
       )
-    PaymentDue(order, _amount) -> set_status(records, order, AwaitingPayment)
-    OrderConfirmed(order) -> set_status(records, order, Confirmed)
-    OrderCancelled(order, reason) ->
-      set_status(records, order, Cancelled(reason))
+    PaymentRequested(order, _amount) ->
+      set_status(records, order, AwaitingPayment)
+    Paid(order) -> set_status(records, order, Confirmed)
+    Voided(order, reason) -> set_status(records, order, Cancelled(reason))
     StockNews(_) | PaymentNews(_) -> records
   }
 }

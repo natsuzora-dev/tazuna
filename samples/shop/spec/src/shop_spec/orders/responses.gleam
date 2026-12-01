@@ -1,8 +1,6 @@
 import gleam/option.{None, Some}
 import shop_spec/orders/machines
-import shop_spec/orders/state.{
-  type Records, OrderCancelled, OrderConfirmed, OrderPlaced,
-}
+import shop_spec/orders/state.{type Records, Paid, Placed, Voided}
 import tazuna
 import tazuna/duration
 import tazuna/instant
@@ -16,22 +14,21 @@ pub fn a_placed_order_is_confirmed_or_cancelled_within_16_minutes() -> tazuna.Re
     name: "a placed order is confirmed or cancelled within 16 minutes",
     after: fn(event) {
       case event {
-        OrderPlaced(..) -> True
+        Placed(..) -> True
         _ -> False
       }
     },
     then: fn(trigger, event) {
       case trigger, event {
-        OrderPlaced(order:, ..), OrderConfirmed(order: done) -> done == order
-        OrderPlaced(order:, ..), OrderCancelled(order: done, ..) ->
-          done == order
+        Placed(order:, ..), Paid(order: done) -> done == order
+        Placed(order:, ..), Voided(order: done, ..) -> done == order
         _, _ -> False
       }
     },
     within: duration.add(state.time_to_pay(), machines.firing_bound()),
     deadline: fn(records: Records, trigger) {
       case trigger {
-        OrderPlaced(order:, ..) ->
+        Placed(order:, ..) ->
           case table.get(records.orders, order) {
             Some(found) ->
               case state.is_open(found.status) {
