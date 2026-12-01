@@ -116,7 +116,7 @@ inductive Prim where
   | declareCommand | declareQuery | declareSource | declareExternalCommand | declareExternalQuery
   | requestCommand | requestQuery | sendCommand | sendQuery | subscribe | model | scope | values | ints | strings | dates
   | outsideIds
-  | budgetQuestions | budgetScriptBytes | budgetStates | budgetUndecided
+  | budgetQuestions | budgetScriptBytes | budgetLargestScriptBytes | budgetStates | budgetTransitions | budgetUndecided
   | create | response
   | scenario | stepCommand | stepQuery | stepWait | stepTimer | stepAnswerCommand | stepAnswerQuery | stepEvent | fromMachine | fromReaction | fresh | outsideId | stepCommandThen
 deriving Repr, DecidableEq
@@ -377,7 +377,7 @@ def sig : Prim → PrimSig :=
       params := [l "to" (.dsl .source [b]), l "wrap" (kept (.fn [b] a))], ret := .dsl .subscription [a] }
   | .model =>
     { name := "model",
-      doc := "A model: the scope prove, explore and search check each service of the root module's `spec()` in, and the solver's resource limit per question, z3's deterministic `rlimit`, with which one z3 build decides the same answers on every machine. A model function is a function of the root module that takes nothing and returns a `Model`; `--model <name>` picks one, and with a single one it is the one. Each line whose verdict rests on the scope names the model and the values it rests on. `budgets` lists the counts a run may spend, each at most once: prove, explore and search print one Budget line for each count they measure (`questions`, `script_bytes` and `undecided`; explore and search also `states`), and a count over its budget fails the run. An empty list sets none.",
+      doc := "A model: the scope prove, explore and search check each service of the root module's `spec()` in, and the solver's resource limit per question, z3's deterministic `rlimit`, with which one z3 build decides the same answers on every machine. A model function is a function of the root module that takes nothing and returns a `Model`; `--model <name>` picks one, and with a single one it is the one. Each line whose verdict rests on the scope names the model and the values it rests on. `budgets` lists the counts a run may spend, each at most once: prove, explore and search print one Budget line for each count they measure (`questions`, `script_bytes`, `largest_script_bytes` and `undecided`; explore and search also `states` and `transitions`), and a count over its budget fails the run. An empty list sets none.",
       tvars := [],
       params := [l "scopes" (.list (.dsl .scope [])), l "resource_limit" .int, l "budgets" (.list (.dsl .budget []))],
       ret := .dsl .model [] }
@@ -406,6 +406,10 @@ def sig : Prim → PrimSig :=
     ⟨"script_bytes", "A budget: at most this many bytes in the scripts `questions` counts, together.", [], [l "at_most" .int], .dsl .budget [], [], false⟩
   | .budgetStates =>
     ⟨"states", "A budget: at most this many states `explore` keeps, over every service and depth together.", [], [l "at_most" .int], .dsl .budget [], [], false⟩
+  | .budgetLargestScriptBytes =>
+    ⟨"largest_script_bytes", "A budget: at most this many bytes in the largest one of the scripts `questions` counts.", [], [l "at_most" .int], .dsl .budget [], [], false⟩
+  | .budgetTransitions =>
+    ⟨"transitions", "A budget: at most this many transitions `explore` runs and checks, over every service together.", [], [l "at_most" .int], .dsl .budget [], [], false⟩
   | .budgetUndecided =>
     ⟨"undecided", "A budget: at most this many Undecided lines in the run.", [], [l "at_most" .int], .dsl .budget [], [], false⟩
   | .create =>
@@ -497,7 +501,7 @@ def all : List Prim :=
    .service, .eraseService, .command, .query, .machine, .erase, .timer, .noTimer, .lateByAtMost, .noBound, .reaction,
    .external, .externalCommand, .externalQuery, .source, .declareCommand, .declareQuery, .declareSource,
    .declareExternalCommand, .declareExternalQuery, .requestCommand, .requestQuery,
-   .sendCommand, .sendQuery, .subscribe, .model, .scope, .values, .ints, .strings, .dates, .outsideIds, .budgetQuestions, .budgetScriptBytes, .budgetStates, .budgetUndecided, .create, .response, .scenario, .stepCommand, .stepQuery, .stepWait, .stepTimer,
+   .sendCommand, .sendQuery, .subscribe, .model, .scope, .values, .ints, .strings, .dates, .outsideIds, .budgetQuestions, .budgetScriptBytes, .budgetLargestScriptBytes, .budgetStates, .budgetTransitions, .budgetUndecided, .create, .response, .scenario, .stepCommand, .stepQuery, .stepWait, .stepTimer,
    .stepAnswerCommand, .stepAnswerQuery, .stepEvent, .fromMachine, .fromReaction, .fresh, .outsideId, .stepCommandThen]
 
 theorem mem_all (p : Prim) : p ∈ all := by cases p <;> simp [all]
@@ -529,7 +533,7 @@ def module : Prim → DslModule
   | .external | .externalCommand | .externalQuery | .source | .declareCommand | .declareQuery | .declareSource
   | .declareExternalCommand | .declareExternalQuery | .requestCommand | .requestQuery | .sendCommand | .sendQuery
   | .subscribe | .model | .scope | .values | .ints | .strings | .dates | .outsideIds | .budgetQuestions
-  | .budgetScriptBytes | .budgetStates | .budgetUndecided | .create | .response | .scenario
+  | .budgetScriptBytes | .budgetLargestScriptBytes | .budgetStates | .budgetTransitions | .budgetUndecided | .create | .response | .scenario
   | .stepCommand | .stepQuery | .stepWait | .stepTimer | .stepAnswerCommand | .stepAnswerQuery | .stepEvent
   | .fromMachine | .fromReaction | .fresh | .outsideId | .stepCommandThen => .tazuna
 

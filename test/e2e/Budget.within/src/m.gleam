@@ -57,6 +57,7 @@ pub fn model() -> tazuna.Model {
     budgets: [
       tazuna.questions(at_most: 100),
       tazuna.states(at_most: 100),
+      tazuna.transitions(at_most: 100),
       tazuna.undecided(at_most: 0),
     ],
     scopes: [

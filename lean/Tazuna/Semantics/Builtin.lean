@@ -283,7 +283,9 @@ def Prim.den : (p : Prim) → (args : List Ty) → p.ok args = true → (p.ty.in
   | .outsideIds, _, _ => fun (n, ()) => .outsideIds n
   | .budgetQuestions, _, _ => fun (n, ()) => ⟨.questions, n⟩
   | .budgetScriptBytes, _, _ => fun (n, ()) => ⟨.scriptBytes, n⟩
+  | .budgetLargestScriptBytes, _, _ => fun (n, ()) => ⟨.largestScriptBytes, n⟩
   | .budgetStates, _, _ => fun (n, ()) => ⟨.states, n⟩
+  | .budgetTransitions, _, _ => fun (n, ()) => ⟨.transitions, n⟩
   | .budgetUndecided, _, _ => fun (n, ()) => ⟨.undecided, n⟩
   | .create, args, _ => fun (table, atMost, ()) =>
     { key := (Ty.param 1).inst args, value := (Ty.param 2).inst args, table, atMost }

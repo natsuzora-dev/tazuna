@@ -56,6 +56,7 @@ pub fn model() -> tazuna.Model {
     resource_limit: 50_000_000,
     budgets: [
       tazuna.questions(at_most: 1),
+      tazuna.largest_script_bytes(at_most: 1),
       tazuna.undecided(at_most: 0),
     ],
     scopes: [

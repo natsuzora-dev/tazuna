@@ -394,7 +394,7 @@ pub fn subscribe(
   panic as \"tazuna's built-ins run only in the engine\"
 }
 
-/// A model: the scope prove, explore and search check each service of the root module's `spec()` in, and the solver's resource limit per question, z3's deterministic `rlimit`, with which one z3 build decides the same answers on every machine. A model function is a function of the root module that takes nothing and returns a `Model`; `--model <name>` picks one, and with a single one it is the one. Each line whose verdict rests on the scope names the model and the values it rests on. `budgets` lists the counts a run may spend, each at most once: prove, explore and search print one Budget line for each count they measure (`questions`, `script_bytes` and `undecided`; explore and search also `states`), and a count over its budget fails the run. An empty list sets none.
+/// A model: the scope prove, explore and search check each service of the root module's `spec()` in, and the solver's resource limit per question, z3's deterministic `rlimit`, with which one z3 build decides the same answers on every machine. A model function is a function of the root module that takes nothing and returns a `Model`; `--model <name>` picks one, and with a single one it is the one. Each line whose verdict rests on the scope names the model and the values it rests on. `budgets` lists the counts a run may spend, each at most once: prove, explore and search print one Budget line for each count they measure (`questions`, `script_bytes`, `largest_script_bytes` and `undecided`; explore and search also `states` and `transitions`), and a count over its budget fails the run. An empty list sets none.
 pub fn model(
   scopes _scopes: List(Scope),
   resource_limit _resource_limit: Int,
@@ -455,8 +455,18 @@ pub fn script_bytes(at_most _at_most: Int) -> Budget {
   panic as \"tazuna's built-ins run only in the engine\"
 }
 
+/// A budget: at most this many bytes in the largest one of the scripts `questions` counts.
+pub fn largest_script_bytes(at_most _at_most: Int) -> Budget {
+  panic as \"tazuna's built-ins run only in the engine\"
+}
+
 /// A budget: at most this many states `explore` keeps, over every service and depth together.
 pub fn states(at_most _at_most: Int) -> Budget {
+  panic as \"tazuna's built-ins run only in the engine\"
+}
+
+/// A budget: at most this many transitions `explore` runs and checks, over every service together.
+pub fn transitions(at_most _at_most: Int) -> Budget {
   panic as \"tazuna's built-ins run only in the engine\"
 }
 
@@ -1155,7 +1165,9 @@ pub const builtins = [
   "tazuna.outside_ids",
   "tazuna.questions",
   "tazuna.script_bytes",
+  "tazuna.largest_script_bytes",
   "tazuna.states",
+  "tazuna.transitions",
   "tazuna.undecided",
   "tazuna.create",
   "tazuna.response",

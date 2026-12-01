@@ -46,13 +46,14 @@ def RunStop.stoppedBy (s : RunStop) : IO (Option RunStop.Cause) := do
 
 def RunStop.stopped (s : RunStop) : IO Bool := return (← s.stoppedBy).isSome
 
-/-- What a run's questions sent the solver: how many scripts, and their bytes together. An answer read from the cache
-counts as sent, so the tally is the same from an empty cache and a full one. -/
+/-- What a run's questions sent the solver: how many scripts, their bytes together, and the largest one's bytes. An
+answer read from the cache counts as sent, so the tally is the same from an empty cache and a full one. -/
 structure Tally where
   scripts : Nat := 0
   bytes : Nat := 0
+  largest : Nat := 0
 
-def Tally.add (a b : Tally) : Tally := ⟨a.scripts + b.scripts, a.bytes + b.bytes⟩
+def Tally.add (a b : Tally) : Tally := ⟨a.scripts + b.scripts, a.bytes + b.bytes, max a.largest b.largest⟩
 
 structure Solver where
   path : String
@@ -200,7 +201,7 @@ results by a digest of their inputs, so the cache keeps no script. The text hold
 seeds) and `dir` is the z3 build's (`Solver.digest`), so a raised limit or another z3 asks again. Only a decided answer is kept
 (`Answer.decided`): never output that does not read. -/
 def Solver.runKeyed (s : Solver) (dir : System.FilePath) (q : Keyed) : IO Answer := do
-  s.count ⟨1, q.bytes⟩
+  s.count ⟨1, q.bytes, q.bytes⟩
   let answerFile := dir / (q.key ++ ".answer")
   if ← answerFile.pathExists then
     return (Answer.parse (← IO.FS.readFile answerFile)).named q.names.back
@@ -273,7 +274,7 @@ def directKey (inputs name : List String) : String := Sha256.hex (frame [frame i
 numbers stands for (`DtNames.back`), to read the answer back without building the script, then what asking it sent
 the solver (`Tally`), which a run that reads the entry tallies as sent. -/
 def entryText (q : Keyed) (t : Tally) : String :=
-  q.key ++ "\n" ++ " ".intercalate (q.names.back.toList.map toString) ++ s!"\n{t.scripts} {t.bytes}"
+  q.key ++ "\n" ++ " ".intercalate (q.names.back.toList.map toString) ++ s!"\n{t.scripts} {t.bytes} {t.largest}"
 
 /-- The text key, the datatype numbers and the tally an entry holds; none for text that is no entry, such as an
 entry an engine without tallies wrote. -/
@@ -282,7 +283,7 @@ def entryOf (text : String) : Option (String × Array Nat × Tally) :=
   | [key, nums, tally] => do
     let back := (← ((nums.splitOn " ").filter (· ≠ "")).mapM String.toNat?).toArray
     match tally.splitOn " " with
-    | [n, b] => pure (key, back, ⟨← n.toNat?, ← b.toNat?⟩)
+    | [n, b, l] => pure (key, back, ⟨← n.toNat?, ← b.toNat?, ← l.toNat?⟩)
     | _ => none
   | _ => none
 

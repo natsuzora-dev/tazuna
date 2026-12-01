@@ -492,24 +492,29 @@ def SpecV.canon (s : SpecV) : SpecV where
     rw [List.flatMap_map]
     exact perm_flatMap _ fun x _ => ((List.mergeSort_perm _ _).map _).symm
 
-/-- A count a run of the model spends, which a budget bounds: the scripts its questions send the solver, their bytes,
-the states explore keeps, and its Undecided lines. Each depends on the spec, the model and the engine only. -/
+/-- A count a run of the model spends, which a budget bounds: the scripts its questions send the solver, their bytes
+together and the largest one's, the states explore keeps and the transitions it runs, and its Undecided lines. Each
+depends on the spec, the model and the engine only. -/
 inductive Measure where
-  | questions | scriptBytes | states | undecided
+  | questions | scriptBytes | largestScriptBytes | states | transitions | undecided
 deriving DecidableEq
 
 /-- The name a Budget line gives the count. -/
 def Measure.name : Measure → String
   | .questions => "questions"
   | .scriptBytes => "scriptBytes"
+  | .largestScriptBytes => "largestScriptBytes"
   | .states => "states"
+  | .transitions => "transitions"
   | .undecided => "undecided"
 
 /-- The name of the built-in that sets the count's budget. -/
 def Measure.dslName : Measure → String
   | .questions => "questions"
   | .scriptBytes => "script_bytes"
+  | .largestScriptBytes => "largest_script_bytes"
   | .states => "states"
+  | .transitions => "transitions"
   | .undecided => "undecided"
 
 /-- At most how much of one count a run of the model may spend. -/

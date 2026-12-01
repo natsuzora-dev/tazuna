@@ -869,20 +869,28 @@ def printFinals (opts : Options) (p : Proven) (later : List (String × Target ×
       if let some k := finalKind mine pr.verdict then
         printLine .final [("service", Json.str s), ("target", pr.target.json), ("verdict", Json.str k.name)]
 
+/-- What explore's searches spent, for the run's budgets: the states they kept over every service and depth, and the
+transitions they ran and checked over every service. -/
+structure ExploreSpent where
+  states : Nat
+  transitions : Nat
+
 /-- Prints one line per budget of the model the run measures, in the order of `Measure`: `Budget.within` or
-`Budget.over`. `states` is explore's count, none where the command runs no explore. An unfinished run prints none, as
-its counts are not the run's. -/
-def printBudgets (name : String) (m : ModelV) (tally : IO.Ref Tally) (states : Option Nat)
+`Budget.over`. `explored` gives explore's counts, none where the command runs no explore. An unfinished run prints
+none, as its counts are not the run's. -/
+def printBudgets (name : String) (m : ModelV) (tally : IO.Ref Tally) (explored : Option ExploreSpent)
     (unfinished : List (String × Target)) : Cmd Unit := do
   unless unfinished.isEmpty do return
   let t ← tally.get
   let undecided := (← (← read).get).undecided
-  for measure in [Measure.questions, .scriptBytes, .states, .undecided] do
+  for measure in [Measure.questions, .scriptBytes, .largestScriptBytes, .states, .transitions, .undecided] do
     let some b := m.budgets.find? (·.measure == measure) | continue
     let spent : Option Nat := match measure with
       | .questions => some t.scripts
       | .scriptBytes => some t.bytes
-      | .states => states
+      | .largestScriptBytes => some t.largest
+      | .states => explored.map (·.states)
+      | .transitions => explored.map (·.transitions)
       | .undecided => some undecided
     let some v := spent | continue
     printLine (if (v : Int) ≤ b.atMost then .budgetWithin else .budgetOver)

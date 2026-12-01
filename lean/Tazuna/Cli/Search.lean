@@ -388,7 +388,7 @@ def search (root dir path : String) (opts : Options) : Cmd Unit := do
   if opts.only.isNone then clearTraces dir
   let some e ← exploreStage cm name dir opts runStop p true | return
   let some (u, found) ← searchStage cm name dir opts runStop tally p e | return
-  printBudgets name cm.model tally (some e.states) (p.unfinished ++ e.unfinished ++ u)
+  printBudgets name cm.model tally (some e.spent) (p.unfinished ++ e.unfinished ++ u)
   printFinals opts p (e.verdicts ++ found) (p.unfinished ++ e.unfinished ++ u)
   finish runStop (p.unfinished ++ e.unfinished ++ u)
 

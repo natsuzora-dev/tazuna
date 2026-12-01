@@ -134,8 +134,7 @@ structure Explored where
   unfinished : List (String × Target)
   /-- The kind of each line explore printed about a target. -/
   verdicts : List (String × Target × Kind)
-  /-- The states its searches kept, over every service and depth, for the run's budgets. -/
-  states : Nat
+  spent : ExploreSpent
 
 /-- Writes a trace to `file` under `dir`. -/
 def writeTrace (dir file : String) (tr : TraceFile) : IO Unit := do
@@ -189,6 +188,7 @@ def exploreStage (cm : CheckedModel) (name dir : String) (opts : Options) (runSt
   let mut left : Array (String × Target) := #[]
   let mut verdicts : Array (String × Target × Kind) := #[]
   let mut states := 0
+  let mut transitions := 0
   -- A service prove did not finish keeps every pair of input kinds unfinished too: prove lists the rest.
   for (s, t) in (cm.services.filter (p.cut.contains ·.v.name)).flatMap fun sv =>
       (inputPairs c.T sv.v).map fun (a, b) => (sv.v.name, Target.pair a b) do
@@ -239,6 +239,7 @@ def exploreStage (cm : CheckedModel) (name dir : String) (opts : Options) (runSt
     let some found := found? | return ← stop s!"service {v.name}: explore's search gave nothing"
     let cov := found.coverage
     states := states + cov.levels.sum
+    transitions := transitions + cov.transitions
     let scope := exploreScope name v sc cov (timeUses v)
     let common (t : Target) := [("service", Json.str v.name), ("target", t.json)]
     let chk := c.checked v sv.mem
@@ -294,7 +295,8 @@ def exploreStage (cm : CheckedModel) (name dir : String) (opts : Options) (runSt
         else unwriteTrace dir file
       verdicts := verdicts.push (v.name, t, .explore kind)
       printLine (.explore kind) (common t ++ fields)
-  return some { left := left.toList, unfinished := unfinished.toList, verdicts := verdicts.toList, states }
+  let spent : ExploreSpent := ⟨states, transitions⟩
+  return some { left := left.toList, unfinished := unfinished.toList, verdicts := verdicts.toList, spent }
 
 /-- The `explore` command: the prove stage, then the explore stage for the targets prove left. -/
 def explore (root dir path : String) (opts : Options) : Cmd Unit := do
@@ -302,7 +304,7 @@ def explore (root dir path : String) (opts : Options) : Cmd Unit := do
   let some p ← proveStage cm name opts runStop tally | return
   if opts.only.isNone then clearTraces dir
   let some e ← exploreStage cm name dir opts runStop p false | return
-  printBudgets name cm.model tally (some e.states) (p.unfinished ++ e.unfinished)
+  printBudgets name cm.model tally (some e.spent) (p.unfinished ++ e.unfinished)
   printFinals opts p e.verdicts (p.unfinished ++ e.unfinished)
   finish runStop (p.unfinished ++ e.unfinished)
 
