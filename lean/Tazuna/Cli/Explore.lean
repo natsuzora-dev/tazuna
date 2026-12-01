@@ -226,13 +226,14 @@ def exploreStage (cm : CheckedModel) (name dir : String) (opts : Options) (runSt
         for (k1, k2) in places do
           commutes := commutes.push (pr.target, owns[k1], owns[k2])
     let checks := commutes.toList.map (·.2)
-    let task ← IO.asTask (prio := .dedicated)
-      (pure (search c.T v tries sc.exploreDepthNat sc.exploreStatesNat checks))
+    -- A thunk, so the search runs in the task: `IO.asTask (pure (search ..))` evaluated the search before the task
+    -- started, and the deadline's timer then never won.
+    let task := Task.spawn (prio := .dedicated) fun _ => search c.T v tries sc.exploreDepthNat sc.exploreStatesNat checks
     let ended : SearchEnd v ← match runStop.deadline with
-      | none => pure (.found (← IO.ofExcept (← IO.wait task)))
+      | none => pure (.found (← IO.wait task))
       | some d =>
         let timer ← IO.asTask (prio := .dedicated) (IO.sleep (d - (← IO.monoMsNow)).toUInt32)
-        IO.ofExcept (← IO.waitAny [task.map (·.map SearchEnd.found), timer.map (·.map fun _ => SearchEnd.deadline)])
+        IO.ofExcept (← IO.waitAny [task.map (.ok ∘ SearchEnd.found), timer.map (·.map fun _ => SearchEnd.deadline)])
     let found ← match ended with
       | .found f => pure f
       | .deadline =>

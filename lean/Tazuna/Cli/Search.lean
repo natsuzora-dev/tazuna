@@ -194,11 +194,10 @@ def searchDepths {α : Type} (what : String) (ds : Array (Task (Option (Depth s)
         | .error e => return e
         | .ok none => pure ()
         | .ok (some cube) => chunk := chunk ++ [cube]
-      let tasks ← chunk.mapM fun cube => IO.asTask (ask cube) (prio := .dedicated)
-      for t in tasks do discard <| IO.wait t
+      let answers ← waitAll (← chunk.mapM fun cube => IO.asTask (ask cube) (prio := .dedicated))
       let mut next := []
-      for ((ps, _), t) in chunk.zip tasks do
-        match ← IO.ofExcept (← IO.wait t) with
+      for ((ps, _), a) in chunk.zip answers do
+        match a with
         | .error e => return e
         | .ok (.found a) => return .ok (.found d a)
         | .ok .unsat => outcomes := outcomes.insert ps true
@@ -232,12 +231,7 @@ def breakAnyDead {L : Layout} {T : List TypeDecl} {P : List AnySite} {v : Servic
   let ts ← xs.mapM fun e => IO.asTask (prio := .dedicated) do
     allUnsat solver cache inputs
       [(["breaks", service, e.inp.place an], Thunk.mk fun _ => some (e.ask.ask (breakAnyT e.inp e.ask.t.out)))]
-  let mut out := #[]
-  for t in ts do
-    match ← IO.ofExcept (← IO.wait t) with
-    | .error m => return .error m
-    | .ok u => out := out.push u
-  return .ok out.toList
+  return (← waitAll ts).mapM id
 
 /-- What one target's job found: a behavior target's search, or a break target's. -/
 inductive Searched where

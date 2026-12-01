@@ -234,6 +234,12 @@ def runAll (solver : Solver) (jobs : Nat) (xs : Array Job) : IO Unit := do
     | .ok () => pure ()
     | .error e => throw e
 
+/-- Every task's result, in order, after all have ended: a batch is read only whole, so which results the reader
+sees, and where it stops at an error, does not depend on which task ended first. -/
+def waitAll {α : Type} (ts : List (Task (Except IO.Error α))) : IO (List α) := do
+  let rs ← ts.mapM fun t => (IO.wait t : IO _)
+  rs.mapM IO.ofExcept
+
 /-- `f` holding one of the pool's permits, which bound the jobs of a kind running at once. -/
 def withPermit {α : Type} (pool : Std.Semaphore) (f : IO α) : IO α := do
   IO.wait (← pool.acquire).result!
