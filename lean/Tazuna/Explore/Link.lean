@@ -139,7 +139,7 @@ theorem pendingKey_read {P : List AnySite} (hP : SitesUnique P) (hR : ∀ c c', 
       | command => exact .command
     | query f => cases ens' with
       | query g =>
-        simp only [Ensures.get?, Option.map_some, Option.getD_some] at hens
+        simp only [ensuresKey] at hens
         exact .query (funKey_read hP hR hsh (hp.ensures f rfl).1 (hq.ensures g rfl).1 (hp.ensures f rfl).2
           (fun c h => hx c (.inl (.inr ⟨f, by simp [Ensures.get?], h⟩))) (fun c h => hy c (.inl (.inr ⟨g, by simp [Ensures.get?], h⟩))) hens)
   · exact funKey_read hP hR hsh hp.onAnswer.1 hq.onAnswer.1 hp.onAnswer.2 (fun c h => hx c (.inr h))

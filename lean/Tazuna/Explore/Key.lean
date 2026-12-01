@@ -109,13 +109,16 @@ def senderKey (σ : Nat → Nat) (δ : Int) : Sender → Erl
   | .machine n ⟨t, k⟩ => .tuple [.bin n, tyKey t, Ty.canonBy σ δ t k]
   | .reaction n => .bin n
 
--- A command's answers keep no rules: no `ensures` is a meaning, not a fallback.
-set_option linter.tazuna.silentDefault false in
+/-- A query's `ensures` as a term; a command's answers keep no rules, so its place holds the empty atom. -/
+def ensuresKey (σ : Nat → Nat) (δ : Int) {i o : Ty} : {j : Option Ty} → Ensures Fun i o j → Erl
+  | _, .command => .atom ""
+  | _, .query f => funKey σ δ f
+
 /-- A pending request as a term, its wire id renamed by `ω`. -/
 def pendingKey (σ : Nat → Nat) (ω : Nat → Nat) (δ : Int) {e : Ty} (p : Pending e) : Erl :=
   .tuple [.int (ω p.id), senderKey σ δ p.sender, .bin p.external, .bin p.request.name,
     .tuple [tyKey p.request.input, tyKey p.request.output, .list (p.request.rejection.toList.map tyKey)],
-    Ty.canonBy σ δ p.request.input p.request.value, (p.request.ensures.get?.map (funKey σ δ)).getD (.atom ""),
+    Ty.canonBy σ δ p.request.input p.request.value, ensuresKey σ δ p.request.ensures,
     funKey σ δ p.request.onAnswer]
 
 def senderCtrs : Sender → List Nat
