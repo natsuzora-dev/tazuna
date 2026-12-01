@@ -105,12 +105,13 @@ for a model of a cube's question, stopping at the first, whose decoded run `play
 (`Cover`): one per pick of its last step, and a cube with no answer splits on the step before its fixed ones, in pick
 order. Each cube is what `cube` builds on the run of its unfixed steps; one whose last pick is `dead`, or that asks no
 goal, needs no question. The cubes are asked `cubeChunk` at a time, and the first of a batch with a model is the one
-taken, even over an earlier cube of the batch that would split, so the questions and the run found do not depend on
-timing but do on `cubeChunk`. A cube with every step fixed and no answer leaves the depth undecided. A refused encoding
-of a depth's run ends the search undecided; a refused input kind (which the script then lacks) leaves it undecided
-unless a model is found. Where every depth's cubes have no model, the driver writes a certificate of each depth's tree
-(`certOf`), and the search reads unreached only where the checker accepts it (`certOk`); else the driver is wrong, an
-engine bug, as is a cube its depth's run rules out. `what` names the search in an engine bug's message. -/
+taken, even over an earlier cube of the batch that would split, and every cube of a batch is waited for, so the
+questions, their count and the run found do not depend on timing but do on `cubeChunk`. A cube with every step fixed
+and no answer leaves the depth undecided. A refused encoding of a depth's run ends the search undecided; a refused
+input kind (which the script then lacks) leaves it undecided unless a model is found. Where every depth's cubes have
+no model, the driver writes a certificate of each depth's tree (`certOf`), and the search reads unreached only where
+the checker accepts it (`certOk`); else the driver is wrong, an engine bug, as is a cube its depth's run rules out.
+`what` names the search in an engine bug's message. -/
 def searchDepths {α : Type} (what : String) (ds : Array (Task (Option (Depth s))))
     (cube : CubeFn s.v s.senv.nT) (dead : PickKind s.v → Bool) (play : List (Input s.v) → Except String α) :
     IO (Except String (SearchResult α)) := do
@@ -194,6 +195,9 @@ def searchDepths {α : Type} (what : String) (ds : Array (Task (Option (Depth s)
         | .ok none => pure ()
         | .ok (some cube) => chunk := chunk ++ [cube]
       let tasks ← chunk.mapM fun cube => IO.asTask (ask cube) (prio := .dedicated)
+      -- The whole batch ends before any answer is read, so a model in an early cube cannot end the run before a later
+      -- cube's question is counted.
+      for t in tasks do discard <| IO.wait t
       let mut next := []
       for ((ps, _), t) in chunk.zip tasks do
         match ← IO.ofExcept (← IO.wait t) with
