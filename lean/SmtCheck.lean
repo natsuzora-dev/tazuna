@@ -418,7 +418,7 @@ def bothE : Expr bothG [] (.fn [Ty.reactionCtx recordsT, .int] (.list (.dsl .eff
 
 def bothSvc : ServiceV :=
   { cascSvc 1 with commands := [{ twiceC with name := "dbl" }, { twiceC with name := "inc" }],
-                   reactions := [⟨"both", ⟨⟨[], ⟨⟨"m.f33", 1⟩, _, bothDefs, rfl, bothE⟩, ()⟩, rfl⟩⟩] }
+                   reactions := [⟨"both", ⟨⟨[], ⟨⟨"m.f33", 1⟩, _, bothDefs, rfl, bothE⟩, ()⟩, rfl, rfl⟩⟩] }
 
 def perSendCheck : IO Bool := do
   let owns := (svcLayout bothSvc 2).owns

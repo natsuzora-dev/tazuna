@@ -329,7 +329,7 @@ def Expr.handles {Γ : List Ty} {t : Ty} : Expr G Γ t → List HandleSite
   | .let_ e body | .bin _ e body => Expr.handles e ++ Expr.handles body
   | .case e cs _ => Expr.handles e ++ Clauses.handles cs
   | .list items => Items.handles items
-  | .close _ env _ _ body | .closeEffect _ env _ _ body => Exprs.handles env ++ Expr.handles body
+  | .close _ env _ _ body | .closeEffect _ env _ _ _ body => Exprs.handles env ++ Expr.handles body
 def Exprs.handles {Γ ts : List Ty} : Exprs G Γ ts → List HandleSite
   | .nil => []
   | .cons e es => Expr.handles e ++ Exprs.handles es
@@ -393,7 +393,7 @@ def Expr.primUses (want : Prim → Bool) {Γ : List Ty} {t : Ty} : Expr G Γ t �
   | .let_ e body | .bin _ e body => Expr.primUses want e ++ Expr.primUses want body
   | .case e cs _ => Expr.primUses want e ++ Clauses.primUses want cs
   | .list items => Items.primUses want items
-  | .close _ env _ _ body | .closeEffect _ env _ _ body => Exprs.primUses want env ++ Expr.primUses want body
+  | .close _ env _ _ body | .closeEffect _ env _ _ _ body => Exprs.primUses want env ++ Expr.primUses want body
 def Exprs.primUses (want : Prim → Bool) {Γ ts : List Ty} : Exprs G Γ ts → List (Prim × Option Lit)
   | .nil => []
   | .cons e es => Expr.primUses want e ++ Exprs.primUses want es

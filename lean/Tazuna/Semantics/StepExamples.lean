@@ -12,9 +12,9 @@ def Fun.closed {t : Ty} (body : Expr [] [] t) (ht : t.isData = true := by rfl) :
 
 /-- A kept function that returns effects, whose source is a closed expression without definitions, as examples write
 one. -/
-def EffectFun.closed {ps : List Ty} {r : Ty} (body : Expr [] [] (.fn ps r)) (hps : (Ty.tuple ps).isData = true := by rfl) :
-    EffectFun ps r :=
-  ⟨⟨[], ⟨⟨"", 0⟩, [], .nil, rfl, body⟩, ()⟩, hps⟩
+def EffectFun.closed {ps : List Ty} {r : Ty} (body : Expr [] [] (.fn ps r)) (hps : (Ty.tuple ps).isData = true := by rfl)
+    (hr : r.isData = false := by rfl) : EffectFun ps r :=
+  ⟨⟨[], ⟨⟨"", 0⟩, [], .nil, rfl, body⟩, ()⟩, hps, hr⟩
 
 end Tazuna.Ir
 

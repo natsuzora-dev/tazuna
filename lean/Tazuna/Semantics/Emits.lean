@@ -223,7 +223,7 @@ def Expr.evs {Γ : List Ty} {t : Ty} : Expr G Γ t → List Nat
   | .let_ e body | .bin _ e body => Expr.evs e ++ Expr.evs body
   | .case e cs _ => Expr.evs e ++ Clauses.evs cs
   | .list items => Items.evs items
-  | .close _ env _ _ body | .closeEffect _ env _ _ body => Exprs.evs env ++ Expr.evs body
+  | .close _ env _ _ body | .closeEffect _ env _ _ _ body => Exprs.evs env ++ Expr.evs body
 def Exprs.evs {Γ ts : List Ty} : Exprs G Γ ts → List Nat
   | .nil => []
   | .cons e es => Expr.evs e ++ Exprs.evs es
@@ -439,7 +439,7 @@ theorem Expr.ok {Γ : List Ty} {t : Ty} : (e : Expr G Γ t) → (∀ k ∈ e.evs
     show Ok i okV _ (Expr.eval D D.eval body (Ty.up _ hΓ (Ty.down _ hΓ (Exprs.eval D D.eval env ρ))))
     erw [Ty.up_down]
     exact Expr.ok body (sub_r hs) _ (Exprs.ok env (sub_l hs) ρ hρ)
-  | .closeEffect _ env hΓ _ body, hs, ρ, hρ => by
+  | .closeEffect _ env hΓ _ _ body, hs, ρ, hρ => by
     intro xs hxs
     show Ok i okV _ (Expr.eval D D.eval body (Ty.up _ hΓ (Ty.down _ hΓ (Exprs.eval D D.eval env ρ))) xs)
     erw [Ty.up_down]

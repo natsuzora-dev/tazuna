@@ -480,7 +480,7 @@ theorem Expr.reach {Γ : List Ty} {t : Ty} : (e : Expr G Γ t) → (∀ s ∈ e.
   | .neg _, _, _, _, _ => trivial
   | .prim p args h, _, _, _, _ => Prim.reach P p args h
   | .close site env hΓ ht body, hs, _, _, _ => hs _ List.mem_cons_self
-  | .closeEffect _ _ _ _ body, hs, hu, _, _ =>
+  | .closeEffect _ _ _ _ _ body, hs, hu, _, _ =>
     ⟨hs _ List.mem_cons_self, fun s h => by
       simp only [Closure.uses, Expr.uses, Expr.usesWith, List.mem_append, List.mem_flatMap] at h
       rcases h with h | ⟨i, hi, h⟩

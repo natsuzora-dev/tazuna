@@ -292,7 +292,7 @@ partial def usesE {G Γ : List Ty} {t : Ty} (d : Nat) : Expr G Γ t → List Nat
   | .case e cs _ => usesE d e ++ usesC d cs
   | .list items => usesI d items
   | .bin _ l r => usesE d l ++ usesE d r
-  | .close _ env _ _ _ | .closeEffect _ env _ _ _ => usesEs d env
+  | .close _ env _ _ _ | .closeEffect _ env _ _ _ _ => usesEs d env
 partial def usesEs {G Γ : List Ty} {ts : List Ty} (d : Nat) : Exprs G Γ ts → List Nat
   | .nil => []
   | .cons e es => usesE d e ++ usesEs d es
@@ -684,7 +684,9 @@ partial def elabSlot (sc : Scope) (t : Ty) (src : Slot T G (ctx sc)) : E (Expr G
     return ← coerce cx pos t (.dsl .closure [u]) k
   if let .dsl .effectClosure [.fn ps r] := t then
     let k ← elabKept sc (.fn ps r) pos src fun site env hΓ body =>
-      if hps : (Ty.tuple ps).isData = true then pure (.closeEffect site env hΓ hps body)
+      if hps : (Ty.tuple ps).isData = true then
+        if hr : r.isData = false then pure (.closeEffect site env hΓ hps hr body)
+        else fail pos s!"internal: a kept function returning effects returns {showTy T r}, which is data"
       else refuse .structureValue pos s!"a function the spec keeps takes {showTy T (.tuple ps)}, which holds a \
         structure value, and a structure value has no constant"
     return ← coerce cx pos t (.dsl .effectClosure [.fn ps r]) k

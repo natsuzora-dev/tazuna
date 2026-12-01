@@ -362,7 +362,7 @@ theorem Expr.inside : {Γ : List Ty} → {t : Ty} → (e : Expr G Γ t) → ∀ 
         (fun x hx => by simp [Expr.handles, hx])
     · exact (Expr.inside body c h).mono (fun u hu => by simp [Expr.tys, hu]) (fun x hx => by simp [Expr.sites, hx])
         (fun x hx => by simp [Expr.handles, hx])
-  | _, _, @Expr.closeEffect _ _ Γ' ps r site env hΓ hps body, c, h => by
+  | _, _, @Expr.closeEffect _ _ Γ' ps r site env hΓ hps _ body, c, h => by
     simp only [Expr.sites, List.cons_append, List.mem_cons] at h
     rcases h with rfl | h
     · exact ⟨fun u hu => by simp [Expr.tys, Exprs.tys_types env u hu], fun u hu => by simp [Expr.tys, hu],
@@ -462,7 +462,7 @@ theorem Expr.globals_inside : {Γ : List Ty} → {t : Ty} → (e : Expr G Γ t) 
     · exact .inr hi
     · exact .inl (Exprs.globals_inside env s h i hi)
     · exact .inr (Expr.globals_inside body s h i hi)
-  | _, _, .closeEffect _ env _ _ body, s, h, i, hi => by
+  | _, _, .closeEffect _ env _ _ _ body, s, h, i, hi => by
     simp only [Expr.sites, List.mem_cons, List.mem_append] at h; simp only [Expr.globals, List.mem_append]
     rcases h with (rfl | h) | h
     · exact .inr hi
@@ -823,7 +823,7 @@ theorem Site.code_ofService (c : CheckedSpec) {v : ServiceV} {bnd : BoundsV v.re
     fun σ hσ => by
   obtain ⟨r, hr, hsr⟩ := hr
   exact AnySite.code_ofService c _ (sites_ofService c hv _ hs) hr (Expr.uses_closed nested_sites hsr)
-    (Expr.uses_closed nested_handles hsr) (fun x hx => List.mem_append_right _ (List.mem_flatMap.2 ⟨_, List.mem_filter.2 ⟨hsr, s.ht⟩, hx⟩))
+    (Expr.uses_closed nested_handles hsr) (fun x hx => List.mem_append_right _ (List.mem_flatMap.2 ⟨⟨Γ, t, s⟩, mem_dataSites.2 hsr, hx⟩))
     (phFree_of_data _ s.ht) σ ((codesOk_free Γ (phFrees_of_data _ s.hΓ) σ).1 hσ)
 
 /-- A kept function the step runs, at a site of a checked spec's program, has a code with no layout gap behind it in

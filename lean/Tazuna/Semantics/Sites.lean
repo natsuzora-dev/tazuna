@@ -10,7 +10,7 @@ with its fields (`PendingShape.pending`), the form a symbolic state holds it in.
 namespace Tazuna.Ir
 
 /-- A site of either kind (`Expr.close`, `Expr.closeEffect`): where a kept function is written, with its type and
-source. The kinds differ only in typing evidence, which the type itself decides (`sitesOf`). -/
+source. The kinds differ only in typing evidence, which the type itself decides (`dataSites`). -/
 abbrev AnySite := (Γ : List Ty) × (t : Ty) × Source Γ t
 
 section
@@ -28,7 +28,7 @@ def Expr.sites {Γ : List Ty} {t : Ty} : Expr G Γ t → List AnySite
   | .case e cs _ => Expr.sites e ++ Clauses.sites cs
   | .list items => Items.sites items
   | @Expr.close _ _ Γ' t' site env hΓ _ body => ⟨Γ', t', ⟨site, G, D, hΓ, body⟩⟩ :: Exprs.sites env ++ Expr.sites body
-  | @Expr.closeEffect _ _ Γ' ps r site env hΓ _ body =>
+  | @Expr.closeEffect _ _ Γ' ps r site env hΓ _ _ body =>
     ⟨Γ', .fn ps r, ⟨site, G, D, hΓ, body⟩⟩ :: Exprs.sites env ++ Expr.sites body
 def Exprs.sites {Γ ts : List Ty} : Exprs G Γ ts → List AnySite
   | .nil => []
@@ -63,7 +63,7 @@ def Expr.globals {Γ : List Ty} {t : Ty} : Expr G Γ t → List Nat
   | .let_ e body | .bin _ e body => Expr.globals e ++ Expr.globals body
   | .case e cs _ => Expr.globals e ++ Clauses.globals cs
   | .list items => Items.globals items
-  | .close _ env _ _ body | .closeEffect _ env _ _ body => Exprs.globals env ++ Expr.globals body
+  | .close _ env _ _ body | .closeEffect _ env _ _ _ body => Exprs.globals env ++ Expr.globals body
 def Exprs.globals {Γ ts : List Ty} : Exprs G Γ ts → List Nat
   | .nil => []
   | .cons e es => Expr.globals e ++ Exprs.globals es
@@ -188,7 +188,7 @@ def Expr.sends {Γ : List Ty} {t : Ty} : Expr G Γ t → List SendSite
   | .let_ e body | .bin _ e body => Expr.sends e ++ Expr.sends body
   | .case e cs _ => Expr.sends e ++ Clauses.sends cs
   | .list items => Items.sends items
-  | .close _ env _ _ body | .closeEffect _ env _ _ body => Exprs.sends env ++ Expr.sends body
+  | .close _ env _ _ body | .closeEffect _ env _ _ _ body => Exprs.sends env ++ Expr.sends body
 def Exprs.sends {Γ ts : List Ty} : Exprs G Γ ts → List SendSite
   | .nil => []
   | .cons e es => Expr.sends e ++ Exprs.sends es
@@ -227,16 +227,37 @@ theorem Defs.uses_sub {α : Type} (f : Collect α) : {G : List Ty} → (D : Defs
 theorem Ty_same_rfl (t : Ty) : Ty.same t t = some ⟨rfl⟩ := by
   obtain ⟨x, e⟩ := Option.isSome_iff_exists.1 (Ty_same_self t); rw [e]
 
-/-- The sites of the type `t`, each a site whose function is data: none where `t` is no data, as the type of a kept
-function returning effects is not. -/
+/-- The sites whose function is data, each as a `Site`: the kept functions an answer can reach and a pending entry
+can hold. A kept function returning effects is no data (`Expr.closeEffect`), so its sites are not among them. -/
+def dataSites (sites : List AnySite) : List ((Γ : List Ty) × (t : Ty) × Site Γ t) :=
+  sites.filterMap fun ⟨Γ, t, s⟩ => if ht : t.isData then some ⟨Γ, t, ⟨s, ht⟩⟩ else none
+
+theorem mem_dataSites {sites : List AnySite} {x : (Γ : List Ty) × (t : Ty) × Site Γ t} :
+    x ∈ dataSites sites ↔ (⟨x.1, x.2.1, x.2.2.toSource⟩ : AnySite) ∈ sites := by
+  obtain ⟨Γ, t, ⟨s, ht⟩⟩ := x
+  simp only [dataSites, List.mem_filterMap]
+  constructor
+  · rintro ⟨⟨Γ', u, s'⟩, hm, hs⟩
+    split at hs
+    · simp only [Option.some.injEq, Sigma.mk.injEq] at hs
+      obtain ⟨rfl, hs⟩ := hs
+      simp only [heq_eq_eq, Sigma.mk.injEq] at hs
+      obtain ⟨rfl, hs⟩ := hs
+      cases hs
+      exact hm
+    · cases hs
+  · intro h
+    exact ⟨_, h, by simp [ht]⟩
+
+/-- The data sites of the type `t`. -/
 def sitesOf (sites : List AnySite) (t : Ty) : List ((Γ : List Ty) × Site Γ t) :=
-  if ht : t.isData then sites.filterMap fun ⟨Γ, u, s⟩ => (Ty.same u t).map fun ⟨h⟩ => ⟨Γ, ⟨h ▸ s, ht⟩⟩ else []
+  (dataSites sites).filterMap fun ⟨Γ, u, s⟩ => (Ty.same u t).map fun ⟨h⟩ => ⟨Γ, h ▸ s⟩
 
 /-- A site is one of the sites of its type exactly when its source is one of `sites`. -/
 theorem mem_sitesOf {sites : List AnySite} {t : Ty} {x : (Γ : List Ty) × Site Γ t} :
     x ∈ sitesOf sites t ↔ (⟨x.1, t, x.2.toSource⟩ : AnySite) ∈ sites := by
-  obtain ⟨Γ, ⟨s, ht⟩⟩ := x
-  simp only [sitesOf, ht, ↓reduceDIte, List.mem_filterMap]
+  obtain ⟨Γ, s⟩ := x
+  simp only [sitesOf, List.mem_filterMap]
   constructor
   · rintro ⟨⟨Γ', u, s'⟩, hm, hs⟩
     cases hu : Ty.same u t with
@@ -246,9 +267,9 @@ theorem mem_sitesOf {sites : List AnySite} {t : Ty} {x : (Γ : List Ty) × Site 
       simp only [hu, Option.map_some, Option.some.injEq, Sigma.mk.injEq] at hs
       obtain ⟨rfl, hs⟩ := hs
       cases hs
-      exact hm
+      exact mem_dataSites.1 hm
   · intro h
-    exact ⟨_, h, by simp [Ty_same_rfl]⟩
+    exact ⟨⟨Γ, t, s⟩, mem_dataSites.2 h, by simp [Ty_same_rfl]⟩
 
 theorem mem_sitesOf_self {sites : List AnySite} {t : Ty} {f : Fun t} (h : (⟨f.Γ, t, f.source⟩ : AnySite) ∈ sites) :
     (⟨f.Γ, f.toSite⟩ : (Γ : List Ty) × Site Γ t) ∈ sitesOf sites t :=
@@ -383,7 +404,7 @@ def SendSite.handlesIn (w : SendSite) (H : List HandleSite) : List HandleSite :=
 /-- The sends a function of the step can run: its own, and those of each kept function it uses that an answer or an
 own command's result can reach: one whose function is data, as an `on_answer` is. -/
 def rootSends (r : AnyClosure) : List SendSite :=
-  r.2.uses sendsC ++ ((r.2.uses sitesC).filter (·.2.1.isData)).flatMap fun s => s.2.2.body.uses sendsC s.2.2.defs
+  r.2.uses sendsC ++ (dataSites (r.2.uses sitesC)).flatMap fun s => s.2.2.body.uses sendsC s.2.2.defs
 
 /-- The handles the service's own sends can name: each send's own, or for a send whose handle is no global called in
 place, every handle of the function it is in. Every own effect of the service names one of these. -/

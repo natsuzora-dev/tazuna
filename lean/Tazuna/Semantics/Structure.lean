@@ -34,6 +34,7 @@ structure Fun (t : Ty) extends Closure t where
 it has no data meaning: its meaning is its source's value (`EffectFun.apply`). -/
 structure EffectFun (ps : List Ty) (r : Ty) extends Closure (.fn ps r) where
   hps : (Ty.tuple ps).isData = true
+  hr : r.isData = false
 
 /-- The site a kept function is written at. -/
 abbrev Fun.toSite {t : Ty} (f : Fun t) : Site f.Γ t := ⟨f.source, f.ht⟩

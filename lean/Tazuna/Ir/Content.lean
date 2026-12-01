@@ -64,7 +64,7 @@ def ofExpr {Γ : List Ty} {t : Ty} : Expr G Γ t → CT
   | .prim p args _ => .node s!"prim {reprStr p}{String.join (args.map (" " ++ tyText T ·))}" []
   | @Expr.close _ _ Γ' _ site env _ _ body =>
     .close site s!"close{String.join (Γ'.map (" " ++ tyText T ·))}" (ofExprs env) (ofExpr body)
-  | @Expr.closeEffect _ _ Γ' _ _ site env _ _ body =>
+  | @Expr.closeEffect _ _ Γ' _ _ site env _ _ _ body =>
     .close site s!"closeEffect{String.join (Γ'.map (" " ++ tyText T ·))}" (ofExprs env) (ofExpr body)
 def ofExprs {Γ ts : List Ty} : Exprs G Γ ts → List CT
   | .nil => []

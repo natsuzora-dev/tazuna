@@ -83,9 +83,8 @@ def checkedOf {r : Ir.Ty} (p : Ir.Program r) (s : Ir.SpecV) (modelFindings : Lis
     for (k, message) in findings do
       printLine (.illegal k) [("message", Json.str (context ++ message))]
   if hP : Ir.SitesUnique p.defs.sites then
-    -- The table-key rule reads the captures of sites whose function is data, which a pending entry can hold; no state
-    -- holds a kept function that returns effects (`Illegal.tableKey`).
-    let captures := p.defs.sites.filterMap fun ⟨Γ, t, s⟩ => if t.isData then some (s.site, Γ) else none
+    -- The table-key rule reads the captures of data sites, which a pending entry can hold (`Illegal.tableKey`).
+    let captures := (Ir.dataSites p.defs.sites).map fun ⟨Γ, _, s⟩ => (s.site, Γ)
     -- No proof reads the callers rule, a send it misses still being a fault (`Fault.invalidEffect`), nor the ruleName,
     -- caseName and outsideIdName rules. The computedRuleName rule gives `Checked.literalRules`.
     let callerFindings := s.services.flatMap (fun v => v.callerRules ++ v.ruleNameRules) ++ s.caseNameRules p.types ++

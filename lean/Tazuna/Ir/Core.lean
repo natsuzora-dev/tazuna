@@ -182,9 +182,11 @@ inductive Expr (G : List Ty) : List Ty → Ty → Type
   | close {Γ Γ' t} (site : SiteId) (env : Exprs G Γ Γ') (hΓ : (Ty.tuple Γ').isData = true) (ht : t.isData = true)
       (body : Expr G Γ' t) : Expr G Γ (.dsl .closure [t])
   /-- A function a structure value keeps that takes data and returns effects (a machine's `effect`, a reaction's
-  `react`): its source `body` over the values `env` it captures, named by `site` as `close` names one. -/
+  `react`): its source `body` over the values `env` it captures, named by `site` as `close` names one. Its result is no
+  data, so the function is none either and its sites are told from `close`'s by their type. -/
   | closeEffect {Γ Γ' ps r} (site : SiteId) (env : Exprs G Γ Γ') (hΓ : (Ty.tuple Γ').isData = true)
-      (hps : (Ty.tuple ps).isData = true) (body : Expr G Γ' (.fn ps r)) : Expr G Γ (.dsl .effectClosure [.fn ps r])
+      (hps : (Ty.tuple ps).isData = true) (hr : r.isData = false) (body : Expr G Γ' (.fn ps r)) :
+      Expr G Γ (.dsl .effectClosure [.fn ps r])
 inductive Exprs (G : List Ty) : List Ty → List Ty → Type
   | nil {Γ} : Exprs G Γ []
   | cons {Γ t ts} (e : Expr G Γ t) (es : Exprs G Γ ts) : Exprs G Γ (t :: ts)
@@ -236,9 +238,9 @@ def Expr.mapSitesM {Γ : List Ty} {t : Ty} : Expr G Γ t → m (Expr G Γ t)
   | .close s env hΓ ht b => do
     let s ← f s
     return .close s (← Exprs.mapSitesM env) hΓ ht (← Expr.mapSitesM b)
-  | .closeEffect s env hΓ hps b => do
+  | .closeEffect s env hΓ hps hr b => do
     let s ← f s
-    return .closeEffect s (← Exprs.mapSitesM env) hΓ hps (← Expr.mapSitesM b)
+    return .closeEffect s (← Exprs.mapSitesM env) hΓ hps hr (← Expr.mapSitesM b)
 def Exprs.mapSitesM {Γ ts : List Ty} : Exprs G Γ ts → m (Exprs G Γ ts)
   | .nil => pure .nil
   | .cons e es => return .cons (← Expr.mapSitesM e) (← Exprs.mapSitesM es)

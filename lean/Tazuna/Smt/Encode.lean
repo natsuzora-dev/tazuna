@@ -1280,7 +1280,7 @@ def Expr.tys {Γ : List Ty} {t : Ty} : Expr G Γ t → List Ty
   | .tuple es => t :: Exprs.tys es
   | .bin _ l r => t :: Expr.tys l ++ Expr.tys r
   | .not e | .neg e => t :: Expr.tys e
-  | .close _ env _ _ body | .closeEffect _ env _ _ body => t :: Exprs.tys env ++ Expr.tys body
+  | .close _ env _ _ body | .closeEffect _ env _ _ _ body => t :: Exprs.tys env ++ Expr.tys body
   | .int _ | .str _ | .bool _ | .var _ | .global _ | .prim .. => [t]
 def Exprs.tys {Γ : List Ty} {ts : List Ty} : Exprs G Γ ts → List Ty
   | .nil => []
@@ -1314,7 +1314,7 @@ def Expr.lits {Γ : List Ty} {t : Ty} : Expr G Γ t → List (Ty × Nat)
   | .call f args => if f.scenarioPrim then [] else Expr.lits f ++ Exprs.lits args
   | .let_ e body | .bin _ e body => Expr.lits e ++ Expr.lits body
   | .case e cs _ => Expr.lits e ++ Clauses.lits cs
-  | .close _ env _ _ body | .closeEffect _ env _ _ body => Exprs.lits env ++ Expr.lits body
+  | .close _ env _ _ body | .closeEffect _ env _ _ _ body => Exprs.lits env ++ Expr.lits body
   | .int _ | .str _ | .bool _ | .var _ | .global _ | .prim .. => []
 def Exprs.lits {Γ : List Ty} {ts : List Ty} : Exprs G Γ ts → List (Ty × Nat)
   | .nil => []
