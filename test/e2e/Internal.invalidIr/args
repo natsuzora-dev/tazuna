@@ -1,1 +1,2 @@
-check other
+check other --ir ir.json
+check m --ir duplicate-key.json

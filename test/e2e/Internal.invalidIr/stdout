@@ -1,1 +1,2 @@
 {"kind":"Internal.invalidIr","message":"the IR's root is m.spec, but the launcher was asked for other"}
+{"kind":"Internal.invalidIr","message":"not JSON: offset 125: the key constants appears twice"}

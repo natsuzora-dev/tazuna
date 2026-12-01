@@ -5,8 +5,8 @@
 # stdout and exit with the code in its exit file. Each line of args is one run in that copy, as a kind whose lines one
 # root module cannot all reach needs: stdout holds the runs' lines in order, and exit is the last run's code. A case with written/ must leave a directory written/ equal to it,
 # as explore and search write their traces there; a case with old/ starts with it as written/, the traces an earlier
-# run left. A kind no spec can reach (a converter or launcher bug) has an ir.json instead of src/, which the engine
-# reads directly.
+# run left. A kind no spec can reach (a converter or launcher bug) has IR files instead of src/, ir.json among them, and
+# each line of args runs the engine directly in the case's directory, naming its IR with --ir.
 # Every line a case expects names a kind and carries only the fields explain names for it, and each target an explore
 # or search line names ends with exactly one Target.final line.
 # Usage: test/e2e/check <the kinds executable> <engine> <the Gleam package's build/dev directory>
@@ -38,9 +38,14 @@ for dir in */; do
     continue
   fi
   if [ -f "$case/ir.json" ]; then
-    code=0
-    # shellcheck disable=SC2046 # the line's words
-    out=$(set -f && "$engine" $(cat "$case/args") --ir "$case/ir.json") || code=$?
+    out=
+    while IFS= read -r run || [ -n "$run" ]; do
+      code=0
+      # shellcheck disable=SC2086 # the line's words
+      lines=$(cd "$case" && set -f && "$engine" $run) || code=$?
+      out=${out:+$out
+}$lines
+    done <"$case/args"
     [ "$out" = "$(cat "$case/stdout")" ] || { printf 'e2e: %s printed\n%s\n' "$case" "$out"; status=1; }
     [ "$code" = "$(cat "$case/exit")" ] || { echo "e2e: $case exited $code, expected $(cat "$case/exit")"; status=1; }
     continue

@@ -3,6 +3,7 @@ import Tazuna.Ir.Load
 import Tazuna.Semantics.Checked
 import Tazuna.Semantics.Equivariance
 import Tazuna.Semantics.GenTarget
+import Tazuna.Trace.Line
 
 /-! The `check` command: it loads the IR, evaluates the spec and reports each broken structure rule. Every other
 command runs it first. -/
@@ -39,11 +40,13 @@ def invalidIr (e : Ir.Elab.LoadError) : Cmd Unit :=
       (e.pos.map fun p => [("line", Json.num p.line), ("col", Json.num p.col)]).getD [] ++
       [("message", Json.str e.message)])
 
-/-- The IR at `path` as JSON, when it reads and its root module is `root`; otherwise none, and the line is printed. -/
+/-- The IR at `path` as JSON, when it reads and its root module is `root`; otherwise none, and the line is printed.
+It is read as a trace line is (`Trace.Wire.parse`): an object that names a key twice, which Lean's own parser reads as
+its last value, and a number that is no integer are refused, as the converter writes neither. -/
 def readIr (root path : String) : Cmd (Option Json) := do
   let text ← IO.FS.readFile path
-  let result : Except Ir.Elab.LoadError Json := match Json.parse text with
-    | .ok j => match j.getObjValAs? String "root" with
+  let result : Except Ir.Elab.LoadError Json := match Trace.Wire.parse text with
+    | .ok w => let j := w.toJson; match j.getObjValAs? String "root" with
       | .ok r =>
         if r == root ++ ".spec" then .ok j
         else .error ⟨none, none, s!"the IR's root is {r}, but the launcher was asked for {root}", none⟩
