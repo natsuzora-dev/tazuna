@@ -43,11 +43,11 @@ gleam run -m tazuna -- prove todo_spec
 A root module can define more models, such as a larger one for a nightly run, and `--model <name>` picks one.
 
 `prove` prints one line per target and input kind.
-The targets here are the invariant `every title is not empty`, the reminder's invariant `a due reminder went out`, each `ensures` rule, the `cascade` bound, the effect `remind`, the order of two `remind` effects, and the response.
+The targets here are the invariant `no title is empty`, the reminder's invariant `a due reminder went out`, each `ensures` rule, the `cascade` bound, the effect `remind`, the order of two `remind` effects, and the response.
 The first line says that the initial records keep the invariant:
 
 ```json
-{"assumes":[],"kind":"Prove.proved","service":"todo","step":"init","target":{"rule":"every title is not empty","tag":"invariant"}}
+{"assumes":[],"kind":"Prove.proved","service":"todo","step":"init","target":{"rule":"no title is empty","tag":"invariant"}}
 ```
 
 The other 33 step lines read `Prove.withinBounds`, and the command exits 0.
@@ -55,7 +55,7 @@ No step breaks its target while the state fits the model's slots, but a step can
 Each line's `scope` names the model and lists those bounds.
 
 The reminder runs as a job that a deployment schedules once a minute, so it goes out up to a minute after its time.
-The machine's timer says so with `firing: tazuna.late_by_at_most(duration.minutes(1))`, and every line about the service lists that bound in `assumes`.
+The machine's timer says so with `firing: tazuna.late_by_at_most(firing_bound())`, and every line about the service lists that bound in `assumes`.
 A clock line that moves time more than a minute past a waiting reminder's time is refused, so `prove` and `explore` look only at runs that keep the bound, and `verify` reads a log that breaks it as a mismatch.
 
 The response `an added task is reminded or done within 61 minutes` reads `Prove.withinBounds` as well, at each input kind.
@@ -85,7 +85,7 @@ Later runs compare the trace with that snapshot:
 ```
 
 In the snapshot, `open tasks` answers `1` after the completion.
-At 3600000 it shows two clock lines. The first only moves time; the second names the reminder it fires, `{"in":"clock","key":{"fresh":"id2"},"machine":"reminder","time":3600000}`, and is followed by one `ReminderDue` event and one request to `mailer`.
+At 3600000 it shows two clock lines. The first only moves time; the second names the reminder it fires, `{"in":"clock","key":{"fresh":"id2"},"machine":"reminder","time":3600000}`, and is followed by one `Reminded` event and one request to `mailer`.
 
 ## Write inputs for an implementation
 
@@ -158,7 +158,7 @@ To see a failure, change `state.dueAt <= now` to `state.dueAt < now` in `web/tod
 33 traces fail, most of them pair traces, because the clock line that fires the reminder is at its deadline exactly:
 
 ```json
-{"actual":[],"cause":"window","expected":["{\"out\":\"event\",\"time\":3600000,\"value\":{\"tag\":\"ReminderDue\",\"task\":{\"fresh\":\"task-2\"},\"title\":\"Call the bank\"}}","{\"external\":\"mailer\",\"id\":\"?r1\",\"input\":{\"subject\":\"Call the bank\",\"tag\":\"Mail\"},\"name\":\"send\",\"out\":\"request\",\"time\":3600000}"],"kind":"Verify.differs","line":16,"trace":"traces/remind the open task.jsonl"}
+{"actual":[],"cause":"window","expected":["{\"out\":\"event\",\"time\":3600000,\"value\":{\"tag\":\"Reminded\",\"task\":{\"fresh\":\"task-2\"},\"title\":\"Call the bank\"}}","{\"external\":\"mailer\",\"id\":\"?r1\",\"input\":{\"subject\":\"Call the bank\",\"tag\":\"Mail\"},\"name\":\"send\",\"out\":\"request\",\"time\":3600000}"],"kind":"Verify.differs","line":16,"trace":"traces/remind the open task.jsonl"}
 ```
 
 ## Read a line you do not know

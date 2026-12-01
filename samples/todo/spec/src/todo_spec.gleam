@@ -25,7 +25,7 @@ pub type Records {
 pub type Event {
   Added(task: Id, title: String)
   Completed(task: Id)
-  ReminderDue(task: Id, title: String)
+  Reminded(task: Id, title: String)
 }
 
 pub type Caller {
@@ -87,7 +87,7 @@ fn apply(ctx: ApplyContext(Records), event: Event) -> Records {
         ),
       ))
     Completed(id) -> Records(tasks: table.remove(records.tasks, id))
-    ReminderDue(id, _title) ->
+    Reminded(id, _title) ->
       case table.get(records.tasks, id) {
         Some(task) ->
           Records(tasks: table.insert(
@@ -151,7 +151,7 @@ fn remind() -> tazuna.Command(Records, Event, Caller, Id, Rejection) {
     accepts: fn(_id) { [] },
     decide: fn(ctx: CommandContext(Records, Caller, Id)) {
       use task <- table.lookup(ctx.records.tasks, ctx.input, or: NoSuchTask)
-      Ok([ReminderDue(ctx.input, task.title)])
+      Ok([Reminded(ctx.input, task.title)])
     },
     ensures: fn(_ctx, _after) { [] },
   )
@@ -169,7 +169,7 @@ fn open_tasks() -> tazuna.Query(Records, Caller, Nil, Int) {
 }
 
 /// One instance per open task. At the task's `remind_at`, the reminder runs
-/// `remind`, so the log shows the reminder as a `ReminderDue` event.
+/// `remind`, so the log shows the reminder as a `Reminded` event.
 fn reminder() -> tazuna.Machine(Records, Event, Id, Phase) {
   tazuna.machine(
     name: "reminder",
@@ -223,7 +223,7 @@ fn firing_bound() -> duration.Duration {
 fn mail() -> tazuna.Reaction(Records, Event) {
   tazuna.reaction(name: "mail", react: fn(_ctx, event) {
     case event {
-      ReminderDue(_id, title) -> [
+      Reminded(_id, title) -> [
         tazuna.request_command(
           command: send(),
           input: Mail(subject: title),
@@ -238,7 +238,7 @@ fn mail() -> tazuna.Reaction(Records, Event) {
 fn invariants(records: Records) -> tazuna.Rules {
   [
     #(
-      "every title is not empty",
+      "no title is empty",
       table.all(records.tasks, satisfying: fn(_id, task) { task.title != "" }),
     ),
   ]
@@ -258,7 +258,7 @@ fn an_added_task_is_reminded_or_done_within_61_minutes() -> tazuna.Response(
     },
     then: fn(trigger, event) {
       case trigger, event {
-        Added(task:, ..), ReminderDue(task: reminded, ..) -> reminded == task
+        Added(task:, ..), Reminded(task: reminded, ..) -> reminded == task
         Added(task:, ..), Completed(task: done) -> done == task
         _, _ -> False
       }

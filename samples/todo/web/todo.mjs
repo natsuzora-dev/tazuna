@@ -18,7 +18,7 @@ export function createTodo(record) {
 
   const remind = (task) => {
     const { title } = tasks.get(task);
-    event({ tag: "ReminderDue", task, title });
+    event({ tag: "Reminded", task, title });
     out({
       out: "request",
       external: "mailer",

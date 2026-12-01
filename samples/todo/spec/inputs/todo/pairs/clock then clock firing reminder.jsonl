@@ -4,5 +4,5 @@
 {"out":"event","time":0,"value":{"tag":"Added","task":{"fresh":"id1"},"title":"Buy milk"}}
 {"in":"clock","time":1}
 {"in":"clock","key":{"fresh":"id1"},"machine":"reminder","time":3600000}
-{"out":"event","time":3600000,"value":{"tag":"ReminderDue","task":{"fresh":"id1"},"title":"Buy milk"}}
+{"out":"event","time":3600000,"value":{"tag":"Reminded","task":{"fresh":"id1"},"title":"Buy milk"}}
 {"external":"mailer","id":"r1","input":{"subject":"Buy milk","tag":"Mail"},"name":"send","out":"request","time":3600000}
