@@ -3,6 +3,7 @@
 # variant can silently equal its base.
 budgeted-unproved e2e/Prove.unproved/src budgeted-unproved
 budgeted-reached e2e/Search.reached/src budgeted-reached
+budgeted-batched e2e/Search.reached/src budgeted-reached batched
 budgeted-unsettled e2e/Search.unsettled/src budgeted-unsettled
 default-limit e2e/Search.unsettled/src default-limit
 edited determinism/edits/src edited

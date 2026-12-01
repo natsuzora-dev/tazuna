@@ -1,0 +1,65 @@
+--- m.gleam
++++ m.gleam
+@@ -70,6 +70,9 @@
+         tazuna.values(of: tazuna.declare_command(check()), try: [
+           tazuna.ints([1]),
+         ]),
++        tazuna.values(of: tazuna.declare_command(check_again()), try: [
++          tazuna.ints([1]),
++        ]),
+       ],
+     ),
+   ])
+@@ -154,6 +157,7 @@
+       tazuna.declare_command(open()),
+       tazuna.declare_command(mark()),
+       tazuna.declare_command(check()),
++      tazuna.declare_command(check_again()),
+     ],
+     machines: [],
+     reactions: [],
+@@ -200,6 +204,44 @@
+ fn check() -> tazuna.Command(Marks, MarkEvent, Caller, Int, Miss) {
+   tazuna.command(
+     name: "check",
++    callers: [tazuna.Outside(User)],
++    accepts: fn(_n: Int) { [] },
++    decide: fn(ctx: CommandContext(Marks, Caller, Int)) {
++      case ctx.records.h, ctx.records.at {
++        Some(h), Some(at) ->
++          case
++            instant.is_after(
++              instant.add(ctx.now, duration.milliseconds(30)),
++              at,
++            )
++            && instant.is_after(
++              at,
++              instant.add(ctx.now, duration.milliseconds(10)),
++            )
++            && instant.is_before(
++              instant.add(ctx.now, duration.milliseconds(200)),
++              h,
++            )
++            && instant.is_after(
++              instant.add(ctx.now, duration.milliseconds(210)),
++              h,
++            )
++          {
++            True -> Ok([Hit])
++            False -> Error(Miss)
++          }
++        _, _ -> Error(Miss)
++      }
++    },
++    ensures: fn(_ctx, _records) { [] },
++  )
++}
++
++/// A second command that hits as `check` does, so the cubes of a depth whose last step hits hold two that need the
++/// solver, asked in one batch.
++fn check_again() -> tazuna.Command(Marks, MarkEvent, Caller, Int, Miss) {
++  tazuna.command(
++    name: "check_again",
+     callers: [tazuna.Outside(User)],
+     accepts: fn(_n: Int) { [] },
+     decide: fn(ctx: CommandContext(Marks, Caller, Int)) {
