@@ -43,8 +43,8 @@ pub fn spec() -> tazuna.Spec {
 pub fn model() -> tazuna.Model {
   tazuna.model(
     resource_limit: 50_000_000,
-    // Each budget was fixed before its first measurement from the wall times in
-    // ../performance-budget (prove 120 s, explore 90 s, search 90 s at --jobs 4).
+    // Each budget was fixed before its first measurement from the reference wall
+    // times in ../wall-times (prove 120 s, explore 90 s, search 90 s at --jobs 4).
     budgets: [
       // 120 s of prove at --jobs 4 is 480 solver-seconds, and the 3-services
       // bench's questions average 0.12 s of wall time each at --jobs 4, so about

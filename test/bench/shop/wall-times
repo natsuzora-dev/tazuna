@@ -1,0 +1,10 @@
+# The shop bench's reference wall times in seconds, for an Apple M2 laptop, z3 on PATH, --jobs 4 and an empty cache.
+# test/bench/performance-budget prints each beside its stage's wall time and never fails on one, as wall time differs
+# by machine. The counts that fail a run are the budgets on the spec's model.
+check.seconds 5
+prove.cold.seconds 120
+prove.cached.seconds 10
+# explore alone: the explore run, from prove's cache, less the cached prove run.
+explore.seconds 90
+# prove, explore and search from an empty cache.
+search.seconds 300
