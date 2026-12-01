@@ -12,10 +12,9 @@ out=$3
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 cp -R "$here/$1/src" "$work/"
-ebin=$(printf '%s ' "$repo"/gleam/build/dev/erlang/*/ebin)
 code=0
-(cd "$work" && TAZUNA_ENGINE="$engine" erl -noshell -pa $ebin -eval 'tazuna:main()' -extra search m traces --jobs 4 \
-  >search.jsonl) || code=$?
+(cd "$work" && TAZUNA_ENGINE="$engine" erl -noshell -pa "$repo"/gleam/build/dev/erlang/*/ebin -eval 'tazuna:main()' \
+  -extra search m traces --jobs 4 >search.jsonl) || code=$?
 [ -s "$work/search.jsonl" ] || { echo "search-answers: search printed nothing (exit $code)"; exit 1; }
 mkdir -p "$out"
 echo "$code" >"$out/exit"

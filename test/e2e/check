@@ -14,14 +14,14 @@ set -eu
 cd "$(dirname "$0")"
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
-kinds=$work/kinds
-"$1" >"$kinds"
+kinds_exe=$1
 engine=$2
 dev=$3
-ebin=$(printf '%s ' "$dev"/erlang/*/ebin)
-launch() { erl -noshell -pa $ebin -eval 'tazuna:main()' -extra "$@"; }
+kinds=$work/kinds
+"$kinds_exe" >"$kinds"
+launch() { erl -noshell -pa "$dev"/erlang/*/ebin -eval 'tazuna:main()' -extra "$@"; }
 status=0
-"$1" --lines */stdout || status=1
+"$kinds_exe" --lines */stdout || status=1
 while read -r kind; do
   [ -d "$kind" ] || { echo "e2e: kind $kind has no case. Add the directory test/e2e/$kind."; status=1; }
 done <"$kinds"
@@ -38,7 +38,10 @@ for dir in */; do
     out=
     while IFS= read -r run || [ -n "$run" ]; do
       code=0
-      lines=$(cd "$case" && set -f && "$engine" $run) || code=$?
+      set -f
+      set -- $run
+      set +f
+      lines=$(cd "$case" && "$engine" "$@") || code=$?
       out=${out:+$out
 }$lines
     done <"$case/args"
@@ -54,7 +57,10 @@ for dir in */; do
   out=
   while IFS= read -r run || [ -n "$run" ]; do
     code=0
-    lines=$(cd "$work/$case" && set -f && TAZUNA_ENGINE="$engine" launch $run </dev/null) || code=$?
+    set -f
+    set -- $run
+    set +f
+    lines=$(cd "$work/$case" && TAZUNA_ENGINE="$engine" launch "$@" </dev/null) || code=$?
     out=${out:+$out
 }$lines
   done <"$case/args"
