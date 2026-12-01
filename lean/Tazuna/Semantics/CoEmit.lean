@@ -684,7 +684,7 @@ theorem effectAt_items {m : MachineV v.records v.event} (key : m.key.den0) (st :
   intro eff heff o ho
   have h := (EffectFun.co_ok (i := prelude.length) (okV := fun _ => True) (ok := fun _ => true) (by decide)
     (fun _ => ⟨fun _ => rfl, fun _ => trivial⟩) m.effect (oks_true _ _)
-    (.inl (key, st, records, now, ()), ()) (oks_true _ _)).2 _ rfl _ rfl
+    (.inl (records, key, st, now, ()), ()) (oks_true _ _)).2 _ rfl _ rfl
   exact h.1 eff (Option.mem_toList.2 heff) o ho
 
 /-- Every effect a clock line's timer starts is an effect a machine's `effect` starts. -/

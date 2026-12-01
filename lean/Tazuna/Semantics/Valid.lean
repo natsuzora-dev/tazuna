@@ -62,7 +62,7 @@ theorem command_begin (hv : v.Equivariant) {s : State v} (hs : StateSupp s) (hb 
         (x.decide.fn (ctx s s.records c i, ())) := fun P hP => by
     have hA := ha0 P (hP.mono (Nat.le_succ _))
     exact ((hv.self P).commands x hx).decide.fn _ _
-      ⟨⟨hA.1.1.1, hi P (hP.mono (Nat.le_succ _)), hc P (hP.mono (Nat.le_succ _)), PBij.point_of_eq hP.1 rfl, hP.2 _ (Nat.lt_succ_self _),
+      ⟨⟨hA.1.1.1, hc P (hP.mono (Nat.le_succ _)), hi P (hP.mono (Nat.le_succ _)), PBij.point_of_eq hP.1 rfl, hP.2 _ (Nat.lt_succ_self _),
         trivial⟩, trivial⟩
   have ha1 : Below Acc.Self (s.fresh + 1) ({ state := { s with fresh := s.fresh + 1 } } : Acc v) :=
     below_fresh (ha0.mono (Nat.le_succ _))

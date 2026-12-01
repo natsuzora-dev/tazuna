@@ -18,29 +18,29 @@ the state the instance enters (`initial` for a new one), only where it enters on
 def keyFits (S : Ty → Nat) (m : MachineV r e) (insts : List (Step.Instance m)) (recs : r.den0) (tnow : Int)
     (ev : e.den0) (k : m.key.den0) : Prop :=
   match insts.find? ((Ty.semWith Dsl.base m.key).2 k ·.key) with
-  | some i => m.on.appFits S (.inl (i.key, i.state, recs, tnow, ()), ev, ()) ∧
-    match m.on.fn (.inl (i.key, i.state, recs, tnow, ()), ev, ()) with
-    | .inr (.inl (s, ())) => m.effect.appFits S (.inl (k, s, recs, tnow, ()), ())
+  | some i => m.on.appFits S (.inl (recs, i.key, i.state, tnow, ()), ev, ()) ∧
+    match m.on.fn (.inl (recs, i.key, i.state, tnow, ()), ev, ()) with
+    | .inr (.inl (s, ())) => m.effect.appFits S (.inl (recs, k, s, tnow, ()), ())
     | _ => True
-  | none => m.effect.appFits S (.inl (k, m.initial, recs, tnow, ()), ())
+  | none => m.effect.appFits S (.inl (recs, k, m.initial, tnow, ()), ())
 
 end
 
 section
 variable {L : Layout} {T : List TypeDecl} {M : Model} {r e : Ty}
 
-theorem ctx_rels (m : MachineV r e) {x : (Ty.machineCtx m.key m.state r).den0} {cx : Code _}
-    (hcx : Smt.Rel M L _ (Ty.up _ m.ctx_data x) cx) (h : (Ty.tuple [Ty.machineCtx m.key m.state r]).isData = true) :
-    Smt.Rels M L [Ty.machineCtx m.key m.state r] (Ty.up (.tuple [_]) h (x, ())) (cx, ()) := by
-  show Smt.Rel M L _ (Ty.up (.tuple [Ty.machineCtx m.key m.state r]) h (x, ())).1 cx ∧ True
+theorem ctx_rels (m : MachineV r e) {x : (Ty.machineCtx r m.key m.state).den0} {cx : Code _}
+    (hcx : Smt.Rel M L _ (Ty.up _ m.ctx_data x) cx) (h : (Ty.tuple [Ty.machineCtx r m.key m.state]).isData = true) :
+    Smt.Rels M L [Ty.machineCtx r m.key m.state] (Ty.up (.tuple [_]) h (x, ())) (cx, ()) := by
+  show Smt.Rel M L _ (Ty.up (.tuple [Ty.machineCtx r m.key m.state]) h (x, ())).1 cx ∧ True
   erw [Ty.up_tuple _ _ _ m.ctx_data rfl]; exact ⟨hcx, trivial⟩
 
-theorem ctx_ev_rels (m : MachineV r e) {x : (Ty.machineCtx m.key m.state r).den0} {ev : e.den0} {cx : Code _}
+theorem ctx_ev_rels (m : MachineV r e) {x : (Ty.machineCtx r m.key m.state).den0} {ev : e.den0} {cx : Code _}
     {evc : Code e} (hcx : Smt.Rel M L _ (Ty.up _ m.ctx_data x) cx) (hev : Smt.Rel M L e (Ty.up _ m.event_data ev) evc)
-    (h : (Ty.tuple [Ty.machineCtx m.key m.state r, e]).isData = true) :
-    Smt.Rels M L [Ty.machineCtx m.key m.state r, e] (Ty.up (.tuple [_, _]) h (x, ev, ())) (cx, evc, ()) := by
-  show Smt.Rel M L _ (Ty.up (.tuple [Ty.machineCtx m.key m.state r, e]) h (x, ev, ())).1 cx ∧
-    Smt.Rels M L [e] (Ty.up (.tuple [Ty.machineCtx m.key m.state r, e]) h (x, ev, ())).2 (evc, ())
+    (h : (Ty.tuple [Ty.machineCtx r m.key m.state, e]).isData = true) :
+    Smt.Rels M L [Ty.machineCtx r m.key m.state, e] (Ty.up (.tuple [_, _]) h (x, ev, ())) (cx, evc, ()) := by
+  show Smt.Rel M L _ (Ty.up (.tuple [Ty.machineCtx r m.key m.state, e]) h (x, ev, ())).1 cx ∧
+    Smt.Rels M L [e] (Ty.up (.tuple [Ty.machineCtx r m.key m.state, e]) h (x, ev, ())).2 (evc, ())
   erw [Ty.up_tuple _ _ _ m.ctx_data (by simp [Ty.isData, Ty.isDatas, m.event_data])]
   refine ⟨hcx, ?_⟩
   show Smt.Rel M L _ (Ty.up (.tuple [e]) (by simp [Ty.isData, Ty.isDatas, m.event_data]) (ev, ())).1 evc ∧ True
@@ -48,10 +48,10 @@ theorem ctx_ev_rels (m : MachineV r e) {x : (Ty.machineCtx m.key m.state r).den0
 
 /-- The exactness of the two codes a reaction slot applies, at related arguments. -/
 structure ReactExact (m : MachineV r e) (rc : ReactCode m) : Prop where
-  on : ∀ (x : (Ty.machineCtx m.key m.state r).den0) (ev : e.den0) cx evc,
+  on : ∀ (x : (Ty.machineCtx r m.key m.state).den0) (ev : e.den0) cx evc,
     Smt.Rel M L _ (Ty.up _ m.ctx_data x) cx → Smt.Rel M L e (Ty.up _ m.event_data ev) evc →
     ∀ o c, rc.on (cx, evc, ()) = .ok (o, c) → (Holds M c ↔ m.on.appFits L.count (x, ev, ()))
-  effect : ∀ (x : (Ty.machineCtx m.key m.state r).den0) cx, Smt.Rel M L _ (Ty.up _ m.ctx_data x) cx →
+  effect : ∀ (x : (Ty.machineCtx r m.key m.state).den0) cx, Smt.Rel M L _ (Ty.up _ m.ctx_data x) cx →
     ∀ o c, rc.effect (cx, ()) = .ok (o, c) → (Holds M c ↔ m.effect.appFits L.count (x, ()))
 
 /-- One occupied slot of the instances bag, holding the key `k`: its condition holds exactly when the functions the
@@ -132,7 +132,7 @@ theorem react_at_exact (m : MachineV r e) (hpl : m.key.plain = true) (rc : React
       refine ⟨(hx.on _ _ _ _ hocx hev o c1 h5).1 hc1, ?_⟩
       have hoo := on_app m hon hocx hev h5 hc1
       have hot := (rel_term (need_ok.1 h6) _).1 hoo
-      cases hon' : m.on.fn (.inl (i.key, i.state, recs, tnow, ()), ev, ()) with
+      cases hon' : m.on.fn (.inl (recs, i.key, i.state, tnow, ()), ev, ()) with
       | inl u => trivial
       | inr x => match x with
         | .inl (s', ()) =>
@@ -153,7 +153,7 @@ theorem react_at_exact (m : MachineV r e) (hpl : m.key.plain = true) (rc : React
       refine ⟨hc1, ?_⟩
       have hoo := on_app m hon hocx hev h5 hc1
       have hot := (rel_term (need_ok.1 h6) _).1 hoo
-      cases hon' : m.on.fn (.inl (i.key, i.state, recs, tnow, ()), ev, ()) with
+      cases hon' : m.on.fn (.inl (recs, i.key, i.state, tnow, ()), ev, ()) with
       | inl u =>
         rw [hon'] at hot
         have hnext : ot.denote M = .ctor dn 0 [] := next_rel m hdn _ _ hot
@@ -187,7 +187,7 @@ theorem reactExact_of (m : MachineV r e) (he : e.isFn = false) {rc : ReactCode m
   cases pure_ok.1 hrc
   obtain ⟨hc1, hc23⟩ := (holds_andT _ _).1 hcrc
   obtain ⟨hc2, hc4⟩ := (holds_andT _ _).1 hc23
-  have hctx : ∀ t ∈ [Ty.machineCtx m.key m.state r], t.isFn = false := by simp [Ty.machineCtx, Ty.isFn]
+  have hctx : ∀ t ∈ [Ty.machineCtx r m.key m.state], t.isFn = false := by simp [Ty.machineCtx, Ty.isFn]
   refine ⟨fun x ev cx evc hcx hev o c h => ?_, fun x cx hcx o c h => ?_⟩
   · refine m.on.app_exact g2 hc2 (fun t ht => ?_) _ _ (ctx_ev_rels m hcx hev _) h
     simp only [List.mem_cons, List.not_mem_nil, or_false] at ht

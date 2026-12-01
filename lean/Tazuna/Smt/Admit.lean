@@ -215,14 +215,14 @@ def ownOriginT (c : Ty) : Except Refusal Term := ctorOf L (Ty.origin c) 1 []
 
 /-- The context a command's functions read, from the terms of the records, the input, the caller, the time and the
 fresh counter. -/
-def encodeCtx {r i c : Ty} (records now fresh caller input : Term) : Except Refusal (Code (Ty.ctx r i c)) := do
-  let ctx ← ctorOf L (Ty.ctx r i c) 0 [records, input, caller, now, fresh]
-  Code.ofDataE (Ty.ctx r i c) (Term.share ctx)
+def encodeCtx {r i c : Ty} (records now fresh caller input : Term) : Except Refusal (Code (Ty.ctx r c i)) := do
+  let ctx ← ctorOf L (Ty.ctx r c i) 0 [records, caller, input, now, fresh]
+  Code.ofDataE (Ty.ctx r c i) (Term.share ctx)
 
 /-- The context a query's `resolve` reads: a command's without the fresh counter, since a query makes no ids. -/
-def encodeQueryCtx {r i c : Ty} (records now caller input : Term) : Except Refusal (Code (Ty.queryCtx r i c)) := do
-  let ctx ← ctorOf L (Ty.queryCtx r i c) 0 [records, input, caller, now]
-  Code.ofDataE (Ty.queryCtx r i c) (Term.share ctx)
+def encodeQueryCtx {r i c : Ty} (records now caller input : Term) : Except Refusal (Code (Ty.queryCtx r c i)) := do
+  let ctx ← ctorOf L (Ty.queryCtx r c i) 0 [records, caller, input, now]
+  Code.ofDataE (Ty.queryCtx r c i) (Term.share ctx)
 
 end
 
@@ -367,37 +367,37 @@ theorem rules_broken {rs : Term} {rules : List (String × Term)} (hr : ruleTerms
 
 /-- The context a step builds for a command, read at the level codes relate to. -/
 theorem up_ctx {v : ServiceV} {r i c : Ty} (hr : r.isData = true) (hi : i.isData = true)
-    (hc : (Ty.origin c).isData = true) (h : (Ty.ctx r i c).isData = true) (s : State v) (records : r.den0)
+    (hc : (Ty.origin c).isData = true) (h : (Ty.ctx r c i).isData = true) (s : State v) (records : r.den0)
     (caller : (Ty.origin c).den0) (input : i.den0) :
     Ty.up _ h (Step.ctx s records caller input) =
-      Alts.inj (vs := [[r, i, Ty.origin c, .point .ms, .dsl .fresh []]]) ⟨0, by simp⟩
-        (Ty.up r hr records, Ty.up i hi input, Ty.up _ hc caller, s.now, s.fresh, ()) := by
+      Alts.inj (vs := [[r, Ty.origin c, i, .point .ms, .dsl .fresh []]]) ⟨0, by simp⟩
+        (Ty.up r hr records, Ty.up _ hc caller, Ty.up i hi input, s.now, s.fresh, ()) := by
   unfold Step.ctx
-  refine (Ty.up_inl 5 [r, i, c] [r, i, Ty.origin c, .point .ms, .dsl .fresh []] [] h
+  refine (Ty.up_inl 5 [r, c, i] [r, Ty.origin c, i, .point .ms, .dsl .fresh []] [] h
     (by simp [Ty.isData, Ty.isDatas, hr, hi, hc]) _).trans ?_
   show Sum.inl _ = Sum.inl _
   congr 1
   refine (Ty.up_tuple _ _ _ hr (by simp [Ty.isData, Ty.isDatas, hi, hc]) _).trans (congrArg _ ?_)
-  refine (Ty.up_tuple _ _ _ hi (by simp [Ty.isData, Ty.isDatas, hc]) _).trans (congrArg _ ?_)
-  refine (Ty.up_tuple _ _ _ hc (by simp [Ty.isData, Ty.isDatas]) _).trans (congrArg _ ?_)
+  refine (Ty.up_tuple _ _ _ hc (by simp [Ty.isData, Ty.isDatas, hi]) _).trans (congrArg _ ?_)
+  refine (Ty.up_tuple _ _ _ hi (by simp [Ty.isData, Ty.isDatas]) _).trans (congrArg _ ?_)
   refine (Ty.up_tuple _ _ _ rfl (by simp [Ty.isData, Ty.isDatas]) _).trans (congrArg _ ?_)
   exact (Ty.up_tuple _ _ _ (by simp [Ty.isData]) rfl _)
 
 /-- The context a step builds for a query, read at the level codes relate to. -/
 theorem up_queryCtx {v : ServiceV} {r i c : Ty} (hr : r.isData = true) (hi : i.isData = true)
-    (hc : (Ty.origin c).isData = true) (h : (Ty.queryCtx r i c).isData = true) (s : State v) (records : r.den0)
+    (hc : (Ty.origin c).isData = true) (h : (Ty.queryCtx r c i).isData = true) (s : State v) (records : r.den0)
     (caller : (Ty.origin c).den0) (input : i.den0) :
     Ty.up _ h (Step.queryCtx s records caller input) =
-      Alts.inj (vs := [[r, i, Ty.origin c, .point .ms]]) ⟨0, by simp⟩
-        (Ty.up r hr records, Ty.up i hi input, Ty.up _ hc caller, s.now, ()) := by
+      Alts.inj (vs := [[r, Ty.origin c, i, .point .ms]]) ⟨0, by simp⟩
+        (Ty.up r hr records, Ty.up _ hc caller, Ty.up i hi input, s.now, ()) := by
   unfold Step.queryCtx
-  refine (Ty.up_inl 10 [r, i, c] [r, i, Ty.origin c, .point .ms] [] h
+  refine (Ty.up_inl 10 [r, c, i] [r, Ty.origin c, i, .point .ms] [] h
     (by simp [Ty.isData, Ty.isDatas, hr, hi, hc]) _).trans ?_
   show Sum.inl _ = Sum.inl _
   congr 1
   refine (Ty.up_tuple _ _ _ hr (by simp [Ty.isData, Ty.isDatas, hi, hc]) _).trans (congrArg _ ?_)
-  refine (Ty.up_tuple _ _ _ hi (by simp [Ty.isData, Ty.isDatas, hc]) _).trans (congrArg _ ?_)
-  refine (Ty.up_tuple _ _ _ hc (by simp [Ty.isData, Ty.isDatas]) _).trans (congrArg _ ?_)
+  refine (Ty.up_tuple _ _ _ hc (by simp [Ty.isData, Ty.isDatas, hi]) _).trans (congrArg _ ?_)
+  refine (Ty.up_tuple _ _ _ hi (by simp [Ty.isData, Ty.isDatas]) _).trans (congrArg _ ?_)
   exact (Ty.up_tuple _ _ _ rfl rfl _)
 
 theorem up_outside {c : Ty} (hc : c.isData = true) (h : (Ty.origin c).isData = true) (x : c.den0) :
@@ -460,35 +460,35 @@ theorem admit_rel {v : ServiceV} {i : Ty} (hi : i.isData = true) (hc : (Ty.origi
 
 /-- A command's context code denotes the context at the state the terms denote. -/
 theorem commandCtx_rel {v : ServiceV} {i : Ty} (hr : v.records.isData = true) (hi : i.isData = true)
-    (hc : (Ty.origin v.caller).isData = true) (hctx : (Ty.ctx v.records i v.caller).isData = true) (s : State v)
+    (hc : (Ty.origin v.caller).isData = true) (hctx : (Ty.ctx v.records v.caller i).isData = true) (s : State v)
     (caller : (Ty.origin v.caller).den0) (input : i.den0) {records now fresh sc si : Term}
     (hrec : RelV L v.records (Ty.up _ hr s.records) (records.denote M))
     (hnow : now.denote M = .int s.now) (hfresh : fresh.denote M = .int (Int.ofNat s.fresh))
     (hsc : RelV L (Ty.origin v.caller) (Ty.up _ hc caller) (sc.denote M)) (hsi : RelV L i (Ty.up _ hi input) (si.denote M))
-    {cx : Code (Ty.ctx v.records i v.caller)} (henc : encodeCtx L records now fresh sc si = .ok cx) :
+    {cx : Code (Ty.ctx v.records v.caller i)} (henc : encodeCtx L records now fresh sc si = .ok cx) :
     Smt.Rel M L _ (Ty.up _ hctx (Step.ctx s s.records caller input)) cx := by
   obtain ⟨ctx, h6, h7⟩ := bind_ok.1 henc
-  have hctxT := ctorOf_rel (L := L) (M := M) (vs := [[v.records, i, Ty.origin v.caller, .point .ms, .dsl .fresh []]])
+  have hctxT := ctorOf_rel (L := L) (M := M) (vs := [[v.records, Ty.origin v.caller, i, .point .ms, .dsl .fresh []]])
     ⟨0, by simp⟩ _ _ h6
-    (Ty.up _ hr s.records, Ty.up _ hi input, Ty.up _ hc caller, s.now, s.fresh, ())
-    ⟨_, _, rfl, hrec, _, _, rfl, hsi, _, _, rfl, hsc, _, _, rfl, hnow, _, _, rfl,
+    (Ty.up _ hr s.records, Ty.up _ hc caller, Ty.up _ hi input, s.now, s.fresh, ())
+    ⟨_, _, rfl, hrec, _, _, rfl, hsc, _, _, rfl, hsi, _, _, rfl, hnow, _, _, rfl,
       hfresh, rfl⟩
   rw [← up_ctx hr hi hc hctx] at hctxT
   exact (rel_ofTerm (need_ok.1 h7) _).2 (by rw [Term.denote_share]; exact hctxT)
 
 /-- A query's context code denotes the query context at the state the terms denote. -/
 theorem queryCtx_rel {v : ServiceV} {i : Ty} (hr : v.records.isData = true) (hi : i.isData = true)
-    (hc : (Ty.origin v.caller).isData = true) (hctx : (Ty.queryCtx v.records i v.caller).isData = true) (s : State v)
+    (hc : (Ty.origin v.caller).isData = true) (hctx : (Ty.queryCtx v.records v.caller i).isData = true) (s : State v)
     (caller : (Ty.origin v.caller).den0) (input : i.den0) {records now sc si : Term}
     (hrec : RelV L v.records (Ty.up _ hr s.records) (records.denote M)) (hnow : now.denote M = .int s.now)
     (hsc : RelV L (Ty.origin v.caller) (Ty.up _ hc caller) (sc.denote M)) (hsi : RelV L i (Ty.up _ hi input) (si.denote M))
-    {cx : Code (Ty.queryCtx v.records i v.caller)} (henc : encodeQueryCtx L records now sc si = .ok cx) :
+    {cx : Code (Ty.queryCtx v.records v.caller i)} (henc : encodeQueryCtx L records now sc si = .ok cx) :
     Smt.Rel M L _ (Ty.up _ hctx (Step.queryCtx s s.records caller input)) cx := by
   obtain ⟨ctx, h6, h7⟩ := bind_ok.1 henc
-  have hctxT := ctorOf_rel (L := L) (M := M) (vs := [[v.records, i, Ty.origin v.caller, .point .ms]])
+  have hctxT := ctorOf_rel (L := L) (M := M) (vs := [[v.records, Ty.origin v.caller, i, .point .ms]])
     ⟨0, by simp⟩ _ _ h6
-    (Ty.up _ hr s.records, Ty.up _ hi input, Ty.up _ hc caller, s.now, ())
-    ⟨_, _, rfl, hrec, _, _, rfl, hsi, _, _, rfl, hsc, _, _, rfl, hnow, rfl⟩
+    (Ty.up _ hr s.records, Ty.up _ hc caller, Ty.up _ hi input, s.now, ())
+    ⟨_, _, rfl, hrec, _, _, rfl, hsc, _, _, rfl, hsi, _, _, rfl, hnow, rfl⟩
   rw [← up_queryCtx hr hi hc hctx] at hctxT
   exact (rel_ofTerm (need_ok.1 h7) _).2 (by rw [Term.denote_share]; exact hctxT)
 

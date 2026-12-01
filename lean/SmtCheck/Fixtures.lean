@@ -41,7 +41,7 @@ def svcLayout (v : ServiceV) (slots : Nat) (tys : List Ty := []) (lits : List (T
 def siteTys {Γ : List Ty} {t : Ty} (s : DataSite Γ t) : List Ty := Γ ++ Tazuna.Smt.Expr.tys s.body
 
 def recordsT : Ty := .table .int .int
-def qctxT : Ty := Ty.queryCtx recordsT .int .str
+def qctxT : Ty := Ty.queryCtx recordsT .str .int
 
 /-- A refusal as the fixtures' error. -/
 def enc {α : Type} (x : Except Refusal α) : Except String α := x.mapError fun r => s!"no encoding: {repr r}"
@@ -76,7 +76,7 @@ def acceptsE : E (.fn [.int] Ty.rules) :=
 def resolveE : E (.fn [qctxT] (Ty.result .int Ty.nil)) :=
   .lam (.call (.prim .tableGet [.int, .int] rfl)
     (.cons (.field (ft := recordsT) "records" 0 (by simp) (.var .here))
-      (.cons (.field (ft := .int) "input" 1 (by simp) (.var .here)) .nil)))
+      (.cons (.field (ft := .int) "input" 2 (by simp) (.var .here)) .nil)))
 
 def getQ : QueryV recordsT .str :=
   { name := "get", input := .int, output := Ty.result .int Ty.nil, callers := [Step.outside (c := .str) (str! "alice"), Step.own],
@@ -118,16 +118,16 @@ def eventI : Fin eventSvc.subscribes.length := ⟨0, by decide⟩
 /-! The service `em`: `e` with a machine `calm` whose instances are the records' keys; an instance in state 0 enters
 1 on any event, and its invariant `calm` holds below state 1. -/
 
-def evCtxT : Ty := Ty.machineCtx .int .int recordsT
+def evCtxT : Ty := Ty.machineCtx recordsT .int .int
 
 def evOnE : Expr [] [] (.fn [evCtxT, evT] (Ty.next .int)) :=
-  let st : Expr [] [evCtxT, evT] .int := .field (ft := .int) "state" 1 (by simp) (.var .here)
+  let st : Expr [] [evCtxT, evT] .int := .field (ft := .int) "state" 2 (by simp) (.var .here)
   .lam (.case (.bin (.eq rfl) st (.int 0))
     (.cons (.bool true) (.ctor (vs := [[], [.int]]) ⟨1, by decide⟩ (.cons (.int 1) .nil))
       (.cons (.bool false) (.ctor (vs := [[], [.int]]) ⟨0, by decide⟩ .nil) .nil)) ⟨4, rfl⟩)
 
 def evInvE : Expr [] [] (.fn [evCtxT] Ty.rules) :=
-  let st : Expr [] [evCtxT] .int := .field (ft := .int) "state" 1 (by simp) (.var .here)
+  let st : Expr [] [evCtxT] .int := .field (ft := .int) "state" 2 (by simp) (.var .here)
   .lam (.list (.cons (.tuple (.cons (.str (str! "calm")) (.cons (.bin .lt st (.int 1)) .nil))) .nil))
 
 def evM : MachineV recordsT evT :=
@@ -145,9 +145,9 @@ def evMI : Fin evMSvc.subscribes.length := ⟨0, by decide⟩
 /-! A command's context, a case on a Bool, the query service with `apply` inserting the event, and the machine
 `door`, one instance per key of the records. -/
 
-def cctxT : Ty := Ty.ctx recordsT .int .str
+def cctxT : Ty := Ty.ctx recordsT .str .int
 
-def inputOf : Expr [] [cctxT] .int := .field (ft := .int) "input" 1 (by simp) (.var .here)
+def inputOf : Expr [] [cctxT] .int := .field (ft := .int) "input" 2 (by simp) (.var .here)
 
 def boolCase {Γ : List Ty} {r : Ty} (c : Expr [] Γ Ty.bool) (yes no : Expr [] Γ r) : Expr [] Γ r :=
   .case c (.cons (.bool true) yes
@@ -176,12 +176,12 @@ def addMs {Γ : List Ty} (x : Expr [] Γ instT) (n : Expr [] Γ .int) : Expr [] 
 /-! Machine invariants over the instance table: `fn(ctx) { [#(case ctx.key == 1 { True -> "one" False -> "other" },
 ctx.state < 5)] }`. -/
 
-def invCtxT : Ty := Ty.machineCtx .int .int recordsT
+def invCtxT : Ty := Ty.machineCtx recordsT .int .int
 
 def invM : MachineV recordsT .int :=
   let ctx : Expr [] [invCtxT] invCtxT := .var .here
-  let key : Expr [] [invCtxT] .int := .field (ft := .int) "key" 0 (by simp) ctx
-  let st : Expr [] [invCtxT] .int := .field (ft := .int) "state" 1 (by simp) ctx
+  let key : Expr [] [invCtxT] .int := .field (ft := .int) "key" 1 (by simp) ctx
+  let st : Expr [] [invCtxT] .int := .field (ft := .int) "state" 2 (by simp) ctx
   let one : Expr [] [invCtxT] .bool := .bin (.eq rfl) key (.int 1)
   let small : Expr [] [invCtxT] .bool := .bin .lt st (.int 5)
   { doorM with name := "inv", invariants := .closed (.lam (.list
@@ -191,7 +191,7 @@ def invM : MachineV recordsT .int :=
 /-! A machine whose instances are the records' keys and whose `on` enters 1 from state 0. -/
 
 def reactM : MachineV recordsT .int :=
-  let st : Expr [] [invCtxT, .int] .int := .field (ft := .int) "state" 1 (by simp) (.var .here)
+  let st : Expr [] [invCtxT, .int] .int := .field (ft := .int) "state" 2 (by simp) (.var .here)
   { invM with
     name := "react"
     on := .closed (.lam (.case (.bin (.eq rfl) st (.int 0))
@@ -201,15 +201,15 @@ def reactM : MachineV recordsT .int :=
 /-! Machines that start effects: `start` requests `send` with its key plus 1 on entering any state, `due` sets a
 timer 1000 ms after each state it enters and fires at most 20 ms late. -/
 
-def startEffectOf (st : Ty) : Expr [] [] (.fn [Ty.machineCtx .int st recordsT] (Ty.option (.dsl .effect [.int]))) :=
-  let ctx : Expr [] [Ty.machineCtx .int st recordsT] (Ty.machineCtx .int st recordsT) := .var .here
-  let key : Expr [] [Ty.machineCtx .int st recordsT] .int := .field (ft := .int) "key" 0 (by simp) ctx
-  let handle : Expr [] [Ty.machineCtx .int st recordsT] (.dsl .externalCommand [.int, Ty.nil, Ty.nil]) :=
+def startEffectOf (st : Ty) : Expr [] [] (.fn [Ty.machineCtx recordsT .int st] (Ty.option (.dsl .effect [.int]))) :=
+  let ctx : Expr [] [Ty.machineCtx recordsT .int st] (Ty.machineCtx recordsT .int st) := .var .here
+  let key : Expr [] [Ty.machineCtx recordsT .int st] .int := .field (ft := .int) "key" 1 (by simp) ctx
+  let handle : Expr [] [Ty.machineCtx recordsT .int st] (.dsl .externalCommand [.int, Ty.nil, Ty.nil]) :=
     .call (.prim .externalCommand [.int, Ty.nil, Ty.nil] rfl) (.cons (.str (str! "send")) .nil)
   let body : Expr [] [.int] answerTyE := .lam (.list (.cons (.var (.there .here)) .nil))
-  let clo : Expr [] [Ty.machineCtx .int st recordsT] (.dsl .closure [answerTyE]) :=
+  let clo : Expr [] [Ty.machineCtx recordsT .int st] (.dsl .closure [answerTyE]) :=
     .close ⟨"m.f3", 7, ""⟩ (.cons key .nil) rfl rfl body
-  let req : Expr [] [Ty.machineCtx .int st recordsT] (.dsl .effect [.int]) :=
+  let req : Expr [] [Ty.machineCtx recordsT .int st] (.dsl .effect [.int]) :=
     .call (.prim .requestCommand effArgs rfl) (.cons handle (.cons (.bin .add key (.int 1)) (.cons clo .nil)))
   .lam (.ctor (vs := [[Ty.dsl .effect [.int]], []]) ⟨0, by decide⟩ (.cons req .nil))
 
@@ -223,9 +223,9 @@ abbrev dueT : Ty := Ty.option instT
 /-- A machine whose state holds the instant its timer is due: the timer enters the state 1000 ms later, so a clock
 line fires each instance at most once. Its keys are the records' keys, and entering a state requests `send` as `start`
 does. -/
-def dueTimerE : Expr [] [] (.fn [Ty.timerCtx .int dueT recordsT] (Ty.option (Ty.timer dueT))) :=
-  let st : Expr [] [Ty.timerCtx .int dueT recordsT] dueT := .field (ft := dueT) "state" 1 (by simp) (.var .here)
-  let some' : Expr [] [instT, Ty.timerCtx .int dueT recordsT] (Ty.option (Ty.timer dueT)) :=
+def dueTimerE : Expr [] [] (.fn [Ty.timerCtx recordsT .int dueT] (Ty.option (Ty.timer dueT))) :=
+  let st : Expr [] [Ty.timerCtx recordsT .int dueT] dueT := .field (ft := dueT) "state" 2 (by simp) (.var .here)
+  let some' : Expr [] [instT, Ty.timerCtx recordsT .int dueT] (Ty.option (Ty.timer dueT)) :=
     .ctor (vs := [[Ty.timer dueT], []]) ⟨0, by decide⟩
       (.cons (.ctor (vs := [[instT, dueT]]) ⟨0, by decide⟩ (.cons (.var .here)
         (.cons (.ctor (vs := [[instT], []]) ⟨0, by decide⟩ (.cons (addMs (.var .here) (.int 1000)) .nil)) .nil))) .nil)
@@ -343,7 +343,7 @@ def internalScriptOf (slots : Nat) : Except String Script := do
 event. -/
 
 def nextResolveE : E (.fn [qctxT] .int) :=
-  .lam (.bin .add (.field (ft := .int) "input" 1 (by simp) (.var .here)) (.int 1))
+  .lam (.bin .add (.field (ft := .int) "input" 2 (by simp) (.var .here)) (.int 1))
 
 def nextQ : QueryV recordsT .str :=
   { name := "next", input := .int, output := .int, callers := [Step.outside (c := .str) (str! "alice"), Step.own], accepts := .closed acceptsE,
@@ -432,11 +432,11 @@ def cascEventTermsOf (cascade : Int) (slots : Nat) : Except String Script :=
 /-! The machine `tick`: `due` whose effect, for a key below 10, is alice's `put (key + 10)` answered with no events,
 in the service `c` without its reaction. -/
 
-def tickCtxT : Ty := Ty.machineCtx .int dueT recordsT
+def tickCtxT : Ty := Ty.machineCtx recordsT .int dueT
 
 def tickEffectE : Expr [] [] (.fn [tickCtxT] (Ty.option (.dsl .effect [.int]))) :=
   let ctx : Expr [] [tickCtxT] tickCtxT := .var .here
-  let key : Expr [] [tickCtxT] .int := .field (ft := .int) "key" 0 (by simp) ctx
+  let key : Expr [] [tickCtxT] .int := .field (ft := .int) "key" 1 (by simp) ctx
   let clo : Expr [] [tickCtxT] (.dsl .closure [.fn [Ty.result Ty.nil .str] (.list .int)]) :=
     .close ⟨"m.f24", 1, ""⟩ .nil rfl rfl onceBodyE
   let put : Expr [] [tickCtxT] (.dsl .effect [.int]) :=

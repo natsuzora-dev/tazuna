@@ -256,7 +256,7 @@ theorem runCommand_self (hv : v.Equivariant) {a : Acc v}
         (x.decide.fn (ctx a.state a.state.records c i, ())) := fun P hP => by
     have hA := ha P hP
     exact ((hv.self P).commands x hx).decide.fn _ _
-      ⟨⟨hA.1.1.1, hi P hP, hc P hP, PBij.point_of_eq hP.1 rfl, hP.2 _ (Nat.lt_succ_self _), trivial⟩, trivial⟩
+      ⟨⟨hA.1.1.1, hc P hP, hi P hP, PBij.point_of_eq hP.1 rfl, hP.2 _ (Nat.lt_succ_self _), trivial⟩, trivial⟩
   have ha1 : Below Acc.Self (a.state.fresh + 1) { a with state := { a.state with fresh := a.state.fresh + 1 } } :=
     below_fresh ha
   unfold runCommand execCommand at h
@@ -314,7 +314,7 @@ theorem runQuery_self (hv : v.Equivariant) {a : Acc v}
       have hA := ha P hP
       exact forall2_self ((hf P hP).fn (x.resolve.fn (queryCtx a.state a.state.records c i, ()), ())
         (x.resolve.fn (queryCtx a.state a.state.records c i, ()), ()) ⟨((hv.self P).queries x hx).resolve.fn _ _
-        ⟨⟨hA.1.1.1, hi P hP, hc P hP, PBij.point_of_eq hP.1 rfl, trivial⟩, trivial⟩, trivial⟩) ev hev
+        ⟨⟨hA.1.1.1, hc P hP, hi P hP, PBij.point_of_eq hP.1 rfl, trivial⟩, trivial⟩, trivial⟩) ev hev
     exact applyEvents_self T hv _ _ { a with state := { a.state with fresh := a.state.fresh + 1 } } (below_fresh ha) hans
       b h
 

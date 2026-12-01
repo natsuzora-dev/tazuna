@@ -10,7 +10,7 @@ open Tazuna.Ir
 /-- The codes of a query's functions. -/
 structure QueryCode {r c : Ty} (q : QueryV r c) where
   accepts : Code (Ty.fn [q.input] Ty.rules)
-  resolve : Code (Ty.fn [Ty.queryCtx r q.input c] q.output)
+  resolve : Code (Ty.fn [Ty.queryCtx r c q.input] q.output)
 
 /-- A query's types are data, as the `query` built-in demands of its type arguments. -/
 structure QueryData {r c : Ty} (q : QueryV r c) : Prop where
@@ -33,11 +33,11 @@ theorem QueryData.accepts : (Ty.fn [q.input] Ty.rules).isData = true := by
   simp [Ty.isData, Ty.isDatas, Ty.rules, hd.input]
 theorem QueryData.origin : (Ty.origin c).isData = true := by
   simp [Ty.origin, Ty.isData, Ty.isDatas, Ty.isDatass, hd.caller]
-theorem QueryData.ctx : (Ty.queryCtx r q.input c).isData = true := by
+theorem QueryData.ctx : (Ty.queryCtx r c q.input).isData = true := by
   simp [Ty.queryCtx, Ty.origin, Ty.isData, Ty.isDatas, Ty.isDatass, hd.records, hd.input, hd.caller]
-theorem QueryData.resolve : (Ty.fn [Ty.queryCtx r q.input c] q.output).isData = true := by
+theorem QueryData.resolve : (Ty.fn [Ty.queryCtx r c q.input] q.output).isData = true := by
   simp [Ty.isData, Ty.isDatas, hd.ctx, hd.output]
-theorem QueryData.ctxArgs : (Ty.tuple [Ty.queryCtx r q.input c]).isData = true := by
+theorem QueryData.ctxArgs : (Ty.tuple [Ty.queryCtx r c q.input]).isData = true := by
   simp [Ty.isData, Ty.isDatas, hd.ctx]
 
 end

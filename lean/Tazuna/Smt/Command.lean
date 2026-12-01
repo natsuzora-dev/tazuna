@@ -10,8 +10,8 @@ open Tazuna.Ir
 /-- The codes of a command's functions. -/
 structure CommandCode {r e c : Ty} (x : CommandV r e c) where
   accepts : Code (Ty.fn [x.input] Ty.rules)
-  decide : Code (Ty.fn [Ty.ctx r x.input c] (Ty.result (.list e) x.rejection))
-  ensures : Code (Ty.fn [Ty.ctx r x.input c, r] Ty.rules)
+  decide : Code (Ty.fn [Ty.ctx r c x.input] (Ty.result (.list e) x.rejection))
+  ensures : Code (Ty.fn [Ty.ctx r c x.input, r] Ty.rules)
 
 /-- A command's types are data, as the `command` built-in demands of its type arguments. -/
 structure CommandData {r e c : Ty} (x : CommandV r e c) : Prop where
@@ -35,18 +35,18 @@ theorem CommandData.accepts : (Ty.fn [x.input] Ty.rules).isData = true := by
   simp [Ty.isData, Ty.isDatas, Ty.rules, hd.input]
 theorem CommandData.origin : (Ty.origin c).isData = true := by
   simp [Ty.origin, Ty.isData, Ty.isDatas, Ty.isDatass, hd.caller]
-theorem CommandData.ctx : (Ty.ctx r x.input c).isData = true := by
+theorem CommandData.ctx : (Ty.ctx r c x.input).isData = true := by
   simp [Ty.ctx, Ty.origin, Ty.isData, Ty.isDatas, Ty.isDatass, hd.records, hd.input, hd.caller]
-theorem CommandData.ctxArgs : (Ty.tuple [Ty.ctx r x.input c]).isData = true := by
+theorem CommandData.ctxArgs : (Ty.tuple [Ty.ctx r c x.input]).isData = true := by
   simp [Ty.isData, Ty.isDatas, hd.ctx]
 theorem CommandData.events : (Ty.list e).isData = true := by simp [Ty.isData, hd.event]
 theorem CommandData.result : (Ty.result (.list e) x.rejection).isData = true := by
   simp [Ty.result, Ty.isData, Ty.isDatas, Ty.isDatass, hd.event, hd.rejection]
-theorem CommandData.decide : (Ty.fn [Ty.ctx r x.input c] (Ty.result (.list e) x.rejection)).isData = true := by
+theorem CommandData.decide : (Ty.fn [Ty.ctx r c x.input] (Ty.result (.list e) x.rejection)).isData = true := by
   simp only [Ty.isData, Ty.isDatas, hd.ctx, hd.result, Bool.and_self]
-theorem CommandData.ensures : (Ty.fn [Ty.ctx r x.input c, r] Ty.rules).isData = true := by
+theorem CommandData.ensures : (Ty.fn [Ty.ctx r c x.input, r] Ty.rules).isData = true := by
   simp [Ty.isData, Ty.isDatas, Ty.rules, hd.ctx, hd.records]
-theorem CommandData.ensArgs : (Ty.tuple [Ty.ctx r x.input c, r]).isData = true := by
+theorem CommandData.ensArgs : (Ty.tuple [Ty.ctx r c x.input, r]).isData = true := by
   simp [Ty.isData, Ty.isDatas, hd.ctx, hd.records]
 
 end

@@ -74,7 +74,7 @@ variable {v : ServiceV}
 /-- Whether what a command step does after `decide` fits, for what `decide` returned: what follows it
 (`decideFits`) and, on acceptance where `ensures`' rules hold, the step's end (`finishFits`). -/
 def decidedFits (S : Ty → Nat) (T : List TypeDecl) (shs : List (PendingShape v.event)) (s : State v)
-    (x : CommandV v.records v.event v.caller) (ctx : (Ty.ctx v.records x.input v.caller).den0) :
+    (x : CommandV v.records v.event v.caller) (ctx : (Ty.ctx v.records v.caller x.input).den0) :
     (Ty.result (.list v.event) x.rejection).den0 → Prop
   | .inl (events, ()) =>
     decideFits S T s x ctx (.inl (events, ())) ∧

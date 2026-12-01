@@ -97,7 +97,7 @@ them. -/
 def instancesBroken (recs : v.records.den0) (tnow : Int) {ms : List (MachineV v.records v.event)} (sms : Step.Machines ms) :
     List InvariantRule :=
   sms.toSigma.flatMap fun ⟨m, insts⟩ =>
-    (insts.flatMap fun i => Step.broken (m.invariants.fn (.inl (i.key, i.state, recs, tnow, ()), ()))).map
+    (insts.flatMap fun i => Step.broken (m.invariants.fn (.inl (recs, i.key, i.state, tnow, ()), ()))).map
       (InvariantRule.mk (some m.name))
 
 end
@@ -105,7 +105,7 @@ end
 section
 variable {L : Layout} {T : List TypeDecl} {M : Model} {r e : Ty}
 
-theorem instCheckAt_cond (m : MachineV r e) {inv : Code (Ty.fn [Ty.machineCtx m.key m.state r] Ty.rules)}
+theorem instCheckAt_cond (m : MachineV r e) {inv : Code (Ty.fn [Ty.machineCtx r m.key m.state] Ty.rules)}
     {records now : Term} {sl : InstSlot} {c : InstCheck} {cj : Term}
     (hg : instCheckAt L m inv records now sl = .ok (c, cj)) : ∃ X, cj = .ite sl.flag X tt := by
   repeat obtain ⟨_, _, hg⟩ := bind_ok.1 hg
@@ -114,7 +114,7 @@ theorem instCheckAt_cond (m : MachineV r e) {inv : Code (Ty.fn [Ty.machineCtx m.
 
 /-- One occupied slot's instance invariant check: its condition holds exactly when the invariants fit at that
 instance. -/
-theorem instCheck_exact (m : MachineV r e) {inv : Code (Ty.fn [Ty.machineCtx m.key m.state r] Ty.rules)} {ci : Term}
+theorem instCheck_exact (m : MachineV r e) {inv : Code (Ty.fn [Ty.machineCtx r m.key m.state] Ty.rules)} {ci : Term}
     (hci : m.invariants.code L = .ok (inv, ci)) (hcic : Holds M ci) (recs : r.den0) (tnow : Int) {records now : Term}
     (hrec : RelV L r (Ty.up _ m.records_data recs) (records.denote M)) (hnow : now.denote M = .int tnow)
     {f tk te : Term} {zk zv : Val} (hf : f.denote M = .bool true) (hxs : Term.denotes M [tk, te] = [zk, zv])
@@ -122,7 +122,7 @@ theorem instCheck_exact (m : MachineV r e) {inv : Code (Ty.fn [Ty.machineCtx m.k
     (hk : RelV L m.key (Ty.up _ m.key_data k0) zk)
     (he : RelV L m.state (Ty.up _ m.state_data e0) zv)
     {c : InstCheck} {cj : Term} (hg : instCheckAt L m inv records now ⟨f, tk, te⟩ = .ok (c, cj)) :
-    Holds M cj ↔ m.invariants.appFits L.count (.inl (k0, e0, recs, tnow, ()), ()) := by
+    Holds M cj ↔ m.invariants.appFits L.count (.inl (recs, k0, e0, tnow, ()), ()) := by
   simp only [Term.denotes, List.cons.injEq, and_true] at hxs
   obtain ⟨htk, hte⟩ := hxs
   obtain ⟨ctx, h1, hg⟩ := bind_ok.1 hg
@@ -130,11 +130,11 @@ theorem instCheck_exact (m : MachineV r e) {inv : Code (Ty.fn [Ty.machineCtx m.k
   obtain ⟨⟨rs, c1⟩, h3, hg⟩ := bind_ok.1 hg
   obtain ⟨rules, h4, hg⟩ := bind_ok.1 hg
   cases pure_ok.1 hg
-  have hctx := ctorOf_rel (L := L) (M := M) (vs := [[m.key, m.state, r, .point .ms]]) ⟨0, by simp⟩ _ _ h1
-    (Ty.up _ m.key_data k0, Ty.up _ m.state_data e0, Ty.up _ m.records_data recs, tnow, ())
-    ⟨_, _, rfl, htk ▸ hk, _, _, rfl, hte ▸ he, _, _, rfl, hrec, _, _, rfl, hnow, rfl⟩
+  have hctx := ctorOf_rel (L := L) (M := M) (vs := [[r, m.key, m.state, .point .ms]]) ⟨0, by simp⟩ _ _ h1
+    (Ty.up _ m.records_data recs, Ty.up _ m.key_data k0, Ty.up _ m.state_data e0, tnow, ())
+    ⟨_, _, rfl, hrec, _, _, rfl, htk ▸ hk, _, _, rfl, hte ▸ he, _, _, rfl, hnow, rfl⟩
   rw [← up_mctx m m.ctx_data] at hctx
-  have hcx : Smt.Rel M L _ (Ty.up _ m.ctx_data (.inl (k0, e0, recs, tnow, ()))) cx :=
+  have hcx : Smt.Rel M L _ (Ty.up _ m.ctx_data (.inl (recs, k0, e0, tnow, ()))) cx :=
     (rel_ofTerm (need_ok.1 h2) _).2 hctx
   have hite : Holds M (.ite f c1 tt) ↔ Holds M c1 := by simp [holds_ite, hf, Val.toBool]
   rw [hite]
@@ -142,14 +142,14 @@ theorem instCheck_exact (m : MachineV r e) {inv : Code (Ty.fn [Ty.machineCtx m.k
 
 /-- The condition of the instances' invariant checks is exact: it holds exactly when the invariants fit at every
 instance the table holds. -/
-theorem instInvariants_exact (m : MachineV r e) {inv : Code (Ty.fn [Ty.machineCtx m.key m.state r] Ty.rules)}
+theorem instInvariants_exact (m : MachineV r e) {inv : Code (Ty.fn [Ty.machineCtx r m.key m.state] Ty.rules)}
     {ci : Term} (hci : m.invariants.code L = .ok (inv, ci)) (hcic : Holds M ci) (recs : r.den0) (tnow : Int)
     {records now : Term} (hrec : RelV L r (Ty.up _ m.records_data recs) (records.denote M))
     (hnow : now.denote M = .int tnow) {x : Term} (tbl : m.table.den0)
     (htbl : RelV L m.table (Ty.up _ m.table_data tbl) (x.denote M))
     {me : MachineEnv L m} {checks : InstChecks} {cond : Term}
     (henc : encodeInstInvariants L T m me inv x records now = .ok (checks, cond)) :
-    Holds M cond ↔ ∀ i ∈ instancesOf T m tbl, m.invariants.appFits L.count (.inl (i.key, i.state, recs, tnow, ()), ()) := by
+    Holds M cond ↔ ∀ i ∈ instancesOf T m tbl, m.invariants.appFits L.count (.inl (recs, i.key, i.state, tnow, ()), ()) := by
   obtain ⟨d, n, dt, h1⟩ := me
   obtain ⟨cs, h3, henc⟩ := bind_ok.1 henc
   obtain ⟨p0, -, henc⟩ := bind_ok.1 henc
@@ -162,7 +162,7 @@ theorem instInvariants_exact (m : MachineV r e) {inv : Code (Ty.fn [Ty.machineCt
   have hF : Forall2 (fun sl c => ∃ s, s.slot = sl ∧ ∃ ch, instCheckAt L m inv records now s = .ok (ch, c))
       ((instSlotsOf d dt n x).map InstSlot.slot) (cs.map (·.2)) :=
     forall2_map _ (fun s c h => ⟨s, rfl, h⟩) (forall2_snd (mapM_ok _ _ _ h3))
-  rw [allT_slots_exact (P := fun y => m.invariants.appFits L.count (.inl ((inst y).key, (inst y).state, recs, tnow, ()), ()))
+  rw [allT_slots_exact (P := fun y => m.invariants.appFits L.count (.inl (recs, (inst y).key, (inst y).state, tnow, ()), ()))
     _ ?_ hS hh hF]
   · have hperm : (ys.map inst).Perm (instancesOf T m tbl) := by
       have := hp.map inst
@@ -226,7 +226,7 @@ variable {r e : Ty}
 def instChecksFit (S : Ty → Nat) (recs : r.den0) (now : Int) : {ms : List (MachineV r e)} → Step.Machines ms → Prop
   | _, .nil => True
   | m :: _, .cons insts rest => (m.invariants.fits S).1 ∧
-      (∀ i ∈ insts, m.invariants.appFits S (.inl (i.key, i.state, recs, now, ()), ())) ∧ instChecksFit S recs now rest
+      (∀ i ∈ insts, m.invariants.appFits S (.inl (recs, i.key, i.state, now, ()), ())) ∧ instChecksFit S recs now rest
 
 end
 

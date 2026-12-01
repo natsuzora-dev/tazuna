@@ -112,7 +112,7 @@ def EffectFun.apply {ps : List Ty} {r : Ty} (f : EffectFun ps r) (xs : (Ty.tuple
 /-- The effect an instance of the machine starts on entering `st`. -/
 def MachineV.effectAt {r e : Ty} (m : MachineV r e) (key : m.key.den0) (st : m.state.den0) (records : r.den0)
     (now : Int) : Option (EffectV e) :=
-  Ty.toOption (m.effect.apply (.inl (key, st, records, now, ()), ()))
+  Ty.toOption (m.effect.apply (.inl (records, key, st, now, ()), ()))
 
 /-- The effects the reaction starts for the event `ev`. -/
 def ReactionV.effectsAt {r e : Ty} (x : ReactionV r e) (ev : e.den0) (records : r.den0) (now : Int) : List (EffectV e) :=

@@ -194,7 +194,7 @@ def timerVal {st : Ty} : (Ty.option (Ty.timer st)).den0 → Option (Int × st.de
 
 /-- The timer `due` gives at a timer context; none for a machine without timers. -/
 def _root_.Tazuna.Ir.MachineV.timerFn {r e : Ty} (m : MachineV r e) :
-    (Ty.fn [Ty.timerCtx m.key m.state r] (Ty.option (Ty.timer m.state))).den0 :=
+    (Ty.fn [Ty.timerCtx r m.key m.state] (Ty.option (Ty.timer m.state))).den0 :=
   match m.timer with
   | some t => t.due.fn
   | none => fun _ => .inr (.inl ())
@@ -203,7 +203,7 @@ def _root_.Tazuna.Ir.MachineV.timerFn {r e : Ty} (m : MachineV r e) :
 nothing but them sets it. -/
 def _root_.Tazuna.Ir.MachineV.timerAt {r e : Ty} (m : MachineV r e) (records : r.den0) (key : m.key.den0)
     (st : m.state.den0) : Option (Int × m.state.den0) :=
-  timerVal (m.timerFn (.inl (key, st, records, ()), ()))
+  timerVal (m.timerFn (.inl (records, key, st, ()), ()))
 
 /-- The timer an instance waits for at the records. -/
 abbrev timerOf {r e : Ty} {m : MachineV r e} (records : r.den0) (i : Instance m) : Option (Int × m.state.den0) :=
@@ -221,7 +221,7 @@ with `on` (and may enter a state), and with none an instance starts at `initial`
 def reactKey {r e : Ty} (m : MachineV r e) (insts : List (Instance m)) (records : r.den0) (now : Int) (ev : e.den0)
     (k : m.key.den0) : Instance m × List (Sender × EffectV e) :=
   match insts.find? ((Ty.semWith Dsl.base m.key).2 k ·.key) with
-  | some i => match m.on.fn (.inl (i.key, i.state, records, now, ()), ev, ()) with
+  | some i => match m.on.fn (.inl (records, i.key, i.state, now, ()), ev, ()) with
     | .inr (.inl (s, ())) => enter m records now i.key s
     | _ => (i, [])
   | none => enter m records now k m.initial
@@ -254,7 +254,7 @@ def react (s : State v) (ev : v.event.den0) : State v × List (Sender × EffectV
 def invariants (s : State v) : List InvariantRule :=
   (broken (v.invariants.fn (s.records, ()))).map (InvariantRule.mk none) ++
     s.machines.toSigma.flatMap fun ⟨m, insts⟩ =>
-      (insts.flatMap fun i => broken (m.invariants.fn (.inl (i.key, i.state, s.records, s.now, ()), ()))).map
+      (insts.flatMap fun i => broken (m.invariants.fn (.inl (s.records, i.key, i.state, s.now, ()), ()))).map
         (InvariantRule.mk (some m.name))
 
 /-- A step in progress: the state, the events applied and the out lines so far, and the own commands and queries
@@ -306,12 +306,12 @@ def outside {c : Ty} (x : c.den0) : (Ty.origin c).den0 := .inl (x, ())
 def own {c : Ty} : (Ty.origin c).den0 := .inr (.inl ())
 
 def ctx {r i c : Ty} (s : State v) (records : r.den0) (caller : (Ty.origin c).den0) (input : i.den0) :
-    (Ty.ctx r i c).den0 :=
-  .inl (records, input, caller, s.now, s.fresh, ())
+    (Ty.ctx r c i).den0 :=
+  .inl (records, caller, input, s.now, s.fresh, ())
 
 def queryCtx {r i c : Ty} (s : State v) (records : r.den0) (caller : (Ty.origin c).den0) (input : i.den0) :
-    (Ty.queryCtx r i c).den0 :=
-  .inl (records, input, caller, s.now, ())
+    (Ty.queryCtx r c i).den0 :=
+  .inl (records, caller, input, s.now, ())
 
 /-- Why a request is Invalid, if it is: an origin it does not list, or the input's broken `accepts` rules. -/
 def admit {i : Ty} (callers : List (Ty.origin v.caller).den0) (accepts : Fun (Ty.fn [i] Ty.rules))

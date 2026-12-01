@@ -384,7 +384,7 @@ theorem Fun.rejects_mem {ctx a : Ty} {i : Nat} {as : List Ty} {vs : List (List T
   rfl
 
 /-- A command's rejection is one of the constructors `rejectionsOf` lists. -/
-theorem rejected_mem (T : List TypeDecl) {r e c : Ty} (x : CommandV r e c) (cx : (Ty.ctx r x.input c).den0)
+theorem rejected_mem (T : List TypeDecl) {r e c : Ty} (x : CommandV r e c) (cx : (Ty.ctx r c x.input).den0)
     (j : x.rejection.den0) (hd : x.decide.fn (cx, ()) = .inr (.inl (j, ()))) :
     variantOf T x.rejection j ∈ rejectionsOf T x := by
   obtain ⟨name, input, rejection, callers, accepts, decide, ensures⟩ := x

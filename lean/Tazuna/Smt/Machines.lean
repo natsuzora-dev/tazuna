@@ -102,15 +102,15 @@ variable (L : Layout) (T : List TypeDecl) {r e : Ty}
 
 /-- The context a machine's functions see of the instance with these terms. -/
 def instCtxT (m : MachineV r e) (key state records now : Term) : Except Refusal Term :=
-  ctorOf L (Ty.machineCtx m.key m.state r) 0 [key, state, records, now]
+  ctorOf L (Ty.machineCtx r m.key m.state) 0 [records, key, state, now]
 
 /-- The context `due` sees of the instance with these terms: no time. -/
 def timerCtxT (m : MachineV r e) (key state records : Term) : Except Refusal Term :=
-  ctorOf L (Ty.timerCtx m.key m.state r) 0 [key, state, records]
+  ctorOf L (Ty.timerCtx r m.key m.state) 0 [records, key, state]
 
 /-- The invariant check of one slot of an instance table, and its condition, which asks for the invariants'
 condition only where the slot holds an instance. -/
-def instCheckAt (m : MachineV r e) (inv : Code (Ty.fn [Ty.machineCtx m.key m.state r] Ty.rules))
+def instCheckAt (m : MachineV r e) (inv : Code (Ty.fn [Ty.machineCtx r m.key m.state] Ty.rules))
     (records now : Term) : InstSlot → Except Refusal (InstCheck × Term)
   | ⟨f, key, entry⟩ => do
     let ctx ← instCtxT L m key entry records now
@@ -121,7 +121,7 @@ def instCheckAt (m : MachineV r e) (inv : Code (Ty.fn [Ty.machineCtx m.key m.sta
 /-- The invariant check of each slot of the instance table `tbl` with the key type's order, and their condition.
 Refused when the key type has no order terms. -/
 def encodeInstInvariants (m : MachineV r e) (me : MachineEnv L m)
-    (inv : Code (Ty.fn [Ty.machineCtx m.key m.state r] Ty.rules)) (tbl records now : Term) :
+    (inv : Code (Ty.fn [Ty.machineCtx r m.key m.state] Ty.rules)) (tbl records now : Term) :
     Except Refusal (InstChecks × Term) := do
   let checks ← (instSlotsOf me.dd me.dt me.n tbl).mapM (instCheckAt L m inv records now)
   let order ← need (lacks m.key) (ordOf? L T m.key)
@@ -130,8 +130,8 @@ def encodeInstInvariants (m : MachineV r e) (me : MachineEnv L m)
 /-- The codes of the functions a machine's reaction to an event reads. -/
 structure ReactCode (m : MachineV r e) where
   instances : Code (Ty.fn [r] (.bag m.key))
-  on : Code (Ty.fn [Ty.machineCtx m.key m.state r, e] (Ty.next m.state))
-  effect : Code (Ty.fn [Ty.machineCtx m.key m.state r] (Ty.option (.dsl .effect [e])))
+  on : Code (Ty.fn [Ty.machineCtx r m.key m.state, e] (Ty.next m.state))
+  effect : Code (Ty.fn [Ty.machineCtx r m.key m.state] (Ty.option (.dsl .effect [e])))
 
 /-- A machine's reaction codes, from the sources it keeps, with their condition. -/
 def ReactCode.of (m : MachineV r e) : Except Refusal (ReactCode m × Term) := do

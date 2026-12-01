@@ -253,24 +253,24 @@ def sig : Prim → PrimSig :=
       doc := "A command, named by a string literal: an origin `callers` does not list or input breaking `accepts` makes it Invalid; `decide` accepts with events or rejects. `callers` lists `Outside` for each outside caller that may send it and `Own` when the service sends it itself; check rejects an empty list, `Own` with no `send_command` of it, and a `send_command` of it without `Own`. The service that lists it owns it.",
       tvars := ["records", "event", "caller", "input", "rejection"], dataArgs := true, needsEq := [2],
       params := [l "name" .str, l "callers" (.list (.origin (param 2))), l "accepts" (kept (.fn [param 3] Ty.rules)),
-        l "decide" (kept (.fn [.ctx a (param 3) (param 2)] (.result (.list b) (param 4)))),
-        l "ensures" (kept (.fn [.ctx a (param 3) (param 2), a] Ty.rules))],
+        l "decide" (kept (.fn [.ctx a (param 2) (param 3)] (.result (.list b) (param 4)))),
+        l "ensures" (kept (.fn [.ctx a (param 2) (param 3), a] Ty.rules))],
       ret := .dsl .command [a, b, param 2, param 3, param 4] }
   | .query =>
     { name := "query", doc := "A query, named by a string literal: it answers from the records, writes nothing and makes no ids, so `resolve` sees no source of fresh ids. `callers` works as a command's does, with `send_query`. The service that lists it owns it.",
       tvars := ["records", "caller", "input", "output"], dataArgs := true, needsEq := [1],
       params := [l "name" .str, l "callers" (.list (.origin b)), l "accepts" (kept (.fn [param 2] Ty.rules)),
-        l "resolve" (kept (.fn [.queryCtx a (param 2) b] (param 3)))],
+        l "resolve" (kept (.fn [.queryCtx a b (param 2)] (param 3)))],
       ret := .dsl .query [a, b, param 2, param 3] }
   | .machine =>
     { name := "machine",
       doc := "A machine: one instance per key in `instances`, starting at `initial` when its key appears; `on` reacts to each event with `Stay` or `Enter`. `timers` says whether instances wait for timers: `no_timers()`, or `timers(due:, firing:)`, whose `due` gives the timer an instance waits for, read off its state and the records: a clock line at or after the timer's `at` that names the instance enters its state, one timer per clock line. Each entry into a state, the start included, runs `effect` once; `Stay` runs nothing, and `Enter` of the current state runs it again. The engine runs a machine's instances in a fixed order of their keys, which no outcome may depend on (`prove`'s commute lines check it); the solver must encode that order, so the key type is Int, String, Date, Id, Bool, an enumeration, or a tuple or one-variant record of these (`Illegal.machineKey`).",
       tvars := ["records", "event", "key", "state"], dataArgs := true, needsEq := [2],
       params := [l "name" .str, l "instances" (kept (.fn [a] (.bag (param 2)))), l "initial" (param 3),
-        l "on" (kept (.fn [.machineCtx (param 2) (param 3) a, b] (.next (param 3)))),
+        l "on" (kept (.fn [.machineCtx a (param 2) (param 3), b] (.next (param 3)))),
         l "timers" (.dsl .machineTimer [a, param 2, param 3]),
-        l "effect" (keptEffects (.fn [.machineCtx (param 2) (param 3) a] (.option (.dsl .effect [b])))),
-        l "invariants" (kept (.fn [.machineCtx (param 2) (param 3) a] Ty.rules))],
+        l "effect" (keptEffects (.fn [.machineCtx a (param 2) (param 3)] (.option (.dsl .effect [b])))),
+        l "invariants" (kept (.fn [.machineCtx a (param 2) (param 3)] Ty.rules))],
       ret := .dsl .machine [a, b, param 2, param 3] }
   | .eraseMachine =>
     { name := "erase_machine",
@@ -281,7 +281,7 @@ def sig : Prim → PrimSig :=
     { name := "timers",
       doc := "A machine's instances wait for timers: `due` gives the timer an instance waits for, read off its state and the records, and `firing` states how late after its deadline the timer fires (`late_by_at_most` or `no_bound`): no real scheduler fires on time, so the spec says what its implementation meets. `due` sees no time, so a deadline is a time the records keep, which `apply` writes.",
       tvars := ["key", "state", "records"], dataArgs := true,
-      params := [l "due" (kept (.fn [.timerCtx a b (param 2)] (.option (.timer b)))), l "firing" (.dsl .firing [])],
+      params := [l "due" (kept (.fn [.timerCtx (param 2) a b] (.option (.timer b)))), l "firing" (.dsl .firing [])],
       ret := .dsl .machineTimer [param 2, a, b] }
   | .noTimer =>
     { name := "no_timers",

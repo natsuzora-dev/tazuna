@@ -685,7 +685,7 @@ theorem enter_ok {m : MachineV v.records v.event} (hm : m ∈ v.machines) (recor
   have hf := m.effect.ok_eval (okV := okV) hi (fun k hk' => hc k (by
     simp only [ServiceV.cascadeEvs, List.mem_append, List.mem_flatMap]
     exact .inl (.inl ⟨m, hm, hk'⟩))) (oks_free _ hΓ _)
-  have hy := hf (Ty.up _ m.effect.hps (.inl (key, st, records, now, ()), ())) (oks_free _ (by
+  have hy := hf (Ty.up _ m.effect.hps (.inl (records, key, st, now, ()), ())) (oks_free _ (by
     simp [Ty.machineCtx, Ty.mentionsL, Ty.mentions, Ty.mentionsLL, hk, hs, hq.records]; (have := hi.ge; omega)) _)
   exact toOption_ok _ hy heff
 
@@ -763,7 +763,7 @@ theorem execCommand_ok {b : Bool} (a : Acc v) (ha : AccOk i okV b a) (x : Comman
     (ha' : r = .accepted a' ∨ ∃ j, r = .rejected a' j) : AccOk i okV b a' := by
   obtain ⟨hin, -, hΓ⟩ := hq.commands x hx
   have hf := x.decide.ok_eval (okV := okV) hi hd (oks_free _ hΓ _)
-  have hps : (Ty.tuple [Ty.ctx v.records x.input v.caller]).isData = true := by
+  have hps : (Ty.tuple [Ty.ctx v.records v.caller x.input]).isData = true := by
     have := x.decide.ht; simp only [Ty.isData, Bool.and_eq_true] at this; exact this.1
   have ha1 : AccOk i okV b ({ a with state := { a.state with fresh := a.state.fresh + 1 } } : Acc v) :=
     ⟨ha.events, ha.own, ha.out⟩
@@ -1359,10 +1359,10 @@ theorem MachineV.enters_some {r e : Ty} {m : MachineV r e} {j : Nat} {ns : List 
 
 /-- A state `on` enters is one `MachineV.enters` lists. -/
 theorem MachineV.on_enters {r e : Ty} {m : MachineV r e} {j : Nat} {ns : List Nat} (hm : m.enters = some (j, ns))
-    (xs : (Ty.tuple [Ty.machineCtx m.key m.state r, e]).den0) {s : m.state.den0}
+    (xs : (Ty.tuple [Ty.machineCtx r m.key m.state, e]).den0) {s : m.state.den0}
     (h : m.on.fn xs = .inr (.inl (s, ()))) (hs : m.state.isData = true) : Ok j (· ∈ ns) m.state (Ty.up _ hs s) := by
   obtain ⟨hUser, -, -, -, -, hp⟩ := MachineV.enters_some hm
-  have hps : (Ty.tuple [Ty.machineCtx m.key m.state r, e]).isData = true := by
+  have hps : (Ty.tuple [Ty.machineCtx r m.key m.state, e]).isData = true := by
     have := m.on.ht; simp only [Ty.isData, Bool.and_eq_true] at this; exact this.1
   have hr : (Ty.next m.state).isData = true := by
     have := m.on.ht; simp only [Ty.isData, Bool.and_eq_true] at this; exact this.2
@@ -1387,18 +1387,18 @@ theorem MachineV.reach_live_effectAt {r e : Ty} (m : MachineV r e) {P' : List An
     ∀ eff ∈ m.effectAt key st records now, eff.Reach P' := by
   obtain ⟨hUser, -, hk, hr, hΓ, -⟩ := MachineV.enters_some he
   have hx := EffectFun.reach_live hUser (fun k => ⟨List.elem_eq_true_of_mem, List.mem_of_elem_eq_true⟩)
-    m.effect hP' hΓ (.inl (key, st, records, now, ()), ()) (by
+    m.effect hP' hΓ (.inl (records, key, st, now, ()), ()) (by
       refine oks_up_cons _ _ _ (fun hc => ?_) (fun _ => trivial)
-      have hfs : (Ty.tuple [m.key, m.state, r, .point .ms]).isData = true := by
+      have hfs : (Ty.tuple [r, m.key, m.state, .point .ms]).isData = true := by
         simp_all [Ty.machineCtx, Ty.isData, Ty.isDatass, Ty.isDatas]
       erw [Ty.up_inl 8 _ _ [] hc hfs]
       refine ⟨fun h8 => absurd h8 (by (have := hUser.ge; omega)), ?_⟩
-      exact oks_up_cons _ _ _ (fun _ => ok_free _ hk _) (fun _ => oks_up_cons _ _ _ hst (fun _ =>
-        oks_up_cons _ _ _ (fun _ => ok_free _ hr _) (fun _ => oks_up_cons _ _ _ (fun _ => trivial) (fun _ => trivial)))))
+      exact oks_up_cons _ _ _ (fun _ => ok_free _ hr _) (fun _ => oks_up_cons _ _ _ (fun _ => ok_free _ hk _) (fun _ =>
+        oks_up_cons _ _ _ hst (fun _ => oks_up_cons _ _ _ (fun _ => trivial) (fun _ => trivial)))))
   intro eff heff
   simp only [MachineV.effectAt] at heff
   revert hx heff
-  generalize m.effect.apply (.inl (key, st, records, now, ()), ()) = x
+  generalize m.effect.apply (.inl (records, key, st, now, ()), ()) = x
   match x with
   | .inl (y, ()) => intro hx heff; cases heff; exact hx.1
   | .inr _ => intro _ heff; cases heff
@@ -1487,7 +1487,7 @@ theorem execCommand_live (a : Acc v) (hqa : QueueOk P' a)
     QueueOk P' a' := by
   obtain ⟨hin, -, hΓ⟩ := hq.commands x hx
   have hf := x.decide.ok_eval (okV := okV) hi hd (oks_free _ hΓ _)
-  have hps : (Ty.tuple [Ty.ctx v.records x.input v.caller]).isData = true := by
+  have hps : (Ty.tuple [Ty.ctx v.records v.caller x.input]).isData = true := by
     have := x.decide.ht; simp only [Ty.isData, Bool.and_eq_true] at this; exact this.1
   simp only [execCommand] at h
   split at h

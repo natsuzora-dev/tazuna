@@ -137,10 +137,10 @@ function of the program has them, so the layout keeps its order. -/
 def useTys (v : ServiceV) (K : Layout) : List Ty :=
   [Ty.rules, .list v.event, Ty.applyCtx v.records, Ty.option (.point .ms)] ++
     v.reactions.flatMap (fun _ => [Ty.reactionCtx v.records, .list (.dsl .effect [v.event])]) ++
-    v.machines.flatMap (fun m => [Ty.machineCtx m.key m.state v.records, Ty.next m.state, Ty.option (Ty.timer m.state),
-      .bag m.key, Ty.timerCtx m.key m.state v.records]) ++
-    v.commands.flatMap (fun x => [Ty.ctx v.records x.input v.caller, Ty.result (.list v.event) x.rejection, x.input]) ++
-    v.queries.flatMap (fun q => [Ty.queryCtx v.records q.input v.caller, q.output, q.input]) ++
+    v.machines.flatMap (fun m => [Ty.machineCtx v.records m.key m.state, Ty.next m.state, Ty.option (Ty.timer m.state),
+      .bag m.key, Ty.timerCtx v.records m.key m.state]) ++
+    v.commands.flatMap (fun x => [Ty.ctx v.records v.caller x.input, Ty.result (.list v.event) x.rejection, x.input]) ++
+    v.queries.flatMap (fun q => [Ty.queryCtx v.records v.caller q.input, q.output, q.input]) ++
     v.subscribes.map (·.event) ++
     (shapes v).map (fun sh => answerTy sh.output sh.rejection) ++
     K.owns.flatMap fun

@@ -80,7 +80,7 @@ theorem dueSlots_rel (m : MachineV r e) {dopt n1 dtm n2 : Nat}
         · show (Term.and f (dueT dopt dtm tm now)).denote M = _
           rw [hand, dueT, hand, hf, his]
           unfold dueOf Step.timerOf MachineV.timerAt
-          cases htm : Step.timerVal (m.timerFn (.inl ((instOfD m y).key, (instOfD m y).state, recs, ()), ())) with
+          cases htm : Step.timerVal (m.timerFn (.inl (recs, (instOfD m y).key, (instOfD m y).state, ()), ())) with
           | none => simp [Val.toBool]
           | some p =>
             obtain ⟨dl, tg⟩ := p
@@ -140,7 +140,7 @@ def TimersRel (M : Model) (L : Layout) {r e : Ty} (recs : r.den0) : (ms : List (
 def timersFit (S : Ty → Nat) {r e : Ty} (recs : r.den0) : {ms : List (MachineV r e)} → Step.Machines ms → Prop
   | _, .nil => True
   | m :: _, .cons insts rest => m.timerFits S ∧
-      (∀ i ∈ insts, m.timerAppFits S (.inl (i.key, i.state, recs, ()))) ∧ timersFit S recs rest
+      (∀ i ∈ insts, m.timerAppFits S (.inl (recs, i.key, i.state, ()))) ∧ timersFit S recs rest
 
 /-- Every machine's timers: the condition holds exactly when every `due` fits (`timersFit`), and wherever it holds
 the timer terms denote the instances' timers. -/
@@ -510,7 +510,7 @@ def firesFit (recs : r.den0) (now : Int) : {ms : List (MachineV r e)} → Step.S
   | _, .nil, .nil => True
   | m :: _, .cons k? ks, .cons insts rest => (m.effect.fits S).1 ∧
       (∀ i ∈ insts, Step.firesOpt m recs now k? i = true → ∀ dl tg, Step.timerOf recs i = some (dl, tg) →
-        m.effect.appFits S (.inl (i.key, tg, recs, now, ()), ())) ∧
+        m.effect.appFits S (.inl (recs, i.key, tg, now, ()), ())) ∧
       firesFit recs now ks rest
 
 /-- Whether a clock line's functions fit: every `due` at every instance, and the `effect` where the line's timer

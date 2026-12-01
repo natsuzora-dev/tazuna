@@ -118,8 +118,8 @@ pub type Timers(records, key, state)
 pub type CommandContext(records, caller, input) {
   CommandContext(
     records: records,
-    input: input,
     caller: Origin(caller),
+    input: input,
     now: Instant,
     fresh: Fresh,
   )
@@ -136,7 +136,7 @@ pub type Timer(state) {
 }
 
 pub type MachineContext(records, key, state) {
-  MachineContext(key: key, state: state, records: records, now: Instant)
+  MachineContext(records: records, key: key, state: state, now: Instant)
 }
 
 pub type ReactionContext(records) {
@@ -146,8 +146,8 @@ pub type ReactionContext(records) {
 pub type QueryContext(records, caller, input) {
   QueryContext(
     records: records,
-    input: input,
     caller: Origin(caller),
+    input: input,
     now: Instant,
   )
 }
@@ -168,7 +168,7 @@ pub type ApplyContext(records) {
 
 /// What `due` sees of one instance: its key and state and the records, but no time, so a timer it gives cannot move on with the clock.
 pub type TimerContext(records, key, state) {
-  TimerContext(key: key, state: state, records: records)
+  TimerContext(records: records, key: key, state: state)
 }
 
 /// Named rules, as `invariants`, `accepts` and `ensures` return them: each holds or not. Write each as `#(\"name\", holds)` with its name a string literal, in a list the function returns, after any `let`s: a lambda, or the module function the definer names (`invariants: invariants`).

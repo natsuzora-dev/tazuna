@@ -272,20 +272,20 @@ def Ty.result (a e : Ty) : Ty := .adt 2 [a, e] [[a], [e]]
 def Ty.option (a : Ty) : Ty := .adt 3 [a] [[a], []]
 /-- Who runs a command or query: an outside caller, or the service itself through an effect. -/
 def Ty.origin (c : Ty) : Ty := .adt 12 [c] [[c], []]
-def Ty.ctx (r i c : Ty) : Ty := .adt 5 [r, c, i] [[r, i, Ty.origin c, .point .ms, .dsl .fresh []]]
+def Ty.ctx (r c i : Ty) : Ty := .adt 5 [r, c, i] [[r, Ty.origin c, i, .point .ms, .dsl .fresh []]]
 def Ty.next (s : Ty) : Ty := .adt 6 [s] [[], [s]]
 def Ty.timer (s : Ty) : Ty := .adt 7 [s] [[.point .ms, s]]
 /-- What a machine's functions see of one instance: its key and state, the records, and the time. -/
-def Ty.machineCtx (k s r : Ty) : Ty := .adt 8 [r, k, s] [[k, s, r, .point .ms]]
+def Ty.machineCtx (r k s : Ty) : Ty := .adt 8 [r, k, s] [[r, k, s, .point .ms]]
 /-- What a reaction sees: the records and the time. -/
 def Ty.reactionCtx (r : Ty) : Ty := .adt 9 [r] [[r, .point .ms]]
 /-- What a query's `resolve` sees: a command's context without the source of fresh ids, since a query makes none. -/
-def Ty.queryCtx (r i c : Ty) : Ty := .adt 10 [r, c, i] [[r, i, Ty.origin c, .point .ms]]
+def Ty.queryCtx (r c i : Ty) : Ty := .adt 10 [r, c, i] [[r, Ty.origin c, i, .point .ms]]
 /-- What `apply` sees: the records before the event, and the time. -/
 def Ty.applyCtx (r : Ty) : Ty := .adt 13 [r] [[r, .point .ms]]
 /-- What a machine's `due` sees of one instance: its key and state and the records, but not the time, so a deadline
 it gives cannot move on with the clock. -/
-def Ty.timerCtx (k s r : Ty) : Ty := .adt 14 [r, k, s] [[k, s, r]]
+def Ty.timerCtx (r k s : Ty) : Ty := .adt 14 [r, k, s] [[r, k, s]]
 /-- The type with no values, `tazuna.Never`. -/
 def Ty.never : Ty := .adt 11 [] []
 /-- Named rules, as `invariants`, `accepts` and `ensures` return them. -/
@@ -317,9 +317,8 @@ def decl : PreludeTy → TypeDecl
     { name := "tazuna/bag.PickError", params := [], variants := [⟨"Empty", []⟩, ⟨"Tie", []⟩] }
   | .ctx =>
     { name := "tazuna.CommandContext", params := ["records", "caller", "input"],
-        variants := [⟨"CommandContext", [⟨some "records", .param 0⟩, ⟨some "input", .param 2⟩,
-          ⟨some "caller", Ty.origin (.param 1)⟩,
-          ⟨some "now", .point .ms⟩, ⟨some "fresh", .dsl .fresh []⟩]⟩] }
+        variants := [⟨"CommandContext", [⟨some "records", .param 0⟩, ⟨some "caller", Ty.origin (.param 1)⟩,
+          ⟨some "input", .param 2⟩, ⟨some "now", .point .ms⟩, ⟨some "fresh", .dsl .fresh []⟩]⟩] }
   | .next =>
     { name := "tazuna.Next", params := ["state"], variants := [⟨"Stay", []⟩, ⟨"Enter", [⟨none, .param 0⟩]⟩] }
   | .timer =>
@@ -327,16 +326,15 @@ def decl : PreludeTy → TypeDecl
         variants := [⟨"Timer", [⟨some "at", .point .ms⟩, ⟨some "enter", .param 0⟩]⟩] }
   | .machineCtx =>
     { name := "tazuna.MachineContext", params := ["records", "key", "state"],
-        variants := [⟨"MachineContext", [⟨some "key", .param 1⟩, ⟨some "state", .param 2⟩, ⟨some "records", .param 0⟩,
+        variants := [⟨"MachineContext", [⟨some "records", .param 0⟩, ⟨some "key", .param 1⟩, ⟨some "state", .param 2⟩,
           ⟨some "now", .point .ms⟩]⟩] }
   | .reactionCtx =>
     { name := "tazuna.ReactionContext", params := ["records"],
         variants := [⟨"ReactionContext", [⟨some "records", .param 0⟩, ⟨some "now", .point .ms⟩]⟩] }
   | .queryCtx =>
     { name := "tazuna.QueryContext", params := ["records", "caller", "input"],
-        variants := [⟨"QueryContext", [⟨some "records", .param 0⟩, ⟨some "input", .param 2⟩,
-          ⟨some "caller", Ty.origin (.param 1)⟩,
-          ⟨some "now", .point .ms⟩]⟩] }
+        variants := [⟨"QueryContext", [⟨some "records", .param 0⟩, ⟨some "caller", Ty.origin (.param 1)⟩,
+          ⟨some "input", .param 2⟩, ⟨some "now", .point .ms⟩]⟩] }
   | .never =>
     { name := "tazuna.Never", params := [], variants := [] }
   | .origin =>
@@ -347,7 +345,7 @@ def decl : PreludeTy → TypeDecl
         variants := [⟨"ApplyContext", [⟨some "records", .param 0⟩, ⟨some "now", .point .ms⟩]⟩] }
   | .timerCtx =>
     { name := "tazuna.TimerContext", params := ["records", "key", "state"],
-        variants := [⟨"TimerContext", [⟨some "key", .param 1⟩, ⟨some "state", .param 2⟩, ⟨some "records", .param 0⟩]⟩] }
+        variants := [⟨"TimerContext", [⟨some "records", .param 0⟩, ⟨some "key", .param 1⟩, ⟨some "state", .param 2⟩]⟩] }
 
 /-- Its index in every program's type table. -/
 def index (p : PreludeTy) : Nat := p.ctorIdx
@@ -417,16 +415,16 @@ example : Ty.ofPrelude .nil [] = Ty.nil := rfl
 example (a e : Ty) : Ty.ofPrelude .result [a, e] = Ty.result a e := rfl
 example (a : Ty) : Ty.ofPrelude .option [a] = Ty.option a := rfl
 example : Ty.ofPrelude .pickError [] = Ty.pickError := rfl
-example (r i c : Ty) : Ty.ofPrelude .ctx [r, c, i] = Ty.ctx r i c := rfl
+example (r i c : Ty) : Ty.ofPrelude .ctx [r, c, i] = Ty.ctx r c i := rfl
 example (s : Ty) : Ty.ofPrelude .next [s] = Ty.next s := rfl
 example (s : Ty) : Ty.ofPrelude .timer [s] = Ty.timer s := rfl
-example (k s r : Ty) : Ty.ofPrelude .machineCtx [r, k, s] = Ty.machineCtx k s r := rfl
+example (k s r : Ty) : Ty.ofPrelude .machineCtx [r, k, s] = Ty.machineCtx r k s := rfl
 example (r : Ty) : Ty.ofPrelude .reactionCtx [r] = Ty.reactionCtx r := rfl
-example (r i c : Ty) : Ty.ofPrelude .queryCtx [r, c, i] = Ty.queryCtx r i c := rfl
+example (r i c : Ty) : Ty.ofPrelude .queryCtx [r, c, i] = Ty.queryCtx r c i := rfl
 example : Ty.ofPrelude .never [] = Ty.never := rfl
 example (c : Ty) : Ty.ofPrelude .origin [c] = Ty.origin c := rfl
 example (r : Ty) : Ty.ofPrelude .applyCtx [r] = Ty.applyCtx r := rfl
-example (k s r : Ty) : Ty.ofPrelude .timerCtx [r, k, s] = Ty.timerCtx k s r := rfl
+example (k s r : Ty) : Ty.ofPrelude .timerCtx [r, k, s] = Ty.timerCtx r k s := rfl
 
 mutual
 theorem Ty_same_self : (t : Ty) → (Ty.same t t).isSome = true

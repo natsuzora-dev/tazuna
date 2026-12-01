@@ -593,7 +593,7 @@ structure _root_.Tazuna.Ir.MachineV.Equi (m : MachineV r e) : Prop where
   self : ∀ R, m.Self R
 
 theorem _root_.Tazuna.Ir.MachineV.Equi.effect {m : MachineV r e} (hm : m.Equi) (R : PBij) {xs ys}
-    (h : Ty.rel0 R (.tuple [Ty.machineCtx m.key m.state r]) xs ys) :
+    (h : Ty.rel0 R (.tuple [Ty.machineCtx r m.key m.state]) xs ys) :
     Ty.relV R (Ty.option (.dsl .effect [e])) (m.effect.apply xs) (m.effect.apply ys) :=
   EffectFun.apply_rel m.effect (hm.self R).effect h
 
@@ -628,22 +628,22 @@ theorem timerAt_rel {m : MachineV r e} (hm : m.Equi) {records records' : r.den0}
   unfold MachineV.timerAt MachineV.timerFn
   cases ht : m.timer with
   | none => exact .none
-  | some t => exact timerVal_rel ((hself t ht).fn _ _ ⟨⟨hk, hst, hrec, trivial⟩, trivial⟩)
+  | some t => exact timerVal_rel ((hself t ht).fn _ _ ⟨⟨hrec, hk, hst, trivial⟩, trivial⟩)
 
 theorem enter_rel {m : MachineV r e} (hm : m.Equi) {records records' : r.den0} (hrec : Ty.rel0 R r records records')
     {now now' : Int} (hnow : R.point .ms now now') {k k' : m.key.den0} (hk : Ty.rel0 R m.key k k')
     {st st' : m.state.den0} (hst : Ty.rel0 R m.state st st') :
     Instance.Rel R (enter m records now k st).1 (enter m records' now' k' st').1 ∧
       Forall2 (Started.Rel R) (enter m records now k st).2 (enter m records' now' k' st').2 := by
-  have hctx : Ty.rel0 R (.tuple [Ty.machineCtx m.key m.state r]) (.inl (k, st, records, now, ()), ())
-      (.inl (k', st', records', now', ()), ()) := ⟨⟨hk, hst, hrec, hnow, trivial⟩, trivial⟩
+  have hctx : Ty.rel0 R (.tuple [Ty.machineCtx r m.key m.state]) (.inl (records, k, st, now, ()), ())
+      (.inl (records', k', st', now', ()), ()) := ⟨⟨hrec, hk, hst, hnow, trivial⟩, trivial⟩
   refine ⟨⟨hk, hst⟩, ?_⟩
   have he := hm.effect R hctx
   simp only [enter]
   unfold MachineV.effectAt
   revert he
-  generalize m.effect.apply (.inl (k, st, records, now, ()), ()) = x
-  generalize m.effect.apply (.inl (k', st', records', now', ()), ()) = y
+  generalize m.effect.apply (.inl (records, k, st, now, ()), ()) = x
+  generalize m.effect.apply (.inl (records', k', st', now', ()), ()) = y
   intro he
   match x, y, he with
   | .inl (x, ()), .inl (y, ()), ⟨hxy, _⟩ => exact ⟨⟨.machine _ (.mk hk), hxy⟩, trivial⟩
@@ -685,11 +685,11 @@ theorem reactKey_of_find {m : MachineV r e} (hm : m.Equi) {insts insts' : List (
   | none => exact enter_rel hm hrec hnow hk (hm.self R).initial
   | @some i i' hi =>
     dsimp only
-    have hon := (hm.self R).on.fn (.inl (i.key, i.state, records, now, ()), ev, ())
-      (.inl (i'.key, i'.state, records', now', ()), ev', ()) ⟨⟨hi.1, hi.2, hrec, hnow, trivial⟩, hev, trivial⟩
+    have hon := (hm.self R).on.fn (.inl (records, i.key, i.state, now, ()), ev, ())
+      (.inl (records', i'.key, i'.state, now', ()), ev', ()) ⟨⟨hrec, hi.1, hi.2, hnow, trivial⟩, hev, trivial⟩
     revert hon
-    generalize m.on.fn (.inl (i.key, i.state, records, now, ()), ev, ()) = x
-    generalize m.on.fn (.inl (i'.key, i'.state, records', now', ()), ev', ()) = y
+    generalize m.on.fn (.inl (records, i.key, i.state, now, ()), ev, ()) = x
+    generalize m.on.fn (.inl (records', i'.key, i'.state, now', ()), ev', ()) = y
     intro hon
     match x, y, hon with
     | .inr (.inl (s, ())), .inr (.inl (s', ())), ⟨hs, _⟩ => exact enter_rel hm hrec hnow hi.1 hs
@@ -863,8 +863,8 @@ theorem runCommand_rel (T : List TypeDecl) (hv : v.Equivariant) {R : Ren} {a a' 
   | some _ => exact lifted_error
   | none =>
     dsimp only
-    have hcx : Ty.rel0 R.ctr (Ty.ctx v.records x.input v.caller) (ctx a.state a.state.records c i)
-        (ctx a'.state a'.state.records c' i') := ⟨ha.1.1, hi, hc, ha.1.2.2.2.1, hctr, trivial⟩
+    have hcx : Ty.rel0 R.ctr (Ty.ctx v.records v.caller x.input) (ctx a.state a.state.records c i)
+        (ctx a'.state a'.state.records c' i') := ⟨ha.1.1, hc, hi, ha.1.2.2.2.1, hctr, trivial⟩
     have hd := hdec (ctx a.state a.state.records c i, ()) (ctx a'.state a'.state.records c' i', ()) ⟨hcx, trivial⟩
     revert hd
     generalize x.decide.fn (ctx a.state a.state.records c i, ()) = d
@@ -902,8 +902,8 @@ theorem runQuery_rel (T : List TypeDecl) (hv : v.Equivariant) {R : Ren} {a a' : 
   cases admit x.callers x.accepts c' i' with
   | some _ => exact lifted_error
   | none =>
-    have hcx : Ty.rel0 R.ctr (Ty.queryCtx v.records x.input v.caller) (queryCtx a.state a.state.records c i)
-        (queryCtx a'.state a'.state.records c' i') := ⟨ha.1.1, hi, hc, ha.1.2.2.2.1, trivial⟩
+    have hcx : Ty.rel0 R.ctr (Ty.queryCtx v.records v.caller x.input) (queryCtx a.state a.state.records c i)
+        (queryCtx a'.state a'.state.records c' i') := ⟨ha.1.1, hc, hi, ha.1.2.2.2.1, trivial⟩
     obtain ⟨hst, hevs0, hout, ho, ho', hown⟩ := ha
     exact (applyEvents_rel T hv R (hf _ _ ⟨hres (queryCtx a.state a.state.records c i, ())
       (queryCtx a'.state a'.state.records c' i', ()) ⟨hcx, trivial⟩, trivial⟩)

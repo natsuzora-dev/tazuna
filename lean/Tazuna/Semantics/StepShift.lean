@@ -236,8 +236,8 @@ theorem execCommand_ren (ho : Ordered T v) (hmo : R.ctr.Mono) {a a' : Acc v} (ha
   | some _ => rfl
   | none =>
     dsimp only
-    have hcx : Ty.rel0 R.ctr (Ty.ctx v.records x.input v.caller) (ctx a.state a.state.records c i)
-        (ctx a'.state a'.state.records c' i') := ⟨ha.1.1, hi, hc, ha.1.2.2.2.1, from_zero ha.1.2.2.2.2.1, trivial⟩
+    have hcx : Ty.rel0 R.ctr (Ty.ctx v.records v.caller x.input) (ctx a.state a.state.records c i)
+        (ctx a'.state a'.state.records c' i') := ⟨ha.1.1, hc, hi, ha.1.2.2.2.1, from_zero ha.1.2.2.2.2.1, trivial⟩
     have hd := hdec.fn (ctx a.state a.state.records c i, ()) (ctx a'.state a'.state.records c' i', ()) ⟨hcx, trivial⟩
     revert hd
     generalize x.decide.fn (ctx a.state a.state.records c i, ()) = dc
@@ -300,7 +300,7 @@ theorem execQuery_ren (ho : Ordered T v) {s s' : State v} (hs : StateRen R s s')
   | some _ => rfl
   | none =>
     exact hres.fn (queryCtx s s.records c i, ()) (queryCtx s' s'.records c' i', ())
-      ⟨⟨hs.1, hi, hc, hs.2.2.2.1, trivial⟩, trivial⟩
+      ⟨⟨hs.1, hc, hi, hs.2.2.2.1, trivial⟩, trivial⟩
 
 theorem runQuery_ren (ho : Ordered T v) (hmo : R.ctr.Mono) {a a' : Acc v} (ha : AccRen R a a') {x : QueryV v.records v.caller}
     (hx : x ∈ v.queries) {c c' : (Ty.origin v.caller).den0} (hc : Ty.rel0 R.ctr (Ty.origin v.caller) c c')
@@ -355,9 +355,9 @@ theorem machineInvariants_ren {records records' : v.records.den0}
     (hnow : R.ctr.point .ms now now') : {ms : List (MachineV v.records v.event)} → (∀ m ∈ ms, m.Equi) →
     {l l' : Machines ms} → Machines.Ren R.ctr l l' →
     (l.toSigma.flatMap fun ⟨m, insts⟩ => (insts.flatMap fun i =>
-        broken (m.invariants.fn (.inl (i.key, i.state, records, now, ()), ()))).map (InvariantRule.mk (some m.name))) =
+        broken (m.invariants.fn (.inl (records, i.key, i.state, now, ()), ()))).map (InvariantRule.mk (some m.name))) =
       (l'.toSigma.flatMap fun ⟨m, insts⟩ => (insts.flatMap fun i =>
-        broken (m.invariants.fn (.inl (i.key, i.state, records', now', ()), ()))).map (InvariantRule.mk (some m.name)))
+        broken (m.invariants.fn (.inl (records', i.key, i.state, now', ()), ()))).map (InvariantRule.mk (some m.name)))
   | [], _, .nil, .nil, _ => rfl
   | m :: _, hms, .cons _ _, .cons _ _, h => by
     obtain ⟨hi, hr⟩ := h
@@ -365,7 +365,7 @@ theorem machineInvariants_ren {records records' : v.records.den0}
     rw [machineInvariants_ren hrec hnow (fun m' h => hms m' (List.mem_cons_of_mem _ h)) hr]
     refine congrArg (· ++ _) (congrArg (List.map _) (forall2_flatMap (fun i i' h => ?_) hi))
     exact broken_rel (((hms m List.mem_cons_self).self R.ctr).invariants.fn _ _
-      ⟨⟨h.1, h.2, hrec, hnow, trivial⟩, trivial⟩)
+      ⟨⟨hrec, h.1, h.2, hnow, trivial⟩, trivial⟩)
 
 theorem invariants_ren (ho : Ordered T v) {s s' : State v} (hs : StateRen R s s') :
     invariants s = invariants s' := by

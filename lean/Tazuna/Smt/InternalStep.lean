@@ -106,7 +106,7 @@ def onAnswerFits {t : Ty} (S : Ty → Nat) (T : List TypeDecl) (s : State v) (oa
 (`decideFits`) and, on acceptance unless `ensures` broke a rule, `on_answer`'s part for `Ok(Nil)` from the state the
 events leave; on a rejection, `on_answer`'s part for the rejection. -/
 def ownDecidedFits (S : Ty → Nat) (T : List TypeDecl) (s : State v) (x : CommandV v.records v.event v.caller)
-    (ctx : (Ty.ctx v.records x.input v.caller).den0) (oa : Fun (Ty.fn [Ty.result Ty.nil x.rejection] (.list v.event))) :
+    (ctx : (Ty.ctx v.records v.caller x.input).den0) (oa : Fun (Ty.fn [Ty.result Ty.nil x.rejection] (.list v.event))) :
     (Ty.result (.list v.event) x.rejection).den0 → Prop
   | .inl (events, ()) =>
     decideFits S T s x ctx (.inl (events, ())) ∧

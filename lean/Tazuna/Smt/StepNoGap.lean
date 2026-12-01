@@ -96,15 +96,15 @@ theorem encodeAdmit_sound (hL : SortedLayout L) {i c : Ty} {accepts : Code (Ty.f
   exact sound_bind (ruleTerms_sound hL hr _) fun _ _ => trivial
 
 /-- A command's context, where its type is available, has its code available. -/
-theorem encodeCtx_sound {r i c : Ty} (hctx : Avail L (Ty.ctx r i c)) (records now fresh caller input : Term) :
-    Sound (fun o => CodeOk L P ds H (Ty.ctx r i c) o) (encodeCtx L records now fresh caller input) := by
+theorem encodeCtx_sound {r i c : Ty} (hctx : Avail L (Ty.ctx r c i)) (records now fresh caller input : Term) :
+    Sound (fun o => CodeOk L P ds H (Ty.ctx r c i) o) (encodeCtx L records now fresh caller input) := by
   unfold encodeCtx
   refine sound_bind (ctorOf_sound hctx _ _) fun _ _ => ?_
   exact ofDataE_sound (P := P) (ds := ds) (H := H) _ hctx
 
 /-- A query's context, where its type is available, has its code available. -/
-theorem encodeQueryCtx_sound {r i c : Ty} (hctx : Avail L (Ty.queryCtx r i c)) (records now caller input : Term) :
-    Sound (fun o => CodeOk L P ds H (Ty.queryCtx r i c) o) (encodeQueryCtx L records now caller input) := by
+theorem encodeQueryCtx_sound {r i c : Ty} (hctx : Avail L (Ty.queryCtx r c i)) (records now caller input : Term) :
+    Sound (fun o => CodeOk L P ds H (Ty.queryCtx r c i) o) (encodeQueryCtx L records now caller input) := by
   unfold encodeQueryCtx
   refine sound_bind (ctorOf_sound hctx _ _) fun _ _ => ?_
   exact ofDataE_sound (P := P) (ds := ds) (H := H) _ hctx
@@ -120,7 +120,7 @@ theorem encodeInvariants_sound (hL : SortedLayout L) {r : Ty} {inv : Code (Ty.fn
 
 theorem encodeQuery_sound (hL : SortedLayout L) {r c : Ty} {v : ServiceV} (q : QueryV r c) (qe : QueryEnv q)
     (hacc : CodeOk L P ds H _ qe.code.accepts) (hres : CodeOk L P ds H _ qe.code.resolve) (hc : Avail L (Ty.origin c))
-    (hi : Avail L q.input) (ho : Avail L q.output) (hr : Got L Ty.rules) (hctx : Avail L (Ty.queryCtx r q.input c))
+    (hi : Avail L q.input) (ho : Avail L q.output) (hr : Got L Ty.rules) (hctx : Avail L (Ty.queryCtx r c q.input))
     (S : SymState v) (caller input : Term) :
     Sound (fun _ => True) (encodeQuery L q qe S caller input) := by
   unfold encodeQuery
@@ -139,8 +139,8 @@ variable {L : Layout} {P : List AnySite} {ds : List (String × ExternalDeclaredV
 /-- The types a machine's step looks up are in the layout. -/
 structure MachineGot (L : Layout) (m : MachineV r e) : Prop where
   table : Got L m.table
-  ctx : Avail L (Ty.machineCtx m.key m.state r)
-  tctx : Avail L (Ty.timerCtx m.key m.state r)
+  ctx : Avail L (Ty.machineCtx r m.key m.state)
+  tctx : Avail L (Ty.timerCtx r m.key m.state)
   next : Got L (Ty.next m.state)
   timer : Got L (Ty.option (Ty.timer m.state))
   bag : Got L (.bag m.key)
@@ -215,7 +215,7 @@ theorem ordKey_sound (T : List TypeDecl) {m : MachineV r e} (h : MachineGot L m)
   rw [hz]; trivial
 
 theorem encodeInstInvariants_sound (hL : SortedLayout L) (T : List TypeDecl) {m : MachineV r e}
-    (h : MachineGot L m) (me : MachineEnv L m) {inv : Code (Ty.fn [Ty.machineCtx m.key m.state r] Ty.rules)}
+    (h : MachineGot L m) (me : MachineEnv L m) {inv : Code (Ty.fn [Ty.machineCtx r m.key m.state] Ty.rules)}
     (hinv : CodeOk L P ds H _ inv) (tbl records now : Term) :
     Sound (fun _ => True) (encodeInstInvariants L T m me inv tbl records now) := by
   unfold encodeInstInvariants
@@ -415,7 +415,7 @@ structure CommandOk (L : Layout) (P : List AnySite) (ds : List (String × Extern
   decide : Sound (fun p => CodeOk L P ds H _ p.1) (x.decide.code L)
   ensures : Sound (fun p => CodeOk L P ds H _ p.1) (x.ensures.code L)
   input : Avail L x.input
-  ctx : Avail L (Ty.ctx v.records x.input v.caller)
+  ctx : Avail L (Ty.ctx v.records v.caller x.input)
   result : Avail L (Ty.result (.list v.event) x.rejection)
 
 /-- The types and codes a query's step needs. -/
@@ -425,7 +425,7 @@ structure QueryOk (L : Layout) (P : List AnySite) (ds : List (String × External
   resolve : Sound (fun p => CodeOk L P ds H _ p.1) (q.resolve.code L)
   input : Avail L q.input
   output : Avail L q.output
-  ctx : Avail L (Ty.queryCtx v.records q.input v.caller)
+  ctx : Avail L (Ty.queryCtx v.records v.caller q.input)
 
 /-- What an own kind's internal step needs: its command's or query's, the captured values' tuple, and its site. -/
 def OwnOk (L : Layout) (P : List AnySite) (ds : List (String × ExternalDeclaredV)) (H : List HandleSite) (v : ServiceV)
@@ -496,7 +496,7 @@ theorem encodeDecide_sound {shs : List (PendingShape v.event)} (h : ServiceGot L
     (senv : ServiceEnv L v shs) {x : CommandV v.records v.event v.caller} (hx : CommandOk L P ds H v x)
     {cc : CommandCode x} (hdec : CodeOk L P ds H _ cc.decide) (hens : CodeOk L P ds H _ cc.ensures)
     {apply : Code (Ty.fn [Ty.applyCtx v.records, v.event] v.records)} (happ : CodeOk L P ds H _ apply)
-    {ctx : Code (Ty.ctx v.records x.input v.caller)} (hctx : CodeOk L P ds H _ ctx) (now records : Term)
+    {ctx : Code (Ty.ctx v.records v.caller x.input)} (hctx : CodeOk L P ds H _ ctx) (now records : Term)
     (xs : PerMachine (fun _ => Term) v.machines) (n q : Term) :
     Sound (fun _ => True) (encodeDecide L T v shs senv x cc apply ctx now records xs n q) := by
   have hL := h.sorted
@@ -756,7 +756,7 @@ section
 variable {L : Layout} {P : List AnySite} {ds : List (String × ExternalDeclaredV)} {H : List HandleSite} {r e : Ty}
 
 theorem encodeTimers_sound {m : MachineV r e} (h : MachineGot L m) (me : MachineEnv L m)
-    {tc : Code (Ty.fn [Ty.timerCtx m.key m.state r] (Ty.option (Ty.timer m.state)))} (htc : CodeOk L P ds H _ tc)
+    {tc : Code (Ty.fn [Ty.timerCtx r m.key m.state] (Ty.option (Ty.timer m.state)))} (htc : CodeOk L P ds H _ tc)
     (tbl records : Term) : Sound (fun _ => True) (encodeTimers L m me tc tbl records) := by
   unfold encodeTimers
   refine sound_bind (sound_mapM _ fun ⟨f, key, st⟩ _ => ?_) fun _ _ => trivial
@@ -778,7 +778,7 @@ theorem keyCode_sound {m : MachineV r e} (h : MachineGot L m) :
     | ok kc => intro _; trivial
 
 theorem encodeFire_sound (hL : SortedLayout L) {m : MachineV r e} (h : MachineGot L m) (me : MachineEnv L m)
-    {fx : Code (Ty.fn [Ty.machineCtx m.key m.state r] (Ty.option (.dsl .effect [e])))} (hfx : CodeOk L P ds H _ fx)
+    {fx : Code (Ty.fn [Ty.machineCtx r m.key m.state] (Ty.option (.dsl .effect [e])))} (hfx : CodeOk L P ds H _ fx)
     (St : List (InstSlot × Term)) (kc? : Option (Code m.key)) (records now : Term) :
     Sound (fun _ => True) (encodeFire L m me fx St kc? records now) := by
   unfold encodeFire
@@ -927,15 +927,15 @@ theorem count_ofService {t : Ty} {x : Nat × Nat} (h : (Layout.ofService v bnd).
 
 end
 
-theorem sorted_avail_ctx {L : Layout} {r i c : Ty} (h : Avail L (Ty.ctx r i c)) (hr : r.sorted = true)
+theorem sorted_avail_ctx {L : Layout} {r i c : Ty} (h : Avail L (Ty.ctx r c i)) (hr : r.sorted = true)
     (hc : c.sorted = true) : Avail L i := fun hi => by
-  have hs : (Ty.ctx r i c).sorted = true := by
+  have hs : (Ty.ctx r c i).sorted = true := by
     simp [Ty.ctx, Ty.origin, Ty.sorted, Ty.sortedss, Ty.sorteds, hr, hi, hc]
   exact (got_adt ⟨h hs, hs⟩ ⟨0, by simp⟩ i (by simp)).1
 
-theorem sorted_avail_queryCtx {L : Layout} {r i c : Ty} (h : Avail L (Ty.queryCtx r i c)) (hr : r.sorted = true)
+theorem sorted_avail_queryCtx {L : Layout} {r i c : Ty} (h : Avail L (Ty.queryCtx r c i)) (hr : r.sorted = true)
     (hc : c.sorted = true) : Avail L i := fun hi => by
-  have hs : (Ty.queryCtx r i c).sorted = true := by
+  have hs : (Ty.queryCtx r c i).sorted = true := by
     simp [Ty.queryCtx, Ty.origin, Ty.sorted, Ty.sortedss, Ty.sorteds, hr, hi, hc]
   exact (got_adt ⟨h hs, hs⟩ ⟨0, by simp⟩ i (by simp)).1
 
@@ -951,8 +951,8 @@ theorem machineGot_ofService {m : MachineV v.records v.event} (hm : m ∈ v.mach
   have hkey : m.key.sorted = true := by simp only [MachineV.table, Ty.sorted, Bool.and_eq_true] at ht; exact ht.1
   have hst : m.state.sorted = true := by
     simp only [MachineV.table, Ty.sorted, Bool.and_eq_true] at ht; exact ht.2
-  have hu : ∀ t ∈ [Ty.machineCtx m.key m.state v.records, Ty.next m.state, Ty.option (Ty.timer m.state), .bag m.key,
-      Ty.timerCtx m.key m.state v.records],
+  have hu : ∀ t ∈ [Ty.machineCtx v.records m.key m.state, Ty.next m.state, Ty.option (Ty.timer m.state), .bag m.key,
+      Ty.timerCtx v.records m.key m.state],
       t ∈ useTys v (Layout.kindsOf v) := fun t ht => by
     simp only [useTys, List.mem_append, List.mem_flatMap]
     exact .inl (.inl (.inl (.inl (.inl (.inr ⟨m, hm, ht⟩)))))
@@ -1159,7 +1159,7 @@ theorem commandOk_ofService {x : CommandV v.records v.event v.caller} (hx : x �
     CommandOk (Layout.ofService v bnd) c.P v.declared c.program.defs.handles v x := by
   have chk := c.checked v hv
   obtain ⟨⟨her, -⟩, -, -, -, -, ⟨hec, -⟩⟩ := stateTysOk_iff.1 chk.stateTysOk
-  have hu : ∀ t ∈ [Ty.ctx v.records x.input v.caller, Ty.result (.list v.event) x.rejection, x.input],
+  have hu : ∀ t ∈ [Ty.ctx v.records v.caller x.input, Ty.result (.list v.event) x.rejection, x.input],
       t ∈ useTys v (Layout.kindsOf v) := fun t ht => by
     simp only [useTys, List.mem_append, List.mem_flatMap]
     exact .inl (.inl (.inl (.inl (.inr ⟨x, hx, ht⟩))))
@@ -1174,7 +1174,7 @@ theorem queryOk_ofService {q : QueryV v.records v.caller} (hq : q ∈ v.queries)
     QueryOk (Layout.ofService v bnd) c.P v.declared c.program.defs.handles v q := by
   have chk := c.checked v hv
   obtain ⟨⟨her, -⟩, -, -, -, -, ⟨hec, -⟩⟩ := stateTysOk_iff.1 chk.stateTysOk
-  have hu : ∀ t ∈ [Ty.queryCtx v.records q.input v.caller, q.output, q.input],
+  have hu : ∀ t ∈ [Ty.queryCtx v.records v.caller q.input, q.output, q.input],
       t ∈ useTys v (Layout.kindsOf v) := fun t ht => by
     simp only [useTys, List.mem_append, List.mem_flatMap]
     exact .inl (.inl (.inl (.inr ⟨q, hq, ht⟩)))

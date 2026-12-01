@@ -125,8 +125,8 @@ structure CommandV (r e c : Ty) where
   rejection : Ty
   callers : List (Ty.origin c).den0
   accepts : Fun (Ty.fn [input] Ty.rules)
-  decide : Fun (Ty.fn [Ty.ctx r input c] (Ty.result (.list e) rejection))
-  ensures : Fun (Ty.fn [Ty.ctx r input c, r] Ty.rules)
+  decide : Fun (Ty.fn [Ty.ctx r c input] (Ty.result (.list e) rejection))
+  ensures : Fun (Ty.fn [Ty.ctx r c input, r] Ty.rules)
 
 /-- A query; the service that lists it owns it. -/
 structure QueryV (r c : Ty) where
@@ -135,7 +135,7 @@ structure QueryV (r c : Ty) where
   output : Ty
   callers : List (Ty.origin c).den0
   accepts : Fun (Ty.fn [input] Ty.rules)
-  resolve : Fun (Ty.fn [Ty.queryCtx r input c] output)
+  resolve : Fun (Ty.fn [Ty.queryCtx r c input] output)
 
 /-- A command whose input and rejection types are `i` and `j`: the value of `Command(records, event, caller, input,
 rejection)`, so a handle's types are the command's. -/
@@ -176,7 +176,7 @@ deriving DecidableEq
 
 /-- The timers of a machine whose instances wait for them: the timer each waits for, and how late it fires. -/
 structure TimerV (key state r : Ty) where
-  due : Fun (Ty.fn [Ty.timerCtx key state r] (Ty.option (Ty.timer state)))
+  due : Fun (Ty.fn [Ty.timerCtx r key state] (Ty.option (Ty.timer state)))
   firing : FiringV
 
 /-- A machine. Its functions are kept, so the step encoding applies their codes. A machine without timers has no
@@ -187,10 +187,10 @@ structure MachineV (r e : Ty) where
   state : Ty
   instances : Fun (Ty.fn [r] (.bag key))
   initial : state.den0
-  on : Fun (Ty.fn [Ty.machineCtx key state r, e] (Ty.next state))
+  on : Fun (Ty.fn [Ty.machineCtx r key state, e] (Ty.next state))
   timer : Option (TimerV key state r)
-  effect : EffectFun [Ty.machineCtx key state r] (Ty.option (.dsl .effect [e]))
-  invariants : Fun (Ty.fn [Ty.machineCtx key state r] Ty.rules)
+  effect : EffectFun [Ty.machineCtx r key state] (Ty.option (.dsl .effect [e]))
+  invariants : Fun (Ty.fn [Ty.machineCtx r key state] Ty.rules)
 
 /-- How late after its deadline the machine's timer fires at most: none for a machine without timers or one whose timer
 has no bound. -/
@@ -698,22 +698,22 @@ variable {r e : Ty}
 theorem MachineV.key_data (m : MachineV r e) : m.key.isData = true := by
   have h := m.on.ht
   simp only [Ty.machineCtx, Ty.isData, Ty.isDatas, Ty.isDatass, Bool.and_eq_true] at h
-  exact h.1.1.1.1
+  exact h.1.1.1.2.1
 theorem MachineV.state_data (m : MachineV r e) : m.state.isData = true := by
   have h := m.on.ht
   simp only [Ty.machineCtx, Ty.isData, Ty.isDatas, Ty.isDatass, Bool.and_eq_true] at h
-  exact h.1.1.1.2.1
+  exact h.1.1.1.2.2.1
 theorem MachineV.records_data (m : MachineV r e) : r.isData = true := by
   have h := m.on.ht
   simp only [Ty.machineCtx, Ty.isData, Ty.isDatas, Ty.isDatass, Bool.and_eq_true] at h
-  exact h.1.1.1.2.2.1
+  exact h.1.1.1.1
 theorem MachineV.table_data (m : MachineV r e) : m.table.isData = true := by
   simp [MachineV.table, Ty.isData, m.key_data, m.state_data]
 
-theorem MachineV.inv_data (m : MachineV r e) : (Ty.fn [Ty.machineCtx m.key m.state r] Ty.rules).isData = true :=
+theorem MachineV.inv_data (m : MachineV r e) : (Ty.fn [Ty.machineCtx r m.key m.state] Ty.rules).isData = true :=
   m.invariants.ht
 
-theorem MachineV.ctx_data (m : MachineV r e) : (Ty.machineCtx m.key m.state r).isData = true := by
+theorem MachineV.ctx_data (m : MachineV r e) : (Ty.machineCtx r m.key m.state).isData = true := by
   have h := m.invariants.ht
   simp only [Ty.isData, Ty.isDatas, Bool.and_eq_true] at h
   exact h.1.1
@@ -729,7 +729,7 @@ theorem MachineV.event_data (m : MachineV r e) : e.isData = true := by
   simp only [Ty.isData, Ty.isDatas, Bool.and_eq_true] at h
   exact h.1.2.1
 
-theorem MachineV.tctx_data (m : MachineV r e) : (Ty.timerCtx m.key m.state r).isData = true := by
+theorem MachineV.tctx_data (m : MachineV r e) : (Ty.timerCtx r m.key m.state).isData = true := by
   simp [Ty.timerCtx, Ty.isData, Ty.isDatas, Ty.isDatass, m.key_data, m.state_data, m.records_data]
 
 theorem ServiceV.records_data (v : ServiceV) : v.records.isData = true := by

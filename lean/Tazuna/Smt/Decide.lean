@@ -26,7 +26,7 @@ the records it leaves, at the context code `ctx`, with the condition: `decide`'s
 `decide` accepted. -/
 def encodeDecide (v : ServiceV) (shs : List (PendingShape v.event)) (senv : ServiceEnv L v shs)
     (x : CommandV v.records v.event v.caller) (cc : CommandCode x) (apply : Code (Ty.fn [Ty.applyCtx v.records, v.event] v.records))
-    (ctx : Code (Ty.ctx v.records x.input v.caller)) (now records : Term) (xs : PerMachine (fun _ => Term) v.machines) (n q : Term) :
+    (ctx : Code (Ty.ctx v.records v.caller x.input)) (now records : Term) (xs : PerMachine (fun _ => Term) v.machines) (n q : Term) :
     Except Refusal (DecideOut v × Term) := do
   let (res, c2) ← cc.decide (ctx, ())
   let rest ← Code.dataTermE _ res
@@ -244,7 +244,7 @@ theorem AccRel.bind {shs : List (PendingShape v.event)} {a : Step.Acc v} {o1 o2 
 /-- Whether what follows `decide` fits, for what it returned: on acceptance, the events' applications in turn from `s`
 and `ensures` at the records they leave. -/
 def decideFits (S : Ty → Nat) (T : List TypeDecl) (s : State v) (x : CommandV v.records v.event v.caller)
-    (ctx : (Ty.ctx v.records x.input v.caller).den0) : (Ty.result (.list v.event) x.rejection).den0 → Prop
+    (ctx : (Ty.ctx v.records v.caller x.input).den0) : (Ty.result (.list v.event) x.rejection).den0 → Prop
   | .inl (events, ()) => eventsFit S T s events ∧ x.ensures.appFits S (ctx, (Step.reactAll T s events).1.records, ())
   | .inr _ => True
 
@@ -256,8 +256,8 @@ theorem decide_encode {P : List AnySite} (chk : Checked P T v) {shs : List (Pend
     (hshs : ∀ sh ∈ shs, sh.InSites P) (hshp : ShapesHold shs v.declared) (x : CommandV v.records v.event v.caller) {cc : CommandCode x} {cx : Term}
     (hcc : CommandCode.of L x = .ok (cc, cx)) (hccx : Holds M cx)
     {apply : Code (Ty.fn [Ty.applyCtx v.records, v.event] v.records)} {ca : Term} (happ : v.apply.code L = .ok (apply, ca))
-    (hca : Holds M ca) (senv : ServiceEnv L v shs) (a : Step.Acc v) (cv : (Ty.ctx v.records x.input v.caller).den0)
-    {ctx : Code (Ty.ctx v.records x.input v.caller)} (hctx : Smt.Rel M L _ (Ty.up _ x.data.ctx cv) ctx)
+    (hca : Holds M ca) (senv : ServiceEnv L v shs) (a : Step.Acc v) (cv : (Ty.ctx v.records v.caller x.input).den0)
+    {ctx : Code (Ty.ctx v.records v.caller x.input)} (hctx : Smt.Rel M L _ (Ty.up _ x.data.ctx cv) ctx)
     {now records n q fresh : Term} {xs : PerMachine (fun _ => Term) v.machines} {q0 : Nat} (hnow : now.denote M = .int a.state.now)
     (hrec : RelV L v.records (Ty.up _ v.records_data a.state.records) (records.denote M))
     (hms : MachinesRel M L T v.machines xs a.state.machines) (hn : n.denote M = .int (Int.ofNat a.state.nextId))

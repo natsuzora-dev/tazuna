@@ -169,70 +169,70 @@ theorem ctx_rel (m : MachineV r e) {key st records now ctxT : Term} {k : m.key.d
     {tnow : Int} (hk : RelV L m.key (Ty.up _ m.key_data k) (key.denote M))
     (hs : RelV L m.state (Ty.up _ m.state_data sv) (st.denote M))
     (hrec : RelV L r (Ty.up _ m.records_data recs) (records.denote M)) (hnow : now.denote M = .int tnow)
-    (h : instCtxT L m key st records now = .ok ctxT) {cx : Code (Ty.machineCtx m.key m.state r)}
+    (h : instCtxT L m key st records now = .ok ctxT) {cx : Code (Ty.machineCtx r m.key m.state)}
     (hcx : Code.ofTerm? _ ctxT = some cx) :
-    Smt.Rel M L _ (Ty.up _ m.ctx_data (.inl (k, sv, recs, tnow, ()))) cx := by
-  have hctx := ctorOf_rel (L := L) (M := M) (vs := [[m.key, m.state, r, .point .ms]]) ⟨0, by simp⟩ _ _ h
-    (Ty.up _ m.key_data k, Ty.up _ m.state_data sv, Ty.up _ m.records_data recs, tnow, ())
-    ⟨_, _, rfl, hk, _, _, rfl, hs, _, _, rfl, hrec, _, _, rfl, hnow, rfl⟩
+    Smt.Rel M L _ (Ty.up _ m.ctx_data (.inl (recs, k, sv, tnow, ()))) cx := by
+  have hctx := ctorOf_rel (L := L) (M := M) (vs := [[r, m.key, m.state, .point .ms]]) ⟨0, by simp⟩ _ _ h
+    (Ty.up _ m.records_data recs, Ty.up _ m.key_data k, Ty.up _ m.state_data sv, tnow, ())
+    ⟨_, _, rfl, hrec, _, _, rfl, hk, _, _, rfl, hs, _, _, rfl, hnow, rfl⟩
   rw [← up_mctx m m.ctx_data] at hctx
   exact (rel_ofTerm hcx _).2 hctx
 
 /-- The timer context of an instance, read at the level codes relate to. -/
 theorem up_tctx (m : MachineV r e) (k : m.key.den0) (st : m.state.den0) (recs : r.den0) :
-    Ty.up _ m.tctx_data (.inl (k, st, recs, ()) : (Ty.timerCtx m.key m.state r).den0) =
-      Alts.inj (vs := [[m.key, m.state, r]]) ⟨0, by simp⟩
-        (Ty.up _ m.key_data k, Ty.up _ m.state_data st, Ty.up _ m.records_data recs, ()) := by
-  refine (Ty.up_inl 14 [m.key, m.state, r] [m.key, m.state, r] [] m.tctx_data
+    Ty.up _ m.tctx_data (.inl (recs, k, st, ()) : (Ty.timerCtx r m.key m.state).den0) =
+      Alts.inj (vs := [[r, m.key, m.state]]) ⟨0, by simp⟩
+        (Ty.up _ m.records_data recs, Ty.up _ m.key_data k, Ty.up _ m.state_data st, ()) := by
+  refine (Ty.up_inl 14 [r, m.key, m.state] [r, m.key, m.state] [] m.tctx_data
     (by simp [Ty.isData, Ty.isDatas, m.key_data, m.state_data, m.records_data]) _).trans ?_
   show Sum.inl _ = Sum.inl _
   congr 1
-  refine (Ty.up_tuple _ _ _ m.key_data (by simp [Ty.isData, Ty.isDatas, m.state_data, m.records_data]) _).trans
+  refine (Ty.up_tuple _ _ _ m.records_data (by simp [Ty.isData, Ty.isDatas, m.key_data, m.state_data]) _).trans
     (congrArg _ ?_)
-  refine (Ty.up_tuple _ _ _ m.state_data (by simp [Ty.isData, Ty.isDatas, m.records_data]) _).trans (congrArg _ ?_)
-  exact (Ty.up_tuple _ _ _ m.records_data rfl _)
+  refine (Ty.up_tuple _ _ _ m.key_data (by simp [Ty.isData, Ty.isDatas, m.state_data]) _).trans (congrArg _ ?_)
+  exact (Ty.up_tuple _ _ _ m.state_data rfl _)
 
 theorem tctx_rel (m : MachineV r e) {key st records ctxT : Term} {k : m.key.den0} {sv : m.state.den0} {recs : r.den0}
     (hk : RelV L m.key (Ty.up _ m.key_data k) (key.denote M))
     (hs : RelV L m.state (Ty.up _ m.state_data sv) (st.denote M))
     (hrec : RelV L r (Ty.up _ m.records_data recs) (records.denote M))
-    (h : timerCtxT L m key st records = .ok ctxT) {cx : Code (Ty.timerCtx m.key m.state r)}
+    (h : timerCtxT L m key st records = .ok ctxT) {cx : Code (Ty.timerCtx r m.key m.state)}
     (hcx : Code.ofTerm? _ ctxT = some cx) :
-    Smt.Rel M L _ (Ty.up _ m.tctx_data (.inl (k, sv, recs, ()))) cx := by
-  have hctx := ctorOf_rel (L := L) (M := M) (vs := [[m.key, m.state, r]]) ⟨0, by simp⟩ _ _ h
-    (Ty.up _ m.key_data k, Ty.up _ m.state_data sv, Ty.up _ m.records_data recs, ())
-    ⟨_, _, rfl, hk, _, _, rfl, hs, _, _, rfl, hrec, rfl⟩
+    Smt.Rel M L _ (Ty.up _ m.tctx_data (.inl (recs, k, sv, ()))) cx := by
+  have hctx := ctorOf_rel (L := L) (M := M) (vs := [[r, m.key, m.state]]) ⟨0, by simp⟩ _ _ h
+    (Ty.up _ m.records_data recs, Ty.up _ m.key_data k, Ty.up _ m.state_data sv, ())
+    ⟨_, _, rfl, hrec, _, _, rfl, hk, _, _, rfl, hs, rfl⟩
   rw [← up_tctx m] at hctx
   exact (rel_ofTerm hcx _).2 hctx
 
-theorem tctx_rels (m : MachineV r e) {x : (Ty.timerCtx m.key m.state r).den0} {cx : Code _}
-    (hcx : Smt.Rel M L _ (Ty.up _ m.tctx_data x) cx) (h : (Ty.tuple [Ty.timerCtx m.key m.state r]).isData = true) :
-    Smt.Rels M L [Ty.timerCtx m.key m.state r] (Ty.up (.tuple [_]) h (x, ())) (cx, ()) := by
-  show Smt.Rel M L _ (Ty.up (.tuple [Ty.timerCtx m.key m.state r]) h (x, ())).1 cx ∧ True
+theorem tctx_rels (m : MachineV r e) {x : (Ty.timerCtx r m.key m.state).den0} {cx : Code _}
+    (hcx : Smt.Rel M L _ (Ty.up _ m.tctx_data x) cx) (h : (Ty.tuple [Ty.timerCtx r m.key m.state]).isData = true) :
+    Smt.Rels M L [Ty.timerCtx r m.key m.state] (Ty.up (.tuple [_]) h (x, ())) (cx, ()) := by
+  show Smt.Rel M L _ (Ty.up (.tuple [Ty.timerCtx r m.key m.state]) h (x, ())).1 cx ∧ True
   erw [Ty.up_tuple _ _ _ m.tctx_data rfl]; exact ⟨hcx, trivial⟩
 
 /-- A `due` code applied to an instance's timer context. -/
 theorem due_app (m : MachineV r e) (t : TimerV m.key m.state r)
-    {tc : Code (Ty.fn [Ty.timerCtx m.key m.state r] (Ty.option (Ty.timer m.state)))}
-    (htc : Smt.Rel M L _ (Ty.up _ t.due.ht t.due.fn) tc) {x : (Ty.timerCtx m.key m.state r).den0}
+    {tc : Code (Ty.fn [Ty.timerCtx r m.key m.state] (Ty.option (Ty.timer m.state)))}
+    (htc : Smt.Rel M L _ (Ty.up _ t.due.ht t.due.fn) tc) {x : (Ty.timerCtx r m.key m.state).den0}
     {cx : Code _} (hcx : Smt.Rel M L _ (Ty.up _ m.tctx_data x) cx) {a : Code _} {c : Term}
     (h : tc (cx, ()) = .ok (a, c)) (hc : Holds M c) : Smt.Rel M L _ (Ty.up _ m.timer_data (t.due.fn (x, ()))) a := by
-  have hargs : (Ty.tuple [Ty.timerCtx m.key m.state r]).isData = true := by simp [Ty.isData, Ty.isDatas, m.tctx_data]
+  have hargs : (Ty.tuple [Ty.timerCtx r m.key m.state]).isData = true := by simp [Ty.isData, Ty.isDatas, m.tctx_data]
   have := htc _ _ (tctx_rels m hcx hargs) a c h hc
   erw [Ty.up_fn _ _ _ hargs m.timer_data] at this
   exact this
 
 /-- The on code applied to an instance's context and the event. -/
-theorem on_app (m : MachineV r e) {oc : Code (Ty.fn [Ty.machineCtx m.key m.state r, e] (Ty.next m.state))}
-    (hon : Smt.Rel M L _ (Ty.up _ m.on.ht m.on.fn) oc) {x : (Ty.machineCtx m.key m.state r).den0} {ev : e.den0}
+theorem on_app (m : MachineV r e) {oc : Code (Ty.fn [Ty.machineCtx r m.key m.state, e] (Ty.next m.state))}
+    (hon : Smt.Rel M L _ (Ty.up _ m.on.ht m.on.fn) oc) {x : (Ty.machineCtx r m.key m.state).den0} {ev : e.den0}
     {cx : Code _} (hcx : Smt.Rel M L _ (Ty.up _ m.ctx_data x) cx) {evc : Code e}
     (hev : Smt.Rel M L e (Ty.up _ m.event_data ev) evc) {o : Code _} {c : Term}
     (h : oc (cx, evc, ()) = .ok (o, c)) (hc : Holds M c) : Smt.Rel M L _ (Ty.up _ m.next_data (m.on.fn (x, ev, ()))) o := by
-  have hargs : (Ty.tuple [Ty.machineCtx m.key m.state r, e]).isData = true := by
+  have hargs : (Ty.tuple [Ty.machineCtx r m.key m.state, e]).isData = true := by
     simp [Ty.isData, Ty.isDatas, m.ctx_data, m.event_data]
-  have hrels : Smt.Rels M L [Ty.machineCtx m.key m.state r, e] (Ty.up (.tuple [_, _]) hargs (x, ev, ())) (cx, evc, ()) := by
-    show Smt.Rel M L _ (Ty.up (.tuple [Ty.machineCtx m.key m.state r, e]) hargs (x, ev, ())).1 cx ∧
-      Smt.Rels M L [e] (Ty.up (.tuple [Ty.machineCtx m.key m.state r, e]) hargs (x, ev, ())).2 (evc, ())
+  have hrels : Smt.Rels M L [Ty.machineCtx r m.key m.state, e] (Ty.up (.tuple [_, _]) hargs (x, ev, ())) (cx, evc, ()) := by
+    show Smt.Rel M L _ (Ty.up (.tuple [Ty.machineCtx r m.key m.state, e]) hargs (x, ev, ())).1 cx ∧
+      Smt.Rels M L [e] (Ty.up (.tuple [Ty.machineCtx r m.key m.state, e]) hargs (x, ev, ())).2 (evc, ())
     erw [Ty.up_tuple _ _ _ m.ctx_data (by simp [Ty.isData, Ty.isDatas, m.event_data])]
     refine ⟨hcx, ?_⟩
     show Smt.Rel M L _ (Ty.up (.tuple [e]) (by simp [Ty.isData, Ty.isDatas, m.event_data]) (ev, ())).1 evc ∧ True
@@ -246,10 +246,10 @@ state it enters (an instance starts at `initial`, or `on` gives Enter), else non
 def startedOf (m : MachineV r e) (insts : List (Step.Instance m)) (recs : r.den0) (tnow : Int) (ev : e.den0)
     (k : m.key.den0) : (Ty.option (.dsl .effect [e])).den :=
   match insts.find? ((Ty.semWith Dsl.base m.key).2 k ·.key) with
-  | some i => match m.on.fn (.inl (i.key, i.state, recs, tnow, ()), ev, ()) with
-    | .inr (.inl (s, ())) => m.effect.apply (.inl (i.key, s, recs, tnow, ()), ())
+  | some i => match m.on.fn (.inl (recs, i.key, i.state, tnow, ()), ev, ()) with
+    | .inr (.inl (s, ())) => m.effect.apply (.inl (recs, i.key, s, tnow, ()), ())
     | _ => .inr (.inl ())
-  | none => m.effect.apply (.inl (k, m.initial, recs, tnow, ()), ())
+  | none => m.effect.apply (.inl (recs, k, m.initial, tnow, ()), ())
 
 /-- The effects the step starts for the key `k` are the option `startedOf` gives, sent by the instance of `k`. -/
 theorem reactKey_effects (m : MachineV r e) (hpl : m.key.plain = true) (insts : List (Step.Instance m)) (recs : r.den0)
@@ -265,24 +265,24 @@ theorem reactKey_effects (m : MachineV r e) (hpl : m.key.plain = true) (insts : 
       exact ((Ty.beq_plain _ hpl _ _).1 this).symm
     subst hki
     simp only
-    cases hon : m.on.fn (.inl (i.key, i.state, recs, tnow, ()), ev, ()) with
+    cases hon : m.on.fn (.inl (recs, i.key, i.state, tnow, ()), ev, ()) with
     | inl _ => rfl
     | inr x => match x with
       | .inl (s, ()) => rfl
       | .inr y => nomatch y
 
 /-- The effect code relates to the machine's effect at every context. -/
-def EffectCodeRel (m : MachineV r e) (xc : Code (Ty.fn [Ty.machineCtx m.key m.state r] (Ty.option (.dsl .effect [e]))))
+def EffectCodeRel (m : MachineV r e) (xc : Code (Ty.fn [Ty.machineCtx r m.key m.state] (Ty.option (.dsl .effect [e]))))
     : Prop :=
-  ∀ (x : (Ty.machineCtx m.key m.state r).den0) (cx : Code _), Smt.Rel M L _ (Ty.up _ m.ctx_data x) cx →
+  ∀ (x : (Ty.machineCtx r m.key m.state).den0) (cx : Code _), Smt.Rel M L _ (Ty.up _ m.ctx_data x) cx →
     ∀ o c, xc (cx, ()) = .ok (o, c) → Holds M c → Smt.Rel M L _ (m.effect.apply (x, ())) o
 
 theorem effect_codeRel (m : MachineV r e) {xc : Code _} {c : Term} (h : m.effect.code L = .ok (xc, c)) (hc : Holds M c) :
     EffectCodeRel (M := M) (L := L) m xc := by
   intro x cx hcx o c' ho hc'
-  have hargs : (Ty.tuple [Ty.machineCtx m.key m.state r]).isData = true := m.effect.hps
-  have hrels : Smt.Rels M L [Ty.machineCtx m.key m.state r] (Ty.up (.tuple [_]) m.effect.hps (x, ())) (cx, ()) := by
-    show Smt.Rel M L _ (Ty.up (.tuple [Ty.machineCtx m.key m.state r]) hargs (x, ())).1 cx ∧ True
+  have hargs : (Ty.tuple [Ty.machineCtx r m.key m.state]).isData = true := m.effect.hps
+  have hrels : Smt.Rels M L [Ty.machineCtx r m.key m.state] (Ty.up (.tuple [_]) m.effect.hps (x, ())) (cx, ()) := by
+    show Smt.Rel M L _ (Ty.up (.tuple [Ty.machineCtx r m.key m.state]) hargs (x, ())).1 cx ∧ True
     erw [Ty.up_tuple _ _ _ m.ctx_data rfl]; exact ⟨hcx, trivial⟩
   exact m.effect.code_apply h hc (x, ()) (cx, ()) hrels ho hc'
 
@@ -352,7 +352,7 @@ theorem react_at (m : MachineV r e) (hpl : m.key.plain = true) (rc : ReactCode m
     have hreact : Step.reactKey m (instancesOf T m tbl) recs tnow ev k = Step.enter m recs tnow k m.initial := by
       unfold Step.reactKey; rw [hfind]
     have hstarted : startedOf m (instancesOf T m tbl) recs tnow ev k =
-        m.effect.apply (.inl (k, m.initial, recs, tnow, ()), ()) := by
+        m.effect.apply (.inl (recs, k, m.initial, tnow, ()), ()) := by
       unfold startedOf; rw [hfind]
     rw [hreact, hstarted]
     have hst : (Term.ite (anyT (hits.map fun (g, h, _) => .and g h)) (.ite (.is dn 1 ot) (.sel dn 1 0 ot)
@@ -384,7 +384,7 @@ theorem react_at (m : MachineV r e) (hpl : m.key.plain = true) (rc : ReactCode m
     unfold Step.reactKey startedOf
     rw [hfind]
     simp only
-    cases hon' : m.on.fn (.inl (i.key, i.state, recs, tnow, ()), ev, ()) with
+    cases hon' : m.on.fn (.inl (recs, i.key, i.state, tnow, ()), ev, ()) with
     | inl u =>
       rw [hon'] at hot
       have hnext : ot.denote M = .ctor dn 0 [] := next_rel m hdn _ _ hot

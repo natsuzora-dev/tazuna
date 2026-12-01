@@ -563,10 +563,10 @@ theorem EffectFun.reach_apply {ps : List Ty} {r : Ty} (f : EffectFun ps r) (hu :
 theorem MachineV.reach_effectAt {r e : Ty} (m : MachineV r e) (hm : ∀ s ∈ m.effect.uses sitesC, s ∈ P) (key : m.key.den0)
     (st : m.state.den0) (records : r.den0) (now : Int) : ∀ eff ∈ m.effectAt key st records now, eff.Reach P := by
   intro eff heff
-  have h := EffectFun.reach_apply P m.effect hm (.inl (key, st, records, now, ()), ())
+  have h := EffectFun.reach_apply P m.effect hm (.inl (records, key, st, now, ()), ())
   simp only [MachineV.effectAt] at heff
   revert h heff
-  generalize m.effect.apply (.inl (key, st, records, now, ()), ()) = x
+  generalize m.effect.apply (.inl (records, key, st, now, ()), ()) = x
   match x with
   | .inl (y, ()) => intro heff h; cases heff; exact h.1
   | .inr _ => intro heff _; cases heff
