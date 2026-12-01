@@ -176,6 +176,11 @@ structure Row where
 def foundRun {α : Type} (pre : String) (r : Except String α) : Except String α :=
   r.mapError (s!"{pre}the run explore found {·}")
 
+/-- How a service's search ended: with what it found, or at the run's deadline first, which halts the run as timed out. -/
+inductive SearchEnd (v : ServiceV) where
+  | found (f : Found v)
+  | deadline
+
 /-- The explore stage: for each service, the search over its states where prove left a target to it, and one line
 per such target. A target whose route ends at prove (`Target.route`) gets no line, and its trace goes. A target explore
 reaches or breaks ends here; one it does not gets `Explore.inconclusive` where an unmet line would not judge it
@@ -224,18 +229,17 @@ def exploreStage (cm : CheckedModel) (name dir : String) (opts : Options) (runSt
     let checks := commutes.toList.map (·.2)
     let task ← IO.asTask (prio := .dedicated)
       (pure (search c.T v tries sc.exploreDepthNat sc.exploreStatesNat checks))
-    let found? ← match runStop.deadline with
-      | none => pure (some (← IO.ofExcept (← IO.wait task)))
+    let ended : SearchEnd v ← match runStop.deadline with
+      | none => pure (.found (← IO.ofExcept (← IO.wait task)))
       | some d =>
         let timer ← IO.asTask (prio := .dedicated) (IO.sleep (d - (← IO.monoMsNow)).toUInt32)
-        match ← IO.waitAny [task.map (·.map some), timer.map (·.map fun _ => none)] with
-        | .ok (some f) => pure (some f)
-        | _ => pure none
-    if found?.isNone then
-      runStop.halt .timeout
-      unfinished := cutOff
-      continue
-    let some found := found? | return ← stop s!"service {v.name}: explore's search gave nothing"
+        IO.ofExcept (← IO.waitAny [task.map (·.map SearchEnd.found), timer.map (·.map fun _ => SearchEnd.deadline)])
+    let found ← match ended with
+      | .found f => pure f
+      | .deadline =>
+        runStop.halt .timeout
+        unfinished := cutOff
+        continue
     let cov := found.coverage
     states := states + cov.levels.sum
     transitions := transitions + cov.transitions
