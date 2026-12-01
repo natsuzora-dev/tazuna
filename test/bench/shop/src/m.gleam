@@ -39,22 +39,22 @@ pub fn model() -> tazuna.Model {
     // Each budget was fixed before its first measurement from the reference wall
     // times in ../wall-times (prove 120 s, explore 90 s, search 90 s at --jobs 4).
     budgets: [
-      // 120 s of prove at --jobs 4 is 480 solver-seconds, and the 3-services
-      // bench's questions average 0.12 s of wall time each at --jobs 4, so about
-      // 1500 questions fit. explore and search count prove's questions too.
+      // 120 s of prove at --jobs 4 is 480 solver-seconds, and questions were
+      // measured at 0.12 s of wall time each at --jobs 4, so about 1500
+      // questions fit. explore and search count prove's questions too.
       tazuna.questions(at_most: 1500),
       // z3 read a 12 MB script in about 0.9 s, so 512 MiB keeps reading all
       // scripts near 10 s at --jobs 4.
       tazuna.script_bytes(at_most: 536_870_912),
       // At the same rate, 16 MiB keeps reading one script near a second.
       tazuna.largest_script_bytes(at_most: 16_777_216),
-      // A state stays in memory: 3-services' take 1.6 KB each, and a shop state
-      // holds several tables of records, so take 4 times that; 150,000 states
-      // then keep about 1 GB.
+      // A state stays in memory: a one-table service's state was measured at
+      // 1.6 KB, and a shop state holds several tables of records, so take 4
+      // times that; 150,000 states then keep about 1 GB.
       tazuna.states(at_most: 150_000),
-      // explore runs one service after another on one core, and 3-services'
-      // explore ran 70,000 to 72,000 transitions a second, so its 90 s is about
-      // 6.3 million transitions.
+      // explore runs one service after another on one core, measured at 70,000
+      // to 72,000 transitions a second, so its 90 s is about 6.3 million
+      // transitions.
       tazuna.transitions(at_most: 6_300_000),
       tazuna.undecided(at_most: 0),
     ],
