@@ -597,7 +597,7 @@ theorem _root_.Tazuna.Ir.MachineV.Equi.effect {m : MachineV r e} (hm : m.Equi) (
     Ty.relV R (Ty.option (.dsl .effect [e])) (m.effect.apply xs) (m.effect.apply ys) :=
   EffectFun.apply_rel m.effect (hm.self R).effect h
 
-theorem toB_rel {a b : Ty.bool.den0} (h : Ty.rel0 R Ty.bool a b) : toB a = toB b := h
+theorem toBool_rel {a b : Ty.bool.den0} (h : Ty.rel0 R Ty.bool a b) : Ty.toBool a = Ty.toBool b := h
 
 theorem broken_rel : {xs ys : Ty.rules.den0} → Ty.rel0 R Ty.rules xs ys → broken xs = broken ys
   | [], [], _ => rfl
@@ -608,7 +608,7 @@ theorem broken_rel : {xs ys : Ty.rules.den0} → Ty.rel0 R Ty.rules xs ys → br
     unfold broken at ih ⊢
     erw [List.filterMap_cons, List.filterMap_cons, ih]
     dsimp only
-    rw [toB_rel hb]
+    rw [toBool_rel hb]
   | [], _ :: _, h | _ :: _, [], h => h.elim
 
 theorem timerVal_rel {st : Ty} {x y : (Ty.option (Ty.timer st)).den0}

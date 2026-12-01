@@ -28,7 +28,7 @@ variable {M : Model} {L : Layout} {T : List TypeDecl} {v : ServiceV} {n : Nat}
 theorem predT_encode {e : Ty} (he : e.isData = true) (f : Fun (Ty.fn [e] Ty.bool)) {s : Code (Ty.fn [e] Ty.bool)}
     {c1 : Term} (hf : f.code L = .ok (s, c1)) (hc1 : Holds M c1) (x : e.den0) {ev : Term}
     (hx : RelV L e (Ty.up e he x) (ev.denote M)) {t c : Term} (h : predT s ev = .ok (t, c)) :
-    (Holds M c ↔ f.appFits L.count (x, ())) ∧ (Holds M c → (Holds M t ↔ Step.toB (f.fn (x, ())) = true)) := by
+    (Holds M c ↔ f.appFits L.count (x, ())) ∧ (Holds M c → (Holds M t ↔ Ty.toBool (f.fn (x, ())) = true)) := by
   obtain ⟨ec, h1, h⟩ := bind_ok.1 h
   have hrc : Smt.Rel M L e (Ty.up e he x) ec := (rel_ofTerm (need_ok.1 h1) _).2 hx
   have hargs1 : (Ty.tuple [e]).isData = true := by simp [Ty.isData, Ty.isDatas, he]
@@ -46,7 +46,7 @@ theorem pred2T_encode {e : Ty} (he : e.isData = true) (f : Fun (Ty.fn [e, e] Ty.
     {s : Code (Ty.fn [e, e] Ty.bool)} {c1 : Term} (hf : f.code L = .ok (s, c1)) (hc1 : Holds M c1) (x y : e.den0)
     {tr ev : Term} (hx : RelV L e (Ty.up e he x) (tr.denote M)) (hy : RelV L e (Ty.up e he y) (ev.denote M))
     {t c : Term} (h : pred2T s tr ev = .ok (t, c)) :
-    (Holds M c ↔ f.appFits L.count (x, y, ())) ∧ (Holds M c → (Holds M t ↔ Step.toB (f.fn (x, y, ())) = true)) := by
+    (Holds M c ↔ f.appFits L.count (x, y, ())) ∧ (Holds M c → (Holds M t ↔ Ty.toBool (f.fn (x, y, ())) = true)) := by
   obtain ⟨tc, h1, h⟩ := bind_ok.1 h
   obtain ⟨ec, h2, h⟩ := bind_ok.1 h
   have hrt : Smt.Rel M L e (Ty.up e he x) tc := (rel_ofTerm (need_ok.1 h1) _).2 hx
@@ -181,7 +181,7 @@ variable {resp : ResponseV v.records v.event} {fa : Code (Ty.fn [v.event] Ty.boo
 
 include hq hcq in
 theorem ansT_exact {tv : v.event.den0} {tr : Term} (hr : RelV L v.event (Ty.up _ v.event_data tv) (tr.denote M)) :
-    PredExact M L v (pred2T fq tr) (fun ev => Step.toB (resp.then_.fn (tv, ev, ())))
+    PredExact M L v (pred2T fq tr) (fun ev => Ty.toBool (resp.then_.fn (tv, ev, ())))
       (fun ev => resp.then_.appFits L.count (tv, ev, ())) :=
   fun _ _ _ h ev hr' => pred2T_encode v.event_data resp.then_ hq hcq tv ev hr hr' h
 
@@ -556,7 +556,7 @@ theorem goal_exact {resp : ResponseV v.records v.event} {fa : Code (Ty.fn [v.eve
     simp only [holds_andT]
     refine ⟨by rw [x1.1, x2.1, x3.1], fun ⟨k1, k2, k3⟩ => ?_⟩
     have hans : resp.answers ev (step T v s x).moment = true ↔
-        ∃ ev'' ∈ (step T v s x).events, Step.toB (resp.then_.fn (ev, ev'', ())) = true := by
+        ∃ ev'' ∈ (step T v s x).events, Ty.toBool (resp.then_.fn (ev, ev'', ())) = true := by
       simp [ResponseV.answers, Result.moment, List.any_eq_true]
     obtain ⟨x3a, x3b⟩ := x3.2 k3
     rw [x1.2 k1, holds_not, x2.2 k2, holds_not, holds_andT, x3a, ← hans]
@@ -574,7 +574,7 @@ theorem goal_exact {resp : ResponseV v.records v.event} {fa : Code (Ty.fn [v.eve
   have y2 := kindHitsT_iff (ansT_exact hfq hcq htrRel) hx hrel hno e3
   have y3 := deadlineT_encode resp hfd hcd (step T v s x).state.records tr hrec' htrRel e4
   have hans : resp.answers tr (step T v s x).moment = true ↔
-      ∃ ev ∈ (step T v s x).events, Step.toB (resp.then_.fn (tr, ev, ())) = true := by
+      ∃ ev ∈ (step T v s x).events, Ty.toBool (resp.then_.fn (tr, ev, ())) = true := by
     simp [ResponseV.answers, Result.moment, List.any_eq_true]
   exact ⟨eO.1, eO.2, y1.1, y1.2, y2.1, fun h => by rw [hans]; exact y2.2 h, y3.1, y3.2⟩
 

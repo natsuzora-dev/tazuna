@@ -34,10 +34,10 @@ namespace ResponseV
 variable {r e : Ty} (resp : ResponseV r e)
 
 /-- Whether the event satisfies `after`. -/
-def opens (ev : e.den0) : Bool := Step.toB (resp.after.fn (ev, ()))
+def opens (ev : e.den0) : Bool := Ty.toBool (resp.after.fn (ev, ()))
 
 /-- Whether a step applies an event that `then` ties to `trigger`. -/
-def answers (trigger : e.den0) (m : Moment e) : Bool := m.events.any fun ev => Step.toB (resp.then_.fn (trigger, ev, ()))
+def answers (trigger : e.den0) (m : Moment e) : Bool := m.events.any fun ev => Ty.toBool (resp.then_.fn (trigger, ev, ()))
 
 /-- The run's steps `ms` violate the response: step `i` applies a trigger satisfying `after`, a later step `j` comes
 past `i`'s time plus `within`, and no step from `i` up to (not including) `j` answers that trigger. -/
