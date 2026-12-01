@@ -189,6 +189,10 @@ for owner in east west; do
   grep -q "\"input\":\"source $owner.ping\"" "$work/sources-values/out.jsonl" ||
     fail "the sources-values case printed no value set of $owner's ping"
 done
+# A model's waits, its value sets and each set's values are sets: written in another order and with a value twice
+# (valued-listed), they print and write the same.
+for v in valued valued-listed; do run "$v" "$v" search m written; done
+same valued valued-listed "a model's sets in another order"
 
 # The order explore keeps states in decides which it keeps at its state cap, so it is the canonical one: capped stops
 # at its cap and prints as itself reordered and with moved's edit.

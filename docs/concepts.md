@@ -65,7 +65,7 @@ So a spec cannot read an order it does not own:
 
 - A `Bag` is a multiset and offers no order to read. `bag.min_by` and `bag.max_by` return `Error(Tie)` instead of picking one of two equal items.
 - The out lines of one input and the pending requests are multisets, and ids compare up to renaming.
-- The order in which a spec lists declarations, machines, reactions, services or externals means nothing. Reordering a list changes no output.
+- The order in which a spec lists declarations, machines, reactions, services or externals, or a model lists waits, value sets or the values of one, means nothing. Reordering a list changes no output.
 - A clock line fires one timer, the one it names, so timers due at one instant fire on separate clock lines in the order the log writes, as TLA+ makes each timer's firing its own action.
 
 The engine still runs own effects in one fixed order.

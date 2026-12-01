@@ -114,13 +114,16 @@ namespace Tazuna.Cli
 open Lean (Json)
 open Tazuna.Ir Tazuna.Ir.Step Tazuna.Smt Tazuna.Trace Tazuna.Explore
 
+/-- An explore line's scope. The waits and the value sets a model lists are sets, so they print ascending and by input
+kind, not in the order the model writes them. -/
 def exploreScope (name : String) (v : ServiceV) (sc : ScopeV) (c : Coverage) (uses : List TimeUse) :
     List (String × Json) :=
   [("model", Json.str name), ("depth", Lean.toJson c.depth), ("stopped", Json.str c.stopped.name),
     ("exploreDepth", Lean.toJson sc.exploreDepth),
-    ("exploreStates", Lean.toJson sc.exploreStates), ("waits", Json.arr (sc.waits.map Lean.toJson).toArray),
+    ("exploreStates", Lean.toJson sc.exploreStates),
+    ("waits", Json.arr (((sc.waits.mergeSort (· ≤ ·)).eraseDups).map Lean.toJson).toArray),
     ("othersAtMost", Lean.toJson sc.items),
-    ("values", Json.arr (sc.values.map fun vs => Json.mkObj [("input", Json.str (vs.text v)),
+    ("values", Json.arr ((sc.values.mergeSort fun a b => decide (a.text v ≤ b.text v)).map fun vs => Json.mkObj [("input", Json.str (vs.text v)),
       ("ints", Json.arr (vs.ints.map Lean.toJson).toArray),
       ("strings", Json.arr (vs.strings.map (Json.str ·.1)).toArray),
       ("dates", Json.arr (vs.dates.map (Json.str <| Trace.renderDate ·)).toArray),

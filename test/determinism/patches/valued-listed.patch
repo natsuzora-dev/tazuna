@@ -1,0 +1,21 @@
+--- m.gleam
++++ m.gleam
+@@ -140,14 +140,14 @@
+       steps: 3,
+       explore_depth: 2,
+       explore_states: 50,
+-      waits: [duration.milliseconds(5), duration.milliseconds(7)],
++      waits: [duration.milliseconds(7), duration.milliseconds(5)],
+       values: [
+-        tazuna.values(of: tazuna.declare_command(add()), try: [
+-          tazuna.ints([1, 2, 3]),
+-        ]),
+         tazuna.values(of: tazuna.declare_external_command(send()), try: [
+           tazuna.ints([4]),
+         ]),
++        tazuna.values(of: tazuna.declare_command(add()), try: [
++          tazuna.ints([3, 2, 1, 2]),
++        ]),
+       ],
+     ),
+   ])

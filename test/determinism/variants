@@ -17,6 +17,8 @@ tie-listed determinism/edits/src tie tie-listed
 sources determinism/edits/src sources
 sources-swapped determinism/edits/src sources sources-swapped
 sources-values determinism/edits/src sources sources-values
+valued determinism/edits/src valued
+valued-listed determinism/edits/src valued valued-listed
 clauses determinism/edits/src clauses
 clauses-swapped determinism/edits/src clauses clauses-swapped
 capped determinism/edits/src capped

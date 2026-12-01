@@ -339,12 +339,18 @@ structure ValuesV where
   input : DeclaredV records event caller
   domains : List DomainV
 
-def ValuesV.ints (vs : ValuesV) : List Int := vs.domains.flatMap fun | .ints xs => xs | _ => []
+/-- The Ints the value set tries, ascending and each once: `ints` gives a set, so the order a model writes it in
+reaches neither the inputs explore tries nor a line. -/
+def ValuesV.ints (vs : ValuesV) : List Int :=
+  ((vs.domains.flatMap fun | .ints xs => xs | _ => []).mergeSort (· ≤ ·)).eraseDups
 
-def ValuesV.strings (vs : ValuesV) : List Str := vs.domains.flatMap fun | .strings xs => xs | _ => []
+/-- The Strings the value set tries, in the order of their text and each once, as `ints`. -/
+def ValuesV.strings (vs : ValuesV) : List Str :=
+  ((vs.domains.flatMap fun | .strings xs => xs | _ => []).mergeSort fun a b => decide (a.1 ≤ b.1)).eraseDups
 
-/-- The Dates the value set tries, as day numbers. -/
-def ValuesV.dates (vs : ValuesV) : List Int := vs.domains.flatMap fun | .dates xs => xs | _ => []
+/-- The Dates the value set tries, as day numbers, ascending and each once, as `ints`. -/
+def ValuesV.dates (vs : ValuesV) : List Int :=
+  ((vs.domains.flatMap fun | .dates xs => xs | _ => []).mergeSort (· ≤ ·)).eraseDups
 
 /-- How many ids from outside that the spec never names the value set tries. -/
 def ValuesV.outsideIds (vs : ValuesV) : Nat :=

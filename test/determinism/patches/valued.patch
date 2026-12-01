@@ -1,0 +1,27 @@
+--- m.gleam
++++ m.gleam
+@@ -1,5 +1,6 @@
+ import gleam/option.{type Option, None, Some}
+ import tazuna.{type CommandContext}
++import tazuna/duration
+ 
+ pub type Records {
+   Records(total: Int, last: Option(Int))
+@@ -139,8 +140,15 @@
+       steps: 3,
+       explore_depth: 2,
+       explore_states: 50,
+-      waits: [],
+-      values: [],
++      waits: [duration.milliseconds(5), duration.milliseconds(7)],
++      values: [
++        tazuna.values(of: tazuna.declare_command(add()), try: [
++          tazuna.ints([1, 2, 3]),
++        ]),
++        tazuna.values(of: tazuna.declare_external_command(send()), try: [
++          tazuna.ints([4]),
++        ]),
++      ],
+     ),
+   ])
+ }
