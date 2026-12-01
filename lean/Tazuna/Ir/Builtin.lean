@@ -315,7 +315,7 @@ def sig : Prim → PrimSig :=
       params := [l "name" .str, l "ensures" (kept (.fn [a, b] Ty.rules))],
       ret := .dsl .externalQuery [a, b] }
   | .source =>
-    { name := "source", doc := "Events named `name`, of the service or external that declares the source.",
+    { name := "source", doc := "Events named `name`, of the service or external that declares the source. The declaration gives subscribers only a name and an event type; tazuna does not check the declarer's own events against it.",
       tvars := ["event"], dataArgs := true,
       params := [l "name" .str], ret := .dsl .source [a] }
   | .declareCommand =>

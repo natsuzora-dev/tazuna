@@ -308,7 +308,7 @@ pub fn external_query(
   panic as "tazuna's built-ins run only in the engine"
 }
 
-/// Events named `name`, of the service or external that declares the source.
+/// Events named `name`, of the service or external that declares the source. The declaration gives subscribers only a name and an event type; tazuna does not check the declarer's own events against it.
 pub fn source(name _name: String) -> Source(event) {
   panic as "tazuna's built-ins run only in the engine"
 }
