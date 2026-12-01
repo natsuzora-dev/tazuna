@@ -1,4 +1,5 @@
 import Tazuna.Semantics.Data
+import Tazuna.Enum
 
 /-! What the structure types mean: the values the `tazuna` built-ins build from a spec's definitions. A structure value
 holds data (`Ty.den0`) and the types of that data, so a list of commands can hold commands of different input types. -/
@@ -496,13 +497,7 @@ inductive Measure where
   | questions | scriptBytes | largestScriptBytes | states | transitions | undecided
 deriving DecidableEq
 
-def Measure.name : Measure → String
-  | .questions => "questions"
-  | .scriptBytes => "scriptBytes"
-  | .largestScriptBytes => "largestScriptBytes"
-  | .states => "states"
-  | .transitions => "transitions"
-  | .undecided => "undecided"
+enum_table Measure
 
 def Measure.dslName : Measure → String
   | .questions => "questions"

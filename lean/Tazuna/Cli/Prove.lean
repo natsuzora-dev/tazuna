@@ -878,7 +878,7 @@ def printBudgets (name : String) (m : ModelV) (tally : IO.Ref Tally) (explored :
   unless unfinished.isEmpty do return
   let t ← tally.get
   let undecided := (← (← read).get).undecided
-  for measure in [Measure.questions, .scriptBytes, .largestScriptBytes, .states, .transitions, .undecided] do
+  for measure in Measure.all do
     let some b := m.budgets.find? (·.measure == measure) | continue
     let spent : Option Nat := match measure with
       | .questions => some t.scripts
