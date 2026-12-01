@@ -39,7 +39,7 @@ pub type Records {
 
 pub type Event {
   PriceSet(sku: String, price: Int)
-  Placed(order: Id, email: String, lines: Bag(Line), total: Int)
+  OrderPlaced(order: Id, email: String, lines: Bag(Line), total: Int)
   PaymentDue(order: Id, amount: Int)
   OrderConfirmed(order: Id)
   OrderCancelled(order: Id, reason: Reason)
@@ -52,7 +52,7 @@ pub fn apply(ctx: ApplyContext(Records), event: Event) -> Records {
   case event {
     PriceSet(sku, price) ->
       Records(..records, prices: table.insert(records.prices, sku, price))
-    Placed(order, email, lines, total) ->
+    OrderPlaced(order, email, lines, total) ->
       Records(
         ..records,
         orders: table.insert(

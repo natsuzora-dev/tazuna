@@ -23,7 +23,7 @@ pub fn checkout() -> tazuna.Reaction(Records, state.Event) {
       ]
       StockNews(events.OutOfStock(order)) -> [
         tazuna.send_command(
-          command: commands.cancel_for(),
+          command: commands.cancel_for_reason(),
           input: Cancellation(order: order, reason: OutOfStock),
           on_answer: fn(_answer) { [] },
         ),
@@ -37,7 +37,7 @@ pub fn checkout() -> tazuna.Reaction(Records, state.Event) {
       ]
       PaymentNews(events.PaymentFailed(order)) -> [
         tazuna.send_command(
-          command: commands.cancel_for(),
+          command: commands.cancel_for_reason(),
           input: Cancellation(order: order, reason: PaymentFailed),
           on_answer: fn(_answer) { [] },
         ),

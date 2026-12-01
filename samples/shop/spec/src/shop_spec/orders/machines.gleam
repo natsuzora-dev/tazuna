@@ -41,7 +41,7 @@ pub fn payment_deadline() -> tazuna.Machine(Records, state.Event, Id, Deadline) 
         Passed ->
           Some(
             tazuna.send_command(
-              command: commands.cancel_for(),
+              command: commands.cancel_for_reason(),
               input: Cancellation(order: ctx.key, reason: NotPaidInTime),
               on_answer: fn(_answer) { [] },
             ),

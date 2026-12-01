@@ -30,7 +30,7 @@ pub fn service() -> tazuna.Service(Records) {
       tazuna.declare_command(commands.cancel_order()),
       tazuna.declare_command(commands.request_payment()),
       tazuna.declare_command(commands.confirm()),
-      tazuna.declare_command(commands.cancel_for()),
+      tazuna.declare_command(commands.cancel_for_reason()),
       tazuna.declare_query(commands.order_status()),
       tazuna.declare_source(events.order_events()),
     ],

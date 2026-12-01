@@ -24,7 +24,7 @@ pub fn service() -> tazuna.Service(Records) {
       tazuna.declare_source(events.stock_events()),
     ],
     machines: [],
-    reactions: [reactions.holding()],
+    reactions: [reactions.holder()],
     invariants: state.invariants,
     responses: [],
     cascade: 1,

@@ -153,7 +153,7 @@ export const mappings: Record<string, ServiceMapping> = {
         input: ({ body }) => ({ tag: "NewPrice", sku: body.sku, price: body.price }),
         request: ({ sku, price }) => ({ body: { sku, price } }),
         rules: [
-          [/^sku$/, "sku is given"],
+          [/^sku$/, "sku is not empty"],
           [/^price$/, "price is positive"],
         ],
       },
@@ -183,12 +183,12 @@ export const mappings: Record<string, ServiceMapping> = {
       },
       { name: "request payment" },
       { name: "confirm" },
-      { name: "cancel for" },
+      { name: "cancel for reason" },
     ],
     events: {
       "price.set": ({ sku, price }) => ({ tag: "PriceSet", sku, price }),
       "order.placed": ({ orderId, email, lines, total }, id) => ({
-        tag: "Placed",
+        tag: "OrderPlaced",
         order: id(orderId),
         email: specAddress(email),
         lines: lines.map(line),
@@ -220,8 +220,8 @@ export const mappings: Record<string, ServiceMapping> = {
         input: ({ body }) => ({ tag: "Delivery", sku: body.sku, units: body.units }),
         request: ({ sku, units }) => ({ body: { sku, units } }),
         rules: [
-          [/^sku$/, "sku is given"],
-          [/^units$/, "units is positive"],
+          [/^sku$/, "sku is not empty"],
+          [/^units$/, "units are positive"],
         ],
       },
       {
@@ -250,8 +250,8 @@ export const mappings: Record<string, ServiceMapping> = {
         ...byId("GET", "/payments/:id"),
         output: (status, body) => (status === 404 ? none : some(paymentStatus(body))),
       },
-      { name: "take" },
-      { name: "give back" },
+      { name: "start charge" },
+      { name: "start refund" },
     ],
     events: {
       "payment.charge_started": ({ orderId, amount }, id) => ({ tag: "ChargeStarted", order: id(orderId), amount }),

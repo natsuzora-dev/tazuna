@@ -4,8 +4,8 @@ import shop_spec/inventory/state.{type Records, OrderNews}
 import tazuna
 
 /// Tries to hold the lines of each order placed.
-pub fn holding() -> tazuna.Reaction(Records, state.Event) {
-  tazuna.reaction(name: "holding", react: fn(_ctx, event) {
+pub fn holder() -> tazuna.Reaction(Records, state.Event) {
+  tazuna.reaction(name: "holder", react: fn(_ctx, event) {
     case event {
       OrderNews(events.OrderPlaced(order, lines)) -> [
         tazuna.send_command(

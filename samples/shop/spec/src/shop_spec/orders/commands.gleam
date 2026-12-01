@@ -3,7 +3,7 @@ import shop_spec/caller.{type Caller, Customer, Staff}
 import shop_spec/events.{type Line}
 import shop_spec/orders/state.{
   type Reason, type Records, type Status, AwaitingPayment, AwaitingStock,
-  ByCustomer, OrderCancelled, OrderConfirmed, PaymentDue, Placed, PriceSet,
+  ByCustomer, OrderCancelled, OrderConfirmed, OrderPlaced, PaymentDue, PriceSet,
 }
 import tazuna.{type CommandContext, type Id, type QueryContext}
 import tazuna/bag.{type Bag}
@@ -43,7 +43,7 @@ pub fn set_price() -> tazuna.Command(
     callers: [tazuna.Outside(Staff)],
     accepts: fn(input: NewPrice) {
       [
-        #("sku is given", input.sku != ""),
+        #("sku is not empty", input.sku != ""),
         #("price is positive", input.price > 0),
       ]
     },
@@ -86,7 +86,7 @@ pub fn place_order() -> tazuna.Command(
           line.quantity * price_of(prices, line.sku)
         })
       Ok([
-        Placed(
+        OrderPlaced(
           order: tazuna.fresh(ctx.fresh, 0),
           email: ctx.input.email,
           lines: ctx.input.lines,
@@ -175,7 +175,7 @@ pub fn confirm() -> tazuna.Command(Records, state.Event, Caller, Id, Rejection) 
 
 /// Cancels an open order for a reason of the shop's: no stock, no payment, or
 /// no payment in time.
-pub fn cancel_for() -> tazuna.Command(
+pub fn cancel_for_reason() -> tazuna.Command(
   Records,
   state.Event,
   Caller,
@@ -183,7 +183,7 @@ pub fn cancel_for() -> tazuna.Command(
   Rejection,
 ) {
   tazuna.command(
-    name: "cancel for",
+    name: "cancel for reason",
     callers: [tazuna.Own],
     accepts: fn(_input) { [] },
     decide: fn(ctx: CommandContext(Records, Caller, Cancellation)) {

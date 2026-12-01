@@ -19,8 +19,8 @@ pub fn service() -> tazuna.Service(Records) {
     apply: state.apply,
     subscribes: [tazuna.subscribe(to: events.order_events(), wrap: OrderNews)],
     declares: [
-      tazuna.declare_command(commands.take()),
-      tazuna.declare_command(commands.give_back()),
+      tazuna.declare_command(commands.start_charge()),
+      tazuna.declare_command(commands.start_refund()),
       tazuna.declare_query(commands.payment_status()),
       tazuna.declare_source(events.payment_events()),
     ],
@@ -52,7 +52,7 @@ pub fn scope() -> tazuna.Scope {
         tazuna.ints([0, 1]),
         tazuna.outside_ids(2),
       ]),
-      tazuna.values(of: tazuna.declare_command(commands.take()), try: [
+      tazuna.values(of: tazuna.declare_command(commands.start_charge()), try: [
         tazuna.ints([0, 1]),
       ]),
       tazuna.values(

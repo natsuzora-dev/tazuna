@@ -19,7 +19,7 @@ pub fn gateway() -> tazuna.Reaction(Records, state.Event) {
       case event {
         OrderNews(events.PaymentDue(order, amount)) -> [
           tazuna.send_command(
-            command: commands.take(),
+            command: commands.start_charge(),
             input: Due(order, amount),
             on_answer: fn(_answer) { [] },
           ),
@@ -68,7 +68,7 @@ fn refund_if_cancelled(
   case table.get(records.payments, order) {
     Some(Payment(status: Captured(_), cancelled: True, ..)) -> [
       tazuna.send_command(
-        command: commands.give_back(),
+        command: commands.start_refund(),
         input: order,
         on_answer: fn(_answer) { [] },
       ),

@@ -4,7 +4,7 @@
 {"out":"event","time":0,"value":{"price":1200,"sku":"MUG","tag":"PriceSet"}}
 {"caller":{"tag":"Customer"},"id":"2","in":"request","input":{"email":"ann@example.com","lines":[{"quantity":1,"sku":"MUG","tag":"Line"}],"tag":"NewOrder"},"name":"place order","time":0}
 {"out":"answer","outcome":"accepted","time":0,"to":"2"}
-{"out":"event","time":0,"value":{"email":"ann@example.com","lines":[{"quantity":1,"sku":"MUG","tag":"Line"}],"order":{"fresh":"id1"},"tag":"Placed","total":1200}}
+{"out":"event","time":0,"value":{"email":"ann@example.com","lines":[{"quantity":1,"sku":"MUG","tag":"Line"}],"order":{"fresh":"id1"},"tag":"OrderPlaced","total":1200}}
 {"in":"event","name":"stock","source":"inventory","time":0,"value":{"order":{"fresh":"id1"},"tag":"StockHeld"}}
 {"out":"event","time":0,"value":{"news":{"order":{"fresh":"id1"},"tag":"StockHeld"},"tag":"StockNews"}}
 {"out":"event","time":0,"value":{"amount":1200,"order":{"fresh":"id1"},"tag":"PaymentDue"}}

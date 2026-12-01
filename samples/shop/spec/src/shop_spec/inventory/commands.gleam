@@ -31,8 +31,8 @@ pub fn restock() -> tazuna.Command(
     callers: [tazuna.Outside(Staff)],
     accepts: fn(input: Delivery) {
       [
-        #("sku is given", input.sku != ""),
-        #("units is positive", input.units > 0),
+        #("sku is not empty", input.sku != ""),
+        #("units are positive", input.units > 0),
       ]
     },
     decide: fn(ctx) { Ok([Restocked(ctx.input.sku, ctx.input.units)]) },

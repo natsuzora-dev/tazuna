@@ -19,9 +19,15 @@ pub type Due {
 /// Starts the charge for an order, once. Orders never asks for an amount that
 /// is not positive; if it did, no outcome is published and the order's payment
 /// deadline cancels it.
-pub fn take() -> tazuna.Command(Records, state.Event, Caller, Due, Rejection) {
+pub fn start_charge() -> tazuna.Command(
+  Records,
+  state.Event,
+  Caller,
+  Due,
+  Rejection,
+) {
   tazuna.command(
-    name: "take",
+    name: "start charge",
     callers: [tazuna.Own],
     accepts: fn(_input) { [] },
     decide: fn(ctx: CommandContext(Records, Caller, Due)) {
@@ -38,7 +44,7 @@ pub fn take() -> tazuna.Command(Records, state.Event, Caller, Due, Rejection) {
 }
 
 /// Starts the refund of a captured charge.
-pub fn give_back() -> tazuna.Command(
+pub fn start_refund() -> tazuna.Command(
   Records,
   state.Event,
   Caller,
@@ -46,7 +52,7 @@ pub fn give_back() -> tazuna.Command(
   Rejection,
 ) {
   tazuna.command(
-    name: "give back",
+    name: "start refund",
     callers: [tazuna.Own],
     accepts: fn(_id) { [] },
     decide: fn(ctx: CommandContext(Records, Caller, Id)) {

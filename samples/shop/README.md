@@ -30,9 +30,9 @@ The gateway may take the money after the order was cancelled, so payments refund
 
 Each service is one module in `spec/src/shop_spec/` that lists its parts, and the directory of the same name holds the parts by role: `state.gleam` the records, the events and `apply`, `commands.gleam` the commands and queries, and `machines.gleam`, `reactions.gleam`, `responses.gleam` and `scenarios.gleam` where the service has them. Each external is a module too, `mailer.gleam` and `payment_gateway.gleam`, and `caller.gleam` and `events.gleam` hold what the services share:
 
-- `orders.gleam` keeps the orders and the price list. Staff run `set price`, and customers run `place order`, `cancel order`, and the query `order status`. The machine `payment deadline` has one instance per open order and cancels the order when its time to pay runs out. The reaction `checkout` turns the news from inventory and payments into the service's own commands, `request payment`, `confirm`, and `cancel for`, and asks the external `mailer` to mail the customer.
-- `inventory.gleam` keeps the units on the shelf per product and the lines held for each open order. Staff run `restock`. The reaction `holding` runs the own command `hold` for each order placed.
-- `payments.gleam` keeps one payment per order. The reaction `gateway` runs the own command `take` for each payment due, sends the charge to the external `payment gateway`, and runs `give back` to refund a cancelled order's charge.
+- `orders.gleam` keeps the orders and the price list. Staff run `set price`, and customers run `place order`, `cancel order`, and the query `order status`. The machine `payment deadline` has one instance per open order and cancels the order when its time to pay runs out. The reaction `checkout` turns the news from inventory and payments into the service's own commands, `request payment`, `confirm`, and `cancel for reason`, and asks the external `mailer` to mail the customer.
+- `inventory.gleam` keeps the units on the shelf per product and the lines held for each open order. Staff run `restock`. The reaction `holder` runs the own command `hold` for each order placed.
+- `payments.gleam` keeps one payment per order. The reaction `gateway` runs the own command `start charge` for each payment due, sends the charge to the external `payment gateway`, and runs `start refund` to refund a cancelled order's charge.
 
 `spec/src/shop_spec.gleam` lists the services and the externals in `spec()`.
 `model()` beside it holds the scope that `prove`, `explore`, and `search` check them in.
@@ -113,8 +113,8 @@ If one step queued both, the result would depend on which runs first.
 
 `prove` reads off the code which own commands a step can queue together, and with which inputs:
 
-- An event line applies one event, so each reaction runs once on it and takes one clause of its `case`. Each clause sends at most one own command, so no step queues two `take` commands, or `request payment` with the `cancel for` of `OutOfStock`, and `prove` does not ask whether such commands commute.
-- A clock line fires one timer, so when two payment deadlines pass at once, each `cancel for` comes from a clock line of its own, and no step queues two of them.
+- An event line applies one event, so each reaction runs once on it and takes one clause of its `case`. Each clause sends at most one own command, so no step queues two `start charge` commands, or `request payment` with the `cancel for reason` of `OutOfStock`, and `prove` does not ask whether such commands commute.
+- A clock line fires one timer, so when two payment deadlines pass at once, each `cancel for reason` comes from a clock line of its own, and no step queues two of them.
 
 So every commute line reads `Prove.withinBounds`, and `prove` exits 0.
 

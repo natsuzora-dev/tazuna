@@ -5,7 +5,8 @@
 //// customer by publishing `PaymentDue`, and learns the outcome of each from
 //// their sources. tazuna checks each service alone: a subscriber takes any
 //// event of the source's type, and nothing in orders' spec ties its own
-//// events, such as `Placed`, to the events of `order`.
+//// events to these. Orders' own `OrderPlaced` also keeps the email and the
+//// total, which the one it publishes leaves out.
 
 import tazuna.{type Id}
 import tazuna/bag.{type Bag}
