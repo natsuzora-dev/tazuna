@@ -825,13 +825,13 @@ theorem encodeFires_sound (hL : SortedLayout L) :
 
 theorem roundStarts_sound {shs : List (PendingShape e)} (senv : StepEnv L shs) :
     (ms : List (MachineV r e)) → (∀ m ∈ ms, OwnersOk L e ds) → (mes : PerMachine (MachineEnv L) ms) →
-    (sts : PerMachine (fun _ => List StartSlot) ms) → (nid q : Term) →
-    Sound (fun _ => True) (roundStarts L shs ds senv ms mes sts nid q)
-  | [], _, .nil, .nil, _, _ => trivial
-  | m :: ms, h, .cons me mes, .cons st sts, nid, q => by
+    (sts : PerMachine (fun _ => List StartSlot) ms) → (nid : Term) →
+    Sound (fun _ => True) (roundStarts L shs ds senv ms mes sts nid)
+  | [], _, .nil, .nil, _ => trivial
+  | m :: ms, h, .cons me mes, .cons st sts, nid => by
     simp only [roundStarts]
     refine sound_bind (shapeIdxs_sound (h m (by simp))) fun _ _ => ?_
-    exact sound_bind (roundStarts_sound senv ms (fun m' hm' => h m' (by simp [hm'])) mes sts _ _) fun _ _ =>
+    exact sound_bind (roundStarts_sound senv ms (fun m' hm' => h m' (by simp [hm'])) mes sts _) fun _ _ =>
       trivial
 
 end
@@ -848,7 +848,7 @@ theorem encodeClock_sound {shs : List (PendingShape v.event)} (h : ServiceGot L 
   refine sound_bind (timersAll_sound _ (fun m hm => (h.machines m hm).1) senv.machines _ _) fun _ _ => ?_
   refine sound_bind (encodeFires_sound h.sorted _ (fun m hm => (h.machines m hm).1) senv.machines _ _ _ _)
     fun _ _ => ?_
-  refine sound_bind (roundStarts_sound senv.toStepEnv _ (fun m hm => (h.machines m hm).2) senv.machines _ _ _)
+  refine sound_bind (roundStarts_sound senv.toStepEnv _ (fun m hm => (h.machines m hm).2) senv.machines _ _)
     fun _ _ => ?_
   exact sound_bind (encodeFinish_sound h T senv happ hinv _ _ _ _) fun _ _ => trivial
 
