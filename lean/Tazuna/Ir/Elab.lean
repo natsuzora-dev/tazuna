@@ -274,8 +274,10 @@ def elabPatTop (pos : At) (t : Ty) (p : Surface.Pat) : E ((Δ : Scope) × Pat t 
 end Patterns
 
 /-- A `let` pattern must match every value of its type. -/
-def irrefutable {t : Ty} {Δ : List Ty} (pos : At) (p : Pat t Δ) : E Unit :=
-  if (exhaustive? t [p.shape]).isSome then pure () else fail pos "let pattern can fail to match"
+def irrefutable {t : Ty} {Δ : List Ty} (pos : At) (p : Pat t Δ) : E (PLift (Exhaustive t [p.shape])) :=
+  match exhaustive? t [p.shape] with
+  | some h => pure h
+  | none => fail pos "let pattern can fail to match"
 
 mutual
 /-- The positions in `Γ` of the variables an expression uses, under `d` binders of its own. -/
@@ -327,7 +329,7 @@ structure Cx (T : List TypeDecl) (G : List Ty) where
 
 /-- What fills a parameter or field: an expression from the source, a piped value among them, or a `use` callback with
 its patterns and the rest of the block. Both come from source, so a kept parameter closes over either alike. -/
-inductive Slot (T : List TypeDecl) (G : List Ty) (Γ : List Ty) where
+inductive Slot where
   | expr (e : Surface.Expr)
   | callback (pos : At) (patterns : List (Surface.Pat × Option STy)) (rest : List Surface.Stmt)
 
@@ -338,6 +340,15 @@ def toTyAt (pos : At) (t : STy) : E Ty :=
   match toTy T cx.σ t with
   | .ok t => pure t
   | .error e => fail pos e
+
+/-- The type arguments of the global or primitive `n`, in the order of its type variables `tvars`: each named once. -/
+def typeArgs (pos : At) (n : String) (tvars : List String) (targs : List (String × STy)) : E (List Ty) := do
+  let keys := targs.map (·.1)
+  unless keys.length == tvars.length && tvars.all keys.contains && (nodup keys).isNone do
+    fail pos s!"{n} takes type arguments for [{", ".intercalate tvars}], given [{", ".intercalate keys}]"
+  tvars.mapM fun v => match targs.lookup v with
+    | some t => toTyAt cx pos t
+    | none => fail pos s!"missing type argument {v}"
 
 def coerce {Γ : List Ty} (pos : At) (want got : Ty) (e : Expr G Γ got) : E (Expr G Γ want) :=
   let _ := cx
@@ -415,7 +426,7 @@ def etaCapture (pos : At) (ann p r : STy) (label : Option String) (f : Surface.E
 
 -- The parser gives every shorthand argument a label, so the default is never read.
 set_option linter.tazuna.silentDefault false in
-def placedArgs {Γ : List Ty} (args : List Surface.Arg) : List (Placed (Slot T G Γ)) :=
+def placedArgs (args : List Surface.Arg) : List (Placed Slot) :=
   args.map fun
     | .mk pos label (some v) => { pos, label, value := .expr v }
     | .mk pos label none => { pos, label, value := .expr (shorthand pos (label.getD "")) }
@@ -437,12 +448,7 @@ partial def elabExpr (sc : Scope) : Surface.Expr → E ((t : Ty) × Expr G (ctx 
       pure ⟨t, .var v⟩
     | .ref n targs =>
       if let some p := Prim.byName? n then
-        let keys := targs.map (·.1)
-        unless keys.length == p.sig.tvars.length && p.sig.tvars.all keys.contains && (nodup keys).isNone do
-          fail pos s!"{n} takes type arguments for [{", ".intercalate p.sig.tvars}], given [{", ".intercalate keys}]"
-        let args ← p.sig.tvars.mapM fun v => match targs.lookup v with
-          | some t => toTyAt cx pos t
-          | none => fail pos s!"missing type argument {v}"
+        let args ← typeArgs cx pos n p.sig.tvars targs
         if h : p.ok args = true then pure ⟨_, .prim p args h⟩
         else
           let named := (p.sig.tvars.zip args).map fun (v, t) => s!"{v} = {showTy T t}"
@@ -455,12 +461,7 @@ partial def elabExpr (sc : Scope) : Surface.Expr → E ((t : Ty) × Expr G (ctx 
           else fail pos s!"{n} takes {p.sig.tvars.length} type arguments, given {args.length}"
       else
       let some sig := cx.sigs.lookup n | fail pos s!"unknown global {n}"
-      let keys := targs.map (·.1)
-      unless keys.length == sig.tvars.length && sig.tvars.all keys.contains && (nodup keys).isNone do
-        fail pos s!"{n} takes type arguments for [{", ".intercalate sig.tvars}], given [{", ".intercalate keys}]"
-      let args ← sig.tvars.mapM fun v => match targs.lookup v with
-        | some t => toTyAt cx pos t
-        | none => fail pos s!"missing type argument {v}"
+      let args ← typeArgs cx pos n sig.tvars targs
       let some ⟨t, v⟩ := cx.glob n args | fail pos s!"internal: {n} is not elaborated"
       pure ⟨t, .global v⟩
     | .ctor type variant [] =>
@@ -495,7 +496,7 @@ partial def elabExpr (sc : Scope) : Surface.Expr → E ((t : Ty) × Expr G (ctx 
       let (_, labels) ← variantIndex pos d vs variant
       let [fs] := vs | fail pos s!"record update on {type}, which has several variants"
       let given ← fields.mapM fun
-        | .mk _ (some l) (some e) => pure (l, Slot.expr (G := G) (Γ := ctx sc) e)
+        | .mk _ (some l) (some e) => pure (l, Slot.expr e)
         | .mk p (some l) none => pure (l, Slot.expr (shorthand p l))
         | .mk p none _ => fail p "a record update field needs a label"
       if let some l := nodup (given.map (·.1)) then fail pos s!"record update sets {l} twice"
@@ -590,7 +591,7 @@ partial def elabCtor (sc : Scope) (pos : At) (ann : STy) (type variant : String)
 
 /-- `f(args)` with extra unlabelled arguments before (a pipe) or after (a `use` callback) the written ones. -/
 partial def elabCall (sc : Scope) (pos : At) (f : Surface.Expr) (args : List Surface.Arg)
-    (first last : List (Slot T G (ctx sc))) : E ((t : Ty) × Expr G (ctx sc) t) := do
+    (first last : List Slot) : E ((t : Ty) × Expr G (ctx sc) t) := do
   let ⟨ft, fe⟩ ← elabExpr sc f
   let .fn ps r := ft | fail pos s!"call of {showTy T ft}"
   let fe ← coerce cx pos (.fn ps r) ft fe
@@ -603,7 +604,7 @@ partial def elabCall (sc : Scope) (pos : At) (f : Surface.Expr) (args : List Sur
   let slots ← place pos what labels first (placedArgs args) last false
   pure ⟨r, .call fe (← elabSlots sc pos ps slots)⟩
 
-partial def applyTo (sc : Scope) (pos : At) (f : Surface.Expr) (arg : Slot T G (ctx sc)) :
+partial def applyTo (sc : Scope) (pos : At) (f : Surface.Expr) (arg : Slot) :
     E ((t : Ty) × Expr G (ctx sc) t) := do
   let ⟨ft, fe⟩ ← elabExpr sc f
   let .fn [p] r := ft | fail pos s!"pipe into {showTy T ft}, which does not take one argument"
@@ -623,7 +624,7 @@ partial def holdsFn : Ty → Bool
 /-- A function a structure built-in keeps, closed over the variables it uses: its source, which `source` elaborates in a
 scope, elaborated again in a scope of only those, so it needs no renaming. `close` builds the node from the site, the
 captured variables and the source. -/
-partial def elabKept {r : Ty} (sc : Scope) (u : Ty) (pos : At) (src : Slot T G (ctx sc))
+partial def elabKept {r : Ty} (sc : Scope) (u : Ty) (pos : At) (src : Slot)
     (close : {Γ' : List Ty} → SiteId → Exprs G (ctx sc) Γ' → (Ty.tuple Γ').isData = true → Expr G Γ' u →
       E (Expr G (ctx sc) r)) : E (Expr G (ctx sc) r) := do
   let source (sc : Scope) : E (Expr G (ctx sc) u) := match src with
@@ -671,7 +672,7 @@ partial def elabUse (sc : Scope) (pos : At) (pats : List (Surface.Pat × Option 
 
 /-- What fills a parameter of type `t`: a kept parameter closes over its source, which a pipe or a `use` callback
 fills as an argument does. -/
-partial def elabSlot (sc : Scope) (t : Ty) (src : Slot T G (ctx sc)) : E (Expr G (ctx sc) t) := do
+partial def elabSlot (sc : Scope) (t : Ty) (src : Slot) : E (Expr G (ctx sc) t) := do
   let pos := match src with
     | .expr e => e.pos
     | .callback pos .. => pos
@@ -698,14 +699,14 @@ partial def elabSlot (sc : Scope) (t : Ty) (src : Slot T G (ctx sc)) : E (Expr G
     coerce cx pos t (.fn ps r) (← elabUse sc pos pats rest ps r)
 
 partial def elabSlots (sc : Scope) (pos : At) :
-    (ts : List Ty) → List (Option (Slot T G (ctx sc))) → E (Exprs G (ctx sc) ts)
+    (ts : List Ty) → List (Option Slot) → E (Exprs G (ctx sc) ts)
   | [], [] => pure .nil
   | t :: ts, some s :: ss => do pure (.cons (← elabSlot sc t s) (← elabSlots sc pos ts ss))
   | _ :: _, none :: _ => fail pos "an argument is missing"
   | _, _ => fail pos "internal: argument count"
 
 partial def elabPatch (sc : Scope) (pos : At) :
-    List (Option String) → (ts : List Ty) → List (String × Slot T G (ctx sc)) → E (Patch G (ctx sc) ts)
+    List (Option String) → (ts : List Ty) → List (String × Slot) → E (Patch G (ctx sc) ts)
   | l :: ls, t :: ts, given => do
     let rest ← elabPatch sc pos ls ts given
     match l.bind fun l => given.lookup l with
@@ -727,15 +728,21 @@ partial def elabItems (sc : Scope) (t : Ty) : List Surface.Expr → E (Items G (
     let ⟨u, x⟩ ← elabExpr sc e
     pure (.cons (← coerce cx e.pos t u x) (← elabItems sc t es))
 
+/-- A `let`'s value, refused where the `let` annotates it with another type. -/
+partial def elabLetValue (sc : Scope) (pos : At) (ann : Option STy) (value : Surface.Expr) :
+    E ((t : Ty) × Expr G (ctx sc) t) := do
+  let ⟨t, x⟩ ← elabExpr sc value
+  if let some a := ann then
+    unless annotationFits T cx.σ a t do fail pos s!"let annotated with a type that is not {showTy T t}"
+  pure ⟨t, x⟩
+
 partial def elabBlock (sc : Scope) (pos : At) : List Surface.Stmt → E ((t : Ty) × Expr G (ctx sc) t)
   | [] => fail pos "empty block"
   | [.expr e] => elabExpr sc e
   | [.let_ p pat ann value] => do
-    let ⟨t, x⟩ ← elabExpr sc value
-    if let some a := ann then
-      unless annotationFits T cx.σ a t do fail p s!"let annotated with a type that is not {showTy T t}"
+    let ⟨t, x⟩ ← elabLetValue sc p ann value
     let ⟨_, pat'⟩ ← elabPatTop T cx.σ p t pat
-    irrefutable p pat'
+    let _ ← irrefutable p pat'
     pure ⟨t, x⟩
   | [.use p ..] => fail p "a block ends with use"
   | .expr e :: rest => do
@@ -743,9 +750,7 @@ partial def elabBlock (sc : Scope) (pos : At) : List Surface.Stmt → E ((t : Ty
     let ⟨r, body⟩ ← elabBlock (("", t) :: sc) pos rest
     pure ⟨r, .let_ x body⟩
   | .let_ p pat ann value :: rest => do
-    let ⟨t, x⟩ ← elabExpr sc value
-    if let some a := ann then
-      unless annotationFits T cx.σ a t do fail p s!"let annotated with a type that is not {showTy T t}"
+    let ⟨t, x⟩ ← elabLetValue sc p ann value
     match pat with
     | .mk ppos pann (.var n) =>
       checkPatTy T cx.σ ppos pann t
@@ -753,7 +758,7 @@ partial def elabBlock (sc : Scope) (pos : At) : List Surface.Stmt → E ((t : Ty
       pure ⟨r, .let_ x body⟩
     | _ =>
       let ⟨Δ, pat'⟩ ← elabPatTop T cx.σ p t pat
-      let some ⟨hc⟩ := exhaustive? t [pat'.shape] | fail p "let pattern can fail to match"
+      let ⟨hc⟩ ← irrefutable p pat'
       let ⟨r, body⟩ ← elabBlock (Δ ++ sc) pos rest
       let body ← castList (F := fun Γ => Expr G Γ r) p body (b := ctx Δ ++ ctx sc)
       pure ⟨r, .case x (.cons pat' body .nil) hc⟩

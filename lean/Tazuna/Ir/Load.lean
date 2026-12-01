@@ -161,7 +161,7 @@ def userTypes (fileOf : String → Option String) (types : List Surface.TypeDef)
     if path.contains n then
       throw (err t s!"refers to itself: {" -> ".intercalate ((path.reverse.dropWhile (· != n)) ++ [n])}")
     match fuel with
-    | 0 => return order
+    | 0 => throw (err t "internal: the type nesting is deeper than the number of types")
     | fuel + 1 =>
       let order ← (deps t).foldlM (visit fuel (n :: path)) order
       return order ++ [n]
