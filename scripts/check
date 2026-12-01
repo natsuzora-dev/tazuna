@@ -31,6 +31,9 @@ if [ "$gleam_version" != "$lean_version" ]; then
   echo "gleam/gleam.toml has version $gleam_version but the engine prints $lean_version. Make them the same."
   exit 1
 fi
+# gleam publish packs gleam/ alone, and MIT requires the notice in every copy. A copy, not a symlink, since symlinks
+# break in Windows checkouts.
+cmp -s LICENSE gleam/LICENCE || { echo "gleam/LICENCE differs from LICENSE. Run: cp LICENSE gleam/LICENCE"; exit 1; }
 pin_version=$(sed -n 's/^pub const version = "\(.*\)"$/\1/p' gleam/src/tazuna/internal/engine_pin.gleam)
 if [ "$gleam_version" != "$pin_version" ]; then
   echo "gleam/gleam.toml has version $gleam_version but engine_pin.gleam pins $pin_version. Run scripts/engine-pin."
