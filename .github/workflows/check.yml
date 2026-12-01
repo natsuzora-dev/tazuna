@@ -92,6 +92,8 @@ jobs:
       - uses: actions/checkout@v4
       - uses: ./.github/actions/setup
       - run: (cd lean && lake build tazuna-engine kinds) && (cd gleam && gleam build)
+      - name: The launcher fetches the engine on Windows
+        run: test/fetch/check "$PWD/lean/.lake/build/bin/tazuna-engine.exe"
       - name: Every e2e answer, byte for byte
         run: |
           test/e2e/check "$PWD/lean/.lake/build/bin/kinds.exe" "$(cygpath -m "$PWD/lean/.lake/build/bin/tazuna-engine.exe")" \

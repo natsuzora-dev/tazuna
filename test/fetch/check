@@ -5,7 +5,8 @@
 # scripts/engine-pin into a copy of the Gleam package: the launcher's code is the released one, only the URL differs.
 # With no Lean, lake or z3 on PATH and no locale set, proving a spec must print the e2e case's lines, byte for byte, a
 # rule name with a character past ASCII included. A release whose engine is not the pinned one is refused and nothing
-# is cached; with the release gone, the cache is enough.
+# is cached; with the release gone, the cache is enough. On Windows the user cache is LOCALAPPDATA, and erl runs from
+# its own directory, since a copy of erl.exe elsewhere finds no runtime.
 # Usage: test/fetch/check <engine>
 set -eu
 here=$(cd "$(dirname "$0")" && pwd)
@@ -18,35 +19,50 @@ case $(uname -s)-$(uname -m) in
   Darwin-x86_64) platform=darwin-x64 ;;
   Linux-aarch64) platform=linux-arm64 ;;
   Linux-x86_64) platform=linux-x64 ;;
+  MINGW*-x86_64 | MSYS*-x86_64) platform=win32-x64 ;;
   *) echo "fetch: no platform name for $(uname -s)-$(uname -m)"; exit 1 ;;
 esac
+# A path as the launcher, a native program, reads it.
+native() { if [ "$platform" = win32-x64 ]; then cygpath -m "$1"; else echo "$1"; fi; }
 
 mkdir "$work/release" "$work/bin"
 gzip -1 -c "$engine" >"$work/release/tazuna-engine-$platform.gz"
-gzip -1 -c "$(command -v z3)" >"$work/release/z3-$platform.gz"
+z3=$(command -v z3)
+[ -f "$z3" ] || z3=$z3.exe
+gzip -1 -c "$z3" >"$work/release/z3-$platform.gz"
 mkdir "$work/package"
 cp -R "$root/gleam/gleam.toml" "$root/gleam/manifest.toml" "$root/gleam/src" "$work/package/"
 mkdir "$work/package/build"
 cp -R "$root/gleam/build/packages" "$work/package/build/"
 pin=$work/package/src/tazuna/internal/engine_pin.gleam
-"$root/scripts/engine-pin" "file://$work/release" "$work/release" >"$pin"
+"$root/scripts/engine-pin" "file://$(native "$work/release")" "$work/release" >"$pin"
 (cd "$work/package" && gleam format --check src/tazuna/internal/engine_pin.gleam &&
   gleam build --warnings-as-errors >/dev/null)
 dev=$work/package/build/dev
 
-ln -s "$(command -v erl)" "$work/bin/erl"
-path=$work/bin:/usr/bin:/bin
+if [ "$platform" = win32-x64 ]; then
+  path=$(dirname "$(command -v erl)"):/usr/bin:/bin
+else
+  ln -s "$(command -v erl)" "$work/bin/erl"
+  path=$work/bin:/usr/bin:/bin
+fi
 for tool in lean lake z3; do
   if (PATH=$path; command -v $tool >/dev/null); then echo "fetch: $tool is on $path, so the test proves nothing"; exit 1; fi
 done
-# Runs the launcher in a fresh copy of the e2e case's spec, with HOME as the user's home.
+# Runs the launcher in a fresh copy of the e2e case's spec, with HOME as the user's home. Windows also needs its system
+# directory, and the launcher reads the architecture and the cache directory from the environment there.
 prove() {
   home=$1
   dir=$(mktemp -d "$work/spec.XXXXXX")
   cp -R "$root/test/e2e/Prove.proved/src" "$dir/"
+  set -- HOME="$home" PATH="$path"
+  if [ "$platform" = win32-x64 ]; then
+    mkdir -p "$home"
+    set -- "$@" SYSTEMROOT="$SYSTEMROOT" PROCESSOR_ARCHITECTURE="$PROCESSOR_ARCHITECTURE" LOCALAPPDATA="$(native "$home")"
+  fi
   code=0
   # shellcheck disable=SC2046 # one -pa directory per package
-  (cd "$dir" && env -i HOME="$home" PATH="$path" \
+  (cd "$dir" && env -i "$@" \
     erl -noshell -pa $(printf '%s ' "$dev"/erlang/*/ebin) -eval 'tazuna:main()' -extra prove m) >"$work/out" 2>"$work/err" || code=$?
   echo "$code" >"$work/exit"
 }
@@ -57,15 +73,20 @@ expect() {
     exit 1
   fi
 }
-cached=Library/Caches
-[ "$platform" = "${platform#linux}" ] || cached=.cache
-cached=$cached/tazuna/$(sed -n 's/^version = "\(.*\)"$/\1/p' "$root/gleam/gleam.toml")/$platform
+case $platform in
+  darwin-*) cached=Library/Caches/ ;;
+  linux-*) cached=.cache/ ;;
+  win32-*) cached= ;;
+esac
+cached=${cached}tazuna/$(sed -n 's/^version = "\(.*\)"$/\1/p' "$root/gleam/gleam.toml")/$platform
+exe=
+[ "$platform" != win32-x64 ] || exe=.exe
 
 mv "$work/release/tazuna-engine-$platform.gz" "$work/good.gz"
-gzip -1 -c "$(command -v z3)" >"$work/release/tazuna-engine-$platform.gz"
+gzip -1 -c "$z3" >"$work/release/tazuna-engine-$platform.gz"
 prove "$work/user"
 if [ "$(cat "$work/exit")" != 3 ] || ! grep -q '^{"kind":"Usage.system","message":".*this package pins"}$' "$work/out" ||
-  [ -e "$work/user/$cached/tazuna-engine" ]; then
+  [ -e "$work/user/$cached/tazuna-engine$exe" ]; then
   echo "fetch: an engine other than the pinned one was not refused, or was cached:"
   cat "$work/out" "$work/err"
   exit 1

@@ -69,6 +69,15 @@ jobs:
           line=$(env PATH="$path" "out/tazuna-engine$EXE")
           [ "$line" = "{\"kind\":\"Engine.version\",\"version\":\"$version\"}" ] || { echo "the engine printed $line"; exit 1; }
           env PATH="$path" "out/z3$EXE" --version | grep -F "$Z3_VERSION"
+      # test/fetch/check runs the launcher, so every pinned platform's fetch path runs once before the owner publishes.
+      - id: gleam
+        run: echo "version=$(sed -n 's/^gleam *= *"[^0-9"]*\([0-9][0-9.]*\).*/\1/p' gleam/gleam.toml)" >>"$GITHUB_OUTPUT"
+      - uses: erlef/setup-beam@v1
+        with:
+          otp-version: "28"
+          gleam-version: ${{ steps.gleam.outputs.version }}
+      - name: The launcher fetches this engine
+        run: (cd gleam && gleam build) && test/fetch/check "$PWD/out/tazuna-engine$EXE"
       - name: Record the glibc each needs
         if: startsWith(matrix.platform, 'linux')
         run: |
