@@ -3,6 +3,9 @@ name: check
 on:
   push:
   pull_request:
+  schedule:
+    # The bench counts, once a day: they take minutes and change only when the encoder or a bench spec does.
+    - cron: "17 3 * * *"
 
 permissions:
   contents: read
@@ -13,27 +16,9 @@ jobs:
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
-      - uses: erlef/setup-beam@v1
-        with:
-          otp-version: "28"
-          gleam-version: "1.19.2"
-      - name: Install elan
-        run: |
-          curl -sSfL https://raw.githubusercontent.com/leanprover/elan/master/elan-init.sh | sh -s -- -y --default-toolchain none
-          echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
-      - name: Install z3
-        env:
-          Z3_VERSION: "5.4.1"
-          Z3_SHA256: b548bac48ef2452b4e09ea2945cf4b011d5f43fcf39e4799df268ee7e0769d85
-        run: |
-          curl -sSfL -o z3.zip "https://github.com/Z3Prover/z3/releases/download/z3-$Z3_VERSION/z3-$Z3_VERSION-x64-glibc-2.39.zip"
-          echo "$Z3_SHA256  z3.zip" | sha256sum -c -
-          unzip -q z3.zip -d "$RUNNER_TEMP/z3"
-          rm z3.zip
-          bin="$(dirname "$(find "$RUNNER_TEMP/z3" -type f -name z3 -path '*/bin/*')")"
-          "$bin/z3" --version | grep -qF "$Z3_VERSION"
-          echo "$bin" >> "$GITHUB_PATH"
+      - uses: ./.github/actions/setup
       - run: scripts/check
+      - run: scripts/check-ci
       # The samples are user documentation, not tests of tazuna: converting them and regenerating their inputs only
       # catch a change to the DSL or to search that leaves a README's spec or its inputs/ behind. They stay out of
       # scripts/check so the commit hook does not pay for them.
@@ -73,3 +58,14 @@ jobs:
           npm run e2e
           npm run verify
           npm run verify:e2e
+
+  bench:
+    if: github.event_name == 'schedule'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/setup
+      - run: (cd lean && lake build tazuna-engine) && (cd gleam && gleam build)
+      # A Budget.over line from the shop model's budgets fails the job; wall times are only reported.
+      - run: test/bench/performance-budget shop 4

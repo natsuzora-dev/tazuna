@@ -1,4 +1,5 @@
 #!/bin/sh
+# What the commit hook and CI run. CI then runs scripts/check-ci.
 set -eu
 cd "$(dirname "$0")/.."
 export PATH="$HOME/.elan/bin:$PATH"
@@ -53,7 +54,3 @@ sizes=$(lean/.lake/build/bin/smt-check --sizes lean/sizes-budget.txt) || {
 test/compile-fail/check
 
 test/e2e/check "$PWD/lean/.lake/build/bin/kinds" "$PWD/lean/.lake/build/bin/tazuna-engine" "$PWD/gleam/build/dev"
-test/fetch/check "$PWD/lean/.lake/build/bin/tazuna-engine"
-
-# prove and search print the same lines whatever --jobs is, and --only keeps the full run's lines and files.
-test/determinism/check "$PWD/lean/.lake/build/bin/tazuna-engine" "$PWD/gleam/build/dev"
