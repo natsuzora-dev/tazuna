@@ -262,6 +262,7 @@ A clock line's time becomes the state's time, so its step compares it with what 
 At each of these times explore tries a clock line that names no timer and one that names each timer due then.
 `times_cover` and `clockTimes_cover`: for any time, one of the tried times lies on the same side of every such point, or at it, as the regions of a timed automaton do (Alur and Dill, 1994).
 So a step that reads a time only by comparing it, or it plus a written length, with what the state holds or its time cannot tell an untried time from a tried one.
+Every scoped explore line lists under `uncoveredTimes` the ways the spec computes with times beyond that, from its calls of the time built-ins; Not guaranteed below says what a listed one leaves open.
 An Int, String or Date field takes the kind's `values` of its type, and a Duration field the kind's Ints as milliseconds.
 A kind whose `values` give none of a leaf type never takes an input that holds a field of that type, and every scoped explore line lists such kinds under `untried`, with the types.
 An id field takes an id the service made that an out line showed and the state still holds, an outside id the state holds, every outside id the spec names, and the kind's `outside_ids`: that many code names, `0`, `1` and on, skipping the names the spec writes, the same from every state.
