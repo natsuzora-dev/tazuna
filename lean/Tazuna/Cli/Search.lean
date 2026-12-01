@@ -163,8 +163,8 @@ def searchDepths {α : Type} (what : String) (ds : Array (Task (Option (Depth s)
         | .noText => return .error (fail s!"depth {d}: {noText}")
       match answer with
       | .unsat => return .ok .unsat
-      | .solverUnknown why =>
-        return .ok (.open (.undecided .unknown) [("depth", Lean.toJson d), ("why", Json.str why.name)])
+      | .solverUnknown cause =>
+        return .ok (.open (.undecided .unknown) [("depth", Lean.toJson d), ("cause", Json.str cause.name)])
       | .failed out => return .error (fail (solverFailed out))
       | .sat vs =>
         -- The model's steps decoded, a break step's as the kind it takes, and the run replayed in Lean (`play`): a
