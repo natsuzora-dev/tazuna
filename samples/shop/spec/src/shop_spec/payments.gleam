@@ -48,20 +48,20 @@ pub fn scope() -> tazuna.Scope {
     explore_states: 10_000,
     waits: [],
     values: [
+      tazuna.values(of: tazuna.declare_command(commands.start_charge()), try: [
+        tazuna.ints([0, 1]),
+      ]),
+      tazuna.values(of: tazuna.declare_query(commands.payment_status()), try: [
+        tazuna.outside_ids(1),
+      ]),
       tazuna.values(of: tazuna.declare_source(events.order_events()), try: [
         tazuna.ints([0, 1]),
         tazuna.outside_ids(2),
-      ]),
-      tazuna.values(of: tazuna.declare_command(commands.start_charge()), try: [
-        tazuna.ints([0, 1]),
       ]),
       tazuna.values(
         of: tazuna.declare_external_command(payment_gateway.charge()),
         try: [tazuna.strings(["", "T-1"])],
       ),
-      tazuna.values(of: tazuna.declare_query(commands.payment_status()), try: [
-        tazuna.outside_ids(1),
-      ]),
     ],
   )
 }

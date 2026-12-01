@@ -75,10 +75,10 @@ pub fn scope() -> tazuna.Scope {
       tazuna.values(of: tazuna.declare_query(commands.order_status()), try: [
         tazuna.outside_ids(1),
       ]),
-      tazuna.values(of: tazuna.declare_source(events.payment_events()), try: [
+      tazuna.values(of: tazuna.declare_source(events.stock_events()), try: [
         tazuna.outside_ids(1),
       ]),
-      tazuna.values(of: tazuna.declare_source(events.stock_events()), try: [
+      tazuna.values(of: tazuna.declare_source(events.payment_events()), try: [
         tazuna.outside_ids(1),
       ]),
     ],
