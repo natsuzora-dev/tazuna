@@ -161,19 +161,20 @@ def searchDepths {α : Type} (what : String) (ds : Array (Task (Option (Depth s)
         | .answered a _ => pure a
         | .notAsked => return .ok .split
         | .noText => return .error (fail s!"depth {d}: {noText}")
+      let rejected (why : String) : CubeAnswer α :=
+        .open (.undecided .limit) [("limit", Json.str s!"a solver model of {d} steps {why}")]
       match answer with
       | .unsat => return .ok .unsat
       | .solverUnknown cause =>
         return .ok (.open (.undecided .unknown) [("depth", Lean.toJson d), ("cause", Json.str cause.name)])
       | .failed out => return .error (fail (solverFailed out))
+      | .satNoLeanValue => return .ok (rejected noLeanValue)
       | .sat vs =>
         -- The model's steps decoded, a break step's as the kind it takes, and the run replayed in Lean (`play`): a
         -- written trace rests on that replay (`reach_trace`, `break_trace`), as CBMC and Kani re-run a solver's
         -- counterexample, not on the model. A model the replay rejects read z3's own values where `modelOf` reads
         -- defaults (division by zero, a declared function, a selector on another constructor), so the cube stays
         -- open. A refused step is a stutter in the unrolled run, which a trace does not write.
-        let rejected (why : String) : CubeAnswer α :=
-          .open (.undecided .limit) [("limit", Json.str s!"a solver model of {d} steps {why}")]
         let some xs := steps.mapM (·.decode (modelOf vs) L s.callerData) | return .ok (rejected "does not decode")
         match play (dropRefused c.T (State.init s.v) xs) with
         | .ok a => return .ok (.found a)

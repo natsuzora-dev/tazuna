@@ -161,7 +161,8 @@ def Solver.digest (s : Solver) : IO String := do
   let out ← IO.Process.output { cmd := s.path, args := #["-version"] }
   return Sha256.hex (frame [binary, out.stdout.trimAscii.toString]).toUTF8
 
--- A script's answer reports every variable it declares, so the default is never read.
+-- A sat answer names every variable its script asks for (`Answer.parse`), and a question's script asks for all of
+-- them (`TypedScript.script`), so the default is never read.
 set_option linter.tazuna.silentDefault false in
 /-- The values the solver gave, as a model. -/
 def modelOf (vs : List (Nat × Val)) : Model :=
@@ -193,16 +194,16 @@ def writeWhole (file : System.FilePath) (text : String) : IO Unit := do
 /-- Runs the keyed script, or reads its answer from the cache directory `dir` under its key, as ccache and Bazel key
 results by a digest of their inputs, so the cache keeps no script. The text holds the solver's header (resource limit,
 seeds) and `dir` is the z3 build's (`Solver.digest`), so a raised limit or another z3 asks again. Only a decided answer is kept
-(`Answer.decided`): never output that does not read. -/
+(`Answer.decided`): never output that does not read, nor an unknown whose reason may depend on the machine. -/
 def Solver.runKeyed (s : Solver) (dir : System.FilePath) (q : Keyed) : IO Answer := do
   s.count ⟨1, q.utf8Bytes, q.utf8Bytes⟩
   let answerFile := dir / (q.key ++ ".answer")
   if ← answerFile.pathExists then
-    return (Answer.parse (← IO.FS.readFile answerFile)).named q.names.back
+    return (Answer.parse (← IO.FS.readFile answerFile) q.shows).named q.names.back
   match ← s.runText (q.text ()) with
   | .error a => return a
   | .ok out =>
-    let a := (Answer.parse out).named q.names.back
+    let a := (Answer.parse out q.shows).named q.names.back
     if a.decided then
       IO.FS.createDirAll dir
       writeWhole answerFile out
@@ -219,18 +220,23 @@ inductive Asked where
 /-- Over-approximate, confirm, fall back: asks the abstract variant `abs` of the exact script whose datatypes and
 variables are `dts` and `vars` and whose literals are `lits`; an unsat answer is the answer, as `Unsat` reads it. A sat
 answer is confirmed by the exact script with the variant's model fixed (`confirmations`, keyed by `fixed`), whose sat
-answer is the answer; where no fixing confirms it, or the variant has no verdict, `exact` answers. Every script asked
-is cached by its own text. -/
+answer is the answer; where no fixing confirms it, or the variant has no verdict, `exact` answers. Output that does not
+read, the variant's or a confirmation's, is the answer, so a crash never decides which script answers. Every script
+asked is cached by its own text. -/
 def Solver.overApprox (s : Solver) (dir : System.FilePath) (dts : List Datatype) (vars : List Srt)
     (lits : List String) (abs : Keyed) (fixed : List Term → Option Keyed) (exact : IO Asked) : IO Asked := do
   match ← s.runKeyed dir abs with
   | .unsat => return .answered .unsat abs
+  | .failed out => return .answered (.failed out) abs
   | .sat vs =>
     for fixes in confirmations dts vars lits vs do
       if let some q := fixed fixes then
-        if let .sat ws ← s.runKeyed dir q then return .answered (.sat ws) q
+        match ← s.runKeyed dir q with
+        | .sat ws => return .answered (.sat ws) q
+        | .failed out => return .answered (.failed out) q
+        | .satNoLeanValue | .unsat | .solverUnknown _ => pure ()
     exact
-  | _ => exact
+  | .satNoLeanValue | .solverUnknown _ => exact
 
 /-- Asks what the solver reads for the prefix `p`'s script with `goals` added: its abstract variant first where it
 has one (`Solver.overApprox`), else the exact script, each written by `p` (`exact_text`, `abs_text`). Without
@@ -265,29 +271,31 @@ questions it is. -/
 def directKey (inputs name : List String) : String := Sha256.hex (frame [frame inputs, frame name]).toUTF8
 
 /-- A direct key's entry: the text key of the script whose answer decided, then the datatype each of its datatype
-numbers stands for (`DtNames.back`), to read the answer back without building the script, then what asking it sent
-the solver (`Tally`), which a run that reads the entry tallies as sent. -/
+numbers stands for (`DtNames.back`) and the variables it asks values of (`Keyed.shows`), to read the answer back
+without building the script, then what asking it sent the solver (`Tally`), which a run that reads the entry tallies
+as sent. -/
 def entryText (q : Keyed) (t : Tally) : String :=
-  q.key ++ "\n" ++ " ".intercalate (q.names.back.toList.map toString) ++ s!"\n{t.scripts} {t.bytes} {t.largest}"
+  let nums (ns : List Nat) : String := " ".intercalate (ns.map toString)
+  q.key ++ "\n" ++ nums q.names.back.toList ++ "\n" ++ nums q.shows ++ s!"\n{t.scripts} {t.bytes} {t.largest}"
 
-/-- The text key, the datatype numbers and the tally an entry holds; none for text that is no entry, such as an
-entry an engine without tallies wrote. -/
-def entryOf (text : String) : Option (String × Array Nat × Tally) :=
+/-- The text key, the datatype numbers, the variables and the tally an entry holds; none for text that is no entry,
+such as an entry an older engine wrote. -/
+def entryOf (text : String) : Option (String × Array Nat × List Nat × Tally) :=
+  let nums (line : String) : Option (List Nat) := ((line.splitOn " ").filter (· ≠ "")).mapM String.toNat?
   match text.splitOn "\n" with
-  | [key, nums, tally] => do
-    let back := (← ((nums.splitOn " ").filter (· ≠ "")).mapM String.toNat?).toArray
+  | [key, back, shows, tally] => do
     match tally.splitOn " " with
-    | [n, b, l] => pure (key, back, ⟨← n.toNat?, ← b.toNat?, ← l.toNat?⟩)
+    | [n, b, l] => pure (key, (← nums back).toArray, ← nums shows, ⟨← n.toNat?, ← b.toNat?, ← l.toNat?⟩)
     | _ => none
   | _ => none
 
 def Solver.cached (dir : System.FilePath) (direct : String) : IO (Option (Answer × Tally)) := do
   let entry := dir / "direct" / direct
   if ← entry.pathExists then
-    let some (key, back, t) := entryOf (← IO.FS.readFile entry) | return none
+    let some (key, back, shows, t) := entryOf (← IO.FS.readFile entry) | return none
     let answerFile := dir / (key ++ ".answer")
     if ← answerFile.pathExists then
-      return some ((Answer.parse (← IO.FS.readFile answerFile)).named back, t)
+      return some ((Answer.parse (← IO.FS.readFile answerFile) shows).named back, t)
   return none
 
 /-- Asks a script as `Solver.runCached` does, first reading the answer its direct key `direct` (`directKey`) names in

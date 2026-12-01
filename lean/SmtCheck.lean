@@ -6,7 +6,8 @@ against `Term.denote`, so a case that compares a model's terms with `eval` or `s
 dropped. What stays, by class:
 - Not proved, the solver: z3 reads every kind of term as `Term.denote` does (`termCheck`), reads the printed text
   (`layoutCheck`), and its answers read back: values of every type (the expression cases), an unknown with its
-  reason, a crash as failed (`unknownCheck`), `false` as unsat.
+  reason, a crash as failed (`unknownCheck`), a surrogate in a string as a model with no Lean value
+  (`surrogateCheck`), `false` as unsat. Output that is not an answer decides nothing (`failClosedCheck`).
 - Not proved, the engine: `encode` accepts each construct, so a spec using it is not refused (the expression cases,
   `fresh`); the layout pairs an own kind with the site that sends it (`ownKindsCheck`, `perSendCheck`); a direct key
   names every input (`directCheck`).
@@ -22,7 +23,7 @@ open Tazuna Tazuna.Ir Tazuna.Smt
 def Tazuna.Smt.Solver.run (s : Solver) (script : Script) : IO Answer := do
   let some p := script.written s.header | return .failed noText
   match ← s.runText p.parts.text with
-  | .ok out => return (Answer.parse out).named p.names.back
+  | .ok out => return (Answer.parse out p.script.shows).named p.names.back
   | .error a => return a
 
 def optI : Ty := Ty.option .int
@@ -476,9 +477,55 @@ def unknownCheck (solver : Solver) : IO Bool := IO.FS.withTempDir fun dir => do
     unless ← (dir / (k.key ++ ".answer")).pathExists do
       IO.println "smt-check: unknown: the answer was not kept"; return false
   | a => IO.println s!"smt-check: unknown: {repr a}, want unknown"; return false
-  match Answer.parse "Segmentation fault\n" with
+  match Answer.parse "Segmentation fault\n" [] with
   | .failed _ => return true
   | a => IO.println s!"smt-check: a crash's output read as {repr a}"; return false
+
+/-- z3 gives a string a code point that is no Unicode scalar value where the assertions leave it nothing else: the one
+character strictly between U+D7FF and U+E000 is a surrogate, which no Lean string holds. -/
+def surrogateCheck (solver : Solver) : IO Bool := do
+  let x := Term.var 0
+  let script : Script := { vars := [.str], shows := [0], asserts := [.eq (.len x) (.int 1),
+    .slt (.str ⟨String.singleton (Char.ofNat 0xD7FF), by decide⟩) x,
+    .slt x (.str ⟨String.singleton (Char.ofNat 0xE000), by decide⟩)] }
+  match ← solver.run script with
+  | .satNoLeanValue => return true
+  | a => IO.println s!"smt-check: surrogate: {repr a}, want a model with no Lean value"; return false
+
+/-- Output the solver prints that is not z3's ordinary answer decides nothing, and nothing machine-dependent is kept:
+a crash of the abstract variant or of a confirmation is the answer (`Solver.overApprox`), so it never makes the exact
+script answer instead, and an unknown for a reason the machine may cause is reported but not kept. Each case runs a
+stand-in solver that prints the reply. -/
+def failClosedCheck (_ : Solver) : IO Bool := IO.FS.withTempDir fun dir => do
+  let fake (name reply : String) : IO Solver := do
+    let path := dir / name
+    -- A script whose text asserts a negation is the confirmation; it gets `reply`, the variant a sat answer.
+    Smt.writeWhole path s!"#!/bin/sh\nif grep -q 'not' \"$2\"; then printf '{reply}'; \
+      else printf 'sat\\n(:reason-unknown \"\")\\n((v0 true))\\n'; fi\n"
+    IO.setAccessRights path { user := { read := true, write := true, execution := true } }
+    return { path := path.toString }
+  let header := ({ path := "" } : Solver).header
+  let some abs := ({ vars := [.bool], asserts := [.var 0], shows := [0] } : Script).keyed header
+    | IO.println "smt-check: fail closed: no text"; return false
+  let some conf := ({ vars := [.bool], asserts := [.not (.not (.var 0))], shows := [0] } : Script).keyed header
+    | IO.println "smt-check: fail closed: no text"; return false
+  let mut ok := true
+  let crashed ← fake "crashed" "Segmentation fault\\n"
+  let asked (s : Solver) (abs : Keyed) (cache : String) : IO Asked :=
+    s.overApprox (dir / cache) [] [.bool] [] abs (fun _ => some conf) (pure .notAsked)
+  match ← asked crashed conf "variant" with
+  | .answered (.failed _) _ => pure ()
+  | _ => IO.println "smt-check: fail closed: a crashed variant let the exact script answer"; ok := false
+  match ← asked crashed abs "confirmation" with
+  | .answered (.failed _) _ => pure ()
+  | _ => IO.println "smt-check: fail closed: a crashed confirmation let the exact script answer"; ok := false
+  let memout ← fake "memout" "unknown\\n(:reason-unknown \"memout\")\\n"
+  match ← memout.runKeyed (dir / "memout-cache") conf with
+  | .solverUnknown .other =>
+    if ← (dir / "memout-cache" / (conf.key ++ ".answer")).pathExists then
+      IO.println "smt-check: fail closed: an unknown for memout was kept"; ok := false
+  | a => IO.println s!"smt-check: fail closed: memout read as {repr a}"; ok := false
+  return ok
 
 /-- prove's direct keys (`Solver.ask`, `directKey`). The second ask has the first one's key and another script, and
 no solver: it reads the first answer, as a direct key answers without building the script, which is why the key must
@@ -595,7 +642,7 @@ def falseCheck (solver : Solver) : IO Bool := do
 
 /-- Every check, run in this order. The re-shared chain is last: its hang guard ends the process. -/
 def checks : List (Solver → IO Bool) :=
-  [termCheck, layoutCheck, unknownCheck, falseCheck, exprCheck, overflowCheck, freshCheck, familyCheck,
+  [termCheck, layoutCheck, unknownCheck, surrogateCheck, failClosedCheck, falseCheck, exprCheck, overflowCheck, freshCheck, familyCheck,
    fun _ => ownKindsCheck, fun _ => perSendCheck, directCheck, fun _ => reshareCheck 40]
 
 def check (z3 : String) : IO Bool := do

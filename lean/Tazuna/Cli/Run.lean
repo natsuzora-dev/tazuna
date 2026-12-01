@@ -19,6 +19,9 @@ namespace Tazuna.Cli
 open Lean (Json)
 open Tazuna.Ir Tazuna.Ir.Step Tazuna.Smt Tazuna.Trace
 
+/-- Why a sat answer gives no line of its own (`Answer.satNoLeanValue`), after the words "a solver model". -/
+def noLeanValue : String := "holds a string with a surrogate code point, which no Lean string holds"
+
 /-- The engine bug's words for solver output that does not read as an answer (`Answer.failed`). -/
 def solverFailed (output : String) : String :=
   s!"the solver printed what does not read as an answer: {output.trimAscii}"

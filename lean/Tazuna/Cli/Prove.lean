@@ -166,12 +166,14 @@ def initReports (targets : List Target) : List Report :=
       else some (.unsat v.name .init (some g))
     | _ => none
 
-/-- The report of a question's answer: an unknown answer is undecided and a failed solver an engine fault for every
-question; `unsat` and a model are the question's own. -/
+/-- The report of a question's answer: an unknown answer or a model with no Lean value is undecided and a failed
+solver an engine fault for every question; `unsat` and a model are the question's own. -/
 def reportOf (service : String) (step : LineStep) (target : Option Target) (unsat : Report)
     (sat : List (Nat × Val) → Except String Report) : Smt.Answer → Except String Report
   | .unsat => .ok unsat
   | .sat vs => sat vs
+  | .satNoLeanValue =>
+    .ok (.undecided (.undecided .limit) service step target [("limit", Json.str s!"a solver model {noLeanValue}")])
   | .solverUnknown cause => .ok (.undecided (.undecided .unknown) service step target [("cause", Json.str cause.name)])
   | .failed out => .error (solverFailed out)
 

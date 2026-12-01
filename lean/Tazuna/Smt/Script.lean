@@ -225,7 +225,8 @@ def Script.text (s : Script) (header : List String) : Option String := (s.writte
 /-- Why the solver said unknown, read from its `:reason-unknown` text, whose wording differs between z3 builds: the
 script's resource limit ran out (`resourceLimit`, z3's `max. resource limit exceeded` or its general `canceled`, as
 the script sets no other limit and a run past the wall-clock safety net is cut off with no answer), its theories could
-not decide the question (`incomplete`, a text that says `incomplete`), or any other text (`other`). -/
+not decide the question (`incomplete`, a text that says `incomplete`), or any other text (`other`), such as z3's
+`memout`, which may depend on the machine. -/
 inductive Unknown where
   | resourceLimit
   | incomplete
@@ -254,6 +255,9 @@ end Unknown
 inductive Answer where
   /-- Satisfiable, with the value of each variable asked for. -/
   | sat (values : List (Nat × Val))
+  /-- Satisfiable, but a value is a string holding a code point that is no Unicode scalar value (a surrogate):
+  SMT-LIB's strings hold one and no Lean string does, so the model has no Lean value to read. -/
+  | satNoLeanValue
   | unsat
   /-- No verdict: the solver said unknown, for the reason its `:reason-unknown` text names. The limit and the seeds,
   set in the script's header, decide it the same way on every machine. -/
@@ -272,8 +276,8 @@ def Answer.named (back : Array Nat) : Answer → Answer
 
 /-- Whether the answer is a function of the script's text and the z3 build alone, so the cache keeps it. -/
 def Answer.decided : Answer → Bool
-  | .sat _ | .unsat | .solverUnknown _ => true
-  | .failed _ => false
+  | .sat _ | .satNoLeanValue | .unsat | .solverUnknown .resourceLimit | .solverUnknown .incomplete => true
+  | .solverUnknown .other | .failed _ => false
 
 /-- The reason in the solver's reply to `(get-info :reason-unknown)`. -/
 def reasonOf (line : String) : Option String := do
@@ -283,43 +287,64 @@ def reasonOf (line : String) : Option String := do
   | some [.str r] => some r
   | _ => none
 
-/-- Reads the solver's output: the answer on the first line, the reason line, then the values a sat answer gives. -/
-def Answer.parse (text : String) : Answer :=
+/-- The answer a sat reply's values give: they must name exactly the variables `shows` asked for, in order, or the reply
+does not read. A string with a non-scalar escape reads as the empty string here only to check the reply's form. -/
+def satOf (values : String) (shows : List Nat) : Option Answer := do
+  let ts ← lex values
+  let pair : SExp → Option (Nat × Val)
+    | .list [.sym x, v] => match Name.read x.toList, Val.ofSExp v with
+      | some (.var n), some val => some (n, val)
+      | _, _ => none
+    | _ => none
+  let vs ← match ts.map fun t => if t = .nonScalar then .str "" else t with
+    | [] => some []
+    | ts => match SExp.take ts with
+      | some (.list pairs, []) => pairs.mapM pair
+      | _ => none
+  guard (vs.map (·.1) == shows)
+  pure (if ts.contains .nonScalar then .satNoLeanValue else .sat vs)
+
+/-- Reads the solver's output for a script that asks for the values of `shows`: the answer on the first line, the
+reason line, then the values a sat answer gives. -/
+def Answer.parse (text : String) (shows : List Nat) : Answer :=
   match text.splitOn "\n" with
   | verdict :: info :: rest =>
     match verdict.trimAscii.toString, reasonOf info with
     | "unsat", some _ => .unsat
     | "unknown", some r => .solverUnknown (.ofText r)
-    | "sat", some _ =>
-      let pair : SExp → Option (Nat × Val)
-        | .list [.sym x, v] => match Name.read x.toList, Val.ofSExp v with
-          | some (.var n), some val => some (n, val)
-          | _, _ => none
-        | _ => none
-      match lex ("\n".intercalate rest) with
-      | some [] => .sat []
-      | some ts => match SExp.take ts with
-        | some (.list pairs, []) => match pairs.mapM pair with
-          | some vs => .sat vs
-          | none => .failed text
-        | _ => .failed text
+    | "sat", some _ => match satOf ("\n".intercalate rest) shows with
+      | some a => a
       | none => .failed text
     | _, _ => .failed text
   | _ => .failed text
 
--- z3's replies: an unknown with its reason and the error its get-value gets, a sat with values, and a crash.
-#guard match Answer.parse "unknown\n(:reason-unknown \"canceled\")\n(error \"model is not available\")\n" with
+-- z3's replies: an unknown with its reason and the error its get-value gets, a sat with values, a sat whose string
+-- holds a surrogate, and a crash. A sat reply that leaves out a value asked for, or adds one, does not read.
+#guard match Answer.parse "unknown\n(:reason-unknown \"canceled\")\n(error \"model is not available\")\n" [0] with
   | .solverUnknown .resourceLimit => true
   | _ => false
-#guard match Answer.parse "sat\n(:reason-unknown \"\")\n((v0 1)\n (v1 true))\n" with
+#guard match Answer.parse "sat\n(:reason-unknown \"\")\n((v0 1)\n (v1 true))\n" [0, 1] with
   | .sat [(0, _), (1, _)] => true
   | _ => false
-#guard match Answer.parse "unsat\n(:reason-unknown \"\")\n" with
-  | .unsat => true
-  | _ => false
-#guard match Answer.parse "unknown\n" with
+#guard match Answer.parse "sat\n(:reason-unknown \"\")\n((v0 1))\n" [0, 1] with
   | .failed _ => true
   | _ => false
-#guard !(Answer.failed "Segmentation fault").decided && (Answer.solverUnknown .resourceLimit).decided
+#guard match Answer.parse "sat\n(:reason-unknown \"\")\n((v0 1)\n (v1 true))\n" [0] with
+  | .failed _ => true
+  | _ => false
+#guard match Answer.parse "sat\n(:reason-unknown \"\")\n((v0 \"a\\u{d800}\")\n (v1 2))\n" [0, 1] with
+  | .satNoLeanValue => true
+  | _ => false
+#guard match Answer.parse "sat\n(:reason-unknown \"\")\n((v0 \"\\u{d800}\"))\n" [0, 1] with
+  | .failed _ => true
+  | _ => false
+#guard match Answer.parse "unsat\n(:reason-unknown \"\")\n" [] with
+  | .unsat => true
+  | _ => false
+#guard match Answer.parse "unknown\n" [] with
+  | .failed _ => true
+  | _ => false
+#guard !(Answer.failed "Segmentation fault").decided && (Answer.solverUnknown .resourceLimit).decided &&
+  !(Answer.parse "unknown\n(:reason-unknown \"memout\")\n" []).decided
 
 end Tazuna.Smt

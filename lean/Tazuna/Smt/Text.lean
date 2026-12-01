@@ -15,6 +15,9 @@ inductive Token where
   | sym (s : String)
   | num (n : Nat)
   | str (s : String)
+  /-- A string literal with an escape of a code point that is no Unicode scalar value, a surrogate: SMT-LIB's strings
+  hold one, and no Lean string does. -/
+  | nonScalar
 deriving DecidableEq, Repr
 
 inductive SExp where
@@ -48,6 +51,7 @@ def Token.chars : Token → List Char
   | .sym s => s.toList
   | .num n => (decimalDigits n).map digitChar
   | .str s => '"' :: s.toList.flatMap escape ++ ['"']
+  | .nonScalar => []
 
 mutual
 def SExp.tokens : SExp → List Token
@@ -134,23 +138,26 @@ deriving DecidableEq
 
 def plainStep (c : Char) : Dec × List Char := if c = '\\' then (.backslash, []) else (.plain, [c])
 
-def decStep : Dec → Char → Dec × List Char
-  | .plain, c => plainStep c
-  | .backslash, c => if c = 'u' then (.u, []) else let (st, out) := plainStep c; (st, '\\' :: out)
-  | .u, c => if c = '{' then (.hex 0 0 [], []) else let (st, out) := plainStep c; (st, ['\\', 'u'] ++ out)
+/-- The next state and the characters read, or none at an escape of a code point that is no Unicode scalar value. -/
+def decStep : Dec → Char → Option (Dec × List Char)
+  | .plain, c => some (plainStep c)
+  | .backslash, c => some (if c = 'u' then (.u, []) else let (st, out) := plainStep c; (st, '\\' :: out))
+  | .u, c => some (if c = '{' then (.hex 0 0 [], []) else let (st, out) := plainStep c; (st, ['\\', 'u'] ++ out))
   | .hex v k raw, c =>
     let unread := let (st, out) := plainStep c; (st, ['\\', 'u', '{'] ++ raw ++ out)
-    if c = '}' then (if 0 < k then (.plain, [Char.ofNat v]) else unread)
+    if c = '}' then (if 0 < k then (if v.isValidChar then some (.plain, [Char.ofNat v]) else none) else some unread)
     else match hexValue c with
-      | some d => if k < 5 then (.hex (v * 16 + d) (k + 1) (raw ++ [c]), []) else unread
-      | none => unread
+      | some d => some (if k < 5 then (.hex (v * 16 + d) (k + 1) (raw ++ [c]), []) else unread)
+      | none => some unread
 
-def decodeFrom : Dec → List Char → List Char
-  | .plain, [] => []
-  | .backslash, [] => ['\\']
-  | .u, [] => ['\\', 'u']
-  | .hex _ _ raw, [] => ['\\', 'u', '{'] ++ raw
-  | st, c :: cs => let (st', out) := decStep st c; out ++ decodeFrom st' cs
+def decodeFrom : Dec → List Char → Option (List Char)
+  | .plain, [] => some []
+  | .backslash, [] => some ['\\']
+  | .u, [] => some ['\\', 'u']
+  | .hex _ _ raw, [] => some (['\\', 'u', '{'] ++ raw)
+  | st, c :: cs => do
+    let (st', out) ← decStep st c
+    pure (out ++ (← decodeFrom st' cs))
 
 /-- Where the lexer is: between tokens, inside a symbol, a numeral or a string literal, or just after a `"` inside a
 string literal, which either doubles the quote or ends the literal. -/
@@ -171,7 +178,10 @@ def idleStep (c : Char) : Option (Lex × List Token) :=
   else if isSymChar c then some (.sym [c], [])
   else none
 
-def strToken (acc : List Char) : Option Token := some (.str (String.ofList (decodeFrom .plain acc)))
+def strToken (acc : List Char) : Token :=
+  match decodeFrom .plain acc with
+  | some cs => .str (String.ofList cs)
+  | none => .nonScalar
 
 def lexStep : Lex → Char → Option (Lex × List Token)
   | .idle, c => idleStep c
@@ -184,17 +194,14 @@ def lexStep : Lex → Char → Option (Lex × List Token)
   | .str acc, c => if c = '"' then some (.quote acc, []) else some (.str (acc ++ [c]), [])
   | .quote acc, c =>
     if c = '"' then some (.str (acc ++ ['"']), [])
-    else do
-      let t ← strToken acc
-      let (st, ts) ← idleStep c
-      pure (st, t :: ts)
+    else (idleStep c).map fun (st, ts) => (st, strToken acc :: ts)
 
 def lexFrom : Lex → List Char → Option (List Token)
   | .idle, [] => some []
   | .sym acc, [] => some [.sym (String.ofList acc)]
   | .num n, [] => some [.num n]
   | .str _, [] => none
-  | .quote acc, [] => (strToken acc).map ([·])
+  | .quote acc, [] => some [strToken acc]
   | st, c :: cs => do
     let (st', ts) ← lexStep st c
     let rest ← lexFrom st' cs
@@ -235,6 +242,7 @@ string domain. -/
 def Token.wf : Token → Prop
   | .sym s => ∃ c cs, s.toList = c :: cs ∧ isDigit c = false ∧ isSymChar c = true ∧ ∀ x ∈ cs, isSymChar x = true
   | .str s => ∀ c ∈ s.toList, c.toNat ≤ maxChar
+  | .nonScalar => False
   | _ => True
 
 theorem hexChar_facts : ∀ d : Fin 16, hexValue (hexChar d) = some d.val ∧ hexChar d ≠ '}' ∧ hexChar d ≠ '"' := by
@@ -257,41 +265,48 @@ theorem decodeFrom_hex (v k : Nat) (raw : List Char) (ds : List Nat) (hds : ∀ 
   | nil => simp
   | cons d ds ih =>
     have hd := hds d (by simp)
+    have hk5 : k < 5 := by simp at hk; omega
     simp only [List.map_cons, List.cons_append, decodeFrom, decStep, hexChar_ne_brace d hd, ite_false,
-      hexValue_hexChar d hd]
-    rw [ite_eq_left_of_eq_true _ _ (eq_true (by simp at hk; omega))]
-    simp only [List.nil_append, List.foldl_cons]
+      hexValue_hexChar d hd, hk5, ite_true, Option.bind_eq_bind, Option.bind_some, List.nil_append, List.foldl_cons]
     rw [ih (v * 16 + d) (k + 1) _ (fun x hx => hds x (by simp [hx])) (by simp at hk; omega)]
     have : k + 1 + ds.length = k + (ds.length + 1) := by omega
     rw [this]
     simp
 
+theorem decodeFrom_cons {st st' : Dec} {c : Char} {out : List Char} (cs : List Char)
+    (h : decStep st c = some (st', out)) : decodeFrom st (c :: cs) = (decodeFrom st' cs).map (out ++ ·) := by
+  cases st <;> simp only [decodeFrom, h, Option.bind_eq_bind, Option.bind_some] <;> cases decodeFrom st' cs <;> rfl
+
 theorem decode_unquoted (c : Char) (hc : c.toNat ≤ maxChar) (r : List Char) :
-    decodeFrom .plain (unquoted c ++ r) = c :: decodeFrom .plain r := by
+    decodeFrom .plain (unquoted c ++ r) = (decodeFrom .plain r).map (c :: ·) := by
   unfold unquoted escape
   by_cases hq : c = '"'
-  · subst hq; simp [decodeFrom, decStep, plainStep]
+  · subst hq; exact decodeFrom_cons (st' := .plain) (out := ['"']) r (by decide)
   simp only [hq, ite_false]
   by_cases hp : 32 ≤ c.toNat ∧ c.toNat ≤ 126 ∧ c ≠ '\\'
-  · rw [ite_eq_left_of_eq_true _ _ (eq_true hp)]
-    simp [decodeFrom, decStep, plainStep, hp.2.2]
+  · rw [ite_eq_left_of_eq_true _ _ (eq_true hp), List.singleton_append,
+      decodeFrom_cons (st' := .plain) (out := [c]) r (by simp [decStep, plainStep, hp.2.2])]
+    rfl
   · rw [ite_eq_right_of_eq_false _ _ (eq_false hp)]
     have hlt : ∀ d ∈ [c.toNat / 65536 % 16, c.toNat / 4096 % 16, c.toNat / 256 % 16, c.toNat / 16 % 16, c.toNat % 16],
         d < 16 := by intro d hd; simp at hd; omega
-    simp only [List.cons_append, List.nil_append, List.append_assoc, decodeFrom, decStep, plainStep, ite_true]
-    rw [hex5, decodeFrom_hex 0 0 [] _ hlt (by simp)]
-    simp only [List.foldl_cons, List.foldl_nil, List.length_cons, List.length_nil, decodeFrom, decStep, ite_true]
     have hv : ((((0 * 16 + c.toNat / 65536 % 16) * 16 + c.toNat / 4096 % 16) * 16 + c.toNat / 256 % 16) * 16 +
         c.toNat / 16 % 16) * 16 + c.toNat % 16 = c.toNat := by unfold maxChar at hc; omega
-    simp only [hv, show (0 : Nat) < 0 + 1 + 1 + 1 + 1 + 1 from by decide, ite_true, Char.ofNat_toNat,
-      List.singleton_append, List.nil_append]
+    simp only [List.cons_append, List.nil_append, List.append_assoc]
+    rw [decodeFrom_cons _ (by rfl), decodeFrom_cons _ (by rfl), decodeFrom_cons _ (by rfl), hex5,
+      decodeFrom_hex 0 0 [] _ hlt (by simp)]
+    simp only [List.foldl_cons, List.foldl_nil, List.length_cons, List.length_nil, hv]
+    rw [decodeFrom_cons (st' := .plain) (out := [c]) r
+      (by simp [decStep, show c.toNat.isValidChar from c.valid])]
+    cases decodeFrom .plain r <;> simp
 
 theorem decode_unquoteds (cs : List Char) (hcs : ∀ c ∈ cs, c.toNat ≤ maxChar) :
-    decodeFrom .plain (cs.flatMap unquoted) = cs := by
+    decodeFrom .plain (cs.flatMap unquoted) = some cs := by
   induction cs with
   | nil => rfl
   | cons c cs ih =>
     rw [List.flatMap_cons, decode_unquoted c (hcs c (by simp)), ih (fun x hx => hcs x (by simp [hx]))]
+    rfl
 
 theorem escape_no_quote (c : Char) (hq : c ≠ '"') : '"' ∉ escape c := by
   unfold escape
@@ -406,6 +421,7 @@ theorem lex_atom (t : Token) (ht : t.wf) (hl : t ≠ .lp) (hr : t ≠ .rp) (rest
   cases t with
   | lp => exact absurd rfl hl
   | rp => exact absurd rfl hr
+  | nonScalar => exact ht.elim
   | sym s =>
     obtain ⟨c, cs, hs, hdig, hsym, hcs⟩ := ht
     rw [Token.chars, hs, List.cons_append, lexFrom_idle _ (idle_sym c hdig hsym), lex_sym_chars [c] cs rest hcs,

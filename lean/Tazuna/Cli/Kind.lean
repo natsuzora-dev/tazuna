@@ -130,7 +130,8 @@ inductive Tazuna.UndecidedKind : Type
   /-- The spec uses what the encoding has no terms for, verify ran out of tries to bind the trace's names to the
   spec's ids, or search's solver model failed its replay in Lean: the run it decodes to does not reach the target,
   because the goal read z3's own values for division by zero, a declared function or a selector on another
-  constructor. -/
+  constructor. Or a solver model holds a string with a surrogate code point, which no Lean string holds, so Lean has
+  no state or run to read from it. -/
   | limit
 deriving DecidableEq
 
