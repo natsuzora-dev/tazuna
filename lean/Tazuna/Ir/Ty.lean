@@ -65,7 +65,7 @@ def decl : Dsl → String × List String × String
   | .anyService => ("AnyService", [],
       "A service with its records type erased, so that a spec lists services of different records: `erase_service` makes one.")
   | .anyMachine => ("AnyMachine", ["records", "event"],
-      "A machine with its key and state types erased, so that a service lists machines of different keys and states: `erase` makes one.")
+      "A machine with its key and state types erased, so that a service lists machines of different keys and states: `erase_machine` makes one.")
   | .machineTimer => ("MachineTimer", ["key", "state", "records"],
       "Whether a machine's instances wait for timers, and if they do, the timer each waits for and how late it fires: `timer` or `no_timer` makes one.")
 

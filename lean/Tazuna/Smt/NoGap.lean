@@ -1020,7 +1020,7 @@ theorem primCode_sound (hC : Covers L P ds) (p : Prim) (args : List Ty) (h : p.o
     simp only at hsite hΓ hs hd ⊢
     subst hsite hΓ
     exact (hany rfl).2 name _ _ _ _ _ hn s hs' hs hd
-  | .spec, _, _ | .service, _, _ | .eraseService, _, _ | .machine, _, _ | .erase, _, _ | .timer, _, _ | .noTimer, _, _ | .lateByAtMost, _, _
+  | .spec, _, _ | .service, _, _ | .eraseService, _, _ | .machine, _, _ | .eraseMachine, _, _ | .timer, _, _ | .noTimer, _, _ | .lateByAtMost, _, _
   | .noBound, _, _ | .reaction, _, _
   | .external, _, _ | .source, _, _ | .declareCommand, _, _ | .declareQuery, _, _ | .declareSource, _, _ | .declareExternalCommand, _, _
   | .declareExternalQuery, _, _ | .subscribe, _, _ | .model, _, _ | .scope, _, _ | .values, _, _ | .ints, _, _ | .strings, _, _ | .dates, _, _ | .outsideIds, _, _ | .budgetQuestions, _, _ | .budgetScriptBytes, _, _ | .budgetLargestScriptBytes, _, _ | .budgetStates, _, _ | .budgetTransitions, _, _ | .budgetUndecided, _, _ | .create, _, _ | .response, _, _

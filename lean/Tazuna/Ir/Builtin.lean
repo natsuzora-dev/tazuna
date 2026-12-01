@@ -110,7 +110,7 @@ inductive Prim where
   | durationMilliseconds | durationSeconds | durationMinutes | durationHours | durationToMilliseconds
   | instantAdd | instantDiff | instantIsBefore | instantIsAfter
   | require | tableLookup
-  | spec | service | eraseService | command | query | machine | erase | timer | noTimer | lateByAtMost | noBound
+  | spec | service | eraseService | command | query | machine | eraseMachine | timer | noTimer | lateByAtMost | noBound
   | reaction
   | external | externalCommand | externalQuery | source
   | declareCommand | declareQuery | declareSource | declareExternalCommand | declareExternalQuery
@@ -272,8 +272,8 @@ def sig : Prim → PrimSig :=
         l "effect" (keptEffects (.fn [.machineCtx (param 2) (param 3) a] (.option (.dsl .effect [b])))),
         l "invariants" (kept (.fn [.machineCtx (param 2) (param 3) a] Ty.rules))],
       ret := .dsl .machine [a, b, param 2, param 3] }
-  | .erase =>
-    { name := "erase",
+  | .eraseMachine =>
+    { name := "erase_machine",
       doc := "The machine with its key and state types erased, for a service's list of machines, whose keys and states differ.",
       tvars := ["records", "event", "key", "state"], dataArgs := true,
       params := [p "machine" (.dsl .machine [a, b, param 2, param 3])], ret := .dsl .anyMachine [a, b] }
@@ -498,7 +498,7 @@ def all : List Prim :=
    .tableKeys, .tableValues, .tableFilter, .tableMap, .tableCount, .tableAny, .tableAll, .dateFromEpochDay, .dateAddDays,
    .dateDaysBetween, .durationMilliseconds, .durationSeconds, .durationMinutes, .durationHours,
    .durationToMilliseconds, .instantAdd, .instantDiff, .instantIsBefore, .instantIsAfter, .require, .tableLookup, .spec,
-   .service, .eraseService, .command, .query, .machine, .erase, .timer, .noTimer, .lateByAtMost, .noBound, .reaction,
+   .service, .eraseService, .command, .query, .machine, .eraseMachine, .timer, .noTimer, .lateByAtMost, .noBound, .reaction,
    .external, .externalCommand, .externalQuery, .source, .declareCommand, .declareQuery, .declareSource,
    .declareExternalCommand, .declareExternalQuery, .requestCommand, .requestQuery,
    .sendCommand, .sendQuery, .subscribe, .model, .scope, .values, .ints, .strings, .dates, .outsideIds, .budgetQuestions, .budgetScriptBytes, .budgetLargestScriptBytes, .budgetStates, .budgetTransitions, .budgetUndecided, .create, .response, .scenario, .stepCommand, .stepQuery, .stepWait, .stepTimer,
@@ -528,7 +528,7 @@ def module : Prim → DslModule
   | .dateFromEpochDay | .dateAddDays | .dateDaysBetween => .date
   | .durationMilliseconds | .durationSeconds | .durationMinutes | .durationHours | .durationToMilliseconds => .duration
   | .instantAdd | .instantDiff | .instantIsBefore | .instantIsAfter => .instant
-  | .length | .require | .spec | .service | .eraseService | .command | .query | .machine | .erase | .timer | .noTimer
+  | .length | .require | .spec | .service | .eraseService | .command | .query | .machine | .eraseMachine | .timer | .noTimer
   | .lateByAtMost | .noBound | .reaction
   | .external | .externalCommand | .externalQuery | .source | .declareCommand | .declareQuery | .declareSource
   | .declareExternalCommand | .declareExternalQuery | .requestCommand | .requestQuery | .sendCommand | .sendQuery

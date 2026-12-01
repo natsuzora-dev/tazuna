@@ -109,7 +109,7 @@ pub type Fresh
 /// A service with its records type erased, so that a spec lists services of different records: `erase_service` makes one.
 pub type AnyService
 
-/// A machine with its key and state types erased, so that a service lists machines of different keys and states: `erase` makes one.
+/// A machine with its key and state types erased, so that a service lists machines of different keys and states: `erase_machine` makes one.
 pub type AnyMachine(records, event)
 
 /// Whether a machine's instances wait for timers, and if they do, the timer each waits for and how late it fires: `timer` or `no_timer` makes one.
@@ -250,7 +250,7 @@ pub fn machine(
 }
 
 /// The machine with its key and state types erased, for a service's list of machines, whose keys and states differ.
-pub fn erase(
+pub fn erase_machine(
   _machine: Machine(records, event, key, state),
 ) -> AnyMachine(records, event) {
   panic as \"tazuna's built-ins run only in the engine\"
@@ -1136,7 +1136,7 @@ pub const builtins = [
   "tazuna.command",
   "tazuna.query",
   "tazuna.machine",
-  "tazuna.erase",
+  "tazuna.erase_machine",
   "tazuna.timer",
   "tazuna.no_timer",
   "tazuna.late_by_at_most",

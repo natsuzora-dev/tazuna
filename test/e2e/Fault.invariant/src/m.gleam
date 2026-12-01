@@ -126,7 +126,7 @@ fn counter() -> tazuna.Service(Records) {
     apply: apply,
     subscribes: [],
     declares: [tazuna.declare_command(add()), tazuna.declare_query(total())],
-    machines: [tazuna.erase(watch())],
+    machines: [tazuna.erase_machine(watch())],
     reactions: [],
     invariants: invariants,
     responses: [],

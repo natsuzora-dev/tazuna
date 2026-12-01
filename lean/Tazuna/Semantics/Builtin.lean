@@ -241,7 +241,7 @@ def Prim.den : (p : Prim) → (args : List Ty) → p.ok args = true → (p.ty.in
       instances, initial := Prim.dn d (.param 3) rfl initial, on, timer := tm, effect, invariants } ⟨rfl, rfl⟩
   | .timer, _, _ => fun (due, firing, ()) => some ⟨due, firing⟩
   | .noTimer, _, _ => fun () => none
-  | .erase, _, _ => fun (m, ()) => m.1
+  | .eraseMachine, _, _ => fun (m, ()) => m.1
   | .lateByAtMost, _, _ => fun (bound, ()) => .lateByAtMost bound
   | .noBound, _, _ => fun () => .noBound
   | .reaction, _, _ => fun (name, react, ()) => { name := name.1, react }

@@ -154,7 +154,7 @@ fn s1() -> tazuna.Service(R1) {
       tazuna.declare_command(del1()),
       tazuna.declare_command(bump1()),
     ],
-    machines: [tazuna.erase(watch1())],
+    machines: [tazuna.erase_machine(watch1())],
     reactions: [again1()],
     invariants: fn(r: R1) {
       [
@@ -339,7 +339,7 @@ fn s2() -> tazuna.Service(R2) {
       tazuna.declare_command(del2()),
       tazuna.declare_command(bump2()),
     ],
-    machines: [tazuna.erase(watch2())],
+    machines: [tazuna.erase_machine(watch2())],
     reactions: [again2()],
     invariants: fn(r: R2) {
       [
@@ -524,7 +524,7 @@ fn s3() -> tazuna.Service(R3) {
       tazuna.declare_command(del3()),
       tazuna.declare_command(bump3()),
     ],
-    machines: [tazuna.erase(watch3())],
+    machines: [tazuna.erase_machine(watch3())],
     reactions: [again3()],
     invariants: fn(r: R3) {
       [
@@ -709,7 +709,7 @@ fn s4() -> tazuna.Service(R4) {
       tazuna.declare_command(del4()),
       tazuna.declare_command(bump4()),
     ],
-    machines: [tazuna.erase(watch4())],
+    machines: [tazuna.erase_machine(watch4())],
     reactions: [again4()],
     invariants: fn(r: R4) {
       [
@@ -894,7 +894,7 @@ fn s5() -> tazuna.Service(R5) {
       tazuna.declare_command(del5()),
       tazuna.declare_command(bump5()),
     ],
-    machines: [tazuna.erase(watch5())],
+    machines: [tazuna.erase_machine(watch5())],
     reactions: [again5()],
     invariants: fn(r: R5) {
       [
@@ -1079,7 +1079,7 @@ fn s6() -> tazuna.Service(R6) {
       tazuna.declare_command(del6()),
       tazuna.declare_command(bump6()),
     ],
-    machines: [tazuna.erase(watch6())],
+    machines: [tazuna.erase_machine(watch6())],
     reactions: [again6()],
     invariants: fn(r: R6) {
       [

@@ -1019,7 +1019,7 @@ def primCode (p : Prim) (args : List Ty) (h : p.ok args = true) : Except Refusal
       ((Ty.param 4).inst args) oa.key
     pure (← ownT L key it oa.env, tt)
   -- The built-ins that build a spec, a model or a scenario: the encoded fragment holds none of them.
-  | p@.spec, _, _ | p@.service, _, _ | p@.eraseService, _, _ | p@.machine, _, _ | p@.erase, _, _ | p@.timer, _, _
+  | p@.spec, _, _ | p@.service, _, _ | p@.eraseService, _, _ | p@.machine, _, _ | p@.eraseMachine, _, _ | p@.timer, _, _
   | p@.noTimer, _, _ | p@.lateByAtMost, _, _ | p@.noBound, _, _ | p@.reaction, _, _ | p@.external, _, _
   | p@.source, _, _ | p@.declareCommand, _, _ | p@.declareQuery, _, _ | p@.declareSource, _, _
   | p@.declareExternalCommand, _, _ | p@.declareExternalQuery, _, _ | p@.subscribe, _, _ | p@.model, _, _

@@ -459,7 +459,10 @@ pub fn service() -> tazuna.Service(Records) {
       tazuna.declare_query(tracking()),
       tazuna.declare_source(shared.deliveries()),
     ],
-    machines: [tazuna.erase(booking()), tazuna.erase(delivery_watch())],
+    machines: [
+      tazuna.erase_machine(booking()),
+      tazuna.erase_machine(delivery_watch()),
+    ],
     reactions: [apologise()],
     invariants: fn(records: Records) {
       [

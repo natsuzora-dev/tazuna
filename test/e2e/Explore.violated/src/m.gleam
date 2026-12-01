@@ -186,7 +186,7 @@ fn alarms() -> tazuna.Service(AlarmRecords) {
     apply: alarm_apply,
     subscribes: [],
     declares: [tazuna.declare_command(open()), tazuna.declare_command(arm())],
-    machines: [tazuna.erase(alarm())],
+    machines: [tazuna.erase_machine(alarm())],
     reactions: [],
     invariants: fn(_r: AlarmRecords) { [] },
     responses: [
@@ -412,7 +412,7 @@ fn replies() -> tazuna.Service(ReplyRecords) {
     apply: reply_apply,
     subscribes: [],
     declares: [tazuna.declare_command(ask()), tazuna.declare_command(reply())],
-    machines: [tazuna.erase(replier())],
+    machines: [tazuna.erase_machine(replier())],
     reactions: [],
     invariants: fn(_r: ReplyRecords) { [] },
     responses: [

@@ -414,7 +414,7 @@ theorem Prim.den_rel (p : Prim) (args : List Ty) (h : p.ok args = true) :
     obtain ⟨s0, hs0, rfl⟩ := List.mem_map.1 hs'
     exact hs.subscribes s0 hs0
   | eraseService => rintro ⟨v, ⟨⟩⟩ ⟨w, ⟨⟩⟩ ⟨h, -⟩ e; exact h (Subtype.ext e)
-  | erase => rintro ⟨m, ⟨⟩⟩ ⟨m', ⟨⟩⟩ ⟨h, -⟩; exact h
+  | eraseMachine => rintro ⟨m, ⟨⟩⟩ ⟨m', ⟨⟩⟩ ⟨h, -⟩; exact h
   | service =>
     rintro ⟨n, ini, app, subs, ds, ms, xs, inv, rsp, bnd, scs, ⟨⟩⟩
       ⟨n', ini', app', subs', ds', ms', xs', inv', rsp', bnd', scs', ⟨⟩⟩

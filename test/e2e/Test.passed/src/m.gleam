@@ -155,7 +155,7 @@ fn counter() -> tazuna.Service(Records) {
       tazuna.declare_query(total()),
       tazuna.declare_query(day()),
     ],
-    machines: [tazuna.erase(watch())],
+    machines: [tazuna.erase_machine(watch())],
     reactions: [],
     invariants: fn(r: Records) { [#("under 50", r.total < 50)] },
     responses: [],

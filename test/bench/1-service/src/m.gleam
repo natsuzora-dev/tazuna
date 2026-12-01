@@ -154,7 +154,7 @@ fn s1() -> tazuna.Service(R1) {
       tazuna.declare_command(del1()),
       tazuna.declare_command(bump1()),
     ],
-    machines: [tazuna.erase(watch1())],
+    machines: [tazuna.erase_machine(watch1())],
     reactions: [again1()],
     invariants: fn(r: R1) {
       [

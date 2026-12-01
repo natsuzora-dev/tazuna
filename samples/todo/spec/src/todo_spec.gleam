@@ -220,7 +220,7 @@ fn todo_service() -> tazuna.Service(Records) {
       tazuna.declare_command(remind()),
       tazuna.declare_query(open_tasks()),
     ],
-    machines: [tazuna.erase(reminder())],
+    machines: [tazuna.erase_machine(reminder())],
     reactions: [mail()],
     invariants: fn(records: Records) {
       [

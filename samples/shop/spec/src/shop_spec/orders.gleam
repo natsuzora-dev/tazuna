@@ -436,7 +436,7 @@ pub fn service() -> tazuna.Service(Records) {
       tazuna.declare_query(order_status()),
       tazuna.declare_source(shared.order_events()),
     ],
-    machines: [tazuna.erase(payment_deadline())],
+    machines: [tazuna.erase_machine(payment_deadline())],
     reactions: [checkout()],
     invariants: fn(records: Records) {
       [

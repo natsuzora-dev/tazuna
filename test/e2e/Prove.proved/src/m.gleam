@@ -311,7 +311,7 @@ fn jobs() -> tazuna.Service(JobRecords) {
     apply: job_apply,
     subscribes: [],
     declares: [tazuna.declare_command(queue()), tazuna.declare_command(run())],
-    machines: [tazuna.erase(runner())],
+    machines: [tazuna.erase_machine(runner())],
     reactions: [],
     invariants: fn(_r: JobRecords) { [] },
     responses: [],

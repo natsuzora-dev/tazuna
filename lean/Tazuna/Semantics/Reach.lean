@@ -358,7 +358,7 @@ theorem Prim.reach (p : Prim) (args : List Ty) (h : p.ok args = true) : Reach P 
     obtain rfl := Option.some.inj ht
     exact hf
   case noTimer => intro _ _ t ht; cases ht
-  case erase => rintro ⟨m, ⟨⟩⟩ ⟨hm, -⟩; exact hm
+  case eraseMachine => rintro ⟨m, ⟨⟩⟩ ⟨hm, -⟩; exact hm
   case eraseService => rintro ⟨v, ⟨⟩⟩ ⟨hv, -⟩; exact hv
   case reaction =>
     rintro ⟨name, react, ⟨⟩⟩ ⟨-, hr, -⟩

@@ -345,7 +345,7 @@ pub fn service() -> tazuna.Service(Records) {
       tazuna.declare_query(stock_level()),
       tazuna.declare_source(shared.reservations()),
     ],
-    machines: [tazuna.erase(low_stock())],
+    machines: [tazuna.erase_machine(low_stock())],
     reactions: [allocate()],
     invariants: fn(records: Records) {
       [

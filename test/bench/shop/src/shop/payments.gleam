@@ -475,7 +475,7 @@ pub fn service() -> tazuna.Service(Records) {
       tazuna.declare_query(payment_state()),
       tazuna.declare_source(shared.payment_outcomes()),
     ],
-    machines: [tazuna.erase(gateway_call())],
+    machines: [tazuna.erase_machine(gateway_call())],
     reactions: [charge_flow()],
     invariants: fn(records: Records) {
       [

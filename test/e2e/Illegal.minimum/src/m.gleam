@@ -56,7 +56,7 @@ fn tasks(name: String) -> tazuna.Service(Records) {
     apply: apply,
     subscribes: [],
     declares: [tazuna.declare_command(add())],
-    machines: [tazuna.erase(remind())],
+    machines: [tazuna.erase_machine(remind())],
     reactions: [],
     invariants: fn(_r) { [] },
     responses: [

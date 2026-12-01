@@ -41,7 +41,7 @@ fn cells(name: String) -> tazuna.Service(Records) {
     apply: apply,
     subscribes: [],
     declares: [],
-    machines: [tazuna.erase(remind())],
+    machines: [tazuna.erase_machine(remind())],
     reactions: [],
     invariants: fn(_r) { [] },
     responses: [],

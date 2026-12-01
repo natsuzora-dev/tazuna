@@ -360,7 +360,7 @@ pub fn service() -> tazuna.Service(Records) {
       tazuna.declare_query(price_of()),
       tazuna.declare_source(shared.price_changes()),
     ],
-    machines: [tazuna.erase(sale_clock())],
+    machines: [tazuna.erase_machine(sale_clock())],
     reactions: [],
     invariants: fn(records: Records) {
       [
