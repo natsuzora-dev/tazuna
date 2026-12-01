@@ -71,14 +71,15 @@ def entrySlots (dE dP dk : Nat) (dflt : Term) (js : List (Option Nat)) (S : List
 
 /-- The own slots of a machine's own start slots, ranked from the queue place `q`, and the place after them; none when
 the layout has no own kinds. -/
-def ownStarts (m : MachineV r e) (dopt : Nat) (none : Bool) (os : List (StartSlot)) (q : Term) :
+def ownStarts (m : MachineV r e) (dopt : Nat) (noOwn : Bool) (os : List (StartSlot)) (q : Term) :
     Except Refusal (List OwnSlot × Term) :=
-  if none then pure ([], q) else do pure (ownItems (← rankStarts L T m dopt q os), Term.add q (startCount dopt os))
+  if noOwn then pure ([], q) else do pure (ownItems (← rankStarts L T m dopt q os), Term.add q (startCount dopt os))
 
 /-- The pending slots of the requests the machines' start slots start, each machine's wire ids after the ones of the
 machines before it, the next wire id after them all, the own slots of the own commands and queries they start, each
 at its place in the queue from `q`, and the place after them. With no own kinds every effect is a request, and the
-start slots are used as they are. -/
+start slots are used as they are: splitting them anyway grows such a service's step scripts (the clock and reaction
+encoders skip the split alike). -/
 def encodeStarts (shs : List (PendingShape e)) (ds : List (String × ExternalDeclaredV)) (senv : StepEnv L shs) :
     (ms : List (MachineV r e)) → PerMachine (MachineEnv L) ms → PerMachine (fun _ => List StartSlot) ms → (n q : Term) →
     Except Refusal (List PendingSlot × Term × List OwnSlot × Term)

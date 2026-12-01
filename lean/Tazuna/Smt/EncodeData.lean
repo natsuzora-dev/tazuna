@@ -838,19 +838,19 @@ theorem find_perm {α : Type} {P : α → Bool} {xs ys : List α} (hp : xs.Perm 
 /-- The value term of the first occupied slot whose hit holds relates to the first item satisfying `P`. -/
 theorem pick_aligned {α : Type} {E : α → List Val → Prop} {P : α → Bool} {w : Nat} (R : SlotItems w → Term)
     (V : α → Val → Prop) (hR : ∀ y (xs : SlotItems w), E y (Term.denotes M xs.1) → V y ((R xs).denote M))
-    (none : Term) : {S : List (Slot w)} → {qs : List Term} → {sv : List (Bool × List Val)} → {ys : List α} →
+    (dflt : Term) : {S : List (Slot w)} → {qs : List Term} → {sv : List (Bool × List Val)} → {ys : List α} →
     Aligned M E P S qs sv ys → ∀ y, ys.find? P = some y →
-      V y ((pickT none (List.zipWith (fun sl q => (sl.1, q, R sl.2)) S qs)).denote M)
+      V y ((pickT dflt (List.zipWith (fun sl q => (sl.1, q, R sl.2)) S qs)).denote M)
   | [], [], [], [], _, y, hy => by simp at hy
   | (f, xs) :: S, q :: qs, (false, vs) :: sv, ys, ⟨hf, _, h⟩, y, hy => by
     simp only [List.zipWith_cons_cons, pickT, Term.denote, hf, Val.toBool, Bool.false_and]
-    exact pick_aligned R V hR none h y hy
+    exact pick_aligned R V hR dflt h y hy
   | (f, xs) :: S, q :: qs, (true, vs) :: sv, y' :: ys, ⟨hf, hx, he, hq, h⟩, y, hy => by
     simp only [List.zipWith_cons_cons, pickT, Term.denote, hf, hq, Val.toBool, Bool.true_and]
     rw [List.find?_cons] at hy
     cases hp : P y' with
     | true => simp only [hp] at hy ⊢; cases hy; exact hR y' xs (hx ▸ he)
-    | false => simp only [hp] at hy ⊢; exact pick_aligned R V hR none h y hy
+    | false => simp only [hp] at hy ⊢; exact pick_aligned R V hR dflt h y hy
 
 /-- A lookup in a table's slots: whether the key is there, and its value when it is. -/
 theorem lookupT_rel {k w : Ty} {x : (Ty.table k w).den} {t : Term} (hb : Rel M L (.table k w) x t)

@@ -327,9 +327,9 @@ theorem insertVals_length (xv : List Val) (w : Nat) (hx : xv.length = w) : (pb :
     · exact hl (b, vs) (by simp)
 
 /-- The result of the first occupied slot whose hit holds, or `none`. -/
-def pickT (none : Term) : List (Term × Term × Term) → Term
-  | [] => none
-  | (f, h, r) :: rest => .ite (.and f h) r (pickT none rest)
+def pickT (dflt : Term) : List (Term × Term × Term) → Term
+  | [] => dflt
+  | (f, h, r) :: rest => .ite (.and f h) r (pickT dflt rest)
 
 theorem aligned_of {α : Type} {E : α → List Val → Prop} {V : α → Val → Prop} (G : Slot w → Term × Term → Prop)
     (hG : ∀ sl r y, G sl r → sl.1.denote M = .bool true → E y (Term.denotes M sl.2) → (r.2.denote M).toBool = true →

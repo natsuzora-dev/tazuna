@@ -50,10 +50,10 @@ def reactionSlots (shs : List (PendingShape e)) (ds : List (String × ExternalDe
     let lt ← Code.dataTermE _ l
     let js ← shapeIdxs shs ds ⟨[], .reaction x.name⟩ (L.effectsOf e)
     let LS := slotsOf d dt nl 1 lt
-    let none := (L.ownsOf e).isEmpty
+    let noOwn := (L.ownsOf e).isEmpty
     let gate (own : Bool) := gateOwn senv.dE (L.effectsOf e).length (L.ownsOf e).length own LS
-    let (S, n') := reactSlots senv.dE senv.dP dU senv.pdflt js (if none then LS else gate false) n
-    let (O, q') := if none then ([], q) else ownSlots (gate true) q
+    let (S, n') := reactSlots senv.dE senv.dP dU senv.pdflt js (if noOwn then LS else gate false) n
+    let (O, q') := if noOwn then ([], q) else ownSlots (gate true) q
     let (rest, n'', orest, q'', c2) ← reactionSlots shs ds senv d nl dt dU cx evc xs n' q'
     pure (S ++ rest, n'', O ++ orest, q'', andT c0 (andT c1 c2))
 

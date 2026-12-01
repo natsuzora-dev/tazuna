@@ -334,8 +334,8 @@ theorem rankStarts_sound (T : List TypeDecl) {m : MachineV r e} (h : MachineGot 
   unfold rankStart
   exact sound_bind (ordKey_sound T h) fun _ _ => trivial
 
-theorem ownStarts_sound (T : List TypeDecl) {m : MachineV r e} (h : MachineGot L m) (dopt : Nat) (none : Bool)
-    (os : List StartSlot) (q : Term) : Sound (fun _ => True) (ownStarts L T m dopt none os q) := by
+theorem ownStarts_sound (T : List TypeDecl) {m : MachineV r e} (h : MachineGot L m) (dopt : Nat) (noOwn : Bool)
+    (os : List StartSlot) (q : Term) : Sound (fun _ => True) (ownStarts L T m dopt noOwn os q) := by
   unfold ownStarts
   split
   · trivial
