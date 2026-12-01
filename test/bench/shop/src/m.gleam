@@ -53,10 +53,16 @@ pub fn model() -> tazuna.Model {
       // z3 read a 12 MB script in about 0.9 s, so 512 MiB keeps reading all
       // scripts near 10 s at --jobs 4.
       tazuna.script_bytes(at_most: 536_870_912),
+      // At the same rate, 16 MiB keeps reading one script near a second.
+      tazuna.largest_script_bytes(at_most: 16_777_216),
       // A state stays in memory: 3-services' take 1.6 KB each, and a shop state
       // holds several tables of records, so take 4 times that; 150,000 states
       // then keep about 1 GB.
       tazuna.states(at_most: 150_000),
+      // explore runs one service after another on one core, and 3-services'
+      // explore ran 70,000 to 72,000 transitions a second, so its 90 s is about
+      // 6.3 million transitions.
+      tazuna.transitions(at_most: 6_300_000),
       // Every question decides at the default resource limit.
       tazuna.undecided(at_most: 0),
     ],
