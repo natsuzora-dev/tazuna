@@ -1,4 +1,4 @@
-import tazuna.{type Ctx}
+import tazuna.{type CommandContext}
 
 pub type Records {
   Records(total: Int)
@@ -12,7 +12,7 @@ pub type Caller {
   User
 }
 
-fn apply(ctx: tazuna.ApplyCtx(Records), e: Event) -> Records {
+fn apply(ctx: tazuna.ApplyContext(Records), e: Event) -> Records {
   let r = ctx.records
   case e {
     Added(n) -> Records(total: r.total + n)
@@ -26,8 +26,8 @@ fn add() -> tazuna.Command(Records, Event, Caller, String, tazuna.Never) {
     accepts: fn(name: String) {
       [#("by the admin", tazuna.outside_id(name) == tazuna.outside_id("admin"))]
     },
-    decide: fn(_c: Ctx(Records, String, Caller)) { Ok([Added(1)]) },
-    ensures: fn(_c: Ctx(Records, String, Caller), _r: Records) { [] },
+    decide: fn(_c: CommandContext(Records, String, Caller)) { Ok([Added(1)]) },
+    ensures: fn(_c: CommandContext(Records, String, Caller), _r: Records) { [] },
   )
 }
 

@@ -1,5 +1,5 @@
 import gleam/option.{None}
-import tazuna.{type Ctx}
+import tazuna.{type CommandContext}
 import tazuna/duration
 import tazuna/table.{type Table}
 
@@ -19,7 +19,7 @@ pub type Watch {
   Watching
 }
 
-fn apply(ctx: tazuna.ApplyCtx(Records), e: Event) -> Records {
+fn apply(ctx: tazuna.ApplyContext(Records), e: Event) -> Records {
   let r = ctx.records
   case e {
     Added(k, t) -> Records(tasks: table.insert(r.tasks, k, t))
@@ -31,7 +31,9 @@ fn add() -> tazuna.Command(Records, Event, Caller, Int, tazuna.Never) {
     name: "add",
     callers: [tazuna.Outside(User)],
     accepts: fn(_k: Int) { [] },
-    decide: fn(c: Ctx(Records, Int, Caller)) { Ok([Added(c.input, "task")]) },
+    decide: fn(c: CommandContext(Records, Int, Caller)) {
+      Ok([Added(c.input, "task")])
+    },
     ensures: fn(_c, _r) { [] },
   )
 }

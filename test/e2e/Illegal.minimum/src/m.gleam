@@ -1,5 +1,5 @@
 import gleam/option.{None}
-import tazuna.{type Ctx}
+import tazuna.{type CommandContext}
 import tazuna/duration
 import tazuna/table.{type Table}
 
@@ -19,7 +19,7 @@ pub type Phase {
   Idle
 }
 
-fn apply(ctx: tazuna.ApplyCtx(Records), _e: Event) -> Records {
+fn apply(ctx: tazuna.ApplyContext(Records), _e: Event) -> Records {
   let r = ctx.records
   r
 }
@@ -29,7 +29,9 @@ fn add() -> tazuna.Command(Records, Event, Caller, String, tazuna.Never) {
     name: "add",
     callers: [tazuna.Outside(User)],
     accepts: fn(_t: String) { [] },
-    decide: fn(c: Ctx(Records, String, Caller)) { Ok([Added(c.input)]) },
+    decide: fn(c: CommandContext(Records, String, Caller)) {
+      Ok([Added(c.input)])
+    },
     ensures: fn(_c, _r) { [] },
   )
 }
@@ -41,11 +43,11 @@ fn remind() -> tazuna.Machine(Records, Event, Int, Phase) {
     initial: Idle,
     on: fn(_c, _e) { tazuna.Stay },
     timer: tazuna.timer(
-      due: fn(_c: tazuna.TimerCtx(Int, Phase, Records)) { None },
+      due: fn(_c: tazuna.TimerContext(Int, Phase, Records)) { None },
       firing: tazuna.late_by_at_most(duration.milliseconds(-1)),
     ),
-    effect: fn(_c: tazuna.MachineCtx(Int, Phase, Records)) { None },
-    invariants: fn(_c: tazuna.MachineCtx(Int, Phase, Records)) { [] },
+    effect: fn(_c: tazuna.MachineContext(Int, Phase, Records)) { None },
+    invariants: fn(_c: tazuna.MachineContext(Int, Phase, Records)) { [] },
   )
 }
 

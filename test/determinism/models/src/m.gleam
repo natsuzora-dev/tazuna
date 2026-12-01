@@ -1,4 +1,4 @@
-import tazuna.{type Ctx}
+import tazuna.{type CommandContext}
 import tazuna/table.{type Table}
 
 pub type Records {
@@ -13,7 +13,7 @@ pub type Caller {
   User
 }
 
-fn apply(ctx: tazuna.ApplyCtx(Records), e: Event) -> Records {
+fn apply(ctx: tazuna.ApplyContext(Records), e: Event) -> Records {
   case e {
     Added(k) -> Records(tasks: table.insert(ctx.records.tasks, k, "task"))
   }
@@ -24,7 +24,7 @@ fn add() -> tazuna.Command(Records, Event, Caller, Int, tazuna.Never) {
     name: "add",
     callers: [tazuna.Outside(User)],
     accepts: fn(_k: Int) { [] },
-    decide: fn(c: Ctx(Records, Int, Caller)) { Ok([Added(c.input)]) },
+    decide: fn(c: CommandContext(Records, Int, Caller)) { Ok([Added(c.input)]) },
     ensures: fn(_c, _r) { [] },
   )
 }

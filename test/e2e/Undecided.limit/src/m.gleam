@@ -1,4 +1,4 @@
-import tazuna.{type Ctx}
+import tazuna.{type CommandContext}
 import tazuna/table.{type Table}
 
 pub type Records {
@@ -13,7 +13,7 @@ pub type Caller {
   User
 }
 
-fn apply(ctx: tazuna.ApplyCtx(Records), e: Event) -> Records {
+fn apply(ctx: tazuna.ApplyContext(Records), e: Event) -> Records {
   let r = ctx.records
   case e {
     Seen(n) ->
@@ -29,7 +29,7 @@ fn see() -> tazuna.Command(Records, Event, Caller, Int, tazuna.Never) {
     name: "see",
     callers: [tazuna.Outside(User)],
     accepts: fn(_n: Int) { [] },
-    decide: fn(c: Ctx(Records, Int, Caller)) { Ok([Seen(c.input)]) },
+    decide: fn(c: CommandContext(Records, Int, Caller)) { Ok([Seen(c.input)]) },
     ensures: fn(_c, _r) { [] },
   )
 }

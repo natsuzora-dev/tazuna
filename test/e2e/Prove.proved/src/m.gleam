@@ -1,5 +1,5 @@
 import gleam/option.{type Option, None, Some}
-import tazuna.{type Ctx, type Id, type TimerCtx}
+import tazuna.{type CommandContext, type Id, type TimerContext}
 import tazuna/calendar.{
   December, February, March, Thursday, Wednesday, YearMonthDay,
 }
@@ -20,7 +20,7 @@ pub type Caller {
   User
 }
 
-fn apply(ctx: tazuna.ApplyCtx(Records), e: Event) -> Records {
+fn apply(ctx: tazuna.ApplyContext(Records), e: Event) -> Records {
   let r = ctx.records
   case e {
     Added(n) -> Records(total: r.total + n)
@@ -32,8 +32,8 @@ fn add() -> tazuna.Command(Records, Event, Caller, Int, tazuna.Never) {
     name: "add",
     callers: [tazuna.Outside(User)],
     accepts: fn(n: Int) { [#("positive", n > 0)] },
-    decide: fn(c: Ctx(Records, Int, Caller)) { Ok([Added(c.input)]) },
-    ensures: fn(c: Ctx(Records, Int, Caller), r: Records) {
+    decide: fn(c: CommandContext(Records, Int, Caller)) { Ok([Added(c.input)]) },
+    ensures: fn(c: CommandContext(Records, Int, Caller), r: Records) {
       [#("grows ≥ 1", r.total > c.records.total)]
     },
   )
@@ -73,7 +73,10 @@ pub type MarkEvent {
   Marked(id: Id)
 }
 
-fn apply_mark(ctx: tazuna.ApplyCtx(MarkRecords), e: MarkEvent) -> MarkRecords {
+fn apply_mark(
+  ctx: tazuna.ApplyContext(MarkRecords),
+  e: MarkEvent,
+) -> MarkRecords {
   case e {
     Went -> ctx.records
     Marked(id) -> MarkRecords(last: Some(id))
@@ -85,8 +88,10 @@ fn go() -> tazuna.Command(MarkRecords, MarkEvent, Caller, Nil, tazuna.Never) {
     name: "go",
     callers: [tazuna.Outside(User)],
     accepts: fn(_n: Nil) { [] },
-    decide: fn(_c: Ctx(MarkRecords, Nil, Caller)) { Ok([Went]) },
-    ensures: fn(_c: Ctx(MarkRecords, Nil, Caller), _r: MarkRecords) { [] },
+    decide: fn(_c: CommandContext(MarkRecords, Nil, Caller)) { Ok([Went]) },
+    ensures: fn(_c: CommandContext(MarkRecords, Nil, Caller), _r: MarkRecords) {
+      []
+    },
   )
 }
 
@@ -95,17 +100,19 @@ fn mark() -> tazuna.Command(MarkRecords, MarkEvent, Caller, Nil, tazuna.Never) {
     name: "mark",
     callers: [tazuna.Outside(User), tazuna.Own],
     accepts: fn(_n: Nil) { [] },
-    decide: fn(c: Ctx(MarkRecords, Nil, Caller)) {
+    decide: fn(c: CommandContext(MarkRecords, Nil, Caller)) {
       Ok([Marked(tazuna.fresh(c.fresh, 0))])
     },
-    ensures: fn(_c: Ctx(MarkRecords, Nil, Caller), _r: MarkRecords) { [] },
+    ensures: fn(_c: CommandContext(MarkRecords, Nil, Caller), _r: MarkRecords) {
+      []
+    },
   )
 }
 
 fn twice() -> tazuna.Reaction(MarkRecords, MarkEvent) {
   tazuna.reaction(
     name: "twice",
-    react: fn(_c: tazuna.ReactionCtx(MarkRecords), e: MarkEvent) {
+    react: fn(_c: tazuna.ReactionContext(MarkRecords), e: MarkEvent) {
       case e {
         Went -> [send_mark(), send_mark()]
         Marked(_) -> []
@@ -140,8 +147,8 @@ fn check() -> tazuna.Command(Records, Event, Caller, Date, tazuna.Never) {
     name: "check",
     callers: [tazuna.Outside(User)],
     accepts: fn(_input: Date) { [] },
-    decide: fn(_c: Ctx(Records, Date, Caller)) { Ok([Added(0)]) },
-    ensures: fn(c: Ctx(Records, Date, Caller), _r: Records) {
+    decide: fn(_c: CommandContext(Records, Date, Caller)) { Ok([Added(0)]) },
+    ensures: fn(c: CommandContext(Records, Date, Caller), _r: Records) {
       let d = c.input
       [
         #(
@@ -221,7 +228,7 @@ pub type JobPhase {
   Running
 }
 
-fn job_apply(ctx: tazuna.ApplyCtx(JobRecords), e: JobEvent) -> JobRecords {
+fn job_apply(ctx: tazuna.ApplyContext(JobRecords), e: JobEvent) -> JobRecords {
   case e {
     Queued(k) ->
       JobRecords(queued: table.insert(ctx.records.queued, k, ctx.now))
@@ -234,7 +241,7 @@ fn queue() -> tazuna.Command(JobRecords, JobEvent, JobCaller, Int, tazuna.Never)
     name: "queue",
     callers: [tazuna.Outside(Scheduler)],
     accepts: fn(_k: Int) { [] },
-    decide: fn(c: Ctx(JobRecords, Int, JobCaller)) {
+    decide: fn(c: CommandContext(JobRecords, Int, JobCaller)) {
       case table.size(c.records.queued) {
         0 -> Ok([Queued(c.input)])
         _ -> Ok([])
@@ -249,7 +256,9 @@ fn run() -> tazuna.Command(JobRecords, JobEvent, JobCaller, Int, tazuna.Never) {
     name: "run",
     callers: [tazuna.Own],
     accepts: fn(_k: Int) { [] },
-    decide: fn(c: Ctx(JobRecords, Int, JobCaller)) { Ok([Ran(c.input)]) },
+    decide: fn(c: CommandContext(JobRecords, Int, JobCaller)) {
+      Ok([Ran(c.input)])
+    },
     ensures: fn(_c, _r) { [] },
   )
 }
@@ -263,7 +272,7 @@ fn runner() -> tazuna.Machine(JobRecords, JobEvent, Int, JobPhase) {
     initial: Due,
     on: fn(_c, _e) { tazuna.Stay },
     timer: tazuna.timer(
-      due: fn(c: TimerCtx(Int, JobPhase, JobRecords)) {
+      due: fn(c: TimerContext(Int, JobPhase, JobRecords)) {
         case c.state, table.get(c.records.queued, c.key) {
           Due, Some(at) ->
             Some(tazuna.Timer(
@@ -275,7 +284,7 @@ fn runner() -> tazuna.Machine(JobRecords, JobEvent, Int, JobPhase) {
       },
       firing: tazuna.late_by_at_most(duration.milliseconds(5)),
     ),
-    effect: fn(c: tazuna.MachineCtx(Int, JobPhase, JobRecords)) {
+    effect: fn(c: tazuna.MachineContext(Int, JobPhase, JobRecords)) {
       case c.state {
         Running ->
           Some(
@@ -286,7 +295,7 @@ fn runner() -> tazuna.Machine(JobRecords, JobEvent, Int, JobPhase) {
         Due -> None
       }
     },
-    invariants: fn(c: tazuna.MachineCtx(Int, JobPhase, JobRecords)) {
+    invariants: fn(c: tazuna.MachineContext(Int, JobPhase, JobRecords)) {
       [
         #(
           "a due job waits at most 15 ms",

@@ -19,7 +19,7 @@ fn orders() -> tazuna.Service(Orders) {
   tazuna.service(
     name: "orders",
     init: Orders(open: table.new()),
-    apply: fn(ctx: tazuna.ApplyCtx(Orders), _e: Event) { ctx.records },
+    apply: fn(ctx: tazuna.ApplyContext(Orders), _e: Event) { ctx.records },
     subscribes: [],
     declares: [],
     machines: [],

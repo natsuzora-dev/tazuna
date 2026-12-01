@@ -1,4 +1,4 @@
-import tazuna.{type Ctx}
+import tazuna.{type CommandContext}
 import tazuna/bag.{type Bag}
 
 pub type Records {
@@ -14,7 +14,7 @@ pub type Caller {
   User
 }
 
-fn apply(ctx: tazuna.ApplyCtx(Records), e: Event) -> Records {
+fn apply(ctx: tazuna.ApplyContext(Records), e: Event) -> Records {
   let r = ctx.records
   case e {
     Tagged(t) -> Records(tags: bag.insert(r.tags, t))
@@ -27,7 +27,7 @@ fn tag() -> tazuna.Command(Records, Event, Caller, String, tazuna.Never) {
     name: "tag",
     callers: [tazuna.Outside(User)],
     accepts: fn(_t) { [] },
-    decide: fn(c: Ctx(Records, String, Caller)) {
+    decide: fn(c: CommandContext(Records, String, Caller)) {
       case bag.size(c.records.tags) >= 2 {
         True -> Ok([Crowded])
         False -> Ok([Tagged(c.input)])

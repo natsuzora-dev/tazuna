@@ -3,7 +3,10 @@
 //// two tasks are open at a time.
 
 import gleam/option.{None, Some}
-import tazuna.{type Ctx, type Id, type MachineCtx, type QueryCtx, type TimerCtx}
+import tazuna.{
+  type CommandContext, type Id, type MachineContext, type QueryContext,
+  type TimerContext,
+}
 import tazuna/duration
 import tazuna/instant.{type Instant}
 import tazuna/table.{type Table}
@@ -49,7 +52,7 @@ pub type Phase {
   Due
 }
 
-fn apply(ctx: tazuna.ApplyCtx(Records), event: Event) -> Records {
+fn apply(ctx: tazuna.ApplyContext(Records), event: Event) -> Records {
   let records = ctx.records
   case event {
     Added(id, title) ->
@@ -81,10 +84,10 @@ fn add() -> tazuna.Command(Records, Event, Caller, String, Rejection) {
     name: "add",
     callers: [tazuna.Outside(User)],
     accepts: fn(title) { [#("title is not empty", title != "")] },
-    decide: fn(ctx: Ctx(Records, String, Caller)) {
+    decide: fn(ctx: CommandContext(Records, String, Caller)) {
       Ok([Added(tazuna.fresh(ctx.fresh, 0), ctx.input)])
     },
-    ensures: fn(ctx: Ctx(Records, String, Caller), after: Records) {
+    ensures: fn(ctx: CommandContext(Records, String, Caller), after: Records) {
       [
         #(
           "the new task is open",
@@ -105,11 +108,11 @@ fn complete() -> tazuna.Command(Records, Event, Caller, Id, Rejection) {
     name: "complete",
     callers: [tazuna.Outside(User)],
     accepts: fn(_id) { [] },
-    decide: fn(ctx: Ctx(Records, Id, Caller)) {
+    decide: fn(ctx: CommandContext(Records, Id, Caller)) {
       use _task <- table.lookup(ctx.records.tasks, ctx.input, or: NoSuchTask)
       Ok([Completed(ctx.input)])
     },
-    ensures: fn(ctx: Ctx(Records, Id, Caller), after: Records) {
+    ensures: fn(ctx: CommandContext(Records, Id, Caller), after: Records) {
       [
         #("the task is gone", table.get(after.tasks, ctx.input) == None),
       ]
@@ -122,7 +125,7 @@ fn remind() -> tazuna.Command(Records, Event, Caller, Id, Rejection) {
     name: "remind",
     callers: [tazuna.Own],
     accepts: fn(_id) { [] },
-    decide: fn(ctx: Ctx(Records, Id, Caller)) {
+    decide: fn(ctx: CommandContext(Records, Id, Caller)) {
       use task <- table.lookup(ctx.records.tasks, ctx.input, or: NoSuchTask)
       Ok([ReminderDue(ctx.input, task.title)])
     },
@@ -135,7 +138,7 @@ fn open_tasks() -> tazuna.Query(Records, Caller, Nil, Int) {
     name: "open tasks",
     callers: [tazuna.Outside(User)],
     accepts: fn(_input) { [] },
-    resolve: fn(ctx: QueryCtx(Records, Nil, Caller)) {
+    resolve: fn(ctx: QueryContext(Records, Nil, Caller)) {
       table.size(ctx.records.tasks)
     },
   )
@@ -154,7 +157,7 @@ fn reminder() -> tazuna.Machine(Records, Event, Id, Phase) {
     initial: Waiting,
     on: fn(_ctx, _event) { tazuna.Stay },
     timer: tazuna.timer(
-      due: fn(ctx: TimerCtx(Id, Phase, Records)) {
+      due: fn(ctx: TimerContext(Id, Phase, Records)) {
         case ctx.state, table.get(ctx.records.tasks, ctx.key) {
           Waiting, Some(task) ->
             Some(tazuna.Timer(at: task.remind_at, enter: Due))
@@ -165,7 +168,7 @@ fn reminder() -> tazuna.Machine(Records, Event, Id, Phase) {
       // minute after its time.
       firing: tazuna.late_by_at_most(duration.minutes(1)),
     ),
-    effect: fn(ctx: MachineCtx(Id, Phase, Records)) {
+    effect: fn(ctx: MachineContext(Id, Phase, Records)) {
       case ctx.state {
         Waiting -> None
         Due ->
@@ -178,7 +181,7 @@ fn reminder() -> tazuna.Machine(Records, Event, Id, Phase) {
           )
       }
     },
-    invariants: fn(ctx: MachineCtx(Id, Phase, Records)) {
+    invariants: fn(ctx: MachineContext(Id, Phase, Records)) {
       [
         #(
           "a due reminder went out",

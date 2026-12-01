@@ -1,5 +1,5 @@
 import gleam/option.{type Option, None, Some}
-import tazuna.{type Ctx}
+import tazuna.{type CommandContext}
 import tazuna/date.{type Date}
 import tazuna/duration
 import tazuna/instant.{type Instant}
@@ -26,7 +26,7 @@ pub type Refusal {
   Closed
 }
 
-fn apply(ctx: tazuna.ApplyCtx(Records), e: Event) -> Records {
+fn apply(ctx: tazuna.ApplyContext(Records), e: Event) -> Records {
   case e {
     Added(n) ->
       Records(
@@ -41,8 +41,8 @@ fn add() -> tazuna.Command(Records, Event, Caller, Int, tazuna.Never) {
     name: "add",
     callers: [tazuna.Outside(User)],
     accepts: fn(n: Int) { [#("positive", n > 0)] },
-    decide: fn(c: Ctx(Records, Int, Caller)) { Ok([Added(c.input)]) },
-    ensures: fn(c: Ctx(Records, Int, Caller), r: Records) {
+    decide: fn(c: CommandContext(Records, Int, Caller)) { Ok([Added(c.input)]) },
+    ensures: fn(c: CommandContext(Records, Int, Caller), r: Records) {
       [#("grows", r.total > c.records.total)]
     },
   )
@@ -54,12 +54,14 @@ fn schedule() -> tazuna.Command(Records, Event, Caller, Booking, Refusal) {
     callers: [tazuna.Outside(User)],
     accepts: fn(b: Booking) { [#("after the epoch", days(b.day) > 0)] },
     decide: decide_schedule,
-    ensures: fn(_c: Ctx(Records, Booking, Caller), _r: Records) { [] },
+    ensures: fn(_c: CommandContext(Records, Booking, Caller), _r: Records) {
+      []
+    },
   )
 }
 
 fn decide_schedule(
-  c: Ctx(Records, Booking, Caller),
+  c: CommandContext(Records, Booking, Caller),
 ) -> Result(List(Event), Refusal) {
   case c.input.by == tazuna.outside_id("admin"), c.records.until {
     False, _ -> Error(NotAdmin)

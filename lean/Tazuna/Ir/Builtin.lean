@@ -89,9 +89,9 @@ def applied (n : String) (args : List String) : String :=
 /-- The documentation of the prelude's types that `tazuna` declares, by name. -/
 def preludeDocs : List (String × String) :=
   [ ("tazuna.Origin", "Who runs a command or query: `Outside(caller)` for a request line from outside, whose `caller` is the value the line names, or `Own` for the service itself, through a machine's or reaction's `send_command` or `send_query`. A `callers` list holds origins, and `ctx.caller` is the one that ran."),
-    ("tazuna.ApplyCtx", "What `apply` sees: the records before the event, and the time of the step that applies it."),
+    ("tazuna.ApplyContext", "What `apply` sees: the records before the event, and the time of the step that applies it."),
     ("tazuna.Timer", "A timer an instance waits for: a clock line at or after `at` that names the instance enters the state `enter`."),
-    ("tazuna.TimerCtx", "What `due` sees of one instance: its key and state and the records, but no time, so a timer it gives cannot move on with the clock."),
+    ("tazuna.TimerContext", "What `due` sees of one instance: its key and state and the records, but no time, so a timer it gives cannot move on with the clock."),
     ("tazuna.Never", "A type with no values. As a command's rejection type it says the command never rejects: `decide` can return no `Error`, and no rejected outcome exists to reach.") ]
 
 /-- Aliases `tazuna` declares, with their documentation. -/

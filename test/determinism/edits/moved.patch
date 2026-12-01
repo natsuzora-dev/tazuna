@@ -1,7 +1,7 @@
 --- m.gleam
 +++ m.gleam
 @@ -21,8 +21,8 @@
- fn apply(ctx: tazuna.ApplyCtx(Records), e: Event) -> Records {
+ fn apply(ctx: tazuna.ApplyContext(Records), e: Event) -> Records {
    let r = ctx.records
    case e {
 -    Added(amount:) -> Records(..r, total: r.total + amount)
@@ -32,7 +32,7 @@
              []
 @@ -78,6 +82,11 @@
      name: "recheck",
-     react: fn(_c: tazuna.ReactionCtx(Records), e: Event) {
+     react: fn(_c: tazuna.ReactionContext(Records), e: Event) {
        case e {
 +        Audited(got) -> [
 +          tazuna.request_command(command: send(), input: got, on_answer: fn(_a) {

@@ -318,8 +318,8 @@ def decl : PreludeTy → TypeDecl
   | .pickError =>
     { name := "tazuna/bag.PickError", params := [], variants := [⟨"Empty", []⟩, ⟨"Tie", []⟩] }
   | .ctx =>
-    { name := "tazuna.Ctx", params := ["records", "input", "caller"],
-        variants := [⟨"Ctx", [⟨some "records", .param 0⟩, ⟨some "input", .param 1⟩,
+    { name := "tazuna.CommandContext", params := ["records", "input", "caller"],
+        variants := [⟨"CommandContext", [⟨some "records", .param 0⟩, ⟨some "input", .param 1⟩,
           ⟨some "caller", Ty.origin (.param 2)⟩,
           ⟨some "now", .point .ms⟩, ⟨some "fresh", .dsl .fresh []⟩]⟩] }
   | .next =>
@@ -328,15 +328,15 @@ def decl : PreludeTy → TypeDecl
     { name := "tazuna.Timer", params := ["state"],
         variants := [⟨"Timer", [⟨some "at", .point .ms⟩, ⟨some "enter", .param 0⟩]⟩] }
   | .machineCtx =>
-    { name := "tazuna.MachineCtx", params := ["key", "state", "records"],
-        variants := [⟨"MachineCtx", [⟨some "key", .param 0⟩, ⟨some "state", .param 1⟩, ⟨some "records", .param 2⟩,
+    { name := "tazuna.MachineContext", params := ["key", "state", "records"],
+        variants := [⟨"MachineContext", [⟨some "key", .param 0⟩, ⟨some "state", .param 1⟩, ⟨some "records", .param 2⟩,
           ⟨some "now", .point .ms⟩]⟩] }
   | .reactionCtx =>
-    { name := "tazuna.ReactionCtx", params := ["records"],
-        variants := [⟨"ReactionCtx", [⟨some "records", .param 0⟩, ⟨some "now", .point .ms⟩]⟩] }
+    { name := "tazuna.ReactionContext", params := ["records"],
+        variants := [⟨"ReactionContext", [⟨some "records", .param 0⟩, ⟨some "now", .point .ms⟩]⟩] }
   | .queryCtx =>
-    { name := "tazuna.QueryCtx", params := ["records", "input", "caller"],
-        variants := [⟨"QueryCtx", [⟨some "records", .param 0⟩, ⟨some "input", .param 1⟩,
+    { name := "tazuna.QueryContext", params := ["records", "input", "caller"],
+        variants := [⟨"QueryContext", [⟨some "records", .param 0⟩, ⟨some "input", .param 1⟩,
           ⟨some "caller", Ty.origin (.param 2)⟩,
           ⟨some "now", .point .ms⟩]⟩] }
   | .never =>
@@ -345,11 +345,11 @@ def decl : PreludeTy → TypeDecl
     { name := "tazuna.Origin", params := ["caller"],
         variants := [⟨"Outside", [⟨none, .param 0⟩]⟩, ⟨"Own", []⟩] }
   | .applyCtx =>
-    { name := "tazuna.ApplyCtx", params := ["records"],
-        variants := [⟨"ApplyCtx", [⟨some "records", .param 0⟩, ⟨some "now", .point .ms⟩]⟩] }
+    { name := "tazuna.ApplyContext", params := ["records"],
+        variants := [⟨"ApplyContext", [⟨some "records", .param 0⟩, ⟨some "now", .point .ms⟩]⟩] }
   | .timerCtx =>
-    { name := "tazuna.TimerCtx", params := ["key", "state", "records"],
-        variants := [⟨"TimerCtx", [⟨some "key", .param 0⟩, ⟨some "state", .param 1⟩, ⟨some "records", .param 2⟩]⟩] }
+    { name := "tazuna.TimerContext", params := ["key", "state", "records"],
+        variants := [⟨"TimerContext", [⟨some "key", .param 0⟩, ⟨some "state", .param 1⟩, ⟨some "records", .param 2⟩]⟩] }
 
 /-- Its index in every program's type table. -/
 def index (p : PreludeTy) : Nat := p.ctorIdx

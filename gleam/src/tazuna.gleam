@@ -107,8 +107,8 @@ pub type AnyMachine(records, event)
 /// Whether a machine's instances wait for timers, and if they do, the timer each waits for and how late it fires: `timer` or `no_timer` makes one.
 pub type MachineTimer(key, state, records)
 
-pub type Ctx(records, input, caller) {
-  Ctx(
+pub type CommandContext(records, input, caller) {
+  CommandContext(
     records: records,
     input: input,
     caller: Origin(caller),
@@ -127,16 +127,21 @@ pub type Timer(state) {
   Timer(at: Instant, enter: state)
 }
 
-pub type MachineCtx(key, state, records) {
-  MachineCtx(key: key, state: state, records: records, now: Instant)
+pub type MachineContext(key, state, records) {
+  MachineContext(key: key, state: state, records: records, now: Instant)
 }
 
-pub type ReactionCtx(records) {
-  ReactionCtx(records: records, now: Instant)
+pub type ReactionContext(records) {
+  ReactionContext(records: records, now: Instant)
 }
 
-pub type QueryCtx(records, input, caller) {
-  QueryCtx(records: records, input: input, caller: Origin(caller), now: Instant)
+pub type QueryContext(records, input, caller) {
+  QueryContext(
+    records: records,
+    input: input,
+    caller: Origin(caller),
+    now: Instant,
+  )
 }
 
 /// A type with no values. As a command's rejection type it says the command never rejects: `decide` can return no `Error`, and no rejected outcome exists to reach.
@@ -149,13 +154,13 @@ pub type Origin(caller) {
 }
 
 /// What `apply` sees: the records before the event, and the time of the step that applies it.
-pub type ApplyCtx(records) {
-  ApplyCtx(records: records, now: Instant)
+pub type ApplyContext(records) {
+  ApplyContext(records: records, now: Instant)
 }
 
 /// What `due` sees of one instance: its key and state and the records, but no time, so a timer it gives cannot move on with the clock.
-pub type TimerCtx(key, state, records) {
-  TimerCtx(key: key, state: state, records: records)
+pub type TimerContext(key, state, records) {
+  TimerContext(key: key, state: state, records: records)
 }
 
 /// Named rules, as `invariants`, `accepts` and `ensures` return them: each holds or not. Write each as `#("name", holds)` with its name a string literal, in a list the function returns, after any `let`s: a lambda, or the module function the definer names (`invariants: invariants`).
@@ -188,7 +193,7 @@ pub fn spec(
 pub fn service(
   name _name: String,
   init _init: records,
-  apply _apply: fn(ApplyCtx(records), event) -> records,
+  apply _apply: fn(ApplyContext(records), event) -> records,
   subscribes _subscribes: List(Subscription(event)),
   declares _declares: List(Declared(records, event, caller)),
   machines _machines: List(AnyMachine(records, event)),
@@ -211,9 +216,9 @@ pub fn command(
   name _name: String,
   callers _callers: List(Origin(caller)),
   accepts _accepts: fn(input) -> Rules,
-  decide _decide: fn(Ctx(records, input, caller)) ->
+  decide _decide: fn(CommandContext(records, input, caller)) ->
     Result(List(event), rejection),
-  ensures _ensures: fn(Ctx(records, input, caller), records) -> Rules,
+  ensures _ensures: fn(CommandContext(records, input, caller), records) -> Rules,
 ) -> Command(records, event, caller, input, rejection) {
   panic as "tazuna's built-ins run only in the engine"
 }
@@ -223,7 +228,7 @@ pub fn query(
   name _name: String,
   callers _callers: List(Origin(caller)),
   accepts _accepts: fn(input) -> Rules,
-  resolve _resolve: fn(QueryCtx(records, input, caller)) -> output,
+  resolve _resolve: fn(QueryContext(records, input, caller)) -> output,
 ) -> Query(records, caller, input, output) {
   panic as "tazuna's built-ins run only in the engine"
 }
@@ -233,10 +238,11 @@ pub fn machine(
   name _name: String,
   instances _instances: fn(records) -> Bag(key),
   initial _initial: state,
-  on _on: fn(MachineCtx(key, state, records), event) -> Next(state),
+  on _on: fn(MachineContext(key, state, records), event) -> Next(state),
   timer _timer: MachineTimer(key, state, records),
-  effect _effect: fn(MachineCtx(key, state, records)) -> Option(Effect(event)),
-  invariants _invariants: fn(MachineCtx(key, state, records)) -> Rules,
+  effect _effect: fn(MachineContext(key, state, records)) ->
+    Option(Effect(event)),
+  invariants _invariants: fn(MachineContext(key, state, records)) -> Rules,
 ) -> Machine(records, event, key, state) {
   panic as "tazuna's built-ins run only in the engine"
 }
@@ -250,7 +256,7 @@ pub fn erase_machine(
 
 /// A machine's instances wait for timers: `due` gives the timer an instance waits for, read off its state and the records, and `firing` states how late after its deadline the timer fires (`late_by_at_most` or `no_bound`): no real scheduler fires on time, so the spec says what its implementation meets. `due` sees no time, so a deadline is a time the records keep, which `apply` writes.
 pub fn timer(
-  due _due: fn(TimerCtx(key, state, records)) -> Option(Timer(state)),
+  due _due: fn(TimerContext(key, state, records)) -> Option(Timer(state)),
   firing _firing: Firing,
 ) -> MachineTimer(key, state, records) {
   panic as "tazuna's built-ins run only in the engine"
@@ -274,7 +280,7 @@ pub fn no_bound() -> Firing {
 /// A reaction: effects for each event, without state of its own.
 pub fn reaction(
   name _name: String,
-  react _react: fn(ReactionCtx(records), event) -> List(Effect(event)),
+  react _react: fn(ReactionContext(records), event) -> List(Effect(event)),
 ) -> Reaction(records, event) {
   panic as "tazuna's built-ins run only in the engine"
 }

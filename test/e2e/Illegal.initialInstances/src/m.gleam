@@ -14,7 +14,7 @@ pub type Phase {
   Idle
 }
 
-fn apply(_ctx: tazuna.ApplyCtx(Records), e: Event) -> Records {
+fn apply(_ctx: tazuna.ApplyContext(Records), e: Event) -> Records {
   case e {
     Opened(at) -> Records(open: at)
   }
@@ -25,12 +25,12 @@ fn remind() -> tazuna.Machine(Records, Event, Int, Phase) {
     name: "remind",
     instances: fn(r: Records) { bag.from_list(r.open) },
     initial: Idle,
-    on: fn(_c: tazuna.MachineCtx(Int, Phase, Records), _e: Event) {
+    on: fn(_c: tazuna.MachineContext(Int, Phase, Records), _e: Event) {
       tazuna.Stay
     },
     timer: tazuna.no_timer(),
-    effect: fn(_c: tazuna.MachineCtx(Int, Phase, Records)) { None },
-    invariants: fn(_c: tazuna.MachineCtx(Int, Phase, Records)) { [] },
+    effect: fn(_c: tazuna.MachineContext(Int, Phase, Records)) { None },
+    invariants: fn(_c: tazuna.MachineContext(Int, Phase, Records)) { [] },
   )
 }
 

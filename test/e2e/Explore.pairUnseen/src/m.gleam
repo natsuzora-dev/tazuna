@@ -1,5 +1,5 @@
 import gleam/option.{None}
-import tazuna.{type Ctx}
+import tazuna.{type CommandContext}
 import tazuna/duration
 
 pub type Records {
@@ -14,7 +14,7 @@ pub type Caller {
   User
 }
 
-fn apply(ctx: tazuna.ApplyCtx(Records), e: Event) -> Records {
+fn apply(ctx: tazuna.ApplyContext(Records), e: Event) -> Records {
   case e {
     Added(n) -> Records(total: ctx.records.total + n)
   }
@@ -25,8 +25,8 @@ fn add() -> tazuna.Command(Records, Event, Caller, Int, tazuna.Never) {
     name: "add",
     callers: [tazuna.Outside(User)],
     accepts: fn(n: Int) { [#("positive", n > 0)] },
-    decide: fn(c: Ctx(Records, Int, Caller)) { Ok([Added(c.input)]) },
-    ensures: fn(c: Ctx(Records, Int, Caller), r: Records) {
+    decide: fn(c: CommandContext(Records, Int, Caller)) { Ok([Added(c.input)]) },
+    ensures: fn(c: CommandContext(Records, Int, Caller), r: Records) {
       [#("grows", r.total > c.records.total)]
     },
   )

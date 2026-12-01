@@ -42,11 +42,11 @@ private def queryRecordsE {Γ : List Ty} (x : Expr [] Γ (Ty.queryCtx .int .int 
 private def iteE {Γ : List Ty} {r : Ty} (c : Expr [] Γ Ty.bool) (a b : Expr [] Γ r) : Expr [] Γ r :=
   .case c (.cons (.bool true) a (.cons (.bool false) b .nil))
     ⟨4, rfl⟩
-/-- A field of the machine context `MachineCtx(key, state, records, now)`. -/
+/-- A field of the machine context `MachineContext(key, state, records, now)`. -/
 private def mctxE {Γ : List Ty} {k st r : Ty} (label : String) (n : Fin 4) (x : Expr [] Γ (Ty.machineCtx k st r)) :
     Expr [] Γ ([k, st, r, .point .ms].get n) :=
   .field label n.val (by intro fs h; simp at h; subst h; simp) x
-/-- A field of the timer context `TimerCtx(key, state, records)`. -/
+/-- A field of the timer context `TimerContext(key, state, records)`. -/
 private def tctxE {Γ : List Ty} {k st r : Ty} (label : String) (n : Fin 3) (x : Expr [] Γ (Ty.timerCtx k st r)) :
     Expr [] Γ ([k, st, r].get n) :=
   .field label n.val (by intro fs h; simp at h; subst h; simp) x

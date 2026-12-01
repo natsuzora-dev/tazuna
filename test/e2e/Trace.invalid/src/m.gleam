@@ -1,5 +1,5 @@
 import gleam/option.{type Option, None, Some}
-import tazuna.{type Ctx, type Id, type QueryCtx}
+import tazuna.{type CommandContext, type Id, type QueryContext}
 import tazuna/bag
 import tazuna/duration
 import tazuna/instant.{type Instant}
@@ -32,7 +32,7 @@ fn send() -> tazuna.ExternalCommand(Int, Nil, Nil) {
   tazuna.external_command(name: "send")
 }
 
-fn apply(ctx: tazuna.ApplyCtx(Records), e: Event) -> Records {
+fn apply(ctx: tazuna.ApplyContext(Records), e: Event) -> Records {
   let r = ctx.records
   case e {
     Added(n) ->
@@ -49,11 +49,11 @@ fn add() -> tazuna.Command(Records, Event, Caller, Int, Rejection) {
     name: "add",
     callers: [tazuna.Outside(User)],
     accepts: fn(n: Int) { [#("positive", n > 0)] },
-    decide: fn(c: Ctx(Records, Int, Caller)) {
+    decide: fn(c: CommandContext(Records, Int, Caller)) {
       use <- tazuna.require(c.input < 100, or: TooBig)
       Ok([Added(c.input), Tagged(tazuna.fresh(c.fresh, 0))])
     },
-    ensures: fn(c: Ctx(Records, Int, Caller), r: Records) {
+    ensures: fn(c: CommandContext(Records, Int, Caller), r: Records) {
       [#("grows", r.total > c.records.total)]
     },
   )
@@ -64,7 +64,7 @@ fn total() -> tazuna.Query(Records, Caller, Nil, Int) {
     name: "total",
     callers: [tazuna.Outside(User)],
     accepts: fn(_n) { [] },
-    resolve: fn(c: QueryCtx(Records, Nil, Caller)) { c.records.total },
+    resolve: fn(c: QueryContext(Records, Nil, Caller)) { c.records.total },
   )
 }
 
@@ -73,7 +73,7 @@ fn find() -> tazuna.Query(Records, Caller, String, Int) {
     name: "find",
     callers: [tazuna.Outside(User)],
     accepts: fn(_s) { [] },
-    resolve: fn(c: QueryCtx(Records, String, Caller)) { c.records.total },
+    resolve: fn(c: QueryContext(Records, String, Caller)) { c.records.total },
   )
 }
 
@@ -82,7 +82,7 @@ fn seen() -> tazuna.Query(Records, Caller, Id, Int) {
     name: "seen",
     callers: [tazuna.Outside(User)],
     accepts: fn(_id) { [] },
-    resolve: fn(c: QueryCtx(Records, Id, Caller)) { c.records.total },
+    resolve: fn(c: QueryContext(Records, Id, Caller)) { c.records.total },
   )
 }
 
@@ -96,14 +96,14 @@ fn watch() -> tazuna.Machine(Records, Event, Int, Phase) {
       }
     },
     initial: Idle,
-    on: fn(c: tazuna.MachineCtx(Int, Phase, Records), e: Event) {
+    on: fn(c: tazuna.MachineContext(Int, Phase, Records), e: Event) {
       case c.state, e {
         Idle, Added(_) -> tazuna.Enter(Waiting)
         _, _ -> tazuna.Stay
       }
     },
     timer: tazuna.timer(
-      due: fn(c: tazuna.TimerCtx(Int, Phase, Records)) {
+      due: fn(c: tazuna.TimerContext(Int, Phase, Records)) {
         case c.state, c.records.moved_at {
           Waiting, Some(moved_at) ->
             Some(tazuna.Timer(
@@ -115,7 +115,7 @@ fn watch() -> tazuna.Machine(Records, Event, Int, Phase) {
       },
       firing: tazuna.late_by_at_most(duration.milliseconds(0)),
     ),
-    effect: fn(c: tazuna.MachineCtx(Int, Phase, Records)) {
+    effect: fn(c: tazuna.MachineContext(Int, Phase, Records)) {
       case c.state {
         Pinging ->
           Some(
@@ -133,7 +133,7 @@ fn watch() -> tazuna.Machine(Records, Event, Int, Phase) {
         _ -> None
       }
     },
-    invariants: fn(_c: tazuna.MachineCtx(Int, Phase, Records)) { [] },
+    invariants: fn(_c: tazuna.MachineContext(Int, Phase, Records)) { [] },
   )
 }
 

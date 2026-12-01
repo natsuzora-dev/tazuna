@@ -1,5 +1,5 @@
 import gleam/option.{type Option, None, Some}
-import tazuna.{type Ctx}
+import tazuna.{type CommandContext}
 
 pub type Records {
   Records(total: Int, last: Option(Int))
@@ -23,7 +23,7 @@ fn send() -> tazuna.ExternalCommand(Int, Nil, Nil) {
   tazuna.external_command(name: "send")
 }
 
-fn apply(ctx: tazuna.ApplyCtx(Records), e: Event) -> Records {
+fn apply(ctx: tazuna.ApplyContext(Records), e: Event) -> Records {
   let r = ctx.records
   case e {
     Added(amount:) -> Records(..r, total: r.total + amount)
@@ -36,8 +36,8 @@ fn add() -> tazuna.Command(Records, Event, Caller, Int, tazuna.Never) {
     name: "add",
     callers: [tazuna.Outside(User)],
     accepts: fn(got: Int) { [#("positive", got > 0)] },
-    decide: fn(c: Ctx(Records, Int, Caller)) { Ok([Added(c.input)]) },
-    ensures: fn(c: Ctx(Records, Int, Caller), r: Records) {
+    decide: fn(c: CommandContext(Records, Int, Caller)) { Ok([Added(c.input)]) },
+    ensures: fn(c: CommandContext(Records, Int, Caller), r: Records) {
       [#("grows", r.total > c.records.total)]
     },
   )
@@ -48,7 +48,9 @@ fn audit() -> tazuna.Command(Records, Event, Caller, Int, tazuna.Never) {
     name: "audit",
     callers: [tazuna.Own],
     accepts: fn(_got: Int) { [] },
-    decide: fn(c: Ctx(Records, Int, Caller)) { Ok([Audited(c.input)]) },
+    decide: fn(c: CommandContext(Records, Int, Caller)) {
+      Ok([Audited(c.input)])
+    },
     ensures: fn(_c, _r) { [] },
   )
 }
@@ -61,7 +63,7 @@ fn audit_noting(got: Int, _note: a) -> tazuna.Effect(Event) {
 fn notify() -> tazuna.Reaction(Records, Event) {
   tazuna.reaction(
     name: "notify",
-    react: fn(_c: tazuna.ReactionCtx(Records), e: Event) {
+    react: fn(_c: tazuna.ReactionContext(Records), e: Event) {
       case e {
         Added(got) -> [
           tazuna.request_command(command: send(), input: got, on_answer: fn(_a) {
@@ -81,7 +83,7 @@ fn notify() -> tazuna.Reaction(Records, Event) {
 fn recheck() -> tazuna.Reaction(Records, Event) {
   tazuna.reaction(
     name: "recheck",
-    react: fn(_c: tazuna.ReactionCtx(Records), e: Event) {
+    react: fn(_c: tazuna.ReactionContext(Records), e: Event) {
       case e {
         Added(got) -> [
           tazuna.send_command(command: audit(), input: got, on_answer: fn(_a) {

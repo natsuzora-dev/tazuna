@@ -1,5 +1,5 @@
 import gleam/option.{type Option, None, Some}
-import tazuna.{type Ctx, type TimerCtx}
+import tazuna.{type CommandContext, type TimerContext}
 import tazuna/duration
 import tazuna/instant.{type Instant}
 import tazuna/table.{type Table}
@@ -16,7 +16,7 @@ pub type Caller {
   User
 }
 
-fn apply(ctx: tazuna.ApplyCtx(Records), e: Event) -> Records {
+fn apply(ctx: tazuna.ApplyContext(Records), e: Event) -> Records {
   case e {
     Added(n) -> Records(total: ctx.records.total + n)
   }
@@ -27,8 +27,8 @@ fn add() -> tazuna.Command(Records, Event, Caller, Int, tazuna.Never) {
     name: "add",
     callers: [tazuna.Outside(User)],
     accepts: fn(n: Int) { [#("positive", n > 0)] },
-    decide: fn(c: Ctx(Records, Int, Caller)) { Ok([Added(c.input)]) },
-    ensures: fn(c: Ctx(Records, Int, Caller), r: Records) {
+    decide: fn(c: CommandContext(Records, Int, Caller)) { Ok([Added(c.input)]) },
+    ensures: fn(c: CommandContext(Records, Int, Caller), r: Records) {
       [#("grows", r.total > c.records.total)]
     },
   )
@@ -77,7 +77,7 @@ pub type Phase {
 }
 
 fn alarm_apply(
-  ctx: tazuna.ApplyCtx(AlarmRecords),
+  ctx: tazuna.ApplyContext(AlarmRecords),
   e: AlarmEvent,
 ) -> AlarmRecords {
   let r = ctx.records
@@ -106,7 +106,7 @@ fn open() -> tazuna.Command(
     name: "open",
     callers: [tazuna.Outside(Opener)],
     accepts: fn(_k: Int) { [] },
-    decide: fn(c: Ctx(AlarmRecords, Int, AlarmCaller)) {
+    decide: fn(c: CommandContext(AlarmRecords, Int, AlarmCaller)) {
       case table.get(c.records.opened, c.input) {
         Some(_) -> Ok([])
         None -> Ok([Opened(c.input)])
@@ -129,7 +129,7 @@ fn arm() -> tazuna.Command(
     name: "arm",
     callers: [tazuna.Outside(Opener)],
     accepts: fn(_k: Int) { [] },
-    decide: fn(c: Ctx(AlarmRecords, Int, AlarmCaller)) {
+    decide: fn(c: CommandContext(AlarmRecords, Int, AlarmCaller)) {
       case
         table.get(c.records.opened, c.input),
         table.get(c.records.armed, c.input)
@@ -155,7 +155,7 @@ fn alarm() -> tazuna.Machine(AlarmRecords, AlarmEvent, Int, Phase) {
     initial: Waiting,
     on: fn(_c, _e) { tazuna.Stay },
     timer: tazuna.timer(
-      due: fn(c: TimerCtx(Int, Phase, AlarmRecords)) {
+      due: fn(c: TimerContext(Int, Phase, AlarmRecords)) {
         case c.state, table.get(c.records.opened, c.key) {
           Waiting, Some(at) ->
             Some(tazuna.Timer(
@@ -222,7 +222,7 @@ pub type LedgerCaller {
 }
 
 fn ledger_apply(
-  _ctx: tazuna.ApplyCtx(LedgerRecords),
+  _ctx: tazuna.ApplyContext(LedgerRecords),
   e: LedgerEvent,
 ) -> LedgerRecords {
   case e {
@@ -242,7 +242,9 @@ fn put() -> tazuna.Command(
     name: "put",
     callers: [tazuna.Outside(Clerk)],
     accepts: fn(_n: Int) { [] },
-    decide: fn(c: Ctx(LedgerRecords, Int, LedgerCaller)) { Ok([Put(c.input)]) },
+    decide: fn(c: CommandContext(LedgerRecords, Int, LedgerCaller)) {
+      Ok([Put(c.input)])
+    },
     ensures: fn(_c, _r) { [] },
   )
 }
@@ -258,7 +260,7 @@ fn write() -> tazuna.Command(
     name: "write",
     callers: [tazuna.Own],
     accepts: fn(_n: Int) { [] },
-    decide: fn(c: Ctx(LedgerRecords, Int, LedgerCaller)) {
+    decide: fn(c: CommandContext(LedgerRecords, Int, LedgerCaller)) {
       Ok([Written(c.input)])
     },
     ensures: fn(_c, _r) { [] },
@@ -268,7 +270,7 @@ fn write() -> tazuna.Command(
 fn copy() -> tazuna.Reaction(LedgerRecords, LedgerEvent) {
   tazuna.reaction(
     name: "copy",
-    react: fn(_c: tazuna.ReactionCtx(LedgerRecords), e: LedgerEvent) {
+    react: fn(_c: tazuna.ReactionContext(LedgerRecords), e: LedgerEvent) {
       case e {
         Put(n) -> [
           tazuna.send_command(command: write(), input: n, on_answer: fn(_a) {
@@ -319,7 +321,7 @@ pub type Reply {
 }
 
 fn reply_apply(
-  ctx: tazuna.ApplyCtx(ReplyRecords),
+  ctx: tazuna.ApplyContext(ReplyRecords),
   e: ReplyEvent,
 ) -> ReplyRecords {
   case e {
@@ -339,7 +341,7 @@ fn ask() -> tazuna.Command(
     name: "ask",
     callers: [tazuna.Outside(Asker)],
     accepts: fn(_k: Int) { [] },
-    decide: fn(c: Ctx(ReplyRecords, Int, ReplyCaller)) {
+    decide: fn(c: CommandContext(ReplyRecords, Int, ReplyCaller)) {
       case table.get(c.records.asked, c.input) {
         Some(_) -> Ok([])
         None -> Ok([Asked(c.input)])
@@ -360,7 +362,7 @@ fn reply() -> tazuna.Command(
     name: "reply",
     callers: [tazuna.Own],
     accepts: fn(_k: Int) { [] },
-    decide: fn(c: Ctx(ReplyRecords, Int, ReplyCaller)) {
+    decide: fn(c: CommandContext(ReplyRecords, Int, ReplyCaller)) {
       Ok([Replied(c.input)])
     },
     ensures: fn(_c, _r) { [] },
@@ -376,7 +378,7 @@ fn replier() -> tazuna.Machine(ReplyRecords, ReplyEvent, Int, Reply) {
     initial: Pending,
     on: fn(_c, _e) { tazuna.Stay },
     timer: tazuna.timer(
-      due: fn(c: TimerCtx(Int, Reply, ReplyRecords)) {
+      due: fn(c: TimerContext(Int, Reply, ReplyRecords)) {
         case c.state, table.get(c.records.asked, c.key) {
           Pending, Some(at) ->
             Some(tazuna.Timer(
@@ -388,7 +390,7 @@ fn replier() -> tazuna.Machine(ReplyRecords, ReplyEvent, Int, Reply) {
       },
       firing: tazuna.no_bound(),
     ),
-    effect: fn(c: tazuna.MachineCtx(Int, Reply, ReplyRecords)) {
+    effect: fn(c: tazuna.MachineContext(Int, Reply, ReplyRecords)) {
       case c.state {
         Replying ->
           Some(

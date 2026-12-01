@@ -280,7 +280,7 @@ def ResponseV.withinNat {r e : Ty} (resp : ResponseV r e) : Nat := resp.within.t
 
 /-- One step of a scenario, typed by its service's records, event and caller. -/
 inductive StepV (r e c : Ty) where
-  /-- The command, then the steps `next` gives for the counter its new ids came from (`Ctx.fresh`). -/
+  /-- The command, then the steps `next` gives for the counter its new ids came from (`CommandContext.fresh`). -/
   | command (x : CommandV r e c) (caller : c.den0) (input : x.input.den0) (next : Nat → List (StepV r e c))
   | query (x : QueryV r c) (caller : c.den0) (input : x.input.den0)
   /-- Time moves on by `ms`: a clock line that names no timer. -/

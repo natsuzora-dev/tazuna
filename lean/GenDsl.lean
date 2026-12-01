@@ -86,7 +86,8 @@ def gleamFn (p : Prim) : String :=
         let whole := s!"  {pre}{paramTy q},\n"
         match q.ty with
         | .fn ps r | .dsl .closure [.fn ps r] | .dsl .effectClosure [.fn ps r] =>
-          if whole.length ≤ 81 then whole
+          -- gleam format lets the trailing comma stand past the 80th column.
+          if whole.length ≤ 82 then whole
           else
             s!"  {pre}fn(" ++ ", ".intercalate (ps.map (gleamTy s.tvars)) ++ s!") ->\n    {gleamTy s.tvars r},\n"
         | _ => whole

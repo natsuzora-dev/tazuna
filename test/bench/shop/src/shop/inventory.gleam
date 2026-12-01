@@ -7,7 +7,9 @@ import shop/shared.{
   type Caller, type Line, type OrderCancelled, type OrderPlaced, Staff,
   Warehouse,
 }
-import tazuna.{type Ctx, type Id, type MachineCtx, type QueryCtx}
+import tazuna.{
+  type CommandContext, type Id, type MachineContext, type QueryContext,
+}
 import tazuna/bag.{type Bag}
 import tazuna/duration
 import tazuna/table.{type Table}
@@ -92,7 +94,7 @@ fn missing(records: Records, lines: Bag(Line)) -> Bag(String) {
   )
 }
 
-fn apply(ctx: tazuna.ApplyCtx(Records), event: Event) -> Records {
+fn apply(ctx: tazuna.ApplyContext(Records), event: Event) -> Records {
   let records = ctx.records
   case event {
     Restocked(sku, units) ->
@@ -132,10 +134,10 @@ pub fn restock() -> tazuna.Command(Records, Event, Caller, Restock, Rejection) {
         #("1 to 1000 units", input.quantity >= 1 && input.quantity <= 1000),
       ]
     },
-    decide: fn(ctx: Ctx(Records, Restock, Caller)) {
+    decide: fn(ctx: CommandContext(Records, Restock, Caller)) {
       Ok([Restocked(ctx.input.sku, ctx.input.quantity)])
     },
-    ensures: fn(ctx: Ctx(Records, Restock, Caller), after: Records) {
+    ensures: fn(ctx: CommandContext(Records, Restock, Caller), after: Records) {
       [
         #(
           "the units are on hand",
@@ -161,7 +163,7 @@ pub fn reserve() -> tazuna.Command(
     accepts: fn(input: ReserveRequest) {
       [#("at least one line", bag.size(input.lines) >= 1)]
     },
-    decide: fn(ctx: Ctx(Records, ReserveRequest, Caller)) {
+    decide: fn(ctx: CommandContext(Records, ReserveRequest, Caller)) {
       use <- tazuna.require(
         table.get(ctx.records.reservations, ctx.input.order) == None,
         or: AlreadyReserved,
@@ -170,7 +172,10 @@ pub fn reserve() -> tazuna.Command(
       use <- tazuna.require(bag.size(short) == 0, or: OutOfStock(short))
       Ok([StockReserved(ctx.input.order, ctx.input.lines)])
     },
-    ensures: fn(ctx: Ctx(Records, ReserveRequest, Caller), after: Records) {
+    ensures: fn(
+      ctx: CommandContext(Records, ReserveRequest, Caller),
+      after: Records,
+    ) {
       [
         #(
           "the order holds its lines",
@@ -187,7 +192,7 @@ pub fn release() -> tazuna.Command(Records, Event, Caller, Id, Rejection) {
     name: "release",
     callers: [tazuna.Own],
     accepts: fn(_order: Id) { [] },
-    decide: fn(ctx: Ctx(Records, Id, Caller)) {
+    decide: fn(ctx: CommandContext(Records, Id, Caller)) {
       use lines <- table.lookup(
         ctx.records.reservations,
         ctx.input,
@@ -195,7 +200,7 @@ pub fn release() -> tazuna.Command(Records, Event, Caller, Id, Rejection) {
       )
       Ok([StockReleased(ctx.input, lines)])
     },
-    ensures: fn(ctx: Ctx(Records, Id, Caller), after: Records) {
+    ensures: fn(ctx: CommandContext(Records, Id, Caller), after: Records) {
       [
         #(
           "the reservation is gone",
@@ -212,7 +217,7 @@ pub fn pick() -> tazuna.Command(Records, Event, Caller, Id, Rejection) {
     name: "pick",
     callers: [tazuna.Outside(Warehouse)],
     accepts: fn(_order: Id) { [] },
-    decide: fn(ctx: Ctx(Records, Id, Caller)) {
+    decide: fn(ctx: CommandContext(Records, Id, Caller)) {
       use _lines <- table.lookup(
         ctx.records.reservations,
         ctx.input,
@@ -220,7 +225,7 @@ pub fn pick() -> tazuna.Command(Records, Event, Caller, Id, Rejection) {
       )
       Ok([Picked(ctx.input)])
     },
-    ensures: fn(ctx: Ctx(Records, Id, Caller), after: Records) {
+    ensures: fn(ctx: CommandContext(Records, Id, Caller), after: Records) {
       [
         #(
           "the order no longer holds stock",
@@ -236,7 +241,7 @@ pub fn stock_level() -> tazuna.Query(Records, Caller, String, Option(Int)) {
     name: "stock level",
     callers: [tazuna.Outside(Staff), tazuna.Outside(Warehouse)],
     accepts: fn(_sku: String) { [] },
-    resolve: fn(ctx: QueryCtx(Records, String, Caller)) {
+    resolve: fn(ctx: QueryContext(Records, String, Caller)) {
       table.get(ctx.records.stock, ctx.input)
     },
   )
@@ -246,7 +251,7 @@ pub fn stock_level() -> tazuna.Query(Records, Caller, String, Option(Int)) {
 fn allocate() -> tazuna.Reaction(Records, Event) {
   tazuna.reaction(
     name: "allocate",
-    react: fn(ctx: tazuna.ReactionCtx(Records), event: Event) {
+    react: fn(ctx: tazuna.ReactionContext(Records), event: Event) {
       case event {
         OrderArrived(placed) -> [
           tazuna.send_command(
@@ -286,7 +291,7 @@ fn low_stock() -> tazuna.Machine(Records, Event, String, Level) {
     name: "low stock",
     instances: fn(records: Records) { table.keys(records.stock) },
     initial: Plenty,
-    on: fn(ctx: MachineCtx(String, Level, Records), _event: Event) {
+    on: fn(ctx: MachineContext(String, Level, Records), _event: Event) {
       let low = on_hand(ctx.records, ctx.key) < low_mark
       case ctx.state, low {
         Plenty, True -> tazuna.Enter(Low)
@@ -295,7 +300,7 @@ fn low_stock() -> tazuna.Machine(Records, Event, String, Level) {
       }
     },
     timer: tazuna.no_timer(),
-    effect: fn(ctx: MachineCtx(String, Level, Records)) {
+    effect: fn(ctx: MachineContext(String, Level, Records)) {
       case ctx.state {
         Plenty -> None
         Low ->
@@ -312,7 +317,7 @@ fn low_stock() -> tazuna.Machine(Records, Event, String, Level) {
           )
       }
     },
-    invariants: fn(ctx: MachineCtx(String, Level, Records)) {
+    invariants: fn(ctx: MachineContext(String, Level, Records)) {
       [
         #("low means under the mark", case ctx.state {
           Low -> on_hand(ctx.records, ctx.key) < low_mark

@@ -1,4 +1,4 @@
-import tazuna.{type Ctx}
+import tazuna.{type CommandContext}
 
 pub type Records {
   Records(sent: Int)
@@ -8,7 +8,7 @@ pub type Event {
   Sent
 }
 
-fn apply(ctx: tazuna.ApplyCtx(Records), _e: Event) -> Records {
+fn apply(ctx: tazuna.ApplyContext(Records), _e: Event) -> Records {
   let r = ctx.records
   Records(sent: r.sent + 1)
 }
@@ -22,7 +22,7 @@ fn bump() -> tazuna.Command(Records, Event, Caller, Int, tazuna.Never) {
     name: "bump",
     callers: [tazuna.Outside(User), tazuna.Own],
     accepts: fn(_n) { [] },
-    decide: fn(_c: Ctx(Records, Int, Caller)) { Ok([Sent]) },
+    decide: fn(_c: CommandContext(Records, Int, Caller)) { Ok([Sent]) },
     ensures: fn(_c, _r) { [] },
   )
 }
@@ -34,7 +34,7 @@ fn ping() -> tazuna.ExternalCommand(Int, Nil, Nil) {
 fn again() -> tazuna.Reaction(Records, Event) {
   tazuna.reaction(
     name: "again",
-    react: fn(_c: tazuna.ReactionCtx(Records), _e: Event) {
+    react: fn(_c: tazuna.ReactionContext(Records), _e: Event) {
       [
         tazuna.request_command(command: ping(), input: 1, on_answer: fn(_a) {
           []

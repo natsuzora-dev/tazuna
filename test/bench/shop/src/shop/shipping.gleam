@@ -7,7 +7,10 @@ import shop/shared.{
   type Caller, type Line, type OrderCancelled, type OrderPlaced,
   type PaymentOutcome, type Scan, Customer, Staff,
 }
-import tazuna.{type Ctx, type Id, type MachineCtx, type QueryCtx, type TimerCtx}
+import tazuna.{
+  type CommandContext, type Id, type MachineContext, type QueryContext,
+  type TimerContext,
+}
 import tazuna/bag
 import tazuna/duration
 import tazuna/instant.{type Instant}
@@ -136,7 +139,7 @@ fn travelling(state: ShipState) -> Bool {
   state == Booked || state == OutForDelivery
 }
 
-fn apply(ctx: tazuna.ApplyCtx(Records), event: Event) -> Records {
+fn apply(ctx: tazuna.ApplyContext(Records), event: Event) -> Records {
   let records = ctx.records
   case event {
     Expected(placed) ->
@@ -210,7 +213,7 @@ pub fn change_address() -> tazuna.Command(
     accepts: fn(input: AddressChange) {
       [#("address is given", input.address != "")]
     },
-    decide: fn(ctx: Ctx(Records, AddressChange, Caller)) {
+    decide: fn(ctx: CommandContext(Records, AddressChange, Caller)) {
       use shipment <- table.lookup(
         ctx.records.shipments,
         ctx.input.order,
@@ -222,7 +225,10 @@ pub fn change_address() -> tazuna.Command(
       )
       Ok([AddressChanged(ctx.input.order, ctx.input.address)])
     },
-    ensures: fn(ctx: Ctx(Records, AddressChange, Caller), after: Records) {
+    ensures: fn(
+      ctx: CommandContext(Records, AddressChange, Caller),
+      after: Records,
+    ) {
       [
         #(
           "the parcel goes to the new address",
@@ -242,7 +248,7 @@ pub fn rebook() -> tazuna.Command(Records, Event, Caller, Id, Rejection) {
     name: "rebook",
     callers: [tazuna.Outside(Staff)],
     accepts: fn(_order: Id) { [] },
-    decide: fn(ctx: Ctx(Records, Id, Caller)) {
+    decide: fn(ctx: CommandContext(Records, Id, Caller)) {
       use shipment <- table.lookup(
         ctx.records.shipments,
         ctx.input,
@@ -251,7 +257,7 @@ pub fn rebook() -> tazuna.Command(Records, Event, Caller, Id, Rejection) {
       use <- tazuna.require(shipment.state == Stuck, or: NotStuck)
       Ok([Rebooked(ctx.input)])
     },
-    ensures: fn(ctx: Ctx(Records, Id, Caller), after: Records) {
+    ensures: fn(ctx: CommandContext(Records, Id, Caller), after: Records) {
       [
         #(
           "the parcel is booked again",
@@ -267,7 +273,7 @@ pub fn report_late() -> tazuna.Command(Records, Event, Caller, Id, Rejection) {
     name: "report late",
     callers: [tazuna.Own],
     accepts: fn(_order: Id) { [] },
-    decide: fn(ctx: Ctx(Records, Id, Caller)) {
+    decide: fn(ctx: CommandContext(Records, Id, Caller)) {
       use shipment <- table.lookup(
         ctx.records.shipments,
         ctx.input,
@@ -285,7 +291,7 @@ pub fn tracking() -> tazuna.Query(Records, Caller, Id, Option(String)) {
     name: "tracking",
     callers: [tazuna.Outside(Customer), tazuna.Outside(Staff)],
     accepts: fn(_order: Id) { [] },
-    resolve: fn(ctx: QueryCtx(Records, Id, Caller)) {
+    resolve: fn(ctx: QueryContext(Records, Id, Caller)) {
       case table.get(ctx.records.shipments, ctx.input) {
         Some(shipment) -> shipment.tracking
         None -> None
@@ -306,11 +312,11 @@ fn booking() -> tazuna.Machine(Records, Event, Id, Booking) {
       )
     },
     initial: Requesting,
-    on: fn(_ctx: MachineCtx(Id, Booking, Records), _event: Event) {
+    on: fn(_ctx: MachineContext(Id, Booking, Records), _event: Event) {
       tazuna.Stay
     },
     timer: tazuna.no_timer(),
-    effect: fn(ctx: MachineCtx(Id, Booking, Records)) {
+    effect: fn(ctx: MachineContext(Id, Booking, Records)) {
       let order = ctx.key
       case table.get(ctx.records.shipments, order) {
         Some(shipment) ->
@@ -338,7 +344,7 @@ fn booking() -> tazuna.Machine(Records, Event, Id, Booking) {
         None -> None
       }
     },
-    invariants: fn(_ctx: MachineCtx(Id, Booking, Records)) { [] },
+    invariants: fn(_ctx: MachineContext(Id, Booking, Records)) { [] },
   )
 }
 
@@ -355,11 +361,11 @@ fn delivery_watch() -> tazuna.Machine(Records, Event, Id, Transit) {
       )
     },
     initial: InTransit,
-    on: fn(_ctx: MachineCtx(Id, Transit, Records), _event: Event) {
+    on: fn(_ctx: MachineContext(Id, Transit, Records), _event: Event) {
       tazuna.Stay
     },
     timer: tazuna.timer(
-      due: fn(ctx: TimerCtx(Id, Transit, Records)) {
+      due: fn(ctx: TimerContext(Id, Transit, Records)) {
         case ctx.state, table.get(ctx.records.shipments, ctx.key) {
           InTransit, Some(shipment) ->
             Some(tazuna.Timer(at: shipment.late_at, enter: Late))
@@ -368,7 +374,7 @@ fn delivery_watch() -> tazuna.Machine(Records, Event, Id, Transit) {
       },
       firing: tazuna.late_by_at_most(duration.milliseconds(0)),
     ),
-    effect: fn(ctx: MachineCtx(Id, Transit, Records)) {
+    effect: fn(ctx: MachineContext(Id, Transit, Records)) {
       case ctx.state {
         InTransit -> None
         Late ->
@@ -381,7 +387,7 @@ fn delivery_watch() -> tazuna.Machine(Records, Event, Id, Transit) {
           )
       }
     },
-    invariants: fn(ctx: MachineCtx(Id, Transit, Records)) {
+    invariants: fn(ctx: MachineContext(Id, Transit, Records)) {
       [
         #(
           "a parcel on its way has a tracking number",
@@ -406,7 +412,7 @@ fn delivery_watch() -> tazuna.Machine(Records, Event, Id, Transit) {
 fn apologise() -> tazuna.Reaction(Records, Event) {
   tazuna.reaction(
     name: "apologise",
-    react: fn(ctx: tazuna.ReactionCtx(Records), event: Event) {
+    react: fn(ctx: tazuna.ReactionContext(Records), event: Event) {
       case event {
         ParcelLate(order) ->
           case table.get(ctx.records.shipments, order) {

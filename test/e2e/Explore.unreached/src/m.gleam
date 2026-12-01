@@ -1,5 +1,5 @@
 import gleam/option.{None}
-import tazuna.{type Ctx}
+import tazuna.{type CommandContext}
 import tazuna/date.{type Date}
 import tazuna/duration
 
@@ -19,7 +19,7 @@ pub type Booking {
   Booking(by: tazuna.Id, day: Date)
 }
 
-fn apply(ctx: tazuna.ApplyCtx(Records), e: Event) -> Records {
+fn apply(ctx: tazuna.ApplyContext(Records), e: Event) -> Records {
   case e {
     Added(n) -> Records(total: ctx.records.total + n)
   }
@@ -30,8 +30,8 @@ fn add() -> tazuna.Command(Records, Event, Caller, Int, tazuna.Never) {
     name: "add",
     callers: [tazuna.Outside(User)],
     accepts: fn(n: Int) { [#("positive", n > 0)] },
-    decide: fn(c: Ctx(Records, Int, Caller)) { Ok([Added(c.input)]) },
-    ensures: fn(c: Ctx(Records, Int, Caller), r: Records) {
+    decide: fn(c: CommandContext(Records, Int, Caller)) { Ok([Added(c.input)]) },
+    ensures: fn(c: CommandContext(Records, Int, Caller), r: Records) {
       [#("grows", r.total > c.records.total)]
     },
   )
@@ -42,10 +42,12 @@ fn schedule() -> tazuna.Command(Records, Event, Caller, Booking, tazuna.Never) {
     name: "schedule",
     callers: [tazuna.Outside(User)],
     accepts: fn(b: Booking) { [#("after the epoch", days(b.day) > 0)] },
-    decide: fn(c: Ctx(Records, Booking, Caller)) {
+    decide: fn(c: CommandContext(Records, Booking, Caller)) {
       Ok([Added(days(c.input.day))])
     },
-    ensures: fn(_c: Ctx(Records, Booking, Caller), _r: Records) { [] },
+    ensures: fn(_c: CommandContext(Records, Booking, Caller), _r: Records) {
+      []
+    },
   )
 }
 

@@ -1,4 +1,4 @@
-import tazuna.{type Ctx}
+import tazuna.{type CommandContext}
 
 pub type Records {
   Records(rank: fn(Int) -> Int)
@@ -12,7 +12,7 @@ pub type Caller {
   User
 }
 
-fn apply(ctx: tazuna.ApplyCtx(Records), _e: Event) -> Records {
+fn apply(ctx: tazuna.ApplyContext(Records), _e: Event) -> Records {
   let r = ctx.records
   r
 }
@@ -22,7 +22,7 @@ fn rank() -> tazuna.Command(Records, Event, Caller, Int, tazuna.Never) {
     name: "rank",
     callers: [tazuna.Outside(User)],
     accepts: fn(_n: Int) { [] },
-    decide: fn(_c: Ctx(Records, Int, Caller)) { Ok([Ranked]) },
+    decide: fn(_c: CommandContext(Records, Int, Caller)) { Ok([Ranked]) },
     ensures: fn(_c, _r) { [] },
   )
 }

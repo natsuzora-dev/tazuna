@@ -1,5 +1,5 @@
 import gleam/option.{None, Some}
-import tazuna.{type Ctx}
+import tazuna.{type CommandContext}
 import tazuna/bag
 import tazuna/duration
 import tazuna/instant.{type Instant}
@@ -34,7 +34,7 @@ pub type E1 {
   Ping1
 }
 
-fn apply1(ctx: tazuna.ApplyCtx(R1), e: E1) -> R1 {
+fn apply1(ctx: tazuna.ApplyContext(R1), e: E1) -> R1 {
   let r = ctx.records
   case e {
     Put1(k, v) -> R1(items: table.insert(r.items, k, v), total: r.total)
@@ -49,10 +49,10 @@ fn put1() -> tazuna.Command(R1, E1, Caller, Int, Nil) {
     name: "put1",
     callers: [tazuna.Outside(User)],
     accepts: fn(k: Int) { [#("small key", k < 10)] },
-    decide: fn(c: Ctx(R1, Int, Caller)) {
+    decide: fn(c: CommandContext(R1, Int, Caller)) {
       Ok([Put1(c.input, instant.add(c.now, duration.milliseconds(10)))])
     },
-    ensures: fn(c: Ctx(R1, Int, Caller), r: R1) {
+    ensures: fn(c: CommandContext(R1, Int, Caller), r: R1) {
       [
         #(
           "kept",
@@ -69,7 +69,7 @@ fn del1() -> tazuna.Command(R1, E1, Caller, Int, Nil) {
     name: "del1",
     callers: [tazuna.Outside(User)],
     accepts: fn(_k: Int) { [] },
-    decide: fn(c: Ctx(R1, Int, Caller)) { Ok([Del1(c.input)]) },
+    decide: fn(c: CommandContext(R1, Int, Caller)) { Ok([Del1(c.input)]) },
     ensures: fn(_c, _r) { [] },
   )
 }
@@ -79,8 +79,8 @@ fn bump1() -> tazuna.Command(R1, E1, Caller, Int, Nil) {
     name: "bump1",
     callers: [tazuna.Outside(User), tazuna.Own],
     accepts: fn(n: Int) { [#("positive", n > 0)] },
-    decide: fn(c: Ctx(R1, Int, Caller)) { Ok([Bumped1(c.input)]) },
-    ensures: fn(c: Ctx(R1, Int, Caller), r: R1) {
+    decide: fn(c: CommandContext(R1, Int, Caller)) { Ok([Bumped1(c.input)]) },
+    ensures: fn(c: CommandContext(R1, Int, Caller), r: R1) {
       [#("grows", r.total > c.records.total)]
     },
   )
@@ -91,14 +91,14 @@ fn watch1() -> tazuna.Machine(R1, E1, Int, Phase) {
     name: "watch1",
     instances: fn(r: R1) { table.keys(r.items) },
     initial: Idle,
-    on: fn(c: tazuna.MachineCtx(Int, Phase, R1), e: E1) {
+    on: fn(c: tazuna.MachineContext(Int, Phase, R1), e: E1) {
       case c.state, e {
         Idle, Put1(k, _) if k == c.key -> tazuna.Enter(Waiting)
         _, _ -> tazuna.Stay
       }
     },
     timer: tazuna.timer(
-      due: fn(c: tazuna.TimerCtx(Int, Phase, R1)) {
+      due: fn(c: tazuna.TimerContext(Int, Phase, R1)) {
         case c.state, table.get(c.records.items, c.key) {
           Waiting, Some(at) -> Some(tazuna.Timer(at: at, enter: Pinging))
           _, _ -> None
@@ -106,7 +106,7 @@ fn watch1() -> tazuna.Machine(R1, E1, Int, Phase) {
       },
       firing: tazuna.late_by_at_most(duration.milliseconds(0)),
     ),
-    effect: fn(c: tazuna.MachineCtx(Int, Phase, R1)) {
+    effect: fn(c: tazuna.MachineContext(Int, Phase, R1)) {
       case c.state {
         Pinging ->
           Some(
@@ -124,21 +124,26 @@ fn watch1() -> tazuna.Machine(R1, E1, Int, Phase) {
         _ -> None
       }
     },
-    invariants: fn(c: tazuna.MachineCtx(Int, Phase, R1)) {
+    invariants: fn(c: tazuna.MachineContext(Int, Phase, R1)) {
       [#("key is small", c.key < 10)]
     },
   )
 }
 
 fn again1() -> tazuna.Reaction(R1, E1) {
-  tazuna.reaction(name: "again1", react: fn(_c: tazuna.ReactionCtx(R1), e: E1) {
-    case e {
-      Put1(k, _) -> [
-        tazuna.send_command(command: bump1(), input: k, on_answer: fn(_a) { [] }),
-      ]
-      _ -> []
-    }
-  })
+  tazuna.reaction(
+    name: "again1",
+    react: fn(_c: tazuna.ReactionContext(R1), e: E1) {
+      case e {
+        Put1(k, _) -> [
+          tazuna.send_command(command: bump1(), input: k, on_answer: fn(_a) {
+            []
+          }),
+        ]
+        _ -> []
+      }
+    },
+  )
 }
 
 fn s1() -> tazuna.Service(R1) {
@@ -219,7 +224,7 @@ pub type E2 {
   Ping2
 }
 
-fn apply2(ctx: tazuna.ApplyCtx(R2), e: E2) -> R2 {
+fn apply2(ctx: tazuna.ApplyContext(R2), e: E2) -> R2 {
   let r = ctx.records
   case e {
     Put2(k, v) -> R2(items: table.insert(r.items, k, v), total: r.total)
@@ -234,10 +239,10 @@ fn put2() -> tazuna.Command(R2, E2, Caller, Int, Nil) {
     name: "put2",
     callers: [tazuna.Outside(User)],
     accepts: fn(k: Int) { [#("small key", k < 10)] },
-    decide: fn(c: Ctx(R2, Int, Caller)) {
+    decide: fn(c: CommandContext(R2, Int, Caller)) {
       Ok([Put2(c.input, instant.add(c.now, duration.milliseconds(10)))])
     },
-    ensures: fn(c: Ctx(R2, Int, Caller), r: R2) {
+    ensures: fn(c: CommandContext(R2, Int, Caller), r: R2) {
       [
         #(
           "kept",
@@ -254,7 +259,7 @@ fn del2() -> tazuna.Command(R2, E2, Caller, Int, Nil) {
     name: "del2",
     callers: [tazuna.Outside(User)],
     accepts: fn(_k: Int) { [] },
-    decide: fn(c: Ctx(R2, Int, Caller)) { Ok([Del2(c.input)]) },
+    decide: fn(c: CommandContext(R2, Int, Caller)) { Ok([Del2(c.input)]) },
     ensures: fn(_c, _r) { [] },
   )
 }
@@ -264,8 +269,8 @@ fn bump2() -> tazuna.Command(R2, E2, Caller, Int, Nil) {
     name: "bump2",
     callers: [tazuna.Outside(User), tazuna.Own],
     accepts: fn(n: Int) { [#("positive", n > 0)] },
-    decide: fn(c: Ctx(R2, Int, Caller)) { Ok([Bumped2(c.input)]) },
-    ensures: fn(c: Ctx(R2, Int, Caller), r: R2) {
+    decide: fn(c: CommandContext(R2, Int, Caller)) { Ok([Bumped2(c.input)]) },
+    ensures: fn(c: CommandContext(R2, Int, Caller), r: R2) {
       [#("grows", r.total > c.records.total)]
     },
   )
@@ -276,14 +281,14 @@ fn watch2() -> tazuna.Machine(R2, E2, Int, Phase) {
     name: "watch2",
     instances: fn(r: R2) { table.keys(r.items) },
     initial: Idle,
-    on: fn(c: tazuna.MachineCtx(Int, Phase, R2), e: E2) {
+    on: fn(c: tazuna.MachineContext(Int, Phase, R2), e: E2) {
       case c.state, e {
         Idle, Put2(k, _) if k == c.key -> tazuna.Enter(Waiting)
         _, _ -> tazuna.Stay
       }
     },
     timer: tazuna.timer(
-      due: fn(c: tazuna.TimerCtx(Int, Phase, R2)) {
+      due: fn(c: tazuna.TimerContext(Int, Phase, R2)) {
         case c.state, table.get(c.records.items, c.key) {
           Waiting, Some(at) -> Some(tazuna.Timer(at: at, enter: Pinging))
           _, _ -> None
@@ -291,7 +296,7 @@ fn watch2() -> tazuna.Machine(R2, E2, Int, Phase) {
       },
       firing: tazuna.late_by_at_most(duration.milliseconds(0)),
     ),
-    effect: fn(c: tazuna.MachineCtx(Int, Phase, R2)) {
+    effect: fn(c: tazuna.MachineContext(Int, Phase, R2)) {
       case c.state {
         Pinging ->
           Some(
@@ -309,21 +314,26 @@ fn watch2() -> tazuna.Machine(R2, E2, Int, Phase) {
         _ -> None
       }
     },
-    invariants: fn(c: tazuna.MachineCtx(Int, Phase, R2)) {
+    invariants: fn(c: tazuna.MachineContext(Int, Phase, R2)) {
       [#("key is small", c.key < 10)]
     },
   )
 }
 
 fn again2() -> tazuna.Reaction(R2, E2) {
-  tazuna.reaction(name: "again2", react: fn(_c: tazuna.ReactionCtx(R2), e: E2) {
-    case e {
-      Put2(k, _) -> [
-        tazuna.send_command(command: bump2(), input: k, on_answer: fn(_a) { [] }),
-      ]
-      _ -> []
-    }
-  })
+  tazuna.reaction(
+    name: "again2",
+    react: fn(_c: tazuna.ReactionContext(R2), e: E2) {
+      case e {
+        Put2(k, _) -> [
+          tazuna.send_command(command: bump2(), input: k, on_answer: fn(_a) {
+            []
+          }),
+        ]
+        _ -> []
+      }
+    },
+  )
 }
 
 fn s2() -> tazuna.Service(R2) {
@@ -404,7 +414,7 @@ pub type E3 {
   Ping3
 }
 
-fn apply3(ctx: tazuna.ApplyCtx(R3), e: E3) -> R3 {
+fn apply3(ctx: tazuna.ApplyContext(R3), e: E3) -> R3 {
   let r = ctx.records
   case e {
     Put3(k, v) -> R3(items: table.insert(r.items, k, v), total: r.total)
@@ -419,10 +429,10 @@ fn put3() -> tazuna.Command(R3, E3, Caller, Int, Nil) {
     name: "put3",
     callers: [tazuna.Outside(User)],
     accepts: fn(k: Int) { [#("small key", k < 10)] },
-    decide: fn(c: Ctx(R3, Int, Caller)) {
+    decide: fn(c: CommandContext(R3, Int, Caller)) {
       Ok([Put3(c.input, instant.add(c.now, duration.milliseconds(10)))])
     },
-    ensures: fn(c: Ctx(R3, Int, Caller), r: R3) {
+    ensures: fn(c: CommandContext(R3, Int, Caller), r: R3) {
       [
         #(
           "kept",
@@ -439,7 +449,7 @@ fn del3() -> tazuna.Command(R3, E3, Caller, Int, Nil) {
     name: "del3",
     callers: [tazuna.Outside(User)],
     accepts: fn(_k: Int) { [] },
-    decide: fn(c: Ctx(R3, Int, Caller)) { Ok([Del3(c.input)]) },
+    decide: fn(c: CommandContext(R3, Int, Caller)) { Ok([Del3(c.input)]) },
     ensures: fn(_c, _r) { [] },
   )
 }
@@ -449,8 +459,8 @@ fn bump3() -> tazuna.Command(R3, E3, Caller, Int, Nil) {
     name: "bump3",
     callers: [tazuna.Outside(User), tazuna.Own],
     accepts: fn(n: Int) { [#("positive", n > 0)] },
-    decide: fn(c: Ctx(R3, Int, Caller)) { Ok([Bumped3(c.input)]) },
-    ensures: fn(c: Ctx(R3, Int, Caller), r: R3) {
+    decide: fn(c: CommandContext(R3, Int, Caller)) { Ok([Bumped3(c.input)]) },
+    ensures: fn(c: CommandContext(R3, Int, Caller), r: R3) {
       [#("grows", r.total > c.records.total)]
     },
   )
@@ -461,14 +471,14 @@ fn watch3() -> tazuna.Machine(R3, E3, Int, Phase) {
     name: "watch3",
     instances: fn(r: R3) { table.keys(r.items) },
     initial: Idle,
-    on: fn(c: tazuna.MachineCtx(Int, Phase, R3), e: E3) {
+    on: fn(c: tazuna.MachineContext(Int, Phase, R3), e: E3) {
       case c.state, e {
         Idle, Put3(k, _) if k == c.key -> tazuna.Enter(Waiting)
         _, _ -> tazuna.Stay
       }
     },
     timer: tazuna.timer(
-      due: fn(c: tazuna.TimerCtx(Int, Phase, R3)) {
+      due: fn(c: tazuna.TimerContext(Int, Phase, R3)) {
         case c.state, table.get(c.records.items, c.key) {
           Waiting, Some(at) -> Some(tazuna.Timer(at: at, enter: Pinging))
           _, _ -> None
@@ -476,7 +486,7 @@ fn watch3() -> tazuna.Machine(R3, E3, Int, Phase) {
       },
       firing: tazuna.late_by_at_most(duration.milliseconds(0)),
     ),
-    effect: fn(c: tazuna.MachineCtx(Int, Phase, R3)) {
+    effect: fn(c: tazuna.MachineContext(Int, Phase, R3)) {
       case c.state {
         Pinging ->
           Some(
@@ -494,21 +504,26 @@ fn watch3() -> tazuna.Machine(R3, E3, Int, Phase) {
         _ -> None
       }
     },
-    invariants: fn(c: tazuna.MachineCtx(Int, Phase, R3)) {
+    invariants: fn(c: tazuna.MachineContext(Int, Phase, R3)) {
       [#("key is small", c.key < 10)]
     },
   )
 }
 
 fn again3() -> tazuna.Reaction(R3, E3) {
-  tazuna.reaction(name: "again3", react: fn(_c: tazuna.ReactionCtx(R3), e: E3) {
-    case e {
-      Put3(k, _) -> [
-        tazuna.send_command(command: bump3(), input: k, on_answer: fn(_a) { [] }),
-      ]
-      _ -> []
-    }
-  })
+  tazuna.reaction(
+    name: "again3",
+    react: fn(_c: tazuna.ReactionContext(R3), e: E3) {
+      case e {
+        Put3(k, _) -> [
+          tazuna.send_command(command: bump3(), input: k, on_answer: fn(_a) {
+            []
+          }),
+        ]
+        _ -> []
+      }
+    },
+  )
 }
 
 fn s3() -> tazuna.Service(R3) {

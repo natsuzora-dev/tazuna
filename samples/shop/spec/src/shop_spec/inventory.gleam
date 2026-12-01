@@ -8,7 +8,7 @@ import gleam/option.{None, Some}
 import shop_spec/shared.{
   type Caller, type Line, type OrderEvent, Customer, Staff,
 }
-import tazuna.{type Ctx, type Id, type QueryCtx}
+import tazuna.{type CommandContext, type Id, type QueryContext}
 import tazuna/bag.{type Bag}
 import tazuna/table.{type Table}
 
@@ -62,7 +62,7 @@ fn shift(
   table.map(stock, with: fn(sku, units) { units + sign * wanted(lines, sku) })
 }
 
-fn apply(ctx: tazuna.ApplyCtx(Records), event: Event) -> Records {
+fn apply(ctx: tazuna.ApplyContext(Records), event: Event) -> Records {
   let records = ctx.records
   case event {
     Restocked(sku, units) ->
@@ -105,7 +105,7 @@ fn restock() -> tazuna.Command(Records, Event, Caller, Delivery, Rejection) {
         #("units is positive", input.units > 0),
       ]
     },
-    decide: fn(ctx: Ctx(Records, Delivery, Caller)) {
+    decide: fn(ctx: CommandContext(Records, Delivery, Caller)) {
       Ok([Restocked(ctx.input.sku, ctx.input.units)])
     },
     ensures: fn(_ctx, _after) { [] },
@@ -118,7 +118,7 @@ fn hold() -> tazuna.Command(Records, Event, Caller, Hold, Rejection) {
     name: "hold",
     callers: [tazuna.Own],
     accepts: fn(_input) { [] },
-    decide: fn(ctx: Ctx(Records, Hold, Caller)) {
+    decide: fn(ctx: CommandContext(Records, Hold, Caller)) {
       let Hold(order, lines) = ctx.input
       let stock = ctx.records.stock
       use <- tazuna.require(
@@ -148,7 +148,7 @@ fn stock_level() -> tazuna.Query(Records, Caller, String, Int) {
     name: "stock level",
     callers: [tazuna.Outside(Customer), tazuna.Outside(Staff)],
     accepts: fn(_sku) { [] },
-    resolve: fn(ctx: QueryCtx(Records, String, Caller)) {
+    resolve: fn(ctx: QueryContext(Records, String, Caller)) {
       units_of(ctx.records.stock, ctx.input)
     },
   )

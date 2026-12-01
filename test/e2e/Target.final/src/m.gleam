@@ -1,5 +1,5 @@
 import gleam/option.{type Option, None, Some}
-import tazuna.{type Ctx, type Id}
+import tazuna.{type CommandContext, type Id}
 import tazuna/calendar.{
   December, February, March, Thursday, Wednesday, YearMonthDay,
 }
@@ -18,7 +18,7 @@ pub type Caller {
   User
 }
 
-fn apply(ctx: tazuna.ApplyCtx(Records), e: Event) -> Records {
+fn apply(ctx: tazuna.ApplyContext(Records), e: Event) -> Records {
   let r = ctx.records
   case e {
     Added(n) -> Records(total: r.total + n)
@@ -30,8 +30,8 @@ fn add() -> tazuna.Command(Records, Event, Caller, Int, tazuna.Never) {
     name: "add",
     callers: [tazuna.Outside(User)],
     accepts: fn(n: Int) { [#("positive", n > 0)] },
-    decide: fn(c: Ctx(Records, Int, Caller)) { Ok([Added(c.input)]) },
-    ensures: fn(c: Ctx(Records, Int, Caller), r: Records) {
+    decide: fn(c: CommandContext(Records, Int, Caller)) { Ok([Added(c.input)]) },
+    ensures: fn(c: CommandContext(Records, Int, Caller), r: Records) {
       [#("grows", r.total > c.records.total)]
     },
   )
@@ -71,7 +71,10 @@ pub type MarkEvent {
   Marked(id: Id)
 }
 
-fn apply_mark(ctx: tazuna.ApplyCtx(MarkRecords), e: MarkEvent) -> MarkRecords {
+fn apply_mark(
+  ctx: tazuna.ApplyContext(MarkRecords),
+  e: MarkEvent,
+) -> MarkRecords {
   case e {
     Went -> ctx.records
     Marked(id) -> MarkRecords(last: Some(id))
@@ -83,8 +86,10 @@ fn go() -> tazuna.Command(MarkRecords, MarkEvent, Caller, Nil, tazuna.Never) {
     name: "go",
     callers: [tazuna.Outside(User)],
     accepts: fn(_n: Nil) { [] },
-    decide: fn(_c: Ctx(MarkRecords, Nil, Caller)) { Ok([Went]) },
-    ensures: fn(_c: Ctx(MarkRecords, Nil, Caller), _r: MarkRecords) { [] },
+    decide: fn(_c: CommandContext(MarkRecords, Nil, Caller)) { Ok([Went]) },
+    ensures: fn(_c: CommandContext(MarkRecords, Nil, Caller), _r: MarkRecords) {
+      []
+    },
   )
 }
 
@@ -93,17 +98,19 @@ fn mark() -> tazuna.Command(MarkRecords, MarkEvent, Caller, Nil, tazuna.Never) {
     name: "mark",
     callers: [tazuna.Outside(User), tazuna.Own],
     accepts: fn(_n: Nil) { [] },
-    decide: fn(c: Ctx(MarkRecords, Nil, Caller)) {
+    decide: fn(c: CommandContext(MarkRecords, Nil, Caller)) {
       Ok([Marked(tazuna.fresh(c.fresh, 0))])
     },
-    ensures: fn(_c: Ctx(MarkRecords, Nil, Caller), _r: MarkRecords) { [] },
+    ensures: fn(_c: CommandContext(MarkRecords, Nil, Caller), _r: MarkRecords) {
+      []
+    },
   )
 }
 
 fn twice() -> tazuna.Reaction(MarkRecords, MarkEvent) {
   tazuna.reaction(
     name: "twice",
-    react: fn(_c: tazuna.ReactionCtx(MarkRecords), e: MarkEvent) {
+    react: fn(_c: tazuna.ReactionContext(MarkRecords), e: MarkEvent) {
       case e {
         Went -> [send_mark(), send_mark()]
         Marked(_) -> []
@@ -138,8 +145,8 @@ fn check() -> tazuna.Command(Records, Event, Caller, Date, tazuna.Never) {
     name: "check",
     callers: [tazuna.Outside(User)],
     accepts: fn(_input: Date) { [] },
-    decide: fn(_c: Ctx(Records, Date, Caller)) { Ok([Added(0)]) },
-    ensures: fn(c: Ctx(Records, Date, Caller), _r: Records) {
+    decide: fn(_c: CommandContext(Records, Date, Caller)) { Ok([Added(0)]) },
+    ensures: fn(c: CommandContext(Records, Date, Caller), _r: Records) {
       let d = c.input
       [
         #(

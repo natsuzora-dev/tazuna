@@ -1,5 +1,5 @@
 import gleam/option.{type Option, None, Some}
-import tazuna.{type Ctx}
+import tazuna.{type CommandContext}
 import tazuna/duration
 import tazuna/instant.{type Instant}
 
@@ -19,7 +19,7 @@ fn send() -> tazuna.ExternalCommand(Int, Nil, Nil) {
   tazuna.external_command(name: "send")
 }
 
-fn apply(ctx: tazuna.ApplyCtx(Records), e: Event) -> Records {
+fn apply(ctx: tazuna.ApplyContext(Records), e: Event) -> Records {
   let r = ctx.records
   case e {
     Added(n) -> Records(total: r.total + n)
@@ -31,8 +31,8 @@ fn add() -> tazuna.Command(Records, Event, Caller, Int, tazuna.Never) {
     name: "add",
     callers: [tazuna.Outside(User)],
     accepts: fn(n: Int) { [#("positive", n > 0)] },
-    decide: fn(c: Ctx(Records, Int, Caller)) { Ok([Added(c.input)]) },
-    ensures: fn(c: Ctx(Records, Int, Caller), r: Records) {
+    decide: fn(c: CommandContext(Records, Int, Caller)) { Ok([Added(c.input)]) },
+    ensures: fn(c: CommandContext(Records, Int, Caller), r: Records) {
       [#("grows", r.total > c.records.total)]
     },
   )
@@ -43,7 +43,7 @@ fn audit() -> tazuna.Command(Records, Event, Caller, Int, tazuna.Never) {
     name: "audit",
     callers: [tazuna.Own],
     accepts: fn(_n: Int) { [] },
-    decide: fn(_c: Ctx(Records, Int, Caller)) { Ok([]) },
+    decide: fn(_c: CommandContext(Records, Int, Caller)) { Ok([]) },
     ensures: fn(_c, _r) { [] },
   )
 }
@@ -51,7 +51,7 @@ fn audit() -> tazuna.Command(Records, Event, Caller, Int, tazuna.Never) {
 fn notify() -> tazuna.Reaction(Records, Event) {
   tazuna.reaction(
     name: "notify",
-    react: fn(_c: tazuna.ReactionCtx(Records), e: Event) {
+    react: fn(_c: tazuna.ReactionContext(Records), e: Event) {
       case e {
         Added(n) -> [
           tazuna.request_command(command: send(), input: n, on_answer: fn(_a) {
@@ -96,7 +96,7 @@ pub type Miss {
   Miss
 }
 
-fn apply_mark(ctx: tazuna.ApplyCtx(Marks), e: MarkEvent) -> Marks {
+fn apply_mark(ctx: tazuna.ApplyContext(Marks), e: MarkEvent) -> Marks {
   let r = ctx.records
   case e {
     Opened(h) -> Marks(..r, h: Some(h))
@@ -110,7 +110,7 @@ fn open() -> tazuna.Command(Marks, MarkEvent, Caller, Int, tazuna.Never) {
     name: "open",
     callers: [tazuna.Outside(User)],
     accepts: fn(_n: Int) { [] },
-    decide: fn(c: Ctx(Marks, Int, Caller)) {
+    decide: fn(c: CommandContext(Marks, Int, Caller)) {
       Ok([Opened(instant.add(c.now, duration.milliseconds(1000)))])
     },
     ensures: fn(_c, _r) { [] },
@@ -122,7 +122,7 @@ fn mark() -> tazuna.Command(Marks, MarkEvent, Caller, Int, tazuna.Never) {
     name: "mark",
     callers: [tazuna.Outside(User)],
     accepts: fn(_n: Int) { [] },
-    decide: fn(c: Ctx(Marks, Int, Caller)) {
+    decide: fn(c: CommandContext(Marks, Int, Caller)) {
       Ok([Marked(instant.add(c.now, duration.milliseconds(50)))])
     },
     ensures: fn(_c, _r) { [] },
@@ -134,7 +134,7 @@ fn check() -> tazuna.Command(Marks, MarkEvent, Caller, Int, Miss) {
     name: "check",
     callers: [tazuna.Outside(User)],
     accepts: fn(_n: Int) { [] },
-    decide: fn(c: Ctx(Marks, Int, Caller)) {
+    decide: fn(c: CommandContext(Marks, Int, Caller)) {
       case c.records.h, c.records.at {
         Some(h), Some(at) ->
           case

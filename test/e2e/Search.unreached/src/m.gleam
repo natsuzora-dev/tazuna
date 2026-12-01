@@ -1,4 +1,4 @@
-import tazuna.{type Ctx}
+import tazuna.{type CommandContext}
 
 pub type Records {
   Records(count: Int)
@@ -20,7 +20,7 @@ fn send() -> tazuna.ExternalCommand(Int, Nil, Nil) {
   tazuna.external_command(name: "send")
 }
 
-fn apply(ctx: tazuna.ApplyCtx(Records), e: Event) -> Records {
+fn apply(ctx: tazuna.ApplyContext(Records), e: Event) -> Records {
   let r = ctx.records
   case e {
     Added(_) -> Records(count: r.count + 1)
@@ -32,11 +32,11 @@ fn add() -> tazuna.Command(Records, Event, Caller, Int, Rejection) {
     name: "add",
     callers: [tazuna.Outside(User)],
     accepts: fn(n: Int) { [#("positive", n > 0)] },
-    decide: fn(c: Ctx(Records, Int, Caller)) {
+    decide: fn(c: CommandContext(Records, Int, Caller)) {
       use <- tazuna.require(c.records.count < 4, Full)
       Ok([Added(c.input)])
     },
-    ensures: fn(c: Ctx(Records, Int, Caller), r: Records) {
+    ensures: fn(c: CommandContext(Records, Int, Caller), r: Records) {
       [#("grows", r.count > c.records.count)]
     },
   )
@@ -45,7 +45,7 @@ fn add() -> tazuna.Command(Records, Event, Caller, Int, Rejection) {
 fn notify() -> tazuna.Reaction(Records, Event) {
   tazuna.reaction(
     name: "notify",
-    react: fn(_c: tazuna.ReactionCtx(Records), e: Event) {
+    react: fn(_c: tazuna.ReactionContext(Records), e: Event) {
       case e {
         Added(n) -> [
           tazuna.request_command(command: send(), input: n, on_answer: fn(_a) {

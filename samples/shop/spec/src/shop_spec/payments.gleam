@@ -6,7 +6,7 @@
 
 import gleam/option.{type Option, None, Some}
 import shop_spec/shared.{type Caller, type OrderEvent, Staff}
-import tazuna.{type Ctx, type Id, type QueryCtx}
+import tazuna.{type CommandContext, type Id, type QueryContext}
 import tazuna/table.{type Table}
 
 pub type Status {
@@ -91,7 +91,7 @@ fn set_status(records: Records, id: Id, status: Status) -> Records {
   update(records, id, fn(payment) { Payment(..payment, status: status) })
 }
 
-fn apply(ctx: tazuna.ApplyCtx(Records), event: Event) -> Records {
+fn apply(ctx: tazuna.ApplyContext(Records), event: Event) -> Records {
   let records = ctx.records
   case event {
     ChargeStarted(order, amount) ->
@@ -128,7 +128,7 @@ fn take() -> tazuna.Command(Records, Event, Caller, Due, Rejection) {
     name: "take",
     callers: [tazuna.Own],
     accepts: fn(_input) { [] },
-    decide: fn(ctx: Ctx(Records, Due, Caller)) {
+    decide: fn(ctx: CommandContext(Records, Due, Caller)) {
       let Due(order, amount) = ctx.input
       use <- tazuna.require(
         table.get(ctx.records.payments, order) == None,
@@ -147,7 +147,7 @@ fn give_back() -> tazuna.Command(Records, Event, Caller, Id, Rejection) {
     name: "give back",
     callers: [tazuna.Own],
     accepts: fn(_id) { [] },
-    decide: fn(ctx: Ctx(Records, Id, Caller)) {
+    decide: fn(ctx: CommandContext(Records, Id, Caller)) {
       use payment <- table.lookup(
         ctx.records.payments,
         ctx.input,
@@ -167,7 +167,7 @@ fn payment_status() -> tazuna.Query(Records, Caller, Id, Option(Status)) {
     name: "payment status",
     callers: [tazuna.Outside(Staff)],
     accepts: fn(_id) { [] },
-    resolve: fn(ctx: QueryCtx(Records, Id, Caller)) {
+    resolve: fn(ctx: QueryContext(Records, Id, Caller)) {
       case table.get(ctx.records.payments, ctx.input) {
         Some(payment) -> Some(payment.status)
         None -> None
@@ -198,7 +198,7 @@ fn refund_if_cancelled(
 fn gateway() -> tazuna.Reaction(Records, Event) {
   tazuna.reaction(
     name: "gateway",
-    react: fn(ctx: tazuna.ReactionCtx(Records), event: Event) {
+    react: fn(ctx: tazuna.ReactionContext(Records), event: Event) {
       case event {
         OrderNews(shared.PaymentDue(order, amount)) -> [
           tazuna.send_command(

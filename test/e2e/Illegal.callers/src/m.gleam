@@ -1,4 +1,4 @@
-import tazuna.{type Ctx}
+import tazuna.{type CommandContext}
 
 pub type Records {
   Records(count: Int)
@@ -12,7 +12,7 @@ pub type Caller {
   User
 }
 
-fn apply(ctx: tazuna.ApplyCtx(Records), _e: Event) -> Records {
+fn apply(ctx: tazuna.ApplyContext(Records), _e: Event) -> Records {
   let r = ctx.records
   Records(count: r.count + 1)
 }
@@ -22,7 +22,7 @@ fn nobody() -> tazuna.Command(Records, Event, Caller, Nil, tazuna.Never) {
     name: "nobody",
     callers: [],
     accepts: fn(_n: Nil) { [] },
-    decide: fn(_c: Ctx(Records, Nil, Caller)) { Ok([Bumped]) },
+    decide: fn(_c: CommandContext(Records, Nil, Caller)) { Ok([Bumped]) },
     ensures: fn(_c, _r) { [] },
   )
 }
@@ -32,7 +32,7 @@ fn unsent() -> tazuna.Command(Records, Event, Caller, Nil, tazuna.Never) {
     name: "unsent",
     callers: [tazuna.Outside(User), tazuna.Own],
     accepts: fn(_n: Nil) { [] },
-    decide: fn(_c: Ctx(Records, Nil, Caller)) { Ok([Bumped]) },
+    decide: fn(_c: CommandContext(Records, Nil, Caller)) { Ok([Bumped]) },
     ensures: fn(_c, _r) { [] },
   )
 }
@@ -42,7 +42,7 @@ fn outside() -> tazuna.Command(Records, Event, Caller, Nil, tazuna.Never) {
     name: "outside",
     callers: [tazuna.Outside(User)],
     accepts: fn(_n: Nil) { [] },
-    decide: fn(_c: Ctx(Records, Nil, Caller)) { Ok([Bumped]) },
+    decide: fn(_c: CommandContext(Records, Nil, Caller)) { Ok([Bumped]) },
     ensures: fn(_c, _r) { [] },
   )
 }
