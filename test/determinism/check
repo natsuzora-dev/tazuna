@@ -183,6 +183,12 @@ done
 for owner in east west; do
   grep -q "\"step\":\"event $owner.ping\"" "$work/sources/out.jsonl" || fail "the sources case printed no line for $owner's ping"
 done
+# A value set is of one owner's source, told by its event type, so each owner's ping takes its own (sources-values).
+run sources-values sources-values explore m written
+for owner in east west; do
+  grep -q "\"input\":\"source $owner.ping\"" "$work/sources-values/out.jsonl" ||
+    fail "the sources-values case printed no value set of $owner's ping"
+done
 
 # The order explore keeps states in decides which it keeps at its state cap, so it is the canonical one: capped stops
 # at its cap and prints as itself reordered and with moved's edit.

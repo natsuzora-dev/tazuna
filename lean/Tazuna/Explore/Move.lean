@@ -424,8 +424,8 @@ theorem point_add {P : PBij} {a b : Int} (h : P.point .ms a b) (w : Int) : P.poi
   PBij.point_ms_of (by rw [PBij.point_ms_eq h]; omega)
 
 theorem domainOf_rel (hmo : R.ctr.Mono) {a b : Node v} (h : NodeRen R a b) (sc : Tries) {ts ts' : List Int}
-    (ht : Forall2 (R.ctr.point .ms) ts ts') (kind : DeclKind) (name : String) :
-    DomRel R.ctr (domainOf sc a ts kind name) (domainOf sc b ts' kind name) :=
+    (ht : Forall2 (R.ctr.point .ms) ts ts') (kind : DeclKind) (owner : Option String) (name : String) :
+    DomRel R.ctr (domainOf sc a ts kind owner name) (domainOf sc b ts' kind owner name) :=
   ⟨rfl, rfl, rfl, ids_rel hmo h sc _, ht, rfl⟩
 
 theorem timers_rel {records records' : v.records.den0} (hrec : Ty.rel0 R.ctr v.records records records') :
@@ -610,24 +610,25 @@ theorem inputsOf_rel {P : List AnySite} (chk : Ir.Checked P T v) (ho : Ordered T
   refine forall2_append (forall2_append (forall2_append (forall2_append ?_ ?_) ?_) ?_)
     (forall2_flatMap2 (fun _ _ ht => clockLines_rel ho h ht) (clockTimes_rel ho sc h))
   · refine forall2_flatMap_same _ fun i _ => ?_
-    have hd := domainOf_rel hmo h sc hts .command (v.commands.get i).name
+    have hd := domainOf_rel hmo h sc hts .command none (v.commands.get i).name
     exact forall2_flatMap2 (r := Ty.rel0 R.ctr v.caller) (fun c c' hc => forall2_map2 (fun x x' hx => Input.Ren.command i hc hx)
       (cands_rel hd _ (hw _ (Trace.command_wire i)))) (cands_rel hd _ hcaller)
   · refine forall2_flatMap_same _ fun i _ => ?_
-    have hd := domainOf_rel hmo h sc hts .query (v.queries.get i).name
+    have hd := domainOf_rel hmo h sc hts .query none (v.queries.get i).name
     exact forall2_flatMap2 (r := Ty.rel0 R.ctr v.caller) (fun c c' hc => forall2_map2 (fun x x' hx => Input.Ren.query i hc hx)
       (cands_rel hd _ (hw _ (Trace.query_wire i)))) (cands_rel hd _ hcaller)
   · refine forall2_flatMap_mem (fun p hp q hpq => ?_) h.state.2.2.1
     have htys := Trace.atShapes_tys (ha.shaped p hp)
     obtain ⟨id, snd, ext, req⟩ := p
     obtain ⟨id', snd', ext', req'⟩ := q
-    obtain ⟨hid, -, -, hreq⟩ := hpq
+    obtain ⟨hid, -, hext, hreq⟩ := hpq
+    cases hext
     cases hreq with
     | mk name input output rejection hval hholds hon =>
-      exact forall2_map2 (fun x x' hx => Input.Ren.answer hid (.mk hx)) (cands_rel (domainOf_rel hmo h sc hts _ name) _
+      exact forall2_map2 (fun x x' hx => Input.Ren.answer hid (.mk hx)) (cands_rel (domainOf_rel hmo h sc hts _ _ name) _
         (answerTy_comparable (hw _ htys.2.1) fun j hj => hw _ (htys.2.2 j hj)))
   · refine forall2_flatMap_same _ fun i _ => ?_
-    have hd := domainOf_rel hmo h sc hts .source (v.subscribes.get i).name
+    have hd := domainOf_rel hmo h sc hts .source (v.subscribes.get i).source (v.subscribes.get i).name
     exact forall2_map2 (fun x x' hx => Input.Ren.event i hx) (cands_rel hd _ (hw _ (Trace.subscribe_wire i)))
 
 end Inputs

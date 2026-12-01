@@ -1,0 +1,18 @@
+--- m.gleam
++++ m.gleam
+@@ -155,7 +155,14 @@
+       explore_depth: 2,
+       explore_states: 50,
+       waits: [],
+-      values: [],
++      values: [
++        tazuna.values(of: tazuna.declare_source(ping_count()), try: [
++          tazuna.ints([7]),
++        ]),
++        tazuna.values(of: tazuna.declare_source(ping_text()), try: [
++          tazuna.strings(["x"]),
++        ]),
++      ],
+     ),
+   ])
+ }

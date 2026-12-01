@@ -48,10 +48,10 @@ structure Tries where
   /-- The lengths of time the spec writes as a duration of a literal amount, in milliseconds (`Defs.spans`). -/
   spans : List Int
 
-/-- The scope's value set for the input kind `kind` named `name`; none where it gives none, which tries no Int, String,
-Date or id from outside the spec does not name. -/
-def valuesOf (sc : ScopeV) (kind : DeclKind) (name : String) : Option ValuesV :=
-  sc.values.find? fun vs => vs.input.kind == kind && vs.input.name == name
+/-- The scope's value set for the service's input kind `kind` that `owner` declares as `name` (`ValuesV.owner`); none
+where it gives none, which tries no Int, String, Date or id from outside the spec does not name. -/
+def valuesOf (v : ServiceV) (sc : ScopeV) (kind : DeclKind) (owner : Option String) (name : String) : Option ValuesV :=
+  sc.values.find? fun vs => vs.input.kind == kind && vs.owner v == owner && vs.input.name == name
 
 /-- Whether an id is from outside. -/
 def IdV.isNamed : IdV → Bool
@@ -224,8 +224,9 @@ theorem clockTimes_cover (sc : Tries) (n : Node v) {x : Int} (hx : n.state.now �
 -- as `tazuna.values` says.
 set_option linter.tazuna.silentDefault false in
 /-- The leaves an input of the kind tries from the node, its instant fields taking the `times` given. -/
-def domainOf (sc : Tries) (n : Node v) (times : List Int) (kind : DeclKind) (name : String) : Domain :=
-  let vs := valuesOf sc.scope kind name
+def domainOf (sc : Tries) (n : Node v) (times : List Int) (kind : DeclKind) (owner : Option String) (name : String) :
+    Domain :=
+  let vs := valuesOf v sc.scope kind owner name
   { ints := (vs.map (·.ints)).getD [], strs := (vs.map (·.strings)).getD [], dates := (vs.map (·.dates)).getD [],
     ids := n.ids sc ((vs.map (·.outsideIds)).getD 0), instants := times, items := sc.scope.items.toNat }
 
@@ -291,20 +292,20 @@ def missingLeaves (vs : Option ValuesV) (tys : List Ty) : List Leaf :=
     | some vs => !vs.gives l
     | none => true).eraseDups
 
-def inputTys (v : ServiceV) : List (DeclKind × String × List Ty) :=
-  (v.commands.filter (hasOutside ·.callers)).map (fun x => (.command, x.name, [v.caller, x.input])) ++
-    (v.queries.filter (hasOutside ·.callers)).map (fun q => (.query, q.name, [v.caller, q.input])) ++
-    dedupBy (fun a b => a.1 == b.1 && a.2.1 == b.2.1) ((shapes v).map fun sh =>
-      (requestKindOf sh.rejection, sh.name, [answerTy sh.output sh.rejection])) ++
-    v.subscribes.map fun sb => (.source, sb.name, [sb.event])
+def inputTys (v : ServiceV) : List (DeclKind × Option String × String × List Ty) :=
+  (v.commands.filter (hasOutside ·.callers)).map (fun x => (.command, none, x.name, [v.caller, x.input])) ++
+    (v.queries.filter (hasOutside ·.callers)).map (fun q => (.query, none, q.name, [v.caller, q.input])) ++
+    dedupBy (fun a b => a.1 == b.1 && a.2.1 == b.2.1 && a.2.2.1 == b.2.2.1) ((shapes v).map fun sh =>
+      (requestKindOf sh.rejection, some sh.external, sh.name, [answerTy sh.output sh.rejection])) ++
+    v.subscribes.map fun sb => (.source, sb.source, sb.name, [sb.event])
 
 /-- Each input kind the scope tries no input of that holds a field of a leaf type its values give none of, with those
 types, as `kind name` (`inputTys`). For `Id` it is the kind's anonymous outside ids it tries none of: such a field
 still takes the ids a state holds and those the spec names. -/
 def untried (sc : ScopeV) (v : ServiceV) : List (String × List Leaf) :=
-  (inputTys v).filterMap fun (kind, name, tys) => match missingLeaves (valuesOf sc kind name) tys with
+  (inputTys v).filterMap fun (kind, owner, name, tys) => match missingLeaves (valuesOf v sc kind owner name) tys with
     | [] => none
-    | ms => some (kind.text ++ " " ++ name, ms)
+    | ms => some (kind.named owner name, ms)
 
 /-- The kept functions the service's steps run: every one (`rootFuns`) but each response's `deadline`, which only
 `prove` reads, as the deadline its proof of the response keeps; explore judges a response by its `within`. Each
@@ -323,7 +324,7 @@ def keptTys (v : ServiceV) : List Ty :=
 
 def timeUses (v : ServiceV) : List Ir.TimeUse :=
   TimeUse.ofUses ((stepFuns v).flatMap fun r => r.2.uses fun D e => e.primUses D.consts Prim.computesTime) ++
-    (if (inputTys v).any (fun (_, _, tys) => instantsSum tys == .many) then [.inputTimes] else []) ++
+    (if (inputTys v).any (fun (_, _, _, tys) => instantsSum tys == .many) then [.inputTimes] else []) ++
     if instantsSum (keptTys v) != .zero then [.keptTimes] else []
 
 /-- Whether explore's line for a target of the service that it finds no run of judges the target: only where
@@ -347,16 +348,16 @@ def inputsOf (sc : Tries) (n : Node v) : List (Input v) :=
   let s := n.state
   let ts := n.times sc
   let commands := (List.finRange v.commands.length).flatMap fun i =>
-    let d := domainOf sc n ts .command (v.commands.get i).name
+    let d := domainOf sc n ts .command none (v.commands.get i).name
     (cands d v.caller).flatMap fun c => (cands d (v.commands.get i).input).map (.command i c ·)
   let queries := (List.finRange v.queries.length).flatMap fun i =>
-    let d := domainOf sc n ts .query (v.queries.get i).name
+    let d := domainOf sc n ts .query none (v.queries.get i).name
     (cands d v.caller).flatMap fun c => (cands d (v.queries.get i).input).map (.query i c ·)
   let answers := s.pending.flatMap fun p =>
     let t := answerTy p.request.output p.request.rejection
-    (cands (domainOf sc n ts (requestKind p.request) p.request.name) t).map fun x => .answer p.id ⟨t, x⟩
+    (cands (domainOf sc n ts (requestKind p.request) (some p.external) p.request.name) t).map fun x => .answer p.id ⟨t, x⟩
   let events := (List.finRange v.subscribes.length).flatMap fun i =>
-    (cands (domainOf sc n ts .source (v.subscribes.get i).name) (v.subscribes.get i).event).map (.event i ·)
+    (cands (domainOf sc n ts .source (v.subscribes.get i).source (v.subscribes.get i).name) (v.subscribes.get i).event).map (.event i ·)
   commands ++ queries ++ answers ++ events ++ (n.clockTimes sc).flatMap (clockLines n)
 
 section

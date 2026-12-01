@@ -120,7 +120,7 @@ def exploreScope (name : String) (v : ServiceV) (sc : ScopeV) (c : Coverage) (us
     ("exploreDepth", Lean.toJson sc.exploreDepth),
     ("exploreStates", Lean.toJson sc.exploreStates), ("waits", Json.arr (sc.waits.map Lean.toJson).toArray),
     ("othersAtMost", Lean.toJson sc.items),
-    ("values", Json.arr (sc.values.map fun vs => Json.mkObj [("input", Json.str (vs.input.kind.text ++ " " ++ vs.input.name)),
+    ("values", Json.arr (sc.values.map fun vs => Json.mkObj [("input", Json.str (vs.text v)),
       ("ints", Json.arr (vs.ints.map Lean.toJson).toArray),
       ("strings", Json.arr (vs.strings.map (Json.str ·.1)).toArray),
       ("dates", Json.arr (vs.dates.map (Json.str <| Trace.renderDate ·)).toArray),

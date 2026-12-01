@@ -800,6 +800,24 @@ def ServiceV.inputKind {r e c : Ty} (v : ServiceV) : DeclaredV r e c → Bool
   | .source n t => v.subscribes.any fun sub => sub.name == n && (Ty.same sub.event t).isSome
   | d => v.declared.any fun (_, d') => d'.same d
 
+/-- A declaration an input kind comes from as lines and messages name it: its kind, and its name after its owner's
+where a service or external other than the one checked declares it, as `event orders.Placed` names a source. -/
+def DeclKind.named (k : DeclKind) : Option String → String → String
+  | some o, n => s!"{k.text} {o}.{n}"
+  | none, n => s!"{k.text} {n}"
+
+/-- The owner of what the value set is of, for the service `v`: a source's owner as `v`'s subscription to it names it,
+by the source's name and event type as `spec` resolves it, or the external that declares the command or query with its
+types; none for `v`'s own command or query. Two owners may declare entries of one kind and name with other types, so
+the types tell the owner. -/
+def ValuesV.owner (v : ServiceV) (vs : ValuesV) : Option String :=
+  match vs.input with
+  | .source n t => (v.subscribes.find? fun sub => sub.name == n && (Ty.same sub.event t).isSome).bind (·.source)
+  | d => (v.declared.find? fun (_, d') => d'.same d).map (·.1)
+
+/-- The input kind the value set is of, as lines and messages name it (`DeclKind.named`). -/
+def ValuesV.text (v : ServiceV) (vs : ValuesV) : String := vs.input.kind.named (vs.owner v) vs.input.name
+
 def ModelV.leasts (m : ModelV) : List Least :=
   ⟨"", "resource_limit", m.rlimit, 1, false⟩ :: m.budgets.map (fun b => ⟨"", b.measure.dslName, b.atMost, 0, false⟩) ++
     m.scopes.flatMap fun sc =>
@@ -829,11 +847,11 @@ def ModelV.illegal (T : List TypeDecl) (spec : SpecV) (m : ModelV) : List Findin
       let records := if sc.creates.isEmpty || (Ty.same sc.records v.records).isSome then [] else
         [(Finding.of .model s!"{v.name}: the scope's create bounds read records of another type than the service's")]
       let values := (sc.values.filter fun vs => !v.inputKind vs.input).map (fun vs =>
-          (Finding.of .model s!"{v.name}: the values of the {vs.input.kind.text} {vs.input.name} are of no input kind of the service")) ++
-        (duplicates (sc.values.map fun vs => vs.input.kind.text ++ " " ++ vs.input.name)).map (fun n =>
+          (Finding.of .model s!"{v.name}: the values of the {vs.text v} are of no input kind of the service")) ++
+        (duplicates (sc.values.map (·.text v))).map (fun n =>
           (Finding.of .model s!"{v.name}: more than one value set is of the {n}")) ++
         (sc.values.flatMap fun vs => (duplicates (vs.domains.map (·.leaf.name))).map fun t =>
-          (Finding.of .model s!"{v.name}: the values of the {vs.input.kind.text} {vs.input.name} try {t}s more than once"))
+          (Finding.of .model s!"{v.name}: the values of the {vs.text v} try {t}s more than once"))
       let b := sc.boundsOf v
       let tables := tableFields T v.records
       let reads := b.creates.map fun c => c.reads.filter tables.contains
