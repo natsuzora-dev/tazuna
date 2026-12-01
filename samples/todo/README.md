@@ -102,8 +102,10 @@ A clock line that fires a timer names one reminder that is due, so reminders due
 The search stops at `explore_depth`, six inputs:
 
 ```json
-{"kind":"Explore.covered","scope":{"capped":false,"depth":6,"exhausted":false,"exploreDepth":6,"exploreStates":10000,"model":"model","othersAtMost":2,"untried":[],"values":[{"dates":[],"input":"command add","ints":[],"outsideIds":0,"strings":["","Buy milk"]},{"dates":[],"input":"command complete","ints":[],"outsideIds":1,"strings":[]}],"waits":[3600000]},"service":"todo","states":[1,1,17,58,344,1541,7448],"transitions":140358}
+{"kind":"Explore.covered","scope":{"depth":6,"exploreDepth":6,"exploreStates":10000,"model":"model","othersAtMost":2,"stopped":"depth","uncoveredTimes":["sum"],"untried":[],"values":[{"dates":[],"input":"command add","ints":[],"outsideIds":0,"strings":["","Buy milk"]},{"dates":[],"input":"command complete","ints":[],"outsideIds":1,"strings":[]}],"waits":[3600000]},"service":"todo","states":[1,1,17,58,344,1541,7448],"transitions":140358}
 ```
+
+`uncoveredTimes` lists `sum`: the response's deadline moves the stored reminder time by one more minute, and the times explore tries are spread by one written length at a time, so its coverage of times rests on no theorem here (see Not guaranteed in docs/guarantees.md).
 
 `explore` reaches every class of output, such as `add accepted` or `request mailer.send`, and writes one trace for each to `inputs/todo/`:
 
