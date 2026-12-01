@@ -1,0 +1,14 @@
+--- m.gleam
++++ m.gleam
+@@ -112,9 +112,9 @@
+     init: Records(total: 0, last: None),
+     apply: apply,
+     subscribes: [],
+-    declares: [tazuna.declare_command(add()), tazuna.declare_command(audit())],
++    declares: [tazuna.declare_command(audit()), tazuna.declare_command(add())],
+     machines: [],
+-    reactions: [notify(), recheck()],
++    reactions: [recheck(), notify()],
+     invariants: fn(r: Records) { [#("not negative", r.total >= 0)] },
+     responses: [],
+     cascade: 4,

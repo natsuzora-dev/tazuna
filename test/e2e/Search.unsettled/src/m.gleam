@@ -17,11 +17,10 @@ pub fn spec() -> tazuna.Spec {
 }
 
 pub fn model() -> tazuna.Model {
-  // The resource limit is this low so that depth 3's break cube is left open and
-  // splits into two cubes, each unsat, so the case runs search's split path and the
-  // certificate that covers it. The questions line shows the split: at 50_000_000,
-  // where no cube splits, the run sends two questions fewer, the cubes the split
-  // makes, and prints the same lines otherwise.
+  // The resource limit is this low so that a cube is left open and splits, so the
+  // case runs search's split path and the certificate that covers it.
+  // test/determinism/check runs it at the default limit too, where no cube splits,
+  // and compares the two.
   tazuna.model(
     resource_limit: 1700,
     budgets: [tazuna.questions(at_most: 100)],

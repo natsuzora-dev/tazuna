@@ -1,0 +1,11 @@
+--- m.gleam
++++ m.gleam
+@@ -41,7 +41,7 @@
+ }
+ 
+ pub fn model() -> tazuna.Model {
+-  tazuna.model(resource_limit: 50_000_000, budgets: [], scopes: [
++  tazuna.model(resource_limit: 50_000_000, budgets: [tazuna.questions(at_most: 1_000_000), tazuna.script_bytes(at_most: 1_000_000_000_000), tazuna.largest_script_bytes(at_most: 1_000_000_000_000), tazuna.states(at_most: 1_000_000_000), tazuna.transitions(at_most: 1_000_000_000), tazuna.undecided(at_most: 1_000_000)], scopes: [
+     tazuna.scope(
+       service: counter(),
+       creates: [],

@@ -1,15 +1,12 @@
 #!/bin/sh
-# prove's lines do not depend on how many solvers run at once, nor on --only beyond what it leaves out. The prove
-# e2e spec with counterexamples to induction (of a step's target and of a response), proved from an empty cache with --jobs 1 and with
-# --jobs 4, must print the same bytes and exit with the same code. The one where everything is proved, proved with
-# --only, must print some of the full run's lines, each the same apart from `assumes`: an invariant --only leaves out
-# is not proved in that run, so it is assumed. search, which runs prove, explore and search, run the same ways, must
-# print the same lines and write the same files, and with --only the files it writes must be the full run's. A
-# question that exhausts z3's resource limit is undecided the same way on a loaded machine: the e2e spec whose question
-# does so, proved while the --jobs 4 run loads the machine, must print the e2e case's lines.
+# A line of prove, explore or search depends on the spec, the model, --only, the engine and the Z3 build, and on nothing
+# else (docs/guarantees.md): not on --jobs, a loaded machine, the cache, --timeout, how the spec is written or split
+# into modules, or how search splits its cubes. Each section below runs a pair of runs that must agree. The variants
+# are built from the table in variants, each a base directory with checked-in patches applied.
 # Usage: test/determinism/check <engine> <the Gleam package's build/dev directory>
 set -eu
 here=$(cd "$(dirname "$0")" && pwd)
+tests=$(cd "$here/.." && pwd)
 engine=$1
 dev=$2
 work=$(mktemp -d)
@@ -18,270 +15,203 @@ trap 'rm -rf "$work"' EXIT
 launch() {
   TAZUNA_ENGINE="$engine" erl -noshell -pa $(printf '%s ' "$dev"/erlang/*/ebin) -eval 'tazuna:main()' -extra "$@"
 }
-budgeted() {
-  mkdir -p "$work/budgeted/$1/src"
-  sed 's/budgets: \[\]/budgets: [tazuna.questions(at_most: 1_000_000), tazuna.script_bytes(at_most: 1_000_000_000_000), tazuna.largest_script_bytes(at_most: 1_000_000_000_000), tazuna.states(at_most: 1_000_000_000), tazuna.transitions(at_most: 1_000_000_000), tazuna.undecided(at_most: 1_000_000)]/' \
-    "$here/../e2e/$1/src/m.gleam" >"$work/budgeted/$1/src/m.gleam"
-  grep -q 'tazuna.questions' "$work/budgeted/$1/src/m.gleam" || { echo "determinism: e2e/$1 lost its empty budget list"; exit 1; }
+fail() {
+  echo "determinism: $*"
+  exit 1
 }
-budgeted Prove.unproved
-budgeted Search.reached
+
+# The variants, each in $work/variants/<name>/src.
+used=$work/used
+: >"$used"
+while read -r name base patches; do
+  case $name in '' | '#'*) continue ;; esac
+  mkdir -p "$work/variants/$name"
+  cp -R "$tests/$base" "$work/variants/$name/src"
+  for p in $patches; do
+    echo "$p" >>"$used"
+    patch -s -F0 -o "$work/variants/$name/src/m.gleam.new" "$work/variants/$name/src/m.gleam" "$here/patches/$p.patch" ||
+      fail "patches/$p.patch does not apply exactly to variant $name"
+    mv "$work/variants/$name/src/m.gleam.new" "$work/variants/$name/src/m.gleam"
+  done
+done <"$here/variants"
+for p in "$here"/patches/*.patch; do
+  p=$(basename "$p" .patch)
+  grep -qxF "$p" "$used" || fail "patches/$p.patch is in no variant"
+done
+src() { case $1 in */*) echo "$tests/$1" ;; *) echo "$work/variants/$1/src" ;; esac; }
+
+# run <dir> <source: a variant or a directory under test/> <command and arguments>: runs in a fresh $work/<dir>, keeping
+# stdout in out.jsonl and the exit code in exit.
+run() {
+  dir=$1
+  from=$(src "$2")
+  shift 2
+  mkdir "$work/$dir"
+  cp -R "$from" "$work/$dir/src"
+  rerun "$dir" "$@"
+}
+# rerun <dir> <command and arguments>: runs again in $work/<dir>, with its cache and written files.
+rerun() {
+  dir=$1
+  shift
+  code=0
+  (cd "$work/$dir" && launch "$@" >out.jsonl) || code=$?
+  echo "$code" >"$work/$dir/exit"
+}
+# same <a> <b> <what differs>: the two runs printed the same bytes, exited the same and wrote the same files.
+same() {
+  cmp -s "$work/$1/out.jsonl" "$work/$2/out.jsonl" ||
+    { diff "$work/$1/out.jsonl" "$work/$2/out.jsonl" || true; fail "$3 changed the lines ($1, $2)"; }
+  cmp -s "$work/$1/exit" "$work/$2/exit" || fail "$3 changed the exit code ($1, $2)"
+  if [ -d "$work/$1/written" ] || [ -d "$work/$2/written" ]; then
+    diff -r "$work/$1/written" "$work/$2/written" >/dev/null || fail "$3 changed the files written ($1, $2)"
+  fi
+}
+# scripts <dir>: the scripts the run's cache holds, by content, without the direct keys.
+scripts() { (cd "$work/$1/build/tazuna/prove-cache" && find . -type f | sort) | grep -v '/direct/' || true; }
+keys() { (cd "$work/$1/build/tazuna/prove-cache" && find . -type f | sort); }
 nonzero() {
   run=$1
   shift
   for measure in "$@"; do
     grep -q "\"kind\":\"Budget.within\",\"measure\":\"$measure\",\"model\":\"model\",\"value\":[1-9]" "$work/$run/out.jsonl" ||
-      { echo "determinism: $run printed no Budget.within line with a non-zero $measure"; exit 1; }
+      fail "$run printed no Budget.within line with a non-zero $measure"
   done
 }
-prove() {
-  name=$1
-  src=$2
-  shift 2
-  mkdir "$work/$name"
-  cp -R "$src" "$work/$name/"
-  code=0
-  (cd "$work/$name" && launch prove m "$@" >out.jsonl) || code=$?
-  echo "$code" >"$work/$name/exit"
+# subset <a> <b> <what>: every line of a, but Run.unfinished, is a line of b, and a printed one.
+subset() {
+  grep -v '"kind":"Run.unfinished"' "$work/$1/out.jsonl" >"$work/$1/kept" || true
+  [ -s "$work/$1/kept" ] || fail "$3 printed no line"
+  while IFS= read -r line; do
+    grep -qxF "$line" "$work/$2/out.jsonl" || { printf '%s\n' "$line"; fail "$3 printed a line the full run lacks"; }
+  done <"$work/$1/kept"
 }
-prove one "$work/budgeted/Prove.unproved/src" --jobs 1
-prove four "$work/budgeted/Prove.unproved/src" --jobs 4 &
+
+# --jobs: one solver and four print the same, through prove's counterexamples, search's runs, and search's split cubes
+# (Search.unsettled's low resource limit leaves cubes open, so they split). A question past the solver's resource
+# limit is undecided the same way on a loaded machine: Undecided.unknown, proved while the --jobs 4 run loads the
+# machine, prints the e2e case's lines.
+run one budgeted-unproved prove m --jobs 1
+run four budgeted-unproved prove m --jobs 4 &
 loader=$!
-prove loaded "$here/../e2e/Undecided.unknown/src" --jobs 4
+run loaded e2e/Undecided.unknown/src prove m --jobs 4
 wait "$loader"
-if ! cmp -s "$work/loaded/out.jsonl" "$here/../e2e/Undecided.unknown/stdout"; then
-  echo "determinism: a question past the solver's resource limit printed other lines on a loaded machine:"
-  diff "$here/../e2e/Undecided.unknown/stdout" "$work/loaded/out.jsonl" || true
-  exit 1
-fi
-if ! cmp -s "$work/one/out.jsonl" "$work/four/out.jsonl" || ! cmp -s "$work/one/exit" "$work/four/exit"; then
-  echo "determinism: prove printed other lines or exited otherwise with --jobs 1 than with --jobs 4:"
-  diff "$work/one/out.jsonl" "$work/four/out.jsonl" || true
-  exit 1
-fi
+cmp -s "$work/loaded/out.jsonl" "$tests/e2e/Undecided.unknown/stdout" ||
+  { diff "$tests/e2e/Undecided.unknown/stdout" "$work/loaded/out.jsonl" || true; fail "a question past the resource limit printed other lines on a loaded machine"; }
+same one four "--jobs"
 nonzero one questions scriptBytes largestScriptBytes
-prove all "$here/../e2e/Prove.proved/src"
-prove only "$here/../e2e/Prove.proved/src" --only "counter/add ensures"
-strip() { sed 's/"assumes":\[[^]]*\],\{0,1\}//' "$1"; }
-strip "$work/all/out.jsonl" >"$work/full"
-strip "$work/only/out.jsonl" >"$work/kept"
-[ -s "$work/kept" ] || { echo "determinism: prove --only printed no line"; exit 1; }
-while IFS= read -r line; do
-  grep -qxF "$line" "$work/full" || { printf 'determinism: prove --only printed a line the full run lacks:\n%s\n' "$line"; exit 1; }
-done <"$work/kept"
-
-search() {
-  name=$1
-  src=$2
-  shift 2
-  mkdir "$work/$name"
-  cp -R "$src" "$work/$name/"
-  code=0
-  (cd "$work/$name" && launch search m written "$@" >out.jsonl) || code=$?
-  echo "$code" >"$work/$name/exit"
-}
-search gone "$work/budgeted/Search.reached/src" --jobs 1
-search gfour "$work/budgeted/Search.reached/src" --jobs 4
-if ! cmp -s "$work/gone/out.jsonl" "$work/gfour/out.jsonl" || ! cmp -s "$work/gone/exit" "$work/gfour/exit" ||
-  ! diff -r "$work/gone/written" "$work/gfour/written" >/dev/null; then
-  echo "determinism: search printed other lines, exited otherwise or wrote other files with --jobs 1 than with --jobs 4"
-  exit 1
-fi
-nonzero gone questions scriptBytes largestScriptBytes states transitions
-search gonly "$here/../e2e/Search.reached/src" --only "counter/add invalid"
-[ -s "$work/gonly/out.jsonl" ] || { echo "determinism: search --only printed no line"; exit 1; }
-while IFS= read -r line; do
-  grep -qxF "$line" "$work/gone/out.jsonl" ||
-    { printf 'determinism: search --only printed a line the full run lacks:\n%s\n' "$line"; exit 1; }
-done <"$work/gonly/out.jsonl"
-for f in "$work/gonly/written"/*/*; do
-  cmp -s "$f" "$work/gone/written/${f#"$work/gonly/written/"}" ||
-    { echo "determinism: search --only wrote $f unlike the full run"; exit 1; }
+for v in reached unsettled; do
+  run "$v-one" "budgeted-$v" search m written --jobs 1
+  run "$v-four" "budgeted-$v" search m written --jobs 4
+  same "$v-one" "$v-four" "--jobs"
+  nonzero "$v-one" questions scriptBytes largestScriptBytes
 done
+nonzero reached-one states transitions
+grep -q '"kind":"Search.unsettled"' "$work/unsettled-one/out.jsonl" || fail "budgeted-unsettled printed no Search.unsettled line"
 # A written trace is one verify passes.
-(cd "$work/gone" && launch verify m written/counter >verify.jsonl) ||
-  { echo "determinism: verify did not pass the traces search wrote:"; cat "$work/gone/verify.jsonl"; exit 1; }
+(cd "$work/reached-one" && launch verify m written/counter >verify.jsonl) ||
+  { cat "$work/reached-one/verify.jsonl"; fail "verify did not pass the traces search wrote"; }
 
-# An edit that changes no meaning changes no output: edits/ searched as it is and with a comment and blank lines
-# added, an import added, its declarations in reverse order, a local variable, a shorthand label's variable, a type
-# variable, a declared type's parameter and a function that holds kept functions renamed, each from an empty cache, must print the same lines, exit the
-# same, write the same files and ask the same scripts under the same direct keys (the cache's file names). The direct
-# keys hash the program as written, so edits/ with its service's declares and reactions listed in the other order, and
-# edits/ with an unused local of a type nothing else has, must print, exit and write the same and ask the same scripts
-# (a script declares only the datatypes it reads), and only their direct keys may differ. A script encodes the
-# program as written too, so edits/ with edits/moved.patch applied (case clauses in the other order, which moves its
-# sends, and a helper extracted from an `on_answer`) must print, exit and write the same, and its scripts may differ.
-# edits/ with edits/rejecting.patch applied (a `decide` that rejects) and then edits/helper.patch (that `decide` moved
-# into a helper) must name the same targets with the same verdicts: the helper's rejections are read as the
-# `decide`'s. Their scripts differ, so a counterexample the solver picks may too.
-mkdir -p "$work/plain" "$work/edited/src" "$work/listed/src" "$work/typed/src" "$work/moved/src" "$work/rejecting/src" \
-  "$work/helper/src"
-cp -R "$here/edits/src" "$work/plain/"
-{
-  printf '// A comment that changes no meaning.\n\n\n'
-  sed -n '1p' "$here/edits/src/m.gleam"
-  echo 'import gleam/int'
-  # One paragraph per declaration after the imports; reversed.
-  sed '1d' "$here/edits/src/m.gleam" | awk 'BEGIN { RS = ""; ORS = "\n\n" } /^import/ { print; next } { p[++n] = $0 }
-    END { for (i = n; i >= 1; i--) print p[i] }' | sed -E 's/(^|[^a-z_])got([^a-z_0-9]|$)/\1amount_in\2/g' |
-    sed 's/Added(amount:) -> Records(..r, total: r.total + amount)/Added(amount: n) -> Records(..r, total: r.total + n)/
-      s/_note: a)/_note: note)/
-      s/Pair(a)/Pair(item)/
-      s/Pair(left: a, right: a)/Pair(left: item, right: item)/
-      s/audit_noting/note_audit/g'
-} >"$work/edited/src/m.gleam"
-grep -q 'Pair(left: item, right: item)' "$work/edited/src/m.gleam" || { echo "determinism: edits/ lost its type parameter"; exit 1; }
-grep -q 'fn note_audit(' "$work/edited/src/m.gleam" || { echo "determinism: edits/ lost the helper the edits rename"; exit 1; }
-sed 's/declares: \[tazuna.declare_command(add()), tazuna.declare_command(audit())\]/declares: [tazuna.declare_command(audit()), tazuna.declare_command(add())]/
-  s/reactions: \[notify(), recheck()\]/reactions: [recheck(), notify()]/' "$here/edits/src/m.gleam" >"$work/listed/src/m.gleam"
-[ "$(grep -c 'declare_command(audit()), tazuna.declare_command(add())\|recheck(), notify()' "$work/listed/src/m.gleam")" = 2 ] ||
-  { echo "determinism: edits/ lost the lists the reorder case swaps"; exit 1; }
-sed 's/^fn audit_noting(got: Int, _note: a) -> tazuna.Effect(Event) {$/&\
-  let _unused = #(got, "unused", True)/' "$here/edits/src/m.gleam" >"$work/typed/src/m.gleam"
-grep -q '_unused' "$work/typed/src/m.gleam" || { echo "determinism: edits/ lost the helper the typed case adds to"; exit 1; }
-patch -s -o "$work/moved/src/m.gleam" "$here/edits/src/m.gleam" "$here/edits/moved.patch"
-patch -s -o "$work/rejecting/src/m.gleam" "$here/edits/src/m.gleam" "$here/edits/rejecting.patch"
-patch -s -o "$work/helper/src/m.gleam" "$work/rejecting/src/m.gleam" "$here/edits/helper.patch"
-for name in plain edited listed typed moved rejecting helper; do
-  code=0
-  (cd "$work/$name" && launch search m written >out.jsonl) || code=$?
-  echo "$code" >"$work/$name/exit"
-  (cd "$work/$name/build/tazuna/prove-cache" && find . -type f | sort) >"$work/$name/cache"
-  grep -v '/direct/' "$work/$name/cache" >"$work/$name/scripts" || true
+# --only: a run prints some of the full run's lines, each the same apart from `assumes` (an invariant --only leaves
+# out is not proved in that run, so it is assumed), and search writes the full run's files.
+run all e2e/Prove.proved/src prove m
+run only e2e/Prove.proved/src prove m --only "counter/add ensures"
+strip() { sed 's/"assumes":\[[^]]*\],\{0,1\}//' "$work/$1/out.jsonl" >"$work/$1/stripped"; }
+strip all
+strip only
+mv "$work/only/stripped" "$work/only/out.jsonl"
+mv "$work/all/stripped" "$work/all/out.jsonl"
+subset only all "prove --only"
+run gonly e2e/Search.reached/src search m written --only "counter/add invalid"
+subset gonly reached-one "search --only"
+for f in "$work/gonly/written"/*/*; do
+  cmp -s "$f" "$work/reached-one/written/${f#"$work/gonly/written/"}" || fail "search --only wrote $f unlike the full run"
 done
-for name in edited listed typed moved; do
-  if ! cmp -s "$work/plain/out.jsonl" "$work/$name/out.jsonl" || ! cmp -s "$work/plain/exit" "$work/$name/exit"; then
-    echo "determinism: an edit that changes no meaning ($name) changed search's lines or exit code:"
-    diff "$work/plain/out.jsonl" "$work/$name/out.jsonl" || true
-    exit 1
-  fi
-  diff -r "$work/plain/written" "$work/$name/written" >/dev/null ||
-    { echo "determinism: an edit that changes no meaning ($name) changed the files search wrote"; exit 1; }
-done
-for name in edited listed typed; do
-  cmp -s "$work/plain/scripts" "$work/$name/scripts" ||
-    { echo "determinism: an edit that changes no meaning ($name) changed a script:"; diff "$work/plain/scripts" "$work/$name/scripts" || true; exit 1; }
-done
-for name in rejecting helper; do grep '"kind":"Target.final"' "$work/$name/out.jsonl" >"$work/$name/targets"; done
-cmp -s "$work/rejecting/targets" "$work/helper/targets" ||
-  { echo "determinism: moving a decide into a helper changed a target or verdict:"; diff "$work/rejecting/targets" "$work/helper/targets" || true; exit 1; }
-cmp -s "$work/plain/cache" "$work/edited/cache" ||
-  { echo "determinism: an edit that changes no meaning changed a direct key:"; diff "$work/plain/cache" "$work/edited/cache" || true; exit 1; }
 
-# Two kinds check tells apart never tie in an order the engine computes in, so the order a spec lists them in reaches no
-# output. edits/ with edits/tie.patch applied (two helpers, one per reaction, whose requests' `on_answer` sites differ
-# only in what they return) and with edits/sources.patch applied (two sources of one name, from two owners) must each
-# print, exit, write and ask the same scripts with its reactions, or its subscriptions, listed in the other order. The
-# sources case must name each owner's event apart.
-mkdir -p "$work/tie/src" "$work/tie_listed/src" "$work/sources/src" "$work/sources_swapped/src"
-patch -s -o "$work/tie/src/m.gleam" "$here/edits/src/m.gleam" "$here/edits/tie.patch"
-sed 's/reactions: \[notify(), recheck()\]/reactions: [recheck(), notify()]/' "$work/tie/src/m.gleam" >"$work/tie_listed/src/m.gleam"
-patch -s -o "$work/sources/src/m.gleam" "$here/edits/src/m.gleam" "$here/edits/sources.patch"
-sed '/subscribe(to: ping_count()/{h;d;}
-  /subscribe(to: ping_text()/G' "$work/sources/src/m.gleam" >"$work/sources_swapped/src/m.gleam"
-listed_same() {
-  cmp -s "$work/$1/src/m.gleam" "$work/$2/src/m.gleam" && { echo "determinism: $2 lost the list it swaps"; exit 1; }
-  for name in "$1" "$2"; do
-    code=0
-    (cd "$work/$name" && launch search m written >out.jsonl) || code=$?
-    echo "exit $code" >>"$work/$name/out.jsonl"
-    (cd "$work/$name/build/tazuna/prove-cache" && find . -type f | sort) | grep -v '/direct/' >"$work/$name/scripts" || true
-  done
-  cmp -s "$work/$1/out.jsonl" "$work/$2/out.jsonl" ||
-    { echo "determinism: listing two kinds in the other order ($2) changed search's lines:"; diff "$work/$1/out.jsonl" "$work/$2/out.jsonl" || true; exit 1; }
-  diff -r "$work/$1/written" "$work/$2/written" >/dev/null ||
-    { echo "determinism: listing two kinds in the other order ($2) changed the files search wrote"; exit 1; }
-  cmp -s "$work/$1/scripts" "$work/$2/scripts" ||
-    { echo "determinism: listing two kinds in the other order ($2) changed a script"; exit 1; }
-}
-listed_same tie tie_listed
-listed_same sources sources_swapped
+# --timeout: a run cut off prints only lines the full run prints, and Run.unfinished. slow's prove answers from the
+# full run's cache at once, and its explore takes several times the limit, so the deadline falls inside explore.
+run slow-full slow explore m written
+mkdir "$work/slow-cut"
+cp -R "$work/slow-full/src" "$work/slow-full/build" "$work/slow-cut/"
+rerun slow-cut explore m written --timeout 3
+[ "$(cat "$work/slow-cut/exit")" = 5 ] || fail "explore --timeout 3 on slow did not stop unfinished (exit $(cat "$work/slow-cut/exit"))"
+grep -q '"kind":"Prove\.' "$work/slow-cut/out.jsonl" || fail "explore --timeout 3 on slow printed no prove line"
+subset slow-cut slow-full "explore --timeout"
+
+# An edit that changes no meaning changes no output, each from an empty cache: a comment, blank lines and an import
+# added, the declarations in reverse order and locals, labels, type variables and a helper renamed (edited), lists
+# in the other order (listed), and an unused local of a type nothing else has (typed) ask the same scripts, and only
+# their direct keys may differ; edited's keys may not, as a key hashes the program as written. Case clauses in the
+# other order and a helper extracted from an `on_answer` (moved) may change the scripts. A `decide` moved into a helper
+# (helper, from rejecting) names the same targets with the same verdicts, though its counterexamples may differ.
+run plain determinism/edits/src search m written
+for v in edited listed typed moved rejecting helper; do run "$v" "$v" search m written; done
+for v in edited listed typed moved; do same plain "$v" "an edit that changes no meaning ($v)"; done
+for v in edited listed typed; do
+  [ "$(scripts plain)" = "$(scripts "$v")" ] || fail "an edit that changes no meaning ($v) changed a script"
+done
+[ "$(keys plain)" = "$(keys edited)" ] || fail "an edit that changes no meaning changed a direct key"
+for v in rejecting helper; do grep '"kind":"Target.final"' "$work/$v/out.jsonl" >"$work/$v/targets"; done
+cmp -s "$work/rejecting/targets" "$work/helper/targets" || fail "moving a decide into a helper changed a target or verdict"
+
+# Two kinds check tells apart never tie in an order the engine computes in: two helpers whose requests' sites differ
+# only in what they return (tie), and two sources of one name from two owners (sources), listed in the other order,
+# print, exit, write and ask the same. The sources case names each owner's event apart.
+for v in tie tie-listed sources sources-swapped; do run "$v" "$v" search m written; done
+for pair in "tie tie-listed" "sources sources-swapped"; do
+  set -- $pair
+  same "$1" "$2" "listing two kinds in the other order"
+  [ "$(scripts "$1")" = "$(scripts "$2")" ] || fail "listing two kinds in the other order ($2) changed a script"
+done
 for owner in east west; do
-  grep -q "\"step\":\"event $owner.ping\"" "$work/sources/out.jsonl" ||
-    { echo "determinism: the sources case printed no line for $owner's ping:"; cat "$work/sources/out.jsonl"; exit 1; }
+  grep -q "\"step\":\"event $owner.ping\"" "$work/sources/out.jsonl" || fail "the sources case printed no line for $owner's ping"
 done
 
-# The order explore keeps states in decides which it keeps once it stops at its state cap, so that order must be the
-# canonical one. edits/ with a model whose explore stops at its cap (capped), explored as it is, with its declarations
-# in reverse order and its lists in the other order (capped_reordered), and with edits/moved.patch applied
-# (capped_moved), must print the same lines and write the same files.
-mkdir -p "$work/capped/src" "$work/capped_reordered/src" "$work/capped_moved/src"
-sed 's/    cascade: 4,/    cascade: 8,/
-  s/      explore_depth: 2,/      explore_depth: 4,/
-  s/      explore_states: 50,/      explore_states: 12,/
-  s/      values: \[\],/      values: [tazuna.values(of: tazuna.declare_command(add()), try: [tazuna.ints([1, 2])])],/' \
-  "$here/edits/src/m.gleam" >"$work/capped/src/m.gleam"
-{
-  sed -n '1p' "$work/capped/src/m.gleam"
-  sed '1d' "$work/capped/src/m.gleam" | awk 'BEGIN { RS = ""; ORS = "\n\n" } /^import/ { print; next } { p[++n] = $0 }
-    END { for (i = n; i >= 1; i--) print p[i] }'
-} | sed 's/declares: \[tazuna.declare_command(add()), tazuna.declare_command(audit())\]/declares: [tazuna.declare_command(audit()), tazuna.declare_command(add())]/
-  s/reactions: \[notify(), recheck()\]/reactions: [recheck(), notify()]/' >"$work/capped_reordered/src/m.gleam"
-patch -s -o "$work/capped_moved/src/m.gleam" "$work/capped/src/m.gleam" "$here/edits/moved.patch"
-for name in capped capped_reordered capped_moved; do
-  code=0
-  (cd "$work/$name" && launch explore m written >out.jsonl) || code=$?
-  echo "exit $code" >>"$work/$name/out.jsonl"
-done
+# The order explore keeps states in decides which it keeps at its state cap, so it is the canonical one: capped stops
+# at its cap and prints as itself reordered and with moved's edit.
+for v in capped capped-reordered capped-moved; do run "$v" "$v" explore m written; done
 grep -q '"kind":"Explore.covered".*"stopped":"exploreStates"' "$work/capped/out.jsonl" ||
-  { echo "determinism: the capped case's explore no longer stops at its state cap"; exit 1; }
-for name in capped_reordered capped_moved; do
-  cmp -s "$work/capped/out.jsonl" "$work/$name/out.jsonl" ||
-    { echo "determinism: an edit that changes no meaning ($name) changed a capped explore's lines:"; diff "$work/capped/out.jsonl" "$work/$name/out.jsonl" || true; exit 1; }
-  diff -r "$work/capped/written" "$work/$name/written" >/dev/null ||
-    { echo "determinism: an edit that changes no meaning ($name) changed the files a capped explore wrote"; exit 1; }
-done
+  fail "the capped case's explore no longer stops at its state cap"
+for v in capped-reordered capped-moved; do same capped "$v" "an edit that changes no meaning ($v)"; done
 
-# A cached answer serves only the question it answered. Two models of models/ with the same resource limit and other
-# slots, and shadow/ with its helper's parameter renamed to the shorthand label's name, so that the helper returns the
-# field instead, are each proved after the other in one cache and must print what they print from an empty cache, and
-# a rerun from a full cache must print the same again.
-prove_in() {
-  dir=$1
-  shift
-  code=0
-  (cd "$work/$dir" && launch prove m "$@" >out.jsonl) || code=$?
-  echo "exit $code" >>"$work/$dir/out.jsonl"
-}
-same() {
-  cmp -s "$work/$1/out.jsonl" "$work/$2/out.jsonl" ||
-    { echo "determinism: $3:"; diff "$work/$1/out.jsonl" "$work/$2/out.jsonl" || true; exit 1; }
-}
-for dir in mcold mwarm; do mkdir "$work/$dir" && cp -R "$here/models/src" "$work/$dir/"; done
-prove_in mcold --model two
-prove_in mwarm --model three
-prove_in mwarm --model two
-same mcold mwarm "model two printed otherwise after model three in one cache"
+# A cached answer serves only the question it answered: two models with the same resource limit and other slots, and
+# shadow/ with its helper's parameter renamed to the shorthand label's name (renamed), each run after the other in one
+# cache, print what they print from an empty cache, and again from a full cache.
+run mcold determinism/models/src prove m --model two
+run mwarm determinism/models/src prove m --model three
+rerun mwarm prove m --model two
+same mcold mwarm "model three's answers in the cache"
 cp "$work/mcold/out.jsonl" "$work/mcold/first"
-prove_in mcold --model two
-cmp -s "$work/mcold/first" "$work/mcold/out.jsonl" ||
-  { echo "determinism: prove printed otherwise from a full cache"; diff "$work/mcold/first" "$work/mcold/out.jsonl" || true; exit 1; }
-for dir in scold swarm; do mkdir "$work/$dir" && cp -R "$here/shadow/src" "$work/$dir/"; done
-prove_in swarm
-for dir in scold swarm; do
-  sed 's/fn after(total: Int, e: Event)/fn after(amount: Int, e: Event)/; s/Added(amount:) -> total/Added(amount:) -> amount/' \
-    "$here/shadow/src/m.gleam" >"$work/$dir/src/m.gleam"
-done
-prove_in scold
-prove_in swarm
-same scold swarm "a helper whose variable means the field printed as the one meaning the parameter, from one cache"
+rerun mcold prove m --model two
+cmp -s "$work/mcold/first" "$work/mcold/out.jsonl" || fail "prove printed otherwise from a full cache"
+run scold renamed prove m
+run swarm determinism/shadow/src prove m
+rm -r "$work/swarm/src"
+cp -R "$work/variants/renamed/src" "$work/swarm/src"
+rerun swarm prove m
+same scold swarm "a helper whose variable means the parameter, in the cache,"
 
-# A verdict does not depend on the order a spec lists its rules in. order/ has two invariants that one step breaks
-# together; searched with them listed in both orders, it must print the same lines (each list of rules sorted, so only
-# the line order may differ) and write the same files.
-for dir in ab ba; do mkdir -p "$work/$dir" && cp -R "$here/order/src" "$work/$dir/"; done
-sed 's/\[#("a", r.total < 50), #("b", r.total < 60)\]/[#("b", r.total < 60), #("a", r.total < 50)]/' \
-  "$here/order/src/m.gleam" >"$work/ba/src/m.gleam"
-cmp -s "$here/order/src/m.gleam" "$work/ba/src/m.gleam" && { echo "determinism: order/ lost its two invariants"; exit 1; }
-for dir in ab ba; do
-  code=0
-  (cd "$work/$dir" && launch search m written >out.jsonl) || code=$?
-  echo "exit $code" >>"$work/$dir/out.jsonl"
-  sort "$work/$dir/out.jsonl" >"$work/$dir/sorted"
-done
-cmp -s "$work/ab/sorted" "$work/ba/sorted" ||
-  { echo "determinism: listing two rules in the other order changed search's lines:"; diff "$work/ab/sorted" "$work/ba/sorted" || true; exit 1; }
-diff -r "$work/ab/written" "$work/ba/written" >/dev/null ||
-  { echo "determinism: listing two rules in the other order changed the files search wrote"; exit 1; }
+# A verdict does not depend on the order a spec lists its rules in: two invariants one step breaks together, listed in
+# both orders, print the same lines (each rule list sorted, so only the line order may differ) and write the same.
+run ab determinism/order/src search m written
+run ba swapped-rules search m written
+for v in ab ba; do sort "$work/$v/out.jsonl" >"$work/$v/sorted"; done
+cmp -s "$work/ab/sorted" "$work/ba/sorted" || fail "listing two rules in the other order changed search's lines"
+diff -r "$work/ab/written" "$work/ba/written" >/dev/null || fail "listing two rules in the other order changed the files"
 grep -q '"kind":"Search.violated".*"target":{"rule":"b","tag":"invariant"}' "$work/ab/out.jsonl" ||
-  { echo "determinism: the run that breaks both rules is not reported as breaking the second"; exit 1; }
+  fail "the run that breaks both rules is not reported as breaking the second"
+
+# A spec split into modules prints as the same spec in one module: Search.violated's m and layout/root.
+run flat e2e/Search.violated/src search m written
+run split e2e/Search.violated/src search layout/root written
+same flat split "splitting the spec into modules"
+
+# How search splits its cubes reaches no line: Search.unsettled at its low resource limit, where cubes split, and at
+# the default one, where none does, print the same but their questions count, which the split raises, and write the
+# same.
+run low e2e/Search.unsettled/src search m written
+run high default-limit search m written
+questions() { sed -n 's/.*"kind":"Budget.within","measure":"questions","model":"model","value":\([0-9]*\)}$/\1/p' "$work/$1/out.jsonl"; }
+[ "$(questions low)" -gt "$(questions high)" ] || fail "Search.unsettled's low resource limit no longer splits a cube"
+for v in low high; do grep -v '"measure":"questions"' "$work/$v/out.jsonl" >"$work/$v/rest"; mv "$work/$v/rest" "$work/$v/out.jsonl"; done
+same low high "the resource limit that splits cubes"

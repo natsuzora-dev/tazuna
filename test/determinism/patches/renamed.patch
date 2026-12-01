@@ -1,0 +1,14 @@
+--- m.gleam
++++ m.gleam
+@@ -13,9 +13,9 @@
+ }
+ 
+ /// The total the event leaves.
+-fn after(total: Int, e: Event) -> Int {
++fn after(amount: Int, e: Event) -> Int {
+   case e {
+-    Added(amount:) -> total
++    Added(amount:) -> amount
+   }
+ }
+ 

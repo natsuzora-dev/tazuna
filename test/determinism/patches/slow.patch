@@ -1,0 +1,25 @@
+--- m.gleam
++++ m.gleam
+@@ -117,7 +117,7 @@
+     reactions: [notify(), recheck()],
+     invariants: fn(r: Records) { [#("not negative", r.total >= 0)] },
+     responses: [],
+-    cascade: 4,
++    cascade: 8,
+     scenarios: [],
+   )
+ }
+@@ -137,10 +137,10 @@
+       creates: [],
+       others_at_most: 1,
+       steps: 3,
+-      explore_depth: 2,
+-      explore_states: 50,
++      explore_depth: 6,
++      explore_states: 1_000_000,
+       waits: [],
+-      values: [],
++      values: [tazuna.values(of: tazuna.declare_command(add()), try: [tazuna.ints([1, 2])])],
+     ),
+   ])
+ }

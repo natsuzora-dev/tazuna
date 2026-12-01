@@ -1,0 +1,11 @@
+--- m.gleam
++++ m.gleam
+@@ -22,7 +22,7 @@
+   // test/determinism/check runs it at the default limit too, where no cube splits,
+   // and compares the two.
+   tazuna.model(
+-    resource_limit: 1700,
++    resource_limit: 50_000_000,
+     budgets: [tazuna.questions(at_most: 100)],
+     scopes: [
+       tazuna.scope(

@@ -1,0 +1,23 @@
+# Each variant test/determinism/check runs: its name, the source directory under test/ it starts from, and the patches
+# in patches/ applied to that directory's m.gleam in order. A patch that does not apply exactly fails the check, so no
+# variant can silently equal its base.
+budgeted-unproved e2e/Prove.unproved/src budgeted-unproved
+budgeted-reached e2e/Search.reached/src budgeted-reached
+budgeted-unsettled e2e/Search.unsettled/src budgeted-unsettled
+default-limit e2e/Search.unsettled/src default-limit
+edited determinism/edits/src edited
+listed determinism/edits/src listed
+typed determinism/edits/src typed
+moved determinism/edits/src moved
+rejecting determinism/edits/src rejecting
+helper determinism/edits/src rejecting helper
+tie determinism/edits/src tie
+tie-listed determinism/edits/src tie tie-listed
+sources determinism/edits/src sources
+sources-swapped determinism/edits/src sources sources-swapped
+capped determinism/edits/src capped
+capped-reordered determinism/edits/src capped capped-reordered
+capped-moved determinism/edits/src capped moved
+renamed determinism/shadow/src renamed
+swapped-rules determinism/order/src swapped-rules
+slow determinism/edits/src slow

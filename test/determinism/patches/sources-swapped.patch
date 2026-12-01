@@ -1,0 +1,12 @@
+--- m.gleam
++++ m.gleam
+@@ -120,8 +120,8 @@
+     init: Records(total: 0, last: None),
+     apply: apply,
+     subscribes: [
+-      tazuna.subscribe(to: ping_count(), wrap: fn(n: Int) { Added(n) }),
+       tazuna.subscribe(to: ping_text(), wrap: fn(_t: String) { Audited(0) }),
++      tazuna.subscribe(to: ping_count(), wrap: fn(n: Int) { Added(n) }),
+     ],
+     declares: [tazuna.declare_command(add()), tazuna.declare_command(audit())],
+     machines: [],
