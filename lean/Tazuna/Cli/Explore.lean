@@ -8,7 +8,8 @@ one line per such target. A behavior target is reached where some transition sho
 fault breaks is violated where some transition faulted by a fault it covers, and a response is violated where some run
 broke it. The run of the first such transition is played back with the writers search uses, so the traces read as the
 spec and verify replays them (`reach_trace`, `break_trace`, `response_trace`); every other target's line names what
-the search covered, and a service whose times the tries are not shown to cover (`judgesUnmet`) gets no such line. -/
+the search covered, or, on a service whose times the tries are not shown to cover (`judgesUnmet`), that it judges
+nothing. -/
 
 namespace Tazuna.Cli
 
@@ -179,8 +180,9 @@ def foundRun {α : Type} (pre : String) (r : Except String α) : Except String �
 
 /-- The explore stage: for each service, the search over its states where prove left a target to it, and one line
 per such target. A target whose route ends at prove (`Target.route`) gets no line, and its trace goes. A target explore
-reaches or breaks ends here; one it does not gets a line only where that line judges it (`judgesUnmet`), and ends
-here unless its route goes on to search and `searches` says search runs next, which then owns its trace. -/
+reaches or breaks ends here; one it does not gets `Explore.inconclusive` where an unmet line would not judge it
+(`judgesUnmet`), and ends here unless its route goes on to search and `searches` says search runs next, which then owns
+its trace. -/
 def exploreStage (cm : CheckedModel) (name dir : String) (opts : Options) (runStop : RunStop) (p : Proven)
     (searches : Bool) : Cmd (Option Explored) := do
   let c := cm.checked
@@ -278,19 +280,20 @@ def exploreStage (cm : CheckedModel) (name dir : String) (opts : Options) (runSt
       let row ← match row? with
         | .ok r => pure r
         | .error m => return ← stop m
+      let (kind, fields) := match row.met with
+        | some (_, steps, more) => (row.metKind, [("file", Json.str file), ("steps", Lean.toJson steps)] ++ more)
+        | none =>
+          if judgesUnmet v then (row.unmetKind, [("scope", Json.mkObj scope)] ++ (row.assumes.map assumes).toList)
+          else (.inconclusive, [("scope", Json.mkObj scope)])
       match row.met with
-      | some (tr, steps, more) =>
-        writeTrace dir file tr
-        verdicts := verdicts.push (v.name, t, .explore row.metKind)
-        printLine (.explore row.metKind) (common t ++ [("file", Json.str file), ("steps", Lean.toJson steps)] ++ more)
+      | some (tr, _) => writeTrace dir file tr
       | none =>
-        if judgesUnmet v then
-          verdicts := verdicts.push (v.name, t, .explore row.unmetKind)
-          printLine (.explore row.unmetKind) (common t ++ [("scope", Json.mkObj scope)] ++ (row.assumes.map assumes).toList)
         -- A target explore did not reach or break goes on to search where its route does and search runs next; search
         -- then owns its trace.
         if searches && t.route pr.leaves == .search then left := left.push (v.name, t)
         else unwriteTrace dir file
+      verdicts := verdicts.push (v.name, t, .explore kind)
+      printLine (.explore kind) (common t ++ fields)
   return some { left := left.toList, unfinished := unfinished.toList, verdicts := verdicts.toList }
 
 /-- The `explore` command: the prove stage, then the explore stage for the targets prove left. -/

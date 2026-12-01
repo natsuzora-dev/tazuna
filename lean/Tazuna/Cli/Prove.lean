@@ -838,16 +838,38 @@ def finish (runStop : RunStop) (unfinished : List (String × Target)) : Cmd Unit
     (← IO.getStdout).flush
     IO.Process.exit (← (← read).get).code.toUInt8
 
-/-- Prints a `Target.final` line for each target a stage of the run judged: the verdict of the last stage that took it,
-`later` holding the explore and search stages' in the order they printed them, else prove's. A target `--only` kept
-only some lines of has no prove verdict, and an unfinished one gets none. -/
+/-- The kind a target's `Target.final` names, from the kinds of the later stages' lines about it in the order they
+printed them and prove's verdict: the last later line that judges the target, else prove's verdict, else a later line
+that judges nothing (`Explore.inconclusive`), so that one never replaces a verdict. -/
+def finalKind (later : List Kind) (proved : Option Kind) : Option Kind :=
+  (later.filter judges).getLast? <|> proved <|> later.getLast?
+where judges : Kind → Bool
+  | .explore .inconclusive => false
+  | _ => true
+
+/-- A target a later stage printed a line about ends with a final line. -/
+theorem finalKind_isSome {later : List Kind} (proved : Option Kind) (h : later ≠ []) :
+    (finalKind later proved).isSome := by
+  unfold finalKind
+  cases (later.filter finalKind.judges).getLast? <;> cases proved <;> simp [h]
+
+/-- `Explore.inconclusive` leaves prove's verdict the final one. -/
+theorem finalKind_inconclusive {later : List Kind} {k : Kind} (h : ∀ k' ∈ later, k' = .explore .inconclusive) :
+    finalKind later (some k) = some k := by
+  have : later.filter finalKind.judges = [] :=
+    List.filter_eq_nil_iff.mpr fun a ha => by simp [h a ha, finalKind.judges]
+  simp [finalKind, this]
+
+/-- Prints a `Target.final` line for each target a stage of the run judged or explore took (`finalKind`), `later`
+holding the explore and search stages' lines in the order they printed them. A target `--only` kept only some lines
+of has no prove verdict, and an unfinished one gets none. -/
 def printFinals (opts : Options) (p : Proven) (later : List (String × Target × Kind))
     (unfinished : List (String × Target)) : Cmd Unit := do
   for (s, proveds) in p.services do
     for pr in proveds do
       if !opts.keeps (s ++ "/" ++ pr.target.text) || unfinished.contains (s, pr.target) then continue
-      let last := (later.filter fun (s', t, _) => s' == s && t == pr.target).getLast?.map (·.2.2)
-      if let some k := last.or pr.verdict then
+      let mine := (later.filter fun (s', t, _) => s' == s && t == pr.target).map (·.2.2)
+      if let some k := finalKind mine pr.verdict then
         printLine .final [("service", Json.str s), ("target", pr.target.json), ("verdict", Json.str k.name)]
 
 /-- The model the run checks in, and when its wall clock ends: none where it does not load, and the lines are printed. -/

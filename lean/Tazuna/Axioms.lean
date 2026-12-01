@@ -103,6 +103,9 @@ elab "#check_tazuna_reach" : command => do
     ``Tazuna.Ir.targets_cover,
     -- explore and search write distinct targets of distinct services to distinct files, so none overwrites or removes another's.
     ``Tazuna.Cli.traceFile_inj,
+    -- A target a later stage printed a line about ends with a Target.final line, and Explore.inconclusive, which
+    -- judges nothing, leaves prove's verdict the final one.
+    ``Tazuna.Cli.finalKind_isSome, ``Tazuna.Cli.finalKind_inconclusive,
     -- The layout's roots read every kept function of a service: its structures are matched whole, field by field.
     ``Tazuna.Ir.rootFuns_eq,
     -- The bound-reached condition the step scripts ask. T2 (`step_encode`) is what the verdict theorems below rest on.

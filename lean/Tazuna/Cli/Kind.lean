@@ -86,7 +86,7 @@ inductive Tazuna.ExploreKind : Type
   /-- No run explore covered shows the target's class at any step: every run of at most `depth` inputs, or of any
   length where it stopped `exhausted`, on the inputs the scope generates (the line's `scope`), on which its `assumes` hold. Not
   "unreachable": other inputs or a longer run may reach it. Only a service whose scope lists no `uncoveredTimes` gets
-  it: elsewhere explore prints no line for a target it finds no run of, as for `notViolated` and `pairUnseen`. -/
+  it, as `notViolated` and `pairUnseen`: elsewhere explore prints `inconclusive`. -/
   | unreached
   /-- A run from the initial state on the scope's inputs whose steps before the last fault nowhere and whose last
   step faults by a fault the target covers, or, for a response, a run whose clock lines pass no waiting timer and
@@ -98,7 +98,7 @@ inductive Tazuna.ExploreKind : Type
   nowhere, and for a response of those whose clock lines pass no waiting timer. For a commute target, explore checked
   the cascade of every accepted transition it ran from a state it kept, and a run through a state it did not keep is
   checked at the kept state it renames to. Not "proved": other inputs or a longer run may break it. Only where the
-  scope lists no `uncoveredTimes`. -/
+  scope lists no `uncoveredTimes`, as for `unreached`. -/
   | notViolated
   /-- A run from the initial state on the scope's inputs whose last two steps take an input of the pair's first kind,
   which the service accepts and which changes its state, and then one of its second kind, and no step of which faults:
@@ -109,8 +109,13 @@ inductive Tazuna.ExploreKind : Type
   service accepts and which changes its state (no renaming of ids and instants relates the states before and after
   it), and right after it one of the second kind. A first kind whose inputs never change the state, such as an event
   the service ignores, has no such run. Not "never": other inputs or a longer run may take the pair. Only where the
-  scope lists no `uncoveredTimes`. -/
+  scope lists no `uncoveredTimes`, as for `unreached`. -/
   | pairUnseen
+  /-- explore found no run that reaches or breaks the target, but judges nothing of it: the service computes with times
+  in ways its tries are not shown to cover (the scope's `uncoveredTimes`), so a run it never tried may reach or break
+  it. The target's verdict is what another stage says of it: search's line where it goes on there, else prove's; only
+  a target no stage judged, such as a pair of input kinds, ends with this kind. -/
+  | inconclusive
   /-- What explore covered of the service: the states it first reached at each depth (`states`, from the initial
   state's 1), the transitions it checked, and why it stopped (`stopped`): it saw every state the scope's inputs reach
   (`exhausted`), the state cap stopped it before its depth (`capped`), or it reached its depth (`depth`). Every other line of the service names the same coverage. -/
@@ -191,9 +196,10 @@ inductive Tazuna.Kind : Type
   and this line names which of the two stopped it (`cause`) and lists the targets left. Which targets finish depends on the machine; what a printed line says does
   not. -/
   | unfinished
-  /-- A target's verdict as the run leaves it: the kind its lines in the last stage that took it give it. A command
-  ends with one such line per target a stage it ran judged, after every other line, and none for a target `--only`
-  kept only some lines of or the run left unfinished. -/
+  /-- A target's verdict as the run leaves it: the kind its lines in the last stage that took it give it, where that
+  line judges it; `Explore.inconclusive` judges nothing, so a target with an earlier verdict keeps it. A command ends
+  with one such line per target a stage it ran judged or explore took, after every other line, and none for a target
+  `--only` kept only some lines of or the run left unfinished. -/
   | final
 
 namespace Tazuna
@@ -367,7 +373,7 @@ def exit : Kind → Exit
   | search .violated => .violation
   | search .unsettled => .undecided
   | explore .reached | explore .unreached | explore .notViolated | explore .pairReached | explore .pairUnseen
-  | explore .covered => .ok
+  | explore .inconclusive | explore .covered => .ok
   | explore .violated => .violation
   | undecided _ => .undecided
   | unfinished => .unfinished
