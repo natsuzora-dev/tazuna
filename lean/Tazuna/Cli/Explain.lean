@@ -79,8 +79,8 @@ def least : Field := ⟨"least", "the least value the number may take"⟩
 def means : Field := ⟨"means", "what a line of the kind means"⟩
 def exit : Field := ⟨"exit", "the exit code a line of the kind gives; a command exits with its worst line's"⟩
 def backedBy : Field := ⟨"backedBy", "the theorems the line rests on, as lean/Tazuna/Axioms.lean names its roots"⟩
-def basis : Field := ⟨"basis", "what backs a line of the kind: theorems (backedBy), definitional (a Lean definition computes what it says), unguaranteed (no theorem yet; reason says what is not guaranteed), or notAVerdict (it judges nothing)"⟩
-def reason : Field := ⟨"reason", "for a definitional or unguaranteed basis, why the kind names no theorem"⟩
+def basis : Field := ⟨"basis", "what backs a line of the kind: theorems (backedBy), definitional (a Lean definition computes what it says), or notAVerdict (it judges nothing)"⟩
+def reason : Field := ⟨"reason", "for a definitional basis, why the kind names no theorem"⟩
 def fields : Field := ⟨"fields", "each field a line of the kind can carry, with what it holds"⟩
 def version : Field := ⟨"version", "the version"⟩
 def states : Field := ⟨"states", "for explore, the states first reached at each depth, from depth 0"⟩
@@ -99,8 +99,6 @@ inductive Backing where
   | definitional (why : String)
   /-- The line judges nothing: it describes the run, the command or the engine. -/
   | notAVerdict
-  /-- No theorem yet backs the line's claim: what is not guaranteed, as guarantees.md lists it. -/
-  | unguaranteed (why : String)
 
 def Backing.names : Backing → List Name
   | .theorems ns => ns
@@ -304,14 +302,8 @@ def backing : List Name := all.flatMap (·.explanation.backedBy.names)
 nothing. lean/Tazuna/Axioms.lean fails the build unless there is none. -/
 def bare : List String := all.filterMap fun k =>
   match k.explanation.backedBy, k.exit with
-  | .theorems [], _ | .definitional "", _ | .unguaranteed "", _ | .notAVerdict, .violation => some k.name
+  | .theorems [], _ | .definitional "", _ | .notAVerdict, .violation => some k.name
   | _, _ => none
-
-/-- What guarantees.md lists as not guaranteed of the kinds no theorem backs yet. -/
-def unguaranteed : List String := all.filterMap fun k =>
-  match k.explanation.backedBy with
-  | .unguaranteed why => some why
-  | _ => none
 
 def explainFields (k : Kind) : List (String × Json) :=
   let e := k.explanation
@@ -319,7 +311,6 @@ def explainFields (k : Kind) : List (String × Json) :=
     | .theorems _ => ("theorems", none)
     | .definitional why => ("definitional", some why)
     | .notAVerdict => ("notAVerdict", none)
-    | .unguaranteed why => ("unguaranteed", some why)
   [("name", Json.str k.name), ("means", Json.str e.means), ("exit", Json.num k.exit.code.toNat),
     ("basis", Json.str basis), ("backedBy", Json.arr (e.backedBy.names.map (Json.str ·.toString)).toArray)] ++
     (reason.map fun r => ("reason", Json.str r)).toList ++
