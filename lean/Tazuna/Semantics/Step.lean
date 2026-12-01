@@ -417,7 +417,7 @@ def settle (fuel : Nat) (a : Acc v) : Except Fault (Acc v) := Diamond.first (own
 write. Where waiting own effects commute in one step, up to an equivalence the own steps respect, every order of the
 own cascade ends as `settle` does, up to that equivalence, or both fault: the step's result does not depend on the
 order the semantics picked. -/
-theorem settle_agrees {I : Acc v → Prop} {E : Acc v → Acc v → Prop} (hE : Diamond.Equiv E)
+theorem settle_agrees {I : Acc v → Prop} {E : Acc v → Acc v → Prop} (hE : Equivalence E)
     (hS : Diamond.Simulates (ownSys T v) E) (hD : Diamond.Commutes (ownSys T v) I E)
     (hI : Diamond.Preserved (ownSys T v) I) (fuel : Nat) (a : Acc v) (ha : I a) {r : Except Fault (Acc v)}
     (hr : Diamond.Runs (ownSys T v) fuel a r) : Diamond.Agree E r (settle T fuel a) :=

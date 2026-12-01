@@ -267,11 +267,6 @@ def encodeAnswer (P : List AnySite) (live : Option (List SiteId)) (shs : List (P
 end
 
 section
-variable {P : List AnySite} {v : ServiceV}
-
-end
-
-section
 variable {v : ServiceV}
 
 /-- Whether what an answer step applies fits, for the pending request `p` the answer names by `to` and the answer `a`

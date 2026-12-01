@@ -48,13 +48,6 @@ that fails, in an order a renaming of ids can change. -/
 def Simulates (E : α → α → Prop) : Prop :=
   ∀ a a', E a a' → S.len a = S.len a' ∧ ∀ i, ∃ j, Agree E (S.pick a i) (S.pick a' j)
 
-/-- An equivalence relation on states. -/
-structure Equiv (E : α → α → Prop) : Prop where
-  refl : ∀ a, E a a
-  symm : ∀ {a b}, E a b → E b a
-  trans : ∀ {a b c}, E a b → E b c → E a c
-
-
 /-- At every state where `I` holds, two distinct enabled steps commute in one step each: when both succeed, each
 leaves the other enabled and running it gives equivalent results or a fault each; when the second faults, the first
 leaves it enabled and faulting. One order faulting and the other not is not commuting. -/
@@ -131,13 +124,13 @@ theorem runs_sim {E : α → α → Prop} (hS : Simulates S E) {n : Nat} {a : α
 
 variable {E : α → α → Prop}
 
-theorem Lift.symm (hE : Equiv E) : {x y : Except ε α} → Lift E x y → Lift E y x
+theorem Lift.symm (hE : Equivalence E) : {x y : Except ε α} → Lift E x y → Lift E y x
   | .ok _, .ok _, h => hE.symm h
   | .error _, .error _, h => Eq.symm h
   | .ok _, .error _, h => h.elim
   | .error _, .ok _, h => h.elim
 
-theorem Lift.trans (hE : Equiv E) : {x y z : Except ε α} → Lift E x y → Lift E y z → Lift E x z
+theorem Lift.trans (hE : Equivalence E) : {x y z : Except ε α} → Lift E x y → Lift E y z → Lift E x z
   | .ok _, .ok _, .ok _, h, h' => hE.trans h h'
   | .error _, .error _, .error _, h, h' => Eq.trans h h'
   | .ok _, .error _, _, h, _ => h.elim
@@ -150,23 +143,23 @@ theorem Lift.faults : {x y : Except ε α} → Lift E x y → Faults x → Fault
   | .ok _, _, _, h => h.elim
   | .error _, .ok _, h, _ => h.elim
 
-theorem Agree.symm (hE : Equiv E) {x y : Except ε α} : Agree E x y → Agree E y x
+theorem Agree.symm (hE : Equivalence E) {x y : Except ε α} : Agree E x y → Agree E y x
   | .inl h => .inl (h.symm hE)
   | .inr ⟨hx, hy⟩ => .inr ⟨hy, hx⟩
 
-theorem Agree.trans (hE : Equiv E) {x y z : Except ε α} : Agree E x y → Agree E y z → Agree E x z
+theorem Agree.trans (hE : Equivalence E) {x y z : Except ε α} : Agree E x y → Agree E y z → Agree E x z
   | .inl h, .inl h' => .inl (h.trans hE h')
   | .inl h, .inr ⟨hy, hz⟩ => .inr ⟨(h.symm hE).faults hy, hz⟩
   | .inr ⟨hx, hy⟩, .inl h' => .inr ⟨hx, h'.faults hy⟩
   | .inr ⟨hx, _⟩, .inr ⟨_, hz⟩ => .inr ⟨hx, hz⟩
 
-theorem Agree.faults (hE : Equiv E) {x y : Except ε α} (h : Agree E x y) (hy : Faults y) : Faults x := by
+theorem Agree.faults (hE : Equivalence E) {x y : Except ε α} (h : Agree E x y) (hy : Faults y) : Faults x := by
   rcases h with h | ⟨hx, _⟩
   · exact (h.symm hE).faults hy
   · exact hx
 
 /-- Every two runs of a system whose distinct enabled steps commute in one step agree. -/
-theorem runs_agree {I : α → Prop} (hE : Equiv E) (hS : Simulates S E) (hD : Commutes S I E) (hI : Preserved S I) :
+theorem runs_agree {I : α → Prop} (hE : Equivalence E) (hS : Simulates S E) (hD : Commutes S I E) (hI : Preserved S I) :
     (n : Nat) → (a : α) → I a → {r r' : Except ε α} → Runs S n a r → Runs S n a r' → Agree E r r' := by
   intro n
   induction n with
@@ -256,7 +249,7 @@ inductive EqvGen (B : α → α → Prop) : α → α → Prop
   | symm {a b : α} : EqvGen B a b → EqvGen B b a
   | trans {a b c : α} : EqvGen B a b → EqvGen B b c → EqvGen B a c
 
-theorem EqvGen.equiv {B : α → α → Prop} : Equiv (EqvGen B) := ⟨.refl, .symm, .trans⟩
+theorem EqvGen.equiv {B : α → α → Prop} : Equivalence (EqvGen B) := ⟨.refl, .symm, .trans⟩
 
 theorem Agree.mono {E E' : α → α → Prop} (h : ∀ {a b}, E a b → E' a b) : {x y : Except ε α} → Agree E x y → Agree E' x y
   | .ok _, .ok _, .inl hl => .inl (h hl)
@@ -264,7 +257,7 @@ theorem Agree.mono {E E' : α → α → Prop} (h : ∀ {a b}, E a b → E' a b)
   | .ok _, .error _, .inl hl | .error _, .ok _, .inl hl => hl.elim
   | _, _, .inr hf => .inr hf
 
-theorem Agree.refl (hE : Equiv E) : (x : Except ε α) → Agree E x x
+theorem Agree.refl (hE : Equivalence E) : (x : Except ε α) → Agree E x x
   | .ok a => .inl (hE.refl a)
   | .error _ => .inl rfl
 

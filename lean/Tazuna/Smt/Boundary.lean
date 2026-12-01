@@ -359,14 +359,14 @@ theorem sound_lacksData {α : Type} {t : Ty} {o : Option α} (ha : Avail L t)
         have := hf (ha (sorted_of_embeddable t (by simpa using he))) (by simpa using he) (by simpa using hk)
         simp [ho] at this
 
-theorem sound_lacksDatas {α : Type} {ts : List Ty} {o : Option α} (ha : ∀ t ∈ ts, Avail L t)
-    (hf : (∀ t ∈ ts, L.Has t ∧ t.embeddable = true ∧ t.plainKeys = true) → o.isSome = true) :
+/-- A lookup refused as `lacksDatas ts` is no gap where it finds a term for values of types that all have one. -/
+theorem sound_lacksDatas_of {α : Type} {ts : List Ty} {o : Option α}
+    (hf : (∀ t ∈ ts, t.embeddable = true ∧ t.plainKeys = true) → o.isSome = true) :
     Sound (fun a => o = some a) (need (lacksDatas ts) o) :=
   sound_need fun ho => by
     unfold lacksDatas
     split
     · rename_i t ht
-      have hm := List.mem_of_find?_eq_some ht
       have hb := List.find?_some ht
       unfold lacksData
       split
@@ -382,8 +382,13 @@ theorem sound_lacksDatas {α : Type} {ts : List Ty} {o : Option α} (ha : ∀ t 
           cases h : t.embeddable
           · simp [h] at hb
           · rfl
-        exact ⟨ha t ht (sorted_of_embeddable t he), he, by simpa [he] using hb⟩
+        exact ⟨he, by simpa [he] using hb⟩
       simp [ho] at this
+
+theorem sound_lacksDatas {α : Type} {ts : List Ty} {o : Option α} (ha : ∀ t ∈ ts, Avail L t)
+    (hf : (∀ t ∈ ts, L.Has t ∧ t.embeddable = true ∧ t.plainKeys = true) → o.isSome = true) :
+    Sound (fun a => o = some a) (need (lacksDatas ts) o) :=
+  sound_lacksDatas_of fun h => hf fun t ht => ⟨ha t ht (sorted_of_embeddable t (h t ht).1), h t ht⟩
 
 end
 
@@ -467,15 +472,6 @@ theorem collT_isSome {c : Ty} {item : List Ty} {xs : List (SlotItems item.length
     · rename_i h; rw [h] at hds; cases hds
   obtain ⟨y, hy⟩ := hd
   simp [collT, Layout.coll?_of hc hdt, hy, hlen]
-
--- The three theorems use `hL` through one another.
-set_option linter.unusedSectionVars false in
-
-end
-
-section
-variable {L : Layout} (hL : SortedLayout L)
-include hL
 
 theorem tablesOf_isSome {v : ServiceV} : (ms : List (MachineV v.records v.event)) →
     (∀ m ∈ ms, L.Has m.table ∧ m.table.sorted = true) → (initState.tablesOf L v ms).isSome = true
@@ -820,32 +816,6 @@ theorem questions_ofService (inp : SymInput v (shapes v) senv.nT)
   sound_bind (stepAsk_ofService hv T senv inp hinp) fun _ _ => trivial
 
 end
-
-/-- A lookup refused as `lacksDatas ts` is no gap where it finds a term for values of types that all have one. -/
-theorem sound_lacksDatas_of {α : Type} {ts : List Ty} {o : Option α}
-    (hf : (∀ t ∈ ts, t.embeddable = true ∧ t.plainKeys = true) → o.isSome = true) :
-    Sound (fun a => o = some a) (need (lacksDatas ts) o) :=
-  sound_need fun ho => by
-    unfold lacksDatas
-    split
-    · rename_i t ht
-      have hb := List.find?_some ht
-      unfold lacksData
-      split
-      · rfl
-      · split
-        · rfl
-        · rename_i he hk; simp_all
-    · rename_i hn
-      have := hf fun t ht => by
-        have hb := List.find?_eq_none.1 hn t ht
-        simp only [Bool.and_eq_false_imp, Bool.not_eq_eq_eq_not, Bool.not_true] at hb
-        have he : t.embeddable = true := by
-          cases h : t.embeddable
-          · simp [h] at hb
-          · rfl
-        exact ⟨he, by simpa [he] using hb⟩
-      simp [ho] at this
 
 theorem hasWiths_of_mem {L : Layout} {D : Dsl → List Ty → Prop} : {vs : List (List Ty)} → Layout.HasWithss L D vs →
     ∀ fs ∈ vs, Layout.HasWiths L D fs

@@ -603,10 +603,4 @@ theorem init_rel {S0 : SymState v} (h : initState L v = some S0) : StateRel M L 
 
 end
 
-section
-variable {M : Model} {L : Layout} {T : List TypeDecl} {v : ServiceV} {P : List AnySite}
-  (chk : Checked P T v) (senv : ServiceEnv L v (shapes v))
-
-end
-
 end Tazuna.Smt
