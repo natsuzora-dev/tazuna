@@ -29,15 +29,15 @@ theorem finishStates_eq (s0 : State v) (a : Except Fault (Acc v)) :
 /-- `step` that also gives the steps in progress its cascade passes, from where it starts (`begins`). -/
 def stepStates (s : State v) (x : Input v) : Result v × List (Acc v) :=
   match begin T s x with
-  | .done r => (r, [])
-  | .cascade s0 a => finishStates T s0 a
+  | .done h => (⟨base s x, h.outcome, [], []⟩, [])
+  | .cascade a => finishStates T (base s x) a
 
 theorem stepStates_eq (s : State v) (x : Input v) :
     stepStates T s x = (step T v s x, (begins T s x).elim [] (cascadeStates T v.cascadeNat)) := by
   simp only [stepStates, step, begins]
   cases begin T s x with
-  | done r => rfl
-  | cascade s0 a => exact finishStates_eq T s0 a
+  | done h => rfl
+  | cascade a => exact finishStates_eq T _ a
 
 section Ren
 variable {T} {R : Ren}
@@ -61,7 +61,7 @@ theorem begins_ren {s s' : State v} (hs : StateRen R s s') {x x' : Input v} (hx 
   intro h
   match b, b', h with
   | .done _, .done _, _ => exact .none
-  | .cascade _ _, .cascade _ _, ⟨_, ha⟩ => exact toOption_ren ha
+  | .cascade _, .cascade _, ha => exact toOption_ren ha
 
 /-- Related steps in progress pass related steps in progress, one for one. -/
 theorem cascadeStates_ren (fuel : Nat) {a a' : Acc v} (ha : AccRen R a a') :

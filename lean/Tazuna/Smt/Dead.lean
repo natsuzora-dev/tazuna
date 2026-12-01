@@ -73,9 +73,9 @@ theorem query_unshown {g : GenTarget} (hg : g.byQuery v = false) (s : State v)
     ¬ Hits T v g (.query i c y) (step T v s (.query i c y)) := by
   rintro ⟨cl, hcl, hcov⟩
   have hq : (v.queries.get i).name ∈ v.queries.map (·.name) := List.mem_map_of_mem (List.get_mem _ _)
-  obtain ⟨he, hout, -, -, h⟩ := Step.done_inv T (Step.query_done T s i c y)
-  simp only [classes, he, hout, List.map_nil, List.append_nil] at hcl
-  rcases h with ⟨w, ho, -⟩ | ⟨o, ho, -⟩ <;> rw [ho] at hcl
+  obtain ⟨hl, hb, hs⟩ := Step.query_done T s i c y
+  simp only [classes, hs, List.map_nil, List.append_nil] at hcl
+  rcases Step.done_inv T hb with ⟨w, rfl, -⟩ | ⟨o, rfl, -⟩ <;> simp only [Step.Halt.outcome] at hcl
   · cases w <;>
     · simp only [answerClasses, List.mem_cons, List.not_mem_nil, or_false, List.mem_map] at hcl
       first
@@ -99,8 +99,8 @@ theorem silent_step {inp : SymInput v shs n} (h : inp.silent = true) {hc : v.cal
   | query k caller input =>
     simp only [SymInput.decode, Option.bind_eq_some_iff, Option.map_eq_some_iff] at hx
     obtain ⟨c, -, y, -, rfl⟩ := hx
-    obtain ⟨he, ho, -⟩ := Step.done_inv T (Step.query_done T s k _ _)
-    exact ⟨he, ho⟩
+    obtain ⟨_, -, hs⟩ := Step.query_done T s k _ _
+    rw [hs]; exact ⟨rfl, rfl⟩
   | command k caller input =>
     simp only [SymInput.silent, Bool.not_eq_true'] at h
     simp only [SymInput.decode, Option.bind_eq_some_iff, Option.map_eq_some_iff] at hx

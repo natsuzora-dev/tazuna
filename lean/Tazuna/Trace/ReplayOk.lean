@@ -995,14 +995,14 @@ theorem noAnswer (s : State v) (x : Input v) (hc : ∀ i c y, x ≠ .command i c
   | query i c y => exact absurd rfl (hq i c y)
   | answer to w =>
     obtain ⟨t, value⟩ := w
-    refine step_cases T (fun r hb => ?_) fun _ _ _ =>
+    refine step_cases T (fun r hb => ?_) fun _ _ =>
       ⟨fun w h => absurd h (finish_answers T).1, fun w h => absurd h (finish_answers T).2⟩
-    obtain ⟨-, -, -, -, ⟨ho, -⟩ | ⟨p, e, rs, -, -, -, ho⟩⟩ := done_inv T hb <;> rw [ho] <;> exact ⟨nofun, nofun⟩
+    obtain ⟨rfl, -⟩ | ⟨p, e, rs, -, -, -, rfl⟩ := done_inv T hb <;> exact ⟨nofun, nofun⟩
   | event i value => exact ⟨fun w h => absurd h (finish_answers T).1, fun w h => absurd h (finish_answers T).2⟩
   | clock t tm =>
-    refine step_cases T (fun r hb => ?_) fun _ _ _ =>
+    refine step_cases T (fun r hb => ?_) fun _ _ =>
       ⟨fun w h => absurd h (finish_answers T).1, fun w h => absurd h (finish_answers T).2⟩
-    obtain ⟨-, -, -, -, ⟨why, -, ho⟩ | ⟨-, -, ho⟩⟩ := done_inv T hb <;> rw [ho] <;> exact ⟨nofun, nofun⟩
+    obtain ⟨why, -, rfl⟩ | ⟨-, -, rfl⟩ := done_inv T hb <;> exact ⟨nofun, nofun⟩
 
 end Answer
 

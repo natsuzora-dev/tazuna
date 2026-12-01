@@ -213,24 +213,24 @@ theorem step_outcome_tys (s : State v) (x : Input v) :
     exact List.mem_cons_of_mem _ (List.mem_cons_of_mem _ (List.mem_append_left _ (List.mem_append_left _ (List.mem_append_left _
       (List.mem_append_right _ (List.mem_flatMap.2 ⟨_, List.get_mem _ _,
         List.mem_cons_of_mem _ List.mem_cons_self⟩))))))
-  refine step_cases T (fun r hb => ?_) fun _ _ _ =>
+  refine step_cases T (fun r hb => ?_) fun _ _ =>
     ⟨fun w h => absurd h (finish_answers T).1, fun w h => absurd h (finish_answers T).2⟩
-  obtain ⟨-, -, -, hk⟩ := done_inv T hb
+  have hk := done_inv T hb
   cases x with
   | command i caller input =>
-    obtain ⟨-, ⟨w, ho, -⟩ | ⟨b, j, ho, -⟩ | ⟨f, ho, -⟩⟩ := hk <;> rw [ho]
+    obtain ⟨w, rfl, -⟩ | ⟨b, j, rfl, -⟩ | ⟨f, rfl, -⟩ := hk
     · exact ⟨nofun, nofun⟩
     · exact ⟨nofun, fun w h => by cases h; exact hc i⟩
     · exact ⟨nofun, nofun⟩
   | query i caller input =>
-    obtain ⟨-, ⟨w, ho, -⟩ | ⟨o, ho, -⟩⟩ := hk <;> rw [ho]
+    obtain ⟨w, rfl, -⟩ | ⟨o, rfl, -⟩ := hk
     · exact ⟨nofun, nofun⟩
     · exact ⟨fun w h => by cases h; exact hq i, nofun⟩
   | answer to w =>
     obtain ⟨t, value⟩ := w
-    obtain ⟨-, ⟨ho, -⟩ | ⟨p, e, rs, -, -, -, ho⟩⟩ := hk <;> rw [ho] <;> exact ⟨nofun, nofun⟩
+    obtain ⟨rfl, -⟩ | ⟨p, e, rs, -, -, -, rfl⟩ := hk <;> exact ⟨nofun, nofun⟩
   | event => exact hk.elim
-  | clock => obtain ⟨-, ⟨why, -, ho⟩ | ⟨-, -, ho⟩⟩ := hk <;> rw [ho] <;> exact ⟨nofun, nofun⟩
+  | clock => obtain ⟨why, -, rfl⟩ | ⟨-, -, rfl⟩ := hk <;> exact ⟨nofun, nofun⟩
 
 end
 

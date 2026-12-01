@@ -206,18 +206,18 @@ theorem finish_from (s0 : State v) (x : Except Fault (Step.Acc v)) (hx : ErrFrom
 /-- Every rule a step's fault names comes from a declaration of the service. -/
 theorem step_from (s : State v) (x : Input v) :
     ∀ f, (step T v s x).outcome = .fault f → FaultFrom v f := by
-  refine Step.step_cases T (fun r hb f hf => ?_) (fun s0 a hb => finish_from T s0 a ?_)
-  · obtain ⟨-, -, -, h⟩ := Step.done_inv T hb
+  refine Step.step_cases T (fun r hb f hf => ?_) (fun a hb => finish_from T _ a ?_)
+  · have h := Step.done_inv T hb
     cases x with
     | command i caller input =>
-      obtain ⟨-, ⟨w, ho, -⟩ | ⟨b, j, ho, -⟩ | ⟨f', ho, he⟩⟩ := h <;> rw [ho] at hf <;> cases hf
+      obtain ⟨w, rfl, -⟩ | ⟨b, j, rfl, -⟩ | ⟨f', rfl, he⟩ := h <;> cases hf
       exact execCommand_from T _ _ (List.get_mem _ _) _ _ f he
-    | query => obtain ⟨-, ⟨w, ho, -⟩ | ⟨o, ho, -⟩⟩ := h <;> rw [ho] at hf <;> cases hf
+    | query => obtain ⟨w, rfl, -⟩ | ⟨o, rfl, -⟩ := h <;> cases hf
     | answer to w =>
       obtain ⟨t, value⟩ := w
-      obtain ⟨-, ⟨ho, -⟩ | ⟨p, e, rs, -, -, -, ho⟩⟩ := h <;> rw [ho] at hf <;> cases hf
+      obtain ⟨rfl, -⟩ | ⟨p, e, rs, -, -, -, rfl⟩ := h <;> cases hf
     | event => exact h.elim
-    | clock => obtain ⟨-, ⟨why, -, ho⟩ | ⟨-, -, ho⟩⟩ := h <;> rw [ho] at hf <;> cases hf
+    | clock => obtain ⟨why, -, rfl⟩ | ⟨-, -, rfl⟩ := h <;> cases hf
   · have hc := Step.cascade_inv T hb
     cases x with
     | command => obtain ⟨b, rfl, -⟩ := hc; exact errFrom_ok _

@@ -376,7 +376,9 @@ theorem encodeStep_case_tt {inp : SymInput v (shapes v) senv.nT} {t : EncodedSte
 
 theorem query_no_fault (T : List TypeDecl) (s : State v) (i : Fin v.queries.length) (caller input) (f : Fault) :
     (step T v s (.query i caller input)).outcome ≠ .fault f := by
-  obtain ⟨-, -, -, -, ⟨w, ho, -⟩ | ⟨o, ho, -⟩⟩ := Step.done_inv T (Step.query_done T s i caller input) <;> rw [ho] <;> nofun
+  obtain ⟨hl, hb, hs⟩ := Step.query_done T s i caller input
+  rw [hs]
+  obtain ⟨w, rfl, -⟩ | ⟨o, rfl, -⟩ := Step.done_inv T hb <;> nofun
 
 /-- The questions about the input kind `inp` cover the step from `s` on `x`, with the variables after the input's holding `ws`, values of
 the types `etys`: some model whose variables hold values of
@@ -453,7 +455,7 @@ theorem covered_with (chk : Checked P T v) (senv : ServiceEnv L v (shapes v)) {s
   | query i caller input =>
     exact .inr ⟨fun f => query_no_fault T s i caller input f,
       Option.eq_none_iff_forall_ne_some.2 fun _ hb => (Step.begins_inv T hb).elim,
-      (Step.done_inv T (Step.query_done T s i caller input)).2.2.2.1, .inl ⟨_, _, _, rfl⟩⟩
+      by obtain ⟨_, -, hs⟩ := Step.query_done T s i caller input; rw [hs], .inl ⟨_, _, _, rfl⟩⟩
   | event i value =>
     obtain ⟨w, hw, rfl⟩ := map_some.1 hx
     refine .inl ⟨.event i (.var (stateWidth v)), by simp [stepInputs], fun _ => rfl, hc, M,

@@ -264,7 +264,9 @@ theorem shown_exact {v : ServiceV} {n : Nat} {hc : v.caller.isData = true}
     simp only [StepOut.Rel] at hrel
     rename_i qo
     simp only [StepOut.shownT]
-    obtain ⟨hq1, hq2, -⟩ := Step.done_inv T (Step.query_done T s i (Ty.down _ hc c) (Ty.down _ (v.queries.get i).input_data xi))
+    obtain ⟨_, -, hqs⟩ := Step.query_done T s i (Ty.down _ hc c) (Ty.down _ (v.queries.get i).input_data xi)
+    have hq1 := congrArg Result.events hqs
+    have hq2 := congrArg Result.out hqs
     obtain ⟨-, hrel⟩ := hrel
     generalize hout : (step T v s _).outcome = out at hrel
     cases out with

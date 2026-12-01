@@ -67,20 +67,13 @@ theorem front_front (s : State v) (x : Input v) : (s.front x).front x = s.front 
 theorem step_refused {s : State v} {x : Input v} {w : NotEnabled} (h : (step T v s x).outcome = .refused w) :
     step T v s x = ⟨s, .refused w, [], []⟩ := by
   revert h
-  refine step_cases T (fun r hb h => ?_) (fun s0 a _ h => ?_)
-  · obtain ⟨he, ho, -, hk⟩ := done_inv T hb
-    have hst : r.state = s := by
-      cases x with
-      | command => obtain ⟨-, ⟨_, h', -⟩ | ⟨_, _, h', -⟩ | ⟨_, h', -⟩⟩ := hk <;> rw [h'] at h <;> cases h
-      | query => exact hk.1
-      | answer to w => obtain ⟨t, value⟩ := w; exact hk.1
-      | event => exact hk.elim
-      | clock => exact hk.1
-    obtain ⟨st, o, evs, out⟩ := r
-    simp only at he ho hst h
-    subst he ho hst h
-    rfl
-  · rcases finish_outcome T s0 a with h' | ⟨f, h'⟩ <;> rw [h'] at h <;> cases h
+  refine step_cases T (fun hl hb h => ?_) (fun a _ h => ?_)
+  · simp only at h
+    cases x with
+    | command => obtain ⟨_, rfl, -⟩ | ⟨_, _, rfl, -⟩ | ⟨_, rfl, -⟩ := done_inv T hb <;> cases h
+    | event => exact (done_inv T hb).elim
+    | _ => rw [h]; rfl
+  · rcases finish_outcome T _ a with h' | ⟨f, h'⟩ <;> rw [h'] at h <;> cases h
 
 /-- An answer's step from the moved state: the same outcome, events and out lines, and the same state where the
 step leaves another state than the one it began with; else each leaves its own. -/
@@ -101,13 +94,13 @@ theorem step_front (s : State v) (x : Input v) :
         cases s; simp only [State.front, hf]
       simp only [step, Step.begin, hf, hf', hfl, hs]
       split
-      · simp
+      · simp [base]
       · split
-        · simp
+        · simp [base]
         · simp only [Begun.finish_cascade]; unfold finish ended
           split
-          · simp
-          · split <;> simp
+          · simp [base]
+          · split <;> simp [base]
   | _ => simp [State.front]
 
 /-- The step from the moved state ends with the records and the time of the step from the state. -/
@@ -131,7 +124,6 @@ theorem begins_front {s : State v} {x : Input v} : begins T (s.front x) x = begi
           { s with pending := s.pending.filter (·.id != to) } := by
         cases s; simp only [State.front, hf]
       simp only [begins, begin, hf, hf', hfl, hs]
-      split <;> (try split) <;> rfl
   | _ => simp only [State.front]
 
 theorem front_inv {P : List AnySite} {s : State v} (h : Inv P s) (x : Input v) : Inv P (s.front x) := by

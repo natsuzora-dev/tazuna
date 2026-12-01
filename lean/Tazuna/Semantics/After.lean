@@ -17,14 +17,14 @@ theorem step_of_begins {s : State v} {x : Input v} {a : Acc v} (h : begins T s x
     ∃ s0, step T v s x = finish T s0 (.ok a) := by
   simp only [begins] at h
   cases hb : begin T s x with
-  | done r => simp [hb, Begun.acc] at h
-  | cascade s0 e =>
+  | done _ => simp [hb, Begun.acc] at h
+  | cascade e =>
     cases e with
     | error f => simp [hb, Begun.acc, Except.toOption] at h
     | ok a' =>
       simp only [hb, Begun.acc, Except.toOption, Option.some.injEq] at h
       subst h
-      exact ⟨s0, by simp only [step, hb, Begun.finish_cascade]⟩
+      exact ⟨base s x, by simp only [step, hb, Begun.finish_cascade]⟩
 
 end Step
 

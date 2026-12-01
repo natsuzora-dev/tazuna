@@ -942,18 +942,12 @@ theorem step_events (hi : UserDecl i) (hq : Quiet i v) (hc : ∀ k ∈ v.cascade
     (s : State v) (hs : Inv P s) (x : Input v) (hx : EntryOk P i okV x) :
     (∀ ev ∈ (step T v s x).events, ∀ h : v.event.isData = true, Ok i okV v.event (Ty.up _ h ev)) ∧
       (x.isClock = false → (step T v s x).out = [] ∨ (step T v s x).events ≠ []) := by
-  have none_ok : ∀ (r : Result v), r.events = [] → r.out = [] →
-      (∀ ev ∈ r.events, ∀ h : v.event.isData = true, Ok i okV v.event (Ty.up _ h ev)) ∧
-        (x.isClock = false → r.out = [] ∨ r.events ≠ []) := fun r he ho =>
-    ⟨fun ev hev => (by rw [he] at hev; cases hev), fun _ => .inl ho⟩
   have fin : ∀ (s0 : State v) (y : Except Fault (Acc v)), (∀ a, y = .ok a → AccOk i okV true a) →
       (∀ ev ∈ (finish T s0 y).events, ∀ h : v.event.isData = true, Ok i okV v.event (Ty.up _ h ev)) ∧
         (x.isClock = false → (finish T s0 y).out = [] ∨ (finish T s0 y).events ≠ []) := fun s0 y hy =>
     let h := finish_ok T hi hq hc s0 y hy
     ⟨h.1, fun _ => h.2 rfl⟩
-  refine step_cases T (fun r hb => ?_) (fun s0 a hb => ?_)
-  · obtain ⟨he, ho, -⟩ := done_inv T hb
-    exact none_ok r he ho
+  refine step_cases T (fun _ _ => ⟨nofun, fun _ => .inl rfl⟩) (fun a hb => ?_)
   have hca := cascade_inv T hb
   cases x with
   | command k caller input =>

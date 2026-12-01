@@ -575,13 +575,13 @@ theorem answer_encode {P : List AnySite} (chk : Checked P T v)
         Ty_same_rfl _
       have hb : Step.begin T s (.answer to ⟨_, value⟩) =
           match Step.broken ((sh.pending to (f0, f1, f2, f3, ())).request.holds value) with
-          | r :: rs => .done ⟨s, .refused (.answerBreaks (r :: rs)), [], []⟩
-          | [] => .cascade s (Step.applyEvents T { state := { s with pending := s.pending.filter (·.id != to) } }
+          | r :: rs => .done (.refused (.answerBreaks (r :: rs)))
+          | [] => .cascade (Step.applyEvents T { state := { s with pending := s.pending.filter (·.id != to) } }
               ((sh.pending to (f0, f1, f2, f3, ())).request.onAnswer.fn (value, ()))) := by
         simp only [Step.begin, hfind]
         rw [e]
         rfl
-      show Step.Begun.finish T _ = _
+      show Step.Begun.finish T _ _ = _
       rw [hb]
       split <;> rfl
     have hnil : Step.broken ((sh.pending to (f0, f1, f2, f3, ())).request.holds value) = [] →

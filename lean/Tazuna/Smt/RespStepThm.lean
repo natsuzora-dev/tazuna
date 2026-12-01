@@ -859,7 +859,7 @@ theorem state_keeps_fixed (chk : Checked P T v) (senv : ServiceEnv L v (shapes v
         (by rw [hvar]; exact decode_embed _ _ _ htw) hunB
     · have hna : (step T v s x).outcome ≠ .accepted := by
         rcases halt with ⟨i, c, y, rfl⟩ | ⟨w, h⟩
-        · exact (Step.done_inv T (Step.query_done T s i c y)).2.2.1
+        · exact by obtain ⟨hl, -, hs⟩ := Step.query_done T s i c y; rw [hs]; exact hl.outcome_ne
         · rw [h]; simp
       have hq := (Step.step_quiet T hna).1
       exact ⟨fun ev hev => (by rw [hq] at hev; cases hev), fun _ dv hdv => ⟨fun _ => ⟨dv, by rw [hst]; exact hdv,
@@ -898,7 +898,7 @@ theorem state_keeps_fixed (chk : Checked P T v) (senv : ServiceEnv L v (shapes v
       exact quiet hacc hrec hnow
   · have hna : (step T v s x).outcome ≠ .accepted := by
       rcases halt with ⟨i, c, y, rfl⟩ | ⟨w, h⟩
-      · exact (Step.done_inv T (Step.query_done T s i c y)).2.2.1
+      · exact by obtain ⟨hl, -, hs⟩ := Step.query_done T s i c y; rw [hs]; exact hl.outcome_ne
       · rw [h]; simp
     exact quiet hna (by rw [hst]) (by rw [hst])
 
