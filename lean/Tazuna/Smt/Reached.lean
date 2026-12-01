@@ -385,6 +385,24 @@ theorem run_within (chk : Checked P T v) (he : v.Equivariant) (senv : ServiceEnv
     exact ih _ (step_inv T chk.reach s hinv x) (Step.step_supp T he hsupp hinv.below x hx) (step_invariants T s x hheld)
       (step_keys T s hkeys x) hxs (within_step chk senv hin hb hinv hsupp hheld hkeys hW x)
 
+/-- T4 behind one input kind's proved line about the target `g`: where every input kind's bound question has no model
+and every input and the initial state fit the slots, every state a run on valid inputs reaches from an initial state
+whose invariants hold is within the slots (`run_within`); where the kind's lines about `g` read proved too, no step its
+questions cover from such a state faults with a fault `g` covers. -/
+theorem line_proved (chk : Checked P T v) (he : v.Equivariant) (senv : ServiceEnv L v (shapes v))
+    (g : FaultTarget) (f : Fault) (hf : g.covers f = true) (hinit : Step.invariants (Step.State.init v) = [])
+    (h0 : initFits L v = true) (hin : inputsFit L v = true)
+    (hb : ∀ inp ∈ proveInputs v (shapes v) senv.nT (stateWidth v), BoundLine L T P v senv False inp)
+    (inp : SymInput v (shapes v) senv.nT) (hq : FaultLine L T P v senv g False inp)
+    (is : List (Input v)) (hvalid : Step.ValidRun T (Step.State.init v) is) :
+    Within L (shapes v) (run T v (Step.State.init v) is).1 ∧
+      ∀ x, Covered L T P v senv inp ((run T v (Step.State.init v) is).1.front x) x →
+        (step T v (run T v (Step.State.init v) is).1 x).outcome ≠ .fault f := by
+  obtain ⟨hinv, hsupp, hkeys, hheld⟩ := run_state chk he hinit is hvalid
+  exact ⟨run_within chk he senv hin hb hinit h0 is hvalid, fun x hcov =>
+    kind_fault chk senv g f hf hinv hsupp hkeys hheld x inp
+      (hq.imp_right fun ⟨a, ha, h⟩ => ⟨a, ha, h.imp_right False.elim⟩) hcov⟩
+
 /-- T4 for every run: where every input kind's lines about the target `g` read proved, the initial state fits the
 slots and every value an input can carry fits them, no step of any run on valid inputs from an initial state whose
 invariants hold faults with a fault `g` covers. The bound questions keep every state a run reaches within the slots (`run_within`), where the lines'

@@ -205,16 +205,14 @@ def TestKind.explanation : TestKind → Explanation
     [service, scenario, step, cause, what, handle, count, ms, rules]⟩
 
 def ProveKind.explanation : ProveKind → Explanation
-  | .proved => ⟨docOf% ProveKind.proved, .theorems [`Tazuna.Smt.faultVerdict_proved, `Tazuna.Smt.response_holds],
+  | .proved => ⟨docOf% ProveKind.proved, .theorems [`Tazuna.Smt.line_proved, `Tazuna.Smt.response_holds],
     questionFields ++ [assumes]⟩
   | .withinBounds => ⟨docOf% ProveKind.withinBounds,
-    .theorems [`Tazuna.Smt.faultVerdict_within, `Tazuna.Smt.run_lines, `Tazuna.Smt.response_scoped,
+    .theorems [`Tazuna.Smt.line_within, `Tazuna.Smt.run_lines, `Tazuna.Smt.response_scoped,
       `Tazuna.Smt.boundReached_iff],
     questionFields ++ [assumes, scope, widened]⟩
-  | .violated => ⟨docOf% ProveKind.violated,
-    .definitional "Lean evaluates the service's invariants at its initial state (`Step.invariants`), where every run \
-      starts",
-    questionFields ++ [fromField, state, Field.violated, assumes]⟩
+  | .violated => ⟨docOf% ProveKind.violated, initEvaluated, questionFields ++ [fromField, state, Field.violated, assumes]⟩
+  | .notViolated => ⟨docOf% ProveKind.notViolated, initEvaluated, questionFields ++ [assumes]⟩
   | .unproved => ⟨docOf% ProveKind.unproved,
     .theorems [`Tazuna.Smt.cti_sound, `Tazuna.Ir.step_settled, `Tazuna.Smt.resp_cti, `Tazuna.Ir.commute_violates],
     questionFields ++ [fromField, state, input, after, outcome, out, first, second,
@@ -222,6 +220,10 @@ def ProveKind.explanation : ProveKind → Explanation
   | .unreachable => ⟨docOf% ProveKind.unreachable, .theorems [`Tazuna.Smt.unshown_sound], [service, target, assumes]⟩
   | .unreachableWithinBounds => ⟨docOf% ProveKind.unreachableWithinBounds, .theorems [`Tazuna.Smt.unshown_within],
     [service, target, assumes, scope]⟩
+where
+  initEvaluated : Backing := .definitional
+    "Lean evaluates the service's invariants at its initial state (`Step.invariants`), where every run starts"
+
 
 def SearchKind.explanation : SearchKind → Explanation
   | .reached => ⟨docOf% SearchKind.reached,
@@ -291,8 +293,7 @@ def explanation : Kind → Explanation
   | budgetOver => ⟨docOf% Kind.budgetOver, .definitional "the line compares the run's measure with the model's budget",
     [Field.model, Field.measure, Field.spent, Field.atMost]⟩
   | unfinished => ⟨docOf% Kind.unfinished, .notAVerdict, [Field.cause, Field.targets]⟩
-  | final => ⟨docOf% Kind.final, .definitional
-      "it repeats the verdict of the target's last stage that judged it (finalKind): a prove verdict of a target a fault breaks is faultVerdict's, which the theorems behind Prove.proved and Prove.withinBounds read; any other is the kind of its stage's line, and Explore.inconclusive only where no stage judged the target",
+  | final => ⟨docOf% Kind.final, .theorems [`Tazuna.Smt.faultVerdict_proved, `Tazuna.Smt.faultVerdict_within],
       [Field.service, Field.target, Field.verdict]⟩
 
 /-- Every theorem `explain` names: lean/Tazuna/Axioms.lean fails the build unless each is one of its roots. -/

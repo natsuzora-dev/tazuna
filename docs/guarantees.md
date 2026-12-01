@@ -12,7 +12,7 @@ This page does not repeat it.
 
 | Code | Meaning |
 | --- | --- |
-| 0 | Every line is a success. `Prove.withinBounds`, `Prove.unreachable`, `Prove.unreachableWithinBounds`, `Explore.unreached`, `Explore.notViolated`, `Explore.pairUnseen`, `Explore.inconclusive` and `Search.unreached` count. |
+| 0 | Every line is a success. `Prove.notViolated`, `Prove.withinBounds`, `Prove.unreachable`, `Prove.unreachableWithinBounds`, `Explore.unreached`, `Explore.notViolated`, `Explore.pairUnseen`, `Explore.inconclusive` and `Search.unreached` count. |
 | 1 | A line is a violation: the initial state or a run from it breaks a target, or the run spent more than a budget. |
 | 2 | A line is not settled and none is a violation: undecided, `Prove.unproved` or `Search.unsettled`. |
 | 3 | The command did not run as asked, for a usage or system error. The spec is not judged. |

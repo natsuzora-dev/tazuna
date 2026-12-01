@@ -518,6 +518,9 @@ or within the bounds, and a response's whether its lines do. A commute line says
 def lineOf (m : RunModel) (unproved : List Target) (past : LineStep → Option (List Json)) (whole : List Json)
     (respLeft : Target → Bool) (widened : List (Target × List OwnName)) (firing : List String) :
     Report → Option (Kind × List (String × Json))
+  | .unsat s .init (some g) =>
+    some (.prove .notViolated, [("service", Json.str s), ("target", g.json), ("step", Json.str LineStep.init.text),
+      assumes .init g])
   | .unsat s step (some g) =>
     let common := [("service", Json.str s), ("target", g.json), ("step", Json.str step.text), assumes step g] ++
       widenedField g
@@ -545,14 +548,14 @@ where
     (widened.find? (·.1 == g)).toList.map fun (_, ws) => ("widened", Json.arr (ws.map (·.json)).toArray)
   /-- What a line's question assumes: for a step's, valid inputs (`Step.Assumption.validInputs`), which keep every
   name of a state below its counter as the question's state has them (`fault_sound`), the machines' firing bounds,
-  which the step keeps, and the invariants on the state before the step; for the initial state's, no input assumption,
-  as no input led there; for a commute line's, valid inputs, which `run_lines` rests on, and no invariant. -/
+  which the step keeps, and the invariants on the state before the step; for the initial state's, nothing, as Lean
+  evaluates the rule there; for a commute line's, valid inputs, which `run_lines` rests on, and no invariant. -/
   assumes (step : LineStep) (g : Target) : String × Json :=
     let held : List String := match g, step with
       | .commute .., _ => [Step.Assumption.validInputs.text]
       | .response _, _ => [Step.Assumption.validInputs.text] ++ firing ++
         nameSet ((unproved.filter (·.isInvariant)).map (·.text))
-      | _, .init => nameSet (((unproved.filter fun g' => g'.isInvariant && g' != g)).map (·.text))
+      | _, .init => []
       | _, _ => [Step.Assumption.validInputs.text] ++ firing ++
         nameSet (((unproved.filter fun g' => g'.isInvariant && g' != g)).map (·.text))
     ("assumes", Json.arr (held.map Json.str).toArray)

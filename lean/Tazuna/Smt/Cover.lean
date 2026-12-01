@@ -664,6 +664,56 @@ def FaultLine (L : Layout) (T : List TypeDecl) (P : List AnySite) (v : ServiceV)
     ∀ q ∈ qs, (∃ g', q.target = some g' ∧ g'.meets g = true) → Unsat L q.ask ∨ q.decided = true) ∧
     BoundLine L T P v senv F inp
 
+/-- T4 for one input kind's step: where the kind's lines about the target `g` read proved, or within the bounds where
+the step fits the slots, a step its questions cover, from a state whose names are below its counter, whose instances
+are at the keys `instances` gives and whose invariants hold, does not fault with a fault `g` covers. -/
+theorem kind_fault (chk : Checked P T v) (senv : ServiceEnv L v (shapes v)) (g : FaultTarget) (f : Fault)
+    (hf : g.covers f = true) {s : State v} (hinv : Step.Inv P s) (hsupp : Step.StateSupp s) (hkeys : Step.KeysOk T s)
+    (hheld : Step.invariants s = []) (x : Input v) (inp : SymInput v (shapes v) senv.nT)
+    (hq : FaultLine L T P v senv g (StepFits L T P v s x) inp) (hcov : Covered L T P v senv inp (s.front x) x) :
+    (step T v s x).outcome ≠ .fault f := by
+  obtain ⟨⟨gs, qs, hqs, htg⟩, a, ha, hor⟩ := hq
+  obtain ⟨hc, M, hM, hsel, hS, hxd, hcase, -⟩ := hcov
+  simp only [List.append_nil] at hM hsel
+  have hno : ∀ q ∈ qs, Unsat L q.ask ∨ q.decided = true → ∃ a ∈ q.script.asserts, ¬ Holds M a := fun q hq' hu =>
+    hu.elim (fun hu => hu.noModel_at (questions_tys L T P v senv hqs q hq') (questions_dts L T P v senv hqs q hq')
+      (questions_vars L T P v senv hqs q hq') M (fun n h => varSorted_of_sorted (hM n h)) hsel)
+      (fun hd => questions_decided L T P v senv hqs q hq' hd M)
+  obtain ⟨hr, hm, -⟩ := Step.front_fields s x
+  rw [← (Step.step_front (T := T) _ x).1]
+  refine question_fault chk senv inp hqs ha hS (Step.front_inv hinv x) (Step.front_supp hsupp x)
+    (Step.KeysOk.congr T hkeys hm hr) (by rw [Step.front_invariants]; exact hheld) hxd hcase ?_ g f hf
+    fun q hq' hg => hno q hq' (htg q hq' hg)
+  rcases hor with hb | hfit
+  · exact .inl (hb.noModel_at (stepAsk_tys L T P v senv ha _) (stepAsk_dts L T P v senv ha _)
+      (stepAsk_vars L T P v senv ha _) M (fun n h => varSorted_of_sorted (hM n h)) hsel)
+  · exact .inr (stepFits_front.2 hfit)
+
+/-- What a state a run on valid inputs reaches from an initial state whose invariants hold gives a step question: its
+names are below its counter, its instances are at their keys and its invariants hold. -/
+theorem run_state (chk : Checked P T v) (he : v.Equivariant) (hinit : Step.invariants (Step.State.init v) = [])
+    (is : List (Input v)) (hvalid : Step.ValidRun T (Step.State.init v) is) :
+    Step.Inv P (run T v (Step.State.init v) is).1 ∧ Step.StateSupp (run T v (Step.State.init v) is).1 ∧
+      Step.KeysOk T (run T v (Step.State.init v) is).1 ∧ Step.invariants (run T v (Step.State.init v) is).1 = [] := by
+  have hord : ∀ m ∈ v.machines, m.key.ordered T = true := fun m hm => (chk.keys m hm).2
+  exact ⟨run_inv T chk.reach _ Step.init_inv is,
+    Step.run_supp T he chk.reach _ Step.init_inv (Step.init_supp he) is hvalid,
+    run_keys T _ (Step.init_keys T hord chk.idle) is, Tazuna.Ir.run_invariants T _ is hinit⟩
+
+/-- T4 behind one input kind's within-the-bounds line about the target `g`: where the kind's lines read proved, or
+within the bounds where the step fits the slots, no step its questions cover, from a state a run on valid inputs
+reaches from an initial state whose invariants hold, faults with a fault `g` covers. The initial state's line is the
+`hinit` it rests on. -/
+theorem line_within (chk : Checked P T v) (he : v.Equivariant) (senv : ServiceEnv L v (shapes v))
+    (g : FaultTarget) (f : Fault) (hf : g.covers f = true) (hinit : Step.invariants (Step.State.init v) = [])
+    (is : List (Input v)) (hvalid : Step.ValidRun T (Step.State.init v) is) (x : Input v)
+    (inp : SymInput v (shapes v) senv.nT)
+    (hq : FaultLine L T P v senv g (StepFits L T P v (run T v (Step.State.init v) is).1 x) inp)
+    (hcov : Covered L T P v senv inp ((run T v (Step.State.init v) is).1.front x) x) :
+    (step T v (run T v (Step.State.init v) is).1 x).outcome ≠ .fault f :=
+  let ⟨hinv, hsupp, hkeys, hheld⟩ := run_state chk he hinit is hvalid
+  kind_fault chk senv g f hf hinv hsupp hkeys hheld x inp hq hcov
+
 /-- T4: where every input kind's lines about the target `g` read proved, or within the bounds where the step fits the
 slots, no step of a run on valid inputs from an initial state whose invariants hold faults with a fault `g` covers,
 wherever the state the run reached and the input fit the slots. A fault names every rule the step breaks, so this
@@ -676,28 +726,9 @@ theorem fault_sound (chk : Checked P T v) (he : v.Equivariant) (senv : ServiceEn
     (hs : Within L (shapes v) (run T v (Step.State.init v) is).1) (hx : (inputVals L chk.callerData x).isSome) :
     (step T v (run T v (Step.State.init v) is).1 x).outcome ≠ .fault f := by
   obtain ⟨ivs, hivs⟩ := Option.isSome_iff_exists.1 hx
-  have hord : ∀ m ∈ v.machines, m.key.ordered T = true := fun m hm => (chk.keys m hm).2
-  have hsupp := Step.run_supp T he chk.reach _ Step.init_inv (Step.init_supp he) is hvalid
-  have hkeys := run_keys T _ (Step.init_keys T hord chk.idle) is
-  have hinv := run_inv T chk.reach _ Step.init_inv is
-  have hheld := Tazuna.Ir.run_invariants T _ is hinit
+  obtain ⟨hinv, hsupp, hkeys, hheld⟩ := run_state chk he hinit is hvalid
   rcases covered_front chk senv hkeys hs x hivs with ⟨inp, hmem, hcov⟩ | h
-  · obtain ⟨⟨gs, qs, hqs, htg⟩, a, ha, hor⟩ := hq inp hmem
-    obtain ⟨hc, M, hM, hsel, hS, hxd, hcase, -⟩ := hcov
-    simp only [List.append_nil] at hM hsel
-    have hno : ∀ q ∈ qs, Unsat L q.ask ∨ q.decided = true → ∃ a ∈ q.script.asserts, ¬ Holds M a := fun q hq' hu =>
-      hu.elim (fun hu => hu.noModel_at (questions_tys L T P v senv hqs q hq') (questions_dts L T P v senv hqs q hq')
-        (questions_vars L T P v senv hqs q hq') M (fun n h => varSorted_of_sorted (hM n h)) hsel)
-        (fun hd => questions_decided L T P v senv hqs q hq' hd M)
-    obtain ⟨hr, hm, -⟩ := Step.front_fields (run T v (Step.State.init v) is).1 x
-    rw [← (Step.step_front (T := T) _ x).1]
-    refine question_fault chk senv inp hqs ha hS (Step.front_inv hinv x) (Step.front_supp hsupp x)
-      (Step.KeysOk.congr T hkeys hm hr) (by rw [Step.front_invariants]; exact hheld) hxd hcase ?_ g f hf
-      fun q hq' hg => hno q hq' (htg q hq' hg)
-    rcases hor with hb | hfit
-    · exact .inl (hb.noModel_at (stepAsk_tys L T P v senv ha _) (stepAsk_dts L T P v senv ha _)
-        (stepAsk_vars L T P v senv ha _) M (fun n h => varSorted_of_sorted (hM n h)) hsel)
-    · exact .inr (stepFits_front.2 hfit)
+  · exact kind_fault chk senv g f hf hinv hsupp hkeys hheld x inp (hq inp hmem) hcov
   · exact h.1 f
 
 end

@@ -130,16 +130,21 @@ elab "#check_tazuna_reach" : command => do
     -- In a checked service's layout, a state within the slots embeds, so a script without a model has no state within
     -- the bounds.
     ``Tazuna.Smt.embedState_ofService,
-    -- T4 (Prove.withinBounds), read from the answers: where `faultVerdict` reads a target as proved or within the
-    -- bounds from statuses that read the service's questions, every input kind's question about a rule that meets
-    -- it is unsat or false by its terms (`questions_decided`), and no step within the slots of a run on valid inputs
+    -- T4 per line (Prove.proved and Prove.withinBounds of a target a fault breaks): one input kind's lines speak of
+    -- the steps its questions cover, from a state a run on valid inputs reaches from an initial state whose invariants
+    -- hold (`kind_fault`, as `fault_sound` uses it), and of every such state where every bound question is unsat and
+    -- every input and the initial state fit (`run_within`).
+    ``Tazuna.Smt.line_within, ``Tazuna.Smt.line_proved,
+    -- T4 (Target.final's within the bounds), read from the answers: where `faultVerdict` reads a target as proved or
+    -- within the bounds from statuses that read the service's questions, every input kind's question about a rule
+    -- that meets it is unsat or false by its terms (`questions_decided`), and no step within the slots of a run on valid inputs
     -- from an initial state whose invariants hold faults naming it (`fault_sound`). Valid inputs keep every name below
     -- the counter (`Step.run_supp`), and every step keeps each machine's instances at the keys `instances` gives at
     -- the records (`Step.KeysOk`), as the questions assume of their state.
     ``Tazuna.Smt.faultVerdict_within,
-    -- T4 for every run (Prove.proved), read from the answers: where `faultVerdict` reads a target as proved, every
-    -- bound question is unsat and every input and the initial state fit, so no step of any run on valid inputs from an
-    -- initial state whose invariants hold faults naming it (`proved_sound`; the bound questions keep every reached
+    -- T4 for every run (Target.final's proved), read from the answers: where `faultVerdict` reads a target as proved,
+    -- every bound question is unsat and every input and the initial state fit, so no step of any run on valid inputs
+    -- from an initial state whose invariants hold faults naming it (`proved_sound`; the bound questions keep every reached
     -- state within the slots, `run_within`, by induction over the run).
     ``Tazuna.Smt.faultVerdict_proved,
     -- The targets a fault breaks, read off the declarations, miss no rule a step's fault names, nor the cascade bound.

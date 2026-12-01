@@ -42,6 +42,9 @@ inductive Tazuna.ProveKind : Type
   /-- The initial state breaks the target, an invariant of the service: every run starts there, so the line needs no
   search. -/
   | violated
+  /-- The initial state keeps the target, an invariant of the service. The line speaks of that one state, where every
+  run starts; the step lines speak of the steps from it. -/
+  | notViolated
   /-- A state of the right shape whose invariants hold, and an input whose step from it breaks the target; for a
   response, also the trigger whose deadline the step breaks and which part it breaks. A counterexample to induction,
   not a violation: no run may reach the state. For a target a fault breaks (an invariant, an `ensures` rule, an own
@@ -201,7 +204,9 @@ inductive Tazuna.Kind : Type
   | unfinished
   /-- A target's verdict as the run leaves it. A command ends with one such line per target a stage it ran judged or
   explore took, after every other line, and none for a target `--only` kept only some lines of or the run left
-  unfinished. -/
+  unfinished. It repeats the verdict of the last stage that judged the target: for a target a fault breaks, `prove`'s
+  is the one every input kind's lines and the initial state's come to together; any other is its stage's line's
+  kind. -/
   | final
 
 namespace Tazuna
@@ -369,7 +374,7 @@ def exit : Kind → Exit
   | test .passed | test .written => .ok
   | test .changed | test .badStep => .violation
   | checkPassed | verifyPassed | explain | version => .ok
-  | prove .proved | prove .withinBounds | prove .unreachable | prove .unreachableWithinBounds => .ok
+  | prove .proved | prove .withinBounds | prove .notViolated | prove .unreachable | prove .unreachableWithinBounds => .ok
   | prove .violated => .violation
   | prove .unproved => .undecided
   | search .reached | search .unreached => .ok
