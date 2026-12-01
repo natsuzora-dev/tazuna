@@ -1,5 +1,4 @@
-//// What the shop's services share: who calls them, an order line, and the
-//// events each service's source carries for the others.
+//// The events each service's source carries for the others.
 ////
 //// Orders owns the source `order`. In the running shop it asks inventory to
 //// hold stock by publishing `OrderPlaced` there, asks payments to charge the
@@ -10,12 +9,6 @@
 
 import tazuna.{type Id}
 import tazuna/bag.{type Bag}
-
-/// Who sends a request from outside: a shopper, or a member of staff.
-pub type Caller {
-  Customer
-  Staff
-}
 
 /// So many units of one product, named by its SKU.
 pub type Line {

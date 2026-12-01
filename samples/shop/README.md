@@ -28,7 +28,7 @@ So is an order whose stock is short or whose payment fails, and the customer may
 When an order is cancelled, inventory puts its stock back on the shelf, and payments refunds the charge if the gateway took the money.
 The gateway may take the money after the order was cancelled, so payments refunds a late charge too.
 
-Each service is one module in `spec/src/shop_spec/`, and `shared.gleam` holds the types they share:
+Each service is one module in `spec/src/shop_spec/` that lists its parts, and the directory of the same name holds the parts by role: `state.gleam` the records, the events and `apply`, `commands.gleam` the commands and queries, and `machines.gleam`, `reactions.gleam`, `responses.gleam` and `scenarios.gleam` where the service has them. Each external is a module too, `mailer.gleam` and `payment_gateway.gleam`, and `caller.gleam` and `events.gleam` hold what the services share:
 
 - `orders.gleam` keeps the orders and the price list. Staff run `set price`, and customers run `place order`, `cancel order`, and the query `order status`. The machine `payment deadline` has one instance per open order and cancels the order when its time to pay runs out. The reaction `checkout` turns the news from inventory and payments into the service's own commands, `request payment`, `confirm`, and `cancel for`, and asks the external `mailer` to mail the customer.
 - `inventory.gleam` keeps the units on the shelf per product and the lines held for each open order. Staff run `restock`. The reaction `holding` runs the own command `hold` for each order placed.

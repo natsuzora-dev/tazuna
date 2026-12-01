@@ -2,7 +2,9 @@
 //// and payments charges customers at the payment gateway.
 
 import shop_spec/inventory
+import shop_spec/mailer
 import shop_spec/orders
+import shop_spec/payment_gateway
 import shop_spec/payments
 import tazuna
 
@@ -13,15 +15,7 @@ pub fn spec() -> tazuna.Spec {
       tazuna.erase_service(inventory.service()),
       tazuna.erase_service(payments.service()),
     ],
-    externals: [
-      tazuna.external(name: "mailer", declares: [
-        tazuna.declare_external_command(orders.send_mail()),
-      ]),
-      tazuna.external(name: "payment gateway", declares: [
-        tazuna.declare_external_command(payments.charge()),
-        tazuna.declare_external_command(payments.refund()),
-      ]),
-    ],
+    externals: [mailer.external(), payment_gateway.external()],
   )
 }
 
