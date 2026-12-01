@@ -54,7 +54,7 @@ theorem known_ids {shown : List (Term × Term)} {seen : List IdV} (hs : IdsExact
   (knownT_iff hs (decode_rel t _ y hy)).1 hk i ((idsOf_down T hd y i).1 hi)
 
 /-- A decoded input whose names and `knownT` terms hold is one `Input.Shown` allows: valid, carrying only ids from
-outside or shown. An answer to no request is no such input, since it always faults. -/
+outside or shown. An answer to no request is no such input, since it is refused. -/
 theorem input_shown (hL : SortedLayout L) (T : List TypeDecl) {hc : v.caller.isData = true} {n : Nat}
     {inp : SymInput v (shapes v) n} {fresh valid : Term} {s : State v} {shown : List (Term × Term)} {seen : List IdV}
     (hn : fresh.denote M = .int (Int.ofNat s.fresh)) (hvt : inp.validT L fresh = .ok valid) (hH : Holds M valid)

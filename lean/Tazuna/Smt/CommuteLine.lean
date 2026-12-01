@@ -5,9 +5,9 @@ import Tazuna.Smt.LayoutCovers
 /-! What a commute line's answers say of a state: the two effects of its kinds commute from every step in progress whose
 state fits the slots and whose two effects some value codes (`commutes_at`). The state's values and the two effects'
 make a model of the question's variables (`coverModel`), as for the step questions, so the per-model theorem
-(`commute_sound`) applies. A line reads `Prove.proved` when both questions are unsat; `Prove.withinBounds` when only the
-target question is, which says the same where the codes of the two kinds and of `apply` fit (`CommuteCodesFit`) and
-every internal step the two orders run fits (`CommuteFits`). -/
+(`commute_sound`) applies. An unsat target question says so where the bound question is unsat too, or where the codes
+of the two kinds and of `apply` fit (`CommuteCodesFit`) and every internal step the two orders run fits
+(`CommuteFits`). Either way the line reads `Prove.withinBounds` (`CommuteVerdict`). -/
 
 namespace Tazuna.Smt
 

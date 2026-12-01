@@ -4,7 +4,7 @@ import Tazuna.Smt.MachineReactExact
 /-! The machines' part of an event: every machine reacts to the event on the records after it (`encodeReact`),
 yielding its new instance table and its start slots, the effects its instances start, which `Tazuna.Smt.Reactions`
 writes into the pending table with the reactions' requests. Instance invariants are checked once, on the tables a step
-ends with (`encodeInstChecks`), machines in declaration order and instances in key order, so an event list or a
+ends with (`encodeInstChecks`), machines in name order and instances in key order, so an event list or a
 cascade of firing rounds checks them where the step does: at the end. Each condition is exact: it holds exactly when
 the functions the step applies fit the layout's slot counts (each machine's reaction by `react_exact`, the instance
 checks every instance's invariants on the tables after the step). -/

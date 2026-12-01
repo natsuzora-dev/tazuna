@@ -36,7 +36,7 @@ inductive Tazuna.ProveKind : Type
   tables, bags and list types, and its pending requests where it sends any), the same for every run. For a response,
   the same of every run whose steps' evaluation, the response's functions' included, stays within the slots. For a
   commute target, the two orders end
-  alike wherever every order of the cascade stays within the slots, which no theorem yet shows, so a commute line
+  alike wherever every order of the cascade stays within the slots, which no question proves, so a commute line
   names every bound of the service and never reads proved. -/
   | withinBounds
   /-- The initial state breaks the target, an invariant of the service: every run starts there, so the line needs no

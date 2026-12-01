@@ -24,7 +24,7 @@ variable {v : ServiceV} {shs : List (PendingShape v.event)} {n : Nat}
 /-- The input kinds a step of an unrolled run can take, each with how many constants its terms take and its terms
 from a given constant on: each command, each query (which writes nothing, but answers), an answer at each pending
 shape and slot where requests can wait (`answers`), each subscription, a clock line that names no
-timer, and one per machine with a timer that names one of its instances. An answer that matches no request always faults, so it is no
+timer, and one per machine with a timer that names one of its instances. An answer that matches no request is refused, so it is no
 kind. -/
 def unrollKinds (v : ServiceV) (shs : List (PendingShape v.event)) (n : Nat) (answers : Bool) :
     List (Nat × (Nat → SymInput v shs n)) :=
@@ -91,7 +91,7 @@ def FinishOut.ok {v : ServiceV} (fo : FinishOut v) : Term :=
 
 /-- What a step of the kind does to the state `S`, read off its terms: whether it takes place (neither faults nor is
 refused, `Outcome.taken`), and the state after it where it does. Where the step reaches its end the state is the
-end's; elsewhere it is Invalid or rejected (a command's still takes a counter) or a query, and the state stays. An
+end's; elsewhere it is Invalid, rejected (a command's still takes a counter), refused or a query, and the state stays. An
 answer that breaks its request's rules and a clock line the state does not enable are refused, so no run takes them. -/
 def StepOut.after {v : ServiceV} {n : Nat} (S : SymState v) :
     (inp : SymInput v (shapes v) n) → StepOut v inp.stepKind → Term × SymState v

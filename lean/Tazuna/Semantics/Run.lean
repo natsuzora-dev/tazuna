@@ -36,7 +36,7 @@ theorem _root_.Tazuna.Ir.Outcome.taken_fault {o : Outcome} (h : o.taken = true) 
 
 /-- Every step of the run takes place: none faults, none is refused. A fault is a spec bug that prove reports on its
 own, and a search over runs leaves runs through one out; a refused input leaves the state as it was and shows no out
-line, so leaving it out loses no state and no line. -/
+line (`step_refused`), so leaving it out loses no state and no line. -/
 abbrev TakenRun : State v → List (Input v) → Prop := EachStep T fun s x => (step T v s x).outcome.taken = true
 
 /-- The ids an input carries, in the order its in line writes them: a request's caller and input, an answer's value,

@@ -4,7 +4,7 @@ import Tazuna.Smt.EncodeExact
 import Tazuna.Semantics.Start
 
 /-! Writing the requests a step starts into the pending table. The step writes each effect at the next wire id, in
-its order (machines in declaration order, instances in key order), and sends it as an out line. The
+its order (machines in name order, instances in key order), and sends it as an out line. The
 encoding ranks each machine's start slots (`rankStarts`) after the ids of the machines before it, writes each flagged
 slot's entry (`entryT`) and moves the new entries into the pending table's free slots (`moveAll`). Pending ids are
 distinct and below the next id in every state a step reaches (`Step.Inv`), so the new ids collide with none. -/

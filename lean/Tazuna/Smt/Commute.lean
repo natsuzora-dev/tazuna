@@ -7,7 +7,7 @@ import Tazuna.Smt.DecodeRel
 
 /-! The question T5 asks of a listed commute target (`Step.Commutes`, `Layout.commutePlaces`): from a symbolic state,
 the first effect runs then the second (order A), each internal step encoded for its kind, and A is compared with the
-other order. The two orders commute when the first does not fault, or when the second faults first and still faults
+other order. The two orders commute when the first faults, or when the second faults first and still faults
 after it, or when both orders fault, or when A's result is the other order's up to renaming the names the two effects made
 (`Step.Same`). That renaming keeps or swaps the two effects' counters and maps the wire ids the two effects sent one to one, so
 the question compares A with two runs of the other order, each with every counter kept: the canonical order, where
@@ -906,8 +906,8 @@ theorem commute_codes {P : List AnySite} {senv : ServiceEnv L v (shapes v)} {S :
   exact ⟨fun ⟨a, b, c, _, _⟩ => ⟨a, b, c⟩, fun ⟨a, b, c⟩ => ⟨a, b, c, c, b⟩⟩
 
 /-- What a commute line's answers say, whichever verdict it reads: its target question is unsat or the two kinds are alone
-(`Layout.alone`), and its bound question is unsat (`Prove.proved`) or its codes fit and `F` holds, the fit of the steps
-the line's scope names (`Prove.withinBounds`). -/
+(`Layout.alone`), and its bound question is unsat or its codes fit and `F` holds, the fit of the steps the line's scope
+names. The line reads `Prove.withinBounds` either way (`CommuteVerdict`). -/
 def CommuteLine (L : Layout) (T : List TypeDecl) (P : List AnySite) (v : ServiceV) (senv : ServiceEnv L v (shapes v))
     (F : Prop) (p : OwnPlace L v.event × OwnPlace L v.event) : Prop :=
   ∃ bq tq, commuteQuestions L T P v senv p.1 p.2 = .ok (bq, tq) ∧ (Unsat L tq ∨ L.alone P v senv p.1 p.2 = true) ∧
@@ -1100,8 +1100,8 @@ def WitFamily (v : ServiceV) (Mw : (Nat → Nat) → Model) : Prop :=
     (∀ ws n, n < commuteVar v + 2 → (Mw ws).vars n = (Mw (fun _ => 0)).vars n) ∧
     ∀ ws i, i < 6 → (Mw ws).vars (commuteVar v + 2 + i) = .int (ws i)
 
-/-- T5's commute hypothesis from a commute line: where it reads proved, or within the bounds and the two orders fit the
-slots, the two effects of the target's kinds commute from every step in progress whose state models' values decode to,
+/-- T5's commute hypothesis from a commute line: where its bound question is unsat, or its codes fit and the two orders
+fit the slots, the two effects of the target's kinds commute from every step in progress whose state models' values decode to,
 with its pending ids below its next id and its names below its counter, and which relates to itself under every
 renaming keeping its counters. The models differ only in the question's index variables (`WitFamily`); at the one
 whose index values name, for each multiset comparison, a slot whose item the two runs hold a different number of

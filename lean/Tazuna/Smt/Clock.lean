@@ -781,8 +781,8 @@ def ClockOut.Rel (M : Model) (L : Layout) (T : List TypeDecl) {v : ServiceV} (sh
 
 /-- A clock line: where the codes' conditions hold, the condition holds exactly when, for a time not before the
 state's, the timers' and the firing's functions fit and, where the line's timer fires, the step's end fits; wherever
-it holds, a time before the state's is Invalid, a timer the line names that no instance holds due is Invalid, and
-otherwise time moves to the line's, the timer fires and the step ends as its end terms say (`Finished`), the cascade
+it holds, the line is refused for a time before the state's (`clockBackwards`), for a time past a waiting timer's
+firing bound (`timerLate`) and for a timer it names that no instance holds due (`timerNotDue`), and otherwise time moves to the line's, the timer fires and the step ends as its end terms say (`Finished`), the cascade
 it starts waiting only on own effects the own slots code. -/
 theorem clock_encode {P : List AnySite} (chk : Checked P T v)
     {shs : List (PendingShape v.event)} (hshs : ∀ sh ∈ shs, sh.InSites P) (hshp : ShapesHold shs v.declared)

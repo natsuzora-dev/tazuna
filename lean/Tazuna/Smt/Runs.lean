@@ -127,8 +127,8 @@ theorem begins_live {P : List AnySite} {T : List TypeDecl} (chk : Checked P T v)
 whose datatypes have sorts (as the service's, `sorted_ofParts`), take a run from the initial state on valid inputs. Every cascade a step of the run starts, at a state and an input within the
 slots, ends in every order as `settle` does, up to renaming the names the cascade made, or both fault, wherever every
 step in progress it reaches in any order fits the slots, every input kind's step line reads proved or within the
-bounds where the step fits (`BoundLine`), and every listed commute target reads proved or within the bounds where
-the cascade fits (`CommuteLine`, `CascadeFits`), or no input kind's cascade has the two waiting together (`CommuteOk`,
+bounds where the step fits (`BoundLine`), and every listed commute target's bound question is unsat or its codes fit
+and the cascade fits (`CommuteLine`, `CascadeFits`), or no input kind's cascade has the two waiting together (`CommuteOk`,
 `Layout.apart`, `Layout.alone`). -/
 theorem run_lines (c : CheckedSpec) (hv : v ∈ c.spec.services) (hL : SortedLayout L) (senv : ServiceEnv L v (shapes v))
     (hinit : Step.invariants (Step.State.init v) = [])
