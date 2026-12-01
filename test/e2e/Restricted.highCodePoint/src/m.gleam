@@ -35,6 +35,10 @@ fn greeting() -> String {
   "\u{30000}"
 }
 
+fn farewell() -> String {
+  "\u{30001}"
+}
+
 fn counter() -> tazuna.Service(Records) {
   tazuna.service(
     name: "counter",

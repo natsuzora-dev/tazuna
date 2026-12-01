@@ -140,15 +140,16 @@ def table : Json := constant "m.table" (tupT [subT, I]) (tuple 30 15 (tupT [subT
 def wellTyped : Json := program [box, shape]
   (wellTypedFns ++ [function "m.main" [] S (str 25 3 "\"a\\u{1F600}\\n\\\"\"") 25]) [table]
 
-def loaded (rootTy : Ty) (j : Json) : Except Elab.LoadError (Program rootTy) := do Load.loadRoot rootTy (← Load.read j)
+def loaded (rootTy : Ty) (j : Json) : Except (List Elab.LoadError) (Program rootTy) := do
+  Load.loadRoot rootTy (← Load.one (Load.read j))
 
 -- Message text: an error without a file prints `?`.
 set_option linter.tazuna.silentDefault false in
-/-- The message of a refused IR with its position, or `accepted`. -/
+/-- The messages of a refused IR with their positions, one per line, or `accepted`. -/
 def verdict (rootTy : Ty) (j : Json) : String :=
   match loaded rootTy j with
   | .ok _ => "accepted"
-  | .error e =>
+  | .error es => "\n".intercalate <| es.map fun e =>
     let place := match e.pos with | some p => s!"{e.file.getD "?"}:{p.line}:{p.col}: " | none => ""
     place ++ e.message
 

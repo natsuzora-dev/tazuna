@@ -123,8 +123,8 @@ def checkedOf {r : Ir.Ty} (p : Ir.Program r) (s : Ir.SpecV) (modelFindings : Lis
 rule; otherwise none, and the lines are printed. -/
 def loadSpecOf (j : Json) : Cmd (Option Ir.CheckedSpec) := do
   match Ir.Load.load j with
-  | .error e =>
-    invalidIr e
+  | .error es =>
+    es.forM invalidIr
     return none
   | .ok p =>
     have hreach : ∀ v ∈ (p.eval ()).services, v.Reach p.defs.sites := Ir.Program.reach p () trivial
@@ -152,8 +152,8 @@ def CheckedModel.bounds (cm : CheckedModel) (v : Ir.ServiceV) (hv : v ∈ cm.che
 its bounds; none where it does not load or breaks a rule, and the lines are printed, each naming the model. -/
 def loadNamedModel (j : Json) (name : String) : Cmd (Option CheckedModel) := do
   match Ir.Load.loadModel j name with
-  | .error e =>
-    invalidIr e
+  | .error es =>
+    es.forM invalidIr
     return none
   | .ok (_, p) =>
     let m : Ir.ModelV := (p.eval ()).2.1

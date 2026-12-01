@@ -19,7 +19,7 @@ An `Int` has no bound, division truncates, and `x / 0` is 0 (`Gleam.div_zero` an
 
 A spec states what a service does at its boundary: the commands and queries it takes, its answers, the messages it exchanges with other services, and when each happens.
 A construct belongs in a spec only if Lean can run it, encode it exactly as SMT, and prove the encoding.
-Anything else is a `Restricted.*` line that names the construct, such as a `Float` or a recursive function: the converter reports what it reads off the syntax, and Lean what depends on types, such as `==` on a type that holds functions.
+Anything else is a `Restricted.*` line that names the construct, such as a `Float` or a recursive function: the converter reports what it reads off the syntax, and Lean what depends on types, such as `==` on a type that holds functions. Each reports every top-level definition's first such construct, not only the spec's first, as a compiler goes on to the next definition after an error.
 The rule is about the data, not the subject.
 Business rules are the usual content of a spec, and a lease or lock protocol fits as well, but prices computed in `Float` do not.
 
