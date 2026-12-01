@@ -15,7 +15,7 @@ import {
   mappings,
   type RequestOp,
   type ServiceMapping,
-  specAddress,
+  specMail,
   webhookRoute,
 } from "./mapping.ts";
 
@@ -195,7 +195,7 @@ export function recordMailer(mailer: Mailer, recorder: Recorder): Mailer {
         external: "mailer",
         name: "send",
         id: `mail-${++sent}`,
-        input: { tag: "Mail", to: specAddress(mail.to), subject: mail.subject },
+        input: specMail(mail, recorder.id),
       });
       return mailer.send(mail);
     },

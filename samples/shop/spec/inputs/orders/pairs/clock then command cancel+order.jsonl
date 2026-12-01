@@ -9,4 +9,4 @@
 {"caller":{"tag":"Customer"},"id":"3","in":"request","input":{"fresh":"id1"},"name":"cancel order","time":1}
 {"out":"answer","outcome":"accepted","time":1,"to":"3"}
 {"out":"event","time":1,"value":{"order":{"fresh":"id1"},"reason":{"tag":"ByCustomer"},"tag":"Voided"}}
-{"external":"mailer","id":"r1","input":{"subject":"Your order is cancelled","tag":"Mail","to":"MUG"},"name":"send","out":"request","time":1}
+{"external":"mailer","id":"r1","input":{"about":{"order":{"fresh":"id1"},"tag":"OrderCancellation"},"tag":"Mail","to":"MUG"},"name":"send","out":"request","time":1}

@@ -68,7 +68,7 @@ describe("orders", () => {
     await deliver(shop, "payment.captured", order.id);
     const status = await shop.call("customer", "GET", `/api/orders/orders/${order.id}`);
     expect(status.body.status).toBe("confirmed");
-    expect(shop.mailer.sent).toMatchObject([{ to: "ann@example.com", subject: "Your order is confirmed" }]);
+    expect(shop.mailer.sent).toMatchObject([{ to: "ann@example.com", template: "order_confirmed" }]);
   });
 
   it("cancels an order that is not paid by its deadline, and no earlier", async () => {
@@ -84,7 +84,7 @@ describe("orders", () => {
     await shop.tick();
     const status = await shop.call("customer", "GET", `/api/orders/orders/${order.id}`);
     expect(status.body).toMatchObject({ status: "cancelled", cancelReason: "payment_timeout" });
-    expect(shop.mailer.sent).toMatchObject([{ to: "ann@example.com", subject: "Your order is cancelled" }]);
+    expect(shop.mailer.sent).toMatchObject([{ to: "ann@example.com", template: "order_cancelled" }]);
   });
 
   it("cancels an order for the customer while it is open", async () => {

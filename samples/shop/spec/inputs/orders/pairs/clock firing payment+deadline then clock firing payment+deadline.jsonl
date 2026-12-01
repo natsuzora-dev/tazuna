@@ -10,7 +10,7 @@
 {"out":"event","time":0,"value":{"email":"MUG","lines":[{"quantity":1,"sku":"MUG","tag":"Line"},{"quantity":1,"sku":"MUG","tag":"Line"}],"order":{"fresh":"id2"},"tag":"Placed","total":2}}
 {"in":"clock","key":{"fresh":"id1"},"machine":"payment deadline","time":900000}
 {"out":"event","time":900000,"value":{"order":{"fresh":"id1"},"reason":{"tag":"NotPaidInTime"},"tag":"Voided"}}
-{"external":"mailer","id":"r1","input":{"subject":"Your order is cancelled","tag":"Mail","to":"MUG"},"name":"send","out":"request","time":900000}
+{"external":"mailer","id":"r1","input":{"about":{"order":{"fresh":"id1"},"tag":"OrderCancellation"},"tag":"Mail","to":"MUG"},"name":"send","out":"request","time":900000}
 {"in":"clock","key":{"fresh":"id2"},"machine":"payment deadline","time":900000}
 {"out":"event","time":900000,"value":{"order":{"fresh":"id2"},"reason":{"tag":"NotPaidInTime"},"tag":"Voided"}}
-{"external":"mailer","id":"r2","input":{"subject":"Your order is cancelled","tag":"Mail","to":"MUG"},"name":"send","out":"request","time":900000}
+{"external":"mailer","id":"r2","input":{"about":{"order":{"fresh":"id2"},"tag":"OrderCancellation"},"tag":"Mail","to":"MUG"},"name":"send","out":"request","time":900000}

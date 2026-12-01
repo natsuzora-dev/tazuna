@@ -1,6 +1,7 @@
 // How each service's boundary reads in the spec's terms: which route is which command or query, which published
 // event is which spec event, and which gateway webhook is which answer. The app never sees these names.
 
+import type { Mail } from "../src/server/orders/index.ts";
 import type { WebhookEvent } from "../src/server/payments/index.ts";
 import { type Role, roles } from "../src/server/platform/session.ts";
 
@@ -82,6 +83,20 @@ const address = (spec: string) => `a${Buffer.from(spec).toString("hex")}@replay.
 export function specAddress(held: string): string {
   const hex = replayAddress.exec(held)?.[1];
   return hex === undefined ? held : Buffer.from(hex, "hex").toString();
+}
+
+const mailKinds: Record<Mail["template"], string> = {
+  order_confirmed: "OrderConfirmation",
+  order_cancelled: "OrderCancellation",
+};
+
+/** The spec's mail for one the app sends: who to, and what about, without the template's wording. */
+export function specMail(mail: Mail, id: IdOf): Json {
+  return {
+    tag: "Mail",
+    to: specAddress(mail.to),
+    about: { tag: mailKinds[mail.template], order: id(mail.values.orderId) },
+  };
 }
 
 function aboutOrder(type: string, source: string, publisher: string, specTag: string, wrap: string): Inbound {

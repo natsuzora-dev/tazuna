@@ -57,6 +57,8 @@ The knowledge a spec needs comes in three kinds, and each has one place:
 
 For the inputs of any log, the spec gives exactly one set of outputs.
 That makes the spec a test oracle, so `verify` can compare an implementation's log with it.
+So a value on a log line holds no wording that may change.
+The shop sample's mail is `Mail(to, about: OrderConfirmation(order))`, and the mail provider's template holds the text.
 If an outcome depended on an order nobody wrote, the spec and an implementation could disagree for a reason nobody wrote down.
 
 So a spec cannot read an order it does not own:

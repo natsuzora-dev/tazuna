@@ -11,6 +11,6 @@ export class LoggingMailer implements Mailer {
 
   async send(mail: Mail) {
     this.sent.push(mail);
-    this.#log(`mail to ${mail.to}: ${mail.subject}`);
+    this.#log(`mail to ${mail.to}: ${mail.template} ${JSON.stringify(mail.values)}`);
   }
 }

@@ -7,5 +7,5 @@
 {"out":"event","time":0,"value":{"email":"MUG","lines":[{"quantity":1,"sku":"MUG","tag":"Line"},{"quantity":1,"sku":"MUG","tag":"Line"}],"order":{"fresh":"id1"},"tag":"Placed","total":2}}
 {"in":"clock","key":{"fresh":"id1"},"machine":"payment deadline","time":900000}
 {"out":"event","time":900000,"value":{"order":{"fresh":"id1"},"reason":{"tag":"NotPaidInTime"},"tag":"Voided"}}
-{"external":"mailer","id":"r1","input":{"subject":"Your order is cancelled","tag":"Mail","to":"MUG"},"name":"send","out":"request","time":900000}
+{"external":"mailer","id":"r1","input":{"about":{"order":{"fresh":"id1"},"tag":"OrderCancellation"},"tag":"Mail","to":"MUG"},"name":"send","out":"request","time":900000}
 {"in":"answer","ok":null,"time":900000,"to":"r1"}

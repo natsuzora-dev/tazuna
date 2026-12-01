@@ -9,4 +9,4 @@
 {"in":"event","name":"stock","source":"inventory","time":1,"value":{"order":{"fresh":"id1"},"tag":"OutOfStock"}}
 {"out":"event","time":1,"value":{"news":{"order":{"fresh":"id1"},"tag":"OutOfStock"},"tag":"StockNews"}}
 {"out":"event","time":1,"value":{"order":{"fresh":"id1"},"reason":{"tag":"NoStock"},"tag":"Voided"}}
-{"external":"mailer","id":"r1","input":{"subject":"Your order is cancelled","tag":"Mail","to":"MUG"},"name":"send","out":"request","time":1}
+{"external":"mailer","id":"r1","input":{"about":{"order":{"fresh":"id1"},"tag":"OrderCancellation"},"tag":"Mail","to":"MUG"},"name":"send","out":"request","time":1}

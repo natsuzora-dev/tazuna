@@ -10,4 +10,4 @@
 {"out":"event","time":0,"value":{"amount":2,"order":{"fresh":"id1"},"tag":"PaymentRequested"}}
 {"in":"clock","key":{"fresh":"id1"},"machine":"payment deadline","time":900000}
 {"out":"event","time":900000,"value":{"order":{"fresh":"id1"},"reason":{"tag":"NotPaidInTime"},"tag":"Voided"}}
-{"external":"mailer","id":"r1","input":{"subject":"Your order is cancelled","tag":"Mail","to":"MUG"},"name":"send","out":"request","time":900000}
+{"external":"mailer","id":"r1","input":{"about":{"order":{"fresh":"id1"},"tag":"OrderCancellation"},"tag":"Mail","to":"MUG"},"name":"send","out":"request","time":900000}

@@ -27,10 +27,11 @@ const moves = {
   cancel: { from: openStatuses, to: "cancelled" },
 } as const satisfies Record<string, { from: readonly OrderStatus[]; to: OrderStatus }>;
 
+/** A mail the provider writes from one of its templates, which hold the wording, and the values it fills in. */
 export interface Mail {
   to: string;
-  subject: string;
-  text: string;
+  template: "order_confirmed" | "order_cancelled";
+  values: { orderId: string; total: number };
 }
 
 export interface Mailer {
@@ -62,12 +63,13 @@ export function createOrders({ db, clock, mailer }: { db: OrdersDb; clock: Clock
     return true;
   }
 
-  function mail(order: OrderRow, subject: string) {
-    const text = `${subject}. Order ${order.id}, total ${(order.totalCents / 100).toFixed(2)}.`;
-    mailer.send({ to: order.email, subject, text }).catch((error) => console.error("mail not sent", error));
+  function mail(order: OrderRow, template: Mail["template"]) {
+    mailer
+      .send({ to: order.email, template, values: { orderId: order.id, total: order.totalCents } })
+      .catch((error) => console.error("mail not sent", error));
   }
 
-  const mailCancelled = (order: OrderRow) => mail(order, "Your order is cancelled");
+  const mailCancelled = (order: OrderRow) => mail(order, "order_cancelled");
 
   /** Cancels an open order for one of the shop's reasons, and tells the customer. */
   function cancelFor(orderId: string, reason: CancelReason) {
@@ -173,7 +175,7 @@ export function createOrders({ db, clock, mailer }: { db: OrdersDb; clock: Clock
         emit(tx, { type: "order.confirmed", payload: { orderId } });
         return order;
       });
-      if (confirmed) mail(confirmed, "Your order is confirmed");
+      if (confirmed) mail(confirmed, "order_confirmed");
     },
 
     paymentFailed: (orderId: string) => cancelFor(orderId, "payment_failed"),

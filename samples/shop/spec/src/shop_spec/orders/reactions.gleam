@@ -1,6 +1,8 @@
 import gleam/option.{None, Some}
 import shop_spec/events
-import shop_spec/mailer.{Mail}
+import shop_spec/mailer.{
+  type MailKind, Mail, OrderCancellation, OrderConfirmation,
+}
 import shop_spec/orders/commands.{Cancellation}
 import shop_spec/orders/state.{
   type Records, NoStock, Paid, PaymentNews, PaymentRefused, StockNews, Voided,
@@ -41,9 +43,9 @@ pub fn checkout() -> tazuna.Reaction(Records, state.Event) {
           on_answer: fn(_answer) { [] },
         ),
       ]
-      Paid(order) -> mail_about(ctx.records, order, "Your order is confirmed")
+      Paid(order) -> mail_about(ctx.records, order, OrderConfirmation(order))
       Voided(order, _reason) ->
-        mail_about(ctx.records, order, "Your order is cancelled")
+        mail_about(ctx.records, order, OrderCancellation(order))
       _ -> []
     }
   })
@@ -52,13 +54,13 @@ pub fn checkout() -> tazuna.Reaction(Records, state.Event) {
 fn mail_about(
   records: Records,
   order: Id,
-  subject: String,
+  about: MailKind,
 ) -> List(tazuna.Effect(state.Event)) {
   case table.get(records.orders, order) {
     Some(found) -> [
       tazuna.request_command(
         command: mailer.send(),
-        input: Mail(to: found.email, subject: subject),
+        input: Mail(to: found.email, about: about),
         on_answer: fn(_answer) { [] },
       ),
     ]

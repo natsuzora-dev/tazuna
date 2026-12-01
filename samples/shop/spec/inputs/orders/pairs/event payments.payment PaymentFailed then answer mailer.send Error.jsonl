@@ -8,5 +8,5 @@
 {"in":"event","name":"payment","source":"payments","time":0,"value":{"order":{"fresh":"id1"},"tag":"PaymentFailed"}}
 {"out":"event","time":0,"value":{"news":{"order":{"fresh":"id1"},"tag":"PaymentFailed"},"tag":"PaymentNews"}}
 {"out":"event","time":0,"value":{"order":{"fresh":"id1"},"reason":{"tag":"PaymentRefused"},"tag":"Voided"}}
-{"external":"mailer","id":"r1","input":{"subject":"Your order is cancelled","tag":"Mail","to":"MUG"},"name":"send","out":"request","time":0}
+{"external":"mailer","id":"r1","input":{"about":{"order":{"fresh":"id1"},"tag":"OrderCancellation"},"tag":"Mail","to":"MUG"},"name":"send","out":"request","time":0}
 {"error":{"tag":"Undeliverable"},"in":"answer","time":0,"to":"r1"}

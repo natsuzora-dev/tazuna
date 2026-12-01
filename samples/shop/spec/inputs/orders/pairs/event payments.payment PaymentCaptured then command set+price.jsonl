@@ -11,6 +11,6 @@
 {"in":"event","name":"payment","source":"payments","time":0,"value":{"order":{"fresh":"id1"},"tag":"PaymentCaptured"}}
 {"out":"event","time":0,"value":{"news":{"order":{"fresh":"id1"},"tag":"PaymentCaptured"},"tag":"PaymentNews"}}
 {"out":"event","time":0,"value":{"order":{"fresh":"id1"},"tag":"Paid"}}
-{"external":"mailer","id":"r1","input":{"subject":"Your order is confirmed","tag":"Mail","to":"MUG"},"name":"send","out":"request","time":0}
+{"external":"mailer","id":"r1","input":{"about":{"order":{"fresh":"id1"},"tag":"OrderConfirmation"},"tag":"Mail","to":"MUG"},"name":"send","out":"request","time":0}
 {"caller":{"tag":"Customer"},"id":"3","in":"request","input":{"price":0,"sku":"","tag":"NewPrice"},"name":"set price","time":0}
 {"cause":"callers","out":"answer","outcome":"invalid","time":0,"to":"3"}

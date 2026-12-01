@@ -11,5 +11,5 @@
 {"in":"event","name":"payment","source":"payments","time":0,"value":{"order":{"fresh":"id1"},"tag":"PaymentCaptured"}}
 {"out":"event","time":0,"value":{"news":{"order":{"fresh":"id1"},"tag":"PaymentCaptured"},"tag":"PaymentNews"}}
 {"out":"event","time":0,"value":{"order":{"fresh":"id1"},"tag":"Paid"}}
-{"external":"mailer","id":"r1","input":{"subject":"Your order is confirmed","tag":"Mail","to":"MUG"},"name":"send","out":"request","time":0}
+{"external":"mailer","id":"r1","input":{"about":{"order":{"fresh":"id1"},"tag":"OrderConfirmation"},"tag":"Mail","to":"MUG"},"name":"send","out":"request","time":0}
 {"error":{"tag":"Undeliverable"},"in":"answer","time":0,"to":"r1"}

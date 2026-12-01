@@ -1,7 +1,15 @@
-import tazuna
+import tazuna.{type Id}
 
 pub type Mail {
-  Mail(to: String, subject: String)
+  Mail(to: String, about: MailKind)
+}
+
+/// What a mail tells the customer. The wording is the mail provider's
+/// template, so a trace compares only the kind and its values, and new
+/// wording breaks no trace.
+pub type MailKind {
+  OrderConfirmation(order: Id)
+  OrderCancellation(order: Id)
 }
 
 pub type Undeliverable {
