@@ -1,0 +1,22 @@
+#!/bin/sh
+# Runs search on a bench spec as a user runs it and keeps its answers in <out directory>: stdout in search.jsonl, the
+# exit code in exit, and the written traces in traces/. CI compares a Windows run's answers with Linux's byte for byte.
+# Usage: test/bench/search-answers <spec directory, e.g. shop> <engine> <out directory>
+# Needs the launcher built (gleam build) and z3 on PATH.
+set -eu
+here=$(cd "$(dirname "$0")" && pwd)
+repo=$(cd "$here/../.." && pwd)
+engine=$2
+out=$3
+work=$(mktemp -d)
+trap 'rm -rf "$work"' EXIT
+cp -R "$here/$1/src" "$work/"
+ebin=$(printf '%s ' "$repo"/gleam/build/dev/erlang/*/ebin)
+code=0
+# shellcheck disable=SC2086 # one -pa directory per package
+(cd "$work" && TAZUNA_ENGINE="$engine" erl -noshell -pa $ebin -eval 'tazuna:main()' -extra search m traces --jobs 4 \
+  >search.jsonl) || code=$?
+[ -s "$work/search.jsonl" ] || { echo "search-answers: search printed nothing (exit $code)"; exit 1; }
+mkdir -p "$out"
+echo "$code" >"$out/exit"
+cp -R "$work/search.jsonl" "$work/traces" "$out/"
