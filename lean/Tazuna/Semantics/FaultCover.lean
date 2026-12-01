@@ -30,7 +30,8 @@ theorem Fun.ruleNames_listedN {ps : List Ty} (f : Fun (.fn ps Ty.rules)) (hl : f
   intro n hn
   have e := Fun.fn_app f hps rfl xs
   erw [e] at hn
-  exact Fun.mem_ruleNames hl (Expr.lamRuleNames_listedN f.source.defs f.source.defs.eval _ f.source.body rfl _ n hn)
+  exact Fun.mem_ruleNames hl (Expr.lamRuleNames_listedN f.source.defs f.source.defs.eval
+    (Defs.ruleTable_ok f.source.defs) _ f.source.body rfl _ n hn)
 
 section
 variable {v : ServiceV}

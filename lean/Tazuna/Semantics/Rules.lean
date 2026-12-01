@@ -274,16 +274,24 @@ def Expr.fieldOfHere? {Γ : List Ty} {t : Ty} : Expr G Γ t → Option String
   | .field label _ _ (.var x) => if x.isHere then some label else none
   | _ => none
 
-/-- The label of the field a function returns of its argument, where it is written `fn(r) { r.label }`. -/
-def Expr.projection? {Γ : List Ty} {t : Ty} : Expr G Γ t → Option String
+/-- The label of the field a function returns of its argument, where it is written `fn(r) { r.label }`, or names a
+global so written, by the table `tbl` of each global's label (innermost first). -/
+def Expr.projection? (tbl : List (Option String)) {Γ : List Ty} {t : Ty} : Expr G Γ t → Option String
   | .lam body => body.fieldOfHere?
+  | .global v => (tbl[v.idx]?).join
   | _ => none
 
 end
 
+/-- The label of the field each global returns of its argument, innermost first (`Expr.projection?`). -/
+def Defs.projections : {G : List Ty} → Defs G → List (Option String)
+  | [], .nil => []
+  | _ :: _, .snoc defs _ body => body.projection? defs.projections :: defs.projections
+
 /-- The table field of the records a create reads: its function's source, which must be a field projection, as a
 handle's name must be a literal (`Illegal.handleName`), so the field is known without running the function. -/
-def CreateV.reads {r : Ty} (c : CreateV r) : Option String := c.table.source.body.projection?
+def CreateV.reads {r : Ty} (c : CreateV r) : Option String :=
+  c.table.source.body.projection? c.table.source.defs.projections
 
 /-- A command, query, external command or external query handle the program makes: its name when the program writes it
 as a string literal, and its types. -/
@@ -832,16 +840,27 @@ def Expr.ruleNames {Γ : List Ty} {t : Ty} : Expr G Γ t → List (Option String
   | .let_ _ body => body.ruleNames
   | _ => [none]
 
-/-- The names of the rules a function gives, read off its body where it is a lambda, else one computed name. -/
-def Expr.lamRuleNames {Γ : List Ty} {t : Ty} : Expr G Γ t → List (Option String)
+/-- The names of the rules a function gives, read off its body where it is a lambda, and by the table `tbl` of what
+each global gives (innermost first) where it names a module function; else one computed name. -/
+def Expr.lamRuleNames (tbl : List (List (Option String))) {Γ : List Ty} {t : Ty} : Expr G Γ t → List (Option String)
   | .lam body => body.ruleNames
+  | .global v => match tbl[v.idx]? with
+    | some ns => ns
+    | none => [none]
   | _ => [none]
 
 end
 
+/-- The names of the rules each global gives as a function, innermost first, each read off its body by the entries
+before it (`Expr.lamRuleNames`): so `invariants: invariants`, naming a module function, gives the rules that
+function's body names. -/
+def Defs.ruleTable : {G : List Ty} → Defs G → List (List (Option String))
+  | [], .nil => []
+  | _ :: _, .snoc defs _ body => body.lamRuleNames defs.ruleTable :: defs.ruleTable
+
 /-- The names of the rules a kept function gives, read off its source as `Step.broken` reads them: each rule's
 literal, none for a rule whose name is no literal. -/
-def Fun.written {t : Ty} (f : Fun t) : List (Option String) := f.source.body.lamRuleNames
+def Fun.written {t : Ty} (f : Fun t) : List (Option String) := f.source.body.lamRuleNames f.source.defs.ruleTable
 
 /-- Whether every rule the kept function gives is named by a string literal (`Illegal.computedRuleName`). -/
 def Fun.literal {t : Ty} (f : Fun t) : Bool := f.written.all Option.isSome

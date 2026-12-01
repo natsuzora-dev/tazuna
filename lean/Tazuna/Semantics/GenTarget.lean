@@ -282,30 +282,40 @@ theorem Expr.ruleNames_listed {Γ : List Ty} (ρ : Ty.dens Γ) : {t : Ty} → (e
     exact Items.ruleNames_mem D g ρ items _ ha
   | _ => exact Or.inr (by simp [Expr.ruleNames])
 
-theorem Expr.lamRuleNames_listed {Γ : List Ty} {i : Ty} (ρ : Ty.dens Γ) : {t : Ty} → (e : Expr G Γ t) →
-    (h : t = .fn [i] Ty.rules) → ∀ ys, ∀ n ∈ broken ((h ▸ e.eval D g ρ : (Ty.fn [i] Ty.rules).den) ys : Ty.rules.den),
-      some n ∈ e.lamRuleNames ∨ none ∈ e.lamRuleNames := by
-  intro t e h ys n hn
-  cases e with
-  | lam body =>
-    injection h with h1 h2
-    subst h1; subst h2
-    exact Expr.ruleNames_listed D g _ body rfl n hn
-  | _ => exact Or.inr (by simp [Expr.lamRuleNames])
+/-- The table says what rules each global gives as a function, the globals' values being `g`: every rule a call of
+it breaks is named by its entry, or its entry holds a computed name. -/
+def RuleNamesOk (tbl : List (List (Option String))) : Prop :=
+  ∀ {t : Ty} {ps : List Ty} (v : Var G t) (ht : t = .fn ps Ty.rules) {ns : List (Option String)}, tbl[v.idx]? = some ns →
+    ∀ ys, ∀ n ∈ broken ((ht ▸ v.get g : (Ty.fn ps Ty.rules).den) ys : Ty.rules.den), some n ∈ ns ∨ none ∈ ns
 
-/-- `Expr.lamRuleNames_listed` for a function of any arity. -/
-theorem Expr.lamRuleNames_listedN {Γ : List Ty} {ps : List Ty} (ρ : Ty.dens Γ) : {t : Ty} → (e : Expr G Γ t) →
+/-- Every rule a function breaks is named by what `Expr.lamRuleNames` reads off it, or that holds a computed name. -/
+theorem Expr.lamRuleNames_listedN {tbl : List (List (Option String))} (htbl : RuleNamesOk g tbl) {Γ : List Ty}
+    {ps : List Ty} (ρ : Ty.dens Γ) : {t : Ty} → (e : Expr G Γ t) →
     (h : t = .fn ps Ty.rules) → ∀ ys, ∀ n ∈ broken ((h ▸ e.eval D g ρ : (Ty.fn ps Ty.rules).den) ys : Ty.rules.den),
-      some n ∈ e.lamRuleNames ∨ none ∈ e.lamRuleNames := by
+      some n ∈ e.lamRuleNames tbl ∨ none ∈ e.lamRuleNames tbl := by
   intro t e h ys n hn
   cases e with
   | lam body =>
     injection h with h1 h2
     subst h1; subst h2
     exact Expr.ruleNames_listed D g _ body rfl n hn
+  | global v =>
+    cases hv : tbl[v.idx]? with
+    | none => exact Or.inr (by simp [Expr.lamRuleNames, hv])
+    | some ns =>
+      simp only [Expr.lamRuleNames, hv]
+      exact htbl v h hv ys n hn
   | _ => exact Or.inr (by simp [Expr.lamRuleNames])
 
 end
+
+/-- The table of the rules each global gives says it of the globals' values. -/
+theorem Defs.ruleTable_ok : {G : List Ty} → (D : Defs G) → RuleNamesOk D.eval D.ruleTable
+  | [], .nil, _, _, v, _, _, _, _, _, _ => nomatch v
+  | _ :: _, .snoc defs _ body, _, _, .here, ht, _, hns, ys, n, hn => by
+    cases hns
+    exact Expr.lamRuleNames_listedN defs defs.eval (Defs.ruleTable_ok defs) (Γ := []) () body ht ys n hn
+  | _ :: _, .snoc defs _ _, _, _, .there v, ht, _, hns, ys, n, hn => Defs.ruleTable_ok defs v ht hns ys n hn
 
 /-- Pairs of distinct names that are one name once ASCII letters are lowered, each pair once. -/
 def caseTwins (names : List String) : List (String × String) :=
@@ -410,7 +420,8 @@ theorem Fun.ruleNames_listed {i : Ty} (f : Fun (.fn [i] Ty.rules)) (hl : f.liter
   intro n hn
   have e := Fun.fn_app f hps rfl (x, ())
   erw [e] at hn
-  exact Fun.mem_ruleNames hl (Expr.lamRuleNames_listed f.source.defs f.source.defs.eval _ f.source.body rfl _ n hn)
+  exact Fun.mem_ruleNames hl (Expr.lamRuleNames_listedN f.source.defs f.source.defs.eval
+    (Defs.ruleTable_ok f.source.defs) _ f.source.body rfl _ n hn)
 
 /-- The rule names of each command and query, read off the checked IR's `accepts` (`Fun.ruleNames`), so they exist
 whether or not a step's encoding is refused. -/

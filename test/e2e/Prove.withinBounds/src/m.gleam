@@ -85,7 +85,7 @@ pub fn model() -> tazuna.Model {
   tazuna.model(resource_limit: 50_000_000, budgets: [], scopes: [
     tazuna.scope(
       service: tasks(),
-      creates: [tazuna.create(table: fn(r: Records) { r.tasks }, at_most: 2)],
+      creates: [tazuna.create(table: task_table, at_most: 2)],
       others_at_most: 1,
       steps: 5,
       explore_depth: 0,
@@ -94,4 +94,8 @@ pub fn model() -> tazuna.Model {
       values: [],
     ),
   ])
+}
+
+fn task_table(r: Records) -> Table(Int, String) {
+  r.tasks
 }

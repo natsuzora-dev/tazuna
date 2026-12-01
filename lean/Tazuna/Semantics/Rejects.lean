@@ -57,9 +57,11 @@ def Exprs.thenRejects {Γ ts : List Ty} : Nat → Exprs G Γ ts → Option (List
 def Exprs.callbackRejects {Γ ts : List Ty} : Exprs G Γ ts → Option (List Nat)
   | .cons k .nil => Expr.thenRejects k
   | .nil | .cons _ (.cons _ _) => none
-/-- A callback `fn(..) { rest }` written in place: what `rest` may reject with. -/
+/-- A callback `fn(..) { rest }` written in place: what `rest` may reject with; or a global named, such as
+`decide: decide_add`: what its calls may. -/
 def Expr.thenRejects {Γ : List Ty} {t : Ty} : Expr G Γ t → Option (List Nat)
   | .lam body => Expr.rejects body
+  | .global v => (tbl[v.idx]?).join
   | _ => none
 /-- What the clauses' bodies may reject with. -/
 def Clauses.rejects {Γ : List Ty} {t r : Ty} {sh : List Shape} {ne : Bool} : Clauses G Γ t r sh ne → Option (List Nat)
@@ -253,8 +255,10 @@ theorem Expr.thenRejects_sound (htbl : RejectsOk g tbl) {Γ : List Ty} : {t : Ty
   | _, .lam body, _, h, _, _, ht, ρ, xs, n, hn => by
     cases ht
     exact Expr.rejects_sound htbl body h _ n hn
+  | _, .global v, _, h, _, _, ht, _, xs, n, hn =>
+    htbl v ht (by simpa only [Expr.thenRejects] using h) xs n hn
   | _, .int _, _, h, _, _, _, _, _, _, _ | _, .str _, _, h, _, _, _, _, _, _, _
-  | _, .var _, _, h, _, _, _, _, _, _, _ | _, .global _, _, h, _, _, _, _, _, _, _
+  | _, .var _, _, h, _, _, _, _, _, _, _
   | _, .ctor .., _, h, _, _, _, _, _, _, _ | _, .field .., _, h, _, _, _, _, _, _, _
   | _, .index .., _, h, _, _, _, _, _, _, _ | _, .update .., _, h, _, _, _, _, _, _, _
   | _, .call .., _, h, _, _, _, _, _, _, _ | _, .let_ .., _, h, _, _, _, _, _, _, _

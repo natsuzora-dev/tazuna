@@ -128,7 +128,7 @@ fn counter() -> tazuna.Service(Records) {
     declares: [tazuna.declare_command(add()), tazuna.declare_query(total())],
     machines: [tazuna.erase(watch())],
     reactions: [],
-    invariants: fn(r: Records) { [#("under 50", r.total < 50)] },
+    invariants: invariants,
     responses: [],
     cascade: 3,
     scenarios: [basic()],
@@ -147,4 +147,8 @@ pub fn spec() -> tazuna.Spec {
       tazuna.declare_external_command(send()),
     ]),
   ])
+}
+
+fn invariants(r: Records) -> tazuna.Rules {
+  [#("under 50", r.total < 50)]
 }

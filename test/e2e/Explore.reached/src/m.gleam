@@ -23,6 +23,7 @@ pub type Booking {
 pub type Refusal {
   NotAdmin
   Late
+  Closed
 }
 
 fn apply(ctx: tazuna.ApplyCtx(Records), e: Event) -> Records {
@@ -52,19 +53,23 @@ fn schedule() -> tazuna.Command(Records, Event, Caller, Booking, Refusal) {
     name: "schedule",
     callers: [tazuna.Outside(User)],
     accepts: fn(b: Booking) { [#("after the epoch", days(b.day) > 0)] },
-    decide: fn(c: Ctx(Records, Booking, Caller)) {
-      case c.input.by == tazuna.outside_id("admin"), c.records.until {
-        False, _ -> Error(NotAdmin)
-        True, Some(until) ->
-          case instant.is_after(c.input.at, until) {
-            True -> Error(Late)
-            False -> Ok([Added(days(c.input.day))])
-          }
-        True, None -> Ok([Added(days(c.input.day))])
-      }
-    },
+    decide: decide_schedule,
     ensures: fn(_c: Ctx(Records, Booking, Caller), _r: Records) { [] },
   )
+}
+
+fn decide_schedule(
+  c: Ctx(Records, Booking, Caller),
+) -> Result(List(Event), Refusal) {
+  case c.input.by == tazuna.outside_id("admin"), c.records.until {
+    False, _ -> Error(NotAdmin)
+    True, Some(until) ->
+      case instant.is_after(c.input.at, until) {
+        True -> Error(Late)
+        False -> Ok([Added(days(c.input.day))])
+      }
+    True, None -> Ok([Added(days(c.input.day))])
+  }
 }
 
 fn days(d: Date) -> Int {

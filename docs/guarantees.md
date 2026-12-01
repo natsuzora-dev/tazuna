@@ -247,7 +247,7 @@ A command or query that lists no `Outside` caller has only `<request> invalid (n
 That target is left out when `callers` lists `Outside` of every value of a caller type whose variants have no fields, since no request line can then be refused for its caller.
 It is its own class, not a rule, so no rule's target is ever it.
 A command gets `<command> rejected <Variant>` only for the constructors its `decide` may return.
-Where `decide` writes every rejection in place as a constructor, in `require`, `lookup` or `Error(..)`, through `let` and `case`, those are the constructors it names (`Expr.rejects_sound`); anywhere else, such as a rejection held in a variable or returned by a helper function, every constructor of the rejection type stays a target.
+Where `decide`, a lambda or the module function it names (`decide: decide_add`), writes every rejection in place as a constructor, in `require`, `lookup` or `Error(..)`, through `let` and `case`, those are the constructors it names (`Expr.rejects_sound`); anywhere else, such as a rejection held in a variable or returned by a helper function, every constructor of the rejection type stays a target.
 `targets_cover`: every class of out line a step can show is aimed at by one of these targets.
 
 A run that reaches a behavior target is written to `<dir>/<service>/<target>.jsonl`, one that breaks a target to `<dir>/<service>/violated/<target>.jsonl`, up to the last step's `in` line, and one that takes a pair of input kinds to `<dir>/<service>/pairs/<a> then <b>.jsonl`.
