@@ -34,6 +34,14 @@ fn add() -> tazuna.Command(Records, Event, Caller, String, tazuna.Never) {
   )
 }
 
+fn notify() -> tazuna.Reaction(Records, Event) {
+  tazuna.reaction(name: "notify", react: fn(_c, _e) { [] })
+}
+
+fn notify_again() -> tazuna.Reaction(Records, Event) {
+  tazuna.reaction(name: "notify", react: fn(_c, _e) { [] })
+}
+
 fn tasks(name: String) -> tazuna.Service(Records) {
   tazuna.service(
     name: name,
@@ -45,7 +53,7 @@ fn tasks(name: String) -> tazuna.Service(Records) {
       tazuna.declare_command(add()),
     ],
     machines: [],
-    reactions: [],
+    reactions: [notify(), notify_again()],
     invariants: fn(_r) { [] },
     responses: [],
     cascade: 10,

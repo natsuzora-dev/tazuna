@@ -9,9 +9,9 @@ named after the definition that breaks it. -/
 namespace Tazuna.Ir
 
 inductive Illegal where
-  /-- Two services or externals share a name, or two commands or queries of one service, or two machines of one
-  service, or two entries of one external, or a service subscribes to one source's event twice: an in line names what
-  it asks or reports by these names, so each must pick one. -/
+  /-- Two services or externals share a name, or two commands or queries of one service, or two machines or two
+  reactions of one service, or two entries of one external, or a service subscribes to one source's event twice: a
+  line names what it asks or reports by these names, so each must pick one. -/
   | wireName
   /-- A service declares an external's command or query, or an external a service's; or two owners declare the same
   handle (same kind, name and types). -/
@@ -610,6 +610,7 @@ structure ServiceFindings where
   wireNames : List Finding
   subscriptionNames : List Finding
   machineNames : List Finding
+  reactionNames : List Finding
   owners : List Finding
   wireTypes : List Finding
   stateTypes : List Finding
@@ -624,8 +625,8 @@ structure ServiceFindings where
 
 /-- The rules in the order check reports their findings. -/
 def ServiceFindings.rules : List (ServiceFindings → List Finding) :=
-  [inits, wireNames, subscriptionNames, machineNames, owners, wireTypes, stateTypes, unknown, rejections, keys,
-    minimums, scenarioNames, perScenario, tableKeys, responses]
+  [inits, wireNames, subscriptionNames, machineNames, reactionNames, owners, wireTypes, stateTypes, unknown, rejections,
+    keys, minimums, scenarioNames, perScenario, tableKeys, responses]
 
 def ServiceFindings.all (f : ServiceFindings) : List Finding := ServiceFindings.rules.flatMap (· f)
 
@@ -640,6 +641,8 @@ def ServiceV.findings (T : List TypeDecl) (v : ServiceV) : ServiceFindings :=
     [(Finding.of .wireName s!"{v.name} subscribes to one source's event more than once")]
   let machineNames := (duplicates (v.machines.map (·.name))).map (fun n =>
     (Finding.of .wireName s!"{v.name}.{n} names more than one machine, so a clock line could not name its timer"))
+  let reactionNames := (duplicates (v.reactions.map (·.name))).map (fun n =>
+    (Finding.of .wireName s!"{v.name}.{n} names more than one reaction, so a line could not name the one a request waits for"))
   let owners := v.declares.filterMap fun
     | .externalCommand n .. | .externalQuery n .. =>
       some (Finding.of .owner s!"{v.name} declares {n}, an external's command or query")
@@ -683,7 +686,7 @@ def ServiceV.findings (T : List TypeDecl) (v : ServiceV) : ServiceFindings :=
       some (Finding.of .tableKey s!"{v.name}: the {what} type holds a table whose key is no plain value; {tableKeyAdvice}")
   let responses := (duplicates (v.responses.map (·.name))).map fun n =>
     (Finding.of .response s!"{v.name}, response {n}: more than one response has this name")
-  { inits, wireNames, subscriptionNames, machineNames, owners, wireTypes, stateTypes, unknown, rejections, keys, minimums, scenarioNames, perScenario,
+  { inits, wireNames, subscriptionNames, machineNames, reactionNames, owners, wireTypes, stateTypes, unknown, rejections, keys, minimums, scenarioNames, perScenario,
     tableKeys, responses }
 
 /-- The structure rules an external breaks, each rule's findings under its name. -/
