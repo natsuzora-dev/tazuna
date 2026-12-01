@@ -526,10 +526,12 @@ def TimeUse.ofUses (uses : List PrimUse) : List TimeUse :=
     (if has (fun u => u.prim == .instantAdd && !fromNow u) then [.sum] else [])
 
 -- The time built-ins `TimeUse.ofUses` reads: the duration constructors and `instant.add` by their arguments,
--- `to_milliseconds` and `diff` always; `is_before` and `is_after` compare. A new one fails here until it is classified.
+-- `to_milliseconds` and `diff` always; `is_before` and `is_after` compare. `duration.add` needs no reading of its own:
+-- an instant it moves is moved by `instant.add` with no literal duration, which `durationFromValue` lists. A new one
+-- fails here until it is classified.
 #guard Prim.all.filter (fun p => p.module == .duration || p.module == .instant) ==
-  [.durationMilliseconds, .durationSeconds, .durationMinutes, .durationHours, .durationToMilliseconds, .instantAdd,
-    .instantDiff, .instantIsBefore, .instantIsAfter]
+  [.durationMilliseconds, .durationSeconds, .durationMinutes, .durationHours, .durationToMilliseconds, .durationAdd,
+    .instantAdd, .instantDiff, .instantIsBefore, .instantIsAfter]
 
 /-- An `outside_id` call of the spec whose name is no string literal (`Illegal.outsideIdName`). -/
 def Defs.outsideNameRules {G : List Ty} (defs : Defs G) : List Finding :=

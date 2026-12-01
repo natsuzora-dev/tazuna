@@ -186,6 +186,7 @@ def Prim.den : (p : Prim) → (args : List Ty) → p.ok args = true → (p.ty.in
   | .durationSeconds, _, _ => fun (n, ()) => @HMul.hMul Int Int Int _ n 1000
   | .durationMinutes, _, _ => fun (n, ()) => @HMul.hMul Int Int Int _ n 60000
   | .durationHours, _, _ => fun (n, ()) => @HMul.hMul Int Int Int _ n 3600000
+  | .durationAdd, _, _ => fun (a, b, ()) => @HAdd.hAdd Int Int Int _ a b
   | .instantAdd, _, _ => fun (d, n, ()) => @HAdd.hAdd Int Int Int _ d n
   | .instantDiff, _, _ => fun (a, b, ()) => @HSub.hSub Int Int Int _ b a
   | .instantIsBefore, _, _ => fun (a, b, ()) => Ty.ofBool (decide ((show Int from a) < (show Int from b)))

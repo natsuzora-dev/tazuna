@@ -303,7 +303,13 @@ fn runner() -> tazuna.Machine(JobRecords, JobEvent, Int, JobPhase) {
             Due, Some(at) ->
               !instant.is_after(
                 c.now,
-                instant.add(at, duration.milliseconds(15)),
+                instant.add(
+                  at,
+                  duration.add(
+                    duration.milliseconds(10),
+                    duration.milliseconds(5),
+                  ),
+                ),
               )
             _, _ -> True
           },

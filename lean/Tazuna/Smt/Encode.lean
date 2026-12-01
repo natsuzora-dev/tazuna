@@ -830,6 +830,7 @@ def primCode (p : Prim) (args : List Ty) (h : p.ok args = true) : Except Refusal
   | .durationSeconds, _, _ => .ok fun (n, ()) => .ok (n.scale 1000, tt)
   | .durationMinutes, _, _ => .ok fun (n, ()) => .ok (n.scale 60000, tt)
   | .durationHours, _, _ => .ok fun (n, ()) => .ok (n.scale 3600000, tt)
+  | .durationAdd, _, _ => .ok fun (a, b, ()) => .ok (.add a b, tt)
   | .instantAdd, _, _ => .ok fun (d, n, ()) => .ok (.add d n, tt)
   | .instantDiff, _, _ => .ok fun (a, b, ()) => .ok (.sub b a, tt)
   | .instantIsBefore, _, _ => .ok fun (a, b, ()) => .ok (.lt a b, tt)

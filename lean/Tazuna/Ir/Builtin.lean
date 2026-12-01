@@ -45,7 +45,7 @@ def opaqueTypes : List OpaqueType :=
       fun | [k, v] => some (.table k v) | _ => none⟩,
     ⟨.date, "Date", [], "A day of the proleptic Gregorian calendar, held as its day number since 1970-01-01. A spec makes one from its day number, adds days and counts the days between two dates; `tazuna/calendar` reads its year, month, day and weekday.",
       fun | [] => some (.point .day) | _ => none⟩,
-    ⟨.duration, "Duration", [], "A length of time, to the millisecond. Only `milliseconds`, `seconds`, `minutes` and `hours` make one, so every length a spec writes names its unit.",
+    ⟨.duration, "Duration", [], "A length of time, to the millisecond. Only `milliseconds`, `seconds`, `minutes` and `hours` make one from a number, so every length a spec writes names its unit; `add` sums two.",
       fun | [] => some .span | _ => none⟩,
     ⟨.instant, "Instant", [], "A point in time, to the millisecond. No spec can write one: it comes from a context's `now`, from an input, or from moving another by a duration, so what a spec means does not change when every instant moves by the same amount.",
       fun | [] => some (.point .ms) | _ => none⟩,
@@ -107,7 +107,7 @@ inductive Prim where
   | tableNew | tableFromList | tableInsert | tableRemove | tableGet | tableSize | tableKeys | tableValues
   | tableFilter | tableMap | tableCount | tableAny | tableAll
   | dateFromEpochDay | dateAddDays | dateDaysBetween
-  | durationMilliseconds | durationSeconds | durationMinutes | durationHours | durationToMilliseconds
+  | durationMilliseconds | durationSeconds | durationMinutes | durationHours | durationToMilliseconds | durationAdd
   | instantAdd | instantDiff | instantIsBefore | instantIsAfter
   | require | tableLookup
   | spec | service | eraseService | command | query | machine | eraseMachine | timer | noTimer | lateByAtMost | noBound
@@ -210,6 +210,7 @@ def sig : Prim → PrimSig :=
   | .durationHours => ⟨"hours", "That many hours.", [], [p "amount" .int], .span, [], false⟩
   | .durationToMilliseconds => ⟨"to_milliseconds", "The duration as a number of milliseconds.", [],
       [p "duration" .span], .int, [], false⟩
+  | .durationAdd => ⟨"add", "The sum of two durations.", [], [p "left" .span, p "right" .span], .span, [], false⟩
   | .instantAdd => ⟨"add", "The instant the duration later (earlier when it is negative).", [],
       [p "instant" (.point .ms), p "duration" .span], .point .ms, [], false⟩
   | .instantDiff => ⟨"diff", "The duration from the first instant to the second: negative when it is earlier.", [],
@@ -497,7 +498,7 @@ def all : List Prim :=
    .bagContains, .bagMinBy, .bagMaxBy, .tableNew, .tableFromList, .tableInsert, .tableRemove, .tableGet, .tableSize,
    .tableKeys, .tableValues, .tableFilter, .tableMap, .tableCount, .tableAny, .tableAll, .dateFromEpochDay, .dateAddDays,
    .dateDaysBetween, .durationMilliseconds, .durationSeconds, .durationMinutes, .durationHours,
-   .durationToMilliseconds, .instantAdd, .instantDiff, .instantIsBefore, .instantIsAfter, .require, .tableLookup, .spec,
+   .durationToMilliseconds, .durationAdd, .instantAdd, .instantDiff, .instantIsBefore, .instantIsAfter, .require, .tableLookup, .spec,
    .service, .eraseService, .command, .query, .machine, .eraseMachine, .timer, .noTimer, .lateByAtMost, .noBound, .reaction,
    .external, .externalCommand, .externalQuery, .source, .declareCommand, .declareQuery, .declareSource,
    .declareExternalCommand, .declareExternalQuery, .requestCommand, .requestQuery,
@@ -526,7 +527,8 @@ def module : Prim → DslModule
   | .tableNew | .tableFromList | .tableInsert | .tableRemove | .tableGet | .tableSize | .tableKeys | .tableValues
   | .tableFilter | .tableMap | .tableCount | .tableAny | .tableAll | .tableLookup => .table
   | .dateFromEpochDay | .dateAddDays | .dateDaysBetween => .date
-  | .durationMilliseconds | .durationSeconds | .durationMinutes | .durationHours | .durationToMilliseconds => .duration
+  | .durationMilliseconds | .durationSeconds | .durationMinutes | .durationHours | .durationToMilliseconds
+  | .durationAdd => .duration
   | .instantAdd | .instantDiff | .instantIsBefore | .instantIsAfter => .instant
   | .length | .require | .spec | .service | .eraseService | .command | .query | .machine | .eraseMachine | .timer | .noTimer
   | .lateByAtMost | .noBound | .reaction

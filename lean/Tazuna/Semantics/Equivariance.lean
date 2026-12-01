@@ -300,6 +300,11 @@ theorem Prim.den_rel (p : Prim) (args : List Ty) (h : p.ok args = true) :
     rintro ⟨n, ⟨⟩⟩ ⟨n', ⟨⟩⟩ ⟨hn, -⟩
     obtain rfl : n = n' := hn
     rfl
+  | durationAdd =>
+    rintro ⟨a, b, ⟨⟩⟩ ⟨a', b', ⟨⟩⟩ ⟨ha, hb, -⟩
+    obtain rfl : a = a' := ha
+    obtain rfl : b = b' := hb
+    rfl
   | instantAdd =>
     rintro ⟨d, n, ⟨⟩⟩ ⟨d', n', ⟨⟩⟩ ⟨hd, hn, -⟩
     have e := PBij.point_ms_eq (a := d) (b := d') hd

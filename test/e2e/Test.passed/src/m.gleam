@@ -113,7 +113,10 @@ fn watch() -> tazuna.Machine(Records, Event, Int, Phase) {
         case c.state, c.records.moved_at {
           Waiting, Some(moved_at) ->
             Some(tazuna.Timer(
-              at: instant.add(moved_at, duration.milliseconds(10)),
+              at: instant.add(
+                moved_at,
+                duration.add(duration.milliseconds(4), duration.milliseconds(6)),
+              ),
               enter: Pinging,
             ))
           _, _ -> None

@@ -369,6 +369,15 @@ theorem primCode_agrees (p : Prim) (args : List Ty) (hp : p.ok args = true) (s :
     change Rel M L .int (@HMul.hMul Int Int Int _ x 3600000) (Term.scale (show Term from sx) 3600000)
     simp only [Rel, RelV, RelWith] at hx ⊢
     exact (Term.denote_scale M (show Term from sx) _).trans (by rw [show Term.denote M (show Term from sx) = _ from hx]; rfl)
+  case durationAdd =>
+    simp only [primCode] at h; cases h
+    intro ⟨x, y, ()⟩ ⟨sx, sy, ()⟩ ⟨hx, hy, _⟩ r c hr _
+    cases hr
+    change Rel M L .span x sx at hx
+    change Rel M L .span y sy at hy
+    show Rel M L .span _ (Term.add sx sy)
+    simp only [Rel, RelV, RelWith] at hx hy ⊢
+    simp [Term.denote, hx, hy, Val.toInt]; rfl
   case instantAdd =>
     simp only [primCode] at h; cases h
     intro ⟨x, y, ()⟩ ⟨sx, sy, ()⟩ ⟨hx, hy, _⟩ r c hr _
