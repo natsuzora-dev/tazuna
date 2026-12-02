@@ -37,6 +37,98 @@ theorem Reach.inv {P : List AnySite} (hP : SitesUnique P) (hv : v.Reach P) {k : 
   | init => exact init_inv
   | step _ _ hn ih => rw [move_next_state hn]; exact step_inv T hP hv _ ih _
 
+section Valid
+
+variable {P : PartialBijection}
+
+theorem machineIds_self {r e : Ty} : {ms : List (MachineV r e)} → {l l' : Machines ms} → Machines.Rel P l l' →
+    Multi (IdV.Rel P) (l.toSigma.flatMap fun ⟨m, insts⟩ => insts.flatMap fun i => idsIn m.key i.key ++ idsIn m.state i.state)
+      (l'.toSigma.flatMap fun ⟨m, insts⟩ => insts.flatMap fun i => idsIn m.key i.key ++ idsIn m.state i.state)
+  | [], .nil, .nil, _ => Multi.nil
+  | _ :: _, .cons _ _, .cons _ _, h => by
+    simp only [PerMachine.toSigma_cons, List.flatMap_cons]
+    exact (Multi.flatMap (fun _ _ hab => (idsIn_rel _ _ _ hab.1).append (idsIn_rel _ _ _ hab.2)) h.1.1).append
+      (machineIds_self h.2)
+
+/-- Every id a state whose names are below its counter holds is kept by each renaming that keeps those counters. -/
+theorem stateIds_self {s : State v} (hs : StateSupp s) {a : IdV} (ha : a ∈ stateIds s) :
+    Below (fun P a => IdV.Rel P a a) s.fresh a := by
+  obtain ⟨h1, h2, h3⟩ := hs _ (PartialBijection.below_fixes s.fresh)
+  have hr : Multi (IdV.Rel (PartialBijection.below s.fresh)) (stateIds s) (stateIds s) :=
+    ((idsIn_rel _ _ _ h1).append (machineIds_self h2)).append
+      (Multi.flatMap (fun _ _ hab => pendingIds_rel (R := ⟨_, PartialBijection.refl⟩) hab)
+        (Multi.of_forall2 (forall2_refl_of _ h3)))
+  obtain ⟨b, -, hab⟩ := hr.mem_left ha
+  exact fun P hP => IdV.self_of_below hab hP
+
+theorem mem_sortIds {xs : List IdV} {a : IdV} (h : a ∈ sortIds xs) : a ∈ xs := by
+  unfold sortIds at h
+  rw [List.mem_eraseDups, List.mem_mergeSort] at h
+  exact h
+
+/-- Every input explore tries from a node whose state's names are below its counter and whose shown ids its state
+holds is valid: an id it carries is a shown one, below the counter, or from outside. -/
+theorem inputsOf_valid {P : List AnySite} (chk : Ir.Checked P T v) {n : Node v} (hi : PendingInv P n.state)
+    (hs : StateSupp n.state) (hsh : ∀ a ∈ n.shown, a ∈ stateIds n.state) {x : Input v} (hx : x ∈ inputsOf sc n) :
+    x.Valid n.state := by
+  have hw : ∀ t ∈ v.wireTys, t.comparable = true := fun t ht => (Trace.wire_ordered chk ht).2
+  have hself : ∀ R : PartialBijection, R.Fixes n.state.fresh → ∀ (d : Domain), (∃ count, d.ids = n.ids sc count) →
+      ∀ p t, t.comparable = true → ∀ y ∈ cands d p t, Ty.rel0 R t y y := by
+    intro R hR d ⟨count, hd⟩ p t ht y hy
+    have hids : ∀ a ∈ d.ids, IdV.Rel R a a := by
+      intro a ha
+      rw [hd] at ha
+      rcases List.mem_append.1 ha with ha | ha
+      · exact stateIds_self hs (hsh a ha) R hR
+      · rcases List.mem_append.1 (mem_sortIds ha) with ha | ha
+        · obtain ⟨-, hn⟩ := List.mem_filter.1 ha
+          cases a with
+          | named s => exact .inl ⟨s, rfl, rfl⟩
+          | fresh => cases hn
+        · obtain ⟨s, -, rfl⟩ := List.mem_map.1 ha
+          exact .inl ⟨s, rfl, rfl⟩
+    exact forall2_self (cands_rel ⟨rfl, rfl, rfl, forall2_refl_of _ hids,
+      forall2_refl_of _ fun _ _ => PartialBijection.point_of_eq hR.1 rfl, rfl⟩ p t ht) y hy
+  simp only [inputsOf, List.mem_append, List.mem_flatMap, List.mem_map] at hx
+  rcases hx with (((⟨i, -, c, hc, y, hy, rfl⟩ | ⟨i, -, c, hc, y, hy, rfl⟩) | ⟨p, hp, y, hy, rfl⟩) |
+    ⟨i, -, y, hy, rfl⟩) | ⟨t, -, hx⟩
+  · exact fun R hR => ⟨hself R hR _ ⟨_, rfl⟩ _ _ (hw _ Trace.caller_wire) c hc,
+      hself R hR _ ⟨_, rfl⟩ _ _ (hw _ (Trace.command_wire i)) y hy⟩
+  · trivial
+  · have htys := Trace.atShapes_tys (hi.shaped p hp)
+    exact fun R hR => hself R hR _ ⟨_, rfl⟩ _ _
+      (answerTy_comparable (hw _ htys.2.1) fun j hj => hw _ (htys.2.2 j hj)) y hy
+  · exact fun R hR => hself R hR _ ⟨_, rfl⟩ _ _ (hw _ (Trace.subscribe_wire i)) y hy
+  · simp only [clockLines, List.mem_cons, List.mem_flatMap, List.mem_map] at hx
+    rcases hx with rfl | ⟨_, -, _, -, rfl⟩ <;> trivial
+
+theorem move_next_shown {n n' : Node v} {x : Input v} (h : (move T w n x).next = some n') :
+    n'.shown = shownNext T n (step T v n.state x) := by
+  unfold move moveOf at h
+  simp only at h
+  split at h
+  · cases h
+  · split at h
+    · cases h; rfl
+    · cases h
+
+/-- Every node explore reaches has its names below its counter and holds the ids it shows, as its inputs are valid. -/
+theorem Reach.supp {P : List AnySite} (chk : Ir.Checked P T v) (hv : v.Equivariant) {k : Nat}
+    {n : Node v} (h : Reach T w sc k n) : StateSupp n.state ∧ ∀ a ∈ n.shown, a ∈ stateIds n.state := by
+  induction h with
+  | init => exact ⟨init_supp hv, by simp [Node.init]⟩
+  | @step _ n n' x hn hx hm ih =>
+    refine ⟨?_, fun a ha => ?_⟩
+    · rw [move_next_state hm]
+      have hi := hn.inv chk.sites chk.reach
+      exact step_supp T hv ih.1 hi.below x (inputsOf_valid chk hi ih.1 ih.2 hx)
+    · rw [move_next_shown hm] at ha
+      unfold shownNext at ha
+      rw [move_next_state hm]
+      simpa using (List.mem_filter.1 (mem_sortIds ha)).2
+
+end Valid
+
 -- A key with no pair entry has seen no kind yet: the empty list is the meaning, as in `visit`.
 set_option linter.tazuna.silentDefault false in
 /-- The search keeps the transition from `n` on `x`: each class it shows, the fault it ends in and each response it
@@ -851,18 +943,18 @@ theorem explore_commute_covers {P : List AnySite} (chk : Ir.Checked P T v)
   exact ⟨h, (List.mergeSort_perm _ _).symm.subset hh⟩
 
 /-- explore's commute verdicts speak for every order of the cascades they cover: from a node a run of the scope's
-inputs reaches within the coverage, whose names are all below its counter, as on every run of valid inputs
-(`run_supp`), on an accepted valid input, where every two own effects that wait together at a step in progress some
-order of the cascade reaches within its fuel are of the kinds of a commute target the search did not find broken,
-every order of the cascade ends as `settle` does, up to renaming the names it made, or both fault. The search checks
-every such step in progress (`explore_commute_covers`), orders it reads as not violated commute
+inputs reaches within the coverage, on an accepted input explore tries, where every two own effects that wait together
+at a step in progress some order of the cascade reaches within its fuel are of the kinds of a commute target the search
+did not find broken, every order of the cascade ends as `settle` does, up to renaming the names it made, or both
+fault. The inputs explore tries are valid, so the node's names stay below its counter (`Reach.supp`). The search
+checks every such step in progress (`explore_commute_covers`), orders it reads as not violated commute
 (`commuteOrders_sound`), and effects that commute in twos wherever they wait give every order one end
 (`cascade_agrees`). -/
 theorem explore_cascades_agree {P : List AnySite} (chk : Ir.Checked P T v) (hv : v.Equivariant) (sc : Tries)
     (depth cap : Nat) {j : Nat} {m : Node v} (hm : Reach T w sc j m)
     (hcov : j < (bfs T v w sc depth cap checks).coverage.depth ∨
-      (bfs T v w sc depth cap checks).coverage.stopped = .exhausted) (hs : StateSupp m.state)
-    {x : Input v} (hx : x ∈ inputsOf sc m) (hxv : x.Valid m.state) (hacc : (move T w m x).result.outcome = .accepted)
+      (bfs T v w sc depth cap checks).coverage.stopped = .exhausted)
+    {x : Input v} (hx : x ∈ inputsOf sc m) (hacc : (move T w m x).result.outcome = .accepted)
     {a : Acc v} (ha : begins T m.state x = some a)
     (hpairs : ∀ b, Diamond.Within (ownSys T v) v.cascadeNat a b → ∀ i k (hi : i < b.own.length)
       (hk : k < b.own.length), i ≠ k → ∃ c k1 k2, checks[c]? = some (k1, k2) ∧ ownKindOf k1 b.own[i] = true ∧
@@ -870,10 +962,11 @@ theorem explore_cascades_agree {P : List AnySite} (chk : Ir.Checked P T v) (hv :
     {r : Except Fault (Acc v)} (hr : Diamond.Runs (ownSys T v) v.cascadeNat a r) :
     Diamond.Agree (Same a.state.fresh a.state.nextId) r (settle T v.cascadeNat a) := by
   have hinv := hm.inv chk.sites chk.reach
+  obtain ⟨hs, hsh⟩ := hm.supp chk hv
   refine cascade_agrees T hv (J := fun n b => PendingInv P b.state ∧ QueueOk P b ∧
       ∀ c, Diamond.Within (ownSys T v) n b c → Diamond.Within (ownSys T v) v.cascadeNat a c)
     (fun n b ⟨i, hi⟩ d ⟨hbi, hbq, hbw⟩ hd => ?_) (fun n b hsb ⟨hbi, hbq, hbw⟩ i k hi hk hik => ?_) v.cascadeNat a
-    (begins_supp T hv hs hinv.below hxv ha)
+    (begins_supp T hv hs hinv.below (inputsOf_valid chk hinv hs hsh hx) ha)
     ⟨begins_stepInv T chk.sites chk.reach hinv ha, begins_queue T chk.sites chk.reach hinv ha, fun _ h => h⟩ hr
   · have hd' := hd
     simp only [ownSys, Fin.getElem_fin] at hd'
