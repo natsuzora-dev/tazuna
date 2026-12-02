@@ -407,6 +407,7 @@ theorem Prim.den_rel (p : Prim) (args : List Ty) (h : p.ok args = true) :
     simp only [Prim.den] at h
     exact hx.2 (Subtype.ext (DeclaredV.query.inj h))
   | declareSource | declareExternalCommand | declareExternalQuery => intro _ _ _ _; trivial
+  | commandInput | queryInput | sourceInput | externalCommandInput | externalQueryInput => intro _ _ _; trivial
   | model => intro _ _ _; trivial
   | spec =>
     rintro ⟨vs, xs, ⟨⟩⟩ ⟨vs', xs', ⟨⟩⟩ ⟨hvs, -, -⟩ h

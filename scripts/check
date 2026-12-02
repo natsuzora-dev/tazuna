@@ -53,7 +53,7 @@ sizes=$(lean/.lake/build/bin/smt-check --sizes lean/sizes-budget.txt) || {
   exit 1
 }
 
-# Gleam's own types reject a wrong timer key and a scope bounding another service's records.
+# Gleam's own types reject a wrong timer key, and a scope bounding or giving values to another service's records.
 test/compile-fail/check
 
 test/e2e/check "$PWD/lean/.lake/build/bin/kinds" "$PWD/lean/.lake/build/bin/tazuna-engine" "$PWD/gleam/build/dev"

@@ -10,7 +10,7 @@ inductive Dsl where
   | spec | service | command | query | machine | firing | reaction | external
   | externalCommand | externalQuery | source | declared | effect | subscription
   | model | scope | values | domain | budget | create | response | scenario | step | sender | fresh | closure | effectClosure
-  | anyService | anyMachine | machineTimer
+  | anyService | anyMachine | machineTimer | inputKind
 deriving Repr, DecidableEq, Inhabited
 
 namespace Dsl
@@ -18,7 +18,7 @@ namespace Dsl
 def all : List Dsl :=
   [.spec, .service, .command, .query, .machine, .firing, .reaction, .external, .externalCommand, .externalQuery,
    .source, .declared, .effect, .subscription, .model, .scope, .values, .domain, .budget, .create, .response,
-   .scenario, .step, .sender, .fresh, .closure, .effectClosure, .anyService, .anyMachine, .machineTimer]
+   .scenario, .step, .sender, .fresh, .closure, .effectClosure, .anyService, .anyMachine, .machineTimer, .inputKind]
 
 theorem mem_all (k : Dsl) : k ∈ all := by cases k <;> simp [all]
 
@@ -41,14 +41,14 @@ def decl : Dsl → String × List String × String
   | .externalQuery => ("ExternalQuery", ["input", "output"], "A query an external answers.")
   | .source => ("Source", ["event"], "Events of one name that an external or a service sends.")
   | .declared => ("Declared", ["records", "event", "caller"],
-      "A command, query or source as its owner lists it: the service or external whose list holds it owns it. An external's list holds `Declared(Nil, Nil, Nil)`.")
+      "A command, query or source as its owner lists it: the service or external whose list holds it owns it.")
   | .effect => ("Effect", ["event"],
       "A request to an external or to a command or query of the same service; its answer becomes events.")
   | .subscription => ("Subscription", ["event"], "Another service's event, received as one of this service's.")
   | .model => ("Model", [],
       "The scope prove, explore and search check the root module's `spec()` in. The scope changes which answers they can give, never what the spec means.")
   | .scope => ("Scope", [], "How far prove, explore and search look in one service: slots, run length, explore caps, values.")
-  | .values => ("Values", [], "The values `explore` tries for one input kind's fields, by leaf type.")
+  | .values => ("Values", ["records"], "The values `explore` tries for one input kind's fields, by leaf type.")
   | .domain => ("Domain", [], "The values of one leaf type that `explore` tries: Ints, Strings or Dates.")
   | .budget => ("Budget", [], "At most how much of one measure a run of the model may spend.")
   | .create => ("TableBound", ["records"], "At most how many records one table of the records holds at any time.")
@@ -68,6 +68,8 @@ def decl : Dsl → String × List String × String
       "A machine with its key and state types erased, so that a service lists machines of different keys and states: `erase_machine` makes one.")
   | .machineTimer => ("Timers", ["records", "key", "state"],
       "Whether a machine's instances wait for timers, and if they do, the timer each waits for and how late it fires: `timers` or `no_timers` makes one.")
+  | .inputKind => ("InputKind", ["records"],
+      "A kind of input a service takes, as a value set names it: a command or query of its own, a source it subscribes to, or an external command or query whose answers it receives.")
 
 def name (k : Dsl) : String := (decl k).1
 

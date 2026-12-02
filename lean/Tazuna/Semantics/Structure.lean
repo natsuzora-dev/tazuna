@@ -579,6 +579,7 @@ def Dsl.val : Dsl → List Ty → Sem
       | .externalQuery, [i, o] => String × Fun (Ty.fn [i, o] Ty.rules)
       | .source, [_] => String
       | .declared, [r, e, c] => DeclaredV r e c
+      | .inputKind, [r] => (e : Ty) × (c : Ty) × DeclaredV r e c
       | .effect, [e] => EffectV e
       | .subscription, [e] => SubscriptionDecl e
       | .model, _ => ModelV

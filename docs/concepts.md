@@ -117,7 +117,7 @@ Weakening an invariant or a response until the line goes away hides the bug inst
 ## Illegal states are unrepresentable
 
 Types and structure come first, then proof, then tests.
-Gleam's types say what they can: a `Machine` carries its key and state types and a `Service` its records type, so a scenario's `step_timer` with a key of another type, or a scope whose table bounds read another service's records, does not compile.
+Gleam's types say what they can: a `Machine` carries its key and state types and a `Service` its records type, so a scenario's `step_timer` with a key of another type, or a scope whose table bounds or value sets name another service's records or commands, does not compile.
 `check` turns what Gleam's types cannot say into `Illegal.*` lines.
 
 tazuna applies the same rule to itself.

@@ -20,7 +20,7 @@
        waits: [],
 -      values: [],
 +      values: [
-+        tazuna.values(of: tazuna.declare_command(add()), try: [
++        tazuna.values(of: tazuna.command_input(add()), try: [
 +          tazuna.ints([1, 2]),
 +        ]),
 +      ],

@@ -35,7 +35,7 @@ pub fn model() -> tazuna.Model {
         explore_states: 100,
         waits: [],
         values: [
-          tazuna.values(of: tazuna.declare_command(add()), try: [
+          tazuna.values(of: tazuna.command_input(add()), try: [
             tazuna.ints([1]),
           ]),
         ],

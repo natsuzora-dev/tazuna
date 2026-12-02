@@ -114,7 +114,7 @@ inductive Prim where
   | external | externalCommand | externalQuery | source
   | declareCommand | declareQuery | declareSource | declareExternalCommand | declareExternalQuery
   | requestCommand | requestQuery | sendCommand | sendQuery | subscribe | model | scope | values | ints | strings | dates
-  | outsideIds
+  | outsideIds | commandInput | queryInput | sourceInput | externalCommandInput | externalQueryInput
   | budgetQuestions | budgetScriptBytes | budgetLargestScriptBytes | budgetStates | budgetTransitions | budgetUndecided
   | create | response
   | scenario | stepCommand | stepCommandThen | stepQuery | stepWait | stepTimer | stepAnswerCommand | stepAnswerQuery | stepEvent | fromMachine | fromReaction | fresh | outsideId
@@ -320,27 +320,27 @@ def sig : Prim → PrimSig :=
       tvars := ["event"], dataArgs := true,
       params := [l "name" .str], ret := .dsl .source [a] }
   | .declareCommand =>
-    { name := "declare_command", doc := "The command, for the declarations of the service that owns it.",
+    { name := "declare_command", doc := "The command, for the declarations of the service that owns it. A value set names it with `command_input`.",
       tvars := ["records", "event", "caller", "input", "rejection"], dataArgs := true,
       params := [p "command" (.dsl .command [a, b, param 2, param 3, param 4])],
       ret := .dsl .declared [a, b, param 2] }
   | .declareQuery =>
-    { name := "declare_query", doc := "The query, for the declarations of the service that owns it.",
+    { name := "declare_query", doc := "The query, for the declarations of the service that owns it. A value set names it with `query_input`.",
       tvars := ["records", "event", "caller", "input", "output"], dataArgs := true,
       params := [p "query" (.dsl .query [a, param 2, param 3, param 4])],
       ret := .dsl .declared [a, b, param 2] }
   | .declareSource =>
-    { name := "declare_source", doc := "The source, for the declarations of the service or external that owns it.",
+    { name := "declare_source", doc := "The source, for the declarations of the service or external that owns it. A value set of a subscriber names it with `source_input`.",
       tvars := ["records", "event", "caller", "source"], dataArgs := true,
       params := [p "source" (.dsl .source [param 3])],
       ret := .dsl .declared [a, b, param 2] }
   | .declareExternalCommand =>
-    { name := "declare_external_command", doc := "The command, for the declarations of the external that owns it.",
+    { name := "declare_external_command", doc := "The command, for the declarations of the external that owns it. A value set of a service that asks it names it with `external_command_input`.",
       tvars := ["input", "output", "rejection"], dataArgs := true,
       params := [p "command" (.dsl .externalCommand [a, b, param 2])],
       ret := .dsl .declared [Ty.nil, Ty.nil, Ty.nil] }
   | .declareExternalQuery =>
-    { name := "declare_external_query", doc := "The query, for the declarations of the external that owns it.",
+    { name := "declare_external_query", doc := "The query, for the declarations of the external that owns it. A value set of a service that asks it names it with `external_query_input`.",
       tvars := ["input", "output"], dataArgs := true,
       params := [p "query" (.dsl .externalQuery [a, b])],
       ret := .dsl .declared [Ty.nil, Ty.nil, Ty.nil] }
@@ -387,14 +387,34 @@ def sig : Prim → PrimSig :=
       tvars := ["records"], dataArgs := true,
       params := [l "service" (.dsl .service [a]), l "tables" (.list (.dsl .create [a])), l "others_at_most" .int,
         l "steps" .int, l "explore_depth" .int, l "explore_states" .int, l "waits" (.list .span),
-        l "values" (.list (.dsl .values []))],
+        l "values" (.list (.dsl .values [a]))],
       ret := .dsl .scope [] }
   | .values =>
     { name := "values",
-      doc := "The values `explore` tries for each Int, String, Date and Id field of an input of the kind `of`, one entry per leaf type in `try`: a command or query the service declares, a source it subscribes to, or an external command or query whose answers it receives. A Duration field takes the Ints as milliseconds. An Id field takes the ids the service showed, the outside ids the state holds and those the spec names, and as many others as `outside_ids` says. A kind tries no input that holds an Int, String or Date field `try` gives no values of, and no outside id the spec does not name without `outside_ids`; each explore line lists such kinds under `untried`.",
-      tvars := ["records", "event", "caller"], dataArgs := true,
-      params := [l "of" (.dsl .declared [a, b, param 2]), l "try" (.list (.dsl .domain []))],
-      ret := .dsl .values [] }
+      doc := "The values `explore` tries for each Int, String, Date and Id field of an input of the kind `of`, one entry per leaf type in `try`. A Duration field takes the Ints as milliseconds. An Id field takes the ids the service showed, the outside ids the state holds and those the spec names, and as many others as `outside_ids` says. A kind tries no input that holds an Int, String or Date field `try` gives no values of, and no outside id the spec does not name without `outside_ids`; each explore line lists such kinds under `untried`.",
+      tvars := ["records"], dataArgs := true,
+      params := [l "of" (.dsl .inputKind [a]), l "try" (.list (.dsl .domain []))],
+      ret := .dsl .values [a] }
+  | .commandInput =>
+    { name := "command_input", doc := "The input kind of the command, which the scope's service declares.",
+      tvars := ["records", "event", "caller", "input", "rejection"], dataArgs := true,
+      params := [p "command" (.dsl .command [a, b, param 2, param 3, param 4])], ret := .dsl .inputKind [a] }
+  | .queryInput =>
+    { name := "query_input", doc := "The input kind of the query, which the scope's service declares.",
+      tvars := ["records", "caller", "input", "output"], dataArgs := true,
+      params := [p "query" (.dsl .query [a, b, param 2, param 3])], ret := .dsl .inputKind [a] }
+  | .sourceInput =>
+    { name := "source_input", doc := "The input kind of the events of the source, which the scope's service subscribes to; check requires it to.",
+      tvars := ["records", "event"], dataArgs := true,
+      params := [p "source" (.dsl .source [b])], ret := .dsl .inputKind [a] }
+  | .externalCommandInput =>
+    { name := "external_command_input", doc := "The input kind of the answers to the external's command, which the scope's service asks; check requires it to.",
+      tvars := ["records", "input", "output", "rejection"], dataArgs := true,
+      params := [p "command" (.dsl .externalCommand [b, param 2, param 3])], ret := .dsl .inputKind [a] }
+  | .externalQueryInput =>
+    { name := "external_query_input", doc := "The input kind of the answers to the external's query, which the scope's service asks; check requires it to.",
+      tvars := ["records", "input", "output"], dataArgs := true,
+      params := [p "query" (.dsl .externalQuery [b, param 2])], ret := .dsl .inputKind [a] }
   | .ints => ⟨"ints", "The Ints `values` tries.", [], [p "values" (.list .int)], .dsl .domain [], [], false⟩
   | .strings => ⟨"strings", "The Strings `values` tries.", [], [p "values" (.list .str)], .dsl .domain [], [], false⟩
   | .dates => ⟨"dates", "The Dates `values` tries.", [], [p "values" (.list (.point .day))], .dsl .domain [], [], false⟩
@@ -501,7 +521,7 @@ def all : List Prim :=
    .service, .eraseService, .command, .query, .machine, .eraseMachine, .timer, .noTimer, .lateByAtMost, .noBound, .reaction,
    .external, .externalCommand, .externalQuery, .source, .declareCommand, .declareQuery, .declareSource,
    .declareExternalCommand, .declareExternalQuery, .requestCommand, .requestQuery,
-   .sendCommand, .sendQuery, .subscribe, .model, .scope, .values, .ints, .strings, .dates, .outsideIds, .budgetQuestions, .budgetScriptBytes, .budgetLargestScriptBytes, .budgetStates, .budgetTransitions, .budgetUndecided, .create, .response, .scenario, .stepCommand, .stepCommandThen, .stepQuery, .stepWait, .stepTimer,
+   .sendCommand, .sendQuery, .subscribe, .model, .scope, .values, .commandInput, .queryInput, .sourceInput, .externalCommandInput, .externalQueryInput, .ints, .strings, .dates, .outsideIds, .budgetQuestions, .budgetScriptBytes, .budgetLargestScriptBytes, .budgetStates, .budgetTransitions, .budgetUndecided, .create, .response, .scenario, .stepCommand, .stepCommandThen, .stepQuery, .stepWait, .stepTimer,
    .stepAnswerCommand, .stepAnswerQuery, .stepEvent, .fromMachine, .fromReaction, .fresh, .outsideId]
 
 theorem mem_all (p : Prim) : p ∈ all := by cases p <;> simp [all]
@@ -534,7 +554,8 @@ def module : Prim → DslModule
   | .lateByAtMost | .noBound | .reaction
   | .external | .externalCommand | .externalQuery | .source | .declareCommand | .declareQuery | .declareSource
   | .declareExternalCommand | .declareExternalQuery | .requestCommand | .requestQuery | .sendCommand | .sendQuery
-  | .subscribe | .model | .scope | .values | .ints | .strings | .dates | .outsideIds | .budgetQuestions
+  | .subscribe | .model | .scope | .values | .commandInput | .queryInput | .sourceInput | .externalCommandInput
+  | .externalQueryInput | .ints | .strings | .dates | .outsideIds | .budgetQuestions
   | .budgetScriptBytes | .budgetLargestScriptBytes | .budgetStates | .budgetTransitions | .budgetUndecided | .create | .response | .scenario
   | .stepCommand | .stepQuery | .stepWait | .stepTimer | .stepAnswerCommand | .stepAnswerQuery | .stepEvent
   | .fromMachine | .fromReaction | .fresh | .outsideId | .stepCommandThen => .tazuna

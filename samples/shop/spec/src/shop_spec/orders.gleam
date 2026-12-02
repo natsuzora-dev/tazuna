@@ -67,24 +67,24 @@ pub fn scope() -> tazuna.Scope {
     explore_states: 20_000,
     waits: [],
     values: [
-      tazuna.values(of: tazuna.declare_command(commands.set_price()), try: [
+      tazuna.values(of: tazuna.command_input(commands.set_price()), try: [
         tazuna.ints([0, 1]),
         tazuna.strings(["", "MUG"]),
       ]),
-      tazuna.values(of: tazuna.declare_command(commands.place_order()), try: [
+      tazuna.values(of: tazuna.command_input(commands.place_order()), try: [
         tazuna.ints([0, 1, 10, 11]),
         tazuna.strings(["MUG"]),
       ]),
-      tazuna.values(of: tazuna.declare_command(commands.cancel_order()), try: [
+      tazuna.values(of: tazuna.command_input(commands.cancel_order()), try: [
         tazuna.outside_ids(1),
       ]),
-      tazuna.values(of: tazuna.declare_query(commands.order_status()), try: [
+      tazuna.values(of: tazuna.query_input(commands.order_status()), try: [
         tazuna.outside_ids(1),
       ]),
-      tazuna.values(of: tazuna.declare_source(events.stock_events()), try: [
+      tazuna.values(of: tazuna.source_input(events.stock_events()), try: [
         tazuna.outside_ids(1),
       ]),
-      tazuna.values(of: tazuna.declare_source(events.payment_events()), try: [
+      tazuna.values(of: tazuna.source_input(events.payment_events()), try: [
         tazuna.outside_ids(1),
       ]),
     ],

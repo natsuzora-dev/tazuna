@@ -577,45 +577,42 @@ pub fn scope() -> tazuna.Scope {
       // One string serves as SKU, customer, email and address, and "" as the
       // missing email and the unnamed customer. A cancellation's reason is given
       // or "".
-      tazuna.values(of: tazuna.declare_command(place_order()), try: [
+      tazuna.values(of: tazuna.command_input(place_order()), try: [
         tazuna.ints([0, 1]),
         tazuna.strings(["", "MUG-01"]),
       ]),
-      tazuna.values(of: tazuna.declare_query(open_orders()), try: [
+      tazuna.values(of: tazuna.query_input(open_orders()), try: [
         tazuna.strings(["", "MUG-01"]),
       ]),
-      tazuna.values(of: tazuna.declare_command(cancel_for()), try: [
+      tazuna.values(of: tazuna.command_input(cancel_for()), try: [
         tazuna.strings(["", "cancelled by customer"]),
       ]),
       tazuna.values(
-        of: tazuna.declare_source(shared.price_changed_events()),
+        of: tazuna.source_input(shared.price_changed_events()),
         try: [
           tazuna.ints([0, 1]),
           tazuna.strings(["MUG-01"]),
         ],
       ),
+      tazuna.values(of: tazuna.source_input(shared.reservation_events()), try: [
+        tazuna.strings(["MUG-01"]),
+        tazuna.outside_ids(1),
+      ]),
       tazuna.values(
-        of: tazuna.declare_source(shared.reservation_events()),
-        try: [
-          tazuna.strings(["MUG-01"]),
-          tazuna.outside_ids(1),
-        ],
-      ),
-      tazuna.values(
-        of: tazuna.declare_source(shared.payment_outcome_events()),
+        of: tazuna.source_input(shared.payment_outcome_events()),
         try: [
           tazuna.ints([1]),
           tazuna.strings(["declined"]),
           tazuna.outside_ids(1),
         ],
       ),
-      tazuna.values(of: tazuna.declare_command(cancel_order()), try: [
+      tazuna.values(of: tazuna.command_input(cancel_order()), try: [
         tazuna.outside_ids(1),
       ]),
-      tazuna.values(of: tazuna.declare_query(order_status()), try: [
+      tazuna.values(of: tazuna.query_input(order_status()), try: [
         tazuna.outside_ids(1),
       ]),
-      tazuna.values(of: tazuna.declare_source(shared.delivery_events()), try: [
+      tazuna.values(of: tazuna.source_input(shared.delivery_events()), try: [
         tazuna.outside_ids(1),
       ]),
     ],

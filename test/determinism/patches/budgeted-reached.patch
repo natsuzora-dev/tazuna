@@ -24,13 +24,13 @@
 -      explore_states: 10_000,
 -      waits: [],
 -      values: [
--        tazuna.values(of: tazuna.declare_command(open()), try: [
+-        tazuna.values(of: tazuna.command_input(open()), try: [
 -          tazuna.ints([1]),
 -        ]),
--        tazuna.values(of: tazuna.declare_command(mark()), try: [
+-        tazuna.values(of: tazuna.command_input(mark()), try: [
 -          tazuna.ints([1]),
 -        ]),
--        tazuna.values(of: tazuna.declare_command(check()), try: [
+-        tazuna.values(of: tazuna.command_input(check()), try: [
 -          tazuna.ints([1]),
 -        ]),
 -      ],
@@ -66,13 +66,13 @@
 +        explore_states: 10_000,
 +        waits: [],
 +        values: [
-+          tazuna.values(of: tazuna.declare_command(open()), try: [
++          tazuna.values(of: tazuna.command_input(open()), try: [
 +            tazuna.ints([1]),
 +          ]),
-+          tazuna.values(of: tazuna.declare_command(mark()), try: [
++          tazuna.values(of: tazuna.command_input(mark()), try: [
 +            tazuna.ints([1]),
 +          ]),
-+          tazuna.values(of: tazuna.declare_command(check()), try: [
++          tazuna.values(of: tazuna.command_input(check()), try: [
 +            tazuna.ints([1]),
 +          ]),
 +        ],

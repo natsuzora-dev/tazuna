@@ -332,10 +332,10 @@ fn scope() -> tazuna.Scope {
     explore_states: 10_000,
     waits: [time_to_remind()],
     values: [
-      tazuna.values(of: tazuna.declare_command(add()), try: [
+      tazuna.values(of: tazuna.command_input(add()), try: [
         tazuna.strings(["", "Buy milk"]),
       ]),
-      tazuna.values(of: tazuna.declare_command(complete()), try: [
+      tazuna.values(of: tazuna.command_input(complete()), try: [
         tazuna.outside_ids(1),
       ]),
     ],

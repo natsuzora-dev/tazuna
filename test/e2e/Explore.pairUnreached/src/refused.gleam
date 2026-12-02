@@ -33,8 +33,8 @@ pub fn model() -> tazuna.Model {
       explore_states: 100,
       waits: [duration.milliseconds(5)],
       values: [
-        tazuna.values(of: tazuna.declare_command(ask()), try: [tazuna.ints([1])]),
-        tazuna.values(of: tazuna.declare_external_query(score()), try: [
+        tazuna.values(of: tazuna.command_input(ask()), try: [tazuna.ints([1])]),
+        tazuna.values(of: tazuna.external_query_input(score()), try: [
           tazuna.ints([1000]),
         ]),
       ],

@@ -549,51 +549,45 @@ pub fn scope() -> tazuna.Scope {
     values: [
       // Every amount is positive, a score up to 80 lets the charge go ahead, and
       // the gateway scores 0 to 100.
+      tazuna.values(of: tazuna.source_input(shared.order_placed_events()), try: [
+        tazuna.ints([0, 1]),
+        tazuna.strings(["MUG-01"]),
+        tazuna.outside_ids(1),
+      ]),
+      tazuna.values(of: tazuna.source_input(shared.reservation_events()), try: [
+        tazuna.strings(["MUG-01"]),
+        tazuna.outside_ids(1),
+      ]),
       tazuna.values(
-        of: tazuna.declare_source(shared.order_placed_events()),
-        try: [
-          tazuna.ints([0, 1]),
-          tazuna.strings(["MUG-01"]),
-          tazuna.outside_ids(1),
-        ],
-      ),
-      tazuna.values(
-        of: tazuna.declare_source(shared.reservation_events()),
-        try: [
-          tazuna.strings(["MUG-01"]),
-          tazuna.outside_ids(1),
-        ],
-      ),
-      tazuna.values(
-        of: tazuna.declare_source(shared.order_cancelled_events()),
+        of: tazuna.source_input(shared.order_cancelled_events()),
         try: [
           tazuna.strings(["cancelled by customer"]),
           tazuna.outside_ids(1),
         ],
       ),
       tazuna.values(
-        of: tazuna.declare_external_query(payment_gateway.risk_score()),
+        of: tazuna.external_query_input(payment_gateway.risk_score()),
         try: [tazuna.ints([0, 80, 81, 100])],
       ),
       tazuna.values(
-        of: tazuna.declare_external_command(payment_gateway.charge()),
+        of: tazuna.external_command_input(payment_gateway.charge()),
         try: [
           tazuna.strings(["TX-1"]),
         ],
       ),
       tazuna.values(
-        of: tazuna.declare_external_command(payment_gateway.refund()),
+        of: tazuna.external_command_input(payment_gateway.refund()),
         try: [
           tazuna.strings(["declined"]),
         ],
       ),
-      tazuna.values(of: tazuna.declare_command(refund_payment()), try: [
+      tazuna.values(of: tazuna.command_input(refund_payment()), try: [
         tazuna.outside_ids(1),
       ]),
-      tazuna.values(of: tazuna.declare_command(retry_payment()), try: [
+      tazuna.values(of: tazuna.command_input(retry_payment()), try: [
         tazuna.outside_ids(1),
       ]),
-      tazuna.values(of: tazuna.declare_query(payment_state()), try: [
+      tazuna.values(of: tazuna.query_input(payment_state()), try: [
         tazuna.outside_ids(1),
       ]),
     ],

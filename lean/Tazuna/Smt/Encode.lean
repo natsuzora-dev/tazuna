@@ -218,7 +218,7 @@ def _root_.Tazuna.Ir.Dsl.coding : Dsl → DslCoding
   | .externalQuery => .nameEnsures
   | .spec | .service | .machine | .reaction | .external | .source | .declared | .effect | .subscription | .firing
   | .anyService | .anyMachine | .machineTimer | .model | .scope | .values | .domain | .budget | .create | .response
-  | .scenario | .step | .sender | .fresh | .effectClosure => .term
+  | .scenario | .step | .sender | .fresh | .effectClosure | .inputKind => .term
 
 abbrev DslCode (k : Dsl) (_ : List Ty) : Type := k.coding.Code
 
@@ -1026,7 +1026,8 @@ def primCode (p : Prim) (args : List Ty) (h : p.ok args = true) : Except Refusal
   | p@.noTimer, _, _ | p@.lateByAtMost, _, _ | p@.noBound, _, _ | p@.reaction, _, _ | p@.external, _, _
   | p@.source, _, _ | p@.declareCommand, _, _ | p@.declareQuery, _, _ | p@.declareSource, _, _
   | p@.declareExternalCommand, _, _ | p@.declareExternalQuery, _, _ | p@.subscribe, _, _ | p@.model, _, _
-  | p@.scope, _, _ | p@.values, _, _ | p@.ints, _, _ | p@.strings, _, _ | p@.dates, _, _ | p@.outsideIds, _, _
+  | p@.scope, _, _ | p@.values, _, _ | p@.commandInput, _, _ | p@.queryInput, _, _ | p@.sourceInput, _, _
+  | p@.externalCommandInput, _, _ | p@.externalQueryInput, _, _ | p@.ints, _, _ | p@.strings, _, _ | p@.dates, _, _ | p@.outsideIds, _, _
   | p@.budgetQuestions, _, _ | p@.budgetScriptBytes, _, _ | p@.budgetLargestScriptBytes, _, _
   | p@.budgetStates, _, _ | p@.budgetTransitions, _, _ | p@.budgetUndecided, _, _
   | p@.create, _, _ | p@.response, _, _ | p@.scenario, _, _ | p@.stepCommand, _, _ | p@.stepQuery, _, _ | p@.stepWait, _, _

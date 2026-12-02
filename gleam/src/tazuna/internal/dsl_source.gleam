@@ -64,7 +64,7 @@ pub type ExternalQuery(input, output)
 /// Events of one name that an external or a service sends.
 pub type Source(event)
 
-/// A command, query or source as its owner lists it: the service or external whose list holds it owns it. An external's list holds `Declared(Nil, Nil, Nil)`.
+/// A command, query or source as its owner lists it: the service or external whose list holds it owns it.
 pub type Declared(records, event, caller)
 
 /// A request to an external or to a command or query of the same service; its answer becomes events.
@@ -80,7 +80,7 @@ pub type Model
 pub type Scope
 
 /// The values `explore` tries for one input kind's fields, by leaf type.
-pub type Values
+pub type Values(records)
 
 /// The values of one leaf type that `explore` tries: Ints, Strings or Dates.
 pub type Domain
@@ -114,6 +114,9 @@ pub type AnyMachine(records, event)
 
 /// Whether a machine's instances wait for timers, and if they do, the timer each waits for and how late it fires: `timers` or `no_timers` makes one.
 pub type Timers(records, key, state)
+
+/// A kind of input a service takes, as a value set names it: a command or query of its own, a source it subscribes to, or an external command or query whose answers it receives.
+pub type InputKind(records)
 
 pub type CommandContext(records, caller, input) {
   CommandContext(
@@ -316,35 +319,35 @@ pub fn source(name _name: String) -> Source(event) {
   panic as \"tazuna's built-ins run only in the engine\"
 }
 
-/// The command, for the declarations of the service that owns it.
+/// The command, for the declarations of the service that owns it. A value set names it with `command_input`.
 pub fn declare_command(
   _command: Command(records, event, caller, input, rejection),
 ) -> Declared(records, event, caller) {
   panic as \"tazuna's built-ins run only in the engine\"
 }
 
-/// The query, for the declarations of the service that owns it.
+/// The query, for the declarations of the service that owns it. A value set names it with `query_input`.
 pub fn declare_query(
   _query: Query(records, caller, input, output),
 ) -> Declared(records, event, caller) {
   panic as \"tazuna's built-ins run only in the engine\"
 }
 
-/// The source, for the declarations of the service or external that owns it.
+/// The source, for the declarations of the service or external that owns it. A value set of a subscriber names it with `source_input`.
 pub fn declare_source(
   _source: Source(source),
 ) -> Declared(records, event, caller) {
   panic as \"tazuna's built-ins run only in the engine\"
 }
 
-/// The command, for the declarations of the external that owns it.
+/// The command, for the declarations of the external that owns it. A value set of a service that asks it names it with `external_command_input`.
 pub fn declare_external_command(
   _command: ExternalCommand(input, output, rejection),
 ) -> Declared(Nil, Nil, Nil) {
   panic as \"tazuna's built-ins run only in the engine\"
 }
 
-/// The query, for the declarations of the external that owns it.
+/// The query, for the declarations of the external that owns it. A value set of a service that asks it names it with `external_query_input`.
 pub fn declare_external_query(
   _query: ExternalQuery(input, output),
 ) -> Declared(Nil, Nil, Nil) {
@@ -413,16 +416,49 @@ pub fn scope(
   explore_depth _explore_depth: Int,
   explore_states _explore_states: Int,
   waits _waits: List(Duration),
-  values _values: List(Values),
+  values _values: List(Values(records)),
 ) -> Scope {
   panic as \"tazuna's built-ins run only in the engine\"
 }
 
-/// The values `explore` tries for each Int, String, Date and Id field of an input of the kind `of`, one entry per leaf type in `try`: a command or query the service declares, a source it subscribes to, or an external command or query whose answers it receives. A Duration field takes the Ints as milliseconds. An Id field takes the ids the service showed, the outside ids the state holds and those the spec names, and as many others as `outside_ids` says. A kind tries no input that holds an Int, String or Date field `try` gives no values of, and no outside id the spec does not name without `outside_ids`; each explore line lists such kinds under `untried`.
+/// The values `explore` tries for each Int, String, Date and Id field of an input of the kind `of`, one entry per leaf type in `try`. A Duration field takes the Ints as milliseconds. An Id field takes the ids the service showed, the outside ids the state holds and those the spec names, and as many others as `outside_ids` says. A kind tries no input that holds an Int, String or Date field `try` gives no values of, and no outside id the spec does not name without `outside_ids`; each explore line lists such kinds under `untried`.
 pub fn values(
-  of _of: Declared(records, event, caller),
+  of _of: InputKind(records),
   try _try: List(Domain),
-) -> Values {
+) -> Values(records) {
+  panic as \"tazuna's built-ins run only in the engine\"
+}
+
+/// The input kind of the command, which the scope's service declares.
+pub fn command_input(
+  _command: Command(records, event, caller, input, rejection),
+) -> InputKind(records) {
+  panic as \"tazuna's built-ins run only in the engine\"
+}
+
+/// The input kind of the query, which the scope's service declares.
+pub fn query_input(
+  _query: Query(records, caller, input, output),
+) -> InputKind(records) {
+  panic as \"tazuna's built-ins run only in the engine\"
+}
+
+/// The input kind of the events of the source, which the scope's service subscribes to; check requires it to.
+pub fn source_input(_source: Source(event)) -> InputKind(records) {
+  panic as \"tazuna's built-ins run only in the engine\"
+}
+
+/// The input kind of the answers to the external's command, which the scope's service asks; check requires it to.
+pub fn external_command_input(
+  _command: ExternalCommand(input, output, rejection),
+) -> InputKind(records) {
+  panic as \"tazuna's built-ins run only in the engine\"
+}
+
+/// The input kind of the answers to the external's query, which the scope's service asks; check requires it to.
+pub fn external_query_input(
+  _query: ExternalQuery(input, output),
+) -> InputKind(records) {
   panic as \"tazuna's built-ins run only in the engine\"
 }
 
@@ -1184,6 +1220,11 @@ pub const builtins = [
   "tazuna.model",
   "tazuna.scope",
   "tazuna.values",
+  "tazuna.command_input",
+  "tazuna.query_input",
+  "tazuna.source_input",
+  "tazuna.external_command_input",
+  "tazuna.external_query_input",
   "tazuna.ints",
   "tazuna.strings",
   "tazuna.dates",

@@ -543,16 +543,13 @@ pub fn scope() -> tazuna.Scope {
     values: [
       // Every parcel holds an item and has an address: 0 and 1 units, "" and an
       // address. Scans try the label's tracking number and another.
+      tazuna.values(of: tazuna.source_input(shared.order_placed_events()), try: [
+        tazuna.ints([0, 1]),
+        tazuna.strings(["", "1 Chome"]),
+        tazuna.outside_ids(1),
+      ]),
       tazuna.values(
-        of: tazuna.declare_source(shared.order_placed_events()),
-        try: [
-          tazuna.ints([0, 1]),
-          tazuna.strings(["", "1 Chome"]),
-          tazuna.outside_ids(1),
-        ],
-      ),
-      tazuna.values(
-        of: tazuna.declare_source(shared.payment_outcome_events()),
+        of: tazuna.source_input(shared.payment_outcome_events()),
         try: [
           tazuna.ints([1]),
           tazuna.strings(["declined"]),
@@ -560,26 +557,26 @@ pub fn scope() -> tazuna.Scope {
         ],
       ),
       tazuna.values(
-        of: tazuna.declare_source(shared.order_cancelled_events()),
+        of: tazuna.source_input(shared.order_cancelled_events()),
         try: [
           tazuna.strings(["cancelled by customer"]),
           tazuna.outside_ids(1),
         ],
       ),
-      tazuna.values(of: tazuna.declare_source(carrier.scan_events()), try: [
+      tazuna.values(of: tazuna.source_input(carrier.scan_events()), try: [
         tazuna.strings(["TRK-1", "TRK-2"]),
       ]),
-      tazuna.values(of: tazuna.declare_external_command(carrier.book()), try: [
+      tazuna.values(of: tazuna.external_command_input(carrier.book()), try: [
         tazuna.strings(["TRK-1"]),
       ]),
-      tazuna.values(of: tazuna.declare_command(change_address()), try: [
+      tazuna.values(of: tazuna.command_input(change_address()), try: [
         tazuna.strings(["", "2 Chome"]),
         tazuna.outside_ids(1),
       ]),
-      tazuna.values(of: tazuna.declare_command(rebook()), try: [
+      tazuna.values(of: tazuna.command_input(rebook()), try: [
         tazuna.outside_ids(1),
       ]),
-      tazuna.values(of: tazuna.declare_query(tracking()), try: [
+      tazuna.values(of: tazuna.query_input(tracking()), try: [
         tazuna.outside_ids(1),
       ]),
     ],

@@ -276,7 +276,14 @@ def Prim.den : (p : Prim) → (args : List Ty) → p.ok args = true → (p.ty.in
     let v : { v : ServiceDecl // v.records = (Ty.param 0).inst args } := v
     { service := v.1.name, records := (Ty.param 0).inst args, creates, items, steps, exploreDepth, exploreStates,
       waits, values := vs }
-  | .values, _, _ => fun (input, domains, ()) => ⟨_, _, _, input, domains⟩
+  | .values, _, _ => fun (input, domains, ()) => ⟨_, input.1, input.2.1, input.2.2, domains⟩
+  | .commandInput, args, _ => fun (x, ()) => ⟨(Ty.param 1).inst args, (Ty.param 2).inst args, .command x.1⟩
+  | .queryInput, args, _ => fun (x, ()) => ⟨Ty.nil, (Ty.param 1).inst args, .query x.1⟩
+  | .sourceInput, args, _ => fun (name, ()) => ⟨Ty.nil, Ty.nil, .source name ((Ty.param 1).inst args)⟩
+  | .externalCommandInput, args, _ => fun (name, ()) =>
+    ⟨Ty.nil, Ty.nil, .externalCommand name ((Ty.param 1).inst args) ((Ty.param 2).inst args) ((Ty.param 3).inst args)⟩
+  | .externalQueryInput, args, _ => fun ((name, holds), ()) =>
+    ⟨Ty.nil, Ty.nil, .externalQuery name ((Ty.param 1).inst args) ((Ty.param 2).inst args) holds⟩
   | .ints, _, _ => fun (xs, ()) => .ints xs
   | .strings, _, _ => fun (xs, ()) => .strings xs
   | .dates, _, _ => fun (xs, ()) => .dates xs

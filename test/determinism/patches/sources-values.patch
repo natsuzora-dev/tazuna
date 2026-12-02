@@ -6,10 +6,10 @@
        waits: [],
 -      values: [],
 +      values: [
-+        tazuna.values(of: tazuna.declare_source(ping_count()), try: [
++        tazuna.values(of: tazuna.source_input(ping_count()), try: [
 +          tazuna.ints([7]),
 +        ]),
-+        tazuna.values(of: tazuna.declare_source(ping_text()), try: [
++        tazuna.values(of: tazuna.source_input(ping_text()), try: [
 +          tazuna.strings(["x"]),
 +        ]),
 +      ],

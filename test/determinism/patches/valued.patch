@@ -15,10 +15,10 @@
 -      values: [],
 +      waits: [duration.milliseconds(5), duration.milliseconds(7)],
 +      values: [
-+        tazuna.values(of: tazuna.declare_command(add()), try: [
++        tazuna.values(of: tazuna.command_input(add()), try: [
 +          tazuna.ints([1, 2, 3]),
 +        ]),
-+        tazuna.values(of: tazuna.declare_external_command(send()), try: [
++        tazuna.values(of: tazuna.external_command_input(send()), try: [
 +          tazuna.ints([4]),
 +        ]),
 +      ],
