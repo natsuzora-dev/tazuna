@@ -669,7 +669,6 @@ structure BfsState (v : ServiceV) where
   classes : Hits BehaviorTarget v
   faults : Hits Fault v
   responses : Hits Nat v
-  checks : List (Ir.OwnKey × Ir.OwnKey)
   commutes : Hits Nat v
   full : Bool
   transitions : Nat
@@ -695,9 +694,9 @@ set_option linter.tazuna.silentDefault false in
 /-- The search after running the transition from the node `n` at `i` of level `k`, whose key is `nk`, on the input
 `x`: each class, fault, broken response and broken commute target it is the first to show is kept with it, and the
 node it reaches is kept (`keep`). -/
-def visit (T : List TypeDecl) (w : Written) (cap k i : Nat) (n : Node v) (nk : ErlangTerm) (st : BfsState v)
+def visit (T : List TypeDecl) (w : Written) (checks : List (Ir.OwnKey × Ir.OwnKey)) (cap k i : Nat) (n : Node v) (nk : ErlangTerm) (st : BfsState v)
     (x : Input v) : BfsState v :=
-  let mc := moveChecked T w st.checks n x
+  let mc := moveChecked T w checks n x
   let mv := mc.1
   let hit : Hit v := ⟨k + 1, i, x⟩
   let kept := keep cap i x st mv.next
@@ -706,7 +705,7 @@ def visit (T : List TypeDecl) (w : Written) (cap k i : Nat) (n : Node v) (nk : E
     faults := match mv.result.outcome with
       | .fault f => addHit hit st.faults f
       | _ => st.faults
-    responses := mv.broken.foldl (addHit hit) st.responses, checks := st.checks,
+    responses := mv.broken.foldl (addHit hit) st.responses,
     commutes := mc.2.1.foldl (addHit hit) st.commutes, full := kept.2.2,
     transitions := st.transitions + mc.2.2
     pairIn := match kind, mv.result.outcome, mv.next with
@@ -722,11 +721,11 @@ def visit (T : List TypeDecl) (w : Written) (cap k i : Nat) (n : Node v) (nk : E
       | none => st.pairOut }
 
 /-- The search after running every transition from the nodes at `lo` up to `hi`, which form level `k`. -/
-def level (T : List TypeDecl) (w : Written) (sc : Tries) (cap k : Nat) (st : BfsState v) (lo hi : Nat) : BfsState v :=
+def level (T : List TypeDecl) (w : Written) (checks : List (Ir.OwnKey × Ir.OwnKey)) (sc : Tries) (cap k : Nat) (st : BfsState v) (lo hi : Nat) : BfsState v :=
   (List.range' lo (hi - lo)).foldl (fun st i => match st.nodes[i]? with
     | some (n, _, _) =>
       let nk := n.key
-      (inputsOf sc n).foldl (visit T w cap k i n nk) st
+      (inputsOf sc n).foldl (visit T w checks cap k i n nk) st
     | none => st) st
 
 /-- Where the levels end: the search, the levels' sizes, the levels covered and why it stopped. -/
@@ -739,25 +738,25 @@ structure Levels (v : ServiceV) where
 /-- The search from level `k` on, whose nodes are those at `lo` up to `hi`, the last kept: it stops at `depth`
 levels, at an empty level, or once a level hits the cap. A level starts with `full` false, since the levels go on only
 while it is. -/
-def levels (T : List TypeDecl) (w : Written) (sc : Tries) (depth cap k : Nat) (st : BfsState v) (lo hi : Nat)
+def levels (T : List TypeDecl) (w : Written) (checks : List (Ir.OwnKey × Ir.OwnKey)) (sc : Tries) (depth cap k : Nat) (st : BfsState v) (lo hi : Nat)
     (sizes : Array Nat) : Levels v :=
   if k < depth then
     if lo = hi then ⟨st, sizes, k, .exhausted⟩
     else
-      let st' := level T w sc cap k st lo hi
+      let st' := level T w checks sc cap k st lo hi
       let sizes := sizes.push (st'.nodes.size - hi)
       if st'.full then ⟨st', sizes, k + 1, .exploreStates⟩
-      else levels T w sc depth cap (k + 1) st' hi st'.nodes.size sizes
+      else levels T w checks sc depth cap (k + 1) st' hi st'.nodes.size sizes
   else ⟨st, sizes, k, if lo = hi then .exhausted else .exploreDepth⟩
 termination_by depth - k
 
 /-- The search's start: the initial node kept unless its state is past a written bound of `w`, as prove's verdicts
-speak of no state past them (`initFits`), nothing found, the commute targets `checks` to check. -/
-def BfsState.init (v : ServiceV) (w : Written) (checks : List (Ir.OwnKey × Ir.OwnKey)) : BfsState v :=
+speak of no state past them (`initFits`), nothing found. -/
+def BfsState.init (v : ServiceV) (w : Written) : BfsState v :=
   let within := w.state (State.init v)
   { nodes := if within then #[(Node.init v, 0, none)] else #[],
     seen := if within then ({} : Std.HashSet ErlangTerm).insert (Node.init v).key else {}, classes := #[],
-    faults := #[], responses := #[], checks, commutes := #[], full := false, transitions := 0, pairIn := {},
+    faults := #[], responses := #[], commutes := #[], full := false, transitions := 0, pairIn := {},
     pairOut := {} }
 
 -- A node's key with no entry was reached by no accepted input yet: the empty list is the meaning.
@@ -779,8 +778,8 @@ def kindPairs (st : BfsState v) : Std.HashMap (InputKind × InputKind) (Nat × I
 bounds `w`, and checks the commute targets `checks` on the cascades it runs. -/
 def bfs (T : List TypeDecl) (v : ServiceV) (w : Written) (sc : Tries) (depth cap : Nat) (checks : List (Ir.OwnKey × Ir.OwnKey)) :
     Found v :=
-  let st0 := BfsState.init v w checks
-  let ⟨st, sizes, covered, stopped⟩ := levels T w sc depth cap 0 st0 0 st0.nodes.size #[st0.nodes.size]
+  let st0 := BfsState.init v w
+  let ⟨st, sizes, covered, stopped⟩ := levels T w checks sc depth cap 0 st0 0 st0.nodes.size #[st0.nodes.size]
   { nodes := st.nodes
     classes := st.classes.toList
     faults := st.faults.toList
