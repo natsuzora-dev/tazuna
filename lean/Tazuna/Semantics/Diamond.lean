@@ -68,15 +68,17 @@ def first : Nat → α → Except ε α
       | .ok b => first n b
 
 /-- The states the runs from `a` with `n` steps of fuel pass, picking any enabled step each time, listed once per order
-that reaches them (`mem_reachRun`), and how the run that always picks the first enabled step ends (`reachRun_first`). -/
-def reachRun : Nat → α → List α × Except ε α
-  | n, a => if h : S.len a = 0 then ([a], .ok a) else match n with
-    | 0 => ([a], .error S.limit)
+that reaches them (`mem_reachRun`), how the run that always picks the first enabled step ends (`reachRun_first`), and
+how many orders there are: runs that differ in some pick, each ending where no step is enabled, the fuel ends or a
+step faults. -/
+def reachRun : Nat → α → List α × Except ε α × Nat
+  | n, a => if h : S.len a = 0 then ([a], .ok a, 1) else match n with
+    | 0 => ([a], .error S.limit, 1)
     | n + 1 =>
       let rs := List.ofFn fun i => match S.pick a i with
         | .ok b => reachRun n b
-        | .error e => ([], .error e)
-      (a :: rs.flatMap (·.1), (rs[0]'(by simp only [rs, List.length_ofFn]; omega)).2)
+        | .error e => ([], .error e, 1)
+      (a :: rs.flatMap (·.1), (rs[0]'(by simp only [rs, List.length_ofFn]; omega)).2.1, (rs.map (·.2.2)).sum)
 
 /-- `c` is a state a run from `a` with `n` steps of fuel passes, picking any enabled step each time. -/
 inductive Within : Nat → α → α → Prop
@@ -101,7 +103,7 @@ variable {S}
 
 theorem ne0 {n : Nat} (i : Fin n) : n ≠ 0 := Nat.pos_iff_ne_zero.1 (Nat.zero_lt_of_lt i.2)
 
-theorem reachRun_first : (n : Nat) → (a : α) → (reachRun S n a).2 = first S n a
+theorem reachRun_first : (n : Nat) → (a : α) → (reachRun S n a).2.1 = first S n a
   | n, a => by
     unfold reachRun first
     by_cases h : S.len a = 0

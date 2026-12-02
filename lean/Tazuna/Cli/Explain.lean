@@ -86,7 +86,7 @@ def reason : Field := ⟨"reason", "for a definitional basis, why the kind names
 def fields : Field := ⟨"fields", "each field a line of the kind can carry, with what it holds"⟩
 def version : Field := ⟨"version", "the version"⟩
 def states : Field := ⟨"states", "for explore, the states first reached at each depth, from depth 0"⟩
-def transitions : Field := ⟨"transitions", "for explore, the steps it ran and checked"⟩
+def transitions : Field := ⟨"transitions", "for explore, the steps it ran and checked, a step counting once per order of its cascade it ran"⟩
 def targets : Field := ⟨"targets", "the targets the run left unfinished, each an object with service and target"⟩
 def verdict : Field := ⟨"verdict", "the kind of the target's verdict, as the lines of the last stage that took it give it: for prove, the kind every input kind's lines come to (violated, unproved, an undecided kind, within the bounds, proved; unreachable for a behavior target), else the stage's one line's; Explore.inconclusive, which judges nothing, where no stage judged the target"⟩
 

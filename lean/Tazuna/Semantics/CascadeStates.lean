@@ -14,29 +14,37 @@ variable (T : List TypeDecl) {v : ServiceV}
 reaches, until no own effect waits, the fuel ends or an internal step faults (`Diamond.mem_reachRun`). -/
 def cascadeStates (fuel : Nat) (a : Acc v) : List (Acc v) := (Diamond.reachRun (ownSys T v) fuel a).1
 
-/-- `finish` that also gives the steps in progress the cascade can pass. -/
-def finishStates (s0 : State v) (a : Except Fault (Acc v)) : Result v × List (Acc v) :=
+/-- How many orders of its internal steps the cascade of a step from `s` on `x` can run within its fuel, each ending
+where no own effect waits, the fuel ends or an internal step faults: 1 for a step that starts no cascade. -/
+def cascadeOrders (s : State v) (x : Input v) : Nat :=
+  (begins T s x).elim 1 fun a => (Diamond.reachRun (ownSys T v) v.cascadeNat a).2.2
+
+/-- `finish` that also gives the steps in progress the cascade can pass and how many orders it can run. -/
+def finishStates (s0 : State v) (a : Except Fault (Acc v)) : Result v × List (Acc v) × Nat :=
   match a with
-  | .error f => (ended s0 (.error f), [])
-  | .ok a => let r := Diamond.reachRun (ownSys T v) v.cascadeNat a; (ended s0 r.2, r.1)
+  | .error f => (ended s0 (.error f), [], 1)
+  | .ok a => let r := Diamond.reachRun (ownSys T v) v.cascadeNat a; (ended s0 r.2.1, r.1, r.2.2)
 
 theorem finishStates_eq (s0 : State v) (a : Except Fault (Acc v)) :
-    finishStates T s0 a = (finish T s0 a, a.toOption.elim [] (cascadeStates T v.cascadeNat)) := by
+    finishStates T s0 a = (finish T s0 a, a.toOption.elim [] (cascadeStates T v.cascadeNat),
+      a.toOption.elim 1 fun a => (Diamond.reachRun (ownSys T v) v.cascadeNat a).2.2) := by
   cases a with
   | error f => rfl
   | ok a =>
     simp only [finishStates, finish, cascadeStates, settle, bind, Except.bind, Option.elim, Except.toOption,
       Diamond.reachRun_first]
 
-/-- `step` that also gives the steps in progress its cascade can pass, from where it starts (`begins`). -/
-def stepStates (s : State v) (x : Input v) : Result v × List (Acc v) :=
+/-- `step` that also gives the steps in progress its cascade can pass, from where it starts (`begins`), and how many
+orders it can run (`cascadeOrders`). -/
+def stepStates (s : State v) (x : Input v) : Result v × List (Acc v) × Nat :=
   match begin T s x with
-  | .done h => (⟨base s x, h.outcome, [], []⟩, [])
+  | .done h => (⟨base s x, h.outcome, [], []⟩, [], 1)
   | .cascade a => finishStates T (base s x) a
 
 theorem stepStates_eq (s : State v) (x : Input v) :
-    stepStates T s x = (step T v s x, (begins T s x).elim [] (cascadeStates T v.cascadeNat)) := by
-  simp only [stepStates, step, begins]
+    stepStates T s x =
+      (step T v s x, (begins T s x).elim [] (cascadeStates T v.cascadeNat), cascadeOrders T s x) := by
+  simp only [stepStates, step, begins, cascadeOrders]
   cases begin T s x with
   | done h => rfl
   | cascade a => exact finishStates_eq T _ a

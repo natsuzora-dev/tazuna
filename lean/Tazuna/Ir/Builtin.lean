@@ -442,7 +442,7 @@ def sig : Prim → PrimSig :=
   | .budgetLargestScriptBytes =>
     ⟨"largest_script_bytes", "A budget: at most this many bytes in the largest one of the scripts `questions` counts.", [], [l "at_most" .int], .dsl .budget [], [], false⟩
   | .budgetTransitions =>
-    ⟨"transitions", "A budget: at most this many transitions `explore` runs and checks, over every service together.", [], [l "at_most" .int], .dsl .budget [], [], false⟩
+    ⟨"transitions", "A budget: at most this many transitions `explore` runs and checks, over every service together. A transition is one run of a step from a state on an input, in one order of the own effects its cascade runs: where explore checks a commute target of the service, a step counts once per order its cascade can run, else once.", [], [l "at_most" .int], .dsl .budget [], [], false⟩
   | .budgetUndecided =>
     ⟨"undecided", "A budget: at most this many Undecided lines in the run.", [], [l "at_most" .int], .dsl .budget [], [], false⟩
   | .bound =>

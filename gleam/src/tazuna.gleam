@@ -510,7 +510,7 @@ pub fn states(at_most _at_most: Int) -> Budget {
   panic as "tazuna's built-ins run only in the engine"
 }
 
-/// A budget: at most this many transitions `explore` runs and checks, over every service together.
+/// A budget: at most this many transitions `explore` runs and checks, over every service together. A transition is one run of a step from a state on an input, in one order of the own effects its cascade runs: where explore checks a commute target of the service, a step counts once per order its cascade can run, else once.
 pub fn transitions(at_most _at_most: Int) -> Budget {
   panic as "tazuna's built-ins run only in the engine"
 }

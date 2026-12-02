@@ -517,23 +517,27 @@ def moveOf (n : Node v) (r : Result v) : Move v :=
 
 def move (n : Node v) (x : Input v) : Move v := moveOf T w n (step T v n.state x)
 
-/-- The transition from the node on the input, and the places in `checks` of the commute targets an accepted step's
-cascade breaks (`commuteBreaks`), read off the one run of the step (`Step.stepStates`). -/
-def moveChecked (checks : List (Ir.OwnKey × Ir.OwnKey)) (n : Node v) (x : Input v) : Move v × List Nat :=
+/-- The transition from the node on the input, the places in `checks` of the commute targets an accepted step's
+cascade breaks (`commuteBreaks`), and the transitions it counts: one per order of its cascade it runs, every order
+where it checks targets (`Step.cascadeOrders`), else the semantics' one. All are read off the one run of the step
+(`Step.stepStates`). -/
+def moveChecked (checks : List (Ir.OwnKey × Ir.OwnKey)) (n : Node v) (x : Input v) : Move v × List Nat × Nat :=
   match checks with
-  | [] => (move T w n x, [])
+  | [] => (move T w n x, [], 1)
   | _ :: _ =>
     let r := Step.stepStates T n.state x
-    (moveOf T w n r.1, match r.1.outcome with
-      | .accepted => breaksIn T checks r.2
-      | _ => [])
+    (moveOf T w n r.1, (match r.1.outcome with
+      | .accepted => breaksIn T checks r.2.1
+      | _ => []), r.2.2)
 
 theorem moveOf_result (n : Node v) (r : Result v) : (moveOf T w n r).result = r := rfl
 
 theorem moveChecked_eq (checks : List (Ir.OwnKey × Ir.OwnKey)) (n : Node v) (x : Input v) :
-    moveChecked T w checks n x = (move T w n x, match checks, (move T w n x).result.outcome with
+    moveChecked T w checks n x = (move T w n x, (match checks, (move T w n x).result.outcome with
       | _ :: _, .accepted => commuteBreaks T checks n.state x
-      | _, _ => []) := by
+      | _, _ => []), match checks with
+      | [] => 1
+      | _ :: _ => Step.cascadeOrders T n.state x) := by
   cases checks with
   | nil => rfl
   | cons =>
@@ -702,8 +706,8 @@ def visit (T : List TypeDecl) (w : Written) (cap k i : Nat) (n : Node v) (nk : E
       | .fault f => addHit hit st.faults f
       | _ => st.faults
     responses := mv.broken.foldl (addHit hit) st.responses, checks := st.checks,
-    commutes := mc.2.foldl (addHit hit) st.commutes, full := kept.2.2,
-    transitions := st.transitions + 1
+    commutes := mc.2.1.foldl (addHit hit) st.commutes, full := kept.2.2,
+    transitions := st.transitions + mc.2.2
     pairIn := match kind, mv.result.outcome, mv.next with
       | some a, .accepted, some n' =>
         let key := n'.key
