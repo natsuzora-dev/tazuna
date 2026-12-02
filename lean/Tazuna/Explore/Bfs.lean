@@ -1,4 +1,5 @@
 import Tazuna.Explore.Key
+import Tazuna.Semantics.Bounded
 import Tazuna.Explore.Boundary
 import Tazuna.Ir.Literal
 import Tazuna.Explore.CommuteCheck
@@ -9,7 +10,8 @@ import Tazuna.Semantics.Response
 scope generates (`Tazuna.Explore.Inputs`), as TLC searches a TLA+ spec (Specifying Systems, sec 14.3.1). Each state
 reached is kept once per key (`Tazuna.Explore.Key`), the first time, so at its least depth. Every transition from a
 state of a complete level is checked: the classes of out line its step shows, the fault it ends in, and each response
-it breaks. A faulted step ends its run, as `search`'s runs end at their first fault. The search stops at the scope's
+it breaks. A faulted step ends its run, as `search`'s runs end at their first fault, and so does a step into a state
+past a written bound of the scope, whose state no verdict speaks of (`moveOf`). The search stops at the scope's
 depth or once its state cap is reached, never by wall time, so what it covers is a function of the spec and the
 model. -/
 
@@ -475,7 +477,7 @@ def inputsOf (sc : Tries) (n : Node v) : List (Input v) :=
   commands ++ queries ++ answers ++ events ++ (n.clockTimes sc).flatMap (clockLines n)
 
 section
-variable (T : List TypeDecl)
+variable (T : List TypeDecl) (w : Written)
 
 /-- One response's waiting triggers after a step with the moment `m`: those it answers leave, those it opens and does
 not answer join with the step's time, and those it comes past the deadline of leave too, as the run already broke the
@@ -488,7 +490,7 @@ def watchStep (resp : ResponseV v.records v.event) (m : Moment v.event) (trs : L
   (late, kept ++ opened)
 
 /-- What one transition shows: the step's result, the responses it breaks (by index), and the node it reaches unless
-it faults. -/
+it faults or ends past a written bound. -/
 structure Move (v : ServiceV) where
   result : Result v
   broken : List Nat
@@ -504,30 +506,32 @@ that the service made, while the state still holds them. -/
 def shownNext (n : Node v) (r : Result v) : List IdV :=
   sortIds ((n.shown ++ (r.shownIds T).filter (!IdV.isNamed ·)).filter (stateIds r.state).contains)
 
-/-- The transition from the node by a step whose result is `r`. -/
+/-- The transition from the node by a step whose result is `r`. A step that ends in a state past a written bound of
+`w` is checked as any other, but explore keeps no node for that state, as prove's verdicts speak of no state past them
+(`Written.state`). -/
 def moveOf (n : Node v) (r : Result v) : Move v :=
-  let w := watchNext n r
-  ⟨r, w.1, match r.outcome with
+  let wn := watchNext n r
+  ⟨r, wn.1, match r.outcome with
     | .fault _ => none
-    | _ => some ⟨r.state, shownNext T n r, w.2⟩⟩
+    | _ => if w.state r.state then some ⟨r.state, shownNext T n r, wn.2⟩ else none⟩
 
-def move (n : Node v) (x : Input v) : Move v := moveOf T n (step T v n.state x)
+def move (n : Node v) (x : Input v) : Move v := moveOf T w n (step T v n.state x)
 
 /-- The transition from the node on the input, and the places in `checks` of the commute targets an accepted step's
 cascade breaks (`commuteBreaks`), read off the one run of the step (`Step.stepStates`). -/
 def moveChecked (checks : List (Ir.OwnKey × Ir.OwnKey)) (n : Node v) (x : Input v) : Move v × List Nat :=
   match checks with
-  | [] => (move T n x, [])
+  | [] => (move T w n x, [])
   | _ :: _ =>
     let r := Step.stepStates T n.state x
-    (moveOf T n r.1, match r.1.outcome with
+    (moveOf T w n r.1, match r.1.outcome with
       | .accepted => breaksIn T checks r.2
       | _ => [])
 
-theorem moveOf_result (n : Node v) (r : Result v) : (moveOf T n r).result = r := rfl
+theorem moveOf_result (n : Node v) (r : Result v) : (moveOf T w n r).result = r := rfl
 
 theorem moveChecked_eq (checks : List (Ir.OwnKey × Ir.OwnKey)) (n : Node v) (x : Input v) :
-    moveChecked T checks n x = (move T n x, match checks, (move T n x).result.outcome with
+    moveChecked T w checks n x = (move T w n x, match checks, (move T w n x).result.outcome with
       | _ :: _, .accepted => commuteBreaks T checks n.state x
       | _, _ => []) := by
   cases checks with
@@ -627,14 +631,19 @@ def Found.hitPath (f : Found v) (h : Hit v) : List (Input v) := f.path h.node ++
 
 /-- The run of a pair of input kinds `a then b` from its entry in `pairs`, the node at `i` and its input `x` of kind
 `a`: the path to the node, `x`, and a second input of kind `b` whose step takes place, one that changes the state where
-one can, else the first. -/
-def Found.pairRun (T : List TypeDecl) (sc : Tries) (f : Found v) (b : InputKind) (i : Nat) (x : Input v) :
+one can, else the first. A step that takes place and reaches no node ends past a written bound, which the node is
+within, so it changes the state. -/
+def Found.pairRun (T : List TypeDecl) (w : Written) (sc : Tries) (f : Found v) (b : InputKind) (i : Nat) (x : Input v) :
     Except String (List (Input v) × Input v × Input v) := do
   let ys := f.path i
-  let some m := (ys ++ [x]).foldlM (fun n z => (move T n z).next) (Node.init v) | throw "the run explore found faults"
-  let moves := ((inputsOf sc m).filter fun y => inputKind T v m.state y == some b &&
-    (move T m y).result.outcome.taken).filterMap fun y => (move T m y).next.map (y, ·.key != m.key)
-  let some (y, _) := (moves.find? (·.2)).or moves.head? | throw "explore found no second step"
+  let some m := (ys ++ [x]).foldlM (fun n z => (move T w n z).next) (Node.init v)
+    | throw "the run explore found faults or leaves a written bound"
+  let moves := (inputsOf sc m).filter fun y => inputKind T v m.state y == some b &&
+    (move T w m y).result.outcome.taken
+  let changes (y : Input v) : Bool := match (move T w m y).next with
+    | some n' => n'.key != m.key
+    | none => true
+  let some y := (moves.find? changes).or moves.head? | throw "explore found no second step"
   pure (ys, x, y)
 
 /-- The first transition per key that shows it, in the order explore met them. The search goes level by level, so a
@@ -681,8 +690,9 @@ set_option linter.tazuna.silentDefault false in
 /-- The search after running the transition from the node `n` at `i` of level `k`, whose key is `nk`, on the input
 `x`: each class, fault, broken response and broken commute target it is the first to show is kept with it, and the
 node it reaches is kept (`keep`). -/
-def visit (T : List TypeDecl) (cap k i : Nat) (n : Node v) (nk : ErlangTerm) (st : BfsState v) (x : Input v) : BfsState v :=
-  let mc := moveChecked T st.checks n x
+def visit (T : List TypeDecl) (w : Written) (cap k i : Nat) (n : Node v) (nk : ErlangTerm) (st : BfsState v)
+    (x : Input v) : BfsState v :=
+  let mc := moveChecked T w st.checks n x
   let mv := mc.1
   let hit : Hit v := ⟨k + 1, i, x⟩
   let kept := keep cap i x st mv.next
@@ -707,11 +717,11 @@ def visit (T : List TypeDecl) (cap k i : Nat) (n : Node v) (nk : ErlangTerm) (st
       | none => st.pairOut }
 
 /-- The search after running every transition from the nodes at `lo` up to `hi`, which form level `k`. -/
-def level (T : List TypeDecl) (sc : Tries) (cap k : Nat) (st : BfsState v) (lo hi : Nat) : BfsState v :=
+def level (T : List TypeDecl) (w : Written) (sc : Tries) (cap k : Nat) (st : BfsState v) (lo hi : Nat) : BfsState v :=
   (List.range' lo (hi - lo)).foldl (fun st i => match st.nodes[i]? with
     | some (n, _, _) =>
       let nk := n.key
-      (inputsOf sc n).foldl (visit T cap k i n nk) st
+      (inputsOf sc n).foldl (visit T w cap k i n nk) st
     | none => st) st
 
 /-- Where the levels end: the search, the levels' sizes, the levels covered and why it stopped. -/
@@ -724,15 +734,15 @@ structure Levels (v : ServiceV) where
 /-- The search from level `k` on, whose nodes are those at `lo` up to `hi`, the last kept: it stops at `depth`
 levels, at an empty level, or once a level hits the cap. A level starts with `full` false, since the levels go on only
 while it is. -/
-def levels (T : List TypeDecl) (sc : Tries) (depth cap k : Nat) (st : BfsState v) (lo hi : Nat)
+def levels (T : List TypeDecl) (w : Written) (sc : Tries) (depth cap k : Nat) (st : BfsState v) (lo hi : Nat)
     (sizes : Array Nat) : Levels v :=
   if k < depth then
     if lo = hi then ⟨st, sizes, k, .exhausted⟩
     else
-      let st' := level T sc cap k st lo hi
+      let st' := level T w sc cap k st lo hi
       let sizes := sizes.push (st'.nodes.size - hi)
       if st'.full then ⟨st', sizes, k + 1, .exploreStates⟩
-      else levels T sc depth cap (k + 1) st' hi st'.nodes.size sizes
+      else levels T w sc depth cap (k + 1) st' hi st'.nodes.size sizes
   else ⟨st, sizes, k, if lo = hi then .exhausted else .exploreDepth⟩
 termination_by depth - k
 
@@ -757,11 +767,11 @@ def kindPairs (st : BfsState v) : Std.HashMap (InputKind × InputKind) (Nat × I
         | none => acc.insert (a, b) (i, x)) acc) acc
     | none => acc) {}
 
-/-- Searches from the initial node, at most `depth` inputs deep, keeping at most `cap` nodes, and checks the commute
-targets `checks` on the cascades it runs. -/
-def bfs (T : List TypeDecl) (v : ServiceV) (sc : Tries) (depth cap : Nat) (checks : List (Ir.OwnKey × Ir.OwnKey)) :
+/-- Searches from the initial node, at most `depth` inputs deep, keeping at most `cap` nodes and none past the written
+bounds `w`, and checks the commute targets `checks` on the cascades it runs. -/
+def bfs (T : List TypeDecl) (v : ServiceV) (w : Written) (sc : Tries) (depth cap : Nat) (checks : List (Ir.OwnKey × Ir.OwnKey)) :
     Found v :=
-  let ⟨st, sizes, covered, stopped⟩ := levels T sc depth cap 0 (BfsState.init v checks) 0 1 #[1]
+  let ⟨st, sizes, covered, stopped⟩ := levels T w sc depth cap 0 (BfsState.init v checks) 0 1 #[1]
   { nodes := st.nodes
     classes := st.classes.toList
     faults := st.faults.toList

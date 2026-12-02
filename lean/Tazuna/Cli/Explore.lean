@@ -245,7 +245,8 @@ def exploreStage (cm : CheckedModel) (name dir : String) (opts : Options) (runSt
     let checks := commutes.toList.map (·.2)
     -- A thunk, so the search runs in the task: `IO.asTask (pure (bfs ..))` evaluated the search before the task
     -- started, and the deadline's timer then never won.
-    let task := Task.spawn (prio := .dedicated) fun _ => bfs c.T v tries sc.exploreDepthNat sc.exploreStatesNat checks
+    let task := Task.spawn (prio := .dedicated) fun _ =>
+      bfs c.T v sv.b.written tries sc.exploreDepthNat sc.exploreStatesNat checks
     let ended : BfsEnd v ← match runStop.deadline with
       | none => pure (.found (← IO.wait task))
       | some d =>
@@ -296,7 +297,7 @@ def exploreStage (cm : CheckedModel) (name dir : String) (opts : Options) (runSt
           pure ⟨met, .violated, .notViolated, some [Assumption.validInputs.text, Assumption.taken.text]⟩
         | .pair a b => do
           let met ← (found.pairs.get? (a, b)).mapM fun (i, x) => do
-            let (ys, x, y) ← (found.pairRun c.T tries b i x).mapError (pre ++ ·)
+            let (ys, x, y) ← (found.pairRun c.T sv.b.written tries b i x).mapError (pre ++ ·)
             pure (← foundRun pre (pairTrace chk a b ys x y), ys.length + 2, [])
           pure ⟨met, .pairReached, .pairUnreached, some (Assumption.ofRuns.map (·.text))⟩
         | .commute .. => do

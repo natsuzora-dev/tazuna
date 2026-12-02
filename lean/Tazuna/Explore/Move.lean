@@ -647,6 +647,99 @@ theorem inputsOf_rel {P : List AnySite} (chk : Ir.Checked P T v) (ho : Ordered T
 
 end Inputs
 
+section Written
+variable {P : PartialBijection} (n : Option Nat)
+
+theorem and_eq_and {a b c d : Bool} (h1 : a = b) (h2 : c = d) : (a && c) = (b && d) := by rw [h1, h2]
+
+mutual
+/-- A renaming keeps every collection's number of items, so values it relates are within the same bounds. -/
+theorem Ty.atMost_rel : (t : Ty) → {x y : t.den0} → Ty.rel0 P t x y → Ty.atMost n t x = Ty.atMost n t y
+  | .list t, xs, ys, h => by
+    have h' : Forall2 (Ty.rel0 P t) (xs : List t.den0) (ys : List t.den0) := h
+    simp only [Ty.atMost, forall2_length h', forall2_all_eq (fun _ _ he => Ty.atMost_rel t he) h']
+  | .bag t, xs, ys, h => by
+    have h' : Multi (Ty.rel0 P t) (xs : List t.den0) (ys : List t.den0) := h
+    simp only [Ty.atMost, Multi.length_eq h', Multi.all_eq (fun _ _ he => Ty.atMost_rel t he) h']
+  | .table k w, x, y, h => by
+    have h' : Multi (fun e e' => Ty.rel0 P k e.1 e'.1 ∧ Ty.rel0 P w e.2 e'.2) x.1 y.1 := h
+    have ha : (x.1.all fun e => Ty.atMost n k e.1 && Ty.atMost n w e.2) =
+        y.1.all fun e => Ty.atMost n k e.1 && Ty.atMost n w e.2 :=
+      Multi.all_eq (fun _ _ he => by rw [Ty.atMost_rel k he.1, Ty.atMost_rel w he.2]) h'
+    simp only [Ty.atMost, Multi.length_eq h', ha]
+  | .tuple ts, _, _, h => Ty.atMosts_rel ts h
+  | .adt _ _ vs, _, _, h => Ty.atMostAlts_rel vs h
+  | .int, _, _, _ | .str, _, _, _ | .bool, _, _, _ | .span, _, _, _ | .fn .., _, _, _ | .param _, _, _, _
+  | .point _, _, _, _ | .id, _, _, _ | .dsl .., _, _, _ => rfl
+theorem Ty.atMosts_rel : (ts : List Ty) → {x y : (Ty.semsWith Dsl.base ts).1} →
+    Ty.relsWith Dsl.base (Dsl.rel0 P) P ts x y → Ty.atMosts n ts x = Ty.atMosts n ts y
+  | [], _, _, _ => rfl
+  | t :: ts, _, _, h => and_eq_and (Ty.atMost_rel t h.1) (Ty.atMosts_rel ts h.2)
+theorem Ty.atMostAlts_rel : (vs : List (List Ty)) → {x y : (Ty.semAltsWith Dsl.base vs).1} →
+    Ty.relAltsWith Dsl.base (Dsl.rel0 P) P vs x y → Ty.atMostAlts n vs x = Ty.atMostAlts n vs y
+  | [], x, _, _ => nomatch x
+  | fs :: _, .inl _, .inl _, h => Ty.atMosts_rel fs h
+  | _ :: vs, .inr _, .inr _, h => Ty.atMostAlts_rel vs h
+  | _ :: _, .inl _, .inr _, h | _ :: _, .inr _, .inl _, h => h.elim
+end
+
+theorem Ty.named_rel (m : Nat) : (t : Ty) → {x y : t.den0} → Ty.rel0 P t x y → Ty.named n m t x = Ty.named n m t y
+  | .list t, xs, ys, h => by
+    have h' : Forall2 (Ty.rel0 P t) (xs : List t.den0) (ys : List t.den0) := h
+    simp only [Ty.named, forall2_length h', forall2_all_eq (fun _ _ he => Ty.atMost_rel n t he) h']
+  | .bag t, xs, ys, h => by
+    have h' : Multi (Ty.rel0 P t) (xs : List t.den0) (ys : List t.den0) := h
+    simp only [Ty.named, Multi.length_eq h', Multi.all_eq (fun _ _ he => Ty.atMost_rel n t he) h']
+  | .table k w, x, y, h => by
+    have h' : Multi (fun e e' => Ty.rel0 P k e.1 e'.1 ∧ Ty.rel0 P w e.2 e'.2) x.1 y.1 := h
+    have ha : (x.1.all fun e => Ty.atMost n k e.1 && Ty.atMost n w e.2) =
+        y.1.all fun e => Ty.atMost n k e.1 && Ty.atMost n w e.2 :=
+      Multi.all_eq (fun _ _ he => by rw [Ty.atMost_rel n k he.1, Ty.atMost_rel n w he.2]) h'
+    simp only [Ty.named, Multi.length_eq h', ha]
+  | .tuple _, _, _, h | .adt .., _, _, h | .int, _, _, h | .str, _, _, h | .bool, _, _, h | .span, _, _, h
+  | .fn .., _, _, h | .param _, _, _, h | .point _, _, _, h | .id, _, _, h | .dsl .., _, _, h => Ty.atMost_rel n _ h
+
+theorem Written.fieldsFrom_rel (w : Written) : (j : Nat) → (ts : List Ty) → {x y : (Ty.semsWith Dsl.base ts).1} →
+    Ty.relsWith Dsl.base (Dsl.rel0 P) P ts x y → w.fieldsFrom j ts x = w.fieldsFrom j ts y
+  | _, [], _, _, _ => rfl
+  | j, t :: ts, x, y, h => by
+    have hf : w.field j t x.1 = w.field j t y.1 := by
+      unfold Written.field
+      split
+      · exact Ty.named_rel _ _ t h.1
+      · exact Ty.atMost_rel _ t h.1
+    exact and_eq_and hf (Written.fieldsFrom_rel w (j + 1) ts h.2)
+
+theorem Written.alts_rel (w : Written) : (vs : List (List Ty)) → {x y : (Ty.semAltsWith Dsl.base vs).1} →
+    Ty.relAltsWith Dsl.base (Dsl.rel0 P) P vs x y → w.alts vs x = w.alts vs y
+  | [], x, _, _ => nomatch x
+  | fs :: _, .inl _, .inl _, h => Written.fieldsFrom_rel w 0 fs h
+  | _ :: vs, .inr _, .inr _, h => Written.alts_rel w vs h
+  | _ :: _, .inl _, .inr _, h | _ :: _, .inr _, .inl _, h => h.elim
+
+theorem Written.records_rel (w : Written) : (t : Ty) → {x y : t.den0} → Ty.rel0 P t x y →
+    w.records t x = w.records t y
+  | .adt _ _ vs, _, _, h => Written.alts_rel w vs h
+  | .list _, _, _, h | .bag _, _, _, h | .table .., _, _, h | .tuple _, _, _, h | .int, _, _, h | .str, _, _, h
+  | .bool, _, _, h | .span, _, _, h | .fn .., _, _, h | .param _, _, _, h | .point _, _, _, h | .id, _, _, h
+  | .dsl .., _, _, h => Ty.atMost_rel w.atMost _ h
+
+theorem Written.instances_rel (w : Written) {r e : Ty} : (ms : List (MachineV r e)) → {l l' : Step.Machines ms} →
+    Step.Machines.Renaming P l l' → w.instances ms l = w.instances ms l'
+  | [], .nil, .nil, _ => rfl
+  | m :: ms, .cons l _, .cons l' _, h => by
+    have ha : (l.all fun i => Ty.atMost w.atMost m.key i.key && Ty.atMost w.atMost m.state i.state) =
+        l'.all fun i => Ty.atMost w.atMost m.key i.key && Ty.atMost w.atMost m.state i.state :=
+      forall2_all_eq (fun _ _ hi => by rw [Ty.atMost_rel w.atMost m.key hi.1, Ty.atMost_rel w.atMost m.state hi.2]) h.1
+    simp only [Written.instances, forall2_length h.1, Written.instances_rel w ms h.2, ha]
+
+/-- A renaming keeps a state within the written bounds or past them: explore keeps related states alike. -/
+theorem Written.state_ren (w : Written) {v : ServiceV} {R : Renaming} {s s' : State v} (h : Step.StateRen R s s') :
+    w.state s = w.state s' := by
+  simp only [Written.state, Written.records_rel w _ h.1, Written.instances_rel w _ h.2.1]
+
+end Written
+
 section Moves
 variable {T : List TypeDecl} {v : ServiceV} {R : Renaming}
 
@@ -778,15 +871,15 @@ theorem shownNext_rel (hmo : R.ctr.Mono) {a b : Node v} (h : NodeRen R a b) {r r
 
 /-- Related nodes on related inputs show the same classes, the same fault and the same broken responses, reach
 related nodes, break the same commute targets in their cascades, and take place alike. -/
-theorem move_rel (ho : Ordered T v) (hmo : R.ctr.Mono) {a b : Node v} (h : NodeRen R a b) {x x' : Input v}
+theorem move_rel (w : Written) (ho : Ordered T v) (hmo : R.ctr.Mono) {a b : Node v} (h : NodeRen R a b) {x x' : Input v}
     (hx : Input.Renaming R x x') :
-    classes T v x (move T a x).result = classes T v x' (move T b x').result ∧
-      (∀ f, (move T a x).result.outcome = .fault f ↔ (move T b x').result.outcome = .fault f) ∧
-      (move T a x).broken = (move T b x').broken ∧ Option.Rel (NodeRen R) (move T a x).next (move T b x').next ∧
-      ((move T a x).result.outcome = .accepted ↔ (move T b x').result.outcome = .accepted) ∧
+    classes T v x (move T w a x).result = classes T v x' (move T w b x').result ∧
+      (∀ f, (move T w a x).result.outcome = .fault f ↔ (move T w b x').result.outcome = .fault f) ∧
+      (move T w a x).broken = (move T w b x').broken ∧ Option.Rel (NodeRen R) (move T w a x).next (move T w b x').next ∧
+      ((move T w a x).result.outcome = .accepted ↔ (move T w b x').result.outcome = .accepted) ∧
       inputKind T v a.state x = inputKind T v b.state x' ∧
       (∀ k1 k2, (commuteBreak T a.state x k1 k2).isSome = (commuteBreak T b.state x' k1 k2).isSome) ∧
-      (move T a x).result.outcome.taken = (move T b x').result.outcome.taken := by
+      (move T w a x).result.outcome.taken = (move T w b x').result.outcome.taken := by
   have hr := step_ren ho hmo h.state hx
   have hw := watchNext_rel ho h hr
   have hro := hr.2.1
@@ -805,8 +898,9 @@ theorem move_rel (ho : Ordered T v) (hmo : R.ctr.Mono) {a b : Node v} (h : NodeR
     obtain ⟨st, oc, evs, out⟩ := ra
     obtain ⟨st', oc', evs', out'⟩ := rb
     dsimp only at hro ⊢
-    cases oc <;> cases oc' <;>
-      first | exact .none | exact .some ⟨hr.1, shownNext_rel hmo h hr, hw.2⟩ | (simp [Outcome.Renaming] at hro)
+    cases oc <;> cases oc' <;> first | exact .none | (simp [Outcome.Renaming] at hro; done) |
+      (dsimp only; rw [Written.state_ren w hr.1]; cases w.state st' <;> simp only [Bool.false_eq_true, ↓reduceIte] <;>
+        first | exact .none | exact .some ⟨hr.1, shownNext_rel hmo h hr, hw.2⟩)
   · show (step T v a.state x).outcome = .accepted ↔ (step T v b.state x').outcome = .accepted
     revert hro
     cases (step T v a.state x).outcome <;> cases (step T v b.state x').outcome <;> intro hro <;> cases hro <;>
@@ -824,18 +918,18 @@ theorem option_rel_mono {α β : Type} {r s : α → β → Prop} (h : ∀ a b, 
 /-- From linked nodes, each input explore tries from the first has one it tries from the second whose transition shows
 the same classes, fault and broken responses, reaches a linked node, is accepted where the first is, is of the
 first's kind, breaks the same commute targets, and takes place where the first does. -/
-theorem link_move {P : List AnySite} (chk : Ir.Checked P T v) (ho : Ordered T v)
+theorem link_move {P : List AnySite} (chk : Ir.Checked P T v) (ho : Ordered T v) (w : Written)
     (sc : Tries) {a b : Node v} (hl : Link a b) (ha : PendingInv P a.state) {x : Input v} (hx : x ∈ inputsOf sc a) :
-    ∃ x' ∈ inputsOf sc b, classes T v x (move T a x).result = classes T v x' (move T b x').result ∧
-      (∀ f, (move T a x).result.outcome = .fault f ↔ (move T b x').result.outcome = .fault f) ∧
-      (move T a x).broken = (move T b x').broken ∧ Option.Rel Link (move T a x).next (move T b x').next ∧
-      ((move T a x).result.outcome = .accepted ↔ (move T b x').result.outcome = .accepted) ∧
+    ∃ x' ∈ inputsOf sc b, classes T v x (move T w a x).result = classes T v x' (move T w b x').result ∧
+      (∀ f, (move T w a x).result.outcome = .fault f ↔ (move T w b x').result.outcome = .fault f) ∧
+      (move T w a x).broken = (move T w b x').broken ∧ Option.Rel Link (move T w a x).next (move T w b x').next ∧
+      ((move T w a x).result.outcome = .accepted ↔ (move T w b x').result.outcome = .accepted) ∧
       inputKind T v a.state x = inputKind T v b.state x' ∧
       (∀ k1 k2, (commuteBreak T a.state x k1 k2).isSome = (commuteBreak T b.state x' k1 k2).isSome) ∧
-      (move T a x).result.outcome.taken = (move T b x').result.outcome.taken := by
+      (move T w a x).result.outcome.taken = (move T w b x').result.outcome.taken := by
   obtain ⟨R, hmo, h⟩ := hl
   obtain ⟨x', hx', hxx⟩ := forall2_mem_left (inputsOf_rel chk ho hmo sc ha h) x hx
-  obtain ⟨h1, h2, h3, h4, h5, h6, h7, h8⟩ := move_rel ho hmo h hxx
+  obtain ⟨h1, h2, h3, h4, h5, h6, h7, h8⟩ := move_rel w ho hmo h hxx
   exact ⟨x', hx', h1, h2, h3, option_rel_mono (fun _ _ hn => ⟨R, hmo, hn⟩) h4, h5, h6, h7, h8⟩
 
 end Moves
