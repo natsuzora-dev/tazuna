@@ -172,7 +172,7 @@ def Expr.limits (tbl : List Arg) (sums : List (List (Src × Limit))) {Γ : List 
   | .let_ e body => Expr.limits tbl sums env e ++ Expr.limits tbl sums (e.src env :: env) body
   | .case e cs _ => Expr.limits tbl sums env e ++ Clauses.limits tbl sums env (e.src env) cs
   | .list items => Items.limits tbl sums env items
-  | .close (Γ' := Γ') _ cenv _ _ body | .closeEffect (Γ' := Γ') _ cenv _ _ _ body =>
+  | .close (Γ' := Γ') _ cenv _ _ _ body | .closeEffect (Γ' := Γ') _ cenv _ _ _ _ body =>
     Exprs.limits tbl sums env cenv ++ Expr.limits tbl sums (noSrcs Γ') body
   | .global v => placesOnly (sums.getD v.idx [])
   | .int _ | .str _ | .bool _ | .var _ | .prim .. => []

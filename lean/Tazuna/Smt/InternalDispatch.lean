@@ -131,7 +131,7 @@ def encodeOwnKind (P : List AnySite) (v : ServiceV) (shs : List (PendingShape v.
     let ks ← need (.unencodable (.slots v.caller)) (callerTerms L x.data.origin x.callers)
     let ot := ownOriginT L senv.origin
     let (da, _) ← L.findE (.tuple Γ)
-    let σ ← need (.unexpected (.function (.tuple Γ))) (tupleCodes da Γ (sel 1) 0)
+    let σ := tupleCodes da Γ site.hΓ site.hF (sel 1) 0
     let (o, c) ← encodeOwnCommand L T v shs senv x cc site σ apply ks records now fresh n q ot (sel 0) xs
     let fault := Term.or (.not o.callerOk)
       (.or (.not (allT (o.rules.map (·.2)))) (.and o.decided.ok (.not (allT (o.decided.ensures.map (·.2))))))
@@ -142,7 +142,7 @@ def encodeOwnKind (P : List AnySite) (v : ServiceV) (shs : List (PendingShape v.
     let ks ← need (.unencodable (.slots v.caller)) (callerTerms L x.data.origin x.callers)
     let ot := ownOriginT L senv.origin
     let (da, _) ← L.findE (.tuple Γ)
-    let σ ← need (.unexpected (.function (.tuple Γ))) (tupleCodes da Γ (sel 1) 0)
+    let σ := tupleCodes da Γ site.hΓ site.hF (sel 1) 0
     let (o, c) ← encodeOwnQuery L T v shs senv x qc site σ apply ks records now n q ot (sel 0) xs
     pure ⟨⟨.query x.name o, ⟨.or (.not o.callerOk) (.not (allT (o.rules.map (·.2)))), o.answered, .add fresh (.int 1)⟩⟩,
       c⟩
@@ -349,29 +349,28 @@ theorem ownKind_encode {P : List AnySite} (chk : Checked P T v)
     obtain ⟨⟨cc, cx⟩, hcc, henc⟩ := bind_ok.1 henc
     obtain ⟨ks, hks, henc⟩ := bind_ok.1 henc
     obtain ⟨⟨da, dn⟩, hda, henc⟩ := bind_ok.1 henc
-    obtain ⟨σ, hσ, henc⟩ := bind_ok.1 henc
     obtain ⟨⟨o, c'⟩, hoe, henc⟩ := bind_ok.1 henc
     cases pure_ok.1 henc
     have hd := CommandV.data x
     obtain ⟨hsP, hss, hsΓ⟩ := siteFor_spec hsf
-    obtain ⟨⟨oΓ, ⟨os, oG, odefs, ohΓ, obody⟩, oenv⟩, oht⟩ := onAnswer
+    obtain ⟨⟨oΓ, ⟨os, oG, odefs, ohΓ, ohF, obody⟩, oenv⟩, oht⟩ := onAnswer
     dsimp only at hsite hΓ
-    obtain ⟨e, hA⟩ := Fun.eq_siteFn chk.sites ⟨⟨oΓ, ⟨os, oG, odefs, ohΓ, obody⟩, oenv⟩, oht⟩ s hreach hsP (hsite.trans hss.symm)
+    obtain ⟨e, hA⟩ := Fun.eq_siteFn chk.sites ⟨⟨oΓ, ⟨os, oG, odefs, ohΓ, ohF, obody⟩, oenv⟩, oht⟩ s hreach hsP (hsite.trans hss.symm)
     dsimp only at e hA
     subst e
     obtain ⟨d', n', vals', hd', rfl, hrds⟩ := hva
     obtain rfl := find_det hd' (need_ok.1 hda)
-    have hσ' : Rels M L _ (Ty.up _ s.hΓ oenv) σ :=
-      tupleCodes_rels _ [] vals' _ σ (by rw [hsel]; rfl) (relDs_up _ s.hΓ oenv vals' hrds) (need_ok.1 hσ)
+    have hσ' : Rels M L _ (Ty.up _ s.hΓ oenv) (tupleCodes d' _ s.hΓ s.hF (Term.sel senv.dE ((L.effectsOf v.event).length + j) 1 eff) 0) :=
+      tupleCodes_rels _ _ _ [] vals' _ (by rw [hsel]; rfl) (relDs_up _ s.hΓ oenv vals' hrds)
     have hks' : callerTerms L hd.origin x.callers = some ks := need_ok.1 hks
     have hsc := ownOriginT_rel hd.origin senv.origin (M := M)
     have hsi : RelV L x.input (Ty.up _ hd.input value)
         ((Term.sel senv.dE ((L.effectsOf v.event).length + j) 0 eff).denote M) := by
       rw [hsel]; exact relD_up _ _ _ _ hvi
     have E := ownCommand_encode chk hshs hshp a x Step.own value hcc ((commandCode_exact hcc).2 hfit) happ hca s oenv hσ'
-      (tupleCodes_notFn _ _ _ (need_ok.1 hσ)) hks' senv hrec hnow hfresh hn hq hms hsc hsi hoe
+      (notFn_of_holdsFns s.hF) hks' senv hrec hnow hfresh hn hq hms hsc hsi hoe
     simp only [cast_eq]
-    rw [show (⟨⟨oΓ, ⟨os, oG, odefs, ohΓ, obody⟩, oenv⟩, oht⟩ : Fun _) = s.fn oenv from hA]
+    rw [show (⟨⟨oΓ, ⟨os, oG, odefs, ohΓ, ohF, obody⟩, oenv⟩, oht⟩ : Fun _) = s.fn oenv from hA]
     refine ⟨E.1, fun hc => ?_⟩
     have H := E.2 hc
     refine ⟨fault_command x.name o, ?_⟩
@@ -434,30 +433,29 @@ theorem ownKind_encode {P : List AnySite} (chk : Checked P T v)
     obtain ⟨⟨qc, cx⟩, hqc, henc⟩ := bind_ok.1 henc
     obtain ⟨ks, hks, henc⟩ := bind_ok.1 henc
     obtain ⟨⟨da, dn⟩, hda, henc⟩ := bind_ok.1 henc
-    obtain ⟨σ, hσ, henc⟩ := bind_ok.1 henc
     obtain ⟨⟨o, c'⟩, hoe, henc⟩ := bind_ok.1 henc
     cases pure_ok.1 henc
     have hd := QueryV.data x
     obtain ⟨hsP, hss, hsΓ⟩ := siteFor_spec hsf
-    obtain ⟨⟨oΓ, ⟨os, oG, odefs, ohΓ, obody⟩, oenv⟩, oht⟩ := onAnswer
+    obtain ⟨⟨oΓ, ⟨os, oG, odefs, ohΓ, ohF, obody⟩, oenv⟩, oht⟩ := onAnswer
     dsimp only at hsite hΓ
-    obtain ⟨e, hA⟩ := Fun.eq_siteFn chk.sites ⟨⟨oΓ, ⟨os, oG, odefs, ohΓ, obody⟩, oenv⟩, oht⟩ s hreach hsP (hsite.trans hss.symm)
+    obtain ⟨e, hA⟩ := Fun.eq_siteFn chk.sites ⟨⟨oΓ, ⟨os, oG, odefs, ohΓ, ohF, obody⟩, oenv⟩, oht⟩ s hreach hsP (hsite.trans hss.symm)
     dsimp only at e hA
     subst e
     obtain ⟨d', n', vals', hd', rfl, hrds⟩ := hva
     obtain rfl := find_det hd' (need_ok.1 hda)
-    have hσ' : Rels M L _ (Ty.up _ s.hΓ oenv) σ :=
-      tupleCodes_rels _ [] vals' _ σ (by rw [hsel]; rfl) (relDs_up _ s.hΓ oenv vals' hrds) (need_ok.1 hσ)
+    have hσ' : Rels M L _ (Ty.up _ s.hΓ oenv) (tupleCodes d' _ s.hΓ s.hF (Term.sel senv.dE ((L.effectsOf v.event).length + j) 1 eff) 0) :=
+      tupleCodes_rels _ _ _ [] vals' _ (by rw [hsel]; rfl) (relDs_up _ s.hΓ oenv vals' hrds)
     have hks' : callerTerms L hd.origin x.callers = some ks := need_ok.1 hks
     have hsc := ownOriginT_rel hd.origin senv.origin (M := M)
     have hsi : RelV L x.input (Ty.up _ hd.input value)
         ((Term.sel senv.dE ((L.effectsOf v.event).length + j) 0 eff).denote M) := by
       rw [hsel]; exact relD_up _ _ _ _ hvi
     have E := ownQuery_encode chk hshs hshp a x Step.own value hqc ((queryCode_exact hqc).2 hfit) happ hca s oenv hσ'
-      (tupleCodes_notFn _ _ _ (need_ok.1 hσ)) (chk.outputs x (ownQuery_mem hox)) hks' senv
+      (notFn_of_holdsFns s.hF) (chk.outputs x (ownQuery_mem hox)) hks' senv
       hrec hnow hfresh hn hq hms hsc hsi hoe
     simp only [cast_eq]
-    rw [show (⟨⟨oΓ, ⟨os, oG, odefs, ohΓ, obody⟩, oenv⟩, oht⟩ : Fun _) = s.fn oenv from hA]
+    rw [show (⟨⟨oΓ, ⟨os, oG, odefs, ohΓ, ohF, obody⟩, oenv⟩, oht⟩ : Fun _) = s.fn oenv from hA]
     refine ⟨E.1, fun hc => ?_⟩
     have H := E.2 hc
     refine ⟨fault_query x.name o, ?_⟩

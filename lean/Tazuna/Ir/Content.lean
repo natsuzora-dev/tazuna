@@ -73,9 +73,9 @@ def ofExpr {Γ : List Ty} {t : Ty} : Expr G Γ t → ContentTerm
   | .not e => .node "not" [ofExpr e]
   | .neg e => .node "neg" [ofExpr e]
   | .prim p args _ => .node s!"prim {reprStr p}{String.join (args.map (" " ++ tyText ·))}" []
-  | @Expr.close _ _ Γ' _ site env _ _ body =>
+  | @Expr.close _ _ Γ' _ site env _ _ _ body =>
     .close site s!"close{String.join (Γ'.map (" " ++ tyText ·))}" (ofExprs env) (ofExpr body)
-  | @Expr.closeEffect _ _ Γ' _ _ site env _ _ _ body =>
+  | @Expr.closeEffect _ _ Γ' _ _ site env _ _ _ _ body =>
     .close site s!"closeEffect{String.join (Γ'.map (" " ++ tyText ·))}" (ofExprs env) (ofExpr body)
 def ofExprs {Γ ts : List Ty} : Exprs G Γ ts → List ContentTerm
   | .nil => []

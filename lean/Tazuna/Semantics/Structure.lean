@@ -14,6 +14,8 @@ structure Source (Γ : List Ty) (t : Ty) where
   G : List Ty
   defs : Defs G
   hΓ : (Ty.tuple Γ).isData = true
+  /-- No captured value holds a function, so each has a constant. -/
+  hF : (Ty.tuple Γ).holdsFn = false
   body : Expr G Γ t
 
 /-- A site (`Expr.close`): a source whose function is data. -/

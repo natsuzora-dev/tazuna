@@ -312,7 +312,7 @@ theorem Expr.tys_inside : {Γ : List Ty} → {t : Ty} → (e : Expr G Γ t) → 
     rcases List.mem_append.1 h with h | h
     · simp [Expr.tys, Expr.tys_inside f c h u hu]
     · simp [Expr.tys, Exprs.tys_inside args c h u hu]
-  | _, _, .close _ env _ _ body, c, h, u, hu => by
+  | _, _, .close _ env _ _ _ body, c, h, u, hu => by
     simp only [Expr.sites, List.cons_append, List.mem_cons, List.mem_append] at h
     rcases h with rfl | h | h
     · rcases List.mem_append.1 hu with hu | hu
@@ -320,7 +320,7 @@ theorem Expr.tys_inside : {Γ : List Ty} → {t : Ty} → (e : Expr G Γ t) → 
       · simp [Expr.tys, hu]
     · simp [Expr.tys, Exprs.tys_inside env c h u hu]
     · simp [Expr.tys, Expr.tys_inside body c h u hu]
-  | _, _, .closeEffect _ env _ _ _ body, c, h, u, hu => by
+  | _, _, .closeEffect _ env _ _ _ _ body, c, h, u, hu => by
     simp only [Expr.sites, List.cons_append, List.mem_cons, List.mem_append] at h
     rcases h with rfl | h | h
     · rcases List.mem_append.1 hu with hu | hu
@@ -482,26 +482,24 @@ theorem siteOk_of : {G : List Ty} → (defs : Defs G) → DefsOk P ds H defs →
 theorem nested_tys : Nested tysC := fun D e s hs y hy => Expr.tys_inside D e s hs y (List.mem_append_right _ hy)
 
 /-- The captured values' codes have no layout gap: only a capture longer than its slots has none. -/
-theorem envCodes_sound : (Γ : List Ty) → (ρ : Ty.dens Γ) → Sound (fun σ => envCodes L Γ ρ = .ok σ) (envCodes L Γ ρ)
-  | [], () => rfl
-  | t :: Γ, (x, xs) => by
-    have ih := envCodes_sound Γ xs
+theorem envCodes_sound : (Γ : List Ty) → (hd : Ty.isDatas Γ = true) → (hf : Ty.holdsFns Γ = false) →
+    (ρ : Ty.dens Γ) → Sound (fun σ => envCodes L Γ hd hf ρ = .ok σ) (envCodes L Γ hd hf ρ)
+  | [], _, _, () => rfl
+  | t :: Γ, hd, hf, (x, xs) => by
+    have ih := envCodes_sound Γ (isDatas_cons hd).2 (holdsFns_cons hf).2 xs
     cases hw : embedV L t x with
     | none => simp [envCodes, hw, need, bind, Except.bind, Sound, EncodeGap.isLayout]
     | some w =>
-      cases hc : Code.ofTerm? t w.term with
-      | none => simp [envCodes, hw, hc, need, bind, Except.bind, Sound, EncodeGap.isLayout]
-      | some c =>
-        cases hcs : envCodes L Γ xs with
-        | error r => rw [hcs] at ih; simp [envCodes, hw, hc, hcs, need, bind, Except.bind, Sound]; exact ih
-        | ok cs => simp [envCodes, hw, hc, hcs, need, bind, Except.bind, Sound, pure, Except.pure]
+      cases hcs : envCodes L Γ (isDatas_cons hd).2 (holdsFns_cons hf).2 xs with
+      | error r => rw [hcs] at ih; simp [envCodes, hw, hcs, need, bind, Except.bind, Sound]; exact ih
+      | ok cs => simp [envCodes, hw, hcs, need, bind, Except.bind, Sound, pure, Except.pure]
 
-theorem envCodes_ok : (Γ : List Ty) → (ρ : Ty.dens Γ) → (σ : Codes Γ) → envCodes L Γ ρ = .ok σ →
-    (∀ u ∈ Γ, Avail L u) → CodesOk L P ds H Γ σ
-  | [], (), (), _, _ => trivial
-  | t :: Γ, (x, xs), (c, cs), h, ha => by
+theorem envCodes_ok : (Γ : List Ty) → (hd : Ty.isDatas Γ = true) → (hf : Ty.holdsFns Γ = false) → (ρ : Ty.dens Γ) →
+    (σ : Codes Γ) → envCodes L Γ hd hf ρ = .ok σ → (∀ u ∈ Γ, Avail L u) → CodesOk L P ds H Γ σ
+  | [], _, _, (), (), _, _ => trivial
+  | t :: Γ, _, _, (x, xs), (c, cs), h, ha => by
     obtain ⟨w, -, hc, hcs⟩ := envCodes_cons h
-    exact ⟨codeOk_ofTerm hc (ha t (by simp)), envCodes_ok Γ xs _ hcs fun u hu => ha u (by simp [hu])⟩
+    exact ⟨codeOk_ofTerm hc (ha t (by simp)), envCodes_ok Γ _ _ xs _ hcs fun u hu => ha u (by simp [hu])⟩
 
 /-- A source's code over codes of its captured values has no gap behind it, where what it uses is covered. -/
 theorem AnySite.code_sound (hC : Covers L P ds) (s : AnySite) (hu : UsesOk L P ds H s.source.defs s.source.body)
@@ -653,9 +651,9 @@ theorem _root_.Tazuna.Ir.Closure.code_ofService (c : CheckedSpec) {v : ServiceV}
       (f.code (Layout.ofService v bnd)) := by
   have h := sites_spec c hv _ hf
   unfold Closure.code
-  exact sound_bind (envCodes_sound _ _) fun σ hσ => AnySite.code_ofService c _ h hr
+  exact sound_bind (envCodes_sound _ _ _ _) fun σ hσ => AnySite.code_ofService c _ h hr
     (fun _ h => h) (fun _ h => h) (fun _ h => h) (fun x hx => List.mem_append_left _ hx) hfree σ
-    (envCodes_ok _ _ σ hσ fun u hu => avail_scope (root_scope hr) u (List.mem_append_left _ hu))
+    (envCodes_ok _ _ _ _ σ hσ fun u hu => avail_scope (root_scope hr) u (List.mem_append_left _ hu))
 
 /-- So has one whose function is data. -/
 theorem Fun.code_ofService (c : CheckedSpec) {v : ServiceV} {bnd : BoundsV v.records} (hv : v ∈ c.spec.services)

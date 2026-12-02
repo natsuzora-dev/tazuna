@@ -489,24 +489,17 @@ section
 variable {L : Layout} {P : List AnySite} {ds : List (String × ExternalDeclaredV)} {H : List HandleSite} {v : ServiceV}
   {live : Option (List SiteId)}
 
-theorem tupleCodes_ok (d : Nat) (x : Term) : (Γ : List Ty) → (i : Nat) → {σ : Codes Γ} →
-    tupleCodes d Γ x i = some σ → (∀ u ∈ Γ, Avail L u) → CodesOk L P ds H Γ σ
-  | [], _, (), _, _ => trivial
-  | t :: Γ, i, (c, cs), hσ, ha => by
-    cases hc : Code.ofTerm? t (Term.sel d 0 i x) with
-    | none => simp [tupleCodes, hc] at hσ
-    | some c' =>
-      cases hcs : tupleCodes d Γ x (i + 1) with
-      | none => simp [tupleCodes, hc, hcs] at hσ
-      | some cs' =>
-        simp only [tupleCodes, hc, hcs, Option.bind_eq_bind, Option.bind_some, Option.pure_def] at hσ
-        obtain ⟨rfl, rfl⟩ := hσ
-        exact ⟨codeOk_ofTerm hc (ha t (by simp)), tupleCodes_ok d x Γ (i + 1) hcs fun u hu => ha u (by simp [hu])⟩
+theorem tupleCodes_ok (d : Nat) (x : Term) : (Γ : List Ty) → (hd : Ty.isDatas Γ = true) → (hf : Ty.holdsFns Γ = false) →
+    (i : Nat) → (∀ u ∈ Γ, Avail L u) → CodesOk L P ds H Γ (tupleCodes d Γ hd hf x i)
+  | [], _, _, _, _ => trivial
+  | t :: Γ, hd, hf, i, ha =>
+    ⟨codeOk_ofTerm Code.ofCaptured_eq (ha t (by simp)),
+      tupleCodes_ok d x Γ (isDatas_cons hd).2 (holdsFns_cons hf).2 (i + 1) fun u hu => ha u (by simp [hu])⟩
 
 /-- The codes of a site's captured values read from a tuple field have no gap behind them, given the tuple's type. -/
-theorem capturedCodes_sound {Γ : List Ty} (hg : Got L (.tuple Γ)) (d : Nat) (x : Term) :
-    Sound (fun σ => CodesOk L P ds H Γ σ) (need (.unexpected (.function (.tuple Γ))) (tupleCodes d Γ x 0)) :=
-  sound_mono (sound_need fun _ => rfl) fun _ hσ => tupleCodes_ok d x Γ 0 hσ fun u hu => avail_of_got (got_tuple hg u hu)
+theorem capturedCodes_ok {Γ : List Ty} (hg : Got L (.tuple Γ)) (d : Nat) (hd : Ty.isDatas Γ = true)
+    (hf : Ty.holdsFns Γ = false) (x : Term) : CodesOk L P ds H Γ (tupleCodes d Γ hd hf x 0) :=
+  tupleCodes_ok d x Γ hd hf 0 fun u hu => avail_of_got (got_tuple hg u hu)
 
 theorem encodeOnAnswer_sound {e t : Ty} (he : Got L (.list e)) (EL : FoundColl L (.list e) [e]) {Γ : List Ty}
     (site : DataSite Γ (Ty.fn [t] (.list e))) (hs : SiteCodeOk L P ds H site.any) {σ : Codes Γ}
@@ -577,16 +570,14 @@ theorem encodeOwnKind_sound {shs : List (PendingShape v.event)} (h : ServiceGot 
     refine sound_bind (commandCode_sound hx) fun _ ⟨h1, h2, h3⟩ => ?_
     refine sound_bind sound_need_unencodable fun _ _ => ?_
     refine sound_bind (findE_sound hL (avail_of_got hg) has_find_tuple) fun _ _ => ?_
-    refine sound_bind (capturedCodes_sound (P := P) (ds := ds) (H := H) hg _ _) fun σ hσ => ?_
-    exact sound_bind (encodeOwnCommand_sound h T senv hx h1 h2 h3 site hs hnil hans hσ happ _ _ _ _ _ _ _ _ _)
+    exact sound_bind (encodeOwnCommand_sound h T senv hx h1 h2 h3 site hs hnil hans (capturedCodes_ok hg _ _ _ _) happ _ _ _ _ _ _ _ _ _)
       fun _ _ => trivial
   | query x Γ site =>
     obtain ⟨hx, hg, hs⟩ := ho
     refine sound_bind (queryCode_sound hx) fun _ ⟨h1, h2⟩ => ?_
     refine sound_bind sound_need_unencodable fun _ _ => ?_
     refine sound_bind (findE_sound hL (avail_of_got hg) has_find_tuple) fun _ _ => ?_
-    refine sound_bind (capturedCodes_sound (P := P) (ds := ds) (H := H) hg _ _) fun σ hσ => ?_
-    exact sound_bind (encodeOwnQuery_sound h T senv hx h1 h2 site hs hσ happ _ _ _ _ _ _ _ _) fun _ _ => trivial
+    exact sound_bind (encodeOwnQuery_sound h T senv hx h1 h2 site hs (capturedCodes_ok hg _ _ _ _) happ _ _ _ _ _ _ _ _) fun _ _ => trivial
 
 theorem ownCodesT_sound {shs : List (PendingShape v.event)} (h : ServiceGot L P ds H v shs) {key : OwnKey}
     (hk : key ∈ L.ownsOf v.event) : Sound (fun _ => True) (ownCodesT L P v key) := by
@@ -719,9 +710,8 @@ theorem ensuresTerms_sound (hL : SortedLayout L) (hr : Got L Ty.rules) {e : Ty}
       have h := ha.ensuresΓ
       rwa [RequestShape.ensuresΓ, Ensures.capturedΓ_of_get? hes] at h
     refine sound_bind (findE_sound hL (avail_of_got hg) has_find_tuple) fun _ _ => ?_
-    refine sound_bind (capturedCodes_sound (P := P) (ds := ds) (H := H) hg _ _) fun σ hσ => ?_
     refine sound_bind (ofDataE_sound (P := P) (ds := ds) (H := H) _ ha.input) fun ic hic => ?_
-    refine sound_bind (ha.ensures ⟨Γ, es⟩ (by simp [hes]) σ hσ) fun _ hoe => ?_
+    refine sound_bind (ha.ensures ⟨Γ, es⟩ (by simp [hes]) _ (capturedCodes_ok hg _ _ _ _)) fun _ hoe => ?_
     refine sound_bind (apply_sound hoe ⟨hic, hvc, trivial⟩ (avail_of_got hr)) fun _ _ => ?_
     exact sound_bind (litRules_sound _) fun _ _ => trivial
 
@@ -732,9 +722,9 @@ theorem encodeAnswer_sound {shs : List (PendingShape v.event)} (h : ServiceGot L
   have hL := h.sorted
   unfold encodeAnswer
   refine sound_bind (findE_sound hL (avail_of_got ha.answerΓ) has_find_tuple) fun _ _ => ?_
-  refine sound_bind (capturedCodes_sound (P := P) (ds := ds) (H := H) ha.answerΓ _ _) fun σ hσ => ?_
   refine sound_bind (ofDataE_sound (P := P) (ds := ds) (H := H) _ ha.answer) fun vc hvc => ?_
-  refine sound_bind (encodeOnAnswer_sound h.events senv.events sh.onAnswer ha.onAnswer hσ hvc) fun _ _ => ?_
+  refine sound_bind (encodeOnAnswer_sound h.events senv.events sh.onAnswer ha.onAnswer (capturedCodes_ok ha.answerΓ _ _ _ _)
+    hvc) fun _ _ => ?_
   refine sound_bind (ensuresTerms_sound hL h.rules ha _ _ _ hvc) fun _ _ => ?_
   refine sound_bind (encodeEvents_sound h T senv happ _ _ _ _ _ _) fun _ _ => ?_
   exact sound_bind (encodeFinish_sound h T senv happ hinv _ _ _ _) fun _ _ => trivial

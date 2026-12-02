@@ -401,6 +401,24 @@ def Ty.isDatass : List (List Ty) → Bool
   | ts :: vs => Ty.isDatas ts && Ty.isDatass vs
 end
 
+mutual
+/-- Whether values of a type hold a function, which a kept function cannot capture: its code writes each captured
+value as a constant. -/
+def Ty.holdsFn : Ty → Bool
+  | .fn .. => true
+  | .list t | .bag t => Ty.holdsFn t
+  | .tuple ts => Ty.holdsFns ts
+  | .adt _ _ vs => Ty.holdsFnss vs
+  | .table k v => Ty.holdsFn k || Ty.holdsFn v
+  | .dsl .. | .int | .str | .bool | .param _ | .point _ | .span | .id => false
+def Ty.holdsFns : List Ty → Bool
+  | [] => false
+  | t :: ts => Ty.holdsFn t || Ty.holdsFns ts
+def Ty.holdsFnss : List (List Ty) → Bool
+  | [] => false
+  | ts :: vs => Ty.holdsFns ts || Ty.holdsFnss vs
+end
+
 
 def Ty.ofPrelude : PreludeTy → List Ty → Ty
   | .bool, _ => .bool

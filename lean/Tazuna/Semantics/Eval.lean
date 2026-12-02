@@ -61,9 +61,9 @@ def Expr.eval {Γ : List Ty} {t : Ty} : Expr G Γ t → Ty.dens Γ → t.den
   | .not e, ρ => Ty.ofBool (!Ty.toBool (Expr.eval e ρ))
   | .neg e, ρ => @Neg.neg Int _ (Expr.eval e ρ)
   | .prim p args h, _ => p.den args h
-  | .close site env hΓ ht body, ρ => show Fun _ from ⟨⟨_, ⟨site, G, D, hΓ, body⟩, Ty.down _ hΓ (Exprs.eval env ρ)⟩, ht⟩
-  | .closeEffect site env hΓ hps hr body, ρ =>
-    show EffectFun _ _ from ⟨⟨_, ⟨site, G, D, hΓ, body⟩, Ty.down _ hΓ (Exprs.eval env ρ)⟩, hps, hr⟩
+  | .close site env hΓ hF ht body, ρ => show Fun _ from ⟨⟨_, ⟨site, G, D, hΓ, hF, body⟩, Ty.down _ hΓ (Exprs.eval env ρ)⟩, ht⟩
+  | .closeEffect site env hΓ hF hps hr body, ρ =>
+    show EffectFun _ _ from ⟨⟨_, ⟨site, G, D, hΓ, hF, body⟩, Ty.down _ hΓ (Exprs.eval env ρ)⟩, hps, hr⟩
 def Exprs.eval {Γ : List Ty} {ts : List Ty} : Exprs G Γ ts → Ty.dens Γ → Ty.dens ts
   | .nil, _ => ()
   | .cons e es, ρ => (Expr.eval e ρ, Exprs.eval es ρ)

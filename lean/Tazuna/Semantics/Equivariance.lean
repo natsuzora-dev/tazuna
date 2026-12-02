@@ -653,8 +653,8 @@ theorem Expr.eval_rel (hD : Ty.relsV R G D.eval D.eval) {Γ : List Ty} {t : Ty} 
     show @Neg.neg Int _ _ = @Neg.neg Int _ _
     rw [he]
   | .prim p args hp, _, _, _ => Prim.den_rel p args hp
-  | .close _ env hΓ ht body, _, _, h => ⟨_, rfl, Ty.rel0_down hΓ (Exprs.eval_rel hD env h)⟩
-  | .closeEffect _ env hΓ _ _ _, _, _, h => fun he => by
+  | .close _ env hΓ hF ht body, _, _, h => ⟨_, rfl, Ty.rel0_down hΓ (Exprs.eval_rel hD env h)⟩
+  | .closeEffect _ env hΓ hF _ _ _, _, _, h => fun he => by
     obtain ⟨-, -, he⟩ := Closure.mk.inj (EffectFun.mk.inj he)
     have hr := Ty.rel0_down hΓ (Exprs.eval_rel hD env h)
     rw [← eq_of_heq he] at hr

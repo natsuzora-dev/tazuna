@@ -55,9 +55,9 @@ step encoders build their terms, and the encoders' no-gap theorems (`Sound`) tak
 non-layout gap as allowed, so ruling these out would thread those facts through every builder's theorem (est.
 1-2k lines over Smt/NoGap and Smt/StepNoGap). -/
 inductive Unexpected where
-  /-- A value of a type the step itself codes (the state, an input, a context, a captured value) is a function: check's
-  stateType and wireType rules (`wireTys_wire`) and the converter's keptCapture rule keep functions out of those
-  types. -/
+  /-- A value of a type the step itself codes (the state, an input, a context) is a function: check's stateType and
+  wireType rules (`wireTys_wire`) keep functions out of those types. A captured value has no such gap: its source
+  carries the keptCapture rule's proof (`Source.hF`). -/
   | function (t : Ty)
   /-- A slot a commute question compares reads a variable from its multiset comparisons' index variables on: the step
   encoders read only the state's and the two effects' variables. -/
@@ -272,6 +272,21 @@ def Code.ofTerm? : (t : Ty) → Term → Option (Code t)
   | .dsl k _, s => k.coding.ofTerm? s
   | .list _, s | .int, s | .str, s | .tuple _, s | .adt .., s | .param _, s | .bag _, s | .table .., s | .point _, s | .id, s | .span, s | .bool, s =>
     some s
+
+theorem Code.ofTerm?_isSome : (t : Ty) → t.isData = true → t.holdsFn = false → (x : Term) → (Code.ofTerm? t x).isSome
+  | .fn .., _, h, _ => by simp [Ty.holdsFn] at h
+  | .dsl k _, hd, _, _ => by
+    simp only [Ty.isData, beq_iff_eq] at hd; subst hd; rfl
+  | .list _, _, _, _ | .int, _, _, _ | .str, _, _, _ | .tuple _, _, _, _ | .adt .., _, _, _ | .param _, _, _, _
+  | .bag _, _, _, _ | .table .., _, _, _ | .point _, _, _, _ | .id, _, _, _ | .span, _, _, _ | .bool, _, _, _ => rfl
+
+/-- The code of a term at a data type that holds no function, as a captured value's: always a term. -/
+def Code.ofCaptured (t : Ty) (hd : t.isData = true) (hf : t.holdsFn = false) (x : Term) : Code t :=
+  (Code.ofTerm? t x).get (Code.ofTerm?_isSome t hd hf x)
+
+theorem Code.ofCaptured_eq {t : Ty} {hd : t.isData = true} {hf : t.holdsFn = false} {x : Term} :
+    Code.ofTerm? t x = some (Code.ofCaptured t hd hf x) := by
+  simp [Code.ofCaptured]
 
 /-- The code shared (`Term.share`) when it is a term: a bound variable may be used any number of times. -/
 def Code.share : (t : Ty) → Code t → Code t
@@ -1097,7 +1112,7 @@ def encode {Γ : List Ty} {t : Ty} : Expr G Γ t → Codes Γ → Enc (Code t)
     let (x, c) ← encode e σ
     pure (.sub (.int 0) x, c)
   | .prim p args h, _ => do pure (← primCode L p args h, tt)
-  | @Expr.close _ _ Γ' _ site env _ _ _, σ => do
+  | @Expr.close _ _ Γ' _ site env _ _ _ _, σ => do
     let (ss, c) ← encodes env σ
     let ts ← need (.unencodable (.function (.tuple Γ'))) (Codes.terms? _ ss)
     pure (⟨⟨site, Γ'⟩, ts⟩, c)
@@ -1285,7 +1300,7 @@ def Expr.tys {Γ : List Ty} {t : Ty} : Expr G Γ t → List Ty
   | .tuple es => t :: Exprs.tys es
   | .bin _ l r => t :: Expr.tys l ++ Expr.tys r
   | .not e | .neg e => t :: Expr.tys e
-  | .close _ env _ _ body | .closeEffect _ env _ _ _ body => t :: Exprs.tys env ++ Expr.tys body
+  | .close _ env _ _ _ body | .closeEffect _ env _ _ _ _ body => t :: Exprs.tys env ++ Expr.tys body
   | .int _ | .str _ | .bool _ | .var _ | .global _ | .prim .. => [t]
 def Exprs.tys {Γ : List Ty} {ts : List Ty} : Exprs G Γ ts → List Ty
   | .nil => []
@@ -1322,7 +1337,7 @@ def Expr.lits {Γ : List Ty} {t : Ty} : Expr G Γ t → List (Ty × Nat)
   | .call f args => if f.scenarioPrim then [] else Expr.lits f ++ Exprs.lits args
   | .let_ e body | .bin _ e body => Expr.lits e ++ Expr.lits body
   | .case e cs _ => Expr.lits e ++ Clauses.lits cs
-  | .close _ env _ _ body | .closeEffect _ env _ _ _ body => Exprs.lits env ++ Expr.lits body
+  | .close _ env _ _ _ body | .closeEffect _ env _ _ _ _ body => Exprs.lits env ++ Expr.lits body
   | .int _ | .str _ | .bool _ | .var _ | .global _ | .prim .. => []
 def Exprs.lits {Γ : List Ty} {ts : List Ty} : Exprs G Γ ts → List (Ty × Nat)
   | .nil => []

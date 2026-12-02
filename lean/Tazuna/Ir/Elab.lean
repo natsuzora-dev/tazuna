@@ -293,7 +293,7 @@ partial def usesE {G Γ : List Ty} {t : Ty} (d : Nat) : Expr G Γ t → List Nat
   | .case e cs _ => usesE d e ++ usesC d cs
   | .list items => usesI d items
   | .bin _ l r => usesE d l ++ usesE d r
-  | .close _ env _ _ _ | .closeEffect _ env _ _ _ _ => usesEs d env
+  | .close _ env _ _ _ _ | .closeEffect _ env _ _ _ _ _ => usesEs d env
 partial def usesEs {G Γ : List Ty} {ts : List Ty} (d : Nat) : Exprs G Γ ts → List Nat
   | .nil => []
   | .cons e es => usesE d e ++ usesEs d es
@@ -611,22 +611,12 @@ partial def applyTo (sc : Scope) (pos : At) (f : Surface.Expr) (arg : Slot) :
   let fe ← coerce cx pos (.fn [p] r) ft fe
   pure ⟨r, .call fe (.cons (← elabSlot sc p arg) .nil)⟩
 
-/-- Whether values of a type hold a function, which a kept function cannot capture: its code writes each captured
-value as a constant. -/
-partial def holdsFn : Ty → Bool
-  | .fn .. => true
-  | .list t | .bag t => holdsFn t
-  | .tuple ts => ts.any holdsFn
-  | .adt _ _ vs => vs.any (·.any holdsFn)
-  | .table k v => holdsFn k || holdsFn v
-  | _ => false
-
 /-- A function a structure built-in keeps, closed over the variables it uses: its source, which `source` elaborates in a
 scope, elaborated again in a scope of only those, so it needs no renaming. `close` builds the node from the site, the
 captured variables and the source. -/
 partial def elabKept {r : Ty} (sc : Scope) (u : Ty) (pos : At) (src : Slot)
-    (close : {Γ' : List Ty} → SiteId → Exprs G (ctx sc) Γ' → (Ty.tuple Γ').isData = true → Expr G Γ' u →
-      E (Expr G (ctx sc) r)) : E (Expr G (ctx sc) r) := do
+    (close : {Γ' : List Ty} → SiteId → Exprs G (ctx sc) Γ' → (Ty.tuple Γ').isData = true →
+      (Ty.tuple Γ').holdsFn = false → Expr G Γ' u → E (Expr G (ctx sc) r)) : E (Expr G (ctx sc) r) := do
   let source (sc : Scope) : E (Expr G (ctx sc) u) := match src with
     | .expr e => do
       let ⟨u0, x⟩ ← elabExpr sc e
@@ -640,13 +630,14 @@ partial def elabKept {r : Ty} (sc : Scope) (u : Ty) (pos : At) (src : Slot)
   let body ← source sc'
   let env ← varsAt pos bs
   let env ← castList (F := fun Γ' => Exprs G (ctx sc) Γ') pos env (b := ctx sc')
-  if let some (n, _) := sc'.find? (holdsFn ·.2) then
+  if hF : (Ty.tuple (ctx sc')).holdsFn = true then
     if let .expr (.mk _ _ (.var x)) := src then
       refuse .keptCapture pos s!"the function kept here is the local function `{x}`, which Lean cannot keep as \
         data: define it at the top level and pass it by name"
+    let n := ((sc'.find? (Ty.holdsFn ·.2)).map (·.1)).getD ""
     refuse .keptCapture pos s!"a function the spec keeps captures `{n}`, which holds a function Lean cannot keep as \
       data: define the function at the top level and call it by name"
-  if hΓ : (Ty.tuple (ctx sc')).isData = true then close (cx.site pos) env hΓ body
+  else if hΓ : (Ty.tuple (ctx sc')).isData = true then close (cx.site pos) env hΓ (by simpa using hF) body
   else
     let (n, t) := (sc'.find? (!·.2.isData)).getD ("", .int)
     refuse .keptCapture pos s!"a function the spec keeps captures `{n}`, which holds a {showTy T t}, a structure \
@@ -677,15 +668,15 @@ partial def elabSlot (sc : Scope) (t : Ty) (src : Slot) : E (Expr G (ctx sc) t) 
     | .expr e => e.pos
     | .callback pos .. => pos
   if let .dsl .closure [u] := t then
-    let k ← elabKept sc u pos src fun site env hΓ body =>
-      if ht : u.isData = true then pure (.close site env hΓ ht body)
+    let k ← elabKept sc u pos src fun site env hΓ hF body =>
+      if ht : u.isData = true then pure (.close site env hΓ hF ht body)
       else refuse .structureValue pos s!"a function the spec keeps has the type {showTy T u}, which holds a \
         structure value, and a structure value has no constant"
     return ← coerce cx pos t (.dsl .closure [u]) k
   if let .dsl .effectClosure [.fn ps r] := t then
-    let k ← elabKept sc (.fn ps r) pos src fun site env hΓ body =>
+    let k ← elabKept sc (.fn ps r) pos src fun site env hΓ hF body =>
       if hps : (Ty.tuple ps).isData = true then
-        if hr : r.isData = false then pure (.closeEffect site env hΓ hps hr body)
+        if hr : r.isData = false then pure (.closeEffect site env hΓ hF hps hr body)
         else fail pos s!"internal: a kept function returning effects returns {showTy T r}, which is data"
       else refuse .structureValue pos s!"a function the spec keeps takes {showTy T (.tuple ps)}, which holds a \
         structure value, and a structure value has no constant"

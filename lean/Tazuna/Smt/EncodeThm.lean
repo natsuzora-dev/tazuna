@@ -186,7 +186,7 @@ theorem encode_agrees {Γ : List Ty} {t : Ty} : (e : Expr G Γ t) → (σ : Code
     obtain ⟨r, h1, h⟩ := bind_ok.1 h
     cases pure_ok.1 h
     exact primCode_agrees p args hp _ h1
-  | @Expr.close _ _ Γ' _ _ env hΓ _ _, σ, ρ, hσ, s, c, h, hc => by
+  | @Expr.close _ _ Γ' _ _ env hΓ hF _ _, σ, ρ, hσ, s, c, h, hc => by
     simp only [encode] at h
     obtain ⟨⟨ss, c1⟩, h1, h⟩ := bind_ok.1 h
     obtain ⟨ts, h2, h⟩ := bind_ok.1 h

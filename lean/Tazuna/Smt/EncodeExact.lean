@@ -948,7 +948,7 @@ theorem encode_exact {Γ : List Ty} {t : Ty} : (e : Expr G Γ t) → (σ : Codes
     obtain ⟨r, h1, h⟩ := bind_ok.1 h
     cases pure_ok.1 h
     exact ⟨⟨fun _ => trivial, fun _ => holds_tt⟩, fun _ => primCode_exact p args hp _ h1⟩
-  | @Expr.close _ _ Γ' _ _ env hΓ _ _, σ, ρ, φ, hσ, hφ, s, c, h => by
+  | @Expr.close _ _ Γ' _ _ env hΓ hF _ _, σ, ρ, φ, hσ, hφ, s, c, h => by
     simp only [encode] at h
     obtain ⟨⟨ss, c1⟩, h1, h⟩ := bind_ok.1 h
     obtain ⟨ts, -, h⟩ := bind_ok.1 h
@@ -1110,16 +1110,6 @@ end
 
 end
 
-theorem envCodes_notFn {L : Layout} : (Γ : List Ty) → (ρ : Ty.dens Γ) → (σ : Codes Γ) → envCodes L Γ ρ = .ok σ →
-    ∀ t ∈ Γ, t.isFn = false
-  | [], _, _, _ => by simp
-  | t :: Γ, (x, xs), (c, cs), h => by
-    obtain ⟨w, -, hc, hcs⟩ := envCodes_cons h
-    intro u hu
-    rcases List.mem_cons.1 hu with rfl | hu
-    · exact ofTerm_notFn hc
-    · exact envCodes_notFn Γ xs cs hcs u hu
-
 /-- Every global's condition is exact and its code agrees with what its value carries. -/
 theorem Defs.encode_exact (M : Model) (L : Layout) : {G : List Ty} → (defs : Defs G) →
     GFRel M L defs.eval (defs.fits L.count) (defs.encode L)
@@ -1151,7 +1141,7 @@ its code agrees with what the record carries. -/
 theorem _root_.Tazuna.Ir.Closure.code_exact {M : Model} {L : Layout} {t : Ty} (f : Closure t) {s : Code t} {c : Term}
     (h : f.code L = .ok (s, c)) : (Holds M c ↔ (f.fits L.count).1) ∧ (Holds M c → FRel M L t f.eval (f.fits L.count).2 s) := by
   obtain ⟨σ, hσ, h⟩ := bind_ok.1 h
-  exact f.source.code_exact (env := f.env) (envCodes_rels (M := M) _ _ σ hσ) (envCodes_notFn _ _ _ hσ) h
+  exact f.source.code_exact (env := f.env) (envCodes_rels (M := M) _ _ _ _ σ hσ) (notFn_of_holdsFns f.source.hF) h
 
 /-- Whether a kept function's application to data fits. -/
 def _root_.Tazuna.Ir.Fun.appFits (S : Ty → Nat) {ps : List Ty} {r : Ty} (f : Fun (.fn ps r))
@@ -1189,20 +1179,5 @@ theorem _root_.Tazuna.Ir.EffectFun.app_exact {ps : List Ty} {r : Ty} (f : Effect
   exact (hf _ _ cs hxs (frels_of_notFn hnf _ _ _) o c' ho).1
 
 end
-
-theorem tupleCodes_notFn {d : Nat} {x : Term} : (Γ : List Ty) → (i : Nat) → (σ : Codes Γ) →
-    tupleCodes d Γ x i = some σ → ∀ t ∈ Γ, t.isFn = false
-  | [], _, _, _ => by simp
-  | t :: Γ, i, (c, cs), h => by
-    cases hc : Code.ofTerm? t (Term.sel d 0 i x) with
-    | none => simp [tupleCodes, hc] at h
-    | some c' =>
-    cases hcs : tupleCodes d Γ x (i + 1) with
-    | none => simp [tupleCodes, hc, hcs] at h
-    | some cs' =>
-    intro u hu
-    rcases List.mem_cons.1 hu with rfl | hu
-    · exact ofTerm_notFn hc
-    · exact tupleCodes_notFn Γ (i + 1) cs' hcs u hu
 
 end Tazuna.Smt

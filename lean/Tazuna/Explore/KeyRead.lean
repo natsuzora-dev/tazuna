@@ -311,13 +311,13 @@ theorem funKey_read {P : List AnySite} (hP : SitesUnique P) (hR : ∀ c c', A c 
     and_true] at h
   obtain ⟨⟨hm, hi⟩, he⟩ := h
   have e := site_eq_named hP hf hg hm (by exact_mod_cast hi)
-  obtain ⟨⟨Γ, ⟨site, G, defs, hΓ, body⟩, env⟩, ht⟩ := f
-  obtain ⟨⟨Γ', ⟨site', G', defs', hΓ', body'⟩, env'⟩, ht'⟩ := g
+  obtain ⟨⟨Γ, ⟨site, G, defs, hΓ, hF, body⟩, env⟩, ht⟩ := f
+  obtain ⟨⟨Γ', ⟨site', G', defs', hΓ', hF', body'⟩, env'⟩, ht'⟩ := g
   simp only [Closure.asSite, AnySite.mk.injEq, true_and] at e
   obtain ⟨rfl, e⟩ := e
   simp only [heq_eq_eq] at e
   cases e
-  exact DataSite.fn_rel ⟨⟨site, G, defs, hΓ, body⟩, ht⟩ (keyBy_read hR hsh _ hc env env' hx hy he)
+  exact DataSite.fn_rel ⟨⟨site, G, defs, hΓ, hF, body⟩, ht⟩ (keyBy_read hR hsh _ hc env env' hx hy he)
 
 end Funs
 

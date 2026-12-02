@@ -180,12 +180,14 @@ inductive Expr (G : List Ty) : List Ty → Ty → Type
   /-- A function a structure value keeps: its source `body` over the values `env` it captures, all data, so the
   function's code is `body`'s encoding. Elaboration closes each function a structure built-in keeps over the
   variables it uses, and names it by `site`, where it is written. -/
-  | close {Γ Γ' t} (site : SiteId) (env : Exprs G Γ Γ') (hΓ : (Ty.tuple Γ').isData = true) (ht : t.isData = true)
+  | close {Γ Γ' t} (site : SiteId) (env : Exprs G Γ Γ') (hΓ : (Ty.tuple Γ').isData = true)
+      (hF : (Ty.tuple Γ').holdsFn = false) (ht : t.isData = true)
       (body : Expr G Γ' t) : Expr G Γ (.dsl .closure [t])
   /-- A function a structure value keeps that takes data and returns effects (a machine's `effect`, a reaction's
   `react`): its source `body` over the values `env` it captures, named by `site` as `close` names one. Its result is no
   data, so the function is none either and its sites are told from `close`'s by their type. -/
   | closeEffect {Γ Γ' ps r} (site : SiteId) (env : Exprs G Γ Γ') (hΓ : (Ty.tuple Γ').isData = true)
+      (hF : (Ty.tuple Γ').holdsFn = false)
       (hps : (Ty.tuple ps).isData = true) (hr : r.isData = false) (body : Expr G Γ' (.fn ps r)) :
       Expr G Γ (.dsl .effectClosure [.fn ps r])
 inductive Exprs (G : List Ty) : List Ty → List Ty → Type
@@ -236,12 +238,12 @@ def Expr.mapSitesM {Γ : List Ty} {t : Ty} : Expr G Γ t → m (Expr G Γ t)
   | .not e => return .not (← Expr.mapSitesM e)
   | .neg e => return .neg (← Expr.mapSitesM e)
   | .prim p args h => pure (.prim p args h)
-  | .close s env hΓ ht b => do
+  | .close s env hΓ hF ht b => do
     let s ← f s
-    return .close s (← Exprs.mapSitesM env) hΓ ht (← Expr.mapSitesM b)
-  | .closeEffect s env hΓ hps hr b => do
+    return .close s (← Exprs.mapSitesM env) hΓ hF ht (← Expr.mapSitesM b)
+  | .closeEffect s env hΓ hF hps hr b => do
     let s ← f s
-    return .closeEffect s (← Exprs.mapSitesM env) hΓ hps hr (← Expr.mapSitesM b)
+    return .closeEffect s (← Exprs.mapSitesM env) hΓ hF hps hr (← Expr.mapSitesM b)
 def Exprs.mapSitesM {Γ ts : List Ty} : Exprs G Γ ts → m (Exprs G Γ ts)
   | .nil => pure .nil
   | .cons e es => return .cons (← Expr.mapSitesM e) (← Exprs.mapSitesM es)

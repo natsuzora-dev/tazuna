@@ -1463,12 +1463,12 @@ theorem encode_sound (hC : Covers L P ds) : {Γ : List Ty} → {t : Ty} → (e :
         have := (hh x (by simp [Expr.handles, hx])).2.1
         simp [handleOf_name hx] at this
     exact sound_bind (primCode_sound hC p args hp hnone hany) fun _ hc => hc
-  | _, _, @Expr.close _ _ Γ' t' site env hΓ' ht' body, σ, hσ, ht, hs, hh, hR, hg => by
+  | _, _, @Expr.close _ _ Γ' t' site env hΓ' hF ht' body, σ, hσ, ht, hs, hh, hR, hg => by
     simp only [encode]
     refine sound_bind (encodes_sound hC env σ hσ (fun u hu => ht u (by simp [Expr.tys, hu]))
       (fun s h => hs s (by simp [Expr.sites, h])) (fun h hm => hh h (by simp [Expr.handles, hm])) (fun x hx => hR x (by simp [Expr.sends, hx])) (fun w hw => hg w (by simp [Expr.globals, hw])))
       fun _ _ => sound_bind sound_need_unencodable fun _ _ => ?_
-    exact ⟨⟨_, ⟨⟨site, G, D, hΓ', body⟩, ht'⟩⟩, mem_sitesOf.2 (hs _ (by simp [Expr.sites])), rfl, rfl⟩
+    exact ⟨⟨_, ⟨⟨site, G, D, hΓ', hF, body⟩, ht'⟩⟩, mem_sitesOf.2 (hs _ (by simp [Expr.sites])), rfl, rfl⟩
   | _, _, .closeEffect .., _, _, _, _, _, _, _ => rfl
 theorem encodes_sound (hC : Covers L P ds) : {Γ : List Ty} → {ts : List Ty} → (es : Exprs G Γ ts) → (σ : Codes Γ) →
     CodesOk L P ds H Γ σ → (∀ u ∈ Exprs.tys es, Avail L u) → (∀ s ∈ Exprs.sites D es, s ∈ P) →

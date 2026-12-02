@@ -12,14 +12,32 @@ open Tazuna.Ir
 section
 variable (L : Layout)
 
-/-- The codes of captured values: each one's embedding. A captured collection longer than its type's slots has none:
-the slots count literals the step's functions write, not the values they capture. -/
-def envCodes : (Γ : List Ty) → Ty.dens Γ → Except EncodeGap (Codes Γ)
-  | [], () => .ok ()
-  | t :: Γ, (x, xs) => do
+theorem isDatas_cons {t : Ty} {ts : List Ty} (h : Ty.isDatas (t :: ts) = true) : t.isData = true ∧ Ty.isDatas ts = true :=
+  by simpa [Ty.isDatas] using h
+
+theorem holdsFns_cons {t : Ty} {ts : List Ty} (h : Ty.holdsFns (t :: ts) = false) :
+    t.holdsFn = false ∧ Ty.holdsFns ts = false := by
+  simpa [Ty.holdsFns] using h
+
+/-- Captured values' types hold no function, so none is one. -/
+theorem notFn_of_holdsFns : {Γ : List Ty} → Ty.holdsFns Γ = false → ∀ t ∈ Γ, t.isFn = false
+  | [], _ => by simp
+  | t :: Γ, h => by
+    intro u hu
+    rcases List.mem_cons.1 hu with rfl | hu
+    · cases u <;> simp_all [Ty.holdsFns, Ty.holdsFn, Ty.isFn]
+    · exact notFn_of_holdsFns (holdsFns_cons h).2 u hu
+
+
+/-- The codes of captured values: each one's embedding, a term, since no captured value holds a function. A captured
+collection longer than its type's slots has none: the slots count literals the step's functions write, not the
+values they capture. -/
+def envCodes : (Γ : List Ty) → Ty.isDatas Γ = true → Ty.holdsFns Γ = false → Ty.dens Γ → Except EncodeGap (Codes Γ)
+  | [], _, _, () => .ok ()
+  | t :: Γ, hd, hf, (x, xs) => do
     let w ← need (.unencodable (.slots t)) (embedV L t x)
-    let c ← need (.unexpected (.function t)) (Code.ofTerm? t w.term)
-    pure (c, ← envCodes Γ xs)
+    pure (Code.ofCaptured t (isDatas_cons hd).1 (holdsFns_cons hf).1 w.term,
+      ← envCodes Γ (isDatas_cons hd).2 (holdsFns_cons hf).2 xs)
 
 /-- The code of a source over the codes of the values it captured. -/
 def _root_.Tazuna.Ir.Source.code {Γ : List Ty} {t : Ty} (s : Source Γ t) (σ : Codes Γ) : Enc (Code t) :=
@@ -27,7 +45,7 @@ def _root_.Tazuna.Ir.Source.code {Γ : List Ty} {t : Ty} (s : Source Γ t) (σ :
 
 /-- A closure record's code and condition: its source's code over the embeddings of the values it captured. -/
 def _root_.Tazuna.Ir.Closure.code {t : Ty} (f : Closure t) : Enc (Code t) := do
-  let σ ← envCodes L f.Γ (Ty.up _ f.source.hΓ f.env)
+  let σ ← envCodes L f.Γ f.source.hΓ f.source.hF (Ty.up _ f.source.hΓ f.env)
   f.source.code L σ
 
 end
@@ -35,20 +53,21 @@ end
 section
 variable {M : Model} {L : Layout}
 
-theorem envCodes_cons {t : Ty} {Γ : List Ty} {x : t.den} {xs : Ty.dens Γ} {c : Code t} {cs : Codes Γ}
-    (h : envCodes L (t :: Γ) (x, xs) = .ok (c, cs)) :
-    ∃ w, embedV L t x = some w ∧ Code.ofTerm? t w.term = some c ∧ envCodes L Γ xs = .ok cs := by
+theorem envCodes_cons {t : Ty} {Γ : List Ty} {hd : Ty.isDatas (t :: Γ) = true} {hf : Ty.holdsFns (t :: Γ) = false}
+    {x : t.den} {xs : Ty.dens Γ} {c : Code t} {cs : Codes Γ} (h : envCodes L (t :: Γ) hd hf (x, xs) = .ok (c, cs)) :
+    ∃ w, embedV L t x = some w ∧ Code.ofTerm? t w.term = some c ∧
+      envCodes L Γ (isDatas_cons hd).2 (holdsFns_cons hf).2 xs = .ok cs := by
   obtain ⟨w, hw, h⟩ := bind_ok.1 h
-  obtain ⟨c', hc, h⟩ := bind_ok.1 h
   obtain ⟨cs', hcs, h⟩ := bind_ok.1 h
   cases pure_ok.1 h
-  exact ⟨w, need_ok.1 hw, need_ok.1 hc, hcs⟩
+  exact ⟨w, need_ok.1 hw, Code.ofCaptured_eq, hcs⟩
 
-theorem envCodes_rels : (Γ : List Ty) → (ρ : Ty.dens Γ) → (σ : Codes Γ) → envCodes L Γ ρ = .ok σ → Rels M L Γ ρ σ
-  | [], (), (), _ => trivial
-  | _ :: Γ, (x, xs), (_, cs), h => by
+theorem envCodes_rels : (Γ : List Ty) → (hd : Ty.isDatas Γ = true) → (hf : Ty.holdsFns Γ = false) → (ρ : Ty.dens Γ) →
+    (σ : Codes Γ) → envCodes L Γ hd hf ρ = .ok σ → Rels M L Γ ρ σ
+  | [], _, _, (), (), _ => trivial
+  | _ :: Γ, _, _, (x, xs), (_, cs), h => by
     obtain ⟨w, hw, hc, hcs⟩ := envCodes_cons h
-    exact ⟨(rel_ofTerm hc _).2 (by rw [Val.denote_term M w]; exact embed_rel _ _ _ hw), envCodes_rels Γ xs cs hcs⟩
+    exact ⟨(rel_ofTerm hc _).2 (by rw [Val.denote_term M w]; exact embed_rel _ _ _ hw), envCodes_rels Γ _ _ xs cs hcs⟩
 
 /-- A source's code over codes of the values it captured denotes the closure record of the source with those values,
 wherever its condition holds. -/
@@ -67,7 +86,7 @@ theorem _root_.Tazuna.Ir.DataSite.code_rel {Γ : List Ty} {t : Ty} (s : DataSite
 theorem _root_.Tazuna.Ir.Closure.code_rel {t : Ty} (f : Closure t) {s : Code t} {c : Term} (h : f.code L = .ok (s, c))
     (hc : Holds M c) : Smt.Rel M L t f.eval s := by
   obtain ⟨σ, hσ, h⟩ := bind_ok.1 h
-  exact f.source.code_rel (envCodes_rels _ _ σ hσ) h hc
+  exact f.source.code_rel (envCodes_rels _ _ _ _ σ hσ) h hc
 
 /-- The same, for a kept function as the step applies it to data. -/
 theorem _root_.Tazuna.Ir.Fun.code_fn {t : Ty} (f : Fun t) {s : Code t} {c : Term}
@@ -87,32 +106,28 @@ end
 section
 variable (L : Layout)
 
-/-- The codes of a tuple's items, each the selector of its field from `x` of the tuple datatype `d`. -/
-def tupleCodes (d : Nat) : (Γ : List Ty) → Term → Nat → Option (Codes Γ)
-  | [], _, _ => some ()
-  | t :: Γ, x, i => do pure ((← Code.ofTerm? t (.sel d 0 i x)), (← tupleCodes d Γ x (i + 1)))
+/-- The codes of a tuple's items, each the selector of its field from `x` of the tuple datatype `d`: terms, since the
+items, captured values, hold no function. -/
+def tupleCodes (d : Nat) : (Γ : List Ty) → Ty.isDatas Γ = true → Ty.holdsFns Γ = false → Term → Nat → Codes Γ
+  | [], _, _, _, _ => ()
+  | t :: Γ, hd, hf, x, i => (Code.ofCaptured t (isDatas_cons hd).1 (holdsFns_cons hf).1 (.sel d 0 i x),
+    tupleCodes d Γ (isDatas_cons hd).2 (holdsFns_cons hf).2 x (i + 1))
 
 end
 
 section
 variable {M : Model} {L : Layout}
 
-theorem tupleCodes_rels {d : Nat} {x : Term} : (Γ : List Ty) → (pre vals : List Val) → (ρ : Ty.dens Γ) →
-    (σ : Codes Γ) → x.denote M = .ctor d 0 (pre ++ vals) → RelVs L Γ ρ vals → tupleCodes d Γ x pre.length = some σ →
-    Rels M L Γ ρ σ
+theorem tupleCodes_rels {d : Nat} {x : Term} : (Γ : List Ty) → (hd : Ty.isDatas Γ = true) →
+    (hf : Ty.holdsFns Γ = false) → (pre vals : List Val) → (ρ : Ty.dens Γ) → x.denote M = .ctor d 0 (pre ++ vals) →
+    RelVs L Γ ρ vals → Rels M L Γ ρ (tupleCodes d Γ hd hf x pre.length)
   | [], _, _, _, _, _, _, _ => trivial
-  | t :: Γ, pre, vals, (y, ys), (c, cs), hx, ⟨w, ws, hv, hw, hws⟩, h => by
+  | t :: Γ, hd, hf, pre, vals, (y, ys), hx, ⟨w, ws, hv, hw, hws⟩ => by
     subst hv
-    cases hc : Code.ofTerm? t (Term.sel d 0 pre.length x) with
-    | none => simp [tupleCodes, hc] at h
-    | some c' =>
-    cases hcs : tupleCodes d Γ x (pre.length + 1) with
-    | none => simp [tupleCodes, hc, hcs] at h
-    | some cs' =>
-    simp only [tupleCodes, hc, hcs, Option.bind_eq_bind, Option.bind_some, Option.pure_def] at h
-    obtain ⟨rfl, rfl⟩ := h
-    refine ⟨(rel_ofTerm hc _).2 ?_, tupleCodes_rels Γ (pre ++ [w]) ws ys cs (by simpa using hx) hws (by simpa using hcs)⟩
-    rw [sel_ctor _ hx]; simpa using hw
+    refine ⟨(rel_ofTerm Code.ofCaptured_eq _).2 ?_, ?_⟩
+    · rw [sel_ctor _ hx]; simpa using hw
+    · have := tupleCodes_rels Γ (isDatas_cons hd).2 (holdsFns_cons hf).2 (pre ++ [w]) ws ys (by simpa using hx) hws
+      simpa using this
 
 end
 

@@ -553,13 +553,13 @@ theorem fun_same {P : List AnySite} (hP : SitesUnique P) {t : Ty} {f g : Fun t} 
     (hg : g.asSite ∈ P) (hs : f.source.site = g.source.site) {z : Val} (hzf : CapRel L f z) (hzg : CapRel L g z) :
     Fun.Rel PartialBijection.refl f g := by
   obtain ⟨e, hgf⟩ := Fun.eq_siteFn hP g f.toDataSite hg hf hs.symm
-  obtain ⟨⟨Γ, ⟨site, G, defs, hΓ, body⟩, env⟩, ht⟩ := f
-  obtain ⟨⟨Γ', ⟨site', G', defs', hΓ', body'⟩, env'⟩, ht'⟩ := g
+  obtain ⟨⟨Γ, ⟨site, G, defs, hΓ, hF, body⟩, env⟩, ht⟩ := f
+  obtain ⟨⟨Γ', ⟨site', G', defs', hΓ', hF', body'⟩, env'⟩, ht'⟩ := g
   dsimp only at e hgf
   subst e
   rw [hgf]
   rw [hgf] at hzg
-  exact DataSite.fn_rel ⟨⟨site, G, defs, hΓ, body⟩, ht⟩ (relD_same _ hzf hzg)
+  exact DataSite.fn_rel ⟨⟨site, G, defs, hΓ, hF, body⟩, ht⟩ (relD_same _ hzf hzg)
 
 /-- Two own commands or queries of the unique sites `P` with one code relate with every id renamed to itself. -/
 theorem eff_same {P : List AnySite} (hP : SitesUnique P) {e : Ty} {x y : EffectV e} {z : Val}

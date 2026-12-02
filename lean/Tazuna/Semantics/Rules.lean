@@ -481,7 +481,7 @@ def Expr.primUses (tbl : List Arg) (want : Prim → Bool) {Γ : List Ty} {t : Ty
   | .let_ e body | .bin _ e body => Expr.primUses tbl want e ++ Expr.primUses tbl want body
   | .case e cs _ => Expr.primUses tbl want e ++ Clauses.primUses tbl want cs
   | .list items => Items.primUses tbl want items
-  | .close _ env _ _ body | .closeEffect _ env _ _ _ body => Exprs.primUses tbl want env ++ Expr.primUses tbl want body
+  | .close _ env _ _ _ body | .closeEffect _ env _ _ _ _ body => Exprs.primUses tbl want env ++ Expr.primUses tbl want body
 def Exprs.primUses (tbl : List Arg) (want : Prim → Bool) {Γ ts : List Ty} : Exprs G Γ ts → List PrimUse
   | .nil => []
   | .cons e es => Expr.primUses tbl want e ++ Exprs.primUses tbl want es

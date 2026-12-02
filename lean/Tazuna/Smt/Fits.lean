@@ -105,7 +105,7 @@ def Expr.fits {Γ : List Ty} {t : Ty} : Expr G Γ t → Ty.dens Γ → FTs Γ �
   | .int _, _, _ | .str _, _, _ | .bool _, _, _ => (True, FT.dflt _)
   | .var v, _, φ => (True, v.ft φ)
   | .global v, _, _ => v.gfit gf
-  | .ctor _ es, ρ, φ | .tuple es, ρ, φ | .close _ es _ _ _, ρ, φ => ((Exprs.fits es ρ φ).1, FT.dflt _)
+  | .ctor _ es, ρ, φ | .tuple es, ρ, φ | .close _ es _ _ _ _, ρ, φ => ((Exprs.fits es ρ φ).1, FT.dflt _)
   | .field _ _ _ e, ρ, φ | .index e _, ρ, φ | .not e, ρ, φ | .neg e, ρ, φ => ((Expr.fits e ρ φ).1, FT.dflt _)
   | .update e p, ρ, φ => ((Expr.fits e ρ φ).1 ∧ Patch.fits p ρ φ, FT.dflt _)
   | .call f args, ρ, φ =>

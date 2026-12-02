@@ -116,9 +116,9 @@ def expr {Γ : List Ty} {t : Ty} : Expr G Γ t → String → String
   | .not e, out => expr e (atom "not" out)
   | .neg e, out => expr e (atom "neg" out)
   | .prim p args _, out => tys args (atom (reprStr p) (atom "prim" out))
-  | @Expr.close _ _ Γ' _ site env _ _ body, out =>
+  | @Expr.close _ _ Γ' _ site env _ _ _ body, out =>
     expr body (exprs env (tys Γ' (siteId site (atom "close" out))))
-  | @Expr.closeEffect _ _ Γ' _ _ site env _ _ _ body, out =>
+  | @Expr.closeEffect _ _ Γ' _ _ site env _ _ _ _ body, out =>
     expr body (exprs env (tys Γ' (siteId site (atom "closeEffect" out))))
 def exprs {Γ ts : List Ty} : Exprs G Γ ts → String → String
   | .nil, out => atom "." out

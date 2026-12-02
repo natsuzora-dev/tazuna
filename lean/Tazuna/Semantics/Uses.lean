@@ -25,7 +25,7 @@ def Expr.handles {Γ : List Ty} {t : Ty} : Expr G Γ t → List HandleSite
   | .let_ e body | .bin _ e body => Expr.handles e ++ Expr.handles body
   | .case e cs _ => Expr.handles e ++ Clauses.handles cs
   | .list items => Items.handles items
-  | .close _ env _ _ body | .closeEffect _ env _ _ _ body => Exprs.handles env ++ Expr.handles body
+  | .close _ env _ _ _ body | .closeEffect _ env _ _ _ _ body => Exprs.handles env ++ Expr.handles body
 def Exprs.handles {Γ ts : List Ty} : Exprs G Γ ts → List HandleSite
   | .nil => []
   | .cons e es => Expr.handles e ++ Exprs.handles es
@@ -58,9 +58,9 @@ def Expr.sites {Γ : List Ty} {t : Ty} : Expr G Γ t → List AnySite
   | .let_ e body | .bin _ e body => Expr.sites e ++ Expr.sites body
   | .case e cs _ => Expr.sites e ++ Clauses.sites cs
   | .list items => Items.sites items
-  | @Expr.close _ _ Γ' t' site env hΓ _ body => ⟨Γ', t', ⟨site, G, D, hΓ, body⟩⟩ :: Exprs.sites env ++ Expr.sites body
-  | @Expr.closeEffect _ _ Γ' ps r site env hΓ _ _ body =>
-    ⟨Γ', .fn ps r, ⟨site, G, D, hΓ, body⟩⟩ :: Exprs.sites env ++ Expr.sites body
+  | @Expr.close _ _ Γ' t' site env hΓ hF _ body => ⟨Γ', t', ⟨site, G, D, hΓ, hF, body⟩⟩ :: Exprs.sites env ++ Expr.sites body
+  | @Expr.closeEffect _ _ Γ' ps r site env hΓ hF _ _ body =>
+    ⟨Γ', .fn ps r, ⟨site, G, D, hΓ, hF, body⟩⟩ :: Exprs.sites env ++ Expr.sites body
 def Exprs.sites {Γ ts : List Ty} : Exprs G Γ ts → List AnySite
   | .nil => []
   | .cons e es => Expr.sites e ++ Exprs.sites es
@@ -94,7 +94,7 @@ def Expr.globals {Γ : List Ty} {t : Ty} : Expr G Γ t → List Nat
   | .let_ e body | .bin _ e body => Expr.globals e ++ Expr.globals body
   | .case e cs _ => Expr.globals e ++ Clauses.globals cs
   | .list items => Items.globals items
-  | .close _ env _ _ body | .closeEffect _ env _ _ _ body => Exprs.globals env ++ Expr.globals body
+  | .close _ env _ _ _ body | .closeEffect _ env _ _ _ _ body => Exprs.globals env ++ Expr.globals body
 def Exprs.globals {Γ ts : List Ty} : Exprs G Γ ts → List Nat
   | .nil => []
   | .cons e es => Expr.globals e ++ Exprs.globals es
@@ -219,7 +219,7 @@ def Expr.sends {Γ : List Ty} {t : Ty} : Expr G Γ t → List SendSite
   | .let_ e body | .bin _ e body => Expr.sends e ++ Expr.sends body
   | .case e cs _ => Expr.sends e ++ Clauses.sends cs
   | .list items => Items.sends items
-  | .close _ env _ _ body | .closeEffect _ env _ _ _ body => Exprs.sends env ++ Expr.sends body
+  | .close _ env _ _ _ body | .closeEffect _ env _ _ _ _ body => Exprs.sends env ++ Expr.sends body
 def Exprs.sends {Γ ts : List Ty} : Exprs G Γ ts → List SendSite
   | .nil => []
   | .cons e es => Expr.sends e ++ Exprs.sends es
@@ -346,7 +346,7 @@ theorem Expr.inside : {Γ : List Ty} → {t : Ty} → (e : Expr G Γ t) → ∀ 
           (fun x hx => by simp [Expr.handles, hha, hx]) (fun x hx => by simp [Expr.globals, hx])
       · exact (Exprs.inside args c h).mono (fun x hx => by simp [Expr.sites, hx])
           (fun x hx => by simp [Expr.handles, hha, hx]) (fun x hx => by simp [Expr.globals, hx])
-  | _, _, @Expr.close _ _ Γ' t' site env hΓ ht body, c, h => by
+  | _, _, @Expr.close _ _ Γ' t' site env hΓ hF ht body, c, h => by
     simp only [Expr.sites, List.cons_append, List.mem_cons] at h
     rcases h with rfl | h
     · exact ⟨fun x hx => by simp [Expr.sites, hx], fun x hx => by simp [Expr.handles, hx],
@@ -356,7 +356,7 @@ theorem Expr.inside : {Γ : List Ty} → {t : Ty} → (e : Expr G Γ t) → ∀ 
         (fun x hx => by simp [Expr.handles, hx]) (fun x hx => by simp [Expr.globals, hx])
     · exact (Expr.inside body c h).mono (fun x hx => by simp [Expr.sites, hx])
         (fun x hx => by simp [Expr.handles, hx]) (fun x hx => by simp [Expr.globals, hx])
-  | _, _, @Expr.closeEffect _ _ Γ' ps r site env hΓ hps _ body, c, h => by
+  | _, _, @Expr.closeEffect _ _ Γ' ps r site env hΓ hF hps _ body, c, h => by
     simp only [Expr.sites, List.cons_append, List.mem_cons] at h
     rcases h with rfl | h
     · exact ⟨fun x hx => by simp [Expr.sites, hx], fun x hx => by simp [Expr.handles, hx],
