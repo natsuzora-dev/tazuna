@@ -19,13 +19,14 @@ variable (L : Layout) {r e : Ty}
 def pendingSlot (dE dP dk : Nat) (dflt : Term) (js : List (Option Nat)) (keyT : List Term) (f id eff : Term) : PendingSlot :=
   ⟨f, Term.share id, Term.share (entryT dE dP dk dflt keyT (Term.share eff) 0 js)⟩
 
-/-- A reaction's effect slots as pending table slots, each occupied slot at the id `n` plus the occupied slots before
-it, and the id after them. -/
-def reactSlots (dE dP dk : Nat) (dflt : Term) (js : List (Option Nat)) : List (Slot 1) → Term → List PendingSlot × Term
+/-- An effect list's slots as pending table slots of the sender with the key tuple items `keyT`, each occupied slot at
+the id `n` plus the occupied slots before it, and the id after them. -/
+def reactSlots (dE dP dk : Nat) (dflt : Term) (js : List (Option Nat)) (keyT : List Term) :
+    List (Slot 1) → Term → List PendingSlot × Term
   | [], n => ([], n)
   | (f, xs) :: S, n =>
-    let rest := reactSlots dE dP dk dflt js S (Term.share (.add n (.ite f (.int 1) (.int 0))))
-    (pendingSlot dE dP dk dflt js [] f n xs[0] :: rest.1, rest.2)
+    let rest := reactSlots dE dP dk dflt js keyT S (Term.share (.add n (.ite f (.int 1) (.int 0))))
+    (pendingSlot dE dP dk dflt js keyT f n xs[0] :: rest.1, rest.2)
 
 /-- The context a reaction reads: the records and the time. -/
 def reactionCtxT (records now : Term) : Except Refusal Term :=
@@ -50,10 +51,9 @@ def reactionSlots (shs : List (PendingShape e)) (ds : List (String × ExternalDe
     let lt ← Code.dataTermE _ l
     let js ← shapeIdxs shs ds ⟨[], .reaction x.name⟩ (L.effectsOf e)
     let LS := slotsOf d dt nl 1 lt
-    let noOwn := (L.ownsOf e).isEmpty
-    let gate (own : Bool) := gateOwn senv.dE (L.effectsOf e).length (L.ownsOf e).length own LS
-    let (S, n') := reactSlots senv.dE senv.dP dU senv.pdflt js (if noOwn then LS else gate false) n
-    let (O, q') := if noOwn then ([], q) else ownSlots (gate true) q
+    let SP := splitItems senv.dE (L.effectsOf e).length (L.ownsOf e).length (L.ownsOf e).isEmpty LS
+    let (S, n') := reactSlots senv.dE senv.dP dU senv.pdflt js [] SP.1 n
+    let (O, q') := ownSlots SP.2 q
     let (rest, n'', orest, q'', c2) ← reactionSlots shs ds senv d nl dt dU cx evc xs n' q'
     pure (S ++ rest, n'', O ++ orest, q'', andT c0 (andT c1 c2))
 
@@ -74,33 +74,36 @@ end
 section
 variable {L : Layout} {M : Model} {e : Ty}
 
-/-- T2 for a reaction's effect slots: the pending slots hold, where occupied, the requests for its effects in list
-order at the ids from `n0`, and the id term after them denotes the id after them. -/
-theorem reactSlots_rel {P : List AnySite} (hP : SitesUnique P) (name : String) {shs : List (PendingShape e)}
-    (hshs : ∀ sh ∈ shs, sh.InSites P) {ds : List (String × ExternalDeclaredV)} {js : List (Option Nat)}
-    (hjs : shapeIdxs shs ds ⟨[], .reaction name⟩ (L.effectsOf e) = .ok js)
-    {dE nE dP nP dk nk : Nat} (hE : L.find? (.dsl .effect [e]) = some (dE, nE))
-    (hPE : L.find? (pendingEntry shs) = some (dP, nP)) (hdk : L.find? (.tuple []) = some (dk, nk)) (dflt : Term) :
+/-- T2 for an effect list's slots: the pending slots hold, where occupied, the requests for its effects, sent by the
+sender of `sd` at the key `kv`, in list order at the ids from `n0`, and the id term after them denotes the id after
+them. The key tuple items need to code `kv` only where some effect is sent. -/
+theorem reactSlots_rel {P : List AnySite} (hP : SitesUnique P) {ks : List Ty} (sd : SenderShape ks)
+    {shs : List (PendingShape e)} (hshs : ∀ sh ∈ shs, sh.InSites P) {ds : List (String × ExternalDeclaredV)}
+    {js : List (Option Nat)} (hjs : shapeIdxs shs ds ⟨ks, sd⟩ (L.effectsOf e) = .ok js)
+    {dE nE dP nP dk : Nat} (hE : L.find? (.dsl .effect [e]) = some (dE, nE))
+    (hPE : L.find? (pendingEntry shs) = some (dP, nP)) (dflt : Term) (kv : (Ty.tuple ks).den0) (keyT : List Term) :
     (S : List (Slot 1)) → (sv : List (Bool × List Val)) → (effs : List (EffectV e)) → SlotsDen M S sv →
     Holds2 (EBag L (.dsl .effect [e])) effs sv → (∀ x ∈ effs, x.Reach P) →
-    (∀ x ∈ effs, ShapedFrom shs ds (.reaction name) x) → (∀ x ∈ effs, x.isRequest = true) →
+    (∀ x ∈ effs, ShapedFrom shs ds (sd.sender kv) x) → (∀ x ∈ effs, x.isRequest = true) →
+    (effs ≠ [] → RelD L (.tuple ks) kv (.ctor dk 0 (Term.denotes M keyT))) →
     {n : Term} → {n0 : Nat} →
     n.denote M = .int n0 →
-    (reactSlots dE dP dk dflt js S n).2.denote M = .int ((n0 + effs.length : Nat) : Int) ∧
-      NewsRel M L shs ds (reactSlots dE dP dk dflt js S n).1 (effs.map (Sender.reaction name, ·)) n0
-  | [], [], effs, _, hh, _, _, _, n, n0, hn => by
+    (reactSlots dE dP dk dflt js keyT S n).2.denote M = .int ((n0 + effs.length : Nat) : Int) ∧
+      NewsRel M L shs ds (reactSlots dE dP dk dflt js keyT S n).1 (effs.map (sd.sender kv, ·)) n0
+  | [], [], effs, _, hh, _, _, _, _, n, n0, hn => by
     cases effs with
     | nil => exact ⟨by simpa [reactSlots] using hn, [], [], trivial, by simp, by simp [Holds2, occupied, Forall2], [], by simp, trivial⟩
     | cons _ _ => exact hh.elim
-  | (f, xs) :: S, (b, vs) :: sv, effs, ⟨hf, hx, hS⟩, hh, hr, hat, hrq, n, n0, hn => by
-    have hl : (Term.denotes M (pendingSlot dE dP dk dflt js [] f n xs[0]).slot.2.1).length = 2 := by
+  | (f, xs) :: S, (b, vs) :: sv, effs, ⟨hf, hx, hS⟩, hh, hr, hat, hrq, hK, n, n0, hn => by
+    have hl : (Term.denotes M (pendingSlot dE dP dk dflt js keyT f n xs[0]).slot.2.1).length = 2 := by
       simp [pendingSlot, PendingSlot.slot, Term.denotes]
     cases b with
     | false =>
       have hn' : (Term.share (.add n (.ite f (.int 1) (.int 0)))).denote M = .int n0 := by
         simp [Term.denote_share, Term.denote, hn, hf, Val.toInt, Val.toBool]
       obtain ⟨h1, sv', zs, hS', hw, hh', xs', hp, hq⟩ :=
-        reactSlots_rel hP name hshs hjs hE hPE hdk dflt S sv effs hS (by simpa [Holds2, occupied] using hh) hr hat hrq hn'
+        reactSlots_rel hP sd hshs hjs hE hPE dflt kv keyT S sv effs hS (by simpa [Holds2, occupied] using hh) hr hat hrq
+          hK hn'
       refine ⟨h1, (false, _) :: sv', zs, ⟨hf, rfl, hS'⟩, ?_, by simpa [Holds2, occupied] using hh', xs', hp, hq⟩
       simp only [List.mem_cons, forall_eq_or_imp]
       exact ⟨hl, hw⟩
@@ -110,25 +113,24 @@ theorem reactSlots_rel {P : List AnySite} (hP : SitesUnique P) (name : String) {
         have hn' : (Term.share (.add n (.ite f (.int 1) (.int 0)))).denote M = .int ((n0 + 1 : Nat) : Int) := by
           simp [Term.denote_share, Term.denote, hn, hf, Val.toInt, Val.toBool]
         obtain ⟨h1, sv', zs, hS', hw, hh', xs', hp, hq⟩ :=
-          reactSlots_rel hP name hshs hjs hE hPE hdk dflt S sv effs hS hh (fun y hy => hr y (by simp [hy]))
-            (fun y hy => hat y (by simp [hy])) (fun y hy => hrq y (by simp [hy])) hn'
+          reactSlots_rel hP sd hshs hjs hE hPE dflt kv keyT S sv effs hS hh (fun y hy => hr y (by simp [hy]))
+            (fun y hy => hat y (by simp [hy])) (fun y hy => hrq y (by simp [hy])) (fun _ => hK (by simp)) hn'
         rw [hz] at hx
         obtain ⟨t, rfl⟩ := xs.one
         have ht : t.denote M = z := by simpa [Term.denotes] using hx
-        obtain ⟨req, o, rfl, ho, y, hyrel, hpend⟩ := entry_rel (M := M) hP (.reaction name) hshs hjs hE hPE ()
-          (keyT := []) ⟨dk, nk, [], hdk, rfl, rfl⟩ (hr x (by simp)) (hat x (by simp)) (hrq x (by simp))
-          (effT := Term.share t)
+        obtain ⟨req, o, rfl, ho, y, hyrel, hpend⟩ := entry_rel (M := M) hP sd hshs hjs hE hPE kv (hK (by simp))
+          (hr x (by simp)) (hat x (by simp)) (hrq x (by simp)) (effT := Term.share t)
           (by rw [Term.denote_share, ht]; exact hxz) n0 dflt
-        refine ⟨by show (reactSlots dE dP dk dflt js S _).2.denote M = _; rw [h1]; simp; omega, (true, _) :: sv',
+        refine ⟨by show (reactSlots dE dP dk dflt js keyT S _).2.denote M = _; rw [h1]; simp; omega, (true, _) :: sv',
           ((n0 : Nat), y) :: zs, ⟨hf, rfl, hS'⟩, ?_, ⟨⟨_, _, rfl, by simp only [pendingSlot, Term.denote_share]; exact hn, ?_⟩, hh'⟩,
-          ((Sender.reaction name, .request req), n0) :: xs', ?_, ⟨⟨rfl, req, o, rfl, ho, hpend⟩, hq⟩⟩
+          ((sd.sender kv, .request req), n0) :: xs', ?_, ⟨⟨rfl, req, o, rfl, ho, hpend⟩, hq⟩⟩
         · simp only [List.mem_cons, forall_eq_or_imp]
           exact ⟨hl, hw⟩
         · simp only [pendingSlot, SlotItems.getElem_mk, List.getElem_cons_zero, Term.denote_share]
           exact hyrel
         · simp only [List.map_cons, List.zipIdx_cons]
           exact hp.cons _
-  | [], _ :: _, _, h, _, _, _, _, _, _, _ | _ :: _, [], _, h, _, _, _, _, _, _, _ => h.elim
+  | [], _ :: _, _, h, _, _, _, _, _, _, _, _ | _ :: _, [], _, h, _, _, _, _, _, _, _, _ => h.elim
 
 end
 
@@ -175,31 +177,34 @@ theorem react_args (x : ReactionV r e) (recs : r.den0) (tnow : Int) (ev : e.den0
   erw [Ty.up_tuple _ _ _ hcd (by simp [Ty.isData, Ty.isDatas, hed]), Ty.up_tuple _ _ _ hed rfl]
   exact ⟨(rel_ofTerm h3 _).2 hctx, (rel_ofTerm h4 _).2 hev, trivial⟩
 
-/-- T2 for one reaction's effect list slots: the pending slots hold, where occupied, the requests among its effects in
-list order at the ids from `n0`, and the own slots the own commands and queries at the places from `q0`; each term
-after them denotes the id or place after them. -/
-theorem reaction_parts {P : List AnySite} (hP : SitesUnique P) (name : String) {shs : List (PendingShape e)}
-    (hshs : ∀ sh ∈ shs, sh.InSites P) {ds : List (String × ExternalDeclaredV)} {js : List (Option Nat)}
-    (hjs : shapeIdxs shs ds ⟨[], .reaction name⟩ (L.effectsOf e) = .ok js)
-    {dE nE dP nP dk nk : Nat} (hE : L.find? (.dsl .effect [e]) = some (dE, nE))
-    (hPE : L.find? (pendingEntry shs) = some (dP, nP)) (hdk : L.find? (.tuple []) = some (dk, nk)) (dflt : Term)
+/-- T2 for one effect list's slots, sent by the sender of `sd` at the key `kv`: the pending slots hold, where occupied,
+the requests among its effects in list order at the ids from `n0`, and the own slots the own commands and queries at
+the places from `q0`; each term after them denotes the id or place after them. -/
+theorem list_parts {P : List AnySite} (hP : SitesUnique P) {ks : List Ty} (sd : SenderShape ks)
+    {shs : List (PendingShape e)} (hshs : ∀ sh ∈ shs, sh.InSites P) {ds : List (String × ExternalDeclaredV)}
+    {js : List (Option Nat)} (hjs : shapeIdxs shs ds ⟨ks, sd⟩ (L.effectsOf e) = .ok js)
+    {dE nE dP nP dk : Nat} (hE : L.find? (.dsl .effect [e]) = some (dE, nE))
+    (hPE : L.find? (pendingEntry shs) = some (dP, nP)) (dflt : Term) (kv : (Ty.tuple ks).den0) (keyT : List Term)
     {LS : List (Slot 1)} {sv : List (Bool × List Val)} {effs : List (EffectV e)} (hS : SlotsDen M LS sv)
     (hh : Holds2 (EBag L (.dsl .effect [e])) effs sv) (hr : ∀ x ∈ effs, x.Reach P)
-    (hat : ∀ x ∈ effs, ShapedFrom shs ds (.reaction name) x) {n q : Term} {n0 q0 : Nat}
+    (hat : ∀ x ∈ effs, ShapedFrom shs ds (sd.sender kv) x)
+    (hK : effs ≠ [] → RelD L (.tuple ks) kv (.ctor dk 0 (Term.denotes M keyT))) {n q : Term} {n0 q0 : Nat}
     (hn : n.denote M = .int n0) (hq : q.denote M = .int q0) :
-    let gate (own : Bool) := gateOwn dE (L.effectsOf e).length (L.ownsOf e).length own LS
-    let R := reactSlots dE dP dk dflt js (if (L.ownsOf e).isEmpty then LS else gate false) n
-    let O := if (L.ownsOf e).isEmpty then ([], q) else ownSlots (gate true) q
-    let effs' := effs.map (Sender.reaction name, ·)
+    let SP := splitItems dE (L.effectsOf e).length (L.ownsOf e).length (L.ownsOf e).isEmpty LS
+    let R := reactSlots dE dP dk dflt js keyT SP.1 n
+    let O := ownSlots SP.2 q
+    let effs' := effs.map (sd.sender kv, ·)
     R.2.denote M = .int ((n0 + (Step.reqsOf effs').length : Nat) : Int) ∧ NewsRel M L shs ds R.1 (Step.reqsOf effs') n0 ∧
       O.2.denote M = .int ((q0 + (Step.queuedOf effs').length : Nat) : Int) ∧ OwnRel M L O.1 (Step.queuedOf effs') q0 := by
-  intro gate R O effs'
-  have hreq : Step.reqsOf effs' = (effs.filter (·.isRequest)).map (Sender.reaction name, ·) := by
+  intro SP R O effs'
+  have hreq : Step.reqsOf effs' = (effs.filter (·.isRequest)).map (sd.sender kv, ·) := by
     simp only [Step.reqsOf, effs', List.filter_map]; rfl
   have hqd : (Step.queuedOf effs').map EffectV.own = effs.filter (!·.isRequest) := by
     rw [Step.queuedOf_effect]
     simp only [effs', List.filter_map, List.map_map]
     exact List.map_id'' (fun _ => rfl) _
+  have hKf : ∀ p : EffectV e → Bool, effs.filter p ≠ [] → RelD L (.tuple ks) kv (.ctor dk 0 (Term.denotes M keyT)) :=
+    fun p h => hK fun he => h (by simp [he])
   rw [hreq]
   by_cases ho : (L.ownsOf e).isEmpty
   · have hall : ∀ x ∈ effs, x.isRequest = true := by
@@ -209,10 +214,10 @@ theorem reaction_parts {P : List AnySite} (hP : SitesUnique P) (name : String) {
     have h1 : effs.filter (·.isRequest) = effs := List.filter_eq_self.2 hall
     have h2 : Step.queuedOf effs' = [] := Step.queuedOf_eq_nil fun x hx => by
       obtain ⟨y, hy, rfl⟩ := List.mem_map.1 hx; exact hall y hy
-    simp only [R, O, ho, ↓reduceIte, h1, h2]
-    obtain ⟨r1, r2⟩ := reactSlots_rel hP name hshs hjs hE hPE hdk dflt LS sv effs hS hh hr hat hall hn
-    exact ⟨by simpa using r1, r2, by simpa using hq, ownRel_nil q0⟩
-  · simp only [R, O, ho, Bool.false_eq_true, ↓reduceIte]
+    simp only [R, O, SP, splitItems, ho, ↓reduceIte, h1, h2]
+    obtain ⟨r1, r2⟩ := reactSlots_rel hP sd hshs hjs hE hPE dflt kv keyT LS sv effs hS hh hr hat hall hK hn
+    exact ⟨by simpa using r1, r2, by simpa [ownSlots] using hq, ownRel_nil q0⟩
+  · simp only [R, O, SP, splitItems, ho, Bool.false_eq_true, ↓reduceIte]
     obtain ⟨sv1, hS1, hh1⟩ := gateOwn_rel (M := M) hE false LS sv effs hS hh
     obtain ⟨sv2, hS2, hh2⟩ := gateOwn_rel (M := M) hE true LS sv effs hS hh
     have e1 : (effs.filter fun x => false == !x.isRequest) = effs.filter (·.isRequest) := by
@@ -221,9 +226,9 @@ theorem reaction_parts {P : List AnySite} (hP : SitesUnique P) (name : String) {
       congr 1; funext x; cases x.isRequest <;> rfl
     replace hh1 := (congrArg (fun l : List (EffectV e) => Holds2 (EBag L (.dsl .effect [e])) l sv1) e1).mp hh1
     replace hh2 := (congrArg (fun l : List (EffectV e) => Holds2 (EBag L (.dsl .effect [e])) l sv2) e2).mp hh2
-    obtain ⟨r1, r2⟩ := reactSlots_rel hP name hshs hjs hE hPE hdk dflt _ sv1 _ hS1 hh1
+    obtain ⟨r1, r2⟩ := reactSlots_rel hP sd hshs hjs hE hPE dflt kv keyT _ sv1 _ hS1 hh1
       (fun x hx => hr x (List.mem_filter.1 hx).1) (fun x hx => hat x (List.mem_filter.1 hx).1)
-      (fun x hx => (List.mem_filter.1 hx).2) hn
+      (fun x hx => (List.mem_filter.1 hx).2) (hKf _) hn
     rw [← hqd] at hh2
     obtain ⟨o1, o2⟩ := ownSlots_rel _ sv2 _ hS2 hh2 hq
     exact ⟨by simpa using r1, r2, o1, o2⟩
@@ -291,8 +296,9 @@ theorem reactionSlots_encode {P : List AnySite} (hP : SitesUnique P) {shs : List
     have hr1 := ReactionV.reach_effectsAt P x (hreach x (by simp)).used ev recs tnow
     have hat1 : ∀ eff ∈ x.effectsAt ev recs tnow, ShapedFrom shs ds (.reaction x.name) eff := fun eff he =>
       hshaped x (by simp) eff (ReactionV.reach_effectsAt _ x (fun _ h => h) ev recs tnow eff he)
-    obtain ⟨hn1, hnews1, hq1, hown1⟩ := reaction_parts hP x.name hshs h9 senv.hE senv.hPE h8 senv.pdflt
-      (effs := x.effectsAt ev recs tnow) hS hh hr1 hat1 hn hq
+    obtain ⟨hn1, hnews1, hq1, hown1⟩ := list_parts hP (.reaction x.name) hshs h9 senv.hE senv.hPE senv.pdflt () []
+      (effs := x.effectsAt ev recs tnow) hS hh hr1 hat1 (fun _ => ⟨dU, nU, [], h8, rfl, rfl⟩) hn hq
+    simp only [SenderShape.sender] at hn1 hnews1 hq1 hown1
     obtain ⟨hn2, hnews2, hq2, hown2⟩ := IH.2 hn1 hq1 hc2
     have hfl : ∀ a b : List (Sender × EffectV e), Step.reqsOf (a ++ b) = Step.reqsOf a ++ Step.reqsOf b ∧
         Step.queuedOf (a ++ b) = Step.queuedOf a ++ Step.queuedOf b := fun _ _ => by

@@ -49,6 +49,11 @@ def ownSlots : List (Slot 1) → Term → List OwnSlot × Term
 def gateOwn (dE nR nO : Nat) (own : Bool) (S : List (Slot 1)) : List (Slot 1) :=
   S.map fun (f, xs) => let o := isOwnT dE nR nO xs[0]; (Term.share (.and f (if own then o else .not o)), xs)
 
+/-- An effect list's slots split into the requests' and the own commands' and queries' (`gateOwn`). With no own kinds
+every effect is a request, and the slots are used as they are: splitting them anyway grows such a service's scripts. -/
+def splitItems (dE nR nO : Nat) (noOwn : Bool) (S : List (Slot 1)) : List (Slot 1) × List (Slot 1) :=
+  if noOwn then (S, []) else (gateOwn dE nR nO false S, gateOwn dE nR nO true S)
+
 /-- The own effect at the queue place `k`: whether a flagged own slot holds that place, and its effect (`dflt`, any
 term of the effect's sort, where none does). An internal step runs the own effect at its place. -/
 def queueAt (dflt : Term) (S : List OwnSlot) (k : Term) : Term × Term :=
@@ -62,9 +67,23 @@ variable {L : Layout} {T : List TypeDecl} {M : Model} {r e : Ty}
 def EOwn (L : Layout) (e : Ty) : EffectV e × Nat → List Val → Prop :=
   fun x vs => ∃ zx, vs = [.int (x.2 : Int), zx] ∧ RelV L (.dsl .effect [e]) x.1 zx
 
+/-- The own slots hold, where flagged, the effects of `xs` each with its place in the queue, in some order. -/
+def OwnAt (M : Model) (L : Layout) (S : List OwnSlot) (xs : List (EffectV e × Nat)) : Prop :=
+  ∃ sv zs, SlotsDen M (S.map OwnSlot.slot) sv ∧ (∀ p ∈ sv, p.2.length = 2) ∧ Holds2 (EOwn L e) zs sv ∧ zs.Perm xs
+
 /-- The own slots hold, where flagged, the effects `os` with their places in the queue from `q0`, in some order. -/
-def OwnRelE (M : Model) (L : Layout) (S : List OwnSlot) (os : List (EffectV e)) (q0 : Nat) : Prop :=
-  ∃ sv zs, SlotsDen M (S.map OwnSlot.slot) sv ∧ (∀ p ∈ sv, p.2.length = 2) ∧ Holds2 (EOwn L e) zs sv ∧ zs.Perm (os.zipIdx q0)
+abbrev OwnRelE (M : Model) (L : Layout) (S : List OwnSlot) (os : List (EffectV e)) (q0 : Nat) : Prop :=
+  OwnAt M L S (os.zipIdx q0)
+
+theorem ownAt_append {S S' : List OwnSlot} {xs xs' : List (EffectV e × Nat)} (h : OwnAt M L S xs)
+    (h' : OwnAt M L S' xs') : OwnAt M L (S ++ S') (xs ++ xs') := by
+  obtain ⟨sv, zs, hS, hw, hh, hp⟩ := h
+  obtain ⟨sv', zs', hS', hw', hh', hp'⟩ := h'
+  refine ⟨sv ++ sv', zs ++ zs', by rw [List.map_append]; exact slotsDen_append hS hS', ?_, ?_, hp.append hp'⟩
+  · intro p hp; rcases List.mem_append.1 hp with hp | hp
+    · exact hw p hp
+    · exact hw' p hp
+  · unfold Holds2 at *; rw [occupied_append]; exact forall2_append hh hh'
 
 /-- The own effects own slots hold are coded by the slots' values. -/
 theorem ownRelE_coded {S : List OwnSlot} {os : List (EffectV e)} {q0 : Nat} (h : OwnRelE M L S os q0) :
@@ -117,14 +136,7 @@ theorem ownRelE_nil (q0 : Nat) : OwnRelE M L [] ([] : List (EffectV e)) q0 :=
 
 theorem ownRelE_append {S S' : List OwnSlot} {os os' : List (EffectV e)} {q0 : Nat} (h : OwnRelE M L S os q0)
     (h' : OwnRelE M L S' os' (q0 + os.length)) : OwnRelE M L (S ++ S') (os ++ os') q0 := by
-  obtain ⟨sv, zs, hS, hw, hh, hp⟩ := h
-  obtain ⟨sv', zs', hS', hw', hh', hp'⟩ := h'
-  refine ⟨sv ++ sv', zs ++ zs', by rw [List.map_append]; exact slotsDen_append hS hS', ?_, ?_, ?_⟩
-  · intro p hp; rcases List.mem_append.1 hp with hp | hp
-    · exact hw p hp
-    · exact hw' p hp
-  · unfold Holds2 at *; rw [occupied_append]; exact forall2_append hh hh'
-  · rw [List.zipIdx_append]; exact hp.append hp'
+  unfold OwnRelE; rw [List.zipIdx_append]; exact ownAt_append h h'
 
 /-- The effect option keeping only a request. -/
 def optReq : (Ty.option (.dsl .effect [e])).den → (Ty.option (.dsl .effect [e])).den

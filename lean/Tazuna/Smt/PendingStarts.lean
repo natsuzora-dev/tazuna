@@ -159,23 +159,33 @@ theorem holds2_append {α : Type} {E : α → List Val → Prop} {ys zs : List �
   rw [occupied_append]
   exact forall2_append h1 h2
 
-/-- The pending slots hold, where flagged, the entries of the requests written for `effs` at ids from `n0`. -/
-def NewsRel (M : Model) (L : Layout) (shs : List (PendingShape e)) (ds : List (String × ExternalDeclaredV))
-    (news : List PendingSlot) (effs : List (Sender × EffectV e)) (n0 : Nat) : Prop :=
+/-- The pending slots hold, where flagged, the entries of the requests written for the effects of `xs`, each at its
+wire id, in some order. -/
+def NewsAt (M : Model) (L : Layout) (shs : List (PendingShape e)) (ds : List (String × ExternalDeclaredV))
+    (news : List PendingSlot) (xs : List ((Sender × EffectV e) × Nat)) : Prop :=
   ∃ sv zs, SlotsDen M (news.map PendingSlot.slot) sv ∧ (∀ p ∈ sv, p.2.length = 2) ∧ Holds2 (ETab L (.dsl .fresh []) (pendingEntry shs)) zs sv ∧
-    ∃ xs, xs.Perm (effs.zipIdx n0) ∧ Forall2 (WritesEntry shs ds) xs zs
+    ∃ ys, ys.Perm xs ∧ Forall2 (WritesEntry shs ds) ys zs
+
+/-- The pending slots hold, where flagged, the entries of the requests written for `effs` at ids from `n0`. -/
+abbrev NewsRel (M : Model) (L : Layout) (shs : List (PendingShape e)) (ds : List (String × ExternalDeclaredV))
+    (news : List PendingSlot) (effs : List (Sender × EffectV e)) (n0 : Nat) : Prop :=
+  NewsAt M L shs ds news (effs.zipIdx n0)
+
+theorem newsAt_append {shs : List (PendingShape e)} {ds : List (String × ExternalDeclaredV)} {S S' : List PendingSlot}
+    {xs xs' : List ((Sender × EffectV e) × Nat)} (h : NewsAt M L shs ds S xs) (h' : NewsAt M L shs ds S' xs') :
+    NewsAt M L shs ds (S ++ S') (xs ++ xs') := by
+  obtain ⟨sv, zs, hS, hw, hh, ys, hp, hq⟩ := h
+  obtain ⟨sv', zs', hS', hw', hh', ys', hp', hq'⟩ := h'
+  refine ⟨sv ++ sv', zs ++ zs', by rw [List.map_append]; exact slotsDen_append hS hS', ?_, holds2_append hh hh',
+    ys ++ ys', hp.append hp', forall2_append hq hq'⟩
+  intro p hp; rcases List.mem_append.1 hp with hp | hp
+  · exact hw p hp
+  · exact hw' p hp
 
 theorem newsRel_append {shs : List (PendingShape e)} {ds : List (String × ExternalDeclaredV)} {S S' : List PendingSlot}
     {effs effs' : List (Sender × EffectV e)} {n0 : Nat} (h : NewsRel M L shs ds S effs n0)
     (h' : NewsRel M L shs ds S' effs' (n0 + effs.length)) : NewsRel M L shs ds (S ++ S') (effs ++ effs') n0 := by
-  obtain ⟨sv, zs, hS, hw, hh, xs, hp, hq⟩ := h
-  obtain ⟨sv', zs', hS', hw', hh', xs', hp', hq'⟩ := h'
-  refine ⟨sv ++ sv', zs ++ zs', by rw [List.map_append]; exact slotsDen_append hS hS', ?_, holds2_append hh hh',
-    xs ++ xs', ?_, forall2_append hq hq'⟩
-  · intro p hp; rcases List.mem_append.1 hp with hp | hp
-    · exact hw p hp
-    · exact hw' p hp
-  · rw [List.zipIdx_append]; exact hp.append hp'
+  unfold NewsRel; rw [List.zipIdx_append]; exact newsAt_append h h'
 
 /-- A machine's start slots hold its effects `effs`, in some order: items with distinct keys `κ`, each starting the
 effect option `F`, whose effects in key order are `effs`. -/
