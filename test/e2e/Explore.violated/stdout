@@ -68,7 +68,6 @@
 {"file":"counter/pairs/clock then clock.jsonl","kind":"Explore.pairReached","service":"counter","steps":3,"target":{"first":{"tag":"clock"},"second":{"tag":"clock"},"tag":"pair"}}
 {"kind":"Explore.covered","scope":{"depth":1,"exploreDepth":1,"exploreStates":10,"model":"model","othersAtMost":1,"stopped":"exploreDepth","uncoveredTimes":[],"untried":[],"values":[{"dates":[],"input":"command put","ints":[1],"outsideIds":0,"strings":[]}],"waits":[]},"service":"ledger","states":[1,1],"transitions":3}
 {"file":"ledger/put accepted.jsonl","kind":"Explore.reached","service":"ledger","steps":1,"target":{"command":"put","tag":"accepted"}}
-{"assumes":["ids the service made are used only after they appeared on an out line","no step of the run faults or is refused"],"kind":"Explore.unreached","scope":{"depth":1,"exploreDepth":1,"exploreStates":10,"model":"model","othersAtMost":1,"stopped":"exploreDepth","uncoveredTimes":[],"untried":[],"values":[{"dates":[],"input":"command put","ints":[1],"outsideIds":0,"strings":[]}],"waits":[]},"service":"ledger","target":{"cause":"callers","request":"write","tag":"invalid"}}
 {"file":"ledger/event Put.jsonl","kind":"Explore.reached","service":"ledger","steps":1,"target":{"tag":"event","variant":"Put"}}
 {"file":"ledger/event Written.jsonl","kind":"Explore.reached","service":"ledger","steps":1,"target":{"tag":"event","variant":"Written"}}
 {"assumes":["ids the service made are used only after they appeared on an out line","no step of the run faults or is refused"],"kind":"Explore.notViolated","scope":{"depth":1,"exploreDepth":1,"exploreStates":10,"model":"model","othersAtMost":1,"stopped":"exploreDepth","uncoveredTimes":[],"untried":[],"values":[{"dates":[],"input":"command put","ints":[1],"outsideIds":0,"strings":[]}],"waits":[]},"service":"ledger","target":{"first":{"digest":"0899","name":"write","payload":"(_)","request":"command"},"second":{"digest":"0899","name":"write","payload":"(_)","request":"command"},"tag":"commute"}}
@@ -81,7 +80,6 @@
 {"assumes":["ids the service made are used only after they appeared on an out line","no step of the run faults or is refused"],"kind":"Explore.pairUnreached","scope":{"depth":1,"exploreDepth":1,"exploreStates":10,"model":"model","othersAtMost":1,"stopped":"exploreDepth","uncoveredTimes":[],"untried":[],"values":[{"dates":[],"input":"command put","ints":[1],"outsideIds":0,"strings":[]}],"waits":[]},"service":"ledger","target":{"first":{"tag":"clock"},"second":{"tag":"clock"},"tag":"pair"}}
 {"kind":"Explore.covered","scope":{"depth":3,"exploreDepth":3,"exploreStates":100,"model":"model","othersAtMost":1,"stopped":"exploreDepth","uncoveredTimes":["sum","keptTimes"],"untried":[],"values":[{"dates":[],"input":"command ask","ints":[1],"outsideIds":0,"strings":[]}],"waits":[5]},"service":"replies","states":[1,1,22,23],"transitions":627}
 {"file":"replies/ask accepted.jsonl","kind":"Explore.reached","service":"replies","steps":1,"target":{"command":"ask","tag":"accepted"}}
-{"kind":"Explore.inconclusive","scope":{"depth":3,"exploreDepth":3,"exploreStates":100,"model":"model","othersAtMost":1,"stopped":"exploreDepth","uncoveredTimes":["sum","keptTimes"],"untried":[],"values":[{"dates":[],"input":"command ask","ints":[1],"outsideIds":0,"strings":[]}],"waits":[5]},"service":"replies","target":{"cause":"callers","request":"reply","tag":"invalid"}}
 {"file":"replies/event Asked.jsonl","kind":"Explore.reached","service":"replies","steps":1,"target":{"tag":"event","variant":"Asked"}}
 {"file":"replies/event Replied.jsonl","kind":"Explore.reached","service":"replies","steps":2,"target":{"tag":"event","variant":"Replied"}}
 {"kind":"Explore.inconclusive","scope":{"depth":3,"exploreDepth":3,"exploreStates":100,"model":"model","othersAtMost":1,"stopped":"exploreDepth","uncoveredTimes":["sum","keptTimes"],"untried":[],"values":[{"dates":[],"input":"command ask","ints":[1],"outsideIds":0,"strings":[]}],"waits":[5]},"service":"replies","target":{"tag":"cascade"}}
@@ -131,7 +129,6 @@
 {"kind":"Target.final","service":"counter","target":{"first":{"tag":"clock"},"second":{"name":"add","tag":"command"},"tag":"pair"},"verdict":"Explore.pairReached"}
 {"kind":"Target.final","service":"counter","target":{"first":{"tag":"clock"},"second":{"tag":"clock"},"tag":"pair"},"verdict":"Explore.pairReached"}
 {"kind":"Target.final","service":"ledger","target":{"command":"put","tag":"accepted"},"verdict":"Explore.reached"}
-{"kind":"Target.final","service":"ledger","target":{"cause":"callers","request":"write","tag":"invalid"},"verdict":"Explore.unreached"}
 {"kind":"Target.final","service":"ledger","target":{"tag":"event","variant":"Put"},"verdict":"Explore.reached"}
 {"kind":"Target.final","service":"ledger","target":{"tag":"event","variant":"Written"},"verdict":"Explore.reached"}
 {"kind":"Target.final","service":"ledger","target":{"tag":"cascade"},"verdict":"Prove.proved"}
@@ -145,7 +142,6 @@
 {"kind":"Target.final","service":"ledger","target":{"first":{"tag":"clock"},"second":{"name":"put","tag":"command"},"tag":"pair"},"verdict":"Explore.pairUnreached"}
 {"kind":"Target.final","service":"ledger","target":{"first":{"tag":"clock"},"second":{"tag":"clock"},"tag":"pair"},"verdict":"Explore.pairUnreached"}
 {"kind":"Target.final","service":"replies","target":{"command":"ask","tag":"accepted"},"verdict":"Explore.reached"}
-{"kind":"Target.final","service":"replies","target":{"cause":"callers","request":"reply","tag":"invalid"},"verdict":"Explore.inconclusive"}
 {"kind":"Target.final","service":"replies","target":{"tag":"event","variant":"Asked"},"verdict":"Explore.reached"}
 {"kind":"Target.final","service":"replies","target":{"tag":"event","variant":"Replied"},"verdict":"Explore.reached"}
 {"kind":"Target.final","service":"replies","target":{"tag":"cascade"},"verdict":"Prove.withinBounds"}

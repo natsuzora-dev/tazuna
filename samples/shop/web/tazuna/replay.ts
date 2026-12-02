@@ -40,15 +40,12 @@ async function replay(lines: Json[], service: string): Promise<Line[]> {
       trace.flatMap((line) => (line.out ? [...(line.out === "request" ? [line.id] : []), ...freshIn(line)] : [])),
     ),
   ];
-  // The spec's value with each fresh id the service's name for it: `{ fresh }` kept for a trace line, bare for the app.
-  const rename = (spec: Json[], value: Json, keep: boolean): Json => {
+  // The spec's value as the app takes it, each fresh id the service's name for it.
+  const ours = (spec: Json[], value: Json): Json => {
     const specNames = shown(spec);
     const own = shown(recorder.lines);
     const go = (v: Json): Json => {
-      if (isFresh(v)) {
-        const name = own[specNames.indexOf(v.fresh)] ?? v.fresh;
-        return keep ? { fresh: name } : name;
-      }
+      if (isFresh(v)) return own[specNames.indexOf(v.fresh)] ?? v.fresh;
       return Array.isArray(v)
         ? v.map(go)
         : v && typeof v === "object"
@@ -57,7 +54,6 @@ async function replay(lines: Json[], service: string): Promise<Line[]> {
     };
     return go(value);
   };
-  const ours = (spec: Json[], value: Json): Json => rename(spec, value, false);
   const ourRequest = (spec: Json[], to: string): string => shown(recorder.lines)[shown(spec).indexOf(to)] ?? to;
 
   const signIn = signIns(shop.app);
@@ -71,21 +67,9 @@ async function replay(lines: Json[], service: string): Promise<Line[]> {
       case "request": {
         const op = mapping.requests.find((request) => request.name === line.name);
         if (!op) throw new Error(`${service} has no request ${line.name}`);
+        // explore and search write no outside request to a command only the service runs, which has no route.
+        if (!op.route || !op.request) throw new Error(`${service} has no route for ${line.name}`);
         const input = ours(before, line.input);
-        if (!op.route || !op.request) {
-          // The app has no route for a command that only the service runs, so no outside caller can reach it.
-          await recorder.input(async () => {
-            recorder.write({
-              in: "request",
-              id: line.id,
-              name: line.name,
-              caller: line.caller,
-              input: rename(before, line.input, true),
-            });
-            recorder.write({ out: "answer", to: line.id, outcome: "invalid", cause: "callers" });
-          });
-          break;
-        }
         const { params = {}, query, body } = op.request(input);
         const path = op.route.path.replace(/:(\w+)/g, (_, name) => encodeURIComponent(params[name] ?? ""));
         const search = query ? `?${new URLSearchParams(query)}` : "";

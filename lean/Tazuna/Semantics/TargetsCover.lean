@@ -8,12 +8,13 @@ sends, which no theorem shows it always can, so explore reports a fault that no 
 
 namespace Tazuna.Ir
 
-/-- The behavior targets miss no class: every class of out line a step from a state the step invariant holds of shows is
-aimed at by one of the targets explore and search make from the checked IR (`ruleNamesOf`, `rejectionsOf`). -/
+/-- The behavior targets miss no class: every class of out line a step on a routed input (`Input.Routed`) from a state
+the step invariant holds of shows is aimed at by one of the targets explore and search make from the checked IR
+(`ruleNamesOf`, `rejectionsOf`). -/
 theorem targets_cover (T : List TypeDecl) {P : List AnySite} {v : ServiceV}
-    (chk : Ir.Checked P T v) {s : State v} (hs : Step.Inv P s) (x : Input v) :
+    (chk : Ir.Checked P T v) {s : State v} (hs : Step.Inv P s) (x : Input v) (hx : x.Routed = true) :
     ∀ c ∈ classes T v x (step T v s x), c ∈ targets T v (ruleNamesOf v) :=
-  classes_covered T chk.reach (rulesListed_ofIr v chk.literalRules) hs x
+  classes_covered T chk.reach (rulesListed_ofIr v chk.literalRules) hs x hx
 
 /-- T4's targets miss no rule: every rule a step's fault names, and the cascade bound, is met by a target of
 `faultTargetsOf`. Of an own effect's acceptance (`.effect n`) the theorem says nothing. -/

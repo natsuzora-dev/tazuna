@@ -3,8 +3,6 @@
 
 const hour = 3_600_000;
 const rejected = (tag) => ({ outcome: "rejected", rejection: { tag } });
-// The requests outside callers may send. Reminders run only from the clock.
-const publicRequests = new Set(["add", "complete", "open tasks"]);
 
 export function createTodo(record) {
   const tasks = new Map();
@@ -29,11 +27,8 @@ export function createTodo(record) {
   };
 
   return {
-    request({ id: to, name, caller, input, time }) {
+    request({ id: to, name, input, time }) {
       now = time;
-      if (!publicRequests.has(name) || caller.tag !== "User") {
-        return answer(to, { outcome: "invalid", cause: "callers" });
-      }
       switch (name) {
         case "add": {
           if (input === "") return answer(to, { outcome: "invalid", cause: "rules", rules: ["title is not empty"] });
@@ -48,6 +43,9 @@ export function createTodo(record) {
           return event({ tag: "Completed", task: input });
         case "open tasks":
           return answer(to, { outcome: "answered", output: tasks.size });
+        default:
+          // Reminders run only from the clock, so `remind` has no route, and no spec trace sends it from outside.
+          throw new Error(`no route for ${name}`);
       }
     },
 

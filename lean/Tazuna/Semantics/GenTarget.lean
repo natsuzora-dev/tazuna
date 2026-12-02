@@ -168,13 +168,15 @@ def classes (x : Input v) (r : Result v) : List OutClass :=
   answerClasses T v x r.outcome ++ r.events.map (fun ev => .event (variantOf T v.event ev)) ++
     r.out.map fun o => .request o.external o.name
 
-/-- The invalid targets of a command or query listing `callers`, whose outside callers are of the type `c`: an origin
-it does not list unless every outside caller is listed (`coversOutside`), then each rule name when an outside caller
-is listed, since no outside request runs the rules otherwise. -/
+/-- The invalid targets of a command or query listing `callers`, whose outside callers are of the type `c`, where some
+outside caller is listed: an origin it does not list unless every outside caller is listed (`coversOutside`), then
+each rule name. A request no outside caller may send has none: no route reaches it from outside, so no outside
+request to it is an input of an implementation (`Input.Routed`). -/
 def invalidTargets (rules : RuleNames) (request : String) (c : Ty) (callers : List (Ty.origin c).den0) :
     List OutClass :=
-  (if coversOutside c callers then [] else [.invalidCaller request]) ++
-  (if hasOutside callers then (rules request).map (.invalid request) else [])
+  if hasOutside callers then
+    (if coversOutside c callers then [] else [.invalidCaller request]) ++ (rules request).map (.invalid request)
+  else []
 
 /-- The constructors of its rejection a command's answers can name: those its `decide`'s source names
 (`Expr.rejects`), or every one where the source does not say (`rejected_mem`). -/
@@ -187,7 +189,7 @@ def rejectionsOf {r e c : Ty} (x : CommandV r e c) : List (Option String) :=
 constructor its answers can name (`rejectionsOf`) when an outside caller is listed, and its invalid targets; per query
 its answered target likewise, and its invalid targets; an event per constructor; a request per external command or
 query some sender can send (`shapes`), once however many senders can. Targets are answers to request lines, so a
-request only the service sends has only the `invalidCaller` one: an outside request must be refused. -/
+request only the service sends has none. -/
 def targets (rules : RuleNames) : List OutClass :=
   (v.commands.flatMap fun x =>
     (if hasOutside x.callers then .accepted x.name :: (rejectionsOf T x).map (.rejected x.name) else []) ++
@@ -739,15 +741,16 @@ theorem step_query_admitted (s : State v) (i : Fin v.queries.length) (caller : v
 
 end
 
-/-- An origin `callers` does not list is aimed at: no `coversOutside` then. -/
+/-- An origin `callers` does not list is aimed at where some outside caller is listed: no `coversOutside` then. -/
 theorem invalidCaller_covered {rules : RuleNames} {name : String} {c : Ty} {callers : List (Ty.origin c).den0}
-    {x : c.den0} (hany : callers.any ((Ty.semWith Dsl.base (Ty.origin c)).2 (Step.outside x)) = false) :
+    {x : c.den0} (ho : hasOutside callers = true)
+    (hany : callers.any ((Ty.semWith Dsl.base (Ty.origin c)).2 (Step.outside x)) = false) :
     .invalidCaller name ∈ invalidTargets rules name c callers := by
   have hc : coversOutside c callers = false := by
     cases hcv : coversOutside c callers
     · rfl
     · rw [coversOutside_sound c hcv x] at hany; cases hany
-  simp [invalidTargets, hc]
+  simp [invalidTargets, hc, ho]
 
 /-- A broken rule of an admitted outside request is aimed at by its name's target. -/
 theorem invalidRule_covered {rules : RuleNames} {name n : String} {c : Ty} {callers : List (Ty.origin c).den0}
@@ -758,11 +761,19 @@ theorem invalidRule_covered {rules : RuleNames} {name n : String} {c : Ty} {call
   simp only [invalidTargets, ho, ↓reduceIte]
   exact List.mem_append_right _ (List.mem_map.2 ⟨n, hn, rfl⟩)
 
-/-- The targets miss no class: every class of out line a step from a state the step invariant holds of shows is aimed
-at by some target, given rule names that list every rule an admission can name. -/
+/-- Whether an outside caller can send the input: a request to a command or query that lists some outside caller, or
+an input of another kind. No route reaches a command or query only the service runs, so a request line that names one
+from outside is no input of an implementation, and no target aims at its answer. -/
+def _root_.Tazuna.Ir.Input.Routed {v : ServiceV} : Input v → Bool
+  | .command i .. => hasOutside (v.commands.get i).callers
+  | .query i .. => hasOutside (v.queries.get i).callers
+  | .answer .. | .event .. | .clock .. => true
+
+/-- The targets miss no class: every class of out line a step on a routed input from a state the step invariant holds
+of shows is aimed at by some target, given rule names that list every rule an admission can name. -/
 theorem classes_covered (T : List TypeDecl) {P : List AnySite} {v : ServiceV}
     (hv : v.Reach P) {rules : RuleNames} (hr : RulesListed v rules) {s : State v} (hs : Step.Inv P s)
-    (x : Input v) : ∀ c ∈ classes T v x (step T v s x), c ∈ targets T v rules := by
+    (x : Input v) (hx : x.Routed = true) : ∀ c ∈ classes T v x (step T v s x), c ∈ targets T v rules := by
   intro c hc
   simp only [classes, List.mem_append, List.mem_map] at hc
   rcases hc with (hc | ⟨ev, -, rfl⟩) | ⟨o, ho, rfl⟩
@@ -802,7 +813,7 @@ theorem classes_covered (T : List TypeDecl) {P : List AnySite} {v : ServiceV}
         | callers =>
           simp only [answerClasses, List.mem_singleton] at hc
           subst hc
-          exact inCmd _ (List.mem_append_right _ (invalidCaller_covered (rules := rules) (admit_callers had)))
+          exact inCmd _ (List.mem_append_right _ (invalidCaller_covered (rules := rules) hx (admit_callers had)))
         | rules rs =>
           simp only [answerClasses] at hc
           obtain ⟨n, hn, rfl⟩ := List.mem_map.1 hc
@@ -830,7 +841,7 @@ theorem classes_covered (T : List TypeDecl) {P : List AnySite} {v : ServiceV}
         | callers =>
           simp only [answerClasses, List.mem_singleton] at hc
           subst hc
-          exact inQ _ (List.mem_append_right _ (invalidCaller_covered (rules := rules) (admit_callers had)))
+          exact inQ _ (List.mem_append_right _ (invalidCaller_covered (rules := rules) hx (admit_callers had)))
         | rules rs =>
           simp only [answerClasses] at hc
           obtain ⟨n, hn, rfl⟩ := List.mem_map.1 hc

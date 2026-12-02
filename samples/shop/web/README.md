@@ -44,9 +44,8 @@ The recorder relies on these facts about the app:
 - Reads the spec does not model, such as the price list at `GET /api/orders/prices` and sign-in, are not recorded.
 - A request that fails to parse at the app's boundary, such as an order whose email is not an address, never reaches the service, so the recorder writes no line for it. `syntax` in `mapping.ts` names the validation errors that mean so.
 
-Two kinds of spec input have no counterpart in the app, so the replay writes their lines itself.
-A command only the service runs, such as `hold` or `confirm`, has no route, so an outside request for it is refused with `invalid callers`.
-An answer from the mailer reaches nothing, because the shop does not read delivery reports.
+An answer from the mailer has no counterpart in the app, because the shop does not read delivery reports, so the replay writes its line itself.
+A command only the service runs, such as `hold` or `confirm`, has no route, and no spec trace sends one from outside.
 
 The spec takes an order's email as any string, such as `MUG`, that stands for an address the app has parsed.
 A replay sends each such string as an address at the reserved domain `replay.invalid`, and the recorder reads it back as the same string.

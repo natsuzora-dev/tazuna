@@ -40,7 +40,7 @@ for (const file of readdirSync(from, { recursive: true }).filter((name) => name.
     const wire = (id) => (isFresh(id) ? { fresh: task(id) } : id);
     switch (line.in) {
       case "request": {
-        const byTask = line.name === "complete" || line.name === "remind";
+        const byTask = line.name === "complete";
         trace.push(byTask ? { ...line, input: wire(line.input) } : line);
         todo.request(byTask ? { ...line, input: task(line.input) } : line);
         break;
