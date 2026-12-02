@@ -255,7 +255,38 @@ read: their table's keys are wire ids. -/
 def namesStateT {v : ServiceV} (S : SymState v) : Option Term :=
   (namesT L S.fresh v.records S.records).bind fun c => (namesMachinesT L S.fresh v.machines S.machines).map (.and c)
 
+/-- Every pending request's entry holds only names below `n`: its requester's key, its input and its kept functions'
+captured values. The table's keys are wire ids, which the counter does not bound. -/
+def namesPendingT {e : Ty} (shs : List (PendingShape e)) (n pending : Term) : Option Term :=
+  match L.coll? (pendingTable shs) [.dsl .fresh [], pendingEntry shs] with
+  | some (d, m, dt) =>
+    ((slotsOf d dt m 2 pending).mapM fun sl : Slot 2 =>
+      (namesT L n (pendingEntry shs) sl.2[1]).map (Term.or (.not sl.1) ·)).map allT
+  | none => none
+
 end
+
+/-- The pending names term holds exactly when every entry relates to itself under the renaming that keeps exactly
+the counters below `N`. -/
+theorem namesPending_iff {M : Model} {L : Layout} {N : Nat} {n : Term} (hn : n.denote M = .int (N : Int)) {e : Ty}
+    {shs : List (PendingShape e)} (hc : (pendingEntry shs).comparable = true) {pending c : Term}
+    (h : namesPendingT L shs n pending = some c) {tbl : (pendingTable shs).den}
+    (hr : RelV L (pendingTable shs) tbl (pending.denote M)) :
+    Holds M c ↔ ∀ y ∈ tbl.1, Ty.relV (PartialBijection.below N) (pendingEntry shs) y.2 y.2 := by
+  obtain ⟨d, m, dt, sv, hco, hm, hx, hw, ys, hp, hh⟩ := hr
+  simp only [namesPendingT, pendingTable] at h hco
+  rw [hco] at h
+  dsimp only at h
+  obtain ⟨cs, hcs, rfl⟩ := Option.map_eq_some_iff.1 h
+  subst hm
+  have hS := slotsOf_den d dt 2 pending sv hx hw
+  rw [slots_names (g := fun xs : SlotItems 2 => namesT L n (pendingEntry shs) xs[1])
+    (R := fun y => Ty.relV (PartialBijection.below N) (pendingEntry shs) y.2 y.2)
+    (fun xs c' y hc' ⟨zk, zv, hz, _, hv⟩ => by
+      obtain ⟨x0, x1, rfl, -, hx1⟩ := pair_terms hz
+      simp only [SlotItems.getElem_mk, List.getElem_cons_succ, List.getElem_cons_zero] at hc'
+      exact names_iff hn _ hc x1 c' hc' (hx1 ▸ hv)) _ sv hS ys hh cs hcs]
+  exact ⟨fun h y hy => h y (hp.mem_iff.2 hy), fun h y hy => h y (hp.mem_iff.1 hy)⟩
 
 section
 variable {M : Model} {L : Layout} {T : List TypeDecl} {N : Nat} {r e : Ty}

@@ -548,6 +548,52 @@ theorem pendingOf_alike {R : PartialBijection} {e : Ty} : (shs : List (PendingSh
   | _ :: shs, i, j, .inr _, .inr _, h => pendingOf_alike shs i j h
   | _ :: _, _, _, .inl _, .inr _, h | _ :: _, _, _, .inr _, .inl _, h => h.elim
 
+theorem relV_of_down {R : PartialBijection} {t : Ty} (hd : t.isData = true) {x x' : t.den} {y y' : t.den0}
+    (hy : Ty.down t hd x = y) (hy' : Ty.down t hd x' = y') (h : Ty.rel0 R t y y') : Ty.relV R t x x' := by
+  subst hy hy'
+  have := Ty.relV_up_of hd h
+  rwa [Ty.up_down, Ty.up_down] at this
+
+/-- A kept function related to itself relates its captured values to themselves. -/
+theorem fun_self {R : PartialBijection} {t : Ty} {f : Fun t} (h : Fun.Rel R f f) : Ty.rel0 R (.tuple f.Γ) f.env f.env := by
+  obtain ⟨env', he, hr⟩ := h
+  obtain ⟨⟨Γ, src, env⟩, ht⟩ := f
+  simp only [Fun.mk.injEq, Closure.mk.injEq, true_and] at he
+  cases eq_of_heq he.2
+  exact hr
+
+theorem requesterShape_self {R : PartialBijection} : {ks : List Ty} → (sd : RequesterShape ks) → {k : (Ty.tuple ks).den0} →
+    Requester.Rel R (sd.requester k) (sd.requester k) → Ty.rel0 R (.tuple ks) k k
+  | _, .machine _ _, (_, ()), h => by
+    cases h with
+    | machine _ hk => cases hk with | mk hk => exact ⟨hk, trivial⟩
+  | _, .reaction _, (), _ => trivial
+
+theorem ensuresFn_self {R : PartialBijection} {i o : Ty} {j : Option Ty} :
+    (k : Ensures (fun t => (Γ : List Ty) × DataSite Γ t) i o j) → {a : (Ty.tuple k.capturedΓ).den0} →
+    Ensures.Rel R (k.fn a) (k.fn a) → Ty.rel0 R (.tuple k.capturedΓ) a a
+  | .command, _, _ => trivial
+  | .query ⟨_, _⟩, _, h => by cases h with | query h => exact fun_self h
+
+/-- A pending request alike to itself has fields related to themselves: the converse of `pendingShape_alike`. -/
+theorem pendingShape_self {R : PartialBijection} {e : Ty} (sh : PendingShape e) (i : Nat) {x : Ty.dens sh.fields}
+    (h : PendingAlike R (sh.pending i x) (sh.pending i x)) : Ty.relV R (.tuple sh.fields) x x := by
+  obtain ⟨hk, -, hr⟩ := h
+  dsimp only [PendingShape.pending] at hk hr
+  have h0 : Ty.rel0 R (.tuple sh.fields) (Ty.down _ sh.hdata x) (Ty.down _ sh.hdata x) := by
+    generalize hy : Ty.down (.tuple sh.fields) sh.hdata x = y at hk hr
+    obtain ⟨yk, yi, ye, ya, ⟨⟩⟩ := y
+    cases hr with
+    | mk _ _ _ _ hv he ha => exact ⟨requesterShape_self sh.requester hk, hv, ensuresFn_self sh.ensures he, fun_self ha, trivial⟩
+  exact relV_of_down sh.hdata rfl rfl h0
+
+/-- The entry of a pending request alike to itself relates to itself: the converse of `pendingOf_alike`. -/
+theorem pendingOf_self {R : PartialBijection} {e : Ty} : (shs : List (PendingShape e)) → (i : Nat) →
+    {y : Ty.alts (shs.map PendingShape.fields)} → PendingAlike R (pendingOf shs i y) (pendingOf shs i y) →
+    Ty.relAltsWith Dsl.val (Dsl.relV R) R (shs.map PendingShape.fields) y y
+  | sh :: _, i, .inl _, h => pendingShape_self sh i h
+  | _ :: shs, i, .inr _, h => pendingOf_self shs i h
+
 /-- The requests a step writes from the wire id `n0` have the ids from `n0` on, one each, in order. -/
 theorem writes_ids_range {ds : List (String × ExternalDeclaredV)} {e : Ty} : {effs : List (Requester × EffectV e)} → {n0 : Nat} →
     {ps : List (Step.Pending e)} → Forall2 (Step.Writes ds) (effs.zipIdx n0) ps →

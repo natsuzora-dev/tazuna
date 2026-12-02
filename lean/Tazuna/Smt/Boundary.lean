@@ -779,6 +779,21 @@ theorem stateContext_ofService (S : SymState v) : ∃ ctx, stateContext (Layout.
   rw [hwf, hb]
   exact ⟨_, by simp [namesStateT, h1, h2, need]; rfl⟩
 
+/-- In each service's layout, the pending names term is always built. -/
+theorem namesPendingT_ofService (n pending : Term) :
+    ∃ c, namesPendingT (Layout.ofService v bnd) (shapes v) n pending = some c := by
+  have chk := c.checked v hv
+  obtain ⟨-, -, hep, -, -, -⟩ := stateTysOk_iff.1 chk.stateTysOk
+  obtain ⟨-, hw, hf1, hf2⟩ := stepTys_has (bnd := bnd) c.program.defs chk (pendingTable (shapes v)) (by simp [stepTys])
+  obtain ⟨⟨dt, m⟩, hdt⟩ := Option.isSome_iff_exists.1 hf1
+  obtain ⟨⟨d, j⟩, hd⟩ := Option.isSome_iff_exists.1 hf2
+  have hco : (Layout.ofService v bnd).coll? (pendingTable (shapes v)) [.dsl .fresh [], pendingEntry (shapes v)] =
+      some (d, j, dt) := Layout.coll?_of hd hdt
+  refine Option.isSome_iff_exists.1 ?_
+  unfold namesPendingT
+  rw [hco, Option.isSome_map]
+  exact mapM_some_of fun sl _ => by rw [Option.isSome_map]; exact namesT_isSome n _ hw hep _
+
 /-- In each service's layout, what prove's questions about an input kind share never ends in a layout gap. -/
 theorem stepAsk_ofService (inp : SymInput v (shapes v) senv.nT)
     (hinp : inp ∈ stepInputs v (shapes v) senv.nT (stateWidth v)) :
@@ -948,6 +963,8 @@ theorem commuteQuestions_ofService (k1 k2 : OwnPlace (Layout.ofService v bnd) v.
   refine sound_bind (hwf k2 _) fun _ _ => ?_
   refine sound_bind (hnm k1 _ _) fun _ _ => ?_
   refine sound_bind (hnm k2 _ _) fun _ _ => ?_
+  obtain ⟨_, hnp⟩ := namesPendingT_ofService hv (SymState.vars 0 : SymState v).fresh (SymState.vars 0 : SymState v).pending
+  refine sound_bind_ok (need_ok.2 hnp) ?_
   refine sound_bind (sound_mapM _ fun ty hty => sound_mono (sound_srt (by
     simp only [commuteQTys, commuteTys, List.mem_append, List.mem_cons, List.not_mem_nil, or_false, List.mem_replicate] at hty
     rcases hty with (hty | rfl | rfl) | ⟨-, rfl⟩

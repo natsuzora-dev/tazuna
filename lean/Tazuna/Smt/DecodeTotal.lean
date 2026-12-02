@@ -277,12 +277,13 @@ theorem commute_decode (hL : SortedLayout L) (senv : ServiceEnv L v (shapes v)) 
   obtain ⟨w2, hw2, hq⟩ := bind_ok.1 hq
   obtain ⟨n1, -, hq⟩ := bind_ok.1 hq
   obtain ⟨n2, -, hq⟩ := bind_ok.1 hq
+  obtain ⟨np, -, hq⟩ := bind_ok.1 hq
   obtain ⟨vars, -, hq⟩ := bind_ok.1 hq
   obtain ⟨dts, -, hq⟩ := bind_ok.1 hq
   cases pure_ok.1 hq
   have htys : q.tys = commuteQTys v o.w := by rcases hqm with rfl | rfl <;> rfl
   have hcx : q.context = [ctx.wf, ctx.below, ctx.names] ++ [Term.is senv.dE (L.ownCtor v.event k1) (.var (commuteVar v)),
-      .is senv.dE (L.ownCtor v.event k2) (.var (commuteVar v + 1))] ++ [w1, w2, n1, n2] ++
+      .is senv.dE (L.ownCtor v.event k2) (.var (commuteVar v + 1))] ++ [w1, w2, n1, n2, np] ++
       (if ownFound P L v.event k1 && ownFound P L v.event k2 then [] else [Term.bool false]) ++
       asking [boundsT L (SymState.vars (v := v) 0).records (SymState.vars (v := v) 0).machines] := by
     rcases hqm with rfl | rfl <;> rfl

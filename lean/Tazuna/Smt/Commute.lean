@@ -226,8 +226,9 @@ def ownPat (k : OwnPlace L v.event) (n : Nat) : List Term :=
   if p ≠ .any ∧ key.input.isData = true then [patT L p key.input (.sel senv.dE (L.ownCtor v.event k) 0 (.var n))]
   else []
 
-/-- A commute target's two questions, over a well-formed state within the written bounds whose names are below its counter
-and pending ids below its next id, and well-formed effects of the two kinds whose names are below the counter too: the
+/-- A commute target's two questions, over a well-formed state within the written bounds whose names, its pending
+requests' included, are below its counter (`Step.StateSupp`, on which the actual other order stands for the canonical one
+with the two counters swapped, `Step.actual_canon`) and pending ids below its next id, and well-formed effects of the two kinds whose names are below the counter too: the
 bound question, whether the codes' condition or a step reached leaves the slots or a written bound; and the target
 question, whether the two orders do not commute where everything fits and each effect has an input its site sends
 (`ownPat`). A target with a kind the
@@ -243,11 +244,12 @@ def commuteQuestions (k1 k2 : OwnPlace L v.event) : Except EncodeGap (TypedScrip
   let w2 ← need (lacksDatas (L.ownsOf v.event)[k2].fields) (ownWf L v.event senv.dE k2 (.var (n + 1)))
   let n1 ← need (lacksDatas (L.ownsOf v.event)[k1].fields) (ownNames L v.event senv.dE k1 S.fresh (.var n))
   let n2 ← need (lacksDatas (L.ownsOf v.event)[k2].fields) (ownNames L v.event senv.dE k2 S.fresh (.var (n + 1)))
+  let np ← need (.layout (.type (pendingTable (shapes v)))) (namesPendingT L (shapes v) S.fresh S.pending)
   let vars ← (commuteQTys v o.w).mapM fun ty => need (lacks ty) (L.srt? ty)
   let dts ← need (.layout (.type v.records)) L.datatypes?
   let found := if ownFound P L v.event k1 && ownFound P L v.event k2 then [] else [Term.bool false]
   let script (asserts : List Term) : TypedScript :=
-    ⟨dts, commuteQTys v o.w, vars, [ctx.wf, ctx.below, ctx.names] ++ tests ++ [w1, w2, n1, n2] ++ found ++
+    ⟨dts, commuteQTys v o.w, vars, [ctx.wf, ctx.below, ctx.names] ++ tests ++ [w1, w2, n1, n2, np] ++ found ++
       asking [boundsT L S.records S.machines], asserts⟩
   pure (script [.or (.not o.codes) (.not o.cond)],
     script ([o.codes, o.cond, o.viol] ++ ownPat L P v senv k1 n ++ ownPat L P v senv k2 (n + 1)))
@@ -1076,6 +1078,30 @@ theorem ownPat_holds {P : List AnySite} (senv : ServiceEnv L v (shapes v)) {k : 
       | command => exact hh.elim
   · cases ha
 
+/-- The pending names term holds exactly when every pending request relates to itself under every renaming that keeps
+the counters below the state's, as the requests of a state whose names are below its counter do (`Step.StateSupp`). -/
+theorem namesPending_supp {P : List AnySite} (chk : Checked P T v) {S : SymState v} {s : State v}
+    (hR : StateRel M L T (shapes v) S s) {c : Term} (h : namesPendingT L (shapes v) S.fresh S.pending = some c) :
+    Holds M c ↔ ∀ Q : PartialBijection, Q.Fixes s.fresh → ∀ p ∈ s.pending,
+      Step.Pending.Rel ⟨Q, PartialBijection.refl⟩ p p := by
+  have hc : (pendingEntry (shapes v)).comparable = true :=
+    comparable_of_embeddable _ (stateTysOk_iff.1 chk.stateTysOk).2.2.1
+  obtain ⟨tbl, htbl, hperm⟩ := hR.pending
+  have hmem : ∀ p ∈ s.pending, ∃ y ∈ tbl.1, p = pendingOf (shapes v) y.1 y.2 := fun p hp => by
+    obtain ⟨y, hy, rfl⟩ := List.mem_map.1 (hperm.mem_iff.2 hp)
+    exact ⟨y, hy, rfl⟩
+  rw [namesPending_iff hR.fresh hc h htbl]
+  constructor
+  · intro hy Q hQ p hp
+    obtain ⟨y, hy', rfl⟩ := hmem p hp
+    have hd := Ty.isData_of_comparable _ hc
+    have h0 := Ty.self_of_below hQ _ hc (Ty.rel0_down hd (hy y hy'))
+    have h1 := relV_of_down hd rfl rfl h0
+    exact ⟨show _ = _ from rfl, pendingOf_alike _ _ _ h1⟩
+  · intro hs y hy
+    have hp : pendingOf (shapes v) y.1 y.2 ∈ s.pending := hperm.mem_iff.1 (List.mem_map_of_mem hy)
+    exact pendingOf_self _ _ (hs _ (PartialBijection.below_fixes _) _ hp).2
+
 /-- A commute target's questions at a model of their variables whose state is one a commute question assumes (within the
 written bounds, pending ids below the next id, names below the counter) and whose effect variables hold the target's kinds: the questions' context holds,
 so an unsat bound question makes the codes and the condition hold, and an unsat target question leaves only orders
@@ -1104,6 +1130,7 @@ theorem commute_unfold {P : List AnySite} (chk : Checked P T v) (hL : SortedLayo
   obtain ⟨w2, hw2, hq⟩ := bind_ok.1 hq
   obtain ⟨n1, hn1, hq⟩ := bind_ok.1 hq
   obtain ⟨n2, hn2, hq⟩ := bind_ok.1 hq
+  obtain ⟨np, hnp, hq⟩ := bind_ok.1 hq
   obtain ⟨vars, hvars, hq⟩ := bind_ok.1 hq
   obtain ⟨dts, hdts, hq⟩ := bind_ok.1 hq
   cases pure_ok.1 hq
@@ -1113,12 +1140,12 @@ theorem commute_unfold {P : List AnySite} (chk : Checked P T v) (hL : SortedLayo
   have hf2 := ownFound_of_reach senv.hE hx2 ht2 hreach2
   have hc := stateContext_holds chk hctx hS hbelow hsupp
   have hpre : ∀ a ∈ [ctx.wf, ctx.below, ctx.names] ++ [Term.is senv.dE (L.ownCtor v.event k1) (.var (commuteVar v)),
-      .is senv.dE (L.ownCtor v.event k2) (.var (commuteVar v + 1))] ++ [w1, w2, n1, n2] ++
+      .is senv.dE (L.ownCtor v.event k2) (.var (commuteVar v + 1))] ++ [w1, w2, n1, n2, np] ++
       (if ownFound P L v.event k1 && ownFound P L v.event k2 then [] else [Term.bool false]) ++
       asking [boundsT L (SymState.vars (v := v) 0).records (SymState.vars (v := v) 0).machines], Holds M a := by
     simp only [hf1, hf2, Bool.and_self, ite_true, List.append_nil, List.cons_append, List.nil_append, List.mem_cons,
       List.not_mem_nil, or_false, asking, List.mem_filter]
-    rintro a (rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | ⟨rfl, -⟩)
+    rintro a (rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | ⟨rfl, -⟩)
     · exact hc.1
     · exact hc.2.1
     · exact hc.2.2
@@ -1128,6 +1155,7 @@ theorem commute_unfold {P : List AnySite} (chk : Checked P T v) (hL : SortedLayo
     · exact ownWf_holds hL senv.hE hx2 ht2 (need_ok.1 hw2)
     · exact ownNames_holds hL senv.hE hx1 ht1 hR.fresh hb1 (need_ok.1 hn1)
     · exact ownNames_holds hL senv.hE hx2 ht2 hR.fresh hb2 (need_ok.1 hn2)
+    · exact (namesPending_supp chk hR (need_ok.1 hnp)).2 fun Q hQ => (hsupp Q hQ).2.2
     · exact (boundsT_state hR).2 hsb
   refine ⟨o, ho, fun hbq => ?_, fun htq hp1 hp2 hc hd hv => ?_⟩
   · obtain ⟨a, ha, hna⟩ := hbq.noModel M hM hW
@@ -1171,7 +1199,7 @@ theorem commuteQuestions_tys {P : List AnySite} {senv : ServiceEnv L v (shapes v
     ∃ o, encodeCommute L T P v senv (SymState.vars 0) (.var (commuteVar v)) (.var (commuteVar v + 1)) k1 k2
       (commuteVar v + 2) = .ok o ∧ bq.tys = commuteQTys v o.w ∧ tq.tys = commuteQTys v o.w := by
   obtain ⟨o, ho, hq⟩ := bind_ok.1 hq
-  iterate 7 obtain ⟨_, -, hq⟩ := bind_ok.1 hq
+  iterate 8 obtain ⟨_, -, hq⟩ := bind_ok.1 hq
   cases pure_ok.1 hq
   exact ⟨o, ho, rfl, rfl⟩
 

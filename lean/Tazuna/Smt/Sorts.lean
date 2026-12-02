@@ -201,7 +201,7 @@ theorem commute_sorts (hL : SortedLayout L) {T : List TypeDecl} {P : List AnySit
     {senv : ServiceEnv L v (shapes v)} {k1 k2 : OwnPlace L v.event} {bq tq : TypedScript}
     (hq : commuteQuestions L T P v senv k1 k2 = .ok (bq, tq)) : ∀ q ∈ [bq, tq], SortsInhabited L q.tys := by
   simp only [commuteQuestions] at hq
-  iterate 6 obtain ⟨_, -, hq⟩ := bind_ok.1 hq
+  iterate 7 obtain ⟨_, -, hq⟩ := bind_ok.1 hq
   obtain ⟨vars, hvars, hq⟩ := bind_ok.1 hq
   obtain ⟨dts, hdts, hq⟩ := bind_ok.1 hq
   cases pure_ok.1 hq
