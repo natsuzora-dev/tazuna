@@ -20,6 +20,8 @@ sources-swapped determinism/edits/src sources sources-swapped
 sources-values determinism/edits/src sources sources-values
 valued determinism/edits/src valued
 valued-listed determinism/edits/src valued valued-listed
+limited determinism/edits/src limited
+limited-flipped determinism/edits/src limited limited-flipped
 clauses determinism/edits/src clauses
 clauses-swapped determinism/edits/src clauses clauses-swapped
 capped determinism/edits/src capped

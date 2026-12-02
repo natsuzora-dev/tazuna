@@ -49,7 +49,7 @@ def decl : Dsl → String × List String × String
   | .model => ("Model", [],
       "The scope prove, explore and search check the root module's `spec()` in. The scope changes which answers they can give, never what the spec means.")
   | .scope => ("Scope", [], "How far prove, explore and search look in one service: slots, search's run length, and what explore covers.")
-  | .values => ("Values", ["records"], "The values `explore` tries for one input kind's fields, by leaf type.")
+  | .values => ("Values", ["records"], "The values `explore` tries for one input kind's fields besides their boundaries, by leaf type.")
   | .domain => ("Domain", [], "The values of one leaf type that `explore` tries: Ints, Strings or Dates.")
   | .budget => ("Budget", [], "At most how much of one measure a run of the model may spend.")
   | .create => ("TableBound", ["records"], "At most how many records one table of the records holds at any time.")

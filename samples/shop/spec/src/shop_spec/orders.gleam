@@ -65,11 +65,9 @@ pub fn scope() -> tazuna.Scope {
     steps: 3,
     explore: tazuna.explore(depth: 6, states: 20_000, waits: [], values: [
       tazuna.values(of: tazuna.command_input(commands.set_price()), try: [
-        tazuna.ints([0, 1]),
-        tazuna.strings(["", "MUG"]),
+        tazuna.strings(["MUG"]),
       ]),
       tazuna.values(of: tazuna.command_input(commands.place_order()), try: [
-        tazuna.ints([0, 1, 10, 11]),
         tazuna.strings(["MUG"]),
       ]),
       tazuna.values(of: tazuna.command_input(commands.cancel_order()), try: [

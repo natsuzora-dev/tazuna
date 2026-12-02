@@ -356,12 +356,6 @@ def ValuesV.dates (vs : ValuesV) : List Int :=
 def ValuesV.outsideIds (vs : ValuesV) : Nat :=
   (vs.domains.map fun | .outsideIds n => n.toNat | _ => 0).sum
 
-def ValuesV.gives (vs : ValuesV) : Leaf → Bool
-  | .int => !vs.ints.isEmpty
-  | .string => !vs.strings.isEmpty
-  | .date => !vs.dates.isEmpty
-  | .id => vs.outsideIds > 0
-
 /-- What `explore` covers in one service, as its model writes it, in Gleam's Int. -/
 structure ExploreV where
   depth : Int

@@ -390,13 +390,13 @@ def sig : Prim → PrimSig :=
       ret := .dsl .scope [] }
   | .explore =>
     { name := "explore",
-      doc := "What `explore` covers in a scope's service: it stops after `depth` inputs or once it keeps `states` states, and tries, wherever a time enters a step, each instant the state holds and the state's time spread by each duration the spec writes and each of `waits`, with the millisecond before and after (a clock line spreads only what the state holds, and moves by each of `waits`), naming no timer or each timer due then, and tries the values of `values` for an input kind's Int, String, Date and Id fields.",
+      doc := "What `explore` covers in a scope's service: it stops after `depth` inputs or once it keeps `states` states, and tries, wherever a time enters a step, each instant the state holds and the state's time spread by each duration the spec writes and each of `waits`, with the millisecond before and after (a clock line spreads only what the state holds, and moves by each of `waits`), naming no timer or each timer due then, and tries each Int, String and Date field's boundaries and the values of `values` for an input kind's Int, String, Date and Id fields.",
       tvars := ["records"], dataArgs := true,
       params := [l "depth" .int, l "states" .int, l "waits" (.list .span), l "values" (.list (.dsl .values [a]))],
       ret := .dsl .explore [a] }
   | .values =>
     { name := "values",
-      doc := "The values `explore` tries for each Int, String, Date and Id field of an input of the kind `of`, one entry per leaf type in `try`. A Duration field takes the Ints as milliseconds. An Id field takes the ids the service showed, the outside ids the state holds and those the spec names, and as many others as `outside_ids` says. A kind tries no input that holds an Int, String or Date field `try` gives no values of, and no outside id the spec does not name without `outside_ids`; each explore line lists such kinds under `untried`.",
+      doc := "The values `explore` tries for an input of the kind `of` besides its fields' boundaries, one entry per leaf type in `try`: every Int field of the input takes the Ints, every String field the Strings, and every Date field the Dates. A field's boundaries are the values on both sides of each literal the kind's `accepts`, a command's `decide`, or a function they call compares the field with, such as 10 and 11 for `line.quantity <= 10`, so `try` lists no value at a limit the spec writes. A Duration field takes the Ints as milliseconds. An Id field takes the ids the service showed, the outside ids the state holds and those the spec names, and as many others as `outside_ids` says. Each explore line lists every field's values by source under `values`; a kind tries no input that holds a field with no value, nor an outside id the spec does not name without `outside_ids`, and each explore line lists such fields under `untried`.",
       tvars := ["records"], dataArgs := true,
       params := [l "of" (.dsl .inputKind [a]), l "try" (.list (.dsl .domain []))],
       ret := .dsl .values [a] }

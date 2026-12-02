@@ -470,22 +470,19 @@ pub fn scope() -> tazuna.Scope {
     others_at_most: 2,
     steps: 4,
     explore: tazuna.explore(depth: 6, states: 10_000, waits: [], values: [
-      // Prices are positive and a sale takes 1 to 90 percent off: the values on
-      // both sides of each. "" is a SKU too short and a missing name, and two
-      // SKUs let two sales end together.
+      // Prices and a sale's percent take the values around the rules' limits.
+      // "" is a SKU too short and a missing name, and two SKUs let two sales
+      // end together.
       tazuna.values(of: tazuna.command_input(add_product()), try: [
-        tazuna.ints([0, 1]),
         tazuna.strings(["", "MUG-01", "TEA-02"]),
       ]),
       tazuna.values(of: tazuna.command_input(change_price()), try: [
-        tazuna.ints([0, 1]),
         tazuna.strings(["MUG-01", "TEA-02"]),
       ]),
       tazuna.values(of: tazuna.command_input(retire_product()), try: [
         tazuna.strings(["MUG-01", "TEA-02"]),
       ]),
       tazuna.values(of: tazuna.command_input(start_sale()), try: [
-        tazuna.ints([0, 1, 90, 91]),
         tazuna.strings(["MUG-01", "TEA-02"]),
       ]),
       tazuna.values(of: tazuna.query_input(price_of()), try: [

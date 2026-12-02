@@ -114,23 +114,36 @@ namespace Tazuna.Cli
 open Lean (Json)
 open Tazuna.Ir Tazuna.Ir.Step Tazuna.Smt Tazuna.Trace Tazuna.Explore
 
-/-- An explore line's scope. The waits and the value sets a model lists are sets, so they print ascending and by input
-kind, not in the order the model writes them. -/
-def exploreScope (name : String) (v : ServiceV) (sc : ScopeV) (c : Coverage) (uses : List TimeUse) :
-    List (String × Json) :=
+/-- A field's values by source in an explore scope. -/
+def sourcesJson {α : Type} (toJson : α → Json) (path ty : String) (s : Sources α) : Json :=
+  Json.mkObj [("field", Json.str path), ("type", Json.str ty),
+    ("boundaries", Json.arr (s.boundaries.map toJson).toArray),
+    ("model", Json.arr (s.model.map toJson).toArray)]
+
+def _root_.Tazuna.Explore.FieldValues.json : FieldValues → Json
+  | .ints path s => sourcesJson Lean.toJson path "Int" s
+  | .strs path s => sourcesJson (fun x => Json.str x.1) path "String" s
+  | .dates path s => sourcesJson Lean.toJson path "Date" s
+
+/-- An explore line's scope. The waits print ascending and the input kinds by their text, not in the order the model
+writes them. -/
+def exploreScope (name : String) (T : List TypeDecl) (v : ServiceV) (tries : Tries) (c : Coverage)
+    (uses : List TimeUse) : List (String × Json) :=
+  let sc := tries.scope
   [("model", Json.str name), ("depth", Lean.toJson c.depth), ("stopped", Json.str c.stopped.name),
     ("exploreDepth", Lean.toJson sc.exploreDepth),
     ("exploreStates", Lean.toJson sc.exploreStates),
     ("waits", Json.arr (((sc.waits.mergeSort (· ≤ ·)).eraseDups).map Lean.toJson).toArray),
     ("othersAtMost", Lean.toJson sc.items),
-    ("values", Json.arr ((sc.values.mergeSort fun a b => decide (a.text v ≤ b.text v)).map fun vs => Json.mkObj [("input", Json.str (vs.text v)),
-      ("ints", Json.arr (vs.ints.map Lean.toJson).toArray),
-      ("strings", Json.arr (vs.strings.map (Json.str ·.1)).toArray),
-      ("dates", Json.arr (vs.dates.map Lean.toJson).toArray),
-      ("outsideIds", Lean.toJson vs.outsideIds)]).toArray),
+    ("values", Json.arr ((kindValues T tries v).filterMap fun (k, fs, ids) =>
+      let fs := fs.filter (!·.empty)
+      if fs.isEmpty && ids == 0 then none
+      else some (Json.mkObj [("input", Json.str k), ("fields", Json.arr (fs.map (·.json)).toArray),
+        ("outsideIds", Lean.toJson ids)])).toArray),
     ("uncoveredTimes", Json.arr (uses.map (Json.str ·.name)).toArray),
-    ("untried", Json.arr ((untried sc v).map fun (k, ts) =>
-      Json.mkObj [("input", Json.str k), ("types", Json.arr (ts.map (Json.str ·.name)).toArray)]).toArray)]
+    ("untried", Json.arr ((untried T tries v).map fun (k, fs) =>
+      Json.mkObj [("input", Json.str k), ("fields", Json.arr (fs.map fun (path, l) =>
+        Json.mkObj [("field", Json.str path), ("type", Json.str l.name)]).toArray)]).toArray)]
 
 /-- What the explore stage gives the search stage: the targets it leaves to search, and the ones the deadline left. -/
 structure Explored where
@@ -209,7 +222,8 @@ def exploreStage (cm : CheckedModel) (name dir : String) (opts : Options) (runSt
     let taken := kept.filter fun pr => pr.target.route pr.leaves != .prove
     if taken.isEmpty then continue
     let sc := cm.scope v sv.mem
-    let tries : Tries := ⟨sc, c.program.defs.namedIds, c.program.defs.spans⟩
+    let tries : Tries :=
+      { scope := sc, named := c.program.defs.namedIds, spans := c.program.defs.spans, limits := kindLimits v }
     -- The search is pure; past the deadline its service's lines are not printed, nor any later service's.
     let cutOff := unfinished ++ (taken.map (v.name, ·.target)).toArray
     if ← runStop.deadlinePassed then
@@ -253,7 +267,7 @@ def exploreStage (cm : CheckedModel) (name dir : String) (opts : Options) (runSt
     let cov := found.coverage
     states := states + cov.levels.sum
     transitions := transitions + cov.transitions
-    let scope := exploreScope name v sc cov (timeUses v)
+    let scope := exploreScope name c.T v tries cov (timeUses v)
     let common (t : Target) := [("service", Json.str v.name), ("target", t.json)]
     let chk := c.checked v sv.mem
     let assumes (texts : List String) := ("assumes", Json.arr ((texts ++ v.firingTexts).map Json.str).toArray)

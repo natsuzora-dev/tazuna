@@ -568,17 +568,15 @@ pub fn scope() -> tazuna.Scope {
     others_at_most: 2,
     steps: 4,
     explore: tazuna.explore(depth: 6, states: 1000, waits: [], values: [
-      // Units are 1 to 10 and prices positive: 0 and 1 for every Int, as a bag of
-      // two lines multiplies them (10 and 11 would make 16 times the orders).
-      // One string serves as SKU, customer, email and address, and "" as the
+      // A line's units and price take the values around the rules' limits. One
+      // string serves as SKU, customer, email and address, and "" as the
       // missing email and the unnamed customer. A cancellation's reason is given
       // or "".
       tazuna.values(of: tazuna.command_input(place_order()), try: [
-        tazuna.ints([0, 1]),
         tazuna.strings(["", "MUG-01"]),
       ]),
       tazuna.values(of: tazuna.query_input(open_orders()), try: [
-        tazuna.strings(["", "MUG-01"]),
+        tazuna.strings(["MUG-01"]),
       ]),
       tazuna.values(of: tazuna.command_input(cancel_for()), try: [
         tazuna.strings(["", "cancelled by customer"]),

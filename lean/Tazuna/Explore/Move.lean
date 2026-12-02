@@ -365,23 +365,23 @@ structure DomRel (R : PBij) (d d' : Domain) : Prop where
   items : d.items = d'.items
 
 mutual
-theorem cands_rel (hd : DomRel R d d') : (t : Ty) → t.comparable = true →
-    Forall2 (Ty.rel0 R t) (cands d t) (cands d' t)
+theorem cands_rel (hd : DomRel R d d') (p : Place) : (t : Ty) → t.comparable = true →
+    Forall2 (Ty.rel0 R t) (cands d p t) (cands d' p t)
   | .int, _ | .span, _ => by simp only [cands, hd.ints]; exact forall2_refl_of _ fun _ _ => rfl
   | .bool, _ => by simp only [cands]; exact forall2_refl_of _ fun _ _ => rfl
   | .str, _ => by simp only [cands, hd.strs]; exact forall2_refl_of _ fun _ _ => rfl
   | .point .ms, _ => hd.instants
   | .point .day, _ => by simp only [cands, hd.dates]; exact forall2_refl_of _ fun _ _ => rfl
   | .id, _ => hd.ids
-  | .list t, hc => by simp only [cands, hd.items]; exact seqs_rel (cands_rel hd t hc) _
+  | .list t, hc => by simp only [cands, hd.items]; exact seqs_rel (cands_rel hd p t hc) _
   | .bag t, hc => by
     simp only [cands, hd.items]
-    exact forall2_imp (fun _ _ h => Multi.of_forall2 h) (picks_rel false _ _ (cands_rel hd t hc) _)
+    exact forall2_imp (fun _ _ h => Multi.of_forall2 h) (picks_rel false _ _ (cands_rel hd p t hc) _)
   | .table k v, hc => by
     simp only [Ty.comparable, Bool.and_eq_true] at hc
     simp only [cands, hd.items]
     refine forall2_flatMap2 (fun ks ks' hks => forall2_filterMap (fun xs ys hxy => ?_)
-      (pairsOf_rel (cands_rel hd v hc.2) hks)) (picks_rel true _ _ (cands_rel hd k hc.1) _)
+      (pairsOf_rel (cands_rel hd p v hc.2) hks)) (picks_rel true _ _ (cands_rel hd p k hc.1) _)
     have hu : KeysUnique (Ty.semWith Dsl.base k).2 xs ↔ KeysUnique (Ty.semWith Dsl.base k).2 ys :=
       pairwise_forall2 (fun a b a' b' hab hab' => by
         have e1 : Ty.deq0 k a.1 a'.1 = Ty.deq0 k b.1 b'.1 := Ty.rel0_deq k hc.1 hab.1 hab'.1
@@ -393,26 +393,29 @@ theorem cands_rel (hd : DomRel R d d') : (t : Ty) → t.comparable = true →
       exact .some (Multi.of_forall2 hxy)
     · simp only [h, mt hu.2 h, ↓reduceDIte]
       exact .none
-  | .tuple ts, hc => candss_rel hd ts hc
-  | .adt _ _ vs, hc => candAlts_rel hd vs hc
+  | .tuple ts, hc => candss_rel hd p none 0 ts hc
+  | .adt i _ vs, hc => candAlts_rel hd p i vs hc
   | .fn .., hc => by simp [Ty.comparable] at hc
   | .param _, _ | .dsl .., _ => trivial
-theorem candss_rel (hd : DomRel R d d') : (ts : List Ty) → Ty.comparables ts = true →
-    Forall2 (Ty.relsWith Dsl.base (Dsl.rel0 R) R ts) (candss d ts) (candss d' ts)
-  | [], _ => ⟨trivial, trivial⟩
-  | t :: ts, hc => by
+theorem candss_rel (hd : DomRel R d d') (p : Place) (decl : Option Nat) : (k : Nat) → (ts : List Ty) →
+    Ty.comparables ts = true →
+    Forall2 (Ty.relsWith Dsl.base (Dsl.rel0 R) R ts) (candss d p decl k ts) (candss d' p decl k ts)
+  | _, [], _ => ⟨trivial, trivial⟩
+  | k, t :: ts, hc => by
     simp only [Ty.comparables, Bool.and_eq_true] at hc
     simp only [candss]
-    exact forall2_flatMap2 (fun a b hab => forall2_map2 (fun _ _ h => ⟨hab, h⟩) (candss_rel hd ts hc.2))
-      (cands_rel hd t hc.1)
-theorem candAlts_rel (hd : DomRel R d d') : (vs : List (List Ty)) → Ty.comparabless vs = true →
-    Forall2 (Ty.relAltsWith Dsl.base (Dsl.rel0 R) R vs) (candAlts d vs) (candAlts d' vs)
+    exact forall2_flatMap2
+      (fun a b hab => forall2_map2 (fun _ _ h => ⟨hab, h⟩) (candss_rel hd p decl (k + 1) ts hc.2))
+      (cands_rel hd _ t hc.1)
+theorem candAlts_rel (hd : DomRel R d d') (p : Place) (i : Nat) : (vs : List (List Ty)) →
+    Ty.comparabless vs = true → Forall2 (Ty.relAltsWith Dsl.base (Dsl.rel0 R) R vs) (candAlts d p i vs) (candAlts d' p i vs)
   | [], _ => trivial
   | fs :: vs, hc => by
     simp only [Ty.comparabless, Bool.and_eq_true] at hc
     simp only [candAlts]
-    exact forall2_append (forall2_map2 (f := Sum.inl) (g := Sum.inl) (fun _ _ h => h) (candss_rel hd fs hc.1))
-      (forall2_map2 (f := Sum.inr) (g := Sum.inr) (fun _ _ h => h) (candAlts_rel hd vs hc.2))
+    exact forall2_append
+      (forall2_map2 (f := Sum.inl) (g := Sum.inl) (fun _ _ h => h) (candss_rel hd p (some i) 0 fs hc.1))
+      (forall2_map2 (f := Sum.inr) (g := Sum.inr) (fun _ _ h => h) (candAlts_rel hd p i vs hc.2))
 end
 
 end Domain
@@ -623,11 +626,11 @@ theorem inputsOf_rel {P : List AnySite} (chk : Ir.Checked P T v) (ho : Ordered T
   · refine forall2_flatMap_same _ fun i _ => ?_
     have hd := domainOf_rel hmo h sc hts .command none (v.commands.get i).name
     exact forall2_flatMap2 (r := Ty.rel0 R.ctr v.caller) (fun c c' hc => forall2_map2 (fun x x' hx => Input.Ren.command i hc hx)
-      (cands_rel hd _ (hw _ (Trace.command_wire i)))) (cands_rel hd _ hcaller)
+      (cands_rel hd _ _ (hw _ (Trace.command_wire i)))) (cands_rel hd _ _ hcaller)
   · refine forall2_flatMap_same _ fun i _ => ?_
     have hd := domainOf_rel hmo h sc hts .query none (v.queries.get i).name
     exact forall2_flatMap2 (r := Ty.rel0 R.ctr v.caller) (fun c c' hc => forall2_map2 (fun x x' hx => Input.Ren.query i hc hx)
-      (cands_rel hd _ (hw _ (Trace.query_wire i)))) (cands_rel hd _ hcaller)
+      (cands_rel hd _ _ (hw _ (Trace.query_wire i)))) (cands_rel hd _ _ hcaller)
   · refine forall2_flatMap_mem (fun p hp q hpq => ?_) h.state.2.2.1
     have htys := Trace.atShapes_tys (ha.shaped p hp)
     obtain ⟨id, snd, ext, req⟩ := p
@@ -636,11 +639,11 @@ theorem inputsOf_rel {P : List AnySite} (chk : Ir.Checked P T v) (ho : Ordered T
     cases hext
     cases hreq with
     | mk name input output rejection hval hholds hon =>
-      exact forall2_map2 (fun x x' hx => Input.Ren.answer hid (.mk hx)) (cands_rel (domainOf_rel hmo h sc hts _ _ name) _
+      exact forall2_map2 (fun x x' hx => Input.Ren.answer hid (.mk hx)) (cands_rel (domainOf_rel hmo h sc hts _ _ name) _ _
         (answerTy_comparable (hw _ htys.2.1) fun j hj => hw _ (htys.2.2 j hj)))
   · refine forall2_flatMap_same _ fun i _ => ?_
     have hd := domainOf_rel hmo h sc hts .source (v.subscribes.get i).source (v.subscribes.get i).name
-    exact forall2_map2 (fun x x' hx => Input.Ren.event i hx) (cands_rel hd _ (hw _ (Trace.subscribe_wire i)))
+    exact forall2_map2 (fun x x' hx => Input.Ren.event i hx) (cands_rel hd _ _ (hw _ (Trace.subscribe_wire i)))
 
 end Inputs
 

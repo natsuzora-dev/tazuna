@@ -71,7 +71,7 @@ pub type Model
 /// How far prove, explore and search look in one service: slots, search's run length, and what explore covers.
 pub type Scope
 
-/// The values `explore` tries for one input kind's fields, by leaf type.
+/// The values `explore` tries for one input kind's fields besides their boundaries, by leaf type.
 pub type Values(records)
 
 /// The values of one leaf type that `explore` tries: Ints, Strings or Dates.
@@ -412,7 +412,7 @@ pub fn scope(
   panic as "tazuna's built-ins run only in the engine"
 }
 
-/// What `explore` covers in a scope's service: it stops after `depth` inputs or once it keeps `states` states, and tries, wherever a time enters a step, each instant the state holds and the state's time spread by each duration the spec writes and each of `waits`, with the millisecond before and after (a clock line spreads only what the state holds, and moves by each of `waits`), naming no timer or each timer due then, and tries the values of `values` for an input kind's Int, String, Date and Id fields.
+/// What `explore` covers in a scope's service: it stops after `depth` inputs or once it keeps `states` states, and tries, wherever a time enters a step, each instant the state holds and the state's time spread by each duration the spec writes and each of `waits`, with the millisecond before and after (a clock line spreads only what the state holds, and moves by each of `waits`), naming no timer or each timer due then, and tries each Int, String and Date field's boundaries and the values of `values` for an input kind's Int, String, Date and Id fields.
 pub fn explore(
   depth _depth: Int,
   states _states: Int,
@@ -422,7 +422,7 @@ pub fn explore(
   panic as "tazuna's built-ins run only in the engine"
 }
 
-/// The values `explore` tries for each Int, String, Date and Id field of an input of the kind `of`, one entry per leaf type in `try`. A Duration field takes the Ints as milliseconds. An Id field takes the ids the service showed, the outside ids the state holds and those the spec names, and as many others as `outside_ids` says. A kind tries no input that holds an Int, String or Date field `try` gives no values of, and no outside id the spec does not name without `outside_ids`; each explore line lists such kinds under `untried`.
+/// The values `explore` tries for an input of the kind `of` besides its fields' boundaries, one entry per leaf type in `try`: every Int field of the input takes the Ints, every String field the Strings, and every Date field the Dates. A field's boundaries are the values on both sides of each literal the kind's `accepts`, a command's `decide`, or a function they call compares the field with, such as 10 and 11 for `line.quantity <= 10`, so `try` lists no value at a limit the spec writes. A Duration field takes the Ints as milliseconds. An Id field takes the ids the service showed, the outside ids the state holds and those the spec names, and as many others as `outside_ids` says. Each explore line lists every field's values by source under `values`; a kind tries no input that holds a field with no value, nor an outside id the spec does not name without `outside_ids`, and each explore line lists such fields under `untried`.
 pub fn values(
   of _of: InputKind(records),
   try _try: List(Domain),

@@ -95,6 +95,10 @@ A model function beside it, such as `pub fn model() -> tazuna.Model`, holds the 
 A root module may define any number of models, as a TLA+ spec has many `.cfg` files and an Alloy module many `run` commands, and `--model <name>` picks one.
 No other flag changes the scope. `--only` leaves questions out, and `--timeout` only stops the run.
 
+A model never repeats what the spec says.
+`explore` takes the values on both sides of each limit a rule writes, such as 10 and 11 for `quantity <= 10`, from the rule itself, so changing the limit changes what it tries with no second copy to forget.
+A model's value set lists only what no rule says, such as a SKU, and each explore line prints every field's values with where they came from.
+
 ## Every verdict states what it rests on
 
 - A verdict prints what it assumes in `assumes`, and the scope it rests on in `scope`.

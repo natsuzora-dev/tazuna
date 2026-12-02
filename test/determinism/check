@@ -194,6 +194,10 @@ done
 # (valued-listed), they print and write the same.
 for v in valued valued-listed; do run "$v" "$v" search m written; done
 same valued valued-listed "a model's sets in another order"
+# A limit written the other way round and named by a constant gives its field the same boundaries (limited-flipped).
+for v in limited limited-flipped; do run "$v" "$v" explore m written; done
+same limited limited-flipped "a limit written the other way round and named by a constant"
+grep -q '"boundaries":\[0,1,3,4\]' "$work/limited/out.jsonl" || fail "the limited case printed no boundaries of add's input"
 
 # The order explore keeps states in decides which it keeps at its state cap, so it is the canonical one: capped stops
 # at its cap and prints as itself reordered and with moved's edit.

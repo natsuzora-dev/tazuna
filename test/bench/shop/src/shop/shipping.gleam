@@ -565,7 +565,7 @@ pub fn scope() -> tazuna.Scope {
         tazuna.strings(["TRK-1"]),
       ]),
       tazuna.values(of: tazuna.command_input(change_address()), try: [
-        tazuna.strings(["", "2 Chome"]),
+        tazuna.strings(["2 Chome"]),
         tazuna.outside_ids(1),
       ]),
       tazuna.values(of: tazuna.command_input(rebook()), try: [

@@ -1,4 +1,5 @@
 import Tazuna.Explore.Key
+import Tazuna.Explore.Boundary
 import Tazuna.Ir.Literal
 import Tazuna.Explore.CommuteCheck
 import Tazuna.Semantics.InputKind
@@ -47,6 +48,8 @@ structure Tries where
   named : List Str
   /-- The lengths of time the spec writes as a duration of a literal amount, in milliseconds (`Defs.spans`). -/
   spans : List Int
+  /-- The limits each command's and query's rules set its places (`kindLimits`). -/
+  limits : List (DeclKind × String × List (Place × Limit))
 
 /-- The scope's value set for the service's input kind `kind` that `owner` declares as `name` (`ValuesV.owner`); none
 where it gives none, which tries no Int, String, Date or id from outside the spec does not name. -/
@@ -220,14 +223,55 @@ theorem clockTimes_cover (sc : Tries) (n : Node v) {x : Int} (hx : n.state.now �
   rw [List.mem_eraseDups, List.mem_mergeSort, List.mem_map]
   exact ⟨c, hc, by omega⟩
 
--- A kind with no value set tries no Int, String or Date and no anonymous outside id: the empty list is the meaning,
--- as `tazuna.values` says.
+/-- The values of one leaf type that explore tries at a place, by where they come from: the boundary values of the
+limits the kind's rules set the place (`Limit.ints`, `Limit.strs`), and the model's value set's (`model`). Each is
+ascending and distinct; a value can come from both. -/
+structure Sources (α : Type) where
+  boundaries : List α
+  model : List α
+
+/-- Every value the sources give, ascending and each once. -/
+def Sources.all {α : Type} [BEq α] (le : α → α → Bool) (s : Sources α) : List α :=
+  ((s.boundaries ++ s.model).mergeSort le).eraseDups
+
+/-- The sources from what each gives, each ascending and distinct. -/
+def Sources.of {α : Type} [BEq α] (le : α → α → Bool) (b m : List α) : Sources α :=
+  ⟨(b.mergeSort le).eraseDups, (m.mergeSort le).eraseDups⟩
+
+def strLe (a b : Str) : Bool := decide (a.1 ≤ b.1)
+
+/-- The limits the rules of the command or query `name` (`kind`) set its places; none for another kind. -/
+def Tries.limitsOf (sc : Tries) (kind : DeclKind) (name : String) : List (Place × Limit) :=
+  match sc.limits.find? fun (k, n, _) => k == kind && n == name with
+  | some (_, _, ls) => ls
+  | none => []
+
+-- No value set gives no value of its own: the empty list is the meaning, as `tazuna.values` says.
+set_option linter.tazuna.silentDefault false in
+/-- The Ints a field at `p` tries, by source, given the kind's value set and limits. -/
+def intSources (vs : Option ValuesV) (ls : List (Place × Limit)) (p : Place) : Sources Int :=
+  Sources.of (· ≤ ·) ((ls.filter (·.1 == p)).flatMap (·.2.ints)) ((vs.map (·.ints)).getD [])
+
+-- No value set gives no value of its own: the empty list is the meaning, as `tazuna.values` says.
+set_option linter.tazuna.silentDefault false in
+/-- The Strings a field at `p` tries, by source, given the kind's value set and limits. -/
+def strSources (vs : Option ValuesV) (ls : List (Place × Limit)) (p : Place) : Sources Str :=
+  Sources.of strLe ((ls.filter (·.1 == p)).flatMap (·.2.strs)) ((vs.map (·.strings)).getD [])
+
+-- No value set gives no value of its own: the empty list is the meaning, as `tazuna.values` says.
+set_option linter.tazuna.silentDefault false in
+/-- The Dates a field tries, by source: only the model's, as no rule reads a Date as a literal. -/
+def dateSources (vs : Option ValuesV) : Sources Int := Sources.of (· ≤ ·) [] ((vs.map (·.dates)).getD [])
+
+-- A kind with no value set tries no anonymous outside id: the zero is the meaning, as `tazuna.values` says.
 set_option linter.tazuna.silentDefault false in
 /-- The leaves an input of the kind tries from the node, its instant fields taking the `times` given. -/
 def domainOf (sc : Tries) (n : Node v) (times : List Int) (kind : DeclKind) (owner : Option String) (name : String) :
     Domain :=
   let vs := valuesOf v sc.scope kind owner name
-  { ints := (vs.map (·.ints)).getD [], strs := (vs.map (·.strings)).getD [], dates := (vs.map (·.dates)).getD [],
+  let ls := sc.limitsOf kind name
+  { ints := fun p => (intSources vs ls p).all (· ≤ ·), strs := fun p => (strSources vs ls p).all strLe,
+    dates := fun _ => (dateSources vs).all (· ≤ ·),
     ids := n.ids sc ((vs.map (·.outsideIds)).getD 0), instants := times, items := sc.scope.items.toNat }
 
 /-- The kind of a request to an external: a command's has a rejection type, a query's none. -/
@@ -235,25 +279,57 @@ def requestKindOf : Option Ty → DeclKind
   | some _ => .externalCommand
   | none => .externalQuery
 
+/-- The name a path gives a place: `caller`, `input`, or the field's. -/
+def Place.root : Place → String
+  | .caller => "caller"
+  | .input | .field .. => "input"
+
+/-- The name of field `k` of variant `j` of the type at `i` in a path: its label, or its position where it has none,
+after the variant's name where the type has more than one. -/
+def fieldName (T : List TypeDecl) (i j k : Nat) : String :=
+  match T[i]? with
+  | none => toString k
+  | some d =>
+    let f := match d.variants[j]? >>= (·.fields[k]?) >>= (·.label) with
+      | some l => l
+      | none => toString k
+    match d.variants[j]? with
+    | some vr => if d.variants.length > 1 then vr.name ++ "." ++ f else f
+    | none => f
+
 mutual
-/-- The leaf types a value set gives that occur in the type, with repeats. -/
-def leafTys : Ty → List Leaf
-  | .int | .span => [.int]
-  | .str => [.string]
-  | .point .day => [.date]
-  | .id => [.id]
-  | .list t | .bag t => leafTys t
-  | .table k w => leafTys k ++ leafTys w
-  | .tuple ts => leafTyss ts
-  | .adt _ _ vs => leafTysss vs
+/-- Each leaf of the type, at the place `p` and the path `path` (field names, outermost first): its path, place and
+leaf type, with repeats. A list's, bag's or table's items and a tuple's items sit at their container's path, and a
+prelude type's fields too (`Place.enter`). -/
+def leafPaths (T : List TypeDecl) (path : List String) (p : Place) : Ty → List (List String × Place × Leaf)
+  | .int | .span => [(path, p, .int)]
+  | .str => [(path, p, .string)]
+  | .point .day => [(path, p, .date)]
+  | .id => [(path, p, .id)]
+  | .list t | .bag t => leafPaths T path p t
+  | .table k w => leafPaths T path p k ++ leafPaths T path p w
+  | .tuple ts => leafPathss T path p none 0 0 ts
+  | .adt i _ vs => leafPathsAlts T path p i 0 vs
   | .point .ms | .bool | .fn .. | .param _ | .dsl .. => []
-def leafTyss : List Ty → List Leaf
+def leafPathss (T : List TypeDecl) (path : List String) (p : Place) (decl : Option Nat) (j k : Nat) :
+    List Ty → List (List String × Place × Leaf)
   | [] => []
-  | t :: ts => leafTys t ++ leafTyss ts
-def leafTysss : List (List Ty) → List Leaf
+  | t :: ts =>
+    let path' := match decl with
+      | some i => if i < PreludeTy.all.length then path else path ++ [fieldName T i j k]
+      | none => path
+    leafPaths T path' (p.item decl k) t ++ leafPathss T path p decl j (k + 1) ts
+def leafPathsAlts (T : List TypeDecl) (path : List String) (p : Place) (i j : Nat) :
+    List (List Ty) → List (List String × Place × Leaf)
   | [] => []
-  | ts :: vs => leafTyss ts ++ leafTysss vs
+  | fs :: vs => leafPathss T path p (some i) j 0 fs ++ leafPathsAlts T path p i (j + 1) vs
 end
+
+/-- Each field of an input of the given roots (`inputTys`), as its path's text, with its place and leaf type, each
+once, in the order of the type. -/
+def fieldsOf (T : List TypeDecl) (roots : List (Place × Ty)) : List (String × Place × Leaf) :=
+  (roots.flatMap fun (p, t) =>
+    (leafPaths T [p.root] p t).map fun (path, q, l) => (".".intercalate path, q, l)).eraseDups
 
 inductive Instants where
   | zero
@@ -286,24 +362,60 @@ def instantsMaxAlt : List (List Ty) → Instants
   | ts :: vs => (instantsSum ts).max (instantsMaxAlt vs)
 end
 
-/-- The leaf types among `tys` the values give none of, each once; with no value set, every one. -/
-def missingLeaves (vs : Option ValuesV) (tys : List Ty) : List Leaf :=
-  ((leafTyss tys).filter fun l => match vs with
-    | some vs => !vs.gives l
-    | none => true).eraseDups
-
-def inputTys (v : ServiceV) : List (DeclKind × Option String × String × List Ty) :=
-  (v.commands.filter (hasOutside ·.callers)).map (fun x => (.command, none, x.name, [v.caller, x.input])) ++
-    (v.queries.filter (hasOutside ·.callers)).map (fun q => (.query, none, q.name, [v.caller, q.input])) ++
+/-- Each input kind explore tries, with the places and types of its parts: a command's or query's caller and input,
+an answer, an event. -/
+def inputTys (v : ServiceV) : List (DeclKind × Option String × String × List (Place × Ty)) :=
+  (v.commands.filter (hasOutside ·.callers)).map (fun x =>
+      (.command, none, x.name, [(.caller, v.caller), (.input, x.input)])) ++
+    (v.queries.filter (hasOutside ·.callers)).map (fun q =>
+      (.query, none, q.name, [(.caller, v.caller), (.input, q.input)])) ++
     dedupBy (fun a b => a.1 == b.1 && a.2.1 == b.2.1 && a.2.2.1 == b.2.2.1) ((shapes v).map fun sh =>
-      (requestKindOf sh.rejection, some sh.external, sh.name, [answerTy sh.output sh.rejection])) ++
-    v.subscribes.map fun sb => (.source, sb.source, sb.name, [sb.event])
+      (requestKindOf sh.rejection, some sh.external, sh.name, [(.input, answerTy sh.output sh.rejection)])) ++
+    v.subscribes.map fun sb => (.source, sb.source, sb.name, [(.input, sb.event)])
 
-/-- Each input kind the scope tries no input of that holds a field of a leaf type its values give none of, with those
-types, as `kind name` (`inputTys`). For `Id` it is the kind's anonymous outside ids it tries none of: such a field
-still takes the ids a state holds and those the spec names. -/
-def untried (sc : ScopeV) (v : ServiceV) : List (String × List Leaf) :=
-  (inputTys v).filterMap fun (kind, owner, name, tys) => match missingLeaves (valuesOf v sc kind owner name) tys with
+/-- One field's values in an explore scope: its path, leaf type, and values by source. -/
+inductive FieldValues where
+  | ints (path : String) (s : Sources Int)
+  | strs (path : String) (s : Sources Str)
+  | dates (path : String) (s : Sources Int)
+
+/-- The field's values, by source, as `domainOf` gives them; none for an Id field. -/
+def fieldValues (vs : Option ValuesV) (ls : List (Place × Limit)) : String × Place × Leaf →
+    Option FieldValues
+  | (path, p, .int) => some (.ints path (intSources vs ls p))
+  | (path, p, .string) => some (.strs path (strSources vs ls p))
+  | (path, _, .date) => some (.dates path (dateSources vs))
+  | (_, _, .id) => none
+
+/-- Whether the field tries no value. -/
+def FieldValues.empty : FieldValues → Bool
+  | .ints _ s | .dates _ s => (s.all (· ≤ ·)).isEmpty
+  | .strs _ s => (s.all strLe).isEmpty
+
+-- A kind with no value set tries no anonymous outside id: the zero is the meaning, as `tazuna.values` says.
+set_option linter.tazuna.silentDefault false in
+/-- Per input kind explore tries (`inputTys`), as `kind name`, the values of each Int, String and Date field and how
+many anonymous outside ids it tries, by that text. -/
+def kindValues (T : List TypeDecl) (sc : Tries) (v : ServiceV) : List (String × List FieldValues × Nat) :=
+  let rows := (inputTys v).map fun (kind, owner, name, roots) =>
+    let vs := valuesOf v sc.scope kind owner name
+    (kind.named owner name, (fieldsOf T roots).filterMap (fieldValues vs (sc.limitsOf kind name)),
+      (vs.map (·.outsideIds)).getD 0)
+  rows.mergeSort fun a b => decide (a.1 ≤ b.1)
+
+-- A kind with no value set tries no anonymous outside id: the zero is the meaning, as `tazuna.values` says.
+set_option linter.tazuna.silentDefault false in
+/-- Each input kind explore tries no input of, with the fields that make it so (path and leaf type): an Int, String or
+Date field that tries no value, and an Id field where the kind tries no anonymous outside id. Such an Id field still
+takes the ids a state holds and those the spec names. -/
+def untried (T : List TypeDecl) (sc : Tries) (v : ServiceV) : List (String × List (String × Leaf)) :=
+  (inputTys v).filterMap fun (kind, owner, name, roots) =>
+    let vs := valuesOf v sc.scope kind owner name
+    let ls := sc.limitsOf kind name
+    let anon := ((vs.map (·.outsideIds)).getD 0) > 0
+    match (fieldsOf T roots).filterMap fun f => match f, fieldValues vs ls f with
+      | (path, _, l), some fv => if fv.empty then some (path, l) else none
+      | (path, _, l), none => if anon then none else some (path, l) with
     | [] => none
     | ms => some (kind.named owner name, ms)
 
@@ -324,7 +436,7 @@ def keptTys (v : ServiceV) : List Ty :=
 
 def timeUses (v : ServiceV) : List Ir.TimeUse :=
   TimeUse.ofUses ((stepFuns v).flatMap fun r => r.2.uses fun D e => e.primUses D.consts Prim.computesTime) ++
-    (if (inputTys v).any (fun (_, _, _, tys) => instantsSum tys == .many) then [.inputTimes] else []) ++
+    (if (inputTys v).any (fun (_, _, _, tys) => instantsSum (tys.map (·.2)) == .many) then [.inputTimes] else []) ++
     if instantsSum (keptTys v) != .zero then [.keptTimes] else []
 
 /-- Whether explore's line for a target of the service that it finds no run of judges the target: only where
@@ -349,15 +461,17 @@ def inputsOf (sc : Tries) (n : Node v) : List (Input v) :=
   let ts := n.times sc
   let commands := (List.finRange v.commands.length).flatMap fun i =>
     let d := domainOf sc n ts .command none (v.commands.get i).name
-    (cands d v.caller).flatMap fun c => (cands d (v.commands.get i).input).map (.command i c ·)
+    (cands d .caller v.caller).flatMap fun c => (cands d .input (v.commands.get i).input).map (.command i c ·)
   let queries := (List.finRange v.queries.length).flatMap fun i =>
     let d := domainOf sc n ts .query none (v.queries.get i).name
-    (cands d v.caller).flatMap fun c => (cands d (v.queries.get i).input).map (.query i c ·)
+    (cands d .caller v.caller).flatMap fun c => (cands d .input (v.queries.get i).input).map (.query i c ·)
   let answers := s.pending.flatMap fun p =>
     let t := answerTy p.request.output p.request.rejection
-    (cands (domainOf sc n ts (requestKind p.request) (some p.external) p.request.name) t).map fun x => .answer p.id ⟨t, x⟩
+    (cands (domainOf sc n ts (requestKind p.request) (some p.external) p.request.name) .input t).map fun x =>
+      .answer p.id ⟨t, x⟩
   let events := (List.finRange v.subscribes.length).flatMap fun i =>
-    (cands (domainOf sc n ts .source (v.subscribes.get i).source (v.subscribes.get i).name) (v.subscribes.get i).event).map (.event i ·)
+    (cands (domainOf sc n ts .source (v.subscribes.get i).source (v.subscribes.get i).name) .input
+      (v.subscribes.get i).event).map (.event i ·)
   commands ++ queries ++ answers ++ events ++ (n.clockTimes sc).flatMap (clockLines n)
 
 section

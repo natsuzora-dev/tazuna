@@ -424,11 +424,11 @@ pub fn scope() -> tazuna.Scope {
     others_at_most: 2,
     steps: 4,
     explore: tazuna.explore(depth: 6, states: 3000, waits: [], values: [
-      // A restock is 1 to 1000 units of a given SKU and stock is low below 5;
-      // stock is never negative, so an order's lines, and a reservation's, try
-      // -1, 0 and 1 units.
+      // A restock's units take the values around the rule's limits, and 4 and 5,
+      // as stock is low below 5; stock is never negative, so an order's lines,
+      // and a reservation's, try -1, 0 and 1 units.
       tazuna.values(of: tazuna.command_input(restock()), try: [
-        tazuna.ints([0, 1, 4, 5, 1000, 1001]),
+        tazuna.ints([4, 5]),
         tazuna.strings(["", "MUG-01"]),
       ]),
       tazuna.values(of: tazuna.command_input(reserve()), try: [

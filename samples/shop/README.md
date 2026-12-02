@@ -90,8 +90,8 @@ Orders has two scenarios, `a paid order is confirmed` and `an unpaid order is ca
 gleam run -m tazuna -- search shop_spec inputs --jobs 4
 ```
 
-For a number or a string, `explore` tries the values `model()` lists for that input: the values on both sides of each limit the spec names.
-For `place order`, those are the quantities 0, 1, 10 and 11, around the rule `each quantity is 1 to 10`.
+For a number or a string, `explore` tries the values on both sides of each limit a rule writes, and the values `model()` lists for what no rule names.
+For `place order`, a line's quantity takes 0, 1, 10 and 11 from the rule `each quantity is 1 to 10`, and `model()` adds only the string `"MUG"`, for the SKU and the email.
 Orders stops at its cap of 20,000 states during depth 5, since every payment deadline adds the times `explore` tries.
 
 `explore` reaches every class of output and writes one trace for each to `inputs/`.
@@ -138,5 +138,5 @@ Three pair traces fail, among them the one that cancels first, because the spec 
 Pairs order inputs, not values.
 Change `units <= have` to `units < have` in `web/src/server/inventory/inventory.ts`, so the last units on the shelf are never held.
 Only `inputs/inventory/pairs/command restock then event orders.order OrderPlaced.jsonl` fails. It restocks one mug and then holds it.
-That trace finds the bug only because the values `model()` lists for `restock` and for an order's quantity are both 1.
-So pick the values at each limit with care, write end-to-end tests for the runs your users depend on, and verify their traces too.
+That trace finds the bug only because a restock tries 1 unit, from the rule `units are positive`, and an order's quantity tries 1, which `model()` lists for the order events.
+So pick the values no rule names with care, write end-to-end tests for the runs your users depend on, and verify their traces too.
