@@ -265,17 +265,28 @@ structure Acc (v : ServiceV) where
   out : Bag OutLine := []
   own : List (OwnEffectV v.event) := []
 
-/-- Whether a declaration lists the command or query a request asks for, with its types. -/
-def _root_.Tazuna.Ir.RequestV.declaredBy {e : Ty} (r : RequestV e) (xd : String × ExternalDeclaredV) : Bool :=
+/-- Whether a declaration lists the command (when `rejection` is some) or query (when it is none) of the name and
+types. -/
+def requestDeclaredBy (name : String) (input output : Ty) (rejection : Option Ty) (xd : String × ExternalDeclaredV) :
+    Bool :=
   let same (a b : Ty) := (Ty.same a b).isSome
-  match xd.2, r.rejection with
-  | .externalCommand n i o j, some j' => n == r.name && same i r.input && same o r.output && same j j'
-  | .externalQuery n i o _, none => n == r.name && same i r.input && same o r.output
+  match xd.2, rejection with
+  | .externalCommand n i o j, some j' => n == name && same i input && same o output && same j j'
+  | .externalQuery n i o _, none => n == name && same i input && same o output
   | _, _ => false
 
+/-- The external that lists the command or query of the name and types. -/
+def requestOwner (name : String) (input output : Ty) (rejection : Option Ty) (ds : List (String × ExternalDeclaredV)) :
+    Option String :=
+  (ds.find? (requestDeclaredBy name input output rejection)).map (·.1)
+
+/-- Whether a declaration lists the command or query a request asks for, with its types. -/
+abbrev _root_.Tazuna.Ir.RequestV.declaredBy {e : Ty} (r : RequestV e) : String × ExternalDeclaredV → Bool :=
+  requestDeclaredBy r.name r.input r.output r.rejection
+
 /-- The external that lists the command or query a request asks for, with its types. -/
-def _root_.Tazuna.Ir.RequestV.ownerIn {e : Ty} (r : RequestV e) (ds : List (String × ExternalDeclaredV)) : Option String :=
-  (ds.find? r.declaredBy).map (·.1)
+abbrev _root_.Tazuna.Ir.RequestV.ownerIn {e : Ty} (r : RequestV e) : List (String × ExternalDeclaredV) → Option String :=
+  requestOwner r.name r.input r.output r.rejection
 
 /-- Whether an effect is a request to an external, which goes out at once; the others wait in the own queue. -/
 def _root_.Tazuna.Ir.EffectV.isRequest {e : Ty} : EffectV e → Bool

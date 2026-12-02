@@ -131,12 +131,8 @@ def _root_.Tazuna.Ir.PendingShape.fits (sh : PendingShape e) (snd : (ks : List T
   siteMatch sh.onAnswer key.answer
 
 /-- The external a request of the kind goes to: `RequestV.ownerIn` reads only the kind's name and types. -/
-def _root_.Tazuna.Smt.EffectKey.owner (key : EffectKey) (ds : List (String × ExternalDeclaredV)) : Option String :=
-  let same (a b : Ty) := (Ty.same a b).isSome
-  (ds.find? fun (_, d) => match d, key.rejection with
-    | .externalCommand n i o j, some j' => n == key.name && same i key.input && same o key.output && same j j'
-    | .externalQuery n i o _, none => n == key.name && same i key.input && same o key.output
-    | _, _ => false).map (·.1)
+abbrev _root_.Tazuna.Smt.EffectKey.owner (key : EffectKey) : List (String × ExternalDeclaredV) → Option String :=
+  Step.requestOwner key.name key.input key.output key.rejection
 
 theorem owner_eq {key : EffectKey} {r : RequestV e} {vals : List Val} (h : key.Holds L r vals)
     (ds : List (String × ExternalDeclaredV)) : r.ownerIn ds = key.owner ds := by

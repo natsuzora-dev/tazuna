@@ -992,9 +992,9 @@ theorem kinds_owner {v : ServiceV} {P : List AnySite} {rs : RequestShape v.event
     · obtain rfl := Option.some.inj hrs
       cases hown : (RequestShape.key _ : EffectKey).owner v.declared with
       | none =>
-        unfold EffectKey.owner at hown
+        simp only [EffectKey.owner, Step.requestOwner] at hown
         rw [Option.map_eq_none_iff, List.find?_eq_none] at hown
-        exact absurd (hown _ hd0) (by simp [RequestShape.key, Ty_same_self])
+        exact absurd (hown _ hd0) (by simp [RequestShape.key, Step.requestDeclaredBy, Ty_same_self])
       | some x1 => exact ⟨x1, rfl⟩
     · cases hrs
   | externalQuery n i o f =>
@@ -1004,9 +1004,9 @@ theorem kinds_owner {v : ServiceV} {P : List AnySite} {rs : RequestShape v.event
     · obtain rfl := Option.some.inj hrs
       cases hown : (RequestShape.key _ : EffectKey).owner v.declared with
       | none =>
-        unfold EffectKey.owner at hown
+        simp only [EffectKey.owner, Step.requestOwner] at hown
         rw [Option.map_eq_none_iff, List.find?_eq_none] at hown
-        exact absurd (hown _ hd0) (by simp [RequestShape.key, Ty_same_self])
+        exact absurd (hown _ hd0) (by simp [RequestShape.key, Step.requestDeclaredBy, Ty_same_self])
       | some x1 => exact ⟨x1, rfl⟩
     · cases hrs
   | command _ | query _ | source _ _ => simp at hrs

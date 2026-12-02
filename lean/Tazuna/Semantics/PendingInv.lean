@@ -16,7 +16,7 @@ def FromRequester (v : ServiceV) (x : Requester × EffectV v.event) : Prop :=
 
 theorem ownerIn_mem {e : Ty} {r : RequestV e} {ds : List (String × ExternalDeclaredV)} {x : String} (h : r.ownerIn ds = some x) :
     ∃ d, (x, d) ∈ ds ∧ r.declaredBy (x, d) = true := by
-  simp only [RequestV.ownerIn, Option.map_eq_some_iff] at h
+  simp only [RequestV.ownerIn, Step.requestOwner, Option.map_eq_some_iff] at h
   obtain ⟨⟨x', d⟩, hf, rfl⟩ := h
   exact ⟨d, List.mem_of_find?_eq_some hf, List.find?_some hf⟩
 
@@ -45,7 +45,7 @@ theorem atShapes_start {v : ServiceV} {snd : Requester} {r : RequestV v.event} (
   obtain ⟨d, hd, hpred⟩ := ownerIn_mem hx
   obtain ⟨hA, hE, hin⟩ := hr
   obtain ⟨name, input, output, rej, value, ens, onA⟩ := r
-  simp only [RequestV.declaredBy] at hpred
+  simp only [RequestV.declaredBy, Step.requestDeclaredBy] at hpred
   dsimp only at hA hE hin hpred
   cases d with
   | externalCommand n i o j =>
