@@ -268,7 +268,6 @@ theorem react_exact (m : MachineV r e) (hpl : m.key.plain = true) {rc : ReactCod
   have hbagd : (Ty.fn [r] (.bag m.key)).isData = true := m.instances.ht
   have hi := m.instances.code_fn g1 hc1
   have hon := m.on.code_fn g2 hc2
-  obtain ⟨d, n, dt, h1, dn, nn, h3, db, nb, dtb, h8, _, dflt⟩ := me
   obtain ⟨⟨nilT, cnil⟩, h3', henc⟩ := bind_ok.1 henc
   obtain ⟨rcd, h4, henc⟩ := bind_ok.1 henc
   obtain ⟨evc, h5, henc⟩ := bind_ok.1 henc
@@ -297,11 +296,11 @@ theorem react_exact (m : MachineV r e) (hpl : m.key.plain = true) {rc : ReactCod
     exact this
   have hbag' : Smt.Rel M L (.bag m.key) (Ty.up _ hbagT (m.instances.fn (recs, ()))) bagT :=
     (rel_term (need_ok.1 h7) _).1 hbag
-  obtain ⟨svB, ysB, hSB, -, -, hpB, hyB⟩ := bag_view hbag' h8
+  obtain ⟨svB, ysB, hSB, -, -, hpB, hyB⟩ := bag_view hbag' me.instances.h
   have htbl' : Smt.Rel M L (.table m.key m.state) (Ty.up _ m.table_data tbl) x := htbl
-  obtain ⟨sv, ys, hS, -, -, hp, hh⟩ := table_view htbl' h1
+  obtain ⟨sv, ys, hS, -, -, hp, hh⟩ := table_view htbl' me.table.h
   rw [← instSlotsOf_slot] at hS
-  have hlen : (slotsOf db dtb nb 1 bagT).length ≤ firsts.length := by
+  have hlen : (slotsOf me.instances.d me.instances.dt me.instances.n 1 bagT).length ≤ firsts.length := by
     rw [firstSlots_length (L := L) m.key [] _ firsts h11]; exact Nat.le_refl _
   have hF := forall2_zip_left hlen (mapM_ok _ _ _ h12)
   rw [allT_slots_exact (P := fun y => keyFits L.count m (instancesOf T m tbl) recs tnow ev (Ty.down _ hkd y)) _ ?_ hSB
@@ -321,8 +320,8 @@ theorem react_exact (m : MachineV r e) (hpl : m.key.plain = true) {rc : ReactCod
       rw [hX]; simp [holds_ite, hf, Val.toBool, holds_tt]
     · obtain ⟨zk, hzk, hzr⟩ := hey
       have hzr' : RelV L m.key (Ty.up _ hkd (Ty.down _ hkd y)) zk := by rw [Ty.up_down]; exact hzr
-      exact react_at_exact (T := T) m hpl _ hon hx recs tnow ev hrec hnow hevc tbl hS hp hh h3
-        (initial_rel m (need_ok.1 h9)) dflt _ hf hzk (Ty.down _ hkd y) hzr' hg
+      exact react_at_exact (T := T) m hpl _ hon hx recs tnow ev hrec hnow hevc tbl hS hp hh me.next.h
+        (initial_rel m (need_ok.1 h9)) me.stateDefault.term _ hf hzk (Ty.down _ hkd y) hzr' hg
 
 end
 

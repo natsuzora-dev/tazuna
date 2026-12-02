@@ -192,13 +192,10 @@ theorem env (hL : SortedLayout L) : ∃ me, MachineEnv.of L m = .ok me := by
   obtain ⟨⟨dk, nk⟩, hk⟩ := Option.isSome_iff_exists.1 (has_find_tuple h.keyTuple.1)
   obtain ⟨⟨dL, nL, dtL⟩, hLc⟩ := collD_of_has_list h.effect.1
   have hsl : nb ≤ n := h.slots _ _ hbf (collD_ok hT).1
-  unfold MachineEnv.of
-  split
-  · rename_i hT' _ hb' _ _ _ _ _ _
-    rw [hT] at hT'; rw [hb] at hb'
-    cases hT'; cases hb'
-    rw [dite_eq_left_of_eq_true (eq_true hsl)]; exact ⟨_, rfl⟩
-  all_goals simp_all
+  simp only [MachineEnv.of, FoundColl.of_eq hT, Found.of_eq hn, FoundColl.of_eq hb, FoundDefault.of_eq hsd,
+    FoundDefault.of_eq hkd, Found.of_eq hto, Found.of_eq htm, Found.of_eq hk, FoundColl.of_eq hLc,
+    bind, Except.bind, dite_eq_left_of_eq_true (eq_true hsl)]
+  exact ⟨_, rfl⟩
 
 end MachineGot
 

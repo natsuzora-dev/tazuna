@@ -77,13 +77,13 @@ def requestSlots (dE dP dk : Nat) (dflt : Term) (js : List (Option Nat)) (keyT :
 /-- A start slot's effect slots split into the requests' and the own effects' (`splitItems`). -/
 abbrev startSplit {shs : List (PendingShape e)} (senv : StepEnv L shs) {m : MachineV r e} (me : MachineEnv L m)
     (s : StartSlot) : List (Slot 1) × List (Slot 1) :=
-  splitItems senv.dE (L.effectsOf e).length (L.ownsOf e).length (L.ownsOf e).isEmpty (startItems me.dL me.dtL me.nL s)
+  splitItems senv.dE (L.effectsOf e).length (L.ownsOf e).length (L.ownsOf e).isEmpty (startItems me.effects.d me.effects.dt me.effects.n s)
 
 /-- A machine's start slots' pending slots and own slots: each start slot's list of requests from the id `nb` gives
 it, and its list of own effects from the place `qb` gives it. -/
 def startParts {shs : List (PendingShape e)} (senv : StepEnv L shs) {m : MachineV r e} (me : MachineEnv L m)
     (js : List (Option Nat)) (nb qb : StartSlot → Term) (st : List StartSlot) : List PendingSlot × List OwnSlot :=
-  (st.flatMap fun s => (requestSlots senv.dE senv.dP me.dk senv.pdflt js [Term.share s.key] (startSplit L senv me s).1 (nb s)).1,
+  (st.flatMap fun s => (requestSlots senv.dE senv.dP me.keyTuple.d senv.pdflt js [Term.share s.key] (startSplit L senv me s).1 (nb s)).1,
     st.flatMap fun s => (ownSlots (startSplit L senv me s).2 (qb s)).1)
 
 /-- How many requests a machine's start slots start. -/
@@ -350,7 +350,7 @@ theorem start_counts {shs : List (PendingShape e)} (senv : StepEnv L shs) (m : M
       (Term.share (sizeT (startSplit L senv me w).1)).denote M = .int ((if b then xs else []).filter (·.isRequest)).length ∧
       (Term.share (sizeT (startSplit L senv me w).2)).denote M = .int ((if b then xs else []).filter (!·.isRequest)).length :=
     fun hf _ hx => by
-      obtain ⟨sv, hS, hh⟩ := startItems_view me.hL w hf hx
+      obtain ⟨sv, hS, hh⟩ := startItems_view me.effects.h w hf hx
       obtain ⟨sv1, sv2, hS1, hh1, hS2, hh2⟩ := split_view senv.hE hS hh
       rw [Term.denote_share, Term.denote_share, sizeT_den hS1, sizeT_den hS2, ← holds2_length hh1,
         ← holds2_length hh2]
@@ -448,9 +448,9 @@ theorem slots_parts (nb qb : StartSlot → Term) (na qa : α → Nat) :
     | false =>
       have ih := slots_parts nb qb na qa ws svX E hX (by simpa [Holds2, occupied] using hE) hreach
         (fun w' hw' => hb w' (List.mem_cons_of_mem _ hw'))
-      obtain ⟨sv, hS, hh⟩ := startItems_view (xs := []) me.hL w hf (fun h => nomatch h)
+      obtain ⟨sv, hS, hh⟩ := startItems_view (xs := []) me.effects.h w hf (fun h => nomatch h)
       obtain ⟨sv1, sv2, hS1, hh1, hS2, hh2⟩ := split_view senv.hE hS hh
-      exact ⟨newsAt_append (requestSlots_free senv.dE senv.dP me.dk senv.pdflt js _ _ sv1 hS1 (free_of_nil hh1) _) ih.1,
+      exact ⟨newsAt_append (requestSlots_free senv.dE senv.dP me.keyTuple.d senv.pdflt js _ _ sv1 hS1 (free_of_nil hh1) _) ih.1,
         ownAt_append (ownSlots_free _ sv2 hS2 (free_of_nil hh2) _) ih.2⟩
     | true =>
       match E, hE with
@@ -461,14 +461,14 @@ theorem slots_parts (nb qb : StartSlot → Term) (na qa : α → Nat) :
         obtain ⟨hn, hq⟩ := hb w List.mem_cons_self a hf hw
         obtain ⟨zk, z, hz, hk, hl⟩ := hw
         simp only [Term.denotes, List.cons.injEq, and_true] at hz
-        obtain ⟨sv, hS, hh⟩ := startItems_view me.hL w hf (xs := F a) (fun _ => hz.2 ▸ hl)
+        obtain ⟨sv, hS, hh⟩ := startItems_view me.effects.h w hf (xs := F a) (fun _ => hz.2 ▸ hl)
         simp only at hh
         obtain ⟨-, hnews, -, hown⟩ := list_parts hP (.machine m.name m.key) (.machine m.name ⟨m.key, κ a⟩) hshs hjs
           senv.hE senv.hPE senv.pdflt [Term.share w.key] hS hh (fun x hx => (hreach a List.mem_cons_self x hx).1)
           (fun x hx => (hreach a List.mem_cons_self x hx).2)
           (fun _ => ⟨(κ a, ()), rfl, by
             rw [show Term.denotes M [Term.share w.key] = [zk] by simp [Term.denotes, Term.denote_share, hz.1]]
-            exact machineKey_rel m (κ a) hk me.hk⟩) hn hq
+            exact machineKey_rel m (κ a) hk me.keyTuple.h⟩) hn hq
         exact ⟨newsAt_append hnews ih.1, ownAt_append hown ih.2⟩
   | [], _ :: _, _, h, _, _, _ | _ :: _, [], _, h, _, _, _ => h.elim
 

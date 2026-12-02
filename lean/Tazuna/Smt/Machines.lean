@@ -46,62 +46,98 @@ theorem instSlotsOf_slot (d dt n : Nat) (s : Term) :
   simp only [Function.comp_apply, InstSlot.slot, Prod.mk.injEq, true_and]
   exact Subtype.ext (by simp [List.range_succ])
 
-/-- What a machine's encodings read from the layout, looked up once: its instance table's datatype with its slot
-count and its slots' datatype, its `next` result, its instances bag's (no more slots than the table), the values free
-slots hold of its state and key, its timer option and timer, and its key's tuple, each with the lookup that found
-it. -/
-structure MachineEnv (L : Layout) {r e : Ty} (m : MachineV r e) where
-  dd : Nat
+/-- A type the layout lists: its datatype index and slot count, with the lookup that found them. -/
+structure Found (L : Layout) (t : Ty) where
+  d : Nat
+  n : Nat
+  h : L.find? t = some (d, n)
+
+/-- The type's lookup in the layout, a gap when the layout lacks it. -/
+def Found.of (L : Layout) (t : Ty) : Except EncodeGap (Found L t) :=
+  match h : L.find? t with
+  | some (d, n) => .ok ⟨d, n, h⟩
+  | none => .error (lacks t)
+
+/-- A collection type the layout lists with its items: its datatype index, slot count and slots' datatype, with the
+lookup that found them. -/
+structure FoundColl (L : Layout) (t : Ty) (items : List Ty) where
+  d : Nat
   n : Nat
   dt : Nat
-  hT : collD L m.table [m.key, m.state] = .ok (dd, n, dt)
-  dn : Nat
-  nn : Nat
-  hn : L.find? (Ty.next m.state) = some (dn, nn)
-  db : Nat
-  nb : Nat
-  dtb : Nat
-  hb : collD L (.bag m.key) [m.key] = .ok (db, nb, dtb)
-  hslots : nb ≤ n
-  sdflt : Term
-  hsdflt : defaultT L m.state = some sdflt
-  kdflt : Term
-  hkdflt : defaultT L m.key = some kdflt
-  dto : Nat
-  nto : Nat
-  hto : L.find? (Ty.option (Ty.timer m.state)) = some (dto, nto)
-  dtm : Nat
-  ntm : Nat
-  htm : L.find? (Ty.timer m.state) = some (dtm, ntm)
-  dk : Nat
-  nk : Nat
-  hk : L.find? (.tuple [m.key]) = some (dk, nk)
-  dL : Nat
-  nL : Nat
-  dtL : Nat
-  hL : collD L (.list (.dsl .effect [e])) [.dsl .effect [e]] = .ok (dL, nL, dtL)
+  h : collD L t items = .ok (d, n, dt)
+
+/-- The collection type's lookup in the layout. -/
+def FoundColl.of (L : Layout) (t : Ty) (items : List Ty) : Except EncodeGap (FoundColl L t items) :=
+  match h : collD L t items with
+  | .ok (d, n, dt) => .ok ⟨d, n, dt, h⟩
+  | .error r => .error r
+
+/-- The value a type's free slots hold in the layout, with the lookup that found it. -/
+structure FoundDefault (L : Layout) (t : Ty) where
+  term : Term
+  h : defaultT L t = some term
+
+/-- The type's default in the layout, a gap when the layout lacks it. -/
+def FoundDefault.of (L : Layout) (t : Ty) : Except EncodeGap (FoundDefault L t) :=
+  match h : defaultT L t with
+  | some x => .ok ⟨x, h⟩
+  | none => .error (lacks t)
+
+theorem Found.of_eq {L : Layout} {t : Ty} {d n : Nat} (h : L.find? t = some (d, n)) : Found.of L t = .ok ⟨d, n, h⟩ := by
+  unfold Found.of
+  split
+  · rename_i h'
+    cases h.symm.trans h'
+    rfl
+  · simp_all
+
+theorem FoundColl.of_eq {L : Layout} {t : Ty} {items : List Ty} {d n dt : Nat} (h : collD L t items = .ok (d, n, dt)) :
+    FoundColl.of L t items = .ok ⟨d, n, dt, h⟩ := by
+  unfold FoundColl.of
+  split
+  · rename_i h'
+    cases h.symm.trans h'
+    rfl
+  · simp_all
+
+theorem FoundDefault.of_eq {L : Layout} {t : Ty} {x : Term} (h : defaultT L t = some x) :
+    FoundDefault.of L t = .ok ⟨x, h⟩ := by
+  unfold FoundDefault.of
+  split
+  · rename_i h'
+    cases h.symm.trans h'
+    rfl
+  · simp_all
+
+/-- What a machine's encodings read from the layout, looked up once: its instance table, its `next` result, its
+instances bag (no more slots than the table), the values free slots hold of its state and key, its timer option and
+timer, its key's tuple, and its effect list. -/
+structure MachineEnv (L : Layout) {r e : Ty} (m : MachineV r e) where
+  table : FoundColl L m.table [m.key, m.state]
+  next : Found L (Ty.next m.state)
+  instances : FoundColl L (.bag m.key) [m.key]
+  hslots : instances.n ≤ table.n
+  stateDefault : FoundDefault L m.state
+  keyDefault : FoundDefault L m.key
+  timerOption : Found L (Ty.option (Ty.timer m.state))
+  timer : Found L (Ty.timer m.state)
+  keyTuple : Found L (.tuple [m.key])
+  effects : FoundColl L (.list (.dsl .effect [e])) [.dsl .effect [e]]
 
 /-- The machine's environment in the layout. -/
-def MachineEnv.of (L : Layout) {r e : Ty} (m : MachineV r e) : Except EncodeGap (MachineEnv L m) :=
-  match hT : collD L m.table [m.key, m.state], hn : L.find? (Ty.next m.state), hb : collD L (.bag m.key) [m.key],
-    hsdflt : defaultT L m.state, hkdflt : defaultT L m.key, hto : L.find? (Ty.option (Ty.timer m.state)),
-    htm : L.find? (Ty.timer m.state), hk : L.find? (.tuple [m.key]),
-    hL : collD L (.list (.dsl .effect [e])) [.dsl .effect [e]] with
-  | .ok (dd, n, dt), some (dn, nn), .ok (db, nb, dtb), some sdflt, some kdflt, some (dto, nto), some (dtm, ntm),
-    some (dk, nk), .ok (dL, nL, dtL) =>
-    if hslots : nb ≤ n then
-      .ok ⟨dd, n, dt, hT, dn, nn, hn, db, nb, dtb, hb, hslots, sdflt, hsdflt, kdflt, hkdflt, dto, nto, hto, dtm, ntm, htm,
-        dk, nk, hk, dL, nL, dtL, hL⟩
-    else .error (.layout (.instanceSlots m.table))
-  | .error r, _, _, _, _, _, _, _, _ => .error r
-  | _, none, _, _, _, _, _, _, _ => .error (lacks (Ty.next m.state))
-  | _, _, .error r, _, _, _, _, _, _ => .error r
-  | _, _, _, none, _, _, _, _, _ => .error (lacks m.state)
-  | _, _, _, _, none, _, _, _, _ => .error (lacks m.key)
-  | _, _, _, _, _, none, _, _, _ => .error (lacks (Ty.option (Ty.timer m.state)))
-  | _, _, _, _, _, _, none, _, _ => .error (lacks (Ty.timer m.state))
-  | _, _, _, _, _, _, _, none, _ => .error (lacks (.tuple [m.key]))
-  | _, _, _, _, _, _, _, _, .error r => .error r
+def MachineEnv.of (L : Layout) {r e : Ty} (m : MachineV r e) : Except EncodeGap (MachineEnv L m) := do
+  let table ← FoundColl.of L m.table [m.key, m.state]
+  let next ← Found.of L (Ty.next m.state)
+  let instances ← FoundColl.of L (.bag m.key) [m.key]
+  let stateDefault ← FoundDefault.of L m.state
+  let keyDefault ← FoundDefault.of L m.key
+  let timerOption ← Found.of L (Ty.option (Ty.timer m.state))
+  let timer ← Found.of L (Ty.timer m.state)
+  let keyTuple ← Found.of L (.tuple [m.key])
+  let effects ← FoundColl.of L (.list (.dsl .effect [e])) [.dsl .effect [e]]
+  if hslots : instances.n ≤ table.n then
+    pure ⟨table, next, instances, hslots, stateDefault, keyDefault, timerOption, timer, keyTuple, effects⟩
+  else .error (.layout (.instanceSlots m.table))
 
 section
 variable (L : Layout) (T : List TypeDecl) {r e : Ty}
@@ -129,7 +165,7 @@ ReportedGap when the key type has no order terms. -/
 def encodeInstInvariants (m : MachineV r e) (me : MachineEnv L m)
     (inv : Code (Ty.fn [Ty.machineContext r m.key m.state] Ty.rules)) (tbl records now : Term) :
     Except EncodeGap (InstChecks × Term) := do
-  let checks ← (instSlotsOf me.dd me.dt me.n tbl).mapM (instCheckAt L m inv records now)
+  let checks ← (instSlotsOf me.table.d me.table.dt me.table.n tbl).mapM (instCheckAt L m inv records now)
   let order ← need (lacks m.key) (ordOf? L T m.key)
   pure (⟨order, checks.map (·.1)⟩, allT (checks.map (·.2)))
 
@@ -210,13 +246,13 @@ def encodeReact (m : MachineV r e) (me : MachineEnv L m) (rc : ReactCode m) (tbl
   let evc ← Code.ofDataE e ev
   let (bag, c0) ← rc.instances (rcd, ())
   let bagT ← Code.dataTermE _ bag
-  let SB := slotsOf me.db me.dtb me.nb 1 bagT
-  let So := instSlotsOf me.dd me.dt me.n tbl
+  let SB := slotsOf me.instances.d me.instances.dt me.instances.n 1 bagT
+  let So := instSlotsOf me.table.d me.table.dt me.table.n tbl
   let init ← need (.unencodable (.slots m.state)) ((embedV L m.state (Ty.up _ m.state_data m.initial)).map Val.term)
   let firsts ← firstSlots L m.key [] SB
-  let slots ← (SB.zip firsts).mapM (reactAt L m rc me.dn So init me.sdflt nilT records now evc)
-  let pad := List.replicate (me.n - me.nb) (⟨.bool false, me.kdflt, me.sdflt⟩ : InstSlot)
-  pure (⟨slotsTerm me.dd me.dt ((slots.map (·.1.1) ++ pad).map InstSlot.slot),
+  let slots ← (SB.zip firsts).mapM (reactAt L m rc me.next.d So init me.stateDefault.term nilT records now evc)
+  let pad := List.replicate (me.table.n - me.instances.n) (⟨.bool false, me.keyDefault.term, me.stateDefault.term⟩ : InstSlot)
+  pure (⟨slotsTerm me.table.d me.table.dt ((slots.map (·.1.1) ++ pad).map InstSlot.slot),
       slots.map fun ((sl, x), _) => ⟨sl.flag, sl.key, x⟩⟩,
     andT c0 (allT (slots.map (·.2))))
 

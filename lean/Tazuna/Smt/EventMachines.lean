@@ -150,17 +150,16 @@ theorem instInvariants_exact (m : MachineV r e) {inv : Code (Ty.fn [Ty.machineCo
     {me : MachineEnv L m} {checks : InstChecks} {cond : Term}
     (henc : encodeInstInvariants L T m me inv x records now = .ok (checks, cond)) :
     Holds M cond ↔ ∀ i ∈ instancesOf T m tbl, m.invariants.appFits L.count (.inl (recs, i.key, i.state, tnow, ()), ()) := by
-  obtain ⟨d, n, dt, h1⟩ := me
   obtain ⟨cs, h3, henc⟩ := bind_ok.1 henc
   obtain ⟨p0, -, henc⟩ := bind_ok.1 henc
   cases pure_ok.1 henc
   have htbl' : Smt.Rel M L (.table m.key m.state) (Ty.up _ m.table_data tbl) x := htbl
-  obtain ⟨sv, ys, hS, -, -, hp, hh⟩ := table_view htbl' h1
+  obtain ⟨sv, ys, hS, -, -, hp, hh⟩ := table_view htbl' me.table.h
   rw [← instSlotsOf_slot] at hS
   let inst : m.key.den × m.state.den → Step.Instance m :=
     fun y => instOf m (Ty.down _ m.key_data y.1) (Ty.down _ m.state_data y.2)
   have hF : Forall2 (fun sl c => ∃ s, s.slot = sl ∧ ∃ ch, instCheckAt L m inv records now s = .ok (ch, c))
-      ((instSlotsOf d dt n x).map InstSlot.slot) (cs.map (·.2)) :=
+      ((instSlotsOf me.table.d me.table.dt me.table.n x).map InstSlot.slot) (cs.map (·.2)) :=
     forall2_map _ (fun s c h => ⟨s, rfl, h⟩) (forall2_snd (mapM_ok _ _ _ h3))
   rw [allT_slots_exact (P := fun y => m.invariants.appFits L.count (.inl (recs, (inst y).key, (inst y).state, tnow, ()), ()))
     _ ?_ hS hh hF]
