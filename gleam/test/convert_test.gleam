@@ -92,6 +92,7 @@ pub fn ir_json_escapes_control_characters_test() {
 fn example(k: Restricted) -> #(String, Int) {
   case k {
     kind.UnreadSyntax -> #("pub fn f() -> Int {\n  1 +\n}", 3)
+    kind.IllTyped -> #("pub fn f() -> Int {\n  1 + \"one\"\n}", 2)
     kind.Float -> #("pub fn f() -> Int {\n  let _ = 1.5\n  2\n}", 2)
     kind.BitArray -> #("pub fn f() -> Int {\n  let _ = <<1>>\n  1\n}", 2)
     kind.Panic -> #("pub fn f() -> Int {\n  panic\n}", 2)

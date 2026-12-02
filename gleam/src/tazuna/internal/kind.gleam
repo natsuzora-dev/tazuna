@@ -24,6 +24,7 @@ pub type Usage {
 
 pub type Restricted {
   UnreadSyntax
+  IllTyped
   Float
   BitArray
   Panic
@@ -51,6 +52,7 @@ pub type Restricted {
 /// Every Restricted kind the converter reports.
 pub const restricted = [
   UnreadSyntax,
+  IllTyped,
   Float,
   BitArray,
   Panic,
@@ -84,6 +86,7 @@ pub fn name(kind: Kind) -> String {
     Usage(Arguments) -> "Usage.arguments"
     Usage(System) -> "Usage.system"
     Restricted(UnreadSyntax) -> "Restricted.unreadSyntax"
+    Restricted(IllTyped) -> "Restricted.illTyped"
     Restricted(Float) -> "Restricted.float"
     Restricted(BitArray) -> "Restricted.bitArray"
     Restricted(Panic) -> "Restricted.panic"
@@ -131,6 +134,7 @@ fn outcome(kind: Kind) -> #(Int, Int) {
     Usage(Arguments) -> #(4, 3)
     Usage(System) -> #(4, 3)
     Restricted(UnreadSyntax) -> #(2, 1)
+    Restricted(IllTyped) -> #(2, 1)
     Restricted(Float) -> #(2, 1)
     Restricted(BitArray) -> #(2, 1)
     Restricted(Panic) -> #(2, 1)

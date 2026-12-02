@@ -367,7 +367,8 @@ theorem mem_all (k : Kind) : k ∈ all := by
 gleam/test/convert_test.gleam instead, one per kind of the launcher's generated table; a converter bug has no input that
 reaches it. -/
 def e2e : Kind → Bool
-  | restricted k => k.byEngine
+  -- An ill-typed spec also has a case, run through the launcher as `gleam run -m tazuna` runs it, without compiling it.
+  | restricted k => k.byEngine || k == .illTyped
   | internal .convert | internal .engine => false
   | internal .invalidIr | usage _ | illegal _ | checkPassed | fault _ | test _ | verifyPassed | verifyDiffers | traceInvalid | prove _
   | search _ | explore _ | undecided _

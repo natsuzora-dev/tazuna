@@ -5,9 +5,14 @@ import Tazuna.Enum
 off the syntax, and elaboration (`Tazuna.Ir.Elab`) what meaning decides (`byEngine`), so each rule is decided in one
 place. The launcher's copy of the converter's kinds is generated (`lake exe gen-dsl`). -/
 inductive Tazuna.Restricted : Type
-  /-- Syntax that `gleam build` accepts but the converter's Gleam parser does not read, such as syntax newer than the
-  parser: write it another way. -/
+  /-- Syntax the converter's Gleam parser does not read: a syntax error, or syntax newer than the parser. `gleam run -m
+  tazuna` does not compile the spec's own package, so `gleam build` shows which: fix the error, or write the syntax
+  another way. -/
   | unreadSyntax
+  /-- Code the converter's typing rejects: types that do not match, or a module, value, field or constructor it does not
+  find. `gleam run -m tazuna` does not compile the spec's own package, so `gleam build` shows Gleam's error. Where `gleam
+  build` accepts the spec, the finding is a tazuna bug to report. -/
+  | illTyped
   /-- A Float: SMT reals are not IEEE floats, so a spec counts in Int. -/
   | float
   /-- A String literal holding a code point above U+2FFFF: SMT-LIB strings stop there, so tazuna's strings do too. -/
@@ -80,7 +85,7 @@ enum_table Restricted
 program decides. -/
 def byEngine : Restricted → Bool
   | highCodePoint | incomparable | keptCapture | structureValue => true
-  | unreadSyntax | float | bitArray | panic | todo | echo | letAssert | assert | listSpread | listPattern
+  | unreadSyntax | illTyped | float | bitArray | panic | todo | echo | letAssert | assert | listSpread | listPattern
   | stringPrefixPattern | external | foreignFunction | foreignType | recursion | recursiveType | shadowedImport
   | mixedReference | multiVariantUpdate | variantField | constructorValue | annotationNeeded | rootSpec => false
 

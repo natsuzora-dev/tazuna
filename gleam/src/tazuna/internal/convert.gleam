@@ -1,8 +1,9 @@
 //// The converter: parses a spec's modules with glance, resolves names, types
 //// every node, and builds the IR. It decides no meaning; Lean does. Gleam
 //// outside the subset Lean gives meaning to is a `Restricted` finding.
-//// The input has passed `gleam build`, so a name or type the converter cannot
-//// make sense of is its own bug, reported as `Internal.convert`.
+//// `gleam run -m tazuna` does not compile the spec's own package, so the
+//// converter is the first to type it: a name or type it cannot make sense
+//// of is `Restricted.illTyped`, which `gleam build` shows as Gleam's error.
 
 import glance as g
 import gleam/bit_array
@@ -23,9 +24,9 @@ import tazuna/internal/json
 import tazuna/internal/kind.{
   type Kind, type Restricted, AnnotationNeeded, Assert, BitArray,
   ConstructorValue, Echo, External, Float, ForeignFunction, ForeignType,
-  LetAssert, ListPattern, ListSpread, MixedReference, MultiVariantUpdate, Panic,
-  Recursion, RecursiveType, RootSpec, ShadowedImport, StringPrefixPattern, Todo,
-  VariantField,
+  IllTyped, LetAssert, ListPattern, ListSpread, MixedReference,
+  MultiVariantUpdate, Panic, Recursion, RecursiveType, RootSpec, ShadowedImport,
+  StringPrefixPattern, Todo, VariantField,
 }
 import tazuna/internal/names.{type Imports}
 import tazuna/internal/print
@@ -121,7 +122,7 @@ fn constructors(type_: String, info: TypeInfo) -> List(#(String, Global)) {
 }
 
 const unread_syntax =
-  "syntax the converter's Gleam parser does not read; write it another way: "
+  "syntax the converter's Gleam parser does not read; fix it where gleam build reports an error, else write it another way: "
 
 fn load(s: Source) -> Result(ModuleInfo, Finding) {
   let bits = bit_array.from_string(s.text)
@@ -141,8 +142,6 @@ fn load(s: Source) -> Result(ModuleInfo, Finding) {
   case g.module(s.text) {
     Ok(ast) ->
       Ok(ModuleInfo(..m, ast:, imports: names.imports(s.module, ast.imports)))
-    // The module passed `gleam build`, so what glance cannot parse is syntax
-    // it does not read yet, not a mistake.
     Error(g.UnexpectedEndOfInput) ->
       Error(Finding(
         kind.Restricted(kind.UnreadSyntax),
@@ -233,13 +232,8 @@ fn finding(
   Finding(kind.Restricted(k), m.path, Some(position(m, span.start)), message)
 }
 
-fn bug(m: ModuleInfo, span: g.Span, message: String) -> Finding {
-  Finding(
-    kind.Internal(kind.Convert),
-    m.path,
-    Some(position(m, span.start)),
-    message,
-  )
+fn ill_typed(m: ModuleInfo, span: g.Span, message: String) -> Finding {
+  finding(m, IllTyped, span, message)
 }
 
 /// Converts the root module and the modules it imports that `read` gives,
@@ -688,7 +682,7 @@ fn type_global(
   case module {
     Some(alias) ->
       case alias_module(m, alias) {
-        Error(_) -> Error(bug(m, span, "unknown module " <> alias))
+        Error(_) -> Error(ill_typed(m, span, "unknown module " <> alias))
         Ok(mm) -> {
           let global = mm <> "." <> name
           case list.any(m.imports.types, fn(u) { u.1 == global }) {
@@ -1041,7 +1035,7 @@ fn expect(
   got: Ty,
 ) -> Result(InferState, Finding) {
   unify(st, want, got)
-  |> result.replace_error(bug(
+  |> result.replace_error(ill_typed(
     cx.m,
     span,
     "expected " <> show(st, want) <> ", found " <> show(st, got),
@@ -1244,7 +1238,7 @@ fn expr(
         Tuple(items) ->
           case list.drop(items, k) {
             [t, ..] -> Ok(#(node(cx, span, t, ir.Index(x, k)), st))
-            [] -> Error(bug(cx.m, span, "tuple index out of range"))
+            [] -> Error(ill_typed(cx.m, span, "tuple index out of range"))
           }
         Meta(_) ->
           restrict(
@@ -1252,7 +1246,7 @@ fn expr(
             span,
             "annotate the tuple's type so its element can be typed",
           )
-        t -> Error(bug(cx.m, span, "tuple index on " <> show(st, t)))
+        t -> Error(ill_typed(cx.m, span, "tuple index on " <> show(st, t)))
       }
     }
     g.Call(span, f, args) -> {
@@ -1366,7 +1360,7 @@ fn value_global(
       Ok(gl) -> Ok(#(global, gl))
       Error(_) ->
         case dict.has_key(env.mods, names.split(global).0) {
-          True -> Error(bug(m, span, "unknown value " <> global))
+          True -> Error(ill_typed(m, span, "unknown value " <> global))
           False ->
             Error(finding(
               m,
@@ -1381,7 +1375,7 @@ fn value_global(
   case module {
     Some(alias) ->
       case alias_module(m, alias) {
-        Error(_) -> Error(bug(m, span, "unknown module " <> alias))
+        Error(_) -> Error(ill_typed(m, span, "unknown module " <> alias))
         Ok(mm) -> {
           let global = mm <> "." <> name
           case list.any(m.imports.values, fn(u) { u.1 == global }) {
@@ -1537,7 +1531,7 @@ fn capture(
         st,
       ))
     }
-    _ -> Error(bug(cx.m, span, "a capture is no call"))
+    _ -> Error(ill_typed(cx.m, span, "a capture is no call"))
   }
 }
 
@@ -1575,7 +1569,8 @@ fn field(
                   <> " has at the same place; match the variant with case",
               ))
           }
-        Error(_) -> Error(bug(cx.m, span, "field " <> label <> " of " <> type_))
+        Error(_) ->
+          Error(ill_typed(cx.m, span, "field " <> label <> " of " <> type_))
       }
     Meta(_) ->
       Error(finding(
@@ -1584,7 +1579,8 @@ fn field(
         span,
         "annotate the record's type so ." <> label <> " can be typed",
       ))
-    t -> Error(bug(cx.m, span, "field " <> label <> " of " <> show(st, t)))
+    t ->
+      Error(ill_typed(cx.m, span, "field " <> label <> " of " <> show(st, t)))
   }
 }
 
@@ -1661,7 +1657,7 @@ fn update(
         }
       }
     }
-    _ -> Error(bug(cx.m, span, ctor <> " is not a constructor"))
+    _ -> Error(ill_typed(cx.m, span, ctor <> " is not a constructor"))
   }
 }
 
@@ -1675,7 +1671,7 @@ fn shorthand(
   case dict.get(cx.scope, label) {
     Ok(t) -> expect(cx, st, span, want, t)
     Error(_) ->
-      Error(bug(cx.m, span, "shorthand " <> label <> " names no variable"))
+      Error(ill_typed(cx.m, span, "shorthand " <> label <> " names no variable"))
   }
 }
 
@@ -1977,7 +1973,7 @@ fn apply(
   })
   use placed <- result.try(
     place(labels, slots)
-    |> result.replace_error(bug(
+    |> result.replace_error(ill_typed(
       cx.m,
       span,
       "arguments do not fit the parameters",
@@ -2159,7 +2155,7 @@ fn block(
     result.map(r, fn(p) { #(#([s, ..p.0.0], p.0.1), p.1) })
   }
   case stmts {
-    [] -> Error(bug(cx.m, span, "empty block"))
+    [] -> Error(ill_typed(cx.m, span, "empty block"))
     [g.Expression(e)] -> {
       use #(x, st) <- result.map(infer(cx, st, e))
       #(#([ir.Do(x)], x.ty), st)
@@ -2369,7 +2365,7 @@ fn pattern(
                       )
                     }
                     [] ->
-                      Error(bug(
+                      Error(ill_typed(
                         cx.m,
                         span,
                         "too many fields in pattern " <> ctor,
@@ -2404,7 +2400,7 @@ fn pattern(
             st,
           )
         }
-        _ -> Error(bug(cx.m, span, ctor <> " is not a constructor"))
+        _ -> Error(ill_typed(cx.m, span, ctor <> " is not a constructor"))
       }
     }
   }

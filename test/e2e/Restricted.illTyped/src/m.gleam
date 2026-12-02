@@ -1,0 +1,75 @@
+//// `decide` emits `Seen` with a String where the event holds an Int, which `gleam build` rejects and
+//// `gleam run -m tazuna` does not compile.
+
+import tazuna.{type CommandContext}
+import tazuna/table.{type Table}
+
+pub type Records {
+  Records(seen: Table(Int, Int))
+}
+
+pub type Event {
+  Seen(value: Int)
+}
+
+pub type Caller {
+  User
+}
+
+pub fn spec() -> tazuna.Spec {
+  tazuna.spec(services: [tazuna.erase_service(watcher())], externals: [])
+}
+
+pub fn model() -> tazuna.Model {
+  tazuna.model(resource_limit: 50_000_000, budgets: [], scopes: [
+    tazuna.scope(
+      service: watcher(),
+      collections_at_most: 1,
+      bounds: [
+        tazuna.bound(
+          of: tazuna.table_field(fn(records: Records) { records.seen }),
+          at_most: 2,
+        ),
+      ],
+      steps: 5,
+      explore: tazuna.explore(depth: 0, states: 1, waits: [], values: []),
+    ),
+  ])
+}
+
+fn watcher() -> tazuna.Service(Records) {
+  tazuna.service(
+    name: "watcher",
+    init: Records(seen: table.new()),
+    apply: apply,
+    subscribes: [],
+    declares: [tazuna.declare_command(see())],
+    machines: [],
+    reactions: [],
+    invariants: invariants,
+    responses: [],
+    cascade: 1,
+    scenarios: [],
+  )
+}
+
+fn apply(ctx: tazuna.ApplyContext(Records), event: Event) -> Records {
+  let records = ctx.records
+  case event {
+    Seen(n) -> Records(seen: table.insert(records.seen, n, n))
+  }
+}
+
+fn see() -> tazuna.Command(Records, Event, Caller, Int, tazuna.Never) {
+  tazuna.command(
+    name: "see",
+    callers: [tazuna.Outside(User)],
+    accepts: fn(_n: Int) { [] },
+    decide: fn(ctx: CommandContext(Records, Caller, Int)) { Ok([Seen("one")]) },
+    ensures: fn(_ctx, _records) { [] },
+  )
+}
+
+fn invariants(records: Records) -> tazuna.Rules {
+  [#("in step", table.size(records.seen) <= 2)]
+}
