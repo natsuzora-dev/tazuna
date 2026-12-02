@@ -125,17 +125,17 @@ def _root_.Tazuna.Explore.FieldValues.json : FieldValues → Json
   | .strs path s => sourcesJson (fun x => Json.str x.1) path "String" s
   | .dates path s => sourcesJson Lean.toJson path "Date" s
 
-/-- An explore line's scope. The waits print ascending and the input kinds by their text, not in the order the model
-writes them. -/
-def exploreScope (name : String) (T : List TypeDecl) (v : ServiceV) (tries : Tries) (c : Coverage)
-    (uses : List TimeUse) : List (String × Json) :=
+/-- An explore line's scope: the written bounds as prove's lines print them (`writtenFields`), which bound the states
+explore keeps and the collections its inputs hold. The waits print ascending and the input kinds by their text, not in
+the order the model writes them. -/
+def exploreScope (name : String) (T : List TypeDecl) (v : ServiceV) (b : BoundsV v.records) (tries : Tries)
+    (c : Coverage) (uses : List TimeUse) : List (String × Json) :=
   let sc := tries.scope
   [("model", Json.str name), ("depth", Lean.toJson c.depth), ("stopped", Json.str c.stopped.name),
     ("exploreDepth", Lean.toJson sc.exploreDepth),
     ("exploreStates", Lean.toJson sc.exploreStates),
-    ("waits", Json.arr (((sc.waits.mergeSort (· ≤ ·)).eraseDups).map Lean.toJson).toArray),
-    ("collectionsAtMost", Lean.toJson sc.collectionsAtMost),
-    ("values", Json.arr ((kindValues T tries v).filterMap fun (k, fs, ids) =>
+    ("waits", Json.arr (((sc.waits.mergeSort (· ≤ ·)).eraseDups).map Lean.toJson).toArray)] ++ writtenFields b ++
+  [("values", Json.arr ((kindValues T tries v).filterMap fun (k, fs, ids) =>
       let fs := fs.filter (!·.empty)
       if fs.isEmpty && ids == 0 then none
       else some (Json.mkObj [("input", Json.str k), ("fields", Json.arr (fs.map (·.json)).toArray),
@@ -268,7 +268,7 @@ def exploreStage (cm : CheckedModel) (name dir : String) (opts : Options) (runSt
     let cov := found.coverage
     states := states + cov.levels.sum
     transitions := transitions + cov.transitions
-    let scope := exploreScope name c.T v tries cov (timeUses v)
+    let scope := exploreScope name c.T v sv.b tries cov (timeUses v)
     let common (t : Target) := [("service", Json.str v.name), targetField c.spec v.name t]
     let chk := c.checked v sv.mem
     let assumes (texts : List String) := ("assumes", Json.arr ((texts ++ v.firingTexts).map Json.str).toArray)
