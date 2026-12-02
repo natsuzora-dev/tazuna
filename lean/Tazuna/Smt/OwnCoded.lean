@@ -58,12 +58,12 @@ variable {L : Layout} {T : List TypeDecl} {v : ServiceV}
 /-- What the commute lines say of a waiting own effect's step from a state that fits the slots: where each line reads
 proved, or within the bounds and the step fits, each own effect the step queues is coded. -/
 theorem queued_at {P : List AnySite} (chk : Checked P T v) (hL : SortedLayout L)
-    (senv : ServiceEnv L v (shapes v))
+    (senv : ServiceEnv L v (shapes v)) {coded : StateCoded L v}
     {a0 : Step.Acc v} (hkeys : Step.KeysOk T a0.state) (hW : Within L (shapes v) a0.state)
     (hinv : Step.PendingInv P a0.state) (hsupp : Step.StateSupp a0.state) (hqk : Step.QueueOk P a0)
     {x : OwnEffectV v.event} (hx : ∃ z, RelV L (.dsl .effect [v.event]) (EffectV.own x) z)
     (hreach : x.Reach P) (hbx : OwnEffectV.Rel (PartialBijection.below a0.state.fresh) x x)
-    (hcf : ∀ p ∈ L.commutePlaces v.event, CommuteOk L T P v senv (ownFits L.count T a0.state x) p) :
+    (hcf : ∀ p ∈ L.commutePlaces v.event, CommuteOk L T P v senv coded (ownFits L.count T a0.state x) p) :
     ∀ b, Step.runOwn T a0 x = .ok b → ∃ os, b.own = a0.own ++ os ∧ ∀ y ∈ os, ∃ z, RelV L (.dsl .effect [v.event]) (EffectV.own y) z := by
   obtain ⟨M0, Mw, -, hbase, hM, hsel, hS, hx1, hx2⟩ := commute_model hL hkeys hW hx hx
   obtain ⟨p, hp, ht1, ht2⟩ := commute_kinds senv hx1 hx2
@@ -98,11 +98,11 @@ theorem queued_at {P : List AnySite} (chk : Checked P T v) (hL : SortedLayout L)
 
 /-- A cascade's step keeps every waiting own effect coded where the commute lines speak for it (`queued_at`). -/
 theorem coded_step {P : List AnySite} (chk : Checked P T v) (hL : SortedLayout L)
-    (senv : ServiceEnv L v (shapes v))
+    (senv : ServiceEnv L v (shapes v)) {coded : StateCoded L v}
     {a : Step.Acc v} (hkeys : Step.KeysOk T a.state) (hW : Within L (shapes v) a.state) (hinv : Step.PendingInv P a.state)
     (hsupp : Step.BelowCounter a) (hqk : Step.QueueOk P a)
     (hc : QueueCoded L a) {i : Nat} (hi : i < a.own.length)
-    (hcf : ∀ p ∈ L.commutePlaces v.event, CommuteOk L T P v senv (ownFits L.count T a.state a.own[i]) p)
+    (hcf : ∀ p ∈ L.commutePlaces v.event, CommuteOk L T P v senv coded (ownFits L.count T a.state a.own[i]) p)
     {d : Step.Acc v} (hd : Step.runOwn T { a with own := a.own.eraseIdx i } a.own[i] = .ok d) : QueueCoded L d := by
   have hmem : a.own[i] ∈ a.own := List.getElem_mem hi
   have hq' : Step.QueueOk P { a with own := a.own.eraseIdx i } := fun x hx => hqk x (List.mem_of_mem_eraseIdx hx)

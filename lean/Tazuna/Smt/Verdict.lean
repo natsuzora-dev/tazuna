@@ -565,7 +565,7 @@ def StepFits (L : Layout) (T : List TypeDecl) (P : List AnySite) (v : ServiceV) 
     instChecksFit L.count s.records s.now s.machines ∧ stepFits L.count L.written T (shapes v) s x
 
 section
-variable {L : Layout} {T : List TypeDecl} {M : Model} {v : ServiceV}
+variable {L : Layout} {T : List TypeDecl} {M : Model} {v : ServiceV} {coded : StateCoded L v}
 
 theorem codesFit_of_decode {shs : List (PendingShape v.event)} {n : Nat} {hc : v.caller.isData = true}
     {inp : SymInput v shs n} {x : Input v} (hx : inp.decode M L hc = some x) (h : kindCodesFit L.count x.kind) :
@@ -595,7 +595,7 @@ theorem sites_of_decode {P : List AnySite} (senv : ServiceEnv L v (shapes v)) {S
 right shape whose names are below its counter and to an input, in the case the questions ask about. -/
 theorem stepAsk_context {P : List AnySite} (chk : Checked P T v)
     (senv : ServiceEnv L v (shapes v)) {inp : SymInput v (shapes v) senv.nT} {a : StepAsk v inp.stepKind}
-    (ha : stepAsk L T P v senv inp = .ok a)
+    (ha : stepAsk L T P v senv coded inp = .ok a)
     {s : State v} (hS : (SymState.vars (v := v) 0).decode M L T (shapes v) = some s)
     (hinv : Step.PendingInv P s) (hsupp : Step.StateSupp s) (hkeys : Step.KeysOk T s)
     {hc : v.caller.isData = true} {x : Input v} (hx : inp.decode M L hc = some x)
@@ -603,9 +603,9 @@ theorem stepAsk_context {P : List AnySite} (chk : Checked P T v)
     (hsb : L.written.state s = true) (hxb : L.written.input x = true) (X : List Term) :
     ∀ c ∈ (a.script X).context, Holds M c := by
   have ok := stepAsk_ok ha
-  obtain ⟨ctx, iwf, shape, hctx, hiwf, hshape, hcx⟩ := ok.context
+  obtain ⟨iwf, shape, hiwf, hshape, hcx⟩ := ok.context
   have hR := decode_state hS
-  have hc := stateContext_holds chk hctx hS hinv.below hsupp
+  have hc := stateContext_holds chk coded hS hinv.below hsupp
   intro c hc'
   simp only [StepAsk.script, hcx, List.mem_append, asking, List.mem_filter, List.mem_cons, List.not_mem_nil,
     or_false] at hc'
@@ -633,7 +633,7 @@ theorem stepAsk_own {k : StepKind} {a : StepAsk v k} {X : List Term}
 
 /-- The side conditions of an input kind's questions hold the step's codes and sites. -/
 theorem stepAsk_side {P : List AnySite} {senv : ServiceEnv L v (shapes v)} {inp : SymInput v (shapes v) senv.nT}
-    {a : StepAsk v inp.stepKind} (ha : stepAsk L T P v senv inp = .ok a) (h : Holds M a.side) :
+    {a : StepAsk v inp.stepKind} (ha : stepAsk L T P v senv coded inp = .ok a) (h : Holds M a.side) :
     Holds M a.t.codes ∧ Holds M a.t.sites := by
   obtain ⟨_, _, _, _, -, -, -, hsd⟩ := (stepAsk_ok ha).invariants
   rw [hsd] at h
@@ -643,7 +643,7 @@ theorem stepAsk_side {P : List AnySite} {senv : ServiceEnv L v (shapes v)} {inp 
 /-- Where the side conditions hold at a decoded state, the invariants' terms hold exactly when every invariant holds
 there. -/
 theorem StepAskOk.held_iff {P : List AnySite} (chk : Checked P T v) {senv : ServiceEnv L v (shapes v)}
-    {inp : SymInput v (shapes v) senv.nT} {a : StepAsk v inp.stepKind} (ok : StepAskOk L T P v senv inp a)
+    {inp : SymInput v (shapes v) senv.nT} {a : StepAsk v inp.stepKind} (ok : StepAskOk L T P v senv coded inp a)
     {s : State v} (hS : (SymState.vars (v := v) 0).decode M L T (shapes v) = some s) (hside : Holds M a.side) :
     Holds M a.held ↔ Step.invariants s = [] := by
   obtain ⟨rules, ci, checks, ck, hrules, hchecks, hheld, hsd⟩ := ok.invariants
@@ -672,7 +672,7 @@ model there or the step fits the slots, the side conditions, the invariants' ter
 and the step's terms say what the step from the state on the input does. -/
 theorem stepAsk_step {P : List AnySite} (chk : Checked P T v)
     (senv : ServiceEnv L v (shapes v)) {inp : SymInput v (shapes v) senv.nT} {a : StepAsk v inp.stepKind}
-    (ha : stepAsk L T P v senv inp = .ok a)
+    (ha : stepAsk L T P v senv coded inp = .ok a)
     {s : State v} (hS : (SymState.vars (v := v) 0).decode M L T (shapes v) = some s)
     (hinv : Step.PendingInv P s) (hsupp : Step.StateSupp s) (hkeys : Step.KeysOk T s) (hheld : Step.invariants s = [])
     {hc : v.caller.isData = true} {x : Input v} (hx : inp.decode M L hc = some x)
@@ -714,7 +714,7 @@ theorem stepAsk_step {P : List AnySite} (chk : Checked P T v)
 conditions, the invariants' terms and the step's condition hold, so the goal does not. -/
 theorem stepAsk_goal {P : List AnySite} (chk : Checked P T v)
     (senv : ServiceEnv L v (shapes v)) {inp : SymInput v (shapes v) senv.nT} {a : StepAsk v inp.stepKind}
-    (ha : stepAsk L T P v senv inp = .ok a)
+    (ha : stepAsk L T P v senv coded inp = .ok a)
     {s : State v} (hS : (SymState.vars (v := v) 0).decode M L T (shapes v) = some s)
     (hinv : Step.PendingInv P s) (hsupp : Step.StateSupp s) (hkeys : Step.KeysOk T s)
     {hc : v.caller.isData = true} {x : Input v} (hx : inp.decode M L hc = some x)
@@ -732,14 +732,15 @@ theorem stepAsk_goal {P : List AnySite} (chk : Checked P T v)
   · exact hna hg
 
 /-- An input kind's bound question is built and has no model, or `F` holds: what every line rests the step's fit on. -/
-def BoundLine (L : Layout) (T : List TypeDecl) (P : List AnySite) (v : ServiceV) (senv : ServiceEnv L v (shapes v)) (F : Prop)
+def BoundLine (L : Layout) (T : List TypeDecl) (P : List AnySite) (v : ServiceV) (senv : ServiceEnv L v (shapes v))
+    (coded : StateCoded L v) (F : Prop)
     (inp : SymInput v (shapes v) senv.nT) : Prop :=
-  ∃ a, stepAsk L T P v senv inp = .ok a ∧ (Unsat L a.bound ∨ F)
+  ∃ a, stepAsk L T P v senv coded inp = .ok a ∧ (Unsat L a.bound ∨ F)
 
 /-- The questions of an input kind open with its bound question. -/
 theorem questions_bound {P : List AnySite} {senv : ServiceEnv L v (shapes v)} {inp : SymInput v (shapes v) senv.nT}
-    {gs : List FaultTarget} {qs : List (Question v (shapes v) senv.nT)} (hq : questions L T P v senv inp = .ok (gs, qs)) :
-    ∃ a, stepAsk L T P v senv inp = .ok a ∧ ∃ q ∈ qs, q.target = none ∧ q.ask = a.bound := by
+    {gs : List FaultTarget} {qs : List (Question v (shapes v) senv.nT)} (hq : questions L T P v senv coded inp = .ok (gs, qs)) :
+    ∃ a, stepAsk L T P v senv coded inp = .ok a ∧ ∃ q ∈ qs, q.target = none ∧ q.ask = a.bound := by
   simp only [questions] at hq
   obtain ⟨a, ha, hq⟩ := bind_ok.1 hq
   cases pure_ok.1 hq
@@ -751,8 +752,9 @@ question about a target that meets `g`, and it satisfies the kind's bound questi
 covers. -/
 theorem question_fault {P : List AnySite} (chk : Checked P T v)
     (senv : ServiceEnv L v (shapes v)) (inp : SymInput v (shapes v) senv.nT)
-    {gs : List FaultTarget} {qs : List (Question v (shapes v) senv.nT)} (hq : questions L T P v senv inp = .ok (gs, qs))
-    {a : StepAsk v inp.stepKind} (ha : stepAsk L T P v senv inp = .ok a)
+    {gs : List FaultTarget} {qs : List (Question v (shapes v) senv.nT)} (hq : questions L T P v senv coded inp = .ok
+    (gs, qs))
+    {a : StepAsk v inp.stepKind} (ha : stepAsk L T P v senv coded inp = .ok a)
     {s : State v} (hS : (SymState.vars (v := v) 0).decode M L T (shapes v) = some s)
     (hinv : Step.PendingInv P s) (hsupp : Step.StateSupp s) (hkeys : Step.KeysOk T s) (hheld : Step.invariants s = [])
     {hc : v.caller.isData = true} {x : Input v} (hx : inp.decode M L hc = some x)
@@ -776,7 +778,7 @@ the case the questions ask about, the step's codes, the cascade's codes and the 
 stays within the bounds. -/
 theorem bound_cond {P : List AnySite} (chk : Checked P T v)
     (senv : ServiceEnv L v (shapes v)) (inp : SymInput v (shapes v) senv.nT)
-    {a : StepAsk v inp.stepKind} (ha : stepAsk L T P v senv inp = .ok a)
+    {a : StepAsk v inp.stepKind} (ha : stepAsk L T P v senv coded inp = .ok a)
     {s : State v} (hS : (SymState.vars (v := v) 0).decode M L T (shapes v) = some s)
     (hinv : Step.PendingInv P s) (hsupp : Step.StateSupp s) (hkeys : Step.KeysOk T s) (hheld : Step.invariants s = [])
     {hc : v.caller.isData = true} {x : Input v} (hx : inp.decode M L hc = some x)

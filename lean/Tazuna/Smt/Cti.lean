@@ -33,7 +33,7 @@ theorem pendingOf_reach {P : List AnySite} (hv : v.Reach P) : (shs : List (Pendi
   | sh :: _, h, id, .inl fx => shape_reach hv (h sh (List.mem_cons_self ..)) id fx
   | _ :: shs, h, id, .inr y => pendingOf_reach hv shs (fun sh hs => h sh (List.mem_cons_of_mem _ hs)) id y
 
-variable {M : Model} {L : Layout} {T : List TypeDecl}
+variable {M : Model} {L : Layout} {T : List TypeDecl} {coded : StateCoded L v}
 
 /-- A decoded state whose wire ids are below the next one keeps the step invariant: its pending requests come from a
 table, so their ids differ, and from the service's shapes, so they reach only the program's sites. -/
@@ -62,22 +62,22 @@ theorem decode_inv {P : List AnySite} (hv : v.Reach P) {s : State v} (hS : (SymS
 and the state keeps the step invariant, every invariant holds there, and the step from it is the one the question's
 terms say. -/
 theorem ask_sound {P : List AnySite} (chk : Checked P T v) (senv : ServiceEnv L v (shapes v))
-    {inp : SymInput v (shapes v) senv.nT} {a : StepAsk v inp.stepKind} (ha : stepAsk L T P v senv inp = .ok a) {goal : Term}
+    {inp : SymInput v (shapes v) senv.nT} {a : StepAsk v inp.stepKind} (ha : stepAsk L T P v senv coded inp = .ok a) {goal : Term}
     (hM : ∀ c ∈ (a.ask goal).script.asserts, Holds M c)
     {s : State v} (hS : (SymState.vars (v := v) 0).decode M L T (shapes v) = some s)
     {hc : v.caller.isData = true} {x : Input v} (hx : inp.decode M L hc = some x) :
     Step.PendingInv P s ∧ Step.invariants s = [] ∧ Holds M goal ∧ a.t.out.Rel M L T (shapes v) s x (step T v s x) := by
   have ok := stepAsk_ok ha
-  obtain ⟨ctx, _, _, hctx, -, -, hcx⟩ := ok.context
+  obtain ⟨_, _, -, -, hcx⟩ := ok.context
   have hA := fun c (h : c ∈ a.base.context ++ [a.side, a.held, a.t.cond, goal]) =>
     hM c (by simpa [TypedScript.script, StepAsk.ask, StepAsk.script] using h)
-  have hbelowH := hA ctx.below (by simp [hcx])
+  have hbelowH := hA (stateContext coded).below (by simp [hcx])
   have hcaseH := hA a.t.out.case (by simp [hcx])
   have hside := hA a.side (by simp)
   have hcond := hA a.t.cond (by simp)
   obtain ⟨hcodes, hsites⟩ := stepAsk_side ha hside
   have hR := decode_state hS
-  have hinv := decode_inv chk.reach hS ((pendingBelow_iff hR.pending hR.nextId (stateContext_ok hctx).2.1).1 hbelowH)
+  have hinv := decode_inv chk.reach hS ((pendingBelow_iff hR.pending hR.nextId (stateContext_ok coded).2.1).1 hbelowH)
   exact ⟨hinv, (ok.held_iff chk hS hside).1 (hA a.held (by simp)), hA goal (by simp),
     ((step_encode chk senv hR hinv hx ok.step).2 hcodes hsites hcaseH).2.1 hcond⟩
 
@@ -87,7 +87,7 @@ one the question's terms say. So the state, step, outcome and broken rules `prov
 values are the solver's counterexample. -/
 theorem cti_sound {P : List AnySite} (chk : Checked P T v) (senv : ServiceEnv L v (shapes v))
     (inp : SymInput v (shapes v) senv.nT) {gs : List FaultTarget} {qs : List (Question v (shapes v) senv.nT)}
-    (hq : questions L T P v senv inp = .ok (gs, qs)) {q : Question v (shapes v) senv.nT} (hmem : q ∈ qs)
+    (hq : questions L T P v senv coded inp = .ok (gs, qs)) {q : Question v (shapes v) senv.nT} (hmem : q ∈ qs)
     {g : FaultTarget} (hg : q.target = some g) (hM : ∀ a ∈ q.script.asserts, Holds M a)
     {s : State v} (hS : (SymState.vars (v := v) 0).decode M L T (shapes v) = some s)
     {hc : v.caller.isData = true} {x : Input v} (hx : inp.decode M L hc = some x) :

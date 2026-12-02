@@ -234,11 +234,12 @@ question, whether the two orders do not commute where everything fits and each e
 (`ownPat`). A target with a kind the
 program never builds (`ownFound`) asserts false: no effect of it exists, so both questions are unsat and no model of
 an effect that does not decode is asked for. -/
-def commuteQuestions (k1 k2 : OwnPlace L v.event) : Except EncodeGap (TypedScript × TypedScript) := do
+def commuteQuestions (coded : StateCoded L v) (k1 k2 : OwnPlace L v.event) :
+    Except EncodeGap (TypedScript × TypedScript) := do
   let S : SymState v := SymState.vars 0
   let n := commuteVar v
   let o ← encodeCommute L T P v senv S (.var n) (.var (n + 1)) k1 k2 (n + 2)
-  let ctx ← stateContext L v S
+  let ctx := stateContext coded
   let tests := [Term.is senv.dE (L.ownCtor v.event k1) (.var n), .is senv.dE (L.ownCtor v.event k2) (.var (n + 1))]
   let w1 ← need (lacksDatas (L.ownsOf v.event)[k1].fields) (ownWf L v.event senv.dE k1 (.var n))
   let w2 ← need (lacksDatas (L.ownsOf v.event)[k2].fields) (ownWf L v.event senv.dE k2 (.var (n + 1)))
@@ -356,7 +357,7 @@ end
 end
 
 section
-variable {M : Model} {L : Layout} {T : List TypeDecl} {v : ServiceV}
+variable {M : Model} {L : Layout} {T : List TypeDecl} {v : ServiceV} {coded : StateCoded L v}
 
 /-- What `commuteSteps` built: `apply`'s code, each step its own kind's from the step before, and the two kinds' codes'
 conditions. -/
@@ -1005,23 +1006,24 @@ theorem commute_codes {P : List AnySite} {senv : ServiceEnv L v (shapes v)} {S :
 (`Layout.alone`), and its bound question is unsat or its codes fit and `F` holds, the fit of the steps the line's scope
 names. The line reads `Prove.withinBounds` either way (`CommuteVerdict`). -/
 def CommuteLine (L : Layout) (T : List TypeDecl) (P : List AnySite) (v : ServiceV) (senv : ServiceEnv L v (shapes v))
-    (F : Prop) (p : OwnPlace L v.event × OwnPlace L v.event) : Prop :=
-  ∃ bq tq, commuteQuestions L T P v senv p.1 p.2 = .ok (bq, tq) ∧ (Unsat L tq ∨ L.alone P v senv p.1 p.2 = true) ∧
+    (coded : StateCoded L v) (F : Prop) (p : OwnPlace L v.event × OwnPlace L v.event) : Prop :=
+  ∃ bq tq, commuteQuestions L T P v senv coded p.1 p.2 = .ok (bq, tq) ∧ (Unsat L tq ∨ L.alone P v senv p.1 p.2 = true) ∧
     (Unsat L bq ∨ CommuteCodesFit L P v p.1 p.2 ∧ F)
 
-theorem CommuteLine.mono {P : List AnySite} {senv : ServiceEnv L v (shapes v)} {F G : Prop} (h : F → G) {p : OwnPlace L v.event × OwnPlace L v.event} :
-    CommuteLine L T P v senv F p → CommuteLine L T P v senv G p
+theorem CommuteLine.mono {P : List AnySite} {senv : ServiceEnv L v (shapes v)} {coded : StateCoded L v} {F G : Prop} (h : F → G) {p : OwnPlace L v.event × OwnPlace L v.event} :
+    CommuteLine L T P v senv coded F p → CommuteLine L T P v senv coded G p
   | ⟨bq, tq, hq, ht, hb⟩ => ⟨bq, tq, hq, ht, hb.imp_right fun ⟨hc, hf⟩ => ⟨hc, h hf⟩⟩
 
 /-- What a listed commute target' line says: its answers (`CommuteLine`), or that it gets no question
 (`Layout.commuteAsk`): the two are alone and answered at different sites, so neither is the other's kind and no step's
 own effect needs the target's bound question. -/
 def CommuteOk (L : Layout) (T : List TypeDecl) (P : List AnySite) (v : ServiceV) (senv : ServiceEnv L v (shapes v))
-    (F : Prop) (p : OwnPlace L v.event × OwnPlace L v.event) : Prop :=
-  CommuteLine L T P v senv F p ∨ L.commuteAsk P v senv p.1 p.2 = .none
+    (coded : StateCoded L v) (F : Prop) (p : OwnPlace L v.event × OwnPlace L v.event) : Prop :=
+  CommuteLine L T P v senv coded F p ∨ L.commuteAsk P v senv p.1 p.2 = .none
 
 theorem CommuteOk.mono {P : List AnySite} {senv : ServiceEnv L v (shapes v)} {F G : Prop} (h : F → G)
-    {p : OwnPlace L v.event × OwnPlace L v.event} : CommuteOk L T P v senv F p → CommuteOk L T P v senv G p :=
+    {p : OwnPlace L v.event × OwnPlace L v.event} :
+    CommuteOk L T P v senv coded F p → CommuteOk L T P v senv coded G p :=
   Or.imp_left (CommuteLine.mono h)
 
 /-- An own effect is answered at the site of the own kind whose variant codes it. -/
@@ -1108,7 +1110,7 @@ so an unsat bound question makes the codes and the condition hold, and an unsat 
 that agree. -/
 theorem commute_unfold {P : List AnySite} (chk : Checked P T v) (hL : SortedLayout L)
     (senv : ServiceEnv L v (shapes v))
-    {k1 k2 : OwnPlace L v.event} {bq tq : TypedScript} (hq : commuteQuestions L T P v senv k1 k2 = .ok (bq, tq))
+    {k1 k2 : OwnPlace L v.event} {bq tq : TypedScript} (hq : commuteQuestions L T P v senv coded k1 k2 = .ok (bq, tq))
     (hM : ∀ n (h : n < bq.tys.length), VarSorted L bq.tys[n] (M.vars n))
     (hsel : LayoutSorted L bq.tys M) {s : State v}
     (hS : (SymState.vars (v := v) 0).decode M L T (shapes v) = some s)
@@ -1125,7 +1127,6 @@ theorem commute_unfold {P : List AnySite} (chk : Checked P T v) (hL : SortedLayo
         x2.Fits (sendPat P (stepInputs v (shapes v) senv.nT (stateWidth v)) x2.site) →
         Holds M o.codes → Holds M o.cond → ¬ Holds M o.viol) := by
   obtain ⟨o, ho, hq⟩ := bind_ok.1 hq
-  obtain ⟨ctx, hctx, hq⟩ := bind_ok.1 hq
   obtain ⟨w1, hw1, hq⟩ := bind_ok.1 hq
   obtain ⟨w2, hw2, hq⟩ := bind_ok.1 hq
   obtain ⟨n1, hn1, hq⟩ := bind_ok.1 hq
@@ -1138,8 +1139,9 @@ theorem commute_unfold {P : List AnySite} (chk : Checked P T v) (hL : SortedLayo
   have hR := decode_state hS
   have hf1 := ownFound_of_reach senv.hE hx1 ht1 hreach1
   have hf2 := ownFound_of_reach senv.hE hx2 ht2 hreach2
-  have hc := stateContext_holds chk hctx hS hbelow hsupp
-  have hpre : ∀ a ∈ [ctx.wf, ctx.below, ctx.names] ++ [Term.is senv.dE (L.ownCtor v.event k1) (.var (commuteVar v)),
+  have hc := stateContext_holds chk coded hS hbelow hsupp
+  have hpre : ∀ a ∈ [(stateContext coded).wf, (stateContext coded).below,
+      (stateContext coded).names] ++ [Term.is senv.dE (L.ownCtor v.event k1) (.var (commuteVar v)),
       .is senv.dE (L.ownCtor v.event k2) (.var (commuteVar v + 1))] ++ [w1, w2, n1, n2, np] ++
       (if ownFound P L v.event k1 && ownFound P L v.event k2 then [] else [Term.bool false]) ++
       asking [boundsT L (SymState.vars (v := v) 0).records (SymState.vars (v := v) 0).machines], Holds M a := by
@@ -1194,12 +1196,13 @@ theorem commute_kinds (senv : ServiceEnv L v (shapes v)) {x1 x2 : OwnEffectV v.e
 
 /-- The variables of a commute target's questions: the state's and the effects', then Int's up to the last index
 variable of its encoding. -/
-theorem commuteQuestions_tys {P : List AnySite} {senv : ServiceEnv L v (shapes v)} {k1 k2 : OwnPlace L v.event}
-    {bq tq : TypedScript} (hq : commuteQuestions L T P v senv k1 k2 = .ok (bq, tq)) :
+theorem commuteQuestions_tys {P : List AnySite} {senv : ServiceEnv L v (shapes v)} {coded : StateCoded L v}
+    {k1 k2 : OwnPlace L v.event}
+    {bq tq : TypedScript} (hq : commuteQuestions L T P v senv coded k1 k2 = .ok (bq, tq)) :
     ∃ o, encodeCommute L T P v senv (SymState.vars 0) (.var (commuteVar v)) (.var (commuteVar v + 1)) k1 k2
       (commuteVar v + 2) = .ok o ∧ bq.tys = commuteQTys v o.w ∧ tq.tys = commuteQTys v o.w := by
   obtain ⟨o, ho, hq⟩ := bind_ok.1 hq
-  iterate 8 obtain ⟨_, -, hq⟩ := bind_ok.1 hq
+  iterate 7 obtain ⟨_, -, hq⟩ := bind_ok.1 hq
   cases pure_ok.1 hq
   exact ⟨o, ho, rfl, rfl⟩
 
@@ -1232,7 +1235,8 @@ leaves only orders that agree. -/
 theorem commute_sound {P : List AnySite} (chk : Checked P T v) (hv : v.Equivariant)
     (hL : SortedLayout L) (senv : ServiceEnv L v (shapes v))
     {a0 : Step.Acc v} {x1 x2 : OwnEffectV v.event} {k1 k2 : OwnPlace L v.event}
-    (hl : CommuteLine L T P v senv (CommuteFits L.count T a0 x1 x2) (k1, k2)) (hna : L.alone P v senv k1 k2 = false)
+    (hl : CommuteLine L T P v senv coded (CommuteFits L.count T a0 x1 x2) (k1, k2))
+    (hna : L.alone P v senv k1 k2 = false)
     {M0 : Model} {Mw : Nat → (Nat → Nat) → Model} (hfam : ∀ w, commuteVar v + 2 ≤ w → WitFamily w (Mw w))
     (hbase : ∀ w ws n, n < commuteVar v + 2 → (Mw w ws).vars n = M0.vars n)
     (hM : ∀ w ws n (h : n < (commuteQTys v w).length), VarSorted L (commuteQTys v w)[n] ((Mw w ws).vars n))

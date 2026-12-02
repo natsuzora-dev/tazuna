@@ -83,6 +83,36 @@ def HasDsl (L : Layout) : Dsl → List Ty → Prop
 /-- Every datatype a value of the type is coded with is in the layout, an effect type's included. -/
 abbrev Has (L : Layout) (t : Ty) : Prop := HasWith L (HasDsl L) t
 
+section
+variable {L : Layout} {D : Dsl → List Ty → Prop} [∀ k a, Decidable (D k a)]
+
+mutual
+/-- Whether the layout holds a type's datatypes is decided, so a layout built outside a checked service's own can be
+tested before its questions are built. -/
+instance decHasWith : (t : Ty) → Decidable (HasWith L D t)
+  | .tuple ts => have := decHasWiths ts; by unfold HasWith; infer_instance
+  | .adt i a vs => have := decHasWithss vs; by unfold HasWith; infer_instance
+  | .id => by unfold HasWith; infer_instance
+  | .list t => have := decHasWith t; by unfold HasWith; infer_instance
+  | .bag t => have := decHasWith t; by unfold HasWith; infer_instance
+  | .table k v => have := decHasWith k; have := decHasWith v; by unfold HasWith; infer_instance
+  | .fn ps r => have := decHasWiths ps; have := decHasWith r; by unfold HasWith; infer_instance
+  | .dsl k a => by unfold HasWith; infer_instance
+  | .int | .str | .point _ | .param _ | .span | .bool => by unfold HasWith; infer_instance
+instance decHasWiths : (ts : List Ty) → Decidable (HasWiths L D ts)
+  | [] => by unfold HasWiths; infer_instance
+  | t :: ts => have := decHasWith t; have := decHasWiths ts; by unfold HasWiths; infer_instance
+instance decHasWithss : (vs : List (List Ty)) → Decidable (HasWithss L D vs)
+  | [] => by unfold HasWithss; infer_instance
+  | ts :: vs => have := decHasWiths ts; have := decHasWithss vs; by unfold HasWithss; infer_instance
+end
+
+end
+
+instance decHasDsl (L : Layout) : (k : Dsl) → (a : List Ty) → Decidable (HasDsl L k a)
+  | .effect, [e] => by unfold HasDsl; infer_instance
+  | k, a => by unfold HasDsl; split <;> infer_instance
+
 mutual
 theorem HasWith.mono {L L' : Layout} (h : Le L L') {D D' : Dsl → List Ty → Prop} (hD : ∀ k a, D k a → D' k a) : (t : Ty) → HasWith L D t → HasWith L' D' t
   | .tuple ts, ⟨a, b⟩ => ⟨HasWiths.mono h hD ts a, by obtain ⟨x, hx⟩ := Option.isSome_iff_exists.1 b; simp [find?_le h hx]⟩

@@ -48,6 +48,9 @@ def CheckedModel.services (cm : CheckedModel) : List (CheckedService cm.checked)
 
 abbrev CheckedService.L {c : CheckedSpec} (s : CheckedService c) : Layout := Layout.ofService s.v s.b
 
+theorem CheckedService.coded {c : CheckedSpec} (s : CheckedService c) : StateCoded s.L s.v :=
+  stateCoded_ofService c.program.defs (c.checked s.v s.mem)
+
 theorem CheckedService.callerData {c : CheckedSpec} (s : CheckedService c) : s.v.caller.isData = true :=
   (c.checked s.v s.mem).callerData
 

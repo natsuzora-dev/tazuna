@@ -359,7 +359,7 @@ def initFits (L : Layout) (v : ServiceV) : Bool :=
   (embedState L (Step.State.init v) (noPending (shapes v))).isSome && L.written.state (Step.State.init v)
 
 section
-variable {L : Layout} {v : ServiceV} {T : List TypeDecl} {P : List AnySite}
+variable {L : Layout} {v : ServiceV} {T : List TypeDecl} {P : List AnySite} {coded : StateCoded L v}
 
 theorem within_init (h : initFits L v = true) : Within L (shapes v) (Step.State.init v) := by
   simp only [initFits, Bool.and_eq_true] at h
@@ -422,7 +422,7 @@ theorem inputs_fit (chk : Checked P T v) (hin : inputsFit L v = true) {s : State
 the bounds, on any input, leaves a state within them. -/
 theorem within_step (chk : Checked P T v) (senv : ServiceEnv L v (shapes v))
     (hin : inputsFit L v = true)
-    (hb : ∀ inp ∈ proveInputs v (shapes v) senv.nT (stateWidth v), BoundLine L T P v senv False inp)
+    (hb : ∀ inp ∈ proveInputs v (shapes v) senv.nT (stateWidth v), BoundLine L T P v senv coded False inp)
     {s : State v} (hinv : Step.PendingInv P s) (hsupp : Step.StateSupp s) (hheld : Step.invariants s = [])
     (hkeys : Step.KeysOk T s) (hW : Within L (shapes v) s) (x : Input v) (hxb : L.written.input x = true) :
     Within L (shapes v) (step T v s x).state := by
@@ -445,7 +445,7 @@ where the initial state is, every input within the written bounds fits, and ever
 model. -/
 theorem run_within (chk : Checked P T v) (he : v.Equivariant) (senv : ServiceEnv L v (shapes v))
     (hin : inputsFit L v = true)
-    (hb : ∀ inp ∈ proveInputs v (shapes v) senv.nT (stateWidth v), BoundLine L T P v senv False inp)
+    (hb : ∀ inp ∈ proveInputs v (shapes v) senv.nT (stateWidth v), BoundLine L T P v senv coded False inp)
     (hinit : Step.invariants (Step.State.init v) = []) (h0 : initFits L v = true) (is : List (Input v))
     (hvalid : Step.ValidRun T (Step.State.init v) is) (hib : ∀ y ∈ is, L.written.input y = true) :
     Within L (shapes v) (run T v (Step.State.init v) is).1 := by
@@ -470,8 +470,8 @@ questions cover from such a state faults with a fault `g` covers. -/
 theorem line_proved (chk : Checked P T v) (he : v.Equivariant) (senv : ServiceEnv L v (shapes v))
     (g : FaultTarget) (f : Fault) (hf : g.covers f = true) (hinit : Step.invariants (Step.State.init v) = [])
     (h0 : initFits L v = true) (hin : inputsFit L v = true)
-    (hb : ∀ inp ∈ proveInputs v (shapes v) senv.nT (stateWidth v), BoundLine L T P v senv False inp)
-    (inp : SymInput v (shapes v) senv.nT) (hq : FaultLine L T P v senv g False inp)
+    (hb : ∀ inp ∈ proveInputs v (shapes v) senv.nT (stateWidth v), BoundLine L T P v senv coded False inp)
+    (inp : SymInput v (shapes v) senv.nT) (hq : FaultLine L T P v senv coded g False inp)
     (is : List (Input v)) (hvalid : Step.ValidRun T (Step.State.init v) is) (hib : ∀ y ∈ is, L.written.input y = true) :
     Within L (shapes v) (run T v (Step.State.init v) is).1 ∧
       ∀ x, L.written.input x = true → Covered L T P v senv inp ((run T v (Step.State.init v) is).1.front x) x →
@@ -489,11 +489,11 @@ questions cover every step. -/
 theorem proved_sound (chk : Checked P T v) (he : v.Equivariant) (senv : ServiceEnv L v (shapes v))
     (g : FaultTarget) (f : Fault) (hf : g.covers f = true) (hinit : Step.invariants (Step.State.init v) = [])
     (h0 : initFits L v = true) (hin : inputsFit L v = true)
-    (hq : ∀ inp ∈ proveInputs v (shapes v) senv.nT (stateWidth v), FaultLine L T P v senv g False inp)
+    (hq : ∀ inp ∈ proveInputs v (shapes v) senv.nT (stateWidth v), FaultLine L T P v senv coded g False inp)
     (is : List (Input v)) (hvalid : Step.ValidRun T (Step.State.init v) is) (hib : ∀ y ∈ is, L.written.input y = true)
     (x : Input v) (hxb : L.written.input x = true) :
     (step T v (run T v (Step.State.init v) is).1 x).outcome ≠ .fault f := by
-  have hb : ∀ inp ∈ proveInputs v (shapes v) senv.nT (stateWidth v), BoundLine L T P v senv False inp :=
+  have hb : ∀ inp ∈ proveInputs v (shapes v) senv.nT (stateWidth v), BoundLine L T P v senv coded False inp :=
     fun inp hm => (hq inp hm).2
   have hW := run_within chk he senv hin hb hinit h0 is hvalid hib
   rcases inputs_fit chk hin hW x hxb with hx | hu

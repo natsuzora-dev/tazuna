@@ -159,8 +159,8 @@ theorem inputVals_isSome {hc : v.caller.isData = true} {x : Input v} (h : (unrol
 
 /-- A step that fits the slots from a state within them leaves a state within them, where every input kind's step
 question is built (`stepAsk`): the question's terms say what the step is. -/
-theorem within_fits (chk : Checked P T v) (senv : ServiceEnv L v (shapes v))
-    (hasks : ∀ inp ∈ stepInputs v (shapes v) senv.nT (stateWidth v), ∃ a, stepAsk L T P v senv inp = .ok a)
+theorem within_fits (chk : Checked P T v) (senv : ServiceEnv L v (shapes v)) {coded : StateCoded L v}
+    (hasks : ∀ inp ∈ stepInputs v (shapes v) senv.nT (stateWidth v), ∃ a, stepAsk L T P v senv coded inp = .ok a)
     {s : State v} (hinv : Step.PendingInv P s) (hsupp : Step.StateSupp s) (hheld : Step.invariants s = [])
     (hkeys : Step.KeysOk T s) (hW : Within L (shapes v) s) {x : Input v} (hx : (inputVals L chk.callerData x).isSome)
     (hxb : L.written.input x = true) (hfit : StepFits L T P v s x) : Within L (shapes v) (step T v s x).state := by
@@ -176,7 +176,8 @@ theorem within_fits (chk : Checked P T v) (senv : ServiceEnv L v (shapes v))
 /-- Every state a run within the bounds on valid inputs reaches from the initial state is within the bounds, where the
 initial state is and every input kind's step question is built. -/
 theorem within_runIn (chk : Checked P T v) (he : v.Equivariant) (senv : ServiceEnv L v (shapes v))
-    (hasks : ∀ inp ∈ stepInputs v (shapes v) senv.nT (stateWidth v), ∃ a, stepAsk L T P v senv inp = .ok a)
+    {coded : StateCoded L v}
+    (hasks : ∀ inp ∈ stepInputs v (shapes v) senv.nT (stateWidth v), ∃ a, stepAsk L T P v senv coded inp = .ok a)
     (hinit : Step.invariants (Step.State.init v) = []) (h0 : initFits L v = true) (ys : List (Input v))
     (hvalid : Step.ValidRun T (Step.State.init v) ys) (hin : RunIn L T P v chk.callerData (Step.State.init v) ys) :
     Within L (shapes v) (run T v (Step.State.init v) ys).1 := by

@@ -227,6 +227,7 @@ end
 
 section
 variable (L : Layout) (T : List TypeDecl) (P : List AnySite) (v : ServiceV) (senv : ServiceEnv L v (shapes v))
+    (coded : StateCoded L v)
 
 /-- A reach cube's goal after the run `Bj` of its unfixed steps, where `B` is its run: none where the code rules out
 that any kind its last step takes shows the target (`mayShow`), or where the goal is false by its shape. -/
@@ -257,41 +258,42 @@ def breakCube (g : FaultTarget) : CubeFn v senv.nT := fun Bj ps =>
 structure KindAsk where
   inp : SymInput v (shapes v) senv.nT
   ask : StepAsk v inp.stepKind
-  eq : stepAsk L T P v senv inp = .ok ask
+  eq : stepAsk L T P v senv coded inp = .ok ask
 
 /-- Each input kind's step question; none where the initial state breaks an invariant or does not fit the slots, or a
 kind's question has a gap, as `BreakDead` rests on every kind's question, the initial state's invariants and its
 fit. -/
-def kindAsks : Option (List (KindAsk L T P v senv)) :=
+def kindAsks : Option (List (KindAsk L T P v senv coded)) :=
   if (Step.invariants (Step.State.init v)).isEmpty && initFits L v then
     (stepInputs v (shapes v) senv.nT (stateWidth v)).mapM fun inp =>
-      match h : stepAsk L T P v senv inp with
+      match h : stepAsk L T P v senv coded inp with
       | .ok a => some ⟨inp, a, h⟩
       | .error _ => none
   else none
 
-variable {L T P v senv}
+variable {L T P v senv coded}
 
 /-- Whether the step of a kind may break `g`: no unsat answer with `breakAnyT` (`any`) or with `breakT` (`brk`) rules it
 out, and `breakT` is not false by its terms. -/
-def KindAsk.mayBreak (g : FaultTarget) (e : KindAsk L T P v senv) (any brk : Bool) : Bool :=
+def KindAsk.mayBreak (g : FaultTarget) (e : KindAsk L T P v senv coded) (any brk : Bool) : Bool :=
   !any && (breakT g e.inp e.ask.t.out).const?.map Val.toBool != some false && !brk
 
 /-- The kinds' step questions as search's break targets read them: every kind's (`kindAsks`), with each kind's answers
 with `breakAnyT` and with `breakT`, in kind order; none where `kindAsks` has none. -/
-abbrev KindAnswers (L : Layout) (T : List TypeDecl) (P : List AnySite) (v : ServiceV) (senv : ServiceEnv L v (shapes v)) :=
-  Option ({xs : List (KindAsk L T P v senv) // kindAsks L T P v senv = some xs} × List Bool × List Bool)
+abbrev KindAnswers (L : Layout) (T : List TypeDecl) (P : List AnySite) (v : ServiceV) (senv : ServiceEnv L v (shapes v))
+    (coded : StateCoded L v) :=
+  Option ({xs : List (KindAsk L T P v senv coded) // kindAsks L T P v senv coded = some xs} × List Bool × List Bool)
 
 /-- Whether no kind of the pick `k` has a step that may break `g` (`BreakDead`); false where the kinds' questions are
 missing. -/
-def breakDead (g : FaultTarget) : KindAnswers L T P v senv → PickKind v → Bool
+def breakDead (g : FaultTarget) : KindAnswers L T P v senv coded → PickKind v → Bool
   | some (xs, any, brk), k => xs.1.length == any.length && xs.1.length == brk.length &&
     (xs.1.zip (any.zip brk)).all fun (e, a, b) => e.inp.kind != k || !e.mayBreak g a b
   | none, _ => false
 
 /-- The solver answered unsat to each kind's step question with `breakAnyT` and with `breakT` where the kinds' answers
 say it did. -/
-def KindsAnswered (g : FaultTarget) : KindAnswers L T P v senv → Prop
+def KindsAnswered (g : FaultTarget) : KindAnswers L T P v senv coded → Prop
   | some (xs, any, brk) => ∀ e a b, (e, a, b) ∈ xs.1.zip (any.zip brk) →
     (a = true → Unsat L (e.ask.ask (breakAnyT e.inp e.ask.t.out))) ∧
       (b = true → Unsat L (e.ask.ask (breakT g e.inp e.ask.t.out)))
@@ -315,8 +317,8 @@ theorem mem_zip_of_length {α β : Type} {a : α} {xs : List α} {ys : List β} 
   exact ⟨ys[i]'(hl ▸ hi), List.mem_iff_getElem.2 ⟨i, by simp [hi, ← hl], by simp⟩⟩
 
 /-- A pick the kinds' answers read as dead is dead (`BreakDead`), where the solver answered as they say. -/
-theorem breakDead_dead (he : v.Equivariant) {g : FaultTarget} {asks : KindAnswers L T P v senv}
-    (hans : KindsAnswered g asks) {k : PickKind v} (h : breakDead g asks k = true) : BreakDead (T := T) (P := P) senv g k := by
+theorem breakDead_dead (he : v.Equivariant) {g : FaultTarget} {asks : KindAnswers L T P v senv coded}
+    (hans : KindsAnswered g asks) {k : PickKind v} (h : breakDead g asks k = true) : BreakDead (T := T) (P := P) senv coded g k := by
   match asks, hans, h with
   | some (⟨xs, hxs⟩, any, brk), hans, h =>
     simp only [breakDead, Bool.and_eq_true, beq_iff_eq, List.all_eq_true] at h
@@ -422,8 +424,9 @@ theorem reachCert_sound (chk : Checked P T v) (senv : ServiceEnv L v (shapes v))
 `breakCube`, a pick dead as the kinds' answers say, `breakDead`) and the solver answered unsat to every cube and kind's
 question they say it did, no run from the initial state of at most `k` inputs within the bounds on which
 `Step.Assumption.ofBreaks` holds faults at its last step by a fault the target covers (`noModel_breaks_upto`). -/
-theorem breakCert_sound (chk : Checked P T v) (senv : ServiceEnv L v (shapes v)) (hL : SortedLayout L)
-    (hv : v.Equivariant) {g : FaultTarget} {base : DepthBases L T P v senv} {asks : KindAnswers L T P v senv}
+theorem breakCert_sound (chk : Checked P T v) (senv : ServiceEnv L v (shapes v)) {coded : StateCoded L v}
+    (hL : SortedLayout L)
+    (hv : v.Equivariant) {g : FaultTarget} {base : DepthBases L T P v senv} {asks : KindAnswers L T P v senv coded}
     (hkinds : KindsAnswered g asks) {cs : List CoverCert}
     (hok : certOk (breakCube L T P v senv g) (breakDead g asks) base 1 cs = true)
     (hans : ∀ i c, cs[i]? = some c → ∀ ps ∈ c.unsats v [], CubeAnswered (breakCube L T P v senv g) base (1 + i) ps)
@@ -434,10 +437,11 @@ theorem breakCert_sound (chk : Checked P T v) (senv : ServiceEnv L v (shapes v))
   have hshown : Step.ShownRun T [] (Step.State.init v) (ys ++ [x]) := has .validInputs (by simp [Step.Assumption.ofBreaks])
   have hno : Step.TakenRun T (Step.State.init v) ys := by
     simpa [Step.Assumption.Holds] using has .noFaultBeforeLast (by simp [Step.Assumption.ofBreaks])
-  have hc := certOk_cover (Leaf := BreakLeaf (T := T) (P := P) senv g) (Dead := BreakDead (T := T) (P := P) senv g)
+  have hc := certOk_cover (Leaf := BreakLeaf (T := T) (P := P) senv g) (Dead := BreakDead (T := T)
+    (P := P) senv coded g)
     (fun d ps Bj Bd C _ _ _ hC hr hq => breakCube_leaf d ps Bj Bd C hC hr hq)
     (fun _ h => breakDead_dead hv hkinds h) 1 cs hok hans
-  refine noModel_breaks_upto chk senv hL (fun d h1 h2 => ?_) hlen hin hshown hno hf
+  refine noModel_breaks_upto chk senv (coded := coded) hL (fun d h1 h2 => ?_) hlen hin hshown hno hf
   have := hc (d - 1) (by omega)
   rwa [show 1 + (d - 1) = d by omega] at this
 

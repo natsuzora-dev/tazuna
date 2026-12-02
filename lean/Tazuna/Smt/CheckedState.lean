@@ -2,7 +2,7 @@ import Tazuna.Smt.ServiceLayout
 import Tazuna.Smt.Embed
 
 /-! A checked service's state in its own layout: the well-formedness term of its symbolic state is always built
-(`wf_ofService`), and a state embeds exactly when it fits its slots (`embedState_ofService`), with no hypothesis left
+(`wf_isSome`), and a state embeds exactly when it fits its slots (`embedState_ofService`), with no hypothesis left
 about the types: check establishes them (`Checked.stateTysOk`) and the layout holds their datatypes (`ofService_has`). -/
 
 namespace Tazuna.Smt
@@ -211,11 +211,23 @@ theorem stepTys_has (hk : Checked defs.sites T v) : ∀ t ∈ stepTys v, (Layout
     · exact sortable_of_sorted _ (by simp [Ty.sorted, sorted_of_embeddable _ hee])
   exact fun t ht => ofService_has v bnd t (List.mem_filter.2 ⟨List.mem_append_left _ (List.mem_append_left _ ht), hsort t ht⟩)
 
-/-- The well-formedness term of a checked service's symbolic state is always built in its layout. -/
-theorem wf_ofService (hk : Checked defs.sites T v) (S : SymState v) :
-    (S.wf (Layout.ofService v bnd) (shapes v)).isSome = true := by
-  have hs := stepTys_has (bnd := bnd) defs hk
-  obtain ⟨⟨her, hkr⟩, hms, hep, hkp, -⟩ := stateTysOk_iff.1 hk.stateTysOk
+/-- A layout codes a service's state: the state's types have terms (`stateTysOk`) and every step type's datatypes are
+in the layout, so the state's terms are always built (`wf_isSome`). A checked service's own layout codes its state
+(`stateCoded_ofService`); any other layout is tested (`Decidable`). -/
+structure StateCoded (L : Layout) (v : ServiceV) : Prop where
+  ok : v.stateTysOk = true
+  has : ∀ t ∈ stepTys v, L.Has t
+
+instance {L : Layout} {v : ServiceV} : Decidable (StateCoded L v) :=
+  decidable_of_iff (v.stateTysOk = true ∧ ∀ t ∈ stepTys v, L.Has t) ⟨fun h => ⟨h.1, h.2⟩, fun h => ⟨h.1, h.2⟩⟩
+
+theorem stateCoded_ofService (hk : Checked defs.sites T v) : StateCoded (Layout.ofService v bnd) v :=
+  ⟨hk.stateTysOk, stepTys_has defs hk⟩
+
+/-- The well-formedness term of a symbolic state is always built in a layout that codes the state. -/
+theorem wf_isSome {L : Layout} (coded : StateCoded L v) (S : SymState v) : (S.wf L (shapes v)).isSome = true := by
+  have hs := coded.has
+  obtain ⟨⟨her, hkr⟩, hms, hep, hkp, -⟩ := stateTysOk_iff.1 coded.ok
   obtain ⟨c, hc⟩ := Option.isSome_iff_exists.1
     (wfT_isSome v.records (hs _ (by simp [stepTys])) her hkr S.records)
   obtain ⟨cp, hcp⟩ := Option.isSome_iff_exists.1
@@ -237,13 +249,11 @@ theorem embedState_ofService (hk : Checked defs.sites T v) (s : State v) (pv : P
   exact embedState_iff T s pv (hs _ (by simp [stepTys])) her (hs _ (by simp [stepTys])) (embeddable_pending hep)
     (fun m hm => ⟨hs _ (table_mem_stepTys hm), (hms m hm).1⟩) hok
 
-/-- The service's layout holds the pending table, so the wire-id invariant's term is built. -/
-theorem pendingBelowT_ofService (hk : Checked defs.sites T v) (pending nextId : Term) :
-    ∃ t, pendingBelowT (Layout.ofService v bnd) (shapes v) pending nextId = .ok t := by
-  have hp : (Layout.ofService v bnd).Has (pendingTable (shapes v)) :=
-    stepTys_has (bnd := bnd) defs hk _ (by simp [stepTys])
-  obtain ⟨x, hx⟩ := collD_of_has_table hp
-  exact ⟨_, by simp only [pendingBelowT, pendingTable] at hx ⊢; rw [hx]; rfl⟩
+/-- A layout that codes the state holds the pending table, so the wire-id invariant's term is built. -/
+theorem pendingBelowT_isSome {L : Layout} (coded : StateCoded L v) (pending nextId : Term) :
+    (pendingBelowT L (shapes v) pending nextId).toOption.isSome = true := by
+  obtain ⟨x, hx⟩ := collD_of_has_table (coded.has (pendingTable (shapes v)) (by simp [stepTys]))
+  simp only [pendingBelowT, pendingTable] at hx ⊢; rw [hx]; rfl
 
 end
 

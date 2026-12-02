@@ -554,18 +554,21 @@ def familyQuestions : Except String (List (String × TypedScript)) := do
   let L := svcLayout v 3
   let senv ← (ServiceEnv.of L v (← termTysOf v).down (shapes v)).mapError fun r => s!"no step environment: {repr r}"
   let inp : SymInput v (shapes v) senv.nT := .event evMI (.var (stateWidth v))
-  let (_, qs) ← (questions L prelude [] v senv inp).mapError fun r => s!"no questions: {repr r}"
+  let ⟨coded⟩ ← codedOf L v
+  let (_, qs) ← (questions L prelude [] v senv coded inp).mapError fun r => s!"no questions: {repr r}"
   let ov : ServiceV := { eventSvc with name := "open", invariants := .closed noRulesE }
   let oL := svcLayout ov 3
   let osenv ← (ServiceEnv.of oL ov (← termTysOf ov).down (shapes ov)).mapError fun r => s!"no step environment: {repr r}"
-  let (_, oqs) ← (questions oL prelude [] ov osenv (.event eventI (.var (stateWidth ov)))).mapError fun r => s!"no questions: {repr r}"
+  let ⟨ocoded⟩ ← codedOf oL ov
+  let (_, oqs) ← (questions oL prelude [] ov osenv ocoded (.event eventI (.var (stateWidth ov)))).mapError fun r => s!"no questions: {repr r}"
   let some bound := oqs.find? (·.target.isNone) | throw "no bound question"
   let some target := qs.find? (·.target == some (.invariant none "small")) | throw "no question about small"
   let pL := commuteLayoutOf 3
   let psenv ← (ServiceEnv.of pL commuteSvc (← termTysOf commuteSvc).down (shapes commuteSvc)).mapError fun r =>
     s!"no commute step environment: {repr r}"
   let pk ← ownPlace pL _ 1
-  let (_, pq) ← (commuteQuestions pL prelude commuteSites commuteSvc psenv pk pk).mapError fun r => s!"no commute questions: {repr r}"
+  let ⟨pcoded⟩ ← codedOf pL commuteSvc
+  let (_, pq) ← (commuteQuestions pL prelude commuteSites commuteSvc psenv pcoded pk pk).mapError fun r => s!"no commute questions: {repr r}"
   pure [("step", target.ask), ("bound", bound.ask), ("commute", pq)]
 
 def familyCheck (solver : Solver) : IO Bool := do

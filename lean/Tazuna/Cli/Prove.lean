@@ -405,7 +405,8 @@ def serviceItems (sv : CheckedService c) (only : Target → Option LineStep → 
     if initHolds then some (goals.map (·, [])) else none
   for (⟨inp, hinp⟩, k) in (proveInputs v (shapes v) senv.nT b).attach.zipIdx do
     let step := LineStep.kind k (inp.text an)
-    let asked := Sound.get (stepAsk L c.T c.P v senv inp) (stepAsk_ofService sv.mem c.T senv inp (proveInputs_sub hinp))
+    let asked := Sound.get (stepAsk L c.T c.P v senv sv.coded inp) (stepAsk_ofService sv.mem c.T senv inp
+    (proveInputs_sub hinp))
     shows := match shows, asked with
       | some acc, .ok ⟨a, _⟩ =>
         some (acc.map fun (g, qs) => (g, qs ++ [(inp.place an, Thunk.mk fun _ => showsAsk L c.T g c.P inp a)]))
@@ -423,7 +424,7 @@ def serviceItems (sv : CheckedService c) (only : Target → Option LineStep → 
                 respReport c v L senv sv.callerData resp step inp⟩]
           | .error r => items := items ++ gapItems c v L step (some g) r
         else items := items ++ [.skipped v.name step g]
-    match Sound.get (questions L c.T c.P v senv inp) (questions_ofService sv.mem c.T senv inp (proveInputs_sub hinp)) with
+    match Sound.get (questions L c.T c.P v senv sv.coded inp) (questions_ofService sv.mem c.T senv inp (proveInputs_sub hinp)) with
     | .error r =>
       gapKinds := gapKinds ++ [k]
       items := items ++ gapItems c v L step none r
@@ -471,7 +472,7 @@ def serviceItems (sv : CheckedService c) (only : Target → Option LineStep → 
         else .skipped v.name step g]
       continue
     items := items ++ (← familyItems c v L only g step s!"own {k1} {k2}"
-        ((Sound.get (commuteQuestions L c.T c.P v senv k1 k2) (commuteQuestions_ofService sv.mem c.T senv k1 k2)).map (·.1))
+        ((Sound.get (commuteQuestions L c.T c.P v senv sv.coded k1 k2) (commuteQuestions_ofService sv.mem c.T senv k1 k2)).map (·.1))
         (commuteReport c v L k1 k2 g step) (targetUnsat := ask = .bound))
   let declared := faultTargetsOf v
   let faults := declared ++ named.filter (!declared.contains ·)

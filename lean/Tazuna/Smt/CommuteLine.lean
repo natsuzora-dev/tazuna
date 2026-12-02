@@ -300,9 +300,9 @@ effects are the program's, and whose two effects some value codes, some input ki
 (`coQueued`) and have inputs their sites send (`sendPat`), where every line reading within the bounds has the two
 orders fit the slots. -/
 theorem commutes_at {P : List AnySite} (chk : Checked P T v) (hv : v.Equivariant)
-    (hL : SortedLayout L) (senv : ServiceEnv L v (shapes v))
+    (hL : SortedLayout L) (senv : ServiceEnv L v (shapes v)) {coded : StateCoded L v}
     {a0 : Step.Acc v} {x1 x2 : OwnEffectV v.event}
-    (hall : ∀ p ∈ L.commutePlaces v.event, CommuteOk L T P v senv (CommuteFits L.count T a0 x1 x2) p)
+    (hall : ∀ p ∈ L.commutePlaces v.event, CommuteOk L T P v senv coded (CommuteFits L.count T a0 x1 x2) p)
     (hkeys : Step.KeysOk T a0.state) (hW : Within L (shapes v) a0.state)
     (hinv : Step.PendingInv P a0.state) (hsupp : Step.StateSupp a0.state) (hqk : Step.QueueOk P a0)
     (hsa : Step.BelowCounter a0) (hb1 : Below (fun P x => OwnEffectV.Rel P x x) a0.state.fresh x1)

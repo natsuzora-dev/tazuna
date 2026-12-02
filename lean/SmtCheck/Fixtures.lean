@@ -56,11 +56,17 @@ def termTysOf (v : ServiceV) : Except String (PLift (TermTys v)) :=
     .ok ⟨h.1, h.2.1, h.2.2.1, h.2.2.2.1, h.2.2.2.2.1, h.2.2.2.2.2.1, h.2.2.2.2.2.2.1, h.2.2.2.2.2.2.2⟩
   else .error s!"{v.name}: a state or wire type is not coded by terms"
 
+/-- The evidence that a fixture's layout codes the service's state, as the question builders need: tested, since a
+fixture's layout is not a checked service's own. -/
+def codedOf (L : Layout) (v : ServiceV) : Except String (PLift (StateCoded L v)) :=
+  if h : StateCoded L v then .ok ⟨h⟩ else .error s!"{v.name}: the layout does not code the state"
+
 /-- The bound question `prove` asks for the input kind, the script a whole step's sizes row measures. -/
 def boundScript (L : Layout) (P : List AnySite) (v : ServiceV)
     (inp : (slots : Nat) → Except String (SymInput v (shapes v) slots)) : Except String Script := do
   let senv ← enc (ServiceEnv.of L v (← termTysOf v).down (shapes v))
-  pure (← enc (stepAsk L prelude P v senv (← inp senv.nT))).bound.script
+  let ⟨coded⟩ ← codedOf L v
+  pure (← enc (stepAsk L prelude P v senv coded (← inp senv.nT))).bound.script
 
 /-- A script over the state at `v0..` and variables of the types `inputs` after it, their sorts read from the layout
 as `stepAsk` reads them, asserting the state well formed with its pending ids below the next id: what a sizes row
@@ -520,7 +526,8 @@ def commuteTarget (slots k1 k2 : Nat) : Except String Script := do
   let L := commuteLayoutOf slots
   let senv ← (ServiceEnv.of L commuteSvc (← termTysOf commuteSvc).down (shapes commuteSvc)).mapError fun r =>
     s!"no step environment: {repr r}"
-  let (_, tq) ← (commuteQuestions L prelude commuteSites commuteSvc senv (← ownPlace L _ k1) (← ownPlace L _ k2)).mapError
+  let ⟨coded⟩ ← codedOf L commuteSvc
+  let (_, tq) ← (commuteQuestions L prelude commuteSites commuteSvc senv coded (← ownPlace L _ k1) (← ownPlace L _ k2)).mapError
     fun r => s!"no questions: {repr r}"
   pure tq.script
 
@@ -554,5 +561,6 @@ def reqTarget (slots : Nat) : Except String Script := do
   let L := commuteLayoutFor v slots
   let senv ← (ServiceEnv.of L v (← termTysOf v).down (shapes v)).mapError fun r => s!"no step environment: {repr r}"
   let k ← ownPlace L v.event 0
-  let (_, tq) ← (commuteQuestions L prelude (reqSites v) v senv k k).mapError fun r => s!"no questions: {repr r}"
+  let ⟨coded⟩ ← codedOf L v
+  let (_, tq) ← (commuteQuestions L prelude (reqSites v) v senv coded k k).mapError fun r => s!"no questions: {repr r}"
   pure tq.script

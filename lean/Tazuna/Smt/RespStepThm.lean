@@ -572,9 +572,10 @@ shape whose invariants hold, an input and a trigger, the model satisfies some as
 nowhere, and of the bound question too or the response's functions fit, and the step fits the slots and is timely,
 the step opens each trigger it does not answer with a deadline in time, and where every machine's `instances` fits
 at the records before it, it keeps the trigger's deadline and passes none. -/
-theorem step_keeps (chk : Checked P T v) (senv : ServiceEnv L v (shapes v)) {resp : ResponseV v.records v.event}
+theorem step_keeps (chk : Checked P T v) (senv : ServiceEnv L v (shapes v)) {coded : StateCoded L v}
+    {resp : ResponseV v.records v.event}
     {inp : SymInput v (shapes v) senv.nT} {a : StepAsk v inp.stepKind} {bq tq : TypedScript}
-    (ha : stepAsk L T P v senv inp = .ok a) (hq : respQuestions L senv resp inp a = .ok (bq, tq))
+    (ha : stepAsk L T P v senv coded inp = .ok a) (hq : respQuestions L senv resp inp a = .ok (bq, tq))
     (hunT : ∃ c ∈ tq.script.asserts, ¬ Holds M c)
     {s : State v} (hS : (SymState.vars (v := v) 0).decode M L T (shapes v) = some s)
     (hinv : Step.PendingInv P s) (hsupp : Step.StateSupp s) (hkeys : Step.KeysOk T s) (hheld : Step.invariants s = [])
@@ -696,13 +697,15 @@ theorem step_keeps (chk : Checked P T v) (senv : ServiceEnv L v (shapes v)) {res
 /-- What an input kind's response line says, whichever verdict it reads: its questions are built and the target
 question is unsat. -/
 def RespLine (L : Layout) (T : List TypeDecl) (P : List AnySite) (senv : ServiceEnv L v (shapes v))
+    (coded : StateCoded L v)
     (resp : ResponseV v.records v.event) (inp : SymInput v (shapes v) senv.nT) : Prop :=
-  ∃ a bq tq, stepAsk L T P v senv inp = .ok a ∧ respQuestions L senv resp inp a = .ok (bq, tq) ∧ Unsat L tq
+  ∃ a bq tq, stepAsk L T P v senv coded inp = .ok a ∧ respQuestions L senv resp inp a = .ok (bq, tq) ∧ Unsat L tq
 
 /-- An input kind's response bound question is built and unsat. -/
 def RespBoundUnsat (L : Layout) (T : List TypeDecl) (P : List AnySite) (senv : ServiceEnv L v (shapes v))
+    (coded : StateCoded L v)
     (resp : ResponseV v.records v.event) (inp : SymInput v (shapes v) senv.nT) : Prop :=
-  ∃ a bq tq, stepAsk L T P v senv inp = .ok a ∧ respQuestions L senv resp inp a = .ok (bq, tq) ∧ Unsat L bq
+  ∃ a bq tq, stepAsk L T P v senv coded inp = .ok a ∧ respQuestions L senv resp inp a = .ok (bq, tq) ∧ Unsat L bq
 
 /-- The input kind's questions cover the step from `s` on `x`, with some variables after the input's: a response's
 target question has the trigger's. -/
@@ -712,9 +715,10 @@ def KindCovers (L : Layout) (T : List TypeDecl) (P : List AnySite) (senv : Servi
 
 /-- Both response questions of an input kind have the state's variables, the input's and the trigger's, declared at
 their sorts. -/
-theorem respQuestions_facts {senv : ServiceEnv L v (shapes v)} {resp : ResponseV v.records v.event}
+theorem respQuestions_facts {senv : ServiceEnv L v (shapes v)} {coded : StateCoded L v}
+    {resp : ResponseV v.records v.event}
     {inp : SymInput v (shapes v) senv.nT} {a : StepAsk v inp.stepKind} {bq tq : TypedScript}
-    (ha : stepAsk L T P v senv inp = .ok a) (hq : respQuestions L senv resp inp a = .ok (bq, tq)) :
+    (ha : stepAsk L T P v senv coded inp = .ok a) (hq : respQuestions L senv resp inp a = .ok (bq, tq)) :
     ∀ q ∈ [bq, tq], q.tys = stateTys v (shapes v) ++ inp.tys ++ [v.event] ∧ L.datatypes? = some q.datatypes ∧
       q.tys.mapM L.srt? = some q.vars := by
   obtain ⟨_, -, hq⟩ := bind_ok.1 hq
@@ -742,9 +746,10 @@ theorem respQuestions_facts {senv : ServiceEnv L v (shapes v)} {resp : ResponseV
 
 /-- The sorts of a response's questions about an input kind hold values: the state's, the input's and the trigger's
 types are data. -/
-theorem resp_sorts (hL : SortedLayout L) {senv : ServiceEnv L v (shapes v)} {resp : ResponseV v.records v.event}
+theorem resp_sorts (hL : SortedLayout L) {senv : ServiceEnv L v (shapes v)} {coded : StateCoded L v}
+    {resp : ResponseV v.records v.event}
     {inp : SymInput v (shapes v) senv.nT} {a : StepAsk v inp.stepKind} {bq tq : TypedScript}
-    (ha : stepAsk L T P v senv inp = .ok a) (hq : respQuestions L senv resp inp a = .ok (bq, tq)) (hc : v.caller.isData = true)
+    (ha : stepAsk L T P v senv coded inp = .ok a) (hq : respQuestions L senv resp inp a = .ok (bq, tq)) (hc : v.caller.isData = true)
     (hin : inp ∈ stepInputs v (shapes v) senv.nT (stateWidth v)) : ∀ q ∈ [bq, tq], SortsInhabited L q.tys := by
   intro q hq'
   obtain ⟨htys, hdts, hvars⟩ := respQuestions_facts ha hq q hq'
@@ -767,19 +772,20 @@ input kind whose questions cover the step is unsat, the step fits the slots (or 
 the response's functions fit them (or those kinds' response bound questions are unsat) and the step is timely: the
 waiting parts are known where every machine's
 `instances` fits at the records, for every trigger that fits the slots. -/
-theorem state_keeps_fixed (chk : Checked P T v) (senv : ServiceEnv L v (shapes v)) {resp : ResponseV v.records v.event}
+theorem state_keeps_fixed (chk : Checked P T v) (senv : ServiceEnv L v (shapes v)) {coded : StateCoded L v}
+    {resp : ResponseV v.records v.event}
     {s : State v} {x : Input v}
     (hl : ∀ inp ∈ proveInputs v (shapes v) senv.nT (stateWidth v), KindCovers L T P senv inp s x →
-      RespLine L T P senv resp inp)
+      RespLine L T P senv coded resp inp)
     (hfix : s.front x = s) (hinv : Step.PendingInv P s) (hsupp : Step.StateSupp s) (hheld : Step.invariants s = [])
     (hkeys : Step.KeysOk T s) (hW : Within L (shapes v) s) (hxb : L.written.input x = true)
     (hx : (inputVals L chk.callerData x).isSome ∨
       step T v s x = ⟨s, .refused .unmatched, [], []⟩)
     (hfit : StepFits L T P v s x ∨ ∀ inp ∈ proveInputs v (shapes v) senv.nT (stateWidth v),
-      KindCovers L T P senv inp s x → BoundLine L T P v senv False inp)
+      KindCovers L T P senv inp s x → BoundLine L T P v senv coded False inp)
     (hrf : (∀ tr, (embedV L v.event (Ty.up _ v.event_data tr)).isSome → RespFits L T resp s x tr) ∨
       ∀ inp ∈ proveInputs v (shapes v) senv.nT (stateWidth v), KindCovers L T P senv inp s x →
-        RespBoundUnsat L T P senv resp inp) :
+        RespBoundUnsat L T P senv coded resp inp) :
     resp.Keeps T (instFitsAt L.count v.machines) (fun tr => (embedV L v.event (Ty.up _ v.event_data tr)).isSome)
       s x := by
   have hevE : v.event.embeddable = true := (stateTysOk_iff.1 chk.stateTysOk).2.2.2.2.1.1
@@ -805,7 +811,7 @@ theorem state_keeps_fixed (chk : Checked P T v) (senv : ServiceEnv L v (shapes v
   obtain ⟨ivs, hivs⟩ := Option.isSome_iff_exists.1 hxs
   have bnd : ∀ inp ∈ proveInputs v (shapes v) senv.nT (stateWidth v), KindCovers L T P senv inp s x →
       ∀ (a : StepAsk v inp.stepKind) (M : Model) (more : List Ty)
-      (vs : List SmtSort), stepAsk L T P v senv inp = .ok a →
+      (vs : List SmtSort), stepAsk L T P v senv coded inp = .ok a →
       (stateTys v (shapes v) ++ inp.tys ++ more).mapM L.srt? = some vs →
       (∀ j (h : j < (stateTys v (shapes v) ++ inp.tys ++ more).length),
         Sorted L (stateTys v (shapes v) ++ inp.tys ++ more)[j] (M.vars j)) →
@@ -928,19 +934,20 @@ input kind whose questions cover the step is unsat, the step fits the slots (or 
 the response's functions fit them (or those kinds' response bound questions are unsat) and the step is timely
 (`state_keeps_fixed` at the state with the answered
 request moved first). -/
-theorem state_keeps (chk : Checked P T v) (senv : ServiceEnv L v (shapes v)) {resp : ResponseV v.records v.event}
+theorem state_keeps (chk : Checked P T v) (senv : ServiceEnv L v (shapes v)) {coded : StateCoded L v}
+    {resp : ResponseV v.records v.event}
     {s : State v} {x : Input v}
     (hl : ∀ inp ∈ proveInputs v (shapes v) senv.nT (stateWidth v), KindCovers L T P senv inp (s.front x) x →
-      RespLine L T P senv resp inp)
+      RespLine L T P senv coded resp inp)
     (hinv : Step.PendingInv P s) (hsupp : Step.StateSupp s) (hheld : Step.invariants s = [])
     (hkeys : Step.KeysOk T s) (hW : Within L (shapes v) s) (hxb : L.written.input x = true)
     (hx : (inputVals L chk.callerData x).isSome ∨
       step T v s x = ⟨s, .refused .unmatched, [], []⟩)
     (hfit : StepFits L T P v s x ∨ ∀ inp ∈ proveInputs v (shapes v) senv.nT (stateWidth v),
-      KindCovers L T P senv inp (s.front x) x → BoundLine L T P v senv False inp)
+      KindCovers L T P senv inp (s.front x) x → BoundLine L T P v senv coded False inp)
     (hrf : (∀ tr, (embedV L v.event (Ty.up _ v.event_data tr)).isSome → RespFits L T resp s x tr) ∨
       ∀ inp ∈ proveInputs v (shapes v) senv.nT (stateWidth v), KindCovers L T P senv inp (s.front x) x →
-        RespBoundUnsat L T P senv resp inp) :
+        RespBoundUnsat L T P senv coded resp inp) :
     resp.Keeps T (instFitsAt L.count v.machines) (fun tr => (embedV L v.event (Ty.up _ v.event_data tr)).isSome)
       s x := by
   obtain ⟨hr, hm, -⟩ := Step.front_fields s x
@@ -954,20 +961,22 @@ theorem state_keeps (chk : Checked P T v) (senv : ServiceEnv L v (shapes v)) {re
 fits the slots (or is an answer that names no request and leaves the state), the step fits them (or every bound
 question is unsat), and the response's functions fit them at the step for every trigger that fits them (or every
 response bound question is unsat). -/
-def RespScope (L : Layout) (T : List TypeDecl) (P : List AnySite) (senv : ServiceEnv L v (shapes v)) (hc : v.caller.isData = true)
+def RespScope (L : Layout) (T : List TypeDecl) (P : List AnySite) (senv : ServiceEnv L v (shapes v)) (coded : StateCoded L v) (hc : v.caller.isData = true)
     (resp : ResponseV v.records v.event) (s : State v) (x : Input v) : Prop :=
   Within L (shapes v) s ∧ L.written.input x = true ∧
     ((inputVals L hc x).isSome ∨ step T v s x = ⟨s, .refused .unmatched, [], []⟩) ∧
-    (StepFits L T P v s x ∨ ∀ inp ∈ proveInputs v (shapes v) senv.nT (stateWidth v), BoundLine L T P v senv False inp) ∧
+    (StepFits L T P v s x ∨ ∀ inp ∈ proveInputs v (shapes v) senv.nT
+    (stateWidth v), BoundLine L T P v senv coded False inp) ∧
     ((∀ tr, (embedV L v.event (Ty.up _ v.event_data tr)).isSome → RespFits L T resp s x tr) ∨
-      ∀ inp ∈ proveInputs v (shapes v) senv.nT (stateWidth v), RespBoundUnsat L T P senv resp inp)
+      ∀ inp ∈ proveInputs v (shapes v) senv.nT (stateWidth v), RespBoundUnsat L T P senv coded resp inp)
 
 theorem eachStep_keeps (chk : Checked P T v) (he : v.Equivariant) (senv : ServiceEnv L v (shapes v))
+    {coded : StateCoded L v}
     {resp : ResponseV v.records v.event}
-    (hl : ∀ inp ∈ proveInputs v (shapes v) senv.nT (stateWidth v), RespLine L T P senv resp inp) :
+    (hl : ∀ inp ∈ proveInputs v (shapes v) senv.nT (stateWidth v), RespLine L T P senv coded resp inp) :
     (xs : List (Input v)) → (s : State v) → Step.PendingInv P s → Step.StateSupp s → Step.invariants s = [] →
     Step.KeysOk T s → Step.ValidRun T s xs →
-    Step.EachStep T (RespScope L T P senv chk.callerData resp) s xs →
+    Step.EachStep T (RespScope L T P senv coded chk.callerData resp) s xs →
     Step.EachStep T (resp.Keeps T (instFitsAt L.count v.machines)
       (fun tr => (embedV L v.event (Ty.up _ v.event_data tr)).isSome)) s xs
   | [], _, _, _, _, _, _, _ => trivial
@@ -981,11 +990,12 @@ theorem eachStep_keeps (chk : Checked P T v) (he : v.Equivariant) (senv : Servic
 from an initial state whose invariants hold violates the response, as long as every step of the run stays within the
 slots (`RespScope`). A clock line past a firing bound is refused, so it moves no time. -/
 theorem response_scoped (chk : Checked P T v) (he : v.Equivariant) (senv : ServiceEnv L v (shapes v))
+    {coded : StateCoded L v}
     {resp : ResponseV v.records v.event}
-    (hl : ∀ inp ∈ proveInputs v (shapes v) senv.nT (stateWidth v), RespLine L T P senv resp inp)
+    (hl : ∀ inp ∈ proveInputs v (shapes v) senv.nT (stateWidth v), RespLine L T P senv coded resp inp)
     (hinit : Step.invariants (Step.State.init v) = []) (xs : List (Input v))
     (hvalid : Step.ValidRun T (Step.State.init v) xs)
-    (hscope : Step.EachStep T (RespScope L T P senv chk.callerData resp) (Step.State.init v) xs) :
+    (hscope : Step.EachStep T (RespScope L T P senv coded chk.callerData resp) (Step.State.init v) xs) :
     ¬ resp.Violated ((run T v (Step.State.init v) xs).2.map Result.moment) := by
   have hord : ∀ m ∈ v.machines, m.key.ordered T = true := fun m hm => (chk.keys m hm).2
   exact not_violated T resp _ _ xs _ (eachStep_keeps chk he senv hl xs _ Step.init_inv (Step.init_supp he) hinit
@@ -995,12 +1005,13 @@ theorem response_scoped (chk : Checked P T v) (he : v.Equivariant) (senv : Servi
 question and response bound question are unsat, every input within the written bounds fits and the state the run
 starts from is within them. -/
 theorem scope_of_bounds (chk : Checked P T v) (he : v.Equivariant) (senv : ServiceEnv L v (shapes v))
+    {coded : StateCoded L v}
     {resp : ResponseV v.records v.event} (hin : inputsFit L v = true)
-    (hb : ∀ inp ∈ proveInputs v (shapes v) senv.nT (stateWidth v), BoundLine L T P v senv False inp)
-    (hrb : ∀ inp ∈ proveInputs v (shapes v) senv.nT (stateWidth v), RespBoundUnsat L T P senv resp inp) :
+    (hb : ∀ inp ∈ proveInputs v (shapes v) senv.nT (stateWidth v), BoundLine L T P v senv coded False inp)
+    (hrb : ∀ inp ∈ proveInputs v (shapes v) senv.nT (stateWidth v), RespBoundUnsat L T P senv coded resp inp) :
     (xs : List (Input v)) → (s : State v) → Step.PendingInv P s → Step.StateSupp s → Step.invariants s = [] →
     Step.KeysOk T s → Within L (shapes v) s → Step.ValidRun T s xs → (∀ y ∈ xs, L.written.input y = true) →
-    Step.EachStep T (RespScope L T P senv chk.callerData resp) s xs
+    Step.EachStep T (RespScope L T P senv coded chk.callerData resp) s xs
   | [], _, _, _, _, _, _, _, _ => trivial
   | x :: xs, s, hinv, hsupp, hheld, hkeys, hW, ⟨hx, hxs⟩, hib =>
     have hxb := hib x List.mem_cons_self
@@ -1014,10 +1025,11 @@ question are unsat and the initial state and every value an input within the wri
 no run on valid inputs within the written bounds from an initial state whose invariants hold violates the response, at
 any length. -/
 theorem response_holds (chk : Checked P T v) (he : v.Equivariant) (senv : ServiceEnv L v (shapes v))
+    {coded : StateCoded L v}
     {resp : ResponseV v.records v.event}
-    (hl : ∀ inp ∈ proveInputs v (shapes v) senv.nT (stateWidth v), RespLine L T P senv resp inp)
-    (hrb : ∀ inp ∈ proveInputs v (shapes v) senv.nT (stateWidth v), RespBoundUnsat L T P senv resp inp)
-    (hb : ∀ inp ∈ proveInputs v (shapes v) senv.nT (stateWidth v), BoundLine L T P v senv False inp)
+    (hl : ∀ inp ∈ proveInputs v (shapes v) senv.nT (stateWidth v), RespLine L T P senv coded resp inp)
+    (hrb : ∀ inp ∈ proveInputs v (shapes v) senv.nT (stateWidth v), RespBoundUnsat L T P senv coded resp inp)
+    (hb : ∀ inp ∈ proveInputs v (shapes v) senv.nT (stateWidth v), BoundLine L T P v senv coded False inp)
     (hinit : Step.invariants (Step.State.init v) = []) (h0 : initFits L v = true) (hin : inputsFit L v = true)
     (xs : List (Input v)) (hvalid : Step.ValidRun T (Step.State.init v) xs) (hib : ∀ y ∈ xs, L.written.input y = true) :
     ¬ resp.Violated ((run T v (Step.State.init v) xs).2.map Result.moment) := by
@@ -1077,9 +1089,9 @@ variable {L : Layout} {T : List TypeDecl} {M : Model} {v : ServiceV} {P : List A
 
 /-- A response's target question never yields a model that does not decode: a model of its context whose variables
 hold values of their sorts gives the state, the input and the trigger its report shows. -/
-theorem resp_decode (senv : ServiceEnv L v (shapes v)) {inp : SymInput v (shapes v) senv.nT}
+theorem resp_decode (senv : ServiceEnv L v (shapes v)) {coded : StateCoded L v} {inp : SymInput v (shapes v) senv.nT}
     (hmem : inp ∈ stepInputs v (shapes v) senv.nT (stateWidth v)) (hc : v.caller.isData = true)
-    {resp : ResponseV v.records v.event} {a : StepAsk v inp.stepKind} {bq tq : TypedScript} (ha : stepAsk L T P v senv inp = .ok a)
+    {resp : ResponseV v.records v.event} {a : StepAsk v inp.stepKind} {bq tq : TypedScript} (ha : stepAsk L T P v senv coded inp = .ok a)
     (hq : respQuestions L senv resp inp a = .ok (bq, tq)) (hM : ∀ n (h : n < tq.tys.length), VarSorted L tq.tys[n] (M.vars n))
     (hctx : ∀ c ∈ tq.context, Holds M c) :
     ∃ s x tr, (SymState.vars (v := v) 0).decode M L T (shapes v) = some s ∧ inp.decode M L hc = some x ∧
@@ -1105,8 +1117,8 @@ theorem resp_decode (senv : ServiceEnv L v (shapes v)) {inp : SymInput v (shapes
   have hctx' : ∀ c ∈ (a.script []).context, Holds M c := fun c hc' => hctx c (by
     simp only [TypedScript.addVar, StepAsk.ask, List.mem_append, List.mem_singleton]
     exact .inl hc')
-  obtain ⟨ctx, iwf, _, hctx0, hiwf, -, hcx⟩ := (stepAsk_ok ha).context
-  obtain ⟨s, hs⟩ := vars_decode 0 T (shapes v) (stateContext_ok hctx0).1 (hctx' ctx.wf (by simp [StepAsk.script, hcx])) hst
+  obtain ⟨iwf, _, hiwf, -, hcx⟩ := (stepAsk_ok ha).context
+  obtain ⟨s, hs⟩ := vars_decode 0 T (shapes v) (stateContext_ok coded).1 (hctx' (stateContext coded).wf (by simp [StepAsk.script, hcx])) hst
   obtain ⟨x, hx⟩ := SymInput.decode_total hc hin hiwf (hctx' iwf (by simp [StepAsk.script, hcx]))
     (stepInputs_terms hmem ▸ forall2_vars inp.tys (stateTys v (shapes v)).length hip)
   have hev : v.event.isData = true := v.event_data
@@ -1180,9 +1192,9 @@ def respBreaks (T : List TypeDecl) (resp : ResponseV v.records v.event) (s : Sta
 its values decode to a state, an input and a trigger, the step from that state on that input breaks a part of the
 response for that trigger, as Lean recomputes it (`respBreaks`). The target question asserts the response's
 functions fit where the step reads them, so their terms are exact there. -/
-theorem resp_cti (chk : Checked P T v) (senv : ServiceEnv L v (shapes v))
+theorem resp_cti (chk : Checked P T v) (senv : ServiceEnv L v (shapes v)) {coded : StateCoded L v}
     {resp : ResponseV v.records v.event} {inp : SymInput v (shapes v) senv.nT} {a : StepAsk v inp.stepKind} {bq tq : TypedScript}
-    (ha : stepAsk L T P v senv inp = .ok a) (hq : respQuestions L senv resp inp a = .ok (bq, tq))
+    (ha : stepAsk L T P v senv coded inp = .ok a) (hq : respQuestions L senv resp inp a = .ok (bq, tq))
     (hM : ∀ c ∈ tq.script.asserts, Holds M c)
     {s : State v} (hS : (SymState.vars (v := v) 0).decode M L T (shapes v) = some s)
     {hc : v.caller.isData = true} {x : Input v} (hx : inp.decode M L hc = some x)

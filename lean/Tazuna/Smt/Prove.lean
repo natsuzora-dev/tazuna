@@ -257,6 +257,82 @@ def SymInput.dataTys : SymInput v shs n → List Ty
 
 end
 
+section
+variable {L : Layout} {D : Dsl → List Ty → Prop} (n : Term)
+
+mutual
+/-- The names term of a value of a type with an SMT value is built wherever the layout holds the type's datatypes. -/
+theorem namesT_isSome : (t : Ty) → Layout.HasWith L D t → t.embeddable = true → (x : Term) →
+    (namesT L n t x).isSome = true
+  | .int, _, _, _ | .str, _, _, _ | .point _, _, _, _ | .bool, _, _, _ | .span, _, _, _ => rfl
+  | .id, hh, _, _ => by simp only [namesT, Option.isSome_map]; exact hh
+  | .dsl k a, _, he, x => by simp only [Ty.embeddable, beq_iff_eq] at he; subst he; rfl
+  | .adt i a vs, ⟨hvs, hf⟩, he, x => by
+    obtain ⟨⟨d, m⟩, hd⟩ := Option.isSome_iff_exists.1 hf
+    simp only [Ty.embeddable] at he
+    simp only [namesT, hd, Option.bind_some]
+    exact namesAlts_isSome d 0 vs hvs he x
+  | .tuple ts, ⟨hts, hf⟩, he, x => by
+    obtain ⟨⟨d, m⟩, hd⟩ := Option.isSome_iff_exists.1 hf
+    simp only [Ty.embeddable] at he
+    simp only [namesT, hd, Option.bind_some]
+    exact namesFields_isSome d 0 ts hts he x 0
+  | .bag t, ⟨ht, hf1, hf2⟩, he, x => by
+    obtain ⟨⟨dt, m⟩, hdt⟩ := Option.isSome_iff_exists.1 hf1
+    obtain ⟨⟨d, k⟩, hd⟩ := Option.isSome_iff_exists.1 hf2
+    simp only [Ty.embeddable] at he
+    simp only [namesT, Layout.coll?_of hd hdt, Option.isSome_map]
+    exact mapM_some_of fun sl _ => by rw [Option.isSome_map]; exact namesT_isSome t ht he _
+  | .list t, ⟨ht, hf1, hf2⟩, he, x => by
+    obtain ⟨⟨dt, m⟩, hdt⟩ := Option.isSome_iff_exists.1 hf1
+    obtain ⟨⟨d, k⟩, hd⟩ := Option.isSome_iff_exists.1 hf2
+    simp only [Ty.embeddable] at he
+    simp only [namesT, Layout.coll?_of hd hdt, Option.isSome_map]
+    exact mapM_some_of fun sl _ => by rw [Option.isSome_map]; exact namesT_isSome t ht he _
+  | .table k w, ⟨hk, hw, hf1, hf2⟩, he, x => by
+    obtain ⟨⟨dt, m⟩, hdt⟩ := Option.isSome_iff_exists.1 hf1
+    obtain ⟨⟨d, j⟩, hd⟩ := Option.isSome_iff_exists.1 hf2
+    simp only [Ty.embeddable, Bool.and_eq_true] at he
+    simp only [namesT, Layout.coll?_of hd hdt, Option.isSome_map]
+    refine mapM_some_of fun sl _ => ?_
+    rw [Option.isSome_map]
+    obtain ⟨ck, hck⟩ := Option.isSome_iff_exists.1 (namesT_isSome k hk he.1 sl.2[0])
+    obtain ⟨cw, hcw⟩ := Option.isSome_iff_exists.1 (namesT_isSome w hw he.2 sl.2[1])
+    simp [hck, hcw]
+  | .fn .., _, he, _ | .param _, _, he, _ => by simp [Ty.embeddable] at he
+theorem namesFields_isSome (d k : Nat) : (ts : List Ty) → Layout.HasWiths L D ts → Ty.embeddables ts = true →
+    (x : Term) → (j : Nat) → (namesFields L n d k ts x j).isSome = true
+  | [], _, _, _, _ => rfl
+  | t :: ts, ⟨ht, hts⟩, he, x, j => by
+    simp only [Ty.embeddables, Bool.and_eq_true] at he
+    obtain ⟨c, hc⟩ := Option.isSome_iff_exists.1 (namesT_isSome t ht he.1 (.sel d k j x))
+    simp only [namesFields, hc, Option.bind_some, Option.isSome_map]
+    exact namesFields_isSome d k ts hts he.2 x (j + 1)
+theorem namesAlts_isSome (d : Nat) : (k : Nat) → (vs : List (List Ty)) → Layout.HasWithss L D vs →
+    Ty.embeddabless vs = true → (x : Term) → (namesAlts L n d k vs x).isSome = true
+  | _, [], _, _, _ => rfl
+  | k, fs :: vs, ⟨hfs, hvs⟩, he, x => by
+    simp only [Ty.embeddabless, Bool.and_eq_true] at he
+    obtain ⟨c, hc⟩ := Option.isSome_iff_exists.1 (namesFields_isSome d k fs hfs he.1 x 0)
+    simp only [namesAlts, hc, Option.bind_some, Option.isSome_map]
+    exact namesAlts_isSome d (k + 1) vs hvs he.2 x
+end
+
+end
+
+section
+variable {L : Layout} {r e : Ty}
+
+theorem namesMachinesT_isSome (n : Term) : (ms : List (MachineV r e)) → (∀ m ∈ ms, L.Has m.table ∧ m.table.embeddable = true) →
+    (xs : PerMachine (fun _ => Term) ms) → (namesMachinesT L n ms xs).isSome = true
+  | [], _, .nil => rfl
+  | m :: ms, h, .cons x xs => by
+    obtain ⟨c, hc⟩ := Option.isSome_iff_exists.1 (namesT_isSome n m.table (h m (by simp)).1 (h m (by simp)).2 x)
+    obtain ⟨d, hd⟩ := Option.isSome_iff_exists.1 (namesMachinesT_isSome n ms (fun m' hm' => h m' (by simp [hm'])) xs)
+    simp [namesMachinesT, hc, hd]
+
+end
+
 /-- What a question asserts of the symbolic state, as every state on valid inputs has it: well-formed slots, every
 pending wire id below the next (`Step.PendingInv`) and names below the counter (`Step.run_supp`), so each model decodes and
 no fresh name meets one the state holds. -/
@@ -266,32 +342,42 @@ structure StateContext where
   names : Term
 
 section
-variable (L : Layout) (v : ServiceV)
+variable {L : Layout} {v : ServiceV}
 
-def stateContext (S : SymState v) : Except EncodeGap StateContext := do
-  let wf ← need (.layout (.type v.records)) (S.wf L (shapes v))
-  let below ← pendingBelowT L (shapes v) S.pending S.nextId
-  let names ← need (.layout (.type v.records)) (namesStateT L S)
-  pure ⟨wf, below, names⟩
+theorem namesStateT_isSome (coded : StateCoded L v) (S : SymState v) : (namesStateT L S).isSome = true := by
+  obtain ⟨⟨her, -⟩, hms, -, -, -⟩ := stateTysOk_iff.1 coded.ok
+  obtain ⟨c1, h1⟩ := Option.isSome_iff_exists.1
+    (namesT_isSome S.fresh v.records (coded.has _ (by simp [stepTys])) her S.records)
+  obtain ⟨c2, h2⟩ := Option.isSome_iff_exists.1 (namesMachinesT_isSome S.fresh v.machines
+    (fun m hm => ⟨coded.has _ (table_mem_stepTys hm), (hms m hm).1⟩) S.machines)
+  simp [namesStateT, h1, h2]
 
-variable {L v}
+/-- The context of the symbolic state at `v0`, built in a layout that codes the state, so none of its terms is
+missing. -/
+def stateContext (coded : StateCoded L v) : StateContext :=
+  let S : SymState v := SymState.vars 0
+  ⟨(S.wf L (shapes v)).get (wf_isSome coded S),
+    (pendingBelowT L (shapes v) S.pending S.nextId).toOption.get (pendingBelowT_isSome coded _ _),
+    (namesStateT L S).get (namesStateT_isSome coded S)⟩
 
-theorem stateContext_ok {S : SymState v} {c : StateContext} (h : stateContext L v S = .ok c) :
-    S.wf L (shapes v) = some c.wf ∧ pendingBelowT L (shapes v) S.pending S.nextId = .ok c.below ∧
-      namesStateT L S = some c.names := by
-  obtain ⟨wf, hwf, h⟩ := bind_ok.1 h
-  obtain ⟨below, hbelow, h⟩ := bind_ok.1 h
-  obtain ⟨names, hnames, h⟩ := bind_ok.1 h
-  cases pure_ok.1 h
-  exact ⟨need_ok.1 hwf, hbelow, need_ok.1 hnames⟩
+theorem stateContext_ok (coded : StateCoded L v) :
+    (SymState.vars 0 : SymState v).wf L (shapes v) = some (stateContext coded).wf ∧
+      pendingBelowT L (shapes v) (SymState.vars (v := v) 0).pending (SymState.vars (v := v) 0).nextId =
+        .ok (stateContext coded).below ∧
+      namesStateT L (SymState.vars 0 : SymState v) = some (stateContext coded).names := by
+  refine ⟨by simp [stateContext], ?_, by simp [stateContext]⟩
+  have get : ∀ (x : Except EncodeGap Term) (h : x.toOption.isSome = true), x = .ok (x.toOption.get h)
+    | .ok _, _ => rfl
+  exact get _ _
 
 /-- The state's context holds wherever the symbolic state decodes to a state whose pending wire ids are below the next
 and whose names are below its counter. -/
 theorem stateContext_holds {M : Model} {T : List TypeDecl} {P : List AnySite}
-    (chk : Checked P T v) {S : SymState v} {c : StateContext} (h : stateContext L v S = .ok c) {s : State v}
-    (hS : S.decode M L T (shapes v) = some s) (hbelow : ∀ p ∈ s.pending, p.id < s.nextId) (hsupp : Step.StateSupp s) :
-    Holds M c.wf ∧ Holds M c.below ∧ Holds M c.names := by
-  obtain ⟨hwf, hb, hn⟩ := stateContext_ok h
+    (chk : Checked P T v) (coded : StateCoded L v) {s : State v}
+    (hS : (SymState.vars (v := v) 0).decode M L T (shapes v) = some s) (hbelow : ∀ p ∈ s.pending, p.id < s.nextId)
+    (hsupp : Step.StateSupp s) :
+    Holds M (stateContext coded).wf ∧ Holds M (stateContext coded).below ∧ Holds M (stateContext coded).names := by
+  obtain ⟨hwf, hb, hn⟩ := stateContext_ok coded
   have hR := decode_state hS
   exact ⟨wf_of_decodeState hwf hS, (pendingBelow_iff hR.pending hR.nextId hb).2 hbelow,
     stateSupp_names hR hsupp chk.recordsComparable chk.machinesComparable hn⟩
@@ -313,10 +399,11 @@ structure StepAsk (v : ServiceV) (k : StepKind) where
   held : Term
   base : TypedScript
 
-def stepAsk (inp : SymInput v (shapes v) senv.nT) : Except EncodeGap (StepAsk v inp.stepKind) := do
+def stepAsk (coded : StateCoded L v) (inp : SymInput v (shapes v) senv.nT) : Except EncodeGap
+    (StepAsk v inp.stepKind) := do
   let S : SymState v := SymState.vars 0
   let t ← encodeStep L T P v senv S inp
-  let ctx ← stateContext L v S
+  let ctx := stateContext coded
   let iwf ← need (lacksDatas inp.dataTys) (inp.wf L)
   let shape ← shapesT L senv.tys.records v.machines senv.tys.keys S.machines S.records
   let (rules, ci) ← encodeInvariants L senv.rules senv.tys.records t.service.invariants S.records
@@ -337,6 +424,7 @@ end
 
 section
 variable {L : Layout} {T : List TypeDecl} {P : List AnySite} {v : ServiceV} {senv : ServiceEnv L v (shapes v)}
+  {coded : StateCoded L v}
 
 theorem mapM_need {α : Type} {w : Ty → EncodeGap} {f : Ty → Option α} : {tys : List Ty} → {xs : List α} →
     tys.mapM (fun t => need (w t) (f t)) = .ok xs → tys.mapM f = some xs
@@ -351,15 +439,16 @@ theorem mapM_need {α : Type} {w : Ty → EncodeGap} {f : Ty → Option α} : {t
 /-- What `stepAsk` built an input kind's questions from, by name: the step's terms, the script's variables and
 datatypes, its context's parts, and the invariants' terms that `held` and `side` read. -/
 structure StepAskOk (L : Layout) (T : List TypeDecl) (P : List AnySite) (v : ServiceV) (senv : ServiceEnv L v (shapes v))
-    (inp : SymInput v (shapes v) senv.nT) (a : StepAsk v inp.stepKind) : Prop where
+    (coded : StateCoded L v) (inp : SymInput v (shapes v) senv.nT) (a : StepAsk v inp.stepKind) : Prop where
   step : encodeStep L T P v senv (SymState.vars 0) inp = .ok a.t
   tys : a.base.tys = stateTys v (shapes v) ++ inp.tys
   dts : L.datatypes? = some a.base.datatypes
   vars : a.base.tys.mapM L.srt? = some a.base.vars
-  context : ∃ ctx iwf shape, stateContext L v (SymState.vars 0) = .ok ctx ∧ inp.wf L = some iwf ∧
+  context : ∃ iwf shape, inp.wf L = some iwf ∧
     shapesT L senv.tys.records v.machines senv.tys.keys (SymState.vars (v := v) 0).machines
       (SymState.vars (v := v) 0).records = .ok shape ∧
-    a.base.context = [ctx.wf, iwf, ctx.below, ctx.names, a.t.out.case, shape] ++
+    a.base.context = [(stateContext coded).wf, iwf, (stateContext coded).below,
+      (stateContext coded).names, a.t.out.case, shape] ++
       asking [boundsT L (SymState.vars (v := v) 0).records (SymState.vars (v := v) 0).machines, inputT L inp]
   invariants : ∃ rules ci checks ck,
     encodeInvariants L senv.rules senv.tys.records a.t.service.invariants (SymState.vars (v := v) 0).records =
@@ -370,10 +459,9 @@ structure StepAskOk (L : Layout) (T : List TypeDecl) (P : List AnySite) (v : Ser
     a.side = andT a.t.codes (andT a.t.sites (andT a.t.service.invariantsFits (andT ci ck)))
 
 theorem stepAsk_ok {inp : SymInput v (shapes v) senv.nT} {a : StepAsk v inp.stepKind}
-    (ha : stepAsk L T P v senv inp = .ok a) : StepAskOk L T P v senv inp a := by
+    (ha : stepAsk L T P v senv coded inp = .ok a) : StepAskOk L T P v senv coded inp a := by
   simp only [stepAsk] at ha
   obtain ⟨t, ht, ha⟩ := bind_ok.1 ha
-  obtain ⟨ctx, hctx, ha⟩ := bind_ok.1 ha
   obtain ⟨iwf, hiwf, ha⟩ := bind_ok.1 ha
   obtain ⟨shape, hshape, ha⟩ := bind_ok.1 ha
   obtain ⟨⟨rules, ci⟩, hrules, ha⟩ := bind_ok.1 ha
@@ -381,7 +469,7 @@ theorem stepAsk_ok {inp : SymInput v (shapes v) senv.nT} {a : StepAsk v inp.step
   obtain ⟨vars, hvars, ha⟩ := bind_ok.1 ha
   obtain ⟨dts, hdts, ha⟩ := bind_ok.1 ha
   cases pure_ok.1 ha
-  exact ⟨ht, rfl, need_ok.1 hdts, mapM_need hvars, ⟨ctx, iwf, shape, hctx, need_ok.1 hiwf, hshape, rfl⟩,
+  exact ⟨ht, rfl, need_ok.1 hdts, mapM_need hvars, ⟨iwf, shape, need_ok.1 hiwf, hshape, rfl⟩,
     ⟨rules, ci, checks, ck, hrules, hchecks, rfl, rfl⟩⟩
 
 end
@@ -401,17 +489,17 @@ step's terms name (`StepOut.targets`: the invariants of its end, its command's `
 kinds its cascade can queue and the cascade bound) a step question that the step breaks it. So where every question
 is unsat, no state of that shape with its invariants holding has a step of the kind that breaks the target. Which
 targets get a question is read off the step's structure; a goal false by its terms only marks its question decided. -/
-def questions (inp : SymInput v (shapes v) senv.nT) :
+def questions (coded : StateCoded L v) (inp : SymInput v (shapes v) senv.nT) :
     Except EncodeGap (List FaultTarget × List (Question v (shapes v) senv.nT)) := do
-  let a ← stepAsk L T P v senv inp
+  let a ← stepAsk L T P v senv coded inp
   let cmd := inp.command?
   let targets := dedupBy (· == ·) (a.t.out.targets cmd)
   pure (targets, ⟨inp, none, a.bound, false⟩ :: targets.map fun g =>
     ⟨inp, some g, a.ask (a.t.out.breaks cmd g), (a.t.out.breaks cmd g).const?.map Val.toBool == some false⟩)
 
 /-- A decided question has no model: its goal is false in every one. -/
-theorem questions_decided {inp : SymInput v (shapes v) senv.nT} {gs : List FaultTarget}
-    {qs : List (Question v (shapes v) senv.nT)} (hq : questions L T P v senv inp = .ok (gs, qs)) :
+theorem questions_decided {coded : StateCoded L v} {inp : SymInput v (shapes v) senv.nT} {gs : List FaultTarget}
+    {qs : List (Question v (shapes v) senv.nT)} (hq : questions L T P v senv coded inp = .ok (gs, qs)) :
     ∀ q ∈ qs, q.decided = true → ∀ M, ∃ a ∈ q.script.asserts, ¬ Holds M a := by
   simp only [questions] at hq
   obtain ⟨a, ha, hq⟩ := bind_ok.1 hq
@@ -428,8 +516,8 @@ theorem questions_decided {inp : SymInput v (shapes v) senv.nT} {gs : List Fault
       exact .inr (by simp)
     · simp [Holds, Term.const?_denote M _ hw, hwf]
 
-theorem questions_dts {inp : SymInput v (shapes v) senv.nT} {gs : List FaultTarget} {qs : List (Question v (shapes v) senv.nT)}
-    (hq : questions L T P v senv inp = .ok (gs, qs)) : ∀ q ∈ qs, L.datatypes? = some q.ask.datatypes := by
+theorem questions_dts {coded : StateCoded L v} {inp : SymInput v (shapes v) senv.nT} {gs : List FaultTarget} {qs : List (Question v (shapes v) senv.nT)}
+    (hq : questions L T P v senv coded inp = .ok (gs, qs)) : ∀ q ∈ qs, L.datatypes? = some q.ask.datatypes := by
   simp only [questions] at hq
   obtain ⟨a, ha, hq⟩ := bind_ok.1 hq
   cases pure_ok.1 hq
@@ -439,8 +527,8 @@ theorem questions_dts {inp : SymInput v (shapes v) senv.nT} {gs : List FaultTarg
   · exact (stepAsk_ok ha).dts
   · exact (stepAsk_ok ha).dts
 
-theorem questions_vars {inp : SymInput v (shapes v) senv.nT} {gs : List FaultTarget}
-    {qs : List (Question v (shapes v) senv.nT)} (hq : questions L T P v senv inp = .ok (gs, qs)) :
+theorem questions_vars {coded : StateCoded L v} {inp : SymInput v (shapes v) senv.nT} {gs : List FaultTarget}
+    {qs : List (Question v (shapes v) senv.nT)} (hq : questions L T P v senv coded inp = .ok (gs, qs)) :
     ∀ q ∈ qs, q.ask.tys.mapM L.srt? = some q.ask.vars := by
   simp only [questions] at hq
   obtain ⟨a, ha, hq⟩ := bind_ok.1 hq
@@ -451,8 +539,9 @@ theorem questions_vars {inp : SymInput v (shapes v) senv.nT} {gs : List FaultTar
   · exact (stepAsk_ok ha).vars
   · exact (stepAsk_ok ha).vars
 
-theorem questions_tys {inp : SymInput v (shapes v) senv.nT} {gs : List FaultTarget} {qs : List (Question v (shapes v) senv.nT)}
-    (hq : questions L T P v senv inp = .ok (gs, qs)) : ∀ q ∈ qs, q.ask.tys = stateTys v (shapes v) ++ inp.tys := by
+theorem questions_tys {coded : StateCoded L v} {inp : SymInput v (shapes v) senv.nT} {gs : List FaultTarget} {qs : List (Question v (shapes v) senv.nT)}
+    (hq : questions L T P v senv coded inp = .ok (gs, qs)) : ∀ q ∈ qs, q.ask.tys = stateTys v
+    (shapes v) ++ inp.tys := by
   simp only [questions] at hq
   obtain ⟨a, ha, hq⟩ := bind_ok.1 hq
   cases pure_ok.1 hq

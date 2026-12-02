@@ -52,29 +52,31 @@ def commuteVerdict (mine all : List PairStatus) (ks : List (Option KindStatus)) 
 
 section
 variable {L : Layout} {T : List TypeDecl} {P : List AnySite} {v : ServiceV} {senv : ServiceEnv L v (shapes v)}
+  {coded : StateCoded L v}
 
 /-- The status reads the place `p`'s questions: unasked only where `Layout.commuteAsk` gives none, and a target status
 unsat only where the questions were built and the target question is unsat or the two kinds are alone. -/
 def PairStatus.Reads (L : Layout) (T : List TypeDecl) (P : List AnySite) (v : ServiceV)
-    (senv : ServiceEnv L v (shapes v)) (p : OwnPlace L v.event × OwnPlace L v.event) : PairStatus → Prop
+    (senv : ServiceEnv L v (shapes v)) (coded : StateCoded L v)
+    (p : OwnPlace L v.event × OwnPlace L v.event) : PairStatus → Prop
   | .unasked => L.commuteAsk P v senv p.1 p.2 = .none
-  | .asked _ t => t = .unsat → ∃ bq tq, commuteQuestions L T P v senv p.1 p.2 = .ok (bq, tq) ∧
+  | .asked _ t => t = .unsat → ∃ bq tq, commuteQuestions L T P v senv coded p.1 p.2 = .ok (bq, tq) ∧
       (Unsat L tq ∨ L.alone P v senv p.1 p.2 = true)
 
 /-- The statuses read the service's commute places: every place has one that reads its questions. -/
 def PairsRead (L : Layout) (T : List TypeDecl) (P : List AnySite) (v : ServiceV) (senv : ServiceEnv L v (shapes v))
-    (ps : List ((OwnPlace L v.event × OwnPlace L v.event) × PairStatus)) : Prop :=
-  ∀ p ∈ L.commutePlaces v.event, ∃ st, (p, st) ∈ ps ∧ st.Reads L T P v senv p
+    (coded : StateCoded L v) (ps : List ((OwnPlace L v.event × OwnPlace L v.event) × PairStatus)) : Prop :=
+  ∀ p ∈ L.commutePlaces v.event, ∃ st, (p, st) ∈ ps ∧ st.Reads L T P v senv coded p
 
 /-- A within-the-bounds reading names `run_lines`' hypotheses: every input kind's step question was built, and every
 commute place's line holds (`CommuteOk`) where the codes of its two kinds and `apply` fit and `F` holds. -/
 theorem commuteVerdict_lines {mine : List PairStatus}
     {ps : List ((OwnPlace L v.event × OwnPlace L v.event) × PairStatus)}
-    {ks : List (SymInput v (shapes v) senv.nT × Option KindStatus)} (hp : PairsRead L T P v senv ps)
-    (hr : StatusesRead L T P v senv ks) (h : commuteVerdict mine (ps.map (·.2)) (ks.map (·.2)) = .withinBounds)
+    {ks : List (SymInput v (shapes v) senv.nT × Option KindStatus)} (hp : PairsRead L T P v senv coded ps)
+    (hr : StatusesRead L T P v senv coded ks) (h : commuteVerdict mine (ps.map (·.2)) (ks.map (·.2)) = .withinBounds)
     {F : Prop} (hcf : ∀ p ∈ L.commutePlaces v.event, CommuteCodesFit L P v p.1 p.2 ∧ F) :
-    (∀ inp ∈ proveInputs v (shapes v) senv.nT (stateWidth v), ∃ a, stepAsk L T P v senv inp = .ok a) ∧
-      ∀ p ∈ L.commutePlaces v.event, CommuteOk L T P v senv F p := by
+    (∀ inp ∈ proveInputs v (shapes v) senv.nT (stateWidth v), ∃ a, stepAsk L T P v senv coded inp = .ok a) ∧
+      ∀ p ∈ L.commutePlaces v.event, CommuteOk L T P v senv coded F p := by
   unfold commuteVerdict at h
   split at h
   · cases h
@@ -119,10 +121,12 @@ to renaming the names the cascade made, or both fault, wherever the codes of eve
 `apply` fit, every order of the cascade runs within the bounds (`CascadeFits`), and every step in progress it reaches
 fits them (`cascade_lines`). -/
 theorem commuteVerdict_within (c : CheckedSpec) (hv : v ∈ c.spec.services) (hL : SortedLayout L)
-    (senv : ServiceEnv L v (shapes v)) (hinit : Step.invariants (Step.State.init v) = []) {mine : List PairStatus}
+    (senv : ServiceEnv L v (shapes v)) {coded : StateCoded L v} (hinit : Step.invariants (Step.State.init v) = [])
+    {mine : List PairStatus}
     {ps : List ((OwnPlace L v.event × OwnPlace L v.event) × PairStatus)}
-    {ks : List (SymInput v (shapes v) senv.nT × Option KindStatus)} (hp : PairsRead L c.T c.P v senv ps)
-    (hr : StatusesRead L c.T c.P v senv ks) (h : commuteVerdict mine (ps.map (·.2)) (ks.map (·.2)) = .withinBounds)
+    {ks : List (SymInput v (shapes v) senv.nT × Option KindStatus)} (hp : PairsRead L c.T c.P v senv coded ps)
+    (hr : StatusesRead L c.T c.P v senv coded ks) (h : commuteVerdict mine (ps.map (·.2)) (ks.map
+    (·.2)) = .withinBounds)
     {xs : List (Input v)} (hxs : Step.Assumption.validInputs.Holds c.T (Step.State.init v) xs) {x : Input v}
     (hx : x.Valid (run c.T v (Step.State.init v) xs).1) (hW : Within L (shapes v) (run c.T v (Step.State.init v) xs).1)
     (hvals : (inputVals L (c.checked v hv).callerData x).isSome) (hxb : L.written.input x = true)
@@ -134,7 +138,8 @@ theorem commuteVerdict_within (c : CheckedSpec) (hv : v ∈ c.spec.services) (hL
       Diamond.Agree (Step.Same a.state.fresh a.state.nextId) r (Step.settle c.T fuel a) := by
   obtain ⟨hasks, hpairs⟩ := commuteVerdict_lines hp hr h (F := CascadeFits L c.T a) fun p hpl => ⟨hcodes p hpl, hcasc⟩
   have hsteps : ∀ inp ∈ proveInputs v (shapes v) senv.nT (stateWidth v),
-      BoundLine L c.T c.P v senv (StepFits L c.T c.P v (run c.T v (Step.State.init v) xs).1 x) inp := fun inp hinp =>
+      BoundLine L c.T c.P v senv coded (StepFits L c.T c.P v (run c.T v
+        (Step.State.init v) xs).1 x) inp := fun inp hinp =>
     let ⟨a', ha'⟩ := hasks inp hinp
     ⟨a', ha', .inr hstep⟩
   obtain ⟨hinv, hs, hk⟩ := run_keeps c hv (Step.ShownRun.valid c.T hxs)

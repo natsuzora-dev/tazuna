@@ -80,15 +80,16 @@ def BreakLeaf (senv : ServiceEnv L v (shapes v)) (g : FaultTarget) (d : Nat) (ps
 /-- A dead pick of the search for a run that breaks `g`: for every kind of the pick, the step question (`stepAsk`)
 whether its step breaks `g` (`breakT`), or any target a fault breaks (`breakAnyT`), is unsat, or `breakT` is false by
 its terms. -/
-def BreakDead (senv : ServiceEnv L v (shapes v)) (g : FaultTarget) (k : PickKind v) : Prop :=
+def BreakDead (senv : ServiceEnv L v (shapes v)) (coded : StateCoded L v) (g : FaultTarget) (k : PickKind v) : Prop :=
   v.Equivariant ∧ Step.invariants (Step.State.init v) = [] ∧ initFits L v = true ∧
-    ∀ inp ∈ stepInputs v (shapes v) senv.nT (stateWidth v), ∃ a, stepAsk L T P v senv inp = .ok a ∧
+    ∀ inp ∈ stepInputs v (shapes v) senv.nT (stateWidth v), ∃ a, stepAsk L T P v senv coded inp = .ok a ∧
       (inp.kind = k → Unsat L (a.ask (breakT g inp a.t.out)) ∨ Unsat L (a.ask (breakAnyT inp a.t.out)) ∨
         (breakT g inp a.t.out).const?.map Val.toBool = some false)
 
 /-- What search shows of a depth for a run that breaks `g`. -/
-abbrev BreakCover (senv : ServiceEnv L v (shapes v)) (g : FaultTarget) (d : Nat) : List (PickKind v) → Prop :=
-  Cover v d (BreakLeaf (T := T) (P := P) senv g d) (BreakDead (T := T) (P := P) senv g)
+abbrev BreakCover (senv : ServiceEnv L v (shapes v)) (coded : StateCoded L v) (g : FaultTarget) (d : Nat) : List
+    (PickKind v) → Prop :=
+  Cover v d (BreakLeaf (T := T) (P := P) senv g d) (BreakDead (T := T) (P := P) senv coded g)
 
 theorem shownRun_last {x : Input v} : (ys : List (Input v)) → (seen : List IdV) → (s : State v) →
     Step.ShownRun T seen s (ys ++ [x]) →
@@ -124,8 +125,9 @@ theorem unrollBase_tys_succ (senv : ServiceEnv L v (shapes v)) {fs : List (Optio
 no run from the initial state of `d` inputs that fit the slots and are valid, whose steps stay within the bounds and
 whose steps before the last fault nowhere, faults at its last step by a fault `g` covers. search's "unsettled within
 k steps" is this at every depth up to k (`noModel_breaks_upto`). -/
-theorem noModel_breaks (chk : Checked P T v) (senv : ServiceEnv L v (shapes v)) (hL : SortedLayout L)
-    {g : FaultTarget} {d : Nat} (hc : BreakCover (T := T) (P := P) senv g d [])
+theorem noModel_breaks (chk : Checked P T v) (senv : ServiceEnv L v (shapes v)) {coded : StateCoded L v}
+    (hL : SortedLayout L)
+    {g : FaultTarget} {d : Nat} (hc : BreakCover (T := T) (P := P) senv coded g d [])
     {ys : List (Input v)} {x : Input v} (hlen : ys.length + 1 = d)
     (hin : RunIn L T P v chk.callerData (Step.State.init v) (ys ++ [x]))
     (hshown : Step.ShownRun T [] (Step.State.init v) (ys ++ [x]))
@@ -135,7 +137,7 @@ theorem noModel_breaks (chk : Checked P T v) (senv : ServiceEnv L v (shapes v)) 
   obtain ⟨hinYs, hinX⟩ := eachStep_last ys _ hin
   obtain ⟨hshYs, hshX⟩ := shownRun_last ys _ _ hshown
   refine Bool.eq_false_iff.2 fun hg => ?_
-  suffices h : ∀ ps, BreakCover (T := T) (P := P) senv g d ps →
+  suffices h : ∀ ps, BreakCover (T := T) (P := P) senv coded g d ps →
       ((ys ++ [x]).drop (d - ps.length)).map (·.kind) = ps → False from
     h [] hc (by simp; omega)
   intro ps hcov
@@ -301,8 +303,9 @@ theorem noModel_breaks (chk : Checked P T v) (senv : ServiceEnv L v (shapes v)) 
 /-- search's "unsettled within k steps" (Search.unsettled): where its break cubes cover every depth from 1 to `k` with
 no model, no run from the initial state of at most `k` inputs within the bounds, on valid inputs, whose steps before
 the last fault nowhere, faults at its last step by a fault the target covers: `noModel_breaks` at the run's length. -/
-theorem noModel_breaks_upto (chk : Checked P T v) (senv : ServiceEnv L v (shapes v)) (hL : SortedLayout L)
-    {g : FaultTarget} {k : Nat} (hc : ∀ d, 1 ≤ d → d ≤ k → BreakCover (T := T) (P := P) senv g d [])
+theorem noModel_breaks_upto (chk : Checked P T v) (senv : ServiceEnv L v (shapes v)) {coded : StateCoded L v}
+    (hL : SortedLayout L)
+    {g : FaultTarget} {k : Nat} (hc : ∀ d, 1 ≤ d → d ≤ k → BreakCover (T := T) (P := P) senv coded g d [])
     {ys : List (Input v)} {x : Input v} (hlen : ys.length + 1 ≤ k)
     (hin : RunIn L T P v chk.callerData (Step.State.init v) (ys ++ [x]))
     (hshown : Step.ShownRun T [] (Step.State.init v) (ys ++ [x]))

@@ -182,8 +182,8 @@ theorem sorts_inhabited (hL : SortedLayout L) (hd : L.datatypes? = some dts) {ty
 
 /-- The sorts of an input kind's step and bound questions hold values: the input's types are data. -/
 theorem questions_sorts (hL : SortedLayout L) {T : List TypeDecl} {P : List AnySite} {v : ServiceV}
-    {senv : ServiceEnv L v (shapes v)} {inp : SymInput v (shapes v) senv.nT} {r}
-    (hq : questions L T P v senv inp = .ok r) (hc : v.caller.isData = true)
+    {senv : ServiceEnv L v (shapes v)} {coded : StateCoded L v} {inp : SymInput v (shapes v) senv.nT} {r}
+    (hq : questions L T P v senv coded inp = .ok r) (hc : v.caller.isData = true)
     (hin : inp ∈ stepInputs v (shapes v) senv.nT (stateWidth v)) :
     SortsInhabited L (stateTys v (shapes v) ++ inp.tys) := by
   simp only [questions] at hq
@@ -198,10 +198,10 @@ theorem questions_sorts (hL : SortedLayout L) {T : List TypeDecl} {P : List AnyS
 
 /-- The sorts of a commute target's questions hold values: the state's, the effect datatype's twice, and Int's. -/
 theorem commute_sorts (hL : SortedLayout L) {T : List TypeDecl} {P : List AnySite} {v : ServiceV}
-    {senv : ServiceEnv L v (shapes v)} {k1 k2 : OwnPlace L v.event} {bq tq : TypedScript}
-    (hq : commuteQuestions L T P v senv k1 k2 = .ok (bq, tq)) : ∀ q ∈ [bq, tq], SortsInhabited L q.tys := by
+    {senv : ServiceEnv L v (shapes v)} {coded : StateCoded L v} {k1 k2 : OwnPlace L v.event} {bq tq : TypedScript}
+    (hq : commuteQuestions L T P v senv coded k1 k2 = .ok (bq, tq)) : ∀ q ∈ [bq, tq], SortsInhabited L q.tys := by
   simp only [commuteQuestions] at hq
-  iterate 7 obtain ⟨_, -, hq⟩ := bind_ok.1 hq
+  iterate 6 obtain ⟨_, -, hq⟩ := bind_ok.1 hq
   obtain ⟨vars, hvars, hq⟩ := bind_ok.1 hq
   obtain ⟨dts, hdts, hq⟩ := bind_ok.1 hq
   cases pure_ok.1 hq

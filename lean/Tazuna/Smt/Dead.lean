@@ -57,10 +57,11 @@ def showsAsk (P : List AnySite) {n : Nat} (inp : SymInput v (shapes v) n) (a : S
 
 /-- What an input kind's dead-target answers say: its questions' context is built, its question about the target is
 unsat or not asked, and its bound question is unsat (any depth) or `F` holds, the fit of the step the scope names. -/
-def ShowsLine (P : List AnySite) (senv : ServiceEnv L v (shapes v)) (F : Prop) (inp : SymInput v (shapes v) senv.nT) :
+def ShowsLine (P : List AnySite) (senv : ServiceEnv L v (shapes v)) (coded : StateCoded L v) (F : Prop)
+    (inp : SymInput v (shapes v) senv.nT) :
     Prop :=
-  BoundLine L T P v senv F inp ∧
-    ∀ a, stepAsk L T P v senv inp = .ok a → ∀ q, showsAsk L T g P inp a = some q → Unsat L q
+  BoundLine L T P v senv coded F inp ∧
+    ∀ a, stepAsk L T P v senv coded inp = .ok a → ∀ q, showsAsk L T g P inp a = some q → Unsat L q
 
 end
 
@@ -169,8 +170,9 @@ end
 whose names are below its counter and whose invariants hold and to an input of the kind, the model satisfies the
 kind's question about the target nowhere, and its bound question nowhere or the step fits the slots, the step faults
 or shows no class the target aims at. -/
-theorem step_unshown (chk : Checked P T v) (senv : ServiceEnv L v (shapes v)) {g : BehaviorTarget}
-    {inp : SymInput v (shapes v) senv.nT} {a : StepAsk v inp.stepKind} (ha : stepAsk L T P v senv inp = .ok a)
+theorem step_unshown (chk : Checked P T v) (senv : ServiceEnv L v (shapes v)) {coded : StateCoded L v}
+    {g : BehaviorTarget}
+    {inp : SymInput v (shapes v) senv.nT} {a : StepAsk v inp.stepKind} (ha : stepAsk L T P v senv coded inp = .ok a)
     (hshow : ∀ q, showsAsk L T g P inp a = some q → ∃ c ∈ q.script.asserts, ¬ Holds M c)
     {s : State v} (hS : (SymState.vars (v := v) 0).decode M L T (shapes v) = some s)
     (hinv : Step.PendingInv P s) (hsupp : Step.StateSupp s) (hkeys : Step.KeysOk T s) (hheld : Step.invariants s = [])
@@ -203,11 +205,12 @@ theorem hits_front {g : BehaviorTarget} {s : State v} {x : Input v} :
 
 /-- The step of a run within the bounds, where every input kind's dead-target answers read unsat with each bound
 question unsat or `F`, which makes the step fit the slots. -/
-theorem unshown_at (chk : Checked P T v) (he : v.Equivariant) (senv : ServiceEnv L v (shapes v)) 
+theorem unshown_at (chk : Checked P T v) (he : v.Equivariant) (senv : ServiceEnv L v (shapes v))
+    {coded : StateCoded L v} 
     {g : BehaviorTarget} (hg : g.byQuery v = false) (hinit : Step.invariants (Step.State.init v) = [])
     (is : List (Input v)) (hvalid : Step.ValidRun T (Step.State.init v) is) (x : Input v)
     {F : Prop} (hF : F → StepFits L T P v (run T v (Step.State.init v) is).1 x)
-    (hl : ∀ inp ∈ proveInputs v (shapes v) senv.nT (stateWidth v), ShowsLine L T g P senv F inp)
+    (hl : ∀ inp ∈ proveInputs v (shapes v) senv.nT (stateWidth v), ShowsLine L T g P senv coded F inp)
     (hs : Within L (shapes v) (run T v (Step.State.init v) is).1) (hx : (inputVals L chk.callerData x).isSome)
     (hxb : L.written.input x = true)
     (hno : ∀ f, (step T v (run T v (Step.State.init v) is).1 x).outcome ≠ .fault f) :
@@ -244,11 +247,12 @@ theorem unshown_at (chk : Checked P T v) (he : v.Equivariant) (senv : ServiceEnv
 shows read unsat, with each bound question unsat or the step fitting the slots, no step of a run on valid inputs from
 an initial state whose invariants hold that faults nowhere shows a class the target aims at, wherever the state the
 run reached and the input are within the bounds. -/
-theorem unshown_within (chk : Checked P T v) (he : v.Equivariant) (senv : ServiceEnv L v (shapes v)) 
+theorem unshown_within (chk : Checked P T v) (he : v.Equivariant) (senv : ServiceEnv L v (shapes v))
+    {coded : StateCoded L v} 
     {g : BehaviorTarget} (hg : g.byQuery v = false) (hinit : Step.invariants (Step.State.init v) = [])
     (is : List (Input v)) (hvalid : Step.ValidRun T (Step.State.init v) is) (x : Input v)
     (hl : ∀ inp ∈ proveInputs v (shapes v) senv.nT (stateWidth v),
-      ShowsLine L T g P senv (StepFits L T P v (run T v (Step.State.init v) is).1 x) inp)
+      ShowsLine L T g P senv coded (StepFits L T P v (run T v (Step.State.init v) is).1 x) inp)
     (hs : Within L (shapes v) (run T v (Step.State.init v) is).1) (hx : (inputVals L chk.callerData x).isSome)
     (hxb : L.written.input x = true)
     (hno : ∀ f, (step T v (run T v (Step.State.init v) is).1 x).outcome ≠ .fault f) :
@@ -259,15 +263,16 @@ theorem unshown_within (chk : Checked P T v) (he : v.Equivariant) (senv : Servic
 shows read unsat, every bound question too, and the initial state and every value an input within the written bounds
 can carry fit the slots, no step of any run on valid inputs within the written bounds from an initial state whose
 invariants hold that faults nowhere shows a class the target aims at. -/
-theorem unshown_sound (chk : Checked P T v) (he : v.Equivariant) (senv : ServiceEnv L v (shapes v)) 
+theorem unshown_sound (chk : Checked P T v) (he : v.Equivariant) (senv : ServiceEnv L v (shapes v))
+    {coded : StateCoded L v} 
     {g : BehaviorTarget} (hg : g.byQuery v = false) (hinit : Step.invariants (Step.State.init v) = [])
     (h0 : initFits L v = true) (hin : inputsFit L v = true)
-    (hl : ∀ inp ∈ proveInputs v (shapes v) senv.nT (stateWidth v), ShowsLine L T g P senv False inp)
+    (hl : ∀ inp ∈ proveInputs v (shapes v) senv.nT (stateWidth v), ShowsLine L T g P senv coded False inp)
     (is : List (Input v)) (hvalid : Step.ValidRun T (Step.State.init v) is) (hib : ∀ y ∈ is, L.written.input y = true)
     (x : Input v) (hxb : L.written.input x = true)
     (hno : ∀ f, (step T v (run T v (Step.State.init v) is).1 x).outcome ≠ .fault f) :
     ¬ Hits T v g x (step T v (run T v (Step.State.init v) is).1 x) := by
-  have hb : ∀ inp ∈ proveInputs v (shapes v) senv.nT (stateWidth v), BoundLine L T P v senv False inp :=
+  have hb : ∀ inp ∈ proveInputs v (shapes v) senv.nT (stateWidth v), BoundLine L T P v senv coded False inp :=
     fun inp hm => (hl inp hm).1
   have hW := run_within chk he senv hin hb hinit h0 is hvalid hib
   rcases inputs_fit chk hin hW x hxb with hx | hu

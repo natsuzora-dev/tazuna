@@ -43,9 +43,9 @@ within the bounds and its input kind's step line reads proved, or reads within t
 them (`StepFits`): the bound question or the scope makes the step stay within the bounds, and there its encoding
 relates each own effect its events or timers queue to a value. -/
 theorem begins_coded {P : List AnySite} {T : List TypeDecl} (chk : Checked P T v)
-    (senv : ServiceEnv L v (shapes v)) {s : State v} {x : Input v}
+    (senv : ServiceEnv L v (shapes v)) {coded : StateCoded L v} {s : State v} {x : Input v}
     (hq : ∀ inp ∈ proveInputs v (shapes v) senv.nT (stateWidth v),
-      BoundLine L T P v senv (StepFits L T P v s x) inp)
+      BoundLine L T P v senv coded (StepFits L T P v s x) inp)
     (hinv : Step.PendingInv P s) (hsupp : Step.StateSupp s) (hheld : Step.invariants s = []) (hkeys : Step.KeysOk T s)
     (hW : Within L (shapes v) s) (hx : (inputVals L chk.callerData x).isSome) (hxb : L.written.input x = true)
     {a : Step.Acc v} (hb : Step.begins T s x = some a) : QueueCoded L a := by
@@ -101,16 +101,17 @@ step in progress it reaches in any order fits the slots, every input kind's step
 bounds where the step fits (`BoundLine`), and every listed commute target's bound question is unsat or its codes fit
 and the cascade fits (`CommuteLine`, `CascadeFits`), or no input kind's cascade has the two waiting together (`CommuteOk`,
 `Layout.alone`). -/
-theorem run_lines (c : CheckedSpec) (hv : v ∈ c.spec.services) (hL : SortedLayout L) (senv : ServiceEnv L v (shapes v))
+theorem run_lines (c : CheckedSpec) (hv : v ∈ c.spec.services) (hL : SortedLayout L) (senv : ServiceEnv L v
+    (shapes v)) {coded : StateCoded L v}
     (hinit : Step.invariants (Step.State.init v) = [])
     {xs : List (Input v)} (hxs : Step.Assumption.validInputs.Holds c.T (Step.State.init v) xs) :
     (∀ {x : Input v}, x.Valid (run c.T v (Step.State.init v) xs).1 →
       Within L (shapes v) (run c.T v (Step.State.init v) xs).1 →
       (inputVals L (c.checked v hv).callerData x).isSome → L.written.input x = true →
       (∀ inp ∈ proveInputs v (shapes v) senv.nT (stateWidth v),
-        BoundLine L c.T c.P v senv (StepFits L c.T c.P v (run c.T v (Step.State.init v) xs).1 x) inp) →
+        BoundLine L c.T c.P v senv coded (StepFits L c.T c.P v (run c.T v (Step.State.init v) xs).1 x) inp) →
       ∀ {a : Step.Acc v}, Step.begins c.T (run c.T v (Step.State.init v) xs).1 x = some a →
-      (∀ p ∈ L.commutePlaces v.event, CommuteOk L c.T c.P v senv (CascadeFits L c.T a) p) →
+      (∀ p ∈ L.commutePlaces v.event, CommuteOk L c.T c.P v senv coded (CascadeFits L c.T a) p) →
       (∀ b, Diamond.Reach (Step.ownSys c.T v) a b → Within L (shapes v) b.state) →
       ∀ fuel {r}, Diamond.Runs (Step.ownSys c.T v) fuel a r →
         Diamond.Agree (Step.Same a.state.fresh a.state.nextId) r (Step.settle c.T fuel a)) := by

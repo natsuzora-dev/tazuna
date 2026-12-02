@@ -389,69 +389,6 @@ theorem sound_lacksDatas {α : Type} {ts : List Ty} {o : Option α} (ha : ∀ t 
 end
 
 section
-variable {L : Layout} {D : Dsl → List Ty → Prop} (n : Term)
-
-mutual
-/-- The names term of a value of a type with an SMT value is built wherever the layout holds the type's datatypes. -/
-theorem namesT_isSome : (t : Ty) → Layout.HasWith L D t → t.embeddable = true → (x : Term) →
-    (namesT L n t x).isSome = true
-  | .int, _, _, _ | .str, _, _, _ | .point _, _, _, _ | .bool, _, _, _ | .span, _, _, _ => rfl
-  | .id, hh, _, _ => by simp only [namesT, Option.isSome_map]; exact hh
-  | .dsl k a, _, he, x => by simp only [Ty.embeddable, beq_iff_eq] at he; subst he; rfl
-  | .adt i a vs, ⟨hvs, hf⟩, he, x => by
-    obtain ⟨⟨d, m⟩, hd⟩ := Option.isSome_iff_exists.1 hf
-    simp only [Ty.embeddable] at he
-    simp only [namesT, hd, Option.bind_some]
-    exact namesAlts_isSome d 0 vs hvs he x
-  | .tuple ts, ⟨hts, hf⟩, he, x => by
-    obtain ⟨⟨d, m⟩, hd⟩ := Option.isSome_iff_exists.1 hf
-    simp only [Ty.embeddable] at he
-    simp only [namesT, hd, Option.bind_some]
-    exact namesFields_isSome d 0 ts hts he x 0
-  | .bag t, ⟨ht, hf1, hf2⟩, he, x => by
-    obtain ⟨⟨dt, m⟩, hdt⟩ := Option.isSome_iff_exists.1 hf1
-    obtain ⟨⟨d, k⟩, hd⟩ := Option.isSome_iff_exists.1 hf2
-    simp only [Ty.embeddable] at he
-    simp only [namesT, Layout.coll?_of hd hdt, Option.isSome_map]
-    exact mapM_some_of fun sl _ => by rw [Option.isSome_map]; exact namesT_isSome t ht he _
-  | .list t, ⟨ht, hf1, hf2⟩, he, x => by
-    obtain ⟨⟨dt, m⟩, hdt⟩ := Option.isSome_iff_exists.1 hf1
-    obtain ⟨⟨d, k⟩, hd⟩ := Option.isSome_iff_exists.1 hf2
-    simp only [Ty.embeddable] at he
-    simp only [namesT, Layout.coll?_of hd hdt, Option.isSome_map]
-    exact mapM_some_of fun sl _ => by rw [Option.isSome_map]; exact namesT_isSome t ht he _
-  | .table k w, ⟨hk, hw, hf1, hf2⟩, he, x => by
-    obtain ⟨⟨dt, m⟩, hdt⟩ := Option.isSome_iff_exists.1 hf1
-    obtain ⟨⟨d, j⟩, hd⟩ := Option.isSome_iff_exists.1 hf2
-    simp only [Ty.embeddable, Bool.and_eq_true] at he
-    simp only [namesT, Layout.coll?_of hd hdt, Option.isSome_map]
-    refine mapM_some_of fun sl _ => ?_
-    rw [Option.isSome_map]
-    obtain ⟨ck, hck⟩ := Option.isSome_iff_exists.1 (namesT_isSome k hk he.1 sl.2[0])
-    obtain ⟨cw, hcw⟩ := Option.isSome_iff_exists.1 (namesT_isSome w hw he.2 sl.2[1])
-    simp [hck, hcw]
-  | .fn .., _, he, _ | .param _, _, he, _ => by simp [Ty.embeddable] at he
-theorem namesFields_isSome (d k : Nat) : (ts : List Ty) → Layout.HasWiths L D ts → Ty.embeddables ts = true →
-    (x : Term) → (j : Nat) → (namesFields L n d k ts x j).isSome = true
-  | [], _, _, _, _ => rfl
-  | t :: ts, ⟨ht, hts⟩, he, x, j => by
-    simp only [Ty.embeddables, Bool.and_eq_true] at he
-    obtain ⟨c, hc⟩ := Option.isSome_iff_exists.1 (namesT_isSome t ht he.1 (.sel d k j x))
-    simp only [namesFields, hc, Option.bind_some, Option.isSome_map]
-    exact namesFields_isSome d k ts hts he.2 x (j + 1)
-theorem namesAlts_isSome (d : Nat) : (k : Nat) → (vs : List (List Ty)) → Layout.HasWithss L D vs →
-    Ty.embeddabless vs = true → (x : Term) → (namesAlts L n d k vs x).isSome = true
-  | _, [], _, _, _ => rfl
-  | k, fs :: vs, ⟨hfs, hvs⟩, he, x => by
-    simp only [Ty.embeddabless, Bool.and_eq_true] at he
-    obtain ⟨c, hc⟩ := Option.isSome_iff_exists.1 (namesFields_isSome d k fs hfs he.1 x 0)
-    simp only [namesAlts, hc, Option.bind_some, Option.isSome_map]
-    exact namesAlts_isSome d (k + 1) vs hvs he.2 x
-end
-
-end
-
-section
 variable {L : Layout} (hL : SortedLayout L)
 include hL
 
@@ -747,37 +684,9 @@ theorem stateTys_avail (v : ServiceV) {bnd : BoundsV v.records} :
   · exact avail_stepTy v (table_mem_stepTys hm)
 
 section
-variable {L : Layout} {r e : Ty}
-
-theorem namesMachinesT_isSome (n : Term) : (ms : List (MachineV r e)) → (∀ m ∈ ms, L.Has m.table ∧ m.table.embeddable = true) →
-    (xs : PerMachine (fun _ => Term) ms) → (namesMachinesT L n ms xs).isSome = true
-  | [], _, .nil => rfl
-  | m :: ms, h, .cons x xs => by
-    obtain ⟨c, hc⟩ := Option.isSome_iff_exists.1 (namesT_isSome n m.table (h m (by simp)).1 (h m (by simp)).2 x)
-    obtain ⟨d, hd⟩ := Option.isSome_iff_exists.1 (namesMachinesT_isSome n ms (fun m' hm' => h m' (by simp [hm'])) xs)
-    simp [namesMachinesT, hc, hd]
-
-end
-
-section
 variable {c : CheckedSpec} {v : ServiceV} {bnd : BoundsV v.records} (hv : v ∈ c.spec.services) (T : List TypeDecl)
-  (senv : ServiceEnv (Layout.ofService v bnd) v (shapes v))
+  (senv : ServiceEnv (Layout.ofService v bnd) v (shapes v)) {coded : StateCoded (Layout.ofService v bnd) v}
 include hv
-
-/-- In each service's layout, the state's context is always built. -/
-theorem stateContext_ofService (S : SymState v) : ∃ ctx, stateContext (Layout.ofService v bnd) v S = .ok ctx := by
-  have chk := c.checked v hv
-  obtain ⟨wf, hwf⟩ := Option.isSome_iff_exists.1 (wf_ofService (bnd := bnd) c.program.defs chk S)
-  obtain ⟨b, hb⟩ := pendingBelowT_ofService c.program.defs chk S.pending S.nextId
-  obtain ⟨⟨her, -⟩, hms, -, -, -⟩ := stateTysOk_iff.1 chk.stateTysOk
-  have hs := stepTys_has (bnd := bnd) c.program.defs chk
-  obtain ⟨c1, h1⟩ := Option.isSome_iff_exists.1 (namesT_isSome S.fresh v.records (hs _ (by simp [stepTys])) her S.records)
-  obtain ⟨c2, h2⟩ := Option.isSome_iff_exists.1 (namesMachinesT_isSome S.fresh v.machines
-    (fun m hm => ⟨hs _ (table_mem_stepTys hm),
-      (hms m hm).1⟩) S.machines)
-  unfold stateContext
-  rw [hwf, hb]
-  exact ⟨_, by simp [namesStateT, h1, h2, need]; rfl⟩
 
 /-- In each service's layout, the pending names term is always built. -/
 theorem namesPendingT_ofService (n pending : Term) :
@@ -797,7 +706,7 @@ theorem namesPendingT_ofService (n pending : Term) :
 /-- In each service's layout, what prove's questions about an input kind share never ends in a layout gap. -/
 theorem stepAsk_ofService (inp : SymInput v (shapes v) senv.nT)
     (hinp : inp ∈ stepInputs v (shapes v) senv.nT (stateWidth v)) :
-    Sound (fun _ => True) (stepAsk (Layout.ofService v bnd) T c.P v senv inp) := by
+    Sound (fun _ => True) (stepAsk (Layout.ofService v bnd) T c.P v senv coded inp) := by
   have h := serviceGot_ofService (bnd := bnd) hv
   have chk := c.checked v hv
   have ha := stepInputs_avail (bnd := bnd) v inp hinp
@@ -805,8 +714,6 @@ theorem stepAsk_ofService (inp : SymInput v (shapes v) senv.nT)
   refine sound_bind (sound_self (encodeStep_ofService hv T senv _ inp)) fun t ⟨_, ht⟩ => ?_
   have hfin := serviceCode_sound h
   rw [encodeStep_service ht] at hfin
-  obtain ⟨_, hctx⟩ := stateContext_ofService hv (SymState.vars 0 : SymState v)
-  refine sound_bind_ok hctx ?_
   refine sound_bind (wfIn_sound inp ha.2) fun iwf _ => ?_
   refine sound_bind (shapesT_sound h.sorted v.machines (fun m hm => (h.machines m hm).1) _ _) fun _ _ => ?_
   refine sound_bind (encodeInvariants_sound hfin.2 (avail_of_got h.records) h.rules _) fun ⟨rules, ci⟩ _ => ?_
@@ -822,7 +729,7 @@ theorem stepAsk_ofService (inp : SymInput v (shapes v) senv.nT)
 /-- In each service's layout, prove's questions about an input kind never have a layout gap. -/
 theorem questions_ofService (inp : SymInput v (shapes v) senv.nT)
     (hinp : inp ∈ stepInputs v (shapes v) senv.nT (stateWidth v)) :
-    Sound (fun _ => True) (questions (Layout.ofService v bnd) T c.P v senv inp) :=
+    Sound (fun _ => True) (questions (Layout.ofService v bnd) T c.P v senv coded inp) :=
   sound_bind (stepAsk_ofService hv T senv inp hinp) fun _ _ => trivial
 
 end
@@ -902,12 +809,12 @@ end
 
 section
 variable {c : CheckedSpec} {v : ServiceV} {bnd : BoundsV v.records} (hv : v ∈ c.spec.services) (T : List TypeDecl)
-  (senv : ServiceEnv (Layout.ofService v bnd) v (shapes v))
+  (senv : ServiceEnv (Layout.ofService v bnd) v (shapes v)) {coded : StateCoded (Layout.ofService v bnd) v}
 include hv
 
 /-- In each service's layout, a commute target's two questions never have a layout gap. -/
 theorem commuteQuestions_ofService (k1 k2 : OwnPlace (Layout.ofService v bnd) v.event) :
-    Sound (fun _ => True) (commuteQuestions (Layout.ofService v bnd) T c.P v senv k1 k2) := by
+    Sound (fun _ => True) (commuteQuestions (Layout.ofService v bnd) T c.P v senv coded k1 k2) := by
   have h := serviceGot_ofService (bnd := bnd) hv
   have chk := c.checked v hv
   have hL := h.sorted
@@ -957,8 +864,6 @@ theorem commuteQuestions_ofService (k1 k2 : OwnPlace (Layout.ofService v bnd) v.
       sound_bind (eqFn_sound hL _ (avail_of_got (entry_ofService (bnd := bnd) hv))) fun _ _ =>
         sound_bind (ownEqT_sound hL heff) fun _ _ =>
           sound_bind (same _ _ _ _ _ _) fun _ _ => sound_bind (same _ _ _ _ _ _) fun _ _ => trivial
-  obtain ⟨_, hctx⟩ := stateContext_ofService hv (SymState.vars 0 : SymState v)
-  refine sound_bind_ok hctx ?_
   refine sound_bind (hwf k1 _) fun _ _ => ?_
   refine sound_bind (hwf k2 _) fun _ _ => ?_
   refine sound_bind (hnm k1 _ _) fun _ _ => ?_

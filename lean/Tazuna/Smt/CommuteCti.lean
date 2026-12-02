@@ -747,8 +747,9 @@ engine-bug branch is unreachable. The question asserts the state's names, its pe
 effects' below the counter, so the actual other order it compares stands for the canonical one with the two counters
 swapped (`swap_meets`), and its comparisons find two runs the same wherever Lean does (`sameT_holds`). -/
 theorem commute_cti {c : CheckedSpec} {v : ServiceV} (hv : v ∈ c.spec.services) {bnd : BoundsV v.records}
-    (senv : ServiceEnv (Layout.ofService v bnd) v (shapes v)) {k1 k2 : OwnPlace (Layout.ofService v bnd) v.event}
-    {bq tq : TypedScript} (hq : commuteQuestions (Layout.ofService v bnd) c.T c.P v senv k1 k2 = .ok (bq, tq))
+    (senv : ServiceEnv (Layout.ofService v bnd) v (shapes v)) {coded : StateCoded (Layout.ofService v bnd) v}
+    {k1 k2 : OwnPlace (Layout.ofService v bnd) v.event}
+    {bq tq : TypedScript} (hq : commuteQuestions (Layout.ofService v bnd) c.T c.P v senv coded k1 k2 = .ok (bq, tq))
     {M : Model} (hM : ∀ a ∈ tq.script.asserts, Holds M a) {s : State v}
     (hS : (SymState.vars (v := v) 0).decode M (Layout.ofService v bnd) c.T (shapes v) = some s)
     {x1 x2 : OwnEffectV v.event}
@@ -761,7 +762,6 @@ theorem commute_cti {c : CheckedSpec} {v : ServiceV} (hv : v ∈ c.spec.services
   have hL := sorted_ofService v (bnd := bnd)
   generalize Layout.ofService v bnd = L at *
   obtain ⟨o, ho, hq⟩ := bind_ok.1 hq
-  obtain ⟨ctx, hctx, hq⟩ := bind_ok.1 hq
   obtain ⟨w1, -, hq⟩ := bind_ok.1 hq
   obtain ⟨w2, -, hq⟩ := bind_ok.1 hq
   obtain ⟨n1, hn1, hq⟩ := bind_ok.1 hq
@@ -770,15 +770,15 @@ theorem commute_cti {c : CheckedSpec} {v : ServiceV} (hv : v ∈ c.spec.services
   obtain ⟨vars, -, hq⟩ := bind_ok.1 hq
   obtain ⟨dts, -, hq⟩ := bind_ok.1 hq
   cases pure_ok.1 hq
-  have hH : ∀ a, a ∈ [ctx.below, ctx.names, Term.is senv.dE (L.ownCtor v.event k1) (.var (commuteVar v)),
+  have hH : ∀ a, a ∈ [(stateContext coded).below, (stateContext coded).names, Term.is senv.dE (L.ownCtor v.event k1) (.var (commuteVar v)),
       .is senv.dE (L.ownCtor v.event k2) (.var (commuteVar v + 1)), n1, n2, np, o.codes, o.cond, o.viol] → Holds M a :=
     fun a ha => hM a (by
       simp only [List.mem_cons, List.not_mem_nil, or_false] at ha
       rcases ha with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;> simp [TypedScript.script])
   have hR := decode_state hS
-  obtain ⟨-, hbT, hnT⟩ := stateContext_ok hctx
+  obtain ⟨-, hbT, hnT⟩ := stateContext_ok coded
   have hbelow : ∀ p ∈ s.pending, p.id < s.nextId :=
-    (pendingBelow_iff hR.pending hR.nextId hbT).1 (hH ctx.below (by simp))
+    (pendingBelow_iff hR.pending hR.nextId hbT).1 (hH (stateContext coded).below (by simp))
   have hinv := decode_inv chk.reach hS hbelow
   let a0 : Step.Acc v := { state := s }
   have hqk : Step.QueueOk c.P a0 := nofun
@@ -797,7 +797,7 @@ theorem commute_cti {c : CheckedSpec} {v : ServiceV} (hv : v ∈ c.spec.services
   have hsa : Below Step.Acc.Self a0.state.fresh a0 := by
     obtain ⟨cr, hcr, h⟩ := Option.bind_eq_some_iff.1 hnT
     obtain ⟨cm, hcm, hce⟩ := Option.map_eq_some_iff.1 h
-    have hn := hH ctx.names (by simp)
+    have hn := hH (stateContext coded).names (by simp)
     rw [← hce, holds_and] at hn
     intro Q hQ
     exact Step.State.Self.acc hQ.1 ⟨Ty.self_of_below hQ _ chk.recordsComparable

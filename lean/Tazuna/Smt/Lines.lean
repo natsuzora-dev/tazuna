@@ -41,9 +41,9 @@ theorem keeps_preserved {T : List TypeDecl} {P : List AnySite} (hv : v.Equivaria
 /-- A cascade's step from a step in progress it keeps, whose state fits the slots and whose waiting own effects are
 coded, keeps them coded where the commute lines speak for the step (`coded_step`). -/
 theorem coded_preserved {P : List AnySite} {T : List TypeDecl} (chk : Checked P T v)
-    (hL : SortedLayout L) (senv : ServiceEnv L v (shapes v)) {a b : Step.Acc v} {i : Nat}
+    (hL : SortedLayout L) (senv : ServiceEnv L v (shapes v)) {coded : StateCoded L v} {a b : Step.Acc v} {i : Nat}
     (ha : CascadeKeeps T P a) (hW : Within L (shapes v) a.state) (hc : QueueCoded L a) (hi : i < a.own.length)
-    (hcf : ∀ p ∈ L.commutePlaces v.event, CommuteOk L T P v senv (ownFits L.count T a.state a.own[i]) p)
+    (hcf : ∀ p ∈ L.commutePlaces v.event, CommuteOk L T P v senv coded (ownFits L.count T a.state a.own[i]) p)
     (hb : (Step.ownSys T v).pick a ⟨i, hi⟩ = .ok b) : QueueCoded L b := by
   simp only [Step.ownSys, Fin.getElem_fin] at hb
   exact coded_step chk hL senv ha.keys hW ha.inv ha.supp ha.queue hc hi hcf hb
@@ -75,10 +75,10 @@ renaming the names the cascade made, or both fault, wherever every step in progr
 fits the slots. The effects it queues stay coded (`coded_preserved`), among the kind's (`liveJ_pick`) and as the kind
 reads them together (`coJ_pick`), so two effects of kinds no input kind can have waiting together (`Layout.alone`)
 never wait. -/
-theorem cascade_lines (c : CheckedSpec) (hv : v ∈ c.spec.services) (hL : SortedLayout L) (senv : ServiceEnv L v (shapes v))
+theorem cascade_lines (c : CheckedSpec) (hv : v ∈ c.spec.services) (hL : SortedLayout L) (senv : ServiceEnv L v (shapes v)) {coded : StateCoded L v}
     {a : Step.Acc v} (ha : CascadeKeeps c.T c.P a) (hcoded : QueueCoded L a)
     (hlive : ∃ inp ∈ stepInputs v (shapes v) senv.nT (stateWidth v), inp.LiveJ c.P a ∧ inp.CoJ c.P a)
-    (hall : ∀ p ∈ L.commutePlaces v.event, CommuteOk L c.T c.P v senv (CascadeFits L c.T a) p)
+    (hall : ∀ p ∈ L.commutePlaces v.event, CommuteOk L c.T c.P v senv coded (CascadeFits L c.T a) p)
     (hfit : ∀ b, Diamond.Reach (Step.ownSys c.T v) a b → Within L (shapes v) b.state) :
     ∀ fuel {r}, Diamond.Runs (Step.ownSys c.T v) fuel a r →
       Diamond.Agree (Step.Same a.state.fresh a.state.nextId) r (Step.settle c.T fuel a) := by

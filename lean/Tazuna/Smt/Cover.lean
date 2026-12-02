@@ -347,6 +347,7 @@ end
 
 section
 variable {L : Layout} {T : List TypeDecl} {P : List AnySite} {v : ServiceV} {senv : ServiceEnv L v (shapes v)}
+  {coded : StateCoded L v}
   {S : SymState v}
 
 /-- An answer's script asks about the case that its slot holds the request as an entry of its shape. -/
@@ -679,7 +680,7 @@ structure ReachedAt (L : Layout) (T : List TypeDecl) (P : List AnySite) (v : Ser
 
 /-- An unsat question of the kind built by `stepAsk` has an assertion the model fails. -/
 theorem ReachedAt.ask {inp : SymInput v (shapes v) senv.nT} {M : Model} {s : State v} {x : Input v}
-    (r : ReachedAt L T P v senv inp M s x) {a : StepAsk v inp.stepKind} (ha : stepAsk L T P v senv inp = .ok a)
+    (r : ReachedAt L T P v senv inp M s x) {a : StepAsk v inp.stepKind} (ha : stepAsk L T P v senv coded inp = .ok a)
     {X : List Term} (hu : Unsat L (a.script X)) : ∃ c ∈ (a.script X).script.asserts, ¬ Holds M c :=
   r.unsat _ (stepAsk_ok ha).tys (stepAsk_ok ha).dts (stepAsk_ok ha).vars hu
 
@@ -706,10 +707,10 @@ theorem reached_kind (chk : Checked P T v) (senv : ServiceEnv L v (shapes v)) {s
 question about `g` is unsat or needs no solver (`Question.decided`), and its bound question is unsat (`Prove.proved`) or `F` holds, the fit of the step the line's scope names
 (`Prove.withinBounds`). -/
 def FaultLine (L : Layout) (T : List TypeDecl) (P : List AnySite) (v : ServiceV) (senv : ServiceEnv L v (shapes v))
-    (g : FaultTarget) (F : Prop) (inp : SymInput v (shapes v) senv.nT) : Prop :=
-  (∃ gs qs, questions L T P v senv inp = .ok (gs, qs) ∧
+    (coded : StateCoded L v) (g : FaultTarget) (F : Prop) (inp : SymInput v (shapes v) senv.nT) : Prop :=
+  (∃ gs qs, questions L T P v senv coded inp = .ok (gs, qs) ∧
     ∀ q ∈ qs, (∃ g', q.target = some g' ∧ g' = g) → Unsat L q.ask ∨ q.decided = true) ∧
-    BoundLine L T P v senv F inp
+    BoundLine L T P v senv coded F inp
 
 /-- `faultVerdict_within` for one input kind's step: where the kind's lines about the target `g` read proved, or within the bounds where
 the step fits the slots, a step its questions cover, from a state whose names are below its counter, whose instances
@@ -718,7 +719,7 @@ theorem kind_fault (chk : Checked P T v) (senv : ServiceEnv L v (shapes v)) (g :
     (hf : g.covers f = true) {s : State v} (hinv : Step.PendingInv P s) (hsupp : Step.StateSupp s) (hkeys : Step.KeysOk T s)
     (hheld : Step.invariants s = []) (hsb : L.written.state s = true) (x : Input v) (hxb : L.written.input x = true)
     (inp : SymInput v (shapes v) senv.nT)
-    (hq : FaultLine L T P v senv g (StepFits L T P v s x) inp) (hcov : Covered L T P v senv inp (s.front x) x) :
+    (hq : FaultLine L T P v senv coded g (StepFits L T P v s x) inp) (hcov : Covered L T P v senv inp (s.front x) x) :
     (step T v s x).outcome ≠ .fault f := by
   obtain ⟨⟨gs, qs, hqs, htg⟩, a, ha, hor⟩ := hq
   obtain ⟨hc, M, hM, hsel, hS, hxd, hcase, -⟩ := hcov
@@ -758,7 +759,7 @@ theorem line_within (chk : Checked P T v) (he : v.Equivariant) (senv : ServiceEn
     (is : List (Input v)) (hvalid : Step.ValidRun T (Step.State.init v) is)
     (hsb : L.written.state (run T v (Step.State.init v) is).1 = true) (x : Input v) (hxb : L.written.input x = true)
     (inp : SymInput v (shapes v) senv.nT)
-    (hq : FaultLine L T P v senv g (StepFits L T P v (run T v (Step.State.init v) is).1 x) inp)
+    (hq : FaultLine L T P v senv coded g (StepFits L T P v (run T v (Step.State.init v) is).1 x) inp)
     (hcov : Covered L T P v senv inp ((run T v (Step.State.init v) is).1.front x) x) :
     (step T v (run T v (Step.State.init v) is).1 x).outcome ≠ .fault f :=
   let ⟨hinv, hsupp, hkeys, hheld⟩ := run_state chk he hinit is hvalid
@@ -772,7 +773,7 @@ theorem fault_sound (chk : Checked P T v) (he : v.Equivariant) (senv : ServiceEn
     (g : FaultTarget) (f : Fault) (hf : g.covers f = true) (hinit : Step.invariants (Step.State.init v) = [])
     (is : List (Input v)) (hvalid : Step.ValidRun T (Step.State.init v) is) (x : Input v)
     (hq : ∀ inp ∈ proveInputs v (shapes v) senv.nT (stateWidth v),
-      FaultLine L T P v senv g (StepFits L T P v (run T v (Step.State.init v) is).1 x) inp)
+      FaultLine L T P v senv coded g (StepFits L T P v (run T v (Step.State.init v) is).1 x) inp)
     (hs : Within L (shapes v) (run T v (Step.State.init v) is).1) (hx : (inputVals L chk.callerData x).isSome)
     (hxb : L.written.input x = true) :
     (step T v (run T v (Step.State.init v) is).1 x).outcome ≠ .fault f := by

@@ -225,8 +225,10 @@ end
 /-- Whether each input kind's step breaks no target a fault breaks (its question with `breakAnyT` is unsat), in kind
 order, all asked at once; every kind is asked, so which are asked does not depend on the schedule. -/
 def breakAnyDead {L : Layout} {T : List TypeDecl} {P : List AnySite} {v : ServiceV} {senv : ServiceEnv L v (shapes v)}
+    {coded : StateCoded L v}
     (solver : Solver) (cache : System.FilePath) (inputs : List String) (service : String)
-    (an : Fin (shapes v).length → String) (xs : List (KindAsk L T P v senv)) : IO (Except String (List Bool)) := do
+    (an : Fin (shapes v).length → String) (xs : List (KindAsk L T P v senv coded)) : IO (Except String
+    (List Bool)) := do
   let ts ← xs.mapM fun e => IO.asTask (prio := .dedicated) do
     allUnsat solver cache inputs
       [(["breaks", service, e.inp.place an], Thunk.mk fun _ => some (e.ask.ask (breakAnyT e.inp e.ask.t.out)))]
@@ -279,11 +281,12 @@ def searchStage (cm : CheckedModel) (name dir : String) (opts : Options) (runSto
     let scope := writtenFields sv.b
     -- Whether each kind's step breaks no target a fault breaks (`breakAnyT` unsat), asked once for all of the
     -- service's break targets by its own job; none where `BreakDead` does not apply (`kindAsks`).
-    let anyDead : IO.Promise (Except String (Option ({xs // kindAsks L c.T c.P v sv.senv = some xs} × List Bool))) ←
+    let anyDead : IO.Promise (Except String (Option
+    ({xs // kindAsks L c.T c.P v sv.senv sv.coded = some xs} × List Bool))) ←
       IO.Promise.new
     if !bs.isEmpty then
       builds := builds.push (0, fun _ => do
-        let r ← match h : kindAsks L c.T c.P v sv.senv with
+        let r ← match h : kindAsks L c.T c.P v sv.senv sv.coded with
           | none => pure (.ok none)
           | some xs => pure ((← breakAnyDead solver cache inputs v.name (answerName info (shapes v)) xs).map fun any => some (⟨xs, h⟩, any))
         anyDead.resolve r)
@@ -297,7 +300,7 @@ def searchStage (cm : CheckedModel) (name dir : String) (opts : Options) (runSto
     for g in bs do
       -- Each kind's answers: with `breakAnyT`, and with `breakT` where neither that answer nor `breakT`'s terms rule
       -- the kind out; every such kind's question is asked, so which are asked does not depend on the schedule.
-      let asks : IO (Except String (KindAnswers L c.T c.P v sv.senv)) := do
+      let asks : IO (Except String (KindAnswers L c.T c.P v sv.senv sv.coded)) := do
         match ← IO.wait anyDead.result? with
         | none => return .error s!"service {v.name}: its break questions never ran"
         | some (.error m) => return .error m
