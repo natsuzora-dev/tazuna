@@ -11,44 +11,58 @@ variable {T : List Ir.TypeDecl}
 
 open Tazuna.Ir
 
-/-- A term with the value of field `j` of constructor `k` of datatype `d` of `a` in every model, found within `fuel`
-steps. -/
-def Term.fieldF : Nat → (d k j : Nat) → Term → Option Term
-  | 0, _, _, _, _ => none
-  | f + 1, d, k, j, a => match a with
-    | .ctor d' k' args => if d' = d ∧ k' = k then args[j]? else none
-    | .shared _ b => Term.fieldF f d k j b
-    | .sel d2 k2 j2 b => (Term.fieldF f d2 k2 j2 b).bind (Term.fieldF f d k j)
-    | _ => none
+/-- A subterm of `a` with the value of field `j` of constructor `k` of datatype `d` of `a` in every model: an argument
+of a constructor term, reached through shared terms and selectors on constructor terms. -/
+def Term.field (d k j : Nat) : (a : Term) → Option {x : Term // sizeOf x < sizeOf a}
+  | .ctor d' k' args =>
+    if d' = d ∧ k' = k then
+      match hx : args[j]? with
+      | some x => some ⟨x, by
+          have := List.sizeOf_lt_of_mem (List.mem_of_getElem? hx)
+          simp only [Term.ctor.sizeOf_spec]; omega⟩
+      | none => none
+    else none
+  | .shared _ b => (Term.field d k j b).map fun x => ⟨x.1, by have := x.2; simp only [Term.shared.sizeOf_spec]; omega⟩
+  | .sel d2 k2 j2 b => match Term.field d2 k2 j2 b with
+    | some y => (Term.field d k j y.1).map fun x => ⟨x.1, by
+        have := x.2; have := y.2; simp only [Term.sel.sizeOf_spec]; omega⟩
+    | none => none
+  | _ => none
+termination_by a => sizeOf a
+decreasing_by all_goals first | (simp only [Term.shared.sizeOf_spec]; omega) | (have := y.2; simp only [Term.sel.sizeOf_spec]; omega) | (simp only [Term.sel.sizeOf_spec]; omega)
 
-/-- The value a term has in every model, found within `fuel` steps: literals, constructors of such terms, a
-selector on a constructor term (its argument, whatever the others are), branches and connectives one argument
-decides. -/
-def Term.constF : Nat → Term → Option Val
-  | 0, _ => none
-  | f + 1, t => match t with
-    | .int n => some (.int n)
-    | .str s => some (.str s)
-    | .bool b => some (.bool b)
-    | .not a => (a.constF f).map fun w => .bool !w.toBool
-    | .and a b => match a.constF f, b.constF f with
-      | some x, some y => some (.bool (x.toBool && y.toBool))
-      | some x, none => if x.toBool then none else some (.bool false)
-      | none, some y => if y.toBool then none else some (.bool false)
-      | none, none => none
-    | .or a b => match a.constF f, b.constF f with
-      | some x, some y => some (.bool (x.toBool || y.toBool))
-      | some x, none => if x.toBool then some (.bool true) else none
-      | none, some y => if y.toBool then some (.bool true) else none
-      | none, none => none
-    | .ite c a b => (c.constF f).bind fun w => if w.toBool then a.constF f else b.constF f
-    | .ctor d k args => (args.mapM (Term.constF f)).map (.ctor d k)
-    | .sel d k j a => (Term.fieldF f d k j a).bind (Term.constF f)
-    | .shared _ a => a.constF f
-    | _ => none
-
-/-- `Term.constF` with fuel for any term `prove` reads a name from. -/
-def Term.const? (t : Term) : Option Val := t.constF 256
+/-- The value a term has in every model: literals, constructors of such terms, a selector on a constructor term (its
+argument, whatever the others are), branches and connectives one argument decides. -/
+def Term.const? : Term → Option Val
+  | .int n => some (.int n)
+  | .str s => some (.str s)
+  | .bool b => some (.bool b)
+  | .not a => a.const?.map fun w => .bool !w.toBool
+  | .and a b => match a.const?, b.const? with
+    | some x, some y => some (.bool (x.toBool && y.toBool))
+    | some x, none => if x.toBool then none else some (.bool false)
+    | none, some y => if y.toBool then none else some (.bool false)
+    | none, none => none
+  | .or a b => match a.const?, b.const? with
+    | some x, some y => some (.bool (x.toBool || y.toBool))
+    | some x, none => if x.toBool then some (.bool true) else none
+    | none, some y => if y.toBool then some (.bool true) else none
+    | none, none => none
+  | .ite c a b => c.const?.bind fun w => if w.toBool then a.const? else b.const?
+  | .ctor d k args => (args.mapM Term.const?).map (.ctor d k)
+  | .sel d k j a => match Term.field d k j a with
+    | some x => x.1.const?
+    | none => none
+  | .shared _ a => a.const?
+  | _ => none
+termination_by t => sizeOf t
+decreasing_by
+  all_goals
+    try simp only [Term.not.sizeOf_spec, Term.and.sizeOf_spec, Term.or.sizeOf_spec, Term.ite.sizeOf_spec,
+      Term.ctor.sizeOf_spec, Term.sel.sizeOf_spec, Term.shared.sizeOf_spec]
+    try have := x.2
+    try have := List.sizeOf_lt_of_mem ‹_ ∈ _›
+    omega
 
 theorem Term.denotes_getElem (M : Model) : (ts : List Term) → {j : Nat} → {x : Term} → ts[j]? = some x →
     (Term.denotes M ts)[j]? = some (x.denote M)
@@ -58,79 +72,91 @@ theorem Term.denotes_getElem (M : Model) : (ts : List Term) → {j : Nat} → {x
     simp only [List.getElem?_cons_succ] at h
     simpa [Term.denotes] using Term.denotes_getElem M ts h
 
-theorem Term.fieldF_denote (M : Model) : (f d k j : Nat) → (a : Term) → {x : Term} → Term.fieldF f d k j a = some x →
-    (Term.sel d k j a).denote M = x.denote M
-  | 0, _, _, _, _, _, h => by simp [Term.fieldF] at h
-  | f + 1, d, k, j, a, x, h => by
-    cases a with
-    | ctor d' k' args =>
-      simp only [Term.fieldF] at h
+theorem Term.field_denote (M : Model) (d k j : Nat) : (a : Term) → {x : {x : Term // sizeOf x < sizeOf a}} →
+    Term.field d k j a = some x → (Term.sel d k j a).denote M = x.1.denote M
+  | .ctor d' k' args, x, h => by
+    simp only [Term.field] at h
+    split at h
+    · rename_i hdk
+      obtain ⟨rfl, rfl⟩ := hdk
       split at h
-      · rename_i hdk
-        obtain ⟨rfl, rfl⟩ := hdk
-        simp [Term.denote, Term.denotes_getElem M args h]
+      · rename_i y hy
+        cases h
+        simp [Term.denote, Term.denotes_getElem M args hy]
       · cases h
-    | shared hh b =>
-      simp only [Term.fieldF] at h
-      simpa [Term.denote] using Term.fieldF_denote M f d k j b h
-    | sel d2 k2 j2 b =>
-      simp only [Term.fieldF] at h
-      obtain ⟨y, hy, h⟩ := Option.bind_eq_some_iff.1 h
-      have e1 := Term.fieldF_denote M f d2 k2 j2 b hy
-      have e2 := Term.fieldF_denote M f d k j y h
+    · cases h
+  | .shared hh b, x, h => by
+    simp only [Term.field] at h
+    obtain ⟨y, hy, rfl⟩ := Option.map_eq_some_iff.1 h
+    simpa [Term.denote] using Term.field_denote M d k j b hy
+  | .sel d2 k2 j2 b, x, h => by
+    simp only [Term.field] at h
+    split at h
+    · rename_i y hy
+      obtain ⟨z, hz, rfl⟩ := Option.map_eq_some_iff.1 h
+      have e1 := Term.field_denote M d2 k2 j2 b hy
+      have e2 := Term.field_denote M d k j y.1 hz
       simp only [Term.denote] at e1 e2 ⊢
       rw [e1, e2]
-    | _ => simp [Term.fieldF] at h
+    · cases h
+  | .var _, _, h | .int _, _, h | .str _, _, h | .bool _, _, h | .not _, _, h | .and _ _, _, h | .or _ _, _, h
+  | .ite _ _ _, _, h | .eq _ _, _, h | .lt _ _, _, h | .le _ _, _, h | .add _ _, _, h | .sub _ _, _, h
+  | .mul _ _, _, h | .div _ _, _, h | .mod _ _, _, h | .len _, _, h | .cat _ _, _, h | .slt _ _, _, h
+  | .is _ _ _, _, h | .app _ _, _, h => by simp [Term.field] at h
+termination_by a => sizeOf a
+decreasing_by
+  all_goals
+    try simp only [Term.shared.sizeOf_spec, Term.sel.sizeOf_spec]
+    try have := y.2
+    omega
 
-theorem Term.constF_denote (M : Model) : (f : Nat) → (t : Term) → {w : Val} → t.constF f = some w → t.denote M = w
-  | 0, _, _, h => by simp [Term.constF] at h
-  | f + 1, t, w, h => by
-    have ih := Term.constF_denote M f
-    cases t with
-    | int _ | str _ | bool _ => simp only [Term.constF, Option.some.injEq] at h; subst h; rfl
-    | not a =>
-      simp only [Term.constF] at h
+theorem Term.const?_denote (M : Model) (t : Term) {w : Val} (h : t.const? = some w) : t.denote M = w := by
+    match t with
+    | .int _ | .str _ | .bool _ => simp only [Term.const?, Option.some.injEq] at h; subst h; rfl
+    | .not a =>
+      simp only [Term.const?] at h
       obtain ⟨x, hx, rfl⟩ := Option.map_eq_some_iff.1 h
-      simp [Term.denote, ih a hx]
-    | and a b =>
-      simp only [Term.constF] at h
+      simp [Term.denote, Term.const?_denote M a hx]
+    | .and a b =>
+      simp only [Term.const?] at h
       split at h
       · rename_i x y hx hy
-        cases h; simp [Term.denote, ih a hx, ih b hy]
+        cases h; simp [Term.denote, Term.const?_denote M a hx, Term.const?_denote M b hy]
       · rename_i x hx _
         split at h
         · cases h
-        · cases h; simp_all [Term.denote, ih a hx]
+        · cases h; simp_all [Term.denote, Term.const?_denote M a hx]
       · rename_i y _ hy
         split at h
         · cases h
-        · cases h; simp_all [Term.denote, ih b hy]
+        · cases h; simp_all [Term.denote, Term.const?_denote M b hy]
       · cases h
-    | or a b =>
-      simp only [Term.constF] at h
+    | .or a b =>
+      simp only [Term.const?] at h
       split at h
       · rename_i x y hx hy
-        cases h; simp [Term.denote, ih a hx, ih b hy]
+        cases h; simp [Term.denote, Term.const?_denote M a hx, Term.const?_denote M b hy]
       · rename_i x hx _
         split at h
-        · cases h; simp_all [Term.denote, ih a hx]
+        · cases h; simp_all [Term.denote, Term.const?_denote M a hx]
         · cases h
       · rename_i y _ hy
         split at h
-        · cases h; simp_all [Term.denote, ih b hy]
+        · cases h; simp_all [Term.denote, Term.const?_denote M b hy]
         · cases h
       · cases h
-    | ite c a b =>
-      simp only [Term.constF] at h
+    | .ite c a b =>
+      simp only [Term.const?] at h
       obtain ⟨x, hx, h⟩ := Option.bind_eq_some_iff.1 h
-      simp only [Term.denote, ih c hx]
+      simp only [Term.denote, Term.const?_denote M c hx]
       split at h
-      · simp_all [ih a h]
-      · simp_all [ih b h]
-    | ctor d k args =>
-      simp only [Term.constF] at h
+      · simp_all [Term.const?_denote M a h]
+      · simp_all [Term.const?_denote M b h]
+    | .ctor d k args =>
+      simp only [Term.const?] at h
       obtain ⟨ws, hws, rfl⟩ := Option.map_eq_some_iff.1 h
       clear h
+      have ih : ∀ a ∈ args, ∀ {w : Val}, a.const? = some w → a.denote M = w := fun a _ _ h => Term.const?_denote M a h
       have : Term.denotes M args = ws := by
         induction args generalizing ws with
         | nil => simp only [List.mapM_nil, Option.pure_def, Option.some.injEq] at hws; subst hws; rfl
@@ -139,17 +165,25 @@ theorem Term.constF_denote (M : Model) : (f : Nat) → (t : Term) → {w : Val} 
           obtain ⟨y, hy, hws⟩ := Option.bind_eq_some_iff.1 hws
           obtain ⟨ys, hys, hws⟩ := Option.bind_eq_some_iff.1 hws
           cases hws
-          simp [Term.denotes, ih a hy, iha _ hys]
+          simp [Term.denotes, ih a (by simp) hy, iha _ hys fun b hb => ih b (.tail _ hb)]
       simp [Term.denote, this]
-    | sel d k j a =>
-      simp only [Term.constF] at h
-      obtain ⟨x, hx, h⟩ := Option.bind_eq_some_iff.1 h
-      rw [Term.fieldF_denote M f d k j a hx, ih x h]
-    | shared _ a => simp only [Term.constF] at h; simp [Term.denote, ih a h]
-    | _ => simp [Term.constF] at h
-
-theorem Term.const?_denote (M : Model) (t : Term) {w : Val} (h : t.const? = some w) : t.denote M = w :=
-  Term.constF_denote M 256 t h
+    | .sel d k j a =>
+      simp only [Term.const?] at h
+      split at h
+      · rename_i x hx
+        rw [Term.field_denote M d k j a hx, Term.const?_denote M x.1 h]
+      · cases h
+    | .shared _ a => simp only [Term.const?] at h; simp [Term.denote, Term.const?_denote M a h]
+    | .var _ | .eq _ _ | .lt _ _ | .le _ _ | .add _ _ | .sub _ _ | .mul _ _ | .div _ _ | .mod _ _ | .len _ | .cat _ _
+    | .slt _ _ | .is _ _ _ | .app _ _ => simp [Term.const?] at h
+termination_by sizeOf t
+decreasing_by
+  all_goals
+    try simp only [Term.not.sizeOf_spec, Term.and.sizeOf_spec, Term.or.sizeOf_spec, Term.ite.sizeOf_spec,
+      Term.ctor.sizeOf_spec, Term.sel.sizeOf_spec, Term.shared.sizeOf_spec]
+    try have := x.2
+    try have := List.sizeOf_lt_of_mem ‹_ ∈ _›
+    omega
 
 /-- A type the layout lists: its datatype index and slot count, with the lookup that found them. -/
 structure Found (L : Layout) (t : Ty) where
