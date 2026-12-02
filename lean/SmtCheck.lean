@@ -96,7 +96,7 @@ def doubling : Nat → (Γ : List Ty) → Expr [] Γ .int
 
 def tableKeys (t : E (.table .int .str)) : E (.bag .int) := .call (.prim .tableKeys [.int, .str] rfl) (.cons t .nil)
 def tableValues (t : E (.table .int .str)) : E (.bag .str) := .call (.prim .tableValues [.int, .str] rfl) (.cons t .nil)
-/-- `table.map(t, fn(k, v) { v <> "!" })` -/
+/-- `table.map_values(t, fn(k, v) { v <> "!" })` -/
 def tableBang (t : E (.table .int .str)) : E (.table .int .str) :=
   .call (.prim .tableMap [.int, .str, .str] rfl)
     (.cons t (.cons (.lam (.bin .concat (.var (.there .here)) (.str (str! "!")))) .nil))
