@@ -86,17 +86,18 @@ def shortName (n : String) : String := (n.splitOn ".").getLast!
 def applied (n : String) (args : List String) : String :=
   if args.isEmpty then n else n ++ "(" ++ ", ".intercalate args ++ ")"
 
-/-- The documentation of the prelude's types that `tazuna` declares, by name. -/
-def preludeDocs : List (String × String) :=
-  [ ("tazuna.Origin", "Who runs a command or query: `Outside(caller)` for a request line from outside, whose `caller` is the value the line names, or `Own` for the service itself, through a machine's or reaction's `send_command` or `send_query`. A `callers` list holds origins, and `ctx.caller` is the one that ran."),
-    ("tazuna.ApplyContext", "What `apply` sees: the records before the event, and the time of the step that applies it."),
-    ("tazuna.CommandContext", "What `decide` and `ensures` see: the records before the command's events, its caller and input, the time of the step that runs it, own commands included, and the source of the ids it makes fresh."),
-    ("tazuna.QueryContext", "What `resolve` sees: the records, its caller and input, and the time of the step that runs it."),
-    ("tazuna.MachineContext", "What a machine's functions see of one instance: the records, its key and state, and the time of the step. `on` and `effect` see the records after the event is applied; `invariants` see them once the step's cascade ends."),
-    ("tazuna.ReactionContext", "What `react` sees: the records after the event is applied, and the time of the step."),
-    ("tazuna.Timer", "A timer an instance waits for: a clock line at or after `at` that names the instance fires it, one timer per clock line, and the instance enters the state `enter`. A timer whose `at` has passed stays due until a clock line names its instance."),
-    ("tazuna.TimerContext", "What `due` sees of one instance: its key and state and the records, but no time, so a timer it gives cannot move on with the clock."),
-    ("tazuna.Never", "A type with no values. As a command's rejection type it says the command never rejects: `decide` can return no `Error`, and no rejected outcome exists to reach.") ]
+/-- The documentation gen-dsl writes above a prelude type a `tazuna` module declares, if any. -/
+def PreludeTy.doc : PreludeTy → Option String
+  | .origin => some "Who runs a command or query: `Outside(caller)` for a request line from outside, whose `caller` is the value the line names, or `Own` for the service itself, through a machine's or reaction's `send_command` or `send_query`. A `callers` list holds origins, and `ctx.caller` is the one that ran."
+  | .applyContext => some "What `apply` sees: the records before the event, and the time of the step that applies it."
+  | .commandContext => some "What `decide` and `ensures` see: the records before the command's events, its caller and input, the time of the step that runs it, own commands included, and the source of the ids it makes fresh."
+  | .queryContext => some "What `resolve` sees: the records, its caller and input, and the time of the step that runs it."
+  | .machineContext => some "What a machine's functions see of one instance: the records, its key and state, and the time of the step. `on` and `effect` see the records after the event is applied; `invariants` see them once the step's cascade ends."
+  | .reactionContext => some "What `react` sees: the records after the event is applied, and the time of the step."
+  | .timer => some "A timer an instance waits for: a clock line at or after `at` that names the instance fires it, one timer per clock line, and the instance enters the state `enter`. A timer whose `at` has passed stays due until a clock line names its instance."
+  | .timerContext => some "What `due` sees of one instance: its key and state and the records, but no time, so a timer it gives cannot move on with the clock."
+  | .never => some "A type with no values. As a command's rejection type it says the command never rejects: `decide` can return no `Error`, and no rejected outcome exists to reach."
+  | .bool | .nil | .result | .option | .next | .pickError => none
 
 /-- Aliases `tazuna` declares, with their documentation. -/
 def builtinAliases : List (Surface.AliasDef × String) :=

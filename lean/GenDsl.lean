@@ -97,7 +97,8 @@ def gleamFn (p : Prim) : String :=
 def gleamSection (m : DslModule) : String :=
   let types := (opaqueTypes.filter (·.module == m)).map fun t =>
     docLines t.doc ++ s!"pub type {t.name}{typeParams t.params}\n"
-  let preludeTypes := (prelude.filter (·.name.startsWith (m.name ++ "."))).map fun d =>
+  let preludeTypes := (PreludeTy.all.filter (·.decl.name.startsWith (m.name ++ "."))).map fun p =>
+    let d := p.decl
     let n := (d.name.splitOn ".").getLast!
     let variant (v : Variant) : String :=
       if v.fields.isEmpty then s!"  {v.name}\n" else
@@ -105,7 +106,7 @@ def gleamSection (m : DslModule) : String :=
       let one := s!"  {v.name}(" ++ ", ".intercalate fs ++ ")"
       if one.length ≤ 80 then one ++ "\n"
       else s!"  {v.name}(\n" ++ String.join (fs.map (s!"    {·},\n")) ++ "  )\n"
-    let doc := ((preludeDocs.lookup d.name).map docLines).getD ""
+    let doc := (p.doc.map docLines).getD ""
     if d.variants.isEmpty then doc ++ s!"pub type {n}{typeParams d.params}\n" else
     doc ++ s!"pub type {n}{typeParams d.params} \{\n" ++ String.join (d.variants.map variant) ++ "}\n"
   let aliases := (builtinAliases.filter (·.1.name.startsWith (m.name ++ "."))).map fun (a, doc) =>
