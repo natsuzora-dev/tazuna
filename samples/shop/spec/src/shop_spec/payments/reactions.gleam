@@ -1,4 +1,3 @@
-import gleam/option.{Some}
 import shop_spec/events
 import shop_spec/payment_gateway.{Charge, Refund}
 import shop_spec/payments/commands.{Due}

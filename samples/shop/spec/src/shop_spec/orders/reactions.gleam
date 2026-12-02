@@ -1,4 +1,3 @@
-import gleam/option.{None, Some}
 import shop_spec/events
 import shop_spec/mailer.{
   type MailKind, Mail, OrderCancellation, OrderConfirmation,

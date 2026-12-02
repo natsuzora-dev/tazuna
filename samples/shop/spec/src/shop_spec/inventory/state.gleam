@@ -1,4 +1,3 @@
-import gleam/option.{None, Some}
 import shop_spec/events.{type Line, type OrderEvent}
 import tazuna.{type ApplyContext, type Id}
 import tazuna/bag.{type Bag}

@@ -1,4 +1,3 @@
-import gleam/option.{None}
 import shop_spec/caller.{type Caller, Customer, Staff}
 import shop_spec/events.{type Line}
 import shop_spec/inventory/state.{type Records, Held, Restocked, Unavailable}
