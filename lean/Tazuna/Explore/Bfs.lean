@@ -11,7 +11,8 @@ scope generates (`Tazuna.Explore.Inputs`), as TLC searches a TLA+ spec (Specifyi
 reached is kept once per key (`Tazuna.Explore.Key`), the first time, so at its least depth. Every transition from a
 state of a complete level is checked: the classes of out line its step shows, the fault it ends in, and each response
 it breaks. A faulted step ends its run, as `search`'s runs end at their first fault, and so does a step into a state
-past a written bound of the scope, whose state no verdict speaks of (`moveOf`). The search stops at the scope's
+past a written bound of the scope, whose state no verdict speaks of (`moveOf`); an initial state past one leaves the
+search no state at all (`BfsState.init`). The search stops at the scope's
 depth or once its state cap is reached, never by wall time, so what it covers is a function of the spec and the
 model. -/
 
@@ -750,9 +751,12 @@ def levels (T : List TypeDecl) (w : Written) (sc : Tries) (depth cap k : Nat) (s
   else ⟨st, sizes, k, if lo = hi then .exhausted else .exploreDepth⟩
 termination_by depth - k
 
-/-- The search's start: the initial node kept, nothing found, the commute targets `checks` to check. -/
-def BfsState.init (v : ServiceV) (checks : List (Ir.OwnKey × Ir.OwnKey)) : BfsState v :=
-  { nodes := #[(Node.init v, 0, none)], seen := ({} : Std.HashSet ErlangTerm).insert (Node.init v).key, classes := #[],
+/-- The search's start: the initial node kept unless its state is past a written bound of `w`, as prove's verdicts
+speak of no state past them (`initFits`), nothing found, the commute targets `checks` to check. -/
+def BfsState.init (v : ServiceV) (w : Written) (checks : List (Ir.OwnKey × Ir.OwnKey)) : BfsState v :=
+  let within := w.state (State.init v)
+  { nodes := if within then #[(Node.init v, 0, none)] else #[],
+    seen := if within then ({} : Std.HashSet ErlangTerm).insert (Node.init v).key else {}, classes := #[],
     faults := #[], responses := #[], checks, commutes := #[], full := false, transitions := 0, pairIn := {},
     pairOut := {} }
 
@@ -775,7 +779,8 @@ def kindPairs (st : BfsState v) : Std.HashMap (InputKind × InputKind) (Nat × I
 bounds `w`, and checks the commute targets `checks` on the cascades it runs. -/
 def bfs (T : List TypeDecl) (v : ServiceV) (w : Written) (sc : Tries) (depth cap : Nat) (checks : List (Ir.OwnKey × Ir.OwnKey)) :
     Found v :=
-  let ⟨st, sizes, covered, stopped⟩ := levels T w sc depth cap 0 (BfsState.init v checks) 0 1 #[1]
+  let st0 := BfsState.init v w checks
+  let ⟨st, sizes, covered, stopped⟩ := levels T w sc depth cap 0 st0 0 st0.nodes.size #[st0.nodes.size]
   { nodes := st.nodes
     classes := st.classes.toList
     faults := st.faults.toList
