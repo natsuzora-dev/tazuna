@@ -26,6 +26,6 @@ def main (args : List String) : IO UInt32 :=
     | none => Tazuna.Cli.printLine (.usage .arguments) [("message", Lean.Json.str
         ("usage: check <root> | test <root> [--update] | verify <root> <traces-dir> | " ++
           "prove <root> [--model <name>] [--only <prefix>] [--jobs <n>] [--timeout <seconds>] | " ++
-          "explore <root> <dir> [--model <name>] [--only <prefix>] [--jobs <n>] [--timeout <seconds>] | " ++
-          "search <root> <dir> [--model <name>] [--only <prefix>] [--jobs <n>] [--timeout <seconds>] | " ++
+          "explore <root> <traces-dir> [--model <name>] [--only <prefix>] [--jobs <n>] [--timeout <seconds>] | " ++
+          "search <root> <traces-dir> [--model <name>] [--only <prefix>] [--jobs <n>] [--timeout <seconds>] | " ++
           "explain [<kind>]"))]

@@ -119,7 +119,7 @@ That each cube's unsat answer answers that cube's question rests on the code tha
 
 ## explore and search own their directory
 
-A run that reaches a behavior target writes it to `<dir>/<service>/<target>.jsonl`, a run that breaks a target to `<dir>/<service>/violated/<target>.jsonl`, and a run that takes a pair of input kinds to `<dir>/<service>/pairs/<a> then <b>.jsonl`.
+A run that reaches a behavior target writes it to `<traces-dir>/<service>/<target>.jsonl`, a run that breaks a target to `<traces-dir>/<service>/violated/<target>.jsonl`, and a run that takes a pair of input kinds to `<traces-dir>/<service>/pairs/<a> then <b>.jsonl`.
 Two targets never share a file.
 A run with no `--only` first removes every `.jsonl` file under the directory, so the directory then holds exactly the runs its lines name.
 Keep the directory for these traces alone.
