@@ -76,10 +76,8 @@ theorem keyable {P : List AnySite} {T : List TypeDecl} (chk : Ir.Checked P T v)
     {s : State v} (hs : PendingInv P s) : ∀ p ∈ s.pending, PendingKeyable P p := by
   intro p hp
   have hreach := hs.reach p hp
-  have hty := chk.stateTysOk
-  simp only [ServiceV.stateTysOk, Bool.and_eq_true] at hty
   have hemb : Ty.embeddabless ((shapes v).map PendingShape.fields) = true := by
-    have := hty.1.1.2.1
+    have := (Ir.stateTysOk_iff.1 chk.stateTysOk).2.2.1
     simpa [pendingEntry, pendingDecl, Ty.embeddable] using this
   obtain ⟨x, hx⟩ := hs.shaped p hp
   obtain ⟨sh, hsh, fx, e⟩ := Ir.pendingOf_mem (shapes v) p.id x
@@ -200,9 +198,8 @@ end Ctrs
 
 theorem comparable_records {P : List AnySite} {T : List TypeDecl}
     (chk : Ir.Checked P T v) : v.records.comparable = true ∧ v.event.comparable = true := by
-  have hty := chk.stateTysOk
-  simp only [ServiceV.stateTysOk, Bool.and_eq_true] at hty
-  exact ⟨Ir.comparable_of_embeddable _ hty.1.1.1.1.1, Ir.comparable_of_embeddable _ hty.1.2.1⟩
+  have hty := Ir.stateTysOk_iff.1 chk.stateTysOk
+  exact ⟨Ir.comparable_of_embeddable _ hty.1.1, Ir.comparable_of_embeddable _ hty.2.2.2.2.1.1⟩
 
 theorem renameBelow_from {cs : Array Nat} {base : Nat} (k : Nat) : renameBelow cs base (base + k) = cs.size + k := by
   unfold renameBelow

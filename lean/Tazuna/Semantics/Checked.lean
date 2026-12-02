@@ -8,18 +8,20 @@ so `prove` starts from these facts rather than assuming them (parse, don't valid
 
 namespace Tazuna.Ir
 
-/-- Whether the state's types, its events' and its callers' have SMT values and well-formedness terms: no function,
-no type variable, and a plain key for every table but the pending table, whose keys are wire
-ids. -/
-def _root_.Tazuna.Ir.ServiceV.stateTysOk (v : ServiceV) : Bool :=
-  let ok (t : Ty) := t.embeddable && t.plainKeys
-  ok v.records && v.machines.all (ok ·.table) && ok (pendingEntry (shapes v)) && ok v.event && ok v.caller
+/-- The types of the values a step starts from and stores: the records, each machine's instance table, the pending
+table, the event and the caller. -/
+def _root_.Tazuna.Ir.ServiceV.stateTys (v : ServiceV) : List Ty :=
+  v.records :: v.machines.map (·.table) ++ [pendingEntry (shapes v), v.event, v.caller]
 
-/-- What the loader gives the types of a program's values, which no rule of check's decides: the state's, its events'
-and its callers' types have SMT values (no function, no type variable). -/
+/-- Whether the state's types have SMT values and well-formedness terms: no function, no type variable, and a plain key
+for every table but the pending table, whose keys are wire ids. -/
+def _root_.Tazuna.Ir.ServiceV.stateTysOk (v : ServiceV) : Bool :=
+  v.stateTys.all fun t => t.embeddable && t.plainKeys
+
+/-- What the loader gives the types of a program's values, which no rule of check's decides: the state's types have
+SMT values (no function, no type variable). -/
 def _root_.Tazuna.Ir.ServiceV.loadedTys (v : ServiceV) : Bool :=
-  v.records.embeddable && v.machines.all (·.table.embeddable) && (pendingEntry (shapes v)).embeddable &&
-    v.event.embeddable && v.caller.embeddable
+  v.stateTys.all (·.embeddable)
 
 /-- The types whose values cross the wire into or out of the service: its own lines' (`lineTypes`), its subscriptions'
 events, the inputs, outputs and rejections of what it may request, and its machines' keys, which clock lines name. -/
@@ -78,12 +80,25 @@ theorem Checked.stateTysOk {P : List AnySite} {T : List TypeDecl} {v : ServiceV}
     (hk : Checked P T v) : v.stateTysOk = true := by
   have hl := hk.loaded
   obtain ⟨hr, hm, he, hc, hpk⟩ := hk.plainKeys
-  simp only [ServiceV.loadedTys, Bool.and_eq_true, List.all_eq_true] at hl
-  obtain ⟨⟨⟨⟨hr', hm'⟩, hp⟩, he'⟩, hc'⟩ := hl
-  simp only [ServiceV.stateTysOk, Bool.and_eq_true, List.all_eq_true]
-  refine ⟨⟨⟨⟨⟨hr', hr⟩, fun m hmm => ⟨hm' m hmm, ?_⟩⟩, ⟨hp, hpk⟩⟩, ⟨he', he⟩⟩, ⟨hc', hc⟩⟩
-  simp only [MachineV.table, Ty.plainKeys, Bool.and_eq_true]
-  exact ⟨Ty.plain_of_orderable _ (hk.keys m hmm).1, hm m hmm⟩
+  simp only [ServiceV.loadedTys, ServiceV.stateTys, List.all_eq_true] at hl
+  simp only [ServiceV.stateTysOk, ServiceV.stateTys, List.all_eq_true, Bool.and_eq_true]
+  intro t ht
+  refine ⟨hl t ht, ?_⟩
+  simp only [List.mem_cons, List.mem_append, List.mem_map, List.not_mem_nil, or_false] at ht
+  rcases ht with (rfl | ⟨m, hmm, rfl⟩) | rfl | rfl | rfl
+  · exact hr
+  · simp only [MachineV.table, Ty.plainKeys, Bool.and_eq_true]
+    exact ⟨Ty.plain_of_orderable _ (hk.keys m hmm).1, hm m hmm⟩
+  · exact hpk
+  · exact he
+  · exact hc
+
+theorem stateTysOk_iff {v : ServiceV} : v.stateTysOk = true ↔
+    (v.records.embeddable = true ∧ v.records.plainKeys = true) ∧
+      (∀ m ∈ v.machines, m.table.embeddable = true ∧ m.table.plainKeys = true) ∧
+      (pendingEntry (shapes v)).embeddable = true ∧ (pendingEntry (shapes v)).plainKeys = true ∧
+      (v.event.embeddable = true ∧ v.event.plainKeys = true) ∧ (v.caller.embeddable = true ∧ v.caller.plainKeys = true) := by
+  simp [ServiceV.stateTysOk, ServiceV.stateTys, forall_and, and_assoc]
 
 theorem Checked.machines {P : List AnySite} {T : List TypeDecl} {v : ServiceV}
     (hk : Checked P T v) : ∀ m ∈ v.machines, m.Reach P := hk.reach.machines
@@ -94,20 +109,16 @@ theorem Checked.reactions {P : List AnySite} {T : List TypeDecl} {v : ServiceV}
 /-- A checked service's records are comparable: its records type is embeddable. -/
 theorem Checked.recordsComparable {P : List AnySite} {T : List TypeDecl} {v : ServiceV}
     (hk : Checked P T v) : v.records.comparable = true := by
-  have h := hk.stateTysOk
-  simp only [ServiceV.stateTysOk, Bool.and_eq_true] at h
-  exact comparable_of_embeddable _ h.1.1.1.1.1
+  exact comparable_of_embeddable _ (stateTysOk_iff.1 hk.stateTysOk).1.1
 
 /-- A checked service's machine keys and states are comparable: keys have the canonical order, and instance tables are
 embeddable. -/
 theorem Checked.machinesComparable {P : List AnySite} {T : List TypeDecl} {v : ServiceV}
     (hk : Checked P T v) : ∀ m ∈ v.machines, m.key.comparable = true ∧ m.state.comparable = true := fun m hm => by
   refine ⟨comparable_of_plain _ (Ty.plain_of_orderable _ (hk.keys m hm).1), ?_⟩
-  have h := hk.stateTysOk
-  simp only [ServiceV.stateTysOk, Bool.and_eq_true, List.all_eq_true] at h
-  have hm' := (h.1.1.1.2 m hm)
+  have hm' := ((stateTysOk_iff.1 hk.stateTysOk).2.1 m hm).1
   simp only [MachineV.table, Ty.embeddable, Bool.and_eq_true] at hm'
-  exact comparable_of_embeddable _ hm'.1.2
+  exact comparable_of_embeddable _ hm'.2
 
 /-- The handle has a literal name, and an external one is declared in each service's `declared`, as check's
 unknownHandle rule compares them. -/
@@ -356,13 +367,6 @@ theorem handles_ok {T : List TypeDecl} {s : SpecV} {handles : List HandleSite} {
     cases hb : (!x.kind.isExternal || s.services.all fun v => v.declared.any fun (_, d) => x.declaredBy n d)
     · simp only [hb] at hu; cases hu
     · rfl
-
-theorem stateTysOk_iff {v : ServiceV} : v.stateTysOk = true ↔
-    (v.records.embeddable = true ∧ v.records.plainKeys = true) ∧
-      (∀ m ∈ v.machines, m.table.embeddable = true ∧ m.table.plainKeys = true) ∧
-      (pendingEntry (shapes v)).embeddable = true ∧ (pendingEntry (shapes v)).plainKeys = true ∧
-      (v.event.embeddable = true ∧ v.event.plainKeys = true) ∧ (v.caller.embeddable = true ∧ v.caller.plainKeys = true) := by
-  simp [ServiceV.stateTysOk, and_assoc]
 
 theorem Checked.callerData {P : List AnySite} {T : List TypeDecl} {v : ServiceV}
     (chk : Checked P T v) : v.caller.isData = true :=

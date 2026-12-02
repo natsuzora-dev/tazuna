@@ -1108,9 +1108,7 @@ theorem CheckedSpec.equivariant (c : CheckedSpec) : ∀ v ∈ c.spec.services, v
   intro v hv
   have hk := c.checked v hv
   refine ⟨?_, fun m hm => (hk.machinesComparable m hm).1, fun m hm => (hk.machinesComparable m hm).2, fun R => ?_⟩
-  · have h := hk.stateTysOk
-    simp only [ServiceV.stateTysOk, Bool.and_eq_true] at h
-    exact comparable_of_embeddable _ h.2.1
+  · exact comparable_of_embeddable _ (stateTysOk_iff.1 hk.stateTysOk).2.2.2.2.2.1
   · exact c.self R v hv
 
 end Tazuna.Ir
