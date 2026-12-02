@@ -91,11 +91,11 @@ end
 
 end
 
-/-- What search makes of a cube from the runs it is built on: the kinds its fixed steps refused, the steps a model of
+/-- What search makes of a cube from the runs it is built on: the gaps of its fixed steps' encoding, the steps a model of
 its question decodes from, and the goal it asks after the run of its unfixed steps (`cubeAsk`), none where it needs no
 question. -/
 structure CubeRun (v : ServiceV) (n : Nat) where
-  refused : List (SymInput v (shapes v) n × EncodeGap)
+  gaps : List (SymInput v (shapes v) n × EncodeGap)
   steps : List (UnrollStep v n)
   goal : Option Term
 
@@ -104,19 +104,19 @@ abbrev DepthBases (L : Layout) (T : List TypeDecl) (P : List AnySite) (v : Servi
   (j : Nat) → Option {B : UnrollBase v senv.nT // unrollBase L T P v senv (List.replicate j none) = .ok B}
 
 /-- How a search builds a cube from the run `Bj` of its unfixed steps: none where it fixes no step it needs, or its
-fixed steps' encoding is refused. The driver asks the cube this gives, and the checker recomputes it. -/
+fixed steps' encoding has a gap. The driver asks the cube this gives, and the checker recomputes it. -/
 abbrev CubeFn (v : ServiceV) (n : Nat) := UnrollBase v n → List (PickKind v) → Option (Except EncodeGap (CubeRun v n))
 
 section
 variable {L : Layout} {T : List TypeDecl} {P : List AnySite} {v : ServiceV} {senv : ServiceEnv L v (shapes v)}
 
 /-- What the checker reads of the cube `ps` of a depth `d`: some goal or none, as its question has one; nothing where
-its runs are missing or refused, or it refuses a kind. -/
+its runs are missing or fail, or its encoding has a gap. -/
 def cubeLeaf (cube : CubeFn v senv.nT) (base : DepthBases L T P v senv) (d : Nat)
     (ps : List (PickKind v)) : Option (Option Term) :=
   (base (d - ps.length)).bind fun Bj =>
     match cube Bj.1 ps with
-    | some (.ok C) => if C.refused.isEmpty then some C.goal else none
+    | some (.ok C) => if C.gaps.isEmpty then some C.goal else none
     | _ => none
 
 /-- Whether a cube the checker reads needs no question. -/
@@ -151,12 +151,12 @@ def CubeAnswered (cube : CubeFn v senv.nT) (base : DepthBases L T P v senv) (d :
   ∀ Bj Bd C q, base (d - ps.length) = some Bj → base d = some Bd →
     cube Bj.1 ps = some (.ok C) → C.goal = some q → Unsat L (cubeAsk Bj.1 Bd.1 q)
 
-/-- A depth's tree that checks covers the depth, where a cube that refuses no kind and needs no question or was
+/-- A depth's tree that checks covers the depth, where a cube with no encoding gap that needs no question or was
 answered unsat is a leaf, and a dead pick is dead. -/
 theorem depthOk_cover {Leaf : List (PickKind v) → Prop} {Dead : PickKind v → Prop} {cube : CubeFn v senv.nT} {dead : PickKind v → Bool}
     {base : DepthBases L T P v senv} {d : Nat}
     (hleaf : ∀ ps Bj Bd C, ps.length ≤ d →
-      base (d - ps.length) = some Bj → base d = some Bd → cube Bj.1 ps = some (.ok C) → C.refused = [] →
+      base (d - ps.length) = some Bj → base d = some Bd → cube Bj.1 ps = some (.ok C) → C.gaps = [] →
       (C.goal = none ∨ ∃ q, C.goal = some q ∧ Unsat L (cubeAsk Bj.1 Bd.1 q)) → Leaf ps)
     (hdead : ∀ k, dead k = true → Dead k) {c : CoverCert} (hok : depthOk cube dead base d c = true)
     (hans : ∀ ps ∈ c.unsats v [], CubeAnswered cube base d ps) : Cover v d Leaf Dead [] := by
@@ -165,7 +165,7 @@ theorem depthOk_cover {Leaf : List (PickKind v) → Prop} {Dead : PickKind v →
   case h_2 => cases hok
   rename_i Bd hBd
   have hread : ∀ ps g, cubeLeaf cube base d ps = some g → ∃ Bj C, base (d - ps.length) = some Bj ∧
-      cube Bj.1 ps = some (.ok C) ∧ C.refused = [] ∧ C.goal = g := by
+      cube Bj.1 ps = some (.ok C) ∧ C.gaps = [] ∧ C.goal = g := by
     intro ps g h
     simp only [cubeLeaf, Option.bind_eq_some_iff] at h
     obtain ⟨Bj, hBj, h⟩ := h
@@ -206,7 +206,7 @@ theorem depthOk_cover {Leaf : List (PickKind v) → Prop} {Dead : PickKind v →
 theorem certOk_cover {Leaf : Nat → List (PickKind v) → Prop} {Dead : PickKind v → Prop} {cube : CubeFn v senv.nT}
     {dead : PickKind v → Bool} {base : DepthBases L T P v senv}
     (hleaf : ∀ d ps Bj Bd C, ps.length ≤ d →
-      base (d - ps.length) = some Bj → base d = some Bd → cube Bj.1 ps = some (.ok C) → C.refused = [] →
+      base (d - ps.length) = some Bj → base d = some Bd → cube Bj.1 ps = some (.ok C) → C.gaps = [] →
       (C.goal = none ∨ ∃ q, C.goal = some q ∧ Unsat L (cubeAsk Bj.1 Bd.1 q)) → Leaf d ps)
     (hdead : ∀ k, dead k = true → Dead k) :
     (d : Nat) → (cs : List CoverCert) → certOk cube dead base d cs = true →
@@ -241,7 +241,7 @@ it fixes (`extendBase`), and its goal (`reachGoal`). -/
 def reachCube (g : BehaviorTarget) : CubeFn v senv.nT := fun Bj ps =>
   some do
     let B ← extendBase L T P v senv Bj (ps.map some)
-    pure ⟨B.refused, B.steps, reachGoal L T P v senv g Bj B⟩
+    pure ⟨B.gaps, B.steps, reachGoal L T P v senv g Bj B⟩
 
 /-- A cube of the search for a run that breaks `g` (`BreakCover`): the run of its unfixed steps, one step per pick it
 fixes before its last, then the break step of its last pick (`breakAfter`), and its goal (`breakGoal`), none where it
@@ -251,7 +251,7 @@ def breakCube (g : FaultTarget) : CubeFn v senv.nT := fun Bj ps =>
     let B ← extendBase L T P v senv Bj (ps.dropLast.map some)
     let brk := breakAfter L T P v senv B k g
     let q := breakGoal Bj B brk.asserts
-    pure ⟨B.refused ++ brk.refused, B.steps ++ [brk.step], if q.falsy then none else some q⟩
+    pure ⟨B.gaps ++ brk.gaps, B.steps ++ [brk.step], if q.falsy then none else some q⟩
 
 /-- An input kind's step question (`stepAsk`), with its equation. -/
 structure KindAsk where
@@ -260,7 +260,7 @@ structure KindAsk where
   eq : stepAsk L T P v senv inp = .ok ask
 
 /-- Each input kind's step question; none where the initial state breaks an invariant or does not fit the slots, or a
-kind's question is refused, as `BreakDead` rests on every kind's question, the initial state's invariants and its
+kind's question has a gap, as `BreakDead` rests on every kind's question, the initial state's invariants and its
 fit. -/
 def kindAsks : Option (List (KindAsk L T P v senv)) :=
   if (Step.invariants (Step.State.init v)).isEmpty && initFits L v then
@@ -355,7 +355,7 @@ theorem reachCube_leaf {senv : ServiceEnv L v (shapes v)} {g : BehaviorTarget} (
     (Bj : {B // unrollBase L T P v senv (List.replicate (d - ps.length) none) = .ok B})
     (Bd : {B // unrollBase L T P v senv (List.replicate d none) = .ok B}) (C : CubeRun v senv.nT)
     (hC : reachCube L T P v senv g Bj.1 ps = some (.ok C))
-    (hr : C.refused = []) (hq : C.goal = none ∨ ∃ q, C.goal = some q ∧ Unsat L (cubeAsk Bj.1 Bd.1 q)) :
+    (hr : C.gaps = []) (hq : C.goal = none ∨ ∃ q, C.goal = some q ∧ Unsat L (cubeAsk Bj.1 Bd.1 q)) :
     ReachLeaf (T := T) (P := P) senv g d ps := by
   simp only [reachCube, Option.some.injEq] at hC
   obtain ⟨B, hB, hC⟩ := bind_ok.1 hC
@@ -383,7 +383,7 @@ theorem breakCube_leaf {senv : ServiceEnv L v (shapes v)} {g : FaultTarget} (d :
     (Bj : {B // unrollBase L T P v senv (List.replicate (d - ps.length) none) = .ok B})
     (Bd : {B // unrollBase L T P v senv (List.replicate d none) = .ok B}) (C : CubeRun v senv.nT)
     (hC : breakCube L T P v senv g Bj.1 ps = some (.ok C))
-    (hr : C.refused = []) (hq : C.goal = none ∨ ∃ q, C.goal = some q ∧ Unsat L (cubeAsk Bj.1 Bd.1 q)) :
+    (hr : C.gaps = []) (hq : C.goal = none ∨ ∃ q, C.goal = some q ∧ Unsat L (cubeAsk Bj.1 Bd.1 q)) :
     BreakLeaf (T := T) (P := P) senv g d ps := by
   simp only [breakCube, Option.map_eq_some_iff] at hC
   obtain ⟨k, hk, hC⟩ := hC

@@ -418,7 +418,7 @@ theorem Fun.ruleNames_listed {ps : List Ty} (f : Fun (.fn ps Ty.rules)) (hl : f.
     (Defs.ruleTable_ok f.source.defs) _ f.source.body rfl _ n hn)
 
 /-- The rule names of each command and query, read off the checked IR's `accepts` (`Fun.ruleNames`), so they exist
-whether or not a step's encoding is refused. -/
+whether or not a step's encoding has a gap. -/
 def ruleNamesOf (v : ServiceV) : RuleNames := fun name =>
   dedupBy (· == ·) ((v.commands.filter (·.name == name)).flatMap (·.accepts.ruleNames) ++
     (v.queries.filter (·.name == name)).flatMap (·.accepts.ruleNames))

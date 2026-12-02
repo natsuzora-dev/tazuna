@@ -168,7 +168,7 @@ def slotRules (rs : Term) : Except EncodeGap (List (Term × Term)) := do
 
 /-- The rules' literal names with their holds terms: a rule whose holds term is true in every model is never broken,
 so it is left out; any other rule's name term has a string in every model, the literal check lets a rule be named by,
-and a name term without one is refused, as a handle's name is (`dynamicName`). -/
+and a name term without one is a gap, as a handle's name is (`dynamicName`). -/
 def litRules : List (Term × Term) → Except EncodeGap (List (String × Term))
   | [] => .ok []
   | (n, b) :: rs => do

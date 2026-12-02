@@ -7,7 +7,7 @@ import Tazuna.Semantics.Sites
 type is coded as a term, a list too (slots in order, sized by its type's longest literal), and a function as a Lean
 function on codes, so lambdas, calls, globals and built-ins encode the way they evaluate. Each code comes with a
 condition, a Bool term that holds when no collection outgrew the slots its layout gives it; a caller states it as
-the bound it checks within. Whatever has no exact encoding is refused with a reason, never approximated.
+the bound it checks within. Whatever has no exact encoding is a gap with its reason (`EncodeGap`), never approximated.
 
 Types become sorts by a `Layout`: Int, String and Date are SMT Ints and Strings, Bool is SMT Bool, and every other
 first-order type is a datatype the layout lists. `encode_agrees` proves that in every model where the condition
@@ -480,13 +480,13 @@ def need {α : Type} (r : EncodeGap) : Option α → Except EncodeGap α
   | some a => .ok a
   | none => .error r
 
-/-- The datatype index and slot count of a type, refused when the layout lacks it. -/
+/-- The datatype index and slot count of a type, a gap when the layout lacks it. -/
 abbrev Layout.findE (L : Layout) (t : Ty) : Except EncodeGap (Nat × Nat) := need (lacks t) (L.find? t)
 
-/-- The term of a code, refused at a type whose values are functions or handles. -/
+/-- The term of a code, a gap at a type whose values are functions or handles. -/
 abbrev Code.termE (t : Ty) (c : Code t) : Except EncodeGap Term := need (.unencodable (.function t)) (Code.term? t c)
 
-/-- The code of a term at the type `t`, refused when `t`'s values are functions or handles. -/
+/-- The code of a term at the type `t`, a gap when `t`'s values are functions or handles. -/
 abbrev Code.ofTermE (t : Ty) (x : Term) : Except EncodeGap (Code t) := need (.unencodable (.function t)) (Code.ofTerm? t x)
 
 /-- The term of a code at a type the step itself codes, which holds no function. -/
@@ -584,7 +584,7 @@ def defaultT : Ty → Option Term :=
     | .fresh, _ => some (.int 0)
     | _, _ => none
 
-/-- The term of a value of `t` that free slots hold, refused when the layout lacks a datatype it needs. -/
+/-- The term of a value of `t` that free slots hold, a gap when the layout lacks a datatype it needs. -/
 abbrev defaultE (t : Ty) : Except EncodeGap Term := need (lacks t) (defaultT L t)
 
 /-- The datatype of a bag or table type, its slot count, and the datatype of its slots. -/
@@ -734,7 +734,7 @@ mutual
 /-- Gleam's `==` on two terms of the type: SMT-LIB's `=` where codes are unique, multiset or map equality over the
 slots of bags and tables, whose slots can hold the same items in another order, and field by field through tuples
 and custom types that hold them. A list's free slots may sit between occupied ones, so its code is not unique and
-its `==` is refused. -/
+its `==` is a gap. -/
 def eqFn : Ty → Except EncodeGap (Term → Term → Term)
   | .int | .str | .point _ | .id | .span | .bool => .ok .eq
   | .dsl k a => if k == .fresh then .ok .eq else .error (.unencodable (.equality (.dsl k a)))

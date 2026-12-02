@@ -1057,7 +1057,7 @@ theorem deadlineT_sound (hL : SortedLayout L) {fd : Code (Ty.fn [v.records, v.ev
 
 end
 
-/-- In each service's layout, a response's questions never refuse with a layout gap. -/
+/-- In each service's layout, a response's questions never have a layout gap. -/
 theorem respQuestions_ofService (c : CheckedSpec) {v : ServiceV} {bnd : BoundsV v.records} (hv : v ∈ c.spec.services)
     {resp : ResponseV v.records v.event} (hr : resp ∈ v.responses)
     (mes : PerMachine (MachineEnv (Layout.ofService v bnd)) v.machines) {n : Nat}

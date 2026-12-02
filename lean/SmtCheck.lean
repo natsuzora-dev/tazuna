@@ -8,7 +8,7 @@ dropped. What stays, by class:
   (`layoutCheck`), and its answers read back: values of every type (the expression cases), an unknown with its
   reason, a crash as failed (`unknownCheck`), a surrogate in a string as a model with no Lean value
   (`surrogateCheck`), `false` as unsat. Output that is not an answer decides nothing (`failClosedCheck`).
-- Not proved, the engine: `encode` accepts each construct, so a spec using it is not refused (the expression cases,
+- Not proved, the engine: `encode` accepts each construct, so a spec using it meets no encoding gap (the expression cases,
   `fresh`); the layout pairs an own kind with the site that sends it (`ownKindsCheck`, `perSendCheck`); a direct key
   names every input (`directCheck`).
 - Non-vacuity: each question family's context and question are sat (`familyCheck`), and a collection past its slots

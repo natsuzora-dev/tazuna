@@ -26,7 +26,7 @@ def siteFor (P : List AnySite) (t : Ty) (k : SiteKey) : Option ((Γ : List Ty) �
 
 /-- The shape of an own kind: the command or query `Step.runOwn` runs for its effects, and the site of `P` its
 `on_answer` is written at. None when the service lists no command or query by the kind's name and types: check
-rejects a send of one (`Checked.sends`), so the layout of a checked spec has no such kind and the encoder refuses one.
+rejects a send of one (`Checked.sends`), so the layout of a checked spec has no such kind and the encoder gives a gap for one.
 A layout may list kinds the program never builds. -/
 def ownShape (v : ServiceV) (P : List AnySite) : OwnKey → Option (OwnShape v)
   | .command _ name c i j a =>

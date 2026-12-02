@@ -31,7 +31,7 @@ inductive ResponseVerdict where
 deriving DecidableEq, Repr
 
 /-- The verdict of a response from each input kind's statuses about it `rs` and each kind's statuses `ks` (none for a
-kind whose encoding was refused), both in the order of `proveInputs`. `fits` says every input and the initial state fit
+kind whose encoding has a gap), both in the order of `proveInputs`. `fits` says every input and the initial state fit
 the slots. A bound question with no answer leaves the verdict undecided, as `faultVerdict` does. -/
 def responseVerdict (rs : List RespStatus) (fits : Bool) (ks : List (Option KindStatus)) : ResponseVerdict :=
   if rs.any (·.target == .sat) then .unproved

@@ -613,13 +613,13 @@ theorem unrollRun_last {M : Model} {hc : v.caller.isData = true} {n : Nat} (x : 
     | nil => cases ys <;> exact h.elim
     | cons a l => simpa [List.getLast?_cons_cons] using hl
 
-/-- For `reachCert_sound`, at one cube: where search's script for the target on the steps `fs` (each fixing an input kind or not) has no input kind
-refused and no model, no run from the initial state of one input per step, each of the kind its step fixes, that fit
+/-- For `reachCert_sound`, at one cube: where search's script for the target on the steps `fs` (each fixing an input kind or not) has no input kind's
+encoding gap and no model, no run from the initial state of one input per step, each of the kind its step fixes, that fit
 the slots and are valid, whose steps stay within the bounds and take place, answers at its last step in a class the
 target aims at. With no step fixed this is depth `fs.length` (`noModel_cubes` gathers the fixed ones). -/
 theorem searchGoal_unreached (chk : Checked P T v) (senv : ServiceEnv L v (shapes v)) (hL : SortedLayout L)
     {g : BehaviorTarget} {fs : List (Option (PickKind v))} {B : UnrollBase v senv.nT}
-    (hB : unrollBase L T P v senv fs = .ok B) (hnr : B.refused = [])
+    (hB : unrollBase L T P v senv fs = .ok B) (hnr : B.gaps = [])
     (hun : ∀ M : Model, (∀ n (h : n < B.tys.length), VarSorted L B.tys[n] (M.vars n)) → LayoutSorted L B.tys M →
       ∃ a ∈ (B.withGoal (searchGoal L T g B.steps)).script.asserts, ¬ Holds M a)
     {ys : List (Input v)} {x : Input v} (hpk : PicksFit fs (ys ++ [x]))

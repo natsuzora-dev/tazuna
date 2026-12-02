@@ -1,6 +1,6 @@
 import Tazuna.Smt.CheckedState
 
-/-! No layout gap: the expression encoder, run in a layout that covers the program (`Covers`), refuses only for a
+/-! No layout gap: the expression encoder, run in a layout that covers the program (`Covers`), has a gap only for a
 reason that is the spec's (an unencodable construct, a string outside SMT-LIB's, a case the types rule out), never because the layout
 lacks a datatype or a kind of effect. The proof is a logical relation over codes (`CodeOk`), as `encode_agrees`'s: a term code's
 type has its datatypes in the layout whenever it has a sort (`Avail`), a function code maps related arguments to a
@@ -83,7 +83,7 @@ theorem lacks_gap {t : Ty} (h : (lacks t).isLayout = true) : t.sorted = true := 
   · assumption
   · cases h
 
-/-- A lookup whose type is available succeeds or is refused as the type having no sort. -/
+/-- A lookup whose type is available succeeds or gives the gap of the type having no sort. -/
 theorem sound_lacks {α : Type} {t : Ty} {o : Option α} (ha : Avail L t) (hf : L.Has t → o.isSome = true) :
     Sound (fun a => o = some a) (need (lacks t) o) :=
   sound_need fun ho => by

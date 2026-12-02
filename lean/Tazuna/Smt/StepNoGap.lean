@@ -1,7 +1,7 @@
 import Tazuna.Smt.Step
 import Tazuna.Smt.LayoutCovers
 
-/-! No layout gap in the step: `encodeStep` refuses only for the spec's reasons in each service's layout built from a
+/-! No layout gap in the step: `encodeStep` has a gap only for the spec's reasons in each service's layout built from a
 checked spec (`encodeStep_ofService`). Each encoder's lemma takes the types it looks up as `Got` or `Avail` facts and
 the codes it applies as `CodeOk`, as `NoGap`'s expression encoder takes `Covers`; `ServiceGot` bundles them, and
 `serviceGot_ofService` proves the builder supplies every one: the step's types are listed (`stepTys`, `useTys`),
@@ -28,7 +28,7 @@ theorem apply_sound {ps : List Ty} {r : Ty} {f : Code (.fn ps r)} (hf : CodeOk L
 
 theorem got_rules (h : Got L Ty.rules) : Got L (.tuple [.str, Ty.bool]) := (got_list h).1
 
-/-- Reading the rules' literal names refuses only by the limit `dynamicName`. -/
+/-- Reading the rules' literal names has a gap only by the limit `dynamicName`. -/
 theorem litRules_sound : (raw : List (Term × Term)) → Sound (fun _ => True) (litRules raw)
   | [] => trivial
   | (n, b) :: rs => by
@@ -861,7 +861,7 @@ theorem queryEnv_sound {q : QueryV v.records v.caller} (hq : QueryOk L P ds H v 
   unfold QueryEnv.of
   exact sound_bind (queryCode_sound hq) fun _ hc => sound_bind sound_need_unencodable fun _ _ => hc
 
-/-- The step encoding refuses only for the spec's reasons where the layout has every type the step looks up and the
+/-- The step encoding has a gap only for the spec's reasons where the layout has every type the step looks up and the
 pending shapes' types and sites. -/
 theorem encodeStep_sound (h : ServiceGot L P ds H v (shapes v))
     (hans : ∀ sh ∈ shapes v, AnswerOk L P ds H sh) (T : List TypeDecl) (senv : ServiceEnv L v (shapes v))

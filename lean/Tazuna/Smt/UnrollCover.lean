@@ -623,7 +623,7 @@ theorem unrollOne_covers (hL : SortedLayout L) (goal : StepGoal v senv.nT) (S : 
     (i b : Nat) (f : Option (PickKind v)) {s : State v} {seen : List IdV} (hR : StateRel M L T (shapes v) S s)
     (hinv : Step.Inv P s) (h0 : i = 0 → s.pending = []) (hs : IdsExact M L shown seen)
     (hsrt : ∀ t ∈ (unrollOne L T P v senv goal S shown i b f).tys, (L.srt? t).isSome = true)
-    (hnr : (unrollOne L T P v senv goal S shown i b f).refused = []) {x : Input v}
+    (hnr : (unrollOne L T P v senv goal S shown i b f).gaps = []) {x : Input v}
     (hvs : (unrollVals L chk.callerData x).isSome) (hfit : StepFits L T P v s x) (hsh : x.Shown T seen s)
     (hnu : ∀ w, (step T v s x).outcome ≠ .refused w)
     (hgoal : ∀ inp t, inp.decode M L chk.callerData = some x → encodeStep L T P v senv S inp = .ok t →
@@ -912,7 +912,7 @@ theorem unrollSteps_vals : (xs : List (Input v)) → (fs : List (Option (PickKin
   | [], _ :: _, h, _, _, _, _ | _ :: _, [], h, _, _, _, _ => by simp at h
   | x :: xs, f :: fs, hl, S, shown, i, b => by
     have h1 := unrollOne_vals chk senv .taken S shown i b f x
-    rcases ho : unrollOne L T P v senv .taken S shown i b f with ⟨tys, asserts, st, refused, b'⟩
+    rcases ho : unrollOne L T P v senv .taken S shown i b f with ⟨tys, asserts, st, gaps, b'⟩
     have hb' : b' = (placeKinds (unrollKinds v (shapes v) senv.nT (i != 0)) (b + 1)).2 := by
       have : (unrollOne L T P v senv .taken S shown i b f).next = b' := by rw [ho]
       rw [← this]; rfl
@@ -929,7 +929,7 @@ theorem unrollSteps_covers (hL : SortedLayout L) : (xs : List (Input v)) → (fs
     (shown : List (Term × Term)) → (i b : Nat) → {s : State v} → {seen : List IdV} → StateRel M L T (shapes v) S s →
     Step.Inv P s → (i = 0 → s.pending = []) → IdsExact M L shown seen →
     (∀ t ∈ (unrollSteps L T P v senv S shown i b fs).tys, (L.srt? t).isSome = true) →
-    (unrollSteps L T P v senv S shown i b fs).refused = [] → RunFits L T P v chk.callerData seen s xs →
+    (unrollSteps L T P v senv S shown i b fs).gaps = [] → RunFits L T P v chk.callerData seen s xs →
     (∀ q (h : q < (runVals L v chk.callerData senv.nT i b xs).length),
       M.vars (b + q) = (runVals L v chk.callerData senv.nT i b xs)[q]) →
     (∀ a ∈ (unrollSteps L T P v senv S shown i b fs).asserts, Holds M a) ∧
@@ -945,7 +945,7 @@ theorem unrollSteps_covers (hL : SortedLayout L) : (xs : List (Input v)) → (fs
   | x :: xs, f :: fs, ⟨hf, hfs⟩, S, shown, i, b, s, seen, hR, hinv, h0, hs, hsrt, hnr, hfits, hvars => by
     have hnext := unrollOne_next_vals chk senv S shown i b f x
     have hlen := forall2_length (unrollOne_vals chk senv .taken S shown i b f x).1
-    rcases ho : unrollOne L T P v senv .taken S shown i b f with ⟨tys, asserts, st, refused, b'⟩
+    rcases ho : unrollOne L T P v senv .taken S shown i b f with ⟨tys, asserts, st, gaps, b'⟩
     have hb' : b' = (placeKinds (unrollKinds v (shapes v) senv.nT (i != 0)) (b + 1)).2 := by
       have : (unrollOne L T P v senv .taken S shown i b f).next = b' := by rw [ho]
       rw [← this]; rfl
@@ -985,13 +985,13 @@ section
 variable {L : Layout} {T : List TypeDecl} {v : ServiceV} {P : List AnySite}
   (chk : Checked P T v) (senv : ServiceEnv L v (shapes v))
 
-/-- Every run is a model of its unrolled script: where no input kind's encoding was refused, a run of one input per
+/-- Every run is a model of its unrolled script: where no input kind's encoding has a gap, a run of one input per
 step from the initial state, each of the kind its step fixes (`PicksFit`), whose inputs fit the slots and are valid, whose steps stay within the bounds and do not fault, gives a
 model whose variables hold values of their sorts, whose steps are that run, and which satisfies every assertion of the
 run. So the run with a goal has no model exactly when no such run satisfies the goal (`UnrollBase.holds_withGoal`):
 search's "unreached within `d` steps" rests on this. -/
 theorem runs_covered (hL : SortedLayout L) {fs : List (Option (PickKind v))} {B : UnrollBase v senv.nT}
-    (hB : unrollBase L T P v senv fs = .ok B) (hnr : B.refused = [])
+    (hB : unrollBase L T P v senv fs = .ok B) (hnr : B.gaps = [])
     {xs : List (Input v)} (hpk : PicksFit fs xs) (hfits : RunFits L T P v chk.callerData [] (Step.State.init v) xs) :
     ∃ M : Model, (∀ n (h : n < B.tys.length), VarSorted L B.tys[n] (M.vars n)) ∧ LayoutSorted L B.tys M ∧
       UnrollRun L T M chk.callerData (Step.State.init v) B.steps xs ∧ ∀ a ∈ B.asserts, Holds M a := by
@@ -1002,7 +1002,7 @@ theorem runs_covered (hL : SortedLayout L) {fs : List (Option (PickKind v))} {B 
   have hv := unrollSteps_vals chk senv xs fs (forall2_length hpk) B0.last [] 0 0
   have hcov := unrollSteps_covers (M := coverModel L (runVals L v chk.callerData senv.nT 0 0 xs)) chk senv hL xs fs hpk
     B0.last [] 0 0 (init_rel hS0) Step.init_inv (fun _ => rfl) IdsExact.nil
-  rcases hr : unrollSteps L T P v senv B0.last [] 0 0 fs with ⟨tys, asserts, steps, refused, last⟩
+  rcases hr : unrollSteps L T P v senv B0.last [] 0 0 fs with ⟨tys, asserts, steps, gaps, last⟩
   rw [hr] at hB hv hcov
   obtain ⟨vars, hvars, hB⟩ := bind_ok.1 hB
   cases pure_ok.1 hB

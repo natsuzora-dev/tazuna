@@ -17,8 +17,8 @@ def cubeChunk : Nat := 4
 
 /-- One depth's unrolled run as every goal at that depth shares it: its base with its equation, merged into one object
 per equal subterm (`shareCommon`, the identity on values) so a goal built from its steps finds its shared terms among
-the assertions' at once, with the merging's state, which merges a cube's goal into the same objects, the input kinds it
-refused with their gaps (no gap, by `unrollBase_ofService`), and for each smaller number `j` of steps the prefix
+the assertions' at once, with the merging's state, which merges a cube's goal into the same objects, the input kinds whose
+encoding has a gap, with their gaps (none, by `unrollBase_ofService`), and for each smaller number `j` of steps the prefix
 its cubes with `j` unfixed steps are asked with (`cubePrefix`: the run of `j` steps and this depth's declarations, with
 this depth's literals for the abstract variant), written once when a cube first needs it. -/
 structure DepthRun {c : CheckedSpec} (s : CheckedService c) where
@@ -26,7 +26,7 @@ structure DepthRun {c : CheckedSpec} (s : CheckedService c) where
   base : UnrollBase s.v s.senv.nT
   eq : unrollBase s.L c.T c.P s.v s.senv (List.replicate depth none) = .ok base
   merged : ShareCommon.State Lean.ShareCommon.persistentObjectFactory
-  refused : List (SymInput s.v (shapes s.v) s.senv.nT × ReportedGap)
+  gaps : List (SymInput s.v (shapes s.v) s.senv.nT × ReportedGap)
   prefixes : Array (Thunk (Option SentPrefix))
 
 abbrev Depth {c : CheckedSpec} (s : CheckedService c) := Except ReportedGap (DepthRun s)
@@ -39,18 +39,18 @@ def depthAt (ds : Array (Task (Option (Depth s)))) (d : Nat) : Depth s :=
   match hB : unrollBase s.L c.T c.P s.v s.senv (List.replicate d none) with
   | .error r => .error (r.reported (sound_error (unrollBase_ofService s.mem c.T s.senv _) hB))
   | .ok B =>
-    have hs : ∀ p ∈ B.refused, p.2.isLayout = false := by
+    have hs : ∀ p ∈ B.gaps, p.2.isLayout = false := by
       have h := unrollBase_ofService s.mem c.T s.senv (List.replicate d none)
       rw [hB] at h
       exact h
-    let refused := B.refused.attach.map fun ⟨p, hp⟩ => (p.1, p.2.reported (hs p hp))
+    let gaps := B.gaps.attach.map fun ⟨p, hp⟩ => (p.1, p.2.reported (hs p hp))
     let shared := (ShareCommon.State.mk Lean.ShareCommon.persistentObjectFactory).shareCommon B
     let ls := shared.1.script.lits
     let prefixes := (List.range d).toArray.map fun j => Thunk.mk fun _ =>
       match (ds[j]?).bind (·.get) with
       | some (.ok r) => some ((cubePrefix r.base shared.1).contextScript.sentPrefix solver.header ls)
       | _ => none
-    .ok ⟨d, shared.1, hB, shared.2, refused, prefixes⟩
+    .ok ⟨d, shared.1, hB, shared.2, gaps, prefixes⟩
 
 /-- Each depth from 0 to `k`, built by its own job holding a permit of `pool`, once for every search over it: the
 jobs, and each depth as a task a search awaits when it reaches that depth; none if its job never ran, an engine bug. -/
@@ -106,8 +106,8 @@ order. Each cube is what `cube` builds on the run of its unfixed steps; one whos
 goal, needs no question. The cubes are asked `cubeChunk` at a time, and the first of a batch with a model is the one
 taken, even over an earlier cube of the batch that would split, and every cube of a batch is waited for, so the
 questions, their count and the run found do not depend on timing but do on `cubeChunk`. A cube with every step fixed
-and no answer leaves the depth undecided. An encoding gap of a depth's run ends the search undecided; a refused
-input kind (which the script then lacks) leaves it undecided unless a model is found. Where every depth's cubes have
+and no answer leaves the depth undecided. An encoding gap of a depth's run ends the search undecided; an input kind
+whose encoding has a gap (which the script then lacks) leaves it undecided unless a model is found. Where every depth's cubes have
 no model, the driver writes a certificate of each depth's tree (`certOf`), and the search reads unreached only where
 the checker accepts it (`certOk`); else the driver is wrong, an engine bug, as is a cube its depth's run rules out.
 `what` names the search in an engine bug's message. -/
@@ -127,13 +127,13 @@ def searchDepths {α : Type} (what : String) (ds : Array (Task (Option (Depth s)
     | some (.ok r) => return .ok r
   -- The layout once: `CheckedService.L` derives it from the program at each use.
   let L := s.L
-  let mut refused : Option (SymInput s.v (shapes s.v) s.senv.nT × ReportedGap) := none
+  let mut gap : Option (SymInput s.v (shapes s.v) s.senv.nT × ReportedGap) := none
   let mut certs : Array CoverCert := #[]
   for d in List.range' 1 (ds.size - 1) do
     let rd ← match ← depth d with
       | .error e => return e
       | .ok r => pure r
-    if refused.isNone then refused := rd.refused.head?
+    if gap.isNone then gap := rd.gaps.head?
     -- A cube's question: the steps a model of it decodes from and its goal after the run of its unfixed steps; none
     -- where it needs no question.
     let prepare (ps : List (PickKind s.v)) : IO (Except (Except String (SearchResult α))
@@ -145,10 +145,10 @@ def searchDepths {α : Type} (what : String) (ds : Array (Task (Option (Depth s)
       match cube rj.base ps with
       | none => return .error (fail s!"cube {ps.map (·.pick)} of depth {d} fixes no step it needs")
       | some (.error _) =>
-        return .error (fail s!"cube {ps.map (·.pick)} of depth {d} refused, which its depth's run rules out")
+        return .error (fail s!"cube {ps.map (·.pick)} of depth {d} has an encoding gap, which its depth's run rules out")
       | some (.ok C) =>
-        if !C.refused.isEmpty && rd.refused.isEmpty then
-          return .error (fail s!"cube {ps.map (·.pick)} of depth {d} refused a kind its depth's run did not")
+        if !C.gaps.isEmpty && rd.gaps.isEmpty then
+          return .error (fail s!"cube {ps.map (·.pick)} of depth {d} has a gap its depth's run does not")
         return .ok (C.goal.map fun q => (ps, C.steps, (rj.merged.shareCommon q).1))
     -- A cube asked with the prefix of its unfixed steps at this depth (`TypedScript.exact_text`: what is sent is
     -- `cubeAsk`'s text); the exact script only once every step is fixed.
@@ -214,7 +214,7 @@ def searchDepths {α : Type} (what : String) (ds : Array (Task (Option (Depth s)
       todo := next ++ todo
     if let some (kind, fields) := open? then return .ok (.undecided kind fields)
     certs := certs.push (certOf outcomes (d + 1) [])
-  match refused with
+  match gap with
   | some (inp, r) => return undecided (some (inp.text (answerName (Content.sites c.T c.program.defs) (shapes s.v)))) r
   | none =>
     -- `reachCert_sound`, `breakCert_sound`: the verdict rests on the checker, not on this driver.

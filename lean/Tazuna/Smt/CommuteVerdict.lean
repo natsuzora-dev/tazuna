@@ -41,7 +41,7 @@ inductive CommuteVerdict where
 deriving DecidableEq, Repr
 
 /-- The verdict of a commute target from the statuses of its own places `mine`, of every commute place of the service
-`all`, and of each input kind, in the order of `proveInputs`: none for a kind whose encoding was refused. -/
+`all`, and of each input kind, in the order of `proveInputs`: none for a kind whose encoding has a gap. -/
 def commuteVerdict (mine all : List PairStatus) (ks : List (Option KindStatus)) : CommuteVerdict :=
   if mine.any (·.target == .sat) then .unproved
   else if ks.any Option.isNone || boundUndecided ks ||

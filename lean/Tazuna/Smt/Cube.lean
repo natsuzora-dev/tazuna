@@ -86,7 +86,7 @@ theorem unrollSteps_tys : (fs fs' : List (Option (PickKind v))) → fs.length = 
 
 /-- Some steps of an unrolled run, then more from the state they leave: the steps of both. -/
 def _root_.Tazuna.Smt.UnrollPart.append {v : ServiceV} {n : Nat} (r r' : UnrollPart v n) : UnrollPart v n :=
-  ⟨r.tys ++ r'.tys, r.asserts ++ r'.asserts, r.steps ++ r'.steps, r.refused ++ r'.refused, r'.last⟩
+  ⟨r.tys ++ r'.tys, r.asserts ++ r'.asserts, r.steps ++ r'.steps, r.gaps ++ r'.gaps, r'.last⟩
 
 /-- An unrolled run on `fs1 ++ fs2` is the run on `fs1` and then, from the state its last step leaves and after the
 ids its steps show, the run on `fs2`. -/
@@ -99,7 +99,7 @@ theorem unrollSteps_append : (fs1 fs2 : List (Option (PickKind v))) → (S : Sym
   | [], fs2, S, shown, i, b => by simp [unrollSteps, UnrollPart.append]
   | f :: fs1, fs2, S, shown, i, b => by
     have hn := unrollOne_next (T := T) (P := P) senv S shown i b f
-    rcases h1 : unrollOne L T P v senv .taken S shown i b f with ⟨tys, asserts, st, refused, b'⟩
+    rcases h1 : unrollOne L T P v senv .taken S shown i b f with ⟨tys, asserts, st, gaps, b'⟩
     rw [h1] at hn
     simp only at hn
     subst hn
@@ -219,16 +219,16 @@ inductive Cover (v : ServiceV) (d : Nat) (Leaf : List (PickKind v) → Prop) (De
   | split {ps : List (PickKind v)} : ps.length < d → (∀ k, Cover v d Leaf Dead (k :: ps)) → Cover v d Leaf Dead ps
 
 /-- A leaf of the search for a run to the target: the cube has no model, as an unsat answer to its question
-(`cubeAsk`) or a goal false by its shape says, and refuses no input kind; or the code rules out that any kind its last
+(`cubeAsk`) or a goal false by its shape says, and has no encoding gap; or the code rules out that any kind its last
 step takes shows the target (`mayShow`). -/
 def ReachLeaf (senv : ServiceEnv L v (shapes v)) (g : BehaviorTarget) (d : Nat) (ps : List (PickKind v)) : Prop :=
   (∃ Bj Bd B, unrollBase L T P v senv (List.replicate (d - ps.length) none) = .ok Bj ∧
     unrollBase L T P v senv (List.replicate d none) = .ok Bd ∧
-    extendBase L T P v senv Bj (ps.map some) = .ok B ∧ B.refused = [] ∧
+    extendBase L T P v senv Bj (ps.map some) = .ok B ∧ B.gaps = [] ∧
     (Unsat L (cubeAsk Bj Bd (cubeGoal Bj B (searchGoal L T g B.steps))) ∨
       (cubeGoal Bj B (searchGoal L T g B.steps)).falsy = true)) ∨
   ∃ Bj B, unrollBase L T P v senv (List.replicate (d - ps.length) none) = .ok Bj ∧
-    extendBase L T P v senv Bj (ps.map some) = .ok B ∧ B.refused = [] ∧
+    extendBase L T P v senv Bj (ps.map some) = .ok B ∧ B.gaps = [] ∧
     ∀ st, B.steps.getLast? = some st → ∀ k ∈ st.kinds, mayShow P T g k.1 = false
 
 /-- What search shows of a depth for a run to the target. search marks no pick of it dead. -/

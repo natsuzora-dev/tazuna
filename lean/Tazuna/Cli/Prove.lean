@@ -125,7 +125,7 @@ structure ServiceItems where
   and each pair of input kinds. A target no input kind's step can break is in it with no question about it. -/
   targets : List Target
   items : List Item
-  /-- The dead-target questions, empty where an input kind's questions are refused or the initial state breaks an
+  /-- The dead-target questions, empty where an input kind's questions have a gap or the initial state breaks an
   invariant: `unshown_within` rests on every kind's questions and on the initial state's invariants. -/
   shows : List ShowsItem
   /-- The bounds of the service's scope (`scopeBounds`). -/
@@ -134,8 +134,8 @@ structure ServiceItems where
   inputScope : List Json
   /-- How many input kinds `proveInputs` gives, whose bound questions keep every state a run reaches within the bounds. -/
   kinds : Nat
-  /-- The input kinds whose questions' encoding was refused, by index. -/
-  refused : List Nat
+  /-- The input kinds whose questions' encoding has a gap, by index. -/
+  gapKinds : List Nat
   /-- Whether every value an input carries fits the slots and the initial state does (`proved_sound`). -/
   fits : Bool
   /-- Whether the initial state keeps every invariant, which every theorem behind a step line starts from; where it
@@ -388,7 +388,7 @@ def serviceItems (sv : CheckedService c) (only : String → Bool) : Except Strin
   let b := stateWidth v
   let mut items : List Item := []
   let mut named : List FaultTarget := []
-  let mut refused : List Nat := []
+  let mut gapKinds : List Nat := []
   let rules := ruleNamesOf v
   let info := Content.sites c.T c.program.defs
   let an := answerName info (shapes v)
@@ -406,7 +406,7 @@ def serviceItems (sv : CheckedService c) (only : String → Bool) : Except Strin
       | some acc, .ok ⟨a, _⟩ =>
         some (acc.map fun (g, qs) => (g, qs ++ [(inp.place an, Thunk.mk fun _ => showsAsk L c.T g c.P inp a)]))
       | _, _ => none
-    -- Each response's questions about the kind (`respQuestions`); where the kind's questions are refused, its line is.
+    -- Each response's questions about the kind (`respQuestions`); where the kind's questions have a gap, its line is.
     if let .ok ⟨a, _⟩ := asked then
       for ⟨resp, hr⟩ in v.responses.attach do
         let g := Target.response resp.name
@@ -421,7 +421,7 @@ def serviceItems (sv : CheckedService c) (only : String → Bool) : Except Strin
         else items := items ++ [.skipped v.name step g]
     match Sound.get (questions L c.T c.P v senv inp) (questions_ofService sv.mem c.T senv inp (proveInputs_sub hinp)) with
     | .error r =>
-      refused := refused ++ [k]
+      gapKinds := gapKinds ++ [k]
       items := items ++ (← gapItems c v L step none r)
     | .ok ⟨(gs, qs), _⟩ =>
       for g in gs do
@@ -486,7 +486,7 @@ def serviceItems (sv : CheckedService c) (only : String → Bool) : Except Strin
     scope := scopeBounds c.T L v sv.b (reachLits v)
     inputScope := inputBounds c.T L v sv.b (reachLits v)
     kinds := (proveInputs v (shapes v) senv.nT b).length
-    refused
+    gapKinds
     fits
     initHolds
     widened := widenedAt
@@ -732,7 +732,7 @@ def proveStage (cm : CheckedModel) (name : String) (opts : Options) (runStop : R
       | .kind k _ => reach (left (·.index? == some k))
       | .commute .. => reach false
     let kindStatus (k : Nat) : Option KindStatus :=
-      if sc.refused.contains k then none
+      if sc.gapKinds.contains k then none
       else
         let here (st : LineStep) := st.index? == some k
         let bound := match rs.find? (fun r => match r with
@@ -775,7 +775,7 @@ def proveStage (cm : CheckedModel) (name : String) (opts : Options) (runStop : R
       let statusOf (r? : Option Report) : Status := match r? with
         | some r => r.status
         | none => if undecided then .undecided else .skipped
-      if sc.refused.contains k then ⟨.undecided, .undecided⟩
+      if sc.gapKinds.contains k then ⟨.undecided, .undecided⟩
       else if skips.any fun (st, t') => t' == t && st.index? == some k then ⟨.skipped, .skipped⟩
       else
         ⟨statusOf (rs.find? fun r => (about r).isSome && r matches .respBound ..),

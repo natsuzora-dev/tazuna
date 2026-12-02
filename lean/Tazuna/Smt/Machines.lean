@@ -202,7 +202,7 @@ structure ReactOut where
 table `tbl`, the records after the event, the time and the event. One slot per slot of the bag `instances` returns:
 occupied where the slot holds the first occurrence of a key; the instance with that key, if any, reacts with `on` (a
 state it enters starts its effect), else one starts at `initial`. The bag has at most the
-table's slots, else the encoding is refused. -/
+table's slots, else the encoding has a gap. -/
 def encodeReact (m : MachineV r e) (me : MachineEnv L m) (rc : ReactCode m) (tbl records now ev : Term) :
     Except EncodeGap (ReactOut × Term) := do
   let (nilT, _) ← listOf L (.dsl .effect [e]) []

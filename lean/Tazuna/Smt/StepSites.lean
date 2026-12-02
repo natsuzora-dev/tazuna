@@ -15,8 +15,8 @@ open Tazuna.Ir
 section
 variable {v : ServiceV}
 
-/-- Whether the functions of the command or query an own kind runs fit their slots; a kind that runs none, or that
-the encoder refuses, asks nothing. -/
+/-- Whether the functions of the command or query an own kind runs fit their slots; a kind that runs none, or whose
+encoding has a gap, asks nothing. -/
 def ownCodesFit (S : Ty → Nat) : Option (OwnShape v) → Prop
   | some (.command x _ _) => (x.accepts.fits S).1 ∧ (x.decide.fits S).1 ∧ (x.ensures.fits S).1
   | some (.query x _ _) => (x.accepts.fits S).1 ∧ (x.resolve.fits S).1

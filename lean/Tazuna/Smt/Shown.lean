@@ -5,7 +5,7 @@ import Tazuna.Smt.Verdict
 holds an id there (`idsT`). A position under a constructor the value was not built with, or in a free slot, has a
 false condition, so the positions whose conditions hold are exactly the ids the value holds (`ids_exact`, against
 `idsV`, which `Ir.idsOf` agrees with up to order, `idsOf_up`). A type without a datatype in the layout has no
-position: a value of it has no term, so nothing is lost and nothing is refused. An unrolled run asks of each input that
+position: a value of it has no term, so nothing is lost and no gap arises. An unrolled run asks of each input that
 every id it carries that the service made is one an earlier step's out lines showed (`knownT`). -/
 
 namespace Tazuna.Smt
