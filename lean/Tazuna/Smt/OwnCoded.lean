@@ -88,7 +88,7 @@ theorem queued_at {P : List AnySite} (chk : Checked P T v) (hL : SortedLayout L)
     simpa only [Holds, Term.denote, hbase _ (show commuteVar v < commuteVar v + 2 by omega)] using ht1
   replace ht2 : Holds M (.is senv.dE (L.ownCtor v.event p.2) (.var (commuteVar v + 1))) := by
     simpa only [Holds, Term.denote, hbase _ (show commuteVar v + 1 < commuteVar v + 2 by omega)] using ht2
-  obtain ⟨o, ho, hb, -⟩ := commute_unfold chk hL senv hq hM hsel hS hinv.below hsupp hbx hbx hx1 hx2 ht1 ht2 hreach hreach
+  obtain ⟨o, ho, hb, -⟩ := commute_unfold chk hL senv hq hM hsel hS hinv.below hsupp hW.2 hbx hbx hx1 hx2 ht1 ht2 hreach hreach
   have hR := decode_state hS
   have hfit : Holds M o.codes ∧ ownFits L.count T a0.state x := hor.elim
     (fun h => ⟨(hb h).1, ((commute_fits chk senv hR hinv hqk hx1 hx2 hreach hreach ht1 ht2 ho (hb h).1).1

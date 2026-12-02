@@ -283,7 +283,8 @@ theorem commute_decode (hL : SortedLayout L) (senv : ServiceEnv L v (shapes v)) 
   have htys : q.tys = commuteQTys v o.w := by rcases hqm with rfl | rfl <;> rfl
   have hcx : q.context = [ctx.wf, ctx.below, ctx.names] ++ [Term.is senv.dE (L.ownCtor v.event k1) (.var (commuteVar v)),
       .is senv.dE (L.ownCtor v.event k2) (.var (commuteVar v + 1))] ++ [w1, w2, n1, n2] ++
-      (if ownFound P L v.event k1 && ownFound P L v.event k2 then [] else [Term.bool false]) := by
+      (if ownFound P L v.event k1 && ownFound P L v.event k2 then [] else [Term.bool false]) ++
+      asking [boundsT L (SymState.vars (v := v) 0).records (SymState.vars (v := v) 0).machines] := by
     rcases hqm with rfl | rfl <;> rfl
   rw [hcx] at hctx
   rw [htys] at hM
@@ -295,7 +296,8 @@ theorem commute_decode (hL : SortedLayout L) (senv : ServiceEnv L v (shapes v)) 
   have hfound : ownFound P L v.event k1 = true ∧ ownFound P L v.event k2 = true := by
     have hfalse : ¬ Holds M (.bool false) := by simp [Holds, Term.denote, Val.toBool]
     cases h1 : ownFound P L v.event k1 <;> cases h2 : ownFound P L v.event k2 <;>
-      first | exact ⟨rfl, rfl⟩ | exact (hfalse (hctx (.bool false) (List.mem_append_right _ (by simp [h1, h2])))).elim
+      first | exact ⟨rfl, rfl⟩ | exact (hfalse (hctx (.bool false)
+        (List.mem_append_left _ (List.mem_append_right _ (by simp [h1, h2]))))).elim
   have hst := sorted_append_left hM (stateTys_data v)
   obtain ⟨s, hs⟩ := vars_decode 0 T (shapes v) (stateContext_ok hctx0).1 (hctx ctx.wf (by simp)) hst
   have heff : ∀ j (hj : j < 2), EffSorted L v.event (M.vars (commuteVar v + j)) := by

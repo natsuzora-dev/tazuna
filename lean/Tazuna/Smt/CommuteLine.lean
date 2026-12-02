@@ -318,7 +318,7 @@ theorem commutes_at {P : List AnySite} (chk : Checked P T v) (hv : v.Equivariant
   obtain ⟨_, -, h1⟩ := own_key hx1 ht1 rfl
   obtain ⟨_, -, h2⟩ := own_key hx2 ht2 rfl
   rcases hall p hp with hline | hnone
-  · exact commute_sound chk hv hL senv hline (not_alone senv h1 h2 hco) hfam hbase hM hsel hS hinv.below hsupp hqk hsa hb1 hb2
+  · exact commute_sound chk hv hL senv hline (not_alone senv h1 h2 hco) hfam hbase hM hsel hS hinv.below hsupp hW.2 hqk hsa hb1 hb2
       hx1 hx2 hreach1 hreach2 ht1 ht2 hp1 hp2
   · simp [Layout.commuteAsk, not_alone senv h1 h2 hco] at hnone
 

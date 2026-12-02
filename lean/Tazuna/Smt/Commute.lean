@@ -218,10 +218,11 @@ def ownPat (k : OwnPlace L v.event) (n : Nat) : List Term :=
   if p ≠ .any ∧ key.input.isData = true then [patT L p key.input (.sel senv.dE (L.ownCtor v.event k) 0 (.var n))]
   else []
 
-/-- A commute target's two questions, over a well-formed state whose names are below its counter and pending ids below its next
-id, and well-formed effects of the two kinds whose names are below the counter too: the bound question, whether the codes' condition or a step reached leaves the
-slots; and the target question, whether the two orders do not commute where everything fits and each effect has an
-input its site sends (`ownPat`). A target with a kind the
+/-- A commute target's two questions, over a well-formed state within the written bounds whose names are below its counter
+and pending ids below its next id, and well-formed effects of the two kinds whose names are below the counter too: the
+bound question, whether the codes' condition or a step reached leaves the slots or a written bound; and the target
+question, whether the two orders do not commute where everything fits and each effect has an input its site sends
+(`ownPat`). A target with a kind the
 program never builds (`ownFound`) asserts false: no effect of it exists, so both questions are unsat and no model of
 an effect that does not decode is asked for. -/
 def commuteQuestions (k1 k2 : OwnPlace L v.event) : Except EncodeGap (TypedScript × TypedScript) := do
@@ -238,7 +239,8 @@ def commuteQuestions (k1 k2 : OwnPlace L v.event) : Except EncodeGap (TypedScrip
   let dts ← need (.layout (.type v.records)) L.datatypes?
   let found := if ownFound P L v.event k1 && ownFound P L v.event k2 then [] else [Term.bool false]
   let script (asserts : List Term) : TypedScript :=
-    ⟨dts, commuteQTys v o.w, vars, [ctx.wf, ctx.below, ctx.names] ++ tests ++ [w1, w2, n1, n2] ++ found, asserts⟩
+    ⟨dts, commuteQTys v o.w, vars, [ctx.wf, ctx.below, ctx.names] ++ tests ++ [w1, w2, n1, n2] ++ found ++
+      asking [boundsT L S.records S.machines], asserts⟩
   pure (script [.or (.not o.codes) (.not o.cond)],
     script ([o.codes, o.cond, o.viol] ++ ownPat L P v senv k1 n ++ ownPat L P v senv k2 (n + 1)))
 
@@ -1025,8 +1027,8 @@ theorem ownPat_holds {P : List AnySite} (senv : ServiceEnv L v (shapes v)) {k : 
       | command => exact hh.elim
   · cases ha
 
-/-- A commute target's questions at a model of their variables whose state is one a commute question assumes (pending ids below
-the next id, names below the counter) and whose effect variables hold the target's kinds: the questions' context holds,
+/-- A commute target's questions at a model of their variables whose state is one a commute question assumes (within the
+written bounds, pending ids below the next id, names below the counter) and whose effect variables hold the target's kinds: the questions' context holds,
 so an unsat bound question makes the codes and the condition hold, and an unsat target question leaves only orders
 that agree. -/
 theorem commute_unfold {P : List AnySite} (chk : Checked P T v) (hL : SortedLayout L)
@@ -1035,7 +1037,7 @@ theorem commute_unfold {P : List AnySite} (chk : Checked P T v) (hL : SortedLayo
     (hM : ∀ n (h : n < bq.tys.length), VarSorted L bq.tys[n] (M.vars n))
     (hsel : LayoutSorted L bq.tys M) {s : State v}
     (hS : (SymState.vars (v := v) 0).decode M L T (shapes v) = some s)
-    (hbelow : ∀ p ∈ s.pending, p.id < s.nextId) (hsupp : Step.StateSupp s)
+    (hbelow : ∀ p ∈ s.pending, p.id < s.nextId) (hsupp : Step.StateSupp s) (hsb : L.written.state s = true)
     {x1 x2 : OwnEffectV v.event} (hb1 : OwnEffectV.Rel (PartialBijection.below s.fresh) x1 x1)
     (hb2 : OwnEffectV.Rel (PartialBijection.below s.fresh) x2 x2) (hx1 : RelV L (.dsl .effect [v.event]) (EffectV.own x1) (M.vars (commuteVar v)))
     (hx2 : RelV L (.dsl .effect [v.event]) (EffectV.own x2) (M.vars (commuteVar v + 1)))
@@ -1063,10 +1065,11 @@ theorem commute_unfold {P : List AnySite} (chk : Checked P T v) (hL : SortedLayo
   have hc := stateContext_holds chk hctx hS hbelow hsupp
   have hpre : ∀ a ∈ [ctx.wf, ctx.below, ctx.names] ++ [Term.is senv.dE (L.ownCtor v.event k1) (.var (commuteVar v)),
       .is senv.dE (L.ownCtor v.event k2) (.var (commuteVar v + 1))] ++ [w1, w2, n1, n2] ++
-      (if ownFound P L v.event k1 && ownFound P L v.event k2 then [] else [Term.bool false]), Holds M a := by
+      (if ownFound P L v.event k1 && ownFound P L v.event k2 then [] else [Term.bool false]) ++
+      asking [boundsT L (SymState.vars (v := v) 0).records (SymState.vars (v := v) 0).machines], Holds M a := by
     simp only [hf1, hf2, Bool.and_self, ite_true, List.append_nil, List.cons_append, List.nil_append, List.mem_cons,
-      List.not_mem_nil, or_false]
-    rintro a (rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl)
+      List.not_mem_nil, or_false, asking, List.mem_filter]
+    rintro a (rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | ⟨rfl, -⟩)
     · exact hc.1
     · exact hc.2.1
     · exact hc.2.2
@@ -1076,6 +1079,7 @@ theorem commute_unfold {P : List AnySite} (chk : Checked P T v) (hL : SortedLayo
     · exact ownWf_holds hL senv.hE hx2 ht2 (need_ok.1 hw2)
     · exact ownNames_holds hL senv.hE hx1 ht1 hR.fresh hb1 (need_ok.1 hn1)
     · exact ownNames_holds hL senv.hE hx2 ht2 hR.fresh hb2 (need_ok.1 hn2)
+    · exact (boundsT_state hR).2 hsb
   refine ⟨o, ho, fun hbq => ?_, fun htq hp1 hp2 hc hd hv => ?_⟩
   · obtain ⟨a, ha, hna⟩ := hbq.noModel M hM hW
     rcases List.mem_append.1 ha with ha | ha
@@ -1143,7 +1147,7 @@ def WitFamily (w : Nat) (Mw : (Nat → Nat) → Model) : Prop :=
 
 /-- `run_lines`'s commute hypothesis from a commute line: where its bound question is unsat, or its codes fit and the two orders
 fit the slots, the two effects of the target's kinds commute from every step in progress whose state models' values decode to,
-with its pending ids below its next id and its names below its counter, and which relates to itself under every
+within the written bounds, with its pending ids below its next id and its names below its counter, and which relates to itself under every
 renaming keeping its counters. The models differ only in the question's index variables (`WitFamily`); at the one
 whose index values name, for each multiset comparison, a slot whose item the two runs hold a different number of
 times, where one exists, each comparison that holds compares as multisets (`WitsOk`), so an unsat target question
@@ -1158,7 +1162,7 @@ theorem commute_sound {P : List AnySite} (chk : Checked P T v) (hv : v.Equivaria
     (hsel : ∀ w ws, LayoutSorted L (commuteQTys v w) (Mw w ws))
     (hS : ∀ w ws, (SymState.vars (v := v) 0).decode (Mw w ws) L T (shapes v) = some a0.state)
     (hbelow : ∀ p ∈ a0.state.pending, p.id < a0.state.nextId) (hsupp : Step.StateSupp a0.state)
-    (hqk : Step.QueueOk P a0) (hsa : Below Step.Acc.Self a0.state.fresh a0)
+    (hsb : L.written.state a0.state = true) (hqk : Step.QueueOk P a0) (hsa : Below Step.Acc.Self a0.state.fresh a0)
     (hb1 : Below (fun P x => OwnEffectV.Rel P x x) a0.state.fresh x1)
     (hb2 : Below (fun P x => OwnEffectV.Rel P x x) a0.state.fresh x2)
     (hx1 : RelV L (.dsl .effect [v.event]) (EffectV.own x1) (M0.vars (commuteVar v)))
@@ -1187,7 +1191,7 @@ theorem commute_sound {P : List AnySite} (chk : Checked P T v) (hv : v.Equivaria
     simpa only [Holds, Term.denote, hbase ws _ (show commuteVar v < commuteVar v + 2 by omega)] using ht1
   have ht2w : ∀ ws, Holds (Mo ws) (.is senv.dE (L.ownCtor v.event k2) (.var (commuteVar v + 1))) := fun ws => by
     simpa only [Holds, Term.denote, hbase ws _ (show commuteVar v + 1 < commuteVar v + 2 by omega)] using ht2
-  have hunfold := fun ws => commute_unfold chk hL senv hq (hM ws) (hsel ws) (hS ws) hbelow hsupp
+  have hunfold := fun ws => commute_unfold chk hL senv hq (hM ws) (hsel ws) (hS ws) hbelow hsupp hsb
     (hb1 _ (PartialBijection.below_fixes _)) (hb2 _ (PartialBijection.below_fixes _)) (hx1w ws) (hx2w ws)
     (ht1w ws) (ht2w ws) hreach1 hreach2
   have hden : ∀ ws (t : Term), t.varBound ≤ o.w → t.denote (Mo ws) = t.denote (Mo fun _ => 0) :=
