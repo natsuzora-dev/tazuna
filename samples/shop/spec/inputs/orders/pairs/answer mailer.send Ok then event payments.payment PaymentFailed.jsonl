@@ -10,5 +10,4 @@
 {"out":"event","time":0,"value":{"order":{"fresh":"id1"},"reason":{"tag":"ByCustomer"},"tag":"Voided"}}
 {"external":"mailer","id":"r1","input":{"about":{"order":{"fresh":"id1"},"tag":"OrderCancellation"},"tag":"Mail","to":"MUG"},"name":"send","out":"request","time":0}
 {"in":"answer","ok":null,"time":0,"to":"r1"}
-{"in":"event","name":"payment","source":"payments","time":0,"value":{"order":{"fresh":"id1"},"tag":"PaymentFailed"}}
-{"out":"event","time":0,"value":{"news":{"order":{"fresh":"id1"},"tag":"PaymentFailed"},"tag":"PaymentNews"}}
+{"in":"event","name":"payment","time":0,"value":{"order":{"fresh":"id1"},"tag":"PaymentFailed"}}

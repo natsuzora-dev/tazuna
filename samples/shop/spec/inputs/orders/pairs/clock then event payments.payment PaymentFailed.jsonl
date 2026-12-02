@@ -6,7 +6,6 @@
 {"out":"answer","outcome":"accepted","time":0,"to":"2"}
 {"out":"event","time":0,"value":{"email":"MUG","lines":[{"quantity":1,"sku":"MUG","tag":"Line"},{"quantity":1,"sku":"MUG","tag":"Line"}],"order":{"fresh":"id1"},"tag":"Placed","total":2}}
 {"in":"clock","time":1}
-{"in":"event","name":"payment","source":"payments","time":1,"value":{"order":{"fresh":"id1"},"tag":"PaymentFailed"}}
-{"out":"event","time":1,"value":{"news":{"order":{"fresh":"id1"},"tag":"PaymentFailed"},"tag":"PaymentNews"}}
+{"in":"event","name":"payment","time":1,"value":{"order":{"fresh":"id1"},"tag":"PaymentFailed"}}
 {"out":"event","time":1,"value":{"order":{"fresh":"id1"},"reason":{"tag":"PaymentRefused"},"tag":"Voided"}}
 {"external":"mailer","id":"r1","input":{"about":{"order":{"fresh":"id1"},"tag":"OrderCancellation"},"tag":"Mail","to":"MUG"},"name":"send","out":"request","time":1}

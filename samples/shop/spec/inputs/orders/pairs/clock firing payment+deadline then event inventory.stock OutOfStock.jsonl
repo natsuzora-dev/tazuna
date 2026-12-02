@@ -8,5 +8,4 @@
 {"in":"clock","key":{"fresh":"id1"},"machine":"payment deadline","time":900000}
 {"out":"event","time":900000,"value":{"order":{"fresh":"id1"},"reason":{"tag":"NotPaidInTime"},"tag":"Voided"}}
 {"external":"mailer","id":"r1","input":{"about":{"order":{"fresh":"id1"},"tag":"OrderCancellation"},"tag":"Mail","to":"MUG"},"name":"send","out":"request","time":900000}
-{"in":"event","name":"stock","source":"inventory","time":900000,"value":{"order":{"fresh":"id1"},"tag":"OutOfStock"}}
-{"out":"event","time":900000,"value":{"news":{"order":{"fresh":"id1"},"tag":"OutOfStock"},"tag":"StockNews"}}
+{"in":"event","name":"stock","time":900000,"value":{"order":{"fresh":"id1"},"tag":"OutOfStock"}}
