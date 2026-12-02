@@ -19,11 +19,13 @@ inductive SlotSource where
   | tables
   | othersAtMost
   | longestLiteral
+  | longestCapture
 
 def SlotSource.name : SlotSource → String
   | .tables => "tables"
   | .othersAtMost => "othersAtMost"
   | .longestLiteral => "longestLiteral"
+  | .longestCapture => "longestCapture"
 
 /-- The larger of two slot counts with the bound it comes from, the first on a tie. -/
 def SlotSource.max (a b : Nat × SlotSource) : Nat × SlotSource := if a.1 < b.1 then b else a

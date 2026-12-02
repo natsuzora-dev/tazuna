@@ -63,6 +63,51 @@ theorem bind_fill_isSome {α : Type} (g : α → Option (List Val)) (xs : List �
     exact ⟨fun hn => ⟨(mapM_isSome_iff g xs).1 (by simp [h]), hn⟩, fun hh => hh.2⟩
 
 section
+variable {L : Layout} {D : Dsl → List Ty → Prop} {caps : List (Ty × Nat)}
+
+mutual
+/-- A value fits wherever each data collection type of the layout has at least the slots of the longest among `caps`
+and `caps` lists every collection inside the value. -/
+theorem fitsV_of_sizes (hc : ∀ u, u.isData = true → (L.find? u).isSome = true → longestCap caps u ≤ L.count u) :
+    (t : Ty) → Layout.HasWith L D t → t.isData = true → (x : t.den) → (∀ p ∈ Ty.sizes t x, p ∈ caps) → FitsV L t x
+  | .list t, ⟨ht, _, hl⟩, hd, xs, hs => by
+    simp only [Ty.sizes, List.mem_cons] at hs
+    exact ⟨Nat.le_trans (longestCap_ge rfl (hs _ (.inl rfl))) (hc _ hd hl),
+      fun x hx => fitsV_of_sizes hc t ht hd x fun p hp => hs p (.inr (List.mem_flatMap.2 ⟨x, hx, hp⟩))⟩
+  | .bag t, ⟨ht, _, hl⟩, hd, xs, hs => by
+    simp only [Ty.sizes, List.mem_cons] at hs
+    exact ⟨Nat.le_trans (longestCap_ge rfl (hs _ (.inl rfl))) (hc _ hd hl),
+      fun x hx => fitsV_of_sizes hc t ht hd x fun p hp => hs p (.inr (List.mem_flatMap.2 ⟨x, hx, hp⟩))⟩
+  | .table k w, ⟨hk, hw, _, hl⟩, hd, x, hs => by
+    simp only [Ty.sizes, List.mem_cons, List.mem_flatMap, List.mem_append] at hs
+    have hd' : k.isData = true ∧ w.isData = true := by simpa [Ty.isData] using hd
+    exact ⟨Nat.le_trans (longestCap_ge rfl (hs _ (.inl rfl))) (hc _ hd hl), fun e he =>
+      ⟨fitsV_of_sizes hc k hk hd'.1 e.1 fun p hp => hs p (.inr ⟨e, he, .inl hp⟩),
+        fitsV_of_sizes hc w hw hd'.2 e.2 fun p hp => hs p (.inr ⟨e, he, .inr hp⟩)⟩⟩
+  | .tuple ts, ⟨hts, _⟩, hd, x, hs => fitsVs_of_sizes hc ts hts hd x hs
+  | .adt _ _ vs, ⟨hvs, _⟩, hd, x, hs => fitsAlts_of_sizes hc vs hvs hd x hs
+  | .int, _, _, _, _ | .str, _, _, _, _ | .point _, _, _, _, _ | .span, _, _, _, _ | .bool, _, _, _, _
+  | .id, _, _, _, _ | .dsl .., _, _, _, _ | .fn .., _, _, _, _ | .param _, _, _, _, _ => by simp [FitsV]
+theorem fitsVs_of_sizes (hc : ∀ u, u.isData = true → (L.find? u).isSome = true → longestCap caps u ≤ L.count u) :
+    (ts : List Ty) → Layout.HasWiths L D ts → Ty.isDatas ts = true → (x : Ty.dens ts) →
+    (∀ p ∈ Ty.sizesVs ts x, p ∈ caps) → FitsVs L ts x
+  | [], _, _, _, _ => trivial
+  | t :: ts, ⟨ht, hts⟩, hd, (x, xs), hs => by
+    simp only [Ty.sizesVs, List.mem_append] at hs
+    have hd' : t.isData = true ∧ Ty.isDatas ts = true := by simpa [Ty.isDatas] using hd
+    exact ⟨fitsV_of_sizes hc t ht hd'.1 x fun p hp => hs p (.inl hp),
+      fitsVs_of_sizes hc ts hts hd'.2 xs fun p hp => hs p (.inr hp)⟩
+theorem fitsAlts_of_sizes (hc : ∀ u, u.isData = true → (L.find? u).isSome = true → longestCap caps u ≤ L.count u) :
+    (vs : List (List Ty)) → Layout.HasWithss L D vs → Ty.isDatass vs = true → (x : Ty.alts vs) →
+    (∀ p ∈ Ty.sizesAlts vs x, p ∈ caps) → FitsAlts L vs x
+  | [], _, _, x, _ => nomatch x
+  | fs :: _, ⟨hfs, _⟩, hd, .inl x, hs => fitsVs_of_sizes hc fs hfs (by simp_all [Ty.isDatass]) x hs
+  | _ :: vs, ⟨_, hvs⟩, hd, .inr y, hs => fitsAlts_of_sizes hc vs hvs (by simp_all [Ty.isDatass]) y hs
+end
+
+end
+
+section
 variable {L : Layout} {D : Dsl → List Ty → Prop}
 
 mutual

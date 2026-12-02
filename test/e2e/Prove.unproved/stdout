@@ -32,3 +32,10 @@
 {"kind":"Target.final","service":"unsent_last","target":{"tag":"cascade"},"verdict":"Prove.proved"}
 {"kind":"Target.final","service":"unsent_last","target":{"request":"set","tag":"effect"},"verdict":"Prove.proved"}
 {"kind":"Target.final","service":"unsent_last","target":{"first":{"name":"set","payload":"(_)","request":"command"},"second":{"name":"set","payload":"(_)","request":"command"},"tag":"commute"},"verdict":"Prove.unproved"}
+{"assumes":[],"kind":"Prove.notViolated","service":"lister","step":"init","target":{"rule":"listed","tag":"invariant"}}
+{"after":{"fresh":1,"machines":{},"nextId":0,"now":0,"pending":[],"records":{"count":-1,"tag":"Records"}},"assumes":["ids the service made are used only after they appeared on an out line"],"from":"validState","input":{"caller":{"tag":"User"},"command":"see","input":-5},"kind":"Prove.unproved","out":[],"outcome":{"fault":"invariant","rules":[{"rule":"listed"}],"tag":"fault"},"service":"lister","state":{"fresh":0,"machines":{},"nextId":0,"now":0,"pending":[],"records":{"count":4,"tag":"Records"}},"step":"command see","target":{"rule":"listed","tag":"invariant"},"violated":["listed"]}
+{"assumes":["ids the service made are used only after they appeared on an out line","invariant listed"],"kind":"Prove.proved","service":"lister","step":"command see","target":{"tag":"cascade"}}
+{"assumes":["ids the service made are used only after they appeared on an out line"],"kind":"Prove.proved","service":"lister","step":"clock","target":{"rule":"listed","tag":"invariant"}}
+{"assumes":["ids the service made are used only after they appeared on an out line","invariant listed"],"kind":"Prove.proved","service":"lister","step":"clock","target":{"tag":"cascade"}}
+{"kind":"Target.final","service":"lister","target":{"rule":"listed","tag":"invariant"},"verdict":"Prove.unproved"}
+{"kind":"Target.final","service":"lister","target":{"tag":"cascade"},"verdict":"Prove.proved"}

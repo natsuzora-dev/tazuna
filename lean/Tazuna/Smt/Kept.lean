@@ -29,13 +29,13 @@ theorem notFn_of_holdsFns : {Γ : List Ty} → Ty.holdsFns Γ = false → ∀ t 
     · exact notFn_of_holdsFns (holdsFns_cons h).2 u hu
 
 
-/-- The codes of captured values: each one's embedding, a term, since no captured value holds a function. A captured
-collection longer than its type's slots has none: the slots count literals the step's functions write, not the
-values they capture. -/
+/-- The codes of captured values: each one's embedding, a term, since no captured value holds a function. The service's
+layout gives each captured collection's type its slots (`reachCaps`), so a captured value of a type with a sort embeds
+(`envCodes_sound`). -/
 def envCodes : (Γ : List Ty) → Ty.isDatas Γ = true → Ty.holdsFns Γ = false → Ty.dens Γ → Except EncodeGap (Codes Γ)
   | [], _, _, () => .ok ()
   | t :: Γ, hd, hf, (x, xs) => do
-    let w ← need (.unencodable (.slots t)) (embedV L t x)
+    let w ← need (lacks t) (embedV L t x)
     pure (Code.ofCaptured t (isDatas_cons hd).1 (holdsFns_cons hf).1 w.term,
       ← envCodes Γ (isDatas_cons hd).2 (holdsFns_cons hf).2 xs)
 

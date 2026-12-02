@@ -151,7 +151,7 @@ theorem kindsOf_fields (v : ServiceV) :
 theorem allSorted_ofService (v : ServiceV) {bnd : BoundsV v.records} : Layout.AllSorted (Layout.kindsOf v) (Layout.ofService v bnd) :=
   by
   obtain ⟨hK, hO⟩ := kindsOf_fields v
-  exact Layout.allSorted_addTys (stepCount v bnd (reachLits v)) (Layout.kindsOf v)
+  exact Layout.allSorted_addTys (stepCount v bnd (reachLits v) (reachCaps v)) (Layout.kindsOf v)
     ⟨(fun _ h => nomatch h), rfl, rfl⟩ (fun e fs hfs => by
       simp only [Layout.effectFields, Layout.effectsOf, Layout.ownsOf, List.mem_append, List.mem_map,
         List.mem_filter] at hfs
@@ -481,14 +481,26 @@ theorem siteOk_of : {G : List Ty} → (defs : Defs G) → DefsOk P ds H defs →
 /-- A site's node types are among those of the expression that writes it. -/
 theorem nested_tys : Nested tysC := fun D e s hs y hy => Expr.tys_inside D e s hs y (List.mem_append_right _ hy)
 
-/-- The captured values' codes have no layout gap: only a capture longer than its slots has none. -/
-theorem envCodes_sound : (Γ : List Ty) → (hd : Ty.isDatas Γ = true) → (hf : Ty.holdsFns Γ = false) →
-    (ρ : Ty.dens Γ) → Sound (fun σ => envCodes L Γ hd hf ρ = .ok σ) (envCodes L Γ hd hf ρ)
-  | [], _, _, () => rfl
-  | t :: Γ, hd, hf, (x, xs) => by
-    have ih := envCodes_sound Γ (isDatas_cons hd).2 (holdsFns_cons hf).2 xs
+/-- The captured values' codes have no layout gap where the layout holds their types and gives each collection type
+at least the slots of the longest among `caps`, which lists every collection inside them: only a captured value of
+a type with no sort has none. -/
+theorem envCodes_sound {caps : List (Ty × Nat)}
+    (hc : ∀ u, u.isData = true → (L.find? u).isSome = true → longestCap caps u ≤ L.count u) :
+    (Γ : List Ty) → (hd : Ty.isDatas Γ = true) → (hf : Ty.holdsFns Γ = false) → (ρ : Ty.dens Γ) →
+    (∀ u ∈ Γ, Avail L u) → (∀ p ∈ Ty.sizesVs Γ ρ, p ∈ caps) →
+    Sound (fun σ => envCodes L Γ hd hf ρ = .ok σ) (envCodes L Γ hd hf ρ)
+  | [], _, _, (), _, _ => rfl
+  | t :: Γ, hd, hf, (x, xs), ha, hs => by
+    have ih := envCodes_sound hc Γ (isDatas_cons hd).2 (holdsFns_cons hf).2 xs (fun u hu => ha u (by simp [hu]))
+      fun p hp => hs p (by simp [Ty.sizesVs, hp])
     cases hw : embedV L t x with
-    | none => simp [envCodes, hw, need, bind, Except.bind, Sound, EncodeGap.isLayout]
+    | none =>
+      by_cases hst : t.sorted = true
+      · have hh := ha t (by simp) hst
+        have he := (embed_iff t hh (embeddable_of_sorted t hst (isDatas_cons hd).1) x).2
+          (fitsV_of_sizes hc t hh (isDatas_cons hd).1 x fun p hp => hs p (by simp [Ty.sizesVs, hp]))
+        simp [hw] at he
+      · simp [envCodes, hw, need, bind, Except.bind, Sound, lacks, hst, EncodeGap.isLayout]
     | some w =>
       cases hcs : envCodes L Γ (isDatas_cons hd).2 (holdsFns_cons hf).2 xs with
       | error r => rw [hcs] at ih; simp [envCodes, hw, hcs, need, bind, Except.bind, Sound]; exact ih
@@ -651,7 +663,11 @@ theorem _root_.Tazuna.Ir.Closure.code_ofService (c : CheckedSpec) {v : ServiceV}
       (f.code (Layout.ofService v bnd)) := by
   have h := sites_spec c hv _ hf
   unfold Closure.code
-  exact sound_bind (envCodes_sound _ _ _ _) fun σ hσ => AnySite.code_ofService c _ h hr
+  have hs : ∀ p ∈ Ty.sizesVs f.Γ (Ty.up _ f.source.hΓ f.env), p ∈ reachCaps v := fun p hp => by
+    unfold reachCaps; exact List.mem_flatMap.2 ⟨f.any, hr, hp⟩
+  exact sound_bind (envCodes_sound (caps_le_ofService v bnd) _ _ _ _
+      (fun u hu => avail_scope (root_scope hr) u (List.mem_append_left _ hu)) hs) fun σ hσ =>
+    AnySite.code_ofService c _ h hr
     (fun _ h => h) (fun _ h => h) (fun _ h => h) (fun x hx => List.mem_append_left _ hx) hfree σ
     (envCodes_ok _ _ _ _ σ hσ fun u hu => avail_scope (root_scope hr) u (List.mem_append_left _ hu))
 

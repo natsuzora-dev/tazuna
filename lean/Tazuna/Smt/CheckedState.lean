@@ -157,6 +157,31 @@ theorem sortedss_of_embeddabless : (vs : List (List Ty)) → Ty.embeddabless vs 
     simp [Ty.sortedss, sorteds_of_embeddables ts h.1, sortedss_of_embeddabless vs h.2]
 end
 
+mutual
+/-- Data with a sort holds no function, type variable or effect, so it embeds. -/
+theorem embeddable_of_sorted : (t : Ty) → t.sorted = true → t.isData = true → t.embeddable = true
+  | .int, _, _ | .str, _, _ | .point _, _, _ | .id, _, _ | .span, _, _ | .bool, _, _ => rfl
+  | .dsl k _, _, h => by simpa [Ty.isData, Ty.embeddable] using h
+  | .adt _ _ vs, hs, h => embeddabless_of_sorted vs hs h
+  | .tuple ts, hs, h => embeddables_of_sorted ts hs h
+  | .list t, hs, h | .bag t, hs, h => embeddable_of_sorted t hs h
+  | .table k w, hs, h => by
+    simp only [Ty.sorted, Ty.isData, Bool.and_eq_true] at hs h
+    simp [Ty.embeddable, embeddable_of_sorted k hs.1 h.1, embeddable_of_sorted w hs.2 h.2]
+  | .fn .., hs, _ | .param _, hs, _ => by simp [Ty.sorted] at hs
+theorem embeddables_of_sorted : (ts : List Ty) → Ty.sorteds ts = true → Ty.isDatas ts = true → Ty.embeddables ts = true
+  | [], _, _ => rfl
+  | t :: ts, hs, h => by
+    simp only [Ty.sorteds, Ty.isDatas, Bool.and_eq_true] at hs h
+    simp [Ty.embeddables, embeddable_of_sorted t hs.1 h.1, embeddables_of_sorted ts hs.2 h.2]
+theorem embeddabless_of_sorted : (vs : List (List Ty)) → Ty.sortedss vs = true → Ty.isDatass vs = true →
+    Ty.embeddabless vs = true
+  | [], _, _ => rfl
+  | ts :: vs, hs, h => by
+    simp only [Ty.sortedss, Ty.isDatass, Bool.and_eq_true] at hs h
+    simp [Ty.embeddabless, embeddables_of_sorted ts hs.1 h.1, embeddabless_of_sorted vs hs.2 h.2]
+end
+
 theorem sortable_of_sorted : (t : Ty) → t.sorted = true → t.sortable = true
   | .fn .., h => by simp [Ty.sorted] at h
   | .int, h | .str, h | .point _, h | .id, h | .param _, h | .list _, h | .bag _, h | .tuple _, h | .adt .., h

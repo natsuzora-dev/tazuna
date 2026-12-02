@@ -30,8 +30,8 @@ inductive Unencodable where
   | effectClosure
   /-- A value of the type holds a type variable or a structure value (a service, a machine), which have no sort. -/
   | unsortable (t : Ty)
-  /-- A value the spec writes of the type (a listed caller, a machine's initial state, a value a kept function
-  captures) holds a collection with more items than the type's slots: a bound is below it. -/
+  /-- A value the spec writes of the type (a listed caller, a machine's initial state) holds a collection with more
+  items than the type's slots: a bound is below it. -/
   | slots (t : Ty)
   /-- A value of the type, written or decoded as a whole, holds a table whose key is no plain value, so its
   well-formedness (distinct keys) has no term. -/
@@ -1376,6 +1376,46 @@ with none. -/
 def longestLit (lits : List (Ty × Nat)) (t : Ty) : Nat := match Ty.itemList t with
   | some l => lits.foldl (fun m (u, k) => if (Ty.same u l).isSome then max m k else m) 0
   | none => 0
+
+mutual
+/-- Each list, bag and table inside a value, the value itself first, as its type with how many items it holds. -/
+def Ty.sizes : (t : Ty) → t.den → List (Ty × Nat)
+  | .list t, xs => (.list t, (show List t.den from xs).length) :: (show List t.den from xs).flatMap (Ty.sizes t)
+  | .bag t, xs => (.bag t, (show List t.den from xs).length) :: (show List t.den from xs).flatMap (Ty.sizes t)
+  | .table k w, x => (.table k w, x.1.length) :: x.1.flatMap fun e => Ty.sizes k e.1 ++ Ty.sizes w e.2
+  | .tuple ts, x => Ty.sizesVs ts x
+  | .adt _ _ vs, x => Ty.sizesAlts vs x
+  | _, _ => []
+def Ty.sizesVs : (ts : List Ty) → Ty.dens ts → List (Ty × Nat)
+  | [], _ => []
+  | t :: ts, (x, xs) => Ty.sizes t x ++ Ty.sizesVs ts xs
+def Ty.sizesAlts : (vs : List (List Ty)) → Ty.alts vs → List (Ty × Nat)
+  | [], _ => []
+  | fs :: _, .inl x => Ty.sizesVs fs x
+  | _ :: vs, .inr y => Ty.sizesAlts vs y
+end
+
+/-- The most items a collection of the type holds among `caps` (`Ty.sizes`), 0 for a type with none and for a type
+that is no collection. -/
+def longestCap (caps : List (Ty × Nat)) (t : Ty) : Nat := match Ty.itemList t with
+  | some _ => (caps.filter fun p => (Ty.same p.1 t).isSome).foldl (fun m p => max m p.2) 0
+  | none => 0
+
+theorem longestCap_ge_aux : (xs : List (Ty × Nat)) → (m : Nat) →
+    m ≤ xs.foldl (fun m p => max m p.2) m ∧ ∀ p ∈ xs, p.2 ≤ xs.foldl (fun m p => max m p.2) m
+  | [], m => ⟨Nat.le_refl m, by simp⟩
+  | p :: xs, m => by
+    obtain ⟨h1, h2⟩ := longestCap_ge_aux xs (max m p.2)
+    refine ⟨Nat.le_trans (Nat.le_max_left _ _) h1, fun q hq => ?_⟩
+    rcases List.mem_cons.1 hq with rfl | hq
+    · exact Nat.le_trans (Nat.le_max_right _ _) h1
+    · exact h2 q hq
+
+theorem longestCap_ge {caps : List (Ty × Nat)} {t : Ty} {n : Nat} (ht : (Ty.itemList t).isSome = true) (h : (t, n) ∈ caps) :
+    n ≤ longestCap caps t := by
+  obtain ⟨l, hl⟩ := Option.isSome_iff_exists.1 ht
+  simp only [longestCap, hl]
+  exact (longestCap_ge_aux _ 0).2 (t, n) (List.mem_filter.2 ⟨h, Ty_same_self t⟩)
 
 /-- The slot count of each type: every collection at least the longest literal that writes its items, so a value the
 spec writes fits, and at least `base`, its bound. -/

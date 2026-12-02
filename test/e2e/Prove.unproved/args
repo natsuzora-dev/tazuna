@@ -1,3 +1,4 @@
 prove m
 prove same_sends
 prove same_sends_unsent_last
+prove capture

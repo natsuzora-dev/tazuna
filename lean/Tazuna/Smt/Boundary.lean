@@ -297,7 +297,7 @@ end Layout
 found. -/
 theorem datatypes_ofService (v : ServiceV) {bnd : BoundsV v.records} : ∃ dts, (Layout.ofService v bnd).datatypes? = some dts := by
   obtain ⟨hK, hO⟩ := kindsOf_fields v
-  have h := Layout.addTys_dts (stepCount v bnd (reachLits v)) (Layout.kindsOf v) rfl (fun e fs hfs t ht => by
+  have h := Layout.addTys_dts (stepCount v bnd (reachLits v) (reachCaps v)) (Layout.kindsOf v) rfl (fun e fs hfs t ht => by
       simp only [Layout.effectFields, Layout.effectsOf, Layout.ownsOf, List.mem_append, List.mem_map,
         List.mem_filter] at hfs
       have hdata : ∀ {fs : List Ty}, Ty.sorteds fs = true ∧ (Ty.tuple fs).isData = true → t ∈ fs →
