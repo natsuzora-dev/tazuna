@@ -537,10 +537,7 @@ pub fn scope() -> tazuna.Scope {
     ],
     others_at_most: 2,
     steps: 4,
-    explore_depth: 6,
-    explore_states: 800,
-    waits: [],
-    values: [
+    explore: tazuna.explore(depth: 6, states: 800, waits: [], values: [
       // Every parcel holds an item and has an address: 0 and 1 units, "" and an
       // address. Scans try the label's tracking number and another.
       tazuna.values(of: tazuna.source_input(shared.order_placed_events()), try: [
@@ -579,6 +576,6 @@ pub fn scope() -> tazuna.Scope {
       tazuna.values(of: tazuna.query_input(tracking()), try: [
         tazuna.outside_ids(1),
       ]),
-    ],
+    ]),
   )
 }

@@ -35,10 +35,7 @@ pub fn model() -> tazuna.Model {
       tables: [],
       others_at_most: 1,
       steps: 5,
-      explore_depth: 0,
-      explore_states: 1,
-      waits: [],
-      values: [],
+      explore: tazuna.explore(depth: 0, states: 1, waits: [], values: []),
     ),
     tazuna.scope(
       service: tasks(),
@@ -50,10 +47,7 @@ pub fn model() -> tazuna.Model {
       ],
       others_at_most: 1,
       steps: 5,
-      explore_depth: 0,
-      explore_states: 1,
-      waits: [],
-      values: [],
+      explore: tazuna.explore(depth: 0, states: 1, waits: [], values: []),
     ),
   ])
 }

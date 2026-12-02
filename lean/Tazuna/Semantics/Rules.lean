@@ -28,7 +28,7 @@ inductive Illegal where
   | stateType
   /-- A number the spec or a model writes is below its least value: the service's `cascade`, a machine's
   `late_by_at_most` and a response's `within` below 0; in a model, the `resource_limit` below 1 and a budget below 0, and in a scope
-  `others_at_most`, a `table_bound`'s `at_most` and `explore_depth` below 0, `steps`, `explore_states`, each of `waits` and a
+  `others_at_most`, a `table_bound`'s `at_most` and explore's `depth` below 0, `steps`, explore's `states`, each of its `waits` and a
   value set's `outside_ids` below 1. A bound of no slots or a deadline before its trigger means nothing, and a search of
   no depth, a cap of no state, a wait of no time or a limit of no work would read as a verdict. -/
   | minimum
@@ -826,10 +826,11 @@ def ModelV.leasts (m : ModelV) : List Least :=
       sc.creates.map (fun c => row (match c.reads with
         | some t => s!"table_bound {t} at_most"
         | none => "table_bound at_most") c.atMost 0) ++
-      [row "explore_depth" sc.exploreDepth 0, row "explore_states" sc.exploreStates 1] ++
-      sc.waits.zipIdx.map (fun (w, k) => ⟨sc.service, s!"waits[{k + 1}]", w, 1, true⟩) ++
+      let ex (name : String) (value least : Int) (ms : Bool) : Least := ⟨s!"{sc.service}, explore", name, value, least, ms⟩
+      [ex "depth" sc.exploreDepth 0 false, ex "states" sc.exploreStates 1 false] ++
+      sc.waits.zipIdx.map (fun (w, k) => ex s!"waits[{k + 1}]" w 1 true) ++
       sc.values.flatMap fun vs => vs.domains.filterMap fun
-        | .outsideIds n => some (row s!"outside_ids of the {vs.input.kind.text} {vs.input.name}" n 1)
+        | .outsideIds n => some (ex s!"outside_ids of the {vs.input.kind.text} {vs.input.name}" n 1 false)
         | _ => none
 
 /-- Every broken rule of the model's own, whose user types are `T`: its scopes against the services of `spec`, each table

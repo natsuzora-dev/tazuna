@@ -103,7 +103,7 @@ A field takes the values the model lists for its input kind, and an id field tak
 Wherever a time enters a step, `explore` tries the instants the state holds, each moved by every length of time the spec writes, with the millisecond before and after.
 As far as a step only compares a time with those moved instants, these tries cover every time for one step, as the regions of a timed automaton do (Alur and Dill, 1994).
 Two states that differ only in the numbers of their fresh ids, kept in the same order, or by moving every instant alike, are one state, since no step can tell them apart.
-The search stops at `explore_depth` inputs or `explore_states` states, never by wall time, and every scoped line names the coverage it reached.
+The search stops at `depth` inputs or `states` states, as the scope's `explore` sets them, never by wall time, and every scoped line names the coverage it reached.
 `explore` also writes a run for each pair of input kinds, one right after the other, so an implementation sees both orders of any two kinds.
 That is the transition-pair criterion of model-based testing (Chow's switch cover, 1978).
 

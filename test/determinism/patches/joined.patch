@@ -7,7 +7,7 @@
  
  pub type Records {
    Records(total: Int, last: Option(Int))
-@@ -123,16 +124,31 @@
+@@ -123,16 +124,28 @@
  }
  
  pub fn spec() -> tazuna.Spec {
@@ -35,16 +35,13 @@
 +      ],
 +      others_at_most: 2,
 +      steps: 2,
-+      explore_depth: 1,
-+      explore_states: 10,
-+      waits: [],
-+      values: [],
++      explore: tazuna.explore(depth: 1, states: 10, waits: [], values: []),
 +    ),
 +    tazuna.scope(
        service: counter(),
        tables: [],
        others_at_most: 1,
-@@ -144,3 +160,69 @@
+@@ -141,3 +154,69 @@
      ),
    ])
  }

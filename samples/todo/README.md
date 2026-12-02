@@ -80,7 +80,7 @@ gleam run -m tazuna -- search todo_spec inputs
 `search` runs `prove`, then `explore`, then its own stage.
 `explore` searches the states the service reaches, breadth first, and tries every input from each state.
 `add` takes the titles that the model's `values` list, `""` and `"Buy milk"`.
-The search stops at `explore_depth`, six inputs:
+The search stops at the `depth` of `explore`, six inputs:
 
 ```json
 {"kind":"Explore.covered","scope":{"depth":6,"exploreDepth":6,"exploreStates":10000,"model":"model","othersAtMost":2,"stopped":"exploreDepth","uncoveredTimes":["keptTimes"],"untried":[],"values":[{"dates":[],"input":"command add","ints":[],"outsideIds":0,"strings":["","Buy milk"]},{"dates":[],"input":"command complete","ints":[],"outsideIds":1,"strings":[]}],"waits":[3600000]},"service":"todo","states":[1,1,17,58,344,1541,7448],"transitions":140358}

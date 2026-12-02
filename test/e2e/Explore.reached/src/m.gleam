@@ -37,16 +37,18 @@ pub fn model() -> tazuna.Model {
       tables: [],
       others_at_most: 1,
       steps: 3,
-      explore_depth: 3,
-      explore_states: 100,
-      waits: [duration.milliseconds(5)],
-      values: [
-        tazuna.values(of: tazuna.command_input(add()), try: [tazuna.ints([1])]),
-        tazuna.values(of: tazuna.command_input(schedule()), try: [
-          tazuna.dates([date.from_epoch_day(2)]),
-          tazuna.outside_ids(1),
-        ]),
-      ],
+      explore: tazuna.explore(
+        depth: 3,
+        states: 100,
+        waits: [duration.milliseconds(5)],
+        values: [
+          tazuna.values(of: tazuna.command_input(add()), try: [tazuna.ints([1])]),
+          tazuna.values(of: tazuna.command_input(schedule()), try: [
+            tazuna.dates([date.from_epoch_day(2)]),
+            tazuna.outside_ids(1),
+          ]),
+        ],
+      ),
     ),
   ])
 }

@@ -328,17 +328,19 @@ fn scope() -> tazuna.Scope {
     ],
     others_at_most: 2,
     steps: 3,
-    explore_depth: 6,
-    explore_states: 10_000,
-    waits: [time_to_remind()],
-    values: [
-      tazuna.values(of: tazuna.command_input(add()), try: [
-        tazuna.strings(["", "Buy milk"]),
-      ]),
-      tazuna.values(of: tazuna.command_input(complete()), try: [
-        tazuna.outside_ids(1),
-      ]),
-    ],
+    explore: tazuna.explore(
+      depth: 6,
+      states: 10_000,
+      waits: [time_to_remind()],
+      values: [
+        tazuna.values(of: tazuna.command_input(add()), try: [
+          tazuna.strings(["", "Buy milk"]),
+        ]),
+        tazuna.values(of: tazuna.command_input(complete()), try: [
+          tazuna.outside_ids(1),
+        ]),
+      ],
+    ),
   )
 }
 

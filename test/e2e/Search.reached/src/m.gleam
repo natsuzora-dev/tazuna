@@ -47,20 +47,14 @@ pub fn model() -> tazuna.Model {
       tables: [],
       others_at_most: 1,
       steps: 5,
-      explore_depth: 0,
-      explore_states: 1,
-      waits: [],
-      values: [],
+      explore: tazuna.explore(depth: 0, states: 1, waits: [], values: []),
     ),
     tazuna.scope(
       service: probe(),
       tables: [],
       others_at_most: 1,
       steps: 5,
-      explore_depth: 5,
-      explore_states: 10_000,
-      waits: [],
-      values: [
+      explore: tazuna.explore(depth: 5, states: 10_000, waits: [], values: [
         tazuna.values(of: tazuna.command_input(open()), try: [
           tazuna.ints([1]),
         ]),
@@ -70,7 +64,7 @@ pub fn model() -> tazuna.Model {
         tazuna.values(of: tazuna.command_input(check()), try: [
           tazuna.ints([1]),
         ]),
-      ],
+      ]),
     ),
   ])
 }

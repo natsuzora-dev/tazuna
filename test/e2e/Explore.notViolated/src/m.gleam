@@ -25,12 +25,14 @@ pub fn model() -> tazuna.Model {
       tables: [],
       others_at_most: 1,
       steps: 3,
-      explore_depth: 3,
-      explore_states: 100,
-      waits: [duration.milliseconds(5)],
-      values: [
-        tazuna.values(of: tazuna.command_input(add()), try: [tazuna.ints([1])]),
-      ],
+      explore: tazuna.explore(
+        depth: 3,
+        states: 100,
+        waits: [duration.milliseconds(5)],
+        values: [
+          tazuna.values(of: tazuna.command_input(add()), try: [tazuna.ints([1])]),
+        ],
+      ),
     ),
   ])
 }

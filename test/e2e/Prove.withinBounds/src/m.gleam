@@ -30,10 +30,7 @@ pub fn model() -> tazuna.Model {
       tables: [tazuna.table_bound(table: task_table, at_most: 2)],
       others_at_most: 1,
       steps: 5,
-      explore_depth: 0,
-      explore_states: 1,
-      waits: [],
-      values: [],
+      explore: tazuna.explore(depth: 0, states: 1, waits: [], values: []),
     ),
   ])
 }

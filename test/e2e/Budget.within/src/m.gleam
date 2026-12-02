@@ -31,14 +31,11 @@ pub fn model() -> tazuna.Model {
         tables: [],
         others_at_most: 1,
         steps: 5,
-        explore_depth: 2,
-        explore_states: 100,
-        waits: [],
-        values: [
+        explore: tazuna.explore(depth: 2, states: 100, waits: [], values: [
           tazuna.values(of: tazuna.command_input(add()), try: [
             tazuna.ints([1]),
           ]),
-        ],
+        ]),
       ),
     ],
   )

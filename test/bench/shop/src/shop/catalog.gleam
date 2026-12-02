@@ -470,10 +470,7 @@ pub fn scope() -> tazuna.Scope {
     ],
     others_at_most: 2,
     steps: 4,
-    explore_depth: 6,
-    explore_states: 10_000,
-    waits: [],
-    values: [
+    explore: tazuna.explore(depth: 6, states: 10_000, waits: [], values: [
       // Prices are positive and a sale takes 1 to 90 percent off: the values on
       // both sides of each. "" is a SKU too short and a missing name, and two
       // SKUs let two sales end together.
@@ -499,6 +496,6 @@ pub fn scope() -> tazuna.Scope {
       tazuna.values(of: tazuna.command_input(end_sale()), try: [
         tazuna.strings(["MUG-01", "TEA-02"]),
       ]),
-    ],
+    ]),
   )
 }

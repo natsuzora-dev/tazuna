@@ -29,15 +29,17 @@ pub fn model() -> tazuna.Model {
       tables: [],
       others_at_most: 1,
       steps: 3,
-      explore_depth: 2,
-      explore_states: 100,
-      waits: [duration.milliseconds(5)],
-      values: [
-        tazuna.values(of: tazuna.command_input(ask()), try: [tazuna.ints([1])]),
-        tazuna.values(of: tazuna.external_query_input(score()), try: [
-          tazuna.ints([1000]),
-        ]),
-      ],
+      explore: tazuna.explore(
+        depth: 2,
+        states: 100,
+        waits: [duration.milliseconds(5)],
+        values: [
+          tazuna.values(of: tazuna.command_input(ask()), try: [tazuna.ints([1])]),
+          tazuna.values(of: tazuna.external_query_input(score()), try: [
+            tazuna.ints([1000]),
+          ]),
+        ],
+      ),
     ),
   ])
 }

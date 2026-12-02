@@ -362,6 +362,13 @@ def ValuesV.gives (vs : ValuesV) : Leaf → Bool
   | .date => !vs.dates.isEmpty
   | .id => vs.outsideIds > 0
 
+/-- What `explore` covers in one service, as its model writes it, in Gleam's Int. -/
+structure ExploreV where
+  depth : Int
+  states : Int
+  waits : List Int
+  values : List ValuesV
+
 /-- How far prove, explore and search look in one service, as its model writes it, in Gleam's Int: `service` is the
 service's name, and `creates` reads records of the type `records`, which check requires to be the service's. -/
 structure ScopeV where
@@ -584,6 +591,7 @@ def Dsl.val : Dsl → List Ty → Sem
       | .subscription, [e] => SubscriptionDecl e
       | .model, _ => ModelV
       | .scope, _ => ScopeV
+      | .explore, _ => ExploreV
       | .values, _ => ValuesV
       | .domain, _ => DomainV
       | .budget, _ => BudgetV

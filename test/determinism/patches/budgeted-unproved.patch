@@ -1,6 +1,6 @@
 --- m.gleam
 +++ m.gleam
-@@ -19,18 +19,29 @@
+@@ -19,15 +19,26 @@
  }
  
  pub fn model() -> tazuna.Model {
@@ -10,10 +10,7 @@
 -      tables: [],
 -      others_at_most: 1,
 -      steps: 5,
--      explore_depth: 0,
--      explore_states: 1,
--      waits: [],
--      values: [],
+-      explore: tazuna.explore(depth: 0, states: 1, waits: [], values: []),
 -    ),
 -  ])
 +  tazuna.model(
@@ -32,10 +29,7 @@
 +        tables: [],
 +        others_at_most: 1,
 +        steps: 5,
-+        explore_depth: 0,
-+        explore_states: 1,
-+        waits: [],
-+        values: [],
++        explore: tazuna.explore(depth: 0, states: 1, waits: [], values: []),
 +      ),
 +    ],
 +  )

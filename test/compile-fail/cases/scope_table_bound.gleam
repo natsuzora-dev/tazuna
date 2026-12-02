@@ -38,9 +38,6 @@ pub fn scope() -> tazuna.Scope {
     tables: [tazuna.table_bound(table: fn(s: Stock) { s.items }, at_most: 2)],
     others_at_most: 1,
     steps: 1,
-    explore_depth: 1,
-    explore_states: 10,
-    waits: [],
-    values: [],
+    explore: tazuna.explore(depth: 1, states: 10, waits: [], values: []),
   )
 }

@@ -57,10 +57,7 @@ fn scope(slots: Int) -> tazuna.Scope {
     ],
     others_at_most: 1,
     steps: 3,
-    explore_depth: 0,
-    explore_states: 1,
-    waits: [],
-    values: [],
+    explore: tazuna.explore(depth: 0, states: 1, waits: [], values: []),
   )
 }
 

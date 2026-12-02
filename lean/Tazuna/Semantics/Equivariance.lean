@@ -408,7 +408,7 @@ theorem Prim.den_rel (p : Prim) (args : List Ty) (h : p.ok args = true) :
     exact hx.2 (Subtype.ext (DeclaredV.query.inj h))
   | declareSource | declareExternalCommand | declareExternalQuery => intro _ _ _ _; trivial
   | commandInput | queryInput | sourceInput | externalCommandInput | externalQueryInput => intro _ _ _; trivial
-  | model => intro _ _ _; trivial
+  | model | explore => intro _ _ _; trivial
   | spec =>
     rintro ⟨vs, xs, ⟨⟩⟩ ⟨vs', xs', ⟨⟩⟩ ⟨hvs, -, -⟩ h
     have hm : vs = vs' := (ServiceDecl.decls_resolve _ _ _).symm.trans

@@ -9,21 +9,16 @@
      scenarios: [],
    )
  }
-@@ -137,10 +137,14 @@
+@@ -137,7 +137,11 @@
        tables: [],
        others_at_most: 1,
        steps: 3,
--      explore_depth: 2,
--      explore_states: 50,
-+      explore_depth: 4,
-+      explore_states: 12,
-       waits: [],
--      values: [],
-+      values: [
+-      explore: tazuna.explore(depth: 2, states: 50, waits: [], values: []),
++      explore: tazuna.explore(depth: 4, states: 12, waits: [], values: [
 +        tazuna.values(of: tazuna.command_input(add()), try: [
 +          tazuna.ints([1, 2]),
 +        ]),
-+      ],
++      ]),
      ),
    ])
  }

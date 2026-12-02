@@ -1,6 +1,6 @@
 --- m.gleam
 +++ m.gleam
-@@ -1,146 +1,159 @@
+@@ -1,143 +1,156 @@
 +// A comment that changes no meaning.
 +
 +import gleam/int
@@ -16,10 +16,7 @@
 +      tables: [],
 +      others_at_most: 1,
 +      steps: 3,
-+      explore_depth: 2,
-+      explore_states: 50,
-+      waits: [],
-+      values: [],
++      explore: tazuna.explore(depth: 2, states: 50, waits: [], values: []),
 +    ),
 +  ])
  }
@@ -233,10 +230,7 @@
 -      tables: [],
 -      others_at_most: 1,
 -      steps: 3,
--      explore_depth: 2,
--      explore_states: 50,
--      waits: [],
--      values: [],
+-      explore: tazuna.explore(depth: 2, states: 50, waits: [], values: []),
 -    ),
 -  ])
 +fn apply(ctx: tazuna.ApplyContext(Records), e: Event) -> Records {

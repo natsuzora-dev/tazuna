@@ -10,7 +10,7 @@ inductive Dsl where
   | spec | service | command | query | machine | firing | reaction | external
   | externalCommand | externalQuery | source | declared | effect | subscription
   | model | scope | values | domain | budget | create | response | scenario | step | sender | fresh | closure | effectClosure
-  | anyService | anyMachine | machineTimer | inputKind
+  | anyService | anyMachine | machineTimer | inputKind | explore
 deriving Repr, DecidableEq, Inhabited
 
 namespace Dsl
@@ -18,7 +18,8 @@ namespace Dsl
 def all : List Dsl :=
   [.spec, .service, .command, .query, .machine, .firing, .reaction, .external, .externalCommand, .externalQuery,
    .source, .declared, .effect, .subscription, .model, .scope, .values, .domain, .budget, .create, .response,
-   .scenario, .step, .sender, .fresh, .closure, .effectClosure, .anyService, .anyMachine, .machineTimer, .inputKind]
+   .scenario, .step, .sender, .fresh, .closure, .effectClosure, .anyService, .anyMachine, .machineTimer, .inputKind,
+   .explore]
 
 theorem mem_all (k : Dsl) : k ∈ all := by cases k <;> simp [all]
 
@@ -47,7 +48,7 @@ def decl : Dsl → String × List String × String
   | .subscription => ("Subscription", ["event"], "Another service's event, received as one of this service's.")
   | .model => ("Model", [],
       "The scope prove, explore and search check the root module's `spec()` in. The scope changes which answers they can give, never what the spec means.")
-  | .scope => ("Scope", [], "How far prove, explore and search look in one service: slots, run length, explore caps, values.")
+  | .scope => ("Scope", [], "How far prove, explore and search look in one service: slots, search's run length, and what explore covers.")
   | .values => ("Values", ["records"], "The values `explore` tries for one input kind's fields, by leaf type.")
   | .domain => ("Domain", [], "The values of one leaf type that `explore` tries: Ints, Strings or Dates.")
   | .budget => ("Budget", [], "At most how much of one measure a run of the model may spend.")
@@ -68,6 +69,7 @@ def decl : Dsl → String × List String × String
       "A machine with its key and state types erased, so that a service lists machines of different keys and states: `erase_machine` makes one.")
   | .machineTimer => ("Timers", ["records", "key", "state"],
       "Whether a machine's instances wait for timers, and if they do, the timer each waits for and how late it fires: `timers` or `no_timers` makes one.")
+  | .explore => ("Explore", ["records"], "What `explore` covers in one service: its caps, the waits it tries and the values of each input kind.")
   | .inputKind => ("InputKind", ["records"],
       "A kind of input a service takes, as a value set names it: a command or query of its own, a source it subscribes to, or an external command or query whose answers it receives.")
 

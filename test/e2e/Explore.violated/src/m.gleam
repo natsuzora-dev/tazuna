@@ -89,24 +89,28 @@ pub fn model() -> tazuna.Model {
       ],
       others_at_most: 1,
       steps: 3,
-      explore_depth: 3,
-      explore_states: 100,
-      waits: [duration.milliseconds(5)],
-      values: [
-        tazuna.values(of: tazuna.command_input(ask()), try: [tazuna.ints([1])]),
-      ],
+      explore: tazuna.explore(
+        depth: 3,
+        states: 100,
+        waits: [duration.milliseconds(5)],
+        values: [
+          tazuna.values(of: tazuna.command_input(ask()), try: [tazuna.ints([1])]),
+        ],
+      ),
     ),
     tazuna.scope(
       service: counter(),
       tables: [],
       others_at_most: 1,
       steps: 3,
-      explore_depth: 3,
-      explore_states: 100,
-      waits: [duration.milliseconds(5)],
-      values: [
-        tazuna.values(of: tazuna.command_input(add()), try: [tazuna.ints([1])]),
-      ],
+      explore: tazuna.explore(
+        depth: 3,
+        states: 100,
+        waits: [duration.milliseconds(5)],
+        values: [
+          tazuna.values(of: tazuna.command_input(add()), try: [tazuna.ints([1])]),
+        ],
+      ),
     ),
     tazuna.scope(
       service: alarms(),
@@ -122,27 +126,26 @@ pub fn model() -> tazuna.Model {
       ],
       others_at_most: 1,
       steps: 5,
-      explore_depth: 6,
-      explore_states: 1000,
-      waits: [duration.milliseconds(60)],
-      values: [
-        tazuna.values(of: tazuna.command_input(open()), try: [
-          tazuna.ints([1]),
-        ]),
-        tazuna.values(of: tazuna.command_input(arm()), try: [tazuna.ints([1])]),
-      ],
+      explore: tazuna.explore(
+        depth: 6,
+        states: 1000,
+        waits: [duration.milliseconds(60)],
+        values: [
+          tazuna.values(of: tazuna.command_input(open()), try: [
+            tazuna.ints([1]),
+          ]),
+          tazuna.values(of: tazuna.command_input(arm()), try: [tazuna.ints([1])]),
+        ],
+      ),
     ),
     tazuna.scope(
       service: ledger(),
       tables: [],
       others_at_most: 1,
       steps: 2,
-      explore_depth: 1,
-      explore_states: 10,
-      waits: [],
-      values: [
+      explore: tazuna.explore(depth: 1, states: 10, waits: [], values: [
         tazuna.values(of: tazuna.command_input(put()), try: [tazuna.ints([1])]),
-      ],
+      ]),
     ),
   ])
 }

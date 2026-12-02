@@ -568,10 +568,7 @@ pub fn scope() -> tazuna.Scope {
     ],
     others_at_most: 2,
     steps: 4,
-    explore_depth: 6,
-    explore_states: 1000,
-    waits: [],
-    values: [
+    explore: tazuna.explore(depth: 6, states: 1000, waits: [], values: [
       // Units are 1 to 10 and prices positive: 0 and 1 for every Int, as a bag of
       // two lines multiplies them (10 and 11 would make 16 times the orders).
       // One string serves as SKU, customer, email and address, and "" as the
@@ -615,6 +612,6 @@ pub fn scope() -> tazuna.Scope {
       tazuna.values(of: tazuna.source_input(shared.delivery_events()), try: [
         tazuna.outside_ids(1),
       ]),
-    ],
+    ]),
   )
 }

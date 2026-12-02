@@ -60,10 +60,12 @@ pub fn model() -> tazuna.Model {
         tables: [],
         others_at_most: 1,
         steps: 1,
-        explore_depth: 1,
-        explore_states: 0,
-        waits: [duration.milliseconds(5), duration.milliseconds(0)],
-        values: [],
+        explore: tazuna.explore(
+          depth: 1,
+          states: 0,
+          waits: [duration.milliseconds(5), duration.milliseconds(0)],
+          values: [],
+        ),
       ),
     ],
   )

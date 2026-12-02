@@ -68,7 +68,7 @@ pub type Subscription(event)
 /// The scope prove, explore and search check the root module's `spec()` in. The scope changes which answers they can give, never what the spec means.
 pub type Model
 
-/// How far prove, explore and search look in one service: slots, run length, explore caps, values.
+/// How far prove, explore and search look in one service: slots, search's run length, and what explore covers.
 pub type Scope
 
 /// The values `explore` tries for one input kind's fields, by leaf type.
@@ -109,6 +109,9 @@ pub type Timers(records, key, state)
 
 /// A kind of input a service takes, as a value set names it: a command or query of its own, a source it subscribes to, or an external command or query whose answers it receives.
 pub type InputKind(records)
+
+/// What `explore` covers in one service: its caps, the waits it tries and the values of each input kind.
+pub type Explore(records)
 
 pub type CommandContext(records, caller, input) {
   CommandContext(
@@ -399,17 +402,24 @@ pub fn model(
   panic as "tazuna's built-ins run only in the engine"
 }
 
-/// How far prove, explore and search look in `service`: records per table (`tables`, one `table_bound` per table field of the records); items per bag and per table no table bound covers (`others_at_most`), which covers bags in records and values, tables in values, each machine's table of instances, the pending requests, and lists in records, inputs, answers and events; and inputs per run that search unrolls (`steps`, at least 1). The rest is `explore`'s, which stops after `explore_depth` inputs or once it keeps `explore_states` states, and tries, wherever a time enters a step, each instant the state holds and the state's time spread by each duration the spec writes and each of `waits`, with the millisecond before and after (a clock line spreads only what the state holds, and moves by each of `waits`), naming no timer or each timer due then, and tries the values of `values` for an input kind's Int, String and Date fields. prove and search name each bag and table type a bound gave slots, a machine's table by the machine.
+/// How far prove, explore and search look in `service`: records per table (`tables`, one `table_bound` per table field of the records); items per bag and per table no table bound covers (`others_at_most`), which covers bags in records and values, tables in values, each machine's table of instances, the pending requests, and lists in records, inputs, answers and events; inputs per run that search unrolls (`steps`, at least 1); and what `explore` covers (`explore`). prove and search name each bag and table type a bound gave slots, a machine's table by the machine.
 pub fn scope(
   service _service: Service(records),
   tables _tables: List(TableBound(records)),
   others_at_most _others_at_most: Int,
   steps _steps: Int,
-  explore_depth _explore_depth: Int,
-  explore_states _explore_states: Int,
+  explore _explore: Explore(records),
+) -> Scope {
+  panic as "tazuna's built-ins run only in the engine"
+}
+
+/// What `explore` covers in a scope's service: it stops after `depth` inputs or once it keeps `states` states, and tries, wherever a time enters a step, each instant the state holds and the state's time spread by each duration the spec writes and each of `waits`, with the millisecond before and after (a clock line spreads only what the state holds, and moves by each of `waits`), naming no timer or each timer due then, and tries the values of `values` for an input kind's Int, String, Date and Id fields.
+pub fn explore(
+  depth _depth: Int,
+  states _states: Int,
   waits _waits: List(Duration),
   values _values: List(Values(records)),
-) -> Scope {
+) -> Explore(records) {
   panic as "tazuna's built-ins run only in the engine"
 }
 

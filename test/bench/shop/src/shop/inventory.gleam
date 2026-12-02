@@ -424,10 +424,7 @@ pub fn scope() -> tazuna.Scope {
     ],
     others_at_most: 2,
     steps: 4,
-    explore_depth: 6,
-    explore_states: 3000,
-    waits: [],
-    values: [
+    explore: tazuna.explore(depth: 6, states: 3000, waits: [], values: [
       // A restock is 1 to 1000 units of a given SKU and stock is low below 5;
       // stock is never negative, so an order's lines, and a reservation's, try
       // -1, 0 and 1 units.
@@ -457,6 +454,6 @@ pub fn scope() -> tazuna.Scope {
       tazuna.values(of: tazuna.command_input(pick()), try: [
         tazuna.outside_ids(1),
       ]),
-    ],
+    ]),
   )
 }

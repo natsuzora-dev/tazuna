@@ -377,7 +377,7 @@ theorem Prim.reach (p : Prim) (args : List Ty) (h : p.ok args = true) : Reach P 
     rintro ⟨table, atMost, ⟨⟩⟩ ⟨ht, -⟩
     exact ht
   case scope =>
-    rintro ⟨v, creates, items, steps, depth, states, waits, vs, ⟨⟩⟩ ⟨-, hc, -⟩
+    rintro ⟨v, creates, items, steps, ex, ⟨⟩⟩ ⟨-, hc, -⟩
     exact hc
   case model =>
     rintro ⟨rlimit, budgets, scopes, ⟨⟩⟩ ⟨-, -, hc, -⟩

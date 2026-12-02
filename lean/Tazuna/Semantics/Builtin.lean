@@ -272,10 +272,12 @@ def Prim.den : (p : Prim) → (args : List Ty) → p.ok args = true → (p.ty.in
   | .subscribe, args, _ => fun (name, wrap, ()) =>
     { name, event := (Ty.param 1).inst args, wrap }
   | .model, _, _ => fun (rlimit, budgets, scopes, ()) => { scopes, rlimit, budgets }
-  | .scope, args, _ => fun (v, creates, items, steps, exploreDepth, exploreStates, waits, vs, ()) =>
+  | .scope, args, _ => fun (v, creates, items, steps, ex, ()) =>
     let v : { v : ServiceDecl // v.records = (Ty.param 0).inst args } := v
-    { service := v.1.name, records := (Ty.param 0).inst args, creates, items, steps, exploreDepth, exploreStates,
-      waits, values := vs }
+    let ex : ExploreV := ex
+    { service := v.1.name, records := (Ty.param 0).inst args, creates, items, steps, exploreDepth := ex.depth,
+      exploreStates := ex.states, waits := ex.waits, values := ex.values }
+  | .explore, _, _ => fun (depth, states, waits, vs, ()) => { depth, states, waits, values := vs }
   | .values, _, _ => fun (input, domains, ()) => ⟨_, input.1, input.2.1, input.2.2, domains⟩
   | .commandInput, args, _ => fun (x, ()) => ⟨(Ty.param 1).inst args, (Ty.param 2).inst args, .command x.1⟩
   | .queryInput, args, _ => fun (x, ()) => ⟨Ty.nil, (Ty.param 1).inst args, .query x.1⟩

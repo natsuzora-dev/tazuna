@@ -133,6 +133,7 @@ def DslRel : (k : Dsl) → (a : List Ty) → (Ty.dsl k a).den → DslCode k a �
   | .source, a, x, s => RelV L (.dsl .source a) x (Term.denote M s)
   | .declared, a, x, s => RelV L (.dsl .declared a) x (Term.denote M s)
   | .inputKind, a, x, s => RelV L (.dsl .inputKind a) x (Term.denote M s)
+  | .explore, a, x, s => RelV L (.dsl .explore a) x (Term.denote M s)
   | .effect, a, x, s => RelV L (.dsl .effect a) x (Term.denote M s)
   | .subscription, a, x, s => RelV L (.dsl .subscription a) x (Term.denote M s)
   | .model, a, x, s => RelV L (.dsl .model a) x (Term.denote M s)
@@ -223,7 +224,7 @@ theorem relV_up : (t : Ty) → (h : t.isData = true) → (y : t.den0) → (v : V
   | .dsl .spec _, _, _, _, hv | .dsl .service _, _, _, _, hv | .dsl .command _, _, _, _, hv
   | .dsl .query _, _, _, _, hv | .dsl .machine _, _, _, _, hv | .dsl .reaction _, _, _, _, hv
   | .dsl .external _, _, _, _, hv | .dsl .externalCommand _, _, _, _, hv | .dsl .externalQuery _, _, _, _, hv
-  | .dsl .source _, _, _, _, hv | .dsl .declared _, _, _, _, hv | .dsl .inputKind _, _, _, _, hv | .dsl .subscription _, _, _, _, hv
+  | .dsl .source _, _, _, _, hv | .dsl .declared _, _, _, _, hv | .dsl .inputKind _, _, _, _, hv | .dsl .explore _, _, _, _, hv | .dsl .subscription _, _, _, _, hv
   | .dsl .model _, _, _, _, hv | .dsl .scope _, _, _, _, hv | .dsl .values _, _, _, _, hv | .dsl .create _, _, _, _, hv | .dsl .response _, _, _, _, hv
   | .dsl .scenario _, _, _, _, hv | .dsl .step _, _, _, _, hv | .dsl .sender _, _, _, _, hv
   | .dsl .closure _, _, _, _, hv => by simp [RelV, RelWith, RelDsl.val] at hv

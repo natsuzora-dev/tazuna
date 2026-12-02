@@ -44,10 +44,7 @@ pub fn scope() -> tazuna.Scope {
     ],
     others_at_most: 2,
     steps: 3,
-    explore_depth: 6,
-    explore_states: 10_000,
-    waits: [],
-    values: [
+    explore: tazuna.explore(depth: 6, states: 10_000, waits: [], values: [
       tazuna.values(of: tazuna.command_input(commands.start_charge()), try: [
         tazuna.ints([0, 1]),
       ]),
@@ -62,6 +59,6 @@ pub fn scope() -> tazuna.Scope {
         of: tazuna.external_command_input(payment_gateway.charge()),
         try: [tazuna.strings(["", "T-1"])],
       ),
-    ],
+    ]),
   )
 }

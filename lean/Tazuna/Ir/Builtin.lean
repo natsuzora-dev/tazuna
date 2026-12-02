@@ -114,7 +114,7 @@ inductive Prim where
   | external | externalCommand | externalQuery | source
   | declareCommand | declareQuery | declareSource | declareExternalCommand | declareExternalQuery
   | requestCommand | requestQuery | sendCommand | sendQuery | subscribe | model | scope | values | ints | strings | dates
-  | outsideIds | commandInput | queryInput | sourceInput | externalCommandInput | externalQueryInput
+  | outsideIds | explore | commandInput | queryInput | sourceInput | externalCommandInput | externalQueryInput
   | budgetQuestions | budgetScriptBytes | budgetLargestScriptBytes | budgetStates | budgetTransitions | budgetUndecided
   | create | response
   | scenario | stepCommand | stepCommandThen | stepQuery | stepWait | stepTimer | stepAnswerCommand | stepAnswerQuery | stepEvent | fromMachine | fromReaction | fresh | outsideId
@@ -383,12 +383,17 @@ def sig : Prim → PrimSig :=
       ret := .dsl .model [] }
   | .scope =>
     { name := "scope",
-      doc := "How far prove, explore and search look in `service`: records per table (`tables`, one `table_bound` per table field of the records); items per bag and per table no table bound covers (`others_at_most`), which covers bags in records and values, tables in values, each machine's table of instances, the pending requests, and lists in records, inputs, answers and events; and inputs per run that search unrolls (`steps`, at least 1). The rest is `explore`'s, which stops after `explore_depth` inputs or once it keeps `explore_states` states, and tries, wherever a time enters a step, each instant the state holds and the state's time spread by each duration the spec writes and each of `waits`, with the millisecond before and after (a clock line spreads only what the state holds, and moves by each of `waits`), naming no timer or each timer due then, and tries the values of `values` for an input kind's Int, String and Date fields. prove and search name each bag and table type a bound gave slots, a machine's table by the machine.",
+      doc := "How far prove, explore and search look in `service`: records per table (`tables`, one `table_bound` per table field of the records); items per bag and per table no table bound covers (`others_at_most`), which covers bags in records and values, tables in values, each machine's table of instances, the pending requests, and lists in records, inputs, answers and events; inputs per run that search unrolls (`steps`, at least 1); and what `explore` covers (`explore`). prove and search name each bag and table type a bound gave slots, a machine's table by the machine.",
       tvars := ["records"], dataArgs := true,
       params := [l "service" (.dsl .service [a]), l "tables" (.list (.dsl .create [a])), l "others_at_most" .int,
-        l "steps" .int, l "explore_depth" .int, l "explore_states" .int, l "waits" (.list .span),
-        l "values" (.list (.dsl .values [a]))],
+        l "steps" .int, l "explore" (.dsl .explore [a])],
       ret := .dsl .scope [] }
+  | .explore =>
+    { name := "explore",
+      doc := "What `explore` covers in a scope's service: it stops after `depth` inputs or once it keeps `states` states, and tries, wherever a time enters a step, each instant the state holds and the state's time spread by each duration the spec writes and each of `waits`, with the millisecond before and after (a clock line spreads only what the state holds, and moves by each of `waits`), naming no timer or each timer due then, and tries the values of `values` for an input kind's Int, String, Date and Id fields.",
+      tvars := ["records"], dataArgs := true,
+      params := [l "depth" .int, l "states" .int, l "waits" (.list .span), l "values" (.list (.dsl .values [a]))],
+      ret := .dsl .explore [a] }
   | .values =>
     { name := "values",
       doc := "The values `explore` tries for each Int, String, Date and Id field of an input of the kind `of`, one entry per leaf type in `try`. A Duration field takes the Ints as milliseconds. An Id field takes the ids the service showed, the outside ids the state holds and those the spec names, and as many others as `outside_ids` says. A kind tries no input that holds an Int, String or Date field `try` gives no values of, and no outside id the spec does not name without `outside_ids`; each explore line lists such kinds under `untried`.",
@@ -521,7 +526,7 @@ def all : List Prim :=
    .service, .eraseService, .command, .query, .machine, .eraseMachine, .timer, .noTimer, .lateByAtMost, .noBound, .reaction,
    .external, .externalCommand, .externalQuery, .source, .declareCommand, .declareQuery, .declareSource,
    .declareExternalCommand, .declareExternalQuery, .requestCommand, .requestQuery,
-   .sendCommand, .sendQuery, .subscribe, .model, .scope, .values, .commandInput, .queryInput, .sourceInput, .externalCommandInput, .externalQueryInput, .ints, .strings, .dates, .outsideIds, .budgetQuestions, .budgetScriptBytes, .budgetLargestScriptBytes, .budgetStates, .budgetTransitions, .budgetUndecided, .create, .response, .scenario, .stepCommand, .stepCommandThen, .stepQuery, .stepWait, .stepTimer,
+   .sendCommand, .sendQuery, .subscribe, .model, .scope, .explore, .values, .commandInput, .queryInput, .sourceInput, .externalCommandInput, .externalQueryInput, .ints, .strings, .dates, .outsideIds, .budgetQuestions, .budgetScriptBytes, .budgetLargestScriptBytes, .budgetStates, .budgetTransitions, .budgetUndecided, .create, .response, .scenario, .stepCommand, .stepCommandThen, .stepQuery, .stepWait, .stepTimer,
    .stepAnswerCommand, .stepAnswerQuery, .stepEvent, .fromMachine, .fromReaction, .fresh, .outsideId]
 
 theorem mem_all (p : Prim) : p ∈ all := by cases p <;> simp [all]
@@ -554,7 +559,7 @@ def module : Prim → DslModule
   | .lateByAtMost | .noBound | .reaction
   | .external | .externalCommand | .externalQuery | .source | .declareCommand | .declareQuery | .declareSource
   | .declareExternalCommand | .declareExternalQuery | .requestCommand | .requestQuery | .sendCommand | .sendQuery
-  | .subscribe | .model | .scope | .values | .commandInput | .queryInput | .sourceInput | .externalCommandInput
+  | .subscribe | .model | .scope | .explore | .values | .commandInput | .queryInput | .sourceInput | .externalCommandInput
   | .externalQueryInput | .ints | .strings | .dates | .outsideIds | .budgetQuestions
   | .budgetScriptBytes | .budgetLargestScriptBytes | .budgetStates | .budgetTransitions | .budgetUndecided | .create | .response | .scenario
   | .stepCommand | .stepQuery | .stepWait | .stepTimer | .stepAnswerCommand | .stepAnswerQuery | .stepEvent

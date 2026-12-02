@@ -543,10 +543,7 @@ pub fn scope() -> tazuna.Scope {
     ],
     others_at_most: 2,
     steps: 4,
-    explore_depth: 6,
-    explore_states: 10_000,
-    waits: [],
-    values: [
+    explore: tazuna.explore(depth: 6, states: 10_000, waits: [], values: [
       // Every amount is positive, a score up to 80 lets the charge go ahead, and
       // the gateway scores 0 to 100.
       tazuna.values(of: tazuna.source_input(shared.order_placed_events()), try: [
@@ -590,6 +587,6 @@ pub fn scope() -> tazuna.Scope {
       tazuna.values(of: tazuna.query_input(payment_state()), try: [
         tazuna.outside_ids(1),
       ]),
-    ],
+    ]),
   )
 }
