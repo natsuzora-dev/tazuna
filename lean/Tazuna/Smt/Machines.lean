@@ -100,7 +100,7 @@ def instCheckAt (R : RulesD L) (m : MachineV r e) (inv : Code (Ty.fn [Ty.machine
     pure (⟨f, key, ← ruleTerms L R rs⟩, Term.ite f c tt)
 
 /-- The invariant check of each slot of the instance table `tbl` with the key type's order, and their condition.
-ReportedGap when the key type has no order terms. -/
+A gap when the key type has no order terms. -/
 def encodeInstInvariants (R : RulesD L) (m : MachineV r e) (me : MachineEnv L m)
     (inv : Code (Ty.fn [Ty.machineContext r m.key m.state] Ty.rules)) (tbl records now : Term) :
     Except EncodeGap (InstChecks × Term) := do

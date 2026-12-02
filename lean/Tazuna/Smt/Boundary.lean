@@ -8,8 +8,7 @@ datatype the layout holds has a sort for each field, so `datatypes?` is found (`
 builder makes at a type gives that type's own limit as its gap where it has no term (`lacks`, `lacksData`), so a gap is
 left only where the layout has the type, which `Avail` rules out. The commands read a builder's result only through
 `Sound.get`, which needs the builder's theorem, so a new builder cannot reach them without one; what is left of a
-gap is the spec's (an `Unencodable`, an Undecided line) or a case the loaded program's types rule out (`Unexpected`,
-exit 4, excluded by the loader's typing rather than by a theorem). -/
+gap is the spec's (an `Unencodable`, an Undecided line). -/
 
 namespace Tazuna.Smt
 open Tazuna.Ir
@@ -712,8 +711,7 @@ theorem unrollSteps_gap : (S : SymState v) → (shown : List (Term × Term)) →
       · exact ih.2 t ht
 
 /-- In each service's layout, the unrolled run never ends in a layout gap, nor does any input kind it leaves out:
-every gap is the spec's (initial records past the slots, an unencodable construct, a string outside SMT-LIB's, a case the types
-rule out). -/
+every gap is the spec's (initial records past the slots, an unencodable construct, a string outside SMT-LIB's). -/
 theorem unrollBase_ofService (fs : List (Option (PickKind v))) :
     Sound (fun B => ∀ p ∈ B.gaps, p.2.isLayout = false)
       (unrollBase (Layout.ofService v bnd) T c.P v senv fs) := by
@@ -902,22 +900,14 @@ theorem commuteQuestions_ofService (k1 k2 : OwnPlace (Layout.ofService v bnd) v.
 
 end
 
-/-- A builder's gap once its theorem rules out a layout gap: the spec's, or a case the loaded program's types rule
-out. -/
-inductive ReportedGap where
-  /-- A construct of the spec the fragment leaves out. -/
-  | spec (l : Unencodable)
-  | unexpected (u : Unexpected)
-
-/-- An encoding gap that is no layout gap, as the commands read it. -/
-def EncodeGap.reported : (r : EncodeGap) → r.isLayout = false → ReportedGap
-  | .unencodable l, _ => .spec l
-  | .unexpected u, _ => .unexpected u
+/-- An encoding gap that is no layout gap: the spec's. -/
+def EncodeGap.reported : (r : EncodeGap) → r.isLayout = false → Unencodable
+  | .unencodable l, _ => l
   | .layout _, h => absurd h (by simp [EncodeGap.isLayout])
 
 /-- A builder's result with its no-gap theorem: the value with what the theorem says of it, or the gap, which is no
 gap. The commands read builders only through this, so each builder they call has its theorem. -/
-def Sound.get {α : Type} {p : α → Prop} : (x : Except EncodeGap α) → Sound p x → Except ReportedGap {a // p a}
+def Sound.get {α : Type} {p : α → Prop} : (x : Except EncodeGap α) → Sound p x → Except Unencodable {a // p a}
   | .ok a, h => .ok ⟨a, h⟩
   | .error r, h => .error (r.reported h)
 

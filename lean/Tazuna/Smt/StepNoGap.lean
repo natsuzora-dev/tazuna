@@ -1367,7 +1367,7 @@ theorem serviceEnv_ofService :
     rw [ServiceEnv.of, hs, hmes, Found.of_eq hd, FoundColl.of_eq he]; rfl⟩
 
 /-- In each service's layout, built from a checked spec's program, the step encoding never ends in a layout gap:
-every gap is the spec's (an unencodable construct, a string outside SMT-LIB's, a case the types rule out). -/
+every gap is the spec's (an unencodable construct, a string outside SMT-LIB's). -/
 theorem encodeStep_ofService (T : List TypeDecl) (senv : ServiceEnv (Layout.ofService v bnd) v (shapes v))
     (S : SymState v) (inp : SymInput v (shapes v) senv.nT) :
     Sound (fun _ => True) (encodeStep (Layout.ofService v bnd) T c.P v senv S inp) :=

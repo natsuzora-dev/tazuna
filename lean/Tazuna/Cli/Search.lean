@@ -26,10 +26,10 @@ structure DepthRun {c : CheckedSpec} (s : CheckedService c) where
   base : UnrollBase s.v s.senv.nT
   eq : unrollBase s.L c.T c.P s.v s.senv (List.replicate depth none) = .ok base
   merged : ShareCommon.State Lean.ShareCommon.persistentObjectFactory
-  gaps : List (SymInput s.v (shapes s.v) s.senv.nT × ReportedGap)
+  gaps : List (SymInput s.v (shapes s.v) s.senv.nT × Unencodable)
   prefixes : Array (Thunk (Option SentPrefix))
 
-abbrev Depth {c : CheckedSpec} (s : CheckedService c) := Except ReportedGap (DepthRun s)
+abbrev Depth {c : CheckedSpec} (s : CheckedService c) := Except Unencodable (DepthRun s)
 
 section
 variable (solver : Solver) {c : CheckedSpec} (s : CheckedService c)
@@ -115,10 +115,9 @@ def searchDepths {α : Type} (what : String) (ds : Array (Task (Option (Depth s)
     (cube : CubeFn s.v s.senv.nT) (dead : PickKind s.v → Bool) (play : List (Input s.v) → Except String α) :
     IO (Except String (SearchResult α)) := do
   let fail (m : String) : Except String (SearchResult α) := .error s!"service {s.v.name}, {what}: {m}"
-  let undecided (step : Option String) (r : ReportedGap) : Except String (SearchResult α) :=
-    match gapLine c.T s.L r with
-    | .ok (kind, fields) => .ok (.undecided kind (step.toList.map (("step", Json.str ·)) ++ fields))
-    | .error m => fail m
+  let undecided (step : Option String) (r : Unencodable) : Except String (SearchResult α) :=
+    let (kind, fields) := gapLine c.T s.L r
+    .ok (.undecided kind (step.toList.map (("step", Json.str ·)) ++ fields))
   let depth (j : Nat) : IO (Except (Except String (SearchResult α)) (DepthRun s)) := do
     let some t := ds[j]? | return .error (fail s!"depth {j} has no job")
     match ← IO.wait t with
@@ -127,7 +126,7 @@ def searchDepths {α : Type} (what : String) (ds : Array (Task (Option (Depth s)
     | some (.ok r) => return .ok r
   -- The layout once: `CheckedService.L` derives it from the program at each use.
   let L := s.L
-  let mut gap : Option (SymInput s.v (shapes s.v) s.senv.nT × ReportedGap) := none
+  let mut gap : Option (SymInput s.v (shapes s.v) s.senv.nT × Unencodable) := none
   let mut certs : Array CoverCert := #[]
   for d in List.range' 1 (ds.size - 1) do
     let rd ← match ← depth d with

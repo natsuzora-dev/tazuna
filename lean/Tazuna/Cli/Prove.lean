@@ -368,21 +368,19 @@ def commuteReport (L : Layout) (k1 k2 : OwnPlace L v.event) (g : Target) (step :
     -- Unreachable while the solver answers as SMT-LIB says (`commute_decode`).
     | _, _, _ => .error s!"a model of {step.text} does not decode"
 
-/-- The line of an encoding gap of the step's questions about `g` (none: all of the step's): undecided where the
-gap is the spec's, else an engine bug. -/
-def gapItems (L : Layout) (step : LineStep) (g : Option Target) (r : ReportedGap) : Except String (List Item) :=
-  match gapLine c.T L r with
-  | .ok (k, fields) => .ok [.ready (.undecided k v.name step g fields)]
-  | .error m => .error s!"service {v.name}, {step.text}: {m}"
+/-- The line of an encoding gap of the step's questions about `g` (none: all of the step's). -/
+def gapItems (L : Layout) (step : LineStep) (g : Option Target) (r : Unencodable) : List Item :=
+  let (k, fields) := gapLine c.T L r
+  [.ready (.undecided k v.name step g fields)]
 
 /-- The lines of a question family with one target and two questions (a timer machine, a commute target): its
 bound question and its target question where `--only` keeps the target, else the target skipped; `place` tells the
 family apart where `step` may not, for the questions' names. -/
 def familyItems (L : Layout) (only : Target → Option LineStep → Bool) (g : Target) (step : LineStep) (place : String)
-    (built : Except ReportedGap (TypedScript × TypedScript)) (report : Smt.Answer → Except String Report)
+    (built : Except Unencodable (TypedScript × TypedScript)) (report : Smt.Answer → Except String Report)
     (targetUnsat : Bool := false) : Except String (List Item) :=
   match built with
-  | .error r => gapItems c v L step (some g) r
+  | .error r => .ok (gapItems c v L step (some g) r)
   | .ok (bq, tq) => .ok (if only g (some step) then
       [.ask v.name none ⟨["bound", v.name, g.text, place], bq.script, boundReport v.name step⟩,
         if targetUnsat then .ready (.unsat v.name step (some g))
@@ -429,12 +427,12 @@ def serviceItems (sv : CheckedService c) (only : Target → Option LineStep → 
                 respBoundReport v.name step g⟩,
               .ask v.name (some g) ⟨["response", v.name, g.text, inp.place an], tq.script,
                 respReport c v L senv sv.callerData resp step inp⟩]
-          | .error r => items := items ++ (← gapItems c v L step (some g) r)
+          | .error r => items := items ++ gapItems c v L step (some g) r
         else items := items ++ [.skipped v.name step g]
     match Sound.get (questions L c.T c.P v senv inp) (questions_ofService sv.mem c.T senv inp (proveInputs_sub hinp)) with
     | .error r =>
       gapKinds := gapKinds ++ [k]
-      items := items ++ (← gapItems c v L step none r)
+      items := items ++ gapItems c v L step none r
     | .ok ⟨(gs, qs), _⟩ =>
       for g in gs do
         unless named.contains g do named := named ++ [g]

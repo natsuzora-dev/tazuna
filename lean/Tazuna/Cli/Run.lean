@@ -181,11 +181,9 @@ def runScope (left fits : Bool) (scope inputScope : List Json) : Option (List Js
   else if fits then none
   else if inputScope.isEmpty then some scope else some inputScope
 
-/-- A builder's gap as a line where it is the spec's; else an engine bug, a case the loaded program's types rule
-out. -/
-def gapLine (T : List TypeDecl) (L : Layout) : ReportedGap → Except String (Kind × List (String × Json))
-  | .spec l => .ok (.undecided .unencodable, [("gap", Json.str (l.text (typeName T L.declared)))])
-  | .unexpected u => .error s!"the encoding met a case the loaded program's types rule out: {reprStr u}"
+/-- A builder's gap as a line. -/
+def gapLine (T : List TypeDecl) (L : Layout) (l : Unencodable) : Kind × List (String × Json) :=
+  (.undecided .unencodable, [("gap", Json.str (l.text (typeName T L.declared)))])
 
 /-- The options of `prove`, `explore` and `search`: the model `--model` names, if any, the prefix `--only` keeps lines
 by, how many solvers run at once, the cache directory, and the wall-clock limit of the run in seconds, if any. -/

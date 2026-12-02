@@ -1,7 +1,7 @@
 import Tazuna.Smt.CheckedState
 
 /-! No layout gap: the expression encoder, run in a layout that covers the program (`Covers`), has a gap only for a
-reason that is the spec's (an unencodable construct, a string outside SMT-LIB's, a case the types rule out), never because the layout
+reason that is the spec's (an unencodable construct, a string outside SMT-LIB's), never because the layout
 lacks a datatype or a kind of effect. The proof is a logical relation over codes (`CodeOk`), as `encode_agrees`'s: a term code's
 type has its datatypes in the layout whenever it has a sort (`Avail`), a function code maps related arguments to a
 result with no gap, and a handle's or a kept function's code names what the program declares and writes. Every
@@ -56,8 +56,6 @@ theorem sound_need' {r : EncodeGap} (hr : r.isLayout = false) (b : Bool) (a : α
   · exact hr
 
 end
-
-theorem gap_unexpected (u : Unexpected) : (EncodeGap.unexpected u).isLayout = false := rfl
 
 section
 variable (L : Layout)

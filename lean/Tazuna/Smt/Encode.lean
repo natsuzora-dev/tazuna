@@ -48,22 +48,10 @@ inductive LayoutGap where
   | instanceSlots (t : Ty)
 deriving Repr
 
-/-- A case the loaded program's types rule out but the IR's types do not, or that the encoders' own terms rule out.
-Prove and search report it as Internal.engine (exit 4), never as a spec's line. Each variant is excluded by a fact
-check establishes, or by how the step encoders build their terms, that no encoder's arguments carry yet; the encoders'
-no-gap theorems (`Sound`) take every non-layout gap as allowed. -/
-inductive Unexpected where
-  /-- A slot a commute question compares reads a variable from its multiset comparisons' index variables on: the step
-  encoders read only the state's and the two effects' variables. -/
-  | slotVars
-deriving Repr
-
-/-- Why an expression has no encoding: a construct of the spec the fragment leaves out, a gap in the layout, or a case the
-program's types rule out. -/
+/-- Why an expression has no encoding: a construct of the spec the fragment leaves out, or a gap in the layout. -/
 inductive EncodeGap where
   | unencodable (l : Unencodable)
   | layout (g : LayoutGap)
-  | unexpected (u : Unexpected)
 deriving Repr
 
 /-- An encoder's terms with their condition: what the terms ask of the values (exact against the step's `Fits`). -/
