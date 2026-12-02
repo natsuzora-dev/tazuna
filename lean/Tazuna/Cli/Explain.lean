@@ -208,8 +208,7 @@ def ProveKind.explanation : ProveKind → Explanation
   | .proved => ⟨docOf% ProveKind.proved, .theorems [`Tazuna.Smt.line_proved, `Tazuna.Smt.resp_line_proved],
     questionFields ++ [assumes]⟩
   | .withinBounds => ⟨docOf% ProveKind.withinBounds,
-    .theorems [`Tazuna.Smt.line_within, `Tazuna.Smt.run_lines, `Tazuna.Smt.resp_line_within,
-      `Tazuna.Smt.boundReached_iff],
+    .theorems [`Tazuna.Smt.line_within, `Tazuna.Smt.run_lines, `Tazuna.Smt.resp_line_within],
     questionFields ++ [assumes, scope, widened]⟩
   | .violated => ⟨docOf% ProveKind.violated, initEvaluated, questionFields ++ [fromField, state, Field.violated, assumes]⟩
   | .notViolated => ⟨docOf% ProveKind.notViolated, initEvaluated, questionFields ++ [assumes]⟩

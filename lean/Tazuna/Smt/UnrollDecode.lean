@@ -569,6 +569,17 @@ theorem unrollOne_at (hL : SortedLayout L) (S : SymState v) (shown : List (Term 
       (shown_exact hdec hrel (Outcome.taken_fault hnf))
 end
 
+theorem cast_table_length (K K' V V' : Carrier) (hk : K = K') (hv : V = V') (e : (Carrier.table K V).1 = (Carrier.table K' V').1)
+    (x : (Carrier.table K V).1) : (cast e x).1.length = x.1.length := by
+  subst hk; subst hv; rfl
+
+/-- Reading a table at the structure level keeps its records. -/
+theorem Ty.up_table_length (k w : Ty) (h : (Ty.table k w).isData = true) (x : (Ty.table k w).den0) :
+    (Ty.up (.table k w) h x).1.length = x.1.length := by
+  simp only [Ty.isData, Bool.and_eq_true] at h
+  exact cast_table_length _ _ _ _ (Ty.semWith_data Dsl.val_fresh k h.1).symm
+    (Ty.semWith_data Dsl.val_fresh w h.2).symm _ x
+
 section
 variable {M : Model} {L : Layout} {T : List TypeDecl} {v : ServiceV}
 

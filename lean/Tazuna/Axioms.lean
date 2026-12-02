@@ -32,7 +32,6 @@ import Tazuna.Smt.UnrollSorts
 import Tazuna.Smt.SearchGoal
 import Tazuna.Semantics.Fire
 import Tazuna.Smt.Step
-import Tazuna.Smt.Bounds
 import Tazuna.Smt.ServiceLayout
 import Tazuna.Smt.CheckedState
 import Tazuna.Smt.LayoutCovers
@@ -108,8 +107,6 @@ elab "#check_tazuna_reach" : command => do
     ``Tazuna.Cli.finalKind_isSome, ``Tazuna.Cli.finalKind_inconclusive,
     -- The layout's roots read every kept function of a service: its structures are matched whole, field by field.
     ``Tazuna.Ir.rootFuns_eq,
-    -- The bound-reached condition the step scripts ask. `step_encode` is what the verdict theorems below rest on.
-    ``Tazuna.Smt.boundReached_iff,
     -- Completeness (`decode_run`): every state a run reaches, within the bounds, is the decoding of any model holding its values,
     -- so an unsat question loses no reachable state. (A model's state need not be one a run reaches.)
     ``Tazuna.Smt.decode_run,
