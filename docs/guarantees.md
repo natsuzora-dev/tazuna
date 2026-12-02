@@ -62,10 +62,16 @@ So a target whose step line reads `Prove.unproved` keeps exit 2 unless a run bre
 `prove`, `explore` and `search` check the root module's `spec()` in a model, which `--model <name>` picks.
 The model holds no spec of its own, so every command judges the same `spec()`.
 
-The model gives the solver a fixed number of slots per collection, from `collections_at_most` and `bounds`.
-Every collection type also gets at least as many slots as the longest list literal in the spec's functions that writes its items and as the longest value of it that a function captures, so every literal they write and every value they capture fits.
-A verdict speaks only of steps whose evaluation stays within the bounds.
-Each line whose verdict rests on that names the model and lists in `bounds` every bound a step of the service can go past.
+A verdict speaks only of states and inputs within the bounds the scope writes.
+Each `bound(of:, at_most:)` bounds the items of the one field or machine's instances it names, and `collections_at_most` bounds every other list, bag and table a state or an input holds, the items of a named collection included.
+The number of pending requests is bounded by `collections_at_most` too.
+A step from a state within the bounds that leaves a state past a bound goes past the bounds.
+Each line whose verdict rests on the bounds names the model and prints them as the scope writes them, under `collectionsAtMost` and `bounds`.
+
+A value a step computes on the way is held in the collection type's slots: the largest bound the scope gives a collection of that type, or the longest list literal in the spec's functions that writes its items, or the longest value of it that a function captures, where one is longer.
+A list type that no state or input holds, such as a list a step builds and folds, gets only its longest literal.
+The values a pending request carries were computed when it was sent, so they are bounded by their types' slots too.
+A step whose computed value has more items than its type's slots also goes past the bounds.
 
 `resource_limit` is Z3's deterministic resource limit per question, so one Z3 build gives the same answer on every machine.
 A budget counts a measure that depends on the spec, the model, `--only`, the engine and the Z3 build, never on wall time, the machine or the cache. An answer the cache keeps counts as sent.
@@ -167,7 +173,6 @@ These are what 0.7.0 does not check or does not prove, with what is planned for 
 - A commute question compares the events, requests and own effects that the two orders leave by the codes of their values, not by the values. A bag or a table inside one of them has more than one code, so two orders that leave equal values can still give the question a counterexample. Lean then finds the two orders the same, and the run ends with `Internal.engine` (exit 4). Planned: compare them by value, as the question already compares records and instance tables.
 - A response line of one input kind speaks of the steps that its kind's questions cover and that no other kind's questions cover. No theorem yet shows that two kinds' questions never cover one step. A response's `Target.final` rests on every kind's lines together and does not need it.
 - `check` reads the sends in the spec's source to find which commands a service runs as `Own`. A send whose handle it cannot pin down, such as a handle passed as a value, can still reach a command or query without `Own`, which is `Fault.invalidEffect` when it runs. The targets come from the same reading, so no target names that effect: where `explore` meets such a fault, it reports `Internal.engine`.
-- The `bounds` list in `scope` over-states lists. A list type that no value from outside or kept value holds appears with its longest literal, though it cannot grow.
 - `check` validates, rather than derives, a few facts of the program loading builds, such as that no two kept functions share a site. A program that breaks one prints `Internal.engine`, a tazuna bug.
 - `verify` makes at most 100,000 tries to bind a trace's names to the spec's ids, a try deciding one id where a line needs it. A trace it cannot read within them gets `Undecided.tryLimit`, whose `tries` field prints the number. The number is fixed: no model sets it. Planned: a budget for it, as the model's other budgets.
 - Ids that cannot be guessed, authentication, and anything else outside the spec's values are the implementation's concern.

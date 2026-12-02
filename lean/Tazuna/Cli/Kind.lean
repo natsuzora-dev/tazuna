@@ -23,18 +23,22 @@ deriving DecidableEq
 
 /-- What `prove` found for one question. -/
 inductive Tazuna.ProveKind : Type
-  /-- No step of the input kind from a state of the right shape breaks the target, and no step of any kind goes past
-  the bounds the model's scope gives, while every input and the initial state fit them; so every state a run reaches is within
-  the bounds, and the line speaks of every run. For a response: the line's step opens each trigger it does not answer
+  /-- No step of the input kind from a state of the right shape within the scope's written bounds breaks the target,
+  and no step of any kind from such a state, on an input within them, goes past them, while the initial state is within
+  them; so every state a run on inputs within the written bounds reaches is within them, and the line speaks of every
+  such run. For a response: the line's step opens each trigger it does not answer
   with a deadline in time, keeps each waiting deadline no later until its answer, and as a clock line passes no
   waiting deadline; where every kind's line reads so, no run on valid inputs violates the response, at any length. A
   run's clock lines keep the machines' firing bounds, which the line's `assumes` lists, since the step refuses one that
   does not. -/
   | proved
-  /-- No step of the input kind from a state of the right shape breaks the target while its evaluation stays within
-  the bounds, but such a step can go past them: the line names every bound a step of the service can go past (its
-  tables, bags and list types, and its pending requests where it sends any), the same for every run. For a response,
-  the same of every run whose steps' evaluation, the response's functions' included, stays within the bounds. For a
+  /-- No step of the input kind from a state of the right shape within the scope's written bounds, on an input within
+  them, breaks the target while it stays within the bounds, but such a step can go past them, or the initial state is
+  not within them: the line names the written bounds, the same for every run. A step goes past the bounds where the
+  state it leaves is past a written bound, or where a value it computes on the way has more items than its type's
+  slots: the most items any written bound of the type gives, or a longer literal or captured value of it, and for a
+  list type no state or input holds, the longest literal of it. For a response, the same of every run whose steps,
+  the response's functions included, stay within the bounds. For a
   commute target, the two orders end
   alike wherever every order of the cascade stays within the bounds, which no question proves, so a commute line
   names every bound of the service and never reads proved. -/
@@ -52,13 +56,14 @@ inductive Tazuna.ProveKind : Type
   state of the right shape, invariants or not. -/
   | unproved
   /-- No step from a state of the right shape whose invariants hold, of any input kind, shows the class of out line
-  the behavior target aims at unless it faults, no step of any kind goes past the bounds the model's scope gives, and every
-  input and the initial state fit them: no run on valid inputs that faults nowhere ever shows it, at any depth. A fact
+  the behavior target aims at unless it faults, no step of any kind goes past the bounds the model's scope gives, and the
+  initial state is within them: no run on valid inputs within the written bounds that faults nowhere ever shows it, at
+  any depth. A fact
   about the spec, not a violation: a defensive branch may be meant never to run. A target only a query's answer shows
   gets no line, nor does a target whose question has a model, which may be a state no run reaches. -/
   | unreachable
-  /-- As `unreachable`, but only within the bounds: a step can go past them, or an input or the initial state does not
-  fit them, and the line names those bounds. No run on valid inputs that faults nowhere shows the class while its
+  /-- As `unreachable`, but only within the bounds: a step can go past them, or the initial state is not within them,
+  and the line names the written bounds. No run on valid inputs that faults nowhere shows the class while its
   steps' evaluation stays within them; a run past them may, so raising a bound the line names can make the target reachable. -/
   | unreachableWithinBounds
 deriving DecidableEq

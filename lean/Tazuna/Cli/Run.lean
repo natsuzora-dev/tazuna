@@ -140,46 +140,21 @@ def _root_.Tazuna.Smt.Unencodable.text (name : Nat → String) : Unencodable →
   | .slots t => s!"a value the spec writes of {tyText name t} holds more items than its bounds give"
   | .tableKey t => s!"a value of {tyText name t} holds a table whose key is no plain value"
 
-/-- Every bound of the service's layout among the types `keep` holds: each table, bag and list type, and the pending
-requests where the service has a request shape, with the bound its slots come from (`stepSlots`), its slots as
-`Layout.count` gives them, the function every slot-fit premise (`StepFits`, `RunIn`, `RespFits`, `inputVals`) reads,
-and the machines whose table of instances has the type. Listed in the order of their type's names (ties by their
-whole text): the layout's order follows where the program first writes a type, which is no meaning. -/
-def boundsOf (T : List TypeDecl) (L : Layout) (v : ServiceV) (b : BoundsV v.records) (keep : Ty → Bool) : List Json :=
-  let lines := L.types.filterMap fun (t, _) =>
-    let machines := (v.machines.filter fun m => (Ty.same m.table t).isSome).map (Json.str ·.name)
-    let line (name : String) : Option (String × Json) :=
-      some (name, Json.mkObj ([("type", Json.str name),
-          ("bound", Json.str (stepSlots v b (reachLits v) (reachCaps v) t).2.name), ("slots", Lean.toJson (L.count t))] ++
-        if machines.isEmpty then [] else [("machines", Json.arr machines.toArray)]))
-    if !keep t then none
-    else if (Ty.same t (pendingTable (shapes v))).isSome then
-      if (shapes v).isEmpty then none else line "pending requests"
-    else match t with
-      | .table .. | .bag _ | .list _ => line (tyText (typeName T L.declared) t)
-      | _ => none
-  let le (a c : String × Json) : Bool := ((compare a.1 c.1).then (compare a.2.compress c.2.compress)) != .gt
-  (lines.mergeSort le).map (·.2)
-
-/-- Every bound a step of the service can go past: each bound of its layout. A list from an input can be longer than
-every literal of its type, so lists are named too. -/
-def scopeBounds (T : List TypeDecl) (L : Layout) (v : ServiceV) (b : BoundsV v.records) : List Json :=
-  boundsOf T L v b fun _ => true
-
-/-- The bounds an input of the service can go past: the lists, bags and tables its inputs carry. A verdict over runs
-covers every run only where every input fits them (`proved_sound`), so a line whose inputs may not fit names them. -/
-def inputBounds (T : List TypeDecl) (L : Layout) (v : ServiceV) (b : BoundsV v.records) : List Json :=
-  let held := Ty.collectionsOf (inputTys v)
-  boundsOf T L v b fun t => held.any fun u => (Ty.same t u).isSome
+/-- The written bounds of the service's scope as lines print them: `collectionsAtMost`, then each bound in the order the
+scope lists them, by the field (check rejects a field bound that reads none, `Illegal.bounds`) or the machine it
+names. The slots are no part of them: they are how a script holds
+values, not what a verdict speaks of. -/
+def writtenFields {r : Ty} (b : BoundsV r) : List (String × Json) :=
+  [("collectionsAtMost", Lean.toJson b.collectionsAtMostNat), ("bounds", Json.arr (b.bounds.map fun c =>
+    Json.mkObj [(match c.of with
+      | .instances m _ _ => ("machine", Json.str m)
+      | col => ("field", Lean.toJson col.reads)), ("atMost", Lean.toJson c.atMostNat)]).toArray)]
 
 /-- The bounds a line about runs is scoped to, from whether a step can go past the bounds (`left`: a bound question is
-not unsat) and whether every input and the initial state fit them: none where neither can leave them, as every state
-a run reaches is then within them (`run_within`); else the bounds the inputs carry where only an input can, else the
-service's whole scope. -/
-def runScope (left fits : Bool) (scope inputScope : List Json) : Option (List Json) :=
-  if left then some scope
-  else if fits then none
-  else if inputScope.isEmpty then some scope else some inputScope
+not unsat) and whether every input within the written bounds and the initial state fit them: none where neither can
+leave them, as every state a run on such inputs reaches is then within them (`run_within`); else the written bounds. -/
+def runScope (left fits : Bool) (scope : List (String × Json)) : Option (List (String × Json)) :=
+  if left || !fits then some scope else none
 
 /-- A builder's gap as a line. -/
 def gapLine (T : List TypeDecl) (L : Layout) (l : Unencodable) : Kind × List (String × Json) :=

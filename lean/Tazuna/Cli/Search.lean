@@ -243,7 +243,7 @@ structure TargetJob where
   service : String
   target : Target
   file : String
-  scope : List Json
+  scope : List (String × Json)
   firing : List String
   result : IO.Ref (Option (Except String Searched))
 
@@ -276,7 +276,7 @@ def searchStage (cm : CheckedModel) (name dir : String) (opts : Options) (runSto
     if gs.isEmpty && bs.isEmpty then continue
     let (bjs, ds) ← depthJobs solver sv pool sv.b.stepsNat
     builds := builds ++ bjs
-    let scope := scopeBounds c.T L v sv.b
+    let scope := writtenFields sv.b
     -- Whether each kind's step breaks no target a fault breaks (`breakAnyT` unsat), asked once for all of the
     -- service's break targets by its own job; none where `BreakDead` does not apply (`kindAsks`).
     let anyDead : IO.Promise (Except String (Option ({xs // kindAsks L c.T c.P v sv.senv = some xs} × List Bool))) ←
@@ -353,8 +353,7 @@ def searchStage (cm : CheckedModel) (name dir : String) (opts : Options) (runSto
     | .reach (.noModel k) =>
       unwriteTrace dir job.file
       verdicts := verdicts.push (job.service, job.target, .search .unreached)
-      printLine (.search .unreached) (common ++ [rm.field [("bounds", Json.arr job.scope.toArray),
-        ("steps", Lean.toJson k)],
+      printLine (.search .unreached) (common ++ [rm.field (job.scope ++ [("steps", Lean.toJson k)]),
         ("assumes", Json.arr ((Step.Assumption.ofRuns.map (·.text) ++ job.firing).map Json.str).toArray)])
     | .brk (.found d (tr, f)) =>
       writeTrace dir job.file tr
@@ -366,8 +365,7 @@ def searchStage (cm : CheckedModel) (name dir : String) (opts : Options) (runSto
     | .brk (.noModel k) =>
       unwriteTrace dir job.file
       verdicts := verdicts.push (job.service, job.target, .search .unsettled)
-      printLine (.search .unsettled) (common ++ [rm.field [("bounds", Json.arr job.scope.toArray),
-        ("steps", Lean.toJson k)],
+      printLine (.search .unsettled) (common ++ [rm.field (job.scope ++ [("steps", Lean.toJson k)]),
         ("assumes", Json.arr ((Step.Assumption.ofBreaks.map (·.text) ++ job.firing).map Json.str).toArray)])
     | .reach (.undecided kind fields) | .brk (.undecided kind fields) =>
       unwriteTrace dir job.file

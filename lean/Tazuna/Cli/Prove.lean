@@ -140,15 +140,16 @@ structure ServiceItems where
   /-- The dead-target questions, empty where an input kind's questions have a gap or the initial state breaks an
   invariant: `unshown_within` rests on every kind's questions and on the initial state's invariants. -/
   shows : List ShowsItem
-  /-- The bounds of the service's scope (`scopeBounds`). -/
-  scope : List Json
-  /-- The bounds the service's inputs can go past (`inputBounds`). -/
-  inputScope : List Json
+  /-- The written bounds of the service's scope (`writtenFields`). -/
+  scope : List (String × Json)
+  /-- Whether the layout holds no list, bag or table, so no step can leave the bounds. -/
+  bare : Bool
   /-- How many input kinds `proveInputs` gives, whose bound questions keep every state a run reaches within the bounds. -/
   kinds : Nat
   /-- The input kinds whose questions' encoding has a gap, by index. -/
   gapKinds : List Nat
-  /-- Whether every value an input carries fits the slots and the initial state does (`proved_sound`). -/
+  /-- Whether every value an input within the written bounds carries fits the slots and the initial state is within the
+  bounds (`proved_sound`). -/
   fits : Bool
   /-- Whether the initial state keeps every invariant, which every theorem behind a step line starts from; where it
   does not, `items` holds only the `init` lines. -/
@@ -493,8 +494,10 @@ def serviceItems (sv : CheckedService c) (only : Target → Option LineStep → 
     targets
     items := init ++ if initHolds then items else []
     shows := dead
-    scope := scopeBounds c.T L v sv.b
-    inputScope := inputBounds c.T L v sv.b
+    scope := writtenFields sv.b
+    bare := L.types.all fun (t, _) => match t with
+      | .table .. | .bag _ | .list _ => false
+      | _ => true
     kinds := (proveInputs v (shapes v) senv.nT b).length
     gapKinds
     fits
@@ -521,7 +524,8 @@ past (none: the bound question was unsat), every bound of the service, and the r
 did not read unsat. A bound question prints no line of its own: it decides whether its kind's target lines say proved
 or within the bounds, and a response's whether its lines do. A commute line says within every bound of the service:
 `run_lines` holds where every order of the cascade stays within the bounds, which no question proves. -/
-def lineOf (spec : SpecV) (m : RunModel) (unproved : List Target) (past : LineStep → Option (List Json)) (whole : List Json)
+def lineOf (spec : SpecV) (m : RunModel) (unproved : List Target) (past : LineStep → Option (List (String × Json)))
+    (whole : List (String × Json))
     (respLeft : Target → Bool) (widened : List (Target × List OwnName)) (firing : List String) :
     Report → Option (Kind × List (String × Json))
   | .unsat s .init (some g) =>
@@ -536,7 +540,7 @@ def lineOf (spec : SpecV) (m : RunModel) (unproved : List Target) (past : LineSt
       | _ => past step
     some <| match bounds with
       | none => (.prove .proved, common)
-      | some bs => (.prove .withinBounds, common ++ [m.field [("bounds", Json.arr bs.toArray)]])
+      | some bs => (.prove .withinBounds, common ++ [m.field bs])
   | .unsat _ _ none | .boundReached .. | .respBound .. => none
   | .violated s step g fields =>
     -- The initial state is the one state known to be reached; any other is a counterexample to induction.
@@ -722,10 +726,10 @@ def proveStage (cm : CheckedModel) (name : String) (opts : Options) (runStop : R
       | none => return ← stop "a question's job never ran"
   if let some (s, step) := reports.findSome? (fun r => match r with
       | .boundReached s step | .respBound s step _ true =>
-        if (scopes.find? (·.1 == s)).any (·.2.scope.isEmpty) then some (s, step) else none
+        if (scopes.find? (·.1 == s)).any (·.2.bare) then some (s, step) else none
       | _ => none) then
     return ← stop s!"service {s}, {step.text}: a step left the bounds of a layout with no collection"
-  let mut judged : List (String × ServiceItems × List Proved × (Bool → Option (List Json)) × Bool) := []
+  let mut judged : List (String × ServiceItems × List Proved × (Bool → Option (List (String × Json))) × Bool) := []
   for (s, sc) in scopes do
     if cut.contains s then continue
     let rs := reports.filter (·.service == s)
@@ -736,8 +740,8 @@ def proveStage (cm : CheckedModel) (name : String) (opts : Options) (runStop : R
       | _ => false
     -- A line rests on the states runs reach. They stay within the bounds only where no input kind's step leaves them,
     -- every input fits and the initial state does (`run_within`); the initial state's line rests on no input.
-    let reach (here : Bool) : Option (List Json) := runScope (here || left fun _ => true) sc.fits sc.scope sc.inputScope
-    let past (step : LineStep) : Option (List Json) := match step with
+    let reach (here : Bool) : Option (List (String × Json)) := runScope (here || left fun _ => true) sc.fits sc.scope
+    let past (step : LineStep) : Option (List (String × Json)) := match step with
       | .init => none
       | .kind k _ => reach (left (·.index? == some k))
       | .commute .. => reach false
@@ -871,7 +875,7 @@ def proveStage (cm : CheckedModel) (name : String) (opts : Options) (runStop : R
         printLine (.prove .unreachable) fields
         dead := dead ++ [(s, g, .settled, .prove .unreachable)]
       | some bs =>
-        printLine (.prove .unreachableWithinBounds) (fields ++ [rm.field [("bounds", Json.arr bs.toArray)]])
+        printLine (.prove .unreachableWithinBounds) (fields ++ [rm.field bs])
         dead := dead ++ [(s, g, .pastSlots, .prove .unreachableWithinBounds)]
   let services := judged.map fun (s, _, proveds, _, _) => (s, proveds.map fun p => match p.target with
     | .behavior g => match dead.find? fun (s', g', _, _) => s' == s && g' == g with
