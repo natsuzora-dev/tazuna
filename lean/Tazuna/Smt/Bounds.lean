@@ -80,25 +80,26 @@ section
 variable (L : Layout) {r : Ty}
 
 /-- One table bound's limit at the records term `records`, with its condition. -/
-def tableBoundT (c : TableBoundV r) (records : Term) : Except EncodeGap (Term × Term) := do
+def tableBoundT (hr : r.termCoded = true) (c : TableBoundV r) (records : Term) : Except EncodeGap (Term × Term) := do
   let (f, c1) ← c.table.code L
-  let rc ← Code.ofDataE r records
+  let rc := Code.ofTerm r records hr
   let (t, c2) ← f (rc, ())
   let (d, n, dt) ← collD L (.table c.key c.value) [c.key, c.value]
   pure (.le (sizeT (slotsOf d dt n 2 t)) (.int c.atMost), andT c1 c2)
 
 /-- Every table bound's limit at the records term, with the codes' condition. -/
-def tableBoundsT (records : Term) : List (TableBoundV r) → Except EncodeGap (Term × Term)
+def tableBoundsT (hr : r.termCoded = true) (records : Term) : List (TableBoundV r) → Except EncodeGap (Term × Term)
   | [] => pure (tt, tt)
   | c :: cs => do
-    let (l, k) ← tableBoundT L c records
-    let (ls, ks) ← tableBoundsT records cs
+    let (l, k) ← tableBoundT L hr c records
+    let (ls, ks) ← tableBoundsT hr records cs
     pure (.and l ls, andT k ks)
 
 /-- The bound-reached condition of a step whose condition is `cond` and whose records after are `records`: the
 step outgrew a collection's slots, or its records leave a table bound's bound. -/
-def boundReachedT (cs : List (TableBoundV r)) (cond records : Term) : Except EncodeGap (Term × Term) := do
-  let (l, k) ← tableBoundsT L records cs
+def boundReachedT (hr : r.termCoded = true) (cs : List (TableBoundV r)) (cond records : Term) :
+    Except EncodeGap (Term × Term) := do
+  let (l, k) ← tableBoundsT L hr records cs
   pure (.or (.not cond) (.not l), k)
 
 end
@@ -119,24 +120,25 @@ variable {M : Model} {L : Layout} {r : Ty}
 
 /-- One table bound's limit: its codes' condition holds exactly when the table function's source and its application to
 the records fit, and where it holds the limit holds exactly when the table has at most `at_most` records. -/
-theorem tableBoundT_encode (hr : r.isData = true) (c : TableBoundV r) {records l k : Term} (x : r.den0)
-    (hx : RelV L r (Ty.up r hr x) (records.denote M)) (h : tableBoundT L c records = .ok (l, k)) :
+theorem tableBoundT_encode (hr : r.isData = true) (hc : r.termCoded = true) (c : TableBoundV r) {records l k : Term}
+    (x : r.den0) (hx : RelV L r (Ty.up r hr x) (records.denote M)) (h : tableBoundT L hc c records = .ok (l, k)) :
     (Holds M k ↔ (c.table.fits L.count).1 ∧ c.table.appFits L.count (x, ())) ∧
     (Holds M k → (Holds M l ↔ ((c.table.fn (x, ())).1.length : Int) ≤ c.atMost)) := by
   obtain ⟨⟨f, c1⟩, h1, h⟩ := bind_ok.1 h
-  obtain ⟨rc, h2, h⟩ := bind_ok.1 h
   obtain ⟨⟨t, c2⟩, h3, h⟩ := bind_ok.1 h
   obtain ⟨⟨d, n, dt⟩, h4, h⟩ := bind_ok.1 h
   cases pure_ok.1 h
+  generalize hrc : Code.ofTerm r records hc = rc at h3
+  have h2 : Code.ofTerm? r records = some rc := hrc ▸ Code.ofTerm?_eq
   have ht := c.table.ht
   have hkw : (Ty.table c.key c.value).isData = true := by simp only [Ty.isData, Bool.and_eq_true] at ht ⊢; exact ht.2
   have hargs1 : (Ty.tuple [r]).isData = true := by simp [Ty.isData, Ty.isDatas, hr]
-  have hrc : Smt.Rel M L r (Ty.up r hr x) rc := (rel_ofTerm (need_ok.1 h2) _).2 hx
+  have hrc : Smt.Rel M L r (Ty.up r hr x) rc := (rel_ofTerm h2 _).2 hx
   have hargs : Smt.Rels M L [r] (Ty.up (.tuple [r]) hargs1 (x, ())) (rc, ()) := by
     show Smt.Rel M L _ (Ty.up (.tuple [r]) hargs1 (x, ())).1 rc ∧ True
     erw [Ty.up_tuple _ _ _ hr rfl]; exact ⟨hrc, trivial⟩
   have e1 := (c.table.code_exact (M := M) h1).1
-  have hnf : ∀ t ∈ [r], t.isFn = false := by simpa using ofTerm_notFn (need_ok.1 h2)
+  have hnf : ∀ t ∈ [r], t.isFn = false := by simpa using ofTerm_notFn h2
   rw [holds_andT, e1]
   refine ⟨⟨fun ⟨p1, p2⟩ => ⟨p1, (c.table.app_exact h1 (e1.2 p1) hnf _ _ hargs h3).1 p2⟩,
     fun ⟨p1, p2⟩ => ⟨p1, (c.table.app_exact h1 (e1.2 p1) hnf _ _ hargs h3).2 p2⟩⟩, fun ⟨p1, p2⟩ => ?_⟩
@@ -150,9 +152,9 @@ theorem tableBoundT_encode (hr : r.isData = true) (c : TableBoundV r) {records l
 
 /-- Every table bound's limit: the codes' condition holds exactly when each table bound's table function and its application
 to the records fit, and where it holds the limits hold exactly when the records are within every table bound. -/
-theorem tableBoundsT_encode (hr : r.isData = true) {records : Term} (x : r.den0)
+theorem tableBoundsT_encode (hr : r.isData = true) (hc : r.termCoded = true) {records : Term} (x : r.den0)
     (hx : RelV L r (Ty.up r hr x) (records.denote M)) :
-    (cs : List (TableBoundV r)) → {l k : Term} → tableBoundsT L records cs = .ok (l, k) →
+    (cs : List (TableBoundV r)) → {l k : Term} → tableBoundsT L hc records cs = .ok (l, k) →
       (Holds M k ↔ ∀ c ∈ cs, (c.table.fits L.count).1 ∧ c.table.appFits L.count (x, ())) ∧
       (Holds M k → (Holds M l ↔ within cs x = true))
   | [], _, _, h => by
@@ -161,8 +163,8 @@ theorem tableBoundsT_encode (hr : r.isData = true) {records : Term} (x : r.den0)
     obtain ⟨⟨l1, k1⟩, h1, h⟩ := bind_ok.1 h
     obtain ⟨⟨ls, ks⟩, h2, h⟩ := bind_ok.1 h
     cases pure_ok.1 h
-    have e1 := tableBoundT_encode hr c x hx h1
-    have e2 := tableBoundsT_encode hr x hx cs h2
+    have e1 := tableBoundT_encode hr hc c x hx h1
+    have e2 := tableBoundsT_encode hr hc x hx cs h2
     rw [holds_andT, e1.1, e2.1]
     refine ⟨by simp, fun hk => ?_⟩
     have l1e := e1.2 (e1.1.2 hk.1)
@@ -173,8 +175,8 @@ theorem tableBoundsT_encode (hr : r.isData = true) {records : Term} (x : r.den0)
 
 /-- The bound-reached condition is exact: where the step's condition holds, it holds exactly when the records after
 leave a table bound's bound; where it does not, it holds. -/
-theorem boundReached_iff (hr : r.isData = true) (cs : List (TableBoundV r)) {cond records b k : Term}
-    (h : boundReachedT L cs cond records = .ok (b, k)) (hk : Holds M k) :
+theorem boundReached_iff (hr : r.isData = true) (hrc : r.termCoded = true) (cs : List (TableBoundV r))
+    {cond records b k : Term} (h : boundReachedT L hrc cs cond records = .ok (b, k)) (hk : Holds M k) :
     (¬ Holds M cond → Holds M b) ∧
       (Holds M cond → ∀ x : r.den0, RelV L r (Ty.up r hr x) (records.denote M) → (Holds M b ↔ within cs x = false)) := by
   obtain ⟨⟨l, k'⟩, h1, h⟩ := bind_ok.1 h
@@ -182,7 +184,7 @@ theorem boundReached_iff (hr : r.isData = true) (cs : List (TableBoundV r)) {con
   have hb : Holds M (.or (.not cond) (.not l)) ↔ ¬ Holds M cond ∨ ¬ Holds M l := by
     simp [Holds, Term.denote, Val.toBool]
   refine ⟨fun hc => hb.2 (.inl hc), fun hc x hx => ?_⟩
-  rw [hb, ((tableBoundsT_encode hr x hx cs h1).2 hk)]
+  rw [hb, ((tableBoundsT_encode hr hrc x hx cs h1).2 hk)]
   simp [hc]
 
 end
