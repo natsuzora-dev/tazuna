@@ -22,9 +22,10 @@ theorem begins_keeps (c : CheckedSpec) (hv : v ∈ c.spec.services) {s : State v
     (hs : Step.StateSupp s) (hk : Step.KeysOk c.T s) {x : Input v} (hx : x.Valid s) {a : Step.Acc v}
     (h : Step.begins c.T s x = some a) : CascadeKeeps c.T c.P a := by
   have hr := (c.checked v hv).reach
+  have hP := (c.checked v hv).sites
   have hsupp := Step.begins_supp c.T (c.equivariant v hv) hs hinv.below hx h
   have hnil : ∀ s' : State v, Step.QueueOk c.P ({ state := s' } : Step.Acc v) := fun _ x hx => nomatch hx
-  refine ⟨hsupp, Step.begins_stepInv c.T hr hinv h, ?_, Step.begins_keys c.T hk h⟩
+  refine ⟨hsupp, Step.begins_stepInv c.T hP hr hinv h, ?_, Step.begins_keys c.T hk h⟩
   have hi := Step.begins_inv c.T h
   cases x with
   | query => exact hi.elim
@@ -32,15 +33,15 @@ theorem begins_keeps (c : CheckedSpec) (hv : v ∈ c.spec.services) {s : State v
     obtain ⟨_, ⟨⟩, hi⟩ := hi
     rcases Step.execCommand_acc c.T _ _ _ _ hi a (.inl rfl) with rfl | ⟨evs, he⟩
     · exact hnil _
-    · exact Step.applyEvents_queue c.T hr evs _ he (Step.PendingInv.congr hinv rfl rfl) (hnil _)
+    · exact Step.applyEvents_queue c.T hP hr evs _ he (Step.PendingInv.congr hinv rfl rfl) (hnil _)
   | answer to w =>
     obtain ⟨_, value⟩ := w
     obtain ⟨p, _, -, -, happ⟩ := hi
-    refine Step.applyEvents_queue c.T hr _ _ happ ?_ (hnil _)
+    refine Step.applyEvents_queue c.T hP hr _ _ happ ?_ (hnil _)
     refine ⟨fun p hp => hinv.below p (List.mem_filter.1 hp).1, ?_, fun p hp => hinv.reach p (List.mem_filter.1 hp).1,
       fun p hp => hinv.shaped p (List.mem_filter.1 hp).1⟩
     exact (List.filter_sublist.map _).nodup hinv.nodup
-  | event i value => exact Step.applyEvents_queue c.T hr _ _ hi hinv (hnil _)
+  | event i value => exact Step.applyEvents_queue c.T hP hr _ _ hi hinv (hnil _)
   | clock time t =>
     obtain ⟨s', effs, -, hf, h⟩ := hi
     have hf' := Step.fire_inv hr.1 { s with now := time } (Step.PendingInv.congr hinv rfl rfl) _ hf
@@ -53,8 +54,9 @@ theorem run_keeps (c : CheckedSpec) (hv : v ∈ c.spec.services) {xs : List (Inp
       Step.KeysOk c.T (run c.T v (Step.State.init v) xs).1 := by
   have he := c.equivariant v hv
   have hr := (c.checked v hv).reach
-  exact ⟨run_inv c.T hr _ Step.init_inv xs,
-    Step.run_supp c.T he hr _ Step.init_inv (Step.init_supp he) xs hxs,
+  have hP := (c.checked v hv).sites
+  exact ⟨run_inv c.T hP hr _ Step.init_inv xs,
+    Step.run_supp c.T he hP hr _ Step.init_inv (Step.init_supp he) xs hxs,
     run_keys c.T _ (Step.init_keys c.T (fun m hm => ((c.checked v hv).keys m hm).2) (c.checked v hv).idle) xs⟩
 
 /-- Every own effect a cascade starts with is coded, where the step that starts it begins at a state and an input

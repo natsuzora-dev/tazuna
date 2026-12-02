@@ -208,7 +208,7 @@ theorem noModel_breaks (chk : Checked P T v) (senv : ServiceEnv L v (shapes v)) 
       intro t ht
       exact hsrtBd t (by rw [htys]; exact List.mem_append_right _ ht)
     have hbrk := unrollOne_covers chk senv hL (.breaks g) last
-      (steps.flatMap (·.shows)) ys.length tys.length (some k) hRend (run_inv T chk.reach _ Step.init_inv ys)
+      (steps.flatMap (·.shows)) ys.length tys.length (some k) hRend (run_inv T chk.sites chk.reach _ Step.init_inv ys)
       (fun h => by rw [List.length_eq_zero_iff.1 h]; rfl) hsEnd (by exact hsrtB) (by exact hnr') hinX.1 hinX.2.1 hinX.2.2 hshX
       (fun _ => by rw [hf]; intro h; cases h) (fun _ _ hdec _ hrel => breakT_holds (command?_of_decode hdec) hrel hf hg)
       (by simp [hsplit.2]) fun q h => coverModel_vars (by
@@ -264,14 +264,14 @@ theorem noModel_breaks (chk : Checked P T v) (senv : ServiceEnv L v (shapes v)) 
       · simpa using h1
     have hW := within_runIn chk he senv (fun inp hm => (hasks inp hm).imp fun _ h => h.1) hinit h0 ys hshYs.valid hinYs
     have hord : ∀ m ∈ v.machines, m.key.ordered T = true := fun m hm => (chk.keys m hm).2
-    have hsupp := Step.run_supp T he chk.reach _ Step.init_inv (Step.init_supp he) ys hshYs.valid
+    have hsupp := Step.run_supp T he chk.sites chk.reach _ Step.init_inv (Step.init_supp he) ys hshYs.valid
     have hkeys := run_keys T _ (Step.init_keys T hord chk.idle) ys
     obtain ⟨ivs, hivs⟩ := Option.isSome_iff_exists.1 (inputVals_isSome hinX.1)
     rcases covered chk senv hkeys hW x hivs with ⟨inp, hmem, hc, M, hM, hsel, hS, hxd, hcase, -⟩ | h
     · simp only [List.append_nil] at hM hsel
       have hpk : inp.kind = k := (SymInput.kind_of_decode hxd).trans hxk
       obtain ⟨a, ha, hun⟩ := hasks inp hmem
-      have hinvs := run_inv T chk.reach _ Step.init_inv ys
+      have hinvs := run_inv T chk.sites chk.reach _ Step.init_inv ys
       obtain ⟨hside, hheld, hcond, hrel⟩ := stepAsk_step chk senv ha hS hinvs hsupp hkeys
         (Tazuna.Ir.run_invariants T _ ys hinit) hxd hcase hW.2 hinX.2.1 (.inr hinX.2.2)
       have hbrk := breakT_holds (command?_of_decode hxd) hrel hf hg

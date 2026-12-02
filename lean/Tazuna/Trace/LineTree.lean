@@ -10,10 +10,6 @@ namespace Tazuna.Trace
 
 open Tazuna.Ir Tazuna.Ir.Step
 
-/-- Types compare by `Ty.same`, which decides equality (`same_eq`, `Ty_same_self`). -/
-instance : DecidableEq Ty := fun a b =>
-  if h : (Ty.same a b).isSome then isTrue (same_eq h) else isFalse fun e => h (e ▸ Ty_same_self a)
-
 /-- The fresh ids among the ids, as keys. -/
 def freshKeys (xs : List IdV) : List Key := xs.filterMap fun
   | .fresh a b => some (.id (.fresh a b))

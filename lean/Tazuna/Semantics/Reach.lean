@@ -597,4 +597,53 @@ theorem Fun.eq_siteFn {P : List AnySite} (hP : SitesUnique P) {Γ : List Ty} {t 
   subst he
   exact ⟨rfl, rfl⟩
 
+/-- Every shape names sites of the program. -/
+theorem allShapes_inSites {v : ServiceV} {P : List AnySite} (hv : v.Reach P)
+    {sh : PendingShape v.event} (h : sh ∈ allShapes v) : sh.InSites P := by
+  obtain ⟨⟨ks, snd, S⟩, hS, -, hin, -⟩ := shapes_from h
+  have hSP : ∀ s ∈ S, s ∈ P := by
+    simp only [requesterShapes, List.mem_append, List.mem_map] at hS
+    rcases hS with ⟨m, hm, he⟩ | ⟨x, hx, he⟩ <;> cases he
+    · exact (hv.machines m hm).effect.used
+    · exact (hv.reactions x hx).used
+  exact ⟨hSP _ hin.1, fun s hs => hSP _ (hin.2 s hs)⟩
+
+/-- Among unique sites, shapes of one key are one shape. -/
+theorem shape_eq {P : List AnySite} (hP : SitesUnique P) {e : Ty} {a b : PendingShape e} (ha : a.InSites P)
+    (hb : b.InSites P) (h : a.key = b.key) : a = b := by
+  obtain ⟨⟨x, n, i, o, j, ens, aΓ, ans, hf⟩, ks, rq, hks⟩ := a
+  obtain ⟨⟨x', n', i', o', j', ens', aΓ', ans', hf'⟩, ks', rq', hks'⟩ := b
+  simp only [PendingShape.key, ShapeKey.mk.injEq, Prod.mk.injEq] at h
+  obtain ⟨hr, rfl, rfl, rfl, rfl, rfl, he, hs, rfl⟩ := h
+  have hrq : ks = ks' ∧ HEq rq rq' := by
+    cases rq <;> cases rq' <;> simp only [RequesterShape.key, Prod.mk.injEq, Option.some.injEq, reduceCtorEq,
+      and_false] at hr <;> obtain ⟨rfl, hr⟩ := hr <;> (try subst hr) <;> exact ⟨rfl, HEq.rfl⟩
+  obtain ⟨rfl, hrq⟩ := hrq
+  cases eq_of_heq hrq
+  have hsite : ∀ {Γ : List Ty} {t : Ty} {s s' : DataSite Γ t}, s.any ∈ P → s'.any ∈ P → s.site = s'.site → s = s' := by
+    intro Γ t s s' h1 h2 h3
+    have := site_eq hP h1 h2 h3
+    simp only [AnySite.mk.injEq, heq_eq_eq, true_and] at this
+    cases s; cases s'; cases this; rfl
+  cases hsite ha.1 hb.1 hs
+  cases ens with
+  | command => cases ens'; rfl
+  | query s =>
+    cases ens' with
+    | query s' =>
+      obtain ⟨Γ, s⟩ := s
+      obtain ⟨Γ', s'⟩ := s'
+      simp only [Ensures.get?, Option.map_some, Option.some.injEq, Prod.mk.injEq] at he
+      obtain ⟨hs, rfl⟩ := he
+      cases hsite (s := s) (s' := s') (ha.2 ⟨Γ, s⟩ rfl) (hb.2 ⟨Γ, s'⟩ rfl) hs
+      rfl
+
+/-- Among unique sites, every shape is one of the shapes once by key. -/
+theorem mem_shapes {v : ServiceV} {P : List AnySite} (hP : SitesUnique P) (hv : v.Reach P) {sh : PendingShape v.event}
+    (h : sh ∈ allShapes v) : sh ∈ shapes v := by
+  obtain ⟨y, hy, hk⟩ := exists_mem_dedupBy (eq := fun a b : PendingShape v.event => decide (a.key = b.key))
+    (fun _ => decide_eq_true rfl) h
+  rw [shape_eq hP (allShapes_inSites hv h) (allShapes_inSites hv (allShapes_of_mem hy)) (of_decide_eq_true hk)]
+  exact hy
+
 end Tazuna.Ir

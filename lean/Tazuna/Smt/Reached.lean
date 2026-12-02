@@ -459,7 +459,7 @@ theorem run_within (chk : Checked P T v) (he : v.Equivariant) (senv : ServiceEnv
   | nil => intro s _ _ _ _ _ _ hW; exact hW
   | cons x xs ih =>
     intro s hinv hsupp hheld hkeys ⟨hx, hxs⟩ hib hW
-    exact ih _ (step_inv T chk.reach s hinv x) (Step.step_supp T he hsupp hinv.below x hx) (step_invariants T s x hheld)
+    exact ih _ (step_inv T chk.sites chk.reach s hinv x) (Step.step_supp T he hsupp hinv.below x hx) (step_invariants T s x hheld)
       (step_keys T s hkeys x) hxs (fun y hy => hib y (List.mem_cons_of_mem _ hy))
       (within_step chk senv hin hb hinv hsupp hheld hkeys hW x (hib x List.mem_cons_self))
 

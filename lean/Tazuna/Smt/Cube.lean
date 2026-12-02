@@ -190,7 +190,7 @@ theorem within_runIn (chk : Checked P T v) (he : v.Equivariant) (senv : ServiceE
   | nil => intro s _ _ _ _ _ _ hW; exact hW
   | cons x xs ih =>
     intro s hinv hsupp hheld hkeys ⟨hx, hxs⟩ ⟨⟨hvals, hfit⟩, hins⟩ hW
-    exact ih _ (step_inv T chk.reach s hinv x) (Step.step_supp T he hsupp hinv.below x hx) (step_invariants T s x hheld)
+    exact ih _ (step_inv T chk.sites chk.reach s hinv x) (Step.step_supp T he hsupp hinv.below x hx) (step_invariants T s x hheld)
       (step_keys T s hkeys x) hxs hins
       (within_fits chk senv hasks hinv hsupp hheld hkeys hW (inputVals_isSome hvals) hfit.1 hfit.2)
 
@@ -280,7 +280,7 @@ theorem noModel_cubes (chk : Checked P T v) (senv : ServiceEnv L v (shapes v)) (
         (runFits_of _ _ _ _ _ _ _ hin has)
       obtain ⟨st, hlast, ⟨k, hk, hdec, -⟩, -, -⟩ := unrollRun_last x ys _ _ hrun
       have hmem : k ∈ st.kinds := List.mem_of_find?_eq_some hk
-      exact mayShow_sound T (hrule st hlast k hmem) hdec (run_inv T chk.reach _ Step.init_inv ys) hhit
+      exact mayShow_sound T (hrule st hlast k hmem) hdec (run_inv T chk.sites chk.reach _ Step.init_inv ys) hhit
     intro hx
     have hBc : unrollBase L T P v senv (cubeFilters d ps) = .ok B := extendBase_ok hBj hB
     refine searchGoal_unreached chk senv hL hBc hnr (fun M hM hS => ?_) (picksFit_cube hxl hx) hin has

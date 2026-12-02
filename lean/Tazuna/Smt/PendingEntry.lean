@@ -336,11 +336,12 @@ service's own shapes do (`shapesHold_shapes`). -/
 def ShapesHold {v : ServiceV} (shs : List (PendingShape v.event)) (ds : List (String × ExternalDeclaredV)) : Prop :=
   ∀ x, Tazuna.Ir.FromRequester v x → ShapedFrom shs ds x.1 x.2
 
-theorem shapesHold_shapes (v : ServiceV) : ShapesHold (shapes v) v.declared := by
+theorem shapesHold_shapes {v : ServiceV} {P : List AnySite} (hP : SitesUnique P) (hv : v.Reach P) :
+    ShapesHold (shapes v) v.declared := by
   intro ⟨snd, eff⟩ hf req x h hx id
   dsimp only at h hf
   subst h
-  exact atShapes_start hf hx id
+  exact atShapes_start hP hv hf hx id
 
 /-- The pending entry the step writes for an effect a requester starts: wherever the effect's term and the key tuple's
 items denote them, the entry term denotes an entry that codes the request with its requester and the external that lists

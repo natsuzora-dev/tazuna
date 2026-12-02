@@ -29,13 +29,13 @@ structure CascadeKeeps (T : List TypeDecl) (P : List AnySite) (a : Step.Acc v) :
   keys : Step.KeysOk T a.state
 
 theorem keeps_preserved {T : List TypeDecl} {P : List AnySite} (hv : v.Equivariant)
-    (hr : v.Reach P) : Diamond.Preserved (Step.ownSys T v) (CascadeKeeps T P) := by
+    (hP : SitesUnique P) (hr : v.Reach P) : Diamond.Preserved (Step.ownSys T v) (CascadeKeeps T P) := by
   intro a ⟨i, hi⟩ b ha hb
   have hs := Step.ownSys_preserved T hv a ⟨i, hi⟩ b ha.supp hb
   simp only [Step.ownSys, Fin.getElem_fin] at hb
   have hq' : Step.QueueOk P { a with own := a.own.eraseIdx i } := fun x hx => ha.queue x (List.mem_of_mem_eraseIdx hx)
-  exact ⟨hs, Step.runOwn_inv T hr { a with own := a.own.eraseIdx i } ha.inv _ hb,
-    Step.runOwn_queue T hr { a with own := a.own.eraseIdx i } ha.inv hq' _ hb,
+  exact ⟨hs, Step.runOwn_inv T hP hr { a with own := a.own.eraseIdx i } ha.inv _ hb,
+    Step.runOwn_queue T hP hr { a with own := a.own.eraseIdx i } ha.inv hq' _ hb,
     Step.runOwn_keys T { a with own := a.own.eraseIdx i } ha.keys _ hb⟩
 
 /-- A cascade's step from a step in progress it keeps, whose state fits the slots and whose waiting own effects are
@@ -89,7 +89,7 @@ theorem cascade_lines (c : CheckedSpec) (hv : v ∈ c.spec.services) (hL : Sorte
   refine Step.cascade_agrees c.T he
     (J := fun b => Diamond.Reach (Step.ownSys c.T v) a b ∧ CascadeKeeps c.T c.P b ∧ QueueCoded L b ∧ inp.LiveJ c.P b ∧
       inp.CoJ c.P b)
-    (fun b ⟨i, hi⟩ d hb hd => ⟨.step _ hb.1 hd, keeps_preserved he chk.reach b _ d hb.2.1 hd,
+    (fun b ⟨i, hi⟩ d hb hd => ⟨.step _ hb.1 hd, keeps_preserved he chk.sites chk.reach b _ d hb.2.1 hd,
       coded_preserved chk hL senv hb.2.1 (hfit b hb.1) hb.2.2.1 hi
         (fun p hp => (hall p hp).mono fun h => (h b hb.1).1 i hi) hd,
       by simp only [Step.ownSys, Fin.getElem_fin] at hd; exact liveJ_pick c.T chk.reach hb.2.2.2.1 hi hd,

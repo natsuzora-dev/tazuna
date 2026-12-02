@@ -772,6 +772,49 @@ theorem dedupBy_pairwise (eq : α → α → Bool) (xs : List α) : (dedupBy eq 
       simp only [List.any_eq_true, not_exists, not_and, Bool.not_eq_true] at hany
       exact hany a ha
 
+theorem mem_foldl_dedup {α : Type} (eq : α → α → Bool) (x : α) : (xs acc : List α) →
+    x ∈ xs.foldl (fun ks k => if ks.any (eq k) then ks else ks ++ [k]) acc → x ∈ acc ∨ x ∈ xs
+  | [], _, h => .inl h
+  | k :: xs, acc, h => by
+    simp only [List.foldl_cons] at h
+    rcases mem_foldl_dedup eq x xs _ h with h | h
+    · split at h
+      · exact .inl h
+      · rcases List.mem_append.1 h with h | h
+        · exact .inl h
+        · rw [List.mem_singleton] at h; exact .inr (h ▸ List.mem_cons_self)
+    · exact .inr (List.mem_cons_of_mem _ h)
+
+theorem mem_of_mem_dedupBy {α : Type} (eq : α → α → Bool) (xs : List α) {x : α} (h : x ∈ dedupBy eq xs) : x ∈ xs := by
+  simpa using mem_foldl_dedup eq x xs [] h
+
+/-- Deduplicating keeps, for each value, one that `eq` finds equal to it, where `eq` finds each value equal to itself. -/
+theorem exists_mem_dedupBy {eq : α → α → Bool} (hrefl : ∀ a, eq a a = true) {xs : List α} {x : α} (h : x ∈ xs) :
+    ∃ y ∈ dedupBy eq xs, eq x y = true := by
+  suffices ∀ acc : List α, (x ∈ xs ∨ ∃ y ∈ acc, eq x y = true) →
+      ∃ y ∈ xs.foldl (fun ks k => if ks.any (eq k) then ks else ks ++ [k]) acc, eq x y = true from this [] (.inl h)
+  clear h
+  induction xs with
+  | nil =>
+    rintro acc (h | h)
+    · cases h
+    · exact h
+  | cons k xs ih =>
+    intro acc h
+    simp only [List.foldl_cons]
+    refine ih _ ?_
+    rcases h with h | ⟨y, hy, hxy⟩
+    · rcases List.mem_cons.1 h with rfl | h
+      · split
+        · rename_i hany
+          obtain ⟨y, hy, hxy⟩ := List.any_eq_true.1 hany
+          exact .inr ⟨y, hy, hxy⟩
+        · exact .inr ⟨x, List.mem_append_right _ (List.mem_singleton_self _), hrefl x⟩
+      · exact .inl h
+    · split
+      · exact .inr ⟨y, hy, hxy⟩
+      · exact .inr ⟨y, List.mem_append_left _ hy, hxy⟩
+
 section
 variable {eq : α → α → Bool} (heq : ∀ a b, eq a b = true ↔ a = b)
 include heq

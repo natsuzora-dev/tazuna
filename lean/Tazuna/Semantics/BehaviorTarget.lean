@@ -772,7 +772,7 @@ def _root_.Tazuna.Ir.Input.Routed {v : ServiceV} : Input v → Bool
 /-- The targets miss no class: every class of out line a step on a routed input from a state the step invariant holds
 of shows is aimed at by some target, given rule names that list every rule an admission can name. -/
 theorem classes_covered (T : List TypeDecl) {P : List AnySite} {v : ServiceV}
-    (hv : v.Reach P) {rules : RuleNames} (hr : RulesListed v rules) {s : State v} (hs : Step.PendingInv P s)
+    (hP : SitesUnique P) (hv : v.Reach P) {rules : RuleNames} (hr : RulesListed v rules) {s : State v} (hs : Step.PendingInv P s)
     (x : Input v) (hx : x.Routed = true) : ∀ c ∈ classes T v x (step T v s x), c ∈ targets T v rules := by
   intro c hc
   simp only [classes, List.mem_append, List.mem_map] at hc
@@ -851,7 +851,7 @@ theorem classes_covered (T : List TypeDecl) {P : List AnySite} {v : ServiceV}
     | answer _ _ | event _ _ | clock _ _ => simp [answerClasses] at hc
   · exact List.mem_append_left _ (List.mem_append_right _ (List.mem_map.2 ⟨_, variantOf_mem T _ ev, rfl⟩))
   · obtain ⟨p, hp, rfl⟩ := Step.step_outsWait T s x o ho
-    obtain ⟨y, hy⟩ := (step_inv T hv s hs x).shaped p hp
+    obtain ⟨y, hy⟩ := (step_inv T hP hv s hs x).shaped p hp
     obtain ⟨sh, hsh, hx, hn⟩ := pendingOf_shape (shapes v) p.id y
     rw [hy] at hx hn
     have hl : BehaviorTarget.request sh.external sh.name = .request p.line.external p.line.name := by

@@ -30,11 +30,11 @@ theorem move_next_state {n n' : Node v} {x : Input v} (h : (move T w n x).next =
     · cases h; rfl
     · cases h
 
-theorem Reach.inv {P : List AnySite} (hv : v.Reach P) {k : Nat} {n : Node v}
+theorem Reach.inv {P : List AnySite} (hP : SitesUnique P) (hv : v.Reach P) {k : Nat} {n : Node v}
     (h : Reach T w sc k n) : PendingInv P n.state := by
   induction h with
   | init => exact init_inv
-  | step _ _ hn ih => rw [move_next_state hn]; exact step_inv T hv _ ih _
+  | step _ _ hn ih => rw [move_next_state hn]; exact step_inv T hP hv _ ih _
 
 -- A key with no pair entry has seen no kind yet: the empty list is the meaning, as in `visit`.
 set_option linter.tazuna.silentDefault false in
@@ -382,9 +382,9 @@ theorem sim_move (chk : Ir.Checked P T v) (ho : Ordered T v) {a b : Node v} (h :
     refine ⟨xc, hxc, e1.trans f1, fun f => (e2 f).trans (f2 f), e3.trans f3, ?_, e5.trans f5, e6.trans f6,
       fun k1 k2 => (e7 k1 k2).trans (f7 k1 k2), e8.trans f8⟩
     have hb' : ∀ n', (move T w b xb).next = some n' → PendingInv P n'.state := fun n' hn => by
-      rw [move_next_state hn]; exact step_inv T chk.reach _ hl.2.1 _
+      rw [move_next_state hn]; exact step_inv T chk.sites chk.reach _ hl.2.1 _
     have hc' : ∀ n', (move T w c xc).next = some n' → PendingInv P n'.state := fun n' hn => by
-      rw [move_next_state hn]; exact step_inv T chk.reach _ hl.2.2 _
+      rw [move_next_state hn]; exact step_inv T chk.sites chk.reach _ hl.2.2 _
     revert e4 f4 hb' hc'
     generalize (move T w a x).next = na
     generalize (move T w b xb).next = nb
@@ -418,8 +418,8 @@ theorem sim_step (chk : Ir.Checked P T v) (hv : v.Equivariant) {st : BfsState v}
     obtain ⟨k, hk⟩ := hg.reach i hi
     obtain ⟨k', hk'⟩ := hg.reach i' hi'
     have hn'' : Reach T w sc (k + 1) n'' := .step hk hx' hnext
-    exact ⟨i', hi', .tail hsim ⟨key_link chk hv (hn''.inv chk.reach) (hk'.inv chk.reach) hkey.symm,
-      hn''.inv chk.reach, hk'.inv chk.reach⟩⟩
+    exact ⟨i', hi', .tail hsim ⟨key_link chk hv (hn''.inv chk.sites chk.reach) (hk'.inv chk.sites chk.reach) hkey.symm,
+      hn''.inv chk.sites chk.reach, hk'.inv chk.sites chk.reach⟩⟩
 
 /-- Where every kept node's transitions are kept and reach kept keys, every node reached relates to a kept node. -/
 theorem closed_all (chk : Ir.Checked P T v) (hv : v.Equivariant) {st : BfsState v} (hg : Good T w sc st)
@@ -949,14 +949,14 @@ theorem explore_pairs_sound {P : List AnySite} (chk : Ir.Checked P T v)
     rename_i n''
     obtain ⟨i', hi', hkey, hcl'⟩ := htg x' hx' n'' hnext
     obtain ⟨k0, hk0⟩ := hg.reach i hi
-    have hinv'' := (Reach.step hk0 hx' hnext).inv chk.reach
-    have hinvi := hk0.inv chk.reach
+    have hinv'' := (Reach.step hk0 hx' hnext).inv chk.sites chk.reach
+    have hinvi := hk0.inv chk.sites chk.reach
     have hne : n''.key ≠ (st.nodes[i]).1.key := fun he =>
       hch (hs.trans (Sim.tail hsim ⟨key_link chk hv hinv'' hinvi he, hinv'', hinvi⟩).symm)
     obtain ⟨⟨a', i0, x0⟩, he, hea⟩ := (hcl x' hx').pairIn a n'' (hk.symm.trans ha) (hacc'.1 hacc) hnext hne
     cases hea
     obtain ⟨k1, hk1⟩ := hg.reach i' hi'
-    have hinvi' := hk1.inv chk.reach
+    have hinvi' := hk1.inv chk.sites chk.reach
     have hs' : Sim P m' (st.nodes[i']).1 :=
       Sim.tail hsim ⟨key_link chk hv hinv'' hinvi' hkey.symm, hinv'', hinvi'⟩
     obtain ⟨y', hy', -, -, -, -, -, hk2, -, ht2⟩ := sim_move chk ho hs' hy

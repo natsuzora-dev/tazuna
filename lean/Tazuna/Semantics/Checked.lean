@@ -242,14 +242,8 @@ theorem wireTys_wire {T : List TypeDecl} {s : SpecV} {handles : List HandleSite}
 
 /-- Every shape a service's states can hold names sites of the program. -/
 theorem shapes_inSites {v : ServiceV} {P : List AnySite} (hv : v.Reach P)
-    {sh : PendingShape v.event} (h : sh ∈ shapes v) : sh.InSites P := by
-  obtain ⟨⟨ks, snd, S⟩, hS, -, hin, -⟩ := shapes_from h
-  have hSP : ∀ s ∈ S, s ∈ P := by
-    simp only [requesterShapes, List.mem_append, List.mem_map] at hS
-    rcases hS with ⟨m, hm, he⟩ | ⟨x, hx, he⟩ <;> cases he
-    · exact (hv.machines m hm).effect.used
-    · exact (hv.reactions x hx).used
-  exact ⟨hSP _ hin.1, fun s hs => hSP _ (hin.2 s hs)⟩
+    {sh : PendingShape v.event} (h : sh ∈ shapes v) : sh.InSites P :=
+  allShapes_inSites hv (allShapes_of_mem h)
 
 theorem plainKeysss_map {e : Ty} : (shs : List (PendingShape e)) → (∀ sh ∈ shs, Ty.plainKeyss sh.fields = true) →
     Ty.plainKeysss (shs.map PendingShape.fields) = true
@@ -278,7 +272,7 @@ theorem pendingEntry_plainKeys {T : List TypeDecl} {s : SpecV} {handles : List H
     exact hext t ht
   have hkeys := List.filterMap_eq_nil_iff.1 (service_nil h hv (r := ServiceFindings.keys) (by simp [ServiceFindings.rules]))
   refine plainKeysss_map _ fun sh hsh => ?_
-  obtain ⟨⟨ks, snd, S⟩, hS, hks, -, xd, hxd, hi⟩ := shapes_from hsh
+  obtain ⟨⟨ks, snd, S⟩, hS, hks, -, xd, hxd, hi⟩ := shapes_from (allShapes_of_mem hsh)
   have hin := shapes_inSites hreach hsh
   have hk : (Ty.tuple sh.ks).plainKeys = true := by
     rw [hks]

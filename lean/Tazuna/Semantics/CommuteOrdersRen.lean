@@ -222,9 +222,9 @@ theorem requestTerm_transport {e : Ty} {r r' q q' : RequestV e} (hr : RequestV.R
     cases hq with
     | mk n' i' o' j' hv' he' ha' =>
       simp only [requestTerm, ErlangTerm.tuple.injEq, List.cons.injEq, and_true] at h ⊢
-      obtain ⟨hn, hT, hc, hens, hon⟩ := h
+      obtain ⟨hn, hT, hO, hJ, hc, hens, hon⟩ := h
       cases Ty.term_inj _ hT
-      refine ⟨hn, rfl, Ty.canonBy_transport hσ _ hv hv' hc, ?_, funTerm_transport hσ ha ha' hon⟩
+      refine ⟨hn, rfl, hO, hJ, Ty.canonBy_transport hσ _ hv hv' hc, ?_, funTerm_transport hσ ha ha' hon⟩
       cases he <;> cases he' <;> simp only [Ensures.get?, Option.toList, List.map_nil, List.map_cons, ErlangTerm.list.injEq,
         List.cons.injEq, and_true, reduceCtorEq] at hens ⊢
       · exact funTerm_transport hσ (by assumption) (by assumption) hens

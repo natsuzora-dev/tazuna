@@ -14,7 +14,7 @@ the step invariant holds of shows is aimed at by one of the targets explore and 
 theorem targets_cover (T : List TypeDecl) {P : List AnySite} {v : ServiceV}
     (chk : Ir.Checked P T v) {s : State v} (hs : Step.PendingInv P s) (x : Input v) (hx : x.Routed = true) :
     ∀ c ∈ classes T v x (step T v s x), c ∈ targets T v (ruleNamesOf v) :=
-  classes_covered T chk.reach (rulesListed_ofIr v chk.literalRules) hs x hx
+  classes_covered T chk.sites chk.reach (rulesListed_ofIr v chk.literalRules) hs x hx
 
 /-- The fault targets miss no rule: every rule a step's fault names, and the cascade bound, is met by a target of
 `faultTargetsOf`. Of an own effect's acceptance (`.effect n`) the theorem says nothing. -/

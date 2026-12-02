@@ -144,12 +144,42 @@ def requestShapesAt (declared : List (String × ExternalDeclaredV)) (e : Ty) (si
 def requestShapes (v : ServiceV) (sites : List AnySite) : List (RequestShape v.event) :=
   requestShapesAt v.declared v.event sites
 
-/-- Every shape of pending request a service can hold: each requester whose key is data, with each request shape of the
-sites it can reach. -/
-def shapes (v : ServiceV) : List (PendingShape v.event) :=
+/-- Each shape of pending request a service can hold, as often as its requesters reach its sites: each requester whose
+key is data, with each request shape of the sites it can reach. -/
+def allShapes (v : ServiceV) : List (PendingShape v.event) :=
   (requesterShapes v).flatMap fun ⟨ks, snd, sites⟩ =>
     if h : (Ty.tuple ks).isData = true then (requestShapes v sites).map fun r => { r with ks, requester := snd, hks := h }
     else []
+
+/-- A requester shape by its name and, for a machine's instance, its key type. -/
+def RequesterShape.key : {ks : List Ty} → RequesterShape ks → String × Option Ty
+  | _, .machine n k => (n, some k)
+  | _, .reaction n => (n, none)
+
+/-- What a pending request tells of its shape: its requester, external, name and types, and its sites' ids with the
+types of the values they captured. Among a program's sites (`SitesUnique`) it fixes the shape. -/
+structure ShapeKey where
+  requester : String × Option Ty
+  external : String
+  name : String
+  input : Ty
+  output : Ty
+  rejection : Option Ty
+  ensures : Option (SiteId × List Ty)
+  answer : SiteId × List Ty
+deriving DecidableEq
+
+def PendingShape.key {e : Ty} (sh : PendingShape e) : ShapeKey :=
+  ⟨sh.requester.key, sh.external, sh.name, sh.input, sh.output, sh.rejection,
+    sh.ensures.get?.map (fun s => (s.2.site, s.1)), (sh.onAnswer.site, sh.answerΓ)⟩
+
+/-- Every shape of pending request a service can hold, each once by its key: a site two of a requester's paths reach
+gives one shape, so a pending request has one shape to be coded by. -/
+def shapes (v : ServiceV) : List (PendingShape v.event) :=
+  dedupBy (fun a b => decide (a.key = b.key)) (allShapes v)
+
+theorem allShapes_of_mem {v : ServiceV} {sh : PendingShape v.event} (h : sh ∈ shapes v) : sh ∈ allShapes v :=
+  mem_of_mem_dedupBy _ _ h
 
 /-- The index of the type that codes pending requests: past any type table a program declares. -/
 def pendingDecl : Nat := 1000000
@@ -215,9 +245,9 @@ def PendingShape.InSites {e : Ty} (P : List AnySite) (sh : PendingShape e) : Pro
 
 /-- Where each shape a service's states can hold comes from: a requester, whose key types it holds and whose reached
 sites it names, and an external command or query of the service's `declared`, whose wire types hold its input. -/
-theorem shapes_from {v : ServiceV} {sh : PendingShape v.event} (h : sh ∈ shapes v) :
+theorem shapes_from {v : ServiceV} {sh : PendingShape v.event} (h : sh ∈ allShapes v) :
     ∃ x ∈ requesterShapes v, sh.ks = x.1 ∧ sh.InSites x.2.2 ∧ ∃ xd ∈ v.declared, sh.input ∈ xd.2.wireTypes := by
-  simp only [shapes, List.mem_flatMap] at h
+  simp only [allShapes, List.mem_flatMap] at h
   obtain ⟨⟨ks, snd, S⟩, hS, h⟩ := h
   refine ⟨⟨ks, snd, S⟩, hS, ?_⟩
   split at h

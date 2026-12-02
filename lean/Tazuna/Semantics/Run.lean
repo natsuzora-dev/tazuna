@@ -116,11 +116,11 @@ def Assumption.ofBreaks : List Assumption := [.validInputs, .noFaultBeforeLast]
 
 /-- Every state a run on valid inputs reaches from a state whose names are below its counter keeps them so. -/
 theorem run_supp (hv : v.Equivariant) {P : List AnySite}
-    (hr : v.Reach P) : (s : State v) → PendingInv P s → StateSupp s → (xs : List (Input v)) →
+    (hP : SitesUnique P) (hr : v.Reach P) : (s : State v) → PendingInv P s → StateSupp s → (xs : List (Input v)) →
     ValidRun T s xs → StateSupp (run T v s xs).1
   | _, _, hs, [], _ => hs
   | s, hi, hs, x :: xs, ⟨hx, hxs⟩ =>
-    run_supp hv hr _ (step_inv T hr s hi x) (step_supp T hv hs hi.below x hx) xs hxs
+    run_supp hv hP hr _ (step_inv T hP hr s hi x) (step_supp T hv hs hi.below x hx) xs hxs
 
 end Step
 

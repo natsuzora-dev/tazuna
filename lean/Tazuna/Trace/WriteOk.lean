@@ -157,7 +157,8 @@ theorem atShapes_declared {p : Step.Pending v.event} (h : AtShapes (shapes v) p)
   rw [hx] at hy
   rw [hy]
   simp only [PendingShape.pending]
-  simp only [shapes, List.mem_flatMap] at hsh
+  replace hsh := allShapes_of_mem hsh
+  simp only [allShapes, List.mem_flatMap] at hsh
   obtain ⟨⟨ks, snd, sites⟩, -, hsh⟩ := hsh
   split at hsh
   · obtain ⟨r, hr, rfl⟩ := List.mem_map.1 hsh
@@ -317,7 +318,7 @@ theorem finish'_ok (chk : Ir.Checked P T v) {run : Run v} (hinv : PendingInv P r
       run'.names.Ok := by
   have hout : ∀ o ∈ (step T v run.state input).out, o.input.1 ∈ v.wireTys := fun o ho => by
     obtain ⟨p, hp, rfl⟩ := step_outsWait T run.state input o ho
-    exact (atShapes_tys ((step_inv T chk.reach run.state hinv input).shaped p hp)).1
+    exact (atShapes_tys ((step_inv T chk.sites chk.reach run.state hinv input).shaped p hp)).1
   have hw := outLines_ok chk hok input answerTo _ hnf (step_outcome_tys T run.state input).1
     (step_outcome_tys T run.state input).2 hout
   unfold Run.finish'
@@ -465,7 +466,7 @@ theorem foldInputs_ok (chk : Ir.Checked P T v) : (xs : List (Input v)) → (w : 
   | [], w, k, _, _, _ => ⟨(w, k), rfl⟩
   | x :: xs, w, k, hinv, hok, ⟨hnf, hrest⟩ => by
     obtain ⟨w', hw, hs, ho⟩ := runInput_ok chk hinv hok (k + 1) x hnf
-    have hinv' : PendingInv P w'.state := hs ▸ step_inv T chk.reach w.state hinv x
+    have hinv' : PendingInv P w'.state := hs ▸ step_inv T chk.sites chk.reach w.state hinv x
     obtain ⟨r, hr⟩ := foldInputs_ok chk xs w' (k + 1) hinv' ho (hs ▸ hrest)
     refine ⟨r, ?_⟩
     rw [List.foldlM_cons]

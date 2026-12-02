@@ -537,7 +537,7 @@ theorem answer_encode {P : List AnySite} (chk : Checked P T v)
       have ef : Holds M c4 → (Holds M cf ↔ finishFits L.count L.written T (sh0 :: rest) (Step.applyEvents T { state := s' } evL)) :=
         fun hc4 => (finish_encode chk hshs hshp happ hca hinv hci senv s
           { state := s' } rfl hinv' hR.now hrem (loop_acc (T := T) chk hshs hshp happ hca senv
-            { state := s' } hR.now hSl hhl hR.records hR.machines hR.nextId (q := .int 0) (q0 := 0) rfl hR.fresh h12 hc4) (applyEvents_ok chk.reach _ rfl hinv' _) J hJl hJr
+            { state := s' } hR.now hSl hhl hR.records hR.machines hR.nextId (q := .int 0) (q0 := 0) rfl hR.fresh h12 hc4) (applyEvents_ok chk.sites chk.reach _ rfl hinv' _) J hJl hJr
           (fun a1 h => hJ _ a1 h) h12' hcfx).1
       constructor
       · rintro ⟨hc4, hcf⟩
@@ -599,7 +599,7 @@ theorem answer_encode {P : List AnySite} (chk : Checked P T v)
       simp only
       obtain ⟨hcf, hdone⟩ := hnil hb
       exact (finish_encode chk hshs hshp happ hca hinv hci senv s
-        { state := s' } rfl hinv' hR.now hrem hdone (applyEvents_ok chk.reach _ rfl hinv' _) J hJl hJr
+        { state := s' } rfl hinv' hR.now hrem hdone (applyEvents_ok chk.sites chk.reach _ rfl hinv' _) J hJl hJr
         (fun a1 h => hJ _ a1 h) h12' hcfx).2 hcf
     · rw [hfind] at hp
       cases hp

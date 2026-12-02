@@ -970,7 +970,7 @@ theorem unrollSteps_covers (hL : SortedLayout L) : (xs : List (Input v)) → (fs
     dsimp only at hc1 hat
     obtain ⟨hat, -, hshows⟩ := hat
     have ih := unrollSteps_covers hL xs fs hfs st.after (shown ++ st.shows) (i + 1) b' hat.2.2.1
-      (step_inv T chk.reach s hinv x)
+      (step_inv T chk.sites chk.reach s hinv x)
       (fun h => by omega) (hs.append hshows) (fun t ht => hsrt t (List.mem_append_right _ ht))
       (List.append_eq_nil_iff.1 hnr).2 hfits fun q h => by
         have e : b' + q = b + ((stepVals L v chk.callerData senv.nT i b x).length + q) := by omega

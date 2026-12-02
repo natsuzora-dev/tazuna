@@ -705,7 +705,7 @@ theorem clock_encode {P : List AnySite} (chk : Checked P T v)
         ⟨S.records, os.map (·.table), .share (.add S.nextId n), news, owns, .share no, []⟩
         S.fresh 0 (Step.start { state := s' } effs) → _ := fun s' effs hfire hinv' hreach hfrom hdone =>
     finish_encode chk hshs hshp happ hca hci hcinv senv s { state := s0 } rfl hinv0 hst hR.pending hdone
-      (fun a1 h => ⟨Step.start_inv { state := s' } effs hinv' hreach hfrom h,
+      (fun a1 h => ⟨Step.start_inv chk.sites chk.reach { state := s' } effs hinv' hreach hfrom h,
         Step.start_queue { state := s' } effs h (by simp [Step.QueueOk]) hreach⟩) J hJl hJr
       (fun a1 h => hJ s' effs a1 hfire h) h3 hcfx
   refine ⟨?_, fun hc => ?_, fun hc hlt s' effs hfire a hstart => ?_⟩

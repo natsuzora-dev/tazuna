@@ -37,7 +37,7 @@ theorem commute_queued {P : List AnySite} (chk : Checked P T v)
   have hshs : ∀ sh ∈ shapes v, sh.InSites P := fun _ => shapes_inSites chk.reach
   obtain ⟨vals1, he1, hk1⟩ := own_key hx1 ht1 rfl
   have hq0 : (Term.int 0).denote M = .int ((0 : Nat) : Int) := rfl
-  have eA1 := ownKind_encode chk hshs (shapesHold_shapes v) a0 happ hca senv hR.records hR.now hR.fresh hR.nextId hq0
+  have eA1 := ownKind_encode chk hshs (shapesHold_shapes chk.sites chk.reach) a0 happ hca senv hR.records hR.now hR.fresh hR.nextId hq0
     hR.machines x1 hreach1 he1 hk1 h1 hy1
   obtain ⟨-, hA1⟩ := eA1.2 (eA1.1.2 hfit)
   intro b hb

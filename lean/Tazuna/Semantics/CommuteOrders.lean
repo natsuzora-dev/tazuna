@@ -58,10 +58,10 @@ def requesterTerm : Requester → ErlangTerm
   | .machine n k => .tuple [.bin n, wireTerm σ k]
   | .reaction n => .tuple [.bin n]
 
-/-- A request, with its kept functions read by `fn`. -/
+/-- A request with its types, so requests of two shapes never share a term, and its kept functions read by `fn`. -/
 def requestTerm {e : Ty} (r : RequestV e) : ErlangTerm :=
-  .tuple [.bin r.name, Ty.term r.input, Ty.canonBy σ 0 r.input r.value, .list (r.ensures.get?.toList.map fun f => fn f),
-    fn r.onAnswer]
+  .tuple [.bin r.name, Ty.term r.input, Ty.term r.output, .list (r.rejection.toList.map Ty.term),
+    Ty.canonBy σ 0 r.input r.value, .list (r.ensures.get?.toList.map fun f => fn f), fn r.onAnswer]
 
 def ownTerm {e : Ty} : OwnEffectV e → ErlangTerm
   | .command n _ i _ value f => .tuple [.atom "command", .bin n, Ty.term i, Ty.canonBy σ 0 i value, fn f]

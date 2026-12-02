@@ -164,7 +164,7 @@ theorem command_encode {P : List AnySite} {v : ServiceV} (chk : Checked P T v)
       (hacc : AccRel M L T shs { state := s1 } dc.after (.add S.fresh (.int 1)) 0
       (Step.applyEvents T { state := s1 } events)) =>
     finish_encode chk hshs hshp happ hca hinv hci senv s1 { state := s1 } rfl hinv1 hR.now hR.pending hacc
-      (applyEvents_ok chk.reach _ rfl hinv1 events) J hJl hJr (fun a1 h => hJ events a1 hdv h) h3 hcfx
+      (applyEvents_ok chk.sites chk.reach _ rfl hinv1 events) J hJl hJr (fun a1 h => hJ events a1 hdv h) h3 hcfx
   refine ⟨?_, fun hc => ?_, fun hc a hex => ?_⟩
   · obtain ⟨⟨_, c1'⟩, g1, hcc0⟩ := bind_ok.1 hcc
     obtain ⟨_, -, hcc0⟩ := bind_ok.1 hcc0
@@ -267,7 +267,7 @@ theorem command_encode {P : List AnySite} {v : ServiceV} (chk : Checked P T v)
               exact decide_eq_true (by rw [← hr]; exact hbe'))).1 hct rfl
           rw [happly] at hacc
           exact (finish_encode chk hshs hshp happ hca hinv hci senv s1 { state := s1 } rfl hinv1 hR.now hR.pending hacc
-            (fun a1 h => applyEvents_ok chk.reach _ rfl hinv1 events a1 (happly.trans h)) J hJl hJr
+            (fun a1 h => applyEvents_ok chk.sites chk.reach _ rfl hinv1 events a1 (happly.trans h)) J hJl hJr
             (fun a1 h => hJ events a1 hdec (happly.trans h)) h3 hcfx).2 hcf
   · simp only [Step.execCommand, x] at hex
     split at hex

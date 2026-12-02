@@ -198,7 +198,7 @@ theorem step_encode {P : List AnySite} {v : ServiceV} (chk : Checked P T v)
     cases pure_ok.1 henc
     refine ⟨by rw [holds_andT, commandEnv_exact hce, serviceCode_exact hfin]; exact Iff.rfl, fun hcodes hcs _ => ?_⟩
     obtain ⟨hcx, hcf⟩ := (holds_andT _ _).1 hcodes
-    have ex := command_encode chk (fun _ => shapes_inSites chk.reach) (shapesHold_shapes v) s hinv i caller input hce
+    have ex := command_encode chk (fun _ => shapes_inSites chk.reach) (shapesHold_shapes chk.sites chk.reach) s hinv i caller input hce
       hcx hfin hcf senv hR hsc hsi _ (fun _ hb => liveJ_site hb) (fun _ o _ hb ho h => liveJ_run T chk.reach hb o ho h)
       (fun _ _ hdec h => liveJ_command T chk.reach i s _ input hdec h) hcmd ((sitesT_exact hsit).1 hcs)
     refine ⟨ex.1, ex.2.1, fun hcond a hb => ?_⟩
@@ -220,7 +220,7 @@ theorem step_encode {P : List AnySite} {v : ServiceV} (chk : Checked P T v)
     refine ⟨serviceCode_exact hfin, fun hcodes hcs hhit => ?_⟩
     have hx' : decodeAnswer M L (answerTy (shapes v)[k].output (shapes v)[k].rejection) toT valT = some x := hx
     obtain ⟨hty, to, value, rfl, hto, hval⟩ := decode_answer hx'
-    have ex := answer_encode chk (fun _ => shapes_inSites chk.reach) (shapesHold_shapes v) s hinv hk to value hfin hcodes senv j hR hto hty hval
+    have ex := answer_encode chk (fun _ => shapes_inSites chk.reach) (shapesHold_shapes chk.sites chk.reach) s hinv hk to value hfin hcodes senv j hR hto hty hval
       _ (fun _ hb => liveJ_site hb) (fun _ o _ hb ho h => liveJ_run T chk.reach hb o ho h)
       (fun env _ h => liveJ_answer T chk.reach (shapes_inSites chk.reach (List.getElem_mem _)).1 _ value env h) hans
       ((sitesT_exact hsit).1 hcs)
@@ -246,7 +246,7 @@ theorem step_encode {P : List AnySite} {v : ServiceV} (chk : Checked P T v)
     obtain ⟨⟨o, c⟩, hev, henc⟩ := bind_ok.1 henc
     obtain ⟨cs, hsit, henc⟩ := bind_ok.1 henc
     cases pure_ok.1 henc
-    have ex := fun hce => event_encode chk (fun _ => shapes_inSites chk.reach) (shapesHold_shapes v) s hinv i value hfin
+    have ex := fun hce => event_encode chk (fun _ => shapes_inSites chk.reach) (shapesHold_shapes chk.sites chk.reach) s hinv i value hfin
       ((holds_andT _ _).1 hce).2 hw ((holds_andT _ _).1 hce).1 hR hsv senv _ (fun _ hb => liveJ_site hb) (fun _ o _ hb ho h => liveJ_run T chk.reach hb o ho h)
       (fun _ h => liveJ_event T chk.reach i s value h) hev
     refine ⟨by rw [holds_andT, ((v.subscribes.get i).wrap.code_exact hw).1, serviceCode_exact hfin]; exact Iff.rfl, fun hce hcs _ => ⟨(ex hce ((sitesT_exact hsit).1 hcs)).1, (ex hce ((sitesT_exact hsit).1 hcs)).2.1, fun hcond a hb => ?_⟩⟩
@@ -257,7 +257,7 @@ theorem step_encode {P : List AnySite} {v : ServiceV} (chk : Checked P T v)
     obtain ⟨cs, hsit, henc⟩ := bind_ok.1 henc
     cases pure_ok.1 henc
     refine ⟨by rcases tm' with _ | ⟨_, _⟩ <;> exact serviceCode_exact hfin, fun hcodes hcs _ => ?_⟩
-    have ex := clock_encode chk (fun _ => shapes_inSites chk.reach) (shapesHold_shapes v) s hinv time tm hfin hcodes
+    have ex := clock_encode chk (fun _ => shapes_inSites chk.reach) (shapesHold_shapes chk.sites chk.reach) s hinv time tm hfin hcodes
       hR hst htm senv _ (fun _ hb => liveJ_site hb) (fun _ o _ hb ho h => liveJ_run T chk.reach hb o ho h)
       (fun _ _ _ hf h => liveJ_clock chk.reach _ _ hf h) hcl ((sitesT_exact hsit).1 hcs)
     refine ⟨ex.1, ex.2.1, fun hcond a hb => ?_⟩

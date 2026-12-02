@@ -203,8 +203,8 @@ theorem settle_encode {P : List AnySite} (chk : Checked P T v) {shs : List (Pend
             obtain ⟨a1, hrun0⟩ := hA1.ok
             obtain ⟨r1, r2, r3, r4, rnow, os0, hown1, r5, r6⟩ := (hrun0 ▸ hA1).ends
             rw [(settle_encode chk hshs hshp happ hca senv J hJl hJr f (k + 1) _ _ _
-              (Step.runOwn_inv T chk.reach a hinv _ hrun0)
-              (Step.runOwn_queue T chk.reach a hinv hqok _ hrun0) (hJr a _ a1 hJ (List.getElem_mem hlt) hrun0)
+              (Step.runOwn_inv T chk.sites chk.reach a hinv _ hrun0)
+              (Step.runOwn_queue T chk.sites chk.reach a hinv hqok _ hrun0) (hJr a _ a1 hJ (List.getElem_mem hlt) hrun0)
               (by rw [hown1]; exact ownRel_append hS (by simpa using r6)) (by rw [rnow]; exact hnow)
               (by simp only [pickTerms]; rw [hpick, hfault, hof]; rfl) r1 r2 r3 r4
               (by rw [r5, hown1, List.length_append]) h2 hcx2).1]
@@ -280,8 +280,8 @@ theorem settle_encode {P : List AnySite} (chk : Checked P T v) {shs : List (Pend
           obtain ⟨a1, hrun0⟩ := hA1.ok
           obtain ⟨r1, r2, r3, r4, rnow, os0, hown1, r5, r6⟩ := (hrun0 ▸ hA1).ends
           obtain ⟨IHF, IH⟩ := (settle_encode chk hshs hshp happ hca senv J hJl hJr f (k + 1) _ _ _
-            (Step.runOwn_inv T chk.reach a hinv _ hrun0)
-            (Step.runOwn_queue T chk.reach a hinv hqok _ hrun0) (hJr a _ a1 hJ (List.getElem_mem hlt) hrun0)
+            (Step.runOwn_inv T chk.sites chk.reach a hinv _ hrun0)
+            (Step.runOwn_queue T chk.sites chk.reach a hinv hqok _ hrun0) (hJr a _ a1 hJ (List.getElem_mem hlt) hrun0)
             (by rw [hown1]; exact ownRel_append hS (by simpa using r6)) (by rw [rnow]; exact hnow)
             (by simp only [pickTerms]; rw [hpick, hfault, hof]; rfl) r1 r2 r3 r4
             (by rw [r5, hown1, List.length_append]) h2 hcx2).2 hc2

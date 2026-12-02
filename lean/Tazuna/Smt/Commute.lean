@@ -713,11 +713,11 @@ theorem commute_terms {P : List AnySite} (chk : Checked P T v) (hv : v.Equivaria
   have hq0 : (Term.int 0).denote M = .int ((0 : Nat) : Int) := rfl
   have hnowOf : ∀ {b : Step.Acc v}, b.state.now = a0.state.now → S.now.denote M = .int b.state.now := fun h => by
     rw [h]; exact hR.now
-  have eA1 := ownKind_encode chk hshs (shapesHold_shapes v) a0 happ hca senv hR.records hR.now hR.fresh hR.nextId hq0 hR.machines x1 hreach1 he1 hk1 h1 hy1
+  have eA1 := ownKind_encode chk hshs (shapesHold_shapes chk.sites chk.reach) a0 happ hca senv hR.records hR.now hR.fresh hR.nextId hq0 hR.machines x1 hreach1 he1 hk1 h1 hy1
   have hfr1 : (Term.add S.fresh (.int 1)).denote M =
       .int (Int.ofNat (a0.withFresh (a0.state.fresh + 1)).state.fresh) := by
     simp only [Term.denote, hR.fresh, Val.toInt, Step.Acc.withFresh]; push_cast; rfl
-  have eC1 := ownKind_encode chk hshs (shapesHold_shapes v) (a0.withFresh (a0.state.fresh + 1)) happ hca senv
+  have eC1 := ownKind_encode chk hshs (shapesHold_shapes chk.sites chk.reach) (a0.withFresh (a0.state.fresh + 1)) happ hca senv
     hR.records hR.now hfr1 hR.nextId hq0 hR.machines x2 hreach2 he2
     hk2 h3 hy2
   have h0 := (hsa PartialBijection.refl ⟨rfl, fun _ _ => rfl⟩).1
@@ -731,9 +731,9 @@ theorem commute_terms {P : List AnySite} (chk : Checked P T v) (hv : v.Equivaria
   have hA1 := acc_of_encode eA1.2 hc1 hfa1
   have hA1b : AccRel M L T (shapes v) a0 a1.done a1.fresh 0 (.ok b) := hb ▸ hA1
   obtain ⟨hbr, hbm, hbf, hbn, hbnow, osb, hbown, hbq, -⟩ := hA1b.ends
-  have eA2 := ownKind_encode chk hshs (shapesHold_shapes v) b happ hca senv hbr (hnowOf hbnow) hbf hbn hbq hbm x2 hreach2 he2 hk2 h2 hy2
-  have hqb := Step.runOwn_queue T chk.reach a0 hinv hqk x1 hb
-  have hinvb := Step.runOwn_inv T chk.reach a0 hinv x1 hb
+  have eA2 := ownKind_encode chk hshs (shapesHold_shapes chk.sites chk.reach) b happ hca senv hbr (hnowOf hbnow) hbf hbn hbq hbm x2 hreach2 he2 hk2 h2 hy2
+  have hqb := Step.runOwn_queue T chk.sites chk.reach a0 hinv hqk x1 hb
+  have hinvb := Step.runOwn_inv T chk.sites chk.reach a0 hinv x1 hb
   have hfb := Step.runOwn_fresh T hb
   have hv1 : ¬ Holds M _ := fun h => hviol ((holds_and _ _).2 ⟨(holds_not _).2 hfa1, h⟩)
   have runA : ¬ Holds M a2.fault → ∃ A, Step.runOwn T b x2 = .ok A ∧
@@ -746,7 +746,7 @@ theorem commute_terms {P : List AnySite} (chk : Checked P T v) (hv : v.Equivaria
       obtain rfl : os = osb := List.append_cancel_left (hown.symm.trans hbown)
       exact hA2
     rw [hb] at hj
-    refine ⟨A, hA, by unfold EventsOut.join; simpa [bind, Except.bind, hA] using hj, Step.runOwn_queue T chk.reach b hinvb hqb x2 hA, ?_⟩
+    refine ⟨A, hA, by unfold EventsOut.join; simpa [bind, Except.bind, hA] using hj, Step.runOwn_queue T chk.sites chk.reach b hinvb hqb x2 hA, ?_⟩
     rw [Step.runOwn_fresh T hA, hfb]
   refine ⟨fun c hc => ?_, fun g hg => ?_⟩
   · have hfb1 : ¬ Holds M b1.fault := fun h => by
@@ -764,7 +764,7 @@ theorem commute_terms {P : List AnySite} (chk : Checked P T v) (hv : v.Equivaria
     obtain ⟨hcr, hcm, -, hcn, hcnow, osc, hcown, hcq, -⟩ := hC1c.ends
     have hff : S.fresh.denote M = .int (Int.ofNat (c.withFresh a0.state.fresh).state.fresh) := by
       simp only [Step.Acc.withFresh]; rw [hR.fresh]
-    have eC2 := ownKind_encode chk hshs (shapesHold_shapes v) (c.withFresh a0.state.fresh) happ hca senv hcr
+    have eC2 := ownKind_encode chk hshs (shapesHold_shapes chk.sites chk.reach) (c.withFresh a0.state.fresh) happ hca senv hcr
       (hnowOf (b := c.withFresh a0.state.fresh) (by simpa [Step.Acc.withFresh] using hcnow)) hff hcn hcq hcm
       x1 hreach1 he1 hk1 h4 hy1
     rcases hag with ⟨ha2, hb2⟩ | ⟨ha2, ⟨hb2, hsC⟩ | ⟨hc5, hc6, hfd1, hfd2, hsD⟩⟩
@@ -788,10 +788,10 @@ theorem commute_terms {P : List AnySite} (chk : Checked P T v) (hv : v.Equivaria
         AccRel.of_fresh (k := a0.state.fresh + 1)
           (show AccRel M L T (shapes v) (a0.withFresh (a0.state.fresh + 1)) (b1.done.join b2.done) b2.fresh 0 (.ok Cr) by
             unfold EventsOut.join; simpa [bind, Except.bind, hCr] using hj)
-      have hqc := Step.runOwn_queue T chk.reach (a0.withFresh (a0.state.fresh + 1)) (hinv.congr rfl rfl) hqk x2 hc
+      have hqc := Step.runOwn_queue T chk.sites chk.reach (a0.withFresh (a0.state.fresh + 1)) (hinv.congr rfl rfl) hqk x2 hc
       have hinvc : Step.PendingInv P (c.withFresh a0.state.fresh).state :=
-        (Step.runOwn_inv T chk.reach (a0.withFresh (a0.state.fresh + 1)) (hinv.congr rfl rfl) x2 hc).congr rfl rfl
-      have hqCr := Step.runOwn_queue T chk.reach (c.withFresh a0.state.fresh) hinvc hqc x1 hCr
+        (Step.runOwn_inv T chk.sites chk.reach (a0.withFresh (a0.state.fresh + 1)) (hinv.congr rfl rfl) x2 hc).congr rfl rfl
+      have hqCr := Step.runOwn_queue T chk.sites chk.reach (c.withFresh a0.state.fresh) hinvc hqc x1 hCr
       obtain ⟨W, hfix, hrel, hnext, hle⟩ := rel_of_runs chk h0 hAacc hCacc heqE heqN heqO hsameC hsC hw.left hqA hqCr
       have hlt : ∀ i < Cr.state.nextId, wireSwap a0.state.nextId c.state.nextId Cr.state.nextId i < Cr.state.nextId :=
         fun _ h => wireSwap_lt h
@@ -807,12 +807,12 @@ theorem commute_terms {P : List AnySite} (chk : Checked P T v) (hv : v.Equivaria
           unfold wireSwap; split <;> (try split) <;> omega).symm
     · -- A's result matches the actual other order's, which agrees with the canonical one.
       obtain ⟨A, hA, hAacc, hqA, hfA⟩ := runA ha2
-      have eD1 := ownKind_encode chk hshs (shapesHold_shapes v) a0 happ hca senv hR.records hR.now hR.fresh hR.nextId hq0 hR.machines x2 hreach2 he2 hk2 h5 hy2
+      have eD1 := ownKind_encode chk hshs (shapesHold_shapes chk.sites chk.reach) a0 happ hca senv hR.records hR.now hR.fresh hR.nextId hq0 hR.machines x2 hreach2 he2 hk2 h5 hy2
       have hD1 := acc_of_encode eD1.2 hc5 hfd1
       obtain ⟨d, hd⟩ := hD1.ok
       have hD1d : AccRel M L T (shapes v) a0 d1.done d1.fresh 0 (.ok d) := hd ▸ hD1
       obtain ⟨hdr, hdm, hdf, hdn, hdnow, osd, hdown, hdq, -⟩ := hD1d.ends
-      have eD2 := ownKind_encode chk hshs (shapesHold_shapes v) d happ hca senv hdr (hnowOf hdnow) hdf hdn hdq hdm x1 hreach1 he1 hk1 h6 hy1
+      have eD2 := ownKind_encode chk hshs (shapesHold_shapes chk.sites chk.reach) d happ hca senv hdr (hnowOf hdnow) hdf hdn hdq hdm x1 hreach1 he1 hk1 h6 hy1
       have hD2 := acc_of_encode eD2.2 hc6 hfd2
       obtain ⟨D, hD⟩ := hD2.ok
       have hj := AccRel.bind (g := fun d' => Step.runOwn T d' x1) hD1 fun d' os hr hown hrec hms hfr hn hq hO => by
@@ -822,9 +822,9 @@ theorem commute_terms {P : List AnySite} (chk : Checked P T v) (hv : v.Equivaria
       rw [hd] at hj
       have hDacc : AccRel M L T (shapes v) a0 (d1.done.join d2.done) d2.fresh 0 (.ok D) := by
         unfold EventsOut.join; simpa [bind, Except.bind, hD] using hj
-      have hqd := Step.runOwn_queue T chk.reach a0 hinv hqk x2 hd
-      have hinvd := Step.runOwn_inv T chk.reach a0 hinv x2 hd
-      have hqD := Step.runOwn_queue T chk.reach d hinvd hqd x1 hD
+      have hqd := Step.runOwn_queue T chk.sites chk.reach a0 hinv hqk x2 hd
+      have hinvd := Step.runOwn_inv T chk.sites chk.reach a0 hinv x2 hd
+      have hqD := Step.runOwn_queue T chk.sites chk.reach d hinvd hqd x1 hD
       obtain ⟨W, hfix, hrel, hnext, hle⟩ := rel_of_runs chk h0 hAacc hDacc heqE heqN heqO hsameD hsD hw.right hqA hqD
       have hfD : D.state.fresh = a0.state.fresh + 2 := by
         rw [Step.runOwn_fresh T hD, Step.runOwn_fresh T hd]
@@ -875,12 +875,12 @@ theorem commute_fits {P : List AnySite} (chk : Checked P T v)
   obtain ⟨vals1, he1, hk1⟩ := own_key hx1 ht1 rfl
   obtain ⟨vals2, he2, hk2⟩ := own_key hx2 ht2 rfl
   have hq0 : (Term.int 0).denote M = .int ((0 : Nat) : Int) := rfl
-  have eA1 := ownKind_encode chk hshs (shapesHold_shapes v) a0 happ hca senv hR.records hR.now hR.fresh hR.nextId hq0
+  have eA1 := ownKind_encode chk hshs (shapesHold_shapes chk.sites chk.reach) a0 happ hca senv hR.records hR.now hR.fresh hR.nextId hq0
     hR.machines x1 hreach1 he1 hk1 h1 hy1
   have hfr1 : (Term.add S.fresh (.int 1)).denote M =
       .int (Int.ofNat (a0.withFresh (a0.state.fresh + 1)).state.fresh) := by
     simp only [Term.denote, hR.fresh, Val.toInt, Step.Acc.withFresh]; push_cast; rfl
-  have eC1 := ownKind_encode chk hshs (shapesHold_shapes v) (a0.withFresh (a0.state.fresh + 1)) happ hca senv
+  have eC1 := ownKind_encode chk hshs (shapesHold_shapes chk.sites chk.reach) (a0.withFresh (a0.state.fresh + 1)) happ hca senv
     hR.records hR.now hfr1 hR.nextId hq0 hR.machines x2 hreach2 he2 hk2 h3 hy2
   have second1 : Holds M c1 → (Holds M a1.fault ↔ ∃ g, Step.runOwn T a0 x1 = .error g) ∧
       ∀ b, Step.runOwn T a0 x1 = .ok b → (Holds M c2 ↔ ownFits L.count T b.state x2) := fun hc1 => by
@@ -897,10 +897,10 @@ theorem commute_fits {P : List AnySite} (chk : Checked P T v)
       · obtain ⟨_, hb⟩ := hA1.ok; rw [hb] at hg; cases hg
       rw [hb] at hA1
       obtain ⟨hbr, hbm, hbf, hbn, hbnow, _, -, hbq, -⟩ := hA1.ends
-      have hqb := Step.runOwn_queue T chk.reach a0 hinv hqk x1 hb
-      exact (ownKind_encode chk hshs (shapesHold_shapes v) b happ hca senv hbr (hR.now.trans (by rw [hbnow])) hbf hbn
+      have hqb := Step.runOwn_queue T chk.sites chk.reach a0 hinv hqk x1 hb
+      exact (ownKind_encode chk hshs (shapesHold_shapes chk.sites chk.reach) b happ hca senv hbr (hR.now.trans (by rw [hbnow])) hbf hbn
         hbq hbm x2 hreach2 he2 hk2 h2 hy2).1
-  have eD1 := ownKind_encode chk hshs (shapesHold_shapes v) a0 happ hca senv hR.records hR.now hR.fresh hR.nextId hq0
+  have eD1 := ownKind_encode chk hshs (shapesHold_shapes chk.sites chk.reach) a0 happ hca senv hR.records hR.now hR.fresh hR.nextId hq0
     hR.machines x2 hreach2 he2 hk2 h5 hy2
   have second5 : Holds M c5 → (Holds M d1.fault ↔ ∃ g, Step.runOwn T a0 x2 = .error g) ∧
       ∀ d, Step.runOwn T a0 x2 = .ok d → (Holds M c6 ↔ ownFits L.count T d.state x1) := fun hc5 => by
@@ -917,7 +917,7 @@ theorem commute_fits {P : List AnySite} (chk : Checked P T v)
       · obtain ⟨_, hd⟩ := hD1.ok; rw [hd] at hg; cases hg
       rw [hd] at hD1
       obtain ⟨hdr, hdm, hdf, hdn, hdnow, _, -, hdq, -⟩ := hD1.ends
-      exact (ownKind_encode chk hshs (shapesHold_shapes v) d happ hca senv hdr (hR.now.trans (by rw [hdnow])) hdf hdn
+      exact (ownKind_encode chk hshs (shapesHold_shapes chk.sites chk.reach) d happ hca senv hdr (hR.now.trans (by rw [hdnow])) hdf hdn
         hdq hdm x1 hreach1 he1 hk1 h6 hy1).1
   have second3 : Holds M c3 → (Holds M b1.fault ↔ ∃ g, Step.runOwn T (a0.withFresh (a0.state.fresh + 1)) x2 = .error g) ∧
       ∀ c, Step.runOwn T (a0.withFresh (a0.state.fresh + 1)) x2 = .ok c →
@@ -935,12 +935,12 @@ theorem commute_fits {P : List AnySite} (chk : Checked P T v)
       · obtain ⟨_, hc⟩ := hC1.ok; rw [hc] at hg; cases hg
       rw [hc] at hC1
       obtain ⟨hcr, hcm, -, hcn, hcnow, _, -, hcq, -⟩ := hC1.ends
-      have hqc := Step.runOwn_queue T chk.reach (a0.withFresh (a0.state.fresh + 1)) (hinv.congr rfl rfl) hqk x2 hc
+      have hqc := Step.runOwn_queue T chk.sites chk.reach (a0.withFresh (a0.state.fresh + 1)) (hinv.congr rfl rfl) hqk x2 hc
       have hff : S.fresh.denote M = .int (Int.ofNat (c.withFresh a0.state.fresh).state.fresh) := by
         simp only [Step.Acc.withFresh]; rw [hR.fresh]
       have hnow' : S.now.denote M = .int (c.withFresh a0.state.fresh).state.now := by
         simp only [Step.Acc.withFresh] at hcnow ⊢; rw [hcnow]; exact hR.now
-      exact (ownKind_encode chk hshs (shapesHold_shapes v) (c.withFresh a0.state.fresh) happ hca senv hcr
+      exact (ownKind_encode chk hshs (shapesHold_shapes chk.sites chk.reach) (c.withFresh a0.state.fresh) happ hca senv hcr
         hnow' hff hcn hcq hcm x1 hreach1 he1 hk1 h4 hy1).1
   have ite_iff : ∀ {f g : Term} {P Q : Prop}, (Holds M f ↔ P) → (¬ P → (Holds M g ↔ Q)) →
       (Holds M (.ite f tt g) ↔ (¬ P → Q)) := fun {f g P Q} hf hg => by

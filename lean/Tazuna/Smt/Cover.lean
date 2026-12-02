@@ -745,8 +745,8 @@ theorem run_state (chk : Checked P T v) (he : v.Equivariant) (hinit : Step.invar
     Step.PendingInv P (run T v (Step.State.init v) is).1 ∧ Step.StateSupp (run T v (Step.State.init v) is).1 ∧
       Step.KeysOk T (run T v (Step.State.init v) is).1 ∧ Step.invariants (run T v (Step.State.init v) is).1 = [] := by
   have hord : ∀ m ∈ v.machines, m.key.ordered T = true := fun m hm => (chk.keys m hm).2
-  exact ⟨run_inv T chk.reach _ Step.init_inv is,
-    Step.run_supp T he chk.reach _ Step.init_inv (Step.init_supp he) is hvalid,
+  exact ⟨run_inv T chk.sites chk.reach _ Step.init_inv is,
+    Step.run_supp T he chk.sites chk.reach _ Step.init_inv (Step.init_supp he) is hvalid,
     run_keys T _ (Step.init_keys T hord chk.idle) is, Tazuna.Ir.run_invariants T _ is hinit⟩
 
 /-- Behind one input kind's within-the-bounds line about the target `g`: where the kind's lines read proved, or

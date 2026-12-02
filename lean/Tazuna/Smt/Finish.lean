@@ -362,11 +362,11 @@ theorem finish_encode {P : List AnySite} (chk : Checked P T v) {shs : List (Pend
 
 /-- What `finish_encode` asks of a list of events' result besides the terms: the step invariant and a queue of own
 effects that reach the program, which `applyEvents` keeps. -/
-theorem applyEvents_ok {P : List AnySite} (hv : v.Reach P) (a : Step.Acc v) (hown : a.own = [])
+theorem applyEvents_ok {P : List AnySite} (hP : SitesUnique P) (hv : v.Reach P) (a : Step.Acc v) (hown : a.own = [])
     (hinv : Step.PendingInv P a.state) (evs : List v.event.den0) :
     ∀ a1, Step.applyEvents T a evs = .ok a1 → Step.PendingInv P a1.state ∧ Step.QueueOk P a1 := fun _ h =>
-  ⟨Step.applyEvents_inv T hv evs a hinv h,
-    Step.applyEvents_queue T hv evs a h hinv (by simp [Step.QueueOk, hown])⟩
+  ⟨Step.applyEvents_inv T hP hv evs a hinv h,
+    Step.applyEvents_queue T hP hv evs a h hinv (by simp [Step.QueueOk, hown])⟩
 
 end
 

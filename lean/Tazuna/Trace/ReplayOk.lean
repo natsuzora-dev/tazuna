@@ -948,15 +948,15 @@ comparable, each request with the input type of the one declaration its external
 theorem inv_out {P : List AnySite} (chk : Ir.Checked P T v) {s : State v} (hs : PendingInv P s) (x : Input v) :
     PendingInv P (step T v s x).state ∧ OutReadable v (step T v s x) := by
   have hc : ∀ t ∈ v.wireTys, t.comparable = true := fun t ht => (wire_ordered chk ht).2
-  refine ⟨step_inv T chk.reach s hs x, hc _ (List.mem_cons_of_mem _ List.mem_cons_self),
+  refine ⟨step_inv T chk.sites chk.reach s hs x, hc _ (List.mem_cons_of_mem _ List.mem_cons_self),
     fun w hw => hc _ ((step_outcome_tys T s x).1 w hw), fun w hw => hc _ ((step_outcome_tys T s x).2 w hw),
     fun o ho => ?_, fun o ho o' ho' hx hn => ?_⟩
   · obtain ⟨p, hp, rfl⟩ := step_outsWait T s x o ho
-    exact hc _ (atShapes_tys ((step_inv T chk.reach s hs x).shaped p hp)).1
+    exact hc _ (atShapes_tys ((step_inv T chk.sites chk.reach s hs x).shaped p hp)).1
   · obtain ⟨p, hp, rfl⟩ := step_outsWait T s x o ho
     obtain ⟨p', hp', rfl⟩ := step_outsWait T s x o' ho'
-    obtain ⟨d, hd, hdn, hdt⟩ := atShapes_declared ((step_inv T chk.reach s hs x).shaped p hp)
-    obtain ⟨d', hd', hdn', hdt'⟩ := atShapes_declared ((step_inv T chk.reach s hs x).shaped p' hp')
+    obtain ⟨d, hd, hdn, hdt⟩ := atShapes_declared ((step_inv T chk.sites chk.reach s hs x).shaped p hp)
+    obtain ⟨d', hd', hdn', hdt'⟩ := atShapes_declared ((step_inv T chk.sites chk.reach s hs x).shaped p' hp')
     simp only [Pending.line] at hx hn ⊢
     have := congrArg (fun xd => xd.2.types) (nodup_map_inj chk.declaredOnce hd hd' (by simp [hx, hdn, hdn', hn]))
     simp only [hdt, hdt', List.cons.injEq] at this
@@ -1255,7 +1255,7 @@ theorem input_reads (chk : Ir.Checked P T v) (ho : Ordered T v) {w : Run v} {s :
   have hst' : (step T v run1.state x) = step T v w.state x := by rw [hst]
   refine ⟨inLine, outs, step T v s x', expects v x' answerTo (step T v s x'), by simp [hlines, hli], hin, hout,
     hstep, ⟨?_, ?_, ?_, ?_, on.covers, on.good.one⟩, lw _ on.good.fits, by rw [hstate, hst'],
-    ⟨on.good, ?_, ?_, ?_, ?_, step_inv T chk.reach s hsim.vinv x'⟩⟩
+    ⟨on.good, ?_, ?_, ?_, ?_, step_inv T chk.sites chk.reach s hsim.vinv x'⟩⟩
   · intro p hp
     exact on.sub.ids _ (s1.ids _ hp)
   · intro p hp
@@ -1277,7 +1277,7 @@ theorem input_reads (chk : Ir.Checked P T v) (ho : Ordered T v) {w : Run v} {s :
     · exact .inl (show p ∈ w.names.wires by rw [← ww1]; exact hp)
     · exact .inr hp
   · rw [hstate, hst']; exact hrs.1
-  · rw [hstate, hst']; exact step_inv T chk.reach w.state hsim.inv x
+  · rw [hstate, hst']; exact step_inv T chk.sites chk.reach w.state hsim.inv x
   · intro p hp
     rw [hstate, hst'] at hp
     obtain ⟨base, ps, hsub, hpend, hout'⟩ := step_sent T w.state x

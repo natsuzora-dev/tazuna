@@ -476,6 +476,11 @@ theorem Ty_samess_self : (vs : List (List Ty)) → (Ty.samess vs vs).isSome = tr
     simp [Ty.samess, e, e']
 end
 
+/-- Types compare by `Ty.same`, which decides equality. -/
+instance : DecidableEq Ty := fun a b =>
+  if h : (Ty.same a b).isSome then isTrue (by obtain ⟨⟨e⟩, -⟩ := Option.isSome_iff_exists.1 h; exact e)
+  else isFalse fun e => h (e ▸ Ty_same_self a)
+
 theorem Ty_same_rfl (t : Ty) : Ty.same t t = some ⟨rfl⟩ := by
   obtain ⟨x, e⟩ := Option.isSome_iff_exists.1 (Ty_same_self t); rw [e]
 

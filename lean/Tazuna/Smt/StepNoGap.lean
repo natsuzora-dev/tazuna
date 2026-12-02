@@ -1069,7 +1069,8 @@ theorem ownShape_query {v : ServiceV} {P : List AnySite} {key : OwnKey} {x : Que
 which are wire types. -/
 theorem shapes_wire {v : ServiceV} {sh : PendingShape v.event} (h : sh ∈ shapes v) :
     sh.input ∈ v.wireTys ∧ sh.output ∈ v.wireTys := by
-  simp only [shapes, List.mem_flatMap] at h
+  replace h := allShapes_of_mem h
+  simp only [allShapes, List.mem_flatMap] at h
   obtain ⟨⟨ks, snd, sites⟩, -, h⟩ := h
   split at h
   · obtain ⟨r, hr, rfl⟩ := List.mem_map.1 h
@@ -1266,7 +1267,7 @@ omit hv in
 /-- A pending request's `on_answer` and `ensures` sites are ones its requester's effect function uses. -/
 theorem shapes_root {sh : PendingShape v.event} (hsh : sh ∈ shapes v) :
     ∃ r ∈ rootFuns v, sh.InSites (r.2.uses sitesC) := by
-  obtain ⟨⟨ks, snd, S⟩, hS, -, hin, -⟩ := shapes_from hsh
+  obtain ⟨⟨ks, snd, S⟩, hS, -, hin, -⟩ := shapes_from (allShapes_of_mem hsh)
   simp only [requesterShapes, List.mem_append, List.mem_map] at hS
   rcases hS with ⟨m, hm, he⟩ | ⟨x, hx, he⟩ <;> cases he
   · exact ⟨_, (root_machine hm).2.2.2.2, hin⟩

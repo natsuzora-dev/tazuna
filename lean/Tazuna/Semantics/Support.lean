@@ -131,22 +131,6 @@ theorem start_self {P : PartialBijection} {a : Acc v} (ha : Acc.Self P a) {effs 
   · exact (List.mem_append.1 hp).elim (hpi p) fun h => (hnew p h).1
   · exact (List.mem_append.1 hx).elim (hoi x) (hqi x)
 
-theorem mem_foldl_dedup {α : Type} (eq : α → α → Bool) (x : α) : (xs acc : List α) →
-    x ∈ xs.foldl (fun ks k => if ks.any (eq k) then ks else ks ++ [k]) acc → x ∈ acc ∨ x ∈ xs
-  | [], _, h => .inl h
-  | k :: xs, acc, h => by
-    simp only [List.foldl_cons] at h
-    rcases mem_foldl_dedup eq x xs _ h with h | h
-    · split at h
-      · exact .inl h
-      · rcases List.mem_append.1 h with h | h
-        · exact .inl h
-        · rw [List.mem_singleton] at h; exact .inr (h ▸ List.mem_cons_self)
-    · exact .inr (List.mem_cons_of_mem _ h)
-
-theorem mem_of_mem_dedupBy {α : Type} (eq : α → α → Bool) (xs : List α) {x : α} (h : x ∈ dedupBy eq xs) : x ∈ xs := by
-  simpa using mem_foldl_dedup eq x xs [] h
-
 section Machine
 variable {r e : Ty} {n : Nat}
 
