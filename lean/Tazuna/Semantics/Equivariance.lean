@@ -187,18 +187,20 @@ theorem Prim.comparable0 {p : Prim} {args : List Ty} (h : p.ok args = true) (hp 
   | some t => rw [e] at this; simpa using this
 
 theorem Self.commands_of {r e c : Ty} {ds : List (DeclaredV r e c)} (h : ∀ d ∈ ds, d = d → DeclaredV.Self R d) :
-    ∀ x ∈ ds.filterMap (fun | .command x => some x | _ => none), CommandV.Self R x := by
+    ∀ x ∈ ds.filterMap DeclaredV.command?, CommandV.Self R x := by
   intro x hx
   obtain ⟨d, hd, hdx⟩ := List.mem_filterMap.1 hx
   match d, hdx, h d hd rfl with
   | .command _, rfl, hs => exact hs
+  | .query _, h, _ | .externalCommand .., h, _ | .externalQuery .., h, _ | .source .., h, _ => cases h
 
 theorem Self.queries_of {r e c : Ty} {ds : List (DeclaredV r e c)} (h : ∀ d ∈ ds, d = d → DeclaredV.Self R d) :
-    ∀ x ∈ ds.filterMap (fun | .query x => some x | _ => none), QueryV.Self R x := by
+    ∀ x ∈ ds.filterMap DeclaredV.query?, QueryV.Self R x := by
   intro x hx
   obtain ⟨d, hd, hdx⟩ := List.mem_filterMap.1 hx
   match d, hdx, h d hd rfl with
   | .query _, rfl, hs => exact hs
+  | .command _, h, _ | .externalCommand .., h, _ | .externalQuery .., h, _ | .source .., h, _ => cases h
 
 theorem Prim.den_rel (p : Prim) (args : List Ty) (h : p.ok args = true) :
     Ty.relV R (p.ty.inst args) (p.den args h) (p.den args h) := by
@@ -428,7 +430,7 @@ theorem Prim.den_rel (p : Prim) (args : List Ty) (h : p.ok args = true) :
       ⟨n', ini', app', subs', ds', ms', xs', inv', rsp', bnd', scs', ⟨⟩⟩
       ⟨-, hini, happ, hsubs, hds, hms, hxs, hinv, hrsp, -⟩ h
     dsimp only [Prim.den] at h
-    obtain ⟨-, -, -, -, hini', rfl, hsubs', rfl, -, -, -, rfl, rfl, rfl, rfl, -⟩ := ServiceOf.mk.inj (congrArg Subtype.val h)
+    obtain ⟨-, -, -, -, hini', rfl, hsubs', rfl, rfl, rfl, rfl, rfl, -⟩ := ServiceOf.mk.inj (congrArg Subtype.val h)
     clear h
     obtain rfl := eq_of_heq hsubs'
     have hi := Ty.rel0_down (Ty.isData_inst (Prim.dataOf h rfl) (.param 0) rfl) hini

@@ -84,8 +84,7 @@ def getQ : QueryV recordsT .str :=
 
 def querySvc : ServiceV :=
   { name := "s", records := recordsT, event := .int, caller := .str, init := Builtin.tableEmpty,
-    apply := .closed (.lam (recsE (.var .here))), subscribes := [], declares := [], commands := [], queries := [getQ],
-    sources := [],
+    apply := .closed (.lam (recsE (.var .here))), subscribes := [], declares := [.query getQ],
     machines := [], reactions := [], invariants := .closed (.lam (.list .nil)), responses := [], cascade := 0,
     scenarios := [], declared := [] }
 
@@ -108,8 +107,8 @@ def invariantsE : E (.fn [recordsT] Ty.rules) :=
 def eventSvc : ServiceV :=
   { name := "e", records := recordsT, event := evT, caller := .str, init := Builtin.tableEmpty,
     apply := .closed applyE,
-    subscribes := [⟨⟨"set", evT, .closed wrapE⟩, some "x"⟩], declares := [], commands := [],
-    queries := [], sources := [], machines := [], reactions := [],
+    subscribes := [⟨⟨"set", evT, .closed wrapE⟩, some "x"⟩], declares := [],
+    machines := [], reactions := [],
     invariants := .closed invariantsE, responses := [], cascade := 0,
     scenarios := [], declared := [] }
 
@@ -244,7 +243,7 @@ external `mail`'s command `send`. -/
 def wrapIntE : E (.fn [.int] .int) := .lam (.var .here)
 
 def writeSvcOf (m : MachineV recordsT .int) : ServiceV :=
-  { insertSvc with name := "w", queries := [], subscribes := [⟨⟨"set", .int, .closed wrapIntE⟩, some "x"⟩],
+  { insertSvc with name := "w", declares := [], subscribes := [⟨⟨"set", .int, .closed wrapIntE⟩, some "x"⟩],
                    machines := [m], declared := [("mail", .externalCommand "send" .int Ty.nil Ty.nil)] }
 
 def writeSvc : ServiceV := writeSvcOf startM
@@ -298,7 +297,7 @@ def twiceC : CommandV recordsT .int .str :=
   { name := "twice", input := .int, rejection := .str, callers := [Step.outside (c := .str) (str! "alice"), Step.own], accepts := .closed acceptsE,
     decide := .closed twiceDecideE, ensures := .closed (.lam (.list .nil)) }
 
-def twiceSvc : ServiceV := { writeSvc with name := "t", commands := [twiceC] }
+def twiceSvc : ServiceV := { writeSvc with name := "t", declares := [.command twiceC] }
 
 def twiceShapes : List (PendingShape twiceSvc.event) := shapes twiceSvc
 
@@ -356,7 +355,7 @@ def answerIsEvent : DataSite [] (.fn [.int] (.list .int)) := ⟨⟨⟨"m.f23", 1
 /-! An own effect's internal step: the service lists `twice` and `next`, and the layout has two own kinds, `twice`
 and `next`. -/
 
-def dispSvc : ServiceV := { twiceSvc with name := "o", queries := [nextQ] }
+def dispSvc : ServiceV := { twiceSvc with name := "o", declares := [.command twiceC, .query nextQ] }
 
 def dispShapes : List (PendingShape dispSvc.event) := shapes dispSvc
 
@@ -415,7 +414,7 @@ def onceE : Expr [] [] (.fn [Ty.reactionContext recordsT, .int] (.list (.dsl .ef
   .lam (boolCase (.bin .lt (.var (.there .here)) (.int 5)) (.list (.cons oncePutE .nil)) (.list .nil))
 
 def cascSvc (cascade : Int) : ServiceV :=
-  { writeSvc with name := "c", commands := [{ twiceC with name := "put" }], reactions := [⟨"once", .closed onceE⟩],
+  { writeSvc with name := "c", declares := [.command { twiceC with name := "put" }], reactions := [⟨"once", .closed onceE⟩],
                   cascade := cascade }
 
 def cascShapes (cascade : Int) : List (PendingShape (cascSvc cascade).event) := shapes (cascSvc cascade)
@@ -485,7 +484,8 @@ def commuteCommands : List (CommandV recordsT evT .str) :=
   [rowC "ins" inputOf noEnsuresE, rowC "set" (.int 0) noEnsuresE, rowC "cap" inputOf atMostOneE]
 
 def commuteSvc : ServiceV :=
-  { eventSvc with name := "p", subscribes := [], invariants := .closed noRulesE, commands := commuteCommands }
+  { eventSvc with name := "p", subscribes := [], invariants := .closed noRulesE,
+                  declares := commuteCommands.map DeclaredV.command }
 
 def commuteKey (name : String) : OwnKey := .command evT name .str .int .str ⟨commuteOnAnswer.site, []⟩
 

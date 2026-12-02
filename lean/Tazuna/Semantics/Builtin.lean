@@ -209,9 +209,6 @@ def Prim.den : (p : Prim) → (args : List Ty) → p.ok args = true → (p.ty.in
         init := Prim.dn d (.param 0) rfl init, apply,
         subscribes, machines, reactions,
         declares,
-        commands := declares.filterMap fun | .command x => some x | _ => none,
-        queries := declares.filterMap fun | .query x => some x | _ => none,
-        sources := declares.filterMap fun | .source n t => some (n, t) | _ => none,
         invariants, responses, cascade, scenarios }
     Subtype.mk (p := fun (v : ServiceDecl) => v.records = R) v rfl
   | .eraseService, _, _ => fun (v, ()) => v.1

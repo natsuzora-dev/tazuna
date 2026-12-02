@@ -499,16 +499,15 @@ def rootFuns (v : ServiceV) : List AnyClosure :=
 
 /-- Every kept function of a service, by field. Each structure is matched whole, so a field added to one of them stops
 this from compiling until it is listed or matched as `_`; `rootFuns_eq` then holds only once `rootFuns` reads it too.
-`_` marks a field that holds no function a script runs: data, names and types; `declares` and `declared` hold the
-commands and queries the service lists and the externals' declarations, whose functions a step reaches through the
-program's sites; `scenarios` run in `test` alone. -/
+`_` marks a field that holds no function a script runs: data, names and types; `declared` holds the externals'
+declarations, whose functions a step reaches through the program's sites; `scenarios` run in `test` alone. -/
 def keptFuns : ServiceV → List AnyClosure
-  | ⟨⟨_name, _records, _event, _caller, _init, apply, subscribes, _declares, commands, queries, _sources, machines,
-      reactions, invariants, responses, _cascade, _scenarios⟩, _declared⟩ =>
+  | ⟨⟨_name, _records, _event, _caller, _init, apply, subscribes, declares, machines, reactions, invariants, responses,
+      _cascade, _scenarios⟩, _declared⟩ =>
     [apply.any, invariants.any] ++
-      commands.flatMap (fun (⟨_name, _input, _rejection, _callers, accepts, decide, ensures⟩ : CommandV _records _event _caller) =>
+      (declares.filterMap DeclaredV.command?).flatMap (fun (⟨_name, _input, _rejection, _callers, accepts, decide, ensures⟩ : CommandV _records _event _caller) =>
         [accepts.any, decide.any, ensures.any]) ++
-      queries.flatMap (fun (⟨_name, _input, _output, _callers, accepts, resolve⟩ : QueryV _records _caller) =>
+      (declares.filterMap DeclaredV.query?).flatMap (fun (⟨_name, _input, _output, _callers, accepts, resolve⟩ : QueryV _records _caller) =>
         [accepts.any, resolve.any]) ++
       machines.flatMap (fun (⟨_name, _key, _state, instances, _initial, on, timer, effect, invariants⟩ :
           MachineV _records _event) =>
@@ -521,7 +520,7 @@ def keptFuns : ServiceV → List AnyClosure
 
 /-- `rootFuns` reads every kept function of the service. -/
 theorem rootFuns_eq (v : ServiceV) : rootFuns v = keptFuns v := by
-  obtain ⟨⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _⟩, _⟩ := v
+  obtain ⟨⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _⟩, _⟩ := v
   rfl
 
 /-- The handles of `H` a send can make. -/

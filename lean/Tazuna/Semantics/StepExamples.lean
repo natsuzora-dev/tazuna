@@ -128,7 +128,7 @@ def svc : ServiceV :=
     apply := .closed (.lam (.bin .add (applyRecordsE (.var .here)) (.var (.there .here)))),
     subscribes := [{ source := some "peer", name := "moved", event := .int, wrap := .closed (.lam (.var .here)) }],
     declares := [.command add, .query total],
-    commands := [add], queries := [total], sources := [], machines := [watch], reactions := [], scenarios := [],
+    machines := [watch], reactions := [], scenarios := [],
     invariants := .closed (.lam (ruleE "under 50" (.bin .lt (.var .here) (.int 50)))), responses := [],
     cascade := 2,
     declared := [("mail", .externalCommand "ping" .str .int .str)] }
@@ -283,7 +283,7 @@ def keyed : ServiceV :=
   { name := "keyed", records := .bag .int, event := .int, caller := .int, init := ([] : List Int),
     apply := .closed (.lam (applyRecordsE (.var .here))),
     subscribes := [{ source := some "p", name := "e", event := .int, wrap := .closed (.lam (.var .here)) }],
-    declares := [], commands := [], queries := [], sources := [], machines := [perKey], reactions := [],
+    declares := [], machines := [perKey], reactions := [],
     scenarios := [], invariants := .closed (.lam (.list .nil)), responses := [],
     cascade := 2,
     declared := [("x", .externalQuery "ping" .int .int (.closed (.lam (.list .nil))))] }

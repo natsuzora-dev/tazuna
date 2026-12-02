@@ -387,10 +387,6 @@ structure ServiceOf (Sub : Ty → Type) where
   subscribes : List (Sub event)
   /-- What it declares, as written. -/
   declares : List (DeclaredV records event caller)
-  commands : List (CommandV records event caller)
-  queries : List (QueryV records caller)
-  /-- The sources it lists: names and event types. -/
-  sources : List (String × Ty)
   machines : List (MachineV records event)
   reactions : List (ReactionV records event)
   invariants : Fun (Ty.fn [records] Ty.rules)
@@ -402,6 +398,33 @@ structure ServiceOf (Sub : Ty → Type) where
 
 /-- A service as `service` writes it, before `spec` sees the services and externals around it. -/
 abbrev ServiceDecl := ServiceOf SubscriptionDecl
+
+/-- The command it declares, if it is one. -/
+def DeclaredV.command? {r e c : Ty} : DeclaredV r e c → Option (CommandV r e c)
+  | .command x => some x
+  | _ => none
+
+/-- The query it declares, if it is one. -/
+def DeclaredV.query? {r e c : Ty} : DeclaredV r e c → Option (QueryV r c)
+  | .query x => some x
+  | _ => none
+
+/-- The source it lists, if it is one: name and event type. -/
+def DeclaredV.source? {r e c : Ty} : DeclaredV r e c → Option (String × Ty)
+  | .source n t => some (n, t)
+  | _ => none
+
+/-- The commands it declares, in the order written. -/
+def ServiceOf.commands {Sub : Ty → Type} (v : ServiceOf Sub) : List (CommandV v.records v.event v.caller) :=
+  v.declares.filterMap DeclaredV.command?
+
+/-- The queries it declares, in the order written. -/
+def ServiceOf.queries {Sub : Ty → Type} (v : ServiceOf Sub) : List (QueryV v.records v.caller) :=
+  v.declares.filterMap DeclaredV.query?
+
+/-- The sources it lists: names and event types. -/
+def ServiceOf.sources {Sub : Ty → Type} (v : ServiceOf Sub) : List (String × Ty) :=
+  v.declares.filterMap DeclaredV.source?
 
 /-- A service in a spec: each subscription with its source's owner, and what the spec's externals declare. -/
 structure ServiceV extends ServiceOf SubscriptionV where
@@ -436,7 +459,7 @@ def ServiceOf.sourceEntries {Sub : Ty → Type} (v : ServiceOf Sub) : List (Stri
 
 /-- The sources the external declares, each with its name as the owner: (owner, name, event type). -/
 def ExternalV.sourceEntries (x : ExternalV) : List (String × String × Ty) :=
-  x.declares.filterMap fun | .source n t => some (x.name, n, t) | _ => none
+  x.declares.filterMap fun d => d.source?.map fun (n, t) => (x.name, n, t)
 
 structure SpecV where
   services : List ServiceV
@@ -467,8 +490,7 @@ def DeclaredV.rank {r e c : Ty} : DeclaredV r e c → Nat
 def ServiceOf.canon {Sub : Ty → Type} (subs : ∀ {e : Ty}, List (Sub e) → List (Sub e)) (v : ServiceOf Sub) :
     ServiceOf Sub :=
   { v with subscribes := subs v.subscribes, declares := byNameThen (·.name) (·.rank) v.declares,
-           commands := byName (·.name) v.commands, queries := byName (·.name) v.queries,
-           sources := byName (·.1) v.sources, machines := byName (·.name) v.machines,
+           machines := byName (·.name) v.machines,
            reactions := byName (·.name) v.reactions, responses := byName (·.name) v.responses,
            scenarios := byName (·.name) v.scenarios }
 
@@ -482,7 +504,17 @@ def ExternalV.canon (x : ExternalV) : ExternalV := { x with declares := byNameTh
 
 theorem ServiceOf.mem_sourceEntries_canon {Sub : Ty → Type} {subs : ∀ {e : Ty}, List (Sub e) → List (Sub e)}
     {v : ServiceOf Sub} {y : String × String × Ty} : y ∈ (v.canon subs).sourceEntries ↔ y ∈ v.sourceEntries := by
-  simp [ServiceOf.sourceEntries, ServiceOf.canon]
+  simp [ServiceOf.sourceEntries, ServiceOf.sources, ServiceOf.canon]
+
+theorem ServiceOf.mem_commands_canon {Sub : Ty → Type} {subs : ∀ {e : Ty}, List (Sub e) → List (Sub e)}
+    {v : ServiceOf Sub} {x : CommandV v.records v.event v.caller} : x ∈ (v.canon subs).commands ↔ x ∈ v.commands := by
+  show x ∈ (byNameThen _ _ v.declares).filterMap DeclaredV.command? ↔ x ∈ v.declares.filterMap DeclaredV.command?
+  simp only [List.mem_filterMap, mem_byNameThen]
+
+theorem ServiceOf.mem_queries_canon {Sub : Ty → Type} {subs : ∀ {e : Ty}, List (Sub e) → List (Sub e)}
+    {v : ServiceOf Sub} {x : QueryV v.records v.caller} : x ∈ (v.canon subs).queries ↔ x ∈ v.queries := by
+  show x ∈ (byNameThen _ _ v.declares).filterMap DeclaredV.query? ↔ x ∈ v.declares.filterMap DeclaredV.query?
+  simp only [List.mem_filterMap, mem_byNameThen]
 
 theorem ExternalV.mem_sourceEntries_canon {x : ExternalV} {y : String × String × Ty} :
     y ∈ x.canon.sourceEntries ↔ y ∈ x.sourceEntries := by
