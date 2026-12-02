@@ -21,3 +21,11 @@
 {"kind":"Target.final","service":"sets","target":{"tag":"cascade"},"verdict":"Prove.proved"}
 {"kind":"Target.final","service":"sets","target":{"request":"set","tag":"effect"},"verdict":"Prove.proved"}
 {"kind":"Target.final","service":"sets","target":{"first":{"name":"set","payload":"(_)","request":"command"},"second":{"name":"set","payload":"(_)","request":"command"},"tag":"commute"},"verdict":"Prove.withinBounds"}
+{"assumes":["ids the service made are used only after they appeared on an out line"],"kind":"Prove.proved","service":"tags","step":"command go","target":{"request":"tag","tag":"effect"}}
+{"assumes":["ids the service made are used only after they appeared on an out line"],"kind":"Prove.proved","service":"tags","step":"command go","target":{"tag":"cascade"}}
+{"assumes":["ids the service made are used only after they appeared on an out line"],"kind":"Prove.proved","service":"tags","step":"command tag","target":{"tag":"cascade"}}
+{"assumes":["ids the service made are used only after they appeared on an out line"],"kind":"Prove.proved","service":"tags","step":"clock","target":{"tag":"cascade"}}
+{"assumes":["ids the service made are used only after they appeared on an out line"],"kind":"Prove.withinBounds","scope":{"bounds":[],"collectionsAtMost":2,"model":"model"},"service":"tags","step":"own command tag (_) and own command tag (_)","target":{"first":{"name":"tag","payload":"(_)","request":"command"},"second":{"name":"tag","payload":"(_)","request":"command"},"tag":"commute"}}
+{"kind":"Target.final","service":"tags","target":{"tag":"cascade"},"verdict":"Prove.proved"}
+{"kind":"Target.final","service":"tags","target":{"request":"tag","tag":"effect"},"verdict":"Prove.proved"}
+{"kind":"Target.final","service":"tags","target":{"first":{"name":"tag","payload":"(_)","request":"command"},"second":{"name":"tag","payload":"(_)","request":"command"},"tag":"commute"},"verdict":"Prove.withinBounds"}

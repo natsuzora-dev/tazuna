@@ -1,2 +1,3 @@
 prove m
 prove commute_bound
+prove commute_bag

@@ -1,19 +1,22 @@
 import Tazuna.Smt.CodeInjective
+import Tazuna.Smt.DecodeRel
 import Tazuna.Smt.Fire
 import Tazuna.Smt.Decide
 import Tazuna.Smt.Verdict
 import Tazuna.Semantics.StepReorder
 
 /-! What the commute questions compare, and what a comparison that holds says of the two results. Records and instance
-tables are compared by Gleam's `==` (`eqFn`), which reads bags and tables as multisets; the events two runs apply, the
-requests they send and the own effects they queue are compared as multisets of their codes, a request without its
-wire id, as `Step.Same` reads them. A multiset comparison names one slot of the two runs by an index variable the
-question leaves free (`witT`): that slot's item occurs as often in one run as in the other. The variable sits under the
-question's negation, so an unsat answer holds the comparison at every index, which is multiset equality, as cvc5 reads
-a bag disequality through one fresh element; and the comparison grows with the slots, not with their square. A
-comparison that holds gives the relation the results are compared by with every counter kept and the wire ids the
-runs sent matched one to one (`wire_match`); a request or own effect keeps kept functions, which one code fixes only
-with the unique sites `P` they are records of (`eff_same`, `pendingOf_alike`). -/
+tables are compared by Gleam's `==` (`eqFn`), which reads bags and tables as multisets; the events two runs apply and
+the requests they send, a request without its wire id, are compared as multisets of their values by `==` too, and the
+own effects they queue as multisets of their codes, as `Step.Same` reads them. A multiset comparison names one slot of
+the two runs by an index variable the question leaves free (`witT`): that slot's item occurs as often in one run as in
+the other, counted by the comparison's item equality. The variable sits under the question's negation, so an unsat
+answer holds the comparison at every index, which is multiset equality, as cvc5 reads a bag disequality through one
+fresh element; and the comparison grows with the slots, not with their square. Each item equality reads its items'
+codes as a relation `same` on codes does (`ItemsEq`), so what a comparison says depends on the codes alone, which no
+index variable changes. A comparison that holds gives the relation the results are compared by with every counter
+kept and the wire ids the runs sent matched one to one (`wire_match`); a request or own effect keeps kept functions,
+which one code fixes only with the unique sites `P` they are records of (`eff_same`, `pendingOf_alike`). -/
 
 namespace Tazuna.Smt
 
@@ -78,15 +81,31 @@ def indexHit (j : Term) : Nat → List (Slot 1) → Term
   | _, [] => .bool false
   | i, sl :: S => .or (.and sl.1 (.eq j (.int i))) (indexHit j (i + 1) S)
 
-/-- The multiset comparison of `A` and `B` at the index `j`: where the slot at index `j` among `A` then `B` is
-occupied, its item occurs as often among `A`'s occupied slots as among `B`'s. Under every index this is multiset
-equality of the items (`bags_perm`). -/
-def witT (j : Term) (A B : List (Slot 1)) : Term :=
-  match A ++ B with
+/-- A multiset comparison of two runs' slots: the item equality `eq` the question counts by, and the relation `same` on
+codes it reads (`ItemsEq`). -/
+structure CmpBag where
+  left : List (Slot 1)
+  right : List (Slot 1)
+  eq : Term → Term → Term
+  same : Val → Val → Bool
+
+/-- The multiset comparison at the index `j`: where the slot at index `j` among `left` then `right` is occupied, its
+item occurs as often among `left`'s occupied slots as among `right`'s, by `eq`. Under every index this is multiset
+equality of the items by `same` (`WitsOk`). -/
+def witT (j : Term) (b : CmpBag) : Term :=
+  match b.left ++ b.right with
   | [] => tt
   | s0 :: S =>
     let x := (indexItem j s0.2[0] 0 (s0 :: S)).share
-    .or (.not (indexHit j 0 (s0 :: S))) (.eq (countEqT .eq x A) (countEqT .eq x B))
+    .or (.not (indexHit j 0 (s0 :: S))) (.eq (countEqT b.eq x b.left) (countEqT b.eq x b.right))
+
+/-- The code of a value of the data type `t` read as the value's canonical term: codes of values `==` finds equal,
+and only those, read alike (`dataKey_eq`). -/
+def dataKey (L : Layout) (t : Ty) (z : Val) : Option ErlangTerm :=
+  if h : t.isData = true then (decodeV L t z).map fun x => Ty.canon t (Ty.down t h x) else none
+
+/-- Gleam's `==` on codes of values of the data type `t`. -/
+abbrev sameData (L : Layout) (t : Ty) : Val → Val → Bool := fun p q => decide (dataKey L t p = dataKey L t q)
 
 /-- The items of the slots whose flag holds in the model. -/
 def codesOf (M : Model) (S : List (Slot 1)) : List Val :=
@@ -198,34 +217,40 @@ theorem forall2_ones {α : Type} {R : α → Val → Prop} : {ys : List α} → 
     exact ⟨z :: zs, ⟨hz, h1⟩, ⟨rfl, h2⟩⟩
   | [], _ :: _, h | _ :: _, [], h => h.elim
 
-theorem countBy_cons (x y : Val) (l : List Val) :
-    countBy Val.beq x (y :: l) = (if Val.beq x y then 1 else 0) + countBy Val.beq x l := by
+theorem countBy_cons {α : Type} (f : α → α → Bool) (x y : α) (l : List α) :
+    countBy f x (y :: l) = (if f x y then 1 else 0) + countBy f x l := by
   unfold countBy
   rw [List.filter_cons]
   split <;> (simp; try omega)
 
-/-- How often an item occurs among the occupied slots, as `countEqT` with SMT-LIB's `=` counts it. -/
-theorem countEqT_codes (x : Term) : (S : List (Slot 1)) →
-    (countEqT .eq x S).denote M = .int (countBy Val.beq (x.denote M) (codesOf M S))
-  | [] => rfl
-  | (f, xs) :: S => by
+/-- The item equality `eq` reads the codes in `Z` as `same` reads them. -/
+def ItemsEq (M : Model) (eq : Term → Term → Term) (same : Val → Val → Bool) (Z : List Val) : Prop :=
+  ∀ a c : Term, a.denote M ∈ Z → c.denote M ∈ Z → (eq a c).denote M = .bool (same (a.denote M) (c.denote M))
+
+/-- SMT-LIB's `=` reads every code as `Val.beq` does. -/
+theorem itemsEq_eq (Z : List Val) : ItemsEq M .eq Val.beq Z := fun _ _ _ _ => rfl
+
+/-- How often an item occurs among the occupied slots, as `countEqT` with an item equality that reads their codes as
+`same` counts it. -/
+theorem countEqT_same {eq : Term → Term → Term} {same : Val → Val → Bool} {Z : List Val} (hI : ItemsEq M eq same Z)
+    {x : Term} (hx : x.denote M ∈ Z) : (S : List (Slot 1)) → (∀ y ∈ codesOf M S, y ∈ Z) →
+    (countEqT eq x S).denote M = .int (countBy same (x.denote M) (codesOf M S))
+  | [], _ => rfl
+  | (f, xs) :: S, hS => by
     obtain ⟨t, rfl⟩ := xs.one
-    have ih := countEqT_codes x S
-    simp only [countEqT, countT, List.map_cons, List.zipWith_cons_cons, sumT] at ih ⊢
     have hc : codesOf M ((f, ⟨[t], rfl⟩) :: S) =
         if (f.denote M).toBool then t.denote M :: codesOf M S else codesOf M S := by
       cases hb : (f.denote M).toBool <;> simp [codesOf, hb]
-    rw [hc]
+    rw [hc] at hS ⊢
+    have hS' : ∀ y ∈ codesOf M S, y ∈ Z := fun y hy => hS y (by split <;> simp [hy])
+    have ih := countEqT_same hI hx S hS'
+    simp only [countEqT, countT, List.map_cons, List.zipWith_cons_cons, sumT] at ih ⊢
     simp only [Term.denote, SlotItems.getElem_mk, List.getElem_cons_zero] at ih ⊢
     rw [ih]
     by_cases hb : (f.denote M).toBool = true
-    · simp only [hb, ↓reduceIte, Bool.true_and, countBy_cons]
-      show Val.int ((if (x.denote M == t.denote M) = true then Val.int 1 else Val.int 0).toInt + _) = _
-      cases he : Val.beq (x.denote M) (t.denote M)
-      · have he' : (x.denote M == t.denote M) = false := he
-        simp [he', Val.toInt]
-      · have he' : (x.denote M == t.denote M) = true := he
-        simp [he', Val.toInt]
+    · have ht : t.denote M ∈ Z := hS _ (by simp [hb])
+      simp only [hb, ↓reduceIte, Bool.true_and, countBy_cons, hI x t hx ht]
+      cases same (x.denote M) (t.denote M) <;> simp [Val.toBool, Val.toInt]
     · simp only [hb, Bool.false_eq_true, ↓reduceIte]
       simp only [Bool.not_eq_true] at hb
       simp only [Bool.false_and]
@@ -266,11 +291,23 @@ theorem indexHit_of {j : Term} {n : Nat} (hj : j.denote M = .int n) : (i : Nat) 
       simp only [hq, Bool.false_eq_true, ↓reduceIte]
       exact h2 d
 
-/-- Where the comparison holds at an index naming an occupied slot, that slot's item occurs as often among `A`'s
-occupied slots as among `B`'s. -/
-theorem witT_holds {j : Term} {n : Nat} (hj : j.denote M = .int n) {A B : List (Slot 1)} (h : Holds M (witT j A B))
-    {sl : Slot 1} (hs : (A ++ B)[n]? = some sl) (hf : Holds M sl.1) :
-    countBy Val.beq (sl.2[0].denote M) (codesOf M A) = countBy Val.beq (sl.2[0].denote M) (codesOf M B) := by
+/-- An occupied slot's item is among the slots' items. -/
+theorem item_mem_codesOf {S : List (Slot 1)} {sl : Slot 1} (hs : sl ∈ S) (hf : Holds M sl.1) :
+    sl.2[0].denote M ∈ codesOf M S :=
+  List.mem_filterMap.2 ⟨sl, hs, by simp [show (sl.1.denote M).toBool = true from hf]⟩
+
+theorem codesOf_append (A B : List (Slot 1)) : codesOf M (A ++ B) = codesOf M A ++ codesOf M B := by
+  simp [codesOf, List.filterMap_append]
+
+/-- Where the comparison holds at an index naming an occupied slot, and its item equality reads the items' codes as
+`same` does, that slot's item occurs as often among `left`'s occupied slots as among `right`'s, by `same`. -/
+theorem witT_holds {j : Term} {n : Nat} (hj : j.denote M = .int n) {b : CmpBag}
+    (hI : ItemsEq M b.eq b.same (codesOf M (b.left ++ b.right))) (h : Holds M (witT j b))
+    {sl : Slot 1} (hs : (b.left ++ b.right)[n]? = some sl) (hf : Holds M sl.1) :
+    countBy b.same (sl.2[0].denote M) (codesOf M b.left) = countBy b.same (sl.2[0].denote M) (codesOf M b.right) := by
+  have hmem : sl.2[0].denote M ∈ codesOf M (b.left ++ b.right) := item_mem_codesOf (List.mem_of_getElem? hs) hf
+  have hsub : ∀ {S}, S = b.left ∨ S = b.right → ∀ y ∈ codesOf M S, y ∈ codesOf M (b.left ++ b.right) := by
+    rintro S (rfl | rfl) y hy <;> rw [codesOf_append] <;> simp [hy]
   unfold witT at h
   split at h
   · rename_i he; rw [he] at hs; simp at hs
@@ -279,7 +316,10 @@ theorem witT_holds {j : Term} {n : Nat} (hj : j.denote M = .int n) {A B : List (
     obtain ⟨hh, hp⟩ := indexHit_of hj 0 (s0 :: S) sl (Nat.zero_le _) (by simpa using hs) hf
     simp only [holds_or, holds_not] at h
     have h := h.resolve_left fun h' => h' hh
-    simp only [Holds, Term.denote, countEqT_codes, Term.denote_share, hp, Val.toBool] at h
+    have hx : (indexItem j s0.2[0] 0 (s0 :: S)).share.denote M ∈ codesOf M (b.left ++ b.right) := by
+      rw [Term.denote_share, hp]; exact hmem
+    simp only [Holds, Term.denote, countEqT_same hI hx _ (hsub (.inl rfl)), countEqT_same hI hx _ (hsub (.inr rfl)),
+      Term.denote_share, hp, Val.toBool] at h
     have h' : Val.beq (.int _) (.int _) = true := h
     simpa [Val.beq, natCast_beq] using h'
 
@@ -318,20 +358,40 @@ theorem mem_codesOf {S : List (Slot 1)} {y : Val} (h : y ∈ codesOf M S) :
   · simp only [hb, ↓reduceIte, Option.some.injEq] at hy; exact ⟨hb, hy⟩
   · simp [hb] at hy
 
-theorem codesOf_append (A B : List (Slot 1)) : codesOf M (A ++ B) = codesOf M A ++ codesOf M B := by
-  simp [codesOf, List.filterMap_append]
-
-/-- Slots whose items are not the same multiset have an occupied slot, among both lists', whose item occurs a
-different number of times in each. -/
-theorem mismatch_of {A B : List (Slot 1)} (h : ¬ (codesOf M A).Perm (codesOf M B)) :
+/-- Slots whose items an item of either occurs in a different number of times, by `same`, have an occupied slot, among
+both lists', whose item does. -/
+theorem mismatch_of {A B : List (Slot 1)} {same : Val → Val → Bool}
+    (h : ¬ ∀ y ∈ codesOf M A ++ codesOf M B, countBy same y (codesOf M A) = countBy same y (codesOf M B)) :
     ∃ (n : Nat) (sl : Slot 1), (A ++ B)[n]? = some sl ∧ Holds M sl.1 ∧
-      countBy Val.beq (sl.2[0].denote M) (codesOf M A) ≠ countBy Val.beq (sl.2[0].denote M) (codesOf M B) := by
-  rw [perm_of_counts] at h
+      countBy same (sl.2[0].denote M) (codesOf M A) ≠ countBy same (sl.2[0].denote M) (codesOf M B) := by
   simp only [Classical.not_forall] at h
   obtain ⟨y, hy, hne⟩ := h
   rw [← codesOf_append] at hy
   obtain ⟨n, sl, hs, hf, rfl⟩ := mem_codesOf hy
   exact ⟨n, sl, hs, hf, hne⟩
+
+/-- Codes that each code of either list occurs as often in as in the other, read through `g`, are the same multiset
+once read through `g`. -/
+theorem perm_keys {β : Type} [DecidableEq β] (g : Val → β) {ys zs : List Val}
+    (h : ∀ y ∈ ys ++ zs, countBy (fun p q => decide (g p = g q)) y ys = countBy (fun p q => decide (g p = g q)) y zs) :
+    (ys.map g).Perm (zs.map g) := by
+  have hc : ∀ (y : Val) (l : List Val), countBy (fun p q => decide (g p = g q)) y l = (l.map g).count (g y) := fun y l => by
+    rw [countBy, List.count, List.countP_map, List.countP_eq_length_filter]
+    congr 1
+    apply List.filter_congr
+    intro z _
+    rw [Bool.eq_iff_iff, decide_eq_true_iff, Function.comp_apply, beq_iff_eq]
+    exact ⟨Eq.symm, Eq.symm⟩
+  rw [List.perm_iff_count]
+  intro c
+  by_cases hm : ∃ y ∈ ys ++ zs, g y = c
+  · obtain ⟨y, hy, rfl⟩ := hm
+    rw [← hc, ← hc]; exact h y hy
+  · simp only [List.mem_append, not_exists, not_and] at hm
+    rw [List.count_eq_zero_of_not_mem fun hc' => by
+          obtain ⟨y, hy, e⟩ := List.mem_map.1 hc'; exact hm y (.inl hy) e,
+        List.count_eq_zero_of_not_mem fun hc' => by
+          obtain ⟨y, hy, e⟩ := List.mem_map.1 hc'; exact hm y (.inr hy) e]
 
 /-- The items of occupied slots that read only variables below `k` are the same in two models that differ only in
 the variables from `k` on. -/
@@ -378,25 +438,66 @@ theorem perm_codes {A B : List (Slot 1)} {svA svB : List (Bool × List Val)} {ys
   rwa [← codesOf_eq hA hhA, ← codesOf_eq hB hhB]
 
 /-- Items whose codes are the same as multisets relate as multisets, where items of one code relate. -/
-theorem multi_of_codes {α β : Type} {R : α → Val → Prop} {R' : β → Val → Prop} {r : α → β → Prop}
-    (hr : ∀ x y z, R x z → R' y z → r x y) {xs : List α} {ys : List β} {zs zs' : List Val}
+theorem multi_of_codes {α β δ : Type} {R : α → δ → Prop} {R' : β → δ → Prop} {r : α → β → Prop}
+    (hr : ∀ x y z, R x z → R' y z → r x y) {xs : List α} {ys : List β} {zs zs' : List δ}
     (hx : Forall2 R xs zs) (hz : zs.Perm zs') (hy : Forall2 R' ys zs') : Multi r xs ys := by
   obtain ⟨ys', hp, h'⟩ := forall2_perm hz.symm hy
   exact ⟨ys', forall2_imp (fun x y ⟨z, h1, h2⟩ => hr x y z h1 h2) (forall2_comp hx (forall2_flip h')), hp⟩
 
-/-- Event slots whose occupied items are the same multiset hold events that are the same as multisets. -/
-theorem events_multi {v : ServiceV} {S S' : List (Slot 1)} {evs evs' : List v.event.den0}
-    (h : EventsRel M L S evs) (h' : EventsRel M L S' evs')
-    (he : (codesOf M (shareSlots S)).Perm (codesOf M (shareSlots S'))) :
+theorem forall2_keys {α δ : Type} {R : α → Val → Prop} (g : Val → δ) : {xs : List α} → {zs : List Val} →
+    Forall2 R xs zs → Forall2 (fun x k => ∃ z, R x z ∧ g z = k) xs (zs.map g)
+  | [], [], _ => trivial
+  | _ :: _, _ :: _, ⟨h, hs⟩ => ⟨⟨_, h, rfl⟩, forall2_keys g hs⟩
+  | [], _ :: _, h | _ :: _, [], h => h.elim
+
+theorem dataKey_of {t : Ty} (hc : t.comparable = true) {X : t.den} {z : Val} (hX : RelV L t X z) :
+    dataKey L t z = some (Ty.canon t (Ty.down t (Ty.isData_of_comparable t hc) X)) := by
+  obtain ⟨Y, hY, hrel⟩ := decode_of_relV hc hX
+  have hd := Ty.isData_of_comparable t hc
+  simp only [dataKey, hd, ↓reduceDIte, hY, Option.map_some, Option.some.injEq]
+  exact Ty.canonBy_rel (R := PartialBijection.refl) (fun {c c'} h => (h : c = c') ▸ rfl) rfl t _ _
+    (Ty.rel0_down hd hrel)
+
+/-- Codes of two values read alike exactly where Gleam's `==` finds the values equal. -/
+theorem sameData_eq {t : Ty} (hc : t.comparable = true) {X Y : t.den} {za zb : Val} (hX : RelV L t X za)
+    (hY : RelV L t Y zb) : sameData L t za zb = Ty.deq t X Y := by
+  have hd := Ty.isData_of_comparable t hc
+  simp only [sameData, dataKey_of hc hX, dataKey_of hc hY, Ty.deq_down hd]
+  rw [Bool.eq_iff_iff, decide_eq_true_iff, Option.some.injEq]
+  exact (Ty.canon_iff t hc _ _).symm
+
+/-- Gleam's `==` reads codes of values as `sameData` does. -/
+theorem itemsEq_data {t : Ty} (hc : t.comparable = true) {eq : Term → Term → Term} (heq : EqOk M L t eq)
+    {Z : List Val} (hZ : ∀ z ∈ Z, ∃ X, RelV L t X z) : ItemsEq M eq (sameData L t) Z := fun a c ha hc' => by
+  obtain ⟨X, hX⟩ := hZ _ ha
+  obtain ⟨Y, hY⟩ := hZ _ hc'
+  rw [heq X Y a c hX hY, sameData_eq hc hX hY]
+
+/-- Values whose codes read alike are the same value, read as `==` reads it. -/
+theorem relV_of_key {t : Ty} (hc : t.comparable = true) {X Y : t.den} {za zb : Val} (hX : RelV L t X za)
+    (hY : RelV L t Y zb) (he : dataKey L t za = dataKey L t zb) : Ty.relV PartialBijection.refl t X Y := by
+  have hd := Ty.isData_of_comparable t hc
+  have hq : Ty.deq t X Y = true := by rw [← sameData_eq hc hX hY]; simp [sameData, he]
+  rw [Ty.deq_down hd] at hq
+  rw [← Ty.up_down t hd X, ← Ty.up_down t hd Y]
+  exact Ty.relV_up_of hd (Ty.rel0_deq_right hc (Ty.rel0_refl t hc _) hq)
+
+/-- Event slots whose occupied items occur alike, by `==`, hold events that are the same as multisets. -/
+theorem events_multi {v : ServiceV} (hc : v.event.comparable = true) {S S' : List (Slot 1)}
+    {evs evs' : List v.event.den0} (h : EventsRel M L S evs) (h' : EventsRel M L S' evs')
+    (he : ∀ y ∈ codesOf M (shareSlots S) ++ codesOf M (shareSlots S'),
+      countBy (sameData L v.event) y (codesOf M (shareSlots S)) =
+        countBy (sameData L v.event) y (codesOf M (shareSlots S'))) :
     Multi (Ty.rel0 PartialBijection.refl v.event) evs evs' := by
   obtain ⟨sv, hS, hh⟩ := h
   obtain ⟨sv', hS', hh'⟩ := h'
   obtain ⟨zs, hz, hzo⟩ := forall2_ones hh
   obtain ⟨zs', hz', hzo'⟩ := forall2_ones hh'
+  rw [codesOf_eq (slotsDen_share hS) hzo, codesOf_eq (slotsDen_share hS') hzo'] at he
   have hm := multi_of_codes (r := fun a b => Ty.rel0 PartialBijection.refl v.event (Ty.down _ v.event_data a)
-      (Ty.down _ v.event_data b)) (fun x y z h1 h2 =>
-      rel0_same v.event_data (by rwa [Ty.up_down]) (by rwa [Ty.up_down])) hz
-      (perm_codes (slotsDen_share hS) (slotsDen_share hS') hzo hzo' he) hz'
+      (Ty.down _ v.event_data b)) (fun _ _ _ ⟨_, h1, e1⟩ ⟨_, h2, e2⟩ =>
+      Ty.rel0_down v.event_data (relV_of_key hc h1 h2 (e1.trans e2.symm)))
+      (forall2_keys (dataKey L v.event) hz) (perm_keys (dataKey L v.event) he) (forall2_keys (dataKey L v.event) hz')
   exact Multi.of_map (fun a b h => by simpa [Ty.down_up] using h) hm
 
 /-- Two stored values whose terms Gleam's `==` finds equal are the same value, read as `==` reads it. -/
@@ -597,32 +698,79 @@ theorem eff_same {P : List AnySite} (hP : SitesUnique P) {e : Ty} {x y : EffectV
       | _ => exact hh'.elim
     | _ => exact hh.elim
 
+/-- The entries of a pending table's slots, read without their wire ids, are codes of pending entries. -/
+theorem news_entries {e : Ty} {shs : List (PendingShape e)} {zs : List ((Ty.dsl .fresh []).den × (pendingEntry shs).den)}
+    {sv : List (Bool × List Val)} {sv' : List (Bool × List Val)}
+    (hh : Holds2 (ETab L (.dsl .fresh []) (pendingEntry shs)) zs sv)
+    (h2 : Forall2 (fun vs vs' => ∃ a b, vs = [a, b] ∧ vs' = [b]) (occupied sv) (occupied sv')) :
+    ∃ es, Forall2 (fun z e => RelV L (pendingEntry shs) z.2 e) zs es ∧ Holds2 (fun z vs => vs = [z]) es sv' :=
+  forall2_ones (forall2_imp (fun _ _ ⟨vs, ⟨ka, ea, e1, _, hea⟩, ⟨a, b, e2, e3⟩⟩ => by
+    rw [e1, List.cons.injEq, List.cons.injEq] at e2
+    obtain ⟨-, rfl, -⟩ := e2
+    exact ⟨_, e3, hea⟩) (forall2_comp hh h2))
+
+/-- The requests two runs send, read without their wire ids, are codes of pending entries. -/
+theorem news_codes {e : Ty} {shs : List (PendingShape e)} {ds : List (String × ExternalDeclaredV)}
+    {A C : List PendingSlot} {effsA effsC : List (Requester × EffectV e)} {nA nC : Nat}
+    (hA : NewsRel M L shs ds A effsA nA) (hC : NewsRel M L shs ds C effsC nC) :
+    ∀ z ∈ codesOf M (shareSlots (seconds (A.map (·.slot))) ++ shareSlots (seconds (C.map (·.slot)))),
+      ∃ X, RelV L (pendingEntry shs) X z := by
+  have one {A : List PendingSlot} {effs : List (Requester × EffectV e)} {n : Nat} (h : NewsRel M L shs ds A effs n) :
+      ∀ z ∈ codesOf M (shareSlots (seconds (A.map (·.slot)))), ∃ X, RelV L (pendingEntry shs) X z := by
+    obtain ⟨sv, zs, hS, -, hh, -⟩ := h
+    obtain ⟨sv', hS', h2⟩ := seconds_den hS
+    obtain ⟨es, hz, he⟩ := news_entries hh h2
+    rw [codesOf_eq (slotsDen_share hS') he]
+    intro z hzm
+    obtain ⟨y, -, hy⟩ := forall2_mem_right hz z hzm
+    exact ⟨_, hy⟩
+  intro z hz
+  rw [codesOf_append] at hz
+  rcases List.mem_append.1 hz with hz | hz
+  · exact one hA z hz
+  · exact one hC z hz
+
+/-- The events two runs apply are codes of events. -/
+theorem events_codes {v : ServiceV} {S S' : List (Slot 1)} {evs evs' : List v.event.den0} (h : EventsRel M L S evs)
+    (h' : EventsRel M L S' evs') : ∀ z ∈ codesOf M (shareSlots S ++ shareSlots S'), ∃ X, RelV L v.event X z := by
+  have one {S : List (Slot 1)} {evs : List v.event.den0} (h : EventsRel M L S evs) :
+      ∀ z ∈ codesOf M (shareSlots S), ∃ X, RelV L v.event X z := by
+    obtain ⟨sv, hS, hh⟩ := h
+    obtain ⟨zs, hz, hzo⟩ := forall2_ones hh
+    rw [codesOf_eq (slotsDen_share hS) hzo]
+    intro z hzm
+    obtain ⟨X, -, hX⟩ := forall2_mem_right hz z hzm
+    exact ⟨X, hX⟩
+  intro z hz
+  rw [codesOf_append] at hz
+  rcases List.mem_append.1 hz with hz | hz
+  · exact one h z hz
+  · exact one h' z hz
+
 /-- News slots whose occupied items are the same multiset, read without their wire ids, hold requests written from the first wire ids `nA`
 and `nC` that are alike as multisets. -/
-theorem news_multi {e : Ty} {shs : List (PendingShape e)} {ds : List (String × ExternalDeclaredV)} {A C : List PendingSlot}
+theorem news_multi {e : Ty} {shs : List (PendingShape e)} (hc : (pendingEntry shs).comparable = true)
+    {ds : List (String × ExternalDeclaredV)} {A C : List PendingSlot}
     {effsA effsC : List (Requester × EffectV e)} {nA nC : Nat} (hA : NewsRel M L shs ds A effsA nA)
     (hC : NewsRel M L shs ds C effsC nC)
-    (h : (codesOf M (shareSlots (seconds (A.map (·.slot))))).Perm (codesOf M (shareSlots (seconds (C.map (·.slot)))))) :
+    (h : ∀ y ∈ codesOf M (shareSlots (seconds (A.map (·.slot)))) ++ codesOf M (shareSlots (seconds (C.map (·.slot)))),
+      countBy (sameData L (pendingEntry shs)) y (codesOf M (shareSlots (seconds (A.map (·.slot))))) =
+        countBy (sameData L (pendingEntry shs)) y (codesOf M (shareSlots (seconds (C.map (·.slot)))))) :
     ∃ psA psC, Forall2 (Step.Writes ds) (effsA.zipIdx nA) psA ∧ Forall2 (Step.Writes ds) (effsC.zipIdx nC) psC ∧
       Multi (PendingAlike PartialBijection.refl) psA psC := by
   obtain ⟨svA, zsA, hSA, -, hhA, xsA, hpA, hqA⟩ := hA
   obtain ⟨svC, zsC, hSC, -, hhC, xsC, hpC, hqC⟩ := hC
-  have entries {zs : List ((Ty.dsl .fresh []).den × (pendingEntry shs).den)} {sv : List (Bool × List Val)}
-      {sv' : List (Bool × List Val)} (hh : Holds2 (ETab L (.dsl .fresh []) (pendingEntry shs)) zs sv)
-      (h2 : Forall2 (fun vs vs' => ∃ a b, vs = [a, b] ∧ vs' = [b]) (occupied sv) (occupied sv')) :
-      ∃ es, Forall2 (fun z e => RelV L (pendingEntry shs) z.2 e) zs es ∧ Holds2 (fun z vs => vs = [z]) es sv' :=
-    forall2_ones (forall2_imp (fun _ _ ⟨vs, ⟨ka, ea, e1, _, hea⟩, ⟨a, b, e2, e3⟩⟩ => by
-      rw [e1, List.cons.injEq, List.cons.injEq] at e2
-      obtain ⟨-, rfl, -⟩ := e2
-      exact ⟨_, e3, hea⟩) (forall2_comp hh h2))
+  have entries := @news_entries L e shs
   obtain ⟨svA', hSA', h2A⟩ := seconds_den hSA
   obtain ⟨svC', hSC', h2C⟩ := seconds_den hSC
   obtain ⟨esA, hzA, heA⟩ := entries hhA h2A
   obtain ⟨esC, hzC, heC⟩ := entries hhC h2C
+  rw [codesOf_eq (slotsDen_share hSA') heA, codesOf_eq (slotsDen_share hSC') heC] at h
   have hz : Multi (fun zA zC => Ty.relV PartialBijection.refl (pendingEntry shs) zA.2 zC.2) zsA zsC :=
     multi_of_codes (r := fun zA zC => Ty.relV PartialBijection.refl (pendingEntry shs) zA.2 zC.2)
-      (fun _ _ _ h1 h2 => relV_same _ (pendingEntry_data shs) h1 h2) hzA
-      (perm_codes (slotsDen_share hSA') (slotsDen_share hSC') heA heC h) hzC
+      (fun _ _ _ ⟨_, h1, e1⟩ ⟨_, h2, e2⟩ => relV_of_key hc h1 h2 (e1.trans e2.symm))
+      (forall2_keys (dataKey L (pendingEntry shs)) hzA) (perm_keys (dataKey L (pendingEntry shs)) h)
+      (forall2_keys (dataKey L (pendingEntry shs)) hzC)
   let pend (y : (Ty.dsl .fresh []).den × (pendingEntry shs).den) : Step.Pending e := pendingOf shs y.1 y.2
   obtain ⟨psA, hpsA, hwA⟩ := forall2_perm_left hpA (forall2_map_right pend (fun _ _ h => h.2) hqA)
   obtain ⟨psC, hpsC, hwC⟩ := forall2_perm_left hpC (forall2_map_right pend (fun _ _ h => h.2) hqC)
