@@ -77,11 +77,21 @@ inductive Sym where
   | unknown
 deriving DecidableEq, Repr
 
+/-- The operator's SMT-LIB symbol. -/
+def Op1.text : Op1 → String
+  | .not => "not" | .len => "str.len"
+
+/-- The operator's SMT-LIB symbol. -/
+def Op2.text : Op2 → String
+  | .and => "and" | .or => "or" | .eq => "=" | .lt => "<" | .le => "<=" | .add => "+" | .sub => "-" | .mul => "*"
+  | .div => "div" | .mod => "mod" | .cat => "str.++" | .slt => "str.<"
+
+/-- Each symbol a term prints, with what it stands for; `classify_op1` and `classify_op2` fail to build where an operator
+is missing. -/
 def symbols : List (String × Sym) :=
-  [("not", .op1 .not), ("str.len", .op1 .len), ("and", .op2 .and), ("or", .op2 .or), ("=", .op2 .eq),
-   ("<", .op2 .lt), ("<=", .op2 .le), ("+", .op2 .add), ("-", .op2 .sub), ("*", .op2 .mul), ("div", .op2 .div),
-   ("mod", .op2 .mod), ("str.++", .op2 .cat), ("str.<", .op2 .slt), ("ite", .ite), ("true", .lit true), ("false", .lit false),
-   ("_", .under), ("is", .is)]
+  ([.not, .len] : List Op1).map (fun o => (o.text, .op1 o)) ++
+    ([.and, .or, .eq, .lt, .le, .add, .sub, .mul, .div, .mod, .cat, .slt] : List Op2).map (fun o => (o.text, .op2 o)) ++
+    [("ite", .ite), ("true", .lit true), ("false", .lit false), ("_", .under), ("is", .is)]
 
 -- A symbol the table does not list is unknown, which the default says.
 set_option linter.tazuna.silentDefault false in
@@ -100,23 +110,23 @@ def Op2.mk : Op2 → STerm → STerm → STerm
 mutual
 def STerm.toSExp : STerm → SExp
   | .var n => .sym (Name.var n).text
-  | .int n => if 0 ≤ n then .num n.toNat else .list [.sym "-", .num n.natAbs]
+  | .int n => if 0 ≤ n then .num n.toNat else .list [.sym Op2.sub.text, .num n.natAbs]
   | .str s => .str s.1
   | .bool b => .sym (if b then "true" else "false")
-  | .not a => .list [.sym "not", a.toSExp]
-  | .len a => .list [.sym "str.len", a.toSExp]
-  | .and a b => .list [.sym "and", a.toSExp, b.toSExp]
-  | .or a b => .list [.sym "or", a.toSExp, b.toSExp]
-  | .eq a b => .list [.sym "=", a.toSExp, b.toSExp]
-  | .lt a b => .list [.sym "<", a.toSExp, b.toSExp]
-  | .le a b => .list [.sym "<=", a.toSExp, b.toSExp]
-  | .add a b => .list [.sym "+", a.toSExp, b.toSExp]
-  | .sub a b => .list [.sym "-", a.toSExp, b.toSExp]
-  | .mul a b => .list [.sym "*", a.toSExp, b.toSExp]
-  | .div a b => .list [.sym "div", a.toSExp, b.toSExp]
-  | .mod a b => .list [.sym "mod", a.toSExp, b.toSExp]
-  | .cat a b => .list [.sym "str.++", a.toSExp, b.toSExp]
-  | .slt a b => .list [.sym "str.<", a.toSExp, b.toSExp]
+  | .not a => .list [.sym Op1.not.text, a.toSExp]
+  | .len a => .list [.sym Op1.len.text, a.toSExp]
+  | .and a b => .list [.sym Op2.and.text, a.toSExp, b.toSExp]
+  | .or a b => .list [.sym Op2.or.text, a.toSExp, b.toSExp]
+  | .eq a b => .list [.sym Op2.eq.text, a.toSExp, b.toSExp]
+  | .lt a b => .list [.sym Op2.lt.text, a.toSExp, b.toSExp]
+  | .le a b => .list [.sym Op2.le.text, a.toSExp, b.toSExp]
+  | .add a b => .list [.sym Op2.add.text, a.toSExp, b.toSExp]
+  | .sub a b => .list [.sym Op2.sub.text, a.toSExp, b.toSExp]
+  | .mul a b => .list [.sym Op2.mul.text, a.toSExp, b.toSExp]
+  | .div a b => .list [.sym Op2.div.text, a.toSExp, b.toSExp]
+  | .mod a b => .list [.sym Op2.mod.text, a.toSExp, b.toSExp]
+  | .cat a b => .list [.sym Op2.cat.text, a.toSExp, b.toSExp]
+  | .slt a b => .list [.sym Op2.slt.text, a.toSExp, b.toSExp]
   | .ite c a b => .list [.sym "ite", c.toSExp, a.toSExp, b.toSExp]
   | .ctor d k [] => .sym (Name.ctor d k).text
   | .ctor d k (a :: as) => .list (.sym (Name.ctor d k).text :: STerm.toSExps (a :: as))
@@ -228,11 +238,12 @@ theorem Name.read_chars (nm : Name) : Name.read nm.chars = some nm := by
 theorem classify_name (nm : Name) : classify nm.text = .name nm := by
   simp [classify, Name.text, String.toList_ofList, Name.read_chars]
 
-theorem classify_fixed : classify "not" = .op1 .not ∧ classify "str.len" = .op1 .len ∧ classify "and" = .op2 .and ∧
-    classify "or" = .op2 .or ∧ classify "=" = .op2 .eq ∧ classify "<" = .op2 .lt ∧ classify "<=" = .op2 .le ∧
-    classify "+" = .op2 .add ∧ classify "-" = .op2 .sub ∧ classify "*" = .op2 .mul ∧ classify "div" = .op2 .div ∧
-    classify "mod" = .op2 .mod ∧ classify "str.++" = .op2 .cat ∧ classify "str.<" = .op2 .slt ∧ classify "ite" = .ite ∧
-    classify "true" = .lit true ∧ classify "false" = .lit false ∧ classify "_" = .under ∧ classify "is" = .is := by
+theorem classify_op1 (o : Op1) : classify o.text = .op1 o := by cases o <;> decide
+
+theorem classify_op2 (o : Op2) : classify o.text = .op2 o := by cases o <;> decide
+
+theorem classify_fixed : classify "ite" = .ite ∧ classify "true" = .lit true ∧ classify "false" = .lit false ∧
+    classify "_" = .under ∧ classify "is" = .is := by
   decide
 
 mutual
@@ -242,16 +253,16 @@ theorem STerm.ofSExp_toSExp : (t : STerm) → STerm.ofSExp t.toSExp = some t
   | .int n => by
     by_cases h : 0 ≤ n
     · simp [STerm.toSExp, STerm.ofSExp, h]; omega
-    · simp [STerm.toSExp, STerm.ofSExp, h, classify_fixed]; omega
+    · simp [STerm.toSExp, STerm.ofSExp, h, classify_op2]; omega
   | .str s => by simp [STerm.toSExp, STerm.ofSExp, Str.of?_val]
   | .bool b => by cases b <;> simp [STerm.toSExp, STerm.ofSExp, classify_fixed]
   | .not a => by
-    simp [STerm.toSExp, STerm.ofSExp, classify_fixed, STerm.ofSExp_toSExp a, Op1.mk]
+    simp [STerm.toSExp, STerm.ofSExp, classify_op1, STerm.ofSExp_toSExp a, Op1.mk]
   | .len a => by
-    simp [STerm.toSExp, STerm.ofSExp, classify_fixed, STerm.ofSExp_toSExp a, Op1.mk]
+    simp [STerm.toSExp, STerm.ofSExp, classify_op1, STerm.ofSExp_toSExp a, Op1.mk]
   | .and a b | .or a b | .eq a b | .lt a b | .le a b | .add a b | .sub a b | .mul a b
   | .div a b | .mod a b | .cat a b | .slt a b => by
-    simp [STerm.toSExp, STerm.ofSExp, classify_fixed, STerm.ofSExp_toSExp a, STerm.ofSExp_toSExp b, Op2.mk]
+    simp [STerm.toSExp, STerm.ofSExp, classify_op2, STerm.ofSExp_toSExp a, STerm.ofSExp_toSExp b, Op2.mk]
   | .ite c a b => by
     simp [STerm.toSExp, STerm.ofSExp, classify_fixed, STerm.ofSExp_toSExp c, STerm.ofSExp_toSExp a,
       STerm.ofSExp_toSExp b]
@@ -358,28 +369,30 @@ theorem simpleSym_name (nm : Name) : simpleSym nm.text = true := by
       show isDigit 'u' = false from by decide, show isSymChar 'u' = true from by decide] <;>
     first | exact ⟨hd _, hd _, hd _⟩ | exact ⟨hd _, hd _⟩ | exact hd _
 
-theorem simpleSym_fixed : simpleSym "not" ∧ simpleSym "str.len" ∧ simpleSym "and" ∧ simpleSym "or" ∧ simpleSym "=" ∧
-    simpleSym "<" ∧ simpleSym "<=" ∧ simpleSym "+" ∧ simpleSym "-" ∧ simpleSym "*" ∧ simpleSym "div" ∧
-    simpleSym "mod" ∧ simpleSym "str.++" ∧ simpleSym "str.<" ∧ simpleSym "ite" ∧ simpleSym "true" ∧ simpleSym "false" ∧
-    simpleSym "_" ∧ simpleSym "is" := by decide
+theorem simpleSym_op1 (o : Op1) : simpleSym o.text := by cases o <;> decide
+
+theorem simpleSym_op2 (o : Op2) : simpleSym o.text := by cases o <;> decide
+
+theorem simpleSym_fixed : simpleSym "ite" ∧ simpleSym "true" ∧ simpleSym "false" ∧ simpleSym "_" ∧ simpleSym "is" := by
+  decide
 
 mutual
 theorem STerm.toSExp_ok : (t : STerm) → t.toSExp.ok = true
   | .var n => by simp [STerm.toSExp, SExp.ok, simpleSym_name]
   | .ref i => by simp [STerm.toSExp, SExp.ok, simpleSym_name]
   | .int n => by
-    by_cases h : 0 ≤ n <;> simp [STerm.toSExp, SExp.ok, SExp.oks, h, simpleSym_fixed]
+    by_cases h : 0 ≤ n <;> simp [STerm.toSExp, SExp.ok, SExp.oks, h, simpleSym_op2]
   | .str s => by simpa [STerm.toSExp, SExp.ok] using s.2
   | .bool b => by cases b <;> simp [STerm.toSExp, SExp.ok, simpleSym_fixed]
   | .not a | .len a => by
-    simp [STerm.toSExp, SExp.ok, SExp.oks, simpleSym_fixed, STerm.toSExp_ok a]
+    simp [STerm.toSExp, SExp.ok, SExp.oks, simpleSym_op1, STerm.toSExp_ok a]
   | .is d k a => by
     simp [STerm.toSExp, SExp.ok, SExp.oks, simpleSym_fixed, simpleSym_name, STerm.toSExp_ok a]
   | .sel d k j a => by
     simp [STerm.toSExp, SExp.ok, SExp.oks, simpleSym_name, STerm.toSExp_ok a]
   | .and a b | .or a b | .eq a b | .lt a b | .le a b | .add a b | .sub a b | .mul a b
   | .div a b | .mod a b | .cat a b | .slt a b => by
-    simp [STerm.toSExp, SExp.ok, SExp.oks, simpleSym_fixed, STerm.toSExp_ok a, STerm.toSExp_ok b]
+    simp [STerm.toSExp, SExp.ok, SExp.oks, simpleSym_op2, STerm.toSExp_ok a, STerm.toSExp_ok b]
   | .ite c a b => by
     simp [STerm.toSExp, SExp.ok, SExp.oks, simpleSym_fixed, STerm.toSExp_ok c, STerm.toSExp_ok a,
       STerm.toSExp_ok b]
