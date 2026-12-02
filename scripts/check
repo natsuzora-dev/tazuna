@@ -15,6 +15,25 @@ if [ -n "$unlinted" ]; then
   echo "These Lean modules import no tazuna module, so the linters skip them. Import Tazuna.Linter: $unlinted"
   exit 1
 fi
+# Axioms' axiom and reach checks see only the modules it imports, so every module is imported by it, directly or not.
+unimported=$(cd lean && { find Tazuna -name '*.lean'; grep -r '^import Tazuna\.' Tazuna --include='*.lean'; } | awk '
+  /:import / { split($0, p, ":import "); f = p[1]; sub(/\.lean$/, "", f); gsub("/", ".", f); deps[f] = deps[f] " " p[2]; next }
+  { m = $0; sub(/\.lean$/, "", m); gsub("/", ".", m); all[m] = 1 }
+  END {
+    seen["Tazuna.Axioms"] = 1; todo = "Tazuna.Axioms"
+    while (todo != "") {
+      n = split(todo, q, " "); todo = ""
+      for (i = 1; i <= n; i++) {
+        k = split(deps[q[i]], d, " ")
+        for (j = 1; j <= k; j++) if (!(d[j] in seen)) { seen[d[j]] = 1; todo = todo " " d[j] }
+      }
+    }
+    for (m in all) if (!(m in seen)) print m
+  }')
+if [ -n "$unimported" ]; then
+  echo "Tazuna/Axioms.lean does not import these modules, so its checks skip them. Import them: $unimported"
+  exit 1
+fi
 scripts/layers
 # A file a later run reads is written whole (Smt.writeWhole), so a killed or concurrent run never leaves part of one.
 writers=$(grep -rnE 'IO\.FS\.(writeFile|writeBinFile|withFile|Handle\.mk)' lean/Tazuna lean/*.lean |
