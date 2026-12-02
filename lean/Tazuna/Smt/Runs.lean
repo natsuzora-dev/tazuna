@@ -5,7 +5,7 @@ import Tazuna.Smt.Cover
 inputs starts. Each step of such a run keeps the run's invariants (wire ids below the next, names below the counter,
 the program's sites, instances in the step's form), and a cascade starts (`Step.begins`) with what a commute question
 assumes of its state (`begins_keeps`). Its waiting own effects are coded wherever the step that starts it is within
-the slots (`begins_coded`): the step's encoding relates each own effect its events or timers queue to a value, and a
+the bounds (`begins_coded`): the step's encoding relates each own effect its events or timers queue to a value, and a
 step line that reads proved, or within the bounds where the step fits, makes the encoding speak for the step. A clock
 line fires one timer, the one it names, so its timers leave no order to check. -/
 
@@ -58,9 +58,9 @@ theorem run_keeps (c : CheckedSpec) (hv : v ∈ c.spec.services) {xs : List (Inp
     run_keys c.T _ (Step.init_keys c.T (fun m hm => ((c.checked v hv).keys m hm).2) (c.checked v hv).idle) xs⟩
 
 /-- Every own effect a cascade starts with is coded, where the step that starts it begins at a state and an input
-within the slots and its input kind's step line reads proved, or within the bounds and the step stays within the slots
-(`StepFits`): the bound question or the scope makes the step stay within the slots, and there its encoding relates each
-own effect its events or timers queue to a value. -/
+within the bounds and its input kind's step line reads proved, or reads within the bounds and the step stays within
+them (`StepFits`): the bound question or the scope makes the step stay within the bounds, and there its encoding
+relates each own effect its events or timers queue to a value. -/
 theorem begins_coded {P : List AnySite} {T : List TypeDecl} (chk : Checked P T v)
     (senv : ServiceEnv L v (shapes v)) {s : State v} {x : Input v}
     (hq : ∀ inp ∈ proveInputs v (shapes v) senv.nT (stateWidth v),

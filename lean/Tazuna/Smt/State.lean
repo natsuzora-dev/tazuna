@@ -10,7 +10,7 @@ pending shapes (`PendingShape`): which requester, which external command or quer
 program's sites, with distinct wire ids. Each machine's instances are one table from key to state and timer
 (`MachineV.table`), decoded in the canonical order of the keys, as the step keeps them. `decode_run` for the state: `decode_state`
 reads a model's values as the state they denote, and `decode_embedState` shows that decoding inverts the embedding,
-so every state within the slots whose pending requests are of the shapes (`exists_pendingVal`) and whose instances
+so every state within the bounds whose pending requests are of the shapes (`exists_pendingVal`) and whose instances
 are in the step's form (`InstancesOk`) is some model's; every state a run reaches is such a state (`decode_run`). -/
 
 namespace Tazuna.Smt

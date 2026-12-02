@@ -121,7 +121,7 @@ theorem unrollBase_tys_succ (senv : ServiceEnv L v (shapes v)) {fs : List (Optio
   exact congrArg _ (unrollOne_tys (T := T) (P := P) (senv := senv) .taken goal _ S _ shown fs.length _ none p).1
 
 /-- `breakCert_sound` for a break target at depth `d`: where search's break cubes cover the depth (`BreakCover` from no fixed step),
-no run from the initial state of `d` inputs that fit the slots and are valid, whose steps stay within the slots and
+no run from the initial state of `d` inputs that fit the slots and are valid, whose steps stay within the bounds and
 whose steps before the last fault nowhere, faults at its last step by a fault `g` covers. search's "unsettled within
 k steps" is this at every depth up to k (`noModel_breaks_upto`). -/
 theorem noModel_breaks (chk : Checked P T v) (senv : ServiceEnv L v (shapes v)) (hL : SortedLayout L)
@@ -299,7 +299,7 @@ theorem noModel_breaks (chk : Checked P T v) (senv : ServiceEnv L v (shapes v)) 
 
 
 /-- search's "unsettled within k steps" (Search.unsettled): where its break cubes cover every depth from 1 to `k` with
-no model, no run from the initial state of at most `k` inputs within the slots, on valid inputs, whose steps before
+no model, no run from the initial state of at most `k` inputs within the bounds, on valid inputs, whose steps before
 the last fault nowhere, faults at its last step by a fault the target covers: `noModel_breaks` at the run's length. -/
 theorem noModel_breaks_upto (chk : Checked P T v) (senv : ServiceEnv L v (shapes v)) (hL : SortedLayout L)
     {g : FaultTarget} {k : Nat} (hc : ∀ d, 1 ≤ d → d ≤ k → BreakCover (T := T) (P := P) senv g d [])

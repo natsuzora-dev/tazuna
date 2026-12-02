@@ -62,7 +62,7 @@ theorem commute_pre {T : List TypeDecl} {P : List AnySite} {a : Step.Acc v} (ha 
     ha.queue _ (List.getElem_mem hi), ha.queue _ (List.getElem_mem hj)⟩
 
 /-- What `Prove.withinBounds` names for a cascade: every step in progress it reaches in any order runs each of its
-waiting effects, and every two of them in either order, within the slots. -/
+waiting effects, and every two of them in either order, within the bounds. -/
 def CascadeFits (L : Layout) (T : List TypeDecl) (a : Step.Acc v) : Prop :=
   ∀ b, Diamond.Reach (Step.ownSys T v) a b → (∀ i (hi : i < b.own.length), ownFits L.count T b.state b.own[i]) ∧
     ∀ i j (hi : i < b.own.length) (hj : j < b.own.length), i ≠ j →

@@ -3,11 +3,11 @@ import Tazuna.Smt.CheckedState
 import Tazuna.Smt.SrtVal
 import Tazuna.Semantics.Front
 
-/-! The questions cover every step within the slots: a state a run reaches whose values fit its slots and an input
+/-! The questions cover every step within the bounds: a state a run reaches whose values fit its slots and an input
 whose values fit theirs are some well-sorted model's, in the case one of the input kind's questions asks about. For
 an answer that case is the shape and the slot that hold the request it names; an answer that names no request of its
 type is refused, and a query never faults. So `faultVerdict_within` needs no hypothesis about models: where the solver
-answers unsat, no step within the slots of a run from an initial state whose invariants hold faults naming the rule
+answers unsat, no step within the bounds of a run from an initial state whose invariants hold faults naming the rule
 (`fault_sound`). -/
 
 namespace Tazuna.Smt
@@ -179,7 +179,7 @@ theorem pendingFront {shs : List (PendingShape v.event)} (pv : PendingVal shs) {
       simp at h1) hf
   exact ⟨⟨_, keysUnique_perm hperm.symm hu⟩, hmap, embed_table_perm (x := ⟨l, hu⟩) hperm.symm hemb⟩
 
-/-- Moving the request an answer names first keeps the state within the slots. -/
+/-- Moving the request an answer names first keeps the state within the bounds. -/
 theorem within_front {shs : List (PendingShape v.event)} {s : State v} (h : Within L shs s) (x : Input v) :
     Within L shs (s.front x) := by
   obtain ⟨pv, hpv, hsome⟩ := h
@@ -383,7 +383,7 @@ theorem query_no_fault (T : List TypeDecl) (s : State v) (i : Fin v.queries.leng
 /-- The questions about the input kind `inp` cover the step from `s` on `x`, with the variables after the input's holding `ws`, values of
 the types `etys`: some model whose variables hold values of
 their types, and which is an SMT-LIB structure for the questions' declarations, holds the state and the input, in the
-case the questions ask about. A state and an input within the slots are some model's (`decode_reachable`,
+case the questions ask about. A state and an input within the bounds are some model's (`decode_reachable`,
 `decode_run`). -/
 def CoveredWith (L : Layout) (T : List TypeDecl) (P : List AnySite) (v : ServiceV) (senv : ServiceEnv L v (shapes v))
     (etys : List Ty) (ws : List Val) (inp : SymInput v (shapes v) senv.nT) (s : State v) (x : Input v) : Prop :=
@@ -400,7 +400,7 @@ abbrev Covered (L : Layout) (T : List TypeDecl) (P : List AnySite) (v : ServiceV
     (inp : SymInput v (shapes v) senv.nT) (s : State v) (x : Input v) : Prop :=
   CoveredWith L T P v senv [] [] inp s x
 
-/-- The questions cover every step within the slots from a state whose instances are in the step's form: either some
+/-- The questions cover every step within the bounds from a state whose instances are in the step's form: either some
 input kind's questions cover the state and the input, an answer's at the first slot where its request waits first, or
 the step does not fault, starts no cascade and leaves the state as it was: its input is a query, or it is refused (an
 answer naming no request of its type, or a clock line naming an instance of a machine without a timer). -/

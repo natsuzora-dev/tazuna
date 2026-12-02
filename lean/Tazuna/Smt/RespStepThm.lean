@@ -781,7 +781,7 @@ theorem layoutSorted_prefix {tys more : List Ty} {vs : List Srt} (hv : (tys ++ m
     (h dts vs hd hv).1 n σ (by
       rw [mapM_getElem? hv n, List.getElem?_append_left (List.getElem?_eq_some_iff.1 ht).1, ht]; exact hs)
 
-/-- What a step from a state within the slots keeps of the response, where the response target question of every
+/-- What a step from a state within the bounds keeps of the response, where the response target question of every
 input kind whose questions cover the step is unsat, the step fits the slots (or those kinds' bound questions are unsat),
 the response's functions fit them (or those kinds' response bound questions are unsat) and the step is timely: the
 waiting parts are known where every machine's
@@ -942,7 +942,7 @@ theorem keeps_front {resp : ResponseV v.records v.event} {F : v.records.den0 →
     rw [← hr, ← hev, ← hrec] at h4
     exact ⟨h1, h2, h3, h4⟩
 
-/-- What a step from a state within the slots keeps of the response, where the response target question of every
+/-- What a step from a state within the bounds keeps of the response, where the response target question of every
 input kind whose questions cover the step is unsat, the step fits the slots (or those kinds' bound questions are unsat),
 the response's functions fit them (or those kinds' response bound questions are unsat) and the step is timely
 (`state_keeps_fixed` at the state with the answered
@@ -969,7 +969,7 @@ theorem state_keeps (chk : Checked P T v) (senv : ServiceEnv L v (shapes v)) {re
       rw [(Step.step_front (T := T) s x).1, h])) (hfit.imp_left stepFits_front.2)
     (hrf.imp_left fun h tr htr => respFits_front.2 (h tr htr)))
 
-/-- What a run's scope asks of each step: the state is within the slots, the input fits them (or is an answer that
+/-- What a run's scope asks of each step: the state is within the bounds, the input fits them (or is an answer that
 names no request and leaves the state), the step fits them (or every bound question is unsat), and the response's
 functions fit them at the step for every trigger that fits them (or every response bound question is unsat). -/
 def RespScope (L : Layout) (T : List TypeDecl) (P : List AnySite) (senv : ServiceEnv L v (shapes v)) (hc : v.caller.isData = true)
@@ -1009,7 +1009,7 @@ theorem response_scoped (chk : Checked P T v) (he : v.Equivariant) (senv : Servi
   exact not_violated T resp _ _ xs _ (eachStep_keeps chk he senv hl xs _ Step.init_inv (Step.init_supp he) hinit
     (Step.init_keys T hord chk.idle) hvalid hscope)
 
-/-- Every step of a run stays within the slots where every input kind's bound question and response bound question
+/-- Every step of a run stays within the bounds where every input kind's bound question and response bound question
 are unsat, every input fits and the state the run starts from is within them. -/
 theorem scope_of_bounds (chk : Checked P T v) (he : v.Equivariant) (senv : ServiceEnv L v (shapes v))
     {resp : ResponseV v.records v.event} (hin : inputsFit L v = true)

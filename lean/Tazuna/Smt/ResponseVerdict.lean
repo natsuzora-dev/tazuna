@@ -135,7 +135,7 @@ def KindAlone (L : Layout) (T : List TypeDecl) (P : List AnySite) (senv : Servic
 
 /-- Behind one input kind's within-the-bounds response line: where the kind's response target question is unsat,
 a step only its questions cover, from a state a run on valid inputs reaches from an initial state whose invariants
-hold, keeps what `ResponseV.Keeps` asks of one step, wherever the state is within the slots, the input fits them (or is
+hold, keeps what `ResponseV.Keeps` asks of one step, wherever the state is within the bounds, the input fits them (or is
 an answer that names no request), the step fits them (or the kind's bound question is unsat) and the response's
 functions fit them at the step (or the kind's response bound question is unsat). -/
 theorem resp_line_within (chk : Checked P T v) (he : v.Equivariant) (senv : ServiceEnv L v (shapes v))
@@ -157,7 +157,7 @@ theorem resp_line_within (chk : Checked P T v) (he : v.Equivariant) (senv : Serv
 
 /-- Behind one input kind's proved response line: where every input kind's bound question has no model and every
 input and the initial state fit the slots, every state a run on valid inputs reaches from an initial state whose
-invariants hold is within the slots (`run_within`); where the kind's response target question and response bound
+invariants hold is within the bounds (`run_within`); where the kind's response target question and response bound
 question are unsat too, a step only its questions cover, from such a state, keeps what `ResponseV.Keeps` asks of one
 step. -/
 theorem resp_line_proved (chk : Checked P T v) (he : v.Equivariant) (senv : ServiceEnv L v (shapes v))
@@ -194,7 +194,7 @@ theorem responseVerdict_proved (chk : Checked P T v) (he : v.Equivariant) {resp 
 /-- Behind a response within the bounds (Target.final's within the bounds): where `responseVerdict` reads the
 response as proved or within the bounds from statuses that read the service's questions about it, no run on valid
 inputs from an initial state whose invariants hold violates the response, as long as every step of the run stays
-within the slots (`RespScope`, `response_scoped`). -/
+within the bounds (`RespScope`, `response_scoped`). -/
 theorem responseVerdict_within (chk : Checked P T v) (he : v.Equivariant) {resp : ResponseV v.records v.event}
     {rs : List (SymInput v (shapes v) senv.nT × RespStatus)} {fits : Bool} {ks : List (Option KindStatus)}
     (hr : RespStatusesRead L T P v senv resp rs)

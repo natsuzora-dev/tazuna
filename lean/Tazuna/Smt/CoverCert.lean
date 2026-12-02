@@ -401,7 +401,7 @@ theorem breakCube_leaf {senv : ServiceEnv L v (shapes v)} {g : FaultTarget} (d :
 
 /-- search's "unreached within k steps" (Search.unreached): where the trees of the depths 1 to k check (`certOk` with
 `reachCube`) and the solver answered unsat to every cube they say it did, no run from the initial state of at most `k`
-inputs within the slots, on which the line's `assumes` hold, shows the target's class at any step (`noModel_upto`). -/
+inputs within the bounds, on which the line's `assumes` hold, shows the target's class at any step (`noModel_upto`). -/
 theorem reachCert_sound (chk : Checked P T v) (senv : ServiceEnv L v (shapes v)) (hL : SortedLayout L)
     {g : BehaviorTarget} {base : DepthBases L T P v senv} {cs : List CoverCert}
     (hok : certOk (reachCube L T P v senv g) (fun _ => false) base 1 cs = true)
@@ -420,7 +420,7 @@ theorem reachCert_sound (chk : Checked P T v) (senv : ServiceEnv L v (shapes v))
 
 /-- search's "unsettled within k steps" (Search.unsettled): where the trees of the depths 1 to k check (`certOk` with
 `breakCube`, a pick dead as the kinds' answers say, `breakDead`) and the solver answered unsat to every cube and kind's
-question they say it did, no run from the initial state of at most `k` inputs within the slots on which
+question they say it did, no run from the initial state of at most `k` inputs within the bounds on which
 `Step.Assumption.ofBreaks` holds faults at its last step by a fault the target covers (`noModel_breaks_upto`). -/
 theorem breakCert_sound (chk : Checked P T v) (senv : ServiceEnv L v (shapes v)) (hL : SortedLayout L)
     (hv : v.Equivariant) {g : FaultTarget} {base : DepthBases L T P v senv} {asks : KindAnswers L T P v senv}

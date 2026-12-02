@@ -5,7 +5,7 @@ import Tazuna.Smt.Runs
 per two of their kinds, and `run_lines` rests on every place of the service and on every input kind's encoding, not on
 one line. The verdict reads each place's statuses and each kind's (`commuteVerdict`), and `commuteVerdict_lines` says
 that a reading within the bounds names exactly the hypotheses `run_lines` takes. A commute line never reads proved:
-`run_lines` holds where every order of the cascade stays within the slots, which no question proves. -/
+`run_lines` holds where every order of the cascade stays within the bounds, which no question proves. -/
 
 namespace Tazuna.Smt
 
@@ -114,9 +114,9 @@ theorem commuteVerdict_lines {mine : List PairStatus}
 
 /-- `run_lines` behind a commute target's within-the-bounds verdict: where `commuteVerdict` reads it within the bounds from
 statuses that read the service's questions, take a run from the initial state on valid inputs. Every cascade a step of
-the run starts, at a state and an input within the slots where the step fits, ends in every order as `settle` does, up
+the run starts, at a state and an input within the bounds where the step fits, ends in every order as `settle` does, up
 to renaming the names the cascade made, or both fault, wherever the codes of every commute place's two kinds and
-`apply` fit, every order of the cascade runs within the slots (`CascadeFits`), and every step in progress it reaches
+`apply` fit, every order of the cascade runs within the bounds (`CascadeFits`), and every step in progress it reaches
 fits them (`cascade_lines`). -/
 theorem commuteVerdict_within (c : CheckedSpec) (hv : v ∈ c.spec.services) (hL : SortedLayout L)
     (senv : ServiceEnv L v (shapes v)) (hinit : Step.invariants (Step.State.init v) = []) {mine : List PairStatus}

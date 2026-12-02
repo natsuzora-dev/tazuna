@@ -558,7 +558,7 @@ def inputSitesFit (L : Layout) (P : List AnySite) {v : ServiceV} : Input v → P
   | .query .. => True
   | _ => SitesFit L P v
 
-/-- Whether the step from `s` on `x` stays within the slots: the codes of what it applies, the cascade's own kinds'
+/-- Whether the step from `s` on `x` stays within the bounds: the codes of what it applies, the cascade's own kinds'
 codes (no query runs a cascade), the invariants at `s`, and what the step applies all fit. -/
 def StepFits (L : Layout) (T : List TypeDecl) (P : List AnySite) (v : ServiceV) (s : State v) (x : Input v) : Prop :=
   kindCodesFit L.count x.kind ∧ inputSitesFit L P x ∧
@@ -776,7 +776,7 @@ theorem question_fault {P : List AnySite} (chk : Checked P T v)
 /-- What an input kind's bound question says where it has no model: wherever the symbolic state decodes to a state of
 the right shape whose names are below its counter and whose invariants hold and the symbolic input to an input, in
 the case the questions ask about, the step's codes, the cascade's codes and the step's condition hold, so the step
-stays within the slots. -/
+stays within the bounds. -/
 theorem bound_cond {P : List AnySite} (chk : Checked P T v)
     (senv : ServiceEnv L v (shapes v)) (inp : SymInput v (shapes v) senv.nT)
     {a : StepAsk v inp.stepKind} (ha : stepAsk L T P v senv inp = .ok a)

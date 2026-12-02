@@ -1,7 +1,7 @@
 import Tazuna.Smt.UnrollDecode
 
 /-! Every run is a model of its unrolled script (`runs_covered`). A run whose inputs
-fit the slots, are valid, do not fault and whose steps stay within the slots gives a model: each step's selector holds
+fit the slots, are valid, do not fault and whose steps stay within the bounds gives a model: each step's selector holds
 the input's kind (`Input.kind`), and each kind of the step holds the input's values where the kind is the input's
 (`kindVals`). An answer's kinds all hold the answer's wire id, so the one slot that holds the request is the only case
 that can hold, and the kinds whose shape answers with the answer's type all hold its value. The other constants hold
@@ -597,7 +597,7 @@ noncomputable def stepVals (n i b : Nat) (x : Input v) : List Val :=
   .int (x.kind.pick : Int) :: (placeKinds (unrollKinds v (shapes v) n (i != 0)) (b + 1)).1.flatMap (kindVals L hc x)
 
 /-- The step from `s` on `x` after out lines that showed `seen` is one an unrolled step can take: the input's values
-fit the slots, the step stays within the slots, the input is valid and carries only ids from outside or shown
+fit the slots, the step stays within the bounds, the input is valid and carries only ids from outside or shown
 (`Input.Shown`), and the step takes place (neither faults nor is refused). -/
 def RunStep (seen : List IdV) (s : State v) (x : Input v) : Prop :=
   (unrollVals L hc x).isSome ∧ StepFits L T P v s x ∧ x.Shown T seen s ∧ (step T v s x).outcome.taken = true
@@ -616,7 +616,7 @@ variable {M : Model} {L : Layout} {T : List TypeDecl} {v : ServiceV} {P : List A
   (chk : Checked P T v) (senv : ServiceEnv L v (shapes v))
 
 /-- One unrolled step from terms that denote the run's state `s`, whose constants hold the values of a step `x` with
-fitting values from a state within the slots, on a valid input of shown ids, that is not refused, holds its
+fitting values from a state within the bounds, on a valid input of shown ids, that is not refused, holds its
 assertions and decodes to `x`, where `x`'s step meets `goal` wherever a kind's terms say what it is. The state after it
 is `unrollOne_at`'s, for a step of a run. -/
 theorem unrollOne_covers (hL : SortedLayout L) (goal : StepGoal v senv.nT) (S : SymState v) (shown : List (Term × Term))
@@ -832,19 +832,19 @@ def runSeen : List IdV → State v → List (Input v) → List IdV
   | seen, _, [] => seen
   | seen, s, x :: xs => runSeen (seen ++ (step T v s x).shownIds T) (step T v s x).state xs
 
-/-- Every step of the run is within the slots: its input's values fit them and the step stays within them. The part of
+/-- Every step of the run is within the bounds: its input's values fit them and the step stays within them. The part of
 `RunStep` that is the bounds; the rest is what `Step.Assumption.ofRuns` names. -/
 abbrev RunIn : State v → List (Input v) → Prop :=
   Step.EachStep T fun s x => (unrollVals L hc x).isSome ∧ StepFits L T P v s x
 
-/-- A run within the slots whose inputs `Step.ShownRun` allows after `seen`, with no step faulting, is one an unrolled
+/-- A run within the bounds whose inputs `Step.ShownRun` allows after `seen`, with no step faulting, is one an unrolled
 run can take. -/
 theorem runFits_shown : (seen : List IdV) → (s : State v) → (xs : List (Input v)) → RunIn L T P v hc s xs →
     Step.ShownRun T seen s xs → Step.TakenRun T s xs → RunFits L T P v hc seen s xs
   | _, _, [], _, _, _ => trivial
   | _, _, _ :: xs, ⟨hin, hins⟩, ⟨hx, hxs⟩, hn => ⟨⟨hin.1, hin.2, hx, hn.1⟩, runFits_shown _ _ xs hins hxs hn.2⟩
 
-/-- A run within the slots on which `Step.Assumption.ofRuns` holds is one an unrolled run can take. -/
+/-- A run within the bounds on which `Step.Assumption.ofRuns` holds is one an unrolled run can take. -/
 theorem runFits_of (s : State v) (xs : List (Input v)) (hin : RunIn L T P v hc s xs)
     (hA : ∀ a ∈ Step.Assumption.ofRuns, a.Holds T s xs) : RunFits L T P v hc [] s xs :=
   runFits_shown L T P v hc [] s xs hin (hA .validInputs (by simp [Step.Assumption.ofRuns]))
@@ -986,7 +986,7 @@ variable {L : Layout} {T : List TypeDecl} {v : ServiceV} {P : List AnySite}
   (chk : Checked P T v) (senv : ServiceEnv L v (shapes v))
 
 /-- Every run is a model of its unrolled script: where no input kind's encoding was refused, a run of one input per
-step from the initial state, each of the kind its step fixes (`PicksFit`), whose inputs fit the slots and are valid, whose steps stay within the slots and do not fault, gives a
+step from the initial state, each of the kind its step fixes (`PicksFit`), whose inputs fit the slots and are valid, whose steps stay within the bounds and do not fault, gives a
 model whose variables hold values of their sorts, whose steps are that run, and which satisfies every assertion of the
 run. So the run with a goal has no model exactly when no such run satisfies the goal (`UnrollBase.holds_withGoal`):
 search's "unreached within `d` steps" rests on this. -/

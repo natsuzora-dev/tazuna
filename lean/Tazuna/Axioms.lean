@@ -109,7 +109,7 @@ elab "#check_tazuna_reach" : command => do
     ``Tazuna.Ir.rootFuns_eq,
     -- The bound-reached condition the step scripts ask. `step_encode` is what the verdict theorems below rest on.
     ``Tazuna.Smt.boundReached_iff,
-    -- Completeness (`decode_run`): every state a run reaches, within the slots, is the decoding of any model holding its values,
+    -- Completeness (`decode_run`): every state a run reaches, within the bounds, is the decoding of any model holding its values,
     -- so an unsat question loses no reachable state. (A model's state need not be one a run reaches.)
     ``Tazuna.Smt.decode_run,
     -- SMT-LIB text: printing then parsing gives the terms back, and shared definitions keep the meaning.
@@ -128,7 +128,7 @@ elab "#check_tazuna_reach" : command => do
     -- script builder through `Sound.get` with its no-gap theorem, so those are the commands' own: `unrollBase_ofService`,
     -- `questions_ofService`, `commuteQuestions_ofService`, `respQuestions_ofService`.)
     ``Tazuna.Smt.atMost_le_count,
-    -- In a checked service's layout, a state within the slots embeds, so a script without a model has no state within
+    -- In a checked service's layout, a state within the bounds embeds, so a script without a model has no state within
     -- the bounds.
     ``Tazuna.Smt.embedState_ofService,
     -- Per line (Prove.proved and Prove.withinBounds of a target a fault breaks): one input kind's lines speak of
@@ -138,7 +138,7 @@ elab "#check_tazuna_reach" : command => do
     ``Tazuna.Smt.line_within, ``Tazuna.Smt.line_proved,
     -- Target.final's within the bounds of a target a fault breaks, read from the answers: where `faultVerdict` reads a target as proved or
     -- within the bounds from statuses that read the service's questions, every input kind's question about a rule
-    -- that meets it is unsat or false by its terms (`questions_decided`), and no step within the slots of a run on valid inputs
+    -- that meets it is unsat or false by its terms (`questions_decided`), and no step within the bounds of a run on valid inputs
     -- from an initial state whose invariants hold faults naming it (`fault_sound`). Valid inputs keep every name below
     -- the counter (`Step.run_supp`), and every step keeps each machine's instances at the keys `instances` gives at
     -- the records (`Step.KeysOk`), as the questions assume of their state.
@@ -146,7 +146,7 @@ elab "#check_tazuna_reach" : command => do
     -- Target.final's proved of a target a fault breaks, for every run, read from the answers: where `faultVerdict` reads a target as proved,
     -- every bound question is unsat and every input and the initial state fit, so no step of any run on valid inputs
     -- from an initial state whose invariants hold faults naming it (`proved_sound`; the bound questions keep every reached
-    -- state within the slots, `run_within`, by induction over the run).
+    -- state within the bounds, `run_within`, by induction over the run).
     ``Tazuna.Smt.faultVerdict_proved,
     -- Target.final's within the bounds of a commute target, read from the answers: where `commuteVerdict` reads a
     -- commute target within the bounds from statuses that read every commute place's questions and every input kind's,
@@ -157,7 +157,7 @@ elab "#check_tazuna_reach" : command => do
     ``Tazuna.Ir.faultTargets_cover,
     -- Dead targets: where every input kind's question whether its step, from a state of the right shape whose
     -- invariants hold, shows a behavior target's class is unsat, no step of a run on valid inputs that faults nowhere
-    -- shows it: within the slots (Prove.unreachableWithinBounds), and at any depth where the bound questions read
+    -- shows it: within the bounds (Prove.unreachableWithinBounds), and at any depth where the bound questions read
     -- proved and every input and the initial state fit (Prove.unreachable).
     ``Tazuna.Smt.unshown_within, ``Tazuna.Smt.unshown_sound,
     -- A counterexample is honest: a model of a target question decodes to a state with the step invariant and every
@@ -166,7 +166,7 @@ elab "#check_tazuna_reach" : command => do
     -- Commute targets for runs, scoped to the slots: from the initial state on valid inputs, where each step and commute line reads
     -- proved, or within the bounds where the steps it names fit (a commute target no input kind's cascade can have
     -- waiting together needs no question), every order of every cascade a step starts ends as the semantics' order
-    -- does, up to renaming, or both fault, wherever every order of the cascade stays within the slots, so a commute line
+    -- does, up to renaming, or both fault, wherever every order of the cascade stays within the bounds, so a commute line
     -- reads within the bounds. A clock line fires the one timer it names, so timers leave no order. Its chain: `cascade_lines` (Smt/Lines), `Step.cascade_agrees` (Semantics),
     -- `Diamond.runs_agree` (Semantics/Diamond).
     ``Tazuna.Smt.run_lines,
@@ -198,7 +198,7 @@ elab "#check_tazuna_reach" : command => do
     -- search's "unreached within k steps": where the certificate its driver writes of each depth's cubes checks
     -- (`certOk`, which recomputes every cube with the function the driver asked it with) and the solver answered
     -- unsat where it says, the cubes cover the depth (`certOk_cover`), and where its cubes at a depth cover it and
-    -- have no model, no run of that many valid inputs within the slots that faults nowhere answers at its last step
+    -- have no model, no run of that many valid inputs within the bounds that faults nowhere answers at its last step
     -- in the target's class (`searchGoal_unreached` per cube, from `runs_covered`: every such run of the cube's kinds
     -- is a model of every assertion but the goal; `extendBase_ok`: a cube's script is the run on its picks). At any
     -- step of a run of at most k inputs: such a step is the last of its prefix's run, on which the assumptions still
@@ -245,7 +245,7 @@ elab "#check_tazuna_reach" : command => do
     -- search's "unsettled within k steps" (Search.unsettled): where the certificate of each depth's break cubes
     -- checks (`certOk`) and the solver answered unsat where it and the kinds' answers say, its break cubes at a depth
     -- cover it with no model, or the step question whether a step breaks the target is unsat for every kind of a
-    -- cube's last pick (`breakDead_dead`), and no run of that many valid inputs within the slots whose steps before the
+    -- cube's last pick (`breakDead_dead`), and no run of that many valid inputs within the bounds whose steps before the
     -- last fault nowhere faults at its last step by a fault the target covers (`unrollOne_covers` with the break goal:
     -- the break step of such a run holds its assertions).
     ``Tazuna.Smt.breakCert_sound,
@@ -259,7 +259,7 @@ elab "#check_tazuna_reach" : command => do
     -- A response by induction over steps (Lamport sec 3.3), read from the answers (Target.final): where
     -- `responseVerdict` reads a response as proved or within the bounds from statuses that read the service's
     -- questions, every input kind's response target question is unsat, so no run on valid inputs whose steps stay
-    -- within the slots, the response's functions included, violates it (`response_scoped`); where it reads proved,
+    -- within the bounds, the response's functions included, violates it (`response_scoped`); where it reads proved,
     -- every bound question and response bound question is unsat too and every input and the initial state fit, so no
     -- such run at all, at any length (`response_holds`). `not_violated` turns the one-step facts into the run's.
     ``Tazuna.Smt.responseVerdict_within, ``Tazuna.Smt.responseVerdict_proved,

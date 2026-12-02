@@ -1,12 +1,12 @@
 import Tazuna.Smt.Cover
 import Tazuna.Semantics.Rename
 
-/-! Every state a run reaches is within the slots, where the bound questions have no model, the initial state fits,
-and every value an input can carry fits. A step from a state within the slots on an input within them satisfies the
+/-! Every state a run reaches is within the bounds, where the bound questions have no model, the initial state fits,
+and every value an input can carry fits. A step from a state within the bounds on an input within them satisfies the
 step's condition where its bound question has no model (`bound_cond`), and there its end terms denote the state it
 leaves (`step_encode`), which therefore fits too. An answer whose value fits no slot names no pending request of its
 type, so it leaves the state as it was. So a step line that reads proved speaks of every run, not only of the runs
-within the slots (`proved_sound`). -/
+within the bounds (`proved_sound`). -/
 
 namespace Tazuna.Smt
 
@@ -131,7 +131,7 @@ theorem _root_.Tazuna.Ir.Checked.embeddable {P : List AnySite} (chk : Checked P 
   obtain ⟨⟨her, -⟩, hms, hep, -⟩ := stateTysOk_iff.1 chk.stateTysOk
   exact ⟨her, embeddable_pending hep, fun m hm => (hms m hm).1⟩
 
-/-- A state whose records, pending requests and instances are related to SMT values is within the slots. -/
+/-- A state whose records, pending requests and instances are related to SMT values is within the bounds. -/
 theorem within_of_rel {shs : List (PendingShape v.event)} (he : Embeddable v shs) {s : State v} {wr wp : Val}
     {xs : PerMachine (fun _ => Term) v.machines}
     (hr : RelV L v.records (Ty.up _ v.records_data s.records) wr) (hp : PendingRel L shs wp s.pending)
@@ -160,7 +160,7 @@ theorem within_finished {shs : List (PendingShape v.event)} (he : Embeddable v s
       rw [he'.result]
       exact within_of_rel he he'.records he'.pending he'.machines
 
-/-- The state a step's terms say it leaves is within the slots, where the state it starts from is. -/
+/-- The state a step's terms say it leaves is within the bounds, where the state it starts from is. -/
 theorem within_stepRel {shs : List (PendingShape v.event)} (he : Embeddable v shs) {k : StepKind} {out : StepOut v k} {s : State v}
     {x : Input v} {r : Result v} (h : out.Rel M L T shs s x r) (hs : Within L shs s) : Within L shs r.state := by
   have hf : ∀ k, Within L shs ({ s with fresh := k } : State v) := fun _ => within_congr hs rfl rfl rfl
@@ -196,7 +196,7 @@ theorem pendingOf_shape {e : Ty} : (shs : List (PendingShape e)) → (id : Nat) 
     let ⟨sh, h, ho, hr⟩ := pendingOf_shape shs id y
     ⟨sh, List.mem_cons_of_mem _ h, ho, hr⟩
 
-/-- A pending request of a state within the slots is of one of the shapes, so an answer to it has a shape's type. -/
+/-- A pending request of a state within the bounds is of one of the shapes, so an answer to it has a shape's type. -/
 theorem pending_shape {shs : List (PendingShape v.event)} {s : State v} (hW : Within L shs s) {p : Step.Pending v.event}
     (hp : p ∈ s.pending) : ∃ sh ∈ shs, p.request.output = sh.output ∧ p.request.rejection = sh.rejection := by
   obtain ⟨pv, hpv, -⟩ := hW
@@ -339,7 +339,7 @@ theorem inputs_fit (chk : Checked P T v) (hin : inputsFit L v = true) {s : State
       simp only [inputVals, hw, Option.map_some, Option.isSome_some]
 
 /-- Where every input kind's bound question has no model and every input fits the slots, a step from a state within
-the slots, on any input, leaves a state within them. -/
+the bounds, on any input, leaves a state within them. -/
 theorem within_step (chk : Checked P T v) (senv : ServiceEnv L v (shapes v))
     (hin : inputsFit L v = true)
     (hb : ∀ inp ∈ proveInputs v (shapes v) senv.nT (stateWidth v), BoundLine L T P v senv False inp)
@@ -365,7 +365,7 @@ theorem within_step (chk : Checked P T v) (senv : ServiceEnv L v (shapes v))
     · rw [h.2.2.1]; exact hW
   · rw [hu]; exact hW
 
-/-- Every state a run on valid inputs reaches from the initial state is within the slots, where the initial state is, every input
+/-- Every state a run on valid inputs reaches from the initial state is within the bounds, where the initial state is, every input
 fits, and every input kind's bound question has no model. -/
 theorem run_within (chk : Checked P T v) (he : v.Equivariant) (senv : ServiceEnv L v (shapes v))
     (hin : inputsFit L v = true)
@@ -387,7 +387,7 @@ theorem run_within (chk : Checked P T v) (he : v.Equivariant) (senv : ServiceEnv
 
 /-- Behind one input kind's proved line about the target `g`: where every input kind's bound question has no model
 and every input and the initial state fit the slots, every state a run on valid inputs reaches from an initial state
-whose invariants hold is within the slots (`run_within`); where the kind's lines about `g` read proved too, no step its
+whose invariants hold is within the bounds (`run_within`); where the kind's lines about `g` read proved too, no step its
 questions cover from such a state faults with a fault `g` covers. -/
 theorem line_proved (chk : Checked P T v) (he : v.Equivariant) (senv : ServiceEnv L v (shapes v))
     (g : FaultTarget) (f : Fault) (hf : g.covers f = true) (hinit : Step.invariants (Step.State.init v) = [])
@@ -405,7 +405,7 @@ theorem line_proved (chk : Checked P T v) (he : v.Equivariant) (senv : ServiceEn
 
 /-- `faultVerdict_proved` for every run: where every input kind's lines about the target `g` read proved, the initial state fits the
 slots and every value an input can carry fits them, no step of any run on valid inputs from an initial state whose
-invariants hold faults with a fault `g` covers. The bound questions keep every state a run reaches within the slots (`run_within`), where the lines'
+invariants hold faults with a fault `g` covers. The bound questions keep every state a run reaches within the bounds (`run_within`), where the lines'
 questions cover every step. -/
 theorem proved_sound (chk : Checked P T v) (he : v.Equivariant) (senv : ServiceEnv L v (shapes v))
     (g : FaultTarget) (f : Fault) (hf : g.covers f = true) (hinit : Step.invariants (Step.State.init v) = [])

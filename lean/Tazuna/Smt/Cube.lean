@@ -172,7 +172,7 @@ theorem within_fits (chk : Checked P T v) (senv : ServiceEnv L v (shapes v))
       hW
   · rw [h.2.2.1]; exact hW
 
-/-- Every state a run within the slots on valid inputs reaches from the initial state is within the slots, where the
+/-- Every state a run within the bounds on valid inputs reaches from the initial state is within the bounds, where the
 initial state is and every input kind's step question is built. -/
 theorem within_runIn (chk : Checked P T v) (he : v.Equivariant) (senv : ServiceEnv L v (shapes v))
     (hasks : ∀ inp ∈ stepInputs v (shapes v) senv.nT (stateWidth v), ∃ a, stepAsk L T P v senv inp = .ok a)
@@ -254,7 +254,7 @@ theorem picksFit_cube {d : Nat} {ps : List (PickKind v)} {xs : List (Input v)} (
   exact forall2_append (picksFit_none _) (picksFit_some _)
 
 /-- `reachCert_sound` at depth `d`: where search's cubes cover the depth (`CubesCover` from no fixed step) with no model, no run from
-the initial state of `d` inputs that fit the slots and are valid, whose steps stay within the slots and fault
+the initial state of `d` inputs that fit the slots and are valid, whose steps stay within the bounds and fault
 nowhere, answers at its last step in a class the target aims at. search's "unreached within k steps" is this at
 every depth up to k (`noModel_upto`). -/
 theorem noModel_cubes (chk : Checked P T v) (senv : ServiceEnv L v (shapes v)) (hL : SortedLayout L)
@@ -326,7 +326,7 @@ theorem shownRun_prefix : (ys zs : List (Input v)) → (seen : List IdV) → (s 
   | _ :: ys, zs, _, _, ⟨h1, h2⟩ => ⟨h1, shownRun_prefix ys zs _ _ h2⟩
 
 /-- search's "unreached within k steps" (Search.unreached): where its cubes cover every depth from 1 to `k` with no
-model, no run from the initial state of at most `k` inputs within the slots, on which the line's `assumes` hold, shows
+model, no run from the initial state of at most `k` inputs within the bounds, on which the line's `assumes` hold, shows
 the target's class at any step. A step of such a run is the last of a run of its prefix's length, on which the
 assumptions still hold, so `noModel_cubes` at that depth rules it out. -/
 theorem noModel_upto (chk : Checked P T v) (senv : ServiceEnv L v (shapes v)) (hL : SortedLayout L)

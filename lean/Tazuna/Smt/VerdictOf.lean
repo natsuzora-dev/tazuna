@@ -49,7 +49,7 @@ def boundUndecided (ks : List (Option KindStatus)) : Bool := ks.any fun k => k.a
 
 /-- The verdict of `g` from each input kind's statuses, in the order of `proveInputs`: none for a kind whose encoding
 was refused. `fits` says every input and the initial state fit the slots. A bound question with no answer leaves the
-verdict undecided, as a target question's does: unknown whether the steps stay within the slots, the target is
+verdict undecided, as a target question's does: unknown whether the steps stay within the bounds, the target is
 neither proved nor known to hold within them. -/
 def faultVerdict (g : FaultTarget) (fits : Bool) (ks : List (Option KindStatus)) : FaultVerdict :=
   let ss := meetingStatuses g ks

@@ -20,7 +20,7 @@ step, from a state of the right shape whose invariants hold, does one of three t
 
 `tr` is a free variable after the state's and the input's: a question speaks of every trigger value at once. The
 last two are asked only where every machine's `instances` fits at the records, so the instance shape holds in full; a
-step within the slots leaves records where it does (`Ended.fits`), and they are needed only after the trigger's step.
+step within the bounds leaves records where it does (`Ended.fits`), and they are needed only after the trigger's step.
 Where every kind's question has no model, no run on valid inputs violates the response, whatever its length
 (`response_scoped`, `response_holds`). -/
 
@@ -158,7 +158,7 @@ the side conditions and the step's condition, a clock line being timely, and a t
 response's codes miss their slots, or an accepted step's events, the records around it or the trigger make one of
 its functions miss them. The target question: within them, the step breaks the response as `respGoalT` reads it. The
 second part of the goal is asked only where every machine's `instances` fits at the records, so the instance shape
-holds there in full: a state after a step within the slots has it, and the part is needed only after the step that
+holds there in full: a state after a step within the bounds has it, and the part is needed only after the step that
 applies the trigger. -/
 def respQuestions {n : Nat} (mes : PerMachine (MachineEnv L) v.machines) (resp : ResponseV v.records v.event) (inp : SymInput v (shapes v) n) (a : StepAsk v inp.stepKind) :
     Except EncodeGap (TypedScript × TypedScript) := do

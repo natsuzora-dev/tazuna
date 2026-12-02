@@ -6,7 +6,7 @@ import Tazuna.Smt.Cone
 shape whose invariants hold, shows a class the target aims at (`showsAsk`), the `faultVerdict_within` step question with search's goal
 for one step (`kindHitT`) in place of a broken rule. Every state a run on valid inputs reaches is such a state
 (`run_invariants`, `Step.run_supp`), so where every kind's question has no model, no step of such a run that faults
-nowhere shows the class: within the slots where some step can leave them (`unshown_within`), at any depth where none
+nowhere shows the class: within the bounds where some step can leave them (`unshown_within`), at any depth where none
 can and every input and the initial state fit them (`unshown_sound`). A model says nothing: its state may be one no run
 reaches. Only a query's answer shows an `answered` class or a query's `invalid` one, and a query changes nothing, so no
 step question is about it and such a target gets no question (`BehaviorTarget.byQuery`).
@@ -200,7 +200,7 @@ theorem hits_front {g : BehaviorTarget} {s : State v} {x : Input v} :
   obtain ⟨ho, hev, hout, -⟩ := Step.step_front (T := T) s x
   simp only [Hits, classes, ho, hev, hout]
 
-/-- The step of a run within the slots, where every input kind's dead-target answers read unsat with each bound
+/-- The step of a run within the bounds, where every input kind's dead-target answers read unsat with each bound
 question unsat or `F`, which makes the step fit the slots. -/
 theorem unshown_at (chk : Checked P T v) (he : v.Equivariant) (senv : ServiceEnv L v (shapes v)) 
     {g : BehaviorTarget} (hg : g.byQuery v = false) (hinit : Step.invariants (Step.State.init v) = [])
@@ -246,7 +246,7 @@ theorem unshown_at (chk : Checked P T v) (he : v.Equivariant) (senv : ServiceEnv
   · obtain ⟨w, hf⟩ := hf
     rw [hf]; rintro ⟨c, hc, -⟩; simp [classes, answerClasses] at hc
 
-/-- Dead targets within the slots: where every input kind's dead-target answers about a target that not only a query
+/-- Dead targets within the bounds: where every input kind's dead-target answers about a target that not only a query
 shows read unsat, with each bound question unsat or the step fitting the slots, no step of a run on valid inputs from
 an initial state whose invariants hold that faults nowhere shows a class the target aims at, wherever the state the
 run reached and the input fit the slots. -/

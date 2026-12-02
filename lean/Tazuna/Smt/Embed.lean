@@ -4,7 +4,7 @@ import Tazuna.Semantics.Checked
 
 /-! Embedding is exact: a value embeds exactly when every bag, list and table inside it has at most the slots its type
 gets (`FitsV`), wherever the layout holds the type's datatypes (`Layout.HasWith`). With `decode_embed`, every value
-within the slots is some model's, so a script with no model has no value within the bounds that breaks it: "no
+within the bounds is some model's, so a script with no model has no value within the bounds that breaks it: "no
 model" means a bound is exceeded, never a gap in the encoding (Alloy's scope completeness). -/
 
 namespace Tazuna.Smt
