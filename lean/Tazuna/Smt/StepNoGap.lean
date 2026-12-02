@@ -602,6 +602,28 @@ theorem encodeOwnKind_sound {shs : List (PendingShape v.event)} (h : ServiceGot 
     refine sound_bind (capturedCodes_sound (P := P) (ds := ds) (H := H) hg _ _) fun σ hσ => ?_
     exact sound_bind (encodeOwnQuery_sound h T senv hx h1 h2 site hs hσ happ _ _ _ _ _ _ _ _) fun _ _ => trivial
 
+theorem ownCodesT_sound {shs : List (PendingShape v.event)} (h : ServiceGot L P ds H v shs) {key : OwnKey}
+    (hk : key ∈ L.ownsOf v.event) : Sound (fun _ => True) (ownCodesT L P v key) := by
+  have ho := h.owns key hk
+  unfold OwnOk at ho
+  unfold ownCodesT
+  cases hsh : ownShape v P key with
+  | none => rw [hsh] at ho; exact ho.elim
+  | some sh =>
+  rw [hsh] at ho
+  refine sound_bind_ok rfl ?_
+  cases sh with
+  | unreached _ => trivial
+  | command x Γ site => exact sound_bind (commandCode_sound ho.1) fun _ _ => trivial
+  | query x Γ site => exact sound_bind (queryCode_sound ho.1) fun _ _ => trivial
+
+theorem sitesT_sound {shs : List (PendingShape v.event)} (h : ServiceGot L P ds H v shs) :
+    Sound (fun _ => True) (sitesT L P v) := by
+  unfold sitesT
+  split
+  · trivial
+  · exact sound_bind (sound_mapM _ fun _ hk => ownCodesT_sound h hk) fun _ _ => trivial
+
 theorem encodeOwnStep_sound {shs : List (PendingShape v.event)} (h : ServiceGot L P ds H v shs) (T : List TypeDecl)
     (senv : ServiceEnv L v shs) {apply : Code (Ty.fn [Ty.applyContext v.records, v.event] v.records)} (happ : CodeOk L P ds H _ apply)
     (records now fresh n q eff : Term) (xs : PerMachine (fun _ => Term) v.machines) :
@@ -870,21 +892,24 @@ theorem encodeStep_sound (h : ServiceGot L P ds H v (shapes v))
   | command i caller input =>
     have hx := h.commands _ (List.get_mem v.commands i)
     refine sound_bind (commandEnv_sound hx) fun _ ⟨h1, h2, h3⟩ => ?_
-    exact sound_bind (encodeCommand_sound h T senv hx h1 h2 h3 happ hinv _ _ _) fun _ _ => trivial
+    exact sound_bind (encodeCommand_sound h T senv hx h1 h2 h3 happ hinv _ _ _) fun ⟨_, _⟩ _ =>
+      sound_bind (sitesT_sound h) fun _ _ => trivial
   | query i caller input =>
     have hq := h.queries _ (List.get_mem v.queries i)
     refine sound_bind (queryEnv_sound hq) fun _ ⟨h1, h2⟩ => ?_
     exact sound_bind (encodeQuery_sound h.sorted _ _ h1 h2 (avail_of_got h.origin) hq.input hq.output h.rules hq.context
       _ _ _) fun _ _ => trivial
   | answer k j to value =>
-    exact sound_bind (encodeAnswer_sound h T k (hans _ (List.getElem_mem k.2)) senv j happ hinv _ _ _) fun _ _ =>
-      trivial
+    exact sound_bind (encodeAnswer_sound h T k (hans _ (List.getElem_mem k.2)) senv j happ hinv _ _ _) fun ⟨_, _⟩ _ =>
+      sound_bind (sitesT_sound h) fun _ _ => trivial
   | unmatched t to value => trivial
   | event i value =>
     refine sound_bind (h.subscribes i).2 fun _ hw => ?_
-    exact sound_bind (encodeEvent_sound h T senv happ hinv hw _ _) fun _ _ => trivial
+    exact sound_bind (encodeEvent_sound h T senv happ hinv hw _ _) fun ⟨_, _⟩ _ =>
+      sound_bind (sitesT_sound h) fun _ _ => trivial
   | clock time tm =>
-    exact sound_bind (encodeClock_sound h T senv happ hinv _ _ _) fun _ _ => trivial
+    exact sound_bind (encodeClock_sound h T senv happ hinv _ _ _) fun ⟨_, _⟩ _ =>
+      sound_bind (sitesT_sound h) fun _ _ => trivial
 
 end
 

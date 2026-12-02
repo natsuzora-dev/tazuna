@@ -354,7 +354,8 @@ theorem encodeStep_answer_case {k : Fin (shapes v).length} {j : Fin senv.nT} {to
       (.and (.eq (pendingSlotAt senv.dT senv.dtT j S.pending).id toT)
         (.is senv.dP k (pendingSlotAt senv.dT senv.dtT j S.pending).entry)) := by
   obtain ⟨_, -, h⟩ := bind_ok.1 h
-  obtain ⟨⟨o, c, cs⟩, hans, h⟩ := bind_ok.1 h
+  obtain ⟨⟨o, c⟩, hans, h⟩ := bind_ok.1 h
+  obtain ⟨_, -, h⟩ := bind_ok.1 h
   cases pure_ok.1 h
   unfold encodeAnswer at hans
   repeat (obtain ⟨_, -, hans⟩ := bind_ok.1 hans)

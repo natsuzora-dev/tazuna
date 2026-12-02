@@ -242,8 +242,7 @@ structure AnswerOut (v : ServiceV) where
 section
 variable (L : Layout) (T : List TypeDecl) {v : ServiceV}
 
-/-- An answer step's terms at slot `j` for requests of the shape `sh`, the `k`-th of `shs`, its condition and the
-codes' condition, from the service's end codes and the terms of the state, the wire id the answer names and the
+/-- An answer step's terms at slot `j` for requests of the shape `sh`, the `k`-th of `shs` and its condition, from the service's end codes and the terms of the state, the wire id the answer names and the
 answer. -/
 def encodeAnswer (P : List AnySite) (live : Option (List SiteId)) (shs : List (PendingShape v.event)) (k : Nat) (sh : PendingShape v.event)
     (senv : ServiceEnv L v shs) (j : Fin senv.nT) (fin : ServiceCode v) (S : SymState v) (to value : Term) :
@@ -259,10 +258,10 @@ def encodeAnswer (P : List AnySite) (live : Option (List SiteId)) (shs : List (P
   let (evs, c1, c2) ← encodeOnAnswer L sh.onAnswer σa vc
   let (rules, c3) ← ensuresTerms L sh de k entry vc
   let (o, c4) ← encodeEvents L T v shs senv fin.apply S.now evs S.records S.machines S.nextId (.int 0)
-  let ⟨fo, cf, cfx⟩ ← encodeFinish L T P live v shs senv fin.apply fin.invariants S.now S.fresh
+  let ⟨fo, cf⟩ ← encodeFinish L T P live v shs senv fin.apply fin.invariants S.now S.fresh
     (slotsTerm senv.dT senv.dtT (filterSlots PS (keepQs to PS))) o
   pure ⟨⟨hit, rules, fo⟩,
-    .ite hit (andT c1 (andT c2 (andT c3 (.ite (allT (rules.map (·.2))) (andT c4 cf) tt)))) tt, cfx⟩
+    .ite hit (andT c1 (andT c2 (andT c3 (.ite (allT (rules.map (·.2))) (andT c4 cf) tt)))) tt⟩
 
 end
 
@@ -313,7 +312,7 @@ theorem answer_encode {P : List AnySite} (chk : Checked P T v)
     {S : SymState v} (hR : StateRel M L T shs S s) {toT valT : Term} (hto : toT.denote M = .int (Int.ofNat to))
     (hans : (answerTy sh.output sh.rejection).isData = true)
     (hval : RelV L _ (Ty.up _ hans value) (valT.denote M))
-    {o : AnswerOut v} {cond cfx : Term}
+    {o : AnswerOut v} {cond : Term}
     {live : Option (List SiteId)} (J : Step.Acc v → Prop)
     (hJl : ∀ b, J b → ∀ o ∈ b.own, ∀ l, live = some l → o.site ∈ l)
     (hJr : ∀ b o b', J b → o ∈ b.own → Step.runOwn T b o = .ok b' → J b')
@@ -321,7 +320,7 @@ theorem answer_encode {P : List AnySite} (chk : Checked P T v)
       Step.applyEvents T { state := { s with pending := s.pending.filter (·.id != to) } }
         ((sh.onAnswer.fn env).fn (value, ())) = .ok a1 → J a1)
     (henc : encodeAnswer L T P live shs k sh senv j fin S toT valT =
-      .ok ⟨o, cond, cfx⟩) (hcfx : Holds M cfx) :
+      .ok ⟨o, cond⟩) (hcfx : SitesFit L P v) :
     let r := step T v s (.answer to ⟨_, value⟩)
     (Holds M cond ↔ (Holds M o.hit →
       ∀ p, s.pending.find? (·.id == to) = some p → answerFits L.count T shs s p to ⟨_, value⟩)) ∧
@@ -352,7 +351,7 @@ theorem answer_encode {P : List AnySite} (chk : Checked P T v)
   obtain ⟨⟨evS, c1, c2⟩, h7, henc⟩ := bind_ok.1 henc
   obtain ⟨⟨rules, c3⟩, h9, henc⟩ := bind_ok.1 henc
   obtain ⟨⟨oe, c4⟩, h12, henc⟩ := bind_ok.1 henc
-  obtain ⟨⟨fo, cf, cfx'⟩, h12', henc⟩ := bind_ok.1 henc
+  obtain ⟨⟨fo, cf⟩, h12', henc⟩ := bind_ok.1 henc
   cases pure_ok.1 henc
   refine holds_ite_split fun hhit => ?_
   have v.event_data : v.event.isData = true := by

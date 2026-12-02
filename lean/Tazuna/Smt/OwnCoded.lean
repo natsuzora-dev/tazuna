@@ -24,18 +24,16 @@ theorem commute_queued {P : List AnySite} (chk : Checked P T v)
     {o : CommuteOut} {w : Nat} (henc : encodeCommute L T P v senv S t1 t2 k1 k2 w = .ok o) (hcodes : Holds M o.codes)
     (hfit : ownFits L.count T a0.state x1) :
     ∀ b, Step.runOwn T a0 x1 = .ok b → ∃ os, b.own = a0.own ++ os ∧ ∀ y ∈ os, ∃ z, RelV L (.dsl .effect [v.event]) (EffectV.own y) z := by
-  obtain ⟨⟨apply, ca⟩, happ, henc⟩ := bind_ok.1 henc
-  obtain ⟨⟨⟨ko1, a1⟩, c1, y1⟩, h1, henc⟩ := bind_ok.1 henc
-  obtain ⟨_, -, henc⟩ := bind_ok.1 henc
-  obtain ⟨_, -, henc⟩ := bind_ok.1 henc
-  obtain ⟨_, -, henc⟩ := bind_ok.1 henc
-  obtain ⟨_, -, henc⟩ := bind_ok.1 henc
-  obtain ⟨_, -, henc⟩ := bind_ok.1 henc
-  obtain ⟨_, -, henc⟩ := bind_ok.1 henc
-  obtain ⟨_, -, henc⟩ := bind_ok.1 henc
+  obtain ⟨r, hr, henc⟩ := bind_ok.1 henc
+  obtain ⟨apply, ca, y1, y2, happ, h1, -, -, -, -, -, hq1, -, hrc⟩ := commuteSteps_ok hr
+  obtain ⟨⟨⟨ko1, a1⟩, c1⟩, _, _, _, _, _, codes⟩ := r
+  dsimp only at h1 hrc
+  subst hrc
+  iterate 2 obtain ⟨_, -, henc⟩ := bind_ok.1 henc
   obtain ⟨-, rfl⟩ := need'_ok henc
   simp only [holds_allT, List.mem_cons, List.not_mem_nil, or_false, forall_eq_or_imp, forall_eq] at hcodes
-  obtain ⟨hca, hy1, -, -, -⟩ := hcodes
+  obtain ⟨hca, hy1, -⟩ := hcodes
+  replace hy1 := (ownCodesT_exact hq1).1 hy1
   have hshs : ∀ sh ∈ shapes v, sh.InSites P := fun _ => shapes_inSites chk.reach
   obtain ⟨vals1, he1, hk1⟩ := own_key hx1 ht1 rfl
   have hq0 : (Term.int 0).denote M = .int ((0 : Nat) : Int) := rfl

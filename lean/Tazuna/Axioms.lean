@@ -37,7 +37,6 @@ import Tazuna.Smt.ServiceLayout
 import Tazuna.Smt.CheckedState
 import Tazuna.Smt.LayoutCovers
 import Tazuna.Smt.StepNoGap
-import Tazuna.Smt.StepSites
 import Tazuna.Smt.Solver
 import Tazuna.Trace.Line
 import Tazuna.Trace.WireThm

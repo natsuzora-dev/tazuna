@@ -1,6 +1,5 @@
 import Tazuna.Smt.Prove
 import Tazuna.Semantics.After
-import Tazuna.Smt.StepSites
 import Tazuna.Smt.StrCodeThm
 import Tazuna.Smt.Sent
 

@@ -106,20 +106,20 @@ structure FinishOut (v : ServiceV) where
 section
 variable (L : Layout) (T : List TypeDecl)
 
-/-- A step's end after the events loop `o`, from the pending table term the step began with: its terms, its condition
-and the codes' condition. The pending write and the invariants are asked only where the cascade does not fault, since
+/-- A step's end after the events loop `o`, from the pending table term the step began with: its terms and its
+condition. The pending write and the invariants are asked only where the cascade does not fault, since
 the step then leaves the state it began with. -/
 def encodeFinish (P : List AnySite) (live : Option (List SiteId)) (v : ServiceV) (shs : List (PendingShape v.event)) (senv : ServiceEnv L v shs)
     (apply : Code (Ty.fn [Ty.applyContext v.records, v.event] v.records)) (inv : Code (Ty.fn [v.records] Ty.rules))
     (now fresh pending : Term) (o : EventsOut v) : Except EncodeGap (Encoded (FinishOut v)) := do
-  let ⟨so, cs, cx⟩ ← encodeSettle L T P live v shs senv apply senv.dflt now v.cascadeNat 0 o.owns
+  let ⟨so, cs⟩ ← encodeSettle L T P live v shs senv apply senv.dflt now v.cascadeNat 0 o.owns
     ⟨.bool false, o, fresh⟩
   let (pT, cp) ← encodePending L shs pending (o.news ++ so.terms.done.news)
   let (rules, ci) ← encodeInvariants L inv so.terms.done.records
   let (checks, ck) ← encodeInstChecks L T v.machines senv.machines so.terms.done.tables so.terms.done.records now
   let cf ← instFitsT L v.machines so.terms.done.records
   pure ⟨⟨so, pT, o.events ++ so.terms.done.events, o.news ++ so.terms.done.news, rules, checks⟩,
-    andT cs (.ite so.faultT tt (andT cp (andT ci (andT ck cf)))), cx⟩
+    andT cs (.ite so.faultT tt (andT cp (andT ci (andT ck cf))))⟩
 
 end
 
@@ -199,16 +199,16 @@ theorem finish_encode {P : List AnySite} (chk : Checked P T v) {shs : List (Pend
     {live : Option (List SiteId)} (J : Step.Acc v → Prop)
     (hJl : ∀ b, J b → ∀ o ∈ b.own, ∀ l, live = some l → o.site ∈ l)
     (hJr : ∀ b o b', J b → o ∈ b.own → Step.runOwn T b o = .ok b' → J b') (hrJ : ∀ a1, r = .ok a1 → J a1)
-    {fo : FinishOut v} {c cx : Term}
-    (henc : encodeFinish L T P live v shs senv apply inv now fresh pending o = .ok ⟨fo, c, cx⟩)
-    (hcx : Holds M cx) :
+    {fo : FinishOut v} {c : Term}
+    (henc : encodeFinish L T P live v shs senv apply inv now fresh pending o = .ok ⟨fo, c⟩)
+    (hcx : SitesFit L P v) :
     (Holds M c ↔ finishFits L.count T shs r) ∧
     (Holds M c → Finished M L T shs fo s0 a (Step.finish T s0 r)) := by
   obtain ⟨recs1, ms1, fr1, evs1, effs1, os1, hr1, e1, e2, e3, e4, e5, e6, e7, e8⟩ := hdone
   obtain ⟨ps1, hps1⟩ := newsRel_writes e5
   have hl1 := forall2_zipIdx_length _ _ hps1
   have hra := hr1 ps1 hps1
-  obtain ⟨⟨so, cs, cx'⟩, hset, henc⟩ := bind_ok.1 henc
+  obtain ⟨⟨so, cs⟩, hset, henc⟩ := bind_ok.1 henc
   obtain ⟨⟨pT, cp⟩, hpe, henc⟩ := bind_ok.1 henc
   obtain ⟨⟨rules, ci⟩, hi, henc⟩ := bind_ok.1 henc
   obtain ⟨⟨checks, ck⟩, hck, henc⟩ := bind_ok.1 henc

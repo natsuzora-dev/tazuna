@@ -124,35 +124,64 @@ def sameT (w : Nat) (o o' : EventsOut v) : Except EncodeGap Term := do
   let tabEq ← tablesEqT L v.machines o.tables o'.tables
   pure (allT ([recEq o.records o'.records, tabEq] ++ witsT w (o.bags o')))
 
-/-- The commute target `k1`, `k2` (places among the own kinds) from the symbolic state `S`, with the effects
-`e1` and `e2`: order A (`e1` then `e2`), the canonical other order (`e2` at the next counter, then `e1` at the
-current one) and the actual other order (`e2` then `e1`, each at the counter it gets). The other order ends the same
-as A where A's result matches the canonical order's or the actual order's with every counter kept and the wire ids
-matched one to one: those are the two renamings of the two effects' counters (`Step.Same`), the actual order standing for
-the canonical one with the two counters swapped (`Step.actual_canon`). The six multiset comparisons read the index
-variables from `w` on, and every slot they read reads only variables below `w`, so a model's index values change no
-slot (`codesOf_vars`). -/
-def encodeCommute (S : SymState v) (e1 e2 : Term) (k1 k2 : OwnPlace L v.event) (w : Nat) : Except EncodeGap CommuteOut := do
+/-- A commute question's six internal steps, each run from the one before it: order A (`a1`, then `a2`), the
+canonical other order (`b1`, then `b2`) and the actual one (`d1`, then `d2`); with the codes' condition of `apply`
+and of the two own kinds. -/
+structure CommuteSteps (v : ServiceV) where
+  a1 : Encoded (OwnKindStep v)
+  a2 : Encoded (OwnKindStep v)
+  b1 : Encoded (OwnKindStep v)
+  b2 : Encoded (OwnKindStep v)
+  d1 : Encoded (OwnKindStep v)
+  d2 : Encoded (OwnKindStep v)
+  codes : Term
+
+/-- The internal step of the own kind at place `k` for the effect term `eff`, from the given terms. -/
+def commuteStep (apply : Code (Ty.fn [Ty.applyContext v.records, v.event] v.records)) (now : Term)
+    (t : StepTerms v) (eff : Term) (k : OwnPlace L v.event) : Except EncodeGap (Encoded (OwnKindStep v)) :=
+  encodeOwnKind L T P v (shapes v) senv (L.effectsOf v.event).length apply t.done.records now t.fresh t.done.nextId
+    t.done.queued eff t.done.tables k (L.ownsOf v.event)[k]
+
+/-- The step terms of the symbolic state `S` with the fresh counter `fresh`, before any internal step. -/
+def commuteStart (S : SymState v) (fresh : Term) : StepTerms v :=
+  ⟨tt, ⟨S.records, S.machines, S.nextId, [], [], .int 0, []⟩, fresh⟩
+
+/-- The commute target `k1`, `k2`'s six internal steps from the symbolic state `S`, with the effects `e1` and `e2`:
+order A (`e1` then `e2`), the canonical other order (`e2` at the next counter, then `e1` at the current one) and the
+actual other order (`e2` then `e1`, each at the counter it gets). -/
+def commuteSteps (S : SymState v) (e1 e2 : Term) (k1 k2 : OwnPlace L v.event) : Except EncodeGap (CommuteSteps v) := do
   let (apply, ca) ← v.apply.code L
-  let nR := (L.effectsOf v.event).length
-  let key1 := (L.ownsOf v.event)[k1]
-  let key2 := (L.ownsOf v.event)[k2]
-  let step (records fresh n q eff : Term) (xs : PerMachine (fun _ => Term) v.machines) (j : Nat) (key : OwnKey) :=
-    encodeOwnKind L T P v (shapes v) senv nR apply records S.now fresh n q eff xs j key
-  let ⟨⟨_, a1⟩, c1, x1⟩ ← step S.records S.fresh S.nextId (.int 0) e1 S.machines k1 key1
-  let ⟨⟨_, a2⟩, c2, x2⟩ ← step a1.done.records a1.fresh a1.done.nextId a1.done.queued e2 a1.done.tables k2 key2
-  let ⟨⟨_, b1⟩, c3, x3⟩ ← step S.records (.add S.fresh (.int 1)) S.nextId (.int 0) e2 S.machines k2 key2
-  let ⟨⟨_, b2⟩, c4, x4⟩ ← step b1.done.records S.fresh b1.done.nextId b1.done.queued e1 b1.done.tables k1 key1
-  let ⟨⟨_, d1⟩, c5, _⟩ ← step S.records S.fresh S.nextId (.int 0) e2 S.machines k2 key2
-  let ⟨⟨_, d2⟩, c6, _⟩ ← step d1.done.records d1.fresh d1.done.nextId d1.done.queued e1 d1.done.tables k1 key1
+  let step := commuteStep L T P v senv apply S.now
+  let a1 ← step (commuteStart v S S.fresh) e1 k1
+  let a2 ← step a1.out.terms e2 k2
+  let b1 ← step (commuteStart v S (.add S.fresh (.int 1))) e2 k2
+  let b2 ← step { b1.out.terms with fresh := S.fresh } e1 k1
+  let d1 ← step (commuteStart v S S.fresh) e2 k2
+  let d2 ← step d1.out.terms e1 k1
+  pure ⟨a1, a2, b1, b2, d1, d2, allT [ca, ← ownCodesT L P v (L.ownsOf v.event)[k1], ← ownCodesT L P v (L.ownsOf v.event)[k2]]⟩
+
+/-- A commute target's question from its six internal steps. The other order ends the same as A where A's result
+matches the canonical order's or the actual order's with every counter kept and the wire ids matched one to one:
+those are the two renamings of the two effects' counters (`Step.Same`), the actual order standing for the canonical
+one with the two counters swapped (`Step.actual_canon`). The six multiset comparisons read the index variables from
+`w` on, and every slot they read reads only variables below `w`, so a model's index values change no slot
+(`codesOf_vars`). -/
+def encodeCommute (S : SymState v) (e1 e2 : Term) (k1 k2 : OwnPlace L v.event) (w : Nat) : Except EncodeGap CommuteOut := do
+  let r ← commuteSteps L T P v senv S e1 e2 k1 k2
+  let a1 := r.a1.out.terms
+  let a2 := r.a2.out.terms
+  let b1 := r.b1.out.terms
+  let b2 := r.b2.out.terms
+  let d1 := r.d1.out.terms
+  let d2 := r.d2.out.terms
   let sameC ← sameT L v w (a1.done.join a2.done) (b1.done.join b2.done)
   let sameD ← sameT L v (w + 3) (a1.done.join a2.done) (d1.done.join d2.done)
   let agree := Term.or (.and a2.fault b2.fault) (.and (.not a2.fault)
-    (.or (.and (.not b2.fault) sameC) (allT [c5, c6, .not d1.fault, .not d2.fault, sameD])))
+    (.or (.and (.not b2.fault) sameC) (allT [r.d1.cond, r.d2.cond, .not d1.fault, .not d2.fault, sameD])))
   let viol := Term.and (.not a1.fault) (.or (.and b1.fault (.not a2.fault)) (.and (.not b1.fault) (.not agree)))
   let bags := (a1.done.join a2.done).bags (b1.done.join b2.done) ++ (a1.done.join a2.done).bags (d1.done.join d2.done)
   need' (.unexpected .slotVars) (Term.varsLtsC w (bags.flatMap fun b => slotParts b.1 ++ slotParts b.2) {}).1
-    ⟨viol, allT [c1, c3, .ite a1.fault tt c2, .ite b1.fault tt c4], allT [ca, x1, x2, x3, x4], bags⟩
+    ⟨viol, allT [r.a1.cond, r.b1.cond, .ite a1.fault tt r.a2.cond, .ite b1.fault tt r.b2.cond], r.codes, bags⟩
 
 mutual
 /-- That a value of type `t`, coded by `z`, is what the pattern says (`SPat.Fits`). -/
@@ -313,6 +342,32 @@ end
 
 section
 variable {M : Model} {L : Layout} {T : List TypeDecl} {v : ServiceV}
+
+/-- What `commuteSteps` built: `apply`'s code, each step its own kind's from the step before, and the two kinds' codes'
+conditions. -/
+theorem commuteSteps_ok {P : List AnySite} {senv : ServiceEnv L v (shapes v)} {S : SymState v} {e1 e2 : Term} {k1 k2 : OwnPlace L v.event} {r : CommuteSteps v}
+    (h : commuteSteps L T P v senv S e1 e2 k1 k2 = .ok r) :
+    ∃ apply ca x1 x2, v.apply.code L = .ok (apply, ca) ∧
+      commuteStep L T P v senv apply S.now (commuteStart v S S.fresh) e1 k1 = .ok r.a1 ∧
+      commuteStep L T P v senv apply S.now r.a1.out.terms e2 k2 = .ok r.a2 ∧
+      commuteStep L T P v senv apply S.now (commuteStart v S (.add S.fresh (.int 1))) e2 k2 = .ok r.b1 ∧
+      commuteStep L T P v senv apply S.now { r.b1.out.terms with fresh := S.fresh } e1 k1 = .ok r.b2 ∧
+      commuteStep L T P v senv apply S.now (commuteStart v S S.fresh) e2 k2 = .ok r.d1 ∧
+      commuteStep L T P v senv apply S.now r.d1.out.terms e1 k1 = .ok r.d2 ∧
+      ownCodesT L P v (L.ownsOf v.event)[k1] = .ok x1 ∧ ownCodesT L P v (L.ownsOf v.event)[k2] = .ok x2 ∧
+      r.codes = allT [ca, x1, x2] := by
+  obtain ⟨⟨apply, ca⟩, happ, h⟩ := bind_ok.1 h
+  obtain ⟨_, h1, h⟩ := bind_ok.1 h
+  obtain ⟨_, h2, h⟩ := bind_ok.1 h
+  obtain ⟨_, h3, h⟩ := bind_ok.1 h
+  obtain ⟨_, h4, h⟩ := bind_ok.1 h
+  obtain ⟨_, h5, h⟩ := bind_ok.1 h
+  obtain ⟨_, h6, h⟩ := bind_ok.1 h
+  obtain ⟨x1, hx1, h⟩ := bind_ok.1 h
+  obtain ⟨x2, hx2, h⟩ := bind_ok.1 h
+  cases pure_ok.1 h
+  exact ⟨apply, ca, x1, x2, happ, h1, h2, h3, h4, h5, h6, hx1, hx2, rfl⟩
+
 
 /-- The fields of an own kind's variant that codes an own effect code data of the kind's field types. -/
 theorem ownFields_rel {e : Ty} {key : OwnKey} {x : OwnEffectV e} {vals : List Val} (hh : key.Holds L x vals) :
@@ -613,21 +668,19 @@ theorem commute_terms {P : List AnySite} (chk : Checked P T v) (hv : v.Equivaria
     (hcodes : Holds M o.codes) (hcond : Holds M o.cond) (hviol : ¬ Holds M o.viol) (hw : WitsOk M w o.bags) :
     Step.Commutes T a0 x1 x2 := by
   have hac := (Step.actual_canon T hv hsa hb1 hb2).2
-  obtain ⟨⟨apply, ca⟩, happ, henc⟩ := bind_ok.1 henc
-  obtain ⟨⟨⟨ko1, a1⟩, c1, y1⟩, h1, henc⟩ := bind_ok.1 henc
-  obtain ⟨⟨⟨ko2, a2⟩, c2, y2⟩, h2, henc⟩ := bind_ok.1 henc
-  obtain ⟨⟨⟨ko3, b1⟩, c3, y3⟩, h3, henc⟩ := bind_ok.1 henc
-  obtain ⟨⟨⟨ko4, b2⟩, c4, y4⟩, h4, henc⟩ := bind_ok.1 henc
-  obtain ⟨⟨⟨ko5, d1⟩, c5, y5⟩, h5, henc⟩ := bind_ok.1 henc
-  obtain ⟨⟨⟨ko6, d2⟩, c6, y6⟩, h6, henc⟩ := bind_ok.1 henc
+  obtain ⟨r, hr, henc⟩ := bind_ok.1 henc
+  obtain ⟨apply, ca, y1, y2, happ, h1, h2, h3, h4, h5, h6, hq1, hq2, hrc⟩ := commuteSteps_ok hr
+  obtain ⟨⟨⟨ko1, a1⟩, c1⟩, ⟨⟨ko2, a2⟩, c2⟩, ⟨⟨ko3, b1⟩, c3⟩, ⟨⟨ko4, b2⟩, c4⟩, ⟨⟨ko5, d1⟩, c5⟩, ⟨⟨ko6, d2⟩, c6⟩, codes⟩ := r
+  dsimp only at h1 h2 h3 h4 h5 h6 hrc henc
+  subst hrc
   obtain ⟨sameC, hsameC, henc⟩ := bind_ok.1 henc
   obtain ⟨sameD, hsameD, henc⟩ := bind_ok.1 henc
   obtain ⟨-, rfl⟩ := need'_ok henc
   simp only [holds_allT, List.mem_cons, List.not_mem_nil, or_false, forall_eq_or_imp, forall_eq] at hcodes hcond
-  obtain ⟨hca, hy1, hy2, hy3, hy4⟩ := hcodes
+  obtain ⟨hca, hy1, hy2⟩ := hcodes
+  replace hy1 := (ownCodesT_exact hq1).1 hy1
+  replace hy2 := (ownCodesT_exact hq2).1 hy2
   obtain ⟨hc1, hc3, hc2, hc4⟩ := hcond
-  have hy5 : Holds M y5 := (ownKind_codes h5).2 ((ownKind_codes h3).1 hy3)
-  have hy6 : Holds M y6 := (ownKind_codes h6).2 ((ownKind_codes h4).1 hy4)
   have hshs : ∀ sh ∈ shapes v, sh.InSites P := fun _ => shapes_inSites chk.reach
   obtain ⟨vals1, he1, hk1⟩ := own_key hx1 ht1 rfl
   obtain ⟨vals2, he2, hk2⟩ := own_key hx2 ht2 rfl
@@ -640,7 +693,7 @@ theorem commute_terms {P : List AnySite} (chk : Checked P T v) (hv : v.Equivaria
     simp only [Term.denote, hR.fresh, Val.toInt, Step.Acc.withFresh]; push_cast; rfl
   have eC1 := ownKind_encode chk hshs (shapesHold_shapes v) (a0.withFresh (a0.state.fresh + 1)) happ hca senv
     hR.records hR.now hfr1 hR.nextId hq0 hR.machines x2 hreach2 he2
-    hk2 h3 hy3
+    hk2 h3 hy2
   have h0 := (hsa PartialBijection.refl ⟨rfl, fun _ _ => rfl⟩).1
   intro b hb
   have hfa1 : ¬ Holds M a1.fault := fun h => by
@@ -687,7 +740,7 @@ theorem commute_terms {P : List AnySite} (chk : Checked P T v) (hv : v.Equivaria
       simp only [Step.Acc.withFresh]; rw [hR.fresh]
     have eC2 := ownKind_encode chk hshs (shapesHold_shapes v) (c.withFresh a0.state.fresh) happ hca senv hcr
       (hnowOf (b := c.withFresh a0.state.fresh) (by simpa [Step.Acc.withFresh] using hcnow)) hff hcn hcq hcm
-      x1 hreach1 he1 hk1 h4 hy4
+      x1 hreach1 he1 hk1 h4 hy1
     rcases hag with ⟨ha2, hb2⟩ | ⟨ha2, ⟨hb2, hsC⟩ | ⟨hc5, hc6, hfd1, hfd2, hsD⟩⟩
     · -- Both orders fault at their second step.
       obtain ⟨g2, hg2⟩ := (fault_iff_of_encode eA2.2 hc2').1 ha2
@@ -728,12 +781,12 @@ theorem commute_terms {P : List AnySite} (chk : Checked P T v) (hv : v.Equivaria
           unfold wireSwap; split <;> (try split) <;> omega).symm
     · -- A's result matches the actual other order's, which agrees with the canonical one.
       obtain ⟨A, hA, hAacc, hqA, hfA⟩ := runA ha2
-      have eD1 := ownKind_encode chk hshs (shapesHold_shapes v) a0 happ hca senv hR.records hR.now hR.fresh hR.nextId hq0 hR.machines x2 hreach2 he2 hk2 h5 hy5
+      have eD1 := ownKind_encode chk hshs (shapesHold_shapes v) a0 happ hca senv hR.records hR.now hR.fresh hR.nextId hq0 hR.machines x2 hreach2 he2 hk2 h5 hy2
       have hD1 := acc_of_encode eD1.2 hc5 hfd1
       obtain ⟨d, hd⟩ := hD1.ok
       have hD1d : AccRel M L T (shapes v) a0 d1.done d1.fresh 0 (.ok d) := hd ▸ hD1
       obtain ⟨hdr, hdm, hdf, hdn, hdnow, osd, hdown, hdq, -⟩ := hD1d.ends
-      have eD2 := ownKind_encode chk hshs (shapesHold_shapes v) d happ hca senv hdr (hnowOf hdnow) hdf hdn hdq hdm x1 hreach1 he1 hk1 h6 hy6
+      have eD2 := ownKind_encode chk hshs (shapesHold_shapes v) d happ hca senv hdr (hnowOf hdnow) hdf hdn hdq hdm x1 hreach1 he1 hk1 h6 hy1
       have hD2 := acc_of_encode eD2.2 hc6 hfd2
       obtain ⟨D, hD⟩ := hD2.ok
       have hj := AccRel.bind (g := fun d' => Step.runOwn T d' x1) hD1 fun d' os hr hown hrec hms hfr hn hq hO => by
@@ -780,18 +833,18 @@ theorem commute_fits {P : List AnySite} (chk : Checked P T v)
     (ht2 : Holds M (.is senv.dE (L.ownCtor v.event k2) t2))
     {o : CommuteOut} {w : Nat} (henc : encodeCommute L T P v senv S t1 t2 k1 k2 w = .ok o) (hcodes : Holds M o.codes) :
     Holds M o.cond ↔ CommuteFits L.count T a0 x1 x2 := by
-  obtain ⟨⟨apply, ca⟩, happ, henc⟩ := bind_ok.1 henc
-  obtain ⟨⟨⟨ko1, a1⟩, c1, y1⟩, h1, henc⟩ := bind_ok.1 henc
-  obtain ⟨⟨⟨ko2, a2⟩, c2, y2⟩, h2, henc⟩ := bind_ok.1 henc
-  obtain ⟨⟨⟨ko3, b1⟩, c3, y3⟩, h3, henc⟩ := bind_ok.1 henc
-  obtain ⟨⟨⟨ko4, b2⟩, c4, y4⟩, h4, henc⟩ := bind_ok.1 henc
-  obtain ⟨_, -, henc⟩ := bind_ok.1 henc
-  obtain ⟨_, -, henc⟩ := bind_ok.1 henc
+  obtain ⟨r, hr, henc⟩ := bind_ok.1 henc
+  obtain ⟨apply, ca, y1, y2, happ, h1, h2, h3, h4, h5, h6, hq1, hq2, hrc⟩ := commuteSteps_ok hr
+  obtain ⟨⟨⟨ko1, a1⟩, c1⟩, ⟨⟨ko2, a2⟩, c2⟩, ⟨⟨ko3, b1⟩, c3⟩, ⟨⟨ko4, b2⟩, c4⟩, ⟨⟨ko5, d1⟩, c5⟩, ⟨⟨ko6, d2⟩, c6⟩, codes⟩ := r
+  dsimp only at h1 h2 h3 h4 h5 h6 hrc henc
+  subst hrc
   obtain ⟨_, -, henc⟩ := bind_ok.1 henc
   obtain ⟨_, -, henc⟩ := bind_ok.1 henc
   obtain ⟨-, rfl⟩ := need'_ok henc
   simp only [holds_allT, List.mem_cons, List.not_mem_nil, or_false, forall_eq_or_imp, forall_eq] at hcodes ⊢
-  obtain ⟨hca, hy1, hy2, hy3, hy4⟩ := hcodes
+  obtain ⟨hca, hy1, hy2⟩ := hcodes
+  replace hy1 := (ownCodesT_exact hq1).1 hy1
+  replace hy2 := (ownCodesT_exact hq2).1 hy2
   have hshs : ∀ sh ∈ shapes v, sh.InSites P := fun _ => shapes_inSites chk.reach
   obtain ⟨vals1, he1, hk1⟩ := own_key hx1 ht1 rfl
   obtain ⟨vals2, he2, hk2⟩ := own_key hx2 ht2 rfl
@@ -802,7 +855,7 @@ theorem commute_fits {P : List AnySite} (chk : Checked P T v)
       .int (Int.ofNat (a0.withFresh (a0.state.fresh + 1)).state.fresh) := by
     simp only [Term.denote, hR.fresh, Val.toInt, Step.Acc.withFresh]; push_cast; rfl
   have eC1 := ownKind_encode chk hshs (shapesHold_shapes v) (a0.withFresh (a0.state.fresh + 1)) happ hca senv
-    hR.records hR.now hfr1 hR.nextId hq0 hR.machines x2 hreach2 he2 hk2 h3 hy3
+    hR.records hR.now hfr1 hR.nextId hq0 hR.machines x2 hreach2 he2 hk2 h3 hy2
   have second1 : Holds M c1 → (Holds M a1.fault ↔ ∃ g, Step.runOwn T a0 x1 = .error g) ∧
       ∀ b, Step.runOwn T a0 x1 = .ok b → (Holds M c2 ↔ ownFits L.count T b.state x2) := fun hc1 => by
     obtain ⟨hfA1, hA1⟩ := eA1.2 hc1
@@ -843,7 +896,7 @@ theorem commute_fits {P : List AnySite} (chk : Checked P T v)
       have hnow' : S.now.denote M = .int (c.withFresh a0.state.fresh).state.now := by
         simp only [Step.Acc.withFresh] at hcnow ⊢; rw [hcnow]; exact hR.now
       exact (ownKind_encode chk hshs (shapesHold_shapes v) (c.withFresh a0.state.fresh) happ hca senv hcr
-        hnow' hff hcn hcq hcm x1 hreach1 he1 hk1 h4 hy4).1
+        hnow' hff hcn hcq hcm x1 hreach1 he1 hk1 h4 hy1).1
   have ite_iff : ∀ {f g : Term} {P Q : Prop}, (Holds M f ↔ P) → (¬ P → (Holds M g ↔ Q)) →
       (Holds M (.ite f tt g) ↔ (¬ P → Q)) := fun {f g P Q} hf hg => by
     rw [holds_ite]
@@ -884,20 +937,13 @@ def CommuteCodesFit (L : Layout) (P : List AnySite) (v : ServiceV) (k1 k2 : OwnP
 theorem commute_codes {P : List AnySite} {senv : ServiceEnv L v (shapes v)} {S : SymState v} {t1 t2 : Term}
     {k1 k2 : OwnPlace L v.event} {o : CommuteOut} {w : Nat} (henc : encodeCommute L T P v senv S t1 t2 k1 k2 w = .ok o) :
     Holds M o.codes ↔ CommuteCodesFit L P v k1 k2 := by
-  obtain ⟨⟨apply, ca⟩, happ, henc⟩ := bind_ok.1 henc
-  obtain ⟨_, h1, henc⟩ := bind_ok.1 henc
-  obtain ⟨_, h2, henc⟩ := bind_ok.1 henc
-  obtain ⟨_, h3, henc⟩ := bind_ok.1 henc
-  obtain ⟨_, h4, henc⟩ := bind_ok.1 henc
-  obtain ⟨_, -, henc⟩ := bind_ok.1 henc
-  obtain ⟨_, -, henc⟩ := bind_ok.1 henc
+  obtain ⟨r, hr, henc⟩ := bind_ok.1 henc
+  obtain ⟨apply, ca, y1, y2, happ, -, -, -, -, -, -, hq1, hq2, hrc⟩ := commuteSteps_ok hr
   obtain ⟨_, -, henc⟩ := bind_ok.1 henc
   obtain ⟨_, -, henc⟩ := bind_ok.1 henc
   obtain ⟨-, rfl⟩ := need'_ok henc
-  simp only [holds_allT, List.mem_cons, List.not_mem_nil, or_false, forall_eq_or_imp, forall_eq,
-    (v.apply.code_exact (M := M) happ).1, ownKind_codes h1, ownKind_codes h2, ownKind_codes h3, ownKind_codes h4,
-    CommuteCodesFit]
-  exact ⟨fun ⟨a, b, c, _, _⟩ => ⟨a, b, c⟩, fun ⟨a, b, c⟩ => ⟨a, b, c, c, b⟩⟩
+  simp only [hrc, holds_allT, List.mem_cons, List.not_mem_nil, or_false, forall_eq_or_imp, forall_eq,
+    (v.apply.code_exact (M := M) happ).1, ownCodesT_exact hq1, ownCodesT_exact hq2, CommuteCodesFit]
 
 /-- What a commute line's answers say, whichever verdict it reads: its target question is unsat or the two kinds are alone
 (`Layout.alone`), and its bound question is unsat or its codes fit and `F` holds, the fit of the steps the line's scope
@@ -1066,15 +1112,7 @@ theorem commute_kinds (senv : ServiceEnv L v (shapes v)) {x1 x2 : OwnEffectV v.e
 theorem encodeCommute_bags {P : List AnySite} {senv : ServiceEnv L v (shapes v)} {S : SymState v} {t1 t2 : Term}
     {k1 k2 : OwnPlace L v.event} {w : Nat} {o : CommuteOut} (henc : encodeCommute L T P v senv S t1 t2 k1 k2 w = .ok o) :
     o.bags.length = 6 ∧ ∀ b ∈ o.bags, ∀ t ∈ slotParts b.1 ++ slotParts b.2, t.varsLt w = true := by
-  obtain ⟨_, -, henc⟩ := bind_ok.1 henc
-  obtain ⟨_, -, henc⟩ := bind_ok.1 henc
-  obtain ⟨_, -, henc⟩ := bind_ok.1 henc
-  obtain ⟨_, -, henc⟩ := bind_ok.1 henc
-  obtain ⟨_, -, henc⟩ := bind_ok.1 henc
-  obtain ⟨_, -, henc⟩ := bind_ok.1 henc
-  obtain ⟨_, -, henc⟩ := bind_ok.1 henc
-  obtain ⟨_, -, henc⟩ := bind_ok.1 henc
-  obtain ⟨_, -, henc⟩ := bind_ok.1 henc
+  iterate 3 obtain ⟨_, -, henc⟩ := bind_ok.1 henc
   obtain ⟨hchk, rfl⟩ := need'_ok henc
   rw [Term.varsLtsC_empty] at hchk
   exact ⟨rfl, fun b hb t ht => Term.varsLt_of_mem hchk (List.mem_flatMap.2 ⟨b, hb, ht⟩)⟩

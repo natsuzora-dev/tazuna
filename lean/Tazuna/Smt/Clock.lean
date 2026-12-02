@@ -412,8 +412,8 @@ structure ClockOut (v : ServiceV) where
 def ClockOut.taken {v : ServiceV} (o : ClockOut v) : Term := andT o.forward (andT o.timely o.found)
 
 /-- A clock line's step from the state terms: the timer `tm` names, if any, fires at the line's time `time`, then the
-step's end from the requests and own effects it starts. Each part's condition is asked only where the step reaches it;
-the second term is the codes' condition. -/
+step's end from the requests and own effects it starts. Each part's condition is asked only where the step reaches
+it. -/
 def encodeClock (P : List AnySite) (live : Option (List SiteId)) (v : ServiceV) (shs : List (PendingShape v.event))
     (senv : ServiceEnv L v shs) (fin : ServiceCode v) (S : SymState v) (time : Term)
     (tm : Option (Fin v.machines.length × Term)) : Except EncodeGap (Encoded (ClockOut v)) := do
@@ -424,10 +424,10 @@ def encodeClock (P : List AnySite) (live : Option (List SiteId)) (v : ServiceV) 
   let ⟨news, n, owns, no⟩ ← roundStarts L shs v.declared senv.toStepEnv v.machines senv.machines (os.map (·.starts)) S.nextId
     (.int 0)
   let found := foundT v.machines os sels
-  let ⟨fo, cfin, cfx⟩ ← encodeFinish L T P live v shs senv fin.apply fin.invariants time S.fresh S.pending
+  let ⟨fo, cfin⟩ ← encodeFinish L T P live v shs senv fin.apply fin.invariants time S.fresh S.pending
     ⟨S.records, os.map (·.table), .share (.add S.nextId n), news, owns, .share no, []⟩
   let forward := Term.le S.now time
-  pure ⟨⟨forward, timelyT S.now time lates, found, fo⟩, .ite forward (andT ct (andT cf (.ite found cfin tt))) tt, cfx⟩
+  pure ⟨⟨forward, timelyT S.now time lates, found, fo⟩, .ite forward (andT ct (andT cf (.ite found cfin tt))) tt⟩
 
 end
 
@@ -679,14 +679,14 @@ theorem clock_encode {P : List AnySite} (chk : Checked P T v)
     {S : SymState v} (hR : StateRel M L T shs S s) {st : Term} (hst : st.denote M = .int time)
     {tm : Option (Fin v.machines.length × Term)} (htm : TimerDen M L v tm t)
     (senv : ServiceEnv L v shs)
-    {o : ClockOut v} {cond cfx : Term}
+    {o : ClockOut v} {cond : Term}
     {live : Option (List SiteId)} (J : Step.Acc v → Prop)
     (hJl : ∀ b, J b → ∀ o ∈ b.own, ∀ l, live = some l → o.site ∈ l)
     (hJr : ∀ b o b', J b → o ∈ b.own → Step.runOwn T b o = .ok b' → J b')
     (hJ : ∀ s' effs a1, Step.fire { s with now := time } t = some (s', effs) →
       Step.start { state := s' } effs = .ok a1 → J a1)
-    (henc : encodeClock L T P live v shs senv fin S st tm = .ok ⟨o, cond, cfx⟩)
-    (hcfx : Holds M cfx) :
+    (henc : encodeClock L T P live v shs senv fin S st tm = .ok ⟨o, cond⟩)
+    (hcfx : SitesFit L P v) :
     let r := step T v s (.clock time t)
     (Holds M cond ↔ (s.now ≤ time →
       clockFit L.count { s with now := time } t ∧
@@ -704,7 +704,7 @@ theorem clock_encode {P : List AnySite} (chk : Checked P T v)
   let lates := lateAll L v.machines senv.machines tmss st
   obtain ⟨⟨os, cf⟩, h1, henc⟩ := bind_ok.1 henc
   obtain ⟨⟨news, n, owns, no⟩, h2, henc⟩ := bind_ok.1 henc
-  obtain ⟨⟨fo, cfin, cfx'⟩, h3, henc⟩ := bind_ok.1 henc
+  obtain ⟨⟨fo, cfin⟩, h3, henc⟩ := bind_ok.1 henc
   cases pure_ok.1 henc
   have hord : ∀ m ∈ v.machines, m.key.ordered T = true := fun m hm => (chk.keys m hm).2
   have ET := timersAll_encode (T := T) s.records hR.records v.machines senv.machines S.machines s.machines hR.machines h0

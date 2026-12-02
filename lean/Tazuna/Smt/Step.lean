@@ -55,24 +55,24 @@ def encodeStep (P : List AnySite) (v : ServiceV) (senv : ServiceEnv L v (shapes 
   | .command i caller input => do
     let x := v.commands.get i
     let (ce, cx) ← CommandEnv.of L v x
-    let ⟨o, c, cs⟩ ← encodeCommand L T P live v (shapes v) senv x ce fin S caller input
-    pure ⟨.command o, c, andT cx fin.fits, cs, fin⟩
+    let ⟨o, c⟩ ← encodeCommand L T P live v (shapes v) senv x ce fin S caller input
+    pure ⟨.command o, c, andT cx fin.fits, ← sitesT L P v, fin⟩
   | .query i caller input => do
     let q := v.queries.get i
     let (qe, cq) ← QueryEnv.of L q
     let (o, c) ← encodeQuery L q qe S caller input
     pure ⟨.query o, c, cq, tt, fin⟩
   | .answer k j to value => do
-    let ⟨o, c, cs⟩ ← encodeAnswer L T P live (shapes v) k (shapes v)[k] senv j fin S to value
-    pure ⟨.answer o, c, fin.fits, cs, fin⟩
+    let ⟨o, c⟩ ← encodeAnswer L T P live (shapes v) k (shapes v)[k] senv j fin S to value
+    pure ⟨.answer o, c, fin.fits, ← sitesT L P v, fin⟩
   | .unmatched t to _ => pure ⟨.unmatched (answerUnmatchedT L senv.toStepEnv t S.pending to), tt, tt, tt, fin⟩
   | .event i value => do
     let (w, cw) ← (v.subscribes.get i).wrap.code L
-    let ⟨o, c, cs⟩ ← encodeEvent L T P live v (shapes v) senv fin w S value
-    pure ⟨.event o, c, andT cw fin.fits, cs, fin⟩
+    let ⟨o, c⟩ ← encodeEvent L T P live v (shapes v) senv fin w S value
+    pure ⟨.event o, c, andT cw fin.fits, ← sitesT L P v, fin⟩
   | .clock time tm => do
-    let ⟨o, c, cs⟩ ← encodeClock L T P live v (shapes v) senv fin S time tm
-    pure ⟨.clock o, c, fin.fits, cs, fin⟩
+    let ⟨o, c⟩ ← encodeClock L T P live v (shapes v) senv fin S time tm
+    pure ⟨.clock o, c, fin.fits, ← sitesT L P v, fin⟩
 
 end
 
@@ -145,6 +145,31 @@ theorem encodeStep_service {P : List AnySite} {v : ServiceV} {senv : ServiceEnv 
   obtain ⟨fin, hfin, h⟩ := bind_ok.1 h
   cases inp <;> (repeat (obtain ⟨_, -, h⟩ := bind_ok.1 h)) <;> cases pure_ok.1 h <;> exact hfin
 
+/-- Exactness of the sites condition for every step kind: a step whose kind ends with a cascade has it exactly when
+every own kind's functions fit wherever the cascade may run; a query and an unmatched answer ask nothing. -/
+theorem step_sites {P : List AnySite} {v : ServiceV} (senv : ServiceEnv L v (shapes v)) (S : SymState v)
+    {inp : SymInput v (shapes v) senv.nT} {t : EncodedStep v inp.stepKind} (henc : encodeStep L T P v senv S inp = .ok t) :
+    Holds M t.sites ↔ match inp with
+      | .query .. | .unmatched .. => True
+      | _ => SitesFit L P v := by
+  obtain ⟨_, -, henc⟩ := bind_ok.1 henc
+  cases inp with
+  | query =>
+    iterate 2 obtain ⟨_, -, henc⟩ := bind_ok.1 henc
+    cases pure_ok.1 henc
+    exact iff_of_true holds_tt trivial
+  | unmatched => cases pure_ok.1 henc; exact iff_of_true holds_tt trivial
+  | command | event =>
+    iterate 2 obtain ⟨_, -, henc⟩ := bind_ok.1 henc
+    obtain ⟨_, hsit, henc⟩ := bind_ok.1 henc
+    cases pure_ok.1 henc
+    exact sitesT_exact hsit
+  | answer | clock =>
+    obtain ⟨_, -, henc⟩ := bind_ok.1 henc
+    obtain ⟨_, hsit, henc⟩ := bind_ok.1 henc
+    cases pure_ok.1 henc
+    exact sitesT_exact hsit
+
 /-- `step_encode` and exactness for every step kind. Wherever a model's values of the symbolic state denote a state `s` that
 keeps the step invariant (a decoded state, or the state a step's end terms denote, `StateRel`) and the input's decode
 to an input: the codes' condition holds exactly when the codes fit; where it,
@@ -166,13 +191,14 @@ theorem step_encode {P : List AnySite} {v : ServiceV} (chk : Checked P T v)
   | command i sc si =>
     obtain ⟨caller, input, rfl, hsc, hsi⟩ := decode_command hx
     obtain ⟨⟨ce, cx⟩, hce, henc⟩ := bind_ok.1 henc
-    obtain ⟨⟨o, c, cs⟩, hcmd, henc⟩ := bind_ok.1 henc
+    obtain ⟨⟨o, c⟩, hcmd, henc⟩ := bind_ok.1 henc
+    obtain ⟨cs, hsit, henc⟩ := bind_ok.1 henc
     cases pure_ok.1 henc
     refine ⟨by rw [holds_andT, commandEnv_exact hce, serviceCode_exact hfin]; exact Iff.rfl, fun hcodes hcs _ => ?_⟩
     obtain ⟨hcx, hcf⟩ := (holds_andT _ _).1 hcodes
     have ex := command_encode chk (fun _ => shapes_inSites chk.reach) (shapesHold_shapes v) s hinv i caller input hce
       hcx hfin hcf senv hR hsc hsi _ (fun _ hb => liveJ_site hb) (fun _ o _ hb ho h => liveJ_run T chk.reach hb o ho h)
-      (fun _ _ hdec h => liveJ_command T chk.reach i s _ input hdec h) hcmd hcs
+      (fun _ _ hdec h => liveJ_command T chk.reach i s _ input hdec h) hcmd ((sitesT_exact hsit).1 hcs)
     refine ⟨ex.1, ex.2.1, fun hcond a hb => ?_⟩
     obtain ⟨_, ⟨⟩, h⟩ := Step.begins_inv T hb
     exact ex.2.2 hcond a h
@@ -186,14 +212,16 @@ theorem step_encode {P : List AnySite} {v : ServiceV} (chk : Checked P T v)
         (query_encode s i caller input hqe hcq hR hsc hsi hq).2, fun _ _ hb => (Step.begins_inv T hb).elim⟩⟩
   | answer k j toT valT =>
     have hk : (shapes v)[(k : Nat)]? = some (shapes v)[k] := List.getElem?_eq_getElem k.2
-    obtain ⟨⟨o, c, cs⟩, hans, henc⟩ := bind_ok.1 henc
+    obtain ⟨⟨o, c⟩, hans, henc⟩ := bind_ok.1 henc
+    obtain ⟨cs, hsit, henc⟩ := bind_ok.1 henc
     cases pure_ok.1 henc
     refine ⟨serviceCode_exact hfin, fun hcodes hcs hhit => ?_⟩
     have hx' : decodeAnswer M L (answerTy (shapes v)[k].output (shapes v)[k].rejection) toT valT = some x := hx
     obtain ⟨hty, to, value, rfl, hto, hval⟩ := decode_answer hx'
     have ex := answer_encode chk (fun _ => shapes_inSites chk.reach) (shapesHold_shapes v) s hinv hk to value hfin hcodes senv j hR hto hty hval
       _ (fun _ hb => liveJ_site hb) (fun _ o _ hb ho h => liveJ_run T chk.reach hb o ho h)
-      (fun env _ h => liveJ_answer T chk.reach (shapes_inSites chk.reach (List.getElem_mem _)).1 _ value env h) hans hcs
+      (fun env _ h => liveJ_answer T chk.reach (shapes_inSites chk.reach (List.getElem_mem _)).1 _ value env h) hans
+      ((sitesT_exact hsit).1 hcs)
     refine ⟨by rw [ex.1]; exact ⟨fun h => h hhit, fun h _ => h⟩, fun hcond => (ex.2 hcond hhit).1, fun hcond a hb => ?_⟩
     obtain ⟨p, h, hp, hhold, happ⟩ := Step.begins_inv T hb
     exact (ex.2 hcond hhit).2 p hp h hhold a happ
@@ -213,21 +241,23 @@ theorem step_encode {P : List AnySite} {v : ServiceV} (chk : Checked P T v)
   | event i sv =>
     obtain ⟨value, rfl, hsv⟩ := decode_event hx
     obtain ⟨⟨w, cw⟩, hw, henc⟩ := bind_ok.1 henc
-    obtain ⟨⟨o, c, cs⟩, hev, henc⟩ := bind_ok.1 henc
+    obtain ⟨⟨o, c⟩, hev, henc⟩ := bind_ok.1 henc
+    obtain ⟨cs, hsit, henc⟩ := bind_ok.1 henc
     cases pure_ok.1 henc
     have ex := fun hce => event_encode chk (fun _ => shapes_inSites chk.reach) (shapesHold_shapes v) s hinv i value hfin
       ((holds_andT _ _).1 hce).2 hw ((holds_andT _ _).1 hce).1 hR hsv senv _ (fun _ hb => liveJ_site hb) (fun _ o _ hb ho h => liveJ_run T chk.reach hb o ho h)
       (fun _ h => liveJ_event T chk.reach i s value h) hev
-    refine ⟨by rw [holds_andT, ((v.subscribes.get i).wrap.code_exact hw).1, serviceCode_exact hfin]; exact Iff.rfl, fun hce hcs _ => ⟨(ex hce hcs).1, (ex hce hcs).2.1, fun hcond a hb => ?_⟩⟩
-    exact (ex hce hcs).2.2 hcond a (Step.begins_inv T hb)
+    refine ⟨by rw [holds_andT, ((v.subscribes.get i).wrap.code_exact hw).1, serviceCode_exact hfin]; exact Iff.rfl, fun hce hcs _ => ⟨(ex hce ((sitesT_exact hsit).1 hcs)).1, (ex hce ((sitesT_exact hsit).1 hcs)).2.1, fun hcond a hb => ?_⟩⟩
+    exact (ex hce ((sitesT_exact hsit).1 hcs)).2.2 hcond a (Step.begins_inv T hb)
   | clock st tm' =>
     obtain ⟨time, tm, rfl, hst, htm⟩ := decode_clock hx
-    obtain ⟨⟨o, c, cs⟩, hcl, henc⟩ := bind_ok.1 henc
+    obtain ⟨⟨o, c⟩, hcl, henc⟩ := bind_ok.1 henc
+    obtain ⟨cs, hsit, henc⟩ := bind_ok.1 henc
     cases pure_ok.1 henc
     refine ⟨by rcases tm' with _ | ⟨_, _⟩ <;> exact serviceCode_exact hfin, fun hcodes hcs _ => ?_⟩
     have ex := clock_encode chk (fun _ => shapes_inSites chk.reach) (shapesHold_shapes v) s hinv time tm hfin hcodes
       hR hst htm senv _ (fun _ hb => liveJ_site hb) (fun _ o _ hb ho h => liveJ_run T chk.reach hb o ho h)
-      (fun _ _ _ hf h => liveJ_clock chk.reach _ _ hf h) hcl hcs
+      (fun _ _ _ hf h => liveJ_clock chk.reach _ _ hf h) hcl ((sitesT_exact hsit).1 hcs)
     refine ⟨ex.1, ex.2.1, fun hcond a hb => ?_⟩
     obtain ⟨s', effs, hcr, hf, h⟩ := Step.begins_inv T hb
     exact ex.2.2 hcond (Step.clockRefusal_none.1 hcr).1 s' effs hf a h

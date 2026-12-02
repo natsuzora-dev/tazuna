@@ -72,12 +72,10 @@ inductive EncodeGap where
   | unexpected (u : Unexpected)
 deriving Repr
 
-/-- An encoder's terms with its two conditions: `cond`, what the terms ask of the values (exact against the step's
-`Fits`), and `codes`, what the codes built at captured values ask, which holds wherever those values are the program's. -/
+/-- An encoder's terms with their condition: what the terms ask of the values (exact against the step's `Fits`). -/
 structure Encoded (α : Type) where
   out : α
   cond : Term
-  codes : Term
 
 /-- One kind of effect a program writes: a request to the external command (with a rejection type) or query `name`
 of these types, from the event type `event`, whose `on_answer` and (for a query) `ensures` are written at these

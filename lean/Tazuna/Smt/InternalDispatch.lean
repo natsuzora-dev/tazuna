@@ -44,6 +44,20 @@ def ownShape (v : ServiceV) (P : List AnySite) : OwnKey → Option (OwnShape v)
       | none => some (.unreached name)
     | _, _ => none
 
+/-- Whether the functions of the command or query an own kind runs fit their slots; a kind that runs none, or whose
+encoding has a gap, asks nothing. -/
+def ownCodesFit {v : ServiceV} (S : Ty → Nat) : Option (OwnShape v) → Prop
+  | some (.command x _ _) => (x.accepts.fits S).1 ∧ (x.decide.fits S).1 ∧ (x.ensures.fits S).1
+  | some (.query x _ _) => (x.accepts.fits S).1 ∧ (x.resolve.fits S).1
+  | some (.unreached _) | none => True
+
+/-- The codes' condition of the command or query an own kind runs. -/
+def ownCodesT (L : Layout) (P : List AnySite) (v : ServiceV) (key : OwnKey) : Except EncodeGap Term := do
+  match ← need (.layout (.effectKind key.name)) (ownShape v P key) with
+  | .unreached _ => pure tt
+  | .command x _ _ => pure (← CommandCode.of L x).2
+  | .query x _ _ => pure (← QueryCode.of L x).2
+
 /-- The outcome terms of one own kind's internal step. -/
 inductive OwnKindOut (v : ServiceV) where
   | command (name : String) (o : OwnCommandOut v)
@@ -104,16 +118,16 @@ section
 variable (L : Layout) (T : List TypeDecl)
 
 /-- One own kind's internal step for the effect term `eff`, read as the kind's variant `nR + j`: its outcome and step
-terms, its condition, and the condition of the command's or query's codes. -/
+terms and its condition. The codes' condition of the command or query is `ownCodesT`'s. -/
 def encodeOwnKind (P : List AnySite) (v : ServiceV) (shs : List (PendingShape v.event)) (senv : ServiceEnv L v shs) (nR : Nat)
     (apply : Code (Ty.fn [Ty.applyContext v.records, v.event] v.records)) (records now fresh n q eff : Term) (xs : PerMachine (fun _ => Term) v.machines)
     (j : Nat) (key : OwnKey) : Except EncodeGap (Encoded (OwnKindStep v)) := do
   let sel (i : Nat) := Term.sel senv.dE (nR + j) i eff
   match ← need (.layout (.effectKind key.name)) (ownShape v P key) with
   -- An unreached kind's terms are never read, so it takes constant terms.
-  | .unreached name => pure ⟨⟨.missing name, ⟨tt, ⟨records, xs, n, [], [], q, []⟩, fresh⟩⟩, tt, tt⟩
+  | .unreached name => pure ⟨⟨.missing name, ⟨tt, ⟨records, xs, n, [], [], q, []⟩, fresh⟩⟩, tt⟩
   | .command x Γ site =>
-    let (cc, cx) ← CommandCode.of L x
+    let (cc, _) ← CommandCode.of L x
     let ks ← need (.unencodable (.slots v.caller)) (callerTerms L x.data.origin x.callers)
     let ot ← ownOriginT L v.caller
     let (da, _) ← L.findE (.tuple Γ)
@@ -122,24 +136,24 @@ def encodeOwnKind (P : List AnySite) (v : ServiceV) (shs : List (PendingShape v.
     let fault := Term.or (.not o.callerOk)
       (.or (.not (allT (o.rules.map (·.2)))) (.and o.decided.ok (.not (allT (o.decided.ensures.map (·.2))))))
     pure ⟨⟨.command x.name o,
-      ⟨fault, o.done, .add fresh (.int 1)⟩⟩, c, cx⟩
+      ⟨fault, o.done, .add fresh (.int 1)⟩⟩, c⟩
   | .query x Γ site =>
-    let (qc, cq) ← QueryCode.of L x
+    let (qc, _) ← QueryCode.of L x
     let ks ← need (.unencodable (.slots v.caller)) (callerTerms L x.data.origin x.callers)
     let ot ← ownOriginT L v.caller
     let (da, _) ← L.findE (.tuple Γ)
     let σ ← need (.unexpected (.function (.tuple Γ))) (tupleCodes da Γ (sel 1) 0)
     let (o, c) ← encodeOwnQuery L T v shs senv x qc site σ apply ks records now n q ot (sel 0) xs
     pure ⟨⟨.query x.name o, ⟨.or (.not o.callerOk) (.not (allT (o.rules.map (·.2)))), o.answered, .add fresh (.int 1)⟩⟩,
-      c, cq⟩
+      c⟩
 
 /-- Whether the cascade asks for the own kind: the step can queue an effect with its answer site (`SymInput.live`), or
 the step bounds nothing. -/
 def ownLive (live : Option (List SiteId)) (key : OwnKey) : Bool := live.all fun l => l.contains key.answer.site
 
 /-- The internal step for the own effect term `eff`: each own kind the step can queue (`ownLive`), merged by the
-variant tests; its condition asks each kind's only where its test holds. Every own kind is encoded, so a gap and
-the codes' condition, which holds statically, are the same whatever the step can queue. -/
+variant tests; its condition asks each kind's only where its test holds. Every own kind is encoded, so a gap is the
+same whatever the step can queue. -/
 def encodeOwnStep (P : List AnySite) (live : Option (List SiteId)) (v : ServiceV) (shs : List (PendingShape v.event))
     (senv : ServiceEnv L v shs)
     (apply : Code (Ty.fn [Ty.applyContext v.records, v.event] v.records)) (records now fresh n q eff : Term) (xs : PerMachine (fun _ => Term) v.machines) :
@@ -152,7 +166,7 @@ def encodeOwnStep (P : List AnySite) (live : Option (List SiteId)) (v : ServiceV
   let ls := (ks.filter (·.1)).map (·.2)
   let base : StepTerms v := ⟨tt, ⟨records, xs, n, [], [], q, []⟩, fresh⟩
   pure ⟨⟨ls.map fun k => (k.1, k.2.out.kind), ls.foldr (fun k t => pickTerms k.1 k.2.out.terms t) base⟩,
-    allT (ls.map fun k => .ite k.1 k.2.cond tt), allT (ks.map (·.2.2.codes))⟩
+    allT (ls.map fun k => .ite k.1 k.2.cond tt)⟩
 
 end
 
@@ -269,7 +283,7 @@ theorem fault_query (name : String) (o : OwnQueryOut v) :
 
 -- SMT-LIB leaves a selector on a field its constructor lacks to the model, and the default stands for that value.
 set_option linter.tazuna.silentDefault false in
-/-- One own kind's internal step, for an own effect of the kind: where the codes' condition holds, the condition
+/-- One own kind's internal step, for an own effect of the kind: where its functions fit (`ownCodesFit`), the condition
 holds exactly when the internal step `Step.runOwn` runs fits (`ownFits`); wherever it holds, the fault term holds
 exactly when the outcome terms name a fault, which is `Step.runOwn`'s, and otherwise the internal step runs to its end
 with what the step terms denote (`AccRel`). -/
@@ -286,10 +300,10 @@ theorem ownKind_encode {P : List AnySite} (chk : Checked P T v)
     (hms : MachinesRel M L T v.machines xs a.state.machines)
     {j : Nat} {key : OwnKey} (x : OwnEffectV v.event) (hreach : x.Reach P) {vals : List Val}
     (heff : eff.denote M = .ctor senv.dE ((L.effectsOf v.event).length + j) vals) (hkey : key.Holds L x vals)
-    {ko : OwnKindOut v} {st : StepTerms v} {c cx : Term}
+    {ko : OwnKindOut v} {st : StepTerms v} {c : Term}
     (henc : encodeOwnKind L T P v shs senv (L.effectsOf v.event).length apply records now fresh n q eff xs j key =
-      .ok ⟨⟨ko, st⟩, c, cx⟩)
-    (hcx : Holds M cx) :
+      .ok ⟨⟨ko, st⟩, c⟩)
+    (hfit : ownCodesFit L.count (ownShape v P key)) :
     (Holds M c ↔ ownFits L.count T a.state x) ∧
     (Holds M c → st.fault.denote M = .bool (ko.fault? M).isSome ∧
       match ko.fault? M with
@@ -300,6 +314,7 @@ theorem ownKind_encode {P : List AnySite} (chk : Checked P T v)
   unfold encodeOwnKind at henc
   obtain ⟨sh, hsh, henc⟩ := bind_ok.1 henc
   replace hsh := need_ok.1 hsh
+  rw [hsh] at hfit
   cases key with
   | command e name c0 i jj a0 =>
     cases x with
@@ -331,7 +346,7 @@ theorem ownKind_encode {P : List AnySite} (chk : Checked P T v)
     | some gs =>
     obtain ⟨Γ, s⟩ := gs
     cases hsh
-    obtain ⟨⟨cc, cx'⟩, hcc, henc⟩ := bind_ok.1 henc
+    obtain ⟨⟨cc, cx⟩, hcc, henc⟩ := bind_ok.1 henc
     obtain ⟨ks, hks, henc⟩ := bind_ok.1 henc
     obtain ⟨ot, hot, henc⟩ := bind_ok.1 henc
     obtain ⟨⟨da, dn⟩, hda, henc⟩ := bind_ok.1 henc
@@ -354,7 +369,7 @@ theorem ownKind_encode {P : List AnySite} (chk : Checked P T v)
     have hsi : RelV L x.input (Ty.up _ hd.input value)
         ((Term.sel senv.dE ((L.effectsOf v.event).length + j) 0 eff).denote M) := by
       rw [hsel]; exact relD_up _ _ _ _ hvi
-    have E := ownCommand_encode chk hshs hshp a x Step.own value hcc hcx happ hca s oenv hσ'
+    have E := ownCommand_encode chk hshs hshp a x Step.own value hcc ((commandCode_exact hcc).2 hfit) happ hca s oenv hσ'
       (tupleCodes_notFn _ _ _ (need_ok.1 hσ)) hks' senv hrec hnow hfresh hn hq hms hsc hsi hoe
     simp only [cast_eq]
     rw [show (⟨⟨oΓ, ⟨os, oG, odefs, ohΓ, obody⟩, oenv⟩, oht⟩ : Fun _) = s.fn oenv from hA]
@@ -417,7 +432,7 @@ theorem ownKind_encode {P : List AnySite} (chk : Checked P T v)
     | some gs =>
     obtain ⟨Γ, s⟩ := gs
     cases hsh
-    obtain ⟨⟨qc, cx'⟩, hqc, henc⟩ := bind_ok.1 henc
+    obtain ⟨⟨qc, cx⟩, hqc, henc⟩ := bind_ok.1 henc
     obtain ⟨ks, hks, henc⟩ := bind_ok.1 henc
     obtain ⟨ot, hot, henc⟩ := bind_ok.1 henc
     obtain ⟨⟨da, dn⟩, hda, henc⟩ := bind_ok.1 henc
@@ -440,7 +455,7 @@ theorem ownKind_encode {P : List AnySite} (chk : Checked P T v)
     have hsi : RelV L x.input (Ty.up _ hd.input value)
         ((Term.sel senv.dE ((L.effectsOf v.event).length + j) 0 eff).denote M) := by
       rw [hsel]; exact relD_up _ _ _ _ hvi
-    have E := ownQuery_encode chk hshs hshp a x Step.own value hqc hcx happ hca s oenv hσ'
+    have E := ownQuery_encode chk hshs hshp a x Step.own value hqc ((queryCode_exact hqc).2 hfit) happ hca s oenv hσ'
       (tupleCodes_notFn _ _ _ (need_ok.1 hσ)) (chk.outputs x (ownQuery_mem hox)) hks' senv
       hrec hnow hfresh hn hq hms hsc hsi hoe
     simp only [cast_eq]
@@ -656,7 +671,7 @@ theorem filter_tests {α : Type} {y : Term × α} : (ks : List (Bool × Term × 
         simp only [List.filter_cons, hb, ite_true, List.map_cons, List.getElem?_cons_succ] at hw
         simpa using hms i w hw
 
-/-- An own effect's internal step: where the codes' condition holds and the step can queue the effect's kind
+/-- An own effect's internal step: where every own kind's functions fit and the step can queue the effect's kind
 (`ownLive`), the condition holds exactly when the internal step `Step.runOwn` runs fits (`ownFits`); wherever it
 holds, the fault term holds exactly when the model's kind names a fault, which is `Step.runOwn`'s, and otherwise the
 internal step runs to its end with what the merged terms denote. -/
@@ -673,9 +688,9 @@ theorem ownStep_encode {P : List AnySite} (chk : Checked P T v)
     (hms : MachinesRel M L T v.machines xs a.state.machines)
     (x : OwnEffectV v.event) (hx : RelV L (.dsl .effect [v.event]) (EffectV.own x) (eff.denote M)) (hreach : x.Reach P)
     {live : Option (List SiteId)} (hlive : ∀ l, live = some l → x.site ∈ l)
-    {o : OwnStepOut v} {cond codes : Term}
-    (henc : encodeOwnStep L T P live v shs senv apply records now fresh n q eff xs = .ok ⟨o, cond, codes⟩)
-    (hcodes : Holds M codes) :
+    {o : OwnStepOut v} {cond : Term}
+    (henc : encodeOwnStep L T P live v shs senv apply records now fresh n q eff xs = .ok ⟨o, cond⟩)
+    (hfit : ∀ key ∈ L.ownsOf v.event, ownCodesFit L.count (ownShape v P key)) :
     (Holds M cond ↔ ownFits L.count T a.state x) ∧
     (Holds M cond → o.terms.fault.denote M = .bool (o.fault? M).isSome ∧
     match o.fault? M with
@@ -702,7 +717,7 @@ theorem ownStep_encode {P : List AnySite} (chk : Checked P T v)
       cases key <;> cases x <;> simp only [OwnKey.Holds] at hkey <;>
         first | exact hkey.elim | (obtain ⟨-, -, -, -, hsite, -⟩ := hkey; simpa [OwnKey.answer, OwnEffectV.site, hsite] using hs)
   obtain ⟨kk, hkk, hR⟩ := forall2_getElem? hF hzk
-  obtain ⟨⟨⟨ko, st⟩, c, cx⟩, hkind, hR⟩ := bind_ok.1 hR
+  obtain ⟨⟨⟨ko, st⟩, c⟩, hkind, hR⟩ := bind_ok.1 hR
   cases pure_ok.1 hR
   have htests : ∀ (i : Nat) (y : Bool × Term × Encoded (OwnKindStep v)), ks[i]? = some y →
       y.2.1.denote M = .bool (decide (i = k)) := by
@@ -721,7 +736,7 @@ theorem ownStep_encode {P : List AnySite} (chk : Checked P T v)
   rw [hlk] at hkk
   obtain ⟨m, hlm, hltests⟩ := filter_tests ks k hkk htests
   generalize hls : (ks.filter (·.1)).map (·.2) = ls at hlm hltests
-  have hcxk : Holds M cx := (holds_allT _).1 hcodes _ (List.mem_map.2 ⟨_, List.mem_of_getElem? hkk, rfl⟩)
+  have hcxk := hfit key (List.mem_of_getElem? hk)
   refine ⟨?_, fun hc => ?_⟩
   · rw [← (ownKind_encode chk hshs hshp a happ hca senv hrec hnow hfresh hn hq hms x
       hreach heff' hkey hkind hcxk).1, holds_allT]

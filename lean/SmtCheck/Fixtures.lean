@@ -377,8 +377,9 @@ def dispScriptOf (slots : Nat) (effect : Layout → Except EncodeGap Term) : Exc
   let (apply, ca) ← enc (dispSvc.apply.code L)
   let senv ← enc (ServiceEnv.of L dispSvc dispShapes)
   let eff : Term := .var (stateWidth dispSvc)
-  let ⟨_, cond, codes⟩ ← enc (encodeOwnStep L prelude dispSites none dispSvc dispShapes senv apply S.records S.now
+  let ⟨_, cond⟩ ← enc (encodeOwnStep L prelude dispSites none dispSvc dispShapes senv apply S.records S.now
     S.fresh S.nextId (.int 0) eff S.machines)
+  let codes := allT (← enc ((L.ownsOf dispSvc.event).mapM (ownCodesT L dispSites dispSvc)))
   overState L dispSvc [.dsl .effect [.int]] [ca, codes, cond, .eq eff (← enc (effect L))]
 
 /-! The cascade: the own queue holds alice's `twice 3` (5 captured) and her `next 3`, at places 0 and 1. -/
@@ -392,8 +393,9 @@ def cascadeTermsOf (slots fuel : Nat) (effects : List (Layout → Except EncodeG
   let e :: _ := effs | throw "no effect"
   let queue : List OwnSlot := effs.zipIdx.map fun (e, j) => ⟨tt, .int j, e⟩
   let t : StepTerms dispSvc := ⟨.bool false, ⟨S.records, S.machines, S.nextId, [], [], .int effs.length, []⟩, S.fresh⟩
-  let ⟨_, cond, codes⟩ ← enc (encodeSettle L prelude dispSites none dispSvc dispShapes senv apply e S.now
+  let ⟨_, cond⟩ ← enc (encodeSettle L prelude dispSites none dispSvc dispShapes senv apply e S.now
     fuel 0 queue t)
+  let codes := allT (← enc ((L.ownsOf dispSvc.event).mapM (ownCodesT L dispSites dispSvc)))
   overState L dispSvc [] [ca, codes, cond]
 
 /-! The service `c`: `w` with the command `put` (`twice` renamed) and the reaction `once`, which queues alice's

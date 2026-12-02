@@ -865,19 +865,21 @@ theorem commuteQuestions_ofService (k1 k2 : OwnPlace (Layout.ofService v bnd) v.
       simp only [ownNames, Option.isSome_map]
       exact mapM_some_of fun x hx => namesT_isSome n x.1 (hown k x.1 (List.fst_mem_of_mem_zipIdx hx))
         (hf x.1 (List.fst_mem_of_mem_zipIdx hx)).1 _
-  unfold commuteQuestions encodeCommute
-  refine sound_bind (p := fun _ => True) (sound_bind h.apply fun ⟨apply, ca⟩ happ => ?_) fun o _ => ?_
-  · have step := fun records fresh n q eff xs (k : OwnPlace (Layout.ofService v bnd) v.event) j =>
-      encodeOwnKind_sound h T senv ((Layout.ofService v bnd).effectsOf v.event).length happ records
-        (SymState.vars 0 : SymState v).now fresh n q eff xs j
+  have hsteps : Sound (fun _ => True) (commuteSteps (Layout.ofService v bnd) T c.P v senv (SymState.vars 0)
+      (.var (commuteVar v)) (.var (commuteVar v + 1)) k1 k2) := by
+    unfold commuteSteps commuteStep
+    refine sound_bind h.apply fun ⟨apply, ca⟩ happ => ?_
+    have step := fun (t : StepTerms v) eff (k : OwnPlace (Layout.ofService v bnd) v.event) =>
+      encodeOwnKind_sound h T senv ((Layout.ofService v bnd).effectsOf v.event).length happ t.done.records
+        (SymState.vars 0 : SymState v).now t.fresh t.done.nextId t.done.queued eff t.done.tables k
         (List.getElem_mem (l := (Layout.ofService v bnd).ownsOf v.event) k.2)
-    refine sound_bind (step _ _ _ _ _ _ k1 _) fun ⟨⟨_, a1⟩, c1, x1⟩ _ => ?_
-    refine sound_bind (step _ _ _ _ _ _ k2 _) fun ⟨⟨_, a2⟩, c2, x2⟩ _ => ?_
-    refine sound_bind (step _ _ _ _ _ _ k2 _) fun ⟨⟨_, b1⟩, c3, x3⟩ _ => ?_
-    refine sound_bind (step _ _ _ _ _ _ k1 _) fun ⟨⟨_, b2⟩, c4, x4⟩ _ => ?_
-    refine sound_bind (step _ _ _ _ _ _ k2 _) fun ⟨⟨_, d1⟩, c5, x5⟩ _ => ?_
-    refine sound_bind (step _ _ _ _ _ _ k1 _) fun ⟨⟨_, d2⟩, c6, x6⟩ _ => ?_
-    have same : ∀ w (o o' : EventsOut v), Sound (fun _ => True) (sameT (Layout.ofService v bnd) v w o o') :=
+    refine sound_bind (step _ _ k1) fun _ _ => sound_bind (step _ _ k2) fun _ _ => sound_bind (step _ _ k2) fun _ _ =>
+      sound_bind (step _ _ k1) fun _ _ => sound_bind (step _ _ k2) fun _ _ => sound_bind (step _ _ k1) fun _ _ => ?_
+    exact sound_bind (ownCodesT_sound h (List.getElem_mem _)) fun _ _ =>
+      sound_bind (ownCodesT_sound h (List.getElem_mem _)) fun _ _ => trivial
+  unfold commuteQuestions encodeCommute
+  refine sound_bind (p := fun _ => True) (sound_bind hsteps fun r _ => ?_) fun o _ => ?_
+  · have same : ∀ w (o o' : EventsOut v), Sound (fun _ => True) (sameT (Layout.ofService v bnd) v w o o') :=
       fun w o o' => sound_bind (eqFn_sound hL v.records (avail_of_got h.records)) fun _ _ =>
         sound_bind (tablesEqT_sound hL v.machines (fun m hm => avail_of_got (h.machines m hm).1.1.table) _ _)
           fun _ _ => trivial
