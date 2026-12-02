@@ -344,7 +344,7 @@ theorem runOwn_inv (T : List TypeDecl) (hv : v.Reach P) (a : Acc v) (ha : Pendin
       | none => intro h; cases h
       | some x =>
         obtain ⟨hc⟩ := hc
-        obtain ⟨x, hi, hj⟩ := x
+        obtain ⟨x, -, hi, hj⟩ := x
         exact fun h => runCommand_inv T hv a ha x _ _ _ h
   | query name c i o value onAnswer =>
     unfold runOwn
@@ -358,7 +358,7 @@ theorem runOwn_inv (T : List TypeDecl) (hv : v.Reach P) (a : Acc v) (ha : Pendin
       | none => intro h; cases h
       | some x =>
         obtain ⟨hc⟩ := hc
-        obtain ⟨x, hi, ho⟩ := x
+        obtain ⟨x, -, hi, ho⟩ := x
         exact fun h => runQuery_inv T hv a ha x _ _ _ h
 
 theorem finish_inv (T : List TypeDecl) (hv : v.Reach P) (s0 : State v) (hs : PendingInv P s0) (x : Except Fault (Acc v))
@@ -459,7 +459,7 @@ theorem runOwn_queue (T : List TypeDecl) (hv : v.Reach P) (a : Acc v) (ha : Pend
       | none => intro h; cases h
       | some x =>
         obtain ⟨hc⟩ := hc
-        obtain ⟨x, hi, hj⟩ := x
+        obtain ⟨x, -, hi, hj⟩ := x
         exact hcmd _ _ _ _
   | query name c i o value onAnswer =>
     unfold runOwn
@@ -473,7 +473,7 @@ theorem runOwn_queue (T : List TypeDecl) (hv : v.Reach P) (a : Acc v) (ha : Pend
       | none => intro h; cases h
       | some x =>
         obtain ⟨hc⟩ := hc
-        obtain ⟨x, hi, ho⟩ := x
+        obtain ⟨x, -, hi, ho⟩ := x
         exact hqry _ _ _ _
 
 theorem fire_inv (hm : ∀ m ∈ v.machines, m.Reach P) (s : State v) (hs : PendingInv P s) (t : Option (TimerRef v))

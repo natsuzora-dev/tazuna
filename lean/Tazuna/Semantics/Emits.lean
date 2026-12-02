@@ -837,12 +837,11 @@ theorem runOwn_ok {b : Bool} (a : Acc v) (ha : AccOk i okV b a) (eff : OwnEffect
     cases oc with
     | none => intro h; cases h
     | some hc' =>
-      generalize hox : ownCommand (v := v) name i' j = ox
+      generalize ownCommand (v := v) name i' j = ox
       cases ox with
       | none => intro h; cases h
       | some x =>
-        obtain ⟨x, hi', hj⟩ := x
-        have hmem := ownCommand_mem hox
+        obtain ⟨x, hmem, hi', hj⟩ := x
         subst hj
         intro h
         have hrej := (hq.commands x hmem).2.1
@@ -859,12 +858,11 @@ theorem runOwn_ok {b : Bool} (a : Acc v) (ha : AccOk i okV b a) (eff : OwnEffect
     cases oc with
     | none => intro h; cases h
     | some hc' =>
-      generalize hox : ownQuery (v := v) name i' o = ox
+      generalize ownQuery (v := v) name i' o = ox
       cases ox with
       | none => intro h; cases h
       | some x =>
-        obtain ⟨x, hi', ho⟩ := x
-        have hmem := ownQuery_mem hox
+        obtain ⟨x, hmem, hi', ho⟩ := x
         subst ho
         exact fun h => runQuery_ok T hi hq hc a ha x _ _ _ (he (hq.queries x hmem)) h
 
@@ -1510,12 +1508,11 @@ theorem runOwn_live (a : Acc v) (hqa : QueueOk P' a) (eff : OwnEffectV v.event)
     cases oc with
     | none => intro h; cases h
     | some hc' =>
-      generalize hox : ownCommand (v := v) name i' j = ox
+      generalize ownCommand (v := v) name i' j = ox
       cases ox with
       | none => intro h; cases h
       | some x =>
-        obtain ⟨x, hi', hj⟩ := x
-        have hmem := ownCommand_mem hox
+        obtain ⟨x, hmem, hi', hj⟩ := x
         subst hj
         intro h
         have hrej := (hq.commands x hmem).2.1
@@ -1544,12 +1541,11 @@ theorem runOwn_live (a : Acc v) (hqa : QueueOk P' a) (eff : OwnEffectV v.event)
     cases oc with
     | none => intro h; cases h
     | some hc' =>
-      generalize hox : ownQuery (v := v) name i' o = ox
+      generalize ownQuery (v := v) name i' o = ox
       cases ox with
       | none => intro h; cases h
       | some x =>
-        obtain ⟨x, hi', ho⟩ := x
-        have hmem := ownQuery_mem hox
+        obtain ⟨x, hmem, hi', ho⟩ := x
         subst ho
         intro h
         have hps : (Ty.tuple [x.output]).isData = true := by

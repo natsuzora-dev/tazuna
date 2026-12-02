@@ -15,12 +15,6 @@ open Tazuna.Ir
 section
 variable {L : Layout} {P : List AnySite} {ds : List (String × ExternalDeclaredV)} {H : List HandleSite} {R : RulesD L}
 
-/-- An own kind's input that terms do not code is the gap `Unexpected.function`, never a layout gap. -/
-theorem termCodedE_sound (t : Ty) : Sound (fun _ => True) t.termCodedE := by
-  unfold Ty.termCodedE; split
-  · trivial
-  · rfl
-
 theorem ofTerm_ok {t : Ty} {x : Term} {h : t.termCoded = true} (ha : Avail L t) :
     CodeOk L P ds H t (Code.ofTerm t x h) :=
   codeOk_ofTerm Code.ofTerm?_eq ha
@@ -391,9 +385,9 @@ structure QueryOk (L : Layout) (P : List AnySite) (ds : List (String × External
 def OwnOk (L : Layout) (P : List AnySite) (ds : List (String × ExternalDeclaredV)) (H : List HandleSite) (v : ServiceV)
     (key : OwnKey) : Prop :=
   match ownShape v P key with
-  | some (.command x Γ site) => CommandOk L P ds H v x ∧ Got L (.tuple Γ) ∧ SiteCodeOk L P ds H site.any ∧
+  | some (.command x _ Γ site) => CommandOk L P ds H v x ∧ Got L (.tuple Γ) ∧ SiteCodeOk L P ds H site.any ∧
       Avail L Ty.nil ∧ Avail L (Ty.result Ty.nil x.rejection)
-  | some (.query x Γ site) => QueryOk L P ds H v x ∧ Got L (.tuple Γ) ∧ SiteCodeOk L P ds H site.any
+  | some (.query x _ Γ site) => QueryOk L P ds H v x ∧ Got L (.tuple Γ) ∧ SiteCodeOk L P ds H site.any
   | some (.unreached _) => True
   | none => False
 
@@ -546,20 +540,18 @@ theorem encodeOwnKind_sound {shs : List (PendingShape v.event)} (h : ServiceGot 
   refine sound_bind_ok rfl ?_
   cases sh with
   | unreached _ => trivial
-  | command x Γ site =>
+  | command x _ Γ site =>
     obtain ⟨hx, hg, hs, hnil, hans⟩ := ho
     refine sound_bind (commandCode_sound hx) fun _ ⟨h1, h2, h3⟩ => ?_
     refine sound_bind sound_need_unencodable fun _ _ => ?_
     refine sound_bind (findE_sound hL (avail_of_got hg) has_find_tuple) fun _ _ => ?_
-    refine sound_bind (termCodedE_sound _) fun ⟨_⟩ _ => ?_
     exact sound_bind (encodeOwnCommand_sound h T senv hx h1 h2 h3 site hs hnil hans (capturedCodes_ok hg _ _ _ _) happ _ _ _ _ _ _ _ _ _)
       fun _ _ => trivial
-  | query x Γ site =>
+  | query x _ Γ site =>
     obtain ⟨hx, hg, hs⟩ := ho
     refine sound_bind (queryCode_sound hx) fun _ ⟨h1, h2⟩ => ?_
     refine sound_bind sound_need_unencodable fun _ _ => ?_
     refine sound_bind (findE_sound hL (avail_of_got hg) has_find_tuple) fun _ _ => ?_
-    refine sound_bind (termCodedE_sound _) fun ⟨_⟩ _ => ?_
     exact sound_bind (encodeOwnQuery_sound h T senv hx h1 h2 site hs (capturedCodes_ok hg _ _ _ _) happ _ _ _ _ _ _ _ _) fun _ _ => trivial
 
 theorem ownCodesT_sound {shs : List (PendingShape v.event)} (h : ServiceGot L P ds H v shs) {key : OwnKey}
@@ -574,8 +566,8 @@ theorem ownCodesT_sound {shs : List (PendingShape v.event)} (h : ServiceGot L P 
   refine sound_bind_ok rfl ?_
   cases sh with
   | unreached _ => trivial
-  | command x Γ site => exact sound_bind (commandCode_sound ho.1) fun _ _ => trivial
-  | query x Γ site => exact sound_bind (queryCode_sound ho.1) fun _ _ => trivial
+  | command x _ Γ site => exact sound_bind (commandCode_sound ho.1) fun _ _ => trivial
+  | query x _ Γ site => exact sound_bind (queryCode_sound ho.1) fun _ _ => trivial
 
 theorem sitesT_sound {shs : List (PendingShape v.event)} (h : ServiceGot L P ds H v shs) :
     Sound (fun _ => True) (sitesT L P v) := by
@@ -972,19 +964,10 @@ theorem ownersOk_ofService (v : ServiceV) {bnd : BoundsV v.records} :
   exact kinds_owner hrs
 
 
-theorem ownCommand_mem {v : ServiceV} {n : String} {i j : Ty} {x : CommandV v.records v.event v.caller}
-    {h : i = x.input ∧ j = x.rejection} (hx : Step.ownCommand (v := v) n i j = some ⟨x, h⟩) : x ∈ v.commands := by
-  obtain ⟨y, hy, hf⟩ := List.exists_of_findSome?_eq_some hx
-  split at hf
-  · split at hf
-    · cases hf; exact hy
-    · cases hf
-  · cases hf
-
 theorem ownShape_command {v : ServiceV} {P : List AnySite} {key : OwnKey} {x : CommandV v.records v.event v.caller}
-    {Γ : List Ty} {site : DataSite Γ (Ty.fn [Ty.result Ty.nil x.rejection] (.list v.event))}
-    (h : ownShape v P key = some (.command x Γ site)) :
-    x ∈ v.commands ∧ site.any ∈ P ∧
+    {hx : x ∈ v.commands} {Γ : List Ty} {site : DataSite Γ (Ty.fn [Ty.result Ty.nil x.rejection] (.list v.event))}
+    (h : ownShape v P key = some (.command x hx Γ site)) :
+    site.any ∈ P ∧
       ∃ e n c i a, key = .command e n c i x.rejection a ∧ Γ = a.Γ ∧ site.site = a.site := by
   cases key with
   | command e n c i j a =>
@@ -992,7 +975,7 @@ theorem ownShape_command {v : ServiceV} {P : List AnySite} {key : OwnKey} {x : C
     dsimp only at h
     revert h
     generalize hoc : Ty.same c v.caller = oc
-    generalize hox : Step.ownCommand (v := v) n i j = ox
+    generalize Step.ownCommand (v := v) n i j = ox
     intro h
     cases oc with
     | none => cases ox <;> (dsimp only at h; cases h)
@@ -1000,7 +983,7 @@ theorem ownShape_command {v : ServiceV} {P : List AnySite} {key : OwnKey} {x : C
       cases ox with
       | none => dsimp only at h; cases h
       | some xx =>
-        obtain ⟨x', hi, hj⟩ := xx
+        obtain ⟨x', hx', hi, hj⟩ := xx
         dsimp only at h
         revert h
         generalize hsf : siteFor P _ a = sf
@@ -1011,7 +994,7 @@ theorem ownShape_command {v : ServiceV} {P : List AnySite} {key : OwnKey} {x : C
           obtain ⟨Γ', s'⟩ := gs
           cases h
           obtain ⟨hm, hsite, hΓ⟩ := siteFor_spec hsf
-          exact ⟨ownCommand_mem hox, hm, e, n, c, i, a, by rw [hj], hΓ, hsite⟩
+          exact ⟨hm, e, n, c, i, a, by rw [hj], hΓ, hsite⟩
   | query e n c i o a =>
     unfold ownShape at h
     dsimp only at h
@@ -1032,8 +1015,9 @@ theorem ownShape_command {v : ServiceV} {P : List AnySite} {key : OwnKey} {x : C
         cases sf <;> (dsimp only at h; cases h)
 
 theorem ownShape_query {v : ServiceV} {P : List AnySite} {key : OwnKey} {x : QueryV v.records v.caller}
-    {Γ : List Ty} {site : DataSite Γ (Ty.fn [x.output] (.list v.event))} (h : ownShape v P key = some (.query x Γ site)) :
-    x ∈ v.queries ∧ site.any ∈ P ∧
+    {hx : x ∈ v.queries} {Γ : List Ty} {site : DataSite Γ (Ty.fn [x.output] (.list v.event))}
+    (h : ownShape v P key = some (.query x hx Γ site)) :
+    site.any ∈ P ∧
       ∃ e n c i o a, key = .query e n c i o a ∧ Γ = a.Γ ∧ site.site = a.site := by
   cases key with
   | query e n c i o a =>
@@ -1041,7 +1025,7 @@ theorem ownShape_query {v : ServiceV} {P : List AnySite} {key : OwnKey} {x : Que
     dsimp only at h
     revert h
     generalize hoc : Ty.same c v.caller = oc
-    generalize hox : Step.ownQuery (v := v) n i o = ox
+    generalize Step.ownQuery (v := v) n i o = ox
     intro h
     cases oc with
     | none => cases ox <;> (dsimp only at h; cases h)
@@ -1049,7 +1033,7 @@ theorem ownShape_query {v : ServiceV} {P : List AnySite} {key : OwnKey} {x : Que
       cases ox with
       | none => dsimp only at h; cases h
       | some xx =>
-        obtain ⟨x', hi, ho⟩ := xx
+        obtain ⟨x', hx', hi, ho⟩ := xx
         dsimp only at h
         revert h
         generalize hsf : siteFor P _ a = sf
@@ -1060,7 +1044,7 @@ theorem ownShape_query {v : ServiceV} {P : List AnySite} {key : OwnKey} {x : Que
           obtain ⟨Γ', s'⟩ := gs
           cases h
           obtain ⟨hm, hsite, hΓ⟩ := siteFor_spec hsf
-          exact ⟨ownQuery_mem hox, hm, e, n, c, i, o, a, rfl, hΓ, hsite⟩
+          exact ⟨hm, e, n, c, i, o, a, rfl, hΓ, hsite⟩
   | command e n c i j a =>
     unfold ownShape at h
     dsimp only at h
@@ -1263,14 +1247,14 @@ theorem ownOk_ofService {key : OwnKey} (hk : key ∈ (Layout.ofService v bnd).ow
     exact .inr ⟨key, hkK, ht⟩
   unfold OwnOk
   split
-  · rename_i x Γ site hsh
-    obtain ⟨hx, hm, e, n, cc, i, a, rfl, rfl, hsite⟩ := ownShape_command hsh
+  · rename_i x hx Γ site hsh
+    obtain ⟨hm, e, n, cc, i, a, rfl, rfl, hsite⟩ := ownShape_command hsh
     simp only [OwnKey.fields, Ty.sorteds, Bool.and_eq_true] at hf
     exact ⟨commandOk_ofService hv hx, got_of_avail (avail_use v (hu _ (by simp))) (by simpa [Ty.sorted] using hf.2.1),
       DataSite.code_ofService c hv _ hm (own_root hv hkK hm hsite), avail_use v (hu _ (by simp)),
       avail_use v (hu _ (by simp))⟩
-  · rename_i x Γ site hsh
-    obtain ⟨hx, hm, e, n, cc, i, o, a, rfl, rfl, hsite⟩ := ownShape_query hsh
+  · rename_i x hx Γ site hsh
+    obtain ⟨hm, e, n, cc, i, o, a, rfl, rfl, hsite⟩ := ownShape_query hsh
     simp only [OwnKey.fields, Ty.sorteds, Bool.and_eq_true] at hf
     exact ⟨queryOk_ofService hv hx, got_of_avail (avail_use v (hu _ (by simp))) (by simpa [Ty.sorted] using hf.2.1),
       DataSite.code_ofService c hv _ hm (own_root hv hkK hm hsite)⟩

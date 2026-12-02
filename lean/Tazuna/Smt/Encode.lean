@@ -53,10 +53,6 @@ Prove and search report it as Internal.engine (exit 4), never as a spec's line. 
 check establishes, or by how the step encoders build their terms, that no encoder's arguments carry yet; the encoders'
 no-gap theorems (`Sound`) take every non-layout gap as allowed. -/
 inductive Unexpected where
-  /-- An own kind's input type is not coded by terms: the step finds the kind's command or query by name
-  (`ownShape`) with no proof that the service lists it, which check's wireType rule needs (`Checked.termTys`). Every
-  other value the step codes has a type the step environment proves coded by terms (`TermTys`). -/
-  | function (t : Ty)
   /-- A slot a commute question compares reads a variable from its multiset comparisons' index variables on: the step
   encoders read only the state's and the two effects' variables. -/
   | slotVars
@@ -305,11 +301,6 @@ theorem Code.term?_eq {t : Ty} {c : Code t} {h : t.termCoded = true} : Code.term
 
 theorem Code.ofTerm?_eq {t : Ty} {x : Term} {h : t.termCoded = true} : Code.ofTerm? t x = some (Code.ofTerm t x h) := by
   simp [Code.ofTerm]
-
-/-- That terms code the values of `t`, or the gap that they are functions: for an own kind's input, whose command or
-query the step finds by name (`ownShape`) with no proof that the service lists it. -/
-def _root_.Tazuna.Ir.Ty.termCodedE (t : Ty) : Except EncodeGap (PLift (t.termCoded = true)) :=
-  if h : t.termCoded = true then .ok ⟨h⟩ else .error (.unexpected (.function t))
 
 /-- Data that holds no function, as a captured value's type, is coded by terms. -/
 theorem _root_.Tazuna.Ir.Ty.termCoded_of_data : {t : Ty} → t.isData = true → t.holdsFn = false → t.termCoded = true

@@ -396,7 +396,7 @@ theorem runOwn_fresh {a b : Acc v} {e : OwnEffectV v.event} (h : runOwn T a e = 
       | none => intro h; change Except.error _ = _ at h; cases h
       | some x =>
         obtain ⟨hcp⟩ := hcp
-        obtain ⟨x, hi, hj⟩ := x
+        obtain ⟨x, -, hi, hj⟩ := x
         subst hcp hi hj
         intro h
         change runCommand T a x _ _ _ = _ at h
@@ -413,7 +413,7 @@ theorem runOwn_fresh {a b : Acc v} {e : OwnEffectV v.event} (h : runOwn T a e = 
       | none => intro h; change Except.error _ = _ at h; cases h
       | some x =>
         obtain ⟨hcp⟩ := hcp
-        obtain ⟨x, hi, ho⟩ := x
+        obtain ⟨x, -, hi, ho⟩ := x
         subst hcp hi ho
         intro h
         change runQuery T a x _ _ _ = _ at h
@@ -444,7 +444,7 @@ theorem runOwn_self (hv : v.Equivariant) {a : Acc v}
     dsimp only [runOwn] at h
     revert h
     generalize Ty.same c v.caller = oc
-    generalize hox : ownCommand (v := v) name i j = ox
+    generalize ownCommand (v := v) name i j = ox
     cases oc with
     | none => intro h; change Except.error _ = _ at h; cases h
     | some hcp =>
@@ -452,8 +452,7 @@ theorem runOwn_self (hv : v.Equivariant) {a : Acc v}
       | none => intro h; change Except.error _ = _ at h; cases h
       | some x =>
         obtain ⟨hcp⟩ := hcp
-        have hmem := ownCommand_mem hox
-        obtain ⟨x, hi, hj⟩ := x
+        obtain ⟨x, hmem, hi, hj⟩ := x
         subst hcp hi hj
         intro h
         change runCommand T a x _ _ _ = _ at h
@@ -463,7 +462,7 @@ theorem runOwn_self (hv : v.Equivariant) {a : Acc v}
     dsimp only [runOwn] at h
     revert h
     generalize Ty.same c v.caller = oc
-    generalize hox : ownQuery (v := v) name i o = ox
+    generalize ownQuery (v := v) name i o = ox
     cases oc with
     | none => intro h; change Except.error _ = _ at h; cases h
     | some hcp =>
@@ -471,8 +470,7 @@ theorem runOwn_self (hv : v.Equivariant) {a : Acc v}
       | none => intro h; change Except.error _ = _ at h; cases h
       | some x =>
         obtain ⟨hcp⟩ := hcp
-        have hmem := ownQuery_mem hox
-        obtain ⟨x, hi, ho⟩ := x
+        obtain ⟨x, hmem, hi, ho⟩ := x
         subst hcp hi ho
         intro h
         change runQuery T a x _ _ _ = _ at h

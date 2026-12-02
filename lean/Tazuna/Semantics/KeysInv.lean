@@ -186,7 +186,7 @@ theorem runOwn_keys (a : Acc v) (ha : KeysOk T a.state) (eff : OwnEffectV v.even
       | none => intro h; cases h
       | some x =>
         obtain ⟨hc⟩ := hc
-        obtain ⟨x, hi, hj⟩ := x
+        obtain ⟨x, -, hi, hj⟩ := x
         exact fun h => hcmd x _ _ _ h
   | query name c i o value onAnswer =>
     unfold runOwn
@@ -200,7 +200,7 @@ theorem runOwn_keys (a : Acc v) (ha : KeysOk T a.state) (eff : OwnEffectV v.even
       | none => intro h; cases h
       | some x =>
         obtain ⟨hc⟩ := hc
-        obtain ⟨x, hi, ho⟩ := x
+        obtain ⟨x, -, hi, ho⟩ := x
         exact fun h => hqry x _ _ _ h
 
 theorem finish_keys (s0 : State v) (hs : KeysOk T s0) (x : Except Fault (Acc v))

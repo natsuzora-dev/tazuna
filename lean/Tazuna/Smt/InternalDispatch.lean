@@ -15,9 +15,10 @@ open Tazuna.Ir
 its `on_answer`, or nothing for a listed one whose `on_answer` site `P` lacks, which no effect that reaches `P` has
 (`siteFor_reach`). -/
 inductive OwnShape (v : ServiceV) where
-  | command (x : CommandV v.records v.event v.caller) (Γ : List Ty)
+  | command (x : CommandV v.records v.event v.caller) (hx : x ∈ v.commands) (Γ : List Ty)
       (site : DataSite Γ (Ty.fn [Ty.result Ty.nil x.rejection] (.list v.event)))
-  | query (x : QueryV v.records v.caller) (Γ : List Ty) (site : DataSite Γ (Ty.fn [x.output] (.list v.event)))
+  | query (x : QueryV v.records v.caller) (hx : x ∈ v.queries) (Γ : List Ty)
+      (site : DataSite Γ (Ty.fn [x.output] (.list v.event)))
   | unreached (name : String)
 
 /-- The site of `P` of the type `t` that a kept function's code names. -/
@@ -31,32 +32,32 @@ A layout may list kinds the program never builds. -/
 def ownShape (v : ServiceV) (P : List AnySite) : OwnKey → Option (OwnShape v)
   | .command _ name c i j a =>
     match Ty.same c v.caller, Step.ownCommand (v := v) name i j with
-    | some _, some ⟨x, _, _⟩ =>
+    | some _, some ⟨x, hx, _⟩ =>
       match siteFor P (Ty.fn [Ty.result Ty.nil x.rejection] (.list v.event)) a with
-      | some gs => some (.command x gs.1 gs.2)
+      | some gs => some (.command x hx gs.1 gs.2)
       | none => some (.unreached name)
     | _, _ => none
   | .query _ name c i o a =>
     match Ty.same c v.caller, Step.ownQuery (v := v) name i o with
-    | some _, some ⟨x, _, _⟩ =>
+    | some _, some ⟨x, hx, _⟩ =>
       match siteFor P (Ty.fn [x.output] (.list v.event)) a with
-      | some gs => some (.query x gs.1 gs.2)
+      | some gs => some (.query x hx gs.1 gs.2)
       | none => some (.unreached name)
     | _, _ => none
 
 /-- Whether the functions of the command or query an own kind runs fit their slots; a kind that runs none, or whose
 encoding has a gap, asks nothing. -/
 def ownCodesFit {v : ServiceV} (S : Ty → Nat) : Option (OwnShape v) → Prop
-  | some (.command x _ _) => (x.accepts.fits S).1 ∧ (x.decide.fits S).1 ∧ (x.ensures.fits S).1
-  | some (.query x _ _) => (x.accepts.fits S).1 ∧ (x.resolve.fits S).1
+  | some (.command x _ _ _) => (x.accepts.fits S).1 ∧ (x.decide.fits S).1 ∧ (x.ensures.fits S).1
+  | some (.query x _ _ _) => (x.accepts.fits S).1 ∧ (x.resolve.fits S).1
   | some (.unreached _) | none => True
 
 /-- The codes' condition of the command or query an own kind runs. -/
 def ownCodesT (L : Layout) (P : List AnySite) (v : ServiceV) (key : OwnKey) : Except EncodeGap Term := do
   match ← need (.layout (.effectKind key.name)) (ownShape v P key) with
   | .unreached _ => pure tt
-  | .command x _ _ => pure (← CommandCode.of L x).2
-  | .query x _ _ => pure (← QueryCode.of L x).2
+  | .command x _ _ _ => pure (← CommandCode.of L x).2
+  | .query x _ _ _ => pure (← QueryCode.of L x).2
 
 /-- The outcome terms of one own kind's internal step. -/
 inductive OwnKindOut (v : ServiceV) where
@@ -126,26 +127,24 @@ def encodeOwnKind (P : List AnySite) (v : ServiceV) (shs : List (PendingShape v.
   match ← need (.layout (.effectKind key.name)) (ownShape v P key) with
   -- An unreached kind's terms are never read, so it takes constant terms.
   | .unreached name => pure ⟨⟨.missing name, ⟨tt, ⟨records, xs, n, [], [], q, []⟩, fresh⟩⟩, tt⟩
-  | .command x Γ site =>
+  | .command x hx Γ site =>
     let (cc, _) ← CommandCode.of L x
     let ks ← need (.unencodable (.slots v.caller)) (callerTerms L x.data.origin x.callers)
     let ot := ownOriginT L senv.origin
     let (da, _) ← L.findE (.tuple Γ)
     let σ := tupleCodes da Γ site.hΓ site.hF (sel 1) 0
-    let ⟨hi⟩ ← x.input.termCodedE
-    let (o, c) ← encodeOwnCommand L T v shs senv x hi cc site σ apply ks records now fresh n q ot (sel 0) xs
+    let (o, c) ← encodeOwnCommand L T v shs senv x (senv.tys.commands x hx) cc site σ apply ks records now fresh n q ot (sel 0) xs
     let fault := Term.or (.not o.callerOk)
       (.or (.not (allT (o.rules.map (·.2)))) (.and o.decided.ok (.not (allT (o.decided.ensures.map (·.2))))))
     pure ⟨⟨.command x.name o,
       ⟨fault, o.done, .add fresh (.int 1)⟩⟩, c⟩
-  | .query x Γ site =>
+  | .query x hx Γ site =>
     let (qc, _) ← QueryCode.of L x
     let ks ← need (.unencodable (.slots v.caller)) (callerTerms L x.data.origin x.callers)
     let ot := ownOriginT L senv.origin
     let (da, _) ← L.findE (.tuple Γ)
     let σ := tupleCodes da Γ site.hΓ site.hF (sel 1) 0
-    let ⟨hi⟩ ← x.input.termCodedE
-    let (o, c) ← encodeOwnQuery L T v shs senv x hi qc site σ apply ks records now n q ot (sel 0) xs
+    let (o, c) ← encodeOwnQuery L T v shs senv x (senv.tys.queries x hx).1 qc site σ apply ks records now n q ot (sel 0) xs
     pure ⟨⟨.query x.name o, ⟨.or (.not o.callerOk) (.not (allT (o.rules.map (·.2)))), o.answered, .add fresh (.int 1)⟩⟩,
       c⟩
 
@@ -201,11 +200,11 @@ def ownQueryFits (S : Ty → Nat) (T : List TypeDecl) (s : State v) (x : QueryV 
 def ownFits (S : Ty → Nat) (T : List TypeDecl) (s : State v) : OwnEffectV v.event → Prop
   | .command name c i j value onAnswer =>
     match Ty.same c v.caller, Step.ownCommand (v := v) name i j with
-    | some _, some ⟨x, hi, hj⟩ => ownCommandFits S T s x Step.own (cast (congrArg Ty.den0 hi) value) (hj ▸ onAnswer)
+    | some _, some ⟨x, _, hi, hj⟩ => ownCommandFits S T s x Step.own (cast (congrArg Ty.den0 hi) value) (hj ▸ onAnswer)
     | _, _ => True
   | .query name c i o value onAnswer =>
     match Ty.same c v.caller, Step.ownQuery (v := v) name i o with
-    | some _, some ⟨x, hi, ho⟩ => ownQueryFits S T s x Step.own (cast (congrArg Ty.den0 hi) value) (ho ▸ onAnswer)
+    | some _, some ⟨x, _, hi, ho⟩ => ownQueryFits S T s x Step.own (cast (congrArg Ty.den0 hi) value) (ho ▸ onAnswer)
     | _, _ => True
 
 end
@@ -230,15 +229,6 @@ theorem siteFor_spec {P : List AnySite} {t : Ty} {k : SiteKey} {Γ : List Ty} {s
   simp only [siteMatch, Bool.and_eq_true, beq_iff_eq] at hs
   exact ⟨mem_sitesOf.1 hm, hs.1, eq_of_sames hs.2⟩
 
-theorem ownQuery_mem {name : String} {i o : Ty} {x : QueryV v.records v.caller}
-    {h : i = x.input ∧ o = x.output} (hx : Step.ownQuery (v := v) name i o = some ⟨x, h⟩) : x ∈ v.queries := by
-  obtain ⟨y, hy, hf⟩ := List.exists_of_findSome?_eq_some hx
-  split at hf
-  · split at hf
-    · cases hf; exact hy
-    · cases hf
-  · cases hf
-
 theorem ownCommand_isSome {n : String} {i j : Ty}
     (h : (v.commands.any fun x => x.name == n && (Ty.same i x.input).isSome && (Ty.same j x.rejection).isSome) = true) :
     (Step.ownCommand (v := v) n i j).isSome = true := by
@@ -247,7 +237,7 @@ theorem ownCommand_isSome {n : String} {i j : Ty}
   obtain ⟨⟨hn, hi⟩, hj⟩ := hp
   unfold Step.ownCommand
   rw [List.findSome?_isSome_iff]
-  refine ⟨x, hx, ?_⟩
+  refine ⟨⟨x, hx⟩, List.mem_attach _ _, ?_⟩
   obtain ⟨⟨hi'⟩, e1⟩ := Option.isSome_iff_exists.1 hi
   obtain ⟨⟨hj'⟩, e2⟩ := Option.isSome_iff_exists.1 hj
   simp only [hn, beq_self_eq_true, ite_true, e1, e2, Option.isSome_some]
@@ -260,7 +250,7 @@ theorem ownQuery_isSome {n : String} {i o : Ty}
   obtain ⟨⟨hn, hi⟩, ho⟩ := hp
   unfold Step.ownQuery
   rw [List.findSome?_isSome_iff]
-  refine ⟨x, hx, ?_⟩
+  refine ⟨⟨x, hx⟩, List.mem_attach _ _, ?_⟩
   obtain ⟨⟨hi'⟩, e1⟩ := Option.isSome_iff_exists.1 hi
   obtain ⟨⟨ho'⟩, e2⟩ := Option.isSome_iff_exists.1 ho
   simp only [hn, beq_self_eq_true, ite_true, e1, e2, Option.isSome_some]
@@ -328,7 +318,7 @@ theorem ownKind_encode {P : List AnySite} (chk : Checked P T v)
     dsimp only at hsh ⊢
     revert hsh
     generalize hoc : Ty.same c' v.caller = oc
-    generalize hox : Step.ownCommand (v := v) name' i' j' = ox
+    generalize Step.ownCommand (v := v) name' i' j' = ox
     intro hsh
     cases oc with
     | none => cases ox <;> (dsimp only at hsh; cases hsh)
@@ -337,7 +327,7 @@ theorem ownKind_encode {P : List AnySite} (chk : Checked P T v)
     | none => dsimp only at hsh; cases hsh
     | some xx =>
     obtain ⟨hc⟩ := hc
-    obtain ⟨x, hi, hj⟩ := xx
+    obtain ⟨x, hmem, hi, hj⟩ := xx
     subst hc hi hj
     dsimp only at hsh ⊢
     revert hsh
@@ -351,7 +341,6 @@ theorem ownKind_encode {P : List AnySite} (chk : Checked P T v)
     obtain ⟨⟨cc, cx⟩, hcc, henc⟩ := bind_ok.1 henc
     obtain ⟨ks, hks, henc⟩ := bind_ok.1 henc
     obtain ⟨⟨da, dn⟩, hda, henc⟩ := bind_ok.1 henc
-    obtain ⟨⟨hi⟩, -, henc⟩ := bind_ok.1 henc
     obtain ⟨⟨o, c'⟩, hoe, henc⟩ := bind_ok.1 henc
     cases pure_ok.1 henc
     have hd := CommandV.data x
@@ -413,7 +402,7 @@ theorem ownKind_encode {P : List AnySite} (chk : Checked P T v)
     dsimp only at hsh ⊢
     revert hsh
     generalize hoc : Ty.same c' v.caller = oc
-    generalize hox : Step.ownQuery (v := v) name' i' j' = ox
+    generalize Step.ownQuery (v := v) name' i' j' = ox
     intro hsh
     cases oc with
     | none => cases ox <;> (dsimp only at hsh; cases hsh)
@@ -422,7 +411,7 @@ theorem ownKind_encode {P : List AnySite} (chk : Checked P T v)
     | none => dsimp only at hsh; cases hsh
     | some xx =>
     obtain ⟨hc⟩ := hc
-    obtain ⟨x, hi, hj⟩ := xx
+    obtain ⟨x, hmem, hi, hj⟩ := xx
     subst hc hi hj
     dsimp only at hsh ⊢
     revert hsh
@@ -436,7 +425,6 @@ theorem ownKind_encode {P : List AnySite} (chk : Checked P T v)
     obtain ⟨⟨qc, cx⟩, hqc, henc⟩ := bind_ok.1 henc
     obtain ⟨ks, hks, henc⟩ := bind_ok.1 henc
     obtain ⟨⟨da, dn⟩, hda, henc⟩ := bind_ok.1 henc
-    obtain ⟨⟨hi⟩, -, henc⟩ := bind_ok.1 henc
     obtain ⟨⟨o, c'⟩, hoe, henc⟩ := bind_ok.1 henc
     cases pure_ok.1 henc
     have hd := QueryV.data x
@@ -456,7 +444,7 @@ theorem ownKind_encode {P : List AnySite} (chk : Checked P T v)
         ((Term.sel senv.dE ((L.effectsOf v.event).length + j) 0 eff).denote M) := by
       rw [hsel]; exact relD_up _ _ _ _ hvi
     have E := ownQuery_encode chk hshs hshp a x Step.own value hqc ((queryCode_exact hqc).2 hfit) happ hca s oenv hσ'
-      (notFn_of_holdsFns s.hF) (chk.outputs x (ownQuery_mem hox)) hks' senv
+      (notFn_of_holdsFns s.hF) (chk.outputs x hmem) hks' senv
       hrec hnow hfresh hn hq hms hsc hsi hoe
     simp only [cast_eq]
     rw [show (⟨⟨oΓ, ⟨os, oG, odefs, ohΓ, ohF, obody⟩, oenv⟩, oht⟩ : Fun _) = s.fn oenv from hA]

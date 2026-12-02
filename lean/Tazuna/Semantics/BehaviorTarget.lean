@@ -528,7 +528,7 @@ theorem runOwn_sent {base : List (Pending v.event)} (a : Acc v) (e : OwnEffectV 
       | none => intro hb; change Except.error _ = _ at hb; cases hb
       | some x =>
         obtain ⟨hcp⟩ := hcp
-        obtain ⟨x, hi, hj⟩ := x
+        obtain ⟨x, -, hi, hj⟩ := x
         subst hcp hi hj
         intro hb
         change runCommand T a x _ _ _ = _ at hb
@@ -545,7 +545,7 @@ theorem runOwn_sent {base : List (Pending v.event)} (a : Acc v) (e : OwnEffectV 
       | none => intro hb; change Except.error _ = _ at hb; cases hb
       | some x =>
         obtain ⟨hcp⟩ := hcp
-        obtain ⟨x, hi, ho⟩ := x
+        obtain ⟨x, -, hi, ho⟩ := x
         subst hcp hi ho
         intro hb
         change runQuery T a x _ _ _ = _ at hb

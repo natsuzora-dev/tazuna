@@ -902,26 +902,6 @@ theorem runQuery_rel (T : List TypeDecl) (hv : v.Equivariant) {R : Renaming} {a 
       (a' := { a' with state := { a'.state with fresh := a'.state.fresh + 1 } })
       ⟨hst, hevs0, hout, ho, ho', hown⟩).shift 1 rfl rfl rfl rfl
 
-theorem ownCommand_mem {name : String} {i j : Ty}
-    {x : (x : CommandV v.records v.event v.caller) ×' (i = x.input ∧ j = x.rejection)}
-    (h : ownCommand (v := v) name i j = some x) : x.1 ∈ v.commands := by
-  obtain ⟨y, hy, hf⟩ := List.exists_of_findSome?_eq_some h
-  split at hf
-  · split at hf
-    · cases hf; exact hy
-    · cases hf
-  · cases hf
-
-theorem ownQuery_mem {name : String} {i o : Ty}
-    {x : (x : QueryV v.records v.caller) ×' (i = x.input ∧ o = x.output)}
-    (h : ownQuery (v := v) name i o = some x) : x.1 ∈ v.queries := by
-  obtain ⟨y, hy, hf⟩ := List.exists_of_findSome?_eq_some h
-  split at hf
-  · split at hf
-    · cases hf; exact hy
-    · cases hf
-  · cases hf
-
 /-- Running related own effects gives results that `Q` relates, where `Q` relates every fault to itself and the
 results of running related inputs and kept functions through each listed command and query. -/
 theorem runOwn_lift (T : List TypeDecl) {P : PartialBijection} {a a' : Acc v} {Q : Except Fault (Acc v) → Except Fault (Acc v) → Prop}
@@ -938,7 +918,7 @@ theorem runOwn_lift (T : List TypeDecl) {P : PartialBijection} {a a' : Acc v} {Q
     unfold runOwn
     dsimp only
     generalize Ty.same c v.caller = oc
-    generalize hox : ownCommand (v := v) name i j = ox
+    generalize ownCommand (v := v) name i j = ox
     cases oc with
     | none => exact herr _
     | some hcp =>
@@ -946,15 +926,14 @@ theorem runOwn_lift (T : List TypeDecl) {P : PartialBijection} {a a' : Acc v} {Q
       | none => exact herr _
       | some x =>
         obtain ⟨hcp⟩ := hcp
-        have hmem := ownCommand_mem hox
-        obtain ⟨x, hi, hj⟩ := x
+        obtain ⟨x, hmem, hi, hj⟩ := x
         subst hcp hi hj
         exact hcmd x hmem _ _ hval _ _ hf
   | query name c i o hval hf =>
     unfold runOwn
     dsimp only
     generalize Ty.same c v.caller = oc
-    generalize hox : ownQuery (v := v) name i o = ox
+    generalize ownQuery (v := v) name i o = ox
     cases oc with
     | none => exact herr _
     | some hcp =>
@@ -962,8 +941,7 @@ theorem runOwn_lift (T : List TypeDecl) {P : PartialBijection} {a a' : Acc v} {Q
       | none => exact herr _
       | some x =>
         obtain ⟨hcp⟩ := hcp
-        have hmem := ownQuery_mem hox
-        obtain ⟨x, hi, ho⟩ := x
+        obtain ⟨x, hmem, hi, ho⟩ := x
         subst hcp hi ho
         exact hqry x hmem _ _ hval _ _ hf
 

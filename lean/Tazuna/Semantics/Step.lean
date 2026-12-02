@@ -385,18 +385,19 @@ def runQuery (a : Acc v) (x : QueryV v.records v.caller) (caller : (Ty.origin v.
 
 /-- The command the service lists by the name and types an effect gives. -/
 def ownCommand (name : String) (i j : Ty) :
-    Option ((x : CommandV v.records v.event v.caller) ×' (i = x.input ∧ j = x.rejection)) :=
-  v.commands.findSome? fun x => if x.name == name then
+    Option ((x : CommandV v.records v.event v.caller) ×' (x ∈ v.commands ∧ i = x.input ∧ j = x.rejection)) :=
+  v.commands.attach.findSome? fun ⟨x, hx⟩ => if x.name == name then
     match Ty.same i x.input, Ty.same j x.rejection with
-    | some ⟨hi⟩, some ⟨hj⟩ => some ⟨x, hi, hj⟩
+    | some ⟨hi⟩, some ⟨hj⟩ => some ⟨x, hx, hi, hj⟩
     | _, _ => none
   else none
 
 /-- The query the service lists by the name and types an effect gives. -/
-def ownQuery (name : String) (i o : Ty) : Option ((x : QueryV v.records v.caller) ×' (i = x.input ∧ o = x.output)) :=
-  v.queries.findSome? fun x => if x.name == name then
+def ownQuery (name : String) (i o : Ty) :
+    Option ((x : QueryV v.records v.caller) ×' (x ∈ v.queries ∧ i = x.input ∧ o = x.output)) :=
+  v.queries.attach.findSome? fun ⟨x, hx⟩ => if x.name == name then
     match Ty.same i x.input, Ty.same o x.output with
-    | some ⟨hi⟩, some ⟨ho⟩ => some ⟨x, hi, ho⟩
+    | some ⟨hi⟩, some ⟨ho⟩ => some ⟨x, hx, hi, ho⟩
     | _, _ => none
   else none
 
@@ -404,11 +405,11 @@ def ownQuery (name : String) (i o : Ty) : Option ((x : QueryV v.records v.caller
 def runOwn (a : Acc v) : OwnEffectV v.event → Except Fault (Acc v)
   | .command name c i j value onAnswer =>
     match Ty.same c v.caller, ownCommand (v := v) name i j with
-    | some _, some ⟨x, hi, hj⟩ => runCommand T a x own (cast (congrArg Ty.den0 hi) value) (hj ▸ onAnswer)
+    | some _, some ⟨x, _, hi, hj⟩ => runCommand T a x own (cast (congrArg Ty.den0 hi) value) (hj ▸ onAnswer)
     | _, _ => .error (.invalidEffect name .unlisted)
   | .query name c i o value onAnswer =>
     match Ty.same c v.caller, ownQuery (v := v) name i o with
-    | some _, some ⟨x, hi, ho⟩ => runQuery T a x own (cast (congrArg Ty.den0 hi) value) (ho ▸ onAnswer)
+    | some _, some ⟨x, _, hi, ho⟩ => runQuery T a x own (cast (congrArg Ty.den0 hi) value) (ho ▸ onAnswer)
     | _, _ => .error (.invalidEffect name .unlisted)
 
 /-- The own cascade as a system of steps: the enabled steps are the waiting own effects, and running one takes it out

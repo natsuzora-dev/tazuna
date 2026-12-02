@@ -107,7 +107,7 @@ theorem runOwn_own (T : List TypeDecl) (xs : List (OwnEffectV v.event)) (a : Acc
       | none => rfl
       | some x =>
         obtain ⟨hc⟩ := hc
-        obtain ⟨x, hi, hj⟩ := x
+        obtain ⟨x, -, hi, hj⟩ := x
         exact runCommand_own T xs a x _ _ _
   | query name c i o value onAnswer =>
     unfold runOwn
@@ -121,7 +121,7 @@ theorem runOwn_own (T : List TypeDecl) (xs : List (OwnEffectV v.event)) (a : Acc
       | none => rfl
       | some x =>
         obtain ⟨hc⟩ := hc
-        obtain ⟨x, hi, ho⟩ := x
+        obtain ⟨x, -, hi, ho⟩ := x
         exact runQuery_own T xs a x _ _ _
 
 variable (T : List TypeDecl)

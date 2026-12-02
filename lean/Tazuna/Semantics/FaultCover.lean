@@ -120,7 +120,7 @@ theorem runOwn_from (a : Step.Acc v) (eff : OwnEffectV v.event) : ErrFrom v (Ste
     unfold Step.runOwn
     dsimp only
     generalize Ty.same c v.caller = oc
-    generalize hox : Step.ownCommand (v := v) name i j = ox
+    generalize Step.ownCommand (v := v) name i j = ox
     cases oc with
     | none => intro f hf; cases hf; exact effect_from _ _
     | some hcp =>
@@ -128,8 +128,7 @@ theorem runOwn_from (a : Step.Acc v) (eff : OwnEffectV v.event) : ErrFrom v (Ste
       | none => intro f hf; cases hf; exact effect_from _ _
       | some x =>
         obtain ⟨hcp⟩ := hcp
-        have hmem := Step.ownCommand_mem hox
-        obtain ⟨x, hi, hj⟩ := x
+        obtain ⟨x, hmem, hi, hj⟩ := x
         subst hcp hi hj
         unfold Step.runCommand
         refine errFrom_bind (execCommand_from T _ _ hmem _ _) fun r _ => ?_
@@ -149,7 +148,7 @@ theorem runOwn_from (a : Step.Acc v) (eff : OwnEffectV v.event) : ErrFrom v (Ste
       | none => intro f hf; cases hf; exact effect_from _ _
       | some x =>
         obtain ⟨hcp⟩ := hcp
-        obtain ⟨x, hi, ho⟩ := x
+        obtain ⟨x, -, hi, ho⟩ := x
         subst hcp hi ho
         exact runQuery_from T _ _ _ _ _
 
