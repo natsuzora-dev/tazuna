@@ -185,8 +185,41 @@ def kindModule : String :=
   "fn outcome(kind: Kind) -> #(Int, Int) {\n  case kind {\n" ++
   String.join (launcherGroups.flatMap fun (g, ks) => ks.map (outcome g)) ++ "  }\n}\n"
 
-/-- Checks that the DSL modules match Lean's table and that the launcher's copy of them is current, or rewrites them
-with `--write`. -/
+/-- One line of each form `Line.toWire` writes. -/
+def lineSamples : List Trace.Line :=
+  [.clock 0 none, .clock 0 (some ("m", .num 0)), .request 0 "r" "n" .null .null, .answer 0 "r" (.ok .null),
+    .answer 0 "r" (.error .null), .event 0 "n" .null, .answered 0 "r" .accepted, .answered 0 "r" (.answered .null),
+    .answered 0 "r" (.rejected .null), .answered 0 "r" .invalidCaller, .answered 0 "r" (.invalid []),
+    .applied 0 .null, .sent 0 "r" "x" "n" .null]
+
+/-- The keys that tell a line's kind (`LineError.unknownTag`). -/
+def tagKeys : List String := ["in", "out", "outcome", "cause"]
+
+/-- A row of the trace line table: the keys that tell the line's kind with their values, then its other keys, as
+`Line.toWire` writes them. -/
+def lineRow (l : Trace.Line) : String :=
+  match l.toWire with
+  | .obj fs =>
+    let tags := fs.filterMap fun
+      | (k, .str v) => if tagKeys.contains k then some s!"`\"{k}\":\"{v}\"`" else none
+      | _ => none
+    let keys := (fs.filter (!tagKeys.contains ·.1)).map fun (k, _) => s!"`{k}`"
+    s!"| {", ".intercalate tags} | {", ".intercalate keys} |\n"
+  | _ => ""
+
+/-- docs/traces.md with its table of line kinds, between its two markers, as `Line.toWire` writes them. -/
+def tracesDoc (doc : String) : String :=
+  let start := "<!-- gen-dsl: line kinds -->\n"
+  let stop := "<!-- gen-dsl: end -->\n"
+  match doc.splitOn start with
+  | [before, rest] => match rest.splitOn stop with
+    | [_, after] =>
+      before ++ start ++ "| Kind | Other keys |\n| --- | --- |\n" ++ String.join (lineSamples.map lineRow) ++ stop ++ after
+    | _ => doc
+  | _ => doc
+
+/-- Checks that the DSL modules match Lean's table and that the launcher's copy of them and the trace line table of
+docs/traces.md are current, or rewrites them with `--write`. -/
 def main (args : List String) : IO UInt32 := do
   let parsed : Option (Bool × String) := match args with
     | ["--write", root] => some (true, root)
@@ -195,9 +228,11 @@ def main (args : List String) : IO UInt32 := do
   let some (write, root) := parsed
     | do IO.eprintln "usage: gen-dsl [--write] <repository root>"; return 3
   let texts ← libraryModules.mapM fun (_, path) => IO.FS.readFile (root ++ "/gleam/src/" ++ path)
+  let traces := root ++ "/docs/traces.md"
   let files := (DslModule.all.map fun m => (root ++ "/gleam/src/" ++ m.path, moduleText m)) ++
     [(root ++ "/gleam/src/tazuna/internal/dsl_source.gleam", embedded texts),
-      (root ++ "/gleam/src/tazuna/internal/kind.gleam", kindModule)]
+      (root ++ "/gleam/src/tazuna/internal/kind.gleam", kindModule),
+      (traces, tracesDoc (← IO.FS.readFile traces))]
   let read (p : String) : IO String := do if ← System.FilePath.pathExists p then IO.FS.readFile p else pure ""
   let stale ← files.filterM fun (path, text) => do pure ((← read path) != text)
   if stale.isEmpty then return 0

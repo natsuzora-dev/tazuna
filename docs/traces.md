@@ -45,7 +45,25 @@ A clock line moves time to its `time`, and a clock line with `machine` and `key`
 - A bag or a table is an array.
 - A date is its day number, negative before day 0, 1970-01-01. It counts days from the instant JavaScript's `Date.now` counts milliseconds from, so a recorder whose clock gives those milliseconds writes `Date.UTC(y, m - 1, d) / 86_400_000` for a day and reads one back with `new Date(day * 86_400_000)`. A line's `time` may start anywhere, because no outcome depends on where time starts, but day 0 is fixed, because a spec names days with `date.from_epoch_day` and `tazuna/calendar` reads their weekdays. A trace writes no calendar label: printing one is the logging adapter's job, so no calendar sits in the trusted base.
 - A number is an integer of at most 4300 digits, the bound Python puts on reading an integer from text. It is read and written exactly, also past 2^53, so a JavaScript recorder needs a JSON parser that keeps big integers.
-- Each kind of line has a fixed set of keys, and the header has exactly `service` and `trace`. No object names a key twice.
+- Each kind of line has exactly the keys the table below lists, and the header has exactly `service` and `trace`. No object names a key twice.
+
+<!-- gen-dsl: line kinds -->
+| Kind | Other keys |
+| --- | --- |
+| `"in":"clock"` | `time` |
+| `"in":"clock"` | `time`, `machine`, `key` |
+| `"in":"request"` | `time`, `id`, `name`, `caller`, `input` |
+| `"in":"answer"` | `time`, `to`, `ok` |
+| `"in":"answer"` | `time`, `to`, `error` |
+| `"in":"event"` | `time`, `name`, `value` |
+| `"out":"answer"`, `"outcome":"accepted"` | `time`, `to` |
+| `"out":"answer"`, `"outcome":"answered"` | `time`, `to`, `output` |
+| `"out":"answer"`, `"outcome":"rejected"` | `time`, `to`, `rejection` |
+| `"out":"answer"`, `"outcome":"invalid"`, `"cause":"callers"` | `time`, `to` |
+| `"out":"answer"`, `"outcome":"invalid"`, `"cause":"rules"` | `time`, `to`, `rules` |
+| `"out":"event"` | `time`, `value` |
+| `"out":"request"` | `time`, `id`, `external`, `name`, `input` |
+<!-- gen-dsl: end -->
 
 `verify` reads any other key, or a key that holds another JSON type, as `Trace.invalid`, never as absent.
 
