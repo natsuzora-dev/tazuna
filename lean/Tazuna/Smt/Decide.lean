@@ -38,7 +38,7 @@ def encodeDecide (v : ServiceV) (shs : List (PendingShape v.event)) (senv : Serv
   let (o, c3) ← encodeEvents L T v shs senv apply now (gateSlots ok (slotsOf dl dt nl 1 evs)) records xs n q
   let rfc ← Code.ofDataE v.records o.records
   let (ens, c4) ← cc.ensures (ctx, rfc, ())
-  let ensures ← ruleTerms L ens
+  let ensures ← ruleTerms L senv.rules ens
   pure (⟨ok, .sel d 1 0 res, o, ensures⟩, andT c2 (andT c3 (.ite ok c4 tt)))
 
 end

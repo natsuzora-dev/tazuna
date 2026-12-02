@@ -41,7 +41,7 @@ def encodeOwnCommand (v : ServiceV) (shs : List (PendingShape v.event)) (senv : 
     (site : DataSite Γ (Ty.fn [Ty.result Ty.nil x.rejection] (.list v.event))) (σ : Codes Γ)
     (apply : Code (Ty.fn [Ty.applyContext v.records, v.event] v.records)) (callers : List Term)
     (records now fresh n q caller input : Term) (xs : PerMachine (fun _ => Term) v.machines) : Except EncodeGap (OwnCommandOut v × Term) := do
-  let (a, c1) ← encodeAdmit (c := Ty.origin v.caller) L cc.accepts callers caller input
+  let (a, c1) ← encodeAdmit (c := Ty.origin v.caller) L senv.rules cc.accepts callers caller input
   let cx ← encodeContext L records now fresh caller input
   let (dc, cd) ← encodeDecide L T v shs senv x cc apply cx now records xs n q
   let nil ← ctorOf L Ty.nil 0 []
@@ -63,7 +63,7 @@ def encodeOwnQuery (v : ServiceV) (shs : List (PendingShape v.event)) (senv : Se
     (x : QueryV v.records v.caller) (qc : QueryCode x) {Γ : List Ty} (site : DataSite Γ (Ty.fn [x.output] (.list v.event)))
     (σ : Codes Γ) (apply : Code (Ty.fn [Ty.applyContext v.records, v.event] v.records)) (callers : List Term)
     (records now n q caller input : Term) (xs : PerMachine (fun _ => Term) v.machines) : Except EncodeGap (OwnQueryOut v × Term) := do
-  let (a, c1) ← encodeAdmit (c := Ty.origin v.caller) L qc.accepts callers caller input
+  let (a, c1) ← encodeAdmit (c := Ty.origin v.caller) L senv.rules qc.accepts callers caller input
   let cx ← encodeQueryContext L records now caller input
   let (out, c2) ← qc.resolve (cx, ())
   let (evs, c3, c4) ← encodeOnAnswer L site σ out

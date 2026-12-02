@@ -15,11 +15,11 @@ section
 variable (L : Layout)
 
 /-- The service's invariants on the records term: each rule's name and whether it holds, with the condition. -/
-def encodeInvariants {r : Ty} (inv : Code (Ty.fn [r] Ty.rules)) (records : Term) :
+def encodeInvariants {r : Ty} (R : RulesD L) (inv : Code (Ty.fn [r] Ty.rules)) (records : Term) :
     Except EncodeGap (List (String × Term) × Term) := do
   let rc ← Code.ofDataE r records
   let (invs, c) ← inv (rc, ())
-  let rules ← ruleTerms L invs
+  let rules ← ruleTerms L R invs
   pure (rules, c)
 
 /-- Whether every machine's `instances` fits at the records term: its code's condition and its application's. -/
@@ -43,7 +43,7 @@ variable {L : Layout} {M : Model}
 theorem invariants_rel {r : Ty} (f : Fun (Ty.fn [r] Ty.rules)) (hr : r.isData = true) (hf : (Ty.fn [r] Ty.rules).isData = true)
     {inv : Code (Ty.fn [r] Ty.rules)} (hinv : Smt.Rel M L _ (Ty.up _ hf f.fn) inv) (recs : r.den0) {records : Term}
     (hrec : RelV L r (Ty.up _ hr recs) (records.denote M)) {rules : List (String × Term)} {c : Term}
-    (henc : encodeInvariants L inv records = .ok (rules, c)) (hc : Holds M c) :
+    {R : RulesD L} (henc : encodeInvariants L R inv records = .ok (rules, c)) (hc : Holds M c) :
     brokenIn M rules = Step.broken (f.fn (recs, ())) := by
   obtain ⟨rc, h1, henc⟩ := bind_ok.1 henc
   obtain ⟨⟨invs, c1⟩, h2, henc⟩ := bind_ok.1 henc
@@ -81,7 +81,7 @@ theorem instFitsT_exact {r e : Ty} (hr : r.isData = true) (recs : r.den0) {recor
 theorem invariants_exact {r : Ty} (f : Fun (Ty.fn [r] Ty.rules)) (hr : r.isData = true)
     {inv : Code (Ty.fn [r] Ty.rules)} {ci : Term} (hf : f.code L = .ok (inv, ci)) (hci : Holds M ci) (recs : r.den0)
     {records : Term} (hrec : RelV L r (Ty.up _ hr recs) (records.denote M)) {rules : List (String × Term)} {c : Term}
-    (henc : encodeInvariants L inv records = .ok (rules, c)) :
+    {R : RulesD L} (henc : encodeInvariants L R inv records = .ok (rules, c)) :
     Holds M c ↔ f.appFits L.count (recs, ()) := by
   obtain ⟨rc, h1, henc⟩ := bind_ok.1 henc
   obtain ⟨⟨invs, c1⟩, h2, henc⟩ := bind_ok.1 henc
@@ -115,8 +115,8 @@ def encodeFinish (P : List AnySite) (live : Option (List SiteId)) (v : ServiceV)
   let ⟨so, cs⟩ ← encodeSettle L T P live v shs senv apply senv.dflt now v.cascadeNat 0 o.owns
     ⟨.bool false, o, fresh⟩
   let (pT, cp) ← encodePending L shs pending (o.news ++ so.terms.done.news)
-  let (rules, ci) ← encodeInvariants L inv so.terms.done.records
-  let (checks, ck) ← encodeInstChecks L T v.machines senv.machines so.terms.done.tables so.terms.done.records now
+  let (rules, ci) ← encodeInvariants L senv.rules inv so.terms.done.records
+  let (checks, ck) ← encodeInstChecks L T senv.rules v.machines senv.machines so.terms.done.tables so.terms.done.records now
   let cf ← instFitsT L v.machines so.terms.done.records
   pure ⟨⟨so, pT, o.events ++ so.terms.done.events, o.news ++ so.terms.done.news, rules, checks⟩,
     andT cs (.ite so.faultT tt (andT cp (andT ci (andT ck cf))))⟩

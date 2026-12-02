@@ -165,6 +165,15 @@ theorem sorted_ofService (v : ServiceV) {bnd : BoundsV v.records} : SortedLayout
   have hS := allSorted_ofService (bnd := bnd) v
   exact ⟨hS.1, fun k hk => hK k (hS.2.1 ▸ hk), fun k hk => hO k (hS.2.2 ▸ hk)⟩
 
+/-- A layout that holds the rules' list has its rules' lookups. -/
+theorem rulesD_of_has {L : Layout} (h : L.Has Ty.rules) : ∃ R, RulesD.of L = .ok R := by
+  obtain ⟨x, hx⟩ := collD_of_has_list h
+  obtain ⟨⟨d, m⟩, hd⟩ := Option.isSome_iff_exists.1 h.1.2
+  unfold RulesD.of
+  split
+  · exact ⟨_, rfl⟩
+  all_goals simp_all [Ty.rules]
+
 /-- The service's layout holds every datatype a step script looks up once, so its step environment is found. -/
 theorem stepEnv_ofService {G : List Ty} (defs : Defs G) {T : List TypeDecl} {v : ServiceV} {bnd : BoundsV v.records}
     (hk : Checked defs.sites T v) :
@@ -184,9 +193,11 @@ theorem stepEnv_ofService {G : List Ty} (defs : Defs G) {T : List TypeDecl} {v :
     sorted_of_embeddable _ (embeddable_pending (stateTysOk_iff.1 hk.stateTysOk).2.2.1)
   obtain ⟨pdflt, hpdflt⟩ := Option.isSome_iff_exists.1 (defaultT_isSome (t := pendingEntry (shapes v))
     (sorted_ofService v) hp.2.1 (by simp only [pendingTable, Ty.sorted, Bool.and_eq_true] at hps; exact hps.2))
+  obtain ⟨R, hR⟩ := rulesD_of_has (ofService_has v bnd Ty.rules
+    (List.mem_filter.2 ⟨List.mem_append_right _ (by simp [useTys]), by decide⟩))
   unfold StepEnv.of
   split
-  · exact ⟨_, rfl⟩
+  · rw [hR]; exact ⟨_, rfl⟩
   all_goals simp_all [pendingTable]
 
 theorem requestShapesAt_mono {ds : List (String × ExternalDeclaredV)} {e : Ty} {S S' : List AnySite} (h : ∀ s ∈ S, s ∈ S')

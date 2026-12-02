@@ -158,13 +158,28 @@ variable (L : Layout)
 def callerTerms {c : Ty} (hc : c.isData = true) (callers : List c.den0) : Option (List Term) :=
   callers.mapM fun x => (embedV L c (Ty.up c hc x)).map Val.term
 
+/-- Where the layout holds the rules' list: the list's datatype, slot count and slot datatype, and the datatype of
+its `(name, holds)` items. -/
+structure RulesD where
+  dl : Nat
+  n : Nat
+  dt : Nat
+  hl : collD L Ty.rules [.tuple [.str, Ty.bool]] = .ok (dl, n, dt)
+  d : Nat
+  m : Nat
+  hd : L.find? (.tuple [.str, Ty.bool]) = some (d, m)
+
+/-- The rules' list in the layout. -/
+def RulesD.of : Except EncodeGap (RulesD L) :=
+  match hl : collD L Ty.rules [.tuple [.str, Ty.bool]], hd : L.find? (.tuple [.str, Ty.bool]) with
+  | .ok (dl, n, dt), some (d, m) => .ok ⟨dl, n, dt, hl, d, m, hd⟩
+  | .error r, _ => .error r
+  | _, none => .error (lacks (.tuple [.str, Ty.bool]))
+
 /-- The terms of the rules' names and of whether each holds, one per slot of the rules' list: a free slot's rule
 holds, so it is never broken. -/
-def slotRules (rs : Term) : Except EncodeGap (List (Term × Term)) := do
-  let (dl, n, dt) ← collD L Ty.rules [.tuple [.str, Ty.bool]]
-  let d ← tupleD L [.str, Ty.bool]
-  pure ((slotsOf dl dt n 1 rs).map fun sl =>
-    (.sel d 0 0 sl.2[0], .or (.not sl.1) (.sel d 0 1 sl.2[0])))
+def slotRules (R : RulesD L) (rs : Term) : List (Term × Term) :=
+  (slotsOf R.dl R.dt R.n 1 rs).map fun sl => (.sel R.d 0 0 sl.2[0], .or (.not sl.1) (.sel R.d 0 1 sl.2[0]))
 
 /-- The rules' literal names with their holds terms: a rule whose holds term is true in every model is never broken,
 so it is left out; any other rule's name term has a string in every model, the literal check lets a rule be named by,
@@ -179,8 +194,8 @@ def litRules : List (Term × Term) → Except EncodeGap (List (String × Term))
       | _ => throw (.unencodable .dynamicName)
 
 /-- Each rule's literal name and whether it holds, one per rule of the list that may be broken. -/
-def ruleTerms (rs : Term) : Except EncodeGap (List (String × Term)) := do
-  litRules (← slotRules L rs)
+def ruleTerms (R : RulesD L) (rs : Term) : Except EncodeGap (List (String × Term)) :=
+  litRules (slotRules L R rs)
 
 /-- The terms of a request's admission, which commands and queries share: whether the origin is listed and the
 `accepts` rules. -/
@@ -198,13 +213,13 @@ abbrev AdmitOut.gate (a : AdmitOut) (c rest : Term) : Term :=
 
 /-- A request's admission terms and `accepts`' condition, from its code, the constants of the listed callers, and the
 terms of the caller and the input. -/
-def encodeAdmit {i c : Ty} (accepts : Code (Ty.fn [i] Ty.rules)) (callers : List Term) (caller input : Term) :
-    Except EncodeGap (AdmitOut × Term) := do
+def encodeAdmit {i c : Ty} (R : RulesD L) (accepts : Code (Ty.fn [i] Ty.rules)) (callers : List Term)
+    (caller input : Term) : Except EncodeGap (AdmitOut × Term) := do
   let cc ← Code.ofDataE c caller
   let eqs ← callers.mapM fun k => do eqCode L c cc (← Code.ofDataE c k)
   let ic ← Code.ofDataE i input
   let (rs, c1) ← accepts (ic, ())
-  let rules ← ruleTerms L rs
+  let rules ← ruleTerms L R rs
   pure (⟨anyT eqs, rules⟩, c1)
 
 /-- The term of the origin `Outside(caller)`, from the caller's term. -/
@@ -352,18 +367,13 @@ theorem rules_broken_map {d m : Nat} (hdm : L.find? (.tuple [.str, Ty.bool]) = s
   | [], _ :: _, h, _, _ | _ :: _, [], h, _, _ => h.elim
 
 /-- The rules' terms: each name and holds term denotes the rule's name and whether it holds. -/
-theorem rules_broken {rs : Term} {rules : List (String × Term)} (hr : ruleTerms L rs = .ok rules)
+theorem rules_broken {R : RulesD L} {rs : Term} {rules : List (String × Term)} (hr : ruleTerms L R rs = .ok rules)
     (xs : Ty.rules.den0) (hx : Smt.Rel M L Ty.rules (Ty.up Ty.rules rfl xs) rs) :
     brokenIn M rules = Step.broken xs := by
-  obtain ⟨raw, hraw, hr⟩ := bind_ok.1 hr
-  rw [litRules_broken M raw hr]
-  obtain ⟨⟨dl, n, dt⟩, hc, hr⟩ := bind_ok.1 hraw
-  obtain ⟨d, hd, hr⟩ := bind_ok.1 hr
-  cases pure_ok.1 hr
-  obtain ⟨m, hdm⟩ := tupleD_ok hd
-  obtain ⟨sv, hS, -, -, hh⟩ := list_view hx hc
+  rw [litRules_broken M _ hr]
+  obtain ⟨sv, hS, -, -, hh⟩ := list_view hx R.hl
   erw [Ty.up_list _ _ rfl] at hh
-  exact rules_broken_map hdm _ sv hS xs hh
+  exact rules_broken_map R.hd _ sv hS xs hh
 
 /-- The context a step builds for a command, read at the level codes relate to. -/
 theorem up_ctx {v : ServiceV} {r i c : Ty} (hr : r.isData = true) (hi : i.isData = true)
@@ -441,7 +451,7 @@ theorem admit_rel {v : ServiceV} {i : Ty} (hi : i.isData = true) (hc : (Ty.origi
     (hac : Smt.Rel M L _ (Ty.up _ hA accepts.fn) ac) (callers : List (Ty.origin v.caller).den0) {ks : List Term}
     (hks : callerTerms L hc callers = some ks) (caller : (Ty.origin v.caller).den0) (input : i.den0) {sc si : Term}
     (hsc : RelV L (Ty.origin v.caller) (Ty.up _ hc caller) (sc.denote M)) (hsi : RelV L i (Ty.up _ hi input) (si.denote M))
-    {a : AdmitOut} {c1 : Term} (henc : encodeAdmit (c := (Ty.origin v.caller)) L ac ks sc si = .ok (a, c1)) :
+    {a : AdmitOut} {c1 : Term} {R : RulesD L} (henc : encodeAdmit (c := (Ty.origin v.caller)) L R ac ks sc si = .ok (a, c1)) :
     a.callerOk.denote M = .bool (callers.any ((Ty.semWith Dsl.base (Ty.origin v.caller)).2 caller)) ∧
       (Holds M c1 → brokenIn M a.rules = Step.broken (accepts.fn (input, ()))) := by
   obtain ⟨cc0, h1, henc⟩ := bind_ok.1 henc
@@ -519,7 +529,7 @@ theorem rels2 {a b : Ty} (ha : a.isData = true) (hb : b.isData = true) (h : (Ty.
 theorem admit_exact {i c : Ty} (hi : i.isData = true) (accepts : Fun (Ty.fn [i] Ty.rules))
     {ac : Code (Ty.fn [i] Ty.rules)} {ca : Term} (hcode : accepts.code L = .ok (ac, ca)) (hca : Holds M ca)
     {ks : List Term} (input : i.den0) {sc si : Term} (hsi : RelV L i (Ty.up _ hi input) (si.denote M))
-    {a : AdmitOut} {c1 : Term} (henc : encodeAdmit (c := c) L ac ks sc si = .ok (a, c1)) :
+    {a : AdmitOut} {c1 : Term} {R : RulesD L} (henc : encodeAdmit (c := c) L R ac ks sc si = .ok (a, c1)) :
     Holds M c1 ↔ accepts.appFits L.count (input, ()) := by
   obtain ⟨_, -, henc⟩ := bind_ok.1 henc
   obtain ⟨_, -, henc⟩ := bind_ok.1 henc

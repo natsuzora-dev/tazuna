@@ -152,20 +152,20 @@ def timerContextT (m : MachineV r e) (key state records : Term) : Except EncodeG
 
 /-- The invariant check of one slot of an instance table, and its condition, which asks for the invariants'
 condition only where the slot holds an instance. -/
-def instCheckAt (m : MachineV r e) (inv : Code (Ty.fn [Ty.machineContext r m.key m.state] Ty.rules))
+def instCheckAt (R : RulesD L) (m : MachineV r e) (inv : Code (Ty.fn [Ty.machineContext r m.key m.state] Ty.rules))
     (records now : Term) : InstSlot → Except EncodeGap (InstCheck × Term)
   | ⟨f, key, entry⟩ => do
     let ctx ← instContextT L m key entry records now
     let cx ← Code.ofDataE _ ctx
     let (rs, c) ← inv (cx, ())
-    pure (⟨f, key, ← ruleTerms L rs⟩, Term.ite f c tt)
+    pure (⟨f, key, ← ruleTerms L R rs⟩, Term.ite f c tt)
 
 /-- The invariant check of each slot of the instance table `tbl` with the key type's order, and their condition.
 ReportedGap when the key type has no order terms. -/
-def encodeInstInvariants (m : MachineV r e) (me : MachineEnv L m)
+def encodeInstInvariants (R : RulesD L) (m : MachineV r e) (me : MachineEnv L m)
     (inv : Code (Ty.fn [Ty.machineContext r m.key m.state] Ty.rules)) (tbl records now : Term) :
     Except EncodeGap (InstChecks × Term) := do
-  let checks ← (instSlotsOf me.table.d me.table.dt me.table.n tbl).mapM (instCheckAt L m inv records now)
+  let checks ← (instSlotsOf me.table.d me.table.dt me.table.n tbl).mapM (instCheckAt L R m inv records now)
   let order ← need (lacks m.key) (ordOf? L T m.key)
   pure (⟨order, checks.map (·.1)⟩, allT (checks.map (·.2)))
 

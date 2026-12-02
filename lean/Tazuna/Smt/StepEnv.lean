@@ -2,7 +2,7 @@ import Tazuna.Smt.PendingEntry
 
 /-! What every step encoding of a service reads from the layout, looked up once: the effect datatype of its event
 type, the pending entry of its pending shapes, the pending table, the effect value free slots hold, and the entry free
-pending slots hold, each with the lookup that found it. The layout holds all six for
+pending slots hold, and the rules' list, each with the lookup that found it. The layout holds all of them for
 every service, with an effect datatype of no variant for a service without
 effects (`Layout.datatype?`). A service's environment adds each machine's (`ServiceEnv`). -/
 
@@ -11,8 +11,8 @@ namespace Tazuna.Smt
 open Tazuna.Ir
 
 /-- The layout's indices of the effect datatype, the pending entry at `shs`, the pending table at `shs` with its slot
-count and its slots' datatype, the effect free slots hold, and the pending entry free pending
-slots hold. -/
+count and its slots' datatype, the effect free slots hold, the pending entry free pending
+slots hold, and the rules' list. -/
 structure StepEnv (L : Layout) {e : Ty} (shs : List (PendingShape e)) where
   dE : Nat
   nE : Nat
@@ -28,14 +28,15 @@ structure StepEnv (L : Layout) {e : Ty} (shs : List (PendingShape e)) where
   hdflt : effectDefault L e = some dflt
   pdflt : Term
   hpdflt : defaultT L (pendingEntry shs) = some pdflt
+  rules : RulesD L
 
 /-- The step environment of the layout at the pending shapes `shs`. -/
 def StepEnv.of (L : Layout) {e : Ty} (shs : List (PendingShape e)) : Except EncodeGap (StepEnv L shs) :=
   match hE : L.find? (.dsl .effect [e]), hPE : L.find? (pendingEntry shs),
     hT : collD L (pendingTable shs) [.dsl .fresh [], pendingEntry shs], hdflt : effectDefault L e,
     hpdflt : defaultT L (pendingEntry shs) with
-  | some (dE, nE), some (dP, nP), .ok (dT, nT, dtT), some dflt, some pdflt =>
-    .ok ⟨dE, nE, hE, dP, nP, hPE, dT, nT, dtT, hT, dflt, hdflt, pdflt, hpdflt⟩
+  | some (dE, nE), some (dP, nP), .ok (dT, nT, dtT), some dflt, some pdflt => do
+    pure ⟨dE, nE, hE, dP, nP, hPE, dT, nT, dtT, hT, dflt, hdflt, pdflt, hpdflt, ← RulesD.of L⟩
   | none, _, _, _, _ => .error (lacks (.dsl .effect [e]))
   | _, none, _, _, _ => .error (lacks (pendingEntry shs))
   | _, _, .error r, _, _ => .error r

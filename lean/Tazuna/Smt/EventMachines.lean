@@ -33,13 +33,13 @@ def encodeMachines : (ms : List (MachineV r e)) → PerMachine (MachineEnv L) ms
     pure (.cons a as, andT c cs)
 
 /-- Every machine's instance invariant checks on the tables `xs`, machines in order. -/
-def encodeInstChecks : (ms : List (MachineV r e)) → PerMachine (MachineEnv L) ms → PerMachine (fun _ => Term) ms →
+def encodeInstChecks (R : RulesD L) : (ms : List (MachineV r e)) → PerMachine (MachineEnv L) ms → PerMachine (fun _ => Term) ms →
     (records now : Term) → Except EncodeGap (PerMachine (fun _ => InstChecks) ms × Term)
   | [], .nil, .nil, _, _ => pure (.nil, tt)
   | m :: ms, .cons me mes, .cons x xs, records, now => do
     let (inv, c0) ← m.invariants.code L
-    let (cs, c1) ← encodeInstInvariants L T m me inv x records now
-    let (rest, c2) ← encodeInstChecks ms mes xs records now
+    let (cs, c1) ← encodeInstInvariants L T R m me inv x records now
+    let (rest, c2) ← encodeInstChecks R ms mes xs records now
     pure (.cons cs rest, andT c0 (andT c1 c2))
 
 /-- The broken instance invariants the checks read from the model, each with its machine, machines in order. -/
@@ -69,7 +69,7 @@ theorem react_eq (s : State v) (ev : v.event.den0) :
 end
 
 section
-variable {L : Layout} {T : List TypeDecl} {M : Model} {r e : Ty}
+variable {L : Layout} {T : List TypeDecl} {M : Model} {r e : Ty} {R : RulesD L}
 
 /-- The start slots of one machine's part of an event step hold the effects its instances start. -/
 theorem machine_starts (m : MachineV r e) (hor : m.key.orderable = true)
@@ -90,7 +90,7 @@ theorem machine_starts (m : MachineV r e) (hor : m.key.orderable = true)
 end
 
 section
-variable {L : Layout} {T : List TypeDecl} {M : Model} {v : ServiceV}
+variable {L : Layout} {T : List TypeDecl} {M : Model} {v : ServiceV} {R : RulesD L}
 
 /-- The broken invariants of machines' instances, machines in order and instances in key order, as the step lists
 them. -/
@@ -103,11 +103,11 @@ def instancesBroken (recs : v.records.den0) (tnow : Int) {ms : List (MachineV v.
 end
 
 section
-variable {L : Layout} {T : List TypeDecl} {M : Model} {r e : Ty}
+variable {L : Layout} {T : List TypeDecl} {M : Model} {r e : Ty} {R : RulesD L}
 
 theorem instCheckAt_cond (m : MachineV r e) {inv : Code (Ty.fn [Ty.machineContext r m.key m.state] Ty.rules)}
     {records now : Term} {sl : InstSlot} {c : InstCheck} {cj : Term}
-    (hg : instCheckAt L m inv records now sl = .ok (c, cj)) : ∃ X, cj = .ite sl.flag X tt := by
+    (hg : instCheckAt L R m inv records now sl = .ok (c, cj)) : ∃ X, cj = .ite sl.flag X tt := by
   repeat obtain ⟨_, _, hg⟩ := bind_ok.1 hg
   cases pure_ok.1 hg
   exact ⟨_, rfl⟩
@@ -121,7 +121,7 @@ theorem instCheck_exact (m : MachineV r e) {inv : Code (Ty.fn [Ty.machineContext
     (k0 : m.key.den0) (e0 : m.state.den0)
     (hk : RelV L m.key (Ty.up _ m.key_data k0) zk)
     (he : RelV L m.state (Ty.up _ m.state_data e0) zv)
-    {c : InstCheck} {cj : Term} (hg : instCheckAt L m inv records now ⟨f, tk, te⟩ = .ok (c, cj)) :
+    {c : InstCheck} {cj : Term} (hg : instCheckAt L R m inv records now ⟨f, tk, te⟩ = .ok (c, cj)) :
     Holds M cj ↔ m.invariants.appFits L.count (.inl (recs, k0, e0, tnow, ()), ()) := by
   simp only [Term.denotes, List.cons.injEq, and_true] at hxs
   obtain ⟨htk, hte⟩ := hxs
@@ -148,7 +148,7 @@ theorem instInvariants_exact (m : MachineV r e) {inv : Code (Ty.fn [Ty.machineCo
     (hnow : now.denote M = .int tnow) {x : Term} (tbl : m.table.den0)
     (htbl : RelV L m.table (Ty.up _ m.table_data tbl) (x.denote M))
     {me : MachineEnv L m} {checks : InstChecks} {cond : Term}
-    (henc : encodeInstInvariants L T m me inv x records now = .ok (checks, cond)) :
+    (henc : encodeInstInvariants L T R m me inv x records now = .ok (checks, cond)) :
     Holds M cond ↔ ∀ i ∈ instancesOf T m tbl, m.invariants.appFits L.count (.inl (recs, i.key, i.state, tnow, ()), ()) := by
   obtain ⟨cs, h3, henc⟩ := bind_ok.1 henc
   obtain ⟨p0, -, henc⟩ := bind_ok.1 henc
@@ -158,7 +158,7 @@ theorem instInvariants_exact (m : MachineV r e) {inv : Code (Ty.fn [Ty.machineCo
   rw [← instSlotsOf_slot] at hS
   let inst : m.key.den × m.state.den → Step.Instance m :=
     fun y => instOf m (Ty.down _ m.key_data y.1) (Ty.down _ m.state_data y.2)
-  have hF : Forall2 (fun sl c => ∃ s, s.slot = sl ∧ ∃ ch, instCheckAt L m inv records now s = .ok (ch, c))
+  have hF : Forall2 (fun sl c => ∃ s, s.slot = sl ∧ ∃ ch, instCheckAt L R m inv records now s = .ok (ch, c))
       ((instSlotsOf me.table.d me.table.dt me.table.n x).map InstSlot.slot) (cs.map (·.2)) :=
     forall2_map _ (fun s c h => ⟨s, rfl, h⟩) (forall2_snd (mapM_ok _ _ _ h3))
   rw [allT_slots_exact (P := fun y => m.invariants.appFits L.count (.inl (recs, (inst y).key, (inst y).state, tnow, ()), ()))
@@ -186,7 +186,7 @@ theorem instInvariants_exact (m : MachineV r e) {inv : Code (Ty.fn [Ty.machineCo
 end
 
 section
-variable {L : Layout} {T : List TypeDecl} {M : Model} {r e : Ty}
+variable {L : Layout} {T : List TypeDecl} {M : Model} {r e : Ty} {R : RulesD L}
 
 /-- Whether the functions one machine's reaction to an event applies fit: its kept sources and its reaction
 (`keyFits` for each key of the bag `instances` returns). -/
@@ -230,7 +230,7 @@ def instChecksFit (S : Ty → Nat) (recs : r.den0) (now : Int) : {ms : List (Mac
 end
 
 section
-variable {L : Layout} {T : List TypeDecl} {M : Model} {v : ServiceV}
+variable {L : Layout} {T : List TypeDecl} {M : Model} {v : ServiceV} {R : RulesD L}
 
 /-- The machines' part of an event step: the condition holds exactly when every machine's part fits, and wherever it
 holds the new tables denote the machines after the step. -/
@@ -268,7 +268,7 @@ theorem instChecks_encode (recs : v.records.den0) (tnow : Int) {records now : Te
     (ms : List (MachineV v.records v.event)) → (mes : PerMachine (MachineEnv L) ms) →
     (xs : PerMachine (fun _ => Term) ms) → (sms : Step.Machines ms) → MachinesRel M L T ms xs sms →
     (∀ m ∈ ms, m.key.ordered T = true) → {checks : PerMachine (fun _ => InstChecks) ms} → {c : Term} →
-    encodeInstChecks L T ms mes xs records now = .ok (checks, c) →
+    encodeInstChecks L T R ms mes xs records now = .ok (checks, c) →
     (Holds M c ↔ instChecksFit L.count recs tnow sms) ∧
     (Holds M c → checksBroken M ms checks = instancesBroken recs tnow sms)
   | [], .nil, .nil, .nil, _, _, checks, c, henc => by

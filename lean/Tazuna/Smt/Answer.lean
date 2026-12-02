@@ -98,7 +98,7 @@ variable (L : Layout) {v : ServiceV}
 
 /-- The rules a query's `ensures` keeps for an answer, from the entry's input and captured values, with their
 condition; a command's answers keep none. -/
-def ensuresTerms {e : Ty} (sh : PendingShape e) (de k : Nat) (entry : Term)
+def ensuresTerms {e : Ty} (R : RulesD L) (sh : PendingShape e) (de k : Nat) (entry : Term)
     (vc : Code (answerTy sh.output sh.rejection)) : Except EncodeGap (List (String × Term) × Term) :=
   match sh.ensures.get? with
   | none => pure ([], tt)
@@ -108,7 +108,7 @@ def ensuresTerms {e : Ty} (sh : PendingShape e) (de k : Nat) (entry : Term)
     let ic ← Code.ofDataE sh.input (.sel de k 1 entry)
     let (oe, c) ← es.code L σe
     let (rs, c') ← oe (ic, vc, ())
-    pure (← ruleTerms L rs, andT c c')
+    pure (← ruleTerms L R rs, andT c c')
 
 /-- Whether no slot holds the request `to` names as an entry of a shape whose answers have the type `t`. -/
 def answerUnmatchedT {shs : List (PendingShape v.event)} (senv : StepEnv L shs) (t : Ty) (pending to : Term) : Term :=
@@ -256,7 +256,7 @@ def encodeAnswer (P : List AnySite) (live : Option (List SiteId)) (shs : List (P
   let σa ← need (.unexpected (.function (.tuple sh.answerΓ))) (tupleCodes da sh.answerΓ (.sel de k 3 entry) 0)
   let vc ← Code.ofDataE _ value
   let (evs, c1, c2) ← encodeOnAnswer L sh.onAnswer σa vc
-  let (rules, c3) ← ensuresTerms L sh de k entry vc
+  let (rules, c3) ← ensuresTerms L senv.rules sh de k entry vc
   let (o, c4) ← encodeEvents L T v shs senv fin.apply S.now evs S.records S.machines S.nextId (.int 0)
   let ⟨fo, cf⟩ ← encodeFinish L T P live v shs senv fin.apply fin.invariants S.now S.fresh
     (slotsTerm senv.dT senv.dtT (filterSlots PS (keepQs to PS))) o
