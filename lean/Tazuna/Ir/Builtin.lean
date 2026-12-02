@@ -49,7 +49,7 @@ def opaqueTypes : List OpaqueType :=
       fun | [] => some .span | _ => none⟩,
     ⟨.instant, "Instant", [], "A point in time, to the millisecond. No spec can write one: it comes from a context's `now`, from an input, or from moving another by a duration, so what a spec means does not change when every instant moves by the same amount.",
       fun | [] => some (.point .ms) | _ => none⟩,
-    ⟨.tazuna, "Id", [], "An identifier a step makes fresh, or one from outside the service; ids compare with `==` only. Where tazuna needs an order (machine keys), fresh ids come in the order they were made, by step and then index, before outside ids, which come by name.",
+    ⟨.tazuna, "Id", [], "An identifier a step makes fresh, or one from outside the service; ids compare with `==` only. Where tazuna needs an order (machine keys), fresh ids come in the order they were made, by step and then label, before outside ids, which come by name.",
       fun | [] => some .id | _ => none⟩ ] ++
   (Dsl.all.filter (!·.kept)).map fun k => ⟨.tazuna, k.name, k.decl.2.1, k.decl.2.2,
     fun args => if args.length == k.decl.2.1.length then some (.dsl k args) else none⟩
@@ -438,7 +438,7 @@ def sig : Prim → PrimSig :=
       ret := .dsl .step [a, b, param 2] }
   | .stepCommandThen =>
     { name := "step_command_then",
-      doc := "A step: the caller sends the command, and `then` gives the steps after it. `then` receives the source of the command's new ids, so `fresh(source, index)` is the id the command made with `fresh(ctx.fresh, index)`; written with `use`, the source is a variable gleam checks.",
+      doc := "A step: the caller sends the command, and `then` gives the steps after it. `then` receives the source of the command's new ids, so `fresh(source, label)` is the id the command made with `fresh(ctx.fresh, label)`; written with `use`, the source is a variable gleam checks.",
       tvars := ["records", "event", "caller", "input", "rejection"], dataArgs := true,
       params := [l "command" (.dsl .command [a, b, param 2, param 3, param 4]), l "caller" (param 2),
         l "input" (param 3), l "then" (.fn [.dsl .fresh []] (.list (.dsl .step [a, b, param 2])))],
@@ -485,8 +485,8 @@ def sig : Prim → PrimSig :=
       tvars := ["records", "event"], dataArgs := true,
       params := [l "reaction" (.dsl .reaction [a, b])], ret := .dsl .sender [] }
   | .fresh =>
-    { name := "fresh", doc := "The `index`-th new id of this step: ids from different steps or indices differ.",
-      tvars := [], params := [p "source" (.dsl .fresh []), p "index" .int], ret := .id }
+    { name := "fresh", doc := "The new id of this step that `label` names, such as `fresh(ctx.fresh, \"order\")`: ids from different steps or labels differ, and one label is one id however often the step writes it.",
+      tvars := [], params := [p "source" (.dsl .fresh []), p "label" .str], ret := .id }
   | .outsideId =>
     { name := "outside_id",
       doc := "The id from outside the service named `name`, as a trace writes it: one name is one id, and no id a step makes fresh is one. A scenario step names with it an id a caller or another service brings.",

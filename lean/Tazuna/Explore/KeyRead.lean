@@ -49,7 +49,8 @@ theorem keyBy_read (hR : ∀ c c', A c → B c' → σ c = σ' c' → R.rel c c'
   | .point .day, _, x, y, _, _, h => Erl.int.inj h
   | .id, _, .fresh c i, .fresh c' i', hx, hy, h => by
     simp only [Ty.canonBy, Erl.tuple.injEq, List.cons.injEq, Erl.int.injEq, Int.ofNat_inj, and_true] at h
-    exact .inr ⟨c, c', i, hR c c' (hx c (by simp [ctrsIn])) (hy c' (by simp [ctrsIn])) h.1, rfl, h.2 ▸ rfl⟩
+    exact .inr ⟨c, c', i, hR c c' (hx c (by simp [ctrsIn])) (hy c' (by simp [ctrsIn])) h.1, rfl,
+      by rw [Subtype.ext (Erl.bin.inj h.2)]⟩
   | .id, _, .named s, .named s', _, _, h => .inl ⟨s, rfl, by rw [Subtype.ext (Erl.bin.inj h)]⟩
   | .id, _, .fresh .., .named _, _, _, h | .id, _, .named _, .fresh .., _, _, h => by simp [Ty.canonBy] at h
   | .list t, hc, xs, ys, hx, hy, h =>

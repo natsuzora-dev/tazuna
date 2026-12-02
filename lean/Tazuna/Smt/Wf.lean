@@ -85,7 +85,7 @@ def Sorted : Ty → Val → Prop
   | .int, w | .point _, w | .dsl .fresh _, w | .span, w => ∃ n, w = .int n
   | .str, w => ∃ s, w = .str s
   | .id, w => ∃ d n, L.find? .id = some (d, n) ∧
-      ((∃ m i, w = .ctor d 0 [.int m, .int i]) ∨ ∃ s, w = .ctor d 1 [.str s])
+      ((∃ m i, w = .ctor d 0 [.int m, .str i]) ∨ ∃ s, w = .ctor d 1 [.str s])
   | .bool, w => ∃ b, w = .bool b
   | .adt i a vs, w => ∃ d n, L.find? (.adt i a vs) = some (d, n) ∧ SortedAlts d 0 vs w
   | .tuple ts, w => ∃ d n vals, L.find? (.tuple ts) = some (d, n) ∧ w = .ctor d 0 vals ∧ SortedVs ts vals

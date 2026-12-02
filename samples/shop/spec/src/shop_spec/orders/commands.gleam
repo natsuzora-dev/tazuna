@@ -87,7 +87,7 @@ pub fn place_order() -> tazuna.Command(
         })
       Ok([
         Placed(
-          order: tazuna.fresh(ctx.fresh, 0),
+          order: tazuna.fresh(ctx.fresh, "order"),
           email: ctx.input.email,
           lines: ctx.input.lines,
           total: total,
@@ -98,7 +98,7 @@ pub fn place_order() -> tazuna.Command(
       [
         #(
           "the new order waits for stock",
-          case table.get(after.orders, tazuna.fresh(ctx.fresh, 0)) {
+          case table.get(after.orders, tazuna.fresh(ctx.fresh, "order")) {
             Ok(order) -> order.status == AwaitingStock
             Error(Nil) -> False
           },

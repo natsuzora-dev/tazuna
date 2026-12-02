@@ -131,7 +131,7 @@ class Leaf (α : Type) where
 
 instance : Leaf Key where
   toErl
-    | .id (.fresh s i) => .tuple [.int 0, .int s, .int i]
+    | .id (.fresh s i) => .tuple [.int 0, .int s, .bin i.1]
     | .id (.named s) => .tuple [.int 1, .bin s.1]
     | .wire n => .tuple [.int 2, .int n]
   inj a b h := by

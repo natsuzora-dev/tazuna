@@ -33,7 +33,7 @@ def Node.init (v : ServiceV) : Node v := ⟨State.init v, [], v.responses.map fu
 
 /-- The order on ids explore keeps its lists in: the service's own before outside ones, each by its parts. -/
 def IdV.le : IdV → IdV → Bool
-  | .fresh c i, .fresh c' i' => c < c' || (c == c' && i ≤ i')
+  | .fresh c i, .fresh c' i' => c < c' || (c == c' && decide (i.1 ≤ i'.1))
   | .fresh .., .named _ => true
   | .named _, .fresh .. => false
   | .named a, .named b => a.1 ≤ b.1

@@ -28,7 +28,7 @@ pub fn main() -> Nil {
   launch.main()
 }
 
-/// An identifier a step makes fresh, or one from outside the service; ids compare with `==` only. Where tazuna needs an order (machine keys), fresh ids come in the order they were made, by step and then index, before outside ids, which come by name.
+/// An identifier a step makes fresh, or one from outside the service; ids compare with `==` only. Where tazuna needs an order (machine keys), fresh ids come in the order they were made, by step and then label, before outside ids, which come by name.
 pub type Id
 
 /// The services a spec defines and the externals they talk to.
@@ -512,7 +512,7 @@ pub fn step_command(
   panic as \"tazuna's built-ins run only in the engine\"
 }
 
-/// A step: the caller sends the command, and `then` gives the steps after it. `then` receives the source of the command's new ids, so `fresh(source, index)` is the id the command made with `fresh(ctx.fresh, index)`; written with `use`, the source is a variable gleam checks.
+/// A step: the caller sends the command, and `then` gives the steps after it. `then` receives the source of the command's new ids, so `fresh(source, label)` is the id the command made with `fresh(ctx.fresh, label)`; written with `use`, the source is a variable gleam checks.
 pub fn step_command_then(
   command _command: Command(records, event, caller, input, rejection),
   caller _caller: caller,
@@ -585,8 +585,8 @@ pub fn from_reaction(
   panic as \"tazuna's built-ins run only in the engine\"
 }
 
-/// The `index`-th new id of this step: ids from different steps or indices differ.
-pub fn fresh(_source: Fresh, _index: Int) -> Id {
+/// The new id of this step that `label` names, such as `fresh(ctx.fresh, \"order\")`: ids from different steps or labels differ, and one label is one id however often the step writes it.
+pub fn fresh(_source: Fresh, _label: String) -> Id {
   panic as \"tazuna's built-ins run only in the engine\"
 }
 

@@ -199,7 +199,7 @@ theorem mem_freshKeys {k : Key} {xs : List IdV} (h : k ∈ freshKeys xs) :
   · cases hk; exact ⟨a, b, rfl, hi⟩
   · cases hk
 
-theorem fresh_mem_freshKeys {a : Nat} {b : Int} {xs : List IdV} (h : IdV.fresh a b ∈ xs) :
+theorem fresh_mem_freshKeys {a : Nat} {b : Str} {xs : List IdV} (h : IdV.fresh a b ∈ xs) :
     Key.id (.fresh a b) ∈ freshKeys xs := List.mem_filterMap.2 ⟨_, h, rfl⟩
 
 theorem perm_flatMap_forall2 {α : Type} {f : α → List IdV} {r : α → Tree Key → Prop}
@@ -877,7 +877,7 @@ theorem dec_same {t : Ty} (ho : t.ordered T = true) (hc : t.comparable = true) {
 set_option linter.tazuna.silentDefault false in
 /-- A value and one the same up to order hold the same fresh ids, where the value has a wire form. -/
 theorem ids_iff {t : Ty} {name : IdV → Option String} {x x' : t.den0} {w : Wire} (h : enc T name t x = some w)
-    (hs : Ty.Same t x x') (a : Nat) (b : Int) : IdV.fresh a b ∈ idsOf T t x ↔ IdV.fresh a b ∈ idsOf T t x' := by
+    (hs : Ty.Same t x x') (a : Nat) (b : Str) : IdV.fresh a b ∈ idsOf T t x ↔ IdV.fresh a b ∈ idsOf T t x' := by
   obtain ⟨te, -, h1, -, -⟩ := enc_tree T name (fun k => match k with
     | .id i => .id ((name i).getD "")
     | .wire _ => .wire "") (fun i s hs => by simp [hs]) t x w h

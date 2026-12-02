@@ -109,12 +109,12 @@ fn add() -> tazuna.Command(Records, Event, Caller, String, Rejection) {
     name: "add",
     callers: [tazuna.Outside(User)],
     accepts: fn(title) { [#("title is not empty", title != "")] },
-    decide: fn(ctx) { Ok([Added(tazuna.fresh(ctx.fresh, 0), ctx.input)]) },
+    decide: fn(ctx) { Ok([Added(tazuna.fresh(ctx.fresh, "task"), ctx.input)]) },
     ensures: fn(ctx, after: Records) {
       [
         #(
           "the new task is open",
-          table.get(after.tasks, tazuna.fresh(ctx.fresh, 0))
+          table.get(after.tasks, tazuna.fresh(ctx.fresh, "task"))
             == Ok(Task(
             title: ctx.input,
             remind_at: instant.add(ctx.now, time_to_remind()),
@@ -297,11 +297,14 @@ fn remind_the_open_task() -> tazuna.Scenario(Records, Event, Caller) {
             tazuna.step_command(
               command: complete(),
               caller: User,
-              input: tazuna.fresh(milk, 0),
+              input: tazuna.fresh(milk, "task"),
             ),
             tazuna.step_query(query: open_tasks(), caller: User, input: Nil),
             tazuna.step_wait(for: time_to_remind()),
-            tazuna.step_timer(machine: reminder(), key: tazuna.fresh(bank, 0)),
+            tazuna.step_timer(
+              machine: reminder(),
+              key: tazuna.fresh(bank, "task"),
+            ),
             tazuna.step_answer_command(
               command: send(),
               requester: tazuna.from_reaction(reaction: mail()),

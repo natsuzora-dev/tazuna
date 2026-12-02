@@ -162,8 +162,8 @@ theorem Ty.cmp_shift (hR : R.Mono) : (t : Ty) → t.ordered T = true → {x x' y
       rw [Erl.cmp_bin_tuple, Erl.cmp_bin_tuple]
     · show Erl.cmp (.tuple _) (.bin _) = Erl.cmp (.tuple _) (.bin _)
       rw [Erl.cmp_tuple_bin, Erl.cmp_tuple_bin]
-    · show Erl.cmp (.tuple [.int c, .int i]) (.tuple [.int e, .int j]) =
-        Erl.cmp (.tuple [.int c', .int i]) (.tuple [.int e', .int j])
+    · show Erl.cmp (.tuple [.int c, .bin i.1]) (.tuple [.int e, .bin j.1]) =
+        Erl.cmp (.tuple [.int c', .bin i.1]) (.tuple [.int e', .bin j.1])
       rw [Erl.cmp_pair, Erl.cmp_pair, cmp_nat_mono hR hc he]
   | .param _, _, _, _, _, _, _, _ => rfl
   | .dsl k _, h, x, x', y, y', hx, hy => by

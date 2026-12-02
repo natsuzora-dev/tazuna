@@ -162,7 +162,7 @@ def unreadable (b : Bind) (t : Ty) (w : Wire) (what name : String) : NoInput :=
   match w.strs.find? (!inDomain ·) with
   | some s => .unread (.wideString s)
   | none =>
-    match (dec T (fun _ => some (.fresh 0 0)) t w).isSome, w.freshNames.find? fun s => (b.idOf s).isNone with
+    match (dec T (fun _ => some (.fresh 0 default)) t w).isSome, w.freshNames.find? fun s => (b.idOf s).isNone with
     | true, some s => .unread (.unshownId s)
     | _, _ => .unread (.notType what name)
 

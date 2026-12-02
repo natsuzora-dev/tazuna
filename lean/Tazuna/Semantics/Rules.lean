@@ -233,7 +233,7 @@ def Ty.default? : (t : Ty) → Option t.den0
   | .param _ => Option.some ()
   | .table _ _ => Option.some ⟨[], .nil⟩
   | .point _ => Option.some (0 : Int)
-  | .id => Option.some (IdV.fresh 0 0)
+  | .id => Option.some (IdV.fresh 0 default)
   | .dsl k _ => by cases k <;> first | exact Option.some (0 : Nat) | exact Option.some ()
 def Ty.defaults? : (ts : List Ty) → Option (Ty.semsWith Dsl.base ts).1
   | [] => Option.some ()

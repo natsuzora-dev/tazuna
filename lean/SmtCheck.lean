@@ -362,11 +362,11 @@ def scriptOf (slots : Ty → Nat) {t : Ty} (e : E t) : Except String (Layout × 
   | .error r, _, _ => throw s!"no encoding: {repr r}"
   | _, _, _ => throw "no sort"
 
-/-- `fresh(source, index)`, with the source a variable the script fixes, as a step fixes its counter. -/
-def freshOf (index : Int) : Expr [] [.dsl .fresh []] .id :=
-  .call (.prim .fresh [] rfl) (.cons (.var .here) (.cons (.int index) .nil))
+/-- `fresh(source, label)`, with the source a variable the script fixes, as a step fixes its counter. -/
+def freshOf (label : Str) : Expr [] [.dsl .fresh []] .id :=
+  .call (.prim .fresh [] rfl) (.cons (.var .here) (.cons (.str label) .nil))
 
-def freshScript (step : Nat) (index : Int) : Except String (Layout × Script) := do
+def freshScript (step : Nat) (index : Str) : Except String (Layout × Script) := do
   let L := Layout.addTys (fun _ => 3) {} [.id]
   match encode L (G := []) () (freshOf index) (Term.var 1, ()), L.srt? .id, L.datatypes? with
   | .ok (code, cond), some srt, some dts =>
@@ -623,7 +623,7 @@ def overflowCheck (solver : Solver) : IO Bool := do
 
 def freshCheck (solver : Solver) : IO Bool := do
   let mut ok := true
-  for (step, index) in [(0, 0), (5, -3), (2, 7), (40, -1)] do
+  for (step, index) in [(0, str! ""), (5, str! "order"), (2, str! "a b"), (40, str! "\"")] do
     match freshScript step index with
     | .ok (L, script) =>
       match ← solver.run script with

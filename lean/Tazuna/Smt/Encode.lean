@@ -541,7 +541,7 @@ def defaultWith : Ty → Option Term
     pure (.ctor d 0 (← defaultsWith ts))
   | .id => do
     let (d, _) ← L.find? .id
-    pure (.ctor d 0 [.int 0, .int 0])
+    pure (.ctor d 0 [.int 0, .str (str! "")])
   | .bag t => do
     let (d, n, dt) ← L.coll? (.bag t) [t]
     pure (slotsTerm d dt (List.replicate n (.bool false, ⟨[← defaultWith t], rfl⟩)))
@@ -983,9 +983,9 @@ def primCode (p : Prim) (args : List Ty) (h : p.ok args = true) : Except Refusal
     let a := (Ty.param 2).inst args
     let e := (Ty.param 3).inst args
     pure (.ite hit r (← ctorOf L (Ty.result a e) 1 [rt]), .ite hit c tt)
-  | .fresh, _, _ => .ok fun (step, index, ()) => do
+  | .fresh, _, _ => .ok fun (step, label, ()) => do
     let (d, _) ← L.findE .id
-    pure (.ctor d 0 [step, index], tt)
+    pure (.ctor d 0 [step, label], tt)
   | .outsideId, _, _ => .ok fun (name, ()) => do
     let (d, _) ← L.findE .id
     pure (.ctor d 1 [name], tt)
@@ -1256,7 +1256,7 @@ def datatype? (L : Layout) : Ty × Nat → Option Datatype
   -- no value; so does the effect datatype with no kind.
   | (.adt _ _ [], _) => some ⟨[[]]⟩
   | (.adt _ _ vs, _) => do pure ⟨← vs.mapM (·.mapM L.srt?)⟩
-  | (.id, _) => some ⟨[[.int, .int], [.str]]⟩
+  | (.id, _) => some ⟨[[.int, .str], [.str]]⟩
   | (.bag t, n) | (.list t, n) => do pure ⟨[List.replicate n (← L.srt? (.tuple [Ty.bool, t]))]⟩
   | (.table k v, n) => do pure ⟨[List.replicate n (← L.srt? (.tuple [Ty.bool, k, v]))]⟩
   | (.dsl .effect [e], _) => match L.effectFields e with

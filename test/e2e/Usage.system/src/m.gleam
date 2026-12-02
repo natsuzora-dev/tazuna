@@ -53,7 +53,7 @@ fn add() -> tazuna.Command(Records, Event, Caller, Int, Rejection) {
     accepts: fn(n: Int) { [#("positive", n > 0)] },
     decide: fn(c: CommandContext(Records, Caller, Int)) {
       use <- tazuna.require(c.input < 100, or: TooBig)
-      Ok([Added(c.input), Tagged(tazuna.fresh(c.fresh, 0))])
+      Ok([Added(c.input), Tagged(tazuna.fresh(c.fresh, "tag"))])
     },
     ensures: fn(c: CommandContext(Records, Caller, Int), r: Records) {
       [#("grows", r.total > c.records.total)]
@@ -67,7 +67,10 @@ fn pair() -> tazuna.Command(Records, Event, Caller, Nil, Rejection) {
     callers: [tazuna.Outside(User)],
     accepts: fn(_n) { [] },
     decide: fn(c: CommandContext(Records, Caller, Nil)) {
-      Ok([Made(tazuna.fresh(c.fresh, 0)), Made(tazuna.fresh(c.fresh, 1))])
+      Ok([
+        Made(tazuna.fresh(c.fresh, "first")),
+        Made(tazuna.fresh(c.fresh, "second")),
+      ])
     },
     ensures: fn(_c: CommandContext(Records, Caller, Nil), _r: Records) { [] },
   )

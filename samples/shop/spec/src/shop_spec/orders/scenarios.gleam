@@ -29,7 +29,7 @@ pub fn a_paid_order_is_confirmed() -> tazuna.Scenario(
           lines: bag.from_list([events.Line(sku: "MUG", quantity: 2)]),
         ),
       )
-      let order = tazuna.fresh(placed, 0)
+      let order = tazuna.fresh(placed, "order")
       [
         tazuna.step_event(
           source: events.stock_events(),
@@ -74,7 +74,7 @@ pub fn an_unpaid_order_is_cancelled() -> tazuna.Scenario(
           lines: bag.from_list([events.Line(sku: "MUG", quantity: 1)]),
         ),
       )
-      let order = tazuna.fresh(placed, 0)
+      let order = tazuna.fresh(placed, "order")
       [
         tazuna.step_event(
           source: events.stock_events(),

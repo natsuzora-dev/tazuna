@@ -14,9 +14,9 @@ variable (M : Model) (L : Layout)
 /-- A condition holds in the model. -/
 def Holds (c : Term) : Prop := (c.denote M).toBool = true
 
-/-- An id as a value of its datatype `d`: a fresh one by its step's counter and index, an outside one by its name. -/
+/-- An id as a value of its datatype `d`: a fresh one by its step's counter and label, an outside one by its name. -/
 def idVal (d : Nat) : IdV → Val
-  | .fresh s i => .ctor d 0 [.int s, .int i]
+  | .fresh s i => .ctor d 0 [.int s, .str i]
   | .named s => .ctor d 1 [.str s]
 
 mutual

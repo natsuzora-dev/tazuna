@@ -193,22 +193,33 @@ theorem contains_rel {l l' : List IdV} (h : Multi (IdV.Rel R) l l') {x x' : IdV}
 theorem IdV.le_total (a b : IdV) : (IdV.le a b || IdV.le b a) = true := by
   cases a <;> cases b <;> simp only [IdV.le, Bool.or_eq_true, Bool.and_eq_true, decide_eq_true_eq, beq_iff_eq,
     Bool.true_or, Bool.or_true]
-  · omega
+  · rename_i c i c' i'
+    rcases Nat.lt_trichotomy c c' with h | rfl | h
+    · simp [h]
+    · rcases String.le_total i.1 i'.1 with h | h <;> simp [h]
+    · simp [h]
   · exact String.le_total _ _
 
 theorem IdV.le_antisymm {a b : IdV} (h : IdV.le a b = true) (h' : IdV.le b a = true) : a = b := by
   cases a <;> cases b <;> simp only [IdV.le, Bool.or_eq_true, Bool.and_eq_true, decide_eq_true_eq, beq_iff_eq,
     reduceCtorEq] at h h' ⊢
   · rename_i c i c' i'
-    have : c = c' ∧ i = i' := by omega
-    rw [this.1, this.2]
+    rcases Nat.lt_trichotomy c c' with hc | rfl | hc
+    · rcases h' with h' | ⟨h', -⟩ <;> omega
+    · simp only [Nat.lt_irrefl, true_and, false_or] at h h'
+      rw [Subtype.ext (String.le_antisymm h h')]
+    · rcases h with h | ⟨h, -⟩ <;> omega
   · rename_i x y
     rw [Subtype.ext (String.le_antisymm h h')]
 
 theorem IdV.le_trans {a b c : IdV} (h : IdV.le a b = true) (h' : IdV.le b c = true) : IdV.le a c = true := by
   cases a <;> cases b <;> cases c <;> simp only [IdV.le, Bool.or_eq_true, Bool.and_eq_true, decide_eq_true_eq,
     beq_iff_eq, reduceCtorEq] at h h' ⊢
-  · omega
+  · rcases h with h | ⟨rfl, h⟩ <;> rcases h' with h' | ⟨rfl, h'⟩
+    · exact .inl (by omega)
+    · exact .inl h
+    · exact .inl h'
+    · exact .inr ⟨rfl, String.le_trans h h'⟩
   · exact String.le_trans h h'
 
 theorem sort_perm_eq {l l' : List IdV} (h : l.Perm l') : l.mergeSort IdV.le = l'.mergeSort IdV.le :=
@@ -240,13 +251,13 @@ theorem IdV.le_rel (hmo : R.Mono) {a b a' b' : IdV} (ha : IdV.Rel R a a') (hb : 
     rcases Nat.lt_trichotomy c d with h | rfl | h
     · rw [Nat.compare_eq_lt.2 h] at this
       have h' := Nat.compare_eq_lt.1 this.symm
-      omega
+      simp [h, h', Nat.ne_of_lt h, Nat.ne_of_lt h']
     · rw [Nat.compare_eq_eq.2 rfl] at this
       have h' := Nat.compare_eq_eq.1 this.symm
-      omega
+      simp [h']
     · rw [Nat.compare_eq_gt.2 h] at this
       have h' := Nat.compare_eq_gt.1 this.symm
-      omega
+      simp [Nat.not_lt.2 (Nat.le_of_lt h), Nat.not_lt.2 (Nat.le_of_lt h'), Nat.ne_of_gt h, Nat.ne_of_gt h']
 
 /-- Related ids, sorted and deduplicated, relate item by item. -/
 theorem sortIds_rel (hmo : R.Mono) {l l' : List IdV} (h : Multi (IdV.Rel R) l l') :

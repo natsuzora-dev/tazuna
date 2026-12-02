@@ -406,9 +406,9 @@ def Ty.erl : (t : Ty) → t.den0 → Erl
     let ps := Erl.sort (x.1.map fun e => (Ty.erl k e.1, Ty.erl v e.2))
     .map (ps.map (·.1)) (ps.map (·.2))
   | .point _, d => .int d
-  -- An id made fresh compares by when it was made (its step, then its index), before every id from outside, which
+  -- An id made fresh compares by when it was made (its step, then its label), before every id from outside, which
   -- compares by its name.
-  | .id, .fresh s i => .tuple [.int s, .int i]
+  | .id, .fresh s i => .tuple [.int s, .bin i.1]
   | .id, .named s => .bin s.1
   -- A fresh-id source is a counter.
   | .dsl .fresh _, n => .int (show Nat from n)

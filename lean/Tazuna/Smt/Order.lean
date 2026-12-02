@@ -64,7 +64,7 @@ def enumOrd (isK : Nat → Term → Term) (ats : List String) (x y : Term) : Ter
   let r z := byVariantT isK z (ats.map fun a => .int (rank ats a)) 0
   (.lt (r x) (r y), .le (r x) (r y))
 
-/-- An id's order: fresh ids by their step's counter, then their index, before named ones, which compare by name. -/
+/-- An id's order: fresh ids by their step's counter, then their label, before named ones, which compare by name. -/
 def idOrd (d : Nat) (x y : Term) : Term × Term :=
   let fx := Term.is d 0 x
   let fy := Term.is d 0 y
@@ -72,7 +72,7 @@ def idOrd (d : Nat) (x y : Term) : Term × Term :=
   let sy := Term.sel d 0 0 y
   let ix := Term.sel d 0 1 x
   let iy := Term.sel d 0 1 y
-  let fr := lexT (.lt sx sy, .le sx sy) (.lt ix iy, .le ix iy)
+  let fr := lexT (.lt sx sy, .le sx sy) (.slt ix iy, .or (.slt ix iy) (.eq ix iy))
   let nx := Term.sel d 1 0 x
   let ny := Term.sel d 1 0 y
   (.ite fx (.ite fy fr.1 tt) (.ite fy ff (.slt nx ny)),
@@ -229,7 +229,7 @@ theorem id_ord (T : List TypeDecl) {x y : Term} {d : Nat} (a b : IdV) (ha : x.de
     | fresh s' i' =>
       have hl := lexT_den (int_ord (M := M) (x := .sel d 0 0 x) (y := .sel d 0 0 y) (a := s) (b := s')
           (by simp [Term.denote, ha, idVal]) (by simp [Term.denote, hb, idVal]))
-        (int_ord (M := M) (x := .sel d 0 1 x) (y := .sel d 0 1 y) (a := i) (b := i')
+        (str_ord (M := M) (x := .sel d 0 1 x) (y := .sel d 0 1 y) (a := i) (b := i')
           (by simp [Term.denote, ha, idVal]) (by simp [Term.denote, hb, idVal]))
       obtain ⟨h1, h2⟩ := hl
       simp only [OrdDen, idOrd, Term.denote, ha, hb, idVal, Ty.cmp, Ty.erl, erl_compare, Erl.cmp_pair]

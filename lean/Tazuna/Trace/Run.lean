@@ -71,7 +71,7 @@ theorem Names.bindOne_ok {ns : Names} (h : ns.Ok) (x : IdV) : (ns.bindOne x).Ok 
         · simp at hp; subst hp; simp
       · simp [idNames, List.range_succ, h.names]
 
-theorem Names.bindOne_names {ns : Names} (a : Nat) (b : Int) : ((ns.bindOne (.fresh a b)).name (.fresh a b)).isSome := by
+theorem Names.bindOne_names {ns : Names} (a : Nat) (b : Str) : ((ns.bindOne (.fresh a b)).name (.fresh a b)).isSome := by
   unfold Names.bindOne
   dsimp only
   split

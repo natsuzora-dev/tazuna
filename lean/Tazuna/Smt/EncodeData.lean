@@ -310,6 +310,7 @@ theorem relV_beq : (t : Ty) → t.eqable = true → (x y : t.den) → (vx vy : V
     cases x <;> cases y <;> simp [idVal, Val.beq, Val.beqs, Ty.deq, Ty.sem, Ty.semWith]
     · rename_i a i b j
       by_cases hab : a = b <;> by_cases hij : i = j <;> simp [hab, hij, Int.natCast_inj]
+      exact fun h => hij (Subtype.ext h)
     · rename_i a b
       by_cases hab : a = b <;> simp [hab]
       exact fun h => hab (Subtype.ext h)

@@ -331,7 +331,7 @@ def Prim.den : (p : Prim) → (args : List Ty) → p.ok args = true → (p.ty.in
   | .fromReaction, args, _ => fun (x, ()) =>
     let x : ReactionV ((Ty.param 0).inst args) ((Ty.param 1).inst args) := x
     .reaction x.name
-  | .fresh, _, _ => fun (step, index, ()) => IdV.fresh step index
+  | .fresh, _, _ => fun (step, label, ()) => IdV.fresh step label
   | .outsideId, _, _ => fun (name, ()) => IdV.named name
   | .tableLookup, args, _ => fun (t, k, rejection, next, ()) => match lookupBy (Ty.deq (args[0]?.getD (.param 0))) k t.1 with
     | .some v => next (v, ())

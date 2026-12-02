@@ -202,7 +202,7 @@ fn mark() -> tazuna.Command(MarkRecords, MarkEvent, Caller, Nil, tazuna.Never) {
     callers: [tazuna.Outside(User), tazuna.Own],
     accepts: fn(_n: Nil) { [] },
     decide: fn(ctx: CommandContext(MarkRecords, Caller, Nil)) {
-      Ok([Marked(tazuna.fresh(ctx.fresh, 0))])
+      Ok([Marked(tazuna.fresh(ctx.fresh, "mark"))])
     },
     ensures: fn(
       _ctx: CommandContext(MarkRecords, Caller, Nil),

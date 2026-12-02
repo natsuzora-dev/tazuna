@@ -381,7 +381,7 @@ def Ty.canonBy (σ : Nat → Nat) (δ : Int) : (t : Ty) → t.den0 → Erl
     .map (ps.map (·.1)) (ps.map (·.2))
   | .point .ms, d => .int ((show Int from d) + δ)
   | .point .day, d => .int d
-  | .id, .fresh s i => .tuple [.int (σ s), .int i]
+  | .id, .fresh s i => .tuple [.int (σ s), .bin i.1]
   | .id, .named s => .bin s.1
   | .dsl .fresh _, n => .int (σ (show Nat from n))
   | .param _, _ | .fn .., _ | .dsl .., _ => .atom ""
