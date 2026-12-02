@@ -57,7 +57,7 @@ theorem stateIds_self {s : State v} (hs : StateSupp s) {a : IdV} (ha : a ∈ sta
   have hr : Multi (IdV.Rel (PartialBijection.below s.fresh)) (stateIds s) (stateIds s) :=
     ((idsIn_rel _ _ _ h1).append (machineIds_self h2)).append
       (Multi.flatMap (fun _ _ hab => pendingIds_rel (R := ⟨_, PartialBijection.refl⟩) hab)
-        (Multi.of_forall2 (forall2_refl_of _ h3)))
+        (Multi.of_forall2 (forall2_refl_of h3)))
   obtain ⟨b, -, hab⟩ := hr.mem_left ha
   exact fun P hP => IdV.self_of_below hab hP
 
@@ -87,8 +87,8 @@ theorem inputsOf_valid {P : List AnySite} (chk : Ir.Checked P T v) {n : Node v} 
           | fresh => cases hn
         · obtain ⟨s, -, rfl⟩ := List.mem_map.1 ha
           exact .inl ⟨s, rfl, rfl⟩
-    exact forall2_self (cands_rel ⟨rfl, rfl, rfl, forall2_refl_of _ hids,
-      forall2_refl_of _ fun _ _ => PartialBijection.point_of_eq hR.1 rfl, rfl⟩ p t ht) y hy
+    exact forall2_self (cands_rel ⟨rfl, rfl, rfl, forall2_refl_of hids,
+      forall2_refl_of fun _ _ => PartialBijection.point_of_eq hR.1 rfl, rfl⟩ p t ht) y hy
   simp only [inputsOf, List.mem_append, List.mem_flatMap, List.mem_map] at hx
   rcases hx with (((⟨i, -, c, hc, y, hy, rfl⟩ | ⟨i, -, c, hc, y, hy, rfl⟩) | ⟨p, hp, y, hy, rfl⟩) |
     ⟨i, -, y, hy, rfl⟩) | ⟨t, -, hx⟩

@@ -294,10 +294,6 @@ theorem forall2_map_mem {r' : γ → δ → Prop} {f : α → γ} {g : β → δ
     ⟨hfg _ List.mem_cons_self _ h, forall2_map_mem (fun a ha b hab => hfg a (List.mem_cons_of_mem _ ha) b hab) hs⟩
   | [], _ :: _, _, h | _ :: _, [], _, h => h.elim
 
-theorem forall2_refl_of {s : α → α → Prop} : (xs : List α) → (∀ a ∈ xs, s a a) → Forall2 s xs xs
-  | [], _ => trivial
-  | x :: xs, h => ⟨h x List.mem_cons_self, forall2_refl_of xs fun a ha => h a (List.mem_cons_of_mem _ ha)⟩
-
 theorem forall2_filterMap {r' : γ → δ → Prop} {f : α → Option γ} {g : β → Option δ}
     (hfg : ∀ a b, r a b → Option.Rel r' (f a) (g b)) :
     {xs : List α} → {ys : List β} → Forall2 r xs ys → Forall2 r' (xs.filterMap f) (ys.filterMap g)
@@ -367,11 +363,11 @@ structure DomRel (R : PartialBijection) (d d' : Domain) : Prop where
 mutual
 theorem cands_rel (hd : DomRel R d d') (p : Place) : (t : Ty) → t.comparable = true →
     Forall2 (Ty.rel0 R t) (cands d p t) (cands d' p t)
-  | .int, _ | .span, _ => by simp only [cands, hd.ints]; exact forall2_refl_of _ fun _ _ => rfl
-  | .bool, _ => by simp only [cands]; exact forall2_refl_of _ fun _ _ => rfl
-  | .str, _ => by simp only [cands, hd.strs]; exact forall2_refl_of _ fun _ _ => rfl
+  | .int, _ | .span, _ => by simp only [cands, hd.ints]; exact forall2_refl_of fun _ _ => rfl
+  | .bool, _ => by simp only [cands]; exact forall2_refl_of fun _ _ => rfl
+  | .str, _ => by simp only [cands, hd.strs]; exact forall2_refl_of fun _ _ => rfl
   | .point .ms, _ => hd.instants
-  | .point .day, _ => by simp only [cands, hd.dates]; exact forall2_refl_of _ fun _ _ => rfl
+  | .point .day, _ => by simp only [cands, hd.dates]; exact forall2_refl_of fun _ _ => rfl
   | .id, _ => hd.ids
   | .list t, hc => by simp only [cands, hd.items]; exact seqs_rel (cands_rel hd p t hc) _
   | .bag t, hc => by
@@ -431,7 +427,7 @@ theorem ids_rel (hmo : R.ctr.Mono) {a b : Node v} (h : NodeRen R a b) (sc : Trie
     exact .inl ⟨s, rfl, rfl⟩
   have hs := sortIds_rel hmo ((Multi.filter (p := IdV.isNamed) (q := IdV.isNamed)
     (fun x y hxy => by rcases hxy with ⟨s, rfl, rfl⟩ | ⟨c, c', i, -, rfl, rfl⟩ <;> rfl) (stateIds_rel h.state)).append
-    (Multi.of_forall2 (forall2_refl_of _ hc)))
+    (Multi.of_forall2 (forall2_refl_of hc)))
   exact forall2_append h.shown hs
 
 theorem point_add {P : PartialBijection} {a b : Int} (h : P.point .ms a b) (w : Int) : P.point .ms (a + w) (b + w) :=
@@ -531,7 +527,7 @@ theorem spread_rel {P : PartialBijection} (spans : List Int) {l l' : List Int} (
   h.append (Multi.flatMap (fun x y hxy => Multi.of_forall2
     (forall2_flatMap2 (f := fun d => [x + d, x - d]) (g := fun d => [y + d, y - d])
       (fun d d' (e : d = d') => by subst e; exact ⟨point_add hxy d, point_add hxy (-d), trivial⟩)
-      (forall2_refl_of spans fun _ _ => rfl))) h)
+      (forall2_refl_of (xs := spans) fun _ _ => rfl))) h)
 
 theorem around_rel {P : PartialBijection} {l l' : List Int} (h : Multi (P.point .ms) l l') :
     Forall2 (P.point .ms) (around l) (around l') :=
@@ -551,7 +547,7 @@ theorem clockTimes_rel (ho : Ordered T v) (sc : Tries) {a b : Node v} (h : NodeR
   unfold Node.clockTimes
   refine eraseDups_sort_rel (forall2_map2 (fun x y hxy => ?_) (around_rel (Multi.cons hnow
     ((Multi.of_forall2 (forall2_map2 (fun w w' (e : w = w') => by subst e; exact point_add hnow w)
-      (forall2_refl_of sc.scope.waits fun _ _ => rfl))).append (spread_rel _ (held_rel ho h))))))
+      (forall2_refl_of (xs := sc.scope.waits) fun _ _ => rfl))).append (spread_rel _ (held_rel ho h))))))
   have e1 := PartialBijection.point_ms_eq hnow
   have e2 := PartialBijection.point_ms_eq hxy
   exact PartialBijection.point_ms_of (by rw [e1, e2]; omega)
