@@ -184,8 +184,7 @@ theorem atShapes_tys {p : Step.Pending v.event} (h : AtShapes (shapes v) p) :
   obtain ⟨d, hd, -, hts⟩ := atShapes_declared h
   have hdecl : ∀ t ∈ d.types, t ∈ v.wireTys := fun t ht => by
     simp only [ServiceV.wireTys]
-    refine List.mem_cons_of_mem _ (List.mem_cons_of_mem _ (List.mem_append_left _ (List.mem_append_right _
-      (List.mem_flatMap.2 ⟨(p.external, d), hd, ?_⟩))))
+    refine List.mem_append_left _ (List.mem_append_right _ (List.mem_flatMap.2 ⟨(p.external, d), hd, ?_⟩))
     cases d <;> cases hrj : p.request.rejection <;> simp_all [DeclaredV.types]
   rw [hts] at hdecl
   exact ⟨hdecl _ (by simp), hdecl _ (by simp), fun j hj => hdecl _ (by simp [hj])⟩
@@ -204,15 +203,11 @@ theorem step_outcome_tys (s : State v) (x : Input v) :
     (∀ w, (step T v s x).outcome = .answered w → w.1 ∈ v.wireTys) ∧
       (∀ w, (step T v s x).outcome = .rejected w → w.1 ∈ v.wireTys) := by
   have hc : ∀ i : Fin v.commands.length, (v.commands.get i).rejection ∈ v.wireTys := fun i => by
-    simp only [ServiceV.wireTys]
-    exact List.mem_cons_of_mem _ (List.mem_cons_of_mem _ (List.mem_append_left _ (List.mem_append_left _ (List.mem_append_left _
-      (List.mem_append_left _ (List.mem_flatMap.2 ⟨_, List.get_mem _ _,
-        List.mem_cons_of_mem _ List.mem_cons_self⟩))))))
+    exact ServiceV.wire_of_line (List.mem_append_left _ (List.mem_append_right _ (List.mem_flatMap.2 ⟨_, List.get_mem _ _,
+      List.mem_cons_of_mem _ List.mem_cons_self⟩)))
   have hq : ∀ i : Fin v.queries.length, (v.queries.get i).output ∈ v.wireTys := fun i => by
-    simp only [ServiceV.wireTys]
-    exact List.mem_cons_of_mem _ (List.mem_cons_of_mem _ (List.mem_append_left _ (List.mem_append_left _ (List.mem_append_left _
-      (List.mem_append_right _ (List.mem_flatMap.2 ⟨_, List.get_mem _ _,
-        List.mem_cons_of_mem _ List.mem_cons_self⟩))))))
+    exact ServiceV.wire_of_line (List.mem_append_right _ (List.mem_flatMap.2 ⟨_, List.get_mem _ _,
+      List.mem_cons_of_mem _ List.mem_cons_self⟩))
   refine step_cases T (fun r hb => ?_) fun _ _ =>
     ⟨fun w h => absurd h (finish_answers T).1, fun w h => absurd h (finish_answers T).2⟩
   have hk := done_inv T hb
@@ -242,7 +237,7 @@ theorem outLines_ok (chk : Ir.Checked P T v) {ns : Names} (h : ns.Ok) (x : Input
     (hnf : r.outcome.taken = true) (hans : ∀ w, r.outcome = .answered w → w.1 ∈ v.wireTys)
     (hrej : ∀ w, r.outcome = .rejected w → w.1 ∈ v.wireTys) (hout : ∀ o ∈ r.out, o.input.1 ∈ v.wireTys) :
     (outLines T v ns x answerTo r).1.Ok ∧ (outLines T v ns x answerTo r).2.isSome := by
-  have hev : v.event ∈ v.wireTys := List.mem_cons_of_mem _ List.mem_cons_self
+  have hev : v.event ∈ v.wireTys := ServiceV.wire_of_line (what := "event") (by simp [ServiceV.lineTypes])
   have rest : ∀ (ns1 : Names) (a : List Line), ns1.Ok →
       (match writeAll (eventLine T v r.state.now) ns1 (x.shownEvents r.events) with
         | (ns, none) => (ns, none)
@@ -348,27 +343,22 @@ end
 section
 variable {T : List TypeDecl} {v : ServiceV} {P : List AnySite}
 
-theorem caller_wire : v.caller ∈ v.wireTys := List.mem_cons_self
+theorem caller_wire : v.caller ∈ v.wireTys := ServiceV.wire_of_line (what := "caller") (by simp [ServiceV.lineTypes])
 
 theorem command_wire (i : Fin v.commands.length) : (v.commands.get i).input ∈ v.wireTys := by
-  simp only [ServiceV.wireTys]
-  exact List.mem_cons_of_mem _ (List.mem_cons_of_mem _ (List.mem_append_left _ (List.mem_append_left _ (List.mem_append_left _
-    (List.mem_append_left _ (List.mem_flatMap.2 ⟨_, List.get_mem _ _, List.mem_cons_self⟩))))))
+  exact ServiceV.wire_of_line (List.mem_append_left _ (List.mem_append_right _
+    (List.mem_flatMap.2 ⟨_, List.get_mem _ _, List.mem_cons_self⟩)))
 
 theorem query_wire (i : Fin v.queries.length) : (v.queries.get i).input ∈ v.wireTys := by
-  simp only [ServiceV.wireTys]
-  exact List.mem_cons_of_mem _ (List.mem_cons_of_mem _ (List.mem_append_left _ (List.mem_append_left _ (List.mem_append_left _
-    (List.mem_append_right _ (List.mem_flatMap.2 ⟨_, List.get_mem _ _, List.mem_cons_self⟩))))))
+  exact ServiceV.wire_of_line (List.mem_append_right _ (List.mem_flatMap.2 ⟨_, List.get_mem _ _, List.mem_cons_self⟩))
 
 theorem subscribe_wire (i : Fin v.subscribes.length) : (v.subscribes.get i).event ∈ v.wireTys := by
   simp only [ServiceV.wireTys]
-  exact List.mem_cons_of_mem _ (List.mem_cons_of_mem _ (List.mem_append_left _ (List.mem_append_left _ (List.mem_append_right _
-    (List.mem_map.2 ⟨_, List.get_mem _ _, rfl⟩)))))
+  exact List.mem_append_left _ (List.mem_append_left _ (List.mem_append_right _ (List.mem_map.2 ⟨_, List.get_mem _ _, rfl⟩)))
 
 theorem key_wire (j : Fin v.machines.length) : (v.machines.get j).key ∈ v.wireTys := by
   simp only [ServiceV.wireTys]
-  exact List.mem_cons_of_mem _ (List.mem_cons_of_mem _ (List.mem_append_right _
-    (List.mem_map.2 ⟨_, List.get_mem _ _, rfl⟩)))
+  exact List.mem_append_right _ (List.mem_map.2 ⟨_, List.get_mem _ _, rfl⟩)
 
 /-- One input of a run that faults nowhere and is refused nowhere is written: its in line, its step and its out lines. -/
 theorem runInput_ok (chk : Ir.Checked P T v) {run : Run v} (hinv : PendingInv P run.state) (hok : run.names.Ok)

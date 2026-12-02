@@ -21,17 +21,19 @@ def _root_.Tazuna.Ir.ServiceV.loadedTys (v : ServiceV) : Bool :=
   v.records.embeddable && v.machines.all (·.table.embeddable) && (pendingEntry (shapes v)).embeddable &&
     v.event.embeddable && v.caller.embeddable
 
-/-- The types whose values cross the wire into or out of the service: its caller, its event, its commands' inputs and
-rejections, its queries' inputs and outputs, its subscriptions' events, the inputs, outputs and rejections of what
-it may request, and its machines' keys, which clock lines name. -/
+/-- The types whose values cross the wire into or out of the service: its own lines' (`lineTypes`), its subscriptions'
+events, the inputs, outputs and rejections of what it may request, and its machines' keys, which clock lines name. -/
 def _root_.Tazuna.Ir.ServiceV.wireTys (v : ServiceV) : List Ty :=
-  v.caller :: v.event :: v.commands.flatMap (fun c => [c.input, c.rejection]) ++
-    v.queries.flatMap (fun q => [q.input, q.output]) ++ v.subscribes.map (·.event) ++
+  v.lineTypes.map (·.2) ++ v.subscribes.map (·.event) ++
     v.declared.flatMap (fun (_, d) => match d with
       | .externalCommand _ i o j => [i, o, j]
       | .externalQuery _ i o _ => [i, o]
       | _ => []) ++
     v.machines.map (·.key)
+
+theorem _root_.Tazuna.Ir.ServiceV.wire_of_line {v : ServiceV} {what : String} {t : Ty} (h : (what, t) ∈ v.lineTypes) :
+    t ∈ v.wireTys :=
+  List.mem_append_left _ (List.mem_append_left _ (List.mem_append_left _ (List.mem_map.2 ⟨_, h, rfl⟩)))
 
 /-- Whether every wire type has a wire form for each of its values (`Ty.encodes`) and the canonical order with `==`
 as its equality, so a value written reads back as the same value. -/
@@ -179,24 +181,13 @@ theorem wireTys_wire {T : List TypeDecl} {s : SpecV} {handles : List HandleSite}
     {sent : ServiceV → List HandleSite} (h : SpecV.illegal T s handles P sent = []) :
     ∀ v ∈ s.services, ∀ t ∈ v.wireTys, t.wire = true := by
   intro v hv t ht
-  have own : ∀ w ∈ s.services, ∀ what t, (what, t) ∈ [("caller", w.caller), ("event", w.event)] ++
-      w.commands.flatMap (fun c => [(c.name ++ " input", c.input), (c.name ++ " rejection", c.rejection)]) ++
-      w.queries.flatMap (fun q => [(q.name ++ " input", q.input), (q.name ++ " output", q.output)]) ++
-      w.sources.map (fun (n, t) => (n ++ " event", t)) → t.wire = true := fun w hw what t hp => by
+  have own : ∀ w ∈ s.services, ∀ what t, (what, t) ∈ w.lineTypes ++ w.sources.map (fun (n, t) => (n ++ " event", t)) →
+      t.wire = true := fun w hw what t hp => by
     exact none_of_ite (List.filterMap_eq_nil_iff.1
       (service_nil h hw (r := ServiceFindings.wireTypes) (by simp [ServiceFindings.rules])) (what, t) hp)
-  simp only [ServiceV.wireTys, List.mem_cons, List.mem_append, List.mem_flatMap, List.mem_map] at ht
-  rcases ht with ((((rfl | rfl | ⟨c, hc, ht⟩) | ⟨q, hq, ht⟩) | ⟨sub, hsub, rfl⟩) | ⟨⟨x, d⟩, hd, ht⟩) | ⟨m, hm, rfl⟩
-  · exact own v hv "caller" _ (by simp)
-  · exact own v hv "event" _ (by simp)
-  · rcases ht with rfl | rfl | ht
-    · exact own v hv (c.name ++ " input") _ (by simp only [List.mem_append, List.mem_flatMap]; exact .inl (.inl (.inr ⟨c, hc, by simp⟩)))
-    · exact own v hv (c.name ++ " rejection") _ (by simp only [List.mem_append, List.mem_flatMap]; exact .inl (.inl (.inr ⟨c, hc, by simp⟩)))
-    · simp at ht
-  · rcases ht with rfl | rfl | ht
-    · exact own v hv (q.name ++ " input") _ (by simp only [List.mem_append, List.mem_flatMap]; exact .inl (.inr ⟨q, hq, by simp⟩))
-    · exact own v hv (q.name ++ " output") _ (by simp only [List.mem_append, List.mem_flatMap]; exact .inl (.inr ⟨q, hq, by simp⟩))
-    · simp at ht
+  simp only [ServiceV.wireTys, List.mem_append, List.mem_flatMap, List.mem_map] at ht
+  rcases ht with (((⟨⟨what, _⟩, hl, rfl⟩ | ⟨sub, hsub, rfl⟩) | ⟨⟨x, d⟩, hd, ht⟩) | ⟨m, hm, rfl⟩)
+  · exact own v hv what _ (List.mem_append_left _ hl)
   · -- A subscription's event is its owner's source's, which the owner's own checks make wire.
     have hunk := List.filterMap_eq_nil_iff.1
       (service_nil h hv (r := ServiceFindings.unknown) (by simp [ServiceFindings.rules])) sub hsub
@@ -328,8 +319,8 @@ theorem check_ok {T : List TypeDecl} {P : List AnySite} {s : SpecV} {handles : L
   · exact none_of_ite (htables ("records", v.records) (by simp))
   · exact none_of_ite (htables (m.name ++ " state", m.state)
       (List.mem_append_left _ (List.mem_append_right _ (List.mem_cons_of_mem _ (List.mem_map_of_mem hm)))))
-  · exact none_of_ite (htables ("event", v.event) (by simp))
-  · exact none_of_ite (htables ("caller", v.caller) (by simp))
+  · exact none_of_ite (htables ("event", v.event) (by simp [ServiceV.lineTypes]))
+  · exact none_of_ite (htables ("caller", v.caller) (by simp [ServiceV.lineTypes]))
   · exact nodup_of_duplicates (List.append_eq_nil_iff.1 (List.map_eq_nil_iff.1 hnames)).1
   · have hx : ∀ x ∈ s.externals, (x.declares.map (·.name)).Nodup := fun x hx => nodup_of_duplicates
       (List.map_eq_nil_iff.1 (external_nil h hx (r := ExternalFindings.wireNames) (by simp [ExternalFindings.rules])))

@@ -655,6 +655,13 @@ def ServiceFindings.rules : List (ServiceFindings → List Finding) :=
 
 def ServiceFindings.all (f : ServiceFindings) : List Finding := ServiceFindings.rules.flatMap (· f)
 
+/-- The types the service's own lines carry, each with the words check's findings name it by: its caller, its event,
+its commands' inputs and rejections and its queries' inputs and outputs. -/
+def ServiceV.lineTypes (v : ServiceV) : List (String × Ty) :=
+  [("caller", v.caller), ("event", v.event)] ++
+    v.commands.flatMap (fun c => [(c.name ++ " input", c.input), (c.name ++ " rejection", c.rejection)]) ++
+    v.queries.flatMap (fun q => [(q.name ++ " input", q.input), (q.name ++ " output", q.output)])
+
 /-- The structure rules the service `v` breaks, whose user types are `T`. -/
 def ServiceV.findings (T : List TypeDecl) (v : ServiceV) : ServiceFindings :=
   let requests := v.commands.map (·.name) ++ v.queries.map (·.name)
@@ -672,10 +679,7 @@ def ServiceV.findings (T : List TypeDecl) (v : ServiceV) : ServiceFindings :=
     | .externalCommand n .. | .externalQuery n .. =>
       some (Finding.of .owner s!"{v.name} declares {n}, an external's command or query")
     | _ => none
-  let wireList := [("caller", v.caller), ("event", v.event)] ++
-      v.commands.flatMap (fun c => [(c.name ++ " input", c.input), (c.name ++ " rejection", c.rejection)]) ++
-      v.queries.flatMap (fun q => [(q.name ++ " input", q.input), (q.name ++ " output", q.output)]) ++
-      v.sources.map (fun (n, t) => (n ++ " event", t))
+  let wireList := v.lineTypes ++ v.sources.map (fun (n, t) => (n ++ " event", t))
   let wireTypes := wireList.filterMap
     fun (what, t) => if t.wire then none else some (Finding.of .wireType s!"{v.name}: the {what} type crosses the wire, so it holds no functions")
   let stateList := ("records", v.records) :: v.machines.map fun m => (m.name ++ " state", m.state)
