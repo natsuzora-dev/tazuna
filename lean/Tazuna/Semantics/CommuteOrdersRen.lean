@@ -94,13 +94,13 @@ theorem Ty.termss_inj : (vs : List (List Ty)) → {vs' : List (List Ty)} → Ty.
 end
 
 section Canon
-variable {R : PartialBijection} {σ1 σ2 σ1' σ2' : Nat → Nat}
+variable {R : ValRen} {σ1 σ2 σ1' σ2' : Nat → Nat}
 
-theorem PartialBijection.point_det {u : TimeUnit} {a b b' : Int} (h : R.point u a b) (h' : R.point u a b') : b = b' := by
+theorem ValRen.point_det {u : TimeUnit} {a b b' : Int} (h : R.point u a b) (h' : R.point u a b') : b = b' := by
   cases u with
   | day => exact h.symm.trans h'
   | ms =>
-    simp only [PartialBijection.point] at h h'
+    simp only [ValRen.point] at h h'
     omega
 
 mutual
@@ -117,11 +117,11 @@ theorem Ty.canonBy_transport (hσ : ∀ {c c' d d'}, R.rel c c' → R.rel d d' �
     have e : x = y := by have e := ErlangTerm.int.inj h; rwa [Int.add_zero, Int.add_zero] at e
     subst e
     show ErlangTerm.int (_ + 0) = ErlangTerm.int (_ + 0)
-    rw [PartialBijection.point_det hx hy]
+    rw [ValRen.point_det hx hy]
   | .point .day, _, _, _, _, hx, hy, h => by
     have e : _ = _ := ErlangTerm.int.inj h
     subst e
-    exact congrArg ErlangTerm.int (PartialBijection.point_det hx hy)
+    exact congrArg ErlangTerm.int (ValRen.point_det hx hy)
   | .list t, _, _, _, _, hx, hy, h => by
     simp only [Ty.canonBy, ErlangTerm.list.injEq] at h ⊢
     exact map_transport (r := Ty.rel0 R t) (fun _ _ _ _ ha hb e => Ty.canonBy_transport hσ t ha hb e) hx hy h
@@ -271,7 +271,7 @@ theorem accTerm_transport (hτ : ∀ {i i' j j'}, R.wire.rel i i' → R.wire.rel
     simp only [ErlangTerm.tuple.injEq, List.cons.injEq, ErlangTerm.int.injEq, Int.ofNat_inj, ErlangTerm.bin.injEq, and_true] at e ⊢
     exact ⟨hτ hp.1 hq.1 e.1, requesterTerm_transport hσ hp.2.1 hq.2.1 e.2.1, by rw [← hp.2.2.1, ← hq.2.2.1]; exact e.2.2.1,
       requestTerm_transport hσ hp.2.2.2 hq.2.2.2 e.2.2.2⟩
-  · rw [hnow] at anow; exact PartialBijection.point_det anow bnow
+  · rw [hnow] at anow; exact ValRen.point_det anow bnow
   · have := afr 0; rw [hfr] at this; exact R.ctr.func this (bfr 0)
   · have := an 0; rw [hn] at this; exact R.wire.func this (bn 0)
   · refine sort_transport (r := OutLine.Rel R) (fun o o' q q' ho hq e => ?_) (Multi.of_forall2 aout)

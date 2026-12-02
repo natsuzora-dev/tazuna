@@ -102,11 +102,11 @@ theorem sort_forall2 {α : Type} [Ord α] {E : α → α → Prop}
 end ErlangTerm
 
 section
-variable (T : List TypeDecl) {R : PartialBijection}
+variable (T : List TypeDecl) {R : ValRen}
 attribute [local instance] lexOrd
 
 /-- Erlang terms of values of `t` related by `R`. -/
-def ErlRel (R : PartialBijection) (t : Ty) (e e' : ErlangTerm) : Prop := ∃ a a', Ty.rel0 R t a a' ∧ e = t.erl T a ∧ e' = t.erl T a'
+def ErlRel (R : ValRen) (t : Ty) (e e' : ErlangTerm) : Prop := ∃ a a', Ty.rel0 R t a a' ∧ e = t.erl T a ∧ e' = t.erl T a'
 
 theorem erls_length : (ts : List Ty) → (x : (Ty.semsWith Dsl.base ts).1) → (Ty.erls T ts x).length = ts.length
   | [], () => rfl
@@ -152,7 +152,7 @@ theorem Ty.cmp_shift (hR : R.Mono) : (t : Ty) → t.ordered T = true → {x x' y
     have hx : _ = _ := hx; have hy : _ = _ := hy; subst hx hy; rfl
   | .point .ms, _, x, x', y, y', hx, hy => by
     show ErlangTerm.cmp (.int x) (.int y) = ErlangTerm.cmp (.int x') (.int y')
-    rw [PartialBijection.point_ms_eq hx, PartialBijection.point_ms_eq hy]
+    rw [ValRen.point_ms_eq hx, ValRen.point_ms_eq hy]
     exact (cmp_int_add x y R.shift).symm
   | .id, _, _, _, _, _, hx, hy => by
     rcases hx with ⟨s, rfl, rfl⟩ | ⟨c, c', i, hc, rfl, rfl⟩ <;>

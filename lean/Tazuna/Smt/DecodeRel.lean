@@ -83,14 +83,14 @@ theorem decode_isSome_of_relV : (t : Ty) → t.comparable = true → (x : t.den)
       | [zk, zv] => (decodeV L k zk).bind fun a => (decodeV L w zv).map fun b => (a, b)
       | _ => none
     have hdec : ∀ (e : k.den × w.den) (vs : List Val), (∃ zk zv, vs = [zk, zv] ∧ RelV L k e.1 zk ∧ RelV L w e.2 zv) →
-        ∃ q, g vs = some q ∧ Ty.relV PartialBijection.refl k q.1 e.1 := by
+        ∃ q, g vs = some q ∧ Ty.relV ValRen.refl k q.1 e.1 := by
       rintro e vs ⟨zk, zv, rfl, hrk, hrw⟩
       obtain ⟨a, ha⟩ := Option.isSome_iff_exists.1 (decode_isSome_of_relV k hk e.1 zk hrk)
       obtain ⟨b, hb⟩ := Option.isSome_iff_exists.1 (decode_isSome_of_relV w hw e.2 zv hrw)
       exact ⟨(a, b), by simp [g, ha, hb], relV_same k hkd (decode_rel k zk a ha) hrk⟩
     have hmap : ∀ {es : List (k.den × w.den)} {occ : List (List Val)},
         Forall2 (fun e vs => ∃ zk zv, vs = [zk, zv] ∧ RelV L k e.1 zk ∧ RelV L w e.2 zv) es occ →
-        ∃ qs, occ.mapM g = some qs ∧ Forall2 (fun q e => Ty.relV PartialBijection.refl k q.1 e.1) qs es := by
+        ∃ qs, occ.mapM g = some qs ∧ Forall2 (fun q e => Ty.relV ValRen.refl k q.1 e.1) qs es := by
       intro es occ h
       induction es generalizing occ with
       | nil => cases occ with
@@ -152,7 +152,7 @@ end
 /-- A code of a value of a comparable type decodes to a value equal to it as `relV_same` compares, collections up to
 order. -/
 theorem decode_of_relV {t : Ty} (hc : t.comparable = true) {x : t.den} {z : Val} (h : RelV L t x z) :
-    ∃ y, decodeV L t z = some y ∧ Ty.relV PartialBijection.refl t y x := by
+    ∃ y, decodeV L t z = some y ∧ Ty.relV ValRen.refl t y x := by
   obtain ⟨y, hy⟩ := Option.isSome_iff_exists.1 (decode_isSome_of_relV t hc x z h)
   exact ⟨y, hy, relV_same t (Ty.isData_of_comparable t hc) (decode_rel t z y hy) h⟩
 

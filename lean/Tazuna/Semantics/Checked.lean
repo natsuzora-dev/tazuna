@@ -135,7 +135,7 @@ structure CheckedSpec where
   spec : SpecV
   checked : ∀ v ∈ spec.services, Checked program.defs.sites program.types v
   handles : ∀ h ∈ program.defs.handles, h.Named spec
-  self : ∀ R : PartialBijection, ∀ v ∈ spec.services, v.Self R
+  self : ∀ R : ValRen, ∀ v ∈ spec.services, v.Self R
 
 abbrev CheckedSpec.T (c : CheckedSpec) : List TypeDecl := c.program.types
 abbrev CheckedSpec.P (c : CheckedSpec) : List AnySite := c.program.defs.sites

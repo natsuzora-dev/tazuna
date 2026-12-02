@@ -13,7 +13,7 @@ open Tazuna.Ir Tazuna.Ir.Step
 variable {v : ServiceV}
 
 /-- Waiting triggers related by `R`, item by item, the times moved by its shift. -/
-def WatchRel (R : PartialBijection) : List (List (v.event.den0 × Int)) → List (List (v.event.den0 × Int)) → Prop :=
+def WatchRel (R : ValRen) : List (List (v.event.den0 × Int)) → List (List (v.event.den0 × Int)) → Prop :=
   Forall2 (Forall2 fun a b => Ty.rel0 R v.event a.1 b.1 ∧ R.point .ms a.2 b.2)
 
 /-- Nodes related by `R`: their states, their shown ids and their waiting triggers. -/
@@ -31,7 +31,7 @@ variable {R : Renaming}
 theorem nodeRen_inv {a b : Node v} (h : NodeRen R a b) : NodeRen R.inv b a := by
   refine ⟨stateRen_inv h.state, forall2_flip_imp (fun _ _ => IdV.rel_inv.1) h.shown, ?_⟩
   exact forall2_flip_imp (fun _ _ => forall2_flip_imp (fun _ _ hp =>
-    ⟨Ty.rel0_inv.1 hp.1, PartialBijection.point_inv.1 hp.2⟩)) h.watch
+    ⟨Ty.rel0_inv.1 hp.1, ValRen.point_inv.1 hp.2⟩)) h.watch
 
 /-- Linked nodes are linked the other way round, by the inverse renaming. -/
 theorem Link.symm {a b : Node v} (h : Link a b) : Link b a :=
@@ -215,12 +215,12 @@ theorem key_link {P : List AnySite} {T : List TypeDecl} (chk : Ir.Checked P T v)
   have hcb := belowOf_sorted b.ctrs b.state.fresh
   have hwa := belowOf_sorted (a.state.pending.map (·.id)) a.state.nextId
   have hwb := belowOf_sorted (b.state.pending.map (·.id)) b.state.nextId
-  let R : Renaming := ⟨keyRen a.ctrRen b.ctrRen (InRename (belowOf a.ctrs a.state.fresh) a.state.fresh)
+  let R : Renaming := ⟨{ keyRen a.ctrRen b.ctrRen (InRename (belowOf a.ctrs a.state.fresh) a.state.fresh)
       (InRename (belowOf b.ctrs b.state.fresh) b.state.fresh) (fun _ _ => renameBelow_compare hca)
-      (fun _ _ => renameBelow_compare hcb) (-a.state.now - -b.state.now),
+      (fun _ _ => renameBelow_compare hcb) with shift := -a.state.now - -b.state.now },
     keyRen a.wireRen b.wireRen (InRename (belowOf (a.state.pending.map (·.id)) a.state.nextId) a.state.nextId)
       (InRename (belowOf (b.state.pending.map (·.id)) b.state.nextId) b.state.nextId)
-      (fun _ _ => renameBelow_compare hwa) (fun _ _ => renameBelow_compare hwb) 0⟩
+      (fun _ _ => renameBelow_compare hwa) (fun _ _ => renameBelow_compare hwb)⟩
   have hR : ∀ c c', InRename (belowOf a.ctrs a.state.fresh) a.state.fresh c →
       InRename (belowOf b.ctrs b.state.fresh) b.state.fresh c' → a.ctrRen c = b.ctrRen c' → R.ctr.rel c c' :=
     fun _ _ h1 h2 e => ⟨h1, h2, e⟩
@@ -235,7 +235,7 @@ theorem key_link {P : List AnySite} {T : List TypeDecl} (chk : Ir.Checked P T v)
   unfold Node.key at h
   simp only [ErlangTerm.tuple.injEq, List.cons.injEq, ErlangTerm.int.injEq, Int.natCast_inj, ErlangTerm.list.injEq, and_true] at h
   obtain ⟨hcs, hws, hrec, hmach, hpend, hshown, hwatch⟩ := h
-  refine ⟨R, keyRen_mono (fun _ _ => renameBelow_compare hca) (fun _ _ => renameBelow_compare hcb) _, ⟨⟨?_, ?_, ?_, ?_, fun k => ?_, fun k => ?_⟩, ?_, ?_⟩⟩
+  refine ⟨R, keyRen_mono (fun _ _ => renameBelow_compare hca) (fun _ _ => renameBelow_compare hcb), ⟨⟨?_, ?_, ?_, ?_, fun k => ?_, fun k => ?_⟩, ?_, ?_⟩⟩
   · exact keyBy_read hR hsh v.records hcmp.1 _ _ (fun c h => hA c (ctrs_records h))
       (fun c h => hB c (ctrs_records h)) hrec
   · exact machines_read hR hsh (fun m hm => ⟨hv.keys m hm, hv.states m hm⟩) _ _
@@ -245,7 +245,7 @@ theorem key_link {P : List AnySite} {T : List TypeDecl} (chk : Ir.Checked P T v)
         (fun c h => hA c (ctrs_pending hp h)) (fun c h => hB c (ctrs_pending hq h))
         (fun hlt => mem_belowOf (List.mem_map_of_mem hp) hlt) (fun hlt => mem_belowOf (List.mem_map_of_mem hq) hlt) e
   · show R.ctr.point .ms a.state.now b.state.now
-    simp only [PartialBijection.point, hsh]
+    simp only [ValRen.point, hsh]
     omega
   · refine ⟨fun h => absurd h (by omega), fun h => absurd h (by omega), ?_⟩
     show renameBelow _ _ _ = renameBelow _ _ _
@@ -261,7 +261,7 @@ theorem key_link {P : List AnySite} {T : List TypeDecl} (chk : Ir.Checked P T v)
     refine ⟨keyBy_read hR hsh v.event hcmp.2 _ _ (fun c h => hA c (ctrs_watch htrs hx h))
       (fun c h => hB c (ctrs_watch htrs' hy h)) e'.1, ?_⟩
     show R.ctr.point .ms x.2 y.2
-    simp only [PartialBijection.point, hsh]
+    simp only [ValRen.point, hsh]
     omega
 
 end Tazuna.Explore

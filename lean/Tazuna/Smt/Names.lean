@@ -60,10 +60,10 @@ theorem multi_self_iff {α : Type} {r : α → α → Prop} (hs : ∀ a b, r a b
     fun h => Multi.of_forall2 (forall2_refl_of h)⟩
 
 /-- Values related under the renaming that keeps the counters below `N` each relate to themselves. -/
-theorem relV_self_below {t : Ty} (hc : t.comparable = true) {x y : t.den} (h : Ty.relV (PartialBijection.below N) t x y) :
-    Ty.relV (PartialBijection.below N) t x x := by
+theorem relV_self_below {t : Ty} (hc : t.comparable = true) {x y : t.den} (h : Ty.relV (ValRen.below N) t x y) :
+    Ty.relV (ValRen.below N) t x x := by
   have hd := Ty.isData_of_comparable t hc
-  have h0 := Ty.self_of_below (PartialBijection.below_fixes N) t hc (Ty.rel0_down hd h)
+  have h0 := Ty.self_of_below (ValRen.below_fixes N) t hc (Ty.rel0_down hd h)
   have h1 := Ty.relV_up_of hd h0
   rwa [Ty.up_down] at h1
 
@@ -109,7 +109,7 @@ mutual
 /-- The names term holds exactly when the value relates to itself under the renaming that keeps exactly the counters
 below `N`, that is, when every fresh id and counter it holds is below `N`. -/
 theorem names_iff (hn : n.denote M = .int (N : Int)) : (t : Ty) → t.comparable = true → (x c : Term) →
-    namesT L n t x = some c → {v : t.den} → RelV L t v (x.denote M) → (Holds M c ↔ Ty.relV (PartialBijection.below N) t v v)
+    namesT L n t x = some c → {v : t.den} → RelV L t v (x.denote M) → (Holds M c ↔ Ty.relV (ValRen.below N) t v v)
   | .int, _, _, c, h, _, _ | .str, _, _, c, h, _, _ | .span, _, _, c, h, _, _ | .bool, _, _, c, h, _, _ => by
     simp only [namesT, Option.some.injEq] at h
     subst h
@@ -117,7 +117,7 @@ theorem names_iff (hn : n.denote M = .int (N : Int)) : (t : Ty) → t.comparable
   | .point _, _, _, c, h, _, _ => by
     simp only [namesT, Option.some.injEq] at h
     subst h
-    exact iff_of_true holds_tt (PartialBijection.point_of_eq rfl rfl)
+    exact iff_of_true holds_tt (ValRen.point_of_eq rfl rfl)
   | .dsl k _, hc, x, c, h, v, hx => by
     cases k <;> simp [Ty.comparable] at hc
     simp only [namesT, Option.some.injEq] at h
@@ -157,7 +157,7 @@ theorem names_iff (hn : n.denote M = .int (N : Int)) : (t : Ty) → t.comparable
         obtain ⟨x0, rfl, hx0⟩ := singleton_terms hz
         simp only [SlotItems.getElem_mk, List.getElem_cons_zero] at hc'
         exact names_iff hn t hc x0 c' hc' (hx0 ▸ hyz)) _ sv hS ys hh cs hcs]
-    refine Iff.trans ?_ (multi_self_iff (r := Ty.relV (PartialBijection.below N) t) (fun _ _ h => relV_self_below (t := t) hc h)
+    refine Iff.trans ?_ (multi_self_iff (r := Ty.relV (ValRen.below N) t) (fun _ _ h => relV_self_below (t := t) hc h)
       (xs := v)).symm
     exact ⟨fun h y hy => h y (hp.mem_iff.2 hy), fun h y hy => h y (hp.mem_iff.1 hy)⟩
   | .list t, hc, x, c, h, v, ⟨d, m, dt, sv, hco, hm, hx, hw, hh⟩ => by
@@ -178,7 +178,7 @@ theorem names_iff (hn : n.denote M = .int (N : Int)) : (t : Ty) → t.comparable
     have hS := slotsOf_den d dt 2 x sv hx hw
     rw [slots_names (g := fun xs : SlotItems 2 => (namesT L n k xs[0]).bind fun ck =>
         (namesT L n w xs[1]).map fun cw => Term.and ck cw)
-      (R := fun e => Ty.relV (PartialBijection.below N) k e.1 e.1 ∧ Ty.relV (PartialBijection.below N) w e.2 e.2)
+      (R := fun e => Ty.relV (ValRen.below N) k e.1 e.1 ∧ Ty.relV (ValRen.below N) w e.2 e.2)
       (fun xs c' e hc' ⟨zk, zv, hz, hk, hv⟩ => by
         obtain ⟨x0, x1, rfl, hx0, hx1⟩ := pair_terms hz
         simp only [SlotItems.getElem_mk, List.getElem_cons_zero, List.getElem_cons_succ] at hc'
@@ -187,7 +187,7 @@ theorem names_iff (hn : n.denote M = .int (N : Int)) : (t : Ty) → t.comparable
         rw [holds_and, names_iff hn k hc.1 x0 ck hck (hx0 ▸ hk), names_iff hn w hc.2 x1 cw hcw (hx1 ▸ hv)])
       _ sv hS ys hh cs hcs]
     refine Iff.trans ?_ (multi_self_iff
-      (r := fun (e e' : k.den × w.den) => Ty.relV (PartialBijection.below N) k e.1 e'.1 ∧ Ty.relV (PartialBijection.below N) w e.2 e'.2)
+      (r := fun (e e' : k.den × w.den) => Ty.relV (ValRen.below N) k e.1 e'.1 ∧ Ty.relV (ValRen.below N) w e.2 e'.2)
       (fun _ _ h => ⟨relV_self_below (t := k) hc.1 h.1, relV_self_below (t := w) hc.2 h.2⟩)
       (xs := v.1)).symm
     exact ⟨fun h y hy => h y (hp.mem_iff.2 hy), fun h y hy => h y (hp.mem_iff.1 hy)⟩
@@ -195,7 +195,7 @@ theorem names_iff (hn : n.denote M = .int (N : Int)) : (t : Ty) → t.comparable
 theorem namesFields_iff (hn : n.denote M = .int (N : Int)) (d k : Nat) : (ts : List Ty) →
     Ty.comparables ts = true → (x : Term) → (vs : List Val) → x.denote M = .ctor d k vs → (j : Nat) →
     (c : Term) → namesFields L n d k ts x j = some c → {v : Ty.dens ts} → RelVs L ts v (vs.drop j) →
-    (Holds M c ↔ Ty.relsWith Dsl.val (Dsl.relV (PartialBijection.below N)) (PartialBijection.below N) ts v v)
+    (Holds M c ↔ Ty.relsWith Dsl.val (Dsl.relV (ValRen.below N)) (ValRen.below N) ts v v)
   | [], _, x, vs, hx, j, c, h, _, _ => by
     simp only [namesFields, Option.some.injEq] at h
     subst h
@@ -214,7 +214,7 @@ theorem namesFields_iff (hn : n.denote M = .int (N : Int)) (d k : Nat) : (ts : L
 theorem namesAlts_iff (hn : n.denote M = .int (N : Int)) (d : Nat) : (k : Nat) → (vs : List (List Ty)) →
     Ty.comparabless vs = true → (x c : Term) → namesAlts L n d k vs x = some c → {v : Ty.alts vs} →
     RelAlts L d k vs v (x.denote M) →
-    (Holds M c ↔ Ty.relAltsWith Dsl.val (Dsl.relV (PartialBijection.below N)) (PartialBijection.below N) vs v v)
+    (Holds M c ↔ Ty.relAltsWith Dsl.val (Dsl.relV (ValRen.below N)) (ValRen.below N) vs v v)
   | k, fs :: vs, hc, x, c, h, .inl v, ⟨vals, hx, hvs⟩ => by
     simp only [Ty.comparabless, Bool.and_eq_true] at hc
     obtain ⟨c1, h1, h⟩ := Option.bind_eq_some_iff.1 h
@@ -237,7 +237,7 @@ end
 theorem names_rel0 (hn : n.denote M = .int (N : Int)) {t : Ty} (hc : t.comparable = true) {x c : Term}
     (h : namesT L n t x = some c) {v : t.den0}
     (hv : RelV L t (Ty.up t (Ty.isData_of_comparable t hc) v) (x.denote M)) :
-    Holds M c ↔ Ty.rel0 (PartialBijection.below N) t v v :=
+    Holds M c ↔ Ty.rel0 (ValRen.below N) t v v :=
   (names_iff hn t hc x c h hv).trans (Ty.relV_up t _ v v)
 
 end
@@ -272,7 +272,7 @@ theorem namesPending_iff {M : Model} {L : Layout} {N : Nat} {n : Term} (hn : n.d
     {shs : List (PendingShape e)} (hc : (pendingEntry shs).comparable = true) {pending c : Term}
     (h : namesPendingT L shs n pending = some c) {tbl : (pendingTable shs).den}
     (hr : RelV L (pendingTable shs) tbl (pending.denote M)) :
-    Holds M c ↔ ∀ y ∈ tbl.1, Ty.relV (PartialBijection.below N) (pendingEntry shs) y.2 y.2 := by
+    Holds M c ↔ ∀ y ∈ tbl.1, Ty.relV (ValRen.below N) (pendingEntry shs) y.2 y.2 := by
   obtain ⟨d, m, dt, sv, hco, hm, hx, hw, ys, hp, hh⟩ := hr
   simp only [namesPendingT, pendingTable] at h hco
   rw [hco] at h
@@ -281,7 +281,7 @@ theorem namesPending_iff {M : Model} {L : Layout} {N : Nat} {n : Term} (hn : n.d
   subst hm
   have hS := slotsOf_den d dt 2 pending sv hx hw
   rw [slots_names (g := fun xs : SlotItems 2 => namesT L n (pendingEntry shs) xs[1])
-    (R := fun y => Ty.relV (PartialBijection.below N) (pendingEntry shs) y.2 y.2)
+    (R := fun y => Ty.relV (ValRen.below N) (pendingEntry shs) y.2 y.2)
     (fun xs c' y hc' ⟨zk, zv, hz, _, hv⟩ => by
       obtain ⟨x0, x1, rfl, -, hx1⟩ := pair_terms hz
       simp only [SlotItems.getElem_mk, List.getElem_cons_succ, List.getElem_cons_zero] at hc'
@@ -292,14 +292,14 @@ section
 variable {M : Model} {L : Layout} {T : List TypeDecl} {N : Nat} {r e : Ty}
 
 theorem instance_self {m : MachineV r e} (hk : m.key.comparable = true) (hs : m.state.comparable = true)
-    {i j : Step.Instance m} (h : Step.Instance.Rel (PartialBijection.below N) i j) : Step.Instance.Rel (PartialBijection.below N) i i := by
+    {i j : Step.Instance m} (h : Step.Instance.Rel (ValRen.below N) i j) : Step.Instance.Rel (ValRen.below N) i i := by
   obtain ⟨h1, h2⟩ := h
-  exact ⟨Ty.self_of_below (PartialBijection.below_fixes N) _ hk h1, Ty.self_of_below (PartialBijection.below_fixes N) _ hs h2⟩
+  exact ⟨Ty.self_of_below (ValRen.below_fixes N) _ hk h1, Ty.self_of_below (ValRen.below_fixes N) _ hs h2⟩
 
 /-- A table whose instances keep their names below `N` keeps them itself. -/
 theorem table_self {m : MachineV r e} (hk : m.key.comparable = true) (hs : m.state.comparable = true)
-    (tbl : m.table.den0) (h : Step.Insts.Rel (PartialBijection.below N) (instancesOf T m tbl) (instancesOf T m tbl)) :
-    Ty.rel0 (PartialBijection.below N) m.table tbl tbl := by
+    (tbl : m.table.den0) (h : Step.Insts.Rel (ValRen.below N) (instancesOf T m tbl) (instancesOf T m tbl)) :
+    Ty.rel0 (ValRen.below N) m.table tbl tbl := by
   have hi := (multi_self_iff (fun _ _ h => instance_self hk hs h)).1 h.1
   refine Multi.of_forall2 (forall2_refl_of fun e he => ?_)
   obtain ⟨h1, h2⟩ := hi (instOf m e.1 e.2) (List.mem_mergeSort.2 (List.mem_map_of_mem he))
@@ -312,7 +312,7 @@ include hn
 theorem machines_names : (ms : List (MachineV v.records v.event)) →
     (∀ m ∈ ms, m.key.comparable = true ∧ m.state.comparable = true) →
     (xs : PerMachine (fun _ => Term) ms) → (sms : Step.Machines ms) → MachinesRel M L T ms xs sms →
-    Step.Machines.Rel (PartialBijection.below N) sms sms → {c : Term} → namesMachinesT L n ms xs = some c → Holds M c
+    Step.Machines.Rel (ValRen.below N) sms sms → {c : Term} → namesMachinesT L n ms xs = some c → Holds M c
   | [], _, .nil, .nil, _, _, c, h => by
     simp only [namesMachinesT, Option.some.injEq] at h
     subst h
@@ -340,7 +340,7 @@ theorem stateSupp_names {M : Model} {L : Layout} {T : List TypeDecl} {v : Servic
     {c : Term} (h : namesStateT L S = some c) : Holds M c := by
   obtain ⟨c1, h1, h⟩ := Option.bind_eq_some_iff.1 h
   obtain ⟨c2, h2, rfl⟩ := Option.map_eq_some_iff.1 h
-  obtain ⟨hr, hm, -⟩ := hs (PartialBijection.below s.fresh) (PartialBijection.below_fixes _)
+  obtain ⟨hr, hm, -⟩ := hs (ValRen.below s.fresh) (ValRen.below_fixes _)
   rw [holds_and]
   exact ⟨(names_rel0 hS.fresh hrc h1 hS.records).2 hr, machines_names hS.fresh _ hms _ _ hS.machines hm h2⟩
 

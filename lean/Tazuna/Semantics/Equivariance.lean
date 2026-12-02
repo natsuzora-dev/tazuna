@@ -10,7 +10,7 @@ renaming. -/
 
 namespace Tazuna.Ir
 
-variable {R : PartialBijection}
+variable {R : ValRen}
 
 section Lemmas
 
@@ -302,26 +302,26 @@ theorem Prim.den_rel (p : Prim) (args : List Ty) (h : p.ok args = true) :
     rfl
   | instantAdd =>
     rintro ⟨d, n, ⟨⟩⟩ ⟨d', n', ⟨⟩⟩ ⟨hd, hn, -⟩
-    have e := PartialBijection.point_ms_eq (a := d) (b := d') hd
+    have e := ValRen.point_ms_eq (a := d) (b := d') hd
     obtain rfl : n = n' := hn
-    exact PartialBijection.point_ms_of (show @HAdd.hAdd Int Int Int _ d' n = @HAdd.hAdd Int Int Int _ d n + R.shift by omega)
+    exact ValRen.point_ms_of (show @HAdd.hAdd Int Int Int _ d' n = @HAdd.hAdd Int Int Int _ d n + R.shift by omega)
   | instantDiff =>
     rintro ⟨a, b, ⟨⟩⟩ ⟨a', b', ⟨⟩⟩ ⟨ha, hb, -⟩
-    have ea := PartialBijection.point_ms_eq (a := a) (b := a') ha
-    have eb := PartialBijection.point_ms_eq (a := b) (b := b') hb
+    have ea := ValRen.point_ms_eq (a := a) (b := a') ha
+    have eb := ValRen.point_ms_eq (a := b) (b := b') hb
     show @HSub.hSub Int Int Int _ b a = @HSub.hSub Int Int Int _ b' a'
     omega
   | instantIsBefore =>
     rintro ⟨a, b, ⟨⟩⟩ ⟨a', b', ⟨⟩⟩ ⟨ha, hb, -⟩
-    have ea := PartialBijection.point_ms_eq (a := a) (b := a') ha
-    have eb := PartialBijection.point_ms_eq (a := b) (b := b') hb
+    have ea := ValRen.point_ms_eq (a := a) (b := a') ha
+    have eb := ValRen.point_ms_eq (a := b) (b := b') hb
     refine Ty.relV_ofBool_eq (decide_eq_decide.2 ?_)
     dsimp only
     omega
   | instantIsAfter =>
     rintro ⟨a, b, ⟨⟩⟩ ⟨a', b', ⟨⟩⟩ ⟨ha, hb, -⟩
-    have ea := PartialBijection.point_ms_eq (a := a) (b := a') ha
-    have eb := PartialBijection.point_ms_eq (a := b) (b := b') hb
+    have ea := ValRen.point_ms_eq (a := a) (b := a') ha
+    have eb := ValRen.point_ms_eq (a := b) (b := b') hb
     refine Ty.relV_ofBool_eq (decide_eq_decide.2 ?_)
     dsimp only
     omega
@@ -483,7 +483,7 @@ theorem Prim.den_rel (p : Prim) (args : List Ty) (h : p.ok args = true) :
 /-! The fundamental lemma. -/
 
 /-- Environments related by `R`. -/
-abbrev Ty.relsV (R : PartialBijection) (ts : List Ty) : Ty.dens ts → Ty.dens ts → Prop := Ty.relsWith Dsl.val (Dsl.relV R) R ts
+abbrev Ty.relsV (R : ValRen) (ts : List Ty) : Ty.dens ts → Ty.dens ts → Prop := Ty.relsWith Dsl.val (Dsl.relV R) R ts
 
 section Access
 
@@ -719,7 +719,7 @@ end Tazuna.Ir
 
 namespace Tazuna.Ir
 
-variable {R : PartialBijection}
+variable {R : ValRen}
 
 /-- Kept functions written at one site with related captured values have related meanings. -/
 theorem Fun.Rel.fn {t : Ty} {f g : Fun t} (h : Fun.Rel R f g) : Ty.rel0 R t f.fn g.fn := by

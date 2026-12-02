@@ -31,7 +31,7 @@ theorem slotsVal_inj {d dt : Nat} {sv sv' : List (Bool × List Val)} (h : slotsV
 theorem idVal_inj {d : Nat} {x y : IdV} (h : idVal d x = idVal d y) : x = y := by
   cases x <;> cases y <;> simp_all [idVal, Int.natCast_inj, Subtype.ext_iff]
 
-theorem IdV.rel_refl (x : IdV) : IdV.Rel PartialBijection.refl x x := by
+theorem IdV.rel_refl (x : IdV) : IdV.Rel ValRen.refl x x := by
   cases x with
   | named s => exact .inl ⟨s, rfl, rfl⟩
   | fresh c i => exact .inr ⟨c, c, i, rfl, rfl, rfl⟩
@@ -52,7 +52,7 @@ theorem relDAlts_index (d : Nat) : (k : Nat) → (vs : List (List Ty)) → (x : 
 mutual
 /-- Two values as a step holds them with one code relate with every id renamed to itself: they are the same value,
 bags and tables read as multisets. A type that is not data has no code, so no value of it relates to one. -/
-theorem relD_same : (t : Ty) → {x y : t.den0} → {z : Val} → RelD L t x z → RelD L t y z → Ty.rel0 PartialBijection.refl t x y
+theorem relD_same : (t : Ty) → {x y : t.den0} → {z : Val} → RelD L t x z → RelD L t y z → Ty.rel0 ValRen.refl t x y
   | .int, _, _, _, hx, hy | .span, _, _, _, hx, hy | .bool, _, _, _, hx, hy => by
     simp only [RelD, RelWith] at hx hy
     rw [hx] at hy
@@ -62,7 +62,7 @@ theorem relD_same : (t : Ty) → {x y : t.den0} → {z : Val} → RelD L t x z �
     simp only [RelD, RelWith] at hx hy
     rw [hx] at hy
     cases hy
-    exact PartialBijection.point_of_eq rfl rfl
+    exact ValRen.point_of_eq rfl rfl
   | .str, ⟨_, _⟩, ⟨_, _⟩, _, hx, hy => by
     simp only [RelD, RelWith] at hx hy
     rw [hx] at hy
@@ -86,7 +86,7 @@ theorem relD_same : (t : Ty) → {x y : t.den0} → {z : Val} → RelD L t x z �
     obtain ⟨rfl, -, rfl⟩ := Layout.coll?_det hc hc'
     rw [hx] at hy
     obtain rfl := slotsVal_inj hy
-    have hs : Forall2 (Ty.rel0 PartialBijection.refl t) ys ys' := holds2_same (fun _ _ _ ⟨_, e1, h1⟩ ⟨_, e2, h2⟩ => by
+    have hs : Forall2 (Ty.rel0 ValRen.refl t) ys ys' := holds2_same (fun _ _ _ ⟨_, e1, h1⟩ ⟨_, e2, h2⟩ => by
       rw [e1, List.cons.injEq] at e2
       exact relD_same t h1 (e2.1 ▸ h2)) hh hh'
     exact ((Multi.of_forall2 hs).perm_left hp).perm_right hp'
@@ -95,7 +95,7 @@ theorem relD_same : (t : Ty) → {x y : t.den0} → {z : Val} → RelD L t x z �
     obtain ⟨rfl, -, rfl⟩ := Layout.coll?_det hc hc'
     rw [hx] at hy
     obtain rfl := slotsVal_inj hy
-    have hs : Forall2 (fun e e' => Ty.rel0 PartialBijection.refl k e.1 e'.1 ∧ Ty.rel0 PartialBijection.refl w e.2 e'.2) ys ys' :=
+    have hs : Forall2 (fun e e' => Ty.rel0 ValRen.refl k e.1 e'.1 ∧ Ty.rel0 ValRen.refl w e.2 e'.2) ys ys' :=
       holds2_same (fun _ _ _ ⟨_, _, e1, hk1, hw1⟩ ⟨_, _, e2, hk2, hw2⟩ => by
         rw [e1, List.cons.injEq, List.cons.injEq] at e2
         exact ⟨relD_same k hk1 (e2.1 ▸ hk2), relD_same w hw1 (e2.2.1 ▸ hw2)⟩) hh hh'
@@ -115,7 +115,7 @@ theorem relD_same : (t : Ty) → {x y : t.den0} → {z : Val} → RelD L t x z �
     rfl
   | .fn .., _, _, _, hx, _ | .param _, _, _, _, hx, _ => hx.elim
 theorem relDs_same : (ts : List Ty) → {x y : (Ty.semsWith Dsl.base ts).1} → {vals : List Val} → RelDs L ts x vals →
-    RelDs L ts y vals → Ty.relsWith Dsl.base (Dsl.rel0 PartialBijection.refl) PartialBijection.refl ts x y
+    RelDs L ts y vals → Ty.relsWith Dsl.base (Dsl.rel0 ValRen.refl) ValRen.refl ts x y
   | [], _, _, _, _, _ => trivial
   | t :: ts, _, _, _, ⟨_, _, e, h, hs⟩, ⟨_, _, e', h', hs'⟩ => by
     rw [e, List.cons.injEq] at e'
@@ -123,7 +123,7 @@ theorem relDs_same : (ts : List Ty) → {x y : (Ty.semsWith Dsl.base ts).1} → 
     exact ⟨relD_same t h h', relDs_same ts hs hs'⟩
 theorem relDAlts_same (d : Nat) : (k : Nat) → (vs : List (List Ty)) → {x y : (Ty.semAltsWith Dsl.base vs).1} →
     {z : Val} → RelDAlts L d k vs x z → RelDAlts L d k vs y z →
-    Ty.relAltsWith Dsl.base (Dsl.rel0 PartialBijection.refl) PartialBijection.refl vs x y
+    Ty.relAltsWith Dsl.base (Dsl.rel0 ValRen.refl) ValRen.refl vs x y
   | k, fs :: _, .inl _, .inl _, _, ⟨_, e, h⟩, ⟨_, e', h'⟩ => by
     rw [e, Val.ctor.injEq] at e'
     obtain ⟨-, -, rfl⟩ := e'
@@ -141,15 +141,15 @@ end
 
 /-- Two stored data values whose codes are one value are the same, bags and tables read as multisets. -/
 theorem rel0_same {t : Ty} (hd : t.isData = true) {x y : t.den0} {z : Val} (hx : RelV L t (Ty.up t hd x) z)
-    (hy : RelV L t (Ty.up t hd y) z) : Ty.rel0 PartialBijection.refl t x y :=
+    (hy : RelV L t (Ty.up t hd y) z) : Ty.rel0 ValRen.refl t x y :=
   relD_same t (relV_up t hd _ _ hx) (relV_up t hd _ _ hy)
 
 /-- `relD_same` for data values as an expression holds them. -/
 theorem relV_same (t : Ty) (hd : t.isData = true) {x y : t.den} {z : Val} (hx : RelV L t x z) (hy : RelV L t y z) :
-    Ty.relV PartialBijection.refl t x y := by
+    Ty.relV ValRen.refl t x y := by
   rw [← Ty.up_down t hd x] at hx
   rw [← Ty.up_down t hd y] at hy
-  have h := Ty.relV_up_of (R := PartialBijection.refl) hd (rel0_same hd hx hy)
+  have h := Ty.relV_up_of (R := ValRen.refl) hd (rel0_same hd hx hy)
   rwa [Ty.up_down, Ty.up_down] at h
 
 end Tazuna.Smt

@@ -252,9 +252,9 @@ end
 section
 variable {M : Model} {L : Layout}
 
-theorem ownTerm_of_rel {e : Ty} {x y : OwnEffectV e} (h : OwnEffectV.Rel PartialBijection.refl x y) :
+theorem ownTerm_of_rel {e : Ty} {x y : OwnEffectV e} (h : OwnEffectV.Rel ValRen.refl x y) :
     ownTerm _root_.id (funTerm _root_.id) x = ownTerm _root_.id (funTerm _root_.id) y := by
-  have hσ : ∀ {c c'}, PartialBijection.refl.rel c c' → _root_.id c = _root_.id c' := fun h => h
+  have hσ : ∀ {c c'}, ValRen.refl.rel c c' → _root_.id c = _root_.id c' := fun h => h
   cases h with
   | command n c i j hv hf => simp only [ownTerm, Ty.canonBy_rel hσ rfl _ _ _ hv, funTerm_rel hσ rfl hf]
   | query n c i o hv hf => simp only [ownTerm, Ty.canonBy_rel hσ rfl _ _ _ hv, funTerm_rel hσ rfl hf]
@@ -317,8 +317,8 @@ variable {e : Ty}
 def restTerm (p : Step.Pending e) : ErlangTerm :=
   .tuple [requesterTerm _root_.id p.requester, .bin p.external, requestTerm _root_.id (funTerm _root_.id) p.request]
 
-theorem restTerm_alike {p q : Step.Pending e} (h : PendingAlike PartialBijection.refl p q) : restTerm p = restTerm q := by
-  have hσ : ∀ {c c'}, PartialBijection.refl.rel c c' → _root_.id c = _root_.id c' := fun h => h
+theorem restTerm_alike {p q : Step.Pending e} (h : PendingAlike ValRen.refl p q) : restTerm p = restTerm q := by
+  have hσ : ∀ {c c'}, ValRen.refl.rel c c' → _root_.id c = _root_.id c' := fun h => h
   obtain ⟨_, ps, _, pr⟩ := p
   obtain ⟨_, qs, _, qr⟩ := q
   obtain ⟨hs, hx, hr⟩ := h
@@ -345,7 +345,7 @@ theorem pendingInj_of : (shs : List (PendingShape e)) → (y : Ty.alts (shs.map 
     obtain ⟨j, sh, h, fx, rfl⟩ := pendingInj_of shs y
     exact ⟨j + 1, sh, h, fx, rfl⟩
 
-theorem relAltsWith_pendingInj {R : PartialBijection} : (shs : List (PendingShape e)) → (j : Nat) → {sh : PendingShape e} →
+theorem relAltsWith_pendingInj {R : ValRen} : (shs : List (PendingShape e)) → (j : Nat) → {sh : PendingShape e} →
     (h : shs[j]? = some sh) → {fx fx' : Ty.dens sh.fields} → Ty.relsWith Dsl.val (Dsl.relV R) R sh.fields fx fx' →
     Ty.relAltsWith Dsl.val (Dsl.relV R) R (shs.map PendingShape.fields) (pendingInj shs j h fx) (pendingInj shs j h fx')
   | s :: _, 0, sh, h, fx, fx', hr => by
@@ -378,7 +378,7 @@ theorem comparable_of_mem {shs : List (PendingShape e)} (hc : (pendingEntry shs)
     · first | exact ih hc.2 hm | exact ih hm hc.2
 
 theorem rel0_of_canon {t : Ty} (hc : t.comparable = true) {a b : t.den0} (h : Ty.canon t a = Ty.canon t b) :
-    Ty.rel0 PartialBijection.refl t a b :=
+    Ty.rel0 ValRen.refl t a b :=
   Ty.rel0_deq_right hc (Ty.rel0_refl t hc a) ((Ty.canon_iff t hc a b).2 h)
 
 theorem rejection_term_inj {j j' : Option Ty} (h : ErlangTerm.list (j.toList.map Ty.term) = .list (j'.toList.map Ty.term)) :
@@ -412,7 +412,7 @@ theorem requester_of_terms : {ks ks' : List Ty} → (rq : RequesterShape ks) →
 theorem entries_of_terms {shs : List (PendingShape e)} (hnd : shs.Pairwise fun a b => decide (b.key = a.key) = false)
     (hc : (pendingEntry shs).comparable = true) {y y' : Ty.alts (shs.map PendingShape.fields)} {n n' : Nat}
     (h : restTerm (pendingOf shs n y) = restTerm (pendingOf shs n' y')) :
-    Ty.relAltsWith Dsl.val (Dsl.relV PartialBijection.refl) PartialBijection.refl (shs.map PendingShape.fields) y y' := by
+    Ty.relAltsWith Dsl.val (Dsl.relV ValRen.refl) ValRen.refl (shs.map PendingShape.fields) y y' := by
   obtain ⟨j, sh, hj, fx, rfl⟩ := pendingInj_of shs y
   obtain ⟨j', sh', hj', fx', rfl⟩ := pendingInj_of shs y'
   rw [pendingOf_inj, pendingOf_inj] at h
@@ -475,7 +475,7 @@ theorem entries_of_terms {shs : List (PendingShape e)} (hnd : shs.Pairwise fun a
   have hcs' : Ty.comparables [Ty.tuple ks, i, Ty.tuple ens.capturedΓ, Ty.tuple aΓ] = true := hcs
   simp only [Ty.comparables, Bool.and_eq_true] at hcs'
   obtain ⟨hck, hci, hce, hca, -⟩ := hcs'
-  have h0 : Ty.rel0 PartialBijection.refl (.tuple (PendingShape.fields ⟨⟨x, nm, i, o, rj, ens, aΓ, ans, hf⟩, ks, rq, hks⟩))
+  have h0 : Ty.rel0 ValRen.refl (.tuple (PendingShape.fields ⟨⟨x, nm, i, o, rj, ens, aΓ, ans, hf⟩, ks, rq, hks⟩))
       (yk, yi, ye, ya, ()) (yk', yi', ye', ya', ()) :=
     ⟨rel0_of_canon hck hcanon, rel0_of_canon hci hval, rel0_of_canon hce (hecanon rfl), rel0_of_canon hca henv,
       trivial⟩
@@ -488,7 +488,7 @@ variable {M : Model} {L : Layout} {e : Ty}
 
 /-- Values that relate with every name kept have codes of one key. -/
 theorem key_of_relV {t : Ty} (hc : t.comparable = true) {X Y : t.den} {za zb : Val} (hX : RelV L t X za)
-    (hY : RelV L t Y zb) (h : Ty.relV PartialBijection.refl t X Y) : dataKey L t za = dataKey L t zb := by
+    (hY : RelV L t Y zb) (h : Ty.relV ValRen.refl t X Y) : dataKey L t za = dataKey L t zb := by
   rw [dataKey_of hc hX, dataKey_of hc hY]
   exact congrArg some (Ty.canonBy_rel (fun h => h) rfl t _ _ (Ty.rel0_down _ h))
 
@@ -670,7 +670,7 @@ theorem ownNames_below (hL : SortedLayout L) {d n : Nat} (hd : L.find? (.dsl .ef
   obtain ⟨cs, hcs, rfl⟩ := map_some.1 hw
   rw [holds_allT] at hc
   have hf : ∀ (j : Nat) (t : Ty), key.fields[j]? = some t → ∀ (y : t.den0) (z : Val), vals[j]? = some z → RelD L t y z →
-      Ty.rel0 (PartialBijection.below N) t y y := by
+      Ty.rel0 (ValRen.below N) t y y := by
     intro j t hj y z hzj hy
     obtain ⟨cj, hcj, hwj⟩ := forall2_getElem? (mapM_forall2 hcs) (i := j) (a := (t, j))
       (by simp [List.getElem?_zipIdx]; simpa using hj)
@@ -715,7 +715,7 @@ theorem machines_below : (ms : List (MachineV v.records v.event)) →
     (∀ m ∈ ms, m.key.comparable = true ∧ m.state.comparable = true) →
     (xs : PerMachine (fun _ => Term) ms) → (sms : Step.Machines ms) → MachinesRel M L T ms xs sms →
     {c : Term} → namesMachinesT L n ms xs = some c → Holds M c →
-    ∀ {Q : PartialBijection}, Q.Fixes N → Step.Machines.Rel Q sms sms
+    ∀ {Q : ValRen}, Q.Fixes N → Step.Machines.Rel Q sms sms
   | [], _, .nil, .nil, _, _, _, _, _, _ => trivial
   | m :: ms, hc, .cons x xs, .cons insts sms, ⟨⟨tbl, ht, hi⟩, hr⟩, c, h, hh, Q, hQ => by
     obtain ⟨c1, h1, h⟩ := Option.bind_eq_some_iff.1 h

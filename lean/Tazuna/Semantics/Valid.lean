@@ -14,19 +14,19 @@ namespace Step
 variable (T : List TypeDecl) {v : ServiceV}
 
 /-- The state's records and instances related to themselves by `P`, and each pending request on its own. -/
-def State.Self (P : PartialBijection) (s : State v) : Prop :=
+def State.Self (P : ValRen) (s : State v) : Prop :=
   Ty.rel0 P v.records s.records s.records ∧ Machines.Rel P s.machines s.machines ∧
     ∀ p ∈ s.pending, Pending.Rel ⟨P, PartialBijection.refl⟩ p p
 
 /-- A state whose names are below its counter. -/
 abbrev StateSupp (s : State v) : Prop := Below State.Self s.fresh s
 
-theorem State.Self.acc {P : PartialBijection} (h0 : P.shift = 0) {s : State v} (h : State.Self P s)
+theorem State.Self.acc {P : ValRen} (h0 : P.shift = 0) {s : State v} (h : State.Self P s)
     (hb : ∀ p ∈ s.pending, p.id < s.nextId) : Acc.Self P ({ state := s } : Acc v) :=
-  ⟨⟨⟨h.1, h.2.1, Multi.of_forall2 (forall2_refl_of h.2.2), PartialBijection.point_of_eq h0 rfl, hb, hb⟩, Multi.nil, Multi.nil, nofun, nofun, Multi.nil⟩,
+  ⟨⟨⟨h.1, h.2.1, Multi.of_forall2 (forall2_refl_of h.2.2), ValRen.point_of_eq h0 rfl, hb, hb⟩, Multi.nil, Multi.nil, nofun, nofun, Multi.nil⟩,
     h.2.2, nofun⟩
 
-theorem Acc.Self.state {P : PartialBijection} {a : Acc v} (h : Acc.Self P a) : State.Self P a.state :=
+theorem Acc.Self.state {P : ValRen} {a : Acc v} (h : Acc.Self P a) : State.Self P a.state :=
   ⟨h.1.1.1, h.1.1.2.1, h.2.1⟩
 
 /-- The same records and instances, a subset of the pending requests, and a counter no lower. -/
@@ -39,14 +39,14 @@ theorem StateSupp.sub {s s' : State v} (h : StateSupp s) (hr : s'.records = s.re
 /-- Every id an input carries is one the service made before (a counter below its own), shown on an out line or not, or
 a name from outside. A query writes nothing, so it asks nothing. -/
 def _root_.Tazuna.Ir.Input.Valid (s : State v) : Input v → Prop
-  | .command i caller input => ∀ P : PartialBijection, P.Fixes s.fresh →
+  | .command i caller input => ∀ P : ValRen, P.Fixes s.fresh →
       Ty.rel0 P v.caller caller caller ∧ Ty.rel0 P (v.commands.get i).input input input
   | .query .. => True
-  | .answer _ ⟨t, value⟩ => ∀ P : PartialBijection, P.Fixes s.fresh → Ty.rel0 P t value value
-  | .event i value => ∀ P : PartialBijection, P.Fixes s.fresh → Ty.rel0 P (v.subscribes.get i).event value value
+  | .answer _ ⟨t, value⟩ => ∀ P : ValRen, P.Fixes s.fresh → Ty.rel0 P t value value
+  | .event i value => ∀ P : ValRen, P.Fixes s.fresh → Ty.rel0 P (v.subscribes.get i).event value value
   | .clock _ _ => True
 
-theorem RequestV.Rel.onAnswer_self {R : PartialBijection} {e : Ty} {x : RequestV e} (h : RequestV.Rel R x x) :
+theorem RequestV.Rel.onAnswer_self {R : ValRen} {e : Ty} {x : RequestV e} (h : RequestV.Rel R x x) :
     Fun.Rel R x.onAnswer x.onAnswer := by
   obtain ⟨name, input, output, rejection, value, holds, onAnswer⟩ := x
   cases h; assumption
@@ -54,15 +54,15 @@ theorem RequestV.Rel.onAnswer_self {R : PartialBijection} {e : Ty} {x : RequestV
 /-- An accepted command's step in progress, before its cascade, has its names below its counter. -/
 theorem command_begin (hv : v.Equivariant) {s : State v} (hs : StateSupp s) (hb : ∀ p ∈ s.pending, p.id < s.nextId)
     {x : CommandV v.records v.event v.caller} (hx : x ∈ v.commands) {c : (Ty.origin v.caller).den0} {i : x.input.den0}
-    (hc : ∀ P : PartialBijection, P.Fixes s.fresh → Ty.rel0 P (Ty.origin v.caller) c c) (hi : ∀ P : PartialBijection, P.Fixes s.fresh → Ty.rel0 P x.input i i)
+    (hc : ∀ P : ValRen, P.Fixes s.fresh → Ty.rel0 P (Ty.origin v.caller) c c) (hi : ∀ P : ValRen, P.Fixes s.fresh → Ty.rel0 P x.input i i)
     {a : Acc v} (h : execCommand T { state := s } x c i = .ok (.accepted a)) : BelowCounter a := by
   have ha0 : Below Acc.Self s.fresh ({ state := s } : Acc v) := fun P hP => (hs P hP).acc hP.1 hb
-  have hdec : ∀ P : PartialBijection, P.Fixes (s.fresh + 1) →
+  have hdec : ∀ P : ValRen, P.Fixes (s.fresh + 1) →
       Ty.rel0 P (Ty.result (.list v.event) x.rejection) (x.decide.fn (ctx s s.records c i, ()))
         (x.decide.fn (ctx s s.records c i, ())) := fun P hP => by
     have hA := ha0 P (hP.mono (Nat.le_succ _))
     exact ((hv.self P).commands x hx).decide.fn _ _
-      ⟨⟨hA.1.1.1, hc P (hP.mono (Nat.le_succ _)), hi P (hP.mono (Nat.le_succ _)), PartialBijection.point_of_eq hP.1 rfl, hP.2 _ (Nat.lt_succ_self _),
+      ⟨⟨hA.1.1.1, hc P (hP.mono (Nat.le_succ _)), hi P (hP.mono (Nat.le_succ _)), ValRen.point_of_eq hP.1 rfl, hP.2 _ (Nat.lt_succ_self _),
         trivial⟩, trivial⟩
   have ha1 : Below Acc.Self (s.fresh + 1) ({ state := { s with fresh := s.fresh + 1 } } : Acc v) :=
     below_fresh (ha0.mono (Nat.le_succ _))
@@ -84,7 +84,7 @@ theorem command_begin (hv : v.Equivariant) {s : State v} (hs : StateSupp s) (hb 
         split at h
         · cases h
         · cases h
-          have hevs : ∀ ev ∈ (show List v.event.den0 from evs), ∀ P : PartialBijection, P.Fixes (s.fresh + 1) →
+          have hevs : ∀ ev ∈ (show List v.event.den0 from evs), ∀ P : ValRen, P.Fixes (s.fresh + 1) →
               Ty.rel0 P v.event ev ev :=
             fun ev hev P hP => forall2_self (hdec P hP).1 ev hev
           have hfr : a.state.fresh = s.fresh + 1 := applyEvents_fresh T _ _ h3
@@ -94,7 +94,7 @@ theorem command_begin (hv : v.Equivariant) {s : State v} (hs : StateSupp s) (hb 
 /-- An answer's step in progress, before its cascade, has its names below its counter. -/
 theorem answer_begin (hv : v.Equivariant) {s : State v} (hs : StateSupp s) (hb : ∀ p ∈ s.pending, p.id < s.nextId)
     {p : Pending v.event} (hp : p ∈ s.pending) (to : Nat) {t : Ty} {value : t.den0}
-    (hval : ∀ P : PartialBijection, P.Fixes s.fresh → Ty.rel0 P t value value)
+    (hval : ∀ P : ValRen, P.Fixes s.fresh → Ty.rel0 P t value value)
     (h : t = answerTy p.request.output p.request.rejection) {a : Acc v}
     (happ : applyEvents T { state := { s with pending := s.pending.filter (·.id != to) } }
       (p.request.onAnswer.fn (h ▸ value, ())) = .ok a) : BelowCounter a := by
@@ -103,7 +103,7 @@ theorem answer_begin (hv : v.Equivariant) {s : State v} (hs : StateSupp s) (hb :
   have hs' : StateSupp s' := hs.sub rfl rfl (fun q hq => (List.mem_filter.1 hq).1) (Nat.le_refl _)
   have ha0 : Below Acc.Self s.fresh ({ state := s' } : Acc v) := fun P hP =>
     (hs' P hP).acc hP.1 fun q hq => hb q (List.mem_filter.1 hq).1
-  have hevs : ∀ ev ∈ (show List v.event.den0 from p.request.onAnswer.fn (value, ())), ∀ P : PartialBijection, P.Fixes s.fresh →
+  have hevs : ∀ ev ∈ (show List v.event.den0 from p.request.onAnswer.fn (value, ())), ∀ P : ValRen, P.Fixes s.fresh →
       Ty.rel0 P v.event ev ev := fun ev hev P hP =>
     forall2_self ((RequestV.Rel.onAnswer_self ((hs P hP).2.2 p hp).2.2.2).fn (value, ()) (value, ()) ⟨hval P hP, trivial⟩)
       ev hev
@@ -113,11 +113,11 @@ theorem answer_begin (hv : v.Equivariant) {s : State v} (hs : StateSupp s) (hb :
 /-- An event's step in progress, before its cascade, has its names below its counter. -/
 theorem event_begin (hv : v.Equivariant) {s : State v} (hs : StateSupp s) (hb : ∀ p ∈ s.pending, p.id < s.nextId)
     (i : Fin v.subscribes.length) {value : (v.subscribes.get i).event.den0}
-    (hval : ∀ P : PartialBijection, P.Fixes s.fresh → Ty.rel0 P (v.subscribes.get i).event value value) {a : Acc v}
+    (hval : ∀ P : ValRen, P.Fixes s.fresh → Ty.rel0 P (v.subscribes.get i).event value value) {a : Acc v}
     (happ : applyEvents T { state := s } [(v.subscribes.get i).wrap.fn (value, ())] = .ok a) :
     BelowCounter a := by
   have ha0 : Below Acc.Self s.fresh ({ state := s } : Acc v) := fun P hP => (hs P hP).acc hP.1 hb
-  have hevs : ∀ ev ∈ [(v.subscribes.get i).wrap.fn (value, ())], ∀ P : PartialBijection, P.Fixes s.fresh →
+  have hevs : ∀ ev ∈ [(v.subscribes.get i).wrap.fn (value, ())], ∀ P : ValRen, P.Fixes s.fresh →
       Ty.rel0 P v.event ev ev := fun ev hev P hP => by
     rw [List.mem_singleton] at hev; subst hev
     exact ((hv.self P).subscribes _ (List.get_mem _ _)).fn (value, ()) (value, ()) ⟨hval P hP, trivial⟩
@@ -131,43 +131,43 @@ variable {r e : Ty} {n : Nat}
 counters below `n`: under the renaming that keeps exactly those counters each instance's data relates to something,
 so its names are below `n`. -/
 theorem insts_self {m : MachineV r e} (hk : m.key.comparable = true) (hst : m.state.comparable = true)
-    {l : List (Instance m)} (hl : ∀ P : PartialBijection, P.Fixes n → Insts.Rel P l l) :
-    ∀ i ∈ l, ∀ P : PartialBijection, P.Fixes n → Instance.Rel P i i := by
+    {l : List (Instance m)} (hl : ∀ P : ValRen, P.Fixes n → Insts.Rel P l l) :
+    ∀ i ∈ l, ∀ P : ValRen, P.Fixes n → Instance.Rel P i i := by
   intro i hi P hP
-  obtain ⟨j, -, hk', hs'⟩ := (hl _ (PartialBijection.below_fixes n)).1.mem_left hi
+  obtain ⟨j, -, hk', hs'⟩ := (hl _ (ValRen.below_fixes n)).1.mem_left hi
   exact ⟨Ty.self_of_below hP _ hk hk', Ty.self_of_below hP _ hst hs'⟩
 
-theorem insts_rel {m : MachineV r e} {l : List (Instance m)} (h : ∀ i ∈ l, ∀ P : PartialBijection, P.Fixes n → Instance.Rel P i i)
-    (hd : KeysDistinct l) : ∀ P : PartialBijection, P.Fixes n → Insts.Rel P l l :=
+theorem insts_rel {m : MachineV r e} {l : List (Instance m)} (h : ∀ i ∈ l, ∀ P : ValRen, P.Fixes n → Instance.Rel P i i)
+    (hd : KeysDistinct l) : ∀ P : ValRen, P.Fixes n → Insts.Rel P l l :=
   fun P hP => ⟨Multi.of_forall2 (forall2_refl_of fun i hi => h i hi P hP), hd, hd⟩
 
 theorem fired_self {m : MachineV r e} (hm : m.Equi) {records : r.den0}
-    (hrec : ∀ P : PartialBijection, P.Fixes n → Ty.rel0 P r records records) (now : Int) {i : Instance m}
-    (hi : ∀ P : PartialBijection, P.Fixes n → Instance.Rel P i i) :
-    (∀ P : PartialBijection, P.Fixes n → Instance.Rel P (fired m records now i).1 (fired m records now i).1) ∧
-      ∀ x ∈ (fired m records now i).2, ∀ P : PartialBijection, P.Fixes n → Started.Rel P x x := by
+    (hrec : ∀ P : ValRen, P.Fixes n → Ty.rel0 P r records records) (now : Int) {i : Instance m}
+    (hi : ∀ P : ValRen, P.Fixes n → Instance.Rel P i i) :
+    (∀ P : ValRen, P.Fixes n → Instance.Rel P (fired m records now i).1 (fired m records now i).1) ∧
+      ∀ x ∈ (fired m records now i).2, ∀ P : ValRen, P.Fixes n → Started.Rel P x x := by
   unfold fired
   split
   · next d target ht =>
-    have htg : ∀ P : PartialBijection, P.Fixes n → Ty.rel0 P m.state target target := fun P hP => by
+    have htg : ∀ P : ValRen, P.Fixes n → Ty.rel0 P m.state target target := fun P hP => by
       have h := timerAt_rel hm (hrec P hP) (hi P hP).1 (hi P hP).2
       simp only [timerOf] at ht
       rw [ht] at h
       exact (Option.rel_some_some.1 h).2
-    exact ⟨fun P hP => (enter_rel hm (hrec P hP) (PartialBijection.point_of_eq hP.1 (rfl : now = now)) (hi P hP).1 (htg P hP)).1,
-      fun x hx P hP => forall2_self (enter_rel hm (hrec P hP) (PartialBijection.point_of_eq hP.1 (rfl : now = now)) (hi P hP).1 (htg P hP)).2 x hx⟩
+    exact ⟨fun P hP => (enter_rel hm (hrec P hP) (ValRen.point_of_eq hP.1 (rfl : now = now)) (hi P hP).1 (htg P hP)).1,
+      fun x hx P hP => forall2_self (enter_rel hm (hrec P hP) (ValRen.point_of_eq hP.1 (rfl : now = now)) (hi P hP).1 (htg P hP)).2 x hx⟩
   · exact ⟨hi, fun _ hx => nomatch hx⟩
 
 theorem fireKey_self {m : MachineV r e} (hm : m.Equi) {records : r.den0}
-    (hrec : ∀ P : PartialBijection, P.Fixes n → Ty.rel0 P r records records) (now : Int) (k : m.key.den0) :
-    (l : List (Instance m)) → (∀ i ∈ l, ∀ P : PartialBijection, P.Fixes n → Instance.Rel P i i) →
+    (hrec : ∀ P : ValRen, P.Fixes n → Ty.rel0 P r records records) (now : Int) (k : m.key.den0) :
+    (l : List (Instance m)) → (∀ i ∈ l, ∀ P : ValRen, P.Fixes n → Instance.Rel P i i) →
     ∀ {x}, fireKey m records now k l = some x →
-    (∀ i ∈ x.1, ∀ P : PartialBijection, P.Fixes n → Instance.Rel P i i) ∧
-      (∀ y ∈ x.2, ∀ P : PartialBijection, P.Fixes n → Started.Rel P y y) ∧ x.1.map (·.key) = l.map (·.key)
+    (∀ i ∈ x.1, ∀ P : ValRen, P.Fixes n → Instance.Rel P i i) ∧
+      (∀ y ∈ x.2, ∀ P : ValRen, P.Fixes n → Started.Rel P y y) ∧ x.1.map (·.key) = l.map (·.key)
   | [], _, _, h => nomatch h
   | i :: is, hl, x, h => by
     have hi := hl i List.mem_cons_self
-    have his : ∀ j ∈ is, ∀ P : PartialBijection, P.Fixes n → Instance.Rel P j j := fun j hj => hl j (List.mem_cons_of_mem _ hj)
+    have his : ∀ j ∈ is, ∀ P : ValRen, P.Fixes n → Instance.Rel P j j := fun j hj => hl j (List.mem_cons_of_mem _ hj)
     unfold fireKey at h
     split at h
     · split at h
@@ -198,11 +198,11 @@ theorem keysDistinct_of_keys {m : MachineV r e} {l l' : List (Instance m)} (h : 
     (List.pairwise_map (f := fun i : Instance m => i.key) (R := fun a b => m.key.deq0 a b = false)).symm
   rw [e, h, List.pairwise_map]; exact hd
 
-theorem fireAt_self {records : r.den0} (hrec : ∀ P : PartialBijection, P.Fixes n → Ty.rel0 P r records records)
+theorem fireAt_self {records : r.den0} (hrec : ∀ P : ValRen, P.Fixes n → Ty.rel0 P r records records)
     (now : Int) : {ms : List (MachineV r e)} → (∀ m ∈ ms, m.Equi ∧ m.state.comparable = true) → (j : Fin ms.length) →
-    (k : (ms.get j).key.den0) → (l : Machines ms) → (∀ P : PartialBijection, P.Fixes n → Machines.Rel P l l) →
+    (k : (ms.get j).key.den0) → (l : Machines ms) → (∀ P : ValRen, P.Fixes n → Machines.Rel P l l) →
     ∀ {x}, fireAt records now j k l = some x →
-    (∀ P : PartialBijection, P.Fixes n → Machines.Rel P x.1 x.1) ∧ ∀ y ∈ x.2, ∀ P : PartialBijection, P.Fixes n → Started.Rel P y y
+    (∀ P : ValRen, P.Fixes n → Machines.Rel P x.1 x.1) ∧ ∀ y ∈ x.2, ∀ P : ValRen, P.Fixes n → Started.Rel P y y
   | [], _, j, _, _, _, _, _ => j.elim0
   | m :: _, hms, ⟨0, _⟩, k, .cons insts rest, hl, x, h => by
     simp only [fireAt, Option.map_eq_some_iff] at h
@@ -210,7 +210,7 @@ theorem fireAt_self {records : r.den0} (hrec : ∀ P : PartialBijection, P.Fixes
     obtain ⟨hm, hst⟩ := hms m List.mem_cons_self
     have hi := insts_self hm.key hst (fun P hP => (hl P hP).1)
     have hf := fireKey_self hm hrec now k insts hi ha
-    exact ⟨fun P hP => ⟨insts_rel hf.1 (keysDistinct_of_keys hf.2.2 ((hl _ (PartialBijection.below_fixes n)).1.2.1)) P hP,
+    exact ⟨fun P hP => ⟨insts_rel hf.1 (keysDistinct_of_keys hf.2.2 ((hl _ (ValRen.below_fixes n)).1.2.1)) P hP,
       (hl P hP).2⟩, hf.2.1⟩
   | _ :: _, hms, ⟨j + 1, h⟩, k, .cons insts rest, hl, x, hx => by
     simp only [fireAt, Option.map_eq_some_iff] at hx
@@ -220,11 +220,11 @@ theorem fireAt_self {records : r.den0} (hrec : ∀ P : PartialBijection, P.Fixes
     exact ⟨fun P hP => ⟨(hl P hP).1, ih.1 P hP⟩, ih.2⟩
 
 theorem fire_self {v : ServiceV} (hms : ∀ m ∈ v.machines, m.Equi ∧ m.state.comparable = true) (t : Option (TimerRef v))
-    (s : State v) (hrec : ∀ P : PartialBijection, P.Fixes n → Ty.rel0 P v.records s.records s.records)
-    (hl : ∀ P : PartialBijection, P.Fixes n → Machines.Rel P s.machines s.machines) {s' : State v}
+    (s : State v) (hrec : ∀ P : ValRen, P.Fixes n → Ty.rel0 P v.records s.records s.records)
+    (hl : ∀ P : ValRen, P.Fixes n → Machines.Rel P s.machines s.machines) {s' : State v}
     {effs : List (Requester × EffectV v.event)} (h : fire s t = some (s', effs)) :
-    (∀ P : PartialBijection, P.Fixes n → Machines.Rel P s'.machines s'.machines) ∧
-      (∀ x ∈ effs, ∀ P : PartialBijection, P.Fixes n → Started.Rel P x x) ∧ s'.records = s.records ∧ s'.pending = s.pending ∧
+    (∀ P : ValRen, P.Fixes n → Machines.Rel P s'.machines s'.machines) ∧
+      (∀ x ∈ effs, ∀ P : ValRen, P.Fixes n → Started.Rel P x x) ∧ s'.records = s.records ∧ s'.pending = s.pending ∧
       s'.fresh = s.fresh ∧ s'.nextId = s.nextId := by
   cases t with
   | none =>
@@ -283,7 +283,7 @@ theorem step_untimely {s : State v} {x : Input v} (h : timelyAt s x = false) :
     exact ⟨why, step_clockRefused T hw⟩
   | _ => simp [timelyAt] at h
 
-theorem machines_empty (P : PartialBijection) : (ms : List (MachineV v.records v.event)) →
+theorem machines_empty (P : ValRen) : (ms : List (MachineV v.records v.event)) →
     Machines.Rel P (PerMachine.ofFn (fun _ => ([] : List (Instance _))) ms : Machines ms)
       (PerMachine.ofFn (fun _ => []) ms)
   | [] => trivial

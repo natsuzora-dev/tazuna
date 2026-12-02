@@ -54,7 +54,7 @@ theorem sort_read {r : α → β → Prop} {f : α → ErlangTerm} {g : β → E
 end Lists
 
 section Read
-variable {σ σ' : Nat → Nat} {R : PartialBijection}
+variable {σ σ' : Nat → Nat} {R : ValRen}
 
 /-- Values of a comparable type whose terms are equal relate by `R`, where `R` relates the counters `σ` and `σ'`
 rename alike. -/
@@ -233,14 +233,14 @@ theorem line_rel {R : Renaming} {e : Ty} {p q : Pending e} (h : Pending.Rel R p 
   | mk n i o j hv he ha => exact ⟨hi, hx, rfl, .mk hv⟩
 
 theorem instTerm_read {r e : Ty} {m : MachineV r e} (hk : m.key.comparable = true) (hs : m.state.comparable = true)
-    {i j : Instance m} (h : instTerm id i = instTerm id j) : Instance.Rel PartialBijection.refl i j := by
+    {i j : Instance m} (h : instTerm id i = instTerm id j) : Instance.Rel ValRen.refl i j := by
   simp only [instTerm, ErlangTerm.tuple.injEq, List.cons.injEq, and_true] at h
   exact ⟨canonBy_read (fun _ _ h => h) rfl hk h.1, canonBy_read (fun _ _ h => h) rfl hs h.2⟩
 
 theorem machinesTerm_read {r e : Ty} : {ms : List (MachineV r e)} →
     (∀ m ∈ ms, m.key.comparable = true ∧ m.state.comparable = true) → (x y : Machines ms) →
-    Machines.Rel PartialBijection.refl x x → Machines.Rel PartialBijection.refl y y →
-    machinesTerm id x = machinesTerm id y → Machines.Rel PartialBijection.refl x y
+    Machines.Rel ValRen.refl x x → Machines.Rel ValRen.refl y y →
+    machinesTerm id x = machinesTerm id y → Machines.Rel ValRen.refl x y
   | [], _, .nil, .nil, _, _, _ => trivial
   | m :: _, hc, .cons l rest, .cons l' rest', hx, hy, h => by
     simp only [machinesTerm, List.cons.injEq, ErlangTerm.list.injEq] at h
@@ -254,7 +254,7 @@ and every wire id below `n0` kept, its pending requests keep their invariant, it
 sent after `base` and `outs`. -/
 structure ReadOk (P : List AnySite) (base : List (Pending v.event)) (outs : List OutLine) (n0 : Nat) (a : Acc v) :
     Prop where
-  self : ∃ W : PartialBijection, (∀ i < n0, W.rel i i) ∧ Acc.Rel ⟨PartialBijection.refl, W⟩ a a
+  self : ∃ W : PartialBijection, (∀ i < n0, W.rel i i) ∧ Acc.Rel ⟨ValRen.refl, W⟩ a a
   inv : PendingInv P a.state
   queue : QueueOk P a
   sent : Sent base outs a
@@ -267,13 +267,13 @@ theorem ReadOk.withFresh {base : List (Pending v.event)} {outs : List OutLine} {
 /-- An own step keeps what reading needs. -/
 theorem ReadOk.run (chk : Checked P T v) (hv : v.Equivariant) {base : List (Pending v.event)} {outs : List OutLine}
     {n0 : Nat} {a b : Acc v} (h : ReadOk P base outs n0 a) {e : OwnEffectV v.event}
-    (he : OwnEffectV.Rel PartialBijection.refl e e) (hb : runOwn T a e = .ok b) : ReadOk P base outs n0 b := by
+    (he : OwnEffectV.Rel ValRen.refl e e) (hb : runOwn T a e = .ok b) : ReadOk P base outs n0 b := by
   obtain ⟨W, hW, ha⟩ := h.self
   rcases runOwn_rel T hv ha rfl he with ⟨h1, -⟩ | ⟨b1, b2, ⟨c, W'⟩, h1, h2, hc, hr, -, -, -, hl, hx⟩
   · rw [hb] at h1; exact h1.elim
   · rw [hb] at h1 h2
     cases h1; cases h2
-    obtain rfl : c = PartialBijection.refl := hc
+    obtain rfl : c = ValRen.refl := hc
     exact ⟨⟨W', fun i hi => hx (by have := h.next; omega) (by have := h.next; omega) (hW i hi), hr⟩,
       runOwn_inv T chk.sites chk.reach a h.inv e hb, runOwn_queue T chk.sites chk.reach a h.inv h.queue e hb,
       runOwn_sent T a e h.sent b hb, by have := h.next; omega⟩
@@ -281,10 +281,10 @@ theorem ReadOk.run (chk : Checked P T v) (hv : v.Equivariant) {base : List (Pend
 /-- Two steps in progress, sent from one step's pending requests `base` (ids below `n0`) and out lines `outs`, whose
 order terms with no counter renamed are equal, are the same up to renaming the wire ids they sent from `n0` on. -/
 theorem orderTerm_read (chk : Checked P T v) {n0 f0 : Nat} {base : List (Pending v.event)} {outs : List OutLine}
-    (hb : ∀ p ∈ base, p.id < n0) (houts : Multi (OutLine.Rel ⟨PartialBijection.refl, PartialBijection.refl⟩) outs outs)
+    (hb : ∀ p ∈ base, p.id < n0) (houts : Multi (OutLine.Rel ⟨ValRen.refl, PartialBijection.refl⟩) outs outs)
     (hob : ∀ o ∈ outs, o.id < n0) {A X : Acc v} (hA : ReadOk P base outs n0 A) (hX : ReadOk P base outs n0 X)
     (h : orderTerm id n0 A = orderTerm id n0 X) : RenamedFrom f0 n0 A X := by
-  have hR : ∀ c c' : Nat, id c = id c' → PartialBijection.refl.rel c c' := fun _ _ h => h
+  have hR : ∀ c c' : Nat, id c = id c' → ValRen.refl.rel c c' := fun _ _ h => h
   have hP := chk.sites
   simp only [orderTerm, accTerm, ErlangTerm.tuple.injEq, List.cons.injEq, ErlangTerm.list.injEq,
     ErlangTerm.int.injEq, Int.natCast_inj, and_true] at h
@@ -294,7 +294,7 @@ theorem orderTerm_read (chk : Checked P T v) {n0 f0 : Nat} {base : List (Pending
   have hzn : (zs.map (·.id)).Nodup := (hperm.map _).nodup_iff.2 hX.inv.nodup
   let W := pairWire n0 A.state.pending zs hA.inv.nodup hzn
   have hW : ∀ i < n0, W.rel i i := fun i hi => .inl ⟨hi, rfl⟩
-  have hF' : Forall2 (fun p q => Pending.Rel ⟨PartialBijection.refl, W⟩ p q ∧ (p.id < n0 → q.id = p.id) ∧
+  have hF' : Forall2 (fun p q => Pending.Rel ⟨ValRen.refl, W⟩ p q ∧ (p.id < n0 → q.id = p.id) ∧
       (q.id < n0 → p.id = q.id)) A.state.pending zs := by
     refine forall2_zip_imp hF fun x hx he => ?_
     obtain ⟨hpm, hqm⟩ := List.of_mem_zip hx
@@ -310,7 +310,7 @@ theorem orderTerm_read (chk : Checked P T v) {n0 f0 : Nat} {base : List (Pending
   obtain ⟨psA, hpA, hoA⟩ := hA.sent
   obtain ⟨psX, hpX, hoX⟩ := hX.sent
   let φ : Pending v.event → Bool := fun p => decide (p.id ∉ base.map (·.id))
-  have hφ : ∀ p q, (Pending.Rel ⟨PartialBijection.refl, W⟩ p q ∧ (p.id < n0 → q.id = p.id) ∧
+  have hφ : ∀ p q, (Pending.Rel ⟨ValRen.refl, W⟩ p q ∧ (p.id < n0 → q.id = p.id) ∧
       (q.id < n0 → p.id = q.id)) → φ p = φ q := by
     rintro p q ⟨-, h1, h2⟩
     have hlt : ∀ i ∈ base.map (·.id), i < n0 := fun i hi => by
@@ -326,11 +326,11 @@ theorem orderTerm_read (chk : Checked P T v) {n0 f0 : Nat} {base : List (Pending
       List.filter_eq_self.2 fun p hp => by
         simp only [φ, decide_eq_true_eq]
         exact fun hm => hn.2.2 _ hm _ (List.mem_map_of_mem hp) rfl, List.nil_append]
-  have hpend' : Multi (Pending.Rel ⟨PartialBijection.refl, W⟩) psA psX := by
+  have hpend' : Multi (Pending.Rel ⟨ValRen.refl, W⟩) psA psX := by
     have := Multi.filter hφ (⟨zs, hF', hperm⟩ : Multi _ A.state.pending X.state.pending)
     rw [hsplit hA.inv.nodup hpA, hsplit hX.inv.nodup hpX] at this
     exact this.imp fun _ _ h => h.1
-  have hout : Multi (OutLine.Rel ⟨PartialBijection.refl, W⟩) A.out X.out := by
+  have hout : Multi (OutLine.Rel ⟨ValRen.refl, W⟩) A.out X.out := by
     rw [hoA, hoX]
     exact (houts.imp_mem fun a ha b _ h => ⟨.inl ⟨hob a ha, h.1⟩, h.2⟩).append
       (hpend'.map fun _ _ h => line_rel h)
@@ -338,7 +338,7 @@ theorem orderTerm_read (chk : Checked P T v) {n0 f0 : Nat} {base : List (Pending
   obtain ⟨_, _, ⟨_, hmA, _, _, hbA, _⟩, _, _, hoA', _, _⟩ := hA.self
   obtain ⟨_, _, ⟨_, hmX, _, _, hbX, _⟩, _, _, hoX', _, _⟩ := hX.self
   have hcE : v.event.comparable = true := comparable_of_embeddable _ (stateTysOk_iff.1 chk.stateTysOk).2.2.2.2.1.1
-  refine ⟨⟨PartialBijection.refl, W⟩, rfl, ⟨⟨canonBy_read hR rfl chk.recordsComparable hrec,
+  refine ⟨⟨ValRen.refl, W⟩, rfl, ⟨⟨canonBy_read hR rfl chk.recordsComparable hrec,
     machinesTerm_read hcm _ _ hmA hmX hmach, ⟨zs, forall2_imp (fun _ _ h => h.1) hF', hperm⟩,
     by show _ = _ + 0; omega, hbA, hbX⟩,
     sort_read (fun a _ b _ => canonBy_read hR rfl hcE) hev, hout, hoA', hoX',
@@ -354,7 +354,7 @@ theorem commuteOrders_sound (chk : Checked P T v) (hv : v.Equivariant) {a0 : Acc
     (he1 : Below (fun P x => OwnEffectV.Rel P x x) a0.state.fresh e1)
     (he2 : Below (fun P x => OwnEffectV.Rel P x x) a0.state.fresh e2)
     (h : (commuteOrders T a0 e1 e2).violated = false) : Commutes T a0 e1 e2 := by
-  have hfix : ∀ n, PartialBijection.refl.Fixes n := fun _ => ⟨rfl, fun _ _ => rfl⟩
+  have hfix : ∀ n, ValRen.refl.Fixes n := fun _ => ⟨rfl, fun _ _ => rfl⟩
   have hS0 := (ha _ (hfix _)).1
   have h0 : ReadOk P a0.state.pending a0.out a0.state.nextId a0 :=
     ⟨⟨_, fun _ _ => rfl, hS0⟩, hi, hq, ⟨[], by simp, by simp⟩, Nat.le_refl _⟩

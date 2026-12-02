@@ -26,9 +26,9 @@ theorem from_succ {W : PartialBijection} {a b : Nat} (h : ∀ k, W.rel (a + k) (
 theorem from_zero {W : PartialBijection} {a b : Nat} (h : ∀ k, W.rel (a + k) (b + k)) : W.rel a b := h 0
 
 /-- Instants related by a shift compare alike. -/
-theorem PartialBijection.point_ms_iff {R : PartialBijection} {a a' b b' : Int} (ha : R.point .ms a a') (hb : R.point .ms b b') :
+theorem ValRen.point_ms_iff {R : ValRen} {a a' b b' : Int} (ha : R.point .ms a a') (hb : R.point .ms b b') :
     (a = b ↔ a' = b') ∧ (a ≤ b ↔ a' ≤ b') ∧ (a < b ↔ a' < b') := by
-  rw [PartialBijection.point_ms_eq ha, PartialBijection.point_ms_eq hb]; omega
+  rw [ValRen.point_ms_eq ha, ValRen.point_ms_eq hb]; omega
 
 theorem forall2_of_map_eq {α γ : Type} {f : α → γ} : {xs ys : List α} → xs.map f = ys.map f →
     Forall2 (fun a b => f a = f b) xs ys
@@ -47,7 +47,7 @@ theorem forall2_flatMap2 {α β γ δ : Type} {r : α → β → Prop} {r' : γ 
 
 /-- Values related by a renaming that keeps the counters' order, put in the canonical order, relate item by item:
 items of one Erlang term may change places, and such a renaming keeps the order (`Ty.cmp_shift`). -/
-theorem Ty.sortBy_ren (T : List TypeDecl) {R : PartialBijection} (hmo : R.Mono) {t : Ty} (hc : t.comparable = true)
+theorem Ty.sortBy_ren (T : List TypeDecl) {R : ValRen} (hmo : R.Mono) {t : Ty} (hc : t.comparable = true)
     (ho : t.ordered T = true) {xs ys : List t.den0} (h : Multi (Ty.rel0 R t) xs ys) :
     Forall2 (Ty.rel0 R t) (Ty.sortBy T t xs) (Ty.sortBy T t ys) := by
   obtain ⟨zs, hz, hp⟩ := h
@@ -66,13 +66,13 @@ theorem Ty.sortBy_ren (T : List TypeDecl) {R : PartialBijection} (hmo : R.Mono) 
 namespace Step
 
 section Machine
-variable {r e : Ty} {R : PartialBijection}
+variable {r e : Ty} {R : ValRen}
 
 /-- Instances related by `R`, item by item. -/
-abbrev Insts.Renaming (R : PartialBijection) {m : MachineV r e} : List (Instance m) → List (Instance m) → Prop :=
+abbrev Insts.Renaming (R : ValRen) {m : MachineV r e} : List (Instance m) → List (Instance m) → Prop :=
   Forall2 (Instance.Rel R)
 
-def Machines.Renaming (R : PartialBijection) : {ms : List (MachineV r e)} → Machines ms → Machines ms → Prop
+def Machines.Renaming (R : ValRen) : {ms : List (MachineV r e)} → Machines ms → Machines ms → Prop
   | _, .nil, .nil => True
   | _, .cons l rest, .cons l' rest' => Insts.Renaming R l l' ∧ Machines.Renaming R rest rest'
 
@@ -429,7 +429,7 @@ theorem fireKey_ren {m : MachineV r e} (hm : m.Equi) {records records' : r.den0}
       | @some a b hab =>
         obtain ⟨d, tg⟩ := a
         obtain ⟨d', tg'⟩ := b
-        have hle := (PartialBijection.point_ms_iff hab.1 hnow).2.1
+        have hle := (ValRen.point_ms_iff hab.1 hnow).2.1
         dsimp only
         by_cases hd : d ≤ now
         · have hd' : d' ≤ now' := hle.1 hd
@@ -482,7 +482,7 @@ theorem fireAt_ren {records records' : r.den0} (hrec : Ty.rel0 R.ctr r records r
 end Fire
 
 /-- Timers related by `R`: the same machine and related keys, or none. -/
-inductive TimerRen (R : PartialBijection) : Option (TimerRef v) → Option (TimerRef v) → Prop
+inductive TimerRen (R : ValRen) : Option (TimerRef v) → Option (TimerRef v) → Prop
   | none : TimerRen R none none
   | some (j : Fin v.machines.length) {k k' : (v.machines.get j).key.den0} : Ty.rel0 R _ k k' →
       TimerRen R (some ⟨j, k⟩) (some ⟨j, k'⟩)
@@ -542,15 +542,15 @@ theorem timely_rel (ho : Ordered T v) {s s' : State v} (hs : StateRen R s s') {t
             | none => rfl
             | some hab =>
               rw [Bool.eq_iff_iff, decide_eq_true_eq, decide_eq_true_eq]
-              have e1 := PartialBijection.point_ms_eq ht
-              have e2 := PartialBijection.point_ms_eq hab.1
-              have e3 := PartialBijection.point_ms_eq hs.2.2.2.1
+              have e1 := ValRen.point_ms_eq ht
+              have e2 := ValRen.point_ms_eq hab.1
+              have e3 := ValRen.point_ms_eq hs.2.2.2.1
               omega
   exact key ho.equi.machines hs.2.1
 
 theorem clockRefusal_rel (ho : Ordered T v) {s s' : State v} (hs : StateRen R s s') {t t' : Int}
     (ht : R.ctr.point .ms t t') : clockRefusal s t = clockRefusal s' t' := by
-  have h := (PartialBijection.point_ms_iff ht hs.2.2.2.1).2.2
+  have h := (ValRen.point_ms_iff ht hs.2.2.2.1).2.2
   unfold clockRefusal
   rw [timely_rel ho hs ht]
   by_cases hlt : t < s.now
@@ -706,20 +706,20 @@ theorem forall2_flip_imp {α β : Type} {r : α → β → Prop} {r' : β → α
   | [], [], _ => trivial
   | _ :: _, _ :: _, ⟨h1, hs⟩ => ⟨h _ _ h1, forall2_flip_imp h hs⟩
 
-theorem _root_.Tazuna.Ir.Fun.Rel.inv {P : PartialBijection} {t : Ty} {f g : Fun t} (h : Fun.Rel P f g) : Fun.Rel P.inv g f := by
+theorem _root_.Tazuna.Ir.Fun.Rel.inv {P : ValRen} {t : Ty} {f g : Fun t} (h : Fun.Rel P f g) : Fun.Rel P.inv g f := by
   obtain ⟨env', rfl, he⟩ := h
   exact ⟨f.env, rfl, Ty.rel0_inv.1 he⟩
 
-theorem _root_.Tazuna.Ir.WireVal.Rel.inv {P : PartialBijection} {w w' : WireVal} (h : WireVal.Rel P w w') : WireVal.Rel P.inv w' w := by
+theorem _root_.Tazuna.Ir.WireVal.Rel.inv {P : ValRen} {w w' : WireVal} (h : WireVal.Rel P w w') : WireVal.Rel P.inv w' w := by
   cases h with
   | mk h => exact .mk (Ty.rel0_inv.1 h)
 
-theorem _root_.Tazuna.Ir.Requester.Rel.inv {P : PartialBijection} {a b : Requester} (h : Requester.Rel P a b) : Requester.Rel P.inv b a := by
+theorem _root_.Tazuna.Ir.Requester.Rel.inv {P : ValRen} {a b : Requester} (h : Requester.Rel P a b) : Requester.Rel P.inv b a := by
   cases h with
   | machine n h => exact .machine n h.inv
   | reaction n => exact .reaction n
 
-theorem _root_.Tazuna.Ir.RequestV.Rel.inv {P : PartialBijection} {e : Ty} {r r' : RequestV e} (h : RequestV.Rel P r r') :
+theorem _root_.Tazuna.Ir.RequestV.Rel.inv {P : ValRen} {e : Ty} {r r' : RequestV e} (h : RequestV.Rel P r r') :
     RequestV.Rel P.inv r' r := by
   cases h with
   | mk n i o j hv hh ho =>
@@ -731,7 +731,7 @@ theorem _root_.Tazuna.Ir.RequestV.Rel.inv {P : PartialBijection} {e : Ty} {r r' 
 theorem pending_rel_inv {e : Ty} {p q : Pending e} (h : Pending.Rel R p q) : Pending.Rel R.inv q p :=
   ⟨h.1, h.2.1.inv, h.2.2.1.symm, h.2.2.2.inv⟩
 
-theorem machines_ren_inv {r e : Ty} {P : PartialBijection} : {ms : List (MachineV r e)} → {l l' : Machines ms} →
+theorem machines_ren_inv {r e : Ty} {P : ValRen} : {ms : List (MachineV r e)} → {l l' : Machines ms} →
     Machines.Renaming P l l' → Machines.Renaming P.inv l' l
   | _, .nil, .nil, _ => trivial
   | _, .cons _ _, .cons _ _, h => by
@@ -742,9 +742,9 @@ theorem machines_ren_inv {r e : Ty} {P : PartialBijection} : {ms : List (Machine
 theorem stateRen_inv {s s' : State v} (h : StateRen R s s') : StateRen R.inv s' s := by
   obtain ⟨hrec, hm, hp, hnow, hf, hn⟩ := h
   exact ⟨Ty.rel0_inv.1 hrec, machines_ren_inv hm, forall2_flip_imp (fun _ _ => pending_rel_inv) hp,
-    PartialBijection.point_inv.1 hnow, hf, hn⟩
+    ValRen.point_inv.1 hnow, hf, hn⟩
 
-theorem _root_.Tazuna.Ir.OwnEffectV.Rel.inv {P : PartialBijection} {e : Ty} {a b : OwnEffectV e} (h : OwnEffectV.Rel P a b) :
+theorem _root_.Tazuna.Ir.OwnEffectV.Rel.inv {P : ValRen} {e : Ty} {a b : OwnEffectV e} (h : OwnEffectV.Rel P a b) :
     OwnEffectV.Rel P.inv b a := by
   cases h with
   | command n c i j hv hf => exact .command n c i j (Ty.rel0_inv.1 hv) hf.inv
@@ -755,7 +755,7 @@ theorem accRen_inv {a a' : Acc v} (h : AccRen R a a') : AccRen R.inv a' a :=
     forall2_flip_imp (fun _ _ h => ⟨h.1, h.2.1.symm, h.2.2.1.symm, h.2.2.2.inv⟩) h.2.2.1,
     forall2_flip_imp (fun _ _ h => h.inv) h.2.2.2⟩
 
-theorem mono_inv {P : PartialBijection} (h : P.Mono) : P.inv.Mono := fun h1 h2 => (h h1 h2).symm
+theorem mono_inv {P : ValRen} (h : P.Mono) : P.inv.Mono := fun h1 h2 => (h h1 h2).symm
 
 end Inverse
 

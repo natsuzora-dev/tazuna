@@ -28,16 +28,16 @@ theorem swapFn_of_ge {f a : Nat} (h : f + 2 ≤ a) : swapFn f a = a := by
   simp only [show a ≠ f by omega, show a ≠ f + 1 by omega, ite_false]
 
 /-- The counters `f` and `f + 1` swapped, every other counter kept. -/
-def PartialBijection.swap (f : Nat) : PartialBijection where
+def ValRen.swap (f : Nat) : ValRen where
   rel a b := b = swapFn f a
   func := by rintro _ _ _ rfl rfl; rfl
   inj := by
     intro a a' b h h'
     rw [← swapFn_swapFn f a, ← swapFn_swapFn f a', ← h, ← h']
 
-theorem PartialBijection.swap_fixes (f : Nat) : (PartialBijection.swap f).Fixes f := ⟨rfl, fun _ hc => (swapFn_of_lt hc).symm⟩
+theorem ValRen.swap_fixes (f : Nat) : (ValRen.swap f).Fixes f := ⟨rfl, fun _ hc => (swapFn_of_lt hc).symm⟩
 
-theorem PartialBijection.swap_above {f n : Nat} (h : f + 2 ≤ n) : (PartialBijection.swap f).rel n n := (swapFn_of_ge h).symm
+theorem ValRen.swap_above {f n : Nat} (h : f + 2 ≤ n) : (ValRen.swap f).rel n n := (swapFn_of_ge h).symm
 
 /-- The wire ids from `n` to `m` and from `m` to `k` swapped as blocks, every other id kept: what two internal steps
 sent from `n` on, renumbered as if the second had sent first. -/
@@ -59,7 +59,6 @@ def PartialBijection.post (P : PartialBijection) (σ : Nat → Nat) (hσ : ∀ {
   rel a b := ∃ c, P.rel a c ∧ b = σ c
   func := by rintro _ _ _ ⟨c, hc, rfl⟩ ⟨c', hc', rfl⟩; rw [P.func hc hc']
   inj := by rintro _ _ _ ⟨c, hc, rfl⟩ ⟨c', hc', h⟩; exact P.inj hc (hσ h ▸ hc')
-  shift := P.shift
 
 namespace Step
 
@@ -115,15 +114,15 @@ orders agree up to renaming the names the two made. -/
 theorem actual_canon (hv : v.Equivariant) {a0 : Acc v} (ha : Below Acc.Self a0.state.fresh a0)
     {e1 e2 : OwnEffectV v.event} (he1 : Below (fun P x => OwnEffectV.Rel P x x) a0.state.fresh e1)
     (he2 : Below (fun P x => OwnEffectV.Rel P x x) a0.state.fresh e2) :
-    Lifted ⟨PartialBijection.swap a0.state.fresh, PartialBijection.refl⟩ a0
+    Lifted ⟨ValRen.swap a0.state.fresh, PartialBijection.refl⟩ a0
         (a0.withFresh (a0.state.fresh + 1)) (runOwn T a0 e2) (runOwn T (a0.withFresh (a0.state.fresh + 1)) e2) ∧
       ∀ c1, runOwn T a0 e2 = .ok c1 →
         Diamond.Agree (Same a0.state.fresh a0.state.nextId) (runOwn T c1 e1) (canonOther T a0 e1 e2) := by
   generalize hf : a0.state.fresh = f at ha he1 he2 ⊢
-  have hA := (ha _ (PartialBijection.swap_fixes f)).1
-  have hctr : (PartialBijection.swap f).rel f (f + 1) := by show _ = _; simp [swapFn]
-  have hl := runOwn_rel T hv (R := ⟨PartialBijection.swap f, PartialBijection.refl⟩) (a := a0) (a' := a0.withFresh (f + 1))
-    (hA.withFresh f (f + 1)) (by rw [hf]; exact hctr) (he2 _ (PartialBijection.swap_fixes f))
+  have hA := (ha _ (ValRen.swap_fixes f)).1
+  have hctr : (ValRen.swap f).rel f (f + 1) := by show _ = _; simp [swapFn]
+  have hl := runOwn_rel T hv (R := ⟨ValRen.swap f, PartialBijection.refl⟩) (a := a0) (a' := a0.withFresh (f + 1))
+    (hA.withFresh f (f + 1)) (by rw [hf]; exact hctr) (he2 _ (ValRen.swap_fixes f))
   refine ⟨hl, fun c1 hc1 => ?_⟩
   have hfr1 : c1.state.fresh = f + 1 := by rw [runOwn_fresh T hc1, hf]
   rcases hl with ⟨h1, -⟩ | ⟨b, c', R', h1, h2, hc, hb, -, -, hn, hl1, hw1⟩
@@ -131,7 +130,7 @@ theorem actual_canon (hv : v.Equivariant) {a0 : Acc v} (ha : Below Acc.Self a0.s
   · rw [hc1] at h1; cases h1
     have hfr' : c'.state.fresh = f + 2 := runOwn_fresh T h2
     have hctr2 : R'.ctr.rel (f + 1) f := by rw [hc]; show _ = _; simp [swapFn]
-    have hl2 := runOwn_rel T hv (hb.withFresh (f + 1) f) hctr2 (by rw [hc]; exact he1 _ (PartialBijection.swap_fixes f))
+    have hl2 := runOwn_rel T hv (hb.withFresh (f + 1) f) hctr2 (by rw [hc]; exact he1 _ (ValRen.swap_fixes f))
     simp only [canonOther, hf, h2, bind, Except.bind]
     have hb1 : c1 = c1.withFresh (f + 1) := by rw [← hfr1]; rfl
     rw [← hb1] at hl2
@@ -156,8 +155,8 @@ theorem actual_canon (hv : v.Equivariant) {a0 : Acc v} (ha : Below Acc.Self a0.s
       · show R''.ctr.rel n n
         rw [hc', hc]
         rcases hn2 with hn2 | hn2
-        · exact (PartialBijection.swap_fixes f).2 n hn2
-        · exact PartialBijection.swap_above (show f + 2 ≤ n by rw [← hfd]; exact hn2)
+        · exact (ValRen.swap_fixes f).2 n hn2
+        · exact ValRen.swap_above (show f + 2 ≤ n by rw [← hfd]; exact hn2)
       · refine ⟨i, hw2 (by omega) (by omega) (hw1 hi (by omega) rfl), ?_⟩
         show i = wireSwap a0.state.nextId c'.state.nextId d'.state.nextId i
         unfold wireSwap; split <;> (try split) <;> omega
@@ -239,7 +238,7 @@ theorem pick_two (a : Acc v) {i j : Nat} (hi : i < a.own.length) (hj : j < a.own
 theorem runOwn_nextId (hv : v.Equivariant) {a : Acc v} (ha : BelowCounter a) {i : Nat}
     (hi : i < a.own.length) {b : Acc v} (hb : runOwn T { a with own := a.own.eraseIdx i } a.own[i] = .ok b) :
     a.state.nextId ≤ b.state.nextId := by
-  have hA := ha PartialBijection.refl ⟨rfl, fun _ _ => rfl⟩
+  have hA := ha ValRen.refl ⟨rfl, fun _ _ => rfl⟩
   have hl := runOwn_rel T hv (hA.sub_own (xs := a.own.eraseIdx i) fun x hx => List.mem_of_mem_eraseIdx hx).1 rfl
     (hA.2.2 _ (List.getElem_mem hi))
   rw [hb] at hl

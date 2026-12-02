@@ -18,7 +18,7 @@ theorem perm_flatMap_congr {α β : Type} {f g : α → List β} :
     exact (h x List.mem_cons_self).append (perm_flatMap_congr xs fun a ha => h a (List.mem_cons_of_mem _ ha))
 
 section Ids
-variable {R : PartialBijection}
+variable {R : ValRen}
 
 mutual
 theorem idsIn_rel : (t : Ty) → (x y : t.den0) → Ty.rel0 R t x y → Multi (IdV.Rel R) (idsIn t x) (idsIn t y)
@@ -182,7 +182,7 @@ theorem stateInstants_rel {s s' : State v} (h : StateRen R s s') :
 end StateIds
 
 section Sorting
-variable {R : PartialBijection}
+variable {R : ValRen}
 
 theorem contains_rel {l l' : List IdV} (h : Multi (IdV.Rel R) l l') {x x' : IdV} (hx : IdV.Rel R x x') :
     l.contains x = l'.contains x' := by
@@ -349,10 +349,10 @@ theorem pairwise_forall2 {p : α → α → Prop} {q : β → β → Prop} (hpq 
 end Lists
 
 section Domain
-variable {v : ServiceV} {R : PartialBijection} {d d' : Domain}
+variable {v : ServiceV} {R : ValRen} {d d' : Domain}
 
 /-- Domains whose leaves relate by `R`. -/
-structure DomRel (R : PartialBijection) (d d' : Domain) : Prop where
+structure DomRel (R : ValRen) (d d' : Domain) : Prop where
   ints : d.ints = d'.ints
   strs : d.strs = d'.strs
   dates : d.dates = d'.dates
@@ -430,8 +430,8 @@ theorem ids_rel (hmo : R.ctr.Mono) {a b : Node v} (h : NodeRen R a b) (sc : Trie
     (Multi.of_forall2 (forall2_refl_of hc)))
   exact forall2_append h.shown hs
 
-theorem point_add {P : PartialBijection} {a b : Int} (h : P.point .ms a b) (w : Int) : P.point .ms (a + w) (b + w) :=
-  PartialBijection.point_ms_of (by rw [PartialBijection.point_ms_eq h]; omega)
+theorem point_add {P : ValRen} {a b : Int} (h : P.point .ms a b) (w : Int) : P.point .ms (a + w) (b + w) :=
+  ValRen.point_ms_of (by rw [ValRen.point_ms_eq h]; omega)
 
 theorem domainOf_rel (hmo : R.ctr.Mono) {a b : Node v} (h : NodeRen R a b) (sc : Tries) {ts ts' : List Int}
     (ht : Forall2 (R.ctr.point .ms) ts ts') (kind : DeclKind) (owner : Option String) (name : String) :
@@ -485,11 +485,11 @@ theorem bounds_rel {records records' : v.records.den0} (hrec : Ty.rel0 R.ctr v.r
       | none => exact .none
       | some hxy => exact .some (point_add hxy.1 b)
 
-theorem eraseDups_sort_rel {P : PartialBijection} {l l' : List Int} (h : Forall2 (P.point .ms) l l') :
+theorem eraseDups_sort_rel {P : ValRen} {l l' : List Int} (h : Forall2 (P.point .ms) l l') :
     Forall2 (P.point .ms) ((l.mergeSort (· ≤ ·)).eraseDups) ((l'.mergeSort (· ≤ ·)).eraseDups) :=
-  forall2_eraseDups (fun _ _ _ _ ha hb => PartialBijection.point_beq ha hb) _ _
+  forall2_eraseDups (fun _ _ _ _ ha hb => ValRen.point_beq ha hb) _ _
     (forall2_mergeSort h fun _ _ _ _ ha hb => by
-      rw [Bool.eq_iff_iff, decide_eq_true_eq, decide_eq_true_eq]; exact (PartialBijection.point_ms_iff ha hb).2.1)
+      rw [Bool.eq_iff_iff, decide_eq_true_eq, decide_eq_true_eq]; exact (ValRen.point_ms_iff ha hb).2.1)
 
 theorem int_sort_perm_eq {l l' : List Int} (h : l.Perm l') : l.mergeSort (· ≤ ·) = l'.mergeSort (· ≤ ·) :=
   List.Perm.eq_of_pairwise (le := fun a b => decide (a ≤ b) = true) (fun _ _ _ _ h h' => by
@@ -503,7 +503,7 @@ theorem int_sort_perm_eq {l l' : List Int} (h : l.Perm l') : l.mergeSort (· ≤
     (((List.mergeSort_perm _ _).trans h).trans (List.mergeSort_perm _ _).symm)
 
 /-- Instants that relate up to order, sorted and deduplicated, relate item by item. -/
-theorem sortInts_rel {P : PartialBijection} {l l' : List Int} (h : Multi (P.point .ms) l l') :
+theorem sortInts_rel {P : ValRen} {l l' : List Int} (h : Multi (P.point .ms) l l') :
     Forall2 (P.point .ms) ((l.mergeSort (· ≤ ·)).eraseDups) ((l'.mergeSort (· ≤ ·)).eraseDups) := by
   obtain ⟨zs, hz, hp⟩ := h
   have h1 := eraseDups_sort_rel hz
@@ -522,14 +522,14 @@ theorem held_rel (ho : Ordered T v) {a b : Node v} (h : NodeRen R a b) :
   rw [hr]
   exact forall2_map2 (fun e e' he => point_add he.2 _) htrs
 
-theorem spread_rel {P : PartialBijection} (spans : List Int) {l l' : List Int} (h : Multi (P.point .ms) l l') :
+theorem spread_rel {P : ValRen} (spans : List Int) {l l' : List Int} (h : Multi (P.point .ms) l l') :
     Multi (P.point .ms) (spread spans l) (spread spans l') :=
   h.append (Multi.flatMap (fun x y hxy => Multi.of_forall2
     (forall2_flatMap2 (f := fun d => [x + d, x - d]) (g := fun d => [y + d, y - d])
       (fun d d' (e : d = d') => by subst e; exact ⟨point_add hxy d, point_add hxy (-d), trivial⟩)
       (forall2_refl_of (xs := spans) fun _ _ => rfl))) h)
 
-theorem around_rel {P : PartialBijection} {l l' : List Int} (h : Multi (P.point .ms) l l') :
+theorem around_rel {P : ValRen} {l l' : List Int} (h : Multi (P.point .ms) l l') :
     Forall2 (P.point .ms) (around l) (around l') :=
   sortInts_rel (Multi.flatMap (f := fun t => [t - 1, t, t + 1]) (g := fun t => [t - 1, t, t + 1])
     (fun x y hxy => Multi.of_forall2
@@ -548,9 +548,9 @@ theorem clockTimes_rel (ho : Ordered T v) (sc : Tries) {a b : Node v} (h : NodeR
   refine eraseDups_sort_rel (forall2_map2 (fun x y hxy => ?_) (around_rel (Multi.cons hnow
     ((Multi.of_forall2 (forall2_map2 (fun w w' (e : w = w') => by subst e; exact point_add hnow w)
       (forall2_refl_of (xs := sc.scope.waits) fun _ _ => rfl))).append (spread_rel _ (held_rel ho h))))))
-  have e1 := PartialBijection.point_ms_eq hnow
-  have e2 := PartialBijection.point_ms_eq hxy
-  exact PartialBijection.point_ms_of (by rw [e1, e2]; omega)
+  have e1 := ValRen.point_ms_eq hnow
+  have e2 := ValRen.point_ms_eq hxy
+  exact ValRen.point_ms_of (by rw [e1, e2]; omega)
 
 end Nodes
 
@@ -580,12 +580,12 @@ theorem answerTy_comparable {o : Ty} {rj : Option Ty} (ho : o.comparable = true)
   | none => exact ho
   | some j => simp [answerTy, Ty.result, Ty.comparable, Ty.comparables, Ty.comparabless, ho, hj j rfl]
 
-theorem machinesGet_ren {r e : Ty} {R : PartialBijection} : {ms : List (MachineV r e)} → {l l' : Machines ms} →
+theorem machinesGet_ren {r e : Ty} {R : ValRen} : {ms : List (MachineV r e)} → {l l' : Machines ms} →
     Machines.Renaming R l l' → (j : Fin ms.length) → Insts.Renaming R (l.get j) (l'.get j)
   | _ :: _, .cons _ _, .cons _ _, h, ⟨0, _⟩ => h.1
   | _ :: _, .cons _ _, .cons _ _, h, ⟨j + 1, hj⟩ => machinesGet_ren h.2 ⟨j, Nat.lt_of_succ_lt_succ hj⟩
 
-theorem dueAt_ren {r e : Ty} {R : PartialBijection} {m : MachineV r e} (hm : m.Equi) {records records' : r.den0}
+theorem dueAt_ren {r e : Ty} {R : ValRen} {m : MachineV r e} (hm : m.Equi) {records records' : r.den0}
     (hrec : Ty.rel0 R r records records') {now now' : Int} (hnow : R.point .ms now now') {i i' : Instance m}
     (hi : Instance.Rel R i i') : dueAt records now i = dueAt records' now' i' := by
   have ht := timerAt_rel hm hrec hi.1 hi.2
@@ -599,7 +599,7 @@ theorem dueAt_ren {r e : Ty} {R : PartialBijection} {m : MachineV r e} (hm : m.E
   | @some a b hab =>
     obtain ⟨a1, a2⟩ := a
     obtain ⟨b1, b2⟩ := b
-    exact decide_eq_decide.2 (PartialBijection.point_ms_iff hab.1 hnow).2.1
+    exact decide_eq_decide.2 (ValRen.point_ms_iff hab.1 hnow).2.1
 
 /-- Related nodes offer related clock lines to related times. -/
 theorem clockLines_rel (ho : Ordered T v) {a b : Node v} (h : NodeRen R a b) {t t' : Int} (ht : R.ctr.point .ms t t') :
@@ -644,7 +644,7 @@ theorem inputsOf_rel {P : List AnySite} (chk : Ir.Checked P T v) (ho : Ordered T
 end Inputs
 
 section Written
-variable {P : PartialBijection} (n : Option Nat)
+variable {P : ValRen} (n : Option Nat)
 
 theorem and_eq_and {a b c d : Bool} (h1 : a = b) (h2 : c = d) : (a && c) = (b && d) := by rw [h1, h2]
 
@@ -739,20 +739,20 @@ end Written
 section Moves
 variable {T : List TypeDecl} {v : ServiceV} {R : Renaming}
 
-theorem altIndex_rel {P : PartialBijection} : (vs : List (List Ty)) → {x y : (Ty.semAltsWith Dsl.base vs).1} →
+theorem altIndex_rel {P : ValRen} : (vs : List (List Ty)) → {x y : (Ty.semAltsWith Dsl.base vs).1} →
     Ty.relAltsWith Dsl.base (Dsl.rel0 P) P vs x y → altIndex vs x = altIndex vs y
   | [], x, _, _ => nomatch x
   | _ :: _, .inl _, .inl _, _ => rfl
   | _ :: vs, .inr _, .inr _, h => by simp only [altIndex, altIndex_rel vs h]
   | _ :: _, .inl _, .inr _, h | _ :: _, .inr _, .inl _, h => h.elim
 
-theorem variantOf_rel {P : PartialBijection} : {t : Ty} → {x y : t.den0} → Ty.rel0 P t x y → variantOf T t x = variantOf T t y
+theorem variantOf_rel {P : ValRen} : {t : Ty} → {x y : t.den0} → Ty.rel0 P t x y → variantOf T t x = variantOf T t y
   | .adt _ _ vs, _, _, h => by simp only [variantOf, altIndex_rel vs h]
   | .int, _, _, _ | .str, _, _, _ | .list _, _, _, _ | .tuple _, _, _, _ | .fn .., _, _, _ | .param _, _, _, _
   | .bag _, _, _, _ | .table .., _, _, _ | .point _, _, _, _ | .span, _, _, _ | .id, _, _, _ | .dsl .., _, _, _ => rfl
   | .bool, _, _, h => by obtain rfl : _ = _ := h; rfl
 
-theorem _root_.Tazuna.Ir.RequestV.Rel.name_eq {P : PartialBijection} {e : Ty} {r r' : RequestV e} (h : RequestV.Rel P r r') : r.name = r'.name := by
+theorem _root_.Tazuna.Ir.RequestV.Rel.name_eq {P : ValRen} {e : Ty} {r r' : RequestV e} (h : RequestV.Rel P r r') : r.name = r'.name := by
   cases h; rfl
 
 /-- Related inputs from related states are of one kind: the kind reads names, constructors and the pending request an
@@ -792,7 +792,7 @@ theorem classes_rel {x x' : Input v} (hx : Input.Renaming R x x') {r r' : Result
     | (rename_i h _ _ _ _ _ _ _; simp only [answerClasses, variantOf_rel h])
 
 /-- Waiting triggers related by `R`. -/
-abbrev TrigRel (R : PartialBijection) (a b : v.event.den0 × Int) : Prop := Ty.rel0 R v.event a.1 b.1 ∧ R.point .ms a.2 b.2
+abbrev TrigRel (R : ValRen) (a b : v.event.den0 × Int) : Prop := Ty.rel0 R v.event a.1 b.1 ∧ R.point .ms a.2 b.2
 
 theorem watchStep_rel (ho : Ordered T v) {resp : ResponseV v.records v.event} (hresp : resp ∈ v.responses)
     {m m' : Moment v.event} (ht : R.ctr.point .ms m.time m'.time) (hev : Forall2 (Ty.rel0 R.ctr v.event) m.events m'.events)
@@ -806,8 +806,8 @@ theorem watchStep_rel (ho : Ordered T v) {resp : ResponseV v.records v.event} (h
     toBool_rel (hself.after.fn (a, ()) (a', ()) ⟨ha, trivial⟩)
   have hlate : ∀ a b : v.event.den0 × Int, TrigRel R.ctr a b → decide (m.time > a.2 + (resp.withinNat : Int)) =
       decide (m'.time > b.2 + (resp.withinNat : Int)) := fun a b hab => by
-    have e1 := PartialBijection.point_ms_eq ht
-    have e2 := PartialBijection.point_ms_eq hab.2
+    have e1 := ValRen.point_ms_eq ht
+    have e2 := ValRen.point_ms_eq hab.2
     rw [Bool.eq_iff_iff, decide_eq_true_eq, decide_eq_true_eq]
     omega
   unfold watchStep

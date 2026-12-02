@@ -43,7 +43,7 @@ theorem relV_up_down {t : Ty} (h h' : t.isData = true) {x : t.den} {w : Val} (hx
 theorem names_valid (hL : SortedLayout L) {fresh : Term} {N : Nat} (hn : fresh.denote M = .int (Int.ofNat N)) {t : Ty}
     (hs : (L.srt? t).isSome = true) (hd : t.isData = true) {x c : Term} (h : namesT L fresh t x = some c)
     (hc : Holds M c) {y : t.den} (hy : decodeV L t (x.denote M) = some y) :
-    ∀ P : PartialBijection, P.Fixes N → Ty.rel0 P t (Ty.down t hd y) (Ty.down t hd y) := fun _ hP =>
+    ∀ P : ValRen, P.Fixes N → Ty.rel0 P t (Ty.down t hd y) (Ty.down t hd y) := fun _ hP =>
   have hcomp := comparable_of_srt hL hs hd
   Ty.self_of_below hP t hcomp ((names_rel0 hn hcomp h (relV_up_down hd _ (decode_rel t _ y hy))).1 hc)
 

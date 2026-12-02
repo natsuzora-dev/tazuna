@@ -432,8 +432,8 @@ variable {M : Model} {L : Layout} {v : ServiceV} (hc : v.caller.isData = true)
 theorem names_holds (hL : SortedLayout L) {fresh : Term} {N : Nat} (hn : fresh.denote M = .int (N : Int)) {t : Ty}
     (hs : (L.srt? t).isSome = true) (hd : t.isData = true) {x c : Term} (h : namesT L fresh t x = some c) {y : t.den0}
     {w : Val} (hw : embedV L t (Ty.up t hd y) = some w) (hx : x.denote M = w)
-    (hy : ∀ P : PartialBijection, P.Fixes N → Ty.rel0 P t y y) : Holds M c :=
-  (names_rel0 hn (comparable_of_srt hL hs hd) h (hx ▸ embed_rel _ _ _ hw)).2 (hy _ (PartialBijection.below_fixes N))
+    (hy : ∀ P : ValRen, P.Fixes N → Ty.rel0 P t y y) : Holds M c :=
+  (names_rel0 hn (comparable_of_srt hL hs hd) h (hx ▸ embed_rel _ _ _ hw)).2 (hy _ (ValRen.below_fixes N))
 
 /-- A kind that is the input's, whose constants hold a valid input's values, holds its names term. -/
 theorem valid_of_isOf (hL : SortedLayout L) {n : Nat} {ans : Bool} {p : Nat × (Nat → SymInput v (shapes v) n)}

@@ -28,7 +28,7 @@ end Lists
 section Read
 variable {σ σ' : Nat → Nat} {δ δ' : Int}
 
-variable {A B : Nat → Prop} {R : PartialBijection}
+variable {A B : Nat → Prop} {R : ValRen}
 
 attribute [local instance] lexOrd in
 mutual
@@ -43,7 +43,7 @@ theorem keyBy_read (hR : ∀ c c', A c → B c' → σ c = σ' c' → R.rel c c'
   | .point .ms, _, x, y, _, _, h => by
     have e := ErlangTerm.int.inj h
     show R.point .ms x y
-    simp only [PartialBijection.point, hsh]
+    simp only [ValRen.point, hsh]
     dsimp only at e
     omega
   | .point .day, _, x, y, _, _, h => ErlangTerm.int.inj h
@@ -280,7 +280,7 @@ theorem renameBelow_compare {cs : Array Nat} {base : Nat}
 
 /-- The renaming two keys read, relating what each renames in order to what the other renames alike. -/
 def keyRen (σ σ' : Nat → Nat) (D D' : Nat → Prop) (hσ : ∀ a b, D a → D b → compare (σ a) (σ b) = compare a b)
-    (hσ' : ∀ a b, D' a → D' b → compare (σ' a) (σ' b) = compare a b) (shift : Int) : PartialBijection where
+    (hσ' : ∀ a b, D' a → D' b → compare (σ' a) (σ' b) = compare a b) : PartialBijection where
   rel c c' := D c ∧ D' c' ∧ σ c = σ' c'
   func := fun ⟨_, hb, e⟩ ⟨_, hb', e'⟩ => by
     have := hσ' _ _ hb hb'
@@ -290,16 +290,15 @@ def keyRen (σ σ' : Nat → Nat) (D D' : Nat → Prop) (hσ : ∀ a b, D a → 
     have := hσ _ _ ha ha'
     rw [e, e', Nat.compare_eq_eq.2 rfl] at this
     exact (Nat.compare_eq_eq.1 this.symm)
-  shift := shift
 
 theorem keyRen_mono {σ σ' : Nat → Nat} {D D' : Nat → Prop} (hσ : ∀ a b, D a → D b → compare (σ a) (σ b) = compare a b)
-    (hσ' : ∀ a b, D' a → D' b → compare (σ' a) (σ' b) = compare a b) (shift : Int) :
-    (keyRen σ σ' D D' hσ hσ' shift).Mono := by
+    (hσ' : ∀ a b, D' a → D' b → compare (σ' a) (σ' b) = compare a b) :
+    (keyRen σ σ' D D' hσ hσ').Mono := by
   intro a b a' b' h h'
   rw [← hσ _ _ h.1 h'.1, ← hσ' _ _ h.2.1 h'.2.1, h.2.2, h'.2.2]
 
 section Funs
-variable {σ σ' : Nat → Nat} {δ δ' : Int} {A B : Nat → Prop} {R : PartialBijection}
+variable {σ σ' : Nat → Nat} {δ δ' : Int} {A B : Nat → Prop} {R : ValRen}
 
 /-- Kept functions of the unique sites `P` whose keys are equal relate: the site gives the source, and the captured
 values read back. -/

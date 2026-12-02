@@ -444,7 +444,7 @@ theorem dataKey_of {t : Ty} (hc : t.comparable = true) {X : t.den} {z : Val} (hX
   obtain ⟨Y, hY, hrel⟩ := decode_of_relV hc hX
   have hd := Ty.isData_of_comparable t hc
   simp only [dataKey, hd, ↓reduceDIte, hY, Option.map_some, Option.some.injEq]
-  exact Ty.canonBy_rel (R := PartialBijection.refl) (fun {c c'} h => (h : c = c') ▸ rfl) rfl t _ _
+  exact Ty.canonBy_rel (R := ValRen.refl) (fun {c c'} h => (h : c = c') ▸ rfl) rfl t _ _
     (Ty.rel0_down hd hrel)
 
 /-- Codes of two values read alike exactly where Gleam's `==` finds the values equal. -/
@@ -464,7 +464,7 @@ theorem itemsEq_data {t : Ty} (hc : t.comparable = true) {eq : Term → Term →
 
 /-- Values whose codes read alike are the same value, read as `==` reads it. -/
 theorem relV_of_key {t : Ty} (hc : t.comparable = true) {X Y : t.den} {za zb : Val} (hX : RelV L t X za)
-    (hY : RelV L t Y zb) (he : dataKey L t za = dataKey L t zb) : Ty.relV PartialBijection.refl t X Y := by
+    (hY : RelV L t Y zb) (he : dataKey L t za = dataKey L t zb) : Ty.relV ValRen.refl t X Y := by
   have hd := Ty.isData_of_comparable t hc
   have hq : Ty.deq t X Y = true := by rw [← sameData_eq hc hX hY]; simp [sameData, he]
   rw [Ty.deq_down hd] at hq
@@ -477,13 +477,13 @@ theorem events_multi {v : ServiceV} (hc : v.event.comparable = true) {S S' : Lis
     (he : ∀ y ∈ codesOf M (shareSlots S) ++ codesOf M (shareSlots S'),
       countBy (sameData L v.event) y (codesOf M (shareSlots S)) =
         countBy (sameData L v.event) y (codesOf M (shareSlots S'))) :
-    Multi (Ty.rel0 PartialBijection.refl v.event) evs evs' := by
+    Multi (Ty.rel0 ValRen.refl v.event) evs evs' := by
   obtain ⟨sv, hS, hh⟩ := h
   obtain ⟨sv', hS', hh'⟩ := h'
   obtain ⟨zs, hz, hzo⟩ := forall2_ones hh
   obtain ⟨zs', hz', hzo'⟩ := forall2_ones hh'
   rw [codesOf_eq (slotsDen_share hS) hzo, codesOf_eq (slotsDen_share hS') hzo'] at he
-  have hm := multi_of_codes (r := fun a b => Ty.rel0 PartialBijection.refl v.event (Ty.down _ v.event_data a)
+  have hm := multi_of_codes (r := fun a b => Ty.rel0 ValRen.refl v.event (Ty.down _ v.event_data a)
       (Ty.down _ v.event_data b)) (fun _ _ _ ⟨_, h1, e1⟩ ⟨_, h2, e2⟩ =>
       Ty.rel0_down v.event_data (relV_of_key hc h1 h2 (e1.trans e2.symm)))
       (forall2_keys (dataKey L v.event) hz) (perm_keys (dataKey L v.event) he) (forall2_keys (dataKey L v.event) hz')
@@ -492,7 +492,7 @@ theorem events_multi {v : ServiceV} (hc : v.event.comparable = true) {S S' : Lis
 /-- Two stored values whose terms Gleam's `==` finds equal are the same value, read as `==` reads it. -/
 theorem rel0_of_eqFn {t : Ty} (hd : t.isData = true) (hc : t.comparable = true) {x y : t.den0} {a b : Term}
     (hx : RelV L t (Ty.up t hd x) (a.denote M)) (hy : RelV L t (Ty.up t hd y) (b.denote M))
-    {f : Term → Term → Term} (hf : eqFn L t = .ok f) (he : Holds M (f a b)) : Ty.rel0 PartialBijection.refl t x y := by
+    {f : Term → Term → Term} (hf : eqFn L t = .ok f) (he : Holds M (f a b)) : Ty.rel0 ValRen.refl t x y := by
   have h := eqFn_ok t hf _ _ a b hx hy
   simp only [Holds, h, Val.toBool] at he
   rw [show Ty.deq t (Ty.up t hd x) (Ty.up t hd y) = Ty.deq0 t x y from Ty.deq_up t hd x y] at he
@@ -507,7 +507,7 @@ theorem keysDistinct_instancesOf {r e : Ty} (m : MachineV r e) (tbl : m.table.de
   exact h.imp fun hab => hab.1
 
 /-- Related instance tables hold related instances. -/
-theorem insts_of_table {r e : Ty} {m : MachineV r e} {R : PartialBijection} {t t' : m.table.den0} (h : Ty.rel0 R m.table t t') :
+theorem insts_of_table {r e : Ty} {m : MachineV r e} {R : ValRen} {t t' : m.table.den0} (h : Ty.rel0 R m.table t t') :
     Step.Insts.Rel R (instancesOf T m t) (instancesOf T m t') := by
   have hm : Multi (Step.Instance.Rel R) (t.1.map fun (k, x) => instOf m k x) (t'.1.map fun (k, x) => instOf m k x) :=
     Multi.map (fun _ _ hab => ⟨hab.1, hab.2⟩) h
@@ -519,28 +519,28 @@ itself: a kept function written at one site relates to itself under related capt
 effects with one code relate. -/
 
 /-- Two pending requests that are the same up to `R` on ids, but for their wire ids. -/
-def PendingAlike {e : Ty} (R : PartialBijection) (p q : Step.Pending e) : Prop :=
+def PendingAlike {e : Ty} (R : ValRen) (p q : Step.Pending e) : Prop :=
   Requester.Rel R p.requester q.requester ∧ p.external = q.external ∧ RequestV.Rel R p.request q.request
 
-theorem ensuresFn_rel {R : PartialBijection} {i o : Ty} {j : Option Ty} :
+theorem ensuresFn_rel {R : ValRen} {i o : Ty} {j : Option Ty} :
     (k : Ensures (fun t => (Γ : List Ty) × DataSite Γ t) i o j) → {a b : (Ty.tuple k.capturedΓ).den0} →
     Ty.rel0 R (.tuple k.capturedΓ) a b → Ensures.Rel R (k.fn a) (k.fn b)
   | .command, _, _, _ => .command
   | .query ⟨_, s⟩, _, _, h => .query (s.fn_rel h)
 
-theorem requesterShape_rel {R : PartialBijection} : {ks : List Ty} → (sd : RequesterShape ks) → {k k' : (Ty.tuple ks).den0} →
+theorem requesterShape_rel {R : ValRen} : {ks : List Ty} → (sd : RequesterShape ks) → {k k' : (Ty.tuple ks).den0} →
     Ty.rel0 R (.tuple ks) k k' → Requester.Rel R (sd.requester k) (sd.requester k')
   | _, .machine n _, (_, ()), (_, ()), h => .machine n (.mk h.1)
   | _, .reaction n, (), (), _ => .reaction n
 
 /-- The pending requests a shape makes of related fields are alike. -/
-theorem pendingShape_alike {R : PartialBijection} {e : Ty} (sh : PendingShape e) (i j : Nat) {x y : Ty.dens sh.fields}
+theorem pendingShape_alike {R : ValRen} {e : Ty} (sh : PendingShape e) (i j : Nat) {x y : Ty.dens sh.fields}
     (h : Ty.relV R (.tuple sh.fields) x y) : PendingAlike R (sh.pending i x) (sh.pending j y) := by
   obtain ⟨hk, hi, he, ha, -⟩ := Ty.rel0_down sh.hdata h
   exact ⟨requesterShape_rel sh.requester hk, rfl, .mk _ _ _ _ hi (ensuresFn_rel sh.ensures he) (sh.onAnswer.fn_rel ha)⟩
 
 /-- The pending requests related entries code are alike. -/
-theorem pendingOf_alike {R : PartialBijection} {e : Ty} : (shs : List (PendingShape e)) → (i j : Nat) →
+theorem pendingOf_alike {R : ValRen} {e : Ty} : (shs : List (PendingShape e)) → (i j : Nat) →
     {y y' : Ty.alts (shs.map PendingShape.fields)} →
     Ty.relAltsWith Dsl.val (Dsl.relV R) R (shs.map PendingShape.fields) y y' →
     PendingAlike R (pendingOf shs i y) (pendingOf shs j y')
@@ -548,35 +548,35 @@ theorem pendingOf_alike {R : PartialBijection} {e : Ty} : (shs : List (PendingSh
   | _ :: shs, i, j, .inr _, .inr _, h => pendingOf_alike shs i j h
   | _ :: _, _, _, .inl _, .inr _, h | _ :: _, _, _, .inr _, .inl _, h => h.elim
 
-theorem relV_of_down {R : PartialBijection} {t : Ty} (hd : t.isData = true) {x x' : t.den} {y y' : t.den0}
+theorem relV_of_down {R : ValRen} {t : Ty} (hd : t.isData = true) {x x' : t.den} {y y' : t.den0}
     (hy : Ty.down t hd x = y) (hy' : Ty.down t hd x' = y') (h : Ty.rel0 R t y y') : Ty.relV R t x x' := by
   subst hy hy'
   have := Ty.relV_up_of hd h
   rwa [Ty.up_down, Ty.up_down] at this
 
 /-- A kept function related to itself relates its captured values to themselves. -/
-theorem fun_self {R : PartialBijection} {t : Ty} {f : Fun t} (h : Fun.Rel R f f) : Ty.rel0 R (.tuple f.Γ) f.env f.env := by
+theorem fun_self {R : ValRen} {t : Ty} {f : Fun t} (h : Fun.Rel R f f) : Ty.rel0 R (.tuple f.Γ) f.env f.env := by
   obtain ⟨env', he, hr⟩ := h
   obtain ⟨⟨Γ, src, env⟩, ht⟩ := f
   simp only [Fun.mk.injEq, Closure.mk.injEq, true_and] at he
   cases eq_of_heq he.2
   exact hr
 
-theorem requesterShape_self {R : PartialBijection} : {ks : List Ty} → (sd : RequesterShape ks) → {k : (Ty.tuple ks).den0} →
+theorem requesterShape_self {R : ValRen} : {ks : List Ty} → (sd : RequesterShape ks) → {k : (Ty.tuple ks).den0} →
     Requester.Rel R (sd.requester k) (sd.requester k) → Ty.rel0 R (.tuple ks) k k
   | _, .machine _ _, (_, ()), h => by
     cases h with
     | machine _ hk => cases hk with | mk hk => exact ⟨hk, trivial⟩
   | _, .reaction _, (), _ => trivial
 
-theorem ensuresFn_self {R : PartialBijection} {i o : Ty} {j : Option Ty} :
+theorem ensuresFn_self {R : ValRen} {i o : Ty} {j : Option Ty} :
     (k : Ensures (fun t => (Γ : List Ty) × DataSite Γ t) i o j) → {a : (Ty.tuple k.capturedΓ).den0} →
     Ensures.Rel R (k.fn a) (k.fn a) → Ty.rel0 R (.tuple k.capturedΓ) a a
   | .command, _, _ => trivial
   | .query ⟨_, _⟩, _, h => by cases h with | query h => exact fun_self h
 
 /-- A pending request alike to itself has fields related to themselves: the converse of `pendingShape_alike`. -/
-theorem pendingShape_self {R : PartialBijection} {e : Ty} (sh : PendingShape e) (i : Nat) {x : Ty.dens sh.fields}
+theorem pendingShape_self {R : ValRen} {e : Ty} (sh : PendingShape e) (i : Nat) {x : Ty.dens sh.fields}
     (h : PendingAlike R (sh.pending i x) (sh.pending i x)) : Ty.relV R (.tuple sh.fields) x x := by
   obtain ⟨hk, -, hr⟩ := h
   dsimp only [PendingShape.pending] at hk hr
@@ -588,7 +588,7 @@ theorem pendingShape_self {R : PartialBijection} {e : Ty} (sh : PendingShape e) 
   exact relV_of_down sh.hdata rfl rfl h0
 
 /-- The entry of a pending request alike to itself relates to itself: the converse of `pendingOf_alike`. -/
-theorem pendingOf_self {R : PartialBijection} {e : Ty} : (shs : List (PendingShape e)) → (i : Nat) →
+theorem pendingOf_self {R : ValRen} {e : Ty} : (shs : List (PendingShape e)) → (i : Nat) →
     {y : Ty.alts (shs.map PendingShape.fields)} → PendingAlike R (pendingOf shs i y) (pendingOf shs i y) →
     Ty.relAltsWith Dsl.val (Dsl.relV R) R (shs.map PendingShape.fields) y y
   | sh :: _, i, .inl _, h => pendingShape_self sh i h
@@ -625,11 +625,11 @@ theorem forall2_zip_mem {α β : Type} {r : α → β → Prop} : {xs : List α}
 
 /-- Requests alike as multisets, each list with distinct wire ids from `n0` on, relate one to one under a renaming of
 wire ids that keeps every id below `n0` and nothing else below it. -/
-theorem wire_match {e : Ty} {n0 : Nat} {xs ys : List (Step.Pending e)} (h : Multi (PendingAlike PartialBijection.refl) xs ys)
+theorem wire_match {e : Ty} {n0 : Nat} {xs ys : List (Step.Pending e)} (h : Multi (PendingAlike ValRen.refl) xs ys)
     (hx : (xs.map (·.id)).Nodup) (hy : (ys.map (·.id)).Nodup) (hxn : ∀ p ∈ xs, n0 ≤ p.id)
     (hyn : ∀ p ∈ ys, n0 ≤ p.id) :
-    ∃ W : PartialBijection, W.shift = 0 ∧ (∀ i < n0, W.rel i i) ∧ (∀ {i j}, W.rel i j → i < n0 → j = i) ∧
-      Multi (Step.Pending.Rel ⟨PartialBijection.refl, W⟩) xs ys := by
+    ∃ W : PartialBijection, (∀ i < n0, W.rel i i) ∧ (∀ {i j}, W.rel i j → i < n0 → j = i) ∧
+      Multi (Step.Pending.Rel ⟨ValRen.refl, W⟩) xs ys := by
   obtain ⟨zs, hz, hzp⟩ := h
   have hl := forall2_length hz
   let ps : List (Nat × Nat) := (xs.zip zs).map fun pq => (pq.1.id, pq.2.id)
@@ -663,7 +663,7 @@ theorem wire_match {e : Ty} {n0 : Nat} {xs ys : List (Step.Pending e)} (h : Mult
       · have := (hpn _ h1).2; simp only at this; omega
       · exact fst_unique (hsnd ▸ hzn) (List.mem_map_of_mem (f := Prod.swap) h1)
           (List.mem_map_of_mem (f := Prod.swap) h2) }
-  refine ⟨W, rfl, fun i hi => .inl ⟨hi, rfl⟩, fun {i j} hij hi => ?_, zs, ?_, hzp⟩
+  refine ⟨W, fun i hi => .inl ⟨hi, rfl⟩, fun {i j} hij hi => ?_, zs, ?_, hzp⟩
   · rcases hij with ⟨-, rfl⟩ | hij
     · rfl
     · have := (hpn _ hij).1; simp only at this; omega
@@ -672,7 +672,7 @@ theorem wire_match {e : Ty} {n0 : Nat} {xs ys : List (Step.Pending e)} (h : Mult
 
 /-- Data values whose codes read alike are the same value. -/
 theorem relD_of_key {t : Ty} (hc : t.comparable = true) {x y : t.den0} {za zb : Val} (hx : RelD L t x za)
-    (hy : RelD L t y zb) (he : dataKey L t za = dataKey L t zb) : Ty.rel0 PartialBijection.refl t x y := by
+    (hy : RelD L t y zb) (he : dataKey L t za = dataKey L t zb) : Ty.rel0 ValRen.refl t x y := by
   have hd := Ty.isData_of_comparable t hc
   have h := Ty.rel0_down hd (relV_of_key hc (relD_up t hd x za hx) (relD_up t hd y zb hy) he)
   simpa only [Ty.down_up] using h
@@ -681,7 +681,7 @@ theorem relD_of_key {t : Ty} (hc : t.comparable = true) {x y : t.den0} {za zb : 
 theorem fun_key {P : List AnySite} (hP : SitesUnique P) {t : Ty} {f g : Fun t} (hf : f.asSite ∈ P)
     (hg : g.asSite ∈ P) (hs : f.source.site = g.source.site) (hc : (Ty.tuple f.Γ).comparable = true) {zf zg : Val}
     (hzf : CapRel L f zf) (hzg : CapRel L g zg) (hk : dataKey L (.tuple f.Γ) zf = dataKey L (.tuple f.Γ) zg) :
-    Fun.Rel PartialBijection.refl f g := by
+    Fun.Rel ValRen.refl f g := by
   obtain ⟨e, hgf⟩ := Fun.eq_siteFn hP g f.toDataSite hg hf hs.symm
   obtain ⟨⟨Γ, ⟨site, G, defs, hΓ, hF, body⟩, env⟩, ht⟩ := f
   obtain ⟨⟨Γ', ⟨site', G', defs', hΓ', hF', body'⟩, env'⟩, ht'⟩ := g
@@ -893,7 +893,7 @@ itself. -/
 theorem eff_key {P : List AnySite} (hP : SitesUnique P) {e : Ty}
     (hc : ∀ key ∈ L.ownsOf e, ∀ t ∈ key.fields, t.comparable = true) {x y : EffectV e} {za zc : Val}
     (hx : RelV L (.dsl .effect [e]) x za) (hy : RelV L (.dsl .effect [e]) y zc) (he : ownKey L e za = ownKey L e zc)
-    (hrx : x.Reach P) (hry : y.Reach P) (hown : x.isRequest = false) : EffectV.Rel PartialBijection.refl x y := by
+    (hrx : x.Reach P) (hry : y.Reach P) (hown : x.isRequest = false) : EffectV.Rel ValRen.refl x y := by
   obtain _ | x := x
   · simp [EffectV.isRequest] at hown
   obtain ⟨d, n, hd, k, key, vals, hk, rfl, hh⟩ := (hx : EffRel L (EffectV.own x) za)
@@ -1009,7 +1009,7 @@ theorem news_multi {e : Ty} {shs : List (PendingShape e)} (hc : (pendingEntry sh
       countBy (sameData L (pendingEntry shs)) y (codesOf M (shareSlots (seconds (A.map (·.slot))))) =
         countBy (sameData L (pendingEntry shs)) y (codesOf M (shareSlots (seconds (C.map (·.slot)))))) :
     ∃ psA psC, Forall2 (Step.Writes ds) (effsA.zipIdx nA) psA ∧ Forall2 (Step.Writes ds) (effsC.zipIdx nC) psC ∧
-      Multi (PendingAlike PartialBijection.refl) psA psC := by
+      Multi (PendingAlike ValRen.refl) psA psC := by
   obtain ⟨svA, zsA, hSA, -, hhA, xsA, hpA, hqA⟩ := hA
   obtain ⟨svC, zsC, hSC, -, hhC, xsC, hpC, hqC⟩ := hC
   have entries := @news_entries L e shs
@@ -1018,8 +1018,8 @@ theorem news_multi {e : Ty} {shs : List (PendingShape e)} (hc : (pendingEntry sh
   obtain ⟨esA, hzA, heA⟩ := entries hhA h2A
   obtain ⟨esC, hzC, heC⟩ := entries hhC h2C
   rw [codesOf_eq (slotsDen_share hSA') heA, codesOf_eq (slotsDen_share hSC') heC] at h
-  have hz : Multi (fun zA zC => Ty.relV PartialBijection.refl (pendingEntry shs) zA.2 zC.2) zsA zsC :=
-    multi_of_codes (r := fun zA zC => Ty.relV PartialBijection.refl (pendingEntry shs) zA.2 zC.2)
+  have hz : Multi (fun zA zC => Ty.relV ValRen.refl (pendingEntry shs) zA.2 zC.2) zsA zsC :=
+    multi_of_codes (r := fun zA zC => Ty.relV ValRen.refl (pendingEntry shs) zA.2 zC.2)
       (fun _ _ _ ⟨_, h1, e1⟩ ⟨_, h2, e2⟩ => relV_of_key hc h1 h2 (e1.trans e2.symm))
       (forall2_keys (dataKey L (pendingEntry shs)) hzA) (perm_keys (dataKey L (pendingEntry shs)) h)
       (forall2_keys (dataKey L (pendingEntry shs)) hzC)
@@ -1038,7 +1038,7 @@ theorem ownsE_multi {P : List AnySite} (hP : SitesUnique P) {e : Ty}
       countBy (sameOwn L e) y (codesOf M (shareSlots (seconds (A.map (·.slot))))) =
         countBy (sameOwn L e) y (codesOf M (shareSlots (seconds (C.map (·.slot))))))
     (hrA : ∀ x ∈ osA, x.isRequest = false ∧ x.Reach P) (hrC : ∀ x ∈ osC, x.Reach P) :
-    Multi (EffectV.Rel PartialBijection.refl) osA osC := by
+    Multi (EffectV.Rel ValRen.refl) osA osC := by
   obtain ⟨svA, zsA, hSA, -, hhA, hpA⟩ := hA
   obtain ⟨svC, zsC, hSC, -, hhC, hpC⟩ := hC
   obtain ⟨svA', hSA', h2A⟩ := seconds_den hSA
@@ -1054,7 +1054,7 @@ theorem ownsE_multi {P : List AnySite} (hP : SitesUnique P) {e : Ty}
       ∀ z ∈ zs, z.1 ∈ os := fun z hz => by
     have := List.mem_map_of_mem (f := Prod.fst) (hp.mem_iff.1 hz)
     rwa [List.zipIdx_map_fst] at this
-  have hm := hz.imp_mem (r' := fun zA zC => EffectV.Rel PartialBijection.refl zA.1 zC.1)
+  have hm := hz.imp_mem (r' := fun zA zC => EffectV.Rel ValRen.refl zA.1 zC.1)
     fun zA hzA zC hzC ⟨_, _, h1, h2, he⟩ =>
       eff_key hP hc h1 h2 he (hrA _ (hmem hpA zA hzA)).2 (hrC _ (hmem hpC zC hzC)) (hrA _ (hmem hpA zA hzA)).1
   have hfst {os : List (EffectV e)} {q : Nat} {zs : List (EffectV e × Nat)} (hp : zs.Perm (os.zipIdx q)) :
@@ -1070,8 +1070,8 @@ theorem owns_multi {P : List AnySite} (hP : SitesUnique P) {e : Ty}
       countBy (sameOwn L e) y (codesOf M (shareSlots (seconds (A.map (·.slot))))) =
         countBy (sameOwn L e) y (codesOf M (shareSlots (seconds (C.map (·.slot))))))
     (hrA : ∀ x ∈ osA, x.Reach P) (hrC : ∀ x ∈ osC, x.Reach P) :
-    Multi (OwnEffectV.Rel PartialBijection.refl) osA osC :=
-  Multi.of_map (r' := EffectV.Rel PartialBijection.refl) (f := EffectV.own) (g := EffectV.own)
+    Multi (OwnEffectV.Rel ValRen.refl) osA osC :=
+  Multi.of_map (r' := EffectV.Rel ValRen.refl) (f := EffectV.own) (g := EffectV.own)
     (fun _ _ h => OwnEffectV.rel_iff.2 h) (ownsE_multi hP hc hA hC h
     (fun x hx => by
       obtain ⟨o, ho, rfl⟩ := List.mem_map.1 hx
