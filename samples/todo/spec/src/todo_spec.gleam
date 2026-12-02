@@ -192,15 +192,14 @@ fn reminder() -> tazuna.Machine(Records, Event, Id, Phase) {
     ),
     effect: fn(ctx) {
       case ctx.state {
-        Waiting -> None
-        Due ->
-          Some(
-            tazuna.send_command(
-              command: remind(),
-              input: ctx.key,
-              on_answer: fn(_answer) { [] },
-            ),
-          )
+        Waiting -> []
+        Due -> [
+          tazuna.send_command(
+            command: remind(),
+            input: ctx.key,
+            on_answer: fn(_answer) { [] },
+          ),
+        ]
       }
     },
     invariants: fn(ctx) { [#("a due reminder went out", ctx.state == Waiting)] },

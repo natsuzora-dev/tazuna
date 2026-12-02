@@ -44,10 +44,23 @@ def ownKeys (es : List Ty) (P : List AnySite) (h : HandleSite) : List OwnKey :=
   | _ => []
 
 /-- The types a step of the service codes beyond its program's expressions: the state's, the input's, what
-`StepEnv` looks up, and the tuple of each sender's key, which a start writes whether or not a request has a shape. -/
+`StepEnv` looks up, the tuple of each sender's key, which a start writes whether or not a request has a shape, and,
+with a machine, the list of effects its `effect` returns. -/
 def stepTys (v : ServiceV) : List Ty :=
-  [v.records, v.event, v.caller, Ty.origin v.caller, Ty.option (.dsl .effect [v.event]), pendingTable (shapes v), .tuple []] ++
-    v.machines.map (·.table) ++ v.machines.map (fun m => .tuple [m.key])
+  [v.records, v.event, v.caller, Ty.origin v.caller, .dsl .effect [v.event], pendingTable (shapes v), .tuple []] ++
+    v.machines.map (·.table) ++ v.machines.map (fun m => .tuple [m.key]) ++
+    v.machines.map (fun _ => .list (.dsl .effect [v.event]))
+
+theorem table_mem_stepTys {v : ServiceV} {m : MachineV v.records v.event} (hm : m ∈ v.machines) : m.table ∈ stepTys v :=
+  List.mem_append_left _ (List.mem_append_left _ (List.mem_append_right _ (List.mem_map_of_mem hm)))
+
+theorem keyTuple_mem_stepTys {v : ServiceV} {m : MachineV v.records v.event} (hm : m ∈ v.machines) :
+    .tuple [m.key] ∈ stepTys v :=
+  List.mem_append_left _ (List.mem_append_right _ (List.mem_map_of_mem (f := fun m => Ty.tuple [m.key]) hm))
+
+theorem effects_mem_stepTys {v : ServiceV} {m : MachineV v.records v.event} (hm : m ∈ v.machines) :
+    .list (.dsl .effect [v.event]) ∈ stepTys v :=
+  List.mem_append_right _ (List.mem_map_of_mem (f := fun _ => Ty.list (.dsl .effect [v.event])) hm)
 
 -- `reachSites`, `reachTys` and `reachLits` are irreducible: elaborating a type that holds the layout
 -- (`CheckedService`) would otherwise unfold every function of the service.
@@ -231,9 +244,11 @@ theorem ofService_has (v : ServiceV) (b : BoundsV v.records) :
       (Layout.ofService v b).Has t :=
   hasWiths_mem (Layout.addTys_has _ _ _)
 
-theorem find_of_has_option {L : Layout} {e : Ty} (h : L.Has (Ty.option (.dsl .effect [e]))) :
-    (L.find? (.dsl .effect [e])).isSome = true ∧ (L.find? (Ty.option (.dsl .effect [e]))).isSome = true :=
-  ⟨h.1.1.1.2, h.2⟩
+theorem collD_of_has_list {L : Layout} {t : Ty} (h : L.Has (.list t)) : ∃ x, collD L (.list t) [t] = .ok x := by
+  obtain ⟨-, ht, hc⟩ := h
+  obtain ⟨⟨d, n⟩, hd⟩ := Option.isSome_iff_exists.1 hc
+  obtain ⟨⟨dt, m⟩, hdt⟩ := Option.isSome_iff_exists.1 ht
+  exact ⟨(d, n, dt), by simp [collD, Layout.coll?_of hd hdt, need]⟩
 
 theorem collD_of_has_table {L : Layout} {k w : Ty} (h : L.Has (.table k w)) : ∃ x, collD L (.table k w) [k, w] = .ok x := by
   obtain ⟨-, -, ht, hc⟩ := h

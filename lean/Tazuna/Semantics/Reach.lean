@@ -559,17 +559,10 @@ theorem EffectFun.reach_apply {ps : List Ty} {r : Ty} (f : EffectFun ps r) (hu :
     f.source.body (sub_l hu) (fun i hi s h => sub_r hu s (List.mem_flatMap.2 ⟨i, hi, h⟩)) _
     (reach_data P (.tuple f.Γ) f.source.hΓ _) _ (reach_data P (.tuple ps) f.hps _)
 
-/-- The effect a machine's instance starts names only records of `P`. -/
+/-- The effects a machine's instance starts name only records of `P`. -/
 theorem MachineV.reach_effectAt {r e : Ty} (m : MachineV r e) (hm : ∀ s ∈ m.effect.uses sitesC, s ∈ P) (key : m.key.den0)
-    (st : m.state.den0) (records : r.den0) (now : Int) : ∀ eff ∈ m.effectAt key st records now, eff.Reach P := by
-  intro eff heff
-  have h := EffectFun.reach_apply P m.effect hm (.inl (records, key, st, now, ()), ())
-  simp only [MachineV.effectAt] at heff
-  revert h heff
-  generalize m.effect.apply (.inl (records, key, st, now, ()), ()) = x
-  match x with
-  | .inl (y, ()) => intro heff h; cases heff; exact h.1
-  | .inr _ => intro heff _; cases heff
+    (st : m.state.den0) (records : r.den0) (now : Int) : ∀ eff ∈ m.effectAt key st records now, eff.Reach P :=
+  EffectFun.reach_apply P m.effect hm (.inl (records, key, st, now, ()), ())
 
 /-- So do the effects a reaction starts. -/
 theorem ReactionV.reach_effectsAt {r e : Ty} (x : ReactionV r e) (hx : ∀ s ∈ x.react.uses sitesC, s ∈ P) (ev : e.den0) (records : r.den0)

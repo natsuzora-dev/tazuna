@@ -171,18 +171,19 @@ theorem stepTys_has (hk : Checked defs.sites T v) : ∀ t ∈ stepTys v, (Layout
   have hsort : ∀ t ∈ stepTys v, t.sortable = true := by
     intro t ht
     simp only [stepTys, List.mem_append, List.mem_cons, List.mem_map, List.not_mem_nil, or_false] at ht
-    rcases ht with ((rfl | rfl | rfl | rfl | rfl | rfl | rfl) | ⟨m, hm, rfl⟩) | ⟨m, hm, rfl⟩
+    rcases ht with (((rfl | rfl | rfl | rfl | rfl | rfl | rfl) | ⟨m, hm, rfl⟩) | ⟨m, hm, rfl⟩) | ⟨m, hm, rfl⟩
     · exact sortable_of_embeddable _ her
     · exact sortable_of_embeddable _ hee
     · exact sortable_of_embeddable _ hec
     · exact sortable_of_sorted _ (by simp [Ty.origin, Ty.sorted, Ty.sorteds, Ty.sortedss, sorted_of_embeddable _ hec])
-    · exact sortable_of_sorted _ (by simp [Ty.option, Ty.sorted, Ty.sorteds, Ty.sortedss, sorted_of_embeddable _ hee])
+    · exact sortable_of_sorted _ (by simp [Ty.sorted, sorted_of_embeddable _ hee])
     · exact sortable_of_embeddable _ (embeddable_pending hep)
     · rfl
     · exact sortable_of_embeddable _ (hms m hm).1
     · have h := sorted_of_embeddable _ (hms m hm).1
       simp only [MachineV.table, Ty.sorted, Bool.and_eq_true] at h
       exact sortable_of_sorted _ (by simp [Ty.sorted, Ty.sorteds, h.1])
+    · exact sortable_of_sorted _ (by simp [Ty.sorted, sorted_of_embeddable _ hee])
   exact fun t ht => ofService_has v bnd t (List.mem_filter.2 ⟨List.mem_append_left _ (List.mem_append_left _ ht), hsort t ht⟩)
 
 /-- The well-formedness term of a checked service's symbolic state is always built in its layout. -/
@@ -195,7 +196,7 @@ theorem wf_ofService (hk : Checked defs.sites T v) (S : SymState v) :
   obtain ⟨cp, hcp⟩ := Option.isSome_iff_exists.1
     (wfT_pending_isSome (hs _ (by simp [stepTys])) hep hkp S.pending)
   obtain ⟨cm, hcm⟩ := Option.isSome_iff_exists.1 (wfMachines_isSome v.machines
-    (fun m hm => ⟨hs _ (by simp only [stepTys]; exact List.mem_append_left _ (List.mem_append_right _ (List.mem_map_of_mem hm))), hms m hm⟩) S.machines)
+    (fun m hm => ⟨hs _ (table_mem_stepTys hm), hms m hm⟩) S.machines)
   simp only [SymState.wf, wfPending, hc, hcp, hcm, Option.bind_some, Option.isSome_map, Option.isSome_some]
 
 /-- A checked service's state embeds in its layout exactly when its records, pending table and instance tables fit
@@ -209,7 +210,7 @@ theorem embedState_ofService (hk : Checked defs.sites T v) (s : State v) (pv : P
   have hs := stepTys_has (bnd := bnd) defs hk
   obtain ⟨⟨her, -⟩, hms, hep, -, -⟩ := stateTysOk_iff.1 hk.stateTysOk
   exact embedState_iff T s pv (hs _ (by simp [stepTys])) her (hs _ (by simp [stepTys])) (embeddable_pending hep)
-    (fun m hm => ⟨hs _ (by simp only [stepTys]; exact List.mem_append_left _ (List.mem_append_right _ (List.mem_map_of_mem hm))), (hms m hm).1⟩) hok
+    (fun m hm => ⟨hs _ (table_mem_stepTys hm), (hms m hm).1⟩) hok
 
 /-- The service's layout holds the pending table, so the wire-id invariant's term is built. -/
 theorem pendingBelowT_ofService (hk : Checked defs.sites T v) (pending nextId : Term) :

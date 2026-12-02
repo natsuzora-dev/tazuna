@@ -189,7 +189,7 @@ structure MachineV (r e : Ty) where
   initial : state.den0
   on : Fun (Ty.fn [Ty.machineCtx r key state, e] (Ty.next state))
   timer : Option (TimerV key state r)
-  effect : EffectFun [Ty.machineCtx r key state] (Ty.option (.dsl .effect [e]))
+  effect : EffectFun [Ty.machineCtx r key state] (.list (.dsl .effect [e]))
   invariants : Fun (Ty.fn [Ty.machineCtx r key state] Ty.rules)
 
 /-- How late after its deadline the machine's timer fires at most: none for a machine without timers or one whose timer

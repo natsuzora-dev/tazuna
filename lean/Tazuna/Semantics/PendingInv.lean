@@ -190,7 +190,7 @@ theorem start_inv (a : Acc v) (effs : List (Sender × EffectV v.event)) (ha : In
 theorem enter_reach {r e : Ty} (m : MachineV r e) (hm : m.Reach P) (records : r.den0) (now : Int)
     (key : m.key.den0) (st : m.state.den0) : EffsReach P (enter m records now key st).2 := by
   intro x hx
-  simp only [enter, List.mem_map, Option.mem_toList] at hx
+  simp only [enter, List.mem_map] at hx
   obtain ⟨eff, heff, rfl⟩ := hx
   exact MachineV.reach_effectAt P m hm.effect.used key st records now eff heff
 
@@ -229,7 +229,7 @@ theorem mem_reactMachines_effs {r e : Ty} (T : List TypeDecl) (records : r.den0)
 theorem enter_from {m : MachineV v.records v.event} (hm : m ∈ v.machines) (records : v.records.den0)
     (now : Int) (key : m.key.den0) (st : m.state.den0) : EffsFrom v (enter m records now key st).2 := by
   intro x hx
-  simp only [enter, List.mem_map, Option.mem_toList] at hx
+  simp only [enter, List.mem_map] at hx
   obtain ⟨eff, heff, rfl⟩ := hx
   exact machine_from hm key (MachineV.reach_effectAt _ m (fun _ h => h) key st records now eff heff)
 
@@ -480,8 +480,8 @@ theorem fire_inv (hm : ∀ m ∈ v.machines, m.Reach P) (s : State v) (hs : Inv 
     {r : State v × List (Sender × EffectV v.event)} :
     fire s t = some r → Inv P r.1 ∧ EffsReach P r.2 ∧ EffsFrom v r.2 := by
   intro h
+  have hfx := mem_fire_eff h
   obtain ⟨x, hx, rfl⟩ := Option.map_eq_some_iff.1 h
-  obtain ⟨-, -, hfx⟩ := fireSel_some s.records s.now _ (TimerRef.sel_one t) s.machines hx
   refine ⟨⟨hs.below, hs.nodup, hs.reach, hs.shaped⟩, fun y hy => ?_, fun y hy => ?_⟩
   · obtain ⟨ms, hms, k, st, hy⟩ := hfx y hy
     exact enter_reach ms.1 (hm _ (PerMachine.fst_mem hms)) _ _ _ _ y hy

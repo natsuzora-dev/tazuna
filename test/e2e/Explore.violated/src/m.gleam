@@ -318,7 +318,7 @@ fn alarm() -> tazuna.Machine(AlarmRecords, AlarmEvent, Int, Phase) {
       },
       firing: tazuna.late_by_at_most(duration.milliseconds(0)),
     ),
-    effect: fn(_ctx) { None },
+    effect: fn(_ctx) { [] },
     invariants: fn(_ctx) { [] },
   )
 }
@@ -537,15 +537,14 @@ fn replier() -> tazuna.Machine(ReplyRecords, ReplyEvent, Int, Reply) {
     ),
     effect: fn(ctx: tazuna.MachineContext(ReplyRecords, Int, Reply)) {
       case ctx.state {
-        Replying ->
-          Some(
-            tazuna.send_command(
-              command: reply(),
-              input: ctx.key,
-              on_answer: fn(_answer) { [] },
-            ),
-          )
-        Pending -> None
+        Replying -> [
+          tazuna.send_command(
+            command: reply(),
+            input: ctx.key,
+            on_answer: fn(_answer) { [] },
+          ),
+        ]
+        Pending -> []
       }
     },
     invariants: fn(_ctx) { [] },

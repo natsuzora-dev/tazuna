@@ -591,7 +591,7 @@ theorem enter_machine {m : MachineV v.records v.event} (records : v.records.den0
       ∀ h : m.state.isData = true, Ok j (· ∈ ns) m.state (Ty.up _ h st)) :
     EffsReach (m.liveSites false) (enter m records now key st).2 := by
   intro x hx
-  simp only [enter, List.mem_map, Option.mem_toList] at hx
+  simp only [enter, List.mem_map] at hx
   obtain ⟨eff, heff, rfl⟩ := hx
   cases hen : m.enters with
   | none =>
@@ -673,46 +673,46 @@ theorem event_queueCo {C : List SiteId} (hC : ∀ m ∈ v.machines, ∀ s ∈ m.
 
 end
 
-/-- What a clock line's timer starts: one effect at most, of any machine's `effect`, in any state, as that function's
-code builds it, so no two wait together. -/
+/-- What a clock line's timer starts: the effects of one run of one machine's `effect`, in any state, as that
+function's code builds it. -/
 def _root_.Tazuna.Ir.machinesCo {r e : Ty} (ms : List (MachineV r e)) : Co :=
-  ⟨ms.flatMap fun m => (m.effect.co prelude.length (fun _ => true)).items, []⟩
+  ⟨ms.flatMap fun m => (m.effect.co prelude.length (fun _ => true)).items,
+    ms.flatMap fun m => (m.effect.co prelude.length (fun _ => true)).pairs⟩
 
-theorem effectAt_items {m : MachineV v.records v.event} (key : m.key.den0) (st : m.state.den0)
-    (records : v.records.den0) (now : Int) : ∀ eff ∈ m.effectAt key st records now, ∀ o, eff.own? = some o →
-      ∃ p, (o.site, p) ∈ (m.effect.co prelude.length (fun _ => true)).items ∧ o.Fits p := by
-  intro eff heff o ho
-  have h := (EffectFun.co_ok (i := prelude.length) (okV := fun _ => True) (ok := fun _ => true) (by decide)
+/-- An instance entering a state starts what its machine's `effect` reads off its code. -/
+theorem effectAt_co {m : MachineV v.records v.event} (key : m.key.den0) (st : m.state.den0)
+    (records : v.records.den0) (now : Int) :
+    CoOk (m.effect.co prelude.length (fun _ => true)) (m.effectAt key st records now) :=
+  (EffectFun.co_ok (i := prelude.length) (okV := fun _ => True) (ok := fun _ => true) (by decide)
     (fun _ => ⟨fun _ => rfl, fun _ => trivial⟩) m.effect (oks_true _ _)
-    (.inl (records, key, st, now, ()), ()) (oks_true _ _)).2 _ rfl _ rfl
-  exact h.1 eff (Option.mem_toList.2 heff) o ho
+    (.inl (records, key, st, now, ()), ()) (oks_true _ _)).1 _ rfl _ rfl
 
-/-- Every effect a clock line's timer starts is an effect a machine's `effect` starts. -/
-theorem fire_from (s : State v) (t : Option (TimerRef v)) {r : State v × List (Sender × EffectV v.event)} :
-    fire s t = some r → ∀ x ∈ r.2, ∃ m ∈ v.machines, ∃ key st records now, x.2 ∈ m.effectAt key st records now :=
-  fun h x hx => by
-    obtain ⟨ms, hms, k, st, hx⟩ := (mem_fire_effs h).2 x hx
-    simp only [enter, List.mem_map, Option.mem_toList] at hx
-    obtain ⟨eff, heff, rfl⟩ := hx
-    exact ⟨ms.1, PerMachine.fst_mem hms, k, st, _, _, heff⟩
-
-/-- The cascade of a clock line starts with effects as `machinesCo` reads them: at most one. -/
+/-- The cascade of a clock line starts with effects as `machinesCo` reads them: those of one instance entering a
+state. -/
 theorem clock_queueCo {C : List SiteId}
     (s : State v) (t : Option (TimerRef v)) {s' : State v} {effs : List (Sender × EffectV v.event)}
     (hf : fire s t = some (s', effs)) {a : Acc v} (h : start { state := s' } effs = .ok a) :
     QueueCo C (machinesCo v.machines) a := by
   have hown : a.own = effs.filterMap (·.2.own?) := by rw [start_own_eq _ _ h, List.nil_append]
+  rcases mem_fire_effs hf with h0 | ⟨sm, hsm, k, st, he⟩
+  · simp only at h0
+    unfold QueueCo
+    rw [hown, h0]
+    exact ⟨fun o ho => (by cases ho), .nil⟩
+  have hco := effectAt_co (m := sm.1) k st s.records s.now
+  have hm := PerMachine.fst_mem hsm
+  simp only [enter] at he
+  unfold QueueCo
+  rw [hown, he, List.filterMap_map]
   refine ⟨fun o ho => .inr ?_, ?_⟩
-  · rw [hown] at ho
-    obtain ⟨x, hx, ho⟩ := List.mem_filterMap.1 ho
-    obtain ⟨m, hm, key, st, records, now, heff⟩ := fire_from s t hf x hx
-    obtain ⟨p, hp, hfit⟩ := effectAt_items key st records now x.2 heff o ho
-    exact ⟨p, List.mem_flatMap.2 ⟨m, hm, hp⟩, hfit⟩
-  · have hlen : a.own.length ≤ 1 := by
-      rw [hown]; exact Nat.le_trans (List.length_filterMap_le _ _) (mem_fire_effs hf).1
-    match ho : a.own, hlen with
-    | [], _ => exact .nil
-    | [_], _ => exact List.pairwise_singleton _ _
+  · obtain ⟨x, hx, ho⟩ := List.mem_filterMap.1 ho
+    obtain ⟨p, hp, hfit⟩ := hco.1 x hx o ho
+    exact ⟨p, List.mem_flatMap.2 ⟨sm.1, hm, hp⟩, hfit⟩
+  · rw [List.pairwise_filterMap]
+    refine hco.2.imp fun hr o1 ho1 o2 ho2 => .inr (.inr ?_)
+    rcases hr o1 o2 ho1 ho2 with hp | hp
+    · exact .inl (List.mem_flatMap.2 ⟨sm.1, hm, hp⟩)
+    · exact .inr (List.mem_flatMap.2 ⟨sm.1, hm, hp⟩)
 
 section
 variable {i : Nat} {okV : Nat → Prop} {ok : Nat → Bool} {P : List AnySite}

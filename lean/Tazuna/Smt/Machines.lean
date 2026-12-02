@@ -76,26 +76,32 @@ structure MachineEnv (L : Layout) {r e : Ty} (m : MachineV r e) where
   dk : Nat
   nk : Nat
   hk : L.find? (.tuple [m.key]) = some (dk, nk)
+  dL : Nat
+  nL : Nat
+  dtL : Nat
+  hL : collD L (.list (.dsl .effect [e])) [.dsl .effect [e]] = .ok (dL, nL, dtL)
 
 /-- The machine's environment in the layout. -/
 def MachineEnv.of (L : Layout) {r e : Ty} (m : MachineV r e) : Except Refusal (MachineEnv L m) :=
   match hT : collD L m.table [m.key, m.state], hn : L.find? (Ty.next m.state), hb : collD L (.bag m.key) [m.key],
     hsdflt : defaultT L m.state, hkdflt : defaultT L m.key, hto : L.find? (Ty.option (Ty.timer m.state)),
-    htm : L.find? (Ty.timer m.state), hk : L.find? (.tuple [m.key]) with
+    htm : L.find? (Ty.timer m.state), hk : L.find? (.tuple [m.key]),
+    hL : collD L (.list (.dsl .effect [e])) [.dsl .effect [e]] with
   | .ok (dd, n, dt), some (dn, nn), .ok (db, nb, dtb), some sdflt, some kdflt, some (dto, nto), some (dtm, ntm),
-    some (dk, nk) =>
+    some (dk, nk), .ok (dL, nL, dtL) =>
     if hslots : nb ≤ n then
       .ok ⟨dd, n, dt, hT, dn, nn, hn, db, nb, dtb, hb, hslots, sdflt, hsdflt, kdflt, hkdflt, dto, nto, hto, dtm, ntm, htm,
-        dk, nk, hk⟩
+        dk, nk, hk, dL, nL, dtL, hL⟩
     else .error (.layout (.instanceSlots m.table))
-  | .error r, _, _, _, _, _, _, _ => .error r
-  | _, none, _, _, _, _, _, _ => .error (lacks (Ty.next m.state))
-  | _, _, .error r, _, _, _, _, _ => .error r
-  | _, _, _, none, _, _, _, _ => .error (lacks m.state)
-  | _, _, _, _, none, _, _, _ => .error (lacks m.key)
-  | _, _, _, _, _, none, _, _ => .error (lacks (Ty.option (Ty.timer m.state)))
-  | _, _, _, _, _, _, none, _ => .error (lacks (Ty.timer m.state))
-  | _, _, _, _, _, _, _, none => .error (lacks (.tuple [m.key]))
+  | .error r, _, _, _, _, _, _, _, _ => .error r
+  | _, none, _, _, _, _, _, _, _ => .error (lacks (Ty.next m.state))
+  | _, _, .error r, _, _, _, _, _, _ => .error r
+  | _, _, _, none, _, _, _, _, _ => .error (lacks m.state)
+  | _, _, _, _, none, _, _, _, _ => .error (lacks m.key)
+  | _, _, _, _, _, none, _, _, _ => .error (lacks (Ty.option (Ty.timer m.state)))
+  | _, _, _, _, _, _, none, _, _ => .error (lacks (Ty.timer m.state))
+  | _, _, _, _, _, _, _, none, _ => .error (lacks (.tuple [m.key]))
+  | _, _, _, _, _, _, _, _, .error r => .error r
 
 section
 variable (L : Layout) (T : List TypeDecl) {r e : Ty}
@@ -131,7 +137,7 @@ def encodeInstInvariants (m : MachineV r e) (me : MachineEnv L m)
 structure ReactCode (m : MachineV r e) where
   instances : Code (Ty.fn [r] (.bag m.key))
   on : Code (Ty.fn [Ty.machineCtx r m.key m.state, e] (Ty.next m.state))
-  effect : Code (Ty.fn [Ty.machineCtx r m.key m.state] (Ty.option (.dsl .effect [e])))
+  effect : Code (Ty.fn [Ty.machineCtx r m.key m.state] (.list (.dsl .effect [e])))
 
 /-- A machine's reaction codes, from the sources it keeps, with their condition. -/
 def ReactCode.of (m : MachineV r e) : Except Refusal (ReactCode m × Term) := do
@@ -155,11 +161,11 @@ def hitAt (m : MachineV r e) (kc : Code m.key) : InstSlot → Except Refusal (Te
   | ⟨g, key, entry⟩ => do
     pure (g, ← eqCode L m.key (← Code.ofDataE m.key key) kc, entry)
 
-/-- The new table's slot for one slot of the instances bag, the effect it starts, and its condition: flagged by
-`first`, it holds the key and the state of the instance after the event. The effect is the `effect` code's option
-where the instance enters a state (it starts, or `on` gives Enter), else `noneT`. -/
+/-- The new table's slot for one slot of the instances bag, the effects it starts, and its condition: flagged by
+`first`, it holds the key and the state of the instance after the event. The effects are the `effect` code's list
+where the instance enters a state (it starts, or `on` gives Enter), else `nilT`, the empty list. -/
 def reactAt (m : MachineV r e) (rc : ReactCode m) (dn : Nat) (So : List InstSlot) (init : Term)
-    (dflt noneT records now : Term) (evc : Code e) : Slot 1 × Term → Except Refusal ((InstSlot × Term) × Term)
+    (dflt nilT records now : Term) (evc : Code e) : Slot 1 × Term → Except Refusal ((InstSlot × Term) × Term)
   | ((f, xs), first) => do
     let key := xs[0]
     let kc ← Code.ofDataE m.key key
@@ -174,18 +180,18 @@ def reactAt (m : MachineV r e) (rc : ReactCode m) (dn : Nat) (So : List InstSlot
     let entered := Term.or (.not found) (.is dn 1 ot)
     let (x, c2) ← rc.effect (nctx, ())
     let xt ← Code.dataTermE _ x
-    pure ((⟨first, key, st⟩, Term.share (.ite entered xt noneT)),
+    pure ((⟨first, key, st⟩, Term.share (.ite entered xt nilT)),
       Term.ite f (andT (.ite found c1 tt) (.ite entered c2 tt)) tt)
 
-/-- A slot of the keys a machine's instances start effects at: whether it holds an instance, its key, and the effect
-option the instance starts. -/
+/-- A slot of the keys a machine's instances start effects at: whether it holds an instance, its key, and the list
+of effects the instance starts. -/
 structure StartSlot where
   flag : Term
   key : Term
-  effect : Term
+  effects : Term
 
-/-- A start slot as a slot of width two: the key and the effect option. -/
-def StartSlot.slot (s : StartSlot) : Slot 2 := (s.flag, ⟨[s.key, s.effect], rfl⟩)
+/-- A start slot as a slot of width two: the key and the effect list. -/
+def StartSlot.slot (s : StartSlot) : Slot 2 := (s.flag, ⟨[s.key, s.effects], rfl⟩)
 
 /-- What a machine's reaction encodes: the new instance table, and per slot of the instances bag its start slot. -/
 structure ReactOut where
@@ -199,7 +205,7 @@ state it enters starts its effect), else one starts at `initial`. The bag has at
 table's slots, else the encoding is refused. -/
 def encodeReact (m : MachineV r e) (me : MachineEnv L m) (rc : ReactCode m) (tbl records now ev : Term) :
     Except Refusal (ReactOut × Term) := do
-  let (dopt, _) ← L.findE (Ty.option (.dsl .effect [e]))
+  let (nilT, _) ← listOf L (.dsl .effect [e]) []
   let rcd ← Code.ofDataE r records
   let evc ← Code.ofDataE e ev
   let (bag, c0) ← rc.instances (rcd, ())
@@ -208,7 +214,7 @@ def encodeReact (m : MachineV r e) (me : MachineEnv L m) (rc : ReactCode m) (tbl
   let So := instSlotsOf me.dd me.dt me.n tbl
   let init ← need (.limit (.slots m.state)) ((embedV L m.state (Ty.up _ m.state_data m.initial)).map Val.term)
   let firsts ← firstSlots L m.key [] SB
-  let slots ← (SB.zip firsts).mapM (reactAt L m rc me.dn So init me.sdflt (.ctor dopt 1 []) records now evc)
+  let slots ← (SB.zip firsts).mapM (reactAt L m rc me.dn So init me.sdflt nilT records now evc)
   let pad := List.replicate (me.n - me.nb) (⟨.bool false, me.kdflt, me.sdflt⟩ : InstSlot)
   pure (⟨slotsTerm me.dd me.dt ((slots.map (·.1.1) ++ pad).map InstSlot.slot),
       slots.map fun ((sl, x), _) => ⟨sl.flag, sl.key, x⟩⟩,

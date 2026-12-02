@@ -3,8 +3,8 @@ import Tazuna.Smt.Finish
 
 /-! A clock line's step. Time moves to the line's time, then the one timer the line names fires: every slot's timer is
 read off its state and the records (`timersAll`), and each machine's part (`encodeFire`) fires the slot whose key the
-line names where the line names that machine and the timer is due. Keys are distinct, so at most one slot fires and
-it starts at most one effect, which takes the step's next id (`roundStarts`). A line that moves time past a waiting
+line names where the line names that machine and the timer is due. Keys are distinct, so at most one slot fires, and
+its effects take the step's next ids in list order (`roundStarts`). A line that moves time past a waiting
 timer's deadline plus its machine's firing bound is refused (`timelyT`, from the slots `lateAll` finds past their
 bound), and so is a line that names a timer no slot holds due (`foundT`).
 
@@ -272,141 +272,99 @@ structure RoundStarts where
   owns : List OwnSlot
   ownsCount : Term
 
-/-- A round's start slots' requests and own commands and queries (`RoundStarts`). A round fires at most one
-instance, so every request slot takes the round's next id `nid` and every own slot the queue's first place, 0: a
-clock line starts with an empty queue. -/
+/-- A round's start slots' requests and own commands and queries (`RoundStarts`), each machine's from the id `nid` and
+the queue place `q` after the machines before it. A round fires at most one instance of a machine, so each of its
+start slots' lists starts at the machine's first id and place. -/
 def roundStarts (shs : List (PendingShape e)) (ds : List (String × ExternalDeclaredV)) (senv : StepEnv L shs) :
-    (ms : List (MachineV r e)) → PerMachine (MachineEnv L) ms → PerMachine (fun _ => List StartSlot) ms → (nid : Term) →
+    (ms : List (MachineV r e)) → PerMachine (MachineEnv L) ms → PerMachine (fun _ => List StartSlot) ms → (nid q : Term) →
     Except Refusal RoundStarts
-  | [], .nil, .nil, _ => pure ⟨[], .int 0, [], .int 0⟩
-  | m :: ms, .cons me mes, .cons st sts, nid => do
+  | [], .nil, .nil, _, _ => pure ⟨[], .int 0, [], .int 0⟩
+  | m :: ms, .cons me mes, .cons st sts, nid, q => do
     let js ← shapeIdxs shs ds ⟨[m.key], .machine m.name m.key⟩ (L.effectsOf e)
-    let sp := st.map (splitStart senv.dE (L.effectsOf e).length (L.ownsOf e).length senv.dopt)
-    let rq := if (L.ownsOf e).isEmpty then st else sp.map (·.1)
-    let oq := if (L.ownsOf e).isEmpty then [] else sp.map (·.2)
-    let rest ← roundStarts shs ds senv ms mes sts nid
-    pure ⟨entrySlots senv.dE senv.dP me.dk senv.pdflt js (rq.map (onceStart senv.dopt nid)) ++ rest.news,
-      .add (startCount senv.dopt rq) rest.newsCount, ownItems (oq.map (onceStart senv.dopt (.int 0))) ++ rest.owns,
-      .add (startCount senv.dopt oq) rest.ownsCount⟩
+    let SO := startParts L senv me js (fun _ => nid) (fun _ => q) st
+    let rest ← roundStarts shs ds senv ms mes sts (Term.share (.add nid (reqCount L senv me st)))
+      (Term.share (.add q (ownCount L senv me st)))
+    pure ⟨SO.1 ++ rest.news, .add (reqCount L senv me st) rest.newsCount, SO.2 ++ rest.owns,
+      .add (ownCount L senv me st) rest.ownsCount⟩
 
 end
 
 section
 variable {L : Layout} {T : List TypeDecl} {M : Model} {v : ServiceV}
 
-/-- A machine's own start slots where they start at most one effect: each flagged slot holds it at the queue place
-`q0`. -/
-theorem own_once (m : MachineV v.records v.event) {dopt nopt : Nat}
-    (hopt : L.find? (Ty.option (.dsl .effect [v.event])) = some (dopt, nopt)) {ws : List StartSlot}
-    {effs : List (Sender × EffectV v.event)} (h : StartSlots M L T m ws effs) (hone : effs.length ≤ 1) {q : Term}
-    {q0 : Nat} (hq : q.denote M = .int (q0 : Int)) :
-    (startCount dopt ws).denote M = .int effs.length ∧
-      OwnRelE M L (ownItems (ws.map (onceStart dopt q))) (effs.map (·.2)) q0 := by
-  obtain ⟨α, κ, F, E, items, svX, hX, hh, hEp, -, rfl⟩ := h
-  have hcount := startCount_den m hopt κ F hX hh hEp
-  obtain ⟨svS, ys, hS', hyp, hy⟩ := once_starts m hopt κ F hX hh hEp hone hq
-  refine ⟨hcount, ?_⟩
-  obtain ⟨sv', zs, h1, -, h3, h4, h5⟩ := mapView_den (M := M) (Q := fun (y : (Sender × EffectV v.event) × Nat) z =>
-    z = (y.1.2, y.2)) (E' := EOwn L v.event) RankedStart.slot OwnSlot.slot (fun s => ⟨s.flag, s.id, s.effect⟩)
-    (fun _ => rfl) (by
-      rintro ⟨⟨snd, eff⟩, id⟩ ⟨f, a, b, c⟩ ⟨k, zk, zx, hvs, -, -, hzx⟩
-      simp only [RankedStart.slot, Term.denotes, List.cons.injEq, and_true] at hvs
-      exact ⟨(eff, id), ⟨zx, by simp [OwnSlot.slot, Term.denotes, hvs.1, hvs.2.2], hzx⟩, rfl⟩) hS' hy
-  have key : ∀ (ys : List ((Sender × EffectV v.event) × Nat)) (zs : List (EffectV v.event × Nat)),
-      Forall2 (fun y z => z = (y.1.2, y.2)) ys zs → zs = ys.map fun y => (y.1.2, y.2) := by
-    intro ys zs h
-    induction ys generalizing zs with
-    | nil => cases zs <;> simp_all [Forall2]
-    | cons y ys ih => match zs, h with
-      | z :: zs, ⟨hz, h⟩ => simp [hz, ih zs h]
-  refine ⟨sv', zs, by simpa [ownItems, List.map_map, Function.comp_def] using h1, h3, h4, ?_⟩
-  rw [key ys zs h5, List.zipIdx_map]
-  exact hyp.map _
-
-/-- T2 for a round's start slots: where they start at most one effect in all, the pending slots hold, where flagged,
-the request for it at the id `nid`, the own slots the own command or query at the place 0, and the count terms
-denote how many of each there are. -/
+/-- T2 for a round's start slots: where each machine fires at most one instance, the pending slots hold, where
+flagged, the requests they start at the ids from `n0`, the own slots the own commands and queries at the places from
+`q0`, and the count terms denote how many of each there are. -/
 theorem roundStarts_rel {P : List AnySite} (hP : SitesUnique P) {shs : List (PendingShape v.event)}
-    (hshs : ∀ sh ∈ shs, sh.InSites P) {ds : List (String × ExternalDeclaredV)}
-    (senv : StepEnv L shs) {nid : Term} {n0 : Nat} (hn : nid.denote M = .int n0) :
-    (ms : List (MachineV v.records v.event)) → (mes : PerMachine (MachineEnv L) ms) → (sts : PerMachine (fun _ => List StartSlot) ms) →
-    (effss : PerMachine (fun _ => List (Sender × EffectV v.event)) ms) → StartsRel M L T ms sts effss →
-    effss.toList.flatten.length ≤ 1 → (∀ x ∈ effss.toList.flatten, x.2.Reach P) →
-    (∀ x ∈ effss.toList.flatten, ShapedFrom shs ds x.1 x.2) →
+    (hshs : ∀ sh ∈ shs, sh.InSites P) {ds : List (String × ExternalDeclaredV)} (senv : StepEnv L shs) :
+    (ms : List (MachineV v.records v.event)) → (mes : PerMachine (MachineEnv L) ms) →
+    (sts : PerMachine (fun _ => List StartSlot) ms) →
+    (effss : PerMachine (fun _ => List (Sender × EffectV v.event)) ms) → StartsRel M L T true ms sts effss →
+    (∀ x ∈ effss.toList.flatten, x.2.Reach P) → (∀ x ∈ effss.toList.flatten, ShapedFrom shs ds x.1 x.2) →
+    {nid q : Term} → {n0 q0 : Nat} → nid.denote M = .int n0 → q.denote M = .int q0 →
     {news : List PendingSlot} → {cnt : Term} → {owns : List OwnSlot} → {ocnt : Term} →
-    roundStarts L shs ds senv ms mes sts nid = .ok ⟨news, cnt, owns, ocnt⟩ →
+    roundStarts L shs ds senv ms mes sts nid q = .ok ⟨news, cnt, owns, ocnt⟩ →
     cnt.denote M = .int (Step.reqsOf effss.toList.flatten).length ∧
       NewsRel M L shs ds news (Step.reqsOf effss.toList.flatten) n0 ∧
       ocnt.denote M = .int (Step.queuedOf effss.toList.flatten).length ∧
-      OwnRel M L owns (Step.queuedOf effss.toList.flatten) 0
-  | [], .nil, .nil, .nil, _, _, _, _, news, cnt, owns, ocnt, henc => by
+      OwnRel M L owns (Step.queuedOf effss.toList.flatten) q0
+  | [], .nil, .nil, .nil, _, _, _, _, _, _, _, _, _, news, cnt, owns, ocnt, henc => by
     simp only [roundStarts, pure, Except.pure, Except.ok.injEq, RoundStarts.mk.injEq] at henc
     obtain ⟨rfl, rfl, rfl, rfl⟩ := henc
-    exact ⟨rfl, ⟨[], [], trivial, by simp, by simp [Holds2, occupied, Forall2], [], by simp, trivial⟩, rfl, ownRel_nil 0⟩
-  | m :: ms, .cons me mes, .cons st sts, .cons effs effss, ⟨hst, hrest⟩, hone, hreach, hshaped, news, cnt, owns, ocnt,
-    henc => by
-    obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, dk, nk, h1⟩ := me
+    exact ⟨rfl, ⟨[], [], trivial, by simp, by simp [Holds2, occupied, Forall2], [], by simp, trivial⟩, rfl, ownRel_nil _⟩
+  | m :: ms, .cons me mes, .cons st sts, .cons effs effss, ⟨hst, hrest⟩, hreach, hshaped, nid, q, n0, q0, hn, hq, news,
+    cnt, owns, ocnt, henc => by
     obtain ⟨js, h2, henc⟩ := bind_ok.1 henc
     obtain ⟨⟨rest, k, orest, ko⟩, h3, henc⟩ := bind_ok.1 henc
     cases pure_ok.1 henc
-    rw [PerMachine.toList_cons, List.flatten_cons, List.length_append] at hone
-    have hparts : StartSlots M L T m (if (L.ownsOf v.event).isEmpty then st else (st.map
-          (splitStart senv.dE (L.effectsOf v.event).length (L.ownsOf v.event).length senv.dopt)).map (·.1)) (Step.reqsOf effs) ∧
-        (startCount senv.dopt (if (L.ownsOf v.event).isEmpty then [] else (st.map
-          (splitStart senv.dE (L.effectsOf v.event).length (L.ownsOf v.event).length senv.dopt)).map (·.2))).denote M =
-          .int (Step.queuedOf effs).length ∧
-        OwnRel M L (ownItems ((if (L.ownsOf v.event).isEmpty then [] else (st.map
-          (splitStart senv.dE (L.effectsOf v.event).length (L.ownsOf v.event).length senv.dopt)).map (·.2)).map
-          (onceStart senv.dopt (.int 0)))) (Step.queuedOf effs) 0 := by
-      by_cases ho : (L.ownsOf v.event).isEmpty
-      · have hall := startSlots_requests (List.isEmpty_iff.1 ho) m hst
-        have hr : Step.reqsOf effs = effs := List.filter_eq_self.2 hall
-        have hq0 : Step.queuedOf effs = [] := Step.queuedOf_eq_nil hall
-        simp only [ho, ↓reduceIte]
-        rw [hr, hq0]
-        exact ⟨hst, rfl, ownRel_nil 0⟩
-      · simp only [ho, Bool.false_eq_true, ↓reduceIte]
-        obtain ⟨hreq, hown⟩ := startSlots_split senv.hE senv.hopt m hst
-        have hlen : (effs.filter (!·.2.isRequest)).length ≤ 1 :=
-          Nat.le_trans (List.length_filter_le _ _) (by omega)
-        obtain ⟨hcO, hO⟩ := own_once m senv.hopt (by simpa only [List.map_map, Function.comp_def] using hown) hlen (q := .int 0) (q0 := 0) rfl
-        refine ⟨by simpa only [List.map_map, Function.comp_def] using hreq, ?_, ?_⟩
-        · simpa only [List.map_map, Function.comp_def, Step.length_queuedOf] using hcO
-        · unfold OwnRel; rw [Step.queuedOf_effect]; simpa only [List.map_map, Function.comp_def] using hO
-    obtain ⟨hR, hcO, hO⟩ := hparts
-    obtain ⟨α, κ, F, E, items, svX, hX, hh, hEp, _, heffs⟩ := hR
-    have hcount := startCount_den m senv.hopt κ F hX hh hEp
-    have hreqlen : (Step.reqsOf effs).length ≤ 1 := Nat.le_trans (List.length_filter_le _ _) (by omega)
-    obtain ⟨svS, ys, hS, hyp, hy⟩ := once_starts m senv.hopt κ F hX hh hEp (heffs ▸ hreqlen) hn
-    rw [← heffs] at hyp hcount
-    have hmem : ∀ x ∈ ys, x.1 ∈ Step.reqsOf effs := fun x hx => List.fst_mem_of_mem_zipIdx (hyp.mem_iff.1 hx)
-    have hr : ∀ x ∈ ys, x.1.2.Reach P := fun x hx => hreach x.1 (by simp [(List.mem_filter.1 (hmem x hx)).1])
-    have hrq : ∀ x ∈ ys, x.1.2.isRequest = true := fun x hx => (List.mem_filter.1 (hmem x hx)).2
-    have hat : ∀ x ∈ ys, ShapedFrom shs ds x.1.1 x.1.2 :=
-      fun x hx => hshaped x.1 (by simp [(List.mem_filter.1 (hmem x hx)).1])
-    obtain ⟨sv1, zs1, hS1, -, hw1, hh1, hq1⟩ :=
-      entrySlots_rel hP m hshs h2 senv.hE senv.hPE h1 senv.pdflt hS hy hr hat hrq
-    obtain ⟨hk, hnews, hko, hown⟩ := roundStarts_rel hP hshs senv hn ms mes sts effss hrest (by omega)
-      (fun x h => hreach x (by simp [h])) (fun x h => hshaped x (by simp [h])) h3
-    have hor : effs.length = 0 ∨ effss.toList.flatten.length = 0 := by omega
-    simp only [Step.reqsOf, Step.queuedOf, PerMachine.toList_cons, List.flatten_cons, List.filter_append,
-      List.filterMap_append, List.length_append] at hk hnews hko hown ⊢
-    refine ⟨?_, ?_, ?_, ?_⟩
-    · simp only [Term.denote, hcount, hk, Val.toInt]; push_cast; rfl
-    · have h1 : NewsRel M L shs ds _ (Step.reqsOf effs) n0 := ⟨sv1, zs1, hS1, hw1, hh1, ys, hyp, hq1⟩
-      obtain ⟨a, b, c, d, e, f, g, h⟩ := hnews
-      rcases hor with h0 | h0
-      · rw [List.length_eq_zero_iff.1 h0] at h1 ⊢
-        exact newsRel_append h1 ⟨a, b, c, d, e, f, g, h⟩
-      · rw [List.length_eq_zero_iff.1 h0] at g ⊢
-        exact newsRel_append h1 ⟨a, b, c, d, e, f, g, h⟩
-    · simp only [Term.denote, hcO, hko, Val.toInt]; push_cast; rfl
-    · rcases hor with h0 | h0
-      · rw [List.length_eq_zero_iff.1 h0] at hO ⊢
-        exact ownRel_append hO (by simpa using hown)
-      · rw [List.length_eq_zero_iff.1 h0] at hown ⊢
-        obtain ⟨a, b, c, d, e, f⟩ := hown
-        exact ownRel_append hO ⟨a, b, c, d, e, by simpa using f⟩
+    obtain ⟨α, κ, F, E, items, svX, hX, hh, hEp, -, hone, rfl⟩ := hst
+    have hsent : ∀ a ∈ E, ∀ x ∈ F a, x.Reach P ∧ ShapedFrom shs ds (.machine m.name ⟨m.key, κ a⟩) x := by
+      intro a ha x hx
+      have hmem : (Sender.machine m.name ⟨m.key, κ a⟩, x) ∈ items.flatMap (sentList m κ F) :=
+        List.mem_flatMap.2 ⟨a, hEp.mem_iff.1 ha, List.mem_map.2 ⟨x, hx, rfl⟩⟩
+      exact ⟨hreach _ (by rw [PerMachine.toList_cons, List.flatten_cons]; exact List.mem_append_left _ hmem),
+        hshaped _ (by rw [PerMachine.toList_cons, List.flatten_cons]; exact List.mem_append_left _ hmem)⟩
+    obtain ⟨hnews, hown⟩ := slots_parts hP hshs senv m h2 me κ F (fun _ => nid) (fun _ => q) (fun _ => n0) (fun _ => q0)
+      st svX E hX hh hsent fun _ _ _ _ _ => ⟨hn, hq⟩
+    have hone' := hone rfl
+    have hpR : (E.flatMap fun a => (Step.reqsOf (sentList m κ F a)).zipIdx n0).Perm
+        ((Step.reqsOf (items.flatMap (sentList m κ F))).zipIdx n0) := by
+      rw [reqsOf_flatMap, zipIdx_once _ items (hone'.imp fun h => h.imp (fun h => by simp [sentList, h])
+        (fun h => by simp [sentList, h])) n0]
+      exact List.Perm.flatMap_right _ hEp
+    have hpO : (E.flatMap fun a => ((Step.queuedOf (sentList m κ F a)).map EffectV.own).zipIdx q0).Perm
+        (((Step.queuedOf (items.flatMap (sentList m κ F))).map EffectV.own).zipIdx q0) := by
+      rw [queuedOf_flatMap, zipIdx_once _ items (hone'.imp fun h => h.imp (fun h => by simp [sentList, h])
+        (fun h => by simp [sentList, h])) q0]
+      exact List.Perm.flatMap_right _ hEp
+    have hN := newsAt_perm hnews hpR
+    have hO := ownAt_perm hown hpO
+    obtain ⟨hsumR, hsumO⟩ := counts_den senv m me κ F hX hh
+    have hlenR : (E.map fun a => (Step.reqsOf (sentList m κ F a)).length).sum =
+        (Step.reqsOf (items.flatMap (sentList m κ F))).length := by
+      rw [(hEp.map _).sum_nat, reqsOf_flatMap, length_flatMap']
+    have hlenO : (E.map fun a => (Step.queuedOf (sentList m κ F a)).length).sum =
+        (Step.queuedOf (items.flatMap (sentList m κ F))).length := by
+      rw [(hEp.map _).sum_nat, ← List.length_map (f := EffectV.own), queuedOf_flatMap, length_flatMap']
+      simp
+    rw [hlenR] at hsumR; rw [hlenO] at hsumO
+    have hn' : (Term.share (.add nid (reqCount L senv me st))).denote M =
+        .int ((n0 + (Step.reqsOf (items.flatMap (sentList m κ F))).length : Nat) : Int) := by
+      simp only [Term.denote_share, Term.denote, hn, hsumR, Val.toInt]; push_cast; rfl
+    have hq' : (Term.share (.add q (ownCount L senv me st))).denote M =
+        .int ((q0 + (Step.queuedOf (items.flatMap (sentList m κ F))).length : Nat) : Int) := by
+      simp only [Term.denote_share, Term.denote, hq, hsumO, Val.toInt]; push_cast; rfl
+    obtain ⟨hk, hnews2, hko, hown2⟩ := roundStarts_rel hP hshs senv ms mes sts effss hrest
+      (fun x h => hreach x (by simp [h])) (fun x h => hshaped x (by simp [h])) hn' hq' h3
+    have hfl : ∀ effs effs' : List (Sender × EffectV v.event),
+        Step.reqsOf (effs ++ effs') = Step.reqsOf effs ++ Step.reqsOf effs' ∧
+        Step.queuedOf (effs ++ effs') = Step.queuedOf effs ++ Step.queuedOf effs' := fun _ _ => by
+      simp [Step.reqsOf, Step.queuedOf, List.filter_append, List.filterMap_append]
+    try rw [PerMachine.toList_cons, List.flatten_cons]
+    rw [(hfl _ _).1, (hfl _ _).2]
+    refine ⟨?_, newsRel_append hN hnews2, ?_, ownRel_append hO hown2⟩
+    · simp only [Term.denote, hsumR, hk, Val.toInt, List.length_append]; push_cast; rfl
+    · simp only [Term.denote, hsumO, hko, Val.toInt, List.length_append]; push_cast; rfl
 
 end
 
@@ -465,6 +423,7 @@ def encodeClock (P : List AnySite) (live : Option (List SiteId)) (v : ServiceV) 
   let lates := lateAll L v.machines senv.machines tmss time
   let (os, cf) ← encodeFires L v.machines senv.machines tmss sels S.records time
   let ⟨news, n, owns, no⟩ ← roundStarts L shs v.declared senv.toStepEnv v.machines senv.machines (os.map (·.starts)) S.nextId
+    (.int 0)
   let found := foundT v.machines os sels
   let ⟨fo, cfin, cfx⟩ ← encodeFinish L T P live v shs senv fin.apply fin.invariants time S.fresh S.pending
     ⟨S.records, os.map (·.table), .share (.add S.nextId n), news, owns, .share no, []⟩
@@ -569,7 +528,7 @@ theorem fires_encode (recs : v.records.den0) (tnow : Int) {records now : Term}
       match Step.fireSel recs tnow sel sms with
       | none => fb = false
       | some (sms', effs) => fb = true ∧ MachinesRel M L T ms (os.map (·.table)) sms' ∧
-          ∃ effss, StartsRel M L T ms (os.map (·.starts)) effss ∧ effss.toList.flatten = effs)
+          ∃ effss, StartsRel M L T true ms (os.map (·.starts)) effss ∧ effss.toList.flatten = effs)
   | [], .nil, .nil, .nil, _, _, .nil, _, .nil, .nil, _, os, c, henc => by
     simp only [encodeFires, pure, Except.pure, Except.ok.injEq, Prod.mk.injEq] at henc
     obtain ⟨rfl, rfl⟩ := henc
@@ -634,10 +593,11 @@ theorem fires_encode (recs : v.records.den0) (tnow : Int) {records now : Term}
         | some p =>
           obtain ⟨sms', effs⟩ := p
           rintro ⟨rfl, hrel, effss, hst, hfl⟩
-          refine ⟨rfl, ⟨⟨tbl', ht', ?_⟩, hrel⟩, .cons ((instancesOf T m tbl).flatMap fun a => (sentBy m Step.Instance.key
-            (fun i => firedOpt m recs tnow (Step.firesOpt m recs tnow k? i) i) a).toList) effss,
+          refine ⟨rfl, ⟨⟨tbl', ht', ?_⟩, hrel⟩, .cons ((instancesOf T m tbl).flatMap (sentList m Step.Instance.key
+            fun i => firedList m recs tnow (Step.firesOpt m recs tnow k? i) i)) effss,
             ⟨⟨_, Step.Instance.key, _, E, _, svX, hX, hhX, hEp,
-            instancesOk_lt (T := T) m ho (instancesOf_ok (T := T) m tbl), rfl⟩, hst⟩, ?_⟩
+            instancesOk_lt (T := T) m ho (instancesOf_ok (T := T) m tbl),
+            fun _ => fired_once (T := T) m ho recs tnow k? (instancesOf_ok (T := T) m tbl), rfl⟩, hst⟩, ?_⟩
           · rw [hi']
           · rw [PerMachine.toList_cons, List.flatten_cons, hfl]
 
@@ -658,7 +618,7 @@ theorem clock_parts {P : List AnySite} (chk : Checked P T v)
     {os : PerMachine (fun _ => FireOut) v.machines} {cf : Term}
     (h1 : encodeFires L v.machines senv.machines tmss (selTerms tm) S.records st = .ok (os, cf))
     {news : List PendingSlot} {n : Term} {owns : List OwnSlot} {no : Term}
-    (h2 : roundStarts L shs v.declared senv.toStepEnv v.machines senv.machines (os.map (·.starts)) S.nextId =
+    (h2 : roundStarts L shs v.declared senv.toStepEnv v.machines senv.machines (os.map (·.starts)) S.nextId (.int 0) =
       .ok ⟨news, n, owns, no⟩)
     (hct : Holds M ct) (hcf : Holds M cf) :
     ∃ fb, (foundT v.machines os (selTerms tm)).denote M = .bool fb ∧
@@ -688,9 +648,8 @@ theorem clock_parts {P : List AnySite} (chk : Checked P T v)
       rw [hfire, hsel]; rfl
     have hinv0 : Step.Inv P ({ s with now := time } : State v) := hinv.congr rfl rfl
     obtain ⟨hinv', hreach, hfrom⟩ := Step.fire_inv chk.machines _ hinv0 t hf
-    obtain ⟨hcnt, hnews, hcntO, hown⟩ := roundStarts_rel chk.sites hshs senv.toStepEnv hR.nextId v.machines senv.machines _ effss
-      hst' (hfl ▸ (Step.mem_fire_effs hf).1) (fun x hx => hreach x (hfl ▸ hx))
-      (fun x hx => hshp x (hfrom x (hfl ▸ hx))) h2
+    obtain ⟨hcnt, hnews, hcntO, hown⟩ := roundStarts_rel chk.sites hshs senv.toStepEnv v.machines senv.machines _ effss
+      hst' (fun x hx => hreach x (hfl ▸ hx)) (fun x hx => hshp x (hfrom x (hfl ▸ hx))) hR.nextId (q0 := 0) rfl h2
     rw [hfl] at hcnt hnews hcntO hown
     have hnid : (Term.share (.add S.nextId n)).denote M =
         .int ((s.nextId + (Step.reqsOf effs).length : Nat) : Int) := by

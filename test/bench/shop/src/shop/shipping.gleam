@@ -338,29 +338,28 @@ fn booking() -> tazuna.Machine(Records, Event, Id, Booking) {
     effect: fn(ctx) {
       let order = ctx.key
       case table.get(ctx.records.shipments, order) {
-        Ok(shipment) ->
-          Some(
-            tazuna.request_command(
-              command: carrier.book(),
-              input: carrier.Parcel(
-                order: order,
-                address: shipment.address,
-                items: shipment.items,
-              ),
-              on_answer: fn(answer) {
-                case answer {
-                  Ok(label) -> [LabelIssued(order, label.tracking)]
-                  Error(carrier.Unserviceable) -> [
-                    BookingFailed(order, "address not served"),
-                  ]
-                  Error(carrier.CarrierBusy) -> [
-                    BookingFailed(order, "carrier busy"),
-                  ]
-                }
-              },
+        Ok(shipment) -> [
+          tazuna.request_command(
+            command: carrier.book(),
+            input: carrier.Parcel(
+              order: order,
+              address: shipment.address,
+              items: shipment.items,
             ),
-          )
-        Error(Nil) -> None
+            on_answer: fn(answer) {
+              case answer {
+                Ok(label) -> [LabelIssued(order, label.tracking)]
+                Error(carrier.Unserviceable) -> [
+                  BookingFailed(order, "address not served"),
+                ]
+                Error(carrier.CarrierBusy) -> [
+                  BookingFailed(order, "carrier busy"),
+                ]
+              }
+            },
+          ),
+        ]
+        Error(Nil) -> []
       }
     },
     invariants: fn(_ctx) { [] },
@@ -393,15 +392,14 @@ fn delivery_watch() -> tazuna.Machine(Records, Event, Id, Transit) {
     ),
     effect: fn(ctx) {
       case ctx.state {
-        InTransit -> None
-        Late ->
-          Some(
-            tazuna.send_command(
-              command: report_late(),
-              input: ctx.key,
-              on_answer: fn(_answer) { [] },
-            ),
-          )
+        InTransit -> []
+        Late -> [
+          tazuna.send_command(
+            command: report_late(),
+            input: ctx.key,
+            on_answer: fn(_answer) { [] },
+          ),
+        ]
       }
     },
     invariants: fn(ctx) {

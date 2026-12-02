@@ -109,10 +109,10 @@ def Fun.fn {t : Ty} (f : Fun t) : t.den0 := Ty.down t f.ht f.eval
 def EffectFun.apply {ps : List Ty} {r : Ty} (f : EffectFun ps r) (xs : (Ty.tuple ps).den0) : r.den :=
   f.eval (Ty.up _ f.hps xs)
 
-/-- The effect an instance of the machine starts on entering `st`. -/
+/-- The effects an instance of the machine starts on entering `st`. -/
 def MachineV.effectAt {r e : Ty} (m : MachineV r e) (key : m.key.den0) (st : m.state.den0) (records : r.den0)
-    (now : Int) : Option (EffectV e) :=
-  Ty.toOption (m.effect.apply (.inl (records, key, st, now, ()), ()))
+    (now : Int) : List (EffectV e) :=
+  m.effect.apply (.inl (records, key, st, now, ()), ())
 
 /-- The effects the reaction starts for the event `ev`. -/
 def ReactionV.effectsAt {r e : Ty} (x : ReactionV r e) (ev : e.den0) (records : r.den0) (now : Int) : List (EffectV e) :=

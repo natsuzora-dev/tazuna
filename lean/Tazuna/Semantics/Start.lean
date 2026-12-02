@@ -44,12 +44,6 @@ theorem length_queuedOf {e : Ty} (effs : List (Sender × EffectV e)) :
     (queuedOf effs).length = (effs.filter (!·.2.isRequest)).length := by
   simpa using congrArg List.length (queuedOf_effect effs)
 
-theorem queuedOf_eq_nil {e : Ty} {effs : List (Sender × EffectV e)} (h : ∀ x ∈ effs, x.2.isRequest = true) :
-    queuedOf effs = [] := by
-  have hl := length_queuedOf effs
-  rw [List.filter_eq_nil_iff.2 fun x hx => by simp [h x hx], List.length_nil] at hl
-  exact List.eq_nil_of_length_eq_zero hl
-
 /-- Starting effects writes the requests, which externals list, into the pending table at the next ids and sends
 them, and queues the own commands and queries, each in order. -/
 theorem start_requests (a : Acc v) : (effs : List (Sender × EffectV v.event)) → (ps : List (Pending v.event)) →

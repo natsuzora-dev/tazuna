@@ -509,7 +509,7 @@ theorem initState_ofService (c : CheckedSpec) {v : ServiceV} {bnd : BoundsV v.re
       · exact ⟨trivial, rfl⟩
       · exact ⟨hw1, sorted_of_embeddable _ hep⟩) (by simp))
   obtain ⟨tb, htb⟩ := Option.isSome_iff_exists.1 (tablesOf_isSome hL v.machines fun m hm =>
-    ⟨hs _ (by simp only [stepTys]; exact List.mem_append_left _ (List.mem_append_right _ (List.mem_map_of_mem hm))),
+    ⟨hs _ (table_mem_stepTys hm),
       sorted_of_embeddable _ (hms m hm).1⟩)
 
   simp [initState, hr, pendingTable, hq, htb]
@@ -577,7 +577,7 @@ theorem kindAvail {n : Nat} (inp : SymInput v (shapes v) n) (hu : ∀ t a b, inp
       obtain ⟨j, k⟩ := p
       have hk : Avail (Layout.ofService v bnd) (v.machines.get j).key := fun hs => by
         have ht := avail_stepTy (bnd := bnd) v (t := .tuple [(v.machines.get j).key])
-          (List.mem_append_right _ (List.mem_map_of_mem (f := fun m => Ty.tuple [m.key]) (List.get_mem _ j)))
+          (keyTuple_mem_stepTys (List.get_mem _ j))
         have hs' : (Ty.tuple [(v.machines.get j).key]).sorted = true := by
           simp only [Ty.sorted, Ty.sorteds, Bool.and_true]; exact hs
         exact (got_tuple ⟨ht hs', hs'⟩ _ (List.mem_singleton_self _)).1
@@ -749,7 +749,7 @@ theorem stateTys_avail (v : ServiceV) {bnd : BoundsV v.records} :
   · exact avail_int
   · exact avail_int
   · exact avail_stepTy v (by simp [stepTys])
-  · exact avail_stepTy v (List.mem_append_left _ (List.mem_append_right _ (List.mem_map_of_mem hm)))
+  · exact avail_stepTy v (table_mem_stepTys hm)
 
 section
 variable {L : Layout} {r e : Ty}
@@ -778,7 +778,7 @@ theorem stateContext_ofService (S : SymState v) : ∃ ctx, stateContext (Layout.
   have hs := stepTys_has (bnd := bnd) c.program.defs chk
   obtain ⟨c1, h1⟩ := Option.isSome_iff_exists.1 (namesT_isSome S.fresh v.records (hs _ (by simp [stepTys])) her S.records)
   obtain ⟨c2, h2⟩ := Option.isSome_iff_exists.1 (namesMachinesT_isSome S.fresh v.machines
-    (fun m hm => ⟨hs _ (by simp only [stepTys]; exact List.mem_append_left _ (List.mem_append_right _ (List.mem_map_of_mem hm))),
+    (fun m hm => ⟨hs _ (table_mem_stepTys hm),
       (hms m hm).1⟩) S.machines)
   unfold stateContext
   rw [hwf, hb]
@@ -849,7 +849,7 @@ theorem commuteQuestions_ofService (k1 k2 : OwnPlace (Layout.ofService v bnd) v.
   obtain ⟨⟨her, -⟩, hms, -, -, -⟩ := stateTysOk_iff.1 chk.stateTysOk
   have hs := stepTys_has (bnd := bnd) c.program.defs chk
   have heff : (Layout.ofService v bnd).Has (.dsl .effect [v.event]) :=
-    (hs (Ty.option (.dsl .effect [v.event])) (by simp [stepTys])).1.1.1
+    hs (.dsl .effect [v.event]) (by simp [stepTys])
   have hown : ∀ k : OwnPlace (Layout.ofService v bnd) v.event, ∀ t ∈ ((Layout.ofService v bnd).ownsOf v.event)[k].fields,
       Layout.HasWith (Layout.ofService v bnd) (fun _ _ => True) t := fun k t ht =>
     hasWiths_mem (hasWiths_of_mem heff.1 _ (List.mem_append_right _ (List.mem_map_of_mem (List.getElem_mem _)))) t ht

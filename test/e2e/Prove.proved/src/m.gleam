@@ -363,15 +363,14 @@ fn runner() -> tazuna.Machine(JobRecords, JobEvent, Int, JobPhase) {
     ),
     effect: fn(ctx: tazuna.MachineContext(JobRecords, Int, JobPhase)) {
       case ctx.state {
-        Running ->
-          Some(
-            tazuna.send_command(
-              command: run(),
-              input: ctx.key,
-              on_answer: fn(_answer) { [] },
-            ),
-          )
-        Due -> None
+        Running -> [
+          tazuna.send_command(
+            command: run(),
+            input: ctx.key,
+            on_answer: fn(_answer) { [] },
+          ),
+        ]
+        Due -> []
       }
     },
     invariants: fn(ctx: tazuna.MachineContext(JobRecords, Int, JobPhase)) {

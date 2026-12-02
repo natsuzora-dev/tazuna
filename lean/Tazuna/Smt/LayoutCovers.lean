@@ -170,17 +170,15 @@ theorem stepEnv_ofService {G : List Ty} (defs : Defs G) {T : List TypeDecl} {v :
     (hk : Checked defs.sites T v) :
     ∃ senv, StepEnv.of (Layout.ofService v bnd) (shapes v) = .ok senv := by
   have hs := stepTys_has (bnd := bnd) defs hk
-  have hoh : (Layout.ofService v bnd).Has (Ty.option (.dsl .effect [v.event])) := hs _ (by simp [stepTys])
-  have ho := find_of_has_option hoh
+  have hoh : (Layout.ofService v bnd).Has (.dsl .effect [v.event]) := hs _ (by simp [stepTys])
   have hp : (Layout.ofService v bnd).Has (pendingTable (shapes v)) := hs _ (by simp [stepTys])
-  obtain ⟨⟨dE, nE⟩, hE⟩ := Option.isSome_iff_exists.1 ho.1
-  obtain ⟨⟨dopt, nopt⟩, hopt⟩ := Option.isSome_iff_exists.1 ho.2
+  obtain ⟨⟨dE, nE⟩, hE⟩ := Option.isSome_iff_exists.1 hoh.2
   obtain ⟨⟨dP, nP⟩, hPE⟩ := Option.isSome_iff_exists.1 hp.2.1.2
   replace hPE : (Layout.ofService v bnd).find? (pendingEntry (shapes v)) = some (dP, nP) := hPE
   obtain ⟨⟨dT, nT, dtT⟩, hT⟩ := collD_of_has_table hp
   have hee := (stateTysOk_iff.1 hk.stateTysOk).2.2.2.2.1.1
   obtain ⟨dflt, hdflt⟩ := Option.isSome_iff_exists.1 (defaultT_isSome (t := .dsl .effect [v.event])
-    (sorted_ofService v) hoh.1.1.1 (by simpa [Ty.sorted] using sorted_of_embeddable _ hee))
+    (sorted_ofService v) hoh (by simpa [Ty.sorted] using sorted_of_embeddable _ hee))
   replace hdflt : effectDefault (Layout.ofService v bnd) v.event = some dflt := hdflt
   have hps : (pendingTable (shapes v)).sorted = true :=
     sorted_of_embeddable _ (embeddable_pending (stateTysOk_iff.1 hk.stateTysOk).2.2.1)

@@ -135,7 +135,7 @@ def evM : MachineV recordsT evT :=
     instances := .closed (.lam (.call (.prim .tableKeys [.int, .int] rfl) (.cons (.var .here) .nil))),
     initial := (0 : Int), on := .closed evOnE,
     timer := some ⟨.closed (.lam (.ctor (vs := [[Ty.timer .int], []]) ⟨1, by decide⟩ .nil)), .lateByAtMost 0⟩,
-    effect := .closed (.lam (.ctor (vs := [[Ty.dsl .effect [evT]], []]) ⟨1, by decide⟩ .nil)),
+    effect := .closed (.lam (.list .nil)),
     invariants := .closed evInvE }
 
 def evMSvc : ServiceV := { eventSvc with name := "em", machines := [evM] }
@@ -162,7 +162,7 @@ def insertSvc : ServiceV := { querySvc with apply := .closed insertE, invariants
 def doorM : MachineV recordsT .int :=
   { name := "door", key := .int, state := .int, instances := .closed (.lam (.call (.prim .tableKeys [.int, .int] rfl)
       (.cons (.var .here) .nil))), initial := (0 : Int), on := .closed (.lam (.ctor (vs := [[], [.int]]) ⟨0, by decide⟩ .nil)),
-    timer := some ⟨.closed (.lam (.ctor (vs := [[Ty.timer .int], []]) ⟨1, by decide⟩ .nil)), .lateByAtMost 0⟩, effect := .closed (.lam (.ctor (vs := [[Ty.dsl .effect [.int]], []]) ⟨1, by decide⟩ .nil)),
+    timer := some ⟨.closed (.lam (.ctor (vs := [[Ty.timer .int], []]) ⟨1, by decide⟩ .nil)), .lateByAtMost 0⟩, effect := .closed (.lam (.list .nil)),
     invariants := .closed (.lam (.list .nil)) }
 
 def effArgs : List Ty := [.int, .int, Ty.nil, Ty.nil]
@@ -201,7 +201,7 @@ def reactM : MachineV recordsT .int :=
 /-! Machines that start effects: `start` requests `send` with its key plus 1 on entering any state, `due` sets a
 timer 1000 ms after each state it enters and fires at most 20 ms late. -/
 
-def startEffectOf (st : Ty) : Expr [] [] (.fn [Ty.machineCtx recordsT .int st] (Ty.option (.dsl .effect [.int]))) :=
+def startEffectOf (st : Ty) : Expr [] [] (.fn [Ty.machineCtx recordsT .int st] (.list (.dsl .effect [.int]))) :=
   let ctx : Expr [] [Ty.machineCtx recordsT .int st] (Ty.machineCtx recordsT .int st) := .var .here
   let key : Expr [] [Ty.machineCtx recordsT .int st] .int := .field (ft := .int) "key" 1 (by simp) ctx
   let handle : Expr [] [Ty.machineCtx recordsT .int st] (.dsl .externalCommand [.int, Ty.nil, Ty.nil]) :=
@@ -211,9 +211,9 @@ def startEffectOf (st : Ty) : Expr [] [] (.fn [Ty.machineCtx recordsT .int st] (
     .close ⟨"m.f3", 7, ""⟩ (.cons key .nil) rfl rfl body
   let req : Expr [] [Ty.machineCtx recordsT .int st] (.dsl .effect [.int]) :=
     .call (.prim .requestCommand effArgs rfl) (.cons handle (.cons (.bin .add key (.int 1)) (.cons clo .nil)))
-  .lam (.ctor (vs := [[Ty.dsl .effect [.int]], []]) ⟨0, by decide⟩ (.cons req .nil))
+  .lam (.list (.cons req .nil))
 
-def startEffectE : Expr [] [] (.fn [invCtxT] (Ty.option (.dsl .effect [.int]))) := startEffectOf .int
+def startEffectE : Expr [] [] (.fn [invCtxT] (.list (.dsl .effect [.int]))) := startEffectOf .int
 
 def startM : MachineV recordsT .int := { reactM with name := "start", effect := .closed startEffectE }
 
@@ -434,7 +434,7 @@ in the service `c` without its reaction. -/
 
 def tickCtxT : Ty := Ty.machineCtx recordsT .int dueT
 
-def tickEffectE : Expr [] [] (.fn [tickCtxT] (Ty.option (.dsl .effect [.int]))) :=
+def tickEffectE : Expr [] [] (.fn [tickCtxT] (.list (.dsl .effect [.int]))) :=
   let ctx : Expr [] [tickCtxT] tickCtxT := .var .here
   let key : Expr [] [tickCtxT] .int := .field (ft := .int) "key" 1 (by simp) ctx
   let clo : Expr [] [tickCtxT] (.dsl .closure [.fn [Ty.result Ty.nil .str] (.list .int)]) :=
@@ -442,8 +442,7 @@ def tickEffectE : Expr [] [] (.fn [tickCtxT] (Ty.option (.dsl .effect [.int]))) 
   let put : Expr [] [tickCtxT] (.dsl .effect [.int]) :=
     .call (.prim .sendCommand [recordsT, .int, .str, .int, .str] rfl)
       (.cons putHandleE (.cons (.bin .add key (.int 10)) (.cons clo .nil)))
-  .lam (boolCase (.bin .lt key (.int 10)) (.ctor (vs := [[Ty.dsl .effect [.int]], []]) ⟨0, by decide⟩ (.cons put .nil))
-    (.ctor (vs := [[Ty.dsl .effect [.int]], []]) ⟨1, by decide⟩ .nil))
+  .lam (boolCase (.bin .lt key (.int 10)) (.list (.cons put .nil)) (.list .nil))
 
 def tickM : MachineV recordsT .int := { dueM with name := "tick", effect := .closed tickEffectE }
 

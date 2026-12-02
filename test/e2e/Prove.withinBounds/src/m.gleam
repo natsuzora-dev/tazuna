@@ -78,7 +78,7 @@ fn watch() -> tazuna.Machine(Records, Event, Int, Watch) {
     initial: Watching,
     on: fn(_ctx, _event) { tazuna.Stay },
     timers: tazuna.no_timers(),
-    effect: fn(_ctx) { None },
+    effect: fn(_ctx) { [] },
     invariants: fn(_ctx) { [] },
   )
 }

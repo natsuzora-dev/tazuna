@@ -96,7 +96,7 @@ def watch : MachineV .int .int :=
         (.cons (.ctor (vs := [[.point .ms], []]) ⟨0, by decide⟩ (.cons .bind .nil))
           (timerE (.var .here) (.tuple (.cons (.int 5) (.cons (someE (.var .here)) .nil))))
           (.cons (.ctor (vs := [[.point .ms], []]) ⟨1, by decide⟩ .nil) noTimerE .nil)) ⟨4, rfl⟩) noTimerE)),
-      .lateByAtMost 2⟩, effect := .closed (.lam (iteE (.bin (.eq rfl) (countE (mctxE "state" 2 (.var .here))) (.int 5)) (someE pingE) noneE)),
+      .lateByAtMost 2⟩, effect := .closed (.lam (iteE (.bin (.eq rfl) (countE (mctxE "state" 2 (.var .here))) (.int 5)) (.list (.cons pingE .nil)) (.list .nil))),
     invariants := .closed (.lam (.list .nil)) }
 
 private def addAccepts : Expr [] [] (Ty.fn [.int] Ty.rules) := .lam (ruleE "small" (.bin .lt (.var .here) (.int 100)))
@@ -250,7 +250,7 @@ private def rateE {Γ : List Ty} : Expr [] Γ (.dsl .effect [.int]) :=
       (.cons (.str (str! "eur")) (.cons (keptE 7 (.lam (.list (.cons (.var .here) .nil)))) .nil)))
 def asking : ServiceV :=
   { svc with machines := [{ watch with effect := .closed (.lam
-      (iteE (.bin (.eq rfl) (countE (mctxE "state" 2 (.var .here))) (.int 5)) (someE rateE) noneE)) }],
+      (iteE (.bin (.eq rfl) (countE (mctxE "state" 2 (.var .here))) (.int 5)) (.list (.cons rateE .nil)) (.list .nil))) }],
              declared := [("fx", .externalQuery "rate" .str .int (.closed (.lam (.list .nil))))] }
 def askingUntil : List (Input asking) :=
   [.command ⟨0, by decide⟩ (1 : Int) (5 : Int), .command ⟨0, by decide⟩ (1 : Int) (1 : Int),
@@ -277,7 +277,7 @@ private def askKeyE {Γ : List Ty} (key : Expr [] Γ .int) : Expr [] Γ (.dsl .e
       (.cons key (.cons (keptE 9 (.lam (.list .nil))) .nil)))
 def perKey : MachineV (.bag .int) .int :=
   { name := "perKey", key := .int, state := .int, instances := .closed (.lam (.var .here)), initial := (0 : Int),
-    on := .closed (.lam (enterE (.int 1))), timer := none, effect := .closed (.lam (someE (askKeyE (mctxE "key" 1 (.var .here))))),
+    on := .closed (.lam (enterE (.int 1))), timer := none, effect := .closed (.lam (.list (.cons (askKeyE (mctxE "key" 1 (.var .here))) .nil))),
     invariants := .closed (.lam (.list .nil)) }
 def keyed : ServiceV :=
   { name := "keyed", records := .bag .int, event := .int, caller := .int, init := ([] : List Int),

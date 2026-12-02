@@ -46,7 +46,7 @@ fn remind() -> tazuna.Machine(Records, Event, Int, Phase) {
       due: fn(_c: tazuna.TimerContext(Records, Int, Phase)) { None },
       firing: tazuna.late_by_at_most(duration.milliseconds(-1)),
     ),
-    effect: fn(_c: tazuna.MachineContext(Records, Int, Phase)) { None },
+    effect: fn(_c: tazuna.MachineContext(Records, Int, Phase)) { [] },
     invariants: fn(_c: tazuna.MachineContext(Records, Int, Phase)) { [] },
   )
 }

@@ -29,7 +29,7 @@ fn remind() -> tazuna.Machine(Records, Event, Int, Phase) {
       tazuna.Stay
     },
     timers: tazuna.no_timers(),
-    effect: fn(_c: tazuna.MachineContext(Records, Int, Phase)) { None },
+    effect: fn(_c: tazuna.MachineContext(Records, Int, Phase)) { [] },
     invariants: fn(_c: tazuna.MachineContext(Records, Int, Phase)) { [] },
   )
 }

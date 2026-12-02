@@ -344,15 +344,14 @@ fn sale_clock() -> tazuna.Machine(Records, Event, String, SalePhase) {
     ),
     effect: fn(ctx) {
       case ctx.state {
-        Running -> None
-        Over ->
-          Some(
-            tazuna.send_command(
-              command: end_sale(),
-              input: ctx.key,
-              on_answer: fn(_answer) { [] },
-            ),
-          )
+        Running -> []
+        Over -> [
+          tazuna.send_command(
+            command: end_sale(),
+            input: ctx.key,
+            on_answer: fn(_answer) { [] },
+          ),
+        ]
       }
     },
     invariants: fn(ctx) {

@@ -594,7 +594,7 @@ structure _root_.Tazuna.Ir.MachineV.Equi (m : MachineV r e) : Prop where
 
 theorem _root_.Tazuna.Ir.MachineV.Equi.effect {m : MachineV r e} (hm : m.Equi) (R : PBij) {xs ys}
     (h : Ty.rel0 R (.tuple [Ty.machineCtx r m.key m.state]) xs ys) :
-    Ty.relV R (Ty.option (.dsl .effect [e])) (m.effect.apply xs) (m.effect.apply ys) :=
+    Ty.relV R (.list (.dsl .effect [e])) (m.effect.apply xs) (m.effect.apply ys) :=
   EffectFun.apply_rel m.effect (hm.self R).effect h
 
 theorem toBool_rel {a b : Ty.bool.den0} (h : Ty.rel0 R Ty.bool a b) : Ty.toBool a = Ty.toBool b := h
@@ -638,16 +638,7 @@ theorem enter_rel {m : MachineV r e} (hm : m.Equi) {records records' : r.den0} (
   have hctx : Ty.rel0 R (.tuple [Ty.machineCtx r m.key m.state]) (.inl (records, k, st, now, ()), ())
       (.inl (records', k', st', now', ()), ()) := ⟨⟨hrec, hk, hst, hnow, trivial⟩, trivial⟩
   refine ⟨⟨hk, hst⟩, ?_⟩
-  have he := hm.effect R hctx
-  simp only [enter]
-  unfold MachineV.effectAt
-  revert he
-  generalize m.effect.apply (.inl (records, k, st, now, ()), ()) = x
-  generalize m.effect.apply (.inl (records', k', st', now', ()), ()) = y
-  intro he
-  match x, y, he with
-  | .inl (x, ()), .inl (y, ()), ⟨hxy, _⟩ => exact ⟨⟨.machine _ (.mk hk), hxy⟩, trivial⟩
-  | .inr _, .inr _, _ => trivial
+  exact forall2_map2 (fun _ _ h => ⟨.machine _ (.mk hk), h⟩) (hm.effect R hctx)
 
 theorem find_rel {m : MachineV r e} (hm : m.Equi) {l l' : List (Instance m)} (hl : Insts.Rel R l l')
     {k k' : m.key.den0} (hk : Ty.rel0 R m.key k k') :

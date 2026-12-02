@@ -65,11 +65,11 @@ theorem react_at_exact (m : MachineV r e) (hpl : m.key.plain = true) (rc : React
     (hS : SlotsDen M (So.map InstSlot.slot) sv) (hp : ys.Perm (Ty.up _ m.table_data tbl).1)
     (hh : Holds2 (ETab L m.key m.state) ys sv)
     {dn nn : Nat} (hdn : L.find? (Ty.next m.state) = some (dn, nn))
-    {init : Term} (hinit : RelV L m.state (Ty.up _ m.state_data m.initial) (init.denote M)) (dflt noneT : Term)
+    {init : Term} (hinit : RelV L m.state (Ty.up _ m.state_data m.initial) (init.denote M)) (dflt nilT : Term)
     {f first : Term} {xs : SlotItems 1} {zk : Val} (hf : f.denote M = .bool true) (hxs : Term.denotes M xs.1 = [zk])
     (k : m.key.den0) (hk : RelV L m.key (Ty.up _ m.key_data k) zk)
     {sl : InstSlot} {fx cj : Term}
-    (hg : reactAt L m rc dn So init dflt noneT records now evc ((f, xs), first) = .ok ((sl, fx), cj)) :
+    (hg : reactAt L m rc dn So init dflt nilT records now evc ((f, xs), first) = .ok ((sl, fx), cj)) :
     Holds M cj ↔ keyFits L.count m (instancesOf T m tbl) recs tnow ev k := by
   obtain ⟨kt, rfl⟩ := xs.one
   simp only [Term.denotes, List.cons.injEq, and_true] at hxs
@@ -239,8 +239,8 @@ theorem allT_slots_exact {α : Type} {E : α → List Val → Prop} {P : α → 
   | (_, _) :: _, (true, _) :: _, [], _, _, he, _ => by simp [Holds2, occupied, Forall2] at he
 
 theorem reactAt_cond (m : MachineV r e) {rc : ReactCode m} {dn : Nat} {So : List InstSlot} {init : Term}
-    {dflt noneT records now : Term} {evc : Code e} {f first : Term} {xs : SlotItems 1} {sl : InstSlot} {fx cj : Term}
-    (hg : reactAt L m rc dn So init dflt noneT records now evc ((f, xs), first) = .ok ((sl, fx), cj)) :
+    {dflt nilT records now : Term} {evc : Code e} {f first : Term} {xs : SlotItems 1} {sl : InstSlot} {fx cj : Term}
+    (hg : reactAt L m rc dn So init dflt nilT records now evc ((f, xs), first) = .ok ((sl, fx), cj)) :
     ∃ X, cj = .ite f X tt := by
   repeat obtain ⟨_, _, hg⟩ := bind_ok.1 hg
   cases pure_ok.1 hg
@@ -269,7 +269,7 @@ theorem react_exact (m : MachineV r e) (hpl : m.key.plain = true) {rc : ReactCod
   have hi := m.instances.code_fn g1 hc1
   have hon := m.on.code_fn g2 hc2
   obtain ⟨d, n, dt, h1, dn, nn, h3, db, nb, dtb, h8, _, dflt⟩ := me
-  obtain ⟨⟨dopt, nopt⟩, h3', henc⟩ := bind_ok.1 henc
+  obtain ⟨⟨nilT, cnil⟩, h3', henc⟩ := bind_ok.1 henc
   obtain ⟨rcd, h4, henc⟩ := bind_ok.1 henc
   obtain ⟨evc, h5, henc⟩ := bind_ok.1 henc
   obtain ⟨⟨bag, c0⟩, h6, henc⟩ := bind_ok.1 henc

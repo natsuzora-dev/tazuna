@@ -100,8 +100,8 @@ def KindCo.rel (c : KindCo) (s1 s2 : SiteId) : Bool :=
   s1 ∈ c.casc || s2 ∈ c.casc || (s1, s2) ∈ c.entry.pairs || (s2, s1) ∈ c.entry.pairs
 
 /-- What a step of the kind can have waiting together. An event line applies one event, so its reactions run once
-on it and start what `reactionsCo` reads off them; a clock line's timer starts at most one effect of the machines'
-`effect` functions, each as its code builds it (`machinesCo`); what the cascade's internal steps start is read off
+on it and start what `reactionsCo` reads off them; a clock line's timer starts the effects of one run of one
+machine's `effect`, as its code builds them (`machinesCo`); what the cascade's internal steps start is read off
 the events they can apply (`cascEvs`). None for any other kind, whose own effects may wait together in any number,
 with any input. -/
 def SymInput.co (P : List AnySite) (inp : SymInput v shs n) : Option KindCo := do

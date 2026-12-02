@@ -349,15 +349,14 @@ fn payment_deadline() -> tazuna.Machine(Records, Event, Id, Deadline) {
     ),
     effect: fn(ctx) {
       case ctx.state {
-        Open -> None
-        Expired ->
-          Some(
-            tazuna.send_command(
-              command: cancel_for(),
-              input: Cancellation(order: ctx.key, reason: "not paid in time"),
-              on_answer: fn(_answer) { [] },
-            ),
-          )
+        Open -> []
+        Expired -> [
+          tazuna.send_command(
+            command: cancel_for(),
+            input: Cancellation(order: ctx.key, reason: "not paid in time"),
+            on_answer: fn(_answer) { [] },
+          ),
+        ]
       }
     },
     invariants: fn(ctx) {

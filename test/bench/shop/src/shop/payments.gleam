@@ -360,72 +360,68 @@ fn gateway_call() -> tazuna.Machine(Records, Event, Id, Call) {
       case ctx.state, table.get(ctx.records.payments, order) {
         Calling, Ok(payment) ->
           case payment.state {
-            Screening ->
-              Some(
-                tazuna.request_query(
-                  query: payment_gateway.risk_score(),
-                  input: payment_gateway.RiskQuestion(
-                    customer: payment.customer,
-                    amount: payment.amount,
-                  ),
-                  on_answer: fn(score) { [RiskScored(order, score)] },
+            Screening -> [
+              tazuna.request_query(
+                query: payment_gateway.risk_score(),
+                input: payment_gateway.RiskQuestion(
+                  customer: payment.customer,
+                  amount: payment.amount,
                 ),
-              )
-            Charging ->
-              Some(
-                tazuna.request_command(
-                  command: payment_gateway.charge(),
-                  input: payment_gateway.Charge(
-                    order: order,
-                    amount: payment.amount,
-                    currency: "JPY",
-                  ),
-                  on_answer: fn(answer) {
-                    case answer {
-                      Ok(receipt) -> [
-                        ChargeSucceeded(order, receipt.transaction),
-                      ]
-                      Error(payment_gateway.CardDeclined(code)) -> [
-                        ChargeFailed(order, "card declined: " <> code),
-                      ]
-                      Error(payment_gateway.GatewayDown) -> [
-                        ChargeFailed(order, "gateway down"),
-                      ]
-                    }
-                  },
+                on_answer: fn(score) { [RiskScored(order, score)] },
+              ),
+            ]
+            Charging -> [
+              tazuna.request_command(
+                command: payment_gateway.charge(),
+                input: payment_gateway.Charge(
+                  order: order,
+                  amount: payment.amount,
+                  currency: "JPY",
                 ),
-              )
+                on_answer: fn(answer) {
+                  case answer {
+                    Ok(receipt) -> [
+                      ChargeSucceeded(order, receipt.transaction),
+                    ]
+                    Error(payment_gateway.CardDeclined(code)) -> [
+                      ChargeFailed(order, "card declined: " <> code),
+                    ]
+                    Error(payment_gateway.GatewayDown) -> [
+                      ChargeFailed(order, "gateway down"),
+                    ]
+                  }
+                },
+              ),
+            ]
             Refunding ->
               case payment.transaction {
-                Some(transaction) ->
-                  Some(
-                    tazuna.request_command(
-                      command: payment_gateway.refund(),
-                      input: payment_gateway.Refund(
-                        transaction: transaction,
-                        amount: payment.amount,
-                      ),
-                      on_answer: fn(answer) {
-                        case answer {
-                          Ok(Nil) -> [RefundSucceeded(order)]
-                          Error(_) -> [RefundFailed(order)]
-                        }
-                      },
+                Some(transaction) -> [
+                  tazuna.request_command(
+                    command: payment_gateway.refund(),
+                    input: payment_gateway.Refund(
+                      transaction: transaction,
+                      amount: payment.amount,
                     ),
-                  )
-                None -> None
+                    on_answer: fn(answer) {
+                      case answer {
+                        Ok(Nil) -> [RefundSucceeded(order)]
+                        Error(_) -> [RefundFailed(order)]
+                      }
+                    },
+                  ),
+                ]
+                None -> []
               }
-            _ -> None
+            _ -> []
           }
-        TimedOut, _ ->
-          Some(
-            tazuna.send_command(
-              command: give_up(),
-              input: order,
-              on_answer: fn(_answer) { [] },
-            ),
-          )
-        _, _ -> None
+        TimedOut, _ -> [
+          tazuna.send_command(
+            command: give_up(),
+            input: order,
+            on_answer: fn(_answer) { [] },
+          ),
+        ]
+        _, _ -> []
       }
     },
     invariants: fn(ctx) {

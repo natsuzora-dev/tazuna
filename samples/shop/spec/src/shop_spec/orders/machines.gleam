@@ -37,15 +37,14 @@ pub fn payment_deadline() -> tazuna.Machine(Records, state.Event, Id, Phase) {
     ),
     effect: fn(ctx) {
       case ctx.state {
-        Running -> None
-        Passed ->
-          Some(
-            tazuna.send_command(
-              command: commands.cancel_for_reason(),
-              input: Cancellation(order: ctx.key, reason: NotPaidInTime),
-              on_answer: fn(_answer) { [] },
-            ),
-          )
+        Running -> []
+        Passed -> [
+          tazuna.send_command(
+            command: commands.cancel_for_reason(),
+            input: Cancellation(order: ctx.key, reason: NotPaidInTime),
+            on_answer: fn(_answer) { [] },
+          ),
+        ]
       }
     },
     invariants: fn(ctx) {

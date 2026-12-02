@@ -289,19 +289,18 @@ fn low_stock() -> tazuna.Machine(Records, Event, String, Level) {
     timers: tazuna.no_timers(),
     effect: fn(ctx) {
       case ctx.state {
-        Plenty -> None
-        Low ->
-          Some(
-            tazuna.request_command(
-              command: mailer.send(),
-              input: mailer.Mail(
-                to: "stock@shop.example",
-                subject: "Low stock: " <> ctx.key,
-                body: "Reorder " <> ctx.key <> " soon.",
-              ),
-              on_answer: fn(_answer) { [] },
+        Plenty -> []
+        Low -> [
+          tazuna.request_command(
+            command: mailer.send(),
+            input: mailer.Mail(
+              to: "stock@shop.example",
+              subject: "Low stock: " <> ctx.key,
+              body: "Reorder " <> ctx.key <> " soon.",
             ),
-          )
+            on_answer: fn(_answer) { [] },
+          ),
+        ]
       }
     },
     invariants: fn(ctx) {

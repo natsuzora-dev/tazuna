@@ -99,20 +99,19 @@ fn watch() -> tazuna.Machine(Records, Event, Int, Phase) {
     ),
     effect: fn(c: tazuna.MachineContext(Records, Int, Phase)) {
       case c.state {
-        Pinging ->
-          Some(
-            tazuna.request_command(
-              command: send(),
-              input: c.records.total,
-              on_answer: fn(a) {
-                case a {
-                  Ok(Nil) -> [Pinged]
-                  Error(_) -> []
-                }
-              },
-            ),
-          )
-        _ -> None
+        Pinging -> [
+          tazuna.request_command(
+            command: send(),
+            input: c.records.total,
+            on_answer: fn(a) {
+              case a {
+                Ok(Nil) -> [Pinged]
+                Error(_) -> []
+              }
+            },
+          ),
+        ]
+        _ -> []
       }
     },
     invariants: fn(_c: tazuna.MachineContext(Records, Int, Phase)) { [] },

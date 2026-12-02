@@ -15,12 +15,6 @@ open Tazuna.Ir
 after the `nR` request variants. -/
 def isOwnT (dE nR nO : Nat) (t : Term) : Term := anyT ((List.range nO).map fun k => .is dE (nR + k) t)
 
-/-- A start slot (flag, key, effect option) split in two: the first keeps the option where it holds a request, the
-second where it holds an own command or query; each reads none elsewhere. -/
-def splitStart (dE nR nO dopt : Nat) (w : StartSlot) : StartSlot × StartSlot :=
-  let own := Term.share (isOwnT dE nR nO (.sel dopt 0 0 w.effect))
-  (⟨w.flag, w.key, Term.share (.ite own (.ctor dopt 1 []) w.effect)⟩, ⟨w.flag, w.key, Term.share (.ite own w.effect (.ctor dopt 1 []))⟩)
-
 /-- A slot of the own queue a step writes: whether it holds an own command or query, its place in the queue and the
 effect. -/
 structure OwnSlot where
@@ -33,9 +27,6 @@ def OwnSlot.slot (s : OwnSlot) : Slot 2 := (s.flag, ⟨[s.place, s.effect], rfl�
 
 /-- The own slots with each flag and-ed with `f`. -/
 def gateOwns (f : Term) (S : List OwnSlot) : List OwnSlot := S.map fun s => { s with flag := Term.share (.and f s.flag) }
-
-/-- The own slots of start slots ranked like wire ids: each flagged slot holds its place in the queue and its effect. -/
-def ownItems (S : List RankedStart) : List OwnSlot := S.map fun s => ⟨s.flag, s.id, s.effect⟩
 
 /-- A list's effect slots as own slots, each occupied slot at the place `q` plus the occupied slots before it, and the
 place after them. -/
@@ -70,6 +61,11 @@ def EOwn (L : Layout) (e : Ty) : EffectV e × Nat → List Val → Prop :=
 /-- The own slots hold, where flagged, the effects of `xs` each with its place in the queue, in some order. -/
 def OwnAt (M : Model) (L : Layout) (S : List OwnSlot) (xs : List (EffectV e × Nat)) : Prop :=
   ∃ sv zs, SlotsDen M (S.map OwnSlot.slot) sv ∧ (∀ p ∈ sv, p.2.length = 2) ∧ Holds2 (EOwn L e) zs sv ∧ zs.Perm xs
+
+theorem ownAt_perm {S : List OwnSlot} {xs xs' : List (EffectV e × Nat)} (h : OwnAt M L S xs) (hp : xs.Perm xs') :
+    OwnAt M L S xs' := by
+  obtain ⟨sv, zs, hS, hw, hh, hz⟩ := h
+  exact ⟨sv, zs, hS, hw, hh, hz.trans hp⟩
 
 /-- The own slots hold, where flagged, the effects `os` with their places in the queue from `q0`, in some order. -/
 abbrev OwnRelE (M : Model) (L : Layout) (S : List OwnSlot) (os : List (EffectV e)) (q0 : Nat) : Prop :=
@@ -137,109 +133,6 @@ theorem ownRelE_nil (q0 : Nat) : OwnRelE M L [] ([] : List (EffectV e)) q0 :=
 theorem ownRelE_append {S S' : List OwnSlot} {os os' : List (EffectV e)} {q0 : Nat} (h : OwnRelE M L S os q0)
     (h' : OwnRelE M L S' os' (q0 + os.length)) : OwnRelE M L (S ++ S') (os ++ os') q0 := by
   unfold OwnRelE; rw [List.zipIdx_append]; exact ownAt_append h h'
-
-/-- The effect option keeping only a request. -/
-def optReq : (Ty.option (.dsl .effect [e])).den → (Ty.option (.dsl .effect [e])).den
-  | .inl (x, ()) => if x.isRequest then .inl (x, ()) else .inr (.inl ())
-  | o => o
-
-/-- The effect option keeping only an own command or query. -/
-def optOwn : (Ty.option (.dsl .effect [e])).den → (Ty.option (.dsl .effect [e])).den
-  | .inl (x, ()) => if x.isRequest then .inr (.inl ()) else .inl (x, ())
-  | o => o
-
-/-- The two halves of a split start slot hold the request and the own part of its effect option. -/
-theorem splitStart_rel {dE nE dopt nopt : Nat} (hE : L.find? (.dsl .effect [e]) = some (dE, nE))
-    (hopt : L.find? (Ty.option (.dsl .effect [e])) = some (dopt, nopt)) {v : (Ty.option (.dsl .effect [e])).den}
-    (w : StartSlot) (h : RelV L (Ty.option (.dsl .effect [e])) v (w.effect.denote M)) :
-    RelV L (Ty.option (.dsl .effect [e])) (optReq v)
-        ((splitStart dE (L.effectsOf e).length (L.ownsOf e).length dopt w).1.effect.denote M) ∧
-      RelV L (Ty.option (.dsl .effect [e])) (optOwn v)
-        ((splitStart dE (L.effectsOf e).length (L.ownsOf e).length dopt w).2.effect.denote M) := by
-  rcases opt_view hopt h with ⟨x, zx, rfl, hz, hx⟩ | ⟨rfl, hz⟩
-  · have hsel : (Term.sel dopt 0 0 w.effect).denote M = zx := by simp [Term.denote, hz]
-    have hown := isOwn_den (M := M) hE (t := .sel dopt 0 0 w.effect) (by rw [hsel]; exact hx)
-    cases hr : x.isRequest
-    · simp only [splitStart, Term.denote_share, Term.denote, hown, hr, Bool.not_false, Val.toBool, 
-        optReq, optOwn, Bool.false_eq_true]
-      exact ⟨none_rel hopt, h⟩
-    · simp only [splitStart, Term.denote_share, Term.denote, hown, hr, Bool.not_true, Val.toBool,
-        ite_false, optReq, optOwn, Bool.false_eq_true]
-      exact ⟨h, none_rel hopt⟩
-  · have hn : ∀ c : Term, (Term.ite c (.ctor dopt 1 []) w.effect).denote M = .ctor dopt 1 [] ∧
-        (Term.ite c w.effect (.ctor dopt 1 [])).denote M = .ctor dopt 1 [] := by
-      intro c; constructor <;> (simp only [Term.denote]; split <;> simp [hz, Term.denotes])
-    simp only [splitStart, Term.denote_share, (hn _).1, (hn _).2, optReq, optOwn]
-    exact ⟨none_rel hopt, none_rel hopt⟩
-
-theorem toList_optReq (f : EffectV e → Sender × EffectV e) (hf : ∀ x, (f x).2 = x) :
-    (o : (Ty.option (.dsl .effect [e])).den) →
-    ((Ty.toOption (optReq o)).map f).toList = ((Ty.toOption o).map f).toList.filter (·.2.isRequest)
-  | .inl (x, ()) => by
-    have h1 : ((Ty.toOption (.inl (x, ()) : (Ty.option (.dsl .effect [e])).den)).map f).toList = [f x] := rfl
-    have h0 : ((Ty.toOption (.inr (.inl ()) : (Ty.option (.dsl .effect [e])).den)).map f).toList = [] := rfl
-    have hp : (f x).2.isRequest = x.isRequest := congrArg EffectV.isRequest (hf x)
-    cases hx : x.isRequest
-    · rw [h1]
-      simp only [optReq, hx, Bool.false_eq_true, ↓reduceIte]
-      exact h0.trans (by simp [hp, hx])
-    · rw [h1]
-      simp only [optReq, hx, ↓reduceIte]
-      exact h1.trans (by simp [hp, hx])
-  | .inr (.inl ()) => rfl
-
-theorem toList_optOwn (f : EffectV e → Sender × EffectV e) (hf : ∀ x, (f x).2 = x) :
-    (o : (Ty.option (.dsl .effect [e])).den) →
-    ((Ty.toOption (optOwn o)).map f).toList = ((Ty.toOption o).map f).toList.filter (!·.2.isRequest)
-  | .inl (x, ()) => by
-    have h1 : ((Ty.toOption (.inl (x, ()) : (Ty.option (.dsl .effect [e])).den)).map f).toList = [f x] := rfl
-    have h0 : ((Ty.toOption (.inr (.inl ()) : (Ty.option (.dsl .effect [e])).den)).map f).toList = [] := rfl
-    have hp : (f x).2.isRequest = x.isRequest := congrArg EffectV.isRequest (hf x)
-    cases hx : x.isRequest
-    · rw [h1]
-      simp only [optOwn, hx, Bool.false_eq_true, ↓reduceIte]
-      exact h1.trans (by simp [hp, hx])
-    · rw [h1]
-      simp only [optOwn, hx, ↓reduceIte]
-      exact h0.trans (by simp [hp, hx])
-  | .inr (.inl ()) => rfl
-
-theorem sentBy_optReq (m : MachineV r e) {α : Type} (κ : α → m.key.den0) (F : α → (Ty.option (.dsl .effect [e])).den)
-    (a : α) : (sentBy m κ (fun a => optReq (F a)) a).toList = (sentBy m κ F a).toList.filter (·.2.isRequest) :=
-  toList_optReq _ (fun _ => rfl) (F a)
-
-theorem sentBy_optOwn (m : MachineV r e) {α : Type} (κ : α → m.key.den0) (F : α → (Ty.option (.dsl .effect [e])).den)
-    (a : α) : (sentBy m κ (fun a => optOwn (F a)) a).toList = (sentBy m κ F a).toList.filter (!·.2.isRequest) :=
-  toList_optOwn _ (fun _ => rfl) (F a)
-
-/-- Start slots whose effect options a term map rewrites, as `G` rewrites the options' values. -/
-theorem startSlots_map (m : MachineV r e) {α : Type} {κ : α → m.key.den0} {F : α → (Ty.option (.dsl .effect [e])).den}
-    (G : (Ty.option (.dsl .effect [e])).den → (Ty.option (.dsl .effect [e])).den) (g : StartSlot → Term)
-    (hg : ∀ v w, RelV L (Ty.option (.dsl .effect [e])) v (w.effect.denote M) →
-      RelV L (Ty.option (.dsl .effect [e])) (G v) ((g w).denote M)) :
-    (ws : List StartSlot) → (sv : List (Bool × List Val)) → (E : List α) →
-    SlotsDen M (ws.map StartSlot.slot) sv → Holds2 (EOpt (L := L) m κ F) E sv →
-    ∃ sv', SlotsDen M (ws.map fun w => (w.1, (⟨[w.key, g w], rfl⟩ : SlotItems 2))) sv' ∧ Holds2 (EOpt (L := L) m κ fun a => G (F a)) E sv'
-  | [], [], E, _, hE => by
-    cases E with
-    | nil => exact ⟨[], trivial, trivial⟩
-    | cons _ _ => exact hE.elim
-  | w :: ws, (b, vs) :: sv, E, ⟨hf, hvs, hS⟩, hE => by
-    have hden : ∀ x y : Term, Term.denotes M [x, y] = [x.denote M, y.denote M] := fun _ _ => rfl
-    cases b with
-    | false =>
-      obtain ⟨sv', hS', hh'⟩ := startSlots_map m G g hg ws sv E hS (by simpa [Holds2, occupied] using hE)
-      exact ⟨(false, _) :: sv', ⟨hf, rfl, hS'⟩, by simpa [Holds2, occupied] using hh'⟩
-    | true =>
-      match E, hE with
-      | a :: E, ⟨⟨zk, z, hz, hk, hv⟩, hE⟩ =>
-        obtain ⟨sv', hS', hh'⟩ := startSlots_map m G g hg ws sv E hS hE
-        rw [hden] at hvs
-        rw [← hvs] at hz
-        simp only [List.cons.injEq, and_true] at hz
-        refine ⟨(true, [w.key.denote M, (g w).denote M]) :: sv', ⟨hf, rfl, hS'⟩,
-          ⟨_, _, rfl, by rw [hz.1]; exact hk, hg _ w (by rw [hz.2]; exact hv)⟩, hh'⟩
-  | [], _ :: _, _, h, _ | _ :: _, [], _, h, _ => h.elim
 
 /-- An effect list's slots gated by the variant test hold, where occupied, the requests (`own` false) or the own
 commands and queries among the effects, in order. -/

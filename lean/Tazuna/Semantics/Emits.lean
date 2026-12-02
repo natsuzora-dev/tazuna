@@ -560,12 +560,6 @@ theorem ok_variant (T : List TypeDecl) {V : Option String} {ns : List Nat} : (t 
     have := List.any_eq_false.1 hns _ hm
     simp [hv] at this
 
-theorem toOption_ok {t : Ty} (y : (Ty.option t).den) (hy : Ok i okV (Ty.option t) y) {x : t.den}
-    (h : Ty.toOption y = some x) : Ok i okV t x := by
-  rcases y with ⟨y, ⟨⟩⟩ | y
-  · simp only [Ty.toOption, Option.some.injEq] at h; subst h; exact hy.2.1
-  · simp [Ty.toOption] at h
-
 theorem oks_up_cons {t : Ty} {ts : List Ty} (h : (Ty.tuple (t :: ts)).isData = true) (x : t.den0)
     (xs : (Ty.tuple ts).den0) (hx : ∀ h' : t.isData = true, Ok i okV t (Ty.up t h' x))
     (hxs : ∀ h' : (Ty.tuple ts).isData = true, Oks i okV ts (Ty.up (.tuple ts) h' xs)) :
@@ -679,7 +673,7 @@ include hi hq hc
 theorem enter_ok {m : MachineV v.records v.event} (hm : m ∈ v.machines) (records : v.records.den0) (now : Int)
     (key : m.key.den0) (st : m.state.den0) : ∀ x ∈ (enter m records now key st).2, EffOk i okV x.2 := by
   intro x hx
-  simp only [enter, List.mem_map, Option.mem_toList] at hx
+  simp only [enter, List.mem_map] at hx
   obtain ⟨eff, heff, rfl⟩ := hx
   obtain ⟨hk, hs, hΓ⟩ := hq.machines m hm
   have hf := m.effect.ok_eval (okV := okV) hi (fun k hk' => hc k (by
@@ -687,7 +681,7 @@ theorem enter_ok {m : MachineV v.records v.event} (hm : m ∈ v.machines) (recor
     exact .inl (.inl ⟨m, hm, hk'⟩))) (oks_free _ hΓ _)
   have hy := hf (Ty.up _ m.effect.hps (.inl (records, key, st, now, ()), ())) (oks_free _ (by
     simp [Ty.machineCtx, Ty.mentionsL, Ty.mentions, Ty.mentionsLL, hk, hs, hq.records]; (have := hi.ge; omega)) _)
-  exact toOption_ok _ hy heff
+  exact hy eff heff
 
 theorem reaction_ok {x : ReactionV v.records v.event} (hx : x ∈ v.reactions) (ev : v.event.den0)
     (hev : ∀ h : v.event.isData = true, Ok i okV v.event (Ty.up _ h ev)) (records : v.records.den0) (now : Int) :
@@ -890,7 +884,7 @@ theorem finish_ok {b : Bool} (s0 : State v) (x : Except Fault (Acc v)) (hx : ∀
 
 theorem fire_ok (s : State v) (t : Option (TimerRef v)) {r : State v × List (Sender × EffectV v.event)} :
     fire s t = some r → ∀ x ∈ r.2, EffOk i okV x.2 := fun h x hx => by
-  obtain ⟨ms, hms, k, st, hx⟩ := (mem_fire_effs h).2 x hx
+  obtain ⟨ms, hms, k, st, hx⟩ := mem_fire_eff h x hx
   exact enter_ok hi hq hc (PerMachine.fst_mem hms) _ _ _ _ x hx
 
 end
@@ -1395,13 +1389,7 @@ theorem MachineV.reach_live_effectAt {r e : Ty} (m : MachineV r e) {P' : List An
       refine ⟨fun h8 => absurd h8 (by (have := hUser.ge; omega)), ?_⟩
       exact oks_up_cons _ _ _ (fun _ => ok_free _ hr _) (fun _ => oks_up_cons _ _ _ (fun _ => ok_free _ hk _) (fun _ =>
         oks_up_cons _ _ _ hst (fun _ => oks_up_cons _ _ _ (fun _ => trivial) (fun _ => trivial)))))
-  intro eff heff
-  simp only [MachineV.effectAt] at heff
-  revert hx heff
-  generalize m.effect.apply (.inl (records, key, st, now, ()), ()) = x
-  match x with
-  | .inl (y, ()) => intro hx heff; cases heff; exact hx.1
-  | .inr _ => intro _ heff; cases heff
+  exact hx
 
 /-- The kept functions the cascade's own effects can name: what each machine's `effect` writes in the step
 (`MachineV.liveSites`), and what each reaction writes for an event built with a constructor `ok` allows. -/
@@ -1425,7 +1413,7 @@ theorem enter_live {m : MachineV v.records v.event} (hm : m ∈ v.machines) (rec
       ∀ h : m.state.isData = true, Ok j (· ∈ ns) m.state (Ty.up _ h st)) :
     EffsReach P' (enter m records now key st).2 := by
   intro x hx
-  simp only [enter, List.mem_map, Option.mem_toList] at hx
+  simp only [enter, List.mem_map] at hx
   obtain ⟨eff, heff, rfl⟩ := hx
   have hin : ∀ s ∈ m.liveSites clock, s ∈ P' := fun s hs => hP' s (by
     simp only [ServiceV.liveSites, List.mem_append, List.mem_flatMap]; exact .inl ⟨m, hm, hs⟩)
@@ -1579,7 +1567,7 @@ theorem liveOk_runOwn (a : Acc v) (ha : LiveOk i okV P' a) (eff : OwnEffectV v.e
 
 theorem fire_live (hcl : clock = true) (s : State v) (t : Option (TimerRef v))
     {r : State v × List (Sender × EffectV v.event)} : fire s t = some r → EffsReach P' r.2 := fun h x hx => by
-  obtain ⟨ms, hms, k, st, hx⟩ := (mem_fire_effs h).2 x hx
+  obtain ⟨ms, hms, k, st, hx⟩ := mem_fire_eff h x hx
   exact enter_live hi hq hc hv hok hP' (PerMachine.fst_mem hms) _ _ _ _
     (fun h => absurd (hcl.symm.trans h) (by decide)) x hx
 

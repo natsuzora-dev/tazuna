@@ -50,11 +50,6 @@ theorem forall2_map_eq {R : α → β → Prop} (f : α → γ) (g : β → γ) 
   | [], [], _ => rfl
   | _ :: _, _ :: _, ⟨hab, hs⟩ => by simp only [List.map_cons, h _ _ hab, forall2_map_eq f g h hs]
 
-theorem forall2_map_self {R : α → β → Prop} (f : α → β) : (l : List α) → (∀ a ∈ l, R a (f a)) →
-    Forall2 R l (l.map f)
-  | [], _ => trivial
-  | a :: l, h => ⟨h a (by simp), forall2_map_self f l fun b hb => h b (by simp [hb])⟩
-
 theorem forall2_snd {R : α → β × γ → Prop} : {as : List α} → {bs : List (β × γ)} → Forall2 R as bs →
     Forall2 (fun a c => ∃ b, R a (b, c)) as (bs.map (·.2))
   | [], [], _ => trivial

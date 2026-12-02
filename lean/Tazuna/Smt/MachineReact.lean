@@ -241,21 +241,21 @@ theorem on_app (m : MachineV r e) {oc : Code (Ty.fn [Ty.machineCtx r m.key m.sta
   erw [Ty.up_fn _ _ _ hargs m.next_data] at this
   exact this
 
-/-- The effect option the instance of key `k` starts on an event, as the effect code returns it: the effect of the
+/-- The effects the instance of key `k` starts on an event, as the effect code returns them: the effects of the
 state it enters (an instance starts at `initial`, or `on` gives Enter), else none. -/
 def startedOf (m : MachineV r e) (insts : List (Step.Instance m)) (recs : r.den0) (tnow : Int) (ev : e.den0)
-    (k : m.key.den0) : (Ty.option (.dsl .effect [e])).den :=
+    (k : m.key.den0) : List (EffectV e) :=
   match insts.find? ((Ty.semWith Dsl.base m.key).2 k ·.key) with
   | some i => match m.on.fn (.inl (recs, i.key, i.state, tnow, ()), ev, ()) with
     | .inr (.inl (s, ())) => m.effect.apply (.inl (recs, i.key, s, tnow, ()), ())
-    | _ => .inr (.inl ())
+    | _ => []
   | none => m.effect.apply (.inl (recs, k, m.initial, tnow, ()), ())
 
-/-- The effects the step starts for the key `k` are the option `startedOf` gives, sent by the instance of `k`. -/
+/-- The effects the step starts for the key `k` are those `startedOf` gives, sent by the instance of `k`. -/
 theorem reactKey_effects (m : MachineV r e) (hpl : m.key.plain = true) (insts : List (Step.Instance m)) (recs : r.den0)
     (tnow : Int) (ev : e.den0) (k : m.key.den0) :
     (Step.reactKey m insts recs tnow ev k).2 =
-      (Ty.toOption (startedOf m insts recs tnow ev k)).toList.map (.machine m.name ⟨m.key, k⟩, ·) := by
+      (startedOf m insts recs tnow ev k).map (.machine m.name ⟨m.key, k⟩, ·) := by
   unfold Step.reactKey startedOf
   cases h : insts.find? (fun i => (Ty.semWith Dsl.base m.key).2 k i.key) with
   | none => rfl
@@ -272,7 +272,7 @@ theorem reactKey_effects (m : MachineV r e) (hpl : m.key.plain = true) (insts : 
       | .inr y => nomatch y
 
 /-- The effect code relates to the machine's effect at every context. -/
-def EffectCodeRel (m : MachineV r e) (xc : Code (Ty.fn [Ty.machineCtx r m.key m.state] (Ty.option (.dsl .effect [e]))))
+def EffectCodeRel (m : MachineV r e) (xc : Code (Ty.fn [Ty.machineCtx r m.key m.state] (.list (.dsl .effect [e]))))
     : Prop :=
   ∀ (x : (Ty.machineCtx r m.key m.state).den0) (cx : Code _), Smt.Rel M L _ (Ty.up _ m.ctx_data x) cx →
     ∀ o c, xc (cx, ()) = .ok (o, c) → Holds M c → Smt.Rel M L _ (m.effect.apply (x, ())) o
@@ -286,10 +286,16 @@ theorem effect_codeRel (m : MachineV r e) {xc : Code _} {c : Term} (h : m.effect
     erw [Ty.up_tuple _ _ _ m.ctx_data rfl]; exact ⟨hcx, trivial⟩
   exact m.effect.code_apply h hc (x, ()) (cx, ()) hrels ho hc'
 
-/-- The none value of an effect option and its term. -/
-theorem none_rel {dopt nopt : Nat} (hopt : L.find? (Ty.option (.dsl .effect [e])) = some (dopt, nopt)) :
-    RelV L (Ty.option (.dsl .effect [e])) (.inr (.inl ())) (.ctor dopt 1 []) :=
-  ⟨dopt, nopt, hopt, [], rfl, by simp [RelWiths]⟩
+/-- The empty list of effects and its term. -/
+theorem nil_rel {nilT c : Term} (h : listOf L (.dsl .effect [e]) [] = .ok (nilT, c)) :
+    RelV L (.list (.dsl .effect [e])) [] (nilT.denote M) := by
+  have hc : Holds M c := by
+    obtain ⟨_, -, h'⟩ := bind_ok.1 h
+    obtain ⟨_, -, h'⟩ := bind_ok.1 h'
+    simp only [List.length_nil, Nat.zero_le, ↓reduceIte] at h'
+    cases pure_ok.1 h'
+    exact holds_tt
+  exact listOf_rel (xs := []) (ts := []) trivial h hc
 
 /-- The term of a machine's initial state denotes it. -/
 theorem initial_rel (m : MachineV r e) {init : Term}
@@ -310,18 +316,18 @@ theorem react_at (m : MachineV r e) (hpl : m.key.plain = true) (rc : ReactCode m
     (hh : Holds2 (ETab L m.key m.state) ys sv)
     {dn nn : Nat} (hdn : L.find? (Ty.next m.state) = some (dn, nn))
     {init : Term} (hinit : RelV L m.state (Ty.up _ m.state_data m.initial) (init.denote M)) (dflt : Term)
-    (hfx : EffectCodeRel (M := M) (L := L) m rc.effect) {dopt nopt : Nat}
-    (hopt : L.find? (Ty.option (.dsl .effect [e])) = some (dopt, nopt))
+    (hfx : EffectCodeRel (M := M) (L := L) m rc.effect) {nilT : Term}
+    (hnil : RelV L (.list (.dsl .effect [e])) [] (nilT.denote M))
     {f first : Term} {xs : SlotItems 1} {zk : Val} (hf : f.denote M = .bool true) (hxs : Term.denotes M xs.1 = [zk])
     (k : m.key.den0) (hk : RelV L m.key (Ty.up _ m.key_data k) zk)
     {sl : InstSlot} {fx cj : Term}
-    (hg : reactAt L m rc dn So init dflt (.ctor dopt 1 []) records now evc ((f, xs), first) = .ok ((sl, fx), cj))
+    (hg : reactAt L m rc dn So init dflt nilT records now evc ((f, xs), first) = .ok ((sl, fx), cj))
     (hcj : Holds M cj) :
     ∃ kt et, sl = ⟨first, kt, et⟩ ∧ kt.denote M = zk ∧
       RelV L m.state
         (Ty.up _ m.state_data (Step.reactKey m (instancesOf T m tbl) recs tnow ev k).1.state) (et.denote M) ∧
       (Step.reactKey m (instancesOf T m tbl) recs tnow ev k).1.key = k ∧
-      RelV L (Ty.option (.dsl .effect [e])) (startedOf m (instancesOf T m tbl) recs tnow ev k) (fx.denote M) := by
+      RelV L (.list (.dsl .effect [e])) (startedOf m (instancesOf T m tbl) recs tnow ev k) (fx.denote M) := by
   obtain ⟨kt, rfl⟩ := xs.one
   simp only [Term.denotes, List.cons.injEq, and_true] at hxs
   obtain ⟨kc, h1, hg⟩ := bind_ok.1 hg
@@ -391,8 +397,8 @@ theorem react_at (m : MachineV r e) (hpl : m.key.plain = true) (rc : ReactCode m
       show RelV L m.state (Ty.up _ m.state_data i.state) _ ∧ i.key = i.key ∧ _
       refine ⟨?_, rfl, ?_⟩
       · simpa [Term.denote, hfd, hnext, Val.toBool] using hold
-      · simp [Term.denote, hfd, hnext, Val.toBool, Term.denotes]
-        exact none_rel hopt
+      · simp [Term.denote, hfd, hnext, Val.toBool]
+        exact hnil
     | inr x =>
       match x with
       | .inl (s', ()) =>
@@ -484,17 +490,17 @@ def entryUp (m : MachineV r e) (insts : List (Step.Instance m)) (recs : r.den0) 
     (k : m.key.den0) : m.key.den × m.state.den :=
   (Ty.up _ m.key_data k, Ty.up _ m.state_data (Step.reactKey m insts recs tnow ev k).1.state)
 
-/-- An item's start, as a start slot relates to it: its key `κ` and the effect option `F` it starts. -/
-def EOpt (m : MachineV r e) {α : Type} (κ : α → m.key.den0) (F : α → (Ty.option (.dsl .effect [e])).den) :
+/-- An item's start, as a start slot relates to it: its key `κ` and the effects `F` it starts. -/
+def EList (m : MachineV r e) {α : Type} (κ : α → m.key.den0) (F : α → List (EffectV e)) :
     α → List Val → Prop := fun a vs => ∃ zk z, vs = [zk, z] ∧ RelV L m.key (Ty.up _ m.key_data (κ a)) zk ∧
-      RelV L (Ty.option (.dsl .effect [e])) (F a) z
+      RelV L (.list (.dsl .effect [e])) (F a) z
 
-/-- A key's start on an event: the effect option the step starts for it. -/
+/-- A key's start on an event: the effects the step starts for it. -/
 abbrev EStart (m : MachineV r e) (insts : List (Step.Instance m)) (recs : r.den0) (tnow : Int) (ev : e.den0) :
-    m.key.den0 → List Val → Prop := EOpt (L := L) m id (startedOf m insts recs tnow ev)
+    m.key.den0 → List Val → Prop := EList (L := L) m id (startedOf m insts recs tnow ev)
 
 /-- The new table's slots for the bag's slots after `prevS`: occupied, in order, by the keys whose first occurrence
-they hold, each with the entry the step gives it; the start slots alike, each with the effect option it starts. -/
+they hold, each with the entry the step gives it; the start slots alike, each with the effects it starts. -/
 theorem assemble (m : MachineV r e) (hpl : m.key.plain = true) (rc : ReactCode m)
     (hon : Smt.Rel M L _ (Ty.up _ m.on.ht m.on.fn) rc.on) 
     (recs : r.den0) (tnow : Int) (ev : e.den0) {records now : Term}
@@ -505,15 +511,15 @@ theorem assemble (m : MachineV r e) (hpl : m.key.plain = true) (rc : ReactCode m
     (hh : Holds2 (ETab L m.key m.state) ys sv)
     {dn nn : Nat} (hdn : L.find? (Ty.next m.state) = some (dn, nn))
     {init : Term} (hinit : RelV L m.state (Ty.up _ m.state_data m.initial) (init.denote M)) (dflt : Term)
-    (hfx : EffectCodeRel (M := M) (L := L) m rc.effect) {dopt nopt : Nat}
-    (hopt : L.find? (Ty.option (.dsl .effect [e])) = some (dopt, nopt)) :
+    (hfx : EffectCodeRel (M := M) (L := L) m rc.effect) {nilT : Term}
+    (hnil : RelV L (.list (.dsl .effect [e])) [] (nilT.denote M)) :
     (SB : List (Slot 1)) → (svB : List (Bool × List Val)) → (ysB : List m.key.den) →
     (prevS : List (Slot 1)) → (svP : List (Bool × List Val)) → (ysP : List m.key.den) →
     {firsts : List Term} → {outs : List ((InstSlot × Term) × Term)} →
     SlotsDen M SB svB → Holds2 (EBag L m.key) ysB svB →
     SlotsDen M prevS svP → Holds2 (EBag L m.key) ysP svP →
     firstSlots L m.key prevS SB = .ok firsts →
-    Forall2 (fun p o => reactAt L m rc dn So init dflt (.ctor dopt 1 []) records now evc p = .ok o) (SB.zip firsts)
+    Forall2 (fun p o => reactAt L m rc dn So init dflt nilT records now evc p = .ok o) (SB.zip firsts)
       outs →
     (∀ o ∈ outs, Holds M o.2) →
     ∃ svN svX E, SlotsDen M ((outs.map (·.1.1)).map InstSlot.slot) svN ∧ svN.length = SB.length ∧ (∀ p ∈ svN, p.2.length = 2) ∧
@@ -548,7 +554,7 @@ theorem assemble (m : MachineV r e) (hpl : m.key.plain = true) (rc : ReactCode m
     cases b with
     | false =>
       obtain ⟨svN, svX, E, hN, hl, hwN, hE, hhN, hX, hhX⟩ := assemble m hpl rc hon recs tnow ev hrec hnow hev tbl hS
-        hp hh hdn hinit dflt hfx hopt SB svB ysB _ _ ysP hSB (by simpa [Holds2, occupied] using hyB) hSP'
+        hp hh hdn hinit dflt hfx hnil SB svB ysB _ _ ysP hSB (by simpa [Holds2, occupied] using hyB) hSP'
         (holds2_append_unoccupied hyP vs) h3 hos hc'
       have hf0 : (Term.share (.and f (allT (eqs.map .not)))).denote M = .bool false := by simp [Term.denote, hf, Val.toBool]
       refine ⟨(false, [kt.denote M, et.denote M]) :: svN, (false, [kt.denote M, fx.denote M]) :: svX, E, ⟨hf0, hden2, hN⟩,
@@ -567,7 +573,7 @@ theorem assemble (m : MachineV r e) (hpl : m.key.plain = true) (rc : ReactCode m
       have hkc : Smt.Rel M L m.key y kc := (rel_ofTerm (need_ok.1 h1) _).2 (hxs ▸ hyz)
       have hprev := prev_eqs m hkc prevS svP ysP hSP hyP h2
       obtain ⟨svN, svX, E, hN, hl, hwN, hE, hhN, hX, hhX⟩ := assemble m hpl rc hon recs tnow ev hrec hnow hev tbl hS
-        hp hh hdn hinit dflt hfx hopt SB svB ysB _ _ (ysP ++ [y]) hSB hys hSP'
+        hp hh hdn hinit dflt hfx hnil SB svB ysB _ _ (ysP ++ [y]) hSB hys hSP'
         (holds2_append_occupied hyP ⟨z, rfl, hyz⟩) h3 hos hc'
       have hany : (dedupBy (Ty.semWith Dsl.base m.key).2 (ysP.map (Ty.down _ m.key_data))).any
           ((Ty.semWith Dsl.base m.key).2 (Ty.down _ m.key_data y)) = ysP.any fun y' => Ty.deq m.key y' y := by
@@ -596,7 +602,7 @@ theorem assemble (m : MachineV r e) (hpl : m.key.plain = true) (rc : ReactCode m
       | false =>
         have hk : RelV L m.key (Ty.up _ m.key_data (Ty.down _ m.key_data y)) z := by rw [Ty.up_down]; exact hyz
         obtain ⟨kt', et', hsl, hkt, het, -, hfxr⟩ := react_at (T := T) m hpl rc hon recs tnow ev hrec hnow hev tbl hS
-          hp hh hdn hinit dflt hfx hopt hf (by simp [Term.denotes, hxs]) _ hk ho1
+          hp hh hdn hinit dflt hfx hnil hf (by simp [Term.denotes, hxs]) _ hk ho1
           (hc ((⟨Term.share (.and f (allT (eqs.map .not))), kt, et⟩, fx), cj) (by simp))
         simp only [InstSlot.mk.injEq] at hsl
         obtain ⟨-, rfl, rfl⟩ := hsl
@@ -655,7 +661,7 @@ theorem react_step (m : MachineV r e) (hor : m.key.orderable = true) {rc : React
   have hi := m.instances.code_fn g1 hc1
   have hon := m.on.code_fn g2 hc2
   obtain ⟨d, n, dt, h1, dn, nn, h3, db, nb, dtb, h8, h13, dflt, h10, kd, h14⟩ := me
-  obtain ⟨⟨dopt, nopt⟩, h3', henc⟩ := bind_ok.1 henc
+  obtain ⟨⟨nilT, cnil⟩, h3', henc⟩ := bind_ok.1 henc
   obtain ⟨rcd, h4, henc⟩ := bind_ok.1 henc
   obtain ⟨evc, h5, henc⟩ := bind_ok.1 henc
   obtain ⟨⟨bag, c0⟩, h6, henc⟩ := bind_ok.1 henc
@@ -684,7 +690,7 @@ theorem react_step (m : MachineV r e) (hor : m.key.orderable = true) {rc : React
   obtain ⟨sv, ys, hS, -, -, hp, hh⟩ := table_view htbl' h1
   rw [← instSlotsOf_slot] at hS
   obtain ⟨svN, svX, E, hN, hlN, hwN, hE, hhN, hX, hhX⟩ := assemble (T := T) m hpl _ hon recs tnow ev hrec hnow hevc
-    tbl hS hp hh h3 (initial_rel m (need_ok.1 h9)) dflt hfx (need_ok.1 h3') _ svB ysB [] [] [] hSB hyB trivial trivial h11
+    tbl hS hp hh h3 (initial_rel m (need_ok.1 h9)) dflt hfx (nil_rel h3') _ svB ysB [] [] [] hSB hyB trivial trivial h11
     (mapM_ok _ _ _ h12) (fun o ho => (holds_allT _).1 hcs o.2 (List.mem_map.2 ⟨o, ho, rfl⟩))
   simp only [List.nil_append, List.map_nil] at hE
   rw [show dedupBy (Ty.semWith Dsl.base m.key).2 [] = [] from rfl, List.nil_append] at hE

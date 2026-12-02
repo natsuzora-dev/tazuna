@@ -209,10 +209,10 @@ def _root_.Tazuna.Ir.MachineV.timerAt {r e : Ty} (m : MachineV r e) (records : r
 abbrev timerOf {r e : Ty} {m : MachineV r e} (records : r.den0) (i : Instance m) : Option (Int × m.state.den0) :=
   m.timerAt records i.key i.state
 
-/-- An instance entering `st`, and its effect. -/
+/-- An instance entering `st`, and its effects. -/
 def enter {r e : Ty} (m : MachineV r e) (records : r.den0) (now : Int) (key : m.key.den0) (st : m.state.den0) :
     Instance m × List (Sender × EffectV e) :=
-  (⟨key, st⟩, (m.effectAt key st records now).toList.map (.machine m.name ⟨m.key, key⟩, ·))
+  (⟨key, st⟩, (m.effectAt key st records now).map (.machine m.name ⟨m.key, key⟩, ·))
 
 variable (T : List TypeDecl)
 
