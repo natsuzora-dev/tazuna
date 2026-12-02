@@ -10,14 +10,16 @@ This page does not repeat it.
 
 ## A run exits with the code of its worst line
 
+`explain <kind>` gives each kind's code.
+
 | Code | Meaning |
 | --- | --- |
-| 0 | Every line is a success. `Prove.notViolated`, `Prove.withinBounds`, `Prove.unreachable`, `Prove.unreachableWithinBounds`, `Explore.unreached`, `Explore.notViolated`, `Explore.pairUnreached`, `Explore.inconclusive` and `Search.unreached` count. |
-| 1 | A line is a violation: the initial state or a run from it breaks a target, or the run spent more than a budget. |
-| 2 | A line is not settled and none is a violation: undecided, `Prove.unproved` or `Search.unsettled`. |
-| 3 | The command did not run as asked, for a usage or system error, or it had nothing to judge: `test` on a spec with no scenario, `verify` on a directory with no trace, or an `--only` that keeps no target. The spec is not judged. |
-| 4 | tazuna has a bug. A spec that reaches it has found one: report it. |
-| 5 | The run's `--timeout` passed first, or a solver ran past the ten-minute safety net on one question. Its last line, `Run.unfinished`, says which of the two stopped it and lists the targets it left. A violation printed before it still stands. Codes 3 and 4 outrank it. |
+| 0 | ok: every line is a success. |
+| 1 | violation: a line is a violation. |
+| 2 | undecided: a line is not settled and none is a violation. |
+| 3 | usage: the command did not run as asked, or it had nothing to judge. The spec is not judged. |
+| 4 | internal: tazuna has a bug. A spec that reaches it has found one: report it. |
+| 5 | unfinished: the run stopped before it judged every target. Its last line, `Run.unfinished`, says why and lists the targets it left. A violation printed before it still stands. Codes 3 and 4 outrank it. |
 
 ## Three stages answer one question per target
 
