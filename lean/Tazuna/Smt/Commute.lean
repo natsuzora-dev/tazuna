@@ -191,7 +191,8 @@ def encodeCommute (S : SymState v) (e1 e2 : Term) (k1 k2 : OwnPlace L v.event) (
   let agree := Term.or (.and a2.fault b2.fault) (.and (.not a2.fault)
     (.or (.and (.not b2.fault) sameC) (allT [r.d1.cond, r.d2.cond, .not d1.fault, .not d2.fault, sameD])))
   let viol := Term.and (.not a1.fault) (.or (.and b1.fault (.not a2.fault)) (.and (.not b1.fault) (.not agree)))
-  pure ⟨viol, allT [r.a1.cond, r.b1.cond, .ite a1.fault tt r.a2.cond, .ite b1.fault tt r.b2.cond], r.codes, bags, w⟩
+  pure ⟨viol, allT [r.a1.cond, r.b1.cond, .ite a1.fault tt r.a2.cond, .ite b1.fault tt r.b2.cond, r.d1.cond,
+    .ite d1.fault tt r.d2.cond], r.codes, bags, w⟩
 
 mutual
 /-- That a value of type `t`, coded by `z`, is what the pattern says (`SPat.Fits`). -/
@@ -705,7 +706,7 @@ theorem commute_terms {P : List AnySite} (chk : Checked P T v) (hv : v.Equivaria
   obtain ⟨hca, hy1, hy2⟩ := hcodes
   replace hy1 := (ownCodesT_exact hq1).1 hy1
   replace hy2 := (ownCodesT_exact hq2).1 hy2
-  obtain ⟨hc1, hc3, hc2, hc4⟩ := hcond
+  obtain ⟨hc1, hc3, hc2, hc4, -, -⟩ := hcond
   have hshs : ∀ sh ∈ shapes v, sh.InSites P := fun _ => shapes_inSites chk.reach
   obtain ⟨vals1, he1, hk1⟩ := own_key hx1 ht1 rfl
   obtain ⟨vals2, he2, hk2⟩ := own_key hx2 ht2 rfl
@@ -840,15 +841,16 @@ theorem commute_terms {P : List AnySite} (chk : Checked P T v) (hv : v.Equivaria
     rw [hg2]
     trivial
 /-- Every internal step two effects' orders run fits the slots: each effect where it runs first, and each after the
-other one ran to its end. -/
+other one ran to its end, in the first order, the canonical other order and the actual other order. -/
 def CommuteFits (S : Ty → Nat) (T : List TypeDecl) (a0 : Step.Acc v) (e1 e2 : OwnEffectV v.event) : Prop :=
   ownFits S T a0.state e1 ∧ ownFits S T (a0.withFresh (a0.state.fresh + 1)).state e2 ∧
     (∀ b, Step.runOwn T a0 e1 = .ok b → ownFits S T b.state e2) ∧
-    ∀ c, Step.runOwn T (a0.withFresh (a0.state.fresh + 1)) e2 = .ok c →
-      ownFits S T (c.withFresh a0.state.fresh).state e1
+    (∀ c, Step.runOwn T (a0.withFresh (a0.state.fresh + 1)) e2 = .ok c →
+      ownFits S T (c.withFresh a0.state.fresh).state e1) ∧
+    ownFits S T a0.state e2 ∧ ∀ d, Step.runOwn T a0 e2 = .ok d → ownFits S T d.state e1
 
-/-- A commute question's condition holds exactly when every internal step the two orders run fits the slots, where the
-codes' condition holds: what makes its bound question honest. -/
+/-- A commute question's condition holds exactly when every internal step its three runs of the two orders take fits
+the slots, where the codes' condition holds: what makes its bound question honest. -/
 theorem commute_fits {P : List AnySite} (chk : Checked P T v)
     (senv : ServiceEnv L v (shapes v)) {S : SymState v} {a0 : Step.Acc v} (hR : StateRel M L T (shapes v) S a0.state)
     (hinv : Step.PendingInv P a0.state) (hqk : Step.QueueOk P a0) {t1 t2 : Term} {x1 x2 : OwnEffectV v.event}
@@ -898,6 +900,25 @@ theorem commute_fits {P : List AnySite} (chk : Checked P T v)
       have hqb := Step.runOwn_queue T chk.reach a0 hinv hqk x1 hb
       exact (ownKind_encode chk hshs (shapesHold_shapes v) b happ hca senv hbr (hR.now.trans (by rw [hbnow])) hbf hbn
         hbq hbm x2 hreach2 he2 hk2 h2 hy2).1
+  have eD1 := ownKind_encode chk hshs (shapesHold_shapes v) a0 happ hca senv hR.records hR.now hR.fresh hR.nextId hq0
+    hR.machines x2 hreach2 he2 hk2 h5 hy2
+  have second5 : Holds M c5 → (Holds M d1.fault ↔ ∃ g, Step.runOwn T a0 x2 = .error g) ∧
+      ∀ d, Step.runOwn T a0 x2 = .ok d → (Holds M c6 ↔ ownFits L.count T d.state x1) := fun hc5 => by
+    obtain ⟨hfD1, hD1⟩ := eD1.2 hc5
+    revert hD1
+    cases hko5 : ko5.fault? M with
+    | some g =>
+      intro hD1
+      refine ⟨⟨fun _ => ⟨g, hD1⟩, fun _ => by rw [fault_true hfD1, hko5]; rfl⟩, fun d hd => ?_⟩
+      rw [hD1] at hd; cases hd
+    | none =>
+      intro hD1
+      refine ⟨⟨fun h => by rw [fault_true hfD1, hko5] at h; simp at h, fun ⟨g, hg⟩ => ?_⟩, fun d hd => ?_⟩
+      · obtain ⟨_, hd⟩ := hD1.ok; rw [hd] at hg; cases hg
+      rw [hd] at hD1
+      obtain ⟨hdr, hdm, hdf, hdn, hdnow, _, -, hdq, -⟩ := hD1.ends
+      exact (ownKind_encode chk hshs (shapesHold_shapes v) d happ hca senv hdr (hR.now.trans (by rw [hdnow])) hdf hdn
+        hdq hdm x1 hreach1 he1 hk1 h6 hy1).1
   have second3 : Holds M c3 → (Holds M b1.fault ↔ ∃ g, Step.runOwn T (a0.withFresh (a0.state.fresh + 1)) x2 = .error g) ∧
       ∀ c, Step.runOwn T (a0.withFresh (a0.state.fresh + 1)) x2 = .ok c →
         (Holds M c4 ↔ ownFits L.count T (c.withFresh a0.state.fresh).state x1) := fun hc3 => by
@@ -932,26 +953,36 @@ theorem commute_fits {P : List AnySite} (chk : Checked P T v)
       have hnp : ¬ P := fun h => hp (hf.2 h)
       exact ⟨fun h _ => (hg hnp).1 h, fun h => (hg hnp).2 (h hnp)⟩
   constructor
-  · rintro ⟨hc1, hc3, hc2, hc4⟩
+  · rintro ⟨hc1, hc3, hc2, hc4, hc5, hc6⟩
     obtain ⟨hf1, hs1⟩ := second1 hc1
     obtain ⟨hf3, hs3⟩ := second3 hc3
-    refine ⟨(eA1.1).1 hc1, (eC1.1).1 hc3, fun b hb => (hs1 b hb).1 ?_, fun c hc => (hs3 c hc).1 ?_⟩
+    obtain ⟨hf5, hs5⟩ := second5 hc5
+    refine ⟨(eA1.1).1 hc1, (eC1.1).1 hc3, fun b hb => (hs1 b hb).1 ?_, fun c hc => (hs3 c hc).1 ?_, (eD1.1).1 hc5,
+      fun d hd => (hs5 d hd).1 ?_⟩
     · have := (ite_iff hf1 fun _ => Iff.rfl (a := Holds M c2)).1 hc2
       exact this fun ⟨g, hg⟩ => by rw [hb] at hg; cases hg
     · have := (ite_iff hf3 fun _ => Iff.rfl (a := Holds M c4)).1 hc4
       exact this fun ⟨g, hg⟩ => by rw [hc] at hg; cases hg
-  · rintro ⟨hp1, hp3, hp2, hp4⟩
+    · have := (ite_iff hf5 fun _ => Iff.rfl (a := Holds M c6)).1 hc6
+      exact this fun ⟨g, hg⟩ => by rw [hd] at hg; cases hg
+  · rintro ⟨hp1, hp3, hp2, hp4, hp5, hp6⟩
     have hc1 := (eA1.1).2 hp1
     have hc3 := (eC1.1).2 hp3
+    have hc5 := (eD1.1).2 hp5
     obtain ⟨hf1, hs1⟩ := second1 hc1
     obtain ⟨hf3, hs3⟩ := second3 hc3
-    refine ⟨hc1, hc3, (ite_iff hf1 fun _ => Iff.rfl).2 fun hn => ?_, (ite_iff hf3 fun _ => Iff.rfl).2 fun hn => ?_⟩
+    obtain ⟨hf5, hs5⟩ := second5 hc5
+    refine ⟨hc1, hc3, (ite_iff hf1 fun _ => Iff.rfl).2 fun hn => ?_, (ite_iff hf3 fun _ => Iff.rfl).2 fun hn => ?_,
+      hc5, (ite_iff hf5 fun _ => Iff.rfl).2 fun hn => ?_⟩
     · cases hr : Step.runOwn T a0 x1 with
       | error g => exact absurd ⟨g, hr⟩ hn
       | ok b => exact (hs1 b hr).2 (hp2 b hr)
     · cases hr : Step.runOwn T (a0.withFresh (a0.state.fresh + 1)) x2 with
       | error g => exact absurd ⟨g, hr⟩ hn
       | ok c => exact (hs3 c hr).2 (hp4 c hr)
+    · cases hr : Step.runOwn T a0 x2 with
+      | error g => exact absurd ⟨g, hr⟩ hn
+      | ok d => exact (hs5 d hr).2 (hp6 d hr)
 
 /-- What a commute question's codes condition says: `apply` fits, and so do the functions of each of the two own kinds
 the question names. -/
