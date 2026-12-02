@@ -8,7 +8,7 @@ datatype the layout holds has a sort for each field, so `datatypes?` is found (`
 builder makes at a type refuses with that type's own limit where it has no term (`lacks`, `lacksData`), so a gap is
 left only where the layout has the type, which `Avail` rules out. The commands read a builder's result only through
 `Sound.get`, which needs the builder's theorem, so a new builder cannot reach them without one; what is left of a
-refusal is the spec's (a `Limit`, an Undecided line) or a case the loaded program's types rule out (`Unexpected`,
+gap is the spec's (an `Unencodable`, an Undecided line) or a case the loaded program's types rule out (`Unexpected`,
 exit 4, excluded by the loader's typing rather than by a theorem). -/
 
 namespace Tazuna.Smt
@@ -60,7 +60,7 @@ theorem datatype_isSome_iff (L : Layout) (t : Ty) (n : Nat) : (L.datatype? (t, n
       · rw [← mapM_mapM_isSome]; cases (L.effectFields e).mapM (fun fs : List Ty => fs.mapM L.srt?) <;> simp
     | .effect, [] | .effect, _ :: _ :: _ | .spec, _ | .service, _ | .command, _ | .query, _ | .machine, _
     | .reaction, _ | .external, _ | .externalCommand, _ | .externalQuery, _ | .source, _ | .declared, _ | .inputKind, _ | .explore, _
-    | .subscription, _ | .firing, _ | .anyService, _ | .anyMachine, _ | .machineTimer, _ | .model, _ | .scope, _ | .values, _ | .domain, _ | .budget, _ | .create, _ | .response, _ | .scenario, _ | .step, _ | .sender, _
+    | .subscription, _ | .firing, _ | .anyService, _ | .anyMachine, _ | .timers, _ | .model, _ | .scope, _ | .values, _ | .domain, _ | .budget, _ | .tableBound, _ | .response, _ | .scenario, _ | .step, _ | .requester, _
     | .closure, _ | .effectClosure, _ | .fresh, _ => simp [datatype?, DtCond]
   | int | span | str | bool | point _ | fn | param => simp [datatype?, DtCond]
 
@@ -112,7 +112,7 @@ theorem addTyWith_srt
     | .fresh, _ => rfl
     | .effect, [] | .effect, _ :: _ :: _ | .spec, _ | .service, _ | .command, _ | .query, _ | .machine, _
     | .reaction, _ | .external, _ | .externalCommand, _ | .externalQuery, _ | .source, _ | .declared, _ | .inputKind, _ | .explore, _
-    | .subscription, _ | .firing, _ | .anyService, _ | .anyMachine, _ | .machineTimer, _ | .model, _ | .scope, _ | .values, _ | .domain, _ | .budget, _ | .create, _ | .response, _ | .scenario, _ | .step, _ | .sender, _
+    | .subscription, _ | .firing, _ | .anyService, _ | .anyMachine, _ | .timers, _ | .model, _ | .scope, _ | .values, _ | .domain, _ | .budget, _ | .tableBound, _ | .response, _ | .scenario, _ | .step, _ | .requester, _
     | .closure, _ | .effectClosure, _ => simp [Ty.sorted] at ht
   | int | span | str | bool | point _ => rfl
   | fn | param => simp [Ty.sorted] at ht
@@ -328,7 +328,7 @@ theorem srt_of_has : (t : Ty) → L.Has t → t.sorted = true → (L.srt? t).isS
     | .fresh, _ => rfl
     | .effect, [] | .effect, _ :: _ :: _ | .spec, _ | .service, _ | .command, _ | .query, _ | .machine, _
     | .reaction, _ | .external, _ | .externalCommand, _ | .externalQuery, _ | .source, _ | .declared, _ | .inputKind, _ | .explore, _
-    | .subscription, _ | .firing, _ | .anyService, _ | .anyMachine, _ | .machineTimer, _ | .model, _ | .scope, _ | .values, _ | .domain, _ | .budget, _ | .create, _ | .response, _ | .scenario, _ | .step, _ | .sender, _
+    | .subscription, _ | .firing, _ | .anyService, _ | .anyMachine, _ | .timers, _ | .model, _ | .scope, _ | .values, _ | .domain, _ | .budget, _ | .tableBound, _ | .response, _ | .scenario, _ | .step, _ | .requester, _
     | .closure, _ | .effectClosure, _ => simp [Ty.sorted] at hs
 
 /-- A lookup refused as `lacks t` is no gap where the layout has `t`'s datatypes whenever it has a sort and the lookup
@@ -336,7 +336,7 @@ finds them. -/
 theorem sound_lacks_sorted {α : Type} {t : Ty} {o : Option α} (ha : Avail L t)
     (hf : t.sorted = true → L.Has t → o.isSome = true) : Sound (fun a => o = some a) (need (lacks t) o) :=
   sound_need fun ho => by
-    cases hg : (lacks t).gap with
+    cases hg : (lacks t).isLayout with
     | false => rfl
     | true => have hs := lacks_gap hg; have := hf hs (ha hs); simp [ho] at this
 
@@ -652,8 +652,8 @@ theorem wfIn_sound (inp : SymInput v shs n) (ha : ∀ t ∈ inp.dataTys, Avail L
 
 end
 
-theorem sound_error {α : Type} {p : α → Prop} {x : Except Refusal α} {r : Refusal} (h : Sound p x) (hx : x = .error r) :
-    r.gap = false := by
+theorem sound_error {α : Type} {p : α → Prop} {x : Except EncodeGap α} {r : EncodeGap} (h : Sound p x) (hx : x = .error r) :
+    r.isLayout = false := by
   subst hx; exact h
 
 section
@@ -662,8 +662,8 @@ variable {c : CheckedSpec} {v : ServiceV} {bnd : BoundsV v.records} (hv : v ∈ 
 include hv
 
 theorem unrollKind_gap (S : SymState v) (shown : List (Term × Term)) (sel : Term) (inp : SymInput v (shapes v) senv.nT) (ha : KindAvail (bnd := bnd) v inp)
-    {x : SymInput v (shapes v) senv.nT × Refusal}
-    (h : unrollKind (Layout.ofService v bnd) T c.P v senv .taken S shown sel inp = .error x) : x.2.gap = false := by
+    {x : SymInput v (shapes v) senv.nT × EncodeGap}
+    (h : unrollKind (Layout.ofService v bnd) T c.P v senv .taken S shown sel inp = .error x) : x.2.isLayout = false := by
   unfold unrollKind at h
   cases h1 : encodeStep (Layout.ofService v bnd) T c.P v senv S inp with
   | error r => simp only [h1] at h; cases h; exact sound_error (encodeStep_ofService hv T senv S inp) h1
@@ -676,7 +676,7 @@ theorem unrollKind_gap (S : SymState v) (shown : List (Term × Term)) (sel : Ter
       | ok wf => simp only [h1, h2, h3] at h; cases h
 
 theorem unrollOne_gap (S : SymState v) (shown : List (Term × Term)) (i b : Nat) (f : Option (PickKind v)) :
-    ∀ p ∈ (unrollOne (Layout.ofService v bnd) T c.P v senv .taken S shown i b f).refused, p.2.gap = false := by
+    ∀ p ∈ (unrollOne (Layout.ofService v bnd) T c.P v senv .taken S shown i b f).refused, p.2.isLayout = false := by
   intro p hp
   simp only [unrollOne, List.mem_filterMap, List.mem_map, List.mem_filter] at hp
   obtain ⟨r, ⟨inp, ⟨hinp, -⟩, rfl⟩, hr⟩ := hp
@@ -697,7 +697,7 @@ theorem unrollOne_avail (S : SymState v) (shown : List (Term × Term)) (i b : Na
     exact (unrollKinds_avail v k hk b').1 t ht
 
 theorem unrollSteps_gap : (S : SymState v) → (shown : List (Term × Term)) → (i b : Nat) → (fs : List (Option (PickKind v))) →
-    (∀ p ∈ (unrollSteps (Layout.ofService v bnd) T c.P v senv S shown i b fs).refused, p.2.gap = false) ∧
+    (∀ p ∈ (unrollSteps (Layout.ofService v bnd) T c.P v senv S shown i b fs).refused, p.2.isLayout = false) ∧
       ∀ t ∈ (unrollSteps (Layout.ofService v bnd) T c.P v senv S shown i b fs).tys,
         Avail (Layout.ofService v bnd) t
   | _, _, _, _, [] => ⟨fun _ h => (nomatch h), fun _ h => (nomatch h)⟩
@@ -715,11 +715,11 @@ theorem unrollSteps_gap : (S : SymState v) → (shown : List (Term × Term)) →
       · exact unrollOne_avail T senv S shown i b f t ht
       · exact ih.2 t ht
 
-/-- In each service's layout, the unrolled run never refuses with a layout gap, nor does any input kind it leaves out:
-every refusal is the spec's (initial records past the slots, a limit, a string outside SMT-LIB's, a case the types
+/-- In each service's layout, the unrolled run never ends in a layout gap, nor does any input kind it leaves out:
+every gap is the spec's (initial records past the slots, an unencodable construct, a string outside SMT-LIB's, a case the types
 rule out). -/
 theorem unrollBase_ofService (fs : List (Option (PickKind v))) :
-    Sound (fun B => ∀ p ∈ B.refused, p.2.gap = false)
+    Sound (fun B => ∀ p ∈ B.refused, p.2.isLayout = false)
       (unrollBase (Layout.ofService v bnd) T c.P v senv fs) := by
   unfold unrollBase
   refine sound_bind (p := fun B0 => B0.refused = []) ?_ fun B0 hB0 => ?_
@@ -784,7 +784,7 @@ theorem stateContext_ofService (S : SymState v) : ∃ ctx, stateContext (Layout.
   rw [hwf, hb]
   exact ⟨_, by simp [namesStateT, h1, h2, need]; rfl⟩
 
-/-- In each service's layout, what prove's questions about an input kind share never refuses with a layout gap. -/
+/-- In each service's layout, what prove's questions about an input kind share never ends in a layout gap. -/
 theorem stepAsk_ofService (inp : SymInput v (shapes v) senv.nT)
     (hinp : inp ∈ stepInputs v (shapes v) senv.nT (stateWidth v)) :
     Sound (fun _ => True) (stepAsk (Layout.ofService v bnd) T c.P v senv inp) := by
@@ -905,23 +905,23 @@ theorem commuteQuestions_ofService (k1 k2 : OwnPlace (Layout.ofService v bnd) v.
 
 end
 
-/-- A builder's refusal once its theorem rules out a layout gap: the spec's, or a case the loaded program's types rule
+/-- A builder's gap once its theorem rules out a layout gap: the spec's, or a case the loaded program's types rule
 out. -/
-inductive Refused where
+inductive ReportedGap where
   /-- A construct of the spec the fragment leaves out. -/
-  | spec (l : Limit)
+  | spec (l : Unencodable)
   | unexpected (u : Unexpected)
 
-/-- A refusal that is no layout gap, as the commands read it. -/
-def Refusal.refused : (r : Refusal) → r.gap = false → Refused
-  | .limit l, _ => .spec l
+/-- An encoding gap that is no layout gap, as the commands read it. -/
+def EncodeGap.reported : (r : EncodeGap) → r.isLayout = false → ReportedGap
+  | .unencodable l, _ => .spec l
   | .unexpected u, _ => .unexpected u
-  | .layout _, h => absurd h (by simp [Refusal.gap])
+  | .layout _, h => absurd h (by simp [EncodeGap.isLayout])
 
-/-- A builder's result with its no-gap theorem: the value with what the theorem says of it, or the refusal, which is no
+/-- A builder's result with its no-gap theorem: the value with what the theorem says of it, or the gap, which is no
 gap. The commands read builders only through this, so each builder they call has its theorem. -/
-def Sound.get {α : Type} {p : α → Prop} : (x : Except Refusal α) → Sound p x → Except Refused {a // p a}
+def Sound.get {α : Type} {p : α → Prop} : (x : Except EncodeGap α) → Sound p x → Except ReportedGap {a // p a}
   | .ok a, h => .ok ⟨a, h⟩
-  | .error r, h => .error (r.refused h)
+  | .error r, h => .error (r.reported h)
 
 end Tazuna.Smt

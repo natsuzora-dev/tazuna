@@ -56,7 +56,7 @@ structure Solver where
   path : String
   /-- z3's deterministic resource limit, so one z3 build gives the same script the same verdict on any machine. prove
   and search take it from the model (`resource_limit`); this default is smt-check's. -/
-  rlimit : Nat := 50000000
+  resourceLimit : Nat := 50000000
   /-- z3's random seeds, fixed so the same script gets the same answer, model included, on every run (Boogie sets
   the same two options). -/
   seed : Nat := 0
@@ -114,7 +114,7 @@ where
 /-- z3 prints a value with `let` aliases, which values in SMT-LIB's model syntax do not have, beyond depth 5 and for a
 part of size 10 or more that occurs twice; both limits are raised so every value prints as a term. -/
 def Solver.header (s : Solver) : List String :=
-  [s!"(set-option :rlimit {s.rlimit})", s!"(set-option :smt.random_seed {s.seed})",
+  [s!"(set-option :rlimit {s.resourceLimit})", s!"(set-option :smt.random_seed {s.seed})",
     s!"(set-option :sat.random_seed {s.seed})", "(set-option :pp.max_depth 4294967295)",
     "(set-option :pp.min_alias_size 4294967295)"]
 

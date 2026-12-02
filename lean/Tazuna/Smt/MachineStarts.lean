@@ -103,7 +103,7 @@ theorem startItems_view {d nl dt : Nat} (hc : collD L (.list (.dsl .effect [e]))
 
 /-- The effects an item starts, sent by the instance of its key. -/
 abbrev sentList (m : MachineV r e) {α : Type} (κ : α → m.key.den0) (F : α → List (EffectV e)) (a : α) :
-    List (Sender × EffectV e) :=
+    List (Requester × EffectV e) :=
   (F a).map (.machine m.name ⟨m.key, κ a⟩, ·)
 
 /-- A machine's effects on an event: each key's, in the canonical order of the keys. -/

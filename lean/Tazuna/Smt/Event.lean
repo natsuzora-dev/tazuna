@@ -31,7 +31,7 @@ variable (L : Layout)
 
 /-- The event a subscription wraps the received value into, with its condition. -/
 def encodeWrap {v : ServiceV} {i : Fin v.subscribes.length} (w : Code (Ty.fn [(v.subscribes.get i).event] v.event))
-    (value : Term) : Except Refusal (Term × Term) := do
+    (value : Term) : Except EncodeGap (Term × Term) := do
   let vc ← Code.ofDataE _ value
   let (ev, c) ← w (vc, ())
   let et ← Code.dataTermE _ ev
@@ -70,7 +70,7 @@ variable (L : Layout) (T : List TypeDecl)
 wrap code and the terms of the state and the received value. -/
 def encodeEvent (P : List AnySite) (live : Option (List SiteId)) (v : ServiceV) (shs : List (PendingShape v.event)) (senv : ServiceEnv L v shs)
     (fin : ServiceCode v) {i : Fin v.subscribes.length} (w : Code (Ty.fn [(v.subscribes.get i).event] v.event))
-    (S : SymState v) (value : Term) : Except Refusal (Encoded (FinishOut v)) := do
+    (S : SymState v) (value : Term) : Except EncodeGap (Encoded (FinishOut v)) := do
   let (et, cw) ← encodeWrap w value
   let (o, c) ← encodeEvents L T v shs senv fin.apply S.now [(tt, ⟨[et], rfl⟩)] S.records S.machines S.nextId (.int 0)
   let ⟨fo, cf, cx⟩ ← encodeFinish L T P live v shs senv fin.apply fin.invariants S.now S.fresh S.pending o

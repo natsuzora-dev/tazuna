@@ -106,15 +106,15 @@ variable (L : Layout) (T : List TypeDecl)
 /-- One own kind's internal step for the effect term `eff`, read as the kind's variant `nR + j`: its outcome and step
 terms, its condition, and the condition of the command's or query's codes. -/
 def encodeOwnKind (P : List AnySite) (v : ServiceV) (shs : List (PendingShape v.event)) (senv : ServiceEnv L v shs) (nR : Nat)
-    (apply : Code (Ty.fn [Ty.applyCtx v.records, v.event] v.records)) (records now fresh n q eff : Term) (xs : PerMachine (fun _ => Term) v.machines)
-    (j : Nat) (key : OwnKey) : Except Refusal (Encoded (OwnKindStep v)) := do
+    (apply : Code (Ty.fn [Ty.applyContext v.records, v.event] v.records)) (records now fresh n q eff : Term) (xs : PerMachine (fun _ => Term) v.machines)
+    (j : Nat) (key : OwnKey) : Except EncodeGap (Encoded (OwnKindStep v)) := do
   let sel (i : Nat) := Term.sel senv.dE (nR + j) i eff
   match ← need (.layout (.effectKind key.name)) (ownShape v P key) with
   -- An unreached kind's terms are never read, so it takes constant terms.
   | .unreached name => pure ⟨⟨.missing name, ⟨tt, ⟨records, xs, n, [], [], q, []⟩, fresh⟩⟩, tt, tt⟩
   | .command x Γ site =>
     let (cc, cx) ← CommandCode.of L x
-    let ks ← need (.limit (.slots v.caller)) (callerTerms L x.data.origin x.callers)
+    let ks ← need (.unencodable (.slots v.caller)) (callerTerms L x.data.origin x.callers)
     let ot ← ownOriginT L v.caller
     let (da, _) ← L.findE (.tuple Γ)
     let σ ← need (.unexpected (.function (.tuple Γ))) (tupleCodes da Γ (sel 1) 0)
@@ -125,7 +125,7 @@ def encodeOwnKind (P : List AnySite) (v : ServiceV) (shs : List (PendingShape v.
       ⟨fault, o.done, .add fresh (.int 1)⟩⟩, c, cx⟩
   | .query x Γ site =>
     let (qc, cq) ← QueryCode.of L x
-    let ks ← need (.limit (.slots v.caller)) (callerTerms L x.data.origin x.callers)
+    let ks ← need (.unencodable (.slots v.caller)) (callerTerms L x.data.origin x.callers)
     let ot ← ownOriginT L v.caller
     let (da, _) ← L.findE (.tuple Γ)
     let σ ← need (.unexpected (.function (.tuple Γ))) (tupleCodes da Γ (sel 1) 0)
@@ -138,12 +138,12 @@ the step bounds nothing. -/
 def ownLive (live : Option (List SiteId)) (key : OwnKey) : Bool := live.all fun l => l.contains key.answer.site
 
 /-- The internal step for the own effect term `eff`: each own kind the step can queue (`ownLive`), merged by the
-variant tests; its condition asks each kind's only where its test holds. Every own kind is encoded, so a refusal and
+variant tests; its condition asks each kind's only where its test holds. Every own kind is encoded, so a gap and
 the codes' condition, which holds statically, are the same whatever the step can queue. -/
 def encodeOwnStep (P : List AnySite) (live : Option (List SiteId)) (v : ServiceV) (shs : List (PendingShape v.event))
     (senv : ServiceEnv L v shs)
-    (apply : Code (Ty.fn [Ty.applyCtx v.records, v.event] v.records)) (records now fresh n q eff : Term) (xs : PerMachine (fun _ => Term) v.machines) :
-    Except Refusal (Encoded (OwnStepOut v)) := do
+    (apply : Code (Ty.fn [Ty.applyContext v.records, v.event] v.records)) (records now fresh n q eff : Term) (xs : PerMachine (fun _ => Term) v.machines) :
+    Except EncodeGap (Encoded (OwnStepOut v)) := do
   let nR := (L.effectsOf v.event).length
   let eff := Term.share eff
   let ks ← (L.ownsOf v.event).zipIdx.mapM fun (key, j) => do
@@ -174,7 +174,7 @@ def ownCommandFits (S : Ty → Nat) (T : List TypeDecl) (s : State v) (x : Comma
 /-- Whether an own query's internal step fits from `s`: what `ownQuery_encode` says its condition holds for. -/
 def ownQueryFits (S : Ty → Nat) (T : List TypeDecl) (s : State v) (x : QueryV v.records v.caller)
     (caller : (Ty.origin v.caller).den0) (input : x.input.den0) (oa : Fun (Ty.fn [x.output] (.list v.event))) : Prop :=
-  let ctx := Step.queryCtx s s.records caller input
+  let ctx := Step.queryContext s s.records caller input
   x.callers.any ((Ty.semWith Dsl.base (Ty.origin v.caller)).2 caller) = true →
     x.accepts.appFits S (input, ()) ∧
     (Step.broken (x.accepts.fn (input, ())) = [] →
@@ -276,7 +276,7 @@ with what the step terms denote (`AccRel`). -/
 theorem ownKind_encode {P : List AnySite} (chk : Checked P T v)
     {shs : List (PendingShape v.event)} (hshs : ∀ sh ∈ shs, sh.InSites P) (hshp : ShapesHold shs v.declared)
     (a : Step.Acc v)
-    {apply : Code (Ty.fn [Ty.applyCtx v.records, v.event] v.records)} {ca : Term} (happ : v.apply.code L = .ok (apply, ca))
+    {apply : Code (Ty.fn [Ty.applyContext v.records, v.event] v.records)} {ca : Term} (happ : v.apply.code L = .ok (apply, ca))
     (hca : Holds M ca)
     (senv : ServiceEnv L v shs)
     {records now fresh n q eff : Term} {xs : PerMachine (fun _ => Term) v.machines} {q0 : Nat}
@@ -663,7 +663,7 @@ internal step runs to its end with what the merged terms denote. -/
 theorem ownStep_encode {P : List AnySite} (chk : Checked P T v)
     {shs : List (PendingShape v.event)} (hshs : ∀ sh ∈ shs, sh.InSites P) (hshp : ShapesHold shs v.declared)
     (a : Step.Acc v)
-    {apply : Code (Ty.fn [Ty.applyCtx v.records, v.event] v.records)} {ca : Term} (happ : v.apply.code L = .ok (apply, ca))
+    {apply : Code (Ty.fn [Ty.applyContext v.records, v.event] v.records)} {ca : Term} (happ : v.apply.code L = .ok (apply, ca))
     (hca : Holds M ca)
     (senv : ServiceEnv L v shs)
     {records now fresh n q eff : Term} {xs : PerMachine (fun _ => Term) v.machines} {q0 : Nat}

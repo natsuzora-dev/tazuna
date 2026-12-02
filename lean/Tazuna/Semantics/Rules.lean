@@ -284,9 +284,9 @@ def Defs.projections : {G : List Ty} → Defs G → List (Option String)
   | [], .nil => []
   | _ :: _, .snoc defs _ body => body.projection? defs.projections :: defs.projections
 
-/-- The table field of the records a create reads: its function's source, which must be a field projection, as a
+/-- The table field of the records a table bound reads: its function's source, which must be a field projection, as a
 handle's name must be a literal (`Illegal.handleName`), so the field is known without running the function. -/
-def CreateV.reads {r : Ty} (c : CreateV r) : Option String :=
+def TableBoundV.reads {r : Ty} (c : TableBoundV r) : Option String :=
   c.table.source.body.projection? c.table.source.defs.projections
 
 /-- A command, query, external command or external query handle the program makes: its name when the program writes it
@@ -844,11 +844,11 @@ def ValuesV.owner (v : ServiceV) (vs : ValuesV) : Option String :=
 def ValuesV.text (v : ServiceV) (vs : ValuesV) : String := vs.input.kind.named (vs.owner v) vs.input.name
 
 def ModelV.leasts (m : ModelV) : List Least :=
-  ⟨"", "resource_limit", m.rlimit, 1, false⟩ :: m.budgets.map (fun b => ⟨"", b.measure.dslName, b.atMost, 0, false⟩) ++
+  ⟨"", "resource_limit", m.resourceLimit, 1, false⟩ :: m.budgets.map (fun b => ⟨"", b.measure.dslName, b.atMost, 0, false⟩) ++
     m.scopes.flatMap fun sc =>
     let row (name : String) (value least : Int) : Least := ⟨sc.service, name, value, least, false⟩
-    [row "others_at_most" sc.items 0, row "steps" sc.steps 1] ++
-      sc.creates.map (fun c => row (match c.reads with
+    [row "others_at_most" sc.othersAtMost 0, row "steps" sc.steps 1] ++
+      sc.tables.map (fun c => row (match c.reads with
         | some t => s!"table_bound {t} at_most"
         | none => "table_bound at_most") c.atMost 0) ++
       let ex (name : String) (value least : Int) (ms : Bool) : Least := ⟨s!"{sc.service}, explore", name, value, least, ms⟩
@@ -870,7 +870,7 @@ def ModelV.illegal (T : List TypeDecl) (spec : SpecV) (m : ModelV) : List Findin
     match m.scopes.filter (·.service == v.name) with
     | [] => [(Finding.of .model s!"{v.name} has no scope; give it one in the model's scopes")]
     | [sc] =>
-      let records := if sc.creates.isEmpty || (Ty.same sc.records v.records).isSome then [] else
+      let records := if sc.tables.isEmpty || (Ty.same sc.records v.records).isSome then [] else
         [(Finding.of .model s!"{v.name}: the scope's table bounds read records of another type than the service's")]
       let values := (sc.values.filter fun vs => !v.inputKind vs.input).map (fun vs =>
           (Finding.of .model s!"{v.name}: the values of the {vs.text v} are of no input kind of the service")) ++
@@ -880,14 +880,14 @@ def ModelV.illegal (T : List TypeDecl) (spec : SpecV) (m : ModelV) : List Findin
           (Finding.of .model s!"{v.name}: the values of the {vs.text v} try {t}s more than once"))
       let b := sc.boundsOf v
       let tables := tableFields T v.records
-      let reads := b.creates.map fun c => c.reads.filter tables.contains
-      let creates := (tables.filterMap fun t => match (reads.filter (· == some t)).length with
+      let reads := b.tables.map fun c => c.reads.filter tables.contains
+      let tableFindings := (tables.filterMap fun t => match (reads.filter (· == some t)).length with
           | 0 => some (Finding.of .tables s!"{v.name}: the table {t} needs a table bound")
           | 1 => none
           | _ => some (Finding.of .tables s!"{v.name}: the table {t} has more than one table bound")) ++
         ((reads.filter (·.isNone)).map fun _ =>
           (Finding.of .tables s!"{v.name}: a table bound reads no table field of the records"))
-      records ++ values ++ creates
+      records ++ values ++ tableFindings
     | _ => [(Finding.of .model s!"{v.name} has more than one scope")]
   limit ++ unknown ++ perService
 

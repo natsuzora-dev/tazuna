@@ -99,7 +99,7 @@ def Acc.Self (P : PBij) (a : Acc v) : Prop :=
 
 /-- Starting effects that each relate to themselves keeps a step in progress related to itself with every wire id
 kept: each request it writes relates to itself at its own id. -/
-theorem start_self {P : PBij} {a : Acc v} (ha : Acc.Self P a) {effs : List (Sender × EffectV v.event)}
+theorem start_self {P : PBij} {a : Acc v} (ha : Acc.Self P a) {effs : List (Requester × EffectV v.event)}
     (he : ∀ x ∈ effs, Started.Rel P x x) {b : Acc v} (h : start a effs = .ok b) : Acc.Self P b := by
   have hd : ¬ ∃ x ∈ reqsOf effs, Undeclared v.declared x := fun ⟨x, hx, hu⟩ => by
     have := start_undeclared effs ⟨x, (List.mem_filter.1 hx).1, hu⟩ a
@@ -308,17 +308,17 @@ theorem runQuery_self (hv : v.Equivariant) {a : Acc v}
   | some _ => simp [had] at h
   | none =>
     simp only [had] at h
-    have hans : ∀ ev ∈ (show List v.event.den0 from f.fn (x.resolve.fn (queryCtx a.state a.state.records c i, ()), ())),
+    have hans : ∀ ev ∈ (show List v.event.den0 from f.fn (x.resolve.fn (queryContext a.state a.state.records c i, ()), ())),
         ∀ P : PBij,
         P.Fixes (a.state.fresh + 1) → Ty.rel0 P v.event ev ev := fun ev hev P hP => by
       have hA := ha P hP
-      exact forall2_self ((hf P hP).fn (x.resolve.fn (queryCtx a.state a.state.records c i, ()), ())
-        (x.resolve.fn (queryCtx a.state a.state.records c i, ()), ()) ⟨((hv.self P).queries x hx).resolve.fn _ _
+      exact forall2_self ((hf P hP).fn (x.resolve.fn (queryContext a.state a.state.records c i, ()), ())
+        (x.resolve.fn (queryContext a.state a.state.records c i, ()), ()) ⟨((hv.self P).queries x hx).resolve.fn _ _
         ⟨⟨hA.1.1.1, hc P hP, hi P hP, PBij.point_of_eq hP.1 rfl, trivial⟩, trivial⟩, trivial⟩) ev hev
     exact applyEvents_self T hv _ _ { a with state := { a.state with fresh := a.state.fresh + 1 } } (below_fresh ha) hans
       b h
 
-theorem start_fresh : (effs : List (Sender × EffectV v.event)) → (a : Acc v) → {b : Acc v} → start a effs = .ok b →
+theorem start_fresh : (effs : List (Requester × EffectV v.event)) → (a : Acc v) → {b : Acc v} → start a effs = .ok b →
     b.state.fresh = a.state.fresh
   | [], a, b, h => by
     simp only [start, List.foldlM_nil, pure, Except.pure, Except.ok.injEq] at h

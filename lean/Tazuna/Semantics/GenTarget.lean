@@ -188,7 +188,7 @@ def rejectionsOf {r e c : Ty} (x : CommandV r e c) : List (Option String) :=
 /-- Every target of the service, in a fixed order: per command its accepted target and a rejected target per
 constructor its answers can name (`rejectionsOf`) when an outside caller is listed, and its invalid targets; per query
 its answered target likewise, and its invalid targets; an event per constructor; a request per external command or
-query some sender can send (`shapes`), once however many senders can. Targets are answers to request lines, so a
+query some requester can send (`shapes`), once however many requesters can. Targets are answers to request lines, so a
 request only the service sends has none. -/
 def targets (rules : RuleNames) : List OutClass :=
   (v.commands.flatMap fun x =>
@@ -386,7 +386,7 @@ theorem Fun.rejects_mem {ctx a : Ty} {i : Nat} {as : List Ty} {vs : List (List T
   rfl
 
 /-- A command's rejection is one of the constructors `rejectionsOf` lists. -/
-theorem rejected_mem (T : List TypeDecl) {r e c : Ty} (x : CommandV r e c) (cx : (Ty.ctx r c x.input).den0)
+theorem rejected_mem (T : List TypeDecl) {r e c : Ty} (x : CommandV r e c) (cx : (Ty.commandContext r c x.input).den0)
     (j : x.rejection.den0) (hd : x.decide.fn (cx, ()) = .inr (.inl (j, ()))) :
     variantOf T x.rejection j ∈ rejectionsOf T x := by
   obtain ⟨name, input, rejection, callers, accepts, decide, ensures⟩ := x
@@ -443,7 +443,7 @@ lines. -/
 def Sent (base : List (Pending v.event)) (a : Acc v) : Prop :=
   ∃ ps, a.state.pending = base ++ ps ∧ a.out = ps.map Pending.line
 
-theorem start_sent {base : List (Pending v.event)} : (effs : List (Sender × EffectV v.event)) → (a : Acc v) →
+theorem start_sent {base : List (Pending v.event)} : (effs : List (Requester × EffectV v.event)) → (a : Acc v) →
     Sent base a → ∀ b, start a effs = .ok b → Sent base b
   | [], a, h, b, hs => by
     simp only [start, List.foldlM_nil, pure, Except.pure, Except.ok.injEq] at hs; exact hs ▸ h

@@ -25,9 +25,9 @@ variable (L : Layout) (T : List TypeDecl)
 the records it leaves, at the context code `ctx`, with the condition: `decide`'s, the loop's, and `ensures`' where
 `decide` accepted. -/
 def encodeDecide (v : ServiceV) (shs : List (PendingShape v.event)) (senv : ServiceEnv L v shs)
-    (x : CommandV v.records v.event v.caller) (cc : CommandCode x) (apply : Code (Ty.fn [Ty.applyCtx v.records, v.event] v.records))
-    (ctx : Code (Ty.ctx v.records v.caller x.input)) (now records : Term) (xs : PerMachine (fun _ => Term) v.machines) (n q : Term) :
-    Except Refusal (DecideOut v × Term) := do
+    (x : CommandV v.records v.event v.caller) (cc : CommandCode x) (apply : Code (Ty.fn [Ty.applyContext v.records, v.event] v.records))
+    (ctx : Code (Ty.commandContext v.records v.caller x.input)) (now records : Term) (xs : PerMachine (fun _ => Term) v.machines) (n q : Term) :
+    Except EncodeGap (DecideOut v × Term) := do
   let (res, c2) ← cc.decide (ctx, ())
   let rest ← Code.dataTermE _ res
   let (d, _) ← L.findE (Ty.result (.list v.event) x.rejection)
@@ -81,7 +81,7 @@ theorem eventsRel_gate_false {f : Term} (hf : f.denote M = .bool false) (S : Lis
 
 /-- The news slots name pending requests for the requests they hold: externals list each. -/
 theorem newsRel_writes {shs : List (PendingShape v.event)} {ds : List (String × ExternalDeclaredV)} {news : List PendingSlot}
-    {effs : List (Sender × EffectV v.event)} {n0 : Nat} (h : NewsRel M L shs ds news effs n0) :
+    {effs : List (Requester × EffectV v.event)} {n0 : Nat} (h : NewsRel M L shs ds news effs n0) :
     ∃ ps, Forall2 (Step.Writes ds) (effs.zipIdx n0) ps := by
   obtain ⟨sv, zs, -, -, -, xs, hp, hq⟩ := h
   have h1 : Forall2 (Step.Writes ds) xs (zs.map fun z => pendingOf shs z.1 z.2) :=
@@ -93,7 +93,7 @@ theorem newsRel_writes {shs : List (PendingShape v.event)} {ds : List (String ×
 whichever pending requests the step writes for the requests the events start, `applyEvents`' result. -/
 theorem loop_apply {P : List AnySite} (chk : Checked P T v)
     {shs : List (PendingShape v.event)} (hshs : ∀ sh ∈ shs, sh.InSites P) (hshp : ShapesHold shs v.declared)
-    {apply : Code (Ty.fn [Ty.applyCtx v.records, v.event] v.records)} {ca : Term} (happ : v.apply.code L = .ok (apply, ca))
+    {apply : Code (Ty.fn [Ty.applyContext v.records, v.event] v.records)} {ca : Term} (happ : v.apply.code L = .ok (apply, ca))
     (hca : Holds M ca) (senv : ServiceEnv L v shs) (a : Step.Acc v) {now : Term} (hnow : now.denote M = .int a.state.now)
     {S : List (Slot 1)} {sv : List (Bool × List Val)} (hS : SlotsDen M S sv)
     {evs : List v.event.den0} (hev : Holds2 (EBag L v.event) (evs.map (Ty.up _ v.event_data)) sv)
@@ -124,7 +124,7 @@ and the own commands and queries `os` queued at places from `q0`, as the own slo
 def AccRel (M : Model) (L : Layout) (T : List TypeDecl) (shs : List (PendingShape v.event)) (a : Step.Acc v)
     (o : EventsOut v) (fresh : Term) (q0 : Nat) (r : Except Fault (Step.Acc v)) : Prop :=
   ∃ (recs : v.records.den0) (ms : Step.Machines v.machines) (fr : Nat) (evs : List v.event.den0)
-    (effs : List (Sender × EffectV v.event)) (os : List (OwnEffectV v.event)),
+    (effs : List (Requester × EffectV v.event)) (os : List (OwnEffectV v.event)),
     (∀ ps, Forall2 (Step.Writes v.declared) (effs.zipIdx a.state.nextId) ps →
       r = .ok { state := { a.state with records := recs, machines := ms, fresh := fr,
                                          pending := a.state.pending ++ ps, nextId := a.state.nextId + ps.length },
@@ -152,7 +152,7 @@ theorem AccRel.queueCoded {shs : List (PendingShape v.event)} {a : Step.Acc v} {
 /-- The events loop over a list's slots from a step in progress, as `AccRel` says of `applyEvents`' result. -/
 theorem loop_acc {P : List AnySite} (chk : Checked P T v)
     {shs : List (PendingShape v.event)} (hshs : ∀ sh ∈ shs, sh.InSites P) (hshp : ShapesHold shs v.declared)
-    {apply : Code (Ty.fn [Ty.applyCtx v.records, v.event] v.records)} {ca : Term} (happ : v.apply.code L = .ok (apply, ca))
+    {apply : Code (Ty.fn [Ty.applyContext v.records, v.event] v.records)} {ca : Term} (happ : v.apply.code L = .ok (apply, ca))
     (hca : Holds M ca) (senv : ServiceEnv L v shs) (a : Step.Acc v) {now : Term} (hnow : now.denote M = .int a.state.now)
     {S : List (Slot 1)} {sv : List (Bool × List Val)} (hS : SlotsDen M S sv)
     {evs : List v.event.den0} (hev : Holds2 (EBag L v.event) (evs.map (Ty.up _ v.event_data)) sv)
@@ -174,7 +174,7 @@ theorem loop_acc {P : List AnySite} (chk : Checked P T v)
   rw [hk]
 
 theorem writes_unique {ds : List (String × ExternalDeclaredV)} {e : Ty} :
-    {xs : List ((Sender × EffectV e) × Nat)} → {ps qs : List (Step.Pending e)} →
+    {xs : List ((Requester × EffectV e) × Nat)} → {ps qs : List (Step.Pending e)} →
     Forall2 (Step.Writes ds) xs ps → Forall2 (Step.Writes ds) xs qs → ps = qs
   | [], [], [], _, _ => rfl
   | _ :: _, _ :: _, _ :: _, ⟨⟨r, o, hr, ho, rfl⟩, h⟩, ⟨⟨r', o', hr', ho', rfl⟩, h'⟩ => by
@@ -244,7 +244,7 @@ theorem AccRel.bind {shs : List (PendingShape v.event)} {a : Step.Acc v} {o1 o2 
 /-- Whether what follows `decide` fits, for what it returned: on acceptance, the events' applications in turn from `s`
 and `ensures` at the records they leave. -/
 def decideFits (S : Ty → Nat) (T : List TypeDecl) (s : State v) (x : CommandV v.records v.event v.caller)
-    (ctx : (Ty.ctx v.records v.caller x.input).den0) : (Ty.result (.list v.event) x.rejection).den0 → Prop
+    (ctx : (Ty.commandContext v.records v.caller x.input).den0) : (Ty.result (.list v.event) x.rejection).den0 → Prop
   | .inl (events, ()) => eventsFit S T s events ∧ x.ensures.appFits S (ctx, (Step.reactAll T s events).1.records, ())
   | .inr _ => True
 
@@ -255,9 +255,9 @@ rejection is the one the terms denote and leaves `a` as it was. -/
 theorem decide_encode {P : List AnySite} (chk : Checked P T v) {shs : List (PendingShape v.event)}
     (hshs : ∀ sh ∈ shs, sh.InSites P) (hshp : ShapesHold shs v.declared) (x : CommandV v.records v.event v.caller) {cc : CommandCode x} {cx : Term}
     (hcc : CommandCode.of L x = .ok (cc, cx)) (hccx : Holds M cx)
-    {apply : Code (Ty.fn [Ty.applyCtx v.records, v.event] v.records)} {ca : Term} (happ : v.apply.code L = .ok (apply, ca))
-    (hca : Holds M ca) (senv : ServiceEnv L v shs) (a : Step.Acc v) (cv : (Ty.ctx v.records v.caller x.input).den0)
-    {ctx : Code (Ty.ctx v.records v.caller x.input)} (hctx : Smt.Rel M L _ (Ty.up _ x.data.ctx cv) ctx)
+    {apply : Code (Ty.fn [Ty.applyContext v.records, v.event] v.records)} {ca : Term} (happ : v.apply.code L = .ok (apply, ca))
+    (hca : Holds M ca) (senv : ServiceEnv L v shs) (a : Step.Acc v) (cv : (Ty.commandContext v.records v.caller x.input).den0)
+    {ctx : Code (Ty.commandContext v.records v.caller x.input)} (hctx : Smt.Rel M L _ (Ty.up _ x.data.context cv) ctx)
     {now records n q fresh : Term} {xs : PerMachine (fun _ => Term) v.machines} {q0 : Nat} (hnow : now.denote M = .int a.state.now)
     (hrec : RelV L v.records (Ty.up _ v.records_data a.state.records) (records.denote M))
     (hms : MachinesRel M L T v.machines xs a.state.machines) (hn : n.denote M = .int (Int.ofNat a.state.nextId))
@@ -290,9 +290,9 @@ theorem decide_encode {P : List AnySite} (chk : Checked P T v) {shs : List (Pend
   obtain ⟨⟨ens, c4⟩, h14, henc⟩ := bind_ok.1 henc
   obtain ⟨ensures, h15, henc⟩ := bind_ok.1 henc
   cases pure_ok.1 henc
-  have hargs := rels1 x.data.ctx x.data.ctxArgs hctx
+  have hargs := rels1 x.data.context x.data.contextArgs hctx
   have e2 : Holds M c2 ↔ x.decide.appFits L.count (cv, ()) :=
-    x.decide.app_exact g2 hca2 (by simp [Ty.ctx, Ty.isFn]) _ _ hargs h8
+    x.decide.app_exact g2 hca2 (by simp [Ty.commandContext, Ty.isFn]) _ _ hargs h8
   have key : Holds M c2 →
       (Holds M (andT c3 (.ite (Term.is d 0 (Term.share rest)) c4 tt)) ↔
         decideFits L.count T a.state x cv (x.decide.fn (cv, ()))) ∧
@@ -309,7 +309,7 @@ theorem decide_encode {P : List AnySite} (chk : Checked P T v) {shs : List (Pend
         | .inr (.inr e) => e.elim) := by
     intro hc2
     have hres := hcR.decide _ (ctx, ()) hargs res c2 h8 hc2
-    erw [Ty.up_fn _ _ _ x.data.ctxArgs x.data.result] at hres
+    erw [Ty.up_fn _ _ _ x.data.contextArgs x.data.result] at hres
     have hres' := (rel_term (need_ok.1 h9) _).1 hres
     have hfd := need_ok.1 h10
     have hsh : (Term.share rest).denote M = rest.denote M := Term.denote_share M rest
@@ -367,12 +367,12 @@ theorem decide_encode {P : List AnySite} (chk : Checked P T v) {shs : List (Pend
         intro hc3
         have hrfc : Smt.Rel M L v.records (Ty.up _ v.records_data (Step.reactAll T a.state events).1.records) rfc :=
           (rel_ofTerm (need_ok.1 h13) _).2 (hloop hc3).1
-        have hargs3 := rels2 x.data.ctx v.records_data x.data.ensArgs hctx hrfc
+        have hargs3 := rels2 x.data.context v.records_data x.data.ensArgs hctx hrfc
         refine ⟨x.ensures.app_exact g3 hca3 (by
           intro t ht
           simp only [List.mem_cons, List.not_mem_nil, or_false] at ht
           rcases ht with rfl | rfl
-          · simp [Ty.ctx, Ty.isFn]
+          · simp [Ty.commandContext, Ty.isFn]
           · exact ofTerm_notFn (need_ok.1 h13)) _ _ hargs3 h14, fun hc4 => ?_⟩
         have hens := hcR.ensures _ _ hargs3 ens c4 h14 hc4
         erw [Ty.up_fn _ Ty.rules _ x.data.ensArgs rfl] at hens

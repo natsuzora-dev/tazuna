@@ -100,7 +100,7 @@ variable (L : Layout) (T : List TypeDecl) {r e : Ty}
 /-- Every machine's slots with their timers at the records, machines in order, and the condition that each machine's
 `due` fits (its source, and at every instance). -/
 def timersAll : (ms : List (MachineV r e)) → PerMachine (MachineEnv L) ms → PerMachine (fun _ => Term) ms →
-    (records : Term) → Except Refusal (PerMachine (fun _ => List (InstSlot × Term)) ms × Term)
+    (records : Term) → Except EncodeGap (PerMachine (fun _ => List (InstSlot × Term)) ms × Term)
   | [], .nil, .nil, _ => pure (.nil, tt)
   | m :: ms, .cons me mes, .cons x xs, records => do
     let (tc, c0) ← m.timerCode L
@@ -277,7 +277,7 @@ the queue place `q` after the machines before it. A round fires at most one inst
 start slots' lists starts at the machine's first id and place. -/
 def roundStarts (shs : List (PendingShape e)) (ds : List (String × ExternalDeclaredV)) (senv : StepEnv L shs) :
     (ms : List (MachineV r e)) → PerMachine (MachineEnv L) ms → PerMachine (fun _ => List StartSlot) ms → (nid q : Term) →
-    Except Refusal RoundStarts
+    Except EncodeGap RoundStarts
   | [], .nil, .nil, _, _ => pure ⟨[], .int 0, [], .int 0⟩
   | m :: ms, .cons me mes, .cons st sts, nid, q => do
     let js ← shapeIdxs shs ds ⟨[m.key], .machine m.name m.key⟩ (L.effectsOf e)
@@ -299,7 +299,7 @@ theorem roundStarts_rel {P : List AnySite} (hP : SitesUnique P) {shs : List (Pen
     (hshs : ∀ sh ∈ shs, sh.InSites P) {ds : List (String × ExternalDeclaredV)} (senv : StepEnv L shs) :
     (ms : List (MachineV v.records v.event)) → (mes : PerMachine (MachineEnv L) ms) →
     (sts : PerMachine (fun _ => List StartSlot) ms) →
-    (effss : PerMachine (fun _ => List (Sender × EffectV v.event)) ms) → StartsRel M L T true ms sts effss →
+    (effss : PerMachine (fun _ => List (Requester × EffectV v.event)) ms) → StartsRel M L T true ms sts effss →
     (∀ x ∈ effss.toList.flatten, x.2.Reach P) → (∀ x ∈ effss.toList.flatten, ShapedFrom shs ds x.1 x.2) →
     {nid q : Term} → {n0 q0 : Nat} → nid.denote M = .int n0 → q.denote M = .int q0 →
     {news : List PendingSlot} → {cnt : Term} → {owns : List OwnSlot} → {ocnt : Term} →
@@ -320,7 +320,7 @@ theorem roundStarts_rel {P : List AnySite} (hP : SitesUnique P) {shs : List (Pen
     obtain ⟨α, κ, F, E, items, svX, hX, hh, hEp, -, hone, rfl⟩ := hst
     have hsent : ∀ a ∈ E, ∀ x ∈ F a, x.Reach P ∧ ShapedFrom shs ds (.machine m.name ⟨m.key, κ a⟩) x := by
       intro a ha x hx
-      have hmem : (Sender.machine m.name ⟨m.key, κ a⟩, x) ∈ items.flatMap (sentList m κ F) :=
+      have hmem : (Requester.machine m.name ⟨m.key, κ a⟩, x) ∈ items.flatMap (sentList m κ F) :=
         List.mem_flatMap.2 ⟨a, hEp.mem_iff.1 ha, List.mem_map.2 ⟨x, hx, rfl⟩⟩
       exact ⟨hreach _ (by rw [PerMachine.toList_cons, List.flatten_cons]; exact List.mem_append_left _ hmem),
         hshaped _ (by rw [PerMachine.toList_cons, List.flatten_cons]; exact List.mem_append_left _ hmem)⟩
@@ -356,7 +356,7 @@ theorem roundStarts_rel {P : List AnySite} (hP : SitesUnique P) {shs : List (Pen
       simp only [Term.denote_share, Term.denote, hq, hsumO, Val.toInt]; push_cast; rfl
     obtain ⟨hk, hnews2, hko, hown2⟩ := roundStarts_rel hP hshs senv ms mes sts effss hrest
       (fun x h => hreach x (by simp [h])) (fun x h => hshaped x (by simp [h])) hn' hq' h3
-    have hfl : ∀ effs effs' : List (Sender × EffectV v.event),
+    have hfl : ∀ effs effs' : List (Requester × EffectV v.event),
         Step.reqsOf (effs ++ effs') = Step.reqsOf effs ++ Step.reqsOf effs' ∧
         Step.queuedOf (effs ++ effs') = Step.queuedOf effs ++ Step.queuedOf effs' := fun _ _ => by
       simp [Step.reqsOf, Step.queuedOf, List.filter_append, List.filterMap_append]
@@ -379,14 +379,14 @@ def selTerms : {ms : List (MachineV r e)} → Option (Fin ms.length × Term) →
   | _ :: _, some (⟨j + 1, h⟩, k) => .cons none (selTerms (some (⟨j, Nat.lt_of_succ_lt_succ h⟩, k)))
 
 /-- The key code of the key term a clock line names of a machine, if any. -/
-def keyCode (m : MachineV r e) : Option Term → Except Refusal (Option (Code m.key))
+def keyCode (m : MachineV r e) : Option Term → Except EncodeGap (Option (Code m.key))
   | none => pure none
   | some k => some <$> Code.ofDataE m.key k
 
 /-- Every machine's part of a clock line's firing, machines in order, with the key term the line names of it. -/
 def encodeFires : (ms : List (MachineV r e)) → PerMachine (MachineEnv L) ms →
     PerMachine (fun _ => List (InstSlot × Term)) ms → PerMachine (fun _ => Option Term) ms → (records now : Term) →
-    Except Refusal (PerMachine (fun _ => FireOut) ms × Term)
+    Except EncodeGap (PerMachine (fun _ => FireOut) ms × Term)
   | [], .nil, .nil, .nil, _, _ => pure (.nil, tt)
   | m :: ms, .cons me mes, .cons St tmss, .cons k? sels, records, now => do
     let (fx, c1) ← m.effect.code L
@@ -417,7 +417,7 @@ step's end from the requests and own effects it starts. Each part's condition is
 the second term is the codes' condition. -/
 def encodeClock (P : List AnySite) (live : Option (List SiteId)) (v : ServiceV) (shs : List (PendingShape v.event))
     (senv : ServiceEnv L v shs) (fin : ServiceCode v) (S : SymState v) (time : Term)
-    (tm : Option (Fin v.machines.length × Term)) : Except Refusal (Encoded (ClockOut v)) := do
+    (tm : Option (Fin v.machines.length × Term)) : Except EncodeGap (Encoded (ClockOut v)) := do
   let sels := selTerms tm
   let (tmss, ct) ← timersAll L v.machines senv.machines S.machines S.records
   let lates := lateAll L v.machines senv.machines tmss time
@@ -438,7 +438,7 @@ variable {L : Layout} {T : List TypeDecl} {M : Model} {v : ServiceV}
 /-- What a clock line's firing leaves, in the form the step's end continues: the requests among the effects written
 at the next ids and the own commands and queries queued, from the state at the line's time. -/
 theorem fired_done {shs : List (PendingShape v.event)} (s : State v) (time : Int)
-    {s' : State v} {effs : List (Sender × EffectV v.event)} (hs' : s' = { s with now := time, machines := s'.machines })
+    {s' : State v} {effs : List (Requester × EffectV v.event)} (hs' : s' = { s with now := time, machines := s'.machines })
     {tables : PerMachine (fun _ => Term) v.machines} {nextId queued : Term} {news : List PendingSlot}
     {owns : List OwnSlot} {records fresh : Term}
     (hrec : RelV L v.records (Ty.up _ v.records_data s.records) (records.denote M))

@@ -482,8 +482,8 @@ theorem covered_with (chk : Checked P T v) (senv : ServiceEnv L v (shapes v)) {s
       simp [SymInput.decode, Term.denote, h0, intOf]
     | some t =>
       obtain ⟨w, hw, rfl⟩ := map_some.1 hx
-      by_cases htm : (v.machines.get t.machine).timer.isSome = false
-      · have hm : (v.machines.get t.machine).timer = none := by simpa using htm
+      by_cases htm : (v.machines.get t.machine).timers.isSome = false
+      · have hm : (v.machines.get t.machine).timers = none := by simpa using htm
         obtain ⟨w', hst⟩ := Step.step_untimed T s time t hm
         refine .inr ⟨fun f => by rw [hst]; simp, Option.eq_none_iff_forall_ne_some.2 fun a hb => ?_, by rw [hst],
           .inr ⟨w', hst⟩⟩

@@ -319,7 +319,7 @@ def varsAt {G Γ : List Ty} (pos : At) : (bs : List ((String × Ty) × Nat)) →
 
 /-- What elaborating one body needs: the type table, the type variables in scope, every global's signature, and the
 instances already elaborated (all a body refers to). -/
-structure Cx (T : List TypeDecl) (G : List Ty) where
+structure ElabContext (T : List TypeDecl) (G : List Ty) where
   /-- The name of the kept function written at a position of the global elaborated, which loading turns into its
   `SiteId` once the global's body is elaborated. -/
   site : At → SiteId
@@ -334,7 +334,7 @@ inductive Slot where
   | callback (pos : At) (patterns : List (Surface.Pat × Option STy)) (rest : List Surface.Stmt)
 
 section Exprs
-variable {T : List TypeDecl} {G : List Ty} (cx : Cx T G)
+variable {T : List TypeDecl} {G : List Ty} (cx : ElabContext T G)
 
 def toTyAt (pos : At) (t : STy) : E Ty :=
   match toTy T cx.σ t with

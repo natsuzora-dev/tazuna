@@ -385,13 +385,13 @@ theorem Prim.den_rel (p : Prim) (args : List Ty) (h : p.ok args = true) :
     cases eq_of_heq hins'; cases eq_of_heq hon'; cases eq_of_heq htm'; cases eq_of_heq heff'; cases eq_of_heq hinv'
     have hi := Ty.rel0_down (Ty.isData_inst (Prim.dataOf h rfl) (.param 3) rfl) hini
     exact ⟨hins, hon, htm rfl, (congrArg (Ty.rel0 R _ _) (eq_of_heq hini')).mpr hi, heff rfl, hinv⟩
-  | timer =>
+  | timers =>
     rintro ⟨f, fir, ⟨⟩⟩ ⟨f', fir', ⟨⟩⟩ ⟨hf, -, -⟩ he t ht
     simp only [Prim.den, Option.some.injEq] at he
-    obtain ⟨rfl, rfl⟩ := TimerV.mk.inj he
+    obtain ⟨rfl, rfl⟩ := TimersV.mk.inj he
     obtain rfl := Option.some.inj ht
     exact hf
-  | noTimer => intro _ _ _ _ t ht; cases ht
+  | noTimers => intro _ _ _ _ t ht; cases ht
   | reaction =>
     rintro ⟨n, x, ⟨⟩⟩ ⟨n', x', ⟨⟩⟩ ⟨hn, hx, -⟩
     refine ⟨congrArg Subtype.val hn, fun h => ?_⟩
@@ -468,13 +468,13 @@ theorem Prim.den_rel (p : Prim) (args : List Ty) (h : p.ok args = true) :
   | fromMachine =>
     rintro ⟨m, k, ⟨⟩⟩ ⟨m', k', ⟨⟩⟩ ⟨hm, hk, -⟩
     have hm : m.1.name = m'.1.name := hm.1
-    show Sender.Rel R (.machine m.1.name _) (.machine m'.1.name _)
+    show Requester.Rel R (.machine m.1.name _) (.machine m'.1.name _)
     rw [hm]
     exact .machine _ (.mk (Ty.rel0_down _ hk))
   | fromReaction =>
     rintro ⟨x, ⟨⟩⟩ ⟨x', ⟨⟩⟩ ⟨hx, -⟩
     have hx : x.name = x'.name := hx.1
-    show Sender.Rel R (.reaction x.name) (.reaction x'.name)
+    show Requester.Rel R (.reaction x.name) (.reaction x'.name)
     rw [hx]
     exact .reaction _
   | response =>
@@ -484,7 +484,7 @@ theorem Prim.den_rel (p : Prim) (args : List Ty) (h : p.ok args = true) :
     cases haft'; cases hthn'; cases hdl'
     exact ⟨haft, hthn, hdl⟩
   | lateByAtMost | noBound | external | scope | values | ints | strings | dates | outsideIds | budgetQuestions
-  | budgetScriptBytes | budgetLargestScriptBytes | budgetStates | budgetTransitions | budgetUndecided | create | scenario | stepCommand | stepQuery | stepWait | stepTimer
+  | budgetScriptBytes | budgetLargestScriptBytes | budgetStates | budgetTransitions | budgetUndecided | tableBound | scenario | stepCommand | stepQuery | stepWait | stepTimer
   | stepAnswerCommand | stepAnswerQuery | stepEvent | stepCommandThen => intro _ _ _; trivial
 
 /-! The fundamental lemma. -/

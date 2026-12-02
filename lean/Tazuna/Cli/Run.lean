@@ -10,7 +10,7 @@ import Tazuna.Trace.ReplayOk
 import Tazuna.Smt.GenGoal
 import Tazuna.Trace.Verify
 
-/-! What prove, explore and search share: their options, the solver pool, the lines of a refused encoding and of a
+/-! What prove, explore and search share: their options, the solver pool, the lines of an encoding gap and of a
 service's scope, the targets' texts, and the traces explore and search write for a run they found. -/
 
 
@@ -54,7 +54,7 @@ theorem CheckedService.callerData {c : CheckedSpec} (s : CheckedService c) : s.v
 section
 variable {v : ServiceV} {shs : List (PendingShape v.event)} {n : Nat}
 
-def senderText : {ks : List Ty} → SenderShape ks → String
+def requesterText : {ks : List Ty} → RequesterShape ks → String
   | _, .machine m _ => m
   | _, .reaction r => r
 
@@ -130,7 +130,7 @@ partial def tyText (name : Nat → String) : Ty → String
     | some (n, args) => applied (shortName n) (args.map (tyText name))
     | none => reprStr t
 
-def _root_.Tazuna.Smt.Limit.text (name : Nat → String) : Limit → String
+def _root_.Tazuna.Smt.Unencodable.text (name : Nat → String) : Unencodable → String
   | .function t => s!"a value of {tyText name t} is a function where a term is needed"
   | .equality t => s!"== on {tyText name t} compares slots in their order, not values"
   | .dynamicName => "a handle, command or query named by a value that is no literal"
@@ -184,9 +184,9 @@ def runScope (left fits : Bool) (scope inputScope : List Json) : Option (List Js
   else if fits then none
   else if inputScope.isEmpty then some scope else some inputScope
 
-/-- A builder's refusal as a line where it is the spec's; else an engine bug, a case the loaded program's types rule
+/-- A builder's gap as a line where it is the spec's; else an engine bug, a case the loaded program's types rule
 out. -/
-def refusedLine (T : List TypeDecl) (L : Layout) : Refused → Except String (Kind × List (String × Json))
+def gapLine (T : List TypeDecl) (L : Layout) : ReportedGap → Except String (Kind × List (String × Json))
   | .spec l => .ok (.undecided .limit, [("limit", Json.str (l.text (typeName T L.declared)))])
   | .unexpected u => .error s!"the encoding met a case the loaded program's types rule out: {reprStr u}"
 
@@ -231,7 +231,7 @@ def RunModel.field (m : RunModel) (values : List (String × Json)) : String × J
 /-- An undecided line with the resource limit it ran out of, where it is an unknown answer, which that limit decides. -/
 def RunModel.undecided (m : RunModel) (k : Kind) (fields : List (String × Json)) : List (String × Json) :=
   match k with
-  | .undecided .unknown => fields ++ [m.field [("resourceLimit", Json.num m.model.rlimit)]]
+  | .undecided .unknown => fields ++ [m.field [("resourceLimit", Json.num m.model.resourceLimit)]]
   | _ => fields
 
 /-- Prints the engine's bug, as `internal` does, for a stage, which then gives nothing. -/

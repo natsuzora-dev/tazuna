@@ -907,7 +907,7 @@ fn infer_constants(
 
 fn constant_ty(env: Env, m: Mod, c: g.Constant) -> Result(Ty, Finding) {
   use #(x, st) <- result.try(infer(
-    Cx(env, m, dict.new(), []),
+    Context(env, m, dict.new(), []),
     St(dict.new(), 0, []),
     c.value,
   ))
@@ -942,8 +942,8 @@ type St {
 type R(a) =
   Result(#(a, St), Finding)
 
-type Cx {
-  Cx(env: Env, m: Mod, scope: Dict(String, Ty), rigid: List(String))
+type Context {
+  Context(env: Env, m: Mod, scope: Dict(String, Ty), rigid: List(String))
 }
 
 fn fresh(st: St) -> #(Ty, St) {
@@ -1011,7 +1011,7 @@ fn show(st: St, t: Ty) -> String {
 }
 
 fn expect(
-  cx: Cx,
+  cx: Context,
   st: St,
   span: g.Span,
   want: Ty,
@@ -1025,7 +1025,7 @@ fn expect(
   ))
 }
 
-fn at(cx: Cx, span: g.Span) -> ir.At {
+fn at(cx: Context, span: g.Span) -> ir.At {
   position(cx.m, span.start)
 }
 
@@ -1039,8 +1039,8 @@ fn instantiate(t: Ty, by: List(#(String, Ty))) -> Ty {
   }
 }
 
-fn bind(cx: Cx, bindings: List(#(String, Ty))) -> Cx {
-  Cx(
+fn bind(cx: Context, bindings: List(#(String, Ty))) -> Context {
+  Context(
     ..cx,
     scope: list.fold(bindings, cx.scope, fn(s, b) { dict.insert(s, b.0, b.1) }),
   )
@@ -1055,7 +1055,7 @@ fn function(env: Env, m: Mod, st: St, f: g.Function) -> R(ir.Function) {
       ir.FnParam(p.label, param_name(p.name), t)
     })
   let scope = list.map2(params, ps, fn(p, t) { #(p.name, t) }) |> dict.from_list
-  let cx = Cx(env, m, scope, tvs)
+  let cx = Context(env, m, scope, tvs)
   use #(body, st) <- result.try(body(cx, st, f.location, f.body))
   use st <- result.map(expect(cx, st, f.location, r, body.ty))
   #(ir.Function(name, params, written_r, body, at(cx, f.location)), st)
@@ -1064,14 +1064,19 @@ fn function(env: Env, m: Mod, st: St, f: g.Function) -> R(ir.Function) {
 fn constant(env: Env, m: Mod, st: St, c: g.Constant) -> R(ir.Constant) {
   let name = m.name <> "." <> c.name
   let assert Ok(GConst(t, written)) = dict.get(env.globals, name)
-  let cx = Cx(env, m, dict.new(), [])
+  let cx = Context(env, m, dict.new(), [])
   use #(value, st) <- result.map(check(cx, st, c.value, t))
   #(ir.Constant(name, written, value, at(cx, c.location)), st)
 }
 
 /// A function or lambda body: one expression stays itself, anything else is a
 /// block node, so printing it back gives the same statements.
-fn body(cx: Cx, st: St, span: g.Span, stmts: List(g.Statement)) -> R(Expr) {
+fn body(
+  cx: Context,
+  st: St,
+  span: g.Span,
+  stmts: List(g.Statement),
+) -> R(Expr) {
   case stmts {
     [] -> Error(finding(cx.m, Todo, span, "an empty body is a todo"))
     [g.Expression(g.Block(..))]
@@ -1086,17 +1091,17 @@ fn body(cx: Cx, st: St, span: g.Span, stmts: List(g.Statement)) -> R(Expr) {
   }
 }
 
-fn infer(cx: Cx, st: St, e: g.Expression) -> R(Expr) {
+fn infer(cx: Context, st: St, e: g.Expression) -> R(Expr) {
   expr(cx, st, e, None)
 }
 
-fn check(cx: Cx, st: St, e: g.Expression, want: Ty) -> R(Expr) {
+fn check(cx: Context, st: St, e: g.Expression, want: Ty) -> R(Expr) {
   use #(x, st) <- result.try(expr(cx, st, e, Some(want)))
   use st <- result.map(expect(cx, st, e.location, want, x.ty))
   #(x, st)
 }
 
-fn node(cx: Cx, span: g.Span, ty: Ty, n: ir.Node) -> Expr {
+fn node(cx: Context, span: g.Span, ty: Ty, n: ir.Node) -> Expr {
   Expr(at(cx, span), ty, n)
 }
 
@@ -1108,7 +1113,7 @@ const str_ty = Con("String", [])
 
 /// `hint` is the type the context wants; only a lambda uses it, to type its
 /// parameters before its body.
-fn expr(cx: Cx, st: St, e: g.Expression, hint: Option(Ty)) -> R(Expr) {
+fn expr(cx: Context, st: St, e: g.Expression, hint: Option(Ty)) -> R(Expr) {
   let restrict = fn(k, span, message) { Error(finding(cx.m, k, span, message)) }
   case e {
     g.Int(span, text) -> Ok(#(node(cx, span, int_ty, ir.IntLit(text)), st))
@@ -1218,7 +1223,7 @@ fn expr(cx: Cx, st: St, e: g.Expression, hint: Option(Ty)) -> R(Expr) {
   }
 }
 
-fn infer_all(cx: Cx, st: St, es: List(g.Expression)) -> R(List(Expr)) {
+fn infer_all(cx: Context, st: St, es: List(g.Expression)) -> R(List(Expr)) {
   list.try_fold(es, #([], st), fn(acc, e) {
     use #(x, st) <- result.map(infer(cx, acc.1, e))
     #(list.append(acc.0, [x]), st)
@@ -1226,7 +1231,7 @@ fn infer_all(cx: Cx, st: St, es: List(g.Expression)) -> R(List(Expr)) {
 }
 
 fn binary(
-  cx: Cx,
+  cx: Context,
   st: St,
   span: g.Span,
   op: g.BinaryOperator,
@@ -1279,7 +1284,7 @@ fn binary(
 }
 
 /// The module alias a `alias.name` container names, unless a local shadows it.
-fn module_alias(cx: Cx, e: g.Expression) -> Option(String) {
+fn module_alias(cx: Context, e: g.Expression) -> Option(String) {
   case e {
     g.Variable(_, a) ->
       case dict.has_key(cx.scope, a), alias_module(cx.m, a) {
@@ -1291,7 +1296,7 @@ fn module_alias(cx: Cx, e: g.Expression) -> Option(String) {
 }
 
 fn value_global(
-  cx: Cx,
+  cx: Context,
   span: g.Span,
   module: Option(String),
   name: String,
@@ -1362,7 +1367,7 @@ fn value_global(
 }
 
 fn fields_of(
-  cx: Cx,
+  cx: Context,
   type_: String,
   variant: String,
 ) -> #(TypeInfo, List(#(Option(String), Ty))) {
@@ -1376,7 +1381,7 @@ fn fields_of(
 
 /// The type of a constructor's value with fresh type arguments, and its fields' types at them.
 fn constructor_type(
-  cx: Cx,
+  cx: Context,
   st: St,
   type_: String,
   variant: String,
@@ -1393,7 +1398,7 @@ fn constructor_type(
 }
 
 fn global_value(
-  cx: Cx,
+  cx: Context,
   st: St,
   span: g.Span,
   global: String,
@@ -1417,7 +1422,7 @@ fn global_value(
 /// A constructor as a value: itself when it has no fields, else a function
 /// of its fields, which Lean expands.
 fn constructor_value(
-  cx: Cx,
+  cx: Context,
   span: g.Span,
   type_: String,
   variant: String,
@@ -1434,7 +1439,7 @@ fn constructor_value(
 /// `f(before.., label: _, after..)`, typed as the call with `_` a fresh local
 /// and kept as a capture, which Lean expands into a function of `_`.
 fn capture(
-  cx: Cx,
+  cx: Context,
   st: St,
   span: g.Span,
   label: Option(String),
@@ -1457,7 +1462,7 @@ fn capture(
     Some(l) -> g.LabelledField(l, span, hole)
     None -> g.UnlabelledField(hole)
   }
-  let cx_hole = Cx(..cx, scope: dict.insert(cx.scope, "_", hole_ty))
+  let cx_hole = Context(..cx, scope: dict.insert(cx.scope, "_", hole_ty))
   use #(#(call, _), st) <- result.try(apply(
     cx_hole,
     st,
@@ -1490,7 +1495,7 @@ fn capture(
 }
 
 fn field(
-  cx: Cx,
+  cx: Context,
   st: St,
   span: g.Span,
   container: g.Expression,
@@ -1562,7 +1567,7 @@ fn accessor(info: TypeInfo, label: String) -> Result(Ty, Nil) {
 }
 
 fn update(
-  cx: Cx,
+  cx: Context,
   st: St,
   span: g.Span,
   module: Option(String),
@@ -1614,7 +1619,7 @@ fn update(
 }
 
 fn shorthand(
-  cx: Cx,
+  cx: Context,
   st: St,
   span: g.Span,
   label: String,
@@ -1628,7 +1633,7 @@ fn shorthand(
 }
 
 fn lambda(
-  cx: Cx,
+  cx: Context,
   st: St,
   span: g.Span,
   params: List(g.FnParameter),
@@ -1693,7 +1698,7 @@ fn lambda(
 
 /// A source annotation: holes and type variables the function does not bind
 /// are fresh inference variables.
-fn annotation(cx: Cx, st: St, t: g.Type) -> R(#(Annotation, Ty)) {
+fn annotation(cx: Context, st: St, t: g.Type) -> R(#(Annotation, Ty)) {
   case t {
     g.HoleType(_, name) -> {
       let #(m, st) = fresh(st)
@@ -1748,7 +1753,11 @@ fn annotation(cx: Cx, st: St, t: g.Type) -> R(#(Annotation, Ty)) {
   }
 }
 
-fn annotations(cx: Cx, st: St, ts: List(g.Type)) -> R(List(#(Annotation, Ty))) {
+fn annotations(
+  cx: Context,
+  st: St,
+  ts: List(g.Type),
+) -> R(List(#(Annotation, Ty))) {
   list.try_fold(ts, #([], st), fn(acc, t) {
     use #(x, st) <- result.map(annotation(cx, acc.1, t))
     #(list.append(acc.0, [x]), st)
@@ -1765,7 +1774,7 @@ type Callback {
   Callback(span: g.Span, patterns: List(g.UsePattern), rest: List(g.Statement))
 }
 
-fn callee(cx: Cx, st: St, f: g.Expression) -> R(Callee) {
+fn callee(cx: Context, st: St, f: g.Expression) -> R(Callee) {
   let named = case f {
     g.Variable(span, name) ->
       case dict.has_key(cx.scope, name) {
@@ -1851,7 +1860,7 @@ fn is_lambda(s: Slot) -> Bool {
 /// A call. Returns the call node and, for a `use`, the callback's typed
 /// patterns and statements.
 fn apply(
-  cx: Cx,
+  cx: Context,
   st: St,
   span: g.Span,
   c: Callee,
@@ -1991,7 +2000,7 @@ fn apply(
 }
 
 fn use_callback(
-  cx: Cx,
+  cx: Context,
   st: St,
   b: Callback,
   want: Ty,
@@ -2032,7 +2041,7 @@ fn use_callback(
 }
 
 fn pipe(
-  cx: Cx,
+  cx: Context,
   st: St,
   span: g.Span,
   l: g.Expression,
@@ -2090,7 +2099,7 @@ fn pipe(
 }
 
 fn block(
-  cx: Cx,
+  cx: Context,
   st: St,
   span: g.Span,
   stmts: List(g.Statement),
@@ -2167,7 +2176,7 @@ fn block(
 }
 
 fn case_(
-  cx: Cx,
+  cx: Context,
   st: St,
   span: g.Span,
   subjects: List(g.Expression),
@@ -2214,7 +2223,7 @@ fn case_(
 }
 
 fn pattern(
-  cx: Cx,
+  cx: Context,
   st: St,
   p: g.Pattern,
   t: Ty,

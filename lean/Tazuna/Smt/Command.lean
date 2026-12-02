@@ -10,8 +10,8 @@ open Tazuna.Ir
 /-- The codes of a command's functions. -/
 structure CommandCode {r e c : Ty} (x : CommandV r e c) where
   accepts : Code (Ty.fn [x.input] Ty.rules)
-  decide : Code (Ty.fn [Ty.ctx r c x.input] (Ty.result (.list e) x.rejection))
-  ensures : Code (Ty.fn [Ty.ctx r c x.input, r] Ty.rules)
+  decide : Code (Ty.fn [Ty.commandContext r c x.input] (Ty.result (.list e) x.rejection))
+  ensures : Code (Ty.fn [Ty.commandContext r c x.input, r] Ty.rules)
 
 /-- A command's types are data, as the `command` built-in demands of its type arguments. -/
 structure CommandData {r e c : Ty} (x : CommandV r e c) : Prop where
@@ -24,7 +24,7 @@ structure CommandData {r e c : Ty} (x : CommandV r e c) : Prop where
 /-- A command's types are data, since its `decide` is. -/
 theorem _root_.Tazuna.Ir.CommandV.data {r e c : Ty} (x : CommandV r e c) : CommandData x := by
   have h := x.decide.ht
-  simp only [Ty.ctx, Ty.origin, Ty.result, Ty.isData, Ty.isDatas, Ty.isDatass, Bool.and_eq_true] at h
+  simp only [Ty.commandContext, Ty.origin, Ty.result, Ty.isData, Ty.isDatas, Ty.isDatass, Bool.and_eq_true] at h
   refine ⟨?_, ?_, ?_, ?_, ?_⟩ <;> simp_all
 
 section
@@ -35,19 +35,19 @@ theorem CommandData.accepts : (Ty.fn [x.input] Ty.rules).isData = true := by
   simp [Ty.isData, Ty.isDatas, Ty.rules, hd.input]
 theorem CommandData.origin : (Ty.origin c).isData = true := by
   simp [Ty.origin, Ty.isData, Ty.isDatas, Ty.isDatass, hd.caller]
-theorem CommandData.ctx : (Ty.ctx r c x.input).isData = true := by
-  simp [Ty.ctx, Ty.origin, Ty.isData, Ty.isDatas, Ty.isDatass, hd.records, hd.input, hd.caller]
-theorem CommandData.ctxArgs : (Ty.tuple [Ty.ctx r c x.input]).isData = true := by
-  simp [Ty.isData, Ty.isDatas, hd.ctx]
+theorem CommandData.context : (Ty.commandContext r c x.input).isData = true := by
+  simp [Ty.commandContext, Ty.origin, Ty.isData, Ty.isDatas, Ty.isDatass, hd.records, hd.input, hd.caller]
+theorem CommandData.contextArgs : (Ty.tuple [Ty.commandContext r c x.input]).isData = true := by
+  simp [Ty.isData, Ty.isDatas, hd.context]
 theorem CommandData.events : (Ty.list e).isData = true := by simp [Ty.isData, hd.event]
 theorem CommandData.result : (Ty.result (.list e) x.rejection).isData = true := by
   simp [Ty.result, Ty.isData, Ty.isDatas, Ty.isDatass, hd.event, hd.rejection]
-theorem CommandData.decide : (Ty.fn [Ty.ctx r c x.input] (Ty.result (.list e) x.rejection)).isData = true := by
-  simp only [Ty.isData, Ty.isDatas, hd.ctx, hd.result, Bool.and_self]
-theorem CommandData.ensures : (Ty.fn [Ty.ctx r c x.input, r] Ty.rules).isData = true := by
-  simp [Ty.isData, Ty.isDatas, Ty.rules, hd.ctx, hd.records]
-theorem CommandData.ensArgs : (Ty.tuple [Ty.ctx r c x.input, r]).isData = true := by
-  simp [Ty.isData, Ty.isDatas, hd.ctx, hd.records]
+theorem CommandData.decide : (Ty.fn [Ty.commandContext r c x.input] (Ty.result (.list e) x.rejection)).isData = true := by
+  simp only [Ty.isData, Ty.isDatas, hd.context, hd.result, Bool.and_self]
+theorem CommandData.ensures : (Ty.fn [Ty.commandContext r c x.input, r] Ty.rules).isData = true := by
+  simp [Ty.isData, Ty.isDatas, Ty.rules, hd.context, hd.records]
+theorem CommandData.ensArgs : (Ty.tuple [Ty.commandContext r c x.input, r]).isData = true := by
+  simp [Ty.isData, Ty.isDatas, hd.context, hd.records]
 
 end
 
@@ -59,7 +59,7 @@ structure CommandCode.Rel (M : Model) (L : Layout) {r e c : Ty} {x : CommandV r 
   ensures : Smt.Rel M L _ (Ty.up _ x.data.ensures x.ensures.fn) cc.ensures
 
 /-- A command's codes, from the sources it keeps, with their condition. -/
-def CommandCode.of (L : Layout) {r e c : Ty} (x : CommandV r e c) : Except Refusal (CommandCode x × Term) := do
+def CommandCode.of (L : Layout) {r e c : Ty} (x : CommandV r e c) : Except EncodeGap (CommandCode x × Term) := do
   let (a, c1) ← x.accepts.code L
   let (d, c2) ← x.decide.code L
   let (n, c3) ← x.ensures.code L

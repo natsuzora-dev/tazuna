@@ -18,7 +18,7 @@ namespace Tazuna.Smt
 open Tazuna.Ir
 
 /-- A construct a spec can write that the fragment leaves out. -/
-inductive Limit where
+inductive Unencodable where
   /-- A value of the type is a function or a handle where the encoding needs a term. -/
   | function (t : Ty)
   /-- Gleam's `==` on the type is not SMT-LIB's `=` (a bag or a table compares its slots in their order). -/
@@ -49,10 +49,10 @@ inductive LayoutGap where
 deriving Repr
 
 /-- A case the loaded program's types rule out but the IR's types do not, or that the encoders' own terms rule out.
-Prove and search report it as Internal.engine (exit 4), never as a spec's line. It stays a refusal rather than a
+Prove and search report it as Internal.engine (exit 4), never as a spec's line. It stays a gap rather than a
 theorem: each variant is excluded by a fact the loader or check establishes about the whole program, or by how the
 step encoders build their terms, and the encoders' no-gap theorems (`Sound`) take every
-non-layout refusal as allowed, so ruling these out would thread those facts through every builder's theorem (est.
+non-layout gap as allowed, so ruling these out would thread those facts through every builder's theorem (est.
 1-2k lines over Smt/NoGap and Smt/StepNoGap). -/
 inductive Unexpected where
   /-- A value of a type the step itself codes (the state, an input, a context, a captured value) is a function: check's
@@ -64,10 +64,10 @@ inductive Unexpected where
   | slotVars
 deriving Repr
 
-/-- Why an expression has no encoding: a limit of the fragment the spec reached, a gap in the layout, or a case the
+/-- Why an expression has no encoding: a construct of the spec the fragment leaves out, a gap in the layout, or a case the
 program's types rule out. -/
-inductive Refusal where
-  | limit (l : Limit)
+inductive EncodeGap where
+  | unencodable (l : Unencodable)
   | layout (g : LayoutGap)
   | unexpected (u : Unexpected)
 deriving Repr
@@ -217,8 +217,8 @@ def _root_.Tazuna.Ir.Dsl.coding : Dsl → DslCoding
   | .externalCommand | .command | .query => .name
   | .externalQuery => .nameEnsures
   | .spec | .service | .machine | .reaction | .external | .source | .declared | .effect | .subscription | .firing
-  | .anyService | .anyMachine | .machineTimer | .model | .scope | .values | .domain | .budget | .create | .response
-  | .scenario | .step | .sender | .fresh | .effectClosure | .inputKind | .explore => .term
+  | .anyService | .anyMachine | .timers | .model | .scope | .values | .domain | .budget | .tableBound | .response
+  | .scenario | .step | .requester | .fresh | .effectClosure | .inputKind | .explore => .term
 
 abbrev DslCode (k : Dsl) (_ : List Ty) : Type := k.coding.Code
 
@@ -226,7 +226,7 @@ mutual
 /-- How a value of a type is coded: a term for first-order types, a Lean function on codes for a function. A list
 is a term too: slots, like a bag's, whose occupied ones hold the items in order. -/
 def Code : Ty → Type
-  | .fn ps r => Codes ps → Except Refusal (Code r × Term)
+  | .fn ps r => Codes ps → Except EncodeGap (Code r × Term)
   | .dsl k a => DslCode k a
   | .list _ | .int | .str | .tuple _ | .adt .. | .param _ | .bag _ | .table .. | .point _ | .id | .span | .bool => Term
 def Codes : List Ty → Type
@@ -250,7 +250,7 @@ def DslCoding.share : (c : DslCoding) → c.Code → c.Code
   | .closure, s | .name, s | .nameEnsures, s => s
 
 /-- A code with its condition, or why there is none. -/
-scoped notation:max "Enc " α:max => Except Refusal (α × Term)
+scoped notation:max "Enc " α:max => Except EncodeGap (α × Term)
 
 /-- Each global's code. -/
 def Encs : List Ty → Type
@@ -410,12 +410,12 @@ namespace Tazuna.Smt
 open Tazuna.Ir
 
 /-- The layout lacks the datatype of `t`: a gap when `t` has a sort, else the limit that it has none. -/
-def lacks (t : Ty) : Refusal := if t.sorted then .layout (.type t) else .limit (.unsortable t)
+def lacks (t : Ty) : EncodeGap := if t.sorted then .layout (.type t) else .unencodable (.unsortable t)
 
 /-- The layout lacks the kind of effect with these fields: a gap when they are data with sorts, else the limit. -/
-def lacksKind (name : String) (fields : List Ty) : Refusal :=
-  if !(Ty.tuple fields).isData then .limit (.function (.tuple fields))
-  else if Ty.sorteds fields then .layout (.effectKind name) else .limit (.unsortable (.tuple fields))
+def lacksKind (name : String) (fields : List Ty) : EncodeGap :=
+  if !(Ty.tuple fields).isData then .unencodable (.function (.tuple fields))
+  else if Ty.sorteds fields then .layout (.effectKind name) else .unencodable (.unsortable (.tuple fields))
 
 section
 variable (L : Layout)
@@ -454,50 +454,50 @@ section
 variable (L : Layout)
 
 /-- Constructor `k` of ADT `i` with the fields' terms. -/
-def adtCtor (i : Nat) (args : List Ty) (vs : List (List Ty)) (k : Nat) (fs : List Term) : Except Refusal Term :=
+def adtCtor (i : Nat) (args : List Ty) (vs : List (List Ty)) (k : Nat) (fs : List Term) : Except EncodeGap Term :=
   match L.find? (.adt i args vs) with
   | some (d, _) => .ok (.ctor d k fs)
   | none => .error (lacks (.adt i args vs))
 
 /-- Constructor `k` of the custom type `t` at the fields `fs`, with its index and variants read off `t`. -/
-def ctorOf : Ty → Nat → List Term → Except Refusal Term
+def ctorOf : Ty → Nat → List Term → Except EncodeGap Term
   | .adt i args vs, k, fs => adtCtor L i args vs k fs
   | t, _, _ => .error (lacks t)
 
 /-- Whether `x` is constructor `k` of ADT `i`, and its fields' terms. -/
 def adtView (i : Nat) (args : List Ty) (vs : List (List Ty)) (k : Fin vs.length) (x : Term) :
-    Except Refusal (Term × List Term) :=
+    Except EncodeGap (Term × List Term) :=
   match L.find? (.adt i args vs) with
   | some (d, _) => .ok (.is d k x, (List.range (vs.get k).length).map fun j => .sel d k j x)
   | none => .error (lacks (.adt i args vs))
 
-def tupleD (ts : List Ty) : Except Refusal Nat :=
+def tupleD (ts : List Ty) : Except EncodeGap Nat :=
   match L.find? (.tuple ts) with
   | some (d, _) => .ok d
   | none => .error (lacks (.tuple ts))
 
-def need {α : Type} (r : Refusal) : Option α → Except Refusal α
+def need {α : Type} (r : EncodeGap) : Option α → Except EncodeGap α
   | some a => .ok a
   | none => .error r
 
 /-- The datatype index and slot count of a type, refused when the layout lacks it. -/
-abbrev Layout.findE (L : Layout) (t : Ty) : Except Refusal (Nat × Nat) := need (lacks t) (L.find? t)
+abbrev Layout.findE (L : Layout) (t : Ty) : Except EncodeGap (Nat × Nat) := need (lacks t) (L.find? t)
 
 /-- The term of a code, refused at a type whose values are functions or handles. -/
-abbrev Code.termE (t : Ty) (c : Code t) : Except Refusal Term := need (.limit (.function t)) (Code.term? t c)
+abbrev Code.termE (t : Ty) (c : Code t) : Except EncodeGap Term := need (.unencodable (.function t)) (Code.term? t c)
 
 /-- The code of a term at the type `t`, refused when `t`'s values are functions or handles. -/
-abbrev Code.ofTermE (t : Ty) (x : Term) : Except Refusal (Code t) := need (.limit (.function t)) (Code.ofTerm? t x)
+abbrev Code.ofTermE (t : Ty) (x : Term) : Except EncodeGap (Code t) := need (.unencodable (.function t)) (Code.ofTerm? t x)
 
 /-- The term of a code at a type the step itself codes, which holds no function. -/
-abbrev Code.dataTermE (t : Ty) (c : Code t) : Except Refusal Term := need (.unexpected (.function t)) (Code.term? t c)
+abbrev Code.dataTermE (t : Ty) (c : Code t) : Except EncodeGap Term := need (.unexpected (.function t)) (Code.term? t c)
 
 /-- The code of a term at a type the step itself codes, which holds no function. -/
-abbrev Code.ofDataE (t : Ty) (x : Term) : Except Refusal (Code t) := need (.unexpected (.function t)) (Code.ofTerm? t x)
+abbrev Code.ofDataE (t : Ty) (x : Term) : Except EncodeGap (Code t) := need (.unexpected (.function t)) (Code.ofTerm? t x)
 
 mutual
 /-- Whether the value coded by `s` matches the pattern, as a Bool term, and the codes of the variables it binds. -/
-def encodePat {t : Ty} {Δ : List Ty} : Pat t Δ → Code t → Except Refusal (Term × Codes Δ)
+def encodePat {t : Ty} {Δ : List Ty} : Pat t Δ → Code t → Except EncodeGap (Term × Codes Δ)
   | .wild, _ => .ok (tt, ())
   | .bind, s => .ok (tt, (s, ()))
   | .int n, s => .ok (.eq s (.int n), ())
@@ -505,18 +505,18 @@ def encodePat {t : Ty} {Δ : List Ty} : Pat t Δ → Code t → Except Refusal (
   | .bool b, s => .ok (if b then s else .not s, ())
   | @Pat.tuple ts _ ps, s => do
     let d ← tupleD L ts
-    let fs ← need (.limit (.function (.tuple ts)))
+    let fs ← need (.unencodable (.function (.tuple ts)))
       (Codes.ofTerms? ts ((List.range ts.length).map fun j => .sel d 0 j s))
     encodePats ps fs
   | @Pat.ctor i args vs _ v ps, s => do
     let (m, fts) ← adtView L i args vs v s
-    let fs ← need (.limit (.function (.tuple (vs.get v)))) (Codes.ofTerms? (vs.get v) fts)
+    let fs ← need (.unencodable (.function (.tuple (vs.get v)))) (Codes.ofTerms? (vs.get v) fts)
     let (m', δ) ← encodePats ps fs
     pure (andT m m', δ)
   | .as p, s => do
     let (m, δ) ← encodePat p s
     pure (m, Codes.append δ (s, ()))
-def encodePats {ts : List Ty} {Δ : List Ty} : Pats ts Δ → Codes ts → Except Refusal (Term × Codes Δ)
+def encodePats {ts : List Ty} {Δ : List Ty} : Pats ts Δ → Codes ts → Except EncodeGap (Term × Codes Δ)
   | .nil, () => .ok (tt, ())
   | .cons p ps, (s, ss) => do
     let (m1, δ1) ← encodePat p s
@@ -585,10 +585,10 @@ def defaultT : Ty → Option Term :=
     | _, _ => none
 
 /-- The term of a value of `t` that free slots hold, refused when the layout lacks a datatype it needs. -/
-abbrev defaultE (t : Ty) : Except Refusal Term := need (lacks t) (defaultT L t)
+abbrev defaultE (t : Ty) : Except EncodeGap Term := need (lacks t) (defaultT L t)
 
 /-- The datatype of a bag or table type, its slot count, and the datatype of its slots. -/
-def collD (c : Ty) (item : List Ty) : Except Refusal (Nat × Nat × Nat) := need (lacks c) (L.coll? c item)
+def collD (c : Ty) (item : List Ty) : Except EncodeGap (Nat × Nat × Nat) := need (lacks c) (L.coll? c item)
 
 theorem mapM_some_length {α β : Type} (g : α → Option β) : (xs : List α) → (ys : List β) → xs.mapM g = some ys →
     ys.length = xs.length
@@ -606,31 +606,31 @@ theorem mapM_some_length {α β : Type} (g : α → Option β) : (xs : List α) 
         simp [mapM_some_length g xs ys' hxs]
 
 /-- A term of each item type, for the items of free slots. -/
-def defaultItems (item : List Ty) : Except Refusal (SlotItems item.length) :=
+def defaultItems (item : List Ty) : Except EncodeGap (SlotItems item.length) :=
   match h : item.mapM (defaultT L) with
   | some xs => .ok ⟨xs, mapM_some_length _ _ _ h⟩
   | none => .error (lacks (.tuple item))
 
 /-- `n` free slots. -/
-def emptySlots (item : List Ty) (n : Nat) : Except Refusal (List (Slot item.length)) := do
+def emptySlots (item : List Ty) (n : Nat) : Except EncodeGap (List (Slot item.length)) := do
   pure (List.replicate n (.bool false, ← defaultItems L item))
 
 /-- The collection of type `c` with items `item` holding the slots `S`, carried into its own slot count, with the
 condition that they fit. -/
-def collOf (c : Ty) (item : List Ty) (S : List (Slot item.length)) : Except Refusal (Term × Term) := do
+def collOf (c : Ty) (item : List Ty) (S : List (Slot item.length)) : Except EncodeGap (Term × Term) := do
   let (d, n, dt) ← collD L c item
   let dflt ← defaultItems L item
   let rs := resizeSlots d dt dflt n S
   pure (slotsTerm d dt rs.1, rs.2)
 
 /-- A function's code applied to a slot's items. -/
-def slotApply {ps : List Ty} {r : Ty} {w : Nat} (f : Codes ps → Except Refusal (Code r × Term)) (xs : SlotItems w) :
-    Except Refusal (Code r × Term) := do
-  f (← need (.limit (.function (.tuple ps))) (Codes.ofTerms? ps xs.1))
+def slotApply {ps : List Ty} {r : Ty} {w : Nat} (f : Codes ps → Except EncodeGap (Code r × Term)) (xs : SlotItems w) :
+    Except EncodeGap (Code r × Term) := do
+  f (← need (.unencodable (.function (.tuple ps))) (Codes.ofTerms? ps xs.1))
 
 /-- A function's code applied to each slot's items: the term of its result and its condition. -/
-def slotTerms {ps : List Ty} {r : Ty} {w : Nat} (f : Codes ps → Except Refusal (Code r × Term)) (S : List (Slot w)) :
-    Except Refusal (List (Term × Term)) :=
+def slotTerms {ps : List Ty} {r : Ty} {w : Nat} (f : Codes ps → Except EncodeGap (Code r × Term)) (S : List (Slot w)) :
+    Except EncodeGap (List (Term × Term)) :=
   S.mapM fun sl => do
     let (v, c) ← slotApply f sl.2
     pure (← Code.termE r v, c)
@@ -644,7 +644,7 @@ def putSlots (S : List (Slot 2)) (k v : Term) : List (Slot 2) × Term :=
   let (S', p) := insertSlots ⟨[k, v], rfl⟩ tt (filterSlots S (keepQs k S))
   (S', .not p)
 
-def need' {α : Type} (r : Refusal) (b : Bool) (a : α) : Except Refusal α :=
+def need' {α : Type} (r : EncodeGap) (b : Bool) (a : α) : Except EncodeGap α :=
   if b then .ok a else .error r
 
 theorem bind_ok {ε α β : Type} {x : Except ε α} {f : α → Except ε β} {b : β} :
@@ -658,10 +658,10 @@ theorem map_ok {ε α β : Type} {x : Except ε α} {f : α → β} {b : β} :
 theorem pure_ok {ε α : Type} {a b : α} : (pure a : Except ε α) = .ok b ↔ a = b := by
   simp [pure, Except.pure]
 
-theorem need_ok {α : Type} {w : Refusal} {o : Option α} {a : α} : need w o = .ok a ↔ o = some a := by
+theorem need_ok {α : Type} {w : EncodeGap} {o : Option α} {a : α} : need w o = .ok a ↔ o = some a := by
   cases o <;> simp [need]
 
-theorem need'_ok {α : Type} {w : Refusal} {b : Bool} {a a' : α} (h : need' w b a = .ok a') : b = true ∧ a' = a := by
+theorem need'_ok {α : Type} {w : EncodeGap} {b : Bool} {a a' : α} (h : need' w b a = .ok a') : b = true ∧ a' = a := by
   unfold need' at h; split at h
   · cases h; exact ⟨by assumption, rfl⟩
   · cases h
@@ -682,7 +682,7 @@ def putFrom (d dt dp : Nat) : List (Slot 2) → List (Slot 1) → List (Slot 2) 
 
 /-- A list literal: its items in the first slots of the list's datatype, the others free, with the condition that
 they fit. -/
-def listOf (t : Ty) (items : List Term) : Except Refusal (Term × Term) := do
+def listOf (t : Ty) (items : List Term) : Except EncodeGap (Term × Term) := do
   let (d, n, dt) ← collD L (.list t) [t]
   let dflt ← defaultE L t
   if items.length ≤ n then
@@ -698,9 +698,9 @@ def lookupT (key dv : Term) (S : List (Slot 2)) : Term × Term :=
   (anySlotT S (hitQs key S), pickT dv (List.zipWith (fun sl q => (sl.1, q, sl.2[1])) S (hitQs key S)))
 
 /-- The table's slots and the lookup of the key's code in them. -/
-def lookupCode (k v : Ty) (t key : Term) : Except Refusal (Term × Term) := do
+def lookupCode (k v : Ty) (t key : Term) : Except EncodeGap (Term × Term) := do
   let (d, n, dt) ← collD L (.table k v) [k, v]
-  let kt ← need' (.limit (.equality k)) k.eqable key
+  let kt ← need' (.unencodable (.equality k)) k.eqable key
   let dv ← defaultE L v
   pure (lookupT kt dv (slotsOf d dt n 2 t))
 
@@ -735,9 +735,9 @@ mutual
 slots of bags and tables, whose slots can hold the same items in another order, and field by field through tuples
 and custom types that hold them. A list's free slots may sit between occupied ones, so its code is not unique and
 its `==` is refused. -/
-def eqFn : Ty → Except Refusal (Term → Term → Term)
+def eqFn : Ty → Except EncodeGap (Term → Term → Term)
   | .int | .str | .point _ | .id | .span | .bool => .ok .eq
-  | .dsl k a => if k == .fresh then .ok .eq else .error (.limit (.equality (.dsl k a)))
+  | .dsl k a => if k == .fresh then .ok .eq else .error (.unencodable (.equality (.dsl k a)))
   | .tuple ts => if Ty.eqables ts then .ok .eq else do
     let d ← tupleD L ts
     let fs ← eqFns ts
@@ -754,22 +754,22 @@ def eqFn : Ty → Except Refusal (Term → Term → Term)
     let (d, n, dt) ← collD L (.table k v) [k, v]
     let dv ← defaultE L v
     let f ← eqFn v
-    need' (.limit (.equality (.table k v))) k.eqable fun x y => tableEqT f dv (slotsOf d dt n 2 x) (slotsOf d dt n 2 y)
-  | t@(.list _) | t@(.fn ..) | t@(.param _) => .error (.limit (.equality t))
-def eqFns : List Ty → Except Refusal (List (Term → Term → Term))
+    need' (.unencodable (.equality (.table k v))) k.eqable fun x y => tableEqT f dv (slotsOf d dt n 2 x) (slotsOf d dt n 2 y)
+  | t@(.list _) | t@(.fn ..) | t@(.param _) => .error (.unencodable (.equality t))
+def eqFns : List Ty → Except EncodeGap (List (Term → Term → Term))
   | [] => .ok []
   | t :: ts => do pure ((← eqFn t) :: (← eqFns ts))
-def eqFnss : List (List Ty) → Except Refusal (List (List (Term → Term → Term)))
+def eqFnss : List (List Ty) → Except EncodeGap (List (List (Term → Term → Term)))
   | [] => .ok []
   | ts :: vs => do pure ((← eqFns ts) :: (← eqFnss vs))
 end
 
 /-- Gleam's `==` on two codes. -/
-def eqCode (t : Ty) (x y : Code t) : Except Refusal Term := do
+def eqCode (t : Ty) (x y : Code t) : Except EncodeGap Term := do
   let f ← eqFn L t
   pure (f (← Code.termE t x) (← Code.termE t y))
 
-def encodeBin {a b c : Ty} : BinOp a b c → Code a → Code b → Except Refusal (Code c)
+def encodeBin {a b c : Ty} : BinOp a b c → Code a → Code b → Except EncodeGap (Code c)
   | .add, x, y => .ok (.add x y)
   | .sub, x, y => .ok (.sub x y)
   | .mul, x, y => .ok (.mul x y)
@@ -788,8 +788,8 @@ def encodeBin {a b c : Ty} : BinOp a b c → Code a → Code b → Except Refusa
 /-- `bag.min_by` (`lt` is `<`) or `bag.max_by` (`lt` is `>`) of the bag `b` by the key function `f`: the item of
 the occupied slot whose key beats every other occupied slot's, `Tie` when none does and a slot is occupied, `Empty`
 when none is. A slot wins when its own key is the only one among the occupied slots that fails to beat it. -/
-def pickCode (lt : Term → Term → Term) (a : Ty) (b : Term) (f : Codes [a] → Except Refusal (Code .int × Term)) :
-    Except Refusal (Term × Term) := do
+def pickCode (lt : Term → Term → Term) (a : Ty) (b : Term) (f : Codes [a] → Except EncodeGap (Code .int × Term)) :
+    Except EncodeGap (Term × Term) := do
   let (d, n, dt) ← collD L (.bag a) [a]
   let S := slotsOf d dt n 1 b
   let R ← slotTerms f S
@@ -804,7 +804,7 @@ def pickCode (lt : Term → Term → Term) (a : Ty) (b : Term) (f : Codes [a] �
 
 /-- An effect of the kind `key`: its variant of the effect datatype, with the input and the terms of the values the
 `ensures` and `on_answer` sites captured. -/
-def effectT (key : EffectKey) (input : Term) (ens answer : List Term) : Except Refusal Term := do
+def effectT (key : EffectKey) (input : Term) (ens answer : List Term) : Except EncodeGap Term := do
   let (d, _) ← L.findE (.dsl .effect [key.event])
   let k ← need (lacksKind key.name key.fields) ((L.effectsOf key.event).findIdx? (·.same key))
   let de ← tupleD L key.ensures.keyΓ
@@ -813,14 +813,14 @@ def effectT (key : EffectKey) (input : Term) (ens answer : List Term) : Except R
 
 /-- An effect of the own kind `key`: its variant of the effect datatype, after the request kinds', with the input and
 the terms of the values the `on_answer` site captured. -/
-def ownT (key : OwnKey) (input : Term) (answer : List Term) : Except Refusal Term := do
+def ownT (key : OwnKey) (input : Term) (answer : List Term) : Except EncodeGap Term := do
   let (d, _) ← L.findE (.dsl .effect [key.event])
   let k ← need (lacksKind key.name key.fields) ((L.ownsOf key.event).findIdx? (·.same key))
   let da ← tupleD L key.answer.Γ
   pure (.ctor d ((L.effectsOf key.event).length + k) [input, .ctor da 0 answer])
 
 /-- The code of each built-in that has an exact encoding: a table of term builders indexed by the built-in. -/
-def primCode (p : Prim) (args : List Ty) (h : p.ok args = true) : Except Refusal (Code (p.ty.inst args)) :=
+def primCode (p : Prim) (args : List Ty) (h : p.ok args = true) : Except EncodeGap (Code (p.ty.inst args)) :=
   match p, args, h with
   | .length, _, _ => .ok fun (s, ()) => .ok (.len s, tt)
   | .dateFromEpochDay, _, _ => .ok fun (n, ()) => .ok (n, tt)
@@ -885,7 +885,7 @@ def primCode (p : Prim) (args : List Ty) (h : p.ok args = true) : Except Refusal
   | .bagContains, args, _ => .ok fun (b, x, ()) => do
     let a := (Ty.param 0).inst args
     let (d, n, dt) ← collD L (.bag a) [a]
-    let xt ← need' (.limit (.equality a)) a.eqable (← Code.termE _ x)
+    let xt ← need' (.unencodable (.equality a)) a.eqable (← Code.termE _ x)
     let S := slotsOf d dt n 1 b
     pure (anySlotT S (S.map fun sl => .eq xt sl.2[0]), tt)
   | .bagMinBy, args, _ => .ok fun (b, f, ()) => pickCode L (fun k k' => .lt k k') ((Ty.param 0).inst args) b f
@@ -944,14 +944,14 @@ def primCode (p : Prim) (args : List Ty) (h : p.ok args = true) : Except Refusal
   | .tableRemove, args, _ => .ok fun (t, key, ()) => do
     let k := (Ty.param 0).inst args
     let (d, n, dt) ← collD L (.table k ((Ty.param 1).inst args)) [k, (Ty.param 1).inst args]
-    let kt ← need' (.limit (.equality k)) k.eqable (← Code.termE _ key)
+    let kt ← need' (.unencodable (.equality k)) k.eqable (← Code.termE _ key)
     let S := slotsOf d dt n 2 t
     pure (slotsTerm d dt (filterSlots S (keepQs kt S)), tt)
   | .tableInsert, args, _ => .ok fun (t, key, val, ()) => do
     let k := (Ty.param 0).inst args
     let v := (Ty.param 1).inst args
     let (d, n, dt) ← collD L (.table k v) [k, v]
-    let kt ← need' (.limit (.equality k)) k.eqable (← Code.termE _ key)
+    let kt ← need' (.unencodable (.equality k)) k.eqable (← Code.termE _ key)
     let vt ← Code.termE _ val
     let (S', c) := putSlots (slotsOf d dt n 2 t) kt vt
     pure (slotsTerm d dt S', c)
@@ -964,7 +964,7 @@ def primCode (p : Prim) (args : List Ty) (h : p.ok args = true) : Except Refusal
     let v := (Ty.param 1).inst args
     let (d, n, dt) ← collD L (.table k v) [k, v]
     let (dl, nl, dtl) ← collD L (.list (.tuple [k, v])) [.tuple [k, v]]
-    let dp ← need' (.limit (.equality k)) k.eqable (← tupleD L [k, v])
+    let dp ← need' (.unencodable (.equality k)) k.eqable (← tupleD L [k, v])
     let (S, c) := putFrom d dt dp (← emptySlots L [k, v] n) (slotsOf dl dtl nl 1 pairs)
     pure (slotsTerm d dt S, c)
   | .tableGet, args, _ => .ok fun (t, key, ()) => do
@@ -991,10 +991,10 @@ def primCode (p : Prim) (args : List Ty) (h : p.ok args = true) : Except Refusal
     pure (.ctor d 1 [name], tt)
   | .externalCommand, _, _ => .ok fun (name, ()) => match name with
     | .str n => .ok (n.1, tt)
-    | _ => .error (.limit .dynamicName)
+    | _ => .error (.unencodable .dynamicName)
   | .externalQuery, _, _ => .ok fun (name, ens, ()) => match name with
     | .str n => .ok ((n.1, ens), tt)
-    | _ => .error (.limit .dynamicName)
+    | _ => .error (.unencodable .dynamicName)
   | .requestCommand, args, _ => .ok fun (name, input, oa, ()) => do
     let it ← Code.termE _ input
     let key : EffectKey := ⟨(Ty.param 0).inst args, name, (Ty.param 1).inst args, (Ty.param 2).inst args,
@@ -1007,10 +1007,10 @@ def primCode (p : Prim) (args : List Ty) (h : p.ok args = true) : Except Refusal
     pure (← effectT L key it ens.env oa.env, tt)
   | .command, _, _ => .ok fun (name, _, _, _, _, ()) => match name with
     | .str n => .ok (n.1, tt)
-    | _ => .error (.limit .dynamicName)
+    | _ => .error (.unencodable .dynamicName)
   | .query, _, _ => .ok fun (name, _, _, _, ()) => match name with
     | .str n => .ok (n.1, tt)
-    | _ => .error (.limit .dynamicName)
+    | _ => .error (.unencodable .dynamicName)
   | .sendCommand, args, _ => .ok fun (name, input, oa, ()) => do
     let it ← Code.termE _ input
     let key : OwnKey := .command ((Ty.param 1).inst args) name ((Ty.param 2).inst args) ((Ty.param 3).inst args)
@@ -1022,18 +1022,18 @@ def primCode (p : Prim) (args : List Ty) (h : p.ok args = true) : Except Refusal
       ((Ty.param 4).inst args) oa.key
     pure (← ownT L key it oa.env, tt)
   -- The built-ins that build a spec, a model or a scenario: the encoded fragment holds none of them.
-  | p@.spec, _, _ | p@.service, _, _ | p@.eraseService, _, _ | p@.machine, _, _ | p@.eraseMachine, _, _ | p@.timer, _, _
-  | p@.noTimer, _, _ | p@.lateByAtMost, _, _ | p@.noBound, _, _ | p@.reaction, _, _ | p@.external, _, _
+  | p@.spec, _, _ | p@.service, _, _ | p@.eraseService, _, _ | p@.machine, _, _ | p@.eraseMachine, _, _ | p@.timers, _, _
+  | p@.noTimers, _, _ | p@.lateByAtMost, _, _ | p@.noBound, _, _ | p@.reaction, _, _ | p@.external, _, _
   | p@.source, _, _ | p@.declareCommand, _, _ | p@.declareQuery, _, _ | p@.declareSource, _, _
   | p@.declareExternalCommand, _, _ | p@.declareExternalQuery, _, _ | p@.subscribe, _, _ | p@.model, _, _
   | p@.scope, _, _ | p@.explore, _, _ | p@.values, _, _ | p@.commandInput, _, _ | p@.queryInput, _, _ | p@.sourceInput, _, _
   | p@.externalCommandInput, _, _ | p@.externalQueryInput, _, _ | p@.ints, _, _ | p@.strings, _, _ | p@.dates, _, _ | p@.outsideIds, _, _
   | p@.budgetQuestions, _, _ | p@.budgetScriptBytes, _, _ | p@.budgetLargestScriptBytes, _, _
   | p@.budgetStates, _, _ | p@.budgetTransitions, _, _ | p@.budgetUndecided, _, _
-  | p@.create, _, _ | p@.response, _, _ | p@.scenario, _, _ | p@.stepCommand, _, _ | p@.stepQuery, _, _ | p@.stepWait, _, _
+  | p@.tableBound, _, _ | p@.response, _, _ | p@.scenario, _, _ | p@.stepCommand, _, _ | p@.stepQuery, _, _ | p@.stepWait, _, _
   | p@.stepTimer, _, _ | p@.stepAnswerCommand, _, _ | p@.stepAnswerQuery, _, _ | p@.stepEvent, _, _
   | p@.fromMachine, _, _ | p@.fromReaction, _, _ | p@.stepCommandThen, _, _
-    => .error (.limit (.builtin p.sig.name))
+    => .error (.unencodable (.builtin p.sig.name))
 
 variable {G : List Ty} (gs : Encs G)
 
@@ -1047,7 +1047,7 @@ def encode {Γ : List Ty} {t : Ty} : Expr G Γ t → Codes Γ → Enc (Code t)
   | .global v, _ => v.enc gs
   | @Expr.ctor _ _ i args vs v es, σ => do
     let (ss, c) ← encodes es σ
-    let fs ← need (.limit (.function (.tuple (vs.get v)))) (Codes.terms? _ ss)
+    let fs ← need (.unencodable (.function (.tuple (vs.get v)))) (Codes.terms? _ ss)
     pure (← adtCtor L i args vs v.val fs, c)
   | @Expr.field _ _ i args vs ft _ k _ e, σ => do
     let (x, c) ← encode e σ
@@ -1086,7 +1086,7 @@ def encode {Γ : List Ty} {t : Ty} : Expr G Γ t → Codes Γ → Enc (Code t)
     pure (r, andT c1 c2)
   | @Expr.tuple _ _ ts es, σ => do
     let (ss, c) ← encodes es σ
-    let fs ← need (.limit (.function (.tuple ts))) (Codes.terms? _ ss)
+    let fs ← need (.unencodable (.function (.tuple ts))) (Codes.terms? _ ss)
     pure (.ctor (← tupleD L ts) 0 fs, c)
   | .bin op l r, σ => do
     let (x, c1) ← encode l σ
@@ -1101,9 +1101,9 @@ def encode {Γ : List Ty} {t : Ty} : Expr G Γ t → Codes Γ → Enc (Code t)
   | .prim p args h, _ => do pure (← primCode L p args h, tt)
   | @Expr.close _ _ Γ' _ site env _ _ _, σ => do
     let (ss, c) ← encodes env σ
-    let ts ← need (.limit (.function (.tuple Γ'))) (Codes.terms? _ ss)
+    let ts ← need (.unencodable (.function (.tuple Γ'))) (Codes.terms? _ ss)
     pure (⟨⟨site, Γ'⟩, ts⟩, c)
-  | .closeEffect .., _ => .error (.limit .effectClosure)
+  | .closeEffect .., _ => .error (.unencodable .effectClosure)
 def encodes {Γ : List Ty} {ts : List Ty} : Exprs G Γ ts → Codes Γ → Enc (Codes ts)
   | .nil, _ => .ok ((), tt)
   | .cons e es, σ => do
@@ -1130,14 +1130,14 @@ def encodePatch {Γ : List Ty} {ts : List Ty} : Patch G Γ ts → Codes Γ → (
 /-- The clauses' value as a chain of `ite` over their match conditions; `none` when there is no clause. The last
 clause needs no test: exhaustiveness rules out falling past it. -/
 def encodeClauses {Γ : List Ty} {t r : Ty} {sh : List Shape} {ne : Bool} : Clauses G Γ t r sh ne → Codes Γ → Code t →
-    Except Refusal (Option (Code r × Term))
+    Except EncodeGap (Option (Code r × Term))
   | .nil, _, _ => .ok none
   | .cons p body rest, σ, s => do
     let (m, δ) ← encodePat L p s
     let (vb, cb) ← encode body (Codes.append δ σ)
     match ← encodeClauses rest σ s with
     | none => pure (some (vb, cb))
-    | some (vr, cr) => pure (some (← need (.limit (.function r)) (Code.ite? r m vb vr), .ite m cb cr))
+    | some (vr, cr) => pure (some (← need (.unencodable (.function r)) (Code.ite? r m vb vr), .ite m cb cr))
   | .guarded p g body rest, σ, s => do
     let (m, δ) ← encodePat L p s
     let (vg, cg) ← encode g (Codes.append δ σ)
@@ -1145,7 +1145,7 @@ def encodeClauses {Γ : List Ty} {t r : Ty} {sh : List Shape} {ne : Bool} : Clau
     match ← encodeClauses rest σ s with
     | none => pure (some (vb, andT cg cb))
     | some (vr, cr) =>
-      pure (some (← need (.limit (.function r)) (Code.ite? r (.and m vg) vb vr),
+      pure (some (← need (.unencodable (.function r)) (Code.ite? r (.and m vg) vb vr),
         .ite m (andT cg (.ite vg cb cr)) cr))
 /-- The code of a case's clauses, of which there is one at least: `encodeClauses` without the empty list. -/
 def encodeCase {Γ : List Ty} {t r : Ty} {sh : List Shape} {ne : Bool} : Clauses G Γ t r sh ne → ne = true → Codes Γ →
@@ -1156,7 +1156,7 @@ def encodeCase {Γ : List Ty} {t r : Ty} {sh : List Shape} {ne : Bool} : Clauses
     let (vb, cb) ← encode body (Codes.append δ σ)
     match ← encodeClauses rest σ s with
     | none => pure (vb, cb)
-    | some (vr, cr) => pure (← need (.limit (.function r)) (Code.ite? r m vb vr), .ite m cb cr)
+    | some (vr, cr) => pure (← need (.unencodable (.function r)) (Code.ite? r m vb vr), .ite m cb cr)
   | .guarded p g body rest, _, σ, s => do
     let (m, δ) ← encodePat L p s
     let (vg, cg) ← encode g (Codes.append δ σ)
@@ -1164,7 +1164,7 @@ def encodeCase {Γ : List Ty} {t r : Ty} {sh : List Shape} {ne : Bool} : Clauses
     match ← encodeClauses rest σ s with
     | none => pure (vb, andT cg cb)
     | some (vr, cr) =>
-      pure (← need (.limit (.function r)) (Code.ite? r (.and m vg) vb vr),
+      pure (← need (.unencodable (.function r)) (Code.ite? r (.and m vg) vb vr),
         .ite m (andT cg (.ite vg cb cr)) cr)
 end
 
@@ -1190,7 +1190,7 @@ def _root_.Tazuna.Ir.Defs.encode (L : Layout) : {G : List Ty} → Defs G → Enc
   -- A model's value or a scenario has no sort, and no service's step reads one.
   | _ :: _, .snoc defs t body =>
     let gs := defs.encode L
-    (if t.outsideSteps then .error (.limit (.unsortable t)) else Smt.encode L gs body (), gs)
+    (if t.outsideSteps then .error (.unencodable (.unsortable t)) else Smt.encode L gs body (), gs)
 
 /-! Layouts for scripts: the datatypes an expression meets, each after the datatypes its fields use. -/
 

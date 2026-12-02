@@ -8,7 +8,7 @@ import Tazuna.Smt.Bounds
 by hand. Its kinds of effect are the request shapes the pending table already uses (`requestShapes`, so the two
 cannot drift) and, for own commands and queries, each send's handle with its `on_answer` site; its datatypes are
 those of every expression type of the code the service runs (`scopeFuns`, and the globals and kept functions that code
-reaches) and of the step's own types; a table type gets the slots its creates bound (`boundSlots`), a bag `items`, and
+reaches) and of the step's own types; a table type gets the slots its table bound gives (`boundSlots`), a bag `others_at_most`, and
 every collection at least the longest literal of the service's code that writes its items, each count with the bound
 it comes from (`stepSlots`). Another service's code adds nothing, so a service's scripts and lines are the same
 whatever else the spec holds. The order puts each datatype after the ones its fields use, as SMT-LIB's declarations
@@ -44,7 +44,7 @@ def ownKeys (es : List Ty) (P : List AnySite) (h : HandleSite) : List OwnKey :=
   | _ => []
 
 /-- The types a step of the service codes beyond its program's expressions: the state's, the input's, what
-`StepEnv` looks up, the tuple of each sender's key, which a start writes whether or not a request has a shape, and,
+`StepEnv` looks up, the tuple of each requester's key, which a start writes whether or not a request has a shape, and,
 with a machine, the list of effects its `effect` returns. -/
 def stepTys (v : ServiceV) : List Ty :=
   [v.records, v.event, v.caller, Ty.origin v.caller, .dsl .effect [v.event], pendingTable (shapes v), .tuple []] ++
@@ -68,10 +68,10 @@ theorem effects_mem_stepTys {v : ServiceV} {m : MachineV v.records v.event} (hm 
 writes. Another service's are none of them. -/
 @[irreducible] def reachSites (v : ServiceV) : List AnySite := (rootFuns v).flatMap (·.2.uses sitesC)
 
-/-- The functions the service's scripts run within the bounds `b`: the service's own (`rootFuns`) and each create's
+/-- The functions the service's scripts run within the bounds `b`: the service's own (`rootFuns`) and each table bound's
 table function. -/
 def scopeFuns (v : ServiceV) (b : BoundsV v.records) : List AnyClosure :=
-  rootFuns v ++ b.creates.map (·.table.any)
+  rootFuns v ++ b.tables.map (·.table.any)
 
 /-- The types the service's scripts compute with within `b`: each function's captured values' and every node's of the
 function and of the globals it reads (`tysC`). -/
@@ -148,12 +148,12 @@ def Layout.exactOwns (v : ServiceV) : List OwnKey :=
 lists, answers, own commands' answers, and the inputs, whose terms a run's script declares. They are listed after the program's types, which already hold them where a
 function of the program has them, so the layout keeps its order. -/
 def useTys (v : ServiceV) (K : Layout) : List Ty :=
-  [Ty.rules, .list v.event, Ty.applyCtx v.records, Ty.option (.point .ms)] ++
-    v.reactions.flatMap (fun _ => [Ty.reactionCtx v.records, .list (.dsl .effect [v.event])]) ++
-    v.machines.flatMap (fun m => [Ty.machineCtx v.records m.key m.state, Ty.next m.state, Ty.option (Ty.timer m.state),
-      .bag m.key, Ty.timerCtx v.records m.key m.state]) ++
-    v.commands.flatMap (fun x => [Ty.ctx v.records v.caller x.input, Ty.result (.list v.event) x.rejection, x.input]) ++
-    v.queries.flatMap (fun q => [Ty.queryCtx v.records v.caller q.input, q.output, q.input]) ++
+  [Ty.rules, .list v.event, Ty.applyContext v.records, Ty.option (.point .ms)] ++
+    v.reactions.flatMap (fun _ => [Ty.reactionContext v.records, .list (.dsl .effect [v.event])]) ++
+    v.machines.flatMap (fun m => [Ty.machineContext v.records m.key m.state, Ty.next m.state, Ty.option (Ty.timer m.state),
+      .bag m.key, Ty.timerContext v.records m.key m.state]) ++
+    v.commands.flatMap (fun x => [Ty.commandContext v.records v.caller x.input, Ty.result (.list v.event) x.rejection, x.input]) ++
+    v.queries.flatMap (fun q => [Ty.queryContext v.records v.caller q.input, q.output, q.input]) ++
     v.subscribes.map (·.event) ++
     (shapes v).map (fun sh => answerTy sh.output sh.rejection) ++
     K.owns.flatMap fun
@@ -215,11 +215,11 @@ def stepSlots (v : ServiceV) (b : BoundsV v.records) (lits : List (Ty × Nat)) (
   let bound : Nat × SlotSource := match t with
     | .table k w =>
       let own := (boundSlots b (.table k w),
-        if b.creates.any (·.bounds (.table k w)) then SlotSource.tables else .othersAtMost)
+        if b.tables.any (·.bounds (.table k w)) then SlotSource.tables else .othersAtMost)
       if v.machines.any (fun m => (Ty.same m.table (.table k w)).isSome) then
-        SlotSource.max (SlotSource.max own (b.itemsNat, .othersAtMost)) (longestLit lits (.bag k), .longestLiteral)
+        SlotSource.max (SlotSource.max own (b.othersAtMostNat, .othersAtMost)) (longestLit lits (.bag k), .longestLiteral)
       else own
-    | .list a => if v.holds (.list a) then (b.itemsNat, .othersAtMost) else (0, .longestLiteral)
+    | .list a => if v.holds (.list a) then (b.othersAtMostNat, .othersAtMost) else (0, .longestLiteral)
     | t => (boundSlots b t, .othersAtMost)
   SlotSource.max bound (longestLit lits t, .longestLiteral)
 
@@ -377,10 +377,10 @@ theorem stepCount_instances (v : ServiceV) (b : BoundsV v.records) (lits : List 
   simp only [stepCount, stepSlots, h, ↓reduceIte, SlotSource.max_fst, boundSlots, Ty.itemList, longestLit]
   omega
 
-/-- Every create's bound fits the slots of its table type in the service's layout, so asserting the creates of a
+/-- Every table bound's bound fits the slots of its table type in the service's layout, so asserting the table bounds of a
 state loses no state within them. -/
-theorem atMost_le_count (v : ServiceV) (b : BoundsV v.records) {c : CreateV v.records}
-    (hc : c ∈ b.creates) (hf : ((Layout.ofService v b).find? (.table c.key c.value)).isSome = true) :
+theorem atMost_le_count (v : ServiceV) (b : BoundsV v.records) {c : TableBoundV v.records}
+    (hc : c ∈ b.tables) (hf : ((Layout.ofService v b).find? (.table c.key c.value)).isSome = true) :
     c.atMostNat ≤ (Layout.ofService v b).count (.table c.key c.value) := by
   rw [ofService_count v b hf]
   exact Nat.le_trans (atMost_le_slots b c hc) (stepCount_table_ge v b _ _ _)

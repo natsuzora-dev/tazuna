@@ -3,10 +3,10 @@ import Tazuna.Semantics.PendingInv
 
 /-! Writing an effect into the pending table. An effect value is coded by its kind's variant of the effect datatype
 (`EffRel`); a pending request by its shape's variant of the pending entry (`PendingShape`). The shape of a request a
-sender starts is fixed by the sender and the effect's kind: the kind names the request's types and the site ids of its
+requester starts is fixed by the requester and the effect's kind: the kind names the request's types and the site ids of its
 `on_answer` and `ensures`, and the external that lists the request (`RequestV.ownerIn`) depends only on the types. So
 the encoder maps each kind to its shape statically (`shapeFor`), and the entry's fields are the effect variant's fields
-with the sender's key in front (`entryT`). `entry_pending` proves the entry codes exactly the request the step writes,
+with the requester's key in front (`entryT`). `entry_pending` proves the entry codes exactly the request the step writes,
 because a closure that is a record of the program's unique sites is that site's record (`Fun.eq_siteFn`). -/
 
 namespace Tazuna.Smt
@@ -50,8 +50,8 @@ theorem relD_up : (t : Ty) → (h : t.isData = true) → (y : t.den0) → (v : V
   | .dsl .query _, _, _, _, hv | .dsl .machine _, _, _, _, hv | .dsl .reaction _, _, _, _, hv
   | .dsl .external _, _, _, _, hv | .dsl .externalCommand _, _, _, _, hv | .dsl .externalQuery _, _, _, _, hv
   | .dsl .source _, _, _, _, hv | .dsl .declared _, _, _, _, hv | .dsl .inputKind _, _, _, _, hv | .dsl .explore _, _, _, _, hv | .dsl .subscription _, _, _, _, hv
-  | .dsl .model _, _, _, _, hv | .dsl .scope _, _, _, _, hv | .dsl .values _, _, _, _, hv | .dsl .create _, _, _, _, hv | .dsl .response _, _, _, _, hv
-  | .dsl .scenario _, _, _, _, hv | .dsl .step _, _, _, _, hv | .dsl .sender _, _, _, _, hv
+  | .dsl .model _, _, _, _, hv | .dsl .scope _, _, _, _, hv | .dsl .values _, _, _, _, hv | .dsl .tableBound _, _, _, _, hv | .dsl .response _, _, _, _, hv
+  | .dsl .scenario _, _, _, _, hv | .dsl .step _, _, _, _, hv | .dsl .requester _, _, _, _, hv
   | .dsl .closure _, _, _, _, hv | .dsl .effectClosure _, _, _, _, hv => by simp [RelD, RelWith, RelDsl.base] at hv
 theorem relDs_up : (ts : List Ty) → (h : (Ty.tuple ts).isData = true) → (y : (Ty.semsWith Dsl.base ts).1) →
     (vals : List Val) → RelDs L ts y vals → RelVs L ts (Ty.up (.tuple ts) h y) vals
@@ -98,30 +98,30 @@ variable {e : Ty} {L : Layout}
 def siteMatch {Γ : List Ty} {t : Ty} (s : DataSite Γ t) (k : SiteKey) : Bool :=
   s.site == k.site && (Ty.sames Γ k.Γ).isSome
 
-/-- Whether two sender shapes are the same. -/
-def senderSame {ks ks' : List Ty} : SenderShape ks → SenderShape ks' → Bool
+/-- Whether two requester shapes are the same. -/
+def requesterSame {ks ks' : List Ty} : RequesterShape ks → RequesterShape ks' → Bool
   | .machine n k, .machine n' k' => n == n' && (Ty.same k k').isSome
   | .reaction n, .reaction n' => n == n'
   | _, _ => false
 
-theorem senderSame_eq : {ks ks' : List Ty} → (a : SenderShape ks) → (b : SenderShape ks') → senderSame a b = true →
-    (⟨ks, a⟩ : (ks : List Ty) × SenderShape ks) = ⟨ks', b⟩
+theorem requesterSame_eq : {ks ks' : List Ty} → (a : RequesterShape ks) → (b : RequesterShape ks') → requesterSame a b = true →
+    (⟨ks, a⟩ : (ks : List Ty) × RequesterShape ks) = ⟨ks', b⟩
   | _, _, .machine n k, .machine n' k', h => by
-    simp only [senderSame, Bool.and_eq_true, beq_iff_eq] at h
+    simp only [requesterSame, Bool.and_eq_true, beq_iff_eq] at h
     obtain ⟨rfl, hk⟩ := h
     obtain rfl := eq_of_same hk
     rfl
   | _, _, .reaction n, .reaction n', h => by
-    simp only [senderSame, beq_iff_eq] at h
+    simp only [requesterSame, beq_iff_eq] at h
     subst h
     rfl
-  | _, _, .machine _ _, .reaction _, h | _, _, .reaction _, .machine _ _, h => by simp [senderSame] at h
+  | _, _, .machine _ _, .reaction _, h | _, _, .reaction _, .machine _ _, h => by simp [requesterSame] at h
 
-/-- Whether a shape is the one a request of the effect kind `key` takes when the sender `snd` starts it and the
+/-- Whether a shape is the one a request of the effect kind `key` takes when the requester `snd` starts it and the
 external `x` lists it. -/
-def _root_.Tazuna.Ir.PendingShape.fits (sh : PendingShape e) (snd : (ks : List Ty) × SenderShape ks) (key : EffectKey)
+def _root_.Tazuna.Ir.PendingShape.fits (sh : PendingShape e) (snd : (ks : List Ty) × RequesterShape ks) (key : EffectKey)
     (x : String) : Bool :=
-  senderSame sh.sender snd.2 &&
+  requesterSame sh.requester snd.2 &&
   sh.external == x && sh.name == key.name && (Ty.same sh.input key.input).isSome &&
   (Ty.same sh.output key.output).isSome && optSame (fun a b => (Ty.same a b).isSome) sh.rejection key.rejection &&
   (match sh.ensures.get?, key.ensures.get? with
@@ -146,20 +146,20 @@ theorem owner_eq {key : EffectKey} {r : RequestV e} {vals : List Val} (h : key.H
   subst h1 h2 h3 h4
   rfl
 
-/-- A machine's key as its sender's key tuple. -/
+/-- A machine's key as its requester's key tuple. -/
 theorem machineKey_rel {r e : Ty} (m : MachineV r e) (k : m.key.den0) {zk : Val}
     (hzk : RelV L m.key (Ty.up _ m.key_data k) zk) {dk nk : Nat} (hdk : L.find? (.tuple [m.key]) = some (dk, nk)) :
     RelD L (.tuple [m.key]) (k, ()) (.ctor dk 0 [zk]) :=
   ⟨dk, nk, [zk], hdk, rfl, zk, [], rfl, relV_up _ _ _ _ hzk, rfl⟩
 
 theorem fits_pending {P : List AnySite} (hP : SitesUnique P) {e : Ty} {sh : PendingShape e}
-    (hsh : sh.InSites P) {ks : List Ty} {sd : SenderShape ks} {key : EffectKey} {x : String}
+    (hsh : sh.InSites P) {ks : List Ty} {sd : RequesterShape ks} {key : EffectKey} {x : String}
     (hfit : sh.fits ⟨ks, sd⟩ key x = true)
     {req : RequestV e} (hreach : (EffectV.request req).Reach P) {vals : List Val}
     (hh : key.Holds L req vals) (kv : (Ty.tuple ks).den0) {zkv : Val}
     (hK : RelD L (.tuple ks) kv zkv) (id : Nat) :
     ∃ fx : Ty.dens sh.fields, RelVs L sh.fields fx (zkv :: vals) ∧
-      sh.pending id fx = ⟨id, sd.sender kv, x, req⟩ := by
+      sh.pending id fx = ⟨id, sd.requester kv, x, req⟩ := by
   obtain ⟨⟨ext, name, input, output, rej, ens, aΓ, onA, hf⟩, ks0, snd, hks⟩ := sh
   obtain ⟨rname, rinput, routput, rrej, rvalue, rens, ronA⟩ := req
   obtain ⟨kev, kname, kinput, koutput, krej, kens, ⟨ksite, kΓ⟩⟩ := key
@@ -169,7 +169,7 @@ theorem fits_pending {P : List AnySite} (hP : SitesUnique P) {e : Ty} {sh : Pend
   subst h1 h2 h3 h4
   simp only [PendingShape.fits, Bool.and_eq_true, beq_iff_eq, siteMatch] at hfit
   obtain ⟨⟨⟨⟨⟨⟨⟨hsnd, rfl⟩, rfl⟩, hin⟩, hout⟩, hrej⟩, hensm⟩, hans1, hans2⟩ := hfit
-  cases senderSame_eq snd sd hsnd
+  cases requesterSame_eq snd sd hsnd
   · obtain rfl := eq_of_same hin
     obtain rfl := eq_of_same hout
     have hrj : rej = rrej := by
@@ -234,22 +234,22 @@ theorem relAlts_pendingInj (d : Nat) : (shs : List (PendingShape e)) → (k j : 
     rw [show k + (j + 1) = k + 1 + j by omega]
     exact this
 
-/-- The shape index of each request kind, for requests the sender `snd` starts: the shape that fits the kind and the
-external that lists it, none where no shape of the sender fits (the sender never starts a request of that kind). Own
+/-- The shape index of each request kind, for requests the requester `snd` starts: the shape that fits the kind and the
+external that lists it, none where no shape of the requester fits (the requester never starts a request of that kind). Own
 kinds have none: their effects never reach the pending table. -/
-def shapeIdxs (shs : List (PendingShape e)) (ds : List (String × ExternalDeclaredV)) (snd : (ks : List Ty) × SenderShape ks)
-    (keys : List EffectKey) : Except Refusal (List (Option Nat)) :=
+def shapeIdxs (shs : List (PendingShape e)) (ds : List (String × ExternalDeclaredV)) (snd : (ks : List Ty) × RequesterShape ks)
+    (keys : List EffectKey) : Except EncodeGap (List (Option Nat)) :=
   keys.mapM fun key => do
     let x ← need (.layout (.effectKind key.name)) (key.owner ds)
     pure (shs.findIdx? (·.fits snd key x))
 
-/-- The pending entry of the effect kind `i`'s value `eff`, with the shape `j` and the sender's key tuple items
+/-- The pending entry of the effect kind `i`'s value `eff`, with the shape `j` and the requester's key tuple items
 `keyT`. -/
 def entryAt (dE dP dk : Nat) (keyT : List Term) (eff : Term) (i j : Nat) : Term :=
   .ctor dP j [.ctor dk 0 keyT, .sel dE i 0 eff, .sel dE i 1 eff, .sel dE i 2 eff]
 
 /-- The pending entry of the effect `eff`: the entry of its kind, from the kinds' shape indices `js`; a kind the
-sender never starts has no branch. With no such kind no effect has a code, so no slot holding one is read; the entry
+requester never starts has no branch. With no such kind no effect has a code, so no slot holding one is read; the entry
 is then `dflt`, any term of the entry's sort. -/
 def entryT (dE dP dk : Nat) (dflt : Term) (keyT : List Term) (eff : Term) : Nat → List (Option Nat) → Term
   | _, [] => dflt
@@ -279,28 +279,28 @@ theorem entryT_den {M : Model} (dE dP dk : Nat) (dflt : Term) (keyT : List Term)
     rw [hne]
     rfl
 
-/-- The shapes hold every request the sender `snd` starts for the effect, with the external `x` that lists it. -/
-def ShapedFrom (shs : List (PendingShape e)) (ds : List (String × ExternalDeclaredV)) (snd : Sender) (eff : EffectV e) :
+/-- The shapes hold every request the requester `snd` starts for the effect, with the external `x` that lists it. -/
+def ShapedFrom (shs : List (PendingShape e)) (ds : List (String × ExternalDeclaredV)) (snd : Requester) (eff : EffectV e) :
     Prop :=
   ∀ req x, eff = .request req → req.ownerIn ds = some x → ∀ id, AtShapes shs ⟨id, snd, x, req⟩
 
-theorem senderSame_of_sender : {ks ks' : List Ty} → (a : SenderShape ks) → (b : SenderShape ks') →
-    (ka : (Ty.tuple ks).den0) → (kb : (Ty.tuple ks').den0) → a.sender ka = b.sender kb → senderSame a b = true
+theorem requesterSame_of_requester : {ks ks' : List Ty} → (a : RequesterShape ks) → (b : RequesterShape ks') →
+    (ka : (Ty.tuple ks).den0) → (kb : (Ty.tuple ks').den0) → a.requester ka = b.requester kb → requesterSame a b = true
   | _, _, .machine n k, .machine n' k', (_, ()), (_, ()), h => by
-    simp only [SenderShape.sender, Sender.machine.injEq] at h
+    simp only [RequesterShape.requester, Requester.machine.injEq] at h
     obtain ⟨rfl, h⟩ := h
     cases h
-    simp [senderSame, Ty_same_self]
+    simp [requesterSame, Ty_same_self]
   | _, _, .reaction n, .reaction n', (), (), h => by
-    simp only [SenderShape.sender, Sender.reaction.injEq] at h
-    simp [senderSame, h]
+    simp only [RequesterShape.requester, Requester.reaction.injEq] at h
+    simp [requesterSame, h]
   | _, _, .machine _ _, .reaction _, (_, ()), (), h | _, _, .reaction _, .machine _ _, (), (_, ()), h => by
-    simp [SenderShape.sender] at h
+    simp [RequesterShape.requester] at h
 
-/-- A request of a kind that the shapes hold for a sender is of a shape that fits the kind, the sender and the
+/-- A request of a kind that the shapes hold for a requester is of a shape that fits the kind, the requester and the
 external. -/
-theorem fits_of_atShapes {shs : List (PendingShape e)} {ks : List Ty} {sd : SenderShape ks}
-    {kv : (Ty.tuple ks).den0} {x : String} {req : RequestV e} {id : Nat} (hat : AtShapes shs ⟨id, sd.sender kv, x, req⟩)
+theorem fits_of_atShapes {shs : List (PendingShape e)} {ks : List Ty} {sd : RequesterShape ks}
+    {kv : (Ty.tuple ks).den0} {x : String} {req : RequestV e} {id : Nat} (hat : AtShapes shs ⟨id, sd.requester kv, x, req⟩)
     {key : EffectKey} {vals : List Val} (hh : key.Holds L req vals) :
     (shs.findIdx? (·.fits ⟨ks, sd⟩ key x)).isSome = true := by
   obtain ⟨y, hy⟩ := hat
@@ -316,7 +316,7 @@ theorem fits_of_atShapes {shs : List (PendingShape e)} {ks : List Ty} {sd : Send
   obtain ⟨h1, h2, h3, h4, h5, h6, vi, ve, va, -, -, -, hens⟩ := hh
   dsimp only at h1 h2 h3 h4 h5 h6 hens hsnd
   subst h1 h2 h3 h4
-  simp only [PendingShape.fits, Bool.and_eq_true, beq_iff_eq, Ty_same_self, senderSame_of_sender _ _ _ _ hsnd,
+  simp only [PendingShape.fits, Bool.and_eq_true, beq_iff_eq, Ty_same_self, requesterSame_of_requester _ _ _ _ hsnd,
     siteMatch, true_and]
   refine ⟨⟨?_, ?_⟩, ?_, ?_⟩
   · cases rej <;> simp [optSame, Ty_same_self]
@@ -335,10 +335,10 @@ theorem fits_of_atShapes {shs : List (PendingShape e)} {ks : List Ty} {sd : Send
   · have h : aΓ = kans.Γ := h6
     rw [← h]; exact Ty_sames_self _
 
-/-- The shapes hold every request a sender of the service starts, with the external `ds` names for it: as the
+/-- The shapes hold every request a requester of the service starts, with the external `ds` names for it: as the
 service's own shapes do (`shapesHold_shapes`). -/
 def ShapesHold {v : ServiceV} (shs : List (PendingShape v.event)) (ds : List (String × ExternalDeclaredV)) : Prop :=
-  ∀ x, Tazuna.Ir.FromSender v x → ShapedFrom shs ds x.1 x.2
+  ∀ x, Tazuna.Ir.FromRequester v x → ShapedFrom shs ds x.1 x.2
 
 theorem shapesHold_shapes (v : ServiceV) : ShapesHold (shapes v) v.declared := by
   intro ⟨snd, eff⟩ hf req x h hx id
@@ -346,21 +346,21 @@ theorem shapesHold_shapes (v : ServiceV) : ShapesHold (shapes v) v.declared := b
   subst h
   exact atShapes_start hf hx id
 
-/-- The pending entry the step writes for an effect a sender starts: wherever the effect's term and the key tuple's
-items denote them, the entry term denotes an entry that codes the request with its sender and the external that lists
+/-- The pending entry the step writes for an effect a requester starts: wherever the effect's term and the key tuple's
+items denote them, the entry term denotes an entry that codes the request with its requester and the external that lists
 it. -/
-theorem entry_rel {M : Model} {P : List AnySite} (hP : SitesUnique P) {e : Ty} {ks : List Ty} (sd : SenderShape ks)
+theorem entry_rel {M : Model} {P : List AnySite} (hP : SitesUnique P) {e : Ty} {ks : List Ty} (sd : RequesterShape ks)
     {shs : List (PendingShape e)} (hshs : ∀ sh ∈ shs, sh.InSites P) {ds : List (String × ExternalDeclaredV)}
     {js : List (Option Nat)} (hjs : shapeIdxs shs ds ⟨ks, sd⟩ (L.effectsOf e) = .ok js)
     {dE nE dP nP dk : Nat} (hE : L.find? (.dsl .effect [e]) = some (dE, nE))
     (hPE : L.find? (pendingEntry shs) = some (dP, nP))
     (kv : (Ty.tuple ks).den0) {keyT : List Term} (hK : RelD L (.tuple ks) kv (.ctor dk 0 (Term.denotes M keyT)))
-    {eff : EffectV e} (hr : eff.Reach P) (hat : ShapedFrom shs ds (sd.sender kv) eff) (hreq : eff.isRequest = true)
+    {eff : EffectV e} (hr : eff.Reach P) (hat : ShapedFrom shs ds (sd.requester kv) eff) (hreq : eff.isRequest = true)
     {effT : Term}
     (heff : RelV L (.dsl .effect [e]) eff (effT.denote M)) (id : Nat) (dflt : Term) :
     ∃ req x, eff = .request req ∧ req.ownerIn ds = some x ∧ ∃ y,
       RelV L (pendingEntry shs) y ((entryT dE dP dk dflt keyT effT 0 js).denote M) ∧
-      pendingOf shs id y = ⟨id, sd.sender kv, x, req⟩ := by
+      pendingOf shs id y = ⟨id, sd.requester kv, x, req⟩ := by
   cases eff with
   | own => cases hreq
   | request req =>

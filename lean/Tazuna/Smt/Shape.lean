@@ -14,23 +14,23 @@ variable (L : Layout) {r e : Ty}
 
 /-- Whether some occupied slot of the bag slots `SB` holds an item equal to `kc`: none of the comparisons fails to
 hold, as `prev_eqs` reads them. -/
-def bagHasT (m : MachineV r e) (SB : List (Slot 1)) (kc : Code m.key) : Except Refusal Term := do
+def bagHasT (m : MachineV r e) (SB : List (Slot 1)) (kc : Code m.key) : Except EncodeGap Term := do
   let eqs ← SB.mapM fun (f', xs') => do
     pure (Term.and f' (← eqCode L m.key (← Code.ofDataE m.key xs'[0]) kc))
   pure (.not (allT (eqs.map .not)))
 
 /-- An instance table slot is empty or its key is in the bag. -/
-def inBagAt (m : MachineV r e) (SB : List (Slot 1)) (sl : InstSlot) : Except Refusal Term := do
+def inBagAt (m : MachineV r e) (SB : List (Slot 1)) (sl : InstSlot) : Except EncodeGap Term := do
   pure (.or (.not sl.flag) (← bagHasT L m SB (← Code.ofDataE m.key sl.key)))
 
 /-- A bag slot is empty or its item is the key of an occupied instance table slot. -/
-def inTableAt (m : MachineV r e) (So : List InstSlot) (sl : Slot 1) : Except Refusal Term := do
+def inTableAt (m : MachineV r e) (So : List InstSlot) (sl : Slot 1) : Except EncodeGap Term := do
   let hits ← So.mapM (hitAt L m (← Code.ofDataE m.key sl.2[0]))
   pure (.or (.not sl.1) (anyT (hits.map fun (f, h, _) => .and f h)))
 
 /-- Whether the instance table `tbl` holds an instance for exactly the keys `instances` gives at `records`. Where the
 `instances` code's condition fails the term is true: it claims nothing there. -/
-def shapeT (m : MachineV r e) (tbl records : Term) : Except Refusal Term := do
+def shapeT (m : MachineV r e) (tbl records : Term) : Except EncodeGap Term := do
   let (ic, c1) ← m.instances.code L
   let rcd ← Code.ofDataE r records
   let (bag, c0) ← ic (rcd, ())
@@ -44,7 +44,7 @@ def shapeT (m : MachineV r e) (tbl records : Term) : Except Refusal Term := do
   pure (.ite (andT c1 c0) (allT (inBag ++ inTable)) tt)
 
 /-- The shape term of every machine's instance table. -/
-def shapesT : (ms : List (MachineV r e)) → PerMachine (fun _ => Term) ms → Term → Except Refusal Term
+def shapesT : (ms : List (MachineV r e)) → PerMachine (fun _ => Term) ms → Term → Except EncodeGap Term
   | [], .nil, _ => pure tt
   | m :: ms, .cons x xs, records => do pure (andT (← shapeT L m x records) (← shapesT ms xs records))
 

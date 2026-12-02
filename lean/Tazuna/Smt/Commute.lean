@@ -83,7 +83,7 @@ variable (L : Layout)
 
 /-- Each machine's instance tables compared by Gleam's `==`. -/
 def tablesEqT {r e : Ty} : (ms : List (MachineV r e)) → PerMachine (fun _ => Term) ms → PerMachine (fun _ => Term) ms →
-    Except Refusal Term
+    Except EncodeGap Term
   | [], .nil, .nil => .ok tt
   | m :: ms, .cons x xs, .cons y ys => do
     let f ← eqFn L m.table
@@ -119,7 +119,7 @@ def witsT (w : Nat) (bags : List (List (Slot 1) × List (Slot 1))) : List Term :
 /-- Whether two runs from one state end the same with every counter kept: records and instance tables by Gleam's
 `==`, and their slots (`EventsOut.bags`) as multisets of their codes at the index variables from `w` on
 (`rel_of_runs`). -/
-def sameT (w : Nat) (o o' : EventsOut v) : Except Refusal Term := do
+def sameT (w : Nat) (o o' : EventsOut v) : Except EncodeGap Term := do
   let recEq ← eqFn L v.records
   let tabEq ← tablesEqT L v.machines o.tables o'.tables
   pure (allT ([recEq o.records o'.records, tabEq] ++ witsT w (o.bags o')))
@@ -132,7 +132,7 @@ matched one to one: those are the two renamings of the two effects' counters (`S
 the canonical one with the two counters swapped (`Step.actual_canon`). The six multiset comparisons read the index
 variables from `w` on, and every slot they read reads only variables below `w`, so a model's index values change no
 slot (`codesOf_vars`). -/
-def encodeCommute (S : SymState v) (e1 e2 : Term) (k1 k2 : OwnPlace L v.event) (w : Nat) : Except Refusal CommuteOut := do
+def encodeCommute (S : SymState v) (e1 e2 : Term) (k1 k2 : OwnPlace L v.event) (w : Nat) : Except EncodeGap CommuteOut := do
   let (apply, ca) ← v.apply.code L
   let nR := (L.effectsOf v.event).length
   let key1 := (L.ownsOf v.event)[k1]
@@ -192,7 +192,7 @@ slots; and the target question, whether the two orders do not commute where ever
 input its site sends (`ownPat`). A target with a kind the
 program never builds (`ownFound`) asserts false: no effect of it exists, so both questions are unsat and no model of
 an effect that does not decode is asked for. -/
-def commuteQuestions (k1 k2 : OwnPlace L v.event) : Except Refusal (TypedScript × TypedScript) := do
+def commuteQuestions (k1 k2 : OwnPlace L v.event) : Except EncodeGap (TypedScript × TypedScript) := do
   let S : SymState v := SymState.vars 0
   let n := commuteVar v
   let o ← encodeCommute L T P v senv S (.var n) (.var (n + 1)) k1 k2 (n + 2)

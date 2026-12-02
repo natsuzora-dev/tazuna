@@ -11,13 +11,13 @@ open Tazuna.Ir
 `invariants` at the step's end. A step builds them once and every part of it reads them; a query reads only the
 invariants'. -/
 structure ServiceCode (v : ServiceV) where
-  apply : Code (Ty.fn [Ty.applyCtx v.records, v.event] v.records)
+  apply : Code (Ty.fn [Ty.applyContext v.records, v.event] v.records)
   applyFits : Term
   invariants : Code (Ty.fn [v.records] Ty.rules)
   invariantsFits : Term
 
 /-- The service's codes, from the sources it keeps. -/
-def ServiceCode.of (L : Layout) (v : ServiceV) : Except Refusal (ServiceCode v) := do
+def ServiceCode.of (L : Layout) (v : ServiceV) : Except EncodeGap (ServiceCode v) := do
   let (apply, ca) ← v.apply.code L
   let (inv, ci) ← v.invariants.code L
   pure ⟨apply, ca, inv, ci⟩

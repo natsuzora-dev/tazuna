@@ -9,16 +9,16 @@ built-ins and never looks inside them. `fresh` is the source of new ids a step h
 inductive Dsl where
   | spec | service | command | query | machine | firing | reaction | external
   | externalCommand | externalQuery | source | declared | effect | subscription
-  | model | scope | values | domain | budget | create | response | scenario | step | sender | fresh | closure | effectClosure
-  | anyService | anyMachine | machineTimer | inputKind | explore
+  | model | scope | values | domain | budget | tableBound | response | scenario | step | requester | fresh | closure | effectClosure
+  | anyService | anyMachine | timers | inputKind | explore
 deriving Repr, DecidableEq, Inhabited
 
 namespace Dsl
 
 def all : List Dsl :=
   [.spec, .service, .command, .query, .machine, .firing, .reaction, .external, .externalCommand, .externalQuery,
-   .source, .declared, .effect, .subscription, .model, .scope, .values, .domain, .budget, .create, .response,
-   .scenario, .step, .sender, .fresh, .closure, .effectClosure, .anyService, .anyMachine, .machineTimer, .inputKind,
+   .source, .declared, .effect, .subscription, .model, .scope, .values, .domain, .budget, .tableBound, .response,
+   .scenario, .step, .requester, .fresh, .closure, .effectClosure, .anyService, .anyMachine, .timers, .inputKind,
    .explore]
 
 theorem mem_all (k : Dsl) : k ∈ all := by cases k <;> simp [all]
@@ -52,12 +52,12 @@ def decl : Dsl → String × List String × String
   | .values => ("Values", ["records"], "The values `explore` tries for one input kind's fields besides their boundaries, by leaf type.")
   | .domain => ("Domain", [], "The values of one leaf type that `explore` tries: Ints, Strings or Dates.")
   | .budget => ("Budget", [], "At most how much of one measure a run of the model may spend.")
-  | .create => ("TableBound", ["records"], "At most how many records one table of the records holds at any time.")
+  | .tableBound => ("TableBound", ["records"], "At most how many records one table of the records holds at any time.")
   | .response => ("Response", ["records", "event"], "After one event, another within a time, by a deadline the records keep.")
   | .scenario => ("Scenario", ["records", "event", "caller"],
       "Steps a service takes from its initial records, compared with a snapshot.")
   | .step => ("Step", ["records", "event", "caller"], "One step of a scenario.")
-  | .sender => ("Requester", [], "What sent a request to an external: a machine instance or a reaction.")
+  | .requester => ("Requester", [], "What sent a request to an external: a machine instance or a reaction.")
   | .fresh => ("Fresh", [], "Where a command's new ids come from.")
   | .closure => ("Closure", ["function"],
       "A function a structure value keeps: Gleam writes it as the function type; Lean keeps its source.")
@@ -67,7 +67,7 @@ def decl : Dsl → String × List String × String
       "A service with its records type erased, so that a spec lists services of different records: `erase_service` makes one.")
   | .anyMachine => ("AnyMachine", ["records", "event"],
       "A machine with its key and state types erased, so that a service lists machines of different keys and states: `erase_machine` makes one.")
-  | .machineTimer => ("Timers", ["records", "key", "state"],
+  | .timers => ("Timers", ["records", "key", "state"],
       "Whether a machine's instances wait for timers, and if they do, the timer each waits for and how late it fires: `timers` or `no_timers` makes one.")
   | .explore => ("Explore", ["records"], "What `explore` covers in one service: its caps, the waits it tries and the values of each input kind.")
   | .inputKind => ("InputKind", ["records"],
@@ -276,20 +276,20 @@ def Ty.result (a e : Ty) : Ty := .adt 2 [a, e] [[a], [e]]
 def Ty.option (a : Ty) : Ty := .adt 3 [a] [[a], []]
 /-- Who runs a command or query: an outside caller, or the service itself through an effect. -/
 def Ty.origin (c : Ty) : Ty := .adt 12 [c] [[c], []]
-def Ty.ctx (r c i : Ty) : Ty := .adt 5 [r, c, i] [[r, Ty.origin c, i, .point .ms, .dsl .fresh []]]
+def Ty.commandContext (r c i : Ty) : Ty := .adt 5 [r, c, i] [[r, Ty.origin c, i, .point .ms, .dsl .fresh []]]
 def Ty.next (s : Ty) : Ty := .adt 6 [s] [[], [s]]
 def Ty.timer (s : Ty) : Ty := .adt 7 [s] [[.point .ms, s]]
 /-- What a machine's functions see of one instance: its key and state, the records, and the time. -/
-def Ty.machineCtx (r k s : Ty) : Ty := .adt 8 [r, k, s] [[r, k, s, .point .ms]]
+def Ty.machineContext (r k s : Ty) : Ty := .adt 8 [r, k, s] [[r, k, s, .point .ms]]
 /-- What a reaction sees: the records and the time. -/
-def Ty.reactionCtx (r : Ty) : Ty := .adt 9 [r] [[r, .point .ms]]
+def Ty.reactionContext (r : Ty) : Ty := .adt 9 [r] [[r, .point .ms]]
 /-- What a query's `resolve` sees: a command's context without the source of fresh ids, since a query makes none. -/
-def Ty.queryCtx (r c i : Ty) : Ty := .adt 10 [r, c, i] [[r, Ty.origin c, i, .point .ms]]
+def Ty.queryContext (r c i : Ty) : Ty := .adt 10 [r, c, i] [[r, Ty.origin c, i, .point .ms]]
 /-- What `apply` sees: the records before the event, and the time. -/
-def Ty.applyCtx (r : Ty) : Ty := .adt 13 [r] [[r, .point .ms]]
+def Ty.applyContext (r : Ty) : Ty := .adt 13 [r] [[r, .point .ms]]
 /-- What a machine's `due` sees of one instance: its key and state and the records, but not the time, so a deadline
 it gives cannot move on with the clock. -/
-def Ty.timerCtx (r k s : Ty) : Ty := .adt 14 [r, k, s] [[r, k, s]]
+def Ty.timerContext (r k s : Ty) : Ty := .adt 14 [r, k, s] [[r, k, s]]
 /-- The type with no values, `tazuna.Never`. -/
 def Ty.never : Ty := .adt 11 [] []
 /-- Named rules, as `invariants`, `accepts` and `ensures` return them. -/
@@ -297,14 +297,14 @@ def Ty.rules : Ty := .list (.tuple [.str, .bool])
 
 /-- The types every program has, which Lean owns and the IR never declares. -/
 inductive PreludeTy where
-  | bool | nil | result | option | pickError | ctx | next | timer | machineCtx | reactionCtx | queryCtx | never | origin | applyCtx | timerCtx
+  | bool | nil | result | option | pickError | commandContext | next | timer | machineContext | reactionContext | queryContext | never | origin | applyContext | timerContext
 deriving Repr, DecidableEq
 
 namespace PreludeTy
 
 /-- In the order of every program's type table. -/
 def all : List PreludeTy :=
-  [.bool, .nil, .result, .option, .pickError, .ctx, .next, .timer, .machineCtx, .reactionCtx, .queryCtx, .never, .origin, .applyCtx, .timerCtx]
+  [.bool, .nil, .result, .option, .pickError, .commandContext, .next, .timer, .machineContext, .reactionContext, .queryContext, .never, .origin, .applyContext, .timerContext]
 
 def decl : PreludeTy → TypeDecl
   | .bool =>
@@ -319,7 +319,7 @@ def decl : PreludeTy → TypeDecl
         variants := [⟨"Some", [⟨none, .param 0⟩]⟩, ⟨"None", []⟩] }
   | .pickError =>
     { name := "tazuna/bag.PickError", params := [], variants := [⟨"Empty", []⟩, ⟨"Tie", []⟩] }
-  | .ctx =>
+  | .commandContext =>
     { name := "tazuna.CommandContext", params := ["records", "caller", "input"],
         variants := [⟨"CommandContext", [⟨some "records", .param 0⟩, ⟨some "caller", Ty.origin (.param 1)⟩,
           ⟨some "input", .param 2⟩, ⟨some "now", .point .ms⟩, ⟨some "fresh", .dsl .fresh []⟩]⟩] }
@@ -328,14 +328,14 @@ def decl : PreludeTy → TypeDecl
   | .timer =>
     { name := "tazuna.Timer", params := ["state"],
         variants := [⟨"Timer", [⟨some "at", .point .ms⟩, ⟨some "enter", .param 0⟩]⟩] }
-  | .machineCtx =>
+  | .machineContext =>
     { name := "tazuna.MachineContext", params := ["records", "key", "state"],
         variants := [⟨"MachineContext", [⟨some "records", .param 0⟩, ⟨some "key", .param 1⟩, ⟨some "state", .param 2⟩,
           ⟨some "now", .point .ms⟩]⟩] }
-  | .reactionCtx =>
+  | .reactionContext =>
     { name := "tazuna.ReactionContext", params := ["records"],
         variants := [⟨"ReactionContext", [⟨some "records", .param 0⟩, ⟨some "now", .point .ms⟩]⟩] }
-  | .queryCtx =>
+  | .queryContext =>
     { name := "tazuna.QueryContext", params := ["records", "caller", "input"],
         variants := [⟨"QueryContext", [⟨some "records", .param 0⟩, ⟨some "caller", Ty.origin (.param 1)⟩,
           ⟨some "input", .param 2⟩, ⟨some "now", .point .ms⟩]⟩] }
@@ -344,10 +344,10 @@ def decl : PreludeTy → TypeDecl
   | .origin =>
     { name := "tazuna.Origin", params := ["caller"],
         variants := [⟨"Outside", [⟨none, .param 0⟩]⟩, ⟨"Own", []⟩] }
-  | .applyCtx =>
+  | .applyContext =>
     { name := "tazuna.ApplyContext", params := ["records"],
         variants := [⟨"ApplyContext", [⟨some "records", .param 0⟩, ⟨some "now", .point .ms⟩]⟩] }
-  | .timerCtx =>
+  | .timerContext =>
     { name := "tazuna.TimerContext", params := ["records", "key", "state"],
         variants := [⟨"TimerContext", [⟨some "records", .param 0⟩, ⟨some "key", .param 1⟩, ⟨some "state", .param 2⟩]⟩] }
 
@@ -355,9 +355,9 @@ def decl : PreludeTy → TypeDecl
 def index (p : PreludeTy) : Nat := p.ctorIdx
 
 def nowField : PreludeTy → Option Nat
-  | .ctx | .machineCtx | .queryCtx => some 3
-  | .reactionCtx | .applyCtx => some 1
-  | .bool | .nil | .result | .option | .pickError | .next | .timer | .never | .origin | .timerCtx => none
+  | .commandContext | .machineContext | .queryContext => some 3
+  | .reactionContext | .applyContext => some 1
+  | .bool | .nil | .result | .option | .pickError | .next | .timer | .never | .origin | .timerContext => none
 
 end PreludeTy
 
@@ -380,11 +380,11 @@ def Ty.ofModel : Ty → Bool
   | .dsl k _ => k == .model || k == .scope || k == .values || k == .domain || k == .budget
   | _ => false
 
-/-- Whether a definition of the type builds a scenario, its steps or a step's sender, or is a function that returns
+/-- Whether a definition of the type builds a scenario, its steps or a step's requester, or is a function that returns
 one: only `test` reads them, so the layout of a service's scripts leaves them out. -/
 def Ty.ofScenario : Ty → Bool
   | .fn _ r | .list r => r.ofScenario
-  | .dsl k _ => k == .scenario || k == .step || k == .sender
+  | .dsl k _ => k == .scenario || k == .step || k == .requester
   | _ => false
 
 /-- Whether a definition of the type builds a model's values or a scenario, which no step of a service runs: the
@@ -419,16 +419,16 @@ example : Ty.ofPrelude .nil [] = Ty.nil := rfl
 example (a e : Ty) : Ty.ofPrelude .result [a, e] = Ty.result a e := rfl
 example (a : Ty) : Ty.ofPrelude .option [a] = Ty.option a := rfl
 example : Ty.ofPrelude .pickError [] = Ty.pickError := rfl
-example (r i c : Ty) : Ty.ofPrelude .ctx [r, c, i] = Ty.ctx r c i := rfl
+example (r i c : Ty) : Ty.ofPrelude .commandContext [r, c, i] = Ty.commandContext r c i := rfl
 example (s : Ty) : Ty.ofPrelude .next [s] = Ty.next s := rfl
 example (s : Ty) : Ty.ofPrelude .timer [s] = Ty.timer s := rfl
-example (k s r : Ty) : Ty.ofPrelude .machineCtx [r, k, s] = Ty.machineCtx r k s := rfl
-example (r : Ty) : Ty.ofPrelude .reactionCtx [r] = Ty.reactionCtx r := rfl
-example (r i c : Ty) : Ty.ofPrelude .queryCtx [r, c, i] = Ty.queryCtx r c i := rfl
+example (k s r : Ty) : Ty.ofPrelude .machineContext [r, k, s] = Ty.machineContext r k s := rfl
+example (r : Ty) : Ty.ofPrelude .reactionContext [r] = Ty.reactionContext r := rfl
+example (r i c : Ty) : Ty.ofPrelude .queryContext [r, c, i] = Ty.queryContext r c i := rfl
 example : Ty.ofPrelude .never [] = Ty.never := rfl
 example (c : Ty) : Ty.ofPrelude .origin [c] = Ty.origin c := rfl
-example (r : Ty) : Ty.ofPrelude .applyCtx [r] = Ty.applyCtx r := rfl
-example (k s r : Ty) : Ty.ofPrelude .timerCtx [r, k, s] = Ty.timerCtx r k s := rfl
+example (r : Ty) : Ty.ofPrelude .applyContext [r] = Ty.applyContext r := rfl
+example (k s r : Ty) : Ty.ofPrelude .timerContext [r, k, s] = Ty.timerContext r k s := rfl
 
 mutual
 theorem Ty_same_self : (t : Ty) → (Ty.same t t).isSome = true

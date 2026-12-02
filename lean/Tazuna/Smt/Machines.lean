@@ -82,7 +82,7 @@ structure MachineEnv (L : Layout) {r e : Ty} (m : MachineV r e) where
   hL : collD L (.list (.dsl .effect [e])) [.dsl .effect [e]] = .ok (dL, nL, dtL)
 
 /-- The machine's environment in the layout. -/
-def MachineEnv.of (L : Layout) {r e : Ty} (m : MachineV r e) : Except Refusal (MachineEnv L m) :=
+def MachineEnv.of (L : Layout) {r e : Ty} (m : MachineV r e) : Except EncodeGap (MachineEnv L m) :=
   match hT : collD L m.table [m.key, m.state], hn : L.find? (Ty.next m.state), hb : collD L (.bag m.key) [m.key],
     hsdflt : defaultT L m.state, hkdflt : defaultT L m.key, hto : L.find? (Ty.option (Ty.timer m.state)),
     htm : L.find? (Ty.timer m.state), hk : L.find? (.tuple [m.key]),
@@ -107,28 +107,28 @@ section
 variable (L : Layout) (T : List TypeDecl) {r e : Ty}
 
 /-- The context a machine's functions see of the instance with these terms. -/
-def instCtxT (m : MachineV r e) (key state records now : Term) : Except Refusal Term :=
-  ctorOf L (Ty.machineCtx r m.key m.state) 0 [records, key, state, now]
+def instContextT (m : MachineV r e) (key state records now : Term) : Except EncodeGap Term :=
+  ctorOf L (Ty.machineContext r m.key m.state) 0 [records, key, state, now]
 
 /-- The context `due` sees of the instance with these terms: no time. -/
-def timerCtxT (m : MachineV r e) (key state records : Term) : Except Refusal Term :=
-  ctorOf L (Ty.timerCtx r m.key m.state) 0 [records, key, state]
+def timerContextT (m : MachineV r e) (key state records : Term) : Except EncodeGap Term :=
+  ctorOf L (Ty.timerContext r m.key m.state) 0 [records, key, state]
 
 /-- The invariant check of one slot of an instance table, and its condition, which asks for the invariants'
 condition only where the slot holds an instance. -/
-def instCheckAt (m : MachineV r e) (inv : Code (Ty.fn [Ty.machineCtx r m.key m.state] Ty.rules))
-    (records now : Term) : InstSlot → Except Refusal (InstCheck × Term)
+def instCheckAt (m : MachineV r e) (inv : Code (Ty.fn [Ty.machineContext r m.key m.state] Ty.rules))
+    (records now : Term) : InstSlot → Except EncodeGap (InstCheck × Term)
   | ⟨f, key, entry⟩ => do
-    let ctx ← instCtxT L m key entry records now
+    let ctx ← instContextT L m key entry records now
     let cx ← Code.ofDataE _ ctx
     let (rs, c) ← inv (cx, ())
     pure (⟨f, key, ← ruleTerms L rs⟩, Term.ite f c tt)
 
 /-- The invariant check of each slot of the instance table `tbl` with the key type's order, and their condition.
-Refused when the key type has no order terms. -/
+ReportedGap when the key type has no order terms. -/
 def encodeInstInvariants (m : MachineV r e) (me : MachineEnv L m)
-    (inv : Code (Ty.fn [Ty.machineCtx r m.key m.state] Ty.rules)) (tbl records now : Term) :
-    Except Refusal (InstChecks × Term) := do
+    (inv : Code (Ty.fn [Ty.machineContext r m.key m.state] Ty.rules)) (tbl records now : Term) :
+    Except EncodeGap (InstChecks × Term) := do
   let checks ← (instSlotsOf me.dd me.dt me.n tbl).mapM (instCheckAt L m inv records now)
   let order ← need (lacks m.key) (ordOf? L T m.key)
   pure (⟨order, checks.map (·.1)⟩, allT (checks.map (·.2)))
@@ -136,11 +136,11 @@ def encodeInstInvariants (m : MachineV r e) (me : MachineEnv L m)
 /-- The codes of the functions a machine's reaction to an event reads. -/
 structure ReactCode (m : MachineV r e) where
   instances : Code (Ty.fn [r] (.bag m.key))
-  on : Code (Ty.fn [Ty.machineCtx r m.key m.state, e] (Ty.next m.state))
-  effect : Code (Ty.fn [Ty.machineCtx r m.key m.state] (.list (.dsl .effect [e])))
+  on : Code (Ty.fn [Ty.machineContext r m.key m.state, e] (Ty.next m.state))
+  effect : Code (Ty.fn [Ty.machineContext r m.key m.state] (.list (.dsl .effect [e])))
 
 /-- A machine's reaction codes, from the sources it keeps, with their condition. -/
-def ReactCode.of (m : MachineV r e) : Except Refusal (ReactCode m × Term) := do
+def ReactCode.of (m : MachineV r e) : Except EncodeGap (ReactCode m × Term) := do
   let (i, c1) ← m.instances.code L
   let (o, c2) ← m.on.code L
   let (x, c3) ← m.effect.code L
@@ -148,7 +148,7 @@ def ReactCode.of (m : MachineV r e) : Except Refusal (ReactCode m × Term) := do
 
 /-- The terms of `n` slots, each `(f, [k])` with the flag `f` and that no earlier occupied slot holds an equal item:
 the slots that hold the first occurrence of their item. -/
-def firstSlots (t : Ty) : List (Slot 1) → List (Slot 1) → Except Refusal (List Term)
+def firstSlots (t : Ty) : List (Slot 1) → List (Slot 1) → Except EncodeGap (List Term)
   | _, [] => pure []
   | prev, (f, xs) :: rest => do
     let k ← Code.ofDataE t xs[0]
@@ -157,7 +157,7 @@ def firstSlots (t : Ty) : List (Slot 1) → List (Slot 1) → Except Refusal (Li
     pure (Term.share (.and f (allT (eqs.map .not))) :: (← firstSlots t (prev ++ [(f, xs)]) rest))
 
 /-- Whether an old table slot holds the key `kc`: its flag, the equality term, and its entry. -/
-def hitAt (m : MachineV r e) (kc : Code m.key) : InstSlot → Except Refusal (Term × Term × Term)
+def hitAt (m : MachineV r e) (kc : Code m.key) : InstSlot → Except EncodeGap (Term × Term × Term)
   | ⟨g, key, entry⟩ => do
     pure (g, ← eqCode L m.key (← Code.ofDataE m.key key) kc, entry)
 
@@ -165,18 +165,18 @@ def hitAt (m : MachineV r e) (kc : Code m.key) : InstSlot → Except Refusal (Te
 `first`, it holds the key and the state of the instance after the event. The effects are the `effect` code's list
 where the instance enters a state (it starts, or `on` gives Enter), else `nilT`, the empty list. -/
 def reactAt (m : MachineV r e) (rc : ReactCode m) (dn : Nat) (So : List InstSlot) (init : Term)
-    (dflt nilT records now : Term) (evc : Code e) : Slot 1 × Term → Except Refusal ((InstSlot × Term) × Term)
+    (dflt nilT records now : Term) (evc : Code e) : Slot 1 × Term → Except EncodeGap ((InstSlot × Term) × Term)
   | ((f, xs), first) => do
     let key := xs[0]
     let kc ← Code.ofDataE m.key key
     let hits ← So.mapM (hitAt L m kc)
     let found := anyT (hits.map fun (g, h, _) => .and g h)
     let old := pickT dflt hits
-    let octx ← Code.ofDataE _ (← instCtxT L m key old records now)
+    let octx ← Code.ofDataE _ (← instContextT L m key old records now)
     let (o, c1) ← rc.on (octx, evc, ())
     let ot ← Code.dataTermE _ o
     let st := Term.ite found (.ite (.is dn 1 ot) (.sel dn 1 0 ot) old) init
-    let nctx ← Code.ofDataE _ (← instCtxT L m key st records now)
+    let nctx ← Code.ofDataE _ (← instContextT L m key st records now)
     let entered := Term.or (.not found) (.is dn 1 ot)
     let (x, c2) ← rc.effect (nctx, ())
     let xt ← Code.dataTermE _ x
@@ -204,7 +204,7 @@ occupied where the slot holds the first occurrence of a key; the instance with t
 state it enters starts its effect), else one starts at `initial`. The bag has at most the
 table's slots, else the encoding is refused. -/
 def encodeReact (m : MachineV r e) (me : MachineEnv L m) (rc : ReactCode m) (tbl records now ev : Term) :
-    Except Refusal (ReactOut × Term) := do
+    Except EncodeGap (ReactOut × Term) := do
   let (nilT, _) ← listOf L (.dsl .effect [e]) []
   let rcd ← Code.ofDataE r records
   let evc ← Code.ofDataE e ev
@@ -212,7 +212,7 @@ def encodeReact (m : MachineV r e) (me : MachineEnv L m) (rc : ReactCode m) (tbl
   let bagT ← Code.dataTermE _ bag
   let SB := slotsOf me.db me.dtb me.nb 1 bagT
   let So := instSlotsOf me.dd me.dt me.n tbl
-  let init ← need (.limit (.slots m.state)) ((embedV L m.state (Ty.up _ m.state_data m.initial)).map Val.term)
+  let init ← need (.unencodable (.slots m.state)) ((embedV L m.state (Ty.up _ m.state_data m.initial)).map Val.term)
   let firsts ← firstSlots L m.key [] SB
   let slots ← (SB.zip firsts).mapM (reactAt L m rc me.dn So init me.sdflt nilT records now evc)
   let pad := List.replicate (me.n - me.nb) (⟨.bool false, me.kdflt, me.sdflt⟩ : InstSlot)

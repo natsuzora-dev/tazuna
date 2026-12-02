@@ -104,7 +104,7 @@ def tyssKey : List (List Ty) → List Erl
   | ts :: vs => .list (tysKey ts) :: tyssKey vs
 end
 
-def senderKey (σ : Nat → Nat) (δ : Int) : Sender → Erl
+def requesterKey (σ : Nat → Nat) (δ : Int) : Requester → Erl
   | .machine n ⟨t, k⟩ => .tuple [.bin n, tyKey t, Ty.canonBy σ δ t k]
   | .reaction n => .bin n
 
@@ -115,31 +115,31 @@ def ensuresKey (σ : Nat → Nat) (δ : Int) {i o : Ty} : {j : Option Ty} → En
 
 /-- A pending request as a term, its wire id renamed by `ω`. -/
 def pendingKey (σ : Nat → Nat) (ω : Nat → Nat) (δ : Int) {e : Ty} (p : Pending e) : Erl :=
-  .tuple [.int (ω p.id), senderKey σ δ p.sender, .bin p.external, .bin p.request.name,
+  .tuple [.int (ω p.id), requesterKey σ δ p.requester, .bin p.external, .bin p.request.name,
     .tuple [tyKey p.request.input, tyKey p.request.output, .list (p.request.rejection.toList.map tyKey)],
     Ty.canonBy σ δ p.request.input p.request.value, ensuresKey σ δ p.request.ensures,
     funKey σ δ p.request.onAnswer]
 
-def senderCtrs : Sender → List Nat
+def requesterCtrs : Requester → List Nat
   | .machine _ ⟨t, k⟩ => ctrsIn t k
   | .reaction _ => []
 
 def funCtrs {t : Ty} (f : Fun t) : List Nat := ctrsIn (.tuple f.Γ) f.env
 
 def pendingCtrs {e : Ty} (p : Pending e) : List Nat :=
-  senderCtrs p.sender ++ ctrsIn p.request.input p.request.value ++ (p.request.ensures.get?.toList.flatMap funCtrs) ++
+  requesterCtrs p.requester ++ ctrsIn p.request.input p.request.value ++ (p.request.ensures.get?.toList.flatMap funCtrs) ++
     funCtrs p.request.onAnswer
 
-def senderIds : Sender → List IdV
+def requesterIds : Requester → List IdV
   | .machine _ ⟨t, k⟩ => idsIn t k
   | .reaction _ => []
 
 /-- The ids a kept function captured. -/
 def funIds {t : Ty} (f : Fun t) : List IdV := idsIn (.tuple f.Γ) f.env
 
-/-- The ids a pending request holds: in its sender, its value and the values its kept functions captured. -/
+/-- The ids a pending request holds: in its requester, its value and the values its kept functions captured. -/
 def pendingIds {e : Ty} (p : Pending e) : List IdV :=
-  senderIds p.sender ++ idsIn p.request.input p.request.value ++ (p.request.ensures.get?.toList.flatMap funIds) ++
+  requesterIds p.requester ++ idsIn p.request.input p.request.value ++ (p.request.ensures.get?.toList.flatMap funIds) ++
     funIds p.request.onAnswer
 
 variable {v : ServiceV}
@@ -150,15 +150,15 @@ def stateIds (s : State v) : List IdV :=
     (s.machines.toSigma.flatMap fun ⟨m, insts⟩ => insts.flatMap fun i => idsIn m.key i.key ++ idsIn m.state i.state) ++
     s.pending.flatMap pendingIds
 
-def senderInstants : Sender → List Int
+def requesterInstants : Requester → List Int
   | .machine _ ⟨t, k⟩ => instantsIn t k
   | .reaction _ => []
 
 def funInstants {t : Ty} (f : Fun t) : List Int := instantsIn (.tuple f.Γ) f.env
 
-/-- The instants a pending request holds: in its sender, its value and the values its kept functions captured. -/
+/-- The instants a pending request holds: in its requester, its value and the values its kept functions captured. -/
 def pendingInstants {e : Ty} (p : Pending e) : List Int :=
-  senderInstants p.sender ++ instantsIn p.request.input p.request.value ++
+  requesterInstants p.requester ++ instantsIn p.request.input p.request.value ++
     (p.request.ensures.get?.toList.flatMap funInstants) ++ funInstants p.request.onAnswer
 
 /-- The instants the state holds as data: in its records, its machines' instances and its pending requests. -/

@@ -8,7 +8,7 @@ namespace Step
 variable {v : ServiceV} (T : List TypeDecl)
 
 /-- Every event's reaction in turn, from `s`: the state after them and the effects they start, in the step's order. -/
-def reactAll (s : State v) : List v.event.den0 → State v × List (Sender × EffectV v.event)
+def reactAll (s : State v) : List v.event.den0 → State v × List (Requester × EffectV v.event)
   | [] => (s, [])
   | ev :: evs => ((reactAll (react T s ev).1 evs).1, (react T s ev).2 ++ (reactAll (react T s ev).1 evs).2)
 

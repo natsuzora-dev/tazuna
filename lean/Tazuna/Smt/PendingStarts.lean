@@ -19,7 +19,7 @@ variable {T : List TypeDecl} {v : ServiceV}
 
 /-- The effects the machines start on an event. -/
 abbrev startedBy (T : List TypeDecl) (s : State v) (records : v.records.den0) (ev : v.event.den0) :
-    List (Sender × EffectV v.event) :=
+    List (Requester × EffectV v.event) :=
   s.machines.toSigma.flatMap fun sm => (Step.machineStep T records s.now ev sm.1 sm.2).2
 
 end
@@ -60,12 +60,12 @@ theorem pendingSlot_at {d dt n i : Nat} (hi : i < n) (s : Term) :
 section
 variable (L : Layout) (T : List TypeDecl) {r e : Ty}
 
-/-- The pending table slot of a request with the wire id `id`, the effect `eff` and the sender's key tuple items
+/-- The pending table slot of a request with the wire id `id`, the effect `eff` and the requester's key tuple items
 `keyT`. Both items are shared, as moving the slot into the table copies them into every slot. -/
 def pendingSlot (dE dP dk : Nat) (dflt : Term) (js : List (Option Nat)) (keyT : List Term) (f id eff : Term) : PendingSlot :=
   ⟨f, Term.share id, Term.share (entryT dE dP dk dflt keyT (Term.share eff) 0 js)⟩
 
-/-- An effect list's slots as pending table slots of the sender with the key tuple items `keyT`, each occupied slot at
+/-- An effect list's slots as pending table slots of the requester with the key tuple items `keyT`, each occupied slot at
 the id `n` plus the occupied slots before it, and the id after them. -/
 def requestSlots (dE dP dk : Nat) (dflt : Term) (js : List (Option Nat)) (keyT : List Term) :
     List (Slot 1) → Term → List PendingSlot × Term
@@ -102,7 +102,7 @@ id after them all, the own slots of the own commands and queries they start, num
 `q`, and the place after them. -/
 def encodeStarts (shs : List (PendingShape e)) (ds : List (String × ExternalDeclaredV)) (senv : StepEnv L shs) :
     (ms : List (MachineV r e)) → PerMachine (MachineEnv L) ms → PerMachine (fun _ => List StartSlot) ms → (n q : Term) →
-    Except Refusal (List PendingSlot × Term × List OwnSlot × Term)
+    Except EncodeGap (List PendingSlot × Term × List OwnSlot × Term)
   | [], .nil, .nil, n, q => pure ([], n, [], q)
   | m :: ms, .cons me mes, .cons st sts, n, q => do
     let js ← shapeIdxs shs ds ⟨[m.key], .machine m.name m.key⟩ (L.effectsOf e)
@@ -116,7 +116,7 @@ def encodeStarts (shs : List (PendingShape e)) (ds : List (String × ExternalDec
 
 /-- The pending table with the new entries moved into its free slots, and the condition that they fit. -/
 def encodePending (shs : List (PendingShape e)) (pending : Term) (news : List PendingSlot) :
-    Except Refusal (Term × Term) := do
+    Except EncodeGap (Term × Term) := do
   let (d, n, dt) ← collD L (pendingTable shs) [.dsl .fresh [], pendingEntry shs]
   let (S, c) := moveAll d dt (slotsOf d dt n 2 pending) (news.map PendingSlot.slot)
   pure (slotsTerm d dt S, c)
@@ -127,7 +127,7 @@ section
 variable {L : Layout} {T : List TypeDecl} {M : Model} {r e : Ty}
 
 /-- An entry of the pending table with its wire id is the request the step writes for an effect. -/
-def WritesEntry (shs : List (PendingShape e)) (ds : List (String × ExternalDeclaredV)) (x : (Sender × EffectV e) × Nat)
+def WritesEntry (shs : List (PendingShape e)) (ds : List (String × ExternalDeclaredV)) (x : (Requester × EffectV e) × Nat)
     (y : (Ty.dsl .fresh []).den × (pendingEntry shs).den) : Prop :=
   y.1 = x.2 ∧ Step.Writes ds x (pendingOf shs y.1 y.2)
 
@@ -145,17 +145,17 @@ theorem holds2_append {α : Type} {E : α → List Val → Prop} {ys zs : List �
 /-- The pending slots hold, where flagged, the entries of the requests written for the effects of `xs`, each at its
 wire id, in some order. -/
 def NewsAt (M : Model) (L : Layout) (shs : List (PendingShape e)) (ds : List (String × ExternalDeclaredV))
-    (news : List PendingSlot) (xs : List ((Sender × EffectV e) × Nat)) : Prop :=
+    (news : List PendingSlot) (xs : List ((Requester × EffectV e) × Nat)) : Prop :=
   ∃ sv zs, SlotsDen M (news.map PendingSlot.slot) sv ∧ (∀ p ∈ sv, p.2.length = 2) ∧ Holds2 (ETab L (.dsl .fresh []) (pendingEntry shs)) zs sv ∧
     ∃ ys, ys.Perm xs ∧ Forall2 (WritesEntry shs ds) ys zs
 
 /-- The pending slots hold, where flagged, the entries of the requests written for `effs` at ids from `n0`. -/
 abbrev NewsRel (M : Model) (L : Layout) (shs : List (PendingShape e)) (ds : List (String × ExternalDeclaredV))
-    (news : List PendingSlot) (effs : List (Sender × EffectV e)) (n0 : Nat) : Prop :=
+    (news : List PendingSlot) (effs : List (Requester × EffectV e)) (n0 : Nat) : Prop :=
   NewsAt M L shs ds news (effs.zipIdx n0)
 
 theorem newsAt_append {shs : List (PendingShape e)} {ds : List (String × ExternalDeclaredV)} {S S' : List PendingSlot}
-    {xs xs' : List ((Sender × EffectV e) × Nat)} (h : NewsAt M L shs ds S xs) (h' : NewsAt M L shs ds S' xs') :
+    {xs xs' : List ((Requester × EffectV e) × Nat)} (h : NewsAt M L shs ds S xs) (h' : NewsAt M L shs ds S' xs') :
     NewsAt M L shs ds (S ++ S') (xs ++ xs') := by
   obtain ⟨sv, zs, hS, hw, hh, ys, hp, hq⟩ := h
   obtain ⟨sv', zs', hS', hw', hh', ys', hp', hq'⟩ := h'
@@ -166,20 +166,20 @@ theorem newsAt_append {shs : List (PendingShape e)} {ds : List (String × Extern
   · exact hw' p hp
 
 theorem newsAt_perm {shs : List (PendingShape e)} {ds : List (String × ExternalDeclaredV)} {S : List PendingSlot}
-    {xs xs' : List ((Sender × EffectV e) × Nat)} (h : NewsAt M L shs ds S xs) (hp : xs.Perm xs') :
+    {xs xs' : List ((Requester × EffectV e) × Nat)} (h : NewsAt M L shs ds S xs) (hp : xs.Perm xs') :
     NewsAt M L shs ds S xs' := by
   obtain ⟨sv, zs, hS, hw, hh, ys, hy, hq⟩ := h
   exact ⟨sv, zs, hS, hw, hh, ys, hy.trans hp, hq⟩
 
 theorem newsRel_append {shs : List (PendingShape e)} {ds : List (String × ExternalDeclaredV)} {S S' : List PendingSlot}
-    {effs effs' : List (Sender × EffectV e)} {n0 : Nat} (h : NewsRel M L shs ds S effs n0)
+    {effs effs' : List (Requester × EffectV e)} {n0 : Nat} (h : NewsRel M L shs ds S effs n0)
     (h' : NewsRel M L shs ds S' effs' (n0 + effs.length)) : NewsRel M L shs ds (S ++ S') (effs ++ effs') n0 := by
   unfold NewsRel; rw [List.zipIdx_append]; exact newsAt_append h h'
 
 /-- T2 for an effect list's slots: the pending slots hold, where occupied, the requests for its effects, sent by
 `snd`, in list order at the ids from `n0`, and the id term after them denotes the id after them. Where some effect is
-sent, `snd` is the sender of `sd` at a key the key tuple items code. -/
-theorem requestSlots_rel {P : List AnySite} (hP : SitesUnique P) {ks : List Ty} (sd : SenderShape ks) (snd : Sender)
+sent, `snd` is the requester of `sd` at a key the key tuple items code. -/
+theorem requestSlots_rel {P : List AnySite} (hP : SitesUnique P) {ks : List Ty} (sd : RequesterShape ks) (snd : Requester)
     {shs : List (PendingShape e)} (hshs : ∀ sh ∈ shs, sh.InSites P) {ds : List (String × ExternalDeclaredV)}
     {js : List (Option Nat)} (hjs : shapeIdxs shs ds ⟨ks, sd⟩ (L.effectsOf e) = .ok js)
     {dE nE dP nP dk : Nat} (hE : L.find? (.dsl .effect [e]) = some (dE, nE))
@@ -187,7 +187,7 @@ theorem requestSlots_rel {P : List AnySite} (hP : SitesUnique P) {ks : List Ty} 
     (S : List (Slot 1)) → (sv : List (Bool × List Val)) → (effs : List (EffectV e)) → SlotsDen M S sv →
     Holds2 (EBag L (.dsl .effect [e])) effs sv → (∀ x ∈ effs, x.Reach P) →
     (∀ x ∈ effs, ShapedFrom shs ds snd x) → (∀ x ∈ effs, x.isRequest = true) →
-    (effs ≠ [] → ∃ kv, sd.sender kv = snd ∧ RelD L (.tuple ks) kv (.ctor dk 0 (Term.denotes M keyT))) →
+    (effs ≠ [] → ∃ kv, sd.requester kv = snd ∧ RelD L (.tuple ks) kv (.ctor dk 0 (Term.denotes M keyT))) →
     {n : Term} → {n0 : Nat} →
     n.denote M = .int n0 →
     (requestSlots dE dP dk dflt js keyT S n).2.denote M = .int ((n0 + effs.length : Nat) : Int) ∧
@@ -226,7 +226,7 @@ theorem requestSlots_rel {P : List AnySite} (hP : SitesUnique P) {ks : List Ty} 
           (by rw [Term.denote_share, ht]; exact hxz) n0 dflt
         refine ⟨by show (requestSlots dE dP dk dflt js keyT S _).2.denote M = _; rw [h1]; simp; omega, (true, _) :: sv',
           ((n0 : Nat), y) :: zs, ⟨hf, rfl, hS'⟩, ?_, ⟨⟨_, _, rfl, by simp only [pendingSlot, Term.denote_share]; exact hn, ?_⟩, hh'⟩,
-          ((sd.sender kv, .request req), n0) :: xs', ?_, ⟨⟨rfl, req, o, rfl, ho, hpend⟩, hq⟩⟩
+          ((sd.requester kv, .request req), n0) :: xs', ?_, ⟨⟨rfl, req, o, rfl, ho, hpend⟩, hq⟩⟩
         · simp only [List.mem_cons, forall_eq_or_imp]
           exact ⟨hl, hw⟩
         · simp only [pendingSlot, SlotItems.getElem_mk, List.getElem_cons_zero, Term.denote_share]
@@ -306,7 +306,7 @@ theorem split_view {dE nE : Nat} (hE : L.find? (.dsl .effect [e]) = some (dE, nE
 /-- T2 for one effect list's slots, sent by `snd`: the pending slots hold, where occupied, the requests among its
 effects in list order at the ids from `n0`, and the own slots the own commands and queries at the places from `q0`;
 each term after them denotes the id or place after them. -/
-theorem list_parts {P : List AnySite} (hP : SitesUnique P) {ks : List Ty} (sd : SenderShape ks) (snd : Sender)
+theorem list_parts {P : List AnySite} (hP : SitesUnique P) {ks : List Ty} (sd : RequesterShape ks) (snd : Requester)
     {shs : List (PendingShape e)} (hshs : ∀ sh ∈ shs, sh.InSites P) {ds : List (String × ExternalDeclaredV)}
     {js : List (Option Nat)} (hjs : shapeIdxs shs ds ⟨ks, sd⟩ (L.effectsOf e) = .ok js)
     {dE nE dP nP dk : Nat} (hE : L.find? (.dsl .effect [e]) = some (dE, nE))
@@ -314,7 +314,7 @@ theorem list_parts {P : List AnySite} (hP : SitesUnique P) {ks : List Ty} (sd : 
     {LS : List (Slot 1)} {sv : List (Bool × List Val)} {effs : List (EffectV e)} (hS : SlotsDen M LS sv)
     (hh : Holds2 (EBag L (.dsl .effect [e])) effs sv) (hr : ∀ x ∈ effs, x.Reach P)
     (hat : ∀ x ∈ effs, ShapedFrom shs ds snd x)
-    (hK : effs ≠ [] → ∃ kv, sd.sender kv = snd ∧ RelD L (.tuple ks) kv (.ctor dk 0 (Term.denotes M keyT)))
+    (hK : effs ≠ [] → ∃ kv, sd.requester kv = snd ∧ RelD L (.tuple ks) kv (.ctor dk 0 (Term.denotes M keyT)))
     {n q : Term} {n0 q0 : Nat} (hn : n.denote M = .int n0) (hq : q.denote M = .int q0) :
     let SP := splitItems dE (L.effectsOf e).length (L.ownsOf e).length (L.ownsOf e).isEmpty LS
     let R := requestSlots dE dP dk dflt js keyT SP.1 n
@@ -375,7 +375,7 @@ theorem start_counts {shs : List (PendingShape e)} (senv : StepEnv L shs) (m : M
 by the flagged slots in some order (`E`), whose effects in key order are `effs`. Where `once` holds, at most one item
 starts any effect, as in a clock line's firing. -/
 def StartSlots (M : Model) (L : Layout) (T : List TypeDecl) (once : Bool) (m : MachineV r e) (starts : List StartSlot)
-    (effs : List (Sender × EffectV e)) : Prop :=
+    (effs : List (Requester × EffectV e)) : Prop :=
   ∃ (α : Type) (κ : α → m.key.den0) (F : α → List (EffectV e)) (E items : List α)
     (svX : List (Bool × List Val)), SlotsDen M (starts.map StartSlot.slot) svX ∧
     Holds2 (EList (L := L) m κ F) E svX ∧ E.Perm items ∧ items.Pairwise (fun a b => Ty.cmp T m.key (κ a) (κ b) = .lt) ∧
@@ -384,7 +384,7 @@ def StartSlots (M : Model) (L : Layout) (T : List TypeDecl) (once : Bool) (m : M
 /-- Each machine's start slots hold its effects. -/
 def StartsRel (M : Model) (L : Layout) (T : List TypeDecl) (once : Bool) :
     (ms : List (MachineV r e)) → PerMachine (fun _ => List StartSlot) ms →
-    PerMachine (fun _ => List (Sender × EffectV e)) ms → Prop
+    PerMachine (fun _ => List (Requester × EffectV e)) ms → Prop
   | [], .nil, .nil => True
   | m :: ms, .cons st sts, .cons effs effss => StartSlots M L T once m st effs ∧ StartsRel M L T once ms sts effss
 
@@ -515,11 +515,11 @@ theorem ranked_perm (m : MachineV r e) {α β : Type} (κ : α → m.key.den0) {
   simp only [hr]
   exact List.Perm.flatMap_right _ hEp
 
-theorem reqsOf_flatMap {α : Type} (G : α → List (Sender × EffectV e)) (l : List α) :
+theorem reqsOf_flatMap {α : Type} (G : α → List (Requester × EffectV e)) (l : List α) :
     Step.reqsOf (l.flatMap G) = l.flatMap fun a => Step.reqsOf (G a) := by
   simp [Step.reqsOf, List.filter_flatMap]
 
-theorem queuedOf_flatMap {α : Type} (G : α → List (Sender × EffectV e)) (l : List α) :
+theorem queuedOf_flatMap {α : Type} (G : α → List (Requester × EffectV e)) (l : List α) :
     (Step.queuedOf (l.flatMap G)).map EffectV.own = l.flatMap fun a => (Step.queuedOf (G a)).map EffectV.own := by
   simp only [Step.queuedOf, List.filterMap_flatMap, List.map_flatMap]
 
@@ -536,7 +536,7 @@ theorem starts_rel {P : List AnySite} (hP : SitesUnique P) {shs : List (PendingS
     (hshs : ∀ sh ∈ shs, sh.InSites P) {ds : List (String × ExternalDeclaredV)}
     (senv : StepEnv L shs) :
     (ms : List (MachineV r e)) → (mes : PerMachine (MachineEnv L) ms) → (sts : PerMachine (fun _ => List StartSlot) ms) →
-    (effss : PerMachine (fun _ => List (Sender × EffectV e)) ms) → StartsRel M L T false ms sts effss →
+    (effss : PerMachine (fun _ => List (Requester × EffectV e)) ms) → StartsRel M L T false ms sts effss →
     (∀ x ∈ effss.toList.flatten, x.2.Reach P) → (∀ x ∈ effss.toList.flatten, ShapedFrom shs ds x.1 x.2) →
     {n q : Term} → {n0 q0 : Nat} → n.denote M = .int n0 → q.denote M = .int q0 →
     {news : List PendingSlot} → {n' : Term} → {owns : List OwnSlot} → {q' : Term} →
@@ -558,7 +558,7 @@ theorem starts_rel {P : List AnySite} (hP : SitesUnique P) {shs : List (PendingS
     cases pure_ok.1 henc
     replace hord := need_ok.1 hord
     obtain ⟨α, κ, F, E, items, svX, hX, hh, hEp, hks, -, rfl⟩ := hst
-    let H : α → List (Sender × EffectV e) := fun a => Step.reqsOf (sentList m κ F a)
+    let H : α → List (Requester × EffectV e) := fun a => Step.reqsOf (sentList m κ F a)
     let Q : α → List (EffectV e) := fun a => (Step.queuedOf (sentList m κ F a)).map EffectV.own
     let cR : StartSlot → Term := fun w => Term.share (sizeT (startSplit L senv me w).1)
     let cO : StartSlot → Term := fun w => Term.share (sizeT (startSplit L senv me w).2)
@@ -569,7 +569,7 @@ theorem starts_rel {P : List AnySite} (hP : SitesUnique P) {shs : List (PendingS
     have hmemE : ∀ a ∈ E, a ∈ items := fun a ha => hEp.mem_iff.1 ha
     have hsent : ∀ a ∈ E, ∀ x ∈ F a, x.Reach P ∧ ShapedFrom shs ds (.machine m.name ⟨m.key, κ a⟩) x := by
       intro a ha x hx
-      have hmem : (Sender.machine m.name ⟨m.key, κ a⟩, x) ∈ items.flatMap (sentList m κ F) :=
+      have hmem : (Requester.machine m.name ⟨m.key, κ a⟩, x) ∈ items.flatMap (sentList m κ F) :=
         List.mem_flatMap.2 ⟨a, hmemE a ha, List.mem_map.2 ⟨x, hx, rfl⟩⟩
       exact ⟨hreach _ (by rw [PerMachine.toList_cons, List.flatten_cons]; exact List.mem_append_left _ hmem),
         hshaped _ (by rw [PerMachine.toList_cons, List.flatten_cons]; exact List.mem_append_left _ hmem)⟩
@@ -615,7 +615,7 @@ theorem starts_rel {P : List AnySite} (hP : SitesUnique P) {shs : List (PendingS
     obtain ⟨hn2, hnews2, hq2, ho2⟩ :=
       starts_rel hP hshs senv ms mes sts effss hrest (fun x h => hreach x (by simp [h])) (fun x h => hshaped x (by simp [h]))
         hn' hq1 h4
-    have hfl : ∀ effs effs' : List (Sender × EffectV e),
+    have hfl : ∀ effs effs' : List (Requester × EffectV e),
         Step.reqsOf (effs ++ effs') = Step.reqsOf effs ++ Step.reqsOf effs' ∧
         Step.queuedOf (effs ++ effs') = Step.queuedOf effs ++ Step.queuedOf effs' := fun _ _ => by
       simp [Step.reqsOf, Step.queuedOf, List.filter_append, List.filterMap_append]
@@ -640,10 +640,10 @@ multiset), when the state's wire ids are distinct and below the first new id. -/
 theorem pending_rel {v : ServiceV} {shs : List (PendingShape v.event)} {ds : List (String × ExternalDeclaredV)}
     {pending : Term} {ps0 : List (Step.Pending v.event)} (hpend : PendingRel L shs (pending.denote M) ps0)
     {n0 : Nat} (hbelow : ∀ p ∈ ps0, p.id < n0) (hnd : (ps0.map (·.id)).Nodup)
-    {effs : List (Sender × EffectV v.event)} {news : List PendingSlot} {sv : List (Bool × List Val)}
+    {effs : List (Requester × EffectV v.event)} {news : List PendingSlot} {sv : List (Bool × List Val)}
     {zs : List ((Ty.dsl .fresh []).den × (pendingEntry shs).den)} (hS : SlotsDen M (news.map PendingSlot.slot) sv)
     (hw : ∀ p ∈ sv, p.2.length = 2) (hh : Holds2 (ETab L (.dsl .fresh []) (pendingEntry shs)) zs sv)
-    {xs : List ((Sender × EffectV v.event) × Nat)} (hxs : xs.Perm (effs.zipIdx n0)) (hq : Forall2 (WritesEntry shs ds) xs zs)
+    {xs : List ((Requester × EffectV v.event) × Nat)} (hxs : xs.Perm (effs.zipIdx n0)) (hq : Forall2 (WritesEntry shs ds) xs zs)
     {pT c : Term} (henc : encodePending L shs pending news = .ok (pT, c)) (hc : Holds M c) :
     ∃ ps, Forall2 (Step.Writes ds) (effs.zipIdx n0) ps ∧
       PendingRel L shs (pT.denote M) (ps0 ++ ps) := by
@@ -703,10 +703,10 @@ variable {L : Layout} {M : Model}
 together fit the pending table's slots, so a false condition means the step really outgrows the bound. -/
 theorem pending_exact {v : ServiceV} {shs : List (PendingShape v.event)}
     {pending : Term} {ps0 : List (Step.Pending v.event)} (hpend : PendingRel L shs (pending.denote M) ps0)
-    {effs : List (Sender × EffectV v.event)} {news : List PendingSlot} {sv : List (Bool × List Val)}
+    {effs : List (Requester × EffectV v.event)} {news : List PendingSlot} {sv : List (Bool × List Val)}
     {zs : List ((Ty.dsl .fresh []).den × (pendingEntry shs).den)} (hS : SlotsDen M (news.map PendingSlot.slot) sv)
     (hw : ∀ p ∈ sv, p.2.length = 2) (hh : Holds2 (ETab L (.dsl .fresh []) (pendingEntry shs)) zs sv)
-    {xs : List ((Sender × EffectV v.event) × Nat)} {n0 : Nat} (hxs : xs.Perm (effs.zipIdx n0))
+    {xs : List ((Requester × EffectV v.event) × Nat)} {n0 : Nat} (hxs : xs.Perm (effs.zipIdx n0))
     {ds : List (String × ExternalDeclaredV)} (hq : Forall2 (WritesEntry shs ds) xs zs)
     {pT c : Term} (henc : encodePending L shs pending news = .ok (pT, c)) :
     Holds M c ↔ ps0.length + effs.length ≤ L.count (pendingTable shs) := by
@@ -732,7 +732,7 @@ def belowT (S : List PendingSlot) (n : Term) : Term := allT (S.map fun s => .or 
 
 /-- The state invariant a script asserts beside well-formedness: every pending wire id is below the next one
 (`Step.Inv`, which every step keeps). -/
-def pendingBelowT (shs : List (PendingShape e)) (pending nextId : Term) : Except Refusal Term := do
+def pendingBelowT (shs : List (PendingShape e)) (pending nextId : Term) : Except EncodeGap Term := do
   let (d, n, dt) ← collD L (pendingTable shs) [.dsl .fresh [], pendingEntry shs]
   pure (belowT (pendingSlotsOf d dt n pending) nextId)
 

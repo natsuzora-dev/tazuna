@@ -103,7 +103,7 @@ def Assumption.Holds : Assumption → State v → List (Input v) → Prop
 refuses a clock line that breaks a bound (`NotEnabled.timerLate`), so every verdict on runs rests on the bounds; a timer
 with no bound is named too, so a line shows every timing its verdict rests on. A machine without timers fires none. -/
 def _root_.Tazuna.Ir.ServiceV.firingTexts (v : ServiceV) : List String :=
-  v.machines.filterMap fun m => m.timer.map fun t => match t.firing with
+  v.machines.filterMap fun m => m.timers.map fun t => match t.firing with
     | .lateByAtMost b => s!"machine {m.name} fires each timer at most {b} ms after its deadline"
     | .noBound => s!"machine {m.name} fires each timer with no bound on how late after its deadline"
 

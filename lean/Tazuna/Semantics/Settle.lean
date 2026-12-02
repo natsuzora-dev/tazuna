@@ -34,7 +34,7 @@ def Ran.map {j : Ty} (f : Acc v → Acc v) : Ran v j → Ran v j
 /-- The accumulator with `xs` in front of its own queue. -/
 def Acc.ownFront (xs : List (OwnEffectV v.event)) (a : Acc v) : Acc v := { a with own := xs ++ a.own }
 
-theorem start_own (xs : List (OwnEffectV v.event)) (effs : List (Sender × EffectV v.event)) (a : Acc v) :
+theorem start_own (xs : List (OwnEffectV v.event)) (effs : List (Requester × EffectV v.event)) (a : Acc v) :
     start (a.ownFront xs) effs = (start a effs).map (Acc.ownFront xs) := by
   refine foldlM_map_comm _ (Acc.ownFront xs) ?_ effs a
   rintro a ⟨snd, eff⟩

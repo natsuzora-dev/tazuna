@@ -140,11 +140,11 @@ def DslRel : (k : Dsl) → (a : List Ty) → (Ty.dsl k a).den → DslCode k a �
   | .scope, a, x, s => RelV L (.dsl .scope a) x (Term.denote M s)
   | .values, a, x, s => RelV L (.dsl .values a) x (Term.denote M s)
   | .domain, a, x, s => RelV L (.dsl .domain a) x (Term.denote M s)
-  | .create, a, x, s => RelV L (.dsl .create a) x (Term.denote M s)
+  | .tableBound, a, x, s => RelV L (.dsl .tableBound a) x (Term.denote M s)
   | .response, a, x, s => RelV L (.dsl .response a) x (Term.denote M s)
   | .scenario, a, x, s => RelV L (.dsl .scenario a) x (Term.denote M s)
   | .step, a, x, s => RelV L (.dsl .step a) x (Term.denote M s)
-  | .sender, a, x, s => RelV L (.dsl .sender a) x (Term.denote M s)
+  | .requester, a, x, s => RelV L (.dsl .requester a) x (Term.denote M s)
   | .fresh, a, x, s => RelV L (.dsl .fresh a) x (Term.denote M s)
   | .effectClosure, a, x, s => RelV L (.dsl .effectClosure a) x (Term.denote M s)
   | _, _, _, _ => False
@@ -225,8 +225,8 @@ theorem relV_up : (t : Ty) → (h : t.isData = true) → (y : t.den0) → (v : V
   | .dsl .query _, _, _, _, hv | .dsl .machine _, _, _, _, hv | .dsl .reaction _, _, _, _, hv
   | .dsl .external _, _, _, _, hv | .dsl .externalCommand _, _, _, _, hv | .dsl .externalQuery _, _, _, _, hv
   | .dsl .source _, _, _, _, hv | .dsl .declared _, _, _, _, hv | .dsl .inputKind _, _, _, _, hv | .dsl .explore _, _, _, _, hv | .dsl .subscription _, _, _, _, hv
-  | .dsl .model _, _, _, _, hv | .dsl .scope _, _, _, _, hv | .dsl .values _, _, _, _, hv | .dsl .create _, _, _, _, hv | .dsl .response _, _, _, _, hv
-  | .dsl .scenario _, _, _, _, hv | .dsl .step _, _, _, _, hv | .dsl .sender _, _, _, _, hv
+  | .dsl .model _, _, _, _, hv | .dsl .scope _, _, _, _, hv | .dsl .values _, _, _, _, hv | .dsl .tableBound _, _, _, _, hv | .dsl .response _, _, _, _, hv
+  | .dsl .scenario _, _, _, _, hv | .dsl .step _, _, _, _, hv | .dsl .requester _, _, _, _, hv
   | .dsl .closure _, _, _, _, hv => by simp [RelV, RelWith, RelDsl.val] at hv
 theorem relVs_up : (ts : List Ty) → (h : (Ty.tuple ts).isData = true) → (y : (Ty.semsWith Dsl.base ts).1) →
     (vals : List Val) → RelVs L ts (Ty.up (.tuple ts) h y) vals → RelDs L ts y vals

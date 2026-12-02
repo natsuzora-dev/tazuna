@@ -175,7 +175,7 @@ theorem react_ren (ho : Ordered T v) (hmo : R.ctr.Mono) {s s' : State v} (hs : S
     simp only [List.flatMap_cons]
     exact forall2_append (hx x List.mem_cons_self) (ih fun y hy => hx y (List.mem_cons_of_mem _ hy))
 
-theorem start_ren : {effs effs' : List (Sender × EffectV v.event)} →
+theorem start_ren : {effs effs' : List (Requester × EffectV v.event)} →
     Forall2 (Started.Rel R.ctr) effs effs' → {a a' : Acc v} → AccRen R a a' →
     ExRen R (start a effs) (start a' effs')
   | [], [], _, _, _, ha => ha
@@ -236,7 +236,7 @@ theorem execCommand_ren (ho : Ordered T v) (hmo : R.ctr.Mono) {a a' : Acc v} (ha
   | some _ => rfl
   | none =>
     dsimp only
-    have hcx : Ty.rel0 R.ctr (Ty.ctx v.records v.caller x.input) (ctx a.state a.state.records c i)
+    have hcx : Ty.rel0 R.ctr (Ty.commandContext v.records v.caller x.input) (ctx a.state a.state.records c i)
         (ctx a'.state a'.state.records c' i') := ⟨ha.1.1, hc, hi, ha.1.2.2.2.1, from_zero ha.1.2.2.2.2.1, trivial⟩
     have hd := hdec.fn (ctx a.state a.state.records c i, ()) (ctx a'.state a'.state.records c' i', ()) ⟨hcx, trivial⟩
     revert hd
@@ -299,7 +299,7 @@ theorem execQuery_ren (ho : Ordered T v) {s s' : State v} (hs : StateRen R s s')
   cases admit x.callers x.accepts c' i' with
   | some _ => rfl
   | none =>
-    exact hres.fn (queryCtx s s.records c i, ()) (queryCtx s' s'.records c' i', ())
+    exact hres.fn (queryContext s s.records c i, ()) (queryContext s' s'.records c' i', ())
       ⟨⟨hs.1, hc, hi, hs.2.2.2.1, trivial⟩, trivial⟩
 
 theorem runQuery_ren (ho : Ordered T v) (hmo : R.ctr.Mono) {a a' : Acc v} (ha : AccRen R a a') {x : QueryV v.records v.caller}
@@ -735,7 +735,7 @@ theorem _root_.Tazuna.Ir.WireVal.Rel.inv {P : PBij} {w w' : WireVal} (h : WireVa
   cases h with
   | mk h => exact .mk (Ty.rel0_inv.1 h)
 
-theorem _root_.Tazuna.Ir.Sender.Rel.inv {P : PBij} {a b : Sender} (h : Sender.Rel P a b) : Sender.Rel P.inv b a := by
+theorem _root_.Tazuna.Ir.Requester.Rel.inv {P : PBij} {a b : Requester} (h : Requester.Rel P a b) : Requester.Rel P.inv b a := by
   cases h with
   | machine n h => exact .machine n h.inv
   | reaction n => exact .reaction n

@@ -67,7 +67,7 @@ deriving DecidableEq
 a command's or query's context is the input itself, and a prelude type's fields keep their container's place
 (`Place.enter`). -/
 def fieldSrc (here : Option Src) (i k : Nat) : Option Src :=
-  if i == PreludeTy.ctx.index || i == PreludeTy.queryCtx.index then
+  if i == PreludeTy.commandContext.index || i == PreludeTy.queryContext.index then
     if k == 2 then some (.place .input) else none
   else if i < PreludeTy.all.length then here
   else some (.place (.field i k))

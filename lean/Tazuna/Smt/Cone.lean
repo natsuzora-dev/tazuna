@@ -283,7 +283,7 @@ theorem liveJ_apply (hv : v.Reach P) {inp : SymInput v shs n} (s : State v) (evs
       (hok i ns hi hns) _ (fun _ h => by cases h) h⟩
 
 theorem liveJ_clock (hv : v.Reach P) {time : Term} {tm : Option (Fin v.machines.length × Term)} (s : State v) (t : Option (TimerRef v))
-    {s' : State v} {effs : List (Sender × EffectV v.event)} (hf : Step.fire s t = some (s', effs)) {a : Step.Acc v}
+    {s' : State v} {effs : List (Requester × EffectV v.event)} (hf : Step.fire s t = some (s', effs)) {a : Step.Acc v}
     (h : Step.start { state := s' } effs = .ok a) : (SymInput.clock (shs := shs) (slots := n) time tm).LiveJ P a := by
   intro i ns hi hns
   obtain ⟨hq, hc⟩ := evs_quiet hns
@@ -309,10 +309,10 @@ theorem liveJ_command (hv : v.Reach P) (k : Fin v.commands.length) {sc si : Term
     simp only [List.get_eq_getElem] at hin
     have hf := (v.commands.get k).decide.ok_eval (okV := (· ∈ (v.commands.get k).decide.evs i ++ v.cascadeEvs i))
       (eventDecl_some hi).1 (fun k hk => List.mem_append_left _ hk) (oks_free _ hΓ _)
-    have hps : (Ty.tuple [Ty.ctx v.records v.caller (v.commands.get k).input]).isData = true := by
+    have hps : (Ty.tuple [Ty.commandContext v.records v.caller (v.commands.get k).input]).isData = true := by
       have := (v.commands.get k).decide.ht; simp only [Ty.isData, Bool.and_eq_true] at this; exact this.1
     exact Step.result_events _ hps _ (hf _ (oks_free _ (by
-      simp [Ty.ctx, Ty.origin, Ty.mentionsL, Ty.mentions, Ty.mentionsLL, hin, hq.records, hq.caller]; have := hUser.ge; omega) _)) hdec
+      simp [Ty.commandContext, Ty.origin, Ty.mentionsL, Ty.mentions, Ty.mentionsLL, hin, hq.records, hq.caller]; have := hUser.ge; omega) _)) hdec
   · cases hns
 
 theorem liveJ_event (hv : v.Reach P) (k : Fin v.subscribes.length) {sv : Term} (s : State v)
@@ -423,7 +423,7 @@ theorem coJ_event (hv : v.Reach P) (k : Fin v.subscribes.length) {sv : Term} (s 
 
 /-- The cascade of a clock line starts with what its kind reads. -/
 theorem coJ_clock {time : Term} {tm : Option (Fin v.machines.length × Term)} (s : State v) (t : Option (TimerRef v))
-    {s' : State v} {effs : List (Sender × EffectV v.event)} (hf : Step.fire s t = some (s', effs)) {a : Step.Acc v}
+    {s' : State v} {effs : List (Requester × EffectV v.event)} (hf : Step.fire s t = some (s', effs)) {a : Step.Acc v}
     (h : Step.start { state := s' } effs = .ok a) : (SymInput.clock (shs := shs) (slots := n) time tm).CoJ P a := by
   intro c hc
   obtain ⟨i, cs, hi, hcs, hcasc, he⟩ := co_some hc

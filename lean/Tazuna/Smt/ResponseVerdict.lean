@@ -12,7 +12,7 @@ namespace Tazuna.Smt
 open Tazuna.Ir
 
 /-- What one input kind's questions about a response said: its bound question's status and its target question's. A
-refused encoding of either is no answer. -/
+encoding gap of either is no answer. -/
 structure RespStatus where
   bound : Status
   target : Status

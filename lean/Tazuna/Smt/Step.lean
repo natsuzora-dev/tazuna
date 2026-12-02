@@ -49,7 +49,7 @@ variable (L : Layout) (T : List TypeDecl)
 
 /-- A step's terms from the symbolic state and input, by the input's kind. -/
 def encodeStep (P : List AnySite) (v : ServiceV) (senv : ServiceEnv L v (shapes v))
-    (S : SymState v) (inp : SymInput v (shapes v) senv.nT) : Except Refusal (EncodedStep v inp.stepKind) :=
+    (S : SymState v) (inp : SymInput v (shapes v) senv.nT) : Except EncodeGap (EncodedStep v inp.stepKind) :=
   let live := inp.live P
   ServiceCode.of L v >>= fun fin => match inp with
   | .command i caller input => do

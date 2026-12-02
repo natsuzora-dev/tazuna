@@ -408,13 +408,13 @@ abbrev bothG : List Ty := [.fn [] cmdHandleTy, .fn [] cmdHandleTy]
 def bothDefs : Defs bothG := .snoc (.snoc .nil _ (namedHandleE (str! "dbl") 30)) _ (namedHandleE (str! "inc") 31)
 
 def sendFromE (h : Var bothG (.fn [] cmdHandleTy)) (line : Nat) :
-    Expr bothG [Ty.reactionCtx recordsT, .int] (.dsl .effect [.int]) :=
+    Expr bothG [Ty.reactionContext recordsT, .int] (.dsl .effect [.int]) :=
   .call (.prim .sendCommand [recordsT, .int, .str, .int, .str] rfl)
     (.cons (.call (.global h) .nil) (.cons (.int 1)
       (.cons (.close ⟨s!"m.f{line}", 1, ""⟩ .nil rfl rfl (.lam (.list .nil) :
         Expr bothG [] (.fn [Ty.result Ty.nil .str] (.list .int)))) .nil)))
 
-def bothE : Expr bothG [] (.fn [Ty.reactionCtx recordsT, .int] (.list (.dsl .effect [.int]))) :=
+def bothE : Expr bothG [] (.fn [Ty.reactionContext recordsT, .int] (.list (.dsl .effect [.int]))) :=
   .lam (.list (.cons (sendFromE (.there .here) 34) (.cons (sendFromE .here 35) .nil)))
 
 def bothSvc : ServiceV :=
@@ -471,8 +471,8 @@ machine; output that does not read is a failed answer, never kept. -/
 def unknownCheck (solver : Solver) : IO Bool := IO.FS.withTempDir fun dir => do
   let x := Term.var 0
   let hard : Script := { vars := [.int], asserts := [.eq (.mul (.mul x x) x) (.add (.mul x x) (.int 7))] }
-  let some k := hard.keyed { solver with rlimit := 1 }.header | IO.println "smt-check: unknown: no text"; return false
-  match ← { solver with rlimit := 1 }.runKeyed dir k with
+  let some k := hard.keyed { solver with resourceLimit := 1 }.header | IO.println "smt-check: unknown: no text"; return false
+  match ← { solver with resourceLimit := 1 }.runKeyed dir k with
   | .solverUnknown .resourceLimit =>
     unless ← (dir / (k.key ++ ".answer")).pathExists do
       IO.println "smt-check: unknown: the answer was not kept"; return false

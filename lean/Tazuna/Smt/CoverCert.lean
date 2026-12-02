@@ -95,7 +95,7 @@ end
 its question decodes from, and the goal it asks after the run of its unfixed steps (`cubeAsk`), none where it needs no
 question. -/
 structure CubeRun (v : ServiceV) (n : Nat) where
-  refused : List (SymInput v (shapes v) n × Refusal)
+  refused : List (SymInput v (shapes v) n × EncodeGap)
   steps : List (UnrollStep v n)
   goal : Option Term
 
@@ -105,7 +105,7 @@ abbrev DepthBases (L : Layout) (T : List TypeDecl) (P : List AnySite) (v : Servi
 
 /-- How a search builds a cube from the run `Bj` of its unfixed steps: none where it fixes no step it needs, or its
 fixed steps' encoding is refused. The driver asks the cube this gives, and the checker recomputes it. -/
-abbrev CubeFn (v : ServiceV) (n : Nat) := UnrollBase v n → List (PickKind v) → Option (Except Refusal (CubeRun v n))
+abbrev CubeFn (v : ServiceV) (n : Nat) := UnrollBase v n → List (PickKind v) → Option (Except EncodeGap (CubeRun v n))
 
 section
 variable {L : Layout} {T : List TypeDecl} {P : List AnySite} {v : ServiceV} {senv : ServiceEnv L v (shapes v)}

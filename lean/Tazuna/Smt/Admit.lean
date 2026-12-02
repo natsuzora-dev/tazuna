@@ -2,8 +2,8 @@ import Tazuna.Smt.EncodeExact
 import Tazuna.Smt.State
 
 /-! A request's admission, which commands and queries share before they differ: whether the origin is listed and the
-`accepts` rules' terms (`encodeAdmit`, `admit_rel`, `admit_exact`), the contexts their functions read (`encodeCtx`,
-`encodeQueryCtx`), and the rules' terms every step kind reads (`ruleTerms`, `brokenIn`). -/
+`accepts` rules' terms (`encodeAdmit`, `admit_rel`, `admit_exact`), the contexts their functions read (`encodeContext`,
+`encodeQueryContext`), and the rules' terms every step kind reads (`ruleTerms`, `brokenIn`). -/
 
 namespace Tazuna.Smt
 
@@ -160,7 +160,7 @@ def callerTerms {c : Ty} (hc : c.isData = true) (callers : List c.den0) : Option
 
 /-- The terms of the rules' names and of whether each holds, one per slot of the rules' list: a free slot's rule
 holds, so it is never broken. -/
-def slotRules (rs : Term) : Except Refusal (List (Term × Term)) := do
+def slotRules (rs : Term) : Except EncodeGap (List (Term × Term)) := do
   let (dl, n, dt) ← collD L Ty.rules [.tuple [.str, Ty.bool]]
   let d ← tupleD L [.str, Ty.bool]
   pure ((slotsOf dl dt n 1 rs).map fun sl =>
@@ -169,17 +169,17 @@ def slotRules (rs : Term) : Except Refusal (List (Term × Term)) := do
 /-- The rules' literal names with their holds terms: a rule whose holds term is true in every model is never broken,
 so it is left out; any other rule's name term has a string in every model, the literal check lets a rule be named by,
 and a name term without one is refused, as a handle's name is (`dynamicName`). -/
-def litRules : List (Term × Term) → Except Refusal (List (String × Term))
+def litRules : List (Term × Term) → Except EncodeGap (List (String × Term))
   | [] => .ok []
   | (n, b) :: rs => do
     let rest ← litRules rs
     if b.const?.map Val.toBool = some true then pure rest
     else match n.const? with
       | some (.str s) => pure ((s, b) :: rest)
-      | _ => throw (.limit .dynamicName)
+      | _ => throw (.unencodable .dynamicName)
 
 /-- Each rule's literal name and whether it holds, one per rule of the list that may be broken. -/
-def ruleTerms (rs : Term) : Except Refusal (List (String × Term)) := do
+def ruleTerms (rs : Term) : Except EncodeGap (List (String × Term)) := do
   litRules (← slotRules L rs)
 
 /-- The terms of a request's admission, which commands and queries share: whether the origin is listed and the
@@ -199,7 +199,7 @@ abbrev AdmitOut.gate (a : AdmitOut) (c rest : Term) : Term :=
 /-- A request's admission terms and `accepts`' condition, from its code, the constants of the listed callers, and the
 terms of the caller and the input. -/
 def encodeAdmit {i c : Ty} (accepts : Code (Ty.fn [i] Ty.rules)) (callers : List Term) (caller input : Term) :
-    Except Refusal (AdmitOut × Term) := do
+    Except EncodeGap (AdmitOut × Term) := do
   let cc ← Code.ofDataE c caller
   let eqs ← callers.mapM fun k => do eqCode L c cc (← Code.ofDataE c k)
   let ic ← Code.ofDataE i input
@@ -208,21 +208,21 @@ def encodeAdmit {i c : Ty} (accepts : Code (Ty.fn [i] Ty.rules)) (callers : List
   pure (⟨anyT eqs, rules⟩, c1)
 
 /-- The term of the origin `Outside(caller)`, from the caller's term. -/
-def outsideT {c : Ty} (caller : Term) : Except Refusal Term := ctorOf L (Ty.origin c) 0 [caller]
+def outsideT {c : Ty} (caller : Term) : Except EncodeGap Term := ctorOf L (Ty.origin c) 0 [caller]
 
 /-- The term of the origin `Own`. -/
-def ownOriginT (c : Ty) : Except Refusal Term := ctorOf L (Ty.origin c) 1 []
+def ownOriginT (c : Ty) : Except EncodeGap Term := ctorOf L (Ty.origin c) 1 []
 
 /-- The context a command's functions read, from the terms of the records, the input, the caller, the time and the
 fresh counter. -/
-def encodeCtx {r i c : Ty} (records now fresh caller input : Term) : Except Refusal (Code (Ty.ctx r c i)) := do
-  let ctx ← ctorOf L (Ty.ctx r c i) 0 [records, caller, input, now, fresh]
-  Code.ofDataE (Ty.ctx r c i) (Term.share ctx)
+def encodeContext {r i c : Ty} (records now fresh caller input : Term) : Except EncodeGap (Code (Ty.commandContext r c i)) := do
+  let ctx ← ctorOf L (Ty.commandContext r c i) 0 [records, caller, input, now, fresh]
+  Code.ofDataE (Ty.commandContext r c i) (Term.share ctx)
 
 /-- The context a query's `resolve` reads: a command's without the fresh counter, since a query makes no ids. -/
-def encodeQueryCtx {r i c : Ty} (records now caller input : Term) : Except Refusal (Code (Ty.queryCtx r c i)) := do
-  let ctx ← ctorOf L (Ty.queryCtx r c i) 0 [records, caller, input, now]
-  Code.ofDataE (Ty.queryCtx r c i) (Term.share ctx)
+def encodeQueryContext {r i c : Ty} (records now caller input : Term) : Except EncodeGap (Code (Ty.queryContext r c i)) := do
+  let ctx ← ctorOf L (Ty.queryContext r c i) 0 [records, caller, input, now]
+  Code.ofDataE (Ty.queryContext r c i) (Term.share ctx)
 
 end
 
@@ -367,7 +367,7 @@ theorem rules_broken {rs : Term} {rules : List (String × Term)} (hr : ruleTerms
 
 /-- The context a step builds for a command, read at the level codes relate to. -/
 theorem up_ctx {v : ServiceV} {r i c : Ty} (hr : r.isData = true) (hi : i.isData = true)
-    (hc : (Ty.origin c).isData = true) (h : (Ty.ctx r c i).isData = true) (s : State v) (records : r.den0)
+    (hc : (Ty.origin c).isData = true) (h : (Ty.commandContext r c i).isData = true) (s : State v) (records : r.den0)
     (caller : (Ty.origin c).den0) (input : i.den0) :
     Ty.up _ h (Step.ctx s records caller input) =
       Alts.inj (vs := [[r, Ty.origin c, i, .point .ms, .dsl .fresh []]]) ⟨0, by simp⟩
@@ -384,13 +384,13 @@ theorem up_ctx {v : ServiceV} {r i c : Ty} (hr : r.isData = true) (hi : i.isData
   exact (Ty.up_tuple _ _ _ (by simp [Ty.isData]) rfl _)
 
 /-- The context a step builds for a query, read at the level codes relate to. -/
-theorem up_queryCtx {v : ServiceV} {r i c : Ty} (hr : r.isData = true) (hi : i.isData = true)
-    (hc : (Ty.origin c).isData = true) (h : (Ty.queryCtx r c i).isData = true) (s : State v) (records : r.den0)
+theorem up_queryContext {v : ServiceV} {r i c : Ty} (hr : r.isData = true) (hi : i.isData = true)
+    (hc : (Ty.origin c).isData = true) (h : (Ty.queryContext r c i).isData = true) (s : State v) (records : r.den0)
     (caller : (Ty.origin c).den0) (input : i.den0) :
-    Ty.up _ h (Step.queryCtx s records caller input) =
+    Ty.up _ h (Step.queryContext s records caller input) =
       Alts.inj (vs := [[r, Ty.origin c, i, .point .ms]]) ⟨0, by simp⟩
         (Ty.up r hr records, Ty.up _ hc caller, Ty.up i hi input, s.now, ()) := by
-  unfold Step.queryCtx
+  unfold Step.queryContext
   refine (Ty.up_inl 10 [r, c, i] [r, Ty.origin c, i, .point .ms] [] h
     (by simp [Ty.isData, Ty.isDatas, hr, hi, hc]) _).trans ?_
   show Sum.inl _ = Sum.inl _
@@ -459,13 +459,13 @@ theorem admit_rel {v : ServiceV} {i : Ty} (hi : i.isData = true) (hc : (Ty.origi
   exact rules_broken h5 _ hacc
 
 /-- A command's context code denotes the context at the state the terms denote. -/
-theorem commandCtx_rel {v : ServiceV} {i : Ty} (hr : v.records.isData = true) (hi : i.isData = true)
-    (hc : (Ty.origin v.caller).isData = true) (hctx : (Ty.ctx v.records v.caller i).isData = true) (s : State v)
+theorem commandContext_rel {v : ServiceV} {i : Ty} (hr : v.records.isData = true) (hi : i.isData = true)
+    (hc : (Ty.origin v.caller).isData = true) (hctx : (Ty.commandContext v.records v.caller i).isData = true) (s : State v)
     (caller : (Ty.origin v.caller).den0) (input : i.den0) {records now fresh sc si : Term}
     (hrec : RelV L v.records (Ty.up _ hr s.records) (records.denote M))
     (hnow : now.denote M = .int s.now) (hfresh : fresh.denote M = .int (Int.ofNat s.fresh))
     (hsc : RelV L (Ty.origin v.caller) (Ty.up _ hc caller) (sc.denote M)) (hsi : RelV L i (Ty.up _ hi input) (si.denote M))
-    {cx : Code (Ty.ctx v.records v.caller i)} (henc : encodeCtx L records now fresh sc si = .ok cx) :
+    {cx : Code (Ty.commandContext v.records v.caller i)} (henc : encodeContext L records now fresh sc si = .ok cx) :
     Smt.Rel M L _ (Ty.up _ hctx (Step.ctx s s.records caller input)) cx := by
   obtain ⟨ctx, h6, h7⟩ := bind_ok.1 henc
   have hctxT := ctorOf_rel (L := L) (M := M) (vs := [[v.records, Ty.origin v.caller, i, .point .ms, .dsl .fresh []]])
@@ -477,19 +477,19 @@ theorem commandCtx_rel {v : ServiceV} {i : Ty} (hr : v.records.isData = true) (h
   exact (rel_ofTerm (need_ok.1 h7) _).2 (by rw [Term.denote_share]; exact hctxT)
 
 /-- A query's context code denotes the query context at the state the terms denote. -/
-theorem queryCtx_rel {v : ServiceV} {i : Ty} (hr : v.records.isData = true) (hi : i.isData = true)
-    (hc : (Ty.origin v.caller).isData = true) (hctx : (Ty.queryCtx v.records v.caller i).isData = true) (s : State v)
+theorem queryContext_rel {v : ServiceV} {i : Ty} (hr : v.records.isData = true) (hi : i.isData = true)
+    (hc : (Ty.origin v.caller).isData = true) (hctx : (Ty.queryContext v.records v.caller i).isData = true) (s : State v)
     (caller : (Ty.origin v.caller).den0) (input : i.den0) {records now sc si : Term}
     (hrec : RelV L v.records (Ty.up _ hr s.records) (records.denote M)) (hnow : now.denote M = .int s.now)
     (hsc : RelV L (Ty.origin v.caller) (Ty.up _ hc caller) (sc.denote M)) (hsi : RelV L i (Ty.up _ hi input) (si.denote M))
-    {cx : Code (Ty.queryCtx v.records v.caller i)} (henc : encodeQueryCtx L records now sc si = .ok cx) :
-    Smt.Rel M L _ (Ty.up _ hctx (Step.queryCtx s s.records caller input)) cx := by
+    {cx : Code (Ty.queryContext v.records v.caller i)} (henc : encodeQueryContext L records now sc si = .ok cx) :
+    Smt.Rel M L _ (Ty.up _ hctx (Step.queryContext s s.records caller input)) cx := by
   obtain ⟨ctx, h6, h7⟩ := bind_ok.1 henc
   have hctxT := ctorOf_rel (L := L) (M := M) (vs := [[v.records, Ty.origin v.caller, i, .point .ms]])
     ⟨0, by simp⟩ _ _ h6
     (Ty.up _ hr s.records, Ty.up _ hc caller, Ty.up _ hi input, s.now, ())
     ⟨_, _, rfl, hrec, _, _, rfl, hsc, _, _, rfl, hsi, _, _, rfl, hnow, rfl⟩
-  rw [← up_queryCtx hr hi hc hctx] at hctxT
+  rw [← up_queryContext hr hi hc hctx] at hctxT
   exact (rel_ofTerm (need_ok.1 h7) _).2 (by rw [Term.denote_share]; exact hctxT)
 
 end

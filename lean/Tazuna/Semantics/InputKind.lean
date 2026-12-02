@@ -67,7 +67,7 @@ def inputKind (s : State v) : Input v → Option InputKind
   | .clock _ (some r) => some (.clock (some (v.machines.get r.1).name))
 
 /-- Every kind of input a run can take, in a fixed order: each command and query an outside caller may send, per
-constructor of its input; an answer to each external command or query some sender can send, per constructor of the
+constructor of its input; an answer to each external command or query some requester can send, per constructor of the
 answer; each subscription's events, per constructor; a clock line that names no timer; and one per machine with a timer
 that names it. A command or query that lists no outside caller is no kind: every input of it is refused for its caller,
 whatever came before. -/

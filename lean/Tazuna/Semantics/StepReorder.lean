@@ -298,11 +298,11 @@ def Machines.Rel (R : PBij) : {ms : List (MachineV r e)} → Machines ms → Mac
   | _, .nil, .nil => True
   | _, .cons l rest, .cons l' rest' => Insts.Rel R l l' ∧ Machines.Rel R rest rest'
 
-/-- Started effects related by `R`, with their senders. -/
-def Started.Rel (R : PBij) (x y : Sender × EffectV e) : Prop := Sender.Rel R x.1 y.1 ∧ EffectV.Rel R x.2 y.2
+/-- Started effects related by `R`, with their requesters. -/
+def Started.Rel (R : PBij) (x y : Requester × EffectV e) : Prop := Requester.Rel R x.1 y.1 ∧ EffectV.Rel R x.2 y.2
 
 def Pending.Rel (R : Ren) (p q : Pending e) : Prop :=
-  R.wire.rel p.id q.id ∧ Sender.Rel R.ctr p.sender q.sender ∧ p.external = q.external ∧
+  R.wire.rel p.id q.id ∧ Requester.Rel R.ctr p.requester q.requester ∧ p.external = q.external ∧
     RequestV.Rel R.ctr p.request q.request
 
 end Rel
@@ -366,10 +366,10 @@ theorem RequestV.ownerIn_rel {R : PBij} {e : Ty} {r r' : RequestV e} (h : Reques
   cases h; rfl
 
 /-- An effect that is a request no external lists. -/
-def Undeclared (ds : List (String × ExternalDeclaredV)) {e : Ty} (x : Sender × EffectV e) : Prop :=
+def Undeclared (ds : List (String × ExternalDeclaredV)) {e : Ty} (x : Requester × EffectV e) : Prop :=
   ∃ r, x.2 = .request r ∧ r.ownerIn ds = none
 
-theorem start_undeclared (effs : List (Sender × EffectV v.event)) (h : ∃ x ∈ effs, Undeclared v.declared x) :
+theorem start_undeclared (effs : List (Requester × EffectV v.event)) (h : ∃ x ∈ effs, Undeclared v.declared x) :
     ∀ a : Acc v, Diamond.Faults (start a effs) := by
   induction effs with
   | nil => obtain ⟨_, hx, _⟩ := h; nomatch hx
@@ -397,7 +397,7 @@ theorem start_undeclared (effs : List (Sender × EffectV v.event)) (h : ∃ x �
         · exact ih h' _
       | own => exact ih h' _
 
-theorem writes_of_declared (ds : List (String × ExternalDeclaredV)) {e : Ty} : (l : List (Sender × EffectV e)) → (N : Nat) →
+theorem writes_of_declared (ds : List (String × ExternalDeclaredV)) {e : Ty} : (l : List (Requester × EffectV e)) → (N : Nat) →
     (∀ x ∈ l, x.2.isRequest = true ∧ ¬ Undeclared ds x) → ∃ ps, Forall2 (Writes ds) (l.zipIdx N) ps
   | [], _, _ => ⟨[], trivial⟩
   | (snd, eff) :: l, N, h => by
@@ -410,7 +410,7 @@ theorem writes_of_declared (ds : List (String × ExternalDeclaredV)) {e : Ty} : 
       | some o => exact ⟨⟨N, snd, o, r⟩ :: ps, ⟨⟨r, o, rfl, ho, rfl⟩, hps⟩⟩
     | own => simp [EffectV.isRequest] at hreq
 
-theorem Started.rel_own {R : PBij} {e : Ty} {x y : Sender × EffectV e} (h : Started.Rel R x y) :
+theorem Started.rel_own {R : PBij} {e : Ty} {x y : Requester × EffectV e} (h : Started.Rel R x y) :
     Option.Rel (OwnEffectV.Rel R) x.2.own? y.2.own? := by
   obtain ⟨_, ex⟩ := x
   obtain ⟨_, ey⟩ := y
@@ -419,14 +419,14 @@ theorem Started.rel_own {R : PBij} {e : Ty} {x y : Sender × EffectV e} (h : Sta
   | request => exact .none
   | own h => exact .some h
 
-theorem Started.rel_isRequest {R : PBij} {e : Ty} {x y : Sender × EffectV e} (h : Started.Rel R x y) :
+theorem Started.rel_isRequest {R : PBij} {e : Ty} {x y : Requester × EffectV e} (h : Started.Rel R x y) :
     x.2.isRequest = y.2.isRequest := by
   obtain ⟨_, ex⟩ := x
   obtain ⟨_, ey⟩ := y
   rcases h with ⟨_, h⟩
   cases h <;> rfl
 
-theorem Started.rel_undeclared {R : PBij} {e : Ty} {ds : List (String × ExternalDeclaredV)} {x y : Sender × EffectV e}
+theorem Started.rel_undeclared {R : PBij} {e : Ty} {ds : List (String × ExternalDeclaredV)} {x y : Requester × EffectV e}
     (h : Started.Rel R x y) : Undeclared ds x ↔ Undeclared ds y := by
   obtain ⟨_, ex⟩ := x
   obtain ⟨_, ey⟩ := y
@@ -451,7 +451,7 @@ theorem Pending.rel_line {R : Ren} {e : Ty} {p q : Pending e} (h : Pending.Rel R
 
 /-- Starting related effects from related steps either faults on both sides or writes related requests, under the
 renaming extended to the wire ids each side sends. -/
-theorem start_rel {R : Ren} {a a' : Acc v} (ha : Acc.Rel R a a') {effs effs' : List (Sender × EffectV v.event)}
+theorem start_rel {R : Ren} {a a' : Acc v} (ha : Acc.Rel R a a') {effs effs' : List (Requester × EffectV v.event)}
     (he : Multi (Started.Rel R.ctr) effs effs') : Lifted R a a' (start a effs) (start a' effs') := by
   have hr := he.filter (p := (·.2.isRequest)) (q := (·.2.isRequest)) fun _ _ h => Started.rel_isRequest h
   by_cases hd : ∃ x ∈ reqsOf effs, Undeclared v.declared x
@@ -463,7 +463,7 @@ theorem start_rel {R : Ren} {a a' : Acc v} (ha : Acc.Rel R a a') {effs effs' : L
       rintro ⟨y, hy, hu⟩
       obtain ⟨x, hx, hxy⟩ := hr.flip.mem_left hy
       exact hd ⟨x, hx, (Started.rel_undeclared hxy).2 hu⟩
-    have decl : ∀ {l : List (Sender × EffectV v.event)}, ¬ (∃ x ∈ reqsOf l, Undeclared v.declared x) →
+    have decl : ∀ {l : List (Requester × EffectV v.event)}, ¬ (∃ x ∈ reqsOf l, Undeclared v.declared x) →
         ∀ x ∈ reqsOf l, x.2.isRequest = true ∧ ¬ Undeclared v.declared x :=
       fun hn x hx => ⟨by simpa using (List.mem_filter.1 hx).2, fun hu => hn ⟨x, hx, hu⟩⟩
     obtain ⟨ps, hps⟩ := writes_of_declared v.declared (reqsOf effs) a.state.nextId (decl hd)
@@ -485,7 +485,7 @@ theorem start_rel {R : Ren} {a a' : Acc v} (ha : Acc.Rel R a a') {effs effs' : L
         refine ⟨.inr ht, hs, ?_, hrr⟩
         rw [RequestV.ownerIn_rel hrr] at ho
         exact Option.some.inj (ho.symm.trans ho')) hps hps'
-    have hmem : ∀ {N : Nat} {l : List (Sender × EffectV v.event)} {qs : List (Pending v.event)},
+    have hmem : ∀ {N : Nat} {l : List (Requester × EffectV v.event)} {qs : List (Pending v.event)},
         Forall2 (Writes v.declared) (l.zipIdx N) qs → ∀ p ∈ qs, N ≤ p.id ∧ p.id < N + l.length := by
       intro N l qs hw p hp
       obtain ⟨x, hx, r, o, _, _, rfl⟩ := forall2_mem_right hw p hp
@@ -593,7 +593,7 @@ structure _root_.Tazuna.Ir.MachineV.Equi (m : MachineV r e) : Prop where
   self : ∀ R, m.Self R
 
 theorem _root_.Tazuna.Ir.MachineV.Equi.effect {m : MachineV r e} (hm : m.Equi) (R : PBij) {xs ys}
-    (h : Ty.rel0 R (.tuple [Ty.machineCtx r m.key m.state]) xs ys) :
+    (h : Ty.rel0 R (.tuple [Ty.machineContext r m.key m.state]) xs ys) :
     Ty.relV R (.list (.dsl .effect [e])) (m.effect.apply xs) (m.effect.apply ys) :=
   EffectFun.apply_rel m.effect (hm.self R).effect h
 
@@ -626,7 +626,7 @@ theorem timerAt_rel {m : MachineV r e} (hm : m.Equi) {records records' : r.den0}
       (m.timerAt records' k' st') := by
   have hself := (hm.self R).timer
   unfold MachineV.timerAt MachineV.timerFn
-  cases ht : m.timer with
+  cases ht : m.timers with
   | none => exact .none
   | some t => exact timerVal_rel ((hself t ht).fn _ _ ⟨⟨hrec, hk, hst, trivial⟩, trivial⟩)
 
@@ -635,7 +635,7 @@ theorem enter_rel {m : MachineV r e} (hm : m.Equi) {records records' : r.den0} (
     {st st' : m.state.den0} (hst : Ty.rel0 R m.state st st') :
     Instance.Rel R (enter m records now k st).1 (enter m records' now' k' st').1 ∧
       Forall2 (Started.Rel R) (enter m records now k st).2 (enter m records' now' k' st').2 := by
-  have hctx : Ty.rel0 R (.tuple [Ty.machineCtx r m.key m.state]) (.inl (records, k, st, now, ()), ())
+  have hctx : Ty.rel0 R (.tuple [Ty.machineContext r m.key m.state]) (.inl (records, k, st, now, ()), ())
       (.inl (records', k', st', now', ()), ()) := ⟨⟨hrec, hk, hst, hnow, trivial⟩, trivial⟩
   refine ⟨⟨hk, hst⟩, ?_⟩
   exact forall2_map2 (fun _ _ h => ⟨.machine _ (.mk hk), h⟩) (hm.effect R hctx)
@@ -658,7 +658,7 @@ theorem find_rel {m : MachineV r e} (hm : m.Equi) {l l' : List (Instance m)} (hl
 
 
 /-- What an instance's reaction to an event gives: the instance, and the effects it starts, in order. -/
-def Reacted.Rel (R : PBij) {m : MachineV r e} (p q : Instance m × List (Sender × EffectV e)) : Prop :=
+def Reacted.Rel (R : PBij) {m : MachineV r e} (p q : Instance m × List (Requester × EffectV e)) : Prop :=
   Instance.Rel R p.1 q.1 ∧ Forall2 (Started.Rel R) p.2 q.2
 
 /-- Related instances react to related events alike once the instances their keys find relate. -/
@@ -854,7 +854,7 @@ theorem runCommand_rel (T : List TypeDecl) (hv : v.Equivariant) {R : Ren} {a a' 
   | some _ => exact lifted_error
   | none =>
     dsimp only
-    have hcx : Ty.rel0 R.ctr (Ty.ctx v.records v.caller x.input) (ctx a.state a.state.records c i)
+    have hcx : Ty.rel0 R.ctr (Ty.commandContext v.records v.caller x.input) (ctx a.state a.state.records c i)
         (ctx a'.state a'.state.records c' i') := ⟨ha.1.1, hc, hi, ha.1.2.2.2.1, hctr, trivial⟩
     have hd := hdec (ctx a.state a.state.records c i, ()) (ctx a'.state a'.state.records c' i', ()) ⟨hcx, trivial⟩
     revert hd
@@ -893,11 +893,11 @@ theorem runQuery_rel (T : List TypeDecl) (hv : v.Equivariant) {R : Ren} {a a' : 
   cases admit x.callers x.accepts c' i' with
   | some _ => exact lifted_error
   | none =>
-    have hcx : Ty.rel0 R.ctr (Ty.queryCtx v.records v.caller x.input) (queryCtx a.state a.state.records c i)
-        (queryCtx a'.state a'.state.records c' i') := ⟨ha.1.1, hc, hi, ha.1.2.2.2.1, trivial⟩
+    have hcx : Ty.rel0 R.ctr (Ty.queryContext v.records v.caller x.input) (queryContext a.state a.state.records c i)
+        (queryContext a'.state a'.state.records c' i') := ⟨ha.1.1, hc, hi, ha.1.2.2.2.1, trivial⟩
     obtain ⟨hst, hevs0, hout, ho, ho', hown⟩ := ha
-    exact (applyEvents_rel T hv R (hf _ _ ⟨hres (queryCtx a.state a.state.records c i, ())
-      (queryCtx a'.state a'.state.records c' i', ()) ⟨hcx, trivial⟩, trivial⟩)
+    exact (applyEvents_rel T hv R (hf _ _ ⟨hres (queryContext a.state a.state.records c i, ())
+      (queryContext a'.state a'.state.records c' i', ()) ⟨hcx, trivial⟩, trivial⟩)
       (a := { a with state := { a.state with fresh := a.state.fresh + 1 } })
       (a' := { a' with state := { a'.state with fresh := a'.state.fresh + 1 } })
       ⟨hst, hevs0, hout, ho, ho', hown⟩).shift 1 rfl rfl rfl rfl
@@ -989,7 +989,7 @@ theorem Fun.rel_inv {R : PBij} {t : Ty} {f g : Fun t} (h : Fun.Rel R f g) : Fun.
 theorem WireVal.rel_inv {R : PBij} {x y : WireVal} (h : WireVal.Rel R x y) : WireVal.Rel R.inv y x := by
   cases h with | mk h => exact .mk (Ty.rel0_inv.1 h)
 
-theorem Sender.rel_inv {R : PBij} {x y : Sender} (h : Sender.Rel R x y) : Sender.Rel R.inv y x := by
+theorem Requester.rel_inv {R : PBij} {x y : Requester} (h : Requester.Rel R x y) : Requester.Rel R.inv y x := by
   cases h with
   | machine _ h => exact .machine _ (WireVal.rel_inv h)
   | reaction _ => exact .reaction _
@@ -1027,7 +1027,7 @@ variable {v : ServiceV}
 
 theorem Acc.rel_inv {R : Ren} {a a' : Acc v} (h : Acc.Rel R a a') : Acc.Rel R.inv a' a := by
   obtain ⟨⟨hrec, hmach, hpend, hnow, hb, hb'⟩, hev, hout, ho, ho', hown⟩ := h
-  exact ⟨⟨Ty.rel0_inv.1 hrec, Machines.rel_inv hmach, hpend.inv fun _ _ h => ⟨h.1, Sender.rel_inv h.2.1, h.2.2.1.symm, RequestV.rel_inv h.2.2.2⟩,
+  exact ⟨⟨Ty.rel0_inv.1 hrec, Machines.rel_inv hmach, hpend.inv fun _ _ h => ⟨h.1, Requester.rel_inv h.2.1, h.2.2.1.symm, RequestV.rel_inv h.2.2.2⟩,
     PBij.point_inv.1 hnow, hb', hb⟩, hev.inv fun _ _ h => Ty.rel0_inv.1 h,
     hout.inv fun _ _ h => ⟨h.1, h.2.1.symm, h.2.2.1.symm, WireVal.rel_inv h.2.2.2⟩, ho', ho,
     hown.inv fun _ _ h => OwnEffectV.rel_inv h⟩

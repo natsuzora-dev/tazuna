@@ -29,30 +29,30 @@ private def rule (n : String) (b : Bool) (h : inDomain n = true := by decide) : 
 private def ruleE {Γ : List Ty} (n : String) (b : Expr [] Γ Ty.bool) (h : inDomain n = true := by decide) :
     Expr [] Γ Ty.rules :=
   .list (.cons (.tuple (.cons (.str ⟨n, h⟩) (.cons b .nil))) .nil)
-private def recordsE {Γ : List Ty} (x : Expr [] Γ (Ty.ctx .int .int .int)) : Expr [] Γ .int :=
+private def recordsE {Γ : List Ty} (x : Expr [] Γ (Ty.commandContext .int .int .int)) : Expr [] Γ .int :=
   .field (ft := .int) "records" 0 (by simp) x
-private def inputE {Γ : List Ty} (x : Expr [] Γ (Ty.ctx .int .int .int)) : Expr [] Γ .int :=
+private def inputE {Γ : List Ty} (x : Expr [] Γ (Ty.commandContext .int .int .int)) : Expr [] Γ .int :=
   .field (ft := .int) "input" 2 (by simp) x
 /-- The records `apply` sees. -/
-private def applyRecordsE {Γ : List Ty} {r : Ty} (x : Expr [] Γ (Ty.applyCtx r)) : Expr [] Γ r :=
+private def applyRecordsE {Γ : List Ty} {r : Ty} (x : Expr [] Γ (Ty.applyContext r)) : Expr [] Γ r :=
   .field (ft := r) "records" 0 (by simp) x
-private def queryRecordsE {Γ : List Ty} (x : Expr [] Γ (Ty.queryCtx .int .int .int)) : Expr [] Γ .int :=
+private def queryRecordsE {Γ : List Ty} (x : Expr [] Γ (Ty.queryContext .int .int .int)) : Expr [] Γ .int :=
   .field (ft := .int) "records" 0 (by simp) x
 
 private def iteE {Γ : List Ty} {r : Ty} (c : Expr [] Γ Ty.bool) (a b : Expr [] Γ r) : Expr [] Γ r :=
   .case c (.cons (.bool true) a (.cons (.bool false) b .nil))
     ⟨4, rfl⟩
 /-- A field of the machine context `MachineContext(records, key, state, now)`. -/
-private def mctxE {Γ : List Ty} {k st r : Ty} (label : String) (n : Fin 4) (x : Expr [] Γ (Ty.machineCtx r k st)) :
+private def mctxE {Γ : List Ty} {k st r : Ty} (label : String) (n : Fin 4) (x : Expr [] Γ (Ty.machineContext r k st)) :
     Expr [] Γ ([r, k, st, .point .ms].get n) :=
   .field label n.val (by intro fs h; simp at h; subst h; simp) x
 /-- A field of the timer context `TimerContext(records, key, state)`. -/
-private def tctxE {Γ : List Ty} {k st r : Ty} (label : String) (n : Fin 3) (x : Expr [] Γ (Ty.timerCtx r k st)) :
+private def tctxE {Γ : List Ty} {k st r : Ty} (label : String) (n : Fin 3) (x : Expr [] Γ (Ty.timerContext r k st)) :
     Expr [] Γ ([r, k, st].get n) :=
   .field label n.val (by intro fs h; simp at h; subst h; simp) x
 private def enterE {Γ : List Ty} {st : Ty} (x : Expr [] Γ st) : Expr [] Γ (Ty.next st) :=
   .ctor (vs := [[], [st]]) ⟨1, by simp⟩ (.cons x .nil)
-private def noTimerE {Γ : List Ty} {st : Ty} : Expr [] Γ (Ty.option (Ty.timer st)) :=
+private def noTimersE {Γ : List Ty} {st : Ty} : Expr [] Γ (Ty.option (Ty.timer st)) :=
   .ctor (vs := [[Ty.timer st], []]) ⟨1, by simp⟩ .nil
 private def timerE {Γ : List Ty} {st : Ty} (d : Expr [] Γ (.point .ms)) (x : Expr [] Γ st) :
     Expr [] Γ (Ty.option (Ty.timer st)) :=
@@ -91,21 +91,21 @@ def watch : MachineV .int .int :=
     on := .closed (.lam (enterE (.tuple (.cons (.bin .add (countE (mctxE "state" 2 (.var .here))) (.int 1))
       (.cons (someE (.call (.prim .instantAdd [] rfl) (.cons (mctxE "now" 3 (.var .here)) (.cons (.call (.prim .durationMilliseconds [] rfl) (.cons (.int 10) .nil)) .nil))))
         .nil))))),
-    timer := some ⟨.closed (.lam (iteE (.bin (.eq rfl) (countE (tctxE "state" 2 (.var .here))) (.int 1))
+    timers := some ⟨.closed (.lam (iteE (.bin (.eq rfl) (countE (tctxE "state" 2 (.var .here))) (.int 1))
       (.case (dueE (tctxE "state" 2 (.var .here)))
         (.cons (.ctor (vs := [[.point .ms], []]) ⟨0, by decide⟩ (.cons .bind .nil))
           (timerE (.var .here) (.tuple (.cons (.int 5) (.cons (someE (.var .here)) .nil))))
-          (.cons (.ctor (vs := [[.point .ms], []]) ⟨1, by decide⟩ .nil) noTimerE .nil)) ⟨4, rfl⟩) noTimerE)),
+          (.cons (.ctor (vs := [[.point .ms], []]) ⟨1, by decide⟩ .nil) noTimersE .nil)) ⟨4, rfl⟩) noTimersE)),
       .lateByAtMost 2⟩, effect := .closed (.lam (iteE (.bin (.eq rfl) (countE (mctxE "state" 2 (.var .here))) (.int 5)) (.list (.cons pingE .nil)) (.list .nil))),
     invariants := .closed (.lam (.list .nil)) }
 
 private def addAccepts : Expr [] [] (Ty.fn [.int] Ty.rules) := .lam (ruleE "small" (.bin .lt (.var .here) (.int 100)))
-private def addDecide : Expr [] [] (Ty.fn [Ty.ctx .int .int .int] (Ty.result (.list .int) .str)) :=
+private def addDecide : Expr [] [] (Ty.fn [Ty.commandContext .int .int .int] (Ty.result (.list .int) .str)) :=
   .lam (.call (.prim .require [.list .int, .str] rfl)
     (.cons (.bin .lt (.int 0) (inputE (.var .here))) (.cons (.str (str! "positive"))
       (.cons (.lam (.ctor (i := 2) (args := [.list .int, .str]) ⟨0, by decide⟩
         (.cons (.list (.cons (inputE (.var .here)) .nil)) .nil))) .nil))))
-private def addEnsures : Expr [] [] (Ty.fn [Ty.ctx .int .int .int, .int] Ty.rules) :=
+private def addEnsures : Expr [] [] (Ty.fn [Ty.commandContext .int .int .int, .int] Ty.rules) :=
   .lam (ruleE "grows" (.bin .le (recordsE (.var .here)) (.var (.there .here))))
 
 def add : CommandV .int .int .int :=
@@ -185,8 +185,8 @@ private def sendE {Γ : List Ty} (n : Int) : Expr [] Γ (.dsl .effect [.int]) :=
     (.cons addE (.cons (.int n) (.cons (keptE 5 (.lam (.list .nil))) .nil)))
 def again : ReactionV .int .int :=
   { name := "again", react := .closed (.lam
-      (let e : Expr [] ([Ty.reactionCtx .int, .int] ++ []) .int := .var (.there .here)
-       let is (k : Int) : Expr [] ([Ty.reactionCtx .int, .int] ++ []) Ty.bool := .bin (.eq rfl) e (.int k)
+      (let e : Expr [] ([Ty.reactionContext .int, .int] ++ []) .int := .var (.there .here)
+       let is (k : Int) : Expr [] ([Ty.reactionContext .int, .int] ++ []) Ty.bool := .bin (.eq rfl) e (.int k)
        iteE (is 7) (.list (.cons (sendE 2) .nil)) (iteE (is 1) (.list (.cons (sendE 1) .nil))
          (iteE (is 3) (.list (.cons (sendE 500) .nil)) (.list .nil))))) }
 def loop : ServiceV := { svc with reactions := [again] }
@@ -277,7 +277,7 @@ private def askKeyE {Γ : List Ty} (key : Expr [] Γ .int) : Expr [] Γ (.dsl .e
       (.cons key (.cons (keptE 9 (.lam (.list .nil))) .nil)))
 def perKey : MachineV (.bag .int) .int :=
   { name := "perKey", key := .int, state := .int, instances := .closed (.lam (.var .here)), initial := (0 : Int),
-    on := .closed (.lam (enterE (.int 1))), timer := none, effect := .closed (.lam (.list (.cons (askKeyE (mctxE "key" 1 (.var .here))) .nil))),
+    on := .closed (.lam (enterE (.int 1))), timers := none, effect := .closed (.lam (.list (.cons (askKeyE (mctxE "key" 1 (.var .here))) .nil))),
     invariants := .closed (.lam (.list .nil)) }
 def keyed : ServiceV :=
   { name := "keyed", records := .bag .int, event := .int, caller := .int, init := ([] : List Int),

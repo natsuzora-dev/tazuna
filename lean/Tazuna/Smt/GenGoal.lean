@@ -528,7 +528,7 @@ theorem finished_out {shs : List (PendingShape v.event)} {fo : FinishOut v} {s0 
       obtain ⟨effs, hN, hW⟩ := h.news
       exact ⟨e.written, effs, by rw [h.result]; rfl, hN, hW⟩
 
-theorem writes_det {ds : List (String × ExternalDeclaredV)} {e : Ty} {x : (Sender × EffectV e) × Nat} {p q : Step.Pending e}
+theorem writes_det {ds : List (String × ExternalDeclaredV)} {e : Ty} {x : (Requester × EffectV e) × Nat} {p q : Step.Pending e}
     (hp : Step.Writes ds x p) (hq : Step.Writes ds x q) : p = q := by
   have := writes_unique (xs := [x]) (ps := [p]) (qs := [q]) ⟨hp, trivial⟩ ⟨hq, trivial⟩
   simpa using this
@@ -542,7 +542,7 @@ theorem entry_shape {z : (Ty.dsl .fresh []).den × (pendingEntry (shapes v)).den
   obtain ⟨j, sh, fx, vals, hj, hzv, -, hpo⟩ := relAlts_pending (L := L) z.1 (shapes v) 0 z.2 zv hra
   exact ⟨d, n, j, sh, fx, vals, hf, hj, by simpa using hzv, hpo⟩
 
-theorem requestHitT_holds {news : List PendingSlot} {effs : List (Sender × EffectV v.event)} {n0 : Nat}
+theorem requestHitT_holds {news : List PendingSlot} {effs : List (Requester × EffectV v.event)} {n0 : Nat}
     {ps : List (Step.Pending v.event)} (hN : NewsRel M L (shapes v) v.declared news effs n0)
     (hW : Forall2 (Step.Writes v.declared) (effs.zipIdx n0) ps) {p : Step.Pending v.event} (hpm : p ∈ ps) :
     Holds M (requestHitT L v news p.external p.request.name) := by

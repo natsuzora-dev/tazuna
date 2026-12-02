@@ -4,7 +4,7 @@ import Tazuna.Semantics.Uses
 closure record (`Fun`): a site's source with the values it captured. A pending request holds such records, so the
 requests a program's states can hold are finitely many shapes: who sent it, which external command or query of the
 service's `declared` it asks for, and which sites its `on_answer` and its query's `ensures` come from: the shape of
-the effect that started it (`RequestShape`) with its sender. A shape's fields are the data that varies (the sender's key, the input, the captured values), so a pending request is a shape
+the effect that started it (`RequestShape`) with its requester. A shape's fields are the data that varies (the requester's key, the input, the captured values), so a pending request is a shape
 with its fields (`PendingShape.pending`), the form a symbolic state holds it in. -/
 
 namespace Tazuna.Ir
@@ -38,11 +38,11 @@ theorem mem_sitesOf_self {sites : List AnySite} {t : Ty} {f : Fun t} (h : (⟨f.
   mem_sitesOf.2 h
 
 /-- What sent a pending request, with the types of what varies: a machine's instance by its key, or a reaction. -/
-inductive SenderShape : List Ty → Type where
-  | machine (name : String) (key : Ty) : SenderShape [key]
-  | reaction (name : String) : SenderShape []
+inductive RequesterShape : List Ty → Type where
+  | machine (name : String) (key : Ty) : RequesterShape [key]
+  | reaction (name : String) : RequesterShape []
 
-def SenderShape.sender : {ks : List Ty} → SenderShape ks → (Ty.tuple ks).den0 → Sender
+def RequesterShape.requester : {ks : List Ty} → RequesterShape ks → (Ty.tuple ks).den0 → Requester
   | _, .machine n k, (key, ()) => .machine n ⟨k, key⟩
   | _, .reaction n, () => .reaction n
 
@@ -96,13 +96,13 @@ abbrev RequestShape.ensuresΓ {e : Ty} (sh : RequestShape e) : List Ty := sh.ens
 /-- The types of what varies among the requests of a shape, as an effect value holds them. -/
 def RequestShape.fields {e : Ty} (sh : RequestShape e) : List Ty := [sh.input, .tuple sh.ensuresΓ, .tuple sh.answerΓ]
 
-/-- One shape of pending request: an effect's request shape with its sender. -/
+/-- One shape of pending request: an effect's request shape with its requester. -/
 structure PendingShape (e : Ty) extends RequestShape e where
   ks : List Ty
-  sender : SenderShape ks
+  requester : RequesterShape ks
   hks : (Ty.tuple ks).isData = true
 
-/-- The types of what varies among the requests of a shape: the sender's key, then the request's fields. -/
+/-- The types of what varies among the requests of a shape: the requester's key, then the request's fields. -/
 def PendingShape.fields {e : Ty} (sh : PendingShape e) : List Ty := .tuple sh.ks :: sh.toRequestShape.fields
 
 theorem PendingShape.hdata {e : Ty} (sh : PendingShape e) : (Ty.tuple sh.fields).isData = true := by
@@ -113,14 +113,14 @@ theorem PendingShape.hdata {e : Ty} (sh : PendingShape e) : (Ty.tuple sh.fields)
 /-- The pending request of the shape with the wire id `id` and the fields `x`. -/
 def PendingShape.pending {e : Ty} (sh : PendingShape e) (id : Nat) (x : Ty.dens sh.fields) : Step.Pending e :=
   let y := Ty.down (.tuple sh.fields) sh.hdata x
-  ⟨id, sh.sender.sender y.1, sh.external,
+  ⟨id, sh.requester.requester y.1, sh.external,
     { name := sh.name, input := sh.input, output := sh.output, rejection := sh.rejection, value := y.2.1,
       ensures := sh.ensures.fn y.2.2.1, onAnswer := sh.onAnswer.fn y.2.2.2.1 }⟩
 
 
-/-- The senders a service's states can name, each with the kept functions its requests can hold: a machine's
+/-- The requesters a service's states can name, each with the kept functions its requests can hold: a machine's
 instance by its key, or a reaction, with the sites its effect function can reach. -/
-def senderShapes (v : ServiceV) : List ((ks : List Ty) × SenderShape ks × List AnySite) :=
+def requesterShapes (v : ServiceV) : List ((ks : List Ty) × RequesterShape ks × List AnySite) :=
   v.machines.map (fun m => ⟨[m.key], .machine m.name m.key, m.effect.uses sitesC⟩) ++
     v.reactions.map fun x => ⟨[], .reaction x.name, x.react.uses sitesC⟩
 
@@ -144,11 +144,11 @@ def requestShapesAt (declared : List (String × ExternalDeclaredV)) (e : Ty) (si
 def requestShapes (v : ServiceV) (sites : List AnySite) : List (RequestShape v.event) :=
   requestShapesAt v.declared v.event sites
 
-/-- Every shape of pending request a service can hold: each sender whose key is data, with each request shape of the
+/-- Every shape of pending request a service can hold: each requester whose key is data, with each request shape of the
 sites it can reach. -/
 def shapes (v : ServiceV) : List (PendingShape v.event) :=
-  (senderShapes v).flatMap fun ⟨ks, snd, sites⟩ =>
-    if h : (Ty.tuple ks).isData = true then (requestShapes v sites).map fun r => { r with ks, sender := snd, hks := h }
+  (requesterShapes v).flatMap fun ⟨ks, snd, sites⟩ =>
+    if h : (Ty.tuple ks).isData = true then (requestShapes v sites).map fun r => { r with ks, requester := snd, hks := h }
     else []
 
 /-- The index of the type that codes pending requests: past any type table a program declares. -/
@@ -213,10 +213,10 @@ theorem pendingOf_mem {e : Ty} : (shs : List (PendingShape e)) → (id : Nat) �
 def PendingShape.InSites {e : Ty} (P : List AnySite) (sh : PendingShape e) : Prop :=
   sh.onAnswer.any ∈ P ∧ ∀ s ∈ sh.ensures.get?, s.2.any ∈ P
 
-/-- Where each shape a service's states can hold comes from: a sender, whose key types it holds and whose reached
+/-- Where each shape a service's states can hold comes from: a requester, whose key types it holds and whose reached
 sites it names, and an external command or query of the service's `declared`, whose wire types hold its input. -/
 theorem shapes_from {v : ServiceV} {sh : PendingShape v.event} (h : sh ∈ shapes v) :
-    ∃ x ∈ senderShapes v, sh.ks = x.1 ∧ sh.InSites x.2.2 ∧ ∃ xd ∈ v.declared, sh.input ∈ xd.2.wireTypes := by
+    ∃ x ∈ requesterShapes v, sh.ks = x.1 ∧ sh.InSites x.2.2 ∧ ∃ xd ∈ v.declared, sh.input ∈ xd.2.wireTypes := by
   simp only [shapes, List.mem_flatMap] at h
   obtain ⟨⟨ks, snd, S⟩, hS, h⟩ := h
   refine ⟨⟨ks, snd, S⟩, hS, ?_⟩

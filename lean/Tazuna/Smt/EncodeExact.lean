@@ -1137,7 +1137,7 @@ theorem Defs.encode_exact (M : Model) (L : Layout) : {G : List Ty} → (defs : D
     cases v with
     | here =>
       rw [show Var.here.enc (Defs.encode L (defs.snoc u body)) = (if u.outsideSteps = true then
-          .error (.limit (.unsortable u)) else Smt.encode L (defs.encode L) body ()) from rfl] at h
+          .error (.unencodable (.unsortable u)) else Smt.encode L (defs.encode L) body ()) from rfl] at h
       split at h
       · cases h
       · exact Smt.encode_exact defs _ _ _ (Defs.encode_agrees M L defs) (Defs.encode_exact M L defs) body () () ()

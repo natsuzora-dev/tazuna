@@ -350,7 +350,7 @@ theorem Defs.encode_agrees (M : Model) (L : Layout) : {G : List Ty} → (defs : 
     cases v with
     | here =>
       rw [show Var.here.enc (Defs.encode L (defs.snoc u body)) = (if u.outsideSteps = true then
-          .error (.limit (.unsortable u)) else Smt.encode L (defs.encode L) body ()) from rfl] at h
+          .error (.unencodable (.unsortable u)) else Smt.encode L (defs.encode L) body ()) from rfl] at h
       split at h
       · cases h
       · exact Smt.encode_agrees defs _ _ (Defs.encode_agrees M L defs) body () () trivial s c h hc

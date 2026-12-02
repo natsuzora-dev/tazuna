@@ -68,13 +68,13 @@ def St.glob {T : List TypeDecl} {G0 : List Ty} {base : Defs G0} (st : St T base)
 
 abbrev M (T : List TypeDecl) {G0 : List Ty} (base : Defs G0) := StateT (St T base) (Except LoadError)
 
-structure Ctx where
+structure LoadContext where
   sources : List (String × String)
   globals : List Global
 
-def Ctx.file (c : Ctx) (global : String) : Option String := c.sources.lookup (moduleOf global)
+def LoadContext.file (c : LoadContext) (global : String) : Option String := c.sources.lookup (moduleOf global)
 
-def inGlobal {α T} {G0 : List Ty} {base : Defs G0} (c : Ctx) (g : String) (e : E α) : M T base α :=
+def inGlobal {α T} {G0 : List Ty} {base : Defs G0} (c : LoadContext) (g : String) (e : E α) : M T base α :=
   match e with
   | .ok a => pure a
   | .error f => throw ⟨c.file g, f.pos, s!"{g}: {f.message}", f.restricted⟩
@@ -83,7 +83,7 @@ def inGlobal {α T} {G0 : List Ty} {base : Defs G0} (c : Ctx) (g : String) (e : 
 set_option linter.tazuna.silentDefault false in
 /-- Elaborates `g` at the type arguments `args`, after every instance its body refers to. Terminates because the
 references are acyclic (checked before). -/
-partial def demand {T : List TypeDecl} {G0 : List Ty} {base : Defs G0} (c : Ctx) (name : String) (args : List Ty) :
+partial def demand {T : List TypeDecl} {G0 : List Ty} {base : Defs G0} (c : LoadContext) (name : String) (args : List Ty) :
     M T base Unit := do
   if ((← get).glob name args).isSome then return
   let some g := c.globals.find? (·.name == name) | throw ⟨none, none, s!"internal: unknown global {name}", none⟩
@@ -98,7 +98,7 @@ partial def demand {T : List TypeDecl} {G0 : List Ty} {base : Defs G0} (c : Ctx)
   let owner := if args.isEmpty then name else s!"{name}({", ".intercalate (args.map (showTy T))})"
   let key (p : At) : Nat := p.line * 2 ^ 32 + p.col
   let ⟨t, body⟩ ← (inGlobal c g.name do
-    let cx : Cx T st.G :=
+    let cx : ElabContext T st.G :=
       { site := fun p => ⟨owner, key p, ""⟩, σ, sigs := c.globals.map fun g => (g.name, g.sig), glob := st.glob }
     let ty (s : STy) : E Ty := match toTy T σ s with | .ok t => pure t | .error e => fail g.pos e
     match g.body with
@@ -136,7 +136,7 @@ partial def demand {T : List TypeDecl} {G0 : List Ty} {base : Defs G0} (c : Ctx)
   set next
 
 /-- Finds a global that depends on itself, reporting the reference that closes the cycle. -/
-partial def findCycle (c : Ctx) : Except LoadError Unit := do
+partial def findCycle (c : LoadContext) : Except LoadError Unit := do
   let rec visit (path : List String) (finished : List String) (g : Global) : Except LoadError (List String) := do
     if finished.contains g.name then return finished
     let mut finished := finished
@@ -250,7 +250,7 @@ def models (j : Lean.Json) : Except LoadError (List String) := do
 /-- A program's types and globals, checked: what loading reads before it elaborates a root. -/
 structure Prepared where
   T : List TypeDecl
-  c : Ctx
+  c : LoadContext
 
 def one {α : Type} (e : Except LoadError α) : Except (List LoadError) α := e.mapError ([·])
 
@@ -285,7 +285,7 @@ def prepare (p : Surface.Program) (root : String) : Except (List LoadError) Prep
   let T := prelude ++ user
   one <| checkAliases fileOf T p.aliases
   let globals ← one <| globalsOf fileOf p
-  let c : Ctx := { sources := p.sources, globals }
+  let c : LoadContext := { sources := p.sources, globals }
   one <| findCycle c
   unless globals.any (·.name == root) do throw [⟨none, none, s!"root {root} is not defined", none⟩]
   let (_, errors) := globals.foldl (init := ((St.empty : St T Defs.nil), ([] : List LoadError))) fun (st, errors) g =>

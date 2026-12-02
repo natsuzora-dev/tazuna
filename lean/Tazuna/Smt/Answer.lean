@@ -99,7 +99,7 @@ variable (L : Layout) {v : ServiceV}
 /-- The rules a query's `ensures` keeps for an answer, from the entry's input and captured values, with their
 condition; a command's answers keep none. -/
 def ensuresTerms {e : Ty} (sh : PendingShape e) (de k : Nat) (entry : Term)
-    (vc : Code (answerTy sh.output sh.rejection)) : Except Refusal (List (String × Term) × Term) :=
+    (vc : Code (answerTy sh.output sh.rejection)) : Except EncodeGap (List (String × Term) × Term) :=
   match sh.ensures.get? with
   | none => pure ([], tt)
   | some ⟨Γ, es⟩ => do
@@ -247,7 +247,7 @@ codes' condition, from the service's end codes and the terms of the state, the w
 answer. -/
 def encodeAnswer (P : List AnySite) (live : Option (List SiteId)) (shs : List (PendingShape v.event)) (k : Nat) (sh : PendingShape v.event)
     (senv : ServiceEnv L v shs) (j : Fin senv.nT) (fin : ServiceCode v) (S : SymState v) (to value : Term) :
-    Except Refusal (Encoded (AnswerOut v)) := do
+    Except EncodeGap (Encoded (AnswerOut v)) := do
   let de := senv.dP
   let PS := slotsOf senv.dT senv.dtT senv.nT 2 S.pending
   let sl := pendingSlotAt senv.dT senv.dtT j S.pending

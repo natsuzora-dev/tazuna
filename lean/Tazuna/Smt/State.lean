@@ -5,7 +5,7 @@ import Tazuna.Semantics.PerMachine
 /-! The symbolic state: a service's state between two inputs as terms, so a script can ask about every state at once.
 The records are one term of the records' sort, with each table in the slots its layout gives it; the time, the fresh
 counter and the next wire id are Ints. The pending requests are one table from wire id to an entry of the service's
-pending shapes (`PendingShape`): which sender, which external command or query, which sites its `on_answer` and
+pending shapes (`PendingShape`): which requester, which external command or query, which sites its `on_answer` and
 `ensures` come from, and the data that varies. A state the terms denote therefore holds only requests of the
 program's sites, with distinct wire ids. Each machine's instances are one table from key to state and timer
 (`MachineV.table`), decoded in the canonical order of the keys, as the step keeps them. T3 for the state: `decode_state`

@@ -9,10 +9,10 @@ run reaches (`run_inv`). -/
 
 namespace Tazuna.Ir
 
-/-- An effect from a sender the service's states can name (an instance of one of its machines by its key, or one of
-its reactions) whose kept functions are sites that sender can reach. -/
-def FromSender (v : ServiceV) (x : Sender × EffectV v.event) : Prop :=
-  ∃ ks sd S, ⟨ks, sd, S⟩ ∈ senderShapes v ∧ (Ty.tuple ks).isData = true ∧ (∃ kv, x.1 = sd.sender kv) ∧ x.2.Reach S
+/-- An effect from a requester the service's states can name (an instance of one of its machines by its key, or one of
+its reactions) whose kept functions are sites that requester can reach. -/
+def FromRequester (v : ServiceV) (x : Requester × EffectV v.event) : Prop :=
+  ∃ ks sd S, ⟨ks, sd, S⟩ ∈ requesterShapes v ∧ (Ty.tuple ks).isData = true ∧ (∃ kv, x.1 = sd.requester kv) ∧ x.2.Reach S
 
 theorem ownerIn_mem {e : Ty} {r : RequestV e} {ds : List (String × ExternalDeclaredV)} {x : String} (h : r.ownerIn ds = some x) :
     ∃ d, (x, d) ∈ ds ∧ r.declaredBy (x, d) = true := by
@@ -23,12 +23,12 @@ theorem ownerIn_mem {e : Ty} {r : RequestV e} {ds : List (String × ExternalDecl
 theorem same_eq {a b : Ty} (h : (Ty.same a b).isSome = true) : a = b := by
   obtain ⟨⟨e⟩, -⟩ := Option.isSome_iff_exists.1 h; exact e
 
-/-- A request of a shape of the service's, with its sender's key and its fields, is of the service's shapes. -/
-theorem atShapes_of {v : ServiceV} {P : List AnySite} {ks : List Ty} {sd : SenderShape ks}
-    (hsd : ⟨ks, sd, P⟩ ∈ senderShapes v) (hks : (Ty.tuple ks).isData = true) {rq : RequestShape v.event}
-    (hrq : rq ∈ requestShapes v P) (id : Nat) (fx : Ty.dens (PendingShape.fields { rq with ks, sender := sd, hks })) :
-    AtShapes (shapes v) (PendingShape.pending { rq with ks, sender := sd, hks } id fx) := by
-  have hsh : ({ rq with ks, sender := sd, hks } : PendingShape v.event) ∈ shapes v := by
+/-- A request of a shape of the service's, with its requester's key and its fields, is of the service's shapes. -/
+theorem atShapes_of {v : ServiceV} {P : List AnySite} {ks : List Ty} {sd : RequesterShape ks}
+    (hsd : ⟨ks, sd, P⟩ ∈ requesterShapes v) (hks : (Ty.tuple ks).isData = true) {rq : RequestShape v.event}
+    (hrq : rq ∈ requestShapes v P) (id : Nat) (fx : Ty.dens (PendingShape.fields { rq with ks, requester := sd, hks })) :
+    AtShapes (shapes v) (PendingShape.pending { rq with ks, requester := sd, hks } id fx) := by
+  have hsh : ({ rq with ks, requester := sd, hks } : PendingShape v.event) ∈ shapes v := by
     simp only [shapes, List.mem_flatMap]
     exact ⟨⟨ks, sd, P⟩, hsd, by simp only [hks, dite_true]; exact List.mem_map.2 ⟨rq, hrq, rfl⟩⟩
   obtain ⟨j, hj⟩ := List.mem_iff_getElem?.1 hsh
@@ -36,9 +36,9 @@ theorem atShapes_of {v : ServiceV} {P : List AnySite} {ks : List Ty} {sd : Sende
   rw [pendingOf_inj]
   rfl
 
-/-- A request an effect of the service starts is of the service's shapes: its sender is one the service names, its
-kept functions are sites that sender reaches, and the external that lists it declares its types. -/
-theorem atShapes_start {v : ServiceV} {snd : Sender} {r : RequestV v.event} (hs : FromSender v (snd, .request r))
+/-- A request an effect of the service starts is of the service's shapes: its requester is one the service names, its
+kept functions are sites that requester reaches, and the external that lists it declares its types. -/
+theorem atShapes_start {v : ServiceV} {snd : Requester} {r : RequestV v.event} (hs : FromRequester v (snd, .request r))
     {x : String} (hx : r.ownerIn v.declared = some x) (id : Nat) :
     AtShapes (shapes v) ⟨id, snd, x, r⟩ := by
   obtain ⟨ks, sd, P, hsd, hks, ⟨kv, rfl⟩, hr⟩ := hs
@@ -68,9 +68,9 @@ theorem atShapes_start {v : ServiceV} {snd : Sender} {r : RequestV v.event} (hs 
           simp only [List.mem_filterMap]
           exact ⟨⟨onA.Γ, onA.toDataSite⟩, mem_sitesOf_self hA, by split <;> first | rfl | contradiction⟩
         have h := atShapes_of hsd hks hrq id (Ty.up _ (PendingShape.hdata _) (kv, value, (), onA.env, ()))
-        have e : PendingShape.pending { rq with ks, sender := sd, hks } id
+        have e : PendingShape.pending { rq with ks, requester := sd, hks } id
             (Ty.up _ (PendingShape.hdata _) (kv, value, (), onA.env, ())) =
-            ⟨id, sd.sender kv, x, ⟨n, i, o, some j, value, .command, onA⟩⟩ := by
+            ⟨id, sd.requester kv, x, ⟨n, i, o, some j, value, .command, onA⟩⟩ := by
           simp only [PendingShape.pending]; erw [Ty.down_up]; rfl
         exact e ▸ h
   | externalQuery n i o _ =>
@@ -94,9 +94,9 @@ theorem atShapes_start {v : ServiceV} {snd : Sender} {r : RequestV v.event} (hs 
           simp only [List.mem_filterMap]
           exact ⟨⟨onA.Γ, onA.toDataSite⟩, mem_sitesOf_self hA, by split <;> first | rfl | contradiction⟩
         have h := atShapes_of hsd hks hrq id (Ty.up _ (PendingShape.hdata _) (kv, value, f.env, onA.env, ()))
-        have e : PendingShape.pending { rq with ks, sender := sd, hks } id
+        have e : PendingShape.pending { rq with ks, requester := sd, hks } id
             (Ty.up _ (PendingShape.hdata _) (kv, value, f.env, onA.env, ())) =
-            ⟨id, sd.sender kv, x, ⟨n, i, o, none, value, .query f, onA⟩⟩ := by
+            ⟨id, sd.requester kv, x, ⟨n, i, o, none, value, .query f, onA⟩⟩ := by
           simp only [PendingShape.pending]; erw [Ty.down_up]; rfl
         exact e ▸ h
   | _ => cases rej <;> simp at hpred
@@ -122,28 +122,28 @@ theorem init_inv : Inv P (State.init v) :=
   ⟨by simp [State.init], by simp [State.init], by simp [State.init], by simp [State.init]⟩
 
 /-- Effects whose kept functions are records of `P`. -/
-def EffsReach (P : List AnySite) {e : Ty} (effs : List (Sender × EffectV e)) : Prop := ∀ x ∈ effs, x.2.Reach P
+def EffsReach (P : List AnySite) {e : Ty} (effs : List (Requester × EffectV e)) : Prop := ∀ x ∈ effs, x.2.Reach P
 
-/-- Effects from senders the service names, holding sites their senders reach. -/
-def EffsFrom (v : ServiceV) (effs : List (Sender × EffectV v.event)) : Prop := ∀ x ∈ effs, FromSender v x
+/-- Effects from requesters the service names, holding sites their requesters reach. -/
+def EffsFrom (v : ServiceV) (effs : List (Requester × EffectV v.event)) : Prop := ∀ x ∈ effs, FromRequester v x
 
 theorem machine_from {m : MachineV v.records v.event} (hm : m ∈ v.machines) (k : m.key.den0)
-    {eff : EffectV v.event} (he : eff.Reach (m.effect.uses sitesC)) : FromSender v (.machine m.name ⟨m.key, k⟩, eff) := by
+    {eff : EffectV v.event} (he : eff.Reach (m.effect.uses sitesC)) : FromRequester v (.machine m.name ⟨m.key, k⟩, eff) := by
   have hk : m.key.isData = true := by
     have h := m.on.ht
-    simp only [Ty.machineCtx, Ty.isData, Ty.isDatas, Ty.isDatass, Bool.and_eq_true] at h
+    simp only [Ty.machineContext, Ty.isData, Ty.isDatas, Ty.isDatass, Bool.and_eq_true] at h
     exact h.1.1.1.2.1
   refine ⟨[m.key], .machine m.name m.key, _, ?_, by simp [Ty.isData, Ty.isDatas, hk], ⟨(k, ()), rfl⟩, he⟩
-  simp only [senderShapes, List.mem_append, List.mem_map]
+  simp only [requesterShapes, List.mem_append, List.mem_map]
   exact .inl ⟨m, hm, rfl⟩
 
 theorem reaction_from {x : ReactionV v.records v.event} (hx : x ∈ v.reactions) {eff : EffectV v.event}
-    (he : eff.Reach (x.react.uses sitesC)) : FromSender v (.reaction x.name, eff) := by
+    (he : eff.Reach (x.react.uses sitesC)) : FromRequester v (.reaction x.name, eff) := by
   refine ⟨[], .reaction x.name, _, ?_, rfl, ⟨(), rfl⟩, he⟩
-  simp only [senderShapes, List.mem_append, List.mem_map]
+  simp only [requesterShapes, List.mem_append, List.mem_map]
   exact .inr ⟨x, hx, rfl⟩
 
-theorem start_inv (a : Acc v) (effs : List (Sender × EffectV v.event)) (ha : Inv P a.state) (he : EffsReach P effs)
+theorem start_inv (a : Acc v) (effs : List (Requester × EffectV v.event)) (ha : Inv P a.state) (he : EffsReach P effs)
     (hf : EffsFrom v effs) {a' : Acc v} (h : start a effs = .ok a') : Inv P a'.state := by
   induction effs generalizing a with
   | nil => simp only [start, List.foldlM_nil, pure, Except.pure, Except.ok.injEq] at h; exact h ▸ ha
@@ -155,7 +155,7 @@ theorem start_inv (a : Acc v) (effs : List (Sender × EffectV v.event)) (ha : In
     · rename_i a1 h1
       refine ih a1 ?_ (fun y hy => he y (by simp [hy])) (fun y hy => hf y (by simp [hy])) h
       have hx : eff.Reach P := he (snd, eff) (by simp)
-      have hsnd : FromSender v (snd, eff) := hf (snd, eff) (by simp)
+      have hsnd : FromRequester v (snd, eff) := hf (snd, eff) (by simp)
       revert h1
       cases eff with
       | request r =>
@@ -379,7 +379,7 @@ theorem finish_inv (T : List TypeDecl) (hv : v.Reach P) (s0 : State v) (hs : Inv
 each at the site its `on_answer` names. -/
 def QueueOk (P : List AnySite) (a : Acc v) : Prop := ∀ x ∈ a.own, x.Reach P
 
-theorem start_queue (a : Acc v) (effs : List (Sender × EffectV v.event)) {a' : Acc v} (h : start a effs = .ok a')
+theorem start_queue (a : Acc v) (effs : List (Requester × EffectV v.event)) {a' : Acc v} (h : start a effs = .ok a')
     (ha : QueueOk P a) (he : EffsReach P effs) : QueueOk P a' := by
   induction effs generalizing a with
   | nil => simp only [start, List.foldlM_nil, pure, Except.pure, Except.ok.injEq] at h; exact h ▸ ha
@@ -477,7 +477,7 @@ theorem runOwn_queue (T : List TypeDecl) (hv : v.Reach P) (a : Acc v) (ha : Inv 
         exact hqry _ _ _ _
 
 theorem fire_inv (hm : ∀ m ∈ v.machines, m.Reach P) (s : State v) (hs : Inv P s) (t : Option (TimerRef v))
-    {r : State v × List (Sender × EffectV v.event)} :
+    {r : State v × List (Requester × EffectV v.event)} :
     fire s t = some r → Inv P r.1 ∧ EffsReach P r.2 ∧ EffsFrom v r.2 := by
   intro h
   have hfx := mem_fire_eff h

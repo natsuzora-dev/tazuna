@@ -14,7 +14,7 @@ variable {v : ServiceV}
 def Pending.line {e : Ty} (p : Pending e) : OutLine := ⟨p.id, p.external, p.request.name, ⟨p.request.input, p.request.value⟩⟩
 
 /-- An effect with its wire id is the request `p` the step writes for it: a request, to the external that lists it. -/
-def Writes (ds : List (String × ExternalDeclaredV)) {e : Ty} (x : (Sender × EffectV e) × Nat) (p : Pending e) : Prop :=
+def Writes (ds : List (String × ExternalDeclaredV)) {e : Ty} (x : (Requester × EffectV e) × Nat) (p : Pending e) : Prop :=
   ∃ r o, x.1.2 = .request r ∧ r.ownerIn ds = some o ∧ p = ⟨x.2, x.1.1, o, r⟩
 
 /-- The step in progress `a` with the requests `ps` written and sent and the next id `n`. -/
@@ -25,13 +25,13 @@ def Acc.wrote (a : Acc v) (ps : List (Pending v.event)) (n : Nat) : Acc v :=
 def Acc.queued (a : Acc v) (os : List (OwnEffectV v.event)) : Acc v := { a with own := a.own ++ os }
 
 /-- The requests among effects, in order. -/
-abbrev reqsOf {e : Ty} (effs : List (Sender × EffectV e)) : List (Sender × EffectV e) := effs.filter (·.2.isRequest)
+abbrev reqsOf {e : Ty} (effs : List (Requester × EffectV e)) : List (Requester × EffectV e) := effs.filter (·.2.isRequest)
 
 /-- The own commands and queries among effects, in order: what they queue. -/
-abbrev queuedOf {e : Ty} (effs : List (Sender × EffectV e)) : List (OwnEffectV e) :=
+abbrev queuedOf {e : Ty} (effs : List (Requester × EffectV e)) : List (OwnEffectV e) :=
   effs.filterMap (·.2.own?)
 
-theorem queuedOf_effect {e : Ty} : (effs : List (Sender × EffectV e)) →
+theorem queuedOf_effect {e : Ty} : (effs : List (Requester × EffectV e)) →
     (queuedOf effs).map EffectV.own = (effs.filter (!·.2.isRequest)).map (·.2)
   | [] => rfl
   | (_, .request _) :: effs => by simpa [queuedOf, EffectV.own?, EffectV.isRequest] using queuedOf_effect effs
@@ -40,13 +40,13 @@ theorem queuedOf_effect {e : Ty} : (effs : List (Sender × EffectV e)) →
       EffectV.isRequest, Bool.not_false, ↓reduceIte]
     exact congrArg _ (queuedOf_effect effs)
 
-theorem length_queuedOf {e : Ty} (effs : List (Sender × EffectV e)) :
+theorem length_queuedOf {e : Ty} (effs : List (Requester × EffectV e)) :
     (queuedOf effs).length = (effs.filter (!·.2.isRequest)).length := by
   simpa using congrArg List.length (queuedOf_effect effs)
 
 /-- Starting effects writes the requests, which externals list, into the pending table at the next ids and sends
 them, and queues the own commands and queries, each in order. -/
-theorem start_requests (a : Acc v) : (effs : List (Sender × EffectV v.event)) → (ps : List (Pending v.event)) →
+theorem start_requests (a : Acc v) : (effs : List (Requester × EffectV v.event)) → (ps : List (Pending v.event)) →
     Tazuna.Ir.Forall2 (Writes v.declared) ((reqsOf effs).zipIdx a.state.nextId) ps →
     start a effs = .ok ((a.wrote ps (a.state.nextId + (reqsOf effs).length)).queued (queuedOf effs))
   | [], [], _ => by

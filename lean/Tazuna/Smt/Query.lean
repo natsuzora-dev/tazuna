@@ -10,7 +10,7 @@ open Tazuna.Ir
 /-- The codes of a query's functions. -/
 structure QueryCode {r c : Ty} (q : QueryV r c) where
   accepts : Code (Ty.fn [q.input] Ty.rules)
-  resolve : Code (Ty.fn [Ty.queryCtx r c q.input] q.output)
+  resolve : Code (Ty.fn [Ty.queryContext r c q.input] q.output)
 
 /-- A query's types are data, as the `query` built-in demands of its type arguments. -/
 structure QueryData {r c : Ty} (q : QueryV r c) : Prop where
@@ -22,7 +22,7 @@ structure QueryData {r c : Ty} (q : QueryV r c) : Prop where
 /-- A query's types are data, since its `resolve` is. -/
 theorem _root_.Tazuna.Ir.QueryV.data {r c : Ty} (q : QueryV r c) : QueryData q := by
   have h := q.resolve.ht
-  simp only [Ty.queryCtx, Ty.origin, Ty.isData, Ty.isDatas, Ty.isDatass, Bool.and_eq_true] at h
+  simp only [Ty.queryContext, Ty.origin, Ty.isData, Ty.isDatas, Ty.isDatass, Bool.and_eq_true] at h
   refine ⟨?_, ?_, ?_, ?_⟩ <;> simp_all
 
 section
@@ -33,12 +33,12 @@ theorem QueryData.accepts : (Ty.fn [q.input] Ty.rules).isData = true := by
   simp [Ty.isData, Ty.isDatas, Ty.rules, hd.input]
 theorem QueryData.origin : (Ty.origin c).isData = true := by
   simp [Ty.origin, Ty.isData, Ty.isDatas, Ty.isDatass, hd.caller]
-theorem QueryData.ctx : (Ty.queryCtx r c q.input).isData = true := by
-  simp [Ty.queryCtx, Ty.origin, Ty.isData, Ty.isDatas, Ty.isDatass, hd.records, hd.input, hd.caller]
-theorem QueryData.resolve : (Ty.fn [Ty.queryCtx r c q.input] q.output).isData = true := by
-  simp [Ty.isData, Ty.isDatas, hd.ctx, hd.output]
-theorem QueryData.ctxArgs : (Ty.tuple [Ty.queryCtx r c q.input]).isData = true := by
-  simp [Ty.isData, Ty.isDatas, hd.ctx]
+theorem QueryData.context : (Ty.queryContext r c q.input).isData = true := by
+  simp [Ty.queryContext, Ty.origin, Ty.isData, Ty.isDatas, Ty.isDatass, hd.records, hd.input, hd.caller]
+theorem QueryData.resolve : (Ty.fn [Ty.queryContext r c q.input] q.output).isData = true := by
+  simp [Ty.isData, Ty.isDatas, hd.context, hd.output]
+theorem QueryData.contextArgs : (Ty.tuple [Ty.queryContext r c q.input]).isData = true := by
+  simp [Ty.isData, Ty.isDatas, hd.context]
 
 end
 
@@ -49,7 +49,7 @@ structure QueryCode.Rel (M : Model) (L : Layout) {r c : Ty} {q : QueryV r c} (qc
   resolve : Smt.Rel M L _ (Ty.up _ q.data.resolve q.resolve.fn) qc.resolve
 
 /-- A query's codes, from the sources it keeps, with their condition. -/
-def QueryCode.of (L : Layout) {r c : Ty} (q : QueryV r c) : Except Refusal (QueryCode q × Term) := do
+def QueryCode.of (L : Layout) {r c : Ty} (q : QueryV r c) : Except EncodeGap (QueryCode q × Term) := do
   let (a, c1) ← q.accepts.code L
   let (x, c2) ← q.resolve.code L
   pure (⟨a, x⟩, andT c1 c2)
@@ -78,9 +78,9 @@ structure QueryEnv {r c : Ty} (q : QueryV r c) where
   callers : List Term
 
 /-- A query step's environment, with the codes' condition. -/
-def QueryEnv.of (L : Layout) {r c : Ty} (q : QueryV r c) : Except Refusal (QueryEnv q × Term) := do
+def QueryEnv.of (L : Layout) {r c : Ty} (q : QueryV r c) : Except EncodeGap (QueryEnv q × Term) := do
   let (qc, cq) ← QueryCode.of L q
-  let ks ← need (.limit (.slots c)) (callerTerms L q.data.origin q.callers)
+  let ks ← need (.unencodable (.slots c)) (callerTerms L q.data.origin q.callers)
   pure (⟨qc, ks⟩, cq)
 
 theorem QueryEnv.of_ok {L : Layout} {r c : Ty} {q : QueryV r c} {qc : QueryCode q} {ks : List Term} {cq : Term}
@@ -110,10 +110,10 @@ variable (L : Layout)
 the time, the outside caller and the input. The condition asks only for what the step computes: the rules when the
 origin is listed, the output when the rules hold too. -/
 def encodeQuery {r c : Ty} {v : ServiceV} (q : QueryV r c) (qe : QueryEnv q) (S : SymState v) (caller input : Term) :
-    Except Refusal (QueryOut × Term) := do
+    Except EncodeGap (QueryOut × Term) := do
   let origin ← outsideT L (c := c) caller
   let (a, c1) ← encodeAdmit (c := Ty.origin c) L qe.code.accepts qe.callers origin input
-  let cx ← encodeQueryCtx L S.records S.now origin input
+  let cx ← encodeQueryContext L S.records S.now origin input
   let (o, c2) ← qe.code.resolve (cx, ())
   let ot ← Code.dataTermE q.output o
   pure (⟨a, ot⟩, a.gate c1 c2)
@@ -136,7 +136,7 @@ def queryFits (S : Ty → Nat) {v : ServiceV} (s : State v) (q : QueryV v.record
   q.callers.any ((Ty.semWith Dsl.base (Ty.origin v.caller)).2 (Step.outside caller)) = true →
     q.accepts.appFits S (input, ()) ∧
       (Step.broken (q.accepts.fn (input, ())) = [] →
-        q.resolve.appFits S (Step.queryCtx s s.records (Step.outside caller) input, ()))
+        q.resolve.appFits S (Step.queryContext s s.records (Step.outside caller) input, ()))
 
 /-- A query step's condition is exact and gives T2: where the codes' condition holds, the condition holds exactly
 when what the step applies fits (`queryFits`), and wherever it holds the outcome terms denote the step's outcome and
@@ -167,13 +167,13 @@ theorem query_encode {v : ServiceV} (s : State v) (i : Fin v.queries.length) (ca
   have hso := outsideT_rel ((v.queries.get i).data).caller ((v.queries.get i).data).origin hsc h0
   obtain ⟨hok, hbr⟩ := admit_rel ((v.queries.get i).data).input ((v.queries.get i).data).origin _
     ((v.queries.get i).data).accepts hq.accepts _ hks (Step.outside caller) input hso hsi h1
-  have hcx := queryCtx_rel ((v.queries.get i).data).records ((v.queries.get i).data).input
-    ((v.queries.get i).data).origin ((v.queries.get i).data).ctx s (Step.outside caller) input hR.records hR.now hso hsi
+  have hcx := queryContext_rel ((v.queries.get i).data).records ((v.queries.get i).data).input
+    ((v.queries.get i).data).origin ((v.queries.get i).data).context s (Step.outside caller) input hR.records hR.now hso hsi
     h7
   have e1 := admit_exact ((v.queries.get i).data).input (v.queries.get i).accepts g1 hca1 input hsi h1
   have e2 : Holds M c2 ↔
-      (v.queries.get i).resolve.appFits L.count (Step.queryCtx s s.records (Step.outside caller) input, ()) :=
-    (v.queries.get i).resolve.app_exact g2 hca2 (by simp [Ty.queryCtx, Ty.isFn]) _ _ (rels1 ((v.queries.get i).data).ctx ((v.queries.get i).data).ctxArgs hcx) h8
+      (v.queries.get i).resolve.appFits L.count (Step.queryContext s s.records (Step.outside caller) input, ()) :=
+    (v.queries.get i).resolve.app_exact g2 hca2 (by simp [Ty.queryContext, Ty.isFn]) _ _ (rels1 ((v.queries.get i).data).context ((v.queries.get i).data).contextArgs hcx) h8
   have hrules : ∀ hc1 : Holds M c1, ((allT (adm.rules.map (·.2))).denote M).toBool =
       decide (Step.broken ((v.queries.get i).accepts.fn (input, ())) = []) := fun hc1 => by
     rw [toBool_allT_rules, hbr hc1]
@@ -205,8 +205,8 @@ theorem query_encode {v : ServiceV} (s : State v) (i : Fin v.queries.length) (ca
           have := (holds_ite _ _ _).1 hc2
           rw [hrules hc1, hb] at this
           simpa using this
-        have hres := hq.resolve _ (cx, ()) (rels1 ((v.queries.get i).data).ctx ((v.queries.get i).data).ctxArgs hcx) out c2 h8 hc2'
-        erw [Ty.up_fn _ _ _ ((v.queries.get i).data).ctxArgs ((v.queries.get i).data).output] at hres
+        have hres := hq.resolve _ (cx, ()) (rels1 ((v.queries.get i).data).context ((v.queries.get i).data).contextArgs hcx) out c2 h8 hc2'
+        erw [Ty.up_fn _ _ _ ((v.queries.get i).data).contextArgs ((v.queries.get i).data).output] at hres
         simp only [QueryOut.Rel, AdmitOut.invalid, hok, hin, Val.toBool, ite_true, hbroken, Step.Begun.finish_done, Step.base, Step.Halt.outcome]
         exact ⟨trivial, trivial, (rel_term (need_ok.1 h9) _).1 hres⟩
   · have hin' : (v.queries.get i).callers.any ((Ty.semWith Dsl.base (Ty.origin v.caller)).2 (Step.outside caller)) = false := by simpa using hin

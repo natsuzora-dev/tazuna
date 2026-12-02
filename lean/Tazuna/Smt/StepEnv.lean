@@ -30,7 +30,7 @@ structure StepEnv (L : Layout) {e : Ty} (shs : List (PendingShape e)) where
   hpdflt : defaultT L (pendingEntry shs) = some pdflt
 
 /-- The step environment of the layout at the pending shapes `shs`. -/
-def StepEnv.of (L : Layout) {e : Ty} (shs : List (PendingShape e)) : Except Refusal (StepEnv L shs) :=
+def StepEnv.of (L : Layout) {e : Ty} (shs : List (PendingShape e)) : Except EncodeGap (StepEnv L shs) :=
   match hE : L.find? (.dsl .effect [e]), hPE : L.find? (pendingEntry shs),
     hT : collD L (pendingTable shs) [.dsl .fresh [], pendingEntry shs], hdflt : effectDefault L e,
     hpdflt : defaultT L (pendingEntry shs) with
@@ -43,7 +43,7 @@ def StepEnv.of (L : Layout) {e : Ty} (shs : List (PendingShape e)) : Except Refu
   | _, _, _, _, none => .error (lacks (pendingEntry shs))
 
 /-- Each machine's environment in the layout, machines in order. -/
-def machineEnvs (L : Layout) {r e : Ty} : (ms : List (MachineV r e)) → Except Refusal (PerMachine (MachineEnv L) ms)
+def machineEnvs (L : Layout) {r e : Ty} : (ms : List (MachineV r e)) → Except EncodeGap (PerMachine (MachineEnv L) ms)
   | [] => pure .nil
   | m :: ms => do pure (.cons (← MachineEnv.of L m) (← machineEnvs L ms))
 
@@ -54,7 +54,7 @@ structure ServiceEnv (L : Layout) (v : ServiceV) (shs : List (PendingShape v.eve
 
 /-- The service's environment in the layout at the pending shapes `shs`. -/
 def ServiceEnv.of (L : Layout) (v : ServiceV) (shs : List (PendingShape v.event)) :
-    Except Refusal (ServiceEnv L v shs) := do
+    Except EncodeGap (ServiceEnv L v shs) := do
   pure { toStepEnv := ← StepEnv.of L shs, machines := ← machineEnvs L v.machines }
 
 end Tazuna.Smt

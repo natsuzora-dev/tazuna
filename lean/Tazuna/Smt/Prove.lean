@@ -229,15 +229,15 @@ def stateWidth (v : ServiceV) : Nat := (stateTys v (shapes v)).length
 theorem stateWidth_eq (v : ServiceV) : stateWidth v = 5 + v.machines.length := by
   simp [stateWidth, stateTys]; omega
 
-/-- The refusal of a lookup that needs a value term of the type `t` (its well-formedness, its names): the limit that
+/-- The gap of a lookup that needs a value term of the type `t` (its well-formedness, its names): the limit that
 it has none where `t` holds a function, a type variable or a structure value, or a table whose key is no plain value;
 else a gap. -/
-def lacksData (t : Ty) : Refusal :=
-  if !t.embeddable then .limit (.unsortable t) else if !t.plainKeys then .limit (.tableKey t) else .layout (.type t)
+def lacksData (t : Ty) : EncodeGap :=
+  if !t.embeddable then .unencodable (.unsortable t) else if !t.plainKeys then .unencodable (.tableKey t) else .layout (.type t)
 
-/-- The refusal of a lookup over values of the types `ts`: the first one's that has no term (`lacksData`), else a
+/-- The gap of a lookup over values of the types `ts`: the first one's that has no term (`lacksData`), else a
 gap. -/
-def lacksDatas (ts : List Ty) : Refusal :=
+def lacksDatas (ts : List Ty) : EncodeGap :=
   match ts.find? fun t => !(t.embeddable && t.plainKeys) with
   | some t => lacksData t
   | none => .layout (.type (.tuple ts))
@@ -268,7 +268,7 @@ structure StateContext where
 section
 variable (L : Layout) (v : ServiceV)
 
-def stateContext (S : SymState v) : Except Refusal StateContext := do
+def stateContext (S : SymState v) : Except EncodeGap StateContext := do
   let wf ← need (.layout (.type v.records)) (S.wf L (shapes v))
   let below ← pendingBelowT L (shapes v) S.pending S.nextId
   let names ← need (.layout (.type v.records)) (namesStateT L S)
@@ -312,7 +312,7 @@ structure StepAsk (v : ServiceV) (k : StepKind) where
   held : Term
   script : List Term → TypedScript
 
-def stepAsk (inp : SymInput v (shapes v) senv.nT) : Except Refusal (StepAsk v inp.stepKind) := do
+def stepAsk (inp : SymInput v (shapes v) senv.nT) : Except EncodeGap (StepAsk v inp.stepKind) := do
   let S : SymState v := SymState.vars 0
   let t ← encodeStep L T P v senv S inp
   let ctx ← stateContext L v S
@@ -340,7 +340,7 @@ kinds its cascade can queue and the cascade bound) a step question that the step
 is unsat, no state of that shape with its invariants holding has a step of the kind that breaks the target. Which
 targets get a question is read off the step's structure; a goal false by its terms only marks its question decided. -/
 def questions (inp : SymInput v (shapes v) senv.nT) :
-    Except Refusal (List FaultTarget × List (Question v (shapes v) senv.nT)) := do
+    Except EncodeGap (List FaultTarget × List (Question v (shapes v) senv.nT)) := do
   let a ← stepAsk L T P v senv inp
   let cmd := inp.command?
   let targets := dedupBy (· == ·) (a.t.out.targets cmd)
@@ -370,7 +370,7 @@ theorem questions_decided {inp : SymInput v (shapes v) senv.nT} {gs : List Fault
       exact .inr (by simp)
     · simp [Holds, Term.const?_denote M _ hw, hwf]
 
-theorem mapM_need {α : Type} {w : Ty → Refusal} {f : Ty → Option α} : {tys : List Ty} → {xs : List α} →
+theorem mapM_need {α : Type} {w : Ty → EncodeGap} {f : Ty → Option α} : {tys : List Ty} → {xs : List α} →
     tys.mapM (fun t => need (w t) (f t)) = .ok xs → tys.mapM f = some xs
   | [], xs, h => by simp only [List.mapM_nil] at h ⊢; cases pure_ok.1 h; rfl
   | t :: tys, xs, h => by

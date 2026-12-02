@@ -62,13 +62,13 @@ def DeclaredV.Reach {r e c : Ty} : DeclaredV r e c → Prop
   | _ => True
 
 /-- A machine's timers, if it has them, keep a `due` that is a record of `P`. -/
-def TimerV.Reach {k s r : Ty} (x : Option (TimerV k s r)) : Prop := ∀ t ∈ x, t.due.asSite ∈ P
+def TimersV.Reach {k s r : Ty} (x : Option (TimersV k s r)) : Prop := ∀ t ∈ x, t.due.asSite ∈ P
 
 structure MachineV.Reach {r e : Ty} (m : MachineV r e) : Prop where
   effect : m.effect.Reach P
   instances : m.instances.asSite ∈ P
   on : m.on.asSite ∈ P
-  timer : TimerV.Reach P m.timer
+  timer : TimersV.Reach P m.timers
   invariants : m.invariants.asSite ∈ P
 
 def ReactionV.Reach {r e : Ty} (x : ReactionV r e) : Prop := x.react.Reach P
@@ -114,12 +114,12 @@ def Reach : (t : Ty) → t.den → Prop
   | .dsl .declared [_, _, _], d => DeclaredV.Reach P d
   | .dsl .subscription [_], x => (x : SubscriptionDecl _).wrap.asSite ∈ P
   | .dsl .response [_, _], r => (r : ResponseV _ _).after.asSite ∈ P ∧ r.then_.asSite ∈ P ∧ r.deadline.asSite ∈ P
-  | .dsl .create [_], x => (x : CreateV _).table.asSite ∈ P
-  | .dsl .scope _, sc => ∀ x ∈ (sc : ScopeV).creates, x.table.asSite ∈ P
-  | .dsl .model _, m => ∀ sc ∈ (m : ModelV).scopes, ∀ x ∈ sc.creates, x.table.asSite ∈ P
+  | .dsl .tableBound [_], x => (x : TableBoundV _).table.asSite ∈ P
+  | .dsl .scope _, sc => ∀ x ∈ (sc : ScopeV).tables, x.table.asSite ∈ P
+  | .dsl .model _, m => ∀ sc ∈ (m : ModelV).scopes, ∀ x ∈ sc.tables, x.table.asSite ∈ P
   | .dsl .machine [_, _, _, _], m => MachineV.Reach P m.1
   | .dsl .anyMachine [_, _], m => MachineV.Reach P m
-  | .dsl .machineTimer [_, _, _], x => TimerV.Reach P x
+  | .dsl .timers [_, _, _], x => TimersV.Reach P x
   | .dsl .reaction [_, _], x => ReactionV.Reach P x
   | .dsl .service [_], v => ServiceDecl.Reach P v.1
   | .dsl .anyService _, v => ServiceDecl.Reach P v
@@ -360,11 +360,11 @@ theorem Prim.reach (p : Prim) (args : List Ty) (h : p.ok args = true) : Reach P 
   case machine =>
     rintro ⟨name, inst, init, on, tm, eff, inv, ⟨⟩⟩ ⟨-, hi, -, ho, ht, he, hv, -⟩
     exact ⟨he, hi, ho, ht, hv⟩
-  case timer =>
+  case timers =>
     rintro ⟨f, fir, ⟨⟩⟩ ⟨hf, -, -⟩ t ht
     obtain rfl := Option.some.inj ht
     exact hf
-  case noTimer => intro _ _ t ht; cases ht
+  case noTimers => intro _ _ t ht; cases ht
   case eraseMachine => rintro ⟨m, ⟨⟩⟩ ⟨hm, -⟩; exact hm
   case eraseService => rintro ⟨v, ⟨⟩⟩ ⟨hv, -⟩; exact hv
   case reaction =>
@@ -373,14 +373,14 @@ theorem Prim.reach (p : Prim) (args : List Ty) (h : p.ok args = true) : Reach P 
   case response =>
     rintro ⟨name, after, then_, within, deadline, ⟨⟩⟩ ⟨-, ha, ht, -, hd, -⟩
     exact ⟨ha, ht, hd⟩
-  case create =>
+  case tableBound =>
     rintro ⟨table, atMost, ⟨⟩⟩ ⟨ht, -⟩
     exact ht
   case scope =>
-    rintro ⟨v, creates, items, steps, ex, ⟨⟩⟩ ⟨-, hc, -⟩
+    rintro ⟨v, tables, othersAtMost, steps, ex, ⟨⟩⟩ ⟨-, hc, -⟩
     exact hc
   case model =>
-    rintro ⟨rlimit, budgets, scopes, ⟨⟩⟩ ⟨-, -, hc, -⟩
+    rintro ⟨resourceLimit, budgets, scopes, ⟨⟩⟩ ⟨-, -, hc, -⟩
     exact hc
   case command =>
     rintro ⟨name, callers, accepts, decide, ensures, ⟨⟩⟩ ⟨-, -, ha, hd, he, -⟩

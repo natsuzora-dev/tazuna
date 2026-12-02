@@ -54,7 +54,7 @@ def funTerm {t : Ty} (f : Fun t) : Erl := .tuple [siteTerm f.source.site, Ty.ter
 
 def wireTerm (w : WireVal) : Erl := .tuple [Ty.term w.1, Ty.canonBy σ 0 w.1 w.2]
 
-def senderTerm : Sender → Erl
+def requesterTerm : Requester → Erl
   | .machine n k => .tuple [.bin n, wireTerm σ k]
   | .reaction n => .tuple [.bin n]
 
@@ -79,7 +79,7 @@ by `fn`, and every multiset as a sorted list. -/
 def accTerm (a : Acc v) : Erl :=
   .tuple [Ty.canonBy σ 0 v.records a.state.records, .list (machinesTerm σ a.state.machines),
     .list (Erl.sort (a.state.pending.map fun p =>
-      .tuple [.int (τ p.id), senderTerm σ p.sender, .bin p.external, requestTerm σ fn p.request])),
+      .tuple [.int (τ p.id), requesterTerm σ p.requester, .bin p.external, requestTerm σ fn p.request])),
     .int a.state.now, .int a.state.fresh, .int a.state.nextId,
     .list (Erl.sort (a.events.map (Ty.canonBy σ 0 v.event))),
     .list (Erl.sort (a.out.map fun o => .tuple [.int (τ o.id), .bin o.external, .bin o.name, wireTerm σ o.input])),
@@ -202,13 +202,13 @@ theorem accTerm_rel {R : Ren} {σ σ' τ τ' : Nat → Nat} (hσ : ∀ {c c'}, R
     accTerm σ' τ' (funTerm σ') a = accTerm σ τ (funTerm σ) b := by
   obtain ⟨⟨hrec, hmach, hpend, hnow, -, -⟩, hev, hout, -, -, hown⟩ := h
   have hp := Multi.sort_map (g := fun p : Pending v.event =>
-      Erl.tuple [.int (τ p.id), senderTerm σ p.sender, .bin p.external, requestTerm σ (funTerm σ) p.request])
+      Erl.tuple [.int (τ p.id), requesterTerm σ p.requester, .bin p.external, requestTerm σ (funTerm σ) p.request])
     (f := fun p : Pending v.event =>
-      Erl.tuple [.int (τ' p.id), senderTerm σ' p.sender, .bin p.external, requestTerm σ' (funTerm σ') p.request])
+      Erl.tuple [.int (τ' p.id), requesterTerm σ' p.requester, .bin p.external, requestTerm σ' (funTerm σ') p.request])
     (fun ⟨_, ps, _, pr⟩ ⟨_, qs, _, qr⟩ ⟨hi, hs, hx, hr⟩ => by
-      have hs' : senderTerm σ' ps = senderTerm σ qs := by
+      have hs' : requesterTerm σ' ps = requesterTerm σ qs := by
         cases hs with
-        | machine n hk => simp only [senderTerm, wireTerm_rel hσ h0 hk]
+        | machine n hk => simp only [requesterTerm, wireTerm_rel hσ h0 hk]
         | reaction n => rfl
       have hr' : requestTerm σ' (funTerm σ') pr = requestTerm σ (funTerm σ) qr := by
         cases hr with

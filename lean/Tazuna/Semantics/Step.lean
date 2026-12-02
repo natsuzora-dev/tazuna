@@ -45,7 +45,7 @@ abbrev Bag (α : Type) := List α
 /-- A request sent and not yet answered, to the external that lists what it asks for. -/
 structure Pending (e : Ty) where
   id : Nat
-  sender : Sender
+  requester : Requester
   external : String
   request : RequestV e
 
@@ -194,8 +194,8 @@ def timerVal {st : Ty} : (Ty.option (Ty.timer st)).den0 → Option (Int × st.de
 
 /-- The timer `due` gives at a timer context; none for a machine without timers. -/
 def _root_.Tazuna.Ir.MachineV.timerFn {r e : Ty} (m : MachineV r e) :
-    (Ty.fn [Ty.timerCtx r m.key m.state] (Ty.option (Ty.timer m.state))).den0 :=
-  match m.timer with
+    (Ty.fn [Ty.timerContext r m.key m.state] (Ty.option (Ty.timer m.state))).den0 :=
+  match m.timers with
   | some t => t.due.fn
   | none => fun _ => .inr (.inl ())
 
@@ -211,7 +211,7 @@ abbrev timerOf {r e : Ty} {m : MachineV r e} (records : r.den0) (i : Instance m)
 
 /-- An instance entering `st`, and its effects. -/
 def enter {r e : Ty} (m : MachineV r e) (records : r.den0) (now : Int) (key : m.key.den0) (st : m.state.den0) :
-    Instance m × List (Sender × EffectV e) :=
+    Instance m × List (Requester × EffectV e) :=
   (⟨key, st⟩, (m.effectAt key st records now).map (.machine m.name ⟨m.key, key⟩, ·))
 
 variable (T : List TypeDecl)
@@ -219,7 +219,7 @@ variable (T : List TypeDecl)
 /-- How the instance of key `k` reacts to an event, given the instances before it: an instance with that key reacts
 with `on` (and may enter a state), and with none an instance starts at `initial`. -/
 def reactKey {r e : Ty} (m : MachineV r e) (insts : List (Instance m)) (records : r.den0) (now : Int) (ev : e.den0)
-    (k : m.key.den0) : Instance m × List (Sender × EffectV e) :=
+    (k : m.key.den0) : Instance m × List (Requester × EffectV e) :=
   match insts.find? ((Ty.semWith Dsl.base m.key).2 k ·.key) with
   | some i => match m.on.fn (.inl (records, i.key, i.state, now, ()), ev, ()) with
     | .inr (.inl (s, ())) => enter m records now i.key s
@@ -229,14 +229,14 @@ def reactKey {r e : Ty} (m : MachineV r e) (insts : List (Instance m)) (records 
 /-- A machine after an event: instances whose key left go, and each key `instances` lists reacts alone
 (`reactKey`), in the canonical order of the keys. The instances stay in that order, and so do their effects. -/
 def machineStep {r e : Ty} (records : r.den0) (now : Int) (ev : e.den0) (m : MachineV r e) (insts : List (Instance m)) :
-    List (Instance m) × List (Sender × EffectV e) :=
+    List (Instance m) × List (Requester × EffectV e) :=
   let keys := Ty.sortBy T m.key (dedupBy (Ty.semWith Dsl.base m.key).2 (m.instances.fn (records, ())))
   let rs := keys.map (reactKey m insts records now ev)
   (rs.map (·.1), rs.flatMap (·.2))
 
 /-- Every machine after an event, in order, and the effects they start, in that order. -/
 def reactMachines {r e : Ty} (records : r.den0) (now : Int) (ev : e.den0) :
-    {ms : List (MachineV r e)} → Machines ms → Machines ms × List (Sender × EffectV e)
+    {ms : List (MachineV r e)} → Machines ms → Machines ms × List (Requester × EffectV e)
   | _, .nil => (.nil, [])
   | _, .cons insts rest =>
     let x := machineStep T records now ev _ insts
@@ -244,7 +244,7 @@ def reactMachines {r e : Ty} (records : r.den0) (now : Int) (ev : e.den0) :
     (.cons x.1 y.1, x.2 ++ y.2)
 
 /-- One event: apply it, then let every machine and reaction react. -/
-def react (s : State v) (ev : v.event.den0) : State v × List (Sender × EffectV v.event) :=
+def react (s : State v) (ev : v.event.den0) : State v × List (Requester × EffectV v.event) :=
   let records := v.apply.fn (.inl (s.records, s.now, ()), ev, ())
   let x := reactMachines T records s.now ev s.machines
   let effs := x.2 ++ v.reactions.flatMap fun x => (x.effectsAt ev records s.now).map (.reaction x.name, ·)
@@ -283,7 +283,7 @@ def _root_.Tazuna.Ir.EffectV.isRequest {e : Ty} : EffectV e → Bool
   | .own _ => false
 
 /-- Starts effects in order: a request to an external goes out with a fresh wire id; an own command or query waits. -/
-def start (a : Acc v) (effs : List (Sender × EffectV v.event)) : Except Fault (Acc v) :=
+def start (a : Acc v) (effs : List (Requester × EffectV v.event)) : Except Fault (Acc v) :=
   effs.foldlM (fun a (snd, eff) => match eff with
     | .request r => match r.ownerIn v.declared with
       | none => .error (.invalidEffect r.name .undeclared)
@@ -306,11 +306,11 @@ def outside {c : Ty} (x : c.den0) : (Ty.origin c).den0 := .inl (x, ())
 def own {c : Ty} : (Ty.origin c).den0 := .inr (.inl ())
 
 def ctx {r i c : Ty} (s : State v) (records : r.den0) (caller : (Ty.origin c).den0) (input : i.den0) :
-    (Ty.ctx r c i).den0 :=
+    (Ty.commandContext r c i).den0 :=
   .inl (records, caller, input, s.now, s.fresh, ())
 
-def queryCtx {r i c : Ty} (s : State v) (records : r.den0) (caller : (Ty.origin c).den0) (input : i.den0) :
-    (Ty.queryCtx r c i).den0 :=
+def queryContext {r i c : Ty} (s : State v) (records : r.den0) (caller : (Ty.origin c).den0) (input : i.den0) :
+    (Ty.queryContext r c i).den0 :=
   .inl (records, caller, input, s.now, ())
 
 /-- Why a request is Invalid, if it is: an origin it does not list, or the input's broken `accepts` rules. -/
@@ -354,7 +354,7 @@ def execQuery (s : State v) (x : QueryV v.records v.caller) (caller : (Ty.origin
     Except Inadmissible x.output.den0 :=
   match admit x.callers x.accepts caller input with
   | some w => .error w
-  | none => .ok (x.resolve.fn (queryCtx s s.records caller input, ()))
+  | none => .ok (x.resolve.fn (queryContext s s.records caller input, ()))
 
 /-- Runs an own command as an internal step: its answer's events are applied after it runs. -/
 def runCommand (a : Acc v) (x : CommandV v.records v.event v.caller) (caller : (Ty.origin v.caller).den0)
@@ -502,7 +502,7 @@ def TimerRef.sel {v : ServiceV} : Option (TimerRef v) → Sel v.machines
 /-- The instance of key `k` fires where its timer is due at `now`: it enters the state its timer names. None where no
 instance has the key or its timer is not due. -/
 def fireKey {r e : Ty} (m : MachineV r e) (records : r.den0) (now : Int) (k : m.key.den0) :
-    List (Instance m) → Option (List (Instance m) × List (Sender × EffectV e))
+    List (Instance m) → Option (List (Instance m) × List (Requester × EffectV e))
   | [] => Option.none
   | i :: is =>
     if (Ty.semWith Dsl.base m.key).2 k i.key then
@@ -514,13 +514,13 @@ def fireKey {r e : Ty} (m : MachineV r e) (records : r.den0) (now : Int) (k : m.
 
 /-- A machine fires the instance of the key it is given, if any. -/
 def fireOne {r e : Ty} (m : MachineV r e) (records : r.den0) (now : Int) :
-    Option m.key.den0 → List (Instance m) → Option (List (Instance m) × List (Sender × EffectV e))
+    Option m.key.den0 → List (Instance m) → Option (List (Instance m) × List (Requester × EffectV e))
   | Option.none, insts => some (insts, [])
   | some k, insts => fireKey m records now k insts
 
 /-- Each machine fires the instance its key names, if any; none where a named instance's timer is not due. -/
 def fireSel {r e : Ty} (records : r.den0) (now : Int) :
-    {ms : List (MachineV r e)} → Sel ms → Machines ms → Option (Machines ms × List (Sender × EffectV e))
+    {ms : List (MachineV r e)} → Sel ms → Machines ms → Option (Machines ms × List (Requester × EffectV e))
   | _, .nil, .nil => some (.nil, [])
   | _, .cons k ks, .cons insts rest =>
     (fireOne _ records now k insts).bind fun x =>
@@ -560,7 +560,7 @@ theorem clockRefusal_none {s : State v} {time : Int} :
 /-- Fires the timer a clock line names, if any. A timer is read off the records and the instance's state, so one whose
 deadline a step left in the past is due at every later clock line until one names it. None where the instance the
 line names has no timer due at the state's time. -/
-def fire (s : State v) (t : Option (TimerRef v)) : Option (State v × List (Sender × EffectV v.event)) :=
+def fire (s : State v) (t : Option (TimerRef v)) : Option (State v × List (Requester × EffectV v.event)) :=
   (fireSel s.records s.now (TimerRef.sel t) s.machines).map fun x => ({ s with machines := x.1 }, x.2)
 
 /-- How a step ended before any cascade: a query's answer, a command's rejection or own fault, an Invalid request

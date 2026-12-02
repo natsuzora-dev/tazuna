@@ -745,8 +745,8 @@ theorem unrollOne_covers (hL : SortedLayout L) (goal : StepGoal v senv.nT) (S : 
         obtain ⟨c, hc'⟩ := hmem (1, fun b => .clock (.var b) none) (by simp [unrollKinds])
         exact ⟨_, hc', rfl, hone _ rfl (by simp) (by simp)⟩
       | some t =>
-        have htm : (v.machines.get t.machine).timer.isSome = true := by
-          cases hm : (v.machines.get t.machine).timer with
+        have htm : (v.machines.get t.machine).timers.isSome = true := by
+          cases hm : (v.machines.get t.machine).timers with
           | none =>
             obtain ⟨w, hst⟩ := Step.step_untimed T s time t hm
             exact absurd (by rw [hst]) (hnu w)

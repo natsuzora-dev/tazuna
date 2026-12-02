@@ -62,7 +62,7 @@ theorem mem_flatMap_of_forall2 {α β γ : Type} {R : α → β → Prop} {g : �
       · exact .inl ((hu _ _ _ hr h1).1 hc)
       · exact .inr ⟨a', ha', b', hr, hc⟩
 
-theorem writes_one {ds : List (String × ExternalDeclaredV)} {x : (Sender × EffectV e) × Nat} {p p' : Step.Pending e}
+theorem writes_one {ds : List (String × ExternalDeclaredV)} {x : (Requester × EffectV e) × Nat} {p p' : Step.Pending e}
     (h : Step.Writes ds x p) (h' : Step.Writes ds x p') : p = p' := by
   obtain ⟨r, o, h1, h2, rfl⟩ := h
   obtain ⟨r', o', h1', h2', rfl⟩ := h'
@@ -131,7 +131,7 @@ where
 
 /-- The news slots' positions are exactly the ids of the inputs of the requests the step writes for them. -/
 theorem news_exact {shs : List (PendingShape e)} {ds : List (String × ExternalDeclaredV)}
-    {news : List PendingSlot} {effs : List (Sender × EffectV e)} {n0 : Nat} {written : List (Step.Pending e)}
+    {news : List PendingSlot} {effs : List (Requester × EffectV e)} {n0 : Nat} {written : List (Step.Pending e)}
     (hn : NewsRel M L shs ds news effs n0) (hw : Forall2 (Step.Writes ds) (effs.zipIdx n0) written) :
     IdsExact M L (newsIdsT L shs news) (linesIds T written) := by
   obtain ⟨sv, zs, hS, -, hh, xs, hp, hq⟩ := hn
@@ -158,7 +158,7 @@ theorem news_exact {shs : List (PendingShape e)} {ds : List (String × ExternalD
         match h : occupied sv, hh with
         | o :: os, ⟨⟨zk, zv, _, _, dP, nP, hf', _⟩, _⟩ => exact absurd (hf.symm.trans hf') (by simp)
   refine hex.congr fun i => ?_
-  have hu : ∀ (x : (Sender × EffectV e) × Nat) (p p' : Step.Pending e), Step.Writes ds x p → Step.Writes ds x p' →
+  have hu : ∀ (x : (Requester × EffectV e) × Nat) (p p' : Step.Pending e), Step.Writes ds x p → Step.Writes ds x p' →
       (i ∈ Ir.idsOf T p.request.input p.request.value ↔ i ∈ Ir.idsOf T p'.request.input p'.request.value) :=
     fun x p p' h h' => by rw [writes_one h h']
   rw [mem_flatMap_of_forall2 (R := fun x z => Step.Writes ds x (pendingOf shs z.1 z.2))

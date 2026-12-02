@@ -110,7 +110,7 @@ section
 variable (L : Layout) {v : ServiceV} {n : Nat}
 
 /-- Every name the input's terms carry was made below the counter `fresh` or is from outside (`Input.Valid`). -/
-def SymInput.validT (fresh : Term) : SymInput v (shapes v) n → Except Refusal Term
+def SymInput.validT (fresh : Term) : SymInput v (shapes v) n → Except EncodeGap Term
   | .command i caller input => do
     let c ← need (lacksData v.caller) (namesT L fresh v.caller caller)
     let x ← need (lacksData (v.commands.get i).input) (namesT L fresh (v.commands.get i).input input)
@@ -169,7 +169,7 @@ structure UnrollBase (v : ServiceV) (n : Nat) where
   vars : List Srt
   asserts : List Term
   steps : List (UnrollStep v n)
-  refused : List (SymInput v (shapes v) n × Refusal)
+  refused : List (SymInput v (shapes v) n × EncodeGap)
   last : SymState v
 
 /-- The script of the run alone; `withGoal`'s script is it with the goal's assertion added. -/
@@ -233,7 +233,7 @@ structure StepPart (v : ServiceV) (n : Nat) where
   tys : List Ty
   asserts : List Term
   step : UnrollStep v n
-  refused : List (SymInput v (shapes v) n × Refusal)
+  refused : List (SymInput v (shapes v) n × EncodeGap)
   next : Nat
 
 /-- What some steps add to an unrolled run: the types of their constants, their assertions, the steps, the input
@@ -242,7 +242,7 @@ structure UnrollPart (v : ServiceV) (n : Nat) where
   tys : List Ty
   asserts : List Term
   steps : List (UnrollStep v n)
-  refused : List (SymInput v (shapes v) n × Refusal)
+  refused : List (SymInput v (shapes v) n × EncodeGap)
   last : SymState v
 
 section
@@ -251,9 +251,9 @@ variable (L : Layout) (T : List TypeDecl) (P : List AnySite) (v : ServiceV) (sen
 /-- What one input kind adds to a step of an unrolled run from `S` with the selector `sel`, after the steps whose out
 lines show `shown`: the kind and the condition that it is the one taken (`picks`), the assertion that where it is taken
 its step from `S` holds with a well-formed input of valid names whose made ids are shown, stays within the slots and
-meets `goal`, and the state its step leaves; or the refusal of its encoding. -/
+meets `goal`, and the state its step leaves; or the gap of its encoding. -/
 def unrollKind (goal : StepGoal v senv.nT) (S : SymState v) (shown : List (Term × Term)) (sel : Term)
-    (inp : SymInput v (shapes v) senv.nT) : Except (SymInput v (shapes v) senv.nT × Refusal) (KindPart v senv.nT) :=
+    (inp : SymInput v (shapes v) senv.nT) : Except (SymInput v (shapes v) senv.nT × EncodeGap) (KindPart v senv.nT) :=
   match encodeStep L T P v senv S inp, inp.validT L S.fresh, need (lacksDatas inp.dataTys) (inp.wf L) with
   | .ok t, .ok valid, .ok wf =>
     let picks := selectsT sel ⟨inp, t⟩
@@ -293,15 +293,15 @@ def unrollSteps (S : SymState v) (shown : List (Term × Term)) (i b : Nat) :
     ⟨o.tys ++ r.tys, o.asserts ++ r.asserts, o.step :: r.steps, o.refused ++ r.refused, r.last⟩
 
 /-- The run of no step: the initial state as constants, and the layout's datatypes. -/
-def initBase : Except Refusal (UnrollBase v senv.nT) := do
+def initBase : Except EncodeGap (UnrollBase v senv.nT) := do
   -- The initial records have a term where they fit the slots (`embedV`); else a bound is below them.
   let S0 ← need (if (embedV L v.records (Ty.up _ v.records_data v.init)).isSome then .layout (.type v.records)
-    else .limit (.slots v.records)) (initState L v)
+    else .unencodable (.slots v.records)) (initState L v)
   let dts ← need (.layout (.type v.records)) L.datatypes?
   pure ⟨dts, [], [], [], [], [], S0⟩
 
 /-- The run `B` with one step per pick of `fs` after its steps, from the state its last step leaves. -/
-def extendBase (B : UnrollBase v senv.nT) (fs : List (Option (PickKind v))) : Except Refusal (UnrollBase v senv.nT) := do
+def extendBase (B : UnrollBase v senv.nT) (fs : List (Option (PickKind v))) : Except EncodeGap (UnrollBase v senv.nT) := do
   let r := unrollSteps L T P v senv B.last (B.steps.flatMap (·.shows)) B.steps.length B.tys.length fs
   let vars ← r.tys.mapM fun ty => need (lacks ty) (L.srt? ty)
   pure ⟨B.datatypes, B.tys ++ r.tys, B.vars ++ vars, B.asserts ++ r.asserts, B.steps ++ r.steps, B.refused ++ r.refused,
@@ -309,7 +309,7 @@ def extendBase (B : UnrollBase v senv.nT) (fs : List (Option (PickKind v))) : Ex
 
 /-- The runs of one input per pick of `fs` from the initial state, before a goal: what every goal on those steps
 shares. -/
-def unrollBase (fs : List (Option (PickKind v))) : Except Refusal (UnrollBase v senv.nT) := do
+def unrollBase (fs : List (Option (PickKind v))) : Except EncodeGap (UnrollBase v senv.nT) := do
   extendBase L T P v senv (← initBase L v senv) fs
 
 /-- The run of no step starts at the initial state. -/

@@ -99,7 +99,7 @@ theorem init_keys (hord : ∀ m ∈ v.machines, m.key.ordered T = true)
   simp [State.init, MachineV.keysAt, hidle m hm, dedupBy, Ty.sortBy]
 
 /-- Starting effects changes neither the records nor the instances. -/
-theorem start_keeps (a : Acc v) (effs : List (Sender × EffectV v.event)) {a' : Acc v} (h : start a effs = .ok a') :
+theorem start_keeps (a : Acc v) (effs : List (Requester × EffectV v.event)) {a' : Acc v} (h : start a effs = .ok a') :
     a'.state.records = a.state.records ∧ a'.state.machines = a.state.machines := by
   induction effs generalizing a with
   | nil => simp only [start, List.foldlM_nil, pure, Except.pure, Except.ok.injEq] at h; rw [h]; exact ⟨rfl, rfl⟩
@@ -119,10 +119,10 @@ theorem start_keeps (a : Acc v) (effs : List (Sender × EffectV v.event)) {a' : 
         · intro h1; cases h1; exact ⟨rfl, rfl⟩
       | own => intro h1; cases h1; exact ⟨rfl, rfl⟩
 
-theorem start_records (a : Acc v) (effs : List (Sender × EffectV v.event)) {a' : Acc v} (h : start a effs = .ok a') :
+theorem start_records (a : Acc v) (effs : List (Requester × EffectV v.event)) {a' : Acc v} (h : start a effs = .ok a') :
     a'.state.records = a.state.records := (start_keeps a effs h).1
 
-theorem start_machines (a : Acc v) (effs : List (Sender × EffectV v.event)) {a' : Acc v} (h : start a effs = .ok a') :
+theorem start_machines (a : Acc v) (effs : List (Requester × EffectV v.event)) {a' : Acc v} (h : start a effs = .ok a') :
     a'.state.machines = a.state.machines := (start_keeps a effs h).2
 
 theorem react_keys (s : State v) (ev : v.event.den0) (hs : KeysOk T s) : KeysOk T (react T s ev).1 := by
@@ -217,7 +217,7 @@ theorem finish_keys (s0 : State v) (hs : KeysOk T s0) (x : Except Fault (Acc v))
         exact settle_keeps T (fun a => KeysOk T a.state)
           (fun a eff rest _ ha b h => runOwn_keys T { a with own := rest } ha eff h) _ a0 (hx a0 rfl) _ ha
 
-theorem fire_keys (s : State v) (hs : KeysOk T s) (t : Option (TimerRef v)) {r : State v × List (Sender × EffectV v.event)} :
+theorem fire_keys (s : State v) (hs : KeysOk T s) (t : Option (TimerRef v)) {r : State v × List (Requester × EffectV v.event)} :
     fire s t = some r → KeysOk T r.1 := by
   intro h
   obtain ⟨x, hx, rfl⟩ := Option.map_eq_some_iff.1 h

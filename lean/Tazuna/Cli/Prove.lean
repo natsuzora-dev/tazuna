@@ -100,7 +100,7 @@ inductive Report where
   /-- Whether a state of the right shape has a step of the kind that makes the functions of the response `target`
   miss their slots, as its bound question answered. -/
   | respBound (service : String) (step : LineStep) (target : Target) (reached : Bool)
-  /-- No verdict: the solver's, or a refusal of the encoding. -/
+  /-- No verdict: the solver's, or a gap of the encoding. -/
   | undecided (kind : Kind) (service : String) (step : LineStep) (target : Option Target) (fields : List (String × Json))
 
 /-- A line of the report in its place: known at once, or the answer to a question about the service's target (none:
@@ -289,12 +289,12 @@ def ownName (info : List (SiteId × Content.Info)) (owns : List OwnKey) (key : O
 
 -- A pending shape's `on_answer` is a send's, and `Content.sites` reads every send of the program.
 set_option linter.tazuna.silentDefault false in
-/-- An answer shape's name: its request and sender, the literal parts of the request's payload as an own kind's label
+/-- An answer shape's name: its request and requester, the literal parts of the request's payload as an own kind's label
 (`ownName`), and where shapes of other content share those, the abbreviated digest of its send's content. -/
 def answerName (info : List (SiteId × Content.Info)) {e : Ty} (shs : List (PendingShape e)) (k : Fin shs.length) :
     String :=
   let base (sh : PendingShape e) : String :=
-    s!"answer {sh.external}.{sh.name} to {senderText sh.sender} {((info.lookup sh.onAnswer.site).map (·.label)).getD "(_)"}"
+    s!"answer {sh.external}.{sh.name} to {requesterText sh.requester} {((info.lookup sh.onAnswer.site).map (·.label)).getD "(_)"}"
   let dig (sh : PendingShape e) : String := ((info.lookup sh.onAnswer.site).map (·.digest)).getD ""
   let others := ((shs.filter fun o => base o == base shs[k]).map dig).filter (· != dig shs[k])
   if others.isEmpty then base shs[k] else s!"{base shs[k]} ~{abbrevDigest (dig shs[k]) others}"
@@ -356,10 +356,10 @@ def commuteReport (L : Layout) (k1 k2 : OwnPlace L v.event) (g : Target) (step :
     -- Unreachable while the solver answers as SMT-LIB says (`commute_decode`).
     | _, _, _ => .error s!"a model of {step.text} does not decode"
 
-/-- The line of a refused encoding of the step's questions about `g` (none: all of the step's): undecided where the
-refusal is the spec's, else an engine bug. -/
-def refusedItems (L : Layout) (step : LineStep) (g : Option Target) (r : Refused) : Except String (List Item) :=
-  match refusedLine c.T L r with
+/-- The line of an encoding gap of the step's questions about `g` (none: all of the step's): undecided where the
+gap is the spec's, else an engine bug. -/
+def gapItems (L : Layout) (step : LineStep) (g : Option Target) (r : ReportedGap) : Except String (List Item) :=
+  match gapLine c.T L r with
   | .ok (k, fields) => .ok [.ready (.undecided k v.name step g fields)]
   | .error m => .error s!"service {v.name}, {step.text}: {m}"
 
@@ -367,10 +367,10 @@ def refusedItems (L : Layout) (step : LineStep) (g : Option Target) (r : Refused
 bound question and its target question where `--only` keeps the target, else the target skipped; `place` tells the
 family apart where `step` may not, for the questions' names. -/
 def familyItems (L : Layout) (only : String → Bool) (g : Target) (step : LineStep) (place : String)
-    (built : Except Refused (TypedScript × TypedScript)) (report : Smt.Answer → Except String Report)
+    (built : Except ReportedGap (TypedScript × TypedScript)) (report : Smt.Answer → Except String Report)
     (targetUnsat : Bool := false) : Except String (List Item) :=
   match built with
-  | .error r => refusedItems c v L step (some g) r
+  | .error r => gapItems c v L step (some g) r
   | .ok (bq, tq) => .ok (if only (v.name ++ "/" ++ g.text ++ "/" ++ step.text) then
       [.ask v.name none ⟨["bound", v.name, g.text, place], bq.script, boundReport v.name step⟩,
         if targetUnsat then .ready (.unsat v.name step (some g))
@@ -417,12 +417,12 @@ def serviceItems (sv : CheckedService c) (only : String → Bool) : Except Strin
                 respBoundReport v.name step g⟩,
               .ask v.name (some g) ⟨["response", v.name, g.text, inp.place an], tq.script,
                 respReport c v L senv sv.callerData resp step inp⟩]
-          | .error r => items := items ++ (← refusedItems c v L step (some g) r)
+          | .error r => items := items ++ (← gapItems c v L step (some g) r)
         else items := items ++ [.skipped v.name step g]
     match Sound.get (questions L c.T c.P v senv inp) (questions_ofService sv.mem c.T senv inp (proveInputs_sub hinp)) with
     | .error r =>
       refused := refused ++ [k]
-      items := items ++ (← refusedItems c v L step none r)
+      items := items ++ (← gapItems c v L step none r)
     | .ok ⟨(gs, qs), _⟩ =>
       for g in gs do
         unless named.contains g do named := named ++ [g]
@@ -632,7 +632,7 @@ def proveStage (cm : CheckedModel) (name : String) (opts : Options) (runStop : R
   let c := cm.checked
   let model := cm.model
   let rm : RunModel := ⟨name, model⟩
-  let solver := { (← Solver.find) with rlimit := model.rlimitNat, tally := some tally }.within runStop
+  let solver := { (← Solver.find) with resourceLimit := model.resourceLimitNat, tally := some tally }.within runStop
   -- The engine's own digest names this build in the direct keys; it is read while the questions are built.
   let engine ← IO.asTask (prio := .dedicated) do return Sha256.hex (← IO.FS.readBinFile (← IO.appPath))
   let z3 ← IO.asTask (prio := .dedicated) solver.digest
@@ -750,7 +750,7 @@ def proveStage (cm : CheckedModel) (name : String) (opts : Options) (runStop : R
             | _ => none
         some { bound, about }
     let statuses := (List.range sc.kinds).map kindStatus
-    -- A kind's bound question or refused encoding with no answer leaves every verdict that reads it undecided.
+    -- A kind's bound question or encoding gap with no answer leaves every verdict that reads it undecided.
     let boundOpen := rs.any fun
       | .undecided _ _ st none _ => st.index?.isSome
       | _ => false
@@ -763,7 +763,7 @@ def proveStage (cm : CheckedModel) (name : String) (opts : Options) (runStop : R
       | .respBound _ _ t' reached => reached && t' == t
       | .undecided _ _ _ (some t') _ => t' == t
       | _ => false
-    -- Each input kind's statuses about the response `t` (`responseVerdict`); a refused encoding is no answer. Each
+    -- Each input kind's statuses about the response `t` (`responseVerdict`); an encoding gap is no answer. Each
     -- question gives one line, so a question with no line of its own kind is the one an undecided line answers.
     let respStatus (t : Target) (k : Nat) : RespStatus :=
       let here (r : Report) := (stepOf r).index? == some k

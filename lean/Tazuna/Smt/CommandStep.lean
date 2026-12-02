@@ -23,9 +23,9 @@ structure CommandEnv (v : ServiceV) (x : CommandV v.records v.event v.caller) wh
 
 /-- A command step's environment, with the codes' condition. -/
 def CommandEnv.of (L : Layout) (v : ServiceV) (x : CommandV v.records v.event v.caller) :
-    Except Refusal (CommandEnv v x × Term) := do
+    Except EncodeGap (CommandEnv v x × Term) := do
   let (cc, cx) ← CommandCode.of L x
-  let ks ← need (.limit (.slots v.caller)) (callerTerms L x.data.origin x.callers)
+  let ks ← need (.unencodable (.slots v.caller)) (callerTerms L x.data.origin x.callers)
   pure (⟨cc, ks⟩, cx)
 
 section
@@ -57,10 +57,10 @@ end only where `decide` accepted and `ensures` held. -/
 def encodeCommand (P : List AnySite) (live : Option (List SiteId)) (v : ServiceV) (shs : List (PendingShape v.event)) (senv : ServiceEnv L v shs)
     (x : CommandV v.records v.event v.caller) (ce : CommandEnv v x) (fin : ServiceCode v) (S : SymState v)
     (caller input : Term) :
-    Except Refusal (Encoded (CommandOut v)) := do
+    Except EncodeGap (Encoded (CommandOut v)) := do
   let origin ← outsideT L (c := v.caller) caller
   let (a, c1) ← encodeAdmit (c := Ty.origin v.caller) L ce.code.accepts ce.callers origin input
-  let cx ← encodeCtx L S.records S.now S.fresh origin input
+  let cx ← encodeContext L S.records S.now S.fresh origin input
   let (dc, cd) ← encodeDecide L T v shs senv x ce.code fin.apply cx S.now S.records S.machines S.nextId (.int 0)
   let ⟨fo, cf, cfx⟩ ← encodeFinish L T P live v shs senv fin.apply fin.invariants S.now (.add S.fresh (.int 1))
     S.pending dc.after
@@ -74,7 +74,7 @@ variable {v : ServiceV}
 /-- Whether what a command step does after `decide` fits, for what `decide` returned: what follows it
 (`decideFits`) and, on acceptance where `ensures`' rules hold, the step's end (`finishFits`). -/
 def decidedFits (S : Ty → Nat) (T : List TypeDecl) (shs : List (PendingShape v.event)) (s : State v)
-    (x : CommandV v.records v.event v.caller) (ctx : (Ty.ctx v.records v.caller x.input).den0) :
+    (x : CommandV v.records v.event v.caller) (ctx : (Ty.commandContext v.records v.caller x.input).den0) :
     (Ty.result (.list v.event) x.rejection).den0 → Prop
   | .inl (events, ()) =>
     decideFits S T s x ctx (.inl (events, ())) ∧
@@ -153,8 +153,8 @@ theorem command_encode {P : List AnySite} {v : ServiceV} (chk : Checked P T v)
   have hso := outsideT_rel ((v.commands.get i).data).caller ((v.commands.get i).data).origin hsc h0
   obtain ⟨hok, hbr⟩ := admit_rel ((v.commands.get i).data).input ((v.commands.get i).data).origin _
     ((v.commands.get i).data).accepts hcR.accepts _ hks (Step.outside caller) input hso hsi h1
-  have hcx := commandCtx_rel v.records_data ((v.commands.get i).data).input ((v.commands.get i).data).origin
-    ((v.commands.get i).data).ctx s (Step.outside caller) input hR.records hR.now hR.fresh hso hsi h1'
+  have hcx := commandContext_rel v.records_data ((v.commands.get i).data).input ((v.commands.get i).data).origin
+    ((v.commands.get i).data).context s (Step.outside caller) input hR.records hR.now hR.fresh hso hsi h1'
   let s1 : State v := { s with fresh := s.fresh + 1 }
   have hinv1 : Step.Inv P s1 := hsinv.congr rfl rfl
   have D := decide_encode chk hshs hshp x hcc hccx happ hca senv { state := s1 } ctx hcx hR.now hR.records hR.machines

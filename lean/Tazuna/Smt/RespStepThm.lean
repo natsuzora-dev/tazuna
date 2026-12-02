@@ -64,12 +64,12 @@ theorem pred2T_encode {e : Ty} (he : e.isData = true) (f : Fun (Ty.fn [e, e] Ty.
 
 /-- What `pred` says of an event term that denotes `ev`: its condition holds exactly when `F ev`, and then it holds
 exactly when `p ev`. -/
-def PredExact (M : Model) (L : Layout) (v : ServiceV) (pred : Term → Except Refusal (Term × Term))
+def PredExact (M : Model) (L : Layout) (v : ServiceV) (pred : Term → Except EncodeGap (Term × Term))
     (p : v.event.den0 → Bool) (F : v.event.den0 → Prop) : Prop :=
   ∀ a t c, pred a = .ok (t, c) → ∀ ev, RelV L v.event (Ty.up _ v.event_data ev) (a.denote M) →
     (Holds M c ↔ F ev) ∧ (Holds M c → (Holds M t ↔ p ev = true))
 
-theorem slotHitsT_iff {pred : Term → Except Refusal (Term × Term)} {p : v.event.den0 → Bool} {F : v.event.den0 → Prop}
+theorem slotHitsT_iff {pred : Term → Except EncodeGap (Term × Term)} {p : v.event.den0 → Bool} {F : v.event.den0 → Prop}
     (hp : PredExact M L v pred p F) : (S : List (Slot 1)) → (sv : List (Bool × List Val)) → (evs : List v.event.den0) →
     SlotsDen M S sv → Holds2 (EBag L v.event) (evs.map (Ty.up _ v.event_data)) sv → ∀ {h c : Term},
     slotHitsT pred S = .ok (h, c) → (Holds M c ↔ ∀ ev ∈ evs, F ev) ∧ (Holds M c → (Holds M h ↔ ∃ ev ∈ evs, p ev = true))
@@ -116,7 +116,7 @@ theorem events_nil {hc : v.caller.isData = true} {inp : SymInput v (shapes v) n}
   obtain ⟨fo, hfo, hre⟩ := (rel_end hx hrel hno).2 (.inl hne)
   exact h fo hfo hre
 
-theorem kindHitsT_iff {pred : Term → Except Refusal (Term × Term)} {p : v.event.den0 → Bool}
+theorem kindHitsT_iff {pred : Term → Except EncodeGap (Term × Term)} {p : v.event.den0 → Bool}
     {F : v.event.den0 → Prop} (hp : PredExact M L v pred p F) {hc : v.caller.isData = true}
     {inp : SymInput v (shapes v) n} {out : StepOut v inp.stepKind} {s : State v} {x : Input v} (hx : inp.decode M L hc = some x)
     (hrel : out.Rel M L T (shapes v) s x (step T v s x)) (hno : ∀ f, (step T v s x).outcome ≠ .fault f) {h c : Term}
@@ -203,7 +203,7 @@ theorem pred2T_sound {e : Ty} {f : Code (Ty.fn [e, e] Ty.bool)} (hf : CodeOk L P
     sound_bind (ofDataE_sound (P := P) (ds := ds) (H := H) ev he) fun _ hec =>
     sound_mono (apply_sound hf ⟨htc, hec, trivial⟩ avail_bool) fun _ _ => trivial
 
-variable {pred : Term → Except Refusal (Term × Term)} (hp : ∀ ev, Sound (fun _ => True) (pred ev))
+variable {pred : Term → Except EncodeGap (Term × Term)} (hp : ∀ ev, Sound (fun _ => True) (pred ev))
 include hp
 
 theorem slotHitsT_sound : (S : List (Slot 1)) → Sound (fun _ => True) (slotHitsT pred S)

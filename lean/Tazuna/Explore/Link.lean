@@ -43,7 +43,7 @@ end Inverse
 /-- What a pending request's key reads back from: the types of its values are comparable, and its kept functions
 are records of the sites `P` capturing values of comparable types. -/
 structure PendingKeyable (P : List AnySite) {e : Ty} (p : Pending e) : Prop where
-  sender : ∀ n t k, p.sender = .machine n ⟨t, k⟩ → t.comparable = true
+  requester : ∀ n t k, p.requester = .machine n ⟨t, k⟩ → t.comparable = true
   input : p.request.input.comparable = true
   ensures : ∀ f ∈ p.request.ensures.get?, f.asSite ∈ P ∧ (Ty.tuple f.Γ).comparable = true
   onAnswer : p.request.onAnswer.asSite ∈ P ∧ (Ty.tuple p.request.onAnswer.Γ).comparable = true
@@ -55,15 +55,15 @@ theorem embeddables_of_mem : {vs : List (List Ty)} → Ty.embeddabless vs = true
     · exact h.1
     · exact embeddables_of_mem h.2 fs hm
 
-theorem senderShape_comparable {n : String} {t : Ty} {k : t.den0} : {ks : List Ty} → (sd : SenderShape ks) →
-    (y : (Ty.tuple ks).den0) → (Ty.tuple ks).comparable = true → sd.sender y = .machine n ⟨t, k⟩ →
+theorem requesterShape_comparable {n : String} {t : Ty} {k : t.den0} : {ks : List Ty} → (sd : RequesterShape ks) →
+    (y : (Ty.tuple ks).den0) → (Ty.tuple ks).comparable = true → sd.requester y = .machine n ⟨t, k⟩ →
     t.comparable = true
   | _, .machine _ key, (_, ()), hc, h => by
-    simp only [SenderShape.sender, Sender.machine.injEq] at h
+    simp only [RequesterShape.requester, Requester.machine.injEq] at h
     obtain ⟨-, h⟩ := h
     cases h
     simpa [Ty.comparable, Ty.comparables] using hc
-  | _, .reaction _, (), _, h => by simp [SenderShape.sender] at h
+  | _, .reaction _, (), _, h => by simp [RequesterShape.requester] at h
 
 theorem ensuresFn_comparable {i o : Ty} {j : Option Ty} : (k : Ensures (fun t => (Γ : List Ty) × DataSite Γ t) i o j) →
     (env : (Ty.tuple k.capturedΓ).den0) → (Ty.tuple k.capturedΓ).comparable = true →
@@ -89,27 +89,27 @@ theorem keyable {P : List AnySite} {T : List TypeDecl} (chk : Ir.Checked P T v)
   have hc := Ir.comparables_of_embeddables _ (embeddables_of_mem hemb _ (List.mem_map_of_mem hsh))
   simp only [PendingShape.fields, RequestShape.fields, Ty.comparables, Bool.and_eq_true] at hc
   obtain ⟨hks, hin, hens', hans, -⟩ := hc
-  exact ⟨fun n t k hk => senderShape_comparable sh.sender _ hks hk, hin,
+  exact ⟨fun n t k hk => requesterShape_comparable sh.requester _ hks hk, hin,
     fun f hf => ⟨hens f hf, ensuresFn_comparable sh.ensures _ hens' f hf⟩, ⟨hon, hans⟩⟩
 
 section Read
 variable {σ σ' ω ω' : Nat → Nat} {δ δ' : Int} {A B W W' : Nat → Prop} {R : Ren}
 
-theorem senderKey_read (hR : ∀ c c', A c → B c' → σ c = σ' c' → R.ctr.rel c c')
-    (hsh : R.ctr.shift = (δ - δ')) {a b : Sender}
-    (ha : ∀ n t k, a = .machine n ⟨t, k⟩ → t.comparable = true) (hx : ∀ c ∈ senderCtrs a, A c)
-    (hy : ∀ c ∈ senderCtrs b, B c) (h : senderKey σ δ a = senderKey σ' δ' b) : Sender.Rel R.ctr a b := by
+theorem requesterKey_read (hR : ∀ c c', A c → B c' → σ c = σ' c' → R.ctr.rel c c')
+    (hsh : R.ctr.shift = (δ - δ')) {a b : Requester}
+    (ha : ∀ n t k, a = .machine n ⟨t, k⟩ → t.comparable = true) (hx : ∀ c ∈ requesterCtrs a, A c)
+    (hy : ∀ c ∈ requesterCtrs b, B c) (h : requesterKey σ δ a = requesterKey σ' δ' b) : Requester.Rel R.ctr a b := by
   match a, b, h with
   | .machine n ⟨t, k⟩, .machine n' ⟨t', k'⟩, h =>
-    simp only [senderKey, Erl.tuple.injEq, List.cons.injEq, Erl.bin.injEq, and_true] at h
+    simp only [requesterKey, Erl.tuple.injEq, List.cons.injEq, Erl.bin.injEq, and_true] at h
     obtain ⟨rfl, ht, hk⟩ := h
     obtain rfl := tyKey_inj _ _ ht
     exact .machine n (.mk (keyBy_read hR hsh t (ha n t k rfl) k k' hx hy hk))
   | .reaction n, .reaction n', h =>
-    simp only [senderKey, Erl.bin.injEq] at h
+    simp only [requesterKey, Erl.bin.injEq] at h
     subst h
     exact .reaction n
-  | .machine .., .reaction _, h | .reaction _, .machine .., h => simp [senderKey] at h
+  | .machine .., .reaction _, h | .reaction _, .machine .., h => simp [requesterKey] at h
 
 theorem pendingKey_read {P : List AnySite} (hP : SitesUnique P) (hR : ∀ c c', A c → B c' → σ c = σ' c' → R.ctr.rel c c')
     (hW : ∀ w w', W w → W' w' → ω w = ω' w' → R.wire.rel w w') (hsh : R.ctr.shift = (δ - δ')) {e : Ty}
@@ -130,7 +130,7 @@ theorem pendingKey_read {P : List AnySite} (hP : SitesUnique P) (hR : ∀ c c', 
     · rw [tyKey_inj _ _ h]
   obtain rfl := hopt rej rej' hrej
   simp only [pendingCtrs, List.mem_append, List.mem_flatMap] at hx hy
-  refine ⟨hW _ _ hpw hqw hid, senderKey_read hR hsh hp.sender (fun c h => hx c (.inl (.inl (.inl h))))
+  refine ⟨hW _ _ hpw hqw hid, requesterKey_read hR hsh hp.requester (fun c h => hx c (.inl (.inl (.inl h))))
     (fun c h => hy c (.inl (.inl (.inl h)))) hsnd, rfl, .mk _ _ _ _ ?_ ?_ ?_⟩
   · exact keyBy_read hR hsh input hp.input value value' (fun c h => hx c (.inl (.inl (.inr h))))
       (fun c h => hy c (.inl (.inl (.inr h)))) hval

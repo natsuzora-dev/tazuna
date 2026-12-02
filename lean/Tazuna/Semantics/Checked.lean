@@ -243,7 +243,7 @@ theorem shapes_inSites {v : ServiceV} {P : List AnySite} (hv : v.Reach P)
     {sh : PendingShape v.event} (h : sh ∈ shapes v) : sh.InSites P := by
   obtain ⟨⟨ks, snd, S⟩, hS, -, hin, -⟩ := shapes_from h
   have hSP : ∀ s ∈ S, s ∈ P := by
-    simp only [senderShapes, List.mem_append, List.mem_map] at hS
+    simp only [requesterShapes, List.mem_append, List.mem_map] at hS
     rcases hS with ⟨m, hm, he⟩ | ⟨x, hx, he⟩ <;> cases he
     · exact (hv.machines m hm).effect.used
     · exact (hv.reactions x hx).used
@@ -256,7 +256,7 @@ theorem plainKeysss_map {e : Ty} : (shs : List (PendingShape e)) → (∀ sh ∈
     simp only [List.map_cons, Ty.plainKeysss, Bool.and_eq_true]
     exact ⟨h sh List.mem_cons_self, plainKeysss_map shs fun x hx => h x (List.mem_cons_of_mem _ hx)⟩
 
-/-- A check with no tableKey finding leaves plain keys in a service's pending entries. An entry holds its sender's
+/-- A check with no tableKey finding leaves plain keys in a service's pending entries. An entry holds its requester's
 key, which the machineKey rule orders; its request's input, a wire type of an external, which that external's
 tableKey rule reads (`SpecV.declared`); and the values its `on_answer` and `ensures` captured, at data sites of the
 program, which the spec's tableKey rule reads. -/
@@ -280,7 +280,7 @@ theorem pendingEntry_plainKeys {T : List TypeDecl} {s : SpecV} {handles : List H
   have hin := shapes_inSites hreach hsh
   have hk : (Ty.tuple sh.ks).plainKeys = true := by
     rw [hks]
-    simp only [senderShapes, List.mem_append, List.mem_map] at hS
+    simp only [requesterShapes, List.mem_append, List.mem_map] at hS
     rcases hS with ⟨m, hm, he⟩ | ⟨x, hx, he⟩ <;> cases he
     · have hm := none_of_ite (hkeys m hm)
       simp only [Bool.and_eq_true] at hm

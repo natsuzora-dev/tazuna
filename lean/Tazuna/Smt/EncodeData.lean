@@ -728,7 +728,7 @@ theorem list_view {t : Ty} {xs : (Ty.list t).den} {b : Term} (hb : Rel M L (.lis
   refine ⟨sv, ?_, hl, hw, hh⟩
   rw [← hl]; exact slotsOf_den d dt 1 b sv hv hw
 
-theorem items_terms {t : Ty} {w : Refusal} : {xs : List t.den} → {items : List (Code t)} → {ts : List Term} →
+theorem items_terms {t : Ty} {w : EncodeGap} : {xs : List t.den} → {items : List (Code t)} → {ts : List Term} →
     Forall2 (Rel M L t) xs items → Forall2 (fun x y => need w (Code.term? t x) = .ok y) items ts →
     Forall2 (fun x tm => RelV L t x (Term.denote M tm)) xs ts
   | [], [], [], _, _ => trivial

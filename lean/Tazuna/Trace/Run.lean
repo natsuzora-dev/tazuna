@@ -135,7 +135,7 @@ inductive Stop where
   to a request no longer pending): an engine bug. -/
   | internal (step : Nat) (message : String)
 
-def _root_.Tazuna.Ir.Sender.matches : Sender → Sender → Bool
+def _root_.Tazuna.Ir.Requester.matches : Requester → Requester → Bool
   | .machine n ⟨t, k⟩, .machine n' ⟨t', k'⟩ =>
     n == n' && match Ty.same t t' with
       | some ⟨h⟩ => (Ty.semWith Dsl.base t').2 (h ▸ k) k'
@@ -290,7 +290,7 @@ def stepInput (s : State v) : StepV v.records v.event v.caller → Except BadSte
         (match p.request.rejection, rejection with
           | some a, some b => same a b
           | none, none => true
-          | _, _ => false) && p.sender.matches snd
+          | _, _ => false) && p.requester.matches snd
     let [p] := ps | throw (.pendingMatches name ps.length)
     pure (.answer p.id w)
   | .event name ⟨ty, x⟩ => do

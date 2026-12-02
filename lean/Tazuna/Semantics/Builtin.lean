@@ -238,9 +238,9 @@ def Prim.den : (p : Prim) → (args : List Ty) → p.ok args = true → (p.ty.in
     fun (name, instances, initial, on, tm, effect, invariants, ()) =>
     Subtype.mk (p := fun (m : MachineV _ _) => m.key = (Ty.param 2).inst args ∧ m.state = (Ty.param 3).inst args)
     { name := name.1, key := (Ty.param 2).inst args, state := (Ty.param 3).inst args,
-      instances, initial := Prim.dn d (.param 3) rfl initial, on, timer := tm, effect, invariants } ⟨rfl, rfl⟩
-  | .timer, _, _ => fun (due, firing, ()) => some ⟨due, firing⟩
-  | .noTimer, _, _ => fun () => none
+      instances, initial := Prim.dn d (.param 3) rfl initial, on, timers := tm, effect, invariants } ⟨rfl, rfl⟩
+  | .timers, _, _ => fun (due, firing, ()) => some ⟨due, firing⟩
+  | .noTimers, _, _ => fun () => none
   | .eraseMachine, _, _ => fun (m, ()) => m.1
   | .lateByAtMost, _, _ => fun (bound, ()) => .lateByAtMost bound
   | .noBound, _, _ => fun () => .noBound
@@ -271,11 +271,11 @@ def Prim.den : (p : Prim) → (args : List Ty) → p.ok args = true → (p.ty.in
     .own (.query q.1.name ((Ty.param 2).inst args) _ _ (Prim.dn d (.param 3) rfl input) onAnswer)
   | .subscribe, args, _ => fun (name, wrap, ()) =>
     { name, event := (Ty.param 1).inst args, wrap }
-  | .model, _, _ => fun (rlimit, budgets, scopes, ()) => { scopes, rlimit, budgets }
-  | .scope, args, _ => fun (v, creates, items, steps, ex, ()) =>
+  | .model, _, _ => fun (resourceLimit, budgets, scopes, ()) => { scopes, resourceLimit, budgets }
+  | .scope, args, _ => fun (v, tables, othersAtMost, steps, ex, ()) =>
     let v : { v : ServiceDecl // v.records = (Ty.param 0).inst args } := v
     let ex : ExploreV := ex
-    { service := v.1.name, records := (Ty.param 0).inst args, creates, items, steps, exploreDepth := ex.depth,
+    { service := v.1.name, records := (Ty.param 0).inst args, tables, othersAtMost, steps, exploreDepth := ex.depth,
       exploreStates := ex.states, waits := ex.waits, values := ex.values }
   | .explore, _, _ => fun (depth, states, waits, vs, ()) => { depth, states, waits, values := vs }
   | .values, _, _ => fun (input, domains, ()) => ⟨_, input.1, input.2.1, input.2.2, domains⟩
@@ -296,7 +296,7 @@ def Prim.den : (p : Prim) → (args : List Ty) → p.ok args = true → (p.ty.in
   | .budgetStates, _, _ => fun (n, ()) => ⟨.states, n⟩
   | .budgetTransitions, _, _ => fun (n, ()) => ⟨.transitions, n⟩
   | .budgetUndecided, _, _ => fun (n, ()) => ⟨.undecided, n⟩
-  | .create, args, _ => fun (table, atMost, ()) =>
+  | .tableBound, args, _ => fun (table, atMost, ()) =>
     { key := (Ty.param 1).inst args, value := (Ty.param 2).inst args, table, atMost }
   | .response, _, _ => fun (name, after, then_, within, deadline, ()) => { name := name.1, after, then_, within, deadline }
   | .scenario, _, _ => fun (name, steps, ()) => { name := name.1, steps }
@@ -324,12 +324,12 @@ def Prim.den : (p : Prim) → (args : List Ty) → p.ok args = true → (p.ty.in
       m.key = (Ty.param 3).inst args ∧ m.state = (Ty.param 4).inst args } := m
     .timer m.1 (cast (congrArg Ty.den0 m.2.1.symm) (Prim.dn d (.param 3) rfl key))
   | .stepAnswerCommand, args, h => let d := Prim.dataOf h rfl
-    fun (name, sender, value, ()) =>
-    .answer name ((Ty.param 3).inst args) ((Ty.param 4).inst args) (some ((Ty.param 5).inst args)) sender
+    fun (name, requester, value, ()) =>
+    .answer name ((Ty.param 3).inst args) ((Ty.param 4).inst args) (some ((Ty.param 5).inst args)) requester
       ⟨_, Prim.dn d (.result (.param 4) (.param 5)) rfl value⟩
   | .stepAnswerQuery, args, h => let d := Prim.dataOf h rfl
-    fun ((name, _), sender, value, ()) =>
-    .answer name ((Ty.param 3).inst args) ((Ty.param 4).inst args) none sender ⟨_, Prim.dn d (.param 4) rfl value⟩
+    fun ((name, _), requester, value, ()) =>
+    .answer name ((Ty.param 3).inst args) ((Ty.param 4).inst args) none requester ⟨_, Prim.dn d (.param 4) rfl value⟩
   | .stepEvent, args, h => let d := Prim.dataOf h rfl
     fun (name, value, ()) => .event name ⟨(Ty.param 3).inst args, Prim.dn d (.param 3) rfl value⟩
   | .fromMachine, args, h => let d := Prim.dataOf h rfl

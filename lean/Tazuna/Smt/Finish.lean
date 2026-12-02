@@ -16,14 +16,14 @@ variable (L : Layout)
 
 /-- The service's invariants on the records term: each rule's name and whether it holds, with the condition. -/
 def encodeInvariants {r : Ty} (inv : Code (Ty.fn [r] Ty.rules)) (records : Term) :
-    Except Refusal (List (String × Term) × Term) := do
+    Except EncodeGap (List (String × Term) × Term) := do
   let rc ← Code.ofDataE r records
   let (invs, c) ← inv (rc, ())
   let rules ← ruleTerms L invs
   pure (rules, c)
 
 /-- Whether every machine's `instances` fits at the records term: its code's condition and its application's. -/
-def instFitsT {r e : Ty} : (ms : List (MachineV r e)) → (records : Term) → Except Refusal Term
+def instFitsT {r e : Ty} : (ms : List (MachineV r e)) → (records : Term) → Except EncodeGap Term
   | [], _ => pure tt
   | m :: ms, records => do
     let (ic, c1) ← m.instances.code L
@@ -110,8 +110,8 @@ variable (L : Layout) (T : List TypeDecl)
 and the codes' condition. The pending write and the invariants are asked only where the cascade does not fault, since
 the step then leaves the state it began with. -/
 def encodeFinish (P : List AnySite) (live : Option (List SiteId)) (v : ServiceV) (shs : List (PendingShape v.event)) (senv : ServiceEnv L v shs)
-    (apply : Code (Ty.fn [Ty.applyCtx v.records, v.event] v.records)) (inv : Code (Ty.fn [v.records] Ty.rules))
-    (now fresh pending : Term) (o : EventsOut v) : Except Refusal (Encoded (FinishOut v)) := do
+    (apply : Code (Ty.fn [Ty.applyContext v.records, v.event] v.records)) (inv : Code (Ty.fn [v.records] Ty.rules))
+    (now fresh pending : Term) (o : EventsOut v) : Except EncodeGap (Encoded (FinishOut v)) := do
   let ⟨so, cs, cx⟩ ← encodeSettle L T P live v shs senv apply senv.dflt now v.cascadeNat 0 o.owns
     ⟨.bool false, o, fresh⟩
   let (pT, cp) ← encodePending L shs pending (o.news ++ so.terms.done.news)
@@ -186,7 +186,7 @@ def finishFits (S : Ty → Nat) (T : List TypeDecl) (shs : List (PendingShape v.
 /-- A step's end: its condition holds exactly when the step's end fits (`finishFits`), and wherever it holds the result
 `Step.finish` gives for the result `r` of the step's events is what the terms say (`Finished`). -/
 theorem finish_encode {P : List AnySite} (chk : Checked P T v) {shs : List (PendingShape v.event)} (hshs : ∀ sh ∈ shs, sh.InSites P) (hshp : ShapesHold shs v.declared)
-    {apply : Code (Ty.fn [Ty.applyCtx v.records, v.event] v.records)} {ca : Term} (happ : v.apply.code L = .ok (apply, ca))
+    {apply : Code (Ty.fn [Ty.applyContext v.records, v.event] v.records)} {ca : Term} (happ : v.apply.code L = .ok (apply, ca))
     (hca : Holds M ca)
     {inv : Code (Ty.fn [v.records] Ty.rules)} {ci0 : Term} (hinvc : v.invariants.code L = .ok (inv, ci0))
     (hci0 : Holds M ci0)

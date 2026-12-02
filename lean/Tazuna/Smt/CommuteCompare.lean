@@ -444,7 +444,7 @@ effects with one code relate. -/
 
 /-- Two pending requests that are the same up to `R` on ids, but for their wire ids. -/
 def PendingAlike {e : Ty} (R : PBij) (p q : Step.Pending e) : Prop :=
-  Sender.Rel R p.sender q.sender ∧ p.external = q.external ∧ RequestV.Rel R p.request q.request
+  Requester.Rel R p.requester q.requester ∧ p.external = q.external ∧ RequestV.Rel R p.request q.request
 
 theorem ensuresFn_rel {R : PBij} {i o : Ty} {j : Option Ty} :
     (k : Ensures (fun t => (Γ : List Ty) × DataSite Γ t) i o j) → {a b : (Ty.tuple k.capturedΓ).den0} →
@@ -452,8 +452,8 @@ theorem ensuresFn_rel {R : PBij} {i o : Ty} {j : Option Ty} :
   | .command, _, _, _ => .command
   | .query ⟨_, s⟩, _, _, h => .query (s.fn_rel h)
 
-theorem senderShape_rel {R : PBij} : {ks : List Ty} → (sd : SenderShape ks) → {k k' : (Ty.tuple ks).den0} →
-    Ty.rel0 R (.tuple ks) k k' → Sender.Rel R (sd.sender k) (sd.sender k')
+theorem requesterShape_rel {R : PBij} : {ks : List Ty} → (sd : RequesterShape ks) → {k k' : (Ty.tuple ks).den0} →
+    Ty.rel0 R (.tuple ks) k k' → Requester.Rel R (sd.requester k) (sd.requester k')
   | _, .machine n _, (_, ()), (_, ()), h => .machine n (.mk h.1)
   | _, .reaction n, (), (), _ => .reaction n
 
@@ -461,7 +461,7 @@ theorem senderShape_rel {R : PBij} : {ks : List Ty} → (sd : SenderShape ks) �
 theorem pendingShape_alike {R : PBij} {e : Ty} (sh : PendingShape e) (i j : Nat) {x y : Ty.dens sh.fields}
     (h : Ty.relV R (.tuple sh.fields) x y) : PendingAlike R (sh.pending i x) (sh.pending j y) := by
   obtain ⟨hk, hi, he, ha, -⟩ := Ty.rel0_down sh.hdata h
-  exact ⟨senderShape_rel sh.sender hk, rfl, .mk _ _ _ _ hi (ensuresFn_rel sh.ensures he) (sh.onAnswer.fn_rel ha)⟩
+  exact ⟨requesterShape_rel sh.requester hk, rfl, .mk _ _ _ _ hi (ensuresFn_rel sh.ensures he) (sh.onAnswer.fn_rel ha)⟩
 
 /-- The pending requests related entries code are alike. -/
 theorem pendingOf_alike {R : PBij} {e : Ty} : (shs : List (PendingShape e)) → (i j : Nat) →
@@ -473,7 +473,7 @@ theorem pendingOf_alike {R : PBij} {e : Ty} : (shs : List (PendingShape e)) → 
   | _ :: _, _, _, .inl _, .inr _, h | _ :: _, _, _, .inr _, .inl _, h => h.elim
 
 /-- The requests a step writes from the wire id `n0` have the ids from `n0` on, one each, in order. -/
-theorem writes_ids_range {ds : List (String × ExternalDeclaredV)} {e : Ty} : {effs : List (Sender × EffectV e)} → {n0 : Nat} →
+theorem writes_ids_range {ds : List (String × ExternalDeclaredV)} {e : Ty} : {effs : List (Requester × EffectV e)} → {n0 : Nat} →
     {ps : List (Step.Pending e)} → Forall2 (Step.Writes ds) (effs.zipIdx n0) ps →
     ps.map (·.id) = List.range' n0 ps.length
   | [], _, [], _ => rfl
@@ -614,7 +614,7 @@ theorem eff_same {P : List AnySite} (hP : SitesUnique P) {e : Ty} {x y : EffectV
 /-- News slots whose occupied items are the same multiset, read without their wire ids, hold requests written from the first wire ids `nA`
 and `nC` that are alike as multisets. -/
 theorem news_multi {e : Ty} {shs : List (PendingShape e)} {ds : List (String × ExternalDeclaredV)} {A C : List PendingSlot}
-    {effsA effsC : List (Sender × EffectV e)} {nA nC : Nat} (hA : NewsRel M L shs ds A effsA nA)
+    {effsA effsC : List (Requester × EffectV e)} {nA nC : Nat} (hA : NewsRel M L shs ds A effsA nA)
     (hC : NewsRel M L shs ds C effsC nC)
     (h : (codesOf M (shareSlots (seconds (A.map (·.slot))))).Perm (codesOf M (shareSlots (seconds (C.map (·.slot)))))) :
     ∃ psA psC, Forall2 (Step.Writes ds) (effsA.zipIdx nA) psA ∧ Forall2 (Step.Writes ds) (effsC.zipIdx nC) psC ∧

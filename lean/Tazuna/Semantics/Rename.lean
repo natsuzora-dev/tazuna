@@ -700,7 +700,7 @@ theorem Ty.relAlts0_deq {R : PBij} : (vs : List (List Ty)) → Ty.comparabless v
 end
 
 /-! Structure values. A kept function relates by where it is written and the values it captured; an effect, a request
-and a sender relate when they name the same thing with the same types and their values and kept functions relate.
+and a requester relate when they name the same thing with the same types and their values and kept functions relate.
 These are the values a step keeps between internal steps. -/
 
 /-- Kept functions written at one site whose captured values relate, as Erlang compares two funs: by their code and
@@ -711,9 +711,9 @@ def Fun.Rel (R : PBij) {t : Ty} (f g : Fun t) : Prop :=
 inductive WireVal.Rel (R : PBij) : WireVal → WireVal → Prop
   | mk {t : Ty} {x y : t.den0} : Ty.rel0 R t x y → WireVal.Rel R ⟨t, x⟩ ⟨t, y⟩
 
-inductive Sender.Rel (R : PBij) : Sender → Sender → Prop
-  | machine (name : String) {k k' : WireVal} : WireVal.Rel R k k' → Sender.Rel R (.machine name k) (.machine name k')
-  | reaction (name : String) : Sender.Rel R (.reaction name) (.reaction name)
+inductive Requester.Rel (R : PBij) : Requester → Requester → Prop
+  | machine (name : String) {k k' : WireVal} : WireVal.Rel R k k' → Requester.Rel R (.machine name k) (.machine name k')
+  | reaction (name : String) : Requester.Rel R (.reaction name) (.reaction name)
 
 /-- Related `ensures`: both a command's, or two queries' related functions. -/
 inductive Ensures.Rel (R : PBij) {i o : Ty} : {j : Option Ty} → Ensures Fun i o j → Ensures Fun i o j → Prop
@@ -768,7 +768,7 @@ structure QueryV.Self (x : QueryV r c) : Prop where
 structure MachineV.Self (m : MachineV r e) : Prop where
   instances : Fun.Rel R m.instances m.instances
   on : Fun.Rel R m.on m.on
-  timer : ∀ t ∈ m.timer, Fun.Rel R t.due t.due
+  timer : ∀ t ∈ m.timers, Fun.Rel R t.due t.due
   initial : Ty.rel0 R m.state m.initial m.initial
   effect : Ty.rel0 R (.tuple m.effect.Γ) m.effect.env m.effect.env
   invariants : Fun.Rel R m.invariants m.invariants
@@ -806,7 +806,7 @@ abbrev ServiceV.Self (v : ServiceV) : Prop := ServiceOf.Self R (·.toSubscriptio
 end Self
 
 /-- A machine's timers, the same on both sides, keep their `due` related to itself. -/
-def TimerV.Rel (R : PBij) {k s r : Ty} (x y : Option (TimerV k s r)) : Prop := x = y → ∀ t ∈ x, Fun.Rel R t.due t.due
+def TimersV.Rel (R : PBij) {k s r : Ty} (x y : Option (TimersV k s r)) : Prop := x = y → ∀ t ∈ x, Fun.Rel R t.due t.due
 
 /-- What structure values relate by. A command, query, machine or reaction is read by a step through its name, so
 related ones have the same name; a structure value that is the same on both sides keeps parts related to themselves,
@@ -817,7 +817,7 @@ def Dsl.relV (R : PBij) : (k : Dsl) → (a : List Ty) → (Dsl.val k a).1 → (D
   | .effect, [_], x, y => EffectV.Rel R x y
   | .closure, [_], f, g => Fun.Rel R f g
   | .effectClosure, [.fn _ _], f, g => f = g → Ty.rel0 R (.tuple f.Γ) f.env f.env
-  | .sender, _, x, y => Sender.Rel R x y
+  | .requester, _, x, y => Requester.Rel R x y
   | .subscription, [_], x, y => x = y → Fun.Rel R x.wrap x.wrap
   | .spec, _, s, s' => s = s' → ∀ v ∈ (s : SpecV).services, v.Self R
   | .service, [_], v, w => v = w → v.1.Self R
@@ -827,7 +827,7 @@ def Dsl.relV (R : PBij) : (k : Dsl) → (a : List Ty) → (Dsl.val k a).1 → (D
   | .query, [_, _, _, _], x, y => x.1.name = y.1.name ∧ (x = y → x.1.Self R)
   | .machine, [_, _, _, _], x, y => x.1.name = y.1.name ∧ (x.1 = y.1 → x.1.Self R)
   | .anyMachine, [_, _], x, y => x.name = y.name ∧ (x = y → x.Self R)
-  | .machineTimer, [_, _, _], x, y => TimerV.Rel R x y
+  | .timers, [_, _, _], x, y => TimersV.Rel R x y
   | .reaction, [_, _], x, y => x.name = y.name ∧ (x = y → ReactionV.Self R x)
   | .response, [_, _], x, y => x = y → x.Self R
   | .externalCommand, [_, _, _], x, y => x = y

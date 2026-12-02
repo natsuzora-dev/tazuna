@@ -17,8 +17,8 @@ variable {L : Layout} {M : Model} {r e : Ty}
 
 /-- A machine's timer code: its `due`'s, or for a machine without timers one that gives no timer at any context. -/
 def _root_.Tazuna.Ir.MachineV.timerCode (L : Layout) (m : MachineV r e) :
-    Enc (Code (Ty.fn [Ty.timerCtx r m.key m.state] (Ty.option (Ty.timer m.state)))) :=
-  match m.timer with
+    Enc (Code (Ty.fn [Ty.timerContext r m.key m.state] (Ty.option (Ty.timer m.state)))) :=
+  match m.timers with
   | some t => t.due.code L
   | none => do
     let (dopt, _) ← L.findE (Ty.option (Ty.timer m.state))
@@ -26,19 +26,19 @@ def _root_.Tazuna.Ir.MachineV.timerCode (L : Layout) (m : MachineV r e) :
 
 /-- Whether the machine's `due` source evaluation fits; a machine without timers has none to fit. -/
 def _root_.Tazuna.Ir.MachineV.timerFits (S : Ty → Nat) (m : MachineV r e) : Prop :=
-  match m.timer with
+  match m.timers with
   | some t => (t.due.fits S).1
   | none => True
 
 /-- Whether the machine's `due` fits at a timer context; a machine without timers applies none. -/
 def _root_.Tazuna.Ir.MachineV.timerAppFits (S : Ty → Nat) (m : MachineV r e)
-    (x : (Ty.timerCtx r m.key m.state).den0) : Prop :=
-  match m.timer with
+    (x : (Ty.timerContext r m.key m.state).den0) : Prop :=
+  match m.timers with
   | some t => t.due.appFits S (x, ())
   | none => True
 
 theorem _root_.Tazuna.Ir.MachineV.timerCode_exact (m : MachineV r e)
-    {tc : Code (Ty.fn [Ty.timerCtx r m.key m.state] (Ty.option (Ty.timer m.state)))} {c0 : Term}
+    {tc : Code (Ty.fn [Ty.timerContext r m.key m.state] (Ty.option (Ty.timer m.state)))} {c0 : Term}
     (h : m.timerCode L = .ok (tc, c0)) : Holds M c0 ↔ m.timerFits L.count := by
   unfold MachineV.timerCode at h
   unfold MachineV.timerFits
@@ -51,15 +51,15 @@ theorem _root_.Tazuna.Ir.MachineV.timerCode_exact (m : MachineV r e)
     exact ⟨fun _ => trivial, fun _ => holds_tt⟩
 
 theorem _root_.Tazuna.Ir.MachineV.timerCode_app (m : MachineV r e)
-    {tc : Code (Ty.fn [Ty.timerCtx r m.key m.state] (Ty.option (Ty.timer m.state)))} {c0 : Term}
-    (h : m.timerCode L = .ok (tc, c0)) (hc0 : Holds M c0) (x : (Ty.timerCtx r m.key m.state).den0) {cx : Code _}
+    {tc : Code (Ty.fn [Ty.timerContext r m.key m.state] (Ty.option (Ty.timer m.state)))} {c0 : Term}
+    (h : m.timerCode L = .ok (tc, c0)) (hc0 : Holds M c0) (x : (Ty.timerContext r m.key m.state).den0) {cx : Code _}
     (hcx : Smt.Rel M L _ (Ty.up _ m.tctx_data x) cx) {a : Code _} {c : Term} (ho : tc (cx, ()) = .ok (a, c)) :
     Holds M c ↔ m.timerAppFits L.count x := by
   unfold MachineV.timerCode at h
   unfold MachineV.timerAppFits
   split at h
   · rename_i t ht
-    have hctx : ∀ t ∈ [Ty.timerCtx r m.key m.state], t.isFn = false := by simp [Ty.timerCtx, Ty.isFn]
+    have hctx : ∀ t ∈ [Ty.timerContext r m.key m.state], t.isFn = false := by simp [Ty.timerContext, Ty.isFn]
     exact t.due.app_exact h hc0 hctx _ _ (tctx_rels m hcx _) ho
   · rename_i ht
     obtain ⟨_, _, h⟩ := bind_ok.1 h
@@ -69,8 +69,8 @@ theorem _root_.Tazuna.Ir.MachineV.timerCode_app (m : MachineV r e)
 
 /-- The timer code applied to an instance's timer context codes the timer the instance waits for. -/
 theorem timer_app (m : MachineV r e)
-    {tc : Code (Ty.fn [Ty.timerCtx r m.key m.state] (Ty.option (Ty.timer m.state)))} {c0 : Term}
-    (htc : m.timerCode L = .ok (tc, c0)) (hc0 : Holds M c0) {x : (Ty.timerCtx r m.key m.state).den0}
+    {tc : Code (Ty.fn [Ty.timerContext r m.key m.state] (Ty.option (Ty.timer m.state)))} {c0 : Term}
+    (htc : m.timerCode L = .ok (tc, c0)) (hc0 : Holds M c0) {x : (Ty.timerContext r m.key m.state).den0}
     {cx : Code _} (hcx : Smt.Rel M L _ (Ty.up _ m.tctx_data x) cx) {a : Code _} {c : Term}
     (h : tc (cx, ()) = .ok (a, c)) (hc : Holds M c) : Smt.Rel M L _ (Ty.up _ m.timer_data (m.timerFn (x, ()))) a := by
   unfold MachineV.timerCode at htc
@@ -123,10 +123,10 @@ variable (L : Layout) (T : List TypeDecl) {r e : Ty}
 
 /-- A slot with its timer: the `due` code at the slot's key, its state and the records, and its condition, asked
 where the slot holds an instance. -/
-def timerSlot (m : MachineV r e) (tc : Code (Ty.fn [Ty.timerCtx r m.key m.state] (Ty.option (Ty.timer m.state))))
-    (records : Term) : InstSlot → Except Refusal ((InstSlot × Term) × Term)
+def timerSlot (m : MachineV r e) (tc : Code (Ty.fn [Ty.timerContext r m.key m.state] (Ty.option (Ty.timer m.state))))
+    (records : Term) : InstSlot → Except EncodeGap ((InstSlot × Term) × Term)
   | ⟨f, key, st⟩ => do
-    let cx ← Code.ofDataE _ (← timerCtxT L m key st records)
+    let cx ← Code.ofDataE _ (← timerContextT L m key st records)
     let (a, c) ← tc (cx, ())
     let at_ ← Code.dataTermE _ a
     pure ((⟨f, key, st⟩, Term.share at_), .ite f c tt)
@@ -134,14 +134,14 @@ def timerSlot (m : MachineV r e) (tc : Code (Ty.fn [Ty.timerCtx r m.key m.state]
 /-- Every slot of the instance table `tbl` with its timer at the records, and the condition that `due` fits at each
 instance. -/
 def encodeTimers (m : MachineV r e) (me : MachineEnv L m)
-    (tc : Code (Ty.fn [Ty.timerCtx r m.key m.state] (Ty.option (Ty.timer m.state)))) (tbl records : Term) :
-    Except Refusal (List (InstSlot × Term) × Term) := do
+    (tc : Code (Ty.fn [Ty.timerContext r m.key m.state] (Ty.option (Ty.timer m.state)))) (tbl records : Term) :
+    Except EncodeGap (List (InstSlot × Term) × Term) := do
   let outs ← (instSlotsOf me.dd me.dt me.n tbl).mapM (timerSlot L m tc records)
   pure (outs.map (·.1), allT (outs.map (·.2)))
 
 /-- Whether a slot fires: the line names this machine with the key `kc?`, the slot's key equals it, and its timer is
 due at `now`; false where the line names no key of this machine. -/
-def firesT (m : MachineV r e) (dopt dtm : Nat) (kc? : Option (Code m.key)) (key tm now : Term) : Except Refusal Term :=
+def firesT (m : MachineV r e) (dopt dtm : Nat) (kc? : Option (Code m.key)) (key tm now : Term) : Except EncodeGap Term :=
   match kc? with
   | none => pure ff
   | some kc => do
@@ -157,13 +157,13 @@ structure FireSlot where
   fires : Term
 
 /-- One slot's part of a clock line's firing, from the slot and its timer term. -/
-def fireAt (m : MachineV r e) (fx : Code (Ty.fn [Ty.machineCtx r m.key m.state] (.list (.dsl .effect [e]))))
+def fireAt (m : MachineV r e) (fx : Code (Ty.fn [Ty.machineContext r m.key m.state] (.list (.dsl .effect [e]))))
     (dopt dtm : Nat) (kc? : Option (Code m.key)) (records now nilT : Term) :
-    InstSlot × Term → Except Refusal FireSlot
+    InstSlot × Term → Except EncodeGap FireSlot
   | (⟨_, key, entry⟩, tm) => do
     let fires ← firesT L m dopt dtm kc? key tm now
     let tg := targetT dopt dtm tm
-    let nctx ← Code.ofDataE _ (← instCtxT L m key tg records now)
+    let nctx ← Code.ofDataE _ (← instContextT L m key tg records now)
     let (x, cx) ← fx (nctx, ())
     let xt ← Code.dataTermE _ x
     pure ⟨.ite fires tg entry, .ite fires xt nilT, .ite fires cx tt, fires⟩
@@ -178,8 +178,8 @@ structure FireOut where
 /-- A clock line's firing on the instance table whose slots with their timers are `St` (`encodeTimers`)
 (`Step.fireOne`), where `kc?` is the key the line names of this machine, if any, and its condition. -/
 def encodeFire (m : MachineV r e) (me : MachineEnv L m)
-    (fx : Code (Ty.fn [Ty.machineCtx r m.key m.state] (.list (.dsl .effect [e])))) (St : List (InstSlot × Term))
-    (kc? : Option (Code m.key)) (records now : Term) : Except Refusal (FireOut × Term) := do
+    (fx : Code (Ty.fn [Ty.machineContext r m.key m.state] (.list (.dsl .effect [e])))) (St : List (InstSlot × Term))
+    (kc? : Option (Code m.key)) (records now : Term) : Except EncodeGap (FireOut × Term) := do
   let (nilT, _) ← listOf L (.dsl .effect [e]) []
   let outs ← St.mapM (fireAt L m fx me.dto me.dtm kc? records now nilT)
   pure (⟨slotsTerm me.dd me.dt
@@ -310,7 +310,7 @@ theorem fires_den (m : MachineV r e) (ho : m.key.ordered T = true) {dopt n1 dtm 
     (h1 : L.find? (Ty.option (Ty.timer m.state)) = some (dopt, n1)) (h2 : L.find? (Ty.timer m.state) = some (dtm, n2))
     (recs : r.den0) {now : Term} {tnow : Int} (hnow : now.denote M = .int tnow) {kc? : Option (Code m.key)}
     {k? : Option m.key.den0} (hkc : KcRel M L m kc? k?)
-    {fx : Code (Ty.fn [Ty.machineCtx r m.key m.state] (.list (.dsl .effect [e])))} {records nilT : Term}
+    {fx : Code (Ty.fn [Ty.machineContext r m.key m.state] (.list (.dsl .effect [e])))} {records nilT : Term}
     {y : m.key.den × m.state.den} {sl : InstSlot} {tm : Term} (ht : TimerOk M L m recs sl tm)
     (hfl : sl.flag.denote M = .bool true) (hE : ETab L m.key m.state y (Term.denotes M sl.slot.2.1))
     {q x c f : Term} (hg : fireAt L m fx dopt dtm kc? records now nilT (sl, tm) = .ok ⟨q, x, c, f⟩) :
@@ -333,7 +333,7 @@ def firedList (m : MachineV r e) (recs : r.den0) (tnow : Int) (fires : Bool) (i 
 /-- One slot's terms of a clock line's firing, where its condition holds: the new state is the instance's after the
 firing (entering its timer's state where it fires) and the effect list is the one it starts. -/
 theorem fireAt_rel (m : MachineV r e)
-    {fx : Code (Ty.fn [Ty.machineCtx r m.key m.state] (.list (.dsl .effect [e])))}
+    {fx : Code (Ty.fn [Ty.machineContext r m.key m.state] (.list (.dsl .effect [e])))}
     (hfx : EffectCodeRel (M := M) (L := L) m fx)
     (recs : r.den0) (tnow : Int) {records now : Term}
     (hrec : RelV L r (Ty.up _ m.records_data recs) (records.denote M)) (hnow : now.denote M = .int tnow)
@@ -396,7 +396,7 @@ own condition holds, the condition holds exactly when `effect` fits at the state
 wherever it holds the new table term denotes the instances with the one `Step.firesOpt` picks entering its timer's
 state, the hit term says whether one fires, and the start slots hold each instance's effects (`firedList`). -/
 theorem fire_encode (m : MachineV r e) (ho : m.key.ordered T = true)
-    {fx : Code (Ty.fn [Ty.machineCtx r m.key m.state] (.list (.dsl .effect [e])))}
+    {fx : Code (Ty.fn [Ty.machineContext r m.key m.state] (.list (.dsl .effect [e])))}
     {c1 : Term} (hfxc : m.effect.code L = .ok (fx, c1)) (hc1 : Holds M c1) (recs : r.den0) (tnow : Int)
     {records now : Term}
     (hrec : RelV L r (Ty.up _ m.records_data recs) (records.denote M)) (hnow : now.denote M = .int tnow)
@@ -477,7 +477,7 @@ theorem fire_encode (m : MachineV r e) (ho : m.key.ordered T = true)
         unfold Step.dueAt at hhit
         split at hhit
         · next dl tg ht =>
-          have hctx : ∀ t ∈ [Ty.machineCtx r m.key m.state], t.isFn = false := by simp [Ty.machineCtx, Ty.isFn]
+          have hctx : ∀ t ∈ [Ty.machineContext r m.key m.state], t.isFn = false := by simp [Ty.machineContext, Ty.isFn]
           have hcx := ctx_rel m hk (htg dl tg ht) hrec hnow g1 (need_ok.1 g2)
           have happx := m.effect.app_exact hfxc hc1 hctx _ _ (ctx_rels m hcx m.effect.hps) g5
           constructor
@@ -594,7 +594,7 @@ variable {L : Layout} {T : List TypeDecl} {M : Model} {r e : Ty}
 are the table's, each with a timer term that denotes, where the slot is occupied, the timer its instance waits for at
 the records. -/
 theorem timers_encode (m : MachineV r e)
-    {tc : Code (Ty.fn [Ty.timerCtx r m.key m.state] (Ty.option (Ty.timer m.state)))} {c0 : Term}
+    {tc : Code (Ty.fn [Ty.timerContext r m.key m.state] (Ty.option (Ty.timer m.state)))} {c0 : Term}
     (htc : m.timerCode L = .ok (tc, c0)) (hc0 : Holds M c0) (recs : r.den0) {records : Term}
     (hrec : RelV L r (Ty.up _ m.records_data recs) (records.denote M))
     (tbl : m.table.den0) {x : Term} (htbl : RelV L m.table (Ty.up _ m.table_data tbl) (x.denote M))
@@ -609,7 +609,7 @@ theorem timers_encode (m : MachineV r e)
   obtain ⟨sv, ys, hS, -, -, hp, hh⟩ := table_view htbl' h1
   rw [← instSlotsOf_slot] at hS
   have hperm : (ys.map (instOfD m)).Perm (instancesOf T m tbl) := instancesOf_perm m tbl hp
-  have hctx : ∀ t ∈ [Ty.timerCtx r m.key m.state], t.isFn = false := by simp [Ty.timerCtx, Ty.isFn]
+  have hctx : ∀ t ∈ [Ty.timerContext r m.key m.state], t.isFn = false := by simp [Ty.timerContext, Ty.isFn]
   have hrec' : RelV L r (Ty.up _ m.records_data recs) (records.denote M) := hrec
   have hsl : ∀ (sl : InstSlot) (q : (InstSlot × Term) × Term), timerSlot L m tc records sl = .ok q → q.1.1 = sl := by
     rintro ⟨f, key, st⟩ q hq

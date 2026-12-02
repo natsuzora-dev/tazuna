@@ -226,7 +226,7 @@ theorem fireSel_self {records : r.den0} (hrec : ∀ P : PBij, P.Fixes n → Ty.r
 theorem fire_self {v : ServiceV} (hms : ∀ m ∈ v.machines, m.Equi ∧ m.state.comparable = true) (t : Option (TimerRef v))
     (s : State v) (hrec : ∀ P : PBij, P.Fixes n → Ty.rel0 P v.records s.records s.records)
     (hl : ∀ P : PBij, P.Fixes n → Machines.Rel P s.machines s.machines) {s' : State v}
-    {effs : List (Sender × EffectV v.event)} (h : fire s t = some (s', effs)) :
+    {effs : List (Requester × EffectV v.event)} (h : fire s t = some (s', effs)) :
     (∀ P : PBij, P.Fixes n → Machines.Rel P s'.machines s'.machines) ∧
       (∀ x ∈ effs, ∀ P : PBij, P.Fixes n → Started.Rel P x x) ∧ s'.records = s.records ∧ s'.pending = s.pending ∧
       s'.fresh = s.fresh ∧ s'.nextId = s.nextId := by
@@ -240,7 +240,7 @@ end Fire
 /-- A clock line's step in progress, before its cascade, has its names below its counter. -/
 theorem clock_begin (hv : v.Equivariant) {s : State v}
     (hs : StateSupp s) (hb : ∀ p ∈ s.pending, p.id < s.nextId) (time : Int) {t : Option (TimerRef v)} {s' : State v}
-    {effs : List (Sender × EffectV v.event)} (hf : fire { s with now := time } t = some (s', effs)) {a : Acc v}
+    {effs : List (Requester × EffectV v.event)} (hf : fire { s with now := time } t = some (s', effs)) {a : Acc v}
     (h : start { state := s' } effs = .ok a) : Supp a := by
   obtain ⟨hm', he, hr, hp, hfr, hn⟩ := fire_self (n := s.fresh) (fun m hm => ⟨hv.machines m hm, hv.states m hm⟩) t
     { s with now := time } (fun P hP => (hs P hP).1) (fun P hP => (hs P hP).2.1) hf

@@ -15,12 +15,12 @@ section
 variable (L : Layout) {r e : Ty}
 
 /-- The context a reaction reads: the records and the time. -/
-def reactionCtxT (records now : Term) : Except Refusal Term :=
-  ctorOf L (Ty.reactionCtx r) 0 [records, now]
+def reactionContextT (records now : Term) : Except EncodeGap Term :=
+  ctorOf L (Ty.reactionContext r) 0 [records, now]
 
 /-- The context `apply` reads: the records and the time. -/
-def applyCtxT (records now : Term) : Except Refusal Term :=
-  ctorOf L (Ty.applyCtx r) 0 [records, now]
+def applyContextT (records now : Term) : Except EncodeGap Term :=
+  ctorOf L (Ty.applyContext r) 0 [records, now]
 
 /-- Every reaction's effects, reactions in order, applied to the codes `cx` of its context and `evc` of the event:
 the pending table slots of the requests from the wire id `n` and the id after them, the own slots of the own commands
@@ -28,8 +28,8 @@ and queries from the queue place `q` and the place after them, and the condition
 datatype, slot count and slots' datatype, and `dU` the empty tuple's, a reaction's key. With no own kinds every effect is a request, and the list's slots are used
 as they are. -/
 def reactionSlots (shs : List (PendingShape e)) (ds : List (String × ExternalDeclaredV)) (senv : StepEnv L shs)
-    (d nl dt dU : Nat) (cx : Code (Ty.reactionCtx r)) (evc : Code e) :
-    List (ReactionV r e) → (n q : Term) → Except Refusal (List PendingSlot × Term × List OwnSlot × Term × Term)
+    (d nl dt dU : Nat) (cx : Code (Ty.reactionContext r)) (evc : Code e) :
+    List (ReactionV r e) → (n q : Term) → Except EncodeGap (List PendingSlot × Term × List OwnSlot × Term × Term)
   | [], n, q => pure ([], n, [], q, tt)
   | x :: xs, n, q => do
     let (rc, c0) ← x.react.code L
@@ -46,10 +46,10 @@ def reactionSlots (shs : List (PendingShape e)) (ds : List (String × ExternalDe
 /-- Every reaction's effects on the event `ev` from the records and the time (`reactionSlots`); the context, the
 event, the effect list and the empty tuple are looked up once, and only when some reaction reads them. -/
 def encodeReactions (shs : List (PendingShape e)) (ds : List (String × ExternalDeclaredV)) (senv : StepEnv L shs) :
-    List (ReactionV r e) → (records now ev n q : Term) → Except Refusal (List PendingSlot × Term × List OwnSlot × Term × Term)
+    List (ReactionV r e) → (records now ev n q : Term) → Except EncodeGap (List PendingSlot × Term × List OwnSlot × Term × Term)
   | [], _, _, _, n, q => pure ([], n, [], q, tt)
   | x :: xs, records, now, ev, n, q => do
-    let cx ← Code.ofDataE _ (← reactionCtxT (r := r) L records now)
+    let cx ← Code.ofDataE _ (← reactionContextT (r := r) L records now)
     let evc ← Code.ofDataE e ev
     let (d, nl, dt) ← collD L (.list (.dsl .effect [e])) [.dsl .effect [e]]
     let (dU, _) ← L.findE (.tuple [])
@@ -83,18 +83,18 @@ theorem rctx_rel {i : Nat} (h : (Ty.adt i [r] [[r, .point .ms]]).isData = true) 
 
 /-- The effects the reactions start on the event `ev`, reactions in order. -/
 abbrev reactionEffects (xs : List (ReactionV r e)) (ev : e.den0) (recs : r.den0) (tnow : Int) :
-    List (Sender × EffectV e) :=
+    List (Requester × EffectV e) :=
   xs.flatMap fun x => (x.effectsAt ev recs tnow).map (.reaction x.name, ·)
 
 /-- The arguments a reaction is applied to: its context and the event. -/
 theorem react_args (x : ReactionV r e) (recs : r.den0) (tnow : Int) (ev : e.den0) (hrd : r.isData = true)
     (hed : e.isData = true) {records now evT ctxT : Term} (hrec : RelV L r (Ty.up _ hrd recs) (records.denote M))
     (hnow : now.denote M = .int tnow) (hev : RelV L e (Ty.up _ hed ev) (evT.denote M))
-    (h2 : reactionCtxT (r := r) L records now = .ok ctxT) {cx : Code (Ty.reactionCtx r)} {evc : Code e}
+    (h2 : reactionContextT (r := r) L records now = .ok ctxT) {cx : Code (Ty.reactionContext r)} {evc : Code e}
     (h3 : Code.ofTerm? _ ctxT = some cx) (h4 : Code.ofTerm? e evT = some evc) :
-    Smt.Rels M L [Ty.reactionCtx r, e] (Ty.up _ x.react.hps (.inl (recs, tnow, ()), ev, ())) (cx, evc, ()) := by
+    Smt.Rels M L [Ty.reactionContext r, e] (Ty.up _ x.react.hps (.inl (recs, tnow, ()), ev, ())) (cx, evc, ()) := by
   have hps := x.react.hps
-  have hcd : (Ty.reactionCtx r).isData = true := by
+  have hcd : (Ty.reactionContext r).isData = true := by
     simp only [Ty.isData, Ty.isDatas, Bool.and_eq_true] at hps; exact hps.1
   have hctx := rctx_rel hcd hrd hrec hnow h2
   erw [Ty.up_tuple _ _ _ hcd (by simp [Ty.isData, Ty.isDatas, hed]), Ty.up_tuple _ _ _ hed rfl]
@@ -108,8 +108,8 @@ theorem reactionSlots_encode {P : List AnySite} (hP : SitesUnique P) {shs : List
     (hshs : ∀ sh ∈ shs, sh.InSites P) {ds : List (String × ExternalDeclaredV)}
     (senv : StepEnv L shs) (recs : r.den0) (tnow : Int) (ev : e.den0) (hrd : r.isData = true) (hed : e.isData = true)
     {records now evT : Term} (hrec : RelV L r (Ty.up _ hrd recs) (records.denote M)) (hnow : now.denote M = .int tnow)
-    (hev : RelV L e (Ty.up _ hed ev) (evT.denote M)) {ctxT : Term} (h2 : reactionCtxT (r := r) L records now = .ok ctxT)
-    {cx : Code (Ty.reactionCtx r)} (h3 : Code.ofDataE _ ctxT = .ok cx) {evc : Code e} (h4 : Code.ofDataE e evT = .ok evc)
+    (hev : RelV L e (Ty.up _ hed ev) (evT.denote M)) {ctxT : Term} (h2 : reactionContextT (r := r) L records now = .ok ctxT)
+    {cx : Code (Ty.reactionContext r)} (h3 : Code.ofDataE _ ctxT = .ok cx) {evc : Code e} (h4 : Code.ofDataE e evT = .ok evc)
     {d nl dt : Nat} (h7 : collD L (.list (.dsl .effect [e])) [.dsl .effect [e]] = .ok (d, nl, dt)) {dU nU : Nat}
     (h8 : L.find? (.tuple []) = some (dU, nU)) :
     (xs : List (ReactionV r e)) → (∀ x ∈ xs, x.Reach P) →
@@ -166,7 +166,7 @@ theorem reactionSlots_encode {P : List AnySite} (hP : SitesUnique P) {shs : List
     obtain ⟨hn1, hnews1, hq1, hown1⟩ := list_parts hP (.reaction x.name) (.reaction x.name) hshs h9 senv.hE senv.hPE
       senv.pdflt [] (effs := x.effectsAt ev recs tnow) hS hh hr1 hat1 (fun _ => ⟨(), rfl, dU, nU, [], h8, rfl, rfl⟩) hn hq
     obtain ⟨hn2, hnews2, hq2, hown2⟩ := IH.2 hn1 hq1 hc2
-    have hfl : ∀ a b : List (Sender × EffectV e), Step.reqsOf (a ++ b) = Step.reqsOf a ++ Step.reqsOf b ∧
+    have hfl : ∀ a b : List (Requester × EffectV e), Step.reqsOf (a ++ b) = Step.reqsOf a ++ Step.reqsOf b ∧
         Step.queuedOf (a ++ b) = Step.queuedOf a ++ Step.queuedOf b := fun _ _ => by
       simp [Step.reqsOf, Step.queuedOf, List.filter_append, List.filterMap_append]
     simp only [reactionEffects, List.flatMap_cons] at hn2 hnews2 hq2 hown2 ⊢

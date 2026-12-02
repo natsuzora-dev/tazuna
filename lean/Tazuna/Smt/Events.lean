@@ -37,13 +37,13 @@ occupied slot's event is applied, every machine reacts, its starts are ranked fr
 place (own commands and queries), then every reaction's effects follow; the condition asks for each occupied slot's
 applications. -/
 def encodeEvents (v : ServiceV) (shs : List (PendingShape v.event)) (senv : ServiceEnv L v shs)
-    (apply : Code (Ty.fn [Ty.applyCtx v.records, v.event] v.records)) (now : Term) :
+    (apply : Code (Ty.fn [Ty.applyContext v.records, v.event] v.records)) (now : Term) :
     List (Slot 1) → (records : Term) → (xs : PerMachine (fun _ => Term) v.machines) → (n q : Term) →
-    Except Refusal (EventsOut v × Term)
+    Except EncodeGap (EventsOut v × Term)
   | [], records, xs, n, q => pure (⟨records, xs, n, [], [], q, []⟩, tt)
   | (f, ys) :: S, records, xs, n, q => do
     let ev := Term.share ys[0]
-    let rc ← Code.ofDataE (Ty.applyCtx v.records) (← applyCtxT (r := v.records) L records now)
+    let rc ← Code.ofDataE (Ty.applyContext v.records) (← applyContextT (r := v.records) L records now)
     let ec ← Code.ofDataE v.event ev
     let (r', ca) ← apply (rc, ec, ())
     let rt ← Code.dataTermE v.records r'
@@ -60,7 +60,7 @@ def encodeEvents (v : ServiceV) (shs : List (PendingShape v.event)) (senv : Serv
 /-- The slots of the events `on_answer` returns for the answer's code `ans`, from the site's code over the codes `σ`
 of the values it captured, with the condition that its source fits and the condition that its application fits. -/
 def encodeOnAnswer {e t : Ty} {Γ : List Ty} (site : DataSite Γ (Ty.fn [t] (.list e))) (σ : Codes Γ) (ans : Code t) :
-    Except Refusal (List (Slot 1) × Term × Term) := do
+    Except EncodeGap (List (Slot 1) × Term × Term) := do
   let (oa, c1) ← site.code L σ
   let (evs, c2) ← oa (ans, ())
   let evt ← Code.dataTermE _ evs
@@ -116,7 +116,7 @@ theorem gateOwns_slot (f : Term) (S : List OwnSlot) :
   simp [gateOwns, gateSlots, OwnSlot.slot]
 
 theorem newsRel_gate {shs : List (PendingShape e)} {ds : List (String × ExternalDeclaredV)} {f : Term}
-    (hf : f.denote M = .bool true) {S : List PendingSlot} {effs : List (Sender × EffectV e)} {n0 : Nat}
+    (hf : f.denote M = .bool true) {S : List PendingSlot} {effs : List (Requester × EffectV e)} {n0 : Nat}
     (h : NewsRel M L shs ds S effs n0) : NewsRel M L shs ds (gatePending f S) effs n0 := by
   obtain ⟨sv, zs, hS, hw, hh, xs, hp, hq⟩ := h
   exact ⟨sv, zs, by rw [gatePending_slot]; exact gate_true hf hS, hw, hh, xs, hp, hq⟩
@@ -201,7 +201,7 @@ variable {L : Layout} {T : List TypeDecl} {M : Model} {v : ServiceV}
 
 /-- The events loop's event slots are the slots it ran over. -/
 theorem encodeEvents_events {v : ServiceV} {shs : List (PendingShape v.event)} {senv : ServiceEnv L v shs}
-    {apply : Code (Ty.fn [Ty.applyCtx v.records, v.event] v.records)} {now : Term} :
+    {apply : Code (Ty.fn [Ty.applyContext v.records, v.event] v.records)} {now : Term} :
     (S : List (Slot 1)) → {records : Term} → {xs : PerMachine (fun _ => Term) v.machines} → {n q : Term} →
     {o : EventsOut v} → {c : Term} → encodeEvents L T v shs senv apply now S records xs n q = .ok (o, c) →
     o.events = S
@@ -239,7 +239,7 @@ flagged, those requests at the ids from `n0`, the queue place term the place aft
 start, and the own slots hold those at the places from `q0`. -/
 theorem events_encode {P : List AnySite} (chk : Checked P T v) {shs : List (PendingShape v.event)}
     (hshs : ∀ sh ∈ shs, sh.InSites P) (hshp : ShapesHold shs v.declared)
-    {apply : Code (Ty.fn [Ty.applyCtx v.records, v.event] v.records)} {ca0 : Term} (hap : v.apply.code L = .ok (apply, ca0))
+    {apply : Code (Ty.fn [Ty.applyContext v.records, v.event] v.records)} {ca0 : Term} (hap : v.apply.code L = .ok (apply, ca0))
     (hca0 : Holds M ca0) (senv : ServiceEnv L v shs) {now : Term} :
     (S : List (Slot 1)) → (sv : List (Bool × List Val)) → SlotsDen M S sv →
     (evs : List v.event.den0) → Holds2 (EBag L v.event) (evs.map (Ty.up _ v.event_data)) sv →
@@ -267,7 +267,7 @@ theorem events_encode {P : List AnySite} (chk : Checked P T v) {shs : List (Pend
   | (f, ys) :: S, (b, vs) :: sv, ⟨hf, hys, hS⟩, evs, hev, s, hnow, records, hrec, xs, hms, n, q, o, c, henc => by
     have hor : ∀ m ∈ v.machines, m.key.orderable = true := fun m hm => (chk.keys m hm).1
     have happ := v.apply.code_fn hap hca0
-    have hcd : (Ty.applyCtx v.records).isData = true := by
+    have hcd : (Ty.applyContext v.records).isData = true := by
       have h := v.apply.ht
       simp only [Ty.isData, Ty.isDatas, Bool.and_eq_true] at h
       exact h.1.1
@@ -303,7 +303,7 @@ theorem events_encode {P : List AnySite} (chk : Checked P T v) {shs : List (Pend
           have hevT : RelV L v.event (Ty.up _ v.event_data ev) ((Term.share (⟨[t], rfl⟩ : SlotItems 1)[0]).denote M) := by
             simpa [ht] using hez
           let recs' := v.apply.fn (.inl (s.records, s.now, ()), ev, ())
-          have hrc : Smt.Rel M L (Ty.applyCtx v.records) (Ty.up _ hcd (.inl (s.records, s.now, ()))) rc :=
+          have hrc : Smt.Rel M L (Ty.applyContext v.records) (Ty.up _ hcd (.inl (s.records, s.now, ()))) rc :=
             (rel_ofTerm (need_ok.1 h1) _).2 (rctx_rel hcd v.records_data hrec hnow h0)
           have hec : Smt.Rel M L v.event (Ty.up _ v.event_data ev) ec := (rel_ofTerm (need_ok.1 h2) _).2 hevT
           have e1 : Holds M ca ↔ v.apply.appFits L.count (.inl (s.records, s.now, ()), ev, ()) :=
@@ -345,7 +345,7 @@ theorem events_encode {P : List AnySite} (chk : Checked P T v) {shs : List (Pend
             have hcm := (e2 hca).2 p1
             exact ⟨⟨hca, hcm, (e3 hca).2 p2⟩, (e4 hca hcm).2 p3⟩
     · obtain ⟨hc1, hc2⟩ := (holds_andT _ _).1 hc
-      have hfl : ∀ a b : List (Sender × EffectV v.event), Step.reqsOf (a ++ b) = Step.reqsOf a ++ Step.reqsOf b ∧
+      have hfl : ∀ a b : List (Requester × EffectV v.event), Step.reqsOf (a ++ b) = Step.reqsOf a ++ Step.reqsOf b ∧
           Step.queuedOf (a ++ b) = Step.queuedOf a ++ Step.queuedOf b := fun _ _ => by
         simp [Step.reqsOf, Step.queuedOf, List.filter_append, List.filterMap_append]
       cases b with
@@ -374,7 +374,7 @@ theorem events_encode {P : List AnySite} (chk : Checked P T v) {shs : List (Pend
           have hevT : RelV L v.event (Ty.up _ v.event_data ev) ((Term.share (⟨[t], rfl⟩ : SlotItems 1)[0]).denote M) := by
             simpa [ht] using hez
           let recs' := v.apply.fn (.inl (s.records, s.now, ()), ev, ())
-          have hrc : Smt.Rel M L (Ty.applyCtx v.records) (Ty.up _ hcd (.inl (s.records, s.now, ()))) rc :=
+          have hrc : Smt.Rel M L (Ty.applyContext v.records) (Ty.up _ hcd (.inl (s.records, s.now, ()))) rc :=
             (rel_ofTerm (need_ok.1 h1) _).2 (rctx_rel hcd v.records_data hrec hnow h0)
           have hec : Smt.Rel M L v.event (Ty.up _ v.event_data ev) ec := (rel_ofTerm (need_ok.1 h2) _).2 hevT
           have hr' := happ (Ty.up _ hcd (.inl (s.records, s.now, ())), Ty.up _ v.event_data ev, ()) (rc, ec, ()) ⟨hrc, hec, trivial⟩ r' ca h3 hca

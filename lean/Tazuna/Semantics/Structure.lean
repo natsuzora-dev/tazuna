@@ -82,7 +82,7 @@ theorem mem_dataSites {sites : List AnySite} {x : (Γ : List Ty) × (t : Ty) × 
 abbrev WireVal := (t : Ty) × t.den0
 
 /-- What started an effect: an instance of a machine, by the machine's name and the instance's key, or a reaction. -/
-inductive Sender where
+inductive Requester where
   | machine (name : String) (key : WireVal)
   | reaction (name : String)
 
@@ -125,8 +125,8 @@ structure CommandV (r e c : Ty) where
   rejection : Ty
   callers : List (Ty.origin c).den0
   accepts : Fun (Ty.fn [input] Ty.rules)
-  decide : Fun (Ty.fn [Ty.ctx r c input] (Ty.result (.list e) rejection))
-  ensures : Fun (Ty.fn [Ty.ctx r c input, r] Ty.rules)
+  decide : Fun (Ty.fn [Ty.commandContext r c input] (Ty.result (.list e) rejection))
+  ensures : Fun (Ty.fn [Ty.commandContext r c input, r] Ty.rules)
 
 /-- A query; the service that lists it owns it. -/
 structure QueryV (r c : Ty) where
@@ -135,7 +135,7 @@ structure QueryV (r c : Ty) where
   output : Ty
   callers : List (Ty.origin c).den0
   accepts : Fun (Ty.fn [input] Ty.rules)
-  resolve : Fun (Ty.fn [Ty.queryCtx r c input] output)
+  resolve : Fun (Ty.fn [Ty.queryContext r c input] output)
 
 /-- A command whose input and rejection types are `i` and `j`: the value of `Command(records, event, caller, input,
 rejection)`, so a handle's types are the command's. -/
@@ -175,8 +175,8 @@ inductive FiringV where
 deriving DecidableEq
 
 /-- The timers of a machine whose instances wait for them: the timer each waits for, and how late it fires. -/
-structure TimerV (key state r : Ty) where
-  due : Fun (Ty.fn [Ty.timerCtx r key state] (Ty.option (Ty.timer state)))
+structure TimersV (key state r : Ty) where
+  due : Fun (Ty.fn [Ty.timerContext r key state] (Ty.option (Ty.timer state)))
   firing : FiringV
 
 /-- A machine. Its functions are kept, so the step encoding applies their codes. A machine without timers has no
@@ -187,21 +187,21 @@ structure MachineV (r e : Ty) where
   state : Ty
   instances : Fun (Ty.fn [r] (.bag key))
   initial : state.den0
-  on : Fun (Ty.fn [Ty.machineCtx r key state, e] (Ty.next state))
-  timer : Option (TimerV key state r)
-  effect : EffectFun [Ty.machineCtx r key state] (.list (.dsl .effect [e]))
-  invariants : Fun (Ty.fn [Ty.machineCtx r key state] Ty.rules)
+  on : Fun (Ty.fn [Ty.machineContext r key state, e] (Ty.next state))
+  timers : Option (TimersV key state r)
+  effect : EffectFun [Ty.machineContext r key state] (.list (.dsl .effect [e]))
+  invariants : Fun (Ty.fn [Ty.machineContext r key state] Ty.rules)
 
 /-- How late after its deadline the machine's timer fires at most: none for a machine without timers or one whose timer
 has no bound. -/
 def MachineV.bound {r e : Ty} (m : MachineV r e) : Option Int :=
-  match m.timer with
+  match m.timers with
   | some ⟨_, .lateByAtMost b⟩ => some b
   | _ => none
 
 structure ReactionV (r e : Ty) where
   name : String
-  react : EffectFun [Ty.reactionCtx r, e] (.list (.dsl .effect [e]))
+  react : EffectFun [Ty.reactionContext r, e] (.list (.dsl .effect [e]))
 
 /-- A declaration, for the service or external that owns it: the handle, with the types that make it that handle. It is
 typed by its owner's records, event and caller, so a service's list holds only commands and queries of its own types. -/
@@ -250,7 +250,7 @@ structure SubscriptionV (e : Ty) extends SubscriptionDecl e where
 
 /-- A bound on the records the table `table` reads from the records holds at any time. `table` is kept, so the
 bound's encoding reads the table through the accessor's code. -/
-structure CreateV (r : Ty) where
+structure TableBoundV (r : Ty) where
   key : Ty
   value : Ty
   table : Fun (Ty.fn [r] (.table key value))
@@ -259,16 +259,16 @@ structure CreateV (r : Ty) where
 /-- The slots and run length a model's scope gives a service whose records are `r`, in Gleam's Int: what prove and
 search read beside the service, which holds only its meaning (`ScopeV.boundsOf`). -/
 structure BoundsV (r : Ty) where
-  creates : List (CreateV r)
+  tables : List (TableBoundV r)
   /-- `others_at_most`: the items of each bag and of each table no table bound covers. -/
-  items : Int
+  othersAtMost : Int
   steps : Int
 
 /-! The bounds as counts, for everything after check. Check rejects a bound below 0 (`Illegal.minimum`), so `toNat`
 loses nothing there; these are the only places that convert. -/
 
-def CreateV.atMostNat {r : Ty} (c : CreateV r) : Nat := c.atMost.toNat
-def BoundsV.itemsNat {r : Ty} (b : BoundsV r) : Nat := b.items.toNat
+def TableBoundV.atMostNat {r : Ty} (c : TableBoundV r) : Nat := c.atMost.toNat
+def BoundsV.othersAtMostNat {r : Ty} (b : BoundsV r) : Nat := b.othersAtMost.toNat
 def BoundsV.stepsNat {r : Ty} (b : BoundsV r) : Nat := b.steps.toNat
 
 structure ResponseV (r e : Ty) where
@@ -293,9 +293,9 @@ inductive StepV (r e c : Ty) where
   /-- The timer of the instance of the machine `m` whose key is `key` fires at the scenario's time: a clock line that
   names it. -/
   | timer (m : MachineV r e) (key : m.key.den0)
-  /-- The answer to the one pending request that `sender` sent to the external command or query `name` of these
+  /-- The answer to the one pending request that `requester` sent to the external command or query `name` of these
   types (a query has no rejection type). -/
-  | answer (name : String) (input output : Ty) (rejection : Option Ty) (sender : Sender) (value : WireVal)
+  | answer (name : String) (input output : Ty) (rejection : Option Ty) (requester : Requester) (value : WireVal)
   /-- An event of the source `name`, whose event type is the value's. -/
   | event (name : String) (value : WireVal)
 
@@ -364,12 +364,12 @@ structure ExploreV where
   values : List ValuesV
 
 /-- How far prove, explore and search look in one service, as its model writes it, in Gleam's Int: `service` is the
-service's name, and `creates` reads records of the type `records`, which check requires to be the service's. -/
+service's name, and `tables` reads records of the type `records`, which check requires to be the service's. -/
 structure ScopeV where
   service : String
   records : Ty
-  creates : List (CreateV records)
-  items : Int
+  tables : List (TableBoundV records)
+  othersAtMost : Int
   steps : Int
   exploreDepth : Int
   exploreStates : Int
@@ -383,7 +383,7 @@ structure ServiceOf (Sub : Ty → Type) where
   event : Ty
   caller : Ty
   init : records.den0
-  apply : Fun (Ty.fn [Ty.applyCtx records, event] records)
+  apply : Fun (Ty.fn [Ty.applyContext records, event] records)
   subscribes : List (Sub event)
   /-- What it declares, as written. -/
   declares : List (DeclaredV records event caller)
@@ -428,7 +428,7 @@ def ServiceV.cascadeNat (v : ServiceV) : Nat := v.cascade.toNat
 
 /-- The machines with a timer, by index: a clock line naming another machine's instance is never due. -/
 def ServiceV.timed (v : ServiceV) : List (Fin v.machines.length) :=
-  (List.finRange v.machines.length).filter fun j => (v.machines.get j).timer.isSome
+  (List.finRange v.machines.length).filter fun j => (v.machines.get j).timers.isSome
 
 /-- The sources the service lists, each with its name as the owner: (owner, name, event type). -/
 def ServiceOf.sourceEntries {Sub : Ty → Type} (v : ServiceOf Sub) : List (String × String × Ty) :=
@@ -537,25 +537,25 @@ structure BudgetV where
 
 structure ModelV where
   scopes : List ScopeV
-  rlimit : Int
+  resourceLimit : Int
   budgets : List BudgetV
 
-/-- The scope's create bounds, where they read records of the service's type (check requires it of a scope that has
+/-- The scope's table bounds, where they read records of the service's type (check requires it of a scope that has
 any); none otherwise. -/
-def ScopeV.createsOf (sc : ScopeV) (v : ServiceV) : List (CreateV v.records) :=
+def ScopeV.tablesOf (sc : ScopeV) (v : ServiceV) : List (TableBoundV v.records) :=
   match Ty.same sc.records v.records with
-  | some ⟨h⟩ => h ▸ sc.creates
+  | some ⟨h⟩ => h ▸ sc.tables
   | none => []
 
 /-- The slots and run length the scope gives the service. -/
 def ScopeV.boundsOf (sc : ScopeV) (v : ServiceV) : BoundsV v.records :=
-  { creates := sc.createsOf v, items := sc.items, steps := sc.steps }
+  { tables := sc.tablesOf v, othersAtMost := sc.othersAtMost, steps := sc.steps }
 
 /-- The explore caps and the resource limit as counts, for everything after check, which rejects a depth below 0 and
 a state cap or resource limit below 1 (`Illegal.minimum`); the only places that convert. -/
 def ScopeV.exploreDepthNat (sc : ScopeV) : Nat := sc.exploreDepth.toNat
 def ScopeV.exploreStatesNat (sc : ScopeV) : Nat := sc.exploreStates.toNat
-def ModelV.rlimitNat (m : ModelV) : Nat := m.rlimit.toNat
+def ModelV.resourceLimitNat (m : ModelV) : Nat := m.resourceLimit.toNat
 
 /-- The scope the model gives the service, by its name. -/
 def ModelV.scopeOf (m : ModelV) (v : ServiceV) : Option ScopeV := m.scopes.find? (·.service == v.name)
@@ -573,7 +573,7 @@ def Dsl.val : Dsl → List Ty → Sem
       | .machine, [r, e, k, s] => { m : MachineV r e // m.key = k ∧ m.state = s }
       | .anyMachine, [r, e] => MachineV r e
       | .firing, _ => FiringV
-      | .machineTimer, [r, k, s] => Option (TimerV k s r)
+      | .timers, [r, k, s] => Option (TimersV k s r)
       | .reaction, [r, e] => ReactionV r e
       | .external, _ => ExternalV
       | .externalCommand, [_, _, _] => String
@@ -589,11 +589,11 @@ def Dsl.val : Dsl → List Ty → Sem
       | .values, _ => ValuesV
       | .domain, _ => DomainV
       | .budget, _ => BudgetV
-      | .create, [r] => CreateV r
+      | .tableBound, [r] => TableBoundV r
       | .response, [r, e] => ResponseV r e
       | .scenario, [r, e, c] => ScenarioV r e c
       | .step, [r, e, c] => StepV r e c
-      | .sender, _ => Sender
+      | .requester, _ => Requester
       | .closure, [t] => Fun t
       | .effectClosure, [.fn ps r] => EffectFun ps r
       | _, _ => Unit
@@ -700,23 +700,23 @@ variable {r e : Ty}
 
 theorem MachineV.key_data (m : MachineV r e) : m.key.isData = true := by
   have h := m.on.ht
-  simp only [Ty.machineCtx, Ty.isData, Ty.isDatas, Ty.isDatass, Bool.and_eq_true] at h
+  simp only [Ty.machineContext, Ty.isData, Ty.isDatas, Ty.isDatass, Bool.and_eq_true] at h
   exact h.1.1.1.2.1
 theorem MachineV.state_data (m : MachineV r e) : m.state.isData = true := by
   have h := m.on.ht
-  simp only [Ty.machineCtx, Ty.isData, Ty.isDatas, Ty.isDatass, Bool.and_eq_true] at h
+  simp only [Ty.machineContext, Ty.isData, Ty.isDatas, Ty.isDatass, Bool.and_eq_true] at h
   exact h.1.1.1.2.2.1
 theorem MachineV.records_data (m : MachineV r e) : r.isData = true := by
   have h := m.on.ht
-  simp only [Ty.machineCtx, Ty.isData, Ty.isDatas, Ty.isDatass, Bool.and_eq_true] at h
+  simp only [Ty.machineContext, Ty.isData, Ty.isDatas, Ty.isDatass, Bool.and_eq_true] at h
   exact h.1.1.1.1
 theorem MachineV.table_data (m : MachineV r e) : m.table.isData = true := by
   simp [MachineV.table, Ty.isData, m.key_data, m.state_data]
 
-theorem MachineV.inv_data (m : MachineV r e) : (Ty.fn [Ty.machineCtx r m.key m.state] Ty.rules).isData = true :=
+theorem MachineV.inv_data (m : MachineV r e) : (Ty.fn [Ty.machineContext r m.key m.state] Ty.rules).isData = true :=
   m.invariants.ht
 
-theorem MachineV.ctx_data (m : MachineV r e) : (Ty.machineCtx r m.key m.state).isData = true := by
+theorem MachineV.ctx_data (m : MachineV r e) : (Ty.machineContext r m.key m.state).isData = true := by
   have h := m.invariants.ht
   simp only [Ty.isData, Ty.isDatas, Bool.and_eq_true] at h
   exact h.1.1
@@ -732,8 +732,8 @@ theorem MachineV.event_data (m : MachineV r e) : e.isData = true := by
   simp only [Ty.isData, Ty.isDatas, Bool.and_eq_true] at h
   exact h.1.2.1
 
-theorem MachineV.tctx_data (m : MachineV r e) : (Ty.timerCtx r m.key m.state).isData = true := by
-  simp [Ty.timerCtx, Ty.isData, Ty.isDatas, Ty.isDatass, m.key_data, m.state_data, m.records_data]
+theorem MachineV.tctx_data (m : MachineV r e) : (Ty.timerContext r m.key m.state).isData = true := by
+  simp [Ty.timerContext, Ty.isData, Ty.isDatas, Ty.isDatass, m.key_data, m.state_data, m.records_data]
 
 theorem ServiceV.records_data (v : ServiceV) : v.records.isData = true := by
   have h := v.apply.ht

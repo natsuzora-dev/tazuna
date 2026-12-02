@@ -64,7 +64,7 @@ def overdue : State svc := { after s0 [cmd 1 5, cmd 1 1] with now := 20 }
 #guard summary overdue (wait 21) == "refused timerLate"
 #guard summary (after overdue [ring 20]) (wait 30) == "accepted"
 -- A machine with no bound lets time pass its waiting timer.
-def lax : ServiceV := { svc with machines := [{ watch with timer := watch.timer.map ({ · with firing := .noBound }) }] }
+def lax : ServiceV := { svc with machines := [{ watch with timers := watch.timers.map ({ · with firing := .noBound }) }] }
 #guard StepExamples.last lax [.command ⟨0, by decide⟩ (1 : Int) (5 : Int), .command ⟨0, by decide⟩ (1 : Int) (1 : Int),
   .clock 100 none] == "accepted"
 

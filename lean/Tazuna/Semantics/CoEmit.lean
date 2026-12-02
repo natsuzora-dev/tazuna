@@ -490,8 +490,8 @@ theorem ok_true : (t : Ty) → (x : t.den) → Ok i (fun _ => True) t x
     | .effectClosure, [.fn _ r], _ => exact fun _ _ => ok_true r _
     | .spec, _, _ | .service, _, _ | .command, _, _ | .query, _, _ | .machine, _, _
     | .reaction, _, _ | .external, _, _ | .externalCommand, _, _ | .externalQuery, _, _
-    | .source, _, _ | .declared, _, _ | .inputKind, _, _ | .explore, _, _ | .subscription, _, _ | .firing, _, _ | .anyService, _, _ | .anyMachine, _, _ | .machineTimer, _, _ | .model, _, _ | .scope, _, _ | .values, _, _ | .domain, _, _ | .budget, _, _
-    | .create, _, _ | .response, _, _ | .scenario, _, _ | .step, _, _ | .sender, _, _ | .fresh, _, _ => trivial
+    | .source, _, _ | .declared, _, _ | .inputKind, _, _ | .explore, _, _ | .subscription, _, _ | .firing, _, _ | .anyService, _, _ | .anyMachine, _, _ | .timers, _, _ | .model, _, _ | .scope, _, _ | .values, _, _ | .domain, _, _ | .budget, _, _
+    | .tableBound, _, _ | .response, _, _ | .scenario, _, _ | .step, _, _ | .requester, _, _ | .fresh, _, _ => trivial
     | .closure, [], _ | .closure, _ :: _ :: _, _ | .effect, [], _ | .effect, _ :: _ :: _, _
     | .effectClosure, [], _ => trivial
     | .effectClosure, _ :: _ :: _, _ => simp [Ok]
@@ -553,7 +553,7 @@ def QueueCo {v : ServiceV} (C : List SiteId) (c : Co) (a : Acc v) : Prop :=
 
 variable (T : List TypeDecl) {v : ServiceV}
 
-theorem start_own_eq (a : Acc v) (effs : List (Sender × EffectV v.event)) {a' : Acc v} (h : start a effs = .ok a') :
+theorem start_own_eq (a : Acc v) (effs : List (Requester × EffectV v.event)) {a' : Acc v} (h : start a effs = .ok a') :
     a'.own = a.own ++ effs.filterMap (·.2.own?) := by
   induction effs generalizing a with
   | nil => simp only [start, List.foldlM_nil, pure, Except.pure, Except.ok.injEq] at h; simp [← h]
@@ -613,7 +613,7 @@ theorem reactions_co (ev : v.event.den0) (hev : ∀ h : v.event.isData = true, O
     exact (EffectFun.co_ok hi hok y.react (oks_free _ (hq.reactions y hy) _)
       (.inl (records, now, ()), ev, ())
       (oks_up_cons _ _ _ (fun _ => ok_free _ (by
-        simp [Ty.reactionCtx, Ty.mentionsL, Ty.mentions, Ty.mentionsLL, hq.records]; (have := hi.ge; omega)) _)
+        simp [Ty.reactionContext, Ty.mentionsL, Ty.mentions, Ty.mentionsLL, hq.records]; (have := hi.ge; omega)) _)
         (fun _ => oks_up_cons _ _ _ hev (fun _ => trivial)))).1 _ rfl _ rfl
 
 /-- The cascade of one event, from a step in progress with nothing waiting, starts with own effects a machine's
@@ -654,7 +654,7 @@ theorem event_queueCo {C : List SiteId} (hC : ∀ m ∈ v.machines, ∀ s ∈ m.
     have hre := reactions_co hi hq hv hok ev hev records s.now v.reactions (fun _ h => h)
     have hsplit : (react T s ev).2 = (reactMachines T records s.now ev s.machines).2 ++
         v.reactions.flatMap fun y => (y.effectsAt ev records s.now).map (.reaction y.name, ·) := rfl
-    have hl : (v.reactions.flatMap fun y => (y.effectsAt ev records s.now).map (Sender.reaction y.name, ·)).map
+    have hl : (v.reactions.flatMap fun y => (y.effectsAt ev records s.now).map (Requester.reaction y.name, ·)).map
         (·.2) = v.reactions.flatMap fun y => y.effectsAt ev records s.now := by
       simp [List.map_flatMap, Function.comp_def]
     refine ⟨fun o ho => ?_, ?_⟩
@@ -690,7 +690,7 @@ theorem effectAt_co {m : MachineV v.records v.event} (key : m.key.den0) (st : m.
 /-- The cascade of a clock line starts with effects as `machinesCo` reads them: those of one instance entering a
 state. -/
 theorem clock_queueCo {C : List SiteId}
-    (s : State v) (t : Option (TimerRef v)) {s' : State v} {effs : List (Sender × EffectV v.event)}
+    (s : State v) (t : Option (TimerRef v)) {s' : State v} {effs : List (Requester × EffectV v.event)}
     (hf : fire s t = some (s', effs)) {a : Acc v} (h : start { state := s' } effs = .ok a) :
     QueueCo C (machinesCo v.machines) a := by
   have hown : a.own = effs.filterMap (·.2.own?) := by rw [start_own_eq _ _ h, List.nil_append]

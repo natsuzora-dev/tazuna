@@ -484,7 +484,7 @@ abbrev Closure.any {t : Ty} (f : Closure t) : AnyClosure := ⟨t, f⟩
 values can hold (`sitesC`), the handles it makes (`handlesC`) or the sends it runs (`sendsC`). -/
 def Closure.uses {α : Type} (c : Collect α) {t : Ty} (f : Closure t) : List α := f.source.body.uses c f.source.defs
 
-/-- Each function a step of the service runs, each response function a run's goal applies and each create's table
+/-- Each function a step of the service runs, each response function a run's goal applies and each table bound's table
 function: every kept function of the service (`rootFuns_eq`). A site such a function uses (a pending
 request's `on_answer`, an own command's) uses no more (`Expr.uses_closed`), so these are all the codes a script
 meets. -/
@@ -493,7 +493,7 @@ def rootFuns (v : ServiceV) : List AnyClosure :=
     v.commands.flatMap (fun x => [x.accepts.any, x.decide.any, x.ensures.any]) ++
     v.queries.flatMap (fun q => [q.accepts.any, q.resolve.any]) ++
     v.machines.flatMap (fun m =>
-      [m.instances.any, m.on.any] ++ m.timer.toList.map (·.due.any) ++ [m.invariants.any, m.effect.any]) ++
+      [m.instances.any, m.on.any] ++ m.timers.toList.map (·.due.any) ++ [m.invariants.any, m.effect.any]) ++
     v.reactions.map (·.react.any) ++ v.subscribes.map (·.wrap.any) ++
     v.responses.flatMap (fun r => [r.after.any, r.then_.any, r.deadline.any])
 
@@ -512,7 +512,7 @@ def keptFuns : ServiceV → List AnyClosure
         [accepts.any, resolve.any]) ++
       machines.flatMap (fun (⟨_name, _key, _state, instances, _initial, on, timer, effect, invariants⟩ :
           MachineV _records _event) =>
-        [instances.any, on.any] ++ timer.toList.map (fun (⟨due, _firing⟩ : TimerV _ _ _) => due.any) ++
+        [instances.any, on.any] ++ timer.toList.map (fun (⟨due, _firing⟩ : TimersV _ _ _) => due.any) ++
           [invariants.any, effect.any]) ++
       reactions.map (fun (⟨_name, react⟩ : ReactionV _records _event) => react.any) ++
       subscribes.map (fun (⟨⟨_name, _sourceEvent, wrap⟩, _source⟩ : SubscriptionV _event) => wrap.any) ++

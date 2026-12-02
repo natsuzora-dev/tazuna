@@ -207,9 +207,9 @@ theorem wireTerm_transport {w w' x x' : WireVal} (hw : WireVal.Rel R.ctr w w') (
       cases Ty.term_inj _ hT
       exact ⟨rfl, Ty.canonBy_transport hσ _ hw hx hc⟩
 
-theorem senderTerm_transport {a a' b b' : Sender} (ha : Sender.Rel R.ctr a a') (hb : Sender.Rel R.ctr b b')
-    (h : senderTerm σ1 a = senderTerm σ2 b) : senderTerm σ1' a' = senderTerm σ2' b' := by
-  cases ha <;> cases hb <;> simp only [senderTerm, Erl.tuple.injEq, List.cons.injEq, and_true, List.nil_eq,
+theorem requesterTerm_transport {a a' b b' : Requester} (ha : Requester.Rel R.ctr a a') (hb : Requester.Rel R.ctr b b')
+    (h : requesterTerm σ1 a = requesterTerm σ2 b) : requesterTerm σ1' a' = requesterTerm σ2' b' := by
+  cases ha <;> cases hb <;> simp only [requesterTerm, Erl.tuple.injEq, List.cons.injEq, and_true, List.nil_eq,
     reduceCtorEq, and_false] at h ⊢
   · exact ⟨h.1, wireTerm_transport hσ (by assumption) (by assumption) h.2⟩
   · exact h
@@ -269,7 +269,7 @@ theorem accTerm_transport (hτ : ∀ {i i' j j'}, R.wire.rel i i' → R.wire.rel
   · refine sort_transport (r := Pending.Rel R) (fun p p' q q' hp hq e => ?_) (Multi.of_forall2 apend)
       (Multi.of_forall2 bpend) hpend
     simp only [Erl.tuple.injEq, List.cons.injEq, Erl.int.injEq, Int.ofNat_inj, Erl.bin.injEq, and_true] at e ⊢
-    exact ⟨hτ hp.1 hq.1 e.1, senderTerm_transport hσ hp.2.1 hq.2.1 e.2.1, by rw [← hp.2.2.1, ← hq.2.2.1]; exact e.2.2.1,
+    exact ⟨hτ hp.1 hq.1 e.1, requesterTerm_transport hσ hp.2.1 hq.2.1 e.2.1, by rw [← hp.2.2.1, ← hq.2.2.1]; exact e.2.2.1,
       requestTerm_transport hσ hp.2.2.2 hq.2.2.2 e.2.2.2⟩
   · rw [hnow] at anow; exact PBij.point_det anow bnow
   · have := afr 0; rw [hfr] at this; exact R.ctr.func this (bfr 0)

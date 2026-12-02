@@ -69,7 +69,7 @@ theorem errFrom_foldlM {α β : Type} (step : α → β → Except Fault α) (hs
 
 variable (T : List TypeDecl)
 
-theorem start_from (a : Step.Acc v) (effs : List (Sender × EffectV v.event)) : ErrFrom v (Step.start a effs) := by
+theorem start_from (a : Step.Acc v) (effs : List (Requester × EffectV v.event)) : ErrFrom v (Step.start a effs) := by
   unfold Step.start
   refine errFrom_foldlM _ (fun a se => ?_) effs a
   obtain ⟨snd, eff⟩ := se
