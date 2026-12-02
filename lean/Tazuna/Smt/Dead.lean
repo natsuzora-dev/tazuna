@@ -228,8 +228,8 @@ theorem unshown_at (chk : Checked P T v) (he : v.Equivariant) (senv : ServiceEnv
     refine step_unshown chk senv ha (fun q hq => hun q ?_ ?_ ?_ (hshow q hq)) hS
       (Step.front_inv (run_inv T chk.reach _ Step.init_inv is) x) (Step.front_supp hsupp x)
       (Step.KeysOk.congr T hkeys hm hr) (by rw [Step.front_invariants]; exact Tazuna.Ir.run_invariants T _ is hinit) hxd hcase
-      (hor.imp (fun hu => hun _ (stepAsk_tys L T P v senv ha _) (stepAsk_dts L T P v senv ha _)
-        (stepAsk_vars L T P v senv ha _) hu) (fun h => stepFits_front.2 (hF h))) (fun f => ho ▸ hno f)
+      (hor.imp (fun hu => hun _ ((stepAsk_ok ha).tys) ((stepAsk_ok ha).dts)
+        ((stepAsk_ok ha).vars) hu) (fun h => stepFits_front.2 (hF h))) (fun f => ho ▸ hno f)
     all_goals
       simp only [showsAsk] at hq
       split at hq
@@ -237,9 +237,9 @@ theorem unshown_at (chk : Checked P T v) (he : v.Equivariant) (senv : ServiceEnv
         · cases hq
         · cases hq
           first
-            | exact stepAsk_tys L T P v senv ha _
-            | exact stepAsk_dts L T P v senv ha _
-            | exact stepAsk_vars L T P v senv ha _
+            | exact (stepAsk_ok ha).tys
+            | exact (stepAsk_ok ha).dts
+            | exact (stepAsk_ok ha).vars
       · cases hq
   · obtain ⟨i, c, y, rfl⟩ := hq
     exact query_unshown hg _ i c y

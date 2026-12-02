@@ -355,8 +355,8 @@ theorem within_step (chk : Checked P T v) (senv : ServiceEnv L v (shapes v))
       have hinv' := Step.front_inv hinv x
       obtain ⟨t, ht, hcodes, hsites, hcond⟩ := bound_cond chk senv inp ha hS hinv' (Step.front_supp hsupp x)
         (Step.KeysOk.congr T hkeys hm hr) (by rw [Step.front_invariants]; exact hheld) hxd hcase
-        ((hun.resolve_right id).noModel_at (stepAsk_tys L T P v senv ha _) (stepAsk_dts L T P v senv ha _)
-          (stepAsk_vars L T P v senv ha _) M (fun n h => varSorted_of_sorted (hM n h)) hsel)
+        ((hun.resolve_right id).noModel_at ((stepAsk_ok ha).tys) ((stepAsk_ok ha).dts)
+          ((stepAsk_ok ha).vars) M (fun n h => varSorted_of_sorted (hM n h)) hsel)
       have E := (step_encode chk senv (decode_state hS) hinv' hxd ht).2 hcodes hsites (hcase t ht)
       have hW' := within_stepRel chk.embeddable (E.2.1 hcond) (within_front hW x)
       rcases (Step.step_front (T := T) s x).2.2.2 with he | ⟨-, he⟩

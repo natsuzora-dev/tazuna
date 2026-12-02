@@ -592,13 +592,6 @@ theorem sites_of_decode {P : List AnySite} (senv : ServiceEnv L v (shapes v)) {S
   | event => obtain ⟨_, rfl, -⟩ := decode_event hx; exact hs.2 h
   | clock => obtain ⟨_, _, rfl, -, -⟩ := decode_clock hx; exact hs.2 h
 
-theorem stepAsk_asserts {P : List AnySite} {senv : ServiceEnv L v (shapes v)} {inp : SymInput v (shapes v) senv.nT}
-    {a : StepAsk v inp.stepKind} (ha : stepAsk L T P v senv inp = .ok a) (X : List Term) : (a.script X).asserts = X := by
-  simp only [stepAsk] at ha
-  repeat (obtain ⟨_, -, ha⟩ := bind_ok.1 ha)
-  cases pure_ok.1 ha
-  rfl
-
 /-- The context of an input kind's questions holds wherever the symbolic state and input decode to a state of the
 right shape whose names are below its counter and to an input, in the case the questions ask about. -/
 theorem stepAsk_context {P : List AnySite} (chk : Checked P T v)
@@ -609,47 +602,65 @@ theorem stepAsk_context {P : List AnySite} (chk : Checked P T v)
     {hc : v.caller.isData = true} {x : Input v} (hx : inp.decode M L hc = some x)
     (hcase : ∀ t, encodeStep L T P v senv (SymState.vars 0) inp = .ok t → Holds M t.out.case) (X : List Term) :
     ∀ c ∈ (a.script X).context, Holds M c := by
-  simp only [stepAsk] at ha
-  obtain ⟨t, ht, ha⟩ := bind_ok.1 ha
-  obtain ⟨ctx, hctx, ha⟩ := bind_ok.1 ha
-  obtain ⟨iwf, hiwf, ha⟩ := bind_ok.1 ha
-  obtain ⟨shape, hshape, ha⟩ := bind_ok.1 ha
-  obtain ⟨_, -, ha⟩ := bind_ok.1 ha
-  obtain ⟨_, -, ha⟩ := bind_ok.1 ha
-  obtain ⟨_, -, ha⟩ := bind_ok.1 ha
-  obtain ⟨_, -, ha⟩ := bind_ok.1 ha
-  cases pure_ok.1 ha
+  have ok := stepAsk_ok ha
+  obtain ⟨ctx, iwf, shape, hctx, hiwf, hshape, hcx⟩ := ok.context
   have hR := decode_state hS
   have hc := stateContext_holds chk hctx hS hinv.below hsupp
   intro c hc'
-  simp only [List.mem_cons, List.not_mem_nil, or_false] at hc'
+  simp only [StepAsk.script, hcx, List.mem_cons, List.not_mem_nil, or_false] at hc'
   rcases hc' with rfl | rfl | rfl | rfl | rfl | rfl
   · exact hc.1
-  · exact SymInput.wf_of_decode (need_ok.1 hiwf) hx
+  · exact SymInput.wf_of_decode hiwf hx
   · exact hc.2.1
   · exact hc.2.2
-  · exact hcase t ht
+  · exact hcase _ ok.step
   · exact shapes_holds s.records hR.records v.machines _ s.machines hR.machines chk.keys
       (fun sm h => (hkeys sm h).2.2) hshape
 
 /-- A model satisfying none of a script's assertions somewhere, where its context holds, fails one of its own. -/
-theorem stepAsk_own {P : List AnySite} {senv : ServiceEnv L v (shapes v)} {inp : SymInput v (shapes v) senv.nT}
-    {a : StepAsk v inp.stepKind} (ha : stepAsk L T P v senv inp = .ok a) {X : List Term}
+theorem stepAsk_own {k : StepKind} {a : StepAsk v k} {X : List Term}
     (hctx : ∀ c ∈ (a.script X).context, Holds M c) (h : ∃ c ∈ (a.script X).script.asserts, ¬ Holds M c) :
     ∃ c ∈ X, ¬ Holds M c := by
   obtain ⟨c, hc', hna⟩ := h
   simp only [TypedScript.script, List.mem_append] at hc'
   rcases hc' with hc' | hc'
   · exact (hna (hctx c hc')).elim
-  · exact ⟨c, by rwa [stepAsk_asserts ha] at hc', hna⟩
+  · exact ⟨c, hc', hna⟩
 
-theorem stepAsk_t {P : List AnySite} {senv : ServiceEnv L v (shapes v)} {inp : SymInput v (shapes v) senv.nT}
-    {a : StepAsk v inp.stepKind} (ha : stepAsk L T P v senv inp = .ok a) : encodeStep L T P v senv (SymState.vars 0) inp = .ok a.t := by
-  simp only [stepAsk] at ha
-  obtain ⟨t, ht, ha⟩ := bind_ok.1 ha
-  repeat (obtain ⟨_, -, ha⟩ := bind_ok.1 ha)
-  cases pure_ok.1 ha
-  exact ht
+/-- The side conditions of an input kind's questions hold the step's codes and sites. -/
+theorem stepAsk_side {P : List AnySite} {senv : ServiceEnv L v (shapes v)} {inp : SymInput v (shapes v) senv.nT}
+    {a : StepAsk v inp.stepKind} (ha : stepAsk L T P v senv inp = .ok a) (h : Holds M a.side) :
+    Holds M a.t.codes ∧ Holds M a.t.sites := by
+  obtain ⟨_, _, _, _, -, -, -, hsd⟩ := (stepAsk_ok ha).invariants
+  rw [hsd] at h
+  simp only [holds_andT] at h
+  exact ⟨h.1, h.2.1⟩
+
+/-- Where the side conditions hold at a decoded state, the invariants' terms hold exactly when every invariant holds
+there. -/
+theorem StepAskOk.held_iff {P : List AnySite} (chk : Checked P T v) {senv : ServiceEnv L v (shapes v)}
+    {inp : SymInput v (shapes v) senv.nT} {a : StepAsk v inp.stepKind} (ok : StepAskOk L T P v senv inp a)
+    {s : State v} (hS : (SymState.vars (v := v) 0).decode M L T (shapes v) = some s) (hside : Holds M a.side) :
+    Holds M a.held ↔ Step.invariants s = [] := by
+  obtain ⟨rules, ci, checks, ck, hrules, hchecks, hheld, hsd⟩ := ok.invariants
+  rw [hsd] at hside
+  rw [hheld, holds_andT]
+  simp only [holds_andT] at hside
+  obtain ⟨-, -, hci0, hci, hck⟩ := hside
+  have hinvc := (ServiceCode.of_ok (encodeStep_service ok.step)).2
+  have hR := decode_state hS
+  have hfd : (Ty.fn [v.records] Ty.rules).isData = true := by
+    simp [Ty.isData, Ty.isDatas, Ty.rules, v.records_data]
+  have hord : ∀ m ∈ v.machines, m.key.ordered T = true := fun m hm => (chk.keys m hm).2
+  have hb := invariants_rel v.invariants v.records_data hfd (v.invariants.code_fn hinvc hci0) s.records hR.records
+    hrules hci
+  have hbs := (instChecks_encode s.records s.now hR.records hR.now v.machines _ _ s.machines hR.machines hord hchecks).2 hck
+  have hsplit : Step.invariants s =
+      (Step.broken (v.invariants.fn (s.records, ()))).map (InvariantRule.mk none) ++
+        instancesBroken s.records s.now s.machines := rfl
+  rw [hsplit, List.append_eq_nil_iff, List.map_eq_nil_iff, ← hb, ← hbs]
+  exact ⟨fun h => ⟨(holds_allT_rules _).1 h.1, nil_of_instHold _ _ h.2⟩,
+    fun h => ⟨(holds_allT_rules _).2 h.1, instHold_of_nil _ _ h.2⟩⟩
 
 /-- Where the symbolic state and input decode to a state of the right shape whose names are below its counter and
 whose invariants hold and to an input, in the case the questions ask about, and the kind's bound question has no
@@ -664,56 +675,35 @@ theorem stepAsk_step {P : List AnySite} (chk : Checked P T v)
     (hcase : ∀ t, encodeStep L T P v senv (SymState.vars 0) inp = .ok t → Holds M t.out.case)
     (hb : (∃ c ∈ a.bound.script.asserts, ¬ Holds M c) ∨ StepFits L T P v s x) :
     Holds M a.side ∧ Holds M a.held ∧ Holds M a.t.cond ∧ a.t.out.Rel M L T (shapes v) s x (step T v s x) := by
+  have ok := stepAsk_ok ha
   have hctx := stepAsk_context chk senv ha hS hinv hsupp hkeys hx hcase [.or (.not a.side) (andT a.held (.not a.t.cond))]
-  have hhit := hcase _ (stepAsk_t ha)
-  have ha0 := ha
+  have hhit := hcase _ ok.step
   simp only [StepAsk.bound] at hb
-  simp only [stepAsk] at ha
-  obtain ⟨t, ht, ha⟩ := bind_ok.1 ha
-  obtain ⟨_, -, ha⟩ := bind_ok.1 ha
-  obtain ⟨_, -, ha⟩ := bind_ok.1 ha
-  obtain ⟨_, -, ha⟩ := bind_ok.1 ha
-  obtain ⟨⟨rules, ci⟩, hrules, ha⟩ := bind_ok.1 ha
-  obtain ⟨⟨checks, ck⟩, hchecks, ha⟩ := bind_ok.1 ha
-  obtain ⟨vars, -, ha⟩ := bind_ok.1 ha
-  obtain ⟨dts, -, ha⟩ := bind_ok.1 ha
-  cases pure_ok.1 ha
-  have hinvc := (ServiceCode.of_ok (encodeStep_service ht)).2
   have hR := decode_state hS
-  have henc := step_encode chk senv hR hinv hx ht
-  have hfd : (Ty.fn [v.records] Ty.rules).isData = true := by
-    simp [Ty.isData, Ty.isDatas, Ty.rules, v.records_data]
-  have hord : ∀ m ∈ v.machines, m.key.ordered T = true := fun m hm => (chk.keys m hm).2
-  have hsplit : Step.invariants s =
-      (Step.broken (v.invariants.fn (s.records, ()))).map (InvariantRule.mk none) ++
-        instancesBroken s.records s.now s.machines := rfl
-  rw [hsplit, List.append_eq_nil_iff, List.map_eq_nil_iff] at hheld
-  have hsc : Holds M (andT t.codes (andT t.sites (andT t.service.invariantsFits (andT ci ck)))) ∧
-      (Holds M (andT (allT (rules.map (·.2))) (allT (checks.toList.map instHoldT))) → Holds M t.cond) := by
+  have henc := step_encode chk senv hR hinv hx ok.step
+  have hsc : Holds M a.side ∧ (Holds M a.held → Holds M a.t.cond) := by
     rcases hb with hb | ⟨hcf, hsf, hif, haf, hkf, hstf⟩
-    · obtain ⟨c, hc', hna⟩ := stepAsk_own ha0 hctx hb
+    · obtain ⟨c, hc', hna⟩ := stepAsk_own hctx hb
       simp only [List.mem_singleton] at hc'
       subst hc'
       exact bound_holds hna
-    · have hcodes := henc.1.2 (codesFit_of_decode hx hcf)
-      have hsites := sites_of_decode senv ht hx hsf
+    · obtain ⟨rules, ci, checks, ck, hrules, hchecks, -, hsd⟩ := ok.invariants
+      have hinvc := (ServiceCode.of_ok (encodeStep_service ok.step)).2
+      have hord : ∀ m ∈ v.machines, m.key.ordered T = true := fun m hm => (chk.keys m hm).2
+      have hcodes := henc.1.2 (codesFit_of_decode hx hcf)
+      have hsites := sites_of_decode senv ok.step hx hsf
       have hci0 := (v.invariants.code_exact (M := M) hinvc).1.2 hif
       have hci := (invariants_exact v.invariants v.records_data hinvc hci0 s.records hR.records hrules).2 haf
       have hck := (instChecks_encode s.records s.now hR.records hR.now v.machines _ _ s.machines hR.machines hord
         hchecks).1.2 hkf
       refine ⟨?_, fun _ => ((henc.2 hcodes hsites hhit).1).2 hstf⟩
+      rw [hsd]
       simp only [holds_andT]; exact ⟨hcodes, hsites, hci0, hci, hck⟩
   obtain ⟨hside, hcondOf⟩ := hsc
-  have hside' := hside
-  simp only [holds_andT] at hside'
-  obtain ⟨hcodes, hsites, hci0, hci, hck⟩ := hside'
-  have hb := invariants_rel v.invariants v.records_data hfd (v.invariants.code_fn hinvc hci0) s.records hR.records
-    hrules hci
-  have hbs := (instChecks_encode s.records s.now hR.records hR.now v.machines _ _ s.machines hR.machines hord hchecks).2 hck
-  have hheldH : Holds M (andT (allT (rules.map (·.2))) (allT (checks.toList.map instHoldT))) :=
-    (holds_andT _ _).2 ⟨(holds_allT_rules _).2 (hb.trans hheld.1), instHold_of_nil _ _ (hbs.trans hheld.2)⟩
+  have hparts := stepAsk_side ha hside
+  have hheldH := (ok.held_iff chk hS hside).2 hheld
   have hcond := hcondOf hheldH
-  exact ⟨hside, hheldH, hcond, ((henc.2 hcodes hsites hhit).2.1) hcond⟩
+  exact ⟨hside, hheldH, hcond, ((henc.2 hparts.1 hparts.2 hhit).2.1) hcond⟩
 
 /-- A question built by `StepAsk.ask` has no model where the step does what its goal says: the context, the side
 conditions, the invariants' terms and the step's condition hold, so the goal does not. -/
@@ -727,7 +717,7 @@ theorem stepAsk_goal {P : List AnySite} (chk : Checked P T v)
     (hside : Holds M a.side) (hheld : Holds M a.held) (hcond : Holds M a.t.cond) {goal : Term}
     (hun : ∃ c ∈ (a.script [a.side, a.held, a.t.cond, goal]).script.asserts, ¬ Holds M c) : ¬ Holds M goal := by
   intro hg
-  obtain ⟨c, hc', hna⟩ := stepAsk_own ha (stepAsk_context chk senv ha hS hinv hsupp hkeys hx hcase _) hun
+  obtain ⟨c, hc', hna⟩ := stepAsk_own (stepAsk_context chk senv ha hS hinv hsupp hkeys hx hcase _) hun
   simp only [List.mem_cons, List.not_mem_nil, or_false] at hc'
   rcases hc' with rfl | rfl | rfl | rfl
   · exact hna hside
@@ -788,13 +778,8 @@ theorem bound_cond {P : List AnySite} (chk : Checked P T v)
     ∃ t, encodeStep L T P v senv (SymState.vars 0) inp = .ok t ∧ Holds M t.codes ∧ Holds M t.sites ∧
       Holds M t.cond := by
   obtain ⟨hside, -, hcond, -⟩ := stepAsk_step chk senv ha hS hinv hsupp hkeys hheld hx hcase (.inl hun)
-  have hparts : Holds M a.t.codes ∧ Holds M a.t.sites := by
-    simp only [stepAsk] at ha
-    repeat (obtain ⟨_, -, ha⟩ := bind_ok.1 ha)
-    cases pure_ok.1 ha
-    simp only [holds_andT] at hside
-    exact ⟨hside.1, hside.2.1⟩
-  exact ⟨a.t, stepAsk_t ha, hparts.1, hparts.2, hcond⟩
+  have hparts := stepAsk_side ha hside
+  exact ⟨a.t, (stepAsk_ok ha).step, hparts.1, hparts.2, hcond⟩
 
 
 end

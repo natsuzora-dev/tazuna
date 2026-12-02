@@ -165,21 +165,15 @@ theorem questions_decode (senv : ServiceEnv L v (shapes v)) {inp : SymInput v (s
   simp only [questions] at hq
   obtain ⟨a, ha, hq⟩ := bind_ok.1 hq
   cases pure_ok.1 hq
-  simp only [stepAsk] at ha
-  obtain ⟨t, -, ha⟩ := bind_ok.1 ha
-  obtain ⟨ctx, hctx0, ha⟩ := bind_ok.1 ha
-  obtain ⟨iwf, hiwf, ha⟩ := bind_ok.1 ha
-  obtain ⟨shape, -, ha⟩ := bind_ok.1 ha
-  repeat (obtain ⟨_, -, ha⟩ := bind_ok.1 ha)
-  cases pure_ok.1 ha
-  have hcx : q.ask.context = [ctx.wf, iwf, ctx.below, ctx.names, t.out.case, shape] := by
+  obtain ⟨ctx, iwf, shape, hctx0, hiwf, -, hbase⟩ := (stepAsk_ok ha).context
+  have hcx : q.ask.context = [ctx.wf, iwf, ctx.below, ctx.names, a.t.out.case, shape] := by
     rcases List.mem_cons.1 hqm with rfl | hqm
-    · rfl
-    · obtain ⟨g, -, rfl⟩ := List.mem_map.1 hqm; rfl
+    · exact hbase
+    · obtain ⟨g, -, rfl⟩ := List.mem_map.1 hqm; exact hbase
   rw [hcx] at hctx
   obtain ⟨s, hs⟩ := vars_decode 0 T (shapes v) (stateContext_ok hctx0).1 (hctx ctx.wf (by simp)) hst
   have hterms := stepInputs_terms hmem
-  have hw := SymInput.decode_total hc hin (need_ok.1 hiwf) (hctx iwf (by simp))
+  have hw := SymInput.decode_total hc hin hiwf (hctx iwf (by simp))
     (hterms ▸ forall2_vars inp.tys (stateTys v (shapes v)).length hip)
   obtain ⟨x, hx⟩ := hw
   exact ⟨s, x, hs, hx⟩

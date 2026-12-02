@@ -67,40 +67,19 @@ theorem ask_sound {P : List AnySite} (chk : Checked P T v) (senv : ServiceEnv L 
     {s : State v} (hS : (SymState.vars (v := v) 0).decode M L T (shapes v) = some s)
     {hc : v.caller.isData = true} {x : Input v} (hx : inp.decode M L hc = some x) :
     Step.PendingInv P s ∧ Step.invariants s = [] ∧ Holds M goal ∧ a.t.out.Rel M L T (shapes v) s x (step T v s x) := by
-  simp only [stepAsk] at ha
-  obtain ⟨t, ht, ha⟩ := bind_ok.1 ha
-  obtain ⟨ctx, hctx, ha⟩ := bind_ok.1 ha
-  obtain ⟨iwf, -, ha⟩ := bind_ok.1 ha
-  obtain ⟨shape, -, ha⟩ := bind_ok.1 ha
-  obtain ⟨⟨rules, ci⟩, hrules, ha⟩ := bind_ok.1 ha
-  obtain ⟨⟨checks, ck⟩, hchecks, ha⟩ := bind_ok.1 ha
-  obtain ⟨vars, -, ha⟩ := bind_ok.1 ha
-  obtain ⟨dts, -, ha⟩ := bind_ok.1 ha
-  cases pure_ok.1 ha
-  have hinvc := (ServiceCode.of_ok (encodeStep_service ht)).2
-  have hA := fun a (h : a ∈ [ctx.wf, iwf, ctx.below, ctx.names, t.out.case, shape, andT t.codes (andT t.sites (andT t.service.invariantsFits (andT ci ck))),
-    andT (allT (rules.map (·.2))) (allT (checks.toList.map instHoldT)), t.cond, goal]) =>
-    hM a (by simpa [TypedScript.script, StepAsk.ask] using h)
-  have hbelowH := hA ctx.below (by simp)
-  have hcaseH := hA t.out.case (by simp)
-  have hside := hA (andT t.codes (andT t.sites (andT t.service.invariantsFits (andT ci ck)))) (by simp)
-  have hheldH := hA (andT (allT (rules.map (·.2))) (allT (checks.toList.map instHoldT))) (by simp)
-  have hcond := hA t.cond (by simp)
-  simp only [holds_andT] at hside hheldH
-  obtain ⟨hcodes, hsites, hci0, hci, hck⟩ := hside
+  have ok := stepAsk_ok ha
+  obtain ⟨ctx, _, _, hctx, -, -, hcx⟩ := ok.context
+  have hA := fun c (h : c ∈ a.base.context ++ [a.side, a.held, a.t.cond, goal]) =>
+    hM c (by simpa [TypedScript.script, StepAsk.ask, StepAsk.script] using h)
+  have hbelowH := hA ctx.below (by simp [hcx])
+  have hcaseH := hA a.t.out.case (by simp [hcx])
+  have hside := hA a.side (by simp)
+  have hcond := hA a.t.cond (by simp)
+  obtain ⟨hcodes, hsites⟩ := stepAsk_side ha hside
   have hR := decode_state hS
   have hinv := decode_inv chk.reach hS ((pendingBelow_iff hR.pending hR.nextId (stateContext_ok hctx).2.1).1 hbelowH)
-  have hfd : (Ty.fn [v.records] Ty.rules).isData = true := by
-    simp [Ty.isData, Ty.isDatas, Ty.rules, v.records_data]
-  have hb := invariants_rel v.invariants v.records_data hfd (v.invariants.code_fn hinvc hci0) s.records hR.records
-    hrules hci
-  have hord : ∀ m ∈ v.machines, m.key.ordered T = true := fun m hm => (chk.keys m hm).2
-  have hbs := (instChecks_encode s.records s.now hR.records hR.now v.machines _ _ s.machines hR.machines hord hchecks).2 hck
-  refine ⟨hinv, ?_, hA goal (by simp), ((step_encode chk senv hR hinv hx ht).2 hcodes hsites hcaseH).2.1 hcond⟩
-  show (Step.broken (v.invariants.fn (s.records, ()))).map (InvariantRule.mk none) ++
-    instancesBroken s.records s.now s.machines = []
-  rw [← hb, ← hbs, (holds_allT_rules _).1 hheldH.1, nil_of_instHold _ _ hheldH.2]
-  rfl
+  exact ⟨hinv, (ok.held_iff chk hS hside).1 (hA a.held (by simp)), hA goal (by simp),
+    ((step_encode chk senv hR hinv hx ok.step).2 hcodes hsites hcaseH).2.1 hcond⟩
 
 /-- A counterexample is honest: wherever a model satisfies a target question of an input kind and its values decode
 to a state and an input, the state keeps the step invariant, every invariant holds there, and the step from it is the
@@ -122,7 +101,7 @@ theorem cti_sound {P : List AnySite} (chk : Checked P T v) (senv : ServiceEnv L 
   obtain ⟨g', -, rfl⟩ := List.mem_map.1 hmem
   obtain ⟨hinv, hheld, -, hrel⟩ := ask_sound chk senv ha hM hS hx
   refine ⟨hinv, hheld, fun t ht => ?_⟩
-  rw [stepAsk_t ha] at ht
+  rw [(stepAsk_ok ha).step] at ht
   cases ht
   exact hrel
 

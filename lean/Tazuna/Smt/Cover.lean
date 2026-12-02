@@ -685,8 +685,8 @@ theorem kind_fault (chk : Checked P T v) (senv : ServiceEnv L v (shapes v)) (g :
     (Step.KeysOk.congr T hkeys hm hr) (by rw [Step.front_invariants]; exact hheld) hxd hcase ?_ g f hf
     fun q hq' hg => hno q hq' (htg q hq' hg)
   rcases hor with hb | hfit
-  · exact .inl (hb.noModel_at (stepAsk_tys L T P v senv ha _) (stepAsk_dts L T P v senv ha _)
-      (stepAsk_vars L T P v senv ha _) M (fun n h => varSorted_of_sorted (hM n h)) hsel)
+  · exact .inl (hb.noModel_at ((stepAsk_ok ha).tys) ((stepAsk_ok ha).dts)
+      ((stepAsk_ok ha).vars) M (fun n h => varSorted_of_sorted (hM n h)) hsel)
   · exact .inr (stepFits_front.2 hfit)
 
 /-- What a state a run on valid inputs reaches from an initial state whose invariants hold gives a step question: its

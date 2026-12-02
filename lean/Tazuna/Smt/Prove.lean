@@ -310,7 +310,7 @@ structure StepAsk (v : ServiceV) (k : StepKind) where
   t : EncodedStep v k
   side : Term
   held : Term
-  script : List Term → TypedScript
+  base : TypedScript
 
 def stepAsk (inp : SymInput v (shapes v) senv.nT) : Except EncodeGap (StepAsk v inp.stepKind) := do
   let S : SymState v := SymState.vars 0
@@ -325,7 +325,64 @@ def stepAsk (inp : SymInput v (shapes v) senv.nT) : Except EncodeGap (StepAsk v 
   let tys := stateTys v (shapes v) ++ inp.tys
   let vars ← tys.mapM fun ty => need (lacks ty) (L.srt? ty)
   let dts ← need (.layout (.type v.records)) L.datatypes?
-  pure ⟨t, side, held, fun asserts => ⟨dts, tys, vars, [ctx.wf, iwf, ctx.below, ctx.names, t.out.case, shape], asserts⟩⟩
+  pure ⟨t, side, held, ⟨dts, tys, vars, [ctx.wf, iwf, ctx.below, ctx.names, t.out.case, shape], []⟩⟩
+
+/-- A question about the input kind: the shared script with the question's own assertions. -/
+def StepAsk.script {w : ServiceV} {k : StepKind} (a : StepAsk w k) (asserts : List Term) : TypedScript :=
+  { a.base with asserts }
+
+end
+
+section
+variable {L : Layout} {T : List TypeDecl} {P : List AnySite} {v : ServiceV} {senv : ServiceEnv L v (shapes v)}
+
+theorem mapM_need {α : Type} {w : Ty → EncodeGap} {f : Ty → Option α} : {tys : List Ty} → {xs : List α} →
+    tys.mapM (fun t => need (w t) (f t)) = .ok xs → tys.mapM f = some xs
+  | [], xs, h => by simp only [List.mapM_nil] at h ⊢; cases pure_ok.1 h; rfl
+  | t :: tys, xs, h => by
+    simp only [List.mapM_cons] at h ⊢
+    obtain ⟨x, hx, h⟩ := bind_ok.1 h
+    obtain ⟨ys, hys, h⟩ := bind_ok.1 h
+    cases pure_ok.1 h
+    simp [need_ok.1 hx, mapM_need hys]
+
+/-- What `stepAsk` built an input kind's questions from, by name: the step's terms, the script's variables and
+datatypes, its context's parts, and the invariants' terms that `held` and `side` read. -/
+structure StepAskOk (L : Layout) (T : List TypeDecl) (P : List AnySite) (v : ServiceV) (senv : ServiceEnv L v (shapes v))
+    (inp : SymInput v (shapes v) senv.nT) (a : StepAsk v inp.stepKind) : Prop where
+  step : encodeStep L T P v senv (SymState.vars 0) inp = .ok a.t
+  tys : a.base.tys = stateTys v (shapes v) ++ inp.tys
+  dts : L.datatypes? = some a.base.datatypes
+  vars : a.base.tys.mapM L.srt? = some a.base.vars
+  context : ∃ ctx iwf shape, stateContext L v (SymState.vars 0) = .ok ctx ∧ inp.wf L = some iwf ∧
+    shapesT L v.machines (SymState.vars (v := v) 0).machines (SymState.vars (v := v) 0).records = .ok shape ∧
+    a.base.context = [ctx.wf, iwf, ctx.below, ctx.names, a.t.out.case, shape]
+  invariants : ∃ rules ci checks ck,
+    encodeInvariants L a.t.service.invariants (SymState.vars (v := v) 0).records = .ok (rules, ci) ∧
+    encodeInstChecks L T v.machines senv.machines (SymState.vars (v := v) 0).machines (SymState.vars (v := v) 0).records
+      (SymState.vars (v := v) 0).now = .ok (checks, ck) ∧
+    a.held = andT (allT (rules.map (·.2))) (allT (checks.toList.map instHoldT)) ∧
+    a.side = andT a.t.codes (andT a.t.sites (andT a.t.service.invariantsFits (andT ci ck)))
+
+theorem stepAsk_ok {inp : SymInput v (shapes v) senv.nT} {a : StepAsk v inp.stepKind}
+    (ha : stepAsk L T P v senv inp = .ok a) : StepAskOk L T P v senv inp a := by
+  simp only [stepAsk] at ha
+  obtain ⟨t, ht, ha⟩ := bind_ok.1 ha
+  obtain ⟨ctx, hctx, ha⟩ := bind_ok.1 ha
+  obtain ⟨iwf, hiwf, ha⟩ := bind_ok.1 ha
+  obtain ⟨shape, hshape, ha⟩ := bind_ok.1 ha
+  obtain ⟨⟨rules, ci⟩, hrules, ha⟩ := bind_ok.1 ha
+  obtain ⟨⟨checks, ck⟩, hchecks, ha⟩ := bind_ok.1 ha
+  obtain ⟨vars, hvars, ha⟩ := bind_ok.1 ha
+  obtain ⟨dts, hdts, ha⟩ := bind_ok.1 ha
+  cases pure_ok.1 ha
+  exact ⟨ht, rfl, need_ok.1 hdts, mapM_need hvars, ⟨ctx, iwf, shape, hctx, need_ok.1 hiwf, hshape, rfl⟩,
+    ⟨rules, ci, checks, ck, hrules, hchecks, rfl, rfl⟩⟩
+
+end
+
+section
+variable (L : Layout) (T : List TypeDecl) (P : List AnySite) (v : ServiceV) (senv : ServiceEnv L v (shapes v))
 
 /-- The bound question of an input kind: the side conditions fail or, with the invariants, the step's condition. -/
 def StepAsk.bound {w : ServiceV} {k : StepKind} (a : StepAsk w k) : TypedScript := a.script [.or (.not a.side) (andT a.held (.not a.t.cond))]
@@ -354,11 +411,7 @@ theorem questions_decided {inp : SymInput v (shapes v) senv.nT} {gs : List Fault
   simp only [questions] at hq
   obtain ⟨a, ha, hq⟩ := bind_ok.1 hq
   cases pure_ok.1 hq
-  have hx : ∀ X, (a.script X).asserts = X := fun X => by
-    simp only [stepAsk] at ha
-    repeat (obtain ⟨_, -, ha⟩ := bind_ok.1 ha)
-    cases pure_ok.1 ha
-    rfl
+  have hx : ∀ X, (a.script X).asserts = X := fun _ => rfl
   intro q hq' hd M
   simp only [List.mem_cons, List.mem_map] at hq'
   rcases hq' with rfl | ⟨g, -, rfl⟩
@@ -370,33 +423,6 @@ theorem questions_decided {inp : SymInput v (shapes v) senv.nT} {gs : List Fault
       exact .inr (by simp)
     · simp [Holds, Term.const?_denote M _ hw, hwf]
 
-theorem mapM_need {α : Type} {w : Ty → EncodeGap} {f : Ty → Option α} : {tys : List Ty} → {xs : List α} →
-    tys.mapM (fun t => need (w t) (f t)) = .ok xs → tys.mapM f = some xs
-  | [], xs, h => by simp only [List.mapM_nil] at h ⊢; cases pure_ok.1 h; rfl
-  | t :: tys, xs, h => by
-    simp only [List.mapM_cons] at h ⊢
-    obtain ⟨x, hx, h⟩ := bind_ok.1 h
-    obtain ⟨ys, hys, h⟩ := bind_ok.1 h
-    cases pure_ok.1 h
-    simp [need_ok.1 hx, mapM_need hys]
-
-/-- Every question about an input kind has the state's variables and then the input's. -/
-theorem stepAsk_tys {inp : SymInput v (shapes v) senv.nT} {a : StepAsk v inp.stepKind} (ha : stepAsk L T P v senv inp = .ok a)
-    (X : List Term) : (a.script X).tys = stateTys v (shapes v) ++ inp.tys := by
-  simp only [stepAsk] at ha
-  repeat (obtain ⟨_, -, ha⟩ := bind_ok.1 ha)
-  cases pure_ok.1 ha
-  rfl
-
-/-- Every question about an input kind declares the layout's datatypes. -/
-theorem stepAsk_dts {inp : SymInput v (shapes v) senv.nT} {a : StepAsk v inp.stepKind} (ha : stepAsk L T P v senv inp = .ok a)
-    (X : List Term) : L.datatypes? = some (a.script X).datatypes := by
-  simp only [stepAsk] at ha
-  iterate 7 obtain ⟨_, -, ha⟩ := bind_ok.1 ha
-  obtain ⟨dts, hdts, ha⟩ := bind_ok.1 ha
-  cases pure_ok.1 ha
-  exact need_ok.1 hdts
-
 theorem questions_dts {inp : SymInput v (shapes v) senv.nT} {gs : List FaultTarget} {qs : List (Question v (shapes v) senv.nT)}
     (hq : questions L T P v senv inp = .ok (gs, qs)) : ∀ q ∈ qs, L.datatypes? = some q.ask.datatypes := by
   simp only [questions] at hq
@@ -405,18 +431,8 @@ theorem questions_dts {inp : SymInput v (shapes v) senv.nT} {gs : List FaultTarg
   intro q hq'
   simp only [List.mem_cons, List.mem_map] at hq'
   rcases hq' with rfl | ⟨g, -, rfl⟩
-  · exact stepAsk_dts L T P v senv ha _
-  · exact stepAsk_dts L T P v senv ha _
-
-/-- Every question about an input kind declares each variable at its type's sort. -/
-theorem stepAsk_vars {inp : SymInput v (shapes v) senv.nT} {a : StepAsk v inp.stepKind} (ha : stepAsk L T P v senv inp = .ok a)
-    (X : List Term) : (a.script X).tys.mapM L.srt? = some (a.script X).vars := by
-  simp only [stepAsk] at ha
-  iterate 6 obtain ⟨_, -, ha⟩ := bind_ok.1 ha
-  obtain ⟨vars, hvars, ha⟩ := bind_ok.1 ha
-  obtain ⟨_, -, ha⟩ := bind_ok.1 ha
-  cases pure_ok.1 ha
-  exact mapM_need hvars
+  · exact (stepAsk_ok ha).dts
+  · exact (stepAsk_ok ha).dts
 
 theorem questions_vars {inp : SymInput v (shapes v) senv.nT} {gs : List FaultTarget}
     {qs : List (Question v (shapes v) senv.nT)} (hq : questions L T P v senv inp = .ok (gs, qs)) :
@@ -427,8 +443,8 @@ theorem questions_vars {inp : SymInput v (shapes v) senv.nT} {gs : List FaultTar
   intro q hq'
   simp only [List.mem_cons, List.mem_map] at hq'
   rcases hq' with rfl | ⟨g, -, rfl⟩
-  · exact stepAsk_vars L T P v senv ha _
-  · exact stepAsk_vars L T P v senv ha _
+  · exact (stepAsk_ok ha).vars
+  · exact (stepAsk_ok ha).vars
 
 theorem questions_tys {inp : SymInput v (shapes v) senv.nT} {gs : List FaultTarget} {qs : List (Question v (shapes v) senv.nT)}
     (hq : questions L T P v senv inp = .ok (gs, qs)) : ∀ q ∈ qs, q.ask.tys = stateTys v (shapes v) ++ inp.tys := by
@@ -438,8 +454,8 @@ theorem questions_tys {inp : SymInput v (shapes v) senv.nT} {gs : List FaultTarg
   intro q hq'
   simp only [List.mem_cons, List.mem_map] at hq'
   rcases hq' with rfl | ⟨g, -, rfl⟩
-  · exact stepAsk_tys L T P v senv ha _
-  · exact stepAsk_tys L T P v senv ha _
+  · exact (stepAsk_ok ha).tys
+  · exact (stepAsk_ok ha).tys
 
 end
 

@@ -83,10 +83,10 @@ theorem begins_coded {P : List AnySite} {T : List TypeDecl} (chk : Checked P T v
     replace hheld : Step.invariants (s.front x) = [] := by rw [Step.front_invariants]; exact hheld
     rcases hfit' with hun | hfit
     · obtain ⟨t, ht, hcodes, hsites, hcond⟩ := bound_cond chk senv inp hask hS hinv hsupp hkeys hheld hxd hcase
-        (hun.noModel_at (stepAsk_tys L T P v senv hask _) (stepAsk_dts L T P v senv hask _) (stepAsk_vars L T P v senv hask _) M
+        (hun.noModel_at ((stepAsk_ok hask).tys) ((stepAsk_ok hask).dts) ((stepAsk_ok hask).vars) M
           (fun n h => varSorted_of_sorted (hM n h)) hsel)
       exact ((step_encode chk senv (decode_state hS) hinv hxd ht).2 hcodes hsites (hcase t ht)).2.2 hcond a hb
-    · have ht := stepAsk_t hask
+    · have ht := (stepAsk_ok hask).step
       have henc := step_encode chk senv (decode_state hS) hinv hxd ht
       have hcodes := henc.1.2 (codesFit_of_decode hxd hfit.1)
       have hsites := sites_of_decode senv ht hxd hfit.2.1

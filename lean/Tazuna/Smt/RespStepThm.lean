@@ -457,15 +457,6 @@ theorem rel_quiet {n : Nat} {hc : v.caller.isData = true} {inp : SymInput v (sha
         · subst hrel; exact ⟨rfl, rfl⟩
       · subst hrel; exact ⟨rfl, rfl⟩
 
-/-- The side conditions of an input kind's questions hold the step's codes and sites. -/
-theorem stepAsk_side {senv : ServiceEnv L v (shapes v)} {inp : SymInput v (shapes v) senv.nT} {a : StepAsk v inp.stepKind} (ha : stepAsk L T P v senv inp = .ok a)
-    (h : Holds M a.side) : Holds M a.t.codes ∧ Holds M a.t.sites := by
-  simp only [stepAsk] at ha
-  repeat (obtain ⟨_, -, ha⟩ := bind_ok.1 ha)
-  cases pure_ok.1 ha
-  simp only [holds_andT] at h
-  exact ⟨h.1, h.2.1⟩
-
 theorem holds_le_of {a b : Term} {x y : Int} (ha : a.denote M = .int x) (hb : b.denote M = .int y) :
     Holds M (.le a b) ↔ x ≤ y := by
   simp [Holds, Term.denote, ha, hb, Val.toInt, Val.toBool]
@@ -605,7 +596,7 @@ theorem step_keeps (chk : Checked P T v) (senv : ServiceEnv L v (shapes v)) {res
   obtain ⟨hside, hheldH, hcond, hrel⟩ := stepAsk_step chk senv ha hS hinv hsupp hkeys hheld hx hcase hb
   have hst : stepFits L.count T (shapes v) s x := by
     obtain ⟨hcodes, hsites⟩ := stepAsk_side ha hside
-    exact ((step_encode chk senv hR hinv hx (stepAsk_t ha)).2 hcodes hsites (hcase _ (stepAsk_t ha))).1.1 hcond
+    exact ((step_encode chk senv hR hinv hx ((stepAsk_ok ha).step)).2 hcodes hsites (hcase _ ((stepAsk_ok ha).step))).1.1 hcond
   obtain ⟨⟨fa, ca⟩, hfa, hq⟩ := bind_ok.1 hq
   obtain ⟨⟨fq, cq⟩, hfq, hq⟩ := bind_ok.1 hq
   obtain ⟨⟨fd, cd⟩, hfd, hq⟩ := bind_ok.1 hq
@@ -620,10 +611,8 @@ theorem step_keeps (chk : Checked P T v) (senv : ServiceEnv L v (shapes v)) {res
   have own : ∀ goal, (∃ c ∈ ((a.ask goal).addVar v.event srt twf).script.asserts, ¬ Holds M c) → ¬ Holds M goal := by
     intro goal ⟨c', hc', hna⟩ hgH
     have hctx := stepAsk_context chk senv ha hS hinv hsupp hkeys hx hcase [a.side, a.held, a.t.cond, goal]
-    simp only [TypedScript.addVar, TypedScript.script, StepAsk.ask, List.mem_append, List.mem_cons, List.not_mem_nil,
-      or_false] at hc'
-    rw [stepAsk_asserts ha] at hc'
-    simp only [List.mem_cons, List.not_mem_nil, or_false] at hc'
+    simp only [TypedScript.addVar, TypedScript.script, StepAsk.ask, StepAsk.script, List.mem_append, List.mem_cons,
+      List.not_mem_nil, or_false] at hc'
     rcases hc' with (hc' | rfl) | rfl | rfl | rfl | rfl
     · exact hna (hctx c' hc')
     · exact hna (wfT_of_decodeV (need_ok.1 htwf) (by simpa [Term.denote] using htr))
@@ -722,13 +711,6 @@ def KindCovers (L : Layout) (T : List TypeDecl) (P : List AnySite) (senv : Servi
     (inp : SymInput v (shapes v) senv.nT) (s : State v) (x : Input v) : Prop :=
   ∃ etys ws, CoveredWith L T P v senv etys ws inp s x
 
-theorem stepAsk_context_same {senv : ServiceEnv L v (shapes v)} {inp : SymInput v (shapes v) senv.nT} {a : StepAsk v inp.stepKind}
-    (ha : stepAsk L T P v senv inp = .ok a) (X Y : List Term) : (a.script X).context = (a.script Y).context := by
-  simp only [stepAsk] at ha
-  repeat (obtain ⟨_, -, ha⟩ := bind_ok.1 ha)
-  cases pure_ok.1 ha
-  rfl
-
 /-- Both response questions of an input kind have the state's variables, the input's and the trigger's, declared at
 their sorts. -/
 theorem respQuestions_facts {senv : ServiceEnv L v (shapes v)} {resp : ResponseV v.records v.event}
@@ -749,9 +731,9 @@ theorem respQuestions_facts {senv : ServiceEnv L v (shapes v)} {resp : ResponseV
       L.datatypes? = some ((a.script X).addVar v.event srt twf).datatypes ∧
       ((a.script X).addVar v.event srt twf).tys.mapM L.srt? = some ((a.script X).addVar v.event srt twf).vars := by
     intro X
-    refine ⟨by simp [TypedScript.addVar, stepAsk_tys L T P v senv ha], stepAsk_dts L T P v senv ha _, ?_⟩
-    simp only [TypedScript.addVar, List.mapM_append, stepAsk_vars L T P v senv ha, List.mapM_cons, List.mapM_nil,
-      need_ok.1 hsrt]
+    refine ⟨by simp [TypedScript.addVar, StepAsk.script, (stepAsk_ok ha).tys], (stepAsk_ok ha).dts, ?_⟩
+    simp only [TypedScript.addVar, StepAsk.script, List.mapM_append, (stepAsk_ok ha).vars, List.mapM_cons,
+      List.mapM_nil, need_ok.1 hsrt]
     rfl
   intro q hq'
   simp only [List.mem_cons, List.not_mem_nil, or_false] at hq'
@@ -836,10 +818,10 @@ theorem state_keeps_fixed (chk : Checked P T v) (senv : ServiceEnv L v (shapes v
     · obtain ⟨b, hb, hun⟩ := hbu inp hmem hcv
       rw [ha] at hb; cases hb
       have hu := hun.resolve_right id
-      refine .inl (hu.noModel_at (stepAsk_tys L T P v senv ha _) (stepAsk_dts L T P v senv ha _) (stepAsk_vars L T P v senv ha _) M
+      refine .inl (hu.noModel_at ((stepAsk_ok ha).tys) ((stepAsk_ok ha).dts) ((stepAsk_ok ha).vars) M
         (fun n h => varSorted_of_sorted (by
           have := hM n (by simp at h ⊢; omega)
-          rwa [List.getElem_append_left (by simpa [stepAsk_tys L T P v senv ha] using h)] at this))
+          rwa [List.getElem_append_left (by simpa [(stepAsk_ok ha).tys] using h)] at this))
         (layoutSorted_prefix hvs hsel))
   have trig : ∀ (tr : v.event.den0) (tw : Val), embedV L v.event (Ty.up _ v.event_data tr) = some tw →
       (∀ ev ∈ (step T v s x).events, resp.opens ev = true → resp.answers ev (step T v s x).moment = false →
@@ -886,7 +868,7 @@ theorem state_keeps_fixed (chk : Checked P T v) (senv : ServiceEnv L v (shapes v
     obtain ⟨a, -, -, ha, -, -⟩ := hl inp hmem hcv
     have hb : (∃ c ∈ a.bound.script.asserts, ¬ Holds M c) ∨ StepFits L T P v s x := by
       obtain ⟨vs, hvs⟩ : ∃ vs, (stateTys v (shapes v) ++ inp.tys ++ []).mapM L.srt? = some vs :=
-        ⟨_, by simpa [stepAsk_tys L T P v senv ha] using stepAsk_vars L T P v senv ha []⟩
+        ⟨_, by simpa [(stepAsk_ok ha).tys] using (stepAsk_ok ha).vars⟩
       exact bnd inp hmem hcv a M [] vs ha hvs (by simpa using hM) (by simpa using hsel)
     obtain ⟨-, -, -, hrel⟩ := stepAsk_step chk senv ha hS hinv hsupp hkeys hheld hxd hcase hb
     have hR := decode_state hS
@@ -1122,16 +1104,10 @@ theorem resp_decode (senv : ServiceEnv L v (shapes v)) {inp : SymInput v (shapes
       rwa [List.getElem_append_left h] at this) hin
   have hctx' : ∀ c ∈ (a.script []).context, Holds M c := fun c hc' => hctx c (by
     simp only [TypedScript.addVar, StepAsk.ask, List.mem_append, List.mem_singleton]
-    exact .inl (by rw [stepAsk_context_same ha _ []]; exact hc'))
-  have ha' := ha
-  simp only [stepAsk] at ha'
-  obtain ⟨t, -, ha'⟩ := bind_ok.1 ha'
-  obtain ⟨ctx, hctx0, ha'⟩ := bind_ok.1 ha'
-  obtain ⟨iwf, hiwf, ha'⟩ := bind_ok.1 ha'
-  repeat (obtain ⟨_, -, ha'⟩ := bind_ok.1 ha')
-  cases pure_ok.1 ha'
-  obtain ⟨s, hs⟩ := vars_decode 0 T (shapes v) (stateContext_ok hctx0).1 (hctx' ctx.wf (by simp)) hst
-  obtain ⟨x, hx⟩ := SymInput.decode_total hc hin (need_ok.1 hiwf) (hctx' iwf (by simp))
+    exact .inl hc')
+  obtain ⟨ctx, iwf, _, hctx0, hiwf, -, hcx⟩ := (stepAsk_ok ha).context
+  obtain ⟨s, hs⟩ := vars_decode 0 T (shapes v) (stateContext_ok hctx0).1 (hctx' ctx.wf (by simp [StepAsk.script, hcx])) hst
+  obtain ⟨x, hx⟩ := SymInput.decode_total hc hin hiwf (hctx' iwf (by simp [StepAsk.script, hcx]))
     (stepInputs_terms hmem ▸ forall2_vars inp.tys (stateTys v (shapes v)).length hip)
   have hev : v.event.isData = true := v.event_data
   have hsrt : Sorted L v.event (M.vars (trigVar inp)) := by

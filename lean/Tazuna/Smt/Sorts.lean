@@ -188,11 +188,10 @@ theorem questions_sorts (hL : SortedLayout L) {T : List TypeDecl} {P : List AnyS
     SortsInhabited L (stateTys v (shapes v) ++ inp.tys) := by
   simp only [questions] at hq
   obtain ⟨a, ha, -⟩ := bind_ok.1 hq
-  simp only [stepAsk] at ha
-  iterate 6 obtain ⟨_, -, ha⟩ := bind_ok.1 ha
-  obtain ⟨vars, hvars, ha⟩ := bind_ok.1 ha
-  obtain ⟨dts, hdts, -⟩ := bind_ok.1 ha
-  refine sorts_inhabited hL (need_ok.1 hdts) (mapM_need hvars) fun t ht => .inl ?_
+  have ok := stepAsk_ok ha
+  rw [← ok.tys]
+  refine sorts_inhabited hL ok.dts ok.vars fun t ht => .inl ?_
+  rw [ok.tys] at ht
   rcases List.mem_append.1 ht with ht | ht
   · exact stateTys_data v t ht
   · exact stepInputs_data hc hin t ht
