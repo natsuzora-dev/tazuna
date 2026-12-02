@@ -29,7 +29,7 @@ theorem commute_queued {P : List AnySite} (chk : Checked P T v)
   obtain ⟨⟨⟨ko1, a1⟩, c1⟩, _, _, _, _, _, codes⟩ := r
   dsimp only at h1 hrc
   subst hrc
-  iterate 4 obtain ⟨_, -, henc⟩ := bind_ok.1 henc
+  iterate 5 obtain ⟨_, -, henc⟩ := bind_ok.1 henc
   obtain rfl := pure_ok.1 henc
   simp only [holds_allT, List.mem_cons, List.not_mem_nil, or_false, forall_eq_or_imp, forall_eq] at hcodes
   obtain ⟨hca, hy1, -⟩ := hcodes

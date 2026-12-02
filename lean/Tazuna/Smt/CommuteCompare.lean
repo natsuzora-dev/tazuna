@@ -6,9 +6,9 @@ import Tazuna.Smt.Verdict
 import Tazuna.Semantics.StepReorder
 
 /-! What the commute questions compare, and what a comparison that holds says of the two results. Records and instance
-tables are compared by Gleam's `==` (`eqFn`), which reads bags and tables as multisets; the events two runs apply and
-the requests they send, a request without its wire id, are compared as multisets of their values by `==` too, and the
-own effects they queue as multisets of their codes, as `Step.Same` reads them. A multiset comparison names one slot of
+tables are compared by Gleam's `==` (`eqFn`), which reads bags and tables as multisets; the events two runs apply, the
+requests they send, a request without its wire id, and the own effects they queue are compared as multisets of their
+values by `==` too (`ownEqT` for own effects), as `Step.Same` reads them. A multiset comparison names one slot of
 the two runs by an index variable the question leaves free (`witT`): that slot's item occurs as often in one run as in
 the other, counted by the comparison's item equality. The variable sits under the question's negation, so an unsat
 answer holds the comparison at every index, which is multiset equality, as cvc5 reads a bag disequality through one
@@ -16,7 +16,7 @@ fresh element; and the comparison grows with the slots, not with their square. E
 codes as a relation `same` on codes does (`ItemsEq`), so what a comparison says depends on the codes alone, which no
 index variable changes. A comparison that holds gives the relation the results are compared by with every counter
 kept and the wire ids the runs sent matched one to one (`wire_match`); a request or own effect keeps kept functions,
-which one code fixes only with the unique sites `P` they are records of (`eff_same`, `pendingOf_alike`). -/
+which their values fix only with the unique sites `P` they are records of (`eff_key`, `pendingOf_alike`). -/
 
 namespace Tazuna.Smt
 
@@ -106,6 +106,29 @@ def dataKey (L : Layout) (t : Ty) (z : Val) : Option ErlangTerm :=
 
 /-- Gleam's `==` on codes of values of the data type `t`. -/
 abbrev sameData (L : Layout) (t : Ty) : Val → Val → Bool := fun p q => decide (dataKey L t p = dataKey L t q)
+
+/-- The code of an own command or query of the event type `e` read as its variant and the canonical terms of its
+input and captured values: codes of own effects that are the same command or query, and only those, read alike
+(`eff_key`). -/
+def ownKey (L : Layout) (e : Ty) : Val → Option (Nat × List (Option ErlangTerm))
+  | .ctor _ j vals => if (L.effectsOf e).length ≤ j then
+      ((L.ownsOf e)[j - (L.effectsOf e).length]?).map fun key => (j, List.zipWith (dataKey L) key.fields vals)
+    else none
+  | _ => none
+
+/-- Gleam's `==` on codes of own effects of the event type `e`. -/
+abbrev sameOwn (L : Layout) (e : Ty) : Val → Val → Bool := fun p q => decide (ownKey L e p = ownKey L e q)
+
+/-- Gleam's `==` on own effects of the event type `e`: SMT-LIB's `=` where every own kind's fields are eqable, else the
+same variant with each field equal by its own `==` (`itemsEq_own`). Every field is data, as the commute question
+already asks of its two own kinds' fields (`ownWf`). -/
+def ownEqT (L : Layout) (e : Ty) : Except EncodeGap (Term → Term → Term) := do
+  let fss := (L.ownsOf e).map (·.fields)
+  need (lacksDatas fss.flatten) (if fss.flatten.all (fun t => t.embeddable && t.plainKeys) then some () else none)
+  if Ty.eqabless fss then pure .eq else do
+    let (d, _) ← L.findE (.dsl .effect [e])
+    let fs ← eqFnss L fss
+    pure fun x y => altsEqT d (L.effectsOf e).length fs x.share y.share
 
 /-- The items of the slots whose flag holds in the model. -/
 def codesOf (M : Model) (S : List (Slot 1)) : List Val :=
@@ -227,9 +250,6 @@ theorem countBy_cons {α : Type} (f : α → α → Bool) (x y : α) (l : List �
 def ItemsEq (M : Model) (eq : Term → Term → Term) (same : Val → Val → Bool) (Z : List Val) : Prop :=
   ∀ a c : Term, a.denote M ∈ Z → c.denote M ∈ Z → (eq a c).denote M = .bool (same (a.denote M) (c.denote M))
 
-/-- SMT-LIB's `=` reads every code as `Val.beq` does. -/
-theorem itemsEq_eq (Z : List Val) : ItemsEq M .eq Val.beq Z := fun _ _ _ _ => rfl
-
 /-- How often an item occurs among the occupied slots, as `countEqT` with an item equality that reads their codes as
 `same` counts it. -/
 theorem countEqT_same {eq : Term → Term → Term} {same : Val → Val → Bool} {Z : List Val} (hI : ItemsEq M eq same Z)
@@ -323,31 +343,6 @@ theorem witT_holds {j : Term} {n : Nat} (hj : j.denote M = .int n) {b : CmpBag}
     have h' : Val.beq (.int _) (.int _) = true := h
     simpa [Val.beq, natCast_beq] using h'
 
-theorem Val.lawfulBEq : LawfulBEq Val where
-  eq_of_beq := Val.eq_of_beq _ _
-  rfl := Val.beq_refl _
-
-/-- Items that each item of either list occurs as often in as in the other are the same multiset. -/
-theorem perm_of_counts {ys zs : List Val} : (ys.Perm zs) ↔
-    ∀ y ∈ ys ++ zs, countBy Val.beq y ys = countBy Val.beq y zs := by
-  haveI := Val.lawfulBEq
-  have hc : ∀ (y : Val) (l : List Val), countBy Val.beq y l = l.count y := fun y l => by
-    rw [countBy, List.count_eq_countP, List.countP_eq_length_filter]
-    congr 1
-    apply List.filter_congr
-    intro z _
-    cases hb : Val.beq y z
-    · have e : z ≠ y := fun e => by subst e; rw [Val.beq_refl] at hb; cases hb
-      exact (beq_eq_false_iff_ne.2 e).symm
-    · rw [Val.eq_of_beq y z hb]; exact (beq_self_eq_true z).symm
-  rw [List.perm_iff_count]
-  simp only [hc]
-  refine ⟨fun h y _ => h y, fun h y => ?_⟩
-  by_cases hy : y ∈ ys ++ zs
-  · exact h y hy
-  · simp only [List.mem_append, not_or] at hy
-    rw [List.count_eq_zero_of_not_mem hy.1, List.count_eq_zero_of_not_mem hy.2]
-
 /-- An item of an occupied slot is the item of the slot at some index. -/
 theorem mem_codesOf {S : List (Slot 1)} {y : Val} (h : y ∈ codesOf M S) :
     ∃ (n : Nat) (sl : Slot 1), S[n]? = some sl ∧ Holds M sl.1 ∧ sl.2[0].denote M = y := by
@@ -430,12 +425,6 @@ theorem codesOf_eq : {S : List (Slot 1)} → {sv : List (Bool × List Val)} → 
       rw [e]
       congr 1
       exact codesOf_eq h hh
-
-/-- Slots whose occupied items are the same multiset hold items that are. -/
-theorem perm_codes {A B : List (Slot 1)} {svA svB : List (Bool × List Val)} {ysA ysB : List Val}
-    (hA : SlotsDen M A svA) (hB : SlotsDen M B svB) (hhA : Holds2 (fun z vs => vs = [z]) ysA svA)
-    (hhB : Holds2 (fun z vs => vs = [z]) ysB svB) (h : (codesOf M A).Perm (codesOf M B)) : ysA.Perm ysB := by
-  rwa [← codesOf_eq hA hhA, ← codesOf_eq hB hhB]
 
 /-- Items whose codes are the same as multisets relate as multisets, where items of one code relate. -/
 theorem multi_of_codes {α β δ : Type} {R : α → δ → Prop} {R' : β → δ → Prop} {r : α → β → Prop}
@@ -635,9 +624,17 @@ theorem wire_match {e : Ty} {n0 : Nat} {xs ys : List (Step.Pending e)} (h : Mult
   · exact forall2_imp (fun p q ⟨ha, hm⟩ => ⟨.inr (List.mem_map_of_mem (f := fun pq : Step.Pending e × Step.Pending e =>
       (pq.1.id, pq.2.id)) hm), ha⟩) (forall2_zip_mem hz)
 
-/-- Kept functions written at one site of the unique sites `P`, whose captured values have one code, relate. -/
-theorem fun_same {P : List AnySite} (hP : SitesUnique P) {t : Ty} {f g : Fun t} (hf : f.asSite ∈ P)
-    (hg : g.asSite ∈ P) (hs : f.source.site = g.source.site) {z : Val} (hzf : CapRel L f z) (hzg : CapRel L g z) :
+/-- Data values whose codes read alike are the same value. -/
+theorem relD_of_key {t : Ty} (hc : t.comparable = true) {x y : t.den0} {za zb : Val} (hx : RelD L t x za)
+    (hy : RelD L t y zb) (he : dataKey L t za = dataKey L t zb) : Ty.rel0 PartialBijection.refl t x y := by
+  have hd := Ty.isData_of_comparable t hc
+  have h := Ty.rel0_down hd (relV_of_key hc (relD_up t hd x za hx) (relD_up t hd y zb hy) he)
+  simpa only [Ty.down_up] using h
+
+/-- Kept functions written at one site of the unique sites `P`, whose captured values' codes read alike, relate. -/
+theorem fun_key {P : List AnySite} (hP : SitesUnique P) {t : Ty} {f g : Fun t} (hf : f.asSite ∈ P)
+    (hg : g.asSite ∈ P) (hs : f.source.site = g.source.site) (hc : (Ty.tuple f.Γ).comparable = true) {zf zg : Val}
+    (hzf : CapRel L f zf) (hzg : CapRel L g zg) (hk : dataKey L (.tuple f.Γ) zf = dataKey L (.tuple f.Γ) zg) :
     Fun.Rel PartialBijection.refl f g := by
   obtain ⟨e, hgf⟩ := Fun.eq_siteFn hP g f.toDataSite hg hf hs.symm
   obtain ⟨⟨Γ, ⟨site, G, defs, hΓ, hF, body⟩, env⟩, ht⟩ := f
@@ -646,55 +643,264 @@ theorem fun_same {P : List AnySite} (hP : SitesUnique P) {t : Ty} {f g : Fun t} 
   subst e
   rw [hgf]
   rw [hgf] at hzg
-  exact DataSite.fn_rel ⟨⟨site, G, defs, hΓ, hF, body⟩, ht⟩ (relD_same _ hzf hzg)
+  exact DataSite.fn_rel ⟨⟨site, G, defs, hΓ, hF, body⟩, ht⟩ (relD_of_key hc hzf hzg hk)
 
-/-- Two own commands or queries of the unique sites `P` with one code relate with every id renamed to itself. -/
-theorem eff_same {P : List AnySite} (hP : SitesUnique P) {e : Ty} {x y : EffectV e} {z : Val}
-    (hx : RelV L (.dsl .effect [e]) x z) (hy : RelV L (.dsl .effect [e]) y z) (hrx : x.Reach P) (hry : y.Reach P)
-    (hown : x.isRequest = false) : EffectV.Rel PartialBijection.refl x y := by
+/-- An own effect's code: its own kind's variant, after the request kinds', with its input and captured values. -/
+theorem own_code {e : Ty} (hc : ∀ key ∈ L.ownsOf e, ∀ t ∈ key.fields, t.comparable = true) {x : EffectV e} {z : Val}
+    (hx : RelV L (.dsl .effect [e]) x z) (hown : x.isRequest = false) :
+    ∃ d n k key t1 t2 vi va, L.find? (.dsl .effect [e]) = some (d, n) ∧ (L.ownsOf e)[k]? = some key ∧
+      key.fields = [t1, t2] ∧ z = .ctor d ((L.effectsOf e).length + k) [vi, va] ∧
+      (∃ X : t1.den, RelV L t1 X vi) ∧ (∃ X : t2.den, RelV L t2 X va) := by
   obtain _ | x := x
   · simp [EffectV.isRequest] at hown
   obtain ⟨d, n, hd, k, key, vals, hk, rfl, hh⟩ := (hx : EffRel L (EffectV.own x) z)
-  obtain ⟨d', n', hd', hy⟩ := (hy : EffRel L y (.ctor d _ vals))
+  have hcf := hc key (List.mem_of_getElem? hk)
+  cases key with
+  | command ev name c i j a =>
+    cases x with
+    | command =>
+      obtain ⟨rfl, rfl, rfl, rfl, -, hΓ, vi, va, rfl, hv, ha⟩ := hh
+      have hi := Ty.isData_of_comparable _ (hcf _ (List.mem_cons_self ..))
+      have ha' : ∃ y : (Ty.tuple a.Γ).den0, RelD L (.tuple a.Γ) y va := by rw [← hΓ]; exact ⟨_, ha⟩
+      obtain ⟨y, hy⟩ := ha'
+      have hT := Ty.isData_of_comparable _ (hcf _ (List.mem_cons_of_mem _ (List.mem_singleton_self _)))
+      exact ⟨d, n, k, _, _, _, vi, va, hd, hk, rfl, rfl, ⟨_, relD_up _ hi _ _ hv⟩, ⟨_, relD_up _ hT _ _ hy⟩⟩
+    | _ => exact hh.elim
+  | query ev name c i o a =>
+    cases x with
+    | query =>
+      obtain ⟨rfl, rfl, rfl, rfl, -, hΓ, vi, va, rfl, hv, ha⟩ := hh
+      have hi := Ty.isData_of_comparable _ (hcf _ (List.mem_cons_self ..))
+      have ha' : ∃ y : (Ty.tuple a.Γ).den0, RelD L (.tuple a.Γ) y va := by rw [← hΓ]; exact ⟨_, ha⟩
+      obtain ⟨y, hy⟩ := ha'
+      have hT := Ty.isData_of_comparable _ (hcf _ (List.mem_cons_of_mem _ (List.mem_singleton_self _)))
+      exact ⟨d, n, k, _, _, _, vi, va, hd, hk, rfl, rfl, ⟨_, relD_up _ hi _ _ hv⟩, ⟨_, relD_up _ hT _ _ hy⟩⟩
+    | _ => exact hh.elim
+
+/-- Two codes of own effects read alike exactly where they are one variant whose fields read alike. -/
+theorem ownKey_codes {e : Ty} {d d' k k' : Nat} {key key' : OwnKey} {t1 t2 t1' t2' : Ty} {vi va vi' va' : Val}
+    (hk : (L.ownsOf e)[k]? = some key) (hk' : (L.ownsOf e)[k']? = some key') (hf : key.fields = [t1, t2])
+    (hf' : key'.fields = [t1', t2']) :
+    sameOwn L e (.ctor d ((L.effectsOf e).length + k) [vi, va]) (.ctor d' ((L.effectsOf e).length + k') [vi', va']) =
+      (decide (k = k') && sameData L t1 vi vi' && sameData L t2 va va') := by
+  simp only [sameOwn, ownKey, Nat.le_add_right, ↓reduceIte, Nat.add_sub_cancel_left, hk, hk', Option.map_some, hf, hf',
+    List.zipWith_cons_cons, List.zipWith_nil_right, Option.some.injEq, Prod.mk.injEq, Nat.add_left_cancel_iff,
+    List.cons.injEq, and_true, sameData]
+  by_cases hkk : k = k'
+  · subst hkk
+    rw [hk] at hk'
+    cases hk'
+    rw [hf] at hf'
+    simp only [List.cons.injEq, and_true] at hf'
+    obtain ⟨rfl, rfl⟩ := hf'
+    simp [Bool.decide_and]
+  · simp [hkk]
+
+/-- `altsEqT` on two constructors of datatype `d` from `k` on: the same constructor with fields equal by its builders. -/
+theorem altsEqT_ctor {d : Nat} : (k : Nat) → (fss : List (List (Term → Term → Term))) → (a b : Term) → (i i' : Nat) →
+    (va vb : List Val) → {fs : List (Term → Term → Term)} → fss[i]? = some fs → a.denote M = .ctor d (k + i) va →
+    b.denote M = .ctor d (k + i') vb →
+    (altsEqT d k fss a b).denote M = .bool (decide (i = i') && ((fieldsEqT d (k + i) 0 fs a b).denote M).toBool)
+  | _, [], _, _, _, _, _, _, _, hfs, _, _ => by simp at hfs
+  | k, fs0 :: fss, a, b, 0, i', va, vb, fs, hfs, ha, hb => by
+    simp only [List.getElem?_cons_zero, Option.some.injEq] at hfs
+    subst hfs
+    have e := altsEqT_early (M := M) d (k + 1) fss a b (.inl ⟨k + 0, va, ha, by omega⟩)
+    simp only [Nat.add_zero] at ha ⊢
+    cases i' with
+    | zero => simp [altsEqT, Term.denote, ha, hb, e, Val.toBool]
+    | succ j => simp [altsEqT, Term.denote, ha, hb, e, Val.toBool]
+  | k, fs0 :: fss, a, b, i + 1, i', va, vb, fs, hfs, ha, hb => by
+    simp only [List.getElem?_cons_succ] at hfs
+    cases i' with
+    | zero =>
+      have e := altsEqT_early (M := M) d (k + 1) fss a b (.inr ⟨k + 0, vb, hb, by omega⟩)
+      simp [altsEqT, Term.denote, ha, e, Val.toBool]
+    | succ j =>
+      have ih := altsEqT_ctor (k + 1) fss a b i j va vb hfs (by rw [ha]; congr 1; omega)
+        (by rw [hb]; congr 1; omega)
+      have hki : k + 1 + i = k + (i + 1) := by omega
+      rw [hki] at ih
+      simp [altsEqT, Term.denote, ha, ih, Val.toBool]
+
+theorem eqsOk_get {M : Model} : {vs : List (List Ty)} → {fss : List (List (Term → Term → Term))} → EqssOk M L vs fss →
+    {k : Nat} → {ts : List Ty} → vs[k]? = some ts → ∃ fs, fss[k]? = some fs ∧ EqsOk M L ts fs
+  | [], _, _, _, _, h => by simp at h
+  | _ :: _, _, ⟨fs, _, rfl, hfs, _⟩, 0, _, h => by
+    simp only [List.getElem?_cons_zero, Option.some.injEq] at h
+    subst h
+    exact ⟨fs, rfl, hfs⟩
+  | _ :: _, _, ⟨_, _, rfl, _, hrest⟩, k + 1, _, h => eqsOk_get hrest (by simpa using h)
+
+theorem eqable_of_eqables : {ts : List Ty} → Ty.eqables ts = true → ∀ t ∈ ts, t.eqable = true
+  | [], _, _, h => by simp at h
+  | t :: ts, h, t', ht => by
+    simp only [Ty.eqables, Bool.and_eq_true] at h
+    rcases List.mem_cons.1 ht with rfl | ht
+    · exact h.1
+    · exact eqable_of_eqables h.2 t' ht
+
+theorem eqable_of_eqabless : {vs : List (List Ty)} → Ty.eqabless vs = true → ∀ ts ∈ vs, ∀ t ∈ ts, t.eqable = true
+  | [], _, _, h, _, _ => by simp at h
+  | ts :: vs, h, ts', hts, t, ht => by
+    simp only [Ty.eqabless, Bool.and_eq_true] at h
+    rcases List.mem_cons.1 hts with rfl | hts
+    · exact eqable_of_eqables h.1 t ht
+    · exact eqable_of_eqabless h.2 ts' hts t ht
+
+/-- The own kinds' fields of an own `==` builder are data. -/
+theorem ownEqT_fields {e : Ty} {f : Term → Term → Term} (h : ownEqT L e = .ok f) :
+    ∀ key ∈ L.ownsOf e, ∀ t ∈ key.fields, t.comparable = true := by
+  unfold ownEqT at h
+  obtain ⟨u, hu, -⟩ := bind_ok.1 h
+  have hs := need_ok.1 hu
+  split at hs
+  · rename_i hall
+    intro key hk t ht
+    have := List.all_eq_true.1 hall t (List.mem_flatten.2 ⟨key.fields, List.mem_map_of_mem hk, ht⟩)
+    simp only [Bool.and_eq_true] at this
+    exact comparable_of_embeddable _ this.1
+  · cases hs
+
+/-- Gleam's `==` on own effects reads their codes as `sameOwn` does. -/
+theorem itemsEq_own {e : Ty} {f : Term → Term → Term} (h : ownEqT L e = .ok f) {Z : List Val}
+    (hZ : ∀ z ∈ Z, ∃ x : EffectV e, RelV L (.dsl .effect [e]) x z ∧ x.isRequest = false) :
+    ItemsEq M f (sameOwn L e) Z := by
+  have hc := ownEqT_fields h
+  intro a c ha hc'
+  obtain ⟨x, hx, hxo⟩ := hZ _ ha
+  obtain ⟨y, hy, hyo⟩ := hZ _ hc'
+  obtain ⟨d, n, k, key, t1, t2, vi, va, hd, hk, hf, hza, ⟨X1, hX1⟩, ⟨X2, hX2⟩⟩ := own_code hc hx hxo
+  obtain ⟨d', n', k', key', t1', t2', vi', va', hd', hk', hf', hzc, ⟨Y1, hY1⟩, ⟨Y2, hY2⟩⟩ := own_code hc hy hyo
   rw [hd] at hd'
   cases hd'
+  have hc1 := hc key (List.mem_of_getElem? hk) t1 (by simp [hf])
+  have hc2 := hc key (List.mem_of_getElem? hk) t2 (by simp [hf])
+  have same {Y1 : t1.den} {Y2 : t2.den} (hY1 : RelV L t1 Y1 vi') (hY2 : RelV L t2 Y2 va') :
+      sameData L t1 vi vi' = Ty.deq t1 X1 Y1 ∧ sameData L t2 va va' = Ty.deq t2 X2 Y2 :=
+    ⟨sameData_eq hc1 hX1 hY1, sameData_eq hc2 hX2 hY2⟩
+  unfold ownEqT at h
+  obtain ⟨u, -, h⟩ := bind_ok.1 h
+  split at h
+  · rename_i heq
+    cases pure_ok.1 h
+    have he1 := eqable_of_eqabless heq key.fields (List.mem_map_of_mem (List.mem_of_getElem? hk)) t1 (by simp [hf])
+    have he2 := eqable_of_eqabless heq key.fields (List.mem_map_of_mem (List.mem_of_getElem? hk)) t2 (by simp [hf])
+    simp only [Term.denote]
+    rw [hza, hzc, ownKey_codes hk hk' hf hf']
+    show Val.bool (Val.beq _ _) = _
+    by_cases hkk : k = k'
+    · subst hkk
+      rw [hk] at hk'
+      cases hk'
+      rw [hf] at hf'
+      simp only [List.cons.injEq, and_true] at hf'
+      obtain ⟨rfl, rfl⟩ := hf'
+      obtain ⟨s1, s2⟩ := same hY1 hY2
+      simp only [Val.beq, Val.beqs, beq_self_eq_true, Bool.true_and, decide_true, s1, s2,
+        relV_beq t1 he1 X1 Y1 _ _ hX1 hY1, relV_beq t2 he2 X2 Y2 _ _ hX2 hY2, Bool.and_true]
+    · have hne : ((L.effectsOf e).length + k == (L.effectsOf e).length + k') = false := by
+        simp only [beq_eq_false_iff_ne, ne_eq, Nat.add_left_cancel_iff]; exact hkk
+      simp [Val.beq, hne, hkk]
+  · obtain ⟨⟨d0, n0⟩, hfind, h⟩ := bind_ok.1 h
+    obtain ⟨fs, hfs, h⟩ := bind_ok.1 h
+    cases pure_ok.1 h
+    obtain rfl : d = d0 := by
+      have := need_ok.1 hfind
+      rw [hd] at this
+      cases this
+      rfl
+    have hget : ((L.ownsOf e).map (·.fields))[k]? = some key.fields := by simp [hk]
+    obtain ⟨fsk, hfsk, heqs⟩ := eqsOk_get (eqFnss_ok (M := M) _ hfs) hget
+    rw [hf] at heqs
+    obtain ⟨f1, _, rfl, hf1, f2, _, rfl, hf2, rfl⟩ := heqs
+    rw [altsEqT_ctor _ fs _ _ k k' [vi, va] [vi', va'] hfsk (by simp [hza]) (by simp [hzc])]
+    rw [hza, hzc, ownKey_codes hk hk' hf hf']
+    by_cases hkk : k = k'
+    · subst hkk
+      rw [hk] at hk'
+      cases hk'
+      rw [hf] at hf'
+      simp only [List.cons.injEq, and_true] at hf'
+      obtain ⟨rfl, rfl⟩ := hf'
+      obtain ⟨s1, s2⟩ := same hY1 hY2
+      have sel {z : Term} {u w : Val} (hz : z.denote M = .ctor d ((L.effectsOf e).length + k) [u, w]) :
+          (Term.sel d ((L.effectsOf e).length + k) 0 z.share).denote M = u ∧
+            (Term.sel d ((L.effectsOf e).length + k) 1 z.share).denote M = w := by
+        simp [Term.denote, hz]
+      obtain ⟨a1, a2⟩ := sel hza
+      obtain ⟨c1, c2⟩ := sel hzc
+      simp only [fieldsEqT, Term.denote, hf1 X1 Y1 _ _ (a1 ▸ hX1) (c1 ▸ hY1), hf2 X2 Y2 _ _ (a2 ▸ hX2) (c2 ▸ hY2),
+        s1, s2, tt, Val.toBool, decide_true, Bool.true_and, Bool.and_true]
+    · simp [hkk]
+
+theorem own_entries {e : Ty} {zs : List (EffectV e × Nat)} {sv sv' : List (Bool × List Val)}
+    (hh : Holds2 (EOwn L e) zs sv) (h2 : Forall2 (fun vs vs' => ∃ a b, vs = [a, b] ∧ vs' = [b]) (occupied sv) (occupied sv')) :
+    ∃ cs, Forall2 (fun z c => RelV L (.dsl .effect [e]) z.1 c) zs cs ∧ Holds2 (fun z vs => vs = [z]) cs sv' :=
+  forall2_ones (forall2_imp (fun _ _ ⟨vs, ⟨zx, e1, hzx⟩, ⟨a, b, e2, e3⟩⟩ => by
+    rw [e1, List.cons.injEq, List.cons.injEq] at e2
+    obtain ⟨-, rfl, -⟩ := e2
+    exact ⟨_, e3, hzx⟩) (forall2_comp hh h2))
+
+/-- Two own commands or queries of the unique sites `P` whose codes read alike relate with every id renamed to
+itself. -/
+theorem eff_key {P : List AnySite} (hP : SitesUnique P) {e : Ty}
+    (hc : ∀ key ∈ L.ownsOf e, ∀ t ∈ key.fields, t.comparable = true) {x y : EffectV e} {za zc : Val}
+    (hx : RelV L (.dsl .effect [e]) x za) (hy : RelV L (.dsl .effect [e]) y zc) (he : ownKey L e za = ownKey L e zc)
+    (hrx : x.Reach P) (hry : y.Reach P) (hown : x.isRequest = false) : EffectV.Rel PartialBijection.refl x y := by
+  obtain _ | x := x
+  · simp [EffectV.isRequest] at hown
+  obtain ⟨d, n, hd, k, key, vals, hk, rfl, hh⟩ := (hx : EffRel L (EffectV.own x) za)
+  obtain ⟨d', n', hd', hy⟩ := (hy : EffRel L y zc)
+  rw [hd] at hd'
+  cases hd'
+  have hka : ownKey L e (.ctor d ((L.effectsOf e).length + k) vals) =
+      some ((L.effectsOf e).length + k, List.zipWith (dataKey L) key.fields vals) := by simp [ownKey, hk]
   obtain _ | y := y
-  · obtain ⟨k', key', vals', hk', e', -⟩ := hy
-    have := (List.getElem?_eq_some_iff.1 hk').1
-    simp only [Val.ctor.injEq] at e'
-    omega
-  obtain ⟨k', key', vals', hk', e', hh'⟩ := hy
-  simp only [Val.ctor.injEq, true_and] at e'
-  obtain ⟨hkk, rfl⟩ := e'
-  obtain rfl : k' = k := by omega
+  · obtain ⟨k', key', vals', hk', rfl, -⟩ := hy
+    have hlt := (List.getElem?_eq_some_iff.1 hk').1
+    have hn : ownKey L e (.ctor d k' vals') = none := by simp [ownKey]; omega
+    rw [hka, hn] at he
+    cases he
+  obtain ⟨k', key', vals', hk', rfl, hh'⟩ := hy
+  have hkc : ownKey L e (.ctor d ((L.effectsOf e).length + k') vals') =
+      some ((L.effectsOf e).length + k', List.zipWith (dataKey L) key'.fields vals') := by simp [ownKey, hk']
+  rw [hka, hkc] at he
+  simp only [Option.some.injEq, Prod.mk.injEq, Nat.add_left_cancel_iff] at he
+  obtain ⟨rfl, hz⟩ := he
   rw [hk] at hk'
   cases hk'
   refine .own ?_
+  have hcf := hc key (List.mem_of_getElem? hk)
   cases key with
-  | command =>
+  | command ev name c i j a =>
     cases x with
     | command =>
       cases y with
       | command =>
-        obtain ⟨rfl, rfl, rfl, rfl, hs, -, vi, va, rfl, hv, ha⟩ := hh
-        obtain ⟨h1, h2, h3, h4, hs', -, vi', va', e, hv', ha'⟩ := hh'
+        obtain ⟨rfl, rfl, rfl, rfl, hs, hΓ, vi, va, rfl, hv, ha⟩ := hh
+        obtain ⟨h1, h2, h3, h4, hs', -, vi', va', rfl, hv', ha'⟩ := hh'
         subst h1 h2 h3 h4
-        simp only [List.cons.injEq, and_true] at e
-        obtain ⟨rfl, rfl⟩ := e
-        exact .command _ _ _ _ (relD_same _ hv hv') (fun_same hP hrx hry (hs.trans hs'.symm) ha ha')
+        simp only [OwnKey.fields, List.zipWith_cons_cons, List.zipWith_nil_right, List.cons.injEq, and_true] at hz
+        exact .command _ _ _ _ (relD_of_key (hcf _ (List.mem_cons_self ..)) hv hv' hz.1)
+          (fun_key hP hrx hry (hs.trans hs'.symm)
+            (by rw [hΓ]; exact hcf _ (List.mem_cons_of_mem _ (List.mem_singleton_self _))) ha ha'
+            (by rw [hΓ]; exact hz.2))
       | _ => exact hh'.elim
     | _ => exact hh.elim
-  | query =>
+  | query ev name c i o a =>
     cases x with
     | query =>
       cases y with
       | query =>
-        obtain ⟨rfl, rfl, rfl, rfl, hs, -, vi, va, rfl, hv, ha⟩ := hh
-        obtain ⟨h1, h2, h3, h4, hs', -, vi', va', e, hv', ha'⟩ := hh'
+        obtain ⟨rfl, rfl, rfl, rfl, hs, hΓ, vi, va, rfl, hv, ha⟩ := hh
+        obtain ⟨h1, h2, h3, h4, hs', -, vi', va', rfl, hv', ha'⟩ := hh'
         subst h1 h2 h3 h4
-        simp only [List.cons.injEq, and_true] at e
-        obtain ⟨rfl, rfl⟩ := e
-        exact .query _ _ _ _ (relD_same _ hv hv') (fun_same hP hrx hry (hs.trans hs'.symm) ha ha')
+        simp only [OwnKey.fields, List.zipWith_cons_cons, List.zipWith_nil_right, List.cons.injEq, and_true] at hz
+        exact .query _ _ _ _ (relD_of_key (hcf _ (List.mem_cons_self ..)) hv hv' hz.1)
+          (fun_key hP hrx hry (hs.trans hs'.symm)
+            (by rw [hΓ]; exact hcf _ (List.mem_cons_of_mem _ (List.mem_singleton_self _))) ha ha'
+            (by rw [hΓ]; exact hz.2))
       | _ => exact hh'.elim
     | _ => exact hh.elim
 
@@ -777,54 +983,78 @@ theorem news_multi {e : Ty} {shs : List (PendingShape e)} (hc : (pendingEntry sh
   exact ⟨psA, psC, hwA, hwC, ((hz.map (f := pend) (g := pend) fun _ _ h => pendingOf_alike shs _ _ h).perm_left
     hpsA).perm_right hpsC⟩
 
-/-- Own slots whose occupied items are the same multiset, read without their places in the queue, hold own commands and queries of the
-unique sites `P` that relate as multisets with every id renamed to itself. -/
-theorem ownsE_multi {P : List AnySite} (hP : SitesUnique P) {e : Ty} {A C : List OwnSlot} {osA osC : List (EffectV e)}
+/-- Own slots whose occupied items occur alike, by `==`, read without their places in the queue, hold own commands
+and queries of the unique sites `P` that relate as multisets with every id renamed to itself. -/
+theorem ownsE_multi {P : List AnySite} (hP : SitesUnique P) {e : Ty}
+    (hc : ∀ key ∈ L.ownsOf e, ∀ t ∈ key.fields, t.comparable = true) {A C : List OwnSlot} {osA osC : List (EffectV e)}
     {qA qC : Nat} (hA : OwnRelE M L A osA qA) (hC : OwnRelE M L C osC qC)
-    (h : (codesOf M (shareSlots (seconds (A.map (·.slot))))).Perm (codesOf M (shareSlots (seconds (C.map (·.slot))))))
+    (h : ∀ y ∈ codesOf M (shareSlots (seconds (A.map (·.slot)))) ++ codesOf M (shareSlots (seconds (C.map (·.slot)))),
+      countBy (sameOwn L e) y (codesOf M (shareSlots (seconds (A.map (·.slot))))) =
+        countBy (sameOwn L e) y (codesOf M (shareSlots (seconds (C.map (·.slot))))))
     (hrA : ∀ x ∈ osA, x.isRequest = false ∧ x.Reach P) (hrC : ∀ x ∈ osC, x.Reach P) :
     Multi (EffectV.Rel PartialBijection.refl) osA osC := by
   obtain ⟨svA, zsA, hSA, -, hhA, hpA⟩ := hA
   obtain ⟨svC, zsC, hSC, -, hhC, hpC⟩ := hC
-  have codes {zs : List (EffectV e × Nat)} {sv : List (Bool × List Val)} {sv' : List (Bool × List Val)}
-      (hh : Holds2 (EOwn L e) zs sv)
-      (h2 : Forall2 (fun vs vs' => ∃ a b, vs = [a, b] ∧ vs' = [b]) (occupied sv) (occupied sv')) :
-      ∃ cs, Forall2 (fun z c => RelV L (.dsl .effect [e]) z.1 c) zs cs ∧ Holds2 (fun z vs => vs = [z]) cs sv' :=
-    forall2_ones (forall2_imp (fun _ _ ⟨vs, ⟨zx, e1, hzx⟩, ⟨a, b, e2, e3⟩⟩ => by
-      rw [e1, List.cons.injEq, List.cons.injEq] at e2
-      obtain ⟨-, rfl, -⟩ := e2
-      exact ⟨_, e3, hzx⟩) (forall2_comp hh h2))
   obtain ⟨svA', hSA', h2A⟩ := seconds_den hSA
   obtain ⟨svC', hSC', h2C⟩ := seconds_den hSC
-  obtain ⟨csA, hzA, hcA⟩ := codes hhA h2A
-  obtain ⟨csC, hzC, hcC⟩ := codes hhC h2C
-  have hz : Multi (fun zA zC => ∃ z, RelV L (.dsl .effect [e]) zA.1 z ∧ RelV L (.dsl .effect [e]) zC.1 z) zsA zsC :=
-    multi_of_codes (fun _ _ z h1 h2 => ⟨z, h1, h2⟩) hzA
-      (perm_codes (slotsDen_share hSA') (slotsDen_share hSC') hcA hcC h) hzC
+  obtain ⟨csA, hzA, hcA⟩ := own_entries hhA h2A
+  obtain ⟨csC, hzC, hcC⟩ := own_entries hhC h2C
+  rw [codesOf_eq (slotsDen_share hSA') hcA, codesOf_eq (slotsDen_share hSC') hcC] at h
+  have hz : Multi (fun zA zC => ∃ za zc, RelV L (.dsl .effect [e]) zA.1 za ∧ RelV L (.dsl .effect [e]) zC.1 zc ∧
+      ownKey L e za = ownKey L e zc) zsA zsC :=
+    multi_of_codes (fun _ _ _ ⟨_, h1, e1⟩ ⟨_, h2, e2⟩ => ⟨_, _, h1, h2, e1.trans e2.symm⟩)
+      (forall2_keys (ownKey L e) hzA) (perm_keys (ownKey L e) h) (forall2_keys (ownKey L e) hzC)
   have hmem {os : List (EffectV e)} {q : Nat} {zs : List (EffectV e × Nat)} (hp : zs.Perm (os.zipIdx q)) :
       ∀ z ∈ zs, z.1 ∈ os := fun z hz => by
     have := List.mem_map_of_mem (f := Prod.fst) (hp.mem_iff.1 hz)
     rwa [List.zipIdx_map_fst] at this
   have hm := hz.imp_mem (r' := fun zA zC => EffectV.Rel PartialBijection.refl zA.1 zC.1)
-    fun zA hzA zC hzC ⟨_, h1, h2⟩ =>
-      eff_same hP h1 h2 (hrA _ (hmem hpA zA hzA)).2 (hrC _ (hmem hpC zC hzC)) (hrA _ (hmem hpA zA hzA)).1
+    fun zA hzA zC hzC ⟨_, _, h1, h2, he⟩ =>
+      eff_key hP hc h1 h2 he (hrA _ (hmem hpA zA hzA)).2 (hrC _ (hmem hpC zC hzC)) (hrA _ (hmem hpA zA hzA)).1
   have hfst {os : List (EffectV e)} {q : Nat} {zs : List (EffectV e × Nat)} (hp : zs.Perm (os.zipIdx q)) :
       (zs.map Prod.fst).Perm os := by
     have := hp.map Prod.fst
     rwa [List.zipIdx_map_fst] at this
   exact ((hm.map (f := Prod.fst) (g := Prod.fst) fun _ _ h => h).perm_left (hfst hpA)).perm_right (hfst hpC)
 
-theorem owns_multi {P : List AnySite} (hP : SitesUnique P) {e : Ty} {A C : List OwnSlot} {osA osC : List (OwnEffectV e)}
+theorem owns_multi {P : List AnySite} (hP : SitesUnique P) {e : Ty}
+    (hc : ∀ key ∈ L.ownsOf e, ∀ t ∈ key.fields, t.comparable = true) {A C : List OwnSlot} {osA osC : List (OwnEffectV e)}
     {qA qC : Nat} (hA : OwnRel M L A osA qA) (hC : OwnRel M L C osC qC)
-    (h : (codesOf M (shareSlots (seconds (A.map (·.slot))))).Perm (codesOf M (shareSlots (seconds (C.map (·.slot))))))
+    (h : ∀ y ∈ codesOf M (shareSlots (seconds (A.map (·.slot)))) ++ codesOf M (shareSlots (seconds (C.map (·.slot)))),
+      countBy (sameOwn L e) y (codesOf M (shareSlots (seconds (A.map (·.slot))))) =
+        countBy (sameOwn L e) y (codesOf M (shareSlots (seconds (C.map (·.slot))))))
     (hrA : ∀ x ∈ osA, x.Reach P) (hrC : ∀ x ∈ osC, x.Reach P) :
     Multi (OwnEffectV.Rel PartialBijection.refl) osA osC :=
   Multi.of_map (r' := EffectV.Rel PartialBijection.refl) (f := EffectV.own) (g := EffectV.own)
-    (fun _ _ h => OwnEffectV.rel_iff.2 h) (ownsE_multi hP hA hC h
+    (fun _ _ h => OwnEffectV.rel_iff.2 h) (ownsE_multi hP hc hA hC h
     (fun x hx => by
       obtain ⟨o, ho, rfl⟩ := List.mem_map.1 hx
       exact ⟨by cases o <;> rfl, hrA o ho⟩)
     (fun x hx => by obtain ⟨o, ho, rfl⟩ := List.mem_map.1 hx; exact hrC o ho))
+
+/-- The own effects two runs queue, read without their places in the queue, are codes of own effects. -/
+theorem owns_codes {e : Ty} {A C : List OwnSlot} {osA osC : List (OwnEffectV e)} {qA qC : Nat}
+    (hA : OwnRel M L A osA qA) (hC : OwnRel M L C osC qC) :
+    ∀ z ∈ codesOf M (shareSlots (seconds (A.map (·.slot))) ++ shareSlots (seconds (C.map (·.slot)))),
+      ∃ x : EffectV e, RelV L (.dsl .effect [e]) x z ∧ x.isRequest = false := by
+  have one {A : List OwnSlot} {os : List (OwnEffectV e)} {q : Nat} (h : OwnRel M L A os q) :
+      ∀ z ∈ codesOf M (shareSlots (seconds (A.map (·.slot)))),
+        ∃ x : EffectV e, RelV L (.dsl .effect [e]) x z ∧ x.isRequest = false := by
+    obtain ⟨sv, zs, hS, -, hh, hp⟩ := h
+    obtain ⟨sv', hS', h2⟩ := seconds_den hS
+    obtain ⟨cs, hz, hc⟩ := own_entries hh h2
+    rw [codesOf_eq (slotsDen_share hS') hc]
+    intro z hzm
+    obtain ⟨y, hy, hyz⟩ := forall2_mem_right hz z hzm
+    have := List.mem_map_of_mem (f := Prod.fst) (hp.mem_iff.1 hy)
+    rw [List.zipIdx_map_fst] at this
+    obtain ⟨o, -, ho⟩ := List.mem_map.1 this
+    exact ⟨y.1, hyz, by rw [← ho]; cases o <;> rfl⟩
+  intro z hz
+  rw [codesOf_append] at hz
+  rcases List.mem_append.1 hz with hz | hz
+  · exact one hA z hz
+  · exact one hC z hz
 
 end
 

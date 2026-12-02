@@ -817,6 +817,61 @@ theorem hasWiths_of_mem {L : Layout} {D : Dsl → List Ty → Prop} : {vs : List
   | _ :: _, ⟨h, _⟩, _, .head _ => h
   | _ :: _, ⟨_, h⟩, fs, .tail _ hf => hasWiths_of_mem h fs hf
 
+mutual
+/-- Data needs no structure type's datatypes but a fresh-id source's, which needs none. -/
+theorem hasWith_embeddable {L : Layout} {D D' : Dsl → List Ty → Prop} (hD : ∀ a, D' .fresh a) :
+    (t : Ty) → t.embeddable = true → Layout.HasWith L D t → Layout.HasWith L D' t
+  | .int, _, h | .str, _, h | .point _, _, h | .id, _, h | .span, _, h | .bool, _, h => h
+  | .dsl k a, he, _ => by
+    simp only [Ty.embeddable, beq_iff_eq] at he
+    subst he
+    exact hD a
+  | .adt _ _ vs, he, ⟨h1, h2⟩ => ⟨hasWithss_embeddable hD vs he h1, h2⟩
+  | .tuple ts, he, ⟨h1, h2⟩ => ⟨hasWiths_embeddable hD ts he h1, h2⟩
+  | .list t, he, ⟨h1, h2, h3⟩ => ⟨hasWith_embeddable hD t he h1, h2, h3⟩
+  | .bag t, he, ⟨h1, h2, h3⟩ => ⟨hasWith_embeddable hD t he h1, h2, h3⟩
+  | .table k v, he, ⟨h1, h2, h3, h4⟩ => by
+    simp only [Ty.embeddable, Bool.and_eq_true] at he
+    exact ⟨hasWith_embeddable hD k he.1 h1, hasWith_embeddable hD v he.2 h2, h3, h4⟩
+  | .fn .., he, _ | .param _, he, _ => by simp [Ty.embeddable] at he
+theorem hasWiths_embeddable {L : Layout} {D D' : Dsl → List Ty → Prop} (hD : ∀ a, D' .fresh a) :
+    (ts : List Ty) → Ty.embeddables ts = true → Layout.HasWiths L D ts → Layout.HasWiths L D' ts
+  | [], _, h => h
+  | t :: ts, he, ⟨h1, h2⟩ => by
+    simp only [Ty.embeddables, Bool.and_eq_true] at he
+    exact ⟨hasWith_embeddable hD t he.1 h1, hasWiths_embeddable hD ts he.2 h2⟩
+theorem hasWithss_embeddable {L : Layout} {D D' : Dsl → List Ty → Prop} (hD : ∀ a, D' .fresh a) :
+    (vs : List (List Ty)) → Ty.embeddabless vs = true → Layout.HasWithss L D vs → Layout.HasWithss L D' vs
+  | [], _, h => h
+  | ts :: vs, he, ⟨h1, h2⟩ => by
+    simp only [Ty.embeddabless, Bool.and_eq_true] at he
+    exact ⟨hasWiths_embeddable hD ts he.1 h1, hasWithss_embeddable hD vs he.2 h2⟩
+end
+
+/-- `==` on own effects has no layout gap where the layout has the effect datatype, its kinds' fields included. -/
+theorem ownEqT_sound {L : Layout} {e : Ty} (hL : SortedLayout L) (heff : L.Has (.dsl .effect [e])) :
+    Sound (fun _ => True) (ownEqT L e) := by
+  unfold ownEqT
+  refine sound_bind (sound_lacksDatas_of fun hf => ?_) fun u hu => ?_
+  · simp only [show (((L.ownsOf e).map (·.fields)).flatten.all fun t => t.embeddable && t.plainKeys) = true from
+      List.all_eq_true.2 fun t ht => by simp only [Bool.and_eq_true]; exact hf t ht, ↓reduceIte, Option.isSome_some]
+  · have hall : ∀ t ∈ ((L.ownsOf e).map (·.fields)).flatten, t.embeddable = true := by
+      intro t ht
+      split at hu
+      · rename_i h
+        have := List.all_eq_true.1 h t ht
+        simp only [Bool.and_eq_true] at this
+        exact this.1
+      · cases hu
+    split
+    · trivial
+    · refine sound_bind (findE_sound hL (fun _ => heff) fun h => h.2) fun _ _ => ?_
+      refine sound_bind (eqFnss_sound hL _ fun fs hfs t ht => ?_) fun _ _ => trivial
+      obtain ⟨key, hk, rfl⟩ := List.mem_map.1 hfs
+      have hw := hasWiths_of_mem heff.1 _ (List.mem_append_right _ (List.mem_map_of_mem hk))
+      have he := hall t (List.mem_flatten.2 ⟨_, List.mem_map_of_mem hk, ht⟩)
+      exact fun _ => hasWith_embeddable (D' := Layout.HasDsl L) (fun _ => trivial) t he (hasWiths_mem hw t ht)
+
 section
 variable {L : Layout} {P : List AnySite} {ds : List (String × ExternalDeclaredV)} {H : List HandleSite} {r e : Ty}
 
@@ -878,13 +933,15 @@ theorem commuteQuestions_ofService (k1 k2 : OwnPlace (Layout.ofService v bnd) v.
       sound_bind (ownCodesT_sound h (List.getElem_mem _)) fun _ _ => trivial
   unfold commuteQuestions encodeCommute
   refine sound_bind (p := fun _ => True) (sound_bind hsteps fun r _ => ?_) fun o _ => ?_
-  · have same : ∀ w eqE eqN (o o' : EventsOut v), Sound (fun _ => True) (sameT (Layout.ofService v bnd) v w eqE eqN o o') :=
-      fun w _ _ o o' => sound_bind (eqFn_sound hL v.records (avail_of_got h.records)) fun _ _ =>
+  · have same : ∀ w eqE eqN eqO (o o' : EventsOut v),
+        Sound (fun _ => True) (sameT (Layout.ofService v bnd) v w eqE eqN eqO o o') :=
+      fun w _ _ _ o o' => sound_bind (eqFn_sound hL v.records (avail_of_got h.records)) fun _ _ =>
         sound_bind (tablesEqT_sound hL v.machines (fun m hm => avail_of_got (h.machines m hm).1.1.table) _ _)
           fun _ _ => trivial
     exact sound_bind (eqFn_sound hL v.event (avail_of_got h.event)) fun _ _ =>
       sound_bind (eqFn_sound hL _ (avail_of_got (entry_ofService (bnd := bnd) hv))) fun _ _ =>
-        sound_bind (same _ _ _ _ _) fun _ _ => sound_bind (same _ _ _ _ _) fun _ _ => trivial
+        sound_bind (ownEqT_sound hL heff) fun _ _ =>
+          sound_bind (same _ _ _ _ _ _) fun _ _ => sound_bind (same _ _ _ _ _ _) fun _ _ => trivial
   obtain ⟨_, hctx⟩ := stateContext_ofService hv (SymState.vars 0 : SymState v)
   refine sound_bind_ok hctx ?_
   refine sound_bind (hwf k1 _) fun _ _ => ?_

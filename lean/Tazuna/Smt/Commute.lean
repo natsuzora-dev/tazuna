@@ -13,9 +13,9 @@ after it, or when both orders fault, or when A's result is the other order's up 
 the question compares A with two runs of the other order, each with every counter kept: the canonical order, where
 each effect gets the counter it gets in A (`Step.canonOther`), and the actual one, where each gets the counter it gets
 running in that order, which is the canonical order with the two counters swapped (`Step.actual_canon`). Each
-comparison reads records and instance tables by Gleam's `==`, the events and requests of both steps as multisets of
-their values by `==`, a request without its wire id, and their own effects as multisets of their codes (`sameT`), as
-`Same` reads them, so no renaming is searched
+comparison reads records and instance tables by Gleam's `==`, and the events, requests and own effects of both steps
+as multisets of their values by `==`, a request without its wire id (`sameT`), as `Same` reads them, so no renaming
+is searched
 for (`commute_sound`) and a model is two orders that end differently under every renaming of the two effects' counters. Each
 multiset comparison reads one slot, named by an index variable of its own the question leaves free (`witT`); the
 proof picks each index at a slot whose item the two runs hold a different number of times, where one exists
@@ -110,12 +110,12 @@ def EventsOut.join {v : ServiceV} (o1 o2 : EventsOut v) : EventsOut v :=
 
 /-- How two runs' events applied, requests sent and own commands and queries queued are compared as multisets: events
 by `eqE`, Gleam's `==` on the event type, requests without their wire ids by `eqN`, `==` on pending entries, and own
-effects without their places in the queue by their codes. -/
-def EventsOut.bags {v : ServiceV} (eqE eqN : Term → Term → Term) (o o' : EventsOut v) : List CmpBag :=
+effects without their places in the queue by `eqO`, `==` on own effects (`ownEqT`). -/
+def EventsOut.bags {v : ServiceV} (eqE eqN eqO : Term → Term → Term) (o o' : EventsOut v) : List CmpBag :=
   [⟨shareSlots o.events, shareSlots o'.events, eqE, sameData L v.event⟩,
     ⟨shareSlots (seconds (o.news.map (·.slot))), shareSlots (seconds (o'.news.map (·.slot))), eqN,
       sameData L (pendingEntry (shapes v))⟩,
-    ⟨shareSlots (seconds (o.owns.map (·.slot))), shareSlots (seconds (o'.owns.map (·.slot))), .eq, Val.beq⟩]
+    ⟨shareSlots (seconds (o.owns.map (·.slot))), shareSlots (seconds (o'.owns.map (·.slot))), eqO, sameOwn L v.event⟩]
 
 /-- The multiset comparisons, the `i`-th at the index variable `w + i`. -/
 def witsT (w : Nat) (bags : List CmpBag) : List Term :=
@@ -124,10 +124,10 @@ def witsT (w : Nat) (bags : List CmpBag) : List Term :=
 /-- Whether two runs from one state end the same with every counter kept: records and instance tables by Gleam's
 `==`, and their events, requests and own effects as multisets (`EventsOut.bags`) at the index variables from `w` on
 (`rel_of_runs`). -/
-def sameT (w : Nat) (eqE eqN : Term → Term → Term) (o o' : EventsOut v) : Except EncodeGap Term := do
+def sameT (w : Nat) (eqE eqN eqO : Term → Term → Term) (o o' : EventsOut v) : Except EncodeGap Term := do
   let recEq ← eqFn L v.records
   let tabEq ← tablesEqT L v.machines o.tables o'.tables
-  pure (allT ([recEq o.records o'.records, tabEq] ++ witsT w (o.bags L eqE eqN o')))
+  pure (allT ([recEq o.records o'.records, tabEq] ++ witsT w (o.bags L eqE eqN eqO o')))
 
 /-- A commute question's six internal steps, each run from the one before it: order A (`a1`, then `a2`), the
 canonical other order (`b1`, then `b2`) and the actual one (`d1`, then `d2`); with the codes' condition of `apply`
@@ -182,11 +182,12 @@ def encodeCommute (S : SymState v) (e1 e2 : Term) (k1 k2 : OwnPlace L v.event) (
   let d2 := r.d2.out.terms
   let eqE ← eqFn L v.event
   let eqN ← eqFn L (pendingEntry (shapes v))
-  let bags := (a1.done.join a2.done).bags L eqE eqN (b1.done.join b2.done) ++
-    (a1.done.join a2.done).bags L eqE eqN (d1.done.join d2.done)
+  let eqO ← ownEqT L v.event
+  let bags := (a1.done.join a2.done).bags L eqE eqN eqO (b1.done.join b2.done) ++
+    (a1.done.join a2.done).bags L eqE eqN eqO (d1.done.join d2.done)
   let w := max base (Term.varBoundsC (bags.flatMap fun b => slotParts b.left ++ slotParts b.right) {}).1
-  let sameC ← sameT L v w eqE eqN (a1.done.join a2.done) (b1.done.join b2.done)
-  let sameD ← sameT L v (w + 3) eqE eqN (a1.done.join a2.done) (d1.done.join d2.done)
+  let sameC ← sameT L v w eqE eqN eqO (a1.done.join a2.done) (b1.done.join b2.done)
+  let sameD ← sameT L v (w + 3) eqE eqN eqO (a1.done.join a2.done) (d1.done.join d2.done)
   let agree := Term.or (.and a2.fault b2.fault) (.and (.not a2.fault)
     (.or (.and (.not b2.fault) sameC) (allT [r.d1.cond, r.d2.cond, .not d1.fault, .not d2.fault, sameD])))
   let viol := Term.and (.not a1.fault) (.or (.and b1.fault (.not a2.fault)) (.and (.not b1.fault) (.not agree)))
@@ -580,16 +581,16 @@ theorem WitsOk.right {M : Model} {w : Nat} {B C : List CmpBag} (h : WitsOk M w (
 theorem rel_of_runs {P : List AnySite} (chk : Checked P T v) {a0 A X : Step.Acc v}
     (h0 : Step.Acc.Rel ⟨PartialBijection.refl, PartialBijection.refl⟩ a0 a0) {oA oX : EventsOut v} {fA fX : Term}
     (hA : AccRel M L T (shapes v) a0 oA fA 0 (.ok A)) (hX : AccRel M L T (shapes v) a0 oX fX 0 (.ok X))
-    {w : Nat} {eqE eqN : Term → Term → Term} (heqE : eqFn L v.event = .ok eqE)
-    (heqN : eqFn L (pendingEntry (shapes v)) = .ok eqN) {c : Term} (hc : sameT L v w eqE eqN oA oX = .ok c)
-    (hs : Holds M c) (hw : WitsOk M w (oA.bags L eqE eqN oX))
+    {w : Nat} {eqE eqN eqO : Term → Term → Term} (heqE : eqFn L v.event = .ok eqE)
+    (heqN : eqFn L (pendingEntry (shapes v)) = .ok eqN) (heqO : ownEqT L v.event = .ok eqO) {c : Term}
+    (hc : sameT L v w eqE eqN eqO oA oX = .ok c) (hs : Holds M c) (hw : WitsOk M w (oA.bags L eqE eqN eqO oX))
     (hqA : Step.QueueOk P A) (hqX : Step.QueueOk P X) :
     ∃ W : PartialBijection, (∀ i < a0.state.nextId, W.rel i i) ∧ Step.Acc.Rel ⟨PartialBijection.refl, W⟩ A X ∧
       A.state.nextId = X.state.nextId ∧ a0.state.nextId ≤ A.state.nextId := by
   obtain ⟨recEq, hrecEq, hc⟩ := bind_ok.1 hc
   obtain ⟨tabEq, htabEq, hc⟩ := bind_ok.1 hc
   cases pure_ok.1 hc
-  have hwit : ∀ i b, (oA.bags L eqE eqN oX)[i]? = some b → Holds M (witT (.var (w + i)) b) := fun i b hb =>
+  have hwit : ∀ i b, (oA.bags L eqE eqN eqO oX)[i]? = some b → Holds M (witT (.var (w + i)) b) := fun i b hb =>
     (holds_allT _).1 hs _ (List.mem_append_right _ (List.mem_map.2 ⟨(b, i), List.mem_zipIdx_iff_getElem?.2 hb, rfl⟩))
   simp only [holds_allT, List.cons_append, List.mem_cons, forall_eq_or_imp] at hs
   obtain ⟨hrq, htq, -⟩ := hs
@@ -601,7 +602,7 @@ theorem rel_of_runs {P : List AnySite} (chk : Checked P T v) {a0 A X : Step.Acc 
     comparable_of_embeddable _ (stateTysOk_iff.1 chk.stateTysOk).2.2.1
   have hev := hw 0 _ rfl (itemsEq_data hcE (eqFn_ok _ heqE) (events_codes hevA hevX)) (hwit 0 _ rfl)
   have hnews := hw 1 _ rfl (itemsEq_data hcN (eqFn_ok _ heqN) (news_codes hNA hNX)) (hwit 1 _ rfl)
-  have hown := perm_of_counts.2 (hw 2 _ rfl (itemsEq_eq _) (hwit 2 _ rfl))
+  have hown := hw 2 _ rfl (itemsEq_own heqO (owns_codes hOA hOX)) (hwit 2 _ rfl)
   obtain ⟨psA, psX, hwA, hwX, hP⟩ := news_multi hcN hNA hNX hnews
   cases Except.ok.inj (hWA psA hwA)
   cases Except.ok.inj (hWX psX hwX)
@@ -634,7 +635,7 @@ theorem rel_of_runs {P : List AnySite} (chk : Checked P T v) {a0 A X : Step.Acc 
     machines_of_eq v.machines chk.machinesComparable hmA hmX htabEq htq, hpend.append hPW, PartialBijection.point_of_eq rfl rfl,
     hbelow hidA, hbelow hidX⟩, hev0.append (events_multi hcE hevA hevX hev),
     houts.append (hPW.map fun _ _ h => Step.Pending.rel_line h), hobelow hidA, hobelow hidX,
-    hown0.append (owns_multi chk.sites hOA hOX hown (fun x hx => hqA x (List.mem_append_right _ hx))
+    hown0.append (owns_multi chk.sites (ownEqT_fields heqO) hOA hOX hown (fun x hx => hqA x (List.mem_append_right _ hx))
       (fun x hx => hqX x (List.mem_append_right _ hx)))⟩, by simp [hlen], Nat.le_add_right _ _⟩
 
 /-- An own kind's internal step whose condition holds: its fault term holds exactly when the step faults. -/
@@ -696,6 +697,7 @@ theorem commute_terms {P : List AnySite} (chk : Checked P T v) (hv : v.Equivaria
   subst hrc
   obtain ⟨eqE, heqE, henc⟩ := bind_ok.1 henc
   obtain ⟨eqN, heqN, henc⟩ := bind_ok.1 henc
+  obtain ⟨eqO, heqO, henc⟩ := bind_ok.1 henc
   obtain ⟨sameC, hsameC, henc⟩ := bind_ok.1 henc
   obtain ⟨sameD, hsameD, henc⟩ := bind_ok.1 henc
   obtain rfl := pure_ok.1 henc
@@ -789,7 +791,7 @@ theorem commute_terms {P : List AnySite} (chk : Checked P T v) (hv : v.Equivaria
       have hinvc : Step.PendingInv P (c.withFresh a0.state.fresh).state :=
         (Step.runOwn_inv T chk.reach (a0.withFresh (a0.state.fresh + 1)) (hinv.congr rfl rfl) x2 hc).congr rfl rfl
       have hqCr := Step.runOwn_queue T chk.reach (c.withFresh a0.state.fresh) hinvc hqc x1 hCr
-      obtain ⟨W, hfix, hrel, hnext, hle⟩ := rel_of_runs chk h0 hAacc hCacc heqE heqN hsameC hsC hw.left hqA hqCr
+      obtain ⟨W, hfix, hrel, hnext, hle⟩ := rel_of_runs chk h0 hAacc hCacc heqE heqN heqO hsameC hsC hw.left hqA hqCr
       have hlt : ∀ i < Cr.state.nextId, wireSwap a0.state.nextId c.state.nextId Cr.state.nextId i < Cr.state.nextId :=
         fun _ h => wireSwap_lt h
       have hrel' := (hrel.withFresh A.state.fresh (a0.state.fresh + 2)).mapWire wireSwap_inj
@@ -822,7 +824,7 @@ theorem commute_terms {P : List AnySite} (chk : Checked P T v) (hv : v.Equivaria
       have hqd := Step.runOwn_queue T chk.reach a0 hinv hqk x2 hd
       have hinvd := Step.runOwn_inv T chk.reach a0 hinv x2 hd
       have hqD := Step.runOwn_queue T chk.reach d hinvd hqd x1 hD
-      obtain ⟨W, hfix, hrel, hnext, hle⟩ := rel_of_runs chk h0 hAacc hDacc heqE heqN hsameD hsD hw.right hqA hqD
+      obtain ⟨W, hfix, hrel, hnext, hle⟩ := rel_of_runs chk h0 hAacc hDacc heqE heqN heqO hsameD hsD hw.right hqA hqD
       have hfD : D.state.fresh = a0.state.fresh + 2 := by
         rw [Step.runOwn_fresh T hD, Step.runOwn_fresh T hd]
       have hsame : Step.Same a0.state.fresh a0.state.nextId A D :=
@@ -861,7 +863,7 @@ theorem commute_fits {P : List AnySite} (chk : Checked P T v)
   obtain ⟨⟨⟨ko1, a1⟩, c1⟩, ⟨⟨ko2, a2⟩, c2⟩, ⟨⟨ko3, b1⟩, c3⟩, ⟨⟨ko4, b2⟩, c4⟩, ⟨⟨ko5, d1⟩, c5⟩, ⟨⟨ko6, d2⟩, c6⟩, codes⟩ := r
   dsimp only at h1 h2 h3 h4 h5 h6 hrc henc
   subst hrc
-  iterate 4 obtain ⟨_, -, henc⟩ := bind_ok.1 henc
+  iterate 5 obtain ⟨_, -, henc⟩ := bind_ok.1 henc
   obtain rfl := pure_ok.1 henc
   simp only [holds_allT, List.mem_cons, List.not_mem_nil, or_false, forall_eq_or_imp, forall_eq] at hcodes ⊢
   obtain ⟨hca, hy1, hy2⟩ := hcodes
@@ -961,7 +963,7 @@ theorem commute_codes {P : List AnySite} {senv : ServiceEnv L v (shapes v)} {S :
     Holds M o.codes ↔ CommuteCodesFit L P v k1 k2 := by
   obtain ⟨r, hr, henc⟩ := bind_ok.1 henc
   obtain ⟨apply, ca, y1, y2, happ, -, -, -, -, -, -, hq1, hq2, hrc⟩ := commuteSteps_ok hr
-  iterate 4 obtain ⟨_, -, henc⟩ := bind_ok.1 henc
+  iterate 5 obtain ⟨_, -, henc⟩ := bind_ok.1 henc
   obtain rfl := pure_ok.1 henc
   simp only [hrc, holds_allT, List.mem_cons, List.not_mem_nil, or_false, forall_eq_or_imp, forall_eq,
     (v.apply.code_exact (M := M) happ).1, ownCodesT_exact hq1, ownCodesT_exact hq2, CommuteCodesFit]
@@ -1148,7 +1150,7 @@ theorem encodeCommute_bags {P : List AnySite} {senv : ServiceEnv L v (shapes v)}
     {k1 k2 : OwnPlace L v.event} {base : Nat} {o : CommuteOut}
     (henc : encodeCommute L T P v senv S t1 t2 k1 k2 base = .ok o) :
     base ≤ o.w ∧ o.bags.length = 6 ∧ ∀ b ∈ o.bags, ∀ t ∈ slotParts b.left ++ slotParts b.right, t.varBound ≤ o.w := by
-  iterate 5 obtain ⟨_, -, henc⟩ := bind_ok.1 henc
+  iterate 6 obtain ⟨_, -, henc⟩ := bind_ok.1 henc
   cases pure_ok.1 henc
   refine ⟨Nat.le_max_left _ _, rfl, fun b hb t ht => ?_⟩
   rw [Term.varBoundsC_empty]
