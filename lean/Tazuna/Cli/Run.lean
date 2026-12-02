@@ -175,7 +175,7 @@ def inputBounds (T : List TypeDecl) (L : Layout) (v : ServiceV) (b : BoundsV v.r
   let held := Ty.collectionsOf (inputTys v)
   boundsOf T L v b lits fun t => held.any fun u => (Ty.same t u).isSome
 
-/-- The bounds a line about runs is scoped to, from whether a step can go past the slots (`left`: a bound question is
+/-- The bounds a line about runs is scoped to, from whether a step can go past the bounds (`left`: a bound question is
 not unsat) and whether every input and the initial state fit them: none where neither can leave them, as every state
 a run reaches is then within them (`run_within`); else the bounds the inputs carry where only an input can, else the
 service's whole scope. -/

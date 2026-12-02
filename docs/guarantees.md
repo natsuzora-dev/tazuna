@@ -30,7 +30,7 @@ Three stages answer the question, as the TLA+ tools do:
 
 - `prove` by induction from one step, as TLAPS and Ivy do.
 - `explore` by a breadth-first search over concrete states, as TLC does.
-- `search` by the solver's bounded search over runs within the slots, as Apalache does.
+- `search` by the solver's bounded search over runs within the bounds, as Apalache does.
 
 Each stage takes only the targets the stages before it left open, and each command runs the stages up to its own, as a build tool's phases do.
 So `explore` prints what `prove` prints and then its own lines, and `search` prints what `explore` prints and then its own.
@@ -38,12 +38,12 @@ So `explore` prints what `prove` prints and then its own lines, and `search` pri
 `prove` leaves each target in one of three states:
 
 - settled: its lines end it. The target reads proved, the initial state breaks it, or no step shows a behavior target at any depth.
-- past the slots: it holds, or no step shows it, only within the slots.
+- past the bounds: it holds, or no step shows it, only within the bounds.
 - open: a line has a counterexample or no answer, `--only` left a question out, or `prove` asks nothing about it.
 
 The target's kind and that state decide which stage ends it:
 
-| Target | settled | past the slots | open |
+| Target | settled | past the bounds | open |
 | --- | --- | --- | --- |
 | a target a fault breaks | `prove` | `explore` | `explore`, then `search` where `explore` finds no run |
 | a response | `prove` | `explore` | `explore` |
@@ -62,7 +62,7 @@ The model holds no spec of its own, so every command judges the same `spec()`.
 
 The model gives the solver a fixed number of slots per collection, from `tables` and `others_at_most`.
 Every collection type also gets at least as many slots as the longest list literal in the spec that writes its items, so every value the spec writes fits.
-A verdict speaks only of steps whose evaluation stays within the slots.
+A verdict speaks only of steps whose evaluation stays within the bounds.
 Each line whose verdict rests on that names the model and lists in `bounds` every bound a step of the service can go past.
 
 `resource_limit` is Z3's deterministic resource limit per question, so one Z3 build gives the same answer on every machine.
@@ -162,7 +162,7 @@ These are what 0.7.0 does not check or does not prove, with what is planned for 
 
 - `explore` reads a field's boundaries off the spec's source, from a comparison of the field with a literal: `<`, `<=`, `>`, `>=`, `==`, `!=`, or a literal in a `case` pattern, in a command's or query's `accepts`, a command's `decide`, or a function they call. The literal side is a literal, an expression of literals, a constant, or a call of a function of no arguments that returns one. The field side is the input itself in `accepts`, `ctx.input` in `decide`, a field or tuple item of either, a variable a `let` or a pattern binds to one of those, or a field of a value of a type the spec declares, such as `line.quantity` in `bag.all(input.lines, satisfying: fn(line) { line.quantity >= 1 })`. A function they call compares the field its call passes, so moving a comparison into a helper changes nothing. A field of a declared type takes the boundaries of every comparison of that field, wherever the type sits in the input. A computed value, such as `bag.size(input.lines) >= 1` or `string.length(input.email) >= 3`, a parameter of a function passed as a value, such as the item `bag.all` hands its predicate, unless the comparison reads a field of it, a comparison in a reaction, a machine or a source's events, and a Date or Duration comparison give none, so list such values in `tazuna.values`. Planned: measure which comparisons specs write that the reading misses.
 - Each service is checked alone. A subscribed event may hold any value of its source's type, whatever the publishing service can emit, so a verdict about one service can rest on an event no publisher sends. No line checks that what one service publishes matches what another expects, nor any property that spans services. Planned for 0.8.0: a publisher declares what it emits and tazuna checks that, a subscriber relies only on that declaration, and properties across services are checked under delay, loss and reordering.
-- `explore` covers the times one step can tell apart, not those a later step can. A service that keeps an instant from one step to a later one lists `keptTimes` under the scope's `uncoveredTimes`, because a later step can need a time that sums several lengths, such as one between two stored deadlines. Every service with a timer or a response keeps one, since its records keep each deadline. Where the scope lists any `uncoveredTimes`, `explore` prints `Explore.inconclusive` for each target it finds no run of, instead of a line that says it found no run. A target a fault breaks and a behavior target that `prove` left open then go on to `search`, which judges them within `steps`. A response, a commute target and a target that `prove` holds only within the slots keep `prove`'s verdict where it gave one. A pair of input kinds, which `prove` never judges, ends with `Explore.inconclusive`. Planned for 0.8.0, in the same design as delay between services: measure what stays uncovered, then choose between longer searches and zones as UPPAAL keeps them.
+- `explore` covers the times one step can tell apart, not those a later step can. A service that keeps an instant from one step to a later one lists `keptTimes` under the scope's `uncoveredTimes`, because a later step can need a time that sums several lengths, such as one between two stored deadlines. Every service with a timer or a response keeps one, since its records keep each deadline. Where the scope lists any `uncoveredTimes`, `explore` prints `Explore.inconclusive` for each target it finds no run of, instead of a line that says it found no run. A target a fault breaks and a behavior target that `prove` left open then go on to `search`, which judges them within `steps`. A response, a commute target and a target that `prove` holds only within the bounds keep `prove`'s verdict where it gave one. A pair of input kinds, which `prove` never judges, ends with `Explore.inconclusive`. Planned for 0.8.0, in the same design as delay between services: measure what stays uncovered, then choose between longer searches and zones as UPPAAL keeps them.
 - Which services compare times only with the instants they hold, moved by written lengths, is read off the spec's source. `explore` lists every other use, such as computing a time, under the scope's `uncoveredTimes`. No theorem yet ties that reading to the step, so the one-step coverage behind `Explore.unreached`, `Explore.notViolated` and `Explore.pairUnreached` rests on it. Planned for 0.8.0 with the zones: a theorem that a step with no listed use acts alike on two times that lie on the same side of every tried instant.
 - `explore` checks a commute target only at the steps in progress that the semantics' order of a cascade passes. A cascade in which another order reaches a step in progress where the two effects end differently can still get `Explore.notViolated`. Planned: check every step in progress that any order of the cascade reaches, as the theorem behind `prove`'s commute lines needs.
 - A commute question compares the events, requests and own effects that the two orders leave by the codes of their values, not by the values. A bag or a table inside one of them has more than one code, so two orders that leave equal values can still give the question a counterexample. Lean then finds the two orders the same, and the run ends with `Internal.engine` (exit 4). Planned: compare them by value, as the question already compares records and instance tables.

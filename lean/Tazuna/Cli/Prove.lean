@@ -95,7 +95,7 @@ inductive Report where
   /-- A state that breaks the target (the initial state), or a state of the right shape and an input whose step breaks
   it. -/
   | violated (service : String) (step : LineStep) (target : Target) (fields : List (String × Json))
-  /-- A state of the right shape whose step of the kind leaves the slots. -/
+  /-- A state of the right shape whose step of the kind leaves the bounds. -/
   | boundReached (service : String) (step : LineStep)
   /-- Whether a state of the right shape has a step of the kind that makes the functions of the response `target`
   miss their slots, as its bound question answered. -/
@@ -132,7 +132,7 @@ structure ServiceItems where
   scope : List Json
   /-- The bounds the service's inputs can go past (`inputBounds`). -/
   inputScope : List Json
-  /-- How many input kinds `proveInputs` gives, whose bound questions keep every state a run reaches within the slots. -/
+  /-- How many input kinds `proveInputs` gives, whose bound questions keep every state a run reaches within the bounds. -/
   kinds : Nat
   /-- The input kinds whose questions' encoding was refused, by index. -/
   refused : List Nat
@@ -217,7 +217,7 @@ def answerReport (L : Layout) (senv : ServiceEnv L v (shapes v)) (hc : v.caller.
     -- Unreachable while the solver answers as SMT-LIB says (`questions_decode`).
     | _, _ => .error s!"a model of {name} does not decode"
 
-/-- The report of a bound question's answer: whether a step of the kind `step` can leave the slots. -/
+/-- The report of a bound question's answer: whether a step of the kind `step` can leave the bounds. -/
 def boundReport (service : String) (step : LineStep) : Smt.Answer → Except String Report :=
   reportOf service step none (.unsat service step none) fun _ => .ok (.boundReached service step)
 
@@ -510,7 +510,7 @@ def targetOf : Report → Option Target
 past (none: the bound question was unsat), every bound of the service, and the responses a bound question of which
 did not read unsat. A bound question prints no line of its own: it decides whether its kind's target lines say proved
 or within the bounds, and a response's whether its lines do. A commute line says within every bound of the service:
-`run_lines` holds where every order of the cascade stays within the slots, which no question proves. -/
+`run_lines` holds where every order of the cascade stays within the bounds, which no question proves. -/
 def lineOf (spec : SpecV) (m : RunModel) (unproved : List Target) (past : LineStep → Option (List Json)) (whole : List Json)
     (respLeft : Target → Bool) (widened : List (Target × List OwnName)) (firing : List String) :
     Report → Option (Kind × List (String × Json))
@@ -572,7 +572,7 @@ def Placed.service : Placed → String
 inductive Leaves where
   /-- Its lines end it: proved, violated by the initial state, or unreachable. -/
   | settled
-  /-- It holds, or no step shows it, within the slots: explore looks past them, and search, whose runs stay within
+  /-- It holds, or no step shows it, within the bounds: explore looks past them, and search, whose runs stay within
   them, has nothing to add. -/
   | pastSlots
   /-- A step from a state of the right shape breaks it or may show it, a question about it has no answer, the
@@ -589,7 +589,7 @@ inductive Route where
 deriving DecidableEq
 
 /-- Which stage ends a target, by its kind and what prove's lines leave of it. A pair of input kinds is explore's alone,
-search encodes no response and no commute target, and search's runs stay within the slots, so a target that holds
+search encodes no response and no commute target, and search's runs stay within the bounds, so a target that holds
 within them goes to explore alone. -/
 def Target.route : Target → Leaves → Route
   | .pair .., _ => .explore
@@ -714,7 +714,7 @@ def proveStage (cm : CheckedModel) (name : String) (opts : Options) (runStop : R
       | .boundReached s step | .respBound s step _ true =>
         if (scopes.find? (·.1 == s)).any (·.2.scope.isEmpty) then some (s, step) else none
       | _ => none) then
-    return ← stop s!"service {s}, {step.text}: a step left the slots of a layout with no collection"
+    return ← stop s!"service {s}, {step.text}: a step left the bounds of a layout with no collection"
   let mut judged : List (String × ServiceItems × List Proved × (Bool → Option (List Json)) × Bool) := []
   for (s, sc) in scopes do
     if cut.contains s then continue
@@ -724,7 +724,7 @@ def proveStage (cm : CheckedModel) (name : String) (opts : Options) (runStop : R
     let left (at? : LineStep → Bool) : Bool := rs.any fun
       | .boundReached _ st | .undecided _ _ st none _ => at? st && st.index?.isSome
       | _ => false
-    -- A line rests on the states runs reach. They stay within the slots only where no input kind's step leaves them,
+    -- A line rests on the states runs reach. They stay within the bounds only where no input kind's step leaves them,
     -- every input fits and the initial state does (`run_within`); the initial state's line rests on no input.
     let reach (here : Bool) : Option (List Json) := runScope (here || left fun _ => true) sc.fits sc.scope sc.inputScope
     let past (step : LineStep) : Option (List Json) := match step with
@@ -851,7 +851,7 @@ def proveStage (cm : CheckedModel) (name : String) (opts : Options) (runStop : R
       | none => return ← stop "a question's job never ran"
     let some (_, sc, _, reach, boundOpen) := judged.find? (·.1 == s)
       | return ← stop s!"service {s} has dead questions and no scope"
-    -- Unknown whether the steps stay within the slots: the target is open, as where a question of its family has a
+    -- Unknown whether the steps stay within the bounds: the target is open, as where a question of its family has a
     -- model or no answer.
     if isDead && !boundOpen then
       let fields := [("service", Json.str s), targetField c.spec s (.behavior g),

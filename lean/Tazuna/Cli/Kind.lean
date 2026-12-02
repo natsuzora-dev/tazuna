@@ -24,19 +24,19 @@ deriving DecidableEq
 /-- What `prove` found for one question. -/
 inductive Tazuna.ProveKind : Type
   /-- No step of the input kind from a state of the right shape breaks the target, and no step of any kind goes past
-  the slots the model's scope gives, while every input and the initial state fit them; so every state a run reaches is within
-  the slots, and the line speaks of every run. For a response: the line's step opens each trigger it does not answer
+  the bounds the model's scope gives, while every input and the initial state fit them; so every state a run reaches is within
+  the bounds, and the line speaks of every run. For a response: the line's step opens each trigger it does not answer
   with a deadline in time, keeps each waiting deadline no later until its answer, and as a clock line passes no
   waiting deadline; where every kind's line reads so, no run on valid inputs violates the response, at any length. A
   run's clock lines keep the machines' firing bounds, which the line's `assumes` lists, since the step refuses one that
   does not. -/
   | proved
   /-- No step of the input kind from a state of the right shape breaks the target while its evaluation stays within
-  the slots, but such a step can go past them: the line names every bound a step of the service can go past (its
+  the bounds, but such a step can go past them: the line names every bound a step of the service can go past (its
   tables, bags and list types, and its pending requests where it sends any), the same for every run. For a response,
-  the same of every run whose steps' evaluation, the response's functions' included, stays within the slots. For a
+  the same of every run whose steps' evaluation, the response's functions' included, stays within the bounds. For a
   commute target, the two orders end
-  alike wherever every order of the cascade stays within the slots, which no question proves, so a commute line
+  alike wherever every order of the cascade stays within the bounds, which no question proves, so a commute line
   names every bound of the service and never reads proved. -/
   | withinBounds
   /-- The initial state breaks the target, an invariant of the service: every run starts there, so the line needs no
@@ -52,12 +52,12 @@ inductive Tazuna.ProveKind : Type
   state of the right shape, invariants or not. -/
   | unproved
   /-- No step from a state of the right shape whose invariants hold, of any input kind, shows the class of out line
-  the behavior target aims at unless it faults, no step of any kind goes past the slots the model's scope gives, and every
+  the behavior target aims at unless it faults, no step of any kind goes past the bounds the model's scope gives, and every
   input and the initial state fit them: no run on valid inputs that faults nowhere ever shows it, at any depth. A fact
   about the spec, not a violation: a defensive branch may be meant never to run. A target only a query's answer shows
   gets no line, nor does a target whose question has a model, which may be a state no run reaches. -/
   | unreachable
-  /-- As `unreachable`, but only within the slots: a step can go past them, or an input or the initial state does not
+  /-- As `unreachable`, but only within the bounds: a step can go past them, or an input or the initial state does not
   fit them, and the line names those bounds. No run on valid inputs that faults nowhere shows the class while its
   steps' evaluation stays within them; a run past them may, so raising a bound the line names can make the target reachable. -/
   | unreachableWithinBounds
@@ -67,16 +67,16 @@ deriving DecidableEq
 inductive Tazuna.SearchKind : Type
   /-- A run from the initial state whose last step shows the target's class of out line: its trace is written. -/
   | reached
-  /-- No run of at most the scope's steps within the slots, on which its `assumes` hold (valid inputs, no step faults or
-  is refused), shows the target's class at any step. Not "unreachable": a longer run or larger slots may reach it. -/
+  /-- No run of at most the scope's steps within the bounds, on which its `assumes` hold (valid inputs, no step faults or
+  is refused), shows the target's class at any step. Not "unreachable": a longer run or larger bounds may reach it. -/
   | unreached
   /-- A run from the initial state on valid inputs whose steps before the last take place (none faults or is refused),
   and whose last step faults by a fault the target covers: prove's target is broken in a state a run reaches. Its
   trace is written, and verify replays it to that fault at its last line. -/
   | violated
   /-- prove left the target open (a step breaks it from a state whose invariants hold, or a question has no answer),
-  explore broke it in no run it covered, and no run of at most the scope's steps within the slots, on valid inputs,
-  whose steps before the last take place, faults by it at its last step. Not settled: a longer run or larger slots
+  explore broke it in no run it covered, and no run of at most the scope's steps within the bounds, on valid inputs,
+  whose steps before the last take place, faults by it at its last step. Not settled: a longer run or larger bounds
   may break the target, or no run may. -/
   | unsettled
 deriving DecidableEq
