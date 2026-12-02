@@ -67,6 +67,7 @@ def trigger : Field := ⟨"trigger", "for a response, the waiting trigger whose 
 def written : Field := ⟨"file", "the trace file written, under the directory given"⟩
 def depth : Field := ⟨"depth", "the number of inputs of the run searched when the solver gave up"⟩
 def limit : Field := ⟨"limit", "why there is no verdict: a construct the encoding has no terms for, verify running out of tries, or a solver model Lean cannot read or replay"⟩
+def tries : Field := ⟨"tries", "for a trace, the most tries verify makes to bind its names to the spec's ids before it gives up, a fixed number"⟩
 def name : Field := ⟨"name", "the kind explained"⟩
 def place : Field := ⟨"where", "where the number is written, as the message says it: the service, machine or response, the model and the scope's service, or the model alone for its resource limit"⟩
 def numberName : Field := ⟨"name", "the name the DSL gives the number, with the entry's place from 1 for a list's entry, as waits[2]"⟩
@@ -257,7 +258,7 @@ def ExploreKind.explanation : ExploreKind → Explanation
 def UndecidedKind.explanation : UndecidedKind → Explanation
   | .unknown => ⟨docOf% UndecidedKind.unknown, .notAVerdict, questionFields ++ [depth, cause, scope]⟩
   | .limit => ⟨docOf% UndecidedKind.limit, .theorems [`Tazuna.Trace.replayAt_iff],
-    questionFields ++ [trace, line, Field.limit]⟩
+    questionFields ++ [trace, line, Field.limit, tries]⟩
 
 namespace Kind
 

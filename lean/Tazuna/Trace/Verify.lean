@@ -99,7 +99,7 @@ def Verdict.line : Verdict → Nat
 def Verdict.further (v v' : Verdict) : Verdict := if v.line < v'.line then v' else v
 
 /-- How many tries verify makes for a trace before it answers Undecided.limit (`readFrom`). A try decides a key of an
-undecided block one way, where a line needs it decided. -/
+undecided block one way, where a line needs it decided. docs/guarantees.md (Limits) names the number. -/
 def tryCap : Nat := 100000
 
 variable (T : List TypeDecl) (v : ServiceV)
