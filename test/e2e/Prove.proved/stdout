@@ -54,3 +54,17 @@
 {"kind":"Target.final","service":"marks","target":{"tag":"cascade"},"verdict":"Prove.proved"}
 {"kind":"Target.final","service":"marks","target":{"request":"mark","tag":"effect"},"verdict":"Prove.proved"}
 {"kind":"Target.final","service":"marks","target":{"first":{"name":"mark","payload":"(Nil)","request":"command"},"second":{"name":"mark","payload":"(Nil)","request":"command"},"tag":"commute"},"verdict":"Prove.withinBounds"}
+{"assumes":[],"kind":"Prove.notViolated","service":"pairs","step":"init","target":{"rule":"never two small","tag":"invariant"}}
+{"assumes":["ids the service made are used only after they appeared on an out line"],"kind":"Prove.proved","service":"pairs","step":"command drop","target":{"rule":"never two small","tag":"invariant"}}
+{"assumes":["ids the service made are used only after they appeared on an out line"],"kind":"Prove.proved","service":"pairs","step":"command drop","target":{"tag":"cascade"}}
+{"assumes":["ids the service made are used only after they appeared on an out line"],"kind":"Prove.proved","service":"pairs","step":"clock","target":{"rule":"never two small","tag":"invariant"}}
+{"assumes":["ids the service made are used only after they appeared on an out line"],"kind":"Prove.proved","service":"pairs","step":"clock","target":{"tag":"cascade"}}
+{"kind":"Target.final","service":"pairs","target":{"rule":"never two small","tag":"invariant"},"verdict":"Prove.proved"}
+{"kind":"Target.final","service":"pairs","target":{"tag":"cascade"},"verdict":"Prove.proved"}
+{"assumes":[],"kind":"Prove.notViolated","service":"seen","step":"init","target":{"rule":"never three","tag":"invariant"}}
+{"assumes":["ids the service made are used only after they appeared on an out line"],"kind":"Prove.proved","service":"seen","step":"command drop","target":{"rule":"never three","tag":"invariant"}}
+{"assumes":["ids the service made are used only after they appeared on an out line"],"kind":"Prove.proved","service":"seen","step":"command drop","target":{"tag":"cascade"}}
+{"assumes":["ids the service made are used only after they appeared on an out line"],"kind":"Prove.proved","service":"seen","step":"clock","target":{"rule":"never three","tag":"invariant"}}
+{"assumes":["ids the service made are used only after they appeared on an out line"],"kind":"Prove.proved","service":"seen","step":"clock","target":{"tag":"cascade"}}
+{"kind":"Target.final","service":"seen","target":{"rule":"never three","tag":"invariant"},"verdict":"Prove.proved"}
+{"kind":"Target.final","service":"seen","target":{"tag":"cascade"},"verdict":"Prove.proved"}

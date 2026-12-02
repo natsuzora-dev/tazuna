@@ -79,7 +79,7 @@ def encodeStep (P : List AnySite) (v : ServiceV) (senv : ServiceEnv L v (shapes 
 end
 
 section
-variable (S : Ty → Nat) (T : List TypeDecl) {v : ServiceV}
+variable (S : Ty → Nat) (w : Written) (T : List TypeDecl) {v : ServiceV}
 
 /-- Whether the codes of the functions a step of the kind applies fit their slots. -/
 def kindCodesFit : PickKind v → Prop
@@ -106,18 +106,18 @@ def stepFits (shs : List (PendingShape v.event)) (s : State v) : Input v → Pro
     x.callers.any ((Ty.semWith Dsl.base (Ty.origin v.caller)).2 (Step.outside caller)) = true →
       x.accepts.appFits S (input, ()) ∧
       (Step.broken (x.accepts.fn (input, ())) = [] →
-        x.decide.appFits S (ctx, ()) ∧ decidedFits S T shs { s with fresh := s.fresh + 1 } x ctx (x.decide.fn (ctx, ())))
+        x.decide.appFits S (ctx, ()) ∧ decidedFits S w T shs { s with fresh := s.fresh + 1 } x ctx (x.decide.fn (ctx, ())))
   | .query i caller input => queryFits S s (v.queries.get i) caller input
-  | .answer to a => ∀ p, s.pending.find? (·.id == to) = some p → answerFits S T shs s p to a
+  | .answer to a => ∀ p, s.pending.find? (·.id == to) = some p → answerFits S w T shs s p to a
   | .event i value =>
     let ev := (v.subscribes.get i).wrap.fn (value, ())
     (v.subscribes.get i).wrap.appFits S (value, ()) ∧ eventsFit S T s [ev] ∧
-      finishFits S T shs (Step.applyEvents T { state := s } [ev])
+      finishFits S w T shs (Step.applyEvents T { state := s } [ev])
   | .clock time t =>
     s.now ≤ time →
       clockFit S { s with now := time } t ∧
       ∀ s' effs, Step.fire { s with now := time } t = some (s', effs) →
-        finishFits S T shs (Step.start { state := s' } effs)
+        finishFits S w T shs (Step.start { state := s' } effs)
 
 end
 
@@ -185,7 +185,7 @@ theorem step_encode {P : List AnySite} {v : ServiceV} (chk : Checked P T v)
     {t : EncodedStep v inp.stepKind} (henc : encodeStep L T P v senv S inp = .ok t) :
     (Holds M t.codes ↔ codesFit L.count inp) ∧
     (Holds M t.codes → Holds M t.sites → Holds M t.out.case →
-      (Holds M t.cond ↔ stepFits L.count T (shapes v) s x) ∧
+      (Holds M t.cond ↔ stepFits L.count L.written T (shapes v) s x) ∧
       (Holds M t.cond → t.out.Rel M L T (shapes v) s x (step T v s x)) ∧
       (Holds M t.cond → ∀ a, Step.begins T s x = some a → QueueCoded L a)) := by
   obtain ⟨fin, hfin, henc⟩ := bind_ok.1 henc

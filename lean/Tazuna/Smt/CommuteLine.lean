@@ -173,7 +173,7 @@ theorem commute_model (hL : SortedLayout L) {s : State v} (hkeys : Step.KeysOk T
       (∀ w ws, (SymState.vars (v := v) 0).decode (Mw w ws) L T (shapes v) = some s) ∧
       RelV L (.dsl .effect [v.event]) (EffectV.own x1) (M0.vars (commuteVar v)) ∧
       RelV L (.dsl .effect [v.event]) (EffectV.own x2) (M0.vars (commuteVar v + 1)) := by
-  obtain ⟨pv, hpv, hsome⟩ := hW
+  obtain ⟨⟨pv, hpv, hsome⟩, -⟩ := hW
   obtain ⟨vals, hvals⟩ := Option.isSome_iff_exists.1 hsome
   obtain ⟨z1, hz1, hi1⟩ := effFix hL he1.choose_spec
   obtain ⟨z2, hz2, hi2⟩ := effFix hL he2.choose_spec

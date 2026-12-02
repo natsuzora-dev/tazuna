@@ -166,7 +166,8 @@ theorem questions_decode (senv : ServiceEnv L v (shapes v)) {inp : SymInput v (s
   obtain ⟨a, ha, hq⟩ := bind_ok.1 hq
   cases pure_ok.1 hq
   obtain ⟨ctx, iwf, shape, hctx0, hiwf, -, hbase⟩ := (stepAsk_ok ha).context
-  have hcx : q.ask.context = [ctx.wf, iwf, ctx.below, ctx.names, a.t.out.case, shape] := by
+  have hcx : q.ask.context = [ctx.wf, iwf, ctx.below, ctx.names, a.t.out.case, shape] ++
+      asking [boundsT L (SymState.vars (v := v) 0).records (SymState.vars (v := v) 0).machines, inputT L inp] := by
     rcases List.mem_cons.1 hqm with rfl | hqm
     · exact hbase
     · obtain ⟨g, -, rfl⟩ := List.mem_map.1 hqm; exact hbase

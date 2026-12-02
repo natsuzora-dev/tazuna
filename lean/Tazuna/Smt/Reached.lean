@@ -113,8 +113,8 @@ variable {v : ServiceV} {T : List TypeDecl} {M : Model}
 
 theorem within_congr {shs : List (PendingShape v.event)} {s s' : State v} (h : Within L shs s)
     (hr : s'.records = s.records) (hp : s'.pending = s.pending) (hm : s'.machines = s.machines) : Within L shs s' := by
-  obtain ⟨pv, hpv, hsome⟩ := h
-  refine ⟨pv, hpv.trans hp.symm, ?_⟩
+  obtain ⟨⟨pv, hpv, hsome⟩, hb⟩ := h
+  refine ⟨⟨pv, hpv.trans hp.symm, ?_⟩, by simpa [Written.state, hr, hm] using hb⟩
   revert hsome
   simp only [embedState, hr, hm]
   cases embedV L v.records (Ty.up _ v.records_data s.records) <;> cases embedPending L shs pv <;>
@@ -135,10 +135,10 @@ theorem _root_.Tazuna.Ir.Checked.embeddable {P : List AnySite} (chk : Checked P 
 theorem within_of_rel {shs : List (PendingShape v.event)} (he : Embeddable v shs) {s : State v} {wr wp : Val}
     {xs : PerMachine (fun _ => Term) v.machines}
     (hr : RelV L v.records (Ty.up _ v.records_data s.records) wr) (hp : PendingRel L shs wp s.pending)
-    (hm : MachinesRel M L T v.machines xs s.machines) : Within L shs s := by
+    (hm : MachinesRel M L T v.machines xs s.machines) (hb : L.written.state s = true) : Within L shs s := by
   obtain ⟨tbl, htbl, hperm⟩ := hp
   obtain ⟨l', hl', heq⟩ := perm_map_inv hperm.symm (l := tbl.1) rfl
-  refine ⟨⟨l', keysUnique_perm hl'.symm tbl.2⟩, heq.symm, ?_⟩
+  refine ⟨⟨⟨l', keysUnique_perm hl'.symm tbl.2⟩, heq.symm, ?_⟩, hb⟩
   have h1 := embed_of_relV _ he.records _ _ hr
   have h2 : (embedPending L shs ⟨l', keysUnique_perm hl'.symm tbl.2⟩).isSome :=
     embed_table_perm (k := .dsl .fresh []) (w := pendingEntry shs) hl'.symm (embed_of_relV _ he.pending _ _ htbl)
@@ -158,7 +158,7 @@ theorem within_finished {shs : List (PendingShape v.event)} (he : Embeddable v s
     · subst h; exact h0
     · obtain ⟨e, he'⟩ := h
       rw [he'.result]
-      exact within_of_rel he he'.records he'.pending he'.machines
+      exact within_of_rel he he'.records he'.pending he'.machines (by simpa [Written.state, EndVals.result] using he'.bounded)
 
 /-- The state a step's terms say it leaves is within the bounds, where the state it starts from is. -/
 theorem within_stepRel {shs : List (PendingShape v.event)} (he : Embeddable v shs) {k : StepKind} {out : StepOut v k} {s : State v}
@@ -199,7 +199,7 @@ theorem pendingOf_shape {e : Ty} : (shs : List (PendingShape e)) → (id : Nat) 
 /-- A pending request of a state within the bounds is of one of the shapes, so an answer to it has a shape's type. -/
 theorem pending_shape {shs : List (PendingShape v.event)} {s : State v} (hW : Within L shs s) {p : Step.Pending v.event}
     (hp : p ∈ s.pending) : ∃ sh ∈ shs, p.request.output = sh.output ∧ p.request.rejection = sh.rejection := by
-  obtain ⟨pv, hpv, -⟩ := hW
+  obtain ⟨⟨pv, hpv, -⟩, -⟩ := hW
   rw [← hpv] at hp
   obtain ⟨⟨id, y⟩, -, rfl⟩ := List.mem_map.1 hp
   exact pendingOf_shape shs id y
@@ -212,97 +212,177 @@ def inputTys (v : ServiceV) : List Ty :=
   v.caller :: v.commands.map (·.input) ++ (shapes v).map (fun sh => answerTy sh.output sh.rejection) ++
     v.subscribes.map (·.event) ++ v.machines.map (·.key)
 
+/-- Whether a collection type has its datatype with at least `n` slots: none bounds nothing, so no number of slots
+holds every collection. -/
+def collAtLeast (L : Layout) (u : Ty) (items : List Ty) : Option Nat → Bool
+  | some n => match L.coll? u items with
+    | some (_, k, _) => decide (n ≤ k)
+    | none => false
+  | none => false
+
 mutual
-/-- Whether every value of the type embeds: it holds no list, bag or table, and the layout holds its datatypes. -/
-def fitsAll (L : Layout) : Ty → Bool
+/-- Whether every value of the type whose collections are within `n` embeds: the layout holds its datatypes, and each
+collection type inside it has at least `n` slots. -/
+def fitsAll (L : Layout) (n : Option Nat) : Ty → Bool
   | .int | .str | .point _ | .span | .bool => true
   | .id => (L.find? .id).isSome
   | .dsl k _ => k == .fresh
-  | .adt i a vs => (L.find? (.adt i a vs)).isSome && fitsAllss L vs
-  | .tuple ts => (L.find? (.tuple ts)).isSome && fitsAlls L ts
-  | .list _ | .bag _ | .table .. | .fn .. | .param _ => false
-def fitsAlls (L : Layout) : List Ty → Bool
+  | .adt i a vs => (L.find? (.adt i a vs)).isSome && fitsAllss L n vs
+  | .tuple ts => (L.find? (.tuple ts)).isSome && fitsAlls L n ts
+  | .list t => collAtLeast L (.list t) [t] n && fitsAll L n t
+  | .bag t => collAtLeast L (.bag t) [t] n && fitsAll L n t
+  | .table k w => collAtLeast L (.table k w) [k, w] n && fitsAll L n k && fitsAll L n w
+  | .fn .. | .param _ => false
+def fitsAlls (L : Layout) (n : Option Nat) : List Ty → Bool
   | [] => true
-  | t :: ts => fitsAll L t && fitsAlls L ts
-def fitsAllss (L : Layout) : List (List Ty) → Bool
+  | t :: ts => fitsAll L n t && fitsAlls L n ts
+def fitsAllss (L : Layout) (n : Option Nat) : List (List Ty) → Bool
   | [] => true
-  | ts :: vs => fitsAlls L ts && fitsAllss L vs
+  | ts :: vs => fitsAlls L n ts && fitsAllss L n vs
 end
 
 section
 variable {L : Layout}
 
+theorem collAtLeast_some {u : Ty} {items : List Ty} {n : Option Nat} (h : collAtLeast L u items n = true) :
+    ∃ m d k dt, n = some m ∧ L.coll? u items = some (d, k, dt) ∧ m ≤ k := by
+  unfold collAtLeast at h
+  split at h
+  · split at h
+    · rename_i m _ d k dt hc; exact ⟨m, d, k, dt, rfl, hc, of_decide_eq_true h⟩
+    · cases h
+  · cases h
+
+theorem fill_of_items {α : Type} {g : α → Option (List Val)} {xs : List α} {n k : Nat} {item : List Val}
+    {f : List (Bool × List Val) → Val} (hg : ∀ x ∈ xs, (g x).isSome) (hl : Written.le (some n) xs.length = true)
+    (hk : n ≤ k) : (((xs.mapM g).bind (fillSlots k item)).map f).isSome := by
+  simp only [Written.le, decide_eq_true_eq] at hl
+  exact (bind_fill_isSome g xs k item f).2 ⟨hg, by omega⟩
+
 mutual
-theorem embed_of_fitsAll : (t : Ty) → fitsAll L t = true → (x : t.den) → (embedV L t x).isSome
-  | .int, _, _ | .str, _, _ | .point _, _, _ | .span, _, _ | .bool, _, _ => by simp [embedV]
-  | .id, h, _ => by
-    obtain ⟨⟨d, n⟩, hf⟩ := Option.isSome_iff_exists.1 h
+/-- A value whose collections are within `n` embeds, where every value of its type within `n` does (`fitsAll`). -/
+theorem embed_of_fitsAll (n : Option Nat) : (t : Ty) → fitsAll L n t = true → (h : t.isData = true) → (y : t.den0) →
+    Ty.atMost n t y = true → (embedV L t (Ty.up t h y)).isSome
+  | .int, _, _, _, _ | .str, _, _, _, _ | .point _, _, _, _, _ | .span, _, _, _, _ | .bool, _, _, _, _ => by
+    simp [embedV]
+  | .id, hf, _, _, _ => by
+    obtain ⟨⟨d, n⟩, hf⟩ := Option.isSome_iff_exists.1 hf
     simp [embedV, hf]
-  | .dsl k a, h, _ => by
-    simp only [fitsAll, beq_iff_eq] at h; subst h; simp [embedV]
-  | .adt i a vs, h, x => by
-    simp only [fitsAll, Bool.and_eq_true] at h
-    obtain ⟨⟨d, n⟩, hf⟩ := Option.isSome_iff_exists.1 h.1
-    simp only [embedV, hf]
-    exact embedAlts_of_fitsAll d 0 vs h.2 x
-  | .tuple ts, h, x => by
-    simp only [fitsAll, Bool.and_eq_true] at h
-    obtain ⟨⟨d, n⟩, hf⟩ := Option.isSome_iff_exists.1 h.1
-    simp only [embedV, hf, Option.isSome_map]
-    exact embedVs_of_fitsAlls ts h.2 x
-  | .list _, h, _ | .bag _, h, _ | .table .., h, _ | .fn .., h, _ | .param _, h, _ => by simp [fitsAll] at h
-theorem embedVs_of_fitsAlls : (ts : List Ty) → fitsAlls L ts = true → (x : Ty.dens ts) → (embedVs L ts x).isSome
-  | [], _, _ => by simp [embedVs]
-  | t :: ts, h, (x, xs) => by
-    simp only [fitsAlls, Bool.and_eq_true] at h
-    obtain ⟨a, ha⟩ := Option.isSome_iff_exists.1 (embed_of_fitsAll t h.1 x)
-    obtain ⟨b, hb⟩ := Option.isSome_iff_exists.1 (embedVs_of_fitsAlls ts h.2 xs)
+  | .dsl k a, hf, _, _, _ => by
+    simp only [fitsAll, beq_iff_eq] at hf; subst hf; simp [embedV]
+  | .adt i a vs, hf, h, y, hy => by
+    simp only [fitsAll, Bool.and_eq_true] at hf
+    obtain ⟨⟨d, m⟩, hd⟩ := Option.isSome_iff_exists.1 hf.1
+    simp only [embedV, hd]
+    exact embedAlts_of_fitsAll n d 0 i a vs hf.2 h y hy
+  | .tuple ts, hf, h, y, hy => by
+    simp only [fitsAll, Bool.and_eq_true] at hf
+    obtain ⟨⟨d, m⟩, hd⟩ := Option.isSome_iff_exists.1 hf.1
+    simp only [embedV, hd, Option.isSome_map]
+    exact embedVs_of_fitsAlls n ts hf.2 h y hy
+  | .list t, hf, h, xs, hy => by
+    simp only [fitsAll, Bool.and_eq_true] at hf
+    obtain ⟨m, d, k, dt, rfl, hc, hmk⟩ := collAtLeast_some hf.1
+    have ht : t.isData = true := by simpa [Ty.isData] using h
+    simp only [Ty.atMost, Bool.and_eq_true] at hy
+    have hy2 : ∀ y ∈ (show List t.den0 from xs), Ty.atMost (some m) t y = true := List.all_eq_true.1 hy.2
+    rw [Ty.up_list t h ht]
+    simp only [embedV, hc]
+    exact fill_of_items (fun x hx => by
+      obtain ⟨y, hy', rfl⟩ := List.mem_map.1 hx
+      simpa using embed_of_fitsAll (some m) t hf.2 ht y (hy2 y hy')) (by erw [List.length_map]; exact hy.1) hmk
+  | .bag t, hf, h, xs, hy => by
+    simp only [fitsAll, Bool.and_eq_true] at hf
+    obtain ⟨m, d, k, dt, rfl, hc, hmk⟩ := collAtLeast_some hf.1
+    have ht : t.isData = true := by simpa [Ty.isData] using h
+    simp only [Ty.atMost, Bool.and_eq_true] at hy
+    have hy2 : ∀ y ∈ (show List t.den0 from xs), Ty.atMost (some m) t y = true := List.all_eq_true.1 hy.2
+    rw [Ty.up_bag t h ht]
+    simp only [embedV, hc]
+    exact fill_of_items (fun x hx => by
+      obtain ⟨y, hy', rfl⟩ := List.mem_map.1 hx
+      simpa using embed_of_fitsAll (some m) t hf.2 ht y (hy2 y hy')) (by erw [List.length_map]; exact hy.1) hmk
+  | .table k w, hf, h, x, hy => by
+    simp only [fitsAll, Bool.and_eq_true] at hf
+    obtain ⟨m, d, k', dt, rfl, hc, hmk⟩ := collAtLeast_some hf.1.1
+    have hkw : k.isData = true ∧ w.isData = true := by simpa [Ty.isData] using h
+    simp only [Ty.atMost, Bool.and_eq_true, List.all_eq_true] at hy
+    simp only [embedV, hc, Ty.up_table k w h hkw.1 hkw.2]
+    exact fill_of_items (fun e he => by
+      obtain ⟨p, hp, rfl⟩ := List.mem_map.1 he
+      obtain ⟨a, ha⟩ := Option.isSome_iff_exists.1 (embed_of_fitsAll (some m) k hf.1.2 hkw.1 p.1 (hy.2 p hp).1)
+      obtain ⟨b, hb⟩ := Option.isSome_iff_exists.1 (embed_of_fitsAll (some m) w hf.2 hkw.2 p.2 (hy.2 p hp).2)
+      simp [ha, hb]) (by simpa using hy.1) hmk
+  | .fn .., hf, _, _, _ | .param _, hf, _, _, _ => by simp [fitsAll] at hf
+theorem embedVs_of_fitsAlls (n : Option Nat) : (ts : List Ty) → fitsAlls L n ts = true →
+    (h : (Ty.tuple ts).isData = true) → (y : (Ty.tuple ts).den0) → Ty.atMosts n ts y = true →
+    (embedVs L ts (Ty.up (.tuple ts) h y)).isSome
+  | [], _, _, _, _ => by simp [embedVs]
+  | t :: ts, hf, h, (x, xs), hy => by
+    simp only [fitsAlls, Bool.and_eq_true] at hf
+    simp only [Ty.atMosts, Bool.and_eq_true] at hy
+    have h' : t.isData = true ∧ (Ty.tuple ts).isData = true := by
+      simp only [Ty.isData, Ty.isDatas, Bool.and_eq_true] at h ⊢; exact h
+    erw [Ty.up_tuple t ts h h'.1 h'.2]
+    obtain ⟨a, ha⟩ := Option.isSome_iff_exists.1 (embed_of_fitsAll n t hf.1 h'.1 x hy.1)
+    obtain ⟨b, hb⟩ := Option.isSome_iff_exists.1 (embedVs_of_fitsAlls n ts hf.2 h'.2 xs hy.2)
     simp [embedVs, ha, hb]
-theorem embedAlts_of_fitsAll (d : Nat) : (k : Nat) → (vs : List (List Ty)) → fitsAllss L vs = true →
-    (x : Ty.alts vs) → (embedAlts L d k vs x).isSome
-  | _, [], _, x => nomatch x
-  | _, fs :: _, h, .inl x => by
-    simp only [fitsAllss, Bool.and_eq_true] at h
+theorem embedAlts_of_fitsAll (n : Option Nat) (d : Nat) : (k i : Nat) → (a : List Ty) → (vs : List (List Ty)) →
+    fitsAllss L n vs = true → (h : (Ty.adt i a vs).isData = true) → (y : (Ty.adt i a vs).den0) →
+    Ty.atMostAlts n vs y = true → (embedAlts L d k vs (Ty.up (.adt i a vs) h y)).isSome
+  | _, _, _, [], _, _, y, _ => nomatch y
+  | k, i, a, fs :: vs, hf, h, .inl x, hy => by
+    simp only [fitsAllss, Bool.and_eq_true] at hf
+    have hfs : (Ty.tuple fs).isData = true := by simp_all [Ty.isData, Ty.isDatass]
+    erw [Ty.up_inl i a fs vs h hfs]
     simp only [embedAlts, Option.isSome_map]
-    exact embedVs_of_fitsAlls fs h.1 x
-  | k, _ :: vs, h, .inr y => by
-    simp only [fitsAllss, Bool.and_eq_true] at h
+    exact embedVs_of_fitsAlls n fs hf.1 hfs x hy
+  | k, i, a, fs :: vs, hf, h, .inr y, hy => by
+    simp only [fitsAllss, Bool.and_eq_true] at hf
+    have hvs : (Ty.adt i a vs).isData = true := by simp_all [Ty.isData, Ty.isDatass]
+    erw [Ty.up_inr i a fs vs h hvs]
     simp only [embedAlts]
-    exact embedAlts_of_fitsAll d (k + 1) vs h.2 y
+    exact embedAlts_of_fitsAll n d (k + 1) i a vs hf.2 hvs y hy
 end
 
 end
 
-/-- Whether every value each input carries has data values that embed, so every input fits the slots. -/
-def inputsFit (L : Layout) (v : ServiceV) : Bool := (inputTys v).all fun t => t.isData && fitsAll L t
+/-- Whether every value each input carries within the written bounds embeds, so every input within them fits the
+slots. -/
+def inputsFit (L : Layout) (v : ServiceV) : Bool := (inputTys v).all fun t => t.isData && fitsAll L L.written.atMost t
 
 /-- The empty table of pending requests. -/
 def noPending {e : Ty} (shs : List (PendingShape e)) : PendingVal shs := ⟨[], List.Pairwise.nil⟩
 
-/-- Whether the initial state fits the slots. -/
-def initFits (L : Layout) (v : ServiceV) : Bool := (embedState L (Step.State.init v) (noPending (shapes v))).isSome
+/-- Whether the initial state is within the bounds: it fits the slots and the written bounds. -/
+def initFits (L : Layout) (v : ServiceV) : Bool :=
+  (embedState L (Step.State.init v) (noPending (shapes v))).isSome && L.written.state (Step.State.init v)
 
 section
 variable {L : Layout} {v : ServiceV} {T : List TypeDecl} {P : List AnySite}
 
-theorem within_init (h : initFits L v = true) : Within L (shapes v) (Step.State.init v) := ⟨noPending _, rfl, h⟩
+theorem within_init (h : initFits L v = true) : Within L (shapes v) (Step.State.init v) := by
+  simp only [initFits, Bool.and_eq_true] at h
+  exact ⟨⟨noPending _, rfl, h.1⟩, h.2⟩
 
-/-- Every input fits the slots, or it is an answer that names no pending request of its type and leaves the state as
-it was. -/
+/-- Every input within the written bounds fits the slots, or it is an answer that names no pending request of its
+type and leaves the state as it was. -/
 theorem inputs_fit (chk : Checked P T v) (hin : inputsFit L v = true) {s : State v}
-    (hW : Within L (shapes v) s) (x : Input v) :
+    (hW : Within L (shapes v) s) (x : Input v) (hxb : L.written.input x = true) :
     (inputVals L chk.callerData x).isSome ∨ step T v s x = ⟨s, .refused .unmatched, [], []⟩ := by
-  have hall : ∀ t ∈ inputTys v, t.isData = true ∧ fitsAll L t = true := fun t ht => by
+  have hall : ∀ t ∈ inputTys v, t.isData = true ∧ fitsAll L L.written.atMost t = true := fun t ht => by
     simpa only [Bool.and_eq_true] using List.all_eq_true.1 hin t ht
-  have hfit : ∀ t ∈ inputTys v, ∀ (h : t.isData = true) (y : t.den0), (embedV L t (Ty.up t h y)).isSome :=
-    fun t ht _ _ => embed_of_fitsAll t (hall t ht).2 _
+  have hfit : ∀ t ∈ inputTys v, ∀ (h : t.isData = true) (y : t.den0), Ty.atMost L.written.atMost t y = true →
+      (embedV L t (Ty.up t h y)).isSome :=
+    fun t ht h y hy => embed_of_fitsAll _ t (hall t ht).2 h y hy
   cases x with
   | command i caller input =>
     left
-    obtain ⟨c, hc⟩ := Option.isSome_iff_exists.1 (hfit v.caller (by simp [inputTys]) chk.callerData caller)
+    simp only [Written.input, Bool.and_eq_true] at hxb
+    obtain ⟨c, hc⟩ := Option.isSome_iff_exists.1 (hfit v.caller (by simp [inputTys]) chk.callerData caller hxb.1)
     obtain ⟨w, hw⟩ := Option.isSome_iff_exists.1 (hfit _ (List.mem_append_left _ (List.mem_append_left _
       (List.mem_append_left _ (List.mem_cons_of_mem _ (List.mem_map_of_mem (List.mem_iff_get.2 ⟨i, rfl⟩))))))
-      (v.commands.get i).input_data input)
+      (v.commands.get i).input_data input hxb.2)
     simp only [inputVals, hc, Option.bind_some, hw, Option.map_some, Option.isSome_some]
   | query => left; rfl
   | answer to a =>
@@ -320,13 +400,13 @@ theorem inputs_fit (chk : Checked P T v) (hin : inputsFit L v = true) {s : State
         have ht : answerTy p.request.output p.request.rejection ∈ inputTys v := by
           rw [ho, hr]
           exact List.mem_append_left _ (List.mem_append_left _ (List.mem_append_right _ (List.mem_map_of_mem hsh)))
-        obtain ⟨w, hw⟩ := Option.isSome_iff_exists.1 (hfit _ ht (hall _ ht).1 value)
+        obtain ⟨w, hw⟩ := Option.isSome_iff_exists.1 (hfit _ ht (hall _ ht).1 value hxb)
         simp [inputVals, (hall _ ht).1, hw]
   | event i value =>
     left
     obtain ⟨w, hw⟩ := Option.isSome_iff_exists.1 (hfit _ (List.mem_append_left _
       (List.mem_append_right _ (List.mem_map_of_mem (List.mem_iff_get.2 ⟨i, rfl⟩))))
-      (v.subscribes.get i).event_data value)
+      (v.subscribes.get i).event_data value hxb)
     simp only [inputVals, hw, Option.map_some, Option.isSome_some]
   | clock time tm =>
     left
@@ -335,7 +415,7 @@ theorem inputs_fit (chk : Checked P T v) (hin : inputsFit L v = true) {s : State
     | some t =>
       obtain ⟨w, hw⟩ := Option.isSome_iff_exists.1 (hfit _
         (List.mem_append_right _ (List.mem_map_of_mem (List.mem_iff_get.2 ⟨t.machine, rfl⟩)))
-        (v.machines.get t.machine).key_data t.key)
+        (v.machines.get t.machine).key_data t.key hxb)
       simp only [inputVals, hw, Option.map_some, Option.isSome_some]
 
 /-- Where every input kind's bound question has no model and every input fits the slots, a step from a state within
@@ -344,13 +424,14 @@ theorem within_step (chk : Checked P T v) (senv : ServiceEnv L v (shapes v))
     (hin : inputsFit L v = true)
     (hb : ∀ inp ∈ proveInputs v (shapes v) senv.nT (stateWidth v), BoundLine L T P v senv False inp)
     {s : State v} (hinv : Step.PendingInv P s) (hsupp : Step.StateSupp s) (hheld : Step.invariants s = [])
-    (hkeys : Step.KeysOk T s) (hW : Within L (shapes v) s) (x : Input v) : Within L (shapes v) (step T v s x).state := by
-  rcases inputs_fit chk hin hW x with hx | hu
+    (hkeys : Step.KeysOk T s) (hW : Within L (shapes v) s) (x : Input v) (hxb : L.written.input x = true) :
+    Within L (shapes v) (step T v s x).state := by
+  rcases inputs_fit chk hin hW x hxb with hx | hu
   · obtain ⟨ivs, hivs⟩ := Option.isSome_iff_exists.1 hx
-    rcases reached_kind chk senv hinv hsupp hheld hkeys hW x hivs with ⟨inp, hmem, M, r⟩ | h
+    rcases reached_kind chk senv hinv hsupp hheld hkeys hW x hivs hxb with ⟨inp, hmem, M, r⟩ | h
     · obtain ⟨a, ha, hun⟩ := hb inp hmem
       obtain ⟨t, ht, hcodes, hsites, hcond⟩ := bound_cond chk senv inp ha r.state r.inv r.supp r.keys r.held r.input
-        r.case (r.ask ha (hun.resolve_right id))
+        r.case r.bounded r.inBounds (r.ask ha (hun.resolve_right id))
       have E := (step_encode chk senv (decode_state r.state) r.inv r.input ht).2 hcodes hsites (r.case t ht)
       have hW' := within_stepRel chk.embeddable (E.2.1 hcond) (within_front hW x)
       rcases (Step.step_front (T := T) s x).2.2.2 with he | ⟨-, he⟩
@@ -359,25 +440,28 @@ theorem within_step (chk : Checked P T v) (senv : ServiceEnv L v (shapes v))
     · rw [h.2.2.1]; exact hW
   · rw [hu]; exact hW
 
-/-- Every state a run on valid inputs reaches from the initial state is within the bounds, where the initial state is, every input
-fits, and every input kind's bound question has no model. -/
+/-- Every state a run on valid inputs within the written bounds reaches from the initial state is within the bounds,
+where the initial state is, every input within the written bounds fits, and every input kind's bound question has no
+model. -/
 theorem run_within (chk : Checked P T v) (he : v.Equivariant) (senv : ServiceEnv L v (shapes v))
     (hin : inputsFit L v = true)
     (hb : ∀ inp ∈ proveInputs v (shapes v) senv.nT (stateWidth v), BoundLine L T P v senv False inp)
     (hinit : Step.invariants (Step.State.init v) = []) (h0 : initFits L v = true) (is : List (Input v))
-    (hvalid : Step.ValidRun T (Step.State.init v) is) :
+    (hvalid : Step.ValidRun T (Step.State.init v) is) (hib : ∀ y ∈ is, L.written.input y = true) :
     Within L (shapes v) (run T v (Step.State.init v) is).1 := by
   have hord : ∀ m ∈ v.machines, m.key.ordered T = true := fun m hm => (chk.keys m hm).2
   suffices h : ∀ (xs : List (Input v)) (s : State v), Step.PendingInv P s → Step.StateSupp s → Step.invariants s = [] →
-      Step.KeysOk T s → Step.ValidRun T s xs → Within L (shapes v) s → Within L (shapes v) (run T v s xs).1 from
-    h is _ Step.init_inv (Step.init_supp he) hinit (Step.init_keys T hord chk.idle) hvalid (within_init h0)
+      Step.KeysOk T s → Step.ValidRun T s xs → (∀ y ∈ xs, L.written.input y = true) → Within L (shapes v) s →
+      Within L (shapes v) (run T v s xs).1 from
+    h is _ Step.init_inv (Step.init_supp he) hinit (Step.init_keys T hord chk.idle) hvalid hib (within_init h0)
   intro xs
   induction xs with
-  | nil => intro s _ _ _ _ _ hW; exact hW
+  | nil => intro s _ _ _ _ _ _ hW; exact hW
   | cons x xs ih =>
-    intro s hinv hsupp hheld hkeys ⟨hx, hxs⟩ hW
+    intro s hinv hsupp hheld hkeys ⟨hx, hxs⟩ hib hW
     exact ih _ (step_inv T chk.reach s hinv x) (Step.step_supp T he hsupp hinv.below x hx) (step_invariants T s x hheld)
-      (step_keys T s hkeys x) hxs (within_step chk senv hin hb hinv hsupp hheld hkeys hW x)
+      (step_keys T s hkeys x) hxs (fun y hy => hib y (List.mem_cons_of_mem _ hy))
+      (within_step chk senv hin hb hinv hsupp hheld hkeys hW x (hib x List.mem_cons_self))
 
 /-- Behind one input kind's proved line about the target `g`: where every input kind's bound question has no model
 and every input and the initial state fit the slots, every state a run on valid inputs reaches from an initial state
@@ -388,13 +472,14 @@ theorem line_proved (chk : Checked P T v) (he : v.Equivariant) (senv : ServiceEn
     (h0 : initFits L v = true) (hin : inputsFit L v = true)
     (hb : ∀ inp ∈ proveInputs v (shapes v) senv.nT (stateWidth v), BoundLine L T P v senv False inp)
     (inp : SymInput v (shapes v) senv.nT) (hq : FaultLine L T P v senv g False inp)
-    (is : List (Input v)) (hvalid : Step.ValidRun T (Step.State.init v) is) :
+    (is : List (Input v)) (hvalid : Step.ValidRun T (Step.State.init v) is) (hib : ∀ y ∈ is, L.written.input y = true) :
     Within L (shapes v) (run T v (Step.State.init v) is).1 ∧
-      ∀ x, Covered L T P v senv inp ((run T v (Step.State.init v) is).1.front x) x →
+      ∀ x, L.written.input x = true → Covered L T P v senv inp ((run T v (Step.State.init v) is).1.front x) x →
         (step T v (run T v (Step.State.init v) is).1 x).outcome ≠ .fault f := by
   obtain ⟨hinv, hsupp, hkeys, hheld⟩ := run_state chk he hinit is hvalid
-  exact ⟨run_within chk he senv hin hb hinit h0 is hvalid, fun x hcov =>
-    kind_fault chk senv g f hf hinv hsupp hkeys hheld x inp
+  have hW := run_within chk he senv hin hb hinit h0 is hvalid hib
+  exact ⟨hW, fun x hxb hcov =>
+    kind_fault chk senv g f hf hinv hsupp hkeys hheld hW.2 x hxb inp
       (hq.imp_right fun ⟨a, ha, h⟩ => ⟨a, ha, h.imp_right False.elim⟩) hcov⟩
 
 /-- `faultVerdict_proved` for every run: where every input kind's lines about the target `g` read proved, the initial state fits the
@@ -405,14 +490,15 @@ theorem proved_sound (chk : Checked P T v) (he : v.Equivariant) (senv : ServiceE
     (g : FaultTarget) (f : Fault) (hf : g.covers f = true) (hinit : Step.invariants (Step.State.init v) = [])
     (h0 : initFits L v = true) (hin : inputsFit L v = true)
     (hq : ∀ inp ∈ proveInputs v (shapes v) senv.nT (stateWidth v), FaultLine L T P v senv g False inp)
-    (is : List (Input v)) (hvalid : Step.ValidRun T (Step.State.init v) is) (x : Input v) :
+    (is : List (Input v)) (hvalid : Step.ValidRun T (Step.State.init v) is) (hib : ∀ y ∈ is, L.written.input y = true)
+    (x : Input v) (hxb : L.written.input x = true) :
     (step T v (run T v (Step.State.init v) is).1 x).outcome ≠ .fault f := by
   have hb : ∀ inp ∈ proveInputs v (shapes v) senv.nT (stateWidth v), BoundLine L T P v senv False inp :=
     fun inp hm => (hq inp hm).2
-  have hW := run_within chk he senv hin hb hinit h0 is hvalid
-  rcases inputs_fit chk hin hW x with hx | hu
+  have hW := run_within chk he senv hin hb hinit h0 is hvalid hib
+  rcases inputs_fit chk hin hW x hxb with hx | hu
   · exact fault_sound chk he senv g f hf hinit is hvalid x (fun inp hm => (hq inp hm).imp_right fun ⟨a, ha, h⟩ =>
-      ⟨a, ha, h.imp_right False.elim⟩) hW hx
+      ⟨a, ha, h.imp_right False.elim⟩) hW hx hxb
   · rw [hu]; exact fun h => nomatch h
 
 end

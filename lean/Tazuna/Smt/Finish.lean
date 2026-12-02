@@ -1,4 +1,5 @@
 import Tazuna.Smt.Cascade
+import Tazuna.Smt.Written
 import Tazuna.Smt.ServiceCode
 
 /-! How a step that applies events ends, as `Step.finish` says: the cascade runs the own commands and queries the
@@ -118,8 +119,9 @@ def encodeFinish (P : List AnySite) (live : Option (List SiteId)) (v : ServiceV)
   let (rules, ci) ← encodeInvariants L senv.rules senv.tys.records inv so.terms.done.records
   let (checks, ck) ← encodeInstChecks L T senv.rules v.machines senv.machines so.terms.done.tables so.terms.done.records now
   let cf ← instFitsT L senv.tys.records v.machines so.terms.done.records
+  let cb := boundsT L so.terms.done.records so.terms.done.tables
   pure ⟨⟨so, pT, o.events ++ so.terms.done.events, o.news ++ so.terms.done.news, rules, checks⟩,
-    andT cs (.ite so.faultT tt (andT cp (andT ci (andT ck cf))))⟩
+    andT cs (.ite so.faultT tt (andT cp (andT ci (andT ck (andT cf cb)))))⟩
 
 end
 
@@ -158,6 +160,8 @@ structure Ended (M : Model) (L : Layout) (T : List TypeDecl) (shs : List (Pendin
     Forall2 (Step.Writes v.declared) (effs.zipIdx a.state.nextId) e.written
   /-- Every machine's `instances` fits at the records the end leaves, as the end's condition asks. -/
   fits : instFitsAt L.count v.machines e.records
+  /-- The records and instances the end leaves are within the written bounds, as the end's condition asks. -/
+  bounded : (L.written.records v.records e.records && L.written.instances v.machines e.machines) = true
 
 /-- What a step's end terms say of its result `r`: whether the cascade faults, as its term says; the cascade's fault,
 else every broken invariant (the service's, then each machine's instances in key order), else what the step's end
@@ -174,14 +178,15 @@ def Finished (M : Model) (L : Layout) (T : List TypeDecl)
 
 /-- Whether a step's end fits, for the result `r` of its events: the internal steps the cascade runs
 (`settleFits`) and, where it does not fault, every pending request in the pending table, the service's and every
-machine's invariants on the state it leaves, and every machine's `instances` at the records it leaves, which the next
-step's questions read the instance shape by. -/
-def finishFits (S : Ty → Nat) (T : List TypeDecl) (shs : List (PendingShape v.event)) (r : Except Fault (Step.Acc v)) :
+machine's invariants on the state it leaves, every machine's `instances` at the records it leaves, which the next
+step's questions read the instance shape by, and the state it leaves within the written bounds `w`. -/
+def finishFits (S : Ty → Nat) (w : Written) (T : List TypeDecl) (shs : List (PendingShape v.event)) (r : Except Fault (Step.Acc v)) :
     Prop :=
   ∀ a1, r = .ok a1 → settleFits S T v.cascadeNat 0 a1 ∧
     ∀ a2, Step.settleFrom T v.cascadeNat 0 a1 = .ok a2 →
       a2.state.pending.length ≤ S (pendingTable shs) ∧ v.invariants.appFits S (a2.state.records, ()) ∧
-      instChecksFit S a2.state.records a2.state.now a2.state.machines ∧ instFitsAt S v.machines a2.state.records
+      instChecksFit S a2.state.records a2.state.now a2.state.machines ∧ instFitsAt S v.machines a2.state.records ∧
+      w.state a2.state = true
 
 /-- A step's end: its condition holds exactly when the step's end fits (`finishFits`), and wherever it holds the result
 `Step.finish` gives for the result `r` of the step's events is what the terms say (`Finished`). -/
@@ -202,7 +207,7 @@ theorem finish_encode {P : List AnySite} (chk : Checked P T v) {shs : List (Pend
     {fo : FinishOut v} {c : Term}
     (henc : encodeFinish L T P live v shs senv apply inv now fresh pending o = .ok ⟨fo, c⟩)
     (hcx : SitesFit L P v) :
-    (Holds M c ↔ finishFits L.count T shs r) ∧
+    (Holds M c ↔ finishFits L.count L.written T shs r) ∧
     (Holds M c → Finished M L T shs fo s0 a (Step.finish T s0 r)) := by
   obtain ⟨recs1, ms1, fr1, evs1, effs1, os1, hr1, e1, e2, e3, e4, e5, e6, e7, e8⟩ := hdone
   obtain ⟨ps1, hps1⟩ := newsRel_writes e5
@@ -232,19 +237,20 @@ theorem finish_encode {P : List AnySite} (chk : Checked P T v) {shs : List (Pend
     have hnow1 : now.denote M = .int a1.state.now := by rw [← hA]; exact hnow
     obtain ⟨es, hrel⟩ := settle_encode chk hshs hshp happ hca senv J hJl hJr
       v.cascadeNat 0 o.owns ⟨.bool false, o, fresh⟩ _ hinv1 hq1 hJ1 hS1 hnow1 rfl e1' e2' e3' hn1 hq1' hset hcx
-    have hfits : finishFits L.count T shs r ↔ settleFits L.count T v.cascadeNat 0 a1 ∧
+    have hfits : finishFits L.count L.written T shs r ↔ settleFits L.count T v.cascadeNat 0 a1 ∧
         ∀ a2, Step.settleFrom T v.cascadeNat 0 a1 = .ok a2 →
           a2.state.pending.length ≤ L.count (pendingTable shs) ∧ v.invariants.appFits L.count (a2.state.records, ()) ∧
           instChecksFit L.count a2.state.records a2.state.now a2.state.machines ∧
-          instFitsAt L.count v.machines a2.state.records := by
+          instFitsAt L.count v.machines a2.state.records ∧ L.written.state a2.state = true := by
       rw [hra]
       exact ⟨fun h => h _ rfl, fun h a1 e => by cases e; exact h⟩
     rw [hfits, holds_andT]
-    have key : ∀ hcs : Holds M cs, (Holds M (.ite so.faultT tt (andT cp (andT ci (andT ck cf)))) ↔
+    have key : ∀ hcs : Holds M cs, (Holds M (.ite so.faultT tt (andT cp (andT ci (andT ck (andT cf
+        (boundsT L so.terms.done.records so.terms.done.tables)))))) ↔
         ∀ a2, Step.settleFrom T v.cascadeNat 0 a1 = .ok a2 →
           a2.state.pending.length ≤ L.count (pendingTable shs) ∧ v.invariants.appFits L.count (a2.state.records, ()) ∧
           instChecksFit L.count a2.state.records a2.state.now a2.state.machines ∧
-          instFitsAt L.count v.machines a2.state.records) := by
+          instFitsAt L.count v.machines a2.state.records ∧ L.written.state a2.state = true) := by
       intro hcs
       obtain ⟨hF, hm⟩ := hrel hcs
       revert hm
@@ -276,9 +282,10 @@ theorem finish_encode {P : List AnySite} (chk : Checked P T v) {shs : List (Pend
         have hall : ∀ a2, Step.settleFrom T v.cascadeNat 0 _ = .ok a2 ↔ a2 = _ := fun a2 => by
           rw [hr2 ps2 hps2]; exact ⟨fun h => by cases h; rfl, fun h => by rw [h]⟩
         have ef := instFitsT_exact v.records_data recs2 f1 v.machines hcf
+        have eb := boundsT_iff (L := L) f1 f2
         simp only [hall, forall_eq]
-        rw [holds_andT, holds_andT, holds_andT, ep, ei, ek, ef]
-        simp [hl1, hl2]
+        rw [holds_andT, holds_andT, holds_andT, holds_andT, ep, ei, ek, ef, eb]
+        simp [hl1, hl2, Written.state]
     constructor
     · rintro ⟨hcs, hrest⟩
       exact ⟨es.1 hcs, (key hcs).1 hrest⟩
@@ -315,11 +322,12 @@ theorem finish_encode {P : List AnySite} (chk : Checked P T v) {shs : List (Pend
       rw [hr2 ps2 hps2]
       simp only [Except.map]
       have hFf : so.faultT.denote M = .bool false := by rw [hF, hfo]; rfl
-      obtain ⟨hcp, hci, hck', hcf'⟩ : Holds M cp ∧ Holds M ci ∧ Holds M ck ∧ Holds M cf := by
+      obtain ⟨hcp, hci, hck', hcf', hcb⟩ : Holds M cp ∧ Holds M ci ∧ Holds M ck ∧ Holds M cf ∧
+          Holds M (boundsT L so.terms.done.records so.terms.done.tables) := by
         have := (holds_ite _ _ _).1 hrest
         rw [hFf] at this
         simp only [toBool_bool, Bool.false_eq_true, ite_false] at this
-        rw [holds_andT, holds_andT, holds_andT] at this
+        rw [holds_andT, holds_andT, holds_andT, holds_andT] at this
         exact this
       have hnews : NewsRel M L shs v.declared (o.news ++ so.terms.done.news) (effs1 ++ effs2) a.state.nextId :=
         newsRel_append e5 (by simpa [hl1] using f5)
@@ -347,7 +355,8 @@ theorem finish_encode {P : List AnySite} (chk : Checked P T v) {shs : List (Pend
       | cons n ns => rfl
       | nil =>
         refine ⟨⟨recs2, ms2, fr2, evs1 ++ evs2, ps1 ++ ps2⟩, ?_, f1, f2, f3, ?_, ⟨ps', by simpa using hperm, hrelP⟩,
-          eventsRel_append e8 f8, ⟨_, hnews', hps0⟩, (instFitsT_exact v.records_data recs2 f1 v.machines hcf).1 hcf'⟩
+          eventsRel_append e8 f8, ⟨_, hnews', hps0⟩, (instFitsT_exact v.records_data recs2 f1 v.machines hcf).1 hcf',
+          (boundsT_iff f1 f2).1 hcb⟩
         · simp [EndVals.result, hl1, hl2]
         · rw [f4]; simp [hl1, hl2, Nat.add_assoc]
 

@@ -2,6 +2,7 @@ import Tazuna.Semantics.Eval
 import Tazuna.Smt.Slots
 import Tazuna.Semantics.OwnKey
 import Tazuna.Semantics.Sites
+import Tazuna.Semantics.Bounded
 
 /-! The encoding of typed IR expressions as SMT terms. It follows `eval` clause by clause: a value of a first-order
 type is coded as a term, a list too (slots in order, sized by its type's longest literal), and a function as a Lean
@@ -83,11 +84,14 @@ def EffectKey.fields (k : EffectKey) : List Ty :=
 
 /-- The datatypes a script declares: each type in the list is datatype `D<i>` by its position, with the number of
 slots it holds when it is a bag, a table or a list. `effects` and `owns` list the kinds of effect values the script
-codes: the type `Effect(event)` is a datatype with one variant per kind of that event type, requests first. -/
+codes: the type `Effect(event)` is a datatype with one variant per kind of that event type, requests first.
+`written` is the scope's bounds by position, which a script asks of its states and inputs where they are below the
+slots. -/
 structure Layout where
   types : List (Ty × Nat) := []
   effects : List EffectKey := []
   owns : List OwnKey := []
+  written : Written := {}
 
 /-- The request kinds of effect of the event type `e`, in the order of their variants. -/
 def Layout.effectsOf (L : Layout) (e : Ty) : List EffectKey := L.effects.filter fun k => (Ty.same k.event e).isSome

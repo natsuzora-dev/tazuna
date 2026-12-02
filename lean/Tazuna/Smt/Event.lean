@@ -100,7 +100,7 @@ theorem event_encode {P : List AnySite} (chk : Checked P T v)
     (hcx : SitesFit L P v) :
     let ev := (v.subscribes.get i).wrap.fn (value, ())
     (Holds M c ↔ (v.subscribes.get i).wrap.appFits L.count (value, ()) ∧ eventsFit L.count T s [ev] ∧
-      finishFits L.count T shs (Step.applyEvents T { state := s } [ev])) ∧
+      finishFits L.count L.written T shs (Step.applyEvents T { state := s } [ev])) ∧
     (Holds M c → Finished M L T shs o s { state := s } (step T v s (.event i value))) ∧
     (Holds M c → ∀ a, Step.applyEvents T { state := s } [ev] = .ok a → QueueCoded L a) := by
   intro ev

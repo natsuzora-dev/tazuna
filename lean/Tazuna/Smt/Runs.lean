@@ -66,15 +66,15 @@ theorem begins_coded {P : List AnySite} {T : List TypeDecl} (chk : Checked P T v
     (hq : ∀ inp ∈ proveInputs v (shapes v) senv.nT (stateWidth v),
       BoundLine L T P v senv (StepFits L T P v s x) inp)
     (hinv : Step.PendingInv P s) (hsupp : Step.StateSupp s) (hheld : Step.invariants s = []) (hkeys : Step.KeysOk T s)
-    (hW : Within L (shapes v) s) (hx : (inputVals L chk.callerData x).isSome) {a : Step.Acc v}
-    (hb : Step.begins T s x = some a) : QueueCoded L a := by
+    (hW : Within L (shapes v) s) (hx : (inputVals L chk.callerData x).isSome) (hxb : L.written.input x = true)
+    {a : Step.Acc v} (hb : Step.begins T s x = some a) : QueueCoded L a := by
   obtain ⟨ivs, hivs⟩ := Option.isSome_iff_exists.1 hx
-  rcases reached_kind chk senv hinv hsupp hheld hkeys hW x hivs with ⟨inp, hmem, M, r⟩ | h
+  rcases reached_kind chk senv hinv hsupp hheld hkeys hW x hivs hxb with ⟨inp, hmem, M, r⟩ | h
   · obtain ⟨ask, hask, hor⟩ := hq inp hmem
     rw [← Step.begins_front] at hb
     rcases hor.imp_right (stepFits_front (L := L) (P := P)).2 with hun | hfit
     · obtain ⟨t, ht, hcodes, hsites, hcond⟩ := bound_cond chk senv inp hask r.state r.inv r.supp r.keys r.held r.input
-        r.case (r.ask hask hun)
+        r.case r.bounded r.inBounds (r.ask hask hun)
       exact ((step_encode chk senv (decode_state r.state) r.inv r.input ht).2 hcodes hsites (r.case t ht)).2.2 hcond a hb
     · have ht := (stepAsk_ok hask).step
       have henc := step_encode chk senv (decode_state r.state) r.inv r.input ht
@@ -125,7 +125,7 @@ theorem run_lines (c : CheckedSpec) (hv : v ∈ c.spec.services) (hL : SortedLay
     {xs : List (Input v)} (hxs : Step.Assumption.validInputs.Holds c.T (Step.State.init v) xs) :
     (∀ {x : Input v}, x.Valid (run c.T v (Step.State.init v) xs).1 →
       Within L (shapes v) (run c.T v (Step.State.init v) xs).1 →
-      (inputVals L (c.checked v hv).callerData x).isSome →
+      (inputVals L (c.checked v hv).callerData x).isSome → L.written.input x = true →
       (∀ inp ∈ proveInputs v (shapes v) senv.nT (stateWidth v),
         BoundLine L c.T c.P v senv (StepFits L c.T c.P v (run c.T v (Step.State.init v) xs).1 x) inp) →
       ∀ {a : Step.Acc v}, Step.begins c.T (run c.T v (Step.State.init v) xs).1 x = some a →
@@ -134,9 +134,9 @@ theorem run_lines (c : CheckedSpec) (hv : v ∈ c.spec.services) (hL : SortedLay
       ∀ fuel {r}, Diamond.Runs (Step.ownSys c.T v) fuel a r →
         Diamond.Agree (Step.Same a.state.fresh a.state.nextId) r (Step.settle c.T fuel a)) := by
   obtain ⟨hinv, hs, hk⟩ := run_keeps c hv (Step.ShownRun.valid c.T hxs)
-  intro x hx hW hvals hsteps a ha hpairs hfit
+  intro x hx hW hvals hxb hsteps a ha hpairs hfit
   exact cascade_lines c hv hL senv (begins_keeps c hv hinv hs hk hx ha) (begins_coded (c.checked v hv) senv hsteps hinv hs
-    (Tazuna.Ir.run_invariants c.T _ xs hinit) hk hW hvals ha) (begins_live (c.checked v hv) senv hinv hk hW hvals ha)
+    (Tazuna.Ir.run_invariants c.T _ xs hinit) hk hW hvals hxb ha) (begins_live (c.checked v hv) senv hinv hk hW hvals ha)
     hpairs hfit
 
 end

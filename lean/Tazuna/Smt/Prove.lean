@@ -305,7 +305,8 @@ variable (L : Layout) (T : List TypeDecl) (P : List AnySite) (v : ServiceV) (sen
 step's terms, the side conditions (the codes and sites fit, the invariants' codes and instance checks run), the
 invariants holding on the state, and the script around a question's own assertions. Its context asserts the state's
 (`stateContext`), the input's well-formed slots, an instance for exactly the keys `instances` gives at the records
-(`shapesT`, as every state a run reaches has, `Step.KeysOk`), and the case the questions are about. -/
+(`shapesT`, as every state a run reaches has, `Step.KeysOk`), the case the questions are about, and the state and the
+input within the written bounds (`boundsT`, `inputT`). -/
 structure StepAsk (v : ServiceV) (k : StepKind) where
   t : EncodedStep v k
   side : Term
@@ -325,7 +326,8 @@ def stepAsk (inp : SymInput v (shapes v) senv.nT) : Except EncodeGap (StepAsk v 
   let tys := stateTys v (shapes v) ++ inp.tys
   let vars ← tys.mapM fun ty => need (lacks ty) (L.srt? ty)
   let dts ← need (.layout (.type v.records)) L.datatypes?
-  pure ⟨t, side, held, ⟨dts, tys, vars, [ctx.wf, iwf, ctx.below, ctx.names, t.out.case, shape], []⟩⟩
+  pure ⟨t, side, held, ⟨dts, tys, vars, [ctx.wf, iwf, ctx.below, ctx.names, t.out.case, shape] ++
+    asking [boundsT L S.records S.machines, inputT L inp], []⟩⟩
 
 /-- A question about the input kind: the shared script with the question's own assertions. -/
 def StepAsk.script {w : ServiceV} {k : StepKind} (a : StepAsk w k) (asserts : List Term) : TypedScript :=
@@ -357,7 +359,8 @@ structure StepAskOk (L : Layout) (T : List TypeDecl) (P : List AnySite) (v : Ser
   context : ∃ ctx iwf shape, stateContext L v (SymState.vars 0) = .ok ctx ∧ inp.wf L = some iwf ∧
     shapesT L senv.tys.records v.machines senv.tys.keys (SymState.vars (v := v) 0).machines
       (SymState.vars (v := v) 0).records = .ok shape ∧
-    a.base.context = [ctx.wf, iwf, ctx.below, ctx.names, a.t.out.case, shape]
+    a.base.context = [ctx.wf, iwf, ctx.below, ctx.names, a.t.out.case, shape] ++
+      asking [boundsT L (SymState.vars (v := v) 0).records (SymState.vars (v := v) 0).machines, inputT L inp]
   invariants : ∃ rules ci checks ck,
     encodeInvariants L senv.rules senv.tys.records a.t.service.invariants (SymState.vars (v := v) 0).records =
       .ok (rules, ci) ∧

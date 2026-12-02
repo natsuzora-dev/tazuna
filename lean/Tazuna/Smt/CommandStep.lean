@@ -73,13 +73,13 @@ variable {v : ServiceV}
 
 /-- Whether what a command step does after `decide` fits, for what `decide` returned: what follows it
 (`decideFits`) and, on acceptance where `ensures`' rules hold, the step's end (`finishFits`). -/
-def decidedFits (S : Ty → Nat) (T : List TypeDecl) (shs : List (PendingShape v.event)) (s : State v)
+def decidedFits (S : Ty → Nat) (w : Written) (T : List TypeDecl) (shs : List (PendingShape v.event)) (s : State v)
     (x : CommandV v.records v.event v.caller) (ctx : (Ty.commandContext v.records v.caller x.input).den0) :
     (Ty.result (.list v.event) x.rejection).den0 → Prop
   | .inl (events, ()) =>
     decideFits S T s x ctx (.inl (events, ())) ∧
       (Step.broken (x.ensures.fn (ctx, (Step.reactAll T s events).1.records, ())) = [] →
-        finishFits S T shs (Step.applyEvents T { state := s } events))
+        finishFits S w T shs (Step.applyEvents T { state := s } events))
   | .inr r => decideFits S T s x ctx (.inr r)
 
 end
@@ -134,7 +134,7 @@ theorem command_encode {P : List AnySite} {v : ServiceV} (chk : Checked P T v)
       x.accepts.appFits L.count (input, ()) ∧
       (Step.broken (x.accepts.fn (input, ())) = [] →
         x.decide.appFits L.count (ctx, ()) ∧
-          decidedFits L.count T shs { s with fresh := s.fresh + 1 } x ctx (x.decide.fn (ctx, ()))))) ∧
+          decidedFits L.count L.written T shs { s with fresh := s.fresh + 1 } x ctx (x.decide.fn (ctx, ()))))) ∧
     (Holds M cond → o.Rel M L T shs s i r) ∧
     (Holds M cond → ∀ a, Step.execCommand T { state := s } x (Step.outside caller) input = .ok (.accepted a) →
       QueueCoded L a) := by
@@ -178,7 +178,7 @@ theorem command_encode {P : List AnySite} {v : ServiceV} (chk : Checked P T v)
     have hrest : Holds M c1 → (Holds M (.ite (allT (adm.rules.map (·.2)))
         (andT cd (.ite (.and dc.ok (allT (dc.ensures.map (·.2)))) cf tt)) tt) ↔
         (Step.broken (x.accepts.fn (input, ())) = [] →
-          x.decide.appFits L.count (ctx, ()) ∧ decidedFits L.count T shs s1 x ctx (x.decide.fn (ctx, ())))) := fun hc1 => by
+          x.decide.appFits L.count (ctx, ()) ∧ decidedFits L.count L.written T shs s1 x ctx (x.decide.fn (ctx, ())))) := fun hc1 => by
       have hall : ((allT (adm.rules.map (·.2))).denote M).toBool = decide (Step.broken (x.accepts.fn (input, ())) = []) := by
         rw [toBool_allT_rules, hbr hc1]
       rw [holds_ite_tt hall, decide_eq_true_iff]
@@ -205,7 +205,7 @@ theorem command_encode {P : List AnySite} {v : ServiceV} (chk : Checked P T v)
         have tail : x.decide.appFits L.count (ctx, ()) ∧ decideFits L.count T s1 x ctx (.inl (events, ())) →
             (Holds M (.ite (.and dc.ok (allT (dc.ensures.map (·.2)))) cf tt) ↔
               (Step.broken (x.ensures.fn (ctx, (Step.reactAll T s1 events).1.records, ())) = [] →
-                finishFits L.count T shs (Step.applyEvents T { state := s1 } events))) := fun h => by
+                finishFits L.count L.written T shs (Step.applyEvents T { state := s1 } events))) := fun h => by
           obtain ⟨hokt, hbe, hacc, -⟩ := R (E.2 h)
           rw [holds_ite_tt (b := decide (Step.broken (x.ensures.fn (ctx, (Step.reactAll T s1 events).1.records, ())) = []))
             (by simp only [Term.denote, toBool_bool, hokt, toBool_allT_rules, hbe, Bool.true_and]), decide_eq_true_iff]

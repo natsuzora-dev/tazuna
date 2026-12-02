@@ -549,7 +549,7 @@ theorem unrollOne_at (hL : SortedLayout L) (S : SymState v) (shown : List (Term 
   cases hyeq
   simp only at hdec
   simp only [holds_or, holds_not, holds_andT] at hassert
-  obtain ⟨-, hcodes, hsites, hcond, hokH, hvalid, hknown⟩ := hassert.resolve_left fun h => h hyp
+  obtain ⟨-, -, hcodes, hsites, hcond, hokH, hvalid, hknown⟩ := hassert.resolve_left fun h => h hyp
   have hcase := ((holds_andT _ _).1 hyp).2
   have ex := step_encode chk senv hR hinv hdec henc
   have hrel := ((ex.2 hcodes hsites hcase).2.1) hcond

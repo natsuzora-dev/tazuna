@@ -125,7 +125,7 @@ theorem commuteVerdict_within (c : CheckedSpec) (hv : v ∈ c.spec.services) (hL
     (hr : StatusesRead L c.T c.P v senv ks) (h : commuteVerdict mine (ps.map (·.2)) (ks.map (·.2)) = .withinBounds)
     {xs : List (Input v)} (hxs : Step.Assumption.validInputs.Holds c.T (Step.State.init v) xs) {x : Input v}
     (hx : x.Valid (run c.T v (Step.State.init v) xs).1) (hW : Within L (shapes v) (run c.T v (Step.State.init v) xs).1)
-    (hvals : (inputVals L (c.checked v hv).callerData x).isSome)
+    (hvals : (inputVals L (c.checked v hv).callerData x).isSome) (hxb : L.written.input x = true)
     (hstep : StepFits L c.T c.P v (run c.T v (Step.State.init v) xs).1 x)
     {a : Step.Acc v} (ha : Step.begins c.T (run c.T v (Step.State.init v) xs).1 x = some a)
     (hcodes : ∀ p ∈ L.commutePlaces v.event, CommuteCodesFit L c.P v p.1 p.2) (hcasc : CascadeFits L c.T a)
@@ -139,7 +139,7 @@ theorem commuteVerdict_within (c : CheckedSpec) (hv : v ∈ c.spec.services) (hL
     ⟨a', ha', .inr hstep⟩
   obtain ⟨hinv, hs, hk⟩ := run_keeps c hv (Step.ShownRun.valid c.T hxs)
   exact cascade_lines c hv hL senv (begins_keeps c hv hinv hs hk hx ha) (begins_coded (c.checked v hv) senv hsteps hinv
-    hs (Tazuna.Ir.run_invariants c.T _ xs hinit) hk hW hvals ha) (begins_live (c.checked v hv) senv hinv hk hW hvals ha)
+    hs (Tazuna.Ir.run_invariants c.T _ xs hinit) hk hW hvals hxb ha) (begins_live (c.checked v hv) senv hinv hk hW hvals ha)
     hpairs hfit
 
 end

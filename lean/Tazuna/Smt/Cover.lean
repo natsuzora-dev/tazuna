@@ -17,9 +17,10 @@ open Tazuna.Ir
 section
 variable (L : Layout) {v : ServiceV}
 
-/-- The state's values fit the slots: some coding of its pending requests at the shapes embeds with it. -/
+/-- The state is within the bounds: its values fit the slots (some coding of its pending requests at the shapes embeds
+with it), and it is within the written bounds. -/
 def Within (shs : List (PendingShape v.event)) (s : State v) : Prop :=
-  ∃ pv : PendingVal shs, pv.list = s.pending ∧ (embedState L s pv).isSome
+  (∃ pv : PendingVal shs, pv.list = s.pending ∧ (embedState L s pv).isSome) ∧ L.written.state s = true
 
 /-- The values of an input's terms in a step question, in the order of `SymInput.tys`, where they fit the slots. A
 query gets no step question, so none of its terms here; an unrolled step, of which a query is a kind, reads its values
@@ -182,6 +183,8 @@ theorem pendingFront {shs : List (PendingShape v.event)} (pv : PendingVal shs) {
 /-- Moving the request an answer names first keeps the state within the bounds. -/
 theorem within_front {shs : List (PendingShape v.event)} {s : State v} (h : Within L shs s) (x : Input v) :
     Within L shs (s.front x) := by
+  obtain ⟨h, hb⟩ := h
+  refine ⟨?_, by simpa [Written.state, (Step.front_fields s x).1, (Step.front_fields s x).2.1] using hb⟩
   obtain ⟨pv, hpv, hsome⟩ := h
   unfold State.front
   split
@@ -195,7 +198,7 @@ theorem within_front {shs : List (PendingShape v.event)} {s : State v} (h : With
       obtain ⟨pv', hl, hemb⟩ := pendingFront pv (hpv ▸ hf) (by rw [hp]; rfl)
       obtain ⟨w, hw⟩ := Option.isSome_iff_exists.1 hemb
       refine ⟨pv', by rw [hl, hpv], ?_⟩
-      simp only [embedState, hr, hw, hm, Option.bind_some, Option.map_some, Option.isSome_some]
+      simp only [hw, Option.bind_some, Option.isSome_some]
     · exact ⟨pv, hpv, hsome⟩
   · exact ⟨pv, hpv, hsome⟩
 
@@ -414,7 +417,7 @@ theorem covered_with (chk : Checked P T v) (senv : ServiceEnv L v (shapes v)) {s
       (∀ f, (step T v s x).outcome ≠ .fault f) ∧ Step.begins T s x = none ∧
         (step T v s x).state = s ∧
         ((∃ i c y, x = .query i c y) ∨ ∃ w, step T v s x = ⟨s, .refused w, [], []⟩) := by
-  obtain ⟨pv, hpv, hsome⟩ := hs
+  obtain ⟨⟨pv, hpv, hsome⟩, -⟩ := hs
   obtain ⟨vals, hvals⟩ := Option.isSome_iff_exists.1 hsome
   have hlen : vals.length = stateWidth v := by
     obtain ⟨_, -, h⟩ := bind_some.1 hvals
@@ -669,6 +672,8 @@ structure ReachedAt (L : Layout) (T : List TypeDecl) (P : List AnySite) (v : Ser
   supp : Step.StateSupp s
   keys : Step.KeysOk T s
   held : Step.invariants s = []
+  bounded : L.written.state s = true
+  inBounds : L.written.input x = true
   unsat : ∀ q : TypedScript, q.tys = stateTys v (shapes v) ++ inp.tys → L.datatypes? = some q.datatypes →
     q.tys.mapM L.srt? = some q.vars → Unsat L q → ∃ c ∈ q.script.asserts, ¬ Holds M c
 
@@ -684,7 +689,8 @@ with the request it names moved first (`covered_front`), which keeps those facts
 as it is and faults nowhere. -/
 theorem reached_kind (chk : Checked P T v) (senv : ServiceEnv L v (shapes v)) {s : State v}
     (hinv : Step.PendingInv P s) (hsupp : Step.StateSupp s) (hheld : Step.invariants s = []) (hkeys : Step.KeysOk T s)
-    (hs : Within L (shapes v) s) (x : Input v) {ivs : List Val} (hx : inputVals L chk.callerData x = some ivs) :
+    (hs : Within L (shapes v) s) (x : Input v) {ivs : List Val} (hx : inputVals L chk.callerData x = some ivs)
+    (hxb : L.written.input x = true) :
     (∃ inp ∈ proveInputs v (shapes v) senv.nT (stateWidth v), ∃ M, ReachedAt L T P v senv inp M (s.front x) x) ∨
       (∀ f, (step T v s x).outcome ≠ .fault f) ∧ Step.begins T s x = none ∧
         (step T v s x).state = s ∧
@@ -693,7 +699,7 @@ theorem reached_kind (chk : Checked P T v) (senv : ServiceEnv L v (shapes v)) {s
   simp only [List.append_nil] at hM hsel
   obtain ⟨hr, hm, -⟩ := Step.front_fields s x
   exact ⟨inp, hmem, M, hc, hS, hxd, hcase, Step.front_inv hinv x, Step.front_supp hsupp x, Step.KeysOk.congr T hkeys hm hr,
-    by rw [Step.front_invariants]; exact hheld,
+    by rw [Step.front_invariants]; exact hheld, by simpa [Written.state, hr, hm] using hs.2, hxb,
     fun q ht hd hv hu => hu.noModel_at ht hd hv M (fun n h => varSorted_of_sorted (hM n h)) hsel⟩
 
 /-- What an input kind's lines about the target `g` say, whichever verdict they read: its questions are built, each
@@ -710,7 +716,8 @@ the step fits the slots, a step its questions cover, from a state whose names ar
 are at the keys `instances` gives and whose invariants hold, does not fault with a fault `g` covers. -/
 theorem kind_fault (chk : Checked P T v) (senv : ServiceEnv L v (shapes v)) (g : FaultTarget) (f : Fault)
     (hf : g.covers f = true) {s : State v} (hinv : Step.PendingInv P s) (hsupp : Step.StateSupp s) (hkeys : Step.KeysOk T s)
-    (hheld : Step.invariants s = []) (x : Input v) (inp : SymInput v (shapes v) senv.nT)
+    (hheld : Step.invariants s = []) (hsb : L.written.state s = true) (x : Input v) (hxb : L.written.input x = true)
+    (inp : SymInput v (shapes v) senv.nT)
     (hq : FaultLine L T P v senv g (StepFits L T P v s x) inp) (hcov : Covered L T P v senv inp (s.front x) x) :
     (step T v s x).outcome ≠ .fault f := by
   obtain ⟨⟨gs, qs, hqs, htg⟩, a, ha, hor⟩ := hq
@@ -723,7 +730,8 @@ theorem kind_fault (chk : Checked P T v) (senv : ServiceEnv L v (shapes v)) (g :
   obtain ⟨hr, hm, -⟩ := Step.front_fields s x
   rw [← (Step.step_front (T := T) _ x).1]
   refine question_fault chk senv inp hqs ha hS (Step.front_inv hinv x) (Step.front_supp hsupp x)
-    (Step.KeysOk.congr T hkeys hm hr) (by rw [Step.front_invariants]; exact hheld) hxd hcase ?_ g f hf
+    (Step.KeysOk.congr T hkeys hm hr) (by rw [Step.front_invariants]; exact hheld) hxd hcase
+    (by simpa [Written.state, hr, hm] using hsb) hxb ?_ g f hf
     fun q hq' hg => hno q hq' (htg q hq' hg)
   rcases hor with hb | hfit
   · exact .inl (hb.noModel_at ((stepAsk_ok ha).tys) ((stepAsk_ok ha).dts)
@@ -747,13 +755,14 @@ reaches from an initial state whose invariants hold, faults with a fault `g` cov
 `hinit` it rests on. -/
 theorem line_within (chk : Checked P T v) (he : v.Equivariant) (senv : ServiceEnv L v (shapes v))
     (g : FaultTarget) (f : Fault) (hf : g.covers f = true) (hinit : Step.invariants (Step.State.init v) = [])
-    (is : List (Input v)) (hvalid : Step.ValidRun T (Step.State.init v) is) (x : Input v)
+    (is : List (Input v)) (hvalid : Step.ValidRun T (Step.State.init v) is)
+    (hsb : L.written.state (run T v (Step.State.init v) is).1 = true) (x : Input v) (hxb : L.written.input x = true)
     (inp : SymInput v (shapes v) senv.nT)
     (hq : FaultLine L T P v senv g (StepFits L T P v (run T v (Step.State.init v) is).1 x) inp)
     (hcov : Covered L T P v senv inp ((run T v (Step.State.init v) is).1.front x) x) :
     (step T v (run T v (Step.State.init v) is).1 x).outcome ≠ .fault f :=
   let ⟨hinv, hsupp, hkeys, hheld⟩ := run_state chk he hinit is hvalid
-  kind_fault chk senv g f hf hinv hsupp hkeys hheld x inp hq hcov
+  kind_fault chk senv g f hf hinv hsupp hkeys hheld hsb x hxb inp hq hcov
 
 /-- For `faultVerdict_within`: where every input kind's lines about the target `g` read proved, or within the bounds where the step fits the
 slots, no step of a run on valid inputs from an initial state whose invariants hold faults with a fault `g` covers,
@@ -764,12 +773,13 @@ theorem fault_sound (chk : Checked P T v) (he : v.Equivariant) (senv : ServiceEn
     (is : List (Input v)) (hvalid : Step.ValidRun T (Step.State.init v) is) (x : Input v)
     (hq : ∀ inp ∈ proveInputs v (shapes v) senv.nT (stateWidth v),
       FaultLine L T P v senv g (StepFits L T P v (run T v (Step.State.init v) is).1 x) inp)
-    (hs : Within L (shapes v) (run T v (Step.State.init v) is).1) (hx : (inputVals L chk.callerData x).isSome) :
+    (hs : Within L (shapes v) (run T v (Step.State.init v) is).1) (hx : (inputVals L chk.callerData x).isSome)
+    (hxb : L.written.input x = true) :
     (step T v (run T v (Step.State.init v) is).1 x).outcome ≠ .fault f := by
   obtain ⟨ivs, hivs⟩ := Option.isSome_iff_exists.1 hx
   obtain ⟨hinv, hsupp, hkeys, hheld⟩ := run_state chk he hinit is hvalid
   rcases covered_front chk senv hkeys hs x hivs with ⟨inp, hmem, hcov⟩ | h
-  · exact kind_fault chk senv g f hf hinv hsupp hkeys hheld x inp (hq inp hmem) hcov
+  · exact kind_fault chk senv g f hf hinv hsupp hkeys hheld hs.2 x hxb inp (hq inp hmem) hcov
   · exact h.1 f
 
 end

@@ -250,8 +250,8 @@ variable (L : Layout) (T : List TypeDecl) (P : List AnySite) (v : ServiceV) (sen
 
 /-- What one input kind adds to a step of an unrolled run from `S` with the selector `sel`, after the steps whose out
 lines show `shown`: the kind and the condition that it is the one taken (`picks`), the assertion that where it is taken
-its step from `S` holds with a well-formed input of valid names whose made ids are shown, stays within the bounds and
-meets `goal`, and the state its step leaves; or the gap of its encoding. -/
+its step from `S` holds with a well-formed input within the written bounds of valid names whose made ids are shown,
+stays within the bounds and meets `goal`, and the state its step leaves; or the gap of its encoding. -/
 def unrollKind (goal : StepGoal v senv.nT) (S : SymState v) (shown : List (Term × Term)) (sel : Term)
     (inp : SymInput v (shapes v) senv.nT) : Except (SymInput v (shapes v) senv.nT × EncodeGap) (KindPart v senv.nT) :=
   match encodeStep L T P v senv S inp, inp.validT L S.fresh, need (lacksDatas inp.dataTys) (inp.wf L) with
@@ -259,7 +259,8 @@ def unrollKind (goal : StepGoal v senv.nT) (S : SymState v) (shown : List (Term 
     let picks := selectsT sel ⟨inp, t⟩
     .ok ⟨⟨inp, t⟩, picks,
       .or (.not picks)
-        (andT wf (andT t.codes (andT t.sites (andT t.cond (andT (goal S inp t.out) (andT valid (inp.knownT L shown))))))),
+        (andT wf (andT (inputT L inp) (andT t.codes (andT t.sites (andT t.cond (andT (goal S inp t.out)
+          (andT valid (inp.knownT L shown)))))))),
       (t.out.after S inp).2⟩
   | .error r, _, _ | _, .error r, _ | _, _, .error r => .error (inp, r)
 

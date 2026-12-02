@@ -1,1 +1,3 @@
 prove m
+prove same_type_bounds
+prove capture_bound

@@ -264,30 +264,38 @@ def Var.isHere {Γ : List Ty} {t : Ty} : Var Γ t → Bool
 section
 variable {G : List Ty}
 
-/-- The label of the field the expression reads off the innermost variable, where it is written `x.label`. -/
-def Expr.fieldOfHere? {Γ : List Ty} {t : Ty} : Expr G Γ t → Option String
-  | .field label _ _ (.var x) => if x.isHere then some label else none
+/-- The label and index of the field the expression reads off the innermost variable, where it is written
+`x.label`. -/
+def Expr.fieldOfHere? {Γ : List Ty} {t : Ty} : Expr G Γ t → Option (String × Nat)
+  | .field label k _ (.var x) => if x.isHere then some (label, k) else none
   | _ => none
 
-/-- The label of the field a function returns of its argument, where it is written `fn(r) { r.label }`, or names a
-global so written, by the table `tbl` of each global's label (innermost first). -/
-def Expr.projection? (tbl : List (Option String)) {Γ : List Ty} {t : Ty} : Expr G Γ t → Option String
+/-- The label and index of the field a function returns of its argument, where it is written `fn(r) { r.label }`, or
+names a global so written, by the table `tbl` of each global's field (innermost first). -/
+def Expr.projection? (tbl : List (Option (String × Nat))) {Γ : List Ty} {t : Ty} : Expr G Γ t → Option (String × Nat)
   | .lam body => body.fieldOfHere?
   | .global v => (tbl[v.idx]?).join
   | _ => none
 
 end
 
-/-- The label of the field each global returns of its argument, innermost first (`Expr.projection?`). -/
-def Defs.projections : {G : List Ty} → Defs G → List (Option String)
+/-- The field each global returns of its argument, innermost first (`Expr.projection?`). -/
+def Defs.projections : {G : List Ty} → Defs G → List (Option (String × Nat))
   | [], .nil => []
   | _ :: _, .snoc defs _ body => body.projection? defs.projections :: defs.projections
 
-/-- The field of the records a bound's collection is: its function's source, which must be a field projection, as a
-handle's name must be a literal (`Illegal.handleName`), so the field is known without running the function. -/
-def CollectionV.reads {r : Ty} : CollectionV r → Option String
+/-- The field of the records a bound's collection is, by label and index: its function's source, which must be a
+field projection, as a handle's name must be a literal (`Illegal.handleName`), so the field is known without running
+the function. -/
+def CollectionV.projects {r : Ty} : CollectionV r → Option (String × Nat)
   | .table _ _ f | .bag _ f | .list _ f => f.source.body.projection? f.source.defs.projections
   | .instances .. => none
+
+/-- The label of the field of the records a bound's collection is (`CollectionV.projects`). -/
+def CollectionV.reads {r : Ty} (c : CollectionV r) : Option String := c.projects.map (·.1)
+
+/-- The index of the field of the records a bound's collection is, in every variant (`CollectionV.projects`). -/
+def CollectionV.field? {r : Ty} (c : CollectionV r) : Option Nat := c.projects.map (·.2)
 
 /-- The collection as messages name it: its field, where its function reads one, or its machine. -/
 def CollectionV.text {r : Ty} : CollectionV r → Option String

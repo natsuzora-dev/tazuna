@@ -217,9 +217,10 @@ def stepSlots (v : ServiceV) (b : BoundsV v.records) (lits caps : List (Ty × Na
 abbrev stepCount (v : ServiceV) (b : BoundsV v.records) (lits caps : List (Ty × Nat)) (t : Ty) : Nat :=
   (stepSlots v b lits caps t).1
 
-/-- The layout of the service's scripts within the bounds `b`: the datatypes of the types with sorts. -/
+/-- The layout of the service's scripts within the bounds `b`: the datatypes of the types with sorts, and the written
+bounds. -/
 def Layout.ofService (v : ServiceV) (b : BoundsV v.records) : Layout :=
-  Layout.addTys (stepCount v b (reachLits v) (reachCaps v)) (Layout.kindsOf v)
+  Layout.addTys (stepCount v b (reachLits v) (reachCaps v)) { Layout.kindsOf v with written := b.written }
     ((stepTys v ++ reachTys v b ++ useTys v (Layout.kindsOf v)).filter Ty.sortable)
 
 theorem hasWiths_mem {L : Layout} {D : Dsl → List Ty → Prop} : {ts : List Ty} → Layout.HasWiths L D ts →
@@ -347,7 +348,8 @@ theorem ofService_count (v : ServiceV) (b : BoundsV v.records) {t : Ty}
     (hf : ((Layout.ofService v b).find? t).isSome = true) :
     (Layout.ofService v b).count t =
       Layout.effectSlots (stepCount v b (reachLits v) (reachCaps v)) (Layout.kindsOf v) t := by
-  have hS : NoSlots (Layout.effectSlots (stepCount v b (reachLits v) (reachCaps v)) (Layout.kindsOf v)) := by
+  have hS : NoSlots (Layout.effectSlots (stepCount v b (reachLits v) (reachCaps v))
+      { Layout.kindsOf v with written := b.written }) := by
     intro t hb hl ht
     cases t with
     | bag u => exact absurd rfl (hb u)

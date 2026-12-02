@@ -278,7 +278,7 @@ of `p`'s type: the request's `on_answer` source and its application to the answe
 its application to the input and the answer, and, where those rules hold, the events' applications in turn on the
 state without the request (`eventsFit`) and the step's end (`finishFits`). An answer of another type applies
 nothing. -/
-def answerFits (S : Ty → Nat) (T : List TypeDecl) (shs : List (PendingShape v.event)) (s : State v)
+def answerFits (S : Ty → Nat) (w : Written) (T : List TypeDecl) (shs : List (PendingShape v.event)) (s : State v)
     (p : Step.Pending v.event) (to : Nat) (a : (t : Ty) × t.den0) : Prop :=
   match Ty.same a.1 (answerTy p.request.output p.request.rejection) with
   | none => True
@@ -288,7 +288,7 @@ def answerFits (S : Ty → Nat) (T : List TypeDecl) (shs : List (PendingShape v.
       ensuresFits S p.request.ensures.get? p.request.value (h ▸ a.2) ∧
       (Step.broken (p.request.holds (h ▸ a.2)) = [] →
         eventsFit S T { s with pending := s.pending.filter (·.id != to) } evs ∧
-          finishFits S T shs (Step.applyEvents T { state := { s with pending := s.pending.filter (·.id != to) } } evs))
+          finishFits S w T shs (Step.applyEvents T { state := { s with pending := s.pending.filter (·.id != to) } } evs))
 
 end
 
@@ -329,7 +329,7 @@ theorem answer_encode {P : List AnySite} (chk : Checked P T v)
       .ok ⟨o, cond⟩) (hcfx : SitesFit L P v) :
     let r := step T v s (.answer to ⟨_, value⟩)
     (Holds M cond ↔ (Holds M o.hit →
-      ∀ p, s.pending.find? (·.id == to) = some p → answerFits L.count T shs s p to ⟨_, value⟩)) ∧
+      ∀ p, s.pending.find? (·.id == to) = some p → answerFits L.count L.written T shs s p to ⟨_, value⟩)) ∧
     (Holds M cond → Holds M o.hit → o.Rel M L T shs s to r ∧
       ∀ p, s.pending.find? (·.id == to) = some p →
         ∀ h : answerTy sh.output sh.rejection = answerTy p.request.output p.request.rejection,
@@ -504,11 +504,11 @@ theorem answer_encode {P : List AnySite} (chk : Checked P T v)
   let s' : State v := { s with pending := s.pending.filter (·.id != to) }
   have hinv' : Step.PendingInv P s' := hsinv.filterPending _
   refine ⟨?_, fun hc => ?_⟩
-  · have hdom : (∀ p, s.pending.find? (·.id == to) = some p → answerFits L.count T (sh0 :: rest) s p to ⟨_, value⟩) ↔
-        answerFits L.count T (sh0 :: rest) s (sh.pending to (f0, f1, f2, f3, ())) to ⟨_, value⟩ :=
+  · have hdom : (∀ p, s.pending.find? (·.id == to) = some p → answerFits L.count L.written T (sh0 :: rest) s p to ⟨_, value⟩) ↔
+        answerFits L.count L.written T (sh0 :: rest) s (sh.pending to (f0, f1, f2, f3, ())) to ⟨_, value⟩ :=
       ⟨fun h => h _ hfind, fun h p hp => by rw [hfind] at hp; cases hp; exact h⟩
     rw [hdom]
-    show _ ↔ answerFits L.count T (sh0 :: rest) s (sh.pending to (f0, f1, f2, f3, ())) to
+    show _ ↔ answerFits L.count L.written T (sh0 :: rest) s (sh.pending to (f0, f1, f2, f3, ())) to
       ⟨answerTy (sh.pending to (f0, f1, f2, f3, ())).request.output (sh.pending to (f0, f1, f2, f3, ())).request.rejection,
         value⟩
     simp only [answerFits, Ty_same_rfl]
@@ -519,7 +519,7 @@ theorem answer_encode {P : List AnySite} (chk : Checked P T v)
         (Step.broken (ensuresRules (sh.ensures.fn (Ty.down _ hd2 f2)).get? (Ty.down _ hd1 f1) value) = [] →
           eventsFit L.count T { s with pending := s.pending.filter (·.id != to) }
               ((sh.onAnswer.fn (Ty.down _ hd3 f3)).fn (value, ())) ∧
-            finishFits L.count T (sh0 :: rest) (Step.applyEvents T
+            finishFits L.count L.written T (sh0 :: rest) (Step.applyEvents T
               { state := { s with pending := s.pending.filter (·.id != to) } }
               ((sh.onAnswer.fn (Ty.down _ hd3 f3)).fn (value, ()))))) := by
       intro hc1 hc2 hc3
@@ -534,7 +534,7 @@ theorem answer_encode {P : List AnySite} (chk : Checked P T v)
       let sA := (Step.reactAll T s' evL).1
       have e4 : Holds M c4 ↔ eventsFit L.count T s' evL :=
         (events_encode chk hshs hshp happ hca senv _ svl hSl _ hhl s' hR.now hR.records hR.machines h12).1
-      have ef : Holds M c4 → (Holds M cf ↔ finishFits L.count T (sh0 :: rest) (Step.applyEvents T { state := s' } evL)) :=
+      have ef : Holds M c4 → (Holds M cf ↔ finishFits L.count L.written T (sh0 :: rest) (Step.applyEvents T { state := s' } evL)) :=
         fun hc4 => (finish_encode chk hshs hshp happ hca hinv hci senv s
           { state := s' } rfl hinv' hR.now hrem (loop_acc (T := T) chk hshs hshp happ hca senv
             { state := s' } hR.now hSl hhl hR.records hR.machines hR.nextId (q := .int 0) (q0 := 0) rfl hR.fresh h12 hc4) (applyEvents_ok chk.reach _ rfl hinv' _) J hJl hJr

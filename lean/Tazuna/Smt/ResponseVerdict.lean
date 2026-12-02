@@ -143,7 +143,7 @@ theorem resp_line_within (chk : Checked P T v) (he : v.Equivariant) (senv : Serv
     (hvalid : Step.ValidRun T (Step.State.init v) is) (x : Input v) (inp : SymInput v (shapes v) senv.nT)
     (hq : RespLine L T P senv resp inp)
     (halone : KindAlone L T P senv inp ((run T v (Step.State.init v) is).1.front x) x)
-    (hW : Within L (shapes v) (run T v (Step.State.init v) is).1)
+    (hW : Within L (shapes v) (run T v (Step.State.init v) is).1) (hxb : L.written.input x = true)
     (hx : (inputVals L chk.callerData x).isSome ∨
       step T v (run T v (Step.State.init v) is).1 x = ⟨(run T v (Step.State.init v) is).1, .refused .unmatched, [], []⟩)
     (hfit : StepFits L T P v (run T v (Step.State.init v) is).1 x ∨ BoundLine L T P v senv False inp)
@@ -152,7 +152,7 @@ theorem resp_line_within (chk : Checked P T v) (he : v.Equivariant) (senv : Serv
     resp.Keeps T (instFitsAt L.count v.machines) (fun tr => (embedV L v.event (Ty.up _ v.event_data tr)).isSome)
       (run T v (Step.State.init v) is).1 x :=
   let ⟨hinv, hsupp, hkeys, hheld⟩ := run_state chk he hinit is hvalid
-  state_keeps chk senv (fun inp' hm hc => halone inp' hm hc ▸ hq) hinv hsupp hheld hkeys hW hx
+  state_keeps chk senv (fun inp' hm hc => halone inp' hm hc ▸ hq) hinv hsupp hheld hkeys hW hxb hx
     (hfit.imp_right fun h inp' hm hc => halone inp' hm hc ▸ h) (hrf.imp_right fun h inp' hm hc => halone inp' hm hc ▸ h)
 
 /-- Behind one input kind's proved response line: where every input kind's bound question has no model and every
@@ -166,30 +166,31 @@ theorem resp_line_proved (chk : Checked P T v) (he : v.Equivariant) (senv : Serv
     (hb : ∀ inp ∈ proveInputs v (shapes v) senv.nT (stateWidth v), BoundLine L T P v senv False inp)
     (inp : SymInput v (shapes v) senv.nT) (hq : RespLine L T P senv resp inp)
     (hrb : RespBoundUnsat L T P senv resp inp) (is : List (Input v))
-    (hvalid : Step.ValidRun T (Step.State.init v) is) :
+    (hvalid : Step.ValidRun T (Step.State.init v) is) (hib : ∀ y ∈ is, L.written.input y = true) :
     Within L (shapes v) (run T v (Step.State.init v) is).1 ∧
-      ∀ x, KindAlone L T P senv inp ((run T v (Step.State.init v) is).1.front x) x →
+      ∀ x, L.written.input x = true → KindAlone L T P senv inp ((run T v (Step.State.init v) is).1.front x) x →
         resp.Keeps T (instFitsAt L.count v.machines) (fun tr => (embedV L v.event (Ty.up _ v.event_data tr)).isSome)
           (run T v (Step.State.init v) is).1 x := by
   obtain ⟨hinv, hsupp, hkeys, hheld⟩ := run_state chk he hinit is hvalid
-  have hW := run_within chk he senv hin hb hinit h0 is hvalid
-  exact ⟨hW, fun x halone => state_keeps chk senv (fun inp' hm hc => halone inp' hm hc ▸ hq) hinv hsupp hheld hkeys
-    hW (inputs_fit chk hin hW x) (.inr fun inp' hm _ => hb inp' hm) (.inr fun inp' hm hc => halone inp' hm hc ▸ hrb)⟩
+  have hW := run_within chk he senv hin hb hinit h0 is hvalid hib
+  exact ⟨hW, fun x hxb halone => state_keeps chk senv (fun inp' hm hc => halone inp' hm hc ▸ hq) hinv hsupp hheld hkeys
+    hW hxb (inputs_fit chk hin hW x hxb) (.inr fun inp' hm _ => hb inp' hm) (.inr fun inp' hm hc => halone inp' hm hc ▸ hrb)⟩
 
 /-- Behind a proved response (Target.final's proved): where `responseVerdict` reads the response as proved from
 statuses that read the service's questions, with `inputsFit` and `initFits` the fit it reads, no run on valid inputs
-from an initial state whose invariants hold violates the response, at any length (`response_holds`). -/
+within the written bounds from an initial state whose invariants hold violates the response, at any length
+(`response_holds`). -/
 theorem responseVerdict_proved (chk : Checked P T v) (he : v.Equivariant) {resp : ResponseV v.records v.event}
     {rs : List (SymInput v (shapes v) senv.nT × RespStatus)}
     {ks : List (SymInput v (shapes v) senv.nT × Option KindStatus)} (hk : StatusesRead L T P v senv ks)
     (hr : RespStatusesRead L T P v senv resp rs)
     (h : responseVerdict (rs.map (·.2)) (inputsFit L v && initFits L v) (ks.map (·.2)) = .proved)
     (hinit : Step.invariants (Step.State.init v) = []) (xs : List (Input v))
-    (hvalid : Step.ValidRun T (Step.State.init v) xs) :
+    (hvalid : Step.ValidRun T (Step.State.init v) xs) (hib : ∀ y ∈ xs, L.written.input y = true) :
     ¬ resp.Violated ((run T v (Step.State.init v) xs).2.map Result.moment) := by
   obtain ⟨hfits, hb, hrb⟩ := responseVerdict_proved_lines hk hr h
   simp only [Bool.and_eq_true] at hfits
-  exact response_holds chk he senv (responseVerdict_lines hr (.inl h)) hrb hb hinit hfits.2 hfits.1 xs hvalid
+  exact response_holds chk he senv (responseVerdict_lines hr (.inl h)) hrb hb hinit hfits.2 hfits.1 xs hvalid hib
 
 /-- Behind a response within the bounds (Target.final's within the bounds): where `responseVerdict` reads the
 response as proved or within the bounds from statuses that read the service's questions about it, no run on valid

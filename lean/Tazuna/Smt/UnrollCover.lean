@@ -597,10 +597,11 @@ noncomputable def stepVals (n i b : Nat) (x : Input v) : List Val :=
   .int (x.kind.pick : Int) :: (placeKinds (unrollKinds v (shapes v) n (i != 0)) (b + 1)).1.flatMap (kindVals L hc x)
 
 /-- The step from `s` on `x` after out lines that showed `seen` is one an unrolled step can take: the input's values
-fit the slots, the step stays within the bounds, the input is valid and carries only ids from outside or shown
-(`Input.Shown`), and the step takes place (neither faults nor is refused). -/
+fit the slots and the written bounds, the step stays within the bounds, the input is valid and carries only ids from
+outside or shown (`Input.Shown`), and the step takes place (neither faults nor is refused). -/
 def RunStep (seen : List IdV) (s : State v) (x : Input v) : Prop :=
-  (unrollVals L hc x).isSome ∧ StepFits L T P v s x ∧ x.Shown T seen s ∧ (step T v s x).outcome.taken = true
+  (unrollVals L hc x).isSome ∧ L.written.input x = true ∧ StepFits L T P v s x ∧ x.Shown T seen s ∧
+    (step T v s x).outcome.taken = true
 
 end
 
@@ -624,7 +625,8 @@ theorem unrollOne_covers (hL : SortedLayout L) (goal : StepGoal v senv.nT) (S : 
     (hinv : Step.PendingInv P s) (h0 : i = 0 → s.pending = []) (hs : IdsExact M L shown seen)
     (hsrt : ∀ t ∈ (unrollOne L T P v senv goal S shown i b f).tys, (L.srt? t).isSome = true)
     (hnr : (unrollOne L T P v senv goal S shown i b f).gaps = []) {x : Input v}
-    (hvs : (unrollVals L chk.callerData x).isSome) (hfit : StepFits L T P v s x) (hsh : x.Shown T seen s)
+    (hvs : (unrollVals L chk.callerData x).isSome) (hxb : L.written.input x = true) (hfit : StepFits L T P v s x)
+    (hsh : x.Shown T seen s)
     (hnu : ∀ w, (step T v s x).outcome ≠ .refused w)
     (hgoal : ∀ inp t, inp.decode M L chk.callerData = some x → encodeStep L T P v senv S inp = .ok t →
       t.out.Rel M L T (shapes v) s x (step T v s x) → Holds M (goal S inp t.out))
@@ -714,7 +716,7 @@ theorem unrollOne_covers (hL : SortedLayout L) (goal : StepGoal v senv.nT) (S : 
       have hvalid := valid_of_isOf hc hL hpk' c hvs' hv hio hs' hval hR.fresh hvt
       have hknown := known_of_isOf hc T hpk' c hvs' hv hio hs hkn
       simp only [holds_andT]
-      exact ⟨SymInput.wf_of_decode hwf hdec, hcodes, hsites, hcond, hokH, hvalid, hknown⟩
+      exact ⟨SymInput.wf_of_decode hwf hdec, (inputT_iff hdec).2 hxb, hcodes, hsites, hcond, hokH, hvalid, hknown⟩
     · exact .inl hpk
   have hpickEq : ∀ inp : SymInput v (shapes v) senv.nT, inp.kind = x.kind →
       Holds M (.eq (.var b) (.int inp.kind.pick)) :=
@@ -832,17 +834,17 @@ def runSeen : List IdV → State v → List (Input v) → List IdV
   | seen, _, [] => seen
   | seen, s, x :: xs => runSeen (seen ++ (step T v s x).shownIds T) (step T v s x).state xs
 
-/-- Every step of the run is within the bounds: its input's values fit them and the step stays within them. The part of
-`RunStep` that is the bounds; the rest is what `Step.Assumption.ofRuns` names. -/
+/-- Every step of the run is within the bounds: its input's values fit them and the written bounds, and the step stays
+within them. The part of `RunStep` that is the bounds; the rest is what `Step.Assumption.ofRuns` names. -/
 abbrev RunIn : State v → List (Input v) → Prop :=
-  Step.EachStep T fun s x => (unrollVals L hc x).isSome ∧ StepFits L T P v s x
+  Step.EachStep T fun s x => (unrollVals L hc x).isSome ∧ L.written.input x = true ∧ StepFits L T P v s x
 
 /-- A run within the bounds whose inputs `Step.ShownRun` allows after `seen`, with no step faulting, is one an unrolled
 run can take. -/
 theorem runFits_shown : (seen : List IdV) → (s : State v) → (xs : List (Input v)) → RunIn L T P v hc s xs →
     Step.ShownRun T seen s xs → Step.TakenRun T s xs → RunFits L T P v hc seen s xs
   | _, _, [], _, _, _ => trivial
-  | _, _, _ :: xs, ⟨hin, hins⟩, ⟨hx, hxs⟩, hn => ⟨⟨hin.1, hin.2, hx, hn.1⟩, runFits_shown _ _ xs hins hxs hn.2⟩
+  | _, _, _ :: xs, ⟨hin, hins⟩, ⟨hx, hxs⟩, hn => ⟨⟨hin.1, hin.2.1, hin.2.2, hx, hn.1⟩, runFits_shown _ _ xs hins hxs hn.2⟩
 
 /-- A run within the bounds on which `Step.Assumption.ofRuns` holds is one an unrolled run can take. -/
 theorem runFits_of (s : State v) (xs : List (Input v)) (hin : RunIn L T P v hc s xs)
@@ -959,9 +961,9 @@ theorem unrollSteps_covers (hL : SortedLayout L) : (xs : List (Input v)) → (fs
       exact List.getElem_append_left h
     have hsrt1 : ∀ t ∈ (unrollOne L T P v senv .taken S shown i b f).tys, (L.srt? t).isSome = true := by
       rw [ho]; exact fun t ht => hsrt t (List.mem_append_left _ ht)
-    obtain ⟨hvs, hfit1, hsh, hno⟩ := hfit
+    obtain ⟨hvs, hxb, hfit1, hsh, hno⟩ := hfit
     have hc1 := unrollOne_covers chk senv hL .taken S shown i b f hR hinv h0 hs hsrt1
-      (by rw [ho]; exact (List.append_eq_nil_iff.1 hnr).1) hvs hfit1 hsh (fun _ h => by rw [h] at hno; cases hno)
+      (by rw [ho]; exact (List.append_eq_nil_iff.1 hnr).1) hvs hxb hfit1 hsh (fun _ h => by rw [h] at hno; cases hno)
       (fun _ _ hdec _ hrel => (after_rel hR hdec hrel).1.2 hno) hf hvars1
     have hat := unrollOne_at chk senv hL S shown i b f hR hinv hs hsrt1 hc1.1 hc1.2
     rw [ho] at hc1 hat

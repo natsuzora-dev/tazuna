@@ -678,7 +678,7 @@ theorem clock_encode {P : List AnySite} (chk : Checked P T v)
     (Holds M cond ↔ (s.now ≤ time →
       clockFit L.count { s with now := time } t ∧
       ∀ s' effs, Step.fire { s with now := time } t = some (s', effs) →
-        finishFits L.count T shs (Step.start { state := s' } effs))) ∧
+        finishFits L.count L.written T shs (Step.start { state := s' } effs))) ∧
     (Holds M cond → o.Rel M L T shs s time r) ∧
     (Holds M cond → ¬ time < s.now → ∀ s' effs,
       Step.fire { s with now := time } t = some (s', effs) →

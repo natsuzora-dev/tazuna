@@ -163,12 +163,13 @@ theorem within_fits (chk : Checked P T v) (senv : ServiceEnv L v (shapes v))
     (hasks : ∀ inp ∈ stepInputs v (shapes v) senv.nT (stateWidth v), ∃ a, stepAsk L T P v senv inp = .ok a)
     {s : State v} (hinv : Step.PendingInv P s) (hsupp : Step.StateSupp s) (hheld : Step.invariants s = [])
     (hkeys : Step.KeysOk T s) (hW : Within L (shapes v) s) {x : Input v} (hx : (inputVals L chk.callerData x).isSome)
-    (hfit : StepFits L T P v s x) : Within L (shapes v) (step T v s x).state := by
+    (hxb : L.written.input x = true) (hfit : StepFits L T P v s x) : Within L (shapes v) (step T v s x).state := by
   obtain ⟨ivs, hivs⟩ := Option.isSome_iff_exists.1 hx
   rcases covered chk senv hkeys hW x hivs with ⟨inp, hmem, hc, M, hM, hsel, hS, hxd, hcase, -⟩ | h
   · simp only [List.append_nil] at hM hsel
     obtain ⟨a, ha⟩ := hasks inp hmem
-    exact within_stepRel chk.embeddable (stepAsk_step chk senv ha hS hinv hsupp hkeys hheld hxd hcase (.inr hfit)).2.2.2
+    exact within_stepRel chk.embeddable (stepAsk_step chk senv ha hS hinv hsupp hkeys hheld hxd hcase hW.2 hxb
+      (.inr hfit)).2.2.2
       hW
   · rw [h.2.2.1]; exact hW
 
@@ -191,7 +192,7 @@ theorem within_runIn (chk : Checked P T v) (he : v.Equivariant) (senv : ServiceE
     intro s hinv hsupp hheld hkeys ⟨hx, hxs⟩ ⟨⟨hvals, hfit⟩, hins⟩ hW
     exact ih _ (step_inv T chk.reach s hinv x) (Step.step_supp T he hsupp hinv.below x hx) (step_invariants T s x hheld)
       (step_keys T s hkeys x) hxs hins
-      (within_fits chk senv hasks hinv hsupp hheld hkeys hW (inputVals_isSome hvals) hfit)
+      (within_fits chk senv hasks hinv hsupp hheld hkeys hW (inputVals_isSome hvals) hfit.1 hfit.2)
 
 theorem SymInput.kind_of_decode {shs : List (PendingShape v.event)} {n : Nat} {M : Model}
     {hc : v.caller.isData = true} {inp : SymInput v shs n} {x : Input v} (h : inp.decode M L hc = some x) :
