@@ -14,20 +14,38 @@ namespace Tazuna.Smt
 
 open Tazuna.Ir
 
+/-- The bound of the spec a type's slots come from, as a bounds line names it. -/
+inductive SlotSource where
+  | tables
+  | othersAtMost
+  | longestLiteral
+
+def SlotSource.name : SlotSource → String
+  | .tables => "tables"
+  | .othersAtMost => "othersAtMost"
+  | .longestLiteral => "longestLiteral"
+
+/-- The larger of two slot counts with the bound it comes from, the first on a tie. -/
+def SlotSource.max (a b : Nat × SlotSource) : Nat × SlotSource := if a.1 < b.1 then b else a
+
+theorem SlotSource.max_fst (a b : Nat × SlotSource) : (SlotSource.max a b).1 = Max.max a.1 b.1 := by
+  simp only [SlotSource.max]; split <;> omega
+
 section
 variable {r : Ty}
 
 /-- Whether a table bound bounds tables of type `t`. -/
 def _root_.Tazuna.Ir.TableBoundV.bounds (c : TableBoundV r) (t : Ty) : Bool := (Ty.same (.table c.key c.value) t).isSome
 
-/-- The slots of each bag and table type: a table type the largest `at_most` among its table bounds, and a bag, or a table
-no table bound covers, `others_at_most`. Literals can give a collection more (`listSlots`). -/
-def boundSlots (b : BoundsV r) : Ty → Nat
+/-- The slots of each bag and table type with the bound they come from: a table type the largest `at_most` among its
+table bounds, and a bag, or a table no table bound covers, `others_at_most`. Literals can give a collection more
+(`listSlots`). -/
+def boundSlots (b : BoundsV r) : Ty → Nat × SlotSource
   | .table k v => match b.tables.filter (·.bounds (.table k v)) with
-    | [] => b.othersAtMostNat
-    | cs => cs.foldl (fun m c => max m c.atMostNat) 0
-  | .bag _ => b.othersAtMostNat
-  | _ => 0
+    | [] => (b.othersAtMostNat, .othersAtMost)
+    | cs => (cs.foldl (fun m c => max m c.atMostNat) 0, .tables)
+  | .bag _ => (b.othersAtMostNat, .othersAtMost)
+  | _ => (0, .othersAtMost)
 
 /-- The records are within every table bound: each one's table holds at most `at_most` records. -/
 def within (cs : List (TableBoundV r)) (x : r.den0) : Bool :=
@@ -48,7 +66,7 @@ theorem foldl_max_ge {α : Type} (g : α → Nat) : (xs : List α) → (m : Nat)
 
 /-- Every table a table bound covers fits its type's slots. -/
 theorem atMost_le_slots {r : Ty} (b : BoundsV r) (c : TableBoundV r) (hc : c ∈ b.tables) :
-    c.atMostNat ≤ boundSlots b (.table c.key c.value) := by
+    c.atMostNat ≤ (boundSlots b (.table c.key c.value)).1 := by
   have hm : c ∈ b.tables.filter (·.bounds (.table c.key c.value)) :=
     List.mem_filter.2 ⟨hc, by simp [TableBoundV.bounds, Ty_same_self]⟩
   simp only [boundSlots]

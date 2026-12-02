@@ -189,23 +189,6 @@ def heldTys (v : ServiceV) : List Ty :=
 def _root_.Tazuna.Ir.ServiceV.holds (v : ServiceV) (t : Ty) : Bool :=
   (Ty.collectionsOf (heldTys v)).any fun u => (Ty.same u t).isSome
 
-/-- The bound of the spec a type's slots come from, as a bounds line names it. -/
-inductive SlotSource where
-  | tables
-  | othersAtMost
-  | longestLiteral
-
-def SlotSource.name : SlotSource → String
-  | .tables => "tables"
-  | .othersAtMost => "othersAtMost"
-  | .longestLiteral => "longestLiteral"
-
-/-- The larger of two slot counts with the bound it comes from, the first on a tie. -/
-def SlotSource.max (a b : Nat × SlotSource) : Nat × SlotSource := if a.1 < b.1 then b else a
-
-theorem SlotSource.max_fst (a b : Nat × SlotSource) : (SlotSource.max a b).1 = Max.max a.1 b.1 := by
-  simp only [SlotSource.max]; split <;> omega
-
 /-- The slots of a type with the bound they come from: its bound's (`tables` where a table bound covers the table, else
 `others_at_most`); a list a held value can hold (`heldTys`) `others_at_most`, any other list none; for a machine's
 instance table at least its instances bag's (`others_at_most`, or a longer literal of the keys), as it holds an
@@ -214,13 +197,12 @@ type shares its datatype. -/
 def stepSlots (v : ServiceV) (b : BoundsV v.records) (lits : List (Ty × Nat)) (t : Ty) : Nat × SlotSource :=
   let bound : Nat × SlotSource := match t with
     | .table k w =>
-      let own := (boundSlots b (.table k w),
-        if b.tables.any (·.bounds (.table k w)) then SlotSource.tables else .othersAtMost)
+      let own := boundSlots b (.table k w)
       if v.machines.any (fun m => (Ty.same m.table (.table k w)).isSome) then
         SlotSource.max (SlotSource.max own (b.othersAtMostNat, .othersAtMost)) (longestLit lits (.bag k), .longestLiteral)
       else own
     | .list a => if v.holds (.list a) then (b.othersAtMostNat, .othersAtMost) else (0, .longestLiteral)
-    | t => (boundSlots b t, .othersAtMost)
+    | t => boundSlots b t
   SlotSource.max bound (longestLit lits t, .longestLiteral)
 
 /-- The slot count of each type in the service's layout (`stepSlots`). -/
@@ -367,8 +349,8 @@ theorem ofService_count (v : ServiceV) (b : BoundsV v.records) {t : Ty}
   exact count_of_slotted (slotted_addTys hS (And.intro (fun p hp => nomatch hp) ⟨rfl, rfl⟩) _) hf
 
 theorem stepCount_table_ge (v : ServiceV) (b : BoundsV v.records) (lits : List (Ty × Nat)) (k w : Ty) :
-    boundSlots b (.table k w) ≤ stepCount v b lits (.table k w) := by
-  simp only [stepCount, stepSlots, SlotSource.max_fst]; split <;> simp only [SlotSource.max_fst] <;> omega
+    (boundSlots b (.table k w)).1 ≤ stepCount v b lits (.table k w) := by
+  simp only [stepCount, stepSlots, SlotSource.max_fst]; split <;> (try simp only [SlotSource.max_fst]) <;> omega
 
 /-- A machine's instance table has at least the slots of its instances bag. -/
 theorem stepCount_instances (v : ServiceV) (b : BoundsV v.records) (lits : List (Ty × Nat)) {k w : Ty}
