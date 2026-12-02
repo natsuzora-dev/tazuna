@@ -501,17 +501,18 @@ theorem decode_event {shs : List (PendingShape v.event)} {n : Nat} {hc : v.calle
   exact ⟨_, rfl, by simpa [Ty.up_down] using decode_rel _ _ _ h1⟩
 
 /-- What a clock line's timer term says of the timer it decodes to: the machine it names, and the key's value. -/
-def TimerDen (M : Model) (L : Layout) (v : ServiceV) : Option (Fin v.machines.length × Term) → Option (TimerRef v) → Prop
+def TimerDen (M : Model) (L : Layout) {r e : Ty} (ms : List (MachineV r e)) :
+    Option (Fin ms.length × Term) → Option (TimerAt ms) → Prop
   | none, none => True
   | some (j, k), some t => j = t.machine ∧
-      RelV L (v.machines.get t.machine).key (Ty.up _ (v.machines.get t.machine).key_data t.key) (k.denote M)
+      RelV L (ms.get t.machine).key (Ty.up _ (ms.get t.machine).key_data t.key) (k.denote M)
   | _, _ => False
 
 /-- `decode_run` for a clock line's input. -/
 theorem decode_clock {shs : List (PendingShape v.event)} {n : Nat} {hc : v.caller.isData = true} {st : Term}
     {tm : Option (Fin v.machines.length × Term)} {x : Input v}
     (h : (SymInput.clock (shs := shs) (slots := n) st tm).decode M L hc = some x) :
-    ∃ time t, x = .clock time t ∧ st.denote M = .int time ∧ TimerDen M L v tm t := by
+    ∃ time t, x = .clock time t ∧ st.denote M = .int time ∧ TimerDen M L v.machines tm t := by
   cases tm with
   | none =>
     obtain ⟨t, h1, rfl⟩ := map_some.1 h

@@ -449,50 +449,35 @@ theorem fireKey_ren {m : MachineV r e} (hm : m.Equi) {records records' : r.den0}
       | some hx => exact .some ⟨⟨hi, hx.1⟩, hx.2⟩
   | [], _ :: _, h | _ :: _, [], h => h.elim
 
-/-- Selections related by `R`: each machine names related keys, or none. -/
-def SelRen (R : PartialBijection) : {ms : List (MachineV r e)} → Selection ms → Selection ms → Prop
-  | _, .nil, .nil => True
-  | m :: _, .cons k ks, .cons k' ks' => Option.Rel (Ty.rel0 R m.key) k k' ∧ SelRen R ks ks'
-
-theorem selNone_ren {R : PartialBijection} : (ms : List (MachineV r e)) → SelRen R (Selection.none ms) (Selection.none ms)
-  | [] => trivial
-  | _ :: ms => ⟨.none, selNone_ren ms⟩
-
-theorem selAt_ren {R : PartialBijection} : (ms : List (MachineV r e)) → (j : Fin ms.length) → {k k' : (ms.get j).key.den0} →
-    Ty.rel0 R _ k k' → SelRen R (Selection.at j k) (Selection.at j k')
-  | [], j, _, _, _ => j.elim0
-  | _ :: ms, ⟨0, _⟩, _, _, hk => ⟨.some hk, selNone_ren ms⟩
-  | _ :: ms, ⟨j + 1, h⟩, _, _, hk => ⟨.none, selAt_ren ms ⟨j, Nat.lt_of_succ_lt_succ h⟩ hk⟩
-
-theorem fireSel_ren {records records' : r.den0} (hrec : Ty.rel0 R.ctr r records records')
+theorem fireAt_ren {records records' : r.den0} (hrec : Ty.rel0 R.ctr r records records')
     {now now' : Int} (hnow : R.ctr.point .ms now now') :
-    {ms : List (MachineV r e)} → (∀ m ∈ ms, m.Equi) → {sel sel' : Selection ms} → SelRen R.ctr sel sel' →
-    {l l' : Machines ms} → Machines.Renaming R.ctr l l' →
+    {ms : List (MachineV r e)} → (∀ m ∈ ms, m.Equi) → (j : Fin ms.length) → {k k' : (ms.get j).key.den0} →
+    Ty.rel0 R.ctr _ k k' → {l l' : Machines ms} → Machines.Renaming R.ctr l l' →
     Option.Rel (fun x y => Machines.Renaming R.ctr x.1 y.1 ∧ Forall2 (Started.Rel R.ctr) x.2 y.2)
-      (fireSel records now sel l) (fireSel records' now' sel' l')
-  | [], _, .nil, .nil, _, .nil, .nil, _ => .some ⟨trivial, trivial⟩
-  | m :: _, hms, .cons k ks, .cons k' ks', hsel, .cons l rest, .cons l' rest', hlr => by
-    obtain ⟨hk, hks⟩ : _ ∧ _ := hsel
+      (fireAt records now j k l) (fireAt records' now' j k' l')
+  | [], _, j, _, _, _, _, _, _ => j.elim0
+  | m :: _, hms, ⟨0, _⟩, k, k', hk, .cons l rest, .cons l' rest', hlr => by
     obtain ⟨hl, hr⟩ : _ ∧ _ := hlr
-    have hone : Option.Rel (fun x y => Insts.Renaming R.ctr x.1 y.1 ∧ Forall2 (Started.Rel R.ctr) x.2 y.2)
-        (fireOne m records now k l) (fireOne m records' now' k' l') := by
-      cases hk with
-      | none => exact .some ⟨hl, trivial⟩
-      | some hk => exact fireKey_ren (hms m List.mem_cons_self) hrec hnow hk hl
-    have ih := fireSel_ren hrec hnow (fun m h => hms m (List.mem_cons_of_mem _ h)) hks hr
-    simp only [fireSel]
-    revert hone ih
-    generalize fireOne m records now k l = p
-    generalize fireOne m records' now' k' l' = q
-    generalize fireSel records now ks rest = p2
-    generalize fireSel records' now' ks' rest' = q2
-    intro hone ih
+    have hone := fireKey_ren (hms m List.mem_cons_self) hrec hnow hk hl
+    show Option.Rel _ (Option.map _ (fireKey m records now k l)) (Option.map _ (fireKey m records' now' k' l'))
+    revert hone
+    generalize fireKey m records now k l = p
+    generalize fireKey m records' now' k' l' = q
+    intro hone
     cases hone with
     | none => exact .none
-    | some hx =>
-      cases ih with
-      | none => exact .none
-      | some hy => exact .some ⟨⟨hx.1, hy.1⟩, forall2_append hx.2 hy.2⟩
+    | some hx => exact .some ⟨⟨hx.1, hr⟩, hx.2⟩
+  | _ :: _, hms, ⟨j + 1, h⟩, _, _, hk, .cons l rest, .cons l' rest', hlr => by
+    obtain ⟨hl, hr⟩ : _ ∧ _ := hlr
+    have ih := fireAt_ren hrec hnow (fun m h => hms m (List.mem_cons_of_mem _ h)) ⟨j, Nat.lt_of_succ_lt_succ h⟩ hk hr
+    simp only [fireAt]
+    revert ih
+    generalize fireAt records now _ _ rest = p
+    generalize fireAt records' now' _ _ rest' = q
+    intro ih
+    cases ih with
+    | none => exact .none
+    | some hy => exact .some ⟨⟨hl, hy.1⟩, hy.2⟩
 
 end Fire
 
@@ -502,20 +487,17 @@ inductive TimerRen (R : PartialBijection) : Option (TimerRef v) → Option (Time
   | some (j : Fin v.machines.length) {k k' : (v.machines.get j).key.den0} : Ty.rel0 R _ k k' →
       TimerRen R (some ⟨j, k⟩) (some ⟨j, k'⟩)
 
-theorem timerSel_ren {R : PartialBijection} {t t' : Option (TimerRef v)} (h : TimerRen R t t') :
-    SelRen R (TimerRef.sel t) (TimerRef.sel t') := by
-  cases h with
-  | none => exact selNone_ren _
-  | some j hk => exact selAt_ren _ j hk
-
 theorem fire_ren (ho : Ordered T v) {s s' : State v} (hs : StateRen R s s') {t t' : Option (TimerRef v)}
     (ht : TimerRen R.ctr t t') :
     Option.Rel (fun x y => StateRen R x.1 y.1 ∧ Forall2 (Started.Rel R.ctr) x.2 y.2) (fire s t) (fire s' t') := by
-  unfold fire
-  have h := fireSel_ren hs.1 hs.2.2.2.1 ho.equi.machines (timerSel_ren ht) hs.2.1
+  cases ht with
+  | none => exact .some ⟨hs, trivial⟩
+  | some j hk =>
+  have h := fireAt_ren hs.1 hs.2.2.2.1 ho.equi.machines j hk hs.2.1
+  simp only [fire]
   revert h
-  generalize fireSel s.records s.now _ s.machines = p
-  generalize fireSel s'.records s'.now _ s'.machines = q
+  generalize fireAt s.records s.now _ _ s.machines = p
+  generalize fireAt s'.records s'.now _ _ s'.machines = q
   intro h
   cases h with
   | none => exact .none

@@ -132,6 +132,43 @@ theorem fireKey_eq (m : MachineV r e) (ho : m.key.ordered T = true) (records : r
 
 end
 
+/-- A machine's part of a clock line's firing, given the key the line names of it, if any: the instance of that key
+fires (`fireKey`), and a machine the line does not name stays. -/
+def fireOne (m : MachineV r e) (records : r.den0) (now : Int) :
+    Option m.key.den0 → List (Instance m) → Option (List (Instance m) × List (Requester × EffectV e))
+  | none, insts => some (insts, [])
+  | some k, insts => fireKey m records now k insts
+
+/-- The key a timer names of the first machine, if it names one there, and the timer among the rest otherwise. -/
+def TimerAt.split {m : MachineV r e} {ms : List (MachineV r e)} :
+    Option (TimerAt (m :: ms)) → Option m.key.den0 × Option (TimerAt ms)
+  | none => (none, none)
+  | some ⟨⟨0, _⟩, k⟩ => (some k, none)
+  | some ⟨⟨j + 1, h⟩, k⟩ => (none, some ⟨⟨j, Nat.lt_of_succ_lt_succ h⟩, k⟩)
+
+/-- A clock line's firing on the machines alone: none fires where it names no timer. -/
+def fireOpt (records : r.den0) (now : Int) {ms : List (MachineV r e)} :
+    Option (TimerAt ms) → Machines ms → Option (Machines ms × List (Requester × EffectV e))
+  | none, sms => some (sms, [])
+  | some t, sms => fireAt records now t.machine t.key sms
+
+theorem fire_eq {v : ServiceV} (s : State v) (t : Option (TimerRef v)) :
+    fire s t = (fireOpt s.records s.now t s.machines).map fun x => ({ s with machines := x.1 }, x.2) := by
+  cases t <;> rfl
+
+/-- A clock line's firing, machine by machine: the first machine's part, then the rest's. -/
+theorem fireOpt_cons (records : r.den0) (now : Int) {m : MachineV r e} {ms : List (MachineV r e)}
+    (t : Option (TimerAt (m :: ms))) (insts : List (Instance m)) (rest : Machines ms) :
+    fireOpt records now t (.cons insts rest) = (fireOne m records now (TimerAt.split t).1 insts).bind fun x =>
+      (fireOpt records now (TimerAt.split t).2 rest).map fun y => (.cons x.1 y.1, x.2 ++ y.2) := by
+  match t with
+  | none => rfl
+  | some ⟨⟨0, _⟩, k⟩ =>
+    show Option.map _ (fireKey m records now k insts) = (fireKey m records now k insts).bind _
+    cases fireKey m records now k insts <;> simp [TimerAt.split, fireOpt]
+  | some ⟨⟨j + 1, _⟩, k⟩ =>
+    simp only [fireOpt, fireAt, TimerAt.split, fireOne, Option.bind_some, List.nil_append]
+
 /-- Whether the instance fires when its machine is given the key `k?`: it has that key and a timer due. -/
 def firesOpt (m : MachineV r e) (records : r.den0) (now : Int) : Option m.key.den0 → Instance m → Bool
   | none, _ => false
@@ -165,73 +202,33 @@ theorem fireOne_eq (T : List TypeDecl) (m : MachineV r e) (ho : m.key.ordered T 
     simp only [fireOne, Option.isNone_some, Bool.false_or]
     exact fireKey_eq T m ho records now k insts hu
 
-/-- No machine fires on a clock line that names no timer. -/
-theorem fireSel_none (records : r.den0) (now : Int) : {ms : List (MachineV r e)} → (sms : Machines ms) →
-    fireSel records now (Selection.none ms) sms = some (sms, [])
-  | _, .nil => rfl
-  | _, .cons insts rest => by
-    have ih := fireSel_none records now rest
-    simp only [Selection.none, PerMachine.ofFn] at ih ⊢
-    simp [fireSel, fireOne, ih]
-
-/-- At most one machine fires on a clock line. -/
-def Selection.One {r e : Ty} : {ms : List (MachineV r e)} → Selection ms → Prop
-  | _, .nil => True
-  | _, .cons Option.none ks => Selection.One ks
-  | _, .cons (some _) ks => ks = Selection.none _
-
-theorem Selection.one_none : {ms : List (MachineV r e)} → (Selection.none ms).One
-  | [] => trivial
-  | _ :: ms => Selection.one_none (ms := ms)
-
-theorem Selection.one_at : (ms : List (MachineV r e)) → (j : Fin ms.length) → (k : (ms.get j).key.den0) → (Selection.at j k).One
-  | [], j, _ => j.elim0
-  | _ :: _, ⟨0, _⟩, _ => by simp [Selection.at, Selection.One]
-  | _ :: ms, ⟨j + 1, h⟩, k => by
-    simp only [Selection.at, Selection.One]
-    exact Selection.one_at ms ⟨j, Nat.lt_of_succ_lt_succ h⟩ k
-
-theorem TimerRef.sel_one {v : ServiceV} : (t : Option (TimerRef v)) → (TimerRef.sel t).One
-  | Option.none => Selection.one_none
-  | some t => Selection.one_at _ t.machine t.key
-
 /-- What a clock line's firing leaves: each machine either as it was or after its named instance fires, and the
-effects of at most one instance entering a state. -/
-theorem fireSel_some (records : r.den0) (now : Int) : {ms : List (MachineV r e)} → (sel : Selection ms) → sel.One →
-    (sms : Machines ms) → {x : Machines ms × List (Requester × EffectV e)} → fireSel records now sel sms = some x →
+effects of one instance entering a state. -/
+theorem fireAt_some (records : r.den0) (now : Int) : {ms : List (MachineV r e)} → (j : Fin ms.length) →
+    (k : (ms.get j).key.den0) → (sms : Machines ms) → {x : Machines ms × List (Requester × EffectV e)} →
+    fireAt records now j k sms = some x →
     (∀ sm' ∈ x.1.toSigma, ∃ sm ∈ sms.toSigma, sm' = sm ∨ ∃ k y, fireKey sm.1 records now k sm.2 = some y ∧
-      sm' = ⟨sm.1, y.1⟩) ∧ (x.2 = [] ∨ ∃ sm ∈ sms.toSigma, ∃ k st, x.2 = (enter sm.1 records now k st).2)
-  | _, .nil, _, .nil, x, h => by cases h; simp
-  | _, .cons k ks, hone, .cons insts rest, x, h => by
-    simp only [fireSel, Option.bind_eq_some_iff, Option.map_eq_some_iff] at h
-    obtain ⟨a, ha, b, hb, rfl⟩ := h
-    cases k with
-    | none =>
-      simp only [fireOne, Option.some.injEq] at ha
-      subst ha
-      obtain ⟨h1, h3⟩ := fireSel_some records now ks hone rest hb
-      refine ⟨fun sm' hsm' => ?_, ?_⟩
-      · simp only [PerMachine.toSigma_cons, List.mem_cons] at hsm'
-        rcases hsm' with rfl | hsm'
-        · exact ⟨_, List.mem_cons_self, .inl rfl⟩
-        · obtain ⟨sm, hsm, he⟩ := h1 sm' hsm'
-          exact ⟨sm, List.mem_cons_of_mem _ hsm, he⟩
-      · simp only [List.nil_append]
-        rcases h3 with h3 | ⟨sm, hsm, he⟩
-        · exact .inl h3
-        · exact .inr ⟨sm, List.mem_cons_of_mem _ hsm, he⟩
-    | some k =>
-      have hks : ks = Selection.none _ := hone
-      subst hks
-      rw [fireSel_none] at hb
-      cases hb
-      simp only [fireOne] at ha
-      obtain ⟨-, ⟨k', st, a3⟩, -⟩ := fireKey_some ha
-      refine ⟨fun sm' hsm' => ?_, .inr ⟨_, List.mem_cons_self, k', st, by simpa using a3⟩⟩
-      simp only [PerMachine.toSigma_cons, List.mem_cons] at hsm'
-      rcases hsm' with rfl | hsm'
-      · exact ⟨_, List.mem_cons_self, .inr ⟨k, a, ha, rfl⟩⟩
-      · exact ⟨sm', List.mem_cons_of_mem _ hsm', .inl rfl⟩
+      sm' = ⟨sm.1, y.1⟩) ∧ ∃ sm ∈ sms.toSigma, ∃ k st, x.2 = (enter sm.1 records now k st).2
+  | [], j, _, _, _, _ => j.elim0
+  | _ :: _, ⟨0, _⟩, k, .cons insts rest, x, h => by
+    simp only [fireAt, Option.map_eq_some_iff] at h
+    obtain ⟨a, ha, rfl⟩ := h
+    obtain ⟨-, ⟨k', st, a3⟩, -⟩ := fireKey_some ha
+    refine ⟨fun sm' hsm' => ?_, ⟨_, List.mem_cons_self, k', st, a3⟩⟩
+    simp only [PerMachine.toSigma_cons, List.mem_cons] at hsm'
+    rcases hsm' with rfl | hsm'
+    · exact ⟨_, List.mem_cons_self, .inr ⟨k, a, ha, rfl⟩⟩
+    · exact ⟨sm', List.mem_cons_of_mem _ hsm', .inl rfl⟩
+  | _ :: ms, ⟨j + 1, h⟩, k, .cons insts rest, x, hx => by
+    simp only [fireAt, Option.map_eq_some_iff] at hx
+    obtain ⟨b, hb, rfl⟩ := hx
+    obtain ⟨h1, sm, hsm, he⟩ := fireAt_some records now ⟨j, Nat.lt_of_succ_lt_succ h⟩ k rest hb
+    refine ⟨fun sm' hsm' => ?_, ⟨sm, List.mem_cons_of_mem _ hsm, he⟩⟩
+    simp only [PerMachine.toSigma_cons, List.mem_cons] at hsm'
+    rcases hsm' with rfl | hsm'
+    · exact ⟨_, List.mem_cons_self, .inl rfl⟩
+    · obtain ⟨sm, hsm, he⟩ := h1 sm' hsm'
+      exact ⟨sm, List.mem_cons_of_mem _ hsm, he⟩
 
 /-- A machine without a timer fires no instance. -/
 theorem fireKey_untimed {m : MachineV r e} (hm : m.timers = Option.none) (records : r.den0) (now : Int)
@@ -244,19 +241,17 @@ theorem fireKey_untimed {m : MachineV r e} (hm : m.timers = Option.none) (record
     split <;> rfl
 
 /-- A clock line naming an instance of a machine without a timer fires nothing. -/
-theorem fireSel_untimed (records : r.den0) (now : Int) : {ms : List (MachineV r e)} → (j : Fin ms.length) →
+theorem fireAt_untimed (records : r.den0) (now : Int) : {ms : List (MachineV r e)} → (j : Fin ms.length) →
     (ms.get j).timers = Option.none → (k : (ms.get j).key.den0) → (sms : Machines ms) →
-    fireSel records now (Selection.at j k) sms = Option.none
+    fireAt records now j k sms = Option.none
   | [], j, _, _, _ => j.elim0
   | m :: _, ⟨0, _⟩, hm, k, .cons insts rest => by
     have hm' : m.timers = Option.none := hm
-    simp only [Selection.at, fireSel, fireOne]
+    show Option.map _ (fireKey m records now k insts) = _
     rw [fireKey_untimed hm' records now k insts]
     rfl
   | _ :: ms, ⟨j + 1, h⟩, hm, k, .cons insts rest => by
-    simp only [Selection.at, fireSel, fireOne, Option.bind_some]
-    rw [fireSel_untimed records now ⟨j, Nat.lt_of_succ_lt_succ h⟩ hm k rest]
-    rfl
+    simp only [fireAt, fireAt_untimed records now ⟨j, Nat.lt_of_succ_lt_succ h⟩ hm k rest, Option.map_none]
 
 def Machines.get {r e : Ty} : {ms : List (MachineV r e)} → Machines ms → (j : Fin ms.length) → List (Instance (ms.get j))
   | _, .cons insts _, ⟨0, _⟩ => insts
@@ -273,6 +268,7 @@ def lates (records : r.den0) (machines : List (MachineState r e)) (time : Int) :
 /-- A clock line's firing changes only the machines. -/
 theorem fire_state {v : ServiceV} {s : State v} {t : Option (TimerRef v)} {s' : State v}
     {effs : List (Requester × EffectV v.event)} (h : fire s t = some (s', effs)) : s' = { s with machines := s'.machines } := by
+  rw [fire_eq] at h
   obtain ⟨x, -, he⟩ := Option.map_eq_some_iff.1 h
   cases he
   rfl
@@ -281,8 +277,11 @@ theorem fire_state {v : ServiceV} {s : State v} {t : Option (TimerRef v)} {s' : 
 theorem mem_fire_effs {v : ServiceV} {s : State v} {t : Option (TimerRef v)} {r : State v × List (Requester × EffectV v.event)}
     (h : fire s t = some r) :
       r.2 = [] ∨ ∃ sm ∈ s.machines.toSigma, ∃ k st, r.2 = (enter sm.1 s.records s.now k st).2 := by
-  obtain ⟨x, hx, rfl⟩ := Option.map_eq_some_iff.1 h
-  exact (fireSel_some s.records s.now _ (TimerRef.sel_one t) s.machines hx).2
+  match t, h with
+  | none, h => cases h; exact .inl rfl
+  | some t, h =>
+    obtain ⟨x, hx, rfl⟩ := Option.map_eq_some_iff.1 h
+    exact .inr (fireAt_some s.records s.now _ _ s.machines hx).2
 
 /-- Every effect a clock line's firing starts is one an instance entering a state starts. -/
 theorem mem_fire_eff {v : ServiceV} {s : State v} {t : Option (TimerRef v)} {r : State v × List (Requester × EffectV v.event)}
@@ -294,7 +293,7 @@ theorem mem_fire_eff {v : ServiceV} {s : State v} {t : Option (TimerRef v)} {r :
 
 theorem fire_untimed {v : ServiceV} (s : State v) (t : TimerRef v) (hm : (v.machines.get t.machine).timers = Option.none) :
     fire s (some t) = Option.none := by
-  simp only [fire, TimerRef.sel, fireSel_untimed _ _ t.machine hm, Option.map_none]
+  simp only [fire, fireAt_untimed _ _ t.machine hm, Option.map_none]
 
 /-- A clock line naming an instance of a machine without a timer is refused and leaves the state as it was. -/
 theorem step_untimed (T : List TypeDecl) {v : ServiceV} (s : State v) (time : Int) (t : TimerRef v)

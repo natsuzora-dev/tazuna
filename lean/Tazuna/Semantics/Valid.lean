@@ -198,30 +198,26 @@ theorem keysDistinct_of_keys {m : MachineV r e} {l l' : List (Instance m)} (h : 
     (List.pairwise_map (f := fun i : Instance m => i.key) (R := fun a b => m.key.deq0 a b = false)).symm
   rw [e, h, List.pairwise_map]; exact hd
 
-theorem fireSel_self {records : r.den0} (hrec : ∀ P : PartialBijection, P.Fixes n → Ty.rel0 P r records records)
-    (now : Int) : {ms : List (MachineV r e)} → (∀ m ∈ ms, m.Equi ∧ m.state.comparable = true) → (sel : Selection ms) →
-    (l : Machines ms) → (∀ P : PartialBijection, P.Fixes n → Machines.Rel P l l) → ∀ {x}, fireSel records now sel l = some x →
+theorem fireAt_self {records : r.den0} (hrec : ∀ P : PartialBijection, P.Fixes n → Ty.rel0 P r records records)
+    (now : Int) : {ms : List (MachineV r e)} → (∀ m ∈ ms, m.Equi ∧ m.state.comparable = true) → (j : Fin ms.length) →
+    (k : (ms.get j).key.den0) → (l : Machines ms) → (∀ P : PartialBijection, P.Fixes n → Machines.Rel P l l) →
+    ∀ {x}, fireAt records now j k l = some x →
     (∀ P : PartialBijection, P.Fixes n → Machines.Rel P x.1 x.1) ∧ ∀ y ∈ x.2, ∀ P : PartialBijection, P.Fixes n → Started.Rel P y y
-  | [], _, .nil, .nil, _, _, h => by cases h; exact ⟨fun _ _ => trivial, fun _ h => nomatch h⟩
-  | m :: _, hms, .cons k ks, .cons insts rest, hl, x, h => by
-    simp only [fireSel, Option.bind_eq_some_iff, Option.map_eq_some_iff] at h
-    obtain ⟨a, ha, b, hb, rfl⟩ := h
-    have ih := fireSel_self hrec now (fun m h => hms m (List.mem_cons_of_mem _ h)) ks rest (fun P hP => (hl P hP).2) hb
-    have hpart : (∀ P : PartialBijection, P.Fixes n → Insts.Rel P a.1 a.1) ∧ ∀ y ∈ a.2, ∀ P : PartialBijection, P.Fixes n → Started.Rel P y y := by
-      cases k with
-      | none =>
-        simp only [fireOne, Option.some.injEq] at ha
-        subst ha
-        exact ⟨fun P hP => (hl P hP).1, fun _ h => nomatch h⟩
-      | some k =>
-        obtain ⟨hm, hst⟩ := hms m List.mem_cons_self
-        have hi := insts_self hm.key hst (fun P hP => (hl P hP).1)
-        have hf := fireKey_self hm hrec now k insts hi ha
-        exact ⟨insts_rel hf.1 (keysDistinct_of_keys hf.2.2 ((hl _ (PartialBijection.below_fixes n)).1.2.1)), hf.2.1⟩
-    refine ⟨fun P hP => ⟨hpart.1 P hP, ih.1 P hP⟩, fun y hy P hP => ?_⟩
-    rcases List.mem_append.1 hy with hy | hy
-    · exact hpart.2 y hy P hP
-    · exact ih.2 y hy P hP
+  | [], _, j, _, _, _, _, _ => j.elim0
+  | m :: _, hms, ⟨0, _⟩, k, .cons insts rest, hl, x, h => by
+    simp only [fireAt, Option.map_eq_some_iff] at h
+    obtain ⟨a, ha, rfl⟩ := h
+    obtain ⟨hm, hst⟩ := hms m List.mem_cons_self
+    have hi := insts_self hm.key hst (fun P hP => (hl P hP).1)
+    have hf := fireKey_self hm hrec now k insts hi ha
+    exact ⟨fun P hP => ⟨insts_rel hf.1 (keysDistinct_of_keys hf.2.2 ((hl _ (PartialBijection.below_fixes n)).1.2.1)) P hP,
+      (hl P hP).2⟩, hf.2.1⟩
+  | _ :: _, hms, ⟨j + 1, h⟩, k, .cons insts rest, hl, x, hx => by
+    simp only [fireAt, Option.map_eq_some_iff] at hx
+    obtain ⟨b, hb, rfl⟩ := hx
+    have ih := fireAt_self hrec now (fun m h => hms m (List.mem_cons_of_mem _ h)) ⟨j, Nat.lt_of_succ_lt_succ h⟩ k rest
+      (fun P hP => (hl P hP).2) hb
+    exact ⟨fun P hP => ⟨(hl P hP).1, ih.1 P hP⟩, ih.2⟩
 
 theorem fire_self {v : ServiceV} (hms : ∀ m ∈ v.machines, m.Equi ∧ m.state.comparable = true) (t : Option (TimerRef v))
     (s : State v) (hrec : ∀ P : PartialBijection, P.Fixes n → Ty.rel0 P v.records s.records s.records)
@@ -230,10 +226,15 @@ theorem fire_self {v : ServiceV} (hms : ∀ m ∈ v.machines, m.Equi ∧ m.state
     (∀ P : PartialBijection, P.Fixes n → Machines.Rel P s'.machines s'.machines) ∧
       (∀ x ∈ effs, ∀ P : PartialBijection, P.Fixes n → Started.Rel P x x) ∧ s'.records = s.records ∧ s'.pending = s.pending ∧
       s'.fresh = s.fresh ∧ s'.nextId = s.nextId := by
-  obtain ⟨x, hx, he⟩ := Option.map_eq_some_iff.1 h
-  cases he
-  have hf := fireSel_self hrec s.now hms _ s.machines hl hx
-  exact ⟨hf.1, hf.2, rfl, rfl, rfl, rfl⟩
+  cases t with
+  | none =>
+    obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Option.some.inj h).symm
+    exact ⟨hl, (fun _ h => nomatch h), rfl, rfl, rfl, rfl⟩
+  | some t =>
+    obtain ⟨x, hx, he⟩ := Option.map_eq_some_iff.1 h
+    cases he
+    have hf := fireAt_self hrec s.now hms _ _ s.machines hl hx
+    exact ⟨hf.1, hf.2, rfl, rfl, rfl, rfl⟩
 
 end Fire
 

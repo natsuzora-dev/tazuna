@@ -220,12 +220,15 @@ theorem finish_keys (s0 : State v) (hs : KeysOk T s0) (x : Except Fault (Acc v))
 theorem fire_keys (s : State v) (hs : KeysOk T s) (t : Option (TimerRef v)) {r : State v × List (Requester × EffectV v.event)} :
     fire s t = some r → KeysOk T r.1 := by
   intro h
-  obtain ⟨x, hx, rfl⟩ := Option.map_eq_some_iff.1 h
-  intro sm' hsm'
-  obtain ⟨sm, hsm, he | ⟨k, y, hy, rfl⟩⟩ := (fireSel_some s.records s.now _ (TimerRef.sel_one t) s.machines hx).1 sm' hsm'
-  · exact he ▸ hs sm hsm
-  · have hk := (fireKey_some hy).1
-    exact ⟨(hs sm hsm).1, instancesOk_keys T sm.1 hk (hs sm hsm).2.1, (erls_of_keys T sm.1 hk).trans (hs sm hsm).2.2⟩
+  match t, h with
+  | none, h => cases h; exact hs
+  | some t, h =>
+    obtain ⟨x, hx, rfl⟩ := Option.map_eq_some_iff.1 h
+    intro sm' hsm'
+    obtain ⟨sm, hsm, he | ⟨k, y, hy, rfl⟩⟩ := (fireAt_some s.records s.now _ _ s.machines hx).1 sm' hsm'
+    · exact he ▸ hs sm hsm
+    · have hk := (fireKey_some hy).1
+      exact ⟨(hs sm hsm).1, instancesOk_keys T sm.1 hk (hs sm hsm).2.1, (erls_of_keys T sm.1 hk).trans (hs sm hsm).2.2⟩
 
 end Step
 

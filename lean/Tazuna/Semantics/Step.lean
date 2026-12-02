@@ -66,10 +66,13 @@ structure State (v : ServiceV) where
   /-- The next wire id. -/
   nextId : Nat
 
+/-- A timer among the machines `ms`: an instance of one of them, by its key. -/
+structure TimerAt {r e : Ty} (ms : List (MachineV r e)) where
+  machine : Fin ms.length
+  key : (ms.get machine).key.den0
+
 /-- The timer a clock line names: an instance of one of the service's machines, by its key. -/
-structure TimerRef (v : ServiceV) where
-  machine : Fin v.machines.length
-  key : (v.machines.get machine).key.den0
+abbrev TimerRef (v : ServiceV) := TimerAt v.machines
 
 /-- One input line, typed by the service it goes to. A clock line moves time to `time` and fires the timer it names, if
 any. -/
@@ -479,22 +482,6 @@ def ended (s0 : State v) : Except Fault (Acc v) → Result v
 /-- Ends a step: runs what waits and checks the invariants (`ended`). -/
 def finish (s0 : State v) (a : Except Fault (Acc v)) : Result v := ended s0 (a >>= settle T v.cascadeNat)
 
-/-- Which instance each machine fires on a clock line: at most one machine has a key. -/
-abbrev Selection {r e : Ty} (ms : List (MachineV r e)) := PerMachine (fun m => Option m.key.den0) ms
-
-/-- No machine fires. -/
-def Selection.none {r e : Ty} (ms : List (MachineV r e)) : Selection ms := PerMachine.ofFn (fun _ => Option.none) ms
-
-/-- The machine at `j` fires the instance of key `k`; no other machine fires. -/
-def Selection.at {r e : Ty} : {ms : List (MachineV r e)} → (j : Fin ms.length) → (ms.get j).key.den0 → Selection ms
-  | _ :: ms, ⟨0, _⟩, k => .cons (some k) (Selection.none ms)
-  | _ :: _, ⟨j + 1, h⟩, k => .cons Option.none (Selection.at ⟨j, Nat.lt_of_succ_lt_succ h⟩ k)
-
-/-- Which instance each machine fires on a clock line that names `t`. -/
-def TimerRef.sel {v : ServiceV} : Option (TimerRef v) → Selection v.machines
-  | Option.none => Selection.none v.machines
-  | some t => Selection.at t.machine t.key
-
 /-- The instance of key `k` fires where its timer is due at `now`: it enters the state its timer names. None where no
 instance has the key or its timer is not due. -/
 def fireKey {r e : Ty} (m : MachineV r e) (records : r.den0) (now : Int) (k : m.key.den0) :
@@ -508,19 +495,13 @@ def fireKey {r e : Ty} (m : MachineV r e) (records : r.den0) (now : Int) (k : m.
       | Option.none => Option.none
     else (fireKey m records now k is).map fun x => (i :: x.1, x.2)
 
-/-- A machine fires the instance of the key it is given, if any. -/
-def fireOne {r e : Ty} (m : MachineV r e) (records : r.den0) (now : Int) :
-    Option m.key.den0 → List (Instance m) → Option (List (Instance m) × List (Requester × EffectV e))
-  | Option.none, insts => some (insts, [])
-  | some k, insts => fireKey m records now k insts
-
-/-- Each machine fires the instance its key names, if any; none where a named instance's timer is not due. -/
-def fireSel {r e : Ty} (records : r.den0) (now : Int) :
-    {ms : List (MachineV r e)} → Selection ms → Machines ms → Option (Machines ms × List (Requester × EffectV e))
-  | _, .nil, .nil => some (.nil, [])
-  | _, .cons k ks, .cons insts rest =>
-    (fireOne _ records now k insts).bind fun x =>
-      (fireSel records now ks rest).map fun y => (.cons x.1 y.1, x.2 ++ y.2)
+/-- The machine at `j` fires the instance of key `k` (`fireKey`); the other machines stay. -/
+def fireAt {r e : Ty} (records : r.den0) (now : Int) :
+    {ms : List (MachineV r e)} → (j : Fin ms.length) → (ms.get j).key.den0 → Machines ms →
+      Option (Machines ms × List (Requester × EffectV e))
+  | _ :: _, ⟨0, _⟩, k, .cons insts rest => (fireKey _ records now k insts).map fun x => (.cons x.1 rest, x.2)
+  | _ :: _, ⟨j + 1, h⟩, k, .cons insts rest =>
+    (fireAt records now ⟨j, Nat.lt_of_succ_lt_succ h⟩ k rest).map fun y => (.cons insts y.1, y.2)
 
 /-- Whether a clock moving from `now` to `time` keeps a timer whose latest firing time is `d`: it keeps the time, or
 moves it to `d` at the latest. A clock line that keeps the time can still fire a timer already past `d`. -/
@@ -556,8 +537,9 @@ theorem clockRefusal_none {s : State v} {time : Int} :
 /-- Fires the timer a clock line names, if any. A timer is read off the records and the instance's state, so one whose
 deadline a step left in the past is due at every later clock line until one names it. None where the instance the
 line names has no timer due at the state's time. -/
-def fire (s : State v) (t : Option (TimerRef v)) : Option (State v × List (Requester × EffectV v.event)) :=
-  (fireSel s.records s.now (TimerRef.sel t) s.machines).map fun x => ({ s with machines := x.1 }, x.2)
+def fire (s : State v) : Option (TimerRef v) → Option (State v × List (Requester × EffectV v.event))
+  | none => some (s, [])
+  | some t => (fireAt s.records s.now t.machine t.key s.machines).map fun x => ({ s with machines := x.1 }, x.2)
 
 /-- How a step ended before any cascade: a query's answer, a command's rejection or own fault, an Invalid request
 line, or a refused input. Never accepted. -/

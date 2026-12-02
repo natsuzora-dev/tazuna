@@ -484,7 +484,7 @@ theorem fire_inv (hm : ∀ m ∈ v.machines, m.Reach P) (s : State v) (hs : Pend
     fire s t = some r → PendingInv P r.1 ∧ EffsReach P r.2 ∧ EffsFrom v r.2 := by
   intro h
   have hfx := mem_fire_eff h
-  obtain ⟨x, hx, rfl⟩ := Option.map_eq_some_iff.1 h
+  obtain ⟨x, hx, rfl⟩ := Option.map_eq_some_iff.1 (fire_eq s t ▸ h)
   refine ⟨⟨hs.below, hs.nodup, hs.reach, hs.shaped⟩, fun y hy => ?_, fun y hy => ?_⟩
   · obtain ⟨ms, hms, k, st, hy⟩ := hfx y hy
     exact enter_reach ms.1 (hm _ (PerMachine.fst_mem hms)) _ _ _ _ y hy
