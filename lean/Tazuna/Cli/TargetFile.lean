@@ -510,20 +510,20 @@ theorem breakWords_inj {t t' : Target} (ht : t.breakable = true) (ht' : t'.break
     | simp_all
 
 /-- The directory under a service's a target's trace is written to, and the words of its file. -/
-def Target.traceWords : Target → Option (List Char × List (List Char))
-  | .behavior g => some ([], g.words)
-  | .fault g => some ("violated/".toList, breakWords (.fault g))
-  | .response n => some ("violated/".toList, breakWords (.response n))
-  | .pair a b => some ("pairs/".toList, pairWords a b)
-  | .commute a b => some ("violated/".toList, breakWords (.commute a b))
+def Target.traceWords : Target → List Char × List (List Char)
+  | .behavior g => ([], g.words)
+  | .fault g => ("violated/".toList, breakWords (.fault g))
+  | .response n => ("violated/".toList, breakWords (.response n))
+  | .pair a b => ("pairs/".toList, pairWords a b)
+  | .commute a b => ("violated/".toList, breakWords (.commute a b))
 
 /-- Where explore and search write a target's trace, relative to their directory: the service's escaped name, a slash,
 the target's directory (none for a behavior target, `violated/` for a target a run breaks, `pairs/` for a pair of input
 kinds), its words joined by spaces, `.jsonl`. Each name is escaped as HTML forms encode a
 URL's query, and a word that a name could spell is kept apart (`leadName`, `pairName`, `andName`), so distinct targets
 of distinct services get distinct files (`traceFile_inj`) and no trace overwrites or removes another. -/
-def traceFile (service : String) (t : Target) : Option String :=
-  t.traceWords.map fun (d, ws) => String.ofList (escName service ++ '/' :: d ++ joinWords ws ++ ".jsonl".toList)
+def traceFile (service : String) (t : Target) : String :=
+  String.ofList (escName service ++ '/' :: t.traceWords.1 ++ joinWords t.traceWords.2 ++ ".jsonl".toList)
 
 theorem not_mem_joinWords {c : Char} (hc : c ≠ ' ') : {ws : List (List Char)} → (∀ w ∈ ws, c ∉ w) → c ∉ joinWords ws
   | [], _ => by simp [joinWords]
@@ -532,22 +532,22 @@ theorem not_mem_joinWords {c : Char} (hc : c ≠ ' ') : {ws : List (List Char)} 
     simp only [joinWords, List.mem_append, List.mem_cons, not_or]
     exact ⟨h w (by simp), fun h' => hc h', not_mem_joinWords hc fun u hu => h u (.tail _ hu)⟩
 
-theorem traceFile_inj {s s' : String} {t t' : Target} {f : String} (h : traceFile s t = some f)
-    (h' : traceFile s' t' = some f) : s = s' ∧ t = t' := by
-  unfold traceFile at h h'
-  obtain ⟨⟨d, ws⟩, hw, rfl⟩ := Option.map_eq_some_iff.1 h
-  obtain ⟨⟨d', ws'⟩, hw', he⟩ := Option.map_eq_some_iff.1 h'
-  have he := String.ofList_inj.1 he
+theorem traceFile_inj {s s' : String} {t t' : Target} (h : traceFile s t = traceFile s' t') : s = s' ∧ t = t' := by
+  unfold traceFile at h
+  rcases hw : t.traceWords with ⟨d, ws⟩
+  rcases hw' : t'.traceWords with ⟨d', ws'⟩
+  rw [hw, hw'] at h
+  have he := (String.ofList_inj.1 h).symm
   simp only [List.cons_append, List.append_assoc] at he
   obtain ⟨h1, h2⟩ := sep_inj (not_mem_escName s' '/' (by simp)) (not_mem_escName s '/' (by simp)) he
   refine ⟨(escName_inj h1).symm, ?_⟩
   have h2 : d' ++ joinWords ws' = d ++ joinWords ws := by
     simpa only [List.append_assoc] using List.append_cancel_right (by simpa only [List.append_assoc] using h2)
   -- A file's words hold no slash, so its directory is the part before its last slash.
-  have slashless : ∀ {u : Target} {d ws}, u.traceWords = some (d, ws) → '/' ∉ joinWords ws := by
+  have slashless : ∀ {u : Target} {d ws}, u.traceWords = (d, ws) → '/' ∉ joinWords ws := by
     intro u d ws hu
     refine not_mem_joinWords (by decide) ?_
-    rcases u with g | n | g | _ | ⟨a, b⟩ <;> simp only [Target.traceWords, Option.some.injEq, Prod.mk.injEq]
+    rcases u with g | n | g | _ | ⟨a, b⟩ <;> simp only [Target.traceWords, Prod.mk.injEq]
       at hu <;> obtain ⟨rfl, rfl⟩ := hu
     · exact fun w hw => (breakWords_spaceless _ w hw).2
     · exact fun w hw => (breakWords_spaceless _ w hw).2
@@ -560,15 +560,15 @@ theorem traceFile_inj {s s' : String} {t t' : Target} {f : String} (h : traceFil
       · exact p a w hw
       · decide
       · exact p b w hw
-  have nonempty : ∀ {u : Target} {d ws}, u.traceWords = some (d, ws) → ws ≠ [] := by
+  have nonempty : ∀ {u : Target} {d ws}, u.traceWords = (d, ws) → ws ≠ [] := by
     intro u d ws hu
     rcases u with ((_ | m) | ⟨c, _⟩ | _ | c) | n | g | _ | ⟨a, b⟩ <;> simp only [Target.traceWords,
-      Option.some.injEq, Prod.mk.injEq] at hu <;> obtain ⟨rfl, rfl⟩ := hu <;>
+      Prod.mk.injEq] at hu <;> obtain ⟨rfl, rfl⟩ := hu <;>
       simp [breakWords, pairWords]
     cases g <;> simp [BehaviorTarget.words] <;> split <;> simp
-  have spaceless : ∀ {u : Target} {d ws}, u.traceWords = some (d, ws) → ∀ w ∈ ws, ' ' ∉ w := by
+  have spaceless : ∀ {u : Target} {d ws}, u.traceWords = (d, ws) → ∀ w ∈ ws, ' ' ∉ w := by
     intro u d ws hu
-    rcases u with g | n | g | _ | ⟨a, b⟩ <;> simp only [Target.traceWords, Option.some.injEq, Prod.mk.injEq]
+    rcases u with g | n | g | _ | ⟨a, b⟩ <;> simp only [Target.traceWords, Prod.mk.injEq]
       at hu <;> obtain ⟨rfl, rfl⟩ := hu
     · exact fun w hw => (breakWords_spaceless _ w hw).1
     · exact fun w hw => (breakWords_spaceless _ w hw).1
@@ -579,10 +579,10 @@ theorem traceFile_inj {s s' : String} {t t' : Target} {f : String} (h : traceFil
   have dirs : d = d' ∧ ws = ws' := by
     have hs := slashless hw
     have hs' := slashless hw'
-    have hd : ∀ {u : Target} {d ws}, u.traceWords = some (d, ws) →
+    have hd : ∀ {u : Target} {d ws}, u.traceWords = (d, ws) →
         d = [] ∨ d = "violated/".toList ∨ d = "pairs/".toList := by
       intro u d ws hu
-      rcases u with g | n | g | _ | ⟨a, b⟩ <;> simp only [Target.traceWords, Option.some.injEq, Prod.mk.injEq]
+      rcases u with g | n | g | _ | ⟨a, b⟩ <;> simp only [Target.traceWords, Prod.mk.injEq]
         at hu <;> obtain ⟨rfl, rfl⟩ := hu <;> simp
     have key : ∀ {d1 d2 : List Char} {j1 j2 : List Char},
         (d1 = [] ∨ d1 = "violated/".toList ∨ d1 = "pairs/".toList) →
@@ -605,7 +605,7 @@ theorem traceFile_inj {s s' : String} {t t' : Target} {f : String} (h : traceFil
     exact ⟨hdd.symm, (joinWords_inj (spaceless hw') (spaceless hw) (nonempty hw') (nonempty hw) hj).symm⟩
   obtain ⟨rfl, rfl⟩ := dirs
   rcases t with g | n | g | _ | ⟨a, b⟩ <;> rcases t' with g' | n' | g' | _ | ⟨a', b'⟩ <;>
-    simp only [Target.traceWords, Option.some.injEq, Prod.mk.injEq] at hw hw' <;>
+    simp only [Target.traceWords, Prod.mk.injEq] at hw hw' <;>
     obtain ⟨rfl, rfl⟩ := hw <;> (try obtain ⟨hd, hws⟩ := hw') <;> (try cases hw')
   all_goals first
     | exact breakWords_inj rfl rfl hws.symm
@@ -615,22 +615,22 @@ theorem traceFile_inj {s s' : String} {t t' : Target} {f : String} (h : traceFil
 
 #guard traceFile "payments" (.pair (.event (some "orders") "order" (some "OrderCancelled"))
     (.answer "payment gateway" "charge" (some "Ok"))) ==
-  some "payments/pairs/event orders.order OrderCancelled then answer payment+gateway.charge Ok.jsonl"
+  "payments/pairs/event orders.order OrderCancelled then answer payment+gateway.charge Ok.jsonl"
 #guard traceFile "s" (.pair (.command "then" none) (.clock (some "then"))) ==
-  some "s/pairs/command %74hen then clock firing %74hen.jsonl"
-#guard traceFile "counter" (.fault (.invariant none "under 50")) == some "counter/violated/invariant under+50.jsonl"
-#guard traceFile "s" (.fault (.ensures "a b" "c")) == some "s/violated/ensures a+b c.jsonl"
-#guard traceFile "s" (.response "late") == some "s/violated/response late.jsonl"
+  "s/pairs/command %74hen then clock firing %74hen.jsonl"
+#guard traceFile "counter" (.fault (.invariant none "under 50")) == "counter/violated/invariant under+50.jsonl"
+#guard traceFile "s" (.fault (.ensures "a b" "c")) == "s/violated/ensures a+b c.jsonl"
+#guard traceFile "s" (.response "late") == "s/violated/response late.jsonl"
 #guard traceFile "s" (.commute ⟨.command, "and", "(_)", none⟩ ⟨.command, "take", "(Due, 3)", some "3f9a"⟩) ==
-  some "s/violated/commute own command %61nd %28_%29 and own command take %28Due%2C+3%29 ~3f9a.jsonl"
+  "s/violated/commute own command %61nd %28_%29 and own command take %28Due%2C+3%29 ~3f9a.jsonl"
 
 -- Names that read like the words around them stay apart.
-#guard traceFile "counter" (.behavior (.accepted "add")) == some "counter/add accepted.jsonl"
-#guard traceFile "s" (.behavior (.invalid "q" "(not in callers)")) == some "s/q invalid %28not+in+callers%29.jsonl"
-#guard traceFile "s" (.behavior (.answered "open tasks")) == some "s/open+tasks answered.jsonl"
-#guard traceFile "s" (.behavior (.answered "a+b")) == some "s/a%2Bb answered.jsonl"
-#guard traceFile "s" (.behavior (.accepted "event")) == some "s/%65vent accepted.jsonl"
-#guard traceFile "s" (.behavior (.request "a.b" "c")) == some "s/request a%2Eb.c.jsonl"
-#guard traceFile "s" (.behavior (.event (some "é"))) == some "s/event %C3%A9.jsonl"
+#guard traceFile "counter" (.behavior (.accepted "add")) == "counter/add accepted.jsonl"
+#guard traceFile "s" (.behavior (.invalid "q" "(not in callers)")) == "s/q invalid %28not+in+callers%29.jsonl"
+#guard traceFile "s" (.behavior (.answered "open tasks")) == "s/open+tasks answered.jsonl"
+#guard traceFile "s" (.behavior (.answered "a+b")) == "s/a%2Bb answered.jsonl"
+#guard traceFile "s" (.behavior (.accepted "event")) == "s/%65vent accepted.jsonl"
+#guard traceFile "s" (.behavior (.request "a.b" "c")) == "s/request a%2Eb.c.jsonl"
+#guard traceFile "s" (.behavior (.event (some "é"))) == "s/event %C3%A9.jsonl"
 
 end Tazuna.Cli

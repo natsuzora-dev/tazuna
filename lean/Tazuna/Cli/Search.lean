@@ -292,7 +292,7 @@ def searchStage (cm : CheckedModel) (name dir : String) (opts : Options) (runSto
         return (← searchDepths solver cache sv g.text ds (reachCube L c.T c.P v sv.senv g) (fun _ => false)
           (reachTrace c.T v g (c.checked v sv.mem))).map .reach
       searches := searches.push j
-      let some file := traceFile v.name (.behavior g) | return ← stop s!"service {v.name}, {g.text}: no file"
+      let file := traceFile v.name (.behavior g)
       jobs := jobs.push ⟨v.name, .behavior g, file, scope, v.firingTexts, r⟩
     for g in bs do
       -- Each kind's answers: with `breakAnyT`, and with `breakT` where neither that answer nor `breakT`'s terms rule
@@ -324,7 +324,7 @@ def searchStage (cm : CheckedModel) (name dir : String) (opts : Options) (runSto
         | .ok asks => return (← searchDepths solver cache sv g.text ds (breakCube L c.T c.P v sv.senv g)
             (breakDead g asks) (breakTrace c.T v g)).map .brk
       searches := searches.push j
-      let some file := traceFile v.name (.fault g) | return ← stop s!"service {v.name}, {g.text}: no file"
+      let file := traceFile v.name (.fault g)
       jobs := jobs.push ⟨v.name, .fault g, file, scope, v.firingTexts, r⟩
   -- One pool: the builds first, so a search waits only on a build some worker runs. Its workers mostly wait on
   -- their cubes, so there are enough of them to keep every solver busy.

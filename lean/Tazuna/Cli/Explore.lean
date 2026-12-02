@@ -177,7 +177,7 @@ def clearTraces (dir : String) : IO Unit := do
     if (← d.readDir).isEmpty then IO.FS.removeDir d
 
 def unwriteTarget (dir service : String) (t : Target) : IO Unit := do
-  if let some f := traceFile service t then unwriteTrace dir f
+  unwriteTrace dir (traceFile service t)
 
 /-- What explore's lines say of one target: the run it found, as its trace, its number of inputs and the met line's
 further fields, and the kinds of the met and unmet lines, with the assumptions the unmet line names (none: no field). -/
@@ -276,7 +276,7 @@ def exploreStage (cm : CheckedModel) (name dir : String) (opts : Options) (runSt
       ("states", Json.arr (cov.levels.map Lean.toJson).toArray), ("transitions", Lean.toJson cov.transitions)]
     for pr in taken do
       let t := pr.target
-      let some file := traceFile v.name t | return ← stop s!"service {v.name}, {t.text}: explore takes a target with no file"
+      let file := traceFile v.name t
       let pre := s!"service {v.name}, {t.text}: "
       let row? : Except String Row := match t with
         | .behavior g => do
