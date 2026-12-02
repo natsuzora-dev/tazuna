@@ -8,7 +8,7 @@ its order (machines in name order, instances in key order, each instance's effec
 out line. A list of effects takes ids as a running count over its slots (`requestSlots`), a reaction's from where the
 reactions before it end, a machine's start slot's from its rank among the machine's start slots (`rankBase`); each
 request's entry (`entryT`) moves into the pending table's free slots (`moveAll`). Pending ids are distinct and below
-the next id in every state a step reaches (`Step.Inv`), so the new ids collide with none. -/
+the next id in every state a step reaches (`Step.PendingInv`), so the new ids collide with none. -/
 
 namespace Tazuna.Smt
 
@@ -731,7 +731,7 @@ variable (L : Layout) {e : Ty}
 def belowT (S : List PendingSlot) (n : Term) : Term := allT (S.map fun s => .or (.not s.flag) (.lt s.id n))
 
 /-- The state invariant a script asserts beside well-formedness: every pending wire id is below the next one
-(`Step.Inv`, which every step keeps). -/
+(`Step.PendingInv`, which every step keeps). -/
 def pendingBelowT (shs : List (PendingShape e)) (pending nextId : Term) : Except EncodeGap Term := do
   let (d, n, dt) ← collD L (pendingTable shs) [.dsl .fresh [], pendingEntry shs]
   pure (belowT (pendingSlotsOf d dt n pending) nextId)

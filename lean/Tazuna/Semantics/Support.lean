@@ -1,38 +1,38 @@
 import Tazuna.Semantics.StepReorder
 
 /-! What a step in progress holds names only below its counter. A renaming that leaves the counters below `n` as they
-are (`PBij.Fixes`) relates such a value to itself; for stored data it is enough that the value relates to anything
-under the renaming that keeps exactly those counters (`PBij.below`), since that renaming moves no name (the support of
+are (`PartialBijection.Fixes`) relates such a value to itself; for stored data it is enough that the value relates to anything
+under the renaming that keeps exactly those counters (`PartialBijection.below`), since that renaming moves no name (the support of
 nominal techniques, Pitts 2013). -/
 
 namespace Tazuna.Ir
 
 /-- `P` keeps every instant and every counter below `n`. -/
-def PBij.Fixes (P : PBij) (n : Nat) : Prop := P.shift = 0 ∧ ∀ c < n, P.rel c c
+def PartialBijection.Fixes (P : PartialBijection) (n : Nat) : Prop := P.shift = 0 ∧ ∀ c < n, P.rel c c
 
 /-- Each counter below `n` to itself, and nothing else. -/
-def PBij.below (n : Nat) : PBij where
+def PartialBijection.below (n : Nat) : PartialBijection where
   rel a b := a = b ∧ a < n
   func := by rintro _ _ _ ⟨rfl, _⟩ ⟨rfl, _⟩; rfl
   inj := by rintro _ _ _ ⟨rfl, _⟩ ⟨rfl, _⟩; rfl
 
-theorem PBij.below_fixes (n : Nat) : (PBij.below n).Fixes n := ⟨rfl, fun _ h => ⟨rfl, h⟩⟩
+theorem PartialBijection.below_fixes (n : Nat) : (PartialBijection.below n).Fixes n := ⟨rfl, fun _ h => ⟨rfl, h⟩⟩
 
-theorem PBij.Fixes.mono {P : PBij} {n m : Nat} (h : P.Fixes m) (hnm : n ≤ m) : P.Fixes n :=
+theorem PartialBijection.Fixes.mono {P : PartialBijection} {n m : Nat} (h : P.Fixes m) (hnm : n ≤ m) : P.Fixes n :=
   ⟨h.1, fun c hc => h.2 c (Nat.lt_of_lt_of_le hc hnm)⟩
 
 /-- `x` holds names only below `n`: every renaming that keeps the counters below `n` relates it to itself, as `self`
 reads that for its kind of value. -/
-def Below {α : Type} (self : PBij → α → Prop) (n : Nat) (x : α) : Prop := ∀ P : PBij, P.Fixes n → self P x
+def Below {α : Type} (self : PartialBijection → α → Prop) (n : Nat) (x : α) : Prop := ∀ P : PartialBijection, P.Fixes n → self P x
 
-theorem Below.mono {α : Type} {self : PBij → α → Prop} {n m : Nat} {x : α} (h : Below self n x) (hnm : n ≤ m) :
+theorem Below.mono {α : Type} {self : PartialBijection → α → Prop} {n m : Nat} {x : α} (h : Below self n x) (hnm : n ≤ m) :
     Below self m x :=
   fun P hP => h P (hP.mono hnm)
 
 section Self
-variable {n : Nat} {P : PBij}
+variable {n : Nat} {P : PartialBijection}
 
-theorem IdV.self_of_below {a b : IdV} (h : IdV.Rel (PBij.below n) a b) (hP : P.Fixes n) : IdV.Rel P a a := by
+theorem IdV.self_of_below {a b : IdV} (h : IdV.Rel (PartialBijection.below n) a b) (hP : P.Fixes n) : IdV.Rel P a a := by
   rcases h with ⟨s, rfl, rfl⟩ | ⟨c, c', i, ⟨rfl, hc⟩, rfl, rfl⟩
   · exact .inl ⟨s, rfl, rfl⟩
   · exact .inr ⟨c, c, i, hP.2 c hc, rfl, rfl⟩
@@ -45,9 +45,9 @@ mutual
 /-- Stored data that relates to anything under the renaming keeping the counters below `n` relates to itself under
 every renaming that keeps them. -/
 theorem Ty.self_of_below (hP : P.Fixes n) : (t : Ty) → t.comparable = true → {x y : t.den0} →
-    Ty.rel0 (PBij.below n) t x y → Ty.rel0 P t x x
+    Ty.rel0 (PartialBijection.below n) t x y → Ty.rel0 P t x x
   | .int, _, _, _, _ | .str, _, _, _, _ | .span, _, _, _, _ | .bool, _, _, _, _ => rfl
-  | .point _, _, _, _, _ => PBij.point_of_eq hP.1 rfl
+  | .point _, _, _, _, _ => PartialBijection.point_of_eq hP.1 rfl
   | .param _, _, _, _, _ => trivial
   | .list t, hw, _, _, h => forall2_self_of (fun _ _ => Ty.self_of_below hP t hw) h
   | .bag t, hw, _, _, h => Multi.self_of (fun _ _ => Ty.self_of_below hP t hw) h
@@ -65,14 +65,14 @@ theorem Ty.self_of_below (hP : P.Fixes n) : (t : Ty) → t.comparable = true →
   | .fn .., hw, _, _, _ => by simp [Ty.comparable] at hw
 theorem Ty.selfs_of_below (hP : P.Fixes n) : (ts : List Ty) → Ty.comparables ts = true →
     {x y : (Ty.semsWith Dsl.base ts).1} →
-    Ty.relsWith Dsl.base (Dsl.rel0 (PBij.below n)) (PBij.below n) ts x y → Ty.relsWith Dsl.base (Dsl.rel0 P) P ts x x
+    Ty.relsWith Dsl.base (Dsl.rel0 (PartialBijection.below n)) (PartialBijection.below n) ts x y → Ty.relsWith Dsl.base (Dsl.rel0 P) P ts x x
   | [], _, _, _, _ => trivial
   | t :: ts, hw, _, _, ⟨h, hs⟩ => by
     simp only [Ty.comparables, Bool.and_eq_true] at hw
     exact ⟨Ty.self_of_below hP t hw.1 h, Ty.selfs_of_below hP ts hw.2 hs⟩
 theorem Ty.selfAlts_of_below (hP : P.Fixes n) : (vs : List (List Ty)) → Ty.comparabless vs = true →
     {x y : (Ty.semAltsWith Dsl.base vs).1} →
-    Ty.relAltsWith Dsl.base (Dsl.rel0 (PBij.below n)) (PBij.below n) vs x y →
+    Ty.relAltsWith Dsl.base (Dsl.rel0 (PartialBijection.below n)) (PartialBijection.below n) vs x y →
     Ty.relAltsWith Dsl.base (Dsl.rel0 P) P vs x x
   | [], _, x, _, _ => nomatch x
   | fs :: _, hw, .inl _, .inl _, h => by
@@ -93,13 +93,13 @@ variable {v : ServiceV} (T : List TypeDecl)
 /-- The step in progress related to itself by `P` with every wire id kept, and each pending request and each waiting
 own effect related to itself on its own: the multiset relation does not give an item's relation back, since two items
 may relate to each other and not to themselves. -/
-def Acc.Self (P : PBij) (a : Acc v) : Prop :=
-  Acc.Rel ⟨P, PBij.refl⟩ a a ∧ (∀ p ∈ a.state.pending, Pending.Rel ⟨P, PBij.refl⟩ p p) ∧
+def Acc.Self (P : PartialBijection) (a : Acc v) : Prop :=
+  Acc.Rel ⟨P, PartialBijection.refl⟩ a a ∧ (∀ p ∈ a.state.pending, Pending.Rel ⟨P, PartialBijection.refl⟩ p p) ∧
     ∀ x ∈ a.own, OwnEffectV.Rel P x x
 
 /-- Starting effects that each relate to themselves keeps a step in progress related to itself with every wire id
 kept: each request it writes relates to itself at its own id. -/
-theorem start_self {P : PBij} {a : Acc v} (ha : Acc.Self P a) {effs : List (Requester × EffectV v.event)}
+theorem start_self {P : PartialBijection} {a : Acc v} (ha : Acc.Self P a) {effs : List (Requester × EffectV v.event)}
     (he : ∀ x ∈ effs, Started.Rel P x x) {b : Acc v} (h : start a effs = .ok b) : Acc.Self P b := by
   have hd : ¬ ∃ x ∈ reqsOf effs, Undeclared v.declared x := fun ⟨x, hx, hu⟩ => by
     have := start_undeclared effs ⟨x, (List.mem_filter.1 hx).1, hu⟩ a
@@ -108,7 +108,7 @@ theorem start_self {P : PBij} {a : Acc v} (ha : Acc.Self P a) {effs : List (Requ
     fun x hx => ⟨by simpa using (List.mem_filter.1 hx).2, fun hu => hd ⟨x, hx, hu⟩⟩
   rw [start_requests a effs ps hps] at h
   cases h
-  have hnew : ∀ p ∈ ps, Pending.Rel ⟨P, PBij.refl⟩ p p ∧ p.id < a.state.nextId + (reqsOf effs).length := by
+  have hnew : ∀ p ∈ ps, Pending.Rel ⟨P, PartialBijection.refl⟩ p p ∧ p.id < a.state.nextId + (reqsOf effs).length := by
     intro p hp
     obtain ⟨x, hx, r, o, hr, -, rfl⟩ := forall2_mem_right hps p hp
     obtain ⟨hs, hrr⟩ := he x.1 (List.mem_filter.1 (List.fst_mem_of_mem_zipIdx hx)).1
@@ -153,26 +153,26 @@ variable {r e : Ty} {n : Nat}
 /-- Every effect a machine starts on an event relates to itself under each renaming that keeps the counters below `n`,
 when the records, the event and the instances do. -/
 theorem machineStep_self {m : MachineV r e} (hm : m.Equi) {records : r.den0}
-    (hrec : ∀ P : PBij, P.Fixes n → Ty.rel0 P r records records) (now : Int) {ev : e.den0}
-    (hev : ∀ P : PBij, P.Fixes n → Ty.rel0 P e ev ev) {insts : List (Instance m)}
-    (hl : ∀ P : PBij, P.Fixes n → Insts.Rel P insts insts) :
-    ∀ x ∈ (machineStep T records now ev m insts).2, ∀ P : PBij, P.Fixes n → Started.Rel P x x := by
+    (hrec : ∀ P : PartialBijection, P.Fixes n → Ty.rel0 P r records records) (now : Int) {ev : e.den0}
+    (hev : ∀ P : PartialBijection, P.Fixes n → Ty.rel0 P e ev ev) {insts : List (Instance m)}
+    (hl : ∀ P : PartialBijection, P.Fixes n → Insts.Rel P insts insts) :
+    ∀ x ∈ (machineStep T records now ev m insts).2, ∀ P : PartialBijection, P.Fixes n → Started.Rel P x x := by
   intro x hx P hP
   simp only [machineStep, List.mem_flatMap, List.mem_map] at hx
   obtain ⟨_, ⟨k, hk, rfl⟩, hx⟩ := hx
   have hk0 : k ∈ (show List m.key.den0 from m.instances.fn (records, ())) :=
     mem_of_mem_dedupBy _ _ ((List.mergeSort_perm _ _).mem_iff.1 hk)
-  have hb : Multi (Ty.rel0 (PBij.below n) m.key) (show List m.key.den0 from m.instances.fn (records, ()))
+  have hb : Multi (Ty.rel0 (PartialBijection.below n) m.key) (show List m.key.den0 from m.instances.fn (records, ()))
       (m.instances.fn (records, ())) :=
-    (hm.self _).instances.fn _ _ ⟨hrec _ (PBij.below_fixes n), trivial⟩
+    (hm.self _).instances.fn _ _ ⟨hrec _ (PartialBijection.below_fixes n), trivial⟩
   obtain ⟨k', -, hkk⟩ := hb.mem_left hk0
   have hks : Ty.rel0 P m.key k k := Ty.self_of_below hP m.key hm.key hkk
-  exact forall2_self (reactKey_rel hm (hl P hP) (hrec P hP) (PBij.point_of_eq hP.1 rfl) (hev P hP) hks).2 x hx
+  exact forall2_self (reactKey_rel hm (hl P hP) (hrec P hP) (PartialBijection.point_of_eq hP.1 rfl) (hev P hP) hks).2 x hx
 
-theorem reactMachines_self {records : r.den0} (hrec : ∀ P : PBij, P.Fixes n → Ty.rel0 P r records records) (now : Int)
-    {ev : e.den0} (hev : ∀ P : PBij, P.Fixes n → Ty.rel0 P e ev ev) : {ms : List (MachineV r e)} →
-    (∀ m ∈ ms, m.Equi) → (l : Machines ms) → (∀ P : PBij, P.Fixes n → Machines.Rel P l l) →
-    ∀ x ∈ (reactMachines T records now ev l).2, ∀ P : PBij, P.Fixes n → Started.Rel P x x
+theorem reactMachines_self {records : r.den0} (hrec : ∀ P : PartialBijection, P.Fixes n → Ty.rel0 P r records records) (now : Int)
+    {ev : e.den0} (hev : ∀ P : PartialBijection, P.Fixes n → Ty.rel0 P e ev ev) : {ms : List (MachineV r e)} →
+    (∀ m ∈ ms, m.Equi) → (l : Machines ms) → (∀ P : PartialBijection, P.Fixes n → Machines.Rel P l l) →
+    ∀ x ∈ (reactMachines T records now ev l).2, ∀ P : PartialBijection, P.Fixes n → Started.Rel P x x
   | [], _, .nil, _, x, hx => by simp [reactMachines] at hx
   | _ :: _, hms, .cons insts rest, hl, x, hx => by
     simp only [reactMachines, List.mem_append] at hx
@@ -189,11 +189,11 @@ variable {v : ServiceV} {n : Nat}
 /-- Every effect an event starts relates to itself under each renaming that keeps the counters below `n`, when the
 records, the instances and the event do. -/
 theorem react_self (hv : v.Equivariant) {s : State v}
-    (hs : ∀ P : PBij, P.Fixes n → Ty.rel0 P v.records s.records s.records ∧ Machines.Rel P s.machines s.machines)
-    {ev : v.event.den0} (hev : ∀ P : PBij, P.Fixes n → Ty.rel0 P v.event ev ev) :
-    ∀ x ∈ (react T s ev).2, ∀ P : PBij, P.Fixes n → Started.Rel P x x := by
-  have hrec : ∀ P : PBij, P.Fixes n → Ty.rel0 P v.records (v.apply.fn (.inl (s.records, s.now, ()), ev, ())) (v.apply.fn (.inl (s.records, s.now, ()), ev, ())) :=
-    fun P hP => (hv.self P).apply.fn _ _ ⟨⟨(hs P hP).1, PBij.point_of_eq hP.1 rfl, trivial⟩, hev P hP, trivial⟩
+    (hs : ∀ P : PartialBijection, P.Fixes n → Ty.rel0 P v.records s.records s.records ∧ Machines.Rel P s.machines s.machines)
+    {ev : v.event.den0} (hev : ∀ P : PartialBijection, P.Fixes n → Ty.rel0 P v.event ev ev) :
+    ∀ x ∈ (react T s ev).2, ∀ P : PartialBijection, P.Fixes n → Started.Rel P x x := by
+  have hrec : ∀ P : PartialBijection, P.Fixes n → Ty.rel0 P v.records (v.apply.fn (.inl (s.records, s.now, ()), ev, ())) (v.apply.fn (.inl (s.records, s.now, ()), ev, ())) :=
+    fun P hP => (hv.self P).apply.fn _ _ ⟨⟨(hs P hP).1, PartialBijection.point_of_eq hP.1 rfl, trivial⟩, hev P hP, trivial⟩
   intro x hx P hP
   simp only [react, List.mem_append] at hx
   rcases hx with hx | hx
@@ -203,12 +203,12 @@ theorem react_self (hv : v.Equivariant) {s : State v}
     obtain ⟨y, hy, eff, he, rfl⟩ := hx
     have hl := EffectFun.apply_rel y.react ((hv.self P).reactions y hy)
       (xs := (.inl (v.apply.fn (.inl (s.records, s.now, ()), ev, ()), s.now, ()), ev, ()))
-      (ys := (.inl (v.apply.fn (.inl (s.records, s.now, ()), ev, ()), s.now, ()), ev, ())) ⟨⟨hrec P hP, PBij.point_of_eq hP.1 rfl, trivial⟩, hev P hP, trivial⟩
+      (ys := (.inl (v.apply.fn (.inl (s.records, s.now, ()), ev, ()), s.now, ()), ev, ())) ⟨⟨hrec P hP, PartialBijection.point_of_eq hP.1 rfl, trivial⟩, hev P hP, trivial⟩
     exact ⟨.reaction _, forall2_self hl eff he⟩
 
 theorem applyEvents_self (hv : v.Equivariant) (n : Nat) :
     (evs : List v.event.den0) → (a : Acc v) → Below Acc.Self n a →
-    (∀ ev ∈ evs, ∀ P : PBij, P.Fixes n → Ty.rel0 P v.event ev ev) → ∀ b, applyEvents T a evs = .ok b → Below Acc.Self n b
+    (∀ ev ∈ evs, ∀ P : PartialBijection, P.Fixes n → Ty.rel0 P v.event ev ev) → ∀ b, applyEvents T a evs = .ok b → Below Acc.Self n b
   | [], a, ha, _, b, h => by
     simp only [applyEvents, List.foldlM_nil, pure, Except.pure, Except.ok.injEq] at h
     subst h; exact ha
@@ -221,10 +221,10 @@ theorem applyEvents_self (hv : v.Equivariant) (n : Nat) :
     | ok a1 =>
       simp only [a2] at hs
       simp only [hs, bind, Except.bind] at h
-      have hev1 : ∀ P : PBij, P.Fixes n → Ty.rel0 P v.event ev ev := hev ev List.mem_cons_self
+      have hev1 : ∀ P : PartialBijection, P.Fixes n → Ty.rel0 P v.event ev ev := hev ev List.mem_cons_self
       have h1 : Below Acc.Self n a1 := fun P hP => by
         obtain ⟨hA, hp, ho⟩ := ha P hP
-        have hr := react_rel T hv (R := ⟨P, PBij.refl⟩) hA.1 (hev1 P hP)
+        have hr := react_rel T hv (R := ⟨P, PartialBijection.refl⟩) hA.1 (hev1 P hP)
         obtain ⟨_, hevs, hout, hob, hob', hown⟩ := hA
         exact start_self (a := a2) ⟨⟨hr.1, hevs.append (Multi.cons (hev1 P hP) Multi.nil), hout, hob, hob', hown⟩,
           fun p hp' => hp p (by simpa [a2, react] using hp'), ho⟩
@@ -237,7 +237,7 @@ theorem below_fresh {n k : Nat} {a : Acc v} (h : Below Acc.Self n a) :
   exact ⟨⟨hst, hevs, hout, ho, ho', hown⟩, hp, hoi⟩
 
 /-- The step in progress with some of its waiting own effects. -/
-theorem Acc.Self.sub_own {P : PBij} {a : Acc v} (h : Acc.Self P a) {xs : List (OwnEffectV v.event)}
+theorem Acc.Self.sub_own {P : PartialBijection} {a : Acc v} (h : Acc.Self P a) {xs : List (OwnEffectV v.event)}
     (hxs : ∀ x ∈ xs, x ∈ a.own) : Acc.Self P { a with own := xs } := by
   obtain ⟨⟨hst, hevs, hout, ho, ho', -⟩, hp, hoi⟩ := h
   exact ⟨⟨hst, hevs, hout, ho, ho', Multi.of_forall2 (forall2_refl_of fun x hx => hoi x (hxs x hx))⟩, hp,
@@ -245,18 +245,18 @@ theorem Acc.Self.sub_own {P : PBij} {a : Acc v} (h : Acc.Self P a) {xs : List (O
 
 theorem runCommand_self (hv : v.Equivariant) {a : Acc v}
     (ha : Below Acc.Self (a.state.fresh + 1) a) {x : CommandV v.records v.event v.caller} (hx : x ∈ v.commands)
-    {c : (Ty.origin v.caller).den0} (hc : ∀ P : PBij, P.Fixes (a.state.fresh + 1) → Ty.rel0 P (Ty.origin v.caller) c c) {i : x.input.den0}
-    (hi : ∀ P : PBij, P.Fixes (a.state.fresh + 1) → Ty.rel0 P x.input i i)
+    {c : (Ty.origin v.caller).den0} (hc : ∀ P : PartialBijection, P.Fixes (a.state.fresh + 1) → Ty.rel0 P (Ty.origin v.caller) c c) {i : x.input.den0}
+    (hi : ∀ P : PartialBijection, P.Fixes (a.state.fresh + 1) → Ty.rel0 P x.input i i)
     {f : Fun (Ty.fn [Ty.result Ty.nil x.rejection] (.list v.event))}
-    (hf : ∀ P : PBij, P.Fixes (a.state.fresh + 1) → Fun.Rel P f f) :
+    (hf : ∀ P : PartialBijection, P.Fixes (a.state.fresh + 1) → Fun.Rel P f f) :
     ∀ b, runCommand T a x c i f = .ok b → Below Acc.Self (a.state.fresh + 1) b := by
   intro b h
-  have hdec : ∀ P : PBij, P.Fixes (a.state.fresh + 1) →
+  have hdec : ∀ P : PartialBijection, P.Fixes (a.state.fresh + 1) →
       Ty.rel0 P (Ty.result (.list v.event) x.rejection) (x.decide.fn (ctx a.state a.state.records c i, ()))
         (x.decide.fn (ctx a.state a.state.records c i, ())) := fun P hP => by
     have hA := ha P hP
     exact ((hv.self P).commands x hx).decide.fn _ _
-      ⟨⟨hA.1.1.1, hc P hP, hi P hP, PBij.point_of_eq hP.1 rfl, hP.2 _ (Nat.lt_succ_self _), trivial⟩, trivial⟩
+      ⟨⟨hA.1.1.1, hc P hP, hi P hP, PartialBijection.point_of_eq hP.1 rfl, hP.2 _ (Nat.lt_succ_self _), trivial⟩, trivial⟩
   have ha1 : Below Acc.Self (a.state.fresh + 1) { a with state := { a.state with fresh := a.state.fresh + 1 } } :=
     below_fresh ha
   unfold runCommand execCommand at h
@@ -274,7 +274,7 @@ theorem runCommand_self (hv : v.Equivariant) {a : Acc v}
       | error e => simp [h3] at h
       | ok a3 =>
         simp only [h3] at h
-        have hevs : ∀ ev ∈ (show List v.event.den0 from evs), ∀ P : PBij, P.Fixes (a.state.fresh + 1) → Ty.rel0 P v.event ev ev :=
+        have hevs : ∀ ev ∈ (show List v.event.den0 from evs), ∀ P : PartialBijection, P.Fixes (a.state.fresh + 1) → Ty.rel0 P v.event ev ev :=
           fun ev hev P hP => forall2_self (hdec P hP).1 ev hev
         have hs3 := applyEvents_self T hv _ evs _ ha1 hevs a3 h3
         split at h
@@ -284,12 +284,12 @@ theorem runCommand_self (hv : v.Equivariant) {a : Acc v}
           · cases heq
           cases heq
           simp only at h
-          have hans : ∀ ev ∈ (show List v.event.den0 from f.fn (okNil, ())), ∀ P : PBij, P.Fixes (a.state.fresh + 1) → Ty.rel0 P v.event ev ev :=
+          have hans : ∀ ev ∈ (show List v.event.den0 from f.fn (okNil, ())), ∀ P : PartialBijection, P.Fixes (a.state.fresh + 1) → Ty.rel0 P v.event ev ev :=
             fun ev hev P hP => forall2_self ((hf P hP).fn (okNil, ()) (okNil, ()) ⟨okNil_rel, trivial⟩) ev hev
           exact applyEvents_self T hv _ _ _ hs3 hans b h
     | .inr (.inl (j, ())), hdec =>
       simp only [bind, Except.bind] at h
-      have hans : ∀ ev ∈ (show List v.event.den0 from f.fn (.inr (.inl (j, ())), ())), ∀ P : PBij, P.Fixes (a.state.fresh + 1) →
+      have hans : ∀ ev ∈ (show List v.event.den0 from f.fn (.inr (.inl (j, ())), ())), ∀ P : PartialBijection, P.Fixes (a.state.fresh + 1) →
           Ty.rel0 P v.event ev ev :=
         fun ev hev P hP => by
           obtain ⟨hj, -⟩ := hdec P hP
@@ -298,9 +298,9 @@ theorem runCommand_self (hv : v.Equivariant) {a : Acc v}
 
 theorem runQuery_self (hv : v.Equivariant) {a : Acc v}
     (ha : Below Acc.Self (a.state.fresh + 1) a) {x : QueryV v.records v.caller} (hx : x ∈ v.queries)
-    {c : (Ty.origin v.caller).den0} (hc : ∀ P : PBij, P.Fixes (a.state.fresh + 1) → Ty.rel0 P (Ty.origin v.caller) c c) {i : x.input.den0}
-    (hi : ∀ P : PBij, P.Fixes (a.state.fresh + 1) → Ty.rel0 P x.input i i)
-    {f : Fun (Ty.fn [x.output] (.list v.event))} (hf : ∀ P : PBij, P.Fixes (a.state.fresh + 1) → Fun.Rel P f f) :
+    {c : (Ty.origin v.caller).den0} (hc : ∀ P : PartialBijection, P.Fixes (a.state.fresh + 1) → Ty.rel0 P (Ty.origin v.caller) c c) {i : x.input.den0}
+    (hi : ∀ P : PartialBijection, P.Fixes (a.state.fresh + 1) → Ty.rel0 P x.input i i)
+    {f : Fun (Ty.fn [x.output] (.list v.event))} (hf : ∀ P : PartialBijection, P.Fixes (a.state.fresh + 1) → Fun.Rel P f f) :
     ∀ b, runQuery T a x c i f = .ok b → Below Acc.Self (a.state.fresh + 1) b := by
   intro b h
   unfold runQuery execQuery at h
@@ -309,12 +309,12 @@ theorem runQuery_self (hv : v.Equivariant) {a : Acc v}
   | none =>
     simp only [had] at h
     have hans : ∀ ev ∈ (show List v.event.den0 from f.fn (x.resolve.fn (queryContext a.state a.state.records c i, ()), ())),
-        ∀ P : PBij,
+        ∀ P : PartialBijection,
         P.Fixes (a.state.fresh + 1) → Ty.rel0 P v.event ev ev := fun ev hev P hP => by
       have hA := ha P hP
       exact forall2_self ((hf P hP).fn (x.resolve.fn (queryContext a.state a.state.records c i, ()), ())
         (x.resolve.fn (queryContext a.state a.state.records c i, ()), ()) ⟨((hv.self P).queries x hx).resolve.fn _ _
-        ⟨⟨hA.1.1.1, hc P hP, hi P hP, PBij.point_of_eq hP.1 rfl, trivial⟩, trivial⟩, trivial⟩) ev hev
+        ⟨⟨hA.1.1.1, hc P hP, hi P hP, PartialBijection.point_of_eq hP.1 rfl, trivial⟩, trivial⟩, trivial⟩) ev hev
     exact applyEvents_self T hv _ _ { a with state := { a.state with fresh := a.state.fresh + 1 } } (below_fresh ha) hans
       b h
 
@@ -422,13 +422,13 @@ theorem runOwn_fresh {a b : Acc v} {e : OwnEffectV v.event} (h : runOwn T a e = 
         · cases h
         · exact applyEvents_fresh T _ _ h
 
-theorem OwnEffectV.rel_command_inv {P : PBij} {e : Ty} {n : String} {c i j : Ty} {x x' : i.den0}
+theorem OwnEffectV.rel_command_inv {P : PartialBijection} {e : Ty} {n : String} {c i j : Ty} {x x' : i.den0}
     {f f' : Fun (Ty.fn [Ty.result Ty.nil j] (.list e))}
     (h : OwnEffectV.Rel P (.command n c i j x f) (.command n c i j x' f')) :
     Ty.rel0 P i x x' ∧ Fun.Rel P f f' := by
   cases h; exact ⟨‹_›, ‹_›⟩
 
-theorem OwnEffectV.rel_query_inv {P : PBij} {e : Ty} {n : String} {c i o : Ty} {x x' : i.den0}
+theorem OwnEffectV.rel_query_inv {P : PartialBijection} {e : Ty} {n : String} {c i o : Ty} {x x' : i.den0}
     {f f' : Fun (Ty.fn [o] (.list e))}
     (h : OwnEffectV.Rel P (.query n c i o x f) (.query n c i o x' f')) :
     Ty.rel0 P i x x' ∧ Fun.Rel P f f' := by
@@ -436,7 +436,7 @@ theorem OwnEffectV.rel_query_inv {P : PBij} {e : Ty} {n : String} {c i o : Ty} {
 
 theorem runOwn_self (hv : v.Equivariant) {a : Acc v}
     (ha : Below Acc.Self (a.state.fresh + 1) a) {e : OwnEffectV v.event}
-    (he : ∀ P : PBij, P.Fixes (a.state.fresh + 1) → OwnEffectV.Rel P e e) :
+    (he : ∀ P : PartialBijection, P.Fixes (a.state.fresh + 1) → OwnEffectV.Rel P e e) :
     ∀ b, runOwn T a e = .ok b → Below Acc.Self (a.state.fresh + 1) b := by
   intro b h
   cases e with
@@ -480,10 +480,10 @@ theorem runOwn_self (hv : v.Equivariant) {a : Acc v}
           (fun P hP => (OwnEffectV.rel_query_inv (he P hP)).1) (fun P hP => (OwnEffectV.rel_query_inv (he P hP)).2) b h
 
 /-- A step in progress whose names are all below its counter. The own cascade keeps it (`ownSys_preserved`). -/
-abbrev Supp (a : Acc v) : Prop := Below Acc.Self a.state.fresh a
+abbrev BelowCounter (a : Acc v) : Prop := Below Acc.Self a.state.fresh a
 
 /-- The own cascade keeps every name below the counter. -/
-theorem ownSys_preserved (hv : v.Equivariant) : Diamond.Preserved (ownSys T v) Supp := by
+theorem ownSys_preserved (hv : v.Equivariant) : Diamond.Preserved (ownSys T v) BelowCounter := by
   intro a ⟨i, hi⟩ b ha hb
   simp only [ownSys, Fin.getElem_fin] at hb
   have hmem : a.own[i] ∈ a.own := List.getElem_mem hi
@@ -492,8 +492,8 @@ theorem ownSys_preserved (hv : v.Equivariant) : Diamond.Preserved (ownSys T v) S
   have hs := runOwn_self T hv (a := { a with own := a.own.eraseIdx i }) ha'
     (fun P hP => (ha P (hP.mono (Nat.le_succ _))).2.2 _ hmem) b hb
   have hfr : b.state.fresh = a.state.fresh + 1 := runOwn_fresh T (a := { a with own := a.own.eraseIdx i }) hb
-  show Supp b
-  rw [Supp, hfr]; exact hs
+  show BelowCounter b
+  rw [BelowCounter, hfr]; exact hs
 
 end Step
 

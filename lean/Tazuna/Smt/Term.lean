@@ -10,7 +10,7 @@ model chooses it. -/
 namespace Tazuna.Smt
 
 /-- A sort (`Sort` is a Lean keyword): Int, Bool, String, or the `i`-th datatype a script declares. -/
-inductive Srt where
+inductive SmtSort where
   | int
   | bool
   | str
@@ -21,7 +21,7 @@ deriving DecidableEq, Repr, Inhabited
 before it, so none is recursive. Names are generated: a datatype is `D<l>` by its number `l` in the script
 (`DtNames`), its constructor `k` is `D<l>_<k>`, and that constructor's field `j` is selected by `D<l>_<k>_<j>`. -/
 structure Datatype where
-  ctors : List (List Srt)
+  ctors : List (List SmtSort)
 deriving DecidableEq, Repr, Inhabited
 
 /-- A term the encoding builds. Variable `n` is the constant `v<n>` a script declares. An Int literal below zero is
@@ -281,19 +281,19 @@ structure Model where
 mutual
 /-- The value is one of the sort `s` in a script declaring the datatypes `dts`: an Int, a Bool, a string of SMT-LIB's
 domain, or a constructor of the datatype with fields of their sorts. -/
-def Val.InSrt (dts : List Datatype) : Srt → Val → Prop
+def Val.InSrt (dts : List Datatype) : SmtSort → Val → Prop
   | .int, .int _ | .bool, .bool _ => True
   | .str, .str _ => True
   | .dt i, .ctor e k vs => e = i ∧ ∃ fs, (dts[i]?.bind (·.ctors[k]?)) = some fs ∧ Val.InSrts dts fs vs
   | _, _ => False
-def Val.InSrts (dts : List Datatype) : List Srt → List Val → Prop
+def Val.InSrts (dts : List Datatype) : List SmtSort → List Val → Prop
   | [], [] => True
   | s :: ss, v :: vs => Val.InSrt dts s v ∧ Val.InSrts dts ss vs
   | _, _ => False
 end
 
 /-- The sort of field `j` of constructor `k` of datatype `d`. -/
-def fieldSrt? (dts : List Datatype) (d k j : Nat) : Option Srt := (dts[d]?.bind (·.ctors[k]?)).bind (·[j]?)
+def fieldSrt? (dts : List Datatype) (d k j : Nat) : Option SmtSort := (dts[d]?.bind (·.ctors[k]?)).bind (·[j]?)
 
 /-- A selector applied to a value of another constructor gives a value of its field's sort, wherever that sort holds
 one: SMT-LIB 2.6 leaves the value open but keeps it in the sort (Definition 8 and Remark 11), and a solver accepts only
@@ -304,7 +304,7 @@ def SelSorted (dts : List Datatype) (M : Model) : Prop :=
 /-- The model's values are those of an SMT-LIB structure for the datatypes `dts` and the variables' sorts `vars`: each
 variable holds a value of its sort, the items of a collection's free slots included, and each selector on another
 constructor gives one of its field's sort (`SelSorted`). `Unsat` lists the model's other values. -/
-def WellSorted (dts : List Datatype) (vars : List Srt) (M : Model) : Prop :=
+def WellSorted (dts : List Datatype) (vars : List SmtSort) (M : Model) : Prop :=
   (∀ n σ, vars[n]? = some σ → Val.InSrt dts σ (M.vars n)) ∧ SelSorted dts M
 
 -- SMT-LIB leaves a selector on a field its constructor lacks to the model, and the default stands for that value.

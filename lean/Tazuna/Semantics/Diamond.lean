@@ -15,12 +15,12 @@ namespace Tazuna.Ir.Diamond
 
 /-- A system of steps: `len a` steps are enabled at `a`, `pick a i` runs the `i`-th of them, and `limit` is the fault of
 running out of fuel. -/
-structure Sys (α ε : Type) where
+structure StepSystem (α ε : Type) where
   len : α → Nat
   pick : (a : α) → Fin (len a) → Except ε α
   limit : ε
 
-variable {α ε : Type} (S : Sys α ε)
+variable {α ε : Type} (S : StepSystem α ε)
 
 /-- The results a run with `fuel` steps can end in, picking any enabled step each time. -/
 inductive Runs : Nat → α → Except ε α → Prop

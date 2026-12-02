@@ -32,7 +32,7 @@ def Name.isWire : Name → Bool
 
 inductive Tree (α : Type) where
   | leaf (a : α)
-  | atom (e : Erl)
+  | atom (e : ErlangTerm)
   | seq (ts : List (Tree α))
   | bag (ts : List (Tree α))
 deriving Inhabited
@@ -72,17 +72,17 @@ theorem leavess_eq : (ts : List (Tree α)) → leavess ts = ts.flatMap leaves
 
 mutual
 /-- The term a tree reads as, with each bag's items sorted, so that same trees read alike. `e` reads the leaves. -/
-def erl (e : α → Erl) : Tree α → Erl
+def erl (e : α → ErlangTerm) : Tree α → ErlangTerm
   | .leaf a => .tuple [.int 0, e a]
   | .atom x => .tuple [.int 1, x]
   | .seq ts => .tuple [.int 2, .list (erls e ts)]
-  | .bag ts => .tuple [.int 3, .list (Erl.sort (erls e ts))]
-def erls (e : α → Erl) : List (Tree α) → List Erl
+  | .bag ts => .tuple [.int 3, .list (ErlangTerm.sort (erls e ts))]
+def erls (e : α → ErlangTerm) : List (Tree α) → List ErlangTerm
   | [] => []
   | t :: ts => erl e t :: erls e ts
 end
 
-theorem erls_eq (e : α → Erl) : (ts : List (Tree α)) → erls e ts = ts.map (erl e)
+theorem erls_eq (e : α → ErlangTerm) : (ts : List (Tree α)) → erls e ts = ts.map (erl e)
   | [] => rfl
   | t :: ts => by simp [erls, erls_eq e ts]
 
@@ -126,7 +126,7 @@ end Tree
 
 /-- Leaves that read as distinct terms, so that a tree's term tells its leaves apart. -/
 class Leaf (α : Type) where
-  toErl : α → Erl
+  toErl : α → ErlangTerm
   inj : ∀ a b, toErl a = toErl b → a = b
 
 instance : Leaf Key where
@@ -163,21 +163,21 @@ def Same (x y : Tree α) : Prop := x.erl Leaf.toErl = y.erl Leaf.toErl
 instance (x y : Tree α) : Decidable (Same x y) := inferInstanceAs (Decidable (_ = _))
 
 theorem same_leaf {a b : α} : Same (.leaf a) (.leaf b) ↔ a = b := by
-  simp only [Same, erl, Erl.tuple.injEq, List.cons.injEq, true_and, and_true]
+  simp only [Same, erl, ErlangTerm.tuple.injEq, List.cons.injEq, true_and, and_true]
   exact ⟨Leaf.inj a b, fun h => h ▸ rfl⟩
 
-theorem same_atom {e e' : Erl} : Same (α := α) (.atom e) (.atom e') ↔ e = e' := by
+theorem same_atom {e e' : ErlangTerm} : Same (α := α) (.atom e) (.atom e') ↔ e = e' := by
   simp [Same, erl]
 
 theorem same_seq {xs ys : List (Tree α)} : Same (.seq xs) (.seq ys) ↔ Forall2 Same xs ys := by
-  simp only [Same, erl, Erl.tuple.injEq, List.cons.injEq, Erl.list.injEq, true_and, and_true, erls_eq]
+  simp only [Same, erl, ErlangTerm.tuple.injEq, List.cons.injEq, ErlangTerm.list.injEq, true_and, and_true, erls_eq]
   induction xs generalizing ys with
   | nil => cases ys <;> simp [Forall2]
   | cons x xs ih => cases ys <;> simp [Forall2, ih, Same]
 
 theorem same_bag {xs ys : List (Tree α)} : Same (.bag xs) (.bag ys) ↔ Multi Same xs ys := by
-  simp only [Same, erl, Erl.tuple.injEq, List.cons.injEq, Erl.list.injEq, true_and, and_true, erls_eq,
-    Erl.sort_eq_iff]
+  simp only [Same, erl, ErlangTerm.tuple.injEq, List.cons.injEq, ErlangTerm.list.injEq, true_and, and_true, erls_eq,
+    ErlangTerm.sort_eq_iff]
   exact ⟨multi_of_perm_map xs ys, perm_map_of_multi⟩
 
 theorem same_refl (x : Tree α) : Same x x := rfl

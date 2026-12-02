@@ -908,7 +908,7 @@ def _root_.Tazuna.Ir.Input.isClock : Input v → Bool
 runs build only allowed constructors, every event it applies is allowed, and an out line goes out only after an
 event unless the input is a clock line. -/
 theorem step_events (hi : UserDecl i) (hq : Quiet i v) (hc : ∀ k ∈ v.cascadeEvs i, okV k) {P : List AnySite}
-    (s : State v) (hs : Inv P s) (x : Input v) (hx : EntryOk P i okV x) :
+    (s : State v) (hs : PendingInv P s) (x : Input v) (hx : EntryOk P i okV x) :
     (∀ ev ∈ (step T v s x).events, ∀ h : v.event.isData = true, Ok i okV v.event (Ty.up _ h ev)) ∧
       (x.isClock = false → (step T v s x).out = [] ∨ (step T v s x).events ≠ []) := by
   have fin : ∀ (s0 : State v) (y : Except Fault (Acc v)), (∀ a, y = .ok a → AccOk i okV true a) →

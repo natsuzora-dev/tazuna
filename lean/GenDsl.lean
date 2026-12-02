@@ -60,7 +60,7 @@ partial def gleamTy (tvars : List String) : Ty → String
     | none => reprStr t
 
 /-- A type as an alias's body writes it. -/
-partial def surfaceTy : Surface.STy → String
+partial def surfaceTy : Surface.SurfaceTy → String
   | .con n args => (n.splitOn ".").getLast! ++ (if args.isEmpty then "" else "(" ++ ", ".intercalate (args.map surfaceTy) ++ ")")
   | .tuple ts => "#(" ++ ", ".intercalate (ts.map surfaceTy) ++ ")"
   | .fn ps r => "fn(" ++ ", ".intercalate (ps.map surfaceTy) ++ ") -> " ++ surfaceTy r

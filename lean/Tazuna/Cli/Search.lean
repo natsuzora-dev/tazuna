@@ -251,7 +251,7 @@ structure TargetJob where
 /-- The search stage: for each target explore left to it (`Explored.left`), the search for the shortest run that
 reaches or breaks it, and one line per target; the targets the deadline left. -/
 def searchStage (cm : CheckedModel) (name dir : String) (opts : Options) (runStop : RunStop) (tally : IO.Ref Tally)
-    (p : Proven) (e : Explored) : Cmd (Option (List (String × Target) × List (String × Target × Kind))) := do
+    (p : Proven) (e : Explored) : CliM (Option (List (String × Target) × List (String × Target × Kind))) := do
   let c := cm.checked
   let model := cm.model
   let rm : RunModel := ⟨name, model⟩
@@ -378,7 +378,7 @@ def searchStage (cm : CheckedModel) (name dir : String) (opts : Options) (runSto
 
 /-- The `search` command: the prove stage, the explore stage for the targets prove left, then the search stage for the
 targets explore left. -/
-def search (root dir path : String) (opts : Options) : Cmd Unit := do
+def search (root dir path : String) (opts : Options) : CliM Unit := do
   let some (cm, name, runStop, tally) ← startRun root path opts | return
   let some p ← proveStage cm name opts runStop tally true | return
   if opts.only.isNone then clearTraces dir

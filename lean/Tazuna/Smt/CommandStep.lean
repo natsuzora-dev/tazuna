@@ -111,7 +111,7 @@ step ends as its end terms say (`Finished`), and the cascade an acceptance start
 slots code. The fresh counter advances in every case. -/
 theorem command_encode {P : List AnySite} {v : ServiceV} (chk : Checked P T v)
     {shs : List (PendingShape v.event)} (hshs : ∀ sh ∈ shs, sh.InSites P) (hshp : ShapesHold shs v.declared)
-    (s : State v) (hsinv : Step.Inv P s)
+    (s : State v) (hsinv : Step.PendingInv P s)
     (i : Fin v.commands.length) (caller : v.caller.den0) (input : (v.commands.get i).input.den0)
     {ce : CommandEnv v (v.commands.get i)} {cx : Term} (hce : CommandEnv.of L v _ = .ok (ce, cx)) (hccx : Holds M cx)
     {fin : ServiceCode v} (hfin : ServiceCode.of L v = .ok fin) (hcf : Holds M fin.fits)
@@ -156,7 +156,7 @@ theorem command_encode {P : List AnySite} {v : ServiceV} (chk : Checked P T v)
   have hcx := commandContext_rel v.records_data ((v.commands.get i).data).input ((v.commands.get i).data).origin
     ((v.commands.get i).data).context s (Step.outside caller) input hR.records hR.now hR.fresh hso hsi h1'
   let s1 : State v := { s with fresh := s.fresh + 1 }
-  have hinv1 : Step.Inv P s1 := hsinv.congr rfl rfl
+  have hinv1 : Step.PendingInv P s1 := hsinv.congr rfl rfl
   have D := decide_encode chk hshs hshp x hcc hccx happ hca senv { state := s1 } ctx hcx hR.now hR.records hR.machines
     hR.nextId (q := .int 0) (q0 := 0) rfl (fresh := .add S.fresh (.int 1)) (by simp [Term.denote, hR.fresh, s1, Val.toInt])
     h2

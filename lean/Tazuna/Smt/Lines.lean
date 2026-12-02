@@ -23,8 +23,8 @@ variable {L : Layout} {v : ServiceV}
 /-- What a cascade's states keep and a commute question assumes of its state: names below the counter, the counters'
 invariants, the program's sites, and instances in the step's form. -/
 structure CascadeKeeps (T : List TypeDecl) (P : List AnySite) (a : Step.Acc v) : Prop where
-  supp : Step.Supp a
-  inv : Step.Inv P a.state
+  supp : Step.BelowCounter a
+  inv : Step.PendingInv P a.state
   queue : Step.QueueOk P a
   keys : Step.KeysOk T a.state
 
@@ -55,7 +55,7 @@ theorem commute_pre {T : List TypeDecl} {P : List AnySite} {a : Step.Acc v} (ha 
     Step.KeysOk T { a with own := Step.dropTwo a.own i j }.state ∧
       Step.StateSupp { a with own := Step.dropTwo a.own i j }.state ∧
       Step.QueueOk P { a with own := Step.dropTwo a.own i j } ∧
-      Step.Supp { a with own := Step.dropTwo a.own i j } ∧
+      Step.BelowCounter { a with own := Step.dropTwo a.own i j } ∧
       a.own[i].Reach P ∧ a.own[j].Reach P :=
   ⟨ha.keys, fun P hP => (ha.supp P hP).state, fun x hx => ha.queue x (Step.mem_dropTwo hx),
     fun P hP => (ha.supp P hP).sub_own fun _ hx => Step.mem_dropTwo hx,

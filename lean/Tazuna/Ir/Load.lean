@@ -6,12 +6,12 @@ calls, constants or function values alike), elaboration in dependency order, and
 
 namespace Tazuna.Ir.Load
 
-open Surface (STy At)
+open Surface (SurfaceTy At)
 open Elab
 
 inductive Body where
-  | fn (params : List (Option String × String × STy)) (ret : STy) (body : Surface.Expr)
-  | const (ty : STy) (value : Surface.Expr)
+  | fn (params : List (Option String × String × SurfaceTy)) (ret : SurfaceTy) (body : Surface.Expr)
+  | const (ty : SurfaceTy) (value : Surface.Expr)
 
 structure Global where
   name : String
@@ -24,7 +24,7 @@ def moduleOf (name : String) : String := ".".intercalate (name.splitOn ".").drop
 -- An argument or clause without an expression references nothing.
 set_option linter.tazuna.silentDefault false in
 /-- Every global reference in an expression, with its position and type arguments. -/
-partial def refs : Surface.Expr → List (String × At × List (String × STy))
+partial def refs : Surface.Expr → List (String × At × List (String × SurfaceTy))
   | .mk pos _ node =>
     let args (as : List Surface.Arg) := as.flatMap fun | .mk _ _ v => (v.map refs).getD []
     match node with
@@ -45,13 +45,13 @@ partial def refs : Surface.Expr → List (String × At × List (String × STy))
     | .list es | .tuple es => es.flatMap refs
 
 /-- The references to other globals; built-ins are not globals. -/
-def Global.refs (g : Global) : List (String × At × List (String × STy)) :=
+def Global.refs (g : Global) : List (String × At × List (String × SurfaceTy)) :=
   (match g.body with
     | .fn _ _ b => Load.refs b
     | .const _ v => Load.refs v).filter fun (n, _, _) => (Prim.byName? n).isNone
 
 /-- Elaboration's state, from the definitions `base` on: what it has added keeps `base` as its prefix. -/
-structure St (T : List TypeDecl) {G0 : List Ty} (base : Defs G0) where
+structure LoadState (T : List TypeDecl) {G0 : List Ty} (base : Defs G0) where
   G : List Ty
   defs : Defs G
   pre : Defs.Prefix base defs
@@ -59,14 +59,14 @@ structure St (T : List TypeDecl) {G0 : List Ty} (base : Defs G0) where
   done : List ((String × List Ty) × Nat × Ty)
   /-- Each definition's content term, oldest first, with types and variants by index and what it reads in place
   (`Content.inlined`), from which a later definition's sites get their digests. -/
-  content : Array Content.CT
+  content : Array Content.ContentTerm
 
-def St.glob {T : List TypeDecl} {G0 : List Ty} {base : Defs G0} (st : St T base) (n : String) (args : List Ty) : Option ((t : Ty) × Var st.G t) :=
+def LoadState.glob {T : List TypeDecl} {G0 : List Ty} {base : Defs G0} (st : LoadState T base) (n : String) (args : List Ty) : Option ((t : Ty) × Var st.G t) :=
   match st.done.find? fun ((m, a), _) => m == n && (Ty.sames a args).isSome with
   | some (_, k, t) => (Var.at? st.G (st.G.length - 1 - k) t).map fun v => ⟨t, v⟩
   | none => none
 
-abbrev M (T : List TypeDecl) {G0 : List Ty} (base : Defs G0) := StateT (St T base) (Except LoadError)
+abbrev LoadM (T : List TypeDecl) {G0 : List Ty} (base : Defs G0) := StateT (LoadState T base) (Except LoadError)
 
 structure LoadContext where
   sources : List (String × String)
@@ -74,7 +74,7 @@ structure LoadContext where
 
 def LoadContext.file (c : LoadContext) (global : String) : Option String := c.sources.lookup (moduleOf global)
 
-def inGlobal {α T} {G0 : List Ty} {base : Defs G0} (c : LoadContext) (g : String) (e : E α) : M T base α :=
+def inGlobal {α T} {G0 : List Ty} {base : Defs G0} (c : LoadContext) (g : String) (e : E α) : LoadM T base α :=
   match e with
   | .ok a => pure a
   | .error f => throw ⟨c.file g, f.pos, s!"{g}: {f.message}", f.restricted⟩
@@ -84,7 +84,7 @@ set_option linter.tazuna.silentDefault false in
 /-- Elaborates `g` at the type arguments `args`, after every instance its body refers to. Terminates because the
 references are acyclic (checked before). -/
 partial def demand {T : List TypeDecl} {G0 : List Ty} {base : Defs G0} (c : LoadContext) (name : String) (args : List Ty) :
-    M T base Unit := do
+    LoadM T base Unit := do
   if ((← get).glob name args).isSome then return
   let some g := c.globals.find? (·.name == name) | throw ⟨none, none, s!"internal: unknown global {name}", none⟩
   let σ := g.sig.tvars.zip args
@@ -100,7 +100,7 @@ partial def demand {T : List TypeDecl} {G0 : List Ty} {base : Defs G0} (c : Load
   let ⟨t, body⟩ ← (inGlobal c g.name do
     let cx : ElabContext T st.G :=
       { site := fun p => ⟨owner, key p, ""⟩, σ, sigs := c.globals.map fun g => (g.name, g.sig), glob := st.glob }
-    let ty (s : STy) : E Ty := match toTy T σ s with | .ok t => pure t | .error e => fail g.pos e
+    let ty (s : SurfaceTy) : E Ty := match toTy T σ s with | .ok t => pure t | .error e => fail g.pos e
     match g.body with
     | .fn params ret b =>
       let tys ← params.mapM fun (_, _, s) => ty s
@@ -113,7 +113,7 @@ partial def demand {T : List TypeDecl} {G0 : List Ty} {base : Defs G0} (c : Load
     | .const s v =>
       let want ← ty s
       let ⟨vt, ve⟩ ← elabExpr cx [] v
-      pure ⟨want, ← coerce cx v.pos want vt ve⟩ : M T base ((t : Ty) × Expr st.G [] t))
+      pure ⟨want, ← coerce cx v.pos want vt ve⟩ : LoadM T base ((t : Ty) × Expr st.G [] t))
   -- A site's ordinal is its rank among the instance's sites by where the source writes them. Elaboration names each
   -- site by its position first; the kept functions the body holds are then numbered in the order it holds them, so a
   -- source elaborated more than once (each alternative of a clause elaborates the clause's body) gives sites of their
@@ -129,7 +129,7 @@ partial def demand {T : List TypeDecl} {G0 : List Ty} {base : Defs G0} (c : Load
   let raw := Content.ofExpr [] body
   let digests := (Content.collect raw).map fun x => let (s, i) := Content.info st.content x; (s.ordinal, i.digest)
   let body := Id.run (body.mapSitesM (m := Id) fun s => pure { s with digest := (digests.lookup s.ordinal).getD "" })
-  let next : St T base :=
+  let next : LoadState T base :=
     { G := t :: st.G, defs := .snoc st.defs t body, pre := Defs.Prefix.snoc st.pre t body,
       done := ((name, args), st.G.length, t) :: st.done,
       content := st.content.push (Content.reduce 10000 (Content.inline st.content raw)) }
@@ -150,7 +150,7 @@ partial def findCycle (c : LoadContext) : Except LoadError Unit := do
   discard <| c.globals.foldlM (fun finished g => visit [] finished g) []
 
 /-- The user types a field type names, after alias expansion. -/
-partial def namedTypes : STy → List String
+partial def namedTypes : SurfaceTy → List String
   | .con n args => n :: args.flatMap namedTypes
   | .fn ps r => ps.flatMap namedTypes ++ namedTypes r
   | .tuple ts => ts.flatMap namedTypes
@@ -218,7 +218,7 @@ def globalsOf (fileOf : String → Option String) (p : Surface.Program) : Except
   let fns ← p.functions.mapM fun f => do
     let labels := f.params.map (·.1)
     if let some l := nodup (labels.filterMap id) then throw ⟨fileOf f.name, some f.pos, s!"{f.name}: label {l} is declared twice", none⟩
-    let ty := STy.fn (f.params.map (·.2.2)) f.ret
+    let ty := SurfaceTy.fn (f.params.map (·.2.2)) f.ret
     pure { name := f.name, pos := f.pos, sig := { tvars := tvarsOf [] ty, labels := some labels, ty },
            body := .fn f.params f.ret f.body : Global }
   let consts ← p.constants.mapM fun c => do
@@ -269,7 +269,7 @@ def _root_.Tazuna.Ir.Elab.LoadError.before (a b : LoadError) : Bool :=
   (noneLast a.file b.file |>.then (noneLast (a.pos.map (·.line)) (b.pos.map (·.line)))
     |>.then (noneLast (a.pos.map (·.col)) (b.pos.map (·.col)))) != .gt
 
-def St.empty {T : List TypeDecl} : St T Defs.nil := { G := [], defs := .nil, pre := .refl, done := [], content := #[] }
+def LoadState.empty {T : List TypeDecl} : LoadState T Defs.nil := { G := [], defs := .nil, pre := .refl, done := [], content := #[] }
 
 /-- Checks the types, the aliases and the globals of `p`, that no global depends on itself and that
 `root` is a global. Every global is elaborated at its own type variables so that unused code is checked too, but a
@@ -288,8 +288,8 @@ def prepare (p : Surface.Program) (root : String) : Except (List LoadError) Prep
   let c : LoadContext := { sources := p.sources, globals }
   one <| findCycle c
   unless globals.any (·.name == root) do throw [⟨none, none, s!"root {root} is not defined", none⟩]
-  let (_, errors) := globals.foldl (init := ((St.empty : St T Defs.nil), ([] : List LoadError))) fun (st, errors) g =>
-    match (demand c g.name (g.sig.tvars.zipIdx.map fun (_, k) => Ty.param k) : M T Defs.nil Unit).run st with
+  let (_, errors) := globals.foldl (init := ((LoadState.empty : LoadState T Defs.nil), ([] : List LoadError))) fun (st, errors) g =>
+    match (demand c g.name (g.sig.tvars.zipIdx.map fun (_, k) => Ty.param k) : LoadM T Defs.nil Unit).run st with
     | .ok ((), st') => (st', errors)
     | .error e => (st, if errors.any e.same then errors else errors ++ [e])
   unless errors.isEmpty do throw (errors.mergeSort LoadError.before)
@@ -297,12 +297,12 @@ def prepare (p : Surface.Program) (root : String) : Except (List LoadError) Prep
 
 /-- Elaborates the global `name`, which must be a function of type `rootTy` without type variables, from the state
 `st`: the state it ends in, which keeps `st`'s definitions as its prefix, and the root among its globals. -/
-def elabRoot (pr : Prepared) {G0 : List Ty} {base : Defs G0} (st : St pr.T base) (name : String) (rootTy : Ty) :
-    Except LoadError ((st' : St pr.T base) × Var st'.G rootTy) := do
+def elabRoot (pr : Prepared) {G0 : List Ty} {base : Defs G0} (st : LoadState pr.T base) (name : String) (rootTy : Ty) :
+    Except LoadError ((st' : LoadState pr.T base) × Var st'.G rootTy) := do
   let some root := pr.c.globals.find? (·.name == name) | throw ⟨none, none, s!"root {name} is not defined", none⟩
   unless root.sig.tvars.isEmpty && root.sig.labels.isSome do
     throw ⟨pr.c.file root.name, some root.pos, s!"root {root.name} must be a function without type variables", none⟩
-  let ((), st) ← (demand pr.c name [] : M pr.T base Unit).run st
+  let ((), st) ← (demand pr.c name [] : LoadM pr.T base Unit).run st
   let some ⟨t, v⟩ := st.glob name [] | throw ⟨none, none, "internal: root not elaborated", none⟩
   match Ty.same t rootTy with
   | some ⟨h⟩ => pure ⟨st, h ▸ v⟩
@@ -312,14 +312,14 @@ def elabRoot (pr : Prepared) {G0 : List Ty} {base : Defs G0} (st : St pr.T base)
 /-- Loads the program `p` with its root, which must be a function of type `rootTy`. -/
 def loadRoot (rootTy : Ty) (p : Surface.Program) : Except (List LoadError) (Program rootTy) := do
   let pr ← prepare p p.root
-  let ⟨st, v⟩ ← one <| elabRoot pr St.empty p.root rootTy
+  let ⟨st, v⟩ ← one <| elabRoot pr LoadState.empty p.root rootTy
   return { types := pr.T, globals := st.G, defs := st.defs, root := v }
 
 /-- The root module's `spec()` as loading leaves it: the checked types and globals, the state its elaboration ended
 in, from which a model's elaboration goes on, and the root. -/
 structure SpecLoad where
   pr : Prepared
-  st : St pr.T Defs.nil
+  st : LoadState pr.T Defs.nil
   root : Var st.G (.fn [] Ty.spec)
   module : String
 
@@ -331,7 +331,7 @@ def loadSpec (j : Lean.Json) : Except (List LoadError) SpecLoad := do
   let p ← one <| read j
   let module := moduleOf p.root
   let pr ← prepare p (module ++ ".spec")
-  let ⟨st, v⟩ ← one <| elabRoot pr St.empty (module ++ ".spec") _
+  let ⟨st, v⟩ ← one <| elabRoot pr LoadState.empty (module ++ ".spec") _
   return ⟨pr, st, v, module⟩
 
 /-- Loads the IR with the root module's `spec() -> tazuna.Spec` as its root. -/
@@ -358,7 +358,7 @@ its program extends `spec()`'s (`loadModel_spec`). -/
 def loadModel (j : Lean.Json) (name : String) :
     Except (List LoadError) (Program (.fn [] Ty.spec) × Program modelRoot) := do
   let s ← loadSpec j
-  let st0 : St s.pr.T s.st.defs := { G := s.st.G, defs := s.st.defs, pre := .refl, done := s.st.done, content := s.st.content }
+  let st0 : LoadState s.pr.T s.st.defs := { G := s.st.G, defs := s.st.defs, pre := .refl, done := s.st.done, content := s.st.content }
   let ⟨st, m⟩ ← one <| elabRoot s.pr st0
     (s.module ++ "." ++ name) (.fn [] (.dsl .model []))
   return (s.program, withModel s.program st.pre m)

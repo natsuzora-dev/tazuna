@@ -6,7 +6,7 @@ parametric body never inspects. -/
 
 namespace Tazuna.Ir
 
-abbrev Ty.sem (t : Ty) : Sem := Ty.semWith Dsl.val t
+abbrev Ty.sem (t : Ty) : Carrier := Ty.semWith Dsl.val t
 abbrev Ty.den (t : Ty) : Type := t.sem.1
 abbrev Ty.dens (ts : List Ty) : Type := (Ty.semsWith Dsl.val ts).1
 abbrev Ty.alts (vs : List (List Ty)) : Type := (Ty.semAltsWith Dsl.val vs).1

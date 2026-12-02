@@ -22,7 +22,7 @@ dependency order, so the program has no cycles by construction. -/
 
 namespace Tazuna.Ir.Elab
 
-open Surface (STy At)
+open Surface (SurfaceTy At)
 
 /-- Why elaborating one global stops, at a position when one is known: a rule of the spec subset the spec breaks
 (`restricted`), which the spec must change, or else an IR no converter writes, a converter bug. -/
@@ -64,10 +64,10 @@ structure Sig where
   tvars : List String
   /-- The parameters' labels for a function called by name; `none` for a constant. -/
   labels : Option (List (Option String))
-  ty : STy
+  ty : SurfaceTy
 
 /-- The type variables of a signature, in order of first appearance. -/
-partial def tvarsOf (acc : List String) : STy → List String
+partial def tvarsOf (acc : List String) : SurfaceTy → List String
   | .var n => if acc.contains n then acc else acc ++ [n]
   | .con _ args | .tuple args => args.foldl tvarsOf acc
   | .fn ps r => tvarsOf (ps.foldl tvarsOf acc) r
@@ -97,7 +97,7 @@ partial def showTy : Ty → String
     | none => reprStr t
 
 /-- Converts a type written in the IR, with `σ` giving the type variables in scope. -/
-partial def toTy (σ : List (String × Ty)) : STy → Except String Ty
+partial def toTy (σ : List (String × Ty)) : SurfaceTy → Except String Ty
   | .con "Int" [] => pure .int
   | .con "String" [] => pure .str
   | .con "List" [t] => return .list (← toTy σ t)
@@ -117,7 +117,7 @@ partial def toTy (σ : List (String × Ty)) : STy → Except String Ty
   | .hole h => throw s!"a node's type has a hole {h}"
 
 /-- Whether a source annotation fits a type: holes and type variables the annotation introduces fit anything. -/
-partial def annotationFits (σ : List (String × Ty)) : STy → Ty → Bool
+partial def annotationFits (σ : List (String × Ty)) : SurfaceTy → Ty → Bool
   | .hole _, _ => true
   | a, .dsl .closure [t] | a, .dsl .effectClosure [t] => annotationFits σ a t
   | .var n, t => match σ.lookup n with
@@ -189,7 +189,7 @@ def castPat {Δ : List Ty} (pos : At) (u t : Ty) (p : Pat u Δ) : E (Pat t Δ) :
   | some ⟨h⟩ => pure (h ▸ p)
   | none => fail pos s!"pattern for {showTy T u} on {showTy T t}"
 
-def checkPatTy (pos : At) (ann : STy) (t : Ty) : E Unit :=
+def checkPatTy (pos : At) (ann : SurfaceTy) (t : Ty) : E Unit :=
   if annotationFits T σ ann t then pure () else fail pos s!"pattern annotated with a type that is not {showTy T t}"
 
 def lookupDecl (pos : At) (name : String) : E ((i : Nat) × (d : TypeDecl) × PLift (T[i]? = some d)) := do
@@ -331,18 +331,18 @@ structure ElabContext (T : List TypeDecl) (G : List Ty) where
 its patterns and the rest of the block. Both come from source, so a kept parameter closes over either alike. -/
 inductive Slot where
   | expr (e : Surface.Expr)
-  | callback (pos : At) (patterns : List (Surface.Pat × Option STy)) (rest : List Surface.Stmt)
+  | callback (pos : At) (patterns : List (Surface.Pat × Option SurfaceTy)) (rest : List Surface.Stmt)
 
 section Exprs
 variable {T : List TypeDecl} {G : List Ty} (cx : ElabContext T G)
 
-def toTyAt (pos : At) (t : STy) : E Ty :=
+def toTyAt (pos : At) (t : SurfaceTy) : E Ty :=
   match toTy T cx.σ t with
   | .ok t => pure t
   | .error e => fail pos e
 
 /-- The type arguments of the global or primitive `n`, in the order of its type variables `tvars`: each named once. -/
-def typeArgs (pos : At) (n : String) (tvars : List String) (targs : List (String × STy)) : E (List Ty) := do
+def typeArgs (pos : At) (n : String) (tvars : List String) (targs : List (String × SurfaceTy)) : E (List Ty) := do
   let keys := targs.map (·.1)
   unless keys.length == tvars.length && tvars.all keys.contains && (nodup keys).isNone do
     fail pos s!"{n} takes type arguments for [{", ".intercalate tvars}], given [{", ".intercalate keys}]"
@@ -369,7 +369,7 @@ partial def gleamTy : Ty → Ty
   | t => t
 
 /-- Checks a node's type annotation against the type computed from its children. -/
-def annotated {Γ : List Ty} (pos : At) (ann : STy) (r : (t : Ty) × Expr G Γ t) : E ((t : Ty) × Expr G Γ t) := do
+def annotated {Γ : List Ty} (pos : At) (ann : SurfaceTy) (r : (t : Ty) × Expr G Γ t) : E ((t : Ty) × Expr G Γ t) := do
   if let .hole _ := ann then return r
   let want ← toTyAt cx pos ann
   match Ty.same (gleamTy r.1) want with
@@ -403,7 +403,7 @@ def shorthand (pos : At) (label : String) : Surface.Expr := .mk pos (.hole "_") 
 parameters are named with `$`, which no Gleam name contains. -/
 
 /-- `Variant`, a constructor of fields `ps` used as a value: `fn($0, ..) { Variant($0, ..) }`. -/
-def etaCtor (pos : At) (ann : STy) (type variant : String) (ps : List STy) (r : STy) : Surface.Expr :=
+def etaCtor (pos : At) (ann : SurfaceTy) (type variant : String) (ps : List SurfaceTy) (r : SurfaceTy) : Surface.Expr :=
   let names := ps.mapIdx fun k _ => s!"${k}"
   -- Placement wants positional arguments in source order, so each stands one column after the one before.
   let at_ (k : Nat) : At := ⟨pos.line, pos.col + k⟩
@@ -413,7 +413,7 @@ def etaCtor (pos : At) (ann : STy) (type variant : String) (ps : List STy) (r : 
 
 /-- `f(before.., label: _, after..)` with `_` of type `p`: `fn($) { f(before.., label: $, after..) }`. The argument
 `$` stands where `_` was written, after every argument before it. -/
-def etaCapture (pos : At) (ann p r : STy) (label : Option String) (f : Surface.Expr)
+def etaCapture (pos : At) (ann p r : SurfaceTy) (label : Option String) (f : Surface.Expr)
     (before after : List Surface.Arg) : Surface.Expr :=
   let holePos := match before.getLast? with
     | some (.mk ⟨l, c⟩ _ _) => ⟨l, c + 1⟩
@@ -572,7 +572,7 @@ partial def elabExpr (sc : Scope) : Surface.Expr → E ((t : Ty) × Expr G (ctx 
     annotated cx pos ann r
 
 /-- `Variant(args)`. -/
-partial def elabCtor (sc : Scope) (pos : At) (ann : STy) (type variant : String) (args : List Surface.Arg) :
+partial def elabCtor (sc : Scope) (pos : At) (ann : SurfaceTy) (type variant : String) (args : List Surface.Arg) :
     E ((t : Ty) × Expr G (ctx sc) t) := do
   let ⟨i, d, _⟩ ← lookupDecl T pos type
   let want ← toTyAt cx pos ann
@@ -653,7 +653,7 @@ partial def elabKept {r : Ty} (sc : Scope) (u : Ty) (pos : At) (src : Slot)
       value Lean cannot keep as data: capture only the data the function reads"
 
 /-- `use pats <- f(..)` and the rest of the block, as the callback it passes: `fn(pats) { rest }`. -/
-partial def elabUse (sc : Scope) (pos : At) (pats : List (Surface.Pat × Option STy)) (rest : List Surface.Stmt)
+partial def elabUse (sc : Scope) (pos : At) (pats : List (Surface.Pat × Option SurfaceTy)) (rest : List Surface.Stmt)
     (ps : List Ty) (r : Ty) : E (Expr G (ctx sc) (.fn ps r)) := do
   unless ps.length == pats.length do fail pos s!"use binds {pats.length} values; the callback takes {ps.length}"
   for ((_, ann), t) in pats.zip ps do
@@ -729,7 +729,7 @@ partial def elabItems (sc : Scope) (t : Ty) : List Surface.Expr → E (Items G (
     pure (.cons (← coerce cx e.pos t u x) (← elabItems sc t es))
 
 /-- A `let`'s value, refused where the `let` annotates it with another type. -/
-partial def elabLetValue (sc : Scope) (pos : At) (ann : Option STy) (value : Surface.Expr) :
+partial def elabLetValue (sc : Scope) (pos : At) (ann : Option SurfaceTy) (value : Surface.Expr) :
     E ((t : Ty) × Expr G (ctx sc) t) := do
   let ⟨t, x⟩ ← elabExpr sc value
   if let some a := ann then

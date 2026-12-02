@@ -150,7 +150,7 @@ def trigVar {shs : List (PendingShape v.event)} {n : Nat} (inp : SymInput v shs 
 
 /-- The script with one more variable after `q`'s, of the type `ty` at the sort `srt`, whose well-formedness `wf` the
 context asserts. -/
-def TypedScript.addVar (q : TypedScript) (ty : Ty) (srt : Srt) (wf : Term) : TypedScript :=
+def TypedScript.addVar (q : TypedScript) (ty : Ty) (srt : SmtSort) (wf : Term) : TypedScript :=
   { q with tys := q.tys ++ [ty], vars := q.vars ++ [srt], context := q.context ++ [wf] }
 
 /-- An input kind's two response questions, about a step from a state of the right shape whose invariants hold, within

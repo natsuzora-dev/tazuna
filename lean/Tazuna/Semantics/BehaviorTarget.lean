@@ -772,7 +772,7 @@ def _root_.Tazuna.Ir.Input.Routed {v : ServiceV} : Input v → Bool
 /-- The targets miss no class: every class of out line a step on a routed input from a state the step invariant holds
 of shows is aimed at by some target, given rule names that list every rule an admission can name. -/
 theorem classes_covered (T : List TypeDecl) {P : List AnySite} {v : ServiceV}
-    (hv : v.Reach P) {rules : RuleNames} (hr : RulesListed v rules) {s : State v} (hs : Step.Inv P s)
+    (hv : v.Reach P) {rules : RuleNames} (hr : RulesListed v rules) {s : State v} (hs : Step.PendingInv P s)
     (x : Input v) (hx : x.Routed = true) : ∀ c ∈ classes T v x (step T v s x), c ∈ targets T v rules := by
   intro c hc
   simp only [classes, List.mem_append, List.mem_map] at hc

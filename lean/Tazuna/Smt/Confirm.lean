@@ -60,7 +60,7 @@ variable (dts : List Datatype)
 mutual
 /-- The exact script's term of sort `s` for the variant's value `w`, each string position's code by `str`; none where
 `w` does not fit `s`. -/
-def fixTerm (str : Int → Option Term) : Srt → Val → Option Term
+def fixTerm (str : Int → Option Term) : SmtSort → Val → Option Term
   | .str, .int n => str n
   | .int, .int n => some (.int n)
   | .bool, .bool b => some (.bool b)
@@ -69,27 +69,27 @@ def fixTerm (str : Int → Option Term) : Srt → Val → Option Term
     guard (fs.length = ws.length)
     pure (.ctor e k (← fixTerms str fs ws))
   | _, _ => none
-def fixTerms (str : Int → Option Term) : List Srt → List Val → Option (List Term)
+def fixTerms (str : Int → Option Term) : List SmtSort → List Val → Option (List Term)
   | f :: fs, w :: ws => do pure ((← fixTerm str f w) :: (← fixTerms str fs ws))
   | _, _ => some []
 end
 
 mutual
 /-- What fixes the parts of `t` that are not strings to the variant's value `w` at sort `s`. -/
-def looseFix : Srt → Term → Val → List Term
+def looseFix : SmtSort → Term → Val → List Term
   | .int, t, .int n => [.eq t (.int n)]
   | .bool, t, .bool b => [.eq t (.bool b)]
   | .dt _, t, .ctor e k ws => match fieldsOf dts e k with
     | some fs => .is e k t :: looseFixes e k t 0 fs ws
     | none => []
   | _, _, _ => []
-def looseFixes (e k : Nat) (t : Term) : Nat → List Srt → List Val → List Term
+def looseFixes (e k : Nat) (t : Term) : Nat → List SmtSort → List Val → List Term
   | j, f :: fs, w :: ws => looseFix f (.sel e k j t) w ++ looseFixes e k t (j + 1) fs ws
   | _, _, _ => []
 end
 
 /-- The codes at the string positions of the variant's value `w` at sort `s`. -/
-def strCodes : Srt → Val → List Int
+def strCodes : SmtSort → Val → List Int
   | .str, .int n => [n]
   | .dt _, .ctor e k ws => match fieldsOf dts e k with
     | some fs => (fs.zip ws).attach.flatMap fun ⟨(f, w), _⟩ => strCodes f w
@@ -103,7 +103,7 @@ decreasing_by
 /-- The fixings to confirm the variant's model `vs` by, in the order to try: strict, where every value fits, then
 loose. `vars` are the exact script's variables and `lits` its literals, whose variables the variant adds after
 them. -/
-def confirmations (vars : List Srt) (lits : List String) (vs : List (Nat × Val)) : List (List Term) :=
+def confirmations (vars : List SmtSort) (lits : List String) (vs : List (Nat × Val)) : List (List Term) :=
   let base := vars.length
   let inputs := vars.zipIdx.filterMap fun (s, n) => (vs.lookup n).map (n, s, ·)
   let litCodes := lits.zipIdx.filterMap fun (x, i) => match vs.lookup (base + i) with

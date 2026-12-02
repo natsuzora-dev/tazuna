@@ -76,9 +76,9 @@ section
 variable {σ : Type} [Leaf σ] (bk : Key → σ) (bn : Name → σ) (und : σ → Bool)
 
 /-- A spec tree's skeleton: its keys read as their blocks. -/
-def skK (x : Tree Key) : Erl := (x.map bk).erl Leaf.toErl
+def skK (x : Tree Key) : ErlangTerm := (x.map bk).erl Leaf.toErl
 
-def skN (y : Tree Name) : Erl := (y.map bn).erl Leaf.toErl
+def skN (y : Tree Name) : ErlangTerm := (y.map bn).erl Leaf.toErl
 
 /-- The keys of undecided blocks a tree holds. -/
 def undK (x : Tree Key) : List Key := x.leaves.filter (und ∘ bk)

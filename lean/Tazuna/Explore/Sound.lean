@@ -28,7 +28,7 @@ theorem move_next_state {n n' : Node v} {x : Input v} (h : (move T n x).next = s
   · cases h; rfl
 
 theorem Reach.inv {P : List AnySite} (hv : v.Reach P) {k : Nat} {n : Node v}
-    (h : Reach T sc k n) : Inv P n.state := by
+    (h : Reach T sc k n) : PendingInv P n.state := by
   induction h with
   | init => exact init_inv
   | step _ _ hn ih => rw [move_next_state hn]; exact step_inv T hv _ ih _
@@ -52,7 +52,7 @@ structure Recorded (T : List TypeDecl) (st : BfsState v) (n : Node v) (x : Input
 -- A key with no pair entry has seen no kind yet: the empty list is the meaning, as in `visit`.
 set_option linter.tazuna.silentDefault false in
 /-- `st'` keeps everything `st` keeps. -/
-structure Ext (st st' : BfsState v) : Prop where
+structure Extends (st st' : BfsState v) : Prop where
   classes : ∀ c, st.classes.has c = true → st'.classes.has c = true
   faults : ∀ f, st.faults.has f = true → st'.faults.has f = true
   responses : ∀ j, st.responses.has j = true → st'.responses.has j = true
@@ -64,18 +64,18 @@ structure Ext (st st' : BfsState v) : Prop where
   checks : st'.checks = st.checks
   commutes : ∀ c, st.commutes.has c = true → st'.commutes.has c = true
 
-theorem Ext.refl (st : BfsState v) : Ext st st :=
+theorem Extends.refl (st : BfsState v) : Extends st st :=
   ⟨fun _ h => h, fun _ h => h, fun _ h => h, fun _ h => h, Nat.le_refl _, fun _ _ => rfl, fun _ _ h => h,
     fun _ _ h => h, rfl, fun _ h => h⟩
 
-theorem Ext.trans {st st' st'' : BfsState v} (h : Ext st st') (h' : Ext st' st'') : Ext st st'' :=
+theorem Extends.trans {st st' st'' : BfsState v} (h : Extends st st') (h' : Extends st' st'') : Extends st st'' :=
   ⟨fun c hc => h'.classes c (h.classes c hc), fun f hf => h'.faults f (h.faults f hf),
     fun j hj => h'.responses j (h.responses j hj), fun k hk => h'.seen k (h.seen k hk), Nat.le_trans h.size h'.size,
     fun i hi => (h'.nodes i (Nat.lt_of_lt_of_le hi h.size)).trans (h.nodes i hi),
     fun k e he => h'.pairIn k e (h.pairIn k e he), fun k b hb => h'.pairOut k b (h.pairOut k b hb),
     h'.checks.trans h.checks, fun c hc => h'.commutes c (h.commutes c hc)⟩
 
-theorem Recorded.mono {st st' : BfsState v} (h : Ext st st') {n : Node v} {x : Input v} (hr : Recorded T st n x) :
+theorem Recorded.mono {st st' : BfsState v} (h : Extends st st') {n : Node v} {x : Input v} (hr : Recorded T st n x) :
     Recorded T st' n x :=
   ⟨fun c hc => h.classes c (hr.classes c hc), fun f hf => h.faults f (hr.faults f hf),
     fun j hj => h.responses j (hr.responses j hj),
@@ -215,7 +215,7 @@ theorem visit_pairs :
     · exact mem_getD_append_self
 
 theorem visit_spec (hg : Good T sc st) (hn : ∃ k, Reach T sc k n) (hx : x ∈ inputsOf sc n) :
-    Good T sc (visit T cap k i n n.key st x) ∧ Ext st (visit T cap k i n n.key st x) ∧
+    Good T sc (visit T cap k i n n.key st x) ∧ Extends st (visit T cap k i n n.key st x) ∧
       Recorded T (visit T cap k i n n.key st x) n x ∧
       (∀ n', (move T n x).next = some n' →
         (visit T cap k i n n.key st x).full = true ∨ (visit T cap k i n n.key st x).seen.contains n'.key = true) ∧
@@ -295,22 +295,22 @@ def Done (T : List TypeDecl) (st : BfsState v) (n : Node v) (x : Input v) : Prop
   Recorded T st n x ∧ ∀ n', (move T n x).next = some n' → st.full = true ∨ st.seen.contains n'.key = true
 
 /-- `st'` keeps everything `st` keeps, and holds the cap once `st` does. -/
-def Ext' (st st' : BfsState v) : Prop := Ext st st' ∧ (st.full = true → st'.full = true)
+def Extends' (st st' : BfsState v) : Prop := Extends st st' ∧ (st.full = true → st'.full = true)
 
-theorem Done.mono {st st' : BfsState v} (h : Ext' st st') {n : Node v} {x : Input v} (hd : Done T st n x) :
+theorem Done.mono {st st' : BfsState v} (h : Extends' st st') {n : Node v} {x : Input v} (hd : Done T st n x) :
     Done T st' n x :=
   ⟨hd.1.mono h.1, fun n' hn => (hd.2 n' hn).imp (h.2 ·) (h.1.seen _ ·)⟩
 
 theorem level_spec {cap k : Nat} {st : BfsState v} (hg : Good T sc st) (lo hi : Nat) (hhi : hi ≤ st.nodes.size) :
-    Good T sc (level T sc cap k st lo hi) ∧ Ext' st (level T sc cap k st lo hi) ∧
+    Good T sc (level T sc cap k st lo hi) ∧ Extends' st (level T sc cap k st lo hi) ∧
       ∀ i (h : i < st.nodes.size), lo ≤ i → i < hi → ∀ x ∈ inputsOf sc (st.nodes[i]).1,
         Done T (level T sc cap k st lo hi) (st.nodes[i]).1 x := by
-  have hext' : ∀ s : BfsState v, Ext' s s := fun s => ⟨Ext.refl s, id⟩
-  have htr : ∀ s s' s'' : BfsState v, Ext' s s' → Ext' s' s'' → Ext' s s'' :=
+  have hext' : ∀ s : BfsState v, Extends' s s := fun s => ⟨Extends.refl s, id⟩
+  have htr : ∀ s s' s'' : BfsState v, Extends' s s' → Extends' s' s'' → Extends' s s'' :=
     fun _ _ _ h h' => ⟨h.1.trans h'.1, h'.2 ∘ h.2⟩
   obtain ⟨h1, h2, h3⟩ := foldl_spec (l := List.range' lo (hi - lo))
-    (I := fun s => Good T sc s ∧ Ext' st s)
-    (E := Ext')
+    (I := fun s => Good T sc s ∧ Extends' st s)
+    (E := Extends')
     (Q := fun s i => ∀ (h : i < st.nodes.size), ∀ x ∈ inputsOf sc (st.nodes[i]).1, Done T s (st.nodes[i]).1 x)
     (f := fun st i => match st.nodes[i]? with
       | some (n, _, _) =>
@@ -324,7 +324,7 @@ theorem level_spec {cap k : Nat} {st : BfsState v} (hg : Good T sc st) (lo hi : 
       simp only [hsi]
       have hreach := hg.reach i hilt
       obtain ⟨g1, g2, g3⟩ := foldl_spec (l := inputsOf sc (st.nodes[i]).1)
-        (I := Good T sc) (E := Ext') (Q := fun s x => Done T s (st.nodes[i]).1 x)
+        (I := Good T sc) (E := Extends') (Q := fun s x => Done T s (st.nodes[i]).1 x)
         (f := visit T cap k i (st.nodes[i]).1 (st.nodes[i]).1.key) hext' htr (fun _ _ _ h hq => hq.mono h)
         (fun s x hx hgs => by
           obtain ⟨v1, v2, v3, v4, v5⟩ := visit_spec (cap := cap) (k := k) (i := i) (st := s) hgs hreach hx
@@ -338,7 +338,7 @@ section Sim
 variable {P : List AnySite}
 
 /-- Linked nodes of states with the step invariant. -/
-def Lk (P : List AnySite) (a b : Node v) : Prop := Link a b ∧ Inv P a.state ∧ Inv P b.state
+def Lk (P : List AnySite) (a b : Node v) : Prop := Link a b ∧ PendingInv P a.state ∧ PendingInv P b.state
 
 /-- Nodes a chain of links relates: no run tells them apart. -/
 inductive Sim (P : List AnySite) : Node v → Node v → Prop
@@ -378,9 +378,9 @@ theorem sim_move (chk : Ir.Checked P T v) (ho : Ordered T v) {a b : Node v} (h :
     obtain ⟨xc, hxc, f1, f2, f3, f4, f5, f6, f7, f8⟩ := link_move chk ho sc hl.1 hl.2.1 hxb
     refine ⟨xc, hxc, e1.trans f1, fun f => (e2 f).trans (f2 f), e3.trans f3, ?_, e5.trans f5, e6.trans f6,
       fun k1 k2 => (e7 k1 k2).trans (f7 k1 k2), e8.trans f8⟩
-    have hb' : ∀ n', (move T b xb).next = some n' → Inv P n'.state := fun n' hn => by
+    have hb' : ∀ n', (move T b xb).next = some n' → PendingInv P n'.state := fun n' hn => by
       rw [move_next_state hn]; exact step_inv T chk.reach _ hl.2.1 _
-    have hc' : ∀ n', (move T c xc).next = some n' → Inv P n'.state := fun n' hn => by
+    have hc' : ∀ n', (move T c xc).next = some n' → PendingInv P n'.state := fun n' hn => by
       rw [move_next_state hn]; exact step_inv T chk.reach _ hl.2.2 _
     revert e4 f4 hb' hc'
     generalize (move T a x).next = na

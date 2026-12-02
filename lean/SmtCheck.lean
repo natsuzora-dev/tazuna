@@ -301,7 +301,7 @@ operands of Euclidean `div` and `mod`, characters above U+FFFF, escapes, the cod
 numbered apart from its index (the script declares only the datatypes it reads, by first use), a value the solver
 prints with a `let`. Division by zero and a selector on another constructor are left to the model (`Model.divZero`,
 `Model.selOther`), so no row asks for them. The function `u0` is pinned at 1 to 7, as `rowModel` reads it. -/
-def termRows : List (String × Srt × Term) :=
+def termRows : List (String × SmtSort × Term) :=
   let A (n : Int) (s : String) : Term := .ctor 0 0 [.int n, .str (Str.of? s).get!]
   [ ("a negative literal", .int, .int (-3)),
     ("add, sub, mul", .int, .mul (.sub (.int 2) (.int 9)) (.add (.int (-3)) (.int 1))),

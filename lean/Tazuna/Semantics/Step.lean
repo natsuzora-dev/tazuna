@@ -402,7 +402,7 @@ def runOwn (a : Acc v) : OwnEffectV v.event → Except Fault (Acc v)
 
 /-- The own cascade as a system of steps: the enabled steps are the waiting own effects, and running one takes it out
 of the queue. The spec writes no order among them (`Tazuna.Ir.Step.settle_agrees`). -/
-def ownSys (v : ServiceV) : Diamond.Sys (Acc v) Fault where
+def ownSys (v : ServiceV) : Diamond.StepSystem (Acc v) Fault where
   len a := a.own.length
   pick a i := runOwn T { a with own := a.own.eraseIdx i } a.own[i]
   limit := .cascadeLimit
@@ -484,20 +484,20 @@ def ended (s0 : State v) : Except Fault (Acc v) → Result v
 def finish (s0 : State v) (a : Except Fault (Acc v)) : Result v := ended s0 (a >>= settle T v.cascadeNat)
 
 /-- Which instance each machine fires on a clock line: at most one machine has a key. -/
-abbrev Sel {r e : Ty} (ms : List (MachineV r e)) := PerMachine (fun m => Option m.key.den0) ms
+abbrev Selection {r e : Ty} (ms : List (MachineV r e)) := PerMachine (fun m => Option m.key.den0) ms
 
 /-- No machine fires. -/
-def Sel.none {r e : Ty} (ms : List (MachineV r e)) : Sel ms := PerMachine.ofFn (fun _ => Option.none) ms
+def Selection.none {r e : Ty} (ms : List (MachineV r e)) : Selection ms := PerMachine.ofFn (fun _ => Option.none) ms
 
 /-- The machine at `j` fires the instance of key `k`; no other machine fires. -/
-def Sel.at {r e : Ty} : {ms : List (MachineV r e)} → (j : Fin ms.length) → (ms.get j).key.den0 → Sel ms
-  | _ :: ms, ⟨0, _⟩, k => .cons (some k) (Sel.none ms)
-  | _ :: _, ⟨j + 1, h⟩, k => .cons Option.none (Sel.at ⟨j, Nat.lt_of_succ_lt_succ h⟩ k)
+def Selection.at {r e : Ty} : {ms : List (MachineV r e)} → (j : Fin ms.length) → (ms.get j).key.den0 → Selection ms
+  | _ :: ms, ⟨0, _⟩, k => .cons (some k) (Selection.none ms)
+  | _ :: _, ⟨j + 1, h⟩, k => .cons Option.none (Selection.at ⟨j, Nat.lt_of_succ_lt_succ h⟩ k)
 
 /-- Which instance each machine fires on a clock line that names `t`. -/
-def TimerRef.sel {v : ServiceV} : Option (TimerRef v) → Sel v.machines
-  | Option.none => Sel.none v.machines
-  | some t => Sel.at t.machine t.key
+def TimerRef.sel {v : ServiceV} : Option (TimerRef v) → Selection v.machines
+  | Option.none => Selection.none v.machines
+  | some t => Selection.at t.machine t.key
 
 /-- The instance of key `k` fires where its timer is due at `now`: it enters the state its timer names. None where no
 instance has the key or its timer is not due. -/
@@ -520,7 +520,7 @@ def fireOne {r e : Ty} (m : MachineV r e) (records : r.den0) (now : Int) :
 
 /-- Each machine fires the instance its key names, if any; none where a named instance's timer is not due. -/
 def fireSel {r e : Ty} (records : r.den0) (now : Int) :
-    {ms : List (MachineV r e)} → Sel ms → Machines ms → Option (Machines ms × List (Requester × EffectV e))
+    {ms : List (MachineV r e)} → Selection ms → Machines ms → Option (Machines ms × List (Requester × EffectV e))
   | _, .nil, .nil => some (.nil, [])
   | _, .cons k ks, .cons insts rest =>
     (fireOne _ records now k insts).bind fun x =>

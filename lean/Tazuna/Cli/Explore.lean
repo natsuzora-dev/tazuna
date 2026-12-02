@@ -202,7 +202,7 @@ reaches or breaks ends here; one it does not gets `Explore.inconclusive` where a
 (`judgesUnmet`), and ends here unless its route goes on to search and `searches` says search runs next, which then owns
 its trace. -/
 def exploreStage (cm : CheckedModel) (name dir : String) (opts : Options) (runStop : RunStop) (p : Proven)
-    (searches : Bool) : Cmd (Option Explored) := do
+    (searches : Bool) : CliM (Option Explored) := do
   let c := cm.checked
   let mut unfinished : Array (String × Target) := #[]
   let mut left : Array (String × Target) := #[]
@@ -326,7 +326,7 @@ def exploreStage (cm : CheckedModel) (name dir : String) (opts : Options) (runSt
   return some { left := left.toList, unfinished := unfinished.toList, verdicts := verdicts.toList, spent }
 
 /-- The `explore` command: the prove stage, then the explore stage for the targets prove left. -/
-def explore (root dir path : String) (opts : Options) : Cmd Unit := do
+def explore (root dir path : String) (opts : Options) : CliM Unit := do
   let some (cm, name, runStop, tally) ← startRun root path opts | return
   let some p ← proveStage cm name opts runStop tally true | return
   if opts.only.isNone then clearTraces dir

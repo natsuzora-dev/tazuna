@@ -196,7 +196,7 @@ builders declare `vars` as the sorts of `tys`. -/
 structure TypedScript where
   datatypes : List Datatype
   tys : List Ty
-  vars : List Srt
+  vars : List SmtSort
   context : List Term
   asserts : List Term
 
@@ -258,7 +258,7 @@ def SymInput.dataTys : SymInput v shs n → List Ty
 end
 
 /-- What a question asserts of the symbolic state, as every state on valid inputs has it: well-formed slots, every
-pending wire id below the next (`Step.Inv`) and names below the counter (`Step.run_supp`), so each model decodes and
+pending wire id below the next (`Step.PendingInv`) and names below the counter (`Step.run_supp`), so each model decodes and
 no fresh name meets one the state holds. -/
 structure StateContext where
   wf : Term

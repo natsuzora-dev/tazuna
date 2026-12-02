@@ -62,9 +62,9 @@ proved, or within the bounds and the step fits, each own effect the step queues 
 theorem queued_at {P : List AnySite} (chk : Checked P T v) (hL : SortedLayout L)
     (senv : ServiceEnv L v (shapes v))
     {a0 : Step.Acc v} (hkeys : Step.KeysOk T a0.state) (hW : Within L (shapes v) a0.state)
-    (hinv : Step.Inv P a0.state) (hsupp : Step.StateSupp a0.state) (hqk : Step.QueueOk P a0)
+    (hinv : Step.PendingInv P a0.state) (hsupp : Step.StateSupp a0.state) (hqk : Step.QueueOk P a0)
     {x : OwnEffectV v.event} (hx : ∃ z, RelV L (.dsl .effect [v.event]) (EffectV.own x) z)
-    (hreach : x.Reach P) (hbx : OwnEffectV.Rel (PBij.below a0.state.fresh) x x)
+    (hreach : x.Reach P) (hbx : OwnEffectV.Rel (PartialBijection.below a0.state.fresh) x x)
     (hcf : ∀ p ∈ L.commutePlaces v.event, CommuteOk L T P v senv (ownFits L.count T a0.state x) p) :
     ∀ b, Step.runOwn T a0 x = .ok b → ∃ os, b.own = a0.own ++ os ∧ ∀ y ∈ os, ∃ z, RelV L (.dsl .effect [v.event]) (EffectV.own y) z := by
   obtain ⟨Mw, -, hM, hsel, hS, hx1, hx2⟩ := commute_model hL hkeys hW hx hx
@@ -89,8 +89,8 @@ theorem queued_at {P : List AnySite} (chk : Checked P T v) (hL : SortedLayout L)
 /-- A cascade's step keeps every waiting own effect coded where the commute lines speak for it (`queued_at`). -/
 theorem coded_step {P : List AnySite} (chk : Checked P T v) (hL : SortedLayout L)
     (senv : ServiceEnv L v (shapes v))
-    {a : Step.Acc v} (hkeys : Step.KeysOk T a.state) (hW : Within L (shapes v) a.state) (hinv : Step.Inv P a.state)
-    (hsupp : Step.Supp a) (hqk : Step.QueueOk P a)
+    {a : Step.Acc v} (hkeys : Step.KeysOk T a.state) (hW : Within L (shapes v) a.state) (hinv : Step.PendingInv P a.state)
+    (hsupp : Step.BelowCounter a) (hqk : Step.QueueOk P a)
     (hc : QueueCoded L a) {i : Nat} (hi : i < a.own.length)
     (hcf : ∀ p ∈ L.commutePlaces v.event, CommuteOk L T P v senv (ownFits L.count T a.state a.own[i]) p)
     {d : Step.Acc v} (hd : Step.runOwn T { a with own := a.own.eraseIdx i } a.own[i] = .ok d) : QueueCoded L d := by
@@ -98,7 +98,7 @@ theorem coded_step {P : List AnySite} (chk : Checked P T v) (hL : SortedLayout L
   have hq' : Step.QueueOk P { a with own := a.own.eraseIdx i } := fun x hx => hqk x (List.mem_of_mem_eraseIdx hx)
   have hs : Step.StateSupp a.state := fun P hP => (hsupp P hP).state
   obtain ⟨os, hos, hcod⟩ := queued_at chk hL senv (a0 := { a with own := a.own.eraseIdx i }) hkeys hW hinv hs hq'
-    (hc _ hmem) (hqk _ hmem) ((hsupp _ (PBij.below_fixes _)).2.2 _ hmem) hcf d hd
+    (hc _ hmem) (hqk _ hmem) ((hsupp _ (PartialBijection.below_fixes _)).2.2 _ hmem) hcf d hd
   intro y hy
   rw [hos] at hy
   rcases List.mem_append.1 hy with h | h

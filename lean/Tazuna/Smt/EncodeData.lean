@@ -329,29 +329,29 @@ theorem relVs_beq : (ts : List Ty) → Ty.eqables ts = true → (x y : Ty.dens t
   | t :: ts, he, (x, xs), (y, ys), _, _, ⟨v, vs, ex, hx, hxs⟩, ⟨w, ws, ey, hy, hys⟩ => by
     subst ex ey
     simp only [Ty.eqables, Bool.and_eq_true] at he
-    simp only [Val.beqs, Ty.semsWith, Sem.pair]
+    simp only [Val.beqs, Ty.semsWith, Carrier.pair]
     rw [relV_beq t he.1 x y v w hx hy, relVs_beq ts he.2 xs ys vs ws hxs hys]
 theorem relAlts_beq (d : Nat) : (k : Nat) → (vs : List (List Ty)) → Ty.eqabless vs = true → (x y : Ty.alts vs) →
     (vx vy : Val) → RelAlts L d k vs x vx → RelAlts L d k vs y vy → Val.beq vx vy = (Ty.semAltsWith Dsl.val vs).2 x y
   | k, fs :: _, he, .inl x, .inl y, _, _, ⟨a, ex, hx⟩, ⟨b, ey, hy⟩ => by
     subst ex ey
     simp only [Ty.eqabless, Bool.and_eq_true] at he
-    simp only [Val.beq, BEq.rfl, Bool.true_and, Ty.semAltsWith, Sem.sum]
+    simp only [Val.beq, BEq.rfl, Bool.true_and, Ty.semAltsWith, Carrier.sum]
     exact relVs_beq fs he.1 x y a b hx hy
   | k, _ :: vs, he, .inr x, .inr y, vx, vy, hx, hy => by
     simp only [Ty.eqabless, Bool.and_eq_true] at he
-    simp only [Ty.semAltsWith, Sem.sum]
+    simp only [Ty.semAltsWith, Carrier.sum]
     exact relAlts_beq d (k + 1) vs he.2 x y vx vy hx hy
   | k, _ :: vs, _, .inl _, .inr y, _, vy, ⟨a, ex, _⟩, hy => by
     obtain ⟨j, b, ey, hj⟩ := relAlts_index d (k + 1) vs y vy hy
     subst ex ey
     have : (k == j) = false := by simp; omega
-    simp [Val.beq, this, Ty.semAltsWith, Sem.sum]
+    simp [Val.beq, this, Ty.semAltsWith, Carrier.sum]
   | k, _ :: vs, _, .inr x, .inl _, vx, _, hx, ⟨b, ey, _⟩ => by
     obtain ⟨j, a, ex, hj⟩ := relAlts_index d (k + 1) vs x vx hx
     subst ex ey
     have : (j == k) = false := by simp; omega
-    simp [Val.beq, this, Ty.semAltsWith, Sem.sum]
+    simp [Val.beq, this, Ty.semAltsWith, Carrier.sum]
 end
 
 theorem rel_bool (x : Ty.bool.den) (s : Code Ty.bool) : Rel M L Ty.bool x s ↔ Term.denote M s = .bool (Ty.toBool x) :=
@@ -967,7 +967,7 @@ theorem fieldsEqT_den (d k : Nat) : (ts : List Ty) → {fs : List (Term → Term
     have sb : (Term.sel d k j b).denote M = w := by simp [Term.denote, hb, ← hpb]
     have e := fieldsEqT_den d k ts hfs (j + 1) xs ys a b (pa ++ [v]) (pb ++ [w]) va vb (by simpa using ha)
       (by simpa using hb) (by simp [hpa]) (by simp [hpb]) hxs hys
-    simp only [fieldsEqT, Term.denote, e, hf x y _ _ (sa ▸ hx) (sb ▸ hy), Val.toBool, Ty.semsWith, Sem.pair]
+    simp only [fieldsEqT, Term.denote, e, hf x y _ _ (sa ▸ hx) (sb ▸ hy), Val.toBool, Ty.semsWith, Carrier.pair]
 
 /-- No variant from `k` on matches a value built by an earlier constructor. -/
 theorem altsEqT_early (d : Nat) : (k : Nat) → (fss : List (List (Term → Term → Term))) → (a b : Term) →
@@ -988,19 +988,19 @@ theorem altsEqT_den (d : Nat) : (k : Nat) → (vs : List (List Ty)) → {fss : L
   | k, fs :: _, _, ⟨_, fss, rfl, hfs, _⟩, .inl x, .inl y, a, b, ⟨va, ea, hx⟩, ⟨vb, eb, hy⟩ => by
     have e1 := fieldsEqT_den d k fs hfs 0 x y a b [] [] va vb ea eb rfl rfl hx hy
     have e2 := altsEqT_early d (k + 1) fss a b (.inl ⟨k, va, ea, by omega⟩)
-    simp [altsEqT, Term.denote, ea, eb, e1, e2, Val.toBool, Ty.semAltsWith, Sem.sum]
+    simp [altsEqT, Term.denote, ea, eb, e1, e2, Val.toBool, Ty.semAltsWith, Carrier.sum]
   | k, _ :: vs, _, ⟨_, fss, rfl, _, hfss⟩, .inr x, .inr y, a, b, hx, hy => by
     obtain ⟨j, va, ea, hj⟩ := relAlts_index d (k + 1) vs x _ hx
     have e := altsEqT_den d (k + 1) vs hfss x y a b hx hy
-    simp [altsEqT, Term.denote, ea, e, Val.toBool, Ty.semAltsWith, Sem.sum, show j ≠ k by omega]
+    simp [altsEqT, Term.denote, ea, e, Val.toBool, Ty.semAltsWith, Carrier.sum, show j ≠ k by omega]
   | k, _ :: vs, _, ⟨_, fss, rfl, _, _⟩, .inl _, .inr y, a, b, ⟨va, ea, _⟩, hy => by
     obtain ⟨j, vb, eb, hj⟩ := relAlts_index d (k + 1) vs y _ hy
     have e := altsEqT_early d (k + 1) fss a b (.inl ⟨k, va, ea, by omega⟩)
-    simp [altsEqT, Term.denote, ea, eb, e, Val.toBool, Ty.semAltsWith, Sem.sum, show j ≠ k by omega]
+    simp [altsEqT, Term.denote, ea, eb, e, Val.toBool, Ty.semAltsWith, Carrier.sum, show j ≠ k by omega]
   | k, _ :: vs, _, ⟨_, fss, rfl, _, _⟩, .inr x, .inl _, a, b, hx, ⟨vb, eb, _⟩ => by
     obtain ⟨j, va, ea, hj⟩ := relAlts_index d (k + 1) vs x _ hx
     have e := altsEqT_early d (k + 1) fss a b (.inr ⟨k, vb, eb, by omega⟩)
-    simp [altsEqT, Term.denote, ea, eb, e, Val.toBool, Ty.semAltsWith, Sem.sum, show j ≠ k by omega]
+    simp [altsEqT, Term.denote, ea, eb, e, Val.toBool, Ty.semAltsWith, Carrier.sum, show j ≠ k by omega]
 
 theorem bagEqT_den {a : Ty} {eq : Term → Term → Term} (heq : EqOk M L a eq) {d n dt : Nat}
     (h1 : collD L (.bag a) [a] = .ok (d, n, dt)) : EqOk M L (.bag a) fun x y =>

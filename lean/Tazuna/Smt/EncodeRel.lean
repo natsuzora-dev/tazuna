@@ -22,7 +22,7 @@ def idVal (d : Nat) : IdV → Val
 mutual
 /-- A value of a type whose structure types mean `D`, and the SMT value that codes it; `dsl` relates the structure
 types' values. -/
-def RelWith (D : Dsl → List Ty → Sem) (dsl : (k : Dsl) → (a : List Ty) → (D k a).1 → Val → Prop) :
+def RelWith (D : Dsl → List Ty → Carrier) (dsl : (k : Dsl) → (a : List Ty) → (D k a).1 → Val → Prop) :
     (t : Ty) → (Ty.semWith D t).1 → Val → Prop
   | .int, x, v | .span, x, v => v = .int x
   | .str, x, v => v = .str (x : Str)
@@ -42,12 +42,12 @@ def RelWith (D : Dsl → List Ty → Sem) (dsl : (k : Dsl) → (a : List Ty) →
       Holds2 (fun y vs => ∃ z, vs = [z] ∧ RelWith D dsl t y z) xs sv
   | .dsl k a, x, v => dsl k a x v
   | .fn .., _, _ | .param _, _, _ => False
-def RelWiths (D : Dsl → List Ty → Sem) (dsl : (k : Dsl) → (a : List Ty) → (D k a).1 → Val → Prop) :
+def RelWiths (D : Dsl → List Ty → Carrier) (dsl : (k : Dsl) → (a : List Ty) → (D k a).1 → Val → Prop) :
     (ts : List Ty) → (Ty.semsWith D ts).1 → List Val → Prop
   | [], _, vals => vals = []
   | t :: ts, (x, xs), vals => ∃ v vs, vals = v :: vs ∧ RelWith D dsl t x v ∧ RelWiths D dsl ts xs vs
 /-- The value is constructor `k + j` of datatype `d` when it is the `j`-th variant of `vs`. -/
-def RelWithAlts (D : Dsl → List Ty → Sem) (dsl : (k : Dsl) → (a : List Ty) → (D k a).1 → Val → Prop) (d : Nat) :
+def RelWithAlts (D : Dsl → List Ty → Carrier) (dsl : (k : Dsl) → (a : List Ty) → (D k a).1 → Val → Prop) (d : Nat) :
     (k : Nat) → (vs : List (List Ty)) → (Ty.semAltsWith D vs).1 → Val → Prop
   | k, fs :: _, .inl x, v => ∃ vals, v = .ctor d k vals ∧ RelWiths D dsl fs x vals
   | k, _ :: vs, .inr y, v => RelWithAlts D dsl d (k + 1) vs y v

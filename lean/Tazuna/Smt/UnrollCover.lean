@@ -432,8 +432,8 @@ variable {M : Model} {L : Layout} {v : ServiceV} (hc : v.caller.isData = true)
 theorem names_holds (hL : SortedLayout L) {fresh : Term} {N : Nat} (hn : fresh.denote M = .int (N : Int)) {t : Ty}
     (hs : (L.srt? t).isSome = true) (hd : t.isData = true) {x c : Term} (h : namesT L fresh t x = some c) {y : t.den0}
     {w : Val} (hw : embedV L t (Ty.up t hd y) = some w) (hx : x.denote M = w)
-    (hy : ∀ P : PBij, P.Fixes N → Ty.rel0 P t y y) : Holds M c :=
-  (names_rel0 hn (comparable_of_srt hL hs hd) h (hx ▸ embed_rel _ _ _ hw)).2 (hy _ (PBij.below_fixes N))
+    (hy : ∀ P : PartialBijection, P.Fixes N → Ty.rel0 P t y y) : Holds M c :=
+  (names_rel0 hn (comparable_of_srt hL hs hd) h (hx ▸ embed_rel _ _ _ hw)).2 (hy _ (PartialBijection.below_fixes N))
 
 /-- A kind that is the input's, whose constants hold a valid input's values, holds its names term. -/
 theorem valid_of_isOf (hL : SortedLayout L) {n : Nat} {ans : Bool} {p : Nat × (Nat → SymInput v (shapes v) n)}
@@ -621,7 +621,7 @@ assertions and decodes to `x`, where `x`'s step meets `goal` wherever a kind's t
 is `unrollOne_at`'s, for a step of a run. -/
 theorem unrollOne_covers (hL : SortedLayout L) (goal : StepGoal v senv.nT) (S : SymState v) (shown : List (Term × Term))
     (i b : Nat) (f : Option (PickKind v)) {s : State v} {seen : List IdV} (hR : StateRel M L T (shapes v) S s)
-    (hinv : Step.Inv P s) (h0 : i = 0 → s.pending = []) (hs : IdsExact M L shown seen)
+    (hinv : Step.PendingInv P s) (h0 : i = 0 → s.pending = []) (hs : IdsExact M L shown seen)
     (hsrt : ∀ t ∈ (unrollOne L T P v senv goal S shown i b f).tys, (L.srt? t).isSome = true)
     (hnr : (unrollOne L T P v senv goal S shown i b f).gaps = []) {x : Input v}
     (hvs : (unrollVals L chk.callerData x).isSome) (hfit : StepFits L T P v s x) (hsh : x.Shown T seen s)
@@ -927,7 +927,7 @@ last step leaves denotes the run's last state, and their shown positions are exa
 theorem unrollSteps_covers (hL : SortedLayout L) : (xs : List (Input v)) → (fs : List (Option (PickKind v))) →
     PicksFit fs xs → (S : SymState v) →
     (shown : List (Term × Term)) → (i b : Nat) → {s : State v} → {seen : List IdV} → StateRel M L T (shapes v) S s →
-    Step.Inv P s → (i = 0 → s.pending = []) → IdsExact M L shown seen →
+    Step.PendingInv P s → (i = 0 → s.pending = []) → IdsExact M L shown seen →
     (∀ t ∈ (unrollSteps L T P v senv S shown i b fs).tys, (L.srt? t).isSome = true) →
     (unrollSteps L T P v senv S shown i b fs).gaps = [] → RunFits L T P v chk.callerData seen s xs →
     (∀ q (h : q < (runVals L v chk.callerData senv.nT i b xs).length),

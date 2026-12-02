@@ -628,7 +628,7 @@ def Report.status : Report → Status
 target the run's stages judge (a pair of input kinds only where `explores`) stops before asking anything, since its
 lines would judge nothing. -/
 def proveStage (cm : CheckedModel) (name : String) (opts : Options) (runStop : RunStop) (tally : IO.Ref Tally)
-    (explores : Bool) : Cmd (Option Proven) := do
+    (explores : Bool) : CliM (Option Proven) := do
   let c := cm.checked
   let model := cm.model
   let rm : RunModel := ⟨name, model⟩
@@ -877,7 +877,7 @@ def proveStage (cm : CheckedModel) (name : String) (opts : Options) (runStop : R
 /-- Prints the run's `Run.unfinished` line where its deadline or the solver's safety net left targets, with which of
 the two stopped it, and ends a run that has one at once: a cut-off explore search is pure and cannot be stopped, a job
 waiting on a cut-off one never ends, and the deadline's timer sleeps on. -/
-def finish (spec : SpecV) (runStop : RunStop) (unfinished : List (String × Target)) : Cmd Unit := do
+def finish (spec : SpecV) (runStop : RunStop) (unfinished : List (String × Target)) : CliM Unit := do
   unless unfinished.isEmpty do
     match ← runStop.stoppedBy with
     | some cause =>
@@ -912,7 +912,7 @@ theorem finalKind_inconclusive {later : List Kind} {k : Kind} (h : ∀ k' ∈ la
 holding the explore and search stages' lines in the order they printed them. A target `--only` kept only some lines
 of has no prove verdict, and an unfinished one gets none. -/
 def printFinals (spec : SpecV) (opts : Options) (p : Proven) (later : List (String × Target × Kind))
-    (unfinished : List (String × Target)) : Cmd Unit := do
+    (unfinished : List (String × Target)) : CliM Unit := do
   for (s, proveds) in p.services do
     for pr in proveds do
       if !opts.keeps (s ++ "/" ++ pr.target.text) || unfinished.contains (s, pr.target) then continue
@@ -925,7 +925,7 @@ structure ExploreSpent where
   transitions : Nat
 
 def printBudgets (name : String) (m : ModelV) (tally : IO.Ref Tally) (explored : Option ExploreSpent)
-    (unfinished : List (String × Target)) : Cmd Unit := do
+    (unfinished : List (String × Target)) : CliM Unit := do
   unless unfinished.isEmpty do return
   let t ← tally.get
   let undecided := (← (← read).get).undecided
@@ -944,14 +944,14 @@ def printBudgets (name : String) (m : ModelV) (tally : IO.Ref Tally) (explored :
         ("atMost", Lean.toJson b.atMost)]
 
 def startRun (root path : String) (opts : Options) :
-    Cmd (Option (CheckedModel × String × RunStop × IO.Ref Tally)) := do
+    CliM (Option (CheckedModel × String × RunStop × IO.Ref Tally)) := do
   let start ← IO.monoMsNow
   let runStop ← RunStop.new (opts.timeout.map (start + 1000 * ·))
   let tally ← IO.mkRef ({} : Tally)
   return (← loadModel root path opts.model).map fun (cm, name) => (cm, name, runStop, tally)
 
 /-- The `prove` command: the prove stage alone. -/
-def prove (root path : String) (opts : Options) : Cmd Unit := do
+def prove (root path : String) (opts : Options) : CliM Unit := do
   let some (cm, name, runStop, tally) ← startRun root path opts | return
   let some p ← proveStage cm name opts runStop tally false | return
   printBudgets name cm.model tally none p.unfinished

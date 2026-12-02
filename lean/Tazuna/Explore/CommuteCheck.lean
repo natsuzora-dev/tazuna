@@ -95,8 +95,8 @@ theorem commuteBreak_sound {s : State v} {x : Input v} {k1 k2 : OwnKey} {b : Acc
     · cases h
   · cases h
 
-section Ren
-variable {R : Ren}
+section Renaming
+variable {R : Renaming}
 
 theorem forall2_eraseIdx {α β : Type} {r : α → β → Prop} : {xs : List α} → {ys : List β} → Forall2 r xs ys →
     (i : Nat) → Forall2 r (xs.eraseIdx i) (ys.eraseIdx i)
@@ -171,7 +171,7 @@ theorem breakIn_ren {bs bs' : List (Acc v)} (h : Forall2 (AccRen R) bs bs') (k1 
       split <;> rfl
 
 /-- From related states on related inputs, the check finds the same commute targets broken. -/
-theorem commuteBreak_ren {s s' : State v} (hs : StateRen R s s') {x x' : Input v} (hx : Input.Ren R x x')
+theorem commuteBreak_ren {s s' : State v} (hs : StateRen R s s') {x x' : Input v} (hx : Input.Renaming R x x')
     (k1 k2 : OwnKey) : (commuteBreak T s x k1 k2).isSome = (commuteBreak T s' x' k1 k2).isSome := by
   unfold commuteBreak
   have hb := begins_ren ho hmo hs hx
@@ -186,6 +186,6 @@ theorem commuteBreak_ren {s s' : State v} (hs : StateRen R s s') {x x' : Input v
     simp only [Option.bind_some]
     rw [← Option.isSome_map (f := (·.2)), e, Option.isSome_map]
 
-end Ren
+end Renaming
 
 end Tazuna.Explore

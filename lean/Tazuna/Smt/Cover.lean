@@ -668,7 +668,7 @@ def FaultLine (L : Layout) (T : List TypeDecl) (P : List AnySite) (v : ServiceV)
 the step fits the slots, a step its questions cover, from a state whose names are below its counter, whose instances
 are at the keys `instances` gives and whose invariants hold, does not fault with a fault `g` covers. -/
 theorem kind_fault (chk : Checked P T v) (senv : ServiceEnv L v (shapes v)) (g : FaultTarget) (f : Fault)
-    (hf : g.covers f = true) {s : State v} (hinv : Step.Inv P s) (hsupp : Step.StateSupp s) (hkeys : Step.KeysOk T s)
+    (hf : g.covers f = true) {s : State v} (hinv : Step.PendingInv P s) (hsupp : Step.StateSupp s) (hkeys : Step.KeysOk T s)
     (hheld : Step.invariants s = []) (x : Input v) (inp : SymInput v (shapes v) senv.nT)
     (hq : FaultLine L T P v senv g (StepFits L T P v s x) inp) (hcov : Covered L T P v senv inp (s.front x) x) :
     (step T v s x).outcome ≠ .fault f := by
@@ -693,7 +693,7 @@ theorem kind_fault (chk : Checked P T v) (senv : ServiceEnv L v (shapes v)) (g :
 names are below its counter, its instances are at their keys and its invariants hold. -/
 theorem run_state (chk : Checked P T v) (he : v.Equivariant) (hinit : Step.invariants (Step.State.init v) = [])
     (is : List (Input v)) (hvalid : Step.ValidRun T (Step.State.init v) is) :
-    Step.Inv P (run T v (Step.State.init v) is).1 ∧ Step.StateSupp (run T v (Step.State.init v) is).1 ∧
+    Step.PendingInv P (run T v (Step.State.init v) is).1 ∧ Step.StateSupp (run T v (Step.State.init v) is).1 ∧
       Step.KeysOk T (run T v (Step.State.init v) is).1 ∧ Step.invariants (run T v (Step.State.init v) is).1 = [] := by
   have hord : ∀ m ∈ v.machines, m.key.ordered T = true := fun m hm => (chk.keys m hm).2
   exact ⟨run_inv T chk.reach _ Step.init_inv is,

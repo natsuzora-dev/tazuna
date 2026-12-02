@@ -83,7 +83,7 @@ cascade's internal steps can start (`casc`), and the others as its first run of 
 (`entry`). -/
 structure KindCo where
   casc : List SiteId
-  entry : Co
+  entry : OwnSites
 
 /-- Whether effects answered at `s1` and `s2` can wait together in a step of the kind. -/
 def KindCo.rel (c : KindCo) (s1 s2 : SiteId) : Bool :=
@@ -452,7 +452,7 @@ theorem coJ_pick (hv : v.Reach P) {inp : SymInput v shs n} {a : Step.Acc v} (ha 
 
 /-- Two waiting effects at different places of a step in progress that keeps `Step.QueueCo` are answered at sites
 the kind relates. -/
-theorem queueCo_rel {C : List SiteId} {c : Co} {a : Step.Acc v} (h : Step.QueueCo C c a) {i j : Nat}
+theorem queueCo_rel {C : List SiteId} {c : OwnSites} {a : Step.Acc v} (h : Step.QueueCo C c a) {i j : Nat}
     (hi : i < a.own.length) (hj : j < a.own.length) (hij : i ≠ j) :
     KindCo.rel ⟨C, c⟩ a.own[i].site a.own[j].site = true := by
   have hp := List.pairwise_iff_getElem.1 h.2

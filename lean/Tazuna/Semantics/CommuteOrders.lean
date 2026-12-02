@@ -20,7 +20,7 @@ variable {v : ServiceV}
 
 mutual
 /-- A type as a term, which two types share exactly when they are equal (`Ty.term_inj`). -/
-def Ty.term : Ty → Erl
+def Ty.term : Ty → ErlangTerm
   | .int => .atom "int"
   | .span => .atom "span"
   | .str => .atom "str"
@@ -35,55 +35,55 @@ def Ty.term : Ty → Erl
   | .point u => .tuple [.atom "point", .atom (match u with | .day => "day" | .ms => "ms")]
   | .id => .atom "id"
   | .dsl k args => .tuple [.atom "dsl", .int (Dsl.all.idxOf k), .list (Ty.terms args)]
-def Ty.terms : List Ty → List Erl
+def Ty.terms : List Ty → List ErlangTerm
   | [] => []
   | t :: ts => Ty.term t :: Ty.terms ts
-def Ty.termss : List (List Ty) → List Erl
+def Ty.termss : List (List Ty) → List ErlangTerm
   | [] => []
   | ts :: vs => .list (Ty.terms ts) :: Ty.termss vs
 end
 
 section Terms
-variable (σ τ : Nat → Nat) (fn : {t : Ty} → Fun t → Erl)
+variable (σ τ : Nat → Nat) (fn : {t : Ty} → Fun t → ErlangTerm)
 
-def siteTerm (s : SiteId) : Erl := .tuple [.bin s.global, .int s.ordinal]
+def siteTerm (s : SiteId) : ErlangTerm := .tuple [.bin s.global, .int s.ordinal]
 
 /-- A kept function by its site and captured values. The values' types are part of the term, as in every term of a
 value whose type differs between items, so that equal terms read values of one type. -/
-def funTerm {t : Ty} (f : Fun t) : Erl := .tuple [siteTerm f.source.site, Ty.term (.tuple f.Γ), Ty.canonBy σ 0 (.tuple f.Γ) f.env]
+def funTerm {t : Ty} (f : Fun t) : ErlangTerm := .tuple [siteTerm f.source.site, Ty.term (.tuple f.Γ), Ty.canonBy σ 0 (.tuple f.Γ) f.env]
 
-def wireTerm (w : WireVal) : Erl := .tuple [Ty.term w.1, Ty.canonBy σ 0 w.1 w.2]
+def wireTerm (w : WireVal) : ErlangTerm := .tuple [Ty.term w.1, Ty.canonBy σ 0 w.1 w.2]
 
-def requesterTerm : Requester → Erl
+def requesterTerm : Requester → ErlangTerm
   | .machine n k => .tuple [.bin n, wireTerm σ k]
   | .reaction n => .tuple [.bin n]
 
 /-- A request, with its kept functions read by `fn`. -/
-def requestTerm {e : Ty} (r : RequestV e) : Erl :=
+def requestTerm {e : Ty} (r : RequestV e) : ErlangTerm :=
   .tuple [.bin r.name, Ty.term r.input, Ty.canonBy σ 0 r.input r.value, .list (r.ensures.get?.toList.map fun f => fn f),
     fn r.onAnswer]
 
-def ownTerm {e : Ty} : OwnEffectV e → Erl
+def ownTerm {e : Ty} : OwnEffectV e → ErlangTerm
   | .command n _ i _ value f => .tuple [.atom "command", .bin n, Ty.term i, Ty.canonBy σ 0 i value, fn f]
   | .query n _ i _ value f => .tuple [.atom "query", .bin n, Ty.term i, Ty.canonBy σ 0 i value, fn f]
 
-def instTerm {r e : Ty} {m : MachineV r e} (i : Instance m) : Erl :=
+def instTerm {r e : Ty} {m : MachineV r e} (i : Instance m) : ErlangTerm :=
   .tuple [Ty.canonBy σ 0 m.key i.key, Ty.canonBy σ 0 m.state i.state]
 
-def machinesTerm {r e : Ty} : {ms : List (MachineV r e)} → Machines ms → List Erl
+def machinesTerm {r e : Ty} : {ms : List (MachineV r e)} → Machines ms → List ErlangTerm
   | [], .nil => []
-  | _ :: _, .cons l rest => .list (Erl.sort (l.map (instTerm σ))) :: machinesTerm rest
+  | _ :: _, .cons l rest => .list (ErlangTerm.sort (l.map (instTerm σ))) :: machinesTerm rest
 
 /-- A step in progress as one term, with fresh ids' counters renamed by `σ`, wire ids by `τ` and kept functions read
 by `fn`, and every multiset as a sorted list. -/
-def accTerm (a : Acc v) : Erl :=
+def accTerm (a : Acc v) : ErlangTerm :=
   .tuple [Ty.canonBy σ 0 v.records a.state.records, .list (machinesTerm σ a.state.machines),
-    .list (Erl.sort (a.state.pending.map fun p =>
+    .list (ErlangTerm.sort (a.state.pending.map fun p =>
       .tuple [.int (τ p.id), requesterTerm σ p.requester, .bin p.external, requestTerm σ fn p.request])),
     .int a.state.now, .int a.state.fresh, .int a.state.nextId,
-    .list (Erl.sort (a.events.map (Ty.canonBy σ 0 v.event))),
-    .list (Erl.sort (a.out.map fun o => .tuple [.int (τ o.id), .bin o.external, .bin o.name, wireTerm σ o.input])),
-    .list (Erl.sort (a.own.map (ownTerm σ fn)))]
+    .list (ErlangTerm.sort (a.events.map (Ty.canonBy σ 0 v.event))),
+    .list (ErlangTerm.sort (a.out.map fun o => .tuple [.int (τ o.id), .bin o.external, .bin o.name, wireTerm σ o.input])),
+    .list (ErlangTerm.sort (a.own.map (ownTerm σ fn)))]
 
 end Terms
 
@@ -93,7 +93,7 @@ def eraseNew (n0 i : Nat) : Nat := if i < n0 then i else n0
 
 /-- A step in progress as two effects' orders are compared: counters renamed by `σ`, the wire ids from `n0` on erased,
 kept functions by their site and captured values. -/
-abbrev orderTerm (σ : Nat → Nat) (n0 : Nat) (a : Acc v) : Erl := accTerm σ (eraseNew n0) (funTerm σ) a
+abbrev orderTerm (σ : Nat → Nat) (n0 : Nat) (a : Acc v) : ErlangTerm := accTerm σ (eraseNew n0) (funTerm σ) a
 
 /-- Whether `A` and `C`, the two orders of two own effects run from a step with the counter `f` and the next wire id `n0`, end
 the same once the two effects' counters are kept or swapped and its wire ids erased. -/
@@ -170,13 +170,13 @@ def CtrRen (f : Nat) (σ : Nat → Nat) : Prop := σ = id ∨ σ = swapFn f
 def SwapCovered (f n0 : Nat) (a b : Acc v) : Prop :=
   ∀ σ, CtrRen f σ → ∃ σ', CtrRen f σ' ∧ orderTerm σ n0 b = orderTerm σ' n0 a
 
-theorem instTerm_rel {R : PBij} {σ σ' : Nat → Nat} (hσ : ∀ {c c'}, R.rel c c' → σ' c = σ c')
+theorem instTerm_rel {R : PartialBijection} {σ σ' : Nat → Nat} (hσ : ∀ {c c'}, R.rel c c' → σ' c = σ c')
     (h0 : R.shift = 0) {r e : Ty} {m : MachineV r e} {i j : Instance m} (h : Instance.Rel R i j) :
     instTerm σ' i = instTerm σ j := by
   obtain ⟨hk, hs⟩ := h
   simp only [instTerm, Ty.canonBy_rel hσ h0 _ _ _ hk, Ty.canonBy_rel hσ h0 _ _ _ hs]
 
-theorem machinesTerm_rel {R : PBij} {σ σ' : Nat → Nat} (hσ : ∀ {c c'}, R.rel c c' → σ' c = σ c')
+theorem machinesTerm_rel {R : PartialBijection} {σ σ' : Nat → Nat} (hσ : ∀ {c c'}, R.rel c c' → σ' c = σ c')
     (h0 : R.shift = 0) {r e : Ty} :
     {ms : List (MachineV r e)} → (x y : Machines ms) → Machines.Rel R x y → machinesTerm σ' x = machinesTerm σ y
   | [], .nil, .nil, _ => rfl
@@ -185,26 +185,26 @@ theorem machinesTerm_rel {R : PBij} {σ σ' : Nat → Nat} (hσ : ∀ {c c'}, R.
     simp only [machinesTerm, Multi.sort_map (fun _ _ hij => instTerm_rel hσ h0 hij) h'.1.1,
       machinesTerm_rel hσ h0 _ _ h'.2]
 
-theorem wireTerm_rel {R : PBij} {σ σ' : Nat → Nat} (hσ : ∀ {c c'}, R.rel c c' → σ' c = σ c')
+theorem wireTerm_rel {R : PartialBijection} {σ σ' : Nat → Nat} (hσ : ∀ {c c'}, R.rel c c' → σ' c = σ c')
     (h0 : R.shift = 0) {x y : WireVal} (h : WireVal.Rel R x y) : wireTerm σ' x = wireTerm σ y := by
   cases h with | mk h => simp only [wireTerm, Ty.canonBy_rel hσ h0 _ _ _ h]
 
-theorem funTerm_rel {R : PBij} {σ σ' : Nat → Nat} (hσ : ∀ {c c'}, R.rel c c' → σ' c = σ c')
+theorem funTerm_rel {R : PartialBijection} {σ σ' : Nat → Nat} (hσ : ∀ {c c'}, R.rel c c' → σ' c = σ c')
     (h0 : R.shift = 0) {t : Ty} {f g : Fun t} (h : Fun.Rel R f g) : funTerm σ' f = funTerm σ g := by
   obtain ⟨env', rfl, he⟩ := h
   simp only [funTerm, Ty.canonBy_rel hσ h0 _ _ _ he]
 
 /-- Steps in progress related by `R` with the same counter and next wire id are one term once each side's names are
 renamed so that the names `R` relates meet. -/
-theorem accTerm_rel {R : Ren} {σ σ' τ τ' : Nat → Nat} (hσ : ∀ {c c'}, R.ctr.rel c c' → σ' c = σ c')
+theorem accTerm_rel {R : Renaming} {σ σ' τ τ' : Nat → Nat} (hσ : ∀ {c c'}, R.ctr.rel c c' → σ' c = σ c')
     (hτ : ∀ {i j}, R.wire.rel i j → τ' i = τ j) (h0 : R.ctr.shift = 0) {a b : Acc v} (h : Acc.Rel R a b)
     (hf : a.state.fresh = b.state.fresh) (hn : a.state.nextId = b.state.nextId) :
     accTerm σ' τ' (funTerm σ') a = accTerm σ τ (funTerm σ) b := by
   obtain ⟨⟨hrec, hmach, hpend, hnow, -, -⟩, hev, hout, -, -, hown⟩ := h
   have hp := Multi.sort_map (g := fun p : Pending v.event =>
-      Erl.tuple [.int (τ p.id), requesterTerm σ p.requester, .bin p.external, requestTerm σ (funTerm σ) p.request])
+      ErlangTerm.tuple [.int (τ p.id), requesterTerm σ p.requester, .bin p.external, requestTerm σ (funTerm σ) p.request])
     (f := fun p : Pending v.event =>
-      Erl.tuple [.int (τ' p.id), requesterTerm σ' p.requester, .bin p.external, requestTerm σ' (funTerm σ') p.request])
+      ErlangTerm.tuple [.int (τ' p.id), requesterTerm σ' p.requester, .bin p.external, requestTerm σ' (funTerm σ') p.request])
     (fun ⟨_, ps, _, pr⟩ ⟨_, qs, _, qr⟩ ⟨hi, hs, hx, hr⟩ => by
       have hs' : requesterTerm σ' ps = requesterTerm σ qs := by
         cases hs with
@@ -220,8 +220,8 @@ theorem accTerm_rel {R : Ren} {σ σ' τ τ' : Nat → Nat} (hσ : ∀ {c c'}, R
               funTerm_rel hσ h0 ha, funTerm_rel hσ h0 he]
       rw [hτ hi, hs', hx, hr']) hpend
   have ho := Multi.sort_map
-    (f := fun o : OutLine => Erl.tuple [.int (τ' o.id), .bin o.external, .bin o.name, wireTerm σ' o.input])
-    (g := fun o : OutLine => Erl.tuple [.int (τ o.id), .bin o.external, .bin o.name, wireTerm σ o.input])
+    (f := fun o : OutLine => ErlangTerm.tuple [.int (τ' o.id), .bin o.external, .bin o.name, wireTerm σ' o.input])
+    (g := fun o : OutLine => ErlangTerm.tuple [.int (τ o.id), .bin o.external, .bin o.name, wireTerm σ o.input])
     (fun o o' ⟨hi, hx, hm, hw⟩ => by rw [hτ hi, hx, hm, wireTerm_rel hσ h0 hw]) hout
   have hq := Multi.sort_map (f := ownTerm σ' (funTerm σ')) (g := ownTerm σ (funTerm σ))
     (fun x y hxy => by
@@ -229,10 +229,10 @@ theorem accTerm_rel {R : Ren} {σ σ' τ τ' : Nat → Nat} (hσ : ∀ {c c'}, R
       | command n c i j hv hf => simp only [ownTerm, Ty.canonBy_rel hσ h0 _ _ _ hv, funTerm_rel hσ h0 hf]
       | query n c i o hv hf => simp only [ownTerm, Ty.canonBy_rel hσ h0 _ _ _ hv, funTerm_rel hσ h0 hf]) hown
   simp only [accTerm, Ty.canonBy_rel hσ h0 _ _ _ hrec, machinesTerm_rel hσ h0 _ _ hmach, hp,
-    PBij.point_eq h0 hnow, hf, hn, Multi.sort_map (fun x y => Ty.canonBy_rel hσ h0 v.event x y) hev, ho, hq]
+    PartialBijection.point_eq h0 hnow, hf, hn, Multi.sort_map (fun x y => Ty.canonBy_rel hσ h0 v.event x y) hev, ho, hq]
 
 /-- A counter renaming that fixes every counter but `f` and `f + 1` agrees with keeping or swapping the two. -/
-theorem ctr_choice {R : PBij} (hfix : ∀ n, (n < f ∨ f + 2 ≤ n) → R.rel n n) :
+theorem ctr_choice {R : PartialBijection} (hfix : ∀ n, (n < f ∨ f + 2 ≤ n) → R.rel n n) :
     ∃ ρ, CtrRen f ρ ∧ ∀ {c c'}, R.rel c c' → ρ c = c' := by
   have out : ∀ {c c'}, R.rel c c' → (c < f ∨ f + 2 ≤ c ∨ c' < f ∨ f + 2 ≤ c') → c = c' := by
     intro c c' h hc
@@ -270,7 +270,7 @@ theorem CtrRen.comp {σ ρ : Nat → Nat} (hσ : CtrRen f σ) (hρ : CtrRen f ρ
   · exact .inl (funext fun a => swapFn_swapFn f a)
 
 /-- A wire renaming that keeps every id below `n0` maps the ids from `n0` on to ids from `n0` on. -/
-theorem eraseNew_rel {W : PBij} (hw : ∀ i < n0, W.rel i i) {i j : Nat} (h : W.rel i j) :
+theorem eraseNew_rel {W : PartialBijection} (hw : ∀ i < n0, W.rel i i) {i j : Nat} (h : W.rel i j) :
     eraseNew n0 i = eraseNew n0 j := by
   unfold eraseNew
   by_cases hi : i < n0

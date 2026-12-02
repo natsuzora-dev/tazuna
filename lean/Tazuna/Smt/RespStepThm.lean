@@ -588,7 +588,7 @@ theorem step_keeps (chk : Checked P T v) (senv : ServiceEnv L v (shapes v)) {res
     (ha : stepAsk L T P v senv inp = .ok a) (hq : respQuestions L senv.machines resp inp a = .ok (bq, tq))
     (hunT : ∃ c ∈ tq.script.asserts, ¬ Holds M c)
     {s : State v} (hS : (SymState.vars (v := v) 0).decode M L T (shapes v) = some s)
-    (hinv : Step.Inv P s) (hsupp : Step.StateSupp s) (hkeys : Step.KeysOk T s) (hheld : Step.invariants s = [])
+    (hinv : Step.PendingInv P s) (hsupp : Step.StateSupp s) (hkeys : Step.KeysOk T s) (hheld : Step.invariants s = [])
     {hc : v.caller.isData = true} {x : Input v} (hx : inp.decode M L hc = some x)
     (hcase : ∀ t, encodeStep L T P v senv (SymState.vars 0) inp = .ok t → Holds M t.out.case)
     (hb : (∃ c ∈ a.bound.script.asserts, ¬ Holds M c) ∨ StepFits L T P v s x) (htime : Step.timelyAt s x = true)
@@ -775,7 +775,7 @@ theorem resp_sorts (hL : SortedLayout L) {senv : ServiceEnv L v (shapes v)} {res
   · exact stepInputs_data hc hin t ht
   · exact v.event_data
 
-theorem layoutSorted_prefix {tys more : List Ty} {vs : List Srt} (hv : (tys ++ more).mapM L.srt? = some vs)
+theorem layoutSorted_prefix {tys more : List Ty} {vs : List SmtSort} (hv : (tys ++ more).mapM L.srt? = some vs)
     (h : LayoutSorted L (tys ++ more) M) : LayoutSorted L tys M :=
   layoutSorted_of (fun dts hd => (h dts vs hd hv).2) fun n t ht dts σ hd hs =>
     (h dts vs hd hv).1 n σ (by
@@ -790,7 +790,7 @@ theorem state_keeps_fixed (chk : Checked P T v) (senv : ServiceEnv L v (shapes v
     {s : State v} {x : Input v}
     (hl : ∀ inp ∈ proveInputs v (shapes v) senv.nT (stateWidth v), KindCovers L T P senv inp s x →
       RespLine L T P senv resp inp)
-    (hfix : s.front x = s) (hinv : Step.Inv P s) (hsupp : Step.StateSupp s) (hheld : Step.invariants s = [])
+    (hfix : s.front x = s) (hinv : Step.PendingInv P s) (hsupp : Step.StateSupp s) (hheld : Step.invariants s = [])
     (hkeys : Step.KeysOk T s) (hW : Within L (shapes v) s)
     (hx : (inputVals L chk.callerData x).isSome ∨
       step T v s x = ⟨s, .refused .unmatched, [], []⟩)
@@ -824,7 +824,7 @@ theorem state_keeps_fixed (chk : Checked P T v) (senv : ServiceEnv L v (shapes v
   obtain ⟨ivs, hivs⟩ := Option.isSome_iff_exists.1 hxs
   have bnd : ∀ inp ∈ proveInputs v (shapes v) senv.nT (stateWidth v), KindCovers L T P senv inp s x →
       ∀ (a : StepAsk v inp.stepKind) (M : Model) (more : List Ty)
-      (vs : List Srt), stepAsk L T P v senv inp = .ok a →
+      (vs : List SmtSort), stepAsk L T P v senv inp = .ok a →
       (stateTys v (shapes v) ++ inp.tys ++ more).mapM L.srt? = some vs →
       (∀ j (h : j < (stateTys v (shapes v) ++ inp.tys ++ more).length),
         Sorted L (stateTys v (shapes v) ++ inp.tys ++ more)[j] (M.vars j)) →
@@ -951,7 +951,7 @@ theorem state_keeps (chk : Checked P T v) (senv : ServiceEnv L v (shapes v)) {re
     {s : State v} {x : Input v}
     (hl : ∀ inp ∈ proveInputs v (shapes v) senv.nT (stateWidth v), KindCovers L T P senv inp (s.front x) x →
       RespLine L T P senv resp inp)
-    (hinv : Step.Inv P s) (hsupp : Step.StateSupp s) (hheld : Step.invariants s = [])
+    (hinv : Step.PendingInv P s) (hsupp : Step.StateSupp s) (hheld : Step.invariants s = [])
     (hkeys : Step.KeysOk T s) (hW : Within L (shapes v) s)
     (hx : (inputVals L chk.callerData x).isSome ∨
       step T v s x = ⟨s, .refused .unmatched, [], []⟩)
@@ -983,7 +983,7 @@ def RespScope (L : Layout) (T : List TypeDecl) (P : List AnySite) (senv : Servic
 theorem eachStep_keeps (chk : Checked P T v) (he : v.Equivariant) (senv : ServiceEnv L v (shapes v))
     {resp : ResponseV v.records v.event}
     (hl : ∀ inp ∈ proveInputs v (shapes v) senv.nT (stateWidth v), RespLine L T P senv resp inp) :
-    (xs : List (Input v)) → (s : State v) → Step.Inv P s → Step.StateSupp s → Step.invariants s = [] →
+    (xs : List (Input v)) → (s : State v) → Step.PendingInv P s → Step.StateSupp s → Step.invariants s = [] →
     Step.KeysOk T s → Step.ValidRun T s xs →
     Step.EachStep T (RespScope L T P senv chk.callerData resp) s xs →
     Step.EachStep T (resp.Keeps T (instFitsAt L.count v.machines)
@@ -1015,7 +1015,7 @@ theorem scope_of_bounds (chk : Checked P T v) (he : v.Equivariant) (senv : Servi
     {resp : ResponseV v.records v.event} (hin : inputsFit L v = true)
     (hb : ∀ inp ∈ proveInputs v (shapes v) senv.nT (stateWidth v), BoundLine L T P v senv False inp)
     (hrb : ∀ inp ∈ proveInputs v (shapes v) senv.nT (stateWidth v), RespBoundUnsat L T P senv resp inp) :
-    (xs : List (Input v)) → (s : State v) → Step.Inv P s → Step.StateSupp s → Step.invariants s = [] →
+    (xs : List (Input v)) → (s : State v) → Step.PendingInv P s → Step.StateSupp s → Step.invariants s = [] →
     Step.KeysOk T s → Within L (shapes v) s → Step.ValidRun T s xs →
     Step.EachStep T (RespScope L T P senv chk.callerData resp) s xs
   | [], _, _, _, _, _, _, _ => trivial

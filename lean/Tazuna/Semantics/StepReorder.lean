@@ -11,7 +11,7 @@ equivalence the renamings generate (`ownSys_simulates`), which `Diamond.runs_agr
 
 namespace Tazuna.Ir
 
-variable {R : PBij}
+variable {R : PartialBijection}
 
 section Lists
 variable {α β γ δ : Type}
@@ -154,7 +154,7 @@ theorem Ty.relAlts0_deq_left : (vs : List (List Ty)) → Ty.comparabless vs = tr
     simp only [Ty.comparabless, Bool.and_eq_true] at hc
     exact Ty.relAlts0_deq_left vs hc.2 e h
   | _ :: _, _, .inl _, .inr _, _, e, _ | _ :: _, _, .inr _, .inl _, _, e, _ => by
-    simp [Ty.semAltsWith, Sem.sum] at e
+    simp [Ty.semAltsWith, Carrier.sum] at e
   | _ :: _, _, .inl _, .inl _, .inr _, _, h | _ :: _, _, .inr _, .inr _, .inl _, _, h => h.elim
 end
 
@@ -174,7 +174,7 @@ theorem zipIdx_shift (l : List α) (k : Nat) : (l.zipIdx k).map (fun q => (q.1, 
 /-- Numbering lists related as multisets from any two bases relates the numbers by a partial bijection: the
 renaming of wire ids that requests started in a different order need. -/
 theorem Multi.zipIdx {r : α → β → Prop} : {xs : List α} → {ys : List β} → Multi r xs ys → (N N' : Nat) →
-    ∃ τ : PBij, (∀ {i j}, τ.rel i j → N ≤ i ∧ N' ≤ j) ∧
+    ∃ τ : PartialBijection, (∀ {i j}, τ.rel i j → N ≤ i ∧ N' ≤ j) ∧
       Multi (fun p q => r p.1 q.1 ∧ τ.rel p.2 q.2) (xs.zipIdx N) (ys.zipIdx N')
   | [], ys, h, _, _ => by
     have : ys = [] := List.eq_nil_of_length_eq_zero h.length_eq.symm
@@ -260,7 +260,7 @@ theorem Multi.transport {α β γ δ : Type} {r : α → β → Prop} {W : α �
 
 /-- `R` with the wire ids below `N` and `N'` renamed as `R` renames them, and the ones from `N` and `N'` on as `τ`
 does: the renaming after a step sends requests from the next ids `N` and `N'`. -/
-def Ren.withWire (R : Ren) (N N' : Nat) (τ : PBij) (hτ : ∀ {i j}, τ.rel i j → N ≤ i ∧ N' ≤ j) : Ren where
+def Renaming.withWire (R : Renaming) (N N' : Nat) (τ : PartialBijection) (hτ : ∀ {i j}, τ.rel i j → N ≤ i ∧ N' ≤ j) : Renaming where
   ctr := R.ctr
   wire := {
     rel := fun a b => (a < N ∧ b < N' ∧ R.wire.rel a b) ∨ τ.rel a b
@@ -283,7 +283,7 @@ section Rel
 variable {r e : Ty}
 
 /-- Instances related by `R`: their keys and states. -/
-def Instance.Rel (R : PBij) {m : MachineV r e} (i j : Instance m) : Prop :=
+def Instance.Rel (R : PartialBijection) {m : MachineV r e} (i j : Instance m) : Prop :=
   Ty.rel0 R m.key i.key j.key ∧ Ty.rel0 R m.state i.state j.state
 
 /-- No key twice among a machine's instances. -/
@@ -291,54 +291,54 @@ def KeysDistinct {m : MachineV r e} (l : List (Instance m)) : Prop :=
   l.Pairwise fun a b => m.key.deq0 a.key b.key = false
 
 /-- A machine's instances related by `R`, as multisets: the canonical key order changes when keys are renamed. -/
-def Insts.Rel (R : PBij) {m : MachineV r e} (l l' : List (Instance m)) : Prop :=
+def Insts.Rel (R : PartialBijection) {m : MachineV r e} (l l' : List (Instance m)) : Prop :=
   Multi (Instance.Rel R) l l' ∧ KeysDistinct l ∧ KeysDistinct l'
 
-def Machines.Rel (R : PBij) : {ms : List (MachineV r e)} → Machines ms → Machines ms → Prop
+def Machines.Rel (R : PartialBijection) : {ms : List (MachineV r e)} → Machines ms → Machines ms → Prop
   | _, .nil, .nil => True
   | _, .cons l rest, .cons l' rest' => Insts.Rel R l l' ∧ Machines.Rel R rest rest'
 
 /-- Started effects related by `R`, with their requesters. -/
-def Started.Rel (R : PBij) (x y : Requester × EffectV e) : Prop := Requester.Rel R x.1 y.1 ∧ EffectV.Rel R x.2 y.2
+def Started.Rel (R : PartialBijection) (x y : Requester × EffectV e) : Prop := Requester.Rel R x.1 y.1 ∧ EffectV.Rel R x.2 y.2
 
-def Pending.Rel (R : Ren) (p q : Pending e) : Prop :=
+def Pending.Rel (R : Renaming) (p q : Pending e) : Prop :=
   R.wire.rel p.id q.id ∧ Requester.Rel R.ctr p.requester q.requester ∧ p.external = q.external ∧
     RequestV.Rel R.ctr p.request q.request
 
 end Rel
 
-def OutLine.Rel (R : Ren) (o o' : OutLine) : Prop :=
+def OutLine.Rel (R : Renaming) (o o' : OutLine) : Prop :=
   R.wire.rel o.id o'.id ∧ o.external = o'.external ∧ o.name = o'.name ∧ WireVal.Rel R.ctr o.input o'.input
 
 variable {v : ServiceV}
 
 /-- States related by `R`. Pending requests carry wire ids below the next one on each side, so a renaming extended to
 the ids a step sends next agrees with `R` on them. -/
-def StateRel (R : Ren) (s s' : State v) : Prop :=
+def StateRel (R : Renaming) (s s' : State v) : Prop :=
   Ty.rel0 R.ctr v.records s.records s'.records ∧ Machines.Rel R.ctr s.machines s'.machines ∧
     Multi (Pending.Rel R) s.pending s'.pending ∧ R.ctr.point .ms s.now s'.now ∧
     (∀ p ∈ s.pending, p.id < s.nextId) ∧ (∀ p ∈ s'.pending, p.id < s'.nextId)
 
 /-- Steps in progress related by `R`: their states, and the applied events, out lines and waiting own effects as
 multisets. -/
-def Acc.Rel (R : Ren) (a a' : Acc v) : Prop :=
+def Acc.Rel (R : Renaming) (a a' : Acc v) : Prop :=
   StateRel R a.state a'.state ∧ Multi (Ty.rel0 R.ctr v.event) a.events a'.events ∧ Multi (OutLine.Rel R) a.out a'.out ∧
     (∀ o ∈ a.out, o.id < a.state.nextId) ∧ (∀ o ∈ a'.out, o.id < a'.state.nextId) ∧
     Multi (OwnEffectV.Rel R.ctr) a.own a'.own
 
 /-- `W'` renames the wire ids below `N` and `N'` as `W` does. -/
-def _root_.Tazuna.Ir.PBij.Extends (W W' : PBij) (N N' : Nat) : Prop := ∀ {i j}, i < N → j < N' → W.rel i j → W'.rel i j
+def _root_.Tazuna.Ir.PartialBijection.Extends (W W' : PartialBijection) (N N' : Nat) : Prop := ∀ {i j}, i < N → j < N' → W.rel i j → W'.rel i j
 
 /-- What related runs from `a` and `a'` end in: a fault on both sides, or states related under a renaming that renames
 counters as `R` does and the wire ids that were in use as `R` does, having used as many counters and as many wire ids
 on each side. -/
-def Lifted (R : Ren) (a a' : Acc v) (x x' : Except Fault (Acc v)) : Prop :=
+def Lifted (R : Renaming) (a a' : Acc v) (x x' : Except Fault (Acc v)) : Prop :=
   (Diamond.Faults x ∧ Diamond.Faults x') ∨ ∃ b b' R', x = .ok b ∧ x' = .ok b' ∧ R'.ctr = R.ctr ∧ Acc.Rel R' b b' ∧
     a.state.fresh ≤ b.state.fresh ∧ b.state.fresh + a'.state.fresh = b'.state.fresh + a.state.fresh ∧
     b.state.nextId + a'.state.nextId = b'.state.nextId + a.state.nextId ∧ a.state.nextId ≤ b.state.nextId ∧
     R.wire.Extends R'.wire a.state.nextId a'.state.nextId
 
-theorem Lifted.bind {R : Ren} {a a' : Acc v} {x x' : Except Fault (Acc v)} (h : Lifted R a a' x x')
+theorem Lifted.bind {R : Renaming} {a a' : Acc v} {x x' : Except Fault (Acc v)} (h : Lifted R a a' x x')
     {f g : Acc v → Except Fault (Acc v)}
     (hfg : ∀ R' b b', R'.ctr = R.ctr → Acc.Rel R' b b' → Lifted R' b b' (f b) (g b')) :
     Lifted R a a' (x >>= f) (x' >>= g) := by
@@ -350,18 +350,18 @@ theorem Lifted.bind {R : Ren} {a a' : Acc v} {x x' : Except Fault (Acc v)} (h : 
     · exact .inr ⟨c, c', R'', h1, h2, hc'.trans hc, hr', by omega, by omega, by omega, by omega,
         fun hi hj h => hw' (by omega) (by omega) (hw hi hj h)⟩
 
-theorem Lifted.refl {R : Ren} {a a' : Acc v} (h : Acc.Rel R a a') : Lifted R a a' (.ok a) (.ok a') :=
+theorem Lifted.refl {R : Renaming} {a a' : Acc v} (h : Acc.Rel R a a') : Lifted R a a' (.ok a) (.ok a') :=
   .inr ⟨a, a', R, rfl, rfl, rfl, h, Nat.le_refl _, by omega, by omega, Nat.le_refl _, fun _ _ h => h⟩
 
 /-- A run from steps that differ from `a` and `a'` by having used `k` more counters each. -/
-theorem Lifted.shift {R : Ren} {a a' a1 a1' : Acc v} {x x' : Except Fault (Acc v)} (h : Lifted R a1 a1' x x') (k : Nat)
+theorem Lifted.shift {R : Renaming} {a a' a1 a1' : Acc v} {x x' : Except Fault (Acc v)} (h : Lifted R a1 a1' x x') (k : Nat)
     (hf : a1.state.fresh = a.state.fresh + k) (hf' : a1'.state.fresh = a'.state.fresh + k)
     (hn : a1.state.nextId = a.state.nextId) (hn' : a1'.state.nextId = a'.state.nextId) : Lifted R a a' x x' := by
   rcases h with h | ⟨b, b', R', h1, h2, hc, hr, hm, hf2, hn2, hl, hw⟩
   · exact .inl h
   · exact .inr ⟨b, b', R', h1, h2, hc, hr, by omega, by omega, by omega, by omega, by rw [← hn, ← hn']; exact hw⟩
 
-theorem RequestV.ownerIn_rel {R : PBij} {e : Ty} {r r' : RequestV e} (h : RequestV.Rel R r r') (ds : List (String × ExternalDeclaredV)) :
+theorem RequestV.ownerIn_rel {R : PartialBijection} {e : Ty} {r r' : RequestV e} (h : RequestV.Rel R r r') (ds : List (String × ExternalDeclaredV)) :
     r.ownerIn ds = r'.ownerIn ds := by
   cases h; rfl
 
@@ -410,7 +410,7 @@ theorem writes_of_declared (ds : List (String × ExternalDeclaredV)) {e : Ty} : 
       | some o => exact ⟨⟨N, snd, o, r⟩ :: ps, ⟨⟨r, o, rfl, ho, rfl⟩, hps⟩⟩
     | own => simp [EffectV.isRequest] at hreq
 
-theorem Started.rel_own {R : PBij} {e : Ty} {x y : Requester × EffectV e} (h : Started.Rel R x y) :
+theorem Started.rel_own {R : PartialBijection} {e : Ty} {x y : Requester × EffectV e} (h : Started.Rel R x y) :
     Option.Rel (OwnEffectV.Rel R) x.2.own? y.2.own? := by
   obtain ⟨_, ex⟩ := x
   obtain ⟨_, ey⟩ := y
@@ -419,14 +419,14 @@ theorem Started.rel_own {R : PBij} {e : Ty} {x y : Requester × EffectV e} (h : 
   | request => exact .none
   | own h => exact .some h
 
-theorem Started.rel_isRequest {R : PBij} {e : Ty} {x y : Requester × EffectV e} (h : Started.Rel R x y) :
+theorem Started.rel_isRequest {R : PartialBijection} {e : Ty} {x y : Requester × EffectV e} (h : Started.Rel R x y) :
     x.2.isRequest = y.2.isRequest := by
   obtain ⟨_, ex⟩ := x
   obtain ⟨_, ey⟩ := y
   rcases h with ⟨_, h⟩
   cases h <;> rfl
 
-theorem Started.rel_undeclared {R : PBij} {e : Ty} {ds : List (String × ExternalDeclaredV)} {x y : Requester × EffectV e}
+theorem Started.rel_undeclared {R : PartialBijection} {e : Ty} {ds : List (String × ExternalDeclaredV)} {x y : Requester × EffectV e}
     (h : Started.Rel R x y) : Undeclared ds x ↔ Undeclared ds y := by
   obtain ⟨_, ex⟩ := x
   obtain ⟨_, ey⟩ := y
@@ -442,7 +442,7 @@ theorem Started.rel_undeclared {R : PBij} {e : Ty} {ds : List (String × Externa
       exact ⟨_, rfl, (RequestV.ownerIn_rel hrr ds).symm ▸ hu⟩
   | own => constructor <;> rintro ⟨_, hr, _⟩ <;> cases hr
 
-theorem Pending.rel_line {R : Ren} {e : Ty} {p q : Pending e} (h : Pending.Rel R p q) : OutLine.Rel R p.line q.line := by
+theorem Pending.rel_line {R : Renaming} {e : Ty} {p q : Pending e} (h : Pending.Rel R p q) : OutLine.Rel R p.line q.line := by
   obtain ⟨_, _, _, ⟨_, _, _, _, _, _, _⟩⟩ := p
   obtain ⟨_, _, _, ⟨_, _, _, _, _, _, _⟩⟩ := q
   obtain ⟨hid, _, hx, hr⟩ := h
@@ -451,7 +451,7 @@ theorem Pending.rel_line {R : Ren} {e : Ty} {p q : Pending e} (h : Pending.Rel R
 
 /-- Starting related effects from related steps either faults on both sides or writes related requests, under the
 renaming extended to the wire ids each side sends. -/
-theorem start_rel {R : Ren} {a a' : Acc v} (ha : Acc.Rel R a a') {effs effs' : List (Requester × EffectV v.event)}
+theorem start_rel {R : Renaming} {a a' : Acc v} (ha : Acc.Rel R a a') {effs effs' : List (Requester × EffectV v.event)}
     (he : Multi (Started.Rel R.ctr) effs effs') : Lifted R a a' (start a effs) (start a' effs') := by
   have hr := he.filter (p := (·.2.isRequest)) (q := (·.2.isRequest)) fun _ _ h => Started.rel_isRequest h
   by_cases hd : ∃ x ∈ reqsOf effs, Undeclared v.declared x
@@ -538,7 +538,7 @@ theorem Ty.deq0_refl {t : Ty} (hc : t.comparable = true) (x : t.den0) : t.deq0 x
 
 mutual
 /-- Every comparable value relates to itself with every name kept. -/
-theorem Ty.rel0_refl : (t : Ty) → t.comparable = true → (x : t.den0) → Ty.rel0 PBij.refl t x x
+theorem Ty.rel0_refl : (t : Ty) → t.comparable = true → (x : t.den0) → Ty.rel0 PartialBijection.refl t x x
   | .int, _, _ | .str, _, _ | .span, _, _ | .bool, _, _ => rfl
   | .point u, _, x => by cases u; rfl; exact (Int.add_zero x).symm
   | .param _, _, _ => trivial
@@ -556,13 +556,13 @@ theorem Ty.rel0_refl : (t : Ty) → t.comparable = true → (x : t.den0) → Ty.
     simp only [Ty.comparable, beq_iff_eq] at h
     subst h; rfl
 theorem Ty.rels0_refl : (ts : List Ty) → Ty.comparables ts = true → (x : (Ty.semsWith Dsl.base ts).1) →
-    Ty.relsWith Dsl.base (Dsl.rel0 PBij.refl) PBij.refl ts x x
+    Ty.relsWith Dsl.base (Dsl.rel0 PartialBijection.refl) PartialBijection.refl ts x x
   | [], _, _ => trivial
   | t :: ts, h, x => by
     simp only [Ty.comparables, Bool.and_eq_true] at h
     exact ⟨Ty.rel0_refl t h.1 x.1, Ty.rels0_refl ts h.2 x.2⟩
 theorem Ty.relAlts0_refl : (vs : List (List Ty)) → Ty.comparabless vs = true →
-    (x : (Ty.semAltsWith Dsl.base vs).1) → Ty.relAltsWith Dsl.base (Dsl.rel0 PBij.refl) PBij.refl vs x x
+    (x : (Ty.semAltsWith Dsl.base vs).1) → Ty.relAltsWith Dsl.base (Dsl.rel0 PartialBijection.refl) PartialBijection.refl vs x x
   | [], _, x => nomatch x
   | fs :: _, h, .inl x => by
     simp only [Ty.comparabless, Bool.and_eq_true] at h
@@ -592,7 +592,7 @@ structure _root_.Tazuna.Ir.MachineV.Equi (m : MachineV r e) : Prop where
   key : m.key.comparable = true
   self : ∀ R, m.Self R
 
-theorem _root_.Tazuna.Ir.MachineV.Equi.effect {m : MachineV r e} (hm : m.Equi) (R : PBij) {xs ys}
+theorem _root_.Tazuna.Ir.MachineV.Equi.effect {m : MachineV r e} (hm : m.Equi) (R : PartialBijection) {xs ys}
     (h : Ty.rel0 R (.tuple [Ty.machineContext r m.key m.state]) xs ys) :
     Ty.relV R (.list (.dsl .effect [e])) (m.effect.apply xs) (m.effect.apply ys) :=
   EffectFun.apply_rel m.effect (hm.self R).effect h
@@ -658,7 +658,7 @@ theorem find_rel {m : MachineV r e} (hm : m.Equi) {l l' : List (Instance m)} (hl
 
 
 /-- What an instance's reaction to an event gives: the instance, and the effects it starts, in order. -/
-def Reacted.Rel (R : PBij) {m : MachineV r e} (p q : Instance m × List (Requester × EffectV e)) : Prop :=
+def Reacted.Rel (R : PartialBijection) {m : MachineV r e} (p q : Instance m × List (Requester × EffectV e)) : Prop :=
   Instance.Rel R p.1 q.1 ∧ Forall2 (Started.Rel R) p.2 q.2
 
 /-- Related instances react to related events alike once the instances their keys find relate. -/
@@ -774,7 +774,7 @@ structure _root_.Tazuna.Ir.ServiceV.Equivariant (v : ServiceV) : Prop where
 theorem _root_.Tazuna.Ir.ServiceV.Equivariant.machines (hv : v.Equivariant) : ∀ m ∈ v.machines, m.Equi :=
   fun m hm => ⟨hv.keys m hm, fun R => (hv.self R).machines m hm⟩
 
-theorem react_rel (T : List TypeDecl) (hv : v.Equivariant) {R : Ren} {s s' : State v} (hs : StateRel R s s')
+theorem react_rel (T : List TypeDecl) (hv : v.Equivariant) {R : Renaming} {s s' : State v} (hs : StateRel R s s')
     {ev ev' : v.event.den0} (hev : Ty.rel0 R.ctr v.event ev ev') :
     StateRel R (react T s ev).1 (react T s' ev').1 ∧
       Multi (Started.Rel R.ctr) (react T s ev).2 (react T s' ev').2 := by
@@ -800,7 +800,7 @@ theorem react_rel (T : List TypeDecl) (hv : v.Equivariant) {R : Ren} {s s' : Sta
     simp only [List.flatMap_cons]
     exact forall2_append (hx x List.mem_cons_self) (ih fun y hy => hx y (List.mem_cons_of_mem _ hy))
 
-theorem applyEvents_rel (T : List TypeDecl) (hv : v.Equivariant) : {evs evs' : List v.event.den0} → (R : Ren) →
+theorem applyEvents_rel (T : List TypeDecl) (hv : v.Equivariant) : {evs evs' : List v.event.den0} → (R : Renaming) →
     Forall2 (Ty.rel0 R.ctr v.event) evs evs' → {a a' : Acc v} → Acc.Rel R a a' →
     Lifted R a a' (applyEvents T a evs) (applyEvents T a' evs')
   | [], [], R, _, a, a', ha => Lifted.refl ha
@@ -820,12 +820,12 @@ theorem _root_.Tazuna.Ir.Ty.origin_comparable {c : Ty} (h : c.comparable = true)
     (Ty.origin c).comparable = true := by
   simp [Ty.origin, Ty.comparable, Ty.comparables, Ty.comparabless, h]
 
-theorem rel0_outside {R : PBij} {c : Ty} {x y : c.den0} (h : Ty.rel0 R c x y) :
+theorem rel0_outside {R : PartialBijection} {c : Ty} {x y : c.den0} (h : Ty.rel0 R c x y) :
     Ty.rel0 R (Ty.origin c) (outside x) (outside y) := ⟨h, trivial⟩
 
-theorem rel0_own {R : PBij} {c : Ty} : Ty.rel0 R (Ty.origin c) own own := ⟨⟩
+theorem rel0_own {R : PartialBijection} {c : Ty} : Ty.rel0 R (Ty.origin c) own own := ⟨⟩
 
-theorem admit_rel (hv : v.Equivariant) {R : PBij} {i : Ty} {callers : List (Ty.origin v.caller).den0}
+theorem admit_rel (hv : v.Equivariant) {R : PartialBijection} {i : Ty} {callers : List (Ty.origin v.caller).den0}
     (hcl : Ty.rel0 R (.list (Ty.origin v.caller)) callers callers) {accepts : Fun (Ty.fn [i] Ty.rules)}
     (hacc : Fun.Rel R accepts accepts) {c c' : (Ty.origin v.caller).den0} (hc : Ty.rel0 R (Ty.origin v.caller) c c') {x x' : i.den0}
     (hx : Ty.rel0 R i x x') : admit callers accepts c x = admit callers accepts c' x' := by
@@ -834,12 +834,12 @@ theorem admit_rel (hv : v.Equivariant) {R : PBij} {i : Ty} {callers : List (Ty.o
     (fun a b hab => Ty.rel0_deq (Ty.origin v.caller) (Ty.origin_comparable hv.caller) hc hab) hcl,
     broken_rel (hacc.fn (x, ()) (x', ()) ⟨hx, trivial⟩)]
 
-theorem okNil_rel {R : PBij} {j : Ty} : Ty.rel0 R (Ty.result Ty.nil j) okNil okNil := ⟨⟨⟩, trivial⟩
+theorem okNil_rel {R : PartialBijection} {j : Ty} : Ty.rel0 R (Ty.result Ty.nil j) okNil okNil := ⟨⟨⟩, trivial⟩
 
-theorem lifted_error {R : Ren} {a a' : Acc v} {e e' : Fault} : Lifted R a a' (.error e) (.error e') :=
+theorem lifted_error {R : Renaming} {a a' : Acc v} {e e' : Fault} : Lifted R a a' (.error e) (.error e') :=
   .inl ⟨trivial, trivial⟩
 
-theorem runCommand_rel (T : List TypeDecl) (hv : v.Equivariant) {R : Ren} {a a' : Acc v} (ha : Acc.Rel R a a')
+theorem runCommand_rel (T : List TypeDecl) (hv : v.Equivariant) {R : Renaming} {a a' : Acc v} (ha : Acc.Rel R a a')
     (hctr : R.ctr.rel a.state.fresh a'.state.fresh) {x : CommandV v.records v.event v.caller} (hx : x ∈ v.commands)
     {c c' : (Ty.origin v.caller).den0} (hc : Ty.rel0 R.ctr (Ty.origin v.caller) c c') {i i' : x.input.den0} (hi : Ty.rel0 R.ctr x.input i i')
     {f f' : Fun (Ty.fn [Ty.result Ty.nil x.rejection] (.list v.event))} (hf : Fun.Rel R.ctr f f') :
@@ -880,7 +880,7 @@ theorem runCommand_rel (T : List TypeDecl) (hv : v.Equivariant) {R : Ren} {a a' 
       exact (applyEvents_rel T hv R (hf (.inr (.inl (j, ())), ()) (.inr (.inl (j', ())), ())
         ⟨⟨hj, trivial⟩, trivial⟩) ha1).shift 1 rfl rfl rfl rfl
 
-theorem runQuery_rel (T : List TypeDecl) (hv : v.Equivariant) {R : Ren} {a a' : Acc v} (ha : Acc.Rel R a a')
+theorem runQuery_rel (T : List TypeDecl) (hv : v.Equivariant) {R : Renaming} {a a' : Acc v} (ha : Acc.Rel R a a')
     {x : QueryV v.records v.caller} (hx : x ∈ v.queries)
     {c c' : (Ty.origin v.caller).den0} (hc : Ty.rel0 R.ctr (Ty.origin v.caller) c c') {i i' : x.input.den0} (hi : Ty.rel0 R.ctr x.input i i')
     {f f' : Fun (Ty.fn [x.output] (.list v.event))} (hf : Fun.Rel R.ctr f f') :
@@ -924,7 +924,7 @@ theorem ownQuery_mem {name : String} {i o : Ty}
 
 /-- Running related own effects gives results that `Q` relates, where `Q` relates every fault to itself and the
 results of running related inputs and kept functions through each listed command and query. -/
-theorem runOwn_lift (T : List TypeDecl) {P : PBij} {a a' : Acc v} {Q : Except Fault (Acc v) → Except Fault (Acc v) → Prop}
+theorem runOwn_lift (T : List TypeDecl) {P : PartialBijection} {a a' : Acc v} {Q : Except Fault (Acc v) → Except Fault (Acc v) → Prop}
     (herr : ∀ f, Q (.error f) (.error f))
     (hcmd : ∀ x ∈ v.commands, ∀ i i' : x.input.den0, Ty.rel0 P x.input i i' →
       ∀ f f' : Fun (Ty.fn [Ty.result Ty.nil x.rejection] (.list v.event)), Fun.Rel P f f' →
@@ -968,7 +968,7 @@ theorem runOwn_lift (T : List TypeDecl) {P : PBij} {a a' : Acc v} {Q : Except Fa
         exact hqry x hmem _ _ hval _ _ hf
 
 /-- Running related own effects from related steps, with related counters, faults on both sides or ends related. -/
-theorem runOwn_rel (T : List TypeDecl) (hv : v.Equivariant) {R : Ren} {a a' : Acc v} (ha : Acc.Rel R a a')
+theorem runOwn_rel (T : List TypeDecl) (hv : v.Equivariant) {R : Renaming} {a a' : Acc v} (ha : Acc.Rel R a a')
     (hctr : R.ctr.rel a.state.fresh a'.state.fresh) {eff eff' : OwnEffectV v.event} (he : OwnEffectV.Rel R.ctr eff eff') :
     Lifted R a a' (runOwn T a eff) (runOwn T a' eff') :=
   runOwn_lift T (fun _ => lifted_error) (fun _ hmem _ _ hval _ _ hf => runCommand_rel T hv ha hctr hmem rel0_own hval hf)
@@ -982,19 +982,19 @@ theorem Multi.inv {α β : Type} {r : α → β → Prop} {r' : β → α → Pr
     {ys : List β} (m : Multi r xs ys) : Multi r' ys xs :=
   m.flip.imp fun b a h' => h a b h'
 
-theorem Fun.rel_inv {R : PBij} {t : Ty} {f g : Fun t} (h : Fun.Rel R f g) : Fun.Rel R.inv g f := by
+theorem Fun.rel_inv {R : PartialBijection} {t : Ty} {f g : Fun t} (h : Fun.Rel R f g) : Fun.Rel R.inv g f := by
   obtain ⟨env', rfl, he⟩ := h
   exact ⟨f.env, rfl, Ty.rel0_inv.1 he⟩
 
-theorem WireVal.rel_inv {R : PBij} {x y : WireVal} (h : WireVal.Rel R x y) : WireVal.Rel R.inv y x := by
+theorem WireVal.rel_inv {R : PartialBijection} {x y : WireVal} (h : WireVal.Rel R x y) : WireVal.Rel R.inv y x := by
   cases h with | mk h => exact .mk (Ty.rel0_inv.1 h)
 
-theorem Requester.rel_inv {R : PBij} {x y : Requester} (h : Requester.Rel R x y) : Requester.Rel R.inv y x := by
+theorem Requester.rel_inv {R : PartialBijection} {x y : Requester} (h : Requester.Rel R x y) : Requester.Rel R.inv y x := by
   cases h with
   | machine _ h => exact .machine _ (WireVal.rel_inv h)
   | reaction _ => exact .reaction _
 
-theorem RequestV.rel_inv {R : PBij} {e : Ty} {x y : RequestV e} (h : RequestV.Rel R x y) : RequestV.Rel R.inv y x := by
+theorem RequestV.rel_inv {R : PartialBijection} {e : Ty} {x y : RequestV e} (h : RequestV.Rel R x y) : RequestV.Rel R.inv y x := by
   cases h with
   | mk _ _ _ _ hv hh ho =>
     refine .mk _ _ _ _ (Ty.rel0_inv.1 hv) ?_ (Fun.rel_inv ho)
@@ -1002,7 +1002,7 @@ theorem RequestV.rel_inv {R : PBij} {e : Ty} {x y : RequestV e} (h : RequestV.Re
     | command => exact .command
     | query h => exact .query (Fun.rel_inv h)
 
-theorem OwnEffectV.rel_inv {R : PBij} {e : Ty} {x y : OwnEffectV e} (h : OwnEffectV.Rel R x y) :
+theorem OwnEffectV.rel_inv {R : PartialBijection} {e : Ty} {x y : OwnEffectV e} (h : OwnEffectV.Rel R x y) :
     OwnEffectV.Rel R.inv y x := by
   cases h with
   | command _ _ _ _ hv hf => exact .command _ _ _ _ (Ty.rel0_inv.1 hv) (Fun.rel_inv hf)
@@ -1011,12 +1011,12 @@ theorem OwnEffectV.rel_inv {R : PBij} {e : Ty} {x y : OwnEffectV e} (h : OwnEffe
 namespace Step
 variable {r e : Ty}
 
-theorem Instance.rel_inv {R : PBij} {m : MachineV r e} {i j : Instance m} (h : Instance.Rel R i j) :
+theorem Instance.rel_inv {R : PartialBijection} {m : MachineV r e} {i j : Instance m} (h : Instance.Rel R i j) :
     Instance.Rel R.inv j i := by
   obtain ⟨hk, hs⟩ := h
   exact ⟨Ty.rel0_inv.1 hk, Ty.rel0_inv.1 hs⟩
 
-theorem Machines.rel_inv {R : PBij} : {ms : List (MachineV r e)} → {l l' : Machines ms} → Machines.Rel R l l' →
+theorem Machines.rel_inv {R : PartialBijection} : {ms : List (MachineV r e)} → {l l' : Machines ms} → Machines.Rel R l l' →
     Machines.Rel R.inv l' l
   | [], .nil, .nil, _ => trivial
   | _ :: _, .cons _ _, .cons _ _, h => by
@@ -1025,10 +1025,10 @@ theorem Machines.rel_inv {R : PBij} : {ms : List (MachineV r e)} → {l l' : Mac
 
 variable {v : ServiceV}
 
-theorem Acc.rel_inv {R : Ren} {a a' : Acc v} (h : Acc.Rel R a a') : Acc.Rel R.inv a' a := by
+theorem Acc.rel_inv {R : Renaming} {a a' : Acc v} (h : Acc.Rel R a a') : Acc.Rel R.inv a' a := by
   obtain ⟨⟨hrec, hmach, hpend, hnow, hb, hb'⟩, hev, hout, ho, ho', hown⟩ := h
   exact ⟨⟨Ty.rel0_inv.1 hrec, Machines.rel_inv hmach, hpend.inv fun _ _ h => ⟨h.1, Requester.rel_inv h.2.1, h.2.2.1.symm, RequestV.rel_inv h.2.2.2⟩,
-    PBij.point_inv.1 hnow, hb', hb⟩, hev.inv fun _ _ h => Ty.rel0_inv.1 h,
+    PartialBijection.point_inv.1 hnow, hb', hb⟩, hev.inv fun _ _ h => Ty.rel0_inv.1 h,
     hout.inv fun _ _ h => ⟨h.1, h.2.1.symm, h.2.2.1.symm, WireVal.rel_inv h.2.2.2⟩, ho', ho,
     hown.inv fun _ _ h => OwnEffectV.rel_inv h⟩
 
@@ -1044,12 +1044,12 @@ variable {v : ServiceV}
 `n0` on, at the same counter and next wire id and at the same time: the base of the equivalence the own cascade is
 checked up to. Names made before stay as they are, as the oracle keeps the names earlier lines showed. -/
 def RenamedFrom (f0 n0 : Nat) (a a' : Acc v) : Prop :=
-  ∃ R : Ren, R.ctr.shift = 0 ∧ Acc.Rel R a a' ∧ a.state.fresh = a'.state.fresh ∧ a.state.nextId = a'.state.nextId ∧
+  ∃ R : Renaming, R.ctr.shift = 0 ∧ Acc.Rel R a a' ∧ a.state.fresh = a'.state.fresh ∧ a.state.nextId = a'.state.nextId ∧
     n0 ≤ a.state.nextId ∧ (∀ n, (n < f0 ∨ a.state.fresh ≤ n) → R.ctr.rel n n) ∧ ∀ i < n0, R.wire.rel i i
 
 theorem RenamedFrom.symm {f0 n0 : Nat} {a a' : Acc v} : RenamedFrom f0 n0 a a' → RenamedFrom f0 n0 a' a
   | ⟨R, hs, h, hf, hn, hn0, hfix, hw⟩ =>
-    ⟨R.inv, by simp [Ren.inv, PBij.inv, hs], Acc.rel_inv h, hf.symm, hn.symm, hn ▸ hn0, fun n hn' => hfix n (hf ▸ hn'), fun i hi => hw i hi⟩
+    ⟨R.inv, by simp [Renaming.inv, PartialBijection.inv, hs], Acc.rel_inv h, hf.symm, hn.symm, hn ▸ hn0, fun n hn' => hfix n (hf ▸ hn'), fun i hi => hw i hi⟩
 
 /-- Fixing more names is a finer equivalence. -/
 theorem RenamedFrom.mono {f0 n0 f1 n1 : Nat} (hf : f0 ≤ f1) (hn : n0 ≤ n1) {a a' : Acc v} :
@@ -1098,7 +1098,7 @@ theorem ownSys_simulates (T : List TypeDecl) (hv : v.Equivariant) (f0 n0 : Nat) 
 end Step
 
 /-- A site's closure records with related captured values relate. -/
-theorem _root_.Tazuna.Ir.DataSite.fn_rel {R : PBij} {Γ : List Ty} {t : Ty} (s : DataSite Γ t) {env env' : (Ty.tuple Γ).den0}
+theorem _root_.Tazuna.Ir.DataSite.fn_rel {R : PartialBijection} {Γ : List Ty} {t : Ty} (s : DataSite Γ t) {env env' : (Ty.tuple Γ).den0}
     (h : Ty.rel0 R (.tuple Γ) env env') : Fun.Rel R (s.fn env) (s.fn env') :=
   ⟨env', rfl, h⟩
 

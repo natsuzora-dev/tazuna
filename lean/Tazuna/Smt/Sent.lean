@@ -40,7 +40,7 @@ structure AbsPrefix where
 
 /-- The declarations of the abstract variant of `s` with the literals `lits` (`Script.absWith`). -/
 def Script.absBase (s : Script) (lits : List String) : Script :=
-  ⟨s.datatypes.map Datatype.code, s.vars.map Srt.code ++ lits.map (fun _ => Srt.int), [2, 1], [],
+  ⟨s.datatypes.map Datatype.code, s.vars.map SmtSort.code ++ lits.map (fun _ => SmtSort.int), [2, 1], [],
     List.range (s.vars.length + lits.length)⟩
 
 /-- The abstract variant's prefix of `s` with the literals `lits`, as `Script.absWith lits` builds the variant of `s`
@@ -92,7 +92,7 @@ def SentPrefix.absAsk (p : SentPrefix) (goals : List Term) : Option (AbsPrefix �
 /-! What is sent is the text of what `Unsat` names. -/
 
 section
-variable (dts : List Datatype) (vars : List Srt) (lit : String → Option Nat)
+variable (dts : List Datatype) (vars : List SmtSort) (lit : String → Option Nat)
 
 theorem Term.scodesC_append : (as bs : List Term) → (c : SCodeCache) →
     Term.scodesC dts vars lit (as ++ bs) c =
@@ -139,7 +139,7 @@ theorem SentPrefix.absAsk_some {p : SentPrefix} {goals : List Term} {a : AbsPref
     (h : p.absAsk goals = some (a, k)) :
     ∃ q ps p3, p.exact.get = some q ∧ p.abs.get = some a ∧
       (Term.scodesC q.script.datatypes q.script.vars (litVar a.lits q.script.vars.length) goals a.cache).1 = some ps ∧
-      (ps.all fun x => x.2 == Srt.bool) = true ∧ a.pre.extend (ps.map (·.1) ++ a.order) = some p3 ∧ k = p3.keyed := by
+      (ps.all fun x => x.2 == SmtSort.bool) = true ∧ a.pre.extend (ps.map (·.1) ++ a.order) = some p3 ∧ k = p3.keyed := by
   unfold SentPrefix.absAsk at h
   rcases hs : p.exact.get with _ | q
   · simp [hs] at h
@@ -148,7 +148,7 @@ theorem SentPrefix.absAsk_some {p : SentPrefix} {goals : List Term} {a : AbsPref
   rcases hp : (Term.scodesC q.script.datatypes q.script.vars (litVar a'.lits q.script.vars.length) goals a'.cache).1
     with _ | ps
   · simp [hs, guard, ha, hp] at h
-  by_cases hb : (ps.all fun x => x.2 == Srt.bool) = true
+  by_cases hb : (ps.all fun x => x.2 == SmtSort.bool) = true
   case neg => simp [hs, guard, ha, hp, hb, show (failure : Option Unit) = none from rfl] at h
   rcases he : a'.pre.extend (ps.map (·.1) ++ a'.order) with _ | p3
   · simp [hs, guard, ha, hp, hb, he] at h
@@ -161,7 +161,7 @@ theorem Script.absPrefix_some {s : Script} {header lits : List String} {a : AbsP
     (h : s.absPrefix header lits = some a) :
     ∃ ps, s.funs.isEmpty = true ∧ s.hasStrings lits = true ∧
       (Term.scodesC s.datatypes s.vars (litVar lits s.vars.length) s.asserts {}).1 = some ps ∧
-      (ps.all fun x => x.2 == Srt.bool) = true ∧ ((s.absBase lits).start header).extend (ps.map (·.1)) = some a.pre ∧
+      (ps.all fun x => x.2 == SmtSort.bool) = true ∧ ((s.absBase lits).start header).extend (ps.map (·.1)) = some a.pre ∧
       a.cache = (Term.scodesC s.datatypes s.vars (litVar lits s.vars.length) s.asserts {}).2 ∧ a.lits = lits ∧
       a.order = litOrder lits s.vars.length := by
   unfold Script.absPrefix at h
@@ -171,7 +171,7 @@ theorem Script.absPrefix_some {s : Script} {header lits : List String} {a : AbsP
   case neg => simp [h1, h2, guard, show (failure : Option Unit) = none from rfl] at h
   rcases hp : Term.scodesC s.datatypes s.vars (litVar lits s.vars.length) s.asserts {} with ⟨_ | ps, cache⟩
   · simp [h1, h2, guard, hp] at h
-  by_cases h3 : (ps.all fun x => x.2 == Srt.bool) = true
+  by_cases h3 : (ps.all fun x => x.2 == SmtSort.bool) = true
   case neg => simp [h1, h2, guard, hp, h3, show (failure : Option Unit) = none from rfl] at h
   rcases hpre : ((s.absBase lits).start header).extend (ps.map (·.1)) with _ | pre
   · simp [h1, h2, guard, hp, h3, hpre] at h

@@ -27,17 +27,17 @@ def pick {α : Type} (wins : Int → Int → Bool) (key : α → Int) : List α 
 def sumBy {α : Type} (f : α → Int) (xs : List α) : Int := (xs.map f).foldl (· + ·) 0
 
 section Table
-variable {k v : Sem}
+variable {k v : Carrier}
 
-def sameKey (k : Sem) (a b : k.1) : Bool := k.2 a b || k.2 b a
+def sameKey (k : Carrier) (a b : k.1) : Bool := k.2 a b || k.2 b a
 
-def tableEmpty : (Sem.table k v).1 := ⟨[], .nil⟩
+def tableEmpty : (Carrier.table k v).1 := ⟨[], .nil⟩
 
-def tableRemove (key : k.1) (t : (Sem.table k v).1) : (Sem.table k v).1 :=
+def tableRemove (key : k.1) (t : (Carrier.table k v).1) : (Carrier.table k v).1 :=
   ⟨t.1.filter (!sameKey k key ·.1), t.2.filter _⟩
 
 /-- The table with `key` mapped to `value`: the old entry goes and the new one joins at the end. -/
-def tableInsert (key : k.1) (value : v.1) (t : (Sem.table k v).1) : (Sem.table k v).1 :=
+def tableInsert (key : k.1) (value : v.1) (t : (Carrier.table k v).1) : (Carrier.table k v).1 :=
   ⟨(tableRemove key t).1 ++ [(key, value)], by
     refine List.pairwise_append.2 ⟨(tableRemove key t).2, List.pairwise_singleton _ _, ?_⟩
     intro a ha b hb
@@ -46,10 +46,10 @@ def tableInsert (key : k.1) (value : v.1) (t : (Sem.table k v).1) : (Sem.table k
     simp only [tableRemove, List.mem_filter, sameKey, Bool.not_eq_true', Bool.or_eq_false_iff] at ha
     exact ⟨ha.2.2, ha.2.1⟩⟩
 
-def tableFilter (keep : k.1 → v.1 → Bool) (t : (Sem.table k v).1) : (Sem.table k v).1 :=
+def tableFilter (keep : k.1 → v.1 → Bool) (t : (Carrier.table k v).1) : (Carrier.table k v).1 :=
   ⟨t.1.filter (fun e => keep e.1 e.2), t.2.filter _⟩
 
-def tableMap {w : Sem} (f : k.1 → v.1 → w.1) (t : (Sem.table k v).1) : (Sem.table k w).1 :=
+def tableMap {w : Carrier} (f : k.1 → v.1 → w.1) (t : (Carrier.table k v).1) : (Carrier.table k w).1 :=
   ⟨t.1.map (fun e => (e.1, f e.1 e.2)), List.pairwise_map.2 (t.2.imp id)⟩
 
 end Table

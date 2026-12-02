@@ -167,37 +167,37 @@ theorem fireOne_eq (T : List TypeDecl) (m : MachineV r e) (ho : m.key.ordered T 
 
 /-- No machine fires on a clock line that names no timer. -/
 theorem fireSel_none (records : r.den0) (now : Int) : {ms : List (MachineV r e)} → (sms : Machines ms) →
-    fireSel records now (Sel.none ms) sms = some (sms, [])
+    fireSel records now (Selection.none ms) sms = some (sms, [])
   | _, .nil => rfl
   | _, .cons insts rest => by
     have ih := fireSel_none records now rest
-    simp only [Sel.none, PerMachine.ofFn] at ih ⊢
+    simp only [Selection.none, PerMachine.ofFn] at ih ⊢
     simp [fireSel, fireOne, ih]
 
 /-- At most one machine fires on a clock line. -/
-def Sel.One {r e : Ty} : {ms : List (MachineV r e)} → Sel ms → Prop
+def Selection.One {r e : Ty} : {ms : List (MachineV r e)} → Selection ms → Prop
   | _, .nil => True
-  | _, .cons Option.none ks => Sel.One ks
-  | _, .cons (some _) ks => ks = Sel.none _
+  | _, .cons Option.none ks => Selection.One ks
+  | _, .cons (some _) ks => ks = Selection.none _
 
-theorem Sel.one_none : {ms : List (MachineV r e)} → (Sel.none ms).One
+theorem Selection.one_none : {ms : List (MachineV r e)} → (Selection.none ms).One
   | [] => trivial
-  | _ :: ms => Sel.one_none (ms := ms)
+  | _ :: ms => Selection.one_none (ms := ms)
 
-theorem Sel.one_at : (ms : List (MachineV r e)) → (j : Fin ms.length) → (k : (ms.get j).key.den0) → (Sel.at j k).One
+theorem Selection.one_at : (ms : List (MachineV r e)) → (j : Fin ms.length) → (k : (ms.get j).key.den0) → (Selection.at j k).One
   | [], j, _ => j.elim0
-  | _ :: _, ⟨0, _⟩, _ => by simp [Sel.at, Sel.One]
+  | _ :: _, ⟨0, _⟩, _ => by simp [Selection.at, Selection.One]
   | _ :: ms, ⟨j + 1, h⟩, k => by
-    simp only [Sel.at, Sel.One]
-    exact Sel.one_at ms ⟨j, Nat.lt_of_succ_lt_succ h⟩ k
+    simp only [Selection.at, Selection.One]
+    exact Selection.one_at ms ⟨j, Nat.lt_of_succ_lt_succ h⟩ k
 
 theorem TimerRef.sel_one {v : ServiceV} : (t : Option (TimerRef v)) → (TimerRef.sel t).One
-  | Option.none => Sel.one_none
-  | some t => Sel.one_at _ t.machine t.key
+  | Option.none => Selection.one_none
+  | some t => Selection.one_at _ t.machine t.key
 
 /-- What a clock line's firing leaves: each machine either as it was or after its named instance fires, and the
 effects of at most one instance entering a state. -/
-theorem fireSel_some (records : r.den0) (now : Int) : {ms : List (MachineV r e)} → (sel : Sel ms) → sel.One →
+theorem fireSel_some (records : r.den0) (now : Int) : {ms : List (MachineV r e)} → (sel : Selection ms) → sel.One →
     (sms : Machines ms) → {x : Machines ms × List (Requester × EffectV e)} → fireSel records now sel sms = some x →
     (∀ sm' ∈ x.1.toSigma, ∃ sm ∈ sms.toSigma, sm' = sm ∨ ∃ k y, fireKey sm.1 records now k sm.2 = some y ∧
       sm' = ⟨sm.1, y.1⟩) ∧ (x.2 = [] ∨ ∃ sm ∈ sms.toSigma, ∃ k st, x.2 = (enter sm.1 records now k st).2)
@@ -221,7 +221,7 @@ theorem fireSel_some (records : r.den0) (now : Int) : {ms : List (MachineV r e)}
         · exact .inl h3
         · exact .inr ⟨sm, List.mem_cons_of_mem _ hsm, he⟩
     | some k =>
-      have hks : ks = Sel.none _ := hone
+      have hks : ks = Selection.none _ := hone
       subst hks
       rw [fireSel_none] at hb
       cases hb
@@ -246,15 +246,15 @@ theorem fireKey_untimed {m : MachineV r e} (hm : m.timers = Option.none) (record
 /-- A clock line naming an instance of a machine without a timer fires nothing. -/
 theorem fireSel_untimed (records : r.den0) (now : Int) : {ms : List (MachineV r e)} → (j : Fin ms.length) →
     (ms.get j).timers = Option.none → (k : (ms.get j).key.den0) → (sms : Machines ms) →
-    fireSel records now (Sel.at j k) sms = Option.none
+    fireSel records now (Selection.at j k) sms = Option.none
   | [], j, _, _, _ => j.elim0
   | m :: _, ⟨0, _⟩, hm, k, .cons insts rest => by
     have hm' : m.timers = Option.none := hm
-    simp only [Sel.at, fireSel, fireOne]
+    simp only [Selection.at, fireSel, fireOne]
     rw [fireKey_untimed hm' records now k insts]
     rfl
   | _ :: ms, ⟨j + 1, h⟩, hm, k, .cons insts rest => by
-    simp only [Sel.at, fireSel, fireOne, Option.bind_some]
+    simp only [Selection.at, fireSel, fireOne, Option.bind_some]
     rw [fireSel_untimed records now ⟨j, Nat.lt_of_succ_lt_succ h⟩ hm k rest]
     rfl
 

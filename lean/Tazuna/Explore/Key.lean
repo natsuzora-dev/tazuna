@@ -72,16 +72,16 @@ attribute [local instance] lexOrd
 
 end Key
 
-def siteKey (s : SiteId) : Erl := .tuple [.bin s.global, .int s.ordinal]
+def siteKey (s : SiteId) : ErlangTerm := .tuple [.bin s.global, .int s.ordinal]
 
 /-- A kept function as a term: its site and the values it captured. Sites are told apart by name (`SitesUnique`), so
 the site gives the source. -/
-def funKey (σ : Nat → Nat) (δ : Int) {t : Ty} (f : Fun t) : Erl :=
+def funKey (σ : Nat → Nat) (δ : Int) {t : Ty} (f : Fun t) : ErlangTerm :=
   .tuple [siteKey f.source.site, Ty.canonBy σ δ (.tuple f.Γ) f.env]
 
 mutual
 /-- A type as a term, one per type: a pending request's types are part of it. -/
-def tyKey : Ty → Erl
+def tyKey : Ty → ErlangTerm
   | .int => .int 0
   | .str => .int 1
   | .list t => .tuple [.int 2, tyKey t]
@@ -96,25 +96,25 @@ def tyKey : Ty → Erl
   | .span => .int 13
   | .bool => .int 14
   | .dsl k a => .tuple [.int 12, .int k.ctorIdx, .list (tysKey a)]
-def tysKey : List Ty → List Erl
+def tysKey : List Ty → List ErlangTerm
   | [] => []
   | t :: ts => tyKey t :: tysKey ts
-def tyssKey : List (List Ty) → List Erl
+def tyssKey : List (List Ty) → List ErlangTerm
   | [] => []
   | ts :: vs => .list (tysKey ts) :: tyssKey vs
 end
 
-def requesterKey (σ : Nat → Nat) (δ : Int) : Requester → Erl
+def requesterKey (σ : Nat → Nat) (δ : Int) : Requester → ErlangTerm
   | .machine n ⟨t, k⟩ => .tuple [.bin n, tyKey t, Ty.canonBy σ δ t k]
   | .reaction n => .bin n
 
 /-- A query's `ensures` as a term; a command's answers keep no rules, so its place holds the empty atom. -/
-def ensuresKey (σ : Nat → Nat) (δ : Int) {i o : Ty} : {j : Option Ty} → Ensures Fun i o j → Erl
+def ensuresKey (σ : Nat → Nat) (δ : Int) {i o : Ty} : {j : Option Ty} → Ensures Fun i o j → ErlangTerm
   | _, .command => .atom ""
   | _, .query f => funKey σ δ f
 
 /-- A pending request as a term, its wire id renamed by `ω`. -/
-def pendingKey (σ : Nat → Nat) (ω : Nat → Nat) (δ : Int) {e : Ty} (p : Pending e) : Erl :=
+def pendingKey (σ : Nat → Nat) (ω : Nat → Nat) (δ : Int) {e : Ty} (p : Pending e) : ErlangTerm :=
   .tuple [.int (ω p.id), requesterKey σ δ p.requester, .bin p.external, .bin p.request.name,
     .tuple [tyKey p.request.input, tyKey p.request.output, .list (p.request.rejection.toList.map tyKey)],
     Ty.canonBy σ δ p.request.input p.request.value, ensuresKey σ δ p.request.ensures,

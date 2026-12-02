@@ -86,7 +86,7 @@ event's applications fit and the step's end fits, and wherever it holds the step
 cascade it starts waits only on own effects the own slots code. -/
 theorem event_encode {P : List AnySite} (chk : Checked P T v)
     {shs : List (PendingShape v.event)} (hshs : ∀ sh ∈ shs, sh.InSites P) (hshp : ShapesHold shs v.declared)
-    (s : State v) (hinv : Step.Inv P s) (i : Fin v.subscribes.length)
+    (s : State v) (hinv : Step.PendingInv P s) (i : Fin v.subscribes.length)
     (value : (v.subscribes.get i).event.den0) {fin : ServiceCode v}
     (hfin : ServiceCode.of L v = .ok fin) (hcf0 : Holds M fin.fits)
     {w : Code (Ty.fn [(v.subscribes.get i).event] v.event)} {cw0 : Term} (hw : (v.subscribes.get i).wrap.code L = .ok (w, cw0))

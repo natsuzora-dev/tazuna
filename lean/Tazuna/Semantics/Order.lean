@@ -12,16 +12,16 @@ happens to be stored. -/
 namespace Tazuna.Ir
 
 /-- An Erlang term, as far as Gleam values need. A map holds its keys in ascending order and its values in key order. -/
-inductive Erl where
+inductive ErlangTerm where
   | int (n : Int)
   | atom (name : String)
-  | tuple (items : List Erl)
-  | map (keys values : List Erl)
-  | list (items : List Erl)
+  | tuple (items : List ErlangTerm)
+  | map (keys values : List ErlangTerm)
+  | list (items : List ErlangTerm)
   | bin (text : String)
 deriving Inhabited, Repr
 
-namespace Erl
+namespace ErlangTerm
 
 /-- One symbol of a term's serialization. -/
 inductive Tok where
@@ -50,23 +50,23 @@ order), then sizes before items. Each list item is preceded by a marker that sor
 sorts before its extensions. The code is uniquely decodable (`ser_inj`), so comparing serializations
 lexicographically is a total order on terms. -/
 mutual
-def ser : Erl → List Tok
+def ser : ErlangTerm → List Tok
   | .int n => [.num 0, .num n]
   | .atom s => [.num 1, .text s]
   | .tuple xs => .num 2 :: .num xs.length :: sers xs
   | .map ks vs => .num 3 :: .num ks.length :: (sers ks ++ .num vs.length :: sers vs)
   | .list xs => .num 4 :: serl xs
   | .bin s => [.num 5, .text s]
-def sers : List Erl → List Tok
+def sers : List ErlangTerm → List Tok
   | [] => []
   | x :: xs => ser x ++ sers xs
-def serl : List Erl → List Tok
+def serl : List ErlangTerm → List Tok
   | [] => [.num 0]
   | x :: xs => .num 1 :: (ser x ++ serl xs)
 end
 
 mutual
-theorem ser_inj : (a b : Erl) → (r r' : List Tok) → ser a ++ r = ser b ++ r' → a = b ∧ r = r'
+theorem ser_inj : (a b : ErlangTerm) → (r r' : List Tok) → ser a ++ r = ser b ++ r' → a = b ∧ r = r'
   | .int n, b, r, r', h => by cases b <;> simp_all [ser]
   | .atom s, b, r, r', h => by cases b <;> simp_all [ser]
   | .bin s, b, r, r', h => by cases b <;> simp_all [ser]
@@ -96,7 +96,7 @@ theorem ser_inj : (a b : Erl) → (r r' : List Tok) → ser a ++ r = ser b ++ r'
       obtain ⟨rfl, rfl⟩ := serl_inj xs ys r r' h
       exact ⟨rfl, rfl⟩
     | _ => simp [ser] at h
-theorem sers_inj : (xs ys : List Erl) → (r r' : List Tok) → xs.length = ys.length →
+theorem sers_inj : (xs ys : List ErlangTerm) → (r r' : List Tok) → xs.length = ys.length →
     sers xs ++ r = sers ys ++ r' → xs = ys ∧ r = r'
   | [], [], r, r', _, h => by simpa [sers] using h
   | x :: xs, y :: ys, r, r', hl, h => by
@@ -105,7 +105,7 @@ theorem sers_inj : (xs ys : List Erl) → (r r' : List Tok) → xs.length = ys.l
     obtain ⟨rfl, rfl⟩ := sers_inj xs ys r r' (by simpa using hl) h2
     exact ⟨rfl, rfl⟩
   | [], _ :: _, _, _, hl, _ | _ :: _, [], _, _, hl, _ => by simp at hl
-theorem serl_inj : (xs ys : List Erl) → (r r' : List Tok) → serl xs ++ r = serl ys ++ r' → xs = ys ∧ r = r'
+theorem serl_inj : (xs ys : List ErlangTerm) → (r r' : List Tok) → serl xs ++ r = serl ys ++ r' → xs = ys ∧ r = r'
   | [], [], r, r', h => by simpa [serl] using h
   | [], _ :: _, _, _, h | _ :: _, [], _, _, h => by simp [serl] at h
   | x :: xs, y :: ys, r, r', h => by
@@ -116,7 +116,7 @@ theorem serl_inj : (xs ys : List Erl) → (r r' : List Tok) → serl xs ++ r = s
 end
 
 /-- Erlang term order. -/
-def cmp (a b : Erl) : Ordering := List.compareLex Tok.cmp (ser a) (ser b)
+def cmp (a b : ErlangTerm) : Ordering := List.compareLex Tok.cmp (ser a) (ser b)
 
 /-! Erlang term order read off the terms: comparing two serializations with tails compares the terms first, since no
 term's serialization extends another's (`ser_inj`). The order encoding reads it this way. -/
@@ -136,7 +136,7 @@ theorem lex_append : (u w r r' : List Tok) → (∀ t, u = w ++ t ∨ w = u ++ t
       simp only [Ordering.then]
       exact lex_append u w r r' fun t ht => h t (by simpa using ht)
 
-theorem ser_then (a b : Erl) (r r' : List Tok) :
+theorem ser_then (a b : ErlangTerm) (r r' : List Tok) :
     List.compareLex Tok.cmp (ser a ++ r) (ser b ++ r') = (cmp a b).then (List.compareLex Tok.cmp r r') := by
   refine lex_append _ _ r r' fun t ht => ?_
   rcases ht with ht | ht
@@ -144,11 +144,11 @@ theorem ser_then (a b : Erl) (r r' : List Tok) :
   · exact (ser_inj a b t [] (by simp [← ht])).2
 
 /-- Lists of terms compared item by item, for lists of one length. -/
-def cmps : List Erl → List Erl → Ordering
+def cmps : List ErlangTerm → List ErlangTerm → Ordering
   | x :: xs, y :: ys => (cmp x y).then (cmps xs ys)
   | _, _ => .eq
 
-theorem sers_then : (xs ys : List Erl) → xs.length = ys.length → (r r' : List Tok) →
+theorem sers_then : (xs ys : List ErlangTerm) → xs.length = ys.length → (r r' : List Tok) →
     List.compareLex Tok.cmp (sers xs ++ r) (sers ys ++ r') = (cmps xs ys).then (List.compareLex Tok.cmp r r')
   | [], [], _, _, _ => by simp [sers, cmps, Ordering.then]
   | x :: xs, y :: ys, h, r, r' => by
@@ -158,7 +158,7 @@ theorem sers_then : (xs ys : List Erl) → xs.length = ys.length → (r r' : Lis
   | [], _ :: _, h, _, _ | _ :: _, [], h, _, _ => by simp at h
 
 /-- The kind tag a term's serialization starts with: its rank in Erlang term order. -/
-def rank : Erl → Nat
+def rank : ErlangTerm → Nat
   | .int _ => 0
   | .atom _ => 1
   | .tuple _ => 2
@@ -168,7 +168,7 @@ def rank : Erl → Nat
 
 mutual
 /-- `cmp` read off the terms, without building their serializations. -/
-def cmpFast : Erl → Erl → Ordering
+def cmpFast : ErlangTerm → ErlangTerm → Ordering
   | .int a, .int b => compare a b
   | .atom a, .atom b => compare a b
   | .bin a, .bin b => compare a b
@@ -181,12 +181,12 @@ def cmpFast : Erl → Erl → Ordering
     else compare ks.length ks'.length
   | .list xs, .list ys => cmplFast xs ys
   | a, b => compare a.rank b.rank
-def cmpsFast : List Erl → List Erl → Ordering
+def cmpsFast : List ErlangTerm → List ErlangTerm → Ordering
   | x :: xs, y :: ys => match cmpFast x y with
     | .eq => cmpsFast xs ys
     | o => o
   | _, _ => .eq
-def cmplFast : List Erl → List Erl → Ordering
+def cmplFast : List ErlangTerm → List ErlangTerm → Ordering
   | [], [] => .eq
   | [], _ :: _ => .lt
   | _ :: _, [] => .gt
@@ -219,7 +219,7 @@ theorem lex_leaf {α : Type} [Ord α] (k : Int) (f : α → Tok) (hf : ∀ a b, 
   cases compare a b <;> rfl
 
 mutual
-theorem cmp_eq_fast : (a b : Erl) → cmp a b = cmpFast a b
+theorem cmp_eq_fast : (a b : ErlangTerm) → cmp a b = cmpFast a b
   | .int a, .int b => lex_leaf 0 Tok.num (fun _ _ => rfl) a b
   | .atom a, .atom b => lex_leaf 1 Tok.text (fun _ _ => rfl) a b
   | .bin a, .bin b => lex_leaf 5 Tok.text (fun _ _ => rfl) a b
@@ -267,11 +267,11 @@ theorem cmp_eq_fast : (a b : Erl) → cmp a b = cmpFast a b
   | .bin _, .int _ | .bin _, .atom _ | .bin _, .tuple _ | .bin _, .map .. | .bin _, .list _ => by
     simp only [cmp, ser, cmpFast, rank]
     exact lex_num_ne (by decide) _ _
-theorem cmps_eq_fast : (xs ys : List Erl) → cmps xs ys = cmpsFast xs ys
+theorem cmps_eq_fast : (xs ys : List ErlangTerm) → cmps xs ys = cmpsFast xs ys
   | x :: xs, y :: ys => by
     simp only [cmps, cmpsFast, cmp_eq_fast x y, cmps_eq_fast xs ys, then_eq_match]
   | [], [] | [], _ :: _ | _ :: _, [] => rfl
-theorem cmpl_eq_fast : (xs ys : List Erl) → List.compareLex Tok.cmp (serl xs) (serl ys) = cmplFast xs ys
+theorem cmpl_eq_fast : (xs ys : List ErlangTerm) → List.compareLex Tok.cmp (serl xs) (serl ys) = cmplFast xs ys
   | [], [] => by rw [serl, lex_same]; rfl
   | [], _ :: _ => lex_num_ne (by decide) _ _
   | _ :: _, [] => lex_num_ne (by decide) _ _
@@ -287,18 +287,18 @@ a table or a machine's instances reads the terms once instead of serializing the
   funext a b
   exact cmp_eq_fast a b
 
-instance : Ord Erl := ⟨cmp⟩
+instance : Ord ErlangTerm := ⟨cmp⟩
 
-instance : Std.TransOrd Erl where
+instance : Std.TransOrd ErlangTerm where
   eq_swap := Std.OrientedCmp.eq_swap (cmp := List.compareLex Tok.cmp)
   isLE_trans := Std.TransCmp.isLE_trans (cmp := List.compareLex Tok.cmp)
 
-instance : Std.LawfulEqOrd Erl where
+instance : Std.LawfulEqOrd ErlangTerm where
   eq_of_compare {a b} h := by
     have h' : ser a = ser b := Std.LawfulEqCmp.eq_of_compare (cmp := List.compareLex Tok.cmp) h
     exact (ser_inj a b [] [] (by simpa using h')).1
 
-instance : DecidableEq Erl := fun a b =>
+instance : DecidableEq ErlangTerm := fun a b =>
   decidable_of_iff (compare a b = .eq) Std.LawfulEqCmp.compare_eq_iff_eq
 
 theorem cmp_int (a b : Int) : cmp (.int a) (.int b) = compare a b := by
@@ -314,7 +314,7 @@ theorem cmp_atom (a b : String) : cmp (.atom a) (.atom b) = compare a b := by
   cases compare a b <;> rfl
 
 /-- Tuples compare by size, then item by item. -/
-theorem cmp_tuple (xs ys : List Erl) :
+theorem cmp_tuple (xs ys : List ErlangTerm) :
     cmp (.tuple xs) (.tuple ys) = if xs.length = ys.length then cmps xs ys else compare xs.length ys.length := by
   simp only [cmp, ser, List.compareLex_cons_cons, Tok.cmp]
   split
@@ -334,15 +334,15 @@ theorem cmp_tuple (xs ys : List Erl) :
     cases compare (xs.length : Int) ys.length <;> simp_all
 
 /-- Pairs compare by their first item, then their second. -/
-theorem cmp_pair (a b c d : Erl) : cmp (.tuple [a, b]) (.tuple [c, d]) = (cmp a c).then (cmp b d) := by
+theorem cmp_pair (a b c d : ErlangTerm) : cmp (.tuple [a, b]) (.tuple [c, d]) = (cmp a c).then (cmp b d) := by
   rw [cmp_tuple]
   simp only [List.length_cons, List.length_nil, ite_true, cmps]
   cases cmp a c <;> cases cmp b d <;> rfl
 
-theorem cmp_tuple_bin (xs : List Erl) (s : String) : cmp (.tuple xs) (.bin s) = .lt := by
+theorem cmp_tuple_bin (xs : List ErlangTerm) (s : String) : cmp (.tuple xs) (.bin s) = .lt := by
   simp [cmp, ser, List.compareLex_cons_cons, Tok.cmp]; rfl
 
-theorem cmp_bin_tuple (s : String) (xs : List Erl) : cmp (.bin s) (.tuple xs) = .gt := by
+theorem cmp_bin_tuple (s : String) (xs : List ErlangTerm) : cmp (.bin s) (.tuple xs) = .gt := by
   simp [cmp, ser, List.compareLex_cons_cons, Tok.cmp]; rfl
 
 def sort {α : Type} [Ord α] (xs : List α) : List α := xs.mergeSort fun a b => (compare a b).isLE
@@ -367,7 +367,7 @@ theorem sort_eq_iff {α : Type} [Ord α] [Std.TransOrd α] [Std.LawfulEqOrd α] 
     intro a b _ _ hab hba
     exact Std.LawfulEqCmp.eq_of_compare (Std.OrientedCmp.isLE_antisymm hab hba)
 
-end Erl
+end ErlangTerm
 
 -- A display name: an index past the variants prints empty.
 set_option linter.tazuna.silentDefault false in
@@ -380,7 +380,7 @@ set_option linter.tazuna.silentDefault false in
 def variantsAt (T : List TypeDecl) (i : Nat) : List Variant := (T[i]?.map (·.variants)).getD []
 
 /-- The tag of a term Gleam makes for a variant: the atom, alone or at the head of a tuple. -/
-def Erl.tag : Erl → Option String
+def ErlangTerm.tag : ErlangTerm → Option String
   | .atom a => some a
   | .tuple (.atom a :: _) => some a
   | _ => none
@@ -393,17 +393,17 @@ variable (T : List TypeDecl)
 mutual
 /-- The Erlang term Gleam's Erlang target represents a value by. A bag, which has no Erlang form of its own, is the
 list of its items in ascending order. -/
-def Ty.erl : (t : Ty) → t.den0 → Erl
+def Ty.erl : (t : Ty) → t.den0 → ErlangTerm
   | .int, n | .span, n => .int n
   | .str, s => .bin s.1
   | .bool, true => .atom "true"
   | .bool, false => .atom "false"
   | .list t, xs => .list (xs.map (Ty.erl t))
-  | .bag t, xs => .list (Erl.sort (xs.map (Ty.erl t)))
+  | .bag t, xs => .list (ErlangTerm.sort (xs.map (Ty.erl t)))
   | .tuple ts, x => .tuple (Ty.erls ts x)
   | .adt i _ vs, x => Ty.erlAlts (variantsAt T i) 0 vs x
   | .table k v, x =>
-    let ps := Erl.sort (x.1.map fun e => (Ty.erl k e.1, Ty.erl v e.2))
+    let ps := ErlangTerm.sort (x.1.map fun e => (Ty.erl k e.1, Ty.erl v e.2))
     .map (ps.map (·.1)) (ps.map (·.2))
   | .point _, d => .int d
   -- An id made fresh compares by when it was made (its step, then its label), before every id from outside, which
@@ -413,12 +413,12 @@ def Ty.erl : (t : Ty) → t.den0 → Erl
   -- A fresh-id source is a counter.
   | .dsl .fresh _, n => .int (show Nat from n)
   | .param _, _ | .fn .., _ | .dsl .., _ => .atom "nil"
-def Ty.erls : (ts : List Ty) → (Ty.semsWith Dsl.base ts).1 → List Erl
+def Ty.erls : (ts : List Ty) → (Ty.semsWith Dsl.base ts).1 → List ErlangTerm
   | [], () => []
   | t :: ts, (x, xs) => Ty.erl t x :: Ty.erls ts xs
 /-- A value of the variants `vs`, which are the declaration's variants from index `k` on: an atom for a variant
 without fields, else a tuple of the atom and the fields. -/
-def Ty.erlAlts (decl : List Variant) (k : Nat) : (vs : List (List Ty)) → (Ty.semAltsWith Dsl.base vs).1 → Erl
+def Ty.erlAlts (decl : List Variant) (k : Nat) : (vs : List (List Ty)) → (Ty.semAltsWith Dsl.base vs).1 → ErlangTerm
   | [], x => nomatch x
   | [] :: _, .inl () => .atom (atomAt decl k)
   | (f :: fs) :: _, .inl x => .tuple (.atom (atomAt decl k) :: Ty.erls (f :: fs) x)
@@ -528,12 +528,12 @@ theorem eq_of_nodup_fst {α β : Type} :
     · exact absurd ⟨p, hp, by rw [he, h2]⟩ hn.1
     · exact eq_of_nodup_fst hn.2 hp hq he
 
-theorem tableBeq_iff {κ ν : Type} {fk : κ → κ → Bool} {fv : ν → ν → Bool} {gk : κ → Erl} {gv : ν → Erl}
+theorem tableBeq_iff {κ ν : Type} {fk : κ → κ → Bool} {fv : ν → ν → Bool} {gk : κ → ErlangTerm} {gv : ν → ErlangTerm}
     (hk : ∀ a b, fk a b = true ↔ gk a = gk b) (hv : ∀ a b, fv a b = true ↔ gv a = gv b) {xs ys : List (κ × ν)}
     (hx : KeysUnique fk xs) (hy : KeysUnique fk ys) :
     tableBeq fk fv xs ys = true ↔
       (xs.map fun e => (gk e.1, gv e.2)).Perm (ys.map fun e => (gk e.1, gv e.2)) := by
-  let P : κ × ν → Erl × Erl := fun e => (gk e.1, gv e.2)
+  let P : κ × ν → ErlangTerm × ErlangTerm := fun e => (gk e.1, gv e.2)
   have nd : ∀ l, KeysUnique fk l → ((l.map P).map (·.1)).Nodup := by
     intro l hl
     simp only [List.map_map]
@@ -611,8 +611,8 @@ theorem Ty.erlAlts_tag (decl : List Variant) :
     ∀ (j : Nat) (vs : List (List Ty)) (y : (Ty.semAltsWith Dsl.base vs).1),
       ∃ m < vs.length, (Ty.erlAlts T decl j vs y).tag = some (atomAt decl (j + m))
   | _, [], y => nomatch y
-  | j, [] :: _, .inl () => ⟨0, by simp, by simp [Ty.erlAlts, Erl.tag]⟩
-  | j, (_ :: _) :: _, .inl _ => ⟨0, by simp, by simp [Ty.erlAlts, Erl.tag]⟩
+  | j, [] :: _, .inl () => ⟨0, by simp, by simp [Ty.erlAlts, ErlangTerm.tag]⟩
+  | j, (_ :: _) :: _, .inl _ => ⟨0, by simp, by simp [Ty.erlAlts, ErlangTerm.tag]⟩
   | j, _ :: vs, .inr y => by
     obtain ⟨m, hm, h⟩ := Ty.erlAlts_tag decl (j + 1) vs y
     exact ⟨m + 1, by simp; omega, by simp only [Ty.erlAlts]; rw [h]; congr 2; omega⟩
@@ -637,36 +637,36 @@ mutual
 /-- `==` is equality of Erlang terms on every ordered type. -/
 theorem Ty.erl_iff : (t : Ty) → t.ordered T = true → (x y : t.den0) →
     ((Ty.semWith Dsl.base t).2 x y = true ↔ t.erl T x = t.erl T y)
-  | .int, _, x, y | .span, _, x, y => (beq_iff_eq (α := Int) (a := x) (b := y)).trans ⟨congrArg Erl.int, Erl.int.inj⟩
-  | .str, _, x, y => (beq_iff_eq (α := Str) (a := x) (b := y)).trans ⟨fun h => h ▸ rfl, fun h => Subtype.ext (Erl.bin.inj h)⟩
-  | .point _, _, x, y => (beq_iff_eq (α := Int) (a := x) (b := y)).trans ⟨congrArg Erl.int, Erl.int.inj⟩
+  | .int, _, x, y | .span, _, x, y => (beq_iff_eq (α := Int) (a := x) (b := y)).trans ⟨congrArg ErlangTerm.int, ErlangTerm.int.inj⟩
+  | .str, _, x, y => (beq_iff_eq (α := Str) (a := x) (b := y)).trans ⟨fun h => h ▸ rfl, fun h => Subtype.ext (ErlangTerm.bin.inj h)⟩
+  | .point _, _, x, y => (beq_iff_eq (α := Int) (a := x) (b := y)).trans ⟨congrArg ErlangTerm.int, ErlangTerm.int.inj⟩
   | .param _, _, x, y => by simp [Ty.semWith, Ty.erl]
   | .bool, _, x, y => by cases x <;> cases y <;> simp [Ty.semWith, Ty.erl]
   | .id, _, x, y => by cases x <;> cases y <;> simp [Ty.semWith, Ty.erl, Subtype.ext_iff]; omega
   | .list t, h, xs, ys => by
-    show listBeq _ xs ys = true ↔ Erl.list _ = Erl.list _
-    rw [Erl.list.injEq]
+    show listBeq _ xs ys = true ↔ ErlangTerm.list _ = ErlangTerm.list _
+    rw [ErlangTerm.list.injEq]
     exact listBeq_iff (Ty.erl_iff t h) xs ys
   | .bag t, h, xs, ys => by
-    show bagBeq _ xs ys = true ↔ Erl.list _ = Erl.list _
-    rw [Erl.list.injEq, Erl.sort_eq_iff]
+    show bagBeq _ xs ys = true ↔ ErlangTerm.list _ = ErlangTerm.list _
+    rw [ErlangTerm.list.injEq, ErlangTerm.sort_eq_iff]
     exact bagBeq_iff (Ty.erl_iff t h) xs ys
   | .tuple ts, h, x, y => by
-    show _ ↔ Erl.tuple _ = Erl.tuple _
-    rw [Erl.tuple.injEq]
+    show _ ↔ ErlangTerm.tuple _ = ErlangTerm.tuple _
+    rw [ErlangTerm.tuple.injEq]
     exact Ty.erls_iff ts h x y
   | .adt i _ vs, h, x, y => by
     simp only [Ty.ordered, Bool.and_eq_true, decide_eq_true_eq] at h
     exact Ty.erlAlts_iff (variantsAt T i) 0 vs h.2 (by simpa using h.1) x y
   | .table k v, h, x, y => by
     simp only [Ty.ordered, Bool.and_eq_true] at h
-    show tableBeq _ _ x.1 y.1 = true ↔ Erl.map _ _ = Erl.map _ _
-    rw [Erl.map.injEq, map_fst_snd_iff, Erl.sort_eq_iff]
+    show tableBeq _ _ x.1 y.1 = true ↔ ErlangTerm.map _ _ = ErlangTerm.map _ _
+    rw [ErlangTerm.map.injEq, map_fst_snd_iff, ErlangTerm.sort_eq_iff]
     exact tableBeq_iff (Ty.erl_iff k h.1) (Ty.erl_iff v h.2) x.2 y.2
   | .dsl k _, h, x, y => by
     cases k <;> simp [Ty.ordered] at h
     exact (beq_iff_eq (α := Nat) (a := x) (b := y)).trans
-      ⟨fun e => congrArg (fun n : Nat => Erl.int n) e, fun e => Int.ofNat_inj.1 (Erl.int.inj e)⟩
+      ⟨fun e => congrArg (fun n : Nat => ErlangTerm.int n) e, fun e => Int.ofNat_inj.1 (ErlangTerm.int.inj e)⟩
   | .fn .., h, _, _ => by simp [Ty.ordered] at h
 theorem Ty.erls_iff : (ts : List Ty) → Ty.ordereds T ts = true → (x y : (Ty.semsWith Dsl.base ts).1) →
     ((Ty.semsWith Dsl.base ts).2 x y = true ↔ Ty.erls T ts x = Ty.erls T ts y)
@@ -680,18 +680,18 @@ theorem Ty.erlAlts_iff (decl : List Variant) : (j : Nat) → (vs : List (List Ty
     (x y : (Ty.semAltsWith Dsl.base vs).1) →
     ((Ty.semAltsWith Dsl.base vs).2 x y = true ↔ Ty.erlAlts T decl j vs x = Ty.erlAlts T decl j vs y)
   | _, [], _, _, x, _ => nomatch x
-  | j, [] :: vs, _, _, .inl (), .inl () => by simp [Ty.semAltsWith, Sem.sum, Ty.semsWith, Ty.erlAlts]
+  | j, [] :: vs, _, _, .inl (), .inl () => by simp [Ty.semAltsWith, Carrier.sum, Ty.semsWith, Ty.erlAlts]
   | j, (f :: fs) :: vs, h, _, .inl x, .inl y => by
     simp only [Ty.orderedss, Bool.and_eq_true] at h
     show (Ty.semsWith Dsl.base (f :: fs)).2 x y = true ↔ _
-    simp only [Ty.erlAlts, Erl.tuple.injEq, List.cons.injEq, true_and]
+    simp only [Ty.erlAlts, ErlangTerm.tuple.injEq, List.cons.injEq, true_and]
     exact Ty.erls_iff (f :: fs) h.1 x y
   | j, fs :: vs, h, hd, .inr x, .inr y => by
     simp only [Ty.orderedss, Bool.and_eq_true] at h
-    simp only [Ty.semAltsWith, Sem.sum, Ty.erlAlts]
+    simp only [Ty.semAltsWith, Carrier.sum, Ty.erlAlts]
     exact Ty.erlAlts_iff decl (j + 1) vs h.2 (atoms_head hd).2 x y
   | j, fs :: vs, _, hd, .inl x, .inr y => by
-    simp only [Ty.semAltsWith, Sem.sum, Bool.false_eq_true, false_iff]
+    simp only [Ty.semAltsWith, Carrier.sum, Bool.false_eq_true, false_iff]
     intro heq
     obtain ⟨m, hm, ht⟩ := Ty.erlAlts_tag T decl (j + 1) vs y
     have := Ty.erlAlts_tag_inl T decl j fs vs x
@@ -700,7 +700,7 @@ theorem Ty.erlAlts_iff (decl : List Variant) : (j : Nat) → (vs : List (List Ty
     rw [ht, Option.some.injEq] at this
     exact (atoms_head hd).1 m hm this.symm
   | j, fs :: vs, _, hd, .inr x, .inl y => by
-    simp only [Ty.semAltsWith, Sem.sum, Bool.false_eq_true, false_iff]
+    simp only [Ty.semAltsWith, Carrier.sum, Bool.false_eq_true, false_iff]
     intro heq
     obtain ⟨m, hm, ht⟩ := Ty.erlAlts_tag T decl (j + 1) vs x
     have := Ty.erlAlts_tag_inl T decl j fs vs y
@@ -712,8 +712,8 @@ end
 
 /-- The canonical order is a total order on the values of an ordered type, with `==` as its equality. -/
 instance Ty.cmp_trans (t : Ty) : Std.TransCmp (Ty.cmp T t) where
-  eq_swap := Std.OrientedCmp.eq_swap (cmp := (compare : Erl → Erl → Ordering))
-  isLE_trans := Std.TransCmp.isLE_trans (cmp := (compare : Erl → Erl → Ordering))
+  eq_swap := Std.OrientedCmp.eq_swap (cmp := (compare : ErlangTerm → ErlangTerm → Ordering))
+  isLE_trans := Std.TransCmp.isLE_trans (cmp := (compare : ErlangTerm → ErlangTerm → Ordering))
 
 theorem Ty.cmp_eq_iff {t : Ty} (h : t.ordered T = true) (x y : t.den0) :
     Ty.cmp T t x y = .eq ↔ (Ty.semWith Dsl.base t).2 x y = true := by
@@ -732,7 +732,7 @@ def Ty.sortBy (t : Ty) (xs : List t.den0) : List t.den0 := xs.mergeSort fun a b 
 def Ty.sortKeys (k v : Ty) (xs : List (k.den0 × v.den0)) : List (k.den0 × v.den0) :=
   xs.mergeSort fun a b => (Ty.cmp T k a.1 b.1).isLE
 
-theorem keysUnique_iff {κ ν : Type} {fk : κ → κ → Bool} {gk : κ → Erl} (hk : ∀ a b, fk a b = true ↔ gk a = gk b)
+theorem keysUnique_iff {κ ν : Type} {fk : κ → κ → Bool} {gk : κ → ErlangTerm} (hk : ∀ a b, fk a b = true ↔ gk a = gk b)
     (l : List (κ × ν)) : KeysUnique fk l ↔ (l.map fun e => gk e.1).Nodup := by
   unfold KeysUnique List.Nodup
   rw [List.pairwise_map]
@@ -836,10 +836,10 @@ end
 -- Constructor atoms as gleam 1.19 compiles them, and terms in the order Erlang's `lists:sort` gives (checked with erl).
 #guard ["HTTPError", "Ab", "AB", "A1b", "A1B", "ABC", "Abc2Def", "True", "None"].map atomName ==
   ["h_t_t_p_error", "ab", "a_b", "a1b", "a1_b", "a_b_c", "abc2_def", "true", "none"]
-#guard Erl.sort ([.atom "h_t_t_p_error", .atom "ab", .atom "a_b", .atom "a1b", .atom "a1_b", .atom "a_b_c",
+#guard ErlangTerm.sort ([.atom "h_t_t_p_error", .atom "ab", .atom "a_b", .atom "a1b", .atom "a1_b", .atom "a_b_c",
     .atom "abc2_def", .tuple [.atom "some", .int 1], .tuple [.atom "error", .int 2], .tuple [.atom "ok", .int 1],
     .atom "none", .tuple [.atom "a", .int 1, .int 2], .list [], .list [.int 1], .bin "a", .map [.int 1] [.int 2],
-    .int 3, .bin "\u00e9", .bin "z"] : List Erl) ==
+    .int 3, .bin "\u00e9", .bin "z"] : List ErlangTerm) ==
   [.int 3, .atom "a1_b", .atom "a1b", .atom "a_b", .atom "a_b_c", .atom "ab", .atom "abc2_def", .atom "h_t_t_p_error",
     .atom "none", .tuple [.atom "error", .int 2], .tuple [.atom "ok", .int 1], .tuple [.atom "some", .int 1],
     .tuple [.atom "a", .int 1, .int 2], .map [.int 1] [.int 2], .list [], .list [.int 1], .bin "a", .bin "z",

@@ -305,7 +305,7 @@ events of `on_answer` run through the events loop and the step ends as its end t
 it starts waiting only on own effects the own slots code. -/
 theorem answer_encode {P : List AnySite} (chk : Checked P T v)
     {shs : List (PendingShape v.event)} (hshs : ∀ sh ∈ shs, sh.InSites P) (hshp : ShapesHold shs v.declared)
-    (s : State v) (hsinv : Step.Inv P s)
+    (s : State v) (hsinv : Step.PendingInv P s)
     {k : Nat} {sh : PendingShape v.event} (hk : shs[k]? = some sh)
     (to : Nat) (value : (answerTy sh.output sh.rejection).den0)
     {fin : ServiceCode v} (hfin : ServiceCode.of L v = .ok fin) (hcf : Holds M fin.fits)
@@ -494,7 +494,7 @@ theorem answer_encode {P : List AnySite} (chk : Checked P T v)
     refine ⟨tbl', hrel, ?_⟩
     exact (List.Perm.of_eq (filter_pendingList (sh0 :: rest) to tbl.1)).trans (hlist.filter _)
   let s' : State v := { s with pending := s.pending.filter (·.id != to) }
-  have hinv' : Step.Inv P s' := hsinv.filterPending _
+  have hinv' : Step.PendingInv P s' := hsinv.filterPending _
   refine ⟨?_, fun hc => ?_⟩
   · have hdom : (∀ p, s.pending.find? (·.id == to) = some p → answerFits L.count T (sh0 :: rest) s p to ⟨_, value⟩) ↔
         answerFits L.count T (sh0 :: rest) s (sh.pending to (f0, f1, f2, f3, ())) to ⟨_, value⟩ :=

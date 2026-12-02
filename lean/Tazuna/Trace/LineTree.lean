@@ -1,5 +1,5 @@
 import Tazuna.Trace.Run
-import Tazuna.Trace.Cands
+import Tazuna.Trace.Candidates
 
 /-! Out lines as trees, the form verify compares them in. The spec's expected lines become trees with the spec's ids and
 wire ids at their leaves (`Expect.tree`); a trace's out line, read with the type of its value, becomes a tree with the
@@ -168,7 +168,7 @@ def answerTag : Answer → String
   | .invalidCaller | .invalid _ => "invalid"
 
 /-- What an expected line shows beside its values: its kind, its time and the names it carries as data. -/
-def Expect.head (now : Int) : Expect v → List Erl
+def Expect.head (now : Int) : Expect v → List ErlangTerm
   | .answered to o => [.atom "answer", .int now, .bin to, .atom (outcomeTag o)]
   | .applied _ => [.atom "event", .int now]
   | .sent _ x n _ => [.atom "request", .int now, .bin x, .bin n]
@@ -194,7 +194,7 @@ def Expect.tree (now : Int) (e : Expect v) : Option (Tree Key) :=
 end
 
 /-- What an out line shows beside its values, as `Expect.head` reads it. -/
-def Line.head : Line → Option (List Erl)
+def Line.head : Line → Option (List ErlangTerm)
   | .answered t to a => some [.atom "answer", .int t, .bin to, .atom (answerTag a)]
   | .applied t _ => some [.atom "event", .int t]
   | .sent t _ x n _ => some [.atom "request", .int t, .bin x, .bin n]

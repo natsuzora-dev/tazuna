@@ -465,7 +465,7 @@ variable (S : Ty → Nat) {r e : Ty}
 
 /-- Whether a clock line's `effect`s fit, machines in order: each machine's source, and applied at the state the
 firing instance enters. -/
-def firesFit (recs : r.den0) (now : Int) : {ms : List (MachineV r e)} → Step.Sel ms → Step.Machines ms → Prop
+def firesFit (recs : r.den0) (now : Int) : {ms : List (MachineV r e)} → Step.Selection ms → Step.Machines ms → Prop
   | _, .nil, .nil => True
   | m :: _, .cons k? ks, .cons insts rest => (m.effect.fits S).1 ∧
       (∀ i ∈ insts, Step.firesOpt m recs now k? i = true → ∀ dl tg, Step.timerOf recs i = some (dl, tg) →
@@ -484,7 +484,7 @@ variable {L : Layout} {T : List TypeDecl} {M : Model} {v : ServiceV}
 
 /-- Each machine's key term denotes the key the line names of it, and none where it names none. -/
 def SelRel (M : Model) (L : Layout) {r e : Ty} : (ms : List (MachineV r e)) → PerMachine (fun _ => Option Term) ms →
-    Step.Sel ms → Prop
+    Step.Selection ms → Prop
   | [], .nil, .nil => True
   | _ :: ms, .cons none sels, .cons none ks => SelRel M L ms sels ks
   | m :: ms, .cons (some kt) sels, .cons (some k) ks =>
@@ -492,13 +492,13 @@ def SelRel (M : Model) (L : Layout) {r e : Ty} : (ms : List (MachineV r e)) → 
   | _ :: _, .cons _ _, .cons _ _ => False
 
 theorem selRel_none {r e : Ty} : (ms : List (MachineV r e)) →
-    SelRel M L ms (selTerms (ms := ms) none) (Step.Sel.none ms)
+    SelRel M L ms (selTerms (ms := ms) none) (Step.Selection.none ms)
   | [] => trivial
   | _ :: ms => selRel_none ms
 
 theorem selRel_at {r e : Ty} : (ms : List (MachineV r e)) → (j0 : Fin ms.length) → (k : (ms.get j0).key.den0) →
     (kt : Term) → RelV L (ms.get j0).key (Ty.up _ (ms.get j0).key_data k) (kt.denote M) →
-    SelRel M L ms (selTerms (some (j0, kt))) (Step.Sel.at j0 k)
+    SelRel M L ms (selTerms (some (j0, kt))) (Step.Selection.at j0 k)
   | [], j0, _, _, _ => j0.elim0
   | _ :: ms, ⟨0, _⟩, _, _, hrel => ⟨hrel, selRel_none ms⟩
   | _ :: ms, ⟨j0 + 1, hj⟩, k, kt, hrel => selRel_at ms ⟨j0, Nat.lt_of_succ_lt_succ hj⟩ k kt hrel
@@ -521,7 +521,7 @@ theorem fires_encode (recs : v.records.den0) (tnow : Int) {records now : Term}
     (xs : PerMachine (fun _ => Term) ms) → (sms : Step.Machines ms) →
     MachinesRel M L T ms xs sms → (∀ m ∈ ms, m.key.ordered T = true) →
     {tmss : PerMachine (fun _ => List (InstSlot × Term)) ms} → TimersRel M L recs ms mes xs tmss →
-    {sels : PerMachine (fun _ => Option Term) ms} → {sel : Step.Sel ms} → SelRel M L ms sels sel →
+    {sels : PerMachine (fun _ => Option Term) ms} → {sel : Step.Selection ms} → SelRel M L ms sels sel →
     {os : PerMachine (fun _ => FireOut) ms} → {c : Term} → encodeFires L ms mes tmss sels records now = .ok (os, c) →
     (Holds M c ↔ firesFit L.count recs tnow sel sms) ∧
     (Holds M c → ∃ fb, (foundT ms os sels).denote M = .bool fb ∧
@@ -610,7 +610,7 @@ variable {L : Layout} {T : List TypeDecl} {M : Model} {v : ServiceV}
 its timer, and where it does, the step's end continues from what the firing leaves. -/
 theorem clock_parts {P : List AnySite} (chk : Checked P T v)
     {shs : List (PendingShape v.event)} (hshs : ∀ sh ∈ shs, sh.InSites P) (hshp : ShapesHold shs v.declared)
-    (s : State v) (hinv : Step.Inv P s) (time : Int) (t : Option (TimerRef v))
+    (s : State v) (hinv : Step.PendingInv P s) (time : Int) (t : Option (TimerRef v))
     {S : SymState v} (hR : StateRel M L T shs S s) {st : Term} (hst : st.denote M = .int time)
     {tm : Option (Fin v.machines.length × Term)} (htm : TimerDen M L v tm t) (senv : ServiceEnv L v shs)
     {tmss : PerMachine (fun _ => List (InstSlot × Term)) v.machines} {ct : Term}
@@ -628,7 +628,7 @@ theorem clock_parts {P : List AnySite} (chk : Checked P T v)
           AccRel M L T shs { state := { s with now := time } }
             ⟨S.records, os.map (·.table), .share (.add S.nextId n), news, owns, .share no, []⟩
             S.fresh 0 (Step.start { state := s' } effs) ∧
-          Step.Inv P s' ∧ Step.EffsReach P effs ∧ Step.EffsFrom v effs := by
+          Step.PendingInv P s' ∧ Step.EffsReach P effs ∧ Step.EffsFrom v effs := by
   have hord : ∀ m ∈ v.machines, m.key.ordered T = true := fun m hm => (chk.keys m hm).2
   have ET := timersAll_encode (T := T) s.records hR.records v.machines senv.machines S.machines s.machines hR.machines h0
   obtain ⟨fb, hfb, hm⟩ := (fires_encode (T := T) s.records time hR.records hst v.machines senv.machines S.machines s.machines
@@ -646,7 +646,7 @@ theorem clock_parts {P : List AnySite} (chk : Checked P T v)
     rintro ⟨rfl, hrel, effss, hst', hfl⟩
     have hf : Step.fire { s with now := time } t = some ({ s with now := time, machines := sms' }, effs) := by
       rw [hfire, hsel]; rfl
-    have hinv0 : Step.Inv P ({ s with now := time } : State v) := hinv.congr rfl rfl
+    have hinv0 : Step.PendingInv P ({ s with now := time } : State v) := hinv.congr rfl rfl
     obtain ⟨hinv', hreach, hfrom⟩ := Step.fire_inv chk.machines _ hinv0 t hf
     obtain ⟨hcnt, hnews, hcntO, hown⟩ := roundStarts_rel chk.sites hshs senv.toStepEnv v.machines senv.machines _ effss
       hst' (fun x hx => hreach x (hfl ▸ hx)) (fun x hx => hshp x (hfrom x (hfl ▸ hx))) hR.nextId (q0 := 0) rfl h2
@@ -675,7 +675,7 @@ firing bound (`timerLate`) and for a timer it names that no instance holds due (
 it starts waiting only on own effects the own slots code. -/
 theorem clock_encode {P : List AnySite} (chk : Checked P T v)
     {shs : List (PendingShape v.event)} (hshs : ∀ sh ∈ shs, sh.InSites P) (hshp : ShapesHold shs v.declared)
-    (s : State v) (hinv : Step.Inv P s) (time : Int) (t : Option (TimerRef v))
+    (s : State v) (hinv : Step.PendingInv P s) (time : Int) (t : Option (TimerRef v))
     {fin : ServiceCode v} (hfin : ServiceCode.of L v = .ok fin) (hcf0 : Holds M fin.fits)
     {S : SymState v} (hR : StateRel M L T shs S s) {st : Term} (hst : st.denote M = .int time)
     {tm : Option (Fin v.machines.length × Term)} (htm : TimerDen M L v tm t)
@@ -712,8 +712,8 @@ theorem clock_encode {P : List AnySite} (chk : Checked P T v)
   have hfw : (Term.le S.now st).denote M = .bool (decide (s.now ≤ time)) := by
     simp only [Term.denote, hR.now, hst, Val.toInt]
   let s0 : State v := { s with now := time }
-  have hinv0 : Step.Inv P s0 := hinv.congr rfl rfl
-  have fin : ∀ s' effs, Step.fire s0 t = some (s', effs) → Step.Inv P s' → Step.EffsReach P effs →
+  have hinv0 : Step.PendingInv P s0 := hinv.congr rfl rfl
+  have fin : ∀ s' effs, Step.fire s0 t = some (s', effs) → Step.PendingInv P s' → Step.EffsReach P effs →
       Step.EffsFrom v effs →
       AccRel M L T shs { state := s0 }
         ⟨S.records, os.map (·.table), .share (.add S.nextId n), news, owns, .share no, []⟩

@@ -153,7 +153,7 @@ the step applies fits, and wherever it holds the step from `s` is the one the te
 waits only on own effects a value codes (`QueueCoded`). -/
 theorem step_encode {P : List AnySite} {v : ServiceV} (chk : Checked P T v)
     (senv : ServiceEnv L v (shapes v))
-    {S : SymState v} {s : State v} (hR : StateRel M L T (shapes v) S s) (hinv : Step.Inv P s)
+    {S : SymState v} {s : State v} (hR : StateRel M L T (shapes v) S s) (hinv : Step.PendingInv P s)
     {inp : SymInput v (shapes v) senv.nT} {hc} {x : Input v} (hx : inp.decode M L hc = some x)
     {t : EncodedStep v inp.stepKind} (henc : encodeStep L T P v senv S inp = .ok t) :
     (Holds M t.codes ↔ codesFit L.count inp) ∧
@@ -236,7 +236,7 @@ theorem step_encode {P : List AnySite} {v : ServiceV} (chk : Checked P T v)
 /-- The cascade a step of a kind starts keeps what the kind's encoding reads of it (`SymInput.LiveJ`): its own effects
 are among those the kind can queue. -/
 theorem begins_liveJ {P : List AnySite} {v : ServiceV} (hv : v.Reach P)
-    {shs : List (PendingShape v.event)} {n : Nat} {s : State v} (hinv : Step.Inv P s) {inp : SymInput v shs n} {hc}
+    {shs : List (PendingShape v.event)} {n : Nat} {s : State v} (hinv : Step.PendingInv P s) {inp : SymInput v shs n} {hc}
     {x : Input v} (hx : inp.decode M L hc = some x) {a : Step.Acc v} (hb : Step.begins T s x = some a) : inp.LiveJ P a := by
   cases inp with
   | command k sc si =>

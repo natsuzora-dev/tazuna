@@ -60,7 +60,7 @@ def _root_.Tazuna.Ir.Pat.fts {t : Ty} : {Δ : List Ty} → Pat t Δ → FT t →
 def allFit {α : Type} (xs : List α) (P : α → Prop) : Prop := ∀ x ∈ xs, P x
 
 /-- Each table `table.from_list` builds on its way, inserting the pairs in turn into `t`, has at most `n` entries. -/
-def insertsFit {k v : Sem} (n : Nat) : List (k.1 × v.1 × Unit) → (Sem.table k v).1 → Prop
+def insertsFit {k v : Carrier} (n : Nat) : List (k.1 × v.1 × Unit) → (Carrier.table k v).1 → Prop
   | [], _ => True
   | (key, val, ()) :: ps, t => (Builtin.tableInsert key val t).1.length ≤ n ∧ insertsFit n ps (Builtin.tableInsert key val t)
 

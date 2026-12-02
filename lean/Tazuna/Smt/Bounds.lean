@@ -83,8 +83,8 @@ def boundReachedT (cs : List (TableBoundV r)) (cond records : Term) : Except Enc
 
 end
 
-theorem cast_table_length (K K' V V' : Sem) (hk : K = K') (hv : V = V') (e : (Sem.table K V).1 = (Sem.table K' V').1)
-    (x : (Sem.table K V).1) : (cast e x).1.length = x.1.length := by
+theorem cast_table_length (K K' V V' : Carrier) (hk : K = K') (hv : V = V') (e : (Carrier.table K V).1 = (Carrier.table K' V').1)
+    (x : (Carrier.table K V).1) : (cast e x).1.length = x.1.length := by
   subst hk; subst hv; rfl
 
 /-- Reading a table at the structure level keeps its records. -/

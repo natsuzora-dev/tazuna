@@ -28,16 +28,16 @@ theorem swapFn_of_ge {f a : Nat} (h : f + 2 ≤ a) : swapFn f a = a := by
   simp only [show a ≠ f by omega, show a ≠ f + 1 by omega, ite_false]
 
 /-- The counters `f` and `f + 1` swapped, every other counter kept. -/
-def PBij.swap (f : Nat) : PBij where
+def PartialBijection.swap (f : Nat) : PartialBijection where
   rel a b := b = swapFn f a
   func := by rintro _ _ _ rfl rfl; rfl
   inj := by
     intro a a' b h h'
     rw [← swapFn_swapFn f a, ← swapFn_swapFn f a', ← h, ← h']
 
-theorem PBij.swap_fixes (f : Nat) : (PBij.swap f).Fixes f := ⟨rfl, fun _ hc => (swapFn_of_lt hc).symm⟩
+theorem PartialBijection.swap_fixes (f : Nat) : (PartialBijection.swap f).Fixes f := ⟨rfl, fun _ hc => (swapFn_of_lt hc).symm⟩
 
-theorem PBij.swap_above {f n : Nat} (h : f + 2 ≤ n) : (PBij.swap f).rel n n := (swapFn_of_ge h).symm
+theorem PartialBijection.swap_above {f n : Nat} (h : f + 2 ≤ n) : (PartialBijection.swap f).rel n n := (swapFn_of_ge h).symm
 
 /-- The wire ids from `n` to `m` and from `m` to `k` swapped as blocks, every other id kept: what two internal steps
 sent from `n` on, renumbered as if the second had sent first. -/
@@ -55,7 +55,7 @@ theorem wireSwap_lt {n m k i : Nat} (h : i < k) : wireSwap n m k i < k := by
   all_goals omega
 
 /-- `P` followed by the injective `σ`. -/
-def PBij.post (P : PBij) (σ : Nat → Nat) (hσ : ∀ {i j}, σ i = σ j → i = j) : PBij where
+def PartialBijection.post (P : PartialBijection) (σ : Nat → Nat) (hσ : ∀ {i j}, σ i = σ j → i = j) : PartialBijection where
   rel a b := ∃ c, P.rel a c ∧ b = σ c
   func := by rintro _ _ _ ⟨c, hc, rfl⟩ ⟨c', hc', rfl⟩; rw [P.func hc hc']
   inj := by rintro _ _ _ ⟨c, hc, rfl⟩ ⟨c', hc', h⟩; exact P.inj hc (hσ h ▸ hc')
@@ -74,7 +74,7 @@ def Acc.mapWire (σ : Nat → Nat) (a : Acc v) : Acc v :=
            out := a.out.map fun o => { o with id := σ o.id } }
 
 /-- Renaming the wire ids of one side by an injective `σ` that keeps them below the next one keeps the two related. -/
-theorem Acc.Rel.mapWire {R : Ren} {a a' : Acc v} (h : Acc.Rel R a a') {σ : Nat → Nat}
+theorem Acc.Rel.mapWire {R : Renaming} {a a' : Acc v} (h : Acc.Rel R a a') {σ : Nat → Nat}
     (hσ : ∀ {i j}, σ i = σ j → i = j) (hlt : ∀ i < a'.state.nextId, σ i < a'.state.nextId) :
     Acc.Rel ⟨R.ctr, R.wire.post σ hσ⟩ a (a'.mapWire σ) := by
   obtain ⟨⟨hrec, hmach, hpend, hnow, hb, hb'⟩, hev, hout, ho, ho', hown⟩ := h
@@ -106,7 +106,7 @@ def Commutes (a0 : Acc v) (e1 e2 : OwnEffectV v.event) : Prop :=
       Diamond.Agree (Same a0.state.fresh a0.state.nextId) (runOwn T b e2) (canonOther T a0 e1 e2)) ∧
     (∀ f, runOwn T (a0.withFresh (a0.state.fresh + 1)) e2 = .error f → Diamond.Faults (runOwn T b e2))
 
-theorem Acc.Rel.withFresh {R : Ren} {a a' : Acc v} (h : Acc.Rel R a a') (k k' : Nat) :
+theorem Acc.Rel.withFresh {R : Renaming} {a a' : Acc v} (h : Acc.Rel R a a') (k k' : Nat) :
     Acc.Rel R (a.withFresh k) (a'.withFresh k') := h
 
 /-- Running `e2` first with its own counter or with the counter it has after `e1` differs by swapping the two
@@ -115,15 +115,15 @@ orders agree up to renaming the names the two made. -/
 theorem actual_canon (hv : v.Equivariant) {a0 : Acc v} (ha : Below Acc.Self a0.state.fresh a0)
     {e1 e2 : OwnEffectV v.event} (he1 : Below (fun P x => OwnEffectV.Rel P x x) a0.state.fresh e1)
     (he2 : Below (fun P x => OwnEffectV.Rel P x x) a0.state.fresh e2) :
-    Lifted ⟨PBij.swap a0.state.fresh, PBij.refl⟩ a0
+    Lifted ⟨PartialBijection.swap a0.state.fresh, PartialBijection.refl⟩ a0
         (a0.withFresh (a0.state.fresh + 1)) (runOwn T a0 e2) (runOwn T (a0.withFresh (a0.state.fresh + 1)) e2) ∧
       ∀ c1, runOwn T a0 e2 = .ok c1 →
         Diamond.Agree (Same a0.state.fresh a0.state.nextId) (runOwn T c1 e1) (canonOther T a0 e1 e2) := by
   generalize hf : a0.state.fresh = f at ha he1 he2 ⊢
-  have hA := (ha _ (PBij.swap_fixes f)).1
-  have hctr : (PBij.swap f).rel f (f + 1) := by show _ = _; simp [swapFn]
-  have hl := runOwn_rel T hv (R := ⟨PBij.swap f, PBij.refl⟩) (a := a0) (a' := a0.withFresh (f + 1))
-    (hA.withFresh f (f + 1)) (by rw [hf]; exact hctr) (he2 _ (PBij.swap_fixes f))
+  have hA := (ha _ (PartialBijection.swap_fixes f)).1
+  have hctr : (PartialBijection.swap f).rel f (f + 1) := by show _ = _; simp [swapFn]
+  have hl := runOwn_rel T hv (R := ⟨PartialBijection.swap f, PartialBijection.refl⟩) (a := a0) (a' := a0.withFresh (f + 1))
+    (hA.withFresh f (f + 1)) (by rw [hf]; exact hctr) (he2 _ (PartialBijection.swap_fixes f))
   refine ⟨hl, fun c1 hc1 => ?_⟩
   have hfr1 : c1.state.fresh = f + 1 := by rw [runOwn_fresh T hc1, hf]
   rcases hl with ⟨h1, -⟩ | ⟨b, c', R', h1, h2, hc, hb, -, -, hn, hl1, hw1⟩
@@ -131,7 +131,7 @@ theorem actual_canon (hv : v.Equivariant) {a0 : Acc v} (ha : Below Acc.Self a0.s
   · rw [hc1] at h1; cases h1
     have hfr' : c'.state.fresh = f + 2 := runOwn_fresh T h2
     have hctr2 : R'.ctr.rel (f + 1) f := by rw [hc]; show _ = _; simp [swapFn]
-    have hl2 := runOwn_rel T hv (hb.withFresh (f + 1) f) hctr2 (by rw [hc]; exact he1 _ (PBij.swap_fixes f))
+    have hl2 := runOwn_rel T hv (hb.withFresh (f + 1) f) hctr2 (by rw [hc]; exact he1 _ (PartialBijection.swap_fixes f))
     simp only [canonOther, hf, h2, bind, Except.bind]
     have hb1 : c1 = c1.withFresh (f + 1) := by rw [← hfr1]; rfl
     rw [← hb1] at hl2
@@ -156,8 +156,8 @@ theorem actual_canon (hv : v.Equivariant) {a0 : Acc v} (ha : Below Acc.Self a0.s
       · show R''.ctr.rel n n
         rw [hc', hc]
         rcases hn2 with hn2 | hn2
-        · exact (PBij.swap_fixes f).2 n hn2
-        · exact PBij.swap_above (show f + 2 ≤ n by rw [← hfd]; exact hn2)
+        · exact (PartialBijection.swap_fixes f).2 n hn2
+        · exact PartialBijection.swap_above (show f + 2 ≤ n by rw [← hfd]; exact hn2)
       · refine ⟨i, hw2 (by omega) (by omega) (hw1 hi (by omega) rfl), ?_⟩
         show i = wireSwap a0.state.nextId c'.state.nextId d'.state.nextId i
         unfold wireSwap; split <;> (try split) <;> omega
@@ -236,10 +236,10 @@ theorem pick_two (a : Acc v) {i j : Nat} (hi : i < a.own.length) (hj : j < a.own
       rfl
 
 /-- An own step from a step whose names are below its counter sends from the next wire id on. -/
-theorem runOwn_nextId (hv : v.Equivariant) {a : Acc v} (ha : Supp a) {i : Nat}
+theorem runOwn_nextId (hv : v.Equivariant) {a : Acc v} (ha : BelowCounter a) {i : Nat}
     (hi : i < a.own.length) {b : Acc v} (hb : runOwn T { a with own := a.own.eraseIdx i } a.own[i] = .ok b) :
     a.state.nextId ≤ b.state.nextId := by
-  have hA := ha PBij.refl ⟨rfl, fun _ _ => rfl⟩
+  have hA := ha PartialBijection.refl ⟨rfl, fun _ _ => rfl⟩
   have hl := runOwn_rel T hv (hA.sub_own (xs := a.own.eraseIdx i) fun x hx => List.mem_of_mem_eraseIdx hx).1 rfl
     (hA.2.2 _ (List.getElem_mem hi))
   rw [hb] at hl
@@ -250,7 +250,7 @@ theorem runOwn_nextId (hv : v.Equivariant) {a : Acc v} (ha : Supp a) {i : Nat}
 /-- The own cascade from a step with the counter `f0` and the next wire id `n0` keeps every name below the counter
 and the two numbers no lower. -/
 theorem suppFrom_preserved (hv : v.Equivariant) (f0 n0 : Nat) : Diamond.Preserved (ownSys T v)
-    fun a => Supp a ∧ f0 ≤ a.state.fresh ∧ n0 ≤ a.state.nextId := by
+    fun a => BelowCounter a ∧ f0 ≤ a.state.fresh ∧ n0 ≤ a.state.nextId := by
   intro a ⟨i, hi⟩ b ⟨ha, hf, hn⟩ hb
   refine ⟨ownSys_preserved T hv a _ b ha hb, ?_, ?_⟩
   · simp only [ownSys, Fin.getElem_fin] at hb
@@ -263,10 +263,10 @@ theorem suppFrom_preserved (hv : v.Equivariant) (f0 n0 : Nat) : Diamond.Preserve
 /-- Effects that commute in twos at the front of the queue, in the canonical form, wherever `J` holds, make any two waiting own
 effects commute in the cascade there, wherever they wait, up to renaming the names made from the cascade's start on. -/
 theorem cascade_commutes (hv : v.Equivariant) {J : Acc v → Prop}
-    (hP : ∀ a : Acc v, Supp a → J a → ∀ i j (hi : i < a.own.length) (hj : j < a.own.length),
+    (hP : ∀ a : Acc v, BelowCounter a → J a → ∀ i j (hi : i < a.own.length) (hj : j < a.own.length),
       i ≠ j → Commutes T { a with own := dropTwo a.own i j } a.own[i] a.own[j]) (f0 n0 : Nat) :
     Diamond.Commutes (ownSys T v)
-      (fun a => (Supp a ∧ f0 ≤ a.state.fresh ∧ n0 ≤ a.state.nextId) ∧ J a) (Same f0 n0) := by
+      (fun a => (BelowCounter a ∧ f0 ≤ a.state.fresh ∧ n0 ≤ a.state.nextId) ∧ J a) (Same f0 n0) := by
   intro a ⟨⟨ha, hf0, hn0⟩, hJ⟩ ⟨i, hi⟩ ⟨j, hj⟩ hij b hb
   have hij : i ≠ j := fun h => hij (Fin.ext h)
   obtain ⟨A1, hk, hA1, hpb⟩ := pick_two T a hi hj hij hb
@@ -299,9 +299,9 @@ canonical sense, at every step in progress where `J` holds, which internal steps
 from one where it holds ends as `settle` does, up to renaming the names the cascade made and reading collections as
 multisets, or both fault. -/
 theorem cascade_agrees (hv : v.Equivariant) {J : Acc v → Prop} (hJ : Diamond.Preserved (ownSys T v) J)
-    (hP : ∀ a : Acc v, Supp a → J a → ∀ i j (hi : i < a.own.length) (hj : j < a.own.length),
+    (hP : ∀ a : Acc v, BelowCounter a → J a → ∀ i j (hi : i < a.own.length) (hj : j < a.own.length),
       i ≠ j → Commutes T { a with own := dropTwo a.own i j } a.own[i] a.own[j])
-    (fuel : Nat) (a : Acc v) (ha : Supp a) (haJ : J a) {r : Except Fault (Acc v)}
+    (fuel : Nat) (a : Acc v) (ha : BelowCounter a) (haJ : J a) {r : Except Fault (Acc v)}
     (hr : Diamond.Runs (ownSys T v) fuel a r) :
     Diamond.Agree (Same a.state.fresh a.state.nextId) r (settle T fuel a) :=
   settle_agrees T Diamond.EqvGen.equiv (ownSys_simulates T hv _ _) (cascade_commutes T hv hP _ _)

@@ -43,22 +43,22 @@ inductive IdV where
 deriving DecidableEq, Repr, Inhabited
 
 /-- A carrier type with Gleam's `==` on it. -/
-abbrev Sem := (α : Type) × (α → α → Bool)
+abbrev Carrier := (α : Type) × (α → α → Bool)
 
-def Sem.pair (a b : Sem) : Sem := ⟨a.1 × b.1, fun x y => a.2 x.1 y.1 && b.2 x.2 y.2⟩
+def Carrier.pair (a b : Carrier) : Carrier := ⟨a.1 × b.1, fun x y => a.2 x.1 y.1 && b.2 x.2 y.2⟩
 
-def Sem.sum (a b : Sem) : Sem := ⟨a.1 ⊕ b.1, fun
+def Carrier.sum (a b : Carrier) : Carrier := ⟨a.1 ⊕ b.1, fun
   | .inl x, .inl y => a.2 x y
   | .inr x, .inr y => b.2 x y
   | _, _ => false⟩
 
-def Sem.table (k v : Sem) : Sem :=
+def Carrier.table (k v : Carrier) : Carrier :=
   ⟨{ xs : List (k.1 × v.1) // KeysUnique k.2 xs }, fun x y => tableBeq k.2 v.2 x.1 y.1⟩
 
 mutual
 /-- What a type means and what `==` means on it, in one recursion: a table's keys are unique by the equality of its
 key type, so the carrier of a table needs that equality. -/
-def Ty.semWith (D : Dsl → List Ty → Sem) : Ty → Sem
+def Ty.semWith (D : Dsl → List Ty → Carrier) : Ty → Carrier
   | .int => ⟨Int, fun x y => @BEq.beq Int _ x y⟩
   | .str => ⟨Str, fun x y => @BEq.beq Str _ x y⟩
   | .bool => ⟨Bool, fun x y => x == y⟩
@@ -71,7 +71,7 @@ def Ty.semWith (D : Dsl → List Ty → Sem) : Ty → Sem
   -- Order carries no meaning: every operation on bags gives equal results for reordered lists.
   | .bag t => ⟨List (Ty.semWith D t).1, bagBeq (Ty.semWith D t).2⟩
   -- Each key at most once by construction, so equality of tables is equality of finite maps.
-  | .table k v => Sem.table (Ty.semWith D k) (Ty.semWith D v)
+  | .table k v => Carrier.table (Ty.semWith D k) (Ty.semWith D v)
   -- Days from an arbitrary origin.
   | .point _ => ⟨Int, fun x y => @BEq.beq Int _ x y⟩
   -- Milliseconds.
@@ -79,18 +79,18 @@ def Ty.semWith (D : Dsl → List Ty → Sem) : Ty → Sem
   | .id => ⟨IdV, fun x y => decide (x = y)⟩
   | .dsl k args => D k args
 /-- Values of the types `ts`, in order. -/
-def Ty.semsWith (D : Dsl → List Ty → Sem) : List Ty → Sem
+def Ty.semsWith (D : Dsl → List Ty → Carrier) : List Ty → Carrier
   | [] => ⟨Unit, fun _ _ => true⟩
-  | t :: ts => Sem.pair (Ty.semWith D t) (Ty.semsWith D ts)
+  | t :: ts => Carrier.pair (Ty.semWith D t) (Ty.semsWith D ts)
 /-- One variant's fields: the first variant's on the left. -/
-def Ty.semAltsWith (D : Dsl → List Ty → Sem) : List (List Ty) → Sem
+def Ty.semAltsWith (D : Dsl → List Ty → Carrier) : List (List Ty) → Carrier
   | [] => ⟨Empty, fun _ _ => false⟩
-  | fs :: vs => Sem.sum (Ty.semsWith D fs) (Ty.semAltsWith D vs)
+  | fs :: vs => Carrier.sum (Ty.semsWith D fs) (Ty.semAltsWith D vs)
 end
 
 
 /-- What structure types mean among data: nothing, except a fresh-id source, which is a counter. -/
-def Dsl.base : Dsl → List Ty → Sem
+def Dsl.base : Dsl → List Ty → Carrier
   | .fresh, _ => ⟨Nat, fun x y => @BEq.beq Nat _ x y⟩
   | _, _ => ⟨Unit, fun _ _ => false⟩
 
@@ -98,7 +98,7 @@ def Dsl.base : Dsl → List Ty → Sem
 abbrev Ty.den0 (t : Ty) : Type := (Ty.semWith Dsl.base t).1
 
 section
-variable {D : Dsl → List Ty → Sem}
+variable {D : Dsl → List Ty → Carrier}
 
 mutual
 theorem Ty.semWith_data (hD : ∀ a, D .fresh a = Dsl.base .fresh a) : (t : Ty) → t.isData = true → Ty.semWith D t = Ty.semWith Dsl.base t

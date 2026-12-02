@@ -39,8 +39,8 @@ theorem stepStates_eq (s : State v) (x : Input v) :
   | done h => rfl
   | cascade a => exact finishStates_eq T _ a
 
-section Ren
-variable {T} {R : Ren}
+section Renaming
+variable {T} {R : Renaming}
 
 theorem toOption_ren {x x' : Except Fault (Acc v)} (h : ExRen R x x') : Option.Rel (AccRen R) x.toOption x'.toOption := by
   match x, x', h with
@@ -51,7 +51,7 @@ variable (ho : Ordered T v) (hmo : R.ctr.Mono)
 include ho hmo
 
 /-- Related states on related inputs start related cascades, or none on both sides (`step_ren`). -/
-theorem begins_ren {s s' : State v} (hs : StateRen R s s') {x x' : Input v} (hx : Input.Ren R x x') :
+theorem begins_ren {s s' : State v} (hs : StateRen R s s') {x x' : Input v} (hx : Input.Renaming R x x') :
     Option.Rel (AccRen R) (begins T s x) (begins T s' x') := by
   have h := begin_ren ho hmo hs hx
   simp only [begins]
@@ -68,6 +68,6 @@ theorem cascadeStates_ren (fuel : Nat) {a a' : Acc v} (ha : AccRen R a a') :
     Forall2 (AccRen R) (cascadeStates T fuel a) (cascadeStates T fuel a') :=
   (cascade_ren ho hmo fuel ha).1
 
-end Ren
+end Renaming
 
 end Tazuna.Ir.Step

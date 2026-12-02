@@ -45,12 +45,12 @@ theorem find_datatype (hd : L.datatypes? = some dts) {t : Ty} {d n : Nat} (hf : 
   refine ⟨D, hD, ?_⟩
   rw [mapM_getElem? hd j, hget, Option.bind_some, hD]
 
-theorem inSrt_ctor {d k : Nat} {D : Datatype} {fs : List Srt} {vs : List Val} (hD : dts[d]? = some D)
+theorem inSrt_ctor {d k : Nat} {D : Datatype} {fs : List SmtSort} {vs : List Val} (hD : dts[d]? = some D)
     (hk : D.ctors[k]? = some fs) (h : Val.InSrts dts fs vs) : Val.InSrt dts (.dt d) (.ctor d k vs) := by
   simp only [Val.InSrt, hD, Option.bind_some, hk, Option.some.injEq, true_and]
   exact ⟨fs, rfl, h⟩
 
-theorem inSrt_slots {d dt : Nat} {ss : List Srt} {sv : List (Bool × List Val)}
+theorem inSrt_slots {d dt : Nat} {ss : List SmtSort} {sv : List (Bool × List Val)}
     (hD : dts[d]? = some ⟨[List.replicate sv.length (.dt dt)]⟩) (hT : dts[dt]? = some ⟨[.bool :: ss]⟩)
     (h : ∀ p ∈ sv, Val.InSrts dts ss p.2) : Val.InSrt dts (.dt d) (slotsVal d dt sv) :=
   inSrt_ctor hD rfl (go sv h)
@@ -97,7 +97,7 @@ theorem fixSlots_mem {fix : List Val → List Val} : {n : Nat} → {vals : List 
     · exact fixSlots_mem h
 
 /-- The sort of a found type: the datatype it is declared as. -/
-theorem srt_dt {t : Ty} {σ : Srt} (hs : L.srt? t = some σ) (hi : t ≠ .int) (hdt : ∀ u, t ≠ .point u) (hstr : t ≠ .str)
+theorem srt_dt {t : Ty} {σ : SmtSort} (hs : L.srt? t = some σ) (hi : t ≠ .int) (hdt : ∀ u, t ≠ .point u) (hstr : t ≠ .str)
     (hp : ∀ u, t ≠ .dsl .fresh u) (hb : t ≠ .bool) (hsp : t ≠ .span) : ∃ d n, L.find? t = some (d, n) ∧ σ = .dt d := by
   unfold Layout.srt? at hs
   split at hs <;> first
@@ -106,7 +106,7 @@ theorem srt_dt {t : Ty} {σ : Srt} (hs : L.srt? t = some σ) (hi : t ≠ .int) (
 
 mutual
 /-- `fixV` puts any value in the sort of a data type the layout has. -/
-theorem fixV_inSrt (hd : L.datatypes? = some dts) : (t : Ty) → t.isData = true → (w : Val) → (σ : Srt) →
+theorem fixV_inSrt (hd : L.datatypes? = some dts) : (t : Ty) → t.isData = true → (w : Val) → (σ : SmtSort) →
     L.srt? t = some σ → Val.InSrt dts σ (fixV L t w)
   | .int, _, w, σ, hs | .point _, _, w, σ, hs | .span, _, w, σ, hs => by
     simp only [Layout.srt?, Option.some.injEq] at hs; subst hs
@@ -213,7 +213,7 @@ theorem fixV_inSrt (hd : L.datatypes? = some dts) : (t : Ty) → t.isData = true
     obtain ⟨D, hD1, -⟩ := find_datatype hd hf
     simp [Layout.datatype?] at hD1
 theorem fixVs_inSrts (hd : L.datatypes? = some dts) : (ts : List Ty) → Ty.isDatas ts = true → (vals : List Val) →
-    (ss : List Srt) → ts.mapM L.srt? = some ss → Val.InSrts dts ss (fixVs L ts vals)
+    (ss : List SmtSort) → ts.mapM L.srt? = some ss → Val.InSrts dts ss (fixVs L ts vals)
   | [], _, _, ss, h => by
     simp only [List.mapM_nil, Option.pure_def, Option.some.injEq] at h; subst h; trivial
   | t :: ts, hx, vals, ss, h => by
@@ -223,7 +223,7 @@ theorem fixVs_inSrts (hd : L.datatypes? = some dts) : (ts : List Ty) → Ty.isDa
     simp only [Ty.isDatas, Bool.and_eq_true] at hx
     exact ⟨fixV_inSrt hd t hx.1 _ s hs, fixVs_inSrts hd ts hx.2 _ ss' hss⟩
 theorem fixAlts_inSrts (hd : L.datatypes? = some dts) : (vs : List (List Ty)) → Ty.isDatass vs = true → (k : Nat) →
-    k < vs.length → (vals : List Val) → (fss : List (List Srt)) → vs.mapM (·.mapM L.srt?) = some fss →
+    k < vs.length → (vals : List Val) → (fss : List (List SmtSort)) → vs.mapM (·.mapM L.srt?) = some fss →
     ∃ ss, fss[k]? = some ss ∧ Val.InSrts dts ss (fixAlts L vs k vals)
   | [], _, _, hk, _, _, _ => by simp at hk
   | fs :: vs, hx, k, hk, vals, fss, h => by
@@ -256,7 +256,7 @@ theorem mem_of_mapM {α β : Type} {f : α → Option β} {xs : List α} {ys : L
 mutual
 /-- An embedded value of a data type the layout has is in its sort: its free slots hold `fixV`'s items. -/
 theorem embedV_inSrt (hd : L.datatypes? = some dts) : (t : Ty) → t.isData = true → (x : t.den) → (w : Val) →
-    embedV L t x = some w → (σ : Srt) → L.srt? t = some σ → Val.InSrt dts σ w
+    embedV L t x = some w → (σ : SmtSort) → L.srt? t = some σ → Val.InSrt dts σ w
   | .int, _, x, w, h, σ, hs | .point _, _, x, w, h, σ, hs | .span, _, x, w, h, σ, hs => by
     simp only [Layout.srt?, Option.some.injEq] at hs; subst hs
     simp only [embedV, Option.some.injEq] at h; subst h; trivial
@@ -360,7 +360,7 @@ theorem embedV_inSrt (hd : L.datatypes? = some dts) : (t : Ty) → t.isData = tr
     · rw [hz]; exact ⟨fixV_inSrt hd k hx.1 _ sk hsk, fixV_inSrt hd v hx.2 _ sv' hsv', trivial⟩
   | .fn .., _, _, w, h, _, _ | .param _, _, _, w, h, _, _ => by simp [embedV] at h
 theorem embedVs_inSrts (hd : L.datatypes? = some dts) : (ts : List Ty) → Ty.isDatas ts = true → (x : Ty.dens ts) →
-    (vals : List Val) → embedVs L ts x = some vals → (ss : List Srt) → ts.mapM L.srt? = some ss →
+    (vals : List Val) → embedVs L ts x = some vals → (ss : List SmtSort) → ts.mapM L.srt? = some ss →
     Val.InSrts dts ss vals
   | [], _, _, vals, h, ss, hs => by
     simp only [embedVs, Option.some.injEq] at h; subst h
@@ -376,7 +376,7 @@ theorem embedVs_inSrts (hd : L.datatypes? = some dts) : (ts : List Ty) → Ty.is
     exact ⟨embedV_inSrt hd t hx.1 x a ha s hs1, embedVs_inSrts hd ts hx.2 xs as has ss' hss⟩
 theorem embedAlts_inSrt (hd : L.datatypes? = some dts) (d : Nat) : (k : Nat) → (vs : List (List Ty)) →
     Ty.isDatass vs = true → (x : Ty.alts vs) → (w : Val) → embedAlts L d k vs x = some w →
-    (fss : List (List Srt)) → vs.mapM (·.mapM L.srt?) = some fss →
+    (fss : List (List SmtSort)) → vs.mapM (·.mapM L.srt?) = some fss →
     ∃ j vals ss, w = .ctor d (k + j) vals ∧ fss[j]? = some ss ∧ Val.InSrts dts ss vals
   | k, fs :: _, hx, .inl x, w, h, fss, hf => by
     simp only [List.mapM_cons, Option.bind_eq_bind, Option.bind_eq_some_iff, Option.pure_def,

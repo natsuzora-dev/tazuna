@@ -13,25 +13,25 @@ open Tazuna.Ir Tazuna.Ir.Step
 variable {v : ServiceV}
 
 /-- Waiting triggers related by `R`, item by item, the times moved by its shift. -/
-def WatchRel (R : PBij) : List (List (v.event.den0 × Int)) → List (List (v.event.den0 × Int)) → Prop :=
+def WatchRel (R : PartialBijection) : List (List (v.event.den0 × Int)) → List (List (v.event.den0 × Int)) → Prop :=
   Forall2 (Forall2 fun a b => Ty.rel0 R v.event a.1 b.1 ∧ R.point .ms a.2 b.2)
 
 /-- Nodes related by `R`: their states, their shown ids and their waiting triggers. -/
-structure NodeRen (R : Ren) (a b : Node v) : Prop where
+structure NodeRen (R : Renaming) (a b : Node v) : Prop where
   state : StateRen R a.state b.state
   shown : Forall2 (IdV.Rel R.ctr) a.shown b.shown
   watch : WatchRel R.ctr a.watch b.watch
 
 /-- Nodes related by a renaming that keeps the counters' order: no step tells them apart (`step_ren`). -/
-def Link (a b : Node v) : Prop := ∃ R : Ren, R.ctr.Mono ∧ NodeRen R a b
+def Link (a b : Node v) : Prop := ∃ R : Renaming, R.ctr.Mono ∧ NodeRen R a b
 
 section Inverse
-variable {R : Ren}
+variable {R : Renaming}
 
 theorem nodeRen_inv {a b : Node v} (h : NodeRen R a b) : NodeRen R.inv b a := by
   refine ⟨stateRen_inv h.state, forall2_flip_imp (fun _ _ => IdV.rel_inv.1) h.shown, ?_⟩
   exact forall2_flip_imp (fun _ _ => forall2_flip_imp (fun _ _ hp =>
-    ⟨Ty.rel0_inv.1 hp.1, PBij.point_inv.1 hp.2⟩)) h.watch
+    ⟨Ty.rel0_inv.1 hp.1, PartialBijection.point_inv.1 hp.2⟩)) h.watch
 
 /-- Linked nodes are linked the other way round, by the inverse renaming. -/
 theorem Link.symm {a b : Node v} (h : Link a b) : Link b a :=
@@ -73,7 +73,7 @@ theorem ensuresFn_comparable {i o : Ty} {j : Option Ty} : (k : Ensures (fun t =>
 
 /-- The pending requests of a checked service's reachable states read back from their keys. -/
 theorem keyable {P : List AnySite} {T : List TypeDecl} (chk : Ir.Checked P T v)
-    {s : State v} (hs : Inv P s) : ∀ p ∈ s.pending, PendingKeyable P p := by
+    {s : State v} (hs : PendingInv P s) : ∀ p ∈ s.pending, PendingKeyable P p := by
   intro p hp
   have hreach := hs.reach p hp
   have hty := chk.stateTysOk
@@ -93,7 +93,7 @@ theorem keyable {P : List AnySite} {T : List TypeDecl} (chk : Ir.Checked P T v)
     fun f hf => ⟨hens f hf, ensuresFn_comparable sh.ensures _ hens' f hf⟩, ⟨hon, hans⟩⟩
 
 section Read
-variable {σ σ' ω ω' : Nat → Nat} {δ δ' : Int} {A B W W' : Nat → Prop} {R : Ren}
+variable {σ σ' ω ω' : Nat → Nat} {δ δ' : Int} {A B W W' : Nat → Prop} {R : Renaming}
 
 theorem requesterKey_read (hR : ∀ c c', A c → B c' → σ c = σ' c' → R.ctr.rel c c')
     (hsh : R.ctr.shift = (δ - δ')) {a b : Requester}
@@ -101,12 +101,12 @@ theorem requesterKey_read (hR : ∀ c c', A c → B c' → σ c = σ' c' → R.c
     (hy : ∀ c ∈ requesterCtrs b, B c) (h : requesterKey σ δ a = requesterKey σ' δ' b) : Requester.Rel R.ctr a b := by
   match a, b, h with
   | .machine n ⟨t, k⟩, .machine n' ⟨t', k'⟩, h =>
-    simp only [requesterKey, Erl.tuple.injEq, List.cons.injEq, Erl.bin.injEq, and_true] at h
+    simp only [requesterKey, ErlangTerm.tuple.injEq, List.cons.injEq, ErlangTerm.bin.injEq, and_true] at h
     obtain ⟨rfl, ht, hk⟩ := h
     obtain rfl := tyKey_inj _ _ ht
     exact .machine n (.mk (keyBy_read hR hsh t (ha n t k rfl) k k' hx hy hk))
   | .reaction n, .reaction n', h =>
-    simp only [requesterKey, Erl.bin.injEq] at h
+    simp only [requesterKey, ErlangTerm.bin.injEq] at h
     subst h
     exact .reaction n
   | .machine .., .reaction _, h | .reaction _, .machine .., h => simp [requesterKey] at h
@@ -118,8 +118,8 @@ theorem pendingKey_read {P : List AnySite} (hP : SitesUnique P) (hR : ∀ c c', 
     (h : pendingKey σ ω δ p = pendingKey σ' ω' δ' q) : Pending.Rel R p q := by
   obtain ⟨id, snd, ext, name, input, output, rej, value, ens, onA⟩ := p
   obtain ⟨id', snd', ext', name', input', output', rej', value', ens', onA'⟩ := q
-  simp only [pendingKey, Erl.tuple.injEq, List.cons.injEq, Erl.int.injEq, Int.natCast_inj, Erl.bin.injEq,
-    Erl.list.injEq, and_true] at h
+  simp only [pendingKey, ErlangTerm.tuple.injEq, List.cons.injEq, ErlangTerm.int.injEq, Int.natCast_inj, ErlangTerm.bin.injEq,
+    ErlangTerm.list.injEq, and_true] at h
   obtain ⟨hid, hsnd, rfl, rfl, ⟨hin, hout, hrej⟩, hval, hens, hon⟩ := h
   obtain rfl := tyKey_inj _ _ hin
   obtain rfl := tyKey_inj _ _ hout
@@ -151,18 +151,18 @@ theorem machines_read {r e : Ty} (hR : ∀ c c', A c → B c' → σ c = σ' c' 
     (∀ x ∈ xs.toSigma, ∀ i ∈ x.2, ∀ c ∈ ctrsIn x.1.key i.key ++ ctrsIn x.1.state i.state, A c) →
     (∀ x ∈ ys.toSigma, ∀ i ∈ x.2, ∀ c ∈ ctrsIn x.1.key i.key ++ ctrsIn x.1.state i.state, B c) →
     (xs.toSigma.map fun ⟨m, insts⟩ =>
-      Erl.list (insts.map fun (i : Instance m) => .tuple [Ty.canonBy σ δ m.key i.key, Ty.canonBy σ δ m.state i.state])) =
+      ErlangTerm.list (insts.map fun (i : Instance m) => .tuple [Ty.canonBy σ δ m.key i.key, Ty.canonBy σ δ m.state i.state])) =
       (ys.toSigma.map fun ⟨m, insts⟩ =>
-        Erl.list (insts.map fun (i : Instance m) => .tuple [Ty.canonBy σ' δ' m.key i.key, Ty.canonBy σ' δ' m.state i.state])) →
-    Machines.Ren R.ctr xs ys
+        ErlangTerm.list (insts.map fun (i : Instance m) => .tuple [Ty.canonBy σ' δ' m.key i.key, Ty.canonBy σ' δ' m.state i.state])) →
+    Machines.Renaming R.ctr xs ys
   | _, _, .nil, .nil, _, _, _ => trivial
   | m :: _, hms, .cons l rest, .cons l' rest', hx, hy, h => by
-    simp only [PerMachine.toSigma_cons, List.map_cons, List.cons.injEq, Erl.list.injEq] at h
+    simp only [PerMachine.toSigma_cons, List.map_cons, List.cons.injEq, ErlangTerm.list.injEq] at h
     have hm := hms m List.mem_cons_self
     refine ⟨forall2_of_map_eq2 h.1 fun i hi j hj e => ?_,
       machines_read hR hsh (fun m' h' => hms m' (List.mem_cons_of_mem _ h')) rest rest'
         (fun x hx' => hx x (List.mem_cons_of_mem _ hx')) (fun x hx' => hy x (List.mem_cons_of_mem _ hx')) h.2⟩
-    simp only [Erl.tuple.injEq, List.cons.injEq, and_true] at e
+    simp only [ErlangTerm.tuple.injEq, List.cons.injEq, and_true] at e
     have hxi := hx ⟨m, l⟩ List.mem_cons_self i hi
     have hyj := hy ⟨m, l'⟩ List.mem_cons_self j hj
     exact ⟨keyBy_read hR hsh m.key hm.1 i.key j.key (fun c h => hxi c (List.mem_append_left _ h))
@@ -213,12 +213,12 @@ theorem renameBelow_from {cs : Array Nat} {base : Nat} (k : Nat) : renameBelow c
 relating the counters, and the wire ids, each key renames alike, with instants moved from one state's time to the
 other's. -/
 theorem key_link {P : List AnySite} {T : List TypeDecl} (chk : Ir.Checked P T v)
-    (hv : v.Equivariant) {a b : Node v} (ha : Inv P a.state) (hb : Inv P b.state) (h : a.key = b.key) : Link a b := by
+    (hv : v.Equivariant) {a b : Node v} (ha : PendingInv P a.state) (hb : PendingInv P b.state) (h : a.key = b.key) : Link a b := by
   have hca := belowOf_sorted a.ctrs a.state.fresh
   have hcb := belowOf_sorted b.ctrs b.state.fresh
   have hwa := belowOf_sorted (a.state.pending.map (·.id)) a.state.nextId
   have hwb := belowOf_sorted (b.state.pending.map (·.id)) b.state.nextId
-  let R : Ren := ⟨keyRen a.ctrRen b.ctrRen (InRename (belowOf a.ctrs a.state.fresh) a.state.fresh)
+  let R : Renaming := ⟨keyRen a.ctrRen b.ctrRen (InRename (belowOf a.ctrs a.state.fresh) a.state.fresh)
       (InRename (belowOf b.ctrs b.state.fresh) b.state.fresh) (fun _ _ => renameBelow_compare hca)
       (fun _ _ => renameBelow_compare hcb) (-a.state.now - -b.state.now),
     keyRen a.wireRen b.wireRen (InRename (belowOf (a.state.pending.map (·.id)) a.state.nextId) a.state.nextId)
@@ -236,7 +236,7 @@ theorem key_link {P : List AnySite} {T : List TypeDecl} (chk : Ir.Checked P T v)
   have hB : ∀ c ∈ b.ctrs, InRename (belowOf b.ctrs b.state.fresh) b.state.fresh c := fun _ hc hlt => mem_belowOf hc hlt
   have hcmp := comparable_records chk
   unfold Node.key at h
-  simp only [Erl.tuple.injEq, List.cons.injEq, Erl.int.injEq, Int.natCast_inj, Erl.list.injEq, and_true] at h
+  simp only [ErlangTerm.tuple.injEq, List.cons.injEq, ErlangTerm.int.injEq, Int.natCast_inj, ErlangTerm.list.injEq, and_true] at h
   obtain ⟨hcs, hws, hrec, hmach, hpend, hshown, hwatch⟩ := h
   refine ⟨R, keyRen_mono (fun _ _ => renameBelow_compare hca) (fun _ _ => renameBelow_compare hcb) _, ⟨⟨?_, ?_, ?_, ?_, fun k => ?_, fun k => ?_⟩, ?_, ?_⟩⟩
   · exact keyBy_read hR hsh v.records hcmp.1 _ _ (fun c h => hA c (ctrs_records h))
@@ -248,7 +248,7 @@ theorem key_link {P : List AnySite} {T : List TypeDecl} (chk : Ir.Checked P T v)
         (fun c h => hA c (ctrs_pending hp h)) (fun c h => hB c (ctrs_pending hq h))
         (fun hlt => mem_belowOf (List.mem_map_of_mem hp) hlt) (fun hlt => mem_belowOf (List.mem_map_of_mem hq) hlt) e
   · show R.ctr.point .ms a.state.now b.state.now
-    simp only [PBij.point, hsh]
+    simp only [PartialBijection.point, hsh]
     omega
   · refine ⟨fun h => absurd h (by omega), fun h => absurd h (by omega), ?_⟩
     show renameBelow _ _ _ = renameBelow _ _ _
@@ -258,13 +258,13 @@ theorem key_link {P : List AnySite} {T : List TypeDecl} (chk : Ir.Checked P T v)
     rw [renameBelow_from, renameBelow_from, hws]
   · exact forall2_of_map_eq2 hshown fun x hx y hy e =>
       keyBy_read hR hsh .id rfl x y (fun c h => hA c (ctrs_shown hx h)) (fun c h => hB c (ctrs_shown hy h)) e
-  · refine forall2_of_map_eq2 hwatch fun trs htrs trs' htrs' e => forall2_of_map_eq2 (Erl.list.inj e)
+  · refine forall2_of_map_eq2 hwatch fun trs htrs trs' htrs' e => forall2_of_map_eq2 (ErlangTerm.list.inj e)
       fun x hx y hy e' => ?_
-    simp only [Erl.tuple.injEq, List.cons.injEq, Erl.int.injEq, and_true] at e'
+    simp only [ErlangTerm.tuple.injEq, List.cons.injEq, ErlangTerm.int.injEq, and_true] at e'
     refine ⟨keyBy_read hR hsh v.event hcmp.2 _ _ (fun c h => hA c (ctrs_watch htrs hx h))
       (fun c h => hB c (ctrs_watch htrs' hy h)) e'.1, ?_⟩
     show R.ctr.point .ms x.2 y.2
-    simp only [PBij.point, hsh]
+    simp only [PartialBijection.point, hsh]
     omega
 
 end Tazuna.Explore

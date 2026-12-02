@@ -12,7 +12,7 @@ namespace Tazuna.Ir
 the step invariant holds of shows is aimed at by one of the targets explore and search make from the checked IR
 (`ruleNamesOf`, `rejectionsOf`). -/
 theorem targets_cover (T : List TypeDecl) {P : List AnySite} {v : ServiceV}
-    (chk : Ir.Checked P T v) {s : State v} (hs : Step.Inv P s) (x : Input v) (hx : x.Routed = true) :
+    (chk : Ir.Checked P T v) {s : State v} (hs : Step.PendingInv P s) (x : Input v) (hx : x.Routed = true) :
     ∀ c ∈ classes T v x (step T v s x), c ∈ targets T v (ruleNamesOf v) :=
   classes_covered T chk.reach (rulesListed_ofIr v chk.literalRules) hs x hx
 

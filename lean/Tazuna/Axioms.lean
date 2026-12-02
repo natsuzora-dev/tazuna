@@ -123,7 +123,7 @@ elab "#check_tazuna_reach" : command => do
     ``Tazuna.Smt.Defs.add_eq_addFast,
     -- Compiled code compares terms of the canonical order without serializing them; it is the order the theorems are
     -- about.
-    ``Tazuna.Ir.Erl.cmp_eq_cmpFast,
+    ``Tazuna.Ir.ErlangTerm.cmp_eq_cmpFast,
     -- The service's layout, derived from its program: every table bound fits its table's slots. (The commands read every
     -- script builder through `Sound.get` with its no-gap theorem, so those are the commands' own: `unrollBase_ofService`,
     -- `questions_ofService`, `commuteQuestions_ofService`, `respQuestions_ofService`.)

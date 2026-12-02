@@ -115,7 +115,7 @@ theorem silent_step {inp : SymInput v shs n} (h : inp.silent = true) {hc : v.cal
 program's sites shows a class of the target: the cone of influence of the step's events. -/
 theorem mayShow_sound {P : List AnySite} {g : BehaviorTarget} {inp : SymInput v shs n}
     (h : mayShow P T g inp = false) {hc : v.caller.isData = true} {x : Input v} (hx : inp.decode M L hc = some x)
-    {s : State v} (hs : Step.Inv P s) : ¬ Hits T v g x (step T v s x) := by
+    {s : State v} (hs : Step.PendingInv P s) : ¬ Hits T v g x (step T v s x) := by
   have hed : v.event.isData = true := by
     have := v.apply.ht; simp only [Ty.isData, Ty.isDatas, Bool.and_eq_true] at this; exact this.1.2.1
   have noEvents : ∀ i, eventDecl v = some i → inp.evs P i = some [] → (step T v s x).events = [] := by
@@ -173,7 +173,7 @@ theorem step_unshown (chk : Checked P T v) (senv : ServiceEnv L v (shapes v)) {g
     {inp : SymInput v (shapes v) senv.nT} {a : StepAsk v inp.stepKind} (ha : stepAsk L T P v senv inp = .ok a)
     (hshow : ∀ q, showsAsk L T g P inp a = some q → ∃ c ∈ q.script.asserts, ¬ Holds M c)
     {s : State v} (hS : (SymState.vars (v := v) 0).decode M L T (shapes v) = some s)
-    (hinv : Step.Inv P s) (hsupp : Step.StateSupp s) (hkeys : Step.KeysOk T s) (hheld : Step.invariants s = [])
+    (hinv : Step.PendingInv P s) (hsupp : Step.StateSupp s) (hkeys : Step.KeysOk T s) (hheld : Step.invariants s = [])
     {hc : v.caller.isData = true} {x : Input v} (hx : inp.decode M L hc = some x)
     (hcase : ∀ t, encodeStep L T P v senv (SymState.vars 0) inp = .ok t → Holds M t.out.case)
     (hb : (∃ c ∈ a.bound.script.asserts, ¬ Holds M c) ∨ StepFits L T P v s x)

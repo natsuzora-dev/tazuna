@@ -547,7 +547,7 @@ theorem enc_parts {ns ns1 : Names} {t : Ty} {x : t.den0} {f : Wire → Line} {l 
   obtain ⟨rfl, w, hw, rfl⟩ := h
   exact ⟨rfl, w, hw, rfl⟩
 
-theorem wireVal_rel_inv {R : PBij} {t : Ty} {x : t.den0} {w : WireVal} (h : WireVal.Rel R ⟨t, x⟩ w) :
+theorem wireVal_rel_inv {R : PartialBijection} {t : Ty} {x : t.den0} {w : WireVal} (h : WireVal.Rel R ⟨t, x⟩ w) :
     ∃ y, w = ⟨t, y⟩ ∧ Ty.rel0 R t x y := by
   cases h with
   | mk h => exact ⟨_, rfl, h⟩
@@ -566,7 +566,7 @@ theorem eventLine_reads {ns : Names} (hg : ns.Good) {t : Int} {ev ev' : v.event.
   · obtain ⟨a, b, rfl, hi⟩ := mem_freshKeys hk
     simpa [keys_of hb, Tree.leavess] using h5 a b hi
 
-theorem sentLine_reads {ns : Names} (hg : ns.Good) {t : Int} {o o' : OutLine} (ho : OutLine.Rel Ren.refl o o')
+theorem sentLine_reads {ns : Names} (hg : ns.Good) {t : Int} {o o' : OutLine} (ho : OutLine.Rel Renaming.refl o o')
     {ns1 : Names} {l : Line} (hw : sentLine T t ns o = (ns1, some l)) :
     OutNames ns ns1 (Expect.keys T v t (.sent o'.id o'.external o'.name o'.input)) ∧
       (∀ β, ns1.Fits β → TreeW T v β t (.sent o'.id o'.external o'.name o'.input) l) ∧ l.isIn = false ∧
@@ -636,13 +636,13 @@ theorem answerLine_reads {ns : Names} (hg : ns.Good) {t : Int} {to : String} {o 
     | rules rs =>
       have hb : Expect.body T v (.answered to (.invalid (.rules rs))) =
           some [.atom (.atom "rules"), .bag (rs.map (.atom ∘ .bin))] := rfl
-      have hm : rs.map (Tree.atom (α := Key) ∘ Erl.bin) = (rs.map Erl.bin).map Tree.atom := by simp
+      have hm : rs.map (Tree.atom (α := Key) ∘ ErlangTerm.bin) = (rs.map ErlangTerm.bin).map Tree.atom := by simp
       refine ⟨(OutNames.refl hg).congr fun k => ?_,
         fun β _ => treeW_of hb rfl rfl ⟨by simp [Tree.Same, Tree.map, Tree.erl], ?_, trivial⟩, rfl, by simp [outcomeIds, freshKeys]⟩
       · rw [keys_of hb]
         simp only [Tree.leavess, Tree.leaves, hm, leavess_atoms]
         simp
-      · have e : (Tree.bag (rs.map (Tree.atom (α := Key) ∘ Erl.bin))).map β = .bag (rs.map (Tree.atom ∘ Erl.bin)) := by
+      · have e : (Tree.bag (rs.map (Tree.atom (α := Key) ∘ ErlangTerm.bin))).map β = .bag (rs.map (Tree.atom ∘ ErlangTerm.bin)) := by
           rw [hm]
           simp only [Tree.map, Tree.maps_eq, List.map_map]
           rfl
@@ -720,7 +720,7 @@ end OutLines
 section Finish
 variable {T : List TypeDecl} {v : ServiceV}
 
-theorem _root_.Tazuna.Ir.Input.Ren.wraps {v : ServiceV} {R : Ren} {x x' : Input v} (h : Input.Ren R x x') :
+theorem _root_.Tazuna.Ir.Input.Renaming.wraps {v : ServiceV} {R : Renaming} {x x' : Input v} (h : Input.Renaming R x x') :
     x.wraps = x'.wraps := by
   cases h <;> rfl
 
@@ -740,7 +740,7 @@ theorem outLines_reads {ns : Names} (hg : ns.Good) {x x' : Input v} (hx : x.wrap
     unfold Input.shownEvents; rw [hx]; split
     · exact forall2_drop 1 hev0
     · exact hev0
-  have hnow : r.state.now = r'.state.now := PBij.point_eq rfl hst.2.2.2.1
+  have hnow : r.state.now = r'.state.now := PartialBijection.point_eq rfl hst.2.2.2.1
   have hsh : ∀ i ∈ r.writtenIds T x, i ∈ outcomeIds T r.outcome ∨ i ∈ (x.shownEvents r.events).flatMap (idsOf T v.event) ∨
       i ∈ r.out.flatMap fun o => idsOf T o.input.1 o.input.2 := fun i hi => by
     simp only [Result.writtenIds, List.mem_append] at hi
@@ -780,7 +780,7 @@ theorem outLines_reads {ns : Names} (hg : ns.Good) {x x' : Input v} (hx : x.wrap
         (fun ns a c ns1 l hg hr hw => by
           rw [hnow] at hw; exact eventLine_reads hg hr hw)
         hev g1 he
-      obtain ⟨o3, lw3, in3, g3⟩ := writeAll_reads (v := v) (R := OutLine.Rel Ren.refl)
+      obtain ⟨o3, lw3, in3, g3⟩ := writeAll_reads (v := v) (R := OutLine.Rel Renaming.refl)
         (E := fun (o : OutLine) => Expect.sent o.id o.external o.name o.input) (now := r'.state.now)
         (G := fun (o : OutLine) => Key.wire o.id :: freshKeys (idsOf T o.input.1 o.input.2))
         (fun ns a c ns1 l hg hr hw => by
@@ -945,8 +945,8 @@ theorem wire_ordered {P : List AnySite} (chk : Ir.Checked P T v) {t : Ty}
 
 /-- A step from a state of the invariant keeps it, and its out lines carry values of wire types, which are
 comparable, each request with the input type of the one declaration its external and name pick. -/
-theorem inv_out {P : List AnySite} (chk : Ir.Checked P T v) {s : State v} (hs : Inv P s) (x : Input v) :
-    Inv P (step T v s x).state ∧ OutReadable v (step T v s x) := by
+theorem inv_out {P : List AnySite} (chk : Ir.Checked P T v) {s : State v} (hs : PendingInv P s) (x : Input v) :
+    PendingInv P (step T v s x).state ∧ OutReadable v (step T v s x) := by
   have hc : ∀ t ∈ v.wireTys, t.comparable = true := fun t ht => (wire_ordered chk ht).2
   refine ⟨step_inv T chk.reach s hs x, hc _ (List.mem_cons_of_mem _ List.mem_cons_self),
     fun w hw => hc _ ((step_outcome_tys T s x).1 w hw), fun w hw => hc _ ((step_outcome_tys T s x).2 w hw),
@@ -995,7 +995,7 @@ theorem answerWire_dec {ns : Names} {lookup : String → Option IdV} {o : Ty} (h
     obtain ⟨y, hy, hs⟩ := dec_same ho hoc hid hw
     exact ⟨y, fun b hb => by simp only [decAnswer, hb, hy], hs, ids_iff hw hs⟩
 
-theorem request_types {R : PBij} {e : Ty} {a b : RequestV e} (h : RequestV.Rel R a b) :
+theorem request_types {R : PartialBijection} {e : Ty} {a b : RequestV e} (h : RequestV.Rel R a b) :
     b.output = a.output ∧ b.rejection = a.rejection := by
   cases h; exact ⟨rfl, rfl⟩
 
@@ -1030,7 +1030,7 @@ theorem enc_eq {ns ns1 : Names} {t : Ty} {x : t.den0} {c : Option Wire} (h : ns.
 /-- An in line the writer writes for an input reads back, under the writer's names before it, as an input the same up
 to order: verify's step on it is the writer's step up to order. -/
 theorem inLine_reads (chk : Ir.Checked P T v) {w : Run v} {s : State v} (hg : w.names.Good)
-    (hsame : StateSame w.state s) (hinv : Inv P w.state) (hpend : ∀ p ∈ w.state.pending, ∃ n, (p.id, n) ∈ w.names.wires)
+    (hsame : StateSame w.state s) (hinv : PendingInv P w.state) (hpend : ∀ p ∈ w.state.pending, ∃ n, (p.id, n) ∈ w.names.wires)
     (x : Input v) (hk : ∀ a b, IdV.fresh a b ∈ x.ids T → ∃ n, (IdV.fresh a b, n) ∈ w.names.ids)
     {k : Nat} {w' : Run v} (hw : w.input T v k x = .ok w') :
     ∃ inLine x' answerTo, ∃ run1 : Run v, run1.state = w.state ∧ run1.lines = w.lines ∧
@@ -1040,7 +1040,7 @@ theorem inLine_reads (chk : Ir.Checked P T v) {w : Run v} {s : State v} (hg : w.
         ∀ w', (step T v w.state x).outcome ≠ .rejected w') ∧
       ∀ a b, IdV.fresh a b ∈ x.ids T ↔ IdV.fresh a b ∈ x'.ids T := by
   have hid := idOf_of_bind hg hk
-  have hnow : w.state.now = s.now := PBij.point_eq rfl hsame.2.2.2.1
+  have hnow : w.state.now = s.now := PartialBijection.point_eq rfl hsame.2.2.2.1
   have hreq := chk.requests
   rw [List.nodup_append] at hreq
   -- What the in line holds is written with names that grow to the names after it, which verify's binding reads.
@@ -1181,7 +1181,7 @@ theorem inLine_reads (chk : Ir.Checked P T v) {w : Run v} {s : State v} (hg : w.
     rcases tm with _ | ⟨j, key⟩
     · simp only [Run.input] at hw
       exact ⟨.clock t none, .clock t none, none, w, rfl, rfl, by simp [Input.ids, Names.bind], hw, rfl, rfl,
-        .clock (t := t) (PBij.point_of_eq rfl rfl) .none, fun _ => noAnswer w.state _ (fun _ _ _ h => nomatch h) (fun _ _ _ h => nomatch h),
+        .clock (t := t) (PartialBijection.point_of_eq rfl rfl) .none, fun _ => noAnswer w.state _ (fun _ _ _ h => nomatch h) (fun _ _ _ h => nomatch h),
         fun _ _ => Iff.rfl⟩
     · unfold Run.input at hw
       rcases h1 : w.names.enc T (v.machines.get j).key key with ⟨ns1, kw⟩
@@ -1196,7 +1196,7 @@ theorem inLine_reads (chk : Ir.Checked P T v) {w : Run v} {s : State v} (hg : w.
       have hfin : finIdx v.machines (·.name == (v.machines.get j).name) = some j :=
         finIdx_eq (by simp) fun i hi => nodup_get_inj chk.machineNames (by simpa using hi)
       refine ⟨.clock t (some ((v.machines.get j).name, kw)), .clock t (some ⟨j, key'⟩), none,
-        { w with names := ns1 }, rfl, rfl, hn1.symm, hw, rfl, ?_, .clock (PBij.point_of_eq rfl rfl) (.some j hse),
+        { w with names := ns1 }, rfl, rfl, hn1.symm, hw, rfl, ?_, .clock (PartialBijection.point_of_eq rfl rfl) (.some j hse),
         fun _ => noAnswer w.state _ (fun _ _ _ h => nomatch h) (fun _ _ _ h => nomatch h), fun a' b' => ?_⟩
       · simp only [List.get_eq_getElem] at hfin hde
         simp [readIn, hfin, hde]
@@ -1214,10 +1214,10 @@ fresh id an out line showed has a name. -/
 structure Sim (P : List AnySite) (w : Run v) (s : State v) (seen : List IdV) : Prop where
   good : w.names.Good
   same : StateSame w.state s
-  inv : Inv P w.state
+  inv : PendingInv P w.state
   pend : ∀ p ∈ w.state.pending, ∃ n, (p.id, n) ∈ w.names.wires
   seen : ∀ a b, IdV.fresh a b ∈ seen → ∃ n, (IdV.fresh a b, n) ∈ w.names.ids
-  vinv : Inv P s
+  vinv : PendingInv P s
 
 /-- One input the writer writes reads as the spec under its names: its in line reads as the writer's input up to
 order, the binding grows to the writer's names after its out lines, which write the spec's expected lines. -/
@@ -1237,7 +1237,7 @@ theorem input_reads (chk : Ir.Checked P T v) (ho : Ordered T v) {w : Run v} {s :
   obtain ⟨g1, s1, ww1⟩ := Names.bind_good (x.ids T) hsim.good
   rw [← hna] at g1 s1 ww1
   obtain ⟨outs, hlines, hstate, -, on, lw, hout, hshown, hwires⟩ :=
-    finish'_reads g1 hfin (Input.Ren.wraps hsame) (hst ▸ hrs) (hst ▸ hans)
+    finish'_reads g1 hfin (Input.Renaming.wraps hsame) (hst ▸ hrs) (hst ▸ hans)
   have hnf' : (step T v s x').outcome.taken = true := by
     have h := hrs.2.1
     revert h hnf
@@ -1519,7 +1519,7 @@ passes exactly when some binding reads the trace from the initial state at the t
 theorem replayAt_iff {P : List AnySite} {T : List TypeDecl} {v : ServiceV}
     (chk : Ir.Checked P T v) (lines : List (Nat × Line)) (h : ∀ k, replayAt T v lines ≠ .tryLimit k) :
     replayAt T v lines = .passed ↔ Reads T v { State.init v with now := origin lines } {} lines :=
-  readFrom_iff_of T v (I := Inv P) (fun _ x hs => inv_out chk hs x)
+  readFrom_iff_of T v (I := PendingInv P) (fun _ x hs => inv_out chk hs x)
     ⟨by simp [State.init], by simp [State.init], by simp [State.init], by simp [State.init]⟩ lines h
 
 end Tazuna.Trace

@@ -166,7 +166,7 @@ the input kinds' encoding gaps, and the state its last step leaves (the initial 
 structure UnrollBase (v : ServiceV) (n : Nat) where
   datatypes : List Datatype
   tys : List Ty
-  vars : List Srt
+  vars : List SmtSort
   asserts : List Term
   steps : List (UnrollStep v n)
   gaps : List (SymInput v (shapes v) n × EncodeGap)

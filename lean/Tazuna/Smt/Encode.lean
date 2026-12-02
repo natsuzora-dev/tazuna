@@ -1243,7 +1243,7 @@ def addTys (L : Layout) (ts : List Ty) : Layout :=
 end
 
 /-- The sort that codes values of a first-order type. -/
-def srt? (L : Layout) (t : Ty) : Option Srt :=
+def srt? (L : Layout) (t : Ty) : Option SmtSort :=
   match t with
   | .int | .point _ | .span | .dsl .fresh _ => some .int
   | .str => some .str

@@ -315,7 +315,7 @@ theorem answerWire_ok {ns : Names} (h : ns.Ok) (o : Ty) (rj : Option Ty) (ho : o
     simpa [Names.answerWire] using this
 
 /-- A run's step that takes place writes its out lines. -/
-theorem finish'_ok (chk : Ir.Checked P T v) {run : Run v} (hinv : Inv P run.state) (hok : run.names.Ok)
+theorem finish'_ok (chk : Ir.Checked P T v) {run : Run v} (hinv : PendingInv P run.state) (hok : run.names.Ok)
     (input : Input v) (inLines : List Line) (answerTo : Option String) (k : Nat)
     (hnf : (step T v run.state input).outcome.taken = true) :
     ∃ run', run.finish' T v input inLines answerTo k = .ok run' ∧ run'.state = (step T v run.state input).state ∧
@@ -371,7 +371,7 @@ theorem key_wire (j : Fin v.machines.length) : (v.machines.get j).key ∈ v.wire
     (List.mem_map.2 ⟨_, List.get_mem _ _, rfl⟩)))
 
 /-- One input of a run that faults nowhere and is refused nowhere is written: its in line, its step and its out lines. -/
-theorem runInput_ok (chk : Ir.Checked P T v) {run : Run v} (hinv : Inv P run.state) (hok : run.names.Ok)
+theorem runInput_ok (chk : Ir.Checked P T v) {run : Run v} (hinv : PendingInv P run.state) (hok : run.names.Ok)
     (k : Nat) (x : Input v) (hnf : (step T v run.state x).outcome.taken = true) :
     ∃ run', run.input T v k x = .ok run' ∧ run'.state = (step T v run.state x).state ∧ run'.names.Ok := by
   have request : ∀ (name : String) (caller : v.caller.den0) (value : WireVal), value.1 ∈ v.wireTys →
@@ -470,12 +470,12 @@ section
 variable {T : List TypeDecl} {v : ServiceV} {P : List AnySite}
 
 theorem foldInputs_ok (chk : Ir.Checked P T v) : (xs : List (Input v)) → (w : Run v) → (k : Nat) →
-    Inv P w.state → w.names.Ok → TakenRun T w.state xs →
+    PendingInv P w.state → w.names.Ok → TakenRun T w.state xs →
     ∃ r, xs.foldlM (fun (run, k) x => do pure (← run.input T v (k + 1) x, k + 1)) (w, k) = .ok r
   | [], w, k, _, _, _ => ⟨(w, k), rfl⟩
   | x :: xs, w, k, hinv, hok, ⟨hnf, hrest⟩ => by
     obtain ⟨w', hw, hs, ho⟩ := runInput_ok chk hinv hok (k + 1) x hnf
-    have hinv' : Inv P w'.state := hs ▸ step_inv T chk.reach w.state hinv x
+    have hinv' : PendingInv P w'.state := hs ▸ step_inv T chk.reach w.state hinv x
     obtain ⟨r, hr⟩ := foldInputs_ok chk xs w' (k + 1) hinv' ho (hs ▸ hrest)
     refine ⟨r, ?_⟩
     rw [List.foldlM_cons]

@@ -283,8 +283,8 @@ theorem commutes_at {P : List AnySite} (chk : Checked P T v) (hv : v.Equivariant
     {a0 : Step.Acc v} {x1 x2 : OwnEffectV v.event}
     (hall : ∀ p ∈ L.commutePlaces v.event, CommuteOk L T P v senv (CommuteFits L.count T a0 x1 x2) p)
     (hkeys : Step.KeysOk T a0.state) (hW : Within L (shapes v) a0.state)
-    (hinv : Step.Inv P a0.state) (hsupp : Step.StateSupp a0.state) (hqk : Step.QueueOk P a0)
-    (hsa : Step.Supp a0) (hb1 : Below (fun P x => OwnEffectV.Rel P x x) a0.state.fresh x1)
+    (hinv : Step.PendingInv P a0.state) (hsupp : Step.StateSupp a0.state) (hqk : Step.QueueOk P a0)
+    (hsa : Step.BelowCounter a0) (hb1 : Below (fun P x => OwnEffectV.Rel P x x) a0.state.fresh x1)
     (hb2 : Below (fun P x => OwnEffectV.Rel P x x) a0.state.fresh x2) (he1 : ∃ z, RelV L (.dsl .effect [v.event]) (EffectV.own x1) z)
     (he2 : ∃ z, RelV L (.dsl .effect [v.event]) (EffectV.own x2) z)
     (hreach1 : x1.Reach P) (hreach2 : x2.Reach P)

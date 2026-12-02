@@ -9,13 +9,13 @@ exactly when decoding the wire form with the binding's names gives the value, up
 
 namespace Tazuna.Ir
 
-theorem PBij.refl_inv : PBij.refl.inv = PBij.refl := by
-  simp only [PBij.inv, PBij.refl, PBij.mk.injEq]
+theorem PartialBijection.refl_inv : PartialBijection.refl.inv = PartialBijection.refl := by
+  simp only [PartialBijection.inv, PartialBijection.refl, PartialBijection.mk.injEq]
   refine ⟨?_, rfl⟩
   funext a b; exact propext eq_comm
 
 theorem Ty.same_symm {t : Ty} {x y : t.den0} (h : Ty.Same t x y) : Ty.Same t y x := by
-  have := Ty.rel0_inv.1 h; rwa [PBij.refl_inv] at this
+  have := Ty.rel0_inv.1 h; rwa [PartialBijection.refl_inv] at this
 
 end Tazuna.Ir
 
@@ -148,7 +148,7 @@ theorem encNil_null {vs : List (List Ty)} {x : (Ty.semAltsWith Dsl.base vs).1} {
   | (_ :: _) :: _, .inl _ => have h : none = some w := h; cases h
   | f :: _, .inr _ => cases f <;> (have h : none = some w := h; cases h)
 
-theorem encNil_rel {RD : (k : Dsl) → (a : List Ty) → (Dsl.base k a).1 → (Dsl.base k a).1 → Prop} {R : PBij}
+theorem encNil_rel {RD : (k : Dsl) → (a : List Ty) → (Dsl.base k a).1 → (Dsl.base k a).1 → Prop} {R : PartialBijection}
     {vs : List (List Ty)} {x y : (Ty.semAltsWith Dsl.base vs).1} (h : Ty.relAltsWith Dsl.base RD R vs x y) :
     encNil vs x = encNil vs y := by
   match vs, x, y, h with
@@ -176,9 +176,9 @@ theorem valTree_same : (t : Ty) → (x y : t.den0) → Ty.Same t x y → (te : T
   | .int, x, y, h, te, hx | .str, x, y, h, te, hx | .span, x, y, h, te, hx | .bool, x, y, h, te, hx => by
     have h : x = y := h; subst h; exact ⟨te, hx, rfl⟩
   | .point _, x, y, h, te, hx => by
-    have h : x = y := PBij.point_eq rfl h; subst h; exact ⟨te, hx, rfl⟩
+    have h : x = y := PartialBijection.point_eq rfl h; subst h; exact ⟨te, hx, rfl⟩
   | .id, x, y, h, te, hx => by
-    have h : IdV.Rel PBij.refl x y := h
+    have h : IdV.Rel PartialBijection.refl x y := h
     rcases h with ⟨s, rfl, rfl⟩ | ⟨c, c', i, hc, rfl, rfl⟩
     · exact ⟨te, hx, rfl⟩
     · have hc : c = c' := hc
@@ -223,7 +223,7 @@ theorem valTree_same : (t : Ty) → (x y : t.den0) → Ty.Same t x y → (te : T
     exact ⟨.bag tes', by simp only [valTree]; erw [h1]; rfl, Tree.same_bag.2 h2⟩
   | .fn .., _, _, _, _, hx | .param _, _, _, _, _, hx | .dsl .., _, _, _, _, hx => by simp [valTree] at hx
 theorem valTrees_same : (ts : List Ty) → (x y : (Ty.semsWith Dsl.base ts).1) →
-    Ty.relsWith Dsl.base (Dsl.rel0 PBij.refl) PBij.refl ts x y → (tes : List (Tree Key)) → valTrees T ts x = some tes →
+    Ty.relsWith Dsl.base (Dsl.rel0 PartialBijection.refl) PartialBijection.refl ts x y → (tes : List (Tree Key)) → valTrees T ts x = some tes →
     ∃ tes', valTrees T ts y = some tes' ∧ Forall2 Tree.Same tes tes'
   | [], (), (), _, tes, hx => by simp only [valTrees, Option.some.injEq] at hx; subst hx; exact ⟨[], rfl, trivial⟩
   | t :: ts, (x, xs), (y, ys), ⟨h, hs⟩, tes, hx => by
@@ -233,7 +233,7 @@ theorem valTrees_same : (ts : List Ty) → (x y : (Ty.semsWith Dsl.base ts).1) �
     obtain ⟨tes', h2', hs2⟩ := valTrees_same ts xs ys hs tes0 h2
     exact ⟨te' :: tes', by simp [valTrees, h1', h2'], hs1, hs2⟩
 theorem valAlts_same (decl : List Variant) : (k : Nat) → (vs : List (List Ty)) → (x y : (Ty.semAltsWith Dsl.base vs).1) →
-    Ty.relAltsWith Dsl.base (Dsl.rel0 PBij.refl) PBij.refl vs x y → (te : Tree Key) → valAlts T decl k vs x = some te →
+    Ty.relAltsWith Dsl.base (Dsl.rel0 PartialBijection.refl) PartialBijection.refl vs x y → (te : Tree Key) → valAlts T decl k vs x = some te →
     ∃ te', valAlts T decl k vs y = some te' ∧ Tree.Same te te'
   | _, [], x, _, _, _, _ => nomatch x
   | k, fs :: _, .inl x, .inl y, h, te, hx => by
@@ -266,7 +266,7 @@ theorem encNil_decNil (vs : List (List Ty)) (w : Wire) (y : (Ty.semAltsWith Dsl.
 theorem litTree_same {α γ : Type} [Leaf γ] {f : α → γ} {w w' : Wire} {t : Tree α} {t' : Tree γ}
     (h : litTree w = some t) (h' : litTree w' = some t') (hs : Tree.Same (t.map f) t') : w = w' := by
   cases w <;> simp only [litTree, reduceCtorEq] at h <;> cases w' <;> simp only [litTree, reduceCtorEq] at h' <;>
-    cases h <;> cases h' <;> simp only [Tree.map, Tree.same_atom, Erl.atom.injEq] at hs
+    cases h <;> cases h' <;> simp only [Tree.map, Tree.same_atom, ErlangTerm.atom.injEq] at hs
   all_goals first
     | rfl
     | (rename_i b b'; cases b <;> cases b' <;> simp_all)
@@ -353,19 +353,19 @@ theorem tree_dec : (t : Ty) → t.comparable = true → (x : t.den0) → (w : Wi
     cases w <;> simp only [wireTree, reduceCtorEq] at hw
     simp only [valTree, Option.some.injEq] at hx hw; subst hx hw
     simp only [Tree.map, Tree.same_atom] at hs
-    cases Erl.int.inj hs
+    cases ErlangTerm.int.inj hs
     exact ⟨_, rfl, rfl⟩
   | .str, _, x, w, te, tl, hx, hw, hs, _ => by
     cases w <;> simp only [wireTree, reduceCtorEq] at hw
     simp only [valTree, Option.some.injEq] at hx hw; subst hx hw
     simp only [Tree.map, Tree.same_atom] at hs
-    cases Erl.bin.inj hs
+    cases ErlangTerm.bin.inj hs
     exact ⟨_, Str.of?_val x, rfl⟩
   | .point u, _, x, w, te, tl, hx, hw, hs, _ => by
     cases w <;> simp only [wireTree, reduceCtorEq] at hw
     simp only [valTree, Option.some.injEq] at hx hw; subst hx hw
     simp only [Tree.map, Tree.same_atom] at hs
-    cases Erl.int.inj hs
+    cases ErlangTerm.int.inj hs
     cases u
     · exact ⟨_, rfl, rfl⟩
     · exact ⟨_, rfl, (Int.add_zero _).symm⟩
@@ -381,7 +381,7 @@ theorem tree_dec : (t : Ty) → t.comparable = true → (x : t.den0) → (w : Wi
     simp only [valTree, Option.some.injEq] at hx; subst hx
     rcases wireTree_id T hw with ⟨s, rfl, rfl⟩ | ⟨s, rfl, rfl⟩
     · simp only [Tree.map, Tree.same_atom] at hs
-      cases Erl.bin.inj hs
+      cases ErlangTerm.bin.inj hs
       refine ⟨_, ?_, Ty.rel0_refl .id rfl _⟩
       show (Str.of? n.1).map IdV.named = _
       rw [Str.of?_val]; rfl
@@ -505,7 +505,7 @@ theorem tree_dec : (t : Ty) → t.comparable = true → (x : t.den0) → (w : Wi
 theorem trees_decs : (ts : List Ty) → Ty.comparables ts = true → (x : (Ty.semsWith Dsl.base ts).1) → (ws : List Wire) →
     (tes : List (Tree Key)) → (tls : List (Tree Name)) → valTrees T ts x = some tes → wireTrees T ts ws = some tls →
     Forall2 (fun a c => Tree.Same (a.map β) c) tes tls → Undoes lookup β (Tree.leavess tes) →
-    ∃ y, decs T lookup ts ws = some y ∧ Ty.relsWith Dsl.base (Dsl.rel0 PBij.refl) PBij.refl ts x y
+    ∃ y, decs T lookup ts ws = some y ∧ Ty.relsWith Dsl.base (Dsl.rel0 PartialBijection.refl) PartialBijection.refl ts x y
   | [], _, (), ws, tes, tls, hx, hw, hs, _ => by
     simp only [valTrees, Option.some.injEq] at hx; subst hx
     cases ws with
@@ -528,7 +528,7 @@ theorem fields_dec (kvs : List (String × Wire)) : (fs : List Ty) → Ty.compara
     (keys : List String) → (x : (Ty.semsWith Dsl.base fs).1) → (tes : List (Tree Key)) → (tls : List (Tree Name)) →
     valTrees T fs x = some tes → wireFields T kvs fs keys = some tls →
     Forall2 (fun a c => Tree.Same (a.map β) c) tes tls → Undoes lookup β (Tree.leavess tes) →
-    ∃ y, decFields T lookup kvs fs keys = some y ∧ Ty.relsWith Dsl.base (Dsl.rel0 PBij.refl) PBij.refl fs x y
+    ∃ y, decFields T lookup kvs fs keys = some y ∧ Ty.relsWith Dsl.base (Dsl.rel0 PartialBijection.refl) PartialBijection.refl fs x y
   | [], _, keys, (), tes, tls, hx, hw, _, _ => by
     simp only [valTrees, Option.some.injEq] at hx; subst hx
     cases keys with
@@ -551,7 +551,7 @@ theorem alts_dec (decl : List Variant) (tag : String) (kvs : List (String × Wir
     (hk : decl.findIdx? (·.name == tag) = some k) : (j : Nat) → (vs : List (List Ty)) → Ty.comparabless vs = true →
     (x : (Ty.semAltsWith Dsl.base vs).1) → (te : Tree Key) → (tl : Tree Name) → valAlts T decl j vs x = some te →
     wireAlts T decl kvs k j vs = some tl → Tree.Same (te.map β) tl → Undoes lookup β te.leaves →
-    ∃ y, decAlts T lookup decl kvs k j vs = some y ∧ Ty.relAltsWith Dsl.base (Dsl.rel0 PBij.refl) PBij.refl vs x y
+    ∃ y, decAlts T lookup decl kvs k j vs = some y ∧ Ty.relAltsWith Dsl.base (Dsl.rel0 PartialBijection.refl) PartialBijection.refl vs x y
   | _, [], _, x, _, _, _, _, _, _ => nomatch x
   | j, fs :: vs, hc, .inl x, te, tl, hx, hw, hs, hu => by
     simp only [Ty.comparabless, Bool.and_eq_true] at hc

@@ -18,73 +18,73 @@ namespace Tazuna.Ir
 renaming of step counters a relation on values reads (`Ty.relWith`), it may also move every instant by `shift`
 milliseconds, 0 by default. No spec can write an instant, so no step can tell a shifted state from its original
 (Lamport, "Real-Time Model Checking is Really Simple", 2005). -/
-structure PBij where
+structure PartialBijection where
   rel : Nat → Nat → Prop
   func : ∀ {a b b'}, rel a b → rel a b' → b = b'
   inj : ∀ {a a' b}, rel a b → rel a' b → a = a'
   shift : Int := 0
 
-def PBij.inv (p : PBij) : PBij :=
+def PartialBijection.inv (p : PartialBijection) : PartialBijection :=
   ⟨fun a b => p.rel b a, fun h h' => p.inj h h', fun h h' => p.func h h', -p.shift⟩
 
 /-- Points in time related by `R`: a day to itself, an instant to itself moved by `R.shift`. -/
-def PBij.point (R : PBij) : TimeUnit → Int → Int → Prop
+def PartialBijection.point (R : PartialBijection) : TimeUnit → Int → Int → Prop
   | .ms, a, b => b = a + R.shift
   | .day, a, b => a = b
 
-theorem PBij.point_inv {R : PBij} {u : TimeUnit} {a b : Int} : R.point u a b ↔ R.inv.point u b a := by
+theorem PartialBijection.point_inv {R : PartialBijection} {u : TimeUnit} {a b : Int} : R.point u a b ↔ R.inv.point u b a := by
   cases u with
   | day => exact eq_comm
   | ms =>
-    simp only [PBij.point, PBij.inv]
+    simp only [PartialBijection.point, PartialBijection.inv]
     omega
 
 /-- An instant related by `R` is moved by `R.shift`. -/
-theorem PBij.point_ms_eq {R : PBij} {a b : Int} (h : R.point .ms a b) : b = a + R.shift := h
+theorem PartialBijection.point_ms_eq {R : PartialBijection} {a b : Int} (h : R.point .ms a b) : b = a + R.shift := h
 
-theorem PBij.point_ms_of {R : PBij} {a b : Int} (h : b = a + R.shift) : R.point .ms a b := h
+theorem PartialBijection.point_ms_of {R : PartialBijection} {a b : Int} (h : b = a + R.shift) : R.point .ms a b := h
 
-theorem PBij.point_of_eq {R : PBij} (hs : R.shift = 0) {u : TimeUnit} {a b : Int} (h : a = b) :
+theorem PartialBijection.point_of_eq {R : PartialBijection} (hs : R.shift = 0) {u : TimeUnit} {a b : Int} (h : a = b) :
     R.point u a b := by
   cases u with
   | day => exact h
-  | ms => simp only [PBij.point, hs] at h ⊢; omega
+  | ms => simp only [PartialBijection.point, hs] at h ⊢; omega
 
-theorem PBij.point_eq {R : PBij} (hs : R.shift = 0) {u : TimeUnit} {a b : Int} (h : R.point u a b) :
+theorem PartialBijection.point_eq {R : PartialBijection} (hs : R.shift = 0) {u : TimeUnit} {a b : Int} (h : R.point u a b) :
     a = b := by
   cases u with
   | day => exact h
-  | ms => simp only [PBij.point, hs] at h ⊢; omega
+  | ms => simp only [PartialBijection.point, hs] at h ⊢; omega
 
-theorem PBij.point_beq {R : PBij} {u : TimeUnit} {a b a' b' : Int} (h : R.point u a b) (h' : R.point u a' b') :
+theorem PartialBijection.point_beq {R : PartialBijection} {u : TimeUnit} {a b a' b' : Int} (h : R.point u a b) (h' : R.point u a' b') :
     (a == a') = (b == b') := by
   cases u with
   | day => rw [show a = b from h, show a' = b' from h']
   | ms =>
-    simp only [PBij.point] at h h'
+    simp only [PartialBijection.point] at h h'
     rw [Bool.eq_iff_iff, beq_iff_eq, beq_iff_eq]
     omega
 
 /-- Each number to itself, and every instant kept. -/
-def PBij.refl : PBij where
+def PartialBijection.refl : PartialBijection where
   rel a b := a = b
   func := by rintro _ _ _ rfl rfl; rfl
   inj := by rintro _ _ _ rfl rfl; rfl
 
 /-- A renaming of the names steps make: `ctr` renames the step counters fresh ids are made from, `wire` the wire ids of
 requests. -/
-structure Ren where
-  ctr : PBij
-  wire : PBij
+structure Renaming where
+  ctr : PartialBijection
+  wire : PartialBijection
 
-def Ren.inv (R : Ren) : Ren := ⟨R.ctr.inv, R.wire.inv⟩
+def Renaming.inv (R : Renaming) : Renaming := ⟨R.ctr.inv, R.wire.inv⟩
 
 /-- Ids related by `R`: an id from outside to itself, and the id a step made from counter `c` and index `i` to the id
 made from the counter `R` gives `c` and the same index. -/
-def IdV.Rel (R : PBij) (a b : IdV) : Prop :=
+def IdV.Rel (R : PartialBijection) (a b : IdV) : Prop :=
   (∃ s, a = .named s ∧ b = .named s) ∨ ∃ c c' i, R.rel c c' ∧ a = .fresh c i ∧ b = .fresh c' i
 
-theorem IdV.rel_inv {R : PBij} {a b : IdV} : IdV.Rel R a b ↔ IdV.Rel R.inv b a := by
+theorem IdV.rel_inv {R : PartialBijection} {a b : IdV} : IdV.Rel R a b ↔ IdV.Rel R.inv b a := by
   constructor <;> rintro (⟨s, rfl, rfl⟩ | ⟨c, c', i, h, rfl, rfl⟩)
   · exact .inl ⟨s, rfl, rfl⟩
   · exact .inr ⟨c', c, i, h, rfl, rfl⟩
@@ -92,7 +92,7 @@ theorem IdV.rel_inv {R : PBij} {a b : IdV} : IdV.Rel R a b ↔ IdV.Rel R.inv b a
   · exact .inr ⟨c', c, i, h, rfl, rfl⟩
 
 /-- Related ids are equal exactly when the ids they relate to are. -/
-theorem IdV.rel_eq {R : PBij} {a b a' b' : IdV} (h : IdV.Rel R a b) (h' : IdV.Rel R a' b') : a = a' ↔ b = b' := by
+theorem IdV.rel_eq {R : PartialBijection} {a b a' b' : IdV} (h : IdV.Rel R a b) (h' : IdV.Rel R a' b') : a = a' ↔ b = b' := by
   rcases h with ⟨s, rfl, rfl⟩ | ⟨c, c', i, hc, rfl, rfl⟩ <;>
     rcases h' with ⟨s', rfl, rfl⟩ | ⟨d, d', j, hd, rfl, rfl⟩
   · simp
@@ -268,7 +268,7 @@ theorem nodup_map_inj {f : α → β} {a b : α} : {l : List α} → (l.map f).N
 end Multi
 
 section Relation
-variable (D : Dsl → List Ty → Sem) (RD : (k : Dsl) → (a : List Ty) → (D k a).1 → (D k a).1 → Prop) (R : PBij)
+variable (D : Dsl → List Ty → Carrier) (RD : (k : Dsl) → (a : List Ty) → (D k a).1 → (D k a).1 → Prop) (R : PartialBijection)
 
 mutual
 /-- Values of type `t` that are the same up to the renaming `R`, with bags and tables as multisets and structure
@@ -299,15 +299,15 @@ end
 end Relation
 
 /-- What structure types relate by among data: a fresh-id source is a counter, which `R` renames. -/
-def Dsl.rel0 (R : PBij) : (k : Dsl) → (a : List Ty) → (Dsl.base k a).1 → (Dsl.base k a).1 → Prop
+def Dsl.rel0 (R : PartialBijection) : (k : Dsl) → (a : List Ty) → (Dsl.base k a).1 → (Dsl.base k a).1 → Prop
   | .fresh, _, x, y => R.rel x y
   | _, _, _, _ => True
 
 /-- Data values related by `R`. -/
-abbrev Ty.rel0 (R : PBij) (t : Ty) : t.den0 → t.den0 → Prop := Ty.relWith Dsl.base (Dsl.rel0 R) R t
+abbrev Ty.rel0 (R : PartialBijection) (t : Ty) : t.den0 → t.den0 → Prop := Ty.relWith Dsl.base (Dsl.rel0 R) R t
 
 section Inverse
-variable {D : Dsl → List Ty → Sem} {RD RD' : (k : Dsl) → (a : List Ty) → (D k a).1 → (D k a).1 → Prop} {R : PBij}
+variable {D : Dsl → List Ty → Carrier} {RD RD' : (k : Dsl) → (a : List Ty) → (D k a).1 → (D k a).1 → Prop} {R : PartialBijection}
 
 theorem forall2_swap_iff {α β : Type} {r : α → β → Prop} {r' : β → α → Prop} (h : ∀ a b, r a b ↔ r' b a) :
     {xs : List α} → {ys : List β} → (Forall2 r xs ys ↔ Forall2 r' ys xs)
@@ -324,7 +324,7 @@ mutual
 theorem Ty.relWith_inv (hRD : ∀ k a x y, RD k a x y ↔ RD' k a y x) : (t : Ty) → (x y : (Ty.semWith D t).1) →
     (Ty.relWith D RD R t x y ↔ Ty.relWith D RD' R.inv t y x)
   | .int, _, _ | .str, _, _ | .span, _, _ | .bool, _, _ => eq_comm
-  | .point _, _, _ => PBij.point_inv
+  | .point _, _, _ => PartialBijection.point_inv
   | .list t, _, _ => forall2_swap_iff (Ty.relWith_inv hRD t)
   | .tuple ts, x, y => Ty.relsWith_inv hRD ts x y
   | .fn ps r, f, g => by
@@ -352,10 +352,10 @@ end
 
 end Inverse
 
-theorem Dsl.rel0_inv {R : PBij} : ∀ k a x y, Dsl.rel0 R k a x y ↔ Dsl.rel0 R.inv k a y x
+theorem Dsl.rel0_inv {R : PartialBijection} : ∀ k a x y, Dsl.rel0 R k a x y ↔ Dsl.rel0 R.inv k a y x
   | k, _, _, _ => by cases k <;> exact Iff.rfl
 
-theorem Ty.rel0_inv {R : PBij} {t : Ty} {x y : t.den0} : Ty.rel0 R t x y ↔ Ty.rel0 R.inv t y x :=
+theorem Ty.rel0_inv {R : PartialBijection} {t : Ty} {x y : t.den0} : Ty.rel0 R t x y ↔ Ty.rel0 R.inv t y x :=
   Ty.relWith_inv Dsl.rel0_inv t x y
 
 /-! `==` on a comparable type is an equivalence: it is equality of a canonical term, which reads bags and tables in
@@ -367,17 +367,17 @@ attribute [local instance] lexOrd
 mutual
 /-- A data value as a term, with each fresh id's step counter renamed by `σ` and each instant moved by `δ`
 milliseconds. -/
-def Ty.canonBy (σ : Nat → Nat) (δ : Int) : (t : Ty) → t.den0 → Erl
+def Ty.canonBy (σ : Nat → Nat) (δ : Int) : (t : Ty) → t.den0 → ErlangTerm
   | .int, n | .span, n => .int n
   | .bool, true => .tuple [.int 0]
   | .bool, false => .tuple [.int 1]
   | .str, s => .bin s.1
   | .list t, xs => .list (xs.map (Ty.canonBy σ δ t))
-  | .bag t, xs => .list (Erl.sort (xs.map (Ty.canonBy σ δ t)))
+  | .bag t, xs => .list (ErlangTerm.sort (xs.map (Ty.canonBy σ δ t)))
   | .tuple ts, x => .tuple (Ty.canonsBy σ δ ts x)
   | .adt _ _ vs, x => Ty.canonAltsBy σ δ 0 vs x
   | .table k v, x =>
-    let ps := Erl.sort (x.1.map fun e => (Ty.canonBy σ δ k e.1, Ty.canonBy σ δ v e.2))
+    let ps := ErlangTerm.sort (x.1.map fun e => (Ty.canonBy σ δ k e.1, Ty.canonBy σ δ v e.2))
     .map (ps.map (·.1)) (ps.map (·.2))
   | .point .ms, d => .int ((show Int from d) + δ)
   | .point .day, d => .int d
@@ -385,10 +385,10 @@ def Ty.canonBy (σ : Nat → Nat) (δ : Int) : (t : Ty) → t.den0 → Erl
   | .id, .named s => .bin s.1
   | .dsl .fresh _, n => .int (σ (show Nat from n))
   | .param _, _ | .fn .., _ | .dsl .., _ => .atom ""
-def Ty.canonsBy (σ : Nat → Nat) (δ : Int) : (ts : List Ty) → (Ty.semsWith Dsl.base ts).1 → List Erl
+def Ty.canonsBy (σ : Nat → Nat) (δ : Int) : (ts : List Ty) → (Ty.semsWith Dsl.base ts).1 → List ErlangTerm
   | [], () => []
   | t :: ts, (x, xs) => Ty.canonBy σ δ t x :: Ty.canonsBy σ δ ts xs
-def Ty.canonAltsBy (σ : Nat → Nat) (δ : Int) (k : Nat) : (vs : List (List Ty)) → (Ty.semAltsWith Dsl.base vs).1 → Erl
+def Ty.canonAltsBy (σ : Nat → Nat) (δ : Int) (k : Nat) : (vs : List (List Ty)) → (Ty.semAltsWith Dsl.base vs).1 → ErlangTerm
   | [], x => nomatch x
   | fs :: _, .inl x => .tuple (.int k :: Ty.canonsBy σ δ fs x)
   | _ :: vs, .inr y => Ty.canonAltsBy σ δ (k + 1) vs y
@@ -403,9 +403,9 @@ theorem Ty.canonAltsBy_tag (σ : Nat → Nat) (δ : Int) : (k : Nat) → (vs : L
     exact ⟨m, by omega, rest, h⟩
 
 /-- A data value as a term that two values share exactly when `==` holds between them, on comparable types. -/
-abbrev Ty.canon (t : Ty) (x : t.den0) : Erl := Ty.canonBy _root_.id 0 t x
-abbrev Ty.canons (ts : List Ty) (x : (Ty.semsWith Dsl.base ts).1) : List Erl := Ty.canonsBy _root_.id 0 ts x
-abbrev Ty.canonAlts (k : Nat) (vs : List (List Ty)) (x : (Ty.semAltsWith Dsl.base vs).1) : Erl :=
+abbrev Ty.canon (t : Ty) (x : t.den0) : ErlangTerm := Ty.canonBy _root_.id 0 t x
+abbrev Ty.canons (ts : List Ty) (x : (Ty.semsWith Dsl.base ts).1) : List ErlangTerm := Ty.canonsBy _root_.id 0 ts x
+abbrev Ty.canonAlts (k : Nat) (vs : List (List Ty)) (x : (Ty.semAltsWith Dsl.base vs).1) : ErlangTerm :=
   Ty.canonAltsBy _root_.id 0 k vs x
 
 theorem Ty.canonAlts_tag : (k : Nat) → (vs : List (List Ty)) → (y : (Ty.semAltsWith Dsl.base vs).1) →
@@ -419,36 +419,36 @@ theorem Ty.canonAlts_tag : (k : Nat) → (vs : List (List Ty)) → (y : (Ty.semA
 mutual
 theorem Ty.canon_iff : (t : Ty) → t.comparable = true → (x y : t.den0) →
     ((Ty.semWith Dsl.base t).2 x y = true ↔ Ty.canon t x = Ty.canon t y)
-  | .int, _, x, y | .span, _, x, y => (beq_iff_eq (α := Int) (a := x) (b := y)).trans ⟨congrArg Erl.int, Erl.int.inj⟩
+  | .int, _, x, y | .span, _, x, y => (beq_iff_eq (α := Int) (a := x) (b := y)).trans ⟨congrArg ErlangTerm.int, ErlangTerm.int.inj⟩
   | .bool, _, x, y => by cases x <;> cases y <;> simp [Ty.semWith, Ty.canon, Ty.canonBy]
-  | .str, _, x, y => (beq_iff_eq (α := Str) (a := x) (b := y)).trans ⟨fun h => h ▸ rfl, fun h => Subtype.ext (Erl.bin.inj h)⟩
+  | .str, _, x, y => (beq_iff_eq (α := Str) (a := x) (b := y)).trans ⟨fun h => h ▸ rfl, fun h => Subtype.ext (ErlangTerm.bin.inj h)⟩
   | .point .ms, _, x, y => (beq_iff_eq (α := Int) (a := x) (b := y)).trans
-    ⟨fun h => h ▸ rfl, fun h => by have e := Erl.int.inj h; dsimp only at e; omega⟩
-  | .point .day, _, x, y => (beq_iff_eq (α := Int) (a := x) (b := y)).trans ⟨congrArg Erl.int, Erl.int.inj⟩
+    ⟨fun h => h ▸ rfl, fun h => by have e := ErlangTerm.int.inj h; dsimp only at e; omega⟩
+  | .point .day, _, x, y => (beq_iff_eq (α := Int) (a := x) (b := y)).trans ⟨congrArg ErlangTerm.int, ErlangTerm.int.inj⟩
   | .param _, _, x, y => by simp [Ty.semWith, Ty.canon, Ty.canonBy]
   | .id, _, x, y => by cases x <;> cases y <;> simp [Ty.semWith, Ty.canon, Ty.canonBy, Subtype.ext_iff]; omega
   | .list t, h, xs, ys => by
-    show listBeq _ xs ys = true ↔ Erl.list _ = Erl.list _
-    rw [Erl.list.injEq]
+    show listBeq _ xs ys = true ↔ ErlangTerm.list _ = ErlangTerm.list _
+    rw [ErlangTerm.list.injEq]
     exact listBeq_iff (Ty.canon_iff t h) xs ys
   | .bag t, h, xs, ys => by
-    show bagBeq _ xs ys = true ↔ Erl.list _ = Erl.list _
-    rw [Erl.list.injEq, Erl.sort_eq_iff]
+    show bagBeq _ xs ys = true ↔ ErlangTerm.list _ = ErlangTerm.list _
+    rw [ErlangTerm.list.injEq, ErlangTerm.sort_eq_iff]
     exact bagBeq_iff (Ty.canon_iff t h) xs ys
   | .tuple ts, h, x, y => by
-    show _ ↔ Erl.tuple _ = Erl.tuple _
-    rw [Erl.tuple.injEq]
+    show _ ↔ ErlangTerm.tuple _ = ErlangTerm.tuple _
+    rw [ErlangTerm.tuple.injEq]
     exact Ty.canons_iff ts h x y
   | .adt _ _ vs, h, x, y => Ty.canonAlts_iff 0 vs h x y
   | .table k v, h, x, y => by
     simp only [Ty.comparable, Bool.and_eq_true] at h
-    show tableBeq _ _ x.1 y.1 = true ↔ Erl.map _ _ = Erl.map _ _
-    rw [Erl.map.injEq, map_fst_snd_iff, Erl.sort_eq_iff]
+    show tableBeq _ _ x.1 y.1 = true ↔ ErlangTerm.map _ _ = ErlangTerm.map _ _
+    rw [ErlangTerm.map.injEq, map_fst_snd_iff, ErlangTerm.sort_eq_iff]
     exact tableBeq_iff (Ty.canon_iff k h.1) (Ty.canon_iff v h.2) x.2 y.2
   | .dsl k _, h, x, y => by
     cases k <;> simp [Ty.comparable] at h
     exact (beq_iff_eq (α := Nat) (a := x) (b := y)).trans
-      ⟨fun e => congrArg (fun n : Nat => Erl.int n) e, fun e => Int.ofNat_inj.1 (Erl.int.inj e)⟩
+      ⟨fun e => congrArg (fun n : Nat => ErlangTerm.int n) e, fun e => Int.ofNat_inj.1 (ErlangTerm.int.inj e)⟩
   | .fn .., h, _, _ => by simp [Ty.comparable] at h
 theorem Ty.canons_iff : (ts : List Ty) → Ty.comparables ts = true → (x y : (Ty.semsWith Dsl.base ts).1) →
     ((Ty.semsWith Dsl.base ts).2 x y = true ↔ Ty.canons ts x = Ty.canons ts y)
@@ -464,33 +464,33 @@ theorem Ty.canonAlts_iff : (k : Nat) → (vs : List (List Ty)) → Ty.comparable
   | k, fs :: _, h, .inl x, .inl y => by
     simp only [Ty.comparabless, Bool.and_eq_true] at h
     show (Ty.semsWith Dsl.base fs).2 x y = true ↔ _
-    simp only [Ty.canonAlts, Ty.canonAltsBy, Erl.tuple.injEq, List.cons.injEq, true_and]
+    simp only [Ty.canonAlts, Ty.canonAltsBy, ErlangTerm.tuple.injEq, List.cons.injEq, true_and]
     exact Ty.canons_iff fs h.1 x y
   | k, _ :: vs, h, .inr x, .inr y => by
     simp only [Ty.comparabless, Bool.and_eq_true] at h
-    simp only [Ty.semAltsWith, Sem.sum, Ty.canonAlts]
+    simp only [Ty.semAltsWith, Carrier.sum, Ty.canonAlts]
     exact Ty.canonAlts_iff (k + 1) vs h.2 x y
   | k, _ :: vs, _, .inl x, .inr y => by
-    simp only [Ty.semAltsWith, Sem.sum, Bool.false_eq_true, false_iff]
+    simp only [Ty.semAltsWith, Carrier.sum, Bool.false_eq_true, false_iff]
     obtain ⟨m, hm, rest, ht⟩ := Ty.canonAlts_tag (k + 1) vs y
-    simp only [Ty.canonAlts, Ty.canonAltsBy, ht, Erl.tuple.injEq, List.cons.injEq, Erl.int.injEq, Int.ofNat_inj]
+    simp only [Ty.canonAlts, Ty.canonAltsBy, ht, ErlangTerm.tuple.injEq, List.cons.injEq, ErlangTerm.int.injEq, Int.ofNat_inj]
     omega
   | k, _ :: vs, _, .inr x, .inl y => by
-    simp only [Ty.semAltsWith, Sem.sum, Bool.false_eq_true, false_iff]
+    simp only [Ty.semAltsWith, Carrier.sum, Bool.false_eq_true, false_iff]
     obtain ⟨m, hm, rest, ht⟩ := Ty.canonAlts_tag (k + 1) vs x
-    simp only [Ty.canonAlts, Ty.canonAltsBy, ht, Erl.tuple.injEq, List.cons.injEq, Erl.int.injEq, Int.ofNat_inj]
+    simp only [Ty.canonAlts, Ty.canonAltsBy, ht, ErlangTerm.tuple.injEq, List.cons.injEq, ErlangTerm.int.injEq, Int.ofNat_inj]
     omega
 end
 
 theorem Multi.sort_map {α β γ : Type} [Ord γ] [Std.TransOrd γ] [Std.LawfulEqOrd γ] {r : α → β → Prop}
     {f : α → γ} {g : β → γ} (h : ∀ a b, r a b → f a = g b) {xs : List α} {ys : List β} :
-    Multi r xs ys → Erl.sort (xs.map f) = Erl.sort (ys.map g)
-  | ⟨_, hz, hp⟩ => by rw [forall2_map_eq f g h hz]; exact (Erl.sort_eq_iff _ _).2 (hp.map g)
+    Multi r xs ys → ErlangTerm.sort (xs.map f) = ErlangTerm.sort (ys.map g)
+  | ⟨_, hz, hp⟩ => by rw [forall2_map_eq f g h hz]; exact (ErlangTerm.sort_eq_iff _ _).2 (hp.map g)
 
 mutual
 /-- Related data values are one term once each side's counters are renamed so that related counters meet:
 `Ty.canonBy` reads exactly what `Ty.rel0` compares by equality, and reads functions as nothing. -/
-theorem Ty.canonBy_rel {R : PBij} {σ σ' : Nat → Nat} (hσ : ∀ {c c'}, R.rel c c' → σ' c = σ c') (hshift : R.shift = 0) :
+theorem Ty.canonBy_rel {R : PartialBijection} {σ σ' : Nat → Nat} (hσ : ∀ {c c'}, R.rel c c' → σ' c = σ c') (hshift : R.shift = 0) :
     (t : Ty) → (x y : t.den0) → Ty.rel0 R t x y → Ty.canonBy σ' 0 t x = Ty.canonBy σ 0 t y
   | .int, _, _, h | .str, _, _, h | .span, _, _, h => by
     show Ty.canonBy σ' 0 _ _ = Ty.canonBy σ 0 _ _
@@ -499,15 +499,15 @@ theorem Ty.canonBy_rel {R : PBij} {σ σ' : Nat → Nat} (hσ : ∀ {c c'}, R.re
     obtain rfl : _ = _ := h
     cases x <;> rfl
   | .point u, _, _, h => by
-    cases u <;> simp only [Ty.canonBy] <;> rw [PBij.point_eq hshift h]
-  | .list t, _, _, h => congrArg Erl.list (forall2_map_eq _ _ (Ty.canonBy_rel hσ hshift t) h)
-  | .bag t, _, _, h => congrArg Erl.list (Multi.sort_map (Ty.canonBy_rel hσ hshift t) h)
+    cases u <;> simp only [Ty.canonBy] <;> rw [PartialBijection.point_eq hshift h]
+  | .list t, _, _, h => congrArg ErlangTerm.list (forall2_map_eq _ _ (Ty.canonBy_rel hσ hshift t) h)
+  | .bag t, _, _, h => congrArg ErlangTerm.list (Multi.sort_map (Ty.canonBy_rel hσ hshift t) h)
   | .table k v, x, y, h => by
     have e := Multi.sort_map (f := fun e => (Ty.canonBy σ' 0 k e.1, Ty.canonBy σ' 0 v e.2))
       (g := fun e => (Ty.canonBy σ 0 k e.1, Ty.canonBy σ 0 v e.2))
       (fun a b hab => by rw [Ty.canonBy_rel hσ hshift k _ _ hab.1, Ty.canonBy_rel hσ hshift v _ _ hab.2]) h
     simp only [Ty.canonBy, e]
-  | .tuple ts, x, y, h => congrArg Erl.tuple (Ty.canonsBy_rel hσ hshift ts x y h)
+  | .tuple ts, x, y, h => congrArg ErlangTerm.tuple (Ty.canonsBy_rel hσ hshift ts x y h)
   | .adt _ _ vs, x, y, h => Ty.canonAltsBy_rel hσ hshift 0 vs x y h
   | .fn .., _, _, _ | .param _, _, _, _ => rfl
   | .id, x, y, h => by
@@ -515,14 +515,14 @@ theorem Ty.canonBy_rel {R : PBij} {σ σ' : Nat → Nat} (hσ : ∀ {c c'}, R.re
     · rfl
     · simp only [Ty.canonBy, hσ hc]
   | .dsl k _, x, y, h => by
-    cases k <;> first | rfl | exact congrArg (fun n : Nat => Erl.int n) (hσ h)
-theorem Ty.canonsBy_rel {R : PBij} {σ σ' : Nat → Nat} (hσ : ∀ {c c'}, R.rel c c' → σ' c = σ c') (hshift : R.shift = 0) :
+    cases k <;> first | rfl | exact congrArg (fun n : Nat => ErlangTerm.int n) (hσ h)
+theorem Ty.canonsBy_rel {R : PartialBijection} {σ σ' : Nat → Nat} (hσ : ∀ {c c'}, R.rel c c' → σ' c = σ c') (hshift : R.shift = 0) :
     (ts : List Ty) → (x y : (Ty.semsWith Dsl.base ts).1) → Ty.relsWith Dsl.base (Dsl.rel0 R) R ts x y →
     Ty.canonsBy σ' 0 ts x = Ty.canonsBy σ 0 ts y
   | [], (), (), _ => rfl
   | t :: ts, (x, xs), (y, ys), ⟨h, hs⟩ => by
     simp only [Ty.canonsBy, Ty.canonBy_rel hσ hshift t x y h, Ty.canonsBy_rel hσ hshift ts xs ys hs]
-theorem Ty.canonAltsBy_rel {R : PBij} {σ σ' : Nat → Nat} (hσ : ∀ {c c'}, R.rel c c' → σ' c = σ c') (hshift : R.shift = 0) (k : Nat) :
+theorem Ty.canonAltsBy_rel {R : PartialBijection} {σ σ' : Nat → Nat} (hσ : ∀ {c c'}, R.rel c c' → σ' c = σ c') (hshift : R.shift = 0) (k : Nat) :
     (vs : List (List Ty)) → (x y : (Ty.semAltsWith Dsl.base vs).1) →
     Ty.relAltsWith Dsl.base (Dsl.rel0 R) R vs x y → Ty.canonAltsBy σ' 0 k vs x = Ty.canonAltsBy σ 0 k vs y
   | [], x, _, _ => nomatch x
@@ -643,13 +643,13 @@ end Deq
 
 mutual
 /-- `==` on related values of a comparable type gives the same answer. -/
-theorem Ty.rel0_deq {R : PBij} : (t : Ty) → t.comparable = true → {x y x' y' : t.den0} → Ty.rel0 R t x y →
+theorem Ty.rel0_deq {R : PartialBijection} : (t : Ty) → t.comparable = true → {x y x' y' : t.den0} → Ty.rel0 R t x y →
     Ty.rel0 R t x' y' → t.deq0 x x' = t.deq0 y y'
   | .int, _, _, _, _, _, h, h' | .str, _, _, _, _, _, h, h' | .span, _, _, _, _, _, h, h' => by
     show (_ == _) = (_ == _)
     rw [show _ = _ from h, show _ = _ from h']
   | .bool, _, _, _, _, _, h, h' => by rw [show _ = _ from h, show _ = _ from h']
-  | .point _, _, _, _, _, _, h, h' => PBij.point_beq h h'
+  | .point _, _, _, _, _, _, h, h' => PartialBijection.point_beq h h'
   | .param _, _, _, _, _, _, _, _ => rfl
   | .id, _, _, _, _, _, h, h' => decide_eq_decide.2 (IdV.rel_eq h h')
   | .list t, hc, x, y, x', y', h, h' =>
@@ -675,7 +675,7 @@ theorem Ty.rel0_deq {R : PBij} : (t : Ty) → t.comparable = true → {x y x' y'
     rw [Bool.eq_iff_iff, beq_iff_eq, beq_iff_eq]
     exact ⟨fun e => R.func h (e ▸ h'), fun e => R.inj h (e ▸ h')⟩
   | .fn .., hc, _, _, _, _, _, _ => by simp [Ty.comparable] at hc
-theorem Ty.rels0_deq {R : PBij} : (ts : List Ty) → Ty.comparables ts = true → {x y x' y' : (Ty.semsWith Dsl.base ts).1} →
+theorem Ty.rels0_deq {R : PartialBijection} : (ts : List Ty) → Ty.comparables ts = true → {x y x' y' : (Ty.semsWith Dsl.base ts).1} →
     Ty.relsWith Dsl.base (Dsl.rel0 R) R ts x y → Ty.relsWith Dsl.base (Dsl.rel0 R) R ts x' y' →
     (Ty.semsWith Dsl.base ts).2 x x' = (Ty.semsWith Dsl.base ts).2 y y'
   | [], _, _, _, _, _, _, _ => rfl
@@ -683,7 +683,7 @@ theorem Ty.rels0_deq {R : PBij} : (ts : List Ty) → Ty.comparables ts = true �
     simp only [Ty.comparables, Bool.and_eq_true] at hc
     show (Ty.deq0 t _ _ && _) = (Ty.deq0 t _ _ && _)
     rw [Ty.rel0_deq t hc.1 h1 h1', Ty.rels0_deq ts hc.2 h h']
-theorem Ty.relAlts0_deq {R : PBij} : (vs : List (List Ty)) → Ty.comparabless vs = true →
+theorem Ty.relAlts0_deq {R : PartialBijection} : (vs : List (List Ty)) → Ty.comparabless vs = true →
     {x y x' y' : (Ty.semAltsWith Dsl.base vs).1} →
     Ty.relAltsWith Dsl.base (Dsl.rel0 R) R vs x y → Ty.relAltsWith Dsl.base (Dsl.rel0 R) R vs x' y' →
     (Ty.semAltsWith Dsl.base vs).2 x x' = (Ty.semAltsWith Dsl.base vs).2 y y'
@@ -705,22 +705,22 @@ These are the values a step keeps between internal steps. -/
 
 /-- Kept functions written at one site whose captured values relate, as Erlang compares two funs: by their code and
 their environment. -/
-def Fun.Rel (R : PBij) {t : Ty} (f g : Fun t) : Prop :=
+def Fun.Rel (R : PartialBijection) {t : Ty} (f g : Fun t) : Prop :=
   ∃ env', g = { f with env := env' } ∧ Ty.rel0 R (.tuple f.Γ) f.env env'
 
-inductive WireVal.Rel (R : PBij) : WireVal → WireVal → Prop
+inductive WireVal.Rel (R : PartialBijection) : WireVal → WireVal → Prop
   | mk {t : Ty} {x y : t.den0} : Ty.rel0 R t x y → WireVal.Rel R ⟨t, x⟩ ⟨t, y⟩
 
-inductive Requester.Rel (R : PBij) : Requester → Requester → Prop
+inductive Requester.Rel (R : PartialBijection) : Requester → Requester → Prop
   | machine (name : String) {k k' : WireVal} : WireVal.Rel R k k' → Requester.Rel R (.machine name k) (.machine name k')
   | reaction (name : String) : Requester.Rel R (.reaction name) (.reaction name)
 
 /-- Related `ensures`: both a command's, or two queries' related functions. -/
-inductive Ensures.Rel (R : PBij) {i o : Ty} : {j : Option Ty} → Ensures Fun i o j → Ensures Fun i o j → Prop
+inductive Ensures.Rel (R : PartialBijection) {i o : Ty} : {j : Option Ty} → Ensures Fun i o j → Ensures Fun i o j → Prop
   | command {rejection : Ty} : Ensures.Rel R (.command (rejection := rejection)) .command
   | query {f g : Fun (Ty.fn [i, o] Ty.rules)} : Fun.Rel R f g → Ensures.Rel R (.query f) (.query g)
 
-inductive RequestV.Rel (R : PBij) {e : Ty} : RequestV e → RequestV e → Prop
+inductive RequestV.Rel (R : PartialBijection) {e : Ty} : RequestV e → RequestV e → Prop
   | mk (name : String) (input output : Ty) (rejection : Option Ty) {value value' : input.den0}
       {holds holds' : Ensures Fun input output rejection}
       {onAnswer onAnswer' : Fun (Ty.fn [answerTy output rejection] (.list e))} :
@@ -728,7 +728,7 @@ inductive RequestV.Rel (R : PBij) {e : Ty} : RequestV e → RequestV e → Prop
       RequestV.Rel R ⟨name, input, output, rejection, value, holds, onAnswer⟩
         ⟨name, input, output, rejection, value', holds', onAnswer'⟩
 
-inductive OwnEffectV.Rel (R : PBij) {e : Ty} : OwnEffectV e → OwnEffectV e → Prop
+inductive OwnEffectV.Rel (R : PartialBijection) {e : Ty} : OwnEffectV e → OwnEffectV e → Prop
   | command (name : String) (c input rejection : Ty) {value value' : input.den0}
       {onAnswer onAnswer' : Fun (Ty.fn [Ty.result Ty.nil rejection] (.list e))} :
       Ty.rel0 R input value value' → Fun.Rel R onAnswer onAnswer' →
@@ -739,11 +739,11 @@ inductive OwnEffectV.Rel (R : PBij) {e : Ty} : OwnEffectV e → OwnEffectV e →
       Ty.rel0 R input value value' → Fun.Rel R onAnswer onAnswer' →
       OwnEffectV.Rel R (.query name c input output value onAnswer) (.query name c input output value' onAnswer')
 
-inductive EffectV.Rel (R : PBij) {e : Ty} : EffectV e → EffectV e → Prop
+inductive EffectV.Rel (R : PartialBijection) {e : Ty} : EffectV e → EffectV e → Prop
   | request {x y : RequestV e} : RequestV.Rel R x y → EffectV.Rel R (.request x) (.request y)
   | own {x y : OwnEffectV e} : OwnEffectV.Rel R x y → EffectV.Rel R (.own x) (.own y)
 
-theorem OwnEffectV.rel_iff {R : PBij} {e : Ty} {x y : OwnEffectV e} :
+theorem OwnEffectV.rel_iff {R : PartialBijection} {e : Ty} {x y : OwnEffectV e} :
     OwnEffectV.Rel R x y ↔ EffectV.Rel R (.own x) (.own y) :=
   ⟨.own, fun h => by cases h; assumption⟩
 
@@ -751,7 +751,7 @@ theorem OwnEffectV.rel_iff {R : PBij} {e : Ty} {x y : OwnEffectV e} :
 reads. A service whose parts are so for every `R` respects every renaming (`Step.ServiceV.Equivariant`). -/
 
 section Self
-variable (R : PBij) {r e c : Ty}
+variable (R : PartialBijection) {r e c : Ty}
 
 structure CommandV.Self (x : CommandV r e c) : Prop where
   callers : Ty.rel0 R (.list (Ty.origin c)) x.callers x.callers
@@ -806,13 +806,13 @@ abbrev ServiceV.Self (v : ServiceV) : Prop := ServiceOf.Self R (·.toSubscriptio
 end Self
 
 /-- A machine's timers, the same on both sides, keep their `due` related to itself. -/
-def TimersV.Rel (R : PBij) {k s r : Ty} (x y : Option (TimersV k s r)) : Prop := x = y → ∀ t ∈ x, Fun.Rel R t.due t.due
+def TimersV.Rel (R : PartialBijection) {k s r : Ty} (x y : Option (TimersV k s r)) : Prop := x = y → ∀ t ∈ x, Fun.Rel R t.due t.due
 
 /-- What structure values relate by. A command, query, machine or reaction is read by a step through its name, so
 related ones have the same name; a structure value that is the same on both sides keeps parts related to themselves,
 which is all a closed program's spec gives, since evaluating it relates it to itself. The other values a spec is built
 from hold no name a step makes, so they relate trivially. -/
-def Dsl.relV (R : PBij) : (k : Dsl) → (a : List Ty) → (Dsl.val k a).1 → (Dsl.val k a).1 → Prop
+def Dsl.relV (R : PartialBijection) : (k : Dsl) → (a : List Ty) → (Dsl.val k a).1 → (Dsl.val k a).1 → Prop
   | .fresh, _, x, y => R.rel x y
   | .effect, [_], x, y => EffectV.Rel R x y
   | .closure, [_], f, g => Fun.Rel R f g
@@ -836,7 +836,7 @@ def Dsl.relV (R : PBij) : (k : Dsl) → (a : List Ty) → (Dsl.val k a).1 → (D
   | _, _, _, _ => True
 
 /-- Values related by `R`, at the level expressions evaluate at. -/
-abbrev Ty.relV (R : PBij) (t : Ty) : t.den → t.den → Prop := Ty.relWith Dsl.val (Dsl.relV R) R t
+abbrev Ty.relV (R : PartialBijection) (t : Ty) : t.den → t.den → Prop := Ty.relWith Dsl.val (Dsl.relV R) R t
 
 section Up
 variable {α β : Type} {r : α → α → Prop}
@@ -872,7 +872,7 @@ theorem Multi.congr {α β : Type} {r r' : α → β → Prop} (h : ∀ a b, r a
 
 mutual
 /-- Data relates alike at both levels. -/
-theorem Ty.relV_up {R : PBij} : (t : Ty) → (h : t.isData = true) → (x y : t.den0) →
+theorem Ty.relV_up {R : PartialBijection} : (t : Ty) → (h : t.isData = true) → (x y : t.den0) →
     (Ty.relV R t (Ty.up t h x) (Ty.up t h y) ↔ Ty.rel0 R t x y)
   | .int, _, _, _ | .str, _, _, _ | .point _, _, _, _ | .id, _, _, _ | .param _, _, _, _ | .span, _, _, _ | .bool, _, _, _ => Iff.rfl
   | .list t, h, xs, ys => by
@@ -907,7 +907,7 @@ theorem Ty.relV_up {R : PBij} : (t : Ty) → (h : t.isData = true) → (x y : t.
       erw [Ty.up_fn ps r h hps hr, Ty.up_fn ps r h hps hr]
       exact (Ty.relV_up r hr _ _).2 (H _ _ ((Ty.relsV_up ps hps _ _).1 hxy))
   | .dsl k _, h, _, _ => by cases k <;> simp [Ty.isData] at h; exact Iff.rfl
-theorem Ty.relsV_up {R : PBij} : (ts : List Ty) → (h : (Ty.tuple ts).isData = true) → (x y : (Ty.tuple ts).den0) →
+theorem Ty.relsV_up {R : PartialBijection} : (ts : List Ty) → (h : (Ty.tuple ts).isData = true) → (x y : (Ty.tuple ts).den0) →
     (Ty.relsWith Dsl.val (Dsl.relV R) R ts (Ty.up (.tuple ts) h x) (Ty.up (.tuple ts) h y) ↔
       Ty.relsWith Dsl.base (Dsl.rel0 R) R ts x y)
   | [], _, _, _ => Iff.rfl
@@ -916,7 +916,7 @@ theorem Ty.relsV_up {R : PBij} : (ts : List Ty) → (h : (Ty.tuple ts).isData = 
     have hts : (Ty.tuple ts).isData = true := (Bool.and_eq_true _ _ ▸ h).2
     rw [Ty.up_tuple t ts h ht hts x, Ty.up_tuple t ts h ht hts y]
     exact and_congr (Ty.relV_up t ht x.1 y.1) (Ty.relsV_up ts hts x.2 y.2)
-theorem Ty.relAltsV_up {R : PBij} (k : Nat) (a : List Ty) : (vs : List (List Ty)) →
+theorem Ty.relAltsV_up {R : PartialBijection} (k : Nat) (a : List Ty) : (vs : List (List Ty)) →
     (h : (Ty.adt k a vs).isData = true) → (x y : (Ty.adt k a vs).den0) →
     (Ty.relAltsWith Dsl.val (Dsl.relV R) R vs (Ty.up _ h x) (Ty.up _ h y) ↔
       Ty.relAltsWith Dsl.base (Dsl.rel0 R) R vs x y)

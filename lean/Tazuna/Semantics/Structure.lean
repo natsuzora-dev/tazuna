@@ -561,7 +561,7 @@ def ModelV.resourceLimitNat (m : ModelV) : Nat := m.resourceLimit.toNat
 def ModelV.scopeOf (m : ModelV) (v : ServiceV) : Option ScopeV := m.scopes.find? (·.service == v.name)
 
 /-- What each structure type means. Structure values have no `==`. -/
-def Dsl.val : Dsl → List Ty → Sem
+def Dsl.val : Dsl → List Ty → Carrier
   | .fresh, _ => Dsl.base .fresh []
   | k, args =>
     let carrier : Type := match k, args with
@@ -634,7 +634,7 @@ theorem cast_list {A A' : Type} (eA : A = A') (e : List A = List A') (xs : List 
   have : (cast (rfl : A = A) : A → A) = id := funext fun _ => rfl
   simp [this]
 
-theorem cast_sem (S S' : Sem) (e : S = S') (a b : S.1) :
+theorem cast_sem (S S' : Carrier) (e : S = S') (a b : S.1) :
     S'.2 (cast (congrArg Sigma.fst e) a) (cast (congrArg Sigma.fst e) b) = S.2 a b := by subst e; rfl
 
 theorem Ty.up_fn (ps : List Ty) (r : Ty) (h : (Ty.fn ps r).isData = true) (hps : (Ty.tuple ps).isData = true)
@@ -672,8 +672,8 @@ theorem Ty.up_bag (t : Ty) (h : (Ty.bag t).isData = true) (ht : t.isData = true)
     Ty.up (.bag t) h xs = xs.map (Ty.up t ht) := by
   unfold Ty.up; exact cast_list _ _ xs
 
-theorem cast_table_val (K K' V V' : Sem) (hk : K = K') (hv : V = V') (e : (Sem.table K V).1 = (Sem.table K' V').1)
-    (x : (Sem.table K V).1) :
+theorem cast_table_val (K K' V V' : Carrier) (hk : K = K') (hv : V = V') (e : (Carrier.table K V).1 = (Carrier.table K' V').1)
+    (x : (Carrier.table K V).1) :
     (cast e x).1 = x.1.map fun p => (cast (congrArg Sigma.fst hk) p.1, cast (congrArg Sigma.fst hv) p.2) := by
   subst hk; subst hv
   simp

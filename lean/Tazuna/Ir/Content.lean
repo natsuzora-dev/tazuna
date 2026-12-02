@@ -13,11 +13,11 @@ namespace Tazuna.Ir.Content
 /-- A term without types: `var` reads a local by de Bruijn index, `bind n` binds `n` locals in its body, `close`
 holds a kept function's captured values (over the outer locals) and its body (over the captures alone), and `gref`
 reads the definition at that index, the oldest first. -/
-inductive CT where
+inductive ContentTerm where
   | var (i : Nat)
-  | node (tag : String) (kids : List CT)
-  | bind (n : Nat) (body : CT)
-  | close (site : SiteId) (caps : String) (env : List CT) (body : CT)
+  | node (tag : String) (kids : List ContentTerm)
+  | bind (n : Nat) (body : ContentTerm)
+  | close (site : SiteId) (caps : String) (env : List ContentTerm) (body : ContentTerm)
   | gref (k : Nat)
 deriving Inhabited
 
@@ -51,7 +51,7 @@ variable (T : List TypeDecl) {G : List Ty}
 -- A variant the table does not declare shows by its index, as only a loaded program's types reach here.
 set_option linter.tazuna.silentDefault false in
 mutual
-def ofExpr {Γ : List Ty} {t : Ty} : Expr G Γ t → CT
+def ofExpr {Γ : List Ty} {t : Ty} : Expr G Γ t → ContentTerm
   | .int n => .node s!"int {n}" []
   | .str s => .node s!"str {s.1.length}:{s.1}" []
   | .bool b => .node s!"bool {b}" []
@@ -77,17 +77,17 @@ def ofExpr {Γ : List Ty} {t : Ty} : Expr G Γ t → CT
     .close site s!"close{String.join (Γ'.map (" " ++ tyText ·))}" (ofExprs env) (ofExpr body)
   | @Expr.closeEffect _ _ Γ' _ _ site env _ _ _ body =>
     .close site s!"closeEffect{String.join (Γ'.map (" " ++ tyText ·))}" (ofExprs env) (ofExpr body)
-def ofExprs {Γ ts : List Ty} : Exprs G Γ ts → List CT
+def ofExprs {Γ ts : List Ty} : Exprs G Γ ts → List ContentTerm
   | .nil => []
   | .cons e es => ofExpr e :: ofExprs es
-def ofItems {Γ : List Ty} {t : Ty} : Items G Γ t → List CT
+def ofItems {Γ : List Ty} {t : Ty} : Items G Γ t → List ContentTerm
   | .nil => []
   | .cons e es => ofExpr e :: ofItems es
-def ofPatch {Γ ts : List Ty} : Patch G Γ ts → List CT
+def ofPatch {Γ ts : List Ty} : Patch G Γ ts → List ContentTerm
   | .nil => []
   | .keep rest => .node "keep" [] :: ofPatch rest
   | .set e rest => .node "set" [ofExpr e] :: ofPatch rest
-def ofClauses {Γ : List Ty} {t r : Ty} {sh : List Shape} {ne : Bool} : Clauses G Γ t r sh ne → List CT
+def ofClauses {Γ : List Ty} {t r : Ty} {sh : List Shape} {ne : Bool} : Clauses G Γ t r sh ne → List ContentTerm
   | .nil => []
   | @Clauses.cons _ _ _ _ _ _ Δ p body rest =>
     .node s!"clause {Canonical.pat p ""}" [.bind Δ.length (ofExpr body)] :: ofClauses rest
@@ -99,12 +99,12 @@ end
 end
 
 /-- Every definition's term, the oldest first. -/
-def ofDefs (T : List TypeDecl) : {G : List Ty} → Defs G → Array CT
+def ofDefs (T : List TypeDecl) : {G : List Ty} → Defs G → Array ContentTerm
   | [], .nil => #[]
   | _ :: _, .snoc ds _ body => (ofDefs T ds).push (ofExpr T body)
 
 /-- The term with `d` added to each local at or past `c`. -/
-partial def shift (d c : Nat) : CT → CT
+partial def shift (d c : Nat) : ContentTerm → ContentTerm
   | .var i => .var (if i < c then i else i + d)
   | .node tag kids => .node tag (kids.map (shift d c))
   | .bind n body => .bind n (shift d (c + n) body)
@@ -113,7 +113,7 @@ partial def shift (d c : Nat) : CT → CT
 
 /-- The term over `n` more locals with the `n` innermost of them, past `c`, replaced by `args` (the first argument
 for the innermost). -/
-partial def inst (args : Array CT) (c : Nat) : CT → CT
+partial def inst (args : Array ContentTerm) (c : Nat) : ContentTerm → ContentTerm
   | .var i =>
     if i < c then .var i
     else if h : i - c < args.size then shift c 0 args[i - c]
@@ -124,7 +124,7 @@ partial def inst (args : Array CT) (c : Nat) : CT → CT
   | .gref k => .gref k
 
 /-- The term with each call of a function written in place reduced, as long as `fuel` lasts. -/
-partial def reduce (fuel : Nat) : CT → CT
+partial def reduce (fuel : Nat) : ContentTerm → ContentTerm
   | .node "call" (f :: args) =>
     let args := args.map (reduce fuel)
     match reduce fuel f with
@@ -140,7 +140,7 @@ partial def reduce (fuel : Nat) : CT → CT
 -- A definition reads only older ones, which `inlined` has already put in `defs`.
 set_option linter.tazuna.silentDefault false in
 /-- The term with each definition it reads put in place, `defs` holding each definition's own. -/
-partial def inline (defs : Array CT) : CT → CT
+partial def inline (defs : Array ContentTerm) : ContentTerm → ContentTerm
   | .gref k => defs[k]?.getD (.gref k)
   | .node tag kids => .node tag (kids.map (inline defs))
   | .bind n body => .bind n (inline defs body)
@@ -148,11 +148,11 @@ partial def inline (defs : Array CT) : CT → CT
   | .var i => .var i
 
 /-- Each definition with what it reads in place and reduced; a definition reads only older ones. -/
-def inlined (raw : Array CT) : Array CT :=
+def inlined (raw : Array ContentTerm) : Array ContentTerm :=
   raw.foldl (fun done t => done.push (reduce 10000 (inline done t))) #[]
 
 /-- The terms with the locals they read from outside (at or past `c`) numbered by first use. -/
-partial def renumber (c : Nat) : CT → StateM (List Nat) CT
+partial def renumber (c : Nat) : ContentTerm → StateM (List Nat) ContentTerm
   | .var i => do
     if i < c then return .var i
     let seen ← get
@@ -165,7 +165,7 @@ partial def renumber (c : Nat) : CT → StateM (List Nat) CT
   | .gref k => return .gref k
 
 /-- The text a digest reads: each tag length-prefixed, so no tag reads as a delimiter; sites leave no trace. -/
-partial def text : CT → String → String
+partial def text : ContentTerm → String → String
   | .var i, out => out ++ s!"v{i} "
   | .node tag kids, out => kids.foldl (fun o k => text k o) (out ++ s!"n{tag.length}:{tag} {kids.length} ")
   | .bind n body, out => text body (out ++ s!"b{n} ")
@@ -175,7 +175,7 @@ partial def text : CT → String → String
 
 /-- The literal parts of a payload, as its label shows them: the payload where it is a literal, else the literal
 parts of a constructor's or a tuple's fields; nothing else is read. -/
-partial def literals : CT → List String
+partial def literals : ContentTerm → List String
   | .node tag kids =>
     if tag.startsWith "ctor " then
       if kids.isEmpty then [(tag.drop 5).toString] else kids.flatMap literals
@@ -195,7 +195,7 @@ structure Info where
 
 /-- The kept functions and sends of a term: each site with its content, and each send's or external request's payload
 and captured values beside its `on_answer` site. -/
-partial def collect : CT → List (SiteId × String × CT × Option (CT × List CT))
+partial def collect : ContentTerm → List (SiteId × String × ContentTerm × Option (ContentTerm × List ContentTerm))
   | .node "call" (.node tag [] :: kids) =>
     let here := if ["sendCommand", "sendQuery", "requestCommand", "requestQuery"].any
         (fun p => tag.startsWith s!"prim Tazuna.Ir.Prim.{p}") then
@@ -212,7 +212,7 @@ partial def collect : CT → List (SiteId × String × CT × Option (CT × List 
 
 /-- A site `collect` found, with its content (`Info`), `full` holding each definition's term with what it reads in
 place (`inlined`). -/
-def info (full : Array CT) : SiteId × String × CT × Option (CT × List CT) → SiteId × Info
+def info (full : Array ContentTerm) : SiteId × String × ContentTerm × Option (ContentTerm × List ContentTerm) → SiteId × Info
   | (s, caps, body, send) =>
     let body := reduce 10000 (inline full body)
     match send with

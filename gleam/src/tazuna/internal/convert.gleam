@@ -59,8 +59,8 @@ pub fn ir_text(p: ir.Program) -> String {
   json.encode(ir.to_json(p))
 }
 
-type Mod {
-  Mod(
+type ModuleInfo {
+  ModuleInfo(
     name: String,
     path: String,
     ast: g.Module,
@@ -82,11 +82,11 @@ type Global {
   GCtor(type_: String, variant: String)
 }
 
-type Env {
-  Env(
+type Environment {
+  Environment(
     /// The names of the `tazuna` modules.
     dsl: List(String),
-    mods: Dict(String, Mod),
+    mods: Dict(String, ModuleInfo),
     /// The global names of the types and aliases, which a declaration may
     /// write before their definitions are read.
     type_names: Set(String),
@@ -123,14 +123,14 @@ fn constructors(type_: String, info: TypeInfo) -> List(#(String, Global)) {
 const unread_syntax =
   "syntax the converter's Gleam parser does not read; write it another way: "
 
-fn load(s: Source) -> Result(Mod, Finding) {
+fn load(s: Source) -> Result(ModuleInfo, Finding) {
   let bits = bit_array.from_string(s.text)
   let starts =
     string.split(s.text, "\n")
     |> list.scan(0, fn(acc, line) { acc + string.byte_size(line) + 1 })
     |> list.prepend(0)
   let m =
-    Mod(
+    ModuleInfo(
       s.module,
       s.path,
       g.Module([], [], [], [], []),
@@ -139,7 +139,8 @@ fn load(s: Source) -> Result(Mod, Finding) {
       starts,
     )
   case g.module(s.text) {
-    Ok(ast) -> Ok(Mod(..m, ast:, imports: names.imports(s.module, ast.imports)))
+    Ok(ast) ->
+      Ok(ModuleInfo(..m, ast:, imports: names.imports(s.module, ast.imports)))
     // The module passed `gleam build`, so what glance cannot parse is syntax
     // it does not read yet, not a mistake.
     Error(g.UnexpectedEndOfInput) ->
@@ -165,8 +166,8 @@ fn load(s: Source) -> Result(Mod, Finding) {
 fn spec_modules(
   read: fn(String) -> Result(Source, Nil),
   queue: List(String),
-  done: List(Mod),
-) -> Result(List(Mod), Finding) {
+  done: List(ModuleInfo),
+) -> Result(List(ModuleInfo), Finding) {
   case queue {
     [] -> Ok(list.reverse(done))
     [module, ..rest] -> {
@@ -189,7 +190,7 @@ fn spec_modules(
 /// The modules and the libraries they import, directly or through each
 /// other. A library is written in the spec language, so it converts as the
 /// spec's own modules do.
-fn with_libraries(mods: List(Mod)) -> Result(List(Mod), Finding) {
+fn with_libraries(mods: List(ModuleInfo)) -> Result(List(ModuleInfo), Finding) {
   let imported =
     list.flat_map(mods, fn(m) {
       list.map(m.ast.imports, fn(i) { i.definition.module })
@@ -207,7 +208,7 @@ fn with_libraries(mods: List(Mod)) -> Result(List(Mod), Finding) {
   }
 }
 
-fn position(m: Mod, offset: Int) -> ir.At {
+fn position(m: ModuleInfo, offset: Int) -> ir.At {
   let #(line, start) =
     list.fold(m.starts, #(0, 0), fn(acc, s) {
       case s <= offset {
@@ -223,11 +224,16 @@ fn position(m: Mod, offset: Int) -> ir.At {
   At(line, col + 1)
 }
 
-fn finding(m: Mod, k: Restricted, span: g.Span, message: String) -> Finding {
+fn finding(
+  m: ModuleInfo,
+  k: Restricted,
+  span: g.Span,
+  message: String,
+) -> Finding {
   Finding(kind.Restricted(k), m.path, Some(position(m, span.start)), message)
 }
 
-fn bug(m: Mod, span: g.Span, message: String) -> Finding {
+fn bug(m: ModuleInfo, span: g.Span, message: String) -> Finding {
   Finding(
     kind.Internal(kind.Convert),
     m.path,
@@ -315,7 +321,7 @@ pub fn convert(
     )
   use <- bail(recursive_type(mods, user_graph(types)))
   let env1 =
-    Env(
+    Environment(
       dsl: list.map(dsls, fn(m) { m.name }),
       mods: dict.from_list(list.map(all, fn(m) { #(m.name, m) })),
       type_names:,
@@ -348,7 +354,7 @@ pub fn convert(
     })
   use env <- result.try(
     infer_constants(
-      Env(
+      Environment(
         ..env1,
         globals: dict.from_list(
           list.flatten([
@@ -361,13 +367,13 @@ pub fn convert(
     )
     |> result.map_error(list.wrap),
   )
-  let st0 = St(dict.new(), 0, [])
+  let st0 = InferState(dict.new(), 0, [])
   let #(st, functions, constants, refs, findings) =
     list.fold(mods, #(st0, [], [], [], []), fn(acc, m) {
       let acc =
         list.fold(list.reverse(m.ast.functions), acc, fn(acc, d) {
           let #(st, fns, cs, refs, fs) = acc
-          case function(env, m, St(..st, refs: []), d.definition) {
+          case function(env, m, InferState(..st, refs: []), d.definition) {
             Ok(#(f, st)) -> #(
               st,
               [f, ..fns],
@@ -380,7 +386,7 @@ pub fn convert(
         })
       list.fold(list.reverse(m.ast.constants), acc, fn(acc, d) {
         let #(st, fns, cs, refs, fs) = acc
-        case constant(env, m, St(..st, refs: []), d.definition) {
+        case constant(env, m, InferState(..st, refs: []), d.definition) {
           Ok(#(c, st)) -> #(
             st,
             fns,
@@ -478,7 +484,7 @@ fn by_place(a: Finding, b: Finding) -> order.Order {
   }
 }
 
-fn round_trip(p: ir.Program, m: Mod) -> Result(Finding, Nil) {
+fn round_trip(p: ir.Program, m: ModuleInfo) -> Result(Finding, Nil) {
   let mine = fn(name) { names.split(name).0 == m.name }
   case
     print.round_trip(
@@ -497,7 +503,7 @@ fn round_trip(p: ir.Program, m: Mod) -> Result(Finding, Nil) {
 }
 
 /// Findings about a module's declarations as a whole.
-fn module_findings(m: Mod) -> List(Finding) {
+fn module_findings(m: ModuleInfo) -> List(Finding) {
   let externals =
     list.filter_map(m.ast.functions, fn(d) {
       case list.any(d.attributes, fn(a) { a.name == "external" }) {
@@ -561,7 +567,7 @@ fn module_findings(m: Mod) -> List(Finding) {
 /// The first cycle of references between globals, reported at the reference
 /// that leaves the first global of the cycle in source order.
 fn recursion(
-  refs: List(#(String, Mod, List(#(String, g.Span)))),
+  refs: List(#(String, ModuleInfo, List(#(String, g.Span)))),
 ) -> List(Finding) {
   let graph =
     dict.from_list(
@@ -610,7 +616,7 @@ fn named_types(t: Ty) -> List(String) {
 
 /// The first type, in source order, that refers to itself through its fields.
 fn recursive_type(
-  mods: List(Mod),
+  mods: List(ModuleInfo),
   graph: Dict(String, List(String)),
 ) -> List(Finding) {
   list.find_map(mods, fn(m) {
@@ -652,13 +658,13 @@ fn cycle(
   }
 }
 
-fn alias_module(m: Mod, alias: String) -> Result(String, Nil) {
+fn alias_module(m: ModuleInfo, alias: String) -> Result(String, Nil) {
   list.key_find(m.imports.aliases, alias)
 }
 
 fn type_global(
   type_names: Set(String),
-  m: Mod,
+  m: ModuleInfo,
   span: g.Span,
   module: Option(String),
   name: String,
@@ -743,7 +749,11 @@ fn type_global(
 }
 
 /// A type in a declaration: type variables are rigid, holes are refused.
-fn declared(type_names: Set(String), m: Mod, t: g.Type) -> Result(Ty, Finding) {
+fn declared(
+  type_names: Set(String),
+  m: ModuleInfo,
+  t: g.Type,
+) -> Result(Ty, Finding) {
   case t {
     g.VariableType(_, n) -> Ok(Var(n))
     g.HoleType(span, _) ->
@@ -783,7 +793,7 @@ fn expand(aliases: Dict(String, #(List(String), Ty)), t: Ty) -> Ty {
 
 fn type_def(
   type_names: Set(String),
-  m: Mod,
+  m: ModuleInfo,
   t: g.CustomType,
 ) -> Result(ir.TypeDef, Finding) {
   use variants <- result.map(
@@ -829,8 +839,8 @@ fn param_name(n: g.AssignmentName) -> String {
 }
 
 fn function_sig(
-  env: Env,
-  m: Mod,
+  env: Environment,
+  m: ModuleInfo,
   f: g.Function,
 ) -> Result(#(String, Global), Finding) {
   let needed =
@@ -861,8 +871,8 @@ fn function_sig(
 }
 
 fn constant_sig(
-  env: Env,
-  m: Mod,
+  env: Environment,
+  m: ModuleInfo,
   c: g.Constant,
   annotation: g.Type,
 ) -> Result(#(String, Global), Finding) {
@@ -876,9 +886,9 @@ fn constant_sig(
 /// Its value may name another such constant from anywhere in the spec, so they
 /// are typed in rounds: each round types those whose names are known.
 fn infer_constants(
-  env: Env,
-  pending: List(#(Mod, g.Constant)),
-) -> Result(Env, Finding) {
+  env: Environment,
+  pending: List(#(ModuleInfo, g.Constant)),
+) -> Result(Environment, Finding) {
   let #(env, left, errors) =
     list.fold(pending, #(env, [], []), fn(acc, p) {
       let #(env, left, errors) = acc
@@ -887,7 +897,7 @@ fn infer_constants(
         Ok(t) -> {
           let global = GConst(t, None)
           #(
-            Env(
+            Environment(
               ..env,
               globals: dict.insert(env.globals, m.name <> "." <> c.name, global),
             ),
@@ -905,10 +915,14 @@ fn infer_constants(
   }
 }
 
-fn constant_ty(env: Env, m: Mod, c: g.Constant) -> Result(Ty, Finding) {
+fn constant_ty(
+  env: Environment,
+  m: ModuleInfo,
+  c: g.Constant,
+) -> Result(Ty, Finding) {
   use #(x, st) <- result.try(infer(
     Context(env, m, dict.new(), []),
-    St(dict.new(), 0, []),
+    InferState(dict.new(), 0, []),
     c.value,
   ))
   let t = ir.solve(st.solved, x.ty)
@@ -935,22 +949,27 @@ fn open(t: Ty) -> Bool {
   }
 }
 
-type St {
-  St(solved: Dict(Int, Ty), next: Int, refs: List(#(String, g.Span)))
+type InferState {
+  InferState(solved: Dict(Int, Ty), next: Int, refs: List(#(String, g.Span)))
 }
 
-type R(a) =
-  Result(#(a, St), Finding)
+type Inferred(a) =
+  Result(#(a, InferState), Finding)
 
 type Context {
-  Context(env: Env, m: Mod, scope: Dict(String, Ty), rigid: List(String))
+  Context(
+    env: Environment,
+    m: ModuleInfo,
+    scope: Dict(String, Ty),
+    rigid: List(String),
+  )
 }
 
-fn fresh(st: St) -> #(Ty, St) {
-  #(Meta(st.next), St(..st, next: st.next + 1))
+fn fresh(st: InferState) -> #(Ty, InferState) {
+  #(Meta(st.next), InferState(..st, next: st.next + 1))
 }
 
-fn fresh_many(st: St, n: Int) -> #(List(Ty), St) {
+fn fresh_many(st: InferState, n: Int) -> #(List(Ty), InferState) {
   case n <= 0 {
     True -> #([], st)
     False -> {
@@ -961,7 +980,7 @@ fn fresh_many(st: St, n: Int) -> #(List(Ty), St) {
   }
 }
 
-fn prune(st: St, t: Ty) -> Ty {
+fn prune(st: InferState, t: Ty) -> Ty {
   case t {
     Meta(id) ->
       case dict.get(st.solved, id) {
@@ -972,11 +991,11 @@ fn prune(st: St, t: Ty) -> Ty {
   }
 }
 
-fn unify(st: St, a: Ty, b: Ty) -> Result(St, Nil) {
+fn unify(st: InferState, a: Ty, b: Ty) -> Result(InferState, Nil) {
   case prune(st, a), prune(st, b) {
     Meta(i), Meta(j) if i == j -> Ok(st)
     Meta(i), u | u, Meta(i) ->
-      Ok(St(..st, solved: dict.insert(st.solved, i, u)))
+      Ok(InferState(..st, solved: dict.insert(st.solved, i, u)))
     Con(n, xs), Con(k, ys) if n == k -> unify_all(st, xs, ys)
     Fun(xs, x), Fun(ys, y) -> unify_all(st, [x, ..xs], [y, ..ys])
     Tuple(xs), Tuple(ys) -> unify_all(st, xs, ys)
@@ -985,7 +1004,11 @@ fn unify(st: St, a: Ty, b: Ty) -> Result(St, Nil) {
   }
 }
 
-fn unify_all(st: St, xs: List(Ty), ys: List(Ty)) -> Result(St, Nil) {
+fn unify_all(
+  st: InferState,
+  xs: List(Ty),
+  ys: List(Ty),
+) -> Result(InferState, Nil) {
   case xs, ys {
     [], [] -> Ok(st)
     [x, ..xs], [y, ..ys] -> unify(st, x, y) |> result.try(unify_all(_, xs, ys))
@@ -993,7 +1016,7 @@ fn unify_all(st: St, xs: List(Ty), ys: List(Ty)) -> Result(St, Nil) {
   }
 }
 
-fn show(st: St, t: Ty) -> String {
+fn show(st: InferState, t: Ty) -> String {
   case prune(st, t) {
     Con(n, []) -> n
     Con(n, args) ->
@@ -1012,11 +1035,11 @@ fn show(st: St, t: Ty) -> String {
 
 fn expect(
   cx: Context,
-  st: St,
+  st: InferState,
   span: g.Span,
   want: Ty,
   got: Ty,
-) -> Result(St, Finding) {
+) -> Result(InferState, Finding) {
   unify(st, want, got)
   |> result.replace_error(bug(
     cx.m,
@@ -1046,7 +1069,12 @@ fn bind(cx: Context, bindings: List(#(String, Ty))) -> Context {
   )
 }
 
-fn function(env: Env, m: Mod, st: St, f: g.Function) -> R(ir.Function) {
+fn function(
+  env: Environment,
+  m: ModuleInfo,
+  st: InferState,
+  f: g.Function,
+) -> Inferred(ir.Function) {
   let name = m.name <> "." <> f.name
   let assert Ok(GFn(_, tvs, Fun(ps, r), Fun(written_ps, written_r))) =
     dict.get(env.globals, name)
@@ -1061,7 +1089,12 @@ fn function(env: Env, m: Mod, st: St, f: g.Function) -> R(ir.Function) {
   #(ir.Function(name, params, written_r, body, at(cx, f.location)), st)
 }
 
-fn constant(env: Env, m: Mod, st: St, c: g.Constant) -> R(ir.Constant) {
+fn constant(
+  env: Environment,
+  m: ModuleInfo,
+  st: InferState,
+  c: g.Constant,
+) -> Inferred(ir.Constant) {
   let name = m.name <> "." <> c.name
   let assert Ok(GConst(t, written)) = dict.get(env.globals, name)
   let cx = Context(env, m, dict.new(), [])
@@ -1073,10 +1106,10 @@ fn constant(env: Env, m: Mod, st: St, c: g.Constant) -> R(ir.Constant) {
 /// block node, so printing it back gives the same statements.
 fn body(
   cx: Context,
-  st: St,
+  st: InferState,
   span: g.Span,
   stmts: List(g.Statement),
-) -> R(Expr) {
+) -> Inferred(Expr) {
   case stmts {
     [] -> Error(finding(cx.m, Todo, span, "an empty body is a todo"))
     [g.Expression(g.Block(..))]
@@ -1091,11 +1124,16 @@ fn body(
   }
 }
 
-fn infer(cx: Context, st: St, e: g.Expression) -> R(Expr) {
+fn infer(cx: Context, st: InferState, e: g.Expression) -> Inferred(Expr) {
   expr(cx, st, e, None)
 }
 
-fn check(cx: Context, st: St, e: g.Expression, want: Ty) -> R(Expr) {
+fn check(
+  cx: Context,
+  st: InferState,
+  e: g.Expression,
+  want: Ty,
+) -> Inferred(Expr) {
   use #(x, st) <- result.try(expr(cx, st, e, Some(want)))
   use st <- result.map(expect(cx, st, e.location, want, x.ty))
   #(x, st)
@@ -1113,7 +1151,12 @@ const str_ty = Con("String", [])
 
 /// `hint` is the type the context wants; only a lambda uses it, to type its
 /// parameters before its body.
-fn expr(cx: Context, st: St, e: g.Expression, hint: Option(Ty)) -> R(Expr) {
+fn expr(
+  cx: Context,
+  st: InferState,
+  e: g.Expression,
+  hint: Option(Ty),
+) -> Inferred(Expr) {
   let restrict = fn(k, span, message) { Error(finding(cx.m, k, span, message)) }
   case e {
     g.Int(span, text) -> Ok(#(node(cx, span, int_ty, ir.IntLit(text)), st))
@@ -1223,7 +1266,11 @@ fn expr(cx: Context, st: St, e: g.Expression, hint: Option(Ty)) -> R(Expr) {
   }
 }
 
-fn infer_all(cx: Context, st: St, es: List(g.Expression)) -> R(List(Expr)) {
+fn infer_all(
+  cx: Context,
+  st: InferState,
+  es: List(g.Expression),
+) -> Inferred(List(Expr)) {
   list.try_fold(es, #([], st), fn(acc, e) {
     use #(x, st) <- result.map(infer(cx, acc.1, e))
     #(list.append(acc.0, [x]), st)
@@ -1232,12 +1279,12 @@ fn infer_all(cx: Context, st: St, es: List(g.Expression)) -> R(List(Expr)) {
 
 fn binary(
   cx: Context,
-  st: St,
+  st: InferState,
   span: g.Span,
   op: g.BinaryOperator,
   l: g.Expression,
   r: g.Expression,
-) -> R(Expr) {
+) -> Inferred(Expr) {
   let both = fn(symbol, operand, result) {
     use #(l, st) <- result.try(check(cx, st, l, operand))
     use #(r, st) <- result.map(check(cx, st, r, operand))
@@ -1382,10 +1429,10 @@ fn fields_of(
 /// The type of a constructor's value with fresh type arguments, and its fields' types at them.
 fn constructor_type(
   cx: Context,
-  st: St,
+  st: InferState,
   type_: String,
   variant: String,
-) -> #(Ty, List(#(Option(String), Ty)), TypeInfo, St) {
+) -> #(Ty, List(#(Option(String), Ty)), TypeInfo, InferState) {
   let #(info, fields) = fields_of(cx, type_, variant)
   let #(metas, st) = fresh_many(st, list.length(info.params))
   let by = list.zip(info.params, metas)
@@ -1399,12 +1446,12 @@ fn constructor_type(
 
 fn global_value(
   cx: Context,
-  st: St,
+  st: InferState,
   span: g.Span,
   global: String,
   gl: Global,
-) -> R(Expr) {
-  let st = St(..st, refs: [#(global, span), ..st.refs])
+) -> Inferred(Expr) {
+  let st = InferState(..st, refs: [#(global, span), ..st.refs])
   case gl {
     GFn(_, tvs, ty, _) -> {
       let #(metas, st) = fresh_many(st, list.length(tvs))
@@ -1440,13 +1487,13 @@ fn constructor_value(
 /// and kept as a capture, which Lean expands into a function of `_`.
 fn capture(
   cx: Context,
-  st: St,
+  st: InferState,
   span: g.Span,
   label: Option(String),
   f: g.Expression,
   before: List(g.Field(g.Expression)),
   after: List(g.Field(g.Expression)),
-) -> R(Expr) {
+) -> Inferred(Expr) {
   use #(c, st) <- result.try(callee(cx, st, f))
   let #(c, st) = case c {
     CCtor(type_, variant, cspan) -> {
@@ -1496,11 +1543,11 @@ fn capture(
 
 fn field(
   cx: Context,
-  st: St,
+  st: InferState,
   span: g.Span,
   container: g.Expression,
   label: String,
-) -> R(Expr) {
+) -> Inferred(Expr) {
   use #(x, st) <- result.try(infer(cx, st, container))
   case prune(st, x.ty) {
     Con(type_, args) ->
@@ -1568,13 +1615,13 @@ fn accessor(info: TypeInfo, label: String) -> Result(Ty, Nil) {
 
 fn update(
   cx: Context,
-  st: St,
+  st: InferState,
   span: g.Span,
   module: Option(String),
   ctor: String,
   record: g.Expression,
   fields: List(g.RecordUpdateField(g.Expression)),
-) -> R(Expr) {
+) -> Inferred(Expr) {
   use #(_, gl) <- result.try(value_global(cx, span, module, ctor))
   case gl {
     GCtor(type_, variant) -> {
@@ -1620,11 +1667,11 @@ fn update(
 
 fn shorthand(
   cx: Context,
-  st: St,
+  st: InferState,
   span: g.Span,
   label: String,
   want: Ty,
-) -> Result(St, Finding) {
+) -> Result(InferState, Finding) {
   case dict.get(cx.scope, label) {
     Ok(t) -> expect(cx, st, span, want, t)
     Error(_) ->
@@ -1634,13 +1681,13 @@ fn shorthand(
 
 fn lambda(
   cx: Context,
-  st: St,
+  st: InferState,
   span: g.Span,
   params: List(g.FnParameter),
   ret: Option(g.Type),
   stmts: List(g.Statement),
   hint: Option(Ty),
-) -> R(Expr) {
+) -> Inferred(Expr) {
   let hinted = case option.map(hint, prune(st, _)) {
     Some(Fun(ps, _)) ->
       case list.length(ps) == list.length(params) {
@@ -1698,7 +1745,11 @@ fn lambda(
 
 /// A source annotation: holes and type variables the function does not bind
 /// are fresh inference variables.
-fn annotation(cx: Context, st: St, t: g.Type) -> R(#(Annotation, Ty)) {
+fn annotation(
+  cx: Context,
+  st: InferState,
+  t: g.Type,
+) -> Inferred(#(Annotation, Ty)) {
   case t {
     g.HoleType(_, name) -> {
       let #(m, st) = fresh(st)
@@ -1755,9 +1806,9 @@ fn annotation(cx: Context, st: St, t: g.Type) -> R(#(Annotation, Ty)) {
 
 fn annotations(
   cx: Context,
-  st: St,
+  st: InferState,
   ts: List(g.Type),
-) -> R(List(#(Annotation, Ty))) {
+) -> Inferred(List(#(Annotation, Ty))) {
   list.try_fold(ts, #([], st), fn(acc, t) {
     use #(x, st) <- result.map(annotation(cx, acc.1, t))
     #(list.append(acc.0, [x]), st)
@@ -1774,7 +1825,7 @@ type Callback {
   Callback(span: g.Span, patterns: List(g.UsePattern), rest: List(g.Statement))
 }
 
-fn callee(cx: Context, st: St, f: g.Expression) -> R(Callee) {
+fn callee(cx: Context, st: InferState, f: g.Expression) -> Inferred(Callee) {
   let named = case f {
     g.Variable(span, name) ->
       case dict.has_key(cx.scope, name) {
@@ -1861,13 +1912,13 @@ fn is_lambda(s: Slot) -> Bool {
 /// patterns and statements.
 fn apply(
   cx: Context,
-  st: St,
+  st: InferState,
   span: g.Span,
   c: Callee,
   args: List(g.Field(g.Expression)),
   piped: Option(Expr),
   callback: Option(Callback),
-) -> R(#(Expr, Option(#(List(#(Pat, Option(Annotation))), List(Stmt))))) {
+) -> Inferred(#(Expr, Option(#(List(#(Pat, Option(Annotation))), List(Stmt))))) {
   let source =
     list.index_map(args, fn(a, k) {
       case a {
@@ -2001,10 +2052,10 @@ fn apply(
 
 fn use_callback(
   cx: Context,
-  st: St,
+  st: InferState,
   b: Callback,
   want: Ty,
-) -> R(#(List(#(Pat, Option(Annotation))), List(Stmt))) {
+) -> Inferred(#(List(#(Pat, Option(Annotation))), List(Stmt))) {
   use #(ps, r, st) <- result.try(case prune(st, want) {
     Fun(ps, r) -> Ok(#(ps, r, st))
     t -> {
@@ -2042,11 +2093,11 @@ fn use_callback(
 
 fn pipe(
   cx: Context,
-  st: St,
+  st: InferState,
   span: g.Span,
   l: g.Expression,
   r: g.Expression,
-) -> R(Expr) {
+) -> Inferred(Expr) {
   use #(left, st) <- result.try(infer(cx, st, l))
   let apply_to = fn(st, right: Expr) {
     let #(res, st) = fresh(st)
@@ -2100,11 +2151,11 @@ fn pipe(
 
 fn block(
   cx: Context,
-  st: St,
+  st: InferState,
   span: g.Span,
   stmts: List(g.Statement),
-) -> R(#(List(Stmt), Ty)) {
-  let prepend = fn(r: R(#(List(Stmt), Ty)), s: Stmt) {
+) -> Inferred(#(List(Stmt), Ty)) {
+  let prepend = fn(r: Inferred(#(List(Stmt), Ty)), s: Stmt) {
     result.map(r, fn(p) { #(#([s, ..p.0.0], p.0.1), p.1) })
   }
   case stmts {
@@ -2177,11 +2228,11 @@ fn block(
 
 fn case_(
   cx: Context,
-  st: St,
+  st: InferState,
   span: g.Span,
   subjects: List(g.Expression),
   clauses: List(g.Clause),
-) -> R(Expr) {
+) -> Inferred(Expr) {
   use #(subjects, st) <- result.try(infer_all(cx, st, subjects))
   let #(res, st) = fresh(st)
   use #(clauses, st) <- result.map(
@@ -2224,10 +2275,10 @@ fn case_(
 
 fn pattern(
   cx: Context,
-  st: St,
+  st: InferState,
   p: g.Pattern,
   t: Ty,
-) -> R(#(Pat, List(#(String, Ty)))) {
+) -> Inferred(#(Pat, List(#(String, Ty)))) {
   let pat = fn(span: g.Span, n) { Pat(at(cx, span), t, n) }
   let restrict = fn(k, span, message) { Error(finding(cx.m, k, span, message)) }
   case p {

@@ -235,7 +235,7 @@ def RunModel.undecided (m : RunModel) (k : Kind) (fields : List (String × Json)
   | _ => fields
 
 /-- Prints the engine's bug, as `internal` does, for a stage, which then gives nothing. -/
-def stop {α : Type} (message : String) : Cmd (Option α) := do
+def stop {α : Type} (message : String) : CliM (Option α) := do
   internal message
   pure none
 

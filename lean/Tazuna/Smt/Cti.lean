@@ -1,7 +1,7 @@
 import Tazuna.Smt.Verdict
 
 /-! A counterexample line is honest: a model of a target question decodes to a state with what the question asserted
-of it, the step invariant (`Step.Inv`) and every invariant holding, and the step `prove` recomputes in Lean from that
+of it, the step invariant (`Step.PendingInv`) and every invariant holding, and the step `prove` recomputes in Lean from that
 state and input is the one the question's terms say (`cti_sound`). -/
 
 namespace Tazuna.Smt
@@ -38,7 +38,7 @@ variable {M : Model} {L : Layout} {T : List TypeDecl}
 /-- A decoded state whose wire ids are below the next one keeps the step invariant: its pending requests come from a
 table, so their ids differ, and from the service's shapes, so they reach only the program's sites. -/
 theorem decode_inv {P : List AnySite} (hv : v.Reach P) {s : State v} (hS : (SymState.vars (v := v) 0).decode M L T (shapes v) = some s)
-    (hbelow : ∀ p ∈ s.pending, p.id < s.nextId) : Step.Inv P s := by
+    (hbelow : ∀ p ∈ s.pending, p.id < s.nextId) : Step.PendingInv P s := by
   obtain ⟨tbl, -, htbl⟩ := (decode_state hS).pending
   refine ⟨hbelow, ?_, fun p hp => ?_, fun p hp => ?_⟩
   · have e : (pendingList (shapes v) tbl).map (·.id) = tbl.1.map (·.1) := by
@@ -66,7 +66,7 @@ theorem ask_sound {P : List AnySite} (chk : Checked P T v) (senv : ServiceEnv L 
     (hM : ∀ c ∈ (a.ask goal).script.asserts, Holds M c)
     {s : State v} (hS : (SymState.vars (v := v) 0).decode M L T (shapes v) = some s)
     {hc : v.caller.isData = true} {x : Input v} (hx : inp.decode M L hc = some x) :
-    Step.Inv P s ∧ Step.invariants s = [] ∧ Holds M goal ∧ a.t.out.Rel M L T (shapes v) s x (step T v s x) := by
+    Step.PendingInv P s ∧ Step.invariants s = [] ∧ Holds M goal ∧ a.t.out.Rel M L T (shapes v) s x (step T v s x) := by
   simp only [stepAsk] at ha
   obtain ⟨t, ht, ha⟩ := bind_ok.1 ha
   obtain ⟨ctx, hctx, ha⟩ := bind_ok.1 ha
@@ -112,7 +112,7 @@ theorem cti_sound {P : List AnySite} (chk : Checked P T v) (senv : ServiceEnv L 
     {g : FaultTarget} (hg : q.target = some g) (hM : ∀ a ∈ q.script.asserts, Holds M a)
     {s : State v} (hS : (SymState.vars (v := v) 0).decode M L T (shapes v) = some s)
     {hc : v.caller.isData = true} {x : Input v} (hx : inp.decode M L hc = some x) :
-    Step.Inv P s ∧ Step.invariants s = [] ∧
+    Step.PendingInv P s ∧ Step.invariants s = [] ∧
       ∀ t, encodeStep L T P v senv (SymState.vars 0) inp = .ok t → t.out.Rel M L T (shapes v) s x (step T v s x) := by
   simp only [questions] at hq
   obtain ⟨a, ha, hq⟩ := bind_ok.1 hq

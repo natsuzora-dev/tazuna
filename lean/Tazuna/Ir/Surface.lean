@@ -35,17 +35,17 @@ deriving Inhabited, BEq, Repr
 
 def At.lt (a b : At) : Bool := a.line < b.line || (a.line == b.line && a.col < b.col)
 
-inductive STy where
-  | con (name : String) (args : List STy)
-  | fn (ps : List STy) (r : STy)
-  | tuple (ts : List STy)
+inductive SurfaceTy where
+  | con (name : String) (args : List SurfaceTy)
+  | fn (ps : List SurfaceTy) (r : SurfaceTy)
+  | tuple (ts : List SurfaceTy)
   | var (name : String)
   | hole (text : String)
 deriving Inhabited
 
 mutual
 inductive Pat where
-  | mk (pos : At) (ty : STy) (node : PatNode)
+  | mk (pos : At) (ty : SurfaceTy) (node : PatNode)
 inductive PatNode where
   | discard (name : String)
   | var (name : String)
@@ -62,12 +62,12 @@ instance : Inhabited Pat := ⟨.mk ⟨0, 0⟩ (.hole "_") (.discard "_")⟩
 
 mutual
 inductive Expr where
-  | mk (pos : At) (ty : STy) (node : Node)
+  | mk (pos : At) (ty : SurfaceTy) (node : Node)
 inductive Node where
   | int (text : String)
   | str (text : String)
   | var (name : String)
-  | ref (name : String) (targs : List (String × STy))
+  | ref (name : String) (targs : List (String × SurfaceTy))
   | ctor (type variant : String) (args : List Arg)
   | field (record : Expr) (label : String)
   | index (tuple : Expr) (k : Nat)
@@ -76,7 +76,7 @@ inductive Node where
   /-- `fn(before.., label: _, after..)`: a function of the one argument `_`. -/
   | capture (label : Option String) (fn : Expr) (before after : List Arg)
   | pipe (left right : Expr)
-  | lam (params : List Param) (ret : Option STy) (body : Expr)
+  | lam (params : List Param) (ret : Option SurfaceTy) (body : Expr)
   | block (stmts : List Stmt)
   | case (subjects : List Expr) (clauses : List Clause)
   | list (items : List Expr)
@@ -86,10 +86,10 @@ inductive Node where
 inductive Arg where
   | mk (pos : At) (label : Option String) (value : Option Expr)
 inductive Param where
-  | mk (name : String) (ty : STy) (annotation : Option STy)
+  | mk (name : String) (ty : SurfaceTy) (annotation : Option SurfaceTy)
 inductive Stmt where
-  | let_ (pos : At) (pattern : Pat) (annotation : Option STy) (value : Expr)
-  | use (pos : At) (patterns : List (Pat × Option STy)) (call : Expr)
+  | let_ (pos : At) (pattern : Pat) (annotation : Option SurfaceTy) (value : Expr)
+  | use (pos : At) (patterns : List (Pat × Option SurfaceTy)) (call : Expr)
   | expr (value : Expr)
 inductive Clause where
   | mk (alternatives : List (List Pat)) (guard : Option Expr) (body : Expr)
@@ -102,25 +102,25 @@ def Expr.pos : Expr → At | .mk a _ _ => a
 structure TypeDef where
   name : String
   params : List String
-  variants : List (String × List (Option String × STy))
+  variants : List (String × List (Option String × SurfaceTy))
   pos : At
 
 structure AliasDef where
   name : String
   params : List String
-  ty : STy
+  ty : SurfaceTy
   pos : At
 
 structure FunDef where
   name : String
-  params : List (Option String × String × STy)
-  ret : STy
+  params : List (Option String × String × SurfaceTy)
+  ret : SurfaceTy
   body : Expr
   pos : At
 
 structure ConstDef where
   name : String
-  ty : STy
+  ty : SurfaceTy
   value : Expr
   pos : At
 
@@ -134,9 +134,9 @@ structure Program where
 
 /-- A JSON reading error, with the position of the innermost node read so far. Types are read with the program's
 aliases in hand. -/
-abbrev R := ReaderT (List AliasDef) (ExceptT String (StateM (Option At)))
+abbrev ReadM := ReaderT (List AliasDef) (ExceptT String (StateM (Option At)))
 
-def get (j : Json) (k : String) : R Json :=
+def get (j : Json) (k : String) : ReadM Json :=
   match j.getObjVal? k with
   | .ok v => pure v
   | .error _ => throw s!"missing \"{k}\" in {j.compress.take 120}"
@@ -146,28 +146,28 @@ def opt (j : Json) (k : String) : Option Json :=
   | .ok .null | .error _ => none
   | .ok v => some v
 
-def str (j : Json) (k : String) : R String := do
+def str (j : Json) (k : String) : ReadM String := do
   match (← get j k).getStr? with | .ok s => pure s | .error e => throw s!"\"{k}\": {e}"
 
-def optStr (j : Json) (k : String) : R (Option String) :=
+def optStr (j : Json) (k : String) : ReadM (Option String) :=
   match opt j k with
   | none => pure none
   | some v => match v.getStr? with | .ok s => pure (some s) | .error e => throw s!"\"{k}\": {e}"
 
-def nat (j : Json) (k : String) : R Nat := do
+def nat (j : Json) (k : String) : ReadM Nat := do
   match (← get j k).getNat? with | .ok n => pure n | .error e => throw s!"\"{k}\": {e}"
 
-def arr (j : Json) (k : String) : R (List Json) := do
+def arr (j : Json) (k : String) : ReadM (List Json) := do
   match (← get j k).getArr? with | .ok a => pure a.toList | .error e => throw s!"\"{k}\": {e}"
 
-def readAt (j : Json) : R At := do
+def readAt (j : Json) : ReadM At := do
   match ← arr j "at" with
   | [l, c] => match l.getNat?, c.getNat? with
     | .ok l, .ok c => let a := ⟨l, c⟩; set (some a); pure a
     | _, _ => throw "\"at\" must be [line, column]"
   | _ => throw "\"at\" must be [line, column]"
 
-partial def readTyAsWritten (j : Json) : R STy := do
+partial def readTyAsWritten (j : Json) : ReadM SurfaceTy := do
   if let some n := opt j "con" then
     let .ok n := n.getStr? | throw "\"con\" must be a string"
     return .con n (← (← arr j "args").mapM readTyAsWritten)
@@ -187,7 +187,7 @@ partial def readTyAsWritten (j : Json) : R STy := do
 
 -- A type variable the substitution does not bind stays itself.
 set_option linter.tazuna.silentDefault false in
-partial def substVars (by_ : List (String × STy)) : STy → STy
+partial def substVars (by_ : List (String × SurfaceTy)) : SurfaceTy → SurfaceTy
   | .var n => (by_.lookup n).getD (.var n)
   | .con n args => .con n (args.map (substVars by_))
   | .fn ps r => .fn (ps.map (substVars by_)) (substVars by_ r)
@@ -196,7 +196,7 @@ partial def substVars (by_ : List (String × STy)) : STy → STy
 
 /-- Replaces every alias by the type it stands for. `visiting` holds the aliases being expanded, so an alias that
 refers to itself is an error instead of a loop. -/
-partial def expandAliases (aliases : List AliasDef) (visiting : List String) : STy → Except String STy
+partial def expandAliases (aliases : List AliasDef) (visiting : List String) : SurfaceTy → Except String SurfaceTy
   | .con n args => do
     let args ← args.mapM (expandAliases aliases visiting)
     match aliases.find? (·.name == n) with
@@ -211,15 +211,15 @@ partial def expandAliases (aliases : List AliasDef) (visiting : List String) : S
   | t => pure t
 
 /-- A type with its aliases expanded: elaboration never sees an alias. -/
-def readTy (j : Json) : R STy := do
+def readTy (j : Json) : ReadM SurfaceTy := do
   match expandAliases (← read) [] (← readTyAsWritten j) with
   | .ok t => pure t
   | .error e => throw e
 
-def optTy (j : Json) (k : String) : R (Option STy) :=
+def optTy (j : Json) (k : String) : ReadM (Option SurfaceTy) :=
   match opt j k with | none => pure none | some t => some <$> readTy t
 
-partial def readPat (j : Json) : R Pat := do
+partial def readPat (j : Json) : ReadM Pat := do
   let pos ← readAt j
   let ty ← readTy (← get j "ty")
   let node ← match ← str j "p" with
@@ -243,13 +243,13 @@ partial def readPat (j : Json) : R Pat := do
   return .mk pos ty node
 
 mutual
-partial def readArg (j : Json) : R Arg := do
+partial def readArg (j : Json) : ReadM Arg := do
   let label ← optStr j "label"
   match opt j "value" with
   | some v => let v ← readExpr v; pure (.mk v.pos label (some v))
   | none => pure (.mk (← readAt j) label none)
 
-partial def readStmt (j : Json) : R Stmt := do
+partial def readStmt (j : Json) : ReadM Stmt := do
   match ← str j "stmt" with
   | "let" => pure (.let_ (← readAt j) (← readPat (← get j "pattern")) (← optTy j "annotation")
       (← readExpr (← get j "value")))
@@ -259,11 +259,11 @@ partial def readStmt (j : Json) : R Stmt := do
   | "expr" => pure (.expr (← readExpr (← get j "value")))
   | s => throw s!"unknown statement \"{s}\""
 
-partial def readExpr (j : Json) : R Expr := do
+partial def readExpr (j : Json) : ReadM Expr := do
   let pos ← readAt j
   let ty ← readTy (← get j "ty")
-  let sub (k : String) : R Expr := do readExpr (← get j k)
-  let subs (k : String) : R (List Expr) := do (← arr j k).mapM readExpr
+  let sub (k : String) : ReadM Expr := do readExpr (← get j k)
+  let subs (k : String) : ReadM (List Expr) := do (← arr j k).mapM readExpr
   let node ← match ← str j "op" with
     | "int" => pure (.int (← str j "text"))
     | "str" => pure (.str (← str j "text"))
@@ -309,12 +309,12 @@ structure ReadError where
   pos : Option At
   message : String
 
-def inGlobal {α} (aliases : List AliasDef) (name : String) (r : R α) : ExceptT ReadError Id α :=
+def inGlobal {α} (aliases : List AliasDef) (name : String) (r : ReadM α) : ExceptT ReadError Id α :=
   match ((r.run aliases).run.run none) with
   | (.ok a, _) => pure a
   | (.error e, pos) => throw ⟨some name, pos, e⟩
 
-def topLevel {α} (r : R α) : ExceptT ReadError Id α :=
+def topLevel {α} (r : ReadM α) : ExceptT ReadError Id α :=
   match ((r.run []).run.run none) with
   | (.ok a, _) => pure a
   | (.error e, pos) => throw ⟨none, pos, e⟩

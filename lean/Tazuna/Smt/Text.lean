@@ -129,17 +129,17 @@ end
 
 /-- Where the reader is inside a string literal's escapes. A backslash that starts no `\u{...}` escape stands for
 itself, as SMT-LIB 2.6 says, so `raw` keeps what an escape in progress has read. -/
-inductive Dec where
+inductive EscapeState where
   | plain
   | backslash
   | u
   | hex (value count : Nat) (raw : List Char)
 deriving DecidableEq
 
-def plainStep (c : Char) : Dec × List Char := if c = '\\' then (.backslash, []) else (.plain, [c])
+def plainStep (c : Char) : EscapeState × List Char := if c = '\\' then (.backslash, []) else (.plain, [c])
 
 /-- The next state and the characters read, or none at an escape of a code point that is no Unicode scalar value. -/
-def decStep : Dec → Char → Option (Dec × List Char)
+def decStep : EscapeState → Char → Option (EscapeState × List Char)
   | .plain, c => some (plainStep c)
   | .backslash, c => some (if c = 'u' then (.u, []) else let (st, out) := plainStep c; (st, '\\' :: out))
   | .u, c => some (if c = '{' then (.hex 0 0 [], []) else let (st, out) := plainStep c; (st, ['\\', 'u'] ++ out))
@@ -150,7 +150,7 @@ def decStep : Dec → Char → Option (Dec × List Char)
       | some d => some (if k < 5 then (.hex (v * 16 + d) (k + 1) (raw ++ [c]), []) else unread)
       | none => some unread
 
-def decodeFrom : Dec → List Char → Option (List Char)
+def decodeFrom : EscapeState → List Char → Option (List Char)
   | .plain, [] => some []
   | .backslash, [] => some ['\\']
   | .u, [] => some ['\\', 'u']
@@ -273,7 +273,7 @@ theorem decodeFrom_hex (v k : Nat) (raw : List Char) (ds : List Nat) (hds : ∀ 
     rw [this]
     simp
 
-theorem decodeFrom_cons {st st' : Dec} {c : Char} {out : List Char} (cs : List Char)
+theorem decodeFrom_cons {st st' : EscapeState} {c : Char} {out : List Char} (cs : List Char)
     (h : decStep st c = some (st', out)) : decodeFrom st (c :: cs) = (decodeFrom st' cs).map (out ++ ·) := by
   cases st <;> simp only [decodeFrom, h, Option.bind_eq_bind, Option.bind_some] <;> cases decodeFrom st' cs <;> rfl
 

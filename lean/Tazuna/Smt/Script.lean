@@ -11,14 +11,14 @@ back to the encoder's numbers (`Answer.named` with `DtNames.back`). -/
 
 namespace Tazuna.Smt
 
-def Srt.text : Srt → String
+def SmtSort.text : SmtSort → String
   | .int => "Int"
   | .bool => "Bool"
   | .str => "String"
   | .dt i => s!"D{i}"
 
 def Datatype.text (i : Nat) (d : Datatype) : String :=
-  let ctor (k : Nat) (fs : List Srt) : String :=
+  let ctor (k : Nat) (fs : List SmtSort) : String :=
     let fields := fs.zipIdx.map fun (f, j) => s!" ({(Name.sel i k j).text} {f.text})"
     s!"({(Name.ctor i k).text}{String.join fields})"
   s!"(declare-datatypes ((D{i} 0)) (({" ".intercalate (d.ctors.zipIdx.map fun (fs, k) => ctor k fs)})))"
@@ -34,7 +34,7 @@ structure DtNames where
   num : Array (Option Nat)
 
 /-- The names after the walk reaches the sort, `fuel` bounding its depth (datatypes refer only to earlier ones). -/
-def DtNames.visit (dts : List Datatype) : Nat → DtNames → Srt → DtNames
+def DtNames.visit (dts : List Datatype) : Nat → DtNames → SmtSort → DtNames
   | fuel + 1, nm, .dt g =>
     match nm.num[g]?.join, dts[g]? with
     | none, some d =>
@@ -44,7 +44,7 @@ def DtNames.visit (dts : List Datatype) : Nat → DtNames → Srt → DtNames
   | _, nm, _ => nm
 
 /-- The names after the walk reaches the sort. -/
-def DtNames.reachSrt (dts : List Datatype) (nm : DtNames) (s : Srt) : DtNames := nm.visit dts (dts.length + 1) s
+def DtNames.reachSrt (dts : List Datatype) (nm : DtNames) (s : SmtSort) : DtNames := nm.visit dts (dts.length + 1) s
 
 /-- The names after the walk reaches the term's datatypes, in the order the term is printed. -/
 def DtNames.reach (dts : List Datatype) : DtNames → STerm → DtNames
@@ -58,7 +58,7 @@ def DtNames.reach (dts : List Datatype) : DtNames → STerm → DtNames
   | nm, _ => nm
 
 /-- The names of a script's variables' sorts. -/
-def DtNames.of (dts : List Datatype) (vars : List Srt) : DtNames :=
+def DtNames.of (dts : List Datatype) (vars : List SmtSort) : DtNames :=
   vars.foldl (DtNames.reachSrt dts) ⟨#[], Array.replicate dts.length none⟩
 
 set_option linter.tazuna.silentDefault false in
@@ -67,7 +67,7 @@ the default, a number the script does not declare, is read only for an index the
 rejects the script (`Answer.failed`, an engine fault) rather than answer for another datatype. -/
 def DtNames.name (nm : DtNames) (g : Nat) : Nat := (nm.num[g]?.join).getD (nm.back.size + g)
 
-def Srt.rename (f : Nat → Nat) : Srt → Srt
+def SmtSort.rename (f : Nat → Nat) : SmtSort → SmtSort
   | .dt i => .dt (f i)
   | s => s
 
@@ -110,10 +110,10 @@ end
 /-- The declaration lines of the datatypes the names number from `k` on, in their numbers' order. -/
 def DtNames.linesFrom (nm : DtNames) (dts : List Datatype) (k : Nat) : List String :=
   (nm.back.toList.zipIdx.drop k).filterMap fun (g, l) =>
-    dts[g]?.map fun d => (Datatype.mk (d.ctors.map (·.map (Srt.rename nm.name)))).text l
+    dts[g]?.map fun d => (Datatype.mk (d.ctors.map (·.map (SmtSort.rename nm.name)))).text l
 
 /-- The sort of a script term, given the sorts of the datatypes' fields, of the variables and of the definitions. -/
-def STerm.srt? (dts : List Datatype) (vars : List Srt) (defs : Array Srt) : STerm → Option Srt
+def STerm.srt? (dts : List Datatype) (vars : List SmtSort) (defs : Array SmtSort) : STerm → Option SmtSort
   | .var n => vars[n]?
   | .ref i => defs[i]?
   | .int _ | .add .. | .sub .. | .mul .. | .div .. | .mod .. | .len _ => some .int
@@ -128,7 +128,7 @@ structure Script where
   /-- Datatype `i` may refer only to datatypes before it. -/
   datatypes : List Datatype := []
   /-- The sort of each variable `v<n>`, by `n`. -/
-  vars : List Srt := []
+  vars : List SmtSort := []
   /-- The number of arguments of each function `u<f>`, by `f`; each takes Ints and gives an Int. -/
   funs : List Nat := []
   asserts : List Term := []
@@ -137,7 +137,7 @@ structure Script where
 
 /-- The lines defining `s<i>`, `s<i+1>`, ... as the bodies `ds` of their sorts, each after the declarations of the
 datatypes it reads first, with the names after them. -/
-def defineLines (dts : List Datatype) : DtNames → Nat → List ((Term × STerm) × Srt) → List String × DtNames
+def defineLines (dts : List Datatype) : DtNames → Nat → List ((Term × STerm) × SmtSort) → List String × DtNames
   | nm, _, [] => ([], nm)
   | nm, i, ((_, b), srt) :: ds =>
     let nm' := (nm.reachSrt dts srt).reach dts b
@@ -171,7 +171,7 @@ structure ScriptPrefix where
   script : Script
   names : DtNames
   defs : Defs
-  sorts : Array Srt
+  sorts : Array SmtSort
   parts : TextParts
   digest : String
 
@@ -189,7 +189,7 @@ def Script.start (s : Script) (header : List String) : ScriptPrefix :=
   ⟨{ s with asserts := [] }, nm, {}, #[], parts, Sha256.hex (frame [parts.head, parts.body, parts.tail]).toUTF8⟩
 
 /-- The sorts of the definitions before `e` with the sort of its body. -/
-def pushSort (dts : List Datatype) (vars : List Srt) (acc : Array Srt) (e : Term × STerm) : Option (Array Srt) := do
+def pushSort (dts : List Datatype) (vars : List SmtSort) (acc : Array SmtSort) (e : Term × STerm) : Option (Array SmtSort) := do
   pure (acc.push (← e.2.srt? dts vars acc))
 
 /-- The prefix with `goal` as its next assertion: its shared terms not yet defined, defined after the prefix's

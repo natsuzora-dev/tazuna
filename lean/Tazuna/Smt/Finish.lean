@@ -191,11 +191,11 @@ theorem finish_encode {P : List AnySite} (chk : Checked P T v) {shs : List (Pend
     {inv : Code (Ty.fn [v.records] Ty.rules)} {ci0 : Term} (hinvc : v.invariants.code L = .ok (inv, ci0))
     (hci0 : Holds M ci0)
     (senv : ServiceEnv L v shs)
-    (s0 : State v) (a : Step.Acc v) (hown : a.own = []) (hinv : Step.Inv P a.state)
+    (s0 : State v) (a : Step.Acc v) (hown : a.own = []) (hinv : Step.PendingInv P a.state)
     {now fresh pending : Term} (hnow : now.denote M = .int a.state.now)
     (hpend : PendingRel L shs (pending.denote M) a.state.pending)
     {o : EventsOut v} {r : Except Fault (Step.Acc v)} (hdone : AccRel M L T shs a o fresh 0 r)
-    (hr : ∀ a1, r = .ok a1 → Step.Inv P a1.state ∧ Step.QueueOk P a1)
+    (hr : ∀ a1, r = .ok a1 → Step.PendingInv P a1.state ∧ Step.QueueOk P a1)
     {live : Option (List SiteId)} (J : Step.Acc v → Prop)
     (hJl : ∀ b, J b → ∀ o ∈ b.own, ∀ l, live = some l → o.site ∈ l)
     (hJr : ∀ b o b', J b → o ∈ b.own → Step.runOwn T b o = .ok b' → J b') (hrJ : ∀ a1, r = .ok a1 → J a1)
@@ -354,8 +354,8 @@ theorem finish_encode {P : List AnySite} (chk : Checked P T v) {shs : List (Pend
 /-- What `finish_encode` asks of a list of events' result besides the terms: the step invariant and a queue of own
 effects that reach the program, which `applyEvents` keeps. -/
 theorem applyEvents_ok {P : List AnySite} (hv : v.Reach P) (a : Step.Acc v) (hown : a.own = [])
-    (hinv : Step.Inv P a.state) (evs : List v.event.den0) :
-    ∀ a1, Step.applyEvents T a evs = .ok a1 → Step.Inv P a1.state ∧ Step.QueueOk P a1 := fun _ h =>
+    (hinv : Step.PendingInv P a.state) (evs : List v.event.den0) :
+    ∀ a1, Step.applyEvents T a evs = .ok a1 → Step.PendingInv P a1.state ∧ Step.QueueOk P a1 := fun _ h =>
   ⟨Step.applyEvents_inv T hv evs a hinv h,
     Step.applyEvents_queue T hv evs a h hinv (by simp [Step.QueueOk, hown])⟩
 

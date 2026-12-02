@@ -165,7 +165,7 @@ theorem varSorted_exists (hL : SortedLayout L) (hd : L.datatypes? = some dts) {t
 
 /-- The sorts of a script's variables hold values wherever the script's declarations are found and each type is data
 or an effect: `Unsat`'s `sorts`. -/
-theorem sorts_inhabited (hL : SortedLayout L) (hd : L.datatypes? = some dts) {tys : List Ty} {vars : List Srt}
+theorem sorts_inhabited (hL : SortedLayout L) (hd : L.datatypes? = some dts) {tys : List Ty} {vars : List SmtSort}
     (hv : tys.mapM L.srt? = some vars) (ht : ∀ t ∈ tys, t.isData = true ∨ ∃ e, t = .dsl .effect [e]) :
     SortsInhabited L tys := by
   have hs := mapM_some_mem (f := L.srt?) (xs := tys) (by simp [hv])

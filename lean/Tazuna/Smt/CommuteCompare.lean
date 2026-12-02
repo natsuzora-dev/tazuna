@@ -402,12 +402,12 @@ theorem multi_of_codes {α β : Type} {R : α → Val → Prop} {R' : β → Val
 theorem events_multi {v : ServiceV} {S S' : List (Slot 1)} {evs evs' : List v.event.den0}
     (h : EventsRel M L S evs) (h' : EventsRel M L S' evs')
     (he : (codesOf M (shareSlots S)).Perm (codesOf M (shareSlots S'))) :
-    Multi (Ty.rel0 PBij.refl v.event) evs evs' := by
+    Multi (Ty.rel0 PartialBijection.refl v.event) evs evs' := by
   obtain ⟨sv, hS, hh⟩ := h
   obtain ⟨sv', hS', hh'⟩ := h'
   obtain ⟨zs, hz, hzo⟩ := forall2_ones hh
   obtain ⟨zs', hz', hzo'⟩ := forall2_ones hh'
-  have hm := multi_of_codes (r := fun a b => Ty.rel0 PBij.refl v.event (Ty.down _ v.event_data a)
+  have hm := multi_of_codes (r := fun a b => Ty.rel0 PartialBijection.refl v.event (Ty.down _ v.event_data a)
       (Ty.down _ v.event_data b)) (fun x y z h1 h2 =>
       rel0_same v.event_data (by rwa [Ty.up_down]) (by rwa [Ty.up_down])) hz
       (perm_codes (slotsDen_share hS) (slotsDen_share hS') hzo hzo' he) hz'
@@ -416,7 +416,7 @@ theorem events_multi {v : ServiceV} {S S' : List (Slot 1)} {evs evs' : List v.ev
 /-- Two stored values whose terms Gleam's `==` finds equal are the same value, read as `==` reads it. -/
 theorem rel0_of_eqFn {t : Ty} (hd : t.isData = true) (hc : t.comparable = true) {x y : t.den0} {a b : Term}
     (hx : RelV L t (Ty.up t hd x) (a.denote M)) (hy : RelV L t (Ty.up t hd y) (b.denote M))
-    {f : Term → Term → Term} (hf : eqFn L t = .ok f) (he : Holds M (f a b)) : Ty.rel0 PBij.refl t x y := by
+    {f : Term → Term → Term} (hf : eqFn L t = .ok f) (he : Holds M (f a b)) : Ty.rel0 PartialBijection.refl t x y := by
   have h := eqFn_ok t hf _ _ a b hx hy
   simp only [Holds, h, Val.toBool] at he
   rw [show Ty.deq t (Ty.up t hd x) (Ty.up t hd y) = Ty.deq0 t x y from Ty.deq_up t hd x y] at he
@@ -431,7 +431,7 @@ theorem keysDistinct_instancesOf {r e : Ty} (m : MachineV r e) (tbl : m.table.de
   exact h.imp fun hab => hab.1
 
 /-- Related instance tables hold related instances. -/
-theorem insts_of_table {r e : Ty} {m : MachineV r e} {R : PBij} {t t' : m.table.den0} (h : Ty.rel0 R m.table t t') :
+theorem insts_of_table {r e : Ty} {m : MachineV r e} {R : PartialBijection} {t t' : m.table.den0} (h : Ty.rel0 R m.table t t') :
     Step.Insts.Rel R (instancesOf T m t) (instancesOf T m t') := by
   have hm : Multi (Step.Instance.Rel R) (t.1.map fun (k, x) => instOf m k x) (t'.1.map fun (k, x) => instOf m k x) :=
     Multi.map (fun _ _ hab => ⟨hab.1, hab.2⟩) h
@@ -443,28 +443,28 @@ itself: a kept function written at one site relates to itself under related capt
 effects with one code relate. -/
 
 /-- Two pending requests that are the same up to `R` on ids, but for their wire ids. -/
-def PendingAlike {e : Ty} (R : PBij) (p q : Step.Pending e) : Prop :=
+def PendingAlike {e : Ty} (R : PartialBijection) (p q : Step.Pending e) : Prop :=
   Requester.Rel R p.requester q.requester ∧ p.external = q.external ∧ RequestV.Rel R p.request q.request
 
-theorem ensuresFn_rel {R : PBij} {i o : Ty} {j : Option Ty} :
+theorem ensuresFn_rel {R : PartialBijection} {i o : Ty} {j : Option Ty} :
     (k : Ensures (fun t => (Γ : List Ty) × DataSite Γ t) i o j) → {a b : (Ty.tuple k.capturedΓ).den0} →
     Ty.rel0 R (.tuple k.capturedΓ) a b → Ensures.Rel R (k.fn a) (k.fn b)
   | .command, _, _, _ => .command
   | .query ⟨_, s⟩, _, _, h => .query (s.fn_rel h)
 
-theorem requesterShape_rel {R : PBij} : {ks : List Ty} → (sd : RequesterShape ks) → {k k' : (Ty.tuple ks).den0} →
+theorem requesterShape_rel {R : PartialBijection} : {ks : List Ty} → (sd : RequesterShape ks) → {k k' : (Ty.tuple ks).den0} →
     Ty.rel0 R (.tuple ks) k k' → Requester.Rel R (sd.requester k) (sd.requester k')
   | _, .machine n _, (_, ()), (_, ()), h => .machine n (.mk h.1)
   | _, .reaction n, (), (), _ => .reaction n
 
 /-- The pending requests a shape makes of related fields are alike. -/
-theorem pendingShape_alike {R : PBij} {e : Ty} (sh : PendingShape e) (i j : Nat) {x y : Ty.dens sh.fields}
+theorem pendingShape_alike {R : PartialBijection} {e : Ty} (sh : PendingShape e) (i j : Nat) {x y : Ty.dens sh.fields}
     (h : Ty.relV R (.tuple sh.fields) x y) : PendingAlike R (sh.pending i x) (sh.pending j y) := by
   obtain ⟨hk, hi, he, ha, -⟩ := Ty.rel0_down sh.hdata h
   exact ⟨requesterShape_rel sh.requester hk, rfl, .mk _ _ _ _ hi (ensuresFn_rel sh.ensures he) (sh.onAnswer.fn_rel ha)⟩
 
 /-- The pending requests related entries code are alike. -/
-theorem pendingOf_alike {R : PBij} {e : Ty} : (shs : List (PendingShape e)) → (i j : Nat) →
+theorem pendingOf_alike {R : PartialBijection} {e : Ty} : (shs : List (PendingShape e)) → (i j : Nat) →
     {y y' : Ty.alts (shs.map PendingShape.fields)} →
     Ty.relAltsWith Dsl.val (Dsl.relV R) R (shs.map PendingShape.fields) y y' →
     PendingAlike R (pendingOf shs i y) (pendingOf shs j y')
@@ -503,11 +503,11 @@ theorem forall2_zip_mem {α β : Type} {r : α → β → Prop} : {xs : List α}
 
 /-- Requests alike as multisets, each list with distinct wire ids from `n0` on, relate one to one under a renaming of
 wire ids that keeps every id below `n0` and nothing else below it. -/
-theorem wire_match {e : Ty} {n0 : Nat} {xs ys : List (Step.Pending e)} (h : Multi (PendingAlike PBij.refl) xs ys)
+theorem wire_match {e : Ty} {n0 : Nat} {xs ys : List (Step.Pending e)} (h : Multi (PendingAlike PartialBijection.refl) xs ys)
     (hx : (xs.map (·.id)).Nodup) (hy : (ys.map (·.id)).Nodup) (hxn : ∀ p ∈ xs, n0 ≤ p.id)
     (hyn : ∀ p ∈ ys, n0 ≤ p.id) :
-    ∃ W : PBij, W.shift = 0 ∧ (∀ i < n0, W.rel i i) ∧ (∀ {i j}, W.rel i j → i < n0 → j = i) ∧
-      Multi (Step.Pending.Rel ⟨PBij.refl, W⟩) xs ys := by
+    ∃ W : PartialBijection, W.shift = 0 ∧ (∀ i < n0, W.rel i i) ∧ (∀ {i j}, W.rel i j → i < n0 → j = i) ∧
+      Multi (Step.Pending.Rel ⟨PartialBijection.refl, W⟩) xs ys := by
   obtain ⟨zs, hz, hzp⟩ := h
   have hl := forall2_length hz
   let ps : List (Nat × Nat) := (xs.zip zs).map fun pq => (pq.1.id, pq.2.id)
@@ -526,7 +526,7 @@ theorem wire_match {e : Ty} {n0 : Nat} {xs ys : List (Step.Pending e)} (h : Mult
     intro pr hpr
     obtain ⟨⟨p, q⟩, hm, rfl⟩ := List.mem_map.1 hpr
     exact ⟨hxn p (List.of_mem_zip hm).1, hyn q (hzp.mem_iff.1 (List.of_mem_zip hm).2)⟩
-  let W : PBij := {
+  let W : PartialBijection := {
     rel := fun i j => (i < n0 ∧ j = i) ∨ (i, j) ∈ ps
     func := by
       rintro i j j' (⟨hi, rfl⟩ | h1) (⟨hi', rfl⟩ | h2)
@@ -551,7 +551,7 @@ theorem wire_match {e : Ty} {n0 : Nat} {xs ys : List (Step.Pending e)} (h : Mult
 /-- Kept functions written at one site of the unique sites `P`, whose captured values have one code, relate. -/
 theorem fun_same {P : List AnySite} (hP : SitesUnique P) {t : Ty} {f g : Fun t} (hf : f.asSite ∈ P)
     (hg : g.asSite ∈ P) (hs : f.source.site = g.source.site) {z : Val} (hzf : CapRel L f z) (hzg : CapRel L g z) :
-    Fun.Rel PBij.refl f g := by
+    Fun.Rel PartialBijection.refl f g := by
   obtain ⟨e, hgf⟩ := Fun.eq_siteFn hP g f.toDataSite hg hf hs.symm
   obtain ⟨⟨Γ, ⟨site, G, defs, hΓ, body⟩, env⟩, ht⟩ := f
   obtain ⟨⟨Γ', ⟨site', G', defs', hΓ', body'⟩, env'⟩, ht'⟩ := g
@@ -564,7 +564,7 @@ theorem fun_same {P : List AnySite} (hP : SitesUnique P) {t : Ty} {f g : Fun t} 
 /-- Two own commands or queries of the unique sites `P` with one code relate with every id renamed to itself. -/
 theorem eff_same {P : List AnySite} (hP : SitesUnique P) {e : Ty} {x y : EffectV e} {z : Val}
     (hx : RelV L (.dsl .effect [e]) x z) (hy : RelV L (.dsl .effect [e]) y z) (hrx : x.Reach P) (hry : y.Reach P)
-    (hown : x.isRequest = false) : EffectV.Rel PBij.refl x y := by
+    (hown : x.isRequest = false) : EffectV.Rel PartialBijection.refl x y := by
   obtain _ | x := x
   · simp [EffectV.isRequest] at hown
   obtain ⟨d, n, hd, k, key, vals, hk, rfl, hh⟩ := (hx : EffRel L (EffectV.own x) z)
@@ -618,7 +618,7 @@ theorem news_multi {e : Ty} {shs : List (PendingShape e)} {ds : List (String × 
     (hC : NewsRel M L shs ds C effsC nC)
     (h : (codesOf M (shareSlots (seconds (A.map (·.slot))))).Perm (codesOf M (shareSlots (seconds (C.map (·.slot)))))) :
     ∃ psA psC, Forall2 (Step.Writes ds) (effsA.zipIdx nA) psA ∧ Forall2 (Step.Writes ds) (effsC.zipIdx nC) psC ∧
-      Multi (PendingAlike PBij.refl) psA psC := by
+      Multi (PendingAlike PartialBijection.refl) psA psC := by
   obtain ⟨svA, zsA, hSA, -, hhA, xsA, hpA, hqA⟩ := hA
   obtain ⟨svC, zsC, hSC, -, hhC, xsC, hpC, hqC⟩ := hC
   have entries {zs : List ((Ty.dsl .fresh []).den × (pendingEntry shs).den)} {sv : List (Bool × List Val)}
@@ -633,8 +633,8 @@ theorem news_multi {e : Ty} {shs : List (PendingShape e)} {ds : List (String × 
   obtain ⟨svC', hSC', h2C⟩ := seconds_den hSC
   obtain ⟨esA, hzA, heA⟩ := entries hhA h2A
   obtain ⟨esC, hzC, heC⟩ := entries hhC h2C
-  have hz : Multi (fun zA zC => Ty.relV PBij.refl (pendingEntry shs) zA.2 zC.2) zsA zsC :=
-    multi_of_codes (r := fun zA zC => Ty.relV PBij.refl (pendingEntry shs) zA.2 zC.2)
+  have hz : Multi (fun zA zC => Ty.relV PartialBijection.refl (pendingEntry shs) zA.2 zC.2) zsA zsC :=
+    multi_of_codes (r := fun zA zC => Ty.relV PartialBijection.refl (pendingEntry shs) zA.2 zC.2)
       (fun _ _ _ h1 h2 => relV_same _ (pendingEntry_data shs) h1 h2) hzA
       (perm_codes (slotsDen_share hSA') (slotsDen_share hSC') heA heC h) hzC
   let pend (y : (Ty.dsl .fresh []).den × (pendingEntry shs).den) : Step.Pending e := pendingOf shs y.1 y.2
@@ -649,7 +649,7 @@ theorem ownsE_multi {P : List AnySite} (hP : SitesUnique P) {e : Ty} {A C : List
     {qA qC : Nat} (hA : OwnRelE M L A osA qA) (hC : OwnRelE M L C osC qC)
     (h : (codesOf M (shareSlots (seconds (A.map (·.slot))))).Perm (codesOf M (shareSlots (seconds (C.map (·.slot))))))
     (hrA : ∀ x ∈ osA, x.isRequest = false ∧ x.Reach P) (hrC : ∀ x ∈ osC, x.Reach P) :
-    Multi (EffectV.Rel PBij.refl) osA osC := by
+    Multi (EffectV.Rel PartialBijection.refl) osA osC := by
   obtain ⟨svA, zsA, hSA, -, hhA, hpA⟩ := hA
   obtain ⟨svC, zsC, hSC, -, hhC, hpC⟩ := hC
   have codes {zs : List (EffectV e × Nat)} {sv : List (Bool × List Val)} {sv' : List (Bool × List Val)}
@@ -671,7 +671,7 @@ theorem ownsE_multi {P : List AnySite} (hP : SitesUnique P) {e : Ty} {A C : List
       ∀ z ∈ zs, z.1 ∈ os := fun z hz => by
     have := List.mem_map_of_mem (f := Prod.fst) (hp.mem_iff.1 hz)
     rwa [List.zipIdx_map_fst] at this
-  have hm := hz.imp_mem (r' := fun zA zC => EffectV.Rel PBij.refl zA.1 zC.1)
+  have hm := hz.imp_mem (r' := fun zA zC => EffectV.Rel PartialBijection.refl zA.1 zC.1)
     fun zA hzA zC hzC ⟨_, h1, h2⟩ =>
       eff_same hP h1 h2 (hrA _ (hmem hpA zA hzA)).2 (hrC _ (hmem hpC zC hzC)) (hrA _ (hmem hpA zA hzA)).1
   have hfst {os : List (EffectV e)} {q : Nat} {zs : List (EffectV e × Nat)} (hp : zs.Perm (os.zipIdx q)) :
@@ -684,8 +684,8 @@ theorem owns_multi {P : List AnySite} (hP : SitesUnique P) {e : Ty} {A C : List 
     {qA qC : Nat} (hA : OwnRel M L A osA qA) (hC : OwnRel M L C osC qC)
     (h : (codesOf M (shareSlots (seconds (A.map (·.slot))))).Perm (codesOf M (shareSlots (seconds (C.map (·.slot))))))
     (hrA : ∀ x ∈ osA, x.Reach P) (hrC : ∀ x ∈ osC, x.Reach P) :
-    Multi (OwnEffectV.Rel PBij.refl) osA osC :=
-  Multi.of_map (r' := EffectV.Rel PBij.refl) (f := EffectV.own) (g := EffectV.own)
+    Multi (OwnEffectV.Rel PartialBijection.refl) osA osC :=
+  Multi.of_map (r' := EffectV.Rel PartialBijection.refl) (f := EffectV.own) (g := EffectV.own)
     (fun _ _ h => OwnEffectV.rel_iff.2 h) (ownsE_multi hP hA hC h
     (fun x hx => by
       obtain ⟨o, ho, rfl⟩ := List.mem_map.1 hx

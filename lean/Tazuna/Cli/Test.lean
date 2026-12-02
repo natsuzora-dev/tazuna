@@ -126,7 +126,7 @@ set_option linter.tazuna.silentDefault false in
 /-- Runs one scenario and compares or writes its snapshot. Its trace is written by `traceOf`, so verify reads a
 snapshot test writes or passes as the spec (`scenarioTrace_reads`). -/
 def testScenario (c : Ir.CheckedSpec) (v : ServiceV) (hv : v ∈ c.spec.services)
-    (sc : ScenarioV v.records v.event v.caller) (update : Bool) : Cmd Unit := do
+    (sc : ScenarioV v.records v.event v.caller) (update : Bool) : CliM Unit := do
   let at_ := [("service", Json.str v.name), ("scenario", Json.str sc.name)]
   match scenarioTrace (c.checked v hv) sc.steps with
   | .error (.fault k f) =>
@@ -154,7 +154,7 @@ def testScenario (c : Ir.CheckedSpec) (v : ServiceV) (hv : v ∈ c.spec.services
       printLine (.test .changed) (at_ ++ [("path", Json.str path.toString), ("line", Json.num ((i + 1 : Nat) : Int)),
         ("expected", text expected[i]?), ("actual", text lines[i]?)])
 
-def test (root path : String) (update : Bool) : Cmd Unit := do
+def test (root path : String) (update : Bool) : CliM Unit := do
   let some c ← loadSpec root path | return
   if c.spec.services.all (·.scenarios.isEmpty) then
     return ← printLine (.usage .arguments)
@@ -177,7 +177,7 @@ def readTrace (spec : SpecV) (text : String) : Except (Nat × TraceFileError) ((
     | .error e => throw (k, .notJson e)
   pure ⟨v, lines⟩
 
-def verify (root dir path : String) : Cmd Unit := do
+def verify (root dir path : String) : CliM Unit := do
   match ← loadSpec root path with
   | none => pure ()
   | some c =>

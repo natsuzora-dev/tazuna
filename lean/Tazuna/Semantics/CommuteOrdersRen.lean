@@ -33,11 +33,11 @@ variable [Ord γ] [Std.TransOrd γ] [Std.LawfulEqOrd γ]
 
 /-- The multiset version of `map_transport`. -/
 theorem sort_transport (ht : ∀ a a' b b', r a a' → r b b' → f a = g b → f' a' = g' b') {xs xs' ys ys' : List α}
-    (hx : Multi r xs xs') (hy : Multi r ys ys') (h : Erl.sort (xs.map f) = Erl.sort (ys.map g)) :
-    Erl.sort (xs'.map f') = Erl.sort (ys'.map g') := by
-  have hm := multi_of_perm_map xs ys ((Erl.sort_eq_iff _ _).1 h)
+    (hx : Multi r xs xs') (hy : Multi r ys ys') (h : ErlangTerm.sort (xs.map f) = ErlangTerm.sort (ys.map g)) :
+    ErlangTerm.sort (xs'.map f') = ErlangTerm.sort (ys'.map g') := by
+  have hm := multi_of_perm_map xs ys ((ErlangTerm.sort_eq_iff _ _).1 h)
   have hc := (hx.flip.comp hm).comp hy
-  exact (Erl.sort_eq_iff _ _).2 (perm_map_of_multi
+  exact (ErlangTerm.sort_eq_iff _ _).2 (perm_map_of_multi
     (hc.imp fun a' b' ⟨b, ⟨a, hxa, hab⟩, hby⟩ => ht a a' b b' hxa hby hab))
 
 end Lists
@@ -89,18 +89,18 @@ theorem Ty.termss_inj : (vs : List (List Ty)) → {vs' : List (List Ty)} → Ty.
   | [], [], _ => rfl
   | [], _ :: _, h | _ :: _, [], h => by simp [Ty.termss] at h
   | ts :: vs, ts' :: vs', h => by
-    simp only [Ty.termss, List.cons.injEq, Erl.list.injEq] at h
+    simp only [Ty.termss, List.cons.injEq, ErlangTerm.list.injEq] at h
     rw [Ty.terms_inj ts h.1, Ty.termss_inj vs h.2]
 end
 
 section Canon
-variable {R : PBij} {σ1 σ2 σ1' σ2' : Nat → Nat}
+variable {R : PartialBijection} {σ1 σ2 σ1' σ2' : Nat → Nat}
 
-theorem PBij.point_det {u : TimeUnit} {a b b' : Int} (h : R.point u a b) (h' : R.point u a b') : b = b' := by
+theorem PartialBijection.point_det {u : TimeUnit} {a b b' : Int} (h : R.point u a b) (h' : R.point u a b') : b = b' := by
   cases u with
   | day => exact h.symm.trans h'
   | ms =>
-    simp only [PBij.point] at h h'
+    simp only [PartialBijection.point] at h h'
     omega
 
 mutual
@@ -114,27 +114,27 @@ theorem Ty.canonBy_transport (hσ : ∀ {c c' d d'}, R.rel c c' → R.rel d d' �
   | .bool, x, _, y, _, hx, hy, h => by
     cases hx; cases hy; cases x <;> cases y <;> first | rfl | exact absurd h (by simp [Ty.canonBy])
   | .point .ms, x, _, y, _, hx, hy, h => by
-    have e : x = y := by have e := Erl.int.inj h; rwa [Int.add_zero, Int.add_zero] at e
+    have e : x = y := by have e := ErlangTerm.int.inj h; rwa [Int.add_zero, Int.add_zero] at e
     subst e
-    show Erl.int (_ + 0) = Erl.int (_ + 0)
-    rw [PBij.point_det hx hy]
+    show ErlangTerm.int (_ + 0) = ErlangTerm.int (_ + 0)
+    rw [PartialBijection.point_det hx hy]
   | .point .day, _, _, _, _, hx, hy, h => by
-    have e : _ = _ := Erl.int.inj h
+    have e : _ = _ := ErlangTerm.int.inj h
     subst e
-    exact congrArg Erl.int (PBij.point_det hx hy)
+    exact congrArg ErlangTerm.int (PartialBijection.point_det hx hy)
   | .list t, _, _, _, _, hx, hy, h => by
-    simp only [Ty.canonBy, Erl.list.injEq] at h ⊢
+    simp only [Ty.canonBy, ErlangTerm.list.injEq] at h ⊢
     exact map_transport (r := Ty.rel0 R t) (fun _ _ _ _ ha hb e => Ty.canonBy_transport hσ t ha hb e) hx hy h
   | .bag t, _, _, _, _, hx, hy, h => by
-    simp only [Ty.canonBy, Erl.list.injEq] at h ⊢
+    simp only [Ty.canonBy, ErlangTerm.list.injEq] at h ⊢
     exact sort_transport (r := Ty.rel0 R t) (fun _ _ _ _ ha hb e => Ty.canonBy_transport hσ t ha hb e) hx hy h
   | .table k v, x, x', y, y', hx, hy, h => by
-    simp only [Ty.canonBy, Erl.map.injEq, map_fst_snd_iff] at h ⊢
+    simp only [Ty.canonBy, ErlangTerm.map.injEq, map_fst_snd_iff] at h ⊢
     exact sort_transport (fun _ _ _ _ ha hb e => by
       simp only [Prod.mk.injEq] at e ⊢
       exact ⟨Ty.canonBy_transport hσ k ha.1 hb.1 e.1, Ty.canonBy_transport hσ v ha.2 hb.2 e.2⟩) hx hy h
   | .tuple ts, _, _, _, _, hx, hy, h => by
-    simp only [Ty.canonBy, Erl.tuple.injEq] at h ⊢
+    simp only [Ty.canonBy, ErlangTerm.tuple.injEq] at h ⊢
     exact Ty.canonsBy_transport hσ ts hx hy h
   | .adt _ _ vs, _, _, _, _, hx, hy, h => Ty.canonAltsBy_transport hσ 0 vs hx hy h
   | .fn .., _, _, _, _, _, _, _ | .param _, _, _, _, _, _, _, _ => rfl
@@ -144,12 +144,12 @@ theorem Ty.canonBy_transport (hσ : ∀ {c c' d d'}, R.rel c c' → R.rel d d' �
     · exact h
     · cases h
     · cases h
-    · simp only [Ty.canonBy, Erl.tuple.injEq, List.cons.injEq, Erl.int.injEq, Int.ofNat_inj, and_true] at h ⊢
+    · simp only [Ty.canonBy, ErlangTerm.tuple.injEq, List.cons.injEq, ErlangTerm.int.injEq, Int.ofNat_inj, and_true] at h ⊢
       exact ⟨hσ hc hd h.1, h.2⟩
   | .dsl k _, _, _, _, _, hx, hy, h => by
     cases k <;> first
       | rfl
-      | exact congrArg (fun n : Nat => Erl.int n) (hσ hx hy (Int.ofNat_inj.1 (Erl.int.inj h)))
+      | exact congrArg (fun n : Nat => ErlangTerm.int n) (hσ hx hy (Int.ofNat_inj.1 (ErlangTerm.int.inj h)))
 theorem Ty.canonsBy_transport (hσ : ∀ {c c' d d'}, R.rel c c' → R.rel d d' → σ1 c = σ2 d → σ1' c' = σ2' d') : (ts : List Ty) → {x x' y y' : (Ty.semsWith Dsl.base ts).1} →
     Ty.relsWith Dsl.base (Dsl.rel0 R) R ts x x' → Ty.relsWith Dsl.base (Dsl.rel0 R) R ts y y' →
     Ty.canonsBy σ1 0 ts x = Ty.canonsBy σ2 0 ts y → Ty.canonsBy σ1' 0 ts x' = Ty.canonsBy σ2' 0 ts y'
@@ -162,16 +162,16 @@ theorem Ty.canonAltsBy_transport (hσ : ∀ {c c' d d'}, R.rel c c' → R.rel d 
     Ty.canonAltsBy σ1 0 k vs x = Ty.canonAltsBy σ2 0 k vs y → Ty.canonAltsBy σ1' 0 k vs x' = Ty.canonAltsBy σ2' 0 k vs y'
   | [], x, _, _, _, _, _, _ => nomatch x
   | fs :: _, .inl _, .inl _, .inl _, .inl _, hx, hy, h => by
-    simp only [Ty.canonAltsBy, Erl.tuple.injEq, List.cons.injEq, true_and] at h ⊢
+    simp only [Ty.canonAltsBy, ErlangTerm.tuple.injEq, List.cons.injEq, true_and] at h ⊢
     exact Ty.canonsBy_transport hσ fs hx hy h
   | _ :: vs, .inr _, .inr _, .inr _, .inr _, hx, hy, h => Ty.canonAltsBy_transport hσ (k + 1) vs hx hy h
   | _ :: vs, .inl _, .inl _, .inr y, .inr _, _, _, h => by
     obtain ⟨m, hm, rest, ht⟩ := Ty.canonAltsBy_tag σ2 0 (k + 1) vs y
-    simp only [Ty.canonAltsBy, ht, Erl.tuple.injEq, List.cons.injEq, Erl.int.injEq, Int.ofNat_inj] at h
+    simp only [Ty.canonAltsBy, ht, ErlangTerm.tuple.injEq, List.cons.injEq, ErlangTerm.int.injEq, Int.ofNat_inj] at h
     omega
   | _ :: vs, .inr x, .inr _, .inl _, .inl _, _, _, h => by
     obtain ⟨m, hm, rest, ht⟩ := Ty.canonAltsBy_tag σ1 0 (k + 1) vs x
-    simp only [Ty.canonAltsBy, ht, Erl.tuple.injEq, List.cons.injEq, Erl.int.injEq, Int.ofNat_inj] at h
+    simp only [Ty.canonAltsBy, ht, ErlangTerm.tuple.injEq, List.cons.injEq, ErlangTerm.int.injEq, Int.ofNat_inj] at h
     omega
   | _ :: _, .inl _, .inr _, _, _, hx, _, _ | _ :: _, .inr _, .inl _, _, _, hx, _, _
   | _ :: _, _, _, .inl _, .inr _, _, hx, _ | _ :: _, _, _, .inr _, .inl _, _, hx, _ => hx.elim
@@ -180,7 +180,7 @@ end
 end Canon
 
 section Terms
-variable {v : ServiceV} {R : Ren} {σ1 σ2 σ1' σ2' τ1 τ2 τ1' τ2' : Nat → Nat}
+variable {v : ServiceV} {R : Renaming} {σ1 σ2 σ1' σ2' τ1 τ2 τ1' τ2' : Nat → Nat}
   (hσ : ∀ {c c' d d'}, R.ctr.rel c c' → R.ctr.rel d d' → σ1 c = σ2 d → σ1' c' = σ2' d')
 
 include hσ
@@ -191,7 +191,7 @@ theorem funTerm_transport {t u : Ty} {f f' : Fun t} {g g' : Fun u} (hf : Fun.Rel
   obtain ⟨e2, rfl, he2⟩ := hg
   obtain ⟨⟨Γ1, ⟨s1, G1, d1, hΓ1, b1⟩, x1⟩, ht1⟩ := f
   obtain ⟨⟨Γ2, ⟨s2, G2, d2, hΓ2, b2⟩, x2⟩, ht2⟩ := g
-  simp only [funTerm, Erl.tuple.injEq, List.cons.injEq, and_true] at h ⊢
+  simp only [funTerm, ErlangTerm.tuple.injEq, List.cons.injEq, and_true] at h ⊢
   obtain ⟨hs, hT, hc⟩ := h
   cases Ty.term_inj _ hT
   exact ⟨hs, rfl, Ty.canonBy_transport hσ _ he1 he2 hc⟩
@@ -202,14 +202,14 @@ theorem wireTerm_transport {w w' x x' : WireVal} (hw : WireVal.Rel R.ctr w w') (
   | mk hw =>
     cases hx with
     | mk hx =>
-      simp only [wireTerm, Erl.tuple.injEq, List.cons.injEq, and_true] at h ⊢
+      simp only [wireTerm, ErlangTerm.tuple.injEq, List.cons.injEq, and_true] at h ⊢
       obtain ⟨hT, hc⟩ := h
       cases Ty.term_inj _ hT
       exact ⟨rfl, Ty.canonBy_transport hσ _ hw hx hc⟩
 
 theorem requesterTerm_transport {a a' b b' : Requester} (ha : Requester.Rel R.ctr a a') (hb : Requester.Rel R.ctr b b')
     (h : requesterTerm σ1 a = requesterTerm σ2 b) : requesterTerm σ1' a' = requesterTerm σ2' b' := by
-  cases ha <;> cases hb <;> simp only [requesterTerm, Erl.tuple.injEq, List.cons.injEq, and_true, List.nil_eq,
+  cases ha <;> cases hb <;> simp only [requesterTerm, ErlangTerm.tuple.injEq, List.cons.injEq, and_true, List.nil_eq,
     reduceCtorEq, and_false] at h ⊢
   · exact ⟨h.1, wireTerm_transport hσ (by assumption) (by assumption) h.2⟩
   · exact h
@@ -221,35 +221,35 @@ theorem requestTerm_transport {e : Ty} {r r' q q' : RequestV e} (hr : RequestV.R
   | mk n i o j hv he ha =>
     cases hq with
     | mk n' i' o' j' hv' he' ha' =>
-      simp only [requestTerm, Erl.tuple.injEq, List.cons.injEq, and_true] at h ⊢
+      simp only [requestTerm, ErlangTerm.tuple.injEq, List.cons.injEq, and_true] at h ⊢
       obtain ⟨hn, hT, hc, hens, hon⟩ := h
       cases Ty.term_inj _ hT
       refine ⟨hn, rfl, Ty.canonBy_transport hσ _ hv hv' hc, ?_, funTerm_transport hσ ha ha' hon⟩
-      cases he <;> cases he' <;> simp only [Ensures.get?, Option.toList, List.map_nil, List.map_cons, Erl.list.injEq,
+      cases he <;> cases he' <;> simp only [Ensures.get?, Option.toList, List.map_nil, List.map_cons, ErlangTerm.list.injEq,
         List.cons.injEq, and_true, reduceCtorEq] at hens ⊢
       · exact funTerm_transport hσ (by assumption) (by assumption) hens
 
 theorem ownTerm_transport {e : Ty} {a a' b b' : OwnEffectV e} (ha : OwnEffectV.Rel R.ctr a a')
     (hb : OwnEffectV.Rel R.ctr b b') (h : ownTerm σ1 (funTerm σ1) a = ownTerm σ2 (funTerm σ2) b) :
     ownTerm σ1' (funTerm σ1') a' = ownTerm σ2' (funTerm σ2') b' := by
-  cases ha <;> cases hb <;> simp only [ownTerm, Erl.tuple.injEq, List.cons.injEq, and_true, true_and,
-    Erl.atom.injEq, String.reduceEq, false_and] at h ⊢ <;>
+  cases ha <;> cases hb <;> simp only [ownTerm, ErlangTerm.tuple.injEq, List.cons.injEq, and_true, true_and,
+    ErlangTerm.atom.injEq, String.reduceEq, false_and] at h ⊢ <;>
   · obtain ⟨hn, hT, hc, hf⟩ := h
     cases Ty.term_inj _ hT
     exact ⟨hn, rfl, Ty.canonBy_transport hσ _ (by assumption) (by assumption) hc,
       funTerm_transport hσ (by assumption) (by assumption) hf⟩
 
 theorem machinesTerm_transport {r e : Ty} : {ms : List (MachineV r e)} → {x x' y y' : Machines ms} →
-    Machines.Ren R.ctr x x' → Machines.Ren R.ctr y y' → machinesTerm σ1 x = machinesTerm σ2 y →
+    Machines.Renaming R.ctr x x' → Machines.Renaming R.ctr y y' → machinesTerm σ1 x = machinesTerm σ2 y →
     machinesTerm σ1' x' = machinesTerm σ2' y'
   | [], .nil, .nil, .nil, .nil, _, _, _ => rfl
   | _ :: _, .cons _ _, .cons _ _, .cons _ _, .cons _ _, hx, hy, h => by
-    obtain ⟨hx, hxs⟩ := (hx : Insts.Ren _ _ _ ∧ Machines.Ren _ _ _)
-    obtain ⟨hy, hys⟩ := (hy : Insts.Ren _ _ _ ∧ Machines.Ren _ _ _)
-    simp only [machinesTerm, List.cons.injEq, Erl.list.injEq] at h ⊢
+    obtain ⟨hx, hxs⟩ := (hx : Insts.Renaming _ _ _ ∧ Machines.Renaming _ _ _)
+    obtain ⟨hy, hys⟩ := (hy : Insts.Renaming _ _ _ ∧ Machines.Renaming _ _ _)
+    simp only [machinesTerm, List.cons.injEq, ErlangTerm.list.injEq] at h ⊢
     refine ⟨sort_transport (r := Instance.Rel R.ctr) (fun _ _ _ _ ha hb e => ?_) (Multi.of_forall2 hx)
       (Multi.of_forall2 hy) h.1, machinesTerm_transport hxs hys h.2⟩
-    simp only [instTerm, Erl.tuple.injEq, List.cons.injEq, and_true] at e ⊢
+    simp only [instTerm, ErlangTerm.tuple.injEq, List.cons.injEq, and_true] at e ⊢
     exact ⟨Ty.canonBy_transport hσ _ ha.1 hb.1 e.1, Ty.canonBy_transport hσ _ ha.2 hb.2 e.2⟩
 
 /-- Two steps in progress whose terms are equal have related steps' terms equal, where each side's renamings of
@@ -260,7 +260,7 @@ theorem accTerm_transport (hτ : ∀ {i i' j j'}, R.wire.rel i i' → R.wire.rel
     accTerm σ1' τ1' (funTerm σ1') a' = accTerm σ2' τ2' (funTerm σ2') b' := by
   obtain ⟨⟨arec, amach, apend, anow, afr, an⟩, aev, aout, aown⟩ := ha
   obtain ⟨⟨brec, bmach, bpend, bnow, bfr, bn⟩, bev, bout, bown⟩ := hb
-  simp only [accTerm, Erl.tuple.injEq, List.cons.injEq, Erl.list.injEq, Erl.int.injEq, Int.ofNat_inj, and_true]
+  simp only [accTerm, ErlangTerm.tuple.injEq, List.cons.injEq, ErlangTerm.list.injEq, ErlangTerm.int.injEq, Int.ofNat_inj, and_true]
     at h ⊢
   obtain ⟨hrec, hmach, hpend, hnow, hfr, hn, hev, hout, hown⟩ := h
   refine ⟨Ty.canonBy_transport hσ _ arec brec hrec, machinesTerm_transport hσ amach bmach hmach, ?_,
@@ -268,15 +268,15 @@ theorem accTerm_transport (hτ : ∀ {i i' j j'}, R.wire.rel i i' → R.wire.rel
       (Multi.of_forall2 aev) (Multi.of_forall2 bev) hev, ?_, ?_⟩
   · refine sort_transport (r := Pending.Rel R) (fun p p' q q' hp hq e => ?_) (Multi.of_forall2 apend)
       (Multi.of_forall2 bpend) hpend
-    simp only [Erl.tuple.injEq, List.cons.injEq, Erl.int.injEq, Int.ofNat_inj, Erl.bin.injEq, and_true] at e ⊢
+    simp only [ErlangTerm.tuple.injEq, List.cons.injEq, ErlangTerm.int.injEq, Int.ofNat_inj, ErlangTerm.bin.injEq, and_true] at e ⊢
     exact ⟨hτ hp.1 hq.1 e.1, requesterTerm_transport hσ hp.2.1 hq.2.1 e.2.1, by rw [← hp.2.2.1, ← hq.2.2.1]; exact e.2.2.1,
       requestTerm_transport hσ hp.2.2.2 hq.2.2.2 e.2.2.2⟩
-  · rw [hnow] at anow; exact PBij.point_det anow bnow
+  · rw [hnow] at anow; exact PartialBijection.point_det anow bnow
   · have := afr 0; rw [hfr] at this; exact R.ctr.func this (bfr 0)
   · have := an 0; rw [hn] at this; exact R.wire.func this (bn 0)
   · refine sort_transport (r := OutLine.Rel R) (fun o o' q q' ho hq e => ?_) (Multi.of_forall2 aout)
       (Multi.of_forall2 bout) hout
-    simp only [Erl.tuple.injEq, List.cons.injEq, Erl.int.injEq, Int.ofNat_inj, Erl.bin.injEq, and_true] at e ⊢
+    simp only [ErlangTerm.tuple.injEq, List.cons.injEq, ErlangTerm.int.injEq, Int.ofNat_inj, ErlangTerm.bin.injEq, and_true] at e ⊢
     exact ⟨hτ ho.1 hq.1 e.1, by rw [← ho.2.1, ← hq.2.1]; exact e.2.1, by rw [← ho.2.2.1, ← hq.2.2.1]; exact e.2.2.1,
       wireTerm_transport hσ ho.2.2.2 hq.2.2.2 e.2.2.2⟩
   · exact sort_transport (r := OwnEffectV.Rel R.ctr) (fun _ _ _ _ hx hy e => ownTerm_transport hσ hx hy e)
@@ -285,7 +285,7 @@ theorem accTerm_transport (hτ : ∀ {i i' j j'}, R.wire.rel i i' → R.wire.rel
 end Terms
 
 section Anchors
-variable {W : PBij}
+variable {W : PartialBijection}
 
 /-- Ids related to ids from an anchor on are the anchor's other side moved as far. -/
 theorem anchor_from {n n' i i' : Nat} (hn : ∀ j, W.rel (n + j) (n' + j)) (h : W.rel i i') (hi : n ≤ i) :
@@ -371,7 +371,7 @@ theorem eraseNew_rel_both {n n' i i' j j' : Nat} (hn : ∀ x, W.rel (n + x) (n' 
 end Anchors
 
 section Orders
-variable {v : ServiceV} {R : Ren} {T : List TypeDecl}
+variable {v : ServiceV} {R : Renaming} {T : List TypeDecl}
 
 theorem withFresh_ren {a a' : Acc v} (ha : AccRen R a a') {k k' : Nat} (hk : ∀ j, R.ctr.rel (k + j) (k' + j)) :
     AccRen R (a.withFresh k) (a'.withFresh k') :=

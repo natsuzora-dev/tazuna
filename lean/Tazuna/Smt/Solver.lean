@@ -223,7 +223,7 @@ answer is confirmed by the exact script with the variant's model fixed (`confirm
 answer is the answer; where no fixing confirms it, or the variant has no verdict, `exact` answers. Output that does not
 read, the variant's or a confirmation's, is the answer, so a crash never decides which script answers. Every script
 asked is cached by its own text. -/
-def Solver.overApprox (s : Solver) (dir : System.FilePath) (dts : List Datatype) (vars : List Srt)
+def Solver.overApprox (s : Solver) (dir : System.FilePath) (dts : List Datatype) (vars : List SmtSort)
     (lits : List String) (abs : Keyed) (fixed : List Term → Option Keyed) (exact : IO Asked) : IO Asked := do
   match ← s.runKeyed dir abs with
   | .unsat => return .answered .unsat abs

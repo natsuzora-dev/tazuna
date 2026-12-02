@@ -83,7 +83,7 @@ theorem dec_enc : (t : Ty) → t.ordered T = true → (x : t.den0) → (w : Wire
     obtain ⟨ys, hys, he⟩ := mapM_rel (dec_enc t ho) _ ws hws
     refine ⟨ys, hys, ?_⟩
     simp only [Ty.erl]
-    rw [he, Erl.list.injEq, Erl.sort_eq_iff]
+    rw [he, ErlangTerm.list.injEq, ErlangTerm.sort_eq_iff]
     exact (List.mergeSort_perm xs _).map _
   | .tuple ts, ho, x, w, h => by
     simp only [enc, Option.map_eq_some_iff] at h
@@ -109,7 +109,7 @@ theorem dec_enc : (t : Ty) → t.ordered T = true → (x : t.den0) → (w : Wire
     simp only [Ty.ordered, Bool.and_eq_true] at ho
     rw [enc, Option.map_eq_some_iff] at h
     obtain ⟨ws, hws, rfl⟩ := h
-    let P : k.den0 × v.den0 → Erl × Erl := fun e => (Ty.erl T k e.1, Ty.erl T v e.2)
+    let P : k.den0 × v.den0 → ErlangTerm × ErlangTerm := fun e => (Ty.erl T k e.1, Ty.erl T v e.2)
     obtain ⟨ps, hps, he⟩ := mapM_rel (e := P) (g := fun
         | .arr [a, b] => do pure (← dec T lookup k a, ← dec T lookup v b)
         | _ => none) (by
@@ -136,7 +136,7 @@ theorem dec_enc : (t : Ty) → t.ordered T = true → (x : t.den0) → (w : Wire
         (some ⟨ps, hu⟩ : Option (Ty.table k v).den0)
       rw [hps]
       simp [hu]
-    · have hs : Erl.sort (ps.map P) = Erl.sort (x.1.map P) := (Erl.sort_eq_iff _ _).2 hperm
+    · have hs : ErlangTerm.sort (ps.map P) = ErlangTerm.sort (x.1.map P) := (ErlangTerm.sort_eq_iff _ _).2 hperm
       simp only [Ty.erl]
       simp only [P] at hs
       rw [hs]

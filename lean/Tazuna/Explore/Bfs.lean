@@ -552,7 +552,7 @@ def Node.wireRen (n : Node v) : Nat → Nat :=
 
 /-- The node as a term, the same for two nodes exactly when they are the same once counters and wire ids are renamed
 (`renameBelow`) and instants read relative to the state's time. -/
-def Node.key (n : Node v) : Erl :=
+def Node.key (n : Node v) : ErlangTerm :=
   let s := n.state
   let σ := n.ctrRen
   let ω := n.wireRen
@@ -565,15 +565,15 @@ def Node.key (n : Node v) : Erl :=
     .list (n.shown.map (Ty.canonBy σ δ .id)),
     .list (n.watch.map fun trs => .list (trs.map fun (ev, t) => .tuple [Ty.canonBy σ δ v.event ev, .int (t + δ)]))]
 
-partial def Erl.hash : Erl → UInt64
+partial def ErlangTerm.hash : ErlangTerm → UInt64
   | .int n => mixHash 1 (Hashable.hash n)
   | .atom s => mixHash 2 (Hashable.hash s)
   | .bin s => mixHash 3 (Hashable.hash s)
-  | .tuple xs => xs.foldl (fun h x => mixHash h (Erl.hash x)) 4
-  | .list xs => xs.foldl (fun h x => mixHash h (Erl.hash x)) 5
-  | .map ks vs => vs.foldl (fun h x => mixHash h (Erl.hash x)) (ks.foldl (fun h x => mixHash h (Erl.hash x)) 6)
+  | .tuple xs => xs.foldl (fun h x => mixHash h (ErlangTerm.hash x)) 4
+  | .list xs => xs.foldl (fun h x => mixHash h (ErlangTerm.hash x)) 5
+  | .map ks vs => vs.foldl (fun h x => mixHash h (ErlangTerm.hash x)) (ks.foldl (fun h x => mixHash h (ErlangTerm.hash x)) 6)
 
-instance : Hashable Erl := ⟨Erl.hash⟩
+instance : Hashable ErlangTerm := ⟨ErlangTerm.hash⟩
 
 /-- The first transition explore met that shows something: the run of its node's inputs and then its own. -/
 structure Hit (v : ServiceV) where
@@ -651,7 +651,7 @@ an accepted input that reached it from a node of another key, first with the nod
 transition whose cascade breaks each (`commutes`, by its place in `checks`). -/
 structure BfsState (v : ServiceV) where
   nodes : Array (Node v × Nat × Option (Input v))
-  seen : Std.HashSet Erl
+  seen : Std.HashSet ErlangTerm
   classes : Hits BehaviorTarget v
   faults : Hits Fault v
   responses : Hits Nat v
@@ -659,8 +659,8 @@ structure BfsState (v : ServiceV) where
   commutes : Hits Nat v
   full : Bool
   transitions : Nat
-  pairIn : Std.HashMap Erl (List (InputKind × Nat × Input v))
-  pairOut : Std.HashMap Erl (List InputKind)
+  pairIn : Std.HashMap ErlangTerm (List (InputKind × Nat × Input v))
+  pairOut : Std.HashMap ErlangTerm (List InputKind)
 
 /-- The hits after a transition that shows `c`: `hit` put last unless `c` has one already. -/
 def addHit {κ : Type} [BEq κ] (hit : Hit v) (hs : Hits κ v) (c : κ) : Hits κ v :=
@@ -669,7 +669,7 @@ def addHit {κ : Type} [BEq κ] (hit : Hit v) (hs : Hits κ v) (c : κ) : Hits �
 /-- The nodes, their keys and whether the level hit the cap, after a transition from the node at `i` on `x` that
 reaches `next`: a node is kept unless one with its key is, or the level hit the cap. -/
 def keep (cap i : Nat) (x : Input v) (st : BfsState v) :
-    Option (Node v) → Array (Node v × Nat × Option (Input v)) × Std.HashSet Erl × Bool
+    Option (Node v) → Array (Node v × Nat × Option (Input v)) × Std.HashSet ErlangTerm × Bool
   | some n' =>
     if st.full || st.seen.contains n'.key then (st.nodes, st.seen, st.full)
     else if st.nodes.size ≥ cap then (st.nodes, st.seen, true)
@@ -681,7 +681,7 @@ set_option linter.tazuna.silentDefault false in
 /-- The search after running the transition from the node `n` at `i` of level `k`, whose key is `nk`, on the input
 `x`: each class, fault, broken response and broken commute target it is the first to show is kept with it, and the
 node it reaches is kept (`keep`). -/
-def visit (T : List TypeDecl) (cap k i : Nat) (n : Node v) (nk : Erl) (st : BfsState v) (x : Input v) : BfsState v :=
+def visit (T : List TypeDecl) (cap k i : Nat) (n : Node v) (nk : ErlangTerm) (st : BfsState v) (x : Input v) : BfsState v :=
   let mc := moveChecked T st.checks n x
   let mv := mc.1
   let hit : Hit v := ⟨k + 1, i, x⟩
@@ -738,7 +738,7 @@ termination_by depth - k
 
 /-- The search's start: the initial node kept, nothing found, the commute targets `checks` to check. -/
 def BfsState.init (v : ServiceV) (checks : List (Ir.OwnKey × Ir.OwnKey)) : BfsState v :=
-  { nodes := #[(Node.init v, 0, none)], seen := ({} : Std.HashSet Erl).insert (Node.init v).key, classes := #[],
+  { nodes := #[(Node.init v, 0, none)], seen := ({} : Std.HashSet ErlangTerm).insert (Node.init v).key, classes := #[],
     faults := #[], responses := #[], checks, commutes := #[], full := false, transitions := 0, pairIn := {},
     pairOut := {} }
 

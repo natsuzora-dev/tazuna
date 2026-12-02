@@ -16,9 +16,9 @@ structure Printed where
   worst : Exit := .ok
   undecided : Nat := 0
 
-abbrev Cmd := ReaderT (IO.Ref Printed) IO
+abbrev CliM := ReaderT (IO.Ref Printed) IO
 
-def printLine (kind : Kind) (fields : List (String × Json)) : Cmd Unit := do
+def printLine (kind : Kind) (fields : List (String × Json)) : CliM Unit := do
   IO.println (Json.mkObj (("kind", Json.str kind.name) :: fields)).compress
   let undecided := match kind with
     | .undecided _ => 1
@@ -27,19 +27,19 @@ def printLine (kind : Kind) (fields : List (String × Json)) : Cmd Unit := do
 
 /-- Runs a command; its exit code. An error the system raises (a file that does not read, a program that does not
 start) is a Usage.system line: none of the engine's own checks throws. -/
-def Cmd.exitCode (c : Cmd Unit) : IO UInt32 := do
+def CliM.exitCode (c : CliM Unit) : IO UInt32 := do
   let printed ← IO.mkRef ({} : Printed)
   try c.run printed
   catch e => (printLine (.usage .system) [("message", Json.str (toString e))]).run printed
   return (← printed.get).worst.code
 
 /-- Prints the engine's bug: a state its proofs rule out. The command stops after it. -/
-def internal (message : String) : Cmd Unit := printLine (.internal .engine) [("message", Json.str message)]
+def internal (message : String) : CliM Unit := printLine (.internal .engine) [("message", Json.str message)]
 
 -- An error without a position has no line or column fields.
 set_option linter.tazuna.silentDefault false in
 /-- Prints why the IR did not load: the spec-subset rule the spec breaks, else the converter's bug. -/
-def invalidIr (e : Ir.Elab.LoadError) : Cmd Unit :=
+def invalidIr (e : Ir.Elab.LoadError) : CliM Unit :=
   printLine (match e.restricted with | some k => .restricted k | none => .internal .invalidIr)
     ((e.file.map fun f => ("file", Json.str f)).toList ++
       (e.pos.map fun p => [("line", Json.num p.line), ("col", Json.num p.col)]).getD [] ++
@@ -48,7 +48,7 @@ def invalidIr (e : Ir.Elab.LoadError) : Cmd Unit :=
 /-- The IR at `path` as JSON, when it reads and its root module is `root`; otherwise none, and the line is printed.
 It is read as a trace line is (`Trace.Wire.parse`): an object that names a key twice, which Lean's own parser reads as
 its last value, and a number with a fraction or an exponent are refused, as the converter writes neither. -/
-def readIr (root path : String) : Cmd (Option Json) := do
+def readIr (root path : String) : CliM (Option Json) := do
   let text ← IO.FS.readFile path
   let result : Except Ir.Elab.LoadError Json := match Trace.Wire.parse text with
     | .ok w => let j := w.toJson; match j.getObjValAs? String "root" with
@@ -87,9 +87,9 @@ function `model` when there is one. Its services must reach only the program's s
 def checkedOf {r : Ir.Ty} (p : Ir.Program r) (s : Ir.SpecV) (modelFindings : List Ir.Finding)
     (model : Option String) (hreach : ∀ v ∈ s.services, v.Reach p.defs.sites)
     (hself : ∀ R, ∀ v ∈ s.services, v.Self R) :
-    Cmd (Option { c : Ir.CheckedSpec // c.spec = s ∧ modelFindings = [] }) := do
+    CliM (Option { c : Ir.CheckedSpec // c.spec = s ∧ modelFindings = [] }) := do
   let context := model.elim "" (s!"model {·}(): ")
-  let report (findings : List Ir.Finding) : Cmd Unit :=
+  let report (findings : List Ir.Finding) : CliM Unit :=
     for f in findings do
       let row := match f.least with
         | none => []
@@ -140,7 +140,7 @@ def checkedOf {r : Ir.Ty} (p : Ir.Program r) (s : Ir.SpecV) (modelFindings : Lis
 
 /-- The spec `spec()` gives, with what check established of it, when the IR `j` loads and the structure breaks no
 rule; otherwise none, and the lines are printed. -/
-def loadSpecOf (j : Json) : Cmd (Option Ir.CheckedSpec) := do
+def loadSpecOf (j : Json) : CliM (Option Ir.CheckedSpec) := do
   match Ir.Load.load j with
   | .error es =>
     es.forM invalidIr
@@ -151,7 +151,7 @@ def loadSpecOf (j : Json) : Cmd (Option Ir.CheckedSpec) := do
       (self_canon fun R => Ir.Var.get_rel p.root (Ir.Defs.eval_rel (R := R) p.defs) () () trivial rfl)).map (·.1)
 
 /-- `loadSpecOf` the IR at `path`, when it reads and `root` is its root module. -/
-def loadSpec (root path : String) : Cmd (Option Ir.CheckedSpec) := do
+def loadSpec (root path : String) : CliM (Option Ir.CheckedSpec) := do
   let some j ← readIr root path | return none
   loadSpecOf j
 
@@ -169,7 +169,7 @@ def CheckedModel.bounds (cm : CheckedModel) (v : Ir.ServiceV) (hv : v ∈ cm.che
 
 /-- `spec()` as `loadSpec` checks it, paired with the model function `name` (`Load.loadModel`), with the model and
 its bounds; none where it does not load or breaks a rule, and the lines are printed, each naming the model. -/
-def loadNamedModel (j : Json) (name : String) : Cmd (Option CheckedModel) := do
+def loadNamedModel (j : Json) (name : String) : CliM (Option CheckedModel) := do
   match Ir.Load.loadModel j name with
   | .error es =>
     es.forM invalidIr
@@ -186,7 +186,7 @@ def loadNamedModel (j : Json) (name : String) : Cmd (Option CheckedModel) := do
 
 /-- The checked model `--model` names, or of the root module's one model function where it names none;
 none where there is no such model or it does not check, and the lines are printed. -/
-def loadModel (root path : String) (name? : Option String) : Cmd (Option (CheckedModel × String)) := do
+def loadModel (root path : String) (name? : Option String) : CliM (Option (CheckedModel × String)) := do
   let some j ← readIr root path | return none
   let some _ ← loadSpecOf j | return none
   let models ← match Ir.Load.models j with
@@ -194,7 +194,7 @@ def loadModel (root path : String) (name? : Option String) : Cmd (Option (Checke
     | .error e =>
       invalidIr e
       return none
-  let usage (message : String) : Cmd (Option (CheckedModel × String)) := do
+  let usage (message : String) : CliM (Option (CheckedModel × String)) := do
     printLine (.usage .arguments) [("message", Json.str message)]
     return none
   let name ← match name?, models with
@@ -209,7 +209,7 @@ def loadModel (root path : String) (name? : Option String) : Cmd (Option (Checke
 /-- Loads the IR at `path`, which the launcher converted from the root module `root`, printing one line per
 finding, or one line per service when there is none. Every model function of the root module is checked too, so a
 model that prove, explore or search would refuse shows here. -/
-def check (root path : String) : Cmd Unit := do
+def check (root path : String) : CliM Unit := do
   let some j ← readIr root path | return
   if let some c ← loadSpecOf j then
     let models ← match Ir.Load.models j with

@@ -126,7 +126,7 @@ theorem begins_front {s : State v} {x : Input v} : begins T (s.front x) x = begi
       simp only [begins, begin, hf, hf', hfl, hs]
   | _ => simp only [State.front]
 
-theorem front_inv {P : List AnySite} {s : State v} (h : Inv P s) (x : Input v) : Inv P (s.front x) := by
+theorem front_inv {P : List AnySite} {s : State v} (h : PendingInv P s) (x : Input v) : PendingInv P (s.front x) := by
   obtain ⟨-, -, -, -, h5⟩ := front_fields s x
   refine ⟨fun q hq => h5 ▸ h.below q (front_mem hq), ?_, fun q hq => h.reach q (front_mem hq),
     fun q hq => h.shaped q (front_mem hq)⟩

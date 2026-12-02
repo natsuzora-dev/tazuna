@@ -28,7 +28,7 @@ end Lists
 section Read
 variable {σ σ' : Nat → Nat} {δ δ' : Int}
 
-variable {A B : Nat → Prop} {R : PBij}
+variable {A B : Nat → Prop} {R : PartialBijection}
 
 attribute [local instance] lexOrd in
 mutual
@@ -37,34 +37,34 @@ instants from the origin `-δ` to `-δ'`: a key reads every part `Ty.rel0` compa
 theorem keyBy_read (hR : ∀ c c', A c → B c' → σ c = σ' c' → R.rel c c') (hsh : R.shift = (δ - δ')) :
     (t : Ty) → t.comparable = true → (x y : t.den0) → (∀ c ∈ ctrsIn t x, A c) → (∀ c ∈ ctrsIn t y, B c) →
     Ty.canonBy σ δ t x = Ty.canonBy σ' δ' t y → Ty.rel0 R t x y
-  | .int, _, x, y, _, _, h | .span, _, x, y, _, _, h => Erl.int.inj h
+  | .int, _, x, y, _, _, h | .span, _, x, y, _, _, h => ErlangTerm.int.inj h
   | .bool, _, x, y, _, _, h => by cases x <;> cases y <;> first | rfl | exact absurd h (by simp [Ty.canonBy])
-  | .str, _, x, y, _, _, h => Subtype.ext (Erl.bin.inj h)
+  | .str, _, x, y, _, _, h => Subtype.ext (ErlangTerm.bin.inj h)
   | .point .ms, _, x, y, _, _, h => by
-    have e := Erl.int.inj h
+    have e := ErlangTerm.int.inj h
     show R.point .ms x y
-    simp only [PBij.point, hsh]
+    simp only [PartialBijection.point, hsh]
     dsimp only at e
     omega
-  | .point .day, _, x, y, _, _, h => Erl.int.inj h
+  | .point .day, _, x, y, _, _, h => ErlangTerm.int.inj h
   | .id, _, .fresh c i, .fresh c' i', hx, hy, h => by
-    simp only [Ty.canonBy, Erl.tuple.injEq, List.cons.injEq, Erl.int.injEq, Int.ofNat_inj, and_true] at h
+    simp only [Ty.canonBy, ErlangTerm.tuple.injEq, List.cons.injEq, ErlangTerm.int.injEq, Int.ofNat_inj, and_true] at h
     exact .inr ⟨c, c', i, hR c c' (hx c (by simp [ctrsIn])) (hy c' (by simp [ctrsIn])) h.1, rfl,
-      by rw [Subtype.ext (Erl.bin.inj h.2)]⟩
-  | .id, _, .named s, .named s', _, _, h => .inl ⟨s, rfl, by rw [Subtype.ext (Erl.bin.inj h)]⟩
+      by rw [Subtype.ext (ErlangTerm.bin.inj h.2)]⟩
+  | .id, _, .named s, .named s', _, _, h => .inl ⟨s, rfl, by rw [Subtype.ext (ErlangTerm.bin.inj h)]⟩
   | .id, _, .fresh .., .named _, _, _, h | .id, _, .named _, .fresh .., _, _, h => by simp [Ty.canonBy] at h
   | .list t, hc, xs, ys, hx, hy, h =>
-    forall2_of_map_eq2 (Erl.list.inj h) fun a ha b hb e =>
+    forall2_of_map_eq2 (ErlangTerm.list.inj h) fun a ha b hb e =>
       keyBy_read hR hsh t hc a b (fun c hc' => hx c (List.mem_flatMap.2 ⟨a, ha, hc'⟩))
         (fun c hc' => hy c (List.mem_flatMap.2 ⟨b, hb, hc'⟩)) e
   | .bag t, hc, xs, ys, hx, hy, h =>
-    (Ir.multi_of_perm_map _ _ ((Erl.sort_eq_iff _ _).1 (Erl.list.inj h))).imp_mem fun a ha b hb e =>
+    (Ir.multi_of_perm_map _ _ ((ErlangTerm.sort_eq_iff _ _).1 (ErlangTerm.list.inj h))).imp_mem fun a ha b hb e =>
       keyBy_read hR hsh t hc a b (fun c hc' => hx c (List.mem_flatMap.2 ⟨a, ha, hc'⟩))
         (fun c hc' => hy c (List.mem_flatMap.2 ⟨b, hb, hc'⟩)) e
   | .table k v, hc, x, y, hx, hy, h => by
     simp only [Ty.comparable, Bool.and_eq_true] at hc
-    simp only [Ty.canonBy, Erl.map.injEq] at h
-    have hp := (Erl.sort_eq_iff _ _).1 ((map_fst_snd_iff _ _).1 h)
+    simp only [Ty.canonBy, ErlangTerm.map.injEq] at h
+    have hp := (ErlangTerm.sort_eq_iff _ _).1 ((map_fst_snd_iff _ _).1 h)
     refine (Ir.multi_of_perm_map _ _ hp).imp_mem fun a ha b hb e => ?_
     simp only [Prod.mk.injEq] at e
     have hxa : ∀ c ∈ ctrsIn k a.1 ++ ctrsIn v a.2, A c := fun c hc' => hx c (List.mem_flatMap.2 ⟨a, ha, hc'⟩)
@@ -73,7 +73,7 @@ theorem keyBy_read (hR : ∀ c c', A c → B c' → σ c = σ' c' → R.rel c c'
         (fun c h' => hyb c (List.mem_append_left _ h')) e.1,
       keyBy_read hR hsh v hc.2 a.2 b.2 (fun c h' => hxa c (List.mem_append_right _ h'))
         (fun c h' => hyb c (List.mem_append_right _ h')) e.2⟩
-  | .tuple ts, hc, x, y, hx, hy, h => keysBy_read hR hsh ts hc x y hx hy (Erl.tuple.inj h)
+  | .tuple ts, hc, x, y, hx, hy, h => keysBy_read hR hsh ts hc x y hx hy (ErlangTerm.tuple.inj h)
   | .adt _ _ vs, hc, x, y, hx, hy, h => keyAltsBy_read hR hsh 0 vs hc x y hx hy h
   | .param _, _, _, _, _, _, _ => trivial
   | .fn .., hc, _, _, _, _, _ => by simp [Ty.comparable] at hc
@@ -83,7 +83,7 @@ theorem keyBy_read (hR : ∀ c c', A c → B c' → σ c = σ' c' → R.rel c c'
     show ∀ x y : Nat, (∀ c ∈ ctrsIn (.dsl .fresh _) x, A c) → (∀ c ∈ ctrsIn (.dsl .fresh _) y, B c) →
       Ty.canonBy σ δ (.dsl .fresh _) x = Ty.canonBy σ' δ' (.dsl .fresh _) y → R.rel x y
     intro x y hx hy h
-    simp only [Ty.canonBy, Erl.int.injEq, Int.ofNat_inj] at h
+    simp only [Ty.canonBy, ErlangTerm.int.injEq, Int.ofNat_inj] at h
     exact hR x y (hx x (by simp [ctrsIn])) (hy y (by simp [ctrsIn])) h
 theorem keysBy_read (hR : ∀ c c', A c → B c' → σ c = σ' c' → R.rel c c') (hsh : R.shift = (δ - δ')) :
     (ts : List Ty) → Ty.comparables ts = true → (x y : (Ty.semsWith Dsl.base ts).1) →
@@ -104,18 +104,18 @@ theorem keyAltsBy_read (hR : ∀ c c', A c → B c' → σ c = σ' c' → R.rel 
   | [], _, x, _, _, _, _ => nomatch x
   | fs :: _, hc, .inl x, .inl y, hx, hy, h => by
     simp only [Ty.comparabless, Bool.and_eq_true] at hc
-    simp only [Ty.canonAltsBy, Erl.tuple.injEq, List.cons.injEq, true_and] at h
+    simp only [Ty.canonAltsBy, ErlangTerm.tuple.injEq, List.cons.injEq, true_and] at h
     exact keysBy_read hR hsh fs hc.1 x y hx hy h
   | _ :: vs, hc, .inr x, .inr y, hx, hy, h => by
     simp only [Ty.comparabless, Bool.and_eq_true] at hc
     exact keyAltsBy_read hR hsh (k + 1) vs hc.2 x y hx hy h
   | _ :: vs, _, .inl x, .inr y, _, _, h => by
     obtain ⟨m, hm, rest, ht⟩ := Ty.canonAltsBy_tag σ' δ' (k + 1) vs y
-    simp only [Ty.canonAltsBy, ht, Erl.tuple.injEq, List.cons.injEq, Erl.int.injEq, Int.ofNat_inj] at h
+    simp only [Ty.canonAltsBy, ht, ErlangTerm.tuple.injEq, List.cons.injEq, ErlangTerm.int.injEq, Int.ofNat_inj] at h
     omega
   | _ :: vs, _, .inr x, .inl y, _, _, h => by
     obtain ⟨m, hm, rest, ht⟩ := Ty.canonAltsBy_tag σ δ (k + 1) vs x
-    simp only [Ty.canonAltsBy, ht, Erl.tuple.injEq, List.cons.injEq, Erl.int.injEq, Int.ofNat_inj] at h
+    simp only [Ty.canonAltsBy, ht, ErlangTerm.tuple.injEq, List.cons.injEq, ErlangTerm.int.injEq, Int.ofNat_inj] at h
     omega
 end
 
@@ -135,40 +135,40 @@ theorem tyKey_inj : (a b : Ty) → tyKey a = tyKey b → a = b
     cases b <;> mismatch
     rename_i w
     cases u <;> cases w <;> first | rfl |
-      (simp only [tyKey, Erl.tuple.injEq, List.cons.injEq, Erl.int.injEq, Int.natCast_inj] at h
+      (simp only [tyKey, ErlangTerm.tuple.injEq, List.cons.injEq, ErlangTerm.int.injEq, Int.natCast_inj] at h
        exact absurd h (by decide))
   | .list t, b, h => by
     cases b <;> mismatch
-    simp only [tyKey, Erl.tuple.injEq, List.cons.injEq, true_and, and_true] at h
+    simp only [tyKey, ErlangTerm.tuple.injEq, List.cons.injEq, true_and, and_true] at h
     rw [tyKey_inj _ _ h]
   | .bag t, b, h => by
     cases b <;> mismatch
-    simp only [tyKey, Erl.tuple.injEq, List.cons.injEq, true_and, and_true] at h
+    simp only [tyKey, ErlangTerm.tuple.injEq, List.cons.injEq, true_and, and_true] at h
     rw [tyKey_inj _ _ h]
   | .tuple ts, b, h => by
     cases b <;> mismatch
-    simp only [tyKey, Erl.tuple.injEq, List.cons.injEq, Erl.list.injEq, true_and, and_true] at h
+    simp only [tyKey, ErlangTerm.tuple.injEq, List.cons.injEq, ErlangTerm.list.injEq, true_and, and_true] at h
     rw [tysKey_inj _ _ h]
   | .fn ps r, b, h => by
     cases b <;> mismatch
-    simp only [tyKey, Erl.tuple.injEq, List.cons.injEq, Erl.list.injEq, true_and, and_true] at h
+    simp only [tyKey, ErlangTerm.tuple.injEq, List.cons.injEq, ErlangTerm.list.injEq, true_and, and_true] at h
     rw [tysKey_inj _ _ h.1, tyKey_inj _ _ h.2]
   | .adt i a vs, b, h => by
     cases b <;> mismatch
-    simp only [tyKey, Erl.tuple.injEq, List.cons.injEq, Erl.list.injEq, Erl.int.injEq, Int.natCast_inj, true_and,
+    simp only [tyKey, ErlangTerm.tuple.injEq, List.cons.injEq, ErlangTerm.list.injEq, ErlangTerm.int.injEq, Int.natCast_inj, true_and,
       and_true] at h
     rw [h.1, tysKey_inj _ _ h.2.1, tyssKey_inj _ _ h.2.2]
   | .param k, b, h => by
     cases b <;> mismatch
-    simp only [tyKey, Erl.tuple.injEq, List.cons.injEq, Erl.int.injEq, Int.natCast_inj, true_and, and_true] at h
+    simp only [tyKey, ErlangTerm.tuple.injEq, List.cons.injEq, ErlangTerm.int.injEq, Int.natCast_inj, true_and, and_true] at h
     rw [h]
   | .table k v, b, h => by
     cases b <;> mismatch
-    simp only [tyKey, Erl.tuple.injEq, List.cons.injEq, true_and, and_true] at h
+    simp only [tyKey, ErlangTerm.tuple.injEq, List.cons.injEq, true_and, and_true] at h
     rw [tyKey_inj _ _ h.1, tyKey_inj _ _ h.2]
   | .dsl k a, b, h => by
     cases b <;> mismatch
-    simp only [tyKey, Erl.tuple.injEq, List.cons.injEq, Erl.list.injEq, Erl.int.injEq, Int.natCast_inj, true_and,
+    simp only [tyKey, ErlangTerm.tuple.injEq, List.cons.injEq, ErlangTerm.list.injEq, ErlangTerm.int.injEq, Int.natCast_inj, true_and,
       and_true] at h
     rw [Dsl.ctorIdx_inj h.1, tysKey_inj _ _ h.2]
 theorem tysKey_inj : (a b : List Ty) → tysKey a = tysKey b → a = b
@@ -180,7 +180,7 @@ theorem tysKey_inj : (a b : List Ty) → tysKey a = tysKey b → a = b
 theorem tyssKey_inj : (a b : List (List Ty)) → tyssKey a = tyssKey b → a = b
   | [], [], _ => rfl
   | t :: ts, u :: us, h => by
-    simp only [tyssKey, List.cons.injEq, Erl.list.injEq] at h
+    simp only [tyssKey, List.cons.injEq, ErlangTerm.list.injEq] at h
     rw [tysKey_inj _ _ h.1, tyssKey_inj _ _ h.2]
   | [], _ :: _, h | _ :: _, [], h => by simp [tyssKey] at h
 end
@@ -280,7 +280,7 @@ theorem renameBelow_compare {cs : Array Nat} {base : Nat}
 
 /-- The renaming two keys read, relating what each renames in order to what the other renames alike. -/
 def keyRen (σ σ' : Nat → Nat) (D D' : Nat → Prop) (hσ : ∀ a b, D a → D b → compare (σ a) (σ b) = compare a b)
-    (hσ' : ∀ a b, D' a → D' b → compare (σ' a) (σ' b) = compare a b) (shift : Int) : PBij where
+    (hσ' : ∀ a b, D' a → D' b → compare (σ' a) (σ' b) = compare a b) (shift : Int) : PartialBijection where
   rel c c' := D c ∧ D' c' ∧ σ c = σ' c'
   func := fun ⟨_, hb, e⟩ ⟨_, hb', e'⟩ => by
     have := hσ' _ _ hb hb'
@@ -299,7 +299,7 @@ theorem keyRen_mono {σ σ' : Nat → Nat} {D D' : Nat → Prop} (hσ : ∀ a b,
   rw [← hσ _ _ h.1 h'.1, ← hσ' _ _ h.2.1 h'.2.1, h.2.2, h'.2.2]
 
 section Funs
-variable {σ σ' : Nat → Nat} {δ δ' : Int} {A B : Nat → Prop} {R : PBij}
+variable {σ σ' : Nat → Nat} {δ δ' : Int} {A B : Nat → Prop} {R : PartialBijection}
 
 /-- Kept functions of the unique sites `P` whose keys are equal relate: the site gives the source, and the captured
 values read back. -/
@@ -307,7 +307,7 @@ theorem funKey_read {P : List AnySite} (hP : SitesUnique P) (hR : ∀ c c', A c 
     (hsh : R.shift = (δ - δ')) {t : Ty} {f g : Fun t} (hf : f.asSite ∈ P) (hg : g.asSite ∈ P)
     (hc : (Ty.tuple f.Γ).comparable = true) (hx : ∀ c ∈ funCtrs f, A c) (hy : ∀ c ∈ funCtrs g, B c)
     (h : funKey σ δ f = funKey σ' δ' g) : Fun.Rel R f g := by
-  simp only [funKey, siteKey, Erl.tuple.injEq, List.cons.injEq, Erl.bin.injEq, Erl.int.injEq, Int.ofNat_inj,
+  simp only [funKey, siteKey, ErlangTerm.tuple.injEq, List.cons.injEq, ErlangTerm.bin.injEq, ErlangTerm.int.injEq, Int.ofNat_inj,
     and_true] at h
   obtain ⟨⟨hm, hi⟩, he⟩ := h
   have e := site_eq_named hP hf hg hm (by exact_mod_cast hi)

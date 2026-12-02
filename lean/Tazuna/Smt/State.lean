@@ -382,10 +382,10 @@ theorem exists_pendingVal (shs : List (PendingShape v.event)) : (ps : List (Step
     · simp only [PendingVal.list, pendingList, List.map_cons] at htbl ⊢
       rw [hx, htbl]
 
-/-- `decode_run` for states that keep the step invariants (`Step.Inv`, `Step.KeysOk`): such a state holds pending requests of
+/-- `decode_run` for states that keep the step invariants (`Step.PendingInv`, `Step.KeysOk`): such a state holds pending requests of
 the service's shapes and instances in the step's form, so when its values fit the slots the constants of some model
 hold it and the symbolic state decodes to it. -/
-theorem decode_reachable (b : Nat) (T : List TypeDecl) {P : List AnySite} (s : State v) (hinv : Step.Inv P s)
+theorem decode_reachable (b : Nat) (T : List TypeDecl) {P : List AnySite} (s : State v) (hinv : Step.PendingInv P s)
     (hkeys : Step.KeysOk T s) :
     ∃ pv : PendingVal (shapes v), pv.list = s.pending ∧ ∀ vals, embedState L s pv = some vals →
       ∀ M : Model, (∀ j (hj : j < vals.length), M.vars (b + j) = vals[j]) →
