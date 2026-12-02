@@ -10,8 +10,8 @@ namespace Tazuna.Ir
 
 inductive Illegal where
   /-- Two services or externals share a name, or two commands or queries of one service, or two machines or two
-  reactions of one service, or two entries of one external, or a service subscribes to one source's event twice: a
-  line names what it asks or reports by these names, so each must pick one. -/
+  reactions of one service, or two entries of one external, or two of a service's subscriptions have one event line
+  name (`ServiceV.eventName`): a line names what it asks or reports by these names, so each must pick one. -/
   | wireName
   /-- A service declares an external's command or query, or an external a service's; or two owners declare the same
   handle (same kind, name and types). -/
@@ -586,6 +586,17 @@ def Defs.outsideNameRules {G : List Ty} (defs : Defs G) : List Finding :=
 def tableKeyAdvice : String :=
   "the solver finds an entry by comparing keys, so make the key Int, String, Date, Id, or a custom type or tuple of these"
 
+/-- The name a trace's event line gives the subscription: its source's name, or `owner.name` where the service
+subscribes to another source of that name, as two owners may list sources of one name with other event types. -/
+def ServiceV.eventName (v : ServiceV) (sub : SubscriptionV v.event) : String :=
+  if (v.subscribes.filter (·.name == sub.name)).length ≤ 1 then sub.name
+  else match sub.source with
+    | some o => o ++ "." ++ sub.name
+    | none => sub.name
+
+/-- The names the service's event lines give its subscriptions, in their order. -/
+def ServiceV.eventNames (v : ServiceV) : List String := v.subscribes.map v.eventName
+
 /-- Whether a service lists the command or query an own handle names, by the name and the types an own effect of it
 carries, as `Step.runOwn` looks it up. Other handles name nothing of the service. -/
 def ServiceV.lists (v : ServiceV) (h : HandleSite) : Bool :=
@@ -637,8 +648,8 @@ def ServiceV.findings (T : List TypeDecl) (v : ServiceV) : ServiceFindings :=
     some (Finding.of .initialInstances s!"{v.name}.{m.name}: instances gives keys at the initial records, but no instance runs before the first event; make the initial records give none")
   let wireNames := (duplicates requests ++ duplicates (v.sources.map (·.1))).map (fun n =>
     (Finding.of .wireName s!"{v.name}.{n} names more than one request or source"))
-  let subscriptionNames := if (v.subscribes.map fun sub => (sub.source, sub.name)).Nodup then [] else
-    [(Finding.of .wireName s!"{v.name} subscribes to one source's event more than once")]
+  let subscriptionNames := (duplicates v.eventNames).map (fun n =>
+    (Finding.of .wireName s!"{v.name}.{n} names more than one subscription, so an event line could not name its source"))
   let machineNames := (duplicates (v.machines.map (·.name))).map (fun n =>
     (Finding.of .wireName s!"{v.name}.{n} names more than one machine, so a clock line could not name its timer"))
   let reactionNames := (duplicates (v.reactions.map (·.name))).map (fun n =>

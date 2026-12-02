@@ -205,13 +205,12 @@ def readIn (s : State v) (b : Bind) : Line → Except NoInput (Input v × Option
           | some j, .error _ => j
           | _, _ => p.request.output
         .error (unreadable T b t (match res with | .ok w | .error w => w) "answer" (p.external ++ "." ++ p.request.name))
-  | .event t src name w => do
+  | .event t name w => do
     if t != s.now then throw (.unread (.time t s.now))
-    let some k := finIdx v.subscribes fun sub => sub.source == some src && sub.name == name
-      | throw (.unread <| .unlisted "source" (src ++ "." ++ name))
+    let some k := finIdx v.subscribes fun sub => v.eventName sub == name | throw (.unread <| .unlisted "source" name)
     match dec T b.idOf (v.subscribes.get k).event w with
     | some x => .ok (.event k x, none)
-    | none => .error (unreadable T b (v.subscribes.get k).event w "event" (src ++ "." ++ name))
+    | none => .error (unreadable T b (v.subscribes.get k).event w "event" name)
   | _ => .error (.unread .outLine)
 
 /-- The window an in line opens: the out lines up to the next in line. -/
@@ -230,7 +229,7 @@ def stepIn (s : State v) (b : Bind) (n : Nat) (l : Line) : Except Verdict (Resul
     match r.outcome with
     | .fault f => .error (.fault n f)
     | .refused w => .error (.refused n w)
-    | _ => .ok (r, expects v answerTo r)
+    | _ => .ok (r, expects v input answerTo r)
 
 -- An expected line with no tree has no keys; no trace line writes it.
 set_option linter.tazuna.silentDefault false in
@@ -273,7 +272,7 @@ inductive Reads : State v → Bind → List (Nat × Line) → Prop
 def Line.inNames : Line → List Name
   | .request _ _ _ c i => (c.strs ++ i.strs).map .id
   | .answer _ to (.ok w) | .answer _ to (.error w) => .wire to :: w.strs.map .id
-  | .event _ _ _ w => w.strs.map .id
+  | .event _ _ w => w.strs.map .id
   | .clock _ (some (_, k)) => k.strs.map .id
   | _ => []
 
@@ -526,7 +525,7 @@ theorem readIn_congr (T : List TypeDecl) (v : ServiceV) {s : State v} {b b' : Bi
     cases res with
     | ok w => simp only [readIn, hto, hda, hu w (.inl rfl)]
     | error w => simp only [readIn, hto, hda, hu w (.inr rfl)]
-  | event t src name w =>
+  | event t name w =>
     have := dc (w := w) (fun x hx => by simp [Line.inNames, hx])
     have u := uc (w := w) (fun x hx => by simp [Line.inNames, hx])
     simp only [readIn, this, u]
@@ -1240,8 +1239,8 @@ def OutReadable (r : Result v) : Prop :=
     (∀ w, r.outcome = .rejected w → w.1.comparable = true) ∧ (∀ o ∈ r.out, o.input.1.comparable = true) ∧
     ∀ o ∈ r.out, ∀ o' ∈ r.out, o.external = o'.external → o.name = o'.name → o.input.1 = o'.input.1
 
-theorem expects_comparable {r : Result v} (hr : OutReadable v r) (a : Option String) :
-    ∀ e ∈ expects v a r, ∀ t, Expect.ty v e = some t → t.comparable = true := by
+theorem expects_comparable {r : Result v} (hr : OutReadable v r) (x : Input v) (a : Option String) :
+    ∀ e ∈ expects v x a r, ∀ t, Expect.ty v e = some t → t.comparable = true := by
   intro e he t ht
   simp only [expects, List.mem_append, List.mem_map] at he
   rcases he with (he | ⟨ev, -, rfl⟩) | ⟨o, ho, rfl⟩
@@ -1255,9 +1254,9 @@ theorem expects_comparable {r : Result v} (hr : OutReadable v r) (a : Option Str
 
 /-- A step's expected lines of one head have one type: one answer at most, events of the service's event type, and
 requests to one external's command or query of one input type. -/
-theorem expects_heads {r : Result v} (hr : OutReadable v r) (a : Option String) (now : Int) :
-    HeadsTyped now (expects v a r) := by
-  have key : ∀ e ∈ expects v a r, (∃ to, a = some to ∧ e = .answered to r.outcome) ∨ (∃ ev, e = .applied ev) ∨
+theorem expects_heads {r : Result v} (hr : OutReadable v r) (x : Input v) (a : Option String) (now : Int) :
+    HeadsTyped now (expects v x a r) := by
+  have key : ∀ e ∈ expects v x a r, (∃ to, a = some to ∧ e = .answered to r.outcome) ∨ (∃ ev, e = .applied ev) ∨
       ∃ o ∈ r.out, e = .sent o.id o.external o.name o.input := by
     intro e he
     simp only [expects, List.mem_append, List.mem_map] at he
@@ -1278,7 +1277,7 @@ theorem expects_heads {r : Result v} (hr : OutReadable v r) (a : Option String) 
 
 theorem stepIn_ok {s : State v} {b : Bind} {n : Nat} {l : Line} {r : Result v}
     {es : List (Expect v)} (h : stepIn T v s b n l = .ok (r, es)) :
-    ∃ x a, r = step T v s x ∧ es = expects v a r := by
+    ∃ x a, r = step T v s x ∧ es = expects v x a r := by
   unfold stepIn at h
   split at h
   · cases h
@@ -1347,9 +1346,9 @@ theorem readFrom_sound : (lines : List (Nat × Line)) → (fuel : Nat) → (s : 
             have hg := Cands.grows_of hok₁ hβ ha ha₁ hks
             refine .cons (hst.trans hstep) hg ?_ (hr _ ha₁)
             refine Multi.imp_mem (fun e he l _ hw => lineW_of_treeW hg.one
-              (fun k hk => hg.covers k (List.mem_flatMap.2 ⟨e, he, hk⟩)) (expects_comparable v hIr.2 a e (hes ▸ he))
+              (fun k hk => hg.covers k (List.mem_flatMap.2 ⟨e, he, hk⟩)) (expects_comparable v hIr.2 x a e (hes ▸ he))
               (treeW_congr (fun k hk => ?_) hw))
-              (reading_sound (hes ▸ expects_heads v hIr.2 a _) hR hets (same_bag_map.1 hsame))
+              (reading_sound (hes ▸ expects_heads v hIr.2 x a _) hR hets (same_bag_map.1 hsame))
             exact (Cands.name_eq hok₁ hβ ha₁ ((hks k).2 (.inr (List.mem_flatMap.2 ⟨e, he, hk⟩)))).symm
           · cases h
 termination_by lines _ _ _ C => (lines.length, 1, C.weight)
@@ -1501,7 +1500,7 @@ theorem readFrom_complete {I : State v → Prop}
         | wire m => exact (Bind.name_wire hone (hgrow.wires _ ((ha.2 m _).2 ⟨hk, rfl⟩))).symm
       have hβ₀ := Cands.Has.congr hβ' hβ
       have ha₀ := Cands.agrees_congr hβ' ha
-      obtain ⟨ets, hets, R, hR, hsame⟩ := reading_complete (hes ▸ expects_heads v hIr.2 a _)
+      obtain ⟨ets, hets, R, hR, hsame⟩ := reading_complete (hes ▸ expects_heads v hIr.2 x a _)
         (Multi.imp (fun _ _ h => treeW_of_lineW hone h) hm)
       rw [hets]
       dsimp only

@@ -122,9 +122,9 @@ inductive Expect where
 
 -- No answer target means no answered line.
 set_option linter.tazuna.silentDefault false in
-/-- The out lines the spec expects of a step's result. -/
-def expects (answerTo : Option String) (r : Result v) : List (Expect v) :=
-  (answerTo.map fun to => [Expect.answered to r.outcome]).getD [] ++ r.events.map .applied ++
+/-- The out lines the spec expects of a step on the input `x` with the result `r`. -/
+def expects (x : Input v) (answerTo : Option String) (r : Result v) : List (Expect v) :=
+  (answerTo.map fun to => [Expect.answered to r.outcome]).getD [] ++ (x.shownEvents r.events).map .applied ++
     r.out.map fun o => .sent o.id o.external o.name o.input
 
 /-- The expected out line, written with a name for every id and wire id. None only for an outcome no out line shows

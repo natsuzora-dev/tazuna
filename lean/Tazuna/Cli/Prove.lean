@@ -188,7 +188,7 @@ def stepFields (s : State v) (x : Input v) (r : Result v) (after : Option (Acc v
   let aft ← match after with
     | some a => do pure (← stateWire c.T a.state).toJson
     | none => pure Json.null
-  let (ns, outs) := outLines c.T v (← get) none r
+  let (ns, outs) := outLines c.T v (← get) x none r
   set ns
   pure [("from", Json.str "validState"), ("state", st.toJson), ("input", inp.toJson), ("after", aft),
     ("outcome", r.outcome.json), ("out", Json.arr ((outs.getD []).map (·.toWire.toJson)).toArray)]

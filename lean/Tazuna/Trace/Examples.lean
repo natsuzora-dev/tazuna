@@ -25,6 +25,10 @@ def replays (xs : List (Input svc)) : Bool :=
 -- deadline, one that names the timer, firing it and sending `ping`, and the answer to it.
 #guard replays [cmd 1 5, cmd 2 5, cmd 1 0, .query ⟨0, by decide⟩ (1 : Int) (0 : Int), .event ⟨0, by decide⟩ (2 : Int),
   wait 10, ring 10, .answer 0 ⟨Ty.result .int .str, .inl ((0 : Int), ())⟩]
+-- An event line names its source by its name, and by its owner too where another source of the service has that name.
+#guard svc.eventNames == ["moved"]
+#guard ({ svc with subscribes := svc.subscribes ++ svc.subscribes.map ({ · with source := some "other" }) } : ServiceV).eventNames ==
+  ["peer.moved", "other.moved"]
 -- A trace stops where the spec faults, after the faulting step's in line: explore and search write such a trace only for a run
 -- that breaks one of prove's targets.
 #guard match traceOf prelude svc [cmd 1 60] with

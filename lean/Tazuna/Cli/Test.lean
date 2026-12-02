@@ -67,7 +67,7 @@ def firstUnshown : List IdV → State v → List (Input v) → Nat → Option Na
   | seen, s, x :: xs, k =>
     if (x.ids T).all (fun
       | .named _ => true
-      | i => seen.contains i) then firstUnshown (seen ++ (step T v s x).shownIds T) (step T v s x).state xs (k + 1)
+      | i => seen.contains i) then firstUnshown (seen ++ (step T v s x).writtenIds T x) (step T v s x).state xs (k + 1)
     else some k
 
 theorem knownRun_of_firstUnshown : (seen : List IdV) → (s : State v) → (xs : List (Input v)) → (k : Nat) →

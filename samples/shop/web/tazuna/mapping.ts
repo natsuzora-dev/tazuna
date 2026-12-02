@@ -37,12 +37,10 @@ export interface RequestOp {
 }
 
 export interface Inbound {
-  /** The app's event type, and the spec's source, publisher, value tag, and the tag that wraps it on arrival. */
+  /** The app's event type, and the spec's source and value tag. */
   type: string;
   source: string;
-  publisher: string;
   tag: string;
-  wrap: string;
   toSpec(payload: Json, id: IdOf): Json;
   fromSpec(value: Json): Json;
 }
@@ -99,25 +97,21 @@ export function specMail(mail: Mail, id: IdOf): Json {
   };
 }
 
-function aboutOrder(type: string, source: string, publisher: string, specTag: string, wrap: string): Inbound {
+function aboutOrder(type: string, source: string, specTag: string): Inbound {
   return {
     type,
     source,
-    publisher,
     tag: specTag,
-    wrap,
     toSpec: (payload, id) => ({ tag: specTag, order: id(payload.orderId) }),
     fromSpec: (value) => ({ orderId: value.order }),
   };
 }
 
-const ordersInbound = (wrap: string): Inbound[] => [
+const ordersInbound: Inbound[] = [
   {
     type: "order.placed",
     source: "order",
-    publisher: "orders",
     tag: "OrderPlaced",
-    wrap,
     toSpec: (payload, id) => ({ tag: "OrderPlaced", order: id(payload.orderId), lines: payload.lines.map(line) }),
     fromSpec: (value) => ({
       orderId: value.order,
@@ -127,14 +121,12 @@ const ordersInbound = (wrap: string): Inbound[] => [
   {
     type: "order.payment_requested",
     source: "order",
-    publisher: "orders",
     tag: "PaymentDue",
-    wrap,
     toSpec: (payload, id) => ({ tag: "PaymentDue", order: id(payload.orderId), amount: payload.amount }),
     fromSpec: (value) => ({ orderId: value.order, amount: value.amount }),
   },
-  aboutOrder("order.confirmed", "order", "orders", "OrderConfirmed", wrap),
-  aboutOrder("order.cancelled", "order", "orders", "OrderCancelled", wrap),
+  aboutOrder("order.confirmed", "order", "OrderConfirmed"),
+  aboutOrder("order.cancelled", "order", "OrderCancelled"),
 ];
 
 const cancelReasons: Record<string, string> = {
@@ -233,10 +225,10 @@ export const mappings: Record<string, ServiceMapping> = {
       }),
     },
     inbound: [
-      aboutOrder("stock.reserved", "stock", "inventory", "StockHeld", "StockNews"),
-      aboutOrder("stock.reservation_failed", "stock", "inventory", "OutOfStock", "StockNews"),
-      aboutOrder("payment.captured", "payment", "payments", "PaymentCaptured", "PaymentNews"),
-      aboutOrder("payment.declined", "payment", "payments", "PaymentFailed", "PaymentNews"),
+      aboutOrder("stock.reserved", "stock", "StockHeld"),
+      aboutOrder("stock.reservation_failed", "stock", "OutOfStock"),
+      aboutOrder("payment.captured", "payment", "PaymentCaptured"),
+      aboutOrder("payment.declined", "payment", "PaymentFailed"),
     ],
     timers: { payment_deadline: { machine: "payment deadline", key: (orderId, id) => id(orderId) } },
     makes: (type, payload) => (type === "order.placed" ? [payload.orderId] : []),
@@ -268,7 +260,7 @@ export const mappings: Record<string, ServiceMapping> = {
       "stock.reserved": ({ orderId, lines }, id) => ({ tag: "Held", order: id(orderId), lines: lines.map(line) }),
       "stock.reservation_failed": ({ orderId }, id) => ({ tag: "Unavailable", order: id(orderId) }),
     },
-    inbound: ordersInbound("OrderNews"),
+    inbound: ordersInbound,
     timers: {},
     makes: () => [],
   },
@@ -300,7 +292,7 @@ export const mappings: Record<string, ServiceMapping> = {
       "payment.refunded": ({ orderId }, id) => ({ tag: "RefundDone", order: id(orderId) }),
       "payment.refund_failed": ({ orderId }, id) => ({ tag: "RefundFailed", order: id(orderId) }),
     },
-    inbound: ordersInbound("OrderNews"),
+    inbound: ordersInbound,
     timers: {},
     makes: () => [],
   },

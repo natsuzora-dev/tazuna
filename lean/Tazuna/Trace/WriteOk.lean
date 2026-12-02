@@ -238,25 +238,25 @@ section
 variable {T : List TypeDecl} {v : ServiceV} {P : List AnySite}
 
 /-- The out lines of a result that faults nowhere, whose values are of wire types, are written. -/
-theorem outLines_ok (chk : Ir.Checked P T v) {ns : Names} (h : ns.Ok) (answerTo : Option String) (r : Result v)
+theorem outLines_ok (chk : Ir.Checked P T v) {ns : Names} (h : ns.Ok) (x : Input v) (answerTo : Option String) (r : Result v)
     (hnf : r.outcome.taken = true) (hans : ∀ w, r.outcome = .answered w → w.1 ∈ v.wireTys)
     (hrej : ∀ w, r.outcome = .rejected w → w.1 ∈ v.wireTys) (hout : ∀ o ∈ r.out, o.input.1 ∈ v.wireTys) :
-    (outLines T v ns answerTo r).1.Ok ∧ (outLines T v ns answerTo r).2.isSome := by
+    (outLines T v ns x answerTo r).1.Ok ∧ (outLines T v ns x answerTo r).2.isSome := by
   have hev : v.event ∈ v.wireTys := List.mem_cons_of_mem _ List.mem_cons_self
   have rest : ∀ (ns1 : Names) (a : List Line), ns1.Ok →
-      (match writeAll (eventLine T v r.state.now) ns1 r.events with
+      (match writeAll (eventLine T v r.state.now) ns1 (x.shownEvents r.events) with
         | (ns, none) => (ns, none)
         | (ns, some evs) => let o := writeAll (sentLine T r.state.now) ns r.out; (o.1, o.2.map (a ++ evs ++ ·))).1.Ok ∧
-      (match writeAll (eventLine T v r.state.now) ns1 r.events with
+      (match writeAll (eventLine T v r.state.now) ns1 (x.shownEvents r.events) with
         | (ns, none) => (ns, none)
         | (ns, some evs) => let o := writeAll (sentLine T r.state.now) ns r.out;
           (o.1, o.2.map (a ++ evs ++ ·))).2.isSome := by
     intro ns1 a hok1
-    have hevs := writeAll_ok (f := eventLine T v r.state.now) r.events (fun ev _ ns' h' => by
+    have hevs := writeAll_ok (f := eventLine T v r.state.now) (x.shownEvents r.events) (fun ev _ ns' h' => by
       obtain ⟨h1, h3⟩ := Names.enc_ok h' (wire_encodes chk hev) ev
       exact ⟨h1, by simpa [eventLine] using h3⟩) ns1 hok1
     revert hevs
-    generalize writeAll (eventLine T v r.state.now) ns1 r.events = q
+    generalize writeAll (eventLine T v r.state.now) ns1 (x.shownEvents r.events) = q
     obtain ⟨nsq, evq⟩ := q
     intro hevs
     obtain ⟨evs, rfl⟩ := Option.isSome_iff_exists.1 hevs.2
@@ -323,7 +323,7 @@ theorem finish'_ok (chk : Ir.Checked P T v) {run : Run v} (hinv : Inv P run.stat
   have hout : ∀ o ∈ (step T v run.state input).out, o.input.1 ∈ v.wireTys := fun o ho => by
     obtain ⟨p, hp, rfl⟩ := step_outsWait T run.state input o ho
     exact (atShapes_tys ((step_inv T chk.reach run.state hinv input).shaped p hp)).1
-  have hw := outLines_ok chk hok answerTo _ hnf (step_outcome_tys T run.state input).1
+  have hw := outLines_ok chk hok input answerTo _ hnf (step_outcome_tys T run.state input).1
     (step_outcome_tys T run.state input).2 hout
   unfold Run.finish'
   revert hnf hw
@@ -336,7 +336,7 @@ theorem finish'_ok (chk : Ir.Checked P T v) {run : Run v} (hinv : Inv P run.stat
     all_goals
       simp only [pure, Except.pure]
       revert hw
-      generalize outLines T v run.names answerTo r = q
+      generalize outLines T v run.names input answerTo r = q
       obtain ⟨ns, outs⟩ := q
       intro hw
       obtain ⟨outs, rfl⟩ := Option.isSome_iff_exists.1 hw.2
@@ -438,9 +438,6 @@ theorem runInput_ok (chk : Ir.Checked P T v) {run : Run v} (hinv : Inv P run.sta
         exact finish'_ok chk (run := { run with names := ns2 }) hinv h1 _ _ none k hnf
   | event i value =>
     unfold Run.input
-    dsimp only
-    obtain ⟨src, hsrc⟩ := Option.isSome_iff_exists.1 (chk.sources _ (List.get_mem _ i))
-    rw [hsrc]
     dsimp only
     obtain ⟨h1, h3⟩ := Names.enc_ok hok (wire_encodes chk (subscribe_wire i)) value
     revert h1 h3

@@ -162,8 +162,7 @@ export function recordService(service: Service, recorder: Recorder): Service {
       if (!inbound) return service.handle(message);
       await recorder.input(async () => {
         const value = inbound.toSpec(message.payload, recorder.id);
-        recorder.write({ in: "event", name: inbound.source, source: inbound.publisher, value });
-        recorder.write({ out: "event", value: { tag: inbound.wrap, news: value } });
+        recorder.write({ in: "event", name: inbound.source, value });
         await service.handle(message);
         published();
       });

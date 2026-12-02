@@ -60,10 +60,8 @@ structure Checked (P : List AnySite) (T : List TypeDecl) (v : ServiceV) : Prop w
   /-- Check's wireName rules: no two externals share a name and no external declares a name twice, so a request line's
   external and name pick one declaration. -/
   declaredOnce : (v.declared.map fun xd => (xd.1, xd.2.name)).Nodup
-  /-- No two subscriptions name one source's event, so an event line picks one. -/
-  subscriptions : (v.subscribes.map fun sub => (sub.source, sub.name)).Nodup
-  /-- Check's unknownSource rule: every subscription has its source's owner, which an event line names. -/
-  sources : ∀ sub ∈ v.subscribes, sub.source.isSome = true
+  /-- No two subscriptions have one event line name (`ServiceV.eventName`), so an event line picks one. -/
+  subscriptions : v.eventNames.Nodup
   /-- No two machines share a name, so a clock line's machine picks one. -/
   machineNames : (v.machines.map (·.name)).Nodup
   /-- No machine's `instances` gives a key at the initial records, which hold no instance. -/
@@ -313,9 +311,8 @@ theorem check_ok {T : List TypeDecl} {P : List AnySite} {s : SpecV} {handles : L
   have hnames := (service_nil h hv (r := ServiceFindings.wireNames) (by simp [ServiceFindings.rules]))
   have hinits := List.filterMap_eq_nil_iff.1 (service_nil h hv (r := ServiceFindings.inits) (by simp [ServiceFindings.rules]))
   have htables := List.filterMap_eq_nil_iff.1 (service_nil h hv (r := ServiceFindings.tableKeys) (by simp [ServiceFindings.rules]))
-  have hunknown := List.filterMap_eq_nil_iff.1 (service_nil h hv (r := ServiceFindings.unknown) (by simp [ServiceFindings.rules]))
   refine ⟨hP, hreach v hv, fun m hm => ?_, fun q hq => ?_, ⟨?_, fun m hm => ?_⟩,
-    fun x hx => ?_, hloaded v hv, ⟨?_, fun m hm => ?_, ?_, ?_, pendingEntry_plainKeys h hv (hreach v hv)⟩, hok v hv, ?_, ?_, ?_, fun sub hsub => ?_, ?_,
+    fun x hx => ?_, hloaded v hv, ⟨?_, fun m hm => ?_, ?_, ?_, pendingEntry_plainKeys h hv (hreach v hv)⟩, hok v hv, ?_, ?_, ?_, ?_,
     fun m hm => ?_, v.literalRules_of_ruleNameRules (hrules v hv)⟩
   · simpa using none_of_ite (hkeys m hm)
   · exact isFn_of_wire _ (none_of_ite (hwire (q.name ++ " output", q.output)
@@ -347,12 +344,7 @@ theorem check_ok {T : List TypeDecl} {P : List AnySite} {s : SpecV} {handles : L
       obtain ⟨_, -, rfl⟩ := hp
       obtain ⟨_, -, rfl⟩ := hq
       exact hne (Prod.mk.inj hpq).1
-  · have h2 := (service_nil h hv (r := ServiceFindings.subscriptionNames) (by simp [ServiceFindings.rules]))
-    dsimp only [ServiceV.findings] at h2
-    split at h2
-    · assumption
-    · cases h2
-  · exact none_of_ite (hunknown sub hsub)
+  · exact nodup_of_duplicates (List.map_eq_nil_iff.1 (service_nil h hv (r := ServiceFindings.subscriptionNames) (by simp [ServiceFindings.rules])))
   · exact nodup_of_duplicates (List.map_eq_nil_iff.1 (service_nil h hv (r := ServiceFindings.machineNames) (by simp [ServiceFindings.rules])))
   · have h := hinits m hm
     cases he : (m.instances.fn (v.init, ())).isEmpty

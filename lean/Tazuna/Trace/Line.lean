@@ -5,9 +5,10 @@ import Tazuna.Trace.Wire
 `{"trace":1,"service":...}`, then one line per input (`"in"`) or output (`"out"`) of the service, each with the
 service's time in ms. Inputs: a clock line, which moves time and fires the one timer it names, if any, by its
 machine's name and its instance's key; a request to a command or query, with an `id`
-the trace chooses; an answer to a request the service sent, naming it in `to`; an event the service subscribes to.
-Outputs: the answer to a request, naming it in `to`; each event the service applied; each request the service sends,
-with its wire `id`. Payloads are values on the wire (`Tazuna.Trace.Wire`); `Line.ofWire_toWire` reads back every line
+the trace chooses; an answer to a request the service sent, naming it in `to`; an event the service subscribes to,
+naming its source as the service's event lines do (`ServiceV.eventName`). Outputs: the answer to a request, naming it
+in `to`; each event the service applied but a subscription's wrap of an event line's value, which follows from the spec;
+each request the service sends, with its wire `id`. Payloads are values on the wire (`Tazuna.Trace.Wire`); `Line.ofWire_toWire` reads back every line
 written. -/
 
 namespace Tazuna.Trace
@@ -32,7 +33,7 @@ inductive Line where
   | clock (time : Int) (timer : Option (String × Wire))
   | request (time : Int) (id name : String) (caller input : Wire)
   | answer (time : Int) (to : String) (result : Except Wire Wire)
-  | event (time : Int) (source name : String) (value : Wire)
+  | event (time : Int) (name : String) (value : Wire)
   | answered (time : Int) (to : String) (answer : Answer)
   | applied (time : Int) (value : Wire)
   | sent (time : Int) (id external name : String) (input : Wire)
@@ -53,7 +54,7 @@ def Line.toWire : Line → Wire
       ("caller", c), ("input", i)]
   | .answer t to (.ok v) => .obj [("time", .num t), ("in", .str "answer"), ("to", .str to), ("ok", v)]
   | .answer t to (.error v) => .obj [("time", .num t), ("in", .str "answer"), ("to", .str to), ("error", v)]
-  | .event t s n v => .obj [("time", .num t), ("in", .str "event"), ("source", .str s), ("name", .str n), ("value", v)]
+  | .event t n v => .obj [("time", .num t), ("in", .str "event"), ("name", .str n), ("value", v)]
   | .answered t to .accepted => .obj [("time", .num t), ("out", .str "answer"), ("to", .str to),
       ("outcome", .str "accepted")]
   | .answered t to (.answered v) => .obj [("time", .num t), ("out", .str "answer"), ("to", .str to),
@@ -119,7 +120,7 @@ def Line.read (kvs : List (String × Wire)) : Except LineError Line := do
       | some v, _ => pure (.answer (← num "time") (← str "to") (.ok v))
       | none, some v => pure (.answer (← num "time") (← str "to") (.error v))
       | none, none => throw (.missingKey "ok")
-    | "event" => pure (.event (← num "time") (← str "source") (← str "name") (← need "value"))
+    | "event" => pure (.event (← num "time") (← str "name") (← need "value"))
     | t => throw (.unknownTag "in" t)
   | none, some _ => match ← str "out" with
     | "answer" => do

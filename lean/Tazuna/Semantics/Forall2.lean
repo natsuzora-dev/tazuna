@@ -18,6 +18,12 @@ theorem forall2_length {R : α → β → Prop} : {as : List α} → {bs : List 
   | [], [], _ => rfl
   | _ :: _, _ :: _, ⟨_, h⟩ => congrArg (· + 1) (forall2_length h)
 
+theorem forall2_drop {R : α → β → Prop} : (n : Nat) → {as : List α} → {bs : List β} → Forall2 R as bs →
+    Forall2 R (as.drop n) (bs.drop n)
+  | 0, _, _, h => h
+  | _ + 1, [], [], _ => trivial
+  | n + 1, _ :: _, _ :: _, ⟨_, h⟩ => forall2_drop n h
+
 theorem forall2_imp {R R' : α → β → Prop} (h : ∀ a b, R a b → R' a b) :
     {as : List α} → {bs : List β} → Forall2 R as bs → Forall2 R' as bs
   | [], [], _ => trivial

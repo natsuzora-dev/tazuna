@@ -171,6 +171,26 @@ def answerLine (ns : Names) (t : Int) (to : String) : Outcome → Names × Optio
   | .invalid w => (ns, some (.answered t to w.answer))
   | .refused _ | .fault _ => (ns, none)
 
+/-- Whether the input is an event line, whose step applies its subscription's `wrap` of the line's value first. -/
+def _root_.Tazuna.Ir.Input.wraps {v : ServiceV} : Input v → Bool
+  | .event .. => true
+  | .command .. | .query .. | .answer .. | .clock .. => false
+
+/-- The events of a step on the input that its out lines show: all but an event input's first, its subscription's
+`wrap` of the line's value, which follows from the spec and the in line, so a trace writes no line of it. -/
+def _root_.Tazuna.Ir.Input.shownEvents {v : ServiceV} (x : Input v) (evs : List v.event.den0) : List v.event.den0 :=
+  if x.wraps then evs.drop 1 else evs
+
+/-- The ids the out lines written for a step on `x` with the result `r` show: its answer's output or rejection, the
+events its out lines show, the inputs of the requests it sends. They are the ids the step shows (`Result.shownIds`)
+but those only its subscription's `wrap` holds, which a wrap's event holds already in every spec, as a wrap has no
+`ctx` to make an id with. -/
+def _root_.Tazuna.Ir.Result.writtenIds {v : ServiceV} (x : Input v) (r : Result v) : List IdV :=
+  (match r.outcome with
+    | .answered ⟨t, y⟩ | .rejected ⟨t, y⟩ => Ir.idsOf T t y
+    | _ => []) ++ (x.shownEvents r.events).flatMap (Ir.idsOf T v.event) ++
+    r.out.flatMap fun o => Ir.idsOf T o.input.1 o.input.2
+
 /-- An applied event's line at time `t`. -/
 def eventLine (t : Int) (ns : Names) (ev : v.event.den0) : Names × Option Line :=
   let (ns, w) := ns.enc T v.event ev
@@ -182,16 +202,16 @@ def sentLine (t : Int) (ns : Names) (o : OutLine) : Names × Option Line :=
   let (ns, w) := ns.enc T o.input.1 o.input.2
   (ns, w.map (.sent t id o.external o.name))
 
-/-- The out lines of one step's result: the answer to a request (named by `answerTo`), each event applied, each
-request sent. -/
-def outLines (ns : Names) (answerTo : Option String) (r : Result v) : Names × Option (List Line) :=
+/-- The out lines of one step on the input `x` with the result `r`: the answer to a request (named by `answerTo`), each
+event its out lines show (`Input.shownEvents`), each request sent. -/
+def outLines (ns : Names) (x : Input v) (answerTo : Option String) (r : Result v) : Names × Option (List Line) :=
   let t := r.state.now
   let a : Names × Option (List Line) := match answerTo with
     | some to => let (ns, l) := answerLine T ns t to r.outcome; (ns, l.map ([·]))
     | none => (ns, some [])
   match a with
   | (ns, none) => (ns, none)
-  | (ns, some a) => match writeAll (eventLine T v t) ns r.events with
+  | (ns, some a) => match writeAll (eventLine T v t) ns (x.shownEvents r.events) with
     | (ns, none) => (ns, none)
     | (ns, some evs) => let o := writeAll (sentLine T t) ns r.out; (o.1, o.2.map (a ++ evs ++ ·))
 
@@ -210,7 +230,7 @@ def Run.finish' (run : Run v) (input : Input v) (inLines : List Line) (answerTo 
   | .fault f => throw (.fault k f (run.lines ++ inLines))
   | .refused w => throw (.badStep k (.refused w))
   | _ => pure ()
-  let (ns, outs) := outLines T v run.names answerTo r
+  let (ns, outs) := outLines T v run.names input answerTo r
   let some outs := outs | throw (.internal k "an output has no wire form")
   pure { run with state := r.state, names := ns, lines := run.lines ++ inLines ++ outs }
 
@@ -230,10 +250,9 @@ def Run.input (run : Run v) (k : Nat) : Input v → Except Stop (Run v)
     { run with names := ns }.finish' T v (.answer to ⟨ty, value⟩) [.answer run.state.now w a] none k
   | .event i value => do
     let sub := v.subscribes.get i
-    let some src := sub.source | throw (.internal k "the subscription has no source")
     let (ns, w) := run.names.enc T sub.event value
     let some w := w | throw (.internal k "the event has no wire form")
-    { run with names := ns }.finish' T v (.event i value) [.event run.state.now src sub.name w] none k
+    { run with names := ns }.finish' T v (.event i value) [.event run.state.now (v.eventName sub) w] none k
   | .clock t none => run.finish' T v (.clock t none) [.clock t none] none k
   | .clock t (some tm) => do
     let m := v.machines.get tm.machine
