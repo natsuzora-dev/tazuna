@@ -84,6 +84,18 @@ def LineStep.text : LineStep → String
   | .init => "init"
   | .kind _ t | .commute _ t => t
 
+/-- The name `--only` reads a line by: the service, the target and, for a question about one step, the step, joined
+by `/`. -/
+def lineKey (service : String) (target : Target) : Option LineStep → String
+  | some step => s!"{service}/{target.text}/{step.text}"
+  | none => s!"{service}/{target.text}"
+
+/-- Whether `--only` keeps the line of the service, target and step: its prefix starts the line's `lineKey`. -/
+def Options.keeps (o : Options) (service : String) (target : Target) (step : Option LineStep) : Bool :=
+  match o.only with
+  | some p => p.isPrefixOf (lineKey service target step)
+  | none => true
+
 def LineStep.index? : LineStep → Option Nat
   | .kind k _ => some k
   | _ => none
@@ -366,12 +378,12 @@ def gapItems (L : Layout) (step : LineStep) (g : Option Target) (r : ReportedGap
 /-- The lines of a question family with one target and two questions (a timer machine, a commute target): its
 bound question and its target question where `--only` keeps the target, else the target skipped; `place` tells the
 family apart where `step` may not, for the questions' names. -/
-def familyItems (L : Layout) (only : String → Bool) (g : Target) (step : LineStep) (place : String)
+def familyItems (L : Layout) (only : Target → Option LineStep → Bool) (g : Target) (step : LineStep) (place : String)
     (built : Except ReportedGap (TypedScript × TypedScript)) (report : Smt.Answer → Except String Report)
     (targetUnsat : Bool := false) : Except String (List Item) :=
   match built with
   | .error r => gapItems c v L step (some g) r
-  | .ok (bq, tq) => .ok (if only (v.name ++ "/" ++ g.text ++ "/" ++ step.text) then
+  | .ok (bq, tq) => .ok (if only g (some step) then
       [.ask v.name none ⟨["bound", v.name, g.text, place], bq.script, boundReport v.name step⟩,
         if targetUnsat then .ready (.unsat v.name step (some g))
         else .ask v.name (some g) ⟨["target", v.name, g.text, place], tq.script, report⟩]
@@ -381,7 +393,7 @@ def familyItems (L : Layout) (only : String → Bool) (g : Target) (step : LineS
 set_option linter.tazuna.silentDefault false in
 /-- Every line of the service in order: the base case, then each input kind's questions, then each commute target';
 and the service's targets. -/
-def serviceItems (sv : CheckedService c) (only : String → Bool) : Except String ServiceItems := do
+def serviceItems (sv : CheckedService c) (only : Target → Option LineStep → Bool) : Except String ServiceItems := do
   let v := sv.v
   let L := sv.L
   let senv := sv.senv
@@ -393,7 +405,7 @@ def serviceItems (sv : CheckedService c) (only : String → Bool) : Except Strin
   let info := Content.sites c.T c.program.defs
   let an := answerName info (shapes v)
   let behaviors := dedupBy (· == ·) (Tazuna.Ir.targets c.T v rules)
-  let goals := behaviors.filter fun g => !g.byQuery v && only (v.name ++ "/" ++ g.text)
+  let goals := behaviors.filter fun g => !g.byQuery v && only (.behavior g) none
   -- Every theorem behind a step, commute, response or dead-target line starts its induction from the initial state's
   -- invariants (`hinit`), so where the initial state breaks one only the `init` lines are printed.
   let initHolds := (Step.invariants (Step.State.init v)).isEmpty
@@ -410,7 +422,7 @@ def serviceItems (sv : CheckedService c) (only : String → Bool) : Except Strin
     if let .ok ⟨a, _⟩ := asked then
       for ⟨resp, hr⟩ in v.responses.attach do
         let g := Target.response resp.name
-        if only (v.name ++ "/" ++ g.text ++ "/" ++ inp.text an) then
+        if only g (some step) then
           match Sound.get (respQuestions L senv.machines resp inp a) (respQuestions_ofService c sv.mem hr senv.machines inp a) with
           | .ok ⟨(bq, tq), _⟩ =>
             items := items ++ [.ask v.name (some g) ⟨["bound", v.name, g.text, inp.place an], bq.script,
@@ -427,7 +439,7 @@ def serviceItems (sv : CheckedService c) (only : String → Bool) : Except Strin
       for g in gs do
         unless named.contains g do named := named ++ [g]
       let kept := qs.filter fun q => match q.target with
-        | some g => only (v.name ++ "/" ++ g.text ++ "/" ++ inp.text an)
+        | some g => only (.fault g) (some step)
         | none => true
       -- The bound questions of every input kind decide together whether the service's lines say proved or within
       -- the bounds (`proved_sound`), so each is asked whatever `--only` keeps.
@@ -463,7 +475,7 @@ def serviceItems (sv : CheckedService c) (only : String → Bool) : Except Strin
     let ask := L.commuteAsk c.P v senv k1 k2
     places := places ++ [(g, decide (ask = .none))]
     if ask = .none then
-      items := items ++ [if only (v.name ++ "/" ++ g.text ++ "/" ++ step.text) then .ready (.unsat v.name step (some g))
+      items := items ++ [if only g (some step) then .ready (.unsat v.name step (some g))
         else .skipped v.name step g]
       continue
     items := items ++ (← familyItems c v L only g step s!"own {k1} {k2}"
@@ -475,7 +487,7 @@ def serviceItems (sv : CheckedService c) (only : String → Bool) : Except Strin
     (inputPairs c.T v).map fun (a, b) => .pair a b
   let init := (initReports c v targets).map fun r => match r with
     | .unsat _ _ (some g) | .violated _ _ g _ =>
-      if only (v.name ++ "/" ++ g.text ++ "/init") then Item.ready r else .skipped v.name .init g
+      if only g (some .init) then Item.ready r else .skipped v.name .init g
     | r => .ready r
   let fits := inputsFit L v && initFits L v
   let dead : List ShowsItem := (shows.getD []).map fun (g, asks) => { target := g, asks }
@@ -638,7 +650,7 @@ def proveStage (cm : CheckedModel) (name : String) (opts : Options) (runStop : R
   let z3 ← IO.asTask (prio := .dedicated) solver.digest
   let mut scopes : List (String × ServiceItems) := []
   for sv in cm.services do
-    match serviceItems c sv opts.keeps with
+    match serviceItems c sv (opts.keeps sv.v.name) with
     | .ok r => scopes := scopes ++ [(sv.v.name, r)]
     | .error m => return ← stop m
   if let some kept := opts.only then
@@ -647,11 +659,11 @@ def proveStage (cm : CheckedModel) (name : String) (opts : Options) (runStop : R
       | .ask _ g _ => g.isSome
       | .skipped .. => false
     let judged (s : String) (t : Target) : Bool := match t with
-      | .pair .. => explores && opts.keeps (s ++ "/" ++ t.text)
-      | _ => opts.keeps (s ++ "/" ++ t.text)
+      | .pair .. => explores && opts.keeps s t none
+      | _ => opts.keeps s t none
     unless scopes.any fun (s, sc) => !sc.shows.isEmpty || sc.items.any asks || sc.targets.any (judged s) do
       let names := scopes.flatMap fun (s, sc) =>
-        (sc.targets.filter fun t => match t with | .pair .. => false | _ => true).map fun t => s ++ "/" ++ t.text
+        (sc.targets.filter fun t => match t with | .pair .. => false | _ => true).map fun t => lineKey s t none
       let such := match names with
         | n :: _ => s!", such as {n}"
         | [] => ""
@@ -870,7 +882,7 @@ def proveStage (cm : CheckedModel) (name : String) (opts : Options) (runStop : R
     | _ => p)
   let unfinished := scopes.flatMap fun (s, sc) =>
     if cut.contains s then (sc.targets.filter fun t => (match t with | .pair .. => false | _ => true) &&
-      opts.keeps (s ++ "/" ++ t.text)).map (s, ·)
+      opts.keeps s t none).map (s, ·)
     else []
   return some { services, cut, unfinished, inputs, cache }
 
@@ -915,7 +927,7 @@ def printFinals (spec : SpecV) (opts : Options) (p : Proven) (later : List (Stri
     (unfinished : List (String × Target)) : CliM Unit := do
   for (s, proveds) in p.services do
     for pr in proveds do
-      if !opts.keeps (s ++ "/" ++ pr.target.text) || unfinished.contains (s, pr.target) then continue
+      if !opts.keeps s pr.target none || unfinished.contains (s, pr.target) then continue
       let mine := (later.filter fun (s', t, _) => s' == s && t == pr.target).map (·.2.2)
       if let some k := finalKind mine pr.verdict then
         printLine .targetFinal [("service", Json.str s), targetField spec s pr.target, ("verdict", Json.str k.name)]

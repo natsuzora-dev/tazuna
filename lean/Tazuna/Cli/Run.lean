@@ -199,10 +199,6 @@ structure Options where
   cache : System.FilePath := "prove-cache"
   timeout : Option Nat := none
 
-def Options.keeps (o : Options) (name : String) : Bool := match o.only with
-  | some p => p.isPrefixOf name
-  | none => true
-
 -- An IR path without a directory part is in the working directory.
 set_option linter.tazuna.silentDefault false in
 /-- The arguments of `prove`, `explore` and `search` after their own: `--model <name>`, `--only <prefix>`, `--jobs <n>`

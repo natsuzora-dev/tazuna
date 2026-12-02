@@ -212,11 +212,11 @@ def exploreStage (cm : CheckedModel) (name dir : String) (opts : Options) (runSt
   -- A service prove did not finish keeps every pair of input kinds unfinished too: prove lists the rest.
   for (s, t) in (cm.services.filter (p.cut.contains ·.v.name)).flatMap fun sv =>
       (inputPairs c.T sv.v).map fun (a, b) => (sv.v.name, Target.pair a b) do
-    if opts.keeps (s ++ "/" ++ t.text) then unfinished := unfinished.push (s, t)
+    if opts.keeps s t none then unfinished := unfinished.push (s, t)
   for sv in cm.services do
     let v := sv.v
     let some (_, proveds) := p.services.find? (·.1 == v.name) | continue
-    let kept := proveds.filter fun pr => opts.keeps (v.name ++ "/" ++ pr.target.text)
+    let kept := proveds.filter fun pr => opts.keeps v.name pr.target none
     for pr in kept do
       if pr.target.route pr.leaves == .prove then unwriteTarget dir v.name pr.target
     let taken := kept.filter fun pr => pr.target.route pr.leaves != .prove
