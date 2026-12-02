@@ -162,7 +162,7 @@ def searchDepths {α : Type} (what : String) (ds : Array (Task (Option (Depth s)
         | .notAsked => return .ok .split
         | .noText => return .error (fail s!"depth {d}: {noText}")
       let rejected (why : String) : CubeAnswer α :=
-        .open (.undecided .limit) [("limit", Json.str s!"a solver model of {d} steps {why}")]
+        .open (.undecided .unencodable) [("gap", Json.str s!"a solver model of {d} steps {why}")]
       match answer with
       | .unsat => return .ok .unsat
       | .solverUnknown cause =>

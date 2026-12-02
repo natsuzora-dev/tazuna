@@ -1,0 +1,5 @@
+{"assumes":[],"kind":"Prove.notViolated","service":"watcher","step":"init","target":{"rule":"in step","tag":"invariant"}}
+{"gap":"== on List(Table(Int, Int)) compares slots in their order, not values","kind":"Undecided.unencodable","service":"watcher","step":"command see"}
+{"gap":"== on List(Table(Int, Int)) compares slots in their order, not values","kind":"Undecided.unencodable","service":"watcher","step":"clock"}
+{"kind":"Target.final","service":"watcher","target":{"rule":"in step","tag":"invariant"},"verdict":"Undecided.unencodable"}
+{"kind":"Target.final","service":"watcher","target":{"tag":"cascade"},"verdict":"Undecided.unencodable"}

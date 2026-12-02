@@ -205,9 +205,7 @@ def verify (root dir path : String) : Cmd Unit := do
           printLine .traceInvalid ([at_, ("line", Json.num n)] ++ w.fields)
         | .fault n f =>
           printLine (.fault f.kind) ([at_, ("line", Json.num n)] ++ f.fields)
-        | .limit n =>
-          let why := "verify ran out of tries to bind the trace's names to the spec's ids, and no binding read every \
-            window"
-          printLine (.undecided .limit) [at_, ("line", Json.num n), ("limit", Json.str why), ("tries", Json.num tryCap)]
+        | .tryLimit n =>
+          printLine (.undecided .tryLimit) [at_, ("line", Json.num n), ("tries", Json.num tryLimit)]
 
 end Tazuna.Cli

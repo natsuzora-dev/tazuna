@@ -174,7 +174,7 @@ def reportOf (service : String) (step : LineStep) (target : Option Target) (unsa
   | .unsat => .ok unsat
   | .sat vs => sat vs
   | .satNoLeanValue =>
-    .ok (.undecided (.undecided .limit) service step target [("limit", Json.str s!"a solver model {noLeanValue}")])
+    .ok (.undecided (.undecided .unencodable) service step target [("gap", Json.str s!"a solver model {noLeanValue}")])
   | .solverUnknown cause => .ok (.undecided (.undecided .unknown) service step target [("cause", Json.str cause.name)])
   | .failed out => .error (solverFailed out)
 

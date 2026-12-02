@@ -133,12 +133,15 @@ inductive Tazuna.UndecidedKind : Type
   arithmetic), and strings joined with `<>`, measured with `string.length` or put in order (bag items, machine keys). A
   smaller scope or a larger `resource_limit` may decide it. -/
   | unknown
-  /-- The spec uses what the encoding has no terms for, verify ran out of tries to bind the trace's names to the
-  spec's ids, or search's solver model failed its replay in Lean: the run it decodes to does not reach the target,
-  because the goal read z3's own values for division by zero, a declared function or a selector on another
+  /-- The encoding is not exact for what the spec uses: it has no terms for a construct of the spec, or a solver
+  model has no reading in Lean. search's solver model failed its replay in Lean: the run it decodes to does not reach
+  the target, because the goal read z3's own values for division by zero, a declared function or a selector on another
   constructor. Or a solver model holds a string with a surrogate code point, which no Lean string holds, so Lean has
   no state or run to read from it. -/
-  | limit
+  | unencodable
+  /-- verify made as many tries as it may to bind the trace's names to the spec's ids, and no binding read every
+  window. -/
+  | tryLimit
 deriving DecidableEq
 
 /-- A bug of tazuna's own: a spec that reaches it has found a tazuna bug, to report. -/
@@ -370,7 +373,7 @@ def e2e : Kind → Bool
   | restricted k => k.byEngine
   | internal .convert | internal .engine => false
   | internal .invalidIr | usage _ | illegal _ | checkPassed | fault _ | test _ | verifyPassed | verifyDiffers | traceInvalid | prove _
-  | search _ | explore _ | undecided .unknown | undecided .limit
+  | search _ | explore _ | undecided _
   | explainKind | engineVersion | budgetWithin | budgetOver | runUnfinished | targetFinal => true
 
 /-- The outcome a line of the kind gives its command; the command exits with its worst line's (`Exit.max`). -/

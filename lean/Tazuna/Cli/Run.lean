@@ -187,7 +187,7 @@ def runScope (left fits : Bool) (scope inputScope : List Json) : Option (List Js
 /-- A builder's gap as a line where it is the spec's; else an engine bug, a case the loaded program's types rule
 out. -/
 def gapLine (T : List TypeDecl) (L : Layout) : ReportedGap → Except String (Kind × List (String × Json))
-  | .spec l => .ok (.undecided .limit, [("limit", Json.str (l.text (typeName T L.declared)))])
+  | .spec l => .ok (.undecided .unencodable, [("gap", Json.str (l.text (typeName T L.declared)))])
   | .unexpected u => .error s!"the encoding met a case the loaded program's types rule out: {reprStr u}"
 
 /-- The options of `prove`, `explore` and `search`: the model `--model` names, if any, the prefix `--only` keeps lines

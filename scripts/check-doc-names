@@ -1,7 +1,8 @@
 #!/bin/sh
 # Fails when a Markdown file names something tazuna does not have, so a rename cannot leave the docs behind: a command
 # or flag the engine's usage does not list, a kind of output line `explain` does not list, a function of a tazuna module
-# that module does not define, or any other identifier in backticks that no file but Markdown holds.
+# that module does not define, or any other identifier in backticks that no file but Markdown holds. Also fails when the
+# try limit docs/guarantees.md quotes is not the engine's.
 # Usage: scripts/check-doc-names <engine>
 set -eu
 cd "$(dirname "$0")/.."
@@ -42,6 +43,12 @@ function $name"
 name $name"
   fi
 done
+
+# The try limit's one home is the engine (Trace.tryLimit, printed in explain's tries field); the Limits section quotes it.
+tries=$("$1" explain Undecided.tryLimit | grep -o 'a fixed number: [0-9]*' | sed 's/.*: //')
+quoted=$(grep -o 'makes at most [0-9,]* tries' docs/guarantees.md | tr -dc '0-9')
+[ -n "$tries" ] && [ "$tries" = "$quoted" ] || bad="$bad
+try limit: docs/guarantees.md says ${quoted:-nothing}, the engine ${tries:-nothing}"
 
 if [ -n "$bad" ]; then
   echo "The docs name what tazuna does not have:$bad"

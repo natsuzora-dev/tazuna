@@ -1517,7 +1517,7 @@ end Run
 /-- `verify`'s replay of a trace that writes the implementation's own clock values: unless it runs out of tries, it
 passes exactly when some binding reads the trace from the initial state at the trace's first time. -/
 theorem replayAt_iff {P : List AnySite} {T : List TypeDecl} {v : ServiceV}
-    (chk : Ir.Checked P T v) (lines : List (Nat × Line)) (h : ∀ k, replayAt T v lines ≠ .limit k) :
+    (chk : Ir.Checked P T v) (lines : List (Nat × Line)) (h : ∀ k, replayAt T v lines ≠ .tryLimit k) :
     replayAt T v lines = .passed ↔ Reads T v { State.init v with now := origin lines } {} lines :=
   readFrom_iff_of T v (I := Inv P) (fun _ x hs => inv_out chk hs x)
     ⟨by simp [State.init], by simp [State.init], by simp [State.init], by simp [State.init]⟩ lines h

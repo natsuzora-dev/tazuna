@@ -1,4 +1,5 @@
 import Tazuna.Cli.Check
+import Tazuna.Trace.Verify
 
 /-! The `explain` command: what each kind of line means. A kind's meaning is the doc comment of its constructor, read
 when this module is built, so the text `explain` prints and the text a reader of the source sees are one. -/
@@ -66,8 +67,8 @@ def steps : Field := ⟨"steps", "the number of inputs of the run, or the most s
 def trigger : Field := ⟨"trigger", "for a response, the waiting trigger whose deadline the step lets go, moves later or passes"⟩
 def written : Field := ⟨"file", "the trace file written, under the directory given"⟩
 def depth : Field := ⟨"depth", "the number of inputs of the run searched when the solver gave up"⟩
-def limit : Field := ⟨"limit", "why there is no verdict: a construct the encoding has no terms for, verify running out of tries, or a solver model Lean cannot read or replay"⟩
-def tries : Field := ⟨"tries", "for a trace, the most tries verify makes to bind its names to the spec's ids before it gives up, a fixed number"⟩
+def gap : Field := ⟨"gap", "what the encoding is not exact for: a construct of the spec it has no terms for, or a solver model Lean cannot read or replay"⟩
+def tries : Field := ⟨"tries", s!"the most tries verify makes to bind a trace's names to the spec's ids, a fixed number: {Trace.tryLimit}"⟩
 def name : Field := ⟨"name", "the kind explained"⟩
 def place : Field := ⟨"where", "where the number is written, as the message says it: the service, machine or response, the model and the scope's service, or the model alone for its resource limit"⟩
 def numberName : Field := ⟨"name", "the name the DSL gives the number, with the entry's place from 1 for a list's entry, as waits[2]"⟩
@@ -257,8 +258,8 @@ def ExploreKind.explanation : ExploreKind → Explanation
 
 def UndecidedKind.explanation : UndecidedKind → Explanation
   | .unknown => ⟨docOf% UndecidedKind.unknown, .notAVerdict, questionFields ++ [depth, cause, scope]⟩
-  | .limit => ⟨docOf% UndecidedKind.limit, .theorems [`Tazuna.Trace.replayAt_iff],
-    questionFields ++ [trace, line, Field.limit, tries]⟩
+  | .unencodable => ⟨docOf% UndecidedKind.unencodable, .notAVerdict, questionFields ++ [Field.gap]⟩
+  | .tryLimit => ⟨docOf% UndecidedKind.tryLimit, .theorems [`Tazuna.Trace.replayAt_iff], [trace, line, tries]⟩
 
 namespace Kind
 

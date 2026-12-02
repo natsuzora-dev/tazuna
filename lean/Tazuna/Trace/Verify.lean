@@ -83,24 +83,25 @@ inductive Verdict where
   | refused (line : Nat) (why : NotEnabled)
   | invalid (line : Nat) (why : Unread)
   | fault (line : Nat) (f : Fault)
-  /-- Verify made `tryCap` tries, reaching the in line at `line`, and no binding read every window. -/
-  | limit (line : Nat)
+  /-- Verify made `tryLimit` tries, reaching the in line at `line`, and no binding read every window. -/
+  | tryLimit (line : Nat)
 
 /-- Whether the verdict ends the search: passed, or out of tries. -/
 def Verdict.settled : Verdict → Bool
-  | .passed | .limit _ => true
+  | .passed | .tryLimit _ => true
   | .differs .. | .refused .. | .invalid .. | .fault .. => false
 
 def Verdict.line : Verdict → Nat
   | .passed => 0
-  | .differs n .. | .refused n _ | .invalid n _ | .fault n _ | .limit n => n
+  | .differs n .. | .refused n _ | .invalid n _ | .fault n _ | .tryLimit n => n
 
 /-- Of two failed bindings, the one that got further, the first on a tie. -/
 def Verdict.further (v v' : Verdict) : Verdict := if v.line < v'.line then v' else v
 
-/-- How many tries verify makes for a trace before it answers Undecided.limit (`readFrom`). A try decides a key of an
-undecided block one way, where a line needs it decided. docs/guarantees.md (Limits) names the number. -/
-def tryCap : Nat := 100000
+/-- How many tries verify makes for a trace before it answers Undecided.tryLimit (`readFrom`). A try decides a key of an
+undecided block one way, where a line needs it decided. docs/guarantees.md (Limits) quotes the number, and
+scripts/check-doc-names checks the quote. -/
+def tryLimit : Nat := 100000
 
 variable (T : List TypeDecl) (v : ServiceV)
 
@@ -425,7 +426,7 @@ when all fail, the failure that got furthest, or `empty` if there is none. -/
 def tryAll {α : Type} (n : Nat) (empty : Verdict) (fuel : Nat) (f : Nat → α → Verdict × Nat) : List α → Verdict × Nat
   | [] => (empty, fuel)
   | a :: as =>
-    if fuel = 0 then (.limit n, 0) else
+    if fuel = 0 then (.tryLimit n, 0) else
     let r₁ := f (fuel - 1) a
     if r₁.1.settled then r₁ else
     match as with
@@ -1176,7 +1177,7 @@ def readFrom (fuel : Nat) (s : State v) (C : Cands) : List (Nat × Line) → Ver
   | (n, l) :: more =>
     match _h : C.undecidedIn l.inNames with
     | some (nm, b) =>
-      tryAll n (.limit n) fuel (fun fuel (k : { k // k ∈ b.1 }) => readFrom fuel s (C.narrow k nm) ((n, l) :: more))
+      tryAll n (.tryLimit n) fuel (fun fuel (k : { k // k ∈ b.1 }) => readFrom fuel s (C.narrow k nm) ((n, l) :: more))
         b.1.attach
     | none =>
       match stepIn T v s C.bind n l with
@@ -1227,7 +1228,7 @@ trace may write its implementation's own clock values: the initial state holds n
 on states and inputs whose instants all move alike moves its result's alike (`step_shift`). A trace that reads from
 the initial state at time 0, as every trace tazuna writes does, reads from its origin too (`reads_origin`). -/
 def replayAt (lines : List (Nat × Line)) : Verdict :=
-  (readFrom T v tryCap { State.init v with now := origin lines } {} lines).1
+  (readFrom T v tryLimit { State.init v with now := origin lines } {} lines).1
 
 section
 variable (T : List TypeDecl) (v : ServiceV)
@@ -1543,20 +1544,20 @@ theorem readFrom_complete {I : State v → Prop}
         (fun x hx => (hnames₁ x).2 (.inr hx)) hsame' fuel
 
 /-- Verify's oracle comparison from a state `s0`, for a service whose reachable states keep an invariant `I` under
-which every step's out lines carry values of comparable types: unless it runs out of tries (`tryCap`), it reads a
+which every step's out lines carry values of comparable types: unless it runs out of tries (`tryLimit`), it reads a
 trace as passed exactly when some binding reads it. -/
 theorem readFrom_iff_of {I : State v → Prop}
     (hI : ∀ s x, I s → I (step T v s x).state ∧ OutReadable v (step T v s x)) {s0 : State v} (h0 : I s0)
-    (lines : List (Nat × Line)) (h : ∀ k, (readFrom T v tryCap s0 {} lines).1 ≠ .limit k) :
-    (readFrom T v tryCap s0 {} lines).1 = .passed ↔ Reads T v s0 {} lines := by
+    (lines : List (Nat × Line)) (h : ∀ k, (readFrom T v tryLimit s0 {} lines).1 ≠ .tryLimit k) :
+    (readFrom T v tryLimit s0 {} lines).1 = .passed ↔ Reads T v s0 {} lines := by
   have hok : Cands.Ok {} := ⟨by simp [Cands.keys], by simp [Cands.names], by simp, by simp⟩
   have hag : ∀ β, Agrees {} β {} := fun β => ⟨by simp [Cands.keys], by simp [Cands.keys]⟩
   refine ⟨fun hp => ?_, fun hr => ?_⟩
   · obtain ⟨β, -, hr⟩ := readFrom_sound hI lines _ _ h0 _ hok hp
     exact hr {} (hag β)
-  · have := readFrom_complete T v hI hr h0 {} default hok (fun _ h => by simp at h) (hag _) tryCap
+  · have := readFrom_complete T v hI hr h0 {} default hok (fun _ h => by simp at h) (hag _) tryLimit
     revert this h
-    cases (readFrom T v tryCap s0 {} lines).1 <;> simp [Verdict.settled]
+    cases (readFrom T v tryLimit s0 {} lines).1 <;> simp [Verdict.settled]
 
 end
 
