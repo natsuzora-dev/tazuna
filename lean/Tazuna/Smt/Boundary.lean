@@ -52,16 +52,14 @@ theorem datatype_isSome_iff (L : Layout) (t : Ty) (n : Nat) : (L.datatype? (t, n
   | bag t | list t => simp only [datatype?, DtCond]; cases L.srt? (.tuple [Ty.bool, t]) <;> simp
   | table k w => simp only [datatype?, DtCond]; cases L.srt? (.tuple [Ty.bool, k, w]) <;> simp
   | dsl k a =>
-    match k, a with
-    | .effect, [e] =>
+    cases k <;> try (simp [datatype?, DtCond]; done)
+    match a with
+    | [e] =>
       simp only [datatype?, DtCond]
       split
       · rename_i h; simp [h]
       · rw [← mapM_mapM_isSome]; cases (L.effectFields e).mapM (fun fs : List Ty => fs.mapM L.srt?) <;> simp
-    | .effect, [] | .effect, _ :: _ :: _ | .spec, _ | .service, _ | .command, _ | .query, _ | .machine, _
-    | .reaction, _ | .external, _ | .externalCommand, _ | .externalQuery, _ | .source, _ | .declared, _ | .inputKind, _ | .explore, _
-    | .subscription, _ | .firing, _ | .anyService, _ | .anyMachine, _ | .timers, _ | .model, _ | .scope, _ | .values, _ | .domain, _ | .budget, _ | .tableBound, _ | .response, _ | .scenario, _ | .step, _ | .requester, _
-    | .closure, _ | .effectClosure, _ | .fresh, _ => simp [datatype?, DtCond]
+    | [] | _ :: _ :: _ => simp [datatype?, DtCond]
   | int | span | str | bool | point _ | fn | param => simp [datatype?, DtCond]
 
 theorem dtCond_le {L L' : Layout} (h : Le L L') : (t : Ty) → L.DtCond t → L'.DtCond t
@@ -107,13 +105,12 @@ theorem addTyWith_srt
   cases t with
   | tuple | adt _ _ _ | id | list | bag | table => exact srt_of_find _ ht (find?_push _ _ _)
   | dsl k a =>
-    match k, a with
-    | .effect, [e] => exact srt_of_find _ ht (hdsl L e hok)
-    | .fresh, _ => rfl
-    | .effect, [] | .effect, _ :: _ :: _ | .spec, _ | .service, _ | .command, _ | .query, _ | .machine, _
-    | .reaction, _ | .external, _ | .externalCommand, _ | .externalQuery, _ | .source, _ | .declared, _ | .inputKind, _ | .explore, _
-    | .subscription, _ | .firing, _ | .anyService, _ | .anyMachine, _ | .timers, _ | .model, _ | .scope, _ | .values, _ | .domain, _ | .budget, _ | .tableBound, _ | .response, _ | .scenario, _ | .step, _ | .requester, _
-    | .closure, _ | .effectClosure, _ => simp [Ty.sorted] at ht
+    cases k <;> try (simp [Ty.sorted] at ht; done)
+    case fresh => rfl
+    case effect =>
+      match a with
+      | [e] => exact srt_of_find _ ht (hdsl L e hok)
+      | [] | _ :: _ :: _ => simp [Ty.sorted] at ht
   | int | span | str | bool | point _ => rfl
   | fn | param => simp [Ty.sorted] at ht
 
@@ -323,13 +320,12 @@ theorem srt_of_has : (t : Ty) → L.Has t → t.sorted = true → (L.srt? t).isS
   | .int, _, _ | .str, _, _ | .point _, _, _ | .span, _, _ | .bool, _, _ => rfl
   | .fn _ _, _, hs | .param _, _, hs => by simp [Ty.sorted] at hs
   | .dsl k a, hh, hs => by
-    match k, a with
-    | .effect, [e] => exact Layout.srt_of_find _ hs hh.2
-    | .fresh, _ => rfl
-    | .effect, [] | .effect, _ :: _ :: _ | .spec, _ | .service, _ | .command, _ | .query, _ | .machine, _
-    | .reaction, _ | .external, _ | .externalCommand, _ | .externalQuery, _ | .source, _ | .declared, _ | .inputKind, _ | .explore, _
-    | .subscription, _ | .firing, _ | .anyService, _ | .anyMachine, _ | .timers, _ | .model, _ | .scope, _ | .values, _ | .domain, _ | .budget, _ | .tableBound, _ | .response, _ | .scenario, _ | .step, _ | .requester, _
-    | .closure, _ | .effectClosure, _ => simp [Ty.sorted] at hs
+    cases k <;> try (simp [Ty.sorted] at hs; done)
+    case fresh => rfl
+    case effect =>
+      match a, hh with
+      | [e], hh => exact Layout.srt_of_find _ hs hh.2
+      | [], _ | _ :: _ :: _, _ => simp [Ty.sorted] at hs
 
 /-- A lookup that fails with `lacks t` is no layout gap where the layout has `t`'s datatypes whenever it has a sort and the lookup
 finds them. -/

@@ -481,24 +481,25 @@ theorem ok_true : (t : Ty) → (x : t.den) → Ok i (fun _ => True) t x
   | .adt _ _ vs, x => ⟨fun _ => trivial, okAlts_true vs x⟩
   | .fn _ r, f => fun xs _ => ok_true r (f xs)
   | .dsl k a, x => by
-    match k, a, x with
-    | .closure, [t], f => exact ok_true t _
-    | .effect, [e], x =>
-      match x with
-      | .request _ => trivial
-      | .own (.command ..) | .own (.query ..) => exact fun _ _ z _ => ok_true e z
-    | .effectClosure, [.fn _ r], _ => exact fun _ _ => ok_true r _
-    | .spec, _, _ | .service, _, _ | .command, _, _ | .query, _, _ | .machine, _, _
-    | .reaction, _, _ | .external, _, _ | .externalCommand, _, _ | .externalQuery, _, _
-    | .source, _, _ | .declared, _, _ | .inputKind, _, _ | .explore, _, _ | .subscription, _, _ | .firing, _, _ | .anyService, _, _ | .anyMachine, _, _ | .timers, _, _ | .model, _, _ | .scope, _, _ | .values, _, _ | .domain, _, _ | .budget, _, _
-    | .tableBound, _, _ | .response, _, _ | .scenario, _, _ | .step, _, _ | .requester, _, _ | .fresh, _, _ => trivial
-    | .closure, [], _ | .closure, _ :: _ :: _, _ | .effect, [], _ | .effect, _ :: _ :: _, _
-    | .effectClosure, [], _ => trivial
-    | .effectClosure, _ :: _ :: _, _ => simp [Ok]
-    | .effectClosure, [.int], _ | .effectClosure, [.str], _ | .effectClosure, [.list _], _
-    | .effectClosure, [.tuple _], _ | .effectClosure, [.adt ..], _ | .effectClosure, [.param _], _
-    | .effectClosure, [.bag _], _ | .effectClosure, [.table ..], _ | .effectClosure, [.point _], _
-    | .effectClosure, [.id], _ | .effectClosure, [.dsl ..], _ | .effectClosure, [.span], _ | .effectClosure, [.bool], _ => trivial
+    cases k <;> try trivial
+    case closure =>
+      match a, x with
+      | [t], f => exact ok_true t _
+      | [], _ | _ :: _ :: _, _ => trivial
+    case effect =>
+      match a, x with
+      | [_], .request _ => trivial
+      | [e], .own (.command ..) | [e], .own (.query ..) => exact fun _ _ z _ => ok_true e z
+      | [], _ | _ :: _ :: _, _ => trivial
+    case effectClosure =>
+      match a, x with
+      | [.fn _ r], _ => exact fun _ _ => ok_true r _
+      | [], _ => trivial
+      | _ :: _ :: _, _ => simp [Ok]
+      | [.int], _ | [.str], _ | [.list _], _
+      | [.tuple _], _ | [.adt ..], _ | [.param _], _
+      | [.bag _], _ | [.table ..], _ | [.point _], _
+      | [.id], _ | [.dsl ..], _ | [.span], _ | [.bool], _ => trivial
 theorem oks_true : (ts : List Ty) → (xs : Ty.dens ts) → Oks i (fun _ => True) ts xs
   | [], _ => trivial
   | t :: ts, (x, xs) => ⟨ok_true t x, oks_true ts xs⟩

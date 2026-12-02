@@ -90,28 +90,31 @@ theorem ok_free : (t : Ty) → t.mentions i = false → (x : t.den) → Ok i okV
     exact fun xs _ => ok_free r h.2 (f xs)
   | .dsl k a, h, x => by
     simp only [Ty.mentions] at h
-    match k, a, h, x with
-    | .closure, [t], h, f => exact ok_free t (by simpa [Ty.mentionsL] using h) _
-    | .effect, [e], h, x =>
-      have he : e.mentions i = false := by simpa [Ty.mentionsL] using h
-      match x with
-      | .request _ => trivial
-      | .own (.command ..) | .own (.query ..) => exact fun _ _ z _ => ok_free e he z
-    | .effectClosure, [.fn ps r], h, f =>
-      have hr : r.mentions i = false := by
-        simp only [Ty.mentionsL, Ty.mentions, Bool.or_eq_false_iff] at h; exact h.1.2
-      exact fun xs _ => ok_free r hr _
-    | .spec, _, _, _ | .service, _, _, _ | .command, _, _, _ | .query, _, _, _ | .machine, _, _, _
-    | .reaction, _, _, _ | .external, _, _, _ | .externalCommand, _, _, _ | .externalQuery, _, _, _
-    | .source, _, _, _ | .declared, _, _, _ | .inputKind, _, _, _ | .explore, _, _, _ | .subscription, _, _, _ | .firing, _, _, _ | .anyService, _, _, _ | .anyMachine, _, _, _ | .timers, _, _, _ | .model, _, _, _ | .scope, _, _, _ | .values, _, _, _ | .domain, _, _, _ | .budget, _, _, _ | .tableBound, _, _, _
-    | .response, _, _, _ | .scenario, _, _, _ | .step, _, _, _ | .requester, _, _, _ | .fresh, _, _, _ => trivial
-    | .closure, [], _, _ | .closure, _ :: _ :: _, _, _ | .effect, [], _, _ | .effect, _ :: _ :: _, _, _
-    | .effectClosure, [], _, _ => trivial
-    | .effectClosure, _ :: _ :: _, _, _ => simp [Ok]
-    | .effectClosure, [.int], _, _ | .effectClosure, [.str], _, _ | .effectClosure, [.list _], _, _
-    | .effectClosure, [.tuple _], _, _ | .effectClosure, [.adt ..], _, _ | .effectClosure, [.param _], _, _
-    | .effectClosure, [.bag _], _, _ | .effectClosure, [.table ..], _, _ | .effectClosure, [.point _], _, _
-    | .effectClosure, [.id], _, _ | .effectClosure, [.dsl ..], _, _ | .effectClosure, [.span], _, _ | .effectClosure, [.bool], _, _ => trivial
+    cases k <;> try trivial
+    case closure =>
+      match a, h, x with
+      | [t], h, f => exact ok_free t (by simpa [Ty.mentionsL] using h) _
+      | [], _, _ | _ :: _ :: _, _, _ => trivial
+    case effect =>
+      match a, h, x with
+      | [e], h, x =>
+        have he : e.mentions i = false := by simpa [Ty.mentionsL] using h
+        match x with
+        | .request _ => trivial
+        | .own (.command ..) | .own (.query ..) => exact fun _ _ z _ => ok_free e he z
+      | [], _, _ | _ :: _ :: _, _, _ => trivial
+    case effectClosure =>
+      match a, h, x with
+      | [.fn ps r], h, f =>
+        have hr : r.mentions i = false := by
+          simp only [Ty.mentionsL, Ty.mentions, Bool.or_eq_false_iff] at h; exact h.1.2
+        exact fun xs _ => ok_free r hr _
+      | [], _, _ => trivial
+      | _ :: _ :: _, _, _ => simp [Ok]
+      | [.int], _, _ | [.str], _, _ | [.list _], _, _
+      | [.tuple _], _, _ | [.adt ..], _, _ | [.param _], _, _
+      | [.bag _], _, _ | [.table ..], _, _ | [.point _], _, _
+      | [.id], _, _ | [.dsl ..], _, _ | [.span], _, _ | [.bool], _, _ => trivial
 theorem oks_free : (ts : List Ty) → Ty.mentionsL i ts = false → (xs : Ty.dens ts) → Oks i okV ts xs
   | [], _, _ => trivial
   | t :: ts, h, (x, xs) => by

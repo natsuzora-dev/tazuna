@@ -295,28 +295,25 @@ theorem mapM_defaultWith (dsl : Dsl → List Ty → Option Term) : (fs : List Ty
 theorem defaultT_isSome (hL : SortedLayout L) {t : Ty} (h : L.Has t) (hs : t.sorted = true) : (defaultT L t).isSome = true := by
   refine defaultWith_isSome (fx := true) ?_ t h hs (by simp)
   intro k a hks _ hD
-  match k, a, hks, hD with
-  | .effect, [e], _, ⟨hfs, hf⟩ =>
-    obtain ⟨⟨d, n⟩, hd⟩ := Option.isSome_iff_exists.1 hf
-    simp only [effectDefault, hd]
-    cases hh : (L.effectFields e).head? with
-    | none => rfl
-    | some fs =>
-      obtain ⟨hso, hda⟩ := effectFields_sorted hL (List.mem_of_mem_head? hh)
-      have hd' := defaultsWith_isSome (D := fun _ _ => True) (fx := false)
-        (dsl := freshDefault) (fun k a _ hx _ => by
-          obtain rfl := sorted_dsl_data (hx rfl); rfl) fs (hasWiths_of_head? hfs hh) hso
-          (fun _ => by simpa [Ty.isData] using hda)
-      rw [← mapM_defaultWith] at hd'
-      obtain ⟨ys, hys⟩ := Option.isSome_iff_exists.1 hd'
-      simp [hys]
-  | .fresh, _, _, _ => rfl
-  | .effect, [], hks, _ | .effect, _ :: _ :: _, hks, _ => simp [Ty.sorted] at hks
-  | .spec, _, hks, _ | .service, _, hks, _ | .command, _, hks, _ | .query, _, hks, _ | .machine, _, hks, _
-  | .reaction, _, hks, _ | .external, _, hks, _ | .externalCommand, _, hks, _ | .externalQuery, _, hks, _
-  | .source, _, hks, _ | .declared, _, hks, _ | .inputKind, _, hks, _ | .explore, _, hks, _ | .subscription, _, hks, _ | .firing, _, hks, _ | .anyService, _, hks, _ | .anyMachine, _, hks, _ | .timers, _, hks, _ | .model, _, hks, _ | .scope, _, hks, _ | .values, _, hks, _ | .domain, _, hks, _ | .budget, _, hks, _ | .tableBound, _, hks, _
-  | .response, _, hks, _ | .scenario, _, hks, _ | .step, _, hks, _ | .requester, _, hks, _ | .closure, _, hks, _
-  | .effectClosure, _, hks, _ => simp [Ty.sorted] at hks
+  cases k <;> try (simp [Ty.sorted] at hks; done)
+  case fresh => rfl
+  case effect =>
+    match a, hks, hD with
+    | [e], _, ⟨hfs, hf⟩ =>
+      obtain ⟨⟨d, n⟩, hd⟩ := Option.isSome_iff_exists.1 hf
+      simp only [effectDefault, hd]
+      cases hh : (L.effectFields e).head? with
+      | none => rfl
+      | some fs =>
+        obtain ⟨hso, hda⟩ := effectFields_sorted hL (List.mem_of_mem_head? hh)
+        have hd' := defaultsWith_isSome (D := fun _ _ => True) (fx := false)
+          (dsl := freshDefault) (fun k a _ hx _ => by
+            obtain rfl := sorted_dsl_data (hx rfl); rfl) fs (hasWiths_of_head? hfs hh) hso
+            (fun _ => by simpa [Ty.isData] using hda)
+        rw [← mapM_defaultWith] at hd'
+        obtain ⟨ys, hys⟩ := Option.isSome_iff_exists.1 hd'
+        simp [hys]
+    | [], hks, _ | _ :: _ :: _, hks, _ => simp [Ty.sorted] at hks
 
 end
 
