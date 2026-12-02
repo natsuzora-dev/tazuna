@@ -47,7 +47,7 @@ def opaqueTypes : List OpaqueType :=
       fun | [] => some (.point .day) | _ => none⟩,
     ⟨.duration, "Duration", [], "A length of time, to the millisecond. Only `milliseconds`, `seconds`, `minutes` and `hours` make one from a number, so every length a spec writes names its unit; `add` sums two.",
       fun | [] => some .span | _ => none⟩,
-    ⟨.instant, "Instant", [], "A point in time, to the millisecond. No spec can write one: it comes from a context's `now`, from an input, or from moving another by a duration, so what a spec means does not change when every instant moves by the same amount.",
+    ⟨.instant, "Instant", [], "A point in time, to the millisecond. No spec can write one: it comes from a context's `now`, from an input, or from moving another by a duration.",
       fun | [] => some (.point .ms) | _ => none⟩,
     ⟨.tazuna, "Id", [], "An identifier a step makes fresh, or one from outside the service; ids compare with `==` only. Where tazuna needs an order (machine keys), fresh ids come in the order they were made, by step and then label, before outside ids, which come by name.",
       fun | [] => some .id | _ => none⟩ ] ++
@@ -90,7 +90,11 @@ def applied (n : String) (args : List String) : String :=
 def preludeDocs : List (String × String) :=
   [ ("tazuna.Origin", "Who runs a command or query: `Outside(caller)` for a request line from outside, whose `caller` is the value the line names, or `Own` for the service itself, through a machine's or reaction's `send_command` or `send_query`. A `callers` list holds origins, and `ctx.caller` is the one that ran."),
     ("tazuna.ApplyContext", "What `apply` sees: the records before the event, and the time of the step that applies it."),
-    ("tazuna.Timer", "A timer an instance waits for: a clock line at or after `at` that names the instance enters the state `enter`."),
+    ("tazuna.CommandContext", "What `decide` and `ensures` see: the records before the command's events, its caller and input, the time of the step that runs it, own commands included, and the source of the ids it makes fresh."),
+    ("tazuna.QueryContext", "What `resolve` sees: the records, its caller and input, and the time of the step that runs it."),
+    ("tazuna.MachineContext", "What a machine's functions see of one instance: the records, its key and state, and the time of the step. `on` and `effect` see the records after the event is applied; `invariants` see them once the step's cascade ends."),
+    ("tazuna.ReactionContext", "What `react` sees: the records after the event is applied, and the time of the step."),
+    ("tazuna.Timer", "A timer an instance waits for: a clock line at or after `at` that names the instance fires it, one timer per clock line, and the instance enters the state `enter`. A timer whose `at` has passed stays due until a clock line names its instance."),
     ("tazuna.TimerContext", "What `due` sees of one instance: its key and state and the records, but no time, so a timer it gives cannot move on with the clock."),
     ("tazuna.Never", "A type with no values. As a command's rejection type it says the command never rejects: `decide` can return no `Error`, and no rejected outcome exists to reach.") ]
 
@@ -234,7 +238,7 @@ def sig : Prim → PrimSig :=
       ret := .dsl .spec [] }
   | .service =>
     { name := "service",
-      doc := "A service. `apply` folds an event into the records: events are the only writes, so a time the records keep, such as a deadline, is written there from `ctx.now`. The service owns the commands, queries and sources it declares, and its scenarios run from `init` at time 0. `cascade` is the most internal steps one input may take: an input that needs more faults, in every command.",
+      doc := "A service. `apply` folds an event into the records: events are the only writes, so a time the records keep, such as a deadline, is written there from `ctx.now`. The service owns the commands, queries and sources it declares, and its scenarios run from `init` at time 0. `cascade` is the most own commands and queries one step may run, each started by a `send_command` or `send_query` effect, the same bound for every input; a step that runs more faults with `Fault.cascadeLimit`. Once the step's cascade ends, `invariants` and every machine instance's are checked, and a broken rule faults the step with `Fault.invariant`. A step that faults leaves the state as it was.",
       tvars := ["records", "event", "caller"], dataArgs := true, needsEq := [2],
       params := [l "name" .str, l "init" a, l "apply" (kept (.fn [.applyContext a, b] a)),
         l "subscribes" (.list (.dsl .subscription [b])), l "declares" (.list (.dsl .declared [a, b, param 2])),
@@ -250,7 +254,7 @@ def sig : Prim → PrimSig :=
       params := [p "service" (.dsl .service [a])], ret := .dsl .anyService [] }
   | .command =>
     { name := "command",
-      doc := "A command, named by a string literal: an origin `callers` does not list or input breaking `accepts` makes it Invalid; `decide` accepts with events or rejects. `callers` lists `Outside` for each outside caller that may send it and `Own` when the service sends it itself; check rejects an empty list, `Own` with no `send_command` of it, and a `send_command` of it without `Own`. The service that lists it owns it.",
+      doc := "A command, named by a string literal: an origin `callers` does not list or input breaking `accepts` makes it Invalid; `decide` accepts with events or rejects. An Invalid request from outside gets an answer that says why and changes nothing; an Invalid own command faults the step with `Fault.invalidEffect`. `ensures` is checked only when `decide` accepts, on the records right after the command's events are applied and before the own commands and queries they start run; a broken rule faults the step with `Fault.ensures`. `callers` lists `Outside` for each outside caller that may send it and `Own` when the service sends it itself; check rejects an empty list, `Own` with no `send_command` of it, and a `send_command` of it without `Own`. The service that lists it owns it.",
       tvars := ["records", "event", "caller", "input", "rejection"], dataArgs := true, needsEq := [2],
       params := [l "name" .str, l "callers" (.list (.origin (param 2))), l "accepts" (kept (.fn [param 3] Ty.rules)),
         l "decide" (kept (.fn [.commandContext a (param 2) (param 3)] (.result (.list b) (param 4)))),
@@ -264,7 +268,7 @@ def sig : Prim → PrimSig :=
       ret := .dsl .query [a, b, param 2, param 3] }
   | .machine =>
     { name := "machine",
-      doc := "A machine: one instance per key in `instances`, starting at `initial` when its key appears; `on` reacts to each event with `Stay` or `Enter`. `timers` says whether instances wait for timers: `no_timers()`, or `timers(due:, firing:)`, whose `due` gives the timer an instance waits for, read off its state and the records: a clock line at or after the timer's `at` that names the instance enters its state, one timer per clock line. Each entry into a state, the start included, runs `effect` once, and the effects it returns start in list order; `Stay` runs nothing, and `Enter` of the current state runs it again. The engine runs a machine's instances in a fixed order of their keys, which no outcome may depend on (`prove`'s commute lines check it); the solver must encode that order, so the key type is Int, String, Date, Id, Bool, an enumeration, or a tuple or one-variant record of these (`Illegal.machineKey`).",
+      doc := "A machine: after each event a step applies, the keys `instances` gives, each once, are its live instances. A key that appears starts an instance at `initial`, and so does a key that comes back after it left; every other live instance reacts to the event with `on`, `Stay` or `Enter`. A timer's firing applies no event, so it runs no `on`. `timers` says whether instances wait for timers: `no_timers()` or `timers(due:, firing:)`. Each entry into a state, the start and a timer's firing included, runs `effect` once, and the effects it returns start in list order; `Stay` runs nothing, and `Enter` of the current state runs it again. `invariants` hold for every live instance, checked with the service's. The engine runs a machine's instances in a fixed order of their keys, which no outcome may depend on (`prove`'s commute lines check it); the solver must encode that order, so the key type is Int, String, Date, Id, Bool, an enumeration, or a tuple or one-variant record of these, and check reports any other as `Illegal.machineKey`.",
       tvars := ["records", "event", "key", "state"], dataArgs := true, needsEq := [2],
       params := [l "name" .str, l "instances" (kept (.fn [a] (.bag (param 2)))), l "initial" (param 3),
         l "on" (kept (.fn [.machineContext a (param 2) (param 3), b] (.next (param 3)))),
@@ -279,7 +283,7 @@ def sig : Prim → PrimSig :=
       params := [p "machine" (.dsl .machine [a, b, param 2, param 3])], ret := .dsl .anyMachine [a, b] }
   | .timers =>
     { name := "timers",
-      doc := "A machine's instances wait for timers: `due` gives the timer an instance waits for, read off its state and the records, and `firing` states how late after its deadline the timer fires (`late_by_at_most` or `no_bound`): no real scheduler fires on time, so the spec says what its implementation meets. `due` sees no time, so a deadline is a time the records keep, which `apply` writes.",
+      doc := "A machine's instances wait for timers: `due` gives the `Timer` an instance waits for, read off its state and the records, and `firing` states how late after its deadline the timer fires (`late_by_at_most` or `no_bound`): no real scheduler fires on time, so the spec says what its implementation meets. `due` sees no time, so a deadline is a time the records keep, which `apply` writes.",
       tvars := ["key", "state", "records"], dataArgs := true,
       params := [l "due" (kept (.fn [.timerContext (param 2) a b] (.option (.timer b)))), l "firing" (.dsl .firing [])],
       ret := .dsl .timers [param 2, a, b] }
@@ -290,14 +294,14 @@ def sig : Prim → PrimSig :=
       params := [], ret := .dsl .timers [param 2, a, b] }
   | .lateByAtMost =>
     { name := "late_by_at_most",
-      doc := "A machine's timers each fire at most `bound` after their deadline: no clock line moves time past a waiting timer's deadline plus `bound` without firing it, and a clock line that keeps the time may still fire it. prove, explore and search judge every target on runs that keep the bound, and verify reads a log that breaks it as differing from the spec.",
+      doc := "A machine's timers each fire at most `bound` after their deadline: no clock line moves time past a waiting timer's deadline plus `bound` without firing it, and a clock line that keeps the time may still fire it. Every verdict of prove, explore and search speaks only of runs that keep the bound, and verify reads a log that breaks it as differing from the spec.",
       tvars := [], params := [l "bound" .span], ret := .dsl .firing [] }
   | .noBound =>
     { name := "no_bound",
       doc := "A machine's timers may fire any time after their deadline: a clock line may move time past a waiting timer's deadline without firing it, so a response or invariant that needs the timer to fire by some time is violated.",
       tvars := [], params := [], ret := .dsl .firing [] }
   | .reaction =>
-    { name := "reaction", doc := "A reaction: effects for each event, without state of its own.",
+    { name := "reaction", doc := "A reaction: effects for each event, without state of its own. `react` runs once for each event a step applies, and the effects it returns start in list order.",
       tvars := ["records", "event"], dataArgs := true,
       params := [l "name" .str, l "react" (keptEffects (.fn [.reactionContext a, b] (.list (.dsl .effect [b]))))],
       ret := .dsl .reaction [a, b] }
@@ -346,27 +350,27 @@ def sig : Prim → PrimSig :=
       ret := .dsl .declared [Ty.nil, Ty.nil, Ty.nil] }
   | .requestCommand =>
     { name := "request_command",
-      doc := "An effect: the request to an external's command, and the events its answer becomes.",
+      doc := "An effect: the request to an external's command, and the events its answer becomes. The request waits as pending until an answer names it, at any later step, in any order among the pending requests, or never; the answer's step applies the events `on_answer` gives, and their cascade follows.",
       tvars := ["event", "input", "output", "rejection"], dataArgs := true,
       params := [l "command" (.dsl .externalCommand [b, param 2, param 3]), l "input" b,
         l "on_answer" (kept (.fn [.result (param 2) (param 3)] (.list a)))],
       ret := .dsl .effect [a] }
   | .requestQuery =>
     { name := "request_query",
-      doc := "An effect: the request to an external's query, and the events its answer becomes. An answer that breaks the query's `ensures` is refused, and the request stays pending.",
+      doc := "An effect: the request to an external's query, and the events its answer becomes. It waits for its answer as `request_command`'s does. An answer that breaks the query's `ensures` is refused, and the request stays pending.",
       tvars := ["event", "input", "output"], dataArgs := true,
       params := [l "query" (.dsl .externalQuery [b, param 2]), l "input" b,
         l "on_answer" (kept (.fn [param 2] (.list a)))],
       ret := .dsl .effect [a] }
   | .sendCommand =>
     { name := "send_command",
-      doc := "An effect: the service runs its own command within the same step, as `Own`; `on_answer` gets Ok(Nil) once the command's events are applied, or its rejection.",
+      doc := "An effect: the service runs its own command within the same step, as `Own`, as one of the step's cascade; `on_answer` gets Ok(Nil) once the command's events are applied, or its rejection, and the step applies the events it gives.",
       tvars := ["records", "event", "caller", "input", "rejection"], dataArgs := true,
       params := [l "command" (.dsl .command [a, b, param 2, param 3, param 4]),
         l "input" (param 3), l "on_answer" (kept (.fn [.result Ty.nil (param 4)] (.list b)))],
       ret := .dsl .effect [b] }
   | .sendQuery =>
-    { name := "send_query", doc := "An effect: the service runs its own query within the same step, as `Own`.",
+    { name := "send_query", doc := "An effect: the service runs its own query within the same step, as `Own`, as one of the step's cascade, and applies the events `on_answer` makes of the answer.",
       tvars := ["records", "event", "caller", "input", "output"], dataArgs := true,
       params := [l "query" (.dsl .query [a, param 2, param 3, param 4]),
         l "input" (param 3), l "on_answer" (kept (.fn [param 4] (.list b)))],
@@ -377,26 +381,26 @@ def sig : Prim → PrimSig :=
       params := [l "to" (.dsl .source [b]), l "wrap" (kept (.fn [b] a))], ret := .dsl .subscription [a] }
   | .model =>
     { name := "model",
-      doc := "A model: the scope prove, explore and search check each service of the root module's `spec()` in, and the solver's resource limit per question, z3's deterministic `rlimit`, with which one z3 build decides the same answers on every machine. A model function is a function of the root module that takes nothing and returns a `Model`; `--model <name>` picks one, and with a single one it is the one. Each line whose verdict rests on the scope names the model and the values it rests on. `budgets` bounds measures of what a run spends, each at most once: prove, explore and search print one Budget line for each measure they take (`questions`, `script_bytes`, `largest_script_bytes` and `undecided`; explore and search also `states` and `transitions`), and a measure over its budget fails the run. An empty list sets none.",
+      doc := "A model: the scope prove, explore and search check each service of the root module's `spec()` in, and the solver's resource limit per question, z3's deterministic `rlimit`, with which one z3 build decides the same answers on every machine; a question z3 cannot decide within it gets `Undecided.unknown`. A model function is a function of the root module that takes nothing and returns a `Model`; `--model <name>` picks one, and with a single one it is the one. Each line whose verdict rests on the scope names the model and the values it rests on. `budgets` bounds measures of what a run spends, each at most once: prove, explore and search print one Budget line for each measure they take (`questions`, `script_bytes`, `largest_script_bytes` and `undecided`; explore and search also `states` and `transitions`), and a measure over its budget fails the run. An empty list sets none.",
       tvars := [],
       params := [l "resource_limit" .int, l "budgets" (.list (.dsl .budget [])), l "scopes" (.list (.dsl .scope []))],
       ret := .dsl .model [] }
   | .scope =>
     { name := "scope",
-      doc := "How far prove, explore and search look in `service`: records per table (`tables`, one `table_bound` per table field of the records); items per bag and per table no table bound covers (`others_at_most`), which covers bags in records and values, tables in values, each machine's table of instances, the pending requests, and lists in records, inputs, answers and events; inputs per run that search unrolls (`steps`, at least 1); and what `explore` covers (`explore`). prove and search name each bag and table type a bound gave slots, a machine's table by the machine.",
+      doc := "How far prove, explore and search look in `service`: records per table (`tables`, one `table_bound` per table field of the records); items per bag and per table no table bound covers (`others_at_most`), which covers bags in records and values, tables in values, each machine's table of instances, the pending requests, and lists in records, inputs, answers and events; inputs per run that search unrolls (`steps`, at least 1); and what `explore` covers (`explore`). `tables` and `others_at_most` bound only what prove and search consider: a step that would go past one is neither cut nor a violation, their verdicts speak only of steps that stay within them, and each line that rests on them names every bound a step can go past, a machine's table by the machine. explore runs concrete states and reads only `others_at_most`, as the most items of a list, bag or table in an input it tries.",
       tvars := ["records"], dataArgs := true,
       params := [l "service" (.dsl .service [a]), l "tables" (.list (.dsl .tableBound [a])), l "others_at_most" .int,
         l "steps" .int, l "explore" (.dsl .explore [a])],
       ret := .dsl .scope [] }
   | .explore =>
     { name := "explore",
-      doc := "What `explore` covers in a scope's service: it stops after `depth` inputs or once it keeps `states` states, and tries, wherever a time enters a step, each instant the state holds and the state's time spread by each duration the spec writes and each of `waits`, with the millisecond before and after (a clock line spreads only what the state holds, and moves by each of `waits`), naming no timer or each timer due then, and tries each Int, String and Date field's boundaries and the values of `values` for an input kind's Int, String, Date and Id fields.",
+      doc := "What `explore` covers in a scope's service. It stops after `depth` inputs or once it keeps `states` states; neither fails the run, and each explore line's scope says which stopped it. A time an input carries takes the state's time and each instant the state holds, its timers' deadlines included, each moved forward and back by each duration the spec writes and each of `waits`, with the millisecond before and after. A clock line goes to each instant the state holds, moved so, and to the state's time plus each of `waits`, with the millisecond before and after, naming no timer or each timer due then; so `waits` moves the clock from the state's time to where no instant the state holds lies. An input kind's Int, String, Date and Id fields take the values `values` says.",
       tvars := ["records"], dataArgs := true,
       params := [l "depth" .int, l "states" .int, l "waits" (.list .span), l "values" (.list (.dsl .values [a]))],
       ret := .dsl .explore [a] }
   | .values =>
     { name := "values",
-      doc := "The values `explore` tries for an input of the kind `of` besides its fields' boundaries, one entry per leaf type in `try`: every Int field of the input takes the Ints, every String field the Strings, and every Date field the Dates. A field's boundaries are the values on both sides of each literal the kind's `accepts`, a command's `decide`, or a function they call compares the field with, such as 10 and 11 for `line.quantity <= 10`, so `try` lists no value at a limit the spec writes. A Duration field takes the Ints as milliseconds. An Id field takes the ids the service showed, the outside ids the state holds and those the spec names, and as many others as `outside_ids` says. Each explore line lists every field's values by source under `values`; a kind tries no input that holds a field with no value, nor an outside id the spec does not name without `outside_ids`, and each explore line lists such fields under `untried`.",
+      doc := "The values `explore` tries for an input of the kind `of` besides its fields' boundaries, one entry per leaf type in `try`: every Int field of the input takes the Ints, every String field the Strings, and every Date field the Dates. A field's boundaries are the values on both sides of each literal the kind's `accepts`, a command's `decide`, or a function they call compares the field with, such as 10 and 11 for `line.quantity <= 10`, so `try` lists no value at a limit the spec writes. A Duration field takes the Ints as milliseconds. An Id field takes the ids the service's out lines showed, the outside ids the state holds and those the spec names, and as many others as `outside_ids` says. Each explore line lists every field's values by source under `values`; a kind tries no input that holds a field with no value, nor an outside id the spec does not name without `outside_ids`, and each explore line lists such fields under `untried`.",
       tvars := ["records"], dataArgs := true,
       params := [l "of" (.dsl .inputKind [a]), l "try" (.list (.dsl .domain []))],
       ret := .dsl .values [a] }
@@ -426,11 +430,11 @@ def sig : Prim → PrimSig :=
   | .outsideIds =>
     ⟨"outside_ids", "How many outside ids the spec does not name `values` tries in each Id field, the same ones from every state: explore names them `0`, `1`, and so on, skipping the names the spec gives `outside_id`.", [], [p "count" .int], .dsl .domain [], [], false⟩
   | .budgetQuestions =>
-    ⟨"questions", "A budget: at most this many scripts the run's questions send the solver, an answer the cache keeps counted as sent, so the count is the same from an empty cache and a full one.", [], [l "at_most" .int], .dsl .budget [], [], false⟩
+    ⟨"questions", "A budget: at most this many scripts the run's questions send the solver, prove's included where explore and search run it first, each answer the answer cache keeps counted as sent, so the count is the same from an empty cache and a full one.", [], [l "at_most" .int], .dsl .budget [], [], false⟩
   | .budgetScriptBytes =>
     ⟨"script_bytes", "A budget: at most this many bytes in the scripts `questions` counts, together.", [], [l "at_most" .int], .dsl .budget [], [], false⟩
   | .budgetStates =>
-    ⟨"states", "A budget: at most this many states `explore` keeps, over every service and depth together.", [], [l "at_most" .int], .dsl .budget [], [], false⟩
+    ⟨"states", "A budget: at most this many states `explore` keeps, over every service and depth together. A run over it fails, where a scope's explore `states` only stops explore in that service.", [], [l "at_most" .int], .dsl .budget [], [], false⟩
   | .budgetLargestScriptBytes =>
     ⟨"largest_script_bytes", "A budget: at most this many bytes in the largest one of the scripts `questions` counts.", [], [l "at_most" .int], .dsl .budget [], [], false⟩
   | .budgetTransitions =>
@@ -439,19 +443,19 @@ def sig : Prim → PrimSig :=
     ⟨"undecided", "A budget: at most this many Undecided lines in the run.", [], [l "at_most" .int], .dsl .budget [], [], false⟩
   | .tableBound =>
     { name := "table_bound",
-      doc := "At most this many records in the table field of the records that `table` reads, written `fn(r) { r.field }`, at any time.",
+      doc := "At most this many records in the table field of the records that `table` reads, written `fn(r) { r.field }`, at any time. It bounds what prove and search consider, as `scope` says, and states no rule of the service: a cap the service keeps is a rule in `accepts`, `decide` or `invariants`.",
       tvars := ["records", "k", "v"], dataArgs := true,
       params := [l "table" (kept (.fn [a] (.table b (param 2)))), l "at_most" .int], ret := .dsl .tableBound [a] }
   | .response =>
     { name := "response",
-      doc := "After each event `trigger` satisfying `after`, an event satisfying `then(trigger, event)` within the duration `within`, the deadline included: an answer exactly `within` after the trigger is in time, one a millisecond later is not. A response that does not tie the two ignores `trigger`. `deadline` reads the deadline the records keep for a trigger while it waits for its answer, and none once it waits no more. prove checks each step against it: a trigger the step does not answer has a deadline within `within` after it, a waiting deadline ends or moves later only with its answer, and a clock line passes no waiting deadline. Together these hold the response on runs of any length.",
+      doc := "After each event `trigger` satisfying `after`, an event satisfying `then(trigger, event)` within the duration `within`, the deadline included: an answer exactly `within` after the trigger is in time, one a millisecond later is not. A response that does not tie the two ignores `trigger`. `deadline` reads the deadline the records keep for a trigger while it waits for its answer, and none once it waits no more. An event satisfying `then` in the trigger's own step answers it, so a trigger its step answers needs no deadline, and a response always answered so can give none. prove checks each step against it: a trigger the step does not answer has a deadline within `within` after it, a waiting deadline ends or moves later only with its answer, and a clock line passes no waiting deadline. Together these hold the response on runs of any length.",
       tvars := ["records", "event"], dataArgs := true,
       params := [l "name" .str, l "after" (kept (.fn [b] .bool)), l "then" (kept (.fn [b, b] .bool)), l "within" .span,
         l "deadline" (kept (.fn [a, b] (.option (.point .ms))))],
       ret := .dsl .response [a, b] }
   | .scenario =>
     { name := "scenario",
-      doc := "A scenario of the service that lists it: its steps, at least one, run from the initial records at time 0, and `test` compares the trace with snapshots/<service>/<name>.jsonl.",
+      doc := "A scenario of the service that lists it: its steps, at least one, run from the initial records at time 0, and `test` compares the trace, each step's in line and then its out lines (its answer, the events it applied and the requests it sent), with snapshots/<service>/<name>.jsonl. A step that faults ends the scenario, and `test` prints the fault.",
       tvars := ["records", "event", "caller"], dataArgs := true,
       params := [l "name" .str, l "steps" (.list (.dsl .step [a, b, param 2]))],
       ret := .dsl .scenario [a, b, param 2] }
@@ -474,24 +478,24 @@ def sig : Prim → PrimSig :=
       params := [l "query" (.dsl .query [a, param 2, param 3, param 4]), l "caller" (param 2), l "input" (param 3)],
       ret := .dsl .step [a, b, param 2] }
   | .stepWait =>
-    { name := "step_wait", doc := "A step: time moves on by the duration. No timer fires: `step_timer` fires one. A wait past a waiting timer's deadline plus its machine's `late_by_at_most` bound makes the step `Test.badStep`.",
+    { name := "step_wait", doc := "A step: time moves on by the duration. No timer fires: `step_timer` fires one. A wait past a waiting timer's deadline plus its machine's `late_by_at_most` bound: `test` reports the step as `Test.badStep`.",
       tvars := ["records", "event", "caller"], dataArgs := true,
       params := [⟨some "for", "duration", .span⟩], ret := .dsl .step [a, b, param 2] }
   | .stepTimer =>
     { name := "step_timer",
-      doc := "A step: the timer of the machine's instance whose key is `key` fires, at the scenario's time. A timer not due then makes the step `Test.badStep`.",
+      doc := "A step: a clock line at the scenario's time fires the timer of the machine's instance whose key is `key`. A timer not due then: `test` reports the step as `Test.badStep`.",
       tvars := ["records", "event", "caller", "key", "state"], dataArgs := true,
       params := [l "machine" (.dsl .machine [a, b, param 3, param 4]), l "key" (param 3)], ret := .dsl .step [a, b, param 2] }
   | .stepAnswerCommand =>
     { name := "step_answer_command",
-      doc := "A step: the external answers the one pending request to `command` that `requester` sent.",
+      doc := "A step: the external answers the one pending request to `command` that `requester` sent. Where no pending request or more than one matches, `test` reports the step as `Test.badStep`.",
       tvars := ["records", "event", "caller", "input", "output", "rejection"], dataArgs := true,
       params := [l "command" (.dsl .externalCommand [param 3, param 4, param 5]), l "requester" (.dsl .requester []),
         l "with" (.result (param 4) (param 5))],
       ret := .dsl .step [a, b, param 2] }
   | .stepAnswerQuery =>
     { name := "step_answer_query",
-      doc := "A step: the external answers the one pending request to `query` that `requester` sent.",
+      doc := "A step: the external answers the one pending request to `query` that `requester` sent, matched as `step_answer_command` matches.",
       tvars := ["records", "event", "caller", "input", "output"], dataArgs := true,
       params := [l "query" (.dsl .externalQuery [param 3, param 4]), l "requester" (.dsl .requester []),
         l "with" (param 4)],
@@ -502,15 +506,15 @@ def sig : Prim → PrimSig :=
       params := [l "source" (.dsl .source [param 3]), l "value" (param 3)],
       ret := .dsl .step [a, b, param 2] }
   | .fromMachine =>
-    { name := "from_machine", doc := "The instance of the machine whose key is `key`, as the requester of a request to an external.",
+    { name := "from_machine", doc := "The instance of the machine whose key is `key`, as the requester of a request its `effect` sent to an external.",
       tvars := ["records", "event", "key", "state"], dataArgs := true,
       params := [l "machine" (.dsl .machine [a, b, param 2, param 3]), l "key" (param 2)], ret := .dsl .requester [] }
   | .fromReaction =>
-    { name := "from_reaction", doc := "The reaction, as the requester of a request to an external.",
+    { name := "from_reaction", doc := "The reaction, as the requester of a request its `react` sent to an external.",
       tvars := ["records", "event"], dataArgs := true,
       params := [l "reaction" (.dsl .reaction [a, b])], ret := .dsl .requester [] }
   | .fresh =>
-    { name := "fresh", doc := "The new id of this step that `label` names, such as `fresh(ctx.fresh, \"order\")`: ids from different steps or labels differ, and one label is one id however often the step writes it.",
+    { name := "fresh", doc := "The new id that `label` names in this run of the command, such as `fresh(ctx.fresh, \"order\")`: ids from different runs of commands, own ones included, or from different labels differ, and one label is one id however often the run writes it.",
       tvars := [], params := [p "source" (.dsl .fresh []), p "label" .str], ret := .id }
   | .outsideId =>
     { name := "outside_id",

@@ -44,11 +44,11 @@ def decl : Dsl → String × List String × String
   | .declared => ("Declared", ["records", "event", "caller"],
       "A command, query or source as its owner lists it: the service or external whose list holds it owns it.")
   | .effect => ("Effect", ["event"],
-      "A request to an external or to a command or query of the same service; its answer becomes events.")
+      "A request to an external or to a command or query of the same service; its answer becomes events. A request to an external goes out at once; an own command or query waits its turn in the step's cascade.")
   | .subscription => ("Subscription", ["event"], "Another service's event, received as one of this service's.")
   | .model => ("Model", [],
       "The scope prove, explore and search check the root module's `spec()` in. The scope changes which answers they can give, never what the spec means.")
-  | .scope => ("Scope", [], "How far prove, explore and search look in one service: slots, search's run length, and what explore covers.")
+  | .scope => ("Scope", [], "How far prove, explore and search look in one service: the bounds of its tables and other collections, search's run length, and what explore covers.")
   | .values => ("Values", ["records"], "The values `explore` tries for one input kind's fields besides their boundaries, by leaf type.")
   | .domain => ("Domain", [], "The values of one leaf type that `explore` tries: Ints, Strings or Dates.")
   | .budget => ("Budget", [], "At most how much of one measure a run of the model may spend.")
