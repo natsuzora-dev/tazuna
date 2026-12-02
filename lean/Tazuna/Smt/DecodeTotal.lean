@@ -279,7 +279,7 @@ theorem commute_decode (hL : SortedLayout L) (senv : ServiceEnv L v (shapes v)) 
   obtain ⟨vars, -, hq⟩ := bind_ok.1 hq
   obtain ⟨dts, -, hq⟩ := bind_ok.1 hq
   cases pure_ok.1 hq
-  have htys : q.tys = commuteQTys v := by rcases hqm with rfl | rfl <;> rfl
+  have htys : q.tys = commuteQTys v o.w := by rcases hqm with rfl | rfl <;> rfl
   have hcx : q.context = [ctx.wf, ctx.below, ctx.names] ++ [Term.is senv.dE (L.ownCtor v.event k1) (.var (commuteVar v)),
       .is senv.dE (L.ownCtor v.event k2) (.var (commuteVar v + 1))] ++ [w1, w2, n1, n2] ++
       (if ownFound P L v.event k1 && ownFound P L v.event k2 then [] else [Term.bool false]) := by
@@ -287,8 +287,9 @@ theorem commute_decode (hL : SortedLayout L) (senv : ServiceEnv L v (shapes v)) 
   rw [hcx] at hctx
   rw [htys] at hM
   replace hM : ∀ n (h : n < (commuteTys v).length), VarSorted L (commuteTys v)[n] (M.vars n) := fun n h => by
-    have hn : n < (commuteTys v ++ List.replicate 6 Ty.int).length := by simp only [List.length_append]; omega
-    have : VarSorted L (commuteTys v ++ List.replicate 6 Ty.int)[n] (M.vars n) := hM n hn
+    have hn : n < (commuteTys v ++ List.replicate (o.w + 6 - (commuteVar v + 2)) Ty.int).length := by
+      simp only [List.length_append]; omega
+    have : VarSorted L (commuteTys v ++ List.replicate (o.w + 6 - (commuteVar v + 2)) Ty.int)[n] (M.vars n) := hM n hn
     rwa [List.getElem_append_left h] at this
   have hfound : ownFound P L v.event k1 = true ∧ ownFound P L v.event k2 = true := by
     have hfalse : ¬ Holds M (.bool false) := by simp [Holds, Term.denote, Val.toBool]

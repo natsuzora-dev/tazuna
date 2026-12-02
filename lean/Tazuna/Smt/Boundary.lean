@@ -883,8 +883,7 @@ theorem commuteQuestions_ofService (k1 k2 : OwnPlace (Layout.ofService v bnd) v.
       fun w o o' => sound_bind (eqFn_sound hL v.records (avail_of_got h.records)) fun _ _ =>
         sound_bind (tablesEqT_sound hL v.machines (fun m hm => avail_of_got (h.machines m hm).1.1.table) _ _)
           fun _ _ => trivial
-    exact sound_bind (same _ _ _) fun _ _ => sound_bind (same _ _ _) fun _ _ =>
-      sound_mono (sound_need' (gap_unexpected _) _ _) fun _ _ => trivial
+    exact sound_bind (same _ _ _) fun _ _ => sound_bind (same _ _ _) fun _ _ => trivial
   obtain ⟨_, hctx⟩ := stateContext_ofService hv (SymState.vars 0 : SymState v)
   refine sound_bind_ok hctx ?_
   refine sound_bind (hwf k1 _) fun _ _ => ?_

@@ -97,6 +97,8 @@ structure CommuteOut where
   codes : Term
   /-- The slots each multiset comparison reads, the `i`-th at the `i`-th index variable. -/
   bags : List (List (Slot 1) × List (Slot 1))
+  /-- The first index variable. -/
+  w : Nat
 
 variable (T : List TypeDecl) (P : List AnySite) (v : ServiceV) (senv : ServiceEnv L v (shapes v))
 
@@ -164,9 +166,10 @@ def commuteSteps (S : SymState v) (e1 e2 : Term) (k1 k2 : OwnPlace L v.event) : 
 matches the canonical order's or the actual order's with every counter kept and the wire ids matched one to one:
 those are the two renamings of the two effects' counters (`Step.Same`), the actual order standing for the canonical
 one with the two counters swapped (`Step.actual_canon`). The six multiset comparisons read the index variables from
-`w` on, and every slot they read reads only variables below `w`, so a model's index values change no slot
-(`codesOf_vars`). -/
-def encodeCommute (S : SymState v) (e1 e2 : Term) (k1 k2 : OwnPlace L v.event) (w : Nat) : Except EncodeGap CommuteOut := do
+`w` on: the first variable from `base` on that no slot they read reads, so a model's index values change no slot
+(`codesOf_vars`). The steps read only the variables of their arguments, so `w` is `base` where `base` is past them. -/
+def encodeCommute (S : SymState v) (e1 e2 : Term) (k1 k2 : OwnPlace L v.event) (base : Nat) :
+    Except EncodeGap CommuteOut := do
   let r ← commuteSteps L T P v senv S e1 e2 k1 k2
   let a1 := r.a1.out.terms
   let a2 := r.a2.out.terms
@@ -174,14 +177,14 @@ def encodeCommute (S : SymState v) (e1 e2 : Term) (k1 k2 : OwnPlace L v.event) (
   let b2 := r.b2.out.terms
   let d1 := r.d1.out.terms
   let d2 := r.d2.out.terms
+  let bags := (a1.done.join a2.done).bags (b1.done.join b2.done) ++ (a1.done.join a2.done).bags (d1.done.join d2.done)
+  let w := max base (Term.varBoundsC (bags.flatMap fun b => slotParts b.1 ++ slotParts b.2) {}).1
   let sameC ← sameT L v w (a1.done.join a2.done) (b1.done.join b2.done)
   let sameD ← sameT L v (w + 3) (a1.done.join a2.done) (d1.done.join d2.done)
   let agree := Term.or (.and a2.fault b2.fault) (.and (.not a2.fault)
     (.or (.and (.not b2.fault) sameC) (allT [r.d1.cond, r.d2.cond, .not d1.fault, .not d2.fault, sameD])))
   let viol := Term.and (.not a1.fault) (.or (.and b1.fault (.not a2.fault)) (.and (.not b1.fault) (.not agree)))
-  let bags := (a1.done.join a2.done).bags (b1.done.join b2.done) ++ (a1.done.join a2.done).bags (d1.done.join d2.done)
-  need' (.unexpected .slotVars) (Term.varsLtsC w (bags.flatMap fun b => slotParts b.1 ++ slotParts b.2) {}).1
-    ⟨viol, allT [r.a1.cond, r.b1.cond, .ite a1.fault tt r.a2.cond, .ite b1.fault tt r.b2.cond], r.codes, bags⟩
+  pure ⟨viol, allT [r.a1.cond, r.b1.cond, .ite a1.fault tt r.a2.cond, .ite b1.fault tt r.b2.cond], r.codes, bags, w⟩
 
 mutual
 /-- That a value of type `t`, coded by `z`, is what the pattern says (`SPat.Fits`). -/
@@ -200,12 +203,12 @@ end
 /-- The types of a commute question's state and effects: the state's, then the two effects. -/
 def commuteTys : List Ty := stateTys v (shapes v) ++ [.dsl .effect [v.event], .dsl .effect [v.event]]
 
-/-- The types of a commute question's variables: the state's and the effects', then the index variables of its six
-multiset comparisons. -/
-def commuteQTys : List Ty := commuteTys v ++ List.replicate 6 .int
-
 /-- The place of the first effect's variable, after the state's. -/
 def commuteVar : Nat := stateWidth v
+
+/-- The types of a commute question's variables when its index variables start at `w`: the state's and the effects',
+then Int's up to the last index variable of its six multiset comparisons. -/
+def commuteQTys (w : Nat) : List Ty := commuteTys v ++ List.replicate (w + 6 - (commuteVar v + 2)) .int
 
 /-- That the effect of the own kind `k` at the variable `n` has an input its site sends (`sendPat`), where the site's
 sends say more than anything. -/
@@ -231,11 +234,11 @@ def commuteQuestions (k1 k2 : OwnPlace L v.event) : Except EncodeGap (TypedScrip
   let w2 ← need (lacksDatas (L.ownsOf v.event)[k2].fields) (ownWf L v.event senv.dE k2 (.var (n + 1)))
   let n1 ← need (lacksDatas (L.ownsOf v.event)[k1].fields) (ownNames L v.event senv.dE k1 S.fresh (.var n))
   let n2 ← need (lacksDatas (L.ownsOf v.event)[k2].fields) (ownNames L v.event senv.dE k2 S.fresh (.var (n + 1)))
-  let vars ← (commuteQTys v).mapM fun ty => need (lacks ty) (L.srt? ty)
+  let vars ← (commuteQTys v o.w).mapM fun ty => need (lacks ty) (L.srt? ty)
   let dts ← need (.layout (.type v.records)) L.datatypes?
   let found := if ownFound P L v.event k1 && ownFound P L v.event k2 then [] else [Term.bool false]
   let script (asserts : List Term) : TypedScript :=
-    ⟨dts, commuteQTys v, vars, [ctx.wf, ctx.below, ctx.names] ++ tests ++ [w1, w2, n1, n2] ++ found, asserts⟩
+    ⟨dts, commuteQTys v o.w, vars, [ctx.wf, ctx.below, ctx.names] ++ tests ++ [w1, w2, n1, n2] ++ found, asserts⟩
   pure (script [.or (.not o.codes) (.not o.cond)],
     script ([o.codes, o.cond, o.viol] ++ ownPat L P v senv k1 n ++ ownPat L P v senv k2 (n + 1)))
 
@@ -665,7 +668,7 @@ theorem commute_terms {P : List AnySite} (chk : Checked P T v) (hv : v.Equivaria
     {k1 k2 : OwnPlace L v.event} (ht1 : Holds M (.is senv.dE (L.ownCtor v.event k1) t1))
     (ht2 : Holds M (.is senv.dE (L.ownCtor v.event k2) t2))
     {o : CommuteOut} {w : Nat} (henc : encodeCommute L T P v senv S t1 t2 k1 k2 w = .ok o)
-    (hcodes : Holds M o.codes) (hcond : Holds M o.cond) (hviol : ¬ Holds M o.viol) (hw : WitsOk M w o.bags) :
+    (hcodes : Holds M o.codes) (hcond : Holds M o.cond) (hviol : ¬ Holds M o.viol) (hw : WitsOk M o.w o.bags) :
     Step.Commutes T a0 x1 x2 := by
   have hac := (Step.actual_canon T hv hsa hb1 hb2).2
   obtain ⟨r, hr, henc⟩ := bind_ok.1 henc
@@ -675,7 +678,7 @@ theorem commute_terms {P : List AnySite} (chk : Checked P T v) (hv : v.Equivaria
   subst hrc
   obtain ⟨sameC, hsameC, henc⟩ := bind_ok.1 henc
   obtain ⟨sameD, hsameD, henc⟩ := bind_ok.1 henc
-  obtain ⟨-, rfl⟩ := need'_ok henc
+  obtain rfl := pure_ok.1 henc
   simp only [holds_allT, List.mem_cons, List.not_mem_nil, or_false, forall_eq_or_imp, forall_eq] at hcodes hcond
   obtain ⟨hca, hy1, hy2⟩ := hcodes
   replace hy1 := (ownCodesT_exact hq1).1 hy1
@@ -840,7 +843,7 @@ theorem commute_fits {P : List AnySite} (chk : Checked P T v)
   subst hrc
   obtain ⟨_, -, henc⟩ := bind_ok.1 henc
   obtain ⟨_, -, henc⟩ := bind_ok.1 henc
-  obtain ⟨-, rfl⟩ := need'_ok henc
+  obtain rfl := pure_ok.1 henc
   simp only [holds_allT, List.mem_cons, List.not_mem_nil, or_false, forall_eq_or_imp, forall_eq] at hcodes ⊢
   obtain ⟨hca, hy1, hy2⟩ := hcodes
   replace hy1 := (ownCodesT_exact hq1).1 hy1
@@ -941,7 +944,7 @@ theorem commute_codes {P : List AnySite} {senv : ServiceEnv L v (shapes v)} {S :
   obtain ⟨apply, ca, y1, y2, happ, -, -, -, -, -, -, hq1, hq2, hrc⟩ := commuteSteps_ok hr
   obtain ⟨_, -, henc⟩ := bind_ok.1 henc
   obtain ⟨_, -, henc⟩ := bind_ok.1 henc
-  obtain ⟨-, rfl⟩ := need'_ok henc
+  obtain rfl := pure_ok.1 henc
   simp only [hrc, holds_allT, List.mem_cons, List.not_mem_nil, or_false, forall_eq_or_imp, forall_eq,
     (v.apply.code_exact (M := M) happ).1, ownCodesT_exact hq1, ownCodesT_exact hq2, CommuteCodesFit]
 
@@ -1029,8 +1032,8 @@ that agree. -/
 theorem commute_unfold {P : List AnySite} (chk : Checked P T v) (hL : SortedLayout L)
     (senv : ServiceEnv L v (shapes v))
     {k1 k2 : OwnPlace L v.event} {bq tq : TypedScript} (hq : commuteQuestions L T P v senv k1 k2 = .ok (bq, tq))
-    (hM : ∀ n (h : n < (commuteQTys v).length), VarSorted L (commuteQTys v)[n] (M.vars n))
-    (hsel : LayoutSorted L (commuteQTys v) M) {s : State v}
+    (hM : ∀ n (h : n < bq.tys.length), VarSorted L bq.tys[n] (M.vars n))
+    (hsel : LayoutSorted L bq.tys M) {s : State v}
     (hS : (SymState.vars (v := v) 0).decode M L T (shapes v) = some s)
     (hbelow : ∀ p ∈ s.pending, p.id < s.nextId) (hsupp : Step.StateSupp s)
     {x1 x2 : OwnEffectV v.event} (hb1 : OwnEffectV.Rel (PartialBijection.below s.fresh) x1 x1)
@@ -1108,21 +1111,35 @@ theorem commute_kinds (senv : ServiceEnv L v (shapes v)) {x1 x2 : OwnEffectV v.e
     simp [Holds, Term.denote, h, Val.toBool]
   exact ⟨p, hp, htest _ _ _ hz1, htest _ _ _ hz2⟩
 
-/-- The encoding's six multiset comparisons read slots that read only variables below their index variables. -/
-theorem encodeCommute_bags {P : List AnySite} {senv : ServiceEnv L v (shapes v)} {S : SymState v} {t1 t2 : Term}
-    {k1 k2 : OwnPlace L v.event} {w : Nat} {o : CommuteOut} (henc : encodeCommute L T P v senv S t1 t2 k1 k2 w = .ok o) :
-    o.bags.length = 6 ∧ ∀ b ∈ o.bags, ∀ t ∈ slotParts b.1 ++ slotParts b.2, t.varsLt w = true := by
-  iterate 3 obtain ⟨_, -, henc⟩ := bind_ok.1 henc
-  obtain ⟨hchk, rfl⟩ := need'_ok henc
-  rw [Term.varsLtsC_empty] at hchk
-  exact ⟨rfl, fun b hb t ht => Term.varsLt_of_mem hchk (List.mem_flatMap.2 ⟨b, hb, ht⟩)⟩
+/-- The variables of a commute target's questions: the state's and the effects', then Int's up to the last index
+variable of its encoding. -/
+theorem commuteQuestions_tys {P : List AnySite} {senv : ServiceEnv L v (shapes v)} {k1 k2 : OwnPlace L v.event}
+    {bq tq : TypedScript} (hq : commuteQuestions L T P v senv k1 k2 = .ok (bq, tq)) :
+    ∃ o, encodeCommute L T P v senv (SymState.vars 0) (.var (commuteVar v)) (.var (commuteVar v + 1)) k1 k2
+      (commuteVar v + 2) = .ok o ∧ bq.tys = commuteQTys v o.w ∧ tq.tys = commuteQTys v o.w := by
+  obtain ⟨o, ho, hq⟩ := bind_ok.1 hq
+  iterate 7 obtain ⟨_, -, hq⟩ := bind_ok.1 hq
+  cases pure_ok.1 hq
+  exact ⟨o, ho, rfl, rfl⟩
 
-/-- Models that differ only in a commute question's index variables, which hold `ws`: the models `commute_sound` picks the
-index values from. -/
-def WitFamily (v : ServiceV) (Mw : (Nat → Nat) → Model) : Prop :=
+/-- The encoding's six multiset comparisons read slots that read only variables below their index variables, which
+start at `base` or later. -/
+theorem encodeCommute_bags {P : List AnySite} {senv : ServiceEnv L v (shapes v)} {S : SymState v} {t1 t2 : Term}
+    {k1 k2 : OwnPlace L v.event} {base : Nat} {o : CommuteOut}
+    (henc : encodeCommute L T P v senv S t1 t2 k1 k2 base = .ok o) :
+    base ≤ o.w ∧ o.bags.length = 6 ∧ ∀ b ∈ o.bags, ∀ t ∈ slotParts b.1 ++ slotParts b.2, t.varBound ≤ o.w := by
+  iterate 3 obtain ⟨_, -, henc⟩ := bind_ok.1 henc
+  cases pure_ok.1 henc
+  refine ⟨Nat.le_max_left _ _, rfl, fun b hb t ht => ?_⟩
+  rw [Term.varBoundsC_empty]
+  exact Nat.le_trans (Term.varBound_le_of_mem (Nat.le_refl _) (List.mem_flatMap.2 ⟨b, hb, ht⟩)) (Nat.le_max_right _ _)
+
+/-- Models that differ only in a commute question's index variables, which start at `w` and hold `ws`: the models
+`commute_sound` picks the index values from. -/
+def WitFamily (w : Nat) (Mw : (Nat → Nat) → Model) : Prop :=
   (∀ ws, Mw ws = { Mw (fun _ => 0) with vars := (Mw ws).vars }) ∧
-    (∀ ws n, n < commuteVar v + 2 → (Mw ws).vars n = (Mw (fun _ => 0)).vars n) ∧
-    ∀ ws i, i < 6 → (Mw ws).vars (commuteVar v + 2 + i) = .int (ws i)
+    (∀ ws n, n < w → (Mw ws).vars n = (Mw (fun _ => 0)).vars n) ∧
+    ∀ ws i, i < 6 → (Mw ws).vars (w + i) = .int (ws i)
 
 /-- `run_lines`'s commute hypothesis from a commute line: where its bound question is unsat, or its codes fit and the two orders
 fit the slots, the two effects of the target's kinds commute from every step in progress whose state models' values decode to,
@@ -1135,50 +1152,56 @@ theorem commute_sound {P : List AnySite} (chk : Checked P T v) (hv : v.Equivaria
     (hL : SortedLayout L) (senv : ServiceEnv L v (shapes v))
     {a0 : Step.Acc v} {x1 x2 : OwnEffectV v.event} {k1 k2 : OwnPlace L v.event}
     (hl : CommuteLine L T P v senv (CommuteFits L.count T a0 x1 x2) (k1, k2)) (hna : L.alone P v senv k1 k2 = false)
-    {Mw : (Nat → Nat) → Model} (hfam : WitFamily v Mw)
-    (hM : ∀ ws n (h : n < (commuteQTys v).length), VarSorted L (commuteQTys v)[n] ((Mw ws).vars n))
-    (hsel : ∀ ws, LayoutSorted L (commuteQTys v) (Mw ws))
-    (hS : ∀ ws, (SymState.vars (v := v) 0).decode (Mw ws) L T (shapes v) = some a0.state)
+    {M0 : Model} {Mw : Nat → (Nat → Nat) → Model} (hfam : ∀ w, commuteVar v + 2 ≤ w → WitFamily w (Mw w))
+    (hbase : ∀ w ws n, n < commuteVar v + 2 → (Mw w ws).vars n = M0.vars n)
+    (hM : ∀ w ws n (h : n < (commuteQTys v w).length), VarSorted L (commuteQTys v w)[n] ((Mw w ws).vars n))
+    (hsel : ∀ w ws, LayoutSorted L (commuteQTys v w) (Mw w ws))
+    (hS : ∀ w ws, (SymState.vars (v := v) 0).decode (Mw w ws) L T (shapes v) = some a0.state)
     (hbelow : ∀ p ∈ a0.state.pending, p.id < a0.state.nextId) (hsupp : Step.StateSupp a0.state)
     (hqk : Step.QueueOk P a0) (hsa : Below Step.Acc.Self a0.state.fresh a0)
     (hb1 : Below (fun P x => OwnEffectV.Rel P x x) a0.state.fresh x1)
     (hb2 : Below (fun P x => OwnEffectV.Rel P x x) a0.state.fresh x2)
-    (hx1 : RelV L (.dsl .effect [v.event]) (EffectV.own x1) ((Mw fun _ => 0).vars (commuteVar v)))
-    (hx2 : RelV L (.dsl .effect [v.event]) (EffectV.own x2) ((Mw fun _ => 0).vars (commuteVar v + 1)))
+    (hx1 : RelV L (.dsl .effect [v.event]) (EffectV.own x1) (M0.vars (commuteVar v)))
+    (hx2 : RelV L (.dsl .effect [v.event]) (EffectV.own x2) (M0.vars (commuteVar v + 1)))
     (hreach1 : x1.Reach P) (hreach2 : x2.Reach P)
-    (ht1 : Holds (Mw fun _ => 0) (.is senv.dE (L.ownCtor v.event k1) (.var (commuteVar v))))
-    (ht2 : Holds (Mw fun _ => 0) (.is senv.dE (L.ownCtor v.event k2) (.var (commuteVar v + 1))))
+    (ht1 : Holds M0 (.is senv.dE (L.ownCtor v.event k1) (.var (commuteVar v))))
+    (ht2 : Holds M0 (.is senv.dE (L.ownCtor v.event k2) (.var (commuteVar v + 1))))
     (hp1 : x1.Fits (sendPat P (stepInputs v (shapes v) senv.nT (stateWidth v)) x1.site))
     (hp2 : x2.Fits (sendPat P (stepInputs v (shapes v) senv.nT (stateWidth v)) x2.site)) :
     Step.Commutes T a0 x1 x2 := by
   obtain ⟨bq, tq, hq, htq, hbq⟩ := hl
   replace htq := htq.resolve_right (by rw [hna]; decide)
-  obtain ⟨hrest, hvars, hwit⟩ := hfam
-  have hx1w : ∀ ws, RelV L (.dsl .effect [v.event]) (EffectV.own x1) ((Mw ws).vars (commuteVar v)) := fun ws => by
-    rw [hvars ws _ (by omega)]; exact hx1
-  have hx2w : ∀ ws, RelV L (.dsl .effect [v.event]) (EffectV.own x2) ((Mw ws).vars (commuteVar v + 1)) := fun ws => by
-    rw [hvars ws _ (by omega)]; exact hx2
-  have ht1w : ∀ ws, Holds (Mw ws) (.is senv.dE (L.ownCtor v.event k1) (.var (commuteVar v))) := fun ws => by
-    simpa only [Holds, Term.denote, hvars ws _ (show commuteVar v < commuteVar v + 2 by omega)] using ht1
-  have ht2w : ∀ ws, Holds (Mw ws) (.is senv.dE (L.ownCtor v.event k2) (.var (commuteVar v + 1))) := fun ws => by
-    simpa only [Holds, Term.denote, hvars ws _ (show commuteVar v + 1 < commuteVar v + 2 by omega)] using ht2
+  obtain ⟨o, ho, hbt, -⟩ := commuteQuestions_tys hq
+  obtain ⟨hw, hlen, hlt⟩ := encodeCommute_bags ho
+  obtain ⟨hrest, hvars, hwit⟩ := hfam o.w hw
+  have hM : ∀ ws n (h : n < bq.tys.length), VarSorted L bq.tys[n] ((Mw o.w ws).vars n) := by rw [hbt]; exact hM o.w
+  have hsel : ∀ ws, LayoutSorted L bq.tys (Mw o.w ws) := by rw [hbt]; exact hsel o.w
+  have hS := hS o.w
+  have hbase := hbase o.w
+  generalize Mw o.w = Mo at hrest hvars hwit hM hsel hS hbase
+  have hx1w : ∀ ws, RelV L (.dsl .effect [v.event]) (EffectV.own x1) ((Mo ws).vars (commuteVar v)) := fun ws => by
+    rw [hbase ws _ (by omega)]; exact hx1
+  have hx2w : ∀ ws, RelV L (.dsl .effect [v.event]) (EffectV.own x2) ((Mo ws).vars (commuteVar v + 1)) := fun ws => by
+    rw [hbase ws _ (by omega)]; exact hx2
+  have ht1w : ∀ ws, Holds (Mo ws) (.is senv.dE (L.ownCtor v.event k1) (.var (commuteVar v))) := fun ws => by
+    simpa only [Holds, Term.denote, hbase ws _ (show commuteVar v < commuteVar v + 2 by omega)] using ht1
+  have ht2w : ∀ ws, Holds (Mo ws) (.is senv.dE (L.ownCtor v.event k2) (.var (commuteVar v + 1))) := fun ws => by
+    simpa only [Holds, Term.denote, hbase ws _ (show commuteVar v + 1 < commuteVar v + 2 by omega)] using ht2
   have hunfold := fun ws => commute_unfold chk hL senv hq (hM ws) (hsel ws) (hS ws) hbelow hsupp
     (hb1 _ (PartialBijection.below_fixes _)) (hb2 _ (PartialBijection.below_fixes _)) (hx1w ws) (hx2w ws)
     (ht1w ws) (ht2w ws) hreach1 hreach2
-  obtain ⟨o, ho, -, -⟩ := hunfold fun _ => 0
-  obtain ⟨hlen, hlt⟩ := encodeCommute_bags ho
-  have hden : ∀ ws (t : Term), t.varsLt (commuteVar v + 2) = true → t.denote (Mw ws) = t.denote (Mw fun _ => 0) :=
+  have hden : ∀ ws (t : Term), t.varBound ≤ o.w → t.denote (Mo ws) = t.denote (Mo fun _ => 0) :=
     fun ws t h => by rw [hrest ws]; exact Term.denote_vars _ (hvars ws) t h
-  have hcodes : ∀ ws S, (∀ t ∈ slotParts S, t.varsLt (commuteVar v + 2) = true) →
-      codesOf (Mw ws) S = codesOf (Mw fun _ => 0) S := fun ws S h => by
+  have hcodes : ∀ ws S, (∀ t ∈ slotParts S, t.varBound ≤ o.w) →
+      codesOf (Mo ws) S = codesOf (Mo fun _ => 0) S := fun ws S h => by
     rw [hrest ws]; exact codesOf_vars (hvars ws) h
   let Mis (i n : Nat) : Prop := ∃ (b : List (Slot 1) × List (Slot 1)) (sl : Slot 1), o.bags[i]? = some b ∧
-    (b.1 ++ b.2)[n]? = some sl ∧ Holds (Mw fun _ => 0) sl.1 ∧
-    countBy Val.beq (sl.2[0].denote (Mw fun _ => 0)) (codesOf (Mw fun _ => 0) b.1) ≠
-      countBy Val.beq (sl.2[0].denote (Mw fun _ => 0)) (codesOf (Mw fun _ => 0) b.2)
+    (b.1 ++ b.2)[n]? = some sl ∧ Holds (Mo fun _ => 0) sl.1 ∧
+    countBy Val.beq (sl.2[0].denote (Mo fun _ => 0)) (codesOf (Mo fun _ => 0) b.1) ≠
+      countBy Val.beq (sl.2[0].denote (Mo fun _ => 0)) (codesOf (Mo fun _ => 0) b.2)
   classical
   let pick (i : Nat) : Nat := if h : ∃ n, Mis i n then h.choose else 0
-  have hW : WitsOk (Mw pick) (commuteVar v + 2) o.bags := by
+  have hW : WitsOk (Mo pick) o.w o.bags := by
     intro i b hb hh
     have hbm : b ∈ o.bags := List.mem_of_getElem? hb
     rw [hcodes _ _ fun t ht => hlt b hbm t (List.mem_append_left _ ht),
@@ -1194,9 +1217,9 @@ theorem commute_sound {P : List AnySite} (chk : Checked P T v) (hv : v.Equivaria
     obtain ⟨b', sl', hb', hsl', hf', hne''⟩ := hex.choose_spec
     obtain rfl : b' = b := Option.some.inj (hb'.symm.trans hb)
     have hsm : sl' ∈ b'.1 ++ b'.2 := List.mem_of_getElem? hsl'
-    have hpart : ∀ t ∈ [sl'.1, sl'.2[0]], t.varsLt (commuteVar v + 2) = true := fun t ht => hlt b' hbm t (by
+    have hpart : ∀ t ∈ [sl'.1, sl'.2[0]], t.varBound ≤ o.w := fun t ht => hlt b' hbm t (by
       rw [slotParts, slotParts, ← List.flatMap_append]; exact List.mem_flatMap.2 ⟨sl', hsm, ht⟩)
-    have hj : (Term.var (commuteVar v + 2 + i)).denote (Mw pick) = .int (pick i : Nat) :=
+    have hj : (Term.var (o.w + i)).denote (Mo pick) = .int (pick i : Nat) :=
       hwit pick i (hlen ▸ (List.getElem?_eq_some_iff.1 hb).1)
     rw [hp] at hj
     have heq := witT_holds hj hh hsl' (by
@@ -1209,7 +1232,7 @@ theorem commute_sound {P : List AnySite} (chk : Checked P T v) (hv : v.Equivaria
   obtain rfl : o = o' := Except.ok.inj (ho.symm.trans ho')
   have hR := decode_state (hS pick)
   have hinv := decode_inv chk.reach (hS pick) hbelow
-  have hcc : Holds (Mw pick) o.codes ∧ Holds (Mw pick) o.cond := hbq.elim hb fun ⟨hc, hf⟩ =>
+  have hcc : Holds (Mo pick) o.codes ∧ Holds (Mo pick) o.cond := hbq.elim hb fun ⟨hc, hf⟩ =>
     have hcodes := (commute_codes ho).2 hc
     ⟨hcodes, (commute_fits chk senv hR hinv hqk (hx1w pick) (hx2w pick) hreach1 hreach2 (ht1w pick) (ht2w pick) ho
       hcodes).2 hf⟩

@@ -198,19 +198,20 @@ theorem questions_sorts (hL : SortedLayout L) {T : List TypeDecl} {P : List AnyS
 
 /-- The sorts of a commute target's questions hold values: the state's, the effect datatype's twice, and Int's. -/
 theorem commute_sorts (hL : SortedLayout L) {T : List TypeDecl} {P : List AnySite} {v : ServiceV}
-    {senv : ServiceEnv L v (shapes v)} {k1 k2 : OwnPlace L v.event} {r} (hq : commuteQuestions L T P v senv k1 k2 = .ok r) :
-    SortsInhabited L (commuteQTys v) := by
+    {senv : ServiceEnv L v (shapes v)} {k1 k2 : OwnPlace L v.event} {bq tq : TypedScript}
+    (hq : commuteQuestions L T P v senv k1 k2 = .ok (bq, tq)) : ∀ q ∈ [bq, tq], SortsInhabited L q.tys := by
   simp only [commuteQuestions] at hq
   iterate 6 obtain ⟨_, -, hq⟩ := bind_ok.1 hq
   obtain ⟨vars, hvars, hq⟩ := bind_ok.1 hq
-  obtain ⟨dts, hdts, -⟩ := bind_ok.1 hq
-  refine sorts_inhabited hL (need_ok.1 hdts) (mapM_need hvars) fun t ht => ?_
-  simp only [commuteQTys, commuteTys, List.mem_append, List.mem_cons, List.not_mem_nil, or_false, List.mem_replicate] at ht
-  rcases ht with (ht | rfl | rfl) | ⟨-, rfl⟩
-  · exact .inl (stateTys_data v t ht)
-  · exact .inr ⟨_, rfl⟩
-  · exact .inr ⟨_, rfl⟩
-  · exact .inl rfl
+  obtain ⟨dts, hdts, hq⟩ := bind_ok.1 hq
+  cases pure_ok.1 hq
+  intro q hq'
+  obtain rfl | rfl : q = _ ∨ q = _ := by simpa using hq'
+  all_goals refine sorts_inhabited hL (need_ok.1 hdts) (mapM_need hvars) fun t ht => ?_
+  all_goals simp only [commuteQTys, commuteTys, List.mem_append, List.mem_cons, List.not_mem_nil, or_false,
+    List.mem_replicate] at ht
+  all_goals rcases ht with (ht | rfl | rfl) | ⟨-, rfl⟩
+  all_goals first | exact .inl (stateTys_data v t ht) | exact .inr ⟨_, rfl⟩ | exact .inl rfl
 
 end
 

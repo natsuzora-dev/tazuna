@@ -28,45 +28,44 @@ def shareSlots {w : Nat} (S : List (Slot w)) : List (Slot w) :=
   S.map fun sl => (sl.1.share, ⟨sl.2.1.map Term.share, by simp [sl.2.2]⟩)
 
 mutual
-/-- Whether every variable the term reads is below `k`. -/
-def Term.varsLt (k : Nat) : Term → Bool
-  | .var n => decide (n < k)
-  | .int _ | .str _ | .bool _ => true
-  | .shared _ a | .not a | .len a | .is _ _ a | .sel _ _ _ a => a.varsLt k
+/-- One past the largest variable the term reads; 0 where it reads none. -/
+def Term.varBound : Term → Nat
+  | .var n => n + 1
+  | .int _ | .str _ | .bool _ => 0
+  | .shared _ a | .not a | .len a | .is _ _ a | .sel _ _ _ a => a.varBound
   | .and a b | .or a b | .eq a b | .lt a b | .le a b | .add a b | .sub a b | .mul a b | .div a b | .mod a b
-  | .cat a b | .slt a b => a.varsLt k && b.varsLt k
-  | .ite c a b => c.varsLt k && a.varsLt k && b.varsLt k
-  | .ctor _ _ args | .app _ args => Term.varsLts k args
-def Term.varsLts (k : Nat) : List Term → Bool
-  | [] => true
-  | t :: ts => t.varsLt k && Term.varsLts k ts
+  | .cat a b | .slt a b => max a.varBound b.varBound
+  | .ite c a b => max c.varBound (max a.varBound b.varBound)
+  | .ctor _ _ args | .app _ args => Term.varBounds args
+def Term.varBounds : List Term → Nat
+  | [] => 0
+  | t :: ts => max t.varBound (Term.varBounds ts)
 end
 
-/-- Shared terms found to read only variables below the bound. -/
-abbrev VarsCache := SharedMap Unit
+/-- Shared terms with their `Term.varBound`. -/
+abbrev VarsCache := SharedMap Nat
 
-abbrev VarsCache.Ok (k : Nat) (c : VarsCache) : Prop := SharedMap.Ok (fun t _ => t.varsLt k = true) c
+abbrev VarsCache.Ok (c : VarsCache) : Prop := SharedMap.Ok (fun t n => t.varBound = n) c
 
 mutual
-/-- Whether every variable the term reads is below `k`, as `Term.varsLt` says, with each shared term checked once,
-kept by its hash and confirmed by `Term.same`. -/
-def Term.varsLtC (k : Nat) : Term → VarsCache → Bool × VarsCache
+/-- `Term.varBound`, with each shared term read once, kept by its hash and confirmed by `Term.same`. -/
+def Term.varBoundC : Term → VarsCache → Nat × VarsCache
   | .shared h t, c =>
-    if (c.find? h t).isSome then (true, c)
-    else let (b, c) := t.varsLtC k c; (b, if b then c.add h t () else c)
-  | .var n, c => (decide (n < k), c)
-  | .int _, c | .str _, c | .bool _, c => (true, c)
-  | .not a, c | .len a, c | .is _ _ a, c | .sel _ _ _ a, c => a.varsLtC k c
+    match c.find? h t with
+    | some n => (n, c)
+    | none => let (n, c) := t.varBoundC c; (n, c.add h t n)
+  | .var n, c => (n + 1, c)
+  | .int _, c | .str _, c | .bool _, c => (0, c)
+  | .not a, c | .len a, c | .is _ _ a, c | .sel _ _ _ a, c => a.varBoundC c
   | .and a b, c | .or a b, c | .eq a b, c | .lt a b, c | .le a b, c | .add a b, c | .sub a b, c | .mul a b, c
   | .div a b, c | .mod a b, c | .cat a b, c | .slt a b, c =>
-    let (x, c) := a.varsLtC k c; if x then b.varsLtC k c else (false, c)
+    let (x, c) := a.varBoundC c; let (y, c) := b.varBoundC c; (max x y, c)
   | .ite p a b, c =>
-    let (x, c) := p.varsLtC k c
-    if x then (let (y, c) := a.varsLtC k c; if y then b.varsLtC k c else (false, c)) else (false, c)
-  | .ctor _ _ args, c | .app _ args, c => Term.varsLtsC k args c
-def Term.varsLtsC (k : Nat) : List Term → VarsCache → Bool × VarsCache
-  | [], c => (true, c)
-  | t :: ts, c => let (x, c) := t.varsLtC k c; if x then Term.varsLtsC k ts c else (false, c)
+    let (x, c) := p.varBoundC c; let (y, c) := a.varBoundC c; let (z, c) := b.varBoundC c; (max x (max y z), c)
+  | .ctor _ _ args, c | .app _ args, c => Term.varBoundsC args c
+def Term.varBoundsC : List Term → VarsCache → Nat × VarsCache
+  | [], c => (0, c)
+  | t :: ts, c => let (x, c) := t.varBoundC c; let (y, c) := Term.varBoundsC ts c; (max x y, c)
 end
 
 /-- The item of the occupied slot at index `j` among `S`, whose first slot has index `i`; `d` where none is. -/
@@ -95,88 +94,75 @@ def codesOf (M : Model) (S : List (Slot 1)) : List Val :=
 
 /-- The flags and items of the slots. -/
 def slotParts (S : List (Slot 1)) : List Term := S.flatMap fun sl => [sl.1, sl.2[0]]
-
 mutual
-theorem Term.varsLtC_ok (k : Nat) : (t : Term) → (c : VarsCache) → c.Ok k →
-    (t.varsLtC k c).1 = t.varsLt k ∧ (t.varsLtC k c).2.Ok k
+theorem Term.varBoundC_ok : (t : Term) → (c : VarsCache) → c.Ok →
+    (t.varBoundC c).1 = t.varBound ∧ (t.varBoundC c).2.Ok
   | .shared h t, c, hc => by
-    unfold Term.varsLtC
+    unfold Term.varBoundC
     split
-    · rename_i ha
-      obtain ⟨_, hf⟩ := Option.isSome_iff_exists.1 ha
-      exact ⟨by simp [Term.varsLt, SharedMap.find?_ok hc hf], hc⟩
-    · have ih := Term.varsLtC_ok k t c hc
-      refine ⟨by simp [Term.varsLt, ih.1], ?_⟩
-      simp only
-      split
-      · rename_i hb; exact SharedMap.add_ok ih.2 h (ih.1 ▸ hb)
-      · exact ih.2
+    · rename_i n hf; exact ⟨by simp [Term.varBound, SharedMap.find?_ok hc hf], hc⟩
+    · have ih := Term.varBoundC_ok t c hc
+      exact ⟨by simp [Term.varBound, ih.1], SharedMap.add_ok ih.2 h ih.1.symm⟩
   | .var _, c, hc | .int _, c, hc | .str _, c, hc | .bool _, c, hc => ⟨rfl, hc⟩
   | .not a, c, hc | .len a, c, hc | .is _ _ a, c, hc | .sel _ _ _ a, c, hc => by
-    simpa [Term.varsLtC, Term.varsLt] using Term.varsLtC_ok k a c hc
+    simpa [Term.varBoundC, Term.varBound] using Term.varBoundC_ok a c hc
   | .and a b, c, hc | .or a b, c, hc | .eq a b, c, hc | .lt a b, c, hc | .le a b, c, hc | .add a b, c, hc
   | .sub a b, c, hc | .mul a b, c, hc | .div a b, c, hc | .mod a b, c, hc | .cat a b, c, hc
   | .slt a b, c, hc => by
-    have ha := Term.varsLtC_ok k a c hc
-    simp only [Term.varsLtC, Term.varsLt]
-    split
-    · rename_i hx; have hb := Term.varsLtC_ok k b _ ha.2; simp [hb.1, ← ha.1, hx, hb.2]
-    · rename_i hx; simp [← ha.1, hx, ha.2]
+    have ha := Term.varBoundC_ok a c hc
+    have hb := Term.varBoundC_ok b _ ha.2
+    simp only [Term.varBoundC, Term.varBound]
+    exact ⟨by rw [ha.1, hb.1], hb.2⟩
   | .ite p a b, c, hc => by
-    have hp := Term.varsLtC_ok k p c hc
-    simp only [Term.varsLtC, Term.varsLt]
-    split
-    · rename_i hx
-      have ha := Term.varsLtC_ok k a _ hp.2
-      split
-      · rename_i hy; have hb := Term.varsLtC_ok k b _ ha.2; simp [hb.1, ← ha.1, ← hp.1, hx, hy, hb.2]
-      · rename_i hy; simp [← ha.1, ← hp.1, hx, hy, ha.2]
-    · rename_i hx; simp [← hp.1, hx, hp.2]
+    have hp := Term.varBoundC_ok p c hc
+    have ha := Term.varBoundC_ok a _ hp.2
+    have hb := Term.varBoundC_ok b _ ha.2
+    simp only [Term.varBoundC, Term.varBound]
+    exact ⟨by rw [hp.1, ha.1, hb.1], hb.2⟩
   | .ctor _ _ args, c, hc | .app _ args, c, hc => by
-    simpa [Term.varsLtC, Term.varsLt] using Term.varsLtsC_ok k args c hc
-theorem Term.varsLtsC_ok (k : Nat) : (ts : List Term) → (c : VarsCache) → c.Ok k →
-    (Term.varsLtsC k ts c).1 = Term.varsLts k ts ∧ (Term.varsLtsC k ts c).2.Ok k
+    simpa [Term.varBoundC, Term.varBound] using Term.varBoundsC_ok args c hc
+theorem Term.varBoundsC_ok : (ts : List Term) → (c : VarsCache) → c.Ok →
+    (Term.varBoundsC ts c).1 = Term.varBounds ts ∧ (Term.varBoundsC ts c).2.Ok
   | [], c, hc => ⟨rfl, hc⟩
   | t :: ts, c, hc => by
-    have ht := Term.varsLtC_ok k t c hc
-    simp only [Term.varsLtsC, Term.varsLts]
-    split
-    · rename_i hx; have hs := Term.varsLtsC_ok k ts _ ht.2; simp [hs.1, ← ht.1, hx, hs.2]
-    · rename_i hx; simp [← ht.1, hx, ht.2]
+    have ht := Term.varBoundC_ok t c hc
+    have hs := Term.varBoundsC_ok ts _ ht.2
+    simp only [Term.varBoundsC, Term.varBounds]
+    exact ⟨by rw [ht.1, hs.1], hs.2⟩
 end
 
-theorem Term.varsLtsC_empty (k : Nat) (ts : List Term) : (Term.varsLtsC k ts {}).1 = Term.varsLts k ts :=
-  (Term.varsLtsC_ok k ts {} SharedMap.ok_empty).1
+theorem Term.varBoundsC_empty (ts : List Term) : (Term.varBoundsC ts {}).1 = Term.varBounds ts :=
+  (Term.varBoundsC_ok ts {} SharedMap.ok_empty).1
 
-theorem Term.varsLt_of_mem {k : Nat} : {ts : List Term} → Term.varsLts k ts = true → ∀ {t}, t ∈ ts → t.varsLt k = true
-  | _ :: _, h, _, .head _ => by simp only [Term.varsLts, Bool.and_eq_true] at h; exact h.1
-  | _ :: _, h, _, .tail _ ht => by simp only [Term.varsLts, Bool.and_eq_true] at h; exact Term.varsLt_of_mem h.2 ht
+theorem Term.varBound_le_of_mem {k : Nat} : {ts : List Term} → Term.varBounds ts ≤ k → ∀ {t}, t ∈ ts → t.varBound ≤ k
+  | _ :: _, h, _, .head _ => by simp only [Term.varBounds, Nat.max_le] at h; exact h.1
+  | _ :: _, h, _, .tail _ ht => by simp only [Term.varBounds, Nat.max_le] at h; exact Term.varBound_le_of_mem h.2 ht
 
 mutual
 /-- A term that reads only variables below `k` has one value in two models that differ only in the variables from
 `k` on. -/
 theorem Term.denote_vars (M : Model) {f : Nat → Val} {k : Nat} (hf : ∀ n < k, f n = M.vars n) :
-    (t : Term) → t.varsLt k = true → t.denote { M with vars := f } = t.denote M
-  | .var n, h => by simp only [Term.varsLt, decide_eq_true_eq] at h; simp [Term.denote, hf n h]
+    (t : Term) → t.varBound ≤ k → t.denote { M with vars := f } = t.denote M
+  | .var n, h => by simp only [Term.varBound] at h; simp [Term.denote, hf n h]
   | .int _, _ | .str _, _ | .bool _, _ => rfl
   | .shared _ a, h | .not a, h | .len a, h | .is _ _ a, h => by
-    simp only [Term.varsLt] at h; simp [Term.denote, Term.denote_vars M hf a h]
+    simp only [Term.varBound] at h; simp [Term.denote, Term.denote_vars M hf a h]
   | .sel _ _ _ a, h => by
-    simp only [Term.varsLt] at h; simp only [Term.denote, Term.denote_vars M hf a h]
+    simp only [Term.varBound] at h; simp only [Term.denote, Term.denote_vars M hf a h]
   | .and a b, h | .or a b, h | .eq a b, h | .lt a b, h | .le a b, h | .add a b, h | .sub a b, h | .mul a b, h
   | .div a b, h | .mod a b, h | .cat a b, h | .slt a b, h => by
-    simp only [Term.varsLt, Bool.and_eq_true] at h
+    simp only [Term.varBound, Nat.max_le] at h
     simp [Term.denote, Term.denote_vars M hf a h.1, Term.denote_vars M hf b h.2]
   | .ite c a b, h => by
-    simp only [Term.varsLt, Bool.and_eq_true] at h
-    simp [Term.denote, Term.denote_vars M hf c h.1.1, Term.denote_vars M hf a h.1.2, Term.denote_vars M hf b h.2]
+    simp only [Term.varBound, Nat.max_le] at h
+    simp [Term.denote, Term.denote_vars M hf c h.1, Term.denote_vars M hf a h.2.1, Term.denote_vars M hf b h.2.2]
   | .ctor _ _ args, h | .app _ args, h => by
-    simp only [Term.varsLt] at h; simp [Term.denote, Term.denotes_vars M hf args h]
+    simp only [Term.varBound] at h; simp [Term.denote, Term.denotes_vars M hf args h]
 theorem Term.denotes_vars (M : Model) {f : Nat → Val} {k : Nat} (hf : ∀ n < k, f n = M.vars n) :
-    (ts : List Term) → Term.varsLts k ts = true → Term.denotes { M with vars := f } ts = Term.denotes M ts
+    (ts : List Term) → Term.varBounds ts ≤ k → Term.denotes { M with vars := f } ts = Term.denotes M ts
   | [], _ => rfl
   | t :: ts, h => by
-    simp only [Term.varsLts, Bool.and_eq_true] at h
+    simp only [Term.varBounds, Nat.max_le] at h
     simp [Term.denotes, Term.denote_vars M hf t h.1, Term.denotes_vars M hf ts h.2]
 end
 
@@ -350,12 +336,12 @@ theorem mismatch_of {A B : List (Slot 1)} (h : ¬ (codesOf M A).Perm (codesOf M 
 /-- The items of occupied slots that read only variables below `k` are the same in two models that differ only in
 the variables from `k` on. -/
 theorem codesOf_vars {f : Nat → Val} {k : Nat} (hf : ∀ n < k, f n = M.vars n) {S : List (Slot 1)}
-    (hS : ∀ t ∈ slotParts S, t.varsLt k = true) : codesOf { M with vars := f } S = codesOf M S := by
+    (hS : ∀ t ∈ slotParts S, t.varBound ≤ k) : codesOf { M with vars := f } S = codesOf M S := by
   induction S with
   | nil => rfl
   | cons sl S ih =>
-    have h1 : sl.1.varsLt k = true := hS _ (by simp [slotParts])
-    have h2 : sl.2[0].varsLt k = true := hS _ (by simp [slotParts])
+    have h1 : sl.1.varBound ≤ k := hS _ (by simp [slotParts])
+    have h2 : sl.2[0].varBound ≤ k := hS _ (by simp [slotParts])
     have ih := ih fun t ht => hS t (by
       simp only [slotParts, List.flatMap_cons, List.mem_append] at ht ⊢; exact .inr ht)
     simp only [codesOf, List.filterMap_cons] at ih ⊢

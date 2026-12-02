@@ -30,7 +30,7 @@ theorem commute_queued {P : List AnySite} (chk : Checked P T v)
   dsimp only at h1 hrc
   subst hrc
   iterate 2 obtain ⟨_, -, henc⟩ := bind_ok.1 henc
-  obtain ⟨-, rfl⟩ := need'_ok henc
+  obtain rfl := pure_ok.1 henc
   simp only [holds_allT, List.mem_cons, List.not_mem_nil, or_false, forall_eq_or_imp, forall_eq] at hcodes
   obtain ⟨hca, hy1, -⟩ := hcodes
   replace hy1 := (ownCodesT_exact hq1).1 hy1
@@ -65,10 +65,7 @@ theorem queued_at {P : List AnySite} (chk : Checked P T v) (hL : SortedLayout L)
     (hreach : x.Reach P) (hbx : OwnEffectV.Rel (PartialBijection.below a0.state.fresh) x x)
     (hcf : ∀ p ∈ L.commutePlaces v.event, CommuteOk L T P v senv (ownFits L.count T a0.state x) p) :
     ∀ b, Step.runOwn T a0 x = .ok b → ∃ os, b.own = a0.own ++ os ∧ ∀ y ∈ os, ∃ z, RelV L (.dsl .effect [v.event]) (EffectV.own y) z := by
-  obtain ⟨Mw, -, hM, hsel, hS, hx1, hx2⟩ := commute_model hL hkeys hW hx hx
-  have hM := hM fun _ => 0
-  have hsel := hsel fun _ => 0
-  have hS := hS fun _ => 0
+  obtain ⟨M0, Mw, -, hbase, hM, hsel, hS, hx1, hx2⟩ := commute_model hL hkeys hW hx hx
   obtain ⟨p, hp, ht1, ht2⟩ := commute_kinds senv hx1 hx2
   obtain ⟨_, -, h1⟩ := own_key hx1 ht1 rfl
   obtain ⟨_, -, h2⟩ := own_key hx2 ht2 rfl
@@ -76,9 +73,24 @@ theorem queued_at {P : List AnySite} (chk : Checked P T v) (hL : SortedLayout L)
     have hsite := (OwnKey.holds_site h1).trans (OwnKey.holds_site h2).symm
     simp only [Layout.commuteAsk, hsite, ite_true] at hap
     split at hap <;> cases hap
+  obtain ⟨o0, -, hbt, -⟩ := commuteQuestions_tys hq
+  have hM : ∀ n (h : n < bq.tys.length), VarSorted L bq.tys[n] ((Mw o0.w fun _ => 0).vars n) := by
+    rw [hbt]; exact hM o0.w _
+  have hsel : LayoutSorted L bq.tys (Mw o0.w fun _ => 0) := by rw [hbt]; exact hsel o0.w _
+  have hS := hS o0.w fun _ => 0
+  have hbase := hbase o0.w fun _ => 0
+  generalize Mw o0.w (fun _ => 0) = M at hM hsel hS hbase
+  replace hx1 : RelV L (.dsl .effect [v.event]) (EffectV.own x) (M.vars (commuteVar v)) := by
+    rw [hbase _ (by omega)]; exact hx1
+  replace hx2 : RelV L (.dsl .effect [v.event]) (EffectV.own x) (M.vars (commuteVar v + 1)) := by
+    rw [hbase _ (by omega)]; exact hx2
+  replace ht1 : Holds M (.is senv.dE (L.ownCtor v.event p.1) (.var (commuteVar v))) := by
+    simpa only [Holds, Term.denote, hbase _ (show commuteVar v < commuteVar v + 2 by omega)] using ht1
+  replace ht2 : Holds M (.is senv.dE (L.ownCtor v.event p.2) (.var (commuteVar v + 1))) := by
+    simpa only [Holds, Term.denote, hbase _ (show commuteVar v + 1 < commuteVar v + 2 by omega)] using ht2
   obtain ⟨o, ho, hb, -⟩ := commute_unfold chk hL senv hq hM hsel hS hinv.below hsupp hbx hbx hx1 hx2 ht1 ht2 hreach hreach
   have hR := decode_state hS
-  have hfit : Holds (Mw fun _ => 0) o.codes ∧ ownFits L.count T a0.state x := hor.elim
+  have hfit : Holds M o.codes ∧ ownFits L.count T a0.state x := hor.elim
     (fun h => ⟨(hb h).1, ((commute_fits chk senv hR hinv hqk hx1 hx2 hreach hreach ht1 ht2 ho (hb h).1).1
       (hb h).2).1⟩)
     fun ⟨hpc, hof⟩ => ⟨(commute_codes ho).2 hpc, hof⟩

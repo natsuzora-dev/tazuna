@@ -156,21 +156,23 @@ theorem effFix (hL : SortedLayout L) {e : Ty} {x : OwnEffectV e} {z : Val} (h : 
 /-- The values of a commute question's index variables. -/
 def witVals (ws : Nat → Nat) : List Val := (List.range 6).map fun i => .int (ws i)
 
-theorem coverModel_base {base : List Val} (ws : Nat → Nat) {n : Nat} (h : n < base.length) :
-    (coverModel L (base ++ witVals ws)).vars n = (coverModel L base).vars n := by
+theorem coverModel_prefix {base : List Val} (rest : List Val) {n : Nat} (h : n < base.length) :
+    (coverModel L (base ++ rest)).vars n = (coverModel L base).vars n := by
   rw [coverModel_vars (L := L) (w := base[n]) (by rw [List.getElem?_append_left h, List.getElem?_eq_getElem h]),
     coverModel_vars (List.getElem?_eq_getElem h)]
 
-/-- Models of a commute question's variables: the state's values, then the two effects', then any index values. -/
+/-- Models of a commute question's variables whose index variables start at `w`: the state's values, then the two
+effects', then 0 up to `w`, then any index values; each agrees with `M0` on the state's and effects' variables. -/
 theorem commute_model (hL : SortedLayout L) {s : State v} (hkeys : Step.KeysOk T s) (hW : Within L (shapes v) s)
     {x1 x2 : OwnEffectV v.event}
     (he1 : ∃ z, RelV L (.dsl .effect [v.event]) (EffectV.own x1) z) (he2 : ∃ z, RelV L (.dsl .effect [v.event]) (EffectV.own x2) z) :
-    ∃ Mw : (Nat → Nat) → Model, WitFamily v Mw ∧
-      (∀ ws n (h : n < (commuteQTys v).length), VarSorted L (commuteQTys v)[n] ((Mw ws).vars n)) ∧
-      (∀ ws, LayoutSorted L (commuteQTys v) (Mw ws)) ∧
-      (∀ ws, (SymState.vars (v := v) 0).decode (Mw ws) L T (shapes v) = some s) ∧
-      RelV L (.dsl .effect [v.event]) (EffectV.own x1) ((Mw fun _ => 0).vars (commuteVar v)) ∧
-      RelV L (.dsl .effect [v.event]) (EffectV.own x2) ((Mw fun _ => 0).vars (commuteVar v + 1)) := by
+    ∃ (M0 : Model) (Mw : Nat → (Nat → Nat) → Model), (∀ w, commuteVar v + 2 ≤ w → WitFamily w (Mw w)) ∧
+      (∀ w ws n, n < commuteVar v + 2 → (Mw w ws).vars n = M0.vars n) ∧
+      (∀ w ws n (h : n < (commuteQTys v w).length), VarSorted L (commuteQTys v w)[n] ((Mw w ws).vars n)) ∧
+      (∀ w ws, LayoutSorted L (commuteQTys v w) (Mw w ws)) ∧
+      (∀ w ws, (SymState.vars (v := v) 0).decode (Mw w ws) L T (shapes v) = some s) ∧
+      RelV L (.dsl .effect [v.event]) (EffectV.own x1) (M0.vars (commuteVar v)) ∧
+      RelV L (.dsl .effect [v.event]) (EffectV.own x2) (M0.vars (commuteVar v + 1)) := by
   obtain ⟨pv, hpv, hsome⟩ := hW
   obtain ⟨vals, hvals⟩ := Option.isSome_iff_exists.1 hsome
   obtain ⟨z1, hz1, hi1⟩ := effFix hL he1.choose_spec
@@ -182,23 +184,42 @@ theorem commute_model (hL : SortedLayout L) {s : State v} (hkeys : Step.KeysOk T
   have hlen : vals.length = (stateTys v (shapes v)).length := (forall2_length hsorted).symm
   let base := vals ++ [z1, z2]
   have hbl : base.length = commuteVar v + 2 := by simp [base, commuteVar, stateWidth, hlen]
-  let Mw (ws : Nat → Nat) := coverModel L (base ++ witVals ws)
+  let pad (w : Nat) : List Val := List.replicate (w - (commuteVar v + 2)) (.int 0)
+  let Mw (w : Nat) (ws : Nat → Nat) := coverModel L ((base ++ pad w) ++ witVals ws)
   have hv1 : (coverModel L base).vars (commuteVar v) = z1 :=
     coverModel_vars (by rw [commuteVar, stateWidth, ← hlen, List.getElem?_append_right (Nat.le_refl _)]; simp)
   have hv2 : (coverModel L base).vars (commuteVar v + 1) = z2 :=
     coverModel_vars (by rw [commuteVar, stateWidth, ← hlen, List.getElem?_append_right (by omega)]; simp)
-  have hbase : ∀ ws n, n < base.length → (Mw ws).vars n = (coverModel L base).vars n := fun ws n h =>
-    coverModel_base ws h
-  have hwit : ∀ ws i, i < 6 → (Mw ws).vars (commuteVar v + 2 + i) = .int (ws i) := fun ws i hi =>
-    coverModel_vars (by rw [← hbl, List.getElem?_append_right (by omega)]; simp [witVals, hi])
+  have hbase : ∀ w ws n, n < base.length → (Mw w ws).vars n = (coverModel L base).vars n := fun w ws n h => by
+    rw [coverModel_prefix _ (by simp; omega), coverModel_prefix _ h]
+  have hints : ∀ w ws n, commuteVar v + 2 ≤ n → n < (commuteQTys v w).length → ∃ i : Int, (Mw w ws).vars n = .int i := by
+    intro w ws n hn hl
+    have hql : (commuteQTys v w).length = commuteVar v + 2 + (w + 6 - (commuteVar v + 2)) := by
+      simp [commuteQTys, commuteTys, commuteVar, stateWidth]; omega
+    have hlt : n - base.length < (pad w ++ witVals ws).length := by simp [pad, witVals]; omega
+    have hget : ((base ++ pad w) ++ witVals ws)[n]? = some (pad w ++ witVals ws)[n - base.length] := by
+      rw [List.append_assoc, List.getElem?_append_right (by omega), List.getElem?_eq_getElem hlt]
+    have hall : ∀ x ∈ pad w ++ witVals ws, ∃ i : Int, x = .int i := by
+      intro x hx
+      simp only [pad, witVals, List.mem_append, List.mem_replicate, List.mem_map, List.mem_range] at hx
+      rcases hx with ⟨-, rfl⟩ | ⟨i, -, rfl⟩
+      · exact ⟨0, rfl⟩
+      · exact ⟨_, rfl⟩
+    obtain ⟨i, hi⟩ := hall _ (List.getElem_mem hlt)
+    exact ⟨i, by rw [coverModel_vars hget, hi]⟩
+  have hfam : ∀ w, commuteVar v + 2 ≤ w → WitFamily w (Mw w) := fun w hw => by
+    have hpl : (base ++ pad w).length = w := by simp [pad]; omega
+    refine ⟨fun _ => rfl, fun ws n h => ?_, fun ws i hi => ?_⟩
+    · rw [coverModel_prefix _ (lt_of_lt_of_eq h hpl.symm), coverModel_prefix _ (lt_of_lt_of_eq h hpl.symm)]
+    · exact coverModel_vars (by rw [List.getElem?_append_right (by rw [hpl]; omega), hpl]; simp [witVals, hi])
   have hpl : (commuteTys v).length = (stateTys v (shapes v)).length + 2 := by simp [commuteTys]
-  have hql : (commuteQTys v).length = commuteVar v + 2 + 6 := by simp [commuteQTys, hpl, commuteVar, stateWidth]
-  have hint : ∀ n (h : n < (commuteQTys v).length), commuteVar v + 2 ≤ n → (commuteQTys v)[n] = .int := fun n h hn => by
+  have hint : ∀ w n (h : n < (commuteQTys v w).length), commuteVar v + 2 ≤ n → (commuteQTys v w)[n] = .int :=
+      fun w n h hn => by
     simp only [commuteQTys]
     rw [List.getElem_append_right (by simp [hpl, commuteVar, stateWidth] at hn ⊢; omega)]
     exact List.getElem_replicate ..
-  have hpair : ∀ n (h : n < (commuteQTys v).length) (h' : n < (commuteTys v).length), (commuteQTys v)[n] = (commuteTys v)[n] :=
-    fun n _ h' => List.getElem_append_left h'
+  have hpair : ∀ w n (h : n < (commuteQTys v w).length) (h' : n < (commuteTys v).length),
+      (commuteQTys v w)[n] = (commuteTys v)[n] := fun _ n _ h' => List.getElem_append_left h'
   have hvar : ∀ n t, (commuteTys v)[n]? = some t → ∀ dts σ, L.datatypes? = some dts → L.srt? t = some σ →
       Val.InSrt dts σ ((coverModel L base).vars n) := fun n t ht dts σ hD hs => by
     by_cases hlt : n < (stateTys v (shapes v)).length
@@ -242,33 +263,33 @@ theorem commute_model (hL : SortedLayout L) {s : State v} (hkeys : Step.KeysOk T
           rw [hn, hv1]; exact hs1
         · have hn : n = commuteVar v + 1 := by unfold commuteVar stateWidth; omega
           rw [hn, hv2]; exact hs2
-  have hst : ∀ ws j (hj : j < vals.length), (Mw ws).vars (0 + j) = vals[j] := fun ws j hj => by
-    rw [Nat.zero_add, hbase ws j (by simp [base]; omega)]
+  have hst : ∀ w ws j (hj : j < vals.length), (Mw w ws).vars (0 + j) = vals[j] := fun w ws j hj => by
+    rw [Nat.zero_add, hbase w ws j (by simp [base]; omega)]
     exact coverModel_vars (by rw [List.getElem?_append_left hj, List.getElem?_eq_getElem hj])
-  refine ⟨Mw, ⟨fun _ => rfl, fun ws n h => by rw [hbase ws n (hbl ▸ h), hbase _ n (hbl ▸ h)], hwit⟩,
-    fun ws n hn => ?_, fun ws => ?_, fun ws => decode_embedState 0 T s pv hpv (fun sm h => (hkeys sm h).2.1) vals hvals
-      (hst ws), by rw [hbase _ _ (by omega), hv1]; exact hz1, by rw [hbase _ _ (by omega), hv2]; exact hz2⟩
+  refine ⟨coverModel L base, Mw, hfam, fun w ws n h => hbase w ws n (hbl ▸ h), fun w ws n hn => ?_, fun w ws => ?_,
+    fun w ws => decode_embedState 0 T s pv hpv (fun sm h => (hkeys sm h).2.1) vals hvals (hst w ws),
+    by rw [hv1]; exact hz1, by rw [hv2]; exact hz2⟩
   · by_cases hlt : n < commuteVar v + 2
     · have h' : n < (commuteTys v).length := by simp [hpl, commuteVar, stateWidth] at hlt ⊢; omega
-      rw [hpair n hn h', hbase ws n (hbl ▸ hlt)]
+      rw [hpair w n hn h', hbase w ws n (hbl ▸ hlt)]
       exact hsortedVar n h'
-    · rw [hint n hn (by omega)]
-      obtain ⟨i, rfl⟩ : ∃ i, n = commuteVar v + 2 + i := ⟨n - (commuteVar v + 2), by omega⟩
-      rw [hwit ws i (by omega)]
+    · rw [hint w n hn (by omega)]
+      obtain ⟨i, hi⟩ := hints w ws n (by omega) hn
+      rw [hi]
       exact varSorted_of_sorted ⟨_, rfl⟩
   · refine layoutSorted_of (fun _ h => selSorted_coverModel L _ h) fun n t ht dts σ hD hs => ?_
-    have hn : n < (commuteQTys v).length := (List.getElem?_eq_some_iff.1 ht).1
+    have hn : n < (commuteQTys v w).length := (List.getElem?_eq_some_iff.1 ht).1
     by_cases hlt : n < commuteVar v + 2
     · have h' : n < (commuteTys v).length := by simp [hpl, commuteVar, stateWidth] at hlt ⊢; omega
-      rw [hbase ws n (hbl ▸ hlt)]
+      rw [hbase w ws n (hbl ▸ hlt)]
       refine hvar n t ?_ dts σ hD hs
-      rw [← ht, List.getElem?_eq_getElem h', List.getElem?_eq_getElem hn, hpair n hn h']
+      rw [← ht, List.getElem?_eq_getElem h', List.getElem?_eq_getElem hn, hpair w n hn h']
     · have ht' : t = .int := by
-        rw [List.getElem?_eq_getElem hn, hint n hn (by omega)] at ht
+        rw [List.getElem?_eq_getElem hn, hint w n hn (by omega)] at ht
         exact (Option.some.inj ht).symm
       subst ht'
-      obtain ⟨i, rfl⟩ : ∃ i, n = commuteVar v + 2 + i := ⟨n - (commuteVar v + 2), by omega⟩
-      rw [hwit ws i (by omega)]
+      obtain ⟨i, hi⟩ := hints w ws n (by omega) hn
+      rw [hi]
       simp only [Layout.srt?, Option.some.injEq] at hs
       subst hs
       trivial
@@ -292,12 +313,12 @@ theorem commutes_at {P : List AnySite} (chk : Checked P T v) (hv : v.Equivariant
     (hp1 : x1.Fits (sendPat P (stepInputs v (shapes v) senv.nT (stateWidth v)) x1.site))
     (hp2 : x2.Fits (sendPat P (stepInputs v (shapes v) senv.nT (stateWidth v)) x2.site)) :
     Step.Commutes T a0 x1 x2 := by
-  obtain ⟨Mw, hfam, hM, hsel, hS, hx1, hx2⟩ := commute_model hL hkeys hW he1 he2
+  obtain ⟨M0, Mw, hfam, hbase, hM, hsel, hS, hx1, hx2⟩ := commute_model hL hkeys hW he1 he2
   obtain ⟨p, hp, ht1, ht2⟩ := commute_kinds senv hx1 hx2
   obtain ⟨_, -, h1⟩ := own_key hx1 ht1 rfl
   obtain ⟨_, -, h2⟩ := own_key hx2 ht2 rfl
   rcases hall p hp with hline | hnone
-  · exact commute_sound chk hv hL senv hline (not_alone senv h1 h2 hco) hfam hM hsel hS hinv.below hsupp hqk hsa hb1 hb2
+  · exact commute_sound chk hv hL senv hline (not_alone senv h1 h2 hco) hfam hbase hM hsel hS hinv.below hsupp hqk hsa hb1 hb2
       hx1 hx2 hreach1 hreach2 ht1 ht2 hp1 hp2
   · simp [Layout.commuteAsk, not_alone senv h1 h2 hco] at hnone
 
