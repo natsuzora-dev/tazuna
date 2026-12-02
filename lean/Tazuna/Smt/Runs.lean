@@ -69,28 +69,18 @@ theorem begins_coded {P : List AnySite} {T : List TypeDecl} (chk : Checked P T v
     (hW : Within L (shapes v) s) (hx : (inputVals L chk.callerData x).isSome) {a : Step.Acc v}
     (hb : Step.begins T s x = some a) : QueueCoded L a := by
   obtain ⟨ivs, hivs⟩ := Option.isSome_iff_exists.1 hx
-  have hord : ∀ m ∈ v.machines, m.key.ordered T = true := fun m hm => (chk.keys m hm).2
-  rcases covered_front chk senv hkeys hW x hivs with ⟨inp, hmem, _, M, hM, hsel, hS, hxd, hcase, -⟩ | h
-  · simp only [List.append_nil] at hM hsel
-    obtain ⟨ask, hask, hor⟩ := hq inp hmem
-    obtain ⟨hr, hm, -⟩ := Step.front_fields s x
+  rcases reached_kind chk senv hinv hsupp hheld hkeys hW x hivs with ⟨inp, hmem, M, r⟩ | h
+  · obtain ⟨ask, hask, hor⟩ := hq inp hmem
     rw [← Step.begins_front] at hb
-    replace hfit' := hor.imp_right (stepFits_front (L := L) (P := P)).2
-    clear hor
-    replace hinv := Step.front_inv hinv x
-    replace hsupp := Step.front_supp hsupp x
-    replace hkeys := Step.KeysOk.congr T hkeys hm hr
-    replace hheld : Step.invariants (s.front x) = [] := by rw [Step.front_invariants]; exact hheld
-    rcases hfit' with hun | hfit
-    · obtain ⟨t, ht, hcodes, hsites, hcond⟩ := bound_cond chk senv inp hask hS hinv hsupp hkeys hheld hxd hcase
-        (hun.noModel_at ((stepAsk_ok hask).tys) ((stepAsk_ok hask).dts) ((stepAsk_ok hask).vars) M
-          (fun n h => varSorted_of_sorted (hM n h)) hsel)
-      exact ((step_encode chk senv (decode_state hS) hinv hxd ht).2 hcodes hsites (hcase t ht)).2.2 hcond a hb
+    rcases hor.imp_right (stepFits_front (L := L) (P := P)).2 with hun | hfit
+    · obtain ⟨t, ht, hcodes, hsites, hcond⟩ := bound_cond chk senv inp hask r.state r.inv r.supp r.keys r.held r.input
+        r.case (r.ask hask hun)
+      exact ((step_encode chk senv (decode_state r.state) r.inv r.input ht).2 hcodes hsites (r.case t ht)).2.2 hcond a hb
     · have ht := (stepAsk_ok hask).step
-      have henc := step_encode chk senv (decode_state hS) hinv hxd ht
-      have hcodes := henc.1.2 (codesFit_of_decode hxd hfit.1)
-      have hsites := sites_of_decode senv ht hxd hfit.2.1
-      have E := henc.2 hcodes hsites (hcase _ ht)
+      have henc := step_encode chk senv (decode_state r.state) r.inv r.input ht
+      have hcodes := henc.1.2 (codesFit_of_decode r.input hfit.1)
+      have hsites := sites_of_decode senv ht r.input hfit.2.1
+      have E := henc.2 hcodes hsites (r.case _ ht)
       exact E.2.2 (E.1.2 hfit.2.2.2.2.2) _ hb
   · simp [h.2.1] at hb
 

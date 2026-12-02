@@ -655,6 +655,46 @@ theorem covered_front (chk : Checked P T v) (senv : ServiceEnv L v (shapes v)) {
         ((∃ i c y, x = .query i c y) ∨ ∃ w, step T v s x = ⟨s, .refused w, [], []⟩) := by
   exact covered_front_with chk senv hkeys hs x hx [] [] trivial trivial (by simp)
 
+/-- What a step a kind's questions cover gives at the state `s` it is from: a model whose values decode to `s` and the
+input in the case the questions ask about, the facts about `s` every step question rests on, and that every unsat
+question with the kind's variables has an assertion the model fails. -/
+structure ReachedAt (L : Layout) (T : List TypeDecl) (P : List AnySite) (v : ServiceV) (senv : ServiceEnv L v (shapes v))
+    (inp : SymInput v (shapes v) senv.nT) (M : Model) (s : State v) (x : Input v) : Prop where
+  caller : v.caller.isData = true
+  state : (SymState.vars 0).decode M L T (shapes v) = some s
+  input : inp.decode M L caller = some x
+  case : ∀ t, encodeStep L T P v senv (SymState.vars 0) inp = .ok t → Holds M t.out.case
+  inv : Step.PendingInv P s
+  supp : Step.StateSupp s
+  keys : Step.KeysOk T s
+  held : Step.invariants s = []
+  unsat : ∀ q : TypedScript, q.tys = stateTys v (shapes v) ++ inp.tys → L.datatypes? = some q.datatypes →
+    q.tys.mapM L.srt? = some q.vars → Unsat L q → ∃ c ∈ q.script.asserts, ¬ Holds M c
+
+/-- An unsat question of the kind built by `stepAsk` has an assertion the model fails. -/
+theorem ReachedAt.ask {inp : SymInput v (shapes v) senv.nT} {M : Model} {s : State v} {x : Input v}
+    (r : ReachedAt L T P v senv inp M s x) {a : StepAsk v inp.stepKind} (ha : stepAsk L T P v senv inp = .ok a)
+    {X : List Term} (hu : Unsat L (a.script X)) : ∃ c ∈ (a.script X).script.asserts, ¬ Holds M c :=
+  r.unsat _ (stepAsk_ok ha).tys (stepAsk_ok ha).dts (stepAsk_ok ha).vars hu
+
+/-- A step from a state within the bounds, whose names are below its counter, whose instances are at the keys
+`instances` gives and whose invariants hold, on an input with values: a kind `prove` asks about covers it at the state
+with the request it names moved first (`covered_front`), which keeps those facts (`ReachedAt`); or it leaves the state
+as it is and faults nowhere. -/
+theorem reached_kind (chk : Checked P T v) (senv : ServiceEnv L v (shapes v)) {s : State v}
+    (hinv : Step.PendingInv P s) (hsupp : Step.StateSupp s) (hheld : Step.invariants s = []) (hkeys : Step.KeysOk T s)
+    (hs : Within L (shapes v) s) (x : Input v) {ivs : List Val} (hx : inputVals L chk.callerData x = some ivs) :
+    (∃ inp ∈ proveInputs v (shapes v) senv.nT (stateWidth v), ∃ M, ReachedAt L T P v senv inp M (s.front x) x) ∨
+      (∀ f, (step T v s x).outcome ≠ .fault f) ∧ Step.begins T s x = none ∧
+        (step T v s x).state = s ∧
+        ((∃ i c y, x = .query i c y) ∨ ∃ w, step T v s x = ⟨s, .refused w, [], []⟩) := by
+  refine (covered_front chk senv hkeys hs x hx).imp_left fun ⟨inp, hmem, hc, M, hM, hsel, hS, hxd, hcase, _⟩ => ?_
+  simp only [List.append_nil] at hM hsel
+  obtain ⟨hr, hm, -⟩ := Step.front_fields s x
+  exact ⟨inp, hmem, M, hc, hS, hxd, hcase, Step.front_inv hinv x, Step.front_supp hsupp x, Step.KeysOk.congr T hkeys hm hr,
+    by rw [Step.front_invariants]; exact hheld,
+    fun q ht hd hv hu => hu.noModel_at ht hd hv M (fun n h => varSorted_of_sorted (hM n h)) hsel⟩
+
 /-- What an input kind's lines about the target `g` say, whichever verdict they read: its questions are built, each
 question about `g` is unsat or needs no solver (`Question.decided`), and its bound question is unsat (`Prove.proved`) or `F` holds, the fit of the step the line's scope names
 (`Prove.withinBounds`). -/

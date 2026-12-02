@@ -345,19 +345,13 @@ theorem within_step (chk : Checked P T v) (senv : ServiceEnv L v (shapes v))
     (hb : ∀ inp ∈ proveInputs v (shapes v) senv.nT (stateWidth v), BoundLine L T P v senv False inp)
     {s : State v} (hinv : Step.PendingInv P s) (hsupp : Step.StateSupp s) (hheld : Step.invariants s = [])
     (hkeys : Step.KeysOk T s) (hW : Within L (shapes v) s) (x : Input v) : Within L (shapes v) (step T v s x).state := by
-  have hord : ∀ m ∈ v.machines, m.key.ordered T = true := fun m hm => (chk.keys m hm).2
   rcases inputs_fit chk hin hW x with hx | hu
   · obtain ⟨ivs, hivs⟩ := Option.isSome_iff_exists.1 hx
-    rcases covered_front chk senv hkeys hW x hivs with ⟨inp, hmem, _, M, hM, hsel, hS, hxd, hcase, -⟩ | h
-    · simp only [List.append_nil] at hM hsel
-      obtain ⟨a, ha, hun⟩ := hb inp hmem
-      obtain ⟨hr, hm, -⟩ := Step.front_fields s x
-      have hinv' := Step.front_inv hinv x
-      obtain ⟨t, ht, hcodes, hsites, hcond⟩ := bound_cond chk senv inp ha hS hinv' (Step.front_supp hsupp x)
-        (Step.KeysOk.congr T hkeys hm hr) (by rw [Step.front_invariants]; exact hheld) hxd hcase
-        ((hun.resolve_right id).noModel_at ((stepAsk_ok ha).tys) ((stepAsk_ok ha).dts)
-          ((stepAsk_ok ha).vars) M (fun n h => varSorted_of_sorted (hM n h)) hsel)
-      have E := (step_encode chk senv (decode_state hS) hinv' hxd ht).2 hcodes hsites (hcase t ht)
+    rcases reached_kind chk senv hinv hsupp hheld hkeys hW x hivs with ⟨inp, hmem, M, r⟩ | h
+    · obtain ⟨a, ha, hun⟩ := hb inp hmem
+      obtain ⟨t, ht, hcodes, hsites, hcond⟩ := bound_cond chk senv inp ha r.state r.inv r.supp r.keys r.held r.input
+        r.case (r.ask ha (hun.resolve_right id))
+      have E := (step_encode chk senv (decode_state r.state) r.inv r.input ht).2 hcodes hsites (r.case t ht)
       have hW' := within_stepRel chk.embeddable (E.2.1 hcond) (within_front hW x)
       rcases (Step.step_front (T := T) s x).2.2.2 with he | ⟨-, he⟩
       · rw [← he]; exact hW'

@@ -214,22 +214,14 @@ theorem unshown_at (chk : Checked P T v) (he : v.Equivariant) (senv : ServiceEnv
   have hord : ∀ m ∈ v.machines, m.key.ordered T = true := fun m hm => (chk.keys m hm).2
   have hsupp := Step.run_supp T he chk.reach _ Step.init_inv (Step.init_supp he) is hvalid
   have hkeys := run_keys T _ (Step.init_keys T hord chk.idle) is
-  rcases covered_front chk senv hkeys hs x hivs with
-    ⟨inp, hmem, hc, M, hM, hsel, hS, hxd, hcase, -⟩ | ⟨-, -, -, hq | hf⟩
-  · simp only [List.append_nil] at hM hsel
-    obtain ⟨⟨a, ha, hor⟩, hshow⟩ := hl inp hmem
+  rcases reached_kind chk senv (run_inv T chk.reach _ Step.init_inv is) hsupp
+      (Tazuna.Ir.run_invariants T _ is hinit) hkeys hs x hivs with ⟨inp, hmem, M, r⟩ | ⟨-, -, -, hq | hf⟩
+  · obtain ⟨⟨a, ha, hor⟩, hshow⟩ := hl inp hmem
     replace hshow := hshow a ha
-    obtain ⟨hr, hm, -⟩ := Step.front_fields (run T v (Step.State.init v) is).1 x
     obtain ⟨ho, -⟩ := Step.step_front (T := T) (run T v (Step.State.init v) is).1 x
     rw [← hits_front]
-    have hun : ∀ q : TypedScript, q.tys = stateTys v (shapes v) ++ inp.tys → L.datatypes? = some q.datatypes →
-        q.tys.mapM L.srt? = some q.vars → Unsat L q → ∃ c ∈ q.script.asserts, ¬ Holds M c := fun q ht hd hv hu =>
-      hu.noModel_at ht hd hv M (fun n h => varSorted_of_sorted (hM n h)) hsel
-    refine step_unshown chk senv ha (fun q hq => hun q ?_ ?_ ?_ (hshow q hq)) hS
-      (Step.front_inv (run_inv T chk.reach _ Step.init_inv is) x) (Step.front_supp hsupp x)
-      (Step.KeysOk.congr T hkeys hm hr) (by rw [Step.front_invariants]; exact Tazuna.Ir.run_invariants T _ is hinit) hxd hcase
-      (hor.imp (fun hu => hun _ ((stepAsk_ok ha).tys) ((stepAsk_ok ha).dts)
-        ((stepAsk_ok ha).vars) hu) (fun h => stepFits_front.2 (hF h))) (fun f => ho ▸ hno f)
+    refine step_unshown chk senv ha (fun q hq => r.unsat q ?_ ?_ ?_ (hshow q hq)) r.state r.inv r.supp r.keys r.held
+      r.input r.case (hor.imp (r.ask ha) (fun h => stepFits_front.2 (hF h))) (fun f => ho ▸ hno f)
     all_goals
       simp only [showsAsk] at hq
       split at hq
