@@ -99,8 +99,31 @@ def Ty.bagItems {t : Ty} (xs : (Ty.bag t).den) : List t.den := xs
 
 def Ty.entries {k v : Ty} (x : (Ty.table k v).den) : List (k.den × v.den) := x.1
 
--- Generating the equation lemmas of `Reach`, one group per `.dsl` case, takes more than the default.
-set_option maxHeartbeats 400000 in
+/-- `Reach` of a value of a `tazuna` type: the records of `P` its kept functions name. Apart from `Reach`, as no
+case walks a value of another type. -/
+def DslReach : (k : Dsl) → (a : List Ty) → (Ty.dsl k a).den → Prop
+  | .closure, [t], f => (f : Fun t).asSite ∈ P
+  | .externalQuery, [_, _], x => x.2.asSite ∈ P
+  | .effect, [_], x => EffectV.Reach P x
+  | .effectClosure, [.fn _ _], f => EffectFun.Reach P f
+  | .command, [_, _, _, _, _], x => CommandV.Reach P x.1
+  | .query, [_, _, _, _], x => QueryV.Reach P x.1
+  | .declared, [_, _, _], d => DeclaredV.Reach P d
+  | .subscription, [_], x => (x : SubscriptionDecl _).wrap.asSite ∈ P
+  | .response, [_, _], r => (r : ResponseV _ _).after.asSite ∈ P ∧ r.then_.asSite ∈ P ∧ r.deadline.asSite ∈ P
+  | .collection, [_], c => (c : CollectionV _).Reach P
+  | .bound, [_], x => (x : BoundV _).of.Reach P
+  | .scope, _, sc => ∀ x ∈ (sc : ScopeV).bounds, x.of.Reach P
+  | .model, _, m => ∀ sc ∈ (m : ModelV).scopes, ∀ x ∈ sc.bounds, x.of.Reach P
+  | .machine, [_, _, _, _], m => MachineV.Reach P m.1
+  | .anyMachine, [_, _], m => MachineV.Reach P m
+  | .timers, [_, _, _], x => TimersV.Reach P x
+  | .reaction, [_, _], x => ReactionV.Reach P x
+  | .service, [_], v => ServiceDecl.Reach P v.1
+  | .anyService, _, v => ServiceDecl.Reach P v
+  | .spec, _, s => ∀ v ∈ (s : SpecV).services, ServiceV.Reach P v
+  | _, _, _ => True
+
 mutual
 /-- Every kept function the value holds, or a function returns at arguments that reach only `P`, is a record of
 `P`. -/
@@ -112,27 +135,7 @@ def Reach : (t : Ty) → t.den → Prop
   | .tuple ts, x => Reaches ts x
   | .adt _ _ vs, x => ReachAlts vs x
   | .fn ps r, f => ∀ xs, Reaches ps xs → Reach r (f xs)
-  | .dsl .closure [t], f => (f : Fun t).asSite ∈ P
-  | .dsl .externalQuery [_, _], x => x.2.asSite ∈ P
-  | .dsl .effect [_], x => EffectV.Reach P x
-  | .dsl .effectClosure [.fn _ _], f => EffectFun.Reach P f
-  | .dsl .command [_, _, _, _, _], x => CommandV.Reach P x.1
-  | .dsl .query [_, _, _, _], x => QueryV.Reach P x.1
-  | .dsl .declared [_, _, _], d => DeclaredV.Reach P d
-  | .dsl .subscription [_], x => (x : SubscriptionDecl _).wrap.asSite ∈ P
-  | .dsl .response [_, _], r => (r : ResponseV _ _).after.asSite ∈ P ∧ r.then_.asSite ∈ P ∧ r.deadline.asSite ∈ P
-  | .dsl .collection [_], c => (c : CollectionV _).Reach P
-  | .dsl .bound [_], x => (x : BoundV _).of.Reach P
-  | .dsl .scope _, sc => ∀ x ∈ (sc : ScopeV).bounds, x.of.Reach P
-  | .dsl .model _, m => ∀ sc ∈ (m : ModelV).scopes, ∀ x ∈ sc.bounds, x.of.Reach P
-  | .dsl .machine [_, _, _, _], m => MachineV.Reach P m.1
-  | .dsl .anyMachine [_, _], m => MachineV.Reach P m
-  | .dsl .timers [_, _, _], x => TimersV.Reach P x
-  | .dsl .reaction [_, _], x => ReactionV.Reach P x
-  | .dsl .service [_], v => ServiceDecl.Reach P v.1
-  | .dsl .anyService _, v => ServiceDecl.Reach P v
-  | .dsl .spec _, s => ∀ v ∈ (s : SpecV).services, ServiceV.Reach P v
-  | .dsl _ _, _ => True
+  | .dsl k a, x => DslReach P k a x
 def Reaches : (ts : List Ty) → Ty.dens ts → Prop
   | [], _ => True
   | t :: ts, (x, xs) => Reach t x ∧ Reaches ts xs
@@ -160,7 +163,7 @@ theorem reach_data : (t : Ty) → t.isData = true → (x : t.den) → Reach P t 
   | .dsl k a, h, x => by
     simp only [Ty.isData, beq_iff_eq] at h
     subst h
-    simp [Reach]
+    simp [Reach, DslReach]
 theorem reaches_data : (ts : List Ty) → Ty.isDatas ts = true → (xs : Ty.dens ts) → Reaches P ts xs
   | [], _, _ => trivial
   | t :: ts, h, (x, xs) => by
@@ -288,7 +291,7 @@ theorem Prim.reach (p : Prim) (args : List Ty) (h : p.ok args = true) : Reach P 
   all_goals simp only [Prim.ty, Prim.sig, List.map, Ty.inst, Ty.insts]
   all_goals first
     | exact reach_fn_data P rfl _
-    | (simp only [Reach, DeclaredV.Reach]; intro _ _; trivial)
+    | (simp only [Reach, DslReach, DeclaredV.Reach]; intro _ _; trivial)
     | skip
   case bagFromList => exact fun ⟨xs, ()⟩ hx => hx.1
   case bagInsert =>
