@@ -108,14 +108,6 @@ end
 section
 variable {M : Model} {L : Layout}
 
-theorem anyT_denote : (ts : List Term) → (anyT ts).denote M = .bool (ts.any fun t => (t.denote M).toBool)
-  | [] => rfl
-  | t :: ts => by simp [anyT, Term.denote, anyT_denote ts, Val.toBool]
-
-theorem allT_denote : (ts : List Term) → (allT ts).denote M = .bool (ts.all fun t => (t.denote M).toBool)
-  | [] => rfl
-  | t :: ts => by simp [allT, Term.denote, allT_denote ts, Val.toBool]
-
 theorem holds_allT (cs : List Term) : Holds M (allT cs) ↔ ∀ c ∈ cs, Holds M c := by
   simp [Holds, allT_denote, Val.toBool]
 

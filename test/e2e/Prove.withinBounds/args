@@ -1,3 +1,5 @@
 prove m
 prove commute_bound
 prove commute_bag
+prove commute_list
+prove list_equality

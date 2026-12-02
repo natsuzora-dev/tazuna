@@ -22,7 +22,8 @@ open Tazuna.Ir
 inductive Unencodable where
   /-- A value of the type is a function or a handle where the encoding needs a term. -/
   | function (t : Ty)
-  /-- Gleam's `==` on the type is not SMT-LIB's `=` (a bag or a table compares its slots in their order). -/
+  /-- The encoding compares values of the type by SMT-LIB's `=`, which compares a bag's, table's or list's slots in
+  their order, as a table key or a `bag.contains` item; or the type has no `==` term. -/
   | equality (t : Ty)
   /-- A handle, command or query named by an expression that is no literal. -/
   | dynamicName
@@ -395,7 +396,8 @@ end
 
 mutual
 /-- Whether SMT-LIB's `=` on codes is Gleam's `==`: the code of a value is unique, so no bag or table (whose slots
-can hold the same items in another order) and nothing without a term. -/
+can hold the same items in another order), no list (whose free slots can sit anywhere and hold anything) and nothing
+without a term. -/
 def Ty.eqable : Ty → Bool
   | .int | .str | .point _ | .id | .dsl .fresh _ | .span | .bool => true
   | .tuple ts => Ty.eqables ts
@@ -745,6 +747,19 @@ def tableEqT (eq : Term → Term → Term) (dv : Term) (A B : List (Slot 2)) : T
     (allSlotT A (A.map fun sl =>
       .and (lookupT sl.2[0] dv B).1 (eq sl.2[1] (lookupT sl.2[0] dv B).2)))
 
+/-- The item of the `k`-th occupied slot among `S`, where `r` counts the occupied slots before them; `dv` when fewer
+than `k + 1` are occupied. The counts are the same terms for every `k`, so a script defines each once. -/
+def nthT (dv : Term) (k : Nat) : Term → List (Slot 1) → Term
+  | _, [] => dv
+  | r, (f, xs) :: S => .ite (.and f (.eq r (.int k))) xs[0] (nthT dv k (Term.share (.add r (.ite f (.int 1) (.int 0)))) S)
+
+/-- `==` on lists: as many items, and the items at each position equal by `eq`. A list's free slots may sit between
+occupied ones, so the `k`-th item is the `k`-th occupied slot's (`nthT`), not the `k`-th slot's. -/
+def listEqT (eq : Term → Term → Term) (dv : Term) (A B : List (Slot 1)) : Term :=
+  let n := (sizeT A).share
+  .and (.eq n (sizeT B)) (allT ((List.range A.length).map fun k =>
+    .or (.not (.lt (.int (k : Nat)) n)) (eq (nthT dv k (.int 0) A).share (nthT dv k (.int 0) B).share)))
+
 /-- `==` on fields `j`, `j + 1`, ... of constructor `k` of datatype `d`, each by its own equality. -/
 def fieldsEqT (d k : Nat) : Nat → List (Term → Term → Term) → Term → Term → Term
   | _, [], _, _ => tt
@@ -759,9 +774,9 @@ def altsEqT (d : Nat) : Nat → List (List (Term → Term → Term)) → Term �
 
 mutual
 /-- Gleam's `==` on two terms of the type: SMT-LIB's `=` where codes are unique, multiset or map equality over the
-slots of bags and tables, whose slots can hold the same items in another order, and field by field through tuples
-and custom types that hold them. A list's free slots may sit between occupied ones, so its code is not unique and
-its `==` is a gap. -/
+slots of bags and tables, whose slots can hold the same items in another order, position by position over the
+occupied slots of lists, whose free slots may sit between occupied ones, and field by field through tuples and
+custom types that hold them. -/
 def eqFn : Ty → Except EncodeGap (Term → Term → Term)
   | .int | .str | .point _ | .id | .span | .bool => .ok .eq
   | .dsl k a => if k == .fresh then .ok .eq else .error (.unencodable (.equality (.dsl k a)))
@@ -782,7 +797,12 @@ def eqFn : Ty → Except EncodeGap (Term → Term → Term)
     let dv ← defaultE L v
     let f ← eqFn v
     need' (.unencodable (.equality (.table k v))) k.eqable fun x y => tableEqT f dv (slotsOf d dt n 2 x) (slotsOf d dt n 2 y)
-  | t@(.list _) | t@(.fn ..) | t@(.param _) => .error (.unencodable (.equality t))
+  | .list a => do
+    let (d, n, dt) ← collD L (.list a) [a]
+    let dv ← defaultE L a
+    let f ← eqFn a
+    pure fun x y => listEqT f dv (slotsOf d dt n 1 x) (slotsOf d dt n 1 y)
+  | t@(.fn ..) | t@(.param _) => .error (.unencodable (.equality t))
 def eqFns : List Ty → Except EncodeGap (List (Term → Term → Term))
   | [] => .ok []
   | t :: ts => do pure ((← eqFn t) :: (← eqFns ts))

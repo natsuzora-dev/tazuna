@@ -2,7 +2,7 @@ import tazuna.{type CommandContext}
 import tazuna/table.{type Table}
 
 pub type Records {
-  Records(seen: Table(Int, Int), last: Table(Int, Int))
+  Records(seen: Table(Int, Int))
 }
 
 pub type Event {
@@ -27,10 +27,6 @@ pub fn model() -> tazuna.Model {
           of: tazuna.table_field(fn(records: Records) { records.seen }),
           at_most: 2,
         ),
-        tazuna.bound(
-          of: tazuna.table_field(fn(records: Records) { records.last }),
-          at_most: 2,
-        ),
       ],
       steps: 5,
       explore: tazuna.explore(depth: 0, states: 1, waits: [], values: []),
@@ -41,7 +37,7 @@ pub fn model() -> tazuna.Model {
 fn watcher() -> tazuna.Service(Records) {
   tazuna.service(
     name: "watcher",
-    init: Records(seen: table.new(), last: table.new()),
+    init: Records(seen: table.new()),
     apply: apply,
     subscribes: [],
     declares: [tazuna.declare_command(see())],
@@ -57,11 +53,7 @@ fn watcher() -> tazuna.Service(Records) {
 fn apply(ctx: tazuna.ApplyContext(Records), event: Event) -> Records {
   let records = ctx.records
   case event {
-    Seen(n) ->
-      Records(
-        seen: table.insert(records.seen, n, n),
-        last: table.insert(records.last, n, n),
-      )
+    Seen(n) -> Records(seen: table.insert(records.seen, n, n))
   }
 }
 
@@ -78,5 +70,6 @@ fn see() -> tazuna.Command(Records, Event, Caller, Int, tazuna.Never) {
 }
 
 fn invariants(records: Records) -> tazuna.Rules {
-  [#("in step", [records.seen] == [records.last])]
+  let by_pair = table.from_list([#([1, 2], table.size(records.seen))])
+  [#("in step", table.size(by_pair) == 1)]
 }

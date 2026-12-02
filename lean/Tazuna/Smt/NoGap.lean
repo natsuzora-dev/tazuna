@@ -551,7 +551,13 @@ theorem eqFn_sound (hL : SortedLayout L) : (t : Ty) → Avail L t → Sound (fun
     refine sound_bind_ok hdv ?_
     refine sound_bind (eqFn_sound hL v (avail_of_got (got_table hr.2).2.1)) fun _ _ => ?_
     exact sound_mono (sound_need' rfl _ _) fun _ _ => trivial
-  | .list _, _ | .fn .., _ | .param _, _ => rfl
+  | .list a, ha => by
+    unfold eqFn
+    refine sound_bind (collD_sound hL ha fun h => ⟨h.2.2, h.2.1⟩) fun _ hr => ?_
+    obtain ⟨dv, hdv⟩ := defaultE_ok hL (got_list hr.2).1
+    refine sound_bind_ok hdv ?_
+    exact sound_bind (eqFn_sound hL a (avail_of_got (got_list hr.2).1)) fun _ _ => trivial
+  | .fn .., _ | .param _, _ => rfl
 theorem eqFns_sound (hL : SortedLayout L) : (ts : List Ty) → (∀ t ∈ ts, Avail L t) →
     Sound (fun _ => True) (eqFns L ts)
   | [], _ => trivial

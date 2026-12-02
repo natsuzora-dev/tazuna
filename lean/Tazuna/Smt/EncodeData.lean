@@ -1057,6 +1057,96 @@ theorem tableEqT_den {k v : Ty} {eq : Term → Term → Term} (heq : EqOk M L v 
   refine congrArg _ (funext fun e => ?_)
   split <;> split <;> simp_all
 
+/-- The item of the `k`-th occupied slot, where `r` counts `c` occupied slots before them, is the list's item `k`. -/
+theorem nthT_den {a : Ty} (dv : Term) (k : Nat) : {S : List (Slot 1)} → {sv : List (Bool × List Val)} →
+    {ys : List a.den} → (r : Term) → (c : Nat) → SlotsDen M S sv → Holds2 (EBag L a) ys sv → r.denote M = .int c →
+    (hc : c ≤ k) → (hk : k < c + ys.length) → RelV L a (ys[k - c]'(by omega)) ((nthT dv k r S).denote M)
+  | [], [], [], _, _, _, _, _, hc, hk => by simp at hk; omega
+  | [], [], _ :: _, _, _, _, hh, _, _, _ => by simp [Holds2, occupied, Forall2] at hh
+  | (f, xs) :: S, (false, vs) :: sv, ys, r, c, ⟨hf, _, hS⟩, hh, hr, hc, hk => by
+    have ih := nthT_den (a := a) dv k (Term.share (.add r (.ite f (.int 1) (.int 0)))) c hS
+      (by simpa [Holds2, occupied] using hh) (by simp [Term.denote, hr, hf, Val.toBool, Val.toInt]) hc hk
+    simpa [nthT, Term.denote, hf, Val.toBool] using ih
+  | (f, xs) :: S, (true, vs) :: sv, y :: ys, r, c, ⟨hf, hx, hS⟩, hh, hr, hc, hk => by
+    simp only [Holds2, occupied, ite_true, List.filterMap_cons, Forall2] at hh
+    by_cases hck : c = k
+    · subst hck
+      obtain ⟨z, rfl, hz⟩ := hh.1
+      obtain ⟨t, rfl⟩ := xs.one
+      simp only [Term.denotes, List.cons.injEq] at hx
+      have hself : (Val.int (c : Int) == Val.int (c : Int)) = true := by
+        show Val.beq _ _ = true; simp [Val.beq]
+      simpa [nthT, Term.denote, hf, hr, Val.toBool, hx.1, hself] using hz
+    · have ih := nthT_den (a := a) dv k (Term.share (.add r (.ite f (.int 1) (.int 0)))) (c + 1) hS hh.2
+        (by simp [Term.denote, hr, hf, Val.toBool, Val.toInt]) (by omega) (by simp at hk; omega)
+      have hne : (Val.int (c : Int) == Val.int (k : Int)) = false := by
+        show Val.beq _ _ = false; simp [Val.beq]; omega
+      have hi : k - c = (k - (c + 1)) + 1 := by omega
+      simp only [nthT, Term.denote, hf, hr, hne, Val.toBool, Bool.true_and, Bool.false_eq_true, ↓reduceIte]
+      simp only [hi, List.getElem_cons_succ]
+      exact ih
+  | (_, _) :: _, (true, _) :: _, [], _, _, _, hh, _, _, _ => by simp [Holds2, occupied, Forall2] at hh
+
+theorem listBeq_iff {α : Type} {f : α → α → Bool} : {xs ys : List α} →
+    listBeq f xs ys = true ↔ ∃ h : xs.length = ys.length, ∀ k (hk : k < xs.length), f xs[k] (ys[k]'(h ▸ hk)) = true
+  | [], [] => by simp [listBeq]
+  | [], _ :: _ | _ :: _, [] => by simp [listBeq]
+  | x :: xs, y :: ys => by
+    simp only [listBeq, Bool.and_eq_true, listBeq_iff, List.length_cons, Nat.add_right_cancel_iff]
+    constructor
+    · rintro ⟨h1, h, h2⟩
+      exact ⟨h, fun k hk => by cases k with
+        | zero => exact h1
+        | succ k => exact h2 k (by omega)⟩
+    · rintro ⟨h, h2⟩
+      exact ⟨h2 0 (by omega), h, fun k hk => h2 (k + 1) (by omega)⟩
+
+theorem listEqT_den {a : Ty} {eq : Term → Term → Term} (heq : EqOk M L a eq) {d n dt : Nat}
+    (h1 : collD L (.list a) [a] = .ok (d, n, dt)) (dv : Term) : EqOk M L (.list a) fun x y =>
+      listEqT eq dv (slotsOf d dt n 1 x) (slotsOf d dt n 1 y) := by
+  intro (x : List a.den) (y : List a.den) sa sb hx hy
+  obtain ⟨svA, hSA, hlA, -, hhA⟩ := list_view (M := M) (b := sa) hx h1
+  obtain ⟨svB, hSB, -, -, hhB⟩ := list_view (M := M) (b := sb) hy h1
+  show _ = Val.bool (listBeq (Ty.deq a) x y)
+  have hxn : x.length ≤ (slotsOf d dt n 1 sa).length := by
+    rw [slotsDen_length hSA, holds2_length hhA]; exact occupied_length_le svA
+  simp only [listEqT, Term.denote, Term.denote_share, sizeT_den hSA, sizeT_den hSB, allT_denote,
+    ← holds2_length hhA, ← holds2_length hhB]
+  congr 1
+  by_cases hl : x.length = y.length
+  · have hall : ∀ k (hk : k < x.length),
+        (eq (nthT dv k (.int 0) (slotsOf d dt n 1 sa)).share (nthT dv k (.int 0) (slotsOf d dt n 1 sb)).share).denote M =
+          .bool (Ty.deq a x[k] (y[k]'(hl ▸ hk))) := fun k hk => by
+      have ea := nthT_den (a := a) dv k (.int 0) 0 hSA hhA rfl (Nat.zero_le _) (by omega)
+      have eb := nthT_den (a := a) dv k (.int 0) 0 hSB hhB rfl (Nat.zero_le _) (by omega)
+      simp only [Nat.sub_zero] at ea eb
+      exact heq _ _ _ _ (by simpa using ea) (by simpa using eb)
+    have hb : (Val.int (x.length : Int) == Val.int (y.length : Int)) = true := by
+      rw [hl]; show Val.beq _ _ = true; simp [Val.beq]
+    rw [Bool.eq_iff_iff, listBeq_iff]
+    simp only [hb, Val.toBool, Bool.true_and, List.all_map, List.all_eq_true, List.mem_range, Function.comp_apply]
+    constructor
+    · intro h
+      refine ⟨hl, fun k hk => ?_⟩
+      have := h k (by omega)
+      simp only [Term.denote, Term.denote_share, sizeT_den hSA, ← holds2_length hhA, Val.toBool, Bool.or_eq_true,
+        Bool.not_eq_true'] at this
+      rcases this with h' | h'
+      · simp [Val.toInt] at h'; omega
+      · rwa [hall k hk] at h'
+    · rintro ⟨_, h⟩ k _
+      simp only [Term.denote, Term.denote_share, sizeT_den hSA, ← holds2_length hhA, Val.toBool, Bool.or_eq_true,
+        Bool.not_eq_true']
+      by_cases hk : k < x.length
+      · right; rw [hall k hk]; exact h k hk
+      · left; simp [Val.toInt]; omega
+  · have hb : listBeq (Ty.deq a) x y = false := by
+      rw [Bool.eq_false_iff]; intro h; exact hl (listBeq_iff.1 h).1
+    rw [hb]
+    have : (Val.int (x.length : Int) == Val.int (y.length : Int)) = false := by
+      show Val.beq _ _ = false; simp [Val.beq]; omega
+    simp [this, Val.toBool]
+
 mutual
 theorem eqFn_ok : (t : Ty) → {f : Term → Term → Term} → eqFn L t = .ok f → EqOk M L t f
   | .int, _, h | .str, _, h | .point _, _, h | .id, _, h | .span, _, h | .bool, _, h => by cases h; exact eqOk_eq rfl
@@ -1103,7 +1193,14 @@ theorem eqFn_ok : (t : Ty) → {f : Term → Term → Term} → eqFn L t = .ok f
     obtain ⟨f, h2, h⟩ := bind_ok.1 h
     obtain ⟨hk, rfl⟩ := need'_ok h
     exact tableEqT_den (eqFn_ok v h2) hk h1 dv
-  | .list _, _, h | .fn .., _, h | .param _, _, h => by cases h
+  | .list a, _, h => by
+    simp only [eqFn] at h
+    obtain ⟨⟨d, n, dt⟩, h1, h⟩ := bind_ok.1 h
+    obtain ⟨dv, -, h⟩ := bind_ok.1 h
+    obtain ⟨f, h2, h⟩ := bind_ok.1 h
+    cases pure_ok.1 h
+    exact listEqT_den (eqFn_ok a h2) h1 dv
+  | .fn .., _, h | .param _, _, h => by cases h
 theorem eqFns_ok : (ts : List Ty) → {fs : List (Term → Term → Term)} → eqFns L ts = .ok fs → EqsOk M L ts fs
   | [], _, h => by cases h; rfl
   | t :: ts, _, h => by

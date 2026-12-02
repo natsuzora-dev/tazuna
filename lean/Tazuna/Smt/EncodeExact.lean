@@ -19,12 +19,6 @@ def Layout.count (L : Layout) (t : Ty) : Nat :=
 section
 variable {M : Model} {L : Layout}
 
-theorem occupied_length_le : (sv : List (Bool × List Val)) → (occupied sv).length ≤ sv.length
-  | [] => by simp [occupied]
-  | (b, vs) :: sv => by
-    have := occupied_length_le sv
-    cases b <;> simp [occupied] at this ⊢ <;> omega
-
 theorem occupied_lt_iff : (sv : List (Bool × List Val)) → ((occupied sv).length < sv.length ↔ sv.all (·.1) = false)
   | [] => by simp [occupied]
   | (b, vs) :: sv => by

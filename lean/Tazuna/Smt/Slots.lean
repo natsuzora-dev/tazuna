@@ -352,6 +352,20 @@ theorem aligned_of {α : Type} {E : α → List Val → Prop} {V : α → Val �
   | (_, _) :: _, (true, _) :: _, [], _, _, he, _, _ => by
     simp [Holds2, occupied, Forall2] at he
 
+theorem anyT_denote : (ts : List Term) → (anyT ts).denote M = .bool (ts.any fun t => (t.denote M).toBool)
+  | [] => rfl
+  | t :: ts => by simp [anyT, Term.denote, anyT_denote ts, Val.toBool]
+
+theorem allT_denote : (ts : List Term) → (allT ts).denote M = .bool (ts.all fun t => (t.denote M).toBool)
+  | [] => rfl
+  | t :: ts => by simp [allT, Term.denote, allT_denote ts, Val.toBool]
+
+theorem occupied_length_le : (sv : List (Bool × List Val)) → (occupied sv).length ≤ sv.length
+  | [] => by simp [occupied]
+  | (b, vs) :: sv => by
+    have := occupied_length_le sv
+    cases b <;> simp [occupied] at this ⊢ <;> omega
+
 theorem holds2_length {α : Type} {E : α → List Val → Prop} {ys : List α} {sv : List (Bool × List Val)}
     (h : Holds2 E ys sv) : ys.length = (occupied sv).length := by
   unfold Holds2 at h
