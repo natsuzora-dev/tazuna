@@ -109,7 +109,7 @@ fn total() -> tazuna.Query(Records, Caller, Nil, Int) {
   )
 }
 
-/// The engine runs tazuna/calendar; the trace writes the date's own label beside it.
+/// The engine runs tazuna/calendar on the day number the trace writes.
 fn day() -> tazuna.Query(Records, Caller, Date, #(YearMonthDay, Weekday)) {
   tazuna.query(
     name: "day",

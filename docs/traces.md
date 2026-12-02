@@ -39,7 +39,8 @@ A clock line moves time to its `time`, and a clock line with `machine` and `key`
 ## Every value is written exactly
 
 - A custom type's value is an object whose `tag` names the variant, with exactly the variant's fields beside it.
-- A bag or a table is an array, and a date is its ISO 8601 label.
+- A bag or a table is an array.
+- A date is its day number, negative before day 0, 1970-01-01. It counts days from the instant JavaScript's `Date.now` counts milliseconds from, so a recorder whose clock gives those milliseconds writes `Date.UTC(y, m - 1, d) / 86_400_000` for a day and reads one back with `new Date(day * 86_400_000)`. A line's `time` may start anywhere, because no outcome depends on where time starts, but day 0 is fixed, because a spec names days with `date.from_epoch_day` and `tazuna/calendar` reads their weekdays. A trace writes no calendar label: printing one is the logging adapter's job, so no calendar sits in the trusted base.
 - A number is an integer of at most 4300 digits, the bound Python puts on reading an integer from text. It is read and written exactly, also past 2^53, so a JavaScript recorder needs a JSON parser that keeps big integers.
 - Each kind of line has a fixed set of keys, and the header has exactly `service` and `trace`. No object names a key twice.
 

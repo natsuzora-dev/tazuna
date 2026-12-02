@@ -111,14 +111,6 @@ def escapeChar (c : Char) : List Char :=
 def printStr (s : String) : String :=
   String.ofList ('"' :: s.toList.flatMap escapeChar ++ ['"'])
 
-theorem digitIn_digitChar (d : Nat) (h : d < 10) : digitIn 10 (digitChar d) = some d := by
-  match d, h with
-  | 0, _ | 1, _ | 2, _ | 3, _ | 4, _ | 5, _ | 6, _ | 7, _ | 8, _ | 9, _ => decide
-
-theorem digitChar_ne_underscore (d : Nat) (h : d < 10) : digitChar d ≠ '_' := by
-  match d, h with
-  | 0, _ | 1, _ | 2, _ | 3, _ | 4, _ | 5, _ | 6, _ | 7, _ | 8, _ | 9, _ => decide
-
 theorem decimalDigits_lt (n : Nat) : ∀ d ∈ decimalDigits n, d < 10 := by
   induction n using Nat.strongRecOn with
   | _ n ih =>
@@ -130,18 +122,6 @@ theorem decimalDigits_lt (n : Nat) : ∀ d ∈ decimalDigits n, d < 10 := by
       rcases hd with hd | hd
       · exact ih (n / 10) (by omega) d hd
       · omega
-
-theorem digitsFrom_map (acc : Nat) (ds : List Nat) (h : ∀ d ∈ ds, d < 10) :
-    digitsFrom 10 acc (ds.map digitChar) = some (ds.foldl (fun a d => a * 10 + d) acc) := by
-  induction ds generalizing acc with
-  | nil => rfl
-  | cons d ds ih =>
-    have hd := h d (by simp)
-    rw [List.map_cons]
-    unfold digitsFrom
-    rw [ite_eq_right_of_eq_false _ _ (eq_false (digitChar_ne_underscore d hd)), digitIn_digitChar d hd]
-    simp only [Option.bind_some, List.foldl_cons]
-    exact ih _ (fun x hx => h x (by simp [hx]))
 
 theorem foldl_decimalDigits (n : Nat) : (decimalDigits n).foldl (fun a d => a * 10 + d) 0 = n := by
   induction n using Nat.strongRecOn with

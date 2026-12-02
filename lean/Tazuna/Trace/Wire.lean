@@ -1,5 +1,4 @@
 import Tazuna.Semantics.Rules
-import Tazuna.Trace.Date
 
 /-! How a data value crosses the wire, by its type. A trace holds JSON; `Wire` is that JSON with objects as lists of
 pairs, so that reading a value back is a theorem about lists (`dec_enc`). Turning text into `Wire` and back is Lean's
@@ -12,8 +11,8 @@ JSON library.
 - A Bool is `true` or `false`, and Nil is `null`: JSON's own literals.
 - A value of any other custom type, `Option` and `Result` included, is an object: `"tag"` names the variant, and each
   field sits under its label, or under its position (`"0"`, `"1"`) when it has none, with no other key.
-- A Date is its ISO 8601 label: `YYYY-MM-DD`, with a sign and six or more year digits outside years 0000 to 9999.
-- An Instant is a number of milliseconds, as a line's `time` is.
+- A Date is its day number, counted from 1970-01-01 as `from_epoch_day` counts it, and an Instant is a number of
+  milliseconds, as a line's `time` is.
 - An Id says where it comes from. An id from outside the service is its name, a string, compared as written. An id
   the service made fresh is `{"fresh": name}`, its name chosen by whoever writes the trace: tazuna names fresh ids by
   their first appearance, never by the engine's numbers, and verify compares fresh ids up to a one-to-one renaming.
@@ -121,8 +120,7 @@ def enc : (t : Ty) → t.den0 → Option Wire
     if i = 0 then none else if i = 1 then encNil vs x
     else encAlts (variantsAt T i) 0 vs x
   | .table k v, x => ((Ty.sortKeys T k v x.1).mapM fun (a, b) => do pure (Wire.arr [← enc k a, ← enc v b])).map .arr
-  | .point .day, d => some (.str (renderDate d))
-  | .point .ms, n => some (.num n)
+  | .point _, n => some (.num n)
   | .id, .fresh a b => (name (.fresh a b)).map freshWire
   | .id, .named s => some (.str s.1)
   | .fn .., _ | .param _, _ | .dsl .., _ => none
@@ -175,8 +173,7 @@ def dec : (t : Ty) → Wire → Option t.den0
       | .arr [a, b] => do pure (← dec k a, ← dec v b)
       | _ => none
     if h : KeysUnique (Ty.semWith Dsl.base k).2 pairs then some ⟨pairs, h⟩ else none
-  | .point .day, .str s => parseDate? s
-  | .point .ms, .num n => some n
+  | .point _, .num n => some n
   | .id, .str s => (Str.of? s).map .named
   | .id, .obj kvs => (freshName? kvs).bind fun s => freshOf (lookup s)
   | _, _ => none

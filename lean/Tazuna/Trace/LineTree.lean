@@ -45,8 +45,7 @@ def valTree : (t : Ty) → t.den0 → Option (Tree Key)
     if i = 0 then none else if i = 1 then (encNil vs x).bind litTree
     else valAlts (variantsAt T i) 0 vs x
   | .table k v, x => (x.1.mapM fun (a, b) => do pure (Tree.seq [← valTree k a, ← valTree v b])).map .bag
-  | .point .day, d => some (.atom (.bin (renderDate d)))
-  | .point .ms, n => some (.atom (.int n))
+  | .point _, n => some (.atom (.int n))
   | .id, .fresh a b => some (.leaf (.id (.fresh a b)))
   | .id, .named s => some (.atom (.bin s.1))
   | .fn .., _ | .param _, _ | .dsl .., _ => none
@@ -88,8 +87,7 @@ def wireTree : (t : Ty) → Wire → Option (Tree Name)
   | .table k v, .arr ws => (ws.mapM fun (w : Wire) => match w with
       | .arr [a, b] => do pure (Tree.seq [← wireTree k a, ← wireTree v b])
       | _ => none).map .bag
-  | .point .day, .str s => some (.atom (.bin s))
-  | .point .ms, .num n => some (.atom (.int n))
+  | .point _, .num n => some (.atom (.int n))
   | .id, .str s => some (.atom (.bin s))
   | .id, .obj kvs => (freshName? kvs).map fun s => .leaf (.id s)
   | _, _ => none

@@ -126,7 +126,7 @@ def exploreScope (name : String) (v : ServiceV) (sc : ScopeV) (c : Coverage) (us
     ("values", Json.arr ((sc.values.mergeSort fun a b => decide (a.text v ≤ b.text v)).map fun vs => Json.mkObj [("input", Json.str (vs.text v)),
       ("ints", Json.arr (vs.ints.map Lean.toJson).toArray),
       ("strings", Json.arr (vs.strings.map (Json.str ·.1)).toArray),
-      ("dates", Json.arr (vs.dates.map (Json.str <| Trace.renderDate ·)).toArray),
+      ("dates", Json.arr (vs.dates.map Lean.toJson).toArray),
       ("outsideIds", Lean.toJson vs.outsideIds)]).toArray),
     ("uncoveredTimes", Json.arr (uses.map (Json.str ·.name)).toArray),
     ("untried", Json.arr ((untried sc v).map fun (k, ts) =>

@@ -361,18 +361,14 @@ theorem tree_dec : (t : Ty) → t.comparable = true → (x : t.den0) → (w : Wi
     simp only [Tree.map, Tree.same_atom] at hs
     cases Erl.bin.inj hs
     exact ⟨_, Str.of?_val x, rfl⟩
-  | .point .day, _, x, w, te, tl, hx, hw, hs, _ => by
-    cases w <;> simp only [wireTree, reduceCtorEq] at hw
-    simp only [valTree, Option.some.injEq] at hx hw; subst hx hw
-    simp only [Tree.map, Tree.same_atom] at hs
-    cases Erl.bin.inj hs
-    exact ⟨_, DateThm.parse_render x, rfl⟩
-  | .point .ms, _, x, w, te, tl, hx, hw, hs, _ => by
+  | .point u, _, x, w, te, tl, hx, hw, hs, _ => by
     cases w <;> simp only [wireTree, reduceCtorEq] at hw
     simp only [valTree, Option.some.injEq] at hx hw; subst hx hw
     simp only [Tree.map, Tree.same_atom] at hs
     cases Erl.int.inj hs
-    exact ⟨_, rfl, (Int.add_zero _).symm⟩
+    cases u
+    · exact ⟨_, rfl, rfl⟩
+    · exact ⟨_, rfl, (Int.add_zero _).symm⟩
   | .id, _, .fresh a b, w, te, tl, hx, hw, hs, hu => by
     simp only [valTree, Option.some.injEq] at hx; subst hx
     rcases wireTree_id T hw with ⟨s, rfl, rfl⟩ | ⟨s, rfl, rfl⟩
@@ -628,11 +624,7 @@ theorem dec_tree : (t : Ty) → (w : Wire) → (y : t.den0) → dec T lookup t w
     split at h
     · cases h; exact ⟨_, _, rfl, rfl, rfl⟩
     · cases h
-  | .point .day, .str s, y, h => by
-    have h : parseDate? s = some y := h
-    refine ⟨_, _, rfl, rfl, ?_⟩
-    simp only [Tree.map, DateThm.render_parse s y h]; rfl
-  | .point .ms, .num n, y, h => by
+  | .point _, .num n, y, h => by
     cases Option.some.inj (show some n = some y from h); exact ⟨_, _, rfl, rfl, rfl⟩
   | .id, .str s, y, h => by
     have h : (Str.of? s).map IdV.named = some y := h
@@ -745,10 +737,8 @@ theorem dec_tree : (t : Ty) → (w : Wire) → (y : t.den0) → dec T lookup t w
     · cases h
   | .int, .null, _, h | .int, .bool _, _, h | .int, .str _, _, h | .int, .arr _, _, h | .int, .obj _, _, h
   | .str, .null, _, h | .str, .bool _, _, h | .str, .num _, _, h | .str, .arr _, _, h | .str, .obj _, _, h
-  | .point .day, .null, _, h | .point .day, .bool _, _, h | .point .day, .num _, _, h | .point .day, .arr _, _, h
-  | .point .day, .obj _, _, h
-  | .point .ms, .null, _, h | .point .ms, .bool _, _, h | .point .ms, .str _, _, h | .point .ms, .arr _, _, h
-  | .point .ms, .obj _, _, h
+  | .point _, .null, _, h | .point _, .bool _, _, h | .point _, .str _, _, h | .point _, .arr _, _, h
+  | .point _, .obj _, _, h
   | .id, .null, _, h | .id, .bool _, _, h | .id, .num _, _, h | .id, .arr _, _, h
   | .list _, .null, _, h | .list _, .bool _, _, h | .list _, .num _, _, h | .list _, .str _, _, h
   | .list _, .obj _, _, h | .bag _, .null, _, h | .bag _, .bool _, _, h | .bag _, .num _, _, h

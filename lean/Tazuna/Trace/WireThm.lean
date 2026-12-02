@@ -1,4 +1,3 @@
-import Tazuna.Trace.DateThm
 import Tazuna.Trace.Wire
 
 /-! Reading back what was written gives the value written, up to `==` (`dec_enc`): for every ordered type, every value
@@ -141,11 +140,7 @@ theorem dec_enc : (t : Ty) → t.ordered T = true → (x : t.den0) → (w : Wire
       simp only [Ty.erl]
       simp only [P] at hs
       rw [hs]
-  | .point .day, _, x, w, h => by
-    simp only [enc, Option.some.injEq] at h
-    subst h
-    exact ⟨x, DateThm.parse_render x, rfl⟩
-  | .point .ms, _, x, w, h => by simp only [enc, Option.some.injEq] at h; subst h; exact ⟨x, rfl, rfl⟩
+  | .point _, _, x, w, h => by simp only [enc, Option.some.injEq] at h; subst h; exact ⟨x, rfl, rfl⟩
   | .id, _, .fresh a b, w, h => by
     simp only [enc, Option.map_eq_some_iff] at h
     obtain ⟨s, hs, rfl⟩ := h
