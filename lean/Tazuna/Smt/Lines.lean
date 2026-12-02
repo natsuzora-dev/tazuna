@@ -87,16 +87,16 @@ theorem cascade_lines (c : CheckedSpec) (hv : v ∈ c.spec.services) (hL : Sorte
   obtain ⟨inp, hm, hlive, hco⟩ := hlive
   intro fuel r hr
   refine Step.cascade_agrees c.T he
-    (J := fun b => Diamond.Reach (Step.ownSys c.T v) a b ∧ CascadeKeeps c.T c.P b ∧ QueueCoded L b ∧ inp.LiveJ c.P b ∧
-      inp.CoJ c.P b)
-    (fun b ⟨i, hi⟩ d hb hd => ⟨.step _ hb.1 hd, keeps_preserved he chk.sites chk.reach b _ d hb.2.1 hd,
+    (J := fun _ b => Diamond.Reach (Step.ownSys c.T v) a b ∧ CascadeKeeps c.T c.P b ∧ QueueCoded L b ∧
+      inp.LiveJ c.P b ∧ inp.CoJ c.P b)
+    (fun _ b ⟨i, hi⟩ d hb hd => ⟨.step _ hb.1 hd, keeps_preserved he chk.sites chk.reach b _ d hb.2.1 hd,
       coded_preserved chk hL senv hb.2.1 (hfit b hb.1) hb.2.2.1 hi
         (fun p hp => (hall p hp).mono fun h => (h b hb.1).1 i hi) hd,
       by simp only [Step.ownSys, Fin.getElem_fin] at hd; exact liveJ_pick c.T chk.reach hb.2.2.2.1 hi hd,
       by
         simp only [Step.ownSys, Fin.getElem_fin] at hd
         exact coJ_pick c.T chk.reach hb.2.2.2.2 hb.2.1.queue hi hd⟩)
-    (fun b hsb hb i j hi hj hij => ?_) fuel a ha.supp ⟨.refl, ha, hcoded, hlive, hco⟩ hr
+    (fun _ b hsb hb i j hi hj hij => ?_) fuel a ha.supp ⟨.refl, ha, hcoded, hlive, hco⟩ hr
   obtain ⟨hk, hs, hq, hsa, hr1, hr2⟩ := commute_pre hb.2.1 hi hj
   exact commutes_at chk he hL senv (fun p hp => (hall p hp).mono fun h => (h b hb.1).2 i j hi hj hij) hk (hfit b hb.1)
     hb.2.1.inv hs hq hsa (fun P hP => (hsb P hP).2.2 _ (List.getElem_mem hi))

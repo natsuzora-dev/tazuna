@@ -174,14 +174,6 @@ theorem ownsOf_event {e : Ty} {key : OwnKey} (h : key ∈ L.ownsOf e) : key.even
   obtain ⟨⟨p⟩, -⟩ := Option.isSome_iff_exists.1 hs
   exact p
 
-theorem siteTerm_inj {s s' : SiteId} (h : siteTerm s = siteTerm s') : s = s' := by
-  obtain ⟨g, o, d⟩ := s
-  obtain ⟨g', o', d'⟩ := s'
-  simp only [siteTerm, ErlangTerm.tuple.injEq, List.cons.injEq, ErlangTerm.bin.injEq, ErlangTerm.int.injEq,
-    Int.ofNat_inj, and_true] at h
-  obtain ⟨rfl, rfl, rfl⟩ := h
-  rfl
-
 theorem siteKey_eq {a a' : SiteKey} {s s' : SiteId} {Γ Γ' : List Ty} (hs : s = a.site) (hs' : s' = a'.site)
     (hΓ : Γ = a.Γ) (hΓ' : Γ' = a'.Γ) (h1 : siteTerm s = siteTerm s') (h2 : Γ = Γ') : a = a' := by
   obtain ⟨_, _⟩ := a
@@ -738,16 +730,6 @@ theorem machines_below : (ms : List (MachineV v.records v.event)) →
       machines_below ms (fun m' hm' => hc m' (List.mem_cons_of_mem _ hm')) xs sms hr h2 hh.2 hQ⟩
 
 end
-
-theorem eraseNew_wireSwap (n m k i : Nat) : eraseNew n (wireSwap n m k i) = eraseNew n i := by
-  unfold eraseNew wireSwap
-  repeat' split
-  all_goals omega
-
-/-- Renaming wire ids so that the ids below `n0` stay and the others stay at or past it changes no order term. -/
-theorem orderTerm_mapWire {v : ServiceV} {n0 : Nat} {σ : Nat → Nat} (hσ : ∀ i, eraseNew n0 (σ i) = eraseNew n0 i)
-    {ρ : Nat → Nat} (a : Step.Acc v) : orderTerm ρ n0 (a.mapWire σ) = orderTerm ρ n0 a := by
-  simp only [orderTerm, accTerm, Step.Acc.mapWire, List.map_map, Function.comp_def, hσ]
 
 theorem ctor_of_is {M : Model} {d k : Nat} {t : Term} (h : Holds M (.is d k t)) : ∃ vals, t.denote M = .ctor d k vals := by
   simp only [Holds, Term.denote] at h

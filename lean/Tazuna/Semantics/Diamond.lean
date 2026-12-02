@@ -217,9 +217,11 @@ theorem Agree.faults (hE : Equivalence E) {x y : Except ε α} (h : Agree E x y)
   · exact (h.symm hE).faults hy
   · exact hx
 
-/-- Every two runs of a system whose distinct enabled steps commute in one step agree. -/
-theorem runs_agree {I : α → Prop} (hE : Equivalence E) (hS : Simulates S E) (hD : Commutes S I E) (hI : Preserved S I) :
-    (n : Nat) → (a : α) → I a → {r r' : Except ε α} → Runs S n a r → Runs S n a r' → Agree E r r' := by
+/-- Every two runs of a system whose distinct enabled steps commute in one step agree. The steps need commute only
+where a run with fuel left can be: `I n` holds where `n` steps of fuel are left, and a step takes one. -/
+theorem runs_agree {I : Nat → α → Prop} (hE : Equivalence E) (hS : Simulates S E) (hD : ∀ n, Commutes S (I (n + 1)) E)
+    (hI : ∀ n a i b, I (n + 1) a → S.pick a i = .ok b → I n b) :
+    (n : Nat) → (a : α) → I n a → {r r' : Except ε α} → Runs S n a r → Runs S n a r' → Agree E r r' := by
   intro n
   induction n with
   | zero =>
@@ -233,7 +235,7 @@ theorem runs_agree {I : α → Prop} (hE : Equivalence E) (hS : Simulates S E) (
       | limit _ => exact .inl rfl
   | succ n ih =>
     intro a ha r r' hr hr'
-    have faulty : ∀ b, I b → ∀ j, Faults (S.pick b j) → ∀ {r}, Runs S n b r → Faults r := by
+    have faulty : ∀ b, I n b → ∀ j, Faults (S.pick b j) → ∀ {r}, Runs S n b r → Faults r := by
       intro b hb j hf r hr
       cases n with
       | zero => rw [runs_limit (ne0 j) hr]; trivial
@@ -242,11 +244,11 @@ theorem runs_agree {I : α → Prop} (hE : Equivalence E) (hS : Simulates S E) (
         cases hp : S.pick b j with
         | ok _ => intro hf; exact hf.elim
         | error e => intro _; exact (ih b hb hr (.fault j hp)).faults hE trivial
-    have mixed : ∀ (i j : Fin (S.len a)) b e, i ≠ j → S.pick a i = .ok b → S.pick a j = .error e → I a →
+    have mixed : ∀ (i j : Fin (S.len a)) b e, i ≠ j → S.pick a i = .ok b → S.pick a j = .error e → I (n + 1) a →
         ∀ {r}, Runs S n b r → Faults r := by
       intro i j b e hij hb he ha r hr
-      obtain ⟨j', hf⟩ := (hD a ha i j hij b hb).2 e he
-      exact faulty b (hI a i b ha hb) j' hf hr
+      obtain ⟨j', hf⟩ := (hD n a ha i j hij b hb).2 e he
+      exact faulty b (hI n a i b ha hb) j' hf hr
     cases hr with
     | done h => cases hr' with
       | done _ => exact .inl (hE.refl a)
@@ -269,10 +271,10 @@ theorem runs_agree {I : α → Prop} (hE : Equivalence E) (hS : Simulates S E) (
         · subst hij
           rw [hb] at hc
           cases hc
-          exact ih b (hI a i b ha hb) hrb hrc
-        obtain ⟨j', i', hl⟩ := (hD a ha i j hij b hb).1 c hc
-        have hIb := hI a i b ha hb
-        have hIc := hI a j c ha hc
+          exact ih b (hI n a i b ha hb) hrb hrc
+        obtain ⟨j', i', hl⟩ := (hD n a ha i j hij b hb).1 c hc
+        have hIb := hI n a i b ha hb
+        have hIc := hI n a j c ha hc
         cases n with
         | zero =>
           rw [runs_limit (ne0 j') hrb, runs_limit (ne0 i') hrc]

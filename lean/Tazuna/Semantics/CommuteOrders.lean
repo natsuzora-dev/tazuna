@@ -98,6 +98,24 @@ def eraseNew (n0 i : Nat) : Nat := if i < n0 then i else n0
 kept functions by their site and captured values. -/
 abbrev orderTerm (σ : Nat → Nat) (n0 : Nat) (a : Acc v) : ErlangTerm := accTerm σ (eraseNew n0) (funTerm σ) a
 
+theorem siteTerm_inj {s s' : SiteId} (h : siteTerm s = siteTerm s') : s = s' := by
+  obtain ⟨g, o, d⟩ := s
+  obtain ⟨g', o', d'⟩ := s'
+  simp only [siteTerm, ErlangTerm.tuple.injEq, List.cons.injEq, ErlangTerm.bin.injEq, ErlangTerm.int.injEq,
+    Int.ofNat_inj, and_true] at h
+  obtain ⟨rfl, rfl, rfl⟩ := h
+  rfl
+
+theorem eraseNew_wireSwap (n m k i : Nat) : eraseNew n (wireSwap n m k i) = eraseNew n i := by
+  unfold eraseNew wireSwap
+  repeat' split
+  all_goals omega
+
+/-- Renaming wire ids so that the ids below `n0` stay and the others stay at or past it changes no order term. -/
+theorem orderTerm_mapWire {n0 : Nat} {σ : Nat → Nat} (hσ : ∀ i, eraseNew n0 (σ i) = eraseNew n0 i)
+    {ρ : Nat → Nat} (a : Step.Acc v) : orderTerm ρ n0 (a.mapWire σ) = orderTerm ρ n0 a := by
+  simp only [orderTerm, accTerm, Step.Acc.mapWire, List.map_map, Function.comp_def, hσ]
+
 /-- Whether `A` and `C`, the two orders of two own effects run from a step with the counter `f` and the next wire id `n0`, end
 the same once the two effects' counters are kept or swapped and its wire ids erased. -/
 def sameUpToSwap (f n0 : Nat) (A C : Acc v) : Bool :=

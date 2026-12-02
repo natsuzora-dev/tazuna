@@ -439,12 +439,13 @@ namespace Step
 variable {v : ServiceV} (T : List TypeDecl)
 
 /-- What a step in progress sent: the requests it added to the pending table after `base`, in order, are its out
-lines. -/
-def Sent (base : List (Pending v.event)) (a : Acc v) : Prop :=
-  ∃ ps, a.state.pending = base ++ ps ∧ a.out = ps.map Pending.line
+lines after `outs`. -/
+def Sent (base : List (Pending v.event)) (outs : List OutLine) (a : Acc v) : Prop :=
+  ∃ ps, a.state.pending = base ++ ps ∧ a.out = outs ++ ps.map Pending.line
 
-theorem start_sent {base : List (Pending v.event)} : (effs : List (Requester × EffectV v.event)) → (a : Acc v) →
-    Sent base a → ∀ b, start a effs = .ok b → Sent base b
+theorem start_sent {base : List (Pending v.event)} {outs : List OutLine} :
+    (effs : List (Requester × EffectV v.event)) → (a : Acc v) → Sent base outs a → ∀ b, start a effs = .ok b →
+    Sent base outs b
   | [], a, h, b, hs => by
     simp only [start, List.foldlM_nil, pure, Except.pure, Except.ok.injEq] at hs; exact hs ▸ h
   | (snd, eff) :: effs, a, h, b, hs => by
@@ -460,8 +461,8 @@ theorem start_sent {base : List (Pending v.event)} : (effs : List (Requester × 
         exact ⟨ps ++ [⟨a.state.nextId, snd, x, r⟩], by simp [hp], by simp [hout, Pending.line]⟩
     | own => simp only [bind, Except.bind] at hs; refine start_sent effs _ ?_ b hs; exact h
 
-theorem applyEvents_sent {base : List (Pending v.event)} : (evs : List v.event.den0) → (a : Acc v) → Sent base a →
-    ∀ b, applyEvents T a evs = .ok b → Sent base b
+theorem applyEvents_sent {base : List (Pending v.event)} {outs : List OutLine} : (evs : List v.event.den0) →
+    (a : Acc v) → Sent base outs a → ∀ b, applyEvents T a evs = .ok b → Sent base outs b
   | [], a, h, b, hs => by
     simp only [applyEvents, List.foldlM_nil, pure, Except.pure, Except.ok.injEq] at hs; exact hs ▸ h
   | ev :: evs, a, h, b, hs => by
@@ -474,11 +475,11 @@ theorem applyEvents_sent {base : List (Pending v.event)} : (evs : List v.event.d
       refine applyEvents_sent evs a1 (start_sent _ _ ?_ a1 h1) b hs
       exact h
 
-theorem execCommand_sent {base : List (Pending v.event)} (a : Acc v) (x : CommandV v.records v.event v.caller)
-    (c : (Ty.origin v.caller).den0) (i : x.input.den0) (h : Sent base a) :
-    (∀ b, execCommand T a x c i = .ok (.accepted b) → Sent base b) ∧
-    (∀ b j, execCommand T a x c i = .ok (.rejected b j) → Sent base b) := by
-  have ha : Sent base ({ a with state := { a.state with fresh := a.state.fresh + 1 } } : Acc v) := h
+theorem execCommand_sent {base : List (Pending v.event)} {outs : List OutLine} (a : Acc v) (x : CommandV v.records v.event v.caller)
+    (c : (Ty.origin v.caller).den0) (i : x.input.den0) (h : Sent base outs a) :
+    (∀ b, execCommand T a x c i = .ok (.accepted b) → Sent base outs b) ∧
+    (∀ b j, execCommand T a x c i = .ok (.rejected b j) → Sent base outs b) := by
+  have ha : Sent base outs ({ a with state := { a.state with fresh := a.state.fresh + 1 } } : Acc v) := h
   unfold execCommand
   cases had : admit x.callers x.accepts c i with
   | some w => exact ⟨fun _ hb => by simp at hb, fun _ _ hb => by simp at hb⟩
@@ -499,9 +500,9 @@ theorem execCommand_sent {base : List (Pending v.event)} (a : Acc v) (x : Comman
           exact hb ▸ applyEvents_sent T _ _ ha _ h3
     | .inr (.inl (j, ())) => exact ⟨fun _ hb => (by cases hb), fun b j hb => (by cases hb; exact ha)⟩
 
-theorem runCommand_sent {base : List (Pending v.event)} {a b : Acc v} {x : CommandV v.records v.event v.caller}
+theorem runCommand_sent {base : List (Pending v.event)} {outs : List OutLine} {a b : Acc v} {x : CommandV v.records v.event v.caller}
     {c : (Ty.origin v.caller).den0} {i : x.input.den0} {f : Fun (Ty.fn [Ty.result Ty.nil x.rejection] (.list v.event))}
-    (h : Sent base a) (hb : runCommand T a x c i f = .ok b) : Sent base b := by
+    (h : Sent base outs a) (hb : runCommand T a x c i f = .ok b) : Sent base outs b := by
   unfold runCommand at hb
   simp only [bind, Except.bind] at hb
   split at hb
@@ -512,8 +513,8 @@ theorem runCommand_sent {base : List (Pending v.event)} {a b : Acc v} {x : Comma
     | accepted a1 => exact applyEvents_sent T _ _ ((execCommand_sent T a _ _ _ h).1 a1 hr) b hb
     | rejected a1 j => exact applyEvents_sent T _ _ ((execCommand_sent T a _ _ _ h).2 a1 j hr) b hb
 
-theorem runOwn_sent {base : List (Pending v.event)} (a : Acc v) (e : OwnEffectV v.event) (h : Sent base a) :
-    ∀ b, runOwn T a e = .ok b → Sent base b := by
+theorem runOwn_sent {base : List (Pending v.event)} {outs : List OutLine} (a : Acc v) (e : OwnEffectV v.event)
+    (h : Sent base outs a) : ∀ b, runOwn T a e = .ok b → Sent base outs b := by
   intro b hb
   cases e with
   | command name c i j value onAnswer =>
@@ -556,7 +557,7 @@ theorem runOwn_sent {base : List (Pending v.event)} (a : Acc v) (e : OwnEffectV 
           exact h
 
 theorem finish_sent (s0 : State v) (r : Except Fault (Acc v)) {base : List (Pending v.event)}
-    (h0 : base.Sublist s0.pending) (hr : ∀ a, r = .ok a → Sent base a) :
+    (h0 : base.Sublist s0.pending) (hr : ∀ a, r = .ok a → Sent base [] a) :
     ∃ base' ps, base'.Sublist s0.pending ∧ (finish T s0 r).state.pending = base' ++ ps ∧
       (finish T s0 r).out = ps.map Pending.line := by
   unfold finish ended
@@ -569,7 +570,7 @@ theorem finish_sent (s0 : State v) (r : Except Fault (Acc v)) {base : List (Pend
       | error => simp [bind, Except.bind] at h
       | ok a0 =>
         simp only [bind, Except.bind] at h
-        obtain ⟨ps, h1, h2⟩ := settle_keeps T (Sent base)
+        obtain ⟨ps, h1, h2⟩ := settle_keeps T (Sent base [])
           (fun a e rest _ h b hb => runOwn_sent T { a with own := rest } e h b hb) _ a0 (hr a0 rfl) a h
         exact ⟨base, ps, h0, h1, h2⟩
 
@@ -580,7 +581,7 @@ theorem fire_pending (s : State v) (t : Option (TimerRef v)) : ∀ s' effs, fire
 theorem step_sent (s : State v) (x : Input v) :
     ∃ base ps, base.Sublist s.pending ∧ (step T v s x).state.pending = base ++ ps ∧
       (step T v s x).out = ps.map Pending.line := by
-  have h0 : ∀ s' : State v, Sent s'.pending ({ state := s' } : Acc v) := fun s' => ⟨[], by simp, rfl⟩
+  have h0 : ∀ s' : State v, Sent s'.pending [] ({ state := s' } : Acc v) := fun s' => ⟨[], by simp, rfl⟩
   refine step_cases T (fun _ _ => ⟨_, [], .refl _, by cases x <;> simp [base], rfl⟩) (fun a hb => ?_)
   have hp : (base s x).pending = s.pending := by cases x <;> rfl
   rw [← hp]

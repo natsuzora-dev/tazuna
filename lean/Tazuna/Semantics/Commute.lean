@@ -295,17 +295,20 @@ theorem cascade_commutes (hv : v.Equivariant) {J : Acc v → Prop}
     · rw [h0] at h1; cases h1
 
 /-- Where every two waiting own effects of a step in progress whose names are below its counter commute in the
-canonical sense, at every step in progress where `J` holds, which internal steps keep, every order of the own cascade
-from one where it holds ends as `settle` does, up to renaming the names the cascade made and reading collections as
-multisets, or both fault. -/
-theorem cascade_agrees (hv : v.Equivariant) {J : Acc v → Prop} (hJ : Diamond.Preserved (ownSys T v) J)
-    (hP : ∀ a : Acc v, BelowCounter a → J a → ∀ i j (hi : i < a.own.length) (hj : j < a.own.length),
+canonical sense, at every step in progress where `J n` holds with `n + 1` steps of fuel left, which an internal step
+keeps as `J n`, every order of the own cascade from one where `J fuel` holds ends as `settle` does, up to renaming the
+names the cascade made and reading collections as multisets, or both fault. -/
+theorem cascade_agrees (hv : v.Equivariant) {J : Nat → Acc v → Prop}
+    (hJ : ∀ n a i b, J (n + 1) a → (ownSys T v).pick a i = .ok b → J n b)
+    (hP : ∀ n (a : Acc v), BelowCounter a → J (n + 1) a → ∀ i j (hi : i < a.own.length) (hj : j < a.own.length),
       i ≠ j → Commutes T { a with own := dropTwo a.own i j } a.own[i] a.own[j])
-    (fuel : Nat) (a : Acc v) (ha : BelowCounter a) (haJ : J a) {r : Except Fault (Acc v)}
+    (fuel : Nat) (a : Acc v) (ha : BelowCounter a) (haJ : J fuel a) {r : Except Fault (Acc v)}
     (hr : Diamond.Runs (ownSys T v) fuel a r) :
     Diamond.Agree (Same a.state.fresh a.state.nextId) r (settle T fuel a) :=
-  settle_agrees T Diamond.EqvGen.equiv (ownSys_simulates T hv _ _) (cascade_commutes T hv hP _ _)
-    (fun b i c hb hc => ⟨suppFrom_preserved T hv _ _ b i c hb.1 hc, hJ b i c hb.2 hc⟩) fuel a
+  settle_agrees T (I := fun n b => (BelowCounter b ∧ a.state.fresh ≤ b.state.fresh ∧ a.state.nextId ≤ b.state.nextId) ∧
+      J n b) Diamond.EqvGen.equiv (ownSys_simulates T hv _ _)
+    (fun n => cascade_commutes T hv (hP n) a.state.fresh a.state.nextId)
+    (fun n b i c hb hc => ⟨suppFrom_preserved T hv _ _ b i c hb.1 hc, hJ n b i c hb.2 hc⟩) fuel a
     ⟨⟨ha, Nat.le_refl _, Nat.le_refl _⟩, haJ⟩ hr
 
 end Step
