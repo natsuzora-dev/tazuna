@@ -55,9 +55,8 @@ if [ -f "$spec/wall-times" ]; then
   while read -r name reference rest; do
     case $name in '' | '#'*) continue ;; esac
     bad=0
-    case $name in check.seconds | prove.cold.seconds | prove.cached.seconds | explore.seconds | search.seconds) ;;
-      *) bad=1 ;;
-    esac
+    # Each run above leaves its wall time in <run>.seconds, so a name with no such file names no run.
+    case $name in *.seconds) [ -f "$work/$name" ] || bad=1 ;; *) bad=1 ;; esac
     case $reference:$rest in : | *[!0-9]*: | ?*:?*) bad=1 ;; esac
     if [ "$bad" = 1 ]; then
       echo "wall-times line '$name $reference $rest' is not <run>.seconds <number>" >&2
