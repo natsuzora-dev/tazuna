@@ -434,14 +434,13 @@ theorem settle_agrees {I : Acc v → Prop} {E : Acc v → Acc v → Prop} (hE : 
   Diamond.runs_agree hE hS hD hI fuel a ha hr (Diamond.runs_first _ fuel a)
 
 /-- The own cascade's run by the queue: none waiting ends it, and otherwise the head runs. -/
-theorem firstRun_own (fuel : Nat) (a : Acc v) : Diamond.firstRun (ownSys T v) fuel a = match a.own, fuel with
-    | [], _ => ([a], .ok a)
-    | _ :: _, 0 => ([a], .error .cascadeLimit)
-    | eff :: rest, f + 1 => match runOwn T { a with own := rest } eff with
-      | .error e => ([a], .error e)
-      | .ok b => let r := Diamond.firstRun (ownSys T v) f b; (a :: r.1, r.2) := by
+theorem settle_eq (fuel : Nat) (a : Acc v) : settle T fuel a = match a.own, fuel with
+    | [], _ => .ok a
+    | _ :: _, 0 => .error .cascadeLimit
+    | eff :: rest, f + 1 => runOwn T { a with own := rest } eff >>= settle T f := by
   obtain ⟨st, evs, out, own⟩ := a
-  rw [Diamond.firstRun]
+  unfold settle
+  rw [Diamond.first]
   cases own with
   | nil => rfl
   | cons eff rest =>
@@ -449,23 +448,7 @@ theorem firstRun_own (fuel : Nat) (a : Acc v) : Diamond.firstRun (ownSys T v) fu
     | zero => rfl
     | succ f =>
       simp only [ownSys, List.length_cons, Nat.add_one_ne_zero, ↓reduceDIte, Fin.getElem_fin, List.getElem_cons_zero,
-        List.eraseIdx_cons_zero]
-      cases runOwn T { state := st, events := evs, out := out, own := rest } eff <;> rfl
-
-theorem settle_eq (fuel : Nat) (a : Acc v) : settle T fuel a = match a.own, fuel with
-    | [], _ => .ok a
-    | _ :: _, 0 => .error .cascadeLimit
-    | eff :: rest, f + 1 => runOwn T { a with own := rest } eff >>= settle T f := by
-  unfold settle Diamond.first
-  rw [firstRun_own]
-  obtain ⟨st, evs, out, own⟩ := a
-  cases own with
-  | nil => rfl
-  | cons eff rest =>
-    cases fuel with
-    | zero => rfl
-    | succ f =>
-      simp only [bind, Except.bind]
+        List.eraseIdx_cons_zero, bind, Except.bind]
       cases runOwn T { state := st, events := evs, out := out, own := rest } eff <;> rfl
 
 /-- What every internal step keeps, the own cascade keeps. -/

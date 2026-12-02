@@ -59,13 +59,13 @@ def Commutes (I : α → Prop) (E : α → α → Prop) : Prop :=
 /-- Steps that succeed keep `I`. -/
 def Preserved (I : α → Prop) : Prop := ∀ a i b, I a → S.pick a i = .ok b → I b
 
-/-- The run that always picks the first enabled step: the states it passes, from `a` on, and how it ends. -/
-def firstRun : Nat → α → List α × Except ε α
-  | n, a => if h : S.len a = 0 then ([a], .ok a) else match n with
-    | 0 => ([a], .error S.limit)
+/-- How the run that always picks the first enabled step ends. -/
+def first : Nat → α → Except ε α
+  | n, a => if h : S.len a = 0 then .ok a else match n with
+    | 0 => .error S.limit
     | n + 1 => match S.pick a ⟨0, Nat.pos_of_ne_zero h⟩ with
-      | .error e => ([a], .error e)
-      | .ok b => let r := firstRun n b; (a :: r.1, r.2)
+      | .error e => .error e
+      | .ok b => first n b
 
 /-- The states the runs from `a` with `n` steps of fuel pass, picking any enabled step each time, listed once per order
 that reaches them (`mem_reachRun`), and how the run that always picks the first enabled step ends (`reachRun_first`). -/
@@ -83,12 +83,9 @@ inductive Within : Nat → α → α → Prop
   | refl {n : Nat} {a : α} : Within n a a
   | step {n : Nat} {a b c : α} (i : Fin (S.len a)) : S.pick a i = .ok b → Within n b c → Within (n + 1) a c
 
-/-- How the run that always picks the first enabled step ends. -/
-def first (n : Nat) (a : α) : Except ε α := (firstRun S n a).2
-
 theorem runs_first : (n : Nat) → (a : α) → Runs S n a (first S n a)
   | n, a => by
-    unfold first firstRun
+    unfold first
     by_cases h : S.len a = 0
     · simp only [h, ↓reduceDIte]; exact .done h
     · simp only [h, ↓reduceDIte]
@@ -106,7 +103,7 @@ theorem ne0 {n : Nat} (i : Fin n) : n ≠ 0 := Nat.pos_iff_ne_zero.1 (Nat.zero_l
 
 theorem reachRun_first : (n : Nat) → (a : α) → (reachRun S n a).2 = first S n a
   | n, a => by
-    unfold reachRun first firstRun
+    unfold reachRun first
     by_cases h : S.len a = 0
     · simp only [h, ↓reduceDIte]
     · simp only [h, ↓reduceDIte]
