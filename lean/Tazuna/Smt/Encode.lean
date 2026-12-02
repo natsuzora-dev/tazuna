@@ -273,20 +273,34 @@ def Code.ofTerm? : (t : Ty) → Term → Option (Code t)
   | .list _, s | .int, s | .str, s | .tuple _, s | .adt .., s | .param _, s | .bag _, s | .table .., s | .point _, s | .id, s | .span, s | .bool, s =>
     some s
 
-theorem Code.ofTerm?_isSome : (t : Ty) → t.isData = true → t.holdsFn = false → (x : Term) → (Code.ofTerm? t x).isSome
-  | .fn .., _, h, _ => by simp [Ty.holdsFn] at h
-  | .dsl k _, hd, _, _ => by
-    simp only [Ty.isData, beq_iff_eq] at hd; subst hd; rfl
-  | .list _, _, _, _ | .int, _, _, _ | .str, _, _, _ | .tuple _, _, _, _ | .adt .., _, _, _ | .param _, _, _, _
-  | .bag _, _, _, _ | .table .., _, _, _ | .point _, _, _, _ | .id, _, _, _ | .span, _, _, _ | .bool, _, _, _ => rfl
+/-- Whether a value of the type is coded by a term: the type is no function, and a structure type's values are coded by
+terms (`Dsl.coding`). Only the type's top constructor decides it, as `Code` does. -/
+def _root_.Tazuna.Ir.Ty.termCoded : Ty → Bool
+  | .fn .. => false
+  | .dsl k _ => match k.coding with
+    | .term => true
+    | .closure | .name | .nameEnsures => false
+  | .list _ | .int | .str | .tuple _ | .adt .. | .param _ | .bag _ | .table .. | .point _ | .id | .span | .bool => true
 
-/-- The code of a term at a data type that holds no function, as a captured value's: always a term. -/
-def Code.ofCaptured (t : Ty) (hd : t.isData = true) (hf : t.holdsFn = false) (x : Term) : Code t :=
-  (Code.ofTerm? t x).get (Code.ofTerm?_isSome t hd hf x)
+theorem Code.ofTerm?_isSome : (t : Ty) → t.termCoded = true → (x : Term) → (Code.ofTerm? t x).isSome
+  | .fn .., h, _ => by simp [Ty.termCoded] at h
+  | .dsl k _, h, _ => by cases k <;> simp_all [Ty.termCoded, Dsl.coding, Code.ofTerm?, DslCoding.ofTerm?] <;> rfl
+  | .list _, _, _ | .int, _, _ | .str, _, _ | .tuple _, _, _ | .adt .., _, _ | .param _, _, _
+  | .bag _, _, _ | .table .., _, _ | .point _, _, _ | .id, _, _ | .span, _, _ | .bool, _, _ => rfl
 
-theorem Code.ofCaptured_eq {t : Ty} {hd : t.isData = true} {hf : t.holdsFn = false} {x : Term} :
-    Code.ofTerm? t x = some (Code.ofCaptured t hd hf x) := by
-  simp [Code.ofCaptured]
+/-- The code of a term at a type whose values terms code; `rfl` shows it for a type its constructor shows it of. -/
+def Code.ofTerm (t : Ty) (x : Term) (h : t.termCoded = true := by rfl) : Code t :=
+  (Code.ofTerm? t x).get (Code.ofTerm?_isSome t h x)
+
+theorem Code.ofTerm?_eq {t : Ty} {x : Term} {h : t.termCoded = true} : Code.ofTerm? t x = some (Code.ofTerm t x h) := by
+  simp [Code.ofTerm]
+
+/-- Data that holds no function, as a captured value's type, is coded by terms. -/
+theorem _root_.Tazuna.Ir.Ty.termCoded_of_data : {t : Ty} → t.isData = true → t.holdsFn = false → t.termCoded = true
+  | .fn .., _, h => by simp [Ty.holdsFn] at h
+  | .dsl k _, hd, _ => by simp only [Ty.isData, beq_iff_eq] at hd; subst hd; rfl
+  | .list _, _, _ | .int, _, _ | .str, _, _ | .tuple _, _, _ | .adt .., _, _ | .param _, _, _
+  | .bag _, _, _ | .table .., _, _ | .point _, _, _ | .id, _, _ | .span, _, _ | .bool, _, _ => rfl
 
 /-- The code shared (`Term.share`) when it is a term: a bound variable may be used any number of times. -/
 def Code.share : (t : Ty) → Code t → Code t

@@ -36,7 +36,7 @@ def envCodes : (Γ : List Ty) → Ty.isDatas Γ = true → Ty.holdsFns Γ = fals
   | [], _, _, () => .ok ()
   | t :: Γ, hd, hf, (x, xs) => do
     let w ← need (lacks t) (embedV L t x)
-    pure (Code.ofCaptured t (isDatas_cons hd).1 (holdsFns_cons hf).1 w.term,
+    pure (Code.ofTerm t w.term (Ty.termCoded_of_data (isDatas_cons hd).1 (holdsFns_cons hf).1),
       ← envCodes Γ (isDatas_cons hd).2 (holdsFns_cons hf).2 xs)
 
 /-- The code of a source over the codes of the values it captured. -/
@@ -60,7 +60,7 @@ theorem envCodes_cons {t : Ty} {Γ : List Ty} {hd : Ty.isDatas (t :: Γ) = true}
   obtain ⟨w, hw, h⟩ := bind_ok.1 h
   obtain ⟨cs', hcs, h⟩ := bind_ok.1 h
   cases pure_ok.1 h
-  exact ⟨w, need_ok.1 hw, Code.ofCaptured_eq, hcs⟩
+  exact ⟨w, need_ok.1 hw, Code.ofTerm?_eq, hcs⟩
 
 theorem envCodes_rels : (Γ : List Ty) → (hd : Ty.isDatas Γ = true) → (hf : Ty.holdsFns Γ = false) → (ρ : Ty.dens Γ) →
     (σ : Codes Γ) → envCodes L Γ hd hf ρ = .ok σ → Rels M L Γ ρ σ
@@ -110,7 +110,7 @@ variable (L : Layout)
 items, captured values, hold no function. -/
 def tupleCodes (d : Nat) : (Γ : List Ty) → Ty.isDatas Γ = true → Ty.holdsFns Γ = false → Term → Nat → Codes Γ
   | [], _, _, _, _ => ()
-  | t :: Γ, hd, hf, x, i => (Code.ofCaptured t (isDatas_cons hd).1 (holdsFns_cons hf).1 (.sel d 0 i x),
+  | t :: Γ, hd, hf, x, i => (Code.ofTerm t (.sel d 0 i x) (Ty.termCoded_of_data (isDatas_cons hd).1 (holdsFns_cons hf).1),
     tupleCodes d Γ (isDatas_cons hd).2 (holdsFns_cons hf).2 x (i + 1))
 
 end
@@ -124,7 +124,7 @@ theorem tupleCodes_rels {d : Nat} {x : Term} : (Γ : List Ty) → (hd : Ty.isDat
   | [], _, _, _, _, _, _, _ => trivial
   | t :: Γ, hd, hf, pre, vals, (y, ys), hx, ⟨w, ws, hv, hw, hws⟩ => by
     subst hv
-    refine ⟨(rel_ofTerm Code.ofCaptured_eq _).2 ?_, ?_⟩
+    refine ⟨(rel_ofTerm Code.ofTerm?_eq _).2 ?_, ?_⟩
     · rw [sel_ctor _ hx]; simpa using hw
     · have := tupleCodes_rels Γ (isDatas_cons hd).2 (holdsFns_cons hf).2 (pre ++ [w]) ws ys (by simpa using hx) hws
       simpa using this

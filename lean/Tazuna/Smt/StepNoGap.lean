@@ -493,7 +493,7 @@ theorem tupleCodes_ok (d : Nat) (x : Term) : (Γ : List Ty) → (hd : Ty.isDatas
     (i : Nat) → (∀ u ∈ Γ, Avail L u) → CodesOk L P ds H Γ (tupleCodes d Γ hd hf x i)
   | [], _, _, _, _ => trivial
   | t :: Γ, hd, hf, i, ha =>
-    ⟨codeOk_ofTerm Code.ofCaptured_eq (ha t (by simp)),
+    ⟨codeOk_ofTerm Code.ofTerm?_eq (ha t (by simp)),
       tupleCodes_ok d x Γ (isDatas_cons hd).2 (holdsFns_cons hf).2 (i + 1) fun u hu => ha u (by simp [hu])⟩
 
 /-- The codes of a site's captured values read from a tuple field have no gap behind them, given the tuple's type. -/
