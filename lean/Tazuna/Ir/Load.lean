@@ -77,7 +77,7 @@ def LoadContext.file (c : LoadContext) (global : String) : Option String := c.so
 def inGlobal {α T} {G0 : List Ty} {base : Defs G0} (c : LoadContext) (g : String) (e : E α) : LoadM T base α :=
   match e with
   | .ok a => pure a
-  | .error f => throw ⟨c.file g, f.pos, s!"{g}: {f.message}", f.restricted⟩
+  | .error f => throw ⟨c.file g, f.pos, s!"{g}: {f.message}", f.cause⟩
 
 -- `Content.collect` lists every site of a body, so the empty digest is never read.
 set_option linter.tazuna.silentDefault false in
@@ -86,10 +86,10 @@ references are acyclic (checked before). -/
 partial def demand {T : List TypeDecl} {G0 : List Ty} {base : Defs G0} (c : LoadContext) (name : String) (args : List Ty) :
     LoadM T base Unit := do
   if ((← get).glob name args).isSome then return
-  let some g := c.globals.find? (·.name == name) | throw ⟨none, none, s!"internal: unknown global {name}", none⟩
+  let some g := c.globals.find? (·.name == name) | throw ⟨none, none, s!"internal: unknown global {name}", .converterBug⟩
   let σ := g.sig.tvars.zip args
   for (n, pos, targs) in g.refs do
-    let some h := c.globals.find? (·.name == n) | throw ⟨c.file g.name, some pos, s!"{g.name}: unknown global {n}", none⟩
+    let some h := c.globals.find? (·.name == n) | throw ⟨c.file g.name, some pos, s!"{g.name}: unknown global {n}", .converterBug⟩
     let args' ← inGlobal c g.name <| h.sig.tvars.mapM fun v => match targs.lookup v with
       | some t => match toTy T σ t with | .ok t => pure t | .error e => fail pos e
       | none => fail pos s!"{n} needs the type argument {v}"
@@ -143,8 +143,8 @@ partial def findCycle (c : LoadContext) : Except LoadError Unit := do
     for (n, pos, _) in g.refs do
       if n == g.name || path.contains n then
         let cycle := (path.reverse.dropWhile (· != n)) ++ [g.name, n]
-        throw ⟨c.file g.name, some pos, s!"{g.name}: {n} depends on itself: {" -> ".intercalate cycle}", none⟩
-      let some h := c.globals.find? (·.name == n) | throw ⟨c.file g.name, some pos, s!"{g.name}: unknown global {n}", none⟩
+        throw ⟨c.file g.name, some pos, s!"{g.name}: {n} depends on itself: {" -> ".intercalate cycle}", .converterBug⟩
+      let some h := c.globals.find? (·.name == n) | throw ⟨c.file g.name, some pos, s!"{g.name}: unknown global {n}", .converterBug⟩
       finished ← visit (g.name :: path) finished h
     return g.name :: finished
   discard <| c.globals.foldlM (fun finished g => visit [] finished g) []
@@ -161,8 +161,8 @@ type that refers to itself, directly or through others, is refused: its values w
 def userTypes (fileOf : String → Option String) (types : List Surface.TypeDef) (aliases : List Surface.AliasDef) :
     Except LoadError (List TypeDecl) := do
   let names := prelude.map (·.name) ++ types.map (·.name) ++ aliases.map (·.name)
-  if let some n := nodup names then throw ⟨none, none, s!"type {n} is declared twice or is built in", none⟩
-  let err (t : Surface.TypeDef) (msg : String) : LoadError := ⟨fileOf t.name, some t.pos, s!"{t.name}: {msg}", none⟩
+  if let some n := nodup names then throw ⟨none, none, s!"type {n} is declared twice or is built in", .converterBug⟩
+  let err (t : Surface.TypeDef) (msg : String) : LoadError := ⟨fileOf t.name, some t.pos, s!"{t.name}: {msg}", .converterBug⟩
   let deps (t : Surface.TypeDef) : List String :=
     (t.variants.flatMap fun (_, fs) => fs.flatMap fun (_, s) => namedTypes s).filter fun n => types.any (·.name == n)
   -- Depth-first: `path` holds the types being visited, so meeting one again closes a cycle.
@@ -180,8 +180,8 @@ def userTypes (fileOf : String → Option String) (types : List Surface.TypeDef)
   let order ← types.foldlM (fun o t => visit (types.length + 1) [] o t.name) []
   let shells : List TypeDecl := prelude ++ types.map fun t => { name := t.name, params := t.params, variants := [] }
   let filled ← order.foldlM (init := shells) fun T n => do
-    let some t := types.find? (·.name == n) | throw ⟨none, none, s!"internal: type {n}", none⟩
-    let some i := T.findIdx? (·.name == n) | throw ⟨none, none, s!"internal: type {n}", none⟩
+    let some t := types.find? (·.name == n) | throw ⟨none, none, s!"internal: type {n}", .converterBug⟩
+    let some i := T.findIdx? (·.name == n) | throw ⟨none, none, s!"internal: type {n}", .converterBug⟩
     if builtinName t.name || ownedByTazuna t.name then throw (err t "this type belongs to Lean")
     if let some p := nodup t.params then throw (err t s!"type parameter {p} is declared twice")
     if let some v := nodup (t.variants.map (·.1)) then throw (err t s!"variant {v} is declared twice")
@@ -203,7 +203,7 @@ them, and its expansion free of cycles and well formed. -/
 def checkAliases (fileOf : String → Option String) (T : List TypeDecl) (aliases : List Surface.AliasDef) :
     Except LoadError Unit :=
   aliases.forM fun a => do
-    let err (msg : String) : LoadError := ⟨fileOf a.name, some a.pos, s!"{a.name}: {msg}", none⟩
+    let err (msg : String) : LoadError := ⟨fileOf a.name, some a.pos, s!"{a.name}: {msg}", .converterBug⟩
     if builtinName a.name || ownedByTazuna a.name then throw (err "this type belongs to Lean")
     if let some p := nodup a.params then throw (err s!"type parameter {p} is declared twice")
     if let some v := (tvarsOf [] a.ty).find? (!a.params.contains ·) then throw (err s!"unbound type variable {v}")
@@ -217,15 +217,15 @@ def checkAliases (fileOf : String → Option String) (T : List TypeDecl) (aliase
 def globalsOf (fileOf : String → Option String) (p : Surface.Program) : Except LoadError (List Global) := do
   let fns ← p.functions.mapM fun f => do
     let labels := f.params.map (·.1)
-    if let some l := nodup (labels.filterMap id) then throw ⟨fileOf f.name, some f.pos, s!"{f.name}: label {l} is declared twice", none⟩
+    if let some l := nodup (labels.filterMap id) then throw ⟨fileOf f.name, some f.pos, s!"{f.name}: label {l} is declared twice", .converterBug⟩
     let ty := SurfaceTy.fn (f.params.map (·.2.2)) f.ret
     pure { name := f.name, pos := f.pos, sig := { tvars := tvarsOf [] ty, labels := some labels, ty },
            body := .fn f.params f.ret f.body : Global }
   let consts ← p.constants.mapM fun c => do
-    unless (tvarsOf [] c.ty).isEmpty do throw ⟨fileOf c.name, some c.pos, s!"{c.name}: a constant's type has type variables", none⟩
+    unless (tvarsOf [] c.ty).isEmpty do throw ⟨fileOf c.name, some c.pos, s!"{c.name}: a constant's type has type variables", .converterBug⟩
     pure { name := c.name, pos := c.pos, sig := { tvars := [], labels := none, ty := c.ty }, body := .const c.ty c.value }
   let all := fns ++ consts
-  if let some n := nodup (all.map (·.name)) then throw ⟨none, none, s!"global {n} is defined twice", none⟩
+  if let some n := nodup (all.map (·.name)) then throw ⟨none, none, s!"global {n} is defined twice", .converterBug⟩
   return all
 
 /-- The program the IR holds, its declarations by name: Gleam gives top-level declarations no order, so nothing the
@@ -235,7 +235,7 @@ def read (j : Lean.Json) : Except LoadError Surface.Program :=
   | .ok p => pure { p with
       types := p.types.mergeSort (·.name ≤ ·.name), aliases := p.aliases.mergeSort (·.name ≤ ·.name),
       functions := p.functions.mergeSort (·.name ≤ ·.name), constants := p.constants.mergeSort (·.name ≤ ·.name) }
-  | .error e => throw ⟨none, e.pos, match e.global with | some g => s!"{g}: {e.message}" | none => e.message, none⟩
+  | .error e => throw ⟨none, e.pos, match e.global with | some g => s!"{g}: {e.message}" | none => e.message, .converterBug⟩
 
 /-- The model functions of the root module, by their names in it: functions that take nothing and return a
 `tazuna.Model`. -/
@@ -253,21 +253,6 @@ structure Prepared where
   c : LoadContext
 
 def one {α : Type} (e : Except LoadError α) : Except (List LoadError) α := e.mapError ([·])
-
-/-- Whether two errors say the same thing at the same place: a global that uses a refused one meets its error again. -/
-def _root_.Tazuna.Ir.Elab.LoadError.same (a b : LoadError) : Bool :=
-  a.file == b.file && a.pos == b.pos && a.message == b.message
-
-/-- Whether `a` prints before `b`: by file, line and column, as tsc and rustc order their errors, one without a file
-or a position after those with one. -/
-def _root_.Tazuna.Ir.Elab.LoadError.before (a b : LoadError) : Bool :=
-  let noneLast {α : Type} [Ord α] : Option α → Option α → Ordering
-    | some x, some y => compare x y
-    | some _, none => .lt
-    | none, some _ => .gt
-    | none, none => .eq
-  (noneLast a.file b.file |>.then (noneLast (a.pos.map (·.line)) (b.pos.map (·.line)))
-    |>.then (noneLast (a.pos.map (·.col)) (b.pos.map (·.col)))) != .gt
 
 def LoadState.empty {T : List TypeDecl} : LoadState T Defs.nil := { G := [], defs := .nil, pre := .refl, done := [], content := #[] }
 
@@ -287,7 +272,7 @@ def prepare (p : Surface.Program) (root : String) : Except (List LoadError) Prep
   let globals ← one <| globalsOf fileOf p
   let c : LoadContext := { sources := p.sources, globals }
   one <| findCycle c
-  unless globals.any (·.name == root) do throw [⟨none, none, s!"root {root} is not defined", none⟩]
+  unless globals.any (·.name == root) do throw [⟨none, none, s!"root {root} is not defined", .converterBug⟩]
   let (_, errors) := globals.foldl (init := ((LoadState.empty : LoadState T Defs.nil), ([] : List LoadError))) fun (st, errors) g =>
     match (demand c g.name (g.sig.tvars.zipIdx.map fun (_, k) => Ty.param k) : LoadM T Defs.nil Unit).run st with
     | .ok ((), st') => (st', errors)
@@ -299,15 +284,15 @@ def prepare (p : Surface.Program) (root : String) : Except (List LoadError) Prep
 `st`: the state it ends in, which keeps `st`'s definitions as its prefix, and the root among its globals. -/
 def elabRoot (pr : Prepared) {G0 : List Ty} {base : Defs G0} (st : LoadState pr.T base) (name : String) (rootTy : Ty) :
     Except LoadError ((st' : LoadState pr.T base) × Var st'.G rootTy) := do
-  let some root := pr.c.globals.find? (·.name == name) | throw ⟨none, none, s!"root {name} is not defined", none⟩
+  let some root := pr.c.globals.find? (·.name == name) | throw ⟨none, none, s!"root {name} is not defined", .converterBug⟩
   unless root.sig.tvars.isEmpty && root.sig.labels.isSome do
-    throw ⟨pr.c.file root.name, some root.pos, s!"root {root.name} must be a function without type variables", none⟩
+    throw ⟨pr.c.file root.name, some root.pos, s!"root {root.name} must be a function without type variables", .converterBug⟩
   let ((), st) ← (demand pr.c name [] : LoadM pr.T base Unit).run st
-  let some ⟨t, v⟩ := st.glob name [] | throw ⟨none, none, "internal: root not elaborated", none⟩
+  let some ⟨t, v⟩ := st.glob name [] | throw ⟨none, none, "internal: root not elaborated", .converterBug⟩
   match Ty.same t rootTy with
   | some ⟨h⟩ => pure ⟨st, h ▸ v⟩
   | none => throw ⟨pr.c.file root.name, some root.pos,
-      s!"root {root.name} has type {showTy pr.T t}; it must be {showTy pr.T rootTy}", none⟩
+      s!"root {root.name} has type {showTy pr.T t}; it must be {showTy pr.T rootTy}", .converterBug⟩
 
 /-- Loads the program `p` with its root, which must be a function of type `rootTy`. -/
 def loadRoot (rootTy : Ty) (p : Surface.Program) : Except (List LoadError) (Program rootTy) := do

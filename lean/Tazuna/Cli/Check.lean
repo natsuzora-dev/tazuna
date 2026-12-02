@@ -40,7 +40,7 @@ def internal (message : String) : CliM Unit := printLine (.internal .engine) [("
 set_option linter.tazuna.silentDefault false in
 /-- Prints why the IR did not load: the spec-subset rule the spec breaks, else the converter's bug. -/
 def invalidIr (e : Ir.Elab.LoadError) : CliM Unit :=
-  printLine (match e.restricted with | some k => .restricted k | none => .internal .invalidIr)
+  printLine (match e.cause with | .restricted k => .restricted k | .converterBug => .internal .invalidIr)
     ((e.file.map fun f => ("file", Json.str f)).toList ++
       (e.pos.map fun p => [("line", Json.num p.line), ("col", Json.num p.col)]).getD [] ++
       [("message", Json.str e.message)])
@@ -54,9 +54,9 @@ def readIr (root path : String) : CliM (Option Json) := do
     | .ok w => let j := w.toJson; match j.getObjValAs? String "root" with
       | .ok r =>
         if r == root ++ ".spec" then .ok j
-        else .error ⟨none, none, s!"the IR's root is {r}, but the launcher was asked for {root}", none⟩
-      | .error e => .error ⟨none, none, s!"no root: {e}", none⟩
-    | .error e => .error ⟨none, none, s!"not JSON: {e}", none⟩
+        else .error ⟨none, none, s!"the IR's root is {r}, but the launcher was asked for {root}", .converterBug⟩
+      | .error e => .error ⟨none, none, s!"no root: {e}", .converterBug⟩
+    | .error e => .error ⟨none, none, s!"not JSON: {e}", .converterBug⟩
   match result with
   | .ok j => return some j
   | .error e =>

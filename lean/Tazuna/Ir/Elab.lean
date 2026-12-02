@@ -24,21 +24,27 @@ namespace Tazuna.Ir.Elab
 
 open Surface (SurfaceTy At)
 
-/-- Why elaborating one global stops, at a position when one is known: a rule of the spec subset the spec breaks
-(`restricted`), which the spec must change, or else an IR no converter writes, a converter bug. -/
+/-- Why loading stops: a rule of the spec subset the spec breaks, which the spec must change, or an IR no converter
+writes, which the engine reports as an internal error. -/
+inductive Cause where
+  | restricted (k : Restricted)
+  | converterBug
+deriving Inhabited
+
+/-- Why elaborating one global stops, at a position when one is known. -/
 structure Failure where
   pos : Option At
   message : String
-  restricted : Option Restricted
+  cause : Cause
 deriving Inhabited
 
 abbrev E := Except Failure
 
 /-- An IR the converter should not have written. -/
-def fail {α} (pos : At) (msg : String) : E α := throw ⟨some pos, msg, none⟩
+def fail {α} (pos : At) (msg : String) : E α := throw ⟨some pos, msg, .converterBug⟩
 
 /-- A spec outside the subset Lean gives meaning to, which the spec must change. -/
-def refuse {α} (k : Restricted) (pos : At) (msg : String) : E α := throw ⟨some pos, msg, some k⟩
+def refuse {α} (k : Restricted) (pos : At) (msg : String) : E α := throw ⟨some pos, msg, .restricted k⟩
 
 def strLit (pos : At) (text : String) : E Str := do
   let some s := Literal.parseStr text | fail pos s!"not a Gleam String literal: {text}"
@@ -46,13 +52,27 @@ def strLit (pos : At) (text : String) : E Str := do
     | refuse .highCodePoint pos s!"the String literal {text} holds a code point above U+2FFFF, where SMT-LIB strings stop"
   pure s
 
-/-- A failure to load an IR: a rule of the spec subset the spec breaks (`restricted`), else a converter bug, which the
-engine reports as an internal error. -/
+/-- A failure to load an IR, in a file when one is known. -/
 structure LoadError where
   file : Option String
   pos : Option At
   message : String
-  restricted : Option Restricted
+  cause : Cause
+
+/-- Whether two errors say the same thing at the same place: a global that uses a refused one meets its error again. -/
+def LoadError.same (a b : LoadError) : Bool :=
+  a.file == b.file && a.pos == b.pos && a.message == b.message
+
+/-- Whether `a` prints before `b`: by file, line and column, as tsc and rustc order their errors, one without a file
+or a position after those with one. -/
+def LoadError.before (a b : LoadError) : Bool :=
+  let noneLast {α : Type} [Ord α] : Option α → Option α → Ordering
+    | some x, some y => compare x y
+    | some _, none => .lt
+    | none, some _ => .gt
+    | none, none => .eq
+  (noneLast a.file b.file |>.then (noneLast (a.pos.map (·.line)) (b.pos.map (·.line)))
+    |>.then (noneLast (a.pos.map (·.col)) (b.pos.map (·.col)))) != .gt
 
 def nodup (xs : List String) : Option String :=
   match xs with
@@ -262,7 +282,7 @@ partial def elabPats : (ts : List Ty) → List Surface.Pat → E ((Δ : Scope) �
     let ⟨Δ', ps'⟩ ← elabPats ts ps
     let r ← castList (F := Pats (t :: ts)) (match p with | .mk pos .. => pos) (Pats.cons p' ps')
     pure ⟨Δ ++ Δ', r⟩
-  | _, _ => throw ⟨none, "internal: pattern count", none⟩
+  | _, _ => throw ⟨none, "internal: pattern count", .converterBug⟩
 end
 
 /-- The pattern's variables, checked to be distinct. -/
