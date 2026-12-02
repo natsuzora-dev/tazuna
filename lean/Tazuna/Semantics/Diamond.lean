@@ -67,6 +67,22 @@ def firstRun : Nat → α → List α × Except ε α
       | .error e => ([a], .error e)
       | .ok b => let r := firstRun n b; (a :: r.1, r.2)
 
+/-- The states the runs from `a` with `n` steps of fuel pass, picking any enabled step each time, listed once per order
+that reaches them (`mem_reachRun`), and how the run that always picks the first enabled step ends (`reachRun_first`). -/
+def reachRun : Nat → α → List α × Except ε α
+  | n, a => if h : S.len a = 0 then ([a], .ok a) else match n with
+    | 0 => ([a], .error S.limit)
+    | n + 1 =>
+      let rs := List.ofFn fun i => match S.pick a i with
+        | .ok b => reachRun n b
+        | .error e => ([], .error e)
+      (a :: rs.flatMap (·.1), (rs[0]'(by simp only [rs, List.length_ofFn]; omega)).2)
+
+/-- `c` is a state a run from `a` with `n` steps of fuel passes, picking any enabled step each time. -/
+inductive Within : Nat → α → α → Prop
+  | refl {n : Nat} {a : α} : Within n a a
+  | step {n : Nat} {a b c : α} (i : Fin (S.len a)) : S.pick a i = .ok b → Within n b c → Within (n + 1) a c
+
 /-- How the run that always picks the first enabled step ends. -/
 def first (n : Nat) (a : α) : Except ε α := (firstRun S n a).2
 
@@ -87,6 +103,50 @@ theorem runs_first : (n : Nat) → (a : α) → Runs S n a (first S n a)
 variable {S}
 
 theorem ne0 {n : Nat} (i : Fin n) : n ≠ 0 := Nat.pos_iff_ne_zero.1 (Nat.zero_lt_of_lt i.2)
+
+theorem reachRun_first : (n : Nat) → (a : α) → (reachRun S n a).2 = first S n a
+  | n, a => by
+    unfold reachRun first firstRun
+    by_cases h : S.len a = 0
+    · simp only [h, ↓reduceDIte]
+    · simp only [h, ↓reduceDIte]
+      match n with
+      | 0 => rfl
+      | n + 1 =>
+        simp only [List.getElem_ofFn]
+        split
+        · next b hb => simp only [hb]; exact reachRun_first n b
+        · next e he => simp only [he]
+
+theorem mem_reachRun : (n : Nat) → (a b : α) → (b ∈ (reachRun S n a).1 ↔ Within S n a b)
+  | n, a, b => by
+    unfold reachRun
+    by_cases h : S.len a = 0
+    · simp only [h, ↓reduceDIte, List.mem_singleton]
+      refine ⟨fun e => e ▸ .refl, fun hw => ?_⟩
+      cases hw with
+      | refl => rfl
+      | step i _ _ => exact absurd h (ne0 i)
+    · simp only [h, ↓reduceDIte]
+      match n with
+      | 0 =>
+        simp only [List.mem_singleton]
+        refine ⟨fun e => e ▸ .refl, fun hw => ?_⟩
+        cases hw with
+        | refl => rfl
+      | n + 1 =>
+        simp only [List.mem_cons, List.mem_flatMap, List.mem_ofFn]
+        constructor
+        · rintro (rfl | ⟨_, ⟨i, rfl⟩, hb⟩)
+          · exact .refl
+          · revert hb
+            split
+            · next c hc => exact fun hb => .step i hc ((mem_reachRun n c b).1 hb)
+            · exact fun hb => by simp at hb
+        · intro hw
+          cases hw with
+          | refl => exact .inl rfl
+          | step i hc hw => exact .inr ⟨_, ⟨i, rfl⟩, by simp only [hc]; exact (mem_reachRun n _ b).2 hw⟩
 
 theorem runs_limit {a : α} {r : Except ε α} (h : S.len a ≠ 0) (hr : Runs S 0 a r) : r = .error S.limit := by
   cases hr with

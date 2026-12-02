@@ -237,12 +237,12 @@ elab "#check_tazuna_reach" : command => do
     -- taking place of related transitions (`link_move`, `inputKind_rel`).
     ``Tazuna.Explore.explore_pairs_sound,
     -- A run explore writes for a commute target (Explore.violated) is a counterexample a run reaches: its trace reads
-    -- as the spec, every step takes place, and the cascade its last step starts passes, in the semantics' order, two waiting
-    -- own effects of the target's kinds whose orders Lean reads as not commuting (`commuteBreak_sound`), which
-    -- `commute_violates` says they do not. explore checks
-    -- every accepted transition it runs from a kept node (Explore.notViolated), and every node a run reaches within the
-    -- coverage renames to a kept node whose transitions break the same targets, since `commuteOrders` reads related
-    -- steps in progress alike (`explore_commute_covers`, `commuteOrders_ren`).
+    -- as the spec, every step takes place, and some order of the cascade its last step starts reaches, within its fuel,
+    -- two waiting own effects of the target's kinds whose orders Lean reads as not commuting (`commuteBreak_sound`),
+    -- which `commute_violates` says they do not. explore checks every step in progress that some order of the cascade
+    -- of every accepted transition it runs from a kept node reaches (Explore.notViolated, `commuteBreak_of`), and every
+    -- node a run reaches within the coverage renames to a kept node whose transitions break the same targets, since
+    -- `commuteOrders` reads related steps in progress alike (`explore_commute_covers`, `commuteOrders_ren`).
     ``Tazuna.Cli.commute_trace, ``Tazuna.Explore.explore_commute_covers,
     -- search's "unsettled within k steps" (Search.unsettled): where the certificate of each depth's break cubes
     -- checks (`certOk`) and the solver answered unsat where it and the kinds' answers say, its break cubes at a depth

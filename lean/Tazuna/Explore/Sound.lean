@@ -820,16 +820,21 @@ theorem levels_checks {depth cap : Nat} : (fuel k : Nat) → depth - k ≤ fuel 
         · rw [levels_checks fuel (k + 1) (by omega), level_checks]
     · rfl
 
-/-- explore's commute checks cover every node a run of the scope's inputs reaches within the coverage: a commute
-target the cascade of an accepted transition from such a node breaks is among the search's `commutes`. The node
-relates, by a chain of the renamings `step_ren` takes, to a kept node whose accepted transitions all had their
-cascades checked, and related transitions break the same targets (`commuteBreak_ren`). -/
+/-- explore's commute checks cover every node a run of the scope's inputs reaches within the coverage: where some
+order of the cascade of an accepted transition from such a node reaches, within its fuel, a step in progress with two
+waiting own effects of a commute target's kinds whose orders show that they do not commute, the target is among the
+search's `commutes`. The check misses no such step in progress (`commuteBreak_of`), the node relates, by a chain of the
+renamings `step_ren` takes, to a kept node whose accepted transitions all had their cascades checked, and related
+transitions break the same targets (`commuteBreak_ren`). -/
 theorem explore_commute_covers {P : List AnySite} (chk : Ir.Checked P T v)
     (hv : v.Equivariant) (sc : Tries) (depth cap : Nat) {j : Nat} {m : Node v} (hm : Reach T w sc j m)
     (hcov : j < (bfs T v w sc depth cap checks).coverage.depth ∨
       (bfs T v w sc depth cap checks).coverage.stopped = .exhausted) :
     ∀ x ∈ inputsOf sc m, (move T w m x).result.outcome = .accepted →
-      ∀ c k1 k2, checks[c]? = some (k1, k2) → (commuteBreak T m.state x k1 k2).isSome = true →
+      ∀ c k1 k2, checks[c]? = some (k1, k2) → ∀ a, begins T m.state x = some a →
+        ∀ b, Diamond.Within (ownSys T v) v.cascadeNat a b → ∀ i j (hi : i < b.own.length) (hj : j < b.own.length),
+        i ≠ j → ownKindOf k1 b.own[i] = true → ownKindOf k2 b.own[j] = true →
+        (commuteOrders T { b with own := dropTwo b.own i j } b.own[i] b.own[j]).violated = true →
         ∃ h, (c, h) ∈ (bfs T v w sc depth cap checks).commutes := by
   have ho : Ordered T v := ⟨hv, fun m hm => (chk.keys m hm).2⟩
   obtain ⟨st, hst, ⟨-, hc2, -⟩, -, -, -, hco, -⟩ := bfs_covers (P := P) (checks := checks) (w := w) chk hv sc depth cap
@@ -837,7 +842,8 @@ theorem explore_commute_covers {P : List AnySite} (chk : Ir.Checked P T v)
     (by omega) (BfsState.init v checks) 0 1 #[1]
   rw [hco]
   obtain ⟨e, -, hs, hrec⟩ := hc2 j m hm hcov
-  intro x0 hx0 ha0 c k1 k2 hc hb0
+  intro x0 hx0 ha0 c k1 k2 hc a ha b hb i j hi hj hij h1 h2 hviol
+  have hb0 := commuteBreak_of ha hb hi hj hij h1 h2 hviol
   obtain ⟨x, hx, -, -, -, -, hacc, -, hcb, -⟩ := sim_move chk ho hs hx0
   have hcon := (hrec x hx).commutes (hacc.1 ha0) c k1 k2 (by rw [hch]; exact hc) ((hcb k1 k2).symm.trans hb0)
   obtain ⟨h, hh⟩ := Hits.has_iff.1 hcon

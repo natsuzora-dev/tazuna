@@ -99,15 +99,15 @@ inductive Tazuna.ExploreKind : Type
   /-- A run from the initial state on the scope's inputs whose steps before the last take place (none faults or is
   refused) and whose last step faults by a fault the target covers, or, for a response, a run whose clock lines pass
   no waiting timer and whose steps violate it, or, for a commute target, a run whose steps take place and whose last
-  step's cascade, in the semantics' order, has two waiting own effects of the target's kinds whose two orders end
+  step's cascade, in some order, reaches two waiting own effects of the target's kinds whose two orders end
   differently: its trace is written, and verify replays it, to that fault at its last line for a fault. -/
   | violated
   /-- No run explore covered breaks the target: as `unreached`, of the runs whose steps before the last take
   place, and for a response of those whose clock lines pass no waiting timer. For a commute target, explore checked
-  the cascade of every accepted transition it ran from a state it kept, and a run through a state it did not keep is
-  checked at the kept state it renames to. It compares the two effects only at the steps in progress the semantics'
-  order of the cascade passes, not at those another order reaches. Not "proved": other inputs or a longer run may
-  break it. Only where the scope lists no `uncoveredTimes`, as for `unreached`. -/
+  the cascade of every accepted transition it ran from a state it kept, at every step in progress that some order of
+  the cascade reaches within its fuel, and a run through a state it did not keep is checked at the kept state it
+  renames to. Not "proved": other inputs or a longer run may break it. Only where the scope lists no
+  `uncoveredTimes`, as for `unreached`. -/
   | notViolated
   /-- A run from the initial state on the scope's inputs whose last two steps take an input of the pair's first kind,
   which the service accepts and which changes its state, and then one of its second kind, and every step of which

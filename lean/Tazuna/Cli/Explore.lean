@@ -81,14 +81,14 @@ def commuteTrace (chk : Ir.Checked P T v) (k1 k2 : Ir.OwnKey) (ys : List (Input 
   else .error "breaks no commute target of these kinds"
 
 /-- A trace explore writes for a commute target reads as the spec, so verify replays it as passed unless it runs out
-of tries, every step of its run from the initial state takes place, and the cascade its last step starts passes, in
-the semantics' order, a step in progress with two waiting own effects of the target's kinds whose orders show that they
-do not commute from it (`commute_violates`): a run reaches the state, so the order of own steps changes an outcome of
-the spec. -/
+of tries, every step of its run from the initial state takes place, and some order of the cascade its last step
+starts reaches, within its fuel, a step in progress with two waiting own effects of the target's kinds whose orders
+show that they do not commute from it (`commute_violates`): a run reaches the state, so the order of own steps changes
+an outcome of the spec. -/
 theorem commute_trace {chk : Ir.Checked P T v} (hv : v.Equivariant) {k1 k2 : Ir.OwnKey} {ys : List (Input v)}
     {x : Input v} {tr : TraceFile} (h : commuteTrace chk k1 k2 ys x = .ok tr) :
     Reads T v { State.init v with now := origin tr.numbered } {} tr.numbered ∧ TakenRun T (State.init v) (ys ++ [x]) ∧
-      ∃ a, begins T (run T v (State.init v) ys).1 x = some a ∧ ∃ b ∈ cascadeStates T v.cascadeNat a, ∃ i j,
+      ∃ a, begins T (run T v (State.init v) ys).1 x = some a ∧ ∃ b, Diamond.Within (ownSys T v) v.cascadeNat a b ∧ ∃ i j,
         ∃ (hi : i < b.own.length) (hj : j < b.own.length), i ≠ j ∧ ownKindOf k1 b.own[i] = true ∧
           ownKindOf k2 b.own[j] = true ∧
           (Ir.commuteOrders T { b with own := dropTwo b.own i j } b.own[i] b.own[j]).violated = true := by

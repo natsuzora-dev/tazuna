@@ -1,32 +1,34 @@
 import Tazuna.Semantics.StepShift
 
-/-! The steps in progress a step's cascade passes in the semantics' order: where the cascade starts (`begins`), and
-each step in progress `settle` reaches from there. explore checks two
-waiting own effects of a commute target at each of them, reading them off the one run of the step (`stepStates`,
-which is `step` with them, `stepStates_eq`). Related states on related inputs pass related steps in progress
-(`begins_ren`, `cascadeStates_ren`). -/
+/-! The steps in progress a step's cascade can pass: from where the cascade starts (`begins`), every step in progress
+that some order of its internal steps reaches within the cascade's fuel (`Diamond.Within`). explore checks two waiting
+own effects of a commute target at each of them, reading them off the one run of the step (`stepStates`, which is
+`step` with them, `stepStates_eq`), which picks the semantics' order among them. Related states on related inputs pass
+related steps in progress (`begins_ren`, `cascadeStates_ren`). -/
 
 namespace Tazuna.Ir.Step
 
 variable (T : List TypeDecl) {v : ServiceV}
 
-/-- The steps in progress the cascade passes from `a` in the semantics' order: `a`, then after each internal step
-the one it reaches, until no own effect waits, the fuel ends or an internal step faults. -/
-def cascadeStates (fuel : Nat) (a : Acc v) : List (Acc v) := (Diamond.firstRun (ownSys T v) fuel a).1
+/-- The steps in progress the cascade can pass from `a`: `a`, and after each internal step of any order, the one it
+reaches, until no own effect waits, the fuel ends or an internal step faults (`Diamond.mem_reachRun`). -/
+def cascadeStates (fuel : Nat) (a : Acc v) : List (Acc v) := (Diamond.reachRun (ownSys T v) fuel a).1
 
-/-- `finish` that also gives the steps in progress the cascade passes. -/
+/-- `finish` that also gives the steps in progress the cascade can pass. -/
 def finishStates (s0 : State v) (a : Except Fault (Acc v)) : Result v × List (Acc v) :=
   match a with
   | .error f => (ended s0 (.error f), [])
-  | .ok a => let r := Diamond.firstRun (ownSys T v) v.cascadeNat a; (ended s0 r.2, r.1)
+  | .ok a => let r := Diamond.reachRun (ownSys T v) v.cascadeNat a; (ended s0 r.2, r.1)
 
 theorem finishStates_eq (s0 : State v) (a : Except Fault (Acc v)) :
     finishStates T s0 a = (finish T s0 a, a.toOption.elim [] (cascadeStates T v.cascadeNat)) := by
   cases a with
   | error f => rfl
-  | ok a => rfl
+  | ok a =>
+    simp only [finishStates, finish, cascadeStates, settle, bind, Except.bind, Option.elim, Except.toOption,
+      Diamond.reachRun_first]
 
-/-- `step` that also gives the steps in progress its cascade passes, from where it starts (`begins`). -/
+/-- `step` that also gives the steps in progress its cascade can pass, from where it starts (`begins`). -/
 def stepStates (s : State v) (x : Input v) : Result v × List (Acc v) :=
   match begin T s x with
   | .done h => (⟨base s x, h.outcome, [], []⟩, [])
@@ -63,10 +65,38 @@ theorem begins_ren {s s' : State v} (hs : StateRen R s s') {x x' : Input v} (hx 
   | .done _, .done _, _ => exact .none
   | .cascade _, .cascade _, ha => exact toOption_ren ha
 
-/-- Related steps in progress pass related steps in progress, one for one. -/
-theorem cascadeStates_ren (fuel : Nat) {a a' : Acc v} (ha : AccRen R a a') :
-    Forall2 (AccRen R) (cascadeStates T fuel a) (cascadeStates T fuel a') :=
-  (cascade_ren ho hmo fuel ha).1
+/-- Related steps in progress can pass related steps in progress, one for one: the same internal step of each ends in
+related steps in progress or faults on both sides (`runOwn_ren`). -/
+theorem cascadeStates_ren : (fuel : Nat) → {a a' : Acc v} → AccRen R a a' →
+    Forall2 (AccRen R) (cascadeStates T fuel a) (cascadeStates T fuel a')
+  | fuel, a, a', ha => by
+    have hown := ha.2.2.2
+    have hl : a.own.length = a'.own.length := forall2_length hown
+    unfold cascadeStates Diamond.reachRun
+    by_cases h : (ownSys T v).len a = 0
+    · have h' : (ownSys T v).len a' = 0 := by simpa [ownSys, hl] using h
+      simp only [h, h', ↓reduceDIte]
+      exact ⟨ha, trivial⟩
+    · have h' : ¬ (ownSys T v).len a' = 0 := by simpa [ownSys, hl] using h
+      simp only [h, h', ↓reduceDIte]
+      match fuel with
+      | 0 => exact ⟨ha, trivial⟩
+      | n + 1 =>
+        refine ⟨ha, forall2_flatMap_fst (forall2_ofFn hl fun i => ?_)⟩
+        obtain ⟨e', he', hee⟩ := forall2_getElem? hown (i := i) (List.getElem?_eq_getElem i.2)
+        have hp := runOwn_ren (T := T) ho hmo (a := { a with own := a.own.eraseIdx i })
+          (a' := { a' with own := a'.own.eraseIdx (Fin.cast hl i : Nat) })
+          ⟨ha.1, ha.2.1, ha.2.2.1, forall2_eraseIdx hown i⟩ hee
+        obtain rfl : a'.own[(Fin.cast hl i : Nat)] = e' := by
+          rw [List.getElem?_eq_getElem (by simp [← hl])] at he'; simpa using he'
+        simp only [ownSys]
+        revert hp
+        generalize runOwn T { a with own := a.own.eraseIdx i } a.own[i] = y
+        generalize runOwn T { a' with own := a'.own.eraseIdx (Fin.cast hl i : Nat) } a'.own[(Fin.cast hl i : Nat)] = y'
+        intro hp
+        match y, y', hp with
+        | .ok _, .ok _, hp => exact cascadeStates_ren n hp
+        | .error _, .error _, _ => trivial
 
 end Renaming
 

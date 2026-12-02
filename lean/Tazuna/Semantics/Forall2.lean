@@ -127,6 +127,26 @@ theorem forall2_split {R : α → β → Prop} : (as as' : List α) → {bs : Li
     exact ⟨b :: bs1, bs2, rfl, ⟨h1, h3⟩, h4⟩
   | _ :: _, _, [], h => h.elim
 
+theorem forall2_eraseIdx {r : α → β → Prop} : {xs : List α} → {ys : List β} → Forall2 r xs ys →
+    (i : Nat) → Forall2 r (xs.eraseIdx i) (ys.eraseIdx i)
+  | [], [], _, _ => trivial
+  | _ :: _, _ :: _, ⟨_, h⟩, 0 => h
+  | _ :: _, _ :: _, ⟨h1, h⟩, i + 1 => ⟨h1, forall2_eraseIdx h i⟩
+  | [], _ :: _, h, _ | _ :: _, [], h, _ => h.elim
+
+theorem forall2_ofFn {r : α → β → Prop} : {m m' : Nat} → (hm : m = m') → {F : Fin m → α} → {F' : Fin m' → β} →
+    (∀ i : Fin m, r (F i) (F' (Fin.cast hm i))) → Forall2 r (List.ofFn F) (List.ofFn F')
+  | 0, _, rfl, _, _, _ => by simp [Forall2]
+  | m + 1, _, rfl, F, F', h => by
+    simp only [List.ofFn_succ]
+    exact ⟨by simpa using h 0, forall2_ofFn rfl fun i => by simpa using h i.succ⟩
+
+theorem forall2_flatMap_fst {r : α → β → Prop} : {xs : List (List α × γ)} → {ys : List (List β × δ)} →
+    Forall2 (fun x y => Forall2 r x.1 y.1) xs ys → Forall2 r (xs.flatMap (·.1)) (ys.flatMap (·.1))
+  | [], [], _ => trivial
+  | _ :: _, _ :: _, ⟨h, hs⟩ => by simp only [List.flatMap_cons]; exact forall2_append h (forall2_flatMap_fst hs)
+  | [], _ :: _, h | _ :: _, [], h => h.elim
+
 theorem forall2_getElem? {R : α → β → Prop} : {as : List α} → {bs : List β} → Forall2 R as bs →
     {i : Nat} → {a : α} → as[i]? = some a → ∃ b, bs[i]? = some b ∧ R a b
   | [], [], _, _, _, h => by cases h

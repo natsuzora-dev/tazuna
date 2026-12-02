@@ -3,10 +3,11 @@ import Tazuna.Semantics.CommuteOrdersRen
 import Tazuna.Semantics.OwnKey
 
 /-! explore's check of a commute target on the cascades it runs, as TLC checks a property on the states it reaches:
-at each step in progress the cascade of a step passes in the semantics' order, every two waiting own effects of the
-target's own kinds, run in both orders by `commuteOrders`, the one reading of two orders that prove's commute lines
+at each step in progress that some order of a step's cascade reaches within its fuel, every two waiting own effects of
+the target's own kinds, run in both orders by `commuteOrders`, the one reading of two orders that prove's commute lines
 use. Where the orders show that the two do not commute, the state the step started from was reached by a run, so the
-run is a counterexample (`commuteBreak_sound`), not a counterexample to induction. -/
+run is a counterexample (`commuteBreak_sound`), not a counterexample to induction, and the check misses no such step
+in progress (`commuteBreak_of`). -/
 
 namespace Tazuna.Explore
 
@@ -39,8 +40,8 @@ def breakIn (bs : List (Acc v)) (k1 k2 : OwnKey) : Option (Acc v × Nat × Nat) 
         else none
       | _, _ => none
 
-/-- Where the cascade of a step from `s` on `x` passes two waiting own effects of the kinds `k1` and `k2` that do not
-commute: the step in progress and their places. -/
+/-- Where the cascade of a step from `s` on `x`, in some order, reaches two waiting own effects of the kinds `k1` and
+`k2` that do not commute: the step in progress and their places. -/
 def commuteBreak (s : State v) (x : Input v) (k1 k2 : OwnKey) : Option (Acc v × Nat × Nat) :=
   (begins T s x).bind fun a => breakIn T (cascadeStates T v.cascadeNat a) k1 k2
 
@@ -49,7 +50,7 @@ def breaksIn (checks : List (OwnKey × OwnKey)) (bs : List (Acc v)) : List Nat :
   (checks.zipIdx.filter fun (ks, _) => (breakIn T bs ks.1 ks.2).isSome).map (·.2)
 
 /-- The places in `checks` of the commute targets whose own kinds the cascade of a step from `s` on `x` breaks
-(`commuteBreak`). explore reads them off the cascade the step itself ran (`Step.stepStates`). -/
+(`commuteBreak`). explore reads them off the one run of the step (`Step.stepStates`). -/
 def commuteBreaks (checks : List (OwnKey × OwnKey)) (s : State v) (x : Input v) : List Nat :=
   breaksIn T checks ((begins T s x).elim [] (cascadeStates T v.cascadeNat))
 
@@ -69,12 +70,12 @@ theorem mem_commuteBreaks {checks : List (OwnKey × OwnKey)} {s : State v} {x : 
     rw [List.mem_iff_getElem?]
     exact ⟨c, by rw [List.getElem?_zipIdx, hc]; simp⟩
 
-/-- A break the check reports is one: the step from `s` on `x` starts a cascade that passes, in the semantics'
-order, a step in progress with two waiting own effects of the kinds `k1` and `k2` whose orders, with the rest of the
+/-- A break the check reports is one: the step from `s` on `x` starts a cascade that, in some order within its fuel,
+reaches a step in progress with two waiting own effects of the kinds `k1` and `k2` whose orders, with the rest of the
 queue left waiting, show that they do not commute (`commute_violates` turns that into `¬ Step.Commutes`). -/
 theorem commuteBreak_sound {s : State v} {x : Input v} {k1 k2 : OwnKey} {b : Acc v} {i j : Nat}
     (h : commuteBreak T s x k1 k2 = some (b, i, j)) :
-    ∃ a, begins T s x = some a ∧ b ∈ cascadeStates T v.cascadeNat a ∧
+    ∃ a, begins T s x = some a ∧ Diamond.Within (ownSys T v) v.cascadeNat a b ∧
       ∃ (hi : i < b.own.length) (hj : j < b.own.length), i ≠ j ∧ ownKindOf k1 b.own[i] = true ∧
         ownKindOf k2 b.own[j] = true ∧
         (commuteOrders T { b with own := dropTwo b.own i j } b.own[i] b.own[j]).violated = true := by
@@ -91,19 +92,29 @@ theorem commuteBreak_sound {s : State v} {x : Input v} {k1 k2 : OwnKey} {b : Acc
       obtain ⟨hi, he1⟩ := List.getElem?_eq_some_iff.1 h1
       obtain ⟨hj, he2⟩ := List.getElem?_eq_some_iff.1 h2
       subst he1 he2
-      exact ⟨a, ha, hb', hi, hj, hc.1, hc.2.1, hc.2.2.1, hc.2.2.2⟩
+      exact ⟨a, ha, (Diamond.mem_reachRun _ _ _).1 hb', hi, hj, hc.1, hc.2.1, hc.2.2.1, hc.2.2.2⟩
     · cases h
   · cases h
 
+/-- The check misses no break: where the cascade of the step from `s` on `x`, in some order within its fuel, reaches a
+step in progress with two waiting own effects of the kinds `k1` and `k2` whose orders show that they do not commute,
+it reports one. -/
+theorem commuteBreak_of {s : State v} {x : Input v} {k1 k2 : OwnKey} {a b : Acc v} (ha : begins T s x = some a)
+    (hb : Diamond.Within (ownSys T v) v.cascadeNat a b) {i j : Nat} (hi : i < b.own.length) (hj : j < b.own.length)
+    (hij : i ≠ j) (h1 : ownKindOf k1 b.own[i] = true) (h2 : ownKindOf k2 b.own[j] = true)
+    (hc : (commuteOrders T { b with own := dropTwo b.own i j } b.own[i] b.own[j]).violated = true) :
+    (commuteBreak T s x k1 k2).isSome = true := by
+  unfold commuteBreak breakIn
+  rw [ha, Option.bind_some, List.findSome?_isSome_iff]
+  refine ⟨b, (Diamond.mem_reachRun _ _ _).2 hb, ?_⟩
+  rw [List.findSome?_isSome_iff]
+  refine ⟨i, List.mem_range.2 hi, ?_⟩
+  rw [List.findSome?_isSome_iff]
+  refine ⟨j, List.mem_range.2 hj, ?_⟩
+  simp [List.getElem?_eq_getElem hi, List.getElem?_eq_getElem hj, hij, h1, h2, hc]
+
 section Renaming
 variable {R : Renaming}
-
-theorem forall2_eraseIdx {α β : Type} {r : α → β → Prop} : {xs : List α} → {ys : List β} → Forall2 r xs ys →
-    (i : Nat) → Forall2 r (xs.eraseIdx i) (ys.eraseIdx i)
-  | [], [], _, _ => trivial
-  | _ :: _, _ :: _, ⟨_, h⟩, 0 => h
-  | _ :: _, _ :: _, ⟨h1, h⟩, i + 1 => ⟨h1, forall2_eraseIdx h i⟩
-  | [], _ :: _, h, _ | _ :: _, [], h, _ => h.elim
 
 theorem forall2_getElem?_rel {α β : Type} {r : α → β → Prop} : {xs : List α} → {ys : List β} → Forall2 r xs ys →
     (i : Nat) → Option.Rel r xs[i]? ys[i]?
