@@ -46,7 +46,7 @@ end
 section Terms
 variable (σ τ : Nat → Nat) (fn : {t : Ty} → Fun t → ErlangTerm)
 
-def siteTerm (s : SiteId) : ErlangTerm := .tuple [.bin s.global, .int s.ordinal]
+def siteTerm (s : SiteId) : ErlangTerm := .tuple [.bin s.global, .int s.ordinal, .bin s.digest]
 
 /-- A kept function by its site and captured values. The values' types are part of the term, as in every term of a
 value whose type differs between items, so that equal terms read values of one type. -/
@@ -63,9 +63,12 @@ def requestTerm {e : Ty} (r : RequestV e) : ErlangTerm :=
   .tuple [.bin r.name, Ty.term r.input, Ty.term r.output, .list (r.rejection.toList.map Ty.term),
     Ty.canonBy σ 0 r.input r.value, .list (r.ensures.get?.toList.map fun f => fn f), fn r.onAnswer]
 
+/-- An own command or query with all its kind names: its caller's, input's and answer's types, so own effects of two
+kinds never share a term. -/
 def ownTerm {e : Ty} : OwnEffectV e → ErlangTerm
-  | .command n _ i _ value f => .tuple [.atom "command", .bin n, Ty.term i, Ty.canonBy σ 0 i value, fn f]
-  | .query n _ i _ value f => .tuple [.atom "query", .bin n, Ty.term i, Ty.canonBy σ 0 i value, fn f]
+  | .command n c i j value f =>
+    .tuple [.atom "command", .bin n, Ty.term c, Ty.term i, Ty.term j, Ty.canonBy σ 0 i value, fn f]
+  | .query n c i o value f => .tuple [.atom "query", .bin n, Ty.term c, Ty.term i, Ty.term o, Ty.canonBy σ 0 i value, fn f]
 
 def instTerm {r e : Ty} {m : MachineV r e} (i : Instance m) : ErlangTerm :=
   .tuple [Ty.canonBy σ 0 m.key i.key, Ty.canonBy σ 0 m.state i.state]
@@ -107,8 +110,8 @@ def sameDataUpToSwap (f n0 : Nat) (A C : Acc v) : Bool :=
 
 /-- How the two orders of two own effects compare, run in Lean from a step in progress: `e1` then `e2` (`A`), the
 canonical other order (`Step.canonOther`, `C`) and the actual one, `e2` then `e1` each at the counter it gets (`D`).
-The first four are what a counterexample of a commute target's target question gives; the others no model of it gives, so prove
-reports each as an engine bug. -/
+The first three are what a counterexample of a commute target's target question gives; the others no model of it gives
+(`commute_cti`). -/
 inductive CommuteOrders where
   /-- The second faults alone but not after the first. -/
   | disabled
@@ -141,14 +144,6 @@ def commuteOrders (T : List TypeDecl) (a0 : Step.Acc v) (e1 e2 : OwnEffectV v.ev
         | .ok D => orderTerm id n0 D == orderTerm id n0 A
         | .error _ => false
       if sameUpToSwap a0.state.fresh n0 A C || asD then .sameAsAsked else .differ
-
-/-- What no counterexample of a commute target's target question gives, as an engine bug's words. -/
-def CommuteOrders.impossible : CommuteOrders → Option String
-  | .disabled | .faultsInOneOrder | .differ => none
-  | .sameAsAsked => some "ends the same in both orders as its question compares them, which its question rules out"
-  | .firstFaults => some "faults in its first step"
-  | .secondFaultsInBoth => some "has the second step fault in both orders"
-  | .bothFault => some "has both orders fault"
 
 /-- Whether the orders show that the two effects do not commute (`commute_violates`). -/
 def CommuteOrders.violated : CommuteOrders → Bool
@@ -320,6 +315,51 @@ theorem same_meets {A C : Acc v} (h : Same f n0 A C) (hf : A.state.fresh = f + 2
   · exact .inr e.symm
 
 end Complete
+
+/-- Where two effects hold only names made before their step, as the step in progress does, the actual other order
+ends as the canonical one with the two effects' counters swapped: the comparison a commute question makes of `A` with
+the actual other order stands for the one `sameUpToSwap` makes with the counters swapped. -/
+theorem swap_meets (T : List TypeDecl) (hv : v.Equivariant) {a0 : Acc v} (ha : Below Acc.Self a0.state.fresh a0)
+    {e1 e2 : OwnEffectV v.event} (he1 : Below (fun P x => OwnEffectV.Rel P x x) a0.state.fresh e1)
+    (he2 : Below (fun P x => OwnEffectV.Rel P x x) a0.state.fresh e2) {c1 D C : Acc v}
+    (h1 : runOwn T a0 e2 = .ok c1) (h2 : runOwn T c1 e1 = .ok D) (hC : canonOther T a0 e1 e2 = .ok C) :
+    orderTerm id a0.state.nextId D = orderTerm (swapFn a0.state.fresh) a0.state.nextId C := by
+  generalize hf : a0.state.fresh = f at ha he1 he2 ⊢
+  have hA := (ha _ (PartialBijection.swap_fixes f)).1
+  have hctr : (PartialBijection.swap f).rel f (f + 1) := by show _ = _; simp [swapFn]
+  have hl := runOwn_rel T hv (R := ⟨PartialBijection.swap f, PartialBijection.refl⟩) (a := a0)
+    (a' := a0.withFresh (f + 1)) (hA.withFresh f (f + 1)) (by rw [hf]; exact hctr) (he2 _ (PartialBijection.swap_fixes f))
+  have hfr1 : c1.state.fresh = f + 1 := by rw [runOwn_fresh T h1, hf]
+  rcases hl with ⟨h1', -⟩ | ⟨b, c', R', hb1, hc1, hc, hb, -, -, hn, hl1, hw1⟩
+  · rw [h1] at h1'; exact h1'.elim
+  rw [h1] at hb1; cases hb1
+  have hctr2 : R'.ctr.rel (f + 1) f := by rw [hc]; show _ = _; simp [swapFn]
+  have hl2 := runOwn_rel T hv (hb.withFresh (f + 1) f) hctr2 (by rw [hc]; exact he1 _ (PartialBijection.swap_fixes f))
+  have hb1 : c1 = c1.withFresh (f + 1) := by rw [← hfr1]; rfl
+  rw [← hb1] at hl2
+  simp only [canonOther, hf, hc1, bind, Except.bind] at hC
+  rcases hl2 with ⟨h3, -⟩ | ⟨d, d', R'', h3, h4, hc', hd, -, -, hn', hl2, hw2⟩
+  · rw [h2] at h3; exact h3.elim
+  rw [h2] at h3; cases h3
+  rw [h4] at hC
+  simp only [pure, Except.pure, Except.ok.injEq] at hC
+  subst hC
+  simp only [Acc.withFresh] at hn hn' hl1 hl2 hw1 hw2
+  have hfD : D.state.fresh = f + 2 := by rw [runOwn_fresh T h2, hfr1]
+  have hrel := (hd.withFresh D.state.fresh (f + 2)).mapWire
+    (σ := wireSwap a0.state.nextId c'.state.nextId d'.state.nextId) wireSwap_inj fun _ => wireSwap_lt
+  have hw : ∀ i < a0.state.nextId,
+      (R''.wire.post (wireSwap a0.state.nextId c'.state.nextId d'.state.nextId) wireSwap_inj).rel i i := fun i hi =>
+    ⟨i, hw2 (by omega) (by omega) (hw1 hi (by omega) rfl), by unfold wireSwap; split <;> (try split) <;> omega⟩
+  refine accTerm_rel (fun {c c2} h => ?_) (fun h => eraseNew_rel hw h) (by show R''.ctr.shift = 0; rw [hc', hc]; rfl)
+    hrel (by simp [Acc.mapWire, Acc.withFresh, hfD]) (by simp [Acc.mapWire, Acc.withFresh]; omega)
+  have h' : (PartialBijection.swap f).rel c c2 := by
+    have e : R''.ctr = PartialBijection.swap f := hc'.trans hc
+    rw [← e]; exact h
+  change c2 = swapFn f c at h'
+  rw [h', swapFn_swapFn]
+  rfl
+
 
 /-- Two effects whose orders show a disabling, a fault in one order only, or different ends under both counter renamings
 does not commute. -/

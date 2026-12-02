@@ -122,7 +122,7 @@ def InternalKind.explanation : InternalKind → Explanation
   | .convert => ⟨docOf% InternalKind.convert, .notAVerdict, [file, line, col, message]⟩
   | .engine => ⟨docOf% InternalKind.engine,
     .theorems [`Tazuna.Smt.questions_decode, `Tazuna.Smt.commute_decode, `Tazuna.Smt.resp_decode,
-      `Tazuna.Smt.resp_cti], [message]⟩
+      `Tazuna.Smt.resp_cti, `Tazuna.Smt.commute_cti], [message]⟩
 
 def UsageKind.explanation : UsageKind → Explanation
   | .arguments => ⟨docOf% UsageKind.arguments, .notAVerdict, [message]⟩
@@ -214,7 +214,8 @@ def ProveKind.explanation : ProveKind → Explanation
   | .violated => ⟨docOf% ProveKind.violated, initEvaluated, questionFields ++ [fromField, state, Field.violated, assumes]⟩
   | .notViolated => ⟨docOf% ProveKind.notViolated, initEvaluated, questionFields ++ [assumes]⟩
   | .unproved => ⟨docOf% ProveKind.unproved,
-    .theorems [`Tazuna.Smt.cti_sound, `Tazuna.Ir.step_settled, `Tazuna.Smt.resp_cti, `Tazuna.Ir.commute_violates],
+    .theorems [`Tazuna.Smt.cti_sound, `Tazuna.Ir.step_settled, `Tazuna.Smt.resp_cti, `Tazuna.Smt.commute_cti,
+      `Tazuna.Ir.commute_violates],
     questionFields ++ [fromField, state, input, after, outcome, out, first, second,
       firstThenSecond, secondThenFirst, trigger, Field.violated, assumes, widened]⟩
   | .unreachable => ⟨docOf% ProveKind.unreachable, .theorems [`Tazuna.Smt.unshown_sound], [service, target, assumes]⟩

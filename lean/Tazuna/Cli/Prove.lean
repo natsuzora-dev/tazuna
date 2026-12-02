@@ -327,25 +327,20 @@ def orderWire (T : List TypeDecl) {v : ServiceV} : Except Fault (Acc v) → Show
     pure (.mkObj [("outcome", Outcome.accepted.json), ("state", st.toJson), ("events", .arr (evs.map (·.toJson)).toArray),
       ("queued", .arr (own.map (·.toJson)).toArray)])
 
-/-- What a commute line's `violated` says of the two orders `commuteOrders` reads, or the engine bug's words: every outcome a
-model of the target question gives is a counterexample, and the line says which. -/
-def commuteViolated (T : List TypeDecl) (a0 : Acc v) (e1 e2 : OwnEffectV v.event) : Except String (List String) :=
-  let r := commuteOrders T a0 e1 e2
-  match r, r.impossible with
-  | _, some why => .error why
-  | _, none =>
-    let keptOnly := match runOwn T a0 e1 >>= (runOwn T · e2), canonOther T a0 e1 e2 with
-      | .ok A, .ok C => sameDataUpToSwap a0.state.fresh a0.state.nextId A C
-      | _, _ => false
-    .ok (if keptOnly then
-        ["steps do not commute", "the orders keep functions written at different sites or capturing different values"]
-      else ["steps do not commute"])
+/-- What a commute line's `violated` says of the two orders: where both end and differ only in the functions they keep,
+it says so. -/
+def commuteViolated (T : List TypeDecl) (a0 : Acc v) (e1 e2 : OwnEffectV v.event) : List String :=
+  let keptOnly := match runOwn T a0 e1 >>= (runOwn T · e2), canonOther T a0 e1 e2 with
+    | .ok A, .ok C => sameDataUpToSwap a0.state.fresh a0.state.nextId A C
+    | _, _ => false
+  if keptOnly then
+    ["steps do not commute", "the orders keep functions written at different sites or capturing different values"]
+  else ["steps do not commute"]
 
 /-- The report of a commute target's target question (`commuteQuestions`): a model is a state and two own effects whose two orders
 the solver finds different, the other order run with the effects' counters as they get them in the first order and
-as they get them in the other. Lean runs the orders from the model's state and compares them as the question does
-(`commuteOrders`), so every model is a counterexample; where they also differ with the two effects' counters swapped, the two
-do not commute (`commute_violates`). An outcome no model of the question gives is an engine bug. -/
+as they get them in the other. Every model is two effects whose orders, as Lean runs them, show that they do not
+commute (`commute_cti`, `commute_violates`). -/
 def commuteReport (L : Layout) (k1 k2 : OwnPlace L v.event) (g : Target) (step : LineStep) :
     Smt.Answer → Except String Report :=
   reportOf v.name step (some g) (.unsat v.name step (some g)) fun vs =>
@@ -354,18 +349,16 @@ def commuteReport (L : Layout) (k1 k2 : OwnPlace L v.event) (g : Target) (step :
         decodeOwn L c.P v k2 (M.vars (commuteVar v + 1)) with
     | some s, some e1, some e2 =>
       let a0 : Acc v := { state := s }
-      match commuteViolated v c.T a0 e1 e2 with
-      | .error why => .error s!"a model of {step.text} {why}"
-      | .ok why =>
-        let shown : List (String × Json) := (do
-          let st ← stateWire c.T s
-          let w1 ← effectWire c.T (EffectV.own e1)
-          let w2 ← effectWire c.T (EffectV.own e2)
-          let o1 ← orderWire c.T (runOwn c.T a0 e1 >>= fun b => runOwn c.T b e2)
-          let o2 ← orderWire c.T (canonOther c.T a0 e1 e2)
-          pure [("from", Json.str "validState"), ("state", st.toJson), ("first", w1.toJson), ("second", w2.toJson),
-            ("firstThenSecond", o1), ("secondThenFirst", o2)] : Show _).run' {}
-        .ok (Report.violated v.name step g (shown ++ [("violated", Json.arr (why.map Json.str).toArray)]))
+      let why := commuteViolated v c.T a0 e1 e2
+      let shown : List (String × Json) := (do
+        let st ← stateWire c.T s
+        let w1 ← effectWire c.T (EffectV.own e1)
+        let w2 ← effectWire c.T (EffectV.own e2)
+        let o1 ← orderWire c.T (runOwn c.T a0 e1 >>= fun b => runOwn c.T b e2)
+        let o2 ← orderWire c.T (canonOther c.T a0 e1 e2)
+        pure [("from", Json.str "validState"), ("state", st.toJson), ("first", w1.toJson), ("second", w2.toJson),
+          ("firstThenSecond", o1), ("secondThenFirst", o2)] : Show _).run' {}
+      .ok (Report.violated v.name step g (shown ++ [("violated", Json.arr (why.map Json.str).toArray)]))
     -- Unreachable while the solver answers as SMT-LIB says (`commute_decode`).
     | _, _, _ => .error s!"a model of {step.text} does not decode"
 

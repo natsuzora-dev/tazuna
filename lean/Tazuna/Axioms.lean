@@ -22,6 +22,7 @@ import Tazuna.Semantics.StepReorder
 import Tazuna.Semantics.StepSame
 import Tazuna.Smt.Commute
 import Tazuna.Smt.CommuteLine
+import Tazuna.Smt.CommuteCti
 import Tazuna.Smt.CommuteVerdict
 import Tazuna.Smt.ResponseVerdict
 import Tazuna.Smt.Lines
@@ -171,6 +172,9 @@ elab "#check_tazuna_reach" : command => do
     -- A response line's counterexample is honest: a model of its target question decodes to a state, an input and a
     -- trigger whose step in Lean breaks a part of the response, so prove's "breaks no part" error is unreachable.
     ``Tazuna.Smt.resp_cti,
+    -- A commute line's counterexample is honest: a model of its target question decodes to a state and two own effects
+    -- whose orders in Lean show that they do not commute, so prove has no engine-bug branch for it.
+    ``Tazuna.Smt.commute_cti,
     -- A commute line's counterexample is honest, and so is explore's: the two effects do not commute. Its orders show a
     -- disabling, a fault in one order only, or different ends under both renamings of the two effects' counters, with
     -- the wire ids they sent compared without their numbers, which meet wherever `Same` relates them (`same_meets`).

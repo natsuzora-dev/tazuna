@@ -234,9 +234,9 @@ theorem ownTerm_transport {e : Ty} {a a' b b' : OwnEffectV e} (ha : OwnEffectV.R
     ownTerm σ1' (funTerm σ1') a' = ownTerm σ2' (funTerm σ2') b' := by
   cases ha <;> cases hb <;> simp only [ownTerm, ErlangTerm.tuple.injEq, List.cons.injEq, and_true, true_and,
     ErlangTerm.atom.injEq, String.reduceEq, false_and] at h ⊢ <;>
-  · obtain ⟨hn, hT, hc, hf⟩ := h
+  · obtain ⟨hn, hC, hT, hJ, hc, hf⟩ := h
     cases Ty.term_inj _ hT
-    exact ⟨hn, rfl, Ty.canonBy_transport hσ _ (by assumption) (by assumption) hc,
+    exact ⟨hn, hC, rfl, hJ, Ty.canonBy_transport hσ _ (by assumption) (by assumption) hc,
       funTerm_transport hσ (by assumption) (by assumption) hf⟩
 
 theorem machinesTerm_transport {r e : Ty} : {ms : List (MachineV r e)} → {x x' y y' : Machines ms} →
