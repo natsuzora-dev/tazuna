@@ -96,6 +96,7 @@ def PreludeTy.doc : PreludeTy → Option String
   | .reactionContext => some "What `react` sees: the records after the event is applied, and the time of the step."
   | .timer => some "A timer an instance waits for: a clock line at or after `at` that names the instance fires it, one timer per clock line, and the instance enters the state `enter`. A timer whose `at` has passed stays due until a clock line names its instance."
   | .timerContext => some "What `due` sees of one instance: its key and state and the records, but no time, so a timer it gives cannot move on with the clock."
+  | .externalOwner => some "What an external's declarations carry where a service's carry its records, event and caller, so a service's list and an external's never take each other's declarations."
   | .never => some "A type with no values. As a command's rejection type it says the command never rejects: `decide` can return no `Error`, and no rejected outcome exists to reach."
   | .bool | .nil | .result | .option | .next | .pickError => none
 
@@ -311,7 +312,7 @@ def sig : Prim → PrimSig :=
       ret := .dsl .reaction [a, b] }
   | .external =>
     { name := "external", doc := "An external service: the commands, queries and sources it declares, which it owns.", tvars := [],
-      params := [l "name" .str, l "declares" (.list (.dsl .declared [Ty.nil, Ty.nil, Ty.nil]))],
+      params := [l "name" .str, l "declares" (.list (.dsl .declared [Ty.externalOwner, Ty.externalOwner, Ty.externalOwner]))],
       ret := .dsl .external [] }
   | .externalCommand =>
     { name := "external_command", doc := "A command of an external, named by a string literal. The external that lists it owns it; check requires one to.",
@@ -346,12 +347,12 @@ def sig : Prim → PrimSig :=
     { name := "declare_external_command", doc := "The command, for the declarations of the external that owns it. A value set of a service that asks it names it with `external_command_input`.",
       tvars := ["input", "output", "rejection"], dataArgs := true,
       params := [p "command" (.dsl .externalCommand [a, b, param 2])],
-      ret := .dsl .declared [Ty.nil, Ty.nil, Ty.nil] }
+      ret := .dsl .declared [Ty.externalOwner, Ty.externalOwner, Ty.externalOwner] }
   | .declareExternalQuery =>
     { name := "declare_external_query", doc := "The query, for the declarations of the external that owns it. A value set of a service that asks it names it with `external_query_input`.",
       tvars := ["input", "output"], dataArgs := true,
       params := [p "query" (.dsl .externalQuery [a, b])],
-      ret := .dsl .declared [Ty.nil, Ty.nil, Ty.nil] }
+      ret := .dsl .declared [Ty.externalOwner, Ty.externalOwner, Ty.externalOwner] }
   | .requestCommand =>
     { name := "request_command",
       doc := "An effect: the request to an external's command, and the events its answer becomes. The request waits as pending until an answer names it, at any later step, in any order among the pending requests, or never; the answer's step applies the events `on_answer` gives, and their cascade follows.",

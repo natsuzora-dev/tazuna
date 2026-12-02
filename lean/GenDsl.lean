@@ -89,6 +89,7 @@ def gleamFn (p : Prim) : String :=
           if whole.length ≤ 82 then whole
           else
             s!"  {pre}fn(" ++ ", ".intercalate (ps.map (gleamTy s.tvars)) ++ s!") ->\n    {gleamTy s.tvars r},\n"
+        | .list t => if whole.length ≤ 81 then whole else s!"  {pre}List(\n    {gleamTy s.tvars t},\n  ),\n"
         | _ => whole
       s!"pub fn {s.name}(\n" ++ String.join (s.params.map line) ++ s!") -> {ret} \{"
   docLines s.doc ++ head ++ "\n  panic as \"tazuna's built-ins run only in the engine\"\n}\n"

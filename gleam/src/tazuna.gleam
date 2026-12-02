@@ -176,6 +176,11 @@ pub type TimerContext(records, key, state) {
   TimerContext(records: records, key: key, state: state)
 }
 
+/// What an external's declarations carry where a service's carry its records, event and caller, so a service's list and an external's never take each other's declarations.
+pub type ExternalOwner {
+  ExternalOwner
+}
+
 /// Named rules, as `invariants`, `accepts` and `ensures` return them: each holds or not. Write each as `#("name", holds)` with its name a string literal, in a list the function returns, after any `let`s: a lambda, or the module function the definer names (`invariants: invariants`).
 pub type Rules =
   List(#(String, Bool))
@@ -295,7 +300,9 @@ pub fn reaction(
 /// An external service: the commands, queries and sources it declares, which it owns.
 pub fn external(
   name _name: String,
-  declares _declares: List(Declared(Nil, Nil, Nil)),
+  declares _declares: List(
+    Declared(ExternalOwner, ExternalOwner, ExternalOwner),
+  ),
 ) -> External {
   panic as "tazuna's built-ins run only in the engine"
 }
@@ -344,14 +351,14 @@ pub fn declare_source(
 /// The command, for the declarations of the external that owns it. A value set of a service that asks it names it with `external_command_input`.
 pub fn declare_external_command(
   _command: ExternalCommand(input, output, rejection),
-) -> Declared(Nil, Nil, Nil) {
+) -> Declared(ExternalOwner, ExternalOwner, ExternalOwner) {
   panic as "tazuna's built-ins run only in the engine"
 }
 
 /// The query, for the declarations of the external that owns it. A value set of a service that asks it names it with `external_query_input`.
 pub fn declare_external_query(
   _query: ExternalQuery(input, output),
-) -> Declared(Nil, Nil, Nil) {
+) -> Declared(ExternalOwner, ExternalOwner, ExternalOwner) {
   panic as "tazuna's built-ins run only in the engine"
 }
 

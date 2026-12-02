@@ -229,8 +229,8 @@ owners: items of one name follow `tie`, so no two items check keeps apart are le
 def byNameThen {α β : Type} [Ord β] (name : α → String) (tie : α → β) (xs : List α) : List α :=
   xs.mergeSort fun a b => decide (name a < name b) || (name a == name b && compare (tie a) (tie b) != .gt)
 
-/-- A declaration of an external, whose list holds `Declared(Nil, Nil, Nil)`. -/
-abbrev ExternalDeclaredV := DeclaredV Ty.nil Ty.nil Ty.nil
+/-- A declaration of an external, whose list holds `Declared(ExternalOwner, ExternalOwner, ExternalOwner)`. -/
+abbrev ExternalDeclaredV := DeclaredV Ty.externalOwner Ty.externalOwner Ty.externalOwner
 
 /-- An external: the commands, queries and sources it declares. -/
 structure ExternalV where

@@ -276,7 +276,7 @@ hold. -/
 theorem Prim.den_ok (hi : UserDecl i) (p : Prim) (args : List Ty) (h : p.ok args = true) :
     Ok i okV (p.ty.inst args) (p.den args h) := by
   have hi := hi.ge
-  have hne : ∀ j, j < 15 → ∀ (Q : Prop), j = i → Q := fun j hj Q e => absurd e (by omega)
+  have hne : ∀ j, j < 16 → ∀ (Q : Prop), j = i → Q := fun j hj Q e => absurd e (by omega)
   cases p
   all_goals simp only [Prim.ty, Prim.sig, List.map, Ty.inst, Ty.insts]
   all_goals first

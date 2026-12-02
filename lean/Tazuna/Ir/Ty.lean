@@ -288,13 +288,15 @@ it gives cannot move on with the clock. -/
 def Ty.timerContext (r k s : Ty) : Ty := .adt 14 [r, k, s] [[r, k, s]]
 /-- The type with no values, `tazuna.Never`. -/
 def Ty.never : Ty := .adt 11 [] []
+/-- What an external's declarations carry where a service's carry its records, event and caller. -/
+def Ty.externalOwner : Ty := .adt 15 [] [[]]
 /-- Named rules, as `invariants`, `accepts` and `ensures` return them. -/
 def Ty.rules : Ty := .list (.tuple [.str, .bool])
 
 /-- The types every program has, which Lean owns and the IR never declares, in the order of every program's type
 table. -/
 inductive PreludeTy where
-  | bool | nil | result | option | pickError | commandContext | next | timer | machineContext | reactionContext | queryContext | never | origin | applyContext | timerContext
+  | bool | nil | result | option | pickError | commandContext | next | timer | machineContext | reactionContext | queryContext | never | origin | applyContext | timerContext | externalOwner
 deriving Repr, DecidableEq
 
 enum_list PreludeTy
@@ -345,6 +347,8 @@ def decl : PreludeTy → TypeDecl
   | .timerContext =>
     { name := "tazuna.TimerContext", params := ["records", "key", "state"],
         variants := [⟨"TimerContext", [⟨some "records", .param 0⟩, ⟨some "key", .param 1⟩, ⟨some "state", .param 2⟩]⟩] }
+  | .externalOwner =>
+    { name := "tazuna.ExternalOwner", params := [], variants := [⟨"ExternalOwner", []⟩] }
 
 /-- Its index in every program's type table. -/
 def index (p : PreludeTy) : Nat := p.ctorIdx
@@ -364,7 +368,7 @@ def prelude : List TypeDecl := PreludeTy.all.map PreludeTy.decl
 /-- Whether the `i`-th declaration of a program's type table is one the program declares, after the prelude. -/
 abbrev UserDecl (i : Nat) : Prop := prelude.length ≤ i
 
-theorem UserDecl.ge {i : Nat} (h : UserDecl i) : 15 ≤ i := h
+theorem UserDecl.ge {i : Nat} (h : UserDecl i) : 16 ≤ i := h
 
 /-- Whether a definition of the type builds a model's values (a model, a scope or a value set), or is a function that
 returns one: they choose how far prove, explore and search look, and no service reads them. -/
@@ -440,6 +444,7 @@ example : Ty.ofPrelude .never [] = Ty.never := rfl
 example (c : Ty) : Ty.ofPrelude .origin [c] = Ty.origin c := rfl
 example (r : Ty) : Ty.ofPrelude .applyContext [r] = Ty.applyContext r := rfl
 example (k s r : Ty) : Ty.ofPrelude .timerContext [r, k, s] = Ty.timerContext r k s := rfl
+example : Ty.ofPrelude .externalOwner [] = Ty.externalOwner := rfl
 
 mutual
 theorem Ty_same_self : (t : Ty) → (Ty.same t t).isSome = true
