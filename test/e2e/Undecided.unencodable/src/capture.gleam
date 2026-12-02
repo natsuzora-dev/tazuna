@@ -1,0 +1,67 @@
+import tazuna.{type CommandContext}
+import tazuna/bag
+
+pub type Records {
+  Records(count: Int)
+}
+
+pub type Event {
+  Seen(value: Int)
+}
+
+pub type Caller {
+  User
+}
+
+pub fn spec() -> tazuna.Spec {
+  tazuna.spec(services: [tazuna.erase_service(lister())], externals: [])
+}
+
+pub fn model() -> tazuna.Model {
+  tazuna.model(resource_limit: 50_000_000, budgets: [], scopes: [
+    tazuna.scope(
+      service: lister(),
+      tables: [],
+      others_at_most: 1,
+      steps: 5,
+      explore: tazuna.explore(depth: 0, states: 1, waits: [], values: []),
+    ),
+  ])
+}
+
+fn lister() -> tazuna.Service(Records) {
+  let allowed = bag.from_list([0, 1, 2, 3, 4])
+  tazuna.service(
+    name: "lister",
+    init: Records(count: 0),
+    apply: apply,
+    subscribes: [],
+    declares: [tazuna.declare_command(see())],
+    machines: [],
+    reactions: [],
+    invariants: fn(records: Records) {
+      [#("listed", bag.contains(allowed, records.count) || records.count >= 5)]
+    },
+    responses: [],
+    cascade: 1,
+    scenarios: [],
+  )
+}
+
+fn apply(ctx: tazuna.ApplyContext(Records), event: Event) -> Records {
+  case event {
+    Seen(n) -> Records(count: ctx.records.count + n)
+  }
+}
+
+fn see() -> tazuna.Command(Records, Event, Caller, Int, tazuna.Never) {
+  tazuna.command(
+    name: "see",
+    callers: [tazuna.Outside(User)],
+    accepts: fn(_n: Int) { [] },
+    decide: fn(ctx: CommandContext(Records, Caller, Int)) {
+      Ok([Seen(ctx.input)])
+    },
+    ensures: fn(_ctx, _records) { [] },
+  )
+}

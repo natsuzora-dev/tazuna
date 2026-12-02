@@ -1110,23 +1110,15 @@ end
 
 end
 
-theorem envCodes_notFn {L : Layout} : (Γ : List Ty) → (ρ : Ty.dens Γ) → (σ : Codes Γ) → envCodes L Γ ρ = some σ →
+theorem envCodes_notFn {L : Layout} : (Γ : List Ty) → (ρ : Ty.dens Γ) → (σ : Codes Γ) → envCodes L Γ ρ = .ok σ →
     ∀ t ∈ Γ, t.isFn = false
   | [], _, _, _ => by simp
   | t :: Γ, (x, xs), (c, cs), h => by
-    cases hw : embedV L t x with
-    | none => simp [envCodes, hw] at h
-    | some w =>
-      cases hc : Code.ofTerm? t w.term with
-      | none => simp [envCodes, hw, hc] at h
-      | some c' =>
-        cases hcs : envCodes L Γ xs with
-        | none => simp [envCodes, hw, hcs] at h
-        | some cs' =>
-          intro u hu
-          rcases List.mem_cons.1 hu with rfl | hu
-          · exact ofTerm_notFn hc
-          · exact envCodes_notFn Γ xs cs' hcs u hu
+    obtain ⟨w, -, hc, hcs⟩ := envCodes_cons h
+    intro u hu
+    rcases List.mem_cons.1 hu with rfl | hu
+    · exact ofTerm_notFn hc
+    · exact envCodes_notFn Γ xs cs hcs u hu
 
 /-- Every global's condition is exact and its code agrees with what its value carries. -/
 theorem Defs.encode_exact (M : Model) (L : Layout) : {G : List Ty} → (defs : Defs G) →
@@ -1159,8 +1151,7 @@ its code agrees with what the record carries. -/
 theorem _root_.Tazuna.Ir.Closure.code_exact {M : Model} {L : Layout} {t : Ty} (f : Closure t) {s : Code t} {c : Term}
     (h : f.code L = .ok (s, c)) : (Holds M c ↔ (f.fits L.count).1) ∧ (Holds M c → FRel M L t f.eval (f.fits L.count).2 s) := by
   obtain ⟨σ, hσ, h⟩ := bind_ok.1 h
-  exact f.source.code_exact (env := f.env) (envCodes_rels (M := M) _ _ σ (need_ok.1 hσ))
-    (envCodes_notFn _ _ _ (need_ok.1 hσ)) h
+  exact f.source.code_exact (env := f.env) (envCodes_rels (M := M) _ _ σ hσ) (envCodes_notFn _ _ _ hσ) h
 
 /-- Whether a kept function's application to data fits. -/
 def _root_.Tazuna.Ir.Fun.appFits (S : Ty → Nat) {ps : List Ty} {r : Ty} (f : Fun (.fn ps r))

@@ -481,22 +481,27 @@ theorem siteOk_of : {G : List Ty} → (defs : Defs G) → DefsOk P ds H defs →
 /-- A site's node types are among those of the expression that writes it. -/
 theorem nested_tys : Nested tysC := fun D e s hs y hy => Expr.tys_inside D e s hs y (List.mem_append_right _ hy)
 
-theorem envCodes_ok : (Γ : List Ty) → (ρ : Ty.dens Γ) → (σ : Codes Γ) → envCodes L Γ ρ = some σ →
+/-- The captured values' codes have no layout gap: only a capture longer than its slots has none. -/
+theorem envCodes_sound : (Γ : List Ty) → (ρ : Ty.dens Γ) → Sound (fun σ => envCodes L Γ ρ = .ok σ) (envCodes L Γ ρ)
+  | [], () => rfl
+  | t :: Γ, (x, xs) => by
+    have ih := envCodes_sound Γ xs
+    cases hw : embedV L t x with
+    | none => simp [envCodes, hw, need, bind, Except.bind, Sound, EncodeGap.isLayout]
+    | some w =>
+      cases hc : Code.ofTerm? t w.term with
+      | none => simp [envCodes, hw, hc, need, bind, Except.bind, Sound, EncodeGap.isLayout]
+      | some c =>
+        cases hcs : envCodes L Γ xs with
+        | error r => rw [hcs] at ih; simp [envCodes, hw, hc, hcs, need, bind, Except.bind, Sound]; exact ih
+        | ok cs => simp [envCodes, hw, hc, hcs, need, bind, Except.bind, Sound, pure, Except.pure]
+
+theorem envCodes_ok : (Γ : List Ty) → (ρ : Ty.dens Γ) → (σ : Codes Γ) → envCodes L Γ ρ = .ok σ →
     (∀ u ∈ Γ, Avail L u) → CodesOk L P ds H Γ σ
   | [], (), (), _, _ => trivial
   | t :: Γ, (x, xs), (c, cs), h, ha => by
-    cases hw : embedV L t x with
-    | none => simp [envCodes, hw] at h
-    | some w =>
-      cases hc : Code.ofTerm? t w.term with
-      | none => simp [envCodes, hw, hc] at h
-      | some c' =>
-        cases hcs : envCodes L Γ xs with
-        | none => simp [envCodes, hw, hcs] at h
-        | some cs' =>
-          simp only [envCodes, hw, hc, hcs, Option.bind_some, Option.pure_def, bind] at h
-          obtain ⟨rfl, rfl⟩ := h
-          exact ⟨codeOk_ofTerm hc (ha t (by simp)), envCodes_ok Γ xs _ hcs fun u hu => ha u (by simp [hu])⟩
+    obtain ⟨w, -, hc, hcs⟩ := envCodes_cons h
+    exact ⟨codeOk_ofTerm hc (ha t (by simp)), envCodes_ok Γ xs _ hcs fun u hu => ha u (by simp [hu])⟩
 
 /-- A source's code over codes of its captured values has no gap behind it, where what it uses is covered. -/
 theorem AnySite.code_sound (hC : Covers L P ds) (s : AnySite) (hu : UsesOk L P ds H s.source.defs s.source.body)
@@ -648,7 +653,7 @@ theorem _root_.Tazuna.Ir.Closure.code_ofService (c : CheckedSpec) {v : ServiceV}
       (f.code (Layout.ofService v bnd)) := by
   have h := sites_spec c hv _ hf
   unfold Closure.code
-  exact sound_bind (sound_need fun _ => rfl) fun σ hσ => AnySite.code_ofService c _ h hr
+  exact sound_bind (envCodes_sound _ _) fun σ hσ => AnySite.code_ofService c _ h hr
     (fun _ h => h) (fun _ h => h) (fun _ h => h) (fun x hx => List.mem_append_left _ hx) hfree σ
     (envCodes_ok _ _ σ hσ fun u hu => avail_scope (root_scope hr) u (List.mem_append_left _ hu))
 

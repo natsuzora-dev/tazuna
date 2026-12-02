@@ -30,8 +30,8 @@ inductive Unencodable where
   | effectClosure
   /-- A value of the type holds a type variable or a structure value (a service, a machine), which have no sort. -/
   | unsortable (t : Ty)
-  /-- A value the spec writes of the type (a listed caller, a machine's initial state) holds a collection with more
-  items than the type's slots: a bound is below it. -/
+  /-- A value the spec writes of the type (a listed caller, a machine's initial state, a value a kept function
+  captures) holds a collection with more items than the type's slots: a bound is below it. -/
   | slots (t : Ty)
   /-- A value of the type, written or decoded as a whole, holds a table whose key is no plain value, so its
   well-formedness (distinct keys) has no term. -/

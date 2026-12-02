@@ -63,7 +63,7 @@ So a target whose step line reads `Prove.unproved` keeps exit 2 unless a run bre
 The model holds no spec of its own, so every command judges the same `spec()`.
 
 The model gives the solver a fixed number of slots per collection, from `tables` and `others_at_most`.
-Every collection type also gets at least as many slots as the longest list literal in the spec that writes its items, so every value the spec writes fits.
+Every collection type also gets at least as many slots as the longest list literal in the spec's functions that writes its items, so every literal they write fits.
 A verdict speaks only of steps whose evaluation stays within the bounds.
 Each line whose verdict rests on that names the model and lists in `bounds` every bound a step of the service can go past.
 
@@ -167,6 +167,7 @@ These are what 0.7.0 does not check or does not prove, with what is planned for 
 - A commute question compares the events, requests and own effects that the two orders leave by the codes of their values, not by the values. A bag or a table inside one of them has more than one code, so two orders that leave equal values can still give the question a counterexample. Lean then finds the two orders the same, and the run ends with `Internal.engine` (exit 4). Planned: compare them by value, as the question already compares records and instance tables.
 - A response line of one input kind speaks of the steps that its kind's questions cover and that no other kind's questions cover. No theorem yet shows that two kinds' questions never cover one step. A response's `Target.final` rests on every kind's lines together and does not need it.
 - `check` reads the sends in the spec's source to find which commands a service runs as `Own`. A send whose handle it cannot pin down, such as a handle passed as a value, can still reach a command or query without `Own`, which is `Fault.invalidEffect` when it runs. The targets come from the same reading, so no target names that effect: where `explore` meets such a fault, it reports `Internal.engine`.
+- A value a kept function captures gets no slots of its own, such as a bag that `invariants` reads but that is built before `tazuna.service`. A captured list, bag or table with more items than its type's slots gives `Undecided.unencodable`. A larger bound fixes a bag or a table. A list that no value from outside or kept value holds has only its longest literal's slots, so no bound fixes it. Planned: give each type at least as many slots as the longest value of it that a function captures.
 - The `bounds` list in `scope` over-states lists. A list type that no value from outside or kept value holds appears with its longest literal, though it cannot grow.
 - `check` validates, rather than derives, a few facts of the program loading builds, such as that no two kept functions share a site. A program that breaks one prints `Internal.engine`, a tazuna bug.
 - `verify` makes at most 100,000 tries to bind a trace's names to the spec's ids, a try deciding one id where a line needs it. A trace it cannot read within them gets `Undecided.tryLimit`, whose `tries` field prints the number. The number is fixed: no model sets it. Planned: a budget for it, as the model's other budgets.

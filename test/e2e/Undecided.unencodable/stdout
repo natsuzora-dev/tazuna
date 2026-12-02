@@ -3,3 +3,8 @@
 {"gap":"== on List(Table(Int, Int)) compares slots in their order, not values","kind":"Undecided.unencodable","service":"watcher","step":"clock"}
 {"kind":"Target.final","service":"watcher","target":{"rule":"in step","tag":"invariant"},"verdict":"Undecided.unencodable"}
 {"kind":"Target.final","service":"watcher","target":{"tag":"cascade"},"verdict":"Undecided.unencodable"}
+{"assumes":[],"kind":"Prove.notViolated","service":"lister","step":"init","target":{"rule":"listed","tag":"invariant"}}
+{"gap":"a value the spec writes of Bag(Int) holds more items than its bounds give","kind":"Undecided.unencodable","service":"lister","step":"command see"}
+{"gap":"a value the spec writes of Bag(Int) holds more items than its bounds give","kind":"Undecided.unencodable","service":"lister","step":"clock"}
+{"kind":"Target.final","service":"lister","target":{"rule":"listed","tag":"invariant"},"verdict":"Undecided.unencodable"}
+{"kind":"Target.final","service":"lister","target":{"tag":"cascade"},"verdict":"Undecided.unencodable"}
