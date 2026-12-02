@@ -8,7 +8,7 @@ counter and the next wire id are Ints. The pending requests are one table from w
 pending shapes (`PendingShape`): which requester, which external command or query, which sites its `on_answer` and
 `ensures` come from, and the data that varies. A state the terms denote therefore holds only requests of the
 program's sites, with distinct wire ids. Each machine's instances are one table from key to state and timer
-(`MachineV.table`), decoded in the canonical order of the keys, as the step keeps them. T3 for the state: `decode_state`
+(`MachineV.table`), decoded in the canonical order of the keys, as the step keeps them. `decode_run` for the state: `decode_state`
 reads a model's values as the state they denote, and `decode_embedState` shows that decoding inverts the embedding,
 so every state within the slots whose pending requests are of the shapes (`exists_pendingVal`) and whose instances
 are in the step's form (`InstancesOk`) is some model's; every state a run reaches is such a state (`decode_run`). -/
@@ -252,13 +252,13 @@ theorem natOf_eq {w : Val} {n : Nat} (h : natOf w = some n) : w = .int (Int.ofNa
 section
 variable {M : Model} {L : Layout} {v : ServiceV}
 
-/-- T3 for the pending requests: the decoded ones are the ones the value denotes. -/
+/-- `decode_run` for the pending requests: the decoded ones are the ones the value denotes. -/
 theorem decode_pending (shs : List (PendingShape v.event)) {w : Val} {ps : List (Step.Pending v.event)}
     (h : decodePending L shs w = some ps) : PendingRel L shs w ps := by
   obtain ⟨tbl, ht, rfl⟩ := map_some.1 h
   exact ⟨tbl, decode_rel _ _ _ ht, .refl _⟩
 
-/-- T3 for the instances: the decoded instances are the ones the tables denote. -/
+/-- `decode_run` for the instances: the decoded instances are the ones the tables denote. -/
 theorem decode_machines (T : List TypeDecl) : (ms : List (MachineV v.records v.event)) → (xs : PerMachine (fun _ => Term) ms) →
     {sms : Step.Machines ms} → decodeMachines M L T ms xs = some sms → MachinesRel M L T ms xs sms
   | [], .nil, _, h => by simp only [decodeMachines, Option.some.injEq] at h; subst h; trivial
@@ -268,7 +268,7 @@ theorem decode_machines (T : List TypeDecl) : (ms : List (MachineV v.records v.e
     exact ⟨⟨Ty.down _ m.table_data tbl, by rw [Ty.up_down]; exact decode_rel _ _ _ ht, rfl⟩,
       decode_machines T ms xs hrest⟩
 
-/-- T3 for the state: the decoded state is the one the model's values denote. -/
+/-- `decode_run` for the state: the decoded state is the one the model's values denote. -/
 theorem decode_state {S : SymState v} {T : List TypeDecl} {shs : List (PendingShape v.event)} {s : State v}
     (h : S.decode M L T shs = some s) : StateRel M L T shs S s := by
   obtain ⟨r, hrec, h⟩ := bind_some.1 h
@@ -295,7 +295,7 @@ theorem embedMachines_length : {ms : List (MachineV v.records v.event)} → (sms
       simp [embedMachines_length sms ws' hws']
     · cases h
 
-/-- T3 for the instances: decoding inverts the embedding of instances in the step's form. -/
+/-- `decode_run` for the instances: decoding inverts the embedding of instances in the step's form. -/
 theorem decode_embedMachines (T : List TypeDecl) : {ms : List (MachineV v.records v.event)} → (sms : Step.Machines ms) →
     (∀ sm ∈ sms.toSigma, InstancesOk T sm.1 sm.2) → (xs : PerMachine (fun _ => Term) ms) → (ws : List Val) →
     embedMachines L sms = some ws → xs.toList.map (Term.denote M) = ws → decodeMachines M L T ms xs = some sms
@@ -327,7 +327,7 @@ theorem machineVars_toList {r e : Ty} : (ms : List (MachineV r e)) → (k : Nat)
     simp only [Function.comp, Term.var.injEq]
     omega
 
-/-- T3 for the state: decoding inverts the embedding, in any model whose constants hold the embedded values, for a
+/-- `decode_run` for the state: decoding inverts the embedding, in any model whose constants hold the embedded values, for a
 state whose instances are in the step's form. -/
 theorem decode_embedState (b : Nat) (T : List TypeDecl) {shs : List (PendingShape v.event)} (s : State v)
     (pv : PendingVal shs) (hpv : pv.list = s.pending)
@@ -382,7 +382,7 @@ theorem exists_pendingVal (shs : List (PendingShape v.event)) : (ps : List (Step
     · simp only [PendingVal.list, pendingList, List.map_cons] at htbl ⊢
       rw [hx, htbl]
 
-/-- T3 for states that keep the step invariants (`Step.Inv`, `Step.KeysOk`): such a state holds pending requests of
+/-- `decode_run` for states that keep the step invariants (`Step.Inv`, `Step.KeysOk`): such a state holds pending requests of
 the service's shapes and instances in the step's form, so when its values fit the slots the constants of some model
 hold it and the symbolic state decodes to it. -/
 theorem decode_reachable (b : Nat) (T : List TypeDecl) {P : List AnySite} (s : State v) (hinv : Step.Inv P s)
@@ -394,7 +394,7 @@ theorem decode_reachable (b : Nat) (T : List TypeDecl) {P : List AnySite} (s : S
   exact ⟨pv, hpv, fun vals h M hM =>
     decode_embedState b T s pv hpv (fun sm h => (hkeys sm h).2.1) vals h hM⟩
 
-/-- T3 for every state a run reaches from the initial state of a service whose program reaches only `P` and whose
+/-- `decode_run` for every state a run reaches from the initial state of a service whose program reaches only `P` and whose
 machine keys are ordered (what check requires): no assumption about the state is left. -/
 theorem decode_run (b : Nat) (T : List TypeDecl) {P : List AnySite} (hv : v.Reach P)
     (hord : ∀ m ∈ v.machines, m.key.ordered T = true)
@@ -472,7 +472,7 @@ theorem wf_of_decodeState {S : SymState v} {T : List TypeDecl} {shs : List (Pend
     (sorted_of_decodeMachines T _ _ hsms) ⟨now, intOf_eq hnow⟩ ⟨_, natOf_eq hfr⟩ ⟨_, natOf_eq hni⟩).2
     (by rw [h']; rfl)
 
-/-- T3 for a query's input: the decoded caller and input are the values the model's values code. -/
+/-- `decode_run` for a query's input: the decoded caller and input are the values the model's values code. -/
 theorem decode_query {shs : List (PendingShape v.event)} {n : Nat} {hc : v.caller.isData = true}
     {i : Fin v.queries.length} {sc si : Term} {x : Input v}
     (h : (SymInput.query (shs := shs) (slots := n) i sc si).decode M L hc = some x) :
@@ -482,7 +482,7 @@ theorem decode_query {shs : List (PendingShape v.event)} {n : Nat} {hc : v.calle
   obtain ⟨y, h2, rfl⟩ := map_some.1 h
   exact ⟨_, _, rfl, by simpa [Ty.up_down] using decode_rel _ _ _ h1, by simpa [Ty.up_down] using decode_rel _ _ _ h2⟩
 
-/-- T3 for a command's input. -/
+/-- `decode_run` for a command's input. -/
 theorem decode_command {shs : List (PendingShape v.event)} {n : Nat} {hc : v.caller.isData = true}
     {i : Fin v.commands.length} {sc si : Term} {x : Input v}
     (h : (SymInput.command (shs := shs) (slots := n) i sc si).decode M L hc = some x) :
@@ -492,7 +492,7 @@ theorem decode_command {shs : List (PendingShape v.event)} {n : Nat} {hc : v.cal
   obtain ⟨y, h2, rfl⟩ := map_some.1 h
   exact ⟨_, _, rfl, by simpa [Ty.up_down] using decode_rel _ _ _ h1, by simpa [Ty.up_down] using decode_rel _ _ _ h2⟩
 
-/-- T3 for an event's input. -/
+/-- `decode_run` for an event's input. -/
 theorem decode_event {shs : List (PendingShape v.event)} {n : Nat} {hc : v.caller.isData = true}
     {i : Fin v.subscribes.length} {sv : Term} {x : Input v}
     (h : (SymInput.event (shs := shs) (slots := n) i sv).decode M L hc = some x) :
@@ -507,7 +507,7 @@ def TimerDen (M : Model) (L : Layout) (v : ServiceV) : Option (Fin v.machines.le
       RelV L (v.machines.get t.machine).key (Ty.up _ (v.machines.get t.machine).key_data t.key) (k.denote M)
   | _, _ => False
 
-/-- T3 for a clock line's input. -/
+/-- `decode_run` for a clock line's input. -/
 theorem decode_clock {shs : List (PendingShape v.event)} {n : Nat} {hc : v.caller.isData = true} {st : Term}
     {tm : Option (Fin v.machines.length × Term)} {x : Input v}
     (h : (SymInput.clock (shs := shs) (slots := n) st tm).decode M L hc = some x) :
@@ -522,7 +522,7 @@ theorem decode_clock {shs : List (PendingShape v.event)} {n : Nat} {hc : v.calle
     obtain ⟨y, h2, rfl⟩ := map_some.1 h
     exact ⟨t, _, rfl, intOf_eq h1, rfl, by simpa [Ty.up_down] using decode_rel _ _ _ h2⟩
 
-/-- T3 for an answer of the type `t`. -/
+/-- `decode_run` for an answer of the type `t`. -/
 theorem decode_answer {t : Ty} {toT valT : Term} {x : Input v} (h : decodeAnswer M L t toT valT = some x) :
     ∃ (ht : t.isData = true) (to : Nat) (value : t.den0), x = .answer to ⟨t, value⟩ ∧
       toT.denote M = .int (Int.ofNat to) ∧ RelV L t (Ty.up _ ht value) (valT.denote M) := by

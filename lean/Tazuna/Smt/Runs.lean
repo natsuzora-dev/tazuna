@@ -1,7 +1,7 @@
 import Tazuna.Smt.Lines
 import Tazuna.Smt.Cover
 
-/-! T5 for runs: the cascades `cascade_lines` speaks about are every cascade a run from the initial state on valid
+/-! `run_lines` for runs: the cascades `cascade_lines` speaks about are every cascade a run from the initial state on valid
 inputs starts. Each step of such a run keeps the run's invariants (wire ids below the next, names below the counter,
 the program's sites, instances in the step's form), and a cascade starts (`Step.begins`) with what a commute question
 assumes of its state (`begins_keeps`). Its waiting own effects are coded wherever the step that starts it is within
@@ -123,7 +123,7 @@ theorem begins_live {P : List AnySite} {T : List TypeDecl} (chk : Checked P T v)
   · exact ⟨inp, hmem, begins_liveJ chk.reach hinv hxd hb, begins_coJ chk.reach hxd hb⟩
   · simp [h.2.1] at hb
 
-/-- T5 for runs, scoped to the slots: in a checked spec's service whose initial state keeps its invariants, and a layout
+/-- Commute targets for runs, scoped to the slots: in a checked spec's service whose initial state keeps its invariants, and a layout
 whose datatypes have sorts (as the service's, `sorted_ofService`), take a run from the initial state on valid inputs. Every cascade a step of the run starts, at a state and an input within the
 slots, ends in every order as `settle` does, up to renaming the names the cascade made, or both fault, wherever every
 step in progress it reaches in any order fits the slots, every input kind's step line reads proved or within the

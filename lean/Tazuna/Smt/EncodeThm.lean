@@ -1,6 +1,6 @@
 import Tazuna.Smt.EncodePrim
 
-/-! T1, `encode_agrees`: in every model where the encoding's condition holds and whose variables denote the values
+/-! `encode_agrees`: in every model where the encoding's condition holds and whose variables denote the values
 of the expression's variables, a code denotes what `eval` computes. It holds for every model, so no answer of the
 solver can rest on a value SMT-LIB leaves open, such as dividing by zero or a selector on another constructor. -/
 
@@ -41,7 +41,7 @@ include hg
 set_option linter.unusedSectionVars false
 
 mutual
-/-- T1: wherever its condition holds, an expression's code denotes the value `eval` computes, in every model whose
+/-- `encode_agrees`: wherever its condition holds, an expression's code denotes the value `eval` computes, in every model whose
 variables denote the values of the expression's variables. -/
 theorem encode_agrees {Γ : List Ty} {t : Ty} : (e : Expr G Γ t) → (σ : Codes Γ) → (ρ : Ty.dens Γ) →
     Rels M L Γ ρ σ → (s : Code t) → (c : Term) → encode L gs e σ = .ok (s, c) → Holds M c →

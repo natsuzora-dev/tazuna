@@ -1,6 +1,6 @@
 import Tazuna.Smt.EncodeThm
 
-/-! T3, decoding: the value of a first-order type that an SMT value codes, as `RelV` relates them, and the embedding
+/-! Decoding (`decode_run`): the value of a first-order type that an SMT value codes, as `RelV` relates them, and the embedding
 of a value as the SMT value that codes it. `decode_rel` proves that a decoded value is the one the model's value
 codes, so a value read from a model is a real value of its type; `decode_embed` proves that decoding inverts the
 embedding, so every value within the layout's slots is some model's value. A bag, table or list embeds its items in
@@ -287,7 +287,7 @@ theorem decodeId_val (d : Nat) {k : Nat} {args : List Val} {x : IdV} (h : decode
   · cases h
 
 mutual
-/-- T3: a decoded value is the value the SMT value codes. -/
+/-- For `decode_run`: a decoded value is the value the SMT value codes. -/
 theorem decode_rel : (t : Ty) → (v : Val) → (x : t.den) → decodeV L t v = some x → RelV L t x v
   | .int, .int n, x, h | .point _, .int n, x, h | .span, .int n, x, h => by cases h; rfl
   | .str, .str s, x, h => by cases h; rfl
@@ -406,7 +406,7 @@ theorem mapM_lengths {α : Type} {f : α → Option (List Val)} {w : Nat} (hf : 
     · exact mapM_lengths hf as bs' hbs z hz
 
 mutual
-/-- T3: decoding inverts the embedding. -/
+/-- For `decode_run`: decoding inverts the embedding. -/
 theorem decode_embed : (t : Ty) → (x : t.den) → (v : Val) → embedV L t x = some v → decodeV L t v = some x
   | .int, x, v, h | .point _, x, v, h | .span, x, v, h => by cases h; rfl
   | .str, x, v, h => by cases h; rfl

@@ -2,7 +2,7 @@ import Tazuna.Smt.ShownStep
 
 /-! The unrolled run: a script whose models are runs of `d` inputs from the initial state (bounded model checking,
 as CBMC and Kani unroll). The initial state is constants, so the solver folds the first step. Each step is one input
-kind chosen by a selector: the chosen kind's step encoding (`encodeStep`, T2) holds from the state before, its input
+kind chosen by a selector: the chosen kind's step encoding (`encodeStep`, `step_encode`) holds from the state before, its input
 carries only names the service made or names from outside (`namesT`, `Input.Valid`), every id it carries that the
 service made is one an earlier step's out lines showed (`SymInput.knownT`, `Input.Shown`), the step stays within the
 slots (its condition) and takes place (neither faults nor is refused). The state after is the chosen kind's end terms,

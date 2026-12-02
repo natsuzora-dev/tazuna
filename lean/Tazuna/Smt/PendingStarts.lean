@@ -176,7 +176,7 @@ theorem newsRel_append {shs : List (PendingShape e)} {ds : List (String × Exter
     (h' : NewsRel M L shs ds S' effs' (n0 + effs.length)) : NewsRel M L shs ds (S ++ S') (effs ++ effs') n0 := by
   unfold NewsRel; rw [List.zipIdx_append]; exact newsAt_append h h'
 
-/-- T2 for an effect list's slots: the pending slots hold, where occupied, the requests for its effects, sent by
+/-- `step_encode` for an effect list's slots: the pending slots hold, where occupied, the requests for its effects, sent by
 `snd`, in list order at the ids from `n0`, and the id term after them denotes the id after them. Where some effect is
 sent, `snd` is the requester of `sd` at a key the key tuple items code. -/
 theorem requestSlots_rel {P : List AnySite} (hP : SitesUnique P) {ks : List Ty} (sd : RequesterShape ks) (snd : Requester)
@@ -303,7 +303,7 @@ theorem split_view {dE nE : Nat} (hE : L.find? (.dsl .effect [e]) = some (dE, nE
     exact ⟨sv1, sv2, hS1, (congrArg (fun l : List (EffectV e) => Holds2 (EBag L (.dsl .effect [e])) l sv1) e1).mp hh1,
       hS2, (congrArg (fun l : List (EffectV e) => Holds2 (EBag L (.dsl .effect [e])) l sv2) e2).mp hh2⟩
 
-/-- T2 for one effect list's slots, sent by `snd`: the pending slots hold, where occupied, the requests among its
+/-- `step_encode` for one effect list's slots, sent by `snd`: the pending slots hold, where occupied, the requests among its
 effects in list order at the ids from `n0`, and the own slots the own commands and queries at the places from `q0`;
 each term after them denotes the id or place after them. -/
 theorem list_parts {P : List AnySite} (hP : SitesUnique P) {ks : List Ty} (sd : RequesterShape ks) (snd : Requester)
@@ -425,7 +425,7 @@ variable {P : List AnySite} (hP : SitesUnique P) {shs : List (PendingShape e)} (
   {α : Type} (κ : α → m.key.den0) (F : α → List (EffectV e))
 include hP hshs hjs
 
-/-- T2 for a machine's start slots, each start slot's lists from the id and place `nb` and `qb` give it: the pending
+/-- `step_encode` for a machine's start slots, each start slot's lists from the id and place `nb` and `qb` give it: the pending
 slots hold, where flagged, the requests each item starts in list order from the id `na` gives it, and the own slots
 its own commands and queries from the place `qa` gives it. -/
 theorem slots_parts (nb qb : StartSlot → Term) (na qa : α → Nat) :
@@ -528,7 +528,7 @@ theorem length_flatMap' {α β : Type} (H : α → List β) (l : List α) : (l.f
   | nil => rfl
   | cons a l ih => simp [List.flatMap_cons, ih]
 
-/-- T2 for the slots of what the machines' start slots start: the new pending slots hold, where flagged, the entries
+/-- `step_encode` for the slots of what the machines' start slots start: the new pending slots hold, where flagged, the entries
 of the requests the step writes for them at their wire ids (each machine's after the machines' before it), the next
 id term denotes the next id after them, and the own slots hold the own commands and queries they queue, at their
 places from `q0`. -/
@@ -634,7 +634,7 @@ theorem zipIdx_snd {α : Type} : (l : List α) → (n : Nat) → (l.zipIdx n).ma
   | [], _ => rfl
   | _ :: l, n => by simp [List.zipIdx_cons, zipIdx_snd l (n + 1), List.range'_succ]
 
-/-- T2 for writing the new entries into the pending table: wherever the condition holds, the new table denotes the
+/-- `step_encode` for writing the new entries into the pending table: wherever the condition holds, the new table denotes the
 state's pending requests with the requests the step writes for the effects (in some order: pending requests are a
 multiset), when the state's wire ids are distinct and below the first new id. -/
 theorem pending_rel {v : ServiceV} {shs : List (PendingShape v.event)} {ds : List (String × ExternalDeclaredV)}

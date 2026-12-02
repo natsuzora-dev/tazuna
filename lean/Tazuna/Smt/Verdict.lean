@@ -4,7 +4,7 @@ import Tazuna.Smt.StepSites
 import Tazuna.Smt.StrCodeThm
 import Tazuna.Smt.Sent
 
-/-! T4 for a step: where the solver finds no model of an input kind's bound question and of its questions about the
+/-! `faultVerdict_within` for a step: where the solver finds no model of an input kind's bound question and of its questions about the
 targets a fault `f` falls under (the invariant or `ensures` rules of its name, the cascade bound, the own command or
 query it names), no step of that kind from a state of the right shape whose invariants hold faults with `f`. Steps that fault leave the state they began with, and the others commit only states whose invariants hold, so
 every state a run reaches from an initial state whose invariants hold is such a state. -/
@@ -749,7 +749,7 @@ theorem questions_bound {P : List AnySite} {senv : ServiceEnv L v (shapes v)} {i
   cases pure_ok.1 hq
   exact ⟨a, ha, _, List.mem_cons_self .., rfl, rfl⟩
 
-/-- T4 for one input kind, in one model: where the symbolic state and input decode to a state of the right shape
+/-- `faultVerdict_within` for one input kind, in one model: where the symbolic state and input decode to a state of the right shape
 whose names are below its counter and whose invariants hold and to an input of the kind, the model satisfies no
 question about a target that meets `g`, and it satisfies the kind's bound question nowhere or the step fits the slots, the step does not fault with a fault `g`
 covers. -/

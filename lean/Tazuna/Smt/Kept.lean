@@ -2,7 +2,7 @@ import Tazuna.Smt.Wf
 import Tazuna.Semantics.Sites
 
 /-! The code of a function a structure value keeps: its source's encoding over the program's definitions, with each
-captured value as the constant that embeds it. `Closure.code_rel` (T1 at the kept source) proves the code relates to
+captured value as the constant that embeds it. `Closure.code_rel` (`encode_agrees` at the kept source) proves the code relates to
 the function the step applies, so a step encoding built from these codes rests on no assumed relation. -/
 
 namespace Tazuna.Smt
@@ -77,7 +77,7 @@ theorem _root_.Tazuna.Ir.Fun.code_fn {t : Ty} (f : Fun t) {s : Code t} {c : Term
   rw [Fun.fn, Ty.up_down]; exact f.code_rel h hc
 
 /-- A kept function that returns effects, applied to codes of its arguments, yields the code of what it returns:
-its effects as their variants of the effect datatype (T1 at the kept source). -/
+its effects as their variants of the effect datatype (`encode_agrees` at the kept source). -/
 theorem _root_.Tazuna.Ir.EffectFun.code_apply {ps : List Ty} {r : Ty} (f : EffectFun ps r) {s : Code (.fn ps r)}
     {c : Term} (h : f.code L = .ok (s, c)) (hc : Holds M c) (xs : (Ty.tuple ps).den0) (cs : Codes ps)
     (hxs : Rels M L ps (Ty.up _ f.hps xs) cs) {o : Code r} {c' : Term} (ho : s cs = .ok (o, c')) (hc' : Holds M c') :

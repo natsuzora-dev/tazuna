@@ -1,4 +1,4 @@
-import Tazuna.Semantics.GenTarget
+import Tazuna.Semantics.BehaviorTarget
 
 /-! What a fault breaks. A target a fault breaks is one named rule with its owner (a service invariant, a machine's
 instance invariant, a command's `ensures`), an own effect's acceptance, or the cascade bound. A rule is named by the

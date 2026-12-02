@@ -1,9 +1,9 @@
 import Tazuna.Cli.Prove
 import Tazuna.Cli.TargetFile
-import Tazuna.Explore.Search
+import Tazuna.Explore.Bfs
 
 /-! The explore stage and the `explore` command, which runs the prove stage and then this one: for each service with
-a target prove left, breadth-first search over the states its model's scope reaches (`Tazuna.Explore.search`), then
+a target prove left, breadth-first search over the states its model's scope reaches (`Tazuna.Explore.bfs`), then
 one line per such target. A behavior target is reached where some transition showed its class of out line, a target a
 fault breaks is violated where some transition faulted by a fault it covers, and a response is violated where some run
 broke it. The run of the first such transition is played back with the writers search uses, so the traces read as the
@@ -192,7 +192,7 @@ def foundRun {α : Type} (pre : String) (r : Except String α) : Except String �
   r.mapError (s!"{pre}the run explore found {·}")
 
 /-- How a service's search ended: with what it found, or at the run's deadline first, which halts the run as timed out. -/
-inductive SearchEnd (v : ServiceV) where
+inductive BfsEnd (v : ServiceV) where
   | found (f : Found v)
   | deadline
 
@@ -243,14 +243,14 @@ def exploreStage (cm : CheckedModel) (name dir : String) (opts : Options) (runSt
         for (k1, k2) in places do
           commutes := commutes.push (pr.target, owns[k1], owns[k2])
     let checks := commutes.toList.map (·.2)
-    -- A thunk, so the search runs in the task: `IO.asTask (pure (search ..))` evaluated the search before the task
+    -- A thunk, so the search runs in the task: `IO.asTask (pure (bfs ..))` evaluated the search before the task
     -- started, and the deadline's timer then never won.
-    let task := Task.spawn (prio := .dedicated) fun _ => search c.T v tries sc.exploreDepthNat sc.exploreStatesNat checks
-    let ended : SearchEnd v ← match runStop.deadline with
+    let task := Task.spawn (prio := .dedicated) fun _ => bfs c.T v tries sc.exploreDepthNat sc.exploreStatesNat checks
+    let ended : BfsEnd v ← match runStop.deadline with
       | none => pure (.found (← IO.wait task))
       | some d =>
         let timer ← IO.asTask (prio := .dedicated) (IO.sleep (d - (← IO.monoMsNow)).toUInt32)
-        IO.ofExcept (← IO.waitAny [task.map (.ok ∘ SearchEnd.found), timer.map (·.map fun _ => SearchEnd.deadline)])
+        IO.ofExcept (← IO.waitAny [task.map (.ok ∘ BfsEnd.found), timer.map (·.map fun _ => BfsEnd.deadline)])
     let found ← match ended with
       | .found f => pure f
       | .deadline =>

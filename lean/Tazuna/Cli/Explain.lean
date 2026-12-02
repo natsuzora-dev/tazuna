@@ -284,15 +284,15 @@ def explanation : Kind → Explanation
   | search k => k.explanation
   | explore k => k.explanation
   | undecided k => k.explanation
-  | explain => ⟨docOf% Kind.explain, .notAVerdict,
+  | explainKind => ⟨docOf% Kind.explainKind, .notAVerdict,
     [Field.name, Field.means, Field.exit, Field.basis, Field.backedBy, Field.reason, Field.fields]⟩
-  | version => ⟨docOf% Kind.version, .notAVerdict, [Field.version]⟩
+  | engineVersion => ⟨docOf% Kind.engineVersion, .notAVerdict, [Field.version]⟩
   | budgetWithin => ⟨docOf% Kind.budgetWithin, .definitional "the line compares the run's measure with the model's budget",
     [Field.model, Field.measure, Field.spent, Field.atMost]⟩
   | budgetOver => ⟨docOf% Kind.budgetOver, .definitional "the line compares the run's measure with the model's budget",
     [Field.model, Field.measure, Field.spent, Field.atMost]⟩
-  | unfinished => ⟨docOf% Kind.unfinished, .notAVerdict, [Field.cause, Field.targets]⟩
-  | final => ⟨docOf% Kind.final, .theorems [`Tazuna.Smt.faultVerdict_proved, `Tazuna.Smt.faultVerdict_within,
+  | runUnfinished => ⟨docOf% Kind.runUnfinished, .notAVerdict, [Field.cause, Field.targets]⟩
+  | targetFinal => ⟨docOf% Kind.targetFinal, .theorems [`Tazuna.Smt.faultVerdict_proved, `Tazuna.Smt.faultVerdict_within,
       `Tazuna.Smt.commuteVerdict_within, `Tazuna.Smt.responseVerdict_proved, `Tazuna.Smt.responseVerdict_within],
       [Field.service, Field.target, Field.verdict]⟩
 
@@ -322,9 +322,9 @@ end Kind
 namespace Cli
 
 def explain : Option String → Cmd Unit
-  | none => Kind.all.forM fun k => printLine .explain k.explainFields
+  | none => Kind.all.forM fun k => printLine .explainKind k.explainFields
   | some name => match Kind.all.find? (·.name == name) with
-    | some k => printLine .explain k.explainFields
+    | some k => printLine .explainKind k.explainFields
     | none => printLine (.usage .arguments)
       [("message", Json.str s!"no kind is named {name}; explain with no kind prints every kind")]
 

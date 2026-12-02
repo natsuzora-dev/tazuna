@@ -1,7 +1,7 @@
 import Tazuna.Semantics.StepExamples
 import Tazuna.Semantics.Response
 import Tazuna.Semantics.Run
-import Tazuna.Semantics.GenTarget
+import Tazuna.Semantics.BehaviorTarget
 
 /-! Examples of what runs mean beyond one step, on hand-written steps and on runs of the example service `sum`:
 responses, timer firing bounds, and the behavior targets. -/
@@ -71,7 +71,7 @@ def lax : ServiceV := { svc with machines := [{ watch with timers := watch.timer
 /-- `sum`'s rule names: `add` names `small`; `total` names none. -/
 def rules : RuleNames := fun n => if n == "add" then ["small"] else []
 
-def targetTexts : List OutClass := targets prelude svc rules
+def targetTexts : List BehaviorTarget := targets prelude svc rules
 
 -- Per command its outcomes (String rejections have no constructor), per query its own, an event of a type with no
 -- constructors, and the request the machine can send.

@@ -6,7 +6,7 @@ the input kinds of the last steps of a depth-`d` run (`cubeFilters`); its steps 
 splits on the step before it, one cube per pick (`PickKind.all`), until the first step. A cube is asked as the run of
 its unfixed steps, shared by every cube and target on that many steps, then its fixed steps and the goal as one
 assertion (`cubeGoal`, `extendBase`). Every input's pick is one the split lists, so cubes that cover the depth and
-have no model leave no run of `d` inputs that reaches the target (`noModel_cubes`, T6b at depth `d`). -/
+have no model leave no run of `d` inputs that reaches the target (`noModel_cubes`, `reachCert_sound` at depth `d`). -/
 
 namespace Tazuna.Smt
 
@@ -221,18 +221,18 @@ inductive Cover (v : ServiceV) (d : Nat) (Leaf : List (PickKind v) → Prop) (De
 /-- A leaf of the search for a run to the target: the cube has no model, as an unsat answer to its question
 (`cubeAsk`) or a goal false by its shape says, and refuses no input kind; or the code rules out that any kind its last
 step takes shows the target (`mayShow`). -/
-def ReachLeaf (senv : ServiceEnv L v (shapes v)) (g : OutClass) (d : Nat) (ps : List (PickKind v)) : Prop :=
+def ReachLeaf (senv : ServiceEnv L v (shapes v)) (g : BehaviorTarget) (d : Nat) (ps : List (PickKind v)) : Prop :=
   (∃ Bj Bd B, unrollBase L T P v senv (List.replicate (d - ps.length) none) = .ok Bj ∧
     unrollBase L T P v senv (List.replicate d none) = .ok Bd ∧
     extendBase L T P v senv Bj (ps.map some) = .ok B ∧ B.refused = [] ∧
-    (Unsat L (cubeAsk Bj Bd (cubeGoal Bj B (genGoal L T g B.steps))) ∨
-      (cubeGoal Bj B (genGoal L T g B.steps)).falsy = true)) ∨
+    (Unsat L (cubeAsk Bj Bd (cubeGoal Bj B (searchGoal L T g B.steps))) ∨
+      (cubeGoal Bj B (searchGoal L T g B.steps)).falsy = true)) ∨
   ∃ Bj B, unrollBase L T P v senv (List.replicate (d - ps.length) none) = .ok Bj ∧
     extendBase L T P v senv Bj (ps.map some) = .ok B ∧ B.refused = [] ∧
     ∀ st, B.steps.getLast? = some st → ∀ k ∈ st.kinds, mayShow P T g k.1 = false
 
 /-- What search shows of a depth for a run to the target. search marks no pick of it dead. -/
-abbrev CubesCover (senv : ServiceEnv L v (shapes v)) (g : OutClass) (d : Nat) : List (PickKind v) → Prop :=
+abbrev CubesCover (senv : ServiceEnv L v (shapes v)) (g : BehaviorTarget) (d : Nat) : List (PickKind v) → Prop :=
   Cover v d (ReachLeaf (T := T) (P := P) senv g d) (fun _ => False)
 
 theorem picksFit_none : (ys : List (Input v)) → PicksFit (List.replicate ys.length none) ys
@@ -253,12 +253,12 @@ theorem picksFit_cube {d : Nat} {ps : List (PickKind v)} {xs : List (Input v)} (
   rw [cubeFilters, ← hl]
   exact forall2_append (picksFit_none _) (picksFit_some _)
 
-/-- T6b at depth `d`: where search's cubes cover the depth (`CubesCover` from no fixed step) with no model, no run from
+/-- `reachCert_sound` at depth `d`: where search's cubes cover the depth (`CubesCover` from no fixed step) with no model, no run from
 the initial state of `d` inputs that fit the slots and are valid, whose steps stay within the slots and fault
 nowhere, answers at its last step in a class the target aims at. search's "unreached within k steps" is this at
 every depth up to k (`noModel_upto`). -/
 theorem noModel_cubes (chk : Checked P T v) (senv : ServiceEnv L v (shapes v)) (hL : SortedLayout L)
-    {g : OutClass} {d : Nat} (hc : CubesCover (T := T) (P := P) senv g d [])
+    {g : BehaviorTarget} {d : Nat} (hc : CubesCover (T := T) (P := P) senv g d [])
     {ys : List (Input v)} {x : Input v} (hlen : ys.length + 1 = d)
     (hin : RunIn L T P v chk.callerData (Step.State.init v) (ys ++ [x]))
     (has : ∀ a ∈ Step.Assumption.ofRuns, a.Holds T (Step.State.init v) (ys ++ [x])) :
@@ -282,14 +282,14 @@ theorem noModel_cubes (chk : Checked P T v) (senv : ServiceEnv L v (shapes v)) (
       exact mayShow_sound T (hrule st hlast k hmem) hdec (run_inv T chk.reach _ Step.init_inv ys) hhit
     intro hx
     have hBc : unrollBase L T P v senv (cubeFilters d ps) = .ok B := extendBase_ok hBj hB
-    refine generate_unreached chk senv hL hBc hnr (fun M hM hS => ?_) (picksFit_cube hxl hx) hin has
+    refine searchGoal_unreached chk senv hL hBc hnr (fun M hM hS => ?_) (picksFit_cube hxl hx) hin has
     have htys : Bd.tys = B.tys := unrollBase_tys hBd hBc (by simp [cubeFilters, hp])
     have hBa : B.asserts = Bj.asserts ++ B.asserts.drop Bj.asserts.length := by
       simp only [extendBase] at hB
       obtain ⟨_, -, hB⟩ := bind_ok.1 hB
       cases pure_ok.1 hB
       simp
-    have hall : ¬ ∀ a ∈ Bj.asserts ++ [cubeGoal Bj B (genGoal L T g B.steps)], Holds M a := by
+    have hall : ¬ ∀ a ∈ Bj.asserts ++ [cubeGoal Bj B (searchGoal L T g B.steps)], Holds M a := by
       rcases hno with hun | hf
       · intro hh
         obtain ⟨a, ha, hna⟩ := hun.noModel_at (tys := B.tys) (by simp [cubeAsk, cubePrefix, htys])
@@ -298,7 +298,7 @@ theorem noModel_cubes (chk : Checked P T v) (senv : ServiceEnv L v (shapes v)) (
       · intro hh
         exact Term.not_holds_of_falsy _ hf (hh _ (by simp))
     refine Classical.byContradiction fun hne => hall fun a ha => ?_
-    have hA : ∀ a ∈ (B.withGoal (genGoal L T g B.steps)).script.asserts, Holds M a :=
+    have hA : ∀ a ∈ (B.withGoal (searchGoal L T g B.steps)).script.asserts, Holds M a :=
       fun a ha => Classical.byContradiction fun hna => hne ⟨a, ha, hna⟩
     rw [UnrollBase.holds_withGoal] at hA
     simp only [List.mem_append, List.mem_cons, List.not_mem_nil, or_false] at ha
@@ -330,7 +330,7 @@ model, no run from the initial state of at most `k` inputs within the slots, on 
 the target's class at any step. A step of such a run is the last of a run of its prefix's length, on which the
 assumptions still hold, so `noModel_cubes` at that depth rules it out. -/
 theorem noModel_upto (chk : Checked P T v) (senv : ServiceEnv L v (shapes v)) (hL : SortedLayout L)
-    {g : OutClass} {k : Nat}
+    {g : BehaviorTarget} {k : Nat}
     (hc : ∀ d, 1 ≤ d → d ≤ k → CubesCover (T := T) (P := P) senv g d [])
     {xs : List (Input v)} (hlen : xs.length ≤ k) (hin : RunIn L T P v chk.callerData (Step.State.init v) xs)
     (has : ∀ a ∈ Step.Assumption.ofRuns, a.Holds T (Step.State.init v) xs)

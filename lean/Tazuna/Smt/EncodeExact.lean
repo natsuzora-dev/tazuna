@@ -2,8 +2,8 @@ import Tazuna.Smt.Kept
 import Tazuna.Smt.Fits
 
 /-! A code's condition is exact: it is false only where the evaluation really outgrows a slot count (`Expr.fits` with
-the layout's counts), and true otherwise. T1 (`encode_agrees`) takes the condition as a hypothesis, so a condition
-stronger than this would make T1 hold vacuously for evaluations within the bounds and a script unsat for a real
+the layout's counts), and true otherwise. `encode_agrees` takes the condition as a hypothesis, so a condition
+stronger than this would make `encode_agrees` hold vacuously for evaluations within the bounds and a script unsat for a real
 step. `encode_exact` rules that out. -/
 
 namespace Tazuna.Smt

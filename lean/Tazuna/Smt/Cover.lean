@@ -6,7 +6,7 @@ import Tazuna.Semantics.Front
 /-! The questions cover every step within the slots: a state a run reaches whose values fit its slots and an input
 whose values fit theirs are some well-sorted model's, in the case one of the input kind's questions asks about. For
 an answer that case is the shape and the slot that hold the request it names; an answer that names no request of its
-type is refused, and a query never faults. So T4 needs no hypothesis about models: where the solver
+type is refused, and a query never faults. So `faultVerdict_within` needs no hypothesis about models: where the solver
 answers unsat, no step within the slots of a run from an initial state whose invariants hold faults naming the rule
 (`fault_sound`). -/
 
@@ -384,7 +384,7 @@ theorem query_no_fault (T : List TypeDecl) (s : State v) (i : Fin v.queries.leng
 the types `etys`: some model whose variables hold values of
 their types, and which is an SMT-LIB structure for the questions' declarations, holds the state and the input, in the
 case the questions ask about. A state and an input within the slots are some model's (`decode_reachable`,
-T3). -/
+`decode_run`). -/
 def CoveredWith (L : Layout) (T : List TypeDecl) (P : List AnySite) (v : ServiceV) (senv : ServiceEnv L v (shapes v))
     (etys : List Ty) (ws : List Val) (inp : SymInput v (shapes v) senv.nT) (s : State v) (x : Input v) : Prop :=
   ∃ (hc : v.caller.isData = true) (M : Model),
@@ -664,7 +664,7 @@ def FaultLine (L : Layout) (T : List TypeDecl) (P : List AnySite) (v : ServiceV)
     ∀ q ∈ qs, (∃ g', q.target = some g' ∧ g' = g) → Unsat L q.ask ∨ q.decided = true) ∧
     BoundLine L T P v senv F inp
 
-/-- T4 for one input kind's step: where the kind's lines about the target `g` read proved, or within the bounds where
+/-- `faultVerdict_within` for one input kind's step: where the kind's lines about the target `g` read proved, or within the bounds where
 the step fits the slots, a step its questions cover, from a state whose names are below its counter, whose instances
 are at the keys `instances` gives and whose invariants hold, does not fault with a fault `g` covers. -/
 theorem kind_fault (chk : Checked P T v) (senv : ServiceEnv L v (shapes v)) (g : FaultTarget) (f : Fault)
@@ -700,7 +700,7 @@ theorem run_state (chk : Checked P T v) (he : v.Equivariant) (hinit : Step.invar
     Step.run_supp T he chk.reach _ Step.init_inv (Step.init_supp he) is hvalid,
     run_keys T _ (Step.init_keys T hord chk.idle) is, Tazuna.Ir.run_invariants T _ is hinit⟩
 
-/-- T4 behind one input kind's within-the-bounds line about the target `g`: where the kind's lines read proved, or
+/-- Behind one input kind's within-the-bounds line about the target `g`: where the kind's lines read proved, or
 within the bounds where the step fits the slots, no step its questions cover, from a state a run on valid inputs
 reaches from an initial state whose invariants hold, faults with a fault `g` covers. The initial state's line is the
 `hinit` it rests on. -/
@@ -714,7 +714,7 @@ theorem line_within (chk : Checked P T v) (he : v.Equivariant) (senv : ServiceEn
   let ⟨hinv, hsupp, hkeys, hheld⟩ := run_state chk he hinit is hvalid
   kind_fault chk senv g f hf hinv hsupp hkeys hheld x inp hq hcov
 
-/-- T4: where every input kind's lines about the target `g` read proved, or within the bounds where the step fits the
+/-- For `faultVerdict_within`: where every input kind's lines about the target `g` read proved, or within the bounds where the step fits the
 slots, no step of a run on valid inputs from an initial state whose invariants hold faults with a fault `g` covers,
 wherever the state the run reached and the input fit the slots. A fault names every rule the step breaks, so this
 holds of `g` whatever other rules the same step breaks and whatever their lines read. -/

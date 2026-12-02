@@ -1,7 +1,7 @@
 import Tazuna.Smt.Finish
 
 /-! The event step: the subscription wraps the received value into an event, the events loop applies it (machines and
-reactions react), and the step ends (`encodeFinish`). `event_encode` proves T2 and the exactness of the condition. -/
+reactions react), and the step ends (`encodeFinish`). `event_encode` proves `step_encode` and the exactness of the condition. -/
 
 namespace Tazuna.Smt
 

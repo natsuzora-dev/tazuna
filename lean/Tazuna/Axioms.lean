@@ -29,7 +29,7 @@ import Tazuna.Smt.Runs
 import Tazuna.Smt.Sorts
 import Tazuna.Smt.DecodeTotal
 import Tazuna.Smt.UnrollSorts
-import Tazuna.Smt.GenGoal
+import Tazuna.Smt.SearchGoal
 import Tazuna.Semantics.Fire
 import Tazuna.Smt.Step
 import Tazuna.Smt.Bounds
@@ -88,7 +88,7 @@ elab "#check_tazuna_reach" : command => do
     ``Tazuna.Gleam.mod_neg_right, ``Tazuna.Gleam.div_neg_right, ``Tazuna.Gleam.length_eq_codepoints,
     ``Tazuna.Ir.Ty.deq_bag_perm, ``Tazuna.Ir.Literal.parseStr_printStr,
     -- Traces: reading back a written trace's header and lines gives them back. (Reading back a written value,
-    -- `dec_enc`, is T6's.)
+    -- `dec_enc`, is `reach_trace`'s.)
     ``Tazuna.Trace.TraceFile.read_wires,
     -- verify, unless out of tries, passes a trace exactly when one bijection of ids reads every window as the spec's
     -- from the initial state at the trace's first time, each out line decoding to the spec's (a date label and its day
@@ -107,9 +107,9 @@ elab "#check_tazuna_reach" : command => do
     ``Tazuna.Cli.finalKind_isSome, ``Tazuna.Cli.finalKind_inconclusive,
     -- The layout's roots read every kept function of a service: its structures are matched whole, field by field.
     ``Tazuna.Ir.rootFuns_eq,
-    -- The bound-reached condition the step scripts ask. T2 (`step_encode`) is what the verdict theorems below rest on.
+    -- The bound-reached condition the step scripts ask. `step_encode` is what the verdict theorems below rest on.
     ``Tazuna.Smt.boundReached_iff,
-    -- T3, completeness: every state a run reaches, within the slots, is the decoding of any model holding its values,
+    -- Completeness (`decode_run`): every state a run reaches, within the slots, is the decoding of any model holding its values,
     -- so an unsat question loses no reachable state. (A model's state need not be one a run reaches.)
     ``Tazuna.Smt.decode_run,
     -- SMT-LIB text: printing then parsing gives the terms back, and shared definitions keep the meaning.
@@ -131,24 +131,24 @@ elab "#check_tazuna_reach" : command => do
     -- In a checked service's layout, a state within the slots embeds, so a script without a model has no state within
     -- the bounds.
     ``Tazuna.Smt.embedState_ofService,
-    -- T4 per line (Prove.proved and Prove.withinBounds of a target a fault breaks): one input kind's lines speak of
+    -- Per line (Prove.proved and Prove.withinBounds of a target a fault breaks): one input kind's lines speak of
     -- the steps its questions cover, from a state a run on valid inputs reaches from an initial state whose invariants
     -- hold (`kind_fault`, as `fault_sound` uses it), and of every such state where every bound question is unsat and
     -- every input and the initial state fit (`run_within`).
     ``Tazuna.Smt.line_within, ``Tazuna.Smt.line_proved,
-    -- T4 (Target.final's within the bounds), read from the answers: where `faultVerdict` reads a target as proved or
+    -- Target.final's within the bounds of a target a fault breaks, read from the answers: where `faultVerdict` reads a target as proved or
     -- within the bounds from statuses that read the service's questions, every input kind's question about a rule
     -- that meets it is unsat or false by its terms (`questions_decided`), and no step within the slots of a run on valid inputs
     -- from an initial state whose invariants hold faults naming it (`fault_sound`). Valid inputs keep every name below
     -- the counter (`Step.run_supp`), and every step keeps each machine's instances at the keys `instances` gives at
     -- the records (`Step.KeysOk`), as the questions assume of their state.
     ``Tazuna.Smt.faultVerdict_within,
-    -- T4 for every run (Target.final's proved), read from the answers: where `faultVerdict` reads a target as proved,
+    -- Target.final's proved of a target a fault breaks, for every run, read from the answers: where `faultVerdict` reads a target as proved,
     -- every bound question is unsat and every input and the initial state fit, so no step of any run on valid inputs
     -- from an initial state whose invariants hold faults naming it (`proved_sound`; the bound questions keep every reached
     -- state within the slots, `run_within`, by induction over the run).
     ``Tazuna.Smt.faultVerdict_proved,
-    -- T5 (Target.final's within the bounds of a commute target), read from the answers: where `commuteVerdict` reads a
+    -- Target.final's within the bounds of a commute target, read from the answers: where `commuteVerdict` reads a
     -- commute target within the bounds from statuses that read every commute place's questions and every input kind's,
     -- every place's line holds or the place gets no question (`CommuteOk`) and every kind's step question was built,
     -- which is what `cascade_lines` takes, so every order of a cascade a run starts ends as the semantics' order does.
@@ -163,7 +163,7 @@ elab "#check_tazuna_reach" : command => do
     -- A counterexample is honest: a model of a target question decodes to a state with the step invariant and every
     -- invariant holding, whose step in Lean is the one the terms say.
     ``Tazuna.Smt.cti_sound,
-    -- T5 for runs, scoped to the slots: from the initial state on valid inputs, where each step and commute line reads
+    -- Commute targets for runs, scoped to the slots: from the initial state on valid inputs, where each step and commute line reads
     -- proved, or within the bounds where the steps it names fit (a commute target no input kind's cascade can have
     -- waiting together needs no question), every order of every cascade a step starts ends as the semantics' order
     -- does, up to renaming, or both fault, wherever every order of the cascade stays within the slots, so a commute line
@@ -190,16 +190,16 @@ elab "#check_tazuna_reach" : command => do
     -- of their sorts decodes to the state, input or effects the report shows, so prove's "does not decode" lines are
     -- unreachable.
     ``Tazuna.Smt.questions_decode, ``Tazuna.Smt.commute_decode, ``Tazuna.Smt.resp_decode,
-    -- T6: a trace explore or search writes reaches its target: its lines read as the spec, so verify replays them as passed
+    -- A trace explore or search writes reaches its target: its lines read as the spec, so verify replays them as passed
     -- unless out of tries, and its last step answers in the target's class. search writes a solver model's run only
     -- after this Lean replay passes, as CBMC and Kani re-run a counterexample, so the model itself is not trusted. Its chain: `traceOf_reads` (Trace/ReplayOk),
     -- on `dec_enc` and `Step.step_same`.
     ``Tazuna.Cli.reach_trace,
-    -- T6b: search's "unreached within k steps": where the certificate its driver writes of each depth's cubes checks
+    -- search's "unreached within k steps": where the certificate its driver writes of each depth's cubes checks
     -- (`certOk`, which recomputes every cube with the function the driver asked it with) and the solver answered
     -- unsat where it says, the cubes cover the depth (`certOk_cover`), and where its cubes at a depth cover it and
     -- have no model, no run of that many valid inputs within the slots that faults nowhere answers at its last step
-    -- in the target's class (`generate_unreached` per cube, from `runs_covered`: every such run of the cube's kinds
+    -- in the target's class (`searchGoal_unreached` per cube, from `runs_covered`: every such run of the cube's kinds
     -- is a model of every assertion but the goal; `extendBase_ok`: a cube's script is the run on its picks). At any
     -- step of a run of at most k inputs: such a step is the last of its prefix's run, on which the assumptions still
     -- hold (`noModel_upto`).
@@ -249,14 +249,14 @@ elab "#check_tazuna_reach" : command => do
     -- last fault nowhere faults at its last step by a fault the target covers (`unrollOne_covers` with the break goal:
     -- the break step of such a run holds its assertions).
     ``Tazuna.Smt.breakCert_sound,
-    -- T7 per line (Prove.proved and Prove.withinBounds of a response): one input kind's response line speaks of the
+    -- Per line (Prove.proved and Prove.withinBounds of a response): one input kind's response line speaks of the
     -- steps only its questions cover, from a state a run on valid inputs reaches from an initial state whose
     -- invariants hold (`state_keeps`, as `response_scoped` uses it), and of every such state where every bound
     -- question is unsat and every input and the initial state fit (`run_within`). The target question asks whether a
     -- step opens a trigger with no deadline in time, lets a waiting deadline go or move later without its answer, or
     -- is a clock line the step takes moving time past one.
     ``Tazuna.Smt.resp_line_within, ``Tazuna.Smt.resp_line_proved,
-    -- T7, a response by induction over steps (Lamport sec 3.3), read from the answers (Target.final): where
+    -- A response by induction over steps (Lamport sec 3.3), read from the answers (Target.final): where
     -- `responseVerdict` reads a response as proved or within the bounds from statuses that read the service's
     -- questions, every input kind's response target question is unsat, so no run on valid inputs whose steps stay
     -- within the slots, the response's functions included, violates it (`response_scoped`); where it reads proved,

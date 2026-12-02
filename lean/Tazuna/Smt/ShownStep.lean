@@ -201,7 +201,7 @@ theorem finish_exact {v : ServiceV} {shs : List (PendingShape v.event)}
       refine ((events_exact (T := T) hE.events).append (news_exact (T := T) hn hw)).congr fun i => ?_
       simp [Result.shownIds, EndVals.result, ha, ho, List.flatMap_map, Step.Pending.line]
 
-/-- T2's terms of a step say exactly which ids it shows: where they say what the step's result is and it does not
+/-- `step_encode`'s terms of a step say exactly which ids it shows: where they say what the step's result is and it does not
 fault, the positions of its out lines whose conditions hold are exactly the ids the result shows. -/
 theorem shown_exact {v : ServiceV} {n : Nat} {hc : v.caller.isData = true}
     {inp : SymInput v (shapes v) n} {o : StepOut v inp.stepKind} {x : Input v} {s : State v}

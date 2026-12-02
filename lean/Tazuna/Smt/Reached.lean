@@ -385,7 +385,7 @@ theorem run_within (chk : Checked P T v) (he : v.Equivariant) (senv : ServiceEnv
     exact ih _ (step_inv T chk.reach s hinv x) (Step.step_supp T he hsupp hinv.below x hx) (step_invariants T s x hheld)
       (step_keys T s hkeys x) hxs (within_step chk senv hin hb hinv hsupp hheld hkeys hW x)
 
-/-- T4 behind one input kind's proved line about the target `g`: where every input kind's bound question has no model
+/-- Behind one input kind's proved line about the target `g`: where every input kind's bound question has no model
 and every input and the initial state fit the slots, every state a run on valid inputs reaches from an initial state
 whose invariants hold is within the slots (`run_within`); where the kind's lines about `g` read proved too, no step its
 questions cover from such a state faults with a fault `g` covers. -/
@@ -403,7 +403,7 @@ theorem line_proved (chk : Checked P T v) (he : v.Equivariant) (senv : ServiceEn
     kind_fault chk senv g f hf hinv hsupp hkeys hheld x inp
       (hq.imp_right fun ⟨a, ha, h⟩ => ⟨a, ha, h.imp_right False.elim⟩) hcov⟩
 
-/-- T4 for every run: where every input kind's lines about the target `g` read proved, the initial state fits the
+/-- `faultVerdict_proved` for every run: where every input kind's lines about the target `g` read proved, the initial state fits the
 slots and every value an input can carry fits them, no step of any run on valid inputs from an initial state whose
 invariants hold faults with a fault `g` covers. The bound questions keep every state a run reaches within the slots (`run_within`), where the lines'
 questions cover every step. -/

@@ -2,7 +2,7 @@ import Tazuna.Smt.DecodeTotal
 import Tazuna.Smt.UnrollSorts
 import Tazuna.Smt.Cover
 
-/-! What an unrolled run means. Where a step's terms say what its result is (`StepOut.Rel`, T2), the state its
+/-! What an unrolled run means. Where a step's terms say what its result is (`StepOut.Rel`, `step_encode`), the state its
 `StepOut.after` reads off the terms holds its condition exactly when the step takes place, and then denotes the result's
 state (`after_rel`). The
 denotation is `StateRel`, with the pending requests as a multiset, so the next step's theorems start from the run's own

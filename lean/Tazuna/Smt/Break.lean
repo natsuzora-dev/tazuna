@@ -120,7 +120,7 @@ theorem unrollBase_tys_succ (senv : ServiceEnv L v (shapes v)) {fs : List (Optio
   simp only [UnrollPart.append, Nat.zero_add, unrollSteps, List.append_nil]
   exact congrArg _ (unrollOne_tys (T := T) (P := P) (senv := senv) .taken goal _ S _ shown fs.length _ none p).1
 
-/-- T6b for a break target at depth `d`: where search's break cubes cover the depth (`BreakCover` from no fixed step),
+/-- `breakCert_sound` for a break target at depth `d`: where search's break cubes cover the depth (`BreakCover` from no fixed step),
 no run from the initial state of `d` inputs that fit the slots and are valid, whose steps stay within the slots and
 whose steps before the last fault nowhere, faults at its last step by a fault `g` covers. search's "unsettled within
 k steps" is this at every depth up to k (`noModel_breaks_upto`). -/

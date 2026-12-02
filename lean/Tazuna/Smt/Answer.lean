@@ -1,6 +1,6 @@
 import Tazuna.Smt.Finish
 
-/-! T2 for an answer. The answer names the pending request by its wire id `to`; the pending table's slot that holds
+/-! `step_encode` for an answer. The answer names the pending request by its wire id `to`; the pending table's slot that holds
 `to` holds the request as an entry of one shape, so the step runs that shape's sites at the captured values the entry
 holds: its query's `ensures` on the input and the answer, then its `on_answer`, whose events run through the events
 loop (machines and reactions react) before the step ends (`encodeFinish`). The request leaves the table. An answer
@@ -212,7 +212,7 @@ theorem unmatched_types (s : State v) {shs : List (PendingShape v.event)} (to : 
     rw [hX'] at hs'
     simp [Val.toBool] at hs'
 
-/-- T2 for an answer that names no request of a shape whose answers have its type: wherever the term holds, the step
+/-- `step_encode` for an answer that names no request of a shape whose answers have its type: wherever the term holds, the step
 is refused as unmatched, whatever the records. -/
 theorem answer_unmatched (s : State v) {shs : List (PendingShape v.event)} (to : Nat) (t : Ty) (value : t.den0)
     {pending toT : Term} (hpend : PendingRel L shs (pending.denote M) s.pending)

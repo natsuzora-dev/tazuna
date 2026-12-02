@@ -1,7 +1,7 @@
 import Tazuna.Semantics.Commute
 import Tazuna.Semantics.PendingInv
 
-/-! Valid inputs keep every name of a state below its counter, so every cascade a run starts is one T5 speaks about
+/-! Valid inputs keep every name of a state below its counter, so every cascade a run starts is one `run_lines` speaks about
 (`Supp`). An input is valid when every id it carries is a counter below the state's or a name from outside
 (`Input.Valid`). A state keeps its names below its counter (`StateSupp`): its records and instances relate to themselves
 under each renaming that keeps those counters, and so does each pending request on its own, as `Supp` reads a step in
@@ -291,7 +291,7 @@ theorem machines_empty (P : PBij) : (ms : List (MachineV v.records v.event)) →
 theorem init_supp (hv : v.Equivariant) : StateSupp (State.init v) :=
   fun P _ => ⟨(hv.self P).init, machines_empty P v.machines, fun _ h => nomatch h⟩
 
-/-- Every cascade a step on a valid input starts, from a state whose names are below its counter, is one T5 speaks
+/-- Every cascade a step on a valid input starts, from a state whose names are below its counter, is one `run_lines` speaks
 about. -/
 theorem begins_supp (hv : v.Equivariant) {s : State v}
     (hs : StateSupp s) (hb : ∀ p ∈ s.pending, p.id < s.nextId) {x : Input v} (hx : x.Valid s) {a : Acc v}

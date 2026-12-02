@@ -112,7 +112,7 @@ theorem commuteVerdict_lines {mine : List PairStatus}
       obtain ⟨bq, tq, hq, htq⟩ := hreads ht
       exact .inl ⟨bq, tq, hq, htq, .inr (hcf p hpl)⟩
 
-/-- T5 behind a commute target's within-the-bounds verdict: where `commuteVerdict` reads it within the bounds from
+/-- `run_lines` behind a commute target's within-the-bounds verdict: where `commuteVerdict` reads it within the bounds from
 statuses that read the service's questions, take a run from the initial state on valid inputs. Every cascade a step of
 the run starts, at a state and an input within the slots where the step fits, ends in every order as `settle` does, up
 to renaming the names the cascade made, or both fault, wherever the codes of every commute place's two kinds and

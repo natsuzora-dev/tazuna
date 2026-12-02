@@ -1,6 +1,6 @@
 import Tazuna.Semantics.Support
 
-/-! The question T5 asks of two waiting own effects, and why its answer covers every order of a cascade. Two own
+/-! The question `run_lines` asks of two waiting own effects, and why its answer covers every order of a cascade. Two own
 effects `e1` and `e2` commute from a step in progress `a0` (where neither waits any more) when running `e1` then `e2`
 ends as running them the other way round with the names swapped: `e2` takes the counter it gets after `e1`, and `e1`
 the one it gets first, and the wire ids `e1` sends come before `e2`'s (`canonOther`), so each effect makes the same

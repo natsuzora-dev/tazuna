@@ -38,7 +38,7 @@ set_option linter.tazuna.silentDefault false in
 /-- The search keeps the transition from `n` on `x`: each class it shows, the fault it ends in and each response it
 breaks; its kind as a pair's first, at the key it reaches, where it is accepted and changes the key; and its kind as a
 pair's second, at the key of `n`, where it takes place. -/
-structure Recorded (T : List TypeDecl) (st : SearchSt v) (n : Node v) (x : Input v) : Prop where
+structure Recorded (T : List TypeDecl) (st : BfsState v) (n : Node v) (x : Input v) : Prop where
   classes : ∀ c ∈ classes T v x (move T n x).result, st.classes.has c = true
   faults : ∀ f, (move T n x).result.outcome = .fault f → st.faults.has f = true
   responses : ∀ j ∈ (move T n x).broken, st.responses.has j = true
@@ -52,7 +52,7 @@ structure Recorded (T : List TypeDecl) (st : SearchSt v) (n : Node v) (x : Input
 -- A key with no pair entry has seen no kind yet: the empty list is the meaning, as in `visit`.
 set_option linter.tazuna.silentDefault false in
 /-- `st'` keeps everything `st` keeps. -/
-structure Ext (st st' : SearchSt v) : Prop where
+structure Ext (st st' : BfsState v) : Prop where
   classes : ∀ c, st.classes.has c = true → st'.classes.has c = true
   faults : ∀ f, st.faults.has f = true → st'.faults.has f = true
   responses : ∀ j, st.responses.has j = true → st'.responses.has j = true
@@ -64,18 +64,18 @@ structure Ext (st st' : SearchSt v) : Prop where
   checks : st'.checks = st.checks
   commutes : ∀ c, st.commutes.has c = true → st'.commutes.has c = true
 
-theorem Ext.refl (st : SearchSt v) : Ext st st :=
+theorem Ext.refl (st : BfsState v) : Ext st st :=
   ⟨fun _ h => h, fun _ h => h, fun _ h => h, fun _ h => h, Nat.le_refl _, fun _ _ => rfl, fun _ _ h => h,
     fun _ _ h => h, rfl, fun _ h => h⟩
 
-theorem Ext.trans {st st' st'' : SearchSt v} (h : Ext st st') (h' : Ext st' st'') : Ext st st'' :=
+theorem Ext.trans {st st' st'' : BfsState v} (h : Ext st st') (h' : Ext st' st'') : Ext st st'' :=
   ⟨fun c hc => h'.classes c (h.classes c hc), fun f hf => h'.faults f (h.faults f hf),
     fun j hj => h'.responses j (h.responses j hj), fun k hk => h'.seen k (h.seen k hk), Nat.le_trans h.size h'.size,
     fun i hi => (h'.nodes i (Nat.lt_of_lt_of_le hi h.size)).trans (h.nodes i hi),
     fun k e he => h'.pairIn k e (h.pairIn k e he), fun k b hb => h'.pairOut k b (h.pairOut k b hb),
     h'.checks.trans h.checks, fun c hc => h'.commutes c (h.commutes c hc)⟩
 
-theorem Recorded.mono {st st' : SearchSt v} (h : Ext st st') {n : Node v} {x : Input v} (hr : Recorded T st n x) :
+theorem Recorded.mono {st st' : BfsState v} (h : Ext st st') {n : Node v} {x : Input v} (hr : Recorded T st n x) :
     Recorded T st' n x :=
   ⟨fun c hc => h.classes c (hr.classes c hc), fun f hf => h.faults f (hr.faults f hf),
     fun j hj => h.responses j (hr.responses j hj),
@@ -84,7 +84,7 @@ theorem Recorded.mono {st st' : SearchSt v} (h : Ext st st') {n : Node v} {x : I
     fun ha c k1 k2 hc hb => h.commutes c (hr.commutes ha c k1 k2 (h.checks ▸ hc) hb)⟩
 
 /-- What the search keeps true: every key it holds is a kept node's, and every node it keeps is reached. -/
-structure Good (T : List TypeDecl) (sc : Tries) (st : SearchSt v) : Prop where
+structure Good (T : List TypeDecl) (sc : Tries) (st : BfsState v) : Prop where
   seen : ∀ key, st.seen.contains key = true → ∃ i, ∃ h : i < st.nodes.size, (st.nodes[i]).1.key = key
   reach : ∀ i (h : i < st.nodes.size), ∃ k, Reach T sc k (st.nodes[i]).1
 
@@ -123,7 +123,7 @@ theorem foldl_addHit (l : List κ) : (hs : Hits κ v) →
 end AddHit
 
 section Visit
-variable {cap k i : Nat} {n : Node v} {st : SearchSt v} {x : Input v}
+variable {cap k i : Nat} {n : Node v} {st : BfsState v} {x : Input v}
 
 /-- What `keep` does: keeps the keys, keeps the nodes or adds the node reached, and holds its key unless the level hit
 the cap. -/
@@ -291,22 +291,22 @@ theorem foldl_spec {α σ : Type} (f : σ → α → σ) (I : σ → Prop) (E : 
     · exact h6 b hb
 
 /-- The transition from `n` on `x` is kept, and the node it reaches is kept unless the level hit the cap. -/
-def Done (T : List TypeDecl) (st : SearchSt v) (n : Node v) (x : Input v) : Prop :=
+def Done (T : List TypeDecl) (st : BfsState v) (n : Node v) (x : Input v) : Prop :=
   Recorded T st n x ∧ ∀ n', (move T n x).next = some n' → st.full = true ∨ st.seen.contains n'.key = true
 
 /-- `st'` keeps everything `st` keeps, and holds the cap once `st` does. -/
-def Ext' (st st' : SearchSt v) : Prop := Ext st st' ∧ (st.full = true → st'.full = true)
+def Ext' (st st' : BfsState v) : Prop := Ext st st' ∧ (st.full = true → st'.full = true)
 
-theorem Done.mono {st st' : SearchSt v} (h : Ext' st st') {n : Node v} {x : Input v} (hd : Done T st n x) :
+theorem Done.mono {st st' : BfsState v} (h : Ext' st st') {n : Node v} {x : Input v} (hd : Done T st n x) :
     Done T st' n x :=
   ⟨hd.1.mono h.1, fun n' hn => (hd.2 n' hn).imp (h.2 ·) (h.1.seen _ ·)⟩
 
-theorem level_spec {cap k : Nat} {st : SearchSt v} (hg : Good T sc st) (lo hi : Nat) (hhi : hi ≤ st.nodes.size) :
+theorem level_spec {cap k : Nat} {st : BfsState v} (hg : Good T sc st) (lo hi : Nat) (hhi : hi ≤ st.nodes.size) :
     Good T sc (level T sc cap k st lo hi) ∧ Ext' st (level T sc cap k st lo hi) ∧
       ∀ i (h : i < st.nodes.size), lo ≤ i → i < hi → ∀ x ∈ inputsOf sc (st.nodes[i]).1,
         Done T (level T sc cap k st lo hi) (st.nodes[i]).1 x := by
-  have hext' : ∀ s : SearchSt v, Ext' s s := fun s => ⟨Ext.refl s, id⟩
-  have htr : ∀ s s' s'' : SearchSt v, Ext' s s' → Ext' s' s'' → Ext' s s'' :=
+  have hext' : ∀ s : BfsState v, Ext' s s := fun s => ⟨Ext.refl s, id⟩
+  have htr : ∀ s s' s'' : BfsState v, Ext' s s' → Ext' s' s'' → Ext' s s'' :=
     fun _ _ _ h h' => ⟨h.1.trans h'.1, h'.2 ∘ h.2⟩
   obtain ⟨h1, h2, h3⟩ := foldl_spec (l := List.range' lo (hi - lo))
     (I := fun s => Good T sc s ∧ Ext' st s)
@@ -395,7 +395,7 @@ theorem sim_move (chk : Ir.Checked P T v) (ho : Ordered T v) {a b : Node v} (h :
 
 /-- A transition from a node related to a kept node whose transitions reach kept keys reaches a node related to a
 kept node. -/
-theorem sim_step (chk : Ir.Checked P T v) (hv : v.Equivariant) {st : SearchSt v} (hg : Good T sc st) {i : Nat}
+theorem sim_step (chk : Ir.Checked P T v) (hv : v.Equivariant) {st : BfsState v} (hg : Good T sc st) {i : Nat}
     (hi : i < st.nodes.size)
     (hcl : ∀ x ∈ inputsOf sc (st.nodes[i]).1, ∀ n', (move T (st.nodes[i]).1 x).next = some n' →
       st.seen.contains n'.key = true)
@@ -419,7 +419,7 @@ theorem sim_step (chk : Ir.Checked P T v) (hv : v.Equivariant) {st : SearchSt v}
       hn''.inv chk.reach, hk'.inv chk.reach⟩⟩
 
 /-- Where every kept node's transitions are kept and reach kept keys, every node reached relates to a kept node. -/
-theorem closed_all (chk : Ir.Checked P T v) (hv : v.Equivariant) {st : SearchSt v} (hg : Good T sc st)
+theorem closed_all (chk : Ir.Checked P T v) (hv : v.Equivariant) {st : BfsState v} (hg : Good T sc st)
     (hcl : ∀ i (h : i < st.nodes.size), ∀ x ∈ inputsOf sc (st.nodes[i]).1, ∀ n',
       (move T (st.nodes[i]).1 x).next = some n' → st.seen.contains n'.key = true)
     (h0 : ∃ i, ∃ h : i < st.nodes.size, Sim P (Node.init v) (st.nodes[i]).1) :
@@ -432,14 +432,14 @@ theorem closed_all (chk : Ir.Checked P T v) (hv : v.Equivariant) {st : SearchSt 
     exact sim_step chk hv hg hi (hcl i hi) hs hx hn
 
 /-- Every transition from `n` is kept. -/
-def Closed (T : List TypeDecl) (sc : Tries) (st : SearchSt v) (n : Node v) : Prop :=
+def Closed (T : List TypeDecl) (sc : Tries) (st : BfsState v) (n : Node v) : Prop :=
   ∀ x ∈ inputsOf sc n, Recorded T st n x
 
 /-- What the search's end covers, given the inputs of the runs it covered (`covered`, or any where it stopped `exhausted`): every
 node a run reaches within them relates to a kept node whose transitions are all kept, and one input short of them the
 kept node can be picked so that each of its transitions reaches the key of a kept node whose transitions are all kept
 too. -/
-def Covers (P : List AnySite) (T : List TypeDecl) (sc : Tries) (st : SearchSt v) (covered : Nat) (stopped : Stopped) :
+def Covers (P : List AnySite) (T : List TypeDecl) (sc : Tries) (st : BfsState v) (covered : Nat) (stopped : Stopped) :
     Prop :=
   Good T sc st ∧
   (∀ j m, Reach T sc j m → (j < covered ∨ stopped = .exhausted) → ∃ e ∈ st.nodes, Sim P m e.1 ∧ Closed T sc st e.1) ∧
@@ -450,7 +450,7 @@ def Covers (P : List AnySite) (T : List TypeDecl) (sc : Tries) (st : SearchSt v)
 
 /-- Where the search stops with the nodes below `lo` closed and `k` levels covered, and the nodes below `pl` reaching
 only keys of nodes below `lo`: what it covers. -/
-theorem stop_case (chk : Ir.Checked P T v) (hv : v.Equivariant) {st : SearchSt v} {k pl lo hi : Nat}
+theorem stop_case (chk : Ir.Checked P T v) (hv : v.Equivariant) {st : BfsState v} {k pl lo hi : Nat}
     (hg : Good T sc st) (hhi : hi = st.nodes.size) (hpl : pl ≤ lo)
     (hC : ∀ i (h : i < st.nodes.size), i < lo → ∀ x ∈ inputsOf sc (st.nodes[i]).1,
       Recorded T st (st.nodes[i]).1 x ∧
@@ -490,7 +490,7 @@ theorem stop_case (chk : Ir.Checked P T v) (hv : v.Equivariant) {st : SearchSt v
 
 /-- What the levels from `k` on cover (`Covers`). -/
 theorem levels_spec (chk : Ir.Checked P T v) (hv : v.Equivariant) {depth cap : Nat} :
-    (fuel k : Nat) → (st : SearchSt v) → (pl lo hi : Nat) → (sizes : Array Nat) → depth - k ≤ fuel →
+    (fuel k : Nat) → (st : BfsState v) → (pl lo hi : Nat) → (sizes : Array Nat) → depth - k ≤ fuel →
     Good T sc st → hi = st.nodes.size → pl ≤ lo → lo ≤ hi →
     (∀ i (h : i < st.nodes.size), i < lo → ∀ x ∈ inputsOf sc (st.nodes[i]).1,
       Recorded T st (st.nodes[i]).1 x ∧
@@ -592,43 +592,43 @@ theorem levels_spec (chk : Ir.Checked P T v) (hv : v.Equivariant) {depth cap : N
                 exact sim_step chk hv g1 hi1 (fun x hx n' hn => (hC' i hi1 (by omega) x hx).2 n' hn) hs hx hn
     · simp only [hk, ↓reduceIte]
       exact stop_case chk hv hg hhi hpl hC hT hE hD1 hD2 (by split <;> simp_all)
-theorem good_init : Good T sc (SearchSt.init v checks) := by
-  refine ⟨fun key h => ⟨0, by simp [SearchSt.init], ?_⟩, fun i h => ⟨0, ?_⟩⟩
-  · simp only [SearchSt.init, Std.HashSet.contains_insert, Bool.or_eq_true, beq_iff_eq] at h
+theorem good_init : Good T sc (BfsState.init v checks) := by
+  refine ⟨fun key h => ⟨0, by simp [BfsState.init], ?_⟩, fun i h => ⟨0, ?_⟩⟩
+  · simp only [BfsState.init, Std.HashSet.contains_insert, Bool.or_eq_true, beq_iff_eq] at h
     rcases h with h | h
-    · simpa [SearchSt.init] using h
+    · simpa [BfsState.init] using h
     · simp at h
-  · have : i = 0 := by simp [SearchSt.init] at h; omega
+  · have : i = 0 := by simp [BfsState.init] at h; omega
     subst this
     exact .init
 
 /-- What the whole search covers (`Covers`). -/
 theorem levels_spec_init {P : List AnySite} (chk : Ir.Checked P T v) (hv : v.Equivariant)
     (depth cap : Nat) :
-    Covers P T sc (levels T sc depth cap 0 (SearchSt.init v checks) 0 1 #[1]).st
-      (levels T sc depth cap 0 (SearchSt.init v checks) 0 1 #[1]).covered
-      (levels T sc depth cap 0 (SearchSt.init v checks) 0 1 #[1]).stopped :=
-  levels_spec (P := P) chk hv (depth := depth) (cap := cap) depth 0 (SearchSt.init v checks) 0 0 1 #[1]
+    Covers P T sc (levels T sc depth cap 0 (BfsState.init v checks) 0 1 #[1]).st
+      (levels T sc depth cap 0 (BfsState.init v checks) 0 1 #[1]).covered
+      (levels T sc depth cap 0 (BfsState.init v checks) 0 1 #[1]).stopped :=
+  levels_spec (P := P) chk hv (depth := depth) (cap := cap) depth 0 (BfsState.init v checks) 0 0 1 #[1]
     (by omega) good_init rfl (Nat.le_refl _) (by omega) (fun i _ h => absurd h (Nat.not_lt_zero _))
     (fun i _ h => absurd h (Nat.not_lt_zero _)) (fun j h => absurd h (by omega))
     (fun j h => absurd h (Nat.not_lt_zero _)) (fun j hj m hm => by
       obtain rfl : j = 0 := by omega
       cases hm
-      exact ⟨0, by simp [SearchSt.init], .refl _⟩)
+      exact ⟨0, by simp [BfsState.init], .refl _⟩)
 
 /-- search's result is read off the state `levels` ends in, which covers the coverage the result reports. -/
-theorem search_covers {P : List AnySite} (chk : Ir.Checked P T v) (hv : v.Equivariant) (sc : Tries) (depth cap : Nat) :
-    ∃ st, st = (levels T sc depth cap 0 (SearchSt.init v checks) 0 1 #[1]).st ∧
-      Covers P T sc st (search T v sc depth cap checks).coverage.depth (search T v sc depth cap checks).coverage.stopped ∧
-      (search T v sc depth cap checks).classes = st.classes.toList ∧
-      (search T v sc depth cap checks).faults = st.faults.toList ∧
-      (search T v sc depth cap checks).responses = st.responses.toList.mergeSort (fun a b => a.1 ≤ b.1) ∧
-      (search T v sc depth cap checks).commutes = st.commutes.toList.mergeSort (fun a b => a.1 ≤ b.1) ∧
-      (search T v sc depth cap checks).pairs = kindPairs st := by
+theorem bfs_covers {P : List AnySite} (chk : Ir.Checked P T v) (hv : v.Equivariant) (sc : Tries) (depth cap : Nat) :
+    ∃ st, st = (levels T sc depth cap 0 (BfsState.init v checks) 0 1 #[1]).st ∧
+      Covers P T sc st (bfs T v sc depth cap checks).coverage.depth (bfs T v sc depth cap checks).coverage.stopped ∧
+      (bfs T v sc depth cap checks).classes = st.classes.toList ∧
+      (bfs T v sc depth cap checks).faults = st.faults.toList ∧
+      (bfs T v sc depth cap checks).responses = st.responses.toList.mergeSort (fun a b => a.1 ≤ b.1) ∧
+      (bfs T v sc depth cap checks).commutes = st.commutes.toList.mergeSort (fun a b => a.1 ≤ b.1) ∧
+      (bfs T v sc depth cap checks).pairs = kindPairs st := by
   have hl := levels_spec_init (P := P) (checks := checks) chk hv (sc := sc) depth cap
-  unfold search
+  unfold bfs
   revert hl
-  generalize levels T sc depth cap 0 (SearchSt.init v checks) 0 1 #[1] = r
+  generalize levels T sc depth cap 0 (BfsState.init v checks) 0 1 #[1] = r
   obtain ⟨st, sizes, covered, stopped⟩ := r
   exact fun hl => ⟨st, rfl, hl, rfl, rfl, rfl, rfl, rfl⟩
 
@@ -636,13 +636,13 @@ theorem search_covers {P : List AnySite} (chk : Ir.Checked P T v) (hv : v.Equiva
 kept. -/
 theorem explore_covers {P : List AnySite} (chk : Ir.Checked P T v) (hv : v.Equivariant)
     (sc : Tries) (depth cap : Nat) {j : Nat} {m : Node v} (hm : Reach T sc j m)
-    (hcov : j < (search T v sc depth cap checks).coverage.depth ∨ (search T v sc depth cap checks).coverage.stopped = .exhausted)
+    (hcov : j < (bfs T v sc depth cap checks).coverage.depth ∨ (bfs T v sc depth cap checks).coverage.stopped = .exhausted)
     {x : Input v} (hx : x ∈ inputsOf sc m) :
-    (∀ c ∈ classes T v x (move T m x).result, ∃ h, (c, h) ∈ (search T v sc depth cap checks).classes) ∧
-      (∀ f, (move T m x).result.outcome = .fault f → ∃ h, (f, h) ∈ (search T v sc depth cap checks).faults) ∧
-      (∀ r ∈ (move T m x).broken, ∃ h, (r, h) ∈ (search T v sc depth cap checks).responses) := by
+    (∀ c ∈ classes T v x (move T m x).result, ∃ h, (c, h) ∈ (bfs T v sc depth cap checks).classes) ∧
+      (∀ f, (move T m x).result.outcome = .fault f → ∃ h, (f, h) ∈ (bfs T v sc depth cap checks).faults) ∧
+      (∀ r ∈ (move T m x).broken, ∃ h, (r, h) ∈ (bfs T v sc depth cap checks).responses) := by
   have ho : Ordered T v := ⟨hv, fun m hm => (chk.keys m hm).2⟩
-  obtain ⟨st, -, ⟨hg, hc2, -⟩, hcl, hf, hrs, -, -⟩ := search_covers (P := P) (checks := checks) chk hv sc depth cap
+  obtain ⟨st, -, ⟨hg, hc2, -⟩, hcl, hf, hrs, -, -⟩ := bfs_covers (P := P) (checks := checks) chk hv sc depth cap
   rw [hcl, hf, hrs]
   obtain ⟨e, -, hs, hrec⟩ := hc2 j m hm hcov
   obtain ⟨x', hx', e1, e2, e3, -⟩ := sim_move chk ho hs hx
@@ -658,10 +658,10 @@ a node reached within `coverage.depth` transitions, or at any depth where `cover
 shows only classes of out line among `classes` and faults only by a fault among `faults`. -/
 theorem explore_sound {P : List AnySite} (chk : Ir.Checked P T v) (hv : v.Equivariant)
     (sc : Tries) (depth cap : Nat) {j : Nat} {m : Node v} (hm : Reach T sc j m)
-    (hcov : j < (search T v sc depth cap checks).coverage.depth ∨ (search T v sc depth cap checks).coverage.stopped = .exhausted)
+    (hcov : j < (bfs T v sc depth cap checks).coverage.depth ∨ (bfs T v sc depth cap checks).coverage.stopped = .exhausted)
     {x : Input v} (hx : x ∈ inputsOf sc m) :
-    (∀ c ∈ classes T v x (move T m x).result, ∃ h, (c, h) ∈ (search T v sc depth cap checks).classes) ∧
-      (∀ f, (move T m x).result.outcome = .fault f → ∃ h, (f, h) ∈ (search T v sc depth cap checks).faults) :=
+    (∀ c ∈ classes T v x (move T m x).result, ∃ h, (c, h) ∈ (bfs T v sc depth cap checks).classes) ∧
+      (∀ f, (move T m x).result.outcome = .fault f → ∃ h, (f, h) ∈ (bfs T v sc depth cap checks).faults) :=
   have h := explore_covers chk hv sc depth cap hm hcov hx
   ⟨h.1, h.2.1⟩
 
@@ -727,11 +727,11 @@ inductive Path (T : List TypeDecl) (sc : Tries) : Node v → List (Input v) → 
 theorem path_breaks {P : List AnySite} (chk : Ir.Checked P T v) (hv : v.Equivariant)
     (sc : Tries) (depth cap : Nat) {resp : ResponseV v.records v.event} {r : Nat}
     (hr : v.responses[r]? = some resp) : {n : Node v} → {xs : List (Input v)} → Path T sc n xs → {k : Nat} →
-    Reach T sc k n → (k + xs.length ≤ (search T v sc depth cap checks).coverage.depth ∨
-      (search T v sc depth cap checks).coverage.stopped = .exhausted) →
+    Reach T sc k n → (k + xs.length ≤ (bfs T v sc depth cap checks).coverage.depth ∨
+      (bfs T v sc depth cap checks).coverage.stopped = .exhausted) →
     n.watch.length = v.responses.length → {trs : List (v.event.den0 × Int)} → n.watch[r]? = some trs →
     watchBreaks resp trs ((run T v n.state xs).2.map Result.moment) = true →
-    ∃ h, (r, h) ∈ (search T v sc depth cap checks).responses
+    ∃ h, (r, h) ∈ (bfs T v sc depth cap checks).responses
   | _, [], .nil _, _, _, _, _, _, _, hb => by simp [run, watchBreaks] at hb
   | n, x :: xs, .cons hx hn hp, k, hk, hcov, hlen, trs, htrs, hb => by
     have hsteps : ((v.responses.zip n.watch).map fun (resp, trs) =>
@@ -767,10 +767,10 @@ state and faulting nowhere, violates a response the search did not see broken, a
 clock line past a firing bound is refused, so it leaves the state and the moments as they were. -/
 theorem explore_response_sound {P : List AnySite} (chk : Ir.Checked P T v)
     (hv : v.Equivariant) (sc : Tries) (depth cap : Nat) {xs : List (Input v)} (hp : Path T sc (Node.init v) xs)
-    (hcov : xs.length ≤ (search T v sc depth cap checks).coverage.depth ∨ (search T v sc depth cap checks).coverage.stopped = .exhausted)
+    (hcov : xs.length ≤ (bfs T v sc depth cap checks).coverage.depth ∨ (bfs T v sc depth cap checks).coverage.stopped = .exhausted)
     {r : Nat} {resp : ResponseV v.records v.event}
     (hr : v.responses[r]? = some resp) (hviol : resp.Violated ((run T v (State.init v) xs).2.map Result.moment)) :
-    ∃ h, (r, h) ∈ (search T v sc depth cap checks).responses :=
+    ∃ h, (r, h) ∈ (bfs T v sc depth cap checks).responses :=
   path_breaks chk hv sc depth cap hr hp .init (by simpa using hcov) (by simp [Node.init])
     (by simp [Node.init, List.getElem?_map, hr]) (watchBreaks_of resp _ [] (.inl hviol))
 
@@ -778,9 +778,9 @@ end Sim
 
 section Commutes
 
-theorem level_checks (cap k : Nat) (st : SearchSt v) (lo hi : Nat) : (level T sc cap k st lo hi).checks = st.checks := by
+theorem level_checks (cap k : Nat) (st : BfsState v) (lo hi : Nat) : (level T sc cap k st lo hi).checks = st.checks := by
   unfold level
-  have hv : ∀ (i : Nat) (n : Node v) (l : List (Input v)) (s : SearchSt v),
+  have hv : ∀ (i : Nat) (n : Node v) (l : List (Input v)) (s : BfsState v),
       (l.foldl (visit T cap k i n n.key) s).checks = s.checks := by
     intro i n l
     induction l with
@@ -795,7 +795,7 @@ theorem level_checks (cap k : Nat) (st : SearchSt v) (lo hi : Nat) : (level T sc
     · exact hv _ _ _ _
     · rfl
 
-theorem levels_checks {depth cap : Nat} : (fuel k : Nat) → depth - k ≤ fuel → (st : SearchSt v) → (lo hi : Nat) →
+theorem levels_checks {depth cap : Nat} : (fuel k : Nat) → depth - k ≤ fuel → (st : BfsState v) → (lo hi : Nat) →
     (sizes : Array Nat) → (levels T sc depth cap k st lo hi sizes).st.checks = st.checks
   | 0, k, hf, st, lo, hi, sizes => by
     unfold levels
@@ -817,15 +817,15 @@ relates, by a chain of the renamings `step_ren` takes, to a kept node whose acce
 cascades checked, and related transitions break the same targets (`commuteBreak_ren`). -/
 theorem explore_commute_covers {P : List AnySite} (chk : Ir.Checked P T v)
     (hv : v.Equivariant) (sc : Tries) (depth cap : Nat) {j : Nat} {m : Node v} (hm : Reach T sc j m)
-    (hcov : j < (search T v sc depth cap checks).coverage.depth ∨
-      (search T v sc depth cap checks).coverage.stopped = .exhausted) :
+    (hcov : j < (bfs T v sc depth cap checks).coverage.depth ∨
+      (bfs T v sc depth cap checks).coverage.stopped = .exhausted) :
     ∀ x ∈ inputsOf sc m, (move T m x).result.outcome = .accepted →
       ∀ c k1 k2, checks[c]? = some (k1, k2) → (commuteBreak T m.state x k1 k2).isSome = true →
-        ∃ h, (c, h) ∈ (search T v sc depth cap checks).commutes := by
+        ∃ h, (c, h) ∈ (bfs T v sc depth cap checks).commutes := by
   have ho : Ordered T v := ⟨hv, fun m hm => (chk.keys m hm).2⟩
-  obtain ⟨st, hst, ⟨-, hc2, -⟩, -, -, -, hco, -⟩ := search_covers (P := P) (checks := checks) chk hv sc depth cap
+  obtain ⟨st, hst, ⟨-, hc2, -⟩, -, -, -, hco, -⟩ := bfs_covers (P := P) (checks := checks) chk hv sc depth cap
   have hch : st.checks = checks := hst ▸ levels_checks (T := T) (sc := sc) (depth := depth) (cap := cap) depth 0
-    (by omega) (SearchSt.init v checks) 0 1 #[1]
+    (by omega) (BfsState.init v checks) 0 1 #[1]
   rw [hco]
   obtain ⟨e, -, hs, hrec⟩ := hc2 j m hm hcov
   intro x0 hx0 ha0 c k1 k2 hc hb0
@@ -885,7 +885,7 @@ theorem kindPairs_step (a b : InputKind) (i : Nat) (x : Input v) (acc : Std.Hash
 -- A key with no pair entry has seen no kind yet: the empty list is the meaning, as in `visit`.
 set_option linter.tazuna.silentDefault false in
 /-- Where a kept node's key holds `a` as a first and `b` as a second, `kindPairs` holds the pair. -/
-theorem kindPairs_contains (st : SearchSt v) {j : Nat} (hj : j < st.nodes.size) {a b : InputKind} {i : Nat}
+theorem kindPairs_contains (st : BfsState v) {j : Nat} (hj : j < st.nodes.size) {a b : InputKind} {i : Nat}
     {x : Input v} (hin : (a, i, x) ∈ st.pairIn.getD (st.nodes[j]).1.key [])
     (hout : b ∈ st.pairOut.getD (st.nodes[j]).1.key []) : (kindPairs st).contains (a, b) = true := by
   unfold kindPairs
@@ -920,14 +920,14 @@ chain of renamings relates the states before and after it) followed by an input 
 (neither faults nor is refused) is a pair the search kept. So a pair it did not keep (`Explore.pairUnreached`) has no such run within the coverage. -/
 theorem explore_pairs_sound {P : List AnySite} (chk : Ir.Checked P T v)
     (hv : v.Equivariant) (sc : Tries) (depth cap : Nat) {j : Nat} {m : Node v} (hm : Reach T sc j m)
-    (hcov : j + 1 < (search T v sc depth cap checks).coverage.depth ∨ (search T v sc depth cap checks).coverage.stopped = .exhausted)
+    (hcov : j + 1 < (bfs T v sc depth cap checks).coverage.depth ∨ (bfs T v sc depth cap checks).coverage.stopped = .exhausted)
     {x : Input v} (hx : x ∈ inputsOf sc m) {a : InputKind} (ha : inputKind T v m.state x = some a)
     (hacc : (move T m x).result.outcome = .accepted) {m' : Node v} (hn : (move T m x).next = some m')
     (hch : ¬ Sim P m m') {y : Input v} (hy : y ∈ inputsOf sc m') {b : InputKind}
     (hb : inputKind T v m'.state y = some b) (htk : (move T m' y).result.outcome.taken = true) :
-    (search T v sc depth cap checks).pairs.contains (a, b) = true := by
+    (bfs T v sc depth cap checks).pairs.contains (a, b) = true := by
   have ho : Ordered T v := ⟨hv, fun m hm => (chk.keys m hm).2⟩
-  obtain ⟨st, -, ⟨hg, -, hc3⟩, -, -, -, -, hp⟩ := search_covers (P := P) (checks := checks) chk hv sc depth cap
+  obtain ⟨st, -, ⟨hg, -, hc3⟩, -, -, -, -, hp⟩ := bfs_covers (P := P) (checks := checks) chk hv sc depth cap
   rw [hp]
   obtain ⟨i, hi, hs, hcl, htg⟩ := hc3 j m hm hcov
   obtain ⟨x', hx', -, -, -, hrel, hacc', hk, -⟩ := sim_move chk ho hs hx

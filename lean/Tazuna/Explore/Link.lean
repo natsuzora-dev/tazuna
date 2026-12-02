@@ -1,4 +1,4 @@
-import Tazuna.Explore.Search
+import Tazuna.Explore.Bfs
 import Tazuna.Semantics.Checked
 import Tazuna.Explore.KeyRead
 import Tazuna.Semantics.StepShift

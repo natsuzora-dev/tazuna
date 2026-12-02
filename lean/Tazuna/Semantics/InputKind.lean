@@ -1,4 +1,4 @@
-import Tazuna.Semantics.GenTarget
+import Tazuna.Semantics.BehaviorTarget
 
 /-! Input kinds and the pairs of them explore writes a run for. A kind is what the spec's code tells inputs apart by:
 which function takes the input (a command's `decide`, a query's `resolve`, the `on_answer` of a request, a

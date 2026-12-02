@@ -10,7 +10,7 @@ condition, a Bool term that holds when no collection outgrew the slots its layou
 the bound it checks within. Whatever has no exact encoding is refused with a reason, never approximated.
 
 Types become sorts by a `Layout`: Int, String and Date are SMT Ints and Strings, Bool is SMT Bool, and every other
-first-order type is a datatype the layout lists. `encode_agrees` (T1) proves that in every model where the condition
+first-order type is a datatype the layout lists. `encode_agrees` proves that in every model where the condition
 holds, the code denotes what `eval` computes. -/
 
 namespace Tazuna.Smt

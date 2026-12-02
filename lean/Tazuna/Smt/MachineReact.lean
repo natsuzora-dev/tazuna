@@ -634,7 +634,7 @@ theorem slotsDen_replicate {w : Nat} (b : Bool) (ts : SlotItems w) (hb : Term.de
   | 0 => trivial
   | j + 1 => ⟨hb, rfl, slotsDen_replicate b ts hb j⟩
 
-/-- T2 for a machine's reaction to an event: wherever the condition holds, the new table term denotes a table whose
+/-- `step_encode` for a machine's reaction to an event: wherever the condition holds, the new table term denotes a table whose
 instances, in key order, are the machine's instances after the step. -/
 theorem react_step (m : MachineV r e) (hor : m.key.orderable = true) {rc : ReactCode m}
     {crc : Term} (hrc : ReactCode.of L m = .ok (rc, crc)) (hcrc : Holds M crc) (recs : r.den0) (tnow : Int) (ev : e.den0)

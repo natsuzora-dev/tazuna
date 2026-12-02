@@ -173,7 +173,7 @@ theorem gateOwn_rel {dE nE : Nat} (hE : L.find? (.dsl .effect [e]) = some (dE, n
             exact ⟨⟨z, rfl, hxz⟩, h2⟩
   | [], _ :: _, _, h, _ | _ :: _, [], _, h, _ => h.elim
 
-/-- T2 for an effect list's own slots: the own slots hold, where occupied, the effects in list order at the places from
+/-- `step_encode` for an effect list's own slots: the own slots hold, where occupied, the effects in list order at the places from
 `q0`, and the place term after them denotes the place after them. -/
 theorem ownSlots_relE : (S : List (Slot 1)) → (sv : List (Bool × List Val)) → (os : List (EffectV e)) → SlotsDen M S sv →
     Holds2 (EBag L (.dsl .effect [e])) os sv → {q : Term} → {q0 : Nat} → q.denote M = .int q0 →
@@ -259,7 +259,7 @@ theorem queueAt_slots (dflt : Term) {k : Term} {K : Int} (hk : k.denote M = .int
             exact hzx
   | [], _ :: _, _, h, _ | _ :: _, [], _, h, _ => h.elim
 
-/-- T2 for the queue's head at place `q0 + i`: a flagged own slot holds that place exactly when the queue has an `i`-th
+/-- `step_encode` for the queue's head at place `q0 + i`: a flagged own slot holds that place exactly when the queue has an `i`-th
 own effect, and then the effect term denotes it. -/
 theorem queueAt_relE (dflt : Term) {S : List OwnSlot} {os : List (EffectV e)} {q0 : Nat} (h : OwnRelE M L S os q0)
     {k : Term} (i : Nat) (hk : k.denote M = .int ((q0 + i : Nat) : Int)) :

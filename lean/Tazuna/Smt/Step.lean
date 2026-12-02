@@ -145,7 +145,7 @@ theorem encodeStep_service {P : List AnySite} {v : ServiceV} {senv : ServiceEnv 
   obtain ⟨fin, hfin, h⟩ := bind_ok.1 h
   cases inp <;> (repeat (obtain ⟨_, -, h⟩ := bind_ok.1 h)) <;> cases pure_ok.1 h <;> exact hfin
 
-/-- T2 and exactness for every step kind. Wherever a model's values of the symbolic state denote a state `s` that
+/-- `step_encode` and exactness for every step kind. Wherever a model's values of the symbolic state denote a state `s` that
 keeps the step invariant (a decoded state, or the state a step's end terms denote, `StateRel`) and the input's decode
 to an input: the codes' condition holds exactly when the codes fit; where it,
 the cascade's codes' condition and the case the script asks about hold, the step's condition holds exactly when what

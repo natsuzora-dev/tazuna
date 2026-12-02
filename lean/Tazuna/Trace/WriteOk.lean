@@ -1,7 +1,7 @@
 import Tazuna.Trace.WireThm
 import Tazuna.Trace.Run
 import Tazuna.Semantics.Checked
-import Tazuna.Semantics.GenTarget
+import Tazuna.Semantics.BehaviorTarget
 
 /-! Writing never fails where check's facts hold: a value of a type that `encodes` has a wire form once every id it holds
 has a name (`enc_isSome`), every type a run writes is one of the service's wire types, whose values check found to

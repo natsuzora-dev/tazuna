@@ -1,6 +1,6 @@
 import Tazuna.Semantics.PendingInv
 import Tazuna.Semantics.StepReorder
-import Tazuna.Semantics.GenTarget
+import Tazuna.Semantics.BehaviorTarget
 
 /-! Which constructors of the event type a step can apply, read off the code it runs (the cone of influence of the
 step's events). A value of the event type is built only by a constructor written in the code (`Expr.ctor`, or a record

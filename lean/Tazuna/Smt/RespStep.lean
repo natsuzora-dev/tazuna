@@ -1,4 +1,4 @@
-import Tazuna.Smt.GenGoal
+import Tazuna.Smt.SearchGoal
 import Tazuna.Smt.Reached
 import Tazuna.Smt.Boundary
 import Tazuna.Semantics.Response

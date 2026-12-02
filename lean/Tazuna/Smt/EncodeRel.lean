@@ -1,6 +1,6 @@
 import Tazuna.Smt.Encode
 
-/-! The relations T1 (`encode_agrees`) is stated with: a Lean value and an SMT value (`RelV`, and `RelD` for stored
+/-! The relations `encode_agrees` is stated with: a Lean value and an SMT value (`RelV`, and `RelD` for stored
 data), and a value and its code (`Rel`). The lemmas here are the ones every case of the proof reads: moving data up
 and down, terms and shared terms, and `Holds`. -/
 

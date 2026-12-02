@@ -34,8 +34,8 @@ inductive Target where
   /-- A response, which a run breaks by answering late. -/
   | response (name : String)
   /-- A class of out line, which a run reaches. -/
-  | behavior (g : OutClass)
-  /-- Two waiting own effects of these kinds, `first` running first, ending otherwise than the other order (T5's
+  | behavior (g : BehaviorTarget)
+  /-- Two waiting own effects of these kinds, `first` running first, ending otherwise than the other order (`run_lines`'s
   `Step.Commutes`). -/
   | commute (first second : OwnName)
   /-- An input of kind `second` right after one of kind `first`, which a run takes. -/
@@ -181,7 +181,7 @@ theorem not_mem_leadName (s : String) : ' ' ∉ leadName s := by
   · exact not_mem_escName s ' ' (by simp)
 
 /-- The words of a target's file name, joined by spaces: what its text reads, with each name escaped. -/
-def _root_.Tazuna.Ir.OutClass.words : OutClass → List (List Char)
+def _root_.Tazuna.Ir.BehaviorTarget.words : BehaviorTarget → List (List Char)
   | .accepted c => [leadName c, "accepted".toList]
   | .rejected c (some k) => [leadName c, "rejected".toList, escName k]
   | .rejected c none => [leadName c, "rejected".toList]
@@ -208,7 +208,7 @@ theorem sep_inj {α : Type} {c : α} : {p q : List α} → c ∉ p → c ∉ q �
 theorem ne_dotted {w : List Char} (hw : '.' ∉ w) (x n : String) : w ≠ escName x ++ '.' :: escName n :=
   fun h => hw (h ▸ List.mem_append_right _ List.mem_cons_self)
 
-theorem _root_.Tazuna.Ir.OutClass.words_inj {g g' : OutClass} (h : g.words = g'.words) : g = g' := by
+theorem _root_.Tazuna.Ir.BehaviorTarget.words_inj {g g' : BehaviorTarget} (h : g.words = g'.words) : g = g' := by
   have lead : ∀ {a b}, leadName a = leadName b ↔ a = b := ⟨leadName_inj, fun h => h ▸ rfl⟩
   have esc : ∀ {a b}, escName a = escName b ↔ a = b := ⟨escName_inj, fun h => h ▸ rfl⟩
   have ev : ∀ {a}, leadName a = "event".toList ↔ False := ⟨leadName_ne_event _, False.elim⟩
@@ -224,7 +224,7 @@ theorem _root_.Tazuna.Ir.OutClass.words_inj {g g' : OutClass} (h : g.words = g'.
     exact ⟨escName_inj h1, escName_inj h2⟩
   rcases g with c | ⟨c, _ | k⟩ | q | ⟨q, r⟩ | q | (_ | k) | ⟨x, n⟩ <;>
   rcases g' with c' | ⟨c', _ | k'⟩ | q' | ⟨q', r'⟩ | q' | (_ | k') | ⟨x', n'⟩ <;>
-  simp (config := {decide := true}) only [OutClass.words, List.cons.injEq, List.cons_ne_nil, lead, esc, ev, ev',
+  simp (config := {decide := true}) only [BehaviorTarget.words, List.cons.injEq, List.cons_ne_nil, lead, esc, ev, ev',
     dotted, dot (w := "accepted".toList) (by decide), dot (w := "rejected".toList) (by decide),
     dot (w := "invalid".toList) (by decide), dot (w := "answered".toList) (by decide),
     dot' (w := "accepted".toList) (by decide), dot' (w := "rejected".toList) (by decide),
@@ -253,14 +253,14 @@ theorem joinWords_inj : {ws ws' : List (List Char)} → (∀ w ∈ ws, ' ' ∉ w
     obtain ⟨rfl, h'⟩ := sep_inj (hw w List.mem_cons_self) (hw' w' List.mem_cons_self) h
     rw [joinWords_inj (fun u hu => hw u (.tail _ hu)) (fun u hu => hw' u (.tail _ hu)) (by simp) (by simp) h']
 
-theorem _root_.Tazuna.Ir.OutClass.words_spaceless (g : OutClass) : ∀ w ∈ g.words, ' ' ∉ w := by
+theorem _root_.Tazuna.Ir.BehaviorTarget.words_spaceless (g : BehaviorTarget) : ∀ w ∈ g.words, ' ' ∉ w := by
   have e := fun s => not_mem_escName s ' ' (by simp)
   have l := not_mem_leadName
   cases g with
-  | rejected c k => cases k <;> simp (config := {decide := true}) [OutClass.words, e, l]
-  | invalid q r => simp (config := {decide := true}) [OutClass.words, e, l]
-  | event k => cases k <;> simp (config := {decide := true}) [OutClass.words, e]
-  | _ => simp (config := {decide := true}) [OutClass.words, e, l]
+  | rejected c k => cases k <;> simp (config := {decide := true}) [BehaviorTarget.words, e, l]
+  | invalid q r => simp (config := {decide := true}) [BehaviorTarget.words, e, l]
+  | event k => cases k <;> simp (config := {decide := true}) [BehaviorTarget.words, e]
+  | _ => simp (config := {decide := true}) [BehaviorTarget.words, e, l]
 
 /-- A name as a word of a pair's file: its escaped name, with the `t` escaped where that spells `then`, so it never
 reads as the word that parts the two kinds. -/
@@ -385,14 +385,14 @@ theorem not_mem_leadName_slash (s : String) : '/' ∉ leadName s := by
   · decide
   · exact not_mem_escName s '/' (by simp)
 
-theorem _root_.Tazuna.Ir.OutClass.words_slashless (g : OutClass) : ∀ w ∈ g.words, '/' ∉ w := by
+theorem _root_.Tazuna.Ir.BehaviorTarget.words_slashless (g : BehaviorTarget) : ∀ w ∈ g.words, '/' ∉ w := by
   have e := fun s => not_mem_escName s '/' (by simp)
   have l := not_mem_leadName_slash
   cases g with
-  | rejected c k => cases k <;> simp (config := {decide := true}) [OutClass.words, e, l]
-  | invalid q r => simp (config := {decide := true}) [OutClass.words, e, l]
-  | event k => cases k <;> simp (config := {decide := true}) [OutClass.words, e]
-  | _ => simp (config := {decide := true}) [OutClass.words, e, l]
+  | rejected c k => cases k <;> simp (config := {decide := true}) [BehaviorTarget.words, e, l]
+  | invalid q r => simp (config := {decide := true}) [BehaviorTarget.words, e, l]
+  | event k => cases k <;> simp (config := {decide := true}) [BehaviorTarget.words, e]
+  | _ => simp (config := {decide := true}) [BehaviorTarget.words, e, l]
 
 /-- A name as a word of a commute target's file: its escaped name, with the `a` escaped where that spells `and`, so
 it never reads as the word that parts the two own kinds. -/
@@ -565,7 +565,7 @@ theorem traceFile_inj {s s' : String} {t t' : Target} {f : String} (h : traceFil
     rcases u with ((_ | m) | ⟨c, _⟩ | _ | c) | n | g | _ | ⟨a, b⟩ <;> simp only [Target.traceWords,
       Option.some.injEq, Prod.mk.injEq] at hu <;> obtain ⟨rfl, rfl⟩ := hu <;>
       simp [breakWords, pairWords]
-    cases g <;> simp [OutClass.words] <;> split <;> simp
+    cases g <;> simp [BehaviorTarget.words] <;> split <;> simp
   have spaceless : ∀ {u : Target} {d ws}, u.traceWords = some (d, ws) → ∀ w ∈ ws, ' ' ∉ w := by
     intro u d ws hu
     rcases u with g | n | g | _ | ⟨a, b⟩ <;> simp only [Target.traceWords, Option.some.injEq, Prod.mk.injEq]
@@ -610,7 +610,7 @@ theorem traceFile_inj {s s' : String} {t t' : Target} {f : String} (h : traceFil
   all_goals first
     | exact breakWords_inj rfl rfl hws.symm
     | exact absurd hd (by decide)
-    | (rw [OutClass.words_inj hws.symm])
+    | (rw [BehaviorTarget.words_inj hws.symm])
     | (obtain ⟨rfl, rfl⟩ := pairWords_inj hws.symm; rfl)
 
 #guard traceFile "payments" (.pair (.event (some "orders") "order" (some "OrderCancelled"))

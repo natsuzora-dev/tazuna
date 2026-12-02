@@ -9,7 +9,7 @@ import Tazuna.Semantics.Response
 scope generates (`Tazuna.Explore.Inputs`), as TLC searches a TLA+ spec (Specifying Systems, sec 14.3.1). Each state
 reached is kept once per key (`Tazuna.Explore.Key`), the first time, so at its least depth. Every transition from a
 state of a complete level is checked: the classes of out line its step shows, the fault it ends in, and each response
-it breaks. A faulted step ends its run, as search's runs end at their first fault. The search stops at the scope's
+it breaks. A faulted step ends its run, as `search`'s runs end at their first fault. The search stops at the scope's
 depth or once its state cap is reached, never by wall time, so what it covers is a function of the spec and the
 model. -/
 
@@ -609,7 +609,7 @@ place in the checks), per pair of input kinds the first run's node and input of 
 it covered. -/
 structure Found (v : ServiceV) where
   nodes : Array (Node v × Nat × Option (Input v))
-  classes : List (OutClass × Hit v)
+  classes : List (BehaviorTarget × Hit v)
   faults : List (Fault × Hit v)
   responses : List (Nat × Hit v)
   commutes : List (Nat × Hit v)
@@ -649,10 +649,10 @@ an accepted input that reached it from a node of another key, first with the nod
 (`pairIn`), and per key of a node the kinds of the inputs from it whose step takes place (`pairOut`,
 `Outcome.taken`). For the commute targets explore checks (`checks`, each by its two own kinds): the first accepted
 transition whose cascade breaks each (`commutes`, by its place in `checks`). -/
-structure SearchSt (v : ServiceV) where
+structure BfsState (v : ServiceV) where
   nodes : Array (Node v × Nat × Option (Input v))
   seen : Std.HashSet Erl
-  classes : Hits OutClass v
+  classes : Hits BehaviorTarget v
   faults : Hits Fault v
   responses : Hits Nat v
   checks : List (Ir.OwnKey × Ir.OwnKey)
@@ -668,7 +668,7 @@ def addHit {κ : Type} [BEq κ] (hit : Hit v) (hs : Hits κ v) (c : κ) : Hits �
 
 /-- The nodes, their keys and whether the level hit the cap, after a transition from the node at `i` on `x` that
 reaches `next`: a node is kept unless one with its key is, or the level hit the cap. -/
-def keep (cap i : Nat) (x : Input v) (st : SearchSt v) :
+def keep (cap i : Nat) (x : Input v) (st : BfsState v) :
     Option (Node v) → Array (Node v × Nat × Option (Input v)) × Std.HashSet Erl × Bool
   | some n' =>
     if st.full || st.seen.contains n'.key then (st.nodes, st.seen, st.full)
@@ -681,7 +681,7 @@ set_option linter.tazuna.silentDefault false in
 /-- The search after running the transition from the node `n` at `i` of level `k`, whose key is `nk`, on the input
 `x`: each class, fault, broken response and broken commute target it is the first to show is kept with it, and the
 node it reaches is kept (`keep`). -/
-def visit (T : List TypeDecl) (cap k i : Nat) (n : Node v) (nk : Erl) (st : SearchSt v) (x : Input v) : SearchSt v :=
+def visit (T : List TypeDecl) (cap k i : Nat) (n : Node v) (nk : Erl) (st : BfsState v) (x : Input v) : BfsState v :=
   let mc := moveChecked T st.checks n x
   let mv := mc.1
   let hit : Hit v := ⟨k + 1, i, x⟩
@@ -707,7 +707,7 @@ def visit (T : List TypeDecl) (cap k i : Nat) (n : Node v) (nk : Erl) (st : Sear
       | none => st.pairOut }
 
 /-- The search after running every transition from the nodes at `lo` up to `hi`, which form level `k`. -/
-def level (T : List TypeDecl) (sc : Tries) (cap k : Nat) (st : SearchSt v) (lo hi : Nat) : SearchSt v :=
+def level (T : List TypeDecl) (sc : Tries) (cap k : Nat) (st : BfsState v) (lo hi : Nat) : BfsState v :=
   (List.range' lo (hi - lo)).foldl (fun st i => match st.nodes[i]? with
     | some (n, _, _) =>
       let nk := n.key
@@ -716,7 +716,7 @@ def level (T : List TypeDecl) (sc : Tries) (cap k : Nat) (st : SearchSt v) (lo h
 
 /-- Where the levels end: the search, the levels' sizes, the levels covered and why it stopped. -/
 structure Levels (v : ServiceV) where
-  st : SearchSt v
+  st : BfsState v
   sizes : Array Nat
   covered : Nat
   stopped : Stopped
@@ -724,7 +724,7 @@ structure Levels (v : ServiceV) where
 /-- The search from level `k` on, whose nodes are those at `lo` up to `hi`, the last kept: it stops at `depth`
 levels, at an empty level, or once a level hits the cap. A level starts with `full` false, since the levels go on only
 while it is. -/
-def levels (T : List TypeDecl) (sc : Tries) (depth cap k : Nat) (st : SearchSt v) (lo hi : Nat)
+def levels (T : List TypeDecl) (sc : Tries) (depth cap k : Nat) (st : BfsState v) (lo hi : Nat)
     (sizes : Array Nat) : Levels v :=
   if k < depth then
     if lo = hi then ⟨st, sizes, k, .exhausted⟩
@@ -737,7 +737,7 @@ def levels (T : List TypeDecl) (sc : Tries) (depth cap k : Nat) (st : SearchSt v
 termination_by depth - k
 
 /-- The search's start: the initial node kept, nothing found, the commute targets `checks` to check. -/
-def SearchSt.init (v : ServiceV) (checks : List (Ir.OwnKey × Ir.OwnKey)) : SearchSt v :=
+def BfsState.init (v : ServiceV) (checks : List (Ir.OwnKey × Ir.OwnKey)) : BfsState v :=
   { nodes := #[(Node.init v, 0, none)], seen := ({} : Std.HashSet Erl).insert (Node.init v).key, classes := #[],
     faults := #[], responses := #[], checks, commutes := #[], full := false, transitions := 0, pairIn := {},
     pairOut := {} }
@@ -748,7 +748,7 @@ set_option linter.tazuna.silentDefault false in
 changes the key, reaching the key of a kept node from which a transition of kind `b` takes place: the one from the
 earliest node, so the run is one of the fewest inputs among them. A transition that reaches a state already kept
 counts for the node with its key, so every two transitions in a row that the search ran count. -/
-def kindPairs (st : SearchSt v) : Std.HashMap (InputKind × InputKind) (Nat × Input v) :=
+def kindPairs (st : BfsState v) : Std.HashMap (InputKind × InputKind) (Nat × Input v) :=
   (List.range st.nodes.size).foldl (fun acc j => match st.nodes[j]? with
     | some (n, _, _) =>
       let nk := n.key
@@ -759,9 +759,9 @@ def kindPairs (st : SearchSt v) : Std.HashMap (InputKind × InputKind) (Nat × I
 
 /-- Searches from the initial node, at most `depth` inputs deep, keeping at most `cap` nodes, and checks the commute
 targets `checks` on the cascades it runs. -/
-def search (T : List TypeDecl) (v : ServiceV) (sc : Tries) (depth cap : Nat) (checks : List (Ir.OwnKey × Ir.OwnKey)) :
+def bfs (T : List TypeDecl) (v : ServiceV) (sc : Tries) (depth cap : Nat) (checks : List (Ir.OwnKey × Ir.OwnKey)) :
     Found v :=
-  let ⟨st, sizes, covered, stopped⟩ := levels T sc depth cap 0 (SearchSt.init v checks) 0 1 #[1]
+  let ⟨st, sizes, covered, stopped⟩ := levels T sc depth cap 0 (BfsState.init v checks) 0 1 #[1]
   { nodes := st.nodes
     classes := st.classes.toList
     faults := st.faults.toList

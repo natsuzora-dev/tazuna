@@ -1,6 +1,6 @@
 import Tazuna.Smt.EncodeData
 
-/-! Each built-in's code denotes what the built-in computes (`primCode_agrees`): T1's case of a call. -/
+/-! Each built-in's code denotes what the built-in computes (`primCode_agrees`): `encode_agrees`'s case of a call. -/
 
 namespace Tazuna.Smt
 

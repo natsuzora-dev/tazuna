@@ -5,7 +5,7 @@ import Tazuna.Smt.Names
 import Tazuna.Semantics.Commute
 import Tazuna.Smt.DecodeRel
 
-/-! The question T5 asks of a listed commute target (`Step.Commutes`, `Layout.commutePlaces`): from a symbolic state,
+/-! The question `run_lines` asks of a listed commute target (`Step.Commutes`, `Layout.commutePlaces`): from a symbolic state,
 the first effect runs then the second (order A), each internal step encoded for its kind, and A is compared with the
 other order. The two orders commute when the first faults, or when the second faults first and still faults
 after it, or when both orders fault, or when A's result is the other order's up to renaming the names the two effects made
@@ -20,12 +20,12 @@ multiset comparison reads one slot, named by an index variable of its own the qu
 proof picks each index at a slot whose item the two runs hold a different number of times, where one exists
 (`commute_sound`).
 
-The commute targets T5 asks about. `Step.Commutes` is a question about two waiting own effects in an order:
+The commute targets `run_lines` asks about. `Step.Commutes` is a question about two waiting own effects in an order:
 the first runs first, and the other order is the canonical one. Two effects whose second effect faults alone but not after
 the first is a disabling the other order shows, so both orders of two kinds are asked, and a kind with itself, since
 two effects of one kind are two effects. The targets are the ordered pairs of the own kinds' places among the variants of
 the effect datatype (`Layout.commutePlaces`), and every two own effects a model codes fall under one
-(`commutePlaces_complete`, T5b): the kind coverage theorems give every own effect a step starts a variant, so no two
+(`commutePlaces_complete`): the kind coverage theorems give every own effect a step starts a variant, so no two
 waiting effects escapes the questions. -/
 
 namespace Tazuna.Smt
@@ -67,7 +67,7 @@ theorem own_variant {L : Layout} {e : Ty} {x : OwnEffectV e} {z : Val} (hx : Eff
   obtain ⟨d, n, hd, k, key, vals, hk, rfl, -⟩ := hx
   exact ⟨d, n, ⟨k, (List.getElem?_eq_some_iff.1 hk).1⟩, vals, hd, rfl⟩
 
-/-- T5b: any two own effects a model codes are effects of a listed commute target, in their order. -/
+/-- `commutePlaces_complete`: any two own effects a model codes are effects of a listed commute target, in their order. -/
 theorem commutePlaces_complete {L : Layout} {e : Ty} {x1 x2 : OwnEffectV e} {z1 z2 : Val} (h1 : EffRel L (EffectV.own x1) z1)
     (h2 : EffRel L (EffectV.own x2) z2) :
     ∃ p ∈ L.commutePlaces e, ∃ d n vals1 vals2, L.find? (.dsl .effect [e]) = some (d, n) ∧
@@ -1049,7 +1049,7 @@ theorem commute_unfold {P : List AnySite} (chk : Checked P T v) (hL : SortedLayo
     · exact hna (ownPat_holds senv hx2 ht2 hp2 a ha)
 
 /-- Two own effects a model codes are effects of a listed commute target, whose tests the model's effect variables
-pass (T5b, `commutePlaces_complete`). -/
+pass (`commutePlaces_complete`). -/
 theorem commute_kinds (senv : ServiceEnv L v (shapes v)) {x1 x2 : OwnEffectV v.event}
     (hx1 : RelV L (.dsl .effect [v.event]) (EffectV.own x1) (M.vars (commuteVar v)))
     (hx2 : RelV L (.dsl .effect [v.event]) (EffectV.own x2) (M.vars (commuteVar v + 1))) :
@@ -1086,7 +1086,7 @@ def WitFamily (v : ServiceV) (Mw : (Nat → Nat) → Model) : Prop :=
     (∀ ws n, n < commuteVar v + 2 → (Mw ws).vars n = (Mw (fun _ => 0)).vars n) ∧
     ∀ ws i, i < 6 → (Mw ws).vars (commuteVar v + 2 + i) = .int (ws i)
 
-/-- T5's commute hypothesis from a commute line: where its bound question is unsat, or its codes fit and the two orders
+/-- `run_lines`'s commute hypothesis from a commute line: where its bound question is unsat, or its codes fit and the two orders
 fit the slots, the two effects of the target's kinds commute from every step in progress whose state models' values decode to,
 with its pending ids below its next id and its names below its counter, and which relates to itself under every
 renaming keeping its counters. The models differ only in the question's index variables (`WitFamily`); at the one

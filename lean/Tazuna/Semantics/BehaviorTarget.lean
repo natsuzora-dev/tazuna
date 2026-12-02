@@ -4,7 +4,7 @@ import Tazuna.Semantics.Start
 
 /-! What explore and search aim at. verify judges an implementation by its out lines, so a test input is worth writing when
 it makes the service show a class of out line: an answer's outcome to a command or query, an event by its variant, a
-request to an external's command or query (`OutClass`). Machine states show in no out line, so they are no targets.
+request to an external's command or query (`BehaviorTarget`). Machine states show in no out line, so they are no targets.
 The targets are enumerated from the spec's declarations (`targets`), a command's rejections from what its `decide`'s
 source may return (`rejectionsOf`); `classes_covered` says the enumeration misses no class a step can show. A rule's
 name is the string literal its source writes (check refuses any other, `Illegal.computedRuleName`), so the names are
@@ -127,7 +127,7 @@ theorem hasOutside_of_any {c : Ty} {callers : List (Ty.origin c).den0} {x : c.de
 end Origins
 
 /-- One class of out line, as a log shows it: what explore and search aim at. -/
-inductive OutClass where
+inductive BehaviorTarget where
   /-- The answer `accepted` to the command. -/
   | accepted (command : String)
   /-- The answer `rejected` to the command, with the constructor of its rejection. -/
@@ -152,7 +152,7 @@ variable (T : List TypeDecl) (v : ServiceV)
 
 /-- The class of the answer to a command or query with the outcome; none for a fault, which a log never shows, nor
 for other inputs, which get no answer line. -/
-def answerClasses : Input v → Outcome → List OutClass
+def answerClasses : Input v → Outcome → List BehaviorTarget
   | .command i .., .accepted => [.accepted (v.commands.get i).name]
   | .command i .., .rejected w => [.rejected (v.commands.get i).name (variantOf T w.1 w.2)]
   | .command i .., .invalid .callers => [.invalidCaller (v.commands.get i).name]
@@ -164,7 +164,7 @@ def answerClasses : Input v → Outcome → List OutClass
 
 /-- The classes of out line a step's result `r` on the input `x` shows: the answer, each event applied, each request
 sent. -/
-def classes (x : Input v) (r : Result v) : List OutClass :=
+def classes (x : Input v) (r : Result v) : List BehaviorTarget :=
   answerClasses T v x r.outcome ++ r.events.map (fun ev => .event (variantOf T v.event ev)) ++
     r.out.map fun o => .request o.external o.name
 
@@ -173,7 +173,7 @@ outside caller is listed: an origin it does not list unless every outside caller
 each rule name. A request no outside caller may send has none: no route reaches it from outside, so no outside
 request to it is an input of an implementation (`Input.Routed`). -/
 def invalidTargets (rules : RuleNames) (request : String) (c : Ty) (callers : List (Ty.origin c).den0) :
-    List OutClass :=
+    List BehaviorTarget :=
   if hasOutside callers then
     (if coversOutside c callers then [] else [.invalidCaller request]) ++ (rules request).map (.invalid request)
   else []
@@ -190,7 +190,7 @@ constructor its answers can name (`rejectionsOf`) when an outside caller is list
 its answered target likewise, and its invalid targets; an event per constructor; a request per external command or
 query some requester can send (`shapes`), once however many requesters can. Targets are answers to request lines, so a
 request only the service sends has none. -/
-def targets (rules : RuleNames) : List OutClass :=
+def targets (rules : RuleNames) : List BehaviorTarget :=
   (v.commands.flatMap fun x =>
     (if hasOutside x.callers then .accepted x.name :: (rejectionsOf T x).map (.rejected x.name) else []) ++
       invalidTargets rules x.name v.caller x.callers) ++
@@ -781,7 +781,7 @@ theorem classes_covered (T : List TypeDecl) {P : List AnySite} {v : ServiceV}
     | command i caller input =>
       obtain ⟨hinv, hrej⟩ := step_command_outcome (T := T) s i caller input
       have inCmd : ∀ g, g ∈ (if hasOutside (v.commands.get i).callers then
-          OutClass.accepted (v.commands.get i).name ::
+          BehaviorTarget.accepted (v.commands.get i).name ::
             (rejectionsOf T (v.commands.get i)).map (.rejected (v.commands.get i).name) else []) ++
           invalidTargets rules (v.commands.get i).name v.caller (v.commands.get i).callers → g ∈ targets T v rules :=
         fun g hg => List.mem_append_left _ (List.mem_append_left _ (List.mem_append_left _
@@ -821,7 +821,7 @@ theorem classes_covered (T : List TypeDecl) {P : List AnySite} {v : ServiceV}
           exact inCmd _ (List.mem_append_right _ (invalidRule_covered hany (hr.1 i input n hn)))
       | answered _ | refused _ | fault _ => rw [ho] at hc; simp [answerClasses] at hc
     | query i caller input =>
-      have inQ : ∀ g, g ∈ (if hasOutside (v.queries.get i).callers then [OutClass.answered (v.queries.get i).name]
+      have inQ : ∀ g, g ∈ (if hasOutside (v.queries.get i).callers then [BehaviorTarget.answered (v.queries.get i).name]
           else []) ++ invalidTargets rules (v.queries.get i).name v.caller (v.queries.get i).callers →
           g ∈ targets T v rules := fun g hg =>
         List.mem_append_left _ (List.mem_append_left _ (List.mem_append_right _
@@ -854,13 +854,13 @@ theorem classes_covered (T : List TypeDecl) {P : List AnySite} {v : ServiceV}
     obtain ⟨y, hy⟩ := (step_inv T hv s hs x).shaped p hp
     obtain ⟨sh, hsh, hx, hn⟩ := pendingOf_shape (shapes v) p.id y
     rw [hy] at hx hn
-    have hl : OutClass.request sh.external sh.name = .request p.line.external p.line.name := by
+    have hl : BehaviorTarget.request sh.external sh.name = .request p.line.external p.line.name := by
       simp [Step.Pending.line, hx, hn]
     rw [← hl]
     exact List.mem_append_right _ ((mem_dedupBy (fun _ _ => beq_iff_eq) _ _).2 (List.mem_map.2 ⟨sh, hsh, rfl⟩))
 
 /-- Whether only a query's answer shows the target's class. -/
-def OutClass.byQuery (v : ServiceV) : OutClass → Bool
+def BehaviorTarget.byQuery (v : ServiceV) : BehaviorTarget → Bool
   | .answered _ => true
   | .invalidCaller c | .invalid c _ => v.queries.any (·.name == c)
   | _ => false

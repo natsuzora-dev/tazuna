@@ -3,7 +3,7 @@ import Tazuna.Semantics.PendingInv
 
 /-! Every step keeps each machine's instances in the step's form (`InstancesOk`: in the canonical order of their keys,
 no key twice) when the keys' type is ordered, which check requires (`Illegal.machineKey`). So the symbolic state's
-completeness (T3) needs no assumption about instances for any state a run reaches. Every step also keeps the
+completeness (`decode_run`) needs no assumption about instances for any state a run reaches. Every step also keeps the
 instances' keys the keys `instances` gives at the records (`MachineV.keysAt`): only `react` writes the records, and it
 rebuilds every machine's instances from them; a timer keeps its instance's key. The initial state holds no instance,
 and check requires that `instances` gives no key at the initial records (`Illegal.initialInstances`). So a step

@@ -2,7 +2,7 @@ import Tazuna.Smt.OwnCoded
 import Tazuna.Smt.Verdict
 import Tazuna.Semantics.Settle
 
-/-! T5 from the commute lines' answers, scoped to the slots, as every verdict is: where each listed commute target
+/-! `run_lines` from the commute lines' answers, scoped to the slots, as every verdict is: where each listed commute target
 reads `Prove.withinBounds` and the steps it names fit, every order of a cascade ends as `settle`
 does, up to renaming, or both fault, for every cascade that starts with waiting own effects some value codes and every
 state of which, in any order, fits the slots (`cascade_lines`). The commute questions are asked over a free symbolic
@@ -68,7 +68,7 @@ def CascadeFits (L : Layout) (T : List TypeDecl) (a : Step.Acc v) : Prop :=
     ∀ i j (hi : i < b.own.length) (hj : j < b.own.length), i ≠ j →
       CommuteFits L.count T { b with own := Step.dropTwo b.own i j } b.own[i] b.own[j]
 
-/-- T5 from the commute lines, scoped to the slots: where every listed commute target's bound question is unsat, or its
+/-- `run_lines` from the commute lines, scoped to the slots: where every listed commute target's bound question is unsat, or its
 codes fit and the cascade fits (`CascadeFits`), every order of a cascade from a step in progress it keeps, whose waiting
 own effects are coded and are among those an input kind can queue (`SymInput.LiveJ`), ends as `settle` does, up to
 renaming the names the cascade made, or both fault, wherever every step in progress the cascade reaches in any order

@@ -1,5 +1,5 @@
 import Tazuna.Explore.Inputs
-import Tazuna.Semantics.GenTarget
+import Tazuna.Semantics.BehaviorTarget
 import Tazuna.Semantics.Rules
 
 /-! The limits a command's or query's rules compare a field with, read off the IR, from which `explore` takes each

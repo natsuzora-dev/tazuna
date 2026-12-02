@@ -192,9 +192,9 @@ inductive Tazuna.Kind : Type
   | explore (k : Tazuna.ExploreKind)
   | undecided (k : Tazuna.UndecidedKind)
   /-- One kind's meaning, from `explain <kind>`, or every kind's, from `explain` alone. -/
-  | explain
+  | explainKind
   /-- The engine's version, which is the Gleam package's: `tazuna-engine` with no arguments prints it. -/
-  | version
+  | engineVersion
   /-- A measure of the run is within the model's budget for it. A measure depends on the spec, the model, `--only`,
   the engine and the Z3 build, never on the machine, the schedule or the cache. A run prints one Budget line per budget it
   measures, before its `Target.final` lines, and none when it is left unfinished. -/
@@ -205,7 +205,7 @@ inductive Tazuna.Kind : Type
   /-- The run's `--timeout` passed, or a solver ran past the wall-clock safety net of ten minutes per question, before
   every target was done: the lines before this one are the ones a run without either prints for the finished targets.
   Which targets finish depends on the machine; what a printed line says does not. -/
-  | unfinished
+  | runUnfinished
   /-- A target's verdict as the run leaves it. A command ends with one such line per target a stage it ran judged or
   explore took, after every other line, and none for a target `--only` kept only some lines of or the run left
   unfinished. It repeats the verdict of the last stage that judged the target: for a target a fault breaks, `prove`'s
@@ -214,7 +214,7 @@ inductive Tazuna.Kind : Type
   commute place's lines and every input kind's encoding come to together, with none from `prove` where another commute
   target's line has a counterexample, as the theorem behind it rests on every place; any other is its stage's line's
   kind. -/
-  | final
+  | targetFinal
 
 namespace Tazuna
 
@@ -337,17 +337,17 @@ def name : Kind → String
   | search k => "Search." ++ k.name
   | explore k => "Explore." ++ k.name
   | undecided k => "Undecided." ++ k.name
-  | explain => "Explain.kind"
-  | version => "Engine.version"
+  | explainKind => "Explain.kind"
+  | engineVersion => "Engine.version"
   | budgetWithin => "Budget.within"
   | budgetOver => "Budget.over"
-  | unfinished => "Run.unfinished"
-  | final => "Target.final"
+  | runUnfinished => "Run.unfinished"
+  | targetFinal => "Target.final"
 
 def all : List Kind :=
   InternalKind.all.map internal ++ UsageKind.all.map usage ++ Restricted.all.map restricted ++ Ir.Illegal.all.map illegal ++ [checkPassed] ++ FaultKind.all.map fault ++ TestKind.all.map test ++
     [verifyPassed, verifyDiffers, traceInvalid] ++ ProveKind.all.map prove ++
-    SearchKind.all.map search ++ ExploreKind.all.map explore ++ UndecidedKind.all.map undecided ++ [explain, version, budgetWithin, budgetOver, unfinished, final]
+    SearchKind.all.map search ++ ExploreKind.all.map explore ++ UndecidedKind.all.map undecided ++ [explainKind, engineVersion, budgetWithin, budgetOver, runUnfinished, targetFinal]
 
 theorem mem_all (k : Kind) : k ∈ all := by
   cases k with
@@ -371,7 +371,7 @@ def e2e : Kind → Bool
   | internal .convert | internal .engine => false
   | internal .invalidIr | usage _ | illegal _ | checkPassed | fault _ | test _ | verifyPassed | verifyDiffers | traceInvalid | prove _
   | search _ | explore _ | undecided .unknown | undecided .limit
-  | explain | version | budgetWithin | budgetOver | unfinished | final => true
+  | explainKind | engineVersion | budgetWithin | budgetOver | runUnfinished | targetFinal => true
 
 /-- The outcome a line of the kind gives its command; the command exits with its worst line's (`Exit.max`). -/
 def exit : Kind → Exit
@@ -380,7 +380,7 @@ def exit : Kind → Exit
   | restricted _ | illegal _ | fault _ | verifyDiffers | traceInvalid => .violation
   | test .passed | test .written => .ok
   | test .changed | test .badStep => .violation
-  | checkPassed | verifyPassed | explain | version => .ok
+  | checkPassed | verifyPassed | explainKind | engineVersion => .ok
   | prove .proved | prove .withinBounds | prove .notViolated | prove .unreachable | prove .unreachableWithinBounds => .ok
   | prove .violated => .violation
   | prove .unproved => .undecided
@@ -393,8 +393,8 @@ def exit : Kind → Exit
   | undecided _ => .undecided
   | budgetWithin => .ok
   | budgetOver => .violation
-  | unfinished => .unfinished
-  | final => .ok
+  | runUnfinished => .unfinished
+  | targetFinal => .ok
 
 end Kind
 

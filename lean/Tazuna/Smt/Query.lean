@@ -1,7 +1,7 @@
 import Tazuna.Smt.Admit
 
 /-! The query step: a listed caller's input passes `accepts`, then `resolve` answers at the context, and the state
-stays. `query_encode` proves T2 and the exactness of the condition together. -/
+stays. `query_encode` proves `step_encode` and the exactness of the condition together. -/
 
 namespace Tazuna.Smt
 
@@ -138,7 +138,7 @@ def queryFits (S : Ty → Nat) {v : ServiceV} (s : State v) (q : QueryV v.record
       (Step.broken (q.accepts.fn (input, ())) = [] →
         q.resolve.appFits S (Step.queryContext s s.records (Step.outside caller) input, ()))
 
-/-- A query step's condition is exact and gives T2: where the codes' condition holds, the condition holds exactly
+/-- A query step's condition is exact and gives `step_encode`: where the codes' condition holds, the condition holds exactly
 when what the step applies fits (`queryFits`), and wherever it holds the outcome terms denote the step's outcome and
 the state stays. -/
 theorem query_encode {v : ServiceV} (s : State v) (i : Fin v.queries.length) (caller : v.caller.den0)

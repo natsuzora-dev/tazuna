@@ -350,7 +350,7 @@ def searchStage (cm : CheckedModel) (name dir : String) (opts : Options) (runSto
       writeTrace dir job.file tr
       verdicts := verdicts.push (job.service, job.target, .search .reached)
       printLine (.search .reached) (common ++ [("file", Json.str job.file), ("steps", Lean.toJson d)])
-    -- T6b (`reachCert_sound`): no run of at most `k` inputs, within the bounds, shows the target at any step.
+    -- `reachCert_sound`: no run of at most `k` inputs, within the bounds, shows the target at any step.
     | .reach (.noModel k) =>
       unwriteTrace dir job.file
       verdicts := verdicts.push (job.service, job.target, .search .unreached)

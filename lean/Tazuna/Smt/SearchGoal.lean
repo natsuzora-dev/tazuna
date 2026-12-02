@@ -1,12 +1,12 @@
 import Tazuna.Smt.UnrollCover
-import Tazuna.Semantics.GenTarget
+import Tazuna.Semantics.BehaviorTarget
 
-/-! search's goal on an unrolled run: the last step shows a class of out line the target aims at (`genGoal`). An
+/-! search's goal on an unrolled run: the last step shows a class of out line the target aims at (`searchGoal`). An
 answer's class is read off the step's terms: a command's admission, `decide` and `ensures`, a query's admission, and
 the rules a request breaks, by their literal names. An event's class is read off the
 event slots of the step's end and a request's off its news slots (`Finished` relates them to the events applied and
 the requests written), where the step reaches its end. With
-`runs_covered` this gives T6b (`generate_unreached`): steps with no model have no run of that many valid inputs,
+`runs_covered` this gives `searchGoal_unreached` (behind `reachCert_sound`): steps with no model have no run of that many valid inputs,
 each of the kind its step fixes, within the slots and faulting nowhere, whose last step shows the target's class. -/
 
 namespace Tazuna.Smt
@@ -74,7 +74,7 @@ def requestHitT (L : Layout) (v : ServiceV) (news : List PendingSlot) (e n : Str
   anyT ((news.map PendingSlot.slot).map fun sl => andT sl.1 (shapeIsT L v e n sl.2[1]))
 
 section
-variable (L : Layout) (T : List TypeDecl) {v : ServiceV} (g : OutClass)
+variable (L : Layout) (T : List TypeDecl) {v : ServiceV} (g : BehaviorTarget)
 
 /-- Where a step of the kind answers in a class the target aims at, by the kind's terms: a command's or query's answer;
 other kinds give no answer line. -/
@@ -115,7 +115,7 @@ def kindHitT {n : Nat} (inp : SymInput v (shapes v) n) (out : StepOut v inp.step
   | _ => answerHitT L T g inp out
 
 /-- search's goal: the kind the last step takes answers in a class the target aims at. -/
-def genGoal {n : Nat} (sts : List (UnrollStep v n)) : Term :=
+def searchGoal {n : Nat} (sts : List (UnrollStep v n)) : Term :=
   match sts.getLast? with
   | some st => st.takenT fun k => kindHitT L T g k.1 k.2.out
   | none => ff
@@ -169,15 +169,15 @@ theorem invalidT_holds {callerOk : Term} {rules : List (String × Term)} (hc : H
   (holds_andT _ _).2 ⟨hc, (brokenT_of_mem hr).2⟩
 
 /-- Whether the step's answer is in a class the target aims at. -/
-def AnswerHits (T : List TypeDecl) (v : ServiceV) (g : OutClass) (x : Input v) (r : Result v) : Prop :=
+def AnswerHits (T : List TypeDecl) (v : ServiceV) (g : BehaviorTarget) (x : Input v) (r : Result v) : Prop :=
   ∃ c ∈ answerClasses T v x r.outcome, g = c
 
 /-- Whether the step shows a class of out line the target aims at: its answer, an event it applies, a request it
 sends. -/
-def Hits (T : List TypeDecl) (v : ServiceV) (g : OutClass) (x : Input v) (r : Result v) : Prop :=
+def Hits (T : List TypeDecl) (v : ServiceV) (g : BehaviorTarget) (x : Input v) (r : Result v) : Prop :=
   ∃ c ∈ classes T v x r, g = c
 
-theorem hits_answer {g : OutClass} (hev : ∀ V, g ≠ .event V) (hrq : ∀ e n, g ≠ .request e n)
+theorem hits_answer {g : BehaviorTarget} (hev : ∀ V, g ≠ .event V) (hrq : ∀ e n, g ≠ .request e n)
     {x : Input v} {r : Result v} : Hits T v g x r ↔ AnswerHits T v g x r := by
   simp only [Hits, AnswerHits, classes, List.mem_append, List.mem_map]
   refine ⟨fun ⟨c, hc, hcov⟩ => ?_, fun ⟨c, hc, hcov⟩ => ⟨c, .inl (.inl hc), hcov⟩⟩
@@ -225,7 +225,7 @@ theorem finished_outcome {shs : List (PendingShape v.event)} {fo : FinishOut v} 
 
 /-- Where a kind's terms say what the step's result is and the step does not fault, the kind's hit term holds when the
 answer is in a class the target aims at. -/
-theorem answerHitT_holds {g : OutClass} {n : Nat} {hc : v.caller.isData = true}
+theorem answerHitT_holds {g : BehaviorTarget} {n : Nat} {hc : v.caller.isData = true}
     {inp : SymInput v (shapes v) n} {out : StepOut v inp.stepKind} {s : State v} {x : Input v}
     (hx : inp.decode M L hc = some x) (hrel : out.Rel M L T (shapes v) s x (step T v s x))
     (hno : ∀ f, (step T v s x).outcome ≠ .fault f) (hhit : AnswerHits T v g x (step T v s x)) :
@@ -567,7 +567,7 @@ theorem requestHitT_holds {news : List PendingSlot} {effs : List (Requester × E
 
 /-- Where a kind's terms say what the step's result is and the step does not fault, the kind's hit term holds when
 the step shows a class the target aims at. -/
-theorem kindHitT_holds {g : OutClass} {n : Nat}
+theorem kindHitT_holds {g : BehaviorTarget} {n : Nat}
     {hc : v.caller.isData = true} {inp : SymInput v (shapes v) n} {out : StepOut v inp.stepKind} {s : State v} {x : Input v}
     (hx : inp.decode M L hc = some x) (hrel : out.Rel M L T (shapes v) s x (step T v s x))
     (hno : ∀ f, (step T v s x).outcome ≠ .fault f) (hhit : Hits T v g x (step T v s x)) :
@@ -613,15 +613,15 @@ theorem unrollRun_last {M : Model} {hc : v.caller.isData = true} {n : Nat} (x : 
     | nil => cases ys <;> exact h.elim
     | cons a l => simpa [List.getLast?_cons_cons] using hl
 
-/-- T6b: where search's script for the target on the steps `fs` (each fixing an input kind or not) has no input kind
+/-- For `reachCert_sound`, at one cube: where search's script for the target on the steps `fs` (each fixing an input kind or not) has no input kind
 refused and no model, no run from the initial state of one input per step, each of the kind its step fixes, that fit
 the slots and are valid, whose steps stay within the slots and take place, answers at its last step in a class the
 target aims at. With no step fixed this is depth `fs.length` (`noModel_cubes` gathers the fixed ones). -/
-theorem generate_unreached (chk : Checked P T v) (senv : ServiceEnv L v (shapes v)) (hL : SortedLayout L)
-    {g : OutClass} {fs : List (Option (PickKind v))} {B : UnrollBase v senv.nT}
+theorem searchGoal_unreached (chk : Checked P T v) (senv : ServiceEnv L v (shapes v)) (hL : SortedLayout L)
+    {g : BehaviorTarget} {fs : List (Option (PickKind v))} {B : UnrollBase v senv.nT}
     (hB : unrollBase L T P v senv fs = .ok B) (hnr : B.refused = [])
     (hun : ∀ M : Model, (∀ n (h : n < B.tys.length), VarSorted L B.tys[n] (M.vars n)) → LayoutSorted L B.tys M →
-      ∃ a ∈ (B.withGoal (genGoal L T g B.steps)).script.asserts, ¬ Holds M a)
+      ∃ a ∈ (B.withGoal (searchGoal L T g B.steps)).script.asserts, ¬ Holds M a)
     {ys : List (Input v)} {x : Input v} (hpk : PicksFit fs (ys ++ [x]))
     (hin : RunIn L T P v chk.callerData (Step.State.init v) (ys ++ [x]))
     (has : ∀ a ∈ Step.Assumption.ofRuns, a.Holds T (Step.State.init v) (ys ++ [x])) :
@@ -631,7 +631,7 @@ theorem generate_unreached (chk : Checked P T v) (senv : ServiceEnv L v (shapes 
   obtain ⟨a, ha, hna⟩ := hun M hM hsel
   refine hna (((B.holds_withGoal _).2 ⟨hA, ?_⟩) a ha)
   obtain ⟨st, hlast, ⟨k, hk, hdec, hrel⟩, hno, -⟩ := unrollRun_last x ys _ _ hrun
-  simp only [genGoal, hlast]
+  simp only [searchGoal, hlast]
   exact (holds_takenT _ _).2 ⟨k, hk, kindHitT_holds hdec hrel (Outcome.taken_fault hno) hhit⟩
 
 end

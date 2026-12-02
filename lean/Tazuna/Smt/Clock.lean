@@ -292,7 +292,7 @@ end
 section
 variable {L : Layout} {T : List TypeDecl} {M : Model} {v : ServiceV}
 
-/-- T2 for a round's start slots: where each machine fires at most one instance, the pending slots hold, where
+/-- `step_encode` for a round's start slots: where each machine fires at most one instance, the pending slots hold, where
 flagged, the requests they start at the ids from `n0`, the own slots the own commands and queries at the places from
 `q0`, and the count terms denote how many of each there are. -/
 theorem roundStarts_rel {P : List AnySite} (hP : SitesUnique P) {shs : List (PendingShape v.event)}

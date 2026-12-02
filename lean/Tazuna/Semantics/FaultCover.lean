@@ -222,7 +222,7 @@ theorem step_from (s : State v) (x : Input v) :
 
 end
 
-/-- T4's targets miss no rule where every rule is named by a literal (`faultTargets_cover` for a checked service). -/
+/-- The fault targets miss no rule where every rule is named by a literal (`faultTargets_cover` for a checked service). -/
 theorem faultTargets_literal (T : List TypeDecl) {v : ServiceV} (hl : v.literalRules = true) (s : State v)
     (x : Input v) (f : Fault) (hf : (step T v s x).outcome = .fault f) :
     ∀ a ∈ f.atoms, a ∈ faultTargetsOf v ∨ ∃ n, a = .effect n := by

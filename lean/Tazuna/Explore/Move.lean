@@ -691,8 +691,8 @@ theorem classes_rel {x x' : Input v} (hx : Input.Ren R x x') {r r' : Result v} (
     classes T v x r = classes T v x' r' := by
   obtain ⟨-, ho, hev, hout⟩ := hr
   unfold classes
-  rw [forall2_map_eq _ (fun ev => OutClass.event (variantOf T v.event ev)) (fun _ _ h => by rw [variantOf_rel h]) hev,
-    forall2_map_eq (fun o => OutClass.request o.external o.name) (fun o => OutClass.request o.external o.name)
+  rw [forall2_map_eq _ (fun ev => BehaviorTarget.event (variantOf T v.event ev)) (fun _ _ h => by rw [variantOf_rel h]) hev,
+    forall2_map_eq (fun o => BehaviorTarget.request o.external o.name) (fun o => BehaviorTarget.request o.external o.name)
       (fun _ _ h => by rw [h.2.1, h.2.2.1]) hout]
   congr 1
   revert ho

@@ -155,7 +155,7 @@ theorem faultVerdict_proved_lines {g : FaultTarget} {fits : Bool}
   obtain ⟨a, ha, q, hq', hn, e⟩ := questions_bound hq
   exact ⟨⟨gs, qs, hq, htg⟩, a, ha, .inl (e ▸ hreads.1 hbu q hq' hn)⟩
 
-/-- T4 behind a proved verdict: where `faultVerdict` reads `g` as proved from statuses that read the service's
+/-- Behind a proved verdict: where `faultVerdict` reads `g` as proved from statuses that read the service's
 questions, with `fits` the fit of every input and the initial state, no step of any run on valid inputs from an initial
 state whose invariants hold faults with a fault `g` covers (`proved_sound`). -/
 theorem faultVerdict_proved (chk : Checked P T v) (he : v.Equivariant)
@@ -168,7 +168,7 @@ theorem faultVerdict_proved (chk : Checked P T v) (he : v.Equivariant)
   simp only [Bool.and_eq_true] at hfits
   exact proved_sound chk he senv g f hf hinit hfits.2 hfits.1 hq is hvalid x
 
-/-- T4 behind a within-the-bounds verdict: where `faultVerdict` reads `g` as proved or within the bounds, no step of a
+/-- Behind a within-the-bounds verdict: where `faultVerdict` reads `g` as proved or within the bounds, no step of a
 run on valid inputs from an initial state whose invariants hold faults with a fault `g` covers, wherever the state it
 reached and the input fit the slots and the step stays within them (`fault_sound`). -/
 theorem faultVerdict_within (chk : Checked P T v) (he : v.Equivariant)

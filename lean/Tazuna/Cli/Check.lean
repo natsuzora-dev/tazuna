@@ -2,7 +2,7 @@ import Tazuna.Cli.Kind
 import Tazuna.Ir.Load
 import Tazuna.Semantics.Checked
 import Tazuna.Semantics.Equivariance
-import Tazuna.Semantics.GenTarget
+import Tazuna.Semantics.BehaviorTarget
 import Tazuna.Trace.Line
 
 /-! The `check` command: it loads the IR, evaluates the spec and reports each broken structure rule. Every other

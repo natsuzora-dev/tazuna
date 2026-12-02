@@ -133,7 +133,7 @@ theorem occupied_checks (m : MachineV r e) {inv : Code (Ty.fn [Ty.machineContext
   | [], _ :: _, _, _, h, _, _, _ | _ :: _, [], _, _, h, _, _, _ => h.elim
   | [], [], _ :: _, _, _, h, _, _ | _ :: _, _ :: _, [], _, _, h, _, _ => h.elim
 
-/-- T2 for machine invariants: wherever the condition holds, the names `instBroken` reads from the model are the
+/-- `step_encode` for machine invariants: wherever the condition holds, the names `instBroken` reads from the model are the
 broken invariants of the table's instances, in the order the step checks them. -/
 theorem instBroken_eq (m : MachineV r e) (hko : m.key.ordered T = true)
     {inv : Code (Ty.fn [Ty.machineContext r m.key m.state] Ty.rules)}

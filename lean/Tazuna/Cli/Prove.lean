@@ -115,7 +115,7 @@ inductive Item where
 question whether its step shows a class the target aims at (`showsAsk`), none where the code or the kind's terms rule
 it out. The question is built only when its family's job needs it, so a cached answer builds none. -/
 structure ShowsItem where
-  target : OutClass
+  target : BehaviorTarget
   asks : List (String × Thunk (Option TypedScript))
 
 /-- What `prove` asks of one service, and its targets. -/
@@ -397,7 +397,7 @@ def serviceItems (sv : CheckedService c) (only : String → Bool) : Except Strin
   -- Every theorem behind a step, commute, response or dead-target line starts its induction from the initial state's
   -- invariants (`hinit`), so where the initial state breaks one only the `init` lines are printed.
   let initHolds := (Step.invariants (Step.State.init v)).isEmpty
-  let mut shows : Option (List (OutClass × List (String × Thunk (Option TypedScript)))) :=
+  let mut shows : Option (List (BehaviorTarget × List (String × Thunk (Option TypedScript)))) :=
     if initHolds then some (goals.map (·, [])) else none
   for (⟨inp, hinp⟩, k) in (proveInputs v (shapes v) senv.nT b).attach.zipIdx do
     let step := LineStep.kind k (inp.text an)
@@ -665,7 +665,7 @@ def proveStage (cm : CheckedModel) (name : String) (opts : Options) (runStop : R
   let mut names : Std.HashSet (List String) := {}
   let mut questions : Array Job := #[]
   let mut placed : Array Placed := #[]
-  let mut deads : Array (String × OutClass × IO.Ref (Option (Except String Bool))) := #[]
+  let mut deads : Array (String × BehaviorTarget × IO.Ref (Option (Except String Bool))) := #[]
   for (s, sc) in scopes do
     for it in sc.shows do
       let mut asks := []
@@ -842,7 +842,7 @@ def proveStage (cm : CheckedModel) (name : String) (opts : Options) (runStop : R
     judged := judged ++ [(s, sc, proveds, reach, boundOpen)]
   -- A dead target is a fact, not a verdict: only where every kind's question is unsat (`unshown_sound` at any depth,
   -- else `unshown_within`); a model or no answer says nothing, and stops its family's questions.
-  let mut dead : List (String × OutClass × Leaves × Kind) := []
+  let mut dead : List (String × BehaviorTarget × Leaves × Kind) := []
   for (s, g, r) in deads do
     if cut.contains s then continue
     let isDead ← match ← r.get with
@@ -881,7 +881,7 @@ def finish (spec : SpecV) (runStop : RunStop) (unfinished : List (String × Targ
   unless unfinished.isEmpty do
     match ← runStop.stoppedBy with
     | some cause =>
-      printLine .unfinished [("cause", Json.str cause.name),
+      printLine .runUnfinished [("cause", Json.str cause.name),
         ("targets", Json.arr (unfinished.eraseDups.map fun (s, t) =>
           Json.mkObj [("service", Json.str s), targetField spec s t]).toArray)]
     | none => internal "the run left targets unfinished, but nothing stopped it"
@@ -918,7 +918,7 @@ def printFinals (spec : SpecV) (opts : Options) (p : Proven) (later : List (Stri
       if !opts.keeps (s ++ "/" ++ pr.target.text) || unfinished.contains (s, pr.target) then continue
       let mine := (later.filter fun (s', t, _) => s' == s && t == pr.target).map (·.2.2)
       if let some k := finalKind mine pr.verdict then
-        printLine .final [("service", Json.str s), targetField spec s pr.target, ("verdict", Json.str k.name)]
+        printLine .targetFinal [("service", Json.str s), targetField spec s pr.target, ("verdict", Json.str k.name)]
 
 structure ExploreSpent where
   states : Nat

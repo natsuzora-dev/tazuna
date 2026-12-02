@@ -590,7 +590,7 @@ def familyCheck (solver : Solver) : IO Bool := do
         | a => IO.println s!"smt-check: {name} family's {part} is not sat: {repr a}"; ok := false
     return ok
 
-/-- Each expression case's value, read back from the solver and decoded (T3), is `==` to what `eval` computes. -/
+/-- Each expression case's value, read back from the solver and decoded (`decode_run`), is `==` to what `eval` computes. -/
 def exprCheck (solver : Solver) : IO Bool := do
   let mut ok := true
   for (slots, list) in [((bagsAndTables 3 : Ty → Nat), cases), ((bagsAndTables 3 : Ty → Nat), listCases),

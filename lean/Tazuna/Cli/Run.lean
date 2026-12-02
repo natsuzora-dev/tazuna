@@ -7,7 +7,7 @@ import Tazuna.Cli.TargetFile
 import Tazuna.Smt.Reached
 import Tazuna.Smt.Boundary
 import Tazuna.Trace.ReplayOk
-import Tazuna.Smt.GenGoal
+import Tazuna.Smt.SearchGoal
 import Tazuna.Trace.Verify
 
 /-! What prove, explore and search share: their options, the solver pool, the lines of an encoding gap and of a
@@ -350,7 +350,7 @@ def _root_.Tazuna.Ir.FaultTarget.text : FaultTarget → String
   | .cascade => "cascade bound"
   | .effect c => "effect " ++ c ++ " accepted"
 
-def _root_.Tazuna.Ir.OutClass.text : OutClass → String
+def _root_.Tazuna.Ir.BehaviorTarget.text : BehaviorTarget → String
   | .accepted c => c ++ " accepted"
   | .rejected c (some k) => c ++ " rejected " ++ k
   | .rejected c none => c ++ " rejected"
@@ -381,7 +381,7 @@ def _root_.Tazuna.Ir.FaultTarget.json : FaultTarget → Json
   | .cascade => .mkObj [("tag", .str "cascade")]
   | .effect c => .mkObj [("tag", .str "effect"), ("request", .str c)]
 
-def _root_.Tazuna.Ir.OutClass.json : OutClass → Json
+def _root_.Tazuna.Ir.BehaviorTarget.json : BehaviorTarget → Json
   | .accepted c => .mkObj [("tag", .str "accepted"), ("command", .str c)]
   | .rejected c k => .mkObj ([("tag", .str "rejected"), ("command", .str c)] ++ variantField k)
   | .invalidCaller q => .mkObj [("tag", .str "invalid"), ("request", .str q), ("cause", .str "callers")]
@@ -435,7 +435,7 @@ def Target.text : Target → String
   | .pair a b => a.text ++ " then " ++ b.text
 
 section
-variable (T : List TypeDecl) (v : ServiceV) (g : OutClass)
+variable (T : List TypeDecl) (v : ServiceV) (g : BehaviorTarget)
 
 /-- Whether the last step of the run on `xs` from the initial state shows a class the target aims at, by running the
 run in Lean. A written trace rests on this replay (`reach_trace`), not on the solver's model: `modelOf` reads
@@ -453,7 +453,7 @@ def reachTrace {P : List AnySite} (chk : Checked P T v) (xs : List (Input v)) :
   let tr ← foundTrace chk xs
   if lastHits T v g xs then .ok tr else .error "misses the target"
 
-/-- T6: a written trace reaches its target. Its lines read as the spec from the initial state at its first line's time,
+/-- A written trace reaches its target. Its lines read as the spec from the initial state at its first line's time,
 so verify replays them as passed unless it runs out of tries (`replayAt_iff`), and the last step of its run from the initial state shows a
 class the target aims at. -/
 theorem reach_trace {P : List AnySite} {chk : Checked P T v} (hv : v.Equivariant)

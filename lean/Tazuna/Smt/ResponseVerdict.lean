@@ -133,7 +133,7 @@ def KindAlone (L : Layout) (T : List TypeDecl) (P : List AnySite) (senv : Servic
     (inp : SymInput v (shapes v) senv.nT) (s : State v) (x : Input v) : Prop :=
   ∀ inp' ∈ proveInputs v (shapes v) senv.nT (stateWidth v), KindCovers L T P senv inp' s x → inp' = inp
 
-/-- T7 behind one input kind's within-the-bounds response line: where the kind's response target question is unsat,
+/-- Behind one input kind's within-the-bounds response line: where the kind's response target question is unsat,
 a step only its questions cover, from a state a run on valid inputs reaches from an initial state whose invariants
 hold, keeps what `ResponseV.Keeps` asks of one step, wherever the state is within the slots, the input fits them (or is
 an answer that names no request), the step fits them (or the kind's bound question is unsat) and the response's
@@ -155,7 +155,7 @@ theorem resp_line_within (chk : Checked P T v) (he : v.Equivariant) (senv : Serv
   state_keeps chk senv (fun inp' hm hc => halone inp' hm hc ▸ hq) hinv hsupp hheld hkeys hW hx
     (hfit.imp_right fun h inp' hm hc => halone inp' hm hc ▸ h) (hrf.imp_right fun h inp' hm hc => halone inp' hm hc ▸ h)
 
-/-- T7 behind one input kind's proved response line: where every input kind's bound question has no model and every
+/-- Behind one input kind's proved response line: where every input kind's bound question has no model and every
 input and the initial state fit the slots, every state a run on valid inputs reaches from an initial state whose
 invariants hold is within the slots (`run_within`); where the kind's response target question and response bound
 question are unsat too, a step only its questions cover, from such a state, keeps what `ResponseV.Keeps` asks of one
@@ -176,7 +176,7 @@ theorem resp_line_proved (chk : Checked P T v) (he : v.Equivariant) (senv : Serv
   exact ⟨hW, fun x halone => state_keeps chk senv (fun inp' hm hc => halone inp' hm hc ▸ hq) hinv hsupp hheld hkeys
     hW (inputs_fit chk hin hW x) (.inr fun inp' hm _ => hb inp' hm) (.inr fun inp' hm hc => halone inp' hm hc ▸ hrb)⟩
 
-/-- T7 behind a proved response (Target.final's proved): where `responseVerdict` reads the response as proved from
+/-- Behind a proved response (Target.final's proved): where `responseVerdict` reads the response as proved from
 statuses that read the service's questions, with `inputsFit` and `initFits` the fit it reads, no run on valid inputs
 from an initial state whose invariants hold violates the response, at any length (`response_holds`). -/
 theorem responseVerdict_proved (chk : Checked P T v) (he : v.Equivariant) {resp : ResponseV v.records v.event}
@@ -191,7 +191,7 @@ theorem responseVerdict_proved (chk : Checked P T v) (he : v.Equivariant) {resp 
   simp only [Bool.and_eq_true] at hfits
   exact response_holds chk he senv (responseVerdict_lines hr (.inl h)) hrb hb hinit hfits.2 hfits.1 xs hvalid
 
-/-- T7 behind a response within the bounds (Target.final's within the bounds): where `responseVerdict` reads the
+/-- Behind a response within the bounds (Target.final's within the bounds): where `responseVerdict` reads the
 response as proved or within the bounds from statuses that read the service's questions about it, no run on valid
 inputs from an initial state whose invariants hold violates the response, as long as every step of the run stays
 within the slots (`RespScope`, `response_scoped`). -/
