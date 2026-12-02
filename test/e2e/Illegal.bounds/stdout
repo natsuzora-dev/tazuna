@@ -1,2 +1,3 @@
-{"kind":"Illegal.bounds","message":"model model(): tasks: more than one bound names the table tasks"}
-{"kind":"Illegal.bounds","message":"model model(): tasks: a table_field reads no table field of the records"}
+{"kind":"Illegal.bounds","message":"model model(): tasks: more than one bound names the field tasks"}
+{"kind":"Illegal.bounds","message":"model model(): tasks: a bound's field function reads no field of the records"}
+{"kind":"Illegal.bounds","message":"model model(): tasks: machine_instances names elsewhere, which is no machine of the service"}

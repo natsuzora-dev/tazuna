@@ -295,6 +295,9 @@ def Prim.den : (p : Prim) → (args : List Ty) → p.ok args = true → (p.ty.in
   | .budgetUndecided, _, _ => fun (n, ()) => ⟨.undecided, n⟩
   | .bound, _, _ => fun (of, atMost, ()) => { of, atMost }
   | .tableField, args, _ => fun (field, ()) => .table ((Ty.param 1).inst args) ((Ty.param 2).inst args) field
+  | .bagField, args, _ => fun (field, ()) => .bag ((Ty.param 1).inst args) field
+  | .listField, args, _ => fun (field, ()) => .list ((Ty.param 1).inst args) field
+  | .machineInstances, args, _ => fun (m, ()) => .instances m.1.name ((Ty.param 2).inst args) ((Ty.param 3).inst args)
   | .response, _, _ => fun (name, after, then_, within, deadline, ()) => { name := name.1, after, then_, within, deadline }
   | .scenario, _, _ => fun (name, steps, ()) => { name := name.1, steps }
   | .stepCommand, args, h => let d := Prim.dataOf h rfl

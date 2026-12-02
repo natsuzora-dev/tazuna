@@ -1053,7 +1053,7 @@ def primCode (p : Prim) (args : List Ty) (h : p.ok args = true) : Except EncodeG
   | p@.externalCommandInput, _, _ | p@.externalQueryInput, _, _ | p@.ints, _, _ | p@.strings, _, _ | p@.dates, _, _ | p@.outsideIds, _, _
   | p@.budgetQuestions, _, _ | p@.budgetScriptBytes, _, _ | p@.budgetLargestScriptBytes, _, _
   | p@.budgetStates, _, _ | p@.budgetTransitions, _, _ | p@.budgetUndecided, _, _
-  | p@.bound, _, _ | p@.tableField, _, _ | p@.response, _, _ | p@.scenario, _, _ | p@.stepCommand, _, _ | p@.stepQuery, _, _ | p@.stepWait, _, _
+  | p@.bound, _, _ | p@.tableField, _, _ | p@.bagField, _, _ | p@.listField, _, _ | p@.machineInstances, _, _ | p@.response, _, _ | p@.scenario, _, _ | p@.stepCommand, _, _ | p@.stepQuery, _, _ | p@.stepWait, _, _
   | p@.stepTimer, _, _ | p@.stepAnswerCommand, _, _ | p@.stepAnswerQuery, _, _ | p@.stepEvent, _, _
   | p@.fromMachine, _, _ | p@.fromReaction, _, _ | p@.stepCommandThen, _, _
     => .error (.unencodable (.builtin p.sig.name))

@@ -1,8 +1,9 @@
 import tazuna.{type CommandContext}
+import tazuna/bag
 import tazuna/table.{type Table}
 
 pub type Records {
-  Records(tasks: Table(Int, String))
+  Records(tasks: Table(Int, String), log: List(String))
 }
 
 pub type Event {
@@ -33,7 +34,7 @@ fn add() -> tazuna.Command(Records, Event, Caller, String, tazuna.Never) {
 fn tasks(name: String) -> tazuna.Service(Records) {
   tazuna.service(
     name: name,
-    init: Records(tasks: table.new()),
+    init: Records(tasks: table.new(), log: []),
     apply: apply,
     subscribes: [],
     declares: [tazuna.declare_command(add())],
@@ -62,6 +63,11 @@ pub fn model() -> tazuna.Model {
           at_most: 1,
         ),
         tazuna.bound(of: tazuna.table_field(first_table), at_most: 1),
+        tazuna.bound(
+          of: tazuna.list_field(fn(r: Records) { r.log }),
+          at_most: 2,
+        ),
+        tazuna.bound(of: tazuna.machine_instances(elsewhere()), at_most: 1),
       ],
       steps: 5,
       explore: tazuna.explore(depth: 0, states: 1, waits: [], values: []),
@@ -76,6 +82,19 @@ fn task_table(records: Records) -> Table(Int, String) {
 /// Not written `fn(r) { r.field }`, so check cannot read which field it names.
 fn first_table(records: Records) -> Table(Int, String) {
   case records {
-    Records(tasks) -> tasks
+    Records(tasks, ..) -> tasks
   }
+}
+
+/// A machine of no service of the spec.
+fn elsewhere() -> tazuna.Machine(Records, Event, Int, Nil) {
+  tazuna.machine(
+    name: "elsewhere",
+    instances: fn(_r: Records) { bag.from_list([]) },
+    initial: Nil,
+    on: fn(_ctx, _event) { tazuna.Stay },
+    timers: tazuna.no_timers(),
+    effect: fn(_ctx) { [] },
+    invariants: fn(_ctx) { [] },
+  )
 }

@@ -122,7 +122,7 @@ inductive Prim where
   | model | scope | explore | values | commandInput | queryInput | sourceInput | externalCommandInput | externalQueryInput
   | ints | strings | dates | outsideIds
   | budgetQuestions | budgetScriptBytes | budgetLargestScriptBytes | budgetStates | budgetTransitions | budgetUndecided
-  | bound | tableField | response
+  | bound | tableField | bagField | listField | machineInstances | response
   | scenario | stepCommand | stepCommandThen | stepQuery | stepWait | stepTimer | stepAnswerCommand | stepAnswerQuery | stepEvent | fromMachine | fromReaction | fresh | outsideId
 deriving Repr, DecidableEq
 
@@ -454,6 +454,18 @@ def sig : Prim → PrimSig :=
     { name := "table_field", doc := "The table field of the records that the function reads, written `fn(r) { r.field }`.",
       tvars := ["records", "k", "v"], dataArgs := true,
       params := [p "field" (kept (.fn [a] (.table b (param 2))))], ret := .dsl .collection [a] }
+  | .bagField =>
+    { name := "bag_field", doc := "The bag field of the records that the function reads, written `fn(r) { r.field }`.",
+      tvars := ["records", "item"], dataArgs := true,
+      params := [p "field" (kept (.fn [a] (.bag b)))], ret := .dsl .collection [a] }
+  | .listField =>
+    { name := "list_field", doc := "The list field of the records that the function reads, written `fn(r) { r.field }`.",
+      tvars := ["records", "item"], dataArgs := true,
+      params := [p "field" (kept (.fn [a] (.list b)))], ret := .dsl .collection [a] }
+  | .machineInstances =>
+    { name := "machine_instances", doc := "The machine's table of instances, one per key its `instances` gives; check requires the scope's service to have the machine.",
+      tvars := ["records", "event", "key", "state"], dataArgs := true,
+      params := [p "machine" (.dsl .machine [a, b, param 2, param 3])], ret := .dsl .collection [a] }
   | .response =>
     { name := "response",
       doc := "After each event `trigger` satisfying `after`, an event satisfying `then(trigger, event)` within the duration `within`, the deadline included: an answer exactly `within` after the trigger is in time, one a millisecond later is not. A response that does not tie the two ignores `trigger`. `deadline` reads the deadline the records keep for a trigger while it waits for its answer, and none once it waits no more. An event satisfying `then` in the trigger's own step answers it, so a trigger its step answers needs no deadline, and a response always answered so can give none. prove checks each step against it: a trigger the step does not answer has a deadline within `within` after it, a waiting deadline ends or moves later only with its answer, and a clock line passes no waiting deadline. Together these hold the response on runs of any length.",
@@ -560,7 +572,7 @@ def module : Prim → DslModule
   | .declareExternalCommand | .declareExternalQuery | .requestCommand | .requestQuery | .sendCommand | .sendQuery
   | .subscribe | .model | .scope | .explore | .values | .commandInput | .queryInput | .sourceInput | .externalCommandInput
   | .externalQueryInput | .ints | .strings | .dates | .outsideIds | .budgetQuestions
-  | .budgetScriptBytes | .budgetLargestScriptBytes | .budgetStates | .budgetTransitions | .budgetUndecided | .bound | .tableField | .response | .scenario
+  | .budgetScriptBytes | .budgetLargestScriptBytes | .budgetStates | .budgetTransitions | .budgetUndecided | .bound | .tableField | .bagField | .listField | .machineInstances | .response | .scenario
   | .stepCommand | .stepQuery | .stepWait | .stepTimer | .stepAnswerCommand | .stepAnswerQuery | .stepEvent
   | .fromMachine | .fromReaction | .fresh | .outsideId | .stepCommandThen => .tazuna
 

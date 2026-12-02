@@ -250,14 +250,21 @@ structure SubscriptionV (e : Ty) extends SubscriptionDecl e where
   a subscription with none (`Illegal.unknownSource`). -/
   source : Option String
 
-/-- A collection of a service's state that a bound names: the table field of the records `field` reads. `field` is
-kept, so check reads which field its source projects (`CollectionV.reads`). -/
+/-- A collection of a service's state that a bound names: the table, bag or list field of the records `field` reads,
+or the table of instances of the machine named `machine`. `field` is kept, so check reads which field its source
+projects (`CollectionV.reads`). -/
 inductive CollectionV (r : Ty) where
   | table (key value : Ty) (field : Fun (Ty.fn [r] (.table key value)))
+  | bag (item : Ty) (field : Fun (Ty.fn [r] (.bag item)))
+  | list (item : Ty) (field : Fun (Ty.fn [r] (.list item)))
+  | instances (machine : String) (key state : Ty)
 
 /-- The collection's type. -/
 def CollectionV.ty {r : Ty} : CollectionV r → Ty
   | .table k w _ => .table k w
+  | .bag a _ => .bag a
+  | .list a _ => .list a
+  | .instances _ k s => .table k s
 
 /-- At most `atMost` items in the collection `of` at any time. -/
 structure BoundV (r : Ty) where

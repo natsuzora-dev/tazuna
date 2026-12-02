@@ -83,7 +83,7 @@ pub type Budget
 /// At most how many items one collection of a service's state holds at any time.
 pub type Bound(records)
 
-/// A collection of a service's state that a bound names: a table field of the records.
+/// A collection of a service's state that a bound names: a table, bag or list field of the records, or a machine's table of instances.
 pub type Collection(records)
 
 /// After one event, another within a time, by a deadline the records keep.
@@ -530,6 +530,23 @@ pub fn bound(
 
 /// The table field of the records that the function reads, written `fn(r) { r.field }`.
 pub fn table_field(_field: fn(records) -> Table(k, v)) -> Collection(records) {
+  panic as "tazuna's built-ins run only in the engine"
+}
+
+/// The bag field of the records that the function reads, written `fn(r) { r.field }`.
+pub fn bag_field(_field: fn(records) -> Bag(item)) -> Collection(records) {
+  panic as "tazuna's built-ins run only in the engine"
+}
+
+/// The list field of the records that the function reads, written `fn(r) { r.field }`.
+pub fn list_field(_field: fn(records) -> List(item)) -> Collection(records) {
+  panic as "tazuna's built-ins run only in the engine"
+}
+
+/// The machine's table of instances, one per key its `instances` gives; check requires the scope's service to have the machine.
+pub fn machine_instances(
+  _machine: Machine(records, event, key, state),
+) -> Collection(records) {
   panic as "tazuna's built-ins run only in the engine"
 }
 

@@ -18,8 +18,9 @@ inductive Illegal where
   | owner
   /-- A subscription names a source that no service or external lists with that name and event type. -/
   | unknownSource
-  /-- In a model's scope, two `bound`s name one collection, or a `table_field`'s function is not written
-  `fn(r) { r.field }` for a table field of the service's records. -/
+  /-- In a model's scope, two `bound`s name one collection, a `table_field`'s, `bag_field`'s or `list_field`'s function
+  is not written `fn(r) { r.field }` for a field of the service's records, or `machine_instances` names a machine the
+  service does not have. -/
   | bounds
   /-- A type that crosses the wire holds a function or a fresh-id source. -/
   | wireType
@@ -247,14 +248,12 @@ end
 
 -- Table labels for messages: a field without a label is named by its position.
 set_option linter.tazuna.silentDefault false in
-/-- The labels of a records type's table fields, per variant in order. A table whose key or value type has no value
-never holds an entry, so it is left out. -/
-def tableFields (T : List TypeDecl) : Ty → List String
+/-- The labels of a records type's table, bag and list fields, per variant in order. -/
+def collectionFields (T : List TypeDecl) : Ty → List String
   | .adt i _ vs =>
     let decl := variantsAt T i
     vs.zipIdx.flatMap fun (fs, vi) => fs.zipIdx.filterMap fun (f, fi) => match f with
-      | .table kt vt => if (Ty.default? kt).isSome && (Ty.default? vt).isSome then
-          some (((decl[vi]?.bind (·.fields[fi]?)).bind (·.label)).getD s!"{fi}") else none
+      | .table .. | .bag _ | .list _ => some (((decl[vi]?.bind (·.fields[fi]?)).bind (·.label)).getD s!"{fi}")
       | _ => none
   | _ => []
 
@@ -287,7 +286,13 @@ def Defs.projections : {G : List Ty} → Defs G → List (Option String)
 /-- The field of the records a bound's collection is: its function's source, which must be a field projection, as a
 handle's name must be a literal (`Illegal.handleName`), so the field is known without running the function. -/
 def CollectionV.reads {r : Ty} : CollectionV r → Option String
-  | .table _ _ f => f.source.body.projection? f.source.defs.projections
+  | .table _ _ f | .bag _ f | .list _ f => f.source.body.projection? f.source.defs.projections
+  | .instances .. => none
+
+/-- The collection as messages name it: its field, where its function reads one, or its machine. -/
+def CollectionV.text {r : Ty} : CollectionV r → Option String
+  | .instances m _ _ => some s!"the instances of {m}"
+  | c => c.reads.map (s!"the field {·}")
 
 /-- A command, query, external command or external query handle the program makes: its name when the program writes it
 as a string literal, and its types. -/
@@ -852,7 +857,7 @@ def ModelV.leasts (m : ModelV) : List Least :=
     m.scopes.flatMap fun sc =>
     let row (name : String) (value least : Int) : Least := ⟨sc.service, name, value, least, false⟩
     [row "collections_at_most" sc.collectionsAtMost 0, row "steps" sc.steps 1] ++
-      sc.bounds.map (fun c => row (match c.of.reads with
+      sc.bounds.map (fun c => row (match c.of.text with
         | some t => s!"bound of {t} at_most"
         | none => "bound at_most") c.atMost 0) ++
       let ex (name : String) (value least : Int) (ms : Bool) : Least := ⟨s!"{sc.service}, explore", name, value, least, ms⟩
@@ -863,7 +868,7 @@ def ModelV.leasts (m : ModelV) : List Least :=
         | _ => none
 
 /-- Every broken rule of the model's own, whose user types are `T`: its scopes against the services of `spec`, each bound
-of a table field of the service's records and at most one per field, and no number below its least value. -/
+of a collection field or machine of the service and at most one per collection, and no number below its least value. -/
 def ModelV.illegal (T : List TypeDecl) (spec : SpecV) (m : ModelV) : List Finding :=
   let services := spec.services.map (·.name)
   let limit := Least.findings m.leasts ++ (duplicates (m.budgets.map (·.measure.dslName))).map fun n =>
@@ -883,12 +888,15 @@ def ModelV.illegal (T : List TypeDecl) (spec : SpecV) (m : ModelV) : List Findin
         (sc.values.flatMap fun vs => (duplicates (vs.domains.map (·.leaf.name))).map fun t =>
           (Finding.of .model s!"{v.name}: the values of the {vs.text v} try {t}s more than once"))
       let b := sc.boundsOf v
-      let tables := tableFields T v.records
-      let reads := b.bounds.map fun c => c.of.reads.filter tables.contains
-      let boundFindings := (duplicates (reads.filterMap id)).map (fun t =>
-          Finding.of .bounds s!"{v.name}: more than one bound names the table {t}") ++
-        ((reads.filter (·.isNone)).map fun _ =>
-          (Finding.of .bounds s!"{v.name}: a table_field reads no table field of the records"))
+      let fields := collectionFields T v.records
+      let named := b.bounds.map fun c => match c.of with
+        | .instances m _ _ => if v.machines.any (·.name == m) then c.of.text else none
+        | _ => if (c.of.reads.filter fields.contains).isSome then c.of.text else none
+      let boundFindings := (duplicates (named.filterMap id)).map (fun t =>
+          Finding.of .bounds s!"{v.name}: more than one bound names {t}") ++
+        ((b.bounds.zip named).filterMap fun (c, n) => if n.isSome then none else some (match c.of with
+          | .instances m _ _ => Finding.of .bounds s!"{v.name}: machine_instances names {m}, which is no machine of the service"
+          | _ => Finding.of .bounds s!"{v.name}: a bound's field function reads no field of the records"))
       records ++ values ++ boundFindings
     | _ => [(Finding.of .model s!"{v.name} has more than one scope")]
   limit ++ unknown ++ perService

@@ -91,7 +91,8 @@ abbrev ServiceV.Reach (v : ServiceV) : Prop := ServiceOf.Reach P (·.toSubscript
 
 /-- The function a bound's collection reads it with is a record of `P`. -/
 def CollectionV.Reach {r : Ty} : CollectionV r → Prop
-  | .table _ _ f => f.asSite ∈ P
+  | .table _ _ f | .bag _ f | .list _ f => f.asSite ∈ P
+  | .instances .. => True
 
 def Ty.listItems {t : Ty} (xs : (Ty.list t).den) : List t.den := xs
 def Ty.bagItems {t : Ty} (xs : (Ty.bag t).den) : List t.den := xs
@@ -383,7 +384,7 @@ theorem Prim.reach (p : Prim) (args : List Ty) (h : p.ok args = true) : Reach P 
   case bound =>
     rintro ⟨c, atMost, ⟨⟩⟩ ⟨hc, -⟩
     exact hc
-  case tableField =>
+  case tableField | bagField | listField =>
     rintro ⟨f, ⟨⟩⟩ ⟨hf, -⟩
     exact hf
   case scope =>

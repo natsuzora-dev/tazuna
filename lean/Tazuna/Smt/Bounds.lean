@@ -33,45 +33,56 @@ theorem SlotSource.max_fst (a b : Nat × SlotSource) : (SlotSource.max a b).1 = 
 section
 variable {r : Ty}
 
-/-- The function that reads a bound's collection off the records. -/
-def _root_.Tazuna.Ir.CollectionV.fn : CollectionV r → AnyClosure
-  | .table _ _ f => f.any
+/-- The function that reads a bound's collection off the records: none for a machine's table of instances. -/
+def _root_.Tazuna.Ir.CollectionV.fn? : CollectionV r → Option AnyClosure
+  | .table _ _ f => some f.any
+  | .bag _ f => some f.any
+  | .list _ f => some f.any
+  | .instances .. => none
 
 /-- Whether a bound bounds collections of type `t`. -/
 def _root_.Tazuna.Ir.BoundV.bounds (c : BoundV r) (t : Ty) : Bool := (Ty.same c.of.ty t).isSome
 
-/-- The slots of each bag and table type with the bound they come from: a table type the largest `at_most` among its
-bounds, and a bag, or a table no bound covers, `collections_at_most`. Literals can give a collection more
-(`listSlots`). -/
+/-- The slots the written bounds give collections of type `t`, with the bound they come from: the largest of
+`collections_at_most` and every `at_most` of a bound of that type, so every collection of the type fits whether a
+bound names it or not. -/
+def writtenSlots (b : BoundsV r) (t : Ty) : Nat × SlotSource :=
+  b.bounds.foldl (fun m c => if c.bounds t then SlotSource.max (c.atMostNat, .bounds) m else m)
+    (b.collectionsAtMostNat, .collectionsAtMost)
+
+/-- The slots of each bag and table type (`writtenSlots`). Literals can give a collection more (`stepSlots`). -/
 def boundSlots (b : BoundsV r) : Ty → Nat × SlotSource
-  | .table k v => match b.bounds.filter (·.bounds (.table k v)) with
-    | [] => (b.collectionsAtMostNat, .collectionsAtMost)
-    | cs => (cs.foldl (fun m c => max m c.atMostNat) 0, .bounds)
-  | .bag _ => (b.collectionsAtMostNat, .collectionsAtMost)
+  | .table k v => writtenSlots b (.table k v)
+  | .bag a => writtenSlots b (.bag a)
   | _ => (0, .collectionsAtMost)
 
 end
 
-theorem foldl_max_ge {α : Type} (g : α → Nat) : (xs : List α) → (m : Nat) →
-    m ≤ xs.foldl (fun m c => max m (g c)) m ∧ ∀ c ∈ xs, g c ≤ xs.foldl (fun m c => max m (g c)) m
-  | [], m => ⟨Nat.le_refl m, by simp⟩
-  | c :: xs, m => by
-    obtain ⟨h1, h2⟩ := foldl_max_ge g xs (max m (g c))
-    refine ⟨Nat.le_trans (Nat.le_max_left _ _) h1, ?_⟩
-    intro c' hc'
-    rcases List.mem_cons.1 hc' with rfl | hc'
-    · exact Nat.le_trans (Nat.le_max_right _ _) h1
-    · exact h2 c' hc'
+theorem writtenSlots_ge {r : Ty} (t : Ty) : (cs : List (BoundV r)) → (m : Nat × SlotSource) →
+    m.1 ≤ (cs.foldl (fun m c => if c.bounds t then SlotSource.max (c.atMostNat, .bounds) m else m) m).1 ∧
+      ∀ c ∈ cs, c.bounds t = true →
+        c.atMostNat ≤ (cs.foldl (fun m c => if c.bounds t then SlotSource.max (c.atMostNat, .bounds) m else m) m).1
+  | [], m => ⟨Nat.le_refl _, by simp⟩
+  | c :: cs, m => by
+    simp only [List.foldl_cons]
+    by_cases hc : c.bounds t = true
+    · simp only [hc, ↓reduceIte]
+      obtain ⟨h1, h2⟩ := writtenSlots_ge t cs (SlotSource.max (c.atMostNat, .bounds) m)
+      rw [SlotSource.max_fst] at h1
+      refine ⟨by omega, fun c' hc' ht => ?_⟩
+      rcases List.mem_cons.1 hc' with rfl | hc'
+      · simp only at h1; omega
+      · exact h2 c' hc' ht
+    · simp only [hc]
+      obtain ⟨h1, h2⟩ := writtenSlots_ge t cs m
+      refine ⟨h1, fun c' hc' ht => ?_⟩
+      rcases List.mem_cons.1 hc' with rfl | hc'
+      · exact absurd ht hc
+      · exact h2 c' hc' ht
 
-/-- Every table a bound covers fits its type's slots. -/
+/-- Every bound fits the slots its collection's type gets from the written bounds. -/
 theorem atMost_le_slots {r : Ty} (b : BoundsV r) (c : BoundV r) (hc : c ∈ b.bounds) :
-    c.atMostNat ≤ (boundSlots b c.of.ty).1 := by
-  obtain ⟨⟨k, w, f⟩, n⟩ := c
-  have hm : ⟨.table k w f, n⟩ ∈ b.bounds.filter (·.bounds (.table k w)) :=
-    List.mem_filter.2 ⟨hc, by simp [BoundV.bounds, CollectionV.ty, Ty_same_self]⟩
-  simp only [boundSlots, CollectionV.ty]
-  split
-  · rename_i h; rw [h] at hm; nomatch hm
-  · exact (foldl_max_ge (fun c : BoundV r => c.atMostNat) _ 0).2 _ hm
+    c.atMostNat ≤ (writtenSlots b c.of.ty).1 :=
+  (writtenSlots_ge c.of.ty b.bounds _).2 c hc (by simp [BoundV.bounds, Ty_same_self])
 
 end Tazuna.Smt
