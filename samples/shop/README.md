@@ -97,7 +97,7 @@ Orders stops at its cap of 20,000 states during depth 5, since every payment dea
 `explore` reaches every class of output and writes one trace for each to `inputs/`.
 For example, `inputs/payments/event RefundDone.jsonl` charges an order, receives its cancellation after the gateway took the money, and refunds it.
 It also writes a run for each pair of input kinds to `inputs/<service>/pairs/`.
-`event orders.order OrderCancelled then answer payment gateway.charge Ok` cancels an order while its charge is at the gateway, and then the gateway takes the money.
+`inputs/payments/pairs/event orders.order OrderCancelled then answer payment+gateway.charge Ok.jsonl` cancels an order while its charge is at the gateway, and then the gateway takes the money.
 
 Some pairs read `Explore.pairUnreached`, each for a reason in the spec or the model.
 Inventory and payments hold no instant, so a clock line never changes their state, and a pair's first input must change it.

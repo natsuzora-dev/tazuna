@@ -32,7 +32,7 @@ A command or query of the service's own waits in a queue and runs as one more in
 ## Lean alone gives a spec its meaning
 
 You write a spec in Gleam.
-The launcher converts its modules to an IR, and the Lean engine gives the IR its meaning. It runs the IR for `test`, `verify`, `explore` and `search`, and encodes it as SMT-LIB for `prove` and `search`.
+The launcher converts its modules to an IR, and the Lean engine gives the IR its meaning. It runs the IR for every command that judges a spec, and encodes it as SMT-LIB for `prove` and `search`.
 Trust flows one way, from Gleam to the IR to Lean to the solver.
 Gleam never runs a spec, so no second interpreter can disagree with the definitions the theorems are about.
 
@@ -81,7 +81,7 @@ A spec cannot write an instant, only move and compare one, so moving every insta
 No real scheduler fires a timer at its deadline, so a machine with timers says how late they fire, and `firing` has no default.
 `tazuna.late_by_at_most` bounds the delay, as Lamport's "Real Time is Really Simple" bounds `now` and UPPAAL bounds a location with an invariant.
 `tazuna.no_bound` says nothing of when a timer fires, so a promise that needs the timer by some time is violated.
-The bound is part of what the spec means. `prove`, `explore` and `search` judge only runs that keep it, and `verify` reads a log that breaks it as a difference.
+The bound is part of what the spec means.
 So a response that a timer answers promises its deadline plus the bound, as the todo sample promises 61 minutes for a reminder due after one hour.
 
 A response says that after each event `trigger`, an answering event comes within `within`.
@@ -105,13 +105,14 @@ A model's value set lists only what no rule says, such as a SKU, and each explor
 - An undecided line says why it has no verdict, such as the solver's reason or the limit a search hit.
 - No counterexample within the bounds is a success, `Prove.withinBounds`, as Alloy reports no counterexample within its scope. Otherwise every spec with a growing table would fail.
 - `explore` and `search` say unreached, never unreachable, of what they did not reach.
-- A step that breaks a target from a state where every invariant holds is `Prove.unproved`, not a violation, since no run may reach that state. Only the initial state or a run from it is a violation, as TLC reports one only with a behavior and Dafny says "might not hold" of a failed one-step proof.
 
 ## A counterexample is a decision about the spec
 
 `prove` checks an invariant by induction.
 It checks that the invariant holds in the initial state, and that each step keeps it from any state within the bounds where every invariant holds.
-Such a state may be one no run reaches, so a `Prove.unproved` line is one of two things:
+Such a state may be one no run reaches, so a step that breaks a target from it is `Prove.unproved`, not a violation.
+Only the initial state or a run from it is a violation, as TLC reports one only with a behavior and Dafny says "might not hold" of a failed one-step proof.
+A `Prove.unproved` line is one of two things:
 
 - A real bug. Fix the behavior.
 - A state no run reaches. State the fact that rules it out as another invariant.
@@ -125,4 +126,4 @@ Gleam's types say what they can: a `Machine` carries its key and state types and
 `check` turns what Gleam's types cannot say into `Illegal.*` lines.
 
 tazuna applies the same rule to itself.
-Every kind of output line is a constructor of one Lean type, `explain` covers every kind, and each kind has one end-to-end test.
+Every kind of output line is a constructor of one Lean type, `explain` covers every kind, and each kind an input can reach has an end-to-end test, or a unit test where the converter reports it.

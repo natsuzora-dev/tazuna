@@ -36,7 +36,7 @@ gleam run -m tazuna -- check my_spec
 
 On its first run, the launcher fetches the engine and z3 for your platform from the GitHub release of its version.
 It refuses a file whose SHA-256 differs from the one the package pins.
-Releases cover macOS and Linux on x64 and arm64, and Windows on x64.
+Releases cover macOS and Linux on x64 and arm64, and Windows on x64 when the release's Windows engine gives the same search answers as its Linux one; otherwise that release leaves Windows out.
 
 ## Learn tazuna
 

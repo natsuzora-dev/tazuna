@@ -134,10 +134,7 @@ Three assumptions appear in `assumes`, in these words:
 - `no step before the last faults or is refused`
 
 The first leaves ids from outside the service unrestricted.
-Every line that judges steps or runs of a service also prints, for each of its machines with timers, how late that machine fires them.
-The bound is part of what the spec means, and the line names it because the verdict holds only for an implementation that keeps it, which `verify` checks.
-
-Moving every instant of a state and of an input by one amount moves every instant of the step's result by the same amount and changes nothing else, so no outcome depends on where time starts.
+Every line that judges steps or runs of a service also prints, for each of its machines with timers, how late that machine fires them, because the verdict holds only for an implementation that keeps that bound, which `verify` checks.
 
 ## Trusted base
 
