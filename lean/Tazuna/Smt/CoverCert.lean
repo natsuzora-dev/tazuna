@@ -110,24 +110,27 @@ abbrev CubeFn (v : ServiceV) (n : Nat) := UnrollBase v n → List (PickKind v) �
 section
 variable {L : Layout} {T : List TypeDecl} {P : List AnySite} {v : ServiceV} {senv : ServiceEnv L v (shapes v)}
 
-/-- What the checker reads of the cube `ps` of a depth `d`: some goal or none, as its question has one; nothing where
-its runs are missing or fail, or its encoding has a gap. -/
+/-- What the checker reads of a cube: it is missing (its runs are missing or fail, or its encoding has a gap), needs no
+question, or asks the question with goal `q`. -/
+inductive CubeLeaf where
+  | missing
+  | settled
+  | asks (q : Term)
+
+/-- What the checker reads of the cube `ps` of a depth `d`. -/
 def cubeLeaf (cube : CubeFn v senv.nT) (base : DepthBases L T P v senv) (d : Nat)
-    (ps : List (PickKind v)) : Option (Option Term) :=
-  (base (d - ps.length)).bind fun Bj =>
+    (ps : List (PickKind v)) : CubeLeaf :=
+  match base (d - ps.length) with
+  | none => .missing
+  | some Bj =>
     match cube Bj.1 ps with
-    | some (.ok C) => if C.gaps.isEmpty then some C.goal else none
-    | _ => none
-
-/-- Whether a cube the checker reads needs no question. -/
-def leafSettled : Option (Option Term) → Bool
-  | some none => true
-  | _ => false
-
-/-- Whether a cube the checker reads asks a question. -/
-def leafAsked : Option (Option Term) → Bool
-  | some (some _) => true
-  | _ => false
+    | some (.ok C) =>
+      if C.gaps.isEmpty then
+        match C.goal with
+        | none => .settled
+        | some q => .asks q
+      else .missing
+    | _ => .missing
 
 /-- Whether a depth `d`'s tree checks: its run exists, and the tree settles the cube that fixes no step, where a cube
 whose last pick is `dead` needs no question. -/
@@ -135,8 +138,8 @@ def depthOk (cube : CubeFn v senv.nT) (dead : PickKind v → Bool) (base : Depth
     (c : CoverCert) : Bool :=
   match base d with
   | some _ =>
-    c.check v d (fun ps => ps.getLast?.any dead || leafSettled (cubeLeaf cube base d ps))
-      (fun ps => leafAsked (cubeLeaf cube base d ps)) []
+    c.check v d (fun ps => ps.getLast?.any dead || cubeLeaf cube base d ps matches .settled)
+      (fun ps => cubeLeaf cube base d ps matches .asks _) []
   | none => false
 
 /-- Whether the trees of the depths `d`, `d + 1`, ... check. -/
@@ -164,43 +167,40 @@ theorem depthOk_cover {Leaf : List (PickKind v) → Prop} {Dead : PickKind v →
   split at hok
   case h_2 => cases hok
   rename_i Bd hBd
-  have hread : ∀ ps g, cubeLeaf cube base d ps = some g → ∃ Bj C, base (d - ps.length) = some Bj ∧
-      cube Bj.1 ps = some (.ok C) ∧ C.gaps = [] ∧ C.goal = g := by
-    intro ps g h
-    simp only [cubeLeaf, Option.bind_eq_some_iff] at h
-    obtain ⟨Bj, hBj, h⟩ := h
-    split at h
-    · rename_i C hC
-      split at h
-      · rename_i hr
-        cases h
-        exact ⟨Bj, C, hBj, hC, List.isEmpty_iff.1 hr, rfl⟩
-      · cases h
-    · cases h
+  have hread : ∀ ps l, cubeLeaf cube base d ps = l → l ≠ .missing → ∃ Bj C, base (d - ps.length) = some Bj ∧
+      cube Bj.1 ps = some (.ok C) ∧ C.gaps = [] ∧ (match C.goal with
+        | none => .settled
+        | some q => .asks q) = l := by
+    intro ps l h hl
+    subst h
+    unfold cubeLeaf at hl ⊢
+    split at hl
+    · exact absurd rfl hl
+    · rename_i Bj hBj
+      split at hl
+      · rename_i C hC
+        split at hl
+        · rename_i hr
+          refine ⟨Bj, C, hBj, hC, List.isEmpty_iff.1 hr, ?_⟩
+          simp only [hr, ite_true]
+        · exact absurd rfl hl
+      · exact absurd rfl hl
   refine CoverCert.cover (Answered := CubeAnswered cube base d) (fun ps hl hs => ?_) (fun ps hl ha hu => ?_) c []
     hok hans
   · rcases Bool.or_eq_true _ _ ▸ hs with hd | hs
     · obtain ⟨k, hk, hd⟩ := (Option.any_eq_true _ _).1 hd
       exact .dead hk (hdead k hd)
-    · cases hg : cubeLeaf cube base d ps with
-      | none => rw [hg] at hs; cases hs
-      | some g =>
-        rw [hg] at hs
-        cases g with
-        | some _ => cases hs
-        | none =>
-          obtain ⟨Bj, C, hBj, hC, hr, hgoal⟩ := hread ps none hg
-          exact .leaf hl (hleaf ps Bj Bd C hl hBj hBd hC hr (.inl hgoal))
-  · cases hg : cubeLeaf cube base d ps with
-    | none => rw [hg] at ha; cases ha
-    | some g =>
-      rw [hg] at ha
-      cases g with
-      | none => cases ha
-      | some q =>
-        obtain ⟨Bj, C, hBj, hC, hr, hgoal⟩ := hread ps (some q) hg
-        exact .leaf hl (hleaf ps Bj Bd C hl hBj hBd hC hr
-          (.inr ⟨q, hgoal, hu Bj Bd C q hBj hBd hC hgoal⟩))
+    · obtain ⟨Bj, C, hBj, hC, hr, hg⟩ := hread ps _ rfl (by intro h; rw [h] at hs; cases hs)
+      rw [← hg] at hs
+      cases hgoal : C.goal with
+      | some _ => rw [hgoal] at hs; cases hs
+      | none => exact .leaf hl (hleaf ps Bj Bd C hl hBj hBd hC hr (.inl hgoal))
+  · obtain ⟨Bj, C, hBj, hC, hr, hg⟩ := hread ps _ rfl (by intro h; rw [h] at ha; cases ha)
+    rw [← hg] at ha
+    cases hgoal : C.goal with
+    | none => rw [hgoal] at ha; cases ha
+    | some q =>
+      exact .leaf hl (hleaf ps Bj Bd C hl hBj hBd hC hr (.inr ⟨q, hgoal, hu Bj Bd C q hBj hBd hC hgoal⟩))
 
 /-- Trees that check cover their depths `d`, `d + 1`, ..., one depth each, from the solver's unsat answers. -/
 theorem certOk_cover {Leaf : Nat → List (PickKind v) → Prop} {Dead : PickKind v → Prop} {cube : CubeFn v senv.nT}
