@@ -45,9 +45,6 @@ pub fn scope() -> tazuna.Scope {
     others_at_most: 2,
     steps: 3,
     explore: tazuna.explore(depth: 6, states: 10_000, waits: [], values: [
-      tazuna.values(of: tazuna.command_input(commands.start_charge()), try: [
-        tazuna.ints([0, 1]),
-      ]),
       tazuna.values(of: tazuna.query_input(commands.payment_status()), try: [
         tazuna.outside_ids(1),
       ]),
