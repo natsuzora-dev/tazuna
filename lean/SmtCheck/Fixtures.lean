@@ -35,7 +35,7 @@ types and literals of program code the case writes as terms rather than as the s
 def svcLayout (v : ServiceV) (slots : Nat) (tys : List Ty := []) (lits : List (Ty × Nat) := []) : Layout :=
   let b : BoundsV v.records := ⟨slots, [], 1⟩
   let K := Layout.kindsOf v
-  Layout.addTys (stepCount v b (reachLits v ++ lits) (reachCaps v)) K ((stepTys v ++ reachTys v b ++ tys ++ useTys v K).filter Ty.sortable)
+  Layout.addTys (stepSlots v b (reachLits v ++ lits) (reachCaps v)) K ((stepTys v ++ reachTys v b ++ tys ++ useTys v K).filter Ty.sortable)
 
 /-- The type of every node of a site's source. -/
 def siteTys {Γ : List Ty} {t : Ty} (s : DataSite Γ t) : List Ty := Γ ++ Tazuna.Smt.Expr.tys s.body

@@ -8,9 +8,9 @@ import Tazuna.Smt.Bounds
 by hand. Its kinds of effect are the request shapes the pending table already uses (`requestShapes`, so the two
 cannot drift) and, for own commands and queries, each send's handle with its `on_answer` site; its datatypes are
 those of every expression type of the code the service runs (`scopeFuns`, and the globals and kept functions that code
-reaches) and of the step's own types; a table type gets the slots its bound gives (`boundSlots`), a bag `collections_at_most`, and
-every collection at least the longest literal of the service's code that writes its items and the longest value of it
-the code captured, each count with the bound it comes from (`stepSlots`). Another service's code adds nothing, so a service's scripts and lines are the same
+reaches) and of the step's own types; a bag or table type gets the slots its bounds give (`boundSlots`), and every
+collection at least the longest literal of the service's code that writes its items and the longest value of it the
+code captured (`stepSlots`). Another service's code adds nothing, so a service's scripts and lines are the same
 whatever else the spec holds. The order puts each datatype after the ones its fields use, as SMT-LIB's declarations
 need. `ofService_has` proves every one of those types has its datatypes, so the step environment is found
 (`stepEnv_ofService`). -/
@@ -194,33 +194,27 @@ def heldTys (v : ServiceV) : List Ty :=
 def _root_.Tazuna.Ir.ServiceV.holds (v : ServiceV) (t : Ty) : Bool :=
   (Ty.collectionsOf (heldTys v)).any fun u => (Ty.same u t).isSome
 
-/-- The slots of a type with the bound they come from: its bound's (`bounds` where a bound covers the table, else
-`collections_at_most`); a list a held value can hold (`heldTys`) `collections_at_most`, any other list none; for a machine's
-instance table at least its instances bag's (`boundSlots`, or a longer literal or captured bag of the keys), as it holds an
-instance per key of the bag; and at least the longest literal that writes its items and the longest value of it a
-function captured (`caps`). A records table of the same type shares its datatype. -/
-def stepSlots (v : ServiceV) (b : BoundsV v.records) (lits caps : List (Ty × Nat)) (t : Ty) : Nat × SlotSource :=
-  let written (t : Ty) : Nat × SlotSource :=
-    SlotSource.max (longestLit lits t, .longestLiteral) (longestCap caps t, .longestCapture)
-  let bound : Nat × SlotSource := match t with
+/-- The slots of a type: its bounds' (`boundSlots`); a list a held value can hold (`heldTys`) or a bound names the
+written bounds', any other list none; for a machine's instance table at least its instances bag's (`boundSlots`, or a
+longer literal or captured bag of the keys), as it holds an instance per key of the bag; and at least the longest
+literal that writes its items and the longest value of it a function captured (`caps`). A records table of the same
+type shares its datatype. -/
+def stepSlots (v : ServiceV) (b : BoundsV v.records) (lits caps : List (Ty × Nat)) (t : Ty) : Nat :=
+  let written (t : Ty) : Nat := max (longestLit lits t) (longestCap caps t)
+  let bound : Nat := match t with
     | .table k w =>
       let own := boundSlots b (.table k w)
       if v.machines.any (fun m => (Ty.same m.table (.table k w)).isSome) then
-        SlotSource.max (SlotSource.max own (boundSlots b (.bag k))) (written (.bag k))
+        max (max own (boundSlots b (.bag k))) (written (.bag k))
       else own
-    | .list a =>
-      if v.holds (.list a) || b.bounds.any (·.bounds (.list a)) then writtenSlots b (.list a) else (0, .longestLiteral)
+    | .list a => if v.holds (.list a) || b.bounds.any (·.bounds (.list a)) then writtenSlots b (.list a) else 0
     | t => boundSlots b t
-  SlotSource.max bound (written t)
-
-/-- The slot count of each type in the service's layout (`stepSlots`). -/
-abbrev stepCount (v : ServiceV) (b : BoundsV v.records) (lits caps : List (Ty × Nat)) (t : Ty) : Nat :=
-  (stepSlots v b lits caps t).1
+  max bound (written t)
 
 /-- The layout of the service's scripts within the bounds `b`: the datatypes of the types with sorts, and the written
 bounds. -/
 def Layout.ofService (v : ServiceV) (b : BoundsV v.records) : Layout :=
-  Layout.addTys (stepCount v b (reachLits v) (reachCaps v)) { Layout.kindsOf v with written := b.written }
+  Layout.addTys (stepSlots v b (reachLits v) (reachCaps v)) { Layout.kindsOf v with written := b.written }
     ((stepTys v ++ reachTys v b ++ useTys v (Layout.kindsOf v)).filter Ty.sortable)
 
 theorem hasWiths_mem {L : Layout} {D : Dsl → List Ty → Prop} : {ts : List Ty} → Layout.HasWiths L D ts →
@@ -335,33 +329,33 @@ theorem count_of_slotted {S : Ty → Nat} {K L : Layout} (h : Slotted S K L) {t 
   subst hu
   exact h.1 _ (List.fst_mem_of_mem_zipIdx (List.mem_of_find?_eq_some hfind))
 
-theorem stepCount_plain (v : ServiceV) (b : BoundsV v.records) (lits caps : List (Ty × Nat)) {t : Ty}
-    (ht : ∀ k w, t ≠ .table k w) (hl : ∀ a, t ≠ .list a) (hb : ∀ a, t ≠ .bag a) : stepCount v b lits caps t = 0 := by
+theorem stepSlots_plain (v : ServiceV) (b : BoundsV v.records) (lits caps : List (Ty × Nat)) {t : Ty}
+    (ht : ∀ k w, t ≠ .table k w) (hl : ∀ a, t ≠ .list a) (hb : ∀ a, t ≠ .bag a) : stepSlots v b lits caps t = 0 := by
   cases t with
   | table k w => exact absurd rfl (ht k w)
   | list a => exact absurd rfl (hl a)
   | bag a => exact absurd rfl (hb a)
   | _ => rfl
 
-/-- A type the service's layout holds gets the slots of `stepCount`. -/
+/-- A type the service's layout holds gets its `stepSlots`. -/
 theorem ofService_count (v : ServiceV) (b : BoundsV v.records) {t : Ty}
     (hf : ((Layout.ofService v b).find? t).isSome = true) :
     (Layout.ofService v b).count t =
-      Layout.effectSlots (stepCount v b (reachLits v) (reachCaps v)) (Layout.kindsOf v) t := by
-  have hS : NoSlots (Layout.effectSlots (stepCount v b (reachLits v) (reachCaps v))
+      Layout.effectSlots (stepSlots v b (reachLits v) (reachCaps v)) (Layout.kindsOf v) t := by
+  have hS : NoSlots (Layout.effectSlots (stepSlots v b (reachLits v) (reachCaps v))
       { Layout.kindsOf v with written := b.written }) := by
     intro t hb hl ht
     cases t with
     | bag u => exact absurd rfl (hb u)
     | list u => exact absurd rfl (hl u)
     | table k w => exact absurd rfl (ht k w)
-    | _ => simp [Layout.effectSlots, stepCount_plain v b (reachLits v) (reachCaps v) ht hl hb]
+    | _ => simp [Layout.effectSlots, stepSlots_plain v b (reachLits v) (reachCaps v) ht hl hb]
   exact count_of_slotted (slotted_addTys hS (And.intro (fun p hp => nomatch hp) ⟨rfl, rfl⟩) _) hf
 
 /-- A type has at least the slots of the longest value of it a function captured. -/
-theorem stepCount_cap_ge (v : ServiceV) (b : BoundsV v.records) (lits caps : List (Ty × Nat)) (t : Ty) :
-    longestCap caps t ≤ stepCount v b lits caps t := by
-  simp only [stepCount, stepSlots, SlotSource.max_fst]; omega
+theorem stepSlots_cap_ge (v : ServiceV) (b : BoundsV v.records) (lits caps : List (Ty × Nat)) (t : Ty) :
+    longestCap caps t ≤ stepSlots v b lits caps t := by
+  simp only [stepSlots]; omega
 
 /-- Each data collection type the service's layout holds has at least the slots of the longest value of it a function
 captured. -/
@@ -372,29 +366,29 @@ theorem caps_le_ofService (v : ServiceV) (b : BoundsV v.records) (u : Ty) (hd : 
   unfold Layout.effectSlots
   split
   · simp [Ty.isData] at hd
-  · exact stepCount_cap_ge v b _ _ u
+  · exact stepSlots_cap_ge v b _ _ u
 
-theorem stepCount_table_ge (v : ServiceV) (b : BoundsV v.records) (lits caps : List (Ty × Nat)) (k w : Ty) :
-    (boundSlots b (.table k w)).1 ≤ stepCount v b lits caps (.table k w) := by
-  simp only [stepCount, stepSlots, SlotSource.max_fst]; split <;> (try simp only [SlotSource.max_fst]) <;> omega
+theorem stepSlots_table_ge (v : ServiceV) (b : BoundsV v.records) (lits caps : List (Ty × Nat)) (k w : Ty) :
+    boundSlots b (.table k w) ≤ stepSlots v b lits caps (.table k w) := by
+  simp only [stepSlots]; split <;> omega
 
 /-- A machine's instance table has at least the slots of its instances bag. -/
-theorem stepCount_instances (v : ServiceV) (b : BoundsV v.records) (lits caps : List (Ty × Nat)) {k w : Ty}
+theorem stepSlots_instances (v : ServiceV) (b : BoundsV v.records) (lits caps : List (Ty × Nat)) {k w : Ty}
     (h : v.machines.any (fun m => (Ty.same m.table (.table k w)).isSome) = true) :
-    stepCount v b lits caps (.bag k) ≤ stepCount v b lits caps (.table k w) := by
-  simp only [stepCount, stepSlots, h, ↓reduceIte, SlotSource.max_fst, boundSlots, Ty.itemList, longestLit]
+    stepSlots v b lits caps (.bag k) ≤ stepSlots v b lits caps (.table k w) := by
+  simp only [stepSlots, h, ↓reduceIte, boundSlots, Ty.itemList, longestLit]
   omega
 
 /-- Every bound fits the slots its collection's type gets in the service's layout (`stepSlots`), so asserting the
 bounds of a state loses no state within them. -/
 theorem atMost_le_count (v : ServiceV) (b : BoundsV v.records) (lits caps : List (Ty × Nat)) {c : BoundV v.records}
-    (hc : c ∈ b.bounds) : c.atMostNat ≤ stepCount v b lits caps c.of.ty := by
+    (hc : c ∈ b.bounds) : c.atMostNat ≤ stepSlots v b lits caps c.of.ty := by
   refine Nat.le_trans (atMost_le_slots b c hc) ?_
   have hany : b.bounds.any (·.bounds c.of.ty) = true := List.any_eq_true.2 ⟨c, hc, by simp [BoundV.bounds, Ty_same_self]⟩
   rcases hty : c.of with ⟨k, w, f⟩ | ⟨a, f⟩ | ⟨a, f⟩ | ⟨m, k, w⟩ <;> rw [hty] at hany <;> simp only [CollectionV.ty] at hany ⊢
-  · exact stepCount_table_ge v b _ _ k w
-  · simp only [stepCount, stepSlots, SlotSource.max_fst, boundSlots]; omega
-  · simp only [stepCount, stepSlots, hany, Bool.or_true, ↓reduceIte, SlotSource.max_fst]; omega
-  · exact stepCount_table_ge v b _ _ k w
+  · exact stepSlots_table_ge v b _ _ k w
+  · simp only [stepSlots, boundSlots]; omega
+  · simp only [stepSlots, hany, Bool.or_true, ↓reduceIte]; omega
+  · exact stepSlots_table_ge v b _ _ k w
 
 end Tazuna.Smt

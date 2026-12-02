@@ -151,7 +151,7 @@ theorem kindsOf_fields (v : ServiceV) :
 theorem allSorted_ofService (v : ServiceV) {bnd : BoundsV v.records} : Layout.AllSorted (Layout.kindsOf v) (Layout.ofService v bnd) :=
   by
   obtain ⟨hK, hO⟩ := kindsOf_fields v
-  exact Layout.allSorted_addTys (stepCount v bnd (reachLits v) (reachCaps v))
+  exact Layout.allSorted_addTys (stepSlots v bnd (reachLits v) (reachCaps v))
     { Layout.kindsOf v with written := bnd.written } ⟨(fun _ h => nomatch h), rfl, rfl⟩ (fun e fs hfs => by
       simp only [Layout.effectFields, Layout.effectsOf, Layout.ownsOf, List.mem_append, List.mem_map,
         List.mem_filter] at hfs

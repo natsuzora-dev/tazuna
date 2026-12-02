@@ -863,7 +863,7 @@ theorem avail_stepTy {t : Ty} (ht : t ∈ stepTys v) : Avail (Layout.ofService v
 theorem got_of_avail {L : Layout} {t : Ty} (h : Avail L t) (hs : t.sorted = true) : Got L t := ⟨h hs, hs⟩
 
 theorem count_ofService {t : Ty} {x : Nat × Nat} (h : (Layout.ofService v bnd).find? t = some x) :
-    x.2 = Layout.effectSlots (stepCount v bnd (reachLits v) (reachCaps v)) (Layout.kindsOf v) t := by
+    x.2 = Layout.effectSlots (stepSlots v bnd (reachLits v) (reachCaps v)) (Layout.kindsOf v) t := by
   have := ofService_count v bnd (t := t) (by simp [h])
   simpa [Layout.count, h] using this
 
@@ -913,7 +913,7 @@ theorem machineGot_ofService {m : MachineV v.records v.event} (hm : m ∈ v.mach
   have hany : v.machines.any (fun m' => (Ty.same m'.table m.table).isSome) = true :=
     List.any_eq_true.2 ⟨m, hm, Ty_same_self _⟩
   simp only [Layout.effectSlots, MachineV.table]
-  exact stepCount_instances v bnd (reachLits v) (reachCaps v) hany
+  exact stepSlots_instances v bnd (reachLits v) (reachCaps v) hany
 
 end
 
