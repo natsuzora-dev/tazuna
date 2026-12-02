@@ -268,7 +268,7 @@ def exploreStage (cm : CheckedModel) (name dir : String) (opts : Options) (runSt
     states := states + cov.levels.sum
     transitions := transitions + cov.transitions
     let scope := exploreScope name c.T v tries cov (timeUses v)
-    let common (t : Target) := [("service", Json.str v.name), ("target", t.json)]
+    let common (t : Target) := [("service", Json.str v.name), targetField c.spec v.name t]
     let chk := c.checked v sv.mem
     let assumes (texts : List String) := ("assumes", Json.arr ((texts ++ v.firingTexts).map Json.str).toArray)
     printLine (.explore .covered) [("service", Json.str v.name), ("scope", Json.mkObj scope),
@@ -332,7 +332,7 @@ def explore (root dir path : String) (opts : Options) : Cmd Unit := do
   if opts.only.isNone then clearTraces dir
   let some e ← exploreStage cm name dir opts runStop p false | return
   printBudgets name cm.model tally (some e.spent) (p.unfinished ++ e.unfinished)
-  printFinals opts p e.verdicts (p.unfinished ++ e.unfinished)
-  finish runStop (p.unfinished ++ e.unfinished)
+  printFinals cm.checked.spec opts p e.verdicts (p.unfinished ++ e.unfinished)
+  finish cm.checked.spec runStop (p.unfinished ++ e.unfinished)
 
 end Tazuna.Cli

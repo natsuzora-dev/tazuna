@@ -49,10 +49,10 @@ The response therefore promises 61 minutes, not an hour.
 To see why, set `within` to `time_to_remind()` and let `deadline` return `Some(open.remind_at)`.
 The two clock lines then read `Prove.unproved`, since a clock line may move time past the hour while the reminder still waits.
 
-The run ends with one `Target.final` line per target:
+The run ends with one `Target.final` line per target. A response's target carries the time it was checked against, `within`, in milliseconds:
 
 ```json
-{"kind":"Target.final","service":"todo","target":{"response":"an added task is reminded or done in time","tag":"response"},"verdict":"Prove.withinBounds"}
+{"kind":"Target.final","service":"todo","target":{"response":"an added task is reminded or done in time","tag":"response","within":3660000},"verdict":"Prove.withinBounds"}
 ```
 
 ## Test the scenario

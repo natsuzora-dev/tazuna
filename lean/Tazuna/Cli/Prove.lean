@@ -511,14 +511,14 @@ past (none: the bound question was unsat), every bound of the service, and the r
 did not read unsat. A bound question prints no line of its own: it decides whether its kind's target lines say proved
 or within the bounds, and a response's whether its lines do. A commute line says within every bound of the service:
 `run_lines` holds where every order of the cascade stays within the slots, which no question proves. -/
-def lineOf (m : RunModel) (unproved : List Target) (past : LineStep → Option (List Json)) (whole : List Json)
+def lineOf (spec : SpecV) (m : RunModel) (unproved : List Target) (past : LineStep → Option (List Json)) (whole : List Json)
     (respLeft : Target → Bool) (widened : List (Target × List OwnName)) (firing : List String) :
     Report → Option (Kind × List (String × Json))
   | .unsat s .init (some g) =>
-    some (.prove .notViolated, [("service", Json.str s), ("target", g.json), ("step", Json.str LineStep.init.text),
+    some (.prove .notViolated, [("service", Json.str s), targetField spec s g, ("step", Json.str LineStep.init.text),
       assumes .init g])
   | .unsat s step (some g) =>
-    let common := [("service", Json.str s), ("target", g.json), ("step", Json.str step.text), assumes step g] ++
+    let common := [("service", Json.str s), targetField spec s g, ("step", Json.str step.text), assumes step g] ++
       widenedField g
     let bounds := match g with
       | .commute .. => some whole
@@ -533,10 +533,10 @@ def lineOf (m : RunModel) (unproved : List Target) (past : LineStep → Option (
     let kind : ProveKind := match step with
       | .init => .violated
       | _ => .unproved
-    some (.prove kind, [("service", Json.str s), ("target", g.json), ("step", Json.str step.text)] ++ fields ++
+    some (.prove kind, [("service", Json.str s), targetField spec s g, ("step", Json.str step.text)] ++ fields ++
       [assumes step g] ++ widenedField g)
   | .undecided k s step g fields =>
-    some (k, m.undecided k ([("service", Json.str s)] ++ (g.map fun g => ("target", g.json)).toList ++
+    some (k, m.undecided k ([("service", Json.str s)] ++ (g.map (targetField spec s)).toList ++
       [("step", Json.str step.text)] ++ fields ++ g.toList.flatMap widenedField))
 where
   /-- A commute line's own kinds that stand for any handle or site of their type, where it has any. -/
@@ -834,7 +834,7 @@ def proveStage (cm : CheckedModel) (name : String) (opts : Options) (runStop : R
     -- Kinds of one content share their names, so pairs of them can give one line more than once; it prints once.
     let mut printed : Std.HashSet String := {}
     for r in rs do
-      if let some (kind, fields) := lineOf rm unproved past sc.scope respLeft sc.widened sc.firing r then
+      if let some (kind, fields) := lineOf c.spec rm unproved past sc.scope respLeft sc.widened sc.firing r then
         let line := (Json.mkObj (("kind", Json.str kind.name) :: fields)).compress
         unless printed.contains line do
           printed := printed.insert line
@@ -854,7 +854,7 @@ def proveStage (cm : CheckedModel) (name : String) (opts : Options) (runStop : R
     -- Unknown whether the steps stay within the slots: the target is open, as where a question of its family has a
     -- model or no answer.
     if isDead && !boundOpen then
-      let fields := [("service", Json.str s), ("target", (Target.behavior g).json),
+      let fields := [("service", Json.str s), targetField c.spec s (.behavior g),
         ("assumes", Json.arr ((Step.Assumption.ofRuns.map (·.text) ++ sc.firing).map Json.str).toArray)]
       match reach false with
       | none =>
@@ -877,13 +877,13 @@ def proveStage (cm : CheckedModel) (name : String) (opts : Options) (runStop : R
 /-- Prints the run's `Run.unfinished` line where its deadline or the solver's safety net left targets, with which of
 the two stopped it, and ends a run that has one at once: a cut-off explore search is pure and cannot be stopped, a job
 waiting on a cut-off one never ends, and the deadline's timer sleeps on. -/
-def finish (runStop : RunStop) (unfinished : List (String × Target)) : Cmd Unit := do
+def finish (spec : SpecV) (runStop : RunStop) (unfinished : List (String × Target)) : Cmd Unit := do
   unless unfinished.isEmpty do
     match ← runStop.stoppedBy with
     | some cause =>
       printLine .unfinished [("cause", Json.str cause.name),
         ("targets", Json.arr (unfinished.eraseDups.map fun (s, t) =>
-          Json.mkObj [("service", Json.str s), ("target", t.json)]).toArray)]
+          Json.mkObj [("service", Json.str s), targetField spec s t]).toArray)]
     | none => internal "the run left targets unfinished, but nothing stopped it"
   if runStop.deadline.isSome || !unfinished.isEmpty then
     (← IO.getStdout).flush
@@ -911,14 +911,14 @@ theorem finalKind_inconclusive {later : List Kind} {k : Kind} (h : ∀ k' ∈ la
 /-- Prints a `Target.final` line for each target a stage of the run judged or explore took (`finalKind`), `later`
 holding the explore and search stages' lines in the order they printed them. A target `--only` kept only some lines
 of has no prove verdict, and an unfinished one gets none. -/
-def printFinals (opts : Options) (p : Proven) (later : List (String × Target × Kind))
+def printFinals (spec : SpecV) (opts : Options) (p : Proven) (later : List (String × Target × Kind))
     (unfinished : List (String × Target)) : Cmd Unit := do
   for (s, proveds) in p.services do
     for pr in proveds do
       if !opts.keeps (s ++ "/" ++ pr.target.text) || unfinished.contains (s, pr.target) then continue
       let mine := (later.filter fun (s', t, _) => s' == s && t == pr.target).map (·.2.2)
       if let some k := finalKind mine pr.verdict then
-        printLine .final [("service", Json.str s), ("target", pr.target.json), ("verdict", Json.str k.name)]
+        printLine .final [("service", Json.str s), targetField spec s pr.target, ("verdict", Json.str k.name)]
 
 structure ExploreSpent where
   states : Nat
@@ -955,7 +955,7 @@ def prove (root path : String) (opts : Options) : Cmd Unit := do
   let some (cm, name, runStop, tally) ← startRun root path opts | return
   let some p ← proveStage cm name opts runStop tally false | return
   printBudgets name cm.model tally none p.unfinished
-  printFinals opts p [] p.unfinished
-  finish runStop p.unfinished
+  printFinals cm.checked.spec opts p [] p.unfinished
+  finish cm.checked.spec runStop p.unfinished
 
 end Tazuna.Cli

@@ -334,7 +334,7 @@ def searchStage (cm : CheckedModel) (name dir : String) (opts : Options) (runSto
   let mut unfinished : Array (String × Target) := #[]
   let mut verdicts : Array (String × Target × Kind) := #[]
   for job in jobs do
-    let common := [("service", Json.str job.service), ("target", job.target.json)]
+    let common := [("service", Json.str job.service), targetField c.spec job.service job.target]
     let res ← match ← job.result.get with
       | none =>
         -- A target the run's deadline cut off has no file in a full run, and keeps whatever file it had with
@@ -385,7 +385,7 @@ def search (root dir path : String) (opts : Options) : Cmd Unit := do
   let some e ← exploreStage cm name dir opts runStop p true | return
   let some (u, found) ← searchStage cm name dir opts runStop tally p e | return
   printBudgets name cm.model tally (some e.spent) (p.unfinished ++ e.unfinished ++ u)
-  printFinals opts p (e.verdicts ++ found) (p.unfinished ++ e.unfinished ++ u)
-  finish runStop (p.unfinished ++ e.unfinished ++ u)
+  printFinals cm.checked.spec opts p (e.verdicts ++ found) (p.unfinished ++ e.unfinished ++ u)
+  finish cm.checked.spec runStop (p.unfinished ++ e.unfinished ++ u)
 
 end Tazuna.Cli

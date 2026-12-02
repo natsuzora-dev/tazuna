@@ -10,11 +10,11 @@
 {"assumes":["ids the service made are used only after they appeared on an out line"],"kind":"Prove.proved","service":"calendar","step":"command check","target":{"tag":"cascade"}}
 {"assumes":["ids the service made are used only after they appeared on an out line"],"kind":"Prove.proved","service":"calendar","step":"clock","target":{"tag":"cascade"}}
 {"assumes":[],"kind":"Prove.notViolated","service":"counter","step":"init","target":{"rule":"not negative","tag":"invariant"}}
-{"assumes":["ids the service made are used only after they appeared on an out line"],"kind":"Prove.proved","service":"counter","step":"command add","target":{"response":"an add shows its own amount","tag":"response"}}
+{"assumes":["ids the service made are used only after they appeared on an out line"],"kind":"Prove.proved","service":"counter","step":"command add","target":{"response":"an add shows its own amount","tag":"response","within":0}}
 {"assumes":["ids the service made are used only after they appeared on an out line"],"kind":"Prove.proved","service":"counter","step":"command add","target":{"rule":"not negative","tag":"invariant"}}
 {"assumes":["ids the service made are used only after they appeared on an out line"],"kind":"Prove.proved","service":"counter","step":"command add","target":{"command":"add","rule":"grows","tag":"ensures"}}
 {"assumes":["ids the service made are used only after they appeared on an out line"],"kind":"Prove.proved","service":"counter","step":"command add","target":{"tag":"cascade"}}
-{"assumes":["ids the service made are used only after they appeared on an out line"],"kind":"Prove.proved","service":"counter","step":"clock","target":{"response":"an add shows its own amount","tag":"response"}}
+{"assumes":["ids the service made are used only after they appeared on an out line"],"kind":"Prove.proved","service":"counter","step":"clock","target":{"response":"an add shows its own amount","tag":"response","within":0}}
 {"assumes":["ids the service made are used only after they appeared on an out line"],"kind":"Prove.proved","service":"counter","step":"clock","target":{"rule":"not negative","tag":"invariant"}}
 {"assumes":["ids the service made are used only after they appeared on an out line"],"kind":"Prove.proved","service":"counter","step":"clock","target":{"tag":"cascade"}}
 {"assumes":["ids the service made are used only after they appeared on an out line"],"kind":"Prove.proved","service":"marks","step":"command go","target":{"request":"mark","tag":"effect"}}
@@ -35,7 +35,7 @@
 {"kind":"Target.final","service":"counter","target":{"rule":"not negative","tag":"invariant"},"verdict":"Prove.proved"}
 {"kind":"Target.final","service":"counter","target":{"command":"add","rule":"grows","tag":"ensures"},"verdict":"Prove.proved"}
 {"kind":"Target.final","service":"counter","target":{"tag":"cascade"},"verdict":"Prove.proved"}
-{"kind":"Target.final","service":"counter","target":{"response":"an add shows its own amount","tag":"response"},"verdict":"Prove.proved"}
+{"kind":"Target.final","service":"counter","target":{"response":"an add shows its own amount","tag":"response","within":0},"verdict":"Prove.proved"}
 {"kind":"Target.final","service":"marks","target":{"tag":"cascade"},"verdict":"Prove.proved"}
 {"kind":"Target.final","service":"marks","target":{"request":"mark","tag":"effect"},"verdict":"Prove.proved"}
 {"kind":"Target.final","service":"marks","target":{"first":{"name":"mark","payload":"(Nil)","request":"command"},"second":{"name":"mark","payload":"(Nil)","request":"command"},"tag":"commute"},"verdict":"Prove.withinBounds"}

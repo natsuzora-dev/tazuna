@@ -414,6 +414,18 @@ def Target.json : Target → Json
   | .commute a b => .mkObj [("tag", .str "commute"), ("first", a.json), ("second", b.json)]
   | .pair a b => .mkObj [("tag", .str "pair"), ("first", a.json), ("second", b.json)]
 
+/-- A line's `target` field, from the spec. A response's names its time limit as well (`within`, in milliseconds as
+the wire writes a duration), since its name says nothing of the time it was checked against. -/
+def targetField (spec : SpecV) (s : String) (t : Target) : String × Json :=
+  ("target", match t with
+    | .response n =>
+      let within := (spec.services.find? (·.name == s)).bind fun (v : ServiceV) =>
+        (v.responses.map fun r => (r.name, r.within)).lookup n
+      match within with
+      | some w => .mkObj [("tag", .str "response"), ("response", .str n), ("within", Lean.toJson w)]
+      | none => t.json
+    | _ => t.json)
+
 /-- A target as `--only` reads it. -/
 def Target.text : Target → String
   | .fault g => g.text
