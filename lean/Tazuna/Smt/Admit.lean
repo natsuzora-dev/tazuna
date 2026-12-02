@@ -278,10 +278,10 @@ def encodeAdmit {i c : Ty} (R : RulesD L) (accepts : Code (Ty.fn [i] Ty.rules)) 
   pure (⟨anyT eqs, rules⟩, c1)
 
 /-- The term of the origin `Outside(caller)`, from the caller's term. -/
-def outsideT {c : Ty} (caller : Term) : Except EncodeGap Term := ctorOf L (Ty.origin c) 0 [caller]
+def outsideT {c : Ty} (O : Found L (Ty.origin c)) (caller : Term) : Term := .ctor O.d 0 [caller]
 
 /-- The term of the origin `Own`. -/
-def ownOriginT (c : Ty) : Except EncodeGap Term := ctorOf L (Ty.origin c) 1 []
+def ownOriginT {c : Ty} (O : Found L (Ty.origin c)) : Term := .ctor O.d 1 []
 
 /-- The context a command's functions read, from the terms of the records, the input, the caller, the time and the
 fresh counter. -/
@@ -473,11 +473,18 @@ theorem up_outside {c : Ty} (hc : c.isData = true) (h : (Ty.origin c).isData = t
   congr 1
   exact Ty.up_tuple _ _ _ hc rfl _
 
+/-- A constructor of the origin type is the one at its found datatype. -/
+theorem Found.ctorOf {c : Ty} (O : Found L (Ty.origin c)) (k : Nat) (fs : List Term) :
+    Smt.ctorOf L (Ty.origin c) k fs = .ok (.ctor O.d k fs) := by
+  have h := O.h
+  simp only [Ty.origin] at h
+  simp [Ty.origin, Smt.ctorOf, adtCtor, h]
+
 /-- The origin term of a request line denotes `Outside` of the caller its term denotes. -/
-theorem outsideT_rel {c : Ty} (hc : c.isData = true) (h : (Ty.origin c).isData = true) {x : c.den0} {sc t : Term}
-    (hsc : RelV L c (Ty.up _ hc x) (sc.denote M)) (ht : outsideT L (c := c) sc = .ok t) :
-    RelV L (Ty.origin c) (Ty.up _ h (Step.outside x)) (t.denote M) := by
-  have hr := ctorOf_rel (L := L) (M := M) (vs := [[c], []]) ⟨0, by simp⟩ _ _ ht (Ty.up c hc x, ())
+theorem outsideT_rel {c : Ty} (hc : c.isData = true) (h : (Ty.origin c).isData = true) (O : Found L (Ty.origin c))
+    {x : c.den0} {sc : Term} (hsc : RelV L c (Ty.up _ hc x) (sc.denote M)) :
+    RelV L (Ty.origin c) (Ty.up _ h (Step.outside x)) ((outsideT L O sc).denote M) := by
+  have hr := ctorOf_rel (L := L) (M := M) (vs := [[c], []]) ⟨0, by simp⟩ _ _ (O.ctorOf 0 [sc]) (Ty.up c hc x, ())
     ⟨_, _, rfl, hsc, rfl⟩
   rw [up_outside hc h]; exact hr
 
@@ -489,9 +496,9 @@ theorem up_own {c : Ty} (h : (Ty.origin c).isData = true) :
   congr 1
 
 /-- The origin term of an own effect denotes `Own`. -/
-theorem ownOriginT_rel {c : Ty} (h : (Ty.origin c).isData = true) {t : Term} (ht : ownOriginT L c = .ok t) :
-    RelV L (Ty.origin c) (Ty.up _ h (Step.own (c := c))) (t.denote M) := by
-  have hr := ctorOf_rel (L := L) (M := M) (vs := [[c], []]) ⟨1, by simp⟩ _ _ ht () rfl
+theorem ownOriginT_rel {c : Ty} (h : (Ty.origin c).isData = true) (O : Found L (Ty.origin c)) :
+    RelV L (Ty.origin c) (Ty.up _ h (Step.own (c := c))) ((ownOriginT L O).denote M) := by
+  have hr := ctorOf_rel (L := L) (M := M) (vs := [[c], []]) ⟨1, by simp⟩ _ _ (O.ctorOf 1 []) () rfl
   rw [up_own h]; exact hr
 
 theorem rels1 {a : Ty} (ha : a.isData = true) (h : (Ty.tuple [a]).isData = true) {x : a.den0} {cx : Code a}

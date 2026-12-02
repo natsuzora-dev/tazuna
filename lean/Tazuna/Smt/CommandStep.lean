@@ -58,7 +58,7 @@ def encodeCommand (P : List AnySite) (live : Option (List SiteId)) (v : ServiceV
     (x : CommandV v.records v.event v.caller) (ce : CommandEnv v x) (fin : ServiceCode v) (S : SymState v)
     (caller input : Term) :
     Except EncodeGap (Encoded (CommandOut v)) := do
-  let origin ← outsideT L (c := v.caller) caller
+  let origin := outsideT L senv.origin caller
   let (a, c1) ← encodeAdmit (c := Ty.origin v.caller) L senv.rules ce.code.accepts ce.callers origin input
   let cx ← encodeContext L S.records S.now S.fresh origin input
   let (dc, cd) ← encodeDecide L T v shs senv x ce.code fin.apply cx S.now S.records S.machines S.nextId (.int 0)
@@ -144,13 +144,12 @@ theorem command_encode {P : List AnySite} {v : ServiceV} (chk : Checked P T v)
   obtain ⟨happ, hinv⟩ := ServiceCode.of_ok hfin
   obtain ⟨hca, hci⟩ := (holds_andT _ _).1 hcf
   have hcR := CommandCode.rel_of hcc hccx
-  obtain ⟨sco, h0, henc⟩ := bind_ok.1 henc
   obtain ⟨⟨adm, c1⟩, h1, henc⟩ := bind_ok.1 henc
   obtain ⟨cx, h1', henc⟩ := bind_ok.1 henc
   obtain ⟨⟨dc, cd⟩, h2, henc⟩ := bind_ok.1 henc
   obtain ⟨⟨fo, cf⟩, h3, henc⟩ := bind_ok.1 henc
   cases pure_ok.1 henc
-  have hso := outsideT_rel ((v.commands.get i).data).caller ((v.commands.get i).data).origin hsc h0
+  have hso := outsideT_rel ((v.commands.get i).data).caller ((v.commands.get i).data).origin senv.origin hsc
   obtain ⟨hok, hbr⟩ := admit_rel ((v.commands.get i).data).input ((v.commands.get i).data).origin _
     ((v.commands.get i).data).accepts hcR.accepts _ hks (Step.outside caller) input hso hsi h1
   have hcx := commandContext_rel v.records_data ((v.commands.get i).data).input ((v.commands.get i).data).origin

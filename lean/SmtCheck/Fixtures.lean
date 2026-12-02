@@ -335,7 +335,7 @@ def internalScriptOf (slots : Nat) : Except String Script := do
   let senv ← enc (ServiceEnv.of L twiceSvc twiceShapes)
   let some five := Code.ofTerm? .int (.int 5) | throw "no capture code"
   let (_, cond) ← enc (encodeOwnCommand L prelude twiceSvc twiceShapes senv twiceC cc answerFive (five, ()) apply
-    ks S.records S.now S.fresh S.nextId (.int 0) (← enc (ownOriginT L .str)) (.var (stateWidth twiceSvc)) S.machines)
+    ks S.records S.now S.fresh S.nextId (.int 0) (ownOriginT L senv.origin) (.var (stateWidth twiceSvc)) S.machines)
   overState L twiceSvc [.int] [cx, ca, cond]
 
 /-! The own query `next`, which answers its input plus one, and an `on_answer` that returns the answer as the one

@@ -50,13 +50,19 @@ def machineEnvs (L : Layout) {r e : Ty} : (ms : List (MachineV r e)) → Except 
   | m :: ms => do pure (.cons (← MachineEnv.of L m) (← machineEnvs L ms))
 
 /-- What every step encoding of the service `v` reads from the layout: the step environment at the pending shapes
-`shs` and each machine's environment. -/
+`shs`, each machine's environment, the origin type and the events' list. -/
 structure ServiceEnv (L : Layout) (v : ServiceV) (shs : List (PendingShape v.event)) extends StepEnv L shs where
   machines : PerMachine (MachineEnv L) v.machines
+  origin : Found L (Ty.origin v.caller)
+  events : FoundColl L (.list v.event) [v.event]
 
 /-- The service's environment in the layout at the pending shapes `shs`. -/
 def ServiceEnv.of (L : Layout) (v : ServiceV) (shs : List (PendingShape v.event)) :
     Except EncodeGap (ServiceEnv L v shs) := do
-  pure { toStepEnv := ← StepEnv.of L shs, machines := ← machineEnvs L v.machines }
+  let s ← StepEnv.of L shs
+  let ms ← machineEnvs L v.machines
+  let o ← Found.of L (Ty.origin v.caller)
+  let es ← FoundColl.of L (.list v.event) [v.event]
+  pure ⟨s, ms, o, es⟩
 
 end Tazuna.Smt

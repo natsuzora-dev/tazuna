@@ -129,7 +129,7 @@ def encodeOwnKind (P : List AnySite) (v : ServiceV) (shs : List (PendingShape v.
   | .command x Γ site =>
     let (cc, _) ← CommandCode.of L x
     let ks ← need (.unencodable (.slots v.caller)) (callerTerms L x.data.origin x.callers)
-    let ot ← ownOriginT L v.caller
+    let ot := ownOriginT L senv.origin
     let (da, _) ← L.findE (.tuple Γ)
     let σ ← need (.unexpected (.function (.tuple Γ))) (tupleCodes da Γ (sel 1) 0)
     let (o, c) ← encodeOwnCommand L T v shs senv x cc site σ apply ks records now fresh n q ot (sel 0) xs
@@ -140,7 +140,7 @@ def encodeOwnKind (P : List AnySite) (v : ServiceV) (shs : List (PendingShape v.
   | .query x Γ site =>
     let (qc, _) ← QueryCode.of L x
     let ks ← need (.unencodable (.slots v.caller)) (callerTerms L x.data.origin x.callers)
-    let ot ← ownOriginT L v.caller
+    let ot := ownOriginT L senv.origin
     let (da, _) ← L.findE (.tuple Γ)
     let σ ← need (.unexpected (.function (.tuple Γ))) (tupleCodes da Γ (sel 1) 0)
     let (o, c) ← encodeOwnQuery L T v shs senv x qc site σ apply ks records now n q ot (sel 0) xs
@@ -348,7 +348,6 @@ theorem ownKind_encode {P : List AnySite} (chk : Checked P T v)
     cases hsh
     obtain ⟨⟨cc, cx⟩, hcc, henc⟩ := bind_ok.1 henc
     obtain ⟨ks, hks, henc⟩ := bind_ok.1 henc
-    obtain ⟨ot, hot, henc⟩ := bind_ok.1 henc
     obtain ⟨⟨da, dn⟩, hda, henc⟩ := bind_ok.1 henc
     obtain ⟨σ, hσ, henc⟩ := bind_ok.1 henc
     obtain ⟨⟨o, c'⟩, hoe, henc⟩ := bind_ok.1 henc
@@ -365,7 +364,7 @@ theorem ownKind_encode {P : List AnySite} (chk : Checked P T v)
     have hσ' : Rels M L _ (Ty.up _ s.hΓ oenv) σ :=
       tupleCodes_rels _ [] vals' _ σ (by rw [hsel]; rfl) (relDs_up _ s.hΓ oenv vals' hrds) (need_ok.1 hσ)
     have hks' : callerTerms L hd.origin x.callers = some ks := need_ok.1 hks
-    have hsc := ownOriginT_rel hd.origin hot (M := M)
+    have hsc := ownOriginT_rel hd.origin senv.origin (M := M)
     have hsi : RelV L x.input (Ty.up _ hd.input value)
         ((Term.sel senv.dE ((L.effectsOf v.event).length + j) 0 eff).denote M) := by
       rw [hsel]; exact relD_up _ _ _ _ hvi
@@ -434,7 +433,6 @@ theorem ownKind_encode {P : List AnySite} (chk : Checked P T v)
     cases hsh
     obtain ⟨⟨qc, cx⟩, hqc, henc⟩ := bind_ok.1 henc
     obtain ⟨ks, hks, henc⟩ := bind_ok.1 henc
-    obtain ⟨ot, hot, henc⟩ := bind_ok.1 henc
     obtain ⟨⟨da, dn⟩, hda, henc⟩ := bind_ok.1 henc
     obtain ⟨σ, hσ, henc⟩ := bind_ok.1 henc
     obtain ⟨⟨o, c'⟩, hoe, henc⟩ := bind_ok.1 henc
@@ -451,7 +449,7 @@ theorem ownKind_encode {P : List AnySite} (chk : Checked P T v)
     have hσ' : Rels M L _ (Ty.up _ s.hΓ oenv) σ :=
       tupleCodes_rels _ [] vals' _ σ (by rw [hsel]; rfl) (relDs_up _ s.hΓ oenv vals' hrds) (need_ok.1 hσ)
     have hks' : callerTerms L hd.origin x.callers = some ks := need_ok.1 hks
-    have hsc := ownOriginT_rel hd.origin hot (M := M)
+    have hsc := ownOriginT_rel hd.origin senv.origin (M := M)
     have hsi : RelV L x.input (Ty.up _ hd.input value)
         ((Term.sel senv.dE ((L.effectsOf v.event).length + j) 0 eff).denote M) := by
       rw [hsel]; exact relD_up _ _ _ _ hvi

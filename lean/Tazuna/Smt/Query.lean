@@ -109,9 +109,9 @@ variable (L : Layout)
 /-- A query step's outcome terms and its condition, from the query step's environment and the terms of the records,
 the time, the outside caller and the input. The condition asks only for what the step computes: the rules when the
 origin is listed, the output when the rules hold too. -/
-def encodeQuery {r c : Ty} {v : ServiceV} (R : RulesD L) (q : QueryV r c) (qe : QueryEnv q) (S : SymState v) (caller input : Term) :
-    Except EncodeGap (QueryOut × Term) := do
-  let origin ← outsideT L (c := c) caller
+def encodeQuery {r c : Ty} {v : ServiceV} (R : RulesD L) (O : Found L (Ty.origin c)) (q : QueryV r c) (qe : QueryEnv q)
+    (S : SymState v) (caller input : Term) : Except EncodeGap (QueryOut × Term) := do
+  let origin := outsideT L O caller
   let (a, c1) ← encodeAdmit (c := Ty.origin c) L R qe.code.accepts qe.callers origin input
   let cx ← encodeQueryContext L S.records S.now origin input
   let (o, c2) ← qe.code.resolve (cx, ())
@@ -147,7 +147,8 @@ theorem query_encode {v : ServiceV} (s : State v) (i : Fin v.queries.length) (ca
     (hR : StateRel M L T shs S s) {sc si : Term}
     (hsc : RelV L v.caller (Ty.up _ ((v.queries.get i).data).caller caller) (sc.denote M))
     (hsi : RelV L (v.queries.get i).input (Ty.up _ ((v.queries.get i).data).input input) (si.denote M))
-    {o : QueryOut} {cond : Term} {R : RulesD L} (henc : encodeQuery L R (v.queries.get i) qe S sc si = .ok (o, cond)) :
+    {o : QueryOut} {cond : Term} {R : RulesD L} {O : Found L (Ty.origin v.caller)}
+    (henc : encodeQuery L R O (v.queries.get i) qe S sc si = .ok (o, cond)) :
     (Holds M cond ↔ queryFits L.count s (v.queries.get i) caller input) ∧
     (Holds M cond → (step T v s (.query i caller input)).state = s ∧
       o.Rel M L ((v.queries.get i).data).output (step T v s (.query i caller input)).outcome) := by
@@ -158,13 +159,12 @@ theorem query_encode {v : ServiceV} (s : State v) (i : Fin v.queries.length) (ca
   obtain ⟨⟨x, ca2⟩, g2, hqc'⟩ := bind_ok.1 hqc'
   cases pure_ok.1 hqc'
   obtain ⟨hca1, hca2⟩ := (holds_andT _ _).1 hcq
-  obtain ⟨sco, h0, henc⟩ := bind_ok.1 henc
   obtain ⟨⟨adm, c1⟩, h1, henc⟩ := bind_ok.1 henc
   obtain ⟨cx, h7, henc⟩ := bind_ok.1 henc
   obtain ⟨⟨out, c2⟩, h8, henc⟩ := bind_ok.1 henc
   obtain ⟨ot, h9, henc⟩ := bind_ok.1 henc
   cases pure_ok.1 henc
-  have hso := outsideT_rel ((v.queries.get i).data).caller ((v.queries.get i).data).origin hsc h0
+  have hso := outsideT_rel ((v.queries.get i).data).caller ((v.queries.get i).data).origin O hsc
   obtain ⟨hok, hbr⟩ := admit_rel ((v.queries.get i).data).input ((v.queries.get i).data).origin _
     ((v.queries.get i).data).accepts hq.accepts _ hks (Step.outside caller) input hso hsi h1
   have hcx := queryContext_rel ((v.queries.get i).data).records ((v.queries.get i).data).input

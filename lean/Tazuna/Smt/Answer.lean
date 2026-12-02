@@ -255,7 +255,7 @@ def encodeAnswer (P : List AnySite) (live : Option (List SiteId)) (shs : List (P
   let (da, _) ← L.findE (.tuple sh.answerΓ)
   let σa ← need (.unexpected (.function (.tuple sh.answerΓ))) (tupleCodes da sh.answerΓ (.sel de k 3 entry) 0)
   let vc ← Code.ofDataE _ value
-  let (evs, c1, c2) ← encodeOnAnswer L sh.onAnswer σa vc
+  let (evs, c1, c2) ← encodeOnAnswer L senv.events sh.onAnswer σa vc
   let (rules, c3) ← ensuresTerms L senv.rules sh de k entry vc
   let (o, c4) ← encodeEvents L T v shs senv fin.apply S.now evs S.records S.machines S.nextId (.int 0)
   let ⟨fo, cf⟩ ← encodeFinish L T P live v shs senv fin.apply fin.invariants S.now S.fresh
@@ -419,7 +419,7 @@ theorem answer_encode {P : List AnySite} (chk : Checked P T v)
   have hvc : Smt.Rel M L _ (Ty.up _ hans value) vc := (rel_ofTerm (need_ok.1 h6) _).2 hval
   have hOA : (sh.pending to (f0, f1, f2, f3, ())).request.onAnswer = sh.onAnswer.fn (Ty.down _ hd3 f3) := by
     show sh.onAnswer.fn _ = _; rw [hY3]
-  have OA := onAnswer_slots sh.onAnswer (env := Ty.down _ hd3 f3) (by rw [Ty.up_down]; exact hσa)
+  have OA := onAnswer_slots senv.events sh.onAnswer (env := Ty.down _ hd3 f3) (by rw [Ty.up_down]; exact hσa)
     (tupleCodes_notFn _ _ _ (need_ok.1 h5)) v.event_data hans (ofTerm_notFn (need_ok.1 h6)) hvc h7
   have hEns : (sh.pending to (f0, f1, f2, f3, ())).request.ensures = sh.ensures.fn (Ty.down _ hd2 f2) := by
     show Ensures.fn _ _ = _; rw [hY2]
