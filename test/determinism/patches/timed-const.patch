@@ -1,0 +1,22 @@
+--- m.gleam
++++ m.gleam
+@@ -223,9 +223,7 @@
+   )
+ }
+ 
+-fn arming() -> Int {
+-  10
+-}
++const arming: Int = 10
+ 
+ fn alarm_apply(
+   ctx: tazuna.ApplyContext(AlarmRecords),
+@@ -241,7 +239,7 @@
+         armed: table.insert(
+           records.armed,
+           k,
+-          instant.add(ctx.now, duration.milliseconds(arming())),
++          instant.add(ctx.now, duration.milliseconds(arming)),
+         ),
+       )
+   }

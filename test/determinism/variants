@@ -22,6 +22,8 @@ valued determinism/edits/src valued
 valued-listed determinism/edits/src valued valued-listed
 limited determinism/edits/src limited
 limited-flipped determinism/edits/src limited limited-flipped
+timed e2e/Explore.violated/src timed
+timed-const e2e/Explore.violated/src timed timed-const
 clauses determinism/edits/src clauses
 clauses-swapped determinism/edits/src clauses clauses-swapped
 capped determinism/edits/src capped

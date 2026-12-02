@@ -1,0 +1,22 @@
+--- m.gleam
++++ m.gleam
+@@ -221,6 +221,10 @@
+     cascade: 1,
+     scenarios: [],
+   )
++}
++
++fn arming() -> Int {
++  10
+ }
+ 
+ fn alarm_apply(
+@@ -237,7 +241,7 @@
+         armed: table.insert(
+           records.armed,
+           k,
+-          instant.add(ctx.now, duration.milliseconds(10)),
++          instant.add(ctx.now, duration.milliseconds(arming())),
+         ),
+       )
+   }

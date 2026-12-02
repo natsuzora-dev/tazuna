@@ -367,8 +367,8 @@ inductive Arg where
   | span (ms : Int)
   | other
 
-/-! Each reading below takes the table `tbl` of what each global gives when called with no arguments (`Defs.consts`),
-innermost first, so a constant named by a function reads as the constant written in place. -/
+/-! Each reading below takes the table `tbl` of what each global gives (`Defs.consts`), innermost first, so a constant
+named by a `const` or by a function of no arguments reads as the constant written in place. -/
 
 /-- The position of the global a call of no arguments calls. -/
 def constCall? {Γ ps : List Ty} {r : Ty} (f : Expr G Γ (.fn ps r)) (args : Exprs G Γ ps) : Option Nat :=
@@ -382,6 +382,13 @@ def constCall? {Γ ps : List Ty} {r : Ty} (f : Expr G Γ (.fn ps r)) (args : Exp
 def constOf (tbl : List Arg) {Γ ps : List Ty} {r : Ty} (f : Expr G Γ (.fn ps r)) (args : Exprs G Γ ps) : Option Arg :=
   (constCall? f args).bind (tbl[·]?)
 
+/-- What the table gives for a global named as a value: a `const`'s value. A function named as a value is no constant,
+though the table holds what a call of it gives. -/
+def globalConst? (tbl : List Arg) {t : Ty} (v : Var G t) : Option Arg :=
+  match t with
+  | .fn _ _ => none
+  | _ => tbl[v.idx]?
+
 /-- The Int an expression of literals, negation, addition, subtraction and multiplication gives. -/
 def Expr.intConst (tbl : List Arg) {Γ : List Ty} {t : Ty} : Expr G Γ t → Option Int
   | .int n => some n
@@ -392,6 +399,9 @@ def Expr.intConst (tbl : List Arg) {Γ : List Ty} {t : Ty} : Expr G Γ t → Opt
   | .call f args => match constOf tbl f args with
     | some (.lit (.int n)) => some n
     | _ => none
+  | .global v => match globalConst? tbl v with
+    | some (.lit (.int n)) => some n
+    | _ => none
   | _ => none
 
 def Expr.litArg? (tbl : List Arg) {Γ : List Ty} {t : Ty} : Expr G Γ t → Option Lit
@@ -399,11 +409,14 @@ def Expr.litArg? (tbl : List Arg) {Γ : List Ty} {t : Ty} : Expr G Γ t → Opti
   | e@(.call f args) => match constOf tbl f args with
     | some (.lit l) => some l
     | _ => (e.intConst tbl).map .int
+  | .global v => match globalConst? tbl v with
+    | some (.lit l) => some l
+    | _ => none
   | e => (e.intConst tbl).map .int
 
 mutual
 /-- The length in milliseconds of a duration of a literal amount: a duration built-in of a literal Int, a
-`duration.add` of two such, or a call of a function of no arguments that returns one. -/
+`duration.add` of two such, or a call of a function of no arguments that returns one. An amount may be a `const`. -/
 def Expr.spanConst (tbl : List Arg) {Γ : List Ty} {t : Ty} : Expr G Γ t → Option Int
   | .call f args => match constOf tbl f args with
     | some (.span ms) => some ms
@@ -429,15 +442,15 @@ def Exprs.args (tbl : List Arg) {Γ ps : List Ty} : Exprs G Γ ps → List Arg
   | .cons e es => e.arg tbl :: es.args tbl
   | .nil => []
 
-/-- What a call with no arguments of a global defined as `body` gives: its body's literal or literal duration. A
-function's own `now` is no constant. -/
+/-- What a global defined as `body` gives: a function's, what a call of it with no arguments returns, and a `const`'s,
+its value; each a literal or a literal duration. A function's own `now` is no constant. -/
 def Expr.constArg (tbl : List Arg) {Γ : List Ty} {t : Ty} : Expr G Γ t → Arg
   | .lam body => match body.arg tbl with
     | .now => .other
     | a => a
-  | _ => .other
+  | e => e.arg tbl
 
-/-- What each global gives when called with no arguments (`Expr.constArg`), innermost first. -/
+/-- What each global gives (`Expr.constArg`), innermost first. -/
 def Defs.consts : {G : List Ty} → Defs G → List Arg
   | [], .nil => []
   | _ :: _, .snoc defs _ body => body.constArg defs.consts :: defs.consts
@@ -506,8 +519,9 @@ def Defs.namedIds {G : List Ty} (defs : Defs G) : List Str :=
 
 /-- The lengths of time the spec writes as a duration of a literal amount, in milliseconds, sorted and each once:
 `explore` spreads each instant a step can meet by each of them. An amount written as arithmetic on literals
-(`hours(5 * 24)`) is literal, and so is a `duration.add` of two literal durations; a call of a function of no
-arguments reads as what it returns (`Expr.spanConst`), and an amount read from a value gives none. -/
+(`hours(5 * 24)`) is literal, and so is a `duration.add` of two literal durations; a `const` reads as its value and
+a call of a function of no arguments as what it returns (`Expr.spanConst`), and an amount read from a value gives
+none. -/
 def Defs.spans {G : List Ty} (defs : Defs G) : List Int :=
   (((defs.primUses fun p => p.spanUnit.isSome || p == .durationAdd).filterMap fun
     | .call .durationAdd [.span l, .span r] => some (l + r)

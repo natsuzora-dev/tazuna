@@ -145,17 +145,10 @@ def Exprs.srcs {Γ : List Ty} (env : List (Option Src)) : {ts : List Ty} → Exp
   | _, .nil => []
   | _, .cons e es => e.src env :: Exprs.srcs env es
 
-/-- The literal an expression is (`Expr.litArg?`), or the constant a global names (`Defs.limitTables`). -/
-def Expr.limitLit? (tbl : List Arg) {Γ : List Ty} {t : Ty} : Expr G Γ t → Option Lit
-  | .global v => match tbl[v.idx]? with
-    | some (.lit l) => some l
-    | _ => none
-  | e => e.litArg? tbl
-
 /-- The limit a comparison sets what one side names (`Expr.src`), where the other side is a literal. -/
 def comparedLimits {Γ : List Ty} {a b c : Ty} (tbl : List Arg) (env : List (Option Src)) (op : BinOp a b c)
     (l : Expr G Γ a) (r : Expr G Γ b) : List (Src × Limit) :=
-  match op.cmp?, l.limitLit? tbl, r.limitLit? tbl, l.src env, r.src env with
+  match op.cmp?, l.litArg? tbl, r.litArg? tbl, l.src env, r.src env with
   | some o, none, some x, some s, _ => [(s, ⟨o, x⟩)]
   | some o, some x, none, _, some s => [(s, ⟨o.flip, x⟩)]
   | _, _, _, _, _ => []
@@ -214,17 +207,13 @@ def Expr.funLimits (tbl : List Arg) (sums : List (List (Src × Limit))) {Γ : Li
 
 end
 
-/-- Per global, innermost first as `Defs.uses` lists them: what it gives (a function of no arguments what it returns,
-as `Defs.consts` reads it with `Expr.constArg`, and a constant its value), and its limits on its parameters and on
-places (`Expr.funLimits`). One pass, each global read once. -/
+/-- Per global, innermost first as `Defs.uses` lists them: what it gives (`Defs.consts`' table, built alongside), and
+its limits on its parameters and on places (`Expr.funLimits`). One pass, each global read once. -/
 def Defs.limitTables : {G : List Ty} → Defs G → List Arg × List (List (Src × Limit))
   | [], .nil => ([], [])
   | _ :: _, .snoc defs _ body =>
     let (args, sums) := defs.limitTables
-    let arg := match body with
-      | .lam _ => body.constArg args
-      | e => e.arg args
-    (arg :: args, body.funLimits args sums paramSrcs :: sums)
+    (body.constArg args :: args, body.funLimits args sums paramSrcs :: sums)
 
 end Tazuna.Ir
 
